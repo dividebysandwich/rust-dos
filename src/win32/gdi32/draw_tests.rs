@@ -1192,3 +1192,27 @@ fn rle_codes_of_no_size_draw_nothing() {
     let args = [mem, info, CBM_INIT, bits, info, 0];
     assert_eq!(bitmap::create_di_bitmap(&mut cpu, &args), Some(0));
 }
+
+/// DrawDibDraw's picks, from a bottom-up DIB of 8 and of 13 pixels,
+/// across and down, as Windows 98 SE shows them (fixtures/probe-enh-
+/// metafile, "DrawDibDraw sweep COLORONCOLOR ..."; 'c' is pixel 12).
+#[test]
+fn draw_dib_picks_the_pixels_windows_98_does() {
+    for (from, to, down, want) in [
+        (8, 5, false, "02457"),
+        (8, 5, true, "02357"),
+        (8, 3, false, "036"),
+        (8, 3, true, "147"),
+        (8, 10, false, "0012344567"),
+        (8, 10, true, "0123345677"),
+        (4, 1, true, "3"),
+        (13, 4, false, "047a"),
+        (13, 5, true, "1469c"),
+    ] {
+        let got: String = (0..to)
+            .map(|p| draw::draw_dib_pick(p, (0, to), (0, from), down))
+            .map(|v| char::from_digit(v as u32, 16).unwrap())
+            .collect();
+        assert_eq!(got, want, "{from} to {to}, down {down}");
+    }
+}

@@ -1712,6 +1712,52 @@ fn cut_to_16(args: &[u32]) -> [u32; 4] {
     [args[0], cut(args[1]), cut(args[2]), args[3]]
 }
 
+/// A value of a program's mapping as Windows 9x's 16-bit GDI keeps it:
+/// its low 16 bits, so that 40000 is -25536 and 70000 is 4464.
+fn cut16(v: i32) -> i32 {
+    v as i16 as i32
+}
+
+/// OffsetWindowOrgEx as a program calls it: the origin moved keeps 16
+/// bits, so that 30000 moved by 30000 is -5536 (fixtures/
+/// probe-enh-metafile, "OffsetWindowOrgEx 40000", "OffsetViewportOrgEx
+/// 30000 from 30000").
+pub fn offset_window_org_16(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let (dx, dy) = (args[1] as i32, args[2] as i32);
+    change_point(cpu, args[0], args[3], |a| {
+        let old = a.window_org;
+        a.window_org = (cut16(old.0.wrapping_add(dx)), cut16(old.1.wrapping_add(dy)));
+        old
+    })
+}
+
+/// OffsetViewportOrgEx as a program calls it (`offset_window_org_16`).
+pub fn offset_viewport_org_16(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let (dx, dy) = (args[1] as i32, args[2] as i32);
+    change_point(cpu, args[0], args[3], |a| {
+        let old = a.viewport_org;
+        a.viewport_org = (cut16(old.0.wrapping_add(dx)), cut16(old.1.wrapping_add(dy)));
+        old
+    })
+}
+
+/// ScaleWindowExtEx as a program calls it: its factors keep 16 bits, so
+/// that 1 by 40000 is -25536 and 3 by 65540/2 is 6, and the extent
+/// scaled stays in 16 bits ("ScaleWindowExtEx 1 by 40000", EMF16.EXE's
+/// "ScaleWindowExtEx of 3 by 65540/2").
+pub fn scale_window_ext_16(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    scale_extent_16(cpu, args, true)
+}
+
+/// ScaleViewportExtEx as a program calls it (`scale_window_ext_16`).
+pub fn scale_viewport_ext_16(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    scale_extent_16(cpu, args, false)
+}
+
+fn scale_extent_16(cpu: &mut Cpu, args: &[u32], window: bool) -> Option<u32> {
+    scale_extent(cpu, args, window, true)
+}
+
 /// SetWindowOrgEx as a program calls it (`cut_to_16`).
 pub fn set_window_org_16(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     set_window_org_ex(cpu, &cut_to_16(args))
@@ -1750,7 +1796,7 @@ pub fn offset_window_org_ex(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let (dx, dy) = (args[1] as i32, args[2] as i32);
     change_point(cpu, args[0], args[3], |a| {
         let old = a.window_org;
-        a.window_org = (old.0 + dx, old.1 + dy);
+        a.window_org = (old.0.wrapping_add(dx), old.1.wrapping_add(dy));
         old
     })
 }
@@ -1759,7 +1805,7 @@ pub fn offset_viewport_org_ex(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let (dx, dy) = (args[1] as i32, args[2] as i32);
     change_point(cpu, args[0], args[3], |a| {
         let old = a.viewport_org;
-        a.viewport_org = (old.0 + dx, old.1 + dy);
+        a.viewport_org = (old.0.wrapping_add(dx), old.1.wrapping_add(dy));
         old
     })
 }
@@ -1865,9 +1911,10 @@ pub fn set_viewport_ext_ex(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 }
 
 /// ScaleWindowExtEx(hdc, xnum, xdenom, ynum, ydenom, old) and the
-/// viewport's.
-fn scale_extent(cpu: &mut Cpu, args: &[u32], window: bool) -> Option<u32> {
-    let [xn, xd, yn, yd] = [args[1], args[2], args[3], args[4]].map(|v| v as i32);
+/// viewport's; `sixteen` for a program's call (`scale_window_ext_16`).
+fn scale_extent(cpu: &mut Cpu, args: &[u32], window: bool, sixteen: bool) -> Option<u32> {
+    let [xn, xd, yn, yd] = [args[1], args[2], args[3], args[4]]
+        .map(|v| if sixteen { cut16(v as i32) } else { v as i32 });
     let Some(dc) = get(cpu, args[0]) else {
         return Some(FALSE);
     };
@@ -1881,7 +1928,7 @@ fn scale_extent(cpu: &mut Cpu, args: &[u32], window: bool) -> Option<u32> {
     if mode != MM_ISOTROPIC && mode != MM_ANISOTROPIC {
         return Some(TRUE);
     }
-    if xd == 0 || yd == 0 {
+    if !sixteen && (xd == 0 || yd == 0) {
         return Some(FALSE);
     }
     // Rounded half away from zero, as MulDiv does; a result of 0 leaves
@@ -1892,7 +1939,22 @@ fn scale_extent(cpu: &mut Cpu, args: &[u32], window: bool) -> Option<u32> {
         let half = if (p < 0) != (d < 0) { -d / 2 } else { d / 2 };
         ((p + half) / d) as i32
     };
-    let new = (scale(old.0, xn, xd), scale(old.1, yn, yd));
+    // In 16 bits, as Windows 9x's MulDiv: past them, or over 0, the end
+    // of their range on the side of the product's sign, 0's counting as
+    // positive (EMF16.EXE, "ScaleWindowExtEx of 3 by 20000/1" to "of -3
+    // by 32767/3").
+    let scale16 = |v: i32, n: i32, d: i32| {
+        let p = v as i64 * n as i64;
+        if d == 0 {
+            return if p < 0 { -32768 } else { 32767 };
+        }
+        scale(v, n, d).clamp(-32768, 32767)
+    };
+    let new = if sixteen {
+        (scale16(old.0, xn, xd), scale16(old.1, yn, yd))
+    } else {
+        (scale(old.0, xn, xd), scale(old.1, yn, yd))
+    };
     if new.0 == 0 || new.1 == 0 {
         return Some(TRUE);
     }
@@ -1908,11 +1970,11 @@ fn scale_extent(cpu: &mut Cpu, args: &[u32], window: bool) -> Option<u32> {
 }
 
 pub fn scale_window_ext_ex(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    scale_extent(cpu, args, true)
+    scale_extent(cpu, args, true, false)
 }
 
 pub fn scale_viewport_ext_ex(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    scale_extent(cpu, args, false)
+    scale_extent(cpu, args, false, false)
 }
 
 /// LPtoDP(hdc, points, count) and DPtoLP.

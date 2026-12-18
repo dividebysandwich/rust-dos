@@ -141,9 +141,11 @@ fn create_halftone_brush(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 
 /// WinGStretchBlt(dest, x, y, width, height, source, x, y, width,
 /// height): StretchBlt with SRCCOPY, dropping rows and columns
-/// (COLORONCOLOR) as WinG does, the destination's stretch mode put back
-/// after. The 16-bit WING.DLL's too, which this one thunks to on
-/// Windows 95.
+/// (COLORONCOLOR, STRETCH_DELETESCANS), the destination's stretch mode
+/// put back after. The WinG help (WING.HLP, WinGStretchBlt, Comments)
+/// says that it "uses the STRETCH_DELETESCANS mode when expanding or
+/// shrinking an image", for the 16-bit WING.DLL's call as for this
+/// one's.
 pub(crate) fn stretch_blt(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let dest = args[0];
     let old = dc::set_stretch_blt_mode(cpu, &[dest, COLORONCOLOR])?;

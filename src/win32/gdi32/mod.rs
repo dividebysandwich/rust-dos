@@ -399,6 +399,11 @@ impl State {
         handle(index as usize)
     }
 
+    /// Whether `handle` is one of the stock objects.
+    pub fn is_stock(&self, handle: u32) -> bool {
+        slot(handle).is_some_and(|i| i < STOCK_COUNT && self.objects[i].is_some())
+    }
+
     pub fn pen(&self, handle: u32) -> Option<&Pen> {
         match &self.get(handle)?.kind {
             Kind::Pen { pen } => Some(pen),
@@ -1534,10 +1539,10 @@ static APIS: &[Api] = &[
     stdcall("GetViewportOrgEx", 317, 2, dc::get_viewport_org_ex),
     stdcall("SetViewportExtEx", 414, 4, dc::set_viewport_ext_16),
     stdcall("GetViewportExtEx", 316, 2, dc::get_viewport_ext_ex),
-    stdcall("OffsetWindowOrgEx", 333, 4, dc::offset_window_org_ex),
-    stdcall("OffsetViewportOrgEx", 332, 4, dc::offset_viewport_org_ex),
-    stdcall("ScaleWindowExtEx", 368, 6, dc::scale_window_ext_ex),
-    stdcall("ScaleViewportExtEx", 367, 6, dc::scale_viewport_ext_ex),
+    stdcall("OffsetWindowOrgEx", 333, 4, dc::offset_window_org_16),
+    stdcall("OffsetViewportOrgEx", 332, 4, dc::offset_viewport_org_16),
+    stdcall("ScaleWindowExtEx", 368, 6, dc::scale_window_ext_16),
+    stdcall("ScaleViewportExtEx", 367, 6, dc::scale_viewport_ext_16),
     stdcall("LPtoDP", 324, 3, dc::lp_to_dp),
     stdcall("DPtoLP", 171, 3, dc::dp_to_lp),
     stdcall("SetGraphicsMode", 389, 2, dc::set_graphics_mode),

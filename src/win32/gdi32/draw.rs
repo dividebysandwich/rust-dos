@@ -327,6 +327,19 @@ pub fn value_for(cpu: &mut Cpu, canvas_dc: &Dc, s: &Surface, color: u32) -> u32 
     value_through(cpu, canvas_dc, s, color, None)
 }
 
+/// `value_for` of a pen's or brush's color: on the screen of a palette
+/// device a PALETTEINDEX or PALETTERGB color whose entry shows another
+/// color draws the nearest color shown (`DeviceMap::index_drawn`), where
+/// SetPixel's takes the entry (EMF16.EXE, "pens and SetPixel of
+/// PALETTEINDEX draw").
+pub fn value_drawn(cpu: &mut Cpu, canvas_dc: &Dc, s: &Surface, color: u32) -> u32 {
+    if !s.device {
+        return value_for(cpu, canvas_dc, s, color);
+    }
+    let map = drawing_map(cpu, canvas_dc);
+    value_through(cpu, canvas_dc, s, color, Some(&map))
+}
+
 /// `value_for`, through `map` on a palette device if the caller has the
 /// DC's map already.
 pub fn value_through(
@@ -361,10 +374,21 @@ pub fn value_through(
     s.value_of(color)
 }
 
+/// The palette device map of a pen's or brush's color in `dc`: on the
+/// screen, through the colors it shows (`DeviceMap::on_screen`).
+pub fn drawing_map(cpu: &mut Cpu, dc: &Dc) -> super::palette::DeviceMap {
+    let map = super::palette::DeviceMap::new(cpu, dc.attrs.palette);
+    if dc.kind == super::dc::MEMORY {
+        map
+    } else {
+        map.on_screen(cpu)
+    }
+}
+
 /// The value of the COLORREF `color` on a palette device.
 pub fn device_value(map: &super::palette::DeviceMap, color: u32) -> u32 {
     match color >> 24 {
-        1 => map.index((color & 0xFFFF) as usize),
+        1 => map.index_drawn((color & 0xFFFF) as usize),
         2 => map.palette_rgb(color & 0xFF_FFFF),
         _ => map.solid(color & 0xFF_FFFF),
     }
@@ -399,6 +423,15 @@ fn brush_fill_through(
         }
         _ => map,
     };
+    // The brush's own color as drawn: on the screen a PALETTEINDEX or
+    // PALETTERGB one whose entry shows another color takes the nearest
+    // color shown (`value_drawn`). The text and background colors of a
+    // hatched or monochrome pattern weren't probed.
+    let shown = match map {
+        Some(map) if dc.kind != super::dc::MEMORY => Some(map.clone().on_screen(cpu)),
+        _ => None,
+    };
+    let color = value_through(cpu, dc, &c.surface, brush.color, shown.as_ref().or(map));
     let org = (
         c.origin.0 + dc.attrs.brush_org.0,
         c.origin.1 + dc.attrs.brush_org.1,
@@ -418,16 +451,16 @@ fn brush_fill_through(
                     org,
                     values: values.into_iter().map(Some).collect(),
                 },
-                None => Fill::Solid(value_through(cpu, dc, &c.surface, brush.color, map)),
+                None => Fill::Solid(color),
             }
         }
         _ => {
             let Some(pattern) = brush.pattern else {
-                return Fill::Solid(value_through(cpu, dc, &c.surface, brush.color, map));
+                return Fill::Solid(color);
             };
             let fg = value_through(cpu, dc, &c.surface, dc.attrs.text_color, map);
             let bg = value_through(cpu, dc, &c.surface, dc.attrs.bk_color, map);
-            let line = value_through(cpu, dc, &c.surface, brush.color, map);
+            let line = color;
             let opaque = dc.attrs.bk_mode == OPAQUE;
             let values = pattern
                 .pixels
@@ -517,7 +550,7 @@ pub fn pen_stroke(cpu: &mut Cpu, c: &Canvas) -> Stroke {
         };
     }
     let width = dc.width_to_device(pen.width).max(1);
-    let value = value_for(cpu, dc, &c.surface, pen.color);
+    let value = value_drawn(cpu, dc, &c.surface, pen.color);
     let dashes: Vec<i32> = if width > 1 {
         Vec::new()
     } else {
@@ -1659,6 +1692,39 @@ pub enum Stretch {
     /// Plain scaling (`scale`): for the players that stretch with code
     /// of their own.
     Plain,
+    /// As DrawDibDraw does on Windows 98 SE, whatever the DC's stretch
+    /// mode (`draw_dib_pick`).
+    DrawDib,
+}
+
+/// The source pixel DrawDibDraw on Windows 98 SE shows at the
+/// destination's `p`, of `d` (first, end) from `s`: pixel i from the
+/// near end takes the source's ceil(i * S / D) in a shrink and
+/// floor(i * S / D) else, counted from the left across and from the
+/// bottom down (fixtures/probe-enh-metafile, "DrawDibDraw sweep", in
+/// COLORONCOLOR and BLACKONWHITE alike, from a bottom-up DIB; a
+/// top-down one wasn't probed). Mirrored rectangles, unprobed too, are
+/// scaled plainly (`scale`).
+pub(super) fn draw_dib_pick(p: i32, d: (i32, i32), s: (i32, i32), down: bool) -> i32 {
+    let (dn, sn) = (d.1 as i64 - d.0 as i64, s.1 as i64 - s.0 as i64);
+    if dn <= 0 || sn <= 0 {
+        return scale(p, d.0, d.1, s.0, s.1);
+    }
+    let i = if down {
+        d.1 as i64 - 1 - p as i64
+    } else {
+        p as i64 - d.0 as i64
+    };
+    let f = if sn < dn {
+        i * sn / dn
+    } else {
+        (i * sn + dn - 1) / dn
+    };
+    (if down {
+        s.1 as i64 - 1 - f
+    } else {
+        s.0 as i64 + f
+    }) as i32
 }
 
 /// A raster operation's work on one pixel.
@@ -1851,10 +1917,7 @@ pub fn blit_with(
     };
     let text = value_through(cpu, &ddc, &c.surface, text_color, map.as_ref());
     let bk = value_through(cpu, &ddc, &c.surface, bk_color, map.as_ref());
-    // The source's colors on the screen (`DeviceMap::on_screen`). The
-    // brush's go through the palette's entries above, as FillRect's do:
-    // only DIBs and bitmaps of GDI's were measured going to the nearest
-    // color shown.
+    // The source's colors on the screen (`DeviceMap::on_screen`).
     let map = match map {
         Some(map) if ddc.kind != super::dc::MEMORY => Some(map.on_screen(cpu)),
         map => map,
@@ -1985,6 +2048,10 @@ pub fn blit_with(
                 Stretch::Gdi => picks(p, d, s, down, picking),
                 Stretch::Plain => {
                     let v = scale(p, d.0, d.1, s.0, s.1);
+                    (v, v)
+                }
+                Stretch::DrawDib => {
+                    let v = draw_dib_pick(p, d, s, down);
                     (v, v)
                 }
             };
@@ -2659,11 +2726,15 @@ pub fn flatten_path(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 }
 
 /// WidenPath(hdc): the path becomes the outline of what the DC's pen
-/// draws along it, with round ends and joins. Windows 98 SE fills a
-/// line widened so (fixtures/probe-enh-metafile, "WIDENPATH of a line,
-/// filled": 764 pixels where these round ends make 830). The outline is
-/// that of the pixels the pen covers (`Region::outlines`), so that a fill
-/// of it fills them and a stroke goes round them.
+/// draws along it, with the pen's ends and joins. The outline is that of
+/// the pixels the pen covers (`Region::outlines`), so that a fill of it
+/// fills them and a stroke goes round them. Windows 98 SE makes a
+/// polygon of its own points: its round ends fill fewer pixels
+/// (fixtures/probe-enh-metafile, "WIDENPATH of a line, filled": 764
+/// where these make 823), and its flat and square ends on a slanted
+/// line keep to whole points ("WidenPath slanted, ExtCreatePen flat":
+/// 600 where these make 690). The difference stays by the maintainer's
+/// decision in #4509 (#ISSUE_WIDEN).
 pub fn widen_path(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let hdc = args[0];
     let Some(dc) = dc_of(cpu, hdc) else {
@@ -2685,73 +2756,178 @@ pub fn widen_path(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if !wide {
         return Some(FALSE);
     }
-    let r = dc.width_to_device(pen.width).max(1) as f64 / 2.0;
-    // The pen covers the pixels whose centers are within `r` of a line:
-    // each line's part of a row is one run, the union of the runs of
-    // the two discs at its ends and of the band between them.
-    let mut lines: Vec<((f64, f64), (f64, f64))> = Vec::new();
+    let width = dc.width_to_device(pen.width).max(1);
+    let r = width as f64 / 2.0;
+    // A round end or join is Windows 98 SE's nib, widest on its point's
+    // row: from x - w/2 to x + w/2, both rounded down, so a pixel
+    // narrower than the pen for an odd width, and from y - w/2 rounded
+    // down to y + w/2 rounded up ("WidenPath across, CreatePen 9 wide":
+    // 16,16 to 83,24 for a line from 20,20 to 80,20, its round end's
+    // points from 4 above to 5 below).
+    let (rx, up, down) = (
+        (width / 2) as f64,
+        (width / 2) as f64,
+        (width - width / 2) as f64,
+    );
+    // A CreatePen pen has round ends and joins; an ExtCreatePen one its
+    // style's (PS_ENDCAP_*, PS_JOIN_*).
+    let style = if pen.ext { pen.style } else { 0 };
+    let (end, join) = (style & 0x0F00, style & 0xF000);
+    let (square, flat) = (end == 0x0100, end == 0x0200);
+    let (bevel, mitre) = (join == 0x1000, join == 0x2000);
+    // The pen covers the pixels whose centers are inside the shapes of
+    // its lines, ends and joins: a band of `r` each side of each line,
+    // which a square end makes `r` longer; the nib at a round end or
+    // join; and at a bevelled or mitred join the triangle or the
+    // four-sided piece up to the meeting point of the lines' edges, a
+    // bevel where that is more than 10 half-widths out (the default
+    // miter limit). Both sides of a join get one: the inner one is
+    // inside the bands. Windows 98 SE's flat and square ends end where
+    // these do ("WidenPath across, ExtCreatePen flat, mitred 10 wide"
+    // and "square, bevelled"); its round ones and its joins put their
+    // points elsewhere (#ISSUE_WIDEN).
+    enum Shape {
+        /// The nib's ellipse, by its center.
+        Disc((f64, f64)),
+        Polygon(Vec<(f64, f64)>),
+    }
+    let mut shapes: Vec<Shape> = Vec::new();
     for (f, closed) in path_polygons(&dc.path) {
-        let n = f.len();
-        let point = |i: usize| (f[i % n].0 as f64, f[i % n].1 as f64);
-        match n {
-            0 => {}
-            1 => lines.push((point(0), point(0))),
-            _ => {
-                let count = if closed { n } else { n - 1 };
-                lines.extend((0..count).map(|i| (point(i), point(i + 1))))
+        let mut points: Vec<(f64, f64)> = f.iter().map(|&(x, y)| (x as f64, y as f64)).collect();
+        points.dedup();
+        if closed && points.len() > 1 && points.first() == points.last() {
+            points.pop();
+        }
+        let n = points.len();
+        if n == 0 {
+            continue;
+        }
+        if n == 1 {
+            // A lone point: a round pen's dot, a square one's square.
+            let (x, y) = points[0];
+            if square {
+                shapes.push(Shape::Polygon(vec![
+                    (x - r, y - r),
+                    (x + r, y - r),
+                    (x + r, y + r),
+                    (x - r, y + r),
+                ]));
+            } else if !flat {
+                shapes.push(Shape::Disc((x, y)));
+            }
+            continue;
+        }
+        let count = if closed { n } else { n - 1 };
+        // Each line's unit direction and its normal on one side.
+        let unit = |i: usize| {
+            let (a, b) = (points[i % n], points[(i + 1) % n]);
+            let (dx, dy) = (b.0 - a.0, b.1 - a.1);
+            let l = dx.hypot(dy);
+            (dx / l, dy / l)
+        };
+        for i in 0..count {
+            let (mut a, mut b) = (points[i], points[(i + 1) % n]);
+            let (ux, uy) = unit(i);
+            if square && !closed {
+                if i == 0 {
+                    a = (a.0 - ux * r, a.1 - uy * r);
+                }
+                if i == count - 1 {
+                    b = (b.0 + ux * r, b.1 + uy * r);
+                }
+            }
+            let (nx, ny) = (-uy * r, ux * r);
+            shapes.push(Shape::Polygon(vec![
+                (a.0 + nx, a.1 + ny),
+                (b.0 + nx, b.1 + ny),
+                (b.0 - nx, b.1 - ny),
+                (a.0 - nx, a.1 - ny),
+            ]));
+        }
+        // The ends of an open figure, and its joins.
+        if !closed && !square && !flat {
+            for (x, y) in [points[0], points[n - 1]] {
+                shapes.push(Shape::Disc((x, y)));
+            }
+        }
+        let joins = if closed { 0..n } else { 1..n - 1 };
+        for v in joins {
+            let p = points[v];
+            if !bevel && !mitre {
+                shapes.push(Shape::Disc(p));
+                continue;
+            }
+            let ((ax, ay), (bx, by)) = (unit((v + n - 1) % n), unit(v));
+            let (n1, n2) = ((-ay, ax), (-by, bx));
+            let dot = n1.0 * n2.0 + n1.1 * n2.1;
+            for side in [1.0, -1.0] {
+                let e1 = (p.0 + side * r * n1.0, p.1 + side * r * n1.1);
+                let e2 = (p.0 + side * r * n2.0, p.1 + side * r * n2.1);
+                let mut piece = vec![p, e1];
+                // The edges meet `r / cos(half the turn)` out.
+                if mitre && dot > -1.0 && (2.0 / (1.0 + dot)).sqrt() <= 10.0 {
+                    let k = side * r / (1.0 + dot);
+                    piece.push((p.0 + k * (n1.0 + n2.0), p.1 + k * (n1.1 + n2.1)));
+                }
+                piece.push(e2);
+                shapes.push(Shape::Polygon(piece));
             }
         }
     }
-    let disc = |(x, y): (f64, f64), cy: f64| {
-        let h = r * r - (cy - y) * (cy - y);
-        (h >= 0.0).then(|| (x - h.sqrt(), x + h.sqrt()))
-    };
-    let run = |&(a, b): &((f64, f64), (f64, f64)), cy: f64| {
-        let mut out: Option<(f64, f64)> = None;
-        let mut add = |i: Option<(f64, f64)>| {
-            if let Some((lo, hi)) = i.filter(|(lo, hi)| lo <= hi) {
-                out = Some(out.map_or((lo, hi), |(l, h)| (l.min(lo), h.max(hi))));
+    // A shape's part of the row at `cy`: from the leftmost to the
+    // rightmost of its edges there, the shapes being convex.
+    let run = |shape: &Shape, cy: f64| -> Option<(f64, f64)> {
+        match shape {
+            Shape::Disc((x, y)) => {
+                let t = (cy - y) / if cy < *y { up } else { down };
+                let h = 1.0 - t * t;
+                (h >= 0.0 && rx > 0.0).then(|| (x - rx * h.sqrt(), x + rx * h.sqrt()))
             }
-        };
-        add(disc(a, cy));
-        add(disc(b, cy));
-        let (dx, dy) = (b.0 - a.0, b.1 - a.1);
-        let length = dx.hypot(dy);
-        if length > 0.0 {
-            // Points x on the row with |cross| <= r * length and the
-            // projection between the ends: each a range of x.
-            let (mut lo, mut hi) = (f64::NEG_INFINITY, f64::INFINITY);
-            let mut within = |k: f64, c: f64, min: f64, max: f64| {
-                // min <= k * x + c <= max
-                if k == 0.0 {
-                    if c < min || c > max {
-                        (lo, hi) = (1.0, 0.0);
+            Shape::Polygon(p) => {
+                let mut out: Option<(f64, f64)> = None;
+                for i in 0..p.len() {
+                    let (a, b) = (p[i], p[(i + 1) % p.len()]);
+                    if cy < a.1.min(b.1) || cy > a.1.max(b.1) {
+                        continue;
                     }
-                } else {
-                    let (p, q) = ((min - c) / k, (max - c) / k);
-                    lo = lo.max(p.min(q));
-                    hi = hi.min(p.max(q));
+                    let xs = if a.1 == b.1 {
+                        [a.0, b.0]
+                    } else {
+                        let x = a.0 + (cy - a.1) * (b.0 - a.0) / (b.1 - a.1);
+                        [x, x]
+                    };
+                    for x in xs {
+                        out = Some(out.map_or((x, x), |(l, h)| (l.min(x), h.max(x))));
+                    }
                 }
-            };
-            let ty = cy - a.1;
-            within(-dy, dx * ty + dy * a.0, -r * length, r * length);
-            within(dx, dy * ty - dx * a.0, 0.0, length * length);
-            add(Some((lo, hi)));
+                out
+            }
         }
-        out
     };
-    // Each line's runs, on the rows its pen reaches alone. Rows past 16
+    let extent = |shape: &Shape| match shape {
+        Shape::Disc((_, y)) => (y - up, y + down),
+        Shape::Polygon(p) => p
+            .iter()
+            .fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), &(_, y)| {
+                (lo.min(y), hi.max(y))
+            }),
+    };
+    // Each shape's runs, on the rows it reaches alone. Rows past 16
     // bits' ends, which no device has, are left out.
     let row = |v: f64| v.clamp(-65536.0, 65536.0) as i32;
     let mut runs: Vec<(i32, i32, i32)> = Vec::new();
-    for l in &lines {
-        let (top, bottom) = (l.0.1.min(l.1.1) - r, l.0.1.max(l.1.1) + r);
-        for y in row((top - 0.5).ceil())..=row((bottom - 0.5).floor()) {
-            let Some((lo, hi)) = run(l, y as f64 + 0.5) else {
+    // A pixel is at its whole coordinates, and a shape covers it from
+    // its top or left edge up to and not including its bottom or right
+    // one: a pen 1 wide covers one row, as on Windows 98 SE ("WidenPath
+    // across, CreatePen 1 wide": 60 pixels), and one 9 wide four rows
+    // above the line and four below ("CreatePen 9 wide": 16 to 24).
+    for shape in &shapes {
+        let (top, bottom) = extent(shape);
+        for y in row(top.ceil())..row(bottom.ceil()) {
+            let Some((lo, hi)) = run(shape, y as f64) else {
                 continue;
             };
-            let x0 = (lo - 0.5).ceil() as i32;
-            let x1 = ((hi - 0.5).floor() as i32).saturating_add(1);
+            let (x0, x1) = (row(lo.ceil()), row(hi.ceil()));
             if x0 < x1 {
                 runs.push((y, x0, x1));
             }

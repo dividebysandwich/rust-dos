@@ -102,15 +102,13 @@ pub fn get_meta_file_bits_ex(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 /// DeleteMetaFile(metafile).
 pub fn delete_meta_file(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if metafile(cpu, args[0]).is_none() {
-        // Windows 98 SE for 0 and for an enhanced metafile's handle, which
-        // it leaves (fixtures/probe-enh-metafile).
-        let enhanced = super::emf::frame(cpu, args[0]).is_some();
-        let code = if args[0] == 0 || enhanced {
-            super::ERROR_INVALID_PARAMETER
-        } else {
-            ERROR_INVALID_HANDLE
-        };
-        set_error(cpu, code);
+        // Error 87 for any handle but a metafile's, which Windows 98 SE
+        // leaves: 0, an enhanced metafile's, a brush's and a deleted
+        // brush's; a stock brush's leaves no error
+        // (fixtures/probe-enh-metafile, "DeleteMetaFile").
+        if !super::gdi(cpu).is_stock(args[0]) {
+            set_error(cpu, super::ERROR_INVALID_PARAMETER);
+        }
         return Some(0);
     }
     super::delete_object_now(cpu, args[0]);

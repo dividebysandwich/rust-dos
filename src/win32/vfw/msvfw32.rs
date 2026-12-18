@@ -1621,6 +1621,9 @@ pub struct DrawDib {
     /// The palette of a Cinepak picture's 8-bit colours, made when it is
     /// first drawn on a display of 256 colours (`draw_cinepak_8`).
     palette: u32,
+    /// The halftone palette a deeper picture is dithered to there, made
+    /// when it is first drawn so.
+    halftone: u32,
     /// The last non-DDF_UPDATE draw's resolved `([dxd, dyd], [xs, ys, dxs, dys])`,
     /// replayed by `DDF_UPDATE` (fixtures/probe-drawdib-ysrc).
     last_rects: crate::savestate::Since<DRAW_RECTS_SAVED, Option<([u32; 2], [u32; 4])>>,
@@ -1638,7 +1641,8 @@ crate::state_fields!(DrawDib {
 } skip {
     codec,
     deep,
-    palette
+    palette,
+    halftone
 });
 
 /// A BITMAPINFOHEADER's fields this needs.
@@ -1940,14 +1944,32 @@ fn draw_dib_draw(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     // the halftone palette. DrawDib asks the display, as GetDeviceCaps
     // tells every DC the display's depth.
     let halftone = deep && crate::win32::gdi32::palette::palette_device(cpu);
+    // The halftone palette is selected into the DC and realized for the
+    // drawing, as the Cinepak picture's is, so the pixels keep its
+    // colours: Windows 98 SE's DrawDib leaves the halftone cube's
+    // colours (#660000, #009900, ...) in a bitmap of the 8-bit screen's
+    // format ("sweep bitmap DrawDibDraw" in
+    // fixtures/probe-enh-metafile/results-depth-win98se-86box.txt).
+    let old = if halftone {
+        use crate::win32::gdi32::palette;
+        let mut hpal = dd(cpu, slot).halftone;
+        if crate::win32::gdi32::gdi(cpu).palette(hpal).is_none() {
+            hpal = palette::system_palette_of(cpu, &palette::halftone_colors());
+            dd(cpu, slot).halftone = hpal;
+        }
+        let old = palette::select_palette(cpu, &[hdc, hpal, background as u32]);
+        palette::realize_posted(cpu, hdc);
+        old.filter(|&o| o != 0)
+    } else {
+        None
+    };
     // DrawDibDraw measures ySrc from the top of the picture, while
     // StretchDIBits measures it from the bottom (fixtures/probe-drawdib-ysrc).
     let y_src = (height as i32)
         .wrapping_sub(ys as i32)
         .wrapping_sub(dys as i32) as u32;
     // DrawDib stretches with code of its own, not in the DC's stretch
-    // mode: GDI's picks and BLACKONWHITE's merged pixels
-    // (`draw::Stretch::Gdi`) weren't probed for it.
+    // mode (`draw::Stretch::DrawDib`).
     let drawn = bitmap::stretch_dib_done(
         cpu,
         &[
@@ -1966,9 +1988,12 @@ fn draw_dib_draw(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             SRCCOPY,
         ],
         halftone,
-        crate::win32::gdi32::draw::Stretch::Plain,
-    )?;
-    Some(drawn as u32)
+        crate::win32::gdi32::draw::Stretch::DrawDib,
+    );
+    if let Some(old) = old {
+        crate::win32::gdi32::palette::select_palette(cpu, &[hdc, old, 1]);
+    }
+    Some(drawn? as u32)
 }
 
 /// On a display of 256 colours, draws the picture of a Cinepak source as
@@ -2050,9 +2075,12 @@ fn draw_cinepak_8(
 /// which no process owns, when the DrawDib ends or its stream changes
 /// kind.
 fn drop_palette(cpu: &mut Cpu, slot: usize) {
-    let hpal = std::mem::take(&mut dd(cpu, slot).palette);
-    if crate::win32::gdi32::gdi(cpu).palette(hpal).is_some() {
-        crate::win32::gdi32::delete_object(cpu, &[hpal]);
+    let d = dd(cpu, slot);
+    let hpals = [std::mem::take(&mut d.palette), std::mem::take(&mut d.halftone)];
+    for hpal in hpals {
+        if crate::win32::gdi32::gdi(cpu).palette(hpal).is_some() {
+            crate::win32::gdi32::delete_object(cpu, &[hpal]);
+        }
     }
 }
 
@@ -2195,5 +2223,44 @@ mod tests {
         let (r, g, b) = (got & 0xFF, got >> 8 & 0xFF, got >> 16);
         assert!(b == 0 && (r == 0) != (g == 0), "DrawDib drew {got:06X}");
         assert_eq!(draw::get_pixel(cpu, &[screen, 1, 0]), Some(0));
+    }
+
+    /// On a display of 256 colours DrawDib dithers a 24-bit picture to the
+    /// halftone palette, which it realizes in the DC, so a bitmap of the
+    /// screen's format keeps the halftone cube's colours: dark red, 800000,
+    /// becomes 660000 and 990000, not the static 800000 ("sweep bitmap
+    /// DrawDibDraw" on the 8-bit desktop in fixtures/probe-enh-metafile/
+    /// results-depth-win98se-86box.txt).
+    #[test]
+    fn drawdib_leaves_halftone_colours_in_an_8_bit_bitmap() {
+        use crate::win32::gdi32::{bitmap, dc, draw};
+        const INFO: u32 = 0x0008_0000;
+        const BITS: u32 = 0x0009_0000;
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        let cpu = &mut cpu;
+        cpu.bus.win32.processes.push(Default::default());
+        cpu.bus.win32.desktop_depth = crate::config::DesktopDepth::Palette;
+        crate::win32::user32::paint::ensure_desktop(cpu);
+        let screen = crate::win32::user32::paint::get_dc(cpu, &[0]).unwrap();
+        let mem = dc::create_compatible_dc(cpu, &[screen]).unwrap();
+        let ddb = bitmap::create_compatible_bitmap(cpu, &[screen, 4, 4]).unwrap();
+        dc::select_object(cpu, &[mem, ddb]);
+        // A 24-bit DIB of 4 by 4, all dark red (blue, green, red bytes).
+        let mut header = [40, 4, 4].map(u32::to_le_bytes).concat();
+        header.extend_from_slice(&[1, 0, 24, 0]);
+        header.resize(40, 0);
+        cpu.bus.guest_write_bytes(INFO, &header);
+        cpu.bus.guest_write_bytes(BITS, &[0, 0, 0x80].repeat(16));
+        let hdd = draw_dib_open(cpu, &[]).unwrap();
+        let args = [hdd, mem, 0, 0, 4, 4, INFO, BITS, 0, 0, 4, 4, 0];
+        assert_eq!(draw_dib_draw(cpu, &args), Some(1));
+        let mut reds = Vec::new();
+        for y in 0..4 {
+            for x in 0..4 {
+                reds.push(draw::get_pixel(cpu, &[mem, x, y]).unwrap());
+            }
+        }
+        assert!(reds.iter().all(|&c| c == 0x66 || c == 0x99), "{reds:06X?}");
+        assert!(reds.contains(&0x66) && reds.contains(&0x99), "{reds:06X?}");
     }
 }

@@ -196,9 +196,11 @@ pub fn delete_enh_meta_file(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 
 /// GetEnhMetaFileHeader(metafile, size, buffer): the first 88 bytes of
 /// the header, however large the buffer is; a smaller one gets nothing.
-/// Without a buffer, how many there are, as the Platform SDK documents
-/// (GetEnhMetaFileHeader, Return Values): Windows 98 SE gave 88 in some
-/// runs of the probe and 0 in others ("header no buffer").
+/// Without a buffer it gives the size, 88, when asked with a size of 0,
+/// and 0 with a size of 100, with no error, as Windows 98 SE does five
+/// times each in the probe's `repeats` ("header of size 0, no buffer"
+/// and "header no buffer"). Its first case, of a header 100 bytes long,
+/// gives 88 for a size of 100 in some boots and 0 in others.
 pub fn get_enh_meta_file_header(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let &[handle, size, buffer] = args else {
         unreachable!()
@@ -206,14 +208,15 @@ pub fn get_enh_meta_file_header(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let Some(data) = metafile(cpu, handle) else {
         return Some(0);
     };
-    if buffer != 0 {
-        if (size as usize) < HEADER {
-            return Some(0);
-        }
-        cpu.bus.guest_write_bytes(buffer, &data[..HEADER]);
-        if cpu.bus.guest_faulted() {
-            return None;
-        }
+    if buffer == 0 && size == 0 {
+        return Some(HEADER as u32);
+    }
+    if buffer == 0 || (size as usize) < HEADER {
+        return Some(0);
+    }
+    cpu.bus.guest_write_bytes(buffer, &data[..HEADER]);
+    if cpu.bus.guest_faulted() {
+        return None;
     }
     Some(HEADER as u32)
 }
@@ -307,33 +310,45 @@ pub(super) fn scratch_size(data: &[u8]) -> usize {
 
 /// The records of the metafile `data` after its header, each with its
 /// type and size, up to the last one (EMR_EOF) or the end of the data.
-/// A record whose size is 0 ends them with error 87, and one whose size
-/// is under 8, not a multiple of 4 or past the data with error 1064, as
-/// Windows 98 SE plays them (fixtures/probe-enh-metafile, "a RECTANGLE
-/// record of size").
+/// A record whose size is 0 ends them with error 87, and one past the
+/// data with error 1064, before it is played. One whose size is under 8
+/// or not a multiple of 4 is played with the bytes that follow it, and
+/// then ends them with error 1064. Windows 98 SE ends playback at such
+/// a record with error 1064 and draws nothing after it, but whether it
+/// draws the record itself varies, between boots and within one: a
+/// RECTANGLE of size 4 or 10 was drawn in one run's first case and not
+/// in its five repeats, and in all six cases of another, and one past
+/// the end the other way round (fixtures/probe-enh-metafile, "a
+/// RECTANGLE record of size", `repeats`). This draws the first kind, as
+/// a program's picture shows more so, and not the second.
 fn records(data: &[u8]) -> impl Iterator<Item = Result<&[u8], u32>> {
     let mut at = dword(data, 4).unwrap_or(0) as usize;
     let mut ended = false;
+    let mut failing = false;
     std::iter::from_fn(move || {
         if ended {
             return None;
+        }
+        if failing {
+            ended = true;
+            return Some(Err(ERROR_EXCEPTION_IN_SERVICE));
         }
         let size = dword(data, at.checked_add(4)?)? as usize;
         if dword(data, at)? == EMR_EOF {
             return None;
         }
-        let record = at
-            .checked_add(size)
-            .and_then(|end| data.get(at..end))
-            .filter(|_| size >= 8 && size.is_multiple_of(4));
-        let Some(record) = record else {
+        let Some(record) = at.checked_add(size).and_then(|end| data.get(at..end)) else {
             ended = true;
-            return Some(Err(if size == 0 {
-                ERROR_INVALID_PARAMETER
-            } else {
-                ERROR_EXCEPTION_IN_SERVICE
-            }));
+            return Some(Err(ERROR_EXCEPTION_IN_SERVICE));
         };
+        if size == 0 {
+            ended = true;
+            return Some(Err(ERROR_INVALID_PARAMETER));
+        }
+        if size < 8 || !size.is_multiple_of(4) {
+            failing = true;
+            return Some(Ok(&data[at..]));
+        }
         at += size;
         Some(Ok(record))
     })
@@ -680,13 +695,14 @@ impl Player {
     /// StretchDIBits with `args` (the DC, the destination, the source,
     /// the bits, the BITMAPINFO, the usage and the raster operation): a
     /// DIB's record. Windows 98 SE plays it, and leaves error 87 after it
-    /// where StretchDIBits does (`bitmap::stretch_report`): after any
+    /// on the screen, a window and a top-down section, where the call
+    /// leaves it on more targets (`bitmap::stretch_report`): after any
     /// BITBLT or STRETCHBLT with a source (`blit`), and after a
     /// SETDIBITSTODEVICE or STRETCHDIBITS whose bits it stretched, at
     /// 1.04, 1.5, twice and half the size (fixtures/probe-enh-metafile).
     fn dib_blit(&self, cpu: &mut Cpu, args: [u32; 13], blit: bool) -> Option<bool> {
         gdi(cpu).dc(self.hdc)?;
-        let (reports, stretched) = bitmap::stretch_report(cpu, &args);
+        let (reports, stretched, _) = bitmap::stretch_report(cpu, &args);
         // Whether it drew, not the rows StretchDIBits gives back, which
         // are none for a record of no height.
         let drawn = bitmap::stretch_dib_done(cpu, &args, false, draw::Stretch::Gdi)?;
@@ -822,6 +838,13 @@ impl Player {
             {
                 Some(false)
             }
+            // A window extent of -32768 fails too, where the others take
+            // it, but is set: the square after it isn't drawn where it
+            // would be without it (EMF16.EXE, "record 9 of -32768,1").
+            9 if [u(8)?, u(12)?].contains(&0xFFFF_8000) => {
+                dc::set_window_ext_ex(cpu, &[hdc, u(8)?, u(12)?, 0])?;
+                Some(false)
+            }
             9 => done(dc::set_window_ext_ex(cpu, &[hdc, u(8)?, u(12)?, 0])),
             10 => done(dc::set_window_org_ex(cpu, &[hdc, u(8)?, u(12)?, 0])),
             11 => done(dc::set_viewport_ext_ex(cpu, &[hdc, u(8)?, u(12)?, 0])),
@@ -865,12 +888,22 @@ impl Player {
                 cpu,
                 &[hdc, u(8)?, u(12)?, u(16)?, u(20)?],
             )),
-            // SCALEVIEWPORTEXTEX and SCALEWINDOWEXTEX
-            31 => done(dc::scale_viewport_ext_ex(
+            // SCALEVIEWPORTEXTEX and SCALEWINDOWEXTEX: a factor past 16
+            // bits fails as the mapping records' values do, and the others
+            // scale as a program's call does, a denominator of 0 included
+            // (EMF16.EXE, "record 31 of 3 by 65540/2" and "of 3 by 3/0").
+            31 | 32
+                if [8, 12, 16, 20]
+                    .iter()
+                    .any(|&at| u(at).is_some_and(|v| i16::try_from(v as i32).is_err())) =>
+            {
+                Some(false)
+            }
+            31 => done(dc::scale_viewport_ext_16(
                 cpu,
                 &[hdc, u(8)?, u(12)?, u(16)?, u(20)?, 0],
             )),
-            32 => done(dc::scale_window_ext_ex(
+            32 => done(dc::scale_window_ext_16(
                 cpu,
                 &[hdc, u(8)?, u(12)?, u(16)?, u(20)?, 0],
             )),
