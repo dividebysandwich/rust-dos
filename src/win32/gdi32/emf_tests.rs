@@ -953,3 +953,26 @@ fn a_metafiles_file_stays_open_with_its_handle() {
     assert_eq!(m.call("GetObjectType", &[h]), 0);
     assert_eq!(delete(&mut m), None);
 }
+
+/// One metafile put on the clipboard as both enhanced metafile formats
+/// stays while either holds it: setting one of them again deleted it
+/// under the other.
+#[test]
+fn a_metafile_in_both_clipboard_formats_stays_with_either() {
+    use crate::win32::user32::input as clip;
+    let mut m = Machine::new("clip-both");
+    let data = metafile(&[NULL_PEN, BLACK, SQUARE]);
+    let h = m.load(&data);
+    let other = m.load(&data);
+    assert_eq!(clip::open_clipboard(&mut m.cpu, &[0]), Some(1));
+    for format in [14, 0x8E] {
+        let set = clip::set_clipboard_data(&mut m.cpu, &[format, h]);
+        assert_eq!(set, Some(h));
+    }
+    let set = clip::set_clipboard_data(&mut m.cpu, &[14, other]);
+    assert_eq!(set, Some(other));
+    assert_eq!(m.call("GetObjectType", &[h]), 13);
+    assert_eq!(clip::empty_clipboard(&mut m.cpu, &[]), Some(1));
+    assert_eq!(m.call("GetObjectType", &[h]), 0);
+    assert_eq!(m.call("GetObjectType", &[other]), 0);
+}

@@ -4037,12 +4037,14 @@ pub fn empty_clipboard(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
         return Some(FALSE);
     }
     let clip = &mut user(cpu).clipboard;
-    let gone: Vec<u32> = clip
+    let mut gone: Vec<u32> = clip
         .formats
         .drain(..)
         .filter(|f| ENH_META_FILES.contains(&f.0))
         .map(|f| f.1)
         .collect();
+    // Both formats may hold the same metafile.
+    gone.dedup();
     clip.owner = clip.open_hwnd;
     for h in gone {
         free_enh_meta_file(cpu, h);
@@ -4080,7 +4082,15 @@ pub fn set_clipboard_data(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     };
     if ENH_META_FILES.contains(&format) && old != data {
         crate::win32::gdi32::emf::give_to_system(cpu, data);
-        free_enh_meta_file(cpu, old);
+        // The other format may still hold the old one.
+        let held = user(cpu)
+            .clipboard
+            .formats
+            .iter()
+            .any(|f| ENH_META_FILES.contains(&f.0) && f.1 == old);
+        if !held {
+            free_enh_meta_file(cpu, old);
+        }
     }
     Some(if data == 0 { format } else { data })
 }
