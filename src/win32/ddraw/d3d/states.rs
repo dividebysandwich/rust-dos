@@ -77,11 +77,10 @@ fn apply(cpu: &mut Cpu, id: u32, c: &Change) {
             let at = c.a as usize;
             if let (Some(d), Ok(m)) = (get(cpu, id), <[u32; 16]>::try_from(&c.data[..])) {
                 // SetTransform (`b` 0) gives the projection that table fog
-                // follows before Direct3D 7, and MultiplyTransform (1)
-                // changes one that it gave (`Drawn::fog_column`).
+                // follows before Direct3D 7 (`Drawn::fog_column`), and
+                // MultiplyTransform (1) doesn't.
                 let column = [m[3], m[7], m[11], m[15]].map(f32::from_bits);
-                if at == 3 && (c.b == 0 || d.fog_column.is_some()) && *d.fog_column != Some(column)
-                {
+                if at == 3 && c.b == 0 && *d.fog_column != Some(column) {
                     *d.fog_column = Some(column);
                 }
                 if d.transforms

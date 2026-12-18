@@ -175,11 +175,10 @@ pub struct Drawn {
     pub textures: Vec<u32>,
     /// The transforms, by D3DTRANSFORMSTATETYPE.
     pub transforms: Vec<Matrix>,
-    /// The last column of the projection that SetTransform set, and
-    /// MultiplyTransform changed since; none before SetTransform sets
-    /// one. Before Direct3D 7, table fog follows it (`Drawn::fog_by_w`),
-    /// and a matrix that an execute buffer makes the projection doesn't
-    /// change it.
+    /// The last column of the projection that SetTransform set last; none
+    /// before it sets one. Before Direct3D 7, table fog follows it
+    /// (`Drawn::fog_by_w`). MultiplyTransform doesn't change it, and nor
+    /// does a matrix that an execute buffer makes the projection.
     pub fog_column: Since<PROJECTION_SET_SAVED, Option<[f32; 4]>>,
     /// The matrix handles execute buffers made the world, view and
     /// projection transform.
@@ -351,8 +350,10 @@ impl crate::savestate::State for Device {
         d.tnl.load(r)?;
         d.model.load(r)?;
         d.fog_column.load(r)?;
-        // A state from before has no record of SetTransform: a device
-        // with a projection other than the identity was given one.
+        // A state from before has no record of SetTransform. Take the
+        // column of a projection other than the identity, which
+        // SetTransform or an execute buffer set; an identity counts as
+        // none set.
         if r.version().is_some_and(|v| v < PROJECTION_SET_SAVED) {
             let p = d
                 .transforms

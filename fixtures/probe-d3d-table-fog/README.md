@@ -17,14 +17,15 @@ On a device that can fog by w it also turns TEXTUREPERSPECTIVE off, sets
 the viewport again, sets world and view matrices, goes back from a
 perspective matrix to an identity, and sets a matrix on an
 `IDirect3DDevice2` through an execute buffer of its `IDirect3DDevice`,
-on a new device and after a perspective one set through SetTransform.
-It draws the quads as untransformed vertices (D3DLVERTEX) too, with no
-projection and with the identity, whose w is then 1 and z as above: by
+on a new device and after a matrix set through SetTransform. It draws
+the quads as untransformed vertices (D3DLVERTEX) too, with no projection
+and with the identity, whose w is then 1 and z as above: by
 DrawPrimitive, by an execute buffer's PROCESSVERTICES with
 D3DPROCESSVERTICES_TRANSFORM, and through ProcessVertices and
-DrawPrimitiveVB on `IDirect3DDevice3`. On new `IDirect3DDevice2` and
-`IDirect3DDevice3` devices it multiplies the projection by the identity
-with MultiplyTransform. The log is `C:\PRB\D3DFOG.TXT`.
+DrawPrimitiveVB on `IDirect3DDevice3`. On `IDirect3DDevice2` and
+`IDirect3DDevice3` it multiplies the projection with MultiplyTransform:
+by the identity on a new device, and by a perspective matrix after an
+identity. The log is `C:\PRB\D3DFOG.TXT`.
 
 ## Running it
 
@@ -62,14 +63,16 @@ On the reference rasterizer:
 - `IDirect3DDevice` has its matrices from execute buffers
   (D3DOP_STATETRANSFORM), which change nothing here. A matrix that one
   sets on an `IDirect3DDevice2` changes nothing either: on a new device it
-  stays by w, and after a perspective matrix set through SetTransform an
-  identity from an execute buffer leaves it by w.
+  stays by w, after a perspective matrix set through SetTransform an
+  identity from an execute buffer leaves it by w, and after an identity
+  a perspective matrix from an execute buffer leaves it by z.
 - Untransformed vertices go by the same rule, drawn in any of the three
   ways: by w before a projection is set, where w is 1 for all of them,
   and by z after an identity.
-- MultiplyTransform of the projection by the identity on a new
-  `IDirect3DDevice2` or `IDirect3DDevice3` leaves it by w: it doesn't
-  count as setting one.
+- MultiplyTransform changes nothing either: by the identity on a new
+  `IDirect3DDevice2` or `IDirect3DDevice3` it leaves the fog by w, and
+  by a perspective matrix after an identity by z. Only the matrix that
+  SetTransform set last counts.
 - GetTransform gives the identity before any SetTransform, on every
   version that has it (`IDirect3DDevice` has none).
 - World and view matrices, EndScene and the viewport change nothing.
@@ -81,9 +84,11 @@ On the reference rasterizer:
 ## Where rust-dos differs
 
 `results-rust-dos.txt` has the ToadForce's HAL (`machine=svga_toadforce`)
-where Windows has the reference rasterizer, and no RGB or MMX device. Its
-table fog goes by w and by z where the reference rasterizer's does, with
-these differences:
+where Windows has the reference rasterizer, an RGB device and no MMX
+device. The RGB device fogs by z, as Windows' does; where its quads at z
+0.5 are half fogged, it gives 8410 for Windows' 7BEF, one step of
+rounding apart. The HAL's table fog goes by w and by z where the
+reference rasterizer's does, with these differences:
 
 - With TEXTUREPERSPECTIVE off, the ToadForce still fogs by the vertices'
   w. A device also starts with it on before version 3.

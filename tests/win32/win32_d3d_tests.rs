@@ -4429,7 +4429,7 @@ fn a_toadforce_tests_depth_blends_and_fogs() {
 /// rasterizer does this on Windows 98 SE
 /// (`fixtures/probe-d3d-table-fog/`). Panzer Commander sets no
 /// projection and draws its fog through IDirect3DDevice2 (#4403).
-/// MultiplyTransform doesn't set one, and changes one that was set.
+/// MultiplyTransform doesn't set one, or change the one that fog goes by.
 #[test]
 fn a_toadforce_fogs_by_w_until_a_projection_is_set() {
     let at_w = |x: f32, w: f32| {
@@ -4481,7 +4481,7 @@ fn a_toadforce_fogs_by_w_until_a_projection_is_set() {
             "fog6_identity_then_multiplied",
             Api::D3D6,
             vec![(projection, affine), (multiplied, perspective)],
-            true,
+            false,
         ),
         ("fog7_none", Api::D3D7, vec![], false),
         (

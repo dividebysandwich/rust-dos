@@ -581,4 +581,47 @@ Each line has the colours of four quads, with z and w of
     linear, 0 to 2000: FFFF 8410 8410 FFFF, draw 00000000
     exp, density 1: 5AEB 0000 0000 5AEB, draw 00000000
     exp, density 0.001: FFFF 5AEB 5AEB FFFF, draw 00000000
+- Reference Rasterizer through IDirect3DDevice2
+  made 00000000
+  an identity projection matrix 00000000
+    no fog: FFFF FFFF FFFF FFFF, draw 00000000
+    linear, 0 to 1: 8410 8410 BDF7 BDF7, draw 00000000
+    linear, 0 to 2000: FFFF FFFF FFFF FFFF, draw 00000000
+    exp, density 1: 9CD3 9CD3 C638 C638, draw 00000000
+    exp, density 0.001: FFFF FFFF FFFF FFFF, draw 00000000
+  MultiplyTransform of it by a perspective matrix 00000000
+    no fog: FFFF FFFF FFFF FFFF, draw 00000000
+    linear, 0 to 1: 8410 8410 BDF7 BDF7, draw 00000000
+    linear, 0 to 2000: FFFF FFFF FFFF FFFF, draw 00000000
+    exp, density 1: 9CD3 9CD3 C638 C638, draw 00000000
+    exp, density 0.001: FFFF FFFF FFFF FFFF, draw 00000000
+- Reference Rasterizer through IDirect3DDevice3
+  made 00000000
+  an identity projection matrix 00000000
+    no fog: FFFF FFFF FFFF FFFF, draw 00000000
+    linear, 0 to 1: 8410 8410 BDF7 BDF7, draw 00000000
+    linear, 0 to 2000: FFFF FFFF FFFF FFFF, draw 00000000
+    exp, density 1: 9CD3 9CD3 C638 C638, draw 00000000
+    exp, density 0.001: FFFF FFFF FFFF FFFF, draw 00000000
+  MultiplyTransform of it by a perspective matrix 00000000
+    no fog: FFFF FFFF FFFF FFFF, draw 00000000
+    linear, 0 to 1: 8410 8410 BDF7 BDF7, draw 00000000
+    linear, 0 to 2000: FFFF FFFF FFFF FFFF, draw 00000000
+    exp, density 1: 9CD3 9CD3 C638 C638, draw 00000000
+    exp, density 0.001: FFFF FFFF FFFF FFFF, draw 00000000
+- Reference Rasterizer through IDirect3DDevice2
+  made 00000000
+  an identity projection matrix 00000000
+    no fog: FFFF FFFF FFFF FFFF, draw 00000000
+    linear, 0 to 1: 8410 8410 BDF7 BDF7, draw 00000000
+    linear, 0 to 2000: FFFF FFFF FFFF FFFF, draw 00000000
+    exp, density 1: 9CD3 9CD3 C638 C638, draw 00000000
+    exp, density 0.001: FFFF FFFF FFFF FFFF, draw 00000000
+  its IDirect3DDevice 00000000
+  a perspective projection matrix through it 00000000
+    no fog: FFFF FFFF FFFF FFFF, draw 00000000
+    linear, 0 to 1: 8410 8410 BDF7 BDF7, draw 00000000
+    linear, 0 to 2000: FFFF FFFF FFFF FFFF, draw 00000000
+    exp, density 1: 9CD3 9CD3 C638 C638, draw 00000000
+    exp, density 0.001: FFFF FFFF FFFF FFFF, draw 00000000
 done

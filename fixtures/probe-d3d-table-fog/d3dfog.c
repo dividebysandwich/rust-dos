@@ -394,7 +394,10 @@ static void untransformed_fog(void)
 /* `other`: 1, the device's other old interface sets the matrix; 2,
    MultiplyTransform multiplies the projection by the identity; 3, the
    projection is set to a perspective matrix, and then to the identity
-   through an execute buffer of the device's IDirect3DDevice. */
+   through an execute buffer of the device's IDirect3DDevice; 4, the
+   projection is set to the identity and then multiplied by a perspective
+   matrix; 5, it is set to the identity, and then to a perspective matrix
+   through an execute buffer. */
 static void one(int version, const GUID *id, const char *name, int hal, int other)
 {
     int reference = hal || (name[0] == 'R' && name[1] == 'e');
@@ -518,6 +521,34 @@ static void one(int version, const GUID *id, const char *name, int hal, int othe
         hr = d3 ? IDirect3DDevice3_MultiplyTransform(d3, D3DTRANSFORMSTATE_PROJECTION, &m)
                 : IDirect3DDevice2_MultiplyTransform(d2, D3DTRANSFORMSTATE_PROJECTION, &m);
         put("  MultiplyTransform of the projection by the identity %08lX\r\n", hr);
+        fog(1);
+        goto out;
+    }
+    if (other == 4) {
+        D3DMATRIX m;
+        set("an identity projection matrix", D3DTRANSFORMSTATE_PROJECTION, 0);
+        fog(1);
+        zero(&m, sizeof m);
+        m._11 = m._22 = 1;
+        m._33 = 1000.0f / 999;
+        m._43 = -1000.0f / 999;
+        m._34 = 1;
+        hr = d3 ? IDirect3DDevice3_MultiplyTransform(d3, D3DTRANSFORMSTATE_PROJECTION, &m)
+                : IDirect3DDevice2_MultiplyTransform(d2, D3DTRANSFORMSTATE_PROJECTION, &m);
+        put("  MultiplyTransform of it by a perspective matrix %08lX\r\n", hr);
+        fog(1);
+        goto out;
+    }
+    if (other == 5) {
+        set("an identity projection matrix", D3DTRANSFORMSTATE_PROJECTION, 0);
+        fog(1);
+        hr = IDirect3DDevice2_QueryInterface(d2, &IID_IDirect3DDevice, (void **)&d1);
+        put("  its IDirect3DDevice %08lX\r\n", hr);
+        if (hr)
+            goto out;
+        one_only = 1;
+        set("a perspective projection matrix through it", D3DTRANSFORMSTATE_PROJECTION, 1);
+        one_only = 0;
         fog(1);
         goto out;
     }
@@ -667,6 +698,9 @@ void start(void)
             one(2, &ids[i], names[i], hals[i], 2);
             one(3, &ids[i], names[i], hals[i], 2);
             one(2, &ids[i], names[i], hals[i], 3);
+            one(2, &ids[i], names[i], hals[i], 4);
+            one(3, &ids[i], names[i], hals[i], 4);
+            one(2, &ids[i], names[i], hals[i], 5);
         }
     put("done\r\n");
     ExitProcess(0);

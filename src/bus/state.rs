@@ -101,7 +101,8 @@ const WIN32_VERSION: u16 = 199;
 /// 196 has no time at which the desktop comes for a program without a
 /// window (`win32::DESKTOP_SAVED`), 197 has no DOS programs that wait
 /// to start, `dosvm::DOSVM_WAITING`, and 198 lacks the projection that
-/// a Direct3D device's table fog follows, `d3d::PROJECTION_SET_SAVED`.
+/// a Direct3D device's table fog follows
+/// (`d3d::device::PROJECTION_SET_SAVED`).
 /// A state saved before 136 holds the built-in Windows' stubs in RAM
 /// with traps of 16-bit ids (`FE 3E lo hi`), which this one reads as
 /// 24-bit ones (`win32::trap`): the program would call other functions
