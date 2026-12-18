@@ -439,11 +439,13 @@ pub(in crate::win32) fn map_name(cpu: &mut Cpu, name: &str, flags: u32) -> (u32,
             mapped: Vec::new(),
             raised: Vec::new(),
             importing: Vec::new(),
+            imported: Vec::new(),
         };
         let result = loader::load_module(&mut l, name, flags, &importer);
-        let (mapped, raised) = (l.mapped, l.raised);
+        let (mapped, raised, imported) = (l.mapped, l.raised, l.imported);
         if result.is_err() {
             loader::roll_back(bus, &mut memory, p, &before, &raised);
+            loader::restore_imported(p, &imported);
         }
         p.memory = memory;
         result.map(|base| (base, mapped))
