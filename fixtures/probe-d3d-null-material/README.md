@@ -59,13 +59,18 @@ HAL) and through every interface before `IDirect3DDevice7`:
   with a material too.
 - Setting the state back to 0 turns lighting off again.
 
-The one exception: on the Voodoo 3's HAL, the first draw with a normal
-through `IDirect3DDevice` and `IDirect3DDevice2`, before any material
-was set, left the surface blue, with DrawPrimitive and Execute
-returning D3D_OK. After a material had been set and the state set back
-to 0, the same draw was white. `IDirect3DDevice3` on the same HAL drew
-white or the vertex's colour from the start. rust-dos draws white in
-both cases.
+The one exception: on the Voodoo 3's HAL, the program's first draw of
+a vertex with a normal, before any material was set, left the surface
+blue, with Execute returning D3D_OK. That was the draw through
+`IDirect3DDevice`, the first HAL device the program makes. A run of an
+earlier version of the probe, which drew through no `IDirect3DDevice`,
+showed the same for its first draw, through `IDirect3DDevice2`. The
+same draws later in the run, with the material state back at 0, were
+white. rust-dos draws white there.
+
+`results-rust-dos.txt` matches Windows 98 SE on every line of the
+RGB and HAL devices, apart from the material handles' values and that
+first HAL draw. rust-dos lists no MMX or reference device.
 
 rust-dos before the change lit these vertices with an empty material,
 which made them black (0000), and `IDirect3DDevice3` ignored
