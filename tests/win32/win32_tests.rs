@@ -33118,12 +33118,12 @@ fn an_added_truetype_glyph_wider_than_64_pixels_is_drawn_whole() {
     let ttf = rust_dos::win32::gdi32::sample_truetype("Quick Face");
     let mut cpu = machine_with("wide_truetype_glyph", &[("T.EXE", exe), ("Q.TTF", ttf)]);
     assert!(run_to_exit(&mut cpu, 200), "{:?}", printed(&cpu));
-    // The square is 96 columns wide. Windows 98 SE's B can be a column
-    // more than the ink (Arial's A in probe-wide-truetype-glyphs), so B
-    // may be 95 to 97; the old code gave 64.
+    // The square is 96 columns wide, and the old code gave 64. No
+    // Windows run drew Q.TTF; in probe-wide-truetype-glyphs Windows
+    // 98 SE's B was the ink's width or one or two columns more.
     let b = cpu.errorlevel & 0x7F;
     assert!(cpu.errorlevel & 0x80 != 0, "column 90 left white: {b}");
-    assert!((95..=97).contains(&b), "B {b}");
+    assert!((96..=98).contains(&b), "B {b}");
 }
 
 /// Windows 95 and 98 load the installed fonts as they start: the files

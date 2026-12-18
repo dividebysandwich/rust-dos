@@ -27,8 +27,9 @@ without the C runtime. From the repository's root, with the images that
 
 The rust-dos runs draw from the host's font files, `guest_probe.py`'s
 default (`win32_fonts`), here Windows 11's Arial, Times New Roman and
-Courier New, which aren't the same versions as Windows 98 SE's. The
-band counts differ by a few pixels for that reason.
+Courier New, which aren't the same versions as Windows 98 SE's, so no
+run here tells a difference of a few pixels in a band from the font
+files or from the rasterizer.
 
 ## What Windows does
 
@@ -43,18 +44,20 @@ columns and gave a B width of 60 or 61 to the upright ones: these fonts
 fell back to the ROM font above 64 pixels, and a font a program adds
 lost what lay right of 64 pixels.
 
-With the change, rust-dos draws the same ink, band for band, and gives
-the same ABC widths and GGO_METRICS boxes on 19 of the 23 letters. The
+With the change, rust-dos inks every band that Windows inks, with
+counts within 7 pixels of Windows' in each apart from the overhang
+below, and gives the same ABC widths and GGO_METRICS boxes on 19 of the 23 letters. The
 rest:
 
-- Black boxes: Windows' B width and black box can be a column wider
-  than the ink (128 for Arial's A at 192, ink 127 wide), and rust-dos
-  takes them from the ink: Arial's A gives B 127 and C 1 at 192, and
-  at 100 A -1 and B 67 (Windows -2 and 69), where Windows also draws
-  one column left of the pen; the italic W of Arial and the bold
-  italic W of Times New Roman are a column narrower (#4577).
-- Italic overhang: rust-dos draws only the ink inside the text's box,
-  so Arial's italic W ends at x 180, Times New Roman's bold italic W at
-  170 and its italic f starts at 0 (#4576).
+- Black boxes: Windows' B width and black box can be one or two
+  columns wider than the ink (128 for Arial's A at 192, ink 127 wide;
+  69 at 100, ink 67 wide), and rust-dos takes them from the ink:
+  Arial's A gives B 127 and C 1 at 192, and A -1 and B 67 at 100
+  (Windows -2 and 69); the italic W of Arial and the bold italic W of
+  Times New Roman are a column narrower (#4577).
+- Overhang: rust-dos draws only the ink inside the text's box, so
+  Arial's italic W ends at x 180, Times New Roman's bold italic W at
+  170 and its italic f starts at 0, and Arial's upright A at 100 lacks
+  the column Windows draws at x -1 (#4576).
 - GetGlyphOutlineA with GGO_METRICS returns 0 on Windows and 1 on
   rust-dos (#4577).
