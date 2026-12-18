@@ -71,3 +71,57 @@ IsBadReadPtr returns 1 for every view.
 What the page before Windows 98 SE's first small view holds isn't
 known: its shared arena has the system's memory and every process's
 mappings in it, and the probe doesn't identify them.
+
+`results-rust-dos-branch.txt` is the same probe on the branch's build.
+
+## The second probe
+
+`mapv2.c` settles what the first left open. It walks the shared arena
+(80000000 to BFFFFFFF) with VirtualQuery before it maps anything, then
+logs the cases its comment lists: the page before the first small view
+and FlushViewOfFile and VirtualAlloc(MEM_COMMIT, PAGE_READONLY) on it;
+views made while a lower and a higher hole are free; a mapping made
+and not viewed while another is made and viewed; a view unmapped with
+its handle still open; small views right after a read-only, a
+copy-on-write and an uncommitted SEC_RESERVE view; a second process
+that looks at the first one's view and maps one of its own; and the
+page before the first view once every view is gone. It is built as
+`mapv.c` is, and run the same way with `MAPV2.EXE` and
+`C:\MAPV\MAPV2.TXT`. `results2-win98se-86box.txt` is Windows 98 SE's
+log, `results2-rust-dos-main.txt` main's and
+`results2-rust-dos-branch.txt` the branch's.
+
+What Windows 98 SE does:
+
+- **The page before the first small view comes with the first
+  mapping and stays.** 825DA000 is free in the walk before any mapping,
+  and is a committed read/write page once the first view is at
+  825DB000. It is still there, readable, after every view and handle of
+  the probe is gone. FlushViewOfFile on it returns FALSE and leaves the
+  last error as it was. VirtualAlloc(MEM_COMMIT, PAGE_READONLY) on it
+  returns its address and leaves it read/write.
+- **A view goes in the lowest free place that fits.** With the first
+  of three one-page views (825DC000) and the third let go, the next
+  one-page view goes to 825DC000. The third had gone to 82858000,
+  because 825DE000 on is the system's (the walk), and so does a later
+  0x20000-byte view. What lies before a view is whatever is there: the
+  pages before 82858000 are the system's reservation, which is why the
+  first probe's large views had reserved pages before them.
+- **A mapping takes its place when it is first mapped, and keeps it
+  while its handle is open.** Mapping A made and not viewed, then B
+  made and viewed, puts B at 825DC000 and A at 825DD000. A view C
+  unmapped with its handle still open keeps its page, committed and
+  readable: the next mapping goes after it, and C mapped again is at
+  its old address.
+- **What lies before a small view keeps its protection.** After a
+  read-only view it can be read and not written; after a copy-on-write
+  view it can be read and written; after an uncommitted SEC_RESERVE
+  view it can't be read.
+- **Every process sees every mapping.** A second process that has
+  mapped nothing of the first one's reads the first one's view, at the
+  same address, committed and read/write.
+
+The branch does the first, second and fourth as Windows 98 SE does,
+within the built-in Windows' own arena from A0000000. It takes a
+mapping's place when the mapping is made (#4495), and a process sees
+only the mappings it has a view of (#4489).

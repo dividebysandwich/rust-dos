@@ -78,11 +78,10 @@ fn write_back(cpu: &mut Cpu, index: usize) {
 
 /// Let go of the mappings whose objects are gone and that no running
 /// process has a view of: their pages go back to the pool, their files
-/// written back. The system's own page (`system_section`) goes with the
-/// last of the programs' mappings. Whether it changed anything, which an
-/// idle proof can't follow. Finding nothing takes no memory from the
-/// heap. The list ends at its last mapping, and is empty when there is
-/// none.
+/// written back. Whether it changed anything, which an idle proof can't
+/// follow. Finding nothing takes no memory from the heap. The list ends
+/// at its last mapping, and holds no more than the system's own page
+/// when programs have none.
 pub(super) fn sweep(cpu: &mut Cpu) -> bool {
     let mut changed = false;
     for index in 0..cpu.bus.win32.sections.len() {
@@ -95,8 +94,7 @@ pub(super) fn sweep(cpu: &mut Cpu) -> bool {
             section.views.retain(|(id, _, _)| running(id));
             changed = true;
         }
-        // The system's own page stays while a program's mapping does
-        // (below).
+        // The system's own page stays for good.
         let alive = is_system(section)
             || matches!(
                 win32.objects.get(section.object).map(|o| &o.kind),
@@ -119,17 +117,6 @@ pub(super) fn sweep(cpu: &mut Cpu) -> bool {
         if let Some((file, _)) = section.file {
             cpu.bus.win32.objects.release(file);
         }
-    }
-    let win32 = &cpu.bus.win32;
-    let system = win32
-        .sections
-        .iter()
-        .position(|s| s.as_ref().is_some_and(is_system));
-    if let Some(index) = system
-        && win32.sections.iter().flatten().all(is_system)
-    {
-        release_system(cpu, index);
-        changed = true;
     }
     let sections = &mut cpu.bus.win32.sections;
     while sections.last().is_some_and(Option::is_none) {
@@ -159,16 +146,29 @@ fn is_system(section: &Section) -> bool {
     section.object == NO_OBJECT && section.base == ARENA.0
 }
 
-/// The system's own page of shared memory, there while programs have
-/// mappings: made with the first and let go with the last (`sweep`). It
-/// is a committed, zeroed page at the bottom of the mappings' part of the
-/// arena, below the programs' mappings. Windows 98 SE packs a program's
-/// small views a page apart in the shared arena, after memory of its own
-/// (`fixtures/probe-map-view`), so the bytes just before a new view can
-/// be read there: Windows Installer 1.2 reads the two bytes before its
-/// view of WININIT.INI when the file is empty. Its index in the list, or
-/// None when the place is taken, as by a mapping of a state saved before
-/// it was there.
+/// Whether a program has a mapping: the list holds more than the
+/// system's own page, which the first mapping puts first in the list
+/// and which stays for good. Calls made while none has look for no
+/// mappings to let go.
+pub(super) fn programs_have(sections: &[Option<Section>]) -> bool {
+    match sections {
+        [] => false,
+        [only] => !only.as_ref().is_some_and(is_system),
+        _ => true,
+    }
+}
+
+/// The system's own page of shared memory, made the first time a program
+/// makes a mapping: a committed, zeroed page at the bottom of the
+/// mappings' part of the arena, below the programs' mappings. Windows 98
+/// SE packs a program's small views a page apart in the shared arena,
+/// after memory of its own (`fixtures/probe-map-view`), so the bytes just
+/// before a new view can be read there: Windows Installer 1.2 reads the
+/// two bytes before its view of WININIT.INI when the file is empty. On
+/// Windows 98 SE that page appears with the first mapping and is still
+/// there once every view is gone (`mapv2.c`), so this one stays too. Its
+/// index in the list, or None when the place is taken, as by a mapping
+/// of a state saved before it was there.
 fn system_section(cpu: &mut Cpu) -> Option<usize> {
     let win32 = &cpu.bus.win32;
     if let Some(i) = win32
@@ -209,33 +209,12 @@ fn system_section(cpu: &mut Cpu) -> Option<usize> {
     Some(index)
 }
 
-/// Let go of the system's own page, the section `index`, once no mapping
-/// of a program is left: it leaves the processes that have it and goes
-/// back to the pool. Every process must be in the list.
-fn release_system(cpu: &mut Cpu, index: usize) {
-    for p in 0..cpu.bus.win32.processes.len() {
-        let id = cpu.bus.win32.processes[p].id;
-        let section = cpu.bus.win32.sections[index].as_ref();
-        if !section.is_some_and(|s| s.viewed_by(id)) {
-            continue;
-        }
-        // The section is still in the list, so `unmap` keeps its page out
-        // of the pool: the page goes back once, below.
-        let mut process = std::mem::take(&mut cpu.bus.win32.processes[p]);
-        process.memory.unmap(&mut cpu.bus, ARENA.0);
-        process.memory.unreserve(ARENA.0);
-        cpu.bus.win32.processes[p] = process;
-    }
-    let section = cpu.bus.win32.sections[index].take().expect("a section");
-    for phys in section.pages.into_iter().filter(|&p| p != 0) {
-        memory::free_page(&mut cpu.bus, phys);
-    }
-    cpu.tlb.flush();
-}
-
-/// Where a mapping of `len` bytes can go: the first place in the
+/// Where a mapping of `len` bytes can go: the lowest place in the
 /// mappings' part of the shared arena that no mapping and no process has,
-/// on a page boundary, as Windows 98 SE places them.
+/// on a page boundary, as Windows 98 SE places views (`mapv.c` and
+/// `mapv2.c` in `fixtures/probe-map-view`). Windows 98 SE places a
+/// mapping when it is first mapped, where this is called when it is
+/// made (#4495).
 fn place(cpu: &mut Cpu, len: u32) -> Option<u32> {
     let win32 = &cpu.bus.win32;
     let mut at = ARENA.0;
@@ -389,10 +368,7 @@ pub(super) fn create_file_mapping_a(cpu: &mut Cpu, args: &[u32]) -> Option<u32> 
     let count = size.div_ceil(PAGE);
     let reserve = protect & SEC_RESERVE != 0 && file.is_none();
     system_section(cpu);
-    // When the mapping can't be made, a sweep lets the system's page go
-    // again if no other mapping is left for it.
     let Some(base) = count.checked_mul(PAGE).and_then(|len| place(cpu, len)) else {
-        sweep(cpu);
         set_error(cpu, ERROR_NOT_ENOUGH_MEMORY);
         return Some(0);
     };
@@ -406,7 +382,6 @@ pub(super) fn create_file_mapping_a(cpu: &mut Cpu, args: &[u32]) -> Option<u32> 
                 for phys in pages {
                     memory::free_page(&mut cpu.bus, phys);
                 }
-                sweep(cpu);
                 set_error(cpu, ERROR_NOT_ENOUGH_MEMORY);
                 return Some(0);
             };
@@ -662,6 +637,15 @@ pub(super) fn flush_view_of_file(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             .is_some_and(|s| (s.base..s.end()).contains(&at) && s.viewed_by(id))
     });
     match found {
+        // Windows 98 SE gives FALSE for the page before its first small
+        // view and leaves the last error as it was (`mapv2.c`).
+        Some(index)
+            if cpu.bus.win32.sections[index]
+                .as_ref()
+                .is_some_and(is_system) =>
+        {
+            Some(FALSE)
+        }
         Some(index) => {
             write_back(cpu, index);
             Some(TRUE)
@@ -691,6 +675,12 @@ pub(super) fn commit(cpu: &mut Cpu, first: u32, end: u32, protect: u32) -> Resul
         })
         .ok_or(ERROR_INVALID_ADDRESS)?;
     let found = cpu.bus.win32.sections[index].as_ref().expect("found");
+    if is_system(found) {
+        // Windows 98 SE commits the page before its first small view
+        // again and leaves it read/write, whatever the protection asked
+        // for (`mapv2.c`).
+        return Ok(first);
+    }
     let (base, of_file) = (found.base, found.file.is_some());
     let mut new = Vec::new();
     for page in (first..end).step_by(PAGE as usize) {
