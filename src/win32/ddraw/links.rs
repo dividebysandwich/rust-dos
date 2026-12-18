@@ -173,6 +173,8 @@ pub fn mend(win32: &mut Win32, version: u16) {
     });
     for front in fronts {
         let mut ring = vec![front];
+        // A complex surface's ring, all of whose links DirectDraw made.
+        let mut complex = true;
         loop {
             let at = ring[ring.len() - 1];
             let buffer = |l: &Link| st.surface(l.to()).is_some_and(flipping);
@@ -186,13 +188,29 @@ pub fn mend(win32: &mut Win32, version: u16) {
             if ring.contains(&to) {
                 break;
             }
+            complex &= s.attached[i].implicit();
             s.attached[i].set_flips();
             ring.push(to);
         }
-        if ring.len() > 1
-            && let Some(s) = st.surface_mut(ring[ring.len() - 1])
-        {
-            s.attached.insert(0, closing(front, 0));
+        if ring.len() < 2 {
+            continue;
+        }
+        // In a complex surface the closing link comes after the last
+        // buffer's own links, as `make_complex` puts it, and its buffers
+        // weren't made as back buffers. Elsewhere it is the newest link.
+        if complex {
+            for &id in &ring {
+                if let Some(s) = st.surface_mut(id) {
+                    s.made.0 = 0;
+                }
+            }
+        }
+        if let Some(s) = st.surface_mut(ring[ring.len() - 1]) {
+            if complex {
+                s.attached.push(closing(front, 0));
+            } else {
+                s.attached.insert(0, closing(front, 0));
+            }
         }
     }
 }
@@ -550,7 +568,9 @@ mod tests {
         let links = |id: u32| st.surface(id).unwrap().attached.0.clone();
         assert_eq!(links(1), [link(2, 0, true, true)]);
         let closing = link(1, 0, true, true);
-        assert_eq!(links(2), [closing, link(3, 0x5000, false, false)]);
+        // As a fresh complex surface has it: the closing link after the
+        // one the program made.
+        assert_eq!(links(2), [link(3, 0x5000, false, false), closing]);
         assert_eq!(links(3), []);
         assert_eq!(links(4), [link(5, 0x6000, true, false)]);
         assert_eq!(links(5), [link(4, 0, true, true)]);
@@ -560,7 +580,7 @@ mod tests {
         let made = |id: u32| *st.surface(id).unwrap().made;
         assert_eq!(
             [1, 2, 3, 4, 5].map(made),
-            [0, DDSCAPS_BACKBUFFER, 0, 0, DDSCAPS_BACKBUFFER]
+            [0, 0, 0, 0, DDSCAPS_BACKBUFFER]
         );
     }
 }

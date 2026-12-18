@@ -34,23 +34,23 @@ PAIRS = [
 # Windows line, the start of rust-dos's line, why).
 ALLOWED = []
 
-# A Lock of a texture in the Voodoo 3's memory gives the bytes that the
-# probe wrote there before Load (DEADBEEF), not those that Load put in
-# the card: ddmip5.c finds Load's bytes in a draw with the texture.
-# rust-dos's Lock gives what Load wrote, or zeros where Load failed.
+# A Lock of a mipmap in the Voodoo 3's memory fails with 3dfx's driver,
+# and ddmip3.c's bytes() then gives DEADBEEF, its mark of a failed Lock.
+# rust-dos's Lock succeeds, and gives what Load wrote, or zeros where
+# Load failed. ddmip5.c finds Load's bytes in a draw with the texture.
 LOCK_SEES_LOAD = ("more2-rust-dos.txt", "pixels DEADBEEF DEADBEEF")
 
 
 # At 16 bits a pixel, a surface in system memory that is neither plain
-# nor a texture takes 555 alone on Windows, and the desktop's 565 alone
-# here, so DDMIP6.EXE's line for such caps has DD_OK in the column of
-# 555 on Windows and of 565 here (#4479). The columns are none, P8, 565,
-# 555, and the rest.
+# nor a texture takes 555 alone on Windows. Which format the probe's
+# desktop had isn't logged (#4479), so rust-dos takes its desktop's 565
+# too, and DDMIP6.EXE's line for such caps has DD_OK in the column of
+# 565 here. The columns are none, P8, 565, 555, and the rest.
 NO = "88760091"
 DESKTOP_555 = (
     "ddmip6-rust-dos.txt",
     f": 00000000 {NO} {NO} 00000000 " + " ".join([NO] * 5),
-    f": 00000000 {NO} 00000000 {NO} " + " ".join([NO] * 5),
+    f": 00000000 {NO} 00000000 00000000 " + " ".join([NO] * 5),
 )
 
 

@@ -1034,16 +1034,28 @@ pub fn dxt_format(f: &Format) -> Option<dxt::Format> {
 }
 
 /// Whether a surface in system memory with `caps` takes the format `f`
-/// on a desktop of `bits` a pixel, as Windows 98 SE answers
-/// (`fixtures/probe-ddraw-attach-mipmap/`, ddmip6.c): a texture takes any,
-/// an offscreen plain surface any that isn't compressed, and every other
-/// kind the desktop's only.
+/// on a desktop of `bits` a pixel, as Windows 98 SE with DirectX 8.0a
+/// answers (`fixtures/probe-ddraw-attach-mipmap/`, ddmip6.c): a texture
+/// takes any, an offscreen plain surface any that isn't compressed (6.1
+/// also refuses 4444), and every other kind the desktop's only on a
+/// desktop of 8 bits, and 555 only on one of 16. Which format the probe's
+/// 16-bit desktop had isn't logged (#4479), so 565, the desktop's here,
+/// is taken too. No log has 24 or 32 bits, where every format that isn't
+/// compressed is taken.
 fn plain_takes(f: &Format, caps: &[u32; 4], bits: u32) -> bool {
     if caps[0] & DDSCAPS_SYSTEMMEMORY == 0 || caps[0] & (DDSCAPS_TEXTURE | DDSCAPS_ZBUFFER) != 0 {
         return true;
     }
-    if caps[0] & DDSCAPS_OFFSCREENPLAIN != 0 {
+    if caps[0] & DDSCAPS_OFFSCREENPLAIN != 0 || bits > 16 {
         return f.flags & DDPF_FOURCC == 0;
+    }
+    if bits == 16 {
+        let x555 = Format {
+            r: 0x7C00,
+            g: 0x03E0,
+            ..rgb_format(16)
+        };
+        return *f == rgb_format(16) || *f == x555;
     }
     *f == rgb_format(bits)
 }
@@ -2184,8 +2196,10 @@ fn levels_above(cpu: &mut Cpu, id: u32) -> Vec<u32> {
 }
 
 /// The surface `id` has another level under it, or one less: if it is a
-/// mipmap, count its levels again, and those of each mipmap above it. No
-/// level is under itself (`attach_level`), so this ends.
+/// mipmap, count its levels again, and those of each mipmap above it.
+/// `add_attached_surface` takes no level that is larger than the mipmap,
+/// nor a second of its size the other way round, so no mipmap is under
+/// itself, and this ends.
 fn recount_levels(cpu: &mut Cpu, id: u32) {
     let mut left = vec![id];
     while let Some(id) = left.pop() {

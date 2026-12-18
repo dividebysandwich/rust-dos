@@ -392,10 +392,22 @@ fn copy_other_format(cpu: &mut Cpu, dest: u32, d: &surface::Surface, s: &surface
     surface::changed(cpu, dest);
 }
 
-/// Copy the level `s` to `dest`, described by `d`, where one or both are
-/// DXT and their formats differ: the blocks are decoded or compressed, as
-/// a blit does it. Load into system memory does so between DXT1 and 565
-/// on Windows 98 SE (`fixtures/probe-ddraw-attach-mipmap/`). Where a
+/// Whether Load converts between the levels' formats: between DXT1 and
+/// 565, either way, into system memory, as Windows 98 SE does
+/// (`fixtures/probe-ddraw-attach-mipmap/`). The logs have no other pair
+/// with DXT, and into the Voodoo 3's memory Load of DXT1 into 565 fails.
+/// Those other pairs leave the level as it was.
+fn converts(d: &surface::Surface, s: &surface::Surface) -> bool {
+    let dxt1 = |x: &surface::Surface| {
+        surface::dxt_format(&x.format) == Some(crate::video::dxt::Format::Dxt1)
+    };
+    let r565 = |x: &surface::Surface| x.format == surface::rgb_format(16);
+    d.caps[0] & surface::DDSCAPS_SYSTEMMEMORY != 0
+        && ((dxt1(d) && r565(s)) || (r565(d) && dxt1(s)))
+}
+
+/// Copy the level `s` to `dest`, described by `d`, where `converts` says
+/// so: the blocks are decoded or compressed, as a blit does it. Where a
 /// blit fails, the level stays as it was, which is logged.
 fn convert_level(cpu: &mut Cpu, dest: u32, d: &surface::Surface, s: &surface::Surface) {
     let whole = Rect::new(0, 0, d.width as i32, d.height as i32);
@@ -507,7 +519,7 @@ pub fn load_surfaces(cpu: &mut Cpu, dest: u32, src: u32) -> Result<(), u32> {
             stretch_level(cpu, dl, &a, &b);
         } else if differ {
             copy_other_format(cpu, dl, &a, &b);
-        } else if a.format != b.format && (a.compressed() || b.compressed()) {
+        } else if converts(&a, &b) {
             convert_level(cpu, dl, &a, &b);
         } else {
             copy_rect(cpu, dl, sl, (0, 0), [0, 0, b.width, b.height]);

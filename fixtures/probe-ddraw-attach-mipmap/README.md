@@ -305,8 +305,10 @@ Mipmaps and Load do what the logs show, except:
 - The second of two mipmaps of one size attached to each other gets
   DDERR_CANNOTATTACHSURFACE, as a call that never returns helps nobody.
 - Load leaves a level as it was, and succeeds, where one side is DXT and
-  the other has another format and the same size. At another size it
-  fails.
+  the other has another format and the same size, other than between
+  DXT1 and 565 in system memory, which it converts. Into video memory it
+  leaves DXT1 into 565 as it was, where 3dfx's driver fails. At another
+  size it fails.
 - In video memory, the last row of P8 into 565 ends in zeros where the
   source's bytes end.
 - A level of 24 or 32 bits a pixel in video memory has rows of that many,
@@ -339,15 +341,16 @@ Mipmaps and Load do what the logs show, except:
 `DDMIP6.EXE` in rust-dos, through `tools/guest_probe.py` with
 `--no-86box` and `--rust-dos-set win32_depth=8`, the 86Box machine's
 desktop depth. `DDMIP3.EXE` fills the primary surface with pixels of 16
-bits, which run past its end on a desktop of 8 bits, so it runs with
-rust-dos's desktop of 16 bits. `compare.py` compares them line by line with DirectX
-8.0a's logs, and `DDMIP3.EXE`'s with the Voodoo 3's, since rust-dos's
-card has texture memory as the Voodoo 3 does. Every line matches but
-two kinds, which `compare.py` allows:
+bits, which run past its end on a desktop of 8 bits. Windows goes on
+into the card's memory there, and rust-dos ends the program (#4485), so
+it runs with rust-dos's desktop of 16 bits. `compare.py` compares them
+line by line with DirectX 8.0a's logs, and `DDMIP3.EXE`'s with the
+Voodoo 3's, since rust-dos's card has texture memory as the Voodoo 3
+does. Every line matches but two kinds, which `compare.py` allows:
 
-- A Lock of a texture in video memory after Load gives what Load wrote
-  here. With 3dfx's driver it gives the bytes from before the Load,
-  though a draw shows Load's (`DDMIP5.EXE`).
+- A Lock of a mipmap in video memory succeeds here, and gives what Load
+  wrote. With 3dfx's driver it fails, which `DDMIP3.EXE` logs as
+  DEADBEEF.
 - At 16 bits a pixel, a surface in system memory that is neither plain
-  nor a texture takes 555 alone on Windows, and the desktop's 565 alone
-  here (#4479).
+  nor a texture takes 555 alone on Windows, and 555 and the desktop's
+  565 here, since the probe doesn't log its desktop's format (#4479).
