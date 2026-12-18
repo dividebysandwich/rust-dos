@@ -50,10 +50,12 @@
 //!
 //! SetupDefaultQueueCallbackA, the callback setups pass on to, says to
 //! go on with each step. Windows' asks the user for a disk whose file
-//! isn't there and about a copy that failed (the Platform SDK's
-//! SetupDefaultQueueCallback page), in dialog boxes the built-in Windows
-//! doesn't have: this one skips the file and says so in the log. Nor does it show the progress window Windows' shows for an
-//! owner window.
+//! isn't there and about a copy that failed, in dialog boxes (the SDK's
+//! "About the Default Queue Callback Routine" and SPFILENOTIFY_COPYERROR
+//! pages), which the built-in Windows doesn't have: this one skips the
+//! file and says so in the log. Nor does it show the progress messages
+//! that SetupInitDefaultQueueCallbackEx's page says Windows' shows in
+//! a progress window unless the program gives INVALID_HANDLE_VALUE.
 
 use super::inf::{self, FileOp, Inf, Install, Line};
 use super::kernel32;
@@ -520,7 +522,8 @@ impl Parsed {
                 .iter()
                 .map(|f| (Inf::parse(&f.text), folder_of(&f.path).to_string()))
                 .collect(),
-            // Each file ends at its own Ctrl+Z, as Inf::parse reads one.
+            // Each file ends at its own Ctrl+Z, as Inf::parse reads one;
+            // what Windows does with one wasn't probed (#4579).
             all: Inf::parse(&inf.files.iter().fold(Vec::new(), |mut all, f| {
                 let text = f.text.split(|&c| c == 0x1A).next().unwrap_or(&[]);
                 all.extend_from_slice(text);

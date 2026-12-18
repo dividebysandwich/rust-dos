@@ -35,14 +35,14 @@ and source files to `C:\SAPROBE`, and logs to
    and with `MORE.INF`, and the sections that both files have after
    it;
 6. a queue: SetupInitDefaultQueueCallbackEx with no owner and
-   INVALID_HANDLE_VALUE as the progress window, two SetupQueueCopyA (one source missing), and
-   SetupCommitFileQueueA with a callback that logs each notification and
-   passes it on to SetupDefaultQueueCallbackA, apart from a disk whose
-   file isn't there and a failed copy, which would ask the user: it
-   skips a failed copy and the disk named "Skip", and tells SETUPAPI to
-   go on once for another disk, so the copy's error gives the path it
-   tried; which files are there after it; the commit of an empty
-   queue;
+   INVALID_HANDLE_VALUE as the progress window, two SetupQueueCopyA (one
+   source missing), and SetupCommitFileQueueA with a callback that logs
+   each notification and passes it on to SetupDefaultQueueCallbackA,
+   apart from a disk whose file isn't there and a failed copy, which
+   would ask the user: it skips a failed copy and the disk named "Skip",
+   and tells SETUPAPI to go on once for another disk, so the copy's
+   error gives the path it tried; which files are there after it; the
+   commit of an empty queue;
 7. SetupInstallFromInfSectionA of a section of ADVPACK's keys with each
    flag from 1 to 800h, then of an install section with CopyFiles,
    AddReg, DelReg and UpdateInis: the registry part, the INI part and
@@ -139,8 +139,9 @@ rust-dos-lock shared --name guest-probe-setupapi -- \
 
 The built-in Windows differs where the default callback would ask the
 user: Windows asks for a disk whose file isn't there and what to do
-about a copy that failed, in dialog boxes (the Platform SDK's
-SetupDefaultQueueCallback page; the probe's callback answers those
-itself, so it doesn't show them), where the built-in one skips
-the file and writes so in its log. It shows no progress window for an
-owner window either.
+about a copy that failed, in dialog boxes (the SDK's "About the Default
+Queue Callback Routine" and SPFILENOTIFY_COPYERROR pages; the probe's
+callback answers those itself, so it doesn't show them), where the
+built-in one skips the file and writes so in its log. It shows no
+progress messages either, which SetupInitDefaultQueueCallbackEx's page
+says Windows' shows unless the program gives INVALID_HANDLE_VALUE.
