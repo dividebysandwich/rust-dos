@@ -124,6 +124,10 @@ mod wow32;
 mod ws2_32;
 mod wsock32;
 
+#[doc(hidden)]
+pub use heap::{ChurnBench as HeapChurnBench, churn_bench as heap_churn_bench};
+#[doc(hidden)]
+pub use heap::churn_bench_run as heap_churn_bench_run;
 pub use memory::{
     Kept, PageFileStatus, PagedRange, PagingCounts, page_file_status, paging_counts,
 };

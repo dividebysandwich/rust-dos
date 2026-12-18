@@ -106,7 +106,11 @@ takes. It covers:
   its interface (`com::interface_of`);
 - `direct3d/texture_levels`: a 256x256 texture's eight mipmap levels
   walked 64 times, as the HALs walk a texture's levels for each draw
-  (`ddraw::d3d::texture::next_level`).
+  (`ddraw::d3d::texture::next_level`);
+- `win32/heap_churn`: 4,000 blocks allocated and 4,000 freed in turn
+  in a Win32 heap of thousands of small blocks with holes among them,
+  as MSVCRT's malloc and free use the process heap (`heap::Heap`): in
+  a heap of one range, and in one with five full ranges in front.
 
 Valgrind runs on Linux only. On Windows, `tools/icount.py` runs the
 benchmarks in WSL, and prints each benchmark's count on a base commit
