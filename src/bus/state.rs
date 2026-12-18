@@ -35,7 +35,7 @@ const POWERVR_VERSION: u16 = 1;
 const IDE_VERSION: u16 = 3;
 const FDC_VERSION: u16 = 1;
 const DPMI_VERSION: u16 = 4;
-const WIN32_VERSION: u16 = 197;
+const WIN32_VERSION: u16 = 198;
 /// The W32 versions this rust-dos loads: 136 to 184 and 189 through its
 /// own (138's
 /// have no Direct3D 9, `d3d8::D3D9_SAVED`, 139's no vertex shader of
@@ -98,7 +98,9 @@ const WIN32_VERSION: u16 = 197;
 /// MCIWnd timer intervals, `vfw::MCIWND_TIMERS_SAVED`. Versions through
 /// 194 lack the DrawDib replay rectangles, 195 lacks the filter graph's
 /// `IMediaSeeking` frame time format (`dshow::graph::FRAME_FORMAT_SAVED`),
-/// and 196 has no DOS programs that wait to start, `dosvm::DOSVM_WAITING`.
+/// 196 has no time at which the desktop comes for a program without a
+/// window (`win32::DESKTOP_SAVED`), and 197 has no DOS programs that wait
+/// to start, `dosvm::DOSVM_WAITING`.
 /// A state saved before 136 holds the built-in Windows' stubs in RAM
 /// with traps of 16-bit ids (`FE 3E lo hi`), which this one reads as
 /// 24-bit ones (`win32::trap`): the program would call other functions
@@ -1510,7 +1512,8 @@ mod tests {
         (194, 0x6B1C_DCF2_D369_0BE8), // MCI AVI child call style
         (195, 0x89B9_FE84_B257_00F0), // DrawDib replay rectangles
         (196, 0xFCFC_240F_3EAD_AC8D), // DirectShow graph IMediaSeeking frame time format
-        (197, 0xB6EB_B944_80DB_D7D0), // DOS programs that wait to start
+        (197, 0x9282_D77A_5767_DE39), // when the desktop comes for a program without a window
+        (198, 0x06FD_2A94_4513_A994), // DOS programs that wait to start
     ];
 
     /// The text between the parentheses of `macro_name!(...)` at `from`.

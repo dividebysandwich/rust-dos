@@ -4,7 +4,7 @@
 
 use crate::config::Filter;
 use crate::video::Frame;
-use crate::video::shader::{CrtSettings, Shader};
+use crate::video::shader::{CrtSettings, Shader, Upscaler};
 use rust_dos::bus::Bus;
 use rust_dos::config_ui::Layer;
 use rust_dos::render::Renderer;
@@ -57,7 +57,16 @@ impl GlScreen {
         match *self {}
     }
 
-    pub fn select(&mut self, _shader: Shader, _filter: Filter) -> Result<(), String> {
+    pub fn upscaler(&self) -> Upscaler {
+        match *self {}
+    }
+
+    pub fn select(
+        &mut self,
+        _upscaler: Upscaler,
+        _shader: Shader,
+        _filter: Filter,
+    ) -> Result<(), String> {
         match *self {}
     }
 

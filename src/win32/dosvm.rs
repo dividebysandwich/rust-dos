@@ -243,7 +243,7 @@ impl Machine {
 
 /// The W32 section's version that added the DOS programs that wait for
 /// the Windows programs to block (`State::waiting`).
-pub const DOSVM_WAITING: u16 = 197;
+pub const DOSVM_WAITING: u16 = 198;
 
 /// How long after CreateProcessA a DOS program starts while the Windows
 /// threads go on without a pause, in microseconds. It is our choice. On
@@ -1014,6 +1014,7 @@ pub fn ended(cpu: &mut Cpu, frame: Frame, rm: &Context) {
     if !cpu.bus.win32.dosvm.waiting.is_empty() {
         cpu.bus.reschedule_timers();
     }
+    super::text_screen_free(cpu);
 }
 
 crate::state_fields!(Session {

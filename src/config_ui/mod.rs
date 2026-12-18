@@ -203,8 +203,8 @@ impl Page {
                 VrResolution, VrFoveation, VrRefresh, VrGraphics,
             ],
             Page::Display => &[
-                Scale, Fullscreen, Aspect, Vrr, UiScale, FpsCap, Filter, Shader, CrtCurvature,
-                CrtGlow, Monochrome, MonitorEffects, Composite, CompositeEra,
+                Scale, Fullscreen, Aspect, Vrr, UiScale, FpsCap, Filter, Upscaler, Shader,
+                CrtCurvature, CrtGlow, Monochrome, MonitorEffects, Composite, CompositeEra,
             ],
             Page::Emulator => &[
                 Cycles, AutoFps, AutoBusyOs, Core, Fpu, Cpu, Post, Machine, Renderer, Voodoo, VoodooMemory, VoodooScale, VoodooScaleShader, VoodooMsaa,

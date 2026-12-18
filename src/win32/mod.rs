@@ -410,6 +410,10 @@ pub struct Process {
     /// A shared console takes its new title when this process first runs.
     pending_console_title:
         crate::savestate::Since<{ kernel32::console::TITLE_SAVED }, Option<Vec<u8>>>,
+    /// When the desktop comes on the screen for it if it has shown no
+    /// window (`show_desktop_for`), in emulated microseconds; 0 for a
+    /// console program, and in a state from before DESKTOP_SAVED.
+    desktop_at: crate::savestate::Since<DESKTOP_SAVED, u64>,
     /// Its threads, and which of them runs, if the process does.
     pub(crate) threads: Vec<thread::Thread>,
     current: Option<usize>,
@@ -960,11 +964,43 @@ impl Win32 {
     pub fn next_event(&self) -> Option<u64> {
         let saver = Some(self.user.input.saver_due).filter(|&due| due != 0);
         let dos = dosvm::start_time(self);
-        let micros = [self.winmm.due, self.wait_due, self.turn_due, saver, dos]
+        let desktop = self.desktop_waits();
+        let micros = [self.winmm.due, self.wait_due, self.turn_due, saver, dos, desktop]
             .into_iter()
             .flatten()
             .min()?;
         Some(crate::timer::mul_div_ceil(micros, crate::timer::PIT_HZ, 1_000_000))
+    }
+
+    /// When the desktop comes on the screen for a GUI program that has
+    /// shown no window (`show_desktop_for`), in emulated microseconds.
+    /// None while it is there, while DirectDraw, Glide or a DOS program
+    /// has the screen, and while the program, or one started after it,
+    /// shows a console (`shows_console`), which is the DOS screen.
+    fn desktop_waits(&self) -> Option<u64> {
+        if self.user.desktop || self.ddraw.display.mode.0 != 0 || dosvm::running(self) {
+            return None;
+        }
+        self.without_console()
+            .filter(|p| self.keeps_desktop(p))
+            .filter_map(|p| Some(*p.desktop_at).filter(|&at| at != 0))
+            .min()
+    }
+
+    /// The programs started after the last one that shows a console
+    /// (`shows_console`): those that can have the desktop, while the
+    /// console, the DOS screen, isn't in use by a program that they wait
+    /// for.
+    fn without_console(&self) -> impl Iterator<Item = &Process> {
+        (self.processes.iter().rev()).take_while(|p| !shows_console(self, p))
+    }
+
+    /// Whether the program `p` is one for the GUI subsystem that has the
+    /// desktop (`show_desktop_for`). The Win16 process isn't while it only
+    /// makes Win32 programs' 16-bit calls, which are there themselves.
+    fn keeps_desktop(&self, p: &Process) -> bool {
+        p.idle_event.is_some()
+            && !(p.id == self.win16.pid && crate::win16::flat::only_clients(self))
     }
 
     /// The scale of what the MIDI synthesizer plays (left, right): the
@@ -1028,6 +1064,7 @@ pub fn timer(cpu: &mut Cpu) {
     let w = &cpu.bus.win32;
     let others = w.winmm.due.is_some_and(|d| d <= now)
         || user32::saver::due(w, now)
+        || desktop_due(w, now)
         || [w.dsound.due, w.winmm.wave.due]
             .into_iter()
             .flatten()
@@ -1046,6 +1083,7 @@ pub fn timer(cpu: &mut Cpu) {
         cpu.bus.reschedule_timers();
         return;
     }
+    desktop_tick(cpu);
     user32::saver::tick(cpu);
     if in_program(cpu) {
         thread::preempt(cpu);
@@ -1726,6 +1764,7 @@ fn start(cpu: &mut Cpu) {
                 }
                 cpu.bus.set_a20(true);
                 thread::reschedule(cpu);
+                show_desktop_for(cpu, pid);
                 return;
             }
             Err(message) if command => {
@@ -1753,6 +1792,117 @@ fn start(cpu: &mut Cpu) {
         }
     }
 }
+
+/// How long a program for the GUI subsystem runs without a window before
+/// the desktop comes on the screen, in emulated microseconds
+/// (`show_desktop_for`).
+const DESKTOP_AFTER: u64 = 1_000_000;
+
+/// The W32 section's version since which it has `Process::desktop_at`.
+pub(crate) const DESKTOP_SAVED: u16 = 197;
+
+/// Put the desktop on the screen one second after the program `pid`
+/// started, if it is a program for the GUI subsystem and nothing brought
+/// the desktop up before: a window, a DC of the screen or a DirectDraw
+/// surface in video memory does so at once. A GUI program that works for
+/// a while before it shows its first window leaves the desktop on the
+/// screen meanwhile, as on Windows 98 SE
+/// (fixtures/probe-desktop-before-window): Etherlords II builds its maps'
+/// caches for a minute on its first start (#4117). The desktop then stays
+/// while a GUI program runs that no program with a console was started
+/// after (`gui_keeps_desktop`).
+///
+/// Windows has the desktop there from the start. Here the DOS prompt is
+/// on the screen until then, and the mode set clears it, so a program
+/// that does its work and ends without a window, such as REGEDIT /s,
+/// leaves the prompt's text as it is. The built-in Windows has no console
+/// window either: a console is the DOS screen, which a program that has
+/// one keeps (`Win32::desktop_waits`). When it is gone, the second starts
+/// again (`text_screen_free`).
+pub(crate) fn show_desktop_for(cpu: &mut Cpu, pid: u32) {
+    let at = cpu.bus.clock.now_micros() + DESKTOP_AFTER;
+    // Every program but a console one has an input idle event
+    // (`create_process_from`). The Win16 process is one for all tasks.
+    if let Some(p) = cpu.bus.win32.processes.iter_mut().find(|p| p.id == pid)
+        && p.idle_event.is_some()
+        && *p.desktop_at == 0
+    {
+        *p.desktop_at = at;
+        cpu.bus.reschedule_timers();
+    }
+}
+
+/// A program got a console that it shows (`shows_console`), the DOS
+/// screen: a desktop that only shows
+/// its background leaves it (`paint::leave_bare_desktop`), and comes back
+/// a second after the console is gone, if a GUI program without one still
+/// waits for its first window.
+pub(crate) fn console_attached(cpu: &mut Cpu) {
+    user32::paint::leave_bare_desktop(cpu, 0);
+}
+
+/// A console or a DOS program, which had the text screen, is gone. The
+/// desktop waits a second from now (`show_desktop_for`): a program that
+/// only ran a tool and ends leaves the tool's text at the prompt, and one
+/// that runs several has no mode set between them.
+pub(crate) fn text_screen_free(cpu: &mut Cpu) {
+    let at = cpu.bus.clock.now_micros() + DESKTOP_AFTER;
+    for p in &mut cpu.bus.win32.processes {
+        if p.idle_event.is_some() {
+            *p.desktop_at = at.max(*p.desktop_at);
+        }
+    }
+    cpu.bus.reschedule_timers();
+}
+
+/// Whether the desktop's time has come at `now` (`show_desktop_for`).
+fn desktop_due(win32: &Win32, now: u64) -> bool {
+    win32.desktop_waits().is_some_and(|due| due <= now)
+}
+
+/// The desktop goes on the screen if its time came.
+fn desktop_tick(cpu: &mut Cpu) {
+    if !desktop_due(&cpu.bus.win32, cpu.bus.clock.now_micros()) {
+        return;
+    }
+    // The desktop's painting reaches the programs' memory through their
+    // page tables, as after a DOS program (`dosvm::ended`).
+    let saved = cpu.bus.guest_paging.take();
+    cpu.bus.guest_paging = Some(cpu.guest_paging(true));
+    user32::paint::ensure_desktop(cpu);
+    cpu.bus.guest_paging = saved;
+}
+
+/// Whether a program for the GUI subsystem other than `ending` (0 for
+/// none) keeps the desktop on the screen, windows or none
+/// (`show_desktop_for`, `Win32::keeps_desktop`). One that a program with
+/// a console was started after doesn't: the console has the screen.
+pub(crate) fn gui_keeps_desktop(cpu: &Cpu, ending: u32) -> bool {
+    let win32 = &cpu.bus.win32;
+    (win32.without_console()).any(|p| p.id != ending && win32.keeps_desktop(p))
+}
+
+/// Whether the program `p` has a console that it shows: the DOS screen.
+/// A setup may start a console tool with SW_HIDE (STARTF_USESHOWWINDOW),
+/// and the built-in Windows then leaves the screen to the desktop, which
+/// is a choice of ours. Only SW_HIDE does so. The console is hidden for
+/// all the programs that share it, as the oldest of them was started.
+pub(crate) fn shows_console(win32: &Win32, p: &Process) -> bool {
+    let Some(console) = p.console.0 else {
+        return false;
+    };
+    let first = (win32.processes.iter()).find(|q| q.console.0 == Some(console));
+    first.is_none_or(|q| kernel32::startup_show(&q.startup) != Some(SW_HIDE))
+}
+
+/// Whether the running program shows its console (`shows_console`).
+pub(crate) fn running_shows_console(cpu: &Cpu) -> bool {
+    let win32 = &cpu.bus.win32;
+    (win32.processes.get(win32.running)).is_some_and(|p| shows_console(win32, p))
+}
+
+/// ShowWindow's command that hides a window.
+const SW_HIDE: u16 = 0;
 
 /// The command line `program` starts with: its own, or the PSP's, which
 /// DOS has written by now. An InstallShield engine that DOS started in
@@ -2509,9 +2659,13 @@ fn remove_process(cpu: &mut Cpu, index: usize, code: u32) -> bool {
     if pid == cpu.bus.win32.win16.pid {
         crate::win16::dos::free_pdbs(cpu);
     }
+    let shown = shows_console(&cpu.bus.win32, &cpu.bus.win32.processes[index]);
     let process = cpu.bus.win32.processes.remove(index);
     if let Some(console) = process.console.0 {
         cpu.bus.win32.objects.release(console);
+        if shown {
+            text_screen_free(cpu);
+        }
     }
     // Its views of file mappings go with it.
     cpu.bus.win32.mappings_due = true;
@@ -2764,8 +2918,21 @@ fn not_written_here(
     None
 }
 
-/// Say `message` on standard error (DOS's handle 2).
+/// Say `message` on standard error (DOS's handle 2), as the program it
+/// is about ends. If it was the last program for the GUI subsystem, a
+/// desktop with no window on it leaves the screen first
+/// (`paint::leave_bare_desktop`), so the message is on the text screen
+/// and stays there at the prompt after the program.
 fn say(cpu: &mut Cpu, message: &str) {
+    let win32 = &mut cpu.bus.win32;
+    let mut ending = 0;
+    if let Some(p) = win32.processes.get_mut(win32.running) {
+        *p.desktop_at = 0;
+        ending = p.id;
+    }
+    if !gui_keeps_desktop(cpu, ending) {
+        user32::paint::leave_bare_desktop(cpu, ending);
+    }
     let mut bytes = crate::dosstr::to_bytes(message);
     bytes.extend_from_slice(b"\r\n");
     let _ = dos(cpu, |cpu| {
@@ -2966,6 +3133,7 @@ crate::state_fields!(Process {
     console_initialized,
     console_startup_title,
     pending_console_title,
+    desktop_at,
 } skip {
     file_apis_oem,
     older_images,

@@ -16,7 +16,7 @@ of them:
 | Setting | Section | What it changes |
 |---|---|---|
 | `scale`, `fullscreen` | `[emulator]` | The window's size, or fullscreen ([the window and the picture](#the-window-and-the-picture)) |
-| `aspect`, `filter`, `shader` | `[emulator]` | How the picture is scaled up: its shape, how sharp its pixels are, and a CRT look ([the window and the picture](#the-window-and-the-picture), [CRT shaders](#crt-shaders)) |
+| `aspect`, `filter`, `upscaler`, `shader` | `[emulator]` | How the picture is scaled up: its shape, how sharp its pixels are, smoothed pixel art, and a CRT look ([the window and the picture](#the-window-and-the-picture), [pixel art upscalers](#pixel-art-upscalers), [CRT shaders](#crt-shaders)) |
 | `cycles` | `[emulator]` | The emulated CPU's speed: `auto` (the default), `max` or a number ([processor and speed](#processor-and-speed)) |
 | `cpu`, `memsize` | `[emulator]` | The processor and the memory. Windows games want `cpu=pentium_ii` ([processor and speed](#processor-and-speed), [memory](#memory)) |
 | `machine` | `[emulator]` | The video card the game finds ([choosing a video card](#choosing-a-video-card)) |
@@ -35,7 +35,8 @@ of them:
 * The picture: [video and rendering](#video-and-rendering), which explains
   the video card the game sees, what draws its picture on your computer and
   how the window shows it; [video cards](#video-cards), each card in detail;
-  the [frame rate cap](#frame-rate-cap) and [CRT shaders](#crt-shaders).
+  the [frame rate cap](#frame-rate-cap), [pixel art
+  upscalers](#pixel-art-upscalers) and [CRT shaders](#crt-shaders).
 * [Settings reference](#settings-reference): every setting in
   [`[emulator]`](#emulator), [`[sound]`](#sound), [`[mixer]`](#mixer),
   [`[joystick]`](#joystick), [`[network]`](#network), [`[serial]`](#serial),
@@ -197,7 +198,8 @@ into the window's text fields.
   with their BIOS unit (*00h*, *01h*, *80h*, *81h*), and **Create a disk
   image...** can mount a new image on one of its kind.
 * **Display:** the scale, fullscreen, fixed aspect ratio, variable
-  refresh rate (VRR), the scaling filter, the CRT shader and the monochrome monitor.
+  refresh rate (VRR), the scaling filter, the pixel art upscaler, the CRT
+  shader and the monochrome monitor.
 * **Emulator:** the CPU speed, the processor, the video card, the memory
   size, expanded and upper memory, the disk speeds, the joystick, rewind,
   the capture folder and whether recordings show the settings window and
@@ -376,7 +378,7 @@ renderer](#choosing-a-renderer).
 | A 3dfx game that runs slowly on a laptop | `voodoo_scale=1`, or `voodoo_renderer=software`; compare them on the Stats page |
 | Crisp, even pixels | `filter=sharp` (the default) and `aspect=4:3` |
 | The look of a monitor of the time | `shader=crt`, `aperture` or `scanlines`, at `scale=3` or more |
-| Smoothed pixel art | `shader=xbrz` |
+| Smoothed pixel art | `upscaler=xbrz` or `2xsai`, with or without a `shader` |
 | An even frame rate without tearing | `vrr=true` on a G-Sync or FreeSync display |
 
 ### Choosing a video card
@@ -684,19 +686,19 @@ with them. The settings window has them on its **Display** page.
   pixels of the picture. In the libretro core and the browser, `auto`
   keeps their size, since the frontend's scale is not known there, and
   so does a `--deterministic` run, whose pictures have them in.
-* `filter` is how the picture is scaled up: `sharp` (the default),
-  `hard` or `linear` (smooth). It applies without a CRT shader. `sharp`
-  gives every pixel of the picture the same size on the screen. At a
-  whole-number scale that is nearest-neighbour sampling; at others, such
-  as 640x480 in fullscreen on a 1920x1200 display (2.5 times) or a
-  320x200 picture shown at `aspect=4:3`, the edge between two pixels is
-  blended over less than one screen pixel, so one-pixel lines and text
-  strokes keep one width. `nearest`, its old name, is still read. `hard`
-  is nearest-neighbour sampling at every scale: nothing is blended, and
-  at a scale that isn't a whole number pixels come out in two widths.
-  Below twice the size, as with 1024x768 on a 1280x1024 display,
-  `sharp` often draws a one-pixel stroke as two half-tone screen pixels,
-  and `hard` keeps it crisp at the cost of the uneven widths.
+* `filter` is how the picture is scaled up: `sharp` (the default), `hard`
+  or `linear` (smooth). It applies without a CRT shader and without an
+  upscaler. `sharp` gives every pixel of the picture the same size on the
+  screen. At a whole-number scale that is nearest-neighbour sampling; at
+  others, such as 640x480 in fullscreen on a 1920x1200 display (2.5 times)
+  or a 320x200 picture shown at `aspect=4:3`, the edge between two pixels
+  is blended over less than one screen pixel, so one-pixel lines and text
+  strokes keep one width. `nearest`, its old name, is still read. `hard` is
+  nearest-neighbour sampling at every scale: nothing is blended, and at a
+  scale that isn't a whole number pixels come out in two widths. Below
+  twice the size, as with 1024x768 on a 1280x1024 display, `sharp` often
+  draws a one-pixel stroke as two half-tone screen pixels, and `hard` keeps
+  it crisp at the cost of the uneven widths.
 * `gl_api` is the OpenGL the window asks your graphics driver for. It
   takes effect at the next start, and the settings window doesn't have
   it: set it in the file. `auto` (the default) asks for desktop OpenGL 3
@@ -712,10 +714,11 @@ with them. The settings window has them on its **Display** page.
   renderer draws the window. The `[DISPLAY]` line at startup, and
   `/api/status`'s `display_gl`, say which API and version the window
   got.
-* `shader` gives the picture a look: `none` (the default), one of the
-  CRT looks `scanlines`, `aperture` or `crt`, or `xbrz`, which scales the
-  picture 2x with xBRZ, a pixel-art upscaler, without a CRT look. See
-  [CRT shaders](#crt-shaders).
+* `upscaler` draws the picture at 2x before the window or a CRT look
+  scales it on: `none` (the default), or `xbrz` or `2xsai`, which smooth
+  pixel art. See [pixel art upscalers](#pixel-art-upscalers).
+* `shader` gives the picture a CRT look: `none` (the default),
+  `scanlines`, `aperture` or `crt`. See [CRT shaders](#crt-shaders).
 * `monochrome` shows the picture on a monochrome monitor: `off` (the
   default, a colour monitor), `white`, `amber` or `green`. Each colour
   shows as bright as it is, in the phosphor's colour, and the CRT
@@ -949,6 +952,52 @@ frame rate, and the debug server's `POST /api/fps_cap` changes it for
 the rest of a run. The almanac may set the cap for a game, as it sets
 the machine's settings (`almanac_auto`), to `auto`, a rate or `off`.
 
+### Pixel art upscalers
+
+`upscaler` in `[emulator]`, or the settings window's Display page, draws
+the picture at twice its size before anything else scales it. They suit
+games with drawn pixel art, such as Ultima VI, Dungeon Master II and Blood
+and Magic:
+
+* `none`: the game's own pixels (the default).
+* `xbrz`: xBRZ smooths jagged diagonal edges and keeps the rest sharp.
+* `2xsai`: 2xSaI follows diagonal lines too, and blends each pixel with its
+  neighbours, for a softer picture.
+
+![Civilization's title: the original, 2xSaI and xBRZ, without and with a CRT shader](docs/evidence/upscalers/civilization.jpg)
+
+Civilization's title screen, the same part of the same frame: the game's
+own pixels, then 2xSaI and xBRZ, without a shader and under
+`shader=crt`. xBRZ keeps the letters' flat colours and sharp edges, and
+2xSaI blends them with their neighbours.
+
+An upscaler recovers the original pixels of doubled VGA modes before
+scaling. The `scale` setting still controls the window's size
+independently. Cursors and settings overlays stay sharp, and the same
+native input is used in the browser and in shader captures.
+
+It goes with any of the [CRT shaders](#crt-shaders), which then show the
+smoothed picture as the monitor would. The scanlines stay those of the
+game's video mode: 400 for a 320x200 game, 480 for a 640x480 one.
+
+For magnified output, an upscaler reuses its 2x base picture until the
+native pixels or monochrome tint change. Resizing and overlays reuse that
+base. Without a CRT shader, smaller outputs resolve directly from the
+native picture, and the direct shader is used if the extra render targets
+are unavailable. A CRT shader then shows the picture without the upscaler.
+It does the same with a 3dfx or ToadForce picture that OpenGL draws
+bigger than the window shows it (`voodoo_scale`).
+
+`shader=xbrz`, the old way to ask for it, still works and means
+`upscaler=xbrz` without a CRT shader. When the settings window saves the
+file, it writes the two settings in its place. A game's profile with a
+`shader` line alone has that CRT shader with the configuration's upscaler,
+whichever way the configuration asks for it; `upscaler=none` in the profile
+turns the upscaler off for the game.
+
+The upscalers need the same OpenGL as the CRT shaders, and screenshots
+and recordings show them in the same way (below).
+
 ### CRT shaders
 
 `shader` in `[emulator]`, or the settings window's Display page, shows the
@@ -964,21 +1013,6 @@ picture as a monitor of the time would have:
   `crt_glow` how much light glows around its bright parts: `0` none,
   `100` the most, `20` the default. The Display page has both below the
   shader while the CRT look is chosen.
-
-For pixel art, `xbrz` scales the native picture 2x with xBRZ instead of
-giving it a CRT look. It recovers the original pixels of doubled VGA
-modes before scaling. The `scale` setting still controls the window's
-size independently. Cursors and settings overlays stay sharp, and the
-same native input is used in the browser and in shader captures.
-
-For magnified output, xBRZ reuses a filtered 2x base picture until the
-native pixels or monochrome tint change. Resizing and overlays reuse
-that base. Smaller outputs resolve directly from the native picture.
-If the extra render targets are unavailable, the direct shader is used.
-
-Choose `xbrz` when you want to magnify pixel art, such as DOS games,
-while smoothing jagged diagonal edges. It works well with Ultima VI,
-Dungeon Master II and Blood and Magic.
 
 With `monochrome`, the aperture grille and the shadow mask are left out, as
 a monochrome tube has a single phosphor; the scanlines, glow and curve stay.
@@ -2127,11 +2161,11 @@ order.
   `machine=` in its `[rust-dos]` or `[emulator]` section goes over the
   import's, as rust-dos's other settings there do (see
   [GAME-PACKAGES.md](GAME-PACKAGES.md#packages-made-for-dosbox)).
-* `scale`, `fullscreen`, `aspect`, `vrr`, `filter`, `gl_api`, `shader`,
-  `monochrome`, `composite`, `composite_era`, `monitor_effects` and
-  `fps_cap` decide how the window shows the picture: see [the window and
-  the picture](#the-window-and-the-picture). `crt_curvature` and `crt_glow`
-  shape the `crt` look ([CRT shaders](#crt-shaders)).
+* `scale`, `fullscreen`, `aspect`, `vrr`, `filter`, `gl_api`, `upscaler`,
+  `shader`, `monochrome`, `composite`, `composite_era`, `monitor_effects`
+  and `fps_cap` decide how the window shows the picture: see [the window
+  and the picture](#the-window-and-the-picture). `crt_curvature` and
+  `crt_glow` shape the `crt` look ([CRT shaders](#crt-shaders)).
 * `voodoo`, `voodoo_model`, `voodoo_memory`, `voodoo_renderer`,
   `voodoo_scale`, `voodoo_msaa`, `voodoo_anisotropy`, `voodoo_dither`,
   `voodoo_readback`, `voodoo_scale_shader`, `voodoo_texture_sampling` and
