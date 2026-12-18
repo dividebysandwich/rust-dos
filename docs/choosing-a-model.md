@@ -16,7 +16,7 @@ how easily the result can be checked.
   the reproduction steps and observations for debugging. Apply the
   coding allowlist if the visual model also edits code.
 - Use a top reasoning model, such as Claude Fable, ChatGPT Astra,
-  Carbon or Muse Wonder, for decisions and design ("Reviews and
+  Gemini Carbon or Muse Wonder, for decisions and design ("Reviews and
   decisions" below). Switch to one when an investigation stalls and
   progress requires deeper static analysis or reverse engineering.
 
@@ -59,17 +59,16 @@ choice is costly to undo:
   alternatives and what could go wrong, at the level of the design
   rather than the lines.
 
-Give these to a top reasoning model: Claude Fable, ChatGPT Astra, Carbon
-or Muse Wonder. That is what those models are for, and using one for
-such a call needs no approval. A decision that a rule gives to the
+Give these to a top reasoning model: Claude Fable, ChatGPT Astra, Gemini
+Carbon or Muse Wonder. That is what those models are for, and using one
+for such a call needs no approval. A decision that a rule gives to the
 maintainer, such as an approval, still goes to the maintainer, with the
-model's recommendation beside the question. Carbon isn't on the coding
-list in AGENTS.md: it recommends, and an allowed model writes the code.
-Brief it with the question, the options, the evidence and the rules that
-apply, and ask for a recommendation with its reasons. The agent that
-needs the decision asks for it; a worker that hits one tells its
-coordinator, which asks the top reasoning model. Put the outcome in the
-pull request or the issue, with the model that gave it.
+model's recommendation beside the question. Brief it with the question,
+the options, the evidence and the rules that apply, and ask for a
+recommendation with its reasons. The agent that needs the decision asks
+for it; a worker that hits one tells its coordinator, which asks the top
+reasoning model. Put the outcome in the pull request or the issue, with
+the model that gave it.
 
 Name the models that wrote, reviewed or decided for the pull request,
 with their versions, by ID or by the name their tool shows.
