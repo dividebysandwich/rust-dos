@@ -42,8 +42,10 @@ numbers. No game's data is in them.
   either way round. `MORE_ERRORS` (`GAPSE32.EXE`) logs the last error,
   and whether the DC was marked, for RLE codes of no size, 1-bit
   sections wider, shorter and taller than the DIB, no BITMAPINFO, and
-  CreateDIBitmap's other failures. Its Win16 build hasn't a complete
-  log.
+  CreateDIBitmap's other failures. Its Win16 build has no blits or
+  errors, and lists SetDIBits of deeper bits into 1-bit sections read
+  back by GetPixel instead; with `MORE_TABLES` (`GAPST16.EXE`) it
+  stops after those. Its full run stops in `few` (below).
 - `depth.c` (`DEPTH8.EXE` to `DEPTH32.EXE`) sets the desktop's depth,
   then starts `C:\CAL.EXE`, the probe.
 - `ret.c` logs SetDIBits' return values and the bitmap's first and
@@ -341,13 +343,19 @@ same at each depth but where it says:
   more than 0xFFFF isn't made, with no error (`gaps-`).
 - Win16 placed the rows as Win32 did in every case it ran (`ret3-`,
   `rows-` and `edge-` of `w16`), and made the same colors white in a
-  monochrome bitmap (`mono-`, `mono3-` and `monom-` of `w16`). Its
-  RLE codes into 1-bit sections, the colors deeper bits get there and
-  what marks a DC weren't probed: `gaps.c`'s Win16 build has no
-  complete log. rust-dos gives Win16 programs Win32's behaviour there
-  (#4598).
-  A Win16 program has no GetLastError, so the last error it is left
-  with is Win32's alone.
+  monochrome bitmap (`mono-`, `mono3-` and `monom-` of `w16`). Its RLE
+  codes and 4-, 8-, 16-, 24- and 32-bit bits went into 1-bit sections as
+  Win32's did, entry for entry, in all eleven tables at 8 and 16 bits
+  (`gapst-` of `w16`, whose listings equal `gapst-` of `w32`), and its
+  sizes and DC marks were Win32's (`gaps-pii350-virge-w16-8-partial`). One
+  difference there comes from GDI's cache of DCs: Win16's GetDC(NULL) gave
+  a DC other than the one marked earlier, so it made 8-bit bitmaps where
+  Win32's, given the marked one back, made 1-bit ones. The run then
+  stopped in `few`: Win16's RLE8 codes of one line into a monochrome
+  bitmap returned 1, where Win32's returned 0, and the call with two lines
+  never came back. rust-dos gives Win16 programs Win32's results in both
+  (#4598). A Win16 program has no GetLastError, so the last error it is
+  left with is Win32's alone.
 
 ### The DC
 

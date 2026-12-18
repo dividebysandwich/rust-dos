@@ -280,8 +280,10 @@ static void colors(void)
     }
 }
 
-#ifdef _WIN32
 /* ---- blits ---- */
+#ifndef BI_BITFIELDS
+#define BI_BITFIELDS 3L
+#endif
 #define BW 128
 #define BH 32
 static const char *const formats[4] = {"rgb16 5:5:5", "rgb16 5:6:5", "rgb24", "rgb32"};
@@ -290,7 +292,7 @@ static unsigned long pixel_rgb(int format, int i)
 {
     BYTE *p = (BYTE *)bits + (long)i * (format < 2 ? 2 : format + 1);
     if (format < 2)
-        return (unsigned long)(p[0] | p[1] << 8);
+        return (unsigned long)p[0] | (unsigned long)p[1] << 8;
     return (unsigned long)p[2] << 16 | (unsigned long)p[1] << 8 | p[0];
 }
 
@@ -325,6 +327,54 @@ static void blit_source(int format)
     }
 }
 
+#ifndef _WIN32
+/* Win16 has no GdiFlush or DIBSECTION: SetDIBits of 16-, 24- and
+   32-bit bits into 1-bit sections, the first 64 pixels' entries read
+   back by GetPixel, as blits' SetDIBits listings. */
+static void deep(void)
+{
+#ifdef MORE_TABLES
+    static const int tables[] = {WHITE_BLACK, RANDOM_SWAPPED, SILVER_DARK, DARK_SILVER,
+                                 WHITE_NAVY,  GREEN_BLUE,     BLUE_GREEN,  RED_GREEN,
+                                 GREEN_RED,   DIM_RED_GREEN,  GREEN_DIM_RED};
+#else
+    static const int tables[] = {BLACK_WHITE, RANDOM};
+#endif
+    char line[300];
+    int t, f, i, w, r;
+    for (t = 0; t < (int)(sizeof(tables) / sizeof(tables[0])); ++t)
+        for (f = 0; f < 4; ++f) {
+            HDC dc = CreateDC("DISPLAY", NULL, NULL, NULL);
+            HBITMAP image = target(dc, 1, tables[t], BW, BH), old;
+            COLORREF zero, one;
+            blit_source(f);
+            r = image ? set(dc, image, 0, BH) : -1;
+            zero = RGB(table.colors[0].rgbRed, table.colors[0].rgbGreen, table.colors[0].rgbBlue);
+            one = RGB(table.colors[1].rgbRed, table.colors[1].rgbGreen, table.colors[1].rgbBlue);
+            sprintf(line, "deep: returned=%d\r\n", r);
+            say(line);
+            sprintf(line, "blits: %s, SetDIBits, section1 %s:\r\n", formats[f],
+                    table_names[tables[t]]);
+            say(line);
+            if (image) {
+                old = SelectObject(memory, image);
+                for (i = 0, w = 0; i < 64; ++i) {
+                    COLORREF c = GetPixel(memory, i % BW, BH - 1 - i / BW) & 0xFFFFFFL;
+                    w += sprintf(line + w, " %06lx:%02x", pixel_rgb(f, i),
+                                 c == one ? 1 : c == zero ? 0 : 0xEE);
+                    if (i % 16 == 15) {
+                        strcpy(line + w, "\r\n");
+                        say(line);
+                        w = 0;
+                    }
+                }
+                SelectObject(memory, old);
+                DeleteObject(image);
+            }
+            DeleteDC(dc);
+        }
+}
+#else
 static int got(const BYTE *p, unsigned bpp, int i)
 {
     int x = i % BW, y = i / BW;
@@ -1178,10 +1228,14 @@ int PASCAL WinMain(HINSTANCE instance, HINSTANCE previous, LPSTR cmd, int show)
     colors();
 #ifdef _WIN32
     blits();
+#else
+    deep();
+#endif
 #ifdef MORE_TABLES
     say("done\r\n");
     return 0;
 #endif
+#ifdef _WIN32
     errors();
 #endif
     sizes();
