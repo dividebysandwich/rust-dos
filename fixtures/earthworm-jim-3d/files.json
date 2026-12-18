@@ -2,7 +2,9 @@
  "args": {
   "game": {
    "EWJ3D/EarthwormJim3D.exe": "a686aff8f477bbb1db076b720be7134b",
-   "EWJ3D/Funhouse.ttf": "7ab3a06c11844d7c70646f14b5c6dff3"
+   "EWJ3D/Funhouse.ttf": "7ab3a06c11844d7c70646f14b5c6dff3",
+   "EWJ3D/Mss32.dll": "abb6d0e12c3ed9baf3de5641c2b5c82e",
+   "EWJ3D/audiere.dll": "0a1be559356c42b8f6888b3e57a193e9"
   }
  }
 }

@@ -1,5 +1,0 @@
-REGEDIT4
-
-[HKEY_LOCAL_MACHINE\SOFTWARE\Vis Interactive\Earthworm Jim 3D]
-"ExecutableLocation"="C:\\EWJ3D"
-"Language"=dword:00000009
