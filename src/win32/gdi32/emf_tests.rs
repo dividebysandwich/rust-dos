@@ -620,6 +620,23 @@ fn a_core_dibs_record_reads_only_its_scan_lines() {
     assert_eq!(m.pixel(10, 20), 0xFF00);
 }
 
+/// A STRETCHDIBITS record whose StretchDIBits gives GDI_ERROR failed
+/// nothing: an RLE8 DIB without a size, which Windows 98 SE's
+/// StretchDIBits refuses (fixtures/probe-rle-size-zero), counted as
+/// drawn.
+#[test]
+fn a_record_whose_call_gives_gdi_error_fails() {
+    let mut m = Machine::new("gdi-error");
+    // 1 by 1 pixel, RLE8 without a size, one color: red.
+    let header = [40, 1, 1, 8 << 16 | 1, 1, 0, 0, 0, 1, 0];
+    let mut stretch = vec![0, 0, 50, 50, 10, 20, 0, 0, 1, 1, 80, 44, 124, 4];
+    stretch.extend([0, SRCCOPY, 1, 1]);
+    stretch.extend(header);
+    stretch.extend([0x00FF_0000, 0x0100_0001]);
+    let data = metafile(&[(81, &stretch)]);
+    assert_eq!(m.play(&data, FULL), (FAILED, None));
+}
+
 /// EXTCREATEFONTINDIRECTW's parameters for Arial 20 pixels high as
 /// object 1.
 fn arial_20() -> Vec<u32> {

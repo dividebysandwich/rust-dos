@@ -381,9 +381,11 @@ fn play(cpu: &mut Cpu, hdc: u32, data: &[u8], target: Rect) -> bool {
     good
 }
 
-/// Whether a function drew or set what it was asked to.
+/// Whether a function drew or set what it was asked to: 0 is a failure,
+/// and so is GDI_ERROR, which StretchDIBits and SelectObject of a
+/// region give when they fail.
 fn done(result: Option<u32>) -> Option<bool> {
-    Some(result? != 0)
+    Some(!matches!(result?, 0 | super::GDI_ERROR))
 }
 
 /// Points of two signed words each as POINTs.
