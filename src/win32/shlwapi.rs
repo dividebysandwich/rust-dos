@@ -34,6 +34,10 @@
 //! them changes the last error, except PathSearchAndQualifyW's
 //! ERROR_FILE_NOT_FOUND from its search, ERROR_BUFFER_OVERFLOW and
 //! ERROR_BAD_PATHNAME.
+//!
+//! Flying Heroes' patch 1.10 imports SHGetValueA, which reads a value
+//! of a subkey and gives a REG_EXPAND_SZ value expanded, as REG_SZ.
+//! What Windows 98 SE's does is in `fixtures/probe-shgetvalue`.
 
 use super::advapi32;
 use super::kernel32;
@@ -96,6 +100,7 @@ static APIS: &[Api] = &[
     stdcall("StrCmpNIW", 639, 3, str_cmp_n_i_w),
     stdcall("StrCmpNA", 637, 3, str_cmp_n_a),
     stdcall("StrCmpNIA", 638, 3, str_cmp_n_i_a),
+    stdcall("SHGetValueA", 582, 6, sh_get_value_a),
 ];
 
 const TRUE: u32 = 1;
@@ -282,6 +287,13 @@ fn strip_to_root(path: &[u8]) -> (bool, usize) {
 /// Windows 95 and 98's RegDeleteKeyA does that already, and this is it.
 fn sh_delete_key_a(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     advapi32::reg_delete_key(cpu, args)
+}
+
+/// SHGetValueA(key, subkey, value, type, data, size): the value of the
+/// subkey, which REG_EXPAND_SZ gives expanded (`advapi32::sh_get_value`
+/// has what Windows 98 SE does).
+fn sh_get_value_a(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    advapi32::sh_get_value(cpu, args)
 }
 
 /// GetModuleHandleWrapW(name), ordinal 83: GetModuleHandleA of the name
