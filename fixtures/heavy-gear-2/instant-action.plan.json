@@ -47,10 +47,22 @@
  "stops": [
   {
    "ms": 20000,
-   "shot": "intro"
+   "shot": "intro",
+   "input": [
+    {
+     "type": "wait_frame",
+     "hash": "f35d6bdfed5fef5f79de8f2b",
+     "label": "main-menu",
+     "timeout_ms": 240000
+    }
+   ]
   },
   {
-   "ms": 100000,
+   "after": {
+    "wait": "main-menu",
+    "ms": 1000,
+    "limit_ms": 270000
+   },
    "shot": "main-menu",
    "input": [
     {
@@ -76,11 +88,21 @@
     {
      "type": "mouse",
      "action": "click"
+    },
+    {
+     "type": "wait_frame",
+     "hash": "e0ff1bc7ac58875e2a4d8eba",
+     "label": "single-player",
+     "timeout_ms": 30000
     }
    ]
   },
   {
-   "ms": 106000,
+   "after": {
+    "wait": "single-player",
+    "ms": 1000,
+    "limit_ms": 300000
+   },
    "shot": "single-player",
    "input": [
     {
@@ -106,11 +128,21 @@
     {
      "type": "mouse",
      "action": "click"
+    },
+    {
+     "type": "wait_frame",
+     "hash": "97009653a9214c80fec688fe",
+     "label": "instant-action",
+     "timeout_ms": 30000
     }
    ]
   },
   {
-   "ms": 112000,
+   "after": {
+    "wait": "instant-action",
+    "ms": 1000,
+    "limit_ms": 330000
+   },
    "shot": "instant-action",
    "input": [
     {
@@ -140,7 +172,11 @@
    ]
   },
   {
-   "ms": 165000,
+   "after": {
+    "wait": "instant-action",
+    "ms": 28000,
+    "limit_ms": 400000
+   },
    "shot": "mission",
    "input": [
     {
@@ -151,7 +187,11 @@
    ]
   },
   {
-   "ms": 170000,
+   "after": {
+    "wait": "instant-action",
+    "ms": 33000,
+    "limit_ms": 410000
+   },
    "shot": "forward",
    "input": [
     {
@@ -162,7 +202,11 @@
    ]
   },
   {
-   "ms": 174000,
+   "after": {
+    "wait": "instant-action",
+    "ms": 37000,
+    "limit_ms": 420000
+   },
    "shot": "mission-menu"
   }
  ]
