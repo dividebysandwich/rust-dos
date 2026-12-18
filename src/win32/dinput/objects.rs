@@ -190,8 +190,9 @@ fn key_name(dik: u8) -> Option<String> {
 /// name of its scan code, NumLock's and Pause's swapped as in
 /// `scan_code`. The keys GetKeyNameText doesn't name, and the
 /// multimedia keys, have DirectInput's own names, as in the earlier
-/// versions, but for four (DirectX 8.0a and 9.0c on Windows 98 SE,
-/// fixtures/probe-dinput-key-names).
+/// versions, but for the Windows keys and the Application key, which
+/// have names of their own here (DirectX 8.0a and 9.0c on Windows 98
+/// SE, fixtures/probe-dinput-key-names).
 fn key_name_8(dik: u8) -> Option<String> {
     let text = match dik {
         0x45 => key_name_text(0x45, true),

@@ -62,8 +62,10 @@ build of #4520's branch, with `--no-86box` and `--rust-dos`.
 - DirectInput 8 names them as GetKeyNameText does ("Esc", "Ctrl",
   "Num 8", "Up", "Ins", "Left Windows"), and DIPROP_KEYNAME gives the
   same names. DIK 45h (NumLock) is "Num Lock" and C5h (Pause) "Pause",
-  so the name is that of the key's own scan code. SysRq, the Windows
-  keys and the multimedia keys have DirectInput's names there too.
+  so the name is that of the key's own scan code. SysRq and the
+  multimedia keys have DirectInput's names there too, and the Windows
+  keys and the Application key names of DirectInput 8's own ("Left
+  Windows", "Right Windows", "Application").
 - DirectX 6.1's keyboard has 110 keys (GetCapabilities' dwButtons and
   EnumObjects alike): the 101-key keyboard's, DIK 56h ("OEM Key 102"),
   73h and 7Eh (the Brazilian keyboard's two) and DEh, DFh, E3h (Power,
