@@ -3,16 +3,26 @@
    Windows 98 SE. Every time is counted from the return of CreateProcessA,
    with QueryPerformanceCounter.
 
-   Case T: DSTB.COM (dstb.asm) creates C:\DSP\T1.TXT, spins for about 3 s
-   on the BIOS tick count without calling DOS or the BIOS, creates
-   T2.TXT and ends with 0. The thread spins on QueryPerformanceCounter
-   until T2.TXT is there or the process has ended, and records each gap
-   of more than 1 ms between two reads, a time it didn't run, and the
-   runs between the gaps. It looks for the files only every 5 ms or so,
-   and those looks aren't counted as gaps.
-   Case U: the same DOS program (U1.TXT, U2.TXT), while the thread calls
-   Sleep(10) in a loop and records how long each Sleep took.
-   Case S: case T again (S1.TXT, S2.TXT), after the others.
+   DSTB.COM (dstb.asm) creates C:\DSP\<letter>1.TXT, spins for 55 ticks
+   (about 3 s) on the BIOS tick count without calling DOS or the BIOS,
+   counting its passes in each tick, writes those counts to
+   <letter>P.TXT, creates <letter>2.TXT and ends with 0.
+   Case B: the thread waits for the process. The most passes DSTB made
+   there in one tick, of those with at most 1.5 times the median, are
+   its full speed.
+   Case T: the thread spins on QueryPerformanceCounter until file 2 is
+   there or the process has ended, and records each gap of more than
+   1 ms between two reads, a time it didn't run, and the runs between
+   the gaps. It looks for the files every 5 ms or so; a look that took
+   more than 1 ms counts as a gap too. About 300 ms in, it logs the
+   foreground window and the screen's mode once; that time is counted
+   in neither.
+   Case U: the thread calls Sleep(10) in a loop and records how long
+   each Sleep took.
+   Case S: case T again, after the others.
+   In each case DSTB's passes per tick over that full speed give its
+   share. A change of the tick count by other than one is listed, and
+   left out of the per-tick figures.
    Case W: DSWT.COM (dswt.asm) looks for C:\DSP\GO.TXT with INT 21h
    AH=4Eh once a tick; when it finds it, it creates DONE.TXT and ends
    with 2Ah. It gives up after about 15 s and ends with 1. The thread
@@ -24,12 +34,13 @@
 #define MAX_GAPS 8192
 
 static HANDLE log;
-static DWORD freq;
+static DWORD freq, base_per_tick;
 static DWORD run_us[MAX_GAPS], gap_us[MAX_GAPS], sorted[MAX_GAPS];
+static DWORD per_tick[80];
 
 static void put(const char *fmt, ...)
 {
-    char line[320];
+    char line[400];
     DWORD w;
     int n;
     va_list ap;
@@ -76,8 +87,9 @@ static BOOL exists(const char *path)
     return GetFileAttributesA(path) != 0xFFFFFFFF;
 }
 
-/* The minimum, median and maximum of n values. */
-static void stats(const char *what, const DWORD *v, DWORD n)
+/* The minimum, median and maximum of n values, as milliseconds when
+   `in_ms`, else as counts. */
+static void stats(const char *what, const DWORD *v, DWORD n, int in_ms)
 {
     DWORD i, j, x;
     if (n == 0) {
@@ -90,8 +102,37 @@ static void stats(const char *what, const DWORD *v, DWORD n)
             sorted[j] = sorted[j - 1];
         sorted[j] = x;
     }
-    put("  %s: %lu, min %s ms, median %s ms, max %s ms\r\n", what, n,
-        ms(sorted[0]), ms(sorted[n / 2]), ms(sorted[n - 1]));
+    if (in_ms)
+        put("  %s: %lu, min %s ms, median %s ms, max %s ms\r\n", what, n,
+            ms(sorted[0]), ms(sorted[n / 2]), ms(sorted[n - 1]));
+    else
+        put("  %s: %lu, min %lu, median %lu, max %lu\r\n", what, n, sorted[0],
+            sorted[n / 2], sorted[n - 1]);
+}
+
+/* The foreground window and the screen's mode. */
+static void screen(const char *when)
+{
+    char cls[64], title[96];
+    DEVMODEA dm;
+    HWND fg = GetForegroundWindow();
+    cls[0] = title[0] = 0;
+    if (fg) {
+        GetClassNameA(fg, cls, sizeof cls);
+        GetWindowTextA(fg, title, sizeof title);
+    }
+    put("  %s: foreground window %s, class \"%s\", title \"%s\", "
+        "minimized %d\r\n", when, fg ? "there" : "none", cls, title,
+        fg ? IsIconic(fg) : 0);
+    zero(&dm, sizeof dm);
+    dm.dmSize = sizeof dm;
+    if (EnumDisplaySettingsA(0, ENUM_CURRENT_SETTINGS, &dm))
+        put("  %s: screen %lux%lux%lu\r\n", when, dm.dmPelsWidth,
+            dm.dmPelsHeight, dm.dmBitsPerPel);
+    else
+        put("  %s: EnumDisplaySettings failed, error %lu; screen %dx%d\r\n",
+            when, GetLastError(), GetSystemMetrics(SM_CXSCREEN),
+            GetSystemMetrics(SM_CYSCREEN));
 }
 
 static BOOL start(const char *line, PROCESS_INFORMATION *pi, DWORD *t0)
@@ -127,68 +168,153 @@ static void finish(PROCESS_INFORMATION *pi, DWORD t0, DWORD wait_ms)
     CloseHandle(pi->hProcess);
 }
 
-/* Logs when each of the two files appears, the first time it is seen. */
-static void look(const char *one, const char *two, int *seen, DWORD t0)
+/* DSTB's passes per tick, from C:\DSP\<letter>P.TXT. */
+static void passes(char letter)
 {
-    if (!seen[0] && exists(one)) {
-        seen[0] = 1;
-        put("  %s appeared by %s ms\r\n", one, ms(us(now() - t0)));
+    unsigned char b[6 * 80];
+    char path[32], line[200];
+    HANDLE h;
+    DWORD got = 0, i, n, count, total = 0, jumps = 0, ones = 0, top = 0;
+    DWORD avg;
+    int at, step, ticks = 0;
+    wsprintfA(path, "C:\\DSP\\%cP.TXT", letter);
+    h = CreateFileA(path, GENERIC_READ, FILE_SHARE_READ, 0, OPEN_EXISTING, 0,
+                    0);
+    if (h == INVALID_HANDLE_VALUE) {
+        put("  %s: can't open it, error %lu\r\n", path, GetLastError());
+        return;
     }
-    if (!seen[1] && exists(two)) {
-        seen[1] = 1;
-        put("  %s appeared by %s ms\r\n", two, ms(us(now() - t0)));
+    ReadFile(h, b, sizeof b, &got, 0);
+    CloseHandle(h);
+    n = got / 6;
+    put("  DSTB's passes per change of the tick count (+N or -N: the count"
+        " changed by that):\r\n");
+    at = 0;
+    line[0] = 0;
+    for (i = 0; i < n; i++) {
+        step = (short)(b[6 * i] | b[6 * i + 1] << 8);
+        count = b[6 * i + 2] | (DWORD)b[6 * i + 3] << 8 |
+                (DWORD)b[6 * i + 4] << 16 | (DWORD)b[6 * i + 5] << 24;
+        ticks += step;
+        total += count;
+        if (step == 1) {
+            per_tick[ones++] = count;
+            at += wsprintfA(line + at, " %lu", count);
+        } else {
+            jumps++;
+            at += wsprintfA(line + at, step > 0 ? " %lu(+%d)" : " %lu(%d)",
+                            count, step);
+        }
+        if ((i % 8) == 7 || i + 1 == n) {
+            put("   %s\r\n", line);
+            at = 0;
+            line[0] = 0;
+        }
+    }
+    if (ticks <= 0) {
+        put("  no ticks\r\n");
+        return;
+    }
+    avg = total / ticks;
+    put("  %lu changes over %d ticks, %lu of them by other than one; "
+        "%lu passes, %lu a tick\r\n", n, ticks, jumps, total, avg);
+    stats("passes in a tick that the count went up by one", per_tick, ones, 0);
+    if (letter == 'B' && ones) {
+        /* A tick with more than 1.5 times the median held more than one
+           tick's time: the count changed late. */
+        for (i = 0; i < ones; i++)
+            if (per_tick[i] > top && per_tick[i] <= sorted[ones / 2] / 2 * 3)
+                top = per_tick[i];
+        base_per_tick = top;
+        put("  full speed, the most passes in a tick of at most 1.5 times "
+            "the median: %lu\r\n", top);
+    }
+    if (base_per_tick) {
+        put("  passes a tick over full speed: %lu per mille\r\n",
+            (DWORD)MulDiv((int)avg, 1000, (int)base_per_tick));
+        if (ones)
+            put("  the median tick over full speed: %lu per mille\r\n",
+                (DWORD)MulDiv((int)sorted[ones / 2], 1000,
+                              (int)base_per_tick));
     }
 }
 
-/* Case T, the thread spins; case U, it sleeps 10 ms at a time. */
+/* Case B: the thread waits while DSTB spins. */
+static void baseline(void)
+{
+    PROCESS_INFORMATION pi;
+    DWORD t0;
+    put("case B: the thread waits while DSTB.COM spins\r\n");
+    DeleteFileA("C:\\DSP\\B1.TXT");
+    DeleteFileA("C:\\DSP\\B2.TXT");
+    DeleteFileA("C:\\DSP\\BP.TXT");
+    if (!start("C:\\DSP\\DSTB.COM B", &pi, &t0))
+        return;
+    finish(&pi, t0, INFINITE);
+    put("  B1.TXT %s, B2.TXT %s\r\n",
+        exists("C:\\DSP\\B1.TXT") ? "there" : "absent",
+        exists("C:\\DSP\\B2.TXT") ? "there" : "absent");
+    passes('B');
+}
+
+static DWORD kept, gaps;
+
+static void gap(DWORD run, DWORD length)
+{
+    if (kept < MAX_GAPS) {
+        run_us[kept] = us(run);
+        gap_us[kept] = us(length);
+        kept++;
+    }
+    gaps++;
+}
+
+/* Case T and S, the thread spins; case U, it sleeps 10 ms at a time. */
 static void turns(char letter)
 {
     PROCESS_INFORMATION pi;
-    char line[32], one[32], two[32];
-    int seen[2] = {0, 0}, ended = 0;
-    DWORD t0, prev, t, d, run_from, last_look, step, limit, i;
-    DWORD gaps = 0, kept = 0, looks = 0, long_looks = 0, longest_look = 0;
-    DWORD spun = 0;
+    char line[32], name[3][32];
+    DWORD seen[2] = {0, 0}, t0, prev, t, t2, d, run_from, last_look, step;
+    DWORD limit = 20000, i, looks = 0, long_looks = 0, longest_look = 0;
+    DWORD in_gaps = 0, snap_at = 0, snap_us = 0;
+    int ended = 0, snapped = 0;
     put("case %c: %s while DSTB.COM spins\r\n", letter,
         letter != 'U' ? "the thread spins" : "the thread calls Sleep(10)");
-    wsprintfA(one, "C:\\DSP\\%c1.TXT", letter);
-    wsprintfA(two, "C:\\DSP\\%c2.TXT", letter);
-    DeleteFileA(one);
-    DeleteFileA(two);
+    for (i = 0; i < 3; i++) {
+        wsprintfA(name[i], "C:\\DSP\\%c%c.TXT", letter, "12P"[i]);
+        DeleteFileA(name[i]);
+    }
     wsprintfA(line, "C:\\DSP\\DSTB.COM %c", letter);
+    kept = gaps = 0;
     if (!start(line, &pi, &t0))
         return;
-    put("  at once: %s %s, %s %s\r\n", one, exists(one) ? "there" : "absent",
-        two, exists(two) ? "there" : "absent");
+    put("  at once: %s %s, %s %s\r\n", name[0],
+        exists(name[0]) ? "there" : "absent", name[1],
+        exists(name[1]) ? "there" : "absent");
     step = freq / 1000;
-    limit = 20000;
     prev = run_from = last_look = now();
     while (!ended && !seen[1]) {
         if (letter != 'U') {
             t = now();
             d = t - prev;
             if (d > step) {
-                if (kept < MAX_GAPS) {
-                    run_us[kept] = us(prev - run_from);
-                    gap_us[kept] = us(d);
-                    kept++;
-                }
-                gaps++;
+                gap(prev - run_from, d);
                 run_from = t;
             }
             prev = t;
+            if (!snapped && us(t - t0) >= 300000) {
+                snapped = 1;
+                snap_at = us(t - t0);
+                screen("about 300 ms in");
+                t2 = now();
+                snap_us = us(t2 - t);
+                /* The time the snapshot took is left out of the run. */
+                run_from += t2 - t;
+                prev = last_look = t2;
+                continue;
+            }
             if (t - last_look < 5 * step)
                 continue;
-            look(one, two, seen, t0);
-            if (WaitForSingleObject(pi.hProcess, 0) == WAIT_OBJECT_0)
-                ended = 1;
-            prev = last_look = now();
-            looks++;
-            d = us(prev - t);
-            if (d > longest_look)
-                longest_look = d;
-            if (d > 1000)
-                long_looks++;
         } else {
             t = now();
             Sleep(10);
@@ -196,9 +322,25 @@ static void turns(char letter)
             if (kept < MAX_GAPS)
                 gap_us[kept++] = us(d);
             gaps++;
-            look(one, two, seen, t0);
-            if (WaitForSingleObject(pi.hProcess, 0) == WAIT_OBJECT_0)
-                ended = 1;
+            t = now();
+        }
+        for (i = 0; i < 2; i++)
+            if (!seen[i] && exists(name[i]))
+                seen[i] = us(now() - t0) | 1;
+        if (WaitForSingleObject(pi.hProcess, 0) == WAIT_OBJECT_0)
+            ended = 1;
+        if (letter != 'U') {
+            t2 = now();
+            d = t2 - t;
+            looks++;
+            if (us(d) > longest_look)
+                longest_look = us(d);
+            if (d > step) {
+                long_looks++;
+                gap(t - run_from, d);
+                run_from = t2;
+            }
+            prev = last_look = t2;
         }
         if (us(now() - t0) / 1000 > limit) {
             put("  gave up after %lu ms\r\n", limit);
@@ -208,27 +350,33 @@ static void turns(char letter)
     put("  the loop ended after %s ms: %s\r\n", ms(us(now() - t0)),
         seen[1] ? "file 2 is there" : ended ? "the process ended"
                                             : "time limit");
+    for (i = 0; i < 2; i++)
+        if (seen[i])
+            put("  %s appeared by %s ms\r\n", name[i], ms(seen[i] & ~1));
+    if (snapped)
+        put("  the look at the screen was at %s ms and took %s ms\r\n",
+            ms(snap_at), ms(snap_us));
     if (letter != 'U') {
         put("  gaps of more than 1 ms: %lu; the last run %s ms\r\n", gaps,
             ms(us(prev - run_from)));
-        put("  looks for the files: %lu, longest %s ms, %lu over 1 ms\r\n",
-            looks, ms(longest_look), long_looks);
-        stats("gaps", gap_us, kept);
-        stats("runs before them", run_us, kept);
+        put("  looks for the files: %lu, longest %s ms, %lu over 1 ms "
+            "(counted as gaps)\r\n", looks, ms(longest_look), long_looks);
+        stats("gaps", gap_us, kept, 1);
+        stats("runs before them", run_us, kept, 1);
         put("  the first (run, gap) pairs in ms:\r\n");
         for (i = 0; i < kept && i < 30; i++)
             put("    %s, %s\r\n", ms(run_us[i]), ms(gap_us[i]));
         for (i = 0; i < kept; i++)
-            spun += gap_us[i];
-        put("  time in gaps: %s ms\r\n", ms(spun));
+            in_gaps += gap_us[i];
+        put("  time in gaps: %s ms\r\n", ms(in_gaps));
     } else {
-        stats("Sleep(10)", gap_us, kept);
+        stats("Sleep(10)", gap_us, kept, 1);
         put("  the first Sleep(10) lengths in ms:\r\n");
         for (i = 0; i < kept && i < 30; i++)
             put("    %s\r\n", ms(gap_us[i]));
     }
-    look(one, two, seen, t0);
     finish(&pi, t0, INFINITE);
+    passes(letter);
 }
 
 /* Case W: the DOS program waits for a file the thread makes. */
@@ -280,6 +428,8 @@ void start_(void)
     }
     freq = f.LowPart;
     put("QueryPerformanceFrequency %lu\r\n", freq);
+    screen("before the cases");
+    baseline();
     turns('T');
     turns('U');
     turns('S');

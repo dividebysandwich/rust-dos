@@ -302,56 +302,81 @@ differences:
 
 `dosturn.c` (DOSTURN.EXE) asks how a DOS program that a Win32 program
 started shares the processor with that program's thread. `dstb.asm`
-(DSTB.COM) creates `C:\DSP\<letter>1.TXT`, spins for 55 ticks (about
-3 s) on the BIOS tick count at 0040:006C without calling DOS or the
-BIOS, creates `<letter>2.TXT` and ends with 0. `dswt.asm` (DSWT.COM)
-looks for `C:\DSP\GO.TXT` with INT 21h AH=4Eh once a tick; when it
-finds it, it creates `DONE.TXT` and ends with 2Ah, and after 273 ticks
-(about 15 s) without it, it ends with 1. Times are counted with
-QueryPerformanceCounter from `CreateProcessA`'s return. The log is
-`C:\DSP\TURN.TXT`.
+(DSTB.COM) creates `C:\DSP\<letter>1.TXT`, waits for the BIOS tick
+count at 0040:006C to change, and spins for 55 ticks (about 3 s)
+reading it, without calling DOS or the BIOS. It counts its passes
+through the loop, and each time the count changes it records by how
+much and the passes since the last change. Then it writes those records
+to `<letter>P.TXT`, creates `<letter>2.TXT` and ends with 0. `dswt.asm`
+(DSWT.COM) looks for `C:\DSP\GO.TXT` with INT 21h AH=4Eh once a tick;
+when it finds it, it creates `DONE.TXT` and ends with 2Ah, and after
+273 ticks (about 15 s) without it, it ends with 1. Times are counted
+with QueryPerformanceCounter from `CreateProcessA`'s return. The log
+is `C:\DSP\TURN.TXT`.
 
 | Case | The DOS program | What the Win32 thread does |
 |------|-----------------|----------------------------|
+| B | DSTB.COM | waits for the process |
 | T | DSTB.COM | spins on QueryPerformanceCounter and records each gap of more than 1 ms between two reads, and the runs between them |
 | U | DSTB.COM | calls Sleep(10) in a loop and records how long each took |
 | S | DSTB.COM | case T again, after U |
 | W | DSWT.COM | sleeps 500 ms, creates GO.TXT, polls for DONE.TXT every 10 ms for up to 10 s, then waits up to 10 s |
 
-In T and S the thread looks for the files every 5 ms or so, and the
-time those looks take isn't counted as a gap. It ran as the others did,
-with `--put` of `dosturn.exe`, `dstb.com` and `dswt.com`, `--run
-'C:\DSP\DOSTURN.EXE'` and `--log 'C:\DSP\TURN.TXT'`, in 86Box and then
-on rust-dos with `--no-86box`. The logs are
-`results-turn-win98se-86box.txt` and `results-turn-rust-dos-main.txt`
-(main at 774accb3b).
+In T and S the thread looks for the files every 5 ms or so, and a look
+that took more than 1 ms counts as a gap. About 300 ms in, it logs the
+foreground window's class and title and the screen's mode from
+EnumDisplaySettings, once; that look is counted neither as a gap nor
+in a run. DSTB's full speed is the most passes it made in one tick in
+case B, of the ticks with at most 1.5 times the median: a tick with
+more is one whose change came late and held two ticks' time. The probe
+logs each case's passes per tick over that, and leaves the changes of
+the tick count by other than one out of the per-tick figures.
+
+It ran as the others did, with `--put` of `dosturn.exe`, `dstb.com`
+and `dswt.com`, `--run 'C:\DSP\DOSTURN.EXE'` and `--log
+'C:\DSP\TURN.TXT'`, in 86Box and then on rust-dos with `--no-86box`.
+The logs are `results-turn-win98se-86box.txt` and
+`results-turn-rust-dos-main.txt` (main at 774accb3b).
 
 On Windows 98 SE:
 
-- The DOS program and the thread take turns. In case S the thread was
-  stopped 19 times in 2958 ms, for 10 to 425 ms (median 80 ms), and
-  ran 5 to 85 ms (median 20 ms) between: it didn't run for 2523 ms of
-  the 2958. In case T, the first DOS program the probe starts,
-  there were 45 gaps of 1.2 to 190 ms (median 20 ms), 1411 ms in all,
-  with runs of 0.2 to 380 ms (median 20 ms). The early gaps were short,
-  1 to 20 ms, and later ones grew to 60 to 280 ms.
-- The DOS program's spin took about 3 s in each case: the second file
-  appeared 2.7 to 3.0 s after the first.
-- While the DOS program spins, Sleep(10) takes 10.9 to 227 ms, with a
-  median of 19.9 ms (113 calls in case U).
-- In case W the DOS program finds GO.TXT 14 ms after the thread made
-  it, at 540 ms, and ends with 2Ah. The wait gives 0 at 578 ms.
-- In case T the first file appeared 579 ms after `CreateProcessA`,
-  which itself took 302 ms there and 3 ms later. The wait for the
-  process ended 1.9 s after the second file appeared in T, and 0.4 to
-  0.7 s after it in U and S.
-- In an earlier run, which had no case S, case T's second file
-  appeared only 73 ms after the first, and the thread lost 97 ms in 14
-  gaps. Case U ran as above. The probe doesn't show why.
+- The DOS program runs in a window: about 300 ms in, the foreground
+  window has the class `tty` and the title `DSTB`, and the screen stays
+  at 640x480 in 8 bits, as it was before.
+- The DOS program and the thread take turns, and the DOS program gets
+  most of the time. The thread ran for about 20 ms at a time (median
+  19.9 ms in both T and S, never more than 37 ms), and was then stopped
+  for 5 to 495 ms (median 60 ms in T, 30 ms in S). In T it didn't run
+  for 2537 ms of 3142, and in S for 2798 ms of 3163.
+- DSTB made 84% of its full speed's passes a tick in T and 93% in S,
+  close to the thread's lost share (81% and 88%). Its full speed is
+  9.43 million passes a tick in case B; in T, U and S the most in a
+  tick is 9.61 million.
+- While the thread sleeps 10 ms at a time (case U), each Sleep(10)
+  takes 11 to 145 ms (median 19.9 ms), and DSTB makes 87% of its full
+  speed's passes a tick, with a median tick at full speed.
+- Even when the thread only waits (case B), DSTB makes 68% of its full
+  speed's passes a tick, with ticks as low as 1.7 million: something
+  else of Windows runs too.
+- The tick count the DOS program sees doesn't always go up by one: in
+  B it went up by 9 once and back by 4 once, and in U back by 2 and
+  up by 11. Those changes came after a tick's worth of passes, so the
+  count was set, not late.
+- The second file appeared 2.6 to 3.1 s after the first in T, U and
+  S, and the wait for the process ended 0.45 to 0.74 s after it.
+- In case W the DOS program finds GO.TXT 51 ms after the thread made
+  it, at 546 ms, and ends with 2Ah. The wait gives 0 at 611 ms.
+- An earlier run of the first version of the probe, which had no case
+  B, once saw its first DSTB's second file only 73 ms after the first.
+  The runs since haven't shown it again, and the probe doesn't show
+  why.
 
 On main, `CreateProcessA` returns once the DOS program has ended, after
-about 3 s in T, U and S, with both files there, so the thread never
-sees a gap. In case W the DOS program runs inside `CreateProcessA`,
-never finds GO.TXT, gives up and ends with 1, and `CreateProcessA`
-returns after 14990 ms. GO.TXT is made after that, and DONE.TXT never
-appears.
+about 3070 ms in B, T, U and S, with both files there, so the thread
+never sees a gap and never runs while the program does. DSTB's passes
+a tick vary from case to case there with the host's speed, so their
+ratios say nothing about sharing. There is no foreground window, and
+the screen is 640x480 in 32 bits. In case W the DOS program runs inside
+`CreateProcessA`, never finds GO.TXT, gives up and ends with 1, and
+`CreateProcessA` returns after 14989 ms. GO.TXT is made after that, and
+DONE.TXT never appears.

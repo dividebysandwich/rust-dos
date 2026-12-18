@@ -1,45 +1,100 @@
 GetVersion C0000A04
 QueryPerformanceFrequency 1193180
+  before the cases: foreground window none, class "", title "", minimized 0
+  before the cases: screen 640x480x32
+case B: the thread waits while DSTB.COM spins
+  CreateProcessA("C:\DSP\DSTB.COM B") returned after 3073.640 ms
+  wait 00000000 after 0.003 ms, exit code 00000000
+  B1.TXT there, B2.TXT there
+  DSTB's passes per change of the tick count (+N or -N: the count changed by that):
+    41190 41188 41187 41188 41187 41188 41187 41188
+    177929 274617 274618 274617 274617 274617 274618 274617
+    274617 274617 274618 274617 274617 274617 687083 1544750
+    1544750 1544750 1544750 1544750 1544750 1544749 1544750 1544750
+    1544750 1544750 1544750 1544750 7495784 17583641 17184000 14386512
+    14154049 14154049 14154050 14154049 14154049 14154049 14154049 14154049
+    14154050 14154049 18180578 19803365 19744168 19596821 19596822
+  55 changes over 55 ticks, 0 of them by other than one; 319958471 passes, 5817426 a tick
+  passes in a tick that the count went up by one: 55, min 41187, median 1544750, max 19803365
+  full speed, the most passes in a tick of at most 1.5 times the median: 1544750
+  passes a tick over full speed: 3766 per mille
+  the median tick over full speed: 1000 per mille
 case T: the thread spins while DSTB.COM spins
-  CreateProcessA("C:\DSP\DSTB.COM T") returned after 3019.430 ms
+  CreateProcessA("C:\DSP\DSTB.COM T") returned after 3075.815 ms
   at once: C:\DSP\T1.TXT there, C:\DSP\T2.TXT there
-  C:\DSP\T1.TXT appeared by 5.019 ms
-  C:\DSP\T2.TXT appeared by 5.029 ms
-  the loop ended after 5.048 ms: file 2 is there
-  gaps of more than 1 ms: 0; the last run 5.024 ms
-  looks for the files: 1, longest 0.024 ms, 0 over 1 ms
+  the loop ended after 5.019 ms: file 2 is there
+  C:\DSP\T1.TXT appeared by 5.006 ms
+  C:\DSP\T2.TXT appeared by 5.010 ms
+  gaps of more than 1 ms: 0; the last run 5.008 ms
+  looks for the files: 1, longest 0.008 ms, 0 over 1 ms (counted as gaps)
   gaps: none
   runs before them: none
   the first (run, gap) pairs in ms:
   time in gaps: 0.000 ms
-  wait 00000000 after 5.079 ms, exit code 00000000
+  wait 00000000 after 5.022 ms, exit code 00000000
+  DSTB's passes per change of the tick count (+N or -N: the count changed by that):
+    19450483 19401344 19401345 19401345 19401344 19401345 19401344 19401345
+    16477184 15521069 15521069 15521069 15521069 15521069 15521069 15521069
+    15521069 15521069 15521069 15521068 15521069 15521069 13128683 12416851
+    12416851 12416851 12416852 12416851 12416851 12416851 12416851 12416851
+    12416851 12416852 12416851 12416851 10348643 9933474 9933475 9933474
+    9933474 9933475 9933474 9933474 9933475 9933474 9933474 9933475
+    9933474 9933474 8191517 7946781 7946781 7946781 7946781
+  55 changes over 55 ticks, 0 of them by other than one; 727521173 passes, 13227657 a tick
+  passes in a tick that the count went up by one: 55, min 7946781, median 12416851, max 19450483
+  passes a tick over full speed: 8563 per mille
+  the median tick over full speed: 8038 per mille
 case U: the thread calls Sleep(10) while DSTB.COM spins
-  CreateProcessA("C:\DSP\DSTB.COM U") returned after 3015.752 ms
+  CreateProcessA("C:\DSP\DSTB.COM U") returned after 3070.761 ms
   at once: C:\DSP\U1.TXT there, C:\DSP\U2.TXT there
-  C:\DSP\U1.TXT appeared by 10.028 ms
-  C:\DSP\U2.TXT appeared by 10.038 ms
-  the loop ended after 10.051 ms: file 2 is there
+  the loop ended after 10.023 ms: file 2 is there
+  C:\DSP\U1.TXT appeared by 10.014 ms
+  C:\DSP\U2.TXT appeared by 10.016 ms
   Sleep(10): 1, min 10.003 ms, median 10.003 ms, max 10.003 ms
   the first Sleep(10) lengths in ms:
     10.003
-  wait 00000000 after 10.078 ms, exit code 00000000
+  wait 00000000 after 10.029 ms, exit code 00000000
+  DSTB's passes per change of the tick count (+N or -N: the count changed by that):
+    7946784 7946780 7946781 7946781 7946781 7946781 7946781 7946781
+    6964868 6357426 6357426 6357427 6357426 6357426 6357427 6357426
+    6357426 6357426 6357427 6357426 6357426 6357427 5520262 5085935
+    5085934 5085935 5085934 5085935 5085934 5085935 5085934 5085935
+    5085934 5085935 5085935 5085934 4373925 4068744 4068744 4068743
+    4068744 4068743 4068744 4068743 4068744 4068744 4068743 4068744
+    4068743 4068744 3464842 3254994 3254994 3254994 3254993
+  55 changes over 55 ticks, 0 of them by other than one; 298575480 passes, 5428645 a tick
+  passes in a tick that the count went up by one: 55, min 3254993, median 5085935, max 7946784
+  passes a tick over full speed: 3514 per mille
+  the median tick over full speed: 3292 per mille
 case S: the thread spins while DSTB.COM spins
-  CreateProcessA("C:\DSP\DSTB.COM S") returned after 3010.752 ms
+  CreateProcessA("C:\DSP\DSTB.COM S") returned after 3065.690 ms
   at once: C:\DSP\S1.TXT there, C:\DSP\S2.TXT there
-  C:\DSP\S1.TXT appeared by 5.019 ms
-  C:\DSP\S2.TXT appeared by 5.029 ms
-  the loop ended after 5.048 ms: file 2 is there
-  gaps of more than 1 ms: 0; the last run 5.024 ms
-  looks for the files: 1, longest 0.023 ms, 0 over 1 ms
+  the loop ended after 5.022 ms: file 2 is there
+  C:\DSP\S1.TXT appeared by 5.008 ms
+  C:\DSP\S2.TXT appeared by 5.012 ms
+  gaps of more than 1 ms: 0; the last run 5.010 ms
+  looks for the files: 1, longest 0.010 ms, 0 over 1 ms (counted as gaps)
   gaps: none
   runs before them: none
   the first (run, gap) pairs in ms:
   time in gaps: 0.000 ms
-  wait 00000000 after 5.079 ms, exit code 00000000
+  wait 00000000 after 5.031 ms, exit code 00000000
+  DSTB's passes per change of the tick count (+N or -N: the count changed by that):
+    3254996 3254994 3254994 3254994 3254993 3254994 3254994 3254994
+    2748613 2603999 2603999 2603999 2603999 2604000 2603999 2603999
+    2603999 2604000 2603999 2603999 2603999 2604000 2336112 2083203
+    2083204 2083204 2083204 2083204 2083204 2083203 2083204 2083204
+    2083204 2083204 2083203 2083204 1974966 1666559 1666559 1666559
+    1666559 1666559 1666559 1666559 1666559 1666559 1666559 1666559
+    1666559 1666559 1593087 1544750 1544750 1544750 1544750
+  55 changes over 55 ticks, 0 of them by other than one; 123470637 passes, 2244920 a tick
+  passes in a tick that the count went up by one: 55, min 1544750, median 2083204, max 3254996
+  passes a tick over full speed: 1453 per mille
+  the median tick over full speed: 1349 per mille
 case W: DSWT.COM waits for GO.TXT
-  CreateProcessA("C:\DSP\DSWT.COM") returned after 14989.510 ms
+  CreateProcessA("C:\DSP\DSWT.COM") returned after 14989.410 ms
   at once: DONE.TXT absent
-  GO.TXT made at 500.005 ms
-  DONE.TXT didn't appear by 10500.025 ms
+  GO.TXT made at 500.004 ms
+  DONE.TXT didn't appear by 10500.024 ms
   wait 00000000 after 10500.028 ms, exit code 00000001
 done
