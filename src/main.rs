@@ -72,7 +72,7 @@ use rust_dos::win32::installed::Request;
 use crate::args::{Args, Command};
 use crate::config_file::{Saved, config_warning, games_dir, load_config, mounted_drives};
 use crate::input::{
-    CAPTURED, apply_keyboard_layout, chord_key, match_host_input, pad_snapshot, pad_state, play_remote_pad, release_input, sdl_button_to_index, step_autoinput,
+    CAPTURED, apply_keyboard_layout, chord_key, match_host_input, pad_snapshot, pad_state, play_remote_pad, release_hotkey_mods, release_input, sdl_button_to_index, step_autoinput,
     sync_locks, ui_key,
 };
 use crate::main_host::MainHost;
@@ -901,6 +901,8 @@ fn main() -> Result<ExitCode, String> {
                     release_input(&mut cpu, &mut held, &mut dbg, &mut padmap, &mut osk);
                     ctrl_alt.reset();
                     focused = false;
+                    // The debug server's host keys went up with the rest.
+                    host_keys_held.clear();
                     capture_mouse!(false);
                     if pacer.fast_forward() {
                         pacer.set_fast_forward(false, &cpu.bus.clock, std::time::Instant::now());
@@ -1074,6 +1076,9 @@ fn main() -> Result<ExitCode, String> {
                                 osd.show(format!("Slot {} can't be saved: {}", current, e));
                             }
                         } else if state == Action::LoadState {
+                            // The hotkey's modifiers are the emulator's: the
+                            // loaded machine doesn't get them pressed again.
+                            release_hotkey_mods(&mut cpu, &mut held, &mut dbg, (ctrl, alt, shift));
                             match host!().load_slot(current) {
                                 Ok(header) => osd.show(format!("Loaded slot {}: {}", current, describe_state(&header))),
                                 Err(e) => osd.show(format!("Slot {} can't be loaded: {}", current, e)),
@@ -1150,7 +1155,9 @@ fn main() -> Result<ExitCode, String> {
                             } else if settings.rewind {
                                 // The keys held stay in `held`: rewinding's
                                 // end gives the machine those the host
-                                // holds then (`match_host_input`).
+                                // holds then (`match_host_input`), but for
+                                // the hotkey's own modifiers.
+                                release_hotkey_mods(&mut cpu, &mut held, &mut dbg, (ctrl, alt, shift));
                                 let now = cpu.bus.clock.now_ns();
                                 rewinder.push(now, savestate::machine::save(&cpu));
                                 rewinding = Some((now, 0));

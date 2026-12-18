@@ -127,6 +127,31 @@ pub(crate) fn match_host_input(
     let_go(cpu, held, dbg, padmap, osk, true);
 }
 
+/// A hotkey that replaces the machine's state (rewind, a slot's load)
+/// was pressed with these modifiers (Ctrl, Alt, Shift): they go up on
+/// the machine, which got them as they went down, and leave `held`, so
+/// that `match_host_input` doesn't press them again on the state that
+/// comes in, which a game would take as its fire or jump key.
+pub(crate) fn release_hotkey_mods(
+    cpu: &mut Cpu,
+    held: &mut HashMap<Scancode, (u8, bool)>,
+    dbg: &mut crate::debug::DebugHub,
+    (ctrl, alt, shift): (bool, bool, bool),
+) {
+    let of_hotkey = |scancode: &Scancode| match scancode {
+        Scancode::LCtrl | Scancode::RCtrl => ctrl,
+        Scancode::LAlt | Scancode::RAlt => alt,
+        Scancode::LShift | Scancode::RShift => shift,
+        _ => false,
+    };
+    let mods: Vec<Scancode> = held.keys().copied().filter(of_hotkey).collect();
+    for scancode in mods {
+        if let Some((scan, extended)) = held.remove(&scancode) {
+            dbg.window_input(cpu, crate::debug::WindowInput::Key { scan, extended, down: false });
+        }
+    }
+}
+
 /// `release_input`, or with `keep_host` `match_host_input`.
 fn let_go(
     cpu: &mut Cpu,
@@ -466,6 +491,32 @@ mod tests {
         assert!(!holds(&cpu, RIGHT.0, RIGHT.1), "Right, let go on the host, went up");
         assert!(holds(&cpu, LEFT.0, LEFT.1), "Left, held on the host, went down again");
         assert_eq!(held.get(&Scancode::Left), Some(&LEFT), "Left's key-up still reaches the machine");
+    }
+
+    /// Alt+F11 rewinds with Alt still held as F11 comes up: Alt went to
+    /// the machine as it went down, and must not go down again on the
+    /// rewound machine, where Alt is many a game's fire or jump key.
+    #[test]
+    fn a_hotkey_s_modifier_is_not_pressed_on_the_restored_machine() {
+        const ALT: (u8, bool) = (0x38, false);
+        const RIGHT: (u8, bool) = (0x4D, true);
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        let mut dbg = crate::debug::DebugHub::disabled();
+        let mut osk = rust_dos::config_ui::osk::Osk::default();
+        let mut padmap = None;
+        let mut held = HashMap::new();
+        let state = rust_dos::savestate::machine::save(&cpu);
+        keyboard::key_event(&mut cpu.bus, RIGHT.0, RIGHT.1, true, None);
+        held.insert(Scancode::Right, RIGHT);
+        keyboard::key_event(&mut cpu.bus, ALT.0, ALT.1, true, None);
+        held.insert(Scancode::LAlt, ALT);
+        release_hotkey_mods(&mut cpu, &mut held, &mut dbg, (false, true, false));
+        assert!(!holds(&cpu, ALT.0, ALT.1), "Alt went up as rewinding started");
+        rust_dos::savestate::machine::load(&mut cpu, &state).unwrap();
+        match_host_input(&mut cpu, &mut held, &mut dbg, &mut padmap, &mut osk);
+        assert!(!holds(&cpu, ALT.0, ALT.1), "Alt wasn't pressed again");
+        assert!(holds(&cpu, RIGHT.0, RIGHT.1), "Right, still held, was");
+        assert!(!held.contains_key(&Scancode::LAlt), "Alt's key-up goes nowhere");
     }
 
     /// `/api/host/keys` goes from the keys held to those named: the keys
