@@ -4333,7 +4333,9 @@ mod tests {
         assert_eq!(total, kept);
         assert!(total <= CACHE_BYTES, "{total} bytes kept");
         // The small size and the last one stay, the first large one went.
-        let kept = |g: &Rc<Glyphs>| CACHE.with(|c| c.borrow().sizes.values().any(|(h, _)| Rc::ptr_eq(g, h)));
+        let kept = |g: &Rc<Glyphs>| {
+            CACHE.with(|c| c.borrow().sizes.values().any(|(h, _)| Rc::ptr_eq(g, h)))
+        };
         assert!(kept(&small) && kept(&arial(1100).glyphs));
         assert!(!kept(&first));
     }
