@@ -441,5 +441,5 @@ pub fn new_table(cpu: &mut Cpu, colors: &[u32]) -> bool {
 pub fn take(cpu: &mut Cpu, instructions: f64) {
     let cycles = u64::from(cpu.bus.clock.cycles_per_ms()).max(1);
     let ns = (instructions.max(0.0) * 1_000_000.0 / cycles as f64).round() as u64;
-    cpu.bus.clock.stall_offloaded(ns);
+    cpu.bus.stall_charged(ns);
 }

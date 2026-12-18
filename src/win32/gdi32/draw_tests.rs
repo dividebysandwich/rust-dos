@@ -1331,6 +1331,27 @@ fn a_blits_time_is_the_hosts_work() {
     }
 }
 
+/// An upload's time is Windows' own work, which the emulator stands in
+/// for at almost no cost (`Bus::charged`), not the host's
+/// (`Clock::offloaded`): counted as the host's, Deadlock II's picture
+/// loads as it starts took `Auto` to three times its speed.
+#[test]
+fn an_uploads_time_is_charged_not_the_hosts_work() {
+    let (mut cpu, screen) = machine(DesktopDepth::Palette, &game_colors());
+    let (width, height) = (416, 158);
+    let info = SCRATCH + 0x1000;
+    let bitmap = bitmap::create_compatible_bitmap(&mut cpu, &[screen, width, height]).unwrap();
+    put_dib(&mut cpu, info, width, height, 8, 1, 0, &probe_rle8(width, height, 28));
+    let clock = &cpu.bus.clock;
+    let (stalled, offloaded, charged) = (clock.stalled, clock.offloaded, cpu.bus.charged);
+    upload_ns(&mut cpu, screen, bitmap, info, height);
+    let clock = &cpu.bus.clock;
+    let stalled = clock.stalled - stalled;
+    assert!(stalled > 0);
+    assert_eq!(cpu.bus.charged - charged, stalled);
+    assert_eq!(clock.offloaded, offloaded);
+}
+
 /// Windows 98 SE's msimg32 does a TransparentBlt on DIBs in user mode,
 /// not on the card's blitter, so one within the screen takes a copy's
 /// time from memory. An AlphaBlend of a constant alpha of 0 draws

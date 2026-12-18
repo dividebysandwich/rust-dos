@@ -352,6 +352,7 @@ impl Bus {
             boot_cdrom: _,
             idle_hint: _,
             yielded: _,
+            charged: _,
             disk_notices: _,
             // Worked out again after a load.
             sb_irq: _,
@@ -794,6 +795,7 @@ impl Bus {
             boot_cdrom: _,
             idle_hint: _,
             yielded: _,
+            charged: _,
             disk_notices: _,
             sb_irq: _,
             irq_ready: _,
