@@ -7,7 +7,7 @@
 //! tables in their 32-bit forms, their strings wide. An instance handle a
 //! 16-bit program passes them stands for that image's base.
 
-use super::{Module16, global};
+use super::{Module16, State, global};
 use crate::cpu::Cpu;
 use crate::win32::Module;
 use crate::win32::memory::{PAGE, PRIVATE, SHARED, USER};
@@ -22,6 +22,36 @@ const RT_STRING: u16 = 6;
 const RT_ACCELERATOR: u16 = 9;
 
 const DS_SETFONT: u32 = 0x40;
+/// A resource that stays cached after the final FreeResource.
+const RN_DISCARDABLE: u16 = 0x1000;
+pub const REFS_SAVED: u16 = 204;
+
+#[derive(Clone, Copy, Debug)]
+pub enum Block {
+    /// Old states kept the block but have no record of outstanding
+    /// calls. Existing holders keep that block and its old lifetime.
+    Legacy { module: u16, id: u16 },
+    Loaded { module: u16, id: u16, refs: u16 },
+}
+
+impl Default for Block {
+    fn default() -> Self {
+        Self::Legacy { module: 0, id: 0 }
+    }
+}
+
+impl Block {
+    pub(super) fn origin(self) -> (u16, u16) {
+        match self {
+            Self::Legacy { module, id } | Self::Loaded { module, id, .. } => (module, id),
+        }
+    }
+}
+
+crate::win32::state_variants!(Block {
+    Legacy { module, id },
+    Loaded { module, id, refs },
+});
 
 /// A resource type or name, in the order a PE directory has them: names
 /// first, sorted, then numbers.
@@ -636,11 +666,12 @@ fn entry(parsed: &ne::Module, hrsrc: u16) -> Option<&ne::Resource> {
 }
 
 /// The data of the resource `hrsrc` of the module at `index`.
-fn data(cpu: &Cpu, index: usize, hrsrc: u16) -> Option<Vec<u8>> {
+fn data(cpu: &Cpu, index: usize, hrsrc: u16) -> Option<(Vec<u8>, u16)> {
     let file = &cpu.bus.win32.win16.modules[index].file;
     let parsed = ne::Module::parse(file).ok()?;
     let res = entry(&parsed, hrsrc)?;
-    parsed.resource_data(file, res).ok().map(<[u8]>::to_vec)
+    let bytes = parsed.resource_data(file, res).ok()?.to_vec();
+    Some((bytes, res.flags))
 }
 
 /// Where the data of the resource `hrsrc` of `module` is in the
@@ -667,39 +698,192 @@ pub fn size(cpu: &Cpu, module: u16, hrsrc: u16) -> u32 {
     place(cpu, module, hrsrc).map_or(0, |(_, length)| length)
 }
 
-/// LoadResource: a global block with the resource's data, owned by the
-/// module, the same one each time. Its handle, or 0.
+/// LoadResource: acquire a reference to the module's block. Read a
+/// resource's bytes when the module has no block for it yet.
 pub fn load(cpu: &mut Cpu, module: u16, hrsrc: u16) -> u16 {
     let Some(index) = super::module_index(cpu, module) else {
         return 0;
     };
-    if let Some(&(_, h)) = cpu.bus.win32.win16.modules[index]
+    let owner = cpu.bus.win32.win16.modules[index].handle;
+    let cached = cpu.bus.win32.win16.modules[index]
         .loaded
         .iter()
         .find(|(r, _)| *r == hrsrc)
-        && global::get(cpu, h).is_some()
-    {
-        return h;
+        .and_then(|&(_, h)| global::get(cpu, h))
+        .filter(|a| match a.resource.0 {
+            Some(Block::Loaded { module, id, .. }) => module == owner && id == hrsrc,
+            Some(Block::Legacy { module, id }) => module == owner && id == hrsrc && a.base != 0,
+            None => false,
+        });
+    if let Some(a) = cached {
+        acquire(&mut cpu.bus.win32.win16, a.handle, owner, hrsrc);
+        return a.handle;
     }
-    let Some(bytes) = data(cpu, index, hrsrc) else {
+    let Some((bytes, flags)) = data(cpu, index, hrsrc) else {
         return 0;
     };
-    let owner = cpu.bus.win32.win16.modules[index].handle;
-    let handle = global::alloc(
-        cpu,
-        global::GMEM_MOVEABLE | global::GMEM_DISCARDABLE,
-        bytes.len() as u32,
-        owner,
-        false,
-    );
-    if handle == 0 {
-        return 0;
-    }
-    if let Some(a) = global::get(cpu, handle) {
-        super::poke(cpu, a.base, &bytes);
-    }
+    let size = (bytes.len() as u32).max(1);
+    let handle = if flags & RN_DISCARDABLE != 0 {
+        // Windows 98 SE leaves a fresh discardable resource discarded
+        // until LockResource reads it in (Win98 SE in 86Box).
+        if size > global::MAX_ALLOC {
+            return 0;
+        }
+        let rounded = (size + 0x1F) & !0x1F;
+        match global::create_block(
+            cpu,
+            global::GMEM_MOVEABLE | global::GMEM_DISCARDABLE,
+            0,
+            rounded,
+            owner,
+            false,
+            false,
+        ) {
+            Some(handle) => handle,
+            None => return 0,
+        }
+    } else {
+        let handle = global::alloc(cpu, global::GMEM_MOVEABLE, size, owner, false);
+        let Some(a) = global::get(cpu, handle) else {
+            return 0;
+        };
+        if !super::poke(cpu, a.base, &bytes) {
+            global::free(cpu, handle);
+            return 0;
+        }
+        handle
+    };
+    acquire(&mut cpu.bus.win32.win16, handle, owner, hrsrc);
     let module = &mut cpu.bus.win32.win16.modules[index];
     module.loaded.retain(|(r, _)| *r != hrsrc);
     module.loaded.push((hrsrc, handle));
     handle
+}
+
+fn acquire(state: &mut State, handle: u16, module: u16, id: u16) {
+    let a = global::arena_mut(state, handle).expect("resource block");
+    match &mut a.resource.0 {
+        Some(Block::Loaded { refs, .. }) => *refs = refs.saturating_add(1),
+        Some(Block::Legacy { .. }) => {}
+        slot @ None => *slot = Some(Block::Loaded { module, id, refs: 1 }),
+    }
+}
+
+/// Restore a discarded resource's bytes from its module without
+/// changing its lock count. Returns whether the block is present.
+pub(super) fn materialize(cpu: &mut Cpu, handle: u16) -> bool {
+    let Some(a) = global::get(cpu, handle) else {
+        return false;
+    };
+    if a.base != 0 {
+        return true;
+    }
+    let Some(Block::Loaded { module, id, .. }) = a.resource.0 else {
+        return false;
+    };
+    let Some(index) = super::module_index(cpu, module) else {
+        return false;
+    };
+    let Some((bytes, _)) = data(cpu, index, id) else {
+        return false;
+    };
+    let size = (bytes.len() as u32).max(1);
+    let restored = global::restore_resource(cpu, &a, size);
+    let Some(a) = global::get(cpu, restored) else {
+        return false;
+    };
+    if !super::poke(cpu, a.base, &bytes) {
+        global::realloc(cpu, restored, 0, global::GMEM_MOVEABLE);
+        return false;
+    }
+    true
+}
+
+/// LockResource restores the contents of a discarded resource from its
+/// module. GlobalLock alone cannot bring the bytes back.
+pub fn lock(cpu: &mut Cpu, handle: u16) -> u16 {
+    if !materialize(cpu, handle) {
+        return 0;
+    }
+    lock_global(cpu, handle)
+}
+
+pub(super) fn lock_global(cpu: &mut Cpu, handle: u16) -> u16 {
+    if let Some(a) = global::get(cpu, handle)
+        && a.base != 0
+        && a.flags & global::GA_DISCARDABLE == 0
+        && matches!(a.resource.0, Some(Block::Loaded { .. }))
+    {
+        return global::handle_to_sel(a.handle);
+    }
+    global::lock(cpu, handle)
+}
+
+/// FreeResource returns the block's handle while another LoadResource
+/// reference remains. The final release frees a non-discardable block
+/// and leaves a discardable one in the cache. Win98 SE also frees an
+/// ordinary global block passed here (fixtures/probe-win16-resource-lifetime).
+pub fn free(cpu: &mut Cpu, handle: u16) -> u16 {
+    let state = &mut cpu.bus.win32.win16;
+    let Some(a) = global::arena_mut(state, handle) else {
+        return 0;
+    };
+    if handle != a.handle && handle != global::handle_to_sel(a.handle) {
+        return 0;
+    }
+    match &mut a.resource.0 {
+        Some(Block::Legacy { module, .. }) => {
+            let (module, block) = (*module, a.handle);
+            rebind(state, module, block, None);
+            return 0;
+        }
+        Some(Block::Loaded { refs, .. }) => {
+            *refs = refs.saturating_sub(1);
+            if *refs != 0 {
+                return a.handle;
+            }
+            if a.flags & global::GA_DISCARDABLE != 0 {
+                return 0;
+            }
+        }
+        None => {}
+    }
+    global::free(cpu, handle);
+    0
+}
+
+/// Update the cache when the heap frees a block or changes its handle.
+pub(super) fn rebind(state: &mut State, owner: u16, old: u16, new: Option<u16>) {
+    let Some(module) = state.modules.iter_mut().find(|m| m.handle == owner) else {
+        return;
+    };
+    if let Some(new) = new {
+        if let Some((_, block)) = module.loaded.iter_mut().find(|(_, block)| *block == old) {
+            *block = new;
+        }
+    } else {
+        module.loaded.retain(|&(_, block)| block != old);
+    }
+}
+
+/// Old states did not count references. Preserve their shared blocks
+/// until a release. Stop handing out that block then, but keep its
+/// memory for any old callers whose references were never recorded.
+pub(crate) fn restore_legacy(state: &mut State) {
+    for module in &mut state.modules {
+        module.loaded.retain(|&(id, block)| {
+            let selector = global::handle_to_sel(block);
+            if let Some(a) = state.arena.get_mut(&super::ldt::index(selector))
+                && a.handle == block
+                && a.owner == module.handle
+                && a.resource.is_none()
+                && a.flags & (global::GA_MOVEABLE | global::GA_DISCARDABLE)
+                    == (global::GA_MOVEABLE | global::GA_DISCARDABLE)
+            {
+                a.resource.0 = Some(Block::Legacy { module: module.handle, id });
+                return true;
+            }
+            false
+        });
+    }
 }

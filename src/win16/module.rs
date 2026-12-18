@@ -1185,6 +1185,11 @@ fn unload(cpu: &mut Cpu, index: usize) {
         global::free(cpu, s.handle);
     }
     global::free_owned(cpu, m.handle);
+    for a in cpu.bus.win32.win16.arena.values_mut() {
+        if a.resource.is_some_and(|block| block.origin().0 == m.handle) {
+            a.resource.0 = None;
+        }
+    }
     global::free(cpu, m.handle);
     if m.builtin.is_some() && m.name == "COMPOBJ" {
         super::ole2::unloaded(cpu);
