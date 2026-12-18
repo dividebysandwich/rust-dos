@@ -1524,6 +1524,158 @@ fn notepad_shows_a_readme_that_winexec_opens() {
     );
 }
 
+/// A file of `size` bytes as the probe in fixtures/probe-notepad-large-file
+/// makes them: 31 bytes that start with "Hello", then lines of `line`
+/// bytes with their CR LF, or one line for 0.
+fn probe_file(size: usize, line: usize) -> Vec<u8> {
+    let mut text = format!("{:31}", "Hello, plain text").into_bytes();
+    text.extend(
+        (0..size - 31).map(|n| match line.checked_sub(n % line.max(1)) {
+            Some(2) => b'\r',
+            Some(1) => b'\n',
+            _ => b'a',
+        }),
+    );
+    text
+}
+
+/// Notepad opens the largest file that it opens on Windows 98 SE, which
+/// is smaller the more lines it has: of one line, of lines of 48 letters
+/// and of empty lines (fixtures/probe-notepad-large-file).
+#[test]
+fn notepad_opens_the_largest_file_it_can() {
+    let files = [(64_394, 0), (59_778, 50), (22_626, 2)].map(|(s, l)| probe_file(s, l));
+    for text in &files {
+        let shown = String::from_utf8(text[..255].to_vec()).unwrap();
+        check_readme_viewer(
+            "notepad_largest",
+            "notepad.exe",
+            "notepad C:\\README.TXT",
+            "Notepad",
+            "Readme - Notepad",
+            ("README.TXT", text),
+            &shown,
+        );
+    }
+}
+
+/// Notepad doesn't open a file of one byte more: it asks, and Yes opens
+/// the file in WordPad and No doesn't, with Notepad ended after both, as
+/// on Windows 98 SE (fixtures/probe-notepad-large-file). Panzer
+/// Commander's setup gives it a readme in Rich Text of 1.4 MB, whose RTF
+/// code it showed (#4401). WordPad gets the name of the file that Notepad
+/// found, with `.TXT` added to one typed without it.
+#[test]
+fn notepad_offers_wordpad_for_a_file_that_is_too_large() {
+    const WM_COMMAND: i32 = 0x111;
+    const WM_CLOSE: i32 = 0x10;
+    let program_for = |name: &str, title: &str, answer: i32| {
+        let mut data = vec![0u8; 0x200];
+        put(&mut data, 0x00, format!("notepad.exe {name}").as_bytes());
+        put(&mut data, 0x20, b"#32770\0");
+        put(&mut data, 0x30, b"Error\0");
+        put(&mut data, 0x40, b"Notepad\0");
+        put(&mut data, 0x60, b"WordPadClass\0");
+        put(&mut data, 0x80, title.as_bytes());
+        let imports: &[(&str, &[&str])] = &[
+            ("KERNEL32.dll", &["ExitProcess", "WinExec", "Sleep"]),
+            (
+                "USER32.dll",
+                &[
+                    "FindWindowA",
+                    "PostMessageA",
+                    "IsWindowVisible",
+                    "GetDlgItem",
+                    "GetWindowTextA",
+                ],
+            ),
+        ];
+        program(imports, &data, |a, l| {
+            a.xor(ebx, ebx)?;
+            call(a, l.import(1), &[l.at(0), 1])?;
+            check_eax(a, 33, 0)?;
+            // The question, over Notepad's window, which doesn't show.
+            find_in_time(a, l.import(2), l.import(3), l.at(0x20), l.at(0x30))?;
+            check_nonzero(a, 1)?;
+            call(a, l.import(3), &[l.at(0x40), 0])?;
+            check_nonzero(a, 2)?;
+            a.push(eax)?;
+            a.call(l.import(5))?;
+            check_eax(a, 0, 3)?;
+            a.push(0)?;
+            a.push(answer)?;
+            a.push(WM_COMMAND)?;
+            a.push(esi)?;
+            a.call(l.import(4))?;
+            find_in_time(a, l.import(2), l.import(3), l.at(0x60), l.at(0x80))?;
+            check_nonzero(a, 4)?;
+            // The text without its RTF code, in WordPad's edit control.
+            a.push(15)?;
+            a.push(esi)?;
+            a.call(l.import(6))?;
+            a.push(0x80)?;
+            a.push(l.at(0x100))?;
+            a.push(eax)?;
+            a.call(l.import(7))?;
+            a.mov(eax, dword_ptr(l.at(0x100)))?;
+            check_eax(a, i32::from_le_bytes(*b"Hell"), 6)?;
+            // Close WordPad so the machine returns to DOS.
+            a.push(0)?;
+            a.push(0)?;
+            a.push(WM_CLOSE)?;
+            a.push(esi)?;
+            a.call(l.import(4))?;
+            call(a, l.import(2), &[500])?;
+            call(a, l.import(3), &[l.at(0x40), 0])?;
+            check_eax(a, 0, 5)?;
+            exit(a, l.import(0))
+        })
+    };
+    let mut rtf = br"{\rtf1\ansi Hello\par there".to_vec();
+    rtf.resize(64_394, b' ');
+    rtf.push(b'}');
+    let lines = probe_file(22_627, 2);
+    let cases = [
+        ("C:\\README.TXT", "Readme - WordPad", 6, 0x50, &rtf),
+        ("C:\\README", "Readme - WordPad", 6, 0x50, &rtf),
+        ("C:\\README.TXT", "Readme - WordPad", 7, 0, &rtf),
+        ("C:\\README.TXT", "Readme - WordPad", 6, 0x50, &lines),
+    ];
+    for (name, title, answer, wordpad, text) in cases {
+        let code = program_for(name, title, answer);
+        for core in CORES {
+            let files = [("T.EXE", code.clone()), ("README.TXT", text.clone())];
+            let mut cpu = machine("notepad-large", core, &files);
+            run_to_exit(&mut cpu);
+            assert_eq!(cpu.errorlevel, 0x2F | wordpad, "{core:?}: {name}, {answer}");
+        }
+    }
+}
+
+/// Wait up to 3 seconds for a window of the class and title at `class`
+/// and `title`: ESI and EAX are its handle, or 0.
+fn find_in_time(
+    a: &mut CodeAssembler,
+    sleep: AsmMemoryOperand,
+    find: AsmMemoryOperand,
+    class: i32,
+    title: i32,
+) -> Result<(), IcedError> {
+    let mut wait = a.create_label();
+    let mut found = a.create_label();
+    a.mov(edi, 300)?;
+    a.set_label(&mut wait)?;
+    call(a, sleep, &[10])?;
+    call(a, find, &[class, title])?;
+    a.mov(esi, eax)?;
+    a.test(eax, eax)?;
+    a.jne(found)?;
+    a.dec(edi)?;
+    a.jne(wait)?;
+    a.set_label(&mut found)?;
+    Ok(())
+}
+
 #[test]
 fn write_shows_an_rtf_readme_with_a_wri_extension() {
     check_readme_viewer(
