@@ -1446,6 +1446,12 @@ pub mod files {
         path::search(cpu, dirs, name)
     }
 
+    /// ExpandEnvironmentStringsA of `text` into `room` bytes: the bytes
+    /// it writes there, and the size the whole expansion needs.
+    pub fn expand_into(cpu: &mut Cpu, text: &[u8], room: u32) -> (Vec<u8>, u32) {
+        super::env::expand_into(cpu, text, room)
+    }
+
     /// ExpandEnvironmentStringsA.
     pub fn expand(cpu: &mut Cpu, text: &str) -> String {
         let (out, _) = super::env::expand(cpu, &crate::dosstr::to_bytes(text));

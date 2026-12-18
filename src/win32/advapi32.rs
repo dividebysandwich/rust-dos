@@ -7,7 +7,9 @@
 //! the last error. Their W forms are stubs that return 0 and make the
 //! last error ERROR_CALL_NOT_IMPLEMENTED, as Windows 95's do.
 
-use super::registry::{self, HKEY_CLASSES_ROOT, HKEY_DYN_DATA, HKEY_LOCAL_MACHINE, Open, REG_SZ};
+use super::registry::{
+    self, HKEY_CLASSES_ROOT, HKEY_DYN_DATA, HKEY_LOCAL_MACHINE, Open, REG_EXPAND_SZ, REG_SZ,
+};
 use super::stubs::{Api, Conv, Dll};
 use crate::cpu::Cpu;
 
@@ -448,6 +450,83 @@ pub(crate) fn reg_query_value_ex(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     };
     make_shell_folder(cpu, key, &value);
     give_data(cpu, &value.data, value.kind, (ptype, data, size))
+}
+
+/// SHLWAPI's SHGetValueA(key, subkey, value, type, data, size): the
+/// value `args[2]` of the subkey `args[1]` of the key `args[0]` (of that
+/// key itself with NULL or ""), as RegQueryValueExA gives it, except for
+/// REG_EXPAND_SZ. When the key can't be opened, its error, with 0 for
+/// the size and the type as it was. Windows 98 SE's
+/// (`fixtures/probe-shgetvalue`), for REG_EXPAND_SZ:
+///
+/// - When the string doesn't fit as it is, ERROR_MORE_DATA with
+///   REG_EXPAND_SZ and the size it has.
+/// - Without a buffer, REG_SZ and the larger of its size and its
+///   expansion's.
+/// - Otherwise the string expanded in the buffer with the room it has,
+///   as ExpandEnvironmentStringsA does, and REG_SZ with the length of
+///   what is there with its zero. A cut expansion still gives
+///   ERROR_SUCCESS: "%WINDIR%\x" in 12 bytes gives "C:\WINDOWS" and 11.
+pub(crate) fn sh_get_value(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let &[hkey, sub, name, ptype, data, size] = args else {
+        unreachable!()
+    };
+    let path = string_at(cpu, sub)?;
+    let name = string_at(cpu, name)?;
+    if !writable(cpu, &[ptype, size]) {
+        return None;
+    }
+    let key = match open(cpu, hkey) {
+        Ok(key) => key,
+        Err(code) => {
+            write_32(cpu, size, 0);
+            return Some(code);
+        }
+    };
+    let found = if path.is_empty() {
+        Some(key)
+    } else {
+        find(cpu, key, &path)
+    };
+    let Some(key) = found else {
+        write_32(cpu, size, 0);
+        return Some(ERROR_FILE_NOT_FOUND);
+    };
+    if data != 0 && size == 0 {
+        return Some(ERROR_INVALID_PARAMETER);
+    }
+    let room = read_32(cpu, size)?;
+    let value = registry::get(cpu).value(key, &name).cloned();
+    let Some(value) = value else {
+        write_32(cpu, ptype, 0);
+        return Some(ERROR_FILE_NOT_FOUND);
+    };
+    make_shell_folder(cpu, key, &value);
+    let result = give_data(cpu, &value.data, value.kind, (ptype, data, size))?;
+    if value.kind != REG_EXPAND_SZ || result != ERROR_SUCCESS {
+        return Some(result);
+    }
+    let raw = value.data.split(|&b| b == 0).next().unwrap_or_default();
+    let (out, need) =
+        super::kernel32::files::expand_into(cpu, raw, if data != 0 { room } else { 0 });
+    let len = if data != 0 {
+        if !cpu.bus.guest_probe(data, out.len(), true) {
+            return None;
+        }
+        cpu.bus.guest_write_bytes(data, &out);
+        // What the buffer holds now: the expansion over the string.
+        let mut held = value.data.clone();
+        if held.len() < out.len() {
+            held.resize(out.len(), 0);
+        }
+        held[..out.len()].copy_from_slice(&out);
+        held.iter().position(|&b| b == 0).unwrap_or(held.len()) as u32 + 1
+    } else {
+        need.max(value.data.len() as u32)
+    };
+    write_32(cpu, size, len);
+    write_32(cpu, ptype, REG_SZ);
+    Some(ERROR_SUCCESS)
 }
 
 /// On Windows, Explorer has made every folder Shell Folders names by the
