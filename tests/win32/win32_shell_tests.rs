@@ -2521,10 +2521,13 @@ fn extracticonex_makes_a_programs_icons() {
 /// "C:\WINDOWS\x" and 13 in 64 bytes; in 12 bytes, "C:\WINDOWS" and 11,
 /// still with ERROR_SUCCESS, over the rest of the string as it was;
 /// and ExpandEnvironmentStringsA in 12 bytes writes "C:\WINDOWS" with
-/// its zero and returns 13.
+/// its zero and returns 13. A REG_SZ "abc" in 16 bytes gets a zero
+/// after its own, outside the size of 4, and the default value of a
+/// key that has none is an empty string, with that zero too.
 #[test]
 fn sh_get_value_expands_a_value_into_the_room_it_has() {
     const HKEY_CURRENT_USER: i32 = 0x8000_0001u32 as i32;
+    const REG_SZ: i32 = 1;
     const REG_EXPAND_SZ: i32 = 2;
     const STD_OUTPUT_HANDLE: i32 = -11;
     let imports: &[(&str, &[&str])] = &[
@@ -2540,10 +2543,12 @@ fn sh_get_value_expands_a_value_into_the_room_it_has() {
         ("ADVAPI32.dll", &["RegCreateKeyA", "RegSetValueExA"]),
         ("SHLWAPI.dll", &["SHGetValueA"]),
     ];
-    // The data: the subkey, the value's name and its string, then what
-    // each call gives, which the program writes to standard output.
+    // The data: the subkey, the values' names and their strings, then
+    // what each call gives, which the program writes to standard output.
     const SUB: u32 = 0x00;
     const NAME: u32 = 0x20;
+    const SZ_NAME: u32 = 0x24;
+    const SZ_TEXT: u32 = 0x28;
     const RAW: u32 = 0x30;
     const KEY: u32 = 0x40;
     const WRITTEN: u32 = 0x44;
@@ -2552,27 +2557,45 @@ fn sh_get_value_expands_a_value_into_the_room_it_has() {
     const WIDE: u32 = OUT; // 64 bytes of room
     const NARROW: u32 = OUT + 0x60; // 12 bytes of room
     const EXPAND: u32 = OUT + 0x90; // ExpandEnvironmentStringsA's
+    const SZ: u32 = OUT + 0xA0; // the REG_SZ value, 16 bytes of room
+    const DEFAULT: u32 = OUT + 0xC0; // the default value, 16 bytes
     const LEN: u32 = 0xF0;
     let mut data = vec![b'x'; (OUT + LEN) as usize];
     put(&mut data, SUB as usize, b"Software\\SHGVTest\0");
     put(&mut data, NAME as usize, b"e\0");
+    put(&mut data, SZ_NAME as usize, b"s\0");
+    put(&mut data, SZ_TEXT as usize, b"abc\0");
     put(&mut data, RAW as usize, b"%WINDIR%\\x\0");
     put(&mut data, (WIDE + 8) as usize, &64u32.to_le_bytes());
     put(&mut data, (NARROW + 8) as usize, &12u32.to_le_bytes());
+    put(&mut data, (SZ + 8) as usize, &16u32.to_le_bytes());
+    put(&mut data, (DEFAULT + 8) as usize, &16u32.to_le_bytes());
     let code = program(imports, &data, |a, l| {
         call(a, l.import(4), &[HKEY_CURRENT_USER, l.at(SUB), l.at(KEY)])?;
-        a.push(11)?;
-        a.push(l.at(RAW))?;
-        a.push(REG_EXPAND_SZ)?;
-        a.push(0)?;
-        a.push(l.at(NAME))?;
-        a.push(dword_ptr(l.at(KEY) as u64))?;
-        a.call(l.import(5))?;
-        for at in [WIDE, NARROW] {
+        let values = [
+            (NAME, REG_EXPAND_SZ, RAW, 11),
+            (SZ_NAME, REG_SZ, SZ_TEXT, 4),
+        ];
+        for (name, kind, text, len) in values {
+            a.push(len)?;
+            a.push(l.at(text))?;
+            a.push(kind)?;
+            a.push(0)?;
+            a.push(l.at(name))?;
+            a.push(dword_ptr(l.at(KEY) as u64))?;
+            a.call(l.import(5))?;
+        }
+        let gets = [
+            (WIDE, l.at(NAME)),
+            (NARROW, l.at(NAME)),
+            (SZ, l.at(SZ_NAME)),
+            (DEFAULT, 0),
+        ];
+        for (at, name) in gets {
             let args = [
                 HKEY_CURRENT_USER,
                 l.at(SUB),
-                l.at(NAME),
+                name,
                 l.at(at + 4),
                 l.at(at + 12),
                 l.at(at + 8),
@@ -2619,6 +2642,16 @@ fn sh_get_value_expands_a_value_into_the_room_it_has() {
             call_at(&out, NARROW, 12),
             (0, 1, 11, b"C:\\WINDOWS\0x".to_vec()),
             "{core:?}: 12 bytes"
+        );
+        assert_eq!(
+            call_at(&out, SZ, 6),
+            (0, 1, 4, b"abc\0\0x".to_vec()),
+            "{core:?}: REG_SZ"
+        );
+        assert_eq!(
+            call_at(&out, DEFAULT, 3),
+            (0, 1, 1, b"\0\0x".to_vec()),
+            "{core:?}: no default value"
         );
         let at = (EXPAND - OUT) as usize;
         assert_eq!(&out[at..at + 4], &13u32.to_le_bytes(), "{core:?}");

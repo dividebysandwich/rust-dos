@@ -32,7 +32,9 @@ It writes `SHGVPROBE.TXT` next to the program. The unit tests in
 `src/win32/kernel32/env.rs` check ExpandEnvironmentStringsA's cases, and
 `sh_get_value_expands_a_value_into_the_room_it_has` in
 `tests/win32/win32_shell_tests.rs` checks SHGetValueA's REG_EXPAND_SZ
-with a buffer that is large enough and one that is too small.
+with a buffer that is large enough and one that is too small, the zero
+it writes after a REG_SZ string's data, and the empty string it gives
+for the default value of a key that has none.
 
 `build.cmd` builds it with Visual Studio 2019's compiler in an x86
 developer command prompt, without the C runtime, and sets its subsystem

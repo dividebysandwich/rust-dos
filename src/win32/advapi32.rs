@@ -454,10 +454,13 @@ pub(crate) fn reg_query_value_ex(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 
 /// SHLWAPI's SHGetValueA(key, subkey, value, type, data, size): the
 /// value `args[2]` of the subkey `args[1]` of the key `args[0]` (of that
-/// key itself with NULL or ""), as RegQueryValueExA gives it, except for
-/// REG_EXPAND_SZ. When the key can't be opened, its error, with 0 for
-/// the size and the type as it was. Windows 98 SE's
-/// (`fixtures/probe-shgetvalue`), for REG_EXPAND_SZ:
+/// key itself with NULL or ""), as RegQueryValueExA gives it, except
+/// where Windows 98 SE's (`fixtures/probe-shgetvalue`) differs. When the
+/// key can't be opened, its error, with 0 for the size and the type as
+/// it was. A key without a default value gives an empty string for it,
+/// and a REG_SZ string a zero after its data when the buffer has room
+/// for one: "abc" in 16 bytes is "abc", 0, 0 with the size 4. For
+/// REG_EXPAND_SZ:
 ///
 /// - When the string doesn't fit as it is, ERROR_MORE_DATA with
 ///   REG_EXPAND_SZ and the size it has.
@@ -496,13 +499,32 @@ pub(crate) fn sh_get_value(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         return Some(ERROR_INVALID_PARAMETER);
     }
     let room = read_32(cpu, size)?;
-    let value = registry::get(cpu).value(key, &name).cloned();
-    let Some(value) = value else {
-        write_32(cpu, ptype, 0);
-        return Some(ERROR_FILE_NOT_FOUND);
+    let stored = registry::get(cpu).value(key, &name).cloned();
+    let value = match stored {
+        Some(value) => {
+            make_shell_folder(cpu, key, &value);
+            value
+        }
+        None if name.is_empty() => registry::Value {
+            name,
+            kind: REG_SZ,
+            data: vec![0],
+        },
+        None => {
+            write_32(cpu, ptype, 0);
+            return Some(ERROR_FILE_NOT_FOUND);
+        }
     };
-    make_shell_folder(cpu, key, &value);
     let result = give_data(cpu, &value.data, value.kind, (ptype, data, size))?;
+    let stored_len = value.data.len() as u32;
+    if value.kind == REG_SZ && result == ERROR_SUCCESS && data != 0 && room > stored_len {
+        // The zero after the string's data, which the size leaves out.
+        let after = data.wrapping_add(stored_len);
+        if !cpu.bus.guest_probe(after, 1, true) {
+            return None;
+        }
+        cpu.bus.guest_write_bytes(after, &[0]);
+    }
     if value.kind != REG_EXPAND_SZ || result != ERROR_SUCCESS {
         return Some(result);
     }
