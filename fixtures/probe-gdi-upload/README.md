@@ -33,19 +33,21 @@ numbers. No game's data is in them.
   sections.
 - `gaps.c` (`GAPS16.EXE`, `GAPS32.EXE`, log `GAPS.LOG`) logs the last
   error, RLE codes into 1-bit sections, blits of deep colors into
-  sections, what marks a DC, the largest bitmaps and top-down line counts
-  from 0x8000; `ONE_BIT` (`ONEBIT32.EXE`) RLE pictures of 14 sizes into
-  a monochrome bitmap. `MORE_TABLES` (`GAPST32.EXE`) has the colors
-  and blits alone, into 1-bit sections of white and black, the random
-  pair the other way round, ffffff and 000080, and c0c0c0 and 404040,
-  003c00 and 0000c8, ff0000 and 006600, and c80000 and 006400, each
+  sections, what marks a DC, the largest bitmaps and top-down line
+  counts from 0x8000; `ONE_BIT` (`ONEBIT32.EXE`) RLE pictures of 14
+  sizes into a monochrome bitmap. `MORE_TABLES` (`GAPST32.EXE`) has the
+  colors and blits alone, into 1-bit sections of white and black, the
+  random pair the other way round, ffffff and 000080, and c0c0c0 and
+  404040, 003c00 and 0000c8, ff0000 and 006600, and c80000 and 006400,
+  each either way round, and `SPLIT_TABLES` (`GAPSW32.EXE`) the same of
+  ff0000 and 787878, 0000ff and 00fa00, and ff0000 and 0000ff, each
   either way round. `MORE_ERRORS` (`GAPSE32.EXE`) logs the last error,
   and whether the DC was marked, for RLE codes of no size, 1-bit
   sections wider, shorter and taller than the DIB, no BITMAPINFO, and
   CreateDIBitmap's other failures. Its Win16 build has no blits or
   errors, and lists SetDIBits of deeper bits into 1-bit sections read
-  back by GetPixel instead; with `MORE_TABLES` (`GAPST16.EXE`) it
-  stops after those. Its full run stops in `few` (below).
+  back by GetPixel instead; with `MORE_TABLES` (`GAPST16.EXE`) it stops
+  after those. Its full run stops in `few` (below).
 - `depth.c` (`DEPTH8.EXE` to `DEPTH32.EXE`) sets the desktop's depth,
   then starts `C:\CAL.EXE`, the probe.
 - `ret.c` logs SetDIBits' return values and the bitmap's first and
@@ -85,9 +87,9 @@ numbers. No game's data is in them.
   CreateDIBSection make of sizes from 0x7FFF to 0x10028.
 
 `build.sh` builds them all with Open Watcom (`WATCOM` set to it).
-`build-mingw.sh` builds `GAPST32.EXE`, `INVM32.EXE`, `GAPSE32.EXE`
-and the depth changers with MinGW-w64's i686 compiler instead, with
-`start.c` for their entry point.
+`build-mingw.sh` builds `GAPST32.EXE`, `GAPSW32.EXE`, `INVM32.EXE`,
+`GAPSE32.EXE` and the depth changers with MinGW-w64's i686 compiler
+instead, with `start.c` for their entry point.
 
 ## Running them
 
@@ -141,10 +143,10 @@ machine; `f16-` is `CALF16.EXE` and `m-` `CALM16.EXE` or `CALM32.EXE`;
 `first-`, `huge2-`, `edge-`, `clear-`, `inv-` and `modes-` the other
 probes', `gaps-` and `onebit-` `gaps.c`'s, `p-` `CALP16.EXE`'s or
 `CALP32.EXE`'s and `t-` `CALT32.EXE`'s, `gapst-` `GAPST32.EXE`'s,
-`gapse-` `GAPSE32.EXE`'s and `invm-` `INVM32.EXE`'s, at the depth at
-their end. The
-`-partial` logs are runs that ended in a crash (below): Win16's
-`ret3-`, `rows-` and `edge-`, and Win32's `clear-`.
+`gapsw-` `GAPSW32.EXE`'s, `gapse-` `GAPSE32.EXE`'s and `invm-`
+`INVM32.EXE`'s, at the depth at their end. The `-partial` logs are runs
+that ended in a crash (below): Win16's `ret3-`, `rows-` and `edge-`, and
+Win32's `clear-`.
 
 ### Time
 
@@ -323,16 +325,20 @@ same at each depth but where it says:
   section by the same rules, to its entry nearer white (by the sum of
   the channels' squared distances) where a monochrome bitmap would be
   white and to the other where it would be black (`inv-` and `invm-`,
-  every 5-bit color, `gaps-` and `gapst-`). The tables were black and
-  white, white and black, ffffff and 000080, a random pair, and c0c0c0
-  and 404040, 003c00 and 0000c8, ff0000 and 006600, and c80000 and
-  006400, each either way round. 003c00 and 0000c8 rule out brightness
-  by 2R+5G+B, the random pair R+G+B, and c80000 and 006400, equal by
-  R+2G+B, R+2G+B. Two entries equally near white weren't probed.
-  BitBlt and StretchDIBits did so too, as StretchBlt and
-  SetDIBitsToDevice from 16, 24 and 32 bits (`gaps-`, `gapst-`); 5:6:5
-  goes by the pixel's column in the source. Bits with a color table
-  take the nearest.
+  every 5-bit color, `gaps-`, `gapst-` and `gapsw-`). Where both
+  entries are as near white, entry 0 takes white. The tables were black
+  and white, white and black, ffffff and 000080, a random pair, c0c0c0
+  and 404040, 003c00 and 0000c8, ff0000 and 006600, c80000 and 006400,
+  ff0000 and 787878, 0000ff and 00fa00, and ff0000 and 0000ff, each
+  either way round. 003c00 and 0000c8 rule out brightness by 2R+5G+B
+  and by the lumas of 299:587:114 and Rec. 709, the random pair R+G+B,
+  c80000 and 006400, equal by R+2G+B, R+2G+B, ff0000 and 787878 HSL
+  lightness (max + min), and 0000ff and 00fa00 a squared distance
+  weighted 3:4:2 or one of 5-bit channels. ff0000 and 0000ff are as
+  near white. BitBlt and StretchDIBits did so too, as StretchBlt and
+  SetDIBitsToDevice from 16, 24 and 32 bits (`gaps-`, `gapst-`,
+  `gapsw-`); 5:6:5 goes by the pixel's column in the source. Bits with
+  a color table take the nearest.
 - Colors of 16, 24 and 32 bits go into a color table through an
   inverse table: only a color's 5-bit cell counts, and the cell takes
   the entry nearest its middle, 8 c + 4 a channel, the first of those

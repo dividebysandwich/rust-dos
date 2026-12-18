@@ -1106,6 +1106,20 @@ const GAPST: [(DesktopDepth, &str); 3] = [
     ),
 ];
 
+/// gaps.c's SPLIT_TABLES (GAPSW32.EXE) on the Pentium II 350's ViRGE:
+/// its colors and blits into 1-bit sections of ff0000 then 787878,
+/// 0000ff then 00fa00 and ff0000 then 0000ff, each also the other way.
+const GAPSW: [(DesktopDepth, &str); 2] = [
+    (
+        DesktopDepth::Palette,
+        include_str!("../../../fixtures/probe-gdi-upload/results/gapsw-pii350-virge-w32-8.txt"),
+    ),
+    (
+        DesktopDepth::HighColor,
+        include_str!("../../../fixtures/probe-gdi-upload/results/gapsw-pii350-virge-w32-16.txt"),
+    ),
+];
+
 /// Where the process's TIB is, for its last error.
 const TIB: u32 = 0x0007_0000;
 
@@ -1585,7 +1599,7 @@ fn more_set_di_bits_errors_are_windows() {
 #[test]
 fn one_bit_sections_take_windows_entries() {
     let mut misses = Vec::new();
-    for (depth, log) in GAPS.into_iter().chain(GAPST) {
+    for (depth, log) in GAPS.into_iter().chain(GAPST).chain(GAPSW) {
         let (mut cpu, screen) = gaps_machine(depth);
         let memory = dc::create_compatible_dc(&mut cpu, &[screen]).unwrap();
         let other = dc::create_compatible_dc(&mut cpu, &[screen]).unwrap();

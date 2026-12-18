@@ -1296,15 +1296,19 @@ fn short_of_one_bit(width: i32, height: i32, lines: u16) -> bool {
 /// The entry of a 1-bit DIB section's two `colors` (COLORREFs) that
 /// RLE codes and colours of more than 8 bits go to where they would be
 /// white in a monochrome bitmap: the one nearer white, by the sum of the
-/// channels' squared distances, and the other gets the rest. Windows 98
-/// SE did so by SetDIBits, BitBlt, StretchBlt, StretchDIBits and
-/// SetDIBitsToDevice into sections of black then white, white then
-/// black, ffffff then 000080, two random colours, and c0c0c0 and 404040,
-/// 003c00 and 0000c8, ff0000 and 006600, and c80000 and 006400, each
-/// either way round (gaps.c's MORE_TABLES, gapst-*.txt, inv.c's MORE,
-/// invm-*.txt). 003c00 and 0000c8 rule out 2R+5G+B, the random pair
-/// R+G+B, and c80000 and 006400, equal by R+2G+B, R+2G+B. Two entries
-/// equally near white weren't probed: entry 1 takes white then.
+/// channels' squared distances, entry 0 where both are as near, and the
+/// other gets the rest. Windows 98 SE did so by SetDIBits, BitBlt,
+/// StretchBlt, StretchDIBits and SetDIBitsToDevice into sections of
+/// black then white, white then black, ffffff then 000080, two random
+/// colours, c0c0c0 and 404040, 003c00 and 0000c8, ff0000 and 006600,
+/// c80000 and 006400, ff0000 and 787878, 0000ff and 00fa00, and ff0000
+/// and 0000ff, each either way round (gaps.c's MORE_TABLES and
+/// SPLIT_TABLES, gapst-*.txt and gapsw-*.txt, inv.c's MORE, invm-*.txt).
+/// 003c00 and 0000c8 rule out 2R+5G+B and the lumas of 299:587:114 and
+/// Rec. 709, the random pair R+G+B, c80000 and 006400 R+2G+B, ff0000
+/// and 787878 HSL lightness (max + min), and 0000ff and 00fa00 a
+/// distance weighted 3:4:2 or one of 5-bit channels. ff0000 and 0000ff
+/// are as near either way round.
 pub fn white_entry(colors: &[u32]) -> u32 {
     let distance = |c: u32| {
         [0, 8, 16]
@@ -1313,7 +1317,7 @@ pub fn white_entry(colors: &[u32]) -> u32 {
             .sum::<u32>()
     };
     match colors {
-        [zero, one, ..] if distance(*zero) < distance(*one) => 0,
+        [zero, one, ..] if distance(*zero) <= distance(*one) => 0,
         _ => 1,
     }
 }
