@@ -12,9 +12,9 @@ const GET_WINDOW_RECT: u16 = 32;
 const CREATE_WINDOW: u16 = 41;
 const GET_ACTIVE_WINDOW: u16 = 60;
 const END_DIALOG: u16 = 88;
-const GET_WINDOW_LONG: u16 = 135;
 const SET_WINDOWS_HOOK: u16 = 121;
 const CALL_MSG_FILTER: u16 = 123;
+const GET_WINDOW_LONG: u16 = 135;
 const DEF_HOOK_PROC: u16 = 235;
 const SET_WINDOWS_HOOK_EX: u16 = 291;
 const UNHOOK_WINDOWS_HOOK_EX: u16 = 292;
@@ -481,9 +481,9 @@ fn a_filter_hook_leaves_the_message_box_that_calls_it_intact() {
 }
 
 /// A message box exposes a callable dialog procedure at DWL_DLGPROC
-/// (index 4). Calling it with WM_CTLCOLOR returns 0 without faulting,
-/// and calling it with WM_COMMAND (IDOK) ends the dialog with IDOK
-/// (fixtures/probe-msgbox-proc, CTL3D in NFL Football #4014).
+/// (index 4). Calling it with WM_CTLCOLOR returns 0 without faulting
+/// (fixtures/probe-msgbox-proc, CTL3D in NFL Football #4014), and
+/// dispatching WM_COMMAND (IDOK) through it ends the dialog with IDOK.
 #[test]
 fn message_box_exposes_a_callable_dlgproc_at_dwl_dlgproc() {
     const DWL_DLGPROC: u16 = 4;
