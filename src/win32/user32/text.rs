@@ -25,56 +25,48 @@ pub const DT_END_ELLIPSIS: u32 = 0x8000;
 pub const DT_MODIFYSTRING: u32 = 0x1_0000;
 pub const DT_WORD_ELLIPSIS: u32 = 0x4_0000;
 
-/// Japanese Windows (CP 932) dual-mnemonic prefix control bytes in
-/// DrawText, dialog labels, and menus: `0x1E` underlines the next
-/// character (like `&`) and `0x1F` hides itself and the following kana
-/// character.
+/// Japanese Windows (code page 932) treats two control bytes as prefixes
+/// in prefix-processed text, beside '&': 1Eh underlines the character
+/// after it, as '&' does, and 1Fh hides itself and the byte after it,
+/// such as a kana mnemonic in "(\x1eX\x1fｼ)". Other code pages draw them
+/// as characters. The probe in fixtures/probe-jp-mnemonic-prefix shows
+/// what Windows 98 SE does with them.
 const CH_ENGLISHPREFIX: u8 = 0x1E;
 const CH_KANJIPREFIX: u8 = 0x1F;
 
-/// Whether `text`'s mnemonic matches `key` (ASCII case-insensitive).
-/// Recognizes `&` on all locales and Japanese `0x1E`/`0x1F` prefixes
-/// under code page 932 (Shift-JIS).
+/// Whether the code page `page` has 1Eh and 1Fh for prefixes.
+fn kanji_prefixes(page: CodePage) -> bool {
+    page.number() == 932
+}
+
+/// Whether the mnemonic of a dialog control's or menu item's `text` is
+/// the character `key`, in either case. The mnemonic is the byte after
+/// the first '&' (or, in code page 932, 1Eh) that isn't followed by an
+/// '&': "&&" is an ampersand, and a later prefix doesn't count. A
+/// double-byte character's lead byte is matched alone. Windows 98 SE
+/// matches no mnemonic for 1Fh, which only hides the kana mnemonic it
+/// comes before, and a prefix with an '&' after it gives none.
 pub(super) fn matches_mnemonic(page: CodePage, text: &[u8], key: u32) -> bool {
-    let up = if key < 0x80 {
-        (key as u8).to_ascii_uppercase() as u32
-    } else {
-        key
+    let up = |c: u32| {
+        if c < 0x80 {
+            (c as u8).to_ascii_uppercase() as u32
+        } else {
+            c
+        }
     };
-    let kanji = page.number() == 932;
+    let kanji = kanji_prefixes(page);
     let mut i = 0;
     while i < text.len() {
         let c = text[i];
-        if c == b'&' {
+        if c == b'&' || (kanji && c == CH_ENGLISHPREFIX) {
             match text.get(i + 1) {
-                Some(b'&') => {
-                    i += 2;
-                    continue;
-                }
-                Some(&next) => {
-                    if !page.is_lead(next) && next.to_ascii_uppercase() as u32 == up {
-                        return true;
-                    }
-                    if !kanji {
-                        return false;
-                    }
-                    i += 2 + (page.is_lead(next) && i + 2 < text.len()) as usize;
-                    continue;
-                }
+                Some(b'&') => i += 2,
+                Some(&next) => return up(next as u32) == up(key),
                 None => return false,
             }
+        } else {
+            i += 1;
         }
-        if kanji && (c == CH_ENGLISHPREFIX || c == CH_KANJIPREFIX) {
-            if let Some(&next) = text.get(i + 1) {
-                if !page.is_lead(next) && next.to_ascii_uppercase() as u32 == up {
-                    return true;
-                }
-                i += 2 + (page.is_lead(next) && i + 2 < text.len()) as usize;
-                continue;
-            }
-            return false;
-        }
-        i += 1 + (page.is_lead(c) && i + 1 < text.len()) as usize;
     }
     false
 }
@@ -114,6 +106,150 @@ fn tabbed_width(cpu: &mut Cpu, hdc: u32, chars: &[u8], expand: bool, tab: i32) -
     x
 }
 
+/// A line of DrawTextA's text with its prefixes processed.
+struct Scan {
+    /// The characters drawn.
+    chars: Vec<u8>,
+    /// Where each of `chars` came from in the text: for a prefixed one,
+    /// its prefix, so a line broken before it starts with the prefix.
+    from: Vec<usize>,
+    /// The underlined character's index in `chars`; `chars.len()` for a
+    /// prefix with nothing after it on the line, whose underline is drawn
+    /// after the text.
+    prefix: Option<usize>,
+    /// Where the line ends in the text: at its line end, or the text's.
+    end: usize,
+    /// The bytes whose widths DT_CALCRECT takes off the line's width as
+    /// drawn without prefix processing (see `calc_width`).
+    minus: Vec<u8>,
+}
+
+/// Take a line of `text` from `start` and process its prefixes, as
+/// Windows 98 SE's DrawTextA does unless DT_NOPREFIX is set:
+///
+/// - '&' is left out and underlines the next character; "&&" draws an
+///   ampersand. In code page 932, 1Eh does what '&' does, and 1Fh is
+///   left out with the byte after it, a double-byte character's lead
+///   byte alone. Where prefixes follow each other, the last one's
+///   character is underlined, and a prefix with nothing after it on its
+///   line underlines the place after the line's text.
+/// - The line is then cut to its length less one byte for each '&',
+///   "&&" and 1Eh and two for each 1Fh, so a 1Fh at the end of a line,
+///   with no byte of its own to hide, hides the character before it.
+/// - Without DT_SINGLELINE a line ends at CR or LF, which no prefix
+///   takes; with it they are characters like any other.
+fn scan_line(page: CodePage, text: &[u8], start: usize, flags: u32) -> Scan {
+    let prefixes = flags & DT_NOPREFIX == 0;
+    let kanji = prefixes && kanji_prefixes(page);
+    let single = flags & DT_SINGLELINE != 0;
+    let breaks = |c: u8| !single && (c == b'\r' || c == b'\n');
+    let mut chars = Vec::new();
+    let mut from = Vec::new();
+    let mut prefix = None;
+    // The first of the prefixes before the next character.
+    let mut pending: Option<usize> = None;
+    let mut removed = 0;
+    let mut i = start;
+    while i < text.len() && !breaks(text[i]) {
+        let c = text[i];
+        if prefixes && c == b'&' && text.get(i + 1) != Some(&b'&') {
+            pending.get_or_insert(i);
+            removed += 1;
+            i += 1;
+            continue;
+        }
+        if kanji && c == CH_ENGLISHPREFIX {
+            pending.get_or_insert(i);
+            removed += 1;
+            i += 1;
+            continue;
+        }
+        if kanji && c == CH_KANJIPREFIX {
+            removed += 2;
+            i += 1;
+            if i < text.len() && !breaks(text[i]) {
+                i += 1;
+            }
+            continue;
+        }
+        let at = i;
+        if prefixes && c == b'&' {
+            // "&&": one ampersand.
+            removed += 1;
+            i += 1;
+        }
+        i += 1;
+        if let Some(p) = pending.take() {
+            prefix = Some(chars.len());
+            from.push(p);
+        } else {
+            from.push(at);
+        }
+        chars.push(c);
+    }
+    let end = i;
+    if pending.is_some() {
+        prefix = Some(chars.len());
+    }
+    let shown = (end - start).saturating_sub(removed);
+    if chars.len() > shown {
+        chars.truncate(shown);
+        from.truncate(shown);
+    }
+    if prefix.is_some_and(|p| p > chars.len()) {
+        prefix = None;
+    }
+    // What DT_CALCRECT takes off. Windows 98 SE measures the line as it
+    // is, then takes off the width of each '&' that isn't one of "&&"
+    // (in code page 932) or of one of each "&&" (in others), of each
+    // 1Eh, and of each 1Fh and the byte after it, a NUL at the text's
+    // end. Unlike the drawing, it counts a 1Fh or '&' that a 1Fh hides
+    // too.
+    let mut minus = Vec::new();
+    let mut j = start;
+    while prefixes && j < end {
+        let c = text[j];
+        if c == b'&' && text.get(j + 1) == Some(&b'&') {
+            if !kanji {
+                minus.push(b'&');
+            }
+            j += 2;
+            continue;
+        }
+        if c == b'&' || (kanji && c == CH_ENGLISHPREFIX) {
+            minus.push(c);
+        } else if kanji && c == CH_KANJIPREFIX {
+            minus.push(c);
+            minus.push(text.get(j + 1).copied().unwrap_or(0));
+        }
+        j += 1;
+    }
+    Scan {
+        chars,
+        from,
+        prefix,
+        end,
+        minus,
+    }
+}
+
+/// The width DT_CALCRECT gives the line `text[start..scan.end]`.
+fn calc_width(
+    cpu: &mut Cpu,
+    hdc: u32,
+    text: &[u8],
+    start: usize,
+    scan: &Scan,
+    expand: bool,
+    tab: i32,
+) -> i32 {
+    let mut w = tabbed_width(cpu, hdc, &text[start..scan.end], expand, tab);
+    for &b in &scan.minus {
+        w -= width_of(cpu, hdc, &[b]);
+    }
+    w.max(0)
+}
+
 /// Take the next line of `text` from `*pos`, as DrawTextA breaks lines:
 /// at line ends (unless DT_SINGLELINE) and, with DT_WORDBREAK, where a
 /// word doesn't fit in `width`.
@@ -127,83 +263,20 @@ fn next_line(
     tab: i32,
 ) -> Line {
     let expand = flags & DT_EXPANDTABS != 0;
-    let prefixes = flags & DT_NOPREFIX == 0;
     let page = nls::ansi(cpu);
-    let kanji_prefix = prefixes && page.number() == 932;
-    // The line's characters, and for each where it is in `text`.
-    let mut chars = Vec::new();
-    let mut from = Vec::new();
-    let mut prefix = None;
-    let mut i = *pos;
-    while i < text.len() {
-        let c = text[i];
-        if (c == b'\r' || c == b'\n') && flags & DT_SINGLELINE == 0 {
-            break;
-        }
-        if c == b'&' && prefixes && i + 1 < text.len() {
-            let amp = i;
-            i += 1;
-            let next = text[i];
-            if (next == b'\r' || next == b'\n') && flags & DT_SINGLELINE == 0 {
-                break;
-            }
-            if next != b'&' && prefix.is_none() {
-                prefix = Some(chars.len());
-            }
-            chars.push(next);
-            from.push(amp);
-            i += 1;
-            if page.is_lead(next) && i < text.len() {
-                chars.push(text[i]);
-                from.push(i);
-                i += 1;
-            }
-            continue;
-        }
-        if kanji_prefix && c == CH_ENGLISHPREFIX {
-            let pfx = i;
-            i += 1;
-            if i < text.len() {
-                let next = text[i];
-                if (next == b'\r' || next == b'\n') && flags & DT_SINGLELINE == 0 {
-                    break;
-                }
-                if prefix.is_none() {
-                    prefix = Some(chars.len());
-                }
-                chars.push(next);
-                from.push(pfx);
-                i += 1;
-                if page.is_lead(next) && i < text.len() {
-                    chars.push(text[i]);
-                    from.push(i);
-                    i += 1;
-                }
-            }
-            continue;
-        }
-        if kanji_prefix && c == CH_KANJIPREFIX {
-            i += 1;
-            if i < text.len() {
-                let next = text[i];
-                if (next == b'\r' || next == b'\n') && flags & DT_SINGLELINE == 0 {
-                    break;
-                }
-                i += 1 + (page.is_lead(next) && i + 1 < text.len()) as usize;
-            }
-            continue;
-        }
-        chars.push(c);
-        from.push(i);
-        i += 1;
-        if page.is_lead(c) && i < text.len() {
-            chars.push(text[i]);
-            from.push(i);
-            i += 1;
-        }
-    }
-    let end = i;
+    let start = *pos;
+    let scan = scan_line(page, text, start, flags);
+    let full = calc_width(cpu, hdc, text, start, &scan, expand, tab);
+    let Scan {
+        mut chars,
+        from,
+        mut prefix,
+        end,
+        ..
+    } = scan;
     let mut line_width = tabbed_width(cpu, hdc, &chars, expand, tab);
+    // Whether a break or an ellipsis shortened the line.
+    let mut cut = false;
     let mut next = end;
     if flags & DT_WORDBREAK != 0 && line_width > width && !chars.is_empty() {
         // Where characters start: each byte, but for the second byte of a
@@ -226,10 +299,12 @@ fn next_line(
                 prefix = None;
             }
             line_width = tabbed_width(cpu, hdc, &chars, expand, tab);
+            cut = true;
         }
     }
     let ellipsis = flags & (DT_END_ELLIPSIS | DT_PATH_ELLIPSIS | DT_WORD_ELLIPSIS) != 0;
     if ellipsis && line_width > width {
+        cut = true;
         while !chars.is_empty() {
             // A whole character goes, both bytes of a double-byte one.
             let last = char_starts(page, &chars).last().copied().unwrap_or(0);
@@ -262,7 +337,9 @@ fn next_line(
     Line {
         chars,
         prefix,
-        width: line_width,
+        // A whole line has the width DT_CALCRECT measures, which can
+        // differ from the drawn one (see `scan_line`).
+        width: if cut { line_width } else { full },
     }
 }
 
@@ -394,11 +471,14 @@ fn draw_line(
         };
         let seg = &chars[start..end];
         font::draw_text(cpu, hdc, (xseg, y), options, Some(rect), seg, None);
-        if let Some(p) = line.prefix.filter(|&p| p >= start && p < end) {
+        // The underline is as wide as the prefixed byte alone, the lead
+        // byte of a double-byte character too, and after the text as wide
+        // as a NUL, as Windows 98 SE draws them.
+        if let Some(p) = line.prefix.filter(|&p| p >= start && p <= end)
+            && (p < end || end == chars.len())
+        {
             let left = xseg + width_of(cpu, hdc, &chars[start..p]);
-            // The whole character, both bytes of a double-byte one.
-            let n = 1 + (nls::ansi(cpu).is_lead(chars[p]) && p + 1 < end) as usize;
-            let w = width_of(cpu, hdc, &chars[p..p + n]);
+            let w = width_of(cpu, hdc, chars.get(p..p + 1).unwrap_or(&[0]));
             underscore(cpu, hdc, left, y + ascent + 1, w, clip);
         }
         if end >= chars.len() {
@@ -1687,74 +1767,111 @@ mod tests {
         assert_eq!(ansi_case(cyrillic, 0xA8, false), 0xB8);
     }
 
+    /// The drawn characters and the underlined one's index, for `text`
+    /// as one line with DT_SINGLELINE, or its first line without.
+    fn scanned(page: CodePage, text: &[u8], flags: u32) -> (Vec<u8>, Option<usize>) {
+        let s = scan_line(page, text, 0, flags);
+        (s.chars, s.prefix)
+    }
+
+    /// What Windows 98 SE draws for the prefixes of code page 932
+    /// (fixtures/probe-jp-mnemonic-prefix, results-win98se-jp-86box.txt).
     #[test]
-    fn japanese_kanji_mnemonic_prefixes_strip_kana_and_underline_roman() {
-        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
-        cpu.bus.win32.os_locale = crate::win32::nls::Win32Locale::JaJp;
-        // "終了 (\x1eX\x1fｼ)" as Microsoft Dinosaurs (Japan) Setup uses on its Exit button.
-        let text = b"\x8f\x49\x97\xb9 (\x1eX\x1f\xbc)";
-        let mut pos = 0;
-        let line = next_line(&mut cpu, 0, text, &mut pos, DT_SINGLELINE, 0, 0);
-        assert_eq!(line.chars, b"\x8f\x49\x97\xb9 (X)");
-        assert_eq!(line.prefix, Some(6));
-
-        // Double-byte character after 0x1F is stripped whole.
-        let mut pos = 0;
-        let line = next_line(
-            &mut cpu,
-            0,
-            b"(\x1eD\x1f\x83\x65)",
-            &mut pos,
-            DT_SINGLELINE,
-            0,
-            0,
-        );
-        assert_eq!(line.chars, b"(D)");
-        assert_eq!(line.prefix, Some(1));
-
-        // DT_NOPREFIX leaves 0x1E and 0x1F intact.
-        let mut pos = 0;
-        let line = next_line(
-            &mut cpu,
-            0,
-            text,
-            &mut pos,
-            DT_SINGLELINE | DT_NOPREFIX,
-            0,
-            0,
-        );
-        assert_eq!(line.chars, text);
-        assert_eq!(line.prefix, None);
-
-        // Non-Japanese locales leave 0x1E and 0x1F untouched.
-        cpu.bus.win32.os_locale = crate::win32::nls::Win32Locale::EnUs;
-        let mut pos = 0;
-        let line = next_line(&mut cpu, 0, text, &mut pos, DT_SINGLELINE, 0, 0);
-        assert_eq!(line.chars, text);
-        assert_eq!(line.prefix, None);
-
-        // Mnemonic matching recognizes both 0x1E (Roman) and 0x1F (Kana) under CP 932.
+    fn japanese_prefixes_draw_as_windows_98_does() {
         let sjis = CodePage::by_number(932).unwrap();
+        let one = |t: &[u8]| scanned(sjis, t, DT_SINGLELINE);
+        // 1Eh underlines X, and 1Fh hides itself and the kana ｼ.
+        assert_eq!(one(b"(\x1eX\x1f\xbc)"), (b"(X)".to_vec(), Some(1)));
+        // 1Fh hides one byte: a double-byte character's lead byte, and
+        // its trail byte is drawn.
+        assert_eq!(one(b"A\x1f\x83\x65B"), (b"AeB".to_vec(), None));
+        // 1Eh and '&' underline a lead byte.
+        assert_eq!(one(b"A\x1e\x83\x65B"), (b"A\x83\x65B".to_vec(), Some(1)));
+        assert_eq!(one(b"A&\x82\x82B"), (b"A\x82\x82B".to_vec(), Some(1)));
+        // The last of several prefixes gives the underline.
+        assert_eq!(one(b"&A\x1eB"), (b"AB".to_vec(), Some(1)));
+        assert_eq!(one(b"\x1eA&B"), (b"AB".to_vec(), Some(1)));
+        assert_eq!(one(b"A\x1e\x1eXB"), (b"AXB".to_vec(), Some(1)));
+        // A prefix before 1Fh underlines what comes after the hidden byte.
+        assert_eq!(one(b"A&\x1fXB"), (b"AB".to_vec(), Some(1)));
+        // 1Fh hides an '&' or another 1Fh.
+        assert_eq!(one(b"A\x1f&XB"), (b"AXB".to_vec(), None));
+        assert_eq!(one(b"A\x1f\x1fXB"), (b"AXB".to_vec(), None));
+        // A trailing 1Fh hides the character before it, a trailing 1Eh
+        // or '&' underlines the place after the text.
+        assert_eq!(one(b"AB\x1f"), (b"A".to_vec(), None));
+        assert_eq!(one(b"ABC\x1f"), (b"AB".to_vec(), None));
+        assert_eq!(one(b"\x1f"), (Vec::new(), None));
+        assert_eq!(one(b"AB\x1e"), (b"AB".to_vec(), Some(2)));
+        assert_eq!(one(b"&&\x1eX"), (b"&X".to_vec(), Some(1)));
+        // With DT_SINGLELINE a prefix takes a line feed like any byte.
+        assert_eq!(one(b"A\x1f\nB"), (b"AB".to_vec(), None));
+        assert_eq!(one(b"A\x1e\nB"), (b"A\nB".to_vec(), Some(1)));
+        // Without it the line ends there: the 1Fh's line is empty, and
+        // the 1Eh's underline goes after the A.
+        assert_eq!(scanned(sjis, b"A\x1f\nB", 0), (Vec::new(), None));
+        assert_eq!(scanned(sjis, b"A\x1e\nB", 0), (b"A".to_vec(), Some(1)));
+        let s = scan_line(sjis, b"A\x1f\r\nB", 0, 0);
+        assert_eq!(s.end, 2);
+        // DT_NOPREFIX draws every byte.
+        let text = b"(\x1eX\x1f\xbc)";
+        assert_eq!(
+            scanned(sjis, text, DT_SINGLELINE | DT_NOPREFIX),
+            (text.to_vec(), None)
+        );
+        // Other code pages draw 1Eh and 1Fh as characters.
+        assert_eq!(
+            scanned(CodePage::WESTERN, text, DT_SINGLELINE),
+            (text.to_vec(), None)
+        );
+        assert_eq!(
+            scanned(CodePage::WESTERN, b"AB&", DT_SINGLELINE),
+            (b"AB".to_vec(), Some(2))
+        );
+    }
+
+    /// The bytes DT_CALCRECT takes the widths of off a line's.
+    #[test]
+    fn calcrect_takes_off_the_prefixes_widths() {
+        let sjis = CodePage::by_number(932).unwrap();
+        let minus = |page, t: &[u8]| scan_line(page, t, 0, DT_SINGLELINE).minus;
+        assert_eq!(minus(sjis, b"(\x1eX\x1f\xbc)"), b"\x1e\x1f\xbc");
+        // Each 1Fh with the byte after it, a hidden one too.
+        assert_eq!(minus(sjis, b"A\x1f\x1fXB"), b"\x1f\x1f\x1fX");
+        assert_eq!(minus(sjis, b"A\x1f&XB"), b"\x1f&&");
+        assert_eq!(minus(sjis, b"AB\x1f"), b"\x1f\0");
+        // "&&" takes nothing off in code page 932, an ampersand in others.
+        assert_eq!(minus(sjis, b"A&&B"), b"");
+        assert_eq!(minus(CodePage::WESTERN, b"A&&B"), b"&");
+        assert_eq!(minus(CodePage::WESTERN, b"A\x1fB&"), b"&");
+    }
+
+    /// Mnemonics as Windows 98 SE's dialogs and menus match them
+    /// (IsDialogMessageA and TrackPopupMenu in the same probe).
+    #[test]
+    fn mnemonics_match_as_windows_98_does() {
+        let sjis = CodePage::by_number(932).unwrap();
+        let w = CodePage::WESTERN;
+        let text = b"\x8f\x49\x97\xb9 (\x1eX\x1f\xbc)";
         assert!(matches_mnemonic(sjis, text, b'x' as u32));
         assert!(matches_mnemonic(sjis, text, b'X' as u32));
-        assert!(matches_mnemonic(sjis, text, 0xBC));
-        assert!(!matches_mnemonic(sjis, text, b'y' as u32));
-        assert!(!matches_mnemonic(CodePage::WESTERN, text, b'X' as u32));
-        // Mixed & + 0x1F matches the kana mnemonic too, and DBCS lead bytes don't false-match.
-        assert!(matches_mnemonic(sjis, b"(&X\x1f\xbc)", 0xBC));
-        assert!(!matches_mnemonic(sjis, b"(\x1e\x82\x82)", 0x82));
-
-        // & followed by a DBCS char whose trail byte is also a lead byte stays in sync.
-        cpu.bus.win32.os_locale = crate::win32::nls::Win32Locale::JaJp;
-        let mut pos = 0;
-        let line = next_line(&mut cpu, 0, b"&\x82\x82\x1f\xbc!", &mut pos, DT_SINGLELINE, 0, 0);
-        assert_eq!(line.chars, b"\x82\x82!");
-        assert_eq!(line.prefix, Some(0));
-
-        // Multiline 0x1F/0x1E before a line break does not swallow the newline.
-        let mut pos = 0;
-        let line = next_line(&mut cpu, 0, b"A\x1f\nB", &mut pos, 0, 0, 0);
-        assert_eq!(line.chars, b"A");
-        assert_eq!(pos, 3);
+        // The kana after 1Fh is no mnemonic.
+        assert!(!matches_mnemonic(sjis, text, 0xBC));
+        assert!(!matches_mnemonic(w, text, b'X' as u32));
+        // The first prefix decides.
+        assert!(matches_mnemonic(sjis, b"(\x1eX\x1eY)", b'x' as u32));
+        assert!(!matches_mnemonic(sjis, b"(\x1eX\x1eY)", b'y' as u32));
+        assert!(!matches_mnemonic(sjis, b"(&Y\x1eX)", b'x' as u32));
+        // 1Fh doesn't hide an '&' from the match, and a prefix before an
+        // '&' gives no mnemonic.
+        assert!(matches_mnemonic(sjis, b"(\x1f&X)", b'x' as u32));
+        assert!(!matches_mnemonic(sjis, b"(\x1e&X)", b'x' as u32));
+        assert!(!matches_mnemonic(sjis, b"(\x1e&X)", b'&' as u32));
+        assert!(matches_mnemonic(w, b"(\x1e&X)", b'x' as u32));
+        // A double-byte character's lead byte matches alone.
+        assert!(matches_mnemonic(sjis, b"(\x1e\x83\x65)", 0x83));
+        assert!(!matches_mnemonic(sjis, b"(\x1e\x83\x65)", 0x65));
+        assert!(matches_mnemonic(sjis, b"(&\x82\x82)", 0x82));
+        assert!(matches_mnemonic(sjis, b"\x83\x65&X", b'x' as u32));
     }
 }
