@@ -35,7 +35,7 @@ const POWERVR_VERSION: u16 = 1;
 const IDE_VERSION: u16 = 3;
 const FDC_VERSION: u16 = 1;
 const DPMI_VERSION: u16 = 4;
-const WIN32_VERSION: u16 = 207;
+const WIN32_VERSION: u16 = 208;
 /// The W32 versions this rust-dos loads: 136 to 184 and 189 through its
 /// own (138's
 /// have no Direct3D 9, `d3d8::D3D9_SAVED`, 139's no vertex shader of
@@ -111,14 +111,15 @@ const WIN32_VERSION: u16 = 207;
 /// threads whose unowned windows open behind, `input::BOXED_SAVED`,
 /// 204 has no SETUPAPI INF files or queues, `setupapi::SAVED`, 205 has
 /// no counts of loaded Win16 resources, `win16::resource::REFS_SAVED`,
-/// and 206 no values that a WebBrowser control's PutProperty stored,
-/// `shdocvw::PROPERTIES_SAVED`.
+/// 206 no values that a WebBrowser control's PutProperty stored,
+/// `shdocvw::PROPERTIES_SAVED`, and 207 has no sockets' WSAEventSelect,
+/// `udp::EVENT_SELECT_SAVED`.
 /// A state saved before 136 holds the built-in Windows' stubs in RAM
 /// with traps of 16-bit ids (`FE 3E lo hi`), which this one reads as
 /// 24-bit ones (`win32::trap`): the program would call other functions
 /// than its own, so the state doesn't load. States without a Windows
 /// program running have no W32 section and load as they did.
-const WIN32_LOADS: [u16; 68] = [
+const WIN32_LOADS: [u16; 69] = [
     136,
     137,
     138,
@@ -186,6 +187,7 @@ const WIN32_LOADS: [u16; 68] = [
     204,
     205,
     206,
+    207,
     WIN32_VERSION,
 ];
 const NET_VERSION: u16 = 2;
@@ -1548,6 +1550,7 @@ mod tests {
         (205, 0xD8B7_EA03_6FC0_D49C), // SETUPAPI INF files and queues
         (206, 0xFE16_D04A_0305_5A71), // Win16 resource references
         (207, 0x047B_4F9E_13C6_4228), // the values WebBrowser's PutProperty stored
+        (208, 0x48CA_6C51_B9F8_E1BA), // sockets' WSAEventSelect
     ];
 
     /// The text between the parentheses of `macro_name!(...)` at `from`.
