@@ -651,6 +651,22 @@ fn a_restore_dc_record_far_back_fails() {
     }
 }
 
+/// An OFFSETCLIPRGN record whose points map past i32's ends moves the
+/// clip as far as they go: their distance overflowed.
+#[test]
+fn a_clip_moved_past_the_ends_of_device_space() {
+    let mut m = Machine::new("clip-far");
+    let data = metafile(&[
+        (17, &[8]),
+        (9, &[1, 1]),
+        (11, &[1_000_000, 1_000_000]),
+        (12, &[-2_000_000_000i32 as u32, 0]),
+        (30, &[0, 0, 1, 1]),
+        (26, &[10_000, 0]),
+    ]);
+    assert_eq!(m.play(&data, FULL).1, None);
+}
+
 /// EXTCREATEFONTINDIRECTW's parameters for Arial 20 pixels high as
 /// object 1.
 fn arial_20() -> Vec<u32> {

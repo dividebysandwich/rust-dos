@@ -1444,9 +1444,12 @@ pub fn offset_clip_rgn(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     };
     let (x0, y0) = dc.to_device(0, 0);
     let (x1, y1) = dc.to_device(args[1] as i32, args[2] as i32);
+    // A metafile's mapping can take points to i32's ends
+    // (`Playback::to_device`), and their distance past them.
+    let (dx, dy) = (x1.saturating_sub(x0), y1.saturating_sub(y0));
     with(cpu, args[0], |d| {
         if let Some(clip) = &mut d.attrs.clip {
-            clip.offset(x1 - x0, y1 - y0);
+            clip.offset(dx, dy);
         }
     });
     Some(clip_kind(cpu, args[0]))
