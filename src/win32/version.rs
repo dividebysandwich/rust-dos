@@ -108,6 +108,7 @@ pub fn loaded(win32: &mut super::Win32, version: u16) {
     if version < super::kernel32::console::TITLE_SAVED {
         super::kernel32::console::restore_titles(win32);
     }
+    super::ddraw::links::mend(win32, version);
 }
 
 /// The first program starts: the settings become the version the

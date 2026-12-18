@@ -1340,6 +1340,12 @@ pub fn ensure_desktop(cpu: &mut Cpu) {
     if user(cpu).desktop {
         return;
     }
+    // A DOS program has the screen in the Windows threads' turn: the
+    // desktop comes when it ends.
+    if crate::win32::dosvm::windows_turn(&cpu.bus.win32) {
+        crate::win32::dosvm::want_desktop(&mut cpu.bus.win32);
+        return;
+    }
     super::init(cpu);
     user(cpu).desktop = true;
     // A mode DirectDraw set stays, with the mouse's range over it, and

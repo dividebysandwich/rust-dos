@@ -19,6 +19,15 @@
 //! DLL reads no "Shell Folders" value, and writes the path it found
 //! there. Windows (24h), System (25h) and Program Files (26h) come from
 //! the system. Any other folder fails with E_INVALIDARG.
+//!
+//! Windows Installer 1.2 installs a newer SHFOLDER.DLL (5.0.2919.200) in
+//! the system folder, and Windows Installer then asks it for the
+//! Administrative Tools folders. The built-in DLL is the one that runs,
+//! so when the file Windows would load is newer, it answers as that
+//! version does (`fixtures/probe-shfolder-versions`): Common Files (2Bh)
+//! from the registry's CommonFilesDir, Common Administrative Tools (2Fh)
+//! and Administrative Tools (30h) from its table, and any token and
+//! flags ignored.
 
 use super::registry::{self, HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE, Open, REG_EXPAND_SZ, REG_SZ};
 use super::stubs::{Api, Conv, Dll};
@@ -77,19 +86,30 @@ const USER_SHELL_FOLDERS: &str =
 /// Shell Folders keys, its value there, and its path when User Shell
 /// Folders hasn't the value. These are the paths of Windows 98 SE's DLL
 /// on a machine without user profiles: under the Windows folder, and the
-/// common ones under its All Users.
+/// common ones under its All Users. The newer DLL's Administrative Tools
+/// are in the shell's Programs and Common Programs: Common Administrative
+/// Tools follows Common Programs when User Shell Folders moves it
+/// (`shfp3.c`). Administrative Tools is taken to follow Programs alike;
+/// the probe couldn't move Programs, so that rests on 2Fh. The built-in
+/// shell gives the user's Programs for Common Programs (#4488), so both
+/// are there on the built-in Windows.
 struct Entry {
     csidl: u32,
     root: u32,
     value: &'static str,
     default: Default,
+    /// Whether only a newer DLL than Windows 98 SE's has it (`newer`).
+    newer: bool,
 }
 
 enum Default {
     Path(&'static str),
-    /// My Pictures: inside My Documents (CSIDL_PERSONAL), made if it
-    /// isn't there.
-    InPersonal(&'static str),
+    /// A folder of this name inside the shell's special folder of the
+    /// CSIDL, which CSIDL_FLAG_CREATE makes with the folder: My Pictures
+    /// inside My Documents (CSIDL_PERSONAL), and Administrative Tools
+    /// inside Programs (CSIDL_PROGRAMS) and Common Programs
+    /// (CSIDL_COMMON_PROGRAMS).
+    Inside(u32, &'static str),
 }
 
 static TABLE: &[Entry] = &[
@@ -98,26 +118,66 @@ static TABLE: &[Entry] = &[
         root: HKEY_CURRENT_USER,
         value: "Local AppData",
         default: Default::Path("C:\\WINDOWS\\Local Settings\\Application Data"),
+        newer: false,
     },
     Entry {
         csidl: 0x23,
         root: HKEY_LOCAL_MACHINE,
         value: "Common AppData",
         default: Default::Path("C:\\WINDOWS\\All Users\\Application Data"),
+        newer: false,
     },
     Entry {
         csidl: 0x27,
         root: HKEY_CURRENT_USER,
         value: "My Pictures",
-        default: Default::InPersonal("My Pictures"),
+        default: Default::Inside(0x05, "My Pictures"),
+        newer: false,
     },
     Entry {
         csidl: 0x2E,
         root: HKEY_LOCAL_MACHINE,
         value: "Common Documents",
         default: Default::Path("C:\\WINDOWS\\All Users\\Documents"),
+        newer: false,
+    },
+    Entry {
+        csidl: 0x2F,
+        root: HKEY_LOCAL_MACHINE,
+        value: "Common Administrative Tools",
+        default: Default::Inside(0x17, "Administrative Tools"),
+        newer: true,
+    },
+    Entry {
+        csidl: 0x30,
+        root: HKEY_CURRENT_USER,
+        value: "Administrative Tools",
+        default: Default::Inside(0x02, "Administrative Tools"),
+        newer: true,
     },
 ];
+
+/// Windows 98 SE's SHFOLDER.DLL's version, 5.00.2614.3500 (MS, LS).
+const WINDOWS_98_SE: u64 = (5 << 48) | (2614 << 16) | 3500;
+
+/// Whether the SHFOLDER.DLL that Windows would load is newer than
+/// Windows 98 SE's, as the one Windows Installer 1.2 puts in the system
+/// folder is. That is the first file of the name in the folders
+/// LoadLibrary looks in (`kernel32::search_file`), the program's first,
+/// so a newer copy beside the program counts; with none, the built-in
+/// DLL's own file in the system folder. Windows keeps the DLL it loaded,
+/// so a process decides once, at its first call: a file copied in later
+/// doesn't change what it gets. Windows decides when it loads the DLL,
+/// which is earlier where a program imports it and then copies a newer
+/// file before its first call.
+fn newer(cpu: &mut Cpu) -> bool {
+    if let Some(newer) = super::process(cpu).shfolder_newer {
+        return newer;
+    }
+    let newer = super::verdll::file_version(cpu, DLL.name).is_some_and(|v| v > WINDOWS_98_SE);
+    super::process(cpu).shfolder_newer = Some(newer);
+    newer
+}
 
 /// SHGetFolderPathA(hwnd, csidl, token, flags, path): the path of the
 /// special folder `csidl` in `path`, MAX_PATH bytes. S_OK with the path;
@@ -172,7 +232,11 @@ fn writable(cpu: &Cpu, at: u32, len: u32) -> bool {
 fn folder_path(cpu: &mut Cpu, csidl: u32, token: u32, flags: u32) -> (u32, String) {
     let create = csidl & FLAG_CREATE != 0;
     let csidl = csidl & !FLAG_CREATE;
-    if token != 0 || flags != 0 {
+    let newer = newer(cpu);
+    // Windows 98 SE's own DLL fails any token and flags; Windows
+    // Installer's newer one ignores them, dwFlags 1 (SHGFP_TYPE_DEFAULT)
+    // included (`shfp3.c`).
+    if (token != 0 || flags != 0) && !newer {
         return (E_INVALIDARG, String::new());
     }
     // The shell's folders: SHGetSpecialFolderPathA, which makes them.
@@ -193,11 +257,19 @@ fn folder_path(cpu: &mut Cpu, csidl: u32, token: u32, flags: u32) -> (u32, Strin
         },
         0x24 => (S_OK, super::loader::WINDOWS_DIR.to_string()),
         0x25 => (S_OK, super::loader::SYSTEM_DIR.to_string()),
-        0x26 => match program_files(cpu) {
+        0x26 => match program_files(cpu, "ProgramFilesDir") {
             Some(path) => (S_OK, path),
             None => (S_FALSE, String::new()),
         },
-        _ => match TABLE.iter().find(|e| e.csidl == csidl) {
+        0x2B if newer => match program_files(cpu, "CommonFilesDir") {
+            Some(path) => (S_OK, path),
+            None => (S_FALSE, String::new()),
+        },
+        _ => match TABLE
+            .iter()
+            .find(|e| e.csidl == csidl)
+            .filter(|e| !e.newer || newer)
+        {
             Some(entry) => table_folder(cpu, entry, create),
             None => (E_INVALIDARG, String::new()),
         },
@@ -216,11 +288,14 @@ fn table_folder(cpu: &mut Cpu, entry: &Entry, create: bool) -> (u32, String) {
         Some(path) => path,
         None => match entry.default {
             Default::Path(path) => path.to_string(),
-            Default::InPersonal(name) => {
-                let Some(personal) = super::shell32::special_folder_path(cpu, 0x05) else {
+            // The shell's folder, read without making it: a folder of
+            // the table that was made and then deleted is S_FALSE again
+            // without CSIDL_FLAG_CREATE (`shfp2.c`, "gone").
+            Default::Inside(folder, name) => {
+                let Some(parent) = super::shell32::found_folder_path(cpu, folder) else {
                     return (E_PATH_NOT_FOUND, String::new());
                 };
-                format!("{}\\{name}", personal.trim_end_matches('\\'))
+                format!("{}\\{name}", parent.trim_end_matches('\\'))
             }
         },
     };
@@ -273,14 +348,15 @@ fn registered(cpu: &mut Cpu, root: u32, value: &str) -> Option<String> {
     })
 }
 
-/// ProgramFilesDir under HKEY_LOCAL_MACHINE's CurrentVersion key.
-fn program_files(cpu: &mut Cpu) -> Option<String> {
+/// ProgramFilesDir or CommonFilesDir (`value`) under
+/// HKEY_LOCAL_MACHINE's CurrentVersion key.
+fn program_files(cpu: &mut Cpu, value: &str) -> Option<String> {
     let registry = registry::get(cpu);
     let Open::Key(root) = registry.open(HKEY_LOCAL_MACHINE, 0) else {
         return None;
     };
     let key = registry.find(root, "SOFTWARE\\Microsoft\\Windows\\CurrentVersion")?;
-    let v = registry.value(key, "ProgramFilesDir")?;
+    let v = registry.value(key, value)?;
     let text = v.text();
     (v.kind == REG_SZ && !text.is_empty()).then_some(text)
 }

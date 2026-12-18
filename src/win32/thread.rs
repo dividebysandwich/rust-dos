@@ -607,6 +607,11 @@ fn next_turn(cpu: &mut Cpu, running: At, ctx: Context) -> bool {
     false
 }
 
+/// Whether a thread of a program can run (`next_ready`).
+pub fn any_ready(win32: &Win32) -> bool {
+    next_ready(win32, None).is_some()
+}
+
 /// The next thread after `after` in turn that can run, if one can: the
 /// threads of all processes, in order.
 fn next_ready(win32: &Win32, after: Option<At>) -> Option<At> {
@@ -799,6 +804,7 @@ pub fn idle_trap(cpu: &mut Cpu) {
     wake(cpu);
     match next_ready(&cpu.bus.win32, None) {
         Some(at) => enter(cpu, at),
+        None if super::dosvm::resume_idle(cpu) => {}
         None if super::dosvm::start_idle(cpu) => {}
         None => cpu.idle = true,
     }

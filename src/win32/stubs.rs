@@ -756,7 +756,7 @@ pub fn call(cpu: &mut Cpu, id: u32) {
     let _profile = crate::profile::zone(crate::profile::Zone::Win32After);
     // File mappings no handle or view holds go, then the files whose
     // last handle the function closed close in DOS.
-    if !cpu.bus.win32.sections.is_empty() {
+    if super::kernel32::programs_have_mappings(cpu) {
         cpu.bus.win32.call_counts.with_mappings += 1;
         if super::kernel32::sweep_mappings(cpu) {
             crate::idle::not_pure(cpu);

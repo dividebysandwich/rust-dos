@@ -5923,6 +5923,7 @@ StrCmpIW
 StrCmpNIW
 StrCmpNA
 StrCmpNIA
+SHGetValueA
 
 DLL D3D9.DLL
 Direct3DShaderValidatorCreate9
@@ -7027,6 +7028,7 @@ EscapeCommFunction
 FlushComm
 ExitWindowsExec
 InSendMessage
+GetSystemDebugState
 
 MODULE GDI
 SetBkColor

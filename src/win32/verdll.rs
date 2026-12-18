@@ -1267,9 +1267,10 @@ fn fixed_info(resource: &Resource) -> Option<(u64, u32, u32)> {
     Some((version, u32_at(v, 36)?, u32_at(v, 40)?))
 }
 
-/// The file version (MS, LS) of the file at the full path `path`, a file
-/// on disk or a built-in DLL the system folder shows; None for a file
-/// without a version resource.
+/// The file version (MS, LS) of the file at the full path `path`, or of
+/// the first file of a bare name in the folders SearchPathA looks in
+/// (`kernel32::search_file`): a file on disk or a built-in DLL the
+/// system folder shows; None for a file without a version resource.
 pub(super) fn file_version(cpu: &mut Cpu, path: &str) -> Option<u64> {
     let resource = file_resource(cpu, path).ok()?;
     fixed_info(&resource).map(|(version, _, _)| version)

@@ -9,11 +9,12 @@
 //! ported from Wine's device.c.
 
 use super::super::dxt_blt::{self, Plan};
+use super::super::links;
 use super::super::palette::DDPCAPS_ALPHA;
 use super::super::surface::{
-    self, DDSCAPS_MIPMAP, DDSCAPS_VIDEOMEMORY, DDSCAPS2_CUBEMAP as CUBEMAP,
-    DDSCAPS2_CUBEMAP_ALLFACES as CUBEMAP_ALLFACES, DDSCAPS2_CUBEMAP_POSITIVEX as CUBEMAP_POSITIVEX,
-    DDSCAPS2_MIPMAPSUBLEVEL as MIPMAPSUBLEVEL, KEY_SRC_BLT, Surface,
+    self, DDSCAPS_VIDEOMEMORY, DDSCAPS2_CUBEMAP as CUBEMAP,
+    DDSCAPS2_CUBEMAP_POSITIVEX as CUBEMAP_POSITIVEX, DDSCAPS2_MIPMAPSUBLEVEL as MIPMAPSUBLEVEL,
+    KEY_SRC_BLT, Surface,
 };
 use super::super::{
     DDERR_ALREADYINITIALIZED, DDERR_INVALIDOBJECT, DDERR_INVALIDPARAMS, DDERR_NOPALETTEATTACHED,
@@ -77,20 +78,7 @@ pub fn next_level(cpu: &mut Cpu, id: u32) -> Option<u32> {
 
 /// The next level of the mipmap `s`.
 fn level_under(st: &State, s: &Surface) -> Option<u32> {
-    if s.caps[0] & DDSCAPS_MIPMAP == 0 {
-        return None;
-    }
-    // A cube map's face has the other faces attached too: its levels
-    // are of the same face.
-    let face = |caps: &[u32; 4]| caps[1] & CUBEMAP_ALLFACES;
-    s.attached.iter().map(|a| a.0).find(|&a| {
-        st.surface(a).is_some_and(|l| {
-            l.caps[0] & DDSCAPS_MIPMAP != 0
-                && l.width <= s.width
-                && l.height <= s.height
-                && face(&l.caps) == face(&s.caps)
-        })
-    })
+    links::level_under(st, s)
 }
 
 /// The surface `id` and the mipmap levels after it that halve each time
@@ -201,7 +189,7 @@ pub fn cube_face(cpu: &mut Cpu, id: u32, face: u32) -> Option<u32> {
         return Some(id);
     }
     let attached = state(cpu).surface(id)?.attached.clone();
-    attached.into_iter().map(|a| a.0).find(|&a| is(cpu, a))
+    attached.iter().map(|l| l.to()).find(|&a| is(cpu, a))
 }
 
 /// The palette object of a surface, if it has one.
@@ -404,6 +392,47 @@ fn copy_other_format(cpu: &mut Cpu, dest: u32, d: &surface::Surface, s: &surface
     surface::changed(cpu, dest);
 }
 
+/// Whether Load converts between the levels' formats: between DXT1 and
+/// 565, either way, into system memory, where Windows 98 SE succeeds
+/// (`fixtures/probe-ddraw-attach-mipmap/`). Its logs fit a conversion,
+/// but would fit a copy of the bytes too (#4490). They have no other
+/// pair with DXT, and into the Voodoo 3's memory Load of DXT1 into 565
+/// fails. Those other pairs leave the level as it was.
+fn converts(d: &surface::Surface, s: &surface::Surface) -> bool {
+    let dxt1 = |x: &surface::Surface| {
+        surface::dxt_format(&x.format) == Some(crate::video::dxt::Format::Dxt1)
+    };
+    let r565 = |x: &surface::Surface| x.format == surface::rgb_format(16);
+    d.caps[0] & surface::DDSCAPS_SYSTEMMEMORY != 0
+        && ((dxt1(d) && r565(s)) || (r565(d) && dxt1(s)))
+}
+
+/// Copy the level `s` to `dest`, described by `d`, where `converts` says
+/// so: the blocks are decoded or compressed, as a blit does it. Where a
+/// blit fails, the level stays as it was, which is logged.
+fn convert_level(cpu: &mut Cpu, dest: u32, d: &surface::Surface, s: &surface::Surface) {
+    let whole = Rect::new(0, 0, d.width as i32, d.height as i32);
+    let done = match dxt_blt::plan(s, d) {
+        Ok(Plan::Decode) => {
+            let data = dxt_blt::decode(cpu, s, &whole, &whole, &whole, [false; 2], d);
+            let row = (d.width * d.bytes_per_pixel()) as usize;
+            for (y, line) in data.chunks_exact(row).enumerate() {
+                surface::write_bytes(cpu, d, y as u32 * d.pitch, line);
+            }
+            true
+        }
+        Ok(Plan::Compress) => {
+            dxt_blt::compress(cpu, s, &whole, d, &whole, &[whole], [false; 2]).is_ok()
+        }
+        _ => false,
+    };
+    if done {
+        surface::changed(cpu, dest);
+    } else {
+        unloaded(cpu, Unloaded::Formats, d, s, whole);
+    }
+}
+
 /// Load(this, source) of IDirect3DTexture and 2: the source's pixels,
 /// level by level, its palette's entries and its source color key.
 pub fn load(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
@@ -421,9 +450,8 @@ pub fn load(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 }
 
 /// Whether the two levels' formats differ, where Load fails into system
-/// memory. Pairs with DXT aren't among them: between DXT1 and 565 (the
-/// probe has no others) Windows 98 SE converts in system memory, where
-/// `copy_rect` leaves the level as it was.
+/// memory. Pairs with DXT aren't among them: `converts` says which of
+/// those `convert_level` converts, and the rest are left as they were.
 fn formats_differ(a: &surface::Surface, b: &surface::Surface) -> bool {
     a.format != b.format && !a.compressed() && !b.compressed()
 }
@@ -493,6 +521,8 @@ pub fn load_surfaces(cpu: &mut Cpu, dest: u32, src: u32) -> Result<(), u32> {
             stretch_level(cpu, dl, &a, &b);
         } else if differ {
             copy_other_format(cpu, dl, &a, &b);
+        } else if converts(&a, &b) {
+            convert_level(cpu, dl, &a, &b);
         } else {
             copy_rect(cpu, dl, sl, (0, 0), [0, 0, b.width, b.height]);
         }
@@ -538,7 +568,8 @@ fn is_mip_level_subset(cpu: &mut Cpu, dest: u32, src: u32) -> bool {
 fn made_level(cpu: &mut Cpu, id: u32) -> Option<u32> {
     let next = next_level(cpu, id)?;
     let s = state(cpu).surface(id)?;
-    s.attached.contains(&(next, 0)).then_some(next)
+    let made = s.attached.iter().any(|l| l.to() == next && l.implicit());
+    made.then_some(next)
 }
 
 /// Copy the levels of `src` into those of `dest` of the same sizes,
@@ -681,7 +712,7 @@ mod tests {
 
     fn mipmap(cpu: &mut Cpu, size: u32, levels: u32) -> u32 {
         let surface = surface::Surface {
-            caps: [DDSCAPS_MIPMAP, 0, 0, 0],
+            caps: [surface::DDSCAPS_MIPMAP, 0, 0, 0],
             width: size,
             height: size,
             mipmaps: levels,
@@ -706,7 +737,8 @@ mod tests {
         // Attached by the program, which left an interface with the link,
         // then made with the mipmap.
         for (held, made) in [(0x1000, None), (0, Some(level))] {
-            state(&mut cpu).surface_mut(top).unwrap().attached = vec![(level, held)];
+            let link = links::Link::new(level, held, false, held == 0);
+            state(&mut cpu).surface_mut(top).unwrap().attached = links::Links(vec![link]);
             assert_eq!(made_level(&mut cpu, top), made);
             for (size, levels, fits) in [
                 (64, 1, true),

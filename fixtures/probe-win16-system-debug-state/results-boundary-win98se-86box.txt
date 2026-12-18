@@ -1,0 +1,34 @@
+delivery active=second focus=second enabled=1 direct=1 posted=1 pointer=1
+set-first previous=none current=first active=first focus=first
+debug-state known=02
+delivery active=second focus=second enabled=1 direct=1 posted=1 pointer=0
+peer modal-owner=1 active=0 focus=0
+peer known=02
+replace-second previous=first current=second active=second focus=second
+debug-state known=02
+clear previous=second current=none active=second focus=second
+debug-state known=00
+set-before-destroy previous=none current=first active=first focus=first
+debug-state known=02
+after-destroy known=00
+clear-after-destroy previous=none current=none active=second focus=second
+debug-state known=00
+set-stale previous=none current=none active=second focus=second
+debug-state known=00
+clear-after-stale previous=none current=none active=second focus=second
+debug-state known=00
+modeless-init known=00
+modeless-active known=08
+modeless-destroy known=00
+modeless-created=1
+modal-init known=00
+modal-close known=08
+modal-destroy known=00
+after-modal known=00
+before-menu known=00
+menu-init known=01
+menu-idle known=01
+menu-exit known=00
+exit-message=1
+after-menu known=00
+done

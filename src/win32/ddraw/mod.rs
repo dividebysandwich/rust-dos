@@ -47,6 +47,7 @@ pub(super) mod display;
 pub mod enumerate;
 mod gamma;
 mod gpu_blt;
+pub mod links;
 pub(super) mod inspect;
 mod palette;
 pub mod stamp;
@@ -1233,6 +1234,12 @@ pub fn iface(cpu: &mut Cpu, id: u32, vtable: usize) -> u32 {
     if let Some(i) = object.ifaces.iter().find(|i| i.vtable == vtable as u32) {
         return i.address;
     }
+    // DirectDraw holds a reference of each surface under the root of a
+    // complex one, on the interface of the version that made it, and a
+    // program's Release can take that one too
+    // (`fixtures/probe-ddraw-attach-mipmap/`, ddmip6.c).
+    let made_with = |s: &surface::Surface| s.root != 0 && surface::vtable_of(s.version) == vtable;
+    let refs = object.surface.as_ref().is_some_and(made_with) as u32;
     let counted = match d3d::shares(cpu, id, vtable) {
         Some(v) if v != vtable => iface(cpu, id, v),
         _ => 0,
@@ -1244,7 +1251,7 @@ pub fn iface(cpu: &mut Cpu, id: u32, vtable: usize) -> u32 {
         object.ifaces.push(Iface {
             vtable: vtable as u32,
             address,
-            refs: 0,
+            refs,
             counted,
         });
     }
@@ -1311,6 +1318,17 @@ pub fn release(cpu: &mut Cpu, address: u32) -> u32 {
     }
     i.refs = i.refs.saturating_sub(1);
     let refs = i.refs;
+    // Where the program released DirectDraw's own reference of a part of
+    // a complex surface, Windows 98 SE says 0 and has it again (`iface`).
+    if let Some(s) = &object.surface
+        && s.root != 0
+        && refs == 0
+    {
+        if surface::vtable_of(s.version) == i.vtable as usize {
+            i.refs = 1;
+        }
+        return 0;
+    }
     if object.refs() == 0 {
         unreferenced(cpu, id);
     }
