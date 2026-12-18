@@ -75,6 +75,20 @@ draw k-crlf: calc 10x32 = cand1 cand2 (cands 12x32 10x32 10x32 18x16 8x16); draw
 draw k-crlf noprefix: calc 12x32 = cand0 (cands 12x32 10x32 10x32 18x16 8x16); drawn = cand0
 draw k-cr-x: calc 19x32 = cand0 cand1 cand2 (cands 19x32 19x32 19x32 27x16 18x16); drawn = none (ink x 0-17, y 19-28)
 draw k-cr-x noprefix: calc 19x32 = cand0 cand1 cand2 (cands 19x32 19x32 19x32 27x16 18x16); drawn = cand0
+draw tab-amp-4: calc 66x16 = cand0 cand1 cand2 (cands 66x16 66x16 66x16); drawn = cand1 underline under chars 0-0 (x 0-7)
+draw tab-amp-4 noprefix: calc 66x16 = cand0 cand1 cand2 (cands 66x16 66x16 66x16); drawn = cand0
+draw tab-amp-5: calc 66x16 = cand0 cand1 cand2 (cands 66x16 66x16 66x16); drawn = cand1 underline under chars 0-0 (x 0-7)
+draw tab-amp-5 noprefix: calc 66x16 = cand0 cand1 cand2 (cands 66x16 66x16 66x16); drawn = cand0
+draw tab-amp-6: calc 66x16 = cand1 (cands 122x16 66x16 122x16); drawn = cand1 underline under chars 0-0 (x 0-7)
+draw tab-amp-6 noprefix: calc 122x16 = cand0 cand2 (cands 122x16 66x16 122x16); drawn = cand0
+draw tab-amp-7: calc 122x16 = cand0 cand1 cand2 (cands 122x16 122x16 122x16); drawn = cand1 underline under chars 0-0 (x 0-7)
+draw tab-amp-7 noprefix: calc 122x16 = cand0 cand1 cand2 (cands 122x16 122x16 122x16); drawn = cand0
+draw tab-amp-two: calc 75x16 = cand1 (cands 84x16 75x16 84x16); drawn = cand1 underline under chars 0-3 (x 0-74)
+draw tab-amp-two noprefix: calc 84x16 = cand0 cand2 (cands 84x16 75x16 84x16); drawn = cand0
+draw tab-e-5: calc 66x16 = cand0 cand1 cand2 (cands 66x16 66x16 66x16); drawn = cand1 underline under chars 0-0 (x 0-7)
+draw tab-e-5 noprefix: calc 66x16 = cand0 cand1 cand2 (cands 66x16 66x16 66x16); drawn = cand0
+draw tab-k-4: calc 66x16 = cand0 cand1 cand2 (cands 66x16 66x16 66x16); drawn = cand1
+draw tab-k-4 noprefix: calc 66x16 = cand0 cand1 cand2 (cands 66x16 66x16 66x16); drawn = cand0
 dlg amp-x char 78: command 200; focus 200
 dlg amp-x syschar 78: command 200; focus 200
 dlg amp-x char 58: command 200; focus 200

@@ -24,11 +24,12 @@ python tools/guest_probe.py --kind windows --image IMAGE \
   keyboard.
 - `results-win98se-86box.txt`: English Windows 98 SE.
 - `results-rust-dos-main-ja.txt`, `results-rust-dos-main-en.txt`:
-  rust-dos main f5b1121ec (user32's text, dialog and menu code is the
-  same up to bb1e87239), with `win32_locale=ja-JP` and `en-US`, on its
-  built-in Windows 98 SE with the configuration `guest_probe.py` writes.
+  rust-dos main 774accb3b (user32's text, dialog and menu code and the
+  fonts are the same up to bb1e87239, which the change is on), with
+  `win32_locale=ja-JP` and `en-US`, on its built-in Windows 98 SE with
+  the configuration `guest_probe.py` writes.
 - `results-rust-dos-branch-ja.txt`, `results-rust-dos-branch-en.txt`:
-  the change, a2794cd67, the same way.
+  the change, 9dc39d90e, the same way.
 
 ## Reading the log
 
@@ -105,16 +106,19 @@ Mnemonics, the same in dialogs and menus, WM_CHAR and WM_SYSCHAR:
 
 ## rust-dos
 
-On main, 1Eh and 1Fh are drawn as characters in code page 932, and a
-trailing '&' is drawn as one. The branch's logs match Windows 98 SE's
+On main, 1Eh and 1Fh are drawn as characters in code page 932, a
+trailing '&' is drawn as one, and an '&' before a line end joins the
+two lines. The branch's logs match Windows 98 SE's
 in every candidate, underline and mnemonic, but for these:
 
 - DT_CALCRECT sizes where the candidates' widths differ by font: the
   built-in system font's widths aren't Japanese Windows', and rust-dos
   measures a lone lead byte as a whole double-byte character (17 pixels
   where Windows gives 8), which moves k-dbcs, k-dbcs-2, k-amp, k-lf,
-  k-crlf and k-cr-x onto other candidates. The sizes follow the rule
-  above with rust-dos's own widths.
+  k-crlf and k-cr-x onto other candidates. With tabs, the font decides
+  which runs an '&' would carry past a tab stop, which moves tab-amp-5,
+  tab-amp-6, tab-amp-7 and tab-k-4. The sizes follow the rules above
+  with rust-dos's own widths.
 - The underline under a double-byte character: rust-dos measures its
   lead byte alone as the whole character, so the underline is as wide
   as the character (e-dbcs: 17 pixels where Windows draws 8).
