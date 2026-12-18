@@ -406,11 +406,12 @@ pub const DOSVM_TURNS: u16 = 201;
 /// don't know; 100 ms gives the DOS program 83%, inside that range.
 const DOS_TURN: u64 = 100_000;
 /// How soon the DOS program's turn ends after a Windows thread's timed
-/// wait ends in it (`wait_ended`), but not before `MIN_DOS_TURN` from its
-/// start, so a timer the DOS program set itself still ticks in it. Our
-/// choice: a Sleep(10) beside a DOS program that never blocks took a
-/// median 19.9 ms on Windows 98 SE (case U), and nothing yet shows how
-/// other waits fare (#4503).
+/// wait ends in it (`wait_ended`), and how long the turn lasts at the
+/// least. Our choice: a Sleep(10) beside a DOS program that never blocks
+/// took 11 to 145 ms on Windows 98 SE, a median 19.9 ms (case U), which
+/// these give, but not 98 SE's shortest: a turn shorter than 20 ms would
+/// restart a DOS program's own timer before it ticks (#4491). Nothing
+/// yet shows how other waits fare (#4503).
 const WAKE_DELAY: u64 = 10_000;
 const MIN_DOS_TURN: u64 = 20_000;
 const WINDOWS_TURN: u64 = 20_000;
@@ -570,6 +571,9 @@ pub struct State {
     /// When the turn of the side that has the processor ends, by the
     /// clock's microseconds; 0 for no turns.
     turn_due: crate::savestate::Since<DOSVM_TURNS, u64>,
+    /// When the DOS program's turn began, by the clock's microseconds
+    /// (`MIN_DOS_TURN`).
+    turn_began: crate::savestate::Since<DOSVM_TURNS, u64>,
     /// The desktop's video memory, which GDI draws into in the Windows
     /// threads' turns while the DOS program shows a VESA mode of its own
     /// in the real one (`screen_copy`).
@@ -677,22 +681,18 @@ pub fn wait_ended(cpu: &mut Cpu, now: u64) {
     if !dos_turn(&cpu.bus.win32) {
         return;
     }
-    let due = &mut *cpu.bus.win32.dosvm.turn_due;
-    if *due == 0 {
-        return;
-    }
-    // A turn not cut short yet began `DOS_TURN` before its end; one that
-    // was ends sooner than this anyway.
-    let end = (now + WAKE_DELAY).max((*due).saturating_sub(DOS_TURN) + MIN_DOS_TURN);
-    if end < *due {
-        *due = end;
+    let dosvm = &mut *cpu.bus.win32.dosvm;
+    let end = (now + WAKE_DELAY).max(*dosvm.turn_began + MIN_DOS_TURN);
+    if *dosvm.turn_due != 0 && end < *dosvm.turn_due {
+        *dosvm.turn_due = end;
         cpu.bus.reschedule_timers();
     }
 }
 
 /// INT 2Fh AX=1680h, release the time slice, from the DOS program that
 /// runs: when a Windows thread can run, its turn ends at the next
-/// instruction it can end at (`turn_over`). Whether a DOS program a Windows program started made
+/// instruction it can end at (`turn_over`), but not before
+/// `MIN_DOS_TURN`. Whether a DOS program a Windows program started made
 /// the call, for which the call is supported (AL=00h).
 pub fn release_turn(cpu: &mut Cpu) -> bool {
     if !dos_turn(&cpu.bus.win32) {
@@ -705,8 +705,9 @@ pub fn release_turn(cpu: &mut Cpu) -> bool {
     let ready = super::thread::any_ready(&cpu.bus.win32)
         || super::thread::wait_due(&cpu.bus.win32, 0).is_some_and(|d| d <= now);
     let dosvm = &mut *cpu.bus.win32.dosvm;
-    if *dosvm.turn_due != 0 && ready {
-        *dosvm.turn_due = cpu.bus.clock.now_micros();
+    let end = now.max(*dosvm.turn_began + MIN_DOS_TURN);
+    if *dosvm.turn_due != 0 && ready && end < *dosvm.turn_due {
+        *dosvm.turn_due = end;
         cpu.bus.reschedule_timers();
     }
     true
@@ -862,6 +863,7 @@ fn to_dos(cpu: &mut Cpu) {
     cpu.bus.guest_paging = None;
     let now = cpu.bus.clock.now_micros();
     *cpu.bus.win32.dosvm.turn_due = now + DOS_TURN;
+    *cpu.bus.win32.dosvm.turn_began = now;
     cpu.bus.reschedule_timers();
 }
 
@@ -1554,6 +1556,7 @@ fn start(cpu: &mut Cpu, mut session: Session) {
     // with.
     let turns = !*session.from_task && !cpu.bus.win32.processes.is_empty();
     let dosvm = &mut *cpu.bus.win32.dosvm;
+    *dosvm.turn_began = cpu.bus.clock.now_micros();
     *dosvm.turn_due = if turns {
         cpu.bus.clock.now_micros() + DOS_TURN
     } else {
@@ -1719,6 +1722,7 @@ crate::state_fields!(State {
     took,
     parked,
     turn_due,
+    turn_began,
     screen,
     desktop_wanted,
 });

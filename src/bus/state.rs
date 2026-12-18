@@ -1524,7 +1524,7 @@ mod tests {
         (198, 0x30C0_C099_67A0_6657), // DOS programs that wait to start
         (199, 0x30C0_C099_67A0_6657), // the projection a Direct3D device's fog follows
         (200, 0xBAF1_48B6_4944_4D76), // the links between DirectDraw surfaces
-        (201, 0x9E25_A17C_5B94_27CB), // DOS programs' turns
+        (201, 0xC26B_D330_4AAC_1E62), // DOS programs' turns
     ];
 
     /// The text between the parentheses of `macro_name!(...)` at `from`.
