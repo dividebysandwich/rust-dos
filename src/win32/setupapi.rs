@@ -1801,6 +1801,7 @@ pub fn cabinet_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
 /// SetupGetInfInformationA's ways to find the INF (INFINFO_*).
 const INFINFO_INF_SPEC_IS_HINF: u32 = 1;
 const INFINFO_INF_NAME_IS_ABSOLUTE: u32 = 2;
+const INFINFO_REVERSE_DEFAULT_SEARCH: u32 = 4;
 const INFINFO_INF_PATH_LIST_SEARCH: u32 = 5;
 /// SP_INF_INFORMATION's InfStyle on Windows 98 SE, for each INF the
 /// probe opened.
@@ -1887,9 +1888,11 @@ fn get_inf_information(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             // Windows 98 SE's searches found an INF by its name alone, in
             // Windows' INF folder or (but for INFINFO_INF_PATH_LIST_SEARCH)
             // the system folder, and not by a path, even one into those.
-            // The probe ran with DevicePath at its default, the INF folder,
-            // which search 5 reads here, and with no name in both folders,
-            // so DevicePath and search 4's order weren't shown (#4605).
+            // With one name in both, search 3 gave the INF folder's and
+            // search 4 the system folder's; search 5 looks in the INF
+            // folder alone, which is also what DevicePath holds there
+            // (fixtures/probe-setupapi-devices). Whether search 5 follows a
+            // changed DevicePath wasn't probed: here it doesn't.
             let searched = search != INFINFO_INF_NAME_IS_ABSOLUTE;
             if searched && name.contains(['\\', '/', ':']) {
                 return fail(cpu, ERROR_FILE_NOT_FOUND);
@@ -1906,6 +1909,13 @@ fn get_inf_information(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
                     kernel32::read_path(cpu, &path)
                         .map(|(text, _, _)| InfFile { path, text })
                         .map_err(|_| ERROR_FILE_NOT_FOUND)
+                }
+                INFINFO_REVERSE_DEFAULT_SEARCH => {
+                    let path = join(super::loader::SYSTEM_DIR, &name);
+                    match kernel32::read_path(cpu, &path) {
+                        Ok((text, _, _)) => Ok(InfFile { path, text }),
+                        Err(_) => read_inf(cpu, &name),
+                    }
                 }
                 _ => read_inf(cpu, &name),
             };
@@ -1937,6 +1947,8 @@ fn get_inf_information(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 /// SetupCopyOEMInf's media types (SPOST_*): none, a path, a URL.
 const SPOST_MAX: u32 = 2;
 const ERROR_FILE_EXISTS: u32 = 0x50;
+/// SetupCopyOEMInf's copy style that deletes the source.
+const SP_COPY_DELETESOURCE: u32 = 0x01;
 
 /// SetupCopyOEMInfA(source, media location, media type, copy style,
 /// name buffer, its size, required size, name component): copies the INF
@@ -1944,14 +1956,20 @@ const ERROR_FILE_EXISTS: u32 = 0x50;
 /// it has there. What Windows 98 SE does, in
 /// fixtures/probe-setupapi-devices:
 ///
-/// - An INF already in the INF folder isn't copied: its own path, as
-///   given, is the answer.
+/// - An INF already in the INF folder isn't copied: the folder's path
+///   and the file's name as given is the answer (`c:\windows\inf\a.inf`
+///   gives `C:\WINDOWS\INF\a.inf`).
 /// - Nor is one whose bytes an `oem*.inf` there has: that file's path is
 ///   the answer.
 /// - In both cases SP_COPY_NOOVERWRITE makes the call fail with
 ///   ERROR_FILE_EXISTS, the path given all the same.
 /// - Otherwise the file goes to the first `oemN.inf`, from 0, that
-///   isn't there. The name has the case Windows writes, `oem0.inf`.
+///   isn't there. The name has the case Windows writes, `oem0.inf`. A
+///   relative source is found from the current folder. With
+///   SP_COPY_DELETESOURCE the source is deleted after the copy. The copy
+///   is made before the buffer is looked at, so a buffer too small or
+///   none still copies it. Windows 98 SE also writes a precompiled
+///   `oemN.PNF` beside it, which the built-in one doesn't.
 /// - A media type past SPOST_URL fails with ERROR_INVALID_PARAMETER, a
 ///   source that can't be read with the error reading it gave. Neither
 ///   writes the required size.
@@ -1975,7 +1993,8 @@ fn copy_oem_inf(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     };
     let inf_dir = super::loader::INF_DIR;
     let (target, exists) = if folder_of(&path).eq_ignore_ascii_case(inf_dir) {
-        (source, true)
+        let name = source.rsplit(['\\', '/', ':']).next().unwrap_or_default();
+        (join(inf_dir, name), true)
     } else {
         match oem_copy_of(cpu, inf_dir, &bytes) {
             Some(name) => (join(inf_dir, &name), true),
@@ -1986,6 +2005,9 @@ fn copy_oem_inf(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
                 }
                 cpu.bus
                     .log_string(&format!("[W32] SETUPAPI: {path} copied to {target}"));
+                if style & SP_COPY_DELETESOURCE != 0 {
+                    let _ = kernel32::files::delete_file(cpu, &path);
+                }
                 (target, false)
             }
         }
@@ -2050,10 +2072,11 @@ const DIGCF_DEVICEINTERFACE: u32 = 0x10;
 const DEVINFO_DATA_SIZE: u32 = 28;
 
 /// The device properties (SPDRP_*) and the values of a device's key
-/// under HKLM\Enum that hold them on Windows 9x: those the probe read.
-/// Any other fails with ERROR_INVALID_REG_PROPERTY, which Windows 98 SE
-/// gave for 1000h; what it does for the other SPDRP values (SERVICE,
-/// LOCATION_INFORMATION, CAPABILITIES, the filters) wasn't probed.
+/// under HKLM\Enum that hold them on Windows 9x. Windows 98 SE takes the
+/// properties 0 to 12h, and fails the others with
+/// ERROR_INVALID_REG_PROPERTY. Those of 0 to 12h not here (SERVICE,
+/// PHYSICAL_DEVICE_OBJECT_NAME, the filters, the unused ones) failed
+/// with ERROR_INVALID_DATA, as a value the key doesn't have does.
 const PROPERTIES: &[(u32, &str)] = &[
     (0x00, "DeviceDesc"),
     (0x01, "HardwareID"),
@@ -2064,8 +2087,12 @@ const PROPERTIES: &[(u32, &str)] = &[
     (0x0A, "ConfigFlags"),
     (0x0B, "Mfg"),
     (0x0C, "FriendlyName"),
+    (0x0D, "LocationInformation"),
+    (0x0F, "Capabilities"),
     (0x10, "UINumber"),
 ];
+/// The last device property Windows 98 SE takes.
+const SPDRP_LAST: u32 = 0x12;
 const SPDRP_HARDWAREID: u32 = 0x01;
 const SPDRP_COMPATIBLEIDS: u32 = 0x02;
 
@@ -2082,7 +2109,8 @@ struct Device {
 /// the registry's order, the absent ones (with no device node in
 /// HKEY_DYN_DATA\Config Manager\Enum naming their key) among them, as
 /// Windows 98 SE lists all classes' devices. With `present`, only those
-/// with a device node, in the order of the nodes.
+/// with a device node, in the same order. The instance id is the key's
+/// path in capitals, as 98 SE gives it whatever the keys' case.
 fn registry_devices(cpu: &mut Cpu, present: bool) -> Vec<Device> {
     use super::registry::{HKEY_DYN_DATA, HKEY_LOCAL_MACHINE, Open};
     let registry = super::registry::get(cpu);
@@ -2112,7 +2140,8 @@ fn registry_devices(cpu: &mut Cpu, present: bool) -> Vec<Device> {
                     registry.key(enumerator).name,
                     registry.key(device).name,
                     registry.key(instance).name
-                );
+                )
+                .to_ascii_uppercase();
                 let class = registry
                     .value(instance, "ClassGUID")
                     .and_then(|v| Guid::parse(&v.text()));
@@ -2125,13 +2154,7 @@ fn registry_devices(cpu: &mut Cpu, present: bool) -> Vec<Device> {
         }
     }
     if present {
-        let mut listed = Vec::new();
-        for (key, _) in &nodes {
-            if let Some(i) = devices.iter().position(|d| d.id.eq_ignore_ascii_case(key)) {
-                listed.push(devices.remove(i));
-            }
-        }
-        return listed;
+        devices.retain(|d| d.node.is_some());
     }
     devices
 }
@@ -2146,13 +2169,14 @@ fn device_set(cpu: &mut Cpu, handle: u32) -> Option<&mut DeviceSet> {
 /// leaves the class out; of the enumerator, the first part of their
 /// instance ids, if one is given; and only those present with
 /// DIGCF_PRESENT. INVALID_HANDLE_VALUE with ERROR_INVALID_PARAMETER for
-/// no class and no DIGCF_ALLCLASSES, and for DIGCF_DEFAULT. Windows 98
-/// SE's other flags, DIGCF_PROFILE and those it doesn't know, change
-/// nothing (fixtures/probe-setupapi-devices).
+/// no class and no DIGCF_ALLCLASSES, an enumerator given or not, and
+/// for DIGCF_DEFAULT. An empty enumerator is none. Windows 98 SE's other
+/// flags, DIGCF_PROFILE, 20h, 40h, 80h and 100h, change nothing
+/// (fixtures/probe-setupapi-devices).
 ///
-/// With DIGCF_DEVICEINTERFACE the set is of the devices that have a
-/// device interface, which no device of the built-in Windows has: it is
-/// empty. Windows 98 SE gave two devices, which have interfaces there.
+/// With DIGCF_DEVICEINTERFACE the set here is empty. Windows 98 SE gave
+/// two devices for every class and none for the System class; what it
+/// keys them on wasn't probed (#4628).
 fn get_class_devs(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let (class, enumerator, flags) = (args[0], args[1], args[3]);
     let all = flags & DIGCF_ALLCLASSES != 0;
@@ -2161,7 +2185,7 @@ fn get_class_devs(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         return Some(INVALID_HANDLE_VALUE);
     }
     let class = if all { None } else { Guid::read(cpu, class) };
-    let enumerator = read_text(cpu, enumerator);
+    let enumerator = read_text(cpu, enumerator).filter(|e| !e.is_empty());
     let mut devices = registry_devices(cpu, flags & DIGCF_PRESENT != 0);
     if flags & DIGCF_DEVICEINTERFACE != 0 {
         devices.clear();
@@ -2215,9 +2239,12 @@ fn destroy_device_info_list(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 /// The data holds the class's GUID (zeros for a device without one),
 /// the device's DevInst, and a Reserved field, which Windows 98 SE
 /// fills for every device, absent ones too: DevInst is its device
-/// node's address where it has one. Here DevInst and Reserved are the
-/// device's number in the set from 1, which programs only pass back;
-/// the calls here find the device by Reserved.
+/// node's address, the name of its key under HKEY_DYN_DATA\Config
+/// Manager\Enum. An absent device's DevInst wasn't probed; here it is
+/// the device's number in the set from 1. Reserved holds the set's
+/// number and the device's, by which the calls here find the device;
+/// data from another set fails with ERROR_INVALID_PARAMETER, as on 98
+/// SE.
 fn enum_device_info(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let (handle, index, data) = (args[0], args[1], args[2]);
     let Some(set) = device_set(cpu, handle) else {
@@ -2232,12 +2259,15 @@ fn enum_device_info(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let device = registry_devices(cpu, false)
         .into_iter()
         .find(|d| d.id.eq_ignore_ascii_case(&id));
-    let class = device.as_ref().and_then(|d| d.class).unwrap_or(Guid([0; 16]));
+    let class = device
+        .as_ref()
+        .and_then(|d| d.class)
+        .unwrap_or(Guid([0; 16]));
     cpu.bus.guest_write_bytes(data + 4, &class.0);
     let number = index + 1;
     let node = device.and_then(|d| d.node).unwrap_or(number);
     cpu.bus.guest_write_32(data + 20, node);
-    cpu.bus.guest_write_32(data + 24, number);
+    cpu.bus.guest_write_32(data + 24, reserved(handle, index));
     succeed(cpu, 1)
 }
 
@@ -2250,12 +2280,19 @@ fn device_of(cpu: &mut Cpu, handle: u32, data: u32) -> Result<String, u32> {
     if data == 0 || cpu.bus.guest_read_32(data) != DEVINFO_DATA_SIZE {
         return Err(ERROR_INVALID_PARAMETER);
     }
-    let number = cpu.bus.guest_read_32(data + 24);
+    let value = cpu.bus.guest_read_32(data + 24);
+    let index = value.wrapping_sub(reserved(handle, 0));
     let set = device_set(cpu, handle).expect("a set");
-    number
-        .checked_sub(1)
-        .and_then(|i| set.devices.get(i as usize).cloned())
+    (index < 0x1_0000)
+        .then(|| set.devices.get(index as usize).cloned())
+        .flatten()
         .ok_or(ERROR_INVALID_PARAMETER)
+}
+
+/// SP_DEVINFO_DATA's Reserved for the set `handle`'s device `index`: the
+/// set's number from 1 in the high half, the device's from 1 in the low.
+fn reserved(handle: u32, index: u32) -> u32 {
+    (handle.wrapping_sub(SET_BASE).wrapping_add(1) << 16).wrapping_add(index + 1)
 }
 
 /// The registry value that holds the device property `property`.
@@ -2308,10 +2345,11 @@ fn get_device_registry_property(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         Ok(id) => id,
         Err(e) => return fail(cpu, e),
     };
-    let Some(name) = property_value(property) else {
+    if property > SPDRP_LAST {
         return fail(cpu, ERROR_INVALID_REG_PROPERTY);
-    };
-    let Some((kind, bytes)) = device_value(cpu, &id, name) else {
+    }
+    let value = property_value(property).and_then(|name| device_value(cpu, &id, name));
+    let Some((kind, bytes)) = value else {
         if kind_at != 0 {
             cpu.bus.guest_write_32(kind_at, 0);
         }
@@ -2364,10 +2402,12 @@ fn get_device_registry_property(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if size <= d + 1 {
         let n = (size as usize).min(ids.len());
         cpu.bus.guest_write_bytes(buffer, &ids[..n]);
-        // The last two bytes of the buffer, those of it there are: the
-        // probe's buffers had at least 9, so a smaller one is a guess.
+        // The last two bytes of the buffer, those of it there are: a
+        // buffer under 2 bytes gets here only for an empty value, which
+        // the probe didn't have.
         let zeros = size.min(2);
-        cpu.bus.guest_write_bytes(buffer + size - zeros, &[0, 0][..zeros as usize]);
+        cpu.bus
+            .guest_write_bytes(buffer + size - zeros, &[0, 0][..zeros as usize]);
         give_required(cpu, d + 2);
         return fail(cpu, ERROR_INSUFFICIENT_BUFFER);
     }
@@ -2382,12 +2422,16 @@ fn get_device_registry_property(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 /// the value of the device's key that holds the property, set. What
 /// Windows 98 SE does, in fixtures/probe-setupapi-devices: the
 /// configuration flags take the bytes as given, as REG_BINARY; the
-/// description, friendly name and manufacturer as REG_SZ; the hardware
-/// (and here the compatible) IDs, given as a list, become the list's
-/// first ID with a comma after it and no zero, as REG_MULTI_SZ. The class
-/// and a property that isn't one fail with ERROR_INVALID_REG_PROPERTY, no
-/// data with ERROR_INVALID_DATA, a cbSize that isn't 28 with
-/// ERROR_INVALID_PARAMETER.
+/// description, friendly name, manufacturer and location as REG_SZ, the
+/// string to its zero whatever the size given (1200 bytes were kept
+/// whole); the hardware and compatible IDs, given as a list, become the
+/// list's first ID with a comma after it and no zero, as REG_MULTI_SZ.
+/// SPDRP_SERVICE succeeds, and where it goes wasn't probed: here it is
+/// written nowhere. The class, UI_NUMBER and a property that isn't one
+/// fail with ERROR_INVALID_REG_PROPERTY, no data with
+/// ERROR_INVALID_DATA, a cbSize that isn't 28 with
+/// ERROR_INVALID_PARAMETER, a set that isn't one with
+/// ERROR_INVALID_HANDLE. The other properties 3 to 12h weren't set.
 fn set_device_registry_property(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     use super::registry::{HKEY_LOCAL_MACHINE, Open, REG_BINARY, REG_SZ};
     const REG_MULTI_SZ: u32 = 7;
@@ -2396,18 +2440,29 @@ fn set_device_registry_property(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         Ok(id) => id,
         Err(e) => return fail(cpu, e),
     };
+    const SPDRP_SERVICE: u32 = 0x04;
     let kind = match property {
         0x0A => REG_BINARY,
-        0x00 | 0x0B | 0x0C => REG_SZ,
+        0x00 | 0x0B | 0x0C | 0x0D => REG_SZ,
         SPDRP_HARDWAREID | SPDRP_COMPATIBLEIDS => REG_MULTI_SZ,
+        SPDRP_SERVICE => 0,
         _ => return fail(cpu, ERROR_INVALID_REG_PROPERTY),
     };
-    let name = property_value(property).expect("a settable property has a value");
     if buffer == 0 || size == 0 {
         return fail(cpu, ERROR_INVALID_DATA);
     }
-    let mut bytes = vec![0; size.min(MAX_TEXT as u32) as usize];
+    let Some(name) = property_value(property) else {
+        return succeed(cpu, 1);
+    };
+    // A guard against a size that would read the whole address space:
+    // no value of a device key is near it.
+    let mut bytes = vec![0; size.min(0x1_0000) as usize];
     cpu.bus.guest_read_bytes(buffer, &mut bytes);
+    if kind == REG_SZ {
+        let end = bytes.iter().position(|&b| b == 0).unwrap_or(bytes.len());
+        bytes.truncate(end);
+        bytes.push(0);
+    }
     if kind == REG_MULTI_SZ {
         let first = bytes.iter().position(|&b| b == 0).unwrap_or(bytes.len());
         bytes.truncate(first);

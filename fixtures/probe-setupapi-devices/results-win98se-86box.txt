@@ -698,4 +698,297 @@ the set: 1, error 0
 present: 1, error 0
 the set again: 0, error 6
 INVALID_HANDLE_VALUE: 0, error 6
+[Round 3: CopyOEMInf]
+same size, other bytes: 1, error 0, name "C:\WINDOWS\INF\oem3.inf", required 24, component (unchanged)
+  file C:\WINDOWS\INF\oem3.inf: 97 bytes, same as its source
+delete oem1.inf: 1
+after a gap: 1, error 0, name "C:\WINDOWS\INF\oem1.inf", required 24, component (unchanged)
+  file C:\WINDOWS\INF\oem1.inf: 49 bytes, same as its source
+ C:\WINDOWS\INF\OEM*.INF: OEMCPL.INF (2818) oem0.inf (97) oem1.inf (49) oem2.inf (47) oem3.inf (97)
+copy MOTOWN.INF: 1
+bytes of MOTOWN.INF: 1, error 0, name "C:\WINDOWS\INF\oem4.inf", required 24, component (unchanged)
+  file C:\WINDOWS\INF\oem4.inf: 2048 bytes, 
+relative, in the current folder: 1, error 0, name "C:\WINDOWS\INF\oem0.inf", required 24, component (unchanged)
+  file C:\WINDOWS\INF\oem0.inf: 97 bytes, same as its source
+relative, a name in INF: 0, error 2, name "(unchanged)", required 57005, component (unchanged)
+dot relative: 1, error 0, name "C:\WINDOWS\INF\oem2.inf", required 24, component (unchanged)
+  file C:\WINDOWS\INF\oem2.inf: 47 bytes, same as its source
+INF folder, lower case: 1, error 0, name "C:\WINDOWS\INF\sadevin.inf", required 27, component (unchanged)
+  file C:\WINDOWS\INF\sadevin.inf: 47 bytes, same as its source
+INF folder, short form: 1, error 0, name "C:\WINDOWS\INF\SADEVIN.INF", required 27, component (unchanged)
+  file C:\WINDOWS\INF\SADEVIN.INF: 47 bytes, same as its source
+new INF, buffer of 5: 0, error 7a, name "(unchanged)", required 24, component (unchanged)
+ C:\WINDOWS\INF\OEM*.INF: OEMCPL.INF (2818) oem0.inf (97) oem1.inf (49) oem2.inf (47) oem3.inf (97) oem4.inf (62514) oem5.inf (48)
+new INF, NULL buffer: 1, error 0, name "(unchanged)", required 24, component (unchanged)
+ C:\WINDOWS\INF\OEM*.INF: OEMCPL.INF (2818) oem0.inf (97) oem1.inf (49) oem2.inf (47) oem3.inf (97) oem4.inf (62514) oem5.inf (48) oem6.inf (47)
+new INF, NOOVERWRITE: 1, error 0, name "C:\WINDOWS\INF\oem7.inf", required 24, component (unchanged)
+  file C:\WINDOWS\INF\oem7.inf: 45 bytes, 
+DELETESOURCE: 1, error 0, name "C:\WINDOWS\INF\oem8.inf", required 24, component (unchanged)
+  file C:\WINDOWS\INF\oem8.inf: 45 bytes, 
+  source after: ffffffff
+media type 3: 0, error 57, name "(unchanged)", required 57005, component (unchanged)
+NULL source: 0, error 57, name "(unchanged)", required 57005, component (unchanged)
+not an INF: 1, error 0, name "C:\WINDOWS\INF\oem8.inf", required 24, component (unchanged)
+  file C:\WINDOWS\INF\oem8.inf: 21 bytes, 
+ C:\WINDOWS\INF\OEM*.*: OEMCPL.INF (2818) oem0.inf (97) oem0.PNF (2480) oem1.inf (49) oem1.PNF (2336) oem2.inf (47) oem2.PNF (2328) oem3.inf (97) oem3.PNF (2480) oem4.inf (62514) oem4.PNF (89444) oem5.inf (48) oem6.inf (47) oem6.PNF (2328) oem7.inf (45) oem7.PNF (2320) oem8.inf (21) oem8.PNF (2320)
+ C:\WINDOWS\INF\*.PNF: machine.PNF (43876) Layout.PNF (130832) Layout1.PNF (133804) Layout2.PNF (125592) swenum.PNF (5628) keyboard.PNF (25708) msmouse.PNF (40216) machine2.PNF (48352) mshdc.PNF (34496) msfdc.PNF (7772) netppp.PNF (6960) msports.PNF (12512) sb16awe.PNF (32604) joystick.PNF (17264) diskdrv.PNF (3744) mscdrom.PNF (45804) dxs3.PNF (31940) monitor.PNF (60112) webfdr16.PNF (11556) msdet.PNF (32168) usb.PNF (35072) oem0.PNF (2480) oem1.PNF (2336) oem2.PNF (2328) MOTOWN.PNF (89444) SADEVIN.PNF (2328) oem3.PNF (2480) oem4.PNF (89444) oem6.PNF (2328) oem7.PNF (2320) oem8.PNF (2320)
+[Round 3: folders and registry]
+C:\WINDOWS\INF attributes: 12
+C:\WINDOWS\FONTS attributes: 14
+DevicePath: 0, type 1, "C:\WINDOWS\INF"
+SABOTH.INF, search 3: 1, error 0, path C:\WINDOWS\INF\SABOTH.INF
+SABOTH.INF, search 4: 1, error 0, path C:\WINDOWS\SYSTEM\SABOTH.INF
+SABOTH.INF, search 5: 1, error 0, path C:\WINDOWS\INF\SABOTH.INF
+HKLM\Enum, three levels:
+  Enum\Root\Net\0000
+  Enum\Root\Processor_Update\0000
+  Enum\Root\SwEnum\0000
+  Enum\Root\*PNP0C00\0000
+  Enum\Root\*PNP0C01\0000
+  Enum\Root\*PNP0C05\0000
+  Enum\Root\*PNPB003\0000
+  Enum\HTREE\RESERVED\0
+  Enum\BIOS\*PNP0303\00
+  Enum\BIOS\*PNP0303\04
+  Enum\BIOS\*PNP0F0E\01
+  Enum\BIOS\*PNP0200\02
+  Enum\BIOS\*PNP0200\01
+  Enum\BIOS\*PNP0000\03
+  Enum\BIOS\*PNP0000\00
+  Enum\BIOS\*PNP0100\04
+  Enum\BIOS\*PNP0100\02
+  Enum\BIOS\*PNP0B00\05
+  Enum\BIOS\*PNP0B00\03
+  Enum\BIOS\*PNP0800\06
+  Enum\BIOS\*PNP0800\05
+  Enum\BIOS\*PNP0C01\07
+  Enum\BIOS\*PNP0C01\0C
+  Enum\BIOS\*PNP0C02\08
+  Enum\BIOS\*PNP0C02\0B
+  Enum\BIOS\*PNP0A00\09
+  Enum\BIOS\*PNP0A03\0A
+  Enum\BIOS\*PNP0A03\09
+  Enum\BIOS\*PNP0C04\0B
+  Enum\BIOS\*PNP0C04\06
+  Enum\BIOS\*PNP0501\0D
+  Enum\BIOS\*PNP0501\0E
+  Enum\BIOS\*PNP0501\0C
+  Enum\BIOS\*PNP0501\10
+  Enum\BIOS\*PNP0600\0F
+  Enum\BIOS\*PNP0600\10
+  Enum\BIOS\*PNP0700\13
+  Enum\BIOS\*PNP0700\0D
+  Enum\BIOS\*PNP0F13\0A
+  Enum\BIOS\*PNP0400\0E
+  Enum\ISAPNP\READDATAPORT\0
+  Enum\ISAPNP\CTL0025_DEV0000\000388EC
+  Enum\ISAPNP\CTL0025_DEV0001\000388EC
+  Enum\ISAPNP\CTL0025_DEV0002\000388EC
+  Enum\ISAPNP\CTL0025_DEV0003\000388EC
+  Enum\PCI\VEN_5333&DEV_8811&SUBSYS_00000000&REV_00\BUS_00&DEV_01&FUNC_00
+  Enum\PCI\IRQHOLDER\60
+  Enum\PCI\IRQHOLDER\61
+  Enum\PCI\IRQHOLDER\62
+  Enum\PCI\IRQHOLDER\63
+  Enum\PCI\VEN_8086&DEV_7190&SUBSYS_00000000&REV_02\BUS_00&DEV_00&FUNC_00
+  Enum\PCI\VEN_8086&DEV_7191&SUBSYS_00000000&REV_02\BUS_00&DEV_01&FUNC_00
+  Enum\PCI\VEN_8086&DEV_7110&SUBSYS_00000000&REV_02\BUS_00&DEV_07&FUNC_00
+  Enum\PCI\VEN_8086&DEV_7111&SUBSYS_00000000&REV_01\BUS_00&DEV_07&FUNC_01
+  Enum\PCI\VEN_8086&DEV_7113&SUBSYS_00000000&REV_02\BUS_00&DEV_07&FUNC_03
+  Enum\PCI\VEN_8086&DEV_7112&SUBSYS_00000000&REV_01\BUS_00&DEV_07&FUNC_02
+  Enum\PCI\VEN_5333&DEV_5631&SUBSYS_56315333&REV_00\BUS_00&DEV_09&FUNC_00
+  Enum\ESDI\GENERIC_IDE__DISK_TYPE47_\BIOS&*PNP0600&0F00
+  Enum\ESDI\GENERIC_IDE__DISK_TYPE47_\MF&CHILD0000&PCI&VEN_8086&DEV_7111&SUBSYS_00000000&REV_01&BUS_00&DEV_07&FUNC_0100
+  Enum\SCSI\RUST-DOSCD-ROM__________1\BIOS&*PNP0600&1000
+  Enum\SCSI\86BOX___86B_CD00________3\MF&CHILD0001&PCI&VEN_8086&DEV_7111&SUBSYS_00000000&REV_01&BUS_00&DEV_07&FUNC_0100
+  Enum\FLOP\GENERIC_NEC__FLOPPY_DISK_\BIOS&*PNP0700&1300
+  Enum\FLOP\GENERIC_NEC__FLOPPY_DISK_\BIOS&*PNP0700&1310
+  Enum\FLOP\GENERIC_NEC__FLOPPY_DISK_\BIOS&*PNP0700&0D00
+  Enum\Network\MSTCP\0000
+  Enum\Network\FAMILY\0000
+  Enum\MONITOR\DEFAULT_MONITOR\0001
+  Enum\MONITOR\BOX0000\PCI_VEN_5333&DEV_5631&SUBSYS_56315333&REV_00_BUS_00&DEV_09&FUNC_00
+  Enum\MF\CHILD0000\PCI&VEN_8086&DEV_7111&SUBSYS_00000000&REV_01&BUS_00&DEV_07&FUNC_01
+  Enum\MF\CHILD0001\PCI&VEN_8086&DEV_7111&SUBSYS_00000000&REV_01&BUS_00&DEV_07&FUNC_01
+  Enum\USB\ROOT_HUB\PCI&VEN_8086&DEV_7112&SUBSYS_00000000&REV_01&BUS_00&DEV_07&FUNC_02
+  71 keys
+HKEY_DYN_DATA\Config Manager\Enum:
+  Config Manager\Enum\C29A2210: HTREE\ROOT\0
+  Config Manager\Enum\C29A5770: HTREE\RESERVED\0
+  Config Manager\Enum\C29A5990: ROOT\NET\0000
+  Config Manager\Enum\C29A5AF0: ROOT\PROCESSOR_UPDATE\0000
+  Config Manager\Enum\C29A5C50: ROOT\SWENUM\0000
+  Config Manager\Enum\C29A5DB0: ROOT\*PNP0C00\0000
+  Config Manager\Enum\C29A5F10: ROOT\*PNP0C01\0000
+  Config Manager\Enum\C29A6070: ROOT\*PNP0C05\0000
+  Config Manager\Enum\C29A61D0: ROOT\*PNPB003\0000
+  Config Manager\Enum\C29BC7B0: NETWORK\MSTCP\0000
+  Config Manager\Enum\C29BC9A0: NETWORK\FAMILY\0000
+  Config Manager\Enum\C29A7390: BIOS\*PNP0000\00
+  Config Manager\Enum\C29A7590: BIOS\*PNP0200\01
+  Config Manager\Enum\C29A7A00: BIOS\*PNP0100\02
+  Config Manager\Enum\C29A7C40: BIOS\*PNP0B00\03
+  Config Manager\Enum\C29A7E80: BIOS\*PNP0303\04
+  Config Manager\Enum\C29A8130: BIOS\*PNP0800\05
+  Config Manager\Enum\C29A8310: BIOS\*PNP0C04\06
+  Config Manager\Enum\C29A8550: BIOS\*PNP0C01\07
+  Config Manager\Enum\C29A8820: BIOS\*PNP0C02\08
+  Config Manager\Enum\C29A8B90: BIOS\*PNP0A03\09
+  Config Manager\Enum\C29A4070: BIOS\*PNP0F13\0A
+  Config Manager\Enum\C29A47D0: BIOS\*PNP0C02\0B
+  Config Manager\Enum\C29A8F30: BIOS\*PNP0501\0C
+  Config Manager\Enum\C29A92C0: BIOS\*PNP0700\0D
+  Config Manager\Enum\C29A9560: BIOS\*PNP0400\0E
+  Config Manager\Enum\C29A9880: BIOS\*PNP0501\10
+  Config Manager\Enum\C29AF0B0: PCI\IRQHOLDER\60
+  Config Manager\Enum\C29AF210: PCI\IRQHOLDER\61
+  Config Manager\Enum\C29AF3A0: PCI\IRQHOLDER\62
+  Config Manager\Enum\C29AF530: PCI\IRQHOLDER\63
+  Config Manager\Enum\C29AAB30: PCI\VEN_8086&DEV_7190&SUBSYS_00000000&REV_02\BUS_00&DEV_00&FUNC_00
+  Config Manager\Enum\C29AF7B0: PCI\VEN_8086&DEV_7191&SUBSYS_00000000&REV_02\BUS_00&DEV_01&FUNC_00
+  Config Manager\Enum\C29B0100: PCI\VEN_8086&DEV_7110&SUBSYS_00000000&REV_02\BUS_00&DEV_07&FUNC_00
+  Config Manager\Enum\C29B0300: PCI\VEN_8086&DEV_7111&SUBSYS_00000000&REV_01\BUS_00&DEV_07&FUNC_01
+  Config Manager\Enum\C29B07A0: PCI\VEN_8086&DEV_7112&SUBSYS_00000000&REV_01\BUS_00&DEV_07&FUNC_02
+  Config Manager\Enum\C29B0A80: PCI\VEN_8086&DEV_7113&SUBSYS_00000000&REV_02\BUS_00&DEV_07&FUNC_03
+  Config Manager\Enum\C29B0C20: PCI\VEN_5333&DEV_5631&SUBSYS_56315333&REV_00\BUS_00&DEV_09&FUNC_00
+  Config Manager\Enum\C29B3FD0: ISAPNP\READDATAPORT\0
+  Config Manager\Enum\C29B80B0: ISAPNP\CTL0025_DEV0000\000388EC
+  Config Manager\Enum\C29B8AB0: ISAPNP\CTL0025_DEV0001\000388EC
+  Config Manager\Enum\C29B8CA0: ISAPNP\CTL0025_DEV0002\000388EC
+  Config Manager\Enum\C29B8E90: ISAPNP\CTL0025_DEV0003\000388EC
+  Config Manager\Enum\C29B9DC0: MF\CHILD0000\PCI&VEN_8086&DEV_7111&SUBSYS_00000000&REV_01&BUS_00&DEV_07&FUNC_01
+  Config Manager\Enum\C29B9F40: MF\CHILD0001\PCI&VEN_8086&DEV_7111&SUBSYS_00000000&REV_01&BUS_00&DEV_07&FUNC_01
+  Config Manager\Enum\C29BDD60: ESDI\GENERIC_IDE__DISK_TYPE47_\MF&CHILD0000&PCI&VEN_8086&DEV_7111&SUBSYS_00000000&REV_01&BUS_00&DEV_07&FUNC_0100
+  Config Manager\Enum\C29BB580: USB\ROOT_HUB\PCI&VEN_8086&DEV_7112&SUBSYS_00000000&REV_01&BUS_00&DEV_07&FUNC_02
+  Config Manager\Enum\C29BB190: MONITOR\BOX0000\PCI_VEN_5333&DEV_5631&SUBSYS_56315333&REV_00_BUS_00&DEV_09&FUNC_00
+  Config Manager\Enum\C29BD490: FLOP\GENERIC_NEC__FLOPPY_DISK_\BIOS&*PNP0700&0D00
+  49 keys
+[Round 3: devices]
+present devices with DevInst:
+  0 c29a5990 ROOT\NET\0000
+  1 c29a5af0 ROOT\PROCESSOR_UPDATE\0000
+  2 c29a5c50 ROOT\SWENUM\0000
+  3 c29a5db0 ROOT\*PNP0C00\0000
+  4 c29a5f10 ROOT\*PNP0C01\0000
+  5 c29a6070 ROOT\*PNP0C05\0000
+  6 c29a61d0 ROOT\*PNPB003\0000
+  7 c29a5770 HTREE\RESERVED\0
+  8 c29a7e80 BIOS\*PNP0303\04
+  9 c29a7590 BIOS\*PNP0200\01
+  10 c29a7390 BIOS\*PNP0000\00
+  11 c29a7a00 BIOS\*PNP0100\02
+  12 c29a7c40 BIOS\*PNP0B00\03
+  13 c29a8130 BIOS\*PNP0800\05
+  14 c29a8550 BIOS\*PNP0C01\07
+  15 c29a8820 BIOS\*PNP0C02\08
+  16 c29a47d0 BIOS\*PNP0C02\0B
+  17 c29a8b90 BIOS\*PNP0A03\09
+  18 c29a8310 BIOS\*PNP0C04\06
+  19 c29a8f30 BIOS\*PNP0501\0C
+  20 c29a9880 BIOS\*PNP0501\10
+  21 c29a92c0 BIOS\*PNP0700\0D
+  22 c29a4070 BIOS\*PNP0F13\0A
+  23 c29a9560 BIOS\*PNP0400\0E
+  24 c29b3fd0 ISAPNP\READDATAPORT\0
+  25 c29b80b0 ISAPNP\CTL0025_DEV0000\000388EC
+  26 c29b8ab0 ISAPNP\CTL0025_DEV0001\000388EC
+  27 c29b8ca0 ISAPNP\CTL0025_DEV0002\000388EC
+  28 c29b8e90 ISAPNP\CTL0025_DEV0003\000388EC
+  29 c29af0b0 PCI\IRQHOLDER\60
+  30 c29af210 PCI\IRQHOLDER\61
+  31 c29af3a0 PCI\IRQHOLDER\62
+  32 c29af530 PCI\IRQHOLDER\63
+  33 c29aab30 PCI\VEN_8086&DEV_7190&SUBSYS_00000000&REV_02\BUS_00&DEV_00&FUNC_00
+  34 c29af7b0 PCI\VEN_8086&DEV_7191&SUBSYS_00000000&REV_02\BUS_00&DEV_01&FUNC_00
+  35 c29b0100 PCI\VEN_8086&DEV_7110&SUBSYS_00000000&REV_02\BUS_00&DEV_07&FUNC_00
+  36 c29b0300 PCI\VEN_8086&DEV_7111&SUBSYS_00000000&REV_01\BUS_00&DEV_07&FUNC_01
+  37 c29b0a80 PCI\VEN_8086&DEV_7113&SUBSYS_00000000&REV_02\BUS_00&DEV_07&FUNC_03
+  38 c29b07a0 PCI\VEN_8086&DEV_7112&SUBSYS_00000000&REV_01\BUS_00&DEV_07&FUNC_02
+  39 c29b0c20 PCI\VEN_5333&DEV_5631&SUBSYS_56315333&REV_00\BUS_00&DEV_09&FUNC_00
+  40 c29bdd60 ESDI\GENERIC_IDE__DISK_TYPE47_\MF&CHILD0000&PCI&VEN_8086&DEV_7111&SUBSYS_00000000&REV_01&BUS_00&DEV_07&FUNC_0100
+  41 c29bd490 FLOP\GENERIC_NEC__FLOPPY_DISK_\BIOS&*PNP0700&0D00
+  42 c29bc7b0 NETWORK\MSTCP\0000
+  43 c29bc9a0 NETWORK\FAMILY\0000
+  44 c29bb190 MONITOR\BOX0000\PCI_VEN_5333&DEV_5631&SUBSYS_56315333&REV_00_BUS_00&DEV_09&FUNC_00
+  45 c29b9dc0 MF\CHILD0000\PCI&VEN_8086&DEV_7111&SUBSYS_00000000&REV_01&BUS_00&DEV_07&FUNC_01
+  46 c29b9f40 MF\CHILD0001\PCI&VEN_8086&DEV_7111&SUBSYS_00000000&REV_01&BUS_00&DEV_07&FUNC_01
+  47 c29bb580 USB\ROOT_HUB\PCI&VEN_8086&DEV_7112&SUBSYS_00000000&REV_01&BUS_00&DEV_07&FUNC_02
+first devices of every class with DevInst:
+  0 c29a5990 ROOT\NET\0000
+  1 c29a5af0 ROOT\PROCESSOR_UPDATE\0000
+  2 c29a5c50 ROOT\SWENUM\0000
+  3 c29a5db0 ROOT\*PNP0C00\0000
+  4 c29a5f10 ROOT\*PNP0C01\0000
+  5 c29a6070 ROOT\*PNP0C05\0000
+  6 c29a61d0 ROOT\*PNPB003\0000
+  7 c29a5770 HTREE\RESERVED\0
+PCI, present, no class: INVALID, error 57
+PCI, no flags, no class: INVALID, error 57
+no class, present: INVALID, error 57
+System class, DEFAULT: INVALID, error 57
+System class, DEFAULT|PRESENT: INVALID, error 57
+empty enumerator, all classes: a handle, error 0, 71 devices
+all classes, flag 20h: a handle, error 0, 71 devices
+all classes, flag 80h: a handle, error 0, 71 devices
+all classes, flag 100h: a handle, error 0, 71 devices
+System class, DEVICEINTERFACE: a handle, error 0, 0 devices
+[Round 3: properties]
+device 0: ROOT\NET\0000
+property 3h: 0, error d, type 0, required dead, ""
+property 4h: 0, error d, type 0, required dead, ""
+property 5h: 0, error d, type 0, required dead, ""
+property 6h: 0, error d, type 0, required dead, ""
+property dh: 0, error d, type 0, required dead, ""
+property eh: 0, error d, type 0, required dead, ""
+property fh: 1, error 0, type 3, required 4, "<14>|||"
+property 11h: 0, error d, type 0, required dead, ""
+property 12h: 0, error d, type 0, required dead, ""
+property 13h: 0, error e0000209, type dead, required dead, ""
+property 14h: 0, error e0000209, type dead, required dead, ""
+property 15h: 0, error e0000209, type dead, required dead, ""
+property 16h: 0, error e0000209, type dead, required dead, ""
+property 17h: 0, error e0000209, type dead, required dead, ""
+property 18h: 0, error e0000209, type dead, required dead, ""
+property 19h: 0, error e0000209, type dead, required dead, ""
+property 1ah: 0, error e0000209, type dead, required dead, ""
+property 1bh: 0, error e0000209, type dead, required dead, ""
+property 1ch: 0, error e0000209, type dead, required dead, ""
+property 1dh: 0, error e0000209, type dead, required dead, ""
+property 1eh: 0, error e0000209, type dead, required dead, ""
+property 1fh: 0, error e0000209, type dead, required dead, ""
+device 0 with Capabilities (type 3, 4 bytes): ROOT\NET\0000
+  CAPABILITIES: 1, error 0, type 3, required 4, "<14>|||"
+NULL buffer, size 100: 0, error d, type dead, required dead
+HARDWAREID, buffer of 5 (query 7): 0, error 7a, type 7, required 5, ""
+HARDWAREID, buffer of 1: 0, error 7a, type 7, required 1, ""
+HARDWAREID, buffer of 2: 0, error 7a, type 7, required 2, ""
+Get, bad handle: 0, error 6
+Get, NULL data: 0, error 57
+Set, bad handle: 0, error 6
+InstanceId, bad handle: 0, error 6
+InstanceId, NULL data: 0, error 57
+present set's device 47: USB\ROOT_HUB\PCI&VEN_8086&DEV_7112&SUBSYS_00000000&REV_01&BUS_00&DEV_07&FUNC_02
+  read through the all-classes set: 0, error 57, (unchanged)
+Enum, cbSize 0, past the end: 0, error 103
+[Round 3: Set]
+device 0: ROOT\NET\0000
+  HKLM\Enum\ROOT\NET\0000 Mfg: 0, type 1, 6 bytes: 50 72 6f 62 65 00
+set MFG: 1, error 0
+  HKLM\Enum\ROOT\NET\0000 Mfg: 0, type 1, 10 bytes: 50 72 6f 62 65 20 4d 66 67 00
+  HKLM\Enum\ROOT\NET\0000 FriendlyName: 0, type 1, 6 bytes: 50 72 6f 62 65 00
+set FRIENDLYNAME "Ab" with size 8: 1, error 0
+  HKLM\Enum\ROOT\NET\0000 FriendlyName: 0, type 1, 3 bytes: 41 62 00
+set FRIENDLYNAME of 1200 bytes: 1, error 0
+  its size query: 1200
+set COMPATIBLEIDS, two IDs: 1, error 0
+  HKLM\Enum\ROOT\NET\0000 CompatibleIDs: 0, type 7, 6 bytes: 2a 50 4e 50 43 2c
+COMPATIBLEIDS, buffer of 5 (query 7): 0, error 7a, type 7, required 5, ""
+COMPATIBLEIDS, buffer of 6 (query 7): 0, error 7a, type 7, required 8, "*PNP||"
+COMPATIBLEIDS, buffer of 7 (query 7): 0, error 7a, type 7, required 8, "*PNPC||"
+COMPATIBLEIDS, buffer of 8 (query 7): 1, error 0, type 7, required 8, "*PNPC|||"
+set LOCATION_INFORMATION: 1, error 0
+  HKLM\Enum\ROOT\NET\0000 LocationInformation: 0, type 1, 7 bytes: 53 6c 6f 74 20 31 00
+set SERVICE: 1, error 0
+set UI_NUMBER: 0, error e0000209
+UI_NUMBER after: 0, error d, type 0, required dead, ""
 done
