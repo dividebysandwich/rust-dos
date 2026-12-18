@@ -288,14 +288,20 @@ same at each depth but where it says:
   places, red with the six bits from bit 10, and go white if R+4G+2B
   is 120 or more. Green has five bits there in an odd pixel and six in
   an even one (`monom-`, all 256 colours in pixels 3 and 2).
-- Colors of 16, 24 and 32 bits go into a 1-bit DIB section by the same
-  rules, to entry 1 where a monochrome bitmap would be white, whatever
-  the section's two colors are (`inv-`, every 5-bit color into a black
-  and white table and one of two random colors). BitBlt and
-  StretchDIBits did so too, as StretchBlt and SetDIBitsToDevice from 16,
-  24 and 32 bits (`gaps-`); 5:6:5 goes by the pixel's column in the
-  source. RLE codes go there by their rule too, but to a section of white
-  and then black by color. Bits with a color table take the nearest.
+- Colors of 16, 24 and 32 bits, and RLE codes, go into a 1-bit DIB
+  section by the same rules, to its entry nearer white (by the sum of
+  the channels' squared distances) where a monochrome bitmap would be
+  white and to the other where it would be black (`inv-` and `invm-`,
+  every 5-bit color, `gaps-` and `gapst-`). The tables were black and
+  white, white and black, ffffff and 000080, a random pair, and c0c0c0
+  and 404040, 003c00 and 0000c8, ff0000 and 006600, and c80000 and
+  006400, each either way round. 003c00 and 0000c8 rule out brightness
+  by 2R+5G+B, the random pair R+G+B, and c80000 and 006400, equal by
+  R+2G+B, R+2G+B. Two entries equally near white weren't probed.
+  BitBlt and StretchDIBits did so too, as StretchBlt and
+  SetDIBitsToDevice from 16, 24 and 32 bits (`gaps-`, `gapst-`); 5:6:5
+  goes by the pixel's column in the source. Bits with a color table
+  take the nearest.
 - Colors of 16, 24 and 32 bits go into a color table through an
   inverse table: only a color's 5-bit cell counts, and the cell takes
   the entry nearest its middle, 8 c + 4 a channel, the first of those

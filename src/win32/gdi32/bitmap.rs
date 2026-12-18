@@ -1170,9 +1170,9 @@ fn set_bits(
     });
     let mut xlat = draw::Translate::new(&src, map, 0, 0, 1);
     let mono = MonoRule::of(&info, dc::device_depth(cpu));
-    // RLE codes into a section of white and then black go to those colours;
-    // any other table gets entry 1 for white (gaps.c).
-    let inverted = rle && !dst.mono && dst.colors == [0xFF_FFFF, 0];
+    // RLE codes and deeper colours go into a 1-bit section by the rule
+    // into a monochrome bitmap, white to its entry nearer white (gaps.c).
+    let inverted = !dst.mono && dst.bpp == 1 && white_entry(&dst.colors) == 0;
     let width = info.width.max(0) as usize;
     // Row `r` of `src` goes on the bitmap's row height - first - n + r,
     // for either row order: `src` has its rows top first.
@@ -1251,11 +1251,36 @@ fn set_bits(
     Some(returned)
 }
 
+/// The entry of a 1-bit DIB section's two `colors` (COLORREFs) that
+/// RLE codes and colours of more than 8 bits go to where they would be
+/// white in a monochrome bitmap: the one nearer white, by the sum of the
+/// channels' squared distances, and the other gets the rest. Windows 98
+/// SE did so by SetDIBits, BitBlt, StretchBlt, StretchDIBits and
+/// SetDIBitsToDevice into sections of black then white, white then
+/// black, ffffff then 000080, two random colours, and c0c0c0 and 404040,
+/// 003c00 and 0000c8, ff0000 and 006600, and c80000 and 006400, each
+/// either way round (gaps.c's MORE_TABLES, gapst-*.txt, inv.c's MORE,
+/// invm-*.txt). 003c00 and 0000c8 rule out 2R+5G+B, the random pair
+/// R+G+B, and c80000 and 006400, equal by R+2G+B, R+2G+B. Two entries
+/// equally near white weren't probed: entry 1 takes white then.
+pub fn white_entry(colors: &[u32]) -> u32 {
+    let distance = |c: u32| {
+        [0, 8, 16]
+            .iter()
+            .map(|&s| (255 - ((c >> s) & 0xFF)).pow(2))
+            .sum::<u32>()
+    };
+    match colors {
+        [zero, one, ..] if distance(*zero) < distance(*one) => 0,
+        _ => 1,
+    }
+}
+
 /// How SetDIBits makes a DIB's colours black or white in a monochrome
 /// bitmap on Windows 98 SE (fixtures/probe-gdi-upload, mono.c), and
-/// RLE codes and colours of more than 8 bits entry 0 or 1 of a 1-bit DIB
-/// section, whatever the section's two colours are (inv.c, gaps.c). Bits
-/// with a colour table take the section's nearest colour.
+/// which of a 1-bit DIB section's entries RLE codes and colours of more
+/// than 8 bits go to (`white_entry`, inv.c, gaps.c). Bits with a colour
+/// table take the section's nearest colour.
 #[derive(Clone, Copy)]
 pub enum MonoRule {
     /// RLE codes, and a colour table at an 8-bit desktop: white by a
