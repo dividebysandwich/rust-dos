@@ -215,8 +215,9 @@ game's profile, as `achievements=` in `[game]`.
 
 How well the game runs: **FPS**, the frames a second it draws, and
 **CPU**, how busy the emulator keeps one core of your computer. The game
-waits while the window is open: **Space** runs it behind this page, to
-measure it, and pauses it again.
+waits while the window is open: **Space** (a gamepad's Start, or the
+RetroPad's Y) runs it behind this page, to measure it, and pauses it
+again.
 
 When **CPU** is near 100% (red), your computer can't keep up: set a
 lower *CPU speed (cycles)* on the Emulator page, or use a simpler CRT

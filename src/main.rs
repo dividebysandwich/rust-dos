@@ -1978,11 +1978,7 @@ fn main() -> Result<ExitCode, String> {
         let waiting = dbg.paused || ui_pauses || paused || rewinding.is_some();
         // The Mixer page plays the sources' last seconds again while the
         // window pauses the program, from their start each time it does.
-        let preview = ui_pauses && ui.previews_mixer();
-        if preview && !cpu.bus.mixer.play_preview {
-            cpu.bus.mixer.rewind_preview();
-        }
-        cpu.bus.mixer.play_preview = preview;
+        cpu.bus.mixer.set_play_preview(ui_pauses && ui.previews_mixer());
         // Pasted keys go once the keys held are up: the Ctrl and Shift of
         // Ctrl+Shift+V would change them.
         if !waiting && !ui.is_open() && held.is_empty() {

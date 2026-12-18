@@ -96,6 +96,9 @@ pub enum UiKey {
     Help,
     /// Save and exit the BIOS setup (F10).
     F10,
+    /// Run the program behind the Mixer or Stats page, or pause it: a
+    /// gamepad's Space there (Start, or the RetroPad's Y).
+    RunGame,
     Char(char),
 }
 
@@ -664,8 +667,8 @@ impl ConfigUi {
     }
 
     /// Whether the machine waits while the window is open: on every
-    /// page with `pause_in_settings=all`, and with `true` but for the
-    /// Mixer and Stats pages, where it plays on to be heard and measured.
+    /// page with `pause_in_settings=all` (or `true`), and with
+    /// `not_mixer_stats` but for the Mixer and Stats pages, where it plays on to be heard and measured.
     /// Space there runs or stops it (`runs_on_page`). A manual or a
     /// launch's question over the page pauses it all the same; nothing
     /// does with `false`.
@@ -684,7 +687,7 @@ impl ConfigUi {
     }
 
     /// Whether the program runs behind the Mixer or Stats page: there by
-    /// default with `pause_in_settings=true`, and the other way after
+    /// default with `pause_in_settings=not_mixer_stats`, and the other way after
     /// Space.
     pub(super) fn runs_on_page(&self) -> bool {
         self.page_can_run()

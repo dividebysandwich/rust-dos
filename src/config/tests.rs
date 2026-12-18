@@ -735,18 +735,21 @@ fn version_check_never_is_off_for_good_and_saving_keeps_it() {
     assert!(invalid.warnings.iter().any(warned));
 }
 
-/// `pause_in_settings` pauses on every page by default (`all`); `true`
-/// keeps the Mixer and Stats pages running, as it did when it was the
-/// default, and `false` never pauses. Each is written back as read.
+/// `pause_in_settings` pauses on every page by default (`all`), and so
+/// does `true`, which every file saved before `all` holds: F2 writes
+/// each setting. `not_mixer_stats` keeps the Mixer and Stats pages
+/// running, as `true` did, and `false` never pauses. Each is read back
+/// as it was written.
 #[test]
-fn pause_in_settings_is_all_by_default_and_keeps_true_and_false() {
+fn pause_in_settings_is_all_by_default_and_for_true() {
     use crate::config::PauseInSettings;
     assert_eq!(Settings::default().pause_in_settings, PauseInSettings::All);
     for (value, pause) in [
         ("all", PauseInSettings::All),
         ("ALL", PauseInSettings::All),
-        ("true", PauseInSettings::NotMixerOrStats),
-        ("on", PauseInSettings::NotMixerOrStats),
+        ("true", PauseInSettings::All),
+        ("on", PauseInSettings::All),
+        ("not_mixer_stats", PauseInSettings::NotMixerOrStats),
         ("false", PauseInSettings::Never),
     ] {
         let text = format!("[emulator]\npause_in_settings={value}\n");
@@ -759,7 +762,7 @@ fn pause_in_settings_is_all_by_default_and_keeps_true_and_false() {
         assert_eq!(again.pause_in_settings, pause, "{value} written as {written:?}");
     }
     let invalid = parse("[emulator]\npause_in_settings=some\n", Path::new("/cfg"), None);
-    let warned = |w: &String| w.contains("invalid pause_in_settings") && w.contains("all");
+    let warned = |w: &String| w.contains("invalid pause_in_settings") && w.contains("not_mixer_stats");
     assert!(invalid.warnings.iter().any(warned));
 }
 

@@ -164,11 +164,12 @@ gamepad's Select and Start together for a second (`pad_menu_hold`) to
 open the settings window over the running program. The program pauses
 while it is open, on every page. On the Mixer page, the last seconds of
 each sound source play over again meanwhile, at the volumes you set, so
-you hear them change. Space on the Mixer and Stats pages runs the
-program behind the page, to hear it or measure it, and pauses it again;
-a line at the bottom of the window says while it runs. With
-`pause_in_settings=true` those two pages run it from the start, and
-with `false`, or in a LAN room, it never pauses. Ctrl+F12, Esc or the
+you hear them change. Space on the Mixer and Stats pages (a gamepad's
+Start, or the RetroPad's Y in RetroArch) runs the program behind the
+page, to hear it or measure it, and pauses it again; a line at the
+bottom of the window says while it runs. With
+`pause_in_settings=not_mixer_stats` those two pages run it from the
+start, and with `false`, or in a LAN room, it never pauses. Ctrl+F12, Esc or the
 pad's hold again closes it.
 
 With the gamepad, the D-pad or the left stick moves through the window,
@@ -2641,9 +2642,10 @@ order.
   machine. **Esc** skips the memory test. A booted disk image has no POST
   of rust-dos's.
 * `pause_in_settings` pauses the program while the settings window is
-  open: `all` (the default) on every page, `true` on all but the Mixer
-  and Stats pages, where it plays on, or `false`, to let it run on
-  behind the window. Space on the Mixer and Stats pages runs a paused
+  open: `all` (the default) or `true` on every page, `not_mixer_stats`
+  on all but the Mixer and Stats pages, where it plays on (what `true`
+  did before rust-dos had `all`), or `false`, to let it run on behind
+  the window. Space on the Mixer and Stats pages runs a paused
   program there, and pauses a running one. In a LAN room it always runs
   on.
 * `version_check` asks rust-dos.com at startup whether a newer version

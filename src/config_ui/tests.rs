@@ -1600,10 +1600,11 @@ fn the_machine_waits_on_every_page_and_space_runs_it_on_mixer_and_stats() {
     assert!(ui.pauses_machine(), "the window opening again starts paused");
 }
 
-/// `pause_in_settings=true`, the default before `all`: the Mixer and
-/// Stats pages run the program, and Space pauses it there.
+/// `pause_in_settings=not_mixer_stats`, as `true` was before `all`: the
+/// Mixer and Stats pages run the program, and Space, or a gamepad's
+/// button for it, pauses it there.
 #[test]
-fn the_machine_plays_on_the_mixer_and_stats_pages_with_true() {
+fn the_machine_plays_on_the_mixer_and_stats_pages_with_not_mixer_stats() {
     let mut host = FakeHost::new();
     let mut ui = ConfigUi::new();
     let pause_in_settings = PauseInSettings::NotMixerOrStats;
@@ -1618,6 +1619,8 @@ fn the_machine_plays_on_the_mixer_and_stats_pages_with_true() {
     assert!(ui.pauses_machine());
     ui.show_page(Page::Stats);
     assert!(!ui.pauses_machine(), "the Stats page shows it running");
+    ui.key(UiKey::RunGame, &mut host);
+    assert!(ui.pauses_machine(), "the pad's Space pauses it too");
 }
 
 #[test]

@@ -664,8 +664,9 @@ games without the notice.
 **On every page** (the default) pauses the program while this
 settings window is open. **Not on Mixer and Stats** lets it run on
 those two pages, to be heard and measured; **off** lets it run on behind
-the window. On the Mixer and Stats pages, **Space** runs a paused
-program, and pauses a running one. In a LAN room it always runs on,
+the window. On the Mixer and Stats pages, **Space** (a gamepad's
+Start, or the RetroPad's Y) runs a paused program, and pauses a running
+one. In a LAN room it always runs on,
 whatever this says, as the other players' games would wait for it.
 
 # Rewind {#rewind}

@@ -5,8 +5,8 @@ make it; up to **200%** makes quiet games louder.
 
 While the game waits behind this window, this page plays the last
 seconds of each sound source over again, at the volumes set here, so you
-hear a change at once. **Space** runs the game instead, and again
-pauses it.
+hear a change at once. **Space** (a gamepad's Start, or the RetroPad's
+Y) runs the game instead, and again pauses it.
 
 > **Ctrl+F8** turns all sound off and on while a game runs.
 > **Ctrl+Shift+F7** and **Ctrl+Shift+F8** turn this volume down and up

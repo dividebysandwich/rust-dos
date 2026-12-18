@@ -333,9 +333,10 @@
 # Say over the picture when the mouse is captured or let go: true (the
 # default) or false.
 #mouse_capture_messages=true
-# Pause the program while the settings window is open (but for the Mixer
-# and Stats pages; never in a LAN room): true (the default) or false.
-#pause_in_settings=true
+# Pause the program while the settings window is open (never in a LAN
+# room): all (the default) or true on every page, not_mixer_stats on all
+# but the Mixer and Stats pages, where Space pauses it, or false.
+#pause_in_settings=all
 # Ask rust-dos.com at startup whether a newer version is out, and say so
 # over the picture and under the box above the first prompt: true (the
 # default), false, or never (off, and left out of the settings window,
