@@ -1456,6 +1456,7 @@ fn from_windows_98(file: &str) -> bool {
         super::wininet::DLL.name,
         super::shfolder::DLL.name,
         super::msxml::DLL.name,
+        super::shdocvw::DLL.name,
     ]
     .contains(&file)
 }

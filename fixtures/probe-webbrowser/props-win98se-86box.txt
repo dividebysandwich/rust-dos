@@ -1,0 +1,656 @@
+11 DllGetVersion(cbSize=20) hr=0x00000000 dwords: 00000014 00000005 00000000 00000A36 00000001 CCCCCCCC CCCCCCCC CCCCCCCC
+11 DllGetVersion(cbSize=24) hr=0x80070057 dwords: 00000018 CCCCCCCC CCCCCCCC CCCCCCCC CCCCCCCC CCCCCCCC CCCCCCCC CCCCCCCC
+11 DllGetVersion(cbSize=32) hr=0x80070057 dwords: 00000020 CCCCCCCC CCCCCCCC CCCCCCCC CCCCCCCC CCCCCCCC CCCCCCCC CCCCCCCC
+11 DllGetVersion(cbSize=16) hr=0x80070057 dwords: 00000010 CCCCCCCC CCCCCCCC CCCCCCCC CCCCCCCC CCCCCCCC CCCCCCCC CCCCCCCC
+14 [HKCR\CLSID\{8856F961-340A-11D0-A96B-00C04FD705A2}]
+14   "@" type=1 len=22 "Microsoft Web Browser"
+14 [HKCR\CLSID\{8856F961-340A-11D0-A96B-00C04FD705A2}\Control]
+14   "@" type=1 len=1 ""
+14 [HKCR\CLSID\{8856F961-340A-11D0-A96B-00C04FD705A2}\InProcServer32]
+14   "@" type=1 len=30 "C:\WINDOWS\SYSTEM\SHDOCVW.DLL"
+14   "ThreadingModel" type=1 len=10 "Apartment"
+14 [HKCR\CLSID\{8856F961-340A-11D0-A96B-00C04FD705A2}\MiscStatus]
+14   "@" type=1 len=2 "0"
+14 [HKCR\CLSID\{8856F961-340A-11D0-A96B-00C04FD705A2}\MiscStatus\1]
+14   "@" type=1 len=7 "131473"
+14 [HKCR\CLSID\{8856F961-340A-11D0-A96B-00C04FD705A2}\ProgID]
+14   "@" type=1 len=17 "Shell.Explorer.2"
+14 [HKCR\CLSID\{8856F961-340A-11D0-A96B-00C04FD705A2}\ToolboxBitmap32]
+14   "@" type=1 len=35 "C:\WINDOWS\SYSTEM\SHDOCVW.DLL, 257"
+14 [HKCR\CLSID\{8856F961-340A-11D0-A96B-00C04FD705A2}\TypeLib]
+14   "@" type=1 len=39 "{EAB22AC0-30C1-11CF-A7EB-0000C05BAE0B}"
+14 [HKCR\CLSID\{8856F961-340A-11D0-A96B-00C04FD705A2}\Version]
+14   "@" type=1 len=4 "1.1"
+14 [HKCR\CLSID\{8856F961-340A-11D0-A96B-00C04FD705A2}\VersionIndependentProgID]
+14   "@" type=1 len=15 "Shell.Explorer"
+14 [HKCR\CLSID\{EAB22AC3-30C1-11CF-A7EB-0000C05BAE0B}]
+14   "@" type=1 len=32 "Microsoft Web Browser Version 1"
+14 [HKCR\CLSID\{EAB22AC3-30C1-11CF-A7EB-0000C05BAE0B}\InProcServer32]
+14   "@" type=1 len=30 "C:\WINDOWS\SYSTEM\SHDOCVW.DLL"
+14   "ThreadingModel" type=1 len=10 "Apartment"
+14 [HKCR\CLSID\{EAB22AC3-30C1-11CF-A7EB-0000C05BAE0B}\MiscStatus]
+14   "@" type=1 len=2 "0"
+14 [HKCR\CLSID\{EAB22AC3-30C1-11CF-A7EB-0000C05BAE0B}\MiscStatus\1]
+14   "@" type=1 len=7 "131473"
+14 [HKCR\CLSID\{EAB22AC3-30C1-11CF-A7EB-0000C05BAE0B}\ProgID]
+14   "@" type=1 len=17 "Shell.Explorer.1"
+14 [HKCR\CLSID\{EAB22AC3-30C1-11CF-A7EB-0000C05BAE0B}\ToolboxBitmap32]
+14   "@" type=1 len=35 "C:\WINDOWS\SYSTEM\SHDOCVW.DLL, 257"
+14 [HKCR\CLSID\{EAB22AC3-30C1-11CF-A7EB-0000C05BAE0B}\TypeLib]
+14   "@" type=1 len=39 "{EAB22AC0-30C1-11CF-A7EB-0000C05BAE0B}"
+14 [HKCR\CLSID\{EAB22AC3-30C1-11CF-A7EB-0000C05BAE0B}\Version]
+14   "@" type=1 len=4 "1.1"
+14 [HKCR\CLSID\{EAB22AC3-30C1-11CF-A7EB-0000C05BAE0B}\VersionIndependentProgID]
+14   "@" type=1 len=15 "Shell.Explorer"
+14 [HKCR\Shell.Explorer]
+14   "@" type=1 len=22 "Microsoft Web Browser"
+14 [HKCR\Shell.Explorer\CLSID]
+14   "@" type=1 len=39 "{8856F961-340A-11D0-A96B-00C04FD705A2}"
+14 [HKCR\Shell.Explorer\CurVer]
+14   "@" type=1 len=17 "Shell.Explorer.2"
+14 [HKCR\Shell.Explorer.1]
+14   "@" type=1 len=22 "Microsoft Web Browser"
+14 [HKCR\Shell.Explorer.1\CLSID]
+14   "@" type=1 len=39 "{EAB22AC3-30C1-11CF-A7EB-0000C05BAE0B}"
+14 [HKCR\Shell.Explorer.2]
+14   "@" type=1 len=22 "Microsoft Web Browser"
+14 [HKCR\Shell.Explorer.2\CLSID]
+14   "@" type=1 len=39 "{8856F961-340A-11D0-A96B-00C04FD705A2}"
+10 bare get_Name hr=0x00000000 "Microsoft Web Browser Control"
+10 bare get_Type hr=0x80004005 bstr(NULL)
+10 bare get_Left hr=0x00000000 0
+10 bare get_Top hr=0x00000000 0
+10 bare get_Width hr=0x00000000 0
+10 bare get_Height hr=0x00000000 0
+10 bare get_LocationName hr=0x00000001 ""
+10 bare get_LocationURL hr=0x00000001 ""
+10 bare get_Busy hr=0x80004005 unwritten
+10 bare get_Container hr=0x00000000 disp(NULL)
+10 bare get_Parent hr=0x00000000 disp(NULL)
+10 bare get_Application hr=0x00000000 disp(self)
+10 bare get_Document hr=0x00000000 disp(NULL)
+10 bare get_TopLevelContainer hr=0x00000000 0
+10 bare get_ReadyState hr=0x00000000 0
+10 bare get_Offline hr=0x00000000 0
+10 bare get_Silent hr=0x00000000 0
+10 bare get_RegisterAsBrowser hr=0x00000000 0
+10 bare get_RegisterAsDropTarget hr=0x80004005 unwritten
+10 bare get_TheaterMode hr=0x00000000 0
+10 bare get_AddressBar hr=0x00000000 -1
+10 bare get_Resizable hr=0x80004001 unwritten
+10 bare get_Visible hr=0x00000000 -1
+10 bare get_StatusBar hr=0x00000000 -1
+10 bare get_StatusText hr=0x80004005 bstr(NULL)
+10 bare get_ToolBar hr=0x00000000 -1
+10 bare get_MenuBar hr=0x00000000 -1
+10 bare get_FullScreen hr=0x00000000 0
+10 bare get_FullName hr=0x00000000 "C:\u005CWBPROPS\u005CWBPROPS.EXE"
+10 bare get_Path hr=0x00000000 "C:\u005CWBPROPS\u005C"
+10 bare get_HWND hr=0x80004005 0
+11 QI {B722BCCB-4E68-101B-A2BC-00AA00404770} IOleCommandTarget -> 0x00000000
+11 QI {6D5140C1-7436-11CE-8034-00AA006009FA} IServiceProvider -> 0x00000000
+11 QI {FC4801A3-2BA9-11CF-A229-00AA003D7352} IObjectWithSite -> 0x80004002
+11 QI {0000010E-0000-0000-C000-000000000046} IDataObject -> 0x00000000
+11 QI {00000114-0000-0000-C000-000000000046} IOleWindow -> 0x00000000
+11 QI {1C2056CC-5EF4-101B-8BC8-00AA003E3B29} IOleInPlaceObjectWindowless -> 0x80004002
+11 QI {0000010D-0000-0000-C000-000000000046} IViewObject -> 0x00000000
+11 QI {3AF24292-0C96-11CE-A0CF-00AA00600AB8} IViewObjectEx -> 0x80004002
+11 QI {CF51ED10-62FE-11CF-BF86-00A0C9034836} IQuickActivate -> 0x80004002
+11 QI {00000109-0000-0000-C000-000000000046} IPersistStream -> 0x00000000
+11 QI {91A565C1-E38F-11D0-94BF-00A0C9055CBF} IPersistHistory -> 0x00000000
+11 QI {332C4425-26CB-11D0-B483-00C04FD90119} IHTMLDocument2 -> 0x80004002
+11 QI {B196B283-BAB4-101A-B69C-00AA00341D07} IProvideClassInfo -> 0x00000000
+11 QI {0000010B-0000-0000-C000-000000000046} -> 0x80004002
+11 QI {B722BCC5-4E68-101B-A2BC-00AA00404770} IOleDocument -> 0x80004002
+11 QI {0000011B-0000-0000-C000-000000000046} IOleContainer -> 0x80004002
+11 QI {00000019-0000-0000-C000-000000000046} -> 0x00000000
+11 QI {00000126-0000-0000-C000-000000000046} -> 0x80004002
+11 QI {0000011E-0000-0000-C000-000000000046} -> 0x80004002
+11 QI {B196B28B-BAB4-101A-B69C-00AA00341D07} -> 0x80004002
+11 QI {376BD3AA-3845-101B-84ED-08002B2EC713} -> 0x80004002
+11 QI {55980BA0-35AA-11CF-B671-00AA004CD6D8} -> 0x80004002
+11 QI {B722BCC6-4E68-101B-A2BC-00AA00404770} IOleDocumentView -> 0x80004002
+11 QI {CB5BDC81-93C1-11CF-8F20-00805F2CD064} -> 0x00000000
+11 QI {DF0B3D60-548F-101B-8E65-08002B2BD119} -> 0x80004002
+11 GetTypeInfoCount hr=0x00000000 1
+11 GetTypeInfo(0) hr=0x00000000 obj
+11 GetTypeInfo(0): GetTypeAttr hr=0x00000000 guid={D30C1661-CDAF-11D0-8A3E-00C04FC9E26E} typekind=3 cFuncs=19 cVars=0 cImplTypes=1 flags=0x1150
+11 GetTypeInfo(0): GetDocumentation hr=0x00000000 name "IWebBrowser2"
+11 GetTypeInfo(0): GetContainingTypeLib hr=0x00000000 index=4 lib={EAB22AC0-30C1-11CF-A7EB-0000C05BAE0B} version=1.1
+11 GetTypeInfo(1) hr=0x8002802B
+11 GetClassInfo hr=0x00000000
+11 GetClassInfo: GetTypeAttr hr=0x00000000 guid={8856F961-340A-11D0-A96B-00C04FD705A2} typekind=5 cFuncs=0 cVars=0 cImplTypes=4 flags=0x22
+11 GetClassInfo: GetDocumentation hr=0x00000000 name "WebBrowser"
+11 GetClassInfo: GetContainingTypeLib hr=0x00000000 index=11 lib={EAB22AC0-30C1-11CF-A7EB-0000C05BAE0B} version=1.1
+11 GetGUID(0) hr=0x80004005 {00000000-0000-0000-0000-000000000000}
+11 GetGUID(1) hr=0x00000000 {34A715A0-6587-11D0-924A-0020AFC7AC4D}
+11 GetGUID(2) hr=0x80004005 {00000000-0000-0000-0000-000000000000}
+11 EnumConnectionPoints hr=0x00000000
+11   point 0 GetConnectionInterface hr=0x00000000 {34A715A0-6587-11D0-924A-0020AFC7AC4D} DWebBrowserEvents2
+11   point 1 GetConnectionInterface hr=0x00000000 {EAB22AC2-30C1-11CF-A7EB-0000C05BAE0B} DWebBrowserEvents
+11   point 2 GetConnectionInterface hr=0x00000000 {9BFBBC02-EFF1-101A-84ED-00AA00341D07} IPropertyNotifySink
+11   3 points
+11 GetUserType(1) hr=0x00000000 "Microsoft Web Browser"
+11 GetUserType(2) hr=0x00000000 "Microsoft Web Browser"
+11 GetUserType(3) hr=0x00000000 "Microsoft Web Browser"
+11 bare IViewObject::Draw hr=0x80040007; 0 of 300 sampled pixels changed; pixel(5,5)=0xFF00FF pixel(100,75)=0xFF00FF
+11 persistence case s1, in a child process:
+watchdog: dialog class="#32770" title="Wbprops" process=other controls=7; closing it
+11   s1: a control with no site, after InitNew
+11   s1 InitNew hr=0x00000000
+11   s1 second InitNew hr=0x00000000
+11   s1 GetSizeMax hr=0x00000000 low=8224 high=0
+11   s1 IsDirty hr=0x00000001
+11   s1 CreateStreamOnHGlobal hr=0x00000000; calling Save(fClearDirty=TRUE)
+11   s1 Save returned hr=0x00000000
+11   watchdog: dialog class="#32770" title="Wbprops" process=other controls=7; closing it
+11   watchdog: deadline of 25000 ms passed; ending the run
+11   done
+11   child s1: wait=0 exit code=0x00000003 (0 when it ended normally)
+11 persistence case s2, in a child process:
+11   s2: a control with no site, no InitNew
+11   s2 GetSizeMax hr=0x00000000 low=8224 high=0
+11   s2 IsDirty hr=0x00000001
+11   s2 CreateStreamOnHGlobal hr=0x00000000; calling Save(fClearDirty=TRUE)
+11   s2 Save returned hr=0x00000000
+11   watchdog: dialog class="#32770" title="Wbprops" process=other controls=7; closing it
+11   watchdog: deadline of 25000 ms passed; ending the run
+11   done
+11   child s2: wait=0 exit code=0x00000003 (0 when it ended normally)
+11 persistence case s3, in a child process:
+11   CoCreateInstance(WebBrowser, IWebBrowser2) hr=0x00000000
+11   SetClientSite hr=0x00000000
+11   DoVerb(INPLACEACTIVATE) hr=0x00000000
+11   s3: an activated control, before any navigation
+11   s3 GetSizeMax hr=0x00000000 low=8224 high=0
+11   s3 IsDirty hr=0x00000001
+11   s3 CreateStreamOnHGlobal hr=0x00000000; calling Save(fClearDirty=TRUE)
+11   s3 Save returned hr=0x00000000
+11   watchdog: dialog class="#32770" title="Wbprops" process=other controls=7; closing it
+11   watchdog: deadline of 25000 ms passed; ending the run
+11   done
+11   child s3: wait=0 exit code=0x00000003 (0 when it ended normally)
+11 persistence case s4, in a child process:
+11   CoCreateInstance(WebBrowser, IWebBrowser2) hr=0x00000000
+11   SetClientSite hr=0x00000000
+11   DoVerb(INPLACEACTIVATE) hr=0x00000000
+11   s4: an activated control after a navigation
+11   === s4 navigation: Navigate "C:\u005CWBPROPS\u005Cplain.htm"
+11   watchdog: dialog class="#32770" title="Wbprops" process=other controls=7; closing it
+11   Navigate returned hr=0x00000000
+11   before pump: RS hr=0x00000000 1 Busy hr=0x00000000 0 URL hr=0x00000001 "" Name hr=0x00000001 ""
+11   -- pump
+11   -- no DocumentComplete(self) within 8000 ms
+11   -- pump end
+11   after: RS hr=0x00000000 4 Busy hr=0x00000000 0 URL hr=0x00000000 "file:///C:/WBPROPS/plain.htm" Name hr=0x00000000 "plain"
+11   s4 GetSizeMax hr=0x00000000 low=8224 high=0
+11   s4 IsDirty hr=0x00000000
+11   s4 CreateStreamOnHGlobal hr=0x00000000; calling Save(fClearDirty=TRUE)
+11   s4 Save returned hr=0x00000000
+11   watchdog: deadline of 25000 ms passed; ending the run
+11   done
+11   child s4: wait=0 exit code=0x00000003 (0 when it ended normally)
+11 persistence case b1, in a child process:
+11   b1: IPersistPropertyBag::Load on a control with no site:
+11   11 bag Read "Height" vt asked=0x0013 errlog=NULL -> E_INVALIDARG
+11   11 bag Read "Width" vt asked=0x0013 errlog=NULL -> E_INVALIDARG
+11   11 bag Read "ViewMode" vt asked=0x0013 errlog=NULL -> E_INVALIDARG
+11   11 bag Read "Offline" vt asked=0x0013 errlog=NULL -> E_INVALIDARG
+11   11 bag Read "Silent" vt asked=0x0013 errlog=NULL -> E_INVALIDARG
+11   11 bag Read "RegisterAsBrowser" vt asked=0x0013 errlog=NULL -> E_INVALIDARG
+11   11 bag Read "RegisterAsDropTarget" vt asked=0x0013 errlog=NULL -> E_INVALIDARG
+11   11 bag Read "ExtentX" vt asked=0x0013 errlog=NULL -> E_INVALIDARG
+11   11 bag Read "AutoArrange" vt asked=0x000B errlog=NULL -> E_INVALIDARG
+11   11 bag Read "NoClientEdge" vt asked=0x000B errlog=NULL -> E_INVALIDARG
+11   11 bag Read "AlignLeft" vt asked=0x000B errlog=NULL -> E_INVALIDARG
+11   11 bag Read "ViewID" vt asked=0x0008 errlog=NULL -> E_INVALIDARG
+11   b1: Load hr=0x00000000
+11   b1: Save(fClearDirty=TRUE, fSaveAll=TRUE):
+11   11 bag Write "ExtentX" vt=0x0003 7938
+11   11 bag Write "ExtentY" vt=0x0003 3969
+11   11 bag Write "ViewMode" vt=0x0003 1
+11   11 bag Write "Offline" vt=0x0003 0
+11   11 bag Write "Silent" vt=0x0003 0
+11   11 bag Write "RegisterAsBrowser" vt=0x0003 0
+11   11 bag Write "RegisterAsDropTarget" vt=0x0003 0
+11   11 bag Write "AutoArrange" vt=0x000B bool(1)
+11   11 bag Write "NoClientEdge" vt=0x000B bool(1)
+11   11 bag Write "AlignLeft" vt=0x000B bool(0)
+11   11 bag Write "Location" vt=0x0008 ""
+11   b1: Save hr=0x00000000
+11   done
+11   child b1: wait=0 exit code=0x00000000 (0 when it ended normally)
+11 persistence case b2, in a child process:
+11   b2: IPersistPropertyBag::InitNew on a control with no site hr=0x00000000
+11   b2: Save(fClearDirty=TRUE, fSaveAll=FALSE):
+11   11 bag Write "ExtentX" vt=0x0003 7938
+11   11 bag Write "ExtentY" vt=0x0003 3969
+11   11 bag Write "ViewMode" vt=0x0003 1
+11   11 bag Write "Offline" vt=0x0003 0
+11   11 bag Write "Silent" vt=0x0003 0
+11   11 bag Write "RegisterAsBrowser" vt=0x0003 0
+11   11 bag Write "RegisterAsDropTarget" vt=0x0003 0
+11   11 bag Write "AutoArrange" vt=0x000B bool(1)
+11   11 bag Write "NoClientEdge" vt=0x000B bool(1)
+11   11 bag Write "AlignLeft" vt=0x000B bool(0)
+11   11 bag Write "Location" vt=0x0008 ""
+11   b2: Save hr=0x00000000
+11   done
+11   child b2: wait=0 exit code=0x00000000 (0 when it ended normally)
+11 persistence case b3, in a child process:
+11   CoCreateInstance(WebBrowser, IWebBrowser2) hr=0x00000000
+11   SetClientSite hr=0x00000000
+11   DoVerb(INPLACEACTIVATE) hr=0x00000000
+11   b3: Save(fClearDirty=TRUE, fSaveAll=TRUE) on an activated control:
+11   11 bag Write "ExtentX" vt=0x0003 7938
+11   11 bag Write "ExtentY" vt=0x0003 3969
+11   11 bag Write "ViewMode" vt=0x0003 0
+11   11 bag Write "Offline" vt=0x0003 0
+11   11 bag Write "Silent" vt=0x0003 0
+11   11 bag Write "RegisterAsBrowser" vt=0x0003 0
+11   11 bag Write "RegisterAsDropTarget" vt=0x0003 1
+11   11 bag Write "AutoArrange" vt=0x000B bool(0)
+11   11 bag Write "NoClientEdge" vt=0x000B bool(0)
+11   11 bag Write "AlignLeft" vt=0x000B bool(0)
+11   11 bag Write "ViewID" vt=0x0008 "{0057D0E0-3573-11CF-AE69-08002B2E1262}\u0000"
+11   11 bag Write "Location" vt=0x0008 ""
+11   b3: Save hr=0x00000000
+11   done
+11   child b3: wait=0 exit code=0x00000000 (0 when it ended normally)
+CoCreateInstance(WebBrowser, IWebBrowser2) hr=0x00000000
+SetClientSite hr=0x00000000
+DoVerb(INPLACEACTIVATE) hr=0x00000000
+advise E2: hr=0x00000000 cookie=1
+10 activated, before navigation get_Name hr=0x00000000 "Microsoft Web Browser Control"
+10 activated, before navigation get_Type hr=0x80004005 bstr(NULL)
+10 activated, before navigation get_Left hr=0x00000000 0
+10 activated, before navigation get_Top hr=0x00000000 0
+10 activated, before navigation get_Width hr=0x00000000 632
+10 activated, before navigation get_Height hr=0x00000000 453
+10 activated, before navigation get_LocationName hr=0x00000001 ""
+10 activated, before navigation get_LocationURL hr=0x00000001 ""
+10 activated, before navigation get_Busy hr=0x00000000 0
+10 activated, before navigation get_Container hr=0x00000000 disp(NULL)
+10 activated, before navigation get_Parent hr=0x00000000 disp(NULL)
+10 activated, before navigation get_Application hr=0x00000000 disp(self)
+10 activated, before navigation get_Document hr=0x00000000 disp(NULL)
+10 activated, before navigation get_TopLevelContainer hr=0x00000000 0
+10 activated, before navigation get_ReadyState hr=0x00000000 0
+10 activated, before navigation get_Offline hr=0x00000000 0
+10 activated, before navigation get_Silent hr=0x00000000 0
+10 activated, before navigation get_RegisterAsBrowser hr=0x00000000 0
+10 activated, before navigation get_RegisterAsDropTarget hr=0x00000000 -1
+10 activated, before navigation get_TheaterMode hr=0x00000000 0
+10 activated, before navigation get_AddressBar hr=0x00000000 -1
+10 activated, before navigation get_Resizable hr=0x80004001 unwritten
+10 activated, before navigation get_Visible hr=0x00000000 -1
+10 activated, before navigation get_StatusBar hr=0x00000000 -1
+10 activated, before navigation get_StatusText hr=0x80004005 bstr(NULL)
+10 activated, before navigation get_ToolBar hr=0x00000000 -1
+10 activated, before navigation get_MenuBar hr=0x00000000 -1
+10 activated, before navigation get_FullScreen hr=0x00000000 0
+10 activated, before navigation get_FullName hr=0x00000000 "C:\u005CWBPROPS\u005CWBPROPS.EXE"
+10 activated, before navigation get_Path hr=0x00000000 "C:\u005CWBPROPS\u005C"
+10 activated, before navigation get_HWND hr=0x80004005 0
+11 activated, before navigation IViewObject::Draw hr=0x00000000; 0 of 300 sampled pixels changed; pixel(5,5)=0xFF00FF pixel(100,75)=0xFF00FF
+=== 10 navigation: Navigate "C:\u005CWBPROPS\u005Cplain.htm"
+E2 {sync} 112 PropertyChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "{265b75c1-4158-11d0-90f6-00c04fd497ea}"
+E2 {sync} 250 BeforeNavigate2 flags=1 cArgs=7 named=0: [0]vt=0x0009 disp(self) [1]vt=0x400C -> vt=0x0008 "C:\u005CWBPROPS\u005Cplain.htm" [2]vt=0x400C -> vt=0x0003 0 [3]vt=0x400C -> vt=0x0008 bstr(NULL) [4]vt=0x400C -> vt=0x400C -> vt=0x0000 empty [5]vt=0x400C -> vt=0x0008 bstr(NULL) [6]vt=0x400B -> bool(0)
+E2 {sync} 106 DownloadBegin flags=1 cArgs=0 named=0:
+E2 {sync} 112 PropertyChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "{D0FCA420-D3F5-11CF-B211-00AA004AE837}"
+E2 {sync} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "Web site found. Waiting for reply..."
+E2 {sync} 108 ProgressChange flags=1 cArgs=2 named=0: [0]vt=0x0003 0 [1]vt=0x0003 10000
+E2 {sync} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "Start downloading from site: file://C:\u005CWBPROPS\u005Cplain.htm"
+E2 {sync} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "Downloading from site: file://C:\u005CWBPROPS\u005Cplain.htm"
+E2 {sync} 104 DownloadComplete flags=1 cArgs=0 named=0:
+E2 {sync} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 ""
+E2 {sync} 112 PropertyChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "{265b75c0-4158-11d0-90f6-00c04fd497ea}"
+E2 {sync} 112 PropertyChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "{265b75c1-4158-11d0-90f6-00c04fd497ea}"
+E2 {sync} 112 PropertyChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "{118D6040-8494-11d2-BBFE-0060977B464C}"
+E2 {sync} 112 PropertyChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "{04AED800-8494-11d2-BBFE-0060977B464C}"
+E2 {sync} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 ""
+E2 {sync} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 2 [1]vt=0x000B bool(0)
+E2 {sync} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 1 [1]vt=0x000B bool(0)
+Navigate returned hr=0x00000000
+before pump: RS hr=0x00000000 1 Busy hr=0x00000000 0 URL hr=0x00000001 "" Name hr=0x00000001 ""
+-- pump
+E2 {msg} 106 DownloadBegin flags=1 cArgs=0 named=0:
+E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 2 [1]vt=0x000B bool(0)
+E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 1 [1]vt=0x000B bool(0)
+E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 ""
+E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "Opening page file://C:\u005CWBPROPS\u005Cplain.htm..."
+E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 2 [1]vt=0x000B bool(0)
+E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 1 [1]vt=0x000B bool(0)
+E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 -1 [1]vt=0x000B bool(0)
+E2 {msg} 113 TitleChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "plain"
+E2 {msg} 252 NavigateComplete2 flags=1 cArgs=2 named=0: [0]vt=0x0009 disp(self) [1]vt=0x400C -> vt=0x0008 "C:\u005CWBPROPS\u005Cplain.htm"
+  at event: RS hr=0x00000000 1 Busy hr=0x00000000 -1 URL hr=0x00000000 "file:///C:/WBPROPS/plain.htm" Name hr=0x00000000 "plain"
+E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "Done"
+E2 {msg} 108 ProgressChange flags=1 cArgs=2 named=0: [0]vt=0x0003 10000 [1]vt=0x0003 10000
+E2 {msg} 108 ProgressChange flags=1 cArgs=2 named=0: [0]vt=0x0003 -1 [1]vt=0x0003 10000
+E2 {msg} 104 DownloadComplete flags=1 cArgs=0 named=0:
+E2 {msg} 113 TitleChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "Plain Title"
+E2 {msg} 259 DocumentComplete flags=1 cArgs=2 named=0: [0]vt=0x0009 disp(self) [1]vt=0x400C -> vt=0x0008 "C:\u005CWBPROPS\u005Cplain.htm"
+  at event: RS hr=0x00000000 4 Busy hr=0x00000000 0 URL hr=0x00000000 "file:///C:/WBPROPS/plain.htm" Name hr=0x00000000 "plain"
+E2 {msg} 108 ProgressChange flags=1 cArgs=2 named=0: [0]vt=0x0003 10000 [1]vt=0x0003 10000
+E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 -1 [1]vt=0x000B bool(0)
+-- DocumentComplete(self) seen; settling
+E2 {msg} 108 ProgressChange flags=1 cArgs=2 named=0: [0]vt=0x0003 0 [1]vt=0x0003 0
+-- pump end
+after: RS hr=0x00000000 4 Busy hr=0x00000000 0 URL hr=0x00000000 "file:///C:/WBPROPS/plain.htm" Name hr=0x00000000 "plain"
+10 after navigation get_Name hr=0x00000000 "Microsoft Web Browser Control"
+10 after navigation get_Type hr=0x00000000 "Microsoft HTML Document 5.0"
+10 after navigation get_Left hr=0x00000000 0
+10 after navigation get_Top hr=0x00000000 0
+10 after navigation get_Width hr=0x00000000 632
+10 after navigation get_Height hr=0x00000000 453
+10 after navigation get_LocationName hr=0x00000000 "plain"
+10 after navigation get_LocationURL hr=0x00000000 "file:///C:/WBPROPS/plain.htm"
+10 after navigation get_Busy hr=0x00000000 0
+10 after navigation get_Container hr=0x00000000 disp(NULL)
+10 after navigation get_Parent hr=0x00000000 disp(NULL)
+10 after navigation get_Application hr=0x00000000 disp(self)
+10 after navigation get_Document hr=0x00000000 disp(other)
+10 after navigation get_TopLevelContainer hr=0x00000000 0
+10 after navigation get_ReadyState hr=0x00000000 4
+10 after navigation get_Offline hr=0x00000000 0
+10 after navigation get_Silent hr=0x00000000 0
+10 after navigation get_RegisterAsBrowser hr=0x00000000 0
+10 after navigation get_RegisterAsDropTarget hr=0x00000000 -1
+10 after navigation get_TheaterMode hr=0x00000000 0
+10 after navigation get_AddressBar hr=0x00000000 -1
+10 after navigation get_Resizable hr=0x80004001 unwritten
+10 after navigation get_Visible hr=0x00000000 -1
+10 after navigation get_StatusBar hr=0x00000000 -1
+10 after navigation get_StatusText hr=0x80004005 bstr(NULL)
+10 after navigation get_ToolBar hr=0x00000000 -1
+10 after navigation get_MenuBar hr=0x00000000 -1
+10 after navigation get_FullScreen hr=0x00000000 0
+10 after navigation get_FullName hr=0x00000000 "C:\u005CWBPROPS\u005CWBPROPS.EXE"
+10 after navigation get_Path hr=0x00000000 "C:\u005CWBPROPS\u005C"
+10 after navigation get_HWND hr=0x80004005 0
+11 after navigation IViewObject::Draw hr=0x00000000; 300 of 300 sampled pixels changed; pixel(5,5)=0xFFFFFF pixel(100,75)=0xFFFFFF
+11 QI {B722BCCB-4E68-101B-A2BC-00AA00404770} IOleCommandTarget -> 0x00000000
+11 QI {6D5140C1-7436-11CE-8034-00AA006009FA} IServiceProvider -> 0x00000000
+11 QI {FC4801A3-2BA9-11CF-A229-00AA003D7352} IObjectWithSite -> 0x80004002
+11 QI {0000010E-0000-0000-C000-000000000046} IDataObject -> 0x00000000
+11 QI {00000114-0000-0000-C000-000000000046} IOleWindow -> 0x00000000
+11 QI {1C2056CC-5EF4-101B-8BC8-00AA003E3B29} IOleInPlaceObjectWindowless -> 0x80004002
+11 QI {0000010D-0000-0000-C000-000000000046} IViewObject -> 0x00000000
+11 QI {3AF24292-0C96-11CE-A0CF-00AA00600AB8} IViewObjectEx -> 0x80004002
+11 QI {CF51ED10-62FE-11CF-BF86-00A0C9034836} IQuickActivate -> 0x80004002
+11 QI {00000109-0000-0000-C000-000000000046} IPersistStream -> 0x00000000
+11 QI {91A565C1-E38F-11D0-94BF-00A0C9055CBF} IPersistHistory -> 0x00000000
+11 QI {332C4425-26CB-11D0-B483-00C04FD90119} IHTMLDocument2 -> 0x80004002
+11 QI {B196B283-BAB4-101A-B69C-00AA00341D07} IProvideClassInfo -> 0x00000000
+11 QI {0000010B-0000-0000-C000-000000000046} -> 0x80004002
+11 QI {B722BCC5-4E68-101B-A2BC-00AA00404770} IOleDocument -> 0x80004002
+11 QI {0000011B-0000-0000-C000-000000000046} IOleContainer -> 0x80004002
+11 QI {00000019-0000-0000-C000-000000000046} -> 0x00000000
+11 QI {00000126-0000-0000-C000-000000000046} -> 0x80004002
+11 QI {0000011E-0000-0000-C000-000000000046} -> 0x80004002
+11 QI {B196B28B-BAB4-101A-B69C-00AA00341D07} -> 0x80004002
+11 QI {376BD3AA-3845-101B-84ED-08002B2EC713} -> 0x80004002
+11 QI {55980BA0-35AA-11CF-B671-00AA004CD6D8} -> 0x80004002
+11 QI {B722BCC6-4E68-101B-A2BC-00AA00404770} IOleDocumentView -> 0x80004002
+11 QI {CB5BDC81-93C1-11CF-8F20-00805F2CD064} -> 0x00000000
+11 QI {DF0B3D60-548F-101B-8E65-08002B2BD119} -> 0x80004002
+11 GetTypeInfoCount hr=0x00000000 1
+11 GetTypeInfo(0) hr=0x00000000 obj
+11 GetTypeInfo(0): GetTypeAttr hr=0x00000000 guid={D30C1661-CDAF-11D0-8A3E-00C04FC9E26E} typekind=3 cFuncs=19 cVars=0 cImplTypes=1 flags=0x1150
+11 GetTypeInfo(0): GetDocumentation hr=0x00000000 name "IWebBrowser2"
+11 GetTypeInfo(0): GetContainingTypeLib hr=0x00000000 index=4 lib={EAB22AC0-30C1-11CF-A7EB-0000C05BAE0B} version=1.1
+11 GetTypeInfo(1) hr=0x8002802B
+11 GetClassInfo hr=0x00000000
+11 GetClassInfo: GetTypeAttr hr=0x00000000 guid={8856F961-340A-11D0-A96B-00C04FD705A2} typekind=5 cFuncs=0 cVars=0 cImplTypes=4 flags=0x22
+11 GetClassInfo: GetDocumentation hr=0x00000000 name "WebBrowser"
+11 GetClassInfo: GetContainingTypeLib hr=0x00000000 index=11 lib={EAB22AC0-30C1-11CF-A7EB-0000C05BAE0B} version=1.1
+11 GetGUID(0) hr=0x80004005 {00000000-0000-0000-0000-000000000000}
+11 GetGUID(1) hr=0x00000000 {34A715A0-6587-11D0-924A-0020AFC7AC4D}
+11 GetGUID(2) hr=0x80004005 {00000000-0000-0000-0000-000000000000}
+11 EnumConnectionPoints hr=0x00000000
+11   point 0 GetConnectionInterface hr=0x00000000 {34A715A0-6587-11D0-924A-0020AFC7AC4D} DWebBrowserEvents2
+11   point 1 GetConnectionInterface hr=0x00000000 {EAB22AC2-30C1-11CF-A7EB-0000C05BAE0B} DWebBrowserEvents
+11   point 2 GetConnectionInterface hr=0x00000000 {9BFBBC02-EFF1-101A-84ED-00AA00341D07} IPropertyNotifySink
+11   3 points
+11 GetUserType(1) hr=0x00000000 "Microsoft Web Browser"
+11 GetUserType(2) hr=0x00000000 "Microsoft Web Browser"
+11 GetUserType(3) hr=0x00000000 "Microsoft Web Browser"
+10 Invoke GET "Name" dispid=0 hr=0x00000000 result vt=0x0008 "Microsoft Web Browser Control"
+10 Invoke GET "Type" dispid=205 hr=0x00000000 result vt=0x0008 "Microsoft HTML Document 5.0"
+10 Invoke GET "Left" dispid=206 hr=0x00000000 result vt=0x0003 0
+10 Invoke GET "Top" dispid=207 hr=0x00000000 result vt=0x0003 0
+10 Invoke GET "Width" dispid=208 hr=0x00000000 result vt=0x0003 632
+10 Invoke GET "Height" dispid=209 hr=0x00000000 result vt=0x0003 453
+10 Invoke GET "LocationName" dispid=210 hr=0x00000000 result vt=0x0008 "plain"
+10 Invoke GET "LocationURL" dispid=211 hr=0x00000000 result vt=0x0008 "file:///C:/WBPROPS/plain.htm"
+10 Invoke GET "Busy" dispid=212 hr=0x00000000 result vt=0x000B bool(0)
+10 Invoke GET "Container" dispid=202 hr=0x00000000 result vt=0x0009 disp(NULL)
+10 Invoke GET "Parent" dispid=201 hr=0x00000000 result vt=0x0009 disp(NULL)
+10 Invoke GET "Application" dispid=200 hr=0x00000000 result vt=0x0009 disp(self)
+10 Invoke GET "Document" dispid=203 hr=0x00000000 result vt=0x0009 disp(other)
+10 Invoke GET "TopLevelContainer" dispid=204 hr=0x00000000 result vt=0x000B bool(0)
+10 Invoke GET "ReadyState" dispid=-525 hr=0x00000000 result vt=0x0003 4
+10 Invoke GET "Offline" dispid=550 hr=0x00000000 result vt=0x000B bool(0)
+10 Invoke GET "Silent" dispid=551 hr=0x00000000 result vt=0x000B bool(0)
+10 Invoke GET "RegisterAsBrowser" dispid=552 hr=0x00000000 result vt=0x000B bool(0)
+10 Invoke GET "RegisterAsDropTarget" dispid=553 hr=0x00000000 result vt=0x000B bool(-1)
+10 Invoke GET "TheaterMode" dispid=554 hr=0x00000000 result vt=0x000B bool(0)
+10 Invoke GET "AddressBar" dispid=555 hr=0x00000000 result vt=0x000B bool(-1)
+10 Invoke GET "Resizable" dispid=556 hr=0x80020009 result vt=0x0000 empty
+10 Invoke GET "Visible" dispid=402 hr=0x00000000 result vt=0x000B bool(-1)
+10 Invoke GET "StatusBar" dispid=403 hr=0x00000000 result vt=0x000B bool(-1)
+10 Invoke GET "StatusText" dispid=404 hr=0x80020009 result vt=0x0000 empty
+10 Invoke GET "ToolBar" dispid=405 hr=0x00000000 result vt=0x0003 -1
+10 Invoke GET "MenuBar" dispid=406 hr=0x00000000 result vt=0x000B bool(-1)
+10 Invoke GET "FullScreen" dispid=407 hr=0x00000000 result vt=0x000B bool(0)
+10 Invoke GET "FullName" dispid=400 hr=0x00000000 result vt=0x0008 "C:\u005CWBPROPS\u005CWBPROPS.EXE"
+10 Invoke GET "Path" dispid=401 hr=0x00000000 result vt=0x0008 "C:\u005CWBPROPS\u005C"
+10 Invoke GET "HWND" dispid=-515 hr=0x80020009 result vt=0x0000 empty
+10 Invoke PUT "Silent" value vt=0x0008 "1" hr=0x00000000 argErr=unwritten
+10 Invoke GET "Silent" dispid=551 hr=0x00000000 result vt=0x000B bool(-1)
+10 Invoke PUT "Silent" value vt=0x0002 i2(1) hr=0x00000000 argErr=unwritten
+10 Invoke GET "Silent" dispid=551 hr=0x00000000 result vt=0x000B bool(-1)
+10 Invoke PUT "Silent" value vt=0x000B bool(-1) hr=0x00000000 argErr=unwritten
+10 Invoke GET "Silent" dispid=551 hr=0x00000000 result vt=0x000B bool(-1)
+10 Invoke PUT "Silent" value vt=0x0008 "x" hr=0x80020005 argErr=0
+10 Invoke GET "Silent" dispid=551 hr=0x00000000 result vt=0x000B bool(-1)
+10 Invoke PUT "Silent" value vt=0x000B bool(0) hr=0x00000000 argErr=unwritten
+10 Invoke GET "Silent" dispid=551 hr=0x00000000 result vt=0x000B bool(0)
+10 Invoke PUT "Left" value vt=0x0008 "1" hr=0x00000000 argErr=unwritten
+10 Invoke GET "Left" dispid=206 hr=0x00000000 result vt=0x0003 0
+10 Invoke PUT "Left" value vt=0x0002 i2(5) hr=0x00000000 argErr=unwritten
+10 Invoke GET "Left" dispid=206 hr=0x00000000 result vt=0x0003 0
+10 Invoke PUT "Left" value vt=0x000B bool(-1) hr=0x00000000 argErr=unwritten
+10 Invoke GET "Left" dispid=206 hr=0x00000000 result vt=0x0003 0
+10 Invoke PUT "Left" value vt=0x0008 "x" hr=0x80020005 argErr=0
+10 Invoke GET "Left" dispid=206 hr=0x00000000 result vt=0x0003 0
+10 Invoke PUT "Left" value vt=0x0002 i2(0) hr=0x00000000 argErr=unwritten
+10 Invoke GET "Left" dispid=206 hr=0x00000000 result vt=0x0003 0
+10 Invoke PUT "StatusText" value vt=0x0002 i2(5) hr=0x80020009 argErr=unwritten
+10 Invoke GET "StatusText" dispid=404 hr=0x80020009 result vt=0x0000 empty
+10 Invoke PUT "StatusText" value vt=0x000B bool(-1) hr=0x80020009 argErr=unwritten
+10 Invoke GET "StatusText" dispid=404 hr=0x80020009 result vt=0x0000 empty
+E2 {sync} 255 OnToolBar flags=1 cArgs=1 named=0: [0]vt=0x000B bool(-1)
+10 Invoke PUT "ToolBar" value vt=0x000B bool(-1) hr=0x00000000 argErr=unwritten
+10 Invoke GET "ToolBar" dispid=405 hr=0x00000000 result vt=0x0003 -1
+10 Invoke PUT "ToolBar" value vt=0x0008 "x" hr=0x80020005 argErr=0
+10 Invoke GET "ToolBar" dispid=405 hr=0x00000000 result vt=0x0003 -1
+10 Invoke PUT "Offline" value vt=0x0008 "1" hr=0x00000000 argErr=unwritten
+10 Invoke GET "Offline" dispid=550 hr=0x00000000 result vt=0x000B bool(-1)
+10 Invoke PUT "Offline" value vt=0x000B bool(0) hr=0x00000000 argErr=unwritten
+10 Invoke GET "Offline" dispid=550 hr=0x00000000 result vt=0x000B bool(0)
+E2 {sync} 254 OnVisible flags=1 cArgs=1 named=0: [0]vt=0x000B bool(-1)
+10 Invoke PUT "Visible" value vt=0x0008 "1" hr=0x00000000 argErr=unwritten
+10 Invoke GET "Visible" dispid=402 hr=0x00000000 result vt=0x000B bool(-1)
+10 Invoke PUT "Silent" (no named DISPID_PROPERTYPUT) value vt=0x000B bool(-1) hr=0x80020004 argErr=unwritten
+10 Invoke GET "Silent" dispid=551 hr=0x00000000 result vt=0x000B bool(0)
+10 Invoke PUT "Silent" value vt=0x000B bool(0) hr=0x00000000 argErr=unwritten
+10 Invoke GET "Silent" dispid=551 hr=0x00000000 result vt=0x000B bool(0)
+10 Invoke PUT "LocationURL" value vt=0x0008 "x" hr=0x8002000E argErr=unwritten
+10 Invoke GET "LocationURL" dispid=211 hr=0x00000000 result vt=0x0008 "file:///C:/WBPROPS/plain.htm"
+10 GetIDsOfNames("Refresh") hr=0x00000000 ids=-550
+10 GetIDsOfNames("Refresh2") hr=0x00000000 ids=105
+10 GetIDsOfNames("Stop") hr=0x00000000 ids=106
+10 GetIDsOfNames("Navigate", "URL") hr=0x00000000 ids=104,0
+10 GetIDsOfNames("Navigate", "Bogus") hr=0x80020006 ids=104,-1
+10 GetIDsOfNames("NoSuchName") hr=0x80020006 ids=-1
+10 GetIDsOfNames("navigate") hr=0x00000000 ids=104
+=== 10 Invoke METHOD Refresh dispid=-550
+10 Invoke METHOD Refresh hr=0x00000000 result vt=0x0000 empty
+-- pump
+E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 ""
+E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "Opening page file://C:\u005CWBPROPS\u005Cplain.htm..."
+E2 {msg} 106 DownloadBegin flags=1 cArgs=0 named=0:
+E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "Done"
+E2 {msg} 108 ProgressChange flags=1 cArgs=2 named=0: [0]vt=0x0003 -1 [1]vt=0x0003 0
+E2 {msg} 104 DownloadComplete flags=1 cArgs=0 named=0:
+E2 {msg} 113 TitleChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "Plain Title"
+E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 -1 [1]vt=0x000B bool(0)
+-- no DocumentComplete(self) within 3000 ms
+-- pump end
+after: RS hr=0x00000000 4 Busy hr=0x00000000 0 URL hr=0x00000000 "file:///C:/WBPROPS/plain.htm" Name hr=0x00000000 "plain"
+=== 10 Invoke METHOD Refresh2 (no argument) dispid=105
+10 Invoke METHOD Refresh2 (no argument) hr=0x00000000 result vt=0x0000 empty
+-- pump
+E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 ""
+E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "Opening page file://C:\u005CWBPROPS\u005Cplain.htm..."
+E2 {msg} 106 DownloadBegin flags=1 cArgs=0 named=0:
+E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "Done"
+E2 {msg} 108 ProgressChange flags=1 cArgs=2 named=0: [0]vt=0x0003 -1 [1]vt=0x0003 0
+E2 {msg} 104 DownloadComplete flags=1 cArgs=0 named=0:
+E2 {msg} 113 TitleChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "Plain Title"
+E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 -1 [1]vt=0x000B bool(0)
+-- no DocumentComplete(self) within 3000 ms
+-- pump end
+after: RS hr=0x00000000 4 Busy hr=0x00000000 0 URL hr=0x00000000 "file:///C:/WBPROPS/plain.htm" Name hr=0x00000000 "plain"
+=== 10 Invoke METHOD Refresh2(VT_I4 3) dispid=105
+10 Invoke METHOD Refresh2(VT_I4 3) hr=0x00000000 result vt=0x0000 empty
+-- pump
+E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 ""
+E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "Opening page file://C:\u005CWBPROPS\u005Cplain.htm..."
+E2 {msg} 106 DownloadBegin flags=1 cArgs=0 named=0:
+E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "Done"
+E2 {msg} 108 ProgressChange flags=1 cArgs=2 named=0: [0]vt=0x0003 -1 [1]vt=0x0003 0
+E2 {msg} 104 DownloadComplete flags=1 cArgs=0 named=0:
+E2 {msg} 113 TitleChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "Plain Title"
+E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 -1 [1]vt=0x000B bool(0)
+-- no DocumentComplete(self) within 3000 ms
+-- pump end
+after: RS hr=0x00000000 4 Busy hr=0x00000000 0 URL hr=0x00000000 "file:///C:/WBPROPS/plain.htm" Name hr=0x00000000 "plain"
+=== 10 Invoke METHOD Stop dispid=106
+10 Invoke METHOD Stop hr=0x00000000 result vt=0x0000 empty
+-- pump
+E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 -1 [1]vt=0x000B bool(0)
+-- no DocumentComplete(self) within 3000 ms
+-- pump end
+after: RS hr=0x00000000 4 Busy hr=0x00000000 0 URL hr=0x00000000 "file:///C:/WBPROPS/plain.htm" Name hr=0x00000000 "plain"
+10 put put_Left(10) hr=0x00000000
+10 put get_Left hr=0x00000000 0
+10 put put_Top(20) hr=0x00000000
+10 put get_Top hr=0x00000000 0
+10 put put_Width(300) hr=0x00000000
+10 put get_Width hr=0x00000000 632
+10 put put_Height(200) hr=0x00000000
+10 put get_Height hr=0x00000000 453
+  control window: class="Shell Embedding" title="" style=0x56010000 exstyle=0x00000000 rect=(0,0)-(632,453) visible=1 id=0
+E2 {sync} 254 OnVisible flags=1 cArgs=1 named=0: [0]vt=0x000B bool(0)
+10 put put_Visible(0) hr=0x00000000
+10 put get_Visible hr=0x00000000 0
+  control window: class="Shell Embedding" title="" style=0x56010000 exstyle=0x00000000 rect=(0,0)-(632,453) visible=1 id=0
+E2 {sync} 254 OnVisible flags=1 cArgs=1 named=0: [0]vt=0x000B bool(-1)
+10 put put_Visible(-1) hr=0x00000000
+10 put get_Visible hr=0x00000000 -1
+  control window: class="Shell Embedding" title="" style=0x56010000 exstyle=0x00000000 rect=(0,0)-(632,453) visible=1 id=0
+E2 {sync} 257 OnStatusBar flags=1 cArgs=1 named=0: [0]vt=0x000B bool(-1)
+10 put put_StatusBar(-1) hr=0x00000000
+10 put get_StatusBar hr=0x00000000 -1
+E2 {sync} 257 OnStatusBar flags=1 cArgs=1 named=0: [0]vt=0x000B bool(0)
+10 put put_StatusBar(0) hr=0x00000000
+10 put get_StatusBar hr=0x00000000 0
+E2 {sync} 255 OnToolBar flags=1 cArgs=1 named=0: [0]vt=0x000B bool(0)
+10 put put_ToolBar(0) hr=0x00000000
+10 put get_ToolBar hr=0x00000000 0
+E2 {sync} 255 OnToolBar flags=1 cArgs=1 named=0: [0]vt=0x000B bool(1)
+10 put put_ToolBar(1) hr=0x00000000
+10 put get_ToolBar hr=0x00000000 -1
+E2 {sync} 256 OnMenuBar flags=1 cArgs=1 named=0: [0]vt=0x000B bool(0)
+10 put put_MenuBar(0) hr=0x00000000
+10 put get_MenuBar hr=0x00000000 0
+E2 {sync} 256 OnMenuBar flags=1 cArgs=1 named=0: [0]vt=0x000B bool(-1)
+10 put put_MenuBar(-1) hr=0x00000000
+10 put get_MenuBar hr=0x00000000 -1
+E2 {sync} 261 ? flags=1 cArgs=1 named=0: [0]vt=0x000B bool(0)
+10 put put_AddressBar(0) hr=0x00000000
+10 put get_AddressBar hr=0x00000000 0
+E2 {sync} 261 ? flags=1 cArgs=1 named=0: [0]vt=0x000B bool(-1)
+10 put put_AddressBar(-1) hr=0x00000000
+10 put get_AddressBar hr=0x00000000 -1
+E2 {sync} 258 OnFullScreen flags=1 cArgs=1 named=0: [0]vt=0x000B bool(-1)
+10 put put_FullScreen(-1) hr=0x00000000
+10 put get_FullScreen hr=0x00000000 -1
+  control window: class="Shell Embedding" title="" style=0x56010000 exstyle=0x00000000 rect=(0,0)-(632,453) visible=1 id=0
+E2 {sync} 258 OnFullScreen flags=1 cArgs=1 named=0: [0]vt=0x000B bool(0)
+10 put put_FullScreen(0) hr=0x00000000
+10 put get_FullScreen hr=0x00000000 0
+  control window: class="Shell Embedding" title="" style=0x56010000 exstyle=0x00000000 rect=(0,0)-(632,453) visible=1 id=0
+E2 {sync} 260 OnTheaterMode flags=1 cArgs=1 named=0: [0]vt=0x000B bool(-1)
+10 put put_TheaterMode(-1) hr=0x00000000
+10 put get_TheaterMode hr=0x00000000 -1
+E2 {sync} 260 OnTheaterMode flags=1 cArgs=1 named=0: [0]vt=0x000B bool(0)
+10 put put_TheaterMode(0) hr=0x00000000
+10 put get_TheaterMode hr=0x00000000 0
+10 put put_Resizable(0) hr=0x80004001
+10 put get_Resizable hr=0x80004001 unwritten
+10 put put_Resizable(-1) hr=0x80004001
+10 put get_Resizable hr=0x80004001 unwritten
+10 put put_StatusText("probe status") hr=0x80004005
+10 put get_StatusText hr=0x80004005 bstr(NULL)
+10 put put_Silent(-1) hr=0x00000000
+10 put get_Silent hr=0x00000000 -1
+10 put put_Silent(0) hr=0x00000000
+10 put get_Silent hr=0x00000000 0
+10 put put_RegisterAsBrowser(-1) hr=0x00000000
+10 put get_RegisterAsBrowser hr=0x00000000 -1
+10 put put_RegisterAsBrowser(0) hr=0x00000000
+10 put get_RegisterAsBrowser hr=0x00000000 0
+10 put put_RegisterAsDropTarget(0) hr=0x00000000
+10 put get_RegisterAsDropTarget hr=0x00000000 0
+10 put put_RegisterAsDropTarget(-1) hr=0x00000000
+10 put get_RegisterAsDropTarget hr=0x00000000 -1
+10 put put_Offline(-1) hr=0x00000000
+10 put get_Offline hr=0x00000000 -1
+10 put put_Offline(0) hr=0x00000000
+10 put get_Offline hr=0x00000000 0
+10 after the puts get_Name hr=0x00000000 "Microsoft Web Browser Control"
+10 after the puts get_Type hr=0x00000000 "Microsoft HTML Document 5.0"
+10 after the puts get_Left hr=0x00000000 0
+10 after the puts get_Top hr=0x00000000 0
+10 after the puts get_Width hr=0x00000000 632
+10 after the puts get_Height hr=0x00000000 453
+10 after the puts get_LocationName hr=0x00000000 "plain"
+10 after the puts get_LocationURL hr=0x00000000 "file:///C:/WBPROPS/plain.htm"
+10 after the puts get_Busy hr=0x00000000 0
+10 after the puts get_Container hr=0x00000000 disp(NULL)
+10 after the puts get_Parent hr=0x00000000 disp(NULL)
+10 after the puts get_Application hr=0x00000000 disp(self)
+10 after the puts get_Document hr=0x00000000 disp(other)
+10 after the puts get_TopLevelContainer hr=0x00000000 0
+10 after the puts get_ReadyState hr=0x00000000 4
+10 after the puts get_Offline hr=0x00000000 0
+10 after the puts get_Silent hr=0x00000000 0
+10 after the puts get_RegisterAsBrowser hr=0x00000000 0
+10 after the puts get_RegisterAsDropTarget hr=0x00000000 -1
+10 after the puts get_TheaterMode hr=0x00000000 0
+10 after the puts get_AddressBar hr=0x00000000 -1
+10 after the puts get_Resizable hr=0x80004001 unwritten
+10 after the puts get_Visible hr=0x00000000 -1
+10 after the puts get_StatusBar hr=0x00000000 0
+10 after the puts get_StatusText hr=0x80004005 bstr(NULL)
+10 after the puts get_ToolBar hr=0x00000000 -1
+10 after the puts get_MenuBar hr=0x00000000 -1
+10 after the puts get_FullScreen hr=0x00000000 0
+10 after the puts get_FullName hr=0x00000000 "C:\u005CWBPROPS\u005CWBPROPS.EXE"
+10 after the puts get_Path hr=0x00000000 "C:\u005CWBPROPS\u005C"
+10 after the puts get_HWND hr=0x80004005 0
+done
