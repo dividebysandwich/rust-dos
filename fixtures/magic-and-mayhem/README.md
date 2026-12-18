@@ -102,9 +102,9 @@ python fixtures/run.py fixtures/magic-and-mayhem/installed/battle.plan.json \
 ### Results
 
 Build: a kept release build of main at ffd34001 (XXH3-128 of the
-program `8fcfd29542c4ac419b7cad6cafb20697`), with the runner of the pull
-request that added the counters' answer. Two runs from power-on gave
-the same results (`compare.py --repeat`). The game ran to the end: the
+program `8fcfd29542c4ac419b7cad6cafb20697`), with the runner at
+efe974c9. Two runs from power-on gave the same results
+(`compare.py --repeat`). The game ran to the end: the
 crash while scrolling (#2425) is gone since #2486.
 
 | Stop (ms) | Emulated time (ns) | Instructions | Picture | Named answers |
