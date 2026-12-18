@@ -1175,7 +1175,7 @@ fn set_bits(
         let hpal = gdi(cpu).dc(hdc).map_or(0, |d| d.attrs.palette);
         super::palette::DeviceMap::new(cpu, hpal)
     });
-    let mut xlat = draw::Translate::new(&src, map, 0, 0, 1);
+    let mut xlat = draw::Translate::new(&src, map, 0, 0, 1).onto(&src, &dst);
     let mono = MonoRule::of(&info, dc::device_depth(cpu));
     // RLE codes and deeper colours go into a 1-bit section by the rule
     // into a monochrome bitmap, white to its entry nearer white (gaps.c).

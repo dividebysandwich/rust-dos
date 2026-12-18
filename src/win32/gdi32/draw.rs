@@ -1657,7 +1657,10 @@ pub fn blit_from(
     };
     let mut xlat = source
         .as_ref()
-        .map(|(src, _)| Translate::kept(cpu, &src.surface, map, src.bk_color, text, bk));
+        .map(|(src, _)| {
+            Translate::kept(cpu, &src.surface, map, src.bk_color, text, bk)
+                .onto(&src.surface, &c.surface)
+        });
     let (ox, oy) = c.origin;
     let rects = std::mem::take(&mut c.rects);
     let dst_rect = r.offset(ox, oy);
@@ -1763,7 +1766,7 @@ pub struct Translate {
     cache: Option<std::collections::HashMap<u32, u32>>,
     /// The entry of each 5-bit cell of a deep source's colors in a
     /// destination with a color table, `u16::MAX` until it comes up
-    /// (`convert`).
+    /// (`convert`); None for any other translation (`onto`).
     cells: Option<Vec<u16>>,
     map: Option<super::palette::DeviceMap>,
     /// The source DC's background color as the source's value
@@ -1883,7 +1886,7 @@ impl Translate {
     }
 
     /// The destination's value of the source's value `v` in column `x`.
-    #[inline]
+    #[inline(always)]
     pub fn get(&mut self, src: &Surface, v: u32, x: i32, dst: &Surface) -> u32 {
         if let Some(&slot) = self.table.get(v as usize) {
             if let Some(t) = slot {
@@ -1893,14 +1896,8 @@ impl Translate {
             self.table[v as usize] = Some(t);
             return t;
         }
-        if self.map.is_none() && src.bpp > 8 && matches!(dst.bpp, 4 | 8) {
-            let cells = self.cells.get_or_insert_with(|| vec![u16::MAX; 1 << 15]);
-            let c = src.color_of(v);
-            let k = ((c >> 3) & 0x1F) << 10 | ((c >> 11) & 0x1F) << 5 | ((c >> 19) & 0x1F);
-            if cells[k as usize] == u16::MAX {
-                cells[k as usize] = convert(src, v, x, dst, self.src_bk, self.text, self.bk) as u16;
-            }
-            return u32::from(cells[k as usize]);
+        if self.cells.is_some() {
+            return self.cell(src, v, x, dst);
         }
         if self.cache.is_some() {
             if let Some(&t) = self.cache.as_ref().and_then(|c| c.get(&v)) {
@@ -1913,6 +1910,34 @@ impl Translate {
             return t;
         }
         self.one(src, v, x, dst)
+    }
+
+    /// This translation into `dst`: from a deeper source with no palette
+    /// device into a destination with a color table of 4 or 8 bits, `get`
+    /// keeps each 5-bit cell's entry (`cells`). Decided once here, so
+    /// that the blits' loops don't test it for each pixel.
+    pub fn onto(mut self, src: &Surface, dst: &Surface) -> Translate {
+        if self.map.is_none() && src.bpp > 8 && matches!(dst.bpp, 4 | 8) {
+            self.cells = Some(vec![u16::MAX; 1 << 15]);
+        }
+        self
+    }
+
+    /// `get` of a deeper source's value into a destination with a color
+    /// table, through its 5-bit cell (`onto`). Out of line, as
+    /// `deep_into_table`, to keep `get` small in the blits' loops.
+    #[inline(never)]
+    fn cell(&mut self, src: &Surface, v: u32, x: i32, dst: &Surface) -> u32 {
+        let (src_bk, text, bk) = (self.src_bk, self.text, self.bk);
+        let Some(cells) = self.cells.as_mut() else {
+            return self.one(src, v, x, dst);
+        };
+        let c = src.color_of(v);
+        let k = ((c >> 3) & 0x1F) << 10 | ((c >> 11) & 0x1F) << 5 | ((c >> 19) & 0x1F);
+        if cells[k as usize] == u16::MAX {
+            cells[k as usize] = convert(src, v, x, dst, src_bk, text, bk) as u16;
+        }
+        u32::from(cells[k as usize])
     }
 }
 
@@ -1982,7 +2007,7 @@ pub fn bk_value(src: &Surface, color: u32) -> u32 {
 /// bitmap's 0 and 1 are the destination DC's text and background
 /// colors; a color becomes 1 on a monochrome bitmap when its value is
 /// `src_bk`, the source DC's background color (`bk_value`).
-#[inline]
+#[inline(always)]
 pub fn convert(
     src: &Surface,
     v: u32,
@@ -2014,8 +2039,20 @@ pub fn convert(
     if src.bpp == dst.bpp && src.bpp <= 8 && src.colors == dst.colors {
         return v;
     }
+    if src.bpp > 8 && dst.bpp <= 8 {
+        return deep_into_table(src, v, x, dst);
+    }
+    dst.value_of(src.color_of(v))
+}
+
+/// `convert` of a deeper source's value `v`, in column `x`, into a
+/// destination with a color table. Out of line, so that `convert` stays
+/// small enough to inline into the blits' loops, which take the other
+/// paths per pixel; `Translate::get` keeps these results in `cells`.
+#[inline(never)]
+fn deep_into_table(src: &Surface, v: u32, x: i32, dst: &Surface) -> u32 {
     let color = src.color_of(v);
-    if src.bpp > 8 && dst.bpp == 1 {
+    if dst.bpp == 1 {
         // Into a 1-bit DIB section deeper colors go as into a
         // monochrome bitmap by SetDIBits, white to the entry nearer white
         // (`bitmap::white_entry`): Windows 98 SE did so by BitBlt,
@@ -2026,19 +2063,16 @@ pub fn convert(
         let white = super::bitmap::white_entry(&dst.colors);
         return if rule.white(color, v, x) { white } else { 1 - white };
     }
-    if src.bpp > 8 && dst.bpp <= 8 {
-        // Deeper colors go into a color table through Windows' inverse
-        // table: the color counts as its 5-bit cell, which takes the
-        // entry nearest its middle, 8 c + 4 a channel, the first of
-        // those equally near. Windows 98 SE did so for every cell into
-        // 8- and 4-bit DIB sections of six tables, from 16-, 24- and
-        // 32-bit bits, by SetDIBits, BitBlt and StretchDIBits, but for
-        // 2 of a random table's 32768 cells, which took an entry a
-        // little farther (fixtures/probe-gdi-upload, inv-*.txt). As
-        // `DeviceMap::deep_color` on a palette device.
-        return dst.value_of((color & 0xF8_F8F8) + 0x04_0404);
-    }
-    dst.value_of(color)
+    // Deeper colors go into a color table through Windows' inverse
+    // table: the color counts as its 5-bit cell, which takes the entry
+    // nearest its middle, 8 c + 4 a channel, the first of those equally
+    // near. Windows 98 SE did so for every cell into 8- and 4-bit DIB
+    // sections of six tables, from 16-, 24- and 32-bit bits, by
+    // SetDIBits, BitBlt and StretchDIBits, but for 2 of a random
+    // table's 32768 cells, which took an entry a little farther
+    // (fixtures/probe-gdi-upload, inv-*.txt). As `DeviceMap::deep_color`
+    // on a palette device.
+    dst.value_of((color & 0xF8_F8F8) + 0x04_0404)
 }
 
 /// SetPixel(hdc, x, y, color): the color it set.

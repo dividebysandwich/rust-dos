@@ -352,7 +352,8 @@ pub(crate) fn transparent_blt(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         Some(map) if ddc.kind != dc::MEMORY => Some(map.on_screen(cpu)),
         map => map,
     };
-    let mut xlat = Translate::kept(cpu, &src.surface, map, src.bk_color, text, bk);
+    let mut xlat = Translate::kept(cpu, &src.surface, map, src.bk_color, text, bk)
+        .onto(&src.surface, &c.surface);
     let (ox, oy) = c.origin;
     let (sx0, sy0, sx1, sy1) = src.rect;
     let area = Rect::new(r.0, r.1, r.2, r.3).offset(ox, oy);
