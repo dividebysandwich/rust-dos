@@ -574,6 +574,47 @@ fn digit_value(c: u16, base: u32) -> Option<u32> {
     char::from_u32(c as u32)?.to_digit(base)
 }
 
+/// Whether the scanf format `format` ends inside a scanset (`%[`) whose
+/// `]` hasn't come, read as `scanf` reads the directives.
+pub fn open_scanset(format: &[u16]) -> bool {
+    let at = |i: usize| format.get(i).copied();
+    let mut i = 0;
+    while i < format.len() {
+        if format[i] != b'%' as u16 {
+            i += 1;
+            continue;
+        }
+        i += 1;
+        while at(i).is_some_and(|c| {
+            c == b'*' as u16
+                || (b'0' as u16..=b'9' as u16).contains(&c)
+                || [b'h', b'l', b'w', b'L', b'I'].map(u16::from).contains(&c)
+        }) {
+            i += 1;
+        }
+        if at(i) != Some(b'[' as u16) {
+            i += 1;
+            continue;
+        }
+        i += 1;
+        if at(i) == Some(b'^' as u16) {
+            i += 1;
+        }
+        // A `]` first in the set is one of its characters.
+        if at(i) == Some(b']' as u16) {
+            i += 1;
+        }
+        match format[i.min(format.len())..]
+            .iter()
+            .position(|&c| c == b']' as u16)
+        {
+            Some(end) => i += end + 1,
+            None => return true,
+        }
+    }
+    false
+}
+
 /// Read the input as the format `format` says, storing what it converts
 /// through the pointers at `args`: how many were stored, or -1 when the
 /// input ended before the first conversion. `wide` for the wide
