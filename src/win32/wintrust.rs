@@ -14,30 +14,36 @@
 //! - the same with a byte changed: TRUST_E_BAD_DIGEST;
 //! - a program or cabinet without a signature: TRUST_E_NOSIGNATURE;
 //! - a file that is neither: TRUST_E_SUBJECT_FORM_UNKNOWN;
-//! - a file that isn't there: CRYPT_E_FILE_ERROR, with the last error
-//!   ERROR_FILE_NOT_FOUND;
+//! - a file that can't be read: CRYPT_E_FILE_ERROR, with the last error
+//!   ERROR_FILE_NOT_FOUND for one that isn't there, ERROR_PATH_NOT_FOUND
+//!   in a folder that isn't there and ERROR_ACCESS_DENIED for a folder;
+//! - a file choice without a file: ERROR_INVALID_PARAMETER as the result;
 //! - an action that isn't one of Windows': TRUST_E_PROVIDER_UNKNOWN.
 //!
-//! A check of a file sets the last error to 0, or to ERROR_FILE_NOT_FOUND
-//! for one that isn't there; an unknown action leaves it as it was. The
-//! built-in one answers every other action, such as Windows 98 SE's
+//! A check of a file sets the last error to 0 or to why it couldn't be
+//! read; the other answers leave it as it was. The built-in one answers
+//! every other action, such as Windows 98 SE's
 //! WIN_SPUB_ACTION_PUBLISHED_SOFTWARE, as an unknown one: those weren't
-//! probed (#4588).
+//! probed (#4588). With no WINTRUST_DATA or no action, Windows 98 SE's
+//! didn't return to the probe; the built-in one answers
+//! TRUST_E_SUBJECT_FORM_UNKNOWN and TRUST_E_PROVIDER_UNKNOWN.
 //!
 //! The digest is SHA-1 or MD5, whichever the signature names, over the
-//! parts of the file that Authenticode signs. A program's are the whole
-//! file but for its checksum, its certificate table's entry in the data
-//! directories and the table itself. A cabinet's are the whole file up to
-//! the signature but for the header's reserved fields, cbCFHeader and the
-//! header's reserved area, which holds where the signature is; that is the
-//! rule all 43 signed cabinets of DirectX 9.0c's October 2006
-//! redistributable keep. They are single cabinets with a header reserve of
-//! 20 bytes and none for folders and blocks, the only kind checked: in them
-//! the fields the rule leaves out can't be told from those another reading
-//! of Authenticode's rule would (#4588). The signature's certificates
-//! aren't checked: the built-in Windows trusts any signature whose digest
-//! matches, where Windows 98 SE also checks the certificates, as the SDK's
-//! WinVerifyTrust page says Authenticode does (#4585).
+//! parts of the file that Authenticode signs: the whole file but for the
+//! signature and, in a program, its checksum and its certificate table's
+//! entry in the data directories, and in a cabinet, the header's bytes 4 to
+//! 7, its cbCFHeader (36 and 37) and its reserve area, which holds where
+//! the signature is. The probe changed bytes to check this: a program's
+//! checksum and a cabinet's bytes 4 and 38h leave it trusted, while its PE
+//! header, iCabinet (22h) and bytes appended after the signature give a bad
+//! digest. A changed cbCFHeader moves where the rest of the cabinet starts,
+//! so it fails either way. The content decides whether a file is a program
+//! or a cabinet, not its name, and a DOS program without a PE header is
+//! neither. Only single cabinets with a header reserve of 20 bytes were
+//! checked (#4588). The signature's certificates aren't checked: the
+//! built-in Windows trusts any signature whose digest matches, where
+//! Windows 98 SE also checks the certificates, as the SDK's WinVerifyTrust
+//! page says Authenticode does (#4585).
 
 use super::kernel32;
 use super::stubs::{Api, Conv, Dll};
@@ -71,6 +77,7 @@ const TRUST_E_SUBJECT_FORM_UNKNOWN: u32 = 0x800B_0003;
 const TRUST_E_NOSIGNATURE: u32 = 0x800B_0100;
 const TRUST_E_BAD_DIGEST: u32 = 0x8009_6010;
 const CRYPT_E_FILE_ERROR: u32 = 0x8009_2003;
+const ERROR_INVALID_PARAMETER: u32 = 0x57;
 
 /// WINTRUST_ACTION_GENERIC_VERIFY_V2,
 /// {00AAC56B-CD44-11D0-8CC2-00C04FC295EE}, as its 16 bytes.
@@ -99,8 +106,13 @@ fn win_verify_trust(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             cpu.bus.guest_read_32(data + 24),
         ),
     };
-    if choice != WTD_CHOICE_FILE || file == 0 {
+    if choice != WTD_CHOICE_FILE {
         return Some(TRUST_E_SUBJECT_FORM_UNKNOWN);
+    }
+    // Windows 98 SE answers a file choice without a file with the error
+    // code itself, and leaves the last error.
+    if file == 0 {
+        return Some(ERROR_INVALID_PARAMETER);
     }
     let path_at = cpu.bus.guest_read_32(file + 4);
     let units = kernel32::read_wide_string(cpu, path_at).unwrap_or_default();
@@ -124,7 +136,12 @@ fn win_verify_trust(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 /// What WinVerifyTrust answers for a file of these bytes.
 fn verify(file: &[u8]) -> u32 {
     let signed = if file.starts_with(b"MZ") {
-        program(file)
+        // A DOS or 16-bit program, without a PE header, isn't a form
+        // that Windows 98 SE checks.
+        let Some(signed) = program(file) else {
+            return TRUST_E_SUBJECT_FORM_UNKNOWN;
+        };
+        signed
     } else if file.starts_with(b"MSCF") {
         cabinet(file)
     } else {
@@ -158,17 +175,27 @@ fn u32_at(b: &[u8], at: usize) -> Option<usize> {
 
 /// A program's signature: its certificate table, the data directories'
 /// entry 4, holds a WIN_CERTIFICATE of PKCS #7 signed data (type 2).
-fn program(file: &[u8]) -> Option<Signed<'_>> {
+/// None for a file without a PE header, Some(None) for a PE program
+/// without a signature.
+fn program(file: &[u8]) -> Option<Option<Signed<'_>>> {
     let pe = u32_at(file, 0x3C)?;
-    if file.get(pe..pe + 4)? != b"PE\0\0" {
+    if file.get(pe..pe.checked_add(4)?)? != b"PE\0\0" {
         return None;
     }
+    Some(pe_signature(file, pe))
+}
+
+fn pe_signature(file: &[u8], pe: usize) -> Option<Signed<'_>> {
     let optional = pe + 24;
-    let directories = match u16_at(file, optional)? {
-        0x10B => optional + 96,
-        0x20B => optional + 112,
+    let (count, directories) = match u16_at(file, optional)? {
+        0x10B => (optional + 92, optional + 96),
+        0x20B => (optional + 108, optional + 112),
         _ => return None,
     };
+    // NumberOfRvaAndSizes: entry 4 has to be among the directories.
+    if u32_at(file, count)? < 5 {
+        return None;
+    }
     let entry = directories + 4 * 8;
     let (at, size) = (u32_at(file, entry)?, u32_at(file, entry + 4)?);
     if at == 0 || size < 8 || at.checked_add(size)? > file.len() || at < entry + 8 {
@@ -183,6 +210,7 @@ fn program(file: &[u8]) -> Option<Signed<'_>> {
             &file[..checksum],
             &file[checksum + 4..entry],
             &file[entry + 8..at],
+            &file[at + size..],
         ],
         signature: &file[at + 8..at + size],
     })
@@ -211,6 +239,7 @@ fn cabinet(file: &[u8]) -> Option<Signed<'_>> {
             &file[8..36],
             &file[38..40],
             &file[after_reserve..at],
+            &file[at + size..],
         ],
         signature: &file[at..at + size],
     })
@@ -381,6 +410,24 @@ mod tests {
         assert_eq!(verify(&signed_cabinet(OID_SHA1, true)), TRUST_E_BAD_DIGEST);
     }
 
+    /// As in fixtures/probe-wintrust: the header's first reserved field
+    /// and its reserve area aren't signed, iCabinet is, and so are bytes
+    /// after the signature.
+    #[test]
+    fn what_a_cabinet_digest_covers() {
+        let changed = |at: usize| {
+            let mut cab = signed_cabinet(OID_SHA1, false);
+            cab[at] ^= 0x5A;
+            verify(&cab)
+        };
+        assert_eq!(changed(4), 0);
+        assert_eq!(changed(0x38), 0);
+        assert_eq!(changed(0x22), TRUST_E_BAD_DIGEST);
+        let mut appended = signed_cabinet(OID_SHA1, false);
+        appended.extend_from_slice(b"appended");
+        assert_eq!(verify(&appended), TRUST_E_BAD_DIGEST);
+    }
+
     #[test]
     fn unsigned_files_and_others() {
         let mut plain = vec![0u8; 60];
@@ -398,6 +445,7 @@ mod tests {
         exe[0x80..0x84].copy_from_slice(b"PE\0\0");
         let optional = 0x80 + 24;
         exe[optional..optional + 2].copy_from_slice(&0x10Bu16.to_le_bytes());
+        exe[optional + 92] = 16;
         exe[0x150..0x160].copy_from_slice(b"the program code");
         exe[optional + 64..optional + 68].copy_from_slice(&[0x12; 4]);
         let entry = optional + 96 + 32;
@@ -429,5 +477,20 @@ mod tests {
         let entry = 0x80 + 24 + 96 + 32;
         unsigned[entry..entry + 8].fill(0);
         assert_eq!(verify(&unsigned), TRUST_E_NOSIGNATURE);
+        // As in fixtures/probe-wintrust: the checksum isn't signed, the PE
+        // header and bytes after the certificate table are, and a DOS
+        // program isn't a form that is checked.
+        let mut checksum = signed_program(false);
+        checksum[0x80 + 24 + 64] ^= 0x5A;
+        assert_eq!(verify(&checksum), 0);
+        let mut header = signed_program(false);
+        header[0x88] ^= 0x5A;
+        assert_eq!(verify(&header), TRUST_E_BAD_DIGEST);
+        let mut appended = signed_program(false);
+        appended.extend_from_slice(b"appended");
+        assert_eq!(verify(&appended), TRUST_E_BAD_DIGEST);
+        let mut dos = vec![0u8; 64];
+        dos[..2].copy_from_slice(b"MZ");
+        assert_eq!(verify(&dos), TRUST_E_SUBJECT_FORM_UNKNOWN);
     }
 }
