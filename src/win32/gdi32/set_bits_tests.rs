@@ -1521,7 +1521,9 @@ fn one_bit_sections_take_windows_entries() {
             } else if let Some(rest) = line.strip_prefix("offsets: ")
                 && let Some((way, rest)) = rest.split_once(" bits) from ")
                 // BitBlt from a bitmap of the display's format doesn't
-                // match these listings in rust-dos yet (#4610).
+                // match the ViRGE's listings yet: its 16-bit bitmaps went
+                // into 1 bit as 5:5:5 bits do, where rust-dos makes them
+                // 5:6:5 (#4610).
                 && !way.contains("display")
             {
                 let digit = |at: usize| u32::from(rest.as_bytes()[at] - b'0');
