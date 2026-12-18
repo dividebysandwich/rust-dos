@@ -56,7 +56,7 @@ On the reference rasterizer:
   (D3DOP_STATETRANSFORM), which change nothing here. A matrix that one
   sets on an `IDirect3DDevice2` changes nothing either.
 - GetTransform gives the identity before any SetTransform, on every
-  version.
+  version that has it (`IDirect3DDevice` has none).
 - World and view matrices, EndScene and the viewport change nothing.
 - With TEXTUREPERSPECTIVE off, each vertex fogs as one with w = 1 where
   the fog goes by w, before `IDirect3DDevice7`. `IDirect3DDevice2` starts

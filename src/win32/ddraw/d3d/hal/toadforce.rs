@@ -396,7 +396,7 @@ fn kept(cpu: &mut Cpu, d: &Device, setup: &Setup, lit: bool, gl: Option<&Gl>) ->
         && k.pid == pid
         && k.lit == lit
         && k.view_map == setup.view_map
-        && k.by_w == d.fog_by_w(&setup.projection)
+        && k.by_w == d.fog_by_w(&setup.projection, setup.screen_vertices)
         && (!lit || k.setup.as_deref() == Some(setup))
         && k.gl.as_deref() == gl
         && k
@@ -1097,7 +1097,7 @@ fn render_value(
         RS_COLORWRITEENABLE => 0xF,
         RS_BLENDOP if d.version != 8 => 1,
         RS_PIXEL_CENTRE => d.opengl as u32,
-        RS_FOG_BY_W => d.fog_by_w(&setup.projection) as u32,
+        RS_FOG_BY_W => d.fog_by_w(&setup.projection, setup.screen_vertices) as u32,
         // Points come out of the pipeline as the card's own, a pixel
         // each.
         RS_POINTSIZE | RS_POINTSIZE_MIN | RS_POINTSIZE_MAX => def.reset,
@@ -1543,7 +1543,7 @@ fn bind_as(
         pid,
         lit: asked_lit,
         view_map: setup.view_map,
-        by_w: d.fog_by_w(&setup.projection),
+        by_w: d.fog_by_w(&setup.projection, setup.screen_vertices),
         setup: asked_lit.then(|| Box::new(setup.clone())),
         gl: gl.map(|gl| Box::new(gl.clone())),
         copies,

@@ -215,13 +215,14 @@ impl Drawn {
     /// Whether a card that can fog by z and by w fogs by w, with the
     /// projection matrix `projection`: where w is the distance from the
     /// eye, which Direct3D tells from the matrix' last column. A device
-    /// of a version before 7 starts with w and the identity, and takes
-    /// up the matrix once SetTransform gives it one. Microsoft's
-    /// reference rasterizer does so on Windows 98 SE
-    /// (`fixtures/probe-d3d-table-fog/`).
-    pub fn fog_by_w(&self, projection: &Matrix) -> bool {
+    /// of a version before 7 starts with w for transformed vertices
+    /// (`screen`), and takes up the matrix once SetTransform gives it
+    /// one. Microsoft's reference rasterizer does so on Windows 98 SE
+    /// (`fixtures/probe-d3d-table-fog/`). The probe draws transformed
+    /// vertices only, so others go by the matrix from the start.
+    pub fn fog_by_w(&self, projection: &Matrix, screen: bool) -> bool {
         let p = projection;
-        (self.version < 7 && !*self.projection_set)
+        (self.version < 7 && screen && !*self.projection_set)
             || [p[3], p[7], p[11], p[15]] != [0.0, 0.0, 0.0, 1.0]
     }
 

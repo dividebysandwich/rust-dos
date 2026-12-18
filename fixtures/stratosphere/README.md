@@ -40,7 +40,7 @@ track.
   cycles, from 1998-06-01 12:00:00. `toadforce.conf` (`--setup
   toadforce`) is the same with a ToadForce in its place, drawn in
   software (checked at every stop). There the game sets world matrices
-  through `IDirect3DDevice2` and no projection, and doesn't turn fog on.
+  through `IDirect3DDevice2`, and no projection through SetTransform.
 - **What it reaches:**
   - Direct3D 2's `DrawIndexedPrimitive` and Direct3D 1's execute
     buffers on the Voodoo3's Direct3D HAL, each through

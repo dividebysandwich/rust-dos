@@ -4499,9 +4499,11 @@ fn a_toadforce_fogs_by_w_until_a_projection_is_set() {
             ..toadforce_scene(steps)
         };
         let p = draw_scene_toadforce(test, &scene);
-        assert_rgb(&p, 16, 32, [255, 255, 255], 0);
         let far = if by_w { 128 } else { 255 };
-        assert_rgb(&p, 48, 32, [far, 255, far], 12);
+        for (x, want, tolerance) in [(16, [255, 255, 255], 0), (48, [far, 255, far], 12)] {
+            let got = rgb(&p, x, 32);
+            assert!(near(got, want, tolerance), "{test}: ({x}, 32) is {got:?}");
+        }
     }
 }
 
