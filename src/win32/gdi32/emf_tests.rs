@@ -979,6 +979,53 @@ fn a_metafile_in_both_clipboard_formats_stays_with_either() {
     assert_eq!(m.call("GetObjectType", &[other]), 0);
 }
 
+/// IPicture::Render of a metafile puts the source rectangle, HIMETRIC
+/// with y up, onto the destination, clipped to it (Windows 98 SE,
+/// "Render" in fixtures/probe-enh-metafile, where the frame is 5000 by
+/// 5000 and the square 10, 10 to 50, 50 of 100 by 100).
+#[test]
+fn a_pictures_source_rectangle_is_drawn_into_the_destination() {
+    use crate::win32::oleaut32::picture;
+    let mut m = Machine::new("render");
+    let h = m.load(&metafile(&[NULL_PEN, BLACK, SQUARE]));
+    let desc = m.words(0x400, &[16, 4, h, 0]);
+    let iid = m.words(0x410, &[0x7BF8_0980, 0x101A_BF32, 0xAA00_BB8B, 0xAB0C_3000]);
+    let out = m.words(0x420, &[0]);
+    let made = picture::create_picture_indirect(&mut m.cpu, &[desc, iid, 1, out]);
+    assert_eq!(made, Some(0));
+    let pic = m.cpu.bus.guest_read_32(out);
+    for (what, src, shown) in [
+        (
+            "all, y up",
+            [0, 5000, 5000, -5000],
+            ([10, 10, 50, 50], 1681),
+        ),
+        ("all, y down", [0, 0, 5000, 5000], ([10, 49, 50, 89], 1681)),
+        (
+            "left half",
+            [0, 5000, 2500, -5000],
+            ([20, 10, 99, 50], 3280),
+        ),
+        (
+            "right half",
+            [2500, 5000, 2500, -5000],
+            ([0, 10, 2, 50], 123),
+        ),
+        ("top half", [0, 5000, 5000, -2500], ([10, 20, 50, 99], 3280)),
+        (
+            "twice its size",
+            [0, 5000, 10000, -10000],
+            ([5, 5, 24, 24], 400),
+        ),
+    ] {
+        m.clear();
+        let [xs, ys, cxs, cys] = src.map(|v: i32| v as u32);
+        let args = [pic, m.hdc, 0, 0, 100, 100, xs, ys, cxs, cys, 0];
+        assert_eq!(picture::render(&mut m.cpu, &args), Some(0), "{what}");
+        assert_eq!(m.shown(), Some(shown), "{what}");
+    }
+}
+
 /// BITBLT and STRETCHBLT records with a DIB leave error 87 on a top-down
 /// section, at the DIB's size too, and none on a bottom-up one (Windows
 /// 98 SE, "BITBLT" and "STRETCHBLT ... at its size" in

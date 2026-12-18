@@ -1210,12 +1210,32 @@ pub fn render(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         }
         PICTYPE_METAFILE => render_metafile(cpu, &o, hdc, dst, src),
         _ => {
-            // An enhanced metafile: the whole picture into the
-            // destination, and S_OK, as Wine's OLEPictureImpl_Render
-            // plays it; the source rectangle isn't used.
-            let [x, y, cx, cy] = dst.map(|v| v as i32);
-            let target = gdi32::Rect::new(x, y, x.wrapping_add(cx), y.wrapping_add(cy));
+            // An enhanced metafile: the source rectangle goes onto the
+            // destination, and the whole picture is played as that
+            // places it, upside down if the source's y runs down, and
+            // clipped to the destination (Windows 98 SE,
+            // fixtures/probe-enh-metafile "Render").
+            let [x, y, cx, cy] = dst.map(|v| v as i32 as i64);
+            let [xs, ys, cxs, cys] = src.map(i64::from);
+            let (w, h) = (o.himetric.0 as i64, o.himetric.1 as i64);
+            let at = |d: i64, size: i64, from: i64, span: i64, p: i64| {
+                (d + (p - from) * size / span).clamp(i32::MIN as i64, i32::MAX as i64) as i32
+            };
+            let target = gdi32::Rect::new(
+                at(x, cx, xs, cxs, 0),
+                at(y, cy, ys, cys, h),
+                at(x, cx, xs, cxs, w),
+                at(y, cy, ys, cys, 0),
+            );
+            let (x0, x1) = (x.min(x + cx), x.max(x + cx));
+            let (y0, y1) = (y.min(y + cy), y.max(y + cy));
+            let clip = [x0, y0, x1, y1].map(|v| v.clamp(i32::MIN as i64, i32::MAX as i64) as u32);
+            let level = gdi32::dc::save_dc(cpu, &[hdc]).unwrap_or(0);
+            gdi32::dc::intersect_clip_rect(cpu, &[hdc, clip[0], clip[1], clip[2], clip[3]]);
             gdi32::emf::draw(cpu, hdc, o.handle, target);
+            if level != 0 {
+                gdi32::dc::restore_dc(cpu, &[hdc, level]);
+            }
         }
     }
     Some(S_OK)
