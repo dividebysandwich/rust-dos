@@ -52,20 +52,24 @@ choice is costly to undo:
 - whether a draft's design still fits after main has moved, or whether
   to finish, rewrite or drop it;
 - the next step when an investigation stalls;
-- a call a coordinator would otherwise take to the maintainer;
+- a technical call a coordinator would otherwise take to the
+  maintainer only for want of confidence;
 - a review of a solution's approach, before or after it is written,
   where it is complex, tricky or risky: what it changes, the
   alternatives and what could go wrong, at the level of the design
   rather than the lines.
 
-Give these to a top reasoning model: Claude Fable, ChatGPT Astra,
-Carbon or Muse Wonder. That is what those models are for, and using
-one for such a call needs no approval. Brief it with the question, the
-options, the evidence and the rules that apply, and ask for a
-recommendation with its reasons. The agent that needs the decision asks
-for it; a worker that hits one tells its coordinator, which asks. Put
-the outcome in the pull request or the issue, with the model that
-gave it.
+Give these to a top reasoning model: Claude Fable, ChatGPT Astra, Carbon
+or Muse Wonder. That is what those models are for, and using one for
+such a call needs no approval. A decision that a rule gives to the
+maintainer, such as an approval, still goes to the maintainer, with the
+model's recommendation beside the question. Carbon isn't on the coding
+list in AGENTS.md: it recommends, and an allowed model writes the code.
+Brief it with the question, the options, the evidence and the rules that
+apply, and ask for a recommendation with its reasons. The agent that
+needs the decision asks for it; a worker that hits one tells its
+coordinator, which asks the top reasoning model. Put the outcome in the
+pull request or the issue, with the model that gave it.
 
 Name the models that wrote, reviewed or decided for the pull request,
 with their versions, by ID or by the name their tool shows.
