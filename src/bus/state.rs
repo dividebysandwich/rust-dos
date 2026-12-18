@@ -1537,7 +1537,7 @@ mod tests {
         (202, 0x8FF0_C595_B56E_0B3E), // SHDOCVW WebBrowser ActiveX control
         (203, 0x8FF0_C595_B56E_0B3E), // DirectInput's keyboards of 128 keys
         (204, 0x72C8_8C90_42E8_D146), // threads whose unowned windows open behind
-        (205, 0xF4C6_0BEB_B1DC_E518), // SETUPAPI INF files and queues
+        (205, 0xD8B7_EA03_6FC0_D49C), // SETUPAPI INF files and queues
     ];
 
     /// The text between the parentheses of `macro_name!(...)` at `from`.

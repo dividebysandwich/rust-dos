@@ -36,6 +36,14 @@ static void write_file(const char *path, const char *text)
     CloseHandle(h);
 }
 
+static void write_bytes(const char *path, const char *data, DWORD n)
+{
+    DWORD w;
+    HANDLE h = CreateFileA(path, GENERIC_WRITE, 0, 0, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, 0);
+    WriteFile(h, data, n, &w, 0);
+    CloseHandle(h);
+}
+
 static void zero(void *p, int n)
 {
     char *c = p;
@@ -82,12 +90,21 @@ static const char test_inf[] =
     "\r\n"
     "[DestinationDirs]\r\n"
     "Files.Copy=49000\r\n"
+    "Sub.Copy=49000\r\n"
     "\r\n"
     "[SourceDisksNames]\r\n"
     "1=%NAME%,,0\r\n"
+    "2=\"Sub\",,0,\\sub\r\n"
     "\r\n"
     "[SourceDisksFiles]\r\n"
     "SRC.TXT=1\r\n"
+    "SUBF.TXT=2,inner\r\n"
+    "\r\n"
+    "[SubInstall]\r\n"
+    "CopyFiles=Sub.Copy\r\n"
+    "\r\n"
+    "[Sub.Copy]\r\n"
+    "SUB.TXT,SUBF.TXT,,0\r\n"
     "\r\n"
     "[Files.Copy]\r\n"
     "INST.TXT,SRC.TXT,,0\r\n"
@@ -114,7 +131,22 @@ static const char more_inf[] =
     "x = %NAME%\r\n"
     "\r\n"
     "[First]\r\n"
-    "fromappend = yes\r\n";
+    "fromappend = yes\r\n"
+    "\r\n"
+    "[Appended]\r\n"
+    "CopyFiles=App.Copy\r\n"
+    "\r\n"
+    "[App.Copy]\r\n"
+    "APP.TXT,SRC.TXT,,0\r\n"
+    "\r\n"
+    "[DestinationDirs]\r\n"
+    "App.Copy=49000\r\n";
+
+/* ZIP.TX_: "HELLO\r\n" in the SZDD format of COMPRESS.EXE, as seven
+   literal bytes. */
+static const char szdd[] = {
+    'S', 'Z', 'D', 'D', (char)0x88, (char)0xF0, 0x27, 0x33, 'A', 'T', 7, 0, 0, 0,
+    0x7F, 'H', 'E', 'L', 'L', 'O', '\r', '\n'};
 
 static char buf[1024];
 
@@ -249,7 +281,16 @@ static UINT CALLBACK callback(void *context, UINT n, UINT_PTR p1, UINT_PTR p2)
         SOURCE_MEDIA_A *m = (SOURCE_MEDIA_A *)p1;
         char path[MAX_PATH];
         wsprintfA(path, "%s\\%s", m->SourcePath, m->SourceFile);
+        /* The "Skip" disk is skipped; for another whose file isn't
+           there, go on once, so the copy's error shows the path SETUPAPI
+           tries, and skip if it asks again. */
         if (GetFileAttributesA(path) == 0xFFFFFFFF) {
+            static char asked[MAX_PATH];
+            if (lstrcmpA(m->Description, "Skip") && lstrcmpA(asked, path)) {
+                lstrcpyA(asked, path);
+                put(" -> go on\r\n");
+                return FILEOP_DOIT;
+            }
             put(" -> skip\r\n");
             return FILEOP_SKIP;
         }
@@ -267,6 +308,21 @@ static UINT CALLBACK callback(void *context, UINT n, UINT_PTR p1, UINT_PTR p2)
 static void file_state(const char *path)
 {
     put("  %s: attributes %08lX\r\n", path, GetFileAttributesA(path));
+}
+
+/* A file's attributes and size, and whether it starts with "HELLO". */
+static void file_size(const char *path)
+{
+    DWORD size = 0xFFFFFFFF, got = 0;
+    char head[5];
+    HANDLE h = CreateFileA(path, GENERIC_READ, FILE_SHARE_READ, 0, OPEN_EXISTING, 0, 0);
+    if (h != INVALID_HANDLE_VALUE) {
+        size = GetFileSize(h, 0);
+        ReadFile(h, head, 5, &got, 0);
+        CloseHandle(h);
+    }
+    put("  %s: attributes %08lX size %ld hello %d\r\n", path, GetFileAttributesA(path),
+        (long)size, got == 5 && head[0] == 'H' && head[4] == 'O');
 }
 
 static void reg_value(const char *name)
@@ -306,6 +362,10 @@ void start(void)
     write_file("C:\\SAPROBE\\TEST.INF", test_inf);
     write_file("C:\\SAPROBE\\MORE.INF", more_inf);
     write_file("C:\\SAPROBE\\SRC.TXT", "source file\r\n");
+    CreateDirectoryA("C:\\SAPROBE\\SUB", 0);
+    CreateDirectoryA("C:\\SAPROBE\\SUB\\INNER", 0);
+    write_file("C:\\SAPROBE\\SUB\\INNER\\SUBF.TXT", "sub file\r\n");
+    write_bytes("C:\\SAPROBE\\ZIP.TX_", szdd, sizeof szdd);
 
     /* 1: opening. */
     err = 77;
@@ -493,6 +553,41 @@ void start(void)
                                      0, 0, 0, 0);
     put("SetupInstallFromInfSectionA(Missing, REGISTRY) = %d, error %08lX\r\n", ok,
         ok ? 0 : GetLastError());
+
+    /* 7: a disk skipped at its first file, a source compressed under
+       its _ name, an install section from an appended INF, and a disk
+       and file in subfolders. (SetupSetDirectoryIdA(inf, 0, NULL), which
+       the SDK says clears the INF's folder ids, didn't return on Windows
+       98 SE: the probe leaves it out.) */
+    q = SetupOpenFileQueue();
+    SetupQueueCopyA(q, "C:\\SAPROBE", 0, "NONE.TXT", "Skip", 0, "C:\\SAPROBE\\DEST",
+                    "SKIP1.TXT", 0);
+    SetupQueueCopyA(q, "C:\\SAPROBE", 0, "SRC.TXT", "Skip", 0, "C:\\SAPROBE\\DEST",
+                    "SKIP2.TXT", 0);
+    SetupQueueCopyA(q, "C:\\SAPROBE", 0, "SRC.TXT", "Zip", 0, "C:\\SAPROBE\\DEST",
+                    "ZIP1.TXT", 0);
+    SetupQueueCopyA(q, "C:\\SAPROBE", 0, "ZIP.TXT", "Zip", 0, "C:\\SAPROBE\\DEST",
+                    "ZIP2.TXT", 0);
+    SetLastError(0);
+    ok = SetupCommitFileQueueA(0, q, callback, dc);
+    put("SetupCommitFileQueueA(skip, zip) = %d, error %08lX\r\n", ok, ok ? 0 : GetLastError());
+    file_state("C:\\SAPROBE\\DEST\\SKIP1.TXT");
+    file_state("C:\\SAPROBE\\DEST\\SKIP2.TXT");
+    file_state("C:\\SAPROBE\\DEST\\ZIP1.TXT");
+    file_size("C:\\SAPROBE\\DEST\\ZIP2.TXT");
+    SetupCloseFileQueue(q);
+    SetLastError(0);
+    ok = SetupInstallFromInfSectionA(0, inf, "Appended", SPINST_FILES, 0, "C:\\SAPROBE", 0,
+                                     callback, dc, 0, 0);
+    put("SetupInstallFromInfSectionA(Appended, FILES) = %d, error %08lX\r\n", ok,
+        ok ? 0 : GetLastError());
+    file_state("C:\\SAPROBE\\DEST\\APP.TXT");
+    SetLastError(0);
+    ok = SetupInstallFromInfSectionA(0, inf, "SubInstall", SPINST_FILES, 0, "C:\\SAPROBE", 0,
+                                     callback, dc, 0, 0);
+    put("SetupInstallFromInfSectionA(SubInstall, FILES) = %d, error %08lX\r\n", ok,
+        ok ? 0 : GetLastError());
+    file_state("C:\\SAPROBE\\DEST\\SUB.TXT");
 
     SetupTermDefaultQueueCallback(dc);
     SetupCloseInfFile(inf);

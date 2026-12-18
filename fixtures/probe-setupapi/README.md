@@ -11,7 +11,7 @@ and two that go with them (SetupGetFieldCount and
 SetupFindNextMatchLineA).
 
 `setupapi.c` writes two INF files of its own (`TEST.INF`, `MORE.INF`)
-and a source file to `C:\SAPROBE`, and logs to
+and source files to `C:\SAPROBE`, and logs to
 `C:\SAPROBE\SAPROBE.TXT`:
 
 1. SetupOpenInfFileA of a file that isn't there, of `TEST.INF` without
@@ -37,15 +37,29 @@ and a source file to `C:\SAPROBE`, and logs to
 6. a queue: SetupInitDefaultQueueCallbackEx with INVALID_HANDLE_VALUE as
    the owner, two SetupQueueCopyA (one source missing), and
    SetupCommitFileQueueA with a callback that logs each notification and
-   passes it on to SetupDefaultQueueCallbackA, apart from a missing
-   disk or a failed copy, which would ask the user and which it skips;
-   which files are there after it; the commit of an empty queue;
+   passes it on to SetupDefaultQueueCallbackA, apart from a disk whose
+   file isn't there and a failed copy, which would ask the user: it
+   skips a failed copy and the disk named "Skip", and tells SETUPAPI to
+   go on once for another disk, so the copy's error gives the path it
+   tried; which files are there after it; the commit of an empty
+   queue;
 7. SetupInstallFromInfSectionA of a section of ADVPACK's keys with each
    flag from 1 to 800h, then of an install section with CopyFiles,
    AddReg, DelReg and UpdateInis: the registry part, the INI part and
    the file part apart, then all five flags (1Fh), the section of
    ADVPACK's keys with them, and a section that isn't there with them
-   and with the registry flag alone.
+   and with the registry flag alone;
+8. a queue with two copies from one disk whose first source isn't
+   there, which the callback skips when the disk is asked for, and two
+   from another disk whose second source is there only compressed
+   (`ZIP.TX_`, in the SZDD format of COMPRESS.EXE); an install of a
+   section that only the appended `MORE.INF` has; and an install from a
+   disk whose [SourceDisksNames] line gives it a folder (`\sub`) and
+   whose file's [SourceDisksFiles] line gives a subfolder (`inner`).
+
+SetupSetDirectoryIdA(inf, 0, NULL), which the SDK says clears an INF's
+folder ids, didn't return on Windows 98 SE when an earlier version of
+the probe called it at the end, so the probe leaves it out (#4570).
 
 The probe logs paths, numbers and its own text: Windows' own text
 stays out of the log.
@@ -106,6 +120,13 @@ rust-dos-lock shared --name guest-probe-setupapi -- \
   For a file's end and the queue's end it returned 760D80h in this run,
   where the built-in one returns 1; the commit went on the same way
   after either. An empty queue's commit succeeds and notifies nothing.
+- A disk skipped at its first file is asked for again at its next
+  one, which is copied. A source that isn't there but is under its
+  compressed name is copied from that name (the copy's notices give
+  it) and expanded. An install finds its section, its CopyFiles section
+  and [DestinationDirs] in an appended INF, and a disk's folder and a
+  file's subfolder make the folder the disk is asked for in
+  (`C:\SAPROBE\sub\inner`) and the file is copied from.
 - SetupInstallFromInfSectionA takes the flags 1 to 10h and fails with
   ERROR_INVALID_FLAGS for any other. A section that isn't there
   installs nothing and succeeds. The registry part runs DelReg before

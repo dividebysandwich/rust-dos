@@ -28,17 +28,22 @@
 //!   each step, or install a section (SetupInstallFromInfSectionA): its
 //!   files through a queue, then its INI files and registry. Flags past
 //!   SPINST_FILES fail with ERROR_INVALID_FLAGS, and a section that
-//!   isn't there installs nothing and succeeds.
+//!   isn't there installs nothing and succeeds. An install reads its
+//!   sections from every file of the INF, appended ones too, and finds a
+//!   file in the folder its [SourceDisksNames] line gives the disk and
+//!   the subfolder its [SourceDisksFiles] line gives it.
 //!
 //! A commit calls the program's callback, so it is a task (task.rs). It
 //! notifies, in Windows 98 SE's order: the queue's start, the copy
-//! queue's start with the number of copies, for each source disk the
-//! first time one of its files is copied that the disk is needed, for
-//! each copy its start, an error if it fails, and its end; then the
-//! copy queue's end and the queue's end. An empty queue notifies
-//! nothing. The callback can skip a disk or a file, give a new folder
-//! for a disk or a failed copy, retry it, or cancel the commit, which
-//! then fails with ERROR_CANCELLED.
+//! queue's start with the number of copies, for each source disk that
+//! the disk is needed, at its first file, for each copy its start, an
+//! error if it fails, and its end; then the copy queue's end and the
+//! queue's end. An empty queue notifies nothing. The callback can skip
+//! a file at its disk's notice (the disk is asked for again at its next
+//! file) or at its start, give a new folder for a disk or a failed
+//! copy, retry it, or cancel the commit, which then fails with
+//! ERROR_CANCELLED. A source that isn't there is copied from its
+//! compressed name (`FILE.TX_`) if that is, and expanded.
 //!
 //! SetupDefaultQueueCallbackA, the callback setups pass on to, says to
 //! go on with each step. Windows' asks the user for a disk whose file
@@ -282,23 +287,21 @@ crate::state_fields!(Copy {
 });
 
 /// A source disk: its folder (a new one if the callback gave one), its
-/// description and tag file, and in a commit whether it was asked for
-/// and whether it is skipped.
+/// description and tag file, and in a commit whether the callback said
+/// it is there.
 #[derive(Clone, Debug, Default)]
 struct Disk {
     root: String,
     description: String,
     tag: String,
     asked: bool,
-    skipped: bool,
 }
 
 crate::state_fields!(Disk {
     root,
     description,
     tag,
-    asked,
-    skipped
+    asked
 });
 
 /// The parts of an install after its files: the INF, the section and
@@ -500,6 +503,9 @@ fn close_inf_file(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 /// folders the program gave ids.
 struct Parsed {
     files: Vec<(Inf, String)>,
+    /// All the files as one, for installs: a section is its lines in
+    /// each file, and a line by key the first file's.
+    all: Inf,
     dirs: Vec<UserDir>,
 }
 
@@ -511,6 +517,11 @@ impl Parsed {
                 .iter()
                 .map(|f| (Inf::parse(&f.text), folder_of(&f.path).to_string()))
                 .collect(),
+            all: Inf::parse(&inf.files.iter().fold(Vec::new(), |mut all, f| {
+                all.extend_from_slice(&f.text);
+                all.extend_from_slice(b"\r\n");
+                all
+            })),
             dirs: inf.dirs.clone(),
         }
     }
@@ -876,19 +887,12 @@ fn queue_copy(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let (description, tag) = (text(cpu, 4), text(cpu, 5));
     let target_dir = text(cpu, 6);
     let target = read_text(cpu, args[7]).unwrap_or_else(|| file.clone());
-    let style = args[8];
     if file.is_empty() {
         return fail(cpu, ERROR_INVALID_PARAMETER);
     }
-    let mut flags = 0;
-    if style & (SP_COPY_NEWER | SP_COPY_FORCE_NEWER) == 0 {
+    let mut flags = copy_flags(args[8]);
+    if args[8] & (SP_COPY_NEWER | SP_COPY_FORCE_NEWER) == 0 {
         flags |= COPYFLG_NOVERSIONCHECK;
-    }
-    if style & (SP_COPY_NOOVERWRITE | SP_COPY_FORCE_NOOVERWRITE) != 0 {
-        flags |= COPYFLG_NO_OVERWRITE;
-    }
-    if style & SP_COPY_REPLACEONLY != 0 {
-        flags |= COPYFLG_REPLACEONLY;
     }
     let disk = Disk {
         root,
@@ -901,6 +905,19 @@ fn queue_copy(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     };
     queue.add(disk, &path, &file, join(&target_dir, &target), flags);
     succeed(cpu, 1)
+}
+
+/// The INF copy flags of the SP_COPY_* styles a program gives that keep
+/// a file that is there, or copy only over one.
+fn copy_flags(style: u32) -> u16 {
+    let mut flags = 0;
+    if style & (SP_COPY_NOOVERWRITE | SP_COPY_FORCE_NOOVERWRITE) != 0 {
+        flags |= COPYFLG_NO_OVERWRITE;
+    }
+    if style & SP_COPY_REPLACEONLY != 0 {
+        flags |= COPYFLG_REPLACEONLY;
+    }
+    flags
 }
 
 /// SetupCommitFileQueueA(owner, queue, callback, context).
@@ -951,13 +968,13 @@ fn default_queue_callback(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         NOTIFY_NEEDMEDIA => {
             let root = text_at(cpu, param + 12);
             let file = text_at(cpu, param + 16);
-            let source = join(&root, &file);
+            let source = source_file(cpu, join(&root, &file));
             if kernel32::files::is_file(cpu, &source) {
                 return Some(FILEOP_DOIT);
             }
             cpu.bus.log_string(&format!(
-                "[W32] SETUPAPI: the disk with {source} isn't there; its files are skipped \
-                 (Windows asks for it)"
+                "[W32] SETUPAPI: {source} isn't there; it is skipped (Windows asks for its \
+                 disk)"
             ));
             Some(FILEOP_SKIP)
         }
@@ -1004,7 +1021,7 @@ fn install_from_inf_section(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         let mut ops = Vec::new();
         let dirs = |id: u16| install_dir(&parsed, source.as_deref(), id);
         let install = Install {
-            inf: &parsed.files[0].0,
+            inf: &parsed.all,
             dirs: &dirs,
         };
         let _ = install.run(cpu, &section, inf::DO_FILES, &mut ops);
@@ -1017,10 +1034,13 @@ fn install_from_inf_section(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
                 "[W32] SETUPAPI: [{section}] deleted or renamed not all"
             ));
         }
+        // The caller's copy flags (SetupInstallFromInfSection's
+        // CopyFlags, SP_COPY_*) go with each line's own.
+        let extra = copy_flags(args[6]);
         for op in copies {
             let (disk, path) = source_disk(&parsed, &op, source.as_deref());
             let file = op.source.rsplit_once('\\').map_or(&*op.source, |(_, f)| f);
-            queue.add(disk, &path, file, op.dest.clone(), op.flags);
+            queue.add(disk, &path, file, op.dest.clone(), op.flags | extra);
         }
     }
     let place = new_queue(cpu, queue);
@@ -1039,27 +1059,38 @@ fn install_dir(parsed: &Parsed, source: Option<&str>, id: u16) -> Option<String>
 }
 
 /// The source disk of the copy `op`, from [SourceDisksFiles] and
-/// [SourceDisksNames], and the folder on it.
+/// [SourceDisksNames], and the folder on it: the disk's path (the
+/// fourth field of its line) and the file's subfolder (the second of
+/// its own).
 fn source_disk(parsed: &Parsed, op: &FileOp, source: Option<&str>) -> (Disk, String) {
     let root = folder_of(&op.source).to_string();
     let file = op.source.rsplit_once('\\').map_or(&*op.source, |(_, f)| f);
-    let inf = &parsed.files[0].0;
+    let inf = &parsed.all;
     let mut disk = Disk {
         root,
         ..Disk::default()
     };
+    let mut parts = Vec::new();
     if let Some(line) = inf.line("SourceDisksFiles", file) {
-        let id = line.fields.first().cloned().unwrap_or_default();
+        let expand = |text: Option<&String>| {
+            let text = text.map_or("", String::as_str);
+            inf.expand(text, &|id| install_dir(parsed, source, id))
+        };
+        let id = expand(line.fields.first());
+        let subdir = expand(line.fields.get(1));
         if let Some(names) = inf.line("SourceDisksNames", &id) {
-            let field = |i: usize| {
-                let text = names.fields.get(i).map_or("", String::as_str);
-                inf.expand(text, &|id| install_dir(parsed, source, id))
-            };
-            disk.description = field(0);
-            disk.tag = field(1);
+            disk.description = expand(names.fields.first());
+            disk.tag = expand(names.fields.get(1));
+            parts.push(expand(names.fields.get(3)));
         }
+        parts.push(subdir);
     }
-    (disk, String::new())
+    let parts: Vec<&str> = parts
+        .iter()
+        .map(|p| p.trim_matches('\\'))
+        .filter(|p| !p.is_empty())
+        .collect();
+    (disk, parts.join("\\"))
 }
 
 /// Commit the queue at `place`: a task when there is a callback to call,
@@ -1076,7 +1107,6 @@ fn commit(
     let queue = queue(cpu, place).expect("the caller checked the queue");
     for disk in &mut queue.disks {
         disk.asked = false;
-        disk.skipped = false;
     }
     for copy in &mut queue.copies {
         copy.retry_from = None;
@@ -1100,8 +1130,35 @@ fn commit(
     task::start(cpu, task::SETUPAPI, vars, SCRATCH)
 }
 
-/// The paths of the copy `i` of the queue at `place`: its source and its
-/// target.
+/// The name COMPRESS.EXE gives `path` compressed: the last letter of a
+/// three-letter extension made `_`, else `_` added to it, or `._` for a
+/// name without one.
+fn compressed(path: &str) -> String {
+    let name_at = path.rfind('\\').map_or(0, |i| i + 1);
+    match path[name_at..].rfind('.') {
+        Some(dot) if path.len() - (name_at + dot + 1) >= 3 => {
+            format!("{}_", &path[..path.len() - 1])
+        }
+        Some(_) => format!("{path}_"),
+        None => format!("{path}._"),
+    }
+}
+
+/// `path`, or its compressed name where only that file is there, as
+/// SETUPAPI copies a source shipped compressed and expands it.
+fn source_file(cpu: &mut Cpu, path: String) -> String {
+    if kernel32::files::is_file(cpu, &path) {
+        return path;
+    }
+    let packed = compressed(&path);
+    if kernel32::files::is_file(cpu, &packed) {
+        return packed;
+    }
+    path
+}
+
+/// The paths of the copy `i` of the queue at `place`: its source (under
+/// its compressed name if only that is there) and its target.
 fn copy_paths(cpu: &mut Cpu, place: usize, i: usize) -> (String, String) {
     let queue = queue(cpu, place).expect("a committed queue");
     let copy = &queue.copies[i];
@@ -1110,7 +1167,8 @@ fn copy_paths(cpu: &mut Cpu, place: usize, i: usize) -> (String, String) {
         Some(dir) => dir.clone(),
         None => join(&disk.root, &copy.path),
     };
-    (join(&dir, &copy.file), copy.target.clone())
+    let (source, target) = (join(&dir, &copy.file), copy.target.clone());
+    (source_file(cpu, source), target)
 }
 
 /// Copy the file of the copy `i`: Ok, or the error.
@@ -1172,7 +1230,7 @@ fn install_rest(cpu: &mut Cpu, then: &Then) {
     };
     let dirs = |id: u16| install_dir(&parsed, then.source.as_deref(), id);
     let install = Install {
-        inf: &parsed.files[0].0,
+        inf: &parsed.all,
         dirs: &dirs,
     };
     let _ = install.run(cpu, &then.section, parts, &mut Vec::new());
@@ -1270,29 +1328,24 @@ fn write_media(cpu: &mut Cpu, t: &Task) -> u32 {
     media
 }
 
-/// Go on at the copy `i`: ask for its disk the first time, else start
-/// it; after the last copy, end the copy queue.
-fn at_copy(cpu: &mut Cpu, t: &mut Task, mut i: usize) -> Next {
+/// Go on at the copy `i`: ask for its disk until the callback says it
+/// is there, else start it; after the last copy, end the copy queue.
+/// A disk skipped at one file is asked for again at its next.
+fn at_copy(cpu: &mut Cpu, t: &mut Task, i: usize) -> Next {
     let place = place_of(t);
-    loop {
-        let queue = queue(cpu, place).expect("a committed queue");
-        if i >= queue.copies.len() {
-            return notify(t, NOTIFY_ENDSUBQUEUE, FILEOP_COPY, 0, step::SUBQUEUE_ENDED);
-        }
-        let disk = &queue.disks[queue.copies[i].disk as usize];
-        if disk.skipped {
-            i += 1;
-            continue;
-        }
-        t.set(V_INDEX, i as u32);
-        if !disk.asked {
-            let media = write_media(cpu, t);
-            let new_path = t.scratch + S_NEW_PATH;
-            return notify(t, NOTIFY_NEEDMEDIA, media, new_path, step::MEDIA);
-        }
-        let paths = write_paths(cpu, t, 0);
-        return notify(t, NOTIFY_STARTCOPY, paths, FILEOP_COPY, step::COPY_STARTED);
+    let queue = queue(cpu, place).expect("a committed queue");
+    if i >= queue.copies.len() {
+        return notify(t, NOTIFY_ENDSUBQUEUE, FILEOP_COPY, 0, step::SUBQUEUE_ENDED);
     }
+    let asked = queue.disks[queue.copies[i].disk as usize].asked;
+    t.set(V_INDEX, i as u32);
+    if !asked {
+        let media = write_media(cpu, t);
+        let new_path = t.scratch + S_NEW_PATH;
+        return notify(t, NOTIFY_NEEDMEDIA, media, new_path, step::MEDIA);
+    }
+    let paths = write_paths(cpu, t, 0);
+    notify(t, NOTIFY_STARTCOPY, paths, FILEOP_COPY, step::COPY_STARTED)
 }
 
 /// Copy the file the task is at, and tell the callback how it went.
@@ -1328,6 +1381,17 @@ fn new_path(cpu: &mut Cpu, t: &Task) -> String {
 pub fn step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
     let place = place_of(t);
     let temporary = t.var(V_TEMPORARY) != 0;
+    // The callback may have closed the queue, or closed it and opened a
+    // smaller one in its place: the commit ends there, as it can't go on.
+    let at_a_copy = matches!(t.step, step::MEDIA | step::COPY_STARTED | step::COPY_FAILED);
+    let live =
+        queue(cpu, place).is_some_and(|q| !at_a_copy || (t.var(V_INDEX) as usize) < q.copies.len());
+    if !live {
+        cpu.bus
+            .log_string("[W32] SETUPAPI: the queue went during its commit");
+        super::set_last_error(cpu, ERROR_INVALID_HANDLE);
+        return Next::Done(0);
+    }
     match t.step {
         step::START => notify(t, NOTIFY_STARTQUEUE, t.var(V_OWNER), 0, step::QUEUE_STARTED),
         step::QUEUE_STARTED if value == 0 => abort(t),
@@ -1350,10 +1414,7 @@ pub fn step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
             let disk = queue.copies[i].disk as usize;
             match value {
                 FILEOP_ABORT => return abort(t),
-                FILEOP_SKIP => {
-                    queue.disks[disk].skipped = true;
-                    return at_copy(cpu, t, i + 1);
-                }
+                FILEOP_SKIP => return at_copy(cpu, t, i + 1),
                 FILEOP_NEWPATH => {
                     queue.disks[disk].root = new;
                     queue.disks[disk].asked = true;

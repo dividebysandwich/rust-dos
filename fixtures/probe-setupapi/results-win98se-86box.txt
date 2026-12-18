@@ -154,5 +154,41 @@ SetupInstallFromInfSectionA(Install, 1F) = 1, error 00000000
 SetupInstallFromInfSectionA(Commands, 1F) = 1, error 00000000
 SetupInstallFromInfSectionA(Missing, 1F) = 1, error 00000000
 SetupInstallFromInfSectionA(Missing, REGISTRY) = 1, error 00000000
+  notify STARTQUEUE (1) context same p1 0 p2 0 -> default 1
+  notify STARTSUBQUEUE (3) context same p1 0 p2 4 -> default 1
+  notify NEEDMEDIA (E) context same path "C:\SAPROBE" file "NONE.TXT" desc "Skip" -> skip
+  notify NEEDMEDIA (E) context same path "C:\SAPROBE" file "SRC.TXT" desc "Skip" -> default 1
+  notify STARTCOPY (B) context same target "C:\SAPROBE\DEST\SKIP2.TXT" source "C:\SAPROBE\SRC.TXT" error 0 p2 0 -> default 1
+  notify ENDCOPY (C) context same target "C:\SAPROBE\DEST\SKIP2.TXT" source "C:\SAPROBE\SRC.TXT" error 0 p2 0 -> default 760D80
+  notify NEEDMEDIA (E) context same path "C:\SAPROBE" file "SRC.TXT" desc "Zip" -> default 1
+  notify STARTCOPY (B) context same target "C:\SAPROBE\DEST\ZIP1.TXT" source "C:\SAPROBE\SRC.TXT" error 0 p2 0 -> default 1
+  notify ENDCOPY (C) context same target "C:\SAPROBE\DEST\ZIP1.TXT" source "C:\SAPROBE\SRC.TXT" error 0 p2 0 -> default 760D80
+  notify STARTCOPY (B) context same target "C:\SAPROBE\DEST\ZIP2.TXT" source "C:\SAPROBE\ZIP.TX_" error 0 p2 0 -> default 1
+  notify ENDCOPY (C) context same target "C:\SAPROBE\DEST\ZIP2.TXT" source "C:\SAPROBE\ZIP.TX_" error 0 p2 0 -> default 760D80
+  notify ENDSUBQUEUE (4) context same p1 0 p2 0 -> default 1
+  notify ENDQUEUE (2) context same p1 1 p2 0 -> default 760D80
+SetupCommitFileQueueA(skip, zip) = 1, error 00000000
+  C:\SAPROBE\DEST\SKIP1.TXT: attributes FFFFFFFF
+  C:\SAPROBE\DEST\SKIP2.TXT: attributes 00000020
+  C:\SAPROBE\DEST\ZIP1.TXT: attributes 00000020
+  C:\SAPROBE\DEST\ZIP2.TXT: attributes 00000020 size 7 hello 1
+  notify STARTQUEUE (1) context same p1 0 p2 0 -> default 1
+  notify STARTSUBQUEUE (3) context same p1 0 p2 1 -> default 1
+  notify NEEDMEDIA (E) context same path "C:\SAPROBE" file "SRC.TXT" desc "Probe" -> default 1
+  notify STARTCOPY (B) context same target "C:\SAPROBE\DEST\APP.TXT" source "C:\SAPROBE\SRC.TXT" error 0 p2 0 -> default 1
+  notify ENDCOPY (C) context same target "C:\SAPROBE\DEST\APP.TXT" source "C:\SAPROBE\SRC.TXT" error 0 p2 0 -> default 760D80
+  notify ENDSUBQUEUE (4) context same p1 0 p2 0 -> default 1
+  notify ENDQUEUE (2) context same p1 1 p2 0 -> default 760D80
+SetupInstallFromInfSectionA(Appended, FILES) = 1, error 00000000
+  C:\SAPROBE\DEST\APP.TXT: attributes 00000020
+  notify STARTQUEUE (1) context same p1 0 p2 0 -> default 1
+  notify STARTSUBQUEUE (3) context same p1 0 p2 1 -> default 1
+  notify NEEDMEDIA (E) context same path "C:\SAPROBE\sub\inner" file "SUBF.TXT" desc "Sub" -> default 1
+  notify STARTCOPY (B) context same target "C:\SAPROBE\DEST\SUB.TXT" source "C:\SAPROBE\sub\inner\SUBF.TXT" error 0 p2 0 -> default 1
+  notify ENDCOPY (C) context same target "C:\SAPROBE\DEST\SUB.TXT" source "C:\SAPROBE\sub\inner\SUBF.TXT" error 0 p2 0 -> default 760D80
+  notify ENDSUBQUEUE (4) context same p1 0 p2 0 -> default 1
+  notify ENDQUEUE (2) context same p1 1 p2 0 -> default 760D80
+SetupInstallFromInfSectionA(SubInstall, FILES) = 1, error 00000000
+  C:\SAPROBE\DEST\SUB.TXT: attributes 00000020
 closed
 done
