@@ -31,6 +31,7 @@ mod origin;
 pub mod osd;
 pub mod osk;
 pub mod pad;
+mod pad_editor;
 mod perf;
 mod render;
 mod rooms;
@@ -216,7 +217,7 @@ impl Page {
                 Win32SetupList,
                 DosVersion, AnsiSys, IdeHardDisks, BootCdrom, FloppyController, HardDiskSpeed,
                 FloppyDiskSpeed, CdSpeed, Joystick,
-                Deadzone, PadMode, PadMouse, MouseSensitivity, MouseAutocapture, MouseCaptureMessages, MouseMenuHold, PadMenuHold, PadKeyboardHold, PauseInSettings, KeyboardLayout, Rewind, RewindMemory, CaptureDir, RecordUi, RecordShader, Autoexec,
+                Deadzone, PadMode, PadMouse, PadButtons, MouseSensitivity, MouseAutocapture, MouseCaptureMessages, MouseMenuHold, PadMenuHold, PadKeyboardHold, PauseInSettings, KeyboardLayout, Rewind, RewindMemory, CaptureDir, RecordUi, RecordShader, Autoexec,
                 ShellSuggestions, ShellColors, SaveShellHistory, GameFixes, KnownGoodNotice,
                 PortableMode, VersionCheck, AlmanacAuto,
                 AlmanacFetch, AlmanacReport,
@@ -362,6 +363,8 @@ enum Target {
     BrowserDrive(usize),
     /// A line of the `[autoexec]` editor.
     EditorLine(usize),
+    /// A row of the gamepad mapping's editor, or of its list of actions.
+    PadRow(usize),
     /// A row of the room browser, a control of its prompt, and a button of
     /// the room this instance hosts.
     RoomRow(usize),
@@ -503,6 +506,10 @@ pub struct ConfigUi {
     icons: Vec<((usize, usize), Vec<u8>)>,
     /// The `[autoexec]` commands being edited.
     autoexec: Option<AutoexecEditor>,
+    /// A game's gamepad mapping being edited (pad_editor.rs).
+    pad_editor: Option<pad_editor::PadEditor>,
+    /// The key being handled is one the pad pressed (`pad_key`).
+    from_pad: bool,
     /// The LAN's rooms being browsed.
     rooms: Option<RoomBrowser>,
     /// The VR scenes to choose from, rust-dos.com's list of them once
@@ -625,6 +632,8 @@ impl ConfigUi {
             suggest: None,
             icons: Vec::new(),
             autoexec: None,
+            pad_editor: None,
+            from_pad: false,
             rooms: None,
             scenes: None,
             scene_catalog: scenes::Catalog::default(),
@@ -790,6 +799,7 @@ impl ConfigUi {
         self.browser = None;
         self.game_dialog = None;
         self.autoexec = None;
+        self.pad_editor = None;
         self.rooms = None;
         self.scenes = None;
         self.phonebook = None;

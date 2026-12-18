@@ -40,8 +40,8 @@ mod types;
 
 pub use edit::{
     DriveChange, Saving, SettingKey, autoexec_lines, changed_keys, complete_text, load_autoexec,
-    replace_file, save, save_autoexec, set_keys, update_profile, update_text, with_autoexec,
-    with_entries, with_keys_of,
+    replace_file, save, save_autoexec, save_gamepad, set_keys, update_profile, update_text,
+    with_autoexec, with_entries, with_gamepad, with_keys_of,
 };
 pub use parse::{MAX_MEMSIZE, MIN_MEMSIZE, parse, parse_memsize};
 pub use settings::{Memory, default_cpu, default_memsize};

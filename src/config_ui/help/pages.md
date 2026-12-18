@@ -95,7 +95,8 @@ The pages of settings mark the values it sets with *this game*, and
 **F2** saves to the base file. **Del** deletes a profile and leaves the
 game's files in place.
 
-**M** shows the game's manuals.
+**M** shows the game's manuals. **P** opens the game's gamepad mapping,
+to change what each button presses.
 
 *Installed in Windows* lists the shortcuts Windows setups made, by
 group: **Enter** starts one, **A** adds it to the games as a profile

@@ -498,7 +498,10 @@ curl -s "$H/api/screen/text?format=text"                    # read the screen
   `esc`. While it is open the machine is paused, `/api/status` shows
   `"settings_window": true`, screenshots show the window, and keys and
   mouse clicks go to the window instead of the machine. Recordings and
-  Ctrl+F5's screenshots leave it out, unless `record_ui` is on.
+  Ctrl+F5's screenshots leave it out, unless `record_ui` is on. While
+  the gamepad mapping's editor waits for a button's keys, the keys sent
+  are those keys (`leftctrl` too), and `enter` or `esc` ends the wait.
+  Ctrl+F12 still closes the window then.
 - **A host gamepad:** `POST /api/host/pad {"held":["select","start"]}`
   plugs in an SDL virtual gamepad, as if one were plugged into the PC,
   and holds the inputs named (`padmap`'s names: `up`, `a`, `l2`,
@@ -517,6 +520,19 @@ curl -s "$H/api/screen/text?format=text"                    # read the screen
   reaches the program whether or not its window has the focus (SDL's
   `SDL_JOYSTICK_ALLOW_BACKGROUND_EVENTS`), as a hidden window never has
   it. Only the program has it, not the libretro core.
+- **The host's keyboard:** `POST /api/host/keys {"held":["Left
+  Alt","F11"]}` holds these keys, by SDL's scan code names (`A`, `Right`,
+  `Left Ctrl`, `Return`, `F11`), and lets go of the others held through
+  here (`{"held":[]}` lets go of all). The window takes their key events
+  at its next frame as if a player typed them, before the real
+  keyboard's: through `[hotkeys]` (Alt+F11's rewind, Alt+F12's fast
+  forward), the settings window and the keys the machine holds, which
+  `/api/input` keys bypass. The keys let go come up first, then the
+  others go down in the order named, each with the modifiers held. The
+  reply comes once the front end has taken them, or is 400 for a name
+  SDL doesn't know. It doesn't queue or wait, and a recording has the
+  keys that reach the machine as the window's. Only the program has it,
+  not the libretro core.
 
 ### Scripts that wait for the machine
 

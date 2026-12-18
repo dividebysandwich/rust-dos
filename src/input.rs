@@ -102,19 +102,151 @@ pub(crate) fn release_input(
     padmap: &mut Option<rust_dos::padmap::PadMapper>,
     osk: &mut rust_dos::config_ui::osk::Osk,
 ) {
+    let_go(cpu, held, dbg, padmap, osk, false);
+}
+
+/// A state replaced the machine (rewinding ended, a save state loaded):
+/// it holds the keys and mouse buttons it was saved with, whose key-ups
+/// the host may never send, as a key let go while rewinding, or before
+/// the load, came up for an older machine. So the machine holds what the
+/// host's keyboard holds: the keys the host doesn't hold go up, those it
+/// holds stay down or go down again, and the mouse buttons and the
+/// gamepad mapping's keys go up, as in `release_input`. The mapping
+/// presses what the pad still holds at its next update.
+///
+/// No PC has an equivalent: this is the front end's choice, so that a
+/// player who let go of a direction while rewinding stops, and one who
+/// still holds it goes on.
+pub(crate) fn match_host_input(
+    cpu: &mut Cpu,
+    held: &mut HashMap<Scancode, (u8, bool)>,
+    dbg: &mut crate::debug::DebugHub,
+    padmap: &mut Option<rust_dos::padmap::PadMapper>,
+    osk: &mut rust_dos::config_ui::osk::Osk,
+) {
+    let_go(cpu, held, dbg, padmap, osk, true);
+}
+
+/// A hotkey that replaces the machine's state (rewind, a slot's load)
+/// was pressed with these modifiers (Ctrl, Alt, Shift): they go up on
+/// the machine, which got them as they went down, and leave `held`, so
+/// that `match_host_input` doesn't press them again on the state that
+/// comes in, which a game would take as its fire or jump key.
+pub(crate) fn release_hotkey_mods(
+    cpu: &mut Cpu,
+    held: &mut HashMap<Scancode, (u8, bool)>,
+    dbg: &mut crate::debug::DebugHub,
+    (ctrl, alt, shift): (bool, bool, bool),
+) {
+    let of_hotkey = |scancode: &Scancode| match scancode {
+        Scancode::LCtrl | Scancode::RCtrl => ctrl,
+        Scancode::LAlt | Scancode::RAlt => alt,
+        Scancode::LShift | Scancode::RShift => shift,
+        _ => false,
+    };
+    let mods: Vec<Scancode> = held.keys().copied().filter(of_hotkey).collect();
+    for scancode in mods {
+        if let Some((scan, extended)) = held.remove(&scancode) {
+            dbg.window_input(cpu, crate::debug::WindowInput::Key { scan, extended, down: false });
+        }
+    }
+}
+
+/// `release_input`, or with `keep_host` `match_host_input`.
+fn let_go(
+    cpu: &mut Cpu,
+    held: &mut HashMap<Scancode, (u8, bool)>,
+    dbg: &mut crate::debug::DebugHub,
+    padmap: &mut Option<rust_dos::padmap::PadMapper>,
+    osk: &mut rust_dos::config_ui::osk::Osk,
+    keep_host: bool,
+) {
     dbg.window_released(cpu);
+    let kept: Vec<(Scancode, (u8, bool))> = if keep_host { held.drain().collect() } else { Vec::new() };
     held.clear();
     osk.forget_held();
     if let Some(mapper) = padmap {
         mapper.release(&mut cpu.bus);
     }
     // Shift, Ctrl and Alt too; the lock states stay.
-    keyboard::release_all(&mut cpu.bus);
+    let keys: Vec<(u8, bool)> = kept.iter().map(|&(_, key)| key).collect();
+    keyboard::release_all_but(&mut cpu.bus, &keys);
     for button in 0..3 {
         if cpu.bus.mouse.buttons & (1 << button) != 0 {
             cpu.bus.mouse.button_up(button);
         }
     }
+    // A key the machine holds already stays down without a second make
+    // code (`keyboard::key_event`).
+    for (scancode, (scan, extended)) in kept {
+        dbg.window_input(cpu, crate::debug::WindowInput::Key { scan, extended, down: true });
+        held.insert(scancode, (scan, extended));
+    }
+}
+
+/// The debug server's host keyboard (`/api/host/keys`): the key events
+/// that take it from holding `held` to holding the keys named in `names`
+/// (SDL's scan code names), for the window's event loop to take as a
+/// player's. The keys let go come up first, then the others go down,
+/// each with the modifiers held after it.
+pub(crate) fn host_key_events(
+    names: &[String],
+    held: &mut Vec<Scancode>,
+    window_id: u32,
+) -> Result<Vec<sdl3::event::Event>, String> {
+    let mut wanted = Vec::new();
+    for name in names {
+        let scancode = Scancode::from_name(name).ok_or_else(|| format!("unknown key '{name}'"))?;
+        if !wanted.contains(&scancode) {
+            wanted.push(scancode);
+        }
+    }
+    let mods = |held: &[Scancode]| {
+        held.iter().fold(Mod::NOMOD, |mods, scancode| {
+            mods | match scancode {
+                Scancode::LShift => Mod::LSHIFTMOD,
+                Scancode::RShift => Mod::RSHIFTMOD,
+                Scancode::LCtrl => Mod::LCTRLMOD,
+                Scancode::RCtrl => Mod::RCTRLMOD,
+                Scancode::LAlt => Mod::LALTMOD,
+                Scancode::RAlt => Mod::RALTMOD,
+                _ => Mod::NOMOD,
+            }
+        })
+    };
+    let keycode = |scancode| Keycode::from_scancode(scancode, sdl3::sys::keycode::SDL_Keymod(0), true);
+    let mut events = Vec::new();
+    for scancode in held.clone() {
+        if !wanted.contains(&scancode) {
+            held.retain(|&s| s != scancode);
+            events.push(sdl3::event::Event::KeyUp {
+                timestamp: 0,
+                window_id,
+                keycode: keycode(scancode),
+                scancode: Some(scancode),
+                keymod: mods(held),
+                repeat: false,
+                which: 0,
+                raw: 0,
+            });
+        }
+    }
+    for scancode in wanted {
+        if !held.contains(&scancode) {
+            held.push(scancode);
+            events.push(sdl3::event::Event::KeyDown {
+                timestamp: 0,
+                window_id,
+                keycode: keycode(scancode),
+                scancode: Some(scancode),
+                keymod: mods(held),
+                repeat: false,
+                which: 0,
+                raw: 0,
+            });
+        }
+    }
+    Ok(events)
 }
 
 /// Caps Lock and Num Lock as the host's keyboard has them.
@@ -326,6 +458,101 @@ fn virtual_button_index(mask: u32, button: u32) -> u32 {
 #[cfg(test)]
 mod tests {
     use super::virtual_button_index;
+    use super::*;
+
+    /// Whether the machine holds the key, as `KeyboardState::held_keys`
+    /// numbers them.
+    fn holds(cpu: &Cpu, scan: u8, extended: bool) -> bool {
+        let id = scan as usize | (extended as usize) << 8;
+        cpu.bus.kbd.held_keys()[id / 64] & 1 << (id % 64) != 0
+    }
+
+    /// Rewinding loads a state saved while the player held Right, after
+    /// they let go of it and pressed Left: the machine must hold Left
+    /// alone, or the game walks on to the right, as Prehistorik's hero
+    /// did after a rewind.
+    #[test]
+    fn after_a_state_replaced_the_machine_it_holds_the_keys_the_host_holds() {
+        const RIGHT: (u8, bool) = (0x4D, true);
+        const LEFT: (u8, bool) = (0x4B, true);
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        let mut dbg = crate::debug::DebugHub::disabled();
+        let mut osk = rust_dos::config_ui::osk::Osk::default();
+        let mut padmap = None;
+        let mut held = HashMap::new();
+        keyboard::key_event(&mut cpu.bus, RIGHT.0, RIGHT.1, true, None);
+        let state = rust_dos::savestate::machine::save(&cpu);
+        keyboard::key_event(&mut cpu.bus, RIGHT.0, RIGHT.1, false, None);
+        keyboard::key_event(&mut cpu.bus, LEFT.0, LEFT.1, true, None);
+        held.insert(Scancode::Left, LEFT);
+        rust_dos::savestate::machine::load(&mut cpu, &state).unwrap();
+        assert!(holds(&cpu, RIGHT.0, RIGHT.1) && !holds(&cpu, LEFT.0, LEFT.1), "the state's keys");
+        match_host_input(&mut cpu, &mut held, &mut dbg, &mut padmap, &mut osk);
+        assert!(!holds(&cpu, RIGHT.0, RIGHT.1), "Right, let go on the host, went up");
+        assert!(holds(&cpu, LEFT.0, LEFT.1), "Left, held on the host, went down again");
+        assert_eq!(held.get(&Scancode::Left), Some(&LEFT), "Left's key-up still reaches the machine");
+    }
+
+    /// Alt+F11 rewinds with Alt still held as F11 comes up: Alt went to
+    /// the machine as it went down, and must not go down again on the
+    /// rewound machine, where Alt is many a game's fire or jump key.
+    #[test]
+    fn a_hotkey_s_modifier_is_not_pressed_on_the_restored_machine() {
+        const ALT: (u8, bool) = (0x38, false);
+        const RIGHT: (u8, bool) = (0x4D, true);
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        let mut dbg = crate::debug::DebugHub::disabled();
+        let mut osk = rust_dos::config_ui::osk::Osk::default();
+        let mut padmap = None;
+        let mut held = HashMap::new();
+        let state = rust_dos::savestate::machine::save(&cpu);
+        keyboard::key_event(&mut cpu.bus, RIGHT.0, RIGHT.1, true, None);
+        held.insert(Scancode::Right, RIGHT);
+        keyboard::key_event(&mut cpu.bus, ALT.0, ALT.1, true, None);
+        held.insert(Scancode::LAlt, ALT);
+        release_hotkey_mods(&mut cpu, &mut held, &mut dbg, (false, true, false));
+        assert!(!holds(&cpu, ALT.0, ALT.1), "Alt went up as rewinding started");
+        rust_dos::savestate::machine::load(&mut cpu, &state).unwrap();
+        match_host_input(&mut cpu, &mut held, &mut dbg, &mut padmap, &mut osk);
+        assert!(!holds(&cpu, ALT.0, ALT.1), "Alt wasn't pressed again");
+        assert!(holds(&cpu, RIGHT.0, RIGHT.1), "Right, still held, was");
+        assert!(!held.contains_key(&Scancode::LAlt), "Alt's key-up goes nowhere");
+    }
+
+    /// `/api/host/keys` goes from the keys held to those named: the keys
+    /// let go come up before the others go down, each with the modifiers
+    /// held after it, so Alt+F11 reaches the hotkeys as Alt+F11.
+    #[test]
+    fn host_keys_come_up_then_go_down_with_their_modifiers() {
+        use sdl3::event::Event;
+        use sdl3::keyboard::{Mod, Scancode};
+        let names = |names: &[&str]| names.iter().map(|n| n.to_string()).collect::<Vec<_>>();
+        let mut held = Vec::new();
+        let events = super::host_key_events(&names(&["Right", "Left Alt", "F11"]), &mut held, 1).unwrap();
+        let downs: Vec<_> = events
+            .iter()
+            .map(|e| match e {
+                Event::KeyDown { scancode: Some(s), keymod, .. } => (*s, *keymod),
+                e => panic!("{e:?}"),
+            })
+            .collect();
+        assert_eq!(
+            downs,
+            [(Scancode::Right, Mod::NOMOD), (Scancode::LAlt, Mod::LALTMOD), (Scancode::F11, Mod::LALTMOD)]
+        );
+        let events = super::host_key_events(&names(&["F11"]), &mut held, 1).unwrap();
+        let ups: Vec<_> = events
+            .iter()
+            .map(|e| match e {
+                Event::KeyUp { scancode: Some(s), keymod, .. } => (*s, *keymod),
+                e => panic!("{e:?}"),
+            })
+            .collect();
+        assert_eq!(ups, [(Scancode::Right, Mod::LALTMOD), (Scancode::LAlt, Mod::NOMOD)]);
+        assert_eq!(held, [Scancode::F11]);
+        assert!(super::host_key_events(&names(&["Nonesuch"]), &mut held, 1).is_err());
+        assert_eq!(held, [Scancode::F11], "a bad name changes nothing");
+    }
 
     #[test]
     fn virtual_buttons_number_the_mask_bits() {

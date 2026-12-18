@@ -43,6 +43,9 @@ pub struct GameDialog {
     pub publisher: TextField,
     pub notes: TextField,
     pub focus: GameField,
+    /// Opened to map the buttons of the game playing, which has no
+    /// profile: the mapping's editor opens on the new one.
+    pub for_pad: bool,
 }
 
 impl GameDialog {
@@ -55,6 +58,7 @@ impl GameDialog {
             publisher: TextField::default(),
             notes: TextField::default(),
             focus: GameField::Name,
+            for_pad: false,
         }
     }
 
@@ -188,13 +192,7 @@ impl ConfigUi {
             }
             (UiKey::Char('m' | 'M'), Some(game)) => self.open_manuals(&game.id, &game.name, host, false),
             (UiKey::Char('p' | 'P'), Some(game)) => {
-                let labels = host.game_pad(&game.id);
-                if labels.is_empty() {
-                    self.error(format!("{} has no gamepad mapping", game.name));
-                } else {
-                    let body: String = labels.iter().map(|(input, text)| format!("- {}: {}\n", input, text)).collect();
-                    self.help = Some(super::help::HelpView::of_text(format!("{}'s gamepad", game.name), body));
-                }
+                self.open_pad_editor(&game.id, &game.name, host)
             }
             (UiKey::Char('r' | 'R'), Some(game)) => {
                 if self.active_game.as_deref() == Some(game.id.as_str()) {
@@ -229,10 +227,22 @@ impl ConfigUi {
             }
             UiKey::Enter if dialog.focus == GameField::Create || dialog.focus == GameField::Command => {
                 let game = dialog.game();
+                let for_pad = dialog.for_pad;
                 match host.create_game(&game, &self.settings) {
                     Ok(id) => {
                         self.game_dialog = None;
                         self.refresh_games(host);
+                        // Opened from the Emulator page, whose row stays.
+                        if for_pad {
+                            self.open_pad_editor(&id, game.name.trim(), host);
+                            if self.pad_editor.is_some() {
+                                self.info(format!(
+                                    "{} has its profile: its mapping works once Games launches it",
+                                    game.name.trim()
+                                ));
+                            }
+                            return;
+                        }
                         if let Some(i) = self.games.iter().position(|g| g.id == id) {
                             self.row = i;
                         }
