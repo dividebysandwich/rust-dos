@@ -544,6 +544,7 @@ pub fn process_ended(cpu: &mut Cpu, pid: u32, tids: &[u32]) {
     // which setting a hook doesn't need.
     hook::process_ended(cpu, pid);
     user(cpu).input.launched.retain(|&id| id != pid);
+    user(cpu).input.boxed.retain(|&(id, _)| id != pid);
     if user(cpu).windows.is_empty() {
         user(cpu).input.forget_win16_queue(pid);
         return;

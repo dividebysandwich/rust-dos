@@ -3,7 +3,9 @@
  * A second thread, with no window of its own, opens message boxes owned
  * by that window, after starting a child program that takes the
  * foreground and ends, and with or without SetForegroundWindow first.
- * A timer in the box logs who has the foreground and presses Enter. */
+ * A timer in the box logs who has the foreground and presses Enter.
+ * Before its first box, and after it, the thread also makes windows of
+ * its own visible. */
 #include <windows.h>
 
 static const char file[] = "C:\\PRB\\MSGBOX.TXT";
@@ -201,12 +203,43 @@ static void other_in_front(void)
     record("child closed");
 }
 
+/* An unowned window of the second thread takes a key. */
+static void key_to_own(void)
+{
+    MSG msg;
+    int i;
+    HWND w = CreateWindowExA(0, wc.lpszClassName, "own", WS_OVERLAPPEDWINDOW | WS_VISIBLE,
+        100, 100, 300, 200, NULL, NULL, wc.hInstance, NULL);
+    line("key to an unowned window");
+    record("own");
+    keybd_event(VK_SHIFT, 0x2A, 0, 0);
+    keybd_event(VK_SHIFT, 0x2A, KEYEVENTF_KEYUP, 0);
+    for (i = 0; i < 10; ++i) {
+        while (PeekMessageA(&msg, NULL, 0, 0, PM_REMOVE))
+            DispatchMessageA(&msg);
+        Sleep(50);
+    }
+    DestroyWindow(w);
+    Sleep(300);
+    record("after");
+}
+
 static DWORD WINAPI second(void *unused)
 {
     box_thread = GetCurrentThreadId();
     Sleep(500);
     record("second thread");
+    /* Before the thread's first message box: its unowned window, after
+     * an owned window of its own and after a key it took. */
+    own_window(0, 0);
+    own_window(0, 1);
+    own_window(0, 0);
+    own_window(1, 1);
+    own_window(0, 0);
+    key_to_own();
+    own_window(0, 0);
     trial("plain", 0, 0);
+    own_window(0, 0);
     trial("SetForegroundWindow", 0, 1);
     trial("after child", 1, 0);
     trial("after child, SetForegroundWindow", 1, 1);
@@ -226,6 +259,8 @@ static LRESULT CALLBACK proc(HWND w, UINT msg, WPARAM wp, LPARAM lp)
 {
     if (msg == WM_KEYDOWN && wp == VK_RETURN)
         line(w == main_window ? "main window took enter" : "child took enter");
+    if (msg == WM_KEYDOWN && wp == VK_SHIFT)
+        line(w == main_window ? "main window took shift" : "own took shift");
     if (msg == WM_DESTROY && w == main_window)
         PostQuitMessage(0);
     return DefWindowProcA(w, msg, wp, lp);
