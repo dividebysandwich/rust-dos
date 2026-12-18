@@ -6,6 +6,7 @@
 //! check that passes.
 
 use iced_x86::code_asm::*;
+use rust_dos::config::WindowsVersion;
 use rust_dos::cpu::{Cpu, HostConsole};
 use rust_dos::exec::{NoHook, StopReason, run_batch};
 use rust_dos::voodoo::Board;
@@ -130,9 +131,23 @@ fn run_machine(
     files: &[(&str, &[u8])],
     program: Vec<u8>,
 ) -> (Box<Cpu>, Vec<String>) {
+    run_machine_on(test, None, board, files, program)
+}
+
+/// `run_machine` under the version of Windows `version`, or the default.
+fn run_machine_on(
+    test: &str,
+    version: Option<WindowsVersion>,
+    board: Option<Board>,
+    files: &[(&str, &[u8])],
+    program: Vec<u8>,
+) -> (Box<Cpu>, Vec<String>) {
     let mut all = files.to_vec();
     all.push(("T.EXE", &program));
     let mut cpu = Cpu::new(scratch(test, &all));
+    if let Some(version) = version {
+        cpu.bus.win32.version = version;
+    }
     let log = Rc::new(RefCell::new(Vec::new()));
     let lines = log.clone();
     cpu.bus.log_hook = Some(Box::new(move |line: &str| {
@@ -2203,4 +2218,138 @@ fn explorer_exe_is_there_and_ends_with_exit_code_1() {
         !last.to_ascii_uppercase().ends_with("\\EXPLORER.EXE"),
         "{last}"
     );
+}
+
+/// Finds Internet Explorer as the Intel Indeo 5.11 setup on F1 World
+/// Grand Prix's CD does (#4545): the default value of its App Paths key,
+/// that file's version, and its Plugins folder; then starts the file and
+/// waits for it. On Windows 98 SE (fixtures/probe-iexplore-exe) the key
+/// names `C:\PROGRA~1\INTERN~1\iexplore.exe` (REG_SZ), whose file
+/// version is 5.00.2614.3500, `PLUGINS` is a folder beside it, and the
+/// long path of the file has attributes 0x20. The built-in program ends
+/// at once with exit code 0, the code Windows 98 SE's ends with once its
+/// window is closed. A bit of the exit code for each.
+fn finds_internet_explorer() -> Vec<u8> {
+    const HKEY_LOCAL_MACHINE: u32 = 0x8000_0002;
+    const KEY_READ: u32 = 0x2_0019;
+    let mut data = vec![0; 0x2000];
+    put(
+        &mut data,
+        0x100,
+        b"Software\\Microsoft\\Windows\\CurrentVersion\\App Paths\\iexplore.exe\0",
+    );
+    put(&mut data, 0x160, b"\0");
+    put(&mut data, 0x168, b"\\\0");
+    put(&mut data, 0x170, b"C:\\Program Files\\Internet Explorer\\PLUGINS\0");
+    put(&mut data, 0x1A0, b"C:\\Program Files\\Internet Explorer\\IEXPLORE.EXE\0");
+    // The key at 0x40, the type at 0x44, the size at 0x48, the handle at
+    // 0x4C, the value's address and length at 0x50 and 0x54, the exit
+    // code at 0x58, STARTUPINFOA at 0x600 and PROCESS_INFORMATION at
+    // 0x700, the path at 0x200 and the resource at 0x800.
+    put(&mut data, 0x48, &0x100u32.to_le_bytes());
+    put(&mut data, 0x600, &68u32.to_le_bytes());
+    let kernel32: &[&str] = &[
+        "GetFileAttributesA",
+        "CreateProcessA",
+        "WaitForSingleObject",
+        "GetExitCodeProcess",
+    ];
+    let advapi32: &[&str] = &["RegOpenKeyExA", "RegQueryValueExA"];
+    let version: &[&str] = &[
+        "GetFileVersionInfoSizeA",
+        "GetFileVersionInfoA",
+        "VerQueryValueA",
+    ];
+    let imports = [
+        ("KERNEL32.DLL", kernel32),
+        ("ADVAPI32.DLL", advapi32),
+        ("VERSION.DLL", version),
+    ];
+    program(&imports, &data, |a, l| {
+        let mut no_key = a.create_label();
+        let mut no_version = a.create_label();
+        let mut attributes = a.create_label();
+        a.xor(ebx, ebx)?;
+        let open = [HKEY_LOCAL_MACHINE, l.at(0x100), 0, KEY_READ, l.at(0x40)];
+        call(a, l.import("RegOpenKeyExA"), &open)?;
+        a.test(eax, eax)?;
+        a.jne(no_key)?;
+        a.push(l.at(0x48) as i32)?;
+        a.push(l.at(0x200) as i32)?;
+        a.push(l.at(0x44) as i32)?;
+        a.push(0)?;
+        a.push(l.at(0x160) as i32)?;
+        a.push(dword_ptr(l.at(0x40) as u64))?;
+        a.call(l.import("RegQueryValueExA"))?;
+        a.test(eax, eax)?;
+        a.jne(no_key)?;
+        a.cmp(dword_ptr(l.at(0x44) as u64), 1)?;
+        check(a, false, 0)?;
+        call(a, l.import("GetFileVersionInfoSizeA"), &[l.at(0x200), l.at(0x4C)])?;
+        a.test(eax, eax)?;
+        a.je(no_version)?;
+        a.push(l.at(0x800) as i32)?;
+        a.push(eax)?;
+        a.push(0)?;
+        a.push(l.at(0x200) as i32)?;
+        a.call(l.import("GetFileVersionInfoA"))?;
+        a.test(eax, eax)?;
+        a.je(no_version)?;
+        let query = [l.at(0x800), l.at(0x168), l.at(0x50), l.at(0x54)];
+        call(a, l.import("VerQueryValueA"), &query)?;
+        a.test(eax, eax)?;
+        a.je(no_version)?;
+        // VS_FIXEDFILEINFO: the file version at 8 and 12, the type at 36.
+        a.mov(esi, dword_ptr(l.at(0x50) as u64))?;
+        a.cmp(dword_ptr(esi + 8), 0x0005_0000)?;
+        check(a, false, 1)?;
+        a.cmp(dword_ptr(esi + 12), 0x0A36_0DAC)?;
+        check(a, false, 2)?;
+        a.cmp(dword_ptr(esi + 36), 1)?;
+        check(a, false, 3)?;
+        a.set_label(&mut no_version)?;
+        let start = [l.at(0x200), 0, 0, 0, 0, 0, 0, 0, l.at(0x600), l.at(0x700)];
+        call(a, l.import("CreateProcessA"), &start)?;
+        a.test(eax, eax)?;
+        a.je(attributes)?;
+        a.push(10_000)?;
+        a.push(dword_ptr(l.at(0x700) as u64))?;
+        a.call(l.import("WaitForSingleObject"))?;
+        a.test(eax, eax)?;
+        a.jne(attributes)?;
+        a.push(l.at(0x58) as i32)?;
+        a.push(dword_ptr(l.at(0x700) as u64))?;
+        a.call(l.import("GetExitCodeProcess"))?;
+        a.cmp(dword_ptr(l.at(0x58) as u64), 0)?;
+        check(a, false, 4)?;
+        a.set_label(&mut no_key)?;
+        a.set_label(&mut attributes)?;
+        call(a, l.import("GetFileAttributesA"), &[l.at(0x170)])?;
+        a.cmp(eax, 0x10)?;
+        check(a, false, 5)?;
+        call(a, l.import("GetFileAttributesA"), &[l.at(0x1A0)])?;
+        a.cmp(eax, 0x20)?;
+        check(a, false, 6)?;
+        a.mov(eax, ebx)?;
+        a.ret()
+    })
+}
+
+/// Internet Explorer is where Windows 98 SE has it, with its version and
+/// its App Paths key, and ends when started (#4545). Under Windows 95
+/// none of it is there.
+#[test]
+fn internet_explorer_is_there_from_windows_98_on() {
+    let program = finds_internet_explorer();
+    let (cpu, _) = run_machine_on(
+        "iexplore-98se",
+        Some(WindowsVersion::Win98Se),
+        None,
+        &[],
+        program.clone(),
+    );
+    let exit = cpu.errorlevel;
+    assert_eq!(exit, 0x7F, "the checks that failed: {:07b}", !exit & 0x7F);
+    let (cpu, _) = run_machine_on("iexplore-95", None, None, &[], program);
+    assert_eq!(cpu.errorlevel, 0, "the checks that passed: {:07b}", cpu.errorlevel);
 }

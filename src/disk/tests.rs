@@ -3005,9 +3005,26 @@ fn system_files_show_in_a_directory_with_a_long_name() {
     assert_eq!(disk.read_file(h, 16).unwrap(), b"own");
     disk.close_file(h);
     fs::remove_file(&own).unwrap();
+    // A second such directory shows its own files beside the first's,
+    // and taking one's away leaves the other's.
+    let ie = "C:\\Program Files\\Internet Explorer";
+    fs::create_dir_all(base.join("Program Files/Internet Explorer")).unwrap();
+    let ie_files = vec![("IEXPLORE.EXE".to_string(), Bytes::from(&b"MZie"[..]))];
+    disk.set_long_system_files(ie, ie_files);
+    for path in [
+        "C:\\Program Files\\Internet Explorer\\IEXPLORE.EXE",
+        "C:\\PROGRA~1\\INTERN~1\\iexplore.exe",
+        "C:\\PROGRA~1\\ACCESS~1\\WORDPAD.EXE",
+    ] {
+        assert!(disk.is_file(path), "{path}");
+    }
+    assert!(!disk.is_file("C:\\PROGRA~1\\INTERN~1\\WORDPAD.EXE"));
     // None shown, none there.
     disk.set_long_system_files(dir, Vec::new());
     assert!(!disk.is_file("C:\\PROGRA~1\\ACCESS~1\\WORDPAD.EXE"));
+    assert!(disk.is_file("C:\\PROGRA~1\\INTERN~1\\IEXPLORE.EXE"));
+    disk.set_long_system_files(ie, Vec::new());
+    assert!(!disk.is_file("C:\\PROGRA~1\\INTERN~1\\IEXPLORE.EXE"));
 }
 
 /// Written to, a system file becomes a file of the drive's, as Windows'

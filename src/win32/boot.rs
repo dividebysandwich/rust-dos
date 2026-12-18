@@ -219,21 +219,23 @@ pub fn dos_process_ended(cpu: &mut Cpu) {
 }
 
 /// The boot: the temporary folders, Program Files and the Accessories
-/// folder in it, which Windows has from its install on, WININIT.INI's
-/// work, and the RunOnce keys' commands as they are now, which run after
-/// it. Programs write to the folder TEMP names without asking
-/// GetTempPathA, such as the InstallShield extractor of Enemy Nations'
-/// Indeo setup, so it is there before the first starts.
+/// and Internet Explorer folders in it, which Windows has from its
+/// install on, WININIT.INI's work, and the RunOnce keys' commands as they
+/// are now, which run after it. Programs write to the folder TEMP names
+/// without asking GetTempPathA, such as the InstallShield extractor of
+/// Enemy Nations' Indeo setup, so it is there before the first starts.
 fn boot(cpu: &mut Cpu) {
     temp_directories(cpu);
-    // WordPad's file goes before its folder is looked for. Shown from
-    // before, at a place that C: has lost since, it would pass for the
-    // folders on the way to it, which then weren't made. A session's
-    // first boot comes after `dll_files::sync`, which looks at the place
-    // again, but a restart (`next`) doesn't.
+    // WordPad's and Internet Explorer's files go before their folders are
+    // looked for. Shown from before, at a place that C: has lost since,
+    // one would pass for the folders on the way to it, which then weren't
+    // made. A session's first boot comes after `dll_files::sync`, which
+    // looks at the place again, but a restart (`next`) doesn't.
     super::dll_files::hide_wordpad(&mut cpu.bus);
+    super::dll_files::hide_iexplore(&mut cpu.bus);
     program_folders(cpu);
     accessories(cpu);
+    internet_explorer(cpu);
     wininit(cpu);
     let keys = KEYS.map(|(hkey, path, _)| (hkey, path));
     let mut commands = Vec::new();
@@ -316,6 +318,25 @@ fn accessories(cpu: &mut Cpu) {
         cpu.bus.log_string(&line);
     }
     dll_files::show_wordpad(&mut cpu.bus);
+}
+
+/// The folder of Internet Explorer, C:\Program Files\Internet Explorer,
+/// with its PLUGINS folder, which Windows 98 SE has from its setup
+/// (fixtures/probe-iexplore-exe), made when it isn't there, with the
+/// built-in IEXPLORE.EXE shown in it: its App Paths key names that path.
+/// Under Windows 95 neither is made (iexplore.rs).
+fn internet_explorer(cpu: &mut Cpu) {
+    use super::{dll_files, iexplore};
+    if !super::version::shown(&cpu.bus.win32).is_98() {
+        return;
+    }
+    for folder in [iexplore::DIR, iexplore::PLUGINS_DIR] {
+        if !make_long_folder(cpu, folder) {
+            let line = format!("[W32] Boot: the folder {folder} can't be made");
+            cpu.bus.log_string(&line);
+        }
+    }
+    dll_files::show_iexplore(&mut cpu.bus);
 }
 
 /// Make the folder `full` ("X:\..." below the root) and each folder on
