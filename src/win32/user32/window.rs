@@ -2785,7 +2785,14 @@ pub fn set_pos_step(cpu: &mut Cpu, t: &mut Task, _value: u32) -> Next {
                 // parent of fixtures/probe-ddraw-launcher).
                 let showing_active = !was_visible && now_visible && user(cpu).is_active(hwnd);
                 if flags & (SWP_NOACTIVATE | SWP_HIDEWINDOW) == 0 && !child && !showing_active {
-                    return Next::call(address_of(cpu, "SetForegroundWindow"), &[hwnd], 4);
+                    // A second thread of the program in front activates
+                    // its unowned window behind it (`shown_behind`).
+                    let call = if super::input::shown_behind(cpu, hwnd) {
+                        "SetActiveWindow"
+                    } else {
+                        "SetForegroundWindow"
+                    };
+                    return Next::call(address_of(cpu, call), &[hwnd], 4);
                 }
                 // A child gets WM_CHILDACTIVATE instead, whether this
                 // shows it or only moves it or brings it to the top, as

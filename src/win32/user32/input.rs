@@ -2217,7 +2217,7 @@ fn focus_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                         && state.window_queue(top) == queue
                 });
                 if hwnd != 0 && top != active(cpu) && activatable {
-                    let args = [top, F_NOFOCUS | launcher_foreground(cpu), 0];
+                    let args = [top, F_NOFOCUS | launcher_foreground(cpu, top), 0];
                     return Next::call(address_of(cpu, "ActivateInQueue"), &args, 1);
                 }
                 t.step = 1;
@@ -2258,19 +2258,75 @@ fn focus_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
 /// Windows 98 SE). Bob the Builder activates its window through
 /// DirectDraw before acquiring the foreground mouse. Waiting for
 /// ShowWindow loses that acquisition.
-fn launcher_foreground(cpu: &Cpu) -> u32 {
+///
+/// A window that a window of the foreground queue owns, in the same
+/// process, takes the foreground too: on Windows 98 SE a message box
+/// that a second thread opens for the main thread's window comes in
+/// front with the keyboard, as does an owned window it activates
+/// (fixtures/probe-thread-msgbox). F1 Championship Season 2000's setup
+/// waited for a click on its last message boxes, which stayed inactive.
+fn launcher_foreground(cpu: &Cpu, hwnd: u32) -> u32 {
     let input = &cpu.bus.win32.user.input;
-    if input.launched.contains(&super::current_pid(cpu)) {
+    if input.launched.contains(&super::current_pid(cpu)) || owned_from_foreground(cpu, hwnd) {
         F_FOREGROUND
     } else {
         0
     }
 }
 
+/// Whether a window of the foreground queue owns `hwnd`'s top-level
+/// window, directly or through its owners, while the foreground queue is
+/// another thread's of the running process.
+fn owned_from_foreground(cpu: &Cpu, hwnd: u32) -> bool {
+    let state = &cpu.bus.win32.user;
+    let foreground = state.input.foreground;
+    if !other_thread_in_front(cpu) {
+        return false;
+    }
+    let mut h = state.top_level(hwnd);
+    // A chain of owners is short; the bound stops a cycle.
+    for _ in 0..64 {
+        let Some(owner) = state.window(h).map(|w| w.owner).filter(|&o| o != 0) else {
+            return false;
+        };
+        if state.window_queue(owner) == foreground {
+            return true;
+        }
+        h = owner;
+    }
+    false
+}
+
+/// Whether the foreground queue is another thread's of the running
+/// process.
+fn other_thread_in_front(cpu: &Cpu) -> bool {
+    let foreground = cpu.bus.win32.user.input.foreground;
+    let pid = super::current_pid(cpu);
+    foreground != 0
+        && foreground != current_queue(cpu)
+        && pid != 0
+        && queue_pid(cpu, foreground) == pid
+}
+
+/// Whether showing `hwnd`, a top-level window of the running thread's
+/// queue, leaves it behind the foreground, active in its queue: on
+/// Windows 98 SE a second thread of the program in front shows its own
+/// unowned windows so, whether they are made visible or shown with
+/// ShowWindow, while a window that the foreground queue owns comes in
+/// front (fixtures/probe-thread-msgbox). A newly started program's
+/// windows come in front all the same.
+pub(super) fn shown_behind(cpu: &Cpu, hwnd: u32) -> bool {
+    let state = &cpu.bus.win32.user;
+    state.window_queue(hwnd) == current_queue(cpu)
+        && other_thread_in_front(cpu)
+        && launcher_foreground(cpu, hwnd) == 0
+}
+
 /// SetActiveWindow(hwnd): the window that was active. Only a window of
 /// the running thread's queue can be activated. A background queue
-/// stays behind unless the program has just started or no queue is in
-/// the foreground.
+/// stays behind unless the program has just started, no queue is in
+/// the foreground, or the window is owned from the foreground queue of
+/// its own process (`launcher_foreground`).
 pub fn set_active_window(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let hwnd = args[0];
     let queue = current_queue(cpu);
@@ -2291,7 +2347,7 @@ pub fn set_active_window(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if hwnd == previous && (hwnd == 0 || state.input.foreground != 0) {
         return Some(previous);
     }
-    start_activation(cpu, hwnd, launcher_foreground(cpu), 0)
+    start_activation(cpu, hwnd, launcher_foreground(cpu, hwnd), 0)
 }
 
 /// ActivateInQueue(hwnd, flags, thread), an internal function: `hwnd`
