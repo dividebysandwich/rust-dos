@@ -5025,7 +5025,7 @@ fn rare_rows_fold_under_more_settings() {
 /// row away from the row it is indented under says whose it is.
 #[test]
 fn the_fold_row_says_how_many_rare_rows_changed() {
-    let mut host = FakeHost::new();
+    let host = FakeHost::new();
     let mut ui = opened(&host);
     ui.show_page(Page::Sound);
     let fold = ui.items().iter().position(|&i| i == Item::MoreSettings).unwrap();
