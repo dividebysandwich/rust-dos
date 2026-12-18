@@ -673,7 +673,14 @@ impl ConfigUi {
     /// What the window keeps up to date while it is open, for the frontend
     /// to call every frame: the room browser and the Achievements page.
     pub fn poll(&mut self, host: &mut dyn Host) {
+        let open = self.open;
         self.poll_state_job(host);
+        // A load closed the window: the rest waits for the next frame, as
+        // a download done now would apply the settings from before the
+        // load over the machine's.
+        if open && !self.open {
+            return;
+        }
         self.poll_rooms(host);
         self.poll_achievements(host);
         self.poll_awe32_download(host);

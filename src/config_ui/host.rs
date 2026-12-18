@@ -274,8 +274,9 @@ pub trait Host {
     }
     /// Whether a save or load from the States page takes long enough to
     /// say "please wait" in a frame of its own first: its call waits for
-    /// the next `ConfigUi::poll` after a frame drew the message. Only a
-    /// frontend that calls `poll` every frame says so.
+    /// the next `ConfigUi::poll_state_job` or `ConfigUi::poll` after a
+    /// frame drew the message. Only a frontend that calls `poll` every
+    /// frame says so.
     fn states_take_time(&self) -> bool {
         false
     }

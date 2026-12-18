@@ -103,8 +103,10 @@ impl ConfigUi {
     }
 
     /// The save or load waiting for its "please wait", once a frame has
-    /// shown it (`poll`).
-    pub(super) fn poll_state_job(&mut self, host: &mut dyn Host) {
+    /// shown it. `poll` runs it; a frontend calls this before `poll`
+    /// where it runs a load from its own keys, so that what it does after
+    /// a load follows this one too before the machine runs again.
+    pub fn poll_state_job(&mut self, host: &mut dyn Host) {
         if let Some(job) = self.state_job.filter(|job| job.drawn) {
             self.state_job = None;
             self.run_state_job(job, host);
