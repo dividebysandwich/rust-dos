@@ -2330,6 +2330,10 @@ order.
   * 1254 (Turkish): `tr-TR`.
   * 1257 (Baltic): `et-EE` Estonian, `lt-LT` Lithuanian, `lv-LV`
     Latvian.
+  * 932 (Japanese): `ja-JP`.
+  * 936 (Simplified Chinese): `zh-CN` Chinese (PRC).
+  * 949 (Korean): `ko-KR`.
+  * 950 (Traditional Chinese): `zh-TW` Chinese (Taiwan).
 
   A program made for that language's Windows needs it to show its
   text: its ANSI bytes are read in the locale's code page, and the
@@ -2345,7 +2349,8 @@ order.
   keyboard types the US layout's characters under every locale. Like
   `win32_version`, a change takes effect for the next program that
   starts when none runs, and a saved state goes on under the locale it
-  was saved with.
+  was saved with. The settings window has it on its Emulator page, as
+  *Windows language*.
 * `win32_trace` picks which calls of the built-in Windows' functions
   get a `[W32]` line in the [log file](REFERENCE.md#log-file) (and `[W16]`
   for the 16-bit modules), with the caller's address, the arguments and
@@ -2413,9 +2418,10 @@ order.
   it if asked to (into the game's profile while a game from the Games
   page runs). It lasts for the rest of the run, also where settings
   from before it come back (the end of a game or of a program the
-  almanac set up, a change of the libretro core's options), until the
-  depth is set again: in the settings window, with `CONFIG -SET`, or by
-  a `win32_depth` line in the profile of a game that starts or in the
+  almanac set up, a change of the libretro core's other options), until
+  the depth is set again: in the settings window, with the libretro
+  core's *Windows color depth* option, with `CONFIG -SET`, or by a
+  `win32_depth` line in the profile of a game that starts or in the
   almanac's settings for a program.
 * `win32_desktop` is the size of the built-in Windows' desktop: `640x480`,
   `800x600` or `1024x768`, as Display Properties set it on Windows. Without

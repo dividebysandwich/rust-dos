@@ -2167,7 +2167,8 @@ fn the_windows_version_and_desktop_size_are_rows() {
     let at = |ui: &ConfigUi, item| ui.items().iter().position(|&i| i == item);
     let win32 = at(&ui, Item::Win32).unwrap();
     assert_eq!(at(&ui, Item::Win32Version), Some(win32 + 1), "after the built-in Windows");
-    assert_eq!(at(&ui, Item::Win32Desktop), Some(win32 + 2));
+    assert_eq!(at(&ui, Item::Win32Locale), Some(win32 + 2));
+    assert_eq!(at(&ui, Item::Win32Desktop), Some(win32 + 3));
     assert!(Item::Win32Depth.rare(), "the depth is under More settings");
     for (item, label) in [
         (Item::Win32Version, "Windows version"),
@@ -2210,6 +2211,76 @@ fn the_windows_version_and_desktop_size_are_rows() {
     pick(&mut ui, &mut host, "off");
     assert_eq!(at(&ui, Item::Win32Version), None, "hidden with the built-in Windows off");
     assert_eq!(at(&ui, Item::Win32Desktop), None);
+}
+
+/// The built-in Windows' language is a row after its version, listing
+/// every locale it has by name and language, and the pick is the
+/// `win32_locale` the host applies and F2 saves. While a game plays, a
+/// profile's own `win32_locale` marks the row as the game's.
+#[test]
+fn the_windows_language_is_a_row() {
+    use crate::config::Win32Locale;
+    let mut host = FakeHost::new();
+    let mut ui = opened(&host);
+    ui.show_page(Page::Emulator);
+    let at = |ui: &ConfigUi, item| ui.items().iter().position(|&i| i == item);
+    let version = at(&ui, Item::Win32Version).unwrap();
+    assert_eq!(at(&ui, Item::Win32Locale), Some(version + 1));
+    assert_eq!(Item::Win32Locale.label(), "Windows language");
+    assert_eq!(Item::Win32Locale.applies(), Applies::AtPrompt);
+    assert_eq!(Item::Win32Locale.help(), "win32-locale");
+    assert!(super::help::topic("win32-locale").is_some(), "F1 finds its topic");
+
+    ui.row = at(&ui, Item::Win32Locale).unwrap();
+    assert_eq!(
+        Item::Win32Locale.value(&ui.settings, None),
+        "en-US English (United States)"
+    );
+    let values = listed(&mut ui, &mut host);
+    // The 35 locales of the setting, the Western, Central European,
+    // Cyrillic, Greek, Turkish, Baltic and East Asian ones.
+    assert_eq!(values.len(), 35, "{values:?}");
+    for value in [
+        "en-US English (United States)",
+        "ru-RU Russian",
+        "pl-PL Polish",
+        "el-GR Greek",
+        "tr-TR Turkish",
+        "lt-LT Lithuanian",
+        "de-DE German (Standard)",
+        "ja-JP Japanese",
+        "zh-TW Chinese (Taiwan)",
+    ] {
+        assert!(values.iter().any(|v| v == value), "{value} isn't in {values:?}");
+    }
+    pick(&mut ui, &mut host, "ru-RU Russian");
+    assert_eq!(host.applied.last().unwrap().win32_locale, Win32Locale::RuRu);
+    // The list selects the locale the row shows.
+    ui.key(UiKey::Enter, &mut host);
+    let popup = ui.popup.as_ref().unwrap();
+    assert_eq!(popup.item.value(&popup.choices[popup.selected], None), "ru-RU Russian");
+    ui.key(UiKey::Esc, &mut host);
+    ui.key(UiKey::Save, &mut host);
+    assert_eq!(host.saved.last().unwrap().win32_locale, Win32Locale::RuRu);
+    let saved = crate::config::update_text(
+        "",
+        &Settings::default(),
+        host.saved.last().unwrap(),
+        &[],
+        None,
+    );
+    assert!(saved.contains("win32_locale=ru-RU\n"), "{saved}");
+
+    ui.row = at(&ui, Item::Win32).unwrap();
+    pick(&mut ui, &mut host, "off");
+    assert_eq!(at(&ui, Item::Win32Locale), None, "hidden with the built-in Windows off");
+
+    let mut host = FakeHost::new();
+    let ui = playing(&mut host, "", "[emulator]\nwin32=true\nwin32_locale=ja-JP\n");
+    assert_eq!(ui.settings.win32_locale, Win32Locale::JaJp);
+    assert_eq!(Item::Win32Locale.value(&ui.settings, None), "ja-JP Japanese");
+    let origins = ui.origins(&[Item::Win32Locale, Item::Win32Version]);
+    assert_eq!(origins, [super::origin::Origin::Game, super::origin::Origin::Main]);
 }
 
 /// An S3 ViRGE's True Color desktop is 24 bits a pixel, and the window

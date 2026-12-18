@@ -384,6 +384,10 @@ impl Item {
                     [WindowsVersion::Win95, WindowsVersion::Win98, WindowsVersion::Win98Se];
                 each(s, versions, |s, version| s.win32_version = version)
             }
+            Win32Locale => {
+                use crate::config::Win32Locale;
+                each(s, Win32Locale::ALL, |s, locale| s.win32_locale = locale)
+            }
             Win32Desktop => {
                 use crate::config::DesktopSize;
                 let sizes =
