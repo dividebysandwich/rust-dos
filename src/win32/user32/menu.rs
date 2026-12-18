@@ -2297,7 +2297,8 @@ pub fn track_bar(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         let found = if sys {
             None
         } else {
-            find_by_key(user(cpu), top, ch)
+            let page = crate::win32::nls::ansi(cpu);
+            find_by_key(user(cpu), page, top, ch)
         };
         match found {
             Some(i) => {
@@ -2783,29 +2784,15 @@ fn key(cpu: &mut Cpu, tr: &mut Track, vk: u32, scratch: u32) -> Option<Next> {
     None
 }
 
-/// The item of `h` whose mnemonic (the character after a single '&') is
-/// `ch`, in either case.
-fn find_by_key(state: &State, h: u32, ch: u32) -> Option<u32> {
-    let up = (ch as u8).to_ascii_uppercase();
+/// The item of `h` whose mnemonic matches `ch`, in either case.
+fn find_by_key(state: &State, page: crate::win32::nls::CodePage, h: u32, ch: u32) -> Option<u32> {
     let m = get(state, h)?;
     m.items
         .iter()
         .position(|it| {
-            let Some(t) = &it.text else {
-                return false;
-            };
-            let mut j = 0;
-            while j + 1 < t.len() {
-                if t[j] == b'&' {
-                    if t[j + 1] == b'&' {
-                        j += 2;
-                        continue;
-                    }
-                    return t[j + 1].to_ascii_uppercase() == up;
-                }
-                j += 1;
-            }
-            false
+            it.text
+                .as_deref()
+                .is_some_and(|t| text::matches_mnemonic(page, t, ch))
         })
         .map(|i| i as u32)
 }
@@ -2824,7 +2811,8 @@ fn character(cpu: &mut Cpu, tr: &mut Track, ch: u32) {
     if ch < 32 {
         return;
     }
-    match find_by_key(user(cpu), tr.levels[cur].menu, ch) {
+    let page = crate::win32::nls::ansi(cpu);
+    match find_by_key(user(cpu), page, tr.levels[cur].menu, ch) {
         Some(i) => {
             select(cpu, tr, cur, i, true, false);
             let r = exec_focused(cpu, tr, cur);
