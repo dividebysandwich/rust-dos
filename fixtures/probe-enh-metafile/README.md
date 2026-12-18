@@ -69,7 +69,10 @@ committed with LF.
 - **`GetEnhMetaFileA`** reads a whole file and keeps it open until
   `DeleteEnhMetaFile`: until then it can't be written (error 32) or
   deleted (error 5), but it can be read. A file that isn't a metafile
-  or is cut short fails without an error.
+  or is cut inside its 88-byte header fails without an error ("cut in
+  half", 84 bytes, and "cut in the header"); one cut after its header
+  opens all the same, with the size its header gives ("file cut", 8
+  bytes short).
 - **Playback** maps the frame onto the target, right and bottom edges
   inside, and starts from the DC's default attributes. Shapes are
   scaled as their device rectangle, one pixel larger, and brought back
