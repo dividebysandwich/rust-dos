@@ -49,10 +49,10 @@ pub struct Blocks {
     full: BTreeMap<u32, Full>,
 }
 
-/// A range of the heap with no free piece of `len` bytes or more.
+/// A range of the heap, up to `end`, with no free piece of `len` bytes
+/// or more.
 #[derive(Clone, Copy, Debug)]
 pub struct Full {
-    pub base: u32,
     pub end: u64,
     pub len: u32,
 }
@@ -148,14 +148,14 @@ impl Blocks {
     /// Remember that the range `base..end` has no free piece of `len`
     /// bytes or more.
     pub fn set_full(&mut self, base: u32, end: u64, len: u32) {
-        let f = self.full.entry(base).or_insert(Full { base, end, len });
+        let f = self.full.entry(base).or_insert(Full { end, len });
         f.len = f.len.min(len);
     }
 
     /// The ranges it is known to have no room in.
     #[cfg(test)]
-    pub fn full(&self) -> impl Iterator<Item = &Full> {
-        self.full.values()
+    pub fn full(&self) -> impl Iterator<Item = (u32, Full)> + '_ {
+        self.full.iter().map(|(&base, &f)| (base, f))
     }
 
     /// A piece of the range that holds `at` may have grown: forget what

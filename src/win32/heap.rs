@@ -771,12 +771,12 @@ mod tests {
     /// heap notes as full has no room for the length noted.
     fn check(heap: &Heap) {
         heap.blocks.check();
-        for full in heap.blocks.full() {
-            let segment = heap.segments.iter().find(|s| s.base == full.base);
+        for (base, full) in heap.blocks.full() {
+            let segment = heap.segments.iter().find(|s| s.base == base);
             let segment = segment.expect("a range of the heap");
             assert_eq!(full.end, segment.base as u64 + segment.reserved as u64);
             let fit = plain_fit(heap, segment, full.len);
-            assert_eq!(fit, None, "{:X} is noted full for {}", full.base, full.len);
+            assert_eq!(fit, None, "{:X} is noted full for {}", base, full.len);
         }
     }
 
