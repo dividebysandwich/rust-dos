@@ -132,8 +132,10 @@ committed with LF.
   down the page, when shrinking. In `BLACKONWHITE` and `WHITEONBLACK`
   a shrink ANDs or ORs the source pixels each target pixel leaves out
   with the one it shows, unless both are bitmaps of GDI's. This fits
-  3,866 of the 3,876 lines; the other 10 are bitmap to bitmap shrinks
-  across, which the S3 ViRGE's driver does its own way.
+  every line but eight of `StretchBlt` shrinking across from one
+  bitmap of GDI's to another, which the S3 ViRGE's display driver
+  draws. The probe reads a 16-bit bitmap's source pixel k as k + 1
+  (k > 0), so its lines are 1 higher than a DIB's.
 - **`SetDIBitsToDevice`** returns the scan lines it was given that are
   in both the source rectangle and the DIB, and counts a top-down
   DIB's source rectangle from the bottom; `StretchDIBits` returns the
@@ -148,6 +150,12 @@ committed with LF.
   error 87, as for a stretch. A `STRETCHDIBITS` record without a DIB
   draws nothing, its pattern either. `WIDENPATH` makes a line's path
   its pen's outline, which `FILLPATH` fills.
+- **Records whose values don't fit in 16 bits:** `SETVIEWPORTEXTEX`
+  1000000, `SETVIEWPORTORGEX` -2000000000 and `OFFSETCLIPRGN` 40000
+  fail and change nothing; 30000 works.
+- **A record's size:** 0 ends playback with error 87; 4, 10 (not a
+  multiple of 4) and past the end of the metafile end it with error
+  1064. Neither that record nor the ones after it are drawn.
 - **The header's device:** a width or height of 0 fails with error 13;
   a negative one draws nothing and returns 1.
 - **`GetEnhMetaFileA`** gives the metafile its header's `nBytes`, fewer
@@ -160,6 +168,8 @@ committed with LF.
   metafile it had, even where `CF_DSPENHMETAFILE` has it too, and
   `EmptyClipboard` deletes all of them. A file whose metafile is on the
   clipboard can't be deleted until then (error 5).
+- **`OpenFile` with `OF_DELETE`** of a file `GetEnhMetaFileA` has open
+  returns 16, with error 5, and the file stays.
 
 ## Skipper & Skito's own pages
 
@@ -188,7 +198,7 @@ answer to go by:
   stretched unevenly or made wider, about a pixel off;
 - the right edge of a rectangle under `MM_ANISOTROPIC` without extents
   on a reference device 600 mm wide, a pixel further right;
-- the ten bitmap to bitmap shrinks of the S3 ViRGE's driver;
+- the eight bitmap to bitmap shrinks across of the S3 ViRGE's driver;
 - the `SETDIBITSTODEVICE` record of 600 by 32000 pixels, which Windows
   98 SE didn't come back from: the emulator draws nothing and plays on,
   as for a smaller one.

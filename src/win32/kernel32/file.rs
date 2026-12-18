@@ -1178,9 +1178,26 @@ pub(super) fn open_file_16(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         Ok(0)
     } else if style & OF_DELETE != 0 {
         let path = path::dos_path(&full);
+        // The file of a metafile GetEnhMetaFileA has open stays, and
+        // Windows 98 SE returns 16 with error 5 for it
+        // (fixtures/probe-enh-metafile, "OpenFile OF_DELETE while a
+        // handle has it"). What it puts in the OFSTRUCT then wasn't
+        // probed: the emulator puts what it does for a deleted file.
+        let held = {
+            let bus = &mut cpu.bus;
+            let key = bus.disk.file_key(&path);
+            let files: Vec<String> = crate::win32::gdi32::emf::files(&bus.win32.gdi)
+                .cloned()
+                .collect();
+            bus.disk
+                .long_name_call(|disk| files.iter().any(|f| disk.file_key(f) == key))
+        };
+        if held {
+            set_error(cpu, ERROR_ACCESS_DENIED);
+            Ok(16)
         // A running program's or loaded DLL's file stays, as it does for
         // DeleteFileA and DOS (`loaded_module`).
-        if loaded_module(cpu, &path) {
+        } else if loaded_module(cpu, &path) {
             Err(ERROR_ACCESS_DENIED)
         } else {
             cpu.bus

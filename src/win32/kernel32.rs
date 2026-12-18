@@ -1337,6 +1337,12 @@ pub mod files {
     use crate::cpu::Cpu;
     pub use crate::win32::object::FindEntry;
 
+    /// OpenFile(name, ofstruct, style), for tests elsewhere.
+    #[cfg(test)]
+    pub fn open_file(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+        super::file::open_file_16(cpu, args)
+    }
+
     /// The full path of `name` as DOS takes it.
     pub fn full_path(cpu: &Cpu, name: &str) -> String {
         path::dos_path(&path::full_path(cpu, name))

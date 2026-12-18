@@ -654,10 +654,12 @@ fn a_restore_dc_record_far_back_fails() {
     }
 }
 
-/// An OFFSETCLIPRGN record whose points map past i32's ends moves the
-/// clip as far as they go: their distance overflowed.
+/// Mapping and OFFSETCLIPRGN records whose values don't fit in 16 bits
+/// fail and change nothing, as on Windows 98 SE ("clip moved past the
+/// end, then a square"): the clip of the pixel at 0, 0 moves 10000 to
+/// the right, where the square isn't.
 #[test]
-fn a_clip_moved_past_the_ends_of_device_space() {
+fn records_past_16_bits_fail() {
     let mut m = Machine::new("clip-far");
     let data = metafile(&[
         (17, &[8]),
@@ -666,8 +668,17 @@ fn a_clip_moved_past_the_ends_of_device_space() {
         (12, &[-2_000_000_000i32 as u32, 0]),
         (30, &[0, 0, 1, 1]),
         (26, &[10_000, 0]),
+        (17, &[1]),
+        NULL_PEN,
+        BLACK,
+        SQUARE,
     ]);
-    assert_eq!(m.play(&data, FULL).1, None);
+    assert_eq!(m.play(&data, FULL), (FAILED, None));
+    let data = metafile(&[(26, &[40_000, 0]), NULL_PEN, BLACK, SQUARE]);
+    assert_eq!(
+        m.play(&data, FULL),
+        (FAILED, Some(([10, 10, 50, 50], 1681)))
+    );
 }
 
 /// EXTCREATEFONTINDIRECTW's parameters for Arial 20 pixels high as
@@ -965,6 +976,14 @@ fn a_metafiles_file_stays_open_with_its_handle() {
     let delete =
         |m: &mut Machine| crate::win32::kernel32::files::delete_file(&mut m.cpu, "C:\\A.EMF").err();
     assert_eq!(delete(&mut m), Some(5));
+    // OpenFile's OF_DELETE gives 16 with error 5 and leaves it, as on
+    // Windows 98 SE ("OpenFile OF_DELETE while a handle has it").
+    let (name, of) = (m.at + 0x600, m.at + 0x700);
+    m.cpu.bus.guest_write_bytes(name, b"C:\\A.EMF\0");
+    set_error(&mut m.cpu, NO_ERROR);
+    let k = crate::win32::kernel32::files::open_file(&mut m.cpu, &[name, of, 0x200]);
+    assert_eq!((k, crate::win32::last_error(&mut m.cpu)), (Some(16), 5));
+    assert!(dir.join("A.EMF").exists());
     assert!(write(&mut m, "C:\\B.EMF").is_ok(), "that file was closed");
     assert_eq!(m.call("DeleteEnhMetaFile", &[h]), 1);
     // On the clipboard, the metafile and its file go with EmptyClipboard.
@@ -1378,5 +1397,22 @@ fn regions_move_in_16_bits() {
         let kind = m.call("OffsetClipRgn", &[hdc, offset, 0]);
         assert_eq!(kind, if offset == 0x7FFF_0000 { 2 } else { 1 }, "{offset}");
         m.call("SelectClipRgn", &[hdc, 0]);
+    }
+}
+
+/// A record whose size is 0 ends playback with error 87, and one whose
+/// size is under 8, not a multiple of 4 or past the end with error 1064,
+/// as on Windows 98 SE ("a RECTANGLE record of size"): neither it nor
+/// the records after it are drawn.
+#[test]
+fn a_record_of_a_bad_size_ends_playback() {
+    let mut m = Machine::new("bad-size");
+    for (size, error) in [(0, 87), (4, 1064), (10, 1064), (4096, 1064)] {
+        let mut data = metafile(&[NULL_PEN, BLACK, SQUARE, (43, &[60, 60, 91, 91])]);
+        // The square's record is the third after the header.
+        let at = 25 + 3 + 3;
+        assert_eq!(data[at], 43);
+        data[at + 1] = size;
+        assert_eq!(m.play(&data, FULL), ((0, error), None), "size {size}");
     }
 }

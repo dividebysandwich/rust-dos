@@ -1537,7 +1537,7 @@ mod tests {
         (202, 0x8FF0_C595_B56E_0B3E), // SHDOCVW WebBrowser ActiveX control
         (203, 0x8FF0_C595_B56E_0B3E), // DirectInput's keyboards of 128 keys
         (204, 0x72C8_8C90_42E8_D146), // threads whose unowned windows open behind
-        (205, 0xD3F5_89D4_6D5F_60D8), // GDI's enhanced metafiles
+        (205, 0x7029_F3A7_4436_CDB8), // GDI's enhanced metafiles
     ];
 
     /// The text between the parentheses of `macro_name!(...)` at `from`.

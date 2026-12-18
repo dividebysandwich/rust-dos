@@ -17,6 +17,7 @@ use crate::cpu::Cpu;
 
 const ERROR_INVALID_DATA: u32 = 13;
 const ERROR_BAD_PATHNAME: u32 = 161;
+const ERROR_EXCEPTION_IN_SERVICE: u32 = 1064;
 
 /// The header's bytes that every enhanced metafile has, and all that
 /// GetEnhMetaFileHeader gives on Windows 98 SE.
@@ -254,12 +255,12 @@ pub fn play_enh_meta_file(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         set_error(cpu, ERROR_INVALID_DATA);
         return Some(FALSE);
     }
-    let good = play(cpu, hdc, &data, target);
+    let played = play(cpu, hdc, &data, target);
     if cpu.bus.guest_faulted() {
         return None;
     }
-    if !good {
-        set_error(cpu, ERROR_INVALID_PARAMETER);
+    if let Err(code) = played {
+        set_error(cpu, code);
         return Some(FALSE);
     }
     Some(TRUE)
@@ -271,31 +272,50 @@ pub fn draw(cpu: &mut Cpu, hdc: u32, handle: u32, target: Rect) -> bool {
     let Some(data) = metafile(cpu, handle) else {
         return false;
     };
-    play(cpu, hdc, &data, target)
+    play(cpu, hdc, &data, target).is_ok()
 }
 
 /// The records of the metafile `data` after its header, each with its
-/// type and size, up to the last one (EMR_EOF) or to one that runs past
-/// the data.
-fn records(data: &[u8]) -> impl Iterator<Item = &[u8]> {
+/// type and size, up to the last one (EMR_EOF) or the end of the data.
+/// A record whose size is 0 ends them with error 87, and one whose size
+/// is under 8, not a multiple of 4 or past the data with error 1064, as
+/// Windows 98 SE plays them (fixtures/probe-enh-metafile, "a RECTANGLE
+/// record of size").
+fn records(data: &[u8]) -> impl Iterator<Item = Result<&[u8], u32>> {
     let mut at = dword(data, 4).unwrap_or(0) as usize;
+    let mut ended = false;
     std::iter::from_fn(move || {
-        let size = dword(data, at.checked_add(4)?)? as usize;
-        if size < 8 || dword(data, at)? == EMR_EOF {
+        if ended {
             return None;
         }
-        let record = data.get(at..at.checked_add(size)?)?;
+        let size = dword(data, at.checked_add(4)?)? as usize;
+        if dword(data, at)? == EMR_EOF {
+            return None;
+        }
+        let record = at
+            .checked_add(size)
+            .and_then(|end| data.get(at..end))
+            .filter(|_| size >= 8 && size % 4 == 0);
+        let Some(record) = record else {
+            ended = true;
+            return Some(Err(if size == 0 {
+                ERROR_INVALID_PARAMETER
+            } else {
+                ERROR_EXCEPTION_IN_SERVICE
+            }));
+        };
         at += size;
-        Some(record)
+        Some(Ok(record))
     })
 }
 
 const EMR_EOF: u32 = 14;
 
-/// Play the metafile `data`: whether every record could be.
-fn play(cpu: &mut Cpu, hdc: u32, data: &[u8], target: Rect) -> bool {
+/// Play the metafile `data`: whether every record could be, or the error
+/// it fails with.
+fn play(cpu: &mut Cpu, hdc: u32, data: &[u8], target: Rect) -> Result<(), u32> {
     let Some(program) = gdi(cpu).dc(hdc).cloned() else {
-        return false;
+        return Err(ERROR_INVALID_PARAMETER);
     };
     let value = |at: usize| dword(data, at).unwrap_or(0) as i32;
     // The frame in pixels of the device it was recorded for.
@@ -306,10 +326,10 @@ fn play(cpu: &mut Cpu, hdc: u32, data: &[u8], target: Rect) -> bool {
     // ("device -640 by 400"). Millimetres of 0 or fewer weren't probed:
     // they fail.
     if device.0 < 0 || device.1 < 0 {
-        return true;
+        return Ok(());
     }
     if device.0 == 0 || device.1 == 0 || size.0 <= 0 || size.1 <= 0 {
-        return false;
+        return Err(ERROR_INVALID_PARAMETER);
     }
     let pixels = |v: i32, device: i32, mm: i32| v as f64 * device as f64 / (100.0 * mm as f64);
     let (left, right) = (
@@ -324,7 +344,7 @@ fn play(cpu: &mut Cpu, hdc: u32, data: &[u8], target: Rect) -> bool {
     let (x1, y1) = program.to_device(target.right, target.bottom);
     if right == left || bottom == top || x0 == x1 || y0 == y1 {
         // Nothing to see, which isn't a failure.
-        return true;
+        return Ok(());
     }
     let scale = (
         (x1 as f64 - x0 as f64) / (right - left),
@@ -336,13 +356,13 @@ fn play(cpu: &mut Cpu, hdc: u32, data: &[u8], target: Rect) -> bool {
         ..Playback::default()
     };
     // Guest memory for a record, and after it for its points widened.
-    let need = records(data).map(<[u8]>::len).max().unwrap_or(0) * 3 + 64;
+    let need = records(data).flatten().map(<[u8]>::len).max().unwrap_or(0) * 3 + 64;
     let Ok(need) = u32::try_from(need) else {
-        return false;
+        return Err(ERROR_INVALID_PARAMETER);
     };
     let scratch = crate::win32::ole32::task_alloc(cpu, need);
     if scratch == 0 {
-        return false;
+        return Err(ERROR_INVALID_PARAMETER);
     }
     // Windows 98 SE gives the DC back with the program's path as it was:
     // one the metafile leaves open goes, and the metafile's path
@@ -375,13 +395,22 @@ fn play(cpu: &mut Cpu, hdc: u32, data: &[u8], target: Rect) -> bool {
         mirrored: scale.0 < 0.0 || scale.1 < 0.0,
         objects: vec![0; dword(data, 56).unwrap_or(0) as usize & 0xFFFF],
     };
-    let mut good = true;
+    let mut result = Ok(());
     for record in records(data) {
-        good &= player.play(cpu, record).unwrap_or(false);
+        let played = record.and_then(|record| {
+            player
+                .play(cpu, record)
+                .filter(|&good| good)
+                .map(|_| ())
+                .ok_or(ERROR_INVALID_PARAMETER)
+        });
+        if let Err(code) = played {
+            result = Err(code);
+        }
         // A fault in the program's memory ends playback; the caller
         // raises it once the DC is given back.
         if cpu.bus.guest_faulted() {
-            good = false;
+            result = Err(ERROR_INVALID_PARAMETER);
             break;
         }
     }
@@ -395,7 +424,7 @@ fn play(cpu: &mut Cpu, hdc: u32, data: &[u8], target: Rect) -> bool {
         }
     }
     crate::win32::ole32::task_free(cpu, scratch);
-    good
+    result
 }
 
 /// Whether a function drew or set what it was asked to: 0 is a failure.
@@ -764,7 +793,19 @@ impl Player {
         cpu.bus.guest_write_bytes(self.scratch, record);
         match u(0)? {
             // SETWINDOWEXTEX, SETWINDOWORGEX, SETVIEWPORTEXTEX and
-            // SETVIEWPORTORGEX.
+            // SETVIEWPORTORGEX, and OFFSETCLIPRGN: Windows 9x's mapping and
+            // regions have 16 bits, and a record whose values don't fit
+            // in them fails and changes nothing (fixtures/
+            // probe-enh-metafile, "viewport extent 1000000", "viewport
+            // origin -2000000000", "OFFSETCLIPRGN 40000"). The window's
+            // records weren't probed.
+            9..=12 | 26
+                if [u(8)?, u(12)?]
+                    .iter()
+                    .any(|&v| i16::try_from(v as i32).is_err()) =>
+            {
+                Some(false)
+            }
             9 => done(dc::set_window_ext_ex(cpu, &[hdc, u(8)?, u(12)?, 0])),
             10 => done(dc::set_window_org_ex(cpu, &[hdc, u(8)?, u(12)?, 0])),
             11 => done(dc::set_viewport_ext_ex(cpu, &[hdc, u(8)?, u(12)?, 0])),
