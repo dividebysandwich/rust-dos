@@ -2535,6 +2535,47 @@ fn a_newer_shfolder_dll_gives_the_administrative_tools() {
     );
 }
 
+/// With Windows Installer 1.2's SHFOLDER.DLL in the system folder,
+/// Administrative Tools made with CSIDL_FLAG_CREATE and then removed is
+/// S_FALSE with an empty path again when asked without the flag, as on
+/// Windows 98 SE (`fixtures/probe-shfolder-versions`, `shfp2.c`, "gone"):
+/// looking for it doesn't make the folder again. The exit code is the
+/// second call's result's low bits, with 80h for an empty path.
+#[test]
+fn a_removed_administrative_tools_folder_is_not_made_again() {
+    let imports: &[(&str, &[&str])] = &[
+        ("SHFOLDER.DLL", &["SHGetFolderPathA"]),
+        ("KERNEL32.DLL", &["RemoveDirectoryA"]),
+    ];
+    let data = vec![0xCC; 0x400];
+    let program = program(imports, &data, |a, l| {
+        for (csidl, at) in [(0x8030, 0), (0x30, 0x200)] {
+            if at != 0 {
+                a.push(l.at(0) as i32)?;
+                a.call(l.import(1))?;
+            }
+            a.push(l.at(at) as i32)?;
+            a.push(0)?;
+            a.push(0)?;
+            a.push(csidl)?;
+            a.push(0)?;
+            a.call(l.import(0))?;
+        }
+        a.mov(ebx, eax)?;
+        a.and(ebx, 0x7F)?;
+        a.mov(eax, l.at(0x200) as i32)?;
+        a.cmp(byte_ptr(eax), 0)?;
+        a.setz(al)?;
+        a.movzx(eax, al)?;
+        a.shl(eax, 7)?;
+        a.or(eax, ebx)?;
+        a.ret()
+    });
+    let installer = shfolder_file(0x0005_0000, 0x0B67_00C8);
+    let more = [("WINDOWS/SYSTEM/SHFOLDER.DLL", installer)];
+    assert_eq!(run_with(Win98Se, "shfn_gone", program, &more).0, 0x81);
+}
+
 /// Windows 95 and 98 both have an NTDLL.DLL with RtlUnwind, which
 /// Microsoft's D3DRM.DLL imports (Submarine Titans ships it beside the
 /// game), as does DirectX 6.1a's ADVPACK.DLL.

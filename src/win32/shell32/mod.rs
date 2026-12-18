@@ -390,6 +390,12 @@ pub fn special_folder_path(cpu: &mut Cpu, csidl: u32) -> Option<String> {
     folders::path(cpu, csidl)
 }
 
+/// The path of the special folder `csidl` as `special_folder_path` gives
+/// it, without making anything (folders.rs).
+pub fn found_folder_path(cpu: &Cpu, csidl: u32) -> Option<String> {
+    folders::found_path(cpu, csidl)
+}
+
 /// Make the directory `path` and those it is in, where they aren't
 /// (folders.rs).
 pub fn make_directories(cpu: &mut Cpu, path: &str) {

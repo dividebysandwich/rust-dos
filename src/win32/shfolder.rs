@@ -89,8 +89,10 @@ const USER_SHELL_FOLDERS: &str =
 /// common ones under its All Users. The newer DLL's Administrative Tools
 /// are in the shell's Programs and Common Programs: Common Administrative
 /// Tools follows Common Programs when User Shell Folders moves it
-/// (`shfp3.c`). The built-in shell gives the user's Programs for Common
-/// Programs (#4488), so both are there on the built-in Windows.
+/// (`shfp3.c`). Administrative Tools is taken to follow Programs alike;
+/// the probe couldn't move Programs, so that rests on 2Fh. The built-in
+/// shell gives the user's Programs for Common Programs (#4488), so both
+/// are there on the built-in Windows.
 struct Entry {
     csidl: u32,
     root: u32,
@@ -103,9 +105,10 @@ struct Entry {
 enum Default {
     Path(&'static str),
     /// A folder of this name inside the shell's special folder of the
-    /// CSIDL, which is made if it isn't there: My Pictures inside My
-    /// Documents (CSIDL_PERSONAL), and Administrative Tools inside Programs
-    /// (CSIDL_PROGRAMS) and Common Programs (CSIDL_COMMON_PROGRAMS).
+    /// CSIDL, which CSIDL_FLAG_CREATE makes with the folder: My Pictures
+    /// inside My Documents (CSIDL_PERSONAL), and Administrative Tools
+    /// inside Programs (CSIDL_PROGRAMS) and Common Programs
+    /// (CSIDL_COMMON_PROGRAMS).
     Inside(u32, &'static str),
 }
 
@@ -229,10 +232,11 @@ fn writable(cpu: &Cpu, at: u32, len: u32) -> bool {
 fn folder_path(cpu: &mut Cpu, csidl: u32, token: u32, flags: u32) -> (u32, String) {
     let create = csidl & FLAG_CREATE != 0;
     let csidl = csidl & !FLAG_CREATE;
+    let newer = newer(cpu);
     // Windows 98 SE's own DLL fails any token and flags; Windows
     // Installer's newer one ignores them, dwFlags 1 (SHGFP_TYPE_DEFAULT)
     // included (`shfp3.c`).
-    if (token != 0 || flags != 0) && !newer(cpu) {
+    if (token != 0 || flags != 0) && !newer {
         return (E_INVALIDARG, String::new());
     }
     // The shell's folders: SHGetSpecialFolderPathA, which makes them.
@@ -257,14 +261,14 @@ fn folder_path(cpu: &mut Cpu, csidl: u32, token: u32, flags: u32) -> (u32, Strin
             Some(path) => (S_OK, path),
             None => (S_FALSE, String::new()),
         },
-        0x2B if newer(cpu) => match program_files(cpu, "CommonFilesDir") {
+        0x2B if newer => match program_files(cpu, "CommonFilesDir") {
             Some(path) => (S_OK, path),
             None => (S_FALSE, String::new()),
         },
         _ => match TABLE
             .iter()
             .find(|e| e.csidl == csidl)
-            .filter(|e| !e.newer || newer(cpu))
+            .filter(|e| !e.newer || newer)
         {
             Some(entry) => table_folder(cpu, entry, create),
             None => (E_INVALIDARG, String::new()),
@@ -284,8 +288,11 @@ fn table_folder(cpu: &mut Cpu, entry: &Entry, create: bool) -> (u32, String) {
         Some(path) => path,
         None => match entry.default {
             Default::Path(path) => path.to_string(),
+            // The shell's folder, read without making it: a folder of
+            // the table that was made and then deleted is S_FALSE again
+            // without CSIDL_FLAG_CREATE (`shfp2.c`, "gone").
             Default::Inside(folder, name) => {
-                let Some(parent) = super::shell32::special_folder_path(cpu, folder) else {
+                let Some(parent) = super::shell32::found_folder_path(cpu, folder) else {
                     return (E_PATH_NOT_FOUND, String::new());
                 };
                 format!("{}\\{name}", parent.trim_end_matches('\\'))
