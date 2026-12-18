@@ -1352,7 +1352,11 @@ fn stretch(cpu: &mut Cpu, args: &[u32], halftone: bool) -> Option<Result<(), u32
     }
     let height = info.abs_height();
     let (x0, y0) = dc.to_device(xd as i32, yd as i32);
-    let (x1, y1) = dc.to_device(xd as i32 + wd as i32, yd as i32 + hd as i32);
+    // A program's values wrap, as SetDIBitsToDevice's do.
+    let (x1, y1) = dc.to_device(
+        (xd as i32).wrapping_add(wd as i32),
+        (yd as i32).wrapping_add(hd as i32),
+    );
     let source = if draw::uses_source((rop >> 16) as u8) {
         let Some((mut src, drawn)) = read_dib_drawn(cpu, &info, bits, 0, height as u32) else {
             return Some(Err(0));
@@ -1361,12 +1365,12 @@ fn stretch(cpu: &mut Cpu, args: &[u32], halftone: bool) -> Option<Result<(), u32
         // The source's coordinates start at the DIB's bottom, even for a
         // DIB whose rows run top down.
         let top = height.wrapping_sub(ys).wrapping_sub(hs);
-        let mut rect = (xs, top, xs + ws, top + hs);
+        let mut rect = (xs, top, xs.wrapping_add(ws), top.wrapping_add(hs));
         // DrawDib stretches the picture to the destination and dithers
         // that, which is then drawn 1:1. A mirrored one (which DrawDib's
         // callers don't ask for) is dithered at its own size.
         if halftone && src.bpp > 8 {
-            let (w, h) = (x1 - x0, y1 - y0);
+            let (w, h) = (x1.wrapping_sub(x0), y1.wrapping_sub(y0));
             if w > 0 && h > 0 && ws > 0 && hs > 0 {
                 src = super::dither::to_halftone(&src, rect, w, h);
                 rect = (0, 0, w, h);

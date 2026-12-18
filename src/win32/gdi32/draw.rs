@@ -660,15 +660,35 @@ pub fn polygon_spans(figures: &[Vec<(i32, i32)>], winding: bool) -> Vec<(i32, i3
     let upper = |i: usize| edges[i].0.1.min(edges[i].1.1);
     let mut order: Vec<usize> = (0..edges.len()).collect();
     order.sort_by_key(|&i| upper(i));
-    let (mut next, mut active) = (0, Vec::new());
+    let (mut next, mut active, mut merged) = (0, Vec::new(), Vec::new());
     let mut out = Vec::new();
     let mut xs: Vec<(f64, i32)> = Vec::new();
     for y in top..bottom {
         let cy = y as f64 + 0.5;
-        while let Some(&i) = order.get(next).filter(|&&i| upper(i) <= y) {
-            let at = active.partition_point(|&j| j < i);
-            active.insert(at, i);
+        // Those that start on this row, in the order they were made (a
+        // stable sort keeps it among those of one row), merged into the
+        // others: inserting each moved every one after it, many times
+        // over for a wide figure of many edges.
+        let from = next;
+        while order.get(next).is_some_and(|&i| upper(i) <= y) {
             next += 1;
+        }
+        if next > from {
+            let new = &order[from..next];
+            let (mut a, mut b) = (0, 0);
+            merged.clear();
+            while a < active.len() && b < new.len() {
+                if active[a] < new[b] {
+                    merged.push(active[a]);
+                    a += 1;
+                } else {
+                    merged.push(new[b]);
+                    b += 1;
+                }
+            }
+            merged.extend_from_slice(&active[a..]);
+            merged.extend_from_slice(&new[b..]);
+            std::mem::swap(&mut active, &mut merged);
         }
         active.retain(|&i| edges[i].0.1.max(edges[i].1.1) > y);
         xs.clear();
@@ -677,8 +697,8 @@ pub fn polygon_spans(figures: &[Vec<(i32, i32)>], winding: bool) -> Vec<(i32, i3
             if cy < lo.1 as f64 || cy >= hi.1 as f64 {
                 continue;
             }
-            let t = (cy - lo.1 as f64) / (hi.1 - lo.1) as f64;
-            xs.push((lo.0 as f64 + t * (hi.0 - lo.0) as f64, dir));
+            let t = (cy - lo.1 as f64) / (hi.1 as f64 - lo.1 as f64);
+            xs.push((lo.0 as f64 + t * (hi.0 as f64 - lo.0 as f64), dir));
         }
         xs.sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap());
         if winding {
@@ -1508,7 +1528,11 @@ pub fn blit(
 /// The pixels from `a` to `b`, first and after last: a range that runs
 /// backwards covers its start pixel and those before it.
 fn span(a: i32, b: i32) -> (i32, i32) {
-    if b >= a { (a, b) } else { (b + 1, a + 1) }
+    if b >= a {
+        (a, b)
+    } else {
+        (b.wrapping_add(1), a.wrapping_add(1))
+    }
 }
 
 /// The source coordinate a stretched blit reads for the destination's
@@ -1526,8 +1550,11 @@ fn scale(p: i32, d0: i32, d1: i32, s0: i32, s1: i32) -> i32 {
 
 /// Which way GDI's stretches on Windows 98 SE pick their pixels, by what
 /// they go from and to (the probe's sweeps, fixtures/probe-enh-metafile
-/// `sweep_tests` and `sweep_targets`). Those into or from a bitmap of the
-/// screen's format are the display driver's, an S3 ViRGE's in the probe.
+/// `sweep_tests` and `sweep_targets`). Those into or from the screen or a
+/// bitmap of its format are the display driver's, an S3 ViRGE's in the
+/// probe (`Surface::drivers`). A monochrome bitmap, one of another depth
+/// and a printer's page go as DIBs, GDI's own pixels: they weren't
+/// probed.
 #[derive(Clone, Copy)]
 struct Picking {
     /// A stretch by one pixel repeats or leaves out the last: from a DIB
@@ -1805,9 +1832,23 @@ pub fn blit_with(
     // A blit whose source and destination have the same size and run
     // the same way (one mirrored on both sides included) reads the
     // source pixel at the destination's place moved by this.
+    // A program's coordinates can be anything: they wrap, as the sums
+    // that made them did. A shift of i32::MIN, which can't be turned
+    // round, goes the stretch's way, which reads only loaded pixels.
     let shift = source.as_ref().and_then(|(src, (sx0, sy0, sx1, sy1))| {
-        (sx1 - sx0 == x1 - x0 && sy1 - sy0 == y1 - y0)
-            .then_some((sx0 + src.origin.0 - x0 - ox, sy0 + src.origin.1 - y0 - oy))
+        let by = |s: i32, o: i32, d: i32, od: i32| {
+            let v = s.wrapping_add(o).wrapping_sub(d).wrapping_sub(od);
+            (v != i32::MIN).then_some(v)
+        };
+        if sx1.wrapping_sub(*sx0) != x1.wrapping_sub(x0)
+            || sy1.wrapping_sub(*sy0) != y1.wrapping_sub(y0)
+        {
+            return None;
+        }
+        Some((
+            by(*sx0, src.origin.0, x0, ox)?,
+            by(*sy0, src.origin.1, y0, oy)?,
+        ))
     });
     let mut values = Vec::new();
     // A shrink in BLACKONWHITE or WHITEONBLACK mode ANDs or ORs the
@@ -1877,7 +1918,8 @@ pub fn blit_with(
         // shows, cut to those loaded: a source rectangle far larger than
         // the surface reads only the pixels there.
         let loaded = src.surface.loaded();
-        let (from, to) = (src.surface.is_dib(), c.surface.is_dib());
+        let depth = super::dc::device_depth(cpu);
+        let (from, to) = (!src.surface.drivers(depth), !c.surface.drivers(depth));
         let picking = Picking {
             ends: from == to,
             merge: combine && (from || to),

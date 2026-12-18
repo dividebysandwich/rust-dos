@@ -460,10 +460,15 @@ impl Surface {
         Rect::new(0, 0, self.width, self.height)
     }
 
-    /// A DIB's pixels, a function's or a DIB section's, rather than a
-    /// bitmap of the device's format or the screen.
-    pub fn is_dib(&self) -> bool {
-        self.target == Target::Memory || self.dib.is_some()
+    /// The display driver's pixels rather than GDI's own: the screen, or
+    /// a bitmap of GDI's in the screen's format, `depth` bits a pixel. A
+    /// DIB, a DIB section and a monochrome bitmap aren't.
+    pub fn drivers(&self, depth: u32) -> bool {
+        match self.target {
+            Target::Screen => true,
+            Target::Bitmap(_) => self.dib.is_none() && !self.mono && self.bpp == depth,
+            Target::Memory => false,
+        }
     }
 
     /// The rectangle of the pixels loaded.

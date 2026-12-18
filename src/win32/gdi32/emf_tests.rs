@@ -1224,6 +1224,33 @@ fn a_black_on_white_shrink_ands_the_pixels_it_leaves_out() {
     assert_eq!(m.sweep(8, 7, false, 1), shown);
 }
 
+/// SetDIBitsToDevice and StretchDIBits with coordinates near i32's ends
+/// don't overflow: a source of 32 pixels from 0x7FFFFFF0 draws nothing,
+/// and a destination there wraps. In a debug build the blit's shift,
+/// StretchDIBits' sums and the span overflowed.
+#[test]
+fn dib_calls_near_i32s_ends_draw_nothing() {
+    let mut m = Machine::new("dib-ends");
+    m.clear();
+    let info = m.words(0x300, &[40, 1, 1, 24 << 16 | 1, 0, 0, 0, 0, 0, 0]);
+    let bits = m.words(0x400, &[0x00FF_0000]);
+    let (hdc, far) = (m.hdc, 0x7FFF_FFF0);
+    let args = [hdc, 10, 10, 0x20, 1, far, 0, 0, 1, bits, info, 0];
+    assert_eq!(m.call("SetDIBitsToDevice", &args), 1);
+    assert_eq!(m.shown(), None, "SetDIBitsToDevice");
+    let args = [
+        hdc, 10, 10, 0x20, 1, far, 0, 0x20, 1, bits, info, 0, SRCCOPY,
+    ];
+    m.call("StretchDIBits", &args);
+    assert_eq!(m.shown(), None);
+    // A destination whose end wraps runs backwards across the whole
+    // surface: no overflow is what this checks.
+    let args = [
+        hdc, far, far, 0x20, 0x20, 0, 0, 1, 1, bits, info, 0, SRCCOPY,
+    ];
+    m.call("StretchDIBits", &args);
+}
+
 /// What SetDIBitsToDevice and StretchDIBits give back for a DIB of 1 by
 /// 4, bottom-up and top-down, whole, in part and banded, and which rows
 /// SetDIBitsToDevice draws of a top-down one: Windows 98 SE's (the
@@ -1486,4 +1513,27 @@ fn a_record_of_a_bad_size_ends_playback() {
         data[at + 1] = size;
         assert_eq!(m.play(&data, FULL), ((0, error), None), "size {size}");
     }
+}
+
+/// A BLACKONWHITE shrink between monochrome bitmaps, GDI's own pixels
+/// rather than the display driver's, keeps a black pixel it leaves out.
+#[test]
+fn a_monochrome_shrink_in_black_on_white_keeps_black() {
+    let mut m = Machine::new("mono-shrink");
+    let bits = m.words(0x300, &[0b1101_1111]);
+    let src = m.call("CreateBitmap", &[4, 1, 1, 1, bits]);
+    let dst = m.call("CreateBitmap", &[2, 1, 1, 1, 0]);
+    let (from, to) = (
+        m.call("CreateCompatibleDC", &[0]),
+        m.call("CreateCompatibleDC", &[0]),
+    );
+    m.call("SelectObject", &[from, src]);
+    m.call("SelectObject", &[to, dst]);
+    m.call("SetStretchBltMode", &[to, 1]);
+    let args = [to, 0, 0, 2, 1, from, 0, 0, 4, 1, 0x00CC_0020];
+    assert_eq!(m.call("StretchBlt", &args), 1);
+    let out = m.at + 0x340;
+    assert_eq!(m.call("GetBitmapBits", &[dst, 2, out]), 2);
+    // Pixel 1 has source pixels 2 and 3, the first of them black.
+    assert_eq!(m.cpu.bus.guest_read_8(out) & 0xC0, 0x80);
 }
