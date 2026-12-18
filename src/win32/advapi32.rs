@@ -366,8 +366,10 @@ fn create_key(cpu: &mut Cpu, hkey: u32, sub: u32, phk: u32, disposition: u32) ->
 }
 
 /// RegCloseKey. The predefined keys don't close. The registry is saved
-/// if it changed, as `registry::save` says. A handle that isn't one gives
-/// ERROR_BADKEY, as on Windows 98 SE (`fixtures/probe-shgetvalue`).
+/// if it changed, as `registry::save` says. A handle that was never one
+/// gives ERROR_BADKEY, as on Windows 98 SE (`fixtures/probe-shgetvalue`).
+/// One closed already gives ERROR_SUCCESS: Windows 98 SE's second close
+/// in the probe does, and Wine's registry test says Windows 95 does.
 pub(crate) fn reg_close_key(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let hkey = args[0];
     if hkey == 0 {
@@ -377,8 +379,13 @@ pub(crate) fn reg_close_key(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         return Some(ERROR_SUCCESS);
     }
     let id = pid(cpu);
-    if !registry::get(cpu).close(hkey, id) {
-        return Some(ERROR_BADKEY);
+    let registry = registry::get(cpu);
+    if !registry.close(hkey, id) {
+        return Some(if registry.was_given_out(hkey) {
+            ERROR_SUCCESS
+        } else {
+            ERROR_BADKEY
+        });
     }
     registry::save(cpu);
     Some(ERROR_SUCCESS)

@@ -876,6 +876,14 @@ impl Registry {
         true
     }
 
+    /// Whether `hkey` is a handle the registry gave out, open or closed
+    /// since, by its number: its slot is still in the list.
+    pub fn was_given_out(&self, hkey: u32) -> bool {
+        hkey >= FIRST_HANDLE
+            && (hkey - FIRST_HANDLE).is_multiple_of(4)
+            && (((hkey - FIRST_HANDLE) / 4) as usize) < self.handles.len()
+    }
+
     /// The process `process` ended: its handles close.
     fn close_process(&mut self, process: u32) {
         for slot in &mut self.handles {
@@ -2106,6 +2114,20 @@ mod tests {
         assert!(registry.value(b, "y").is_some());
         let deleted = Registry::seeded(Some(&format!("{}[-HKCU\\A]\r\n", text)), Win95);
         assert!(deleted.find(USERS, ".Default\\A").is_none());
+    }
+
+    /// RegCloseKey tells a handle closed already, whose second close
+    /// Windows 98 SE lets pass, from one never given out (ERROR_BADKEY).
+    #[test]
+    fn a_closed_handle_was_given_out() {
+        let mut registry = Registry::seeded(None, Win95);
+        let (key, _) = registry.create(LOCAL_MACHINE, "Software\\Closed");
+        let handle = registry.new_handle(key, 7);
+        assert!(registry.close(handle, 7));
+        assert!(!registry.close(handle, 7));
+        assert!(registry.was_given_out(handle));
+        assert!(!registry.was_given_out(0x1234));
+        assert!(!registry.was_given_out(handle + 4));
     }
 
     #[test]
