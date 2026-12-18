@@ -680,13 +680,24 @@ fn replace_gamepad(lines: &mut Vec<String>, entries: &[(String, String)]) {
         Some(end) => {
             lines.splice(end..end, new);
         }
-        None => {
-            if lines.last().is_some_and(|l| !l.trim().is_empty()) {
-                lines.push(String::new());
+        // A new section goes before [autoexec], as `insertion_point` puts
+        // one: a profile's commands come last, and a line added at the
+        // end of the file stays one of them.
+        None => match layout.iter().position(|(_, l)| *l == Line::Header(Section::Autoexec)) {
+            Some(autoexec) => {
+                let mut section = vec![format!("[{}]", Section::Gamepad.name())];
+                section.extend(new);
+                section.push(String::new());
+                lines.splice(autoexec..autoexec, section);
             }
-            lines.push(format!("[{}]", Section::Gamepad.name()));
-            lines.extend(new);
-        }
+            None => {
+                if lines.last().is_some_and(|l| !l.trim().is_empty()) {
+                    lines.push(String::new());
+                }
+                lines.push(format!("[{}]", Section::Gamepad.name()));
+                lines.extend(new);
+            }
+        },
     }
 }
 

@@ -501,6 +501,7 @@ curl -s "$H/api/screen/text?format=text"                    # read the screen
   Ctrl+F5's screenshots leave it out, unless `record_ui` is on. While
   the gamepad mapping's editor waits for a button's keys, the keys sent
   are those keys (`leftctrl` too), and `enter` or `esc` ends the wait.
+  Ctrl+F12 still closes the window then.
 - **A host gamepad:** `POST /api/host/pad {"held":["select","start"]}`
   plugs in an SDL virtual gamepad, as if one were plugged into the PC,
   and holds the inputs named (`padmap`'s names: `up`, `a`, `l2`,

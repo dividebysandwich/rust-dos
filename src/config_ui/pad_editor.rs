@@ -629,14 +629,17 @@ impl ConfigUi {
         };
         let cols = g.cols;
         let title = format!(
-            "{}'s gamepad: the [gamepad] lines of games/{}.conf",
-            editor.name, editor.id
+            "{}'s gamepad: the [gamepad] lines of its profile",
+            editor.name
         );
         let finding = "Pad buttons find their rows";
-        let title_end = if editor.finding {
-            cols.saturating_sub(finding.len() + 4)
+        // The note goes where there is room for it beside a word of the
+        // title; the window draws down to 20 columns.
+        let note = editor.finding && cols >= finding.len() + 12;
+        let title_end = if note {
+            cols - finding.len() - 4
         } else {
-            cols - 2
+            cols.saturating_sub(2)
         };
         g.text_to(
             2,
@@ -645,7 +648,7 @@ impl ConfigUi {
             draw::BRIGHT,
             title_end,
         );
-        if editor.finding && matches!(editor.mode, Mode::Rows) {
+        if note && matches!(editor.mode, Mode::Rows) {
             g.text(cols - finding.len() - 2, content.start, finding, draw::NOTE);
         }
         let list = content.start + 1..content.end;

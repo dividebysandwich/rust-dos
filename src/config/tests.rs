@@ -2604,3 +2604,16 @@ fn saving_a_gamepad_mapping_keeps_a_line_without_a_key_once() {
     let entries = parse(text, Path::new("/games"), None).game_pad;
     assert_eq!(with_gamepad(text, &entries), text);
 }
+
+/// A profile without a `[gamepad]` section gets one before `[autoexec]`,
+/// which profiles have last: after it, a command added at the end of the
+/// file later would be read as a pad's line.
+#[test]
+fn a_new_gamepad_section_goes_before_the_commands() {
+    let text = "[sdl]\nfullscreen=true\n\n[autoexec]\ngame.exe\n";
+    let saved = with_gamepad(text, &pad_lines(&[("b", "space Jump")]));
+    assert_eq!(
+        saved,
+        "[sdl]\nfullscreen=true\n\n[gamepad]\nb=space Jump\n\n[autoexec]\ngame.exe\n"
+    );
+}
