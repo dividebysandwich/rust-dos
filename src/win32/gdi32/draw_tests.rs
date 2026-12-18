@@ -797,28 +797,30 @@ fn uploads_take_the_time_windows_took_on_the_period_pc() {
     }
 }
 
-/// An upload takes as many instructions' time whatever the emulated
-/// speed: its share of a game's time is the period PC's.
+/// An upload takes as many instructions' time at any emulated speed at
+/// or above the period CPU's rate: its share of a game's time is the
+/// period PC's. Below the rate it takes the period PC's time.
 #[test]
-fn uploads_take_the_same_instructions_at_any_speed() {
+fn uploads_take_the_same_instructions_at_any_speed_from_the_period_rate() {
     let (mut cpu, screen) = machine(DesktopDepth::Palette, &game_colors());
     cpu.model = crate::cpu::CpuModel::PentiumII;
     let info = SCRATCH + 0x1000;
     let bitmap = bitmap::create_compatible_bitmap(&mut cpu, &[screen, 416, 158]).unwrap();
     put_dib(&mut cpu, info, 416, 158, 8, 1, 0, &probe_rle8(416, 158, 28));
     upload_ns(&mut cpu, screen, bitmap, info, 158);
+    let mut times = Vec::new();
     let mut instructions = Vec::new();
     for cycles in [3_000, 52_800, 102_494, 400_000] {
         cpu.bus.set_cycles_per_ms(cycles);
         let ns = upload_ns(&mut cpu, screen, bitmap, info, 158);
+        times.push(ns);
         instructions.push(ns * u64::from(cycles) / 1_000_000);
     }
-    let (least, most) = (
-        instructions.iter().min().unwrap(),
-        instructions.iter().max().unwrap(),
-    );
-    assert!(most - least <= 2, "{instructions:?}");
-    assert!(instructions[0].abs_diff(65_800) < 3_300, "{instructions:?}");
+    // Below the rate, the period PC's time.
+    assert!(times[0].abs_diff(times[2]) <= times[2] / 1000, "{times:?}");
+    assert!(times[1].abs_diff(times[2]) <= times[2] / 1000, "{times:?}");
+    assert!(instructions[2].abs_diff(instructions[3]) <= 2, "{instructions:?}");
+    assert!(instructions[2].abs_diff(65_800) < 3_300, "{instructions:?}");
 }
 
 /// Only a new color table makes GDI build its translation again: on an
@@ -1350,6 +1352,21 @@ fn an_uploads_time_is_charged_not_the_hosts_work() {
     assert!(stalled > 0);
     assert_eq!(cpu.bus.charged - charged, stalled);
     assert_eq!(clock.offloaded, offloaded);
+}
+
+/// Below the period CPU's rate an upload takes the period PC's time, as
+/// a blit does: a Pentium II's 102,494 instructions are its ms, at
+/// auto's starting 3000 as well. Above it, as many instructions' time.
+#[test]
+fn an_upload_takes_no_longer_than_the_period_pc_took() {
+    let (mut cpu, _) = machine(DesktopDepth::Palette, &game_colors());
+    cpu.model = crate::cpu::CpuModel::PentiumII;
+    for (speed, counts) in [(3000, 3000), (200_000, 102_494)] {
+        cpu.bus.set_cycles_per_ms(speed);
+        let before = cpu.bus.clock.icount;
+        super::upload::take(&mut cpu, 102_494.0);
+        assert_eq!(cpu.bus.clock.icount - before, counts, "at {speed}");
+    }
 }
 
 /// Windows 98 SE's msimg32 does a TransparentBlt on DIBs in user mode,

@@ -19,6 +19,8 @@ pub struct Device {
 }
 
 pub struct Costs {
+    /// The period CPU's instructions a ms on the probe's loop.
+    pub rate: f64,
     /// Into the display's format at 8, 16, 24 and 32 bits a pixel.
     pub display: [Device; 4],
     /// Into a monochrome bitmap, then DIB sections of 1, 4, 8, 16, 24
@@ -71,6 +73,7 @@ pub struct Costs {
 pub const COSTS: [Costs; 6] = [
     // I486 (486DX2-66): 13,569 instructions a ms.
     Costs {
+        rate: 13569.0,
         display: [
             // 8 bits, trio64
             Device {
@@ -239,6 +242,7 @@ pub const COSTS: [Costs; 6] = [
     },
     // Pentium (133): 34,756 instructions a ms.
     Costs {
+        rate: 34756.0,
         display: [
             // 8 bits, virge
             Device {
@@ -405,6 +409,7 @@ pub const COSTS: [Costs; 6] = [
     },
     // PentiumMmx (233): 59,741 instructions a ms.
     Costs {
+        rate: 59741.0,
         display: [
             // 8 bits, virge
             Device {
@@ -571,6 +576,7 @@ pub const COSTS: [Costs; 6] = [
     },
     // K6_2 (300): 141,537 instructions a ms.
     Costs {
+        rate: 141537.0,
         display: [
             // 8 bits, virge
             Device {
@@ -739,6 +745,7 @@ pub const COSTS: [Costs; 6] = [
     },
     // PentiumPro (200): 61,662 instructions a ms.
     Costs {
+        rate: 61662.0,
         display: [
             // 8 bits, virge
             Device {
@@ -905,6 +912,7 @@ pub const COSTS: [Costs; 6] = [
     },
     // PentiumII (350): 102,494 instructions a ms.
     Costs {
+        rate: 102494.0,
         display: [
             // 8 bits, virge
             Device {
