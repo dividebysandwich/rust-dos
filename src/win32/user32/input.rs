@@ -2312,10 +2312,12 @@ fn other_thread_in_front(cpu: &Cpu) -> bool {
 /// A message box of the running thread, owned by `owner`, has ended. If
 /// `owner` is another thread's window of the same process, the running
 /// thread's unowned windows open behind from now on (`shown_behind`):
-/// Windows 98 SE does so after such a box, whether a message or Enter
-/// closed it, and not after a box with no owner, the owner disabled and
-/// enabled again, a thread timer, GetMessage, an owned window or a key
-/// (fixtures/probe-thread-msgbox, `first.c` and `msgbox.c`).
+/// Windows 98 SE does so after such a box, whether EndDialog from a
+/// timer or Enter closed it, and not after a box with no owner, the main
+/// window disabled and enabled again, a thread timer, GetMessage, an
+/// owned window or a key (fixtures/probe-thread-msgbox, `first.c` and
+/// `msgbox.c`). A box that ends another way (WM_QUIT, its window or its
+/// owner destroyed) wasn't probed (#4539).
 pub(super) fn message_box_ended(cpu: &mut Cpu, owner: u32) {
     let queue = current_queue(cpu);
     let pid = super::current_pid(cpu);

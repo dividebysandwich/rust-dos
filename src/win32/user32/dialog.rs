@@ -1400,7 +1400,7 @@ fn create_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
             let (xb, yb) = unpack(t.var(C_UNITS));
             let (font, proc) = (t.var(C_FONT), t.var(C_PROC));
             let mut flags = t.var(C_FLAGS) as u16;
-            if t.var(C_MODE) & M_MSGBOX != 0 {
+            if msgbox {
                 flags |= DF_MSGBOX;
             }
             let mb_style = t.var(C_MB) as u16;
@@ -1538,7 +1538,7 @@ fn create_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
             let hwnd = t.var(V_HWND);
             let style = t.var(C_STYLE);
             let state = user(cpu);
-            if t.var(C_MODE) & M_MSGBOX != 0 {
+            if msgbox {
                 // The default button has the focus.
                 let def = dlg_item(state, hwnd, t.var(C_MB_DEF));
                 if t.var(C_MB_DEF) != 0 && def != 0 {
