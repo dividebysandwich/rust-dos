@@ -64,3 +64,21 @@ records it builds, A returning a different value each time. It writes
   by zero (C0000094), a code of the program's own (E0001234), and
   records with the C++ code (E06D7363) but two parameters or another
   magic number, and returns what A returns: -1, 0 or 1.
+
+## CRTDLL.DLL without a filter, MSVCRT.DLL after it, the older runtimes
+
+`crtuef3.c` covers what `crtuef2.c` leaves out. It writes
+`C:\CRTUEF\CRTUEF3.TXT`; build and run it as above, with `crtuef3.c`,
+`CRTUEF3.EXE` and that log. `results3-win98se-86box.txt` is its run.
+
+- With no filter set, loading CRTDLL.DLL and looking up its malloc set
+  none (step 5), and a filter B that the program sets while CRTDLL.DLL
+  is loaded stays in place after its FreeLibrary.
+- After filter A and CRTDLL.DLL with its malloc looked up, loading
+  MSVCRT.DLL puts MSVCRT's filter in place (step 6). Freeing both
+  leaves A in place.
+- MSVCRT20.DLL and MSVCRT40.DLL are runtimes of their own: neither
+  brings MSVCRT.DLL, and each puts its own filter (7FC39E61 and
+  796692E0, inside each) in place of A (steps 7 and 8). That filter
+  stays in place after their FreeLibrary.
+- MSVCRT.DLL loaded as data leaves A in place (step 9).

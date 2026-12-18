@@ -248,9 +248,9 @@ const S_CTYPE: u32 = 0x44;
 /// The process's unhandled exception filter before `init` put the
 /// runtime's in its place, which the runtime's calls.
 const S_PREV_FILTER: u32 = 0x48;
-/// Nonzero when the process's filter went back to that one at once,
-/// for a forwarder file (`keep_filter_for_forwarder`), so the last
-/// FreeLibrary leaves the filter as it is.
+/// Nonzero while the runtime hasn't taken the process's filter: it was
+/// loaded for CRTDLL.DLL's forwarders or as data (`leave_filter`), so
+/// the last FreeLibrary leaves the filter as it is.
 const S_FILTER_KEPT: u32 = 0x4C;
 const S_SIGNALS: u32 = 0x80;
 /// The locale's names and `lconv`, and the texts it points to
@@ -791,19 +791,22 @@ fn error_text(errno: u32) -> &'static str {
 /// standard streams and descriptors, the character tables, the version,
 /// the command line split into arguments and the environment.
 fn init(bus: &mut Bus, process: &mut super::Process) -> Option<()> {
+    // The filter in place, first, so that a failure below, which `term`
+    // follows, leaves it in place.
+    let current = process.exception_filter;
+    process.memory.write_32(bus, state_at(S_PREV_FILTER), current)?;
+    process.memory.write_32(bus, state_at(S_FILTER_KEPT), 0)?;
     let created = Heap::create(&mut process.memory, bus, PAGE, 0)?;
     let heap = created.base;
     process.heaps.push(created);
+    let mut w = Writer { bus, process, heap };
+    w.u32(state_at(S_HEAP), heap)?;
     // MSVCRT.DLL's entry point puts its filter in place of the process's,
     // whatever was there, and keeps that one, which its filter calls
     // (fixtures/probe-msvcrt-filter).
     let own = startup::cxx_unhandled_filter_address();
-    let previous = std::mem::replace(&mut process.exception_filter, own);
-    let previous = if previous == own { 0 } else { previous };
-    let mut w = Writer { bus, process, heap };
-    w.u32(state_at(S_HEAP), heap)?;
-    w.u32(state_at(S_PREV_FILTER), previous)?;
-    w.u32(state_at(S_FILTER_KEPT), 0)?;
+    w.u32(state_at(S_PREV_FILTER), if current == own { 0 } else { current })?;
+    w.process.exception_filter = own;
     // The standard streams: stdin reads, stdout and stderr write.
     for (i, flag) in [stdio::IOREAD, stdio::IOWRT, stdio::IOWRT]
         .into_iter()
@@ -971,12 +974,13 @@ fn init(bus: &mut Bus, process: &mut super::Process) -> Option<()> {
 /// aren't flushed and their files stay open, as on Windows 98. The
 /// filter there was before `init` goes back in place, whatever filter
 /// is in place now, as Windows 98 SE's MSVCRT.DLL does at its detach
-/// (fixtures/probe-msvcrt-filter, `crtuef2.c`'s steps 2 and 3).
+/// (fixtures/probe-msvcrt-filter, `crtuef2.c`'s steps 2 and 3). A
+/// runtime that never took the filter (`leave_filter`) leaves it.
 fn term(bus: &mut Bus, process: &mut super::Process) {
     let kept = process.memory.read_32(bus, state_at(S_FILTER_KEPT));
-    if kept == Some(0) {
-        let previous = process.memory.read_32(bus, state_at(S_PREV_FILTER));
-        process.exception_filter = previous.unwrap_or(0);
+    let previous = process.memory.read_32(bus, state_at(S_PREV_FILTER));
+    if let (Some(0), Some(previous)) = (kept, previous) {
+        process.exception_filter = previous;
     }
     let handle = process.memory.read_32(bus, state_at(S_HEAP));
     if let Some(i) = process.heaps.iter().position(|h| Some(h.base) == handle) {
@@ -985,25 +989,41 @@ fn term(bus: &mut Bus, process: &mut super::Process) {
     }
 }
 
-/// Put back the filter `init` replaced, for MSVCRT.DLL loaded into
-/// `process` (whose memory is `memory`) to follow a forwarder file's
-/// exports: CRTDLL.DLL, MSVCRT20.DLL and MSVCRT40.DLL. On Windows 98 SE
-/// they are runtimes of their own, which don't bring MSVCRT.DLL, and
-/// loading CRTDLL.DLL leaves the program's filter in place
-/// (fixtures/probe-msvcrt-filter, `crtuef2.c`'s step 1). With no filter
-/// set before, the runtime's stays, as it did before MSVCRT.DLL took
-/// the filter from the program.
-pub(crate) fn keep_filter_for_forwarder(bus: &mut Bus, memory: &Memory, process: &mut super::Process) {
-    let own = startup::cxx_unhandled_filter_address();
+/// Put back the filter `init` replaced, for MSVCRT.DLL that has just
+/// been loaded into `process` (whose memory is `memory`) only to follow
+/// CRTDLL.DLL's forwarders, or as data. On Windows 98 SE CRTDLL.DLL is
+/// a runtime of its own, which doesn't bring MSVCRT.DLL and never
+/// touches the filter, with one set or none (fixtures/probe-msvcrt-filter,
+/// `crtuef2.c`'s step 1 and `crtuef3.c`'s step 5), and a data load runs
+/// no entry point (step 9). Until `take_filter`, the runtime's last
+/// FreeLibrary leaves the filter as it is.
+pub(crate) fn leave_filter(bus: &mut Bus, memory: &Memory, process: &mut super::Process) {
     let Some(previous) = memory.read_32(bus, state_at(S_PREV_FILTER)) else {
         return;
     };
-    if previous == 0 || process.exception_filter != own {
-        return;
+    if process.exception_filter == startup::cxx_unhandled_filter_address() {
+        process.exception_filter = previous;
     }
-    process.exception_filter = previous;
     memory.write_32(bus, state_at(S_PREV_FILTER), 0);
     memory.write_32(bus, state_at(S_FILTER_KEPT), 1);
+}
+
+/// MSVCRT.DLL, which `leave_filter` kept from the filter, is loaded in
+/// `process` (whose memory is `memory`) for a module that uses it as
+/// MSVCRT.DLL: it takes the filter, as its entry point does on Windows
+/// 98 SE when it loads after CRTDLL.DLL (fixtures/probe-msvcrt-filter,
+/// `crtuef3.c`'s step 6). MSVCRT20.DLL and MSVCRT40.DLL, whose exports
+/// the built-in Windows forwards to MSVCRT.DLL, are runtimes of their
+/// own there that take the filter too (steps 7 and 8).
+pub(crate) fn take_filter(bus: &mut Bus, memory: &Memory, process: &mut super::Process) {
+    if memory.read_32(bus, state_at(S_FILTER_KEPT)) != Some(1) {
+        return;
+    }
+    let own = startup::cxx_unhandled_filter_address();
+    let current = std::mem::replace(&mut process.exception_filter, own);
+    let previous = if current == own { 0 } else { current };
+    memory.write_32(bus, state_at(S_PREV_FILTER), previous);
+    memory.write_32(bus, state_at(S_FILTER_KEPT), 0);
 }
 
 /// Writes into a process that isn't the running one, through its own
