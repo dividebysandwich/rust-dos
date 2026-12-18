@@ -364,33 +364,41 @@ const MSXML_SEED: &str = r#"REGEDIT4
 "#;
 
 /// The registrations of SHDOCVW.DLL's WebBrowser ActiveX control
-/// (shdocvw/mod.rs), as Windows 98 SE ships it with Internet Explorer 5.
+/// (shdocvw/mod.rs), as Windows 98 SE ships it with Internet Explorer 5:
+/// the keys and values that
+/// `fixtures/probe-webbrowser/props-win98se-86box.txt` lists (test 14).
 const SHDOCVW_SEED: &str = r#"REGEDIT4
 
 [HKEY_LOCAL_MACHINE\Software\Classes\CLSID\{8856F961-340A-11D0-A96B-00C04FD705A2}]
 @="Microsoft Web Browser"
 
+[HKEY_LOCAL_MACHINE\Software\Classes\CLSID\{8856F961-340A-11D0-A96B-00C04FD705A2}\Control]
+@=""
+
 [HKEY_LOCAL_MACHINE\Software\Classes\CLSID\{8856F961-340A-11D0-A96B-00C04FD705A2}\InProcServer32]
 @="C:\\WINDOWS\\SYSTEM\\SHDOCVW.DLL"
 "ThreadingModel"="Apartment"
 
+[HKEY_LOCAL_MACHINE\Software\Classes\CLSID\{8856F961-340A-11D0-A96B-00C04FD705A2}\MiscStatus]
+@="0"
+
+[HKEY_LOCAL_MACHINE\Software\Classes\CLSID\{8856F961-340A-11D0-A96B-00C04FD705A2}\MiscStatus\1]
+@="131473"
+
 [HKEY_LOCAL_MACHINE\Software\Classes\CLSID\{8856F961-340A-11D0-A96B-00C04FD705A2}\ProgID]
 @="Shell.Explorer.2"
 
+[HKEY_LOCAL_MACHINE\Software\Classes\CLSID\{8856F961-340A-11D0-A96B-00C04FD705A2}\ToolboxBitmap32]
+@="C:\\WINDOWS\\SYSTEM\\SHDOCVW.DLL, 257"
+
+[HKEY_LOCAL_MACHINE\Software\Classes\CLSID\{8856F961-340A-11D0-A96B-00C04FD705A2}\TypeLib]
+@="{EAB22AC0-30C1-11CF-A7EB-0000C05BAE0B}"
+
+[HKEY_LOCAL_MACHINE\Software\Classes\CLSID\{8856F961-340A-11D0-A96B-00C04FD705A2}\Version]
+@="1.1"
+
 [HKEY_LOCAL_MACHINE\Software\Classes\CLSID\{8856F961-340A-11D0-A96B-00C04FD705A2}\VersionIndependentProgID]
 @="Shell.Explorer"
-
-[HKEY_LOCAL_MACHINE\Software\Classes\Shell.Explorer]
-@="Microsoft Web Browser"
-
-[HKEY_LOCAL_MACHINE\Software\Classes\Shell.Explorer\CLSID]
-@="{8856F961-340A-11D0-A96B-00C04FD705A2}"
-
-[HKEY_LOCAL_MACHINE\Software\Classes\Shell.Explorer.2]
-@="Microsoft Web Browser"
-
-[HKEY_LOCAL_MACHINE\Software\Classes\Shell.Explorer.2\CLSID]
-@="{8856F961-340A-11D0-A96B-00C04FD705A2}"
 
 [HKEY_LOCAL_MACHINE\Software\Classes\CLSID\{EAB22AC3-30C1-11CF-A7EB-0000C05BAE0B}]
 @="Microsoft Web Browser Version 1"
@@ -399,14 +407,47 @@ const SHDOCVW_SEED: &str = r#"REGEDIT4
 @="C:\\WINDOWS\\SYSTEM\\SHDOCVW.DLL"
 "ThreadingModel"="Apartment"
 
+[HKEY_LOCAL_MACHINE\Software\Classes\CLSID\{EAB22AC3-30C1-11CF-A7EB-0000C05BAE0B}\MiscStatus]
+@="0"
+
+[HKEY_LOCAL_MACHINE\Software\Classes\CLSID\{EAB22AC3-30C1-11CF-A7EB-0000C05BAE0B}\MiscStatus\1]
+@="131473"
+
 [HKEY_LOCAL_MACHINE\Software\Classes\CLSID\{EAB22AC3-30C1-11CF-A7EB-0000C05BAE0B}\ProgID]
 @="Shell.Explorer.1"
 
+[HKEY_LOCAL_MACHINE\Software\Classes\CLSID\{EAB22AC3-30C1-11CF-A7EB-0000C05BAE0B}\ToolboxBitmap32]
+@="C:\\WINDOWS\\SYSTEM\\SHDOCVW.DLL, 257"
+
+[HKEY_LOCAL_MACHINE\Software\Classes\CLSID\{EAB22AC3-30C1-11CF-A7EB-0000C05BAE0B}\TypeLib]
+@="{EAB22AC0-30C1-11CF-A7EB-0000C05BAE0B}"
+
+[HKEY_LOCAL_MACHINE\Software\Classes\CLSID\{EAB22AC3-30C1-11CF-A7EB-0000C05BAE0B}\Version]
+@="1.1"
+
+[HKEY_LOCAL_MACHINE\Software\Classes\CLSID\{EAB22AC3-30C1-11CF-A7EB-0000C05BAE0B}\VersionIndependentProgID]
+@="Shell.Explorer"
+
+[HKEY_LOCAL_MACHINE\Software\Classes\Shell.Explorer]
+@="Microsoft Web Browser"
+
+[HKEY_LOCAL_MACHINE\Software\Classes\Shell.Explorer\CLSID]
+@="{8856F961-340A-11D0-A96B-00C04FD705A2}"
+
+[HKEY_LOCAL_MACHINE\Software\Classes\Shell.Explorer\CurVer]
+@="Shell.Explorer.2"
+
 [HKEY_LOCAL_MACHINE\Software\Classes\Shell.Explorer.1]
-@="Microsoft Web Browser Version 1"
+@="Microsoft Web Browser"
 
 [HKEY_LOCAL_MACHINE\Software\Classes\Shell.Explorer.1\CLSID]
 @="{EAB22AC3-30C1-11CF-A7EB-0000C05BAE0B}"
+
+[HKEY_LOCAL_MACHINE\Software\Classes\Shell.Explorer.2]
+@="Microsoft Web Browser"
+
+[HKEY_LOCAL_MACHINE\Software\Classes\Shell.Explorer.2\CLSID]
+@="{8856F961-340A-11D0-A96B-00C04FD705A2}"
 "#;
 
 /// Internet Explorer's key, where programs read `Version` to find out
@@ -1808,6 +1849,110 @@ mod tests {
             let key = registry.find(LOCAL_MACHINE, "Software\\Classes\\Microsoft.XMLDOM");
             assert_eq!(key.is_some(), has, "{version:?}");
         }
+    }
+
+    /// The WebBrowser control's keys under HKEY_CLASSES_ROOT, as
+    /// `fixtures/probe-webbrowser/props-win98se-86box.txt` (test 14) lists
+    /// them from Windows 98 SE: each key, then its values.
+    #[test]
+    fn the_web_browser_keys_are_windows_98_ses() {
+        let registry = Registry::seeded(None, Win98Se);
+        let mut lines = Vec::new();
+        for path in [
+            "CLSID\\{8856F961-340A-11D0-A96B-00C04FD705A2}",
+            "CLSID\\{EAB22AC3-30C1-11CF-A7EB-0000C05BAE0B}",
+            "Shell.Explorer",
+            "Shell.Explorer.1",
+            "Shell.Explorer.2",
+        ] {
+            let classes = registry.find(LOCAL_MACHINE, "Software\\Classes").unwrap();
+            let mut queue = vec![(path.to_string(), registry.find(classes, path).unwrap())];
+            while let Some((name, key)) = queue.pop() {
+                lines.push(format!("[{name}]"));
+                for v in &registry.key(key).values {
+                    let shown = if v.name.is_empty() { "@" } else { &v.name };
+                    lines.push(format!("  {shown}={}", v.text()));
+                }
+                let mut kids: Vec<_> = registry
+                    .key(key)
+                    .children
+                    .iter()
+                    .map(|&c| (format!("{name}\\{}", registry.key(c).name), c))
+                    .collect();
+                kids.sort_by_key(|(n, _)| std::cmp::Reverse(n.to_ascii_lowercase()));
+                queue.extend(kids);
+            }
+        }
+        let control = |c: &str, name: &str, progid: &str, has_control: bool| {
+            let k = format!("CLSID\\{{{c}}}");
+            let mut out = vec![format!("[{k}]"), format!("  @={name}")];
+            if has_control {
+                out.extend([format!("[{k}\\Control]"), "  @=".to_string()]);
+            }
+            out.extend([
+                format!("[{k}\\InProcServer32]"),
+                "  @=C:\\WINDOWS\\SYSTEM\\SHDOCVW.DLL".to_string(),
+                "  ThreadingModel=Apartment".to_string(),
+                format!("[{k}\\MiscStatus]"),
+                "  @=0".to_string(),
+                format!("[{k}\\MiscStatus\\1]"),
+                "  @=131473".to_string(),
+                format!("[{k}\\ProgID]"),
+                format!("  @={progid}"),
+                format!("[{k}\\ToolboxBitmap32]"),
+                "  @=C:\\WINDOWS\\SYSTEM\\SHDOCVW.DLL, 257".to_string(),
+                format!("[{k}\\TypeLib]"),
+                "  @={EAB22AC0-30C1-11CF-A7EB-0000C05BAE0B}".to_string(),
+                format!("[{k}\\Version]"),
+                "  @=1.1".to_string(),
+                format!("[{k}\\VersionIndependentProgID]"),
+                "  @=Shell.Explorer".to_string(),
+            ]);
+            out
+        };
+        let mut want = control(
+            "8856F961-340A-11D0-A96B-00C04FD705A2",
+            "Microsoft Web Browser",
+            "Shell.Explorer.2",
+            true,
+        );
+        want.extend(control(
+            "EAB22AC3-30C1-11CF-A7EB-0000C05BAE0B",
+            "Microsoft Web Browser Version 1",
+            "Shell.Explorer.1",
+            false,
+        ));
+        for (name, clsid, cur) in [
+            (
+                "Shell.Explorer",
+                "8856F961-340A-11D0-A96B-00C04FD705A2",
+                true,
+            ),
+            (
+                "Shell.Explorer.1",
+                "EAB22AC3-30C1-11CF-A7EB-0000C05BAE0B",
+                false,
+            ),
+            (
+                "Shell.Explorer.2",
+                "8856F961-340A-11D0-A96B-00C04FD705A2",
+                false,
+            ),
+        ] {
+            want.extend([
+                format!("[{name}]"),
+                "  @=Microsoft Web Browser".to_string(),
+                format!("[{name}\\CLSID]"),
+                format!("  @={{{clsid}}}"),
+            ]);
+            if cur {
+                want.extend([
+                    format!("[{name}\\CurVer]"),
+                    "  @=Shell.Explorer.2".to_string(),
+                ]);
+            }
+        }
+        assert_eq!(lines, want);
     }
 
     /// Internet Explorer's values of a registry, with their types.
