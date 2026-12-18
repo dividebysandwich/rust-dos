@@ -656,6 +656,27 @@ fn a_dib_record_of_no_rows_plays() {
     assert_eq!((result, shown), (1, None));
 }
 
+/// Playback takes guest memory for its longest record, and twice that
+/// again only after a record whose points it widens: one with a DIB of
+/// a page took three times the DIB from the program's heap, and one too
+/// large for it drew nothing.
+#[test]
+fn playback_takes_a_dibs_bytes_once() {
+    let bytes = |records: &[(u32, &[u32])]| -> Vec<u8> {
+        metafile(records)
+            .iter()
+            .flat_map(|v| v.to_le_bytes())
+            .collect()
+    };
+    // A STRETCHDIBITS record of 4008 bytes.
+    let dib = vec![0; 1000];
+    assert_eq!(emf::scratch_size(&bytes(&[(81, &dib)])), 4008 + 64);
+    // A POLYLINE16 record of 36 bytes: its bounds, 2 points.
+    let line = [0, 0, 9, 9, 2, point(0, 0), point(9, 9)];
+    let size = emf::scratch_size(&bytes(&[(87, &line)]));
+    assert_eq!(size, 3 * 36 + 64);
+}
+
 /// A RESTOREDC record's number counts back, and one that isn't
 /// negative fails, however large: one that made the level i32::MAX
 /// overflowed adding 1.

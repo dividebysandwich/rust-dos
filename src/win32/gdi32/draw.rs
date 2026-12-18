@@ -1592,6 +1592,24 @@ fn picked(i: i64, s: i64, d: i64, down: bool, ends: bool) -> i64 {
     ((i as i128 * s as i128 + a as i128).div_euclid(d as i128)).clamp(0, s as i128 - 1) as i64
 }
 
+/// Whether a stretch picks `surface`'s pixels as the display driver's
+/// (`Surface::drivers`, the desktop `depth` bits a pixel). A printer's
+/// page never is: it is a 32-bit bitmap of GDI's, which on a desktop of
+/// 32 bits would pass for one of the screen's format, and goes as a DIB
+/// on any desktop (`Picking`).
+fn drivers(cpu: &Cpu, surface: &Surface, depth: u32) -> bool {
+    let page = match surface.target {
+        Target::Bitmap(handle) => cpu
+            .bus
+            .win32
+            .gdi
+            .bitmap(handle)
+            .is_some_and(|b| super::print::is_printer_dc(cpu, b.dc)),
+        Target::Screen | Target::Memory => false,
+    };
+    surface.drivers(depth) && !page
+}
+
 /// The source pixels, first and last, that a GDI stretch shows in the
 /// destination's `p` (see `scale` for the rest). One pixel, but where
 /// the stretch shrinks and merges (`Picking`, in BLACKONWHITE and
@@ -1953,7 +1971,10 @@ pub fn blit_with(
         // the surface reads only the pixels there.
         let loaded = src.surface.loaded();
         let depth = super::dc::device_depth(cpu);
-        let (from, to) = (!src.surface.drivers(depth), !c.surface.drivers(depth));
+        let (from, to) = (
+            !drivers(cpu, &src.surface, depth),
+            !drivers(cpu, &c.surface, depth),
+        );
         let picking = Picking {
             ends: from == to,
             merge: combine && (from || to),

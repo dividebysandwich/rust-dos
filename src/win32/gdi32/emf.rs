@@ -284,6 +284,22 @@ pub fn draw(cpu: &mut Cpu, hdc: u32, handle: u32, target: Rect) -> bool {
     play(cpu, hdc, &data, target).is_ok()
 }
 
+/// The guest memory playing the metafile `data` takes: room for its
+/// longest record, and after a record for what it puts there, its
+/// points widened (`Player::points`) or a pattern's DIB packed
+/// (`Player::pattern`), up to twice its bytes. The others, a large DIB's
+/// among them, need their own bytes alone.
+pub(super) fn scratch_size(data: &[u8]) -> usize {
+    let room = |record: &[u8]| {
+        let after = match dword(record, 0) {
+            Some(85..=91 | 93 | 94) => 2 * record.len(),
+            _ => 0,
+        };
+        record.len().next_multiple_of(4) + after
+    };
+    records(data).flatten().map(room).max().unwrap_or(0) + 64
+}
+
 /// The records of the metafile `data` after its header, each with its
 /// type and size, up to the last one (EMR_EOF) or the end of the data.
 /// A record whose size is 0 ends them with error 87, and one whose size
@@ -364,9 +380,7 @@ fn play(cpu: &mut Cpu, hdc: u32, data: &[u8], target: Rect) -> Result<(), u32> {
         offset: (x0 as f64 - left * scale.0, y0 as f64 - top * scale.1),
         ..Playback::default()
     };
-    // Guest memory for a record, and after it for its points widened.
-    let need = records(data).flatten().map(<[u8]>::len).max().unwrap_or(0) * 3 + 64;
-    let Ok(need) = u32::try_from(need) else {
+    let Ok(need) = u32::try_from(scratch_size(data)) else {
         return Err(ERROR_INVALID_PARAMETER);
     };
     let scratch = crate::win32::ole32::task_alloc(cpu, need);
@@ -670,7 +684,7 @@ impl Player {
         let (reports, stretched) = bitmap::stretch_report(cpu, &args);
         // Whether it drew, not the rows StretchDIBits gives back, which
         // are none for a record of no height.
-        let drawn = bitmap::stretch_dib_done(cpu, &args, false)?;
+        let drawn = bitmap::stretch_dib_done(cpu, &args, false, draw::Stretch::Gdi)?;
         if drawn && reports && (blit || stretched) {
             set_error(cpu, ERROR_INVALID_PARAMETER);
         }

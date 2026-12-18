@@ -357,3 +357,54 @@ fn a_printer_answers_the_printing_escapes() {
     assert!(black(&pages[0], 60, 60) && white(&pages[0], 260, 60));
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// A page's 32-bit bitmap is GDI's, not the display driver's, whatever
+/// the desktop's depth: a DIB of four pixels stretched to five on it
+/// repeats the last, as from a DIB to a DIB (`draw::Picking`), on a
+/// desktop of 32 bits as on one of 16. A 32-bit bitmap a program makes
+/// is the driver's on a desktop of 32 bits, and repeats the second.
+#[test]
+fn a_page_stretches_the_same_on_any_desktop() {
+    use crate::config::DesktopDepth;
+    const SRCCOPY: u32 = 0x00CC_0020;
+    let (info, bits) = (SCRATCH, SCRATCH + 0x40);
+    for depth in [DesktopDepth::HighColor, DesktopDepth::TrueColor32] {
+        let dir = crate::test_dir::path("gdi-print-stretch");
+        let mut cpu = machine(&dir, PrinterOutput::Png);
+        cpu.bus
+            .configure_voodoo(Some(crate::voodoo::Board::Voodoo3));
+        cpu.bus.win32.desktop_depth = depth;
+        let hdc = create(&mut cpu, PRINTER, false);
+        assert_ne!(hdc, 0);
+        // A 24-bit DIB of 4 by 1: blue 0x10, 0x20, 0x30 and 0x40.
+        let mut header = [40, 4, 1].map(u32::to_le_bytes).concat();
+        header.extend_from_slice(&[1, 0, 24, 0]);
+        header.resize(40, 0);
+        cpu.bus.guest_write_bytes(info, &header);
+        let row: Vec<u8> = (1..=4).flat_map(|i| [i * 0x10, 0, 0]).collect();
+        cpu.bus.guest_write_bytes(bits, &row);
+        let stretched = |cpu: &mut Cpu, hdc: u32| -> Vec<u32> {
+            let args = [hdc, 0, 0, 5, 1, 0, 0, 4, 1, bits, info, 0, SRCCOPY];
+            assert_eq!(call(cpu, "StretchDIBits", &args), 1);
+            (0..5)
+                .map(|x| call(cpu, "GetPixel", &[hdc, x, 0]) >> 16)
+                .collect()
+        };
+        let bpp = crate::win32::screen::desktop_bpp(&cpu);
+        let drawn = stretched(&mut cpu, hdc);
+        assert_eq!(drawn, [0x10, 0x20, 0x30, 0x40, 0x40], "{bpp}-bit desktop");
+        // A memory DC takes a bitmap of the screen's depth (or of 1
+        // bit), so only a 32-bit desktop has one to compare.
+        if matches!(depth, DesktopDepth::TrueColor32) {
+            let mem = call(&mut cpu, "CreateCompatibleDC", &[0]);
+            let bitmap = call(&mut cpu, "CreateBitmap", &[5, 1, 1, 32, 0]);
+            assert_ne!(call(&mut cpu, "SelectObject", &[mem, bitmap]), 0);
+            let drawn = stretched(&mut cpu, mem);
+            assert_eq!(drawn, [0x10, 0x20, 0x20, 0x30, 0x40], "a bitmap");
+            call(&mut cpu, "DeleteDC", &[mem]);
+            call(&mut cpu, "DeleteObject", &[bitmap]);
+        }
+        call(&mut cpu, "DeleteDC", &[hdc]);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}

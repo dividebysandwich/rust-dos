@@ -1331,7 +1331,7 @@ pub fn stretch_di_bits(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         *v = *v as i16 as i32 as u32;
     }
     let (reports, stretched) = stretch_report(cpu, &args);
-    let done = stretch(cpu, &args, false)?;
+    let done = stretch(cpu, &args, false, draw::Stretch::Gdi)?;
     // Drawn at another size, it leaves error 87 where Windows 98 SE does
     // ("StretchDIBits at x 10, 32 wide").
     if done.is_ok() && reports && stretched {
@@ -1374,7 +1374,7 @@ pub fn stretch_report(cpu: &mut Cpu, args: &[u32; 13]) -> (bool, bool) {
 /// dithered to the halftone palette when `halftone` is set, as DrawDib
 /// draws one on a display of 256 colours (`dither`).
 pub fn stretch_dib(cpu: &mut Cpu, args: &[u32], halftone: bool) -> Option<u32> {
-    Some(match stretch(cpu, args, halftone)? {
+    Some(match stretch(cpu, args, halftone, draw::Stretch::Gdi)? {
         Ok(()) => (args[8] as i32).unsigned_abs(),
         Err(code) => code,
     })
@@ -1382,13 +1382,25 @@ pub fn stretch_dib(cpu: &mut Cpu, args: &[u32], halftone: bool) -> Option<u32> {
 
 /// `stretch_dib`: whether it did its work, for the callers whose success
 /// isn't the source's height it gives back, which is 0 for a source of
-/// no rows: the players' blits and DrawDibDraw.
-pub fn stretch_dib_done(cpu: &mut Cpu, args: &[u32], halftone: bool) -> Option<bool> {
-    Some(stretch(cpu, args, halftone)?.is_ok())
+/// no rows: the players' blits and DrawDibDraw. `how` picks the source
+/// pixels: GDI's for an enhanced metafile's DIB records, the plain way
+/// for DrawDib, which stretches with code of its own.
+pub fn stretch_dib_done(
+    cpu: &mut Cpu,
+    args: &[u32],
+    halftone: bool,
+    how: draw::Stretch,
+) -> Option<bool> {
+    Some(stretch(cpu, args, halftone, how)?.is_ok())
 }
 
 /// `stretch_dib`'s work: what StretchDIBits gives back where it fails.
-fn stretch(cpu: &mut Cpu, args: &[u32], halftone: bool) -> Option<Result<(), u32>> {
+fn stretch(
+    cpu: &mut Cpu,
+    args: &[u32],
+    halftone: bool,
+    how: draw::Stretch,
+) -> Option<Result<(), u32>> {
     let [hdc, xd, yd, wd, hd, xs, ys, ws, hs, bits, at, usage, rop] = args.try_into().unwrap();
     let Some(dc) = gdi(cpu).dc(hdc).cloned() else {
         set_error(cpu, ERROR_INVALID_HANDLE);
@@ -1443,11 +1455,7 @@ fn stretch(cpu: &mut Cpu, args: &[u32], halftone: bool) -> Option<Result<(), u32
         None
     };
     // DrawDib's dithered picture is drawn at its size.
-    let how = if halftone {
-        draw::Stretch::Plain
-    } else {
-        draw::Stretch::Gdi
-    };
+    let how = if halftone { draw::Stretch::Plain } else { how };
     draw::blit_with(cpu, hdc, (x0, y0, x1, y1), source, rop, how);
     Some(Ok(()))
 }

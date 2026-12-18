@@ -1945,6 +1945,9 @@ fn draw_dib_draw(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let y_src = (height as i32)
         .wrapping_sub(ys as i32)
         .wrapping_sub(dys as i32) as u32;
+    // DrawDib stretches with code of its own, not in the DC's stretch
+    // mode: GDI's picks and BLACKONWHITE's merged pixels
+    // (`draw::Stretch::Gdi`) weren't probed for it.
     let drawn = bitmap::stretch_dib_done(
         cpu,
         &[
@@ -1963,6 +1966,7 @@ fn draw_dib_draw(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             SRCCOPY,
         ],
         halftone,
+        crate::win32::gdi32::draw::Stretch::Plain,
     )?;
     Some(drawn as u32)
 }
@@ -2152,5 +2156,44 @@ mod tests {
         // A frame that fills the DIB is in the same place either way, as
         // Leadfoot's films are.
         assert_eq!(frame_top(IV50, 0, 480, 480), 0);
+    }
+
+    /// DrawDib stretches with code of its own, not in the DC's stretch
+    /// mode: red, green, red and green drawn into one pixel of a DC in
+    /// GDI's default BLACKONWHITE show one of the two, where StretchDIBits
+    /// ANDs them into black.
+    #[test]
+    fn a_drawdib_shrink_keeps_a_pixel_in_blackonwhite() {
+        use crate::win32::gdi32::{dc, draw};
+        const INFO: u32 = 0x0008_0000;
+        const BITS: u32 = 0x0009_0000;
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        let cpu = &mut cpu;
+        cpu.bus.win32.processes.push(Default::default());
+        cpu.bus.win32.desktop_depth = crate::config::DesktopDepth::Adapter;
+        cpu.bus
+            .configure_voodoo(Some(crate::voodoo::Board::Voodoo3));
+        crate::win32::user32::paint::ensure_desktop(cpu);
+        let screen = crate::win32::user32::paint::get_dc(cpu, &[0]).unwrap();
+        // A 24-bit DIB of 4 by 1, its pixels' bytes blue, green, red.
+        let mut header = [40, 4, 1].map(u32::to_le_bytes).concat();
+        header.extend_from_slice(&[1, 0, 24, 0]);
+        header.resize(40, 0);
+        cpu.bus.guest_write_bytes(INFO, &header);
+        let (red, green) = ([0, 0, 0xFF], [0, 0xFF, 0]);
+        cpu.bus
+            .guest_write_bytes(BITS, &[red, green, red, green].concat());
+        let hdd = draw_dib_open(cpu, &[]).unwrap();
+        let args = [hdd, screen, 0, 0, 1, 1, INFO, BITS, 0, 0, 4, 1, 0];
+        assert_eq!(draw_dib_draw(cpu, &args), Some(1));
+        let args = [screen, 1, 0, 1, 1, 0, 0, 4, 1, BITS, INFO, 0, SRCCOPY];
+        assert_eq!(bitmap::stretch_dib(cpu, &args, false), Some(1));
+        let mode = dc::get_stretch_blt_mode(cpu, &[screen]);
+        assert_eq!(mode, Some(dc::BLACKONWHITE));
+        // The 16-bit screen's red and green, whichever was picked.
+        let got = draw::get_pixel(cpu, &[screen, 0, 0]).unwrap();
+        let (r, g, b) = (got & 0xFF, got >> 8 & 0xFF, got >> 16);
+        assert!(b == 0 && (r == 0) != (g == 0), "DrawDib drew {got:06X}");
+        assert_eq!(draw::get_pixel(cpu, &[screen, 1, 0]), Some(0));
     }
 }
