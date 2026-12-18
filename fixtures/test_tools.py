@@ -232,6 +232,14 @@ class Run(Tools):
         self.plan["stops"][0]["input"] = [click]
         self.complete()
 
+    def test_an_answer_can_read_memory_at_a_linear_address(self):
+        # A program's own counters, such as a game's frames, are read
+        # through its address space: "lin:" has a colon, which the
+        # runner refused as a request before.
+        request = "/api/memory?addr=lin:00401000&len=2&format=json"
+        self.plan["setups"]["gl"]["answers"][request] = ["hex"]
+        self.complete()
+
     def test_a_plan_can_press_each_lock_an_even_number_of_times(self):
         # Opened and closed again, as a game's inventory is.
         caps = {"type": "key", "key": "capslock"}
@@ -736,6 +744,20 @@ class Run(Tools):
                 (self.root / "cd" / name).write_bytes(bytes(96))
                 self.refused("subchannel files aren't supported")
                 (self.root / "cd" / name).unlink()
+
+    def test_cue_requires_companion_track_0_pregap_file_to_be_listed(self):
+        for run_name, name in (("a", "disc (Track 0).bin"), ("b", "DISC (TRACK 00).BIN")):
+            with self.subTest(name=name):
+                self.cue_drive(b'FILE "Disc.bin" BINARY\n')
+                lead = self.root / "cd" / name
+                lead.write_bytes(b"pregap")
+                self.refused("has to list disc's CUE sheet and its files", name=run_name)
+                self.files["args"]["disc"][name] = self.run.hash_file(lead)
+                self.complete(run_name)
+                listed = self.run.listing(self.arguments)
+                self.assertIn(f"disc:{name.lower()}", listed)
+                shutil.rmtree(self.root / "work" / run_name)
+                lead.unlink()
 
     def blindwrite_drive(self, name="Disc.B6I", file="Disc.B6I"):
         """Make D: a BlindWrite descriptor whose one data block is in the

@@ -13,6 +13,8 @@ mod dyndiff;
 mod gamesuite;
 #[path = "../common/pmrig/mod.rs"]
 mod pmrig;
+#[path = "../common/tempdir/mod.rs"]
+mod tempdir;
 
 mod cheats_tests;
 mod cli_tests;
@@ -24,6 +26,7 @@ mod game_fixes_tests;
 mod game_suite;
 mod games_tests;
 mod layout_tests;
+mod make_config_tests;
 mod portable_tests;
 mod report_tests;
 mod run_lock_tests;

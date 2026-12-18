@@ -7,6 +7,10 @@
 # (docs/test-resources.md).
 /fixtures/** -text
 
+# Run in a Linux container from the checkout, also from one made on
+# Windows, where git would give them CRLF line endings that sh refuses.
+/packaging/linux/musl/*.sh text eol=lf
+
 # Probes' logs, kept as Windows wrote them.
 /tests/win32/data/win98se-vfw-version.txt -text
 /tests/win32/data/win98se-sb16-mixer.txt -text

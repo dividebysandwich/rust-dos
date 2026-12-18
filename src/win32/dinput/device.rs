@@ -640,7 +640,8 @@ pub fn get_property(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
                 if prop == DIPROP_SCANCODE {
                     value(objects::scan_code(obj.instance() as u8))
                 } else {
-                    put_string(cpu, at, &objects::object_name(KEYBOARD, &obj));
+                    // DIPROP_KEYNAME is DirectInput 8's.
+                    put_string(cpu, at, &objects::object_name(KEYBOARD, &obj, true));
                     return Ok(DI_OK);
                 }
             }
@@ -1189,7 +1190,9 @@ fn object_info(cpu: &mut Cpu, args: &[u32], wide: bool) -> Option<u32> {
         }
         .ok_or(DIERR_NOTFOUND)?;
         let ofs = d.offset(k).unwrap_or(objs[k].ofs);
-        let bytes = objects::object_instance(d.kind, &objs[k], ofs, size, wide);
+        let (kind, obj) = (d.kind, objs[k]);
+        let eight = is_eight(cpu, id);
+        let bytes = objects::object_instance(kind, &obj, ofs, size, wide, eight);
         if !cpu.bus.guest_probe(at, size as usize, true) {
             return Err(E_POINTER);
         }
@@ -1261,7 +1264,8 @@ pub fn initialize(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             return Err(DIERR_ACQUIRED);
         }
         let (parent, event) = (d.parent, d.event);
-        let shape = objects::shape(cpu, kind);
+        let eight = is_eight(cpu, id);
+        let shape = objects::shape(cpu, kind, eight);
         *dev(cpu, id) = Device {
             event,
             ..Device::new(parent, kind, shape)

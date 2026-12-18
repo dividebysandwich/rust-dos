@@ -1,0 +1,68 @@
+GetVersion=C0000A04 SwitchToThisWindow=1
+=== P1: Borderless WS_POPUP minimized ===
+  style=B4000000 iconic=1
+  wr=(3000,3000,3160,3024) 160x24
+  cr=(0,0,0,0) 0x0
+  ht_mid=2 ht_right10=2
+  after dblclk iconic=0
+=== P2a: Destroy OTHER with minimized enabled OWNER ===
+  state[before destroy other]: act=OTHER fg=OTHER own(vis=1,min=1,ena=1,lap=OWNER)
+  msg OTHER m=00000086 wp=00000000 lp=00000130
+  msg OTHER m=00000006 wp=00000000 lp=00000130
+  msg OWNER m=00000086 wp=00200001 lp=00000134
+  msg OWNER m=00000006 wp=00200001 lp=00000134
+  state[after destroy other]: act=OWNER fg=OWNER own(vis=1,min=1,ena=1,lap=OWNER)
+=== P2b: Destroy OTHER with minimized disabled OWNER + hidden DLG ===
+  state[before destroy other]: act=OTHER fg=OTHER own(vis=1,min=1,ena=0,lap=DLG) dlg(vis=0,ena=1)
+  msg OTHER m=00000086 wp=00000000 lp=00000000
+  msg OTHER m=00000006 wp=00000000 lp=00000000
+  msg OTHER m=0000001C wp=00000000 lp=FFFE4C69
+  msg DLG m=0000001C wp=00000000 lp=FFFE4C69
+  msg OWNER m=0000001C wp=00000000 lp=FFFE4C69
+  state[after destroy other]: act=NULL fg=NULL own(vis=1,min=1,ena=0,lap=DLG) dlg(vis=0,ena=1)
+=== P3a: WM_SYSCOMMAND SC_RESTORE on minimized disabled OWNER ===
+  msg OWNER m=00000112 wp=0000F120 lp=00000000
+  state[after SC_RESTORE]: act=NULL fg=NULL own(vis=1,min=1,ena=0,lap=DLG) dlg(vis=0,ena=1)
+=== P3b: WM_NCLBUTTONDBLCLK HTCAPTION on minimized disabled OWNER ===
+  msg OWNER m=000000A3 wp=00000002 lp=00000000
+  msg OWNER m=00000112 wp=0000F122 lp=00000000
+  state[after NCLBUTTONDBLCLK]: act=NULL fg=NULL own(vis=1,min=1,ena=0,lap=DLG) dlg(vis=0,ena=1)
+=== P3c: SetForegroundWindow(OWNER) while minimized disabled ===
+  msg OTHER m=00000086 wp=00000000 lp=0000013C
+  msg OTHER m=00000006 wp=00000000 lp=0000013C
+  msg OWNER m=00000086 wp=00200001 lp=00000148
+  msg OWNER m=00000006 wp=00200001 lp=00000148
+  msg OTHER m=00000020 wp=00000148 lp=02000001
+  state[after SetForegroundWindow(min disabled)]: act=OWNER fg=OWNER own(vis=1,min=1,ena=0,lap=OWNER) dlg(vis=0,ena=1)
+=== P3d: ShowWindow(OWNER, SW_RESTORE) while minimized disabled ===
+  msg OTHER m=00000086 wp=00000000 lp=0000013C
+  msg OTHER m=00000006 wp=00000000 lp=0000013C
+  msg OWNER m=00000086 wp=00000001 lp=00000148
+  msg OWNER m=00000006 wp=00000001 lp=00000148
+  msg DLG m=00000018 wp=00000001 lp=00000003
+  msg DLG m=00000018 wp=00000001 lp=00000000
+  msg OWNER m=00000006 wp=00000001 lp=00000000
+  msg OWNER m=00000020 wp=0000013C lp=0200FFFE
+  state[after ShowWindow(SW_RESTORE)]: act=OWNER fg=OWNER own(vis=1,min=0,ena=0,lap=OWNER) dlg(vis=1,ena=1)
+=== P3e: SwitchToThisWindow(OWNER, TRUE) while minimized disabled ===
+  msg OTHER m=00000086 wp=00000000 lp=0000013C
+  msg OTHER m=00000006 wp=00000000 lp=0000013C
+  msg OWNER m=00000086 wp=00200001 lp=00000148
+  msg OWNER m=00000006 wp=00200001 lp=00000148
+  msg OTHER m=00000020 wp=00000148 lp=02000001
+  msg OWNER m=00000112 wp=0000F120 lp=00000000
+  state[after SwitchToThisWindow]: act=OWNER fg=OWNER own(vis=1,min=1,ena=0,lap=OWNER) dlg(vis=0,ena=1)
+=== P3f: SetForegroundWindow(OWNER) while restored disabled + visible DLG ===
+  msg OTHER m=00000086 wp=00000000 lp=0000013C
+  msg OTHER m=00000006 wp=00000000 lp=0000013C
+  msg OWNER m=00000086 wp=00000001 lp=00000148
+  msg OWNER m=00000006 wp=00000001 lp=00000148
+  msg OWNER m=00000020 wp=0000013C lp=0200FFFE
+  state[after SetForegroundWindow(restored disabled)]: act=OWNER fg=OWNER own(vis=1,min=0,ena=0,lap=OWNER) dlg(vis=1,ena=1)
+=== P4: mouse click on restored disabled OWNER ===
+  state[before click disabled owner]: act=OTHER fg=OTHER own(vis=1,min=0,ena=0,lap=OWNER) dlg(vis=1,ena=1)
+  msg OWNER m=00000020 wp=0000013C lp=0200FFFE
+  msg OWNER m=00000020 wp=0000013C lp=0201FFFE
+  msg OWNER m=00000020 wp=0000013C lp=0202FFFE
+  state[after click disabled owner]: act=OTHER fg=OTHER own(vis=1,min=0,ena=0,lap=OWNER) dlg(vis=1,ena=1)
+done

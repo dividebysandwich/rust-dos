@@ -605,34 +605,6 @@ fn accelerator_order(state: &State, start: u32, dlg: u32) -> Vec<u32> {
     out
 }
 
-/// Whether the text's mnemonic (the character after a single &) is the
-/// character `key`.
-fn has_accelerator(text: &[u8], key: u32) -> bool {
-    let mut i = 0;
-    while i < text.len() {
-        if text[i] == b'&' {
-            match text.get(i + 1) {
-                Some(b'&') => {
-                    i += 2;
-                    continue;
-                }
-                Some(&c) => return c.to_ascii_uppercase() as u32 == upper(key),
-                None => return false,
-            }
-        }
-        i += 1;
-    }
-    false
-}
-
-fn upper(c: u32) -> u32 {
-    if c < 0x80 {
-        (c as u8).to_ascii_uppercase() as u32
-    } else {
-        c
-    }
-}
-
 /// MulDiv: a * b / c, rounded half away from zero.
 fn mul_div(a: i32, b: i32, c: i32) -> i32 {
     if c == 0 {
@@ -712,6 +684,7 @@ struct Header {
     point: u16,
     weight: u16,
     italic: u8,
+    charset: u8,
     face: Vec<u16>,
     /// Where the first control is.
     items: u32,
@@ -789,7 +762,8 @@ fn header(cpu: &mut Cpu, at: u32) -> Option<Header> {
     let (menu, next) = name_at(cpu, p);
     let (class, next) = name_at(cpu, next);
     let (caption, mut p) = wide_string(cpu, next);
-    let (mut point, mut weight, mut italic, mut face) = (0, 0, 0, Vec::new());
+    let (mut point, mut weight, mut face) = (0, 0, Vec::new());
+    let (mut italic, mut charset) = (0, nls::DEFAULT_CHARSET);
     if style & DS_SETFONT != 0 {
         point = r16(cpu, p);
         p += 2;
@@ -797,7 +771,7 @@ fn header(cpu: &mut Cpu, at: u32) -> Option<Header> {
         if point != 0x7FFF {
             if ex_form {
                 weight = r16(cpu, p);
-                italic = r16(cpu, p + 2) as u8;
+                [italic, charset] = r16(cpu, p + 2).to_le_bytes();
                 p += 4;
             }
             let (f, next) = wide_string(cpu, p);
@@ -824,6 +798,7 @@ fn header(cpu: &mut Cpu, at: u32) -> Option<Header> {
         point,
         weight,
         italic,
+        charset,
         face,
         items: (p + 3) & !3,
     })
@@ -938,30 +913,59 @@ fn put_name(cpu: &mut Cpu, at: u32, size: u32, name: &Res, number_as_text: bool)
     }
 }
 
-/// The LOGFONTA of a template's font, its face's name in the system's
-/// ANSI code page.
-fn template_font(cpu: &Cpu, h: &Header) -> Vec<u8> {
+/// The font selected for the dialog and given out by WM_GETFONT.
+fn template_font(cpu: &mut Cpu, h: &Header, instance: u32) -> u32 {
     let page = nls::ansi(cpu);
     if h.point == 0x7FFF {
-        return super::sysparams::sans_serif(cpu, false);
+        let log = super::sysparams::sans_serif(cpu, false);
+        return gdi32::font::new_font(cpu, log);
     }
     // Points to pixels at 96 dots an inch, negative for the em height.
     let pixels = mul_div(h.point as i16 as i32, 96, 72);
-    let mut log = gdi32::font::logfont(
-        -pixels,
-        0,
-        h.weight as i32,
-        gdi32::font::DEFAULT_CHARSET,
-        0,
-        "",
-    );
-    log[20] = h.italic;
-    // PROOF_QUALITY.
-    log[26] = 2;
+    // Windows 98 uses bold for Windows 3.x programs, or their
+    // explicit weight in an extended template. For newer programs
+    // it uses normal weight even with an explicit request. See
+    // fixtures/probe-dialog-units.
+    // Either an old caller or an old template instance suffices.
+    let pid = super::current_pid(cpu);
+    let win3 = window::expects_win3(cpu, pid, current_tid(cpu), instance)
+        || crate::win16::expects_win3(cpu, pid, instance)
+        || crate::win32::running(cpu).is_some_and(|p| {
+            p.modules.iter().any(|m| {
+                m.base == instance && m.flags & crate::win32::loader::WIN3_DLL != 0
+            })
+        });
+    let weight = match (win3, h.ex_form) {
+        (true, false) => 700,
+        (true, true) => h.weight as i32,
+        (false, _) => 400,
+    };
     let face = ansi(page, &h.face);
-    let n = face.len().min(31);
-    log[28..28 + n].copy_from_slice(&face[..n]);
-    log
+    // These names give the system's MS Sans Serif. A 4.0 program
+    // gets the stock GUI font at 8 points even when it asks for
+    // italic. Other sizes keep their own logical font.
+    let sans = face.eq_ignore_ascii_case(b"Helv")
+        || face.eq_ignore_ascii_case(b"MS Shell Dlg")
+        || face.eq_ignore_ascii_case(b"MS Sans Serif");
+    if sans && !win3 && h.point == 8 {
+        return gdi32::gdi(cpu).stock(gdi32::DEFAULT_GUI_FONT);
+    }
+    let charset = if sans || h.charset == nls::DEFAULT_CHARSET {
+        nls::current(cpu).charset
+    } else {
+        h.charset
+    };
+    let mut log = gdi32::font::logfont(-pixels, 0, weight, charset, 0, "MS Sans Serif");
+    log[20] = h.italic;
+    if !sans {
+        log[28..].fill(0);
+        let n = face.len().min(31);
+        log[28..28 + n].copy_from_slice(&face[..n]);
+        if !gdi32::font::keeps_face(cpu, &log) {
+            return gdi32::gdi(cpu).stock(gdi32::SYSTEM_FONT);
+        }
+    }
+    gdi32::font::new_font(cpu, log)
 }
 
 // The task.
@@ -1247,8 +1251,7 @@ fn create_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
             };
             let (mut xb, mut yb) = base_units(cpu);
             if !msgbox && h.style & DS_SETFONT != 0 {
-                let log = template_font(cpu, &h);
-                let font = gdi32::add(cpu, Kind::Font { font: Font { log } });
+                let font = template_font(cpu, &h, t.var(C_INST));
                 t.set(C_FONT, font);
                 if font != 0 {
                     let (cx, cy) = char_dimensions(cpu, font);
@@ -1672,6 +1675,9 @@ fn modal_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
             goto(201)
         }
         220 => {
+            if t.var(C_MODE) & M_MSGBOX != 0 {
+                super::input::message_box_ended(cpu, t.var(C_OWNER));
+            }
             let i = info(user(cpu), hwnd).unwrap_or_default();
             t.set(C_RESULT, i.result);
             if i.flags & DF_TASK_ENABLED != 0 {
@@ -2397,7 +2403,10 @@ fn message_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                 Some(w) => (w.text.clone(), w.style),
                 None => return goto(541),
             };
-            if value & (DLGC_BUTTON | DLGC_STATIC) == 0 || !has_accelerator(&text, wp) {
+            let page = crate::win32::nls::ansi(cpu);
+            if value & (DLGC_BUTTON | DLGC_STATIC) == 0
+                || !super::text::matches_mnemonic(page, &text, wp)
+            {
                 return goto(541);
             }
             if value & DLGC_STATIC != 0 || s & 0x0F == BS_GROUPBOX {

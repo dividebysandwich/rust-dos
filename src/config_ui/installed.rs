@@ -152,7 +152,7 @@ impl ConfigUi {
             }
             _ => Vec::new(),
         };
-        hints.extend([("Tab", "Page", UiKey::Tab), ("Esc", "Close", UiKey::Esc)]);
+        hints.extend([(super::PAGE_KEYS, "Page", UiKey::Tab), ("Esc", "Close", UiKey::Esc)]);
         hints
     }
 

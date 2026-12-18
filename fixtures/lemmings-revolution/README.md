@@ -30,3 +30,13 @@ Pentium II, 128 MB (`voodoo3.conf`). The autoexec starts the game.
     (#4074).
   - #4074's fix: the lemmings stand on the ledge with nothing round
     them. The frames before 175 s are the same as main's.
+
+### On the ToadForce
+
+The `toadforce` setup of `level.plan.json` runs the scene on the
+ToadForce, drawn in software: `toadforce.conf` is `voodoo3.conf` with
+the ToadForce for the Voodoo3 and a 16-bit desktop (`win32_depth=16`),
+the Voodoo3's. Its named answers add `/api/win32/ddraw`'s `copies`. It
+doesn't reach #940's change: its 8-bit textures are copied on the branch
+of #940 as on its first commit (103 copies of 5,813,248 bytes), and the
+two runs give the same results.

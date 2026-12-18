@@ -1,0 +1,84 @@
+GetVersion C0000A04
+case AA: TerminateProcess of DSTO.COM as it runs
+  CreateProcessA("C:\DSP\DSTO.COM A", flags 00000020)
+  file 1 there after 435 ms
+  before: process wait(0) 00000102, exit code 00000103; thread wait(0) 00000102, exit code 00000103; a tty window there
+  TerminateProcess(0x12345) gave 1, last error 24301
+  at once: process wait(0) 00000000, exit code 00012345; thread wait(0) 00000000, exit code FFFFFFFF; a tty window absent
+  TerminateProcess(0x777) again gave 1, last error 24301
+  100 ms later: process wait(0) 00000000, exit code 00012345; thread wait(0) 00000000, exit code FFFFFFFF; a tty window absent
+  file 2 appeared after 1455 ms
+  file 1: 2 bytes, AX 0A04
+  file 3 opens with no sharing, 4 bytes
+  the end: wait 00000000 after 1638 ms
+  after the wait: process wait(0) 00000000, exit code 00012345; thread wait(0) 00000000, exit code FFFFFFFF; a tty window absent
+case AB: TerminateProcess of DSTO.COM through COMMAND.COM /C as it runs
+  CreateProcessA("C:\WINDOWS\COMMAND.COM /C C:\DSP\DSTO.COM B", flags 00000020)
+  file 1 there after 414 ms
+  before: process wait(0) 00000102, exit code 00000103; thread wait(0) 00000102, exit code 00000103; a tty window there
+  TerminateProcess(0x12345) gave 1, last error 24301
+  at once: process wait(0) 00000000, exit code 00012345; thread wait(0) 00000000, exit code FFFFFFFF; a tty window absent
+  TerminateProcess(0x777) again gave 1, last error 24301
+  100 ms later: process wait(0) 00000000, exit code 00012345; thread wait(0) 00000000, exit code FFFFFFFF; a tty window absent
+  file 2 didn't appear in 4000 ms
+  file 1: 2 bytes, AX 0A04
+  file 3 opens with no sharing, 4 bytes
+  the end: wait 00000000 after 5989 ms
+  after the wait: process wait(0) 00000000, exit code 00012345; thread wait(0) 00000000, exit code FFFFFFFF; a tty window absent
+case AE: TerminateProcess of DSPW.COM as it runs
+  CreateProcessA("C:\DSP\DSPW.COM E", flags 00000020)
+  file 1 there after 90 ms
+  before: process wait(0) 00000102, exit code 00000103; thread wait(0) 00000102, exit code 00000103; a tty window there
+  TerminateProcess(0x12345) gave 1, last error 24301
+  at once: process wait(0) 00000000, exit code 00012345; thread wait(0) 00000000, exit code FFFFFFFF; a tty window absent
+  TerminateProcess(0x777) again gave 1, last error 24301
+  100 ms later: process wait(0) 00000000, exit code 00012345; thread wait(0) 00000000, exit code FFFFFFFF; a tty window absent
+  file 2 didn't appear in 4000 ms
+  file 1: 0 bytes, AX EEEE
+  file 3 doesn't open with no sharing, error 2
+  the end: wait 00000000 after 4938 ms
+  after the wait: process wait(0) 00000000, exit code 00012345; thread wait(0) 00000000, exit code FFFFFFFF; a tty window absent
+case AF: TerminateProcess of DSTO.COM as it runs
+  CreateProcessA("C:\DSP\DSTO.COM F", flags 00000020)
+  file 1 there after 94 ms
+  before: process wait(0) 00000102, exit code 00000103; thread wait(0) 00000102, exit code 00000103; a tty window there
+  TerminateProcess(0x12345) gave 1, last error 24301
+  at once: process wait(0) 00000102, exit code 00012345; thread wait(0) 00000102, exit code FFFFFFFF; a tty window there
+  TerminateProcess(0x777) again gave 1, last error 24301
+  100 ms later: process wait(0) 00000102, exit code 00012345; thread wait(0) 00000102, exit code FFFFFFFF; a tty window there
+  file 2 didn't appear in 4000 ms
+  file 1: 2 bytes, AX 0A04
+  file 3 opens with no sharing, 4 bytes
+  the end: wait 00000000 after 4652 ms
+  after the wait: process wait(0) 00000000, exit code 00012345; thread wait(0) 00000000, exit code FFFFFFFF; a tty window absent
+case AG: TerminateProcess of DSPW.COM through COMMAND.COM /C as it runs
+  CreateProcessA("C:\WINDOWS\COMMAND.COM /C C:\DSP\DSPW.COM G", flags 00000020)
+  file 1 there after 69 ms
+  before: process wait(0) 00000102, exit code 00000103; thread wait(0) 00000102, exit code 00000103; a tty window there
+  TerminateProcess(0x12345) gave 1, last error 24301
+  at once: process wait(0) 00000102, exit code 00012345; thread wait(0) 00000102, exit code FFFFFFFF; a tty window there
+  TerminateProcess(0x777) again gave 1, last error 24301
+  100 ms later: process wait(0) 00000000, exit code 00012345; thread wait(0) 00000000, exit code FFFFFFFF; a tty window absent
+  file 2 didn't appear in 4000 ms
+  file 1: 0 bytes, AX EEEE
+  file 3 doesn't open with no sharing, error 2
+  the end: wait 00000000 after 5055 ms
+  after the wait: process wait(0) 00000000, exit code 00012345; thread wait(0) 00000000, exit code FFFFFFFF; a tty window absent
+case AC: TerminateProcess of DSTO.COM once it has ended
+  CreateProcessA("C:\DSP\DSTO.COM C", flags 00000020)
+  wait 00000000 after 0 ms
+  ended: process wait(0) 00000000, exit code 00000003; thread wait(0) 00000000, exit code FFFFFFFF; a tty window absent
+  TerminateProcess(0x12345) gave 1, last error 24301
+  after: process wait(0) 00000000, exit code 00000003; thread wait(0) 00000000, exit code FFFFFFFF; a tty window absent
+  file 1: 2 bytes, AX 0A04
+  file 3 opens with no sharing, 4 bytes
+  the end: wait 00000000 after 2480 ms
+  after the wait: process wait(0) 00000000, exit code 00000003; thread wait(0) 00000000, exit code FFFFFFFF; a tty window absent
+case AD: the creator ends as soon as DSTO.COM is started
+  CreateProcessA("C:\DSP\DOSEND.EXE child D", flags 00000020)
+  the creator ended after 4 ms with 00000000; file 1 absent
+  file 1 appeared after 77 ms
+  file 2 appeared after 2025 ms
+  file 1: 2 bytes, AX 0A04
+  file 3 opens with no sharing, 4 bytes
+done

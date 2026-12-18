@@ -56,7 +56,8 @@ enum Field {
     /// MCI_SETVIDEO's and MCI_SETAUDIO's value.
     Value,
     /// A value the device works out itself (waveaudio's bytes a second
-    /// and alignment, its input and output).
+    /// and alignment, its input and output), or that rust-dos doesn't
+    /// use (MCI_BREAK's key).
     Ignored,
 }
 
@@ -493,6 +494,16 @@ const CUE: &[Keyword] = &[
     (&["output"], 0x0080_0000, Arg::None),
 ];
 
+/// MCI_BREAK's keywords: "on" and the virtual key that breaks a wait,
+/// "off" for none (MCI_BREAK_KEY and MCI_BREAK_OFF, as Microsoft's
+/// "break command" lists them). WINMM keeps the key itself, which
+/// rust-dos doesn't use (`super::device_command`). Gunman Chronicles
+/// sets it with "break ... on" at every start (#4207).
+const BREAK: &[Keyword] = &[
+    (&["on"], 0x0100, Arg::Int(Field::Ignored)),
+    (&["off"], 0x0400, Arg::None),
+];
+
 /// The verbs: their commands and keywords.
 const VERBS: &[(&str, u32, &[Keyword])] = &[
     ("open", MCI_OPEN, OPEN),
@@ -507,7 +518,7 @@ const VERBS: &[(&str, u32, &[Keyword])] = &[
     ("capability", MCI_GETDEVCAPS, CAPABILITY),
     ("info", MCI_INFO, INFO_ANY),
     ("sysinfo", MCI_SYSINFO, SYSINFO),
-    ("break", MCI_BREAK, &[]),
+    ("break", MCI_BREAK, BREAK),
     ("cue", MCI_CUE, CUE),
     ("record", MCI_RECORD, PLAY),
     ("save", MCI_SAVE, &[]),

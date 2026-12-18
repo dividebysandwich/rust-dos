@@ -453,7 +453,7 @@ pub static VER: Def = Def {
             "GetFileVersionInfoA",
             b'b',
         ),
-        win32("VerFindFile", 8, "wppppppp", V, "VerFindFileA", b'w'),
+        rust("VerFindFile", 8, "wppppppp", crate::win32::ver_find_file16),
         win32("VerInstallFile", 9, "wppppppp", V, "VerInstallFileA", b'w'),
         win32("VerLanguageName", 10, "wpw", V, "VerLanguageNameA", b'w'),
         rust("VerQueryValue", 11, "Sppp", ver_query_value),

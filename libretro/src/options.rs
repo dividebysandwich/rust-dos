@@ -9,7 +9,9 @@ use std::ffi::{CString, c_char, c_void};
 use std::ptr;
 
 use crate::ffi::*;
+use rust_dos::config::Win32Locale;
 use rust_dos::keylayout::LAYOUTS;
+use rust_dos::win32::identity::ToadForceIdentity;
 
 /// Where an option's value goes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -77,6 +79,20 @@ fn definitions() -> Vec<Definition> {
     );
     let mut layouts = configured(&[("auto", "Auto (US)")]);
     layouts.extend(LAYOUTS.iter().map(|l| (l.code.to_string(), format!("{} ({})", l.name, l.code))));
+    let mut locales = configured(&[]);
+    locales.extend(Win32Locale::ALL.map(|l| (l.name().to_string(), l.describe())));
+    let mut sb_bases = configured(&[]);
+    sb_bases.extend(rust_dos::sb::SbConfig::BASES.map(|b| (format!("{b:X}"), format!("{b:X}h"))));
+    // Off, then 0.1 to 2.0 in tenths, as `toadforce_gamma` takes them.
+    let mut toadforce_gammas = configured(&[("off", "Off")]);
+    toadforce_gammas.extend((1..=20).map(|tenths| {
+        let gamma = format!("{}.{}", tenths / 10, tenths % 10);
+        (gamma.clone(), gamma)
+    }));
+    let mut toadforce_identities = configured(&[]);
+    toadforce_identities.extend(
+        ToadForceIdentity::ALL.map(|i| (i.name().to_string(), i.describe().to_string())),
+    );
     vec![
         Definition {
             key: "machine",
@@ -151,7 +167,7 @@ fn definitions() -> Vec<Definition> {
         // option's value under.
         Definition {
             key: "voodoo_renderer",
-            desc: "3dfx renderer",
+            desc: "3D renderer",
             info: "Auto and OpenGL draw the 3dfx card's picture and the ToadForce's triangles with the frontend's OpenGL video driver (gl or glcore), the 3dfx card at the 3dfx scale; they take effect when content is loaded, and without that driver the software renderer draws. Software draws them on the processor, with the cards' exact pixels. The ToadForce needs desktop OpenGL 3.2.",
             category: "video",
             target: config("emulator", "renderer"),
@@ -180,6 +196,35 @@ fn definitions() -> Vec<Definition> {
             category: "video",
             target: config("emulator", "voodoo_dither"),
             values: configured(&ON_OFF),
+        },
+        Definition {
+            key: "toadforce_memory",
+            desc: "ToadForce memory",
+            info: "The megabytes of video memory the ToadForce has (Display adapter set to \
+                   ToadForce). Changes when no program runs.",
+            category: "video",
+            target: config("emulator", "toadforce_memory"),
+            values: configured(&[("32", "32 MB"), ("64", "64 MB"), ("128", "128 MB")]),
+        },
+        Definition {
+            key: "toadforce_gamma",
+            desc: "ToadForce gamma",
+            info: "A gamma the ToadForce's 16- and 32-bit pictures are shown with, after the \
+                   game's own. Off shows the game's own.",
+            category: "video",
+            target: config("emulator", "toadforce_gamma"),
+            values: toadforce_gammas,
+        },
+        Definition {
+            key: "toadforce_identity",
+            desc: "ToadForce identity",
+            info: "The card Windows programs are told the ToadForce is. Some games give a card \
+                   they don't know a slow renderer or none, so by default it says it is a \
+                   GeForce4 MX 440; its features stay the ToadForce's. Changes when no \
+                   program runs.",
+            category: "video",
+            target: config("emulator", "toadforce_identity"),
+            values: toadforce_identities,
         },
         Definition {
             key: "cycles",
@@ -260,6 +305,72 @@ fn definitions() -> Vec<Definition> {
             values: configured(&ON_OFF),
         },
         Definition {
+            key: "win32",
+            desc: "Built-in Windows",
+            info: "Rust-DOS's own Windows, which runs Windows 95, 98 and 3.1 programs started at \
+                   the DOS prompt. Auto starts it when a Windows program runs; Off runs a Windows \
+                   program's DOS stub instead. A game whose profile says windows=builtin has it \
+                   on while it plays. Changes when no program runs.",
+            category: "system",
+            target: config("emulator", "win32"),
+            values: configured(&[
+                ("auto", "Auto (for Windows programs)"),
+                ("true", "On"),
+                ("false", "Off"),
+            ]),
+        },
+        Definition {
+            key: "win32_version",
+            desc: "Windows version",
+            info: "The version the built-in Windows says it is. Under 95 a program that needs a \
+                   function Windows 98 added doesn't start. Most games were tested under 98 SE. \
+                   Takes effect for the next Windows program that starts when none runs.",
+            category: "system",
+            target: config("emulator", "win32_version"),
+            values: configured(&[("95", "95"), ("98", "98"), ("98se", "98 SE")]),
+        },
+        Definition {
+            key: "win32_locale",
+            desc: "Windows language",
+            info: "The language edition of Windows 98 the built-in Windows is. A program made \
+                   for another language's Windows needs it to show its text. Takes effect for \
+                   the next Windows program that starts when none runs.",
+            category: "system",
+            target: config("emulator", "win32_locale"),
+            values: locales,
+        },
+        Definition {
+            key: "win32_desktop",
+            desc: "Windows desktop size",
+            info: "The size of the built-in Windows' desktop; auto is 800x600. A game that fills \
+                   the screen only in a 640x480 window needs 640x480. Takes effect for the next \
+                   Windows program that starts when none runs.",
+            category: "system",
+            target: config("emulator", "win32_desktop"),
+            values: configured(&[
+                ("auto", "Auto (800x600)"),
+                ("640x480", "640x480"),
+                ("800x600", "800x600"),
+                ("1024x768", "1024x768"),
+            ]),
+        },
+        Definition {
+            key: "win32_depth",
+            desc: "Windows color depth",
+            info: "The depth of the built-in Windows' desktop; auto is the display adapter's own, \
+                   True Color on most. A game that needs 256 colors needs 8-bit. Takes effect for \
+                   the next Windows program that starts when none runs.",
+            category: "system",
+            target: config("emulator", "win32_depth"),
+            values: configured(&[
+                ("auto", "Auto (the display adapter's)"),
+                ("8", "8-bit, 256 colors"),
+                ("16", "16-bit High Color"),
+                ("24", "24-bit True Color"),
+                ("32", "32-bit True Color"),
+            ]),
+        },
+        Definition {
             key: "dos_version",
             desc: "DOS version",
             info: "The version of DOS programs are told.",
@@ -285,6 +396,50 @@ fn definitions() -> Vec<Definition> {
             ]),
         },
         Definition {
+            key: "sbbase",
+            desc: "Sound Blaster port",
+            info: "The Sound Blaster's I/O port, as its BLASTER variable gives it to programs. \
+                   Changes when no program runs.",
+            category: "audio",
+            target: config("sound", "sbbase"),
+            values: sb_bases,
+        },
+        Definition {
+            key: "sbirq",
+            desc: "Sound Blaster IRQ",
+            info: "The Sound Blaster's interrupt. Changes when no program runs.",
+            category: "audio",
+            target: config("sound", "irq"),
+            values: configured(&[
+                ("2", "2"),
+                ("3", "3"),
+                ("5", "5"),
+                ("7", "7"),
+                ("9", "9"),
+                ("10", "10"),
+                ("11", "11"),
+                ("12", "12"),
+                ("15", "15"),
+            ]),
+        },
+        Definition {
+            key: "sbdma",
+            desc: "Sound Blaster DMA",
+            info: "The Sound Blaster's 8-bit DMA channel. Changes when no program runs.",
+            category: "audio",
+            target: config("sound", "dma"),
+            values: configured(&[("0", "0"), ("1", "1"), ("3", "3")]),
+        },
+        Definition {
+            key: "sbhdma",
+            desc: "Sound Blaster high DMA",
+            info: "The 16-bit DMA channel of the Sound Blaster 16 and AWE32. Changes when no \
+                   program runs.",
+            category: "audio",
+            target: config("sound", "hdma"),
+            values: configured(&[("5", "5"), ("6", "6"), ("7", "7")]),
+        },
+        Definition {
             key: "opl",
             desc: "FM synthesizer",
             info: "The OPL chip of the AdLib and the Sound Blasters.",
@@ -304,6 +459,45 @@ fn definitions() -> Vec<Definition> {
             category: "audio",
             target: config("sound", "gus"),
             values: configured(&ON_OFF),
+        },
+        Definition {
+            key: "gusbase",
+            desc: "Gravis Ultrasound port",
+            info: "The Ultrasound's I/O port, as its ULTRASND variable gives it to programs. \
+                   Changes when no program runs.",
+            category: "audio",
+            target: config("sound", "gusbase"),
+            values: configured(&[
+                ("210", "210h"),
+                ("220", "220h"),
+                ("240", "240h"),
+                ("250", "250h"),
+                ("260", "260h"),
+            ]),
+        },
+        Definition {
+            key: "gusirq",
+            desc: "Gravis Ultrasound IRQ",
+            info: "The Ultrasound's interrupt. Changes when no program runs.",
+            category: "audio",
+            target: config("sound", "gusirq"),
+            values: configured(&[
+                ("2", "2"),
+                ("3", "3"),
+                ("5", "5"),
+                ("7", "7"),
+                ("11", "11"),
+                ("12", "12"),
+                ("15", "15"),
+            ]),
+        },
+        Definition {
+            key: "gusdma",
+            desc: "Gravis Ultrasound DMA",
+            info: "The Ultrasound's DMA channel. Changes when no program runs.",
+            category: "audio",
+            target: config("sound", "gusdma"),
+            values: configured(&[("1", "1"), ("3", "3"), ("5", "5"), ("6", "6"), ("7", "7")]),
         },
         Definition {
             key: "midisynth",
@@ -604,6 +798,25 @@ mod tests {
         assert!(config.warnings.is_empty(), "{:?}", config.warnings);
     }
 
+    /// The Windows language option lists every locale the built-in
+    /// Windows has, by name and language, and the settings window's
+    /// labels for the ports, as the menu shows them.
+    #[test]
+    fn the_windows_language_option_lists_every_locale() {
+        let defs = definitions();
+        let def = |key: &str| defs.iter().find(|d| d.key == key).unwrap_or_else(|| panic!("{key}"));
+        let locales = &def("win32_locale").values;
+        assert_eq!(locales[0].0, "default");
+        let names: Vec<&str> = locales[1..].iter().map(|(v, _)| v.as_str()).collect();
+        for name in ["en-US", "ru-RU", "pl-PL", "el-GR", "sr-Latn-YU", "ja-JP", "zh-TW"] {
+            assert!(names.contains(&name), "{name} isn't in {names:?}");
+        }
+        assert_eq!(names.len(), 35, "{names:?}");
+        assert!(locales.contains(&("ru-RU".to_string(), "ru-RU Russian".to_string())));
+        assert!(def("sbbase").values.contains(&("220".to_string(), "220h".to_string())));
+        assert!(def("toadforce_gamma").values.contains(&("1.5".to_string(), "1.5".to_string())));
+    }
+
     #[test]
     fn old_boolean_aspect_values_keep_their_meaning() {
         let mut values = Values::default();
@@ -620,9 +833,16 @@ mod tests {
             assert!(CATEGORIES.iter().any(|c| c.0 == def.category), "{}", def.key);
             let Target::Config(section, key) = def.target else { continue };
             for (value, _) in def.values.iter().skip(1) {
-                // Memory past the default 486's is for a larger CPU.
-                let cpu = if key == "memsize" { "cpu=pentium_mmx\n" } else { "" };
-                let text = format!("[{}]\n{}{}={}\n", section, cpu, key, value);
+                // Memory past the default 486's is for a larger CPU, and
+                // a port, IRQ or DMA channel of one sound card may be the
+                // other's default.
+                let context = match key {
+                    "memsize" => "cpu=pentium_mmx\n",
+                    "sbbase" | "irq" | "dma" | "hdma" => "gus=false\n",
+                    "gusbase" | "gusirq" | "gusdma" => "sbtype=none\n",
+                    _ => "",
+                };
+                let text = format!("[{}]\n{}{}={}\n", section, context, key, value);
                 let config = rust_dos::config::parse(&text, std::path::Path::new("/"), None);
                 assert!(config.warnings.is_empty(), "{}: {:?}", text, config.warnings);
             }

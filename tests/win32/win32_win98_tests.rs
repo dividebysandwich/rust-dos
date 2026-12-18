@@ -83,7 +83,9 @@ fn scratch(name: &str, files: &[(&str, Vec<u8>)]) -> PathBuf {
     let _ = fs::remove_dir_all(&base);
     fs::create_dir_all(&base).unwrap();
     for (file, bytes) in files {
-        fs::write(base.join(file), bytes).unwrap();
+        let path = base.join(file);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(path, bytes).unwrap();
     }
     base
 }
@@ -1966,8 +1968,8 @@ fn msimg32_dll_comes_with_windows_98() {
 }
 
 /// SHLWAPI.DLL is part of Windows 98, and of Windows 95 only once
-/// Internet Explorer 4 is installed, which the built-in Windows 95 has
-/// not.
+/// Internet Explorer 4 is installed. The built-in Windows 95 has its
+/// registry key (src/win32/registry.rs), but not its DLLs.
 #[test]
 fn shlwapi_dll_comes_with_windows_98() {
     let finds = || finds_system_dll("SHLWAPI.DLL", "PathFindFileNameA");
@@ -2162,8 +2164,9 @@ fn riched20_dll_comes_with_windows_98() {
 }
 
 /// WININET.DLL is part of Windows 98 SE, from Internet Explorer 5, and
-/// of Windows 95 only once Internet Explorer is installed, which the
-/// built-in Windows 95 has not.
+/// of Windows 95 only once Internet Explorer is installed. The built-in
+/// Windows 95 has its registry key (src/win32/registry.rs), but not its
+/// DLLs.
 #[test]
 fn wininet_dll_comes_with_windows_98() {
     let finds = || finds_system_dll("WININET.DLL", "InternetGetConnectedState");
@@ -2416,6 +2419,161 @@ fn shfolder_gives_the_folders_paths() {
         let program = folder_path(csidl, token, expected);
         assert_eq!(run(Win98Se, test, program).0, code, "{test}");
     }
+}
+
+/// A DLL named SHFOLDER.DLL whose version resource says `ms`.`ls`, for
+/// the system folder: only its version is read.
+fn shfolder_file(ms: u32, ls: u32) -> Vec<u8> {
+    let mut b = Builder::dll(0x7000_0000, "SHFOLDER.DLL");
+    // mov eax, 1; ret 12
+    let text = b.section(
+        ".text",
+        &[0xB8, 1, 0, 0, 0, 0xC2, 0x0C, 0x00],
+        pe::SCN_CODE | pe::SCN_EXECUTE | pe::SCN_READ,
+    );
+    b.entry(text);
+    // VS_VERSIONINFO: its header and key, padded to 4 bytes, and a
+    // VS_FIXEDFILEINFO of 13 dwords.
+    let mut version = Vec::new();
+    version.extend_from_slice(&[92, 0, 52, 0, 0, 0]);
+    for unit in "VS_VERSION_INFO\0".encode_utf16() {
+        version.extend_from_slice(&unit.to_le_bytes());
+    }
+    version.extend_from_slice(&[0, 0]);
+    let fixed = [
+        0xFEEF_04BD,
+        0x0001_0000,
+        ms,
+        ls,
+        ms,
+        ls,
+        0x3F,
+        0,
+        0x4_0004,
+        2,
+        0,
+        0,
+        0,
+    ];
+    for dword in fixed {
+        version.extend_from_slice(&u32::to_le_bytes(dword));
+    }
+    b.resource(16, 1, 0x409, &version);
+    b.build()
+}
+
+/// SHGetFolderPathA with Windows Installer 1.2's SHFOLDER.DLL
+/// (5.0.2919.200) in the system folder, as its setup leaves it: the
+/// built-in DLL answers as that version does on Windows 98 SE
+/// (`fixtures/probe-shfolder-versions`), with Common Files (2Bh) from the
+/// registry, and Common Administrative Tools (2Fh) and Administrative
+/// Tools (30h) as S_FALSE with no path until CSIDL_FLAG_CREATE makes them,
+/// both inside the shell's Programs folder, which is Common Programs too
+/// on the built-in Windows, and a token ignored (`shfp.c` to `shfp3.c`
+/// there). Windows Installer stopped Fur Fighters' install with Internal
+/// Error 2103 when 30h failed. With Windows 98 SE's own DLL in the system
+/// folder, the shown one, the three are E_INVALIDARG
+/// (`shfolder_gives_the_folders_paths`). A newer copy beside the program
+/// is the one Windows loads, before the system folder's.
+#[test]
+fn a_newer_shfolder_dll_gives_the_administrative_tools() {
+    const S_OK_SAME: u8 = 0x80;
+    const S_FALSE_EMPTY: u8 = 0x81;
+    const E_INVALIDARG_EMPTY: u8 = 0xD7;
+    let tools = "C:\\WINDOWS\\Start Menu\\Programs\\Administrative Tools";
+    let installer = shfolder_file(0x0005_0000, 0x0B67_00C8);
+    // Windows 98 SE's own version, 5.00.2614.3500, as a file.
+    let windows = shfolder_file(0x0005_0000, 0x0A36_0DAC);
+    // The test's name, the DLL's file, the CSIDL, the token, the path
+    // expected and the exit code.
+    type Case<'a> = (&'a str, &'a [u8], i32, i32, &'a str, u8);
+    let cases: &[Case] = &[
+        (
+            "shfn_common_files",
+            &installer,
+            0x2B,
+            0,
+            "C:\\Program Files\\Common Files",
+            S_OK_SAME,
+        ),
+        ("shfn_common_tools", &installer, 0x2F, 0, "", S_FALSE_EMPTY),
+        (
+            "shfn_common_tools_make",
+            &installer,
+            0x802F,
+            0,
+            tools,
+            S_OK_SAME,
+        ),
+        ("shfn_tools", &installer, 0x30, 0, "", S_FALSE_EMPTY),
+        ("shfn_tools_make", &installer, 0x8030, 0, tools, S_OK_SAME),
+        ("shfn_other", &installer, 0x31, 0, "", E_INVALIDARG_EMPTY),
+        (
+            "shfn_98se_tools",
+            &windows,
+            0x8030,
+            0,
+            "",
+            E_INVALIDARG_EMPTY,
+        ),
+        ("shfn_token", &installer, 0x8030, 1, tools, S_OK_SAME),
+        ("shfn_98se_token", &windows, 0x24, 1, "", E_INVALIDARG_EMPTY),
+    ];
+    for &(test, dll, csidl, token, expected, code) in cases {
+        let program = folder_path(csidl, token, expected);
+        let more = [("WINDOWS/SYSTEM/SHFOLDER.DLL", dll.to_vec())];
+        assert_eq!(run_with(Win98Se, test, program, &more).0, code, "{test}");
+    }
+    let program = folder_path(0x8030, 0, tools);
+    let more = [
+        ("SHFOLDER.DLL", installer.clone()),
+        ("WINDOWS/SYSTEM/SHFOLDER.DLL", windows.clone()),
+    ];
+    assert_eq!(
+        run_with(Win98Se, "shfn_beside", program, &more).0,
+        S_OK_SAME
+    );
+}
+
+/// With Windows Installer 1.2's SHFOLDER.DLL in the system folder,
+/// Administrative Tools made with CSIDL_FLAG_CREATE and then removed is
+/// S_FALSE with an empty path again when asked without the flag, as on
+/// Windows 98 SE (`fixtures/probe-shfolder-versions`, `shfp2.c`, "gone"):
+/// looking for it doesn't make the folder again. The exit code is the
+/// second call's result's low bits, with 80h for an empty path.
+#[test]
+fn a_removed_administrative_tools_folder_is_not_made_again() {
+    let imports: &[(&str, &[&str])] = &[
+        ("SHFOLDER.DLL", &["SHGetFolderPathA"]),
+        ("KERNEL32.DLL", &["RemoveDirectoryA"]),
+    ];
+    let data = vec![0xCC; 0x400];
+    let program = program(imports, &data, |a, l| {
+        for (csidl, at) in [(0x8030, 0), (0x30, 0x200)] {
+            if at != 0 {
+                a.push(l.at(0) as i32)?;
+                a.call(l.import(1))?;
+            }
+            a.push(l.at(at) as i32)?;
+            a.push(0)?;
+            a.push(0)?;
+            a.push(csidl)?;
+            a.push(0)?;
+            a.call(l.import(0))?;
+        }
+        a.mov(ebx, eax)?;
+        a.and(ebx, 0x7F)?;
+        a.mov(eax, l.at(0x200) as i32)?;
+        a.cmp(byte_ptr(eax), 0)?;
+        a.setz(al)?;
+        a.movzx(eax, al)?;
+        a.shl(eax, 7)?;
+        a.or(eax, ebx)?;
+        a.ret()
+    });
+    let installer = shfolder_file(0x0005_0000, 0x0B67_00C8);
+    let more = [("WINDOWS/SYSTEM/SHFOLDER.DLL", installer)];
+    assert_eq!(run_with(Win98Se, "shfn_gone", program, &more).0, 0x81);
 }
 
 /// Windows 95 and 98 both have an NTDLL.DLL with RtlUnwind, which
@@ -3183,6 +3341,70 @@ fn end_checks(a: &mut CodeAssembler, mut fail: CodeLabel) -> Result<(), IcedErro
     a.ret()
 }
 
+/// My Amazing Human Body's Java bootstrapper stops when GetProcAddress
+/// can't find this export. Windows 98 SE has a failing stub. See
+/// data/win98-descriptor-control.c and its results.
+#[test]
+fn get_security_descriptor_control_resolves_but_leaves_outputs_alone() {
+    let names: &[&str] = &[
+        "LoadLibraryA",
+        "GetProcAddress",
+        "SetLastError",
+        "GetLastError",
+    ];
+    let mut data = b"ADVAPI32.DLL\0".to_vec();
+    data.resize(16, 0);
+    data.extend_from_slice(b"GetSecurityDescriptorControl\0");
+    data.resize(80, 0);
+    data[48] = 1; // SECURITY_DESCRIPTOR_REVISION
+    let exe = program(&[("KERNEL32.DLL", names)], &data, |a, l| {
+        let fail = a.create_label();
+        a.push(l.at(0) as u32)?;
+        a.call(l.import(0))?;
+        a.mov(esi, eax)?;
+        a.push(l.at(16) as u32)?;
+        a.push(esi)?;
+        a.call(l.import(1))?;
+        a.mov(ebx, 1)?;
+        a.test(eax, eax)?;
+        a.je(fail)?;
+        a.mov(edi, eax)?;
+        a.push(131)?;
+        a.push(esi)?;
+        a.call(l.import(1))?;
+        a.mov(ebx, 2)?;
+        a.cmp(eax, edi)?;
+        a.jne(fail)?;
+        for nulls in 0..8 {
+            a.mov(dword_ptr(l.at(68)), 2345)?;
+            a.mov(dword_ptr(l.at(72)), 123456)?;
+            a.push(1234)?;
+            a.call(l.import(2))?;
+            for (bit, offset) in [(4, 72), (2, 68), (1, 48)] {
+                a.push(if nulls & bit == 0 {
+                    l.at(offset) as u32
+                } else {
+                    0
+                })?;
+            }
+            a.call(edi)?;
+            expect_eax(a, fail, 3, 0)?;
+            a.call(l.import(3))?;
+            expect_eax(a, fail, 4, 120)?;
+            a.mov(ebx, 5)?;
+            a.cmp(word_ptr(l.at(68)), 2345)?;
+            a.jne(fail)?;
+            expect_dword(a, fail, 6, l.at(72), 123456)?;
+            for offset in [48, 52, 56, 60, 64] {
+                expect_dword(a, fail, 7, l.at(offset), u32::from(offset == 48))?;
+            }
+        }
+        end_checks(a, fail)
+    });
+    let (code, text) = run(Win98Se, "descriptor_control", exe);
+    assert_eq!(code, 0, "check {} failed: {}", code, text);
+}
+
 /// Windows 98 SE has IsProcessorFeaturePresent as a stub: FALSE and
 /// ERROR_CALL_NOT_IMPLEMENTED for every feature, on a Pentium III with
 /// SSE too. The MSVC 7.1 runtime asks it for the Pentium's FDIV bug (0)
@@ -3489,6 +3711,537 @@ fn queue_user_apc_wakes_a_thread_that_sleeps_alertably() {
     assert_eq!(code, 0, "check {} failed: {}", code, text);
 }
 
+/// Alertable waits run APCs before signaled objects; ready input still
+/// wins over queued APCs and objects.
+#[test]
+fn msg_wait_alertable_runs_apcs_before_ready_conditions() {
+    let names: &[&str] = &[
+        "QueueUserAPC",
+        "GetCurrentThread",
+        "CreateEventA",
+        "WaitForSingleObject",
+        "SetEvent",
+        "GetCurrentThreadId",
+        "MsgWaitForMultipleObjectsEx",
+        "PostThreadMessageA",
+        "PeekMessageA",
+    ];
+    let imports: &[(&str, &[&str])] = &[
+        ("KERNEL32.DLL", &names[..6]),
+        ("USER32.DLL", &names[6..]),
+    ];
+    const EVENT: u32 = 0x20;
+    const MSG: u32 = 0x30;
+    const WM_USER: u32 = 0x0400;
+    const QS_ALLINPUT: u32 = 0x00FF;
+    const MWMO_ALERTABLE: u32 = 0x0002;
+    const MWMO_INPUTAVAILABLE: u32 = 0x0004;
+    const MWMO_WAITALL: u32 = 0x0001;
+    let exe = program(imports, &[0; 0x40], |a, l| {
+        let f = |name: &str| {
+            l.import(names.iter().position(|n| *n == name).unwrap())
+        };
+        let fail = a.create_label();
+        apc_routine(a, l, f("GetCurrentThreadId"))?;
+        // An auto-reset event, initially unsignaled.
+        a.push(0)?;
+        a.push(0)?;
+        a.push(0)?;
+        a.push(0)?;
+        a.call(f("CreateEventA"))?;
+        a.mov(dword_ptr(l.at(EVENT)), eax)?;
+        a.call(f("GetCurrentThread"))?;
+        a.mov(esi, eax)?;
+        let queue_apc = |a: &mut CodeAssembler, argument: u32| {
+            a.push(argument as i32)?;
+            a.push(esi)?;
+            a.push(dword_ptr(l.at(APC_ADDRESS)))?;
+            a.call(f("QueueUserAPC"))
+        };
+
+        queue_apc(a, 0x1234)?;
+        a.mov(ebx, 1)?;
+        a.test(eax, eax)?;
+        a.je(fail)?;
+        a.push(MWMO_ALERTABLE as i32)?;
+        a.push(0)?;
+        a.push(0)?;
+        a.push(l.at(EVENT) as i32)?;
+        a.push(1)?;
+        a.call(f("MsgWaitForMultipleObjectsEx"))?;
+        expect_eax(a, fail, 2, 0xC0)?;
+        expect_dword(a, fail, 3, l.at(APC_COUNT), 1)?;
+        expect_dword(a, fail, 4, l.at(APC_PARAM), 0x1234)?;
+        a.push(0)?;
+        a.push(dword_ptr(l.at(EVENT)))?;
+        a.call(f("WaitForSingleObject"))?;
+        expect_eax(a, fail, 5, 0x102)?;
+
+        a.push(dword_ptr(l.at(EVENT)))?;
+        a.call(f("SetEvent"))?;
+        queue_apc(a, 0x2345)?;
+        a.mov(ebx, 6)?;
+        a.test(eax, eax)?;
+        a.je(fail)?;
+        a.push((MWMO_ALERTABLE | MWMO_WAITALL) as i32)?;
+        a.push(0)?;
+        a.push(0)?;
+        a.push(l.at(EVENT) as i32)?;
+        a.push(1)?;
+        a.call(f("MsgWaitForMultipleObjectsEx"))?;
+        expect_eax(a, fail, 7, 0xC0)?;
+        expect_dword(a, fail, 8, l.at(APC_COUNT), 2)?;
+        expect_dword(a, fail, 9, l.at(APC_PARAM), 0x2345)?;
+        a.push(0)?;
+        a.push(dword_ptr(l.at(EVENT)))?;
+        a.call(f("WaitForSingleObject"))?;
+        expect_eax(a, fail, 10, 0)?;
+
+        a.push(dword_ptr(l.at(EVENT)))?;
+        a.call(f("SetEvent"))?;
+        a.call(f("GetCurrentThreadId"))?;
+        a.push(0)?;
+        a.push(1)?;
+        a.push(WM_USER as i32)?;
+        a.push(eax)?;
+        a.call(f("PostThreadMessageA"))?;
+        a.mov(ebx, 11)?;
+        a.test(eax, eax)?;
+        a.je(fail)?;
+        queue_apc(a, 0x3456)?;
+        a.mov(ebx, 12)?;
+        a.test(eax, eax)?;
+        a.je(fail)?;
+        a.push((MWMO_ALERTABLE | MWMO_WAITALL | MWMO_INPUTAVAILABLE) as i32)?;
+        a.push(QS_ALLINPUT as i32)?;
+        a.push(0)?;
+        a.push(l.at(EVENT) as i32)?;
+        a.push(1)?;
+        a.call(f("MsgWaitForMultipleObjectsEx"))?;
+        expect_eax(a, fail, 13, 1)?;
+        expect_dword(a, fail, 14, l.at(APC_COUNT), 2)?;
+        expect_dword(a, fail, 15, l.at(APC_PARAM), 0x2345)?;
+        a.push(0)?;
+        a.push(dword_ptr(l.at(EVENT)))?;
+        a.call(f("WaitForSingleObject"))?;
+        expect_eax(a, fail, 16, 0)?;
+        a.push(1)?;
+        a.push(WM_USER as i32)?;
+        a.push(WM_USER as i32)?;
+        a.push(0)?;
+        a.push(l.at(MSG) as i32)?;
+        a.call(f("PeekMessageA"))?;
+        expect_eax(a, fail, 17, 1)?;
+        a.push(MWMO_ALERTABLE as i32)?;
+        a.push(0)?;
+        a.push(0)?;
+        a.push(l.at(EVENT) as i32)?;
+        a.push(1)?;
+        a.call(f("MsgWaitForMultipleObjectsEx"))?;
+        expect_eax(a, fail, 18, 0xC0)?;
+        expect_dword(a, fail, 19, l.at(APC_COUNT), 3)?;
+        expect_dword(a, fail, 20, l.at(APC_PARAM), 0x3456)?;
+        end_checks(a, fail)
+    });
+    let (code, text) = run(Win98Se, "msg_wait_alertable_apc", exe);
+    assert_eq!(code, 0, "check {} failed: {}", code, text);
+}
+
+/// An APC queued from another thread wakes an alertable message wait.
+#[test]
+fn msg_wait_alertable_runs_apc_queued_while_blocked() {
+    let names: &[&str] = &[
+        "QueueUserAPC",
+        "CreateThread",
+        "Sleep",
+        "WaitForSingleObject",
+        "GetCurrentThreadId",
+        "MsgWaitForMultipleObjectsEx",
+    ];
+    let imports: &[(&str, &[&str])] = &[
+        ("KERNEL32.DLL", &names[..5]),
+        ("USER32.DLL", &names[5..]),
+    ];
+    const RESULT: u32 = 0x14;
+    const THREAD_ID: u32 = 0x18;
+    const MWMO_ALERTABLE: u32 = 0x0002;
+    let exe = program(imports, &[0; 0x20], |a, l| {
+        let f = |name: &str| {
+            l.import(names.iter().position(|n| *n == name).unwrap())
+        };
+        let fail = a.create_label();
+        apc_routine(a, l, f("GetCurrentThreadId"))?;
+        // The worker blocks in MsgWaitForMultipleObjectsEx.
+        let mut start = a.create_label();
+        a.call(start)?;
+        a.call(f("GetCurrentThreadId"))?;
+        a.mov(dword_ptr(l.at(THREAD_ID)), eax)?;
+        a.push(MWMO_ALERTABLE as i32)?;
+        a.push(0)?;
+        a.push(-1)?;
+        a.push(0)?;
+        a.push(0)?;
+        a.call(f("MsgWaitForMultipleObjectsEx"))?;
+        a.mov(dword_ptr(l.at(RESULT)), eax)?;
+        a.xor(eax, eax)?;
+        a.ret_1(4)?;
+        a.set_label(&mut start)?;
+        a.pop(eax)?;
+        a.push(0)?;
+        a.push(0)?;
+        a.push(0)?;
+        a.push(eax)?;
+        a.push(65536)?;
+        a.push(0)?;
+        a.call(f("CreateThread"))?;
+        a.mov(esi, eax)?;
+        a.push(20)?;
+        a.call(f("Sleep"))?;
+        a.push(0x5678)?;
+        a.push(esi)?;
+        a.push(dword_ptr(l.at(APC_ADDRESS)))?;
+        a.call(f("QueueUserAPC"))?;
+        a.mov(ebx, 1)?;
+        a.test(eax, eax)?;
+        a.je(fail)?;
+        a.push(1000)?;
+        a.push(esi)?;
+        a.call(f("WaitForSingleObject"))?;
+        expect_eax(a, fail, 2, 0)?;
+        expect_dword(a, fail, 3, l.at(RESULT), 0xC0)?;
+        expect_dword(a, fail, 4, l.at(APC_COUNT), 1)?;
+        expect_dword(a, fail, 5, l.at(APC_PARAM), 0x5678)?;
+        a.mov(ebx, 6)?;
+        a.mov(eax, dword_ptr(l.at(APC_THREAD)))?;
+        a.cmp(eax, dword_ptr(l.at(THREAD_ID)))?;
+        a.jne(fail)?;
+        end_checks(a, fail)
+    });
+    let (code, text) = run(Win98Se, "msg_wait_alertable_blocked_apc", exe);
+    assert_eq!(code, 0, "check {} failed: {}", code, text);
+}
+
+/// A blocked alertable WAITALL ends on its event, leaving input queued.
+#[test]
+fn msg_wait_alertable_waitall_keeps_blocked_object_order() {
+    let names: &[&str] = &[
+        "CreateThread",
+        "Sleep",
+        "WaitForSingleObject",
+        "GetCurrentThreadId",
+        "CreateEventA",
+        "SetEvent",
+        "PostThreadMessageA",
+        "MsgWaitForMultipleObjectsEx",
+        "PeekMessageA",
+    ];
+    let imports: &[(&str, &[&str])] = &[
+        ("KERNEL32.DLL", &names[..6]),
+        ("USER32.DLL", &names[6..]),
+    ];
+    const EVENT: u32 = 0x20;
+    const THREAD: u32 = 0x24;
+    const TID: u32 = 0x28;
+    const MSG: u32 = 0x30;
+    const WM_USER: u32 = 0x0400;
+    const QS_ALLINPUT: u32 = 0x00FF;
+    const MWMO_ALERTABLE: u32 = 0x0002;
+    const MWMO_INPUTAVAILABLE: u32 = 0x0004;
+    const MWMO_WAITALL: u32 = 0x0001;
+    let exe = program(imports, &[0; 0x40], |a, l| {
+        let f = |name: &str| {
+            l.import(names.iter().position(|n| *n == name).unwrap())
+        };
+        let fail = a.create_label();
+        a.call(f("GetCurrentThreadId"))?;
+        a.mov(dword_ptr(l.at(TID)), eax)?;
+        // Create an unsignaled auto-reset event.
+        a.push(0)?;
+        a.push(0)?;
+        a.push(0)?;
+        a.push(0)?;
+        a.call(f("CreateEventA"))?;
+        a.mov(dword_ptr(l.at(EVENT)), eax)?;
+        // The worker posts input and sets the event after the wait starts.
+        let mut start = a.create_label();
+        a.call(start)?;
+        a.push(20)?;
+        a.call(f("Sleep"))?;
+        a.push(0)?;
+        a.push(0)?;
+        a.push(WM_USER as i32)?;
+        a.push(dword_ptr(l.at(TID)))?;
+        a.call(f("PostThreadMessageA"))?;
+        a.push(dword_ptr(l.at(EVENT)))?;
+        a.call(f("SetEvent"))?;
+        a.xor(eax, eax)?;
+        a.ret_1(4)?;
+        a.set_label(&mut start)?;
+        a.pop(eax)?;
+        a.push(0)?;
+        a.push(0)?;
+        a.push(0)?;
+        a.push(eax)?;
+        a.push(65536)?;
+        a.push(0)?;
+        a.call(f("CreateThread"))?;
+        a.mov(dword_ptr(l.at(THREAD)), eax)?;
+        a.push((MWMO_ALERTABLE | MWMO_WAITALL | MWMO_INPUTAVAILABLE) as i32)?;
+        a.push(QS_ALLINPUT as i32)?;
+        a.push(1000)?;
+        a.push(l.at(EVENT) as i32)?;
+        a.push(1)?;
+        a.call(f("MsgWaitForMultipleObjectsEx"))?;
+        expect_eax(a, fail, 1, 0)?;
+        a.push(0)?;
+        a.push(dword_ptr(l.at(EVENT)))?;
+        a.call(f("WaitForSingleObject"))?;
+        expect_eax(a, fail, 2, 0x102)?;
+        a.push(1)?;
+        a.push(WM_USER as i32)?;
+        a.push(WM_USER as i32)?;
+        a.push(0)?;
+        a.push(l.at(MSG) as i32)?;
+        a.call(f("PeekMessageA"))?;
+        expect_eax(a, fail, 3, 1)?;
+        a.push(1000)?;
+        a.push(dword_ptr(l.at(THREAD)))?;
+        a.call(f("WaitForSingleObject"))?;
+        expect_eax(a, fail, 4, 0)?;
+        end_checks(a, fail)
+    });
+    let (code, text) = run(Win98Se, "msg_wait_alertable_blocked_input", exe);
+    assert_eq!(code, 0, "check {} failed: {}", code, text);
+}
+
+/// A blocked alertable message WAITALL waits for its input and event even
+/// after an APC is queued, then leaves that APC for the next alertable wait.
+#[test]
+fn msg_wait_alertable_waitall_defers_blocked_apc_until_ready() {
+    let names: &[&str] = &[
+        "CreateThread",
+        "Sleep",
+        "WaitForSingleObject",
+        "GetCurrentThreadId",
+        "GetCurrentProcess",
+        "GetCurrentThread",
+        "DuplicateHandle",
+        "QueueUserAPC",
+        "CreateEventA",
+        "SetEvent",
+        "PostThreadMessageA",
+        "MsgWaitForMultipleObjectsEx",
+        "PeekMessageA",
+    ];
+    let imports: &[(&str, &[&str])] = &[
+        ("KERNEL32.DLL", &names[..10]),
+        ("USER32.DLL", &names[10..]),
+    ];
+    const EVENT: u32 = 0x20;
+    const THREAD: u32 = 0x24;
+    const TID: u32 = 0x28;
+    const THREAD_HANDLE: u32 = 0x2C;
+    const MSG: u32 = 0x30;
+    const WORKER_START: u32 = 0x50;
+    const NO_EVENT: u32 = 0x54;
+    const WM_USER: u32 = 0x0400;
+    const QS_POSTMESSAGE: u32 = 0x0008;
+    const MWMO_ALERTABLE: u32 = 0x0002;
+    const MWMO_INPUTAVAILABLE: u32 = 0x0004;
+    const MWMO_WAITALL: u32 = 0x0001;
+    let exe = program(imports, &[0; 0x60], |a, l| {
+        let f = |name: &str| l.import(names.iter().position(|n| *n == name).unwrap());
+        let fail = a.create_label();
+        apc_routine(a, l, f("GetCurrentThreadId"))?;
+        a.call(f("GetCurrentThreadId"))?;
+        a.mov(dword_ptr(l.at(TID)), eax)?;
+        // Give the worker a real handle to the waiting thread.
+        a.call(f("GetCurrentProcess"))?;
+        a.mov(esi, eax)?;
+        a.call(f("GetCurrentThread"))?;
+        a.push(0)?;
+        a.push(0)?;
+        a.push(0x10)?;
+        a.push(l.at(THREAD_HANDLE) as i32)?;
+        a.push(esi)?;
+        a.push(eax)?;
+        a.push(esi)?;
+        a.call(f("DuplicateHandle"))?;
+        a.mov(ebx, 1)?;
+        a.test(eax, eax)?;
+        a.je(fail)?;
+        // Create an unsignaled auto-reset event.
+        a.push(0)?;
+        a.push(0)?;
+        a.push(0)?;
+        a.push(0)?;
+        a.call(f("CreateEventA"))?;
+        a.mov(dword_ptr(l.at(EVENT)), eax)?;
+        // The worker posts, queues an APC, then signals the event.
+        let mut start = a.create_label();
+        let mut skip_event = a.create_label();
+        a.call(start)?;
+        a.push(20)?;
+        a.call(f("Sleep"))?;
+        a.push(0)?;
+        a.push(0)?;
+        a.push(WM_USER as i32)?;
+        a.push(dword_ptr(l.at(TID)))?;
+        a.call(f("PostThreadMessageA"))?;
+        a.push(0x6789)?;
+        a.push(dword_ptr(l.at(THREAD_HANDLE)))?;
+        a.push(dword_ptr(l.at(APC_ADDRESS)))?;
+        a.call(f("QueueUserAPC"))?;
+        a.mov(eax, dword_ptr(l.at(NO_EVENT)))?;
+        let mut delayed_event = a.create_label();
+        let mut signal_event = a.create_label();
+        a.cmp(eax, 2)?;
+        a.je(delayed_event)?;
+        a.jmp(signal_event)?;
+        a.set_label(&mut delayed_event)?;
+        a.push(100)?;
+        a.call(f("Sleep"))?;
+        a.set_label(&mut signal_event)?;
+        a.mov(eax, dword_ptr(l.at(NO_EVENT)))?;
+        a.cmp(eax, 1)?;
+        a.je(skip_event)?;
+        a.push(dword_ptr(l.at(EVENT)))?;
+        a.call(f("SetEvent"))?;
+        a.set_label(&mut skip_event)?;
+        a.xor(eax, eax)?;
+        a.ret_1(4)?;
+        a.set_label(&mut start)?;
+        a.pop(eax)?;
+        a.mov(dword_ptr(l.at(WORKER_START)), eax)?;
+        a.mov(dword_ptr(l.at(NO_EVENT)), 0)?;
+        a.push(0)?;
+        a.push(0)?;
+        a.push(0)?;
+        a.push(eax)?;
+        a.push(65536)?;
+        a.push(0)?;
+        a.call(f("CreateThread"))?;
+        a.mov(dword_ptr(l.at(THREAD)), eax)?;
+        a.push((MWMO_ALERTABLE | MWMO_WAITALL | MWMO_INPUTAVAILABLE) as i32)?;
+        a.push(QS_POSTMESSAGE as i32)?;
+        a.push(1000)?;
+        a.push(l.at(EVENT) as i32)?;
+        a.push(1)?;
+        a.call(f("MsgWaitForMultipleObjectsEx"))?;
+        expect_eax(a, fail, 1, 0)?;
+        expect_dword(a, fail, 2, l.at(APC_COUNT), 0)?;
+        a.push(0)?;
+        a.push(dword_ptr(l.at(EVENT)))?;
+        a.call(f("WaitForSingleObject"))?;
+        expect_eax(a, fail, 3, 0x102)?;
+        a.push(1)?;
+        a.push(WM_USER as i32)?;
+        a.push(WM_USER as i32)?;
+        a.push(0)?;
+        a.push(l.at(MSG) as i32)?;
+        a.call(f("PeekMessageA"))?;
+        expect_eax(a, fail, 4, 1)?;
+        a.push(MWMO_ALERTABLE as i32)?;
+        a.push(0)?;
+        a.push(0)?;
+        a.push(0)?;
+        a.push(0)?;
+        a.call(f("MsgWaitForMultipleObjectsEx"))?;
+        expect_eax(a, fail, 5, 0xC0)?;
+        expect_dword(a, fail, 6, l.at(APC_COUNT), 1)?;
+        expect_dword(a, fail, 7, l.at(APC_PARAM), 0x6789)?;
+        a.push(1000)?;
+        a.push(dword_ptr(l.at(THREAD)))?;
+        a.call(f("WaitForSingleObject"))?;
+        expect_eax(a, fail, 8, 0)?;
+
+        // Without the event, the ready message doesn't mask an APC on the
+        // next scheduler wake. The event stays unsignaled.
+        a.mov(dword_ptr(l.at(NO_EVENT)), 1)?;
+        a.push(0)?;
+        a.push(0)?;
+        a.push(1)?;
+        a.push(dword_ptr(l.at(WORKER_START)))?;
+        a.push(65536)?;
+        a.push(0)?;
+        a.call(f("CreateThread"))?;
+        a.mov(dword_ptr(l.at(THREAD)), eax)?;
+        a.push((MWMO_ALERTABLE | MWMO_WAITALL | MWMO_INPUTAVAILABLE) as i32)?;
+        a.push(QS_POSTMESSAGE as i32)?;
+        a.push(1000)?;
+        a.push(l.at(EVENT) as i32)?;
+        a.push(1)?;
+        a.call(f("MsgWaitForMultipleObjectsEx"))?;
+        let mut got_apc = a.create_label();
+        a.cmp(eax, 0xC0)?;
+        a.je(got_apc)?;
+        a.mov(ebx, eax)?;
+        a.add(ebx, 20)?;
+        a.jmp(fail)?;
+        a.set_label(&mut got_apc)?;
+        expect_dword(a, fail, 10, l.at(APC_COUNT), 2)?;
+        expect_dword(a, fail, 11, l.at(APC_PARAM), 0x6789)?;
+        a.push(0)?;
+        a.push(dword_ptr(l.at(EVENT)))?;
+        a.call(f("WaitForSingleObject"))?;
+        expect_eax(a, fail, 12, 0x102)?;
+        a.push(1)?;
+        a.push(WM_USER as i32)?;
+        a.push(WM_USER as i32)?;
+        a.push(0)?;
+        a.push(l.at(MSG) as i32)?;
+        a.call(f("PeekMessageA"))?;
+        expect_eax(a, fail, 13, 1)?;
+        a.push(1000)?;
+        a.push(dword_ptr(l.at(THREAD)))?;
+        a.call(f("WaitForSingleObject"))?;
+        expect_eax(a, fail, 14, 0)?;
+
+        // If the worker doesn't signal until after the APC wakes the wait,
+        // WAIT_IO_COMPLETION wins and the later event remains signaled.
+        a.mov(dword_ptr(l.at(NO_EVENT)), 2)?;
+        a.push(0)?;
+        a.push(0)?;
+        a.push(1)?;
+        a.push(dword_ptr(l.at(WORKER_START)))?;
+        a.push(65536)?;
+        a.push(0)?;
+        a.call(f("CreateThread"))?;
+        a.mov(dword_ptr(l.at(THREAD)), eax)?;
+        a.push((MWMO_ALERTABLE | MWMO_WAITALL | MWMO_INPUTAVAILABLE) as i32)?;
+        a.push(QS_POSTMESSAGE as i32)?;
+        a.push(1000)?;
+        a.push(l.at(EVENT) as i32)?;
+        a.push(1)?;
+        a.call(f("MsgWaitForMultipleObjectsEx"))?;
+        expect_eax(a, fail, 15, 0xC0)?;
+        expect_dword(a, fail, 16, l.at(APC_COUNT), 3)?;
+        expect_dword(a, fail, 17, l.at(APC_PARAM), 0x6789)?;
+        a.push(0)?;
+        a.push(dword_ptr(l.at(EVENT)))?;
+        a.call(f("WaitForSingleObject"))?;
+        expect_eax(a, fail, 18, 0x102)?;
+        a.push(1)?;
+        a.push(WM_USER as i32)?;
+        a.push(WM_USER as i32)?;
+        a.push(0)?;
+        a.push(l.at(MSG) as i32)?;
+        a.call(f("PeekMessageA"))?;
+        expect_eax(a, fail, 19, 1)?;
+        a.push(1000)?;
+        a.push(dword_ptr(l.at(THREAD)))?;
+        a.call(f("WaitForSingleObject"))?;
+        expect_eax(a, fail, 20, 0)?;
+        a.push(0)?;
+        a.push(dword_ptr(l.at(EVENT)))?;
+        a.call(f("WaitForSingleObject"))?;
+        expect_eax(a, fail, 21, 0)?;
+        end_checks(a, fail)
+    });
+    let (code, text) = run(Win98Se, "msg_wait_alertable_waitall_apc", exe);
+    assert_eq!(code, 0, "check {} failed: {}", code, text);
+}
+
 /// Windows 98 SE's QueueUserAPC faults inside KERNEL32, reading at 54h,
 /// for a handle that isn't a thread's: an event's, NULL. The program gets
 /// the access violation, and nothing is queued.
@@ -3554,11 +4307,428 @@ fn queue_user_apc_faults_for_a_handle_that_isnt_a_threads() {
     assert_eq!(code, 0, "check {} failed: {}", code, text);
 }
 
-/// There are no pipes, and PeekNamedPipe fails for the handles that
-/// aren't, writing nothing, as Windows 98 SE does: ERROR_INVALID_HANDLE
-/// for a file, NULL, a handle that isn't open, INVALID_HANDLE_VALUE and
-/// the pseudo-handles of the thread and the process, and
-/// ERROR_ACCESS_DENIED for an event.
+/// A parent that closes its own writer must still get the child's data.
+/// Peek twice before the child drains its inherited input, then wait for
+/// the reply on a separate pipe.
+#[test]
+fn a_pipe_carries_a_childs_standard_output_until_the_last_writer_closes() {
+    let child = program(
+        &[(
+            "KERNEL32.DLL",
+            &[
+                "GetStdHandle",
+                "ReadFile",
+                "WriteFile",
+                "Sleep",
+                "CloseHandle",
+            ],
+        )],
+        &[0; 8],
+        |a, l| {
+            a.push(5)?;
+            a.call(l.import(3))?;
+            // The parent passed two handles of one writer. Closing
+            // stdout must not invalidate stderr.
+            a.push(-11)?;
+            a.call(l.import(0))?;
+            a.push(eax)?;
+            a.call(l.import(4))?;
+            for (i, std) in [-10, -12].into_iter().enumerate() {
+                a.push(std)?;
+                a.call(l.import(0))?;
+                a.push(0)?;
+                a.push(l.at(4) as u32)?;
+                a.push(4)?;
+                a.push(l.at(0) as u32)?;
+                a.push(eax)?;
+                a.call(l.import(i + 1))?;
+            }
+            a.ret()
+        },
+    );
+    let names: &[&str] = &[
+        "CreatePipe",
+        "WriteFile",
+        "PeekNamedPipe",
+        "GetFileType",
+        "CreateProcessA",
+        "CloseHandle",
+        "ReadFile",
+        "GetLastError",
+        "GetCurrentProcess",
+        "DuplicateHandle",
+    ];
+    let mut data = vec![0; 160];
+    data[16..20].copy_from_slice(b"ABCD");
+    data[32..38].copy_from_slice(b"C.EXE\0");
+    data[40] = 12; // SECURITY_ATTRIBUTES
+    data[48] = 1;
+    data[56] = 68; // STARTUPINFOA
+    data[56 + 45] = 1; // STARTF_USESTDHANDLES
+    let exe = program(&[("KERNEL32.DLL", names)], &data, |a, l| {
+        let f = |name: &str| l.import(names.iter().position(|n| *n == name).unwrap());
+        let fail = a.create_label();
+        for at in [0, 8] {
+            a.push(0)?;
+            a.push(l.at(40) as u32)?;
+            a.push(l.at(at + 4) as u32)?;
+            a.push(l.at(at) as u32)?;
+            a.call(f("CreatePipe"))?;
+            expect_eax(a, fail, 1, 1)?;
+            a.push(dword_ptr(l.at(at)))?;
+            a.call(f("GetFileType"))?;
+            expect_eax(a, fail, 2, 3)?;
+        }
+        for at in [16, 18] {
+            a.push(0)?;
+            a.push(l.at(20) as u32)?;
+            a.push(2)?;
+            a.push(l.at(at) as u32)?;
+            a.push(dword_ptr(l.at(4)))?;
+            a.call(f("WriteFile"))?;
+            expect_eax(a, fail, 3, 1)?;
+            expect_dword(a, fail, 4, l.at(20), 2)?;
+        }
+        for _ in 0..2 {
+            a.push(l.at(28) as u32)?;
+            a.push(l.at(24) as u32)?;
+            a.push(l.at(20) as u32)?;
+            a.push(2)?;
+            a.push(l.at(144) as u32)?;
+            a.push(dword_ptr(l.at(0)))?;
+            a.call(f("PeekNamedPipe"))?;
+            expect_eax(a, fail, 5, 1)?;
+            expect_dword(a, fail, 6, l.at(144), 0x4241)?;
+            expect_dword(a, fail, 7, l.at(20), 2)?;
+            expect_dword(a, fail, 8, l.at(24), 4)?;
+            expect_dword(a, fail, 9, l.at(28), 0)?;
+        }
+        a.call(f("GetCurrentProcess"))?;
+        a.push(2)?; // DUPLICATE_SAME_ACCESS
+        a.push(1)?;
+        a.push(0)?; // desired access is ignored with DUPLICATE_SAME_ACCESS
+        a.push(l.at(116) as u32)?; // STARTUPINFOA.hStdOutput
+        a.push(eax)?;
+        a.push(dword_ptr(l.at(12)))?;
+        a.push(eax)?;
+        a.call(f("DuplicateHandle"))?;
+        expect_eax(a, fail, 18, 1)?;
+        for (src, dst) in [(0, 112), (12, 120)] {
+            a.mov(eax, dword_ptr(l.at(src)))?;
+            a.mov(dword_ptr(l.at(dst)), eax)?;
+        }
+        a.push(l.at(124) as u32)?;
+        a.push(l.at(56) as u32)?;
+        for value in [0, 0, 0, 1, 0, 0, 0] {
+            a.push(value)?;
+        }
+        a.push(l.at(32) as u32)?;
+        a.call(f("CreateProcessA"))?;
+        expect_eax(a, fail, 10, 1)?;
+        for at in [12, 116] {
+            a.push(dword_ptr(l.at(at)))?;
+            a.call(f("CloseHandle"))?;
+            expect_eax(a, fail, 11, 1)?;
+        }
+        for i in 0..2 {
+            a.push(0)?;
+            a.push(l.at(20) as u32)?;
+            a.push(8)?;
+            a.push(l.at(144) as u32)?;
+            a.push(dword_ptr(l.at(8)))?;
+            a.call(f("ReadFile"))?;
+            if i == 0 {
+                expect_eax(a, fail, 12, 1)?;
+                expect_dword(a, fail, 13, l.at(20), 4)?;
+                expect_dword(a, fail, 14, l.at(144), 0x4443_4241)?;
+            } else {
+                expect_eax(a, fail, 15, 0)?;
+                a.call(f("GetLastError"))?;
+                expect_eax(a, fail, 16, 109)?;
+                expect_dword(a, fail, 17, l.at(20), 0)?;
+            }
+        }
+        end_checks(a, fail)
+    });
+    let (code, text) = run_with(Win98Se, "pipe_child", exe, &[("C.EXE", child)]);
+    assert_eq!(code, 0, "check {} failed: {}", code, text);
+}
+
+/// Invalid handles and events clear the byte count even for overlapped
+/// I/O, but a valid event gives access denied, not invalid handle.
+#[test]
+fn invalid_file_io_clears_the_count() {
+    let names: &[&str] = &[
+        "ReadFile",
+        "WriteFile",
+        "WriteConsoleA",
+        "GetLastError",
+        "CreateEventA",
+    ];
+    let exe = program(&[("KERNEL32.DLL", names)], &[0; 32], |a, l| {
+        let fail = a.create_label();
+        for value in [0, 0, 1, 0] {
+            a.push(value)?;
+        }
+        a.call(l.import(4))?;
+        a.mov(edi, eax)?;
+        for event in [false, true] {
+            for (i, ov) in [(0, false), (1, false), (0, true), (1, true), (2, false)] {
+                a.mov(dword_ptr(l.at(0)), 999)?;
+                a.push(if ov { l.at(8) as u32 } else { 0 })?;
+                a.push(l.at(0) as u32)?;
+                a.push(1)?;
+                a.push(l.at(4) as u32)?;
+                if event {
+                    a.push(edi)?;
+                } else {
+                    a.push(0x1234)?;
+                }
+                a.call(l.import(i))?;
+                expect_eax(a, fail, 1, 0)?;
+                a.call(l.import(3))?;
+                expect_eax(a, fail, 2, if event { 5 } else { 6 })?;
+                expect_dword(a, fail, 3, l.at(0), 0)?;
+            }
+        }
+        end_checks(a, fail)
+    });
+    let (code, text) = run(Win98Se, "invalid_io", exe);
+    assert_eq!(code, 0, "check {} failed: {}", code, text);
+}
+
+/// Console and overlapped calls must not silently transfer pipe data.
+/// A NULL source, unlike a NULL destination, transfers one byte.
+#[test]
+fn pipe_io_distinguishes_console_and_overlapped_calls() {
+    let names: &[&str] = &[
+        "CreatePipe",
+        "ReadFile",
+        "WriteFile",
+        "ReadConsoleA",
+        "WriteConsoleA",
+        "GetLastError",
+    ];
+    let exe = program(&[("KERNEL32.DLL", names)], &[0; 40], |a, l| {
+        let fail = a.create_label();
+        a.push(0)?;
+        a.push(0)?;
+        a.push(l.at(4) as u32)?;
+        a.push(l.at(0) as u32)?;
+        a.call(l.import(0))?;
+        expect_eax(a, fail, 1, 1)?;
+        a.mov(dword_ptr(l.at(16)), 123)?;
+        for (i, at, ov, null, error) in [
+            (3, 0, false, false, 6),
+            (3, 4, false, false, 6),
+            (4, 0, false, false, 5),
+            (4, 4, false, false, 6),
+            (2, 4, true, false, 87),
+            (2, 0, true, false, 5),
+            (1, 4, true, false, 5),
+            (2, 0, false, true, 5),
+            (2, 4, true, true, 87),
+            (2, 0, true, true, 5),
+            (1, 0, true, true, 87),
+            (1, 4, true, true, 87),
+            (2, 4, false, true, 0),
+            (1, 0, false, true, 87),
+            (1, 4, false, true, 87),
+            (1, 0, true, false, 87),
+            (1, 0, false, false, 0),
+        ] {
+            a.mov(dword_ptr(l.at(8)), 999)?;
+            a.push(if ov { l.at(16) as u32 } else { 0 })?;
+            a.push(l.at(8) as u32)?;
+            a.push(1)?;
+            a.push(if null { 0 } else { l.at(12) as u32 })?;
+            a.push(dword_ptr(l.at(at)))?;
+            a.call(l.import(i))?;
+            let ok = u32::from(error == 0);
+            expect_eax(a, fail, 2, ok)?;
+            if error != 0 {
+                a.call(l.import(5))?;
+                expect_eax(a, fail, 3, error)?;
+            }
+            expect_dword(a, fail, 4, l.at(8), if i == 3 { 999 } else { ok })?;
+            if ov && !null {
+                expect_dword(a, fail, 5, l.at(16), 123)?;
+            }
+        }
+        end_checks(a, fail)
+    });
+    let (code, text) = run(Win98Se, "pipe_io", exe);
+    assert_eq!(code, 0, "check {} failed: {}", code, text);
+}
+
+/// A blocked WriteFile must return the number of bytes accepted before
+/// the last reader closed, rather than losing the count to error 109.
+#[test]
+fn pipe_write_returns_a_short_count_when_the_reader_closes() {
+    let names: &[&str] = &[
+        "CreatePipe",
+        "WriteFile",
+        "CreateThread",
+        "Sleep",
+        "WaitForSingleObject",
+        "CloseHandle",
+    ];
+    let exe = program(&[("KERNEL32.DLL", names)], &[0; 144], |a, l| {
+        let fail = a.create_label();
+        a.push(64)?;
+        a.push(0)?;
+        a.push(l.at(4) as u32)?;
+        a.push(l.at(0) as u32)?;
+        a.call(l.import(0))?;
+        expect_eax(a, fail, 1, 1)?;
+        // CALL pushes the start address of the writer thread.
+        let mut over = a.create_label();
+        a.call(over)?;
+        a.push(0)?;
+        a.push(l.at(8) as u32)?;
+        a.push(128)?;
+        a.push(l.at(16) as u32)?;
+        a.push(dword_ptr(l.at(4)))?;
+        a.call(l.import(1))?;
+        a.mov(dword_ptr(l.at(12)), eax)?;
+        a.ret_1(4)?;
+        a.set_label(&mut over)?;
+        a.pop(eax)?;
+        a.push(0)?;
+        a.push(0)?;
+        a.push(0)?;
+        a.push(eax)?;
+        a.push(0)?;
+        a.push(0)?;
+        a.call(l.import(2))?;
+        a.mov(esi, eax)?;
+        a.push(20)?;
+        a.call(l.import(3))?;
+        a.push(0)?;
+        a.push(esi)?;
+        a.call(l.import(4))?;
+        expect_eax(a, fail, 2, 258)?;
+        a.push(dword_ptr(l.at(0)))?;
+        a.call(l.import(5))?;
+        expect_eax(a, fail, 3, 1)?;
+        a.push(1000)?;
+        a.push(esi)?;
+        a.call(l.import(4))?;
+        expect_eax(a, fail, 4, 0)?;
+        expect_dword(a, fail, 5, l.at(12), 1)?;
+        expect_dword(a, fail, 6, l.at(8), 64)?;
+        end_checks(a, fail)
+    });
+    let (code, text) = run(Win98Se, "pipe_short", exe);
+    assert_eq!(code, 0, "check {} failed: {}", code, text);
+}
+
+/// A duplicate keeps the pipe alive. Reusing the closed writer's slot
+/// for another pipe must not reconnect either end to the old pipe.
+#[test]
+fn closing_the_last_pipe_writer_leaves_only_the_unread_bytes() {
+    let names: &[&str] = &[
+        "CreatePipe",
+        "GetCurrentProcess",
+        "DuplicateHandle",
+        "CloseHandle",
+        "ReadFile",
+        "WriteFile",
+        "PeekNamedPipe",
+        "GetLastError",
+        "WaitForSingleObject",
+    ];
+    let mut data = [0; 48];
+    data[24..28].copy_from_slice(b"ABCD");
+    let exe = program(&[("KERNEL32.DLL", names)], &data, |a, l| {
+        let f = |name: &str| l.import(names.iter().position(|n| *n == name).unwrap());
+        let fail = a.create_label();
+        a.push(0)?;
+        a.push(0)?;
+        a.push(l.at(4) as u32)?;
+        a.push(l.at(0) as u32)?;
+        a.call(f("CreatePipe"))?;
+        expect_eax(a, fail, 1, 1)?;
+        a.push(0)?;
+        a.push(dword_ptr(l.at(0)))?;
+        a.call(f("WaitForSingleObject"))?;
+        expect_eax(a, fail, 5, u32::MAX)?;
+        a.call(f("GetLastError"))?;
+        expect_eax(a, fail, 6, 6)?;
+        a.call(f("GetCurrentProcess"))?;
+        a.push(2)?; // DUPLICATE_SAME_ACCESS
+        a.push(0)?;
+        a.push(0)?;
+        a.push(l.at(8) as u32)?;
+        a.push(eax)?;
+        a.push(dword_ptr(l.at(4)))?;
+        a.push(eax)?;
+        a.call(f("DuplicateHandle"))?;
+        expect_eax(a, fail, 2, 1)?;
+        a.push(dword_ptr(l.at(4)))?;
+        a.call(f("CloseHandle"))?;
+        expect_eax(a, fail, 3, 1)?;
+        for (i, (name, handle, size, error, count)) in [
+            ("ReadFile", 8, 1, 5, 0),
+            ("WriteFile", 0, 1, 5, 0),
+            ("WriteFile", 8, 4, 0, 4),
+            ("ReadFile", 0, 2, 0, 2),
+            ("ReadFile", 0, 8, 0, 2),
+            ("ReadFile", 0, 8, 109, 0),
+            ("WriteFile", 16, 0, 0, 0),
+            ("WriteFile", 16, 1, 109, 0),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            // Close the duplicate just before draining the last bytes.
+            if i == 4 {
+                a.push(dword_ptr(l.at(8)))?;
+                a.call(f("CloseHandle"))?;
+                a.push(64)?;
+                a.push(0)?;
+                a.push(l.at(16) as u32)?;
+                a.push(l.at(12) as u32)?;
+                a.call(f("CreatePipe"))?;
+                expect_eax(a, fail, 4, 1)?;
+                a.push(dword_ptr(l.at(12)))?;
+                a.call(f("CloseHandle"))?;
+            }
+            let check = 10 * (i as i32 + 1);
+            a.mov(dword_ptr(l.at(20)), -1)?;
+            a.push(0)?;
+            a.push(l.at(20) as u32)?;
+            a.push(size)?;
+            a.push(l.at(if name == "WriteFile" { 24 } else { 32 }) as u32)?;
+            a.push(dword_ptr(l.at(handle)))?;
+            a.call(f(name))?;
+            expect_eax(a, fail, check, u32::from(error == 0))?;
+            if error != 0 {
+                a.call(f("GetLastError"))?;
+                expect_eax(a, fail, check + 1, error)?;
+            }
+            expect_dword(a, fail, check + 2, l.at(20), count)?;
+        }
+        expect_dword(a, fail, 90, l.at(32), 0x4443)?;
+        a.push(0)?;
+        a.push(l.at(20) as u32)?;
+        a.push(0)?;
+        a.push(0)?;
+        a.push(0)?;
+        a.push(dword_ptr(l.at(0)))?;
+        a.call(f("PeekNamedPipe"))?;
+        expect_eax(a, fail, 91, 1)?;
+        expect_dword(a, fail, 92, l.at(20), 0)?;
+        end_checks(a, fail)
+    });
+    let (code, text) = run(Win98Se, "pipe_duplicate", exe);
+    assert_eq!(code, 0, "check {} failed: {}", code, text);
+}
+
+/// PeekNamedPipe on a non-pipe writes nothing. Windows 98 SE gives
+/// ERROR_INVALID_HANDLE for a file, NULL, a handle that isn't open,
+/// INVALID_HANDLE_VALUE and the thread and process pseudo-handles. An
+/// event gets ERROR_ACCESS_DENIED.
 #[test]
 fn peek_named_pipe_fails_for_handles_that_arent_pipes() {
     let names: &[&str] = &[
@@ -3778,4 +4948,751 @@ fn filter_after_msvcrt_and_crtdll() -> Vec<u8> {
 fn msvcrt_gives_the_filter_back_and_crtdll_leaves_it() {
     let (code, text) = run(Win98Se, "msvcrt_filter_back", filter_after_msvcrt_and_crtdll());
     assert_eq!(code, 0, "{text}");
+}
+
+#[test]
+fn console_title_a_reads_the_title_set_by_the_guest() {
+    let names = [
+        "SetConsoleTitleA",
+        "GetConsoleTitleA",
+        "FreeConsole",
+        "SetLastError",
+        "GetLastError",
+        "AllocConsole",
+        "CreateFileA",
+        "SetStdHandle",
+        "GetStdHandle",
+        "GetConsoleMode",
+    ];
+    let data = b"TitleProbe\0.............NUL\0";
+    let exe = program(&[("KERNEL32.DLL", &names)], data, |a, l| {
+        let fail = a.create_label();
+        a.push(l.at(0) as u32)?;
+        a.call(l.import(0))?;
+        expect_eax(a, fail, 1, 1)?;
+
+        a.push(12)?;
+        a.push(l.at(11) as u32)?;
+        a.call(l.import(1))?;
+        expect_eax(a, fail, 2, 10)?;
+        expect_dword(a, fail, 3, l.at(11), u32::from_le_bytes(*b"Titl"))?;
+        expect_dword(a, fail, 4, l.at(15), u32::from_le_bytes(*b"ePro"))?;
+        expect_dword(a, fail, 5, l.at(19), u32::from_le_bytes(*b"be\0."))?;
+
+        // Win98 SE fills a short buffer without writing a terminator.
+        a.mov(dword_ptr(l.at(11)), 0x2e2e_2e2e)?;
+        a.push(3)?;
+        a.push(l.at(11) as u32)?;
+        a.call(l.import(1))?;
+        expect_eax(a, fail, 6, 3)?;
+        expect_dword(a, fail, 7, l.at(11), u32::from_le_bytes(*b"Tit."))?;
+
+        a.push(4660)?;
+        a.call(l.import(3))?;
+        a.call(l.import(2))?;
+        expect_eax(a, fail, 8, 1)?;
+        a.call(l.import(4))?;
+        expect_eax(a, fail, 9, 0)?;
+        a.push(4660)?;
+        a.call(l.import(3))?;
+        a.push(12)?;
+        a.push(l.at(11) as u32)?;
+        a.call(l.import(1))?;
+        expect_eax(a, fail, 10, 0)?;
+        a.call(l.import(4))?;
+        expect_eax(a, fail, 11, 1)?;
+        expect_dword(a, fail, 12, l.at(11), u32::from_le_bytes(*b"Tit."))?;
+
+        // Redirected standard output does not attach a console.
+        a.push(0)?;
+        a.push(0)?;
+        a.push(3)?;
+        a.push(0)?;
+        a.push(3)?;
+        a.push(0xc000_0000u32)?;
+        a.push(l.at(24) as u32)?;
+        a.call(l.import(6))?;
+        a.mov(ebx, 13)?;
+        a.cmp(eax, -1)?;
+        a.je(fail)?;
+        a.mov(esi, eax)?;
+        a.push(eax)?;
+        a.push(-11)?;
+        a.call(l.import(7))?;
+        expect_eax(a, fail, 14, 1)?;
+
+        a.push(4660)?;
+        a.call(l.import(3))?;
+        a.call(l.import(2))?;
+        expect_eax(a, fail, 15, 0)?;
+        a.call(l.import(4))?;
+        expect_eax(a, fail, 16, 1)?;
+
+        a.push(4660)?;
+        a.call(l.import(3))?;
+        a.call(l.import(5))?;
+        expect_eax(a, fail, 17, 1)?;
+        a.call(l.import(4))?;
+        expect_eax(a, fail, 18, 4660)?;
+        a.push(-11)?;
+        a.call(l.import(8))?;
+        a.mov(ebx, 19)?;
+        a.cmp(eax, esi)?;
+        a.jne(fail)?;
+        a.push(l.at(11) as u32)?;
+        a.push(eax)?;
+        a.call(l.import(9))?;
+        expect_eax(a, fail, 20, 0)?;
+        a.call(l.import(4))?;
+        expect_eax(a, fail, 21, 6)?;
+        a.push(12)?;
+        a.push(l.at(11) as u32)?;
+        a.call(l.import(1))?;
+        expect_eax(a, fail, 22, 1)?;
+        expect_dword(a, fail, 23, l.at(11), u32::from_le_bytes(*b"T\0t."))?;
+
+        a.call(l.import(2))?;
+        expect_eax(a, fail, 24, 1)?;
+        a.push(-11)?;
+        a.call(l.import(8))?;
+        a.mov(ebx, 25)?;
+        a.cmp(eax, esi)?;
+        a.jne(fail)?;
+        end_checks(a, fail)
+    });
+    let (code, text) = run(Win98Se, "console_title_a", exe);
+    assert_eq!(code, 0, "console title check {code} failed: {text}");
+}
+
+/// A console child changes its parent's title only if it shares the
+/// console. A suspended child does not change it until it runs.
+#[test]
+fn console_titles_follow_child_console_attachment() {
+    let child_names = ["GetConsoleTitleA", "SetConsoleTitleA", "GetLastError"];
+    let child = |title: &[u8; 4], attached: bool| {
+        let data = b"Kid\0....";
+        program(&[("KERNEL32.DLL", &child_names)], data, |a, l| {
+            let fail = a.create_label();
+            a.push(4)?;
+            a.push(l.at(4) as u32)?;
+            a.call(l.import(0))?;
+            let len = if attached {
+                title.iter().position(|&byte| byte == 0).unwrap() as u32
+            } else {
+                0
+            };
+            expect_eax(a, fail, 1, len)?;
+            expect_dword(a, fail, 2, l.at(4), u32::from_le_bytes(*title))?;
+            a.push(l.at(0) as u32)?;
+            a.call(l.import(1))?;
+            expect_eax(a, fail, 3, u32::from(attached))?;
+            if !attached {
+                a.call(l.import(2))?;
+                expect_eax(a, fail, 4, 1)?;
+            }
+            end_checks(a, fail)
+        })
+    };
+    let names = [
+        "CreateProcessA",
+        "ResumeThread",
+        "WaitForSingleObject",
+        "GetExitCodeProcess",
+        "SetConsoleTitleA",
+        "GetConsoleTitleA",
+    ];
+    let mut data = [0; 128];
+    data[..24].copy_from_slice(b"c.EXE\0N.EXE\0D.EXE\0New\0\0\0");
+    data[24..28].copy_from_slice(b"Dad\0");
+    data[32] = 68; // STARTUPINFOA
+    let exe = program(&[("KERNEL32.DLL", &names)], &data, |a, l| {
+        let fail = a.create_label();
+        let read_title = |a: &mut CodeAssembler, check, title| {
+            a.push(4)?;
+            a.push(l.at(28) as u32)?;
+            a.call(l.import(5))?;
+            expect_eax(a, fail, check, 3)?;
+            expect_dword(a, fail, check, l.at(28), u32::from_le_bytes(title))
+        };
+        for (check, name, flags, expected) in [
+            (10, 0, 4, *b"Kid\0"),  // CREATE_SUSPENDED
+            (20, 6, 16, *b"Dad\0"), // CREATE_NEW_CONSOLE
+            (30, 12, 8, *b"Dad\0"), // DETACHED_PROCESS
+        ] {
+            a.push(l.at(24) as u32)?;
+            a.call(l.import(4))?;
+            expect_eax(a, fail, check, 1)?;
+            if flags == 16 {
+                a.mov(dword_ptr(l.at(44)), l.at(18) as u32)?; // lpTitle
+            } else {
+                a.mov(dword_ptr(l.at(44)), 0)?;
+            }
+            a.push(l.at(100) as u32)?; // PROCESS_INFORMATION
+            a.push(l.at(32) as u32)?;
+            a.push(0)?;
+            a.push(0)?;
+            a.push(flags)?;
+            a.push(0)?;
+            a.push(0)?;
+            a.push(0)?;
+            a.push(0)?;
+            a.push(l.at(name) as u32)?;
+            a.call(l.import(0))?;
+            expect_eax(a, fail, check + 1, 1)?;
+            if flags == 4 {
+                read_title(a, check + 2, *b"Dad\0")?;
+                a.push(dword_ptr(l.at(104)))?;
+                a.call(l.import(1))?;
+                expect_eax(a, fail, check + 3, 1)?;
+            }
+            a.push(-1)?;
+            a.push(dword_ptr(l.at(100)))?;
+            a.call(l.import(2))?;
+            expect_eax(a, fail, check + 4, 0)?;
+            a.push(l.at(116) as u32)?;
+            a.push(dword_ptr(l.at(100)))?;
+            a.call(l.import(3))?;
+            expect_eax(a, fail, check + 5, 1)?;
+            expect_dword(a, fail, check + 6, l.at(116), 0)?;
+            read_title(a, check + 7, expected)?;
+        }
+        end_checks(a, fail)
+    });
+    let children = [
+        ("C.EXE", child(b"c\0..", true)),
+        ("N.EXE", child(b"New\0", true)),
+        ("D.EXE", child(b"....", false)),
+    ];
+    let (code, text) = run_with(Win98Se, "console_title_child", exe, &children);
+    assert_eq!(code, 0, "console title child check {code} failed: {text}");
+}
+
+/// Push `args` (the first pushed last, as C does) and call `target`.
+fn call_args(
+    a: &mut CodeAssembler,
+    target: AsmMemoryOperand,
+    args: &[i32],
+) -> Result<(), IcedError> {
+    for &arg in args.iter().rev() {
+        a.push(arg)?;
+    }
+    a.call(target)
+}
+
+/// The INF the SETUPAPI test reads: a string, a quoted field, a line
+/// without a key, two lines of one key, and an install section whose
+/// file goes to a folder id the program sets.
+const SETUPAPI_INF: &[u8] = b"[Version]\r\n\
+Signature=\"$Chicago$\"\r\n\
+[Strings]\r\n\
+NAME=\"Probe\"\r\n\
+[First]\r\n\
+key1 = one, \"two, three\", %NAME%\r\n\
+nokey, field2\r\n\
+Key1 = second\r\n\
+[Install]\r\n\
+CopyFiles=Files.Copy\r\n\
+[DestinationDirs]\r\n\
+Files.Copy=49000\r\n\
+[Files.Copy]\r\n\
+INST.TXT,SRC.TXT,,0\r\n";
+
+/// Windows 98 has a SETUPAPI.DLL that reads INF files and copies files
+/// through queues, as the ADVPACK.DLL of DirectX Media 6.0's
+/// DXM6PTCH.EXE does (fixtures/probe-setupapi has what Windows 98 SE
+/// does). The program finds lines by key, case aside, reads fields with
+/// the strings put in, gets ERROR_INSUFFICIENT_BUFFER with the size for
+/// a buffer too small, ERROR_LINE_NOT_FOUND for a section that isn't
+/// there, and ERROR_INVALID_PARAMETER for a folder id below 0x8000. A
+/// queue's copy and an install's file go through its callback, which
+/// hears 7 notifications for each one file, and an install with flags
+/// past SPINST_FILES fails with ERROR_INVALID_FLAGS. It ends with the
+/// number of the first check that failed, or 0. Without the DLL, it
+/// doesn't start.
+#[test]
+fn setupapi_reads_infs_and_copies_through_queues() {
+    let names: &[&str] = &[
+        "SetupOpenInfFileA",
+        "SetupFindFirstLineA",
+        "SetupGetStringFieldA",
+        "SetupGetLineTextA",
+        "SetupFindNextMatchLineA",
+        "SetupSetDirectoryIdA",
+        "SetupOpenFileQueue",
+        "SetupInitDefaultQueueCallbackEx",
+        "SetupQueueCopyA",
+        "SetupCommitFileQueueA",
+        "SetupDefaultQueueCallbackA",
+        "SetupInstallFromInfSectionA",
+    ];
+    let kernel32: &[&str] = &["GetLastError", "GetFileAttributesA"];
+    let imports: &[(&str, &[&str])] = &[("SETUPAPI.DLL", names), ("KERNEL32.DLL", kernel32)];
+    let mut data = vec![0u8; 0x300];
+    let mut put = |at: usize, text: &[u8]| data[at..at + text.len()].copy_from_slice(text);
+    put(0x000, b"C:\\TEST.INF\0");
+    put(0x020, b"First\0");
+    put(0x028, b"KEY1\0");
+    put(0x030, b"Missing\0");
+    put(0x040, b"C:\\DEST\0");
+    put(0x050, b"C:\\\0");
+    put(0x058, b"SRC.TXT\0");
+    put(0x060, b"COPY.TXT\0");
+    put(0x070, b"Disk\0");
+    put(0x078, b"Install\0");
+    put(0x080, b"C:\\DEST\\COPY.TXT\0");
+    put(0x0A0, b"C:\\DEST\\INST.TXT\0");
+    put(0x0C0, b"key1\0");
+    // Two INFCONTEXTs at 100h and 110h; the size at 120h, the INF at
+    // 124h, the queue at 128h, the default callback's context at 12Ch,
+    // the notifications counted at 130h, the callback's address at 134h;
+    // the buffer at 200h.
+    let exe = program(imports, &data, |a, l| {
+        let f = |name: &str| l.import(names.iter().position(|n| *n == name).unwrap());
+        let k =
+            |name: &str| l.import(names.len() + kernel32.iter().position(|n| *n == name).unwrap());
+        let at = |offset: u32| l.at(offset) as i32;
+        let var = |offset: u32| dword_ptr(l.at(offset));
+        let mut fail = a.create_label();
+        // The callback: count, then the default callback's answer.
+        let mut over = a.create_label();
+        a.call(over)?;
+        a.inc(dword_ptr(l.at(0x130)))?;
+        a.jmp(f("SetupDefaultQueueCallbackA"))?;
+        a.set_label(&mut over)?;
+        a.pop(eax)?;
+        a.mov(var(0x134), eax)?;
+
+        a.mov(ebx, 1)?;
+        call_args(a, f("SetupOpenInfFileA"), &[at(0), 0, 2, 0])?;
+        a.cmp(eax, -1)?;
+        a.je(fail)?;
+        a.mov(var(0x124), eax)?;
+
+        a.mov(ebx, 2)?;
+        for arg in [at(0x100), at(0x28), at(0x20)] {
+            a.push(arg)?;
+        }
+        a.push(var(0x124))?;
+        a.call(f("SetupFindFirstLineA"))?;
+        a.cmp(eax, 1)?;
+        a.jne(fail)?;
+
+        a.mov(ebx, 3)?;
+        let field = |n: i32| [at(0x100), n, at(0x200), 64, at(0x120)];
+        call_args(a, f("SetupGetStringFieldA"), &field(2))?;
+        a.cmp(eax, 1)?;
+        a.jne(fail)?;
+        a.cmp(var(0x120), 11)?;
+        a.jne(fail)?;
+
+        a.mov(ebx, 4)?;
+        call_args(a, f("SetupGetStringFieldA"), &field(3))?;
+        a.cmp(eax, 1)?;
+        a.jne(fail)?;
+        a.cmp(var(0x200), i32::from_le_bytes(*b"Prob"))?;
+        a.jne(fail)?;
+
+        a.mov(ebx, 5)?;
+        let text = [at(0x100), 0, 0, 0, at(0x200), 3, at(0x120)];
+        call_args(a, f("SetupGetLineTextA"), &text)?;
+        a.test(eax, eax)?;
+        a.jne(fail)?;
+        a.call(k("GetLastError"))?;
+        a.cmp(eax, 0x7A)?;
+        a.jne(fail)?;
+        a.cmp(var(0x120), 21)?;
+        a.jne(fail)?;
+
+        a.mov(ebx, 6)?;
+        call_args(
+            a,
+            f("SetupFindNextMatchLineA"),
+            &[at(0x100), at(0xC0), at(0x110)],
+        )?;
+        a.cmp(eax, 1)?;
+        a.jne(fail)?;
+        let second = [at(0x110), 1, at(0x200), 64, at(0x120)];
+        call_args(a, f("SetupGetStringFieldA"), &second)?;
+        a.cmp(var(0x200), i32::from_le_bytes(*b"seco"))?;
+        a.jne(fail)?;
+
+        a.mov(ebx, 7)?;
+        for arg in [at(0x100), 0, at(0x30)] {
+            a.push(arg)?;
+        }
+        a.push(var(0x124))?;
+        a.call(f("SetupFindFirstLineA"))?;
+        a.test(eax, eax)?;
+        a.jne(fail)?;
+        a.call(k("GetLastError"))?;
+        a.cmp(eax, 0xE000_0102u32 as i32)?;
+        a.jne(fail)?;
+
+        a.mov(ebx, 8)?;
+        a.push(at(0x40))?;
+        a.push(5)?;
+        a.push(var(0x124))?;
+        a.call(f("SetupSetDirectoryIdA"))?;
+        a.test(eax, eax)?;
+        a.jne(fail)?;
+        a.call(k("GetLastError"))?;
+        a.cmp(eax, 0x57)?;
+        a.jne(fail)?;
+
+        a.mov(ebx, 9)?;
+        a.push(at(0x40))?;
+        a.push(49000)?;
+        a.push(var(0x124))?;
+        a.call(f("SetupSetDirectoryIdA"))?;
+        a.cmp(eax, 1)?;
+        a.jne(fail)?;
+
+        a.mov(ebx, 10)?;
+        a.call(f("SetupOpenFileQueue"))?;
+        a.mov(var(0x128), eax)?;
+        call_args(a, f("SetupInitDefaultQueueCallbackEx"), &[-1, 0, 0, 0, 0])?;
+        a.mov(var(0x12C), eax)?;
+        for arg in [0, at(0x60), at(0x40), 0, at(0x70), at(0x58), 0, at(0x50)] {
+            a.push(arg)?;
+        }
+        a.push(var(0x128))?;
+        a.call(f("SetupQueueCopyA"))?;
+        a.cmp(eax, 1)?;
+        a.jne(fail)?;
+        a.push(var(0x12C))?;
+        a.push(var(0x134))?;
+        a.push(var(0x128))?;
+        a.push(0)?;
+        a.call(f("SetupCommitFileQueueA"))?;
+        a.cmp(eax, 1)?;
+        a.jne(fail)?;
+        a.cmp(var(0x130), 7)?;
+        a.jne(fail)?;
+
+        a.mov(ebx, 11)?;
+        call_args(a, k("GetFileAttributesA"), &[at(0x80)])?;
+        a.cmp(eax, -1)?;
+        a.je(fail)?;
+
+        // SetupInstallFromInfSectionA(owner, inf, section, flags, key,
+        // source, copy flags, callback, context, device set, device).
+        for (check, flags) in [(12, 0x7F), (13, 0x10)] {
+            a.mov(ebx, check)?;
+            a.push(0)?;
+            a.push(0)?;
+            a.push(var(0x12C))?;
+            a.push(var(0x134))?;
+            a.push(0)?;
+            a.push(0)?;
+            a.push(0)?;
+            a.push(flags)?;
+            a.push(at(0x78))?;
+            a.push(var(0x124))?;
+            a.push(0)?;
+            a.call(f("SetupInstallFromInfSectionA"))?;
+            if flags == 0x7F {
+                a.test(eax, eax)?;
+                a.jne(fail)?;
+                a.call(k("GetLastError"))?;
+                a.cmp(eax, 0x3EC)?;
+                a.jne(fail)?;
+            } else {
+                a.cmp(eax, 1)?;
+                a.jne(fail)?;
+                a.cmp(var(0x130), 14)?;
+                a.jne(fail)?;
+            }
+        }
+
+        a.mov(ebx, 14)?;
+        call_args(a, k("GetFileAttributesA"), &[at(0xA0)])?;
+        a.cmp(eax, -1)?;
+        a.je(fail)?;
+
+        a.xor(ebx, ebx)?;
+        a.set_label(&mut fail)?;
+        a.mov(eax, ebx)?;
+        a.ret()
+    });
+    let more = [
+        ("TEST.INF", SETUPAPI_INF.to_vec()),
+        ("SRC.TXT", b"source".to_vec()),
+    ];
+    let (code, text) = run_with(Win98Se, "setupapi", exe, &more);
+    assert_eq!(code, 0, "SETUPAPI check {code} failed: {text}");
+}
+
+/// A cabinet of a few bytes with a header's reserved area of 20 bytes,
+/// laid out as DirectX 9.0c's signed cabinets are, and at its end a
+/// PKCS #7 blob that holds the digest of the signed parts and no
+/// signer. The built-in WINTRUST.DLL checks the digest alone, where
+/// Windows also checks the signer (#4585).
+fn signed_cabinet() -> Vec<u8> {
+    use sha1::{Digest, Sha1};
+    fn der(tag: u8, inner: &[u8]) -> Vec<u8> {
+        let mut out = vec![tag, inner.len() as u8];
+        out.extend_from_slice(inner);
+        out
+    }
+    let mut cab = vec![0u8; 60];
+    cab[..4].copy_from_slice(b"MSCF");
+    cab[30] = 4;
+    cab[36] = 20;
+    cab.extend_from_slice(b"folders, files and data");
+    let end = cab.len();
+    let mut sha = Sha1::new();
+    for part in [&cab[..4], &cab[8..36], &cab[38..40], &cab[60..end]] {
+        sha.update(part);
+    }
+    let digest = sha.finalize();
+    // ContentInfo { oid, [0] SignedData { version, algorithms,
+    // contentInfo { oid, [0] SpcIndirectDataContent { data, DigestInfo
+    // } } } }.
+    let mut algorithm = der(0x06, &[0x2B, 0x0E, 0x03, 0x02, 0x1A]);
+    algorithm.extend(der(0x05, &[]));
+    let mut digest_info = der(0x30, &algorithm);
+    digest_info.extend(der(0x04, &digest));
+    let mut indirect = der(0x30, &der(0x06, &[1]));
+    indirect.extend(der(0x30, &digest_info));
+    let mut content = der(0x06, &[2]);
+    content.extend(der(0xA0, &der(0x30, &indirect)));
+    let mut signed = der(0x02, &[1]);
+    signed.extend(der(0x31, &[]));
+    signed.extend(der(0x30, &content));
+    let mut info = der(0x06, &[3]);
+    info.extend(der(0xA0, &der(0x30, &signed)));
+    let signature = der(0x30, &info);
+    cab[44..48].copy_from_slice(&(end as u32).to_le_bytes());
+    cab[48..52].copy_from_slice(&(signature.len() as u32).to_le_bytes());
+    cab.extend_from_slice(&signature);
+    cab
+}
+
+/// Windows 98 SE has a WINTRUST.DLL whose WinVerifyTrust checks a signed
+/// cabinet, as DirectX 9.0c's DSETUP32.DLL asks it to before it opens
+/// each of its cabinets (#2830; fixtures/probe-wintrust has what Windows
+/// 98 SE answers). The program asks, with WINTRUST_ACTION_GENERIC_VERIFY_V2
+/// and the file's path: 0 for the signed cabinet, TRUST_E_BAD_DIGEST for
+/// the same with a byte changed, TRUST_E_NOSIGNATURE for one without a
+/// signature, CRYPT_E_FILE_ERROR with error 2 for one that isn't there,
+/// and TRUST_E_PROVIDER_UNKNOWN for another action. It ends with the
+/// number of the first check that failed, or 0. Without the DLL, it
+/// doesn't start.
+#[test]
+fn wintrust_checks_signed_cabinets() {
+    let wintrust: &[&str] = &["WinVerifyTrust"];
+    let kernel32: &[&str] = &["GetLastError"];
+    let imports: &[(&str, &[&str])] = &[("WINTRUST.DLL", wintrust), ("KERNEL32.DLL", kernel32)];
+    let mut data = vec![0u8; 0x200];
+    let mut put = |at: usize, bytes: &[u8]| data[at..at + bytes.len()].copy_from_slice(bytes);
+    // WINTRUST_ACTION_GENERIC_VERIFY_V2 at 0, another GUID at 10h.
+    put(
+        0x00,
+        &[
+            0x6B, 0xC5, 0xAA, 0x00, 0x44, 0xCD, 0xD0, 0x11, 0x8C, 0xC2, 0x00, 0xC0, 0x4F, 0xC2,
+            0x95, 0xEE,
+        ],
+    );
+    put(0x10, &[7; 16]);
+    // The paths, in UTF-16, at 100h, 120h, 140h and 160h.
+    let wide = |s: &str| -> Vec<u8> {
+        s.encode_utf16()
+            .chain([0])
+            .flat_map(|u| u.to_le_bytes())
+            .collect()
+    };
+    put(0x100, &wide("C:\\S.CAB"));
+    put(0x120, &wide("C:\\B.CAB"));
+    put(0x140, &wide("C:\\P.CAB"));
+    put(0x160, &wide("C:\\M.CAB"));
+    // WINTRUST_FILE_INFO at 40h, WINTRUST_DATA at 60h: no UI, a file.
+    put(0x40, &0x10u32.to_le_bytes());
+    put(0x60, &0x30u32.to_le_bytes());
+    put(0x6C, &2u32.to_le_bytes());
+    put(0x74, &1u32.to_le_bytes());
+    let exe = program(imports, &data, |a, l| {
+        let verify = l.import(0);
+        let last_error = l.import(1);
+        let at = |offset: u32| l.at(offset) as i32;
+        let mut fail = a.create_label();
+        a.mov(dword_ptr(l.at(0x78)), at(0x40))?;
+        let checks = [
+            (1, 0x100, 0, 0),
+            (2, 0x120, 0, 0x8009_6010u32),
+            (3, 0x140, 0, 0x800B_0100),
+            (4, 0x160, 0, 0x8009_2003),
+            (6, 0x100, 0x10, 0x800B_0001),
+        ];
+        for (check, path, action, want) in checks {
+            a.mov(ebx, check)?;
+            a.mov(dword_ptr(l.at(0x44)), at(path))?;
+            a.push(at(0x60))?;
+            a.push(at(action))?;
+            a.push(-1)?;
+            a.call(verify)?;
+            a.cmp(eax, want as i32)?;
+            a.jne(fail)?;
+            if check == 4 {
+                a.mov(ebx, 5)?;
+                a.call(last_error)?;
+                a.cmp(eax, 2)?;
+                a.jne(fail)?;
+            }
+        }
+        a.xor(ebx, ebx)?;
+        a.set_label(&mut fail)?;
+        a.mov(eax, ebx)?;
+        a.ret()
+    });
+    let signed = signed_cabinet();
+    let mut changed = signed.clone();
+    changed[62] ^= 0x5A;
+    let mut plain = signed[..60].to_vec();
+    plain[30] = 0;
+    let more = [("S.CAB", signed), ("B.CAB", changed), ("P.CAB", plain)];
+    let (code, text) = run_with(Win98Se, "wintrust", exe, &more);
+    assert_eq!(code, 0, "WINTRUST check {code} failed: {text}");
+}
+
+/// The MSZIP cabinet of fixtures/probe-setupapi-cabinet's cabs.h:
+/// SMALL.TXT (28 bytes) and BIG.TXT (103982 bytes, four blocks).
+fn probe_zip_cabinet() -> Vec<u8> {
+    let header = include_str!("../../fixtures/probe-setupapi-cabinet/cabs.h");
+    let body = &header[header.find("zip_cab[").unwrap()..];
+    let body = &body[body.find('{').unwrap() + 1..body.find("};").unwrap()];
+    body.split(',')
+        .map(str::trim)
+        .filter(|b| !b.is_empty())
+        .map(|b| u8::from_str_radix(b.trim_start_matches("0x"), 16).unwrap())
+        .collect()
+}
+
+/// Windows 98 SE's SETUPAPI.DLL extracts cabinets for a callback, as
+/// DirectX 9.0c's DSETUP32.DLL has it extract its own (#2830;
+/// fixtures/probe-setupapi-cabinet has what Windows 98 SE does), and
+/// gives an INF's SP_INF_INFORMATION. The program iterates over the
+/// probe's MSZIP cabinet with a callback that puts SMALL.TXT at
+/// C:\S.TXT and the other file at C:\B.TXT: the iteration succeeds, the
+/// callback hears five notifications (the cabinet, and each file and its
+/// extraction), and both files are there at their sizes. An INF's
+/// information needs 64 bytes: the header, one entry of 24, its path and
+/// its [Version] line. It ends with the number of the first check that
+/// failed, or 0. Without these functions, it doesn't start.
+#[test]
+fn setupapi_extracts_cabinets() {
+    let names: &[&str] = &[
+        "SetupIterateCabinetA",
+        "SetupOpenInfFileA",
+        "SetupGetInfInformationA",
+    ];
+    let kernel32: &[&str] = &["GetFileSize", "CreateFileA"];
+    let imports: &[(&str, &[&str])] = &[("SETUPAPI.DLL", names), ("KERNEL32.DLL", kernel32)];
+    let mut data = vec![0u8; 0x100];
+    let mut put = |at: usize, text: &[u8]| data[at..at + text.len()].copy_from_slice(text);
+    put(0x00, b"C:\\Z.CAB\0");
+    put(0x10, b"C:\\S.TXT\0");
+    put(0x20, b"C:\\B.TXT\0");
+    put(0x30, b"C:\\TEST.INF\0");
+    // The notifications counted at 80h, the callback's address at 84h,
+    // the size at 88h.
+    let exe = program(imports, &data, |a, l| {
+        let f = |name: &str| l.import(names.iter().position(|n| *n == name).unwrap());
+        let k =
+            |name: &str| l.import(names.len() + kernel32.iter().position(|n| *n == name).unwrap());
+        let at = |offset: u32| l.at(offset) as i32;
+        let var = |offset: u32| dword_ptr(l.at(offset));
+        let mut fail = a.create_label();
+        // The callback(context, notification, param1, param2): for
+        // FILEINCABINET, the target by the file's size, and FILEOP_DOIT;
+        // else NO_ERROR.
+        let mut over = a.create_label();
+        let mut other = a.create_label();
+        let mut copy = a.create_label();
+        a.call(over)?;
+        a.inc(var(0x80))?;
+        a.cmp(dword_ptr(esp + 8), 0x11)?;
+        a.jne(other)?;
+        a.push(esi)?;
+        a.push(edi)?;
+        a.mov(edi, dword_ptr(esp + 20))?;
+        a.mov(esi, at(0x20))?;
+        a.cmp(dword_ptr(edi + 4), 28)?;
+        a.jne(copy)?;
+        a.mov(esi, at(0x10))?;
+        a.set_label(&mut copy)?;
+        a.add(edi, 18)?;
+        a.mov(ecx, 9)?;
+        a.rep().movsb()?;
+        a.pop(edi)?;
+        a.pop(esi)?;
+        a.mov(eax, 1)?;
+        a.ret_1(16)?;
+        a.set_label(&mut other)?;
+        a.xor(eax, eax)?;
+        a.ret_1(16)?;
+        a.set_label(&mut over)?;
+        a.pop(eax)?;
+        a.mov(var(0x84), eax)?;
+
+        a.mov(ebx, 1)?;
+        a.push(0)?;
+        a.push(var(0x84))?;
+        a.push(0)?;
+        a.push(at(0))?;
+        a.call(f("SetupIterateCabinetA"))?;
+        a.cmp(eax, 1)?;
+        a.jne(fail)?;
+        a.mov(ebx, 2)?;
+        a.cmp(var(0x80), 5)?;
+        a.jne(fail)?;
+        for (check, path, size) in [(3, 0x10, 28), (4, 0x20, 103_982)] {
+            a.mov(ebx, check)?;
+            // CreateFileA(path, GENERIC_READ, share read, 0, OPEN_EXISTING,
+            // 0, 0).
+            call_args(
+                a,
+                k("CreateFileA"),
+                &[at(path), 0x8000_0000u32 as i32, 1, 0, 3, 0, 0],
+            )?;
+            a.cmp(eax, -1)?;
+            a.je(fail)?;
+            a.push(0)?;
+            a.push(eax)?;
+            a.call(k("GetFileSize"))?;
+            a.cmp(eax, size)?;
+            a.jne(fail)?;
+        }
+
+        a.mov(ebx, 5)?;
+        call_args(a, f("SetupOpenInfFileA"), &[at(0x30), 0, 2, 0])?;
+        a.cmp(eax, -1)?;
+        a.je(fail)?;
+        // SetupGetInfInformationA(inf, INFINFO_INF_SPEC_IS_HINF, no
+        // buffer, 0, the size).
+        a.push(at(0x88))?;
+        a.push(0)?;
+        a.push(0)?;
+        a.push(1)?;
+        a.push(eax)?;
+        a.call(f("SetupGetInfInformationA"))?;
+        a.cmp(eax, 1)?;
+        a.jne(fail)?;
+        a.mov(ebx, 6)?;
+        a.cmp(var(0x88), 64)?;
+        a.jne(fail)?;
+
+        a.xor(ebx, ebx)?;
+        a.set_label(&mut fail)?;
+        a.mov(eax, ebx)?;
+        a.ret()
+    });
+    let more = [
+        ("Z.CAB", probe_zip_cabinet()),
+        (
+            "TEST.INF",
+            b"[Version]\r\nSignature=\"$Chicago$\"\r\n".to_vec(),
+        ),
+    ];
+    let (code, text) = run_with(Win98Se, "setupapi_cabinets", exe, &more);
+    assert_eq!(code, 0, "SETUPAPI cabinet check {code} failed: {text}");
 }

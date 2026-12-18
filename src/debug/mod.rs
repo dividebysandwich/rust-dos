@@ -444,6 +444,10 @@ pub enum Cmd {
     /// with these inputs held (`padmap::INPUTS` bits); `None` unplugs it.
     /// The front end carries it out (`next_host_pad_request`).
     HostPad { held: Option<u32> },
+    /// The host's keyboard holding these keys, by SDL's scan code names,
+    /// with the others let go: key events the front end takes as the
+    /// window's own (`next_host_keys_request`), hotkeys included.
+    HostKeys { held: Vec<String> },
     Drives,
     Mount {
         drive: String,
@@ -581,6 +585,16 @@ pub struct HostPadRequest {
     /// The inputs to hold (`padmap::INPUTS` bits), or `None` to unplug
     /// the pad.
     pub held: Option<u32>,
+    ctx: Ctx,
+    reply: oneshot::Sender<Answer>,
+}
+
+/// Keys for the host's keyboard to hold (`/api/host/keys`), which the
+/// front end carries out (`DebugHub::next_host_keys_request`) and answers
+/// (`DebugHub::host_keys_done`).
+pub struct HostKeysRequest {
+    /// The keys, by SDL's scan code names; the others are let go.
+    pub held: Vec<String>,
     ctx: Ctx,
     reply: oneshot::Sender<Answer>,
 }
@@ -788,7 +802,9 @@ const DEFAULT_SETTLE_MS: u64 = 50;
 
 /// Remote input for the settings window while it is open.
 pub enum UiInput {
-    Key(UiKey),
+    /// A key: what it is in the window, if anything, and the PC key, for
+    /// the gamepad mapping's editor taking keys (`capturing_pad_keys`).
+    Key { window: Option<UiKey>, scan: u8, extended: bool },
     /// A left click at a screenshot (frame) pixel.
     Click(i32, i32),
 }
@@ -885,6 +901,9 @@ impl Watch {
 
 pub struct DebugHub {
     rx: Option<mpsc::Receiver<Request>>,
+    /// The request that ended the front end's wait for one
+    /// (`wait_for_request`), which `poll` takes before the channel's.
+    woken: Option<Request>,
     shared: Option<Arc<Shared>>,
 
     pub paused: bool,
@@ -1012,6 +1031,8 @@ pub struct DebugHub {
     hotkey: bool,
     /// Changes to the virtual host gamepad, for the front end.
     host_pad_requests: Vec<HostPadRequest>,
+    /// Keys for the host's keyboard to hold, for the front end.
+    host_keys_requests: Vec<HostKeysRequest>,
     /// Ctrl+Shift+S came in: show or hide the sound visualizer.
     sound_viz_key: bool,
     /// reboot_shell closed the program: the front end releases its part.
@@ -1088,6 +1109,7 @@ impl DebugHub {
     fn new(rx: Option<mpsc::Receiver<Request>>, shared: Option<Arc<Shared>>, trace_capacity: usize) -> Self {
         Self {
             rx,
+            woken: None,
             shared,
             paused: false,
             step_budget: None,
@@ -1150,6 +1172,7 @@ impl DebugHub {
             ui_pointer: (0, 0),
             hotkey: false,
             host_pad_requests: Vec::new(),
+            host_keys_requests: Vec::new(),
             sound_viz_key: false,
             closed_program: false,
             state_requests: Vec::new(),
@@ -1244,10 +1267,17 @@ impl DebugHub {
     /// `request` and `handle`.
     #[cfg(test)]
     fn for_tests(cpu: &Cpu) -> Self {
+        Self::for_tests_with_sender(cpu).0
+    }
+
+    /// `for_tests`, and the sender of its channel, as the server holds it.
+    #[cfg(test)]
+    fn for_tests_with_sender(cpu: &Cpu) -> (Self, mpsc::Sender<Request>) {
         let shared = Arc::new(Shared::new(Instant::now()));
-        let mut hub = Self::new(Some(mpsc::channel().1), Some(shared), 1000);
+        let (tx, rx) = mpsc::channel();
+        let mut hub = Self::new(Some(rx), Some(shared), 1000);
         hub.announce(cpu);
-        hub
+        (hub, tx)
     }
 
     /// A request for `cmd` with the next request number, and its answer.

@@ -42,10 +42,10 @@ pub fn current(cpu: &Cpu) -> WindowsVersion {
 /// The version the next program sees: the setting while no program
 /// runs, else the version the running ones see.
 pub fn shown(win32: &super::Win32) -> WindowsVersion {
-    if win32.processes.is_empty() {
-        win32.version
-    } else {
+    if win32.active() {
         win32.os
+    } else {
+        win32.version
     }
 }
 
@@ -105,6 +105,10 @@ pub fn loaded(win32: &mut super::Win32, version: u16) {
     if version < super::wsock32::ANSWER_BLOCK_SAVED {
         super::wsock32::restore_answer_blocks(win32);
     }
+    if version < super::kernel32::console::TITLE_SAVED {
+        super::kernel32::console::restore_titles(win32);
+    }
+    super::ddraw::links::mend(win32, version);
 }
 
 /// The first program starts: the settings become the version the

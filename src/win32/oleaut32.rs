@@ -879,7 +879,7 @@ crate::state_fields!(State {
 });
 
 /// The address of OLEAUT32's function `name`, for a task to call.
-fn address_of(name: &str) -> u32 {
+pub(crate) fn address_of(name: &str) -> u32 {
     let index = APIS
         .iter()
         .position(|a| a.name == name)

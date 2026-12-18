@@ -26,6 +26,7 @@ use super::{
     write_dwords, write_matrix,
 };
 use crate::cpu::Cpu;
+use crate::savestate::Since;
 use crate::win32::com;
 
 /// What a handle names.
@@ -127,6 +128,10 @@ impl std::ops::DerefMut for Device {
     }
 }
 
+/// The W32 save-state version from which a device has the projection
+/// that its table fog follows (`Drawn::fog_column`).
+pub const PROJECTION_SET_SAVED: u16 = 199;
+
 /// What a device's draws are made from: its states, textures,
 /// transforms, lights and viewport, and the surfaces it draws into.
 #[derive(Clone, Debug, Default)]
@@ -170,6 +175,11 @@ pub struct Drawn {
     pub textures: Vec<u32>,
     /// The transforms, by D3DTRANSFORMSTATETYPE.
     pub transforms: Vec<Matrix>,
+    /// The last column of the projection that SetTransform set last; none
+    /// before it sets one. Before Direct3D 7, table fog follows it
+    /// (`Drawn::fog_by_w`). MultiplyTransform doesn't change it, and nor
+    /// does a matrix that an execute buffer makes the projection.
+    pub fog_column: Since<PROJECTION_SET_SAVED, Option<[f32; 4]>>,
     /// The matrix handles execute buffers made the world, view and
     /// projection transform.
     pub bound: [u32; 3],
@@ -203,6 +213,24 @@ pub struct Drawn {
 }
 
 impl Drawn {
+    /// Whether a card that can fog by z and by w fogs by w, with the
+    /// projection matrix `projection`: where w is the distance from the
+    /// eye, which Direct3D tells from the matrix' last column. Before
+    /// Direct3D 7 the column is `fog_column`'s, and a device fogs by w
+    /// until SetTransform sets a projection, whether Direct3D or the
+    /// program transformed the vertices. Microsoft's reference
+    /// rasterizer does so on Windows 98 SE
+    /// (`fixtures/probe-d3d-table-fog/`).
+    pub fn fog_by_w(&self, projection: &Matrix) -> bool {
+        let p = projection;
+        let column = if self.version < 7 {
+            *self.fog_column
+        } else {
+            Some([p[3], p[7], p[11], p[15]])
+        };
+        column.is_none_or(|c| c != [0.0, 0.0, 0.0, 1.0])
+    }
+
     /// `wrap` and `wrap_uv` from the render states.
     fn derive_wrap(&mut self) {
         let s = |r: u32| self.render.get(r as usize).copied().unwrap_or(0);
@@ -276,6 +304,7 @@ impl crate::savestate::State for Device {
         d.color_off.save(w);
         d.tnl.save(w);
         d.model.save(w);
+        d.fog_column.save(w);
     }
 
     fn load(&mut self, r: &mut crate::savestate::Reader) -> crate::savestate::Result<()> {
@@ -319,7 +348,26 @@ impl crate::savestate::State for Device {
         d.depth_bias.load(r)?;
         d.color_off.load(r)?;
         d.tnl.load(r)?;
-        d.model.load(r)
+        d.model.load(r)?;
+        d.fog_column.load(r)?;
+        // A state from before has no record of SetTransform. Take the
+        // column of a projection other than the identity, unless an
+        // execute buffer may have set it: IDirect3DDevice has no
+        // SetTransform, and a matrix handle bound to the projection is
+        // taken to mean one did, though SetTransform may have set it
+        // since (#4472). An identity counts as none set.
+        let executed = d.version == 1 || d.bound[2] != 0;
+        if r.version().is_some_and(|v| v < PROJECTION_SET_SAVED) && !executed {
+            let p = d
+                .transforms
+                .get(3)
+                .copied()
+                .unwrap_or(super::pipeline::IDENTITY);
+            if p != super::pipeline::IDENTITY {
+                *d.fog_column = Some([p[3], p[7], p[11], p[15]]);
+            }
+        }
+        Ok(())
     }
 }
 
@@ -718,7 +766,7 @@ pub fn offer_of(cpu: &mut Cpu, id: u32) -> super::hal::Offer {
 /// The depth buffer attached to the surface `id`.
 pub fn z_buffer(cpu: &mut Cpu, id: u32) -> Option<u32> {
     let s = state(cpu).surface(id)?;
-    let list: Vec<u32> = s.attached.iter().map(|a| a.0).collect();
+    let list: Vec<u32> = s.attached.iter().map(|l| l.to()).collect();
     list.into_iter().find(|&a| {
         state(cpu)
             .surface(a)

@@ -1232,6 +1232,8 @@ const DEV3_BEGIN_SCENE: u32 = 9;
 const DEV3_END_SCENE: u32 = 10;
 const DEV3_SET_CURRENT_VIEWPORT: u32 = 12;
 const DEV3_SET_RENDER_STATE: u32 = 22;
+const DEV3_SET_TRANSFORM: u32 = 25;
+const DEV3_MULTIPLY_TRANSFORM: u32 = 27;
 const DEV3_DRAW_PRIMITIVE: u32 = 28;
 const VP3_CLEAR: u32 = 12;
 const VP3_CLEAR2: u32 = 20;
@@ -1336,9 +1338,10 @@ enum Step {
     Draw(Vec<Tl>),
     /// DrawPrimitive of another D3DPT_ type, such as a point or line list.
     Prims(u32, Vec<Tl>),
-    /// A method of the device (Direct3D 7) with numbers for arguments
-    /// and, after them, a pointer to words if there are any:
-    /// SetTransform, SetLight, SetMaterial, LightEnable.
+    /// A method of the device, by its place in the interface that the
+    /// scene draws through, with numbers for arguments and, after them,
+    /// a pointer to words if there are any: SetTransform, SetLight,
+    /// SetMaterial, LightEnable.
     Call(u32, Vec<u32>, Vec<u32>),
     /// DrawPrimitive of a triangle list of vertices that aren't
     /// transformed, laid out as the FVF: the words of all of them, and
@@ -4417,6 +4420,111 @@ fn a_toadforce_tests_depth_blends_and_fogs() {
     assert_rgb(&p, 32, 48, [128, 255, 128], 12);
 }
 
+/// Table fog, linear from 0 to 1000, on two quads at depth 0.5 whose
+/// vertices have a w of 1 and of 500: by w it leaves the first white and
+/// fogs the second half green, by depth it leaves both white. Before
+/// Direct3D 7, a device goes by w until a program sets the projection,
+/// and then the matrix says: an identity means depth. From Direct3D 7 on
+/// the first matrix, an identity, counts already. Microsoft's reference
+/// rasterizer does this on Windows 98 SE
+/// (`fixtures/probe-d3d-table-fog/`). Panzer Commander sets no
+/// projection and draws its fog through IDirect3DDevice2 (#4403).
+/// MultiplyTransform doesn't set one, or change the one that fog goes by.
+#[test]
+fn a_toadforce_fogs_by_w_until_a_projection_is_set() {
+    let at_w = |x: f32, w: f32| {
+        quad(x, 0.0, x + 32.0, 64.0, 0.5, WHITE)
+            .into_iter()
+            .map(|v| Tl { rhw: 1.0 / w, ..v })
+            .collect()
+    };
+    let set = |method: u32, transform: u32, w: [f32; 4]| {
+        let mut m = [0f32; 16];
+        (m[0], m[5], m[10]) = (1.0, 1.0, 1.0);
+        for i in 0..4 {
+            m[4 * i + 3] = w[i];
+        }
+        Step::Call(method, vec![transform], m.map(f32::to_bits).to_vec())
+    };
+    // The projection, multiplied by the matrix.
+    let (world, projection, multiplied) = (1, 3, 103);
+    let (affine, perspective) = ([0.0, 0.0, 0.0, 1.0], [0.0, 0.0, 1.0, 0.0]);
+    let cases = [
+        ("fog6_none", Api::D3D6, vec![], true),
+        ("fog6_world", Api::D3D6, vec![(world, affine)], true),
+        (
+            "fog6_identity",
+            Api::D3D6,
+            vec![(projection, affine)],
+            false,
+        ),
+        (
+            "fog6_perspective",
+            Api::D3D6,
+            vec![(projection, perspective)],
+            true,
+        ),
+        // A matrix set after the first one counts too.
+        (
+            "fog6_identity_then_perspective",
+            Api::D3D6,
+            vec![(projection, affine), (projection, perspective)],
+            true,
+        ),
+        (
+            "fog6_multiplied",
+            Api::D3D6,
+            vec![(multiplied, affine)],
+            true,
+        ),
+        (
+            "fog6_identity_then_multiplied",
+            Api::D3D6,
+            vec![(projection, affine), (multiplied, perspective)],
+            false,
+        ),
+        ("fog7_none", Api::D3D7, vec![], false),
+        (
+            "fog7_perspective",
+            Api::D3D7,
+            vec![(projection, perspective)],
+            true,
+        ),
+    ];
+    for (test, api, transforms, by_w) in cases {
+        let method = match api {
+            Api::D3D6 => DEV3_SET_TRANSFORM,
+            _ => DEV7_SET_TRANSFORM,
+        };
+        let mut steps: Vec<Step> = transforms
+            .into_iter()
+            .map(|(t, w)| match t == multiplied {
+                true => set(DEV3_MULTIPLY_TRANSFORM, projection, w),
+                false => set(method, t, w),
+            })
+            .collect();
+        steps.extend([
+            Step::State(RS_FOGENABLE, 1),
+            Step::State(RS_FOGCOLOR, 0x00_FF00),
+            Step::State(RS_FOGTABLEMODE, 3),
+            Step::State(RS_FOGSTART, 0f32.to_bits()),
+            Step::State(RS_FOGEND, 1000f32.to_bits()),
+            Step::Draw(at_w(0.0, 1.0)),
+            Step::Draw(at_w(32.0, 500.0)),
+        ]);
+        let scene = Scene {
+            api,
+            ..toadforce_scene(steps)
+        };
+        let p = draw_scene_toadforce(test, &scene);
+        let far = if by_w { 128 } else { 255 };
+        for (x, want, tolerance) in [(16, [255, 255, 255], 0), (48, [far, 255, far], 12)] {
+            let got = rgb(&p, x, 32);
+            assert!(near(got, want, tolerance), "{test}: ({x}, 32) is {got:?}");
+        }
+    }
+}
+
 /// The render target's pixels after `scene` on a ToadForce, with the
 /// HAL's binds: all of them, and those that found the card's state
 /// right already (`hal::toadforce::bind`). A debug build binds again
@@ -4697,6 +4805,34 @@ fn a_toadforce_lights_vertices_with_the_devices_lights_and_material() {
     assert_eq!(p[5 * 64 + 5], 0xFF_8040);
     assert_eq!(p[5 * 64 + 40], 0xCC_6633);
     assert_eq!(p[40 * 64 + 40], 0);
+}
+
+/// Direct3D 6 lights a vertex that has a normal only while
+/// D3DLIGHTSTATE_MATERIAL names a material. A new device has none: its
+/// vertices keep their diffuse colour, and one without a colour is
+/// white, as on Windows 98 SE's DirectX 6.1
+/// (fixtures/probe-d3d-null-material). Lit with an empty material, they
+/// were black, and Earthworm Jim 3D's rooms with them.
+#[test]
+fn direct3d6_lights_nothing_without_a_material() {
+    let fvf = D3DFVF_XYZ | D3DFVF_NORMAL;
+    let normal = Some([0.0, 0.0, -1.0]);
+    let top_left = [[-1.0, 1.0, 0.5], [0.0, 1.0, 0.5], [-1.0, 0.0, 0.5]];
+    let top_right = [[0.0, 1.0, 0.5], [1.0, 1.0, 0.5], [0.0, 0.0, 0.5]];
+    let green = world_triangle(top_left, normal, Some(GREEN));
+    let scene = Scene {
+        api: Api::D3D6,
+        clear: BLUE,
+        ..toadforce_scene(vec![
+            Step::State(RS_CULLMODE, 1),
+            Step::World(fvf | D3DFVF_DIFFUSE, green, 3),
+            Step::World(fvf, world_triangle(top_right, normal, None), 3),
+        ])
+    };
+    let p = draw_scene("d3d6_no_material", &scene);
+    assert_eq!(p[5 * 64 + 5], 0x07E0, "a vertex's own colour");
+    assert_eq!(p[5 * 64 + 40], 0xFFFF, "white without one");
+    assert_eq!(p[40 * 64 + 40], 0x001F, "the clear's blue");
 }
 
 /// A spot light behind a camera that looks the other way round, at a

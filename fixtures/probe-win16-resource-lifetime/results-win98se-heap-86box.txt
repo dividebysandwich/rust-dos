@@ -1,0 +1,17 @@
+1 lock=0 byte=- flags=4100
+wire=1 flags=4100
+fix flags=4100
+free=0
+discard returned=1 same=1 size=0 flags=4100
+lock after discard=1 byte=A
+load after discard same=1 byte=A
+resize returned=1 same=1 size=96
+2 lock=1 byte=A flags=0000
+wire=1 flags=0001
+fix flags=0001
+free=0
+discard returned=0 same=0 size=32 flags=0000
+lock after discard=1 byte=A
+load after discard same=1 byte=A
+resize returned=1 same=1 size=96
+done

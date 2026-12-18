@@ -27,32 +27,41 @@ python fixtures/run.py fixtures/nba-live-2000/opening.plan.json \
 ```
 
 The scene starts `NBAWIN.EXE` from power-on and waits for the title
-after the opening movie. Its inputs are timed from that frame because
-the menus and arena opening animate. It accepts the default Knicks vs.
-Spurs lineup and reaches the arena through built-in `GLIDE3X.DLL`.
-The plan uses a Voodoo3 in software, a Pentium II, 128 MB, and 250000
-cycles/ms, starting at `2000-01-03 12:00:00`. Its answers hold the
-card's triangle count after setup culling (`video.voodoo.triangles`).
-The last stop shows the first possession at 11:55 in the first quarter.
+after the opening movie. The wait starts at 1 s and has 600 s to find
+the title, since the time before it rests on the Windows clock. The NBA
+notice before the movie stays 11.5 s on the built-in Windows, whose
+`GetTickCount` starts 13.58 s after boot as on Windows 98 SE, and 55.5 s
+with a count that starts at 0. The menus' background animates with the
+game's clock, so a menu's pictures change when that clock does. The
+three clicks that accept the default Knicks vs. Spurs lineup are timed
+from the title. After the last click the plan waits for the first
+picture of the arena, drawn through built-in `GLIDE3X.DLL` once the
+arena has loaded, and times the arena opening, the Enter at tip-off and
+the jump ball from it. The plan uses a Voodoo3 in software, a Pentium
+II, 128 MB, and 250000 cycles/ms, starting at `2000-01-03 12:00:00`. Its
+answers hold the card's triangle count after setup culling
+(`video.voodoo.triangles`). The last stop shows the first possession at
+11:53 in the first quarter.
 
 ### Results
 
-On `57f00d887`, the Voodoo3 counter rises from 12,173,037 to 15,384,669
+On `c7ec70f92`, the Voodoo3 counter rises from 13,357,404 to 16,458,353
 triangles in the 12 emulated seconds from jump ball to the first
 possession. The log shows calls to `GLIDE3X._grDrawTriangle@12` and
 `GLIDE3X._grAADrawTriangle@24`.
 
 | Stop (ms) | Emulated time (ns) | Instructions | Picture | Named answers |
 |---|---|---|---|---|
-| 178000 | 178000000002 | 43241331351 | none | `84caaa6cabed0f725c5fb5c98fe40097` |
-| title+13440 | 210013622314 | 50429444570 | `dcecd3229793b773fe486625c534cddd` | `9b3d7e349d79296fc4e2f0a2329d715f` |
-| title+17440 | 214000716490 | 51272102482 | `ee393a76af8584f9f31195952a2cc7bd` | `fe4fed13fdbb77725ff8ebb3d821b788` |
-| title+21440 | 218000000002 | 51986840440 | `0eb57c7df3dbc0340435474b127921d9` | `9b444cb7ec45d85c2c0c7357873fee12` |
-| title+65440 | 262000000002 | 61013487206 | `965349db46c7b98c801149135d293b47` | `b874921d4e2278927e99886a7441a348` |
-| title+114440 | 311000000002 | 70038287823 | `e088bd159b86c3a3fc5921c0b3c02e7a` | `2f45c32cc2c004ae0118131e70947732` |
-| title+124440 | 321000000002 | 71995022192 | `98c8e959e9ed01bd1eb935dda65b8110` | `a75cc7b72101964fe90cb01c6cf26266` |
-| title+136440 | 333000000002 | 74536936244 | `701beb7c356481997da3a15e2cec1263` | `ce0b32a9af925248b4260a46559d4985` |
+| 1000 | 1000000006 | 146057335 | none | `c6772e7a9b3cd47bd44a6364bb56d857` |
+| title+13440 | 165840000002 | 39165055824 | `b683d13684d83c6945e503bafe533d86` | `3fe6d6699b702a130da3d28bafba70be` |
+| title+17440 | 169840000002 | 39993931675 | `335737782fb94b6dfdb542be3a788113` | `45d8aa07bbd6f817c9fd43e90cad6407` |
+| title+21440 | 173846179294 | 40705031783 | `799447a5f73dc46ef7c0a4fe15d32468` | `56ea872f216cffd03215b16f94b26eb6` |
+| arena+20840 | 217841000002 | 50060211354 | `f4b18bcef58e72f629f8adcf8da7c522` | `d39aedc8748e77d6abea331cbf980a1d` |
+| arena+69840 | 266850559178 | 58993197466 | `15f7bb2a6d1058fc588339d053e0732c` | `f3a697750e0caf41e295c4a87297c5af` |
+| arena+79840 | 276841000002 | 61002396423 | `443a4803dff2fb2a0640be0d62a9d5b7` | `a190537ed81afcfd22f326fab8dd1290` |
+| arena+91840 | 288841000002 | 63509899493 | `3e56153ed34d9f5de624b11cca3016c7` | `73751c4799f4ed02585506c4aef0849d` |
 
 | Wait | Event | Emulated time (ns) | Instructions | Waited (ms) |
 |---|---|---|---|---|
-| title | wait_frame | 196560000002 | 47880206583 | 18550 |
+| title | wait_frame | 152400000002 | 36840518239 | 151389 |
+| arena | wait_frame | 197001350926 | 45422170280 | 22921 |

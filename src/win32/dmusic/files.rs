@@ -6,7 +6,9 @@
 use super::guids::*;
 use super::riff::{self, Chunk, f64_at, i32_at, items, u16_at, u32_at};
 use super::style;
-use super::{DMUS_OBJ_CATEGORY, DMUS_OBJ_NAME, DMUS_OBJ_OBJECT, DMUS_OBJ_VERSION, Desc};
+use super::{
+    DMUS_OBJ_CATEGORY, DMUS_OBJ_CLASS, DMUS_OBJ_NAME, DMUS_OBJ_OBJECT, DMUS_OBJ_VERSION, Desc,
+};
 
 /// Ticks of a quarter note in music time (DMUS_PPQ).
 pub const PPQ: i32 = 768;
@@ -217,6 +219,23 @@ pub fn class_of(data: &[u8]) -> Option<[u8; 16]> {
         }
         .0,
     )
+}
+
+/// What the file says about an object of the requested class, without
+/// constructing its tracks or instruments.
+pub(super) fn describe(data: &[u8], class: &[u8; 16]) -> Option<Desc> {
+    let file_class = class_of(data)?;
+    if file_class != *class {
+        return None;
+    }
+    let mut desc = if data.starts_with(b"MThd") {
+        Desc::default()
+    } else {
+        description(&riff::parse(data)?)
+    };
+    desc.class = file_class;
+    desc.valid |= DMUS_OBJ_CLASS;
+    Some(desc)
 }
 
 /// How long the file at the start of `head` is, as far as the bytes

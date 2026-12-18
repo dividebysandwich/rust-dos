@@ -28,6 +28,7 @@
 //! buffer (or the card's BAR1) is, so that Lock gives it the pixels
 //! themselves.
 
+use super::surface::MEM_VIDEO;
 use super::{DD_OK, DDERR_INVALIDMODE, DDERR_OUTOFVIDEOMEMORY, current_pid, state};
 use crate::cpu::Cpu;
 use crate::win32::memory::{MEM_MAPPED, PAGE, PAGE_READWRITE, SHARED, SYSTEM, USER, WRITABLE};
@@ -154,6 +155,30 @@ pub fn owns_display(cpu: &mut Cpu) -> bool {
     state(cpu).display.mode.0 != 0
 }
 
+/// Put the desktop on the screen if it isn't there yet, before a surface
+/// takes video memory, also for a console program, whose DOS screen then
+/// goes. On Windows the desktop has its mode before any program starts.
+/// Here the first window that shows sets it, or what else brings the
+/// desktop up (`paint::ensure_desktop`), and that clears the memory of a
+/// VESA adapter with whatever a program has put there. Before it an S3's
+/// frame buffer isn't enabled: reads give FFh and writes go nowhere.
+pub fn ensure_mode(cpu: &mut Cpu) {
+    if !owns_display(cpu) {
+        crate::win32::user32::paint::ensure_desktop(cpu);
+    }
+}
+
+/// Whether a running program but `ending` (0 for none) has a surface in
+/// video memory, the primary one included, which is lost without a word
+/// to the program if the display goes to text mode and back.
+pub fn holds_surfaces(cpu: &Cpu, ending: u32) -> bool {
+    let win32 = &cpu.bus.win32;
+    let runs = |pid: u32| pid != ending && win32.processes.iter().any(|p| p.id == pid);
+    win32.ddraw.objects.iter().flatten().any(|o| {
+        (o.surface.as_ref()).is_some_and(|s| s.memory == MEM_VIDEO && !s.lost.get()) && runs(o.pid)
+    })
+}
+
 /// The mode DirectDraw set, which is the screen's (USER32's
 /// `sysparams::display_mode`): width, height and bits a pixel. None
 /// while the display is the desktop's, or Glide's.
@@ -232,6 +257,24 @@ fn set(cpu: &mut Cpu, owner: u32, w: u32, h: u32, bpp: u32, hz: u32) -> Option<M
     let mouse = &mut cpu.bus.mouse;
     (mouse.min_x, mouse.max_x, mouse.min_y, mouse.max_y) = (0, w as i32 - 1, 0, h as i32 - 1);
     Some(mode)
+}
+
+/// A DOS program that had the screen ended (dosvm.rs). A mode that
+/// DirectDraw set and that is still the display's, as its program
+/// hasn't taken the deactivation that the DOS program's start gave it
+/// yet (`user32::input::dos_program_starts`), gives way to the desktop's,
+/// with its surfaces in video memory lost (`restore`): on Windows 98 SE
+/// the DOS program's window took the screen from it in the desktop's mode
+/// (fixtures/probe-dos-child-suspended, `dosscr.c`). The VGA's own modes
+/// (`raw_vga_has_display`) stay as they are. Glide's mode is set again,
+/// as what Windows 98 SE does with it hasn't been probed (#4218).
+pub fn after_dos_program(cpu: &mut Cpu) {
+    let owner = state(cpu).display.mode_owner;
+    if owner == GLIDE {
+        crate::win32::glide::hw::display_again(cpu);
+    } else if owns_display(cpu) && !raw_vga_has_display(owner) {
+        restore(cpu);
+    }
 }
 
 /// The desktop's mode changed (ChangeDisplaySettings): unless
@@ -424,6 +467,19 @@ fn primary_of(cpu: &mut Cpu, id: u32) -> Option<((u32, u32, u32), u32)> {
     Some(((s.width, s.height, s.format.bits), s.palette))
 }
 
+/// The DirectDraw object `id` has the screen again after a DOS program
+/// took it: the mode of its primary surface is set again, with its
+/// palette, as Windows 98 SE's DirectDraw does when the window is
+/// restored (fixtures/probe-dos-child-suspended, `dosscr.c`).
+pub fn primary_mode_again(cpu: &mut Cpu, id: u32) {
+    let Some(((w, h, bpp), palette)) = primary_of(cpu, id) else {
+        return;
+    };
+    if set(cpu, id, w, h, bpp, 60).is_some() && palette != 0 {
+        super::palette::show(cpu, palette);
+    }
+}
+
 /// After Glide had the display (`take`), the display's DirectDraw object
 /// whose cooperative level is still exclusive and full-screen has
 /// exclusive mode again, unless another object took it meanwhile. The
@@ -496,6 +552,9 @@ fn restore_screen(cpu: &mut Cpu) {
         crate::win32::user32::paint::restore_desktop(cpu);
     } else {
         screen::set_text_mode(cpu);
+        // The desktop may wait for the display
+        // (`win32::show_desktop_for`).
+        cpu.bus.reschedule_timers();
     }
 }
 

@@ -12,6 +12,15 @@ use win16::{CODE, Code, program, program_with_resources, run_in_memory};
 /// KERNEL's and USER's ordinals.
 const GLOBAL_ALLOC: u16 = 15;
 const FIND_RESOURCE: u16 = 60;
+const LOAD_RESOURCE: u16 = 61;
+const LOCK_RESOURCE: u16 = 62;
+const FREE_RESOURCE: u16 = 63;
+const GLOBAL_REALLOC: u16 = 16;
+const GLOBAL_LOCK: u16 = 18;
+const GLOBAL_UNLOCK: u16 = 19;
+const GLOBAL_SIZE: u16 = 20;
+const GLOBAL_FLAGS: u16 = 22;
+const GLOBAL_FIX: u16 = 197;
 const SIZEOF_RESOURCE: u16 = 65;
 const LOAD_STRING: u16 = 176;
 
@@ -21,6 +30,186 @@ const OK: u8 = 0x2A;
 /// The resource types.
 const RT_STRING: u16 = 6;
 const RT_RCDATA: u16 = 10;
+
+fn require_equal(code: &mut Code, failure: u8) {
+    code.emit(&[0x74, 0x06]) // je next
+        .emit(&[0xB0, failure]) // mov al,failure
+        .exit_al();
+}
+
+/// A second load shares edited resource bytes until the last release.
+/// After that, a non-discardable resource is read from the file again,
+/// while a discardable one stays cached (Win98 SE in 86Box). NFL
+/// Football edits a bitmap resource's compression field in memory.
+#[test]
+fn freeing_a_resource_releases_its_reference_and_preserves_the_cache_rules() {
+    for (flags, after_release, locked_flags) in [(0x0C30u16, b'A', 0), (0x1030, b'X', 1)] {
+        let mut code = Code::new();
+        code.emit(&[0x57]) // push di: instance
+            .push(0)
+            .push(1)
+            .push(0)
+            .push(RT_RCDATA)
+            .call("KERNEL", FIND_RESOURCE)
+            .emit(&[0x8B, 0xF0]) // mov si,ax: HRSRC
+            .emit(&[0x57, 0x56]) // push di; push si
+            .call("KERNEL", LOAD_RESOURCE)
+            .emit(&[0x8B, 0xD8, 0x53]) // mov bx,ax; push bx: HGLOBAL
+            .call("KERNEL", LOCK_RESOURCE)
+            .emit(&[0x8E, 0xC2]) // mov es,dx
+            .emit(&[0x26, 0xC6, 0x06, 0, 0, b'X']) // mov byte es:[0],'X'
+            .emit(&[0x53]) // push bx
+            .call("KERNEL", GLOBAL_UNLOCK)
+            .emit(&[0x57, 0x56]) // push di; push si
+            .call("KERNEL", LOAD_RESOURCE)
+            .emit(&[0x3B, 0xC3]); // cmp ax,bx
+        require_equal(&mut code, 1);
+        code.emit(&[0x53]) // push bx
+            .call("KERNEL", FREE_RESOURCE)
+            .emit(&[0x3B, 0xC3]); // cmp ax,bx
+        require_equal(&mut code, 2);
+        code.emit(&[0x53]) // push bx
+            .call("KERNEL", LOCK_RESOURCE)
+            .emit(&[0x8E, 0xC2]) // mov es,dx
+            .emit(&[0x26, 0x80, 0x3E, 0, 0, b'X']); // cmp byte es:[0],'X'
+        require_equal(&mut code, 3);
+        code.emit(&[0x53]) // push bx
+            .call("KERNEL", GLOBAL_FLAGS)
+            .emit(&[0x3D, locked_flags, locked_flags]); // cmp ax, locked GlobalFlags
+        require_equal(&mut code, 6);
+        code.emit(&[0x53]) // push bx
+            .call("KERNEL", GLOBAL_UNLOCK)
+            .emit(&[0x53]) // push bx
+            .call("KERNEL", FREE_RESOURCE)
+            .emit(&[0x85, 0xC0]); // test ax,ax
+        require_equal(&mut code, 4);
+        code.emit(&[0x57, 0x56]) // push di; push si
+            .call("KERNEL", LOAD_RESOURCE)
+            .emit(&[0x8B, 0xD8, 0x53]) // mov bx,ax; push bx
+            .call("KERNEL", LOCK_RESOURCE)
+            .emit(&[0x8E, 0xC2]) // mov es,dx
+            .emit(&[0x26, 0x80, 0x3E, 0, 0, after_release]); // cmp byte es:[0],value
+        require_equal(&mut code, 5);
+        if flags == 0x1030 {
+            code.emit(&[0x53]) // push bx
+                .call("KERNEL", GLOBAL_UNLOCK)
+                .emit(&[0x53]) // push bx
+                .push(0)
+                .push(0)
+                .push(2) // GMEM_MOVEABLE: discard
+                .call("KERNEL", GLOBAL_REALLOC)
+                .emit(&[0x3B, 0xC3]); // cmp ax,bx
+            require_equal(&mut code, 7);
+            code.emit(&[0x53]) // push bx
+                .call("KERNEL", LOCK_RESOURCE)
+                .emit(&[0x8E, 0xC2]) // mov es,dx
+                .emit(&[0x26, 0x80, 0x3E, 0, 0, b'A']); // cmp byte es:[0],'A'
+            require_equal(&mut code, 8);
+        }
+        code.emit(&[0xB0, OK]).exit_al();
+        let mut exe = program_with_resources(
+            &code,
+            CODE,
+            &[(ne::ResId::Int(RT_RCDATA), ne::ResId::Int(1), b"A")],
+        );
+        let parsed = ne::Module::parse(&exe).unwrap();
+        // After the alignment shift, type record, offset and length.
+        let at = parsed.ne + parsed.table_offsets[1] as usize + 2 + 8 + 4;
+        exe[at..at + 2].copy_from_slice(&flags.to_le_bytes());
+        let (exit, log) = win16::run("resource_final_release", exe);
+        assert_eq!(exit, OK, "resource flags {flags:#06x}:\n{log}");
+    }
+}
+
+/// A fresh discardable resource starts discarded (flags 0x4100, size 0)
+/// until LockResource reads it in; GlobalLock returns NULL and GlobalFix
+/// leaves its lock count at 0 (Win98 SE in 86Box).
+#[test]
+fn fresh_discardable_resource_defers_allocation_until_lock_resource() {
+    let mut code = Code::new();
+    code.emit(&[0x57]) // push di: instance
+        .push(0)
+        .push(1)
+        .push(0)
+        .push(RT_RCDATA)
+        .call("KERNEL", FIND_RESOURCE)
+        .emit(&[0x8B, 0xF0]) // mov si,ax: HRSRC
+        .emit(&[0x57, 0x56]) // push di; push si
+        .call("KERNEL", LOAD_RESOURCE)
+        .emit(&[0x8B, 0xD8]) // mov bx,ax: HGLOBAL
+        .emit(&[0x53]) // push bx
+        .call("KERNEL", GLOBAL_FLAGS)
+        .emit(&[0x3D, 0x00, 0x41]); // cmp ax,0x4100
+    require_equal(&mut code, 1);
+    code.emit(&[0x53]) // push bx
+        .call("KERNEL", GLOBAL_SIZE)
+        .emit(&[0x0B, 0xC2]); // or ax,dx
+    require_equal(&mut code, 2);
+    code.emit(&[0x53]) // push bx
+        .call("KERNEL", GLOBAL_LOCK)
+        .emit(&[0x0B, 0xC2]); // or ax,dx
+    require_equal(&mut code, 3);
+    code.emit(&[0x53]) // push bx
+        .call("KERNEL", GLOBAL_FIX)
+        .emit(&[0x53]) // push bx
+        .call("KERNEL", GLOBAL_FLAGS)
+        .emit(&[0x3D, 0x00, 0x41]); // cmp ax,0x4100
+    require_equal(&mut code, 4);
+    code.emit(&[0x53]) // push bx
+        .call("KERNEL", LOCK_RESOURCE)
+        .emit(&[0x8E, 0xC2]) // mov es,dx
+        .emit(&[0x26, 0x80, 0x3E, 0, 0, b'A']); // cmp byte es:[0],'A'
+    require_equal(&mut code, 5);
+    code.emit(&[0x53]) // push bx
+        .call("KERNEL", GLOBAL_FLAGS)
+        .emit(&[0x3D, 0x01, 0x01]); // cmp ax,0x0101
+    require_equal(&mut code, 6);
+    code.emit(&[0xB0, OK]).exit_al();
+    let mut exe = program_with_resources(
+        &code,
+        CODE,
+        &[(ne::ResId::Int(RT_RCDATA), ne::ResId::Int(1), b"A")],
+    );
+    let parsed = ne::Module::parse(&exe).unwrap();
+    let at = parsed.ne + parsed.table_offsets[1] as usize + 2 + 8 + 4;
+    exe[at..at + 2].copy_from_slice(&0x1030u16.to_le_bytes());
+    let (exit, log) = win16::run("resource_deferred_discardable", exe);
+    assert_eq!(exit, OK, "{log}");
+}
+
+/// FreeResource ignores an invalid selector whose LDT bit is clear even
+/// when its index matches a live global block, while a valid ordinary
+/// block handle is freed.
+#[test]
+fn free_resource_rejects_invalid_selector_and_frees_valid_ordinary_block() {
+    let mut code = Code::new();
+    code.push(2) // GMEM_MOVEABLE
+        .push(0)
+        .push(64)
+        .call("KERNEL", GLOBAL_ALLOC)
+        .emit(&[0x8B, 0xD8]) // mov bx,ax: HGLOBAL
+        .emit(&[0x8B, 0xC3]) // mov ax,bx
+        .emit(&[0x25, 0xFB, 0xFF]) // and ax,0xFFFB (clear LDT bit)
+        .emit(&[0x50]) // push ax
+        .call("KERNEL", FREE_RESOURCE)
+        .emit(&[0x85, 0xC0]); // test ax,ax
+    require_equal(&mut code, 1);
+    code.emit(&[0x53]) // push bx
+        .call("KERNEL", GLOBAL_SIZE)
+        .emit(&[0x3D, 64, 0]); // cmp ax,64
+    require_equal(&mut code, 2);
+    code.emit(&[0x53]) // push bx
+        .call("KERNEL", FREE_RESOURCE)
+        .emit(&[0x85, 0xC0]); // test ax,ax
+    require_equal(&mut code, 3);
+    code.emit(&[0x53]) // push bx
+        .call("KERNEL", GLOBAL_SIZE)
+        .emit(&[0x0B, 0xC2]); // or ax,dx
+    require_equal(&mut code, 4);
+    code.emit(&[0xB0, OK]).exit_al();
+    let (exit, log) = win16::run("free_resource_invalid_selector", program(&code, CODE));
+    assert_eq!(exit, OK, "{log}");
+}
 
 /// The string table with the strings 0 to 15: string 1 is "Hi".
 fn strings() -> Vec<u8> {

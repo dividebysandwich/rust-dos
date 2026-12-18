@@ -288,14 +288,25 @@ pub(super) fn terminate_thread(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     Some(TRUE)
 }
 
-/// TerminateProcess(handle, code): the process ends.
+/// TerminateProcess(handle, code): the process ends. A DOS program a
+/// Windows program started stops too, whether it waits to start or runs
+/// (`dosvm::terminate_running`).
 pub(super) fn terminate_process(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    if let Some(Kind::Process { id, exit_code: None }) = object::kind_of(cpu, args[0])
+        && (crate::win32::dosvm::terminate_waiting(cpu, id, args[1])
+            || crate::win32::dosvm::terminate_running(cpu, id, args[1]))
+    {
+        return Some(TRUE);
+    }
     let Some(p) = process_of(cpu, args[0]) else {
-        // A process that ended already ends again without fuss.
-        if exit_code_of(cpu, args[0], true).is_some() {
-            set_error(cpu, ERROR_ACCESS_DENIED);
-        } else {
-            set_error(cpu, ERROR_INVALID_HANDLE);
+        // A process that ended, a Win32 program or a DOS program, gives
+        // TRUE, with its exit code and the last error as they were, on
+        // Windows 98 SE (fixtures/probe-dos-child-suspended, `dosend.c`,
+        // cases AA to AH).
+        match exit_code_of(cpu, args[0], true) {
+            Some(Some(_)) => return Some(TRUE),
+            Some(None) => set_error(cpu, ERROR_ACCESS_DENIED),
+            None => set_error(cpu, ERROR_INVALID_HANDLE),
         }
         return Some(FALSE);
     };
@@ -308,6 +319,9 @@ pub(super) fn terminate_process(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 /// SuspendThread(handle): its count before. A thread that suspends
 /// itself stops here; one that ended gives -1 with ERROR_ACCESS_DENIED.
 pub(super) fn suspend_thread(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    if let Some(count) = dos_thread(cpu, args[0], 1) {
+        return Some(count);
+    }
     let Some(at) = thread_of(cpu, args[0]) else {
         return Some(0xFFFF_FFFF);
     };
@@ -335,6 +349,9 @@ pub(super) fn suspend_thread(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 /// suspended itself again before it resumes it for the next block
 /// (#2783).
 pub(super) fn resume_thread(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    if let Some(count) = dos_thread(cpu, args[0], -1) {
+        return Some(count);
+    }
     let Some(at) = thread_of(cpu, args[0]) else {
         return Some(0xFFFF_FFFF);
     };
@@ -352,6 +369,15 @@ pub(super) fn resume_thread(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         }
     }
     Some(before)
+}
+
+/// SuspendThread (`by` 1) or ResumeThread (-1) of the thread of a DOS
+/// program a Windows program started (`dosvm::suspend`).
+fn dos_thread(cpu: &mut Cpu, handle: u32, by: i32) -> Option<u32> {
+    let Some(Kind::Thread { id, exit_code: None }) = object::kind_of(cpu, handle) else {
+        return None;
+    };
+    crate::win32::dosvm::suspend(&mut cpu.bus.win32, id, by)
 }
 
 pub(super) fn get_thread_priority(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
@@ -431,7 +457,8 @@ pub(super) fn queue_user_apc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let Some(at) = thread::find(&cpu.bus.win32, id) else {
         return Some(FALSE);
     };
-    thread::queue_apc(&mut cpu.bus.win32, at, function, argument);
+    let now = cpu.bus.clock.now_micros();
+    thread::queue_apc(&mut cpu.bus.win32, at, function, argument, now);
     thread::schedule_waits(&mut cpu.bus);
     Some(TRUE)
 }
@@ -543,7 +570,7 @@ pub(super) fn close_handle(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 /// options): another handle of the object, in the process `to` names.
 /// The pseudo-handles of the process and thread give real ones.
 pub(super) fn duplicate_handle(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let &[from, handle, to, new_at, _, _, options] = args else {
+    let &[from, handle, to, new_at, _, inherit, options] = args else {
         unreachable!()
     };
     let (Some(source), Some(target)) = (process_of(cpu, from), process_of(cpu, to)) else {
@@ -563,10 +590,17 @@ pub(super) fn duplicate_handle(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let win32 = &mut cpu.bus.win32;
     win32.objects.hold(id);
     let new = win32.processes[target].handles.add(id);
+    let pipe = super::pipe::is_pipe(&win32.objects, id);
+    if inherit == 0 && pipe {
+        win32.processes[target].handles.exclude_from_inheritance(new);
+    }
     if options & DUPLICATE_CLOSE_SOURCE != 0
         && let Some(id) = win32.processes[source].handles.remove(handle)
     {
         win32.objects.release(id);
+        if pipe {
+            set_error(cpu, 0);
+        }
     }
     if new_at != 0 {
         cpu.bus.guest_write_32(new_at, new);

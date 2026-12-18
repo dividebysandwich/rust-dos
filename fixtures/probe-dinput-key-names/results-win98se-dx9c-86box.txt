@@ -1,0 +1,917 @@
+GetVersion C0000A04
+DINPUT.DLL loaded, DirectInputCreateA found
+DirectInput version 300
+ DirectInputCreateA 00000000
+ CreateDevice 00000000
+ GetCapabilities 00000000: flags 00000001 type 00000403 axes 0 buttons 128 povs 0
+  enum instance 1 type 00000104 ofs 1 "Escape"
+  enum instance 2 type 00000204 ofs 2 "1"
+  enum instance 3 type 00000304 ofs 3 "2"
+  enum instance 4 type 00000404 ofs 4 "3"
+  enum instance 5 type 00000504 ofs 5 "4"
+  enum instance 6 type 00000604 ofs 6 "5"
+  enum instance 7 type 00000704 ofs 7 "6"
+  enum instance 8 type 00000804 ofs 8 "7"
+  enum instance 9 type 00000904 ofs 9 "8"
+  enum instance 10 type 00000A04 ofs 10 "9"
+  enum instance 11 type 00000B04 ofs 11 "0"
+  enum instance 12 type 00000C04 ofs 12 "-"
+  enum instance 13 type 00000D04 ofs 13 "="
+  enum instance 14 type 00000E04 ofs 14 "Backspace"
+  enum instance 15 type 00000F04 ofs 15 "Tab"
+  enum instance 16 type 00001004 ofs 16 "Q"
+  enum instance 17 type 00001104 ofs 17 "W"
+  enum instance 18 type 00001204 ofs 18 "E"
+  enum instance 19 type 00001304 ofs 19 "R"
+  enum instance 20 type 00001404 ofs 20 "T"
+  enum instance 21 type 00001504 ofs 21 "Y"
+  enum instance 22 type 00001604 ofs 22 "U"
+  enum instance 23 type 00001704 ofs 23 "I"
+  enum instance 24 type 00001804 ofs 24 "O"
+  enum instance 25 type 00001904 ofs 25 "P"
+  enum instance 26 type 00001A04 ofs 26 "["
+  enum instance 27 type 00001B04 ofs 27 "]"
+  enum instance 28 type 00001C04 ofs 28 "Enter"
+  enum instance 29 type 00001D04 ofs 29 "Left Ctrl"
+  enum instance 30 type 00001E04 ofs 30 "A"
+  enum instance 31 type 00001F04 ofs 31 "S"
+  enum instance 32 type 00002004 ofs 32 "D"
+  enum instance 33 type 00002104 ofs 33 "F"
+  enum instance 34 type 00002204 ofs 34 "G"
+  enum instance 35 type 00002304 ofs 35 "H"
+  enum instance 36 type 00002404 ofs 36 "J"
+  enum instance 37 type 00002504 ofs 37 "K"
+  enum instance 38 type 00002604 ofs 38 "L"
+  enum instance 39 type 00002704 ofs 39 ";"
+  enum instance 40 type 00002804 ofs 40 "'"
+  enum instance 41 type 00002904 ofs 41 "`"
+  enum instance 42 type 00002A04 ofs 42 "Left Shift"
+  enum instance 43 type 00002B04 ofs 43 "\"
+  enum instance 44 type 00002C04 ofs 44 "Z"
+  enum instance 45 type 00002D04 ofs 45 "X"
+  enum instance 46 type 00002E04 ofs 46 "C"
+  enum instance 47 type 00002F04 ofs 47 "V"
+  enum instance 48 type 00003004 ofs 48 "B"
+  enum instance 49 type 00003104 ofs 49 "N"
+  enum instance 50 type 00003204 ofs 50 "M"
+  enum instance 51 type 00003304 ofs 51 ","
+  enum instance 52 type 00003404 ofs 52 "."
+  enum instance 53 type 00003504 ofs 53 "/"
+  enum instance 54 type 00003604 ofs 54 "Right Shift"
+  enum instance 55 type 00003704 ofs 55 "Numpad *"
+  enum instance 56 type 00003804 ofs 56 "Left Alt"
+  enum instance 57 type 00003904 ofs 57 "Space"
+  enum instance 58 type 00003A04 ofs 58 "CapsLock"
+  enum instance 59 type 00003B04 ofs 59 "F1"
+  enum instance 60 type 00003C04 ofs 60 "F2"
+  enum instance 61 type 00003D04 ofs 61 "F3"
+  enum instance 62 type 00003E04 ofs 62 "F4"
+  enum instance 63 type 00003F04 ofs 63 "F5"
+  enum instance 64 type 00004004 ofs 64 "F6"
+  enum instance 65 type 00004104 ofs 65 "F7"
+  enum instance 66 type 00004204 ofs 66 "F8"
+  enum instance 67 type 00004304 ofs 67 "F9"
+  enum instance 68 type 00004404 ofs 68 "F10"
+  enum instance 69 type 00004504 ofs 69 "NumLock"
+  enum instance 70 type 00004604 ofs 70 "ScrollLock"
+  enum instance 71 type 00004704 ofs 71 "Numpad 7"
+  enum instance 72 type 00004804 ofs 72 "Numpad 8"
+  enum instance 73 type 00004904 ofs 73 "Numpad 9"
+  enum instance 74 type 00004A04 ofs 74 "Numpad -"
+  enum instance 75 type 00004B04 ofs 75 "Numpad 4"
+  enum instance 76 type 00004C04 ofs 76 "Numpad 5"
+  enum instance 77 type 00004D04 ofs 77 "Numpad 6"
+  enum instance 78 type 00004E04 ofs 78 "Numpad +"
+  enum instance 79 type 00004F04 ofs 79 "Numpad 1"
+  enum instance 80 type 00005004 ofs 80 "Numpad 2"
+  enum instance 81 type 00005104 ofs 81 "Numpad 3"
+  enum instance 82 type 00005204 ofs 82 "Numpad 0"
+  enum instance 83 type 00005304 ofs 83 "Numpad ."
+  enum instance 86 type 00005604 ofs 86 "OEM Key 102"
+  enum instance 87 type 00005704 ofs 87 "F11"
+  enum instance 88 type 00005804 ofs 88 "F12"
+  enum instance 115 type 00007304 ofs 115 "Non-US / ?"
+  enum instance 126 type 00007E04 ofs 126 "Non-US Numpad ."
+  enum instance 144 type 00009004 ofs 144 "Prev Track"
+  enum instance 153 type 00009904 ofs 153 "Next Track"
+  enum instance 156 type 00009C04 ofs 156 "Numpad Enter"
+  enum instance 157 type 00009D04 ofs 157 "Right Ctrl"
+  enum instance 160 type 0000A004 ofs 160 "Mute"
+  enum instance 161 type 0000A104 ofs 161 "Calculator"
+  enum instance 162 type 0000A204 ofs 162 "Play/Pause"
+  enum instance 164 type 0000A404 ofs 164 "Media Stop"
+  enum instance 174 type 0000AE04 ofs 174 "Volume -"
+  enum instance 176 type 0000B004 ofs 176 "Volume +"
+  enum instance 178 type 0000B204 ofs 178 "Web/Home"
+  enum instance 181 type 0000B504 ofs 181 "Numpad /"
+  enum instance 183 type 0000B704 ofs 183 "SysRq"
+  enum instance 184 type 0000B804 ofs 184 "Right Alt"
+  enum instance 197 type 0000C504 ofs 197 "Pause"
+  enum instance 199 type 0000C704 ofs 199 "Home"
+  enum instance 200 type 0000C804 ofs 200 "Up Arrow"
+  enum instance 201 type 0000C904 ofs 201 "PgUp"
+  enum instance 203 type 0000CB04 ofs 203 "Left Arrow"
+  enum instance 205 type 0000CD04 ofs 205 "Right Arrow"
+  enum instance 207 type 0000CF04 ofs 207 "End"
+  enum instance 208 type 0000D004 ofs 208 "Down Arrow"
+  enum instance 209 type 0000D104 ofs 209 "PgDn"
+  enum instance 210 type 0000D204 ofs 210 "Insert"
+  enum instance 211 type 0000D304 ofs 211 "Delete"
+  enum instance 219 type 0000DB04 ofs 219 "Left Win"
+  enum instance 220 type 0000DC04 ofs 220 "Right Win"
+  enum instance 221 type 0000DD04 ofs 221 "AppMenu"
+  enum instance 222 type 0000DE04 ofs 222 "Power"
+  enum instance 223 type 0000DF04 ofs 223 "Sleep"
+  enum instance 227 type 0000E304 ofs 227 "Wake"
+  enum instance 229 type 0000E504 ofs 229 "Search"
+  enum instance 230 type 0000E604 ofs 230 "Favorites"
+  enum instance 231 type 0000E704 ofs 231 "Refresh"
+  enum instance 232 type 0000E804 ofs 232 "Web Stop"
+  enum instance 233 type 0000E904 ofs 233 "Forward"
+  enum instance 234 type 0000EA04 ofs 234 "Back"
+  enum instance 235 type 0000EB04 ofs 235 "My Computer"
+  enum instance 236 type 0000EC04 ofs 236 "Mail"
+  enum instance 237 type 0000ED04 ofs 237 "Media"
+ EnumObjects 00000000, 128 objects
+ SetDataFormat 00000000
+  ofs 00: 80070002
+  ofs 01: 00000000 "Escape"
+  ofs 02: 00000000 "1"
+  ofs 03: 00000000 "2"
+  ofs 04: 00000000 "3"
+  ofs 05: 00000000 "4"
+  ofs 06: 00000000 "5"
+  ofs 07: 00000000 "6"
+  ofs 08: 00000000 "7"
+  ofs 09: 00000000 "8"
+  ofs 0A: 00000000 "9"
+  ofs 0B: 00000000 "0"
+  ofs 0C: 00000000 "-"
+  ofs 0D: 00000000 "="
+  ofs 0E: 00000000 "Backspace"
+  ofs 0F: 00000000 "Tab"
+  ofs 10: 00000000 "Q"
+  ofs 11: 00000000 "W"
+  ofs 12: 00000000 "E"
+  ofs 13: 00000000 "R"
+  ofs 14: 00000000 "T"
+  ofs 15: 00000000 "Y"
+  ofs 16: 00000000 "U"
+  ofs 17: 00000000 "I"
+  ofs 18: 00000000 "O"
+  ofs 19: 00000000 "P"
+  ofs 1A: 00000000 "["
+  ofs 1B: 00000000 "]"
+  ofs 1C: 00000000 "Enter"
+  ofs 1D: 00000000 "Left Ctrl"
+  ofs 1E: 00000000 "A"
+  ofs 1F: 00000000 "S"
+  ofs 20: 00000000 "D"
+  ofs 21: 00000000 "F"
+  ofs 22: 00000000 "G"
+  ofs 23: 00000000 "H"
+  ofs 24: 00000000 "J"
+  ofs 25: 00000000 "K"
+  ofs 26: 00000000 "L"
+  ofs 27: 00000000 ";"
+  ofs 28: 00000000 "'"
+  ofs 29: 00000000 "`"
+  ofs 2A: 00000000 "Left Shift"
+  ofs 2B: 00000000 "\"
+  ofs 2C: 00000000 "Z"
+  ofs 2D: 00000000 "X"
+  ofs 2E: 00000000 "C"
+  ofs 2F: 00000000 "V"
+  ofs 30: 00000000 "B"
+  ofs 31: 00000000 "N"
+  ofs 32: 00000000 "M"
+  ofs 33: 00000000 ","
+  ofs 34: 00000000 "."
+  ofs 35: 00000000 "/"
+  ofs 36: 00000000 "Right Shift"
+  ofs 37: 00000000 "Numpad *"
+  ofs 38: 00000000 "Left Alt"
+  ofs 39: 00000000 "Space"
+  ofs 3A: 00000000 "CapsLock"
+  ofs 3B: 00000000 "F1"
+  ofs 3C: 00000000 "F2"
+  ofs 3D: 00000000 "F3"
+  ofs 3E: 00000000 "F4"
+  ofs 3F: 00000000 "F5"
+  ofs 40: 00000000 "F6"
+  ofs 41: 00000000 "F7"
+  ofs 42: 00000000 "F8"
+  ofs 43: 00000000 "F9"
+  ofs 44: 00000000 "F10"
+  ofs 45: 00000000 "NumLock"
+  ofs 46: 00000000 "ScrollLock"
+  ofs 47: 00000000 "Numpad 7"
+  ofs 48: 00000000 "Numpad 8"
+  ofs 49: 00000000 "Numpad 9"
+  ofs 4A: 00000000 "Numpad -"
+  ofs 4B: 00000000 "Numpad 4"
+  ofs 4C: 00000000 "Numpad 5"
+  ofs 4D: 00000000 "Numpad 6"
+  ofs 4E: 00000000 "Numpad +"
+  ofs 4F: 00000000 "Numpad 1"
+  ofs 50: 00000000 "Numpad 2"
+  ofs 51: 00000000 "Numpad 3"
+  ofs 52: 00000000 "Numpad 0"
+  ofs 53: 00000000 "Numpad ."
+  ofs 54: 80070002
+  ofs 55: 80070002
+  ofs 56: 00000000 "OEM Key 102"
+  ofs 57: 00000000 "F11"
+  ofs 58: 00000000 "F12"
+  ofs 59: 80070002
+  ofs 5A: 80070002
+  ofs 5B: 80070002
+  ofs 5C: 80070002
+  ofs 5D: 80070002
+  ofs 5E: 80070002
+  ofs 5F: 80070002
+  ofs 60: 80070002
+  ofs 61: 80070002
+  ofs 62: 80070002
+  ofs 63: 80070002
+  ofs 64: 80070002
+  ofs 65: 80070002
+  ofs 66: 80070002
+  ofs 67: 80070002
+  ofs 68: 80070002
+  ofs 69: 80070002
+  ofs 6A: 80070002
+  ofs 6B: 80070002
+  ofs 6C: 80070002
+  ofs 6D: 80070002
+  ofs 6E: 80070002
+  ofs 6F: 80070002
+  ofs 70: 80070002
+  ofs 71: 80070002
+  ofs 72: 80070002
+  ofs 73: 00000000 "Non-US / ?"
+  ofs 74: 80070002
+  ofs 75: 80070002
+  ofs 76: 80070002
+  ofs 77: 80070002
+  ofs 78: 80070002
+  ofs 79: 80070002
+  ofs 7A: 80070002
+  ofs 7B: 80070002
+  ofs 7C: 80070002
+  ofs 7D: 80070002
+  ofs 7E: 00000000 "Non-US Numpad ."
+  ofs 7F: 80070002
+  ofs 80: 80070002
+  ofs 81: 80070002
+  ofs 82: 80070002
+  ofs 83: 80070002
+  ofs 84: 80070002
+  ofs 85: 80070002
+  ofs 86: 80070002
+  ofs 87: 80070002
+  ofs 88: 80070002
+  ofs 89: 80070002
+  ofs 8A: 80070002
+  ofs 8B: 80070002
+  ofs 8C: 80070002
+  ofs 8D: 80070002
+  ofs 8E: 80070002
+  ofs 8F: 80070002
+  ofs 90: 00000000 "Prev Track"
+  ofs 91: 80070002
+  ofs 92: 80070002
+  ofs 93: 80070002
+  ofs 94: 80070002
+  ofs 95: 80070002
+  ofs 96: 80070002
+  ofs 97: 80070002
+  ofs 98: 80070002
+  ofs 99: 00000000 "Next Track"
+  ofs 9A: 80070002
+  ofs 9B: 80070002
+  ofs 9C: 00000000 "Numpad Enter"
+  ofs 9D: 00000000 "Right Ctrl"
+  ofs 9E: 80070002
+  ofs 9F: 80070002
+  ofs A0: 00000000 "Mute"
+  ofs A1: 00000000 "Calculator"
+  ofs A2: 00000000 "Play/Pause"
+  ofs A3: 80070002
+  ofs A4: 00000000 "Media Stop"
+  ofs A5: 80070002
+  ofs A6: 80070002
+  ofs A7: 80070002
+  ofs A8: 80070002
+  ofs A9: 80070002
+  ofs AA: 80070002
+  ofs AB: 80070002
+  ofs AC: 80070002
+  ofs AD: 80070002
+  ofs AE: 00000000 "Volume -"
+  ofs AF: 80070002
+  ofs B0: 00000000 "Volume +"
+  ofs B1: 80070002
+  ofs B2: 00000000 "Web/Home"
+  ofs B3: 80070002
+  ofs B4: 80070002
+  ofs B5: 00000000 "Numpad /"
+  ofs B6: 80070002
+  ofs B7: 00000000 "SysRq"
+  ofs B8: 00000000 "Right Alt"
+  ofs B9: 80070002
+  ofs BA: 80070002
+  ofs BB: 80070002
+  ofs BC: 80070002
+  ofs BD: 80070002
+  ofs BE: 80070002
+  ofs BF: 80070002
+  ofs C0: 80070002
+  ofs C1: 80070002
+  ofs C2: 80070002
+  ofs C3: 80070002
+  ofs C4: 80070002
+  ofs C5: 00000000 "Pause"
+  ofs C6: 80070002
+  ofs C7: 00000000 "Home"
+  ofs C8: 00000000 "Up Arrow"
+  ofs C9: 00000000 "PgUp"
+  ofs CA: 80070002
+  ofs CB: 00000000 "Left Arrow"
+  ofs CC: 80070002
+  ofs CD: 00000000 "Right Arrow"
+  ofs CE: 80070002
+  ofs CF: 00000000 "End"
+  ofs D0: 00000000 "Down Arrow"
+  ofs D1: 00000000 "PgDn"
+  ofs D2: 00000000 "Insert"
+  ofs D3: 00000000 "Delete"
+  ofs D4: 80070002
+  ofs D5: 80070002
+  ofs D6: 80070002
+  ofs D7: 80070002
+  ofs D8: 80070002
+  ofs D9: 80070002
+  ofs DA: 80070002
+  ofs DB: 00000000 "Left Win"
+  ofs DC: 00000000 "Right Win"
+  ofs DD: 00000000 "AppMenu"
+  ofs DE: 00000000 "Power"
+  ofs DF: 00000000 "Sleep"
+  ofs E0: 80070002
+  ofs E1: 80070002
+  ofs E2: 80070002
+  ofs E3: 00000000 "Wake"
+  ofs E4: 80070002
+  ofs E5: 00000000 "Search"
+  ofs E6: 00000000 "Favorites"
+  ofs E7: 00000000 "Refresh"
+  ofs E8: 00000000 "Web Stop"
+  ofs E9: 00000000 "Forward"
+  ofs EA: 00000000 "Back"
+  ofs EB: 00000000 "My Computer"
+  ofs EC: 00000000 "Mail"
+  ofs ED: 00000000 "Media"
+  ofs EE: 80070002
+  ofs EF: 80070002
+  ofs F0: 80070002
+  ofs F1: 80070002
+  ofs F2: 80070002
+  ofs F3: 80070002
+  ofs F4: 80070002
+  ofs F5: 80070002
+  ofs F6: 80070002
+  ofs F7: 80070002
+  ofs F8: 80070002
+  ofs F9: 80070002
+  ofs FA: 80070002
+  ofs FB: 80070002
+  ofs FC: 80070002
+  ofs FD: 80070002
+  ofs FE: 80070002
+  ofs FF: 80070002
+DirectInput version 500
+ DirectInputCreateA 00000000
+ CreateDevice 00000000
+ GetCapabilities 00000000: flags 00000001 type 00000403 axes 0 buttons 128 povs 0
+  enum instance 1 type 00000104 ofs 1 "Escape"
+  enum instance 2 type 00000204 ofs 2 "1"
+  enum instance 3 type 00000304 ofs 3 "2"
+  enum instance 4 type 00000404 ofs 4 "3"
+  enum instance 5 type 00000504 ofs 5 "4"
+  enum instance 6 type 00000604 ofs 6 "5"
+  enum instance 7 type 00000704 ofs 7 "6"
+  enum instance 8 type 00000804 ofs 8 "7"
+  enum instance 9 type 00000904 ofs 9 "8"
+  enum instance 10 type 00000A04 ofs 10 "9"
+  enum instance 11 type 00000B04 ofs 11 "0"
+  enum instance 12 type 00000C04 ofs 12 "-"
+  enum instance 13 type 00000D04 ofs 13 "="
+  enum instance 14 type 00000E04 ofs 14 "Backspace"
+  enum instance 15 type 00000F04 ofs 15 "Tab"
+  enum instance 16 type 00001004 ofs 16 "Q"
+  enum instance 17 type 00001104 ofs 17 "W"
+  enum instance 18 type 00001204 ofs 18 "E"
+  enum instance 19 type 00001304 ofs 19 "R"
+  enum instance 20 type 00001404 ofs 20 "T"
+  enum instance 21 type 00001504 ofs 21 "Y"
+  enum instance 22 type 00001604 ofs 22 "U"
+  enum instance 23 type 00001704 ofs 23 "I"
+  enum instance 24 type 00001804 ofs 24 "O"
+  enum instance 25 type 00001904 ofs 25 "P"
+  enum instance 26 type 00001A04 ofs 26 "["
+  enum instance 27 type 00001B04 ofs 27 "]"
+  enum instance 28 type 00001C04 ofs 28 "Enter"
+  enum instance 29 type 00001D04 ofs 29 "Left Ctrl"
+  enum instance 30 type 00001E04 ofs 30 "A"
+  enum instance 31 type 00001F04 ofs 31 "S"
+  enum instance 32 type 00002004 ofs 32 "D"
+  enum instance 33 type 00002104 ofs 33 "F"
+  enum instance 34 type 00002204 ofs 34 "G"
+  enum instance 35 type 00002304 ofs 35 "H"
+  enum instance 36 type 00002404 ofs 36 "J"
+  enum instance 37 type 00002504 ofs 37 "K"
+  enum instance 38 type 00002604 ofs 38 "L"
+  enum instance 39 type 00002704 ofs 39 ";"
+  enum instance 40 type 00002804 ofs 40 "'"
+  enum instance 41 type 00002904 ofs 41 "`"
+  enum instance 42 type 00002A04 ofs 42 "Left Shift"
+  enum instance 43 type 00002B04 ofs 43 "\"
+  enum instance 44 type 00002C04 ofs 44 "Z"
+  enum instance 45 type 00002D04 ofs 45 "X"
+  enum instance 46 type 00002E04 ofs 46 "C"
+  enum instance 47 type 00002F04 ofs 47 "V"
+  enum instance 48 type 00003004 ofs 48 "B"
+  enum instance 49 type 00003104 ofs 49 "N"
+  enum instance 50 type 00003204 ofs 50 "M"
+  enum instance 51 type 00003304 ofs 51 ","
+  enum instance 52 type 00003404 ofs 52 "."
+  enum instance 53 type 00003504 ofs 53 "/"
+  enum instance 54 type 00003604 ofs 54 "Right Shift"
+  enum instance 55 type 00003704 ofs 55 "Numpad *"
+  enum instance 56 type 00003804 ofs 56 "Left Alt"
+  enum instance 57 type 00003904 ofs 57 "Space"
+  enum instance 58 type 00003A04 ofs 58 "CapsLock"
+  enum instance 59 type 00003B04 ofs 59 "F1"
+  enum instance 60 type 00003C04 ofs 60 "F2"
+  enum instance 61 type 00003D04 ofs 61 "F3"
+  enum instance 62 type 00003E04 ofs 62 "F4"
+  enum instance 63 type 00003F04 ofs 63 "F5"
+  enum instance 64 type 00004004 ofs 64 "F6"
+  enum instance 65 type 00004104 ofs 65 "F7"
+  enum instance 66 type 00004204 ofs 66 "F8"
+  enum instance 67 type 00004304 ofs 67 "F9"
+  enum instance 68 type 00004404 ofs 68 "F10"
+  enum instance 69 type 00004504 ofs 69 "NumLock"
+  enum instance 70 type 00004604 ofs 70 "ScrollLock"
+  enum instance 71 type 00004704 ofs 71 "Numpad 7"
+  enum instance 72 type 00004804 ofs 72 "Numpad 8"
+  enum instance 73 type 00004904 ofs 73 "Numpad 9"
+  enum instance 74 type 00004A04 ofs 74 "Numpad -"
+  enum instance 75 type 00004B04 ofs 75 "Numpad 4"
+  enum instance 76 type 00004C04 ofs 76 "Numpad 5"
+  enum instance 77 type 00004D04 ofs 77 "Numpad 6"
+  enum instance 78 type 00004E04 ofs 78 "Numpad +"
+  enum instance 79 type 00004F04 ofs 79 "Numpad 1"
+  enum instance 80 type 00005004 ofs 80 "Numpad 2"
+  enum instance 81 type 00005104 ofs 81 "Numpad 3"
+  enum instance 82 type 00005204 ofs 82 "Numpad 0"
+  enum instance 83 type 00005304 ofs 83 "Numpad ."
+  enum instance 86 type 00005604 ofs 86 "OEM Key 102"
+  enum instance 87 type 00005704 ofs 87 "F11"
+  enum instance 88 type 00005804 ofs 88 "F12"
+  enum instance 115 type 00007304 ofs 115 "Non-US / ?"
+  enum instance 126 type 00007E04 ofs 126 "Non-US Numpad ."
+  enum instance 144 type 00009004 ofs 144 "Prev Track"
+  enum instance 153 type 00009904 ofs 153 "Next Track"
+  enum instance 156 type 00009C04 ofs 156 "Numpad Enter"
+  enum instance 157 type 00009D04 ofs 157 "Right Ctrl"
+  enum instance 160 type 0000A004 ofs 160 "Mute"
+  enum instance 161 type 0000A104 ofs 161 "Calculator"
+  enum instance 162 type 0000A204 ofs 162 "Play/Pause"
+  enum instance 164 type 0000A404 ofs 164 "Media Stop"
+  enum instance 174 type 0000AE04 ofs 174 "Volume -"
+  enum instance 176 type 0000B004 ofs 176 "Volume +"
+  enum instance 178 type 0000B204 ofs 178 "Web/Home"
+  enum instance 181 type 0000B504 ofs 181 "Numpad /"
+  enum instance 183 type 0000B704 ofs 183 "SysRq"
+  enum instance 184 type 0000B804 ofs 184 "Right Alt"
+  enum instance 197 type 0000C504 ofs 197 "Pause"
+  enum instance 199 type 0000C704 ofs 199 "Home"
+  enum instance 200 type 0000C804 ofs 200 "Up Arrow"
+  enum instance 201 type 0000C904 ofs 201 "PgUp"
+  enum instance 203 type 0000CB04 ofs 203 "Left Arrow"
+  enum instance 205 type 0000CD04 ofs 205 "Right Arrow"
+  enum instance 207 type 0000CF04 ofs 207 "End"
+  enum instance 208 type 0000D004 ofs 208 "Down Arrow"
+  enum instance 209 type 0000D104 ofs 209 "PgDn"
+  enum instance 210 type 0000D204 ofs 210 "Insert"
+  enum instance 211 type 0000D304 ofs 211 "Delete"
+  enum instance 219 type 0000DB04 ofs 219 "Left Win"
+  enum instance 220 type 0000DC04 ofs 220 "Right Win"
+  enum instance 221 type 0000DD04 ofs 221 "AppMenu"
+  enum instance 222 type 0000DE04 ofs 222 "Power"
+  enum instance 223 type 0000DF04 ofs 223 "Sleep"
+  enum instance 227 type 0000E304 ofs 227 "Wake"
+  enum instance 229 type 0000E504 ofs 229 "Search"
+  enum instance 230 type 0000E604 ofs 230 "Favorites"
+  enum instance 231 type 0000E704 ofs 231 "Refresh"
+  enum instance 232 type 0000E804 ofs 232 "Web Stop"
+  enum instance 233 type 0000E904 ofs 233 "Forward"
+  enum instance 234 type 0000EA04 ofs 234 "Back"
+  enum instance 235 type 0000EB04 ofs 235 "My Computer"
+  enum instance 236 type 0000EC04 ofs 236 "Mail"
+  enum instance 237 type 0000ED04 ofs 237 "Media"
+ EnumObjects 00000000, 128 objects
+ SetDataFormat 00000000
+  ofs 00: 80070002
+  ofs 01: 00000000 "Escape"
+  ofs 02: 00000000 "1"
+  ofs 03: 00000000 "2"
+  ofs 04: 00000000 "3"
+  ofs 05: 00000000 "4"
+  ofs 06: 00000000 "5"
+  ofs 07: 00000000 "6"
+  ofs 08: 00000000 "7"
+  ofs 09: 00000000 "8"
+  ofs 0A: 00000000 "9"
+  ofs 0B: 00000000 "0"
+  ofs 0C: 00000000 "-"
+  ofs 0D: 00000000 "="
+  ofs 0E: 00000000 "Backspace"
+  ofs 0F: 00000000 "Tab"
+  ofs 10: 00000000 "Q"
+  ofs 11: 00000000 "W"
+  ofs 12: 00000000 "E"
+  ofs 13: 00000000 "R"
+  ofs 14: 00000000 "T"
+  ofs 15: 00000000 "Y"
+  ofs 16: 00000000 "U"
+  ofs 17: 00000000 "I"
+  ofs 18: 00000000 "O"
+  ofs 19: 00000000 "P"
+  ofs 1A: 00000000 "["
+  ofs 1B: 00000000 "]"
+  ofs 1C: 00000000 "Enter"
+  ofs 1D: 00000000 "Left Ctrl"
+  ofs 1E: 00000000 "A"
+  ofs 1F: 00000000 "S"
+  ofs 20: 00000000 "D"
+  ofs 21: 00000000 "F"
+  ofs 22: 00000000 "G"
+  ofs 23: 00000000 "H"
+  ofs 24: 00000000 "J"
+  ofs 25: 00000000 "K"
+  ofs 26: 00000000 "L"
+  ofs 27: 00000000 ";"
+  ofs 28: 00000000 "'"
+  ofs 29: 00000000 "`"
+  ofs 2A: 00000000 "Left Shift"
+  ofs 2B: 00000000 "\"
+  ofs 2C: 00000000 "Z"
+  ofs 2D: 00000000 "X"
+  ofs 2E: 00000000 "C"
+  ofs 2F: 00000000 "V"
+  ofs 30: 00000000 "B"
+  ofs 31: 00000000 "N"
+  ofs 32: 00000000 "M"
+  ofs 33: 00000000 ","
+  ofs 34: 00000000 "."
+  ofs 35: 00000000 "/"
+  ofs 36: 00000000 "Right Shift"
+  ofs 37: 00000000 "Numpad *"
+  ofs 38: 00000000 "Left Alt"
+  ofs 39: 00000000 "Space"
+  ofs 3A: 00000000 "CapsLock"
+  ofs 3B: 00000000 "F1"
+  ofs 3C: 00000000 "F2"
+  ofs 3D: 00000000 "F3"
+  ofs 3E: 00000000 "F4"
+  ofs 3F: 00000000 "F5"
+  ofs 40: 00000000 "F6"
+  ofs 41: 00000000 "F7"
+  ofs 42: 00000000 "F8"
+  ofs 43: 00000000 "F9"
+  ofs 44: 00000000 "F10"
+  ofs 45: 00000000 "NumLock"
+  ofs 46: 00000000 "ScrollLock"
+  ofs 47: 00000000 "Numpad 7"
+  ofs 48: 00000000 "Numpad 8"
+  ofs 49: 00000000 "Numpad 9"
+  ofs 4A: 00000000 "Numpad -"
+  ofs 4B: 00000000 "Numpad 4"
+  ofs 4C: 00000000 "Numpad 5"
+  ofs 4D: 00000000 "Numpad 6"
+  ofs 4E: 00000000 "Numpad +"
+  ofs 4F: 00000000 "Numpad 1"
+  ofs 50: 00000000 "Numpad 2"
+  ofs 51: 00000000 "Numpad 3"
+  ofs 52: 00000000 "Numpad 0"
+  ofs 53: 00000000 "Numpad ."
+  ofs 54: 80070002
+  ofs 55: 80070002
+  ofs 56: 00000000 "OEM Key 102"
+  ofs 57: 00000000 "F11"
+  ofs 58: 00000000 "F12"
+  ofs 59: 80070002
+  ofs 5A: 80070002
+  ofs 5B: 80070002
+  ofs 5C: 80070002
+  ofs 5D: 80070002
+  ofs 5E: 80070002
+  ofs 5F: 80070002
+  ofs 60: 80070002
+  ofs 61: 80070002
+  ofs 62: 80070002
+  ofs 63: 80070002
+  ofs 64: 80070002
+  ofs 65: 80070002
+  ofs 66: 80070002
+  ofs 67: 80070002
+  ofs 68: 80070002
+  ofs 69: 80070002
+  ofs 6A: 80070002
+  ofs 6B: 80070002
+  ofs 6C: 80070002
+  ofs 6D: 80070002
+  ofs 6E: 80070002
+  ofs 6F: 80070002
+  ofs 70: 80070002
+  ofs 71: 80070002
+  ofs 72: 80070002
+  ofs 73: 00000000 "Non-US / ?"
+  ofs 74: 80070002
+  ofs 75: 80070002
+  ofs 76: 80070002
+  ofs 77: 80070002
+  ofs 78: 80070002
+  ofs 79: 80070002
+  ofs 7A: 80070002
+  ofs 7B: 80070002
+  ofs 7C: 80070002
+  ofs 7D: 80070002
+  ofs 7E: 00000000 "Non-US Numpad ."
+  ofs 7F: 80070002
+  ofs 80: 80070002
+  ofs 81: 80070002
+  ofs 82: 80070002
+  ofs 83: 80070002
+  ofs 84: 80070002
+  ofs 85: 80070002
+  ofs 86: 80070002
+  ofs 87: 80070002
+  ofs 88: 80070002
+  ofs 89: 80070002
+  ofs 8A: 80070002
+  ofs 8B: 80070002
+  ofs 8C: 80070002
+  ofs 8D: 80070002
+  ofs 8E: 80070002
+  ofs 8F: 80070002
+  ofs 90: 00000000 "Prev Track"
+  ofs 91: 80070002
+  ofs 92: 80070002
+  ofs 93: 80070002
+  ofs 94: 80070002
+  ofs 95: 80070002
+  ofs 96: 80070002
+  ofs 97: 80070002
+  ofs 98: 80070002
+  ofs 99: 00000000 "Next Track"
+  ofs 9A: 80070002
+  ofs 9B: 80070002
+  ofs 9C: 00000000 "Numpad Enter"
+  ofs 9D: 00000000 "Right Ctrl"
+  ofs 9E: 80070002
+  ofs 9F: 80070002
+  ofs A0: 00000000 "Mute"
+  ofs A1: 00000000 "Calculator"
+  ofs A2: 00000000 "Play/Pause"
+  ofs A3: 80070002
+  ofs A4: 00000000 "Media Stop"
+  ofs A5: 80070002
+  ofs A6: 80070002
+  ofs A7: 80070002
+  ofs A8: 80070002
+  ofs A9: 80070002
+  ofs AA: 80070002
+  ofs AB: 80070002
+  ofs AC: 80070002
+  ofs AD: 80070002
+  ofs AE: 00000000 "Volume -"
+  ofs AF: 80070002
+  ofs B0: 00000000 "Volume +"
+  ofs B1: 80070002
+  ofs B2: 00000000 "Web/Home"
+  ofs B3: 80070002
+  ofs B4: 80070002
+  ofs B5: 00000000 "Numpad /"
+  ofs B6: 80070002
+  ofs B7: 00000000 "SysRq"
+  ofs B8: 00000000 "Right Alt"
+  ofs B9: 80070002
+  ofs BA: 80070002
+  ofs BB: 80070002
+  ofs BC: 80070002
+  ofs BD: 80070002
+  ofs BE: 80070002
+  ofs BF: 80070002
+  ofs C0: 80070002
+  ofs C1: 80070002
+  ofs C2: 80070002
+  ofs C3: 80070002
+  ofs C4: 80070002
+  ofs C5: 00000000 "Pause"
+  ofs C6: 80070002
+  ofs C7: 00000000 "Home"
+  ofs C8: 00000000 "Up Arrow"
+  ofs C9: 00000000 "PgUp"
+  ofs CA: 80070002
+  ofs CB: 00000000 "Left Arrow"
+  ofs CC: 80070002
+  ofs CD: 00000000 "Right Arrow"
+  ofs CE: 80070002
+  ofs CF: 00000000 "End"
+  ofs D0: 00000000 "Down Arrow"
+  ofs D1: 00000000 "PgDn"
+  ofs D2: 00000000 "Insert"
+  ofs D3: 00000000 "Delete"
+  ofs D4: 80070002
+  ofs D5: 80070002
+  ofs D6: 80070002
+  ofs D7: 80070002
+  ofs D8: 80070002
+  ofs D9: 80070002
+  ofs DA: 80070002
+  ofs DB: 00000000 "Left Win"
+  ofs DC: 00000000 "Right Win"
+  ofs DD: 00000000 "AppMenu"
+  ofs DE: 00000000 "Power"
+  ofs DF: 00000000 "Sleep"
+  ofs E0: 80070002
+  ofs E1: 80070002
+  ofs E2: 80070002
+  ofs E3: 00000000 "Wake"
+  ofs E4: 80070002
+  ofs E5: 00000000 "Search"
+  ofs E6: 00000000 "Favorites"
+  ofs E7: 00000000 "Refresh"
+  ofs E8: 00000000 "Web Stop"
+  ofs E9: 00000000 "Forward"
+  ofs EA: 00000000 "Back"
+  ofs EB: 00000000 "My Computer"
+  ofs EC: 00000000 "Mail"
+  ofs ED: 00000000 "Media"
+  ofs EE: 80070002
+  ofs EF: 80070002
+  ofs F0: 80070002
+  ofs F1: 80070002
+  ofs F2: 80070002
+  ofs F3: 80070002
+  ofs F4: 80070002
+  ofs F5: 80070002
+  ofs F6: 80070002
+  ofs F7: 80070002
+  ofs F8: 80070002
+  ofs F9: 80070002
+  ofs FA: 80070002
+  ofs FB: 80070002
+  ofs FC: 80070002
+  ofs FD: 80070002
+  ofs FE: 80070002
+  ofs FF: 80070002
+DINPUT8.DLL loaded, DirectInput8Create found
+DirectInput8Create 00000000
+ CreateDevice 00000000
+  enum instance 1 type 00000104 ofs 1 "Esc"
+  enum instance 2 type 00000204 ofs 2 "1"
+  enum instance 3 type 00000304 ofs 3 "2"
+  enum instance 4 type 00000404 ofs 4 "3"
+  enum instance 5 type 00000504 ofs 5 "4"
+  enum instance 6 type 00000604 ofs 6 "5"
+  enum instance 7 type 00000704 ofs 7 "6"
+  enum instance 8 type 00000804 ofs 8 "7"
+  enum instance 9 type 00000904 ofs 9 "8"
+  enum instance 10 type 00000A04 ofs 10 "9"
+  enum instance 11 type 00000B04 ofs 11 "0"
+  enum instance 12 type 00000C04 ofs 12 "-"
+  enum instance 13 type 00000D04 ofs 13 "="
+  enum instance 14 type 00000E04 ofs 14 "Backspace"
+  enum instance 15 type 00000F04 ofs 15 "Tab"
+  enum instance 16 type 00001004 ofs 16 "Q"
+  enum instance 17 type 00001104 ofs 17 "W"
+  enum instance 18 type 00001204 ofs 18 "E"
+  enum instance 19 type 00001304 ofs 19 "R"
+  enum instance 20 type 00001404 ofs 20 "T"
+  enum instance 21 type 00001504 ofs 21 "Y"
+  enum instance 22 type 00001604 ofs 22 "U"
+  enum instance 23 type 00001704 ofs 23 "I"
+  enum instance 24 type 00001804 ofs 24 "O"
+  enum instance 25 type 00001904 ofs 25 "P"
+  enum instance 26 type 00001A04 ofs 26 "["
+  enum instance 27 type 00001B04 ofs 27 "]"
+  enum instance 28 type 00001C04 ofs 28 "Enter"
+  enum instance 29 type 00001D04 ofs 29 "Ctrl"
+  enum instance 30 type 00001E04 ofs 30 "A"
+  enum instance 31 type 00001F04 ofs 31 "S"
+  enum instance 32 type 00002004 ofs 32 "D"
+  enum instance 33 type 00002104 ofs 33 "F"
+  enum instance 34 type 00002204 ofs 34 "G"
+  enum instance 35 type 00002304 ofs 35 "H"
+  enum instance 36 type 00002404 ofs 36 "J"
+  enum instance 37 type 00002504 ofs 37 "K"
+  enum instance 38 type 00002604 ofs 38 "L"
+  enum instance 39 type 00002704 ofs 39 ";"
+  enum instance 40 type 00002804 ofs 40 "'"
+  enum instance 41 type 00002904 ofs 41 "`"
+  enum instance 42 type 00002A04 ofs 42 "Shift"
+  enum instance 43 type 00002B04 ofs 43 "\"
+  enum instance 44 type 00002C04 ofs 44 "Z"
+  enum instance 45 type 00002D04 ofs 45 "X"
+  enum instance 46 type 00002E04 ofs 46 "C"
+  enum instance 47 type 00002F04 ofs 47 "V"
+  enum instance 48 type 00003004 ofs 48 "B"
+  enum instance 49 type 00003104 ofs 49 "N"
+  enum instance 50 type 00003204 ofs 50 "M"
+  enum instance 51 type 00003304 ofs 51 ","
+  enum instance 52 type 00003404 ofs 52 "."
+  enum instance 53 type 00003504 ofs 53 "/"
+  enum instance 54 type 00003604 ofs 54 "Right Shift"
+  enum instance 55 type 00003704 ofs 55 "Num *"
+  enum instance 56 type 00003804 ofs 56 "Alt"
+  enum instance 57 type 00003904 ofs 57 "Space"
+  enum instance 58 type 00003A04 ofs 58 "Caps Lock"
+  enum instance 59 type 00003B04 ofs 59 "F1"
+  enum instance 60 type 00003C04 ofs 60 "F2"
+  enum instance 61 type 00003D04 ofs 61 "F3"
+  enum instance 62 type 00003E04 ofs 62 "F4"
+  enum instance 63 type 00003F04 ofs 63 "F5"
+  enum instance 64 type 00004004 ofs 64 "F6"
+  enum instance 65 type 00004104 ofs 65 "F7"
+  enum instance 66 type 00004204 ofs 66 "F8"
+  enum instance 67 type 00004304 ofs 67 "F9"
+  enum instance 68 type 00004404 ofs 68 "F10"
+  enum instance 69 type 00004504 ofs 69 "Num Lock"
+  enum instance 70 type 00004604 ofs 70 "Scroll Lock"
+  enum instance 71 type 00004704 ofs 71 "Num 7"
+  enum instance 72 type 00004804 ofs 72 "Num 8"
+  enum instance 73 type 00004904 ofs 73 "Num 9"
+  enum instance 74 type 00004A04 ofs 74 "Num -"
+  enum instance 75 type 00004B04 ofs 75 "Num 4"
+  enum instance 76 type 00004C04 ofs 76 "Num 5"
+  enum instance 77 type 00004D04 ofs 77 "Num 6"
+  enum instance 78 type 00004E04 ofs 78 "Num +"
+  enum instance 79 type 00004F04 ofs 79 "Num 1"
+  enum instance 80 type 00005004 ofs 80 "Num 2"
+  enum instance 81 type 00005104 ofs 81 "Num 3"
+  enum instance 82 type 00005204 ofs 82 "Num 0"
+  enum instance 83 type 00005304 ofs 83 "Num Del"
+  enum instance 86 type 00005604 ofs 86 "\"
+  enum instance 87 type 00005704 ofs 87 "F11"
+  enum instance 88 type 00005804 ofs 88 "F12"
+  enum instance 144 type 00009004 ofs 144 "Prev Track"
+  enum instance 153 type 00009904 ofs 153 "Next Track"
+  enum instance 156 type 00009C04 ofs 156 "Num Enter"
+  enum instance 157 type 00009D04 ofs 157 "Right Ctrl"
+  enum instance 160 type 0000A004 ofs 160 "Mute"
+  enum instance 161 type 0000A104 ofs 161 "Calculator"
+  enum instance 162 type 0000A204 ofs 162 "Play/Pause"
+  enum instance 164 type 0000A404 ofs 164 "Media Stop"
+  enum instance 174 type 0000AE04 ofs 174 "Volume -"
+  enum instance 176 type 0000B004 ofs 176 "Volume +"
+  enum instance 178 type 0000B204 ofs 178 "Web/Home"
+  enum instance 181 type 0000B504 ofs 181 "Num /"
+  enum instance 183 type 0000B704 ofs 183 "SysRq"
+  enum instance 184 type 0000B804 ofs 184 "Right Alt"
+  enum instance 197 type 0000C504 ofs 197 "Pause"
+  enum instance 199 type 0000C704 ofs 199 "Home"
+  enum instance 200 type 0000C804 ofs 200 "Up"
+  enum instance 201 type 0000C904 ofs 201 "Page Up"
+  enum instance 203 type 0000CB04 ofs 203 "Left"
+  enum instance 205 type 0000CD04 ofs 205 "Right"
+  enum instance 207 type 0000CF04 ofs 207 "End"
+  enum instance 208 type 0000D004 ofs 208 "Down"
+  enum instance 209 type 0000D104 ofs 209 "Page Down"
+  enum instance 210 type 0000D204 ofs 210 "Ins"
+  enum instance 211 type 0000D304 ofs 211 "Del"
+  enum instance 219 type 0000DB04 ofs 219 "Left Windows"
+  enum instance 220 type 0000DC04 ofs 220 "Right Windows"
+  enum instance 221 type 0000DD04 ofs 221 "Application"
+  enum instance 222 type 0000DE04 ofs 222 "Power"
+  enum instance 223 type 0000DF04 ofs 223 "Sleep"
+  enum instance 227 type 0000E304 ofs 227 "Wake"
+  enum instance 229 type 0000E504 ofs 229 "Search"
+  enum instance 230 type 0000E604 ofs 230 "Favorites"
+  enum instance 231 type 0000E704 ofs 231 "Refresh"
+  enum instance 232 type 0000E804 ofs 232 "Web Stop"
+  enum instance 233 type 0000E904 ofs 233 "Forward"
+  enum instance 234 type 0000EA04 ofs 234 "Back"
+  enum instance 235 type 0000EB04 ofs 235 "My Computer"
+  enum instance 236 type 0000EC04 ofs 236 "Mail"
+  enum instance 237 type 0000ED04 ofs 237 "Media"
+ EnumObjects 00000000, 126 objects
+ SetDataFormat 00000000
+  DIPROP_KEYNAME ofs 01: 00000000 "Esc"
+  DIPROP_KEYNAME ofs 48: 00000000 "Num 8"
+  DIPROP_KEYNAME ofs CB: 00000000 "Left"
+done

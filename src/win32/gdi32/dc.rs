@@ -27,6 +27,15 @@ pub const INFO: u32 = 3;
 /// A DC or information context of the printer (print.rs).
 pub const PRINTER: u32 = 4;
 
+/// On a memory or information DC, the bitmap is the device itself
+/// and its bits belong to the caller of Win16 CreateDC or CreateIC.
+/// The low word holds the module handle to release with this DC.
+pub(super) const PACKED_DIB: u32 = 0x4000_0000;
+
+pub(super) fn packed(dc: &Dc) -> bool {
+    matches!(dc.kind, MEMORY | INFO) && dc.flags & PACKED_DIB != 0
+}
+
 /// GetDCEx's flags, which a window DC keeps.
 pub const DCX_WINDOW: u32 = 0x0001;
 pub const DCX_CACHE: u32 = 0x0002;
@@ -158,6 +167,13 @@ impl Dc {
             if we == ve {
                 return v - wo + vo;
             }
+            if ve == 0 {
+                // An MM_ISOTROPIC fit can leave a viewport extent of 0:
+                // Windows 95 and 98 SE map every point to the viewport
+                // origin, less 1 with a negative window extent
+                // (fixtures/probe-desktop-size; the 1 is #4406's).
+                return if we < 0 { vo - 1 } else { vo };
+            }
             let f = (v as f64 - wo as f64) * ve as f64 / we as f64 + vo as f64;
             (f + 0.5).floor() as i32
         };
@@ -187,7 +203,12 @@ impl Dc {
                 return v - vo + wo;
             }
             if ve == 0 {
-                return wo;
+                // An MM_ISOTROPIC fit can leave a viewport extent of 0:
+                // Windows 95 and 98 SE then give the axis's end, 32767,
+                // or -32768 for a point on the negative side
+                // (fixtures/probe-desktop-size).
+                let side = (v as i64 - vo as i64) * we as i64;
+                return if side < 0 { -32768 } else { 32767 };
             }
             let f = (v as f64 - vo as f64) * we as f64 / ve as f64 + wo as f64;
             (f + 0.5).floor() as i32
@@ -335,6 +356,9 @@ pub fn visible(cpu: &mut Cpu, dc: &Dc) -> (Region, (i32, i32)) {
         INFO => (Region::new(), (0, 0)),
         _ => {
             let (w, h) = device_size(cpu, dc);
+            if (w <= 0 || h <= 0) && packed(dc) {
+                return (Region::new(), (0, 0));
+            }
             (Region::from_rect(Rect::new(0, 0, w, h)), (0, 0))
         }
     }
@@ -653,6 +677,11 @@ pub fn delete(cpu: &mut Cpu, hdc: u32, call: &str) -> u32 {
     if kind == PRINTER {
         super::print::dc_deleted(cpu, hdc);
     }
+    if packed(&dc) {
+        // Discard the private bitmap without freeing the caller's rows.
+        super::delete_object_now(cpu, dc.attrs.bitmap);
+        crate::win16::module::release(cpu, dc.flags as u16);
+    }
     release_objects(cpu, hdc);
     super::free(cpu, hdc);
     TRUE
@@ -734,6 +763,31 @@ pub fn get_device_caps(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if let Some(p) = dc.print.as_ref() {
         return Some(super::print::device_cap(p, args[1]));
     }
+    if packed(&dc) {
+        let bitmap = gdi(cpu).bitmap(dc.attrs.bitmap)?;
+        return Some(match args[1] {
+            // DIRDIB capabilities measured on Windows 98 SE.
+            // See more.c in fixtures/probe-win16-dib-driver.
+            0 => 0x300,
+            2 | 14 => 1,
+            4 => 240,
+            6 => 180,
+            8 => (*dc.attrs.bitmap_size)?.0 as u32,
+            10 => (*dc.attrs.bitmap_size)?.1 as u32,
+            BITSPIXEL => bitmap.bpp as u32,
+            16 => u32::MAX,
+            18 => 1280,
+            NUMCOLORS => 256,
+            26 => 48,
+            32 => 8,
+            34 => 8196,
+            RASTERCAPS => 9913,
+            40 | 42 => 36,
+            44 => 51,
+            88 | 90 => 96,
+            _ => 0,
+        });
+    }
     let bpp = device_depth(cpu);
     match args[1] {
         BITSPIXEL => return Some(bpp),
@@ -784,8 +838,10 @@ const DPI: u32 = 96;
 
 /// The display's capability `index` on a screen of `w` x `h`.
 fn screen_cap(index: u32, (w, h): (i32, i32)) -> u32 {
-    // Millimeters at DPI pixels an inch.
-    let mm = |pixels: i32| ((pixels as f64 * 25.4 / DPI as f64) + 0.5) as u32;
+    // Millimeters at DPI pixels an inch, rounded down: Windows 95 gives
+    // 211 by 158 at 800x600 and 270 by 203 at 1024x768
+    // (fixtures/probe-desktop-size).
+    let mm = |pixels: i32| (pixels.max(0) as u32 * 254) / (DPI * 10);
     match index {
         0 => 0x400,
         2 => 1,
@@ -1113,7 +1169,7 @@ pub fn select_object(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             return Some(select_clip(cpu, hdc, Some(region.clone()), RGN_COPY));
         }
         Kind::Bitmap { bitmap } => {
-            if dc.kind != MEMORY {
+            if dc.kind != MEMORY || packed(&dc) {
                 return Some(0);
             }
             // A bitmap goes into one DC at a time, except the stock 1x1
@@ -1286,6 +1342,17 @@ pub fn get_clip_box(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let Some(dc) = get(cpu, args[0]) else {
         return Some(ERROR);
     };
+    // DIRDIB reports a signed bottom even when no rows are drawable.
+    if dc.kind == MEMORY
+        && packed(&dc)
+        && dc.attrs.clip.is_none()
+        && let Some((w, h)) = *dc.attrs.bitmap_size
+        && w > 0
+        && h <= 0
+    {
+        Rect::new(0, 0, w, h).write(cpu, args[1]);
+        return Some(SIMPLEREGION);
+    }
     let (region, _) = effective_clip(cpu, &dc);
     let b = region.bounds();
     let (l, t) = dc.to_logical(b.left, b.top);
@@ -1570,31 +1637,28 @@ pub fn get_viewport_ext_ex(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     get_point(cpu, args[0], args[1], |a| a.viewport_ext)
 }
 
-/// MM_ISOTROPIC keeps a unit as long along x as along y on a screen of
-/// size `screen`: the viewport's extent shrinks along the axis where it
-/// is longer.
-fn fix_isotropic(a: &mut Attrs, screen: (i32, i32)) {
+/// MM_ISOTROPIC keeps a unit as long along x as along y: the viewport's
+/// extent shrinks along the axis where it is longer. A pixel is as wide
+/// as it is tall (LOGPIXELSX and LOGPIXELSY), whatever the screen's size
+/// in millimeters: Windows 95 and 98 SE make a 1000 by 1000 window on an
+/// 800 by 600 viewport 600 by 600 at 640x480, 800x600 and 1024x768 alike
+/// (fixtures/probe-desktop-size).
+fn fix_isotropic(a: &mut Attrs) {
     if a.map_mode != MM_ISOTROPIC || a.window_ext.0 == 0 || a.window_ext.1 == 0 {
         return;
     }
-    let hs = screen_cap(4, screen) as f64;
-    let vs = screen_cap(6, screen) as f64;
-    let hr = screen_cap(8, screen) as f64;
-    let vr = screen_cap(10, screen) as f64;
-    let xdim = (a.viewport_ext.0 as f64 * hs / (hr * a.window_ext.0 as f64)).abs();
-    let ydim = (a.viewport_ext.1 as f64 * vs / (vr * a.window_ext.1 as f64)).abs();
-    if xdim > ydim {
-        let min = if a.viewport_ext.0 >= 0 { 1 } else { -1 };
-        a.viewport_ext.0 = (a.viewport_ext.0 as f64 * ydim / xdim + 0.5).floor() as i32;
-        if a.viewport_ext.0 == 0 {
-            a.viewport_ext.0 = min;
-        }
+    let (wx, wy) = ((a.window_ext.0 as i64).abs(), (a.window_ext.1 as i64).abs());
+    let (vx, vy) = (a.viewport_ext.0 as i64, a.viewport_ext.1 as i64);
+    // The longer axis takes the other's units: |vy| * |wx| / |wy| along
+    // x, keeping its sign. Rounded half away from zero, in integers so a
+    // tie stays one (7.5 for a 14 by 5 viewport on a 3 by 2 window), and
+    // nothing keeps it from 0: a 1 by 1000 viewport on a 3 by 1 window is
+    // 1 by 0, -100 by 5 on 1 by 2 -3 by 5.
+    let fit = |sign: i64, n: i64, d: i64| (sign.signum() * ((2 * n + d) / (2 * d))) as i32;
+    if vx.abs() * wy > vy.abs() * wx {
+        a.viewport_ext.0 = fit(vx, vy.abs() * wx, wy);
     } else {
-        let min = if a.viewport_ext.1 >= 0 { 1 } else { -1 };
-        a.viewport_ext.1 = (a.viewport_ext.1 as f64 * xdim / ydim + 0.5).floor() as i32;
-        if a.viewport_ext.1 == 0 {
-            a.viewport_ext.1 = min;
-        }
+        a.viewport_ext.1 = fit(vy, vx.abs() * wy, wx);
     }
 }
 
@@ -1618,14 +1682,20 @@ fn set_extent(cpu: &mut Cpu, args: &[u32], window: bool) -> Option<u32> {
     if x == 0 || y == 0 {
         return Some(FALSE);
     }
-    let screen = crate::win32::user32::sysparams::screen_size(cpu);
+    // The window's own extent again changes nothing, with no new
+    // MM_ISOTROPIC fit: on a 3 by 1 window with a 1 by 0 viewport,
+    // SetWindowExtEx(3, 1) leaves 1 by 0 where (3, 2) fits it to 0 by 0
+    // (fixtures/probe-desktop-size).
+    if window && old == (x, y) {
+        return Some(TRUE);
+    }
     with(cpu, args[0], |d| {
         if window {
             d.attrs.window_ext = (x, y);
         } else {
             d.attrs.viewport_ext = (x, y);
         }
-        fix_isotropic(&mut d.attrs, screen);
+        fix_isotropic(&mut d.attrs);
     });
     Some(TRUE)
 }
@@ -1658,21 +1728,25 @@ fn scale_extent(cpu: &mut Cpu, args: &[u32], window: bool) -> Option<u32> {
     if xd == 0 || yd == 0 {
         return Some(FALSE);
     }
-    let new = (
-        (old.0 as i64 * xn as i64 / xd as i64) as i32,
-        (old.1 as i64 * yn as i64 / yd as i64) as i32,
-    );
+    // Rounded half away from zero, as MulDiv does; a result of 0 leaves
+    // the extents as they were and succeeds (Windows 95 and 98 SE,
+    // fixtures/probe-desktop-size).
+    let scale = |v: i32, n: i32, d: i32| {
+        let (p, d) = (v as i64 * n as i64, d as i64);
+        let half = if (p < 0) != (d < 0) { -d / 2 } else { d / 2 };
+        ((p + half) / d) as i32
+    };
+    let new = (scale(old.0, xn, xd), scale(old.1, yn, yd));
     if new.0 == 0 || new.1 == 0 {
-        return Some(FALSE);
+        return Some(TRUE);
     }
-    let screen = crate::win32::user32::sysparams::screen_size(cpu);
     with(cpu, args[0], |d| {
         if window {
             d.attrs.window_ext = new;
         } else {
             d.attrs.viewport_ext = new;
         }
-        fix_isotropic(&mut d.attrs, screen);
+        fix_isotropic(&mut d.attrs);
     });
     Some(TRUE)
 }
@@ -1700,9 +1774,6 @@ fn convert_points(cpu: &mut Cpu, args: &[u32], to_device: bool) -> Option<u32> {
         let (x, y) = if to_device {
             dc.to_device(x, y)
         } else {
-            if dc.attrs.viewport_ext.0 == 0 || dc.attrs.viewport_ext.1 == 0 {
-                return Some(FALSE);
-            }
             dc.to_logical(x, y)
         };
         write_words(cpu, at + 8 * i, &[x as u32, y as u32]);
@@ -1769,3 +1840,227 @@ crate::state_fields!(Dc {
     path_state,
     print
 });
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const AT: u32 = 0x0008_0000;
+
+    fn screen() -> (Box<Cpu>, u32) {
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        crate::win32::user32::paint::ensure_desktop(&mut cpu);
+        let dc = crate::win32::user32::paint::get_dc(&mut cpu, &[0]).unwrap();
+        (cpu, dc)
+    }
+
+    /// The window's extent and the viewport's.
+    fn extents(cpu: &mut Cpu, dc: u32) -> ((i32, i32), (i32, i32)) {
+        get_window_ext_ex(cpu, &[dc, AT]);
+        get_viewport_ext_ex(cpu, &[dc, AT + 8]);
+        let w: Vec<i32> = read_words(cpu, AT, 4)
+            .into_iter()
+            .map(|v| v as i32)
+            .collect();
+        ((w[0], w[1]), (w[2], w[3]))
+    }
+
+    /// LPtoDP or DPtoLP of `points`: what it returns and the points.
+    fn map(
+        cpu: &mut Cpu,
+        dc: u32,
+        points: &[(i32, i32)],
+        to_device: bool,
+    ) -> (u32, Vec<(i32, i32)>) {
+        for (i, &(x, y)) in points.iter().enumerate() {
+            write_words(cpu, AT + 8 * i as u32, &[x as u32, y as u32]);
+        }
+        let args = [dc, AT, points.len() as u32];
+        let ok = if to_device {
+            lp_to_dp(cpu, &args)
+        } else {
+            dp_to_lp(cpu, &args)
+        }
+        .unwrap();
+        let w = read_words(cpu, AT, 2 * points.len());
+        (
+            ok,
+            w.chunks(2).map(|p| (p[0] as i32, p[1] as i32)).collect(),
+        )
+    }
+
+    /// Windows 95 and 98 SE refit an MM_ISOTROPIC viewport whenever the
+    /// window's extent changes, shrinking it only, but not for the extent
+    /// the window already has; a fit to 0 sticks, and DPtoLP still
+    /// succeeds on it, giving the axis's end (fixtures/probe-desktop-size).
+    #[test]
+    fn an_isotropic_viewport_refits_as_windows_does() {
+        let (mut cpu, dc) = screen();
+        let n = |v: i32| v as u32;
+        set_map_mode(&mut cpu, &[dc, MM_ISOTROPIC]);
+        assert_eq!(extents(&mut cpu, dc), ((254, -254), (96, 96)));
+        set_viewport_ext_ex(&mut cpu, &[dc, 800, 600, 0]);
+        assert_eq!(extents(&mut cpu, dc), ((254, -254), (600, 600)));
+        for (window, viewport) in [
+            ((1000, 1000), (600, 600)),
+            ((1000, 500), (600, 300)),
+            ((1000, 1000), (300, 300)),
+        ] {
+            set_window_ext_ex(&mut cpu, &[dc, n(window.0), n(window.1), 0]);
+            assert_eq!(extents(&mut cpu, dc), (window, viewport));
+        }
+        for (args, window, viewport) in [
+            ([3, 2, 1, 1], (1000, 1000), (300, 300)),
+            ([1, 1, 1, 2], (1000, 1000), (150, 150)),
+        ] {
+            assert_eq!(
+                scale_viewport_ext_ex(&mut cpu, &[dc, args[0], args[1], args[2], args[3], 0]),
+                Some(TRUE)
+            );
+            assert_eq!(extents(&mut cpu, dc), (window, viewport));
+        }
+        scale_window_ext_ex(&mut cpu, &[dc, 1, 1, 1, 3, 0]);
+        assert_eq!(extents(&mut cpu, dc), ((1000, 333), (150, 50)));
+        set_window_ext_ex(&mut cpu, &[dc, 1000, 1000, 0]);
+        assert_eq!(extents(&mut cpu, dc), ((1000, 1000), (50, 50)));
+        scale_window_ext_ex(&mut cpu, &[dc, 2, 3, 1, 1, 0]);
+        assert_eq!(extents(&mut cpu, dc), ((667, 1000), (33, 50)));
+
+        set_map_mode(&mut cpu, &[dc, MM_TEXT]);
+        set_map_mode(&mut cpu, &[dc, MM_ISOTROPIC]);
+        set_window_ext_ex(&mut cpu, &[dc, 3, 1, 0]);
+        set_viewport_ext_ex(&mut cpu, &[dc, 1, 1000, 0]);
+        assert_eq!(extents(&mut cpu, dc), ((3, 1), (1, 0)));
+        assert_eq!(
+            map(&mut cpu, dc, &[(3, 1), (-6, 7)], true),
+            (TRUE, vec![(1, 0), (-2, 0)])
+        );
+        assert_eq!(
+            map(&mut cpu, dc, &[(3, 1), (-6, 7)], false),
+            (TRUE, vec![(9, 32767), (-18, 32767)])
+        );
+        assert_eq!(
+            map(&mut cpu, dc, &[(-3, -1), (0, 0)], false),
+            (TRUE, vec![(-9, -32768), (0, 32767)])
+        );
+        set_window_ext_ex(&mut cpu, &[dc, 3, 1, 0]);
+        assert_eq!(extents(&mut cpu, dc), ((3, 1), (1, 0)));
+        set_window_ext_ex(&mut cpu, &[dc, 3, 2, 0]);
+        assert_eq!(extents(&mut cpu, dc), ((3, 2), (0, 0)));
+
+        set_window_ext_ex(&mut cpu, &[dc, 1, 3, 0]);
+        set_viewport_ext_ex(&mut cpu, &[dc, 1000, 1, 0]);
+        assert_eq!(extents(&mut cpu, dc), ((1, 3), (0, 1)));
+        assert_eq!(
+            map(&mut cpu, dc, &[(5, 5), (-5, -5)], false),
+            (TRUE, vec![(32767, 15), (-32768, -15)])
+        );
+
+        // The 0 axis with origins and a window extent of -1.
+        set_map_mode(&mut cpu, &[dc, MM_TEXT]);
+        set_map_mode(&mut cpu, &[dc, MM_ISOTROPIC]);
+        set_window_ext_ex(&mut cpu, &[dc, 3, n(-1), 0]);
+        set_viewport_ext_ex(&mut cpu, &[dc, 1, 1000, 0]);
+        set_window_org_ex(&mut cpu, &[dc, 10, 20, 0]);
+        set_viewport_org_ex(&mut cpu, &[dc, 4, 5, 0]);
+        assert_eq!(
+            map(&mut cpu, dc, &[(9, 9), (1, 1)], false),
+            (TRUE, vec![(25, -32768), (1, 32767)])
+        );
+        assert_eq!(
+            map(&mut cpu, dc, &[(4, 5), (9, 9)], true),
+            (TRUE, vec![(2, 4), (4, 4)])
+        );
+        set_window_ext_ex(&mut cpu, &[dc, 3, 1, 0]);
+        set_viewport_ext_ex(&mut cpu, &[dc, 1, 1000, 0]);
+        assert_eq!(map(&mut cpu, dc, &[(4, 5), (9, 9)], true).1[1], (4, 5));
+    }
+
+    /// ScaleWindowExtEx and ScaleViewportExtEx round half away from zero,
+    /// and leave the extents alone where one comes to 0, succeeding
+    /// (Windows 95 and 98 SE, fixtures/probe-desktop-size).
+    #[test]
+    fn scaled_extents_round_half_away_from_zero() {
+        let (mut cpu, dc) = screen();
+        let n = |v: i32| v as u32;
+        set_map_mode(&mut cpu, &[dc, MM_ANISOTROPIC]);
+        assert_eq!(extents(&mut cpu, dc), ((1, 1), (1, 1)));
+        set_window_ext_ex(&mut cpu, &[dc, 5, n(-5), 0]);
+        set_viewport_ext_ex(&mut cpu, &[dc, 7, n(-7), 0]);
+        for (window, args, after) in [
+            (true, [1, 2, 1, 2], ((3, -3), (7, -7))),
+            (false, [2, 3, 2, 3], ((3, -3), (5, -5))),
+            (true, [1, -2, -1, 2], ((-2, 2), (5, -5))),
+            (false, [1, 100, 1, 100], ((-2, 2), (5, -5))),
+        ] {
+            let args = [dc, n(args[0]), n(args[1]), n(args[2]), n(args[3]), 0];
+            let ok = if window {
+                scale_window_ext_ex(&mut cpu, &args)
+            } else {
+                scale_viewport_ext_ex(&mut cpu, &args)
+            };
+            assert_eq!(ok, Some(TRUE), "{args:?}");
+            assert_eq!(extents(&mut cpu, dc), after, "{args:?}");
+        }
+    }
+
+    /// MM_ISOTROPIC as Windows 95 and 98 SE fit a viewport to a window,
+    /// at every screen size (fixtures/probe-desktop-size): the window's
+    /// extent, the viewport's set, the viewport's read back.
+    #[test]
+    fn an_isotropic_viewport_shrinks_to_square_pixels() {
+        for (window, viewport, fitted) in [
+            ((1000, 1000), (800, 600), (600, 600)),
+            ((1000, 1000), (600, 800), (600, 600)),
+            ((1000, 1000), (1000, 1000), (1000, 1000)),
+            ((100, 100), (-640, 480), (-480, 480)),
+            ((1000, 500), (300, 300), (300, 150)),
+            ((1, 2), (100, 5), (3, 5)),
+            ((1, 2), (-100, 5), (-3, 5)),
+            ((2, 1), (5, 100), (5, 3)),
+            ((3, 1), (1, 1000), (1, 0)),
+            ((3, 2), (14, 5), (8, 5)),
+            ((5, 10), (2, 3), (2, 3)),
+            ((5, 2), (11, 3), (8, 3)),
+            ((320, 200), (4, 81), (4, 3)),
+            ((1000, 1000), (300, -200), (200, -200)),
+            ((1000, -1000), (800, 600), (600, 600)),
+            ((-1000, 1000), (600, 800), (600, 600)),
+            ((1, -2), (100, -5), (3, -5)),
+            ((3, 2), (-14, -5), (-8, -5)),
+        ] {
+            let mut a = Attrs {
+                map_mode: MM_ISOTROPIC,
+                window_ext: window,
+                viewport_ext: viewport,
+                ..Default::default()
+            };
+            fix_isotropic(&mut a);
+            assert_eq!(a.viewport_ext, fitted, "{window:?} {viewport:?}");
+        }
+    }
+
+    /// HORZSIZE and VERTSIZE as Windows 95 gives them at each desktop
+    /// size and in DirectDraw's 320x240, 640x400 and 320x200
+    /// (fixtures/probe-desktop-size): millimeters at 96 pixels an inch,
+    /// rounded down.
+    #[test]
+    fn the_screen_s_size_in_millimeters_is_rounded_down() {
+        for (screen, mm) in [
+            ((640, 480), (169, 127)),
+            ((800, 600), (211, 158)),
+            ((1024, 768), (270, 203)),
+            ((1152, 864), (304, 228)),
+            ((1280, 1024), (338, 270)),
+            ((320, 240), (84, 63)),
+            ((640, 400), (169, 105)),
+            ((320, 200), (84, 52)),
+        ] {
+            assert_eq!(
+                (screen_cap(4, screen), screen_cap(6, screen)),
+                mm,
+                "{screen:?}"
+            );
+        }
+    }
+}

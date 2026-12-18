@@ -4,7 +4,9 @@
 //! rate cap does while a program shows its frames through it. And the
 //! performance overlay: the two numbers and small graphs of them at the
 //! bottom right of the picture while the window is closed
-//! (Ctrl+Shift+F12), and a line of what the cap does under them.
+//! (Ctrl+Shift+F12), and a line of what the cap does under them. And the
+//! sound overlay at the bottom left (Ctrl+Shift+A): the gaps and skips in
+//! the host's sound and its queue.
 
 use super::draw::{self, BigFont, Grid, Layout, Rgb};
 use super::{ConfigUi, Plot};
@@ -124,17 +126,148 @@ fn draw_overlay(frame: &mut Frame, view: &StatsView) {
     }
 }
 
+/// How long ago an event was, short: "now", "12s", "5m", "2h".
+fn ago(seconds: f32) -> String {
+    match seconds {
+        s if s < 1.0 => "now".to_string(),
+        s if s < 60.0 => format!("{:.0}s", s.floor()),
+        s if s < 3600.0 => format!("{:.0}m", (s / 60.0).floor()),
+        s => format!("{:.0}h", (s / 3600.0).floor()),
+    }
+}
+
+/// The colour of a count of gaps or skips: green while there are none,
+/// red for ten seconds after the latest, yellow for the minute after
+/// that, then the text's.
+fn event_color(count: u64, since: Option<f32>) -> Rgb {
+    match since {
+        _ if count == 0 => draw::GOOD,
+        Some(s) if s < 10.0 => draw::ERROR,
+        Some(s) if s < 70.0 => draw::KEY,
+        _ => draw::TEXT,
+    }
+}
+
+/// The sound overlay's lines: label, value and its colour. `short` has
+/// shorter labels and leaves "ago" out, for a narrow picture.
+fn sound_lines(view: &crate::audio::SoundView, short: bool) -> Vec<(&'static str, String, Rgb)> {
+    let count = |n: u64, since: Option<f32>| match since {
+        Some(s) if n > 0 && short => format!("{} ({})", n, ago(s)),
+        Some(s) if n > 0 => format!("{} ({} ago)", n, ago(s)),
+        _ => n.to_string(),
+    };
+    let label = |long: &'static str, brief: &'static str| if short { brief } else { long };
+    vec![
+        (
+            label("Sound", "Out"),
+            view.driver.clone().unwrap_or_else(|| "no device".into()),
+            draw::TEXT,
+        ),
+        (
+            "Gaps",
+            count(view.underruns, view.since_underrun),
+            event_color(view.underruns, view.since_underrun),
+        ),
+        (label("Empty checks", "Empty"), view.dry_checks.to_string(), draw::TEXT),
+        ("Skips", count(view.drops, view.since_drop), event_color(view.drops, view.since_drop)),
+        (label("Dropped", "Lost"), format!("{} ms", view.dropped_ms), draw::TEXT),
+        ("Queue", format!("{:.0}/{:.0} ms", view.queued_ms, view.target_ms), draw::TEXT),
+    ]
+}
+
+/// The columns a panel of `lines` takes: a margin, the widest label, a
+/// gap, the widest value and a margin.
+fn sound_cols(lines: &[(&'static str, String, Rgb)]) -> usize {
+    let label = lines.iter().map(|l| l.0.len()).max().unwrap_or(0);
+    let value = lines.iter().map(|l| l.1.chars().count()).max().unwrap_or(0);
+    label + value + 3
+}
+
+/// Draw the sound overlay at the bottom left of `frame`: how often the
+/// host's sound device ran dry (a gap in the sound each time) and how
+/// often sound came too late after a slow frame and was dropped (a skip),
+/// with how long ago the latest was, and the queue, on a panel like the
+/// performance overlay's at the other corner. It keeps to the left half,
+/// as the performance overlay keeps to the right half on a picture 320
+/// pixels wide or more: where the long labels don't fit, it takes the
+/// short ones, and cuts a value that is still too long.
+fn draw_sound_overlay(frame: &mut Frame, view: &crate::audio::SoundView) {
+    let (width, height) = (frame.width as usize, frame.height as usize);
+    let cell_h = if height >= 300 { 16 } else { 8 };
+    let most = (width / 2).saturating_sub(16) / 8;
+    let long = sound_lines(view, false);
+    let lines = if sound_cols(&long) <= most {
+        long
+    } else {
+        sound_lines(view, true)
+    };
+    let label_w = lines.iter().map(|l| l.0.len()).max().unwrap_or(0);
+    let (cols, rows) = (sound_cols(&lines).min(most), lines.len());
+    // Room for a few characters of each value at least.
+    if most < label_w + 3 + 4 || (rows + 1) * cell_h > height {
+        return;
+    }
+    let room = cols - label_w - 3;
+    let layout = Layout { x: 8, y: height - rows * cell_h - cell_h / 2, cell_h, cols, rows };
+    let mut grid = Grid::new(cols, rows);
+    for (row, (label, value, color)) in lines.iter().enumerate() {
+        let value: String = value.chars().take(room).collect();
+        grid.text(1, row, label, draw::TEXT);
+        grid.text(cols - 1 - value.chars().count(), row, &value, *color);
+    }
+    draw::render_blended(&grid, &layout, frame, draw::PANEL_ALPHA / 2);
+}
+
 impl ConfigUi {
+    /// Show or hide the sound overlay. Returns whether it shows.
+    pub fn toggle_sound_overlay(&mut self) -> bool {
+        self.sound_overlay = !self.sound_overlay;
+        self.sound_overlay
+    }
+
+    /// Whether the sound overlay is on: it shows while the window is
+    /// closed, and needs `set_sound_view` every frame.
+    pub fn sound_overlay_shown(&self) -> bool {
+        self.sound_overlay
+    }
+
+    /// What the sound overlay shows, for the frontend to hand over every
+    /// frame while it shows (`sound_overlay_shown`).
+    pub fn set_sound_view(&mut self, view: crate::audio::SoundView) {
+        self.sound_view = Some(view);
+    }
+
+    /// sound_overlay's key (Ctrl+Shift+A): show or hide the sound
+    /// overlay. Returns what to tell the user over the picture while the
+    /// window is closed; open, its status line says it.
+    pub fn sound_overlay_key(&mut self) -> Option<String> {
+        let on = self.toggle_sound_overlay();
+        if self.open {
+            self.info(if on {
+                "The sound overlay shows while this window is closed"
+            } else {
+                "The sound overlay is off"
+            });
+            return None;
+        }
+        Some(match self.hotkey(crate::hotkeys::Action::SoundOverlay) {
+            _ if !on => "Sound overlay off".to_string(),
+            Some(key) => format!("Sound overlay on ({} hides it)", key),
+            None => "Sound overlay on".to_string(),
+        })
+    }
+
     /// Show or hide the performance overlay. Returns whether it shows.
     pub fn toggle_overlay(&mut self) -> bool {
         self.overlay = !self.overlay;
         self.overlay
     }
 
-    /// Whether the performance overlay is on: it shows while the window
-    /// is closed, and needs the stats every frame (`set_stats`).
+    /// Whether the performance overlay or the sound overlay is on: they
+    /// show over the picture while the window is closed, and the
+    /// performance overlay needs the stats every frame (`set_stats`).
     pub fn overlay_shown(&self) -> bool {
-        self.overlay
+        self.overlay || self.sound_overlay
     }
 
     /// performance_overlay's key (Ctrl+Shift+F12), or its hint on the
@@ -158,14 +291,20 @@ impl ConfigUi {
         })
     }
 
-    /// Draw the performance overlay over `frame`, if it is on and the
-    /// window closed.
+    /// Draw the performance overlay and the sound overlay over `frame`,
+    /// those that are on, if the window is closed.
     pub fn draw_overlay(&self, frame: &mut Frame) {
         if self.overlay
             && !self.open
             && let Some(view) = &self.stats
         {
             draw::zoomed(frame, self.zoom, |frame| draw_overlay(frame, view));
+        }
+        if self.sound_overlay
+            && !self.open
+            && let Some(view) = &self.sound_view
+        {
+            draw::zoomed(frame, self.zoom, |frame| draw_sound_overlay(frame, view));
         }
     }
 
@@ -447,5 +586,75 @@ mod tests {
         assert_eq!(fps_scale(&view), 150.0);
         assert_eq!(size(4096), "4 KB");
         assert_eq!(size(3 << 20), "3.0 MB");
+    }
+
+    /// The sound overlay draws at the bottom left, clear of the
+    /// performance overlay's corner, with each line's value on it.
+    #[test]
+    fn the_sound_overlay_shows_its_counts_at_the_bottom_left() {
+        let view = crate::audio::SoundView {
+            driver: Some("wasapi".into()),
+            underruns: 3,
+            dry_checks: 7,
+            drops: 2,
+            dropped_ms: 120,
+            queued_ms: 38.4,
+            target_ms: 40.0,
+            since_underrun: Some(45.0),
+            since_drop: Some(4.2),
+        };
+        let lines = sound_lines(&view, false);
+        let values: Vec<&str> = lines.iter().map(|l| l.1.as_str()).collect();
+        assert_eq!(values, ["wasapi", "3 (45s ago)", "7", "2 (4s ago)", "120 ms", "38/40 ms"]);
+        assert_eq!(lines[3].2, draw::ERROR, "a skip seconds ago shows red");
+        assert_eq!(lines[1].2, draw::KEY, "a gap 45 s ago shows yellow");
+        assert_eq!(ago(0.4), "now");
+        assert_eq!(ago(7300.0), "2h");
+
+        let mut frame = Frame::new(640, 480);
+        draw_sound_overlay(&mut frame, &view);
+        let touched = |x: usize, y: usize| frame.rgba[(y * 640 + x) * 4..][..3] != [0, 0, 0];
+        let drawn: Vec<(usize, usize)> = (0..480)
+            .flat_map(|y| (0..640).map(move |x| (x, y)))
+            .filter(|&(x, y)| touched(x, y))
+            .collect();
+        assert!(!drawn.is_empty());
+        assert!(drawn.iter().all(|&(x, y)| x < 320 && y >= 240), "only the bottom left");
+    }
+
+    /// On a picture 320 pixels wide, where the performance overlay takes
+    /// the right half, the sound overlay's long labels would run into it:
+    /// the short ones keep it to the left half.
+    #[test]
+    fn the_sound_overlay_keeps_clear_of_the_performance_overlay_when_narrow() {
+        let view = crate::audio::SoundView {
+            driver: Some("wasapi".into()),
+            underruns: 3,
+            dry_checks: 7,
+            drops: 2,
+            dropped_ms: 120,
+            queued_ms: 38.4,
+            target_ms: 40.0,
+            since_underrun: Some(45.0),
+            since_drop: Some(4.2),
+        };
+        let lines = sound_lines(&view, true);
+        let values: Vec<&str> = lines.iter().map(|l| l.1.as_str()).collect();
+        assert_eq!(values, ["wasapi", "3 (45s)", "7", "2 (4s)", "120 ms", "38/40 ms"]);
+
+        let mut ui = ConfigUi::new();
+        ui.toggle_overlay();
+        ui.set_stats(StatsView::default());
+        ui.set_sound_view(view);
+        let mut alone = Frame::new(320, 200);
+        ui.draw_overlay(&mut alone);
+        ui.toggle_sound_overlay();
+        let mut both = Frame::new(320, 200);
+        ui.draw_overlay(&mut both);
+        let sound: Vec<usize> = (0..320 * 200)
+            .filter(|&i| both.rgba[i * 4..][..4] != alone.rgba[i * 4..][..4])
+            .collect();
+        assert!(!sound.is_empty());
+        assert!(sound.iter().all(|&i| i % 320 < 160), "only the left half");
     }
 }

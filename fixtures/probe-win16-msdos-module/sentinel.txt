@@ -1,0 +1,11 @@
+MSDOS=0001 numeric=0000 KERNEL=013F KRNL386.EXE=013F
+proc_name=0 proc_ordinal=0
+nodata=2527 after=2527 usage_before=1 usage_after=1
+exe_ptr=0000 exp_ver=0000 heap=00000000 own_heap=DD0FDCCE
+filename size=0 len=0 bytes=61 62 63 64 65 66 67 00
+module size=0 len=0 bytes=61 62 63 64 65 66 67 00
+filename size=1 len=0 bytes=00 62 63 64 65 66 67 00
+module size=1 len=0 bytes=00 62 63 64 65 66 67 00
+filename size=8 len=0 bytes=00 62 63 64 65 66 67 00
+module size=8 len=0 bytes=00 62 63 64 65 66 67 00
+done

@@ -1,0 +1,295 @@
+DirectDrawCreate 00000000
+device Ramp Emulation
+device RGB Emulation
+device Direct3D HAL
+EnumDevices 00000000
+Each line has the 5-6-5 colour drawn over blue (001F) by a quad
+whose vertices are green (07E0) where they have a colour. The
+ambient light is grey (808080) and there are no lights: a lit
+vertex takes the material's ambient colour times the grey, dark
+red for the material made here, and an unlit vertex without a
+colour is white.
+- RGB Emulation through IDirect3DDevice1
+  made 00000000
+  AMBIENT grey: 00000000
+  the device's first draw, without a normal
+    D3DLVERTEX, TRANSFORM: 07E0, draw 00000000
+  no material set yet
+  MATERIAL set to 00000000: 00000000, reads DEADBEEF
+    D3DVERTEX, TRANSFORMLIGHT: 0000, draw 00000000
+  a red material: handle 00000004, 00000000
+  MATERIAL set to 00000004: 00000000, reads DEADBEEF
+    D3DVERTEX, TRANSFORMLIGHT: 8000, draw 00000000
+  back to no material
+  MATERIAL set to 00000000: 00000000, reads DEADBEEF
+    D3DVERTEX, TRANSFORMLIGHT: 0000, draw 00000000
+- RGB Emulation through IDirect3DDevice2
+  made 00000000
+  AMBIENT grey: 00000000
+  the device's first draw, without a normal
+    D3DVT_LVERTEX: 07E0, draw 00000000
+  a new device's MATERIAL: 00000000
+  no material set yet
+  MATERIAL set to 00000000: 00000000, reads 00000000
+    D3DVT_VERTEX: 0000, draw 00000000
+    D3DVT_VERTEX, DONOTLIGHT: FFFF, draw 00000000
+    DrawIndexedPrimitive D3DVT_VERTEX: 0000, draw 00000000
+    DrawIndexedPrimitive D3DVT_VERTEX, DONOTLIGHT: FFFF, draw 00000000
+    Begin D3DVT_VERTEX: 0000, draw 00000000
+    Begin D3DVT_VERTEX, DONOTLIGHT: FFFF, draw 00000000
+    D3DVT_LVERTEX: 07E0, draw 00000000
+  a red material: handle 00000001, 00000000
+  MATERIAL set to 00000001: 00000000, reads 00000001
+    D3DVT_VERTEX: 8000, draw 00000000
+    D3DVT_VERTEX, DONOTLIGHT: FFFF, draw 00000000
+    DrawIndexedPrimitive D3DVT_VERTEX: 8000, draw 00000000
+    DrawIndexedPrimitive D3DVT_VERTEX, DONOTLIGHT: FFFF, draw 00000000
+    Begin D3DVT_VERTEX: 8000, draw 00000000
+    Begin D3DVT_VERTEX, DONOTLIGHT: FFFF, draw 00000000
+    D3DVT_LVERTEX: 07E0, draw 00000000
+  back to no material
+  MATERIAL set to 00000000: 00000000, reads 00000000
+    D3DVT_VERTEX: 0000, draw 00000000
+    D3DVT_VERTEX, DONOTLIGHT: FFFF, draw 00000000
+    DrawIndexedPrimitive D3DVT_VERTEX: 0000, draw 00000000
+    DrawIndexedPrimitive D3DVT_VERTEX, DONOTLIGHT: FFFF, draw 00000000
+    Begin D3DVT_VERTEX: 0000, draw 00000000
+    Begin D3DVT_VERTEX, DONOTLIGHT: FFFF, draw 00000000
+    D3DVT_LVERTEX: 07E0, draw 00000000
+- RGB Emulation through IDirect3DDevice3
+  made 00000000
+  AMBIENT grey: 00000000
+  the device's first draw, without a normal
+    D3DFVF_LVERTEX: 07E0, draw 00000000
+  a new device's MATERIAL: 00000000
+  no material set yet
+  MATERIAL set to 00000000: 00000000, reads 00000000
+    XYZ|NORMAL|DIFFUSE: 0000, draw 00000000
+    XYZ|NORMAL|DIFFUSE, DONOTLIGHT: 0000, draw 00000000
+    DrawIndexedPrimitive XYZ|NORMAL|DIFFUSE: 0000, draw 00000000
+    DrawIndexedPrimitive XYZ|NORMAL|DIFFUSE, DONOTLIGHT: 0000, draw 00000000
+    Begin XYZ|NORMAL|DIFFUSE: 0000, draw 00000000
+    Begin XYZ|NORMAL|DIFFUSE, DONOTLIGHT: 0000, draw 00000000
+    DrawPrimitiveVB XYZ|NORMAL|DIFFUSE: 0000, draw 00000000
+    DrawPrimitiveVB XYZ|NORMAL|DIFFUSE, DONOTLIGHT: 0000, draw 00000000
+    XYZ|NORMAL|DIFFUSE|SPECULAR (red), SPECULARENABLE: 0000, draw 00000000
+    XYZ|DIFFUSE: 07E0, draw 00000000
+    XYZ|NORMAL|RESERVED1|DIFFUSE|TEX2: 0000, draw 00000000
+    ProcessVertices XYZ|NORMAL|DIFFUSE, LIGHT: diffuse FF000000, specular FF000000, 00000000
+    ProcessVertices XYZ|NORMAL|DIFFUSE, LIGHT, DONOTCOPYDATA: diffuse FF000000, specular FF000000, 00000000
+    ProcessVertices XYZ|NORMAL, LIGHT: diffuse 00000000, specular FF000000, 00000000
+    XYZ|NORMAL (D3DFVF_VERTEX): 0000, draw 00000000
+    XYZ|NORMAL (D3DFVF_VERTEX), DONOTLIGHT: 0000, draw 00000000
+    D3DFVF_LVERTEX: 07E0, draw 00000000
+  a red material: handle 00000001, 00000000
+  MATERIAL set to 00000001: 00000000, reads 00000001
+    XYZ|NORMAL|DIFFUSE: 8000, draw 00000000
+    XYZ|NORMAL|DIFFUSE, DONOTLIGHT: 8000, draw 00000000
+    DrawIndexedPrimitive XYZ|NORMAL|DIFFUSE: 8000, draw 00000000
+    DrawIndexedPrimitive XYZ|NORMAL|DIFFUSE, DONOTLIGHT: 8000, draw 00000000
+    Begin XYZ|NORMAL|DIFFUSE: 8000, draw 00000000
+    Begin XYZ|NORMAL|DIFFUSE, DONOTLIGHT: 8000, draw 00000000
+    DrawPrimitiveVB XYZ|NORMAL|DIFFUSE: 8000, draw 00000000
+    DrawPrimitiveVB XYZ|NORMAL|DIFFUSE, DONOTLIGHT: 8000, draw 00000000
+      LIGHTING (137) off: 00000000
+    XYZ|NORMAL|DIFFUSE, LIGHTING off: 07E0, draw 00000000
+    XYZ|NORMAL|DIFFUSE|SPECULAR (red), SPECULARENABLE: 8000, draw 00000000
+    XYZ|DIFFUSE: 07E0, draw 00000000
+    XYZ|NORMAL|RESERVED1|DIFFUSE|TEX2: 8000, draw 00000000
+    ProcessVertices XYZ|NORMAL|DIFFUSE, LIGHT: diffuse FF800000, specular FF000000, 00000000
+    ProcessVertices XYZ|NORMAL|DIFFUSE, LIGHT, DONOTCOPYDATA: diffuse FF800000, specular FF000000, 00000000
+    ProcessVertices XYZ|NORMAL, LIGHT: diffuse FF800000, specular FF000000, 00000000
+    XYZ|NORMAL (D3DFVF_VERTEX): 8000, draw 00000000
+    XYZ|NORMAL (D3DFVF_VERTEX), DONOTLIGHT: 8000, draw 00000000
+    D3DFVF_LVERTEX: 07E0, draw 00000000
+  back to no material
+  MATERIAL set to 00000000: 00000000, reads 00000000
+    XYZ|NORMAL|DIFFUSE: 0000, draw 00000000
+    XYZ|NORMAL|DIFFUSE, DONOTLIGHT: 0000, draw 00000000
+    DrawIndexedPrimitive XYZ|NORMAL|DIFFUSE: 0000, draw 00000000
+    DrawIndexedPrimitive XYZ|NORMAL|DIFFUSE, DONOTLIGHT: 0000, draw 00000000
+    Begin XYZ|NORMAL|DIFFUSE: 0000, draw 00000000
+    Begin XYZ|NORMAL|DIFFUSE, DONOTLIGHT: 0000, draw 00000000
+    DrawPrimitiveVB XYZ|NORMAL|DIFFUSE: 0000, draw 00000000
+    DrawPrimitiveVB XYZ|NORMAL|DIFFUSE, DONOTLIGHT: 0000, draw 00000000
+    XYZ|NORMAL|DIFFUSE|SPECULAR (red), SPECULARENABLE: 0000, draw 00000000
+    XYZ|DIFFUSE: 07E0, draw 00000000
+    XYZ|NORMAL|RESERVED1|DIFFUSE|TEX2: 0000, draw 00000000
+    ProcessVertices XYZ|NORMAL|DIFFUSE, LIGHT: diffuse FF000000, specular FF000000, 00000000
+    ProcessVertices XYZ|NORMAL|DIFFUSE, LIGHT, DONOTCOPYDATA: diffuse FF000000, specular FF000000, 00000000
+    ProcessVertices XYZ|NORMAL, LIGHT: diffuse 00000000, specular FF000000, 00000000
+    XYZ|NORMAL (D3DFVF_VERTEX): 0000, draw 00000000
+    XYZ|NORMAL (D3DFVF_VERTEX), DONOTLIGHT: 0000, draw 00000000
+    D3DFVF_LVERTEX: 07E0, draw 00000000
+- Direct3D HAL through IDirect3DDevice1
+  made 00000000
+  AMBIENT grey: 00000000
+  the device's first draw, without a normal
+    D3DLVERTEX, TRANSFORM: 07E0, draw 00000000
+  no material set yet
+  MATERIAL set to 00000000: 00000000, reads DEADBEEF
+    D3DVERTEX, TRANSFORMLIGHT: 0000, draw 00000000
+  a red material: handle 00000004, 00000000
+  MATERIAL set to 00000004: 00000000, reads DEADBEEF
+    D3DVERTEX, TRANSFORMLIGHT: 8000, draw 00000000
+  back to no material
+  MATERIAL set to 00000000: 00000000, reads DEADBEEF
+    D3DVERTEX, TRANSFORMLIGHT: 0000, draw 00000000
+- Direct3D HAL through IDirect3DDevice2
+  made 00000000
+  AMBIENT grey: 00000000
+  the device's first draw, without a normal
+    D3DVT_LVERTEX: 07E0, draw 00000000
+  a new device's MATERIAL: 00000000
+  no material set yet
+  MATERIAL set to 00000000: 00000000, reads 00000000
+    D3DVT_VERTEX: 0000, draw 00000000
+    D3DVT_VERTEX, DONOTLIGHT: FFFF, draw 00000000
+    DrawIndexedPrimitive D3DVT_VERTEX: 0000, draw 00000000
+    DrawIndexedPrimitive D3DVT_VERTEX, DONOTLIGHT: FFFF, draw 00000000
+    Begin D3DVT_VERTEX: 0000, draw 00000000
+    Begin D3DVT_VERTEX, DONOTLIGHT: FFFF, draw 00000000
+    D3DVT_LVERTEX: 07E0, draw 00000000
+  a red material: handle 00000001, 00000000
+  MATERIAL set to 00000001: 00000000, reads 00000001
+    D3DVT_VERTEX: 8000, draw 00000000
+    D3DVT_VERTEX, DONOTLIGHT: FFFF, draw 00000000
+    DrawIndexedPrimitive D3DVT_VERTEX: 8000, draw 00000000
+    DrawIndexedPrimitive D3DVT_VERTEX, DONOTLIGHT: FFFF, draw 00000000
+    Begin D3DVT_VERTEX: 8000, draw 00000000
+    Begin D3DVT_VERTEX, DONOTLIGHT: FFFF, draw 00000000
+    D3DVT_LVERTEX: 07E0, draw 00000000
+  back to no material
+  MATERIAL set to 00000000: 00000000, reads 00000000
+    D3DVT_VERTEX: 0000, draw 00000000
+    D3DVT_VERTEX, DONOTLIGHT: FFFF, draw 00000000
+    DrawIndexedPrimitive D3DVT_VERTEX: 0000, draw 00000000
+    DrawIndexedPrimitive D3DVT_VERTEX, DONOTLIGHT: FFFF, draw 00000000
+    Begin D3DVT_VERTEX: 0000, draw 00000000
+    Begin D3DVT_VERTEX, DONOTLIGHT: FFFF, draw 00000000
+    D3DVT_LVERTEX: 07E0, draw 00000000
+- Direct3D HAL through IDirect3DDevice3
+  made 00000000
+  AMBIENT grey: 00000000
+  the device's first draw, without a normal
+    D3DFVF_LVERTEX: 07E0, draw 00000000
+  a new device's MATERIAL: 00000000
+  no material set yet
+  MATERIAL set to 00000000: 00000000, reads 00000000
+    XYZ|NORMAL|DIFFUSE: 0000, draw 00000000
+    XYZ|NORMAL|DIFFUSE, DONOTLIGHT: 0000, draw 00000000
+    DrawIndexedPrimitive XYZ|NORMAL|DIFFUSE: 0000, draw 00000000
+    DrawIndexedPrimitive XYZ|NORMAL|DIFFUSE, DONOTLIGHT: 0000, draw 00000000
+    Begin XYZ|NORMAL|DIFFUSE: 0000, draw 00000000
+    Begin XYZ|NORMAL|DIFFUSE, DONOTLIGHT: 0000, draw 00000000
+    DrawPrimitiveVB XYZ|NORMAL|DIFFUSE: 0000, draw 00000000
+    DrawPrimitiveVB XYZ|NORMAL|DIFFUSE, DONOTLIGHT: 0000, draw 00000000
+    XYZ|NORMAL|DIFFUSE|SPECULAR (red), SPECULARENABLE: 0000, draw 00000000
+    XYZ|DIFFUSE: 07E0, draw 00000000
+    XYZ|NORMAL|RESERVED1|DIFFUSE|TEX2: 0000, draw 00000000
+    ProcessVertices XYZ|NORMAL|DIFFUSE, LIGHT: diffuse FF000000, specular FF000000, 00000000
+    ProcessVertices XYZ|NORMAL|DIFFUSE, LIGHT, DONOTCOPYDATA: diffuse FF000000, specular FF000000, 00000000
+    ProcessVertices XYZ|NORMAL, LIGHT: diffuse 00000000, specular FF000000, 00000000
+    XYZ|NORMAL (D3DFVF_VERTEX): 0000, draw 00000000
+    XYZ|NORMAL (D3DFVF_VERTEX), DONOTLIGHT: 0000, draw 00000000
+    D3DFVF_LVERTEX: 07E0, draw 00000000
+  a red material: handle 00000001, 00000000
+  MATERIAL set to 00000001: 00000000, reads 00000001
+    XYZ|NORMAL|DIFFUSE: 8000, draw 00000000
+    XYZ|NORMAL|DIFFUSE, DONOTLIGHT: 8000, draw 00000000
+    DrawIndexedPrimitive XYZ|NORMAL|DIFFUSE: 8000, draw 00000000
+    DrawIndexedPrimitive XYZ|NORMAL|DIFFUSE, DONOTLIGHT: 8000, draw 00000000
+    Begin XYZ|NORMAL|DIFFUSE: 8000, draw 00000000
+    Begin XYZ|NORMAL|DIFFUSE, DONOTLIGHT: 8000, draw 00000000
+    DrawPrimitiveVB XYZ|NORMAL|DIFFUSE: 8000, draw 00000000
+    DrawPrimitiveVB XYZ|NORMAL|DIFFUSE, DONOTLIGHT: 8000, draw 00000000
+      LIGHTING (137) off: 00000000
+    XYZ|NORMAL|DIFFUSE, LIGHTING off: 07E0, draw 00000000
+    XYZ|NORMAL|DIFFUSE|SPECULAR (red), SPECULARENABLE: 8000, draw 00000000
+    XYZ|DIFFUSE: 07E0, draw 00000000
+    XYZ|NORMAL|RESERVED1|DIFFUSE|TEX2: 8000, draw 00000000
+    ProcessVertices XYZ|NORMAL|DIFFUSE, LIGHT: diffuse FF800000, specular FF000000, 00000000
+    ProcessVertices XYZ|NORMAL|DIFFUSE, LIGHT, DONOTCOPYDATA: diffuse FF800000, specular FF000000, 00000000
+    ProcessVertices XYZ|NORMAL, LIGHT: diffuse FF800000, specular FF000000, 00000000
+    XYZ|NORMAL (D3DFVF_VERTEX): 8000, draw 00000000
+    XYZ|NORMAL (D3DFVF_VERTEX), DONOTLIGHT: 8000, draw 00000000
+    D3DFVF_LVERTEX: 07E0, draw 00000000
+  back to no material
+  MATERIAL set to 00000000: 00000000, reads 00000000
+    XYZ|NORMAL|DIFFUSE: 0000, draw 00000000
+    XYZ|NORMAL|DIFFUSE, DONOTLIGHT: 0000, draw 00000000
+    DrawIndexedPrimitive XYZ|NORMAL|DIFFUSE: 0000, draw 00000000
+    DrawIndexedPrimitive XYZ|NORMAL|DIFFUSE, DONOTLIGHT: 0000, draw 00000000
+    Begin XYZ|NORMAL|DIFFUSE: 0000, draw 00000000
+    Begin XYZ|NORMAL|DIFFUSE, DONOTLIGHT: 0000, draw 00000000
+    DrawPrimitiveVB XYZ|NORMAL|DIFFUSE: 0000, draw 00000000
+    DrawPrimitiveVB XYZ|NORMAL|DIFFUSE, DONOTLIGHT: 0000, draw 00000000
+    XYZ|NORMAL|DIFFUSE|SPECULAR (red), SPECULARENABLE: 0000, draw 00000000
+    XYZ|DIFFUSE: 07E0, draw 00000000
+    XYZ|NORMAL|RESERVED1|DIFFUSE|TEX2: 0000, draw 00000000
+    ProcessVertices XYZ|NORMAL|DIFFUSE, LIGHT: diffuse FF000000, specular FF000000, 00000000
+    ProcessVertices XYZ|NORMAL|DIFFUSE, LIGHT, DONOTCOPYDATA: diffuse FF000000, specular FF000000, 00000000
+    ProcessVertices XYZ|NORMAL, LIGHT: diffuse 00000000, specular FF000000, 00000000
+    XYZ|NORMAL (D3DFVF_VERTEX): 0000, draw 00000000
+    XYZ|NORMAL (D3DFVF_VERTEX), DONOTLIGHT: 0000, draw 00000000
+    D3DFVF_LVERTEX: 07E0, draw 00000000
+A material released while the state holds its handle:
+- RGB Emulation through IDirect3DDevice1
+  made 00000000
+  AMBIENT grey: 00000000
+  the device's first draw, without a normal
+    D3DLVERTEX, TRANSFORM: 07E0, draw 00000000
+  a red material: handle 00000004, 00000000
+  MATERIAL set to it: 00000000
+  the material released, MATERIAL set to its handle again: 00000000
+    D3DVERTEX, TRANSFORMLIGHT: 0000, draw 00000000
+- RGB Emulation through IDirect3DDevice2
+  made 00000000
+  AMBIENT grey: 00000000
+  the device's first draw, without a normal
+    D3DVT_LVERTEX: 07E0, draw 00000000
+  a new device's MATERIAL: 00000000
+  a red material: handle 00000001, 00000000
+  MATERIAL set to it: 00000000
+  the material released, MATERIAL set to its handle again: 00000000
+    D3DVT_VERTEX: 0000, draw 00000000
+- RGB Emulation through IDirect3DDevice3
+  made 00000000
+  AMBIENT grey: 00000000
+  the device's first draw, without a normal
+    D3DFVF_LVERTEX: 07E0, draw 00000000
+  a new device's MATERIAL: 00000000
+  a red material: handle 00000001, 00000000
+  MATERIAL set to it: 00000000
+  the material released, MATERIAL set to its handle again: 00000000
+    XYZ|NORMAL (D3DFVF_VERTEX): 0000, draw 00000000
+- Direct3D HAL through IDirect3DDevice1
+  made 00000000
+  AMBIENT grey: 00000000
+  the device's first draw, without a normal
+    D3DLVERTEX, TRANSFORM: 07E0, draw 00000000
+  a red material: handle 00000004, 00000000
+  MATERIAL set to it: 00000000
+  the material released, MATERIAL set to its handle again: 00000000
+    D3DVERTEX, TRANSFORMLIGHT: 0000, draw 00000000
+- Direct3D HAL through IDirect3DDevice2
+  made 00000000
+  AMBIENT grey: 00000000
+  the device's first draw, without a normal
+    D3DVT_LVERTEX: 07E0, draw 00000000
+  a new device's MATERIAL: 00000000
+  a red material: handle 00000001, 00000000
+  MATERIAL set to it: 00000000
+  the material released, MATERIAL set to its handle again: 00000000
+    D3DVT_VERTEX: 0000, draw 00000000
+- Direct3D HAL through IDirect3DDevice3
+  made 00000000
+  AMBIENT grey: 00000000
+  the device's first draw, without a normal
+    D3DFVF_LVERTEX: 07E0, draw 00000000
+  a new device's MATERIAL: 00000000
+  a red material: handle 00000001, 00000000
+  MATERIAL set to it: 00000000
+  the material released, MATERIAL set to its handle again: 00000000
+    XYZ|NORMAL (D3DFVF_VERTEX): 0000, draw 00000000
+done

@@ -340,6 +340,15 @@ fn wait_action(shell: &mut SecondaryShell, wait: &ShellWait) -> u8 {
     }
 }
 
+/// The process `psp` ended without its own exit, as a DOS program that
+/// TerminateProcess stops does (`dosvm::terminate_running`): the
+/// COMMAND.COM it ran goes, with its batch files, so that one started at
+/// the same place later starts afresh instead of going on with them.
+pub fn process_ended(cpu: &mut Cpu, psp: u16) {
+    let at = cpu.psp_address(psp);
+    cpu.secondary_shells.retain(|s| s.psp != psp || s.at != at);
+}
+
 /// Write what EXEC needs into the program's memory: the path, the command
 /// tail, the FCBs of the first two parameters and the parameter block.
 fn set_up_exec(cpu: &mut Cpu, psp: u16, path: &str, args: &str) {

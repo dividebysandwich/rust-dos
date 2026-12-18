@@ -26,6 +26,13 @@ fn main() {
     if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("macos") {
         println!("cargo::rustc-link-arg-bin=rust-dos-relay=-Wl,-dead_strip_dylibs");
     }
+    // A thread that asks for no stack size, such as SDL's audio thread and
+    // those of the sound and OpenGL drivers, gets 128 KB on musl, where
+    // glibc gives it 8 MB. musl takes the size in the program's stack
+    // header as the default instead, up to 8 MB.
+    if std::env::var("CARGO_CFG_TARGET_ENV").as_deref() == Ok("musl") {
+        println!("cargo::rustc-link-arg-bin=rust-dos=-Wl,-z,stack-size=8388608");
+    }
     // The program's icon in rust-dos.exe, for Explorer, shortcuts and the
     // taskbar; the window's own is set at run time (src/display.rs). Only
     // with `sdl`, which the program needs: the libretro core has neither.
