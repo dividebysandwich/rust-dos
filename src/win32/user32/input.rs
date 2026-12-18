@@ -4082,15 +4082,10 @@ pub fn set_clipboard_data(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     };
     if ENH_META_FILES.contains(&format) && old != data {
         crate::win32::gdi32::emf::give_to_system(cpu, data);
-        // The other format may still hold the old one.
-        let held = user(cpu)
-            .clipboard
-            .formats
-            .iter()
-            .any(|f| ENH_META_FILES.contains(&f.0) && f.1 == old);
-        if !held {
-            free_enh_meta_file(cpu, old);
-        }
+        // The old one goes even where the other format holds it too, as
+        // on Windows 98 SE (fixtures/probe-enh-metafile, "one in both
+        // formats, the first replaced").
+        free_enh_meta_file(cpu, old);
     }
     Some(if data == 0 { format } else { data })
 }

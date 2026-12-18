@@ -739,10 +739,12 @@ pub fn get_stock_object(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     })
 }
 
-/// GetObjectType(handle).
+/// GetObjectType(handle). An extended pen is OBJ_PEN, as on Windows 98
+/// SE (fixtures/probe-enh-metafile, "its type").
 pub fn get_object_type(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     init(cpu);
     match gdi(cpu).get(args[0]) {
+        Some(o) if o.type_of() == OBJ_EXTPEN => Some(OBJ_PEN),
         Some(o) => Some(o.type_of()),
         None => {
             set_error(cpu, ERROR_INVALID_HANDLE);
@@ -1822,7 +1824,7 @@ static APIS: &[Api] = &[
     stdcall("StrokePath", 426, 1, draw::stroke_path),
     stdcall("StrokeAndFillPath", 425, 1, draw::stroke_and_fill_path),
     stdcall("FlattenPath", 211, 1, draw::flatten_path),
-    stdcall("WidenPath", 435, 1, draw::flatten_path),
+    stdcall("WidenPath", 435, 1, draw::widen_path),
     stdcall("PathToRegion", 336, 1, draw::path_to_region),
     stdcall("GetPath", 288, 4, draw::get_path),
     stdcall("SetMetaFileBitsEx", 397, 2, metafile::set_meta_file_bits_ex),

@@ -597,10 +597,11 @@ fn a_records_top_down_dib_plays_bottom_up() {
     }
 }
 
-/// A SETDIBITSTODEVICE record has only the scan lines it draws, and with
-/// a BITMAPCOREHEADER too only those are read: the 32000 rows its header
-/// gives ran past the record, out of the program's memory, and the fault
-/// went to the program.
+/// A SETDIBITSTODEVICE record with a BITMAPCOREHEADER draws nothing
+/// and plays on, as on Windows 98 SE ("SETDIBITSTODEVICE core 1 by 1"),
+/// and reads none of the 32000 rows its header gives, which ran past the
+/// record, out of the program's memory, where the fault went to the
+/// program. Windows 98 SE didn't come back from this one in the probe.
 #[test]
 fn a_core_dibs_record_reads_only_its_scan_lines() {
     let mut m = Machine::new("core-lines");
@@ -617,17 +618,16 @@ fn a_core_dibs_record_reads_only_its_scan_lines() {
     let mut set = vec![0, 0, 50, 50, 10, 20, 0, 0, 1, 1, 76, 12, 88, 1800, 0, 0, 1];
     set.extend(header);
     set.extend(&row);
-    let data = metafile(&[(80, &set)]);
-    assert_eq!(m.play(&data, FULL), (OK, Some(([10, 20, 10, 20], 1))));
-    assert_eq!(m.pixel(10, 20), 0xFF00);
+    let data = metafile(&[(80, &set), NULL_PEN, BLACK, SQUARE]);
+    assert_eq!(m.play(&data, FULL), (OK, Some(([10, 10, 50, 50], 41 * 41))));
 }
 
-/// A STRETCHDIBITS record whose StretchDIBits gives GDI_ERROR failed
-/// nothing: an RLE8 DIB without a size, which Windows 98 SE's
-/// StretchDIBits refuses (fixtures/probe-rle-size-zero), counted as
-/// drawn.
+/// A STRETCHDIBITS record of an RLE8 DIB without a size, which Windows
+/// 98 SE's StretchDIBits refuses (fixtures/probe-rle-size-zero), draws
+/// with the record's size and leaves error 87, as Windows 98 SE plays it
+/// ("STRETCHDIBITS of RLE8 without a size").
 #[test]
-fn a_record_whose_call_gives_gdi_error_fails() {
+fn an_rle_records_dib_without_a_size_is_drawn() {
     let mut m = Machine::new("gdi-error");
     // 1 by 1 pixel, RLE8 without a size, one color: red.
     let header = [40, 1, 1, 8 << 16 | 1, 1, 0, 0, 0, 1, 0];
@@ -636,7 +636,8 @@ fn a_record_whose_call_gives_gdi_error_fails() {
     stretch.extend(header);
     stretch.extend([0x00FF_0000, 0x0100_0001]);
     let data = metafile(&[(81, &stretch)]);
-    assert_eq!(m.play(&data, FULL), (FAILED, None));
+    assert_eq!(m.play(&data, FULL), ((1, 87), Some(([10, 20, 10, 20], 1))));
+    assert_eq!(m.pixel(10, 20), RED);
 }
 
 /// A RESTOREDC record's number counts back, and one that isn't
@@ -692,8 +693,8 @@ fn text_scales_with_the_frame() {
     let mut text = vec![0, 0, 99, 99, 1, F1, F1, 10, 10, 4, 76, 0, 0, 0, 0, 0, 84];
     text.extend([hh, hh, 18, 18, 18, 18]);
     let data = metafile(&[(82, &font), (37, &[1]), (18, &[1]), (84, &text)]);
-    // Windows 98 SE's boxes with its own Arial, whose H is as wide and
-    // as high as Liberation Sans's to a pixel.
+    // Windows 98 SE's boxes (the probe's "text 20 high, dx 18" lines),
+    // which the emulator's Arial has within 2 pixels.
     for (target, want) in [
         (FULL, [11, 14, 75, 28]),
         (TWICE, [23, 27, 153, 55]),
@@ -794,6 +795,33 @@ fn a_negative_advance_never_moves_back() {
     m.call("ExtTextOutA", &args);
     let [left, _, right, _] = m.shown().expect("text").0;
     assert!(left >= 100 && right < 110, "{left}..{right}");
+    // Each character at the total so far: never left of the first, 1 to
+    // 1; scaled, as far from it as the total's size (Windows 98 SE's "III
+    // at 100" and "IIII at 100": right edges 103, 113, 214 and 199).
+    let three = m.words(0x300, &[0x49_4949]);
+    let back = m.words(0x320, &[-40i32 as u32, 10, 10]);
+    let four = m.words(0x340, &[0x4949_4949]);
+    let forth = m.words(0x360, &[10, -40i32 as u32, 10, 10]);
+    m.call("SetMapMode", &[hdc, 1]);
+    for (text, n, dx, scale, edge) in [
+        (three, 3, back, false, 103),
+        (four, 4, forth, false, 113),
+        (three, 3, back, true, 214),
+        (four, 4, forth, true, 199),
+    ] {
+        if scale {
+            m.call("SetMapMode", &[hdc, 8]);
+            m.call("SetWindowExtEx", &[hdc, 100, 100, 0]);
+            m.call("SetViewportExtEx", &[hdc, 150, 150, 0]);
+        }
+        m.cpu.bus.guest_write_bytes(bits, &white);
+        m.call("ExtTextOutA", &[hdc, 100, 10, 0, 0, text, n, dx]);
+        let right = m.shown().expect("text").0[2];
+        assert!(
+            (edge - 2..=edge + 2).contains(&right),
+            "{n}, {scale}: {right}"
+        );
+    }
 }
 
 /// Windows 98 SE (fixtures/probe-enh-metafile, "path left open" and the
@@ -957,10 +985,11 @@ fn a_metafiles_file_stays_open_with_its_handle() {
 }
 
 /// One metafile put on the clipboard as both enhanced metafile formats
-/// stays while either holds it: setting one of them again deleted it
-/// under the other.
+/// goes when one of them is set again, as on Windows 98 SE (the probe's
+/// "one in both formats, the first replaced"), and emptying the
+/// clipboard after that deletes nothing twice.
 #[test]
-fn a_metafile_in_both_clipboard_formats_stays_with_either() {
+fn a_metafile_in_both_clipboard_formats_goes_with_either() {
     use crate::win32::user32::input as clip;
     let mut m = Machine::new("clip-both");
     let data = metafile(&[NULL_PEN, BLACK, SQUARE]);
@@ -973,7 +1002,8 @@ fn a_metafile_in_both_clipboard_formats_stays_with_either() {
     }
     let set = clip::set_clipboard_data(&mut m.cpu, &[14, other]);
     assert_eq!(set, Some(other));
-    assert_eq!(m.call("GetObjectType", &[h]), 13);
+    assert_eq!(m.call("GetObjectType", &[h]), 0);
+    assert_eq!(m.call("GetObjectType", &[other]), 13);
     assert_eq!(clip::empty_clipboard(&mut m.cpu, &[]), Some(1));
     assert_eq!(m.call("GetObjectType", &[h]), 0);
     assert_eq!(m.call("GetObjectType", &[other]), 0);
@@ -1059,5 +1089,294 @@ fn a_blit_records_dib_leaves_error_87_on_a_top_down_section() {
         let played = m.result("PlayEnhMetaFile", &[hdc, h, rect]);
         assert_eq!(played, OK, "{what}, bottom-up");
         m.call("DeleteEnhMetaFile", &[h]);
+    }
+}
+
+/// A row of `n` 24-bit pixels, pixel k white but for bit k, as the
+/// probe's sweep has them: the words of its bits.
+fn bit_pixels(n: usize) -> Vec<u32> {
+    let mut bytes: Vec<u8> = (0..n)
+        .flat_map(|k| (!(1u32 << k) & 0xFF_FFFF).to_le_bytes()[..3].to_vec())
+        .collect();
+    bytes.resize(bytes.len().next_multiple_of(4), 0);
+    bytes
+        .chunks(4)
+        .map(|c| u32::from_le_bytes(c.try_into().unwrap()))
+        .collect()
+}
+
+impl Machine {
+    /// StretchDIBits of `bit_pixels(s)` to `d` pixels across, or down
+    /// from a column whose rows are a doubleword each, in stretch mode
+    /// `mode`: the source pixels each pixel shows, as bits.
+    fn sweep(&mut self, s: usize, d: i32, down: bool, mode: u32) -> Vec<u32> {
+        self.clear();
+        self.call("SetStretchBltMode", &[self.hdc, mode]);
+        let (bits, header) = if down {
+            // Bottom-up: the last pixel first.
+            let rows: Vec<u32> = (0..s).rev().map(|k| !(1u32 << k) & 0xFF_FFFF).collect();
+            (rows, [40, 1, s as u32, 24 << 16 | 1, 0, 0, 0, 0, 0, 0])
+        } else {
+            (
+                bit_pixels(s),
+                [40, s as u32, 1, 24 << 16 | 1, 0, 0, 0, 0, 0, 0],
+            )
+        };
+        let info = self.words(0x300, &header);
+        let at = self.words(0x400, &bits);
+        let (w, h, sw, sh) = if down {
+            (1, d as u32, 1, s as u32)
+        } else {
+            (d as u32, 1, s as u32, 1)
+        };
+        let args = [self.hdc, 10, 40, w, h, 0, 0, sw, sh, at, info, 0, SRCCOPY];
+        assert_eq!(self.call("StretchDIBits", &args), sh);
+        (0..d)
+            .map(|i| {
+                let (x, y) = if down { (10, 40 + i) } else { (10 + i, 40) };
+                // The pixel's bits as they are in memory, cleared ones set.
+                let c = self.pixel(x, y);
+                !((c & 0xFF) << 16 | (c & 0xFF00) | c >> 16) & 0xFF_FFFF
+            })
+            .collect()
+    }
+}
+
+/// The source pixels StretchDIBits shows where it grows or shrinks a
+/// picture: those Windows 98 SE shows, across and down, for growing and
+/// shrinking by one pixel too (the probe's sweep, COLORONCOLOR, 8
+/// pixels).
+#[test]
+fn stretches_show_the_pixels_windows_98_does() {
+    let mut m = Machine::new("stretch-picks");
+    for (down, d, shown) in [
+        (false, 1, vec![7]),
+        (false, 3, vec![2, 5, 7]),
+        (false, 5, vec![1, 2, 4, 6, 7]),
+        (false, 7, vec![0, 1, 2, 3, 4, 5, 6]),
+        (false, 9, vec![0, 1, 2, 3, 4, 5, 6, 7, 7]),
+        (false, 10, vec![0, 1, 1, 2, 3, 4, 5, 5, 6, 7]),
+        (false, 13, vec![0, 0, 1, 2, 2, 3, 3, 4, 5, 5, 6, 7, 7]),
+        (true, 3, vec![2, 4, 7]),
+        (true, 5, vec![1, 2, 4, 5, 7]),
+        (true, 10, vec![0, 1, 2, 2, 3, 4, 5, 6, 6, 7]),
+        (true, 13, vec![0, 0, 1, 2, 2, 3, 4, 4, 5, 5, 6, 7, 7]),
+    ] {
+        let bits: Vec<u32> = shown.iter().map(|k| 1 << k).collect();
+        assert_eq!(m.sweep(8, d, down, 3), bits, "8 to {d}, down {down}");
+    }
+}
+
+/// A shrink in BLACKONWHITE mode ANDs the pixels it leaves out into
+/// those it keeps, as Windows 98 SE does: 8 pixels to 3 and 5 across,
+/// 13 to 4 down. A shrink by one pixel leaves the last out.
+#[test]
+fn a_black_on_white_shrink_ands_the_pixels_it_leaves_out() {
+    let mut m = Machine::new("stretch-and");
+    let bits = |groups: &[&[u32]]| -> Vec<u32> {
+        groups
+            .iter()
+            .map(|g| g.iter().map(|k| 1 << k).sum())
+            .collect()
+    };
+    let shown = bits(&[&[0, 1, 2], &[3, 4, 5], &[6, 7]]);
+    assert_eq!(m.sweep(8, 3, false, 1), shown);
+    let shown = bits(&[&[0, 1], &[2], &[3, 4], &[5, 6], &[7]]);
+    assert_eq!(m.sweep(8, 5, false, 1), shown);
+    let shown = bits(&[&[0, 1, 2], &[3, 4, 5], &[6, 7, 8, 9], &[10, 11, 12]]);
+    assert_eq!(m.sweep(13, 4, true, 1), shown);
+    let shown = bits(&[&[0], &[1], &[2], &[3], &[4], &[5], &[6]]);
+    assert_eq!(m.sweep(8, 7, false, 1), shown);
+}
+
+/// What SetDIBitsToDevice and StretchDIBits give back for a DIB of 1 by
+/// 4, bottom-up and top-down, whole, in part and banded, and which rows
+/// SetDIBitsToDevice draws of a top-down one: Windows 98 SE's (the
+/// probe's `stretch_tests` and `top_down_calls`).
+#[test]
+fn dib_calls_count_rows_from_the_bottom_and_give_back_windows_98s() {
+    let mut m = Machine::new("dib-calls");
+    let rows = m.words(0x400, &[0x00FF_0000, 0x0000_FF00, 0x0000_00FF, 0]);
+    for top_down in [false, true] {
+        let height = if top_down { -4i32 } else { 4 };
+        let info = m.words(
+            0x300,
+            &[40, 1, height as u32, 24 << 16 | 1, 0, 0, 0, 0, 0, 0],
+        );
+        let set = |m: &mut Machine, cy: u32, ys: u32, start: u32, lines: u32, at: u32| {
+            let args = [m.hdc, 10, 20, 1, cy, 0, ys, start, lines, at, info, 0];
+            m.call("SetDIBitsToDevice", &args)
+        };
+        let stretch = |m: &mut Machine, cy: u32, ys: u32, sh: u32| {
+            let args = [m.hdc, 10, 20, 1, cy, 0, ys, 1, sh, rows, info, 0, SRCCOPY];
+            m.call("StretchDIBits", &args)
+        };
+        assert_eq!(set(&mut m, 4, 0, 0, 4, rows), 4, "all, top-down {top_down}");
+        assert_eq!(
+            set(&mut m, 2, 0, 0, 4, rows),
+            2,
+            "cy 2, top-down {top_down}"
+        );
+        assert_eq!(
+            set(&mut m, 1, 1, 0, 4, rows),
+            1,
+            "ys 1, top-down {top_down}"
+        );
+        assert_eq!(
+            set(&mut m, 4, 0, 0, 2, rows),
+            2,
+            "lines 2, top-down {top_down}"
+        );
+        assert_eq!(
+            set(&mut m, 2, 1, 1, 2, rows + 4),
+            2,
+            "band, top-down {top_down}"
+        );
+        assert_eq!(
+            set(&mut m, 9, 0, 0, 4, rows),
+            4,
+            "cy 9, top-down {top_down}"
+        );
+        assert_eq!(stretch(&mut m, 4, 0, 4), 4, "all, top-down {top_down}");
+        assert_eq!(stretch(&mut m, 2, 0, 2), 2, "cy 2, top-down {top_down}");
+        assert_eq!(
+            stretch(&mut m, 3, 1, 1),
+            1,
+            "cy 1 to 3, top-down {top_down}"
+        );
+        assert_eq!(stretch(&mut m, 9, 0, 9), 9, "cy 9, top-down {top_down}");
+    }
+    // Rows 0 and 1 of a top-down DIB are its bottom two.
+    let info = m.words(
+        0x300,
+        &[40, 1, -4i32 as u32, 24 << 16 | 1, 0, 0, 0, 0, 0, 0],
+    );
+    m.clear();
+    let args = [m.hdc, 10, 20, 1, 2, 0, 0, 0, 4, rows, info, 0];
+    assert_eq!(m.call("SetDIBitsToDevice", &args), 2);
+    let drawn: Vec<u32> = (0..2).map(|y| m.pixel(10, 20 + y)).collect();
+    assert_eq!(drawn, [0xFF_0000, 0]);
+}
+
+/// GetObjectType of an extended pen is OBJ_PEN, as Windows 98 SE gives
+/// it for a geometric one (the probe's "its type").
+#[test]
+fn an_extended_pen_is_a_pen_to_get_object_type() {
+    let mut m = Machine::new("ext-pen-type");
+    let brush = m.words(0x300, &[0, RED, 0]);
+    let pen = m.call("ExtCreatePen", &[0x0001_0200, 5, brush, 0, 0]);
+    assert_ne!(pen, 0);
+    assert_eq!(m.call("GetObjectType", &[pen]), 1);
+}
+
+/// GetEnhMetaFileA's metafile has its header's nBytes, fewer than the
+/// file's or more, as on Windows 98 SE ("file nBytes 80", "file short by
+/// 5000"), and one of 80 bytes plays without a fault.
+#[test]
+fn a_files_metafile_has_the_bytes_its_header_gives() {
+    let mut data: Vec<u8> = metafile(&[NULL_PEN, BLACK, SQUARE])
+        .iter()
+        .flat_map(|w| w.to_le_bytes())
+        .collect();
+    let dir = crate::test_dir::path("emf-nbytes");
+    std::fs::create_dir_all(&dir).unwrap();
+    let len = data.len() as u32;
+    for (name, bytes) in [("A.EMF", 80), ("B.EMF", len + 5000)] {
+        data[48..52].copy_from_slice(&bytes.to_le_bytes());
+        std::fs::write(dir.join(name), &data).unwrap();
+    }
+    let mut m = Machine::new("nbytes");
+    for (name, bytes) in [("C:\\A.EMF", 80), ("C:\\B.EMF", len + 5000)] {
+        let at = m.at + 0x800;
+        m.cpu.bus.guest_write_bytes(at, name.as_bytes());
+        m.cpu.bus.guest_write_8(at + name.len() as u32, 0);
+        let h = m.call("GetEnhMetaFileA", &[at]);
+        assert_ne!(h, 0, "{name}");
+        assert_eq!(m.call("GetEnhMetaFileBits", &[h, 0, 0]), bytes, "{name}");
+        let rect = m.words(0x200, &FULL.map(|v| v as u32));
+        m.call("PlayEnhMetaFile", &[m.hdc, h, rect]);
+        assert_eq!(m.call("DeleteEnhMetaFile", &[h]), 1);
+    }
+}
+
+/// A header whose device has no width or height fails with error 13; one
+/// whose device is negative draws nothing and plays, as on Windows 98 SE
+/// (the probe's "device 0 by 400", "device -640 by 400").
+#[test]
+fn a_header_without_a_device_fails_and_a_negative_one_draws_nothing() {
+    let mut m = Machine::new("device");
+    let mut data = metafile(&[NULL_PEN, BLACK, SQUARE]);
+    for (cx, cy, result) in [(0, 400, (0, 13)), (640, 0, (0, 13)), (-640, 400, OK)] {
+        (data[18], data[19]) = (cx as u32, cy as u32);
+        assert_eq!(m.play(&data, FULL), (result, None), "{cx} by {cy}");
+    }
+}
+
+/// A STRETCHDIBITS record without a DIB draws nothing, not even its
+/// pattern, as on Windows 98 SE ("STRETCHDIBITS PATCOPY without a DIB").
+#[test]
+fn a_stretch_dib_record_without_a_dib_draws_nothing() {
+    let mut m = Machine::new("no-dib");
+    let mut stretch = vec![0, 0, 50, 50, 10, 20, 0, 0, 4, 2, 0, 0, 0, 0];
+    stretch.extend([0, 0x00F0_0021, 40, 60]);
+    let data = metafile(&[BLACK, (81, &stretch)]);
+    assert_eq!(m.play(&data, FULL), (OK, None));
+}
+
+/// A WIDENPATH record makes the path the outline of the pen's stroke,
+/// which FILLPATH fills: Windows 98 SE filled a 10 wide line from 10, 10
+/// to 60, 60 as 5,6-64,64 and 764 pixels ("WIDENPATH of a line,
+/// filled"); the emulator's round ends fill 830.
+#[test]
+fn a_widened_line_is_filled() {
+    let mut m = Machine::new("widen");
+    let data = metafile(&[
+        (38, &[1, 0, 10, 0, 0]),
+        (37, &[1]),
+        (59, &[]),
+        (27, &[10, 10]),
+        (54, &[60, 60]),
+        (60, &[]),
+        (66, &[]),
+        BLACK,
+        (62, &[0, 0, 0, 0]),
+    ]);
+    let (result, shown) = m.play(&data, FULL);
+    assert_eq!(result, OK);
+    let ([left, top, right, bottom], n) = shown.expect("the widened line");
+    assert!(
+        (4..=6).contains(&left) && (5..=7).contains(&top),
+        "{left},{top}"
+    );
+    assert!(
+        (63..=65).contains(&right) && (63..=65).contains(&bottom),
+        "{right},{bottom}"
+    );
+    assert_eq!(n, 830);
+}
+
+/// OffsetRgn and OffsetClipRgn move a region as Windows 98 SE's 16-bit
+/// regions move ("OffsetRgn by", "OffsetClipRgn by"): the offset cut to
+/// 16 bits and each coordinate wrapping.
+#[test]
+fn regions_move_in_16_bits() {
+    let mut m = Machine::new("offset-rgn");
+    let at = m.at + 0x400;
+    for (offset, left) in [
+        (30000, 30000),
+        (40000, -25536),
+        (0x7FFF_0000, 0),
+        (0x7FFF_FFF0, -16),
+    ] {
+        let r = m.call("CreateRectRgn", &[0, 0, 10, 10]);
+        assert_eq!(m.call("OffsetRgn", &[r, offset, 0]), 2);
+        m.call("GetRgnBox", &[r, at]);
+        assert_eq!(m.cpu.bus.guest_read_32(at) as i32, left, "{offset}");
+        m.call("DeleteObject", &[r]);
+        let hdc = m.hdc;
+        m.call("IntersectClipRect", &[hdc, 0, 0, 10, 10]);
+        let kind = m.call("OffsetClipRgn", &[hdc, offset, 0]);
+        assert_eq!(kind, if offset == 0x7FFF_0000 { 2 } else { 1 }, "{offset}");
+        m.call("SelectClipRgn", &[hdc, 0]);
     }
 }

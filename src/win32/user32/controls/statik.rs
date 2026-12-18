@@ -571,6 +571,8 @@ fn paint_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                 SS_ICON => paint_icon(cpu, hdc, r, brush, style, s.image),
                 SS_BITMAP => paint_bitmap(cpu, hdc, r, brush, style, s.image),
                 SS_ENHMETAFILE => {
+                    // "The metafile is scaled to fit the static control's
+                    // client area" (Platform SDK, Static Control Styles).
                     paint::fill(cpu, hdc, r, brush);
                     gdi32::emf::draw(cpu, hdc, s.image, r);
                 }

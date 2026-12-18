@@ -35,8 +35,9 @@ functions returned. It tests:
    with advances at scales that aren't whole; and, from the reviews,
    the program's path around playback, negative advances, the last
    error after a DIB on each kind of target, top-down and banded DIBs
-   in records and through GDI's calls, and `IPicture::Render` of a
-   metafile;
+   in records and through GDI's calls, `IPicture::Render` of a
+   metafile, which pixels a stretch shows, and records and calls the
+   review's evidence pass asked about;
 9. where `CreateEnhMetaFileA` is there, metafiles recorded by GDI
    itself, played back. rust-dos doesn't record metafiles yet (#4197),
    so it skips these.
@@ -53,22 +54,22 @@ committed with LF.
 
 ## Results
 
-- **Handles:** `GetObjectType` gives 13 (`OBJ_ENHMETAFILE`).
+- **Handles:** `GetObjectType` gives 13 (`OBJ_ENHMETAFILE`), and 1
+  (`OBJ_PEN`) for a pen of `ExtCreatePen`.
   `GetObject` fails with error 87, and so does `DeleteMetaFile` of one.
   `DeleteObject` of one returns 0 without an error and leaves it.
   `DeleteEnhMetaFile` of 0, of a deleted one or of another object
   returns 0 without an error.
 - **The header:** a buffer under 88 bytes gets nothing and 0; any
   larger one, from 88 bytes up, gets 88 bytes. Without a buffer the
-  call gave 88 in four runs of twelve, this one among them, and 0 in
-  the other eight, so a program can't count on either. The emulator gives
-  88, as the SDK documents.
+  call gave 88 in some runs and 0 in others, so a program can't count
+  on either. The emulator gives 88, as the Platform SDK documents
+  (GetEnhMetaFileHeader, Return Values).
 - **`SetEnhMetaFileBits`** takes a metafile with a wrong signature,
   type, version or record count and bytes past its end. It fails with
   error 87 for fewer bytes than `nBytes`, only the header or none.
   With 50 bytes, less than a header, it fails too, with error 87 in
-  seven runs of twelve and none in the other five, this one among them;
-  the emulator gives 87.
+  some runs and none in others; the emulator gives 87.
 - **`GetEnhMetaFileA`** reads a whole file and keeps it open until
   `DeleteEnhMetaFile`: until then it can't be written (error 32) or
   deleted (error 5), but it can be read. A file that isn't a metafile
@@ -115,10 +116,50 @@ committed with LF.
 - **Text with advances** places each character at its distance from
   the start, rounded: 20 letters 7 units apart end 5 pixels further
   right at 1.04 times than rounding each advance would give, and
-  9 pixels further left at 1.5 times. A negative advance doesn't take
-  the next character back: mapped 1 to 1 it isn't to the left of the
-  first, and on any other mapping, 1.5 times, 1.5 times on y only or
-  mirrored on x, it moves right by its size.
+  9 pixels further left at 1.5 times. That distance is the total of
+  the advances before it, negative ones too. Mapped 1 to 1, a
+  character is never left of the first ("III" with -40, 10: all three
+  in one place; "IIII" with 10, -40, 10: at 0, 10, 0 and 0). On any
+  other mapping, 1.5 times, 1.5 times on y only or mirrored on x, a
+  total below 0 lies as far to the right.
+- **Stretching** (`sweep_tests` and `sweep_targets`: every size from 1
+  to 60 of sources 2 to 24 pixels long, across and down, with
+  `StretchDIBits` and `StretchBlt`, into DIB sections and bitmaps of
+  GDI's). Pixel i of d shows source pixel min((i * s + a) div d, s - 1)
+  of s, where a is 0 at the same size; s - 1 for one pixel more and 0
+  for one less, when the source and the target are both DIBs or both
+  not; s / 2, less 1 across, when stretching; and s - d / 2, less 1
+  down the page, when shrinking. In `BLACKONWHITE` and `WHITEONBLACK`
+  a shrink ANDs or ORs the source pixels each target pixel leaves out
+  with the one it shows, unless both are bitmaps of GDI's. This fits
+  3,866 of the 3,876 lines; the other 10 are bitmap to bitmap shrinks
+  across, which the S3 ViRGE's driver does its own way.
+- **`SetDIBitsToDevice`** returns the scan lines it was given that are
+  in both the source rectangle and the DIB, and counts a top-down
+  DIB's source rectangle from the bottom; `StretchDIBits` returns the
+  source height.
+- **More records** (`evidence_tests`). A `STRETCHDIBITS` record of an
+  RLE8 DIB without a size, which `StretchDIBits` refuses, is drawn,
+  with error 87 left after it. A `SETDIBITSTODEVICE` record with a
+  `BITMAPCOREHEADER` draws nothing and plays on; one of 600 by 32000
+  pixels didn't come back. Under a mapping upside down,
+  `SETDIBITSTODEVICE` draws from its point down the device, not
+  turned; `STRETCHDIBITS` and `STRETCHBLT` turn the DIB and leave
+  error 87, as for a stretch. A `STRETCHDIBITS` record without a DIB
+  draws nothing, its pattern either. `WIDENPATH` makes a line's path
+  its pen's outline, which `FILLPATH` fills.
+- **The header's device:** a width or height of 0 fails with error 13;
+  a negative one draws nothing and returns 1.
+- **`GetEnhMetaFileA`** gives the metafile its header's `nBytes`, fewer
+  than the file's (80) or more (5,000 past its end, with zeros after
+  the file's bytes).
+- **Regions have 16-bit coordinates:** `OffsetRgn` and `OffsetClipRgn`
+  cut the offset to 16 bits and wrap each coordinate (by 40000 a
+  region at 0 goes to -25536; by 0x7FFF0000, nowhere).
+- **The clipboard:** setting `CF_ENHMETAFILE` again deletes the
+  metafile it had, even where `CF_DSPENHMETAFILE` has it too, and
+  `EmptyClipboard` deletes all of them. A file whose metafile is on the
+  clipboard can't be deleted until then (error 5).
 
 ## Skipper & Skito's own pages
 
@@ -137,20 +178,19 @@ than on Windows.
 
 `tools/guest_probe.py --rust-dos` runs the same probe on the built-in
 Windows 98 SE. Its log matches this one except where the emulator's GDI
-already drew differently before #4241:
+draws differently from before #4241, or where Windows 98 SE gave no
+answer to go by:
 
-- a pixel more or less at the edges of a star, ellipse, rounded
-  rectangle, arc, pie, chord, Bézier curve and wide-pen line;
+- a pixel more or less at the edges of a star, polygon, ellipse,
+  rounded rectangle, arc, pie, chord, Bézier curve and wide-pen line,
+  and a widened line's round ends (830 pixels against 764);
 - turned text (escapement), which the emulator draws level, and text
-  stretched unevenly, about a pixel off;
-- the colours of `SetDIBitsToDevice` in `BLACKONWHITE` stretching;
-- which source pixel a DIB stretched by 1.5, 5/4 or a half shows in
-  some places, where `StretchDIBits` picks the neighbouring one;
-- `SetDIBitsToDevice` and `StretchDIBits` of a top-down DIB with a
-  source rectangle shorter than it: Windows 98 SE counts the rectangle
-  from the DIB's bottom and returns the rows drawn, the emulator's
-  `SetDIBitsToDevice` counts it from the top, and both return all of
-  the DIB's rows;
-- `GetObjectType` of an `ExtCreatePen` pen (1 on Windows, 11 here).
+  stretched unevenly or made wider, about a pixel off;
+- the right edge of a rectangle under `MM_ANISOTROPIC` without extents
+  on a reference device 600 mm wide, a pixel further right;
+- the ten bitmap to bitmap shrinks of the S3 ViRGE's driver;
+- the `SETDIBITSTODEVICE` record of 600 by 32000 pixels, which Windows
+  98 SE didn't come back from: the emulator draws nothing and plays on,
+  as for a smaller one.
 
 None of the game's metafiles has turned text.

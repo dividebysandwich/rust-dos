@@ -229,6 +229,25 @@ impl Region {
         self.rects.retain(|r| !r.is_empty());
     }
 
+    /// Moved by (`dx`, `dy`) as Windows 98 SE's regions of 16-bit
+    /// coordinates move: the offsets cut to 16 bits and each coordinate
+    /// wrapping past 16 bits' ends (fixtures/probe-enh-metafile,
+    /// "OffsetRgn by"). A rectangle that wraps inside out goes, which
+    /// wasn't probed.
+    pub fn offset_16(&mut self, dx: i32, dy: i32) {
+        let wrap = |c: i32, d: i32| c.wrapping_add(d as i16 as i32) as i16 as i32;
+        for r in &mut self.rects {
+            let (left, right) = (wrap(r.left, dx), wrap(r.right, dx));
+            let (top, bottom) = (wrap(r.top, dy), wrap(r.bottom, dy));
+            *r = if left <= right && top <= bottom {
+                Rect::new(left, top, right, bottom)
+            } else {
+                Rect::new(0, 0, 0, 0)
+            };
+        }
+        self.rects.retain(|r| !r.is_empty());
+    }
+
     pub fn offset_by(&self, dx: i32, dy: i32) -> Region {
         let mut r = self.clone();
         r.offset(dx, dy);

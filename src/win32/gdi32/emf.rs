@@ -24,8 +24,8 @@ const HEADER: usize = 88;
 /// The header's type and signature (" EMF").
 const EMR_HEADER: u32 = 1;
 const SIGNATURE: u32 = 0x464D_4520;
-/// Memory comes in pages, also behind the end of a mapped file.
-const PAGE: usize = 4096;
+/// How many bytes past a file's end GetEnhMetaFileA's metafile may go.
+const PAST_THE_END: usize = 16 << 20;
 
 /// The doubleword at `at` of `data`.
 fn dword(data: &[u8], at: usize) -> Option<u32> {
@@ -59,8 +59,8 @@ pub fn frame(cpu: &mut Cpu, handle: u32) -> Option<Rect> {
 pub fn set_enh_meta_file_bits(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let &[size, at] = args else { unreachable!() };
     // Too few bytes for a header fail with error 87. Windows 98 SE gave
-    // that for none, and for 50 in seven runs of twelve, no error in
-    // the other five (fixtures/probe-enh-metafile, "set 50 bytes").
+    // that for none; for 50 it gave 87 in some runs of the probe and no
+    // error in others (fixtures/probe-enh-metafile, "set 50 bytes").
     if (size as usize) < HEADER {
         set_error(cpu, ERROR_INVALID_PARAMETER);
         return Some(0);
@@ -122,13 +122,16 @@ pub fn get_enh_meta_file(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         }
     };
     let bytes = dword(&data, 48).unwrap_or(0) as usize;
-    // A file that is cut short is mapped to the end of its last page,
-    // with zeros after its bytes.
-    let mapped = data.len().next_multiple_of(PAGE);
+    // The metafile has the nBytes of its header, cut from a longer file
+    // and with zeros after a shorter one's bytes: Windows 98 SE took 80
+    // and 5,000 past the end (fixtures/probe-enh-metafile, "file nBytes
+    // 80", "file short by 5000"). How far past it goes wasn't probed
+    // further; the emulator takes up to `PAST_THE_END`.
     if data.len() < HEADER
         || dword(&data, 0) != Some(EMR_HEADER)
         || dword(&data, 40) != Some(SIGNATURE)
-        || !(HEADER..=mapped).contains(&bytes)
+        || bytes == 0
+        || bytes > data.len() + PAST_THE_END
     {
         return Some(0);
     }
@@ -185,7 +188,9 @@ pub fn delete_enh_meta_file(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 
 /// GetEnhMetaFileHeader(metafile, size, buffer): the first 88 bytes of
 /// the header, however large the buffer is; a smaller one gets nothing.
-/// Without a buffer, how many there are, as the Platform SDK says.
+/// Without a buffer, how many there are, as the Platform SDK documents
+/// (GetEnhMetaFileHeader, Return Values): Windows 98 SE gave 88 in some
+/// runs of the probe and 0 in others ("header no buffer").
 pub fn get_enh_meta_file_header(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let &[handle, size, buffer] = args else {
         unreachable!()
@@ -243,6 +248,12 @@ pub fn play_enh_meta_file(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if cpu.bus.guest_faulted() {
         return None;
     }
+    // A header whose device has no width or no height fails with error
+    // 13 (fixtures/probe-enh-metafile, "device 0 by 400", "640 by 0").
+    if dword(&data, 72) == Some(0) || dword(&data, 76) == Some(0) {
+        set_error(cpu, ERROR_INVALID_DATA);
+        return Some(FALSE);
+    }
     let good = play(cpu, hdc, &data, target);
     if cpu.bus.guest_faulted() {
         return None;
@@ -291,7 +302,13 @@ fn play(cpu: &mut Cpu, hdc: u32, data: &[u8], target: Rect) -> bool {
     let frame = rect(data, 24).unwrap_or_default();
     let device = (value(72), value(76));
     let size = (value(80), value(84));
-    if device.0 <= 0 || device.1 <= 0 || size.0 <= 0 || size.1 <= 0 {
+    // A device of a negative size draws nothing and isn't a failure
+    // ("device -640 by 400"). Millimetres of 0 or fewer weren't probed:
+    // they fail.
+    if device.0 < 0 || device.1 < 0 {
+        return true;
+    }
+    if device.0 == 0 || device.1 == 0 || size.0 <= 0 || size.1 <= 0 {
         return false;
     }
     let pixels = |v: i32, device: i32, mm: i32| v as f64 * device as f64 / (100.0 * mm as f64);
@@ -381,11 +398,9 @@ fn play(cpu: &mut Cpu, hdc: u32, data: &[u8], target: Rect) -> bool {
     good
 }
 
-/// Whether a function drew or set what it was asked to: 0 is a failure,
-/// and so is GDI_ERROR, which StretchDIBits and SelectObject of a
-/// region give when they fail.
+/// Whether a function drew or set what it was asked to: 0 is a failure.
 fn done(result: Option<u32>) -> Option<bool> {
-    Some(!matches!(result?, 0 | super::GDI_ERROR))
+    Some(result? != 0)
 }
 
 /// Points of two signed words each as POINTs.
@@ -515,7 +530,14 @@ impl Player {
 
     /// The DIB of a record: the offsets in the scratch memory of its
     /// BITMAPINFO and its bits, checked to be in the record.
-    fn dib(&self, record: &[u8], at: usize, usage: u32, rows: Option<u32>) -> Option<(u32, u32)> {
+    fn dib(
+        &self,
+        cpu: &mut Cpu,
+        record: &[u8],
+        at: usize,
+        usage: u32,
+        rows: Option<u32>,
+    ) -> Option<(u32, u32)> {
         let [info, info_size, bits, bits_size] =
             [0, 4, 8, 12].map(|i| dword(record, at + i).unwrap_or(0));
         let inside = |offset: u32, size: u32| {
@@ -531,8 +553,22 @@ impl Player {
         // sizes the record gives them, or GDI would read the memory
         // after them.
         let (needed_info, needed_bits) = dib_sizes(record, info as usize, usage, rows)?;
-        (needed_info <= info_size as u64 && needed_bits <= bits_size as u64)
-            .then_some((self.scratch + info, self.scratch + bits))
+        if needed_info > info_size as u64 || needed_bits > bits_size as u64 {
+            return None;
+        }
+        // An RLE DIB without its size has the record's: Windows 98 SE
+        // draws one that StretchDIBits itself refuses, and leaves error
+        // 87 (fixtures/probe-enh-metafile, "STRETCHDIBITS of RLE8 without
+        // a size").
+        let header = info as usize;
+        if dword(record, header).is_some_and(|size| size >= 40)
+            && matches!(dword(record, header + 16), Some(1 | 2))
+            && dword(record, header + 20) == Some(0)
+        {
+            cpu.bus.guest_write_32(self.scratch + info + 20, bits_size);
+            set_error(cpu, ERROR_INVALID_PARAMETER);
+        }
+        Some((self.scratch + info, self.scratch + bits))
     }
 
     /// A blit to `dst` (x, y, width, height) with the raster operation
@@ -556,7 +592,7 @@ impl Player {
         if !draw::uses_source((rop >> 16) as u8) {
             return done(draw::pat_blt(cpu, &[self.hdc, x, y, w, h, rop]));
         }
-        let (info, bits) = self.dib(record, dib, usage, None)?;
+        let (info, bits) = self.dib(cpu, record, dib, usage, None)?;
         let height = bitmap::read_info(cpu, info, usage, self.hdc)?.abs_height();
         let [xs, ys, ws, hs] = src;
         let from_bottom = height.wrapping_sub(ys as i32).wrapping_sub(hs as i32) as u32;
@@ -604,8 +640,10 @@ impl Player {
                 .is_some_and(|d| d.top_down),
             _ => false,
         };
-        let across = (x1 as i64 - x0 as i64).abs() != (ws as i64).abs();
-        let down = (y1 as i64 - y0 as i64).abs() != (hs as i64).abs();
+        // A size the mapping turns counts as stretched too ("STRETCHDIBITS
+        // under a mapping upside down").
+        let across = x1 as i64 - x0 as i64 != ws as i64;
+        let down = y1 as i64 - y0 as i64 != hs as i64;
         let drawn = done(bitmap::stretch_di_bits(cpu, &args))?;
         if drawn && reports && (blit || across || down) {
             set_error(cpu, ERROR_INVALID_PARAMETER);
@@ -912,7 +950,8 @@ impl Player {
             63 => done(draw::stroke_and_fill_path(cpu, &[hdc])),
             64 => done(draw::stroke_path(cpu, &[hdc])),
             // FLATTENPATH and WIDENPATH
-            65 | 66 => done(draw::flatten_path(cpu, &[hdc])),
+            65 => done(draw::flatten_path(cpu, &[hdc])),
+            66 => done(draw::widen_path(cpu, &[hdc])),
             67 => done(draw::select_clip_path(cpu, &[hdc, u(8)?])),
             68 => done(draw::abort_path(cpu, &[hdc])),
             // GDICOMMENT
@@ -998,36 +1037,53 @@ impl Player {
                 }
                 let (w, h) = (u(40)?, u(44)?);
                 let (usage, start, lines) = (u(64)?, u(68)?, u(72)?);
-                let (info, bits) = self.dib(record, 48, usage, Some(lines))?;
+                // Windows 98 SE draws nothing of a DIB with a
+                // BITMAPCOREHEADER and plays on ("SETDIBITSTODEVICE core
+                // 1 by 1").
+                let at = u(48)? as usize;
+                if u(at)? == 12 {
+                    return Some(true);
+                }
+                let (info, bits) = self.dib(cpu, record, 48, usage, Some(lines))?;
                 // The record has `lines` scan lines of the DIB, from
                 // `start` on, and its header says so to StretchDIBits,
                 // which would read all of the DIB's.
-                let at = u(48)? as usize;
-                let wide = u(at)? != 12;
-                let height = if wide {
-                    u(at + 8)? as i32
-                } else {
-                    u(at + 4)? as i32 >> 16
-                };
+                let height = u(at + 8)? as i32;
                 // Windows 98 SE plays a top-down DIB's rows as a bottom-up
                 // one's, from the bottom, where the call itself turns them
                 // (fixtures/probe-enh-metafile "SetDIBitsToDevice
                 // top-down"): the band's height is given as positive.
                 let band = lines.min(height.unsigned_abs());
-                if wide {
-                    cpu.bus.guest_write_32(info + 8, band);
-                } else {
-                    cpu.bus.guest_write_16(info + 6, band as u16);
-                }
+                cpu.bus.guest_write_32(info + 8, band);
                 let ys = u(36)?.wrapping_sub(start);
+                // It draws from the point the record gives down and to the
+                // right on the device, under a mapping that turns either
+                // way too ("SETDIBITSTODEVICE under a mapping upside
+                // down"), so a width or height the mapping turns goes the
+                // other way here.
+                let (x, y) = (u(24)? as i32, u(28)? as i32);
+                let dc = gdi(cpu).dc(hdc)?;
+                let (x0, y0) = dc.to_device(x, y);
+                let (x1, y1) = dc.to_device(x.wrapping_add(w as i32), y.wrapping_add(h as i32));
+                let turned = |a: i32, b: i32, n: u32| (b < a) != ((n as i32) < 0);
+                let dw = if turned(x0, x1, w) {
+                    w.wrapping_neg()
+                } else {
+                    w
+                };
+                let dh = if turned(y0, y1, h) {
+                    h.wrapping_neg()
+                } else {
+                    h
+                };
                 self.dib_blit(
                     cpu,
                     [
                         hdc,
                         u(24)?,
                         u(28)?,
-                        w,
-                        h,
+                        dw,
+                        dh,
                         u(32)?,
                         ys,
                         w,
@@ -1046,8 +1102,13 @@ impl Player {
                     return Some(true);
                 }
                 let rop = u(68)?;
+                // Without a DIB it draws nothing, not even a pattern
+                // ("STRETCHDIBITS PATCOPY without a DIB").
+                if u(52)? == 0 {
+                    return Some(true);
+                }
                 let (info, bits) = if draw::uses_source((rop >> 16) as u8) {
-                    self.dib(record, 48, u(64)?, None)?
+                    self.dib(cpu, record, 48, u(64)?, None)?
                 } else {
                     let dst = [u(24)?, u(28)?, u(72)?, u(76)?];
                     return self.blit(cpu, record, dst, [0; 4], rop, (48, 0));
@@ -1156,7 +1217,7 @@ impl Player {
         // A monochrome one's usage (DIB_PAL_INDICES) says nothing of the
         // color table it has, black and white.
         let usage = if mono { 0 } else { dword(record, 12)? };
-        let (info, _) = self.dib(record, 16, usage, None)?;
+        let (info, _) = self.dib(cpu, record, 16, usage, None)?;
         let slice = |at: usize| {
             let start = dword(record, at)? as usize;
             record.get(start..start.checked_add(dword(record, at + 4)? as usize)?)

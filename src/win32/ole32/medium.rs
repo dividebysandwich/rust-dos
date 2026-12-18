@@ -81,6 +81,8 @@ pub fn release_stg_medium(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             kernel32::global_free(cpu, handle);
         }
         TYMED_ENHMF if own => {
+            // DeleteEnhMetaFile, as the OLE reference's ReleaseStgMedium
+            // has it for TYMED_ENHMF.
             gdi32::emf::delete_enh_meta_file(cpu, &[handle]);
         }
         _ => {}

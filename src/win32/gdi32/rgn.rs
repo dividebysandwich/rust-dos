@@ -255,7 +255,7 @@ pub fn offset_rgn(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         set_error(cpu, ERROR_INVALID_HANDLE);
         return Some(ERROR);
     };
-    r.offset(args[1] as i32, args[2] as i32);
+    r.offset_16(args[1] as i32, args[2] as i32);
     Some(r.kind())
 }
 

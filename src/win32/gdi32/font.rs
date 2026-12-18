@@ -2490,27 +2490,37 @@ pub fn draw_text(
     let align = dc.attrs.text_align;
     let cells = cells(cpu, &f, text);
     let mut advance = advances(&dc, &f, text, &cells);
+    // How far right of the first character the last lit column may be:
+    // with advances of 0 or less, past the advances' total.
+    let mut reach = 0;
     if let Some(dx) = dx {
-        // Windows 98 SE (fixtures/probe-enh-metafile, "II at 100"): on
-        // a DC mapped 1 to 1, a negative advance doesn't move the next
-        // character back; here it stays where it is. On any other
-        // mapping, scaled on either axis or mirrored, each character is
-        // placed at the total of the advances' sizes so far, scaled and
-        // rounded, so the rounding of each advance doesn't add up along
-        // a line, and a negative one moves right.
+        let natural = advance.clone();
+        // Windows 98 SE (fixtures/probe-enh-metafile, "II at 100", "III
+        // at 100" and "IIII at 100") places each character at the total
+        // of the advances so far: on a DC mapped 1 to 1 never left of
+        // the first, so a negative advance takes the next characters
+        // back no further than there; on any other mapping, scaled on
+        // either axis or mirrored, at the total's size, scaled and
+        // rounded, so the rounding of each advance doesn't add up along a
+        // line, and a total below 0 lies as far to the right.
         let (x0, y0) = dc.to_device(0, 0);
         let (x1, y1) = dc.to_device(1 << 16, 1 << 16);
         let scaled = (x1 as i64 - x0 as i64, y1 as i64 - y0 as i64) != (1 << 16, 1 << 16);
         let (mut logical, mut device) = (0i64, 0i32);
         for (a, &d) in advance.iter_mut().zip(dx) {
-            if !scaled {
-                *a = d.max(0);
-                continue;
-            }
-            logical += d.unsigned_abs() as i64;
-            let to = dc.width_to_device(logical.min(i32::MAX as i64) as i32);
+            logical += d as i64;
+            let to = if scaled {
+                dc.width_to_device(logical.unsigned_abs().min(i32::MAX as u64) as i32)
+            } else {
+                logical.clamp(0, i32::MAX as i64) as i32
+            };
             *a = to.saturating_sub(device);
             device = to;
+        }
+        let mut at = 0i32;
+        for (a, n) in advance.iter().zip(&natural) {
+            reach = reach.max(at.saturating_add(*n));
+            at = at.saturating_add(*a);
         }
     }
     let width: i32 = advance.iter().sum();
@@ -2541,7 +2551,7 @@ pub fn draw_text(
     }
     let rect = rect.map(|r| dc.rect_to_device(&r));
     let text_box = Rect::new(left, top, left + width, top + f.height);
-    let mut bounds = text_box;
+    let mut bounds = text_box.union(&Rect::new(left, top, left + reach, top + f.height));
     if let Some(r) = rect
         && options & ETO_OPAQUE != 0
     {

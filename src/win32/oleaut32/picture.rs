@@ -297,7 +297,8 @@ fn release(cpu: &mut Cpu, id: usize) -> Option<Vec<(u32, u32)>> {
     Some(calls)
 }
 
-/// Delete the picture of `o`.
+/// Delete the picture of `o`: one made with fOwn goes with the object
+/// (OleCreatePictureIndirect's fOwn in the OLE reference).
 fn destroy(cpu: &mut Cpu, o: &Picture) {
     match o.kind {
         PICTYPE_BITMAP => {
