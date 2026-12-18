@@ -1,0 +1,117 @@
+foreground lock timeout 15000 ms
+start fg=other active=none focus=none
+no input yet: win.c, main thread waits
+before fg=main2 active=main2 focus=main2
+thread fg=thread active=thread focus=thread
+created fg=thread active=main2 focus=main2
+later fg=thread active=main2 focus=main2
+no input yet: device.c, main thread waits
+before fg=main2 active=main2 focus=main2
+thread fg=thread active=thread focus=thread
+created fg=thread active=main2 focus=main2
+later fg=thread active=main2 focus=main2
+no input yet: win.c, main thread runs its messages
+before fg=main2 active=main2 focus=main2
+thread fg=thread active=thread focus=thread
+created fg=thread active=none focus=none
+later fg=thread active=none focus=none
+no input yet: win.c, main thread runs its messages, overlapped window
+before fg=main2 active=main2 focus=main2
+thread fg=thread active=thread focus=thread
+created fg=thread active=none focus=none
+later fg=thread active=none focus=none
+no input yet: win.c, main thread runs its messages, after the thread's popup
+before fg=main2 active=main2 focus=main2
+thread first window fg=other active=other focus=other
+thread first window gone fg=main2 active=none focus=none
+thread fg=thread active=thread focus=thread
+created fg=thread active=none focus=none
+later fg=thread active=none focus=none
+no input yet: win.c, main thread runs its messages, after main took a key
+before fg=main2 active=main2 focus=main2
+main took the key
+thread after key fg=main2 active=none focus=none
+thread fg=thread active=thread focus=thread
+created fg=thread active=none focus=none
+later fg=thread active=none focus=none
+main took the key
+after a key: win.c, main thread waits
+before fg=main2 active=main2 focus=main2
+thread fg=thread active=thread focus=thread
+created fg=thread active=main2 focus=main2
+later fg=thread active=main2 focus=main2
+after a key: device.c, main thread waits
+before fg=main2 active=main2 focus=main2
+thread fg=thread active=thread focus=thread
+created fg=thread active=main2 focus=main2
+later fg=thread active=main2 focus=main2
+after a key: win.c, main thread runs its messages
+before fg=main2 active=main2 focus=main2
+thread fg=thread active=thread focus=thread
+created fg=thread active=none focus=none
+later fg=thread active=none focus=none
+after a key: win.c, main thread runs its messages, overlapped window
+before fg=main2 active=main2 focus=main2
+thread fg=thread active=thread focus=thread
+created fg=thread active=none focus=none
+later fg=thread active=none focus=none
+after a key: win.c, main thread runs its messages, after the thread's popup
+before fg=main2 active=main2 focus=main2
+thread first window fg=other active=other focus=other
+thread first window gone fg=main2 active=none focus=none
+thread fg=thread active=thread focus=thread
+created fg=thread active=none focus=none
+later fg=thread active=none focus=none
+after a key: win.c, main thread runs its messages, after main took a key
+before fg=main2 active=main2 focus=main2
+main took the key
+thread after key fg=main2 active=none focus=none
+thread fg=thread active=thread focus=thread
+created fg=thread active=none focus=none
+later fg=thread active=none focus=none
+child: win.c, main thread waits
+before fg=main2 active=main2 focus=main2
+thread fg=thread active=thread focus=thread
+created fg=thread active=main2 focus=main2
+later fg=thread active=main2 focus=main2
+child: device.c, main thread waits
+before fg=main2 active=main2 focus=main2
+thread fg=thread active=thread focus=thread
+created fg=thread active=main2 focus=main2
+later fg=thread active=main2 focus=main2
+child: win.c, main thread runs its messages
+before fg=main2 active=main2 focus=main2
+thread fg=thread active=thread focus=thread
+created fg=thread active=none focus=none
+later fg=thread active=none focus=none
+child: win.c, main thread runs its messages, overlapped window
+before fg=main2 active=main2 focus=main2
+thread fg=thread active=thread focus=thread
+created fg=thread active=none focus=none
+later fg=thread active=none focus=none
+child: win.c, main thread runs its messages, after the thread's popup
+before fg=main2 active=main2 focus=main2
+thread first window fg=other active=other focus=other
+thread first window gone fg=main2 active=none focus=none
+thread fg=thread active=thread focus=thread
+created fg=thread active=none focus=none
+later fg=thread active=none focus=none
+child: win.c, main thread runs its messages, after main took a key
+before fg=main2 active=main2 focus=main2
+main took the key
+thread after key fg=main2 active=none focus=none
+thread fg=thread active=thread focus=thread
+created fg=thread active=none focus=none
+later fg=thread active=none focus=none
+waiting 210 s
+long after a key: win.c, main thread waits
+before fg=main2 active=main2 focus=main2
+thread fg=thread active=thread focus=thread
+created fg=thread active=main2 focus=main2
+later fg=thread active=main2 focus=main2
+long after a key: win.c, main thread runs its messages
+before fg=main2 active=main2 focus=main2
+thread fg=thread active=thread focus=thread
+created fg=thread active=none focus=none
+later fg=thread active=none focus=none
+done

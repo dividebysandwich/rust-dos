@@ -2786,10 +2786,11 @@ pub fn set_pos_step(cpu: &mut Cpu, t: &mut Task, _value: u32) -> Next {
                 let showing_active = !was_visible && now_visible && user(cpu).is_active(hwnd);
                 if flags & (SWP_NOACTIVATE | SWP_HIDEWINDOW) == 0 && !child && !showing_active {
                     // A second thread of the program in front activates an
-                    // unowned window it shows behind it (`shown_behind`).
-                    // Its other activations here, a move or a raise of a
-                    // window already shown, which the probe didn't cover,
-                    // go through SetForegroundWindow.
+                    // unowned window it shows behind it once it has ended
+                    // a message box for another thread's window
+                    // (`shown_behind`). Its other activations here, a move
+                    // or a raise of a window already shown, which the probe
+                    // didn't cover, go through SetForegroundWindow.
                     let shown = !was_visible && now_visible;
                     let call = if shown && super::input::shown_behind(cpu, hwnd) {
                         "SetActiveWindow"

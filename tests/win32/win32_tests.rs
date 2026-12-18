@@ -1847,6 +1847,178 @@ fn cyberswine_s_player_takes_the_first_of_a_free_and_a_lost_descriptor() {
     assert_eq!(cyberswine_texture_search(false, &[Lost, Free]), Some(0x22));
 }
 
+/// Run Fur Fighters' pool reset (53EF49) once, in a program made of the
+/// `fur-fighters-level-effects` fix's pieces at their RVAs in a file of
+/// the size the fix wants, with `game_fixes` at `fixes`. The effect list
+/// holds one node, whose clean-up function marks that it ran, or, without
+/// `node`, nothing. The reset's own work (56279F) marks that it ran, and
+/// the node's removal (564595) is ours: it runs the node's clean-up, takes
+/// the node off the list's head and counts it off. The program ends with
+/// bits for what happened: 1 the list's head is 0, 2 the clean-up ran,
+/// 4 the reset ran, 8 the clean-up ran before the reset (or not at all),
+/// 16 the list's count is 0.
+fn fur_fighters_pool_reset(fixes: bool, node: bool) -> u8 {
+    use rust_dos::game_fixes::{Kind, by_name};
+    let Kind::Win32 {
+        program,
+        size,
+        code,
+    } = by_name("fur-fighters-level-effects").unwrap().kind
+    else {
+        panic!("fur-fighters-level-effects patches a Win32 program");
+    };
+    const TEXT: u32 = 0x1000;
+    // The node's clean-up, the reset's work, the call it makes after it,
+    // and the node's removal, as the fix's code calls them.
+    const CLEAN_UP: u32 = 0x2000;
+    const RESET: u32 = 0x16279F;
+    const AFTER: u32 = 0x162836;
+    const REMOVE: u32 = 0x164595;
+    const POOL_RESET: u32 = 0x13EF49;
+    // The list's count, head and free list, where the game keeps them,
+    // and our node and marks after them, all in the section's zeros.
+    const COUNT: u32 = 0x222960;
+    const FREE: u32 = 0x222968;
+    const HEAD: u32 = 0x22296C;
+    const NODE: u32 = 0x223000;
+    const CLEANED: u32 = 0x223100;
+    const WAS_RESET: u32 = 0x223104;
+    const LATE: u32 = 0x223108;
+    let va = |rva: u32| BASE + rva;
+    let at = |rva: u32| u64::from(va(rva));
+
+    let mut a = CodeAssembler::new(32).unwrap();
+    if node {
+        a.mov(word_ptr(at(COUNT)), 1u32).unwrap();
+        a.mov(dword_ptr(at(NODE + 0x68)), va(CLEAN_UP)).unwrap();
+        a.mov(dword_ptr(at(HEAD)), va(NODE)).unwrap();
+    }
+    a.call(at(POOL_RESET)).unwrap();
+    let mut b = a.create_label();
+    let mut c = a.create_label();
+    let mut d = a.create_label();
+    let mut e = a.create_label();
+    let mut f = a.create_label();
+    a.xor(eax, eax).unwrap();
+    a.cmp(dword_ptr(at(HEAD)), 0).unwrap();
+    a.jne(b).unwrap();
+    a.or(eax, 1).unwrap();
+    a.set_label(&mut b).unwrap();
+    a.cmp(dword_ptr(at(CLEANED)), 0).unwrap();
+    a.je(c).unwrap();
+    a.or(eax, 2).unwrap();
+    a.set_label(&mut c).unwrap();
+    a.cmp(dword_ptr(at(WAS_RESET)), 0).unwrap();
+    a.je(d).unwrap();
+    a.or(eax, 4).unwrap();
+    a.set_label(&mut d).unwrap();
+    a.cmp(dword_ptr(at(LATE)), 0).unwrap();
+    a.jne(e).unwrap();
+    a.or(eax, 8).unwrap();
+    a.set_label(&mut e).unwrap();
+    a.cmp(word_ptr(at(COUNT)), 0).unwrap();
+    a.jne(f).unwrap();
+    a.or(eax, 16).unwrap();
+    a.set_label(&mut f).unwrap();
+    a.ret().unwrap();
+    let entry = a.assemble(u64::from(va(TEXT))).unwrap();
+
+    // The clean-up: mark that it ran, and whether the reset came first.
+    let mut s = CodeAssembler::new(32).unwrap();
+    let mut early = s.create_label();
+    s.mov(dword_ptr(at(CLEANED)), 1).unwrap();
+    s.cmp(dword_ptr(at(WAS_RESET)), 0).unwrap();
+    s.je(early).unwrap();
+    s.mov(dword_ptr(at(LATE)), 1).unwrap();
+    s.set_label(&mut early).unwrap();
+    s.ret().unwrap();
+    let clean_up = s.assemble(u64::from(va(CLEAN_UP))).unwrap();
+
+    let mut r = CodeAssembler::new(32).unwrap();
+    r.mov(dword_ptr(at(WAS_RESET)), 1).unwrap();
+    r.ret().unwrap();
+    let reset = r.assemble(u64::from(va(RESET))).unwrap();
+
+    // The removal of the node at [esp+4]: its clean-up with the node,
+    // then the head takes its next (+7Ch) and the count goes down.
+    let mut m = CodeAssembler::new(32).unwrap();
+    let mut none = m.create_label();
+    m.mov(ecx, dword_ptr(esp + 4)).unwrap();
+    m.mov(eax, dword_ptr(ecx + 0x68)).unwrap();
+    m.test(eax, eax).unwrap();
+    m.je(none).unwrap();
+    m.push(ecx).unwrap();
+    m.call(eax).unwrap();
+    m.pop(ecx).unwrap();
+    m.set_label(&mut none).unwrap();
+    m.mov(eax, dword_ptr(ecx + 0x7C)).unwrap();
+    m.mov(dword_ptr(at(HEAD)), eax).unwrap();
+    m.dec(word_ptr(at(COUNT))).unwrap();
+    m.mov(dword_ptr(at(FREE)), ecx).unwrap();
+    m.ret().unwrap();
+    let remove = m.assemble(u64::from(va(REMOVE))).unwrap();
+
+    let end = code
+        .checks
+        .iter()
+        .chain(code.patches.iter().map(|(old, _)| old))
+        .map(|b| b.at + b.bytes.len())
+        .max()
+        .unwrap() as u32;
+    let mut text = vec![0u8; (end - TEXT) as usize];
+    let put = |text: &mut Vec<u8>, rva: u32, bytes: &[u8]| {
+        text[(rva - TEXT) as usize..][..bytes.len()].copy_from_slice(bytes);
+    };
+    put(&mut text, TEXT, &entry);
+    put(&mut text, CLEAN_UP, &clean_up);
+    put(&mut text, RESET, &reset);
+    put(&mut text, AFTER, &[0xC3]);
+    put(&mut text, REMOVE, &remove);
+    let pieces = code
+        .checks
+        .iter()
+        .chain(code.patches.iter().map(|(old, _)| old));
+    for p in pieces {
+        put(&mut text, p.at as u32, p.bytes);
+    }
+
+    let mut b = Builder::exe(BASE);
+    b.subsystem(pe::SUBSYSTEM_CONSOLE);
+    let code_rva = b.section_sized(
+        ".text",
+        &text,
+        LATE + 0x100 - TEXT,
+        pe::SCN_CODE | pe::SCN_EXECUTE | pe::SCN_READ | pe::SCN_WRITE,
+    );
+    assert_eq!(code_rva, TEXT);
+    b.entry(code_rva);
+    let mut file = b.build();
+    assert!(file.len() <= size);
+    file.resize(size, 0);
+
+    let test = format!("fur_fighters_pool_reset_{fixes}_{node}");
+    let mut cpu = Cpu::new(scratch(&test, &[(program, file)]));
+    cpu.bus.win32.enabled = true;
+    cpu.bus.game_fixes = fixes;
+    cpu.host_console = Some(HostConsole::default());
+    cpu.load_shell();
+    assert!(cpu.load_executable(program, None));
+    assert!(run_to_exit(&mut cpu, 100), "the program didn't end");
+    cpu.errorlevel
+}
+
+#[test]
+fn fur_fighters_pool_reset_empties_the_effect_list_first() {
+    // The game's reset leaves the front end's node on the list, over
+    // memory it has just freed; the fix removes it, with its clean-up,
+    // before the reset.
+    assert_eq!(fur_fighters_pool_reset(false, true), 4 | 8);
+    assert_eq!(fur_fighters_pool_reset(true, true), 1 | 2 | 4 | 8 | 16);
+    // An empty list, as after a level the game quit itself, stays so.
+    assert_eq!(fur_fighters_pool_reset(false, false), 1 | 4 | 8 | 16);
+    assert_eq!(fur_fighters_pool_reset(true, false), 1 | 4 | 8 | 16);
+}
+
 /// Call Hardcore 4x4's palette fade with `count` in ECX (the frame's
 /// length times 4) and 200 time units left, in a program made of the
 /// `hardcore-4x4-quit-fade` fix's pieces at their RVAs in a file of the
@@ -3666,14 +3838,13 @@ fn attach_thread_input_shares_the_focus_until_the_detach() {
 }
 
 /// A second thread of the program in front activates a window that the
-/// main thread's window owns, and it comes to the foreground; its own
-/// unowned window, made visible, is active in its queue but stays
-/// behind. Windows 98 SE does both in fixtures/probe-thread-msgbox, where
-/// the unowned window is an overlapped one and not a popup. F1
-/// Championship Season 2000's setup opens its last message boxes so,
-/// and they waited for a click instead of Enter.
+/// main thread's window owns, and it comes to the foreground. Its own
+/// unowned window, made visible after that, comes to the foreground too.
+/// Windows 98 SE does both in fixtures/probe-thread-msgbox (`msgbox.c`
+/// and `created.c`). F1 Championship Season 2000's setup opens its last
+/// message boxes so, and they waited for a click instead of Enter.
 #[test]
-fn a_second_thread_takes_the_foreground_only_for_an_owned_window() {
+fn a_second_thread_brings_its_owned_and_new_unowned_windows_in_front() {
     let names: &[&str] = &[
         "CreateWindowExA",
         "GetForegroundWindow",
@@ -3761,7 +3932,7 @@ fn a_second_thread_takes_the_foreground_only_for_an_owned_window() {
         // An unowned window of its own, made visible.
         create(a, WS_POPUP | WS_VISIBLE, 40, false)?;
         a.mov(esi, eax)?;
-        check(a, "GetForegroundWindow", Some(MAIN), 0x08)?;
+        check(a, "GetForegroundWindow", None, 0x08)?;
         check(a, "GetActiveWindow", None, 0x10)?;
         a.mov(dword_ptr(l.at(RESULT)), ebx)?;
         a.mov(dword_ptr(l.at(DONE)), 1)?;
@@ -3792,8 +3963,135 @@ fn a_second_thread_takes_the_foreground_only_for_an_owned_window() {
     let (code, _) = run("second_thread_foreground", image);
     assert_eq!(
         code, 0x1F,
-        "bits: owned in front and active, main back, unowned behind and active"
+        "bits: owned in front and active, main back, unowned in front and active"
     );
+}
+
+/// A second thread of the program in front ends a message box owned by
+/// the main thread's window, and then makes an unowned window visible:
+/// it stays behind the main window, active in the thread's queue. Windows
+/// 98 SE does so after such a box, and brings the window in front before
+/// it (fixtures/probe-thread-msgbox, `first.c`).
+#[test]
+fn a_second_threads_unowned_window_stays_behind_after_its_message_box() {
+    let names: &[&str] = &[
+        "CreateWindowExA",
+        "GetForegroundWindow",
+        "GetActiveWindow",
+        "MessageBoxA",
+        "SetTimer",
+        "KillTimer",
+        "EndDialog",
+        "PeekMessageA",
+        "CreateThread",
+        "Sleep",
+        "ExitProcess",
+    ];
+    let imports: &[(&str, &[&str])] = &[("USER32.DLL", &names[..8]), ("KERNEL32.DLL", &names[8..])];
+    const MSG: u32 = 0x00;
+    const MAIN: u32 = 0x20;
+    const RESULT: u32 = 0x24;
+    const DONE: u32 = 0x28;
+    const CLASS: u32 = 0x30;
+    const WS_POPUP: i32 = 0x8000_0000u32 as i32;
+    const WS_VISIBLE: i32 = 0x1000_0000;
+    let mut data = vec![0u8; 0x40];
+    data[CLASS as usize..][..7].copy_from_slice(b"STATIC\0");
+    let image = program_for(pe::SUBSYSTEM_GUI, BASE, false, imports, &data, |a, l| {
+        let f = |name: &str| l.import(names.iter().position(|n| *n == name).unwrap());
+        // CreateWindowExA(0, "STATIC", NULL, WS_POPUP | WS_VISIBLE, x, 0,
+        // 10, 10, NULL, ...), into eax.
+        let create = |a: &mut CodeAssembler, x: i32| -> Result<(), IcedError> {
+            for value in [0, 0, 0, 0, 10, 10, 0, x, WS_POPUP | WS_VISIBLE, 0] {
+                a.push(value)?;
+            }
+            a.push(l.at(CLASS) as i32)?;
+            a.push(0)?;
+            a.call(f("CreateWindowExA"))
+        };
+        create(a, 0)?;
+        a.mov(dword_ptr(l.at(MAIN)), eax)?;
+        // CreateThread's last three arguments, then its start address,
+        // which the call pushes: the code after it, the thread's.
+        a.push(0)?;
+        a.push(0)?;
+        a.push(0)?;
+        let mut start = a.create_label();
+        a.call(start)?;
+        a.push(100)?;
+        a.call(f("Sleep"))?;
+        // The timer, after the box's own messages have run, ends the box.
+        let mut tick = a.create_label();
+        let mut boxed = a.create_label();
+        a.call(boxed)?;
+        a.set_label(&mut tick)?;
+        a.push(dword_ptr(esp + 12))?;
+        a.push(0)?;
+        a.call(f("KillTimer"))?;
+        a.call(f("GetActiveWindow"))?;
+        a.push(1)?;
+        a.push(eax)?;
+        a.call(f("EndDialog"))?;
+        a.ret_1(16)?;
+        a.set_label(&mut boxed)?;
+        // SetTimer(NULL, 0, 100, tick): the callback's address is on the
+        // stack, where the call above left it.
+        a.pop(eax)?;
+        a.push(eax)?;
+        a.push(100)?;
+        a.push(0)?;
+        a.push(0)?;
+        a.call(f("SetTimer"))?;
+        a.push(0)?;
+        a.push(l.at(CLASS) as i32)?;
+        a.push(l.at(CLASS) as i32)?;
+        a.push(dword_ptr(l.at(MAIN)))?;
+        a.call(f("MessageBoxA"))?;
+        a.push(200)?;
+        a.call(f("Sleep"))?;
+        a.xor(ebx, ebx)?;
+        create(a, 20)?;
+        a.mov(esi, eax)?;
+        let mut behind = a.create_label();
+        a.call(f("GetForegroundWindow"))?;
+        a.cmp(eax, dword_ptr(l.at(MAIN)))?;
+        a.jne(behind)?;
+        a.or(ebx, 1)?;
+        a.set_label(&mut behind)?;
+        let mut active = a.create_label();
+        a.call(f("GetActiveWindow"))?;
+        a.cmp(eax, esi)?;
+        a.jne(active)?;
+        a.or(ebx, 2)?;
+        a.set_label(&mut active)?;
+        a.mov(dword_ptr(l.at(RESULT)), ebx)?;
+        a.mov(dword_ptr(l.at(DONE)), 1)?;
+        let mut idle = a.create_label();
+        a.set_label(&mut idle)?;
+        a.push(10)?;
+        a.call(f("Sleep"))?;
+        a.jmp(idle)?;
+        // The main thread looks for messages until the thread is done.
+        a.set_label(&mut start)?;
+        a.push(0)?;
+        a.push(0)?;
+        a.call(f("CreateThread"))?;
+        let mut pump = a.create_label();
+        a.set_label(&mut pump)?;
+        for value in [1, 0, 0, 0] {
+            a.push(value)?;
+        }
+        a.push(l.at(MSG) as i32)?;
+        a.call(f("PeekMessageA"))?;
+        a.push(10)?;
+        a.call(f("Sleep"))?;
+        a.cmp(dword_ptr(l.at(DONE)), 0)?;
+        a.je(pump)?;
+        a.push(dword_ptr(l.at(RESULT)))?;
+        a.call(f("ExitProcess"))
+    });
+    let (code, _) = run("second_thread_behind_after_box", image);
+    assert_eq!(code, 3, "bits: main still in front, the unowned window active");
 }
 
 /// A thread sets a timer on a window of the main thread, which waits in

@@ -486,6 +486,10 @@ against that DLL's results in `undname_vc6.txt`).
   `WRITE.EXE`, and `WORDPAD.EXE` in C:\Program Files\Accessories, are the
   same program with WordPad's window and an RTF reader; the boot makes
   that folder on C: (`boot.rs`).
+  From Windows 98 on, `IEXPLORE.EXE` in C:\Program Files\Internet
+  Explorer has Windows 98 SE's version resource and ends at once
+  (`iexplore.rs`), for setups that find the browser through its App
+  Paths key; the boot makes the folder and its PLUGINS folder.
   `WINHELP.EXE` and `WINHLP32.EXE` are the same message loop around
   WinHelpMain (`user32/winhelp/program.rs`), which opens the help file
   the command line names in WinHelpA's viewer; closing the viewer ends

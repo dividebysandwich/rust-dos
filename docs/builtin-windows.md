@@ -270,8 +270,9 @@ With `win32=auto`, the built-in programs below, Explorer, Notepad,
 `C:\WINDOWS\SYSTEM\REGSVR32.EXE`, aren't in a directory listing until the
 built-in Windows starts, but the DOS prompt, a batch file and DOS's EXEC
 find them by their paths, and starting one starts the built-in Windows.
-`C:\Program Files\Accessories\WORDPAD.EXE` is there only once it has
-started.
+`C:\Program Files\Accessories\WORDPAD.EXE` and
+`C:\Program Files\Internet Explorer\IEXPLORE.EXE` are there only once
+it has started.
 
 ### Explorer
 
@@ -285,6 +286,19 @@ the folder stays open after it.
 Setups that send Program Manager commands instead open a group
 window. It shows the shortcuts in the group as large icons. Double-click
 a shortcut to open it. The group window closes when the setup exits.
+
+### Internet Explorer
+
+Under `win32_version=98` and `98se`,
+`C:\Program Files\Internet Explorer\IEXPLORE.EXE` is there with Windows
+98 SE's version, 5.00.2614.3500, with its `PLUGINS` folder beside it,
+and the registry's App Paths key for `IEXPLORE.EXE` names it, as on
+Windows 98 SE. Setups that look for the browser there find it: the Intel
+Indeo 5.11 setup on F1 World Grand Prix's CD then installs its browser
+plugin and its DirectShow filter. Started, it ends at once with exit
+code 0 and opens no window. On Windows 98 SE, Internet Explorer opens a
+window and ends with exit code 0 once it is closed. Under `95` neither
+the file nor the key is there.
 
 ### Notepad
 

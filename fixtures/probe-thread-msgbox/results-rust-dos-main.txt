@@ -1,11 +1,36 @@
 main fg=main active=main focus=main
 second thread fg=main active=none focus=none
+unowned window created visible
+own fg=own active=own focus=own
+after fg=main active=none focus=none
+owned window created visible
+own fg=own active=own focus=own
+after fg=main active=none focus=none
+unowned window created visible
+own fg=own active=own focus=own
+after fg=main active=none focus=none
+owned window SetActiveWindow
+own fg=main active=own focus=own
+after fg=main active=none focus=none
+unowned window created visible
+own fg=own active=own focus=own
+after fg=main active=none focus=none
+key to an unowned window
+own fg=own active=own focus=own
+own took shift
+after fg=main active=none focus=none
+unowned window created visible
+own fg=own active=own focus=own
+after fg=main active=none focus=none
 plain
 before fg=main active=none focus=none
 box shown fg=main active=box focus=other
 main window took enter
 no enter fg=main active=box focus=other
 result=cancel
+after fg=main active=none focus=none
+unowned window created visible
+own fg=own active=own focus=own
 after fg=main active=none focus=none
 SetForegroundWindow
 before fg=main active=none focus=none
