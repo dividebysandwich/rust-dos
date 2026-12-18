@@ -126,9 +126,8 @@ impl Blocks {
     /// with a gap of `len` bytes or more in front of it: where that gap
     /// starts, and the block's address.
     pub fn first_gap(&self, from: u64, to: u64, len: u32) -> Option<(u32, u32)> {
-        let key = self.first(self.root, from, to, len)?;
-        let node = self.find(key)?;
-        Some((key - self.nodes[node as usize].gap, key))
+        let n = &self.nodes[self.first(self.root, from, to, len, false, false)? as usize];
+        Some((n.key - n.gap, n.key))
     }
 
     /// The free bytes between the block before `at` and `at`.
@@ -285,41 +284,51 @@ impl Blocks {
         self.pull(t);
     }
 
-    /// The node of `key`.
-    fn find(&self, key: u32) -> Option<u32> {
-        let mut t = self.root;
-        while t != NIL {
-            let n = &self.nodes[t as usize];
-            t = match key.cmp(&n.key) {
-                std::cmp::Ordering::Less => n.left,
-                std::cmp::Ordering::Greater => n.right,
-                std::cmp::Ordering::Equal => return Some(t),
-            };
-        }
-        None
-    }
-
-    /// The lowest key of the subtree `t` in `from..to` whose gap holds
-    /// `len` bytes. Subtrees whose largest gap is smaller are skipped
-    /// whole.
-    fn first(&self, t: u32, from: u64, to: u64, len: u32) -> Option<u32> {
+    /// The node of the lowest key of the subtree `t` in `from..to` whose
+    /// gap holds `len` bytes. `above` says that every key of `t` is
+    /// `from` or more, and `below` that every key is under `to`, as the
+    /// ancestors' keys show. Subtrees whose largest gap is smaller are
+    /// skipped whole, and one that lies in the range whole is searched by
+    /// the largest gaps alone (`descend`): a block of another range below
+    /// `from` with a large gap in front of it would otherwise have every
+    /// node on the way down search its left subtree again.
+    fn first(&self, t: u32, from: u64, to: u64, len: u32, above: bool, below: bool) -> Option<u32> {
         if t == NIL || self.nodes[t as usize].max < len {
             return None;
         }
+        if above && below {
+            return Some(self.descend(t, len));
+        }
         let n = &self.nodes[t as usize];
         let key = n.key as u64;
-        if key >= from
-            && let Some(found) = self.first(n.left, from, to, len)
-        {
-            return Some(found);
+        if key < from {
+            return self.first(n.right, from, to, len, above, below);
         }
         if key >= to {
-            return None;
+            return self.first(n.left, from, to, len, above, below);
         }
-        if key >= from && n.gap >= len {
-            return Some(n.key);
+        if let Some(found) = self.first(n.left, from, to, len, above, true) {
+            return Some(found);
         }
-        self.first(n.right, from, to, len)
+        if n.gap >= len {
+            return Some(t);
+        }
+        self.first(n.right, from, to, len, true, below)
+    }
+
+    /// The node of the lowest key whose gap holds `len` bytes in the
+    /// subtree `t`, whose largest gap holds them.
+    fn descend(&self, mut t: u32, len: u32) -> u32 {
+        loop {
+            let n = &self.nodes[t as usize];
+            if self.max(n.left) >= len {
+                t = n.left;
+            } else if n.gap >= len {
+                return t;
+            } else {
+                t = n.right;
+            }
+        }
     }
 
     /// Panic unless the index holds every block of the map, in order, with
