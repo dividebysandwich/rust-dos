@@ -91,8 +91,12 @@ fn color_to_quad(c: u32) -> u32 {
 
 /// Read the BITMAPINFO at `at`: with DIB_PAL_COLORS its color table's
 /// indices are entries of the palette of `hdc`. None if it isn't a DIB
-/// GDI draws.
+/// GDI draws, or no BITMAPINFO is given: SetDIBits then returns 0 with
+/// error 87 (gapse-*.txt).
 pub fn read_info(cpu: &mut Cpu, at: u32, usage: u32, hdc: u32) -> Option<DibInfo> {
+    if at == 0 {
+        return None;
+    }
     let size = cpu.bus.guest_read_32(at);
     if cpu.bus.guest_faulted() {
         return None;
@@ -275,7 +279,11 @@ fn new_ddb_in(
     let mut bits = vec![0; size];
     let n = size.min(init.len());
     bits[..n].copy_from_slice(&init[..n]);
-    let fresh = if init.is_empty() { height.max(0) as u32 } else { 0 };
+    let fresh = if init.is_empty() {
+        vec![true; height.max(0) as usize]
+    } else {
+        Vec::new()
+    };
     add(
         cpu,
         Kind::Bitmap {
@@ -301,7 +309,7 @@ pub fn new_page(cpu: &mut Cpu, width: i32, height: i32) -> u32 {
     let page = new_ddb_in(cpu, width, height, 32, surface::default_masks(32), false, &[]);
     if let Some(b) = gdi(cpu).bitmap_mut(page) {
         b.bits.fill(0xFF);
-        *b.fresh = 0;
+        b.fresh.clear();
     }
     page
 }
@@ -695,8 +703,11 @@ pub fn create_di_bitmap(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     } else {
         None
     };
+    // RLE codes of no size (biSizeImage 0) make nothing, with error 87
+    // (gaps.c's MORE_ERRORS, gapse-*.txt).
     if flags & CBM_INIT != 0 && bits != 0 && info.as_ref().is_some_and(DibInfo::rle_without_size)
     {
+        set_error(cpu, ERROR_INVALID_PARAMETER);
         return Some(0);
     }
     let mono = info.as_ref().is_some_and(black_and_white);
@@ -796,7 +807,7 @@ pub fn set_bitmap_bits(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         if n > 0
             && let Some(b) = gdi(cpu).bitmap_mut(handle)
         {
-            *b.fresh = 0;
+            *b.fresh = Vec::new();
         }
         return Some(n as u32);
     }
@@ -1167,9 +1178,9 @@ fn set_bits(
     let mut xlat = draw::Translate::new(&src, &dst, map, 0, 0, 1);
     let rare = xlat.is_rare();
     let mono = MonoRule::of(&info, dc::device_depth(cpu));
-    // RLE codes into a section of white and then black go to those colours;
-    // any other table gets entry 1 for white (gaps.c).
-    let inverted = rle && !dst.mono && dst.colors == [0xFF_FFFF, 0];
+    // RLE codes and deeper colours go into a 1-bit section by the rule
+    // into a monochrome bitmap, white to its entry nearer white (gaps.c).
+    let inverted = !dst.mono && dst.bpp == 1 && white_entry(&dst.colors) == 0;
     let width = info.width.max(0) as usize;
     // Row `r` of `src` goes on the bitmap's row height - first - n + r,
     // for either row order: `src` has its rows top first.
@@ -1198,10 +1209,21 @@ fn set_bits(
         }
     }
     dst.store(cpu);
-    // A call that faults is made again, and takes its time then.
-    let drawn = if cpu.bus.guest_faulted() { 0 } else { n };
+    // The new rows this call set, which it takes off the bitmap's. A
+    // call that faults is made again, and takes its time then.
+    let mut fresh: Vec<bool> = header.fresh.to_vec();
+    let set = top.max(0) as usize..((top + src.height).max(0) as usize).min(fresh.len());
+    let new_rows = fresh.get(set.clone()).map_or(0, |r| r.iter().filter(|&&f| f).count());
+    if !cpu.bus.guest_faulted() {
+        if let Some(rows) = fresh.get_mut(set) {
+            rows.fill(false);
+        }
+        if !fresh.contains(&true) {
+            fresh = Vec::new();
+        }
+    }
     if let Some(b) = gdi(cpu).bitmap_mut(handle) {
-        *b.fresh = header.fresh.saturating_sub(drawn);
+        *b.fresh = fresh;
         // It keeps to the display from now on (`in_display_format`).
         *b.display |= dest == upload::Dest::Display;
     }
@@ -1226,25 +1248,51 @@ fn set_bits(
             upload::take(cpu, upload::past_end_instructions(cpu.model, dest));
         }
         // The first SetDIBits into the rows of a new bitmap of the
-        // display's format takes longer.
+        // display's format takes longer; one into the same rows again
+        // doesn't (first.c's same_half_twice).
         if dest == upload::Dest::Display {
             let ins = upload::first_write_instructions(
                 cpu.model,
                 dc::device_depth(cpu),
                 header.width.max(0) as u64 * header.height.max(0) as u64,
             );
-            let share = f64::from(n.min(*header.fresh)) / f64::from(header.height.max(1));
+            let share = new_rows as f64 / f64::from(header.height.max(1));
             upload::take(cpu, ins * share);
         }
     }
     Some(returned)
 }
 
+/// The entry of a 1-bit DIB section's two `colors` (COLORREFs) that
+/// RLE codes and colours of more than 8 bits go to where they would be
+/// white in a monochrome bitmap: the one nearer white, by the sum of the
+/// channels' squared distances, and the other gets the rest. Windows 98
+/// SE did so by SetDIBits, BitBlt, StretchBlt, StretchDIBits and
+/// SetDIBitsToDevice into sections of black then white, white then
+/// black, ffffff then 000080, two random colours, and c0c0c0 and 404040,
+/// 003c00 and 0000c8, ff0000 and 006600, and c80000 and 006400, each
+/// either way round (gaps.c's MORE_TABLES, gapst-*.txt, inv.c's MORE,
+/// invm-*.txt). 003c00 and 0000c8 rule out 2R+5G+B, the random pair
+/// R+G+B, and c80000 and 006400, equal by R+2G+B, R+2G+B. Two entries
+/// equally near white weren't probed: entry 1 takes white then.
+pub fn white_entry(colors: &[u32]) -> u32 {
+    let distance = |c: u32| {
+        [0, 8, 16]
+            .iter()
+            .map(|&s| (255 - ((c >> s) & 0xFF)).pow(2))
+            .sum::<u32>()
+    };
+    match colors {
+        [zero, one, ..] if distance(*zero) < distance(*one) => 0,
+        _ => 1,
+    }
+}
+
 /// How SetDIBits makes a DIB's colours black or white in a monochrome
 /// bitmap on Windows 98 SE (fixtures/probe-gdi-upload, mono.c), and
-/// RLE codes and colours of more than 8 bits entry 0 or 1 of a 1-bit DIB
-/// section, whatever the section's two colours are (inv.c, gaps.c). Bits
-/// with a colour table take the section's nearest colour.
+/// which of a 1-bit DIB section's entries RLE codes and colours of more
+/// than 8 bits go to (`white_entry`, inv.c, gaps.c). Bits with a colour
+/// table take the section's nearest colour.
 #[derive(Clone, Copy)]
 pub enum MonoRule {
     /// RLE codes, and a colour table at an 8-bit desktop: white by a

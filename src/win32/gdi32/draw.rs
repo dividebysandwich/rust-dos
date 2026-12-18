@@ -1823,7 +1823,8 @@ impl Translate {
         // As `convert` would take a deeper color into a color table.
         let rare = (map.is_none() && src.bpp > 8 && !dst.mono && dst.bpp <= 8).then(|| {
             if dst.bpp == 1 {
-                Rare::Bits(super::bitmap::MonoRule::of_bits(src.bpp, src.masks))
+                let rule = super::bitmap::MonoRule::of_bits(src.bpp, src.masks);
+                Rare::Bits(rule, super::bitmap::white_entry(&dst.colors))
             } else {
                 Rare::Cells(vec![u16::MAX; 1 << 15])
             }
@@ -1946,13 +1947,19 @@ impl Translate {
         };
         let color = src.color_of(v);
         match rare {
-            // Into a 1-bit DIB section deeper colors go to entry 0 or 1
-            // as into a monochrome bitmap by SetDIBits, whatever its two
-            // colors: Windows 98 SE did so by BitBlt, StretchBlt,
-            // StretchDIBits and SetDIBitsToDevice from 16, 24 and 32
-            // bits, and those of 5:6:5 masks by their column in the
-            // source (inv-*.txt, gaps-*.txt).
-            Rare::Bits(rule) => u32::from(rule.white(color, v, x)),
+            // Into a 1-bit DIB section deeper colors go as into a
+            // monochrome bitmap by SetDIBits, white to the entry nearer
+            // white (`bitmap::white_entry`): Windows 98 SE did so by
+            // BitBlt, StretchBlt, StretchDIBits and SetDIBitsToDevice
+            // from 16, 24 and 32 bits, and those of 5:6:5 masks by their
+            // column in the source (inv-*.txt, gaps-*.txt, gapst-*.txt).
+            Rare::Bits(rule, white) => {
+                if rule.white(color, v, x) {
+                    *white
+                } else {
+                    1 - *white
+                }
+            }
             // Deeper colors go into a color table through Windows'
             // inverse table: the color counts as its 5-bit cell, which
             // takes the entry nearest its middle, 8 c + 4 a channel, the
@@ -1979,8 +1986,9 @@ impl Translate {
 /// with a color table when there is no palette device, where Windows
 /// doesn't take the nearest color.
 enum Rare {
-    /// Into 1 bit, by the source's rule for monochrome (`MonoRule`).
-    Bits(super::bitmap::MonoRule),
+    /// Into 1 bit, by the source's rule for monochrome (`MonoRule`), and
+    /// the entry white goes to.
+    Bits(super::bitmap::MonoRule, u32),
     /// Into 4 or 8 bits, by each color's 5-bit cell: the entry each
     /// cell takes, `u16::MAX` until it comes up.
     Cells(Vec<u16>),

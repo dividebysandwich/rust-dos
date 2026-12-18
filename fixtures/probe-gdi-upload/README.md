@@ -35,7 +35,15 @@ numbers. No game's data is in them.
   error, RLE codes into 1-bit sections, blits of deep colors into
   sections, what marks a DC, the largest bitmaps and top-down line counts
   from 0x8000; `ONE_BIT` (`ONEBIT32.EXE`) RLE pictures of 14 sizes into
-  a monochrome bitmap. Its Win16 build hasn't a complete log.
+  a monochrome bitmap. `MORE_TABLES` (`GAPST32.EXE`) has the colors
+  and blits alone, into 1-bit sections of white and black, the random
+  pair the other way round, ffffff and 000080, and c0c0c0 and 404040,
+  003c00 and 0000c8, ff0000 and 006600, and c80000 and 006400, each
+  either way round. `MORE_ERRORS` (`GAPSE32.EXE`) logs the last error,
+  and whether the DC was marked, for RLE codes of no size, 1-bit
+  sections wider, shorter and taller than the DIB, no BITMAPINFO, and
+  CreateDIBitmap's other failures. Its Win16 build hasn't a complete
+  log.
 - `depth.c` (`DEPTH8.EXE` to `DEPTH32.EXE`) sets the desktop's depth,
   then starts `C:\CAL.EXE`, the probe.
 - `ret.c` logs SetDIBits' return values and the bitmap's first and
@@ -60,7 +68,8 @@ numbers. No game's data is in them.
 - `inv.c` (`INV32.EXE`) puts every color of 5 bits a channel into 8-,
   4- and 1-bit DIB sections of eight color tables and logs the entries
   they get, from 16- (5:5:5 and 5:6:5), 24- and 32-bit bits, by
-  SetDIBits, BitBlt and StretchDIBits.
+  SetDIBits, BitBlt and StretchDIBits. `MORE` (`INVM32.EXE`) does so
+  for 1-bit sections of `GAPST32.EXE`'s eleven tables.
 - `edge.c` (`EDGE16.EXE`, `EDGE32.EXE`) logs what the others leave
   open: line counts from 0x8000 into 1-bit bitmaps, bitmaps of another
   size than the DIB, starts past scan 0, CreateDIBitmap without a DC,
@@ -74,6 +83,9 @@ numbers. No game's data is in them.
   CreateDIBSection make of sizes from 0x7FFF to 0x10028.
 
 `build.sh` builds them all with Open Watcom (`WATCOM` set to it).
+`build-mingw.sh` builds `GAPST32.EXE`, `INVM32.EXE`, `GAPSE32.EXE`
+and the depth changers with MinGW-w64's i686 compiler instead, with
+`start.c` for their entry point.
 
 ## Running them
 
@@ -126,7 +138,9 @@ machine; `f16-` is `CALF16.EXE` and `m-` `CALM16.EXE` or `CALM32.EXE`;
 `ret2-`, `rows-`, `rowsm-`, `mono-` to `mono3-`, `monom-`, `load-`,
 `first-`, `huge2-`, `edge-`, `clear-`, `inv-` and `modes-` the other
 probes', `gaps-` and `onebit-` `gaps.c`'s, `p-` `CALP16.EXE`'s or
-`CALP32.EXE`'s and `t-` `CALT32.EXE`'s, at the depth at their end. The
+`CALP32.EXE`'s and `t-` `CALT32.EXE`'s, `gapst-` `GAPST32.EXE`'s,
+`gapse-` `GAPSE32.EXE`'s and `invm-` `INVM32.EXE`'s, at the depth at
+their end. The
 `-partial` logs are runs that ended in a crash (below): Win16's
 `ret3-`, `rows-` and `edge-`, and Win32's `clear-`.
 
@@ -147,7 +161,8 @@ probes', `gaps-` and `onebit-` `gaps.c`'s, `p-` `CALP16.EXE`'s or
   and SetDIBits take as long as CBM_INIT (`load-`, 710 µs each for
   8-bit bits on the Pentium II), so rust-dos charges it there. `first.c`
   found the rest (`first-`): SetDIBits of half the lines takes half the
-  extra and of one line none to speak of, a second SetDIBits none, and
+  extra and of one line none to speak of, a second SetDIBits none, also
+  one into the same half again (`same_half_twice`), and
   on the 486 a PatBlt over a new bitmap takes it instead (665 µs), and
   the SetDIBits after it none. rust-dos doesn't charge PatBlt's
   (#4368). On the ViRGE that PatBlt was fast and the SetDIBits after
@@ -176,7 +191,15 @@ probes', `gaps-` and `onebit-` `gaps.c`'s, `p-` `CALP16.EXE`'s or
   section (`p-`'s `table_` cases).
 - Into a bitmap of another depth than 1 or the display's, which fails,
   and calls that fail on their scan range, the bitmap's size, or line
-  counts from 0x8000.
+  counts from 0x8000. Uncompressed bits of 0xFFFF lines were timed in
+  a loop, and on the Pentium MMX, the K6-2, the Pentium Pro and the
+  Pentium II the first call left the screen's DC failing every
+  SetDIBits after it (`check_after_rgb8_linesffff` returned 0, below):
+  their 0xFFFF times, and those of the cases after them, are of calls
+  on that DC, and the Pentium Pro's 24-bit and RLE8 ones equal its
+  check's. Only the 486's and the Pentium's are of a working DC. A
+  timing of each such call on a fresh DC, with known memory after the
+  bits, is open (#4597).
 - CBM_INIT of a monochrome bitmap, from 1-bit bits of a black and
   white table (`m-`): a fixed cost and one per pixel, at each depth.
   The largest miss is 39 µs, the 486's 1x1 case. rust-dos charges it
@@ -189,11 +212,17 @@ probes', `gaps-` and `onebit-` `gaps.c`'s, `p-` `CALP16.EXE`'s or
 - Win16 (`w16`, `f16-`): the Win32 time less a saving of a fixed part,
   one for an image up to 64 KB and one past it, and a part each RLE
   run, fitted per family on the relative error. Every case into
-  GDI's bitmaps is within 5% in every family, most within 2%. Of 96
-  cases into DIB sections (`y-`, `w16`) 2 to 5 miss by over 10%; the
-  worst, 8-bit bits into a 32-bit section, take up to twice the model.
-  Its failing calls are measured on their own: 2.8 µs on the Pentium II, where Win32's take 7.7 to 26
-  µs. CBM_INIT's extra is Win32's.
+  GDI's bitmaps is within 5% in every family, most within 2%. Into DIB
+  sections (`y-`, `w16`) the saving holds but for 8-bit bits of
+  416x158, 65,728 bytes, into 24- and 32-bit sections, which took 1.15
+  to 2.04 times Win32's time in every family, where their 1x1 cases
+  saved as the others did. rust-dos charges that difference as a cost
+  a pixel of 8-bit bits past 64 KB into those sections (`win16_wide`).
+  Only that size was timed, so a cost a pixel can't be told from one
+  that begins past 64 KB, nor whether 8-bit bits of under 64 KB pay
+  it (#4599). Its failing calls are measured on their own: 2.8 µs on the
+  Pentium II, where Win32's take 7.7 to 26 µs. CBM_INIT's extra is
+  Win32's.
 
 It writes the fits as instructions: the time by the family's `bench`
 rate, in passes a ms, times the instructions rust-dos runs for a pass
@@ -229,7 +258,11 @@ charges LoadBitmap the CreateDIBitmap it makes (#4367).
 The 386 and the Pentium III weren't measured; rust-dos gives them the
 486's and the Pentium II's costs (#4349). Making a bitmap (#4347) and
 SetDIBitsToDevice and StretchDIBits (#4348) take time that rust-dos
-doesn't charge yet.
+doesn't charge yet. Calls of fewer lines into a 1-bit DIB section, RLE
+codes of 0xFFFF lines into targets other than the display's format and
+a 24-bit section, and new color tables of fewer than 256 entries into
+a monochrome bitmap weren't timed, and the 64 KB segment's cost rests
+on four cases of 2 and 4 segments (#4600).
 
 ### Behaviour
 
@@ -273,14 +306,20 @@ same at each depth but where it says:
   places, red with the six bits from bit 10, and go white if R+4G+2B
   is 120 or more. Green has five bits there in an odd pixel and six in
   an even one (`monom-`, all 256 colours in pixels 3 and 2).
-- Colors of 16, 24 and 32 bits go into a 1-bit DIB section by the same
-  rules, to entry 1 where a monochrome bitmap would be white, whatever
-  the section's two colors are (`inv-`, every 5-bit color into a black
-  and white table and one of two random colors). BitBlt and
-  StretchDIBits did so too, as StretchBlt and SetDIBitsToDevice from 16,
-  24 and 32 bits (`gaps-`); 5:6:5 goes by the pixel's column in the
-  source. RLE codes go there by their rule too, but to a section of white
-  and then black by color. Bits with a color table take the nearest.
+- Colors of 16, 24 and 32 bits, and RLE codes, go into a 1-bit DIB
+  section by the same rules, to its entry nearer white (by the sum of
+  the channels' squared distances) where a monochrome bitmap would be
+  white and to the other where it would be black (`inv-` and `invm-`,
+  every 5-bit color, `gaps-` and `gapst-`). The tables were black and
+  white, white and black, ffffff and 000080, a random pair, and c0c0c0
+  and 404040, 003c00 and 0000c8, ff0000 and 006600, and c80000 and
+  006400, each either way round. 003c00 and 0000c8 rule out brightness
+  by 2R+5G+B, the random pair R+G+B, and c80000 and 006400, equal by
+  R+2G+B, R+2G+B. Two entries equally near white weren't probed.
+  BitBlt and StretchDIBits did so too, as StretchBlt and
+  SetDIBitsToDevice from 16, 24 and 32 bits (`gaps-`, `gapst-`); 5:6:5
+  goes by the pixel's column in the source. Bits with a color table
+  take the nearest.
 - Colors of 16, 24 and 32 bits go into a color table through an
   inverse table: only a color's 5-bit cell counts, and the cell takes
   the entry nearest its middle, 8 c + 4 a channel, the first of those
@@ -291,11 +330,24 @@ same at each depth but where it says:
   the random table's cells, which took an entry a little farther.
 - Where SetDIBits returns 0 the last error is 87, but for the top-down
   rows above, and where RLE codes return 1 too, but into a 1-bit section
-  at a 16-bit desktop. It fails so without a DC or a bitmap (`gaps-`).
+  at a 16-bit desktop. It fails so without a DC or a bitmap (`gaps-`),
+  without a BITMAPINFO and for RLE codes of no size (`gapse-`). Into a
+  1-bit section taller than the DIB, RLE8 codes left the error alone
+  and RLE4 codes set 87, at 8 and 16 bits (#4602). CreateDIBitmap
+  without a header, of a width past 0x7FFF or with CBM_INIT of RLE
+  codes of no size makes nothing, with 87; without CBM_INIT the last
+  makes the bitmap.
 - GetObject gives a DIB section's sizes as signed 16-bit numbers; one of
   more than 0xFFFF isn't made, with no error (`gaps-`).
-- Win16 placed the rows as Win32 did in every case it ran, and made
-  the same colors white.
+- Win16 placed the rows as Win32 did in every case it ran (`ret3-`,
+  `rows-` and `edge-` of `w16`), and made the same colors white in a
+  monochrome bitmap (`mono-`, `mono3-` and `monom-` of `w16`). Its
+  RLE codes into 1-bit sections, the colors deeper bits get there and
+  what marks a DC weren't probed: `gaps.c`'s Win16 build has no
+  complete log. rust-dos gives Win16 programs Win32's behaviour there
+  (#4598).
+  A Win16 program has no GetLastError, so the last error it is left
+  with is Win32's alone.
 
 ### The DC
 

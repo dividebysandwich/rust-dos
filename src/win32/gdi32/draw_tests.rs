@@ -1002,8 +1002,9 @@ fn the_first_set_di_bits_into_a_new_bitmap_takes_cbm_inits_time() {
 /// do, and one of fewer lines takes their share of the extra, as in
 /// first.c's logs (first-pii350-virge-w32-8.txt in
 /// fixtures/probe-gdi-upload/results: 63 us for 158 lines of 416, 31 for
-/// 79). One of no lines leaves a bitmap as new as it was, and a bitmap
-/// drawn into before takes none (first-486-trio64-w32-8.txt).
+/// 79). One of no lines leaves a bitmap as new as it was, a second
+/// into the same half takes none (same_half_twice), and a bitmap drawn
+/// into before takes none (first-486-trio64-w32-8.txt).
 #[test]
 fn the_first_set_di_bits_extra_is_the_displays_formats() {
     let (mut cpu, screen) = machine(DesktopDepth::Palette, &game_colors());
@@ -1023,7 +1024,11 @@ fn the_first_set_di_bits_extra_is_the_displays_formats() {
         bitmap::set_di_bits(cpu, &[screen, made, 0, 0, BITS, info, 0]);
     });
     assert!(none < 40_000, "no lines: {none} ns");
-    assert_eq!(*gdi(&mut cpu).bitmap(made).unwrap().fresh, 158);
+    let fresh = |cpu: &mut Cpu, b: u32| {
+        let rows = &gdi(cpu).bitmap(b).unwrap().fresh;
+        rows.iter().filter(|&&f| f).count()
+    };
+    assert_eq!(fresh(&mut cpu, made), 158);
     // In two halves: each half the extra, then none.
     let half = |cpu: &mut Cpu, start: u32| {
         emulated_ns(cpu, |cpu| {
@@ -1033,6 +1038,17 @@ fn the_first_set_di_bits_extra_is_the_displays_formats() {
     let (low, high, again) = (half(&mut cpu, 0), half(&mut cpu, 79), half(&mut cpu, 0));
     assert!((low - again).abs_diff(31_400) < 5_000, "first half {low} ns, again {again} ns");
     assert!((high - again).abs_diff(31_400) < 5_000, "second half {high} ns, again {again} ns");
+    // The same half twice: the extra once (same_half_twice).
+    let twice = bitmap::create_compatible_bitmap(&mut cpu, &[screen, 416, 158]).unwrap();
+    let half_of = |cpu: &mut Cpu| {
+        emulated_ns(cpu, |cpu| {
+            bitmap::set_di_bits(cpu, &[screen, twice, 0, 79, BITS, info, 0]);
+        })
+    };
+    let (once, second) = (half_of(&mut cpu), half_of(&mut cpu));
+    assert!((once - second).abs_diff(31_400) < 5_000, "first {once} ns, second {second} ns");
+    assert!(second.abs_diff(again) < 1_000, "second {second} ns, drawn half {again} ns");
+    assert_eq!(fresh(&mut cpu, twice), 79);
 
     let drawn = bitmap::create_compatible_bitmap(&mut cpu, &[screen, 416, 158]).unwrap();
     let mem = dc::create_compatible_dc(&mut cpu, &[screen]).unwrap();
@@ -1095,6 +1111,48 @@ fn a_win16_programs_uploads_take_its_own_time() {
         assert_eq!(set, Some(0));
     });
     assert!(refused.abs_diff(3_700) < 400, "Win16's refused call: {refused} ns");
+}
+
+/// A Win16 program's 8-bit bits of 416x158, past 64 KB, took longer into
+/// 24- and 32-bit DIB sections than a Win32 one's on the probe's Pentium
+/// II 350: 1382 against 839 us and 1123 against 578
+/// (y-pii350-virge-w16-8.txt, y-pii350-virge-8.txt).
+#[test]
+fn a_win16_programs_wide_8_bit_bits_into_deep_sections_take_longer() {
+    let cases: [(u16, u64, u64); 2] = [(24, 838_926, 1_381_868), (32, 577_188, 1_122_767)];
+    for (bpp, win32_ns, win16_ns) in cases {
+        let (mut cpu, screen) = machine(DesktopDepth::Palette, &game_colors());
+        cpu.model = crate::cpu::CpuModel::PentiumII;
+        cpu.bus.set_cycles_per_ms(102_494);
+        let bitmap = Bitmap {
+            width: 416,
+            height: 158,
+            bpp,
+            planes: 1,
+            stride: 416 * u32::from(bpp) / 8,
+            dib: Some(Dib {
+                bits: BITS + 0x4_0000,
+                header: vec![0; 40],
+                colors: Vec::new(),
+                masks: [0; 3],
+                top_down: false,
+                compression: 0,
+                section: 0,
+                offset: 0,
+            }),
+            ..Bitmap::default()
+        };
+        let section = add(&mut cpu, Kind::Bitmap { bitmap });
+        let info = SCRATCH + 0x1000;
+        put_dib(&mut cpu, info, 416, 158, 8, 0, 0, &vec![7u8; 416 * 158]);
+        upload_ns(&mut cpu, screen, section, info, 158);
+        let win32 = upload_ns(&mut cpu, screen, section, info, 158);
+        run_as_win16(&mut cpu);
+        let win16 = upload_ns(&mut cpu, screen, section, info, 158);
+        let name = format!("{bpp} bits: Win32 {win32} ns, Win16 {win16} ns");
+        assert!(win32.abs_diff(win32_ns) < win32_ns / 10, "{name}");
+        assert!(win16.abs_diff(win16_ns) < win16_ns / 10, "{name}");
+    }
 }
 
 /// CreateDIBitmap(CBM_INIT) of a monochrome bitmap, from 1-bit bits of a

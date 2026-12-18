@@ -51,7 +51,11 @@ static unsigned rnd(void)
 /* The section's table: `which` 0 a grey ramp but for entry 1 white,
    1 a 6x6x6 cube then greys, 2 random colours, 3 128 random colours
    each twice (i and i + 128), 4 the VGA's 16, 5 16 random, 6 black
-   and white, 7 two random. */
+   and white, 7 two random, and for INVM32.EXE (-dMORE) 8 white and
+   black, 9 7's two the other way, 10 c0c0c0 and 404040, 11 the
+   reverse, 12 ffffff and 000080, 13 003c00 and 0000c8, 14 the
+   reverse, 15 ff0000 and 006600, 16 the reverse, 17 c80000 and
+   006400, 18 the reverse. */
 static unsigned make_table(int which)
 {
     static const BYTE vga[16][3] = {
@@ -66,9 +70,10 @@ static unsigned make_table(int which)
     table.header.biPlanes = 1;
     table.header.biBitCount = (WORD)(n == 2 ? 1 : n == 16 ? 4 : 8);
     table.header.biClrUsed = n;
-    seed = which == 7 ? 31337 : which == 5 ? 4242 : which == 3 ? 777 : 12345;
+    seed = which == 7 || which == 9 ? 31337 : which == 5 ? 4242 : which == 3 ? 777 : 12345;
     for (k = 0; k < n; ++k) {
         BYTE r, g, b;
+        unsigned at = which == 9 ? 1 - k : k;
         switch (which) {
         case 0:
             r = g = b = (BYTE)(k == 1 ? 255 : k);
@@ -84,6 +89,35 @@ static unsigned make_table(int which)
             break;
         case 6:
             r = g = b = (BYTE)(k ? 255 : 0);
+            break;
+        case 8:
+            r = g = b = (BYTE)(k ? 0 : 255);
+            break;
+        case 10:
+        case 11:
+            r = g = b = (BYTE)((k == 0) == (which == 10) ? 192 : 64);
+            break;
+        case 12:
+            r = g = (BYTE)(k ? 0 : 255);
+            b = (BYTE)(k ? 128 : 255);
+            break;
+        case 13:
+        case 14:
+            r = 0;
+            g = (BYTE)((k == 0) == (which == 13) ? 60 : 0);
+            b = (BYTE)(g ? 0 : 200);
+            break;
+        case 15:
+        case 16:
+            r = (BYTE)((k == 0) == (which == 15) ? 255 : 0);
+            g = (BYTE)(r ? 0 : 102);
+            b = 0;
+            break;
+        case 17:
+        case 18:
+            r = (BYTE)((k == 0) == (which == 17) ? 200 : 0);
+            g = (BYTE)(r ? 0 : 100);
+            b = 0;
             break;
         case 4:
             r = vga[k][0];
@@ -102,9 +136,9 @@ static unsigned make_table(int which)
             }
             break;
         }
-        table.colors[k].rgbRed = r;
-        table.colors[k].rgbGreen = g;
-        table.colors[k].rgbBlue = b;
+        table.colors[at].rgbRed = r;
+        table.colors[at].rgbGreen = g;
+        table.colors[at].rgbBlue = b;
     }
     return n;
 }
@@ -211,8 +245,11 @@ static void compare(const char *name, const BYTE *bits, unsigned bpp, unsigned s
 
 int PASCAL WinMain(HINSTANCE instance, HINSTANCE previous, LPSTR cmd, int show)
 {
-    static const char *const tables[8] = {"grey",  "cube",     "random", "pairs",
-                                          "vga16", "random16", "bw2",    "random2"};
+    static const char *const tables[19] = {
+        "grey",        "cube",       "random",     "pairs",          "vga16",
+        "random16",    "bw2",        "random2",    "wb2",            "random2 swapped",
+        "silver dark", "dark silver", "white navy", "green blue",    "blue green",
+        "red green",   "green red",   "dim red green", "green dim red"};
     HDC screen, memory, other;
     HGLOBAL mem;
     int t;
@@ -234,7 +271,11 @@ int PASCAL WinMain(HINSTANCE instance, HINSTANCE previous, LPSTR cmd, int show)
     other = CreateCompatibleDC(screen);
     sprintf(line, "desktop bits=%d\r\n", GetDeviceCaps(screen, BITSPIXEL));
     say(line);
+#ifdef MORE
+    for (t = 8; t < 19; ++t) {
+#else
     for (t = 0; t < 8; ++t) {
+#endif
         BYTE *bits, *bits24;
         HBITMAP image, old, from, other_old;
         int r;
