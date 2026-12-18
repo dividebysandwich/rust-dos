@@ -58,6 +58,11 @@
 //! start a batch file that deletes the setup's own program, in a loop that
 //! ends once the setup has ended and its file isn't in use.
 //!
+//! TerminateProcess of a Win32 program's DOS program stops it, whether it
+//! waits to start (`terminate_waiting`) or runs (`terminate_running`):
+//! its process is signaled with the code given, and DOS ends the
+//! processes in its machine as at their own end.
+//!
 //! A Win16 task's DOS program starts when the service that started it
 //! returns, and the task goes on after it has ended, having been told
 //! that the program started. So a task that waits for the one it
@@ -969,6 +974,136 @@ pub fn terminate_waiting(cpu: &mut Cpu, pid: u32, code: u32) -> bool {
     true
 }
 
+/// TerminateProcess of the DOS program `pid` that runs, from a Windows
+/// thread in its turn: the program stops where its turn ended, and its
+/// process ends with `code`, whole, which GetExitCodeProcess gives at
+/// once, as on Windows 98 SE (fixtures/probe-dos-child-suspended,
+/// `dosend.c`, cases AB and AE to AG). There the process was signaled at
+/// once or up to some seconds later, here at once. In case AA, the first
+/// DOS program after the boot, 98 SE let the program go on, which isn't
+/// understood: the program stops here all the same (#4218). The DOS
+/// machine goes with it, as at the program's end (`ended`): DOS ends its
+/// processes, the program's and those it started (`end_processes`), as at
+/// their own end, with their files closed and their memory and DPMI
+/// clients freed; the probes ran only real-mode COM programs, so for a
+/// DPMI client, an EXE, a child it started itself and a batch file this
+/// is our choice (#4527). The Windows programs get the screen and the
+/// foreground back. The calling thread goes on. False if it isn't a DOS
+/// program that runs.
+pub fn terminate_running(cpu: &mut Cpu, pid: u32, code: u32) -> bool {
+    let win32 = &mut cpu.bus.win32;
+    let Some(object) = win32.dosvm.running.as_ref().map(|s| s.process) else {
+        return false;
+    };
+    if win32.dosvm.parked.is_none() || id_of(win32, object) != Some(pid) {
+        return false;
+    }
+    let turn = win32.dosvm.parked.take().unwrap();
+    let session = win32.dosvm.running.take().unwrap();
+    let dosvm = &mut *win32.dosvm;
+    *dosvm.turn_due = 0;
+    *dosvm.screen = Vec::new();
+    let desktop_wanted = std::mem::take(&mut *dosvm.desktop_wanted);
+    cpu.bus.log_string(&format!(
+        "[W32] {} ends: TerminateProcess with exit code {code:X}",
+        session.path
+    ));
+    // DOS ends the processes in the DOS machine's vector table, with its
+    // current PSP, and the Windows programs get theirs back after. What
+    // the DPMI host puts back of the processor's mode is theirs too.
+    let (cr0, psp) = (cpu.cr0, cpu.current_psp);
+    let _ = super::dos(cpu, |cpu| {
+        let mut vectors = vec![0u8; VECTORS];
+        cpu.bus.guest_read_bytes(0, &mut vectors);
+        cpu.bus.guest_write_bytes(0, &turn.vectors);
+        end_processes(cpu, turn.psp, code as u8);
+        cpu.bus.guest_write_bytes(0, &vectors);
+        crate::mcb::free(&mut cpu.bus, session.block)
+    });
+    cpu.current_psp = psp;
+    if cpu.cr0 != cr0 {
+        cpu.cr0 = cr0;
+        cpu.tlb.flush();
+    }
+    cpu.bus.set_a20(true);
+    // The mouse events that wait for the program's handler go, as at its
+    // end (`Machine::put_back`); the Windows programs' machine is the one
+    // they had in their turn.
+    cpu.bus.mouse.pending_callback_events = 0;
+    crate::mouse::clear_callback_busy(&mut cpu.bus);
+    if !super::memory::Pool::take_back(&mut cpu.bus, *session.lent) {
+        cpu.bus.log_string(&format!(
+            "[W32] {} left extended memory taken: the Windows programs have {} KB less",
+            session.path,
+            *session.lent / 1024
+        ));
+    }
+    set_exit_codes(cpu, (session.process, session.thread), code);
+    let taken = (*session.foreground, *session.foreground_window);
+    screen_back(cpu, session.desktop || desktop_wanted, taken);
+    let _ = super::thread::wake(cpu);
+    true
+}
+
+/// End the DOS processes of the DOS machine, the latest first, as INT 21h
+/// AH=4Ch ends each with `code` (`end_process`). They are the PSPs a
+/// program made itself (INT 21h AH=26h or 55h) on the way from `current`,
+/// DOS's current PSP, by their 16h to a process EXEC started, and then
+/// the processes EXEC started from the session's EXEC of the program on,
+/// whose contexts go with them. A current PSP that leads elsewhere, one a
+/// program made current with AH=50h, isn't the machine's and stays: the
+/// processes EXEC started end all the same.
+fn end_processes(cpu: &mut Cpu, current: u16, code: u8) {
+    let session = cpu.bus.win32.psp;
+    let stack = &cpu.process_stack;
+    let first = stack
+        .iter()
+        .rposition(|c| c.psp == session)
+        .unwrap_or(stack.len());
+    let started: Vec<u16> = stack[first..].iter().map(|c| c.child).collect();
+    let mut made = Vec::new();
+    let mut psp = current;
+    while psp != 0 && psp != session && !started.contains(&psp) && made.len() < 64 {
+        made.push(psp);
+        let parent = cpu.bus.guest_read_16(psp as u32 * 16 + 0x16);
+        if parent == psp {
+            break;
+        }
+        psp = parent;
+    }
+    if psp == session || started.contains(&psp) {
+        for psp in made {
+            end_process(cpu, psp, code);
+        }
+    }
+    let ended = cpu.process_stack.split_off(first);
+    for context in ended.into_iter().rev() {
+        if context.child != 0 {
+            end_process(cpu, context.child, code);
+        }
+        // What the parent's return puts back that isn't the Windows
+        // programs' own, as their registers, PSP and DTA are.
+        cpu.program = context.program;
+        cpu.code386 = context.code386;
+        cpu.heap_pointer = context.heap_pointer;
+    }
+}
+
+/// End the DOS process `psp` as INT 21h AH=4Ch does: its DPMI clients
+/// and IPX sockets go, its files are closed and its memory freed, and the
+/// COMMAND.COM it ran goes with its batch files.
+fn end_process(cpu: &mut Cpu, psp: u16, code: u8) {
+    cpu.current_psp = psp;
+    cpu.note_exit(code, false);
+    crate::dpmi::process_ended(cpu, psp);
+    if let Some(ipx) = &mut cpu.bus.net.ipx {
+        ipx.program_ended(psp);
+    }
+    crate::command_com::process_ended(cpu, psp);
+    crate::dos_files::close_all(&mut cpu.bus, psp);
+    crate::mcb::free_owned_by(&mut cpu.bus, psp);
+}
+
 /// The DOS program's process ends with `code`. Its thread's exit code is
 /// FFFFFFFFh, as Windows 98 SE gives for a DOS program's thread whatever
 /// the program's own code (fixtures/probe-dos-child-suspended, cases N to
@@ -1643,14 +1778,23 @@ pub fn ended(cpu: &mut Cpu, frame: Frame, rm: &Context) {
         return;
     }
     super::system::enter_user(cpu, &frame.ctx);
+    cpu.bus.guest_paging = None;
+    screen_back(cpu, session.desktop || desktop_wanted, taken);
+}
+
+/// The Windows programs get the screen and the foreground back from the
+/// DOS program that ended: the modes DirectDraw and Glide set, the
+/// desktop if it was shown or asked for, and the queue that had the
+/// foreground (`taken`).
+fn screen_back(cpu: &mut Cpu, desktop: bool, taken: (u32, u32)) {
     // The screen's painting reaches the programs' memory through their
     // page tables.
-    cpu.bus.guest_paging = Some(cpu.guest_paging(true));
+    let paging = cpu.bus.guest_paging.replace(cpu.guest_paging(true));
     super::ddraw::after_dos_program(cpu);
-    if session.desktop || desktop_wanted {
+    if desktop {
         super::user32::paint::ensure_desktop(cpu);
     }
-    cpu.bus.guest_paging = None;
+    cpu.bus.guest_paging = paging;
     give_back(cpu, taken);
     // The next program that waits may be due (`start_time`).
     if !cpu.bus.win32.dosvm.waiting.is_empty() {

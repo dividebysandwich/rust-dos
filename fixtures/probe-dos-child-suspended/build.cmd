@@ -1,6 +1,7 @@
 @echo off
 rem Builds DOSSUSP.EXE, DOSPOLL.EXE, DOSSELF.EXE, DOSMORE.EXE, DOSSCR.EXE,
-rem DOSTURN.EXE, DSPW.COM, DSPX.COM, DSPE.EXE, DSTB.COM and DSWT.COM here: the
+rem DOSTURN.EXE, DOSEND.EXE, DSPW.COM, DSPX.COM, DSPE.EXE, DSTB.COM, DSWT.COM
+rem and DSTO.COM here: the
 rem .EXE files from an x86 developer command prompt of Visual
 rem Studio 2019 (cl, link, INCLUDE and LIB set), with their subsystem
 rem version set to 4.0, which Windows 98 needs, by the script of
@@ -17,8 +18,11 @@ cl /nologo /Od /GS- dosscr.c /link /NODEFAULTLIB /ENTRY:start /SUBSYSTEM:WINDOWS
 python ..\probe-kernel32-win98\subsys.py dosscr.exe
 cl /nologo /Od /GS- dosturn.c /link /NODEFAULTLIB /ENTRY:start_ /SUBSYSTEM:WINDOWS /FIXED /SAFESEH:NO kernel32.lib user32.lib /OUT:dosturn.exe
 python ..\probe-kernel32-win98\subsys.py dosturn.exe
+cl /nologo /Od /GS- dosend.c /link /NODEFAULTLIB /ENTRY:start_ /SUBSYSTEM:WINDOWS /FIXED /SAFESEH:NO kernel32.lib user32.lib /OUT:dosend.exe
+python ..\probe-kernel32-win98\subsys.py dosend.exe
 fasm dspw.asm dspw.com
 fasm dspx.asm dspx.com
 fasm dspe.asm dspe.exe
 fasm dstb.asm dstb.com
 fasm dswt.asm dswt.com
+fasm dsto.asm dsto.com

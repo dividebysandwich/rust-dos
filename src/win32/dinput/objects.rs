@@ -212,7 +212,7 @@ fn key_name_8(dik: u8) -> Option<String> {
     })
 }
 
-/// The keys of the keyboard that states saved before W32 version 202
+/// The keys of the keyboard that states saved before W32 version 203
 /// have: an enhanced 101-key keyboard with the three Windows keys. A
 /// device keeps them, so the places that its data format and
 /// DIPROP_APPDATA saved stay those of the same keys.
@@ -716,7 +716,7 @@ mod tests {
             assert_eq!(ours(128, false), names(five));
             assert_eq!(ours(count_8, true), names(eight));
         }
-        // A device of a state saved before W32 version 202 keeps its 104
+        // A device of a state saved before W32 version 203 keeps its 104
         // keys at their places.
         let old = objects(KEYBOARD, (0, 104));
         assert_eq!(old.len(), 104);

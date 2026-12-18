@@ -218,6 +218,7 @@ pub static DLLS: &[&Dll] = &[
     &super::shfolder::DLL,
     &super::d3dxof::DLL,
     &super::msxml::DLL,
+    &super::shdocvw::DLL,
 ];
 
 /// Bytes each function's stub takes.
@@ -476,10 +477,19 @@ fn var_offsets(dll: &Dll) -> (Vec<u32>, u32) {
     (offsets, at)
 }
 
-/// The address of the variable `var` of the DLL `dll`.
+/// The address of the variable `var` of the DLL `dll`. MSVCRT asks for
+/// its heap's handle on every malloc and free, so the addresses are
+/// worked out once, as the vtables' are.
 pub fn var_address(dll: usize, var: usize) -> u32 {
-    let dll = DLLS[dll];
-    dll.base + data_rva(dll) + var_offsets(dll).0[var]
+    static TABLE: std::sync::OnceLock<Vec<Vec<u32>>> = std::sync::OnceLock::new();
+    TABLE.get_or_init(|| {
+        DLLS.iter()
+            .map(|d| {
+                let data = d.base + data_rva(d);
+                var_offsets(d).0.into_iter().map(|o| data + o).collect()
+            })
+            .collect()
+    })[dll][var]
 }
 
 /// Fill the variables of the built-in DLLs `process` has loaded, for it
@@ -892,6 +902,7 @@ mod tests {
         "SHFOLDER.DLL",
         "D3DXOF.DLL",
         "MSXML.DLL",
+        "SHDOCVW.DLL",
     ];
 
     #[test]

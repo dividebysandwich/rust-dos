@@ -3665,6 +3665,137 @@ fn attach_thread_input_shares_the_focus_until_the_detach() {
     assert_eq!(code, 0xFF);
 }
 
+/// A second thread of the program in front activates a window that the
+/// main thread's window owns, and it comes to the foreground; its own
+/// unowned window, made visible, is active in its queue but stays
+/// behind. Windows 98 SE does both in fixtures/probe-thread-msgbox, where
+/// the unowned window is an overlapped one and not a popup. F1
+/// Championship Season 2000's setup opens its last message boxes so,
+/// and they waited for a click instead of Enter.
+#[test]
+fn a_second_thread_takes_the_foreground_only_for_an_owned_window() {
+    let names: &[&str] = &[
+        "CreateWindowExA",
+        "GetForegroundWindow",
+        "GetActiveWindow",
+        "SetActiveWindow",
+        "DestroyWindow",
+        "PeekMessageA",
+        "CreateThread",
+        "Sleep",
+        "ExitProcess",
+    ];
+    let imports: &[(&str, &[&str])] = &[("USER32.DLL", &names[..6]), ("KERNEL32.DLL", &names[6..])];
+    const MSG: u32 = 0x00;
+    const MAIN: u32 = 0x20;
+    const RESULT: u32 = 0x24;
+    const DONE: u32 = 0x28;
+    const CLASS: u32 = 0x30;
+    const WS_POPUP: u32 = 0x8000_0000;
+    const WS_VISIBLE: u32 = 0x1000_0000;
+    let mut data = vec![0u8; 0x40];
+    data[CLASS as usize..][..7].copy_from_slice(b"STATIC\0");
+    let image = program_for(pe::SUBSYSTEM_GUI, BASE, false, imports, &data, |a, l| {
+        let f = |name: &str| l.import(names.iter().position(|n| *n == name).unwrap());
+        // CreateWindowExA(0, "STATIC", NULL, style, x, 0, 10, 10, owner,
+        // ...), into eax; `owner` is the main window or none.
+        let create =
+            |a: &mut CodeAssembler, style: u32, x: i32, owned: bool| -> Result<(), IcedError> {
+                a.push(0)?;
+                a.push(0)?;
+                a.push(0)?;
+                if owned {
+                    a.push(dword_ptr(l.at(MAIN)))?;
+                } else {
+                    a.push(0)?;
+                }
+                for value in [10, 10, 0, x] {
+                    a.push(value)?;
+                }
+                a.push(style as i32)?;
+                a.push(0)?;
+                a.push(l.at(CLASS) as i32)?;
+                a.push(0)?;
+                a.call(f("CreateWindowExA"))
+            };
+        // Sets `bit` in ebx when `f` returns what esi or `at` holds.
+        let check = |a: &mut CodeAssembler,
+                     name: &str,
+                     at: Option<u32>,
+                     bit: i32|
+         -> Result<(), IcedError> {
+            let mut skip = a.create_label();
+            a.call(f(name))?;
+            match at {
+                Some(at) => a.cmp(eax, dword_ptr(l.at(at)))?,
+                None => a.cmp(eax, esi)?,
+            }
+            a.jne(skip)?;
+            a.or(ebx, bit)?;
+            a.set_label(&mut skip)
+        };
+        create(a, WS_POPUP | WS_VISIBLE, 0, false)?;
+        a.mov(dword_ptr(l.at(MAIN)), eax)?;
+        // CreateThread's last three arguments, then its start address,
+        // which the call pushes: the code after it, the thread's.
+        a.push(0)?;
+        a.push(0)?;
+        a.push(0)?;
+        let mut start = a.create_label();
+        a.call(start)?;
+        a.push(100)?;
+        a.call(f("Sleep"))?;
+        a.xor(ebx, ebx)?;
+        // A hidden window the main window owns, activated.
+        create(a, WS_POPUP, 20, true)?;
+        a.mov(esi, eax)?;
+        a.push(esi)?;
+        a.call(f("SetActiveWindow"))?;
+        check(a, "GetForegroundWindow", None, 0x01)?;
+        check(a, "GetActiveWindow", None, 0x02)?;
+        a.push(esi)?;
+        a.call(f("DestroyWindow"))?;
+        a.push(200)?;
+        a.call(f("Sleep"))?;
+        check(a, "GetForegroundWindow", Some(MAIN), 0x04)?;
+        // An unowned window of its own, made visible.
+        create(a, WS_POPUP | WS_VISIBLE, 40, false)?;
+        a.mov(esi, eax)?;
+        check(a, "GetForegroundWindow", Some(MAIN), 0x08)?;
+        check(a, "GetActiveWindow", None, 0x10)?;
+        a.mov(dword_ptr(l.at(RESULT)), ebx)?;
+        a.mov(dword_ptr(l.at(DONE)), 1)?;
+        let mut idle = a.create_label();
+        a.set_label(&mut idle)?;
+        a.push(10)?;
+        a.call(f("Sleep"))?;
+        a.jmp(idle)?;
+        // The main thread looks for messages until the thread is done.
+        a.set_label(&mut start)?;
+        a.push(0)?;
+        a.push(0)?;
+        a.call(f("CreateThread"))?;
+        let mut pump = a.create_label();
+        a.set_label(&mut pump)?;
+        for value in [1, 0, 0, 0] {
+            a.push(value)?;
+        }
+        a.push(l.at(MSG) as i32)?;
+        a.call(f("PeekMessageA"))?;
+        a.push(10)?;
+        a.call(f("Sleep"))?;
+        a.cmp(dword_ptr(l.at(DONE)), 0)?;
+        a.je(pump)?;
+        a.push(dword_ptr(l.at(RESULT)))?;
+        a.call(f("ExitProcess"))
+    });
+    let (code, _) = run("second_thread_foreground", image);
+    assert_eq!(
+        code, 0x1F,
+        "bits: owned in front and active, main back, unowned behind and active"
+    );
+}
+
 /// A thread sets a timer on a window of the main thread, which waits in
 /// MsgWaitForMultipleObjects with no time-out and hasn't looked for
 /// messages before, then sets it again for later. The wait ends when the
@@ -7252,6 +7383,239 @@ fn a_batch_file_deletes_the_program_that_started_it() {
         assert!(base.join("DONE.TXT").exists(), "{test}");
         assert!(!base.join("T.EXE").exists(), "{test}");
     }
+}
+
+/// TerminateProcess of a DOS program that runs: on Windows 98 SE it gives
+/// TRUE, the process's exit code is the code given, whole, at once, the
+/// program stops, and its file opens with no sharing afterwards; a second
+/// call gives TRUE and keeps the code (fixtures/probe-dos-child-suspended,
+/// `dosend.c`, cases AB, AE to AG). Here the process is signaled at once.
+/// TO.COM makes A.TXT, opens C.TXT and keeps it open, waits 18 timer
+/// ticks and makes B.TXT. The parent waits for A.TXT without blocking,
+/// calls TerminateProcess with 12345h and ends with a bit for each of: a
+/// wait of 0 ms signaled (bit 0), the exit code 12345h (bit 1), no B.TXT
+/// 2 s later (bit 2), C.TXT opened with no sharing (bit 3), TRUE from
+/// TerminateProcess (bit 4), D.TXT from a second batch file, TWO.BAT,
+/// started after (bit 5), and TRUE from a second TerminateProcess, with
+/// 777h, which leaves the code (bit 6). TO.BAT runs TO.COM in COMMAND.COM,
+/// which stops with it here, and TWO.BAT's COMMAND.COM, at the same place,
+/// starts afresh; what 98 SE does with a batch file's process isn't
+/// probed (#4527). Where TerminateProcess found only programs that wait to
+/// start, it failed and TO.COM ran to its end.
+#[test]
+fn terminateprocess_stops_a_dos_program_that_runs() {
+    let child = vec![
+        0xB4, 0x3C, 0x31, 0xC9, 0xBA, 0x3F, 0x01, 0xCD, 0x21, // create A.TXT
+        0x89, 0xC3, 0xB4, 0x3E, 0xCD, 0x21, // close it
+        0xB4, 0x3C, 0x31, 0xC9, 0xBA, 0x51, 0x01, 0xCD, 0x21, // create C.TXT
+        0xB8, 0x40, 0x00, 0x8E, 0xC0, // mov ax,40h; mov es,ax
+        0x26, 0xA1, 0x6C, 0x00, 0x83, 0xC0, 0x12, // ax = ticks + 18
+        0x26, 0x3B, 0x06, 0x6C, 0x00, 0x77, 0xF9, // wait: until the ticks reach it
+        0xB4, 0x3C, 0x31, 0xC9, 0xBA, 0x48, 0x01, 0xCD, 0x21, // create B.TXT
+        0x89, 0xC3, 0xB4, 0x3E, 0xCD, 0x21, // close it
+        0xB8, 0x03, 0x4C, 0xCD, 0x21, // mov ax,4C03h; int 21h
+        b'C', b':', b'\\', b'A', b'.', b'T', b'X', b'T', 0, // at 13Fh
+        b'C', b':', b'\\', b'B', b'.', b'T', b'X', b'T', 0, // at 148h
+        b'C', b':', b'\\', b'C', b'.', b'T', b'X', b'T', 0, // at 151h
+    ];
+    let names: &[&str] = &[
+        "CreateProcessA",
+        "GetFileAttributesA",
+        "TerminateProcess",
+        "WaitForSingleObject",
+        "GetExitCodeProcess",
+        "Sleep",
+        "CreateFileA",
+        "ExitProcess",
+    ];
+    let imports: &[(&str, &[&str])] = &[("KERNEL32.DLL", names)];
+    for (test, line) in [
+        ("dos_child_terminated", "C:\\TO.COM"),
+        ("dos_child_terminated_bat", "C:\\TO.BAT"),
+    ] {
+        // The command line, STARTUPINFO at 0x40, PROCESS_INFORMATION at
+        // 0x90, the exit code at 0xA0, the files' names at 0xD0, 0xE0 and
+        // 0xF0.
+        let mut data = line.as_bytes().to_vec();
+        data.resize(0xD0, 0);
+        data[0x40] = 68;
+        for name in [
+            "C:\\A.TXT",
+            "C:\\B.TXT",
+            "C:\\C.TXT",
+            "C:\\TWO.BAT",
+            "C:\\D.TXT",
+        ] {
+            data.extend_from_slice(name.as_bytes());
+            data.resize(data.len().next_multiple_of(0x10), 0);
+        }
+        let parent = program(BASE, false, imports, &data, |a, l| {
+            let f = |name: &str| l.import(names.iter().position(|n| *n == name).unwrap());
+            let (line, startup, info) = (l.at(0) as i32, l.at(0x40) as i32, l.at(0x90) as i32);
+            push_args(a, &[0, line, 0, 0, 0, 0x20, 0, 0, startup, info])?;
+            a.call(f("CreateProcessA"))?;
+            let mut look = a.create_label();
+            a.set_label(&mut look)?;
+            a.push(l.at(0xD0) as i32)?;
+            a.call(f("GetFileAttributesA"))?;
+            a.cmp(eax, -1)?;
+            a.je(look)?;
+            a.push(0x12345)?;
+            a.push(dword_ptr(l.at(0x90)))?;
+            a.call(f("TerminateProcess"))?;
+            a.mov(esi, eax)?;
+            a.xor(edi, edi)?;
+            a.push(0)?;
+            a.push(dword_ptr(l.at(0x90)))?;
+            a.call(f("WaitForSingleObject"))?;
+            a.xor(ecx, ecx)?;
+            a.test(eax, eax)?;
+            a.sete(cl)?;
+            a.or(edi, ecx)?;
+            a.push(l.at(0xA0) as i32)?;
+            a.push(dword_ptr(l.at(0x90)))?;
+            a.call(f("GetExitCodeProcess"))?;
+            a.xor(ecx, ecx)?;
+            a.cmp(dword_ptr(l.at(0xA0)), 0x12345)?;
+            a.sete(cl)?;
+            a.shl(ecx, 1)?;
+            a.or(edi, ecx)?;
+            a.push(2000)?;
+            a.call(f("Sleep"))?;
+            a.push(l.at(0xE0) as i32)?;
+            a.call(f("GetFileAttributesA"))?;
+            a.xor(ecx, ecx)?;
+            a.cmp(eax, -1)?;
+            a.sete(cl)?;
+            a.shl(ecx, 2)?;
+            a.or(edi, ecx)?;
+            // GENERIC_READ | GENERIC_WRITE, no sharing, OPEN_EXISTING.
+            push_args(
+                a,
+                &[l.at(0xF0) as i32, 0xC000_0000u32 as i32, 0, 0, 3, 0x80, 0],
+            )?;
+            a.call(f("CreateFileA"))?;
+            a.xor(ecx, ecx)?;
+            a.cmp(eax, -1)?;
+            a.setne(cl)?;
+            a.shl(ecx, 3)?;
+            a.or(edi, ecx)?;
+            a.xor(ecx, ecx)?;
+            a.cmp(esi, 1)?;
+            a.sete(cl)?;
+            a.shl(ecx, 4)?;
+            a.or(edi, ecx)?;
+            // A second TerminateProcess gives TRUE and keeps the exit code
+            // (bit 6).
+            a.push(0x777)?;
+            a.push(dword_ptr(l.at(0x90)))?;
+            a.call(f("TerminateProcess"))?;
+            a.mov(ebx, eax)?;
+            a.push(l.at(0xA0) as i32)?;
+            a.push(dword_ptr(l.at(0x90)))?;
+            a.call(f("GetExitCodeProcess"))?;
+            a.xor(ecx, ecx)?;
+            a.cmp(dword_ptr(l.at(0xA0)), 0x12345)?;
+            a.sete(cl)?;
+            a.and(ecx, ebx)?;
+            a.shl(ecx, 6)?;
+            a.or(edi, ecx)?;
+            // A batch file started next runs from its start (bit 5).
+            let two = l.at(0x100) as i32;
+            push_args(a, &[0, two, 0, 0, 0, 0x20, 0, 0, startup, info])?;
+            a.call(f("CreateProcessA"))?;
+            a.push(-1)?;
+            a.push(dword_ptr(l.at(0x90)))?;
+            a.call(f("WaitForSingleObject"))?;
+            a.push(l.at(0x110) as i32)?;
+            a.call(f("GetFileAttributesA"))?;
+            a.xor(ecx, ecx)?;
+            a.cmp(eax, -1)?;
+            a.setne(cl)?;
+            a.shl(ecx, 5)?;
+            a.or(edi, ecx)?;
+            a.push(edi)?;
+            a.call(f("ExitProcess"))?;
+            a.int3()
+        });
+        let base = scratch(test, &[]);
+        fs::write(base.join("T.EXE"), parent).unwrap();
+        fs::write(base.join("TO.COM"), &child).unwrap();
+        fs::write(base.join("TO.BAT"), b"@C:\\TO.COM\r\n").unwrap();
+        fs::write(base.join("TWO.BAT"), b"@echo two>C:\\D.TXT\r\n").unwrap();
+        let mut cpu = Cpu::new(base.clone());
+        cpu.bus.win32.enabled = true;
+        cpu.host_console = Some(HostConsole::default());
+        cpu.bus.set_cycles_per_ms(2_000);
+        cpu.load_shell();
+        assert!(cpu.load_executable("T.EXE", None));
+        assert!(run_to_exit(&mut cpu, 5000), "{test}: {}", printed(&cpu));
+        assert_eq!(cpu.errorlevel, 0x7F, "{test}: {:X}", cpu.errorlevel);
+        assert!(!base.join("B.TXT").exists(), "{test}");
+    }
+}
+
+/// A DOS program that runs when the session's last Windows program ends,
+/// its creator, goes on to its end, as it does on Windows 98 SE when its
+/// creator ends (`dosend.c`, case AD), and still runs under Windows there:
+/// INT 2Fh AX=1600h gives 98 SE's 0A04h, which OUT.COM writes into A.TXT. It then
+/// waits 18 timer ticks and makes B.TXT. The parent ends with 4 once
+/// A.TXT is there, and the session ends after OUT.COM with that code
+/// (#4169).
+#[test]
+fn a_dos_program_outlives_the_last_windows_program() {
+    let child = vec![
+        0xB8, 0x00, 0x16, 0xCD, 0x2F, // mov ax,1600h; int 2Fh
+        0xA3, 0x5A, 0x01, // mov [15Ah],ax
+        0xB4, 0x3C, 0x31, 0xC9, 0xBA, 0x48, 0x01, 0xCD, 0x21, // create A.TXT
+        0x89, 0xC3, 0xB4, 0x40, 0xB9, 0x02, 0x00, // mov bx,ax; ah=40h; cx=2
+        0xBA, 0x5A, 0x01, 0xCD, 0x21, // dx=15Ah: write AX
+        0xB4, 0x3E, 0xCD, 0x21, // close it
+        0xB8, 0x40, 0x00, 0x8E, 0xC0, // mov ax,40h; mov es,ax
+        0x26, 0xA1, 0x6C, 0x00, 0x83, 0xC0, 0x12, // ax = ticks + 18
+        0x26, 0x3B, 0x06, 0x6C, 0x00, 0x77, 0xF9, // wait: until the ticks reach it
+        0xB4, 0x3C, 0x31, 0xC9, 0xBA, 0x51, 0x01, 0xCD, 0x21, // create B.TXT
+        0x89, 0xC3, 0xB4, 0x3E, 0xCD, 0x21, // close it
+        0xB8, 0x00, 0x4C, 0xCD, 0x21, // mov ax,4C00h; int 21h
+        b'C', b':', b'\\', b'A', b'.', b'T', b'X', b'T', 0, // at 148h
+        b'C', b':', b'\\', b'B', b'.', b'T', b'X', b'T', 0, // at 151h
+        0, 0, // AX, at 15Ah
+    ];
+    let names: &[&str] = &["CreateProcessA", "GetFileAttributesA", "ExitProcess"];
+    let imports: &[(&str, &[&str])] = &[("KERNEL32.DLL", names)];
+    let mut data = b"C:\\OUT.COM\0".to_vec();
+    data.resize(0xD0, 0);
+    data[0x40] = 68;
+    data.extend_from_slice(b"C:\\A.TXT\0");
+    let parent = program(BASE, false, imports, &data, |a, l| {
+        let f = |name: &str| l.import(names.iter().position(|n| *n == name).unwrap());
+        let (line, startup, info) = (l.at(0) as i32, l.at(0x40) as i32, l.at(0x90) as i32);
+        push_args(a, &[0, line, 0, 0, 0, 0x20, 0, 0, startup, info])?;
+        a.call(f("CreateProcessA"))?;
+        let mut look = a.create_label();
+        a.set_label(&mut look)?;
+        a.push(l.at(0xD0) as i32)?;
+        a.call(f("GetFileAttributesA"))?;
+        a.cmp(eax, -1)?;
+        a.je(look)?;
+        a.push(4)?;
+        a.call(f("ExitProcess"))?;
+        a.int3()
+    });
+    let base = scratch("dos_child_outlives", &[]);
+    fs::write(base.join("T.EXE"), parent).unwrap();
+    fs::write(base.join("OUT.COM"), child).unwrap();
+    let mut cpu = Cpu::new(base.clone());
+    cpu.bus.win32.enabled = true;
+    cpu.bus.win32.version = rust_dos::config::WindowsVersion::Win98Se;
+    cpu.host_console = Some(HostConsole::default());
+    cpu.bus.set_cycles_per_ms(2_000);
+    cpu.load_shell();
+    assert!(cpu.load_executable("T.EXE", None));
+    assert!(run_to_exit(&mut cpu, 5000), "{}", printed(&cpu));
+    assert_eq!(cpu.errorlevel, 4);
+    assert_eq!(fs::read(base.join("A.TXT")).unwrap(), [0x04, 0x0A]);
+    assert!(base.join("B.TXT").exists());
 }
 
 /// DOS programs the session's last process started and didn't wait for

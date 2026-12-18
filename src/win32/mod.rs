@@ -89,6 +89,7 @@ mod rpcrt4;
 mod rundll32;
 mod screen;
 pub(crate) mod seh;
+mod shdocvw;
 mod shell32;
 pub use shell32::installed;
 mod shfolder;
@@ -517,6 +518,8 @@ pub struct Process {
     d3dxof: crate::savestate::Since<{ d3dxof::SAVED }, d3dxof::State>,
     /// Its XML documents and their nodes' objects (MSXML.DLL).
     msxml: crate::savestate::Since<{ msxml::SAVED }, msxml::State>,
+    /// The process's WebBrowser ActiveX controls (shdocvw/mod.rs).
+    shdocvw: crate::savestate::Since<{ shdocvw::SAVED }, shdocvw::State>,
     /// The game fix whose code a copy protection decrypts after the
     /// program starts (`game_fixes::Kind::Win32Decrypted`), until it is
     /// applied or given up (`decrypted_fix_call`): None for every other
@@ -3148,6 +3151,7 @@ crate::state_fields!(Process {
     winsock_startups,
     d3dxof,
     msxml,
+    shdocvw,
     console,
     console_initialized,
     console_startup_title,
