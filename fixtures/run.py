@@ -4,7 +4,7 @@
     python fixtures/run.py PLAN --setup NAME --exe FILE --work DIR --name NAME
                            [--arg KEY=PATH]... [--limit SECONDS]
                            [--voodoo-workers 0|default]
-                           [--allow-warning TEXT]... [--state-at MS
+                           [--allow-warning TEXT]... [--state-at N
                            [--state-cache CACHE | --no-state-cache]]
 
 It starts the emulator FILE with --deterministic and --mute, plays PLAN
@@ -239,12 +239,12 @@ decides it. result.json and manifest.json save what was set: "0", or null
 where the variable was left out. The emulator doesn't report its workers,
 so they don't confirm it.
 
---state-at MS starts the run from a state saved at the plan's stop MS,
-an "ms" stop that isn't the last and is followed by another "ms" stop,
-from a cache of states (docs/test-resources.md, "Save states"). The cache
-is the folder CACHE, or the one the environment variable
-RUST_DOS_STATE_CACHE names when --state-cache isn't given. It is outside
-any checkout, DIR and the --args. Without a cache, or with
+--state-at N starts the run from a state saved at the plan's stop N,
+counted from 0 as result.json and compare.py count them: any stop but the
+last, of any kind. It comes from a cache of states (docs/test-resources.md,
+"Save states"). The cache is the folder CACHE, or the one the environment
+variable RUST_DOS_STATE_CACHE names when --state-cache isn't given. It is
+outside any checkout, DIR and the --args. Without a cache, or with
 --no-state-cache, the run plays the plan from power-on. A check whose
 claim needs a run from power-on gives --no-state-cache.
 
@@ -252,34 +252,36 @@ The cache holds one state for each set of everything that can change the
 run: the emulator, the runner, the plan, the configuration, files.json,
 the hashes and listing of the --args, the disc images' and the ROMs' paths
 (the cache's no-roms for a ROM no --arg gives), the run's command and
-environment (but for its folders, log and port), the stop, and the SDL
-libraries that the emulator loaded and, with toadforce_gl, /api/status's
-"display" (the GPU and its driver). A state that fits is loaded at the
-startup pause, with strict_match and check_files, onto new folders of the
-run: the overlay's copy goes in DIR/run/state-overlay-X, and a "copy"
-drive is copied again from the cache to DIR/run/state-copy-X. A load that
-is refused, or leaves a drive unchecked, ends that emulator, and the run
-starts again from power-on, with the state left as it is.
+environment (but for its folders, log and port), the stop's number, and
+the SDL libraries that the emulator loaded and, with toadforce_gl,
+/api/status's "display" (the GPU and its driver). A state that fits is
+loaded at the startup pause, with strict_match and check_files, onto new
+folders of the run: the overlay's copy goes in DIR/run/state-overlay-X,
+and a "copy" drive is copied again from the cache to
+DIR/run/state-copy-X. A load that is refused, or leaves a drive
+unchecked, ends that emulator, and the run starts again from power-on,
+with the state left as it is.
 
 Where no state fits, the run plays from power-on and saves one at the
 stop, before its input, with strict_match and check_files, in a new
 tmp-* folder of the cache, with a copy of each "copy" drive. The save
 needs every input sent before it delivered and every wait met. After
 the run, a fresh emulator loads the state, sends the stop's input and
-plays to the next stop, whose emulated time, instruction count and
-picture have to be the run's. Only then is the folder renamed into the
-cache in one step. A state that fails, or another run made first, is
-deleted. The runner never changes or deletes a state in the cache, and
-doesn't touch other runs' tmp-* folders.
+plays to the next stop, of whatever kind, whose emulated time,
+instruction count and picture have to be the run's. Only then is the
+folder renamed into the cache in one step. A state that fails, or
+another run made first, is deleted. The runner never changes or deletes
+a state in the cache, and doesn't touch other runs' tmp-* folders.
 
 A run from a state has only the stops from the save on, and the inputs
 and waits before it from the record of the run that made it, with
-stops_before: the "after" of each stop it skipped.
-result.json's same.start is "power-on" or {"state_at_ms": MS}, and its
-"cache" says whether a state was used or made, and why not. compare.py
-compares only runs that started in the same way. Counters that a state
-doesn't hold start at the load, so the first stop's audio peak covers no
-sound.
+stops_before: the "after" of each stop it skipped. Its first stop, the
+one of the save, keeps the "after" and "target_ms" it had in the run
+that made the state. result.json's same.start is "power-on" or
+{"state_at": N}, and its "cache" says whether a state was used or made,
+and why not. compare.py compares only runs that started in the same way.
+Counters that a state doesn't hold start at the load, so the first
+stop's audio peak covers no sound.
 
 --limit is how long the emulator can take, its wait for the run lock
 included (3600 seconds unless given). Hashing and copying aren't limited.
@@ -1487,13 +1489,14 @@ class StateCache:
         result["inputs"] = [dict(entry) for entry in self.record["inputs"]]
         result["waits"] = [dict(entry) for entry in self.record["waits"]]
         result["stops_before"] = [dict(entry) for entry in self.record["stops_before"]]
-        result["same"]["start"] = {"state_at_ms": self.plan["stops"][self.at]["ms"]}
+        result["same"]["start"] = {"state_at": self.at}
         self.used = True
         return status, ns, icount
 
-    def save(self, server, run, result, ns, icount):
+    def save(self, server, run, result, stop):
         """At the stop of the save, before its input: save the state in a
-        new tmp-* folder, with copies of the drives."""
+        new tmp-* folder, with copies of the drives. `stop` is what the
+        run saved of that stop."""
         self.making = False
         undelivered = [e["stop"] for e in result["inputs"] if e["delivered_ns"] is None]
         if undelivered:
@@ -1514,7 +1517,10 @@ class StateCache:
         for letter, how in self.drives().items():
             if how == "copy":
                 shutil.copytree(run / f"copy-{letter}", self.tmp / "copies" / letter)
-        self.record |= {"ns": ns, "icount": icount}
+        self.record |= {"ns": stop["ns"], "icount": stop["icount"]}
+        # A stop after a wait: what a run from the state saves of it.
+        fields = ("after", "target_ms")
+        self.record["at_stop"] = {key: stop[key] for key in fields if key in stop}
         self.record["locks_cleared_ns"] = result["same"]["locks_cleared_ns"]
         self.record["inputs"] = [dict(entry) for entry in result["inputs"]]
         self.record["waits"] = [dict(entry) for entry in result["waits"]]
@@ -1577,7 +1583,7 @@ class StateCache:
 
     def summary(self):
         return {
-            "state_at_ms": self.plan["stops"][self.at]["ms"],
+            "state_at": self.at,
             "used": self.used,
             "made": self.made,
             "why": self.why,
@@ -1637,16 +1643,8 @@ def play(server, plan, setup, files, folder, run, result, where="files.json", ca
             continue
         last = number == len(plan["stops"]) - 1
         target = None
-        if loaded and number == first:
-            pass  # Reached by the load, at the plan's first stop too.
-        elif "break" in stop:
-            status, ns, icount = stop_at_code(server, stop["break"], ns)
-        elif "after" in stop:
-            met = {wait["label"]: wait for wait in result["waits"]}
-            after = stop["after"]
-            status, ns, icount, target = stop_after_wait(server, after, ns, met, result["inputs"])
-        else:
-            status, ns, icount = stop_at_time(server, stop["ms"], ns)
+        if not (loaded and number == first):  # The load reached that one.
+            status, ns, icount, target = reach(server, stop, ns, result)
         if waits:
             cursor = read_waits(server, waits, result, cursor)
         got = at_path(status, path)
@@ -1655,6 +1653,8 @@ def play(server, plan, setup, files, folder, run, result, where="files.json", ca
         if target is not None:
             saved["after"] = {"wait": stop["after"]["wait"], "ms": stop["after"]["ms"]}
             saved["target_ms"] = target
+        if loaded and number == first:
+            saved |= cache.record["at_stop"]
         if "shot" in stop:
             picture = server.ask("GET", "/api/screenshot", kind="image/png")
             saved["shot"] = f"{stop['shot']}.png"
@@ -1675,7 +1675,7 @@ def play(server, plan, setup, files, folder, run, result, where="files.json", ca
         check_inputs(server, result["inputs"], last)
         if cache is not None and cache.making:
             if number == cache.at:
-                cache.save(server, run, result, ns, icount)
+                cache.save(server, run, result, saved)
             elif number == cache.at + 1:
                 cache.check_point(server, ns, icount)
         if "input" in stop:
@@ -1690,6 +1690,19 @@ def play(server, plan, setup, files, folder, run, result, where="files.json", ca
     check_glide(status, files, folder, where)
     sdl = loaded_sdl(server.child.pid)
     result["same"]["sdl"] = {os.path.basename(p): hash_file(p) for p in sdl} if sdl else "unknown"
+
+
+def reach(server, stop, ns, result):
+    """Run on from `ns` to the plan's `stop`, of any kind. Returns its
+    status, time and count, and for a stop after a wait the time in ms
+    that it counts to (else None). The waits met and inputs sent so far
+    are in `result`."""
+    if "break" in stop:
+        return (*stop_at_code(server, stop["break"], ns), None)
+    if "after" in stop:
+        met = {wait["label"]: wait for wait in result["waits"]}
+        return stop_after_wait(server, stop["after"], ns, met, result["inputs"])
+    return (*stop_at_time(server, stop["ms"], ns), None)
 
 
 def spawn(command, env, run):
@@ -1883,13 +1896,11 @@ def state_cache(run_, work):
     options, plan, args = run_.options, run_.plan, run_.args
     if options.state_at is None:
         return None
-    stops = [stop.get("ms") for stop in plan["stops"]]
+    at = options.state_at
     need(
-        options.state_at in stops[:-1],
-        f"--state-at {options.state_at} isn't a timed stop of the plan before its last",
+        0 <= at < len(plan["stops"]) - 1,
+        f"--state-at {at} isn't the number of a stop of the plan before its last",
     )
-    at = stops.index(options.state_at)
-    need("ms" in plan["stops"][at + 1], "--state-at: the stop after it isn't a timed stop")
     folder = options.state_cache
     if folder is None and not options.no_state_cache:
         folder = os.environ.get(CACHE_ENV) or None
@@ -1926,7 +1937,7 @@ def state_cache(run_, work):
         # A strict-match load compares the ROMs' folders, as prepare()
         # writes them, by their paths.
         "roms": {rom: str(args.get(rom, folder / "no-roms")) for rom in ROMS},
-        "state_at_ms": options.state_at,
+        "state_at": at,
     }
     folders = {}
     for letter, drive in plan["drives"].items():
@@ -2086,11 +2097,14 @@ def check_state(run_, cache):
         saved = (cache.record["ns"], cache.record["icount"])
         need((ns, icount) == saved, "not as saved", Incomplete)
         stop = plan["stops"][cache.at]
+        sent = {"waits": cache.record["waits"], "inputs": list(cache.record["inputs"])}
         if "input" in stop:
             events = settled(stop["input"], plan.get("click_settle_ms", 0))
             reply = server.ask("POST", "/api/input/batch?wait=false", {"events": events})
             need(reply.get("held") is True, "the input wasn't held", Incomplete)
-        _, ns, icount = stop_at_time(server, plan["stops"][cache.at + 1]["ms"], ns)
+            op = at_path(reply, "op")
+            sent["inputs"].append({"stop": cache.at, "op": op, "delivered_ns": None})
+        _, ns, icount, _ = reach(server, plan["stops"][cache.at + 1], ns, sent)
         picture = server.ask("GET", "/api/screenshot", kind="image/png")
         return ns, icount, bytes_hash(picture)
     except (Incomplete, Refused, OSError) as error:
@@ -2131,7 +2145,7 @@ def main(argv=None):
     parser.add_argument("--limit", type=float, default=3600, metavar="SECONDS")
     parser.add_argument("--voodoo-workers", choices=("0", "default"), default="0")
     parser.add_argument("--allow-warning", action="append", default=[], metavar="TEXT")
-    parser.add_argument("--state-at", type=int, metavar="MS")
+    parser.add_argument("--state-at", type=int, metavar="N")
     cache = parser.add_mutually_exclusive_group()
     cache.add_argument("--state-cache", type=pathlib.Path, metavar="DIR")
     cache.add_argument("--no-state-cache", action="store_true")

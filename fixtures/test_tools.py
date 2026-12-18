@@ -1909,8 +1909,8 @@ class StateCache(Tools):
         self.addCleanup(environment.stop)
         os.environ.pop(self.run.CACHE_ENV, None)
 
-    def cached(self, name="a", exe="main", extra=(), **faults):
-        args = ["--state-at", "2000", "--state-cache", str(self.cache), *extra]
+    def cached(self, name="a", exe="main", extra=(), at=1, **faults):
+        args = ["--state-at", str(at), "--state-cache", str(self.cache), *extra]
         code, text = self.play(name, exe, args, **faults)
         self.assertEqual(code, 0, text)
         return self.result(name)
@@ -1922,12 +1922,12 @@ class StateCache(Tools):
         made = self.cached("a")
         self.assertEqual(made["same"]["start"], "power-on")
         self.assertEqual(
-            made["cache"], {"state_at_ms": 2000, "used": False, "made": True, "why": None}
+            made["cache"], {"state_at": 1, "used": False, "made": True, "why": None}
         )
         [entry] = self.entries()
         self.assertTrue(entry.startswith("host-"), entry)
         used = self.cached("b")
-        self.assertEqual(used["same"]["start"], {"state_at_ms": 2000})
+        self.assertEqual(used["same"]["start"], {"state_at": 1})
         self.assertEqual(used["cache"]["used"], True)
         self.assertEqual([s["planned_ms"] for s in used["stops"]], [2000, 3000])
         # The stops it plays are the power-on run's.
@@ -1942,14 +1942,14 @@ class StateCache(Tools):
         self.assertEqual(self.entries(), [entry])
 
     def test_a_state_at_the_first_stop_is_used(self):
-        extra = ["--state-at", "1000", "--state-cache", str(self.cache)]
+        extra = ["--state-at", "0", "--state-cache", str(self.cache)]
         code, text = self.play("a", extra=extra)
         self.assertEqual(code, 0, text)
         self.assertTrue(self.result("a")["cache"]["made"], self.result("a")["cache"])
         code, text = self.play("b", extra=extra)
         self.assertEqual(code, 0, text)
         used = self.result("b")
-        self.assertEqual(used["same"]["start"], {"state_at_ms": 1000})
+        self.assertEqual(used["same"]["start"], {"state_at": 0})
         self.assertEqual([s["planned_ms"] for s in used["stops"]], [1000, 2000, 3000])
         self.assertEqual(used["stops_before"], [])
 
@@ -2021,7 +2021,7 @@ class StateCache(Tools):
         made = self.cached("a")
         self.assertTrue(made["cache"]["made"], made["cache"])
         used = self.cached("b")
-        self.assertEqual(used["same"]["start"], {"state_at_ms": 2000})
+        self.assertEqual(used["same"]["start"], {"state_at": 1})
         self.assertEqual(used["waits"], made["waits"])
         self.assertEqual(used["stops"][-1]["ns"], made["stops"][-1]["ns"])
 
@@ -2032,13 +2032,63 @@ class StateCache(Tools):
             {"ms": 500, "input": wait},
             {"after": {"wait": "menu", "ms": 100, "limit_ms": 1000}, "input": key},
         ]
-        self.cached("x")
-        a, b = self.cached("a"), self.cached("b")
+        self.cached("x", at=2)
+        a, b = self.cached("a", at=2), self.cached("b", at=2)
         self.assertEqual(a["stops_before"], [{}, {"after": {"wait": "menu", "ms": 100}}])
-        self.assertEqual(b["same"]["start"], {"state_at_ms": 2000})
+        self.assertEqual(b["same"]["start"], {"state_at": 2})
         code, text = self.compared("--repeat")
         self.assertEqual(code, 0, text)
         self.assertIn("The inputs' times are the same.", text)
+
+    def test_a_state_at_a_stop_after_a_wait_keeps_what_counts_from_it(self):
+        # The save is at a stop after a wait, and the check plays on to
+        # another one; a run from the state compares with one like it.
+        wait = [{"type": "wait_text", "text": "x", "label": "menu"}]
+        key = [{"type": "key", "key": "a"}]
+        self.plan["stops"] = [
+            {"ms": 500, "input": wait},
+            {"after": {"wait": "menu", "ms": 100, "limit_ms": 1000}, "input": key, "shot": "s"},
+            {"after": {"wait": "menu", "ms": 900, "limit_ms": 2000}, "shot": "t"},
+            {"ms": 3000},
+        ]
+        made = self.cached("x")
+        self.assertTrue(made["cache"]["made"], made["cache"])
+        a, b = self.cached("a"), self.cached("b")
+        self.assertEqual(a["same"]["start"], {"state_at": 1})
+        self.assertEqual(a["stops_before"], [{}])
+        # The first stop has what the run from power-on saved of it.
+        keys = ("ns", "icount", "after", "target_ms")
+        self.assertEqual(
+            [{k: s[k] for k in keys if k in s} for s in a["stops"]],
+            [{k: s[k] for k in keys if k in s} for s in made["stops"][1:]],
+        )
+        self.assertIn("after", a["stops"][0])
+        code, text = self.compared("--repeat")
+        self.assertEqual(code, 0, text)
+
+    def test_the_check_plays_on_to_a_wait_its_own_input_sends(self):
+        late = [{"type": "wait_text", "text": "x", "label": "late"}]
+        self.plan["stops"][1]["input"] = late
+        self.plan["stops"][2] = {"after": {"wait": "late", "ms": 50, "limit_ms": 3000}}
+        self.plan["stops"].append({"ms": 4000})
+        made = self.cached("a", waits={"late": 300})
+        self.assertTrue(made["cache"]["made"], made["cache"])
+        used = self.cached("b", waits={"late": 300})
+        self.assertEqual(used["cache"]["used"], True)
+        self.assertEqual(used["waits"], made["waits"])
+        plain = [(s["ns"], s["icount"]) for s in made["stops"][1:]]
+        self.assertEqual([(s["ns"], s["icount"]) for s in used["stops"]], plain)
+
+    def test_the_check_plays_on_to_a_breakpoint(self):
+        spot = {"lin": "00401000", "code": "558B", "limit_ms": 2500, "host_s": 5}
+        self.plan["stops"][2] = {"break": spot, "shot": "last"}
+        self.plan["stops"].append({"ms": 4000})
+        made = self.cached("a")
+        self.assertTrue(made["cache"]["made"], made["cache"])
+        used = self.cached("b")
+        self.assertEqual(used["cache"]["used"], True)
+        plain = [(s["ns"], s["icount"]) for s in made["stops"][1:]]
+        self.assertEqual([(s["ns"], s["icount"]) for s in used["stops"]], plain)
 
     def test_each_build_has_its_own(self):
         self.cached("a", "main")
@@ -2099,7 +2149,7 @@ class StateCache(Tools):
         self.assertTrue(made["cache"]["made"], made["cache"])
 
     def test_an_interrupted_run_leaves_nothing_a_later_run_uses(self):
-        extra = ["--state-at", "2000", "--state-cache", str(self.cache)]
+        extra = ["--state-at", "1", "--state-cache", str(self.cache)]
         code, text = self.play("a", extra=extra, exit_at=3)
         self.assertEqual(code, 21, text)
         self.assertEqual(list(self.cache.glob("*/*")), [])
@@ -2135,29 +2185,29 @@ class StateCache(Tools):
 
     def test_the_cache_folder_comes_from_the_environment(self):
         self.env[self.run.CACHE_ENV] = str(self.cache)
-        code, text = self.play("a", extra=["--state-at", "2000"])
+        code, text = self.play("a", extra=["--state-at", "1"])
         self.assertEqual(code, 0, text)
         self.assertTrue(self.result()["cache"]["made"])
-        code, text = self.play("b", extra=["--state-at", "2000", "--no-state-cache"])
+        code, text = self.play("b", extra=["--state-at", "1", "--no-state-cache"])
         self.assertEqual(code, 0, text)
         self.assertNotIn("cache", self.result("b"))
         self.assertEqual(self.result("b")["same"]["start"], "power-on")
 
     def test_without_a_cache_folder_the_plan_is_played(self):
-        code, text = self.play("a", extra=["--state-at", "2000"])
+        code, text = self.play("a", extra=["--state-at", "1"])
         self.assertEqual(code, 0, text)
         self.assertNotIn("cache", self.result())
 
     def test_a_stop_that_cannot_be_saved_at_is_refused(self):
-        for at in ("3000", "1500"):
+        for at in ("2", "3", "-1"):
             with self.case(at=at):
                 extra = ["--state-at", at, "--state-cache", str(self.root / "cache")]
-                self.refused("isn't a timed stop", extra=extra)
+                self.refused("isn't the number of a stop", extra=extra)
 
     def test_a_cache_folder_in_the_work_folder_is_refused(self):
         inside = self.root / "work" / "cache"
         inside.mkdir()
-        code, text = self.play("a", extra=["--state-at", "2000", "--state-cache", str(inside)])
+        code, text = self.play("a", extra=["--state-at", "1", "--state-cache", str(inside)])
         self.assertEqual(code, 20, text)
         self.assertIn("are in each other", text)
 
