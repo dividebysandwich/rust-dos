@@ -75,23 +75,27 @@ and on every device in the earlier run with a white light:
 - With a material, the vertex is lit (8000).
 - `IDirect3DDevice2` and `IDirect3DDevice3` light nothing in a draw
   with D3DDP_DONOTLIGHT, with a material too.
-- `IDirect3DDevice3` lights with D3DRENDERSTATE_LIGHTING set off: the
-  call returns D3D_OK and the vertex is dark red.
+- With D3DRENDERSTATE_LIGHTING (137) set off, `IDirect3DDevice3`
+  still lights (dark red), and the call returns D3D_OK. DirectX 6.1
+  has no state 137, so this doesn't show what `IDirect3DDevice3` does
+  with it on a later runtime; rust-dos keeps going by it (#4575).
 - Setting the state back to 0 turns lighting off again.
 - ProcessVertices with D3DVOP_LIGHT and the state 0 writes the vertex's
   own colour (FF00FF00), with D3DPV_DONOTCOPYDATA too, FFFFFFFE for a
   source without a colour, and 00010101 as the specular colour in
   every case, with the material too.
 
-On the Voodoo 3's HAL, many draws left the surface blue, the draws
-without a normal (D3DLVERTEX) and those with D3DDP_DONOTLIGHT among
-them, which no lighting rule explains: the surface was read before the
-card had drawn. Its other draws give the RGB device's colours. The
-earlier run's one blue HAL draw, its first with a normal, is of the
-same kind.
+On the Voodoo 3's HAL, many draws of this run left the surface blue,
+the draws without a normal (D3DLVERTEX) and those with
+D3DDP_DONOTLIGHT among them, which no lighting rule explains; nothing
+in the run says why, so the HAL's results here settle nothing. Its
+other draws give the RGB device's colours. In the earlier run with a
+white light, the HAL gave the RGB device's colours on every draw but
+its first with a normal, through `IDirect3DDevice`, which left the
+surface blue.
 
 `results-rust-dos.txt` matches the RGB device on every line but the
-ProcessVertices ones: rust-dos writes 00000000 as the specular colour
+LIGHTING one above and the ProcessVertices ones: rust-dos writes 00000000 as the specular colour
 at the state 0 and FF000000 with a material, leaves the destination's
 colours as they were with D3DPV_DONOTCOPYDATA, and writes FFFFFFFF for
 a source without a colour. Earthworm Jim 3D doesn't call
@@ -100,6 +104,8 @@ reference device.
 
 rust-dos before the change lit these vertices with an empty material,
 which made them black (0000), and `IDirect3DDevice3` ignored
-D3DDP_DONOTLIGHT and lit nothing with LIGHTING off. The Ramp device
+D3DDP_DONOTLIGHT. With the change it still lights nothing with
+LIGHTING off through `IDirect3DDevice3`, so that line differs from the
+RGB device's. The Ramp device
 keeps that rule in rust-dos, since the probe doesn't show what it
 does.

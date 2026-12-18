@@ -222,12 +222,13 @@ pub fn setup_in(
 /// names a material: with 0, a new device's, the vertex keeps its own
 /// diffuse and specular colours, or is white without them. That holds
 /// for DrawPrimitive, DrawIndexedPrimitive, Begin and Vertex, and
-/// DrawPrimitiveVB, and `IDirect3DDevice3` lights with LIGHTING off too
-/// (fixtures/probe-d3d-null-material, Windows 98 SE's DirectX 6.1 on
-/// its RGB device). Earthworm Jim 3D draws its rooms with no material.
-/// The probe didn't draw on the Ramp device (`ramp`), which keeps the
-/// rule it had: a vertex with a normal is lit, and Direct3D 6 ignores
-/// DONOTLIGHT and goes by LIGHTING.
+/// DrawPrimitiveVB (fixtures/probe-d3d-null-material, Windows 98 SE's
+/// DirectX 6.1 on its RGB device). Earthworm Jim 3D draws its rooms
+/// with no material. `IDirect3DDevice3` also goes by LIGHTING, as it
+/// did: DirectX 6.1, which has no such state, can't show what a later
+/// runtime does with it. The probe didn't draw on the Ramp device
+/// (`ramp`), which keeps the rule it had: a vertex with a normal is
+/// lit, and Direct3D 6 ignores DONOTLIGHT.
 fn lights(
     version: u32,
     layout: &Layout,
@@ -241,7 +242,7 @@ fn lights(
     !layout.rhw
         && match version {
             7 | 8 => lighting,
-            3 if ramp => lighting && old,
+            3 => lighting && old,
             _ => old,
         }
 }
@@ -1524,8 +1525,7 @@ mod tests {
             assert!(!lit(&normal, D3DDP_DONOTLIGHT, 7), "v{v} D3DDP_DONOTLIGHT");
             assert!(!lit(&plain, 0, 7), "v{v} no normal");
         }
-        // Direct3D 6 ignores LIGHTING.
-        assert!(lights(3, &normal, 0, false, 7, false), "LIGHTING off");
+        assert!(!lights(3, &normal, 0, false, 7, false), "LIGHTING off");
         // Direct3D 7 goes by LIGHTING alone.
         assert!(lights(7, &normal, 0, true, 0, false));
         assert!(lights(7, &plain, D3DDP_DONOTLIGHT, true, 0, false));
@@ -1534,7 +1534,6 @@ mod tests {
         assert!(lights(2, &normal, 0, true, 0, true));
         assert!(!lights(2, &normal, D3DDP_DONOTLIGHT, true, 0, true));
         assert!(lights(3, &normal, D3DDP_DONOTLIGHT, true, 0, true));
-        assert!(!lights(3, &normal, 0, false, 0, true));
     }
 
     #[test]
