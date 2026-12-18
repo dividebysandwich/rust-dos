@@ -39,7 +39,10 @@ another install can give other results.
   needed the Enter at 108 s.
 - **Setup:** `voodoo3.conf`, the built-in Windows 98 SE, a Voodoo3 drawn
   in software (checked at every stop), `pentium_ii`, 128 MB. 60000
-  cycles, from 1999-11-01 12:00:00.
+  cycles, from 1999-11-01 12:00:00. `toadforce.conf` (`--setup
+  toadforce`) is the same with a ToadForce in its place, drawn in
+  software (checked at every stop). There the game sets its world, view
+  and projection matrices through `IDirect3DDevice7`.
 - **What it reaches:** the Bink films, the menus at 640x480 and the race
   at 800x600 on the Voodoo3, with rain. `video.voodoo.triangles` counts
   372,336 triangles by 120 s and 4,164,632 by 150 s.
