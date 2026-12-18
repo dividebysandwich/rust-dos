@@ -467,6 +467,19 @@ fn primary_of(cpu: &mut Cpu, id: u32) -> Option<((u32, u32, u32), u32)> {
     Some(((s.width, s.height, s.format.bits), s.palette))
 }
 
+/// The DirectDraw object `id` has the screen again after a DOS program
+/// took it: the mode of its primary surface is set again, with its
+/// palette, as Windows 98 SE's DirectDraw does when the window is
+/// restored (fixtures/probe-dos-child-suspended, `dosscr.c`).
+pub fn primary_mode_again(cpu: &mut Cpu, id: u32) {
+    let Some(((w, h, bpp), palette)) = primary_of(cpu, id) else {
+        return;
+    };
+    if set(cpu, id, w, h, bpp, 60).is_some() && palette != 0 {
+        super::palette::show(cpu, palette);
+    }
+}
+
 /// After Glide had the display (`take`), the display's DirectDraw object
 /// whose cooperative level is still exclusive and full-screen has
 /// exclusive mode again, unless another object took it meanwhile. The

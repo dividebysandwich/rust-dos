@@ -1888,19 +1888,41 @@ pub fn dos_program_ended(cpu: &mut Cpu, (queue, hwnd): (u32, u32)) {
     post_activation(cpu, queue, EV_RETURN, hwnd, 0);
 }
 
+/// `dos_program_starts` is undone, as the service that started the DOS
+/// program runs again: a deactivation that the queue `queue` hasn't taken
+/// yet goes, and the queue has the foreground again without a message.
+/// One it took is answered as at the program's end.
+pub fn dos_program_undone(cpu: &mut Cpu, (queue, hwnd): (u32, u32)) {
+    let state = user(cpu);
+    if queue == 0 || state.input.foreground != 0 {
+        return;
+    }
+    let untaken = state
+        .queues
+        .iter()
+        .any(|q| q.activation[0] == EV_DEACTIVATE && q.activation[3] == queue);
+    if !untaken {
+        return dos_program_ended(cpu, (queue, hwnd));
+    }
+    cancel_activation(state, queue);
+    state.input.foreground = queue;
+    crate::win32::dosvm::window_back(&mut cpu.bus.win32, queue);
+}
+
 /// The one step after a DOS program that Windows 98 SE leaves to the
 /// player: a window that the DOS program had minimized
 /// (`dos_program_starts`) stays minimized there when the program ends,
 /// until the player restores it from the taskbar. The built-in Windows
 /// has no taskbar, so it restores the window itself, with
-/// ShowWindow(SW_RESTORE). A taskbar would take the place of this. On
-/// Windows 98 SE DirectDraw then sets the program's mode again; here the
-/// mode stays the desktop's, as after any other deactivation
-/// (`ddraw::directdraw::app_step`), and the program sets its own.
+/// ShowWindow(SW_RESTORE). A taskbar would take the place of this.
+/// DirectDraw then sets the program's mode again, as on Windows 98 SE
+/// (`ddraw::directdraw::app_step`).
 fn taskbar_restore(cpu: &mut Cpu, hwnd: u32, step: u16) -> Option<Next> {
     let state = user(cpu);
     let minimized = state.window(hwnd).is_some_and(|w| w.style & WS_MINIMIZE != 0);
     if !minimized {
+        let queue = state.window_queue(hwnd);
+        crate::win32::dosvm::window_back(&mut cpu.bus.win32, queue);
         return None;
     }
     let args = [hwnd, window::SW_RESTORE];
@@ -1940,7 +1962,9 @@ pub fn take_activation(cpu: &mut Cpu, step: u16) -> Option<Next> {
             Some(Next::call(address_of(cpu, "ActivateInQueue"), &args, step))
         }
         EV_TASKBAR_RESTORE if foreground => taskbar_restore(cpu, hwnd, step),
-        EV_LATE_DEACTIVATE if state.input.foreground == 0 => {
+        // Another queue may have taken the foreground meanwhile; the
+        // deactivation comes all the same, and the return only if none did.
+        EV_LATE_DEACTIVATE if state.input.foreground != queue => {
             state.queue_mut(tid).activation = [EV_LATE_RETURN, hwnd, 0, queue];
             Some(Next::call(address_of(cpu, "DeactivateQueue"), &[0], step))
         }

@@ -1968,6 +1968,7 @@ const DOS_USER32: (&str, &[&str]) = (
         "DispatchMessageA",
         "RegisterClassA",
         "DefWindowProcA",
+        "SetForegroundWindow",
     ],
 );
 const DOS_KERNEL32: (&str, &[&str]) = (
@@ -1980,11 +1981,12 @@ const DOS_CHANGE_DISPLAY: usize = 3;
 const DOS_DISPATCH: usize = 4;
 const DOS_REGISTER_CLASS: usize = 5;
 const DOS_DEF_WINDOW_PROC: usize = 6;
+const DOS_SET_FOREGROUND: usize = 7;
 /// The second DLL's one import.
-const DOS_CREATE: usize = 7;
-const DOS_CREATE_PROCESS: usize = 8;
-const DOS_SLEEP: usize = 9;
-const DOS_WAIT: usize = 10;
+const DOS_CREATE: usize = 8;
+const DOS_CREATE_PROCESS: usize = 9;
+const DOS_SLEEP: usize = 10;
+const DOS_WAIT: usize = 11;
 // The data of the programs that start a DOS program.
 const DOS_LINE: u32 = 0x800;
 const DOS_STARTUP: u32 = 0x810;
@@ -2402,4 +2404,64 @@ fn directdraw_across_a_dos_program(test: &str, wait: bool) {
         [0; 2],
         "Restore and IsLost once restored: {r:X?}"
     );
+}
+
+/// A program that takes the foreground back after it started a DOS
+/// program, and then sets a DirectDraw mode before the DOS program
+/// starts, as a game that a disc menu starts beside a batch file does.
+/// The DOS program takes the foreground from it as it starts, and when it
+/// ends the program's window is restored and its mode, 800x600 here, set
+/// again. Before, the DOS program took the foreground only at
+/// CreateProcessA: the program that took it later wasn't deactivated, and
+/// its mode was lost to the desktop's.
+#[test]
+fn a_program_that_takes_the_foreground_before_the_dos_program_starts_loses_it() {
+    const DDRAW: (&str, &[&str]) = ("DDRAW.DLL", &["DirectDrawCreate"]);
+    const DD: u32 = D3D;
+    const PRIMARY: u32 = DEVICE;
+    const DD_CREATE_SURFACE: u32 = 6;
+    const DD_SET_COOPERATIVE_LEVEL: u32 = 20;
+    const DD_SET_DISPLAY_MODE: u32 = 21;
+    const S_RESTORE: u32 = 27;
+    const DDSD: u32 = 0x400;
+    let mut d = dos_data();
+    put32(&mut d, DDSD, 108);
+    put32(&mut d, DDSD + 4, 1);
+    put32(&mut d, DDSD + 104, 0x200);
+    d[DOS_NAME as usize..DOS_NAME as usize + 7].copy_from_slice(b"DosWin\0");
+    let imports = [DOS_USER32, DDRAW, DOS_KERNEL32];
+    let (exe, data) = program(&imports, &d, |a, l| {
+        let mut c = Calls { next: 0 };
+        dos_counting_window(a, l, &mut c)?;
+        // 1: CreateProcessA, 2 to 5: the deactivation.
+        dos_start(a, l, &mut c)?;
+        c.api(a, l, DOS_SET_FOREGROUND, &[Arg::Val(HWND)])?;
+        dos_messages(a, l, &mut c)?;
+        // 11
+        c.api(a, l, DOS_CREATE, &[Arg::I(0), Arg::At(DD), Arg::I(0)])?;
+        let level = [Arg::Val(HWND), Arg::I(0x11)];
+        c.com(a, l, DD, DD_SET_COOPERATIVE_LEVEL, &level)?;
+        let mode = [Arg::I(800), Arg::I(600), Arg::I(16)];
+        c.com(a, l, DD, DD_SET_DISPLAY_MODE, &mode)?;
+        let create = [Arg::At(DDSD), Arg::At(PRIMARY), Arg::I(0)];
+        c.com(a, l, DD, DD_CREATE_SURFACE, &create)?;
+        // 15: the DOS program runs, and ends.
+        c.api(a, l, DOS_SLEEP, &[Arg::I(10)])?;
+        dos_messages(a, l, &mut c)?;
+        dos_messages(a, l, &mut c)?;
+        // 24
+        c.api(a, l, DOS_IS_ICONIC, &[Arg::Val(HWND)])?;
+        c.com(a, l, PRIMARY, S_RESTORE, &[])?;
+        finish(a, l)
+    });
+    let mut cpu = dos_machine("ddraw_dos_child_late_foreground", exe);
+    run_until_done(&mut cpu, data);
+    let r = results(&cpu, data, 26);
+    let (size, _) = dos_screen(&mut cpu);
+    assert_eq!(r[1], 1, "CreateProcessA");
+    assert_eq!(r[11..15], [0; 4], "the mode and the surface: {r:X?}");
+    let deactivations = peek(&cpu, data + DOS_DEACTIVATIONS);
+    assert_eq!(deactivations, 2, "WM_ACTIVATEAPP(FALSE): {r:X?}");
+    assert_eq!(r[24..26], [0; 2], "restored, and Restore: {r:X?}");
+    assert_eq!(size, (800, 600), "the program's mode");
 }

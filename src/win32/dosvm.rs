@@ -267,6 +267,32 @@ pub struct State {
     pending: Option<Session>,
     waiting: crate::savestate::Since<DOSVM_WAITING, Vec<Session>>,
     running: Option<Session>,
+    /// The input queue that a DOS program took the foreground from and
+    /// whose window hasn't been restored since (`deactivated_by_dos`).
+    took: crate::savestate::Since<DOSVM_WAITING, u32>,
+}
+
+/// Whether the foreground that the queue `queue` lost went to a DOS
+/// program, whose end hasn't given its window back yet.
+pub fn deactivated_by_dos(win32: &super::Win32, queue: u32) -> bool {
+    queue != 0 && *win32.dosvm.took == queue
+}
+
+/// The queue `queue` has its window back after a DOS program.
+pub fn window_back(win32: &mut super::Win32, queue: u32) {
+    if *win32.dosvm.took == queue {
+        *win32.dosvm.took = 0;
+    }
+}
+
+/// A DOS program takes the foreground (`user32::input::dos_program_starts`):
+/// the queue that had it and its active window, or zeros.
+fn take_foreground(cpu: &mut Cpu) -> (u32, u32) {
+    let taken = super::user32::input::dos_program_starts(cpu);
+    if taken.0 != 0 {
+        *cpu.bus.win32.dosvm.took = taken.0;
+    }
+    taken
 }
 
 #[cfg(test)]
@@ -675,7 +701,7 @@ pub fn spawn(
     let (queue, window) = if from_task {
         (0, 0)
     } else {
-        super::user32::input::dos_program_starts(cpu)
+        take_foreground(cpu)
     };
     let win32 = &mut cpu.bus.win32;
     win32.dosvm.pending = Some(Session {
@@ -871,6 +897,15 @@ fn start(cpu: &mut Cpu, mut session: Session) {
     if std::mem::take(&mut cpu.bus.win32.tlb_stale) {
         cpu.tlb.flush();
     }
+    // A program that took the foreground since `spawn`, as a game that a
+    // disc menu starts beside a batch file, loses it now, and has it back
+    // at the end.
+    if !*session.from_task {
+        let (queue, window) = take_foreground(cpu);
+        if queue != 0 {
+            (*session.foreground, *session.foreground_window) = (queue, window);
+        }
+    }
     session.desktop = super::user32::user(cpu).desktop;
     if session.desktop {
         super::user32::paint::leave_desktop(cpu);
@@ -938,7 +973,9 @@ pub fn discard_pending(cpu: &mut Cpu) {
     for id in [session.process, session.thread] {
         objects.release(id);
     }
-    give_foreground_back(cpu, &session);
+    // The service runs again, and takes the foreground again.
+    let taken = (*session.foreground, *session.foreground_window);
+    super::user32::input::dos_program_undone(cpu, taken);
 }
 
 /// The foreground that the DOS program took goes back
@@ -1047,5 +1084,6 @@ crate::state_fields!(Machine {
 crate::state_fields!(State {
     pending,
     waiting,
-    running
+    running,
+    took
 });

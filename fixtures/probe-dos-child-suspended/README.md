@@ -287,9 +287,10 @@ differences:
   program ends it restores the minimized window itself
   (`taskbar_restore` in `src/win32/user32/input.rs`), as the player
   would.
-- The mode after the restore is the desktop's, as after any other
-  deactivation; on Windows 98 SE it was the program's on both cards
-  here (#4218).
+- A full-screen Direct3D 8 window is minimized only when a DOS
+  program takes the activation; another window's activation, which
+  these probes don't show, leaves it where it is. Direct3D 9 devices
+  aren't minimized, as no probe here covers them.
 - A Direct3D 8 program's window gets WM_SIZE and WM_KILLFOCUS as it is
   minimized, and WM_ACTIVATEAPP(0) has lParam 0 where Windows 98 SE
   gives a thread.

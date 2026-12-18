@@ -867,12 +867,14 @@ pub fn test_cooperative_level(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     })
 }
 
-/// Whether a full-screen device has the DirectDraw object `dd`.
+/// Whether a full-screen Direct3D 8 device has the DirectDraw object
+/// `dd`. Direct3D 9's devices are left out: no probe has shown what they
+/// do.
 pub fn full_screen_on(cpu: &mut Cpu, dd: u32) -> bool {
     let devices = state(cpu).ids(|o| {
-        o.dev
-            .as_ref()
-            .is_some_and(|d| d.dd == dd && d.params.get(PP_WINDOWED) == Some(&0))
+        o.dev.as_ref().is_some_and(|d| {
+            d.dd == dd && d.nine.is_none() && d.params.get(PP_WINDOWED) == Some(&0)
+        })
     });
     !devices.is_empty()
 }

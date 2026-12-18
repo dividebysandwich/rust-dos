@@ -1513,7 +1513,7 @@ mod tests {
         (195, 0x89B9_FE84_B257_00F0), // DrawDib replay rectangles
         (196, 0xFCFC_240F_3EAD_AC8D), // DirectShow graph IMediaSeeking frame time format
         (197, 0x9282_D77A_5767_DE39), // when the desktop comes for a program without a window
-        (198, 0x06FD_2A94_4513_A994), // DOS programs that wait to start
+        (198, 0x30C0_C099_67A0_6657), // DOS programs that wait to start
     ];
 
     /// The text between the parentheses of `macro_name!(...)` at `from`.
