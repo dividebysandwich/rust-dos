@@ -1157,7 +1157,15 @@ fn scan_format(cpu: &mut Cpu, at: u32, wide: bool) -> Option<Vec<u16>> {
         } else {
             narrow_format(cpu, next)
         };
-        let Some(more) = more else { break };
+        let Some(more) = more else {
+            // A page the program can't reach ends the format here. One
+            // the system's handler puts there faults, and the call runs
+            // again once it has.
+            if cpu.bus.take_access_violation() {
+                break;
+            }
+            return None;
+        };
         format.push(0);
         format.extend(more);
     }
