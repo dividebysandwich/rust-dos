@@ -216,7 +216,9 @@ committed with LF.
   drawn in none of the 10 runs, past the end in 8 of them, five times
   with error 87. The emulator draws the record past the end, with error
   1064, and not the others, as 14 and 15 of these 16 runs did; 10 of
-  them left 1064.
+  them left 1064. On the S3 Trio64 (`results-depth-trio64-win98se-
+  86box.txt`) sizes 4 and 10 were drawn in none of 5 runs, once with
+  error 87 rather than 1064, and past the end in 4, once with 87.
 - **The header's device:** a width or height of 0 fails with error 13;
   a negative one draws nothing and returns 1.
 - **`GetEnhMetaFileA`** gives `GetEnhMetaFileBits` its header's
@@ -311,7 +313,10 @@ bitmap and into a bottom-up DIB section. Then it switches the desktop
 to 8, 24 and 32 bits with `ChangeDisplaySettings` and on each reads
 the greys back again, draws icons (not at 8), `StretchDIBits`' calls
 on every target and the sweeps. The S3 ViRGE has no 32-bit mode
-(`DISP_CHANGE_BADMODE`), so that pass is skipped. Before them, and
+(`DISP_CHANGE_BADMODE`), so that pass is skipped there;
+`results-depth-trio64-win98se-86box.txt` is the same probe on the same
+Windows with the S3 Trio64, which has a 32-bit mode and no 24-bit one.
+Before them, and
 again at 8 and 24 bits, it runs cases the evidence pass of #4509
 asked for: the first probe's `repeats`, `SetDIBitsToDevice` of rows
 the band doesn't have, `DeleteMetaFile` of every stock object,
@@ -327,7 +332,14 @@ to the end of the `repeats`.
   8 (0 stays 0, 31 gives FF); `BitBlt` into a 24-bit DIB and
   `GetDIBits` give L * 8 with its low 3 bits all set when L is odd
   ("bitmap values"). The emulator's bitmaps keep 6 bits of green and
-  give back L * 8 + L / 4 (#4615).
+  give back L * 8 + L / 4 (#4615). The S3 Trio64's keep 6 bits of
+  green as the emulator's do, though not its values; on its 8- and
+  16-bit desktops everything else answers as on the S3 ViRGE's.
+- **`StretchDIBits` on the 32-bit desktop** leaves no error after a
+  DIB of 32 bits drawn at another size, not mirrored, into a bitmap of
+  the screen's format, the screen or a window, as one of 16 bits does
+  on the 16-bit desktop; the other DIBs and targets answer as on the
+  24-bit desktop.
 - **`SetPixel` on the 8-bit desktop** puts the nearest of the 16 VGA
   colours into a bitmap, not the nearest of the 20 static ones: a grey
   of 0x94 is 808080 where A4A0A0 is nearer (#4624).
@@ -419,12 +431,13 @@ answer to go by:
 - the right edge of a rectangle under `MM_ANISOTROPIC` without extents
   on a reference device 600 mm wide, a pixel further right (#4573);
 - the eight `StretchBlt` shrinks across between bitmaps of the screen's
-  format, which the S3 ViRGE's display driver picks its own way, and
-  the values its 16-bit bitmaps give back, the "gradient icon" line's
+  format, which the S3 ViRGE's and S3 Trio64's display drivers pick
+  their own way, and the values the ViRGE's 16-bit bitmaps give back, the "gradient icon" line's
   too (#4615, #4626);
 - icons and bitmaps that `LoadImage`, `CopyImage` and `DrawIconEx` make
   at another size, which the emulator makes by dropping rows and
-  columns where Windows 98 SE averages them (#4574);
+  columns where Windows 98 SE averages them, on the 32-bit desktop
+  blending the neighbours (#4574);
 - elliptic and round-rectangle regions, and `OffsetRgn` of them
   (#4616), and a rectangle `OffsetRgn` wraps inside out,
   which the emulator's region drops (#4623);
@@ -448,9 +461,11 @@ answer to go by:
 bitmaps' values, `SetPixel`'s colours on the 8-bit desktop
 (#4624), the eight `StretchBlt` shrinks, `DrawDibDraw` of a top-down
 DIB (#4635), `GetStockObject(9)` and the answers that vary
-from run to run. The emulator
-has no 24-bit desktop, and the S3 ViRGE no 32-bit one, so those passes
-don't compare. `EMFPRBP.EXE` runs on the emulator's own printer, which
+from run to run, and on the 32-bit desktop of the S3 Trio64 but for
+the icons and bitmaps `LoadImage` and `CopyImage` make at another size
+(#4574), `DrawDibDraw` of a top-down DIB and the eight `StretchBlt`
+shrinks. The emulator has no 24-bit desktop, so that pass doesn't
+compare. `EMFPRBP.EXE` runs on the emulator's own printer, which
 has no `AddPrinterDriverA` and prints in colour to a PDF rather than
 to the file `StartDoc` names; on it the DIB calls and records leave
 the same errors as on Windows 98 SE's. Apart from that printer's caps
