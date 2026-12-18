@@ -121,6 +121,17 @@ static const struct dcase dcases[] = {
     {"tab-amp-two", "&A\tB&C", SL | TB, {"A\tBC", "&A\tB&C"}},
     {"tab-e-5", E "AAAAA\tD", SL | TB, {"AAAAA\tD", E "AAAAA\tD"}},
     {"tab-k-4", "A" K SI "AAAA\tD", SL | TB, {"AAAAA\tD", "A" K SI "AAAA\tD"}},
+    {"tab-amp-amp-run", "&A&B\tC", SL | TB, {"AB\tC"}},
+    {"tab-amp-before", "AB&\tC", SL | TB, {"AB\tC"}},
+    {"tab-k-before", "AB" K "\tCD", SL | TB, {"ABCD", "AB\tCD", "A\tCD", "AB\tD"}},
+    {"tab-k-before-2", "A" K "\tB", SL | TB, {"AB", "A\tB", "\tB", "A"}},
+    {"tab-ampamp-5", "&&AAAAB\tD", SL | TB, {"&AAAAB\tD", "&&AAAAB\tD"}},
+    /* DT_CENTER and DT_RIGHT: whether the drawn or the DT_CALCRECT width
+       places the line */
+    {"center-amp-amp", "A&&B", SL | DT_CENTER, {"A&B", "AB", "A&&B"}},
+    {"right-amp-amp", "A&&B", SL | DT_RIGHT, {"A&B", "AB", "A&&B"}},
+    {"center-k-k", "A" K K "XB", SL | DT_CENTER, {"AXB", "AB"}},
+    {"right-k-trailing", "AB" K, SL | DT_RIGHT, {"A", "AB"}},
 };
 
 static HDC dc;
@@ -183,6 +194,8 @@ static void chars_under(const char *s, int x0, int x1, int *c0, int *c1)
 /* Compares the drawing in `mine` with candidate k's. Returns 0 if they
    differ, 1 if they are the same, 2 if they differ in an underline;
    for 2, sets the underline's columns. */
+static int ul_top;
+
 static int compare(int k, int *x0, int *x1)
 {
     int i, top = H, bottom = -1, left = W, right = -1;
@@ -206,6 +219,7 @@ static int compare(int k, int *x0, int *x1)
             return 0;
     *x0 = left;
     *x1 = right;
+    ul_top = top;
     return 2;
 }
 
@@ -252,6 +266,22 @@ static void describe(const struct dcase *c, int ncand, UINT flags)
             wsprintfA(part, " cand%d underline under chars %d-%d (x %d-%d)",
                       k, c0, c1, x0, x1);
             lstrcatA(line, part);
+            {
+                /* The underline's runs of columns, in case there are
+                   several. */
+                int x, from = -1;
+                lstrcatA(line, " runs");
+                for (x = 0; x <= W; x++) {
+                    int on = x < W && mine[ul_top * W + x] != shot[k][ul_top * W + x];
+                    if (on && from < 0)
+                        from = x;
+                    if (!on && from >= 0) {
+                        wsprintfA(part, " %d-%d", from, x - 1);
+                        lstrcatA(line, part);
+                        from = -1;
+                    }
+                }
+            }
             break;
         }
     }
@@ -307,6 +337,9 @@ static void drawtext_cases(void)
             lstrcatA(line, part);
         }
         put(line);
+        GetTextExtentPoint32A(dc, "\x83", 1, &sz);
+        wsprintfA(line, "lone lead byte 83h: %d", sz.cx);
+        put(line);
     }
     for (i = 0; i < sizeof dcases / sizeof dcases[0]; i++) {
         const struct dcase *c = &dcases[i];
@@ -343,6 +376,10 @@ static const struct mcase mcases[] = {
     {"lead-then-x", TE "&X"},
     {"k-amp-x", "(" K "&X)"},
     {"e-amp-x", "(" E "&X)"},
+    {"e-amp-x-amp-y", "(" E "&X&Y)"},
+    {"amp-e-x", "(&" E "X)"},
+    {"e-e-x", "(" E E "X)"},
+    {"e-ampamp-x", "(" E "&&X)"},
 };
 
 static const UINT keys[] = {'x', 'X', 'y', 0xBC, 0x83, 0x65, 0x82, '&'};
