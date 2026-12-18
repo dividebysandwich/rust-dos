@@ -225,6 +225,29 @@ const LOCALES: u32 = 0;
 const SHORT_DATES: u32 = 1;
 const LONG_DATES: u32 = 2;
 const TIMES: u32 = 3;
+/// Base kind for EnumCalendarInfoA: `CALENDAR_BASE + caltype` (0x01..=0x2F).
+const CALENDAR_BASE: u32 = 0x100;
+
+const ENUM_ALL_CALENDARS: u32 = 0xFFFF_FFFF;
+const CAL_GREGORIAN: u32 = 1;
+
+const CAL_ICALINTVALUE: u32 = 0x01;
+const CAL_SCALNAME: u32 = 0x02;
+const CAL_IYEAROFFSETRANGE: u32 = 0x03;
+const CAL_SERASTRING: u32 = 0x04;
+const CAL_SSHORTDATE: u32 = 0x05;
+const CAL_SLONGDATE: u32 = 0x06;
+const CAL_SDAYNAME1: u32 = 0x07;
+const CAL_SDAYNAME7: u32 = 0x0D;
+const CAL_SABBREVDAYNAME1: u32 = 0x0E;
+const CAL_SABBREVDAYNAME7: u32 = 0x14;
+const CAL_SMONTHNAME1: u32 = 0x15;
+const CAL_SMONTHNAME12: u32 = 0x20;
+const CAL_SMONTHNAME13: u32 = 0x21;
+const CAL_SABBREVMONTHNAME1: u32 = 0x22;
+const CAL_SABBREVMONTHNAME12: u32 = 0x2D;
+const CAL_SABBREVMONTHNAME13: u32 = 0x2E;
+const CAL_SYEARMONTH: u32 = 0x2F;
 
 /// The strings the enumeration `kind` of the locale `lcid` gives, in
 /// order: the locale's default first. The US locale has the formats
@@ -232,6 +255,53 @@ const TIMES: u32 = 3;
 fn enumerated(kind: u32, lcid: u32) -> Vec<String> {
     let l = nls::by_lcid(lcid).unwrap_or(&nls::LOCALES[0]);
     let us = |formats: &[&str]| formats.iter().map(|f| f.to_string()).collect();
+    if kind >= CALENDAR_BASE {
+        let caltype = kind - CALENDAR_BASE;
+        return match caltype {
+            CAL_ICALINTVALUE => vec!["1".to_string()],
+            // Localized calendar name and year/month format for probed locales
+            // (fixtures/probe-enum-calendar-info); other locales fall back to
+            // the US English strings since `nls::Info` carries no calendar names.
+            CAL_SCALNAME => vec![match l.lcid {
+                0x0407 => "Gregorianischer Kalender",
+                _ => "Gregorian Calendar",
+            }
+            .to_string()],
+            CAL_IYEAROFFSETRANGE
+            | CAL_SERASTRING
+            | CAL_SMONTHNAME13
+            | CAL_SABBREVMONTHNAME13 => Vec::new(),
+            CAL_SSHORTDATE if l.lcid == 0x0409 => us(&[
+                "M/d/yy",
+                "M/d/yyyy",
+                "MM/dd/yy",
+                "MM/dd/yyyy",
+                "yy/MM/dd",
+                "yyyy-MM-dd",
+                "dd-MMM-yy",
+            ]),
+            CAL_SSHORTDATE => enumerated(SHORT_DATES, lcid),
+            CAL_SLONGDATE => enumerated(LONG_DATES, lcid),
+            CAL_SDAYNAME1..=CAL_SDAYNAME7 => {
+                vec![l.info.days[(caltype - CAL_SDAYNAME1) as usize].to_string()]
+            }
+            CAL_SABBREVDAYNAME1..=CAL_SABBREVDAYNAME7 => {
+                vec![l.info.abbrev_days[(caltype - CAL_SABBREVDAYNAME1) as usize].to_string()]
+            }
+            CAL_SMONTHNAME1..=CAL_SMONTHNAME12 => {
+                vec![l.info.months[(caltype - CAL_SMONTHNAME1) as usize].to_string()]
+            }
+            CAL_SABBREVMONTHNAME1..=CAL_SABBREVMONTHNAME12 => {
+                vec![l.info.abbrev_months[(caltype - CAL_SABBREVMONTHNAME1) as usize].to_string()]
+            }
+            CAL_SYEARMONTH => vec![match l.lcid {
+                0x0407 => "MMMM yyyy",
+                _ => "MMMM, yyyy",
+            }
+            .to_string()],
+            _ => Vec::new(),
+        };
+    }
     match kind {
         LOCALES => nls::LOCALES
             .iter()
@@ -287,6 +357,9 @@ fn call_with_string(cpu: &mut Cpu, resume: (u32, u32), data: Vec<u32>) -> bool {
 /// `callback`, its strings in the code page `page`: no value now (None)
 /// while the callback runs, the result when it has run.
 fn enumerate(cpu: &mut Cpu, callback: u32, kind: u32, l: &Locale, page: CodePage) -> Option<u32> {
+    if enumerated(kind, l.lcid).is_empty() {
+        return Some(TRUE);
+    }
     let resume = call::here(cpu);
     let data = vec![callback, kind, 0, l.lcid, page.number()];
     if !call_with_string(cpu, resume, data) {
@@ -360,6 +433,31 @@ pub(super) fn enum_time_formats_a(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     }
     let page = page_of(cpu, l, flags);
     enumerate(cpu, callback, TIMES, l, page)
+}
+
+/// EnumCalendarInfoA: enumerate calendar information for the Gregorian
+/// calendar of the given locale, matching Windows 98 SE
+/// (`fixtures/probe-enum-calendar-info`). Windows 98 SE rejects
+/// `CAL_NOUSEROVERRIDE`, `CAL_USE_CP_ACP`, `CAL_RETURN_NUMBER`, and
+/// `CAL_ITWODIGITYEARMAX` with `ERROR_INVALID_FLAGS`.
+pub(super) fn enum_calendar_info_a(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let &[callback, lcid, calendar, caltype] = args else {
+        unreachable!()
+    };
+    let l = if callback == 0 { None } else { check_locale(cpu, lcid) };
+    let Some(l) = l else {
+        set_error(cpu, ERROR_INVALID_PARAMETER);
+        return Some(FALSE);
+    };
+    if calendar != ENUM_ALL_CALENDARS && calendar != CAL_GREGORIAN {
+        set_error(cpu, ERROR_INVALID_PARAMETER);
+        return Some(FALSE);
+    }
+    if !(CAL_ICALINTVALUE..=CAL_SYEARMONTH).contains(&caltype) {
+        set_error(cpu, ERROR_INVALID_FLAGS);
+        return Some(FALSE);
+    }
+    enumerate(cpu, callback, CALENDAR_BASE + caltype, l, l.ansi())
 }
 
 const TIME_NOMINUTESORSECONDS: u32 = 0x1;

@@ -50,3 +50,75 @@ The Windows test binary for `9a716765250d1f5f295658cb95fae354357507bf`
 also passed `the_graphs_last_release_destroys_its_video_window`, which
 exercises DirectShow's shared MCI continuation when it destroys the
 graph's video window.
+
+## Win16 MDI transition after the opening
+
+`intro-transition.plan.json` uses the same original installation and
+setup and extends the no-input replay until 60 emulated seconds. Run
+the command above with the new plan. The player finishes the narrated
+cover without input and tries to maximize its next MDI child.
+
+The prerequisite-assisted baseline was a Windows release of
+`c8c10aae1594977401dad1d6e712debbd0892cee`, current main
+`6c6b7754b1e8219132fa9987e0cdb862dc075765` with the Win16 USER
+ordinal 231 implementation from #4359. The baseline uses the MCIWnd
+code from #4305 already in main. It reproduced the Compact Multimedia
+Player error `Link ID "UNREQUESTED COMMIT (DOWN ASSUMED)" does not
+exist.` without a click. The trace shows two `WM_MDIMAXIMIZE` sends to
+the MDI client and a `WM_MDICREATE` for the second child. Its second
+maximize precedes the call to `USER.MessageBox`. Ordinal 231 returned
+zero on startup and `0x08` when the error dialog was active.
+
+| Requested stop (ms) | Emulated time (ns) | Decoded RGBA XXH3-128 | Guest instructions | Audio peak |
+|---:|---:|---|---:|---:|
+| 8000 | 8000000050 | `15ec489f66ab8a1da8dd4a86ecfe9f39` | 1418021 | 32768 |
+| 20000 | 20000000050 | `15ec489f66ab8a1da8dd4a86ecfe9f39` | 1459127 | 32768 |
+| 30000 | 30000000050 | `15ec489f66ab8a1da8dd4a86ecfe9f39` | 1494115 | 32768 |
+| 45000 | 45000000050 | `429028c2158503d95180e9b0ab8f19fd` | 2089446 | 32768 |
+| 60000 | 60000000050 | `429028c2158503d95180e9b0ab8f19fd` | 2141905 | 0 |
+
+The paired Windows release candidate was
+`1bb519edc61095ac64e76e9fca466ea7827b00ff`. It uses the same main
+and #4359 prerequisite, with the reviewed #4304 MDI changes as the
+only runtime delta. Both builds' Win16 traces show two
+`WM_MDICREATE` calls, two `WM_MDIMAXIMIZE` calls and six
+`WM_MDIGETACTIVE` calls. At the second maximize the baseline
+opens the navigation error dialog. The candidate reaches the
+graphical main menu by 45 emulated seconds and stays there through
+60 seconds without a `USER.MessageBox` call.
+
+All 18 opening and cover frames through 30 seconds are identical.
+Two early stops are 389,600 emulated ns later on the candidate and
+the audio peak near 60 ms changes from 208 to 204. All other audio
+peaks and stop times match. At each of the 45- and 60-second stops,
+263,986 of 307,200 pixels change as the menu replaces the
+cover and error dialog. The candidate presents three frames by
+these stops compared with two on the baseline.
+
+| Requested stop (ms) | Emulated time (ns) | Candidate decoded RGBA XXH3-128 | Candidate guest instructions | Audio peak |
+|---:|---:|---|---:|---:|
+| 45000 | 45000000050 | `821cb7f03e6f02323ea4a6a4b849dae9` | 2192439 | 32768 |
+| 60000 | 60000000050 | `821cb7f03e6f02323ea4a6a4b849dae9` | 2244922 | 0 |
+
+## Fighters navigation
+
+`fighters.plan.json` extends the same opening on the assisted MDI
+candidate. Replace the plan in the command above with this one. It
+clicks the visible right-hand aircraft at (550, 190) at 62 emulated
+seconds after the menu is present. The guest receives the click at
+62,110,000,050 ns. The Fighters submenu is visible at 68 seconds and
+the application makes no `USER.MessageBox` call. Relative to the
+no-input candidate trace, this replay shows one more
+`WM_MDICREATE`, one more `WM_MDIMAXIMIZE`, and three more
+`WM_MDIGETACTIVE` calls.
+
+| Requested stop (ms) | Emulated time (ns) | Decoded RGBA XXH3-128 | Guest instructions | Audio peak |
+|---:|---:|---|---:|---:|
+| 62000 | 62000000050 | `821cb7f03e6f02323ea4a6a4b849dae9` | 2252506 | 0 |
+| 63500 | 63500000050 | `2abb1fed3234e42be2e307fe0ce74866` | 2835339 | 15749 |
+| 68000 | 68000000050 | `ec27221a191b4dbdd8d7ff23b599e7c6` | 2861708 | 15836 |
+
+The baseline cannot reach the hotspot through this route because
+the modal error appears at the preceding transition. The matched
+no-input comparison above captures that difference without dismissing
+the error or changing game data.

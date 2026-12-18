@@ -1,0 +1,72 @@
+version=C0000A04
+us_all_0x01: ["1"] ret=1 err=0 count=1
+us_all_0x02: ["Gregorian Calendar"] ret=1 err=0 count=1
+us_all_0x03: [] ret=1 err=0 count=0
+us_all_0x04: [] ret=1 err=0 count=0
+us_all_0x05: ["M/d/yy"|"M/d/yyyy"|"MM/dd/yy"|"MM/dd/yyyy"|"yy/MM/dd"|"yyyy-MM-dd"|"dd-MMM-yy"] ret=1 err=0 count=7
+us_all_0x06: ["dddd, MMMM dd, yyyy"|"MMMM dd, yyyy"|"dddd, dd MMMM, yyyy"|"dd MMMM, yyyy"] ret=1 err=0 count=4
+us_all_0x07: ["Monday"] ret=1 err=0 count=1
+us_all_0x08: ["Tuesday"] ret=1 err=0 count=1
+us_all_0x09: ["Wednesday"] ret=1 err=0 count=1
+us_all_0x0A: ["Thursday"] ret=1 err=0 count=1
+us_all_0x0B: ["Friday"] ret=1 err=0 count=1
+us_all_0x0C: ["Saturday"] ret=1 err=0 count=1
+us_all_0x0D: ["Sunday"] ret=1 err=0 count=1
+us_all_0x0E: ["Mon"] ret=1 err=0 count=1
+us_all_0x0F: ["Tue"] ret=1 err=0 count=1
+us_all_0x10: ["Wed"] ret=1 err=0 count=1
+us_all_0x11: ["Thu"] ret=1 err=0 count=1
+us_all_0x12: ["Fri"] ret=1 err=0 count=1
+us_all_0x13: ["Sat"] ret=1 err=0 count=1
+us_all_0x14: ["Sun"] ret=1 err=0 count=1
+us_all_0x15: ["January"] ret=1 err=0 count=1
+us_all_0x16: ["February"] ret=1 err=0 count=1
+us_all_0x17: ["March"] ret=1 err=0 count=1
+us_all_0x18: ["April"] ret=1 err=0 count=1
+us_all_0x19: ["May"] ret=1 err=0 count=1
+us_all_0x1A: ["June"] ret=1 err=0 count=1
+us_all_0x1B: ["July"] ret=1 err=0 count=1
+us_all_0x1C: ["August"] ret=1 err=0 count=1
+us_all_0x1D: ["September"] ret=1 err=0 count=1
+us_all_0x1E: ["October"] ret=1 err=0 count=1
+us_all_0x1F: ["November"] ret=1 err=0 count=1
+us_all_0x20: ["December"] ret=1 err=0 count=1
+us_all_0x21: [] ret=1 err=0 count=0
+us_all_0x22: ["Jan"] ret=1 err=0 count=1
+us_all_0x23: ["Feb"] ret=1 err=0 count=1
+us_all_0x24: ["Mar"] ret=1 err=0 count=1
+us_all_0x25: ["Apr"] ret=1 err=0 count=1
+us_all_0x26: ["May"] ret=1 err=0 count=1
+us_all_0x27: ["Jun"] ret=1 err=0 count=1
+us_all_0x28: ["Jul"] ret=1 err=0 count=1
+us_all_0x29: ["Aug"] ret=1 err=0 count=1
+us_all_0x2A: ["Sep"] ret=1 err=0 count=1
+us_all_0x2B: ["Oct"] ret=1 err=0 count=1
+us_all_0x2C: ["Nov"] ret=1 err=0 count=1
+us_all_0x2D: ["Dec"] ret=1 err=0 count=1
+us_all_0x2E: [] ret=1 err=0 count=0
+us_all_0x2F: ["MMMM, yyyy"] ret=1 err=0 count=1
+us_all_0x30: [] ret=0 err=1004 count=0
+us_all_0x31: [] ret=0 err=1004 count=0
+us_cal1_0x01: ["1"] ret=1 err=0 count=1
+us_cal2_0x01: [] ret=0 err=87 count=0
+us_cal0_0x01: [] ret=0 err=87 count=0
+us_cal99_0x01: [] ret=0 err=87 count=0
+userdef_all_0x15: ["January"] ret=1 err=0 count=1
+de_all_0x01: ["1"] ret=1 err=0 count=1
+de_all_0x02: ["Gregorianischer Kalender"] ret=1 err=0 count=1
+de_all_0x04: [] ret=1 err=0 count=0
+de_all_0x2F: ["MMMM yyyy"] ret=1 err=0 count=1
+de_all_0x30: [] ret=0 err=1004 count=0
+flag_nouser_0x05: [] ret=0 err=1004 count=0
+flag_cpacp_0x05: [] ret=0 err=1004 count=0
+flag_retnum_0x01: [] ret=0 err=1004 count=0
+flag_0x101: [] ret=0 err=1004 count=0
+early_stop_0x05: ["M/d/yy"|"M/d/yyyy"] ret=1 err=0 count=2
+err_null_cb: [] ret=0 err=87 count=0
+err_null_cb_bad_ct: [] ret=0 err=87 count=0
+err_bad_lcid: [] ret=0 err=87 count=0
+err_bad_lcid_bad_ct: [] ret=0 err=87 count=0
+err_bad_cal_bad_ct: [] ret=0 err=87 count=0
+err_zero_ct: [] ret=0 err=1004 count=0
+done

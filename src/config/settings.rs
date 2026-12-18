@@ -14,7 +14,7 @@ use crate::timer::CpuSpeed;
 use crate::video::adapter::{Adapter, VideoSetup};
 use crate::video::composite::CompositeSettings;
 use crate::video::mono::Monochrome;
-use crate::video::shader::{CrtSettings, Shader};
+use crate::video::shader::{CrtSettings, Shader, Upscaler};
 use std::path::{Path, PathBuf};
 
 /// The settings in effect: the configuration with every value that is not
@@ -34,6 +34,8 @@ pub struct Settings {
     pub filter: Filter,
     /// The OpenGL the window asks for first (`gl_api`).
     pub gl_api: GlApi,
+    /// What scales the native picture 2x before the look (`upscaler`).
+    pub upscaler: Upscaler,
     pub shader: Shader,
     /// The CRT look's own settings.
     pub crt: CrtSettings,
@@ -176,6 +178,9 @@ pub struct Settings {
     /// ones named in `game_fixes_off`.
     pub game_fixes: bool,
     pub game_fixes_off: Vec<String>,
+    /// Show a notice as a game starts with a configuration that its
+    /// metadata calls known-good (`known_good_notice`, metadata.rs).
+    pub known_good_notice: bool,
     pub sound: SoundConfig,
     pub disk: DiskSettings,
     pub mixer: MixerSettings,
@@ -214,6 +219,7 @@ impl Default for Settings {
             fps_cap: crate::frame_cap::DEFAULT,
             filter: Filter::Sharp,
             gl_api: GlApi::Auto,
+            upscaler: Upscaler::None,
             shader: Shader::None,
             crt: CrtSettings::default(),
             monochrome: Monochrome::Off,
@@ -277,6 +283,7 @@ impl Default for Settings {
             idle_hint: false,
             game_fixes: true,
             game_fixes_off: Vec::new(),
+            known_good_notice: true,
             sound: SoundConfig::default(),
             disk: DiskSettings::default(),
             mixer: MixerSettings::default(),
@@ -357,6 +364,7 @@ impl Settings {
             fps_cap: config.fps_cap.unwrap_or(default.fps_cap),
             filter: config.filter.unwrap_or(default.filter),
             gl_api: config.gl_api.unwrap_or(default.gl_api),
+            upscaler: config.upscaler().unwrap_or(default.upscaler),
             shader: config.shader.unwrap_or(default.shader),
             crt: CrtSettings {
                 curvature: config.crt_curvature.unwrap_or(default.crt.curvature),
@@ -425,7 +433,7 @@ impl Settings {
                 .unwrap_or(default.win32_dlls_replace),
             win32_version: config.win32_version.unwrap_or(default.win32_version),
             win32_depth: config.win32_depth.unwrap_or(default.win32_depth),
-            win32_desktop: config.win32_desktop.or(default.win32_desktop),
+            win32_desktop: config.win32_desktop.unwrap_or(default.win32_desktop),
             win32_locale: config.win32_locale.unwrap_or(default.win32_locale),
             win32_fonts: config.win32_fonts.clone().unwrap_or(default.win32_fonts),
             win32_indeo3_dither: config
@@ -455,6 +463,7 @@ impl Settings {
             idle_hint: config.idle_hint.unwrap_or(default.idle_hint),
             game_fixes: config.game_fixes.unwrap_or(default.game_fixes),
             game_fixes_off: config.game_fixes_off.clone().unwrap_or(default.game_fixes_off),
+            known_good_notice: config.known_good_notice.unwrap_or(default.known_good_notice),
             keyboard_layout: config.keyboard_layout.unwrap_or(default.keyboard_layout),
             sound: config.sound.clone(),
             disk: config.disk,
@@ -611,6 +620,7 @@ pub(super) fn entries(settings: &Settings, home: Option<&Path>) -> Vec<(Section,
         (Emulator, "fps_cap", Some(crate::frame_cap::name(settings.fps_cap))),
         (Emulator, "filter", Some(settings.filter.name().to_string())),
         (Emulator, "gl_api", Some(settings.gl_api.name().to_string())),
+        (Emulator, "upscaler", Some(settings.upscaler.name().to_string())),
         (Emulator, "shader", Some(settings.shader.name().to_string())),
         (Emulator, "crt_curvature", Some(settings.crt.curvature.to_string())),
         (Emulator, "crt_glow", Some(settings.crt.glow.to_string())),
@@ -736,6 +746,7 @@ pub(super) fn entries(settings: &Settings, home: Option<&Path>) -> Vec<(Section,
         (Emulator, "rewind_memory", Some(settings.rewind_memory.to_string())),
         (Emulator, "idle_skip", yes_no(settings.idle_skip)),
         (Emulator, "idle_hint", yes_no(settings.idle_hint)),
+        (Emulator, "known_good_notice", yes_no(settings.known_good_notice)),
         (Emulator, "game_fixes", yes_no(settings.game_fixes)),
         (
             Emulator,

@@ -35,8 +35,9 @@ use crate::win32::user32::text::{
 use crate::win32::user32::window::{self, WS_DISABLED, WS_GROUP, WS_POPUP, WS_TABSTOP};
 use crate::win32::user32::{DESKTOP, address_of, defwnd, message, resource, user};
 
-/// What a button keeps: its state (`CHECKED` and the rest), its font
-/// and its image (BM_SETIMAGE).
+/// What a button keeps: its state (`CHECKED` and the rest — stored in
+/// `w.extra[0..2]` when `w.extra.len() >= 2`, with this field as the
+/// fallback), its font and its image (BM_SETIMAGE).
 #[derive(Clone, Debug, Default)]
 pub struct Button {
     pub state: u32,
@@ -80,9 +81,12 @@ const CHECKED: u32 = 0x01;
 const THREE_STATE: u32 = 0x02;
 const HIGHLIGHTED: u32 = 0x04;
 const HASFOCUS: u32 = 0x08;
-const NSTATES: u32 = 0x0F;
-/// The mouse button or the space bar is down on it.
-const PRESSED: u32 = 0x40;
+/// Capture bits in the button's state word (fixtures/probe-button-extra):
+/// `CAPTURED` (0x20) is set while the mouse button or space bar is down;
+/// `MOUSE` (0x40) is additionally set for a mouse press (0x60 total).
+const CAPTURED: u32 = 0x20;
+const MOUSE: u32 = 0x40;
+const PRESSED: u32 = CAPTURED | MOUSE;
 
 pub const BM_GETCHECK: u32 = 0x00F0;
 pub const BM_SETCHECK: u32 = 0x00F1;
@@ -368,16 +372,31 @@ const V_B: usize = P_OWN + 1;
 /// Where the radio buttons to uncheck start.
 const V_LIST: usize = P_OWN + 2;
 
+fn state_of(w: &window::Window) -> u32 {
+    if w.extra.len() >= 2 {
+        u16::from_le_bytes([w.extra[0], w.extra[1]]) as u32
+    } else {
+        w.control.button.state
+    }
+}
+
 fn button(cpu: &mut Cpu, hwnd: u32) -> Button {
     user(cpu)
         .window(hwnd)
-        .map(|w| w.control.button.clone())
+        .map(|w| Button {
+            state: state_of(w),
+            ..w.control.button
+        })
         .unwrap_or_default()
 }
 
 fn set_state(cpu: &mut Cpu, hwnd: u32, state: u32) {
     if let Some(w) = user(cpu).window_mut(hwnd) {
-        w.control.button.state = state;
+        if w.extra.len() >= 2 {
+            w.extra[0..2].copy_from_slice(&(state as u16).to_le_bytes());
+        } else {
+            w.control.button.state = state;
+        }
     }
 }
 
@@ -447,7 +466,10 @@ pub fn button_proc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     };
     let style = w.style;
     let kind = style & 0x0F;
-    let b = w.control.button.clone();
+    let b = Button {
+        state: state_of(w),
+        ..w.control.button
+    };
     match msg {
         WM_GETDLGCODE => Some(match kind {
             BS_USERBUTTON | BS_PUSHBUTTON => DLGC_BUTTON | DLGC_UNDEFPUSHBUTTON,
@@ -495,8 +517,8 @@ pub fn button_proc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             begin(cpu, hwnd, K_UP, &[lp, key])
         }
         WM_CAPTURECHANGED => {
-            if b.state & PRESSED != 0 {
-                let state = b.state & NSTATES;
+            if b.state & CAPTURED != 0 {
+                let state = b.state & !PRESSED;
                 set_state(cpu, hwnd, state);
                 if state & HIGHLIGHTED != 0 {
                     return begin(cpu, hwnd, K_CAPTURE, &[]);
@@ -604,7 +626,7 @@ pub fn step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
             0 => window::send(cpu, hwnd, BM_SETSTATE, 1, 0, 1),
             1 => {
                 let state = button(cpu, hwnd).state;
-                set_state(cpu, hwnd, state | PRESSED);
+                set_state(cpu, hwnd, state | CAPTURED);
                 Next::call(address_of(cpu, "SetCapture"), &[hwnd], 2)
             }
             _ => Next::Done(0),
@@ -623,7 +645,7 @@ pub fn step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
         K_KILLFOCUS => match t.step {
             0 => repaint_then(cpu, t, ODA_FOCUS, 0, 1),
             1 => {
-                if t.var(V_A) & PRESSED != 0 && user(cpu).input.capture == hwnd {
+                if t.var(V_A) & CAPTURED != 0 && user(cpu).input.capture == hwnd {
                     return Next::call(address_of(cpu, "ReleaseCapture"), &[], 2);
                 }
                 Next::call(0, &[], 2)
@@ -666,17 +688,22 @@ fn up_step(cpu: &mut Cpu, t: &mut Task) -> Next {
     match t.step {
         0 => {
             let state = button(cpu, hwnd).state;
-            if state & PRESSED == 0 {
+            if state & CAPTURED == 0 {
                 return Next::Done(0);
             }
-            let state = state & NSTATES;
-            set_state(cpu, hwnd, state);
             if state & HIGHLIGHTED == 0 {
+                set_state(cpu, hwnd, state & !PRESSED);
                 return Next::call(address_of(cpu, "ReleaseCapture"), &[], 9);
             }
+            // Send BM_SETSTATE(0) before clearing capture bits, matching
+            // Windows 98 SE (fixtures/probe-button-extra: sub_seen up_w0=0064).
             window::send(cpu, hwnd, BM_SETSTATE, 0, 0, 1)
         }
-        1 => Next::call(address_of(cpu, "ReleaseCapture"), &[], 2),
+        1 => {
+            let state = button(cpu, hwnd).state;
+            set_state(cpu, hwnd, state & !PRESSED);
+            Next::call(address_of(cpu, "ReleaseCapture"), &[], 2)
+        }
         2 => {
             if t.var(V_B) == 0 && !in_client(cpu, hwnd, t.var(V_A)) {
                 return Next::Done(0);
@@ -877,7 +904,10 @@ fn paint_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
         return Next::Done(t.var(P_RESULT));
     };
     let style = w.style;
-    let b = w.control.button.clone();
+    let b = Button {
+        state: state_of(w),
+        ..w.control.button
+    };
     let kind = style & 0x0F;
     let push = kind <= BS_DEFPUSHBUTTON || style & BS_PUSHLIKE != 0;
     match t.step - STEP_PAINT {
@@ -1093,7 +1123,14 @@ fn draw_label(cpu: &mut Cpu, hwnd: u32, hdc: u32, flags: u32, r: Rect) {
     let Some(w) = user(cpu).window(hwnd) else {
         return;
     };
-    let (style, label, b) = (w.style, w.text.clone(), w.control.button.clone());
+    let (style, label, b) = (
+        w.style,
+        w.text.clone(),
+        Button {
+            state: state_of(w),
+            ..w.control.button
+        },
+    );
     let enabled = style & WS_DISABLED == 0;
     match style & (BS_ICON | BS_BITMAP) {
         0 => {
@@ -1290,6 +1327,21 @@ fn paint_group(cpu: &mut Cpu, hwnd: u32, hdc: u32, brush: u32, style: u32) {
     let back = Rect::new(r.left - 1, r.top, r.right + 1, r.bottom + 1);
     paint::fill(cpu, hdc, back, brush);
     draw_label(cpu, hwnd, hdc, flags, r);
+}
+
+/// Migrate pre-PR save states that stored button state in `control.button.state`
+/// while leaving `extra[0..2]` zero. Since `set_state` never writes
+/// `control.button.state` when `extra.len() >= 2`, a non-zero value there can
+/// only come from an older save state.
+pub(crate) fn mend_extra_state(w32: &mut crate::win32::Win32) {
+    for w in w32.user.windows.iter_mut().flatten() {
+        if w.extra.len() >= 2 && w.control.button.state != 0 {
+            if w.extra[0..2] == [0, 0] {
+                w.extra[0..2].copy_from_slice(&(w.control.button.state as u16).to_le_bytes());
+            }
+            w.control.button.state = 0;
+        }
+    }
 }
 
 crate::state_fields!(Button { state, font, image });

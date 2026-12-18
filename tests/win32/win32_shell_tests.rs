@@ -1211,6 +1211,227 @@ fn a_text_file_opens_in_notepad() {
     }
 }
 
+/// The other documents Notepad and WordPad open on a fresh Windows 98 SE
+/// and 95 (fixtures/probe-document-classes): the program is the one their
+/// type's open command names, with the DOS names that WordPad's folder
+/// has there.
+#[test]
+fn documents_open_in_wordpad_and_notepad() {
+    let wordpad = "C:\\Progra~1\\Access~1\\WORDPAD.EXE";
+    let notepad = "C:\\WINDOWS\\NOTEPAD.EXE";
+    for (ext, program) in [
+        ("RTF", wordpad),
+        ("DOC", wordpad),
+        ("WRI", wordpad),
+        ("INI", notepad),
+        ("INF", notepad),
+    ] {
+        let test = format!("{}file", ext.to_ascii_lowercase());
+        for (core, shown, errorlevel) in found_program(&test, &format!("README.{ext}")) {
+            assert_eq!(errorlevel, 1, "{core:?}: {ext}: {shown}");
+            assert!(
+                shown.eq_ignore_ascii_case(program),
+                "{core:?}: {ext}: {shown}"
+            );
+        }
+    }
+}
+
+/// ShellExecuteA of an RTF readme shows it in WordPad, as Metal Gear
+/// Solid's setup does with its own before its last page (#4048). WordPad
+/// is in C:\Program Files\Accessories, by its long and its DOS names.
+#[test]
+fn an_rtf_readme_opens_in_wordpad() {
+    const WM_CLOSE: i32 = 0x10;
+    let mut data = vec![0u8; 0x200];
+    put(&mut data, 0x00, b"C:\\Read Me.rtf\0");
+    put(
+        &mut data,
+        0x20,
+        b"C:\\Program Files\\Accessories\\WORDPAD.EXE\0",
+    );
+    put(&mut data, 0x60, b"C:\\PROGRA~1\\ACCESS~1\\WORDPAD.EXE\0");
+    put(&mut data, 0xA0, b"WordPadClass\0");
+    put(&mut data, 0xC0, b"Read Me - WordPad\0");
+    let imports: &[(&str, &[&str])] = &[
+        ("KERNEL32.dll", &["ExitProcess", "GetFileAttributesA"]),
+        ("USER32.dll", &["FindWindowA", "PostMessageA"]),
+        ("SHELL32.dll", &["ShellExecuteA"]),
+        ("KERNEL32.dll", &["Sleep"]),
+    ];
+    let code = program(imports, &data, |a, l| {
+        a.xor(ebx, ebx)?;
+        call(a, l.import(1), &[l.at(0x20)])?;
+        check_eax(a, 0x20, 0)?;
+        call(a, l.import(1), &[l.at(0x60)])?;
+        check_eax(a, 0x20, 1)?;
+        call(a, l.import(4), &[0, 0, l.at(0), 0, 0, 1])?;
+        check_eax(a, 33, 2)?;
+        // Its window shows once WordPad runs, after the call returns.
+        let mut wait = a.create_label();
+        let mut found = a.create_label();
+        a.mov(edi, 1000)?;
+        a.set_label(&mut wait)?;
+        call(a, l.import(5), &[10])?;
+        call(a, l.import(2), &[l.at(0xA0), l.at(0xC0)])?;
+        a.mov(esi, eax)?;
+        a.test(eax, eax)?;
+        a.jne(found)?;
+        a.dec(edi)?;
+        a.jne(wait)?;
+        a.set_label(&mut found)?;
+        check_nonzero(a, 3)?;
+        // Close WordPad so the machine returns to DOS.
+        a.push(0)?;
+        a.push(0)?;
+        a.push(WM_CLOSE)?;
+        a.push(esi)?;
+        a.call(l.import(3))?;
+        check_nonzero(a, 4)?;
+        exit(a, l.import(0))
+    });
+    for core in CORES {
+        let rtf = br"{\rtf1\ansi Hello\par there}".to_vec();
+        let files = [("T.EXE", code.clone()), ("Read Me.rtf", rtf)];
+        let mut cpu = machine("wordpad", core, &files);
+        run_to_exit(&mut cpu);
+        assert_eq!(cpu.errorlevel, 0x1F, "{core:?}");
+    }
+}
+
+/// WordPad is there for a program of another C:, mounted since the last
+/// program ran, as a game profile mounts its own. With `win32=on` its
+/// file stays shown between the two: that place doesn't pass for the
+/// folder of the new C:, which the boot makes.
+#[test]
+fn wordpad_is_on_a_c_drive_mounted_between_programs() {
+    let mut data = vec![0u8; 0x40];
+    put(&mut data, 0x00, b"C:\\PROGRA~1\\ACCESS~1\\WORDPAD.EXE\0");
+    let imports: &[(&str, &[&str])] = &[("KERNEL32.dll", &["ExitProcess", "GetFileAttributesA"])];
+    let code = program(imports, &data, |a, l| {
+        a.xor(ebx, ebx)?;
+        call(a, l.import(1), &[l.at(0)])?;
+        check_eax(a, 0x20, 0)?;
+        exit(a, l.import(0))
+    });
+    let files = [("T.EXE", code)];
+    let mut cpu = machine("wordpad-first-c", CoreMode::Normal, &files);
+    run_to_exit(&mut cpu);
+    assert_eq!(cpu.errorlevel, 1);
+    let second = scratch("wordpad-second-c", &files);
+    cpu.bus
+        .disk
+        .mount(2, &second, Default::default(), true)
+        .unwrap();
+    assert!(cpu.load_executable("T.EXE", None));
+    run_to_exit(&mut cpu);
+    assert_eq!(cpu.errorlevel, 1);
+    assert!(host_file("wordpad-second-c", "Program Files\\Accessories").is_some());
+}
+
+/// What ShellExecuteExA and ShellExecuteA give for files they can't open,
+/// with the last error, as on Windows 98 SE
+/// (fixtures/probe-shell-execute-errors): a verb the type lacks, a type
+/// without a key, a file that isn't there, a program that is none, a URL
+/// of no scheme's, and a type whose program isn't there. For the last one
+/// Windows' ShellExecuteA gives 1, with error 1223, once the box that asks
+/// for the program is cancelled; no box shows here. The types of `.bmp`
+/// and `.cab` and the scheme `mailto` open on Windows. This registry lacks
+/// them, and 31 with 1155 is its own answer.
+#[test]
+fn shell_execute_failures_set_the_last_error() {
+    const NO_UI: i32 = 0x400;
+    /// SEE_MASK_FLAG_NO_UI and SEE_MASK_NOCLOSEPROCESS.
+    const HANDLE: i32 = 0x440;
+    const HKEY_CLASSES_ROOT: i32 = 0x8000_0000_u32 as i32;
+    const REG_SZ: i32 = 1;
+    let mut data = vec![0u8; 0x600];
+    // A SHELLEXECUTEINFOA: cbSize 60; lpVerb and lpFile are set by the
+    // code.
+    put(&mut data, 0x00, &60u32.to_le_bytes());
+    put(&mut data, 0x40, b".zz1\0");
+    put(&mut data, 0x50, b"zz1file\0");
+    put(&mut data, 0x60, b"frob\0");
+    put(&mut data, 0x70, b".zz3\0");
+    put(&mut data, 0x80, b"zz3file\0");
+    put(&mut data, 0x90, b"zz3file\\shell\\open\\command\0");
+    put(&mut data, 0xC0, b"C:\\GONE.EXE %1\0");
+    // Each file and mask: hInstApp and the error of ShellExecuteExA, then
+    // what ShellExecuteA returns and its error.
+    let cases = [
+        ("C:\\A.TXT", NO_UI, 31, 1155, 31, 1155),
+        ("C:\\A.ZZ1", NO_UI, 5, 5, 31, 1155),
+        ("C:\\A.ZZ1", HANDLE, 31, 1155, 31, 1155),
+        ("C:\\A.BMP", NO_UI, 31, 1155, 31, 1155),
+        ("C:\\A.CAB", NO_UI, 31, 1155, 31, 1155),
+        ("C:\\GONE.TXT", NO_UI, 2, 2, 2, 2),
+        ("C:\\BAD.EXE", NO_UI, 5, 5, 11, 11),
+        ("C:\\BAD.EXE", HANDLE, 11, 11, 11, 11),
+        ("zzqq:thing", HANDLE, 5, 5, 5, 5),
+        ("mailto:a", NO_UI, 31, 1155, 31, 1155),
+        ("C:\\A.ZZ3", NO_UI, 5, 5, 2, 2),
+    ];
+    for (i, case) in cases.iter().enumerate() {
+        put(&mut data, 0x100 + 0x20 * i, case.0.as_bytes());
+    }
+    let imports: &[(&str, &[&str])] = &[
+        (
+            "KERNEL32.dll",
+            &["ExitProcess", "GetLastError", "SetLastError"],
+        ),
+        ("SHELL32.dll", &["ShellExecuteExA", "ShellExecuteA"]),
+        ("ADVAPI32.dll", &["RegSetValueA"]),
+    ];
+    for (i, &(name, mask, instance, ex_error, code, error)) in cases.iter().enumerate() {
+        let program = program(imports, &data, |a, l| {
+            let file = l.at(0x100 + 0x20 * i as u32);
+            let verb = if i == 0 { l.at(0x60) } else { 0 };
+            a.xor(ebx, ebx)?;
+            let value = [HKEY_CLASSES_ROOT, l.at(0x40), REG_SZ, l.at(0x50), 7];
+            call(a, l.import(5), &value)?;
+            let value = [HKEY_CLASSES_ROOT, l.at(0x70), REG_SZ, l.at(0x80), 7];
+            call(a, l.import(5), &value)?;
+            let value = [HKEY_CLASSES_ROOT, l.at(0x90), REG_SZ, l.at(0xC0), 14];
+            call(a, l.import(5), &value)?;
+            a.mov(dword_ptr(l.at(0x04) as u64), mask)?;
+            a.mov(dword_ptr(l.at(0x0C) as u64), verb)?;
+            a.mov(dword_ptr(l.at(0x10) as u64), file)?;
+            call(a, l.import(2), &[1234])?;
+            call(a, l.import(3), &[l.at(0)])?;
+            check_eax(a, 0, 0)?;
+            call(a, l.import(1), &[])?;
+            check_eax(a, ex_error, 1)?;
+            a.mov(eax, dword_ptr(l.at(0x20) as u64))?;
+            check_eax(a, instance, 2)?;
+            call(a, l.import(2), &[1234])?;
+            call(a, l.import(4), &[0, verb, file, 0, 0, 1])?;
+            check_eax(a, code, 3)?;
+            call(a, l.import(1), &[])?;
+            check_eax(a, error, 4)?;
+            exit(a, l.import(0))
+        });
+        // A PE file for the Alpha.
+        let mut alpha = vec![0u8; 512];
+        put(&mut alpha, 0, b"MZ");
+        put(&mut alpha, 60, &64u32.to_le_bytes());
+        put(&mut alpha, 64, b"PE\0\0\x84\x01");
+        for core in CORES {
+            let files = [
+                ("T.EXE", program.clone()),
+                ("A.TXT", b"x".to_vec()),
+                ("A.ZZ1", b"x".to_vec()),
+                ("A.CAB", b"x".to_vec()),
+                ("A.ZZ3", b"x".to_vec()),
+                ("A.BMP", b"x".to_vec()),
+                ("BAD.EXE", alpha.clone()),
+            ];
+            let mut cpu = machine("shellerr", core, &files);
+            run_to_exit(&mut cpu);
+            assert_eq!(cpu.errorlevel, 0x1F, "{core:?}: {name} {mask:X}");
+        }
+    }
+}
+
 /// A help file opens in WinHelp: a fresh Windows 98 SE's registry has
 /// `.hlp` as `hlpfile`, whose open command is
 /// `C:\WINDOWS\winhlp32.exe %1`. The Sims' CD launcher ShellExecutes its
@@ -1297,10 +1518,162 @@ fn notepad_shows_a_readme_that_winexec_opens() {
         "notepad.exe",
         "notepad C:\\README.TXT",
         "Notepad",
-        "README.TXT - Notepad",
+        "Readme - Notepad",
         ("README.TXT", b"Hello\r\nthere"),
         "Hello\r\nthere",
     );
+}
+
+/// A file of `size` bytes as the probe in fixtures/probe-notepad-large-file
+/// makes them: 31 bytes that start with "Hello", then lines of `line`
+/// bytes with their CR LF, or one line for 0.
+fn probe_file(size: usize, line: usize) -> Vec<u8> {
+    let mut text = format!("{:31}", "Hello, plain text").into_bytes();
+    text.extend(
+        (0..size - 31).map(|n| match line.checked_sub(n % line.max(1)) {
+            Some(2) => b'\r',
+            Some(1) => b'\n',
+            _ => b'a',
+        }),
+    );
+    text
+}
+
+/// Notepad opens the largest file that it opens on Windows 98 SE, which
+/// is smaller the more lines it has: of one line, of lines of 48 letters
+/// and of empty lines (fixtures/probe-notepad-large-file).
+#[test]
+fn notepad_opens_the_largest_file_it_can() {
+    let files = [(64_394, 0), (59_778, 50), (22_626, 2)].map(|(s, l)| probe_file(s, l));
+    for text in &files {
+        let shown = String::from_utf8(text[..255].to_vec()).unwrap();
+        check_readme_viewer(
+            "notepad_largest",
+            "notepad.exe",
+            "notepad C:\\README.TXT",
+            "Notepad",
+            "Readme - Notepad",
+            ("README.TXT", text),
+            &shown,
+        );
+    }
+}
+
+/// Notepad doesn't open a file of one byte more: it asks, and Yes opens
+/// the file in WordPad and No doesn't, with Notepad ended after both, as
+/// on Windows 98 SE (fixtures/probe-notepad-large-file). Panzer
+/// Commander's setup gives it a readme in Rich Text of 1.4 MB, whose RTF
+/// code it showed (#4401). WordPad gets the name of the file that Notepad
+/// found, with `.TXT` added to one typed without it.
+#[test]
+fn notepad_offers_wordpad_for_a_file_that_is_too_large() {
+    const WM_COMMAND: i32 = 0x111;
+    const WM_CLOSE: i32 = 0x10;
+    let program_for = |name: &str, title: &str, answer: i32| {
+        let mut data = vec![0u8; 0x200];
+        put(&mut data, 0x00, format!("notepad.exe {name}").as_bytes());
+        put(&mut data, 0x20, b"#32770\0");
+        put(&mut data, 0x30, b"Error\0");
+        put(&mut data, 0x40, b"Notepad\0");
+        put(&mut data, 0x60, b"WordPadClass\0");
+        put(&mut data, 0x80, title.as_bytes());
+        let imports: &[(&str, &[&str])] = &[
+            ("KERNEL32.dll", &["ExitProcess", "WinExec", "Sleep"]),
+            (
+                "USER32.dll",
+                &[
+                    "FindWindowA",
+                    "PostMessageA",
+                    "IsWindowVisible",
+                    "GetDlgItem",
+                    "GetWindowTextA",
+                ],
+            ),
+        ];
+        program(imports, &data, |a, l| {
+            a.xor(ebx, ebx)?;
+            call(a, l.import(1), &[l.at(0), 1])?;
+            check_eax(a, 33, 0)?;
+            // The question, over Notepad's window, which doesn't show.
+            find_in_time(a, l.import(2), l.import(3), l.at(0x20), l.at(0x30))?;
+            check_nonzero(a, 1)?;
+            call(a, l.import(3), &[l.at(0x40), 0])?;
+            check_nonzero(a, 2)?;
+            a.push(eax)?;
+            a.call(l.import(5))?;
+            check_eax(a, 0, 3)?;
+            a.push(0)?;
+            a.push(answer)?;
+            a.push(WM_COMMAND)?;
+            a.push(esi)?;
+            a.call(l.import(4))?;
+            find_in_time(a, l.import(2), l.import(3), l.at(0x60), l.at(0x80))?;
+            check_nonzero(a, 4)?;
+            // The text without its RTF code, in WordPad's edit control.
+            a.push(15)?;
+            a.push(esi)?;
+            a.call(l.import(6))?;
+            a.push(0x80)?;
+            a.push(l.at(0x100))?;
+            a.push(eax)?;
+            a.call(l.import(7))?;
+            a.mov(eax, dword_ptr(l.at(0x100)))?;
+            check_eax(a, i32::from_le_bytes(*b"Hell"), 6)?;
+            // Close WordPad so the machine returns to DOS.
+            a.push(0)?;
+            a.push(0)?;
+            a.push(WM_CLOSE)?;
+            a.push(esi)?;
+            a.call(l.import(4))?;
+            call(a, l.import(2), &[500])?;
+            call(a, l.import(3), &[l.at(0x40), 0])?;
+            check_eax(a, 0, 5)?;
+            exit(a, l.import(0))
+        })
+    };
+    let mut rtf = br"{\rtf1\ansi Hello\par there".to_vec();
+    rtf.resize(64_394, b' ');
+    rtf.push(b'}');
+    let lines = probe_file(22_627, 2);
+    let cases = [
+        ("C:\\README.TXT", "Readme - WordPad", 6, 0x50, &rtf),
+        ("C:\\README", "Readme - WordPad", 6, 0x50, &rtf),
+        ("C:\\README.TXT", "Readme - WordPad", 7, 0, &rtf),
+        ("C:\\README.TXT", "Readme - WordPad", 6, 0x50, &lines),
+    ];
+    for (name, title, answer, wordpad, text) in cases {
+        let code = program_for(name, title, answer);
+        for core in CORES {
+            let files = [("T.EXE", code.clone()), ("README.TXT", text.clone())];
+            let mut cpu = machine("notepad-large", core, &files);
+            run_to_exit(&mut cpu);
+            assert_eq!(cpu.errorlevel, 0x2F | wordpad, "{core:?}: {name}, {answer}");
+        }
+    }
+}
+
+/// Wait up to 3 seconds for a window of the class and title at `class`
+/// and `title`: ESI and EAX are its handle, or 0.
+fn find_in_time(
+    a: &mut CodeAssembler,
+    sleep: AsmMemoryOperand,
+    find: AsmMemoryOperand,
+    class: i32,
+    title: i32,
+) -> Result<(), IcedError> {
+    let mut wait = a.create_label();
+    let mut found = a.create_label();
+    a.mov(edi, 300)?;
+    a.set_label(&mut wait)?;
+    call(a, sleep, &[10])?;
+    call(a, find, &[class, title])?;
+    a.mov(esi, eax)?;
+    a.test(eax, eax)?;
+    a.jne(found)?;
+    a.dec(edi)?;
+    a.jne(wait)?;
+    a.set_label(&mut found)?;
+    Ok(())
 }
 
 #[test]

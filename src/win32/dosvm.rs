@@ -684,6 +684,7 @@ pub fn ended(cpu: &mut Cpu, frame: Frame, rm: &Context) {
         super::user32::paint::ensure_desktop(cpu);
         cpu.bus.guest_paging = None;
     }
+    super::text_screen_free(cpu);
 }
 
 crate::state_fields!(Session {

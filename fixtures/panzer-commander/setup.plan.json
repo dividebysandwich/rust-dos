@@ -1,0 +1,117 @@
+{
+ "cycles": 150000,
+ "start_time": "1998-12-01 12:00:00",
+ "drives": {
+  "C": {
+   "arg": "empty",
+   "how": "overlay"
+  },
+  "D": {
+   "arg": "disc",
+   "how": "read-only",
+   "options": "cdrom"
+  }
+ },
+ "setups": {
+  "install": {
+   "window": "none",
+   "toadforce_gl": false,
+   "renderer": [
+    "video.voodoo.renderer",
+    "software"
+   ],
+   "answers": {
+    "/api/status": [
+     "program",
+     "process_depth",
+     "last_exit"
+    ]
+   }
+  }
+ },
+ "click_settle_ms": 50,
+ "stops": [
+  {
+   "ms": 3000,
+   "shot": "s003000",
+   "input": [
+    {
+     "type": "type",
+     "text": "SETUP\n"
+    }
+   ]
+  },
+  {
+   "ms": 25000,
+   "shot": "s025000",
+   "input": [
+    {
+     "type": "key",
+     "key": "enter",
+     "hold_ms": 60
+    }
+   ]
+  },
+  {
+   "ms": 29000,
+   "shot": "s029000",
+   "input": [
+    {
+     "type": "key",
+     "key": "enter",
+     "hold_ms": 60
+    }
+   ]
+  },
+  {
+   "ms": 33000,
+   "shot": "s033000",
+   "input": [
+    {
+     "type": "key",
+     "key": "enter",
+     "hold_ms": 60
+    }
+   ]
+  },
+  {
+   "ms": 120000,
+   "shot": "directx",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 436,
+     "y": 329
+    }
+   ]
+  },
+  {
+   "ms": 125000,
+   "shot": "readme",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 367,
+     "y": 329
+    }
+   ]
+  },
+  {
+   "ms": 131000,
+   "shot": "question",
+   "input": [
+    {
+     "type": "key",
+     "key": "enter",
+     "hold_ms": 60
+    }
+   ]
+  },
+  {
+   "ms": 137000,
+   "shot": "wordpad"
+  }
+ ]
+}
