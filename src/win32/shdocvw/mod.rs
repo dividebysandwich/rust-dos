@@ -1218,13 +1218,42 @@ fn dispatch_invoke(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if is_method(dispid) {
         write_var_result_empty(cpu, p_var_result);
     }
+    // GoBack and GoForward with nowhere to go send their events before
+    // Invoke returns, so the EXCEPINFO is filled first.
+    let stuck = browser(cpu, slot).is_some_and(|b| {
+        let (back, forward) = events::can_go(b);
+        b.navigated && ((dispid == 100 && !back) || (dispid == 101 && !forward))
+    });
+    if stuck {
+        fill_excepinfo(cpu, args[7], E_FAIL);
+        return cannot_go(cpu, slot, DISP_E_EXCEPTION);
+    }
     let hr = invoke_member(cpu, slot, this, dispid, is_put, p_disp_params, p_var_result);
     // The argument that couldn't be changed to the property's type: the
     // first (`props-win98se-86box.txt`, 10).
     if hr == Some(variant::DISP_E_TYPEMISMATCH) && writable(cpu, arg_err, 4) {
         cpu.bus.guest_write_32(arg_err, 0);
     }
+    // A method that fails: DISP_E_EXCEPTION, with its error in the
+    // EXCEPINFO's scode and the rest of it zero (14).
+    if is_method(dispid)
+        && let Some(code) = hr
+        && code & 0x8000_0000 != 0
+        && code >> 16 != 0x8002
+    {
+        fill_excepinfo(cpu, args[7], code);
+        return Some(DISP_E_EXCEPTION);
+    }
     hr
+}
+
+/// The EXCEPINFO at `excep`, if any, of a method that failed with `code`:
+/// that in its scode and the rest zero (14 of `props-win98se-86box.txt`).
+fn fill_excepinfo(cpu: &mut Cpu, excep: u32, code: u32) {
+    if writable(cpu, excep, 32) {
+        cpu.bus.guest_fill(excep, 32, 0);
+        cpu.bus.guest_write_32(excep + 28, code);
+    }
 }
 
 fn invoke_member(
@@ -1349,7 +1378,15 @@ fn invoke_member(
             }
         },
         300 => Some(E_FAIL),
-        301 | 302 | 502 => wb_notimpl_logged(cpu, &[this]),
+        // ClientToWindow fails, and leaves its arguments as they are (14).
+        301 => wb_client_to_window(cpu, &[this]),
+        302 => {
+            let name = method_arg(cpu, p_disp_params, 0)
+                .and_then(|v| read_variant_string(cpu, v))
+                .unwrap_or_default();
+            put_property_named(cpu, slot, &name)
+        }
+        502 => wb_exec_wb(cpu, &[this]),
         303 => {
             write_var_result_empty(cpu, p_var_result);
             Some(S_OK)
@@ -1475,7 +1512,7 @@ fn wb_go_back(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             return Some(E_FAIL);
         };
         if b.history_pos == 0 {
-            return Some(E_FAIL);
+            return cannot_go(cpu, slot, E_FAIL);
         }
         let next_pos = b.history_pos - 1;
         b.history.get(next_pos).cloned().map(|u| (u, next_pos))
@@ -1495,7 +1532,7 @@ fn wb_go_forward(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             return Some(E_FAIL);
         };
         if b.history_pos + 1 >= b.history.len() {
-            return Some(E_FAIL);
+            return cannot_go(cpu, slot, E_FAIL);
         }
         let next_pos = b.history_pos + 1;
         b.history.get(next_pos).cloned().map(|u| (u, next_pos))
@@ -1506,21 +1543,47 @@ fn wb_go_forward(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     Some(E_FAIL)
 }
 
+/// GoBack or GoForward that can't go: once the control has navigated,
+/// the Back and Forward states come before the call returns `result`
+/// (14 of `props-win98se-86box.txt`).
+fn cannot_go(cpu: &mut Cpu, slot: usize, result: u32) -> Option<u32> {
+    if !browser(cpu, slot).is_some_and(|b| b.navigated) {
+        return Some(result);
+    }
+    events::run_now(cpu, slot, events::cannot_go(result))
+}
+
+/// The key of the user's Internet Explorer settings, whose `Start Page`
+/// and `Search Page` GoHome and GoSearch go to (`fail-win98se-86box.txt`,
+/// 8f).
+const IE_MAIN: &str = "Software\\Microsoft\\Internet Explorer\\Main";
+
+/// Where GoHome and GoSearch go without the user's value (8g).
+const HOME_FALLBACK: &str =
+    "http://www.microsoft.com/isapi/redir.dll?prd=ie&clcid=0x0409&pver=5.0&ar=home";
+const SEARCH_FALLBACK: &str = "http://www.microsoft.com/isapi/redir.dll?prd=ie&ar=iesearch";
+
+/// The user's value `name` of `IE_MAIN`, or `fallback` without one.
+fn ie_page(cpu: &mut Cpu, name: &str, fallback: &str) -> String {
+    super::registry::string_value(cpu, super::registry::HKEY_CURRENT_USER, IE_MAIN, name)
+        .filter(|url| !url.is_empty())
+        .unwrap_or_else(|| fallback.to_string())
+}
+
 fn wb_go_home(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let Some(slot) = lookup(cpu, args[0]) else {
         return Some(E_INVALIDARG);
     };
-    // Windows 98 SE's start page (`fail-win98se-86box.txt`, 8d).
-    navigate_to(cpu, slot, "http://www.msn.com/", true)
+    let url = ie_page(cpu, "Start Page", HOME_FALLBACK);
+    navigate_to(cpu, slot, &url, true)
 }
 
 fn wb_go_search(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let Some(slot) = lookup(cpu, args[0]) else {
         return Some(E_INVALIDARG);
     };
-    // Windows 98 SE's search page (`fail-win98se-86box.txt`, 8e).
-    let url = "http://www.microsoft.com/isapi/redir.dll?prd=ie&ar=iesearch";
-    navigate_to(cpu, slot, url, true)
+    let url = ie_page(cpu, "Search Page", SEARCH_FALLBACK);
+    navigate_to(cpu, slot, &url, true)
 }
 
 fn wb_navigate(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
@@ -1601,15 +1664,24 @@ fn navigate_with(
     let base = browser(cpu, slot).map(|b| b.url.clone()).unwrap_or_default();
     let resolved = resolve_url(&base, url, super::nls::ansi(cpu));
     if flags & 1 != 0 || t == "_blank" {
-        return navigate_new_window(cpu, slot, &resolved, &nav);
+        return navigate_new_window(cpu, slot, &resolved, "", false, &nav);
     }
     if !t.is_empty() && !matches!(t.as_str(), "_self" | "_top" | "_parent") {
-        if !browser(cpu, slot).is_some_and(|b| b.frame_docs.contains_key(&t)) {
-            return navigate_new_window(cpu, slot, &resolved, &nav);
+        // A frame's name, as the page writes it (1o).
+        if !browser(cpu, slot).is_some_and(|b| has_frame(b, target.trim())) {
+            return navigate_new_window(cpu, slot, &resolved, target.trim(), false, &nav);
         }
         return navigate_in_frame(cpu, slot, target.trim(), &resolved, &nav);
     }
     navigate(cpu, slot, url, nav)
+}
+
+/// Whether the page that is shown has a frame with the key `key`. The
+/// saved addresses of the frames tell: the parsed pages (`frame_docs`)
+/// aren't kept in a save state, and come back only when the control
+/// paints or gets input.
+fn has_frame(b: &WebBrowser, key: &str) -> bool {
+    b.frame_urls.iter().any(|(k, _)| k == key)
 }
 
 fn wb_navigate2(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
@@ -1964,6 +2036,48 @@ fn wb_get_busy(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     cpu.bus
         .guest_write_16(args[1], if busy { VARIANT_TRUE } else { VARIANT_FALSE });
     Some(S_OK)
+}
+
+fn wb_client_to_window(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
+    cpu.bus
+        .log_string("shdocvw: IWebBrowser2::ClientToWindow not implemented");
+    Some(E_FAIL)
+}
+
+/// OLECMDERR_E_NOTSUPPORTED: what ExecWB gives for a command the control
+/// doesn't have (14). QueryStatusWB gives none as supported.
+const OLECMDERR_E_NOTSUPPORTED: u32 = 0x8004_0100;
+
+fn wb_exec_wb(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
+    cpu.bus
+        .log_string("shdocvw: IWebBrowser2::ExecWB not implemented");
+    Some(OLECMDERR_E_NOTSUPPORTED)
+}
+
+fn wb_put_property(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let Some(slot) = lookup(cpu, args[0]) else {
+        return Some(E_INVALIDARG);
+    };
+    let name = read_bstr(cpu, args[1]);
+    put_property_named(cpu, slot, &name)
+}
+
+/// PutProperty sends PropertyChange with the property's name before it
+/// returns (`props-win98se-86box.txt`, 14). Its value isn't kept, so
+/// GetProperty still gives VT_EMPTY.
+fn put_property_named(cpu: &mut Cpu, slot: usize, name: &str) -> Option<u32> {
+    let steps = vec![
+        events::Ev {
+            kind: events::PROPERTY,
+            text: name.to_string(),
+            ..events::Ev::default()
+        },
+        events::Ev {
+            kind: events::RETURN,
+            ..events::Ev::default()
+        },
+    ];
+    events::run_now(cpu, slot, steps)
 }
 
 fn wb_quit(_: &mut Cpu, _: &[u32]) -> Option<u32> {
@@ -2818,7 +2932,7 @@ fn frame_release(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 fn frame_url(b: &WebBrowser, key: &str) -> String {
     let find = |urls: &[(String, String)]| {
         urls.iter()
-            .find(|(k, _)| k.eq_ignore_ascii_case(key))
+            .find(|(k, _)| k == key)
             .map(|(_, u)| u.clone())
     };
     find(&b.frame_urls)
@@ -3255,8 +3369,17 @@ fn navigate(cpu: &mut Cpu, slot: usize, raw_url: &str, nav: Nav) -> Option<u32> 
         (first, b.offline, b.ready_state as i32, shown_url)
     };
     let target = file_target(&stored, cp);
+    let lower = stored.to_ascii_lowercase();
     let plan = if jump {
         events::fragment_plan(&target)
+    } else if lower.starts_with("mailto:") {
+        events::mail_plan(&target.event_url, first)
+    } else if lower.starts_with("ftp:") {
+        let page = fetch_page(cpu, events::BLANK).ok().map(Box::new);
+        if let Some(b) = browser(cpu, slot) {
+            b.pending_page = page;
+        }
+        events::ftp_plan(&target.event_url, first)
     } else if is_network(&stored) {
         if let Some(b) = browser(cpu, slot) {
             b.pending_page = Some(Box::new(error_page()));
@@ -3430,9 +3553,24 @@ fn navigate_in_frame(
 /// a sink returns the address `url`, and no navigation of the control (1j
 /// to 1m and `click-win98se-86box.txt`, 7c). A window of its own is
 /// #4461's.
-fn navigate_new_window(cpu: &mut Cpu, slot: usize, url: &str, nav: &Nav) -> Option<u32> {
+fn navigate_new_window(
+    cpu: &mut Cpu,
+    slot: usize,
+    url: &str,
+    target: &str,
+    from_frame: bool,
+    nav: &Nav,
+) -> Option<u32> {
     let cp = super::nls::ansi(cpu);
-    let plan = events::new_window_plan(&stored_url(url, cp));
+    let stored = stored_url(url, cp);
+    let who = if from_frame { events::FRAME } else { events::SELF };
+    // Inside an event, such as a BeforeNavigate2 whose sink calls
+    // Navigate2 with navOpenInNewWindow, NewWindow2 comes before the call
+    // returns (`events-win98se-86box.txt`, 1p).
+    if events::firing(cpu, slot) {
+        return events::run_now(cpu, slot, events::new_window_now(&stored, target, who));
+    }
+    let plan = events::new_window_plan(&stored, target, who);
     events::insert(cpu, slot, with_click(plan, nav))
 }
 
@@ -3451,11 +3589,41 @@ fn cancel_navigation(cpu: &mut Cpu, slot: usize) -> Option<u32> {
     let ready = if shown.is_some() { 4 } else { 0 };
     let mut plan = vec![events::state(ready, false)];
     plan.extend(events::cancelled_plan(shown.as_deref()));
+    plan.extend(kept_frame_steps(b));
     b.events = plan.into();
     b.pending_page = None;
     b.pending_nav_url.clear();
     b.kept_post = b.pending_post.take();
     None
+}
+
+/// The steps of the navigations of frames alone (`FRAME_GO`) in the list
+/// after its front, such as one that a sink of the cancelled
+/// BeforeNavigate2 started: they go on after the cancelled navigation's,
+/// from the message loop.
+fn kept_frame_steps(b: &WebBrowser) -> Vec<events::Ev> {
+    let alone: HashSet<&str> = b
+        .events
+        .iter()
+        .filter(|e| e.kind == events::FRAME_GO)
+        .map(|e| e.frame.as_str())
+        .collect();
+    let steps: Vec<events::Ev> = b
+        .events
+        .iter()
+        .skip(1)
+        .filter(|e| alone.contains(e.frame.as_str()))
+        .cloned()
+        .collect();
+    if steps.is_empty() {
+        return steps;
+    }
+    let mut v = vec![events::Ev {
+        kind: events::YIELD,
+        ..events::Ev::default()
+    }];
+    v.extend(steps);
+    v
 }
 
 /// The page of a frameset in a frame, as one that is never read.
@@ -3467,13 +3635,13 @@ const BLANK_FRAME: &str = "<html><body bgcolor=\"#ffffff\"></body></html>";
 /// leaves it the page it shows.
 fn cancel_frame(b: &mut WebBrowser, frame: &str) -> Option<u32> {
     b.events.pop_front();
-    let mine = |e: &events::Ev| e.frame.eq_ignore_ascii_case(frame);
+    let mine = |e: &events::Ev| e.frame == frame;
     let alone = b.events.iter().any(|e| mine(e) && e.kind == events::FRAME_GO);
     b.events.retain(|e| !mine(e));
     if alone {
         return None;
     }
-    let key = frame.to_ascii_lowercase();
+    let key = frame.to_string();
     let blank = || html::parse_with_clock(BLANK_FRAME, script::Clock::default(), |_| None);
     let blank_bytes = || (resource_key("frame", &key), BLANK_FRAME.as_bytes().to_vec());
     if let Some(page) = b.pending_page.as_deref_mut()
@@ -3499,7 +3667,7 @@ fn cancel_frame(b: &mut WebBrowser, frame: &str) -> Option<u32> {
 /// than the control (`events-win98se-86box.txt`, 1h), the frame's own
 /// WebBrowser, as on Windows, one for each frame.
 fn frame_disp(cpu: &mut Cpu, slot: usize, frame: &str) -> Option<u32> {
-    let key = frame.to_ascii_lowercase();
+    let key = frame.to_string();
     let b = browser(cpu, slot)?;
     if let Some((_, p)) = b.frame_objs.iter().find(|(k, _)| *k == key) {
         return Some(*p);
@@ -3552,7 +3720,7 @@ fn act(cpu: &mut Cpu, slot: usize, e: &events::Ev) -> Option<u32> {
             window
         }
         events::FRAME_GO => {
-            let key = e.frame.to_ascii_lowercase();
+            let key = e.frame.clone();
             navigate_frame(cpu, slot, &key, &e.text);
             let b = browser(cpu, slot)?;
             b.scroll_x = 0;
@@ -3600,6 +3768,12 @@ fn record_history(b: &mut WebBrowser, url: &str, push: bool, target: Option<usiz
     }
     if !push {
         return;
+    }
+    // about:blank as the control's first page is left out of the history
+    // when the next page comes: Back stays off then (10b of
+    // `fail-win98se-86box.txt`).
+    if b.history.len() == 1 && b.history[0].eq_ignore_ascii_case(events::BLANK) {
+        b.history.clear();
     }
     if !b.history.is_empty() {
         b.history.truncate(b.history_pos + 1);
@@ -3939,7 +4113,7 @@ fn read_frame_page(cpu: &mut Cpu, url: &str) -> (Vec<u8>, String, String) {
 fn navigate_frame(cpu: &mut Cpu, slot: usize, dest_key: &str, resolved_url: &str) {
     let cp = super::nls::ansi(cpu);
     let clock = emulated_clock(cpu);
-    let key = dest_key.to_ascii_lowercase();
+    let key = dest_key.to_string();
     let Some(mut frames) = browser(cpu, slot).map(|b| {
         let mut frames = Frames {
             docs: std::mem::take(&mut b.frame_docs),
@@ -3998,7 +4172,7 @@ fn frames_shown(doc: &html::Document, docs: &HashMap<String, html::Document>) ->
     let mut pages = vec![doc];
     while let Some(page) = pages.pop() {
         for (key, _) in frame_srcs(page) {
-            if let Some(page) = docs.get(&key)
+            if let Some(page) = frame_doc(docs, &key)
                 && shown.insert(key)
             {
                 pages.push(page);
@@ -4090,15 +4264,44 @@ fn clear_owned_fonts(cpu: &mut Cpu, slot: usize) {
     }
 }
 
+/// What the key of a frame with no name starts with: its `src` follows.
+/// No frame's name can start with it.
+const UNNAMED: char = '\u{1}';
+
+/// A frame's key: its name as the page writes it, which a target matches
+/// letter for letter (`events-win98se-86box.txt`, 1o: "main" and "MAIN"
+/// open new windows beside a frame "Main"), or for a frame with no name
+/// `UNNAMED` and its `src`.
 fn frame_key_of(el: &html::Element) -> Option<String> {
     if let Some(name) = el.attr("name")
         && !name.is_empty()
     {
-        return Some(name.to_ascii_lowercase());
+        return Some(name.to_string());
     }
     el.attr("src")
         .filter(|s| !s.is_empty())
-        .map(str::to_ascii_lowercase)
+        .map(|src| format!("{UNNAMED}{src}"))
+}
+
+/// The TargetFrameName that the events of the frame `key` carry: its name,
+/// or none for a frame without one (1o).
+pub(super) fn frame_name(key: &str) -> &str {
+    if key.starts_with(UNNAMED) { "" } else { key }
+}
+
+/// The page of the frame `key` in `docs`. A save state of an earlier
+/// version keyed frames by their name in small letters, or by their `src`
+/// alone for a frame with no name.
+fn frame_doc<'a>(
+    docs: &'a HashMap<String, html::Document>,
+    key: &str,
+) -> Option<&'a html::Document> {
+    docs.get(key).or_else(|| {
+        let old = key.strip_prefix(UNNAMED).unwrap_or(key);
+        docs.iter()
+            .find(|(k, _)| k.eq_ignore_ascii_case(old))
+            .map(|(_, d)| d)
+    })
 }
 
 /// The key and `src` (empty without one) of each frame that has a key.
@@ -4240,7 +4443,7 @@ fn layout_frameset_rec(
                 open,
             );
         } else if let Some(fkey) = frame_key_of(child)
-            && let Some(fdoc) = frame_docs.get(&fkey)
+            && let Some(fdoc) = frame_doc(frame_docs, &fkey)
             && !open.contains(&fkey)
         {
             out.items.push(render::DrawItem::FillRect {
@@ -4824,8 +5027,8 @@ fn click_link(
     source_frame: &str,
 ) -> Option<u32> {
     let cp = super::nls::ansi(cpu);
-    let (url, frame_docs): (String, HashSet<String>) = browser(cpu, slot)
-        .map(|b| (b.url.clone(), b.frame_docs.keys().cloned().collect()))
+    let (url, frames): (String, HashSet<String>) = browser(cpu, slot)
+        .map(|b| (b.url.clone(), b.frame_urls.iter().map(|(k, _)| k.clone()).collect()))
         .unwrap_or_default();
     let frame_base = if source_frame.is_empty() {
         url.clone()
@@ -4850,21 +5053,25 @@ fn click_link(
         ..Nav::default()
     };
     let t_lower = target.trim().to_ascii_lowercase();
+    // A link in a frame that opens a window is the frame's: its
+    // DWebBrowserEvents event is FrameNewWindow (7e).
+    let from_frame = !source_frame.is_empty();
     let dest_key = match t_lower.as_str() {
         "" | "_self" => source_frame.to_string(),
         "_top" | "_parent" => String::new(),
-        other => other.to_string(),
+        "_blank" => String::new(),
+        _ => target.trim().to_string(),
     };
     if dest_key.is_empty() {
-        if !t_lower.is_empty() && !matches!(t_lower.as_str(), "_self" | "_top" | "_parent") {
-            return navigate_new_window(cpu, slot, &resolved, &nav);
+        if t_lower == "_blank" {
+            return navigate_new_window(cpu, slot, &resolved, "", from_frame, &nav);
         }
         return navigate(cpu, slot, &resolved, nav);
     }
-    if !frame_docs.contains(&dest_key) {
+    if !frames.contains(&dest_key) {
         // A target that names no frame opens a new window
         // (`click-win98se-86box.txt`, 7c).
-        return navigate_new_window(cpu, slot, &resolved, &nav);
+        return navigate_new_window(cpu, slot, &resolved, target.trim(), from_frame, &nav);
     }
     let (new_doc, new_frag) = split_fragment(&resolved);
     let (cur_doc, _) = split_fragment(&frame_base);
@@ -5764,7 +5971,7 @@ mod tests {
             .collect();
         assert_eq!(
             found,
-            [("menu", "menu.htm"), ("main", ""), ("low", "about:blank")]
+            [("Menu", "menu.htm"), ("main", ""), ("low", "about:blank")]
         );
     }
 
@@ -6286,5 +6493,91 @@ mod tests {
         record_history(&mut b, "C:\\c.htm", true, None, true);
         assert_eq!(b.history, ["C:\\p.htm", "C:\\a.htm", "C:\\c.htm"]);
         assert_eq!(b.history_pos, 2);
+    }
+
+    /// 1o of `events-win98se-86box.txt`: a frame's key is its name as the
+    /// page writes it, and a frame with no name has a key that no target
+    /// can name, and no name in its events.
+    #[test]
+    fn frames_keep_their_names_as_written() {
+        let src = "<frameset cols=\"50%,*\"><frame name=\"Main\" src=\"l.htm\">\
+                   <frame src=\"r.htm\"></frameset>";
+        let doc = html::parse(src, |_| None);
+        let keys: Vec<String> = frame_srcs(&doc).into_iter().map(|(k, _)| k).collect();
+        assert_eq!(keys[0], "Main");
+        assert_ne!(keys[1], "r.htm");
+        assert_eq!(frame_name(&keys[0]), "Main");
+        assert_eq!(frame_name(&keys[1]), "");
+        let b = WebBrowser {
+            frame_urls: vec![("Main".into(), "C:\\l.htm".into())],
+            ..WebBrowser::default()
+        };
+        assert!(has_frame(&b, "Main"));
+        assert!(!has_frame(&b, "main"));
+        assert!(!has_frame(&b, "MAIN"));
+    }
+
+    /// A sink that cancels the control's BeforeNavigate2 and navigates a
+    /// frame in it: the frame's steps stay after the cancelled ones.
+    #[test]
+    fn a_cancel_keeps_the_frame_steps_a_sink_started() {
+        let t = events::Target {
+            event_url: "C:\\p.htm".into(),
+            status_url: "file://C:\\p.htm".into(),
+            ..events::Target::default()
+        };
+        let own = events::load_plan(&t, false);
+        let at = own.iter().position(|e| e.kind == events::BEFORE).unwrap();
+        let frame = events::frame_plan("right", &t, "C:\\p.htm");
+        let mut list: Vec<events::Ev> = own[at..=at].to_vec();
+        list.extend(frame.iter().cloned());
+        list.extend(own[at + 1..].iter().cloned());
+        let b = WebBrowser {
+            events: list.into(),
+            ..WebBrowser::default()
+        };
+        let kept = kept_frame_steps(&b);
+        assert_eq!(kept[0].kind, events::YIELD);
+        let frames: Vec<_> = frame.into_iter().filter(|e| e.kind != events::YIELD).collect();
+        assert_eq!(kept[1..], frames[..]);
+    }
+
+    /// 10b of `fail-win98se-86box.txt`: about:blank as the first page is
+    /// left out of the history when the next one comes, so Back stays
+    /// off; a page left for about:blank stays in it.
+    #[test]
+    fn a_first_about_blank_is_not_kept_in_the_history() {
+        let mut b = WebBrowser::default();
+        record_history(&mut b, "about:blank", true, None, false);
+        record_history(&mut b, "C:\\plain.htm", true, None, false);
+        assert_eq!(b.history, ["C:\\plain.htm"]);
+        assert_eq!(events::can_go(&b), (false, false));
+        record_history(&mut b, "about:blank", true, None, false);
+        assert_eq!(b.history, ["C:\\plain.htm", "about:blank"]);
+        assert_eq!(events::can_go(&b), (true, false));
+    }
+
+    /// 8f and 8g of `fail-win98se-86box.txt`: GoHome and GoSearch go to
+    /// the user's start and search pages, a fresh Windows 98 SE's at
+    /// first, and to fixed addresses once the values are deleted.
+    #[test]
+    fn home_and_search_pages_come_from_the_registry() {
+        let dir = crate::test_dir::path("shdocvw-ie-pages");
+        std::fs::create_dir_all(&dir).unwrap();
+        let mut cpu = Cpu::new(dir);
+        cpu.bus.win32.os = super::super::version::WindowsVersion::Win98Se;
+        let home = |cpu: &mut Cpu| ie_page(cpu, "Start Page", HOME_FALLBACK);
+        let search = |cpu: &mut Cpu| ie_page(cpu, "Search Page", SEARCH_FALLBACK);
+        assert_eq!(home(&mut cpu), "http://www.msn.com");
+        assert_eq!(search(&mut cpu), SEARCH_FALLBACK);
+        let user = super::super::registry::HKEY_CURRENT_USER;
+        let page = "file:///C:/home.htm";
+        super::super::registry::set_string_now(&mut cpu, user, IE_MAIN, "Start Page", page);
+        assert_eq!(home(&mut cpu), page);
+        for name in ["Start Page", "Search Page"] {
+            super::super::registry::delete_value_now(&mut cpu, user, IE_MAIN, name);
+        }
+        assert_eq!(home(&mut cpu), HOME_FALLBACK);
+        assert_eq!(search(&mut cpu), SEARCH_FALLBACK);
     }
 }

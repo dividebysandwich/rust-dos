@@ -363,6 +363,17 @@ const MSXML_SEED: &str = r#"REGEDIT4
 @="{2933BF91-7B36-11d2-B20E-00C04F983E60}"
 "#;
 
+/// The user's start and search pages, which the WebBrowser control's
+/// GoHome and GoSearch go to, as a fresh Windows 98 SE has them
+/// (`fixtures/probe-webbrowser/fail-win98se-86box.txt`, 8f). Only a new
+/// registry gets them, so that a program can delete them (8g).
+const IE_PAGES_SEED: &str = r#"REGEDIT4
+
+[HKEY_CURRENT_USER\Software\Microsoft\Internet Explorer\Main]
+"Start Page"="http://www.msn.com"
+"Search Page"="http://www.microsoft.com/isapi/redir.dll?prd=ie&ar=iesearch"
+"#;
+
 /// The registrations of SHDOCVW.DLL's WebBrowser ActiveX control
 /// (shdocvw/mod.rs), as Windows 98 SE ships it with Internet Explorer 5:
 /// the keys and values that
@@ -599,6 +610,9 @@ impl Registry {
         if version.is_98() {
             registry.import(MSXML_SEED);
             registry.import(SHDOCVW_SEED);
+            if text.is_none() {
+                registry.import(IE_PAGES_SEED);
+            }
         }
         if let Some(text) = text {
             registry.import(text);
