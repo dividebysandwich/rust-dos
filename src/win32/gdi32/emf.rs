@@ -782,9 +782,12 @@ impl Player {
             // RESTOREDC: so many states back, of the metafile's own.
             34 => {
                 let back = u(8)? as i32;
+                if back >= 0 {
+                    return Some(false);
+                }
                 let count = gdi(cpu).dc(hdc)?.saved.len() as i32;
-                let level = count.checked_add(back)? + 1;
-                if back >= 0 || level <= self.level {
+                let level = count.checked_add(back)?.checked_add(1)?;
+                if level <= self.level {
                     return Some(false);
                 }
                 done(dc::restore_dc(cpu, &[hdc, level as u32]))

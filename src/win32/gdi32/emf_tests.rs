@@ -637,6 +637,20 @@ fn a_record_whose_call_gives_gdi_error_fails() {
     assert_eq!(m.play(&data, FULL), (FAILED, None));
 }
 
+/// A RESTOREDC record's number counts back, and one that isn't
+/// negative fails, however large: one that made the level i32::MAX
+/// overflowed adding 1.
+#[test]
+fn a_restore_dc_record_far_back_fails() {
+    let mut m = Machine::new("restore-far");
+    let near_max = (0..8).map(|k| (i32::MAX - k) as u32);
+    for back in near_max.chain([1, 0, i32::MIN as u32]) {
+        let data = metafile(&[(34, &[back]), NULL_PEN, BLACK, SQUARE]);
+        let shown = Some(([10, 10, 50, 50], 41 * 41));
+        assert_eq!(m.play(&data, FULL), (FAILED, shown), "{back:X}");
+    }
+}
+
 /// EXTCREATEFONTINDIRECTW's parameters for Arial 20 pixels high as
 /// object 1.
 fn arial_20() -> Vec<u32> {
