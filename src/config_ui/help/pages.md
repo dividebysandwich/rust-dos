@@ -250,8 +250,8 @@ is **Ins** and its **.** is **Del**.
 The settings few games need, such as a card's ports, IRQ and DMA
 channels, its memory and identity, the floppy controller or the
 network card's details, are under *More settings* at the end of a page.
-**Enter** (or **A** on the gamepad) or **Right** shows them under it,
-and **Enter** or **Left** folds them away again. The row counts them,
+**Enter** (the gamepad's choose button) or **Right** shows them under
+it, and **Enter** or **Left** folds them away again. The row counts them,
 and says how many differ from Rust-DOS's defaults, so a changed one is
 never out of sight without a word. Each page keeps its rows shown or
 folded until Rust-DOS quits.
