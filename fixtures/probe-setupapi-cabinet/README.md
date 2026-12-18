@@ -165,10 +165,14 @@ The second round of the probe (steps 4 to 7) shows:
   INF file itself doesn't give stays as it is, even one that an appended
   INF gives.
 - Searches 3 and 4 find an INF by its name in Windows' INF folder and in
-  the system folder; search 5 in the INF folder only. Search 3 doesn't
-  find one by its full path, even into the INF folder; searches 4 and 5
-  with a path, and names with `/` or `:`, weren't probed, and the built-in
-  one fails them all with ERROR_FILE_NOT_FOUND.
+  the system folder; search 5 in the INF folder, which is what DevicePath
+  holds by default (the SDK says search 5 reads DevicePath's folders; the
+  probe didn't change it). No name was in both folders, so the order of
+  search 4, which the SDK gives as the reverse of search 3's, wasn't
+  shown; the built-in one tries the INF folder first for both. Search 3
+  doesn't find one by its full path, even into the INF folder; searches 4
+  and 5 with a path, and names with `/` or `:`, weren't probed, and the
+  built-in one fails them all with ERROR_FILE_NOT_FOUND.
 - The callback that answered FILEEXTRACTED with an error didn't get
   another notification, and SetupIterateCabinetA hadn't returned 60
   seconds later. Its Flags were 34h there, where every other

@@ -1856,6 +1856,9 @@ fn get_inf_information(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             // Windows 98 SE's searches found an INF by its name alone, in
             // Windows' INF folder or (but for INFINFO_INF_PATH_LIST_SEARCH)
             // the system folder, and not by a path, even one into those.
+            // The probe ran with DevicePath at its default, the INF folder,
+            // which search 5 reads here, and with no name in both folders,
+            // so DevicePath and search 4's order weren't shown (#4605).
             let searched = search != INFINFO_INF_NAME_IS_ABSOLUTE;
             if searched && name.contains(['\\', '/', ':']) {
                 return fail(cpu, ERROR_FILE_NOT_FOUND);
