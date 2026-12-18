@@ -650,7 +650,9 @@ fn main() -> Result<ExitCode, String> {
                         dbg.window_input(&mut cpu, key);
                         dbg.host_input(&cpu);
                     }
-                    rust_dos::config_ui::osk::Out::Ui(key) => ui.key(key, &mut host!()),
+                    // The pad plays the keyboard: its keys are the pad's
+                    // (`ConfigUi::pad_key`).
+                    rust_dos::config_ui::osk::Out::Ui(key) => ui.pad_key(key, &mut host!()),
                 }
             }
         };
@@ -938,6 +940,17 @@ fn main() -> Result<ExitCode, String> {
                         if !repeat && let Some(key) = sdl_keys::hotkey(keycode, scancode) {
                             let combo = rust_dos::hotkeys::Combo { ctrl, alt, shift, key };
                             ui.hotkey_pressed(combo, &mut host!());
+                        }
+                        continue;
+                    }
+                    // The gamepad mapping's editor takes the PC's keys a
+                    // button presses as they are pressed, Enter and Esc
+                    // ending it.
+                    if ui.capturing_pad_keys() {
+                        if !repeat
+                            && let Some((scan, extended)) = scancode.and_then(sdl_keys::pc_scan)
+                        {
+                            ui.pad_key_pressed(scan, extended);
                         }
                         continue;
                     }
@@ -1826,7 +1839,11 @@ fn main() -> Result<ExitCode, String> {
         }
         for input in dbg.take_ui_input() {
             match input {
-                debug::UiInput::Key(key) => ui.key(key, &mut host!()),
+                debug::UiInput::Key { scan, extended, .. } if ui.capturing_pad_keys() => {
+                    ui.pad_key_pressed(scan, extended)
+                }
+                debug::UiInput::Key { window: Some(key), .. } => ui.key(key, &mut host!()),
+                debug::UiInput::Key { window: None, .. } => {}
                 debug::UiInput::Click(x, y) => ui.click(x, y, &mut host!()),
             }
         }
@@ -1916,10 +1933,14 @@ fn main() -> Result<ExitCode, String> {
         let outs = osk.update(ui_pad, settings.pad_keyboard_hold, osk_target!(), now);
         osk_out!(outs);
         let ui_pad = if osk.keeps_pad() { 0 } else { ui_pad };
+        // The gamepad mapping's editor, finding a button's row, has the
+        // pad's presses: they move nothing else in the window.
+        let pad_found = ui.pad_inputs(ui_pad);
         for event in pad_nav.update(ui_pad, ui.is_open(), settings.pad_menu_hold, now) {
             match event {
                 rust_dos::config_ui::pad::PadEvent::Toggle => toggle_ui!(),
-                rust_dos::config_ui::pad::PadEvent::Key(key) => ui.key(key, &mut host!()),
+                rust_dos::config_ui::pad::PadEvent::Key(_) if pad_found => {}
+                rust_dos::config_ui::pad::PadEvent::Key(key) => ui.pad_key(key, &mut host!()),
             }
         }
 

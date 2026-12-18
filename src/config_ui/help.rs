@@ -416,6 +416,7 @@ impl Item {
             Deadzone => "deadzone",
             PadMode => "pad-mode",
             PadMouse => "pad-mouse",
+            PadButtons => "pad-buttons",
             SpeakerFilter => "speaker-filter",
             SbFilter => "sb-filter",
             SbCoupling => "sb-coupling",

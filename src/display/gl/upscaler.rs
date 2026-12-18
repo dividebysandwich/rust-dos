@@ -262,8 +262,13 @@ impl UpscalerGpu {
                 let base = self.scaled.as_ref().unwrap().texture;
                 show(gl, &self.display, base, size, overlay, true);
                 gl.bind_texture(glow::TEXTURE_2D, Some(target.texture));
-                let mipmap = glow::LINEAR_MIPMAP_LINEAR as i32;
+                // The filters a look's frame texture has (`set_filter`), so
+                // that the look's glow samples this mipmap as it samples
+                // the frame's. Mesa's llvmpipe gives other roundings when
+                // the two filters differ, though the glow only minifies.
+                let (mipmap, linear) = (glow::LINEAR_MIPMAP_LINEAR as i32, glow::LINEAR as i32);
                 gl.tex_parameter_i32(glow::TEXTURE_2D, glow::TEXTURE_MIN_FILTER, mipmap);
+                gl.tex_parameter_i32(glow::TEXTURE_2D, glow::TEXTURE_MAG_FILTER, linear);
                 gl.generate_mipmap(glow::TEXTURE_2D);
             }
             Ok(target.texture)

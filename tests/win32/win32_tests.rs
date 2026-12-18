@@ -3666,14 +3666,13 @@ fn attach_thread_input_shares_the_focus_until_the_detach() {
 }
 
 /// A second thread of the program in front activates a window that the
-/// main thread's window owns, and it comes to the foreground; its own
-/// unowned window, made visible, is active in its queue but stays
-/// behind. Windows 98 SE does both in fixtures/probe-thread-msgbox, where
-/// the unowned window is an overlapped one and not a popup. F1
-/// Championship Season 2000's setup opens its last message boxes so,
-/// and they waited for a click instead of Enter.
+/// main thread's window owns, and it comes to the foreground. Its own
+/// unowned window, made visible after that, comes to the foreground too.
+/// Windows 98 SE does both in fixtures/probe-thread-msgbox (`msgbox.c`
+/// and `created.c`). F1 Championship Season 2000's setup opens its last
+/// message boxes so, and they waited for a click instead of Enter.
 #[test]
-fn a_second_thread_takes_the_foreground_only_for_an_owned_window() {
+fn a_second_thread_brings_its_owned_and_new_unowned_windows_in_front() {
     let names: &[&str] = &[
         "CreateWindowExA",
         "GetForegroundWindow",
@@ -3761,7 +3760,7 @@ fn a_second_thread_takes_the_foreground_only_for_an_owned_window() {
         // An unowned window of its own, made visible.
         create(a, WS_POPUP | WS_VISIBLE, 40, false)?;
         a.mov(esi, eax)?;
-        check(a, "GetForegroundWindow", Some(MAIN), 0x08)?;
+        check(a, "GetForegroundWindow", None, 0x08)?;
         check(a, "GetActiveWindow", None, 0x10)?;
         a.mov(dword_ptr(l.at(RESULT)), ebx)?;
         a.mov(dword_ptr(l.at(DONE)), 1)?;
@@ -3792,8 +3791,135 @@ fn a_second_thread_takes_the_foreground_only_for_an_owned_window() {
     let (code, _) = run("second_thread_foreground", image);
     assert_eq!(
         code, 0x1F,
-        "bits: owned in front and active, main back, unowned behind and active"
+        "bits: owned in front and active, main back, unowned in front and active"
     );
+}
+
+/// A second thread of the program in front ends a message box owned by
+/// the main thread's window, and then makes an unowned window visible:
+/// it stays behind the main window, active in the thread's queue. Windows
+/// 98 SE does so after such a box, and brings the window in front before
+/// it (fixtures/probe-thread-msgbox, `first.c`).
+#[test]
+fn a_second_threads_unowned_window_stays_behind_after_its_message_box() {
+    let names: &[&str] = &[
+        "CreateWindowExA",
+        "GetForegroundWindow",
+        "GetActiveWindow",
+        "MessageBoxA",
+        "SetTimer",
+        "KillTimer",
+        "EndDialog",
+        "PeekMessageA",
+        "CreateThread",
+        "Sleep",
+        "ExitProcess",
+    ];
+    let imports: &[(&str, &[&str])] = &[("USER32.DLL", &names[..8]), ("KERNEL32.DLL", &names[8..])];
+    const MSG: u32 = 0x00;
+    const MAIN: u32 = 0x20;
+    const RESULT: u32 = 0x24;
+    const DONE: u32 = 0x28;
+    const CLASS: u32 = 0x30;
+    const WS_POPUP: i32 = 0x8000_0000u32 as i32;
+    const WS_VISIBLE: i32 = 0x1000_0000;
+    let mut data = vec![0u8; 0x40];
+    data[CLASS as usize..][..7].copy_from_slice(b"STATIC\0");
+    let image = program_for(pe::SUBSYSTEM_GUI, BASE, false, imports, &data, |a, l| {
+        let f = |name: &str| l.import(names.iter().position(|n| *n == name).unwrap());
+        // CreateWindowExA(0, "STATIC", NULL, WS_POPUP | WS_VISIBLE, x, 0,
+        // 10, 10, NULL, ...), into eax.
+        let create = |a: &mut CodeAssembler, x: i32| -> Result<(), IcedError> {
+            for value in [0, 0, 0, 0, 10, 10, 0, x, WS_POPUP | WS_VISIBLE, 0] {
+                a.push(value)?;
+            }
+            a.push(l.at(CLASS) as i32)?;
+            a.push(0)?;
+            a.call(f("CreateWindowExA"))
+        };
+        create(a, 0)?;
+        a.mov(dword_ptr(l.at(MAIN)), eax)?;
+        // CreateThread's last three arguments, then its start address,
+        // which the call pushes: the code after it, the thread's.
+        a.push(0)?;
+        a.push(0)?;
+        a.push(0)?;
+        let mut start = a.create_label();
+        a.call(start)?;
+        a.push(100)?;
+        a.call(f("Sleep"))?;
+        // The timer, after the box's own messages have run, ends the box.
+        let mut tick = a.create_label();
+        let mut boxed = a.create_label();
+        a.call(boxed)?;
+        a.set_label(&mut tick)?;
+        a.push(dword_ptr(esp + 12))?;
+        a.push(0)?;
+        a.call(f("KillTimer"))?;
+        a.call(f("GetActiveWindow"))?;
+        a.push(1)?;
+        a.push(eax)?;
+        a.call(f("EndDialog"))?;
+        a.ret_1(16)?;
+        a.set_label(&mut boxed)?;
+        // SetTimer(NULL, 0, 100, tick): the callback's address is on the
+        // stack, where the call above left it.
+        a.pop(eax)?;
+        a.push(eax)?;
+        a.push(100)?;
+        a.push(0)?;
+        a.push(0)?;
+        a.call(f("SetTimer"))?;
+        a.push(0)?;
+        a.push(l.at(CLASS) as i32)?;
+        a.push(l.at(CLASS) as i32)?;
+        a.push(dword_ptr(l.at(MAIN)))?;
+        a.call(f("MessageBoxA"))?;
+        a.push(200)?;
+        a.call(f("Sleep"))?;
+        a.xor(ebx, ebx)?;
+        create(a, 20)?;
+        a.mov(esi, eax)?;
+        let mut behind = a.create_label();
+        a.call(f("GetForegroundWindow"))?;
+        a.cmp(eax, dword_ptr(l.at(MAIN)))?;
+        a.jne(behind)?;
+        a.or(ebx, 1)?;
+        a.set_label(&mut behind)?;
+        let mut active = a.create_label();
+        a.call(f("GetActiveWindow"))?;
+        a.cmp(eax, esi)?;
+        a.jne(active)?;
+        a.or(ebx, 2)?;
+        a.set_label(&mut active)?;
+        a.mov(dword_ptr(l.at(RESULT)), ebx)?;
+        a.mov(dword_ptr(l.at(DONE)), 1)?;
+        let mut idle = a.create_label();
+        a.set_label(&mut idle)?;
+        a.push(10)?;
+        a.call(f("Sleep"))?;
+        a.jmp(idle)?;
+        // The main thread looks for messages until the thread is done.
+        a.set_label(&mut start)?;
+        a.push(0)?;
+        a.push(0)?;
+        a.call(f("CreateThread"))?;
+        let mut pump = a.create_label();
+        a.set_label(&mut pump)?;
+        for value in [1, 0, 0, 0] {
+            a.push(value)?;
+        }
+        a.push(l.at(MSG) as i32)?;
+        a.call(f("PeekMessageA"))?;
+        a.push(10)?;
+        a.call(f("Sleep"))?;
+        a.cmp(dword_ptr(l.at(DONE)), 0)?;
+        a.je(pump)?;
+        a.push(dword_ptr(l.at(RESULT)))?;
+        a.call(f("ExitProcess"))
+    });
+    let (code, _) = run("second_thread_behind_after_box", image);
+    assert_eq!(code, 3, "bits: main still in front, the unowned window active");
 }
 
 /// A thread sets a timer on a window of the main thread, which waits in

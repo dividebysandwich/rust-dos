@@ -898,6 +898,7 @@ pub fn thread_ended(win32: &mut crate::win32::Win32, tid: u32) {
         .map(|&(from, _, _)| from)
         .collect();
     attached.retain(|&(from, queue, _)| from != tid && queue != tid);
+    win32.user.input.boxed.retain(|&(_, queue)| queue != tid);
     for from in left {
         let pid = crate::win32::thread::find(win32, from).map_or(0, |(p, _)| win32.processes[p].id);
         let own = win32.user.queue_key(pid, from);

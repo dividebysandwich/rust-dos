@@ -802,7 +802,9 @@ const DEFAULT_SETTLE_MS: u64 = 50;
 
 /// Remote input for the settings window while it is open.
 pub enum UiInput {
-    Key(UiKey),
+    /// A key: what it is in the window, if anything, and the PC key, for
+    /// the gamepad mapping's editor taking keys (`capturing_pad_keys`).
+    Key { window: Option<UiKey>, scan: u8, extended: bool },
     /// A left click at a screenshot (frame) pixel.
     Click(i32, i32),
 }

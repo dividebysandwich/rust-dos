@@ -45,6 +45,9 @@ pub const WIDE_CURSOR_COUNTS_SAVED: u16 = 159;
 pub const ATTACHED_SAVED: u16 = 165;
 /// The W32 version that saves the new processes allowed in front.
 pub const LAUNCHED_SAVED: u16 = 183;
+/// The W32 version that saves the threads whose unowned windows open
+/// behind (`Input::boxed`).
+pub const BOXED_SAVED: u16 = 204;
 
 const WM_CAPTURECHANGED: u32 = 0x0215;
 
@@ -110,6 +113,11 @@ pub struct Input {
     /// They can take the foreground until the next press or until
     /// they give the foreground to another process.
     pub launched: Since<LAUNCHED_SAVED, Vec<u32>>,
+    /// The queues, with their processes, whose thread has ended a message
+    /// box owned by a window of another thread of its process. Their
+    /// unowned windows open behind that process's window in front
+    /// (`shown_behind`).
+    pub boxed: Since<BOXED_SAVED, Vec<(u32, u32)>>,
     /// The Win16 process, whose tasks share an input queue.
     pub win16: u32,
     pub capture: u32,
@@ -2301,23 +2309,51 @@ fn other_thread_in_front(cpu: &Cpu) -> bool {
         && queue_pid(cpu, foreground) == pid
 }
 
+/// A message box of the running thread, owned by `owner`, has ended. If
+/// `owner` is another thread's window of the same process, the running
+/// thread's unowned windows open behind from now on (`shown_behind`):
+/// Windows 98 SE does so after such a box, whether EndDialog from a
+/// timer or Enter closed it, and not after a box with no owner, the main
+/// window disabled and enabled again, a thread timer, GetMessage, an
+/// owned window or a key (fixtures/probe-thread-msgbox, `first.c` and
+/// `msgbox.c`). A box that ends another way (WM_QUIT, its window or its
+/// owner destroyed) wasn't probed (#4539).
+pub(super) fn message_box_ended(cpu: &mut Cpu, owner: u32) {
+    let queue = current_queue(cpu);
+    let pid = super::current_pid(cpu);
+    let theirs = user(cpu).window_queue(owner);
+    if pid == 0 || theirs == 0 || theirs == queue || queue_pid(cpu, theirs) != pid {
+        return;
+    }
+    let boxed = &mut user(cpu).input.boxed;
+    if !boxed.contains(&(pid, queue)) {
+        boxed.push((pid, queue));
+    }
+}
+
 /// Whether showing `hwnd`, an unowned top-level window of the running
-/// thread's queue, leaves it behind the foreground, active in its queue:
-/// on Windows 98 SE a second thread of the program in front shows its own
+/// thread's queue, leaves it behind the foreground, active in its queue.
+/// On Windows 98 SE a second thread of the program in front shows its
 /// unowned windows so, whether they are made visible or shown with
-/// ShowWindow, while a window that the foreground window owns comes in
-/// front (fixtures/probe-thread-msgbox). Owned windows that the
-/// foreground window doesn't own weren't probed, and keep main's rule.
-/// A newly started program's windows come in front all the same. So, as
-/// on main, does any window while the foreground queue has no active
-/// window and none on its way, which `may_take_foreground` lets any
-/// thread take; the probe didn't try that case.
+/// ShowWindow, once it has ended a message box owned by a window of
+/// another thread of its process (`message_box_ended`). Before that,
+/// they come in front (fixtures/probe-thread-msgbox). Owned windows that
+/// the foreground window doesn't own weren't probed, and keep main's
+/// rule. A newly started program's windows come in front all the same.
+/// So, as on main, does any window while the foreground queue has no
+/// active window and none on its way, which `may_take_foreground` lets
+/// any thread take; the probe didn't try that case.
 pub(super) fn shown_behind(cpu: &Cpu, hwnd: u32) -> bool {
     let state = &cpu.bus.win32.user;
     let foreground = state.input.foreground;
     let in_front = state.foreground_window() != 0 || activation_pending(state, foreground);
-    state.window_queue(hwnd) == current_queue(cpu)
+    let queue = current_queue(cpu);
+    state.window_queue(hwnd) == queue
         && state.window(hwnd).is_some_and(|w| w.owner == 0)
+        && state
+            .input
+            .boxed
+            .contains(&(super::current_pid(cpu), queue))
         && other_thread_in_front(cpu)
         && in_front
         && launcher_foreground(cpu, hwnd) == 0
@@ -4137,7 +4173,8 @@ crate::state_fields!(Input {
     saver_due,
     narrow_cursor_counts,
     cursor_counts,
-    attached
+    attached,
+    boxed
 } skip {
     recentred
 });
@@ -4330,6 +4367,7 @@ mod tests {
             let mut newer = Writer::new();
             input.cursor_counts.save(&mut newer);
             input.attached.save(&mut newer);
+            input.boxed.save(&mut newer);
             w.buf.truncate(w.buf.len() - newer.buf.len());
             BTreeMap::from([(10u32, -2i16), (20, 3)]).save(w);
             42u32.save(w);

@@ -182,6 +182,39 @@ fn action(name: &str) -> Option<Action> {
     }
 }
 
+/// The actions besides the PC's keys, in the order the settings window
+/// lists them, each with what it does.
+pub const OTHER_ACTIONS: [(&str, &str); 22] = [
+    ("wheel", "Action wheel (shows the wheel_ items)"),
+    ("mouse_move_up", "Mouse: move up"),
+    ("mouse_move_down", "Mouse: move down"),
+    ("mouse_move_left", "Mouse: move left"),
+    ("mouse_move_right", "Mouse: move right"),
+    ("mouse_left_click", "Mouse: left button"),
+    ("mouse_right_click", "Mouse: right button"),
+    ("mouse_middle_click", "Mouse: middle button"),
+    ("mouse_speed_up", "Mouse: faster while held"),
+    ("mouse_speed_down", "Mouse: slower while held"),
+    ("joy_up", "Joystick: up"),
+    ("joy_down", "Joystick: down"),
+    ("joy_left", "Joystick: left"),
+    ("joy_right", "Joystick: right"),
+    ("joy_button1", "Joystick: button 1"),
+    ("joy_button2", "Joystick: button 2"),
+    ("joy_button3", "Joystick: button 3"),
+    ("joy_button4", "Joystick: button 4"),
+    ("joy_2_up", "Joystick: second stick or hat up"),
+    ("joy_2_down", "Joystick: second stick or hat down"),
+    ("joy_2_left", "Joystick: second stick or hat left"),
+    ("joy_2_right", "Joystick: second stick or hat right"),
+];
+
+/// Whether `name` is an action a mapping binds: a PC key's name or one
+/// of `OTHER_ACTIONS`' (or its other names).
+pub fn is_action(name: &str) -> bool {
+    action(name).is_some()
+}
+
 /// What one input does, and its name for the player.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Binding {
