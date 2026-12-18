@@ -162,10 +162,14 @@ Press **Ctrl+F12**, type `DOSCONFIG` at the DOS prompt, hold the right
 mouse button still for 1.5 seconds (`mouse_menu_hold`), or hold a
 gamepad's Select and Start together for a second (`pad_menu_hold`) to
 open the settings window over the running program. The program pauses
-while it is open, except on the Mixer page, where it plays on so you
-hear the volumes as you set them, and the Stats page, which shows it
-running; with `pause_in_settings` off, or in a LAN room, it never
-pauses. Ctrl+F12, Esc or the pad's hold again closes it.
+while it is open, on every page. On the Mixer page, the last seconds of
+each sound source play over again meanwhile, at the volumes you set, so
+you hear them change. Space on the Mixer and Stats pages runs the
+program behind the page, to hear it or measure it, and pauses it again;
+a line at the bottom of the window says while it runs. With
+`pause_in_settings=true` those two pages run it from the start, and
+with `false`, or in a LAN room, it never pauses. Ctrl+F12, Esc or the
+pad's hold again closes it.
 
 With the gamepad, the D-pad or the left stick moves through the window,
 L and R change the page, and L2 and R2 scroll a page. The face buttons
@@ -2637,9 +2641,11 @@ order.
   machine. **Esc** skips the memory test. A booted disk image has no POST
   of rust-dos's.
 * `pause_in_settings` pauses the program while the settings window is
-  open (but for the Mixer and Stats pages): `true` (the default) or
-  `false`, to let it run on behind the window. In a LAN room it always
-  runs on.
+  open: `all` (the default) on every page, `true` on all but the Mixer
+  and Stats pages, where it plays on, or `false`, to let it run on
+  behind the window. Space on the Mixer and Stats pages runs a paused
+  program there, and pauses a running one. In a LAN room it always runs
+  on.
 * `version_check` asks rust-dos.com at startup whether a newer version
   is out (`https://rust-dos.com/version.json`); one that is shows in a
   notification over the picture and in a line under the box above the

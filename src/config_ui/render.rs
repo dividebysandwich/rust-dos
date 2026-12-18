@@ -119,6 +119,13 @@ impl ConfigUi {
                 let color = if status.error { draw::ERROR } else { draw::GOOD };
                 g.text_to(2, status_row, &fit(&status.text, cols - 4), color, cols - 2);
             }
+            // The program running behind the page, which the window
+            // otherwise pauses: said instead of the file's name.
+            None if self.runs_on_page() => {
+                let text = "The game is running behind this page (Space pauses it)";
+                g.background(1, status_row, cols - 2, draw::SELECT);
+                g.text_to(2, status_row, &fit(text, cols - 4), draw::BRIGHT, cols - 2);
+            }
             None => {
                 let text = match &self.config_file {
                     _ if let Some(note) = self.origin_note() => note,
@@ -700,6 +707,13 @@ impl ConfigUi {
         }
     }
 
+    /// Space's hint on the Mixer and Stats pages: run the program behind
+    /// the page, or pause it.
+    fn run_hint(&self) -> Option<(&'static str, &'static str, UiKey)> {
+        let what = if self.runs_on_page() { "Pause game" } else { "Run game" };
+        self.page_can_run().then_some(("Space", what, UiKey::Char(' ')))
+    }
+
     /// F1: show the help on what is under the cursor, or close it.
     pub(super) fn toggle_help(&mut self) {
         if self.help.take().is_none() {
@@ -852,6 +866,7 @@ impl ConfigUi {
             let overlay = if self.overlay { "Hide overlay" } else { "Show overlay" };
             let mut hints = vec![("Tab", "Page", Tab), ("Esc", "Close", Esc)];
             hints.extend(overlay_key.as_deref().map(|key| (key, overlay, Overlay)));
+            hints.extend(self.run_hint());
             hints
         } else if self.suggest.is_some() {
             vec![("Enter", "Add to games", Enter), ("Esc", "Not now", Esc)]
@@ -918,6 +933,7 @@ impl ConfigUi {
             if self.item().is_some_and(|item| self.can_follow(item)) {
                 hints.insert(1, ("R", "Main value", Char('r')));
             }
+            hints.extend(self.run_hint());
             hints.extend([("Tab", "Page", Tab), ("F2", "Save", Save), ("Esc", "Close", Esc)]);
             hints
         };

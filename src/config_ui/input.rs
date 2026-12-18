@@ -247,6 +247,7 @@ impl ConfigUi {
             self.confirm_delete = None;
             self.confirm_sc55 = None;
             self.confirm_glide = None;
+            self.run_toggled = false;
             self.hotkeys_page.cancel();
             self.selected_another();
         }
@@ -298,6 +299,7 @@ impl ConfigUi {
             UiKey::Tab => self.show_page(PAGES[(at + 1) % PAGES.len()]),
             UiKey::BackTab => self.show_page(PAGES[(at + PAGES.len() - 1) % PAGES.len()]),
             UiKey::Save => self.save(host),
+            UiKey::Char(' ') if self.page_can_run() => self.run_toggled = !self.run_toggled,
             _ if self.page == Page::Drives => self.drives_key(key, host),
             _ if self.page == Page::Games => self.games_key(key, host),
             _ if self.page == Page::States => self.states_key(key, host),

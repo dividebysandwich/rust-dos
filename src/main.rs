@@ -348,6 +348,9 @@ fn main() -> Result<ExitCode, String> {
     let room_audio = audio_output.subsystem();
     let mut room_sound = sdl_audio::RoomDevice::new();
     sdl_audio::attach(&mut cpu, audio_output, &settings, &audio_mix, &room_sound);
+    // The sources' last seconds, which the settings window's Mixer page
+    // plays over again while the program waits.
+    cpu.bus.mixer.keep_history(true);
     cpu.bus.mixer.muted = args.mute;
     cpu.bus.log_string(&format!("[DISPLAY] {}", display.renderer()));
     if let Some(warning) = display.shader_warning() {
@@ -1973,6 +1976,13 @@ fn main() -> Result<ExitCode, String> {
         // the others' games would wait for it, or drop it.
         let ui_pauses = ui.pauses_machine() && cpu.bus.net.status().joined().is_none();
         let waiting = dbg.paused || ui_pauses || paused || rewinding.is_some();
+        // The Mixer page plays the sources' last seconds again while the
+        // window pauses the program, from their start each time it does.
+        let preview = ui_pauses && ui.previews_mixer();
+        if preview && !cpu.bus.mixer.play_preview {
+            cpu.bus.mixer.rewind_preview();
+        }
+        cpu.bus.mixer.play_preview = preview;
         // Pasted keys go once the keys held are up: the Ctrl and Shift of
         // Ctrl+Shift+V would change them.
         if !waiting && !ui.is_open() && held.is_empty() {

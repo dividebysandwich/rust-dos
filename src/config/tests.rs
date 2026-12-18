@@ -735,6 +735,34 @@ fn version_check_never_is_off_for_good_and_saving_keeps_it() {
     assert!(invalid.warnings.iter().any(warned));
 }
 
+/// `pause_in_settings` pauses on every page by default (`all`); `true`
+/// keeps the Mixer and Stats pages running, as it did when it was the
+/// default, and `false` never pauses. Each is written back as read.
+#[test]
+fn pause_in_settings_is_all_by_default_and_keeps_true_and_false() {
+    use crate::config::PauseInSettings;
+    assert_eq!(Settings::default().pause_in_settings, PauseInSettings::All);
+    for (value, pause) in [
+        ("all", PauseInSettings::All),
+        ("ALL", PauseInSettings::All),
+        ("true", PauseInSettings::NotMixerOrStats),
+        ("on", PauseInSettings::NotMixerOrStats),
+        ("false", PauseInSettings::Never),
+    ] {
+        let text = format!("[emulator]\npause_in_settings={value}\n");
+        let config = parse(&text, Path::new("/cfg"), None);
+        assert_eq!(config.pause_in_settings, Some(pause), "{value}");
+        assert!(config.warnings.is_empty());
+        let settings = Settings::from_config(&config);
+        let written = update_text("", &Settings::default(), &settings, &[], None);
+        let again = Settings::from_config(&parse(&written, Path::new("/cfg"), None));
+        assert_eq!(again.pause_in_settings, pause, "{value} written as {written:?}");
+    }
+    let invalid = parse("[emulator]\npause_in_settings=some\n", Path::new("/cfg"), None);
+    let warned = |w: &String| w.contains("invalid pause_in_settings") && w.contains("all");
+    assert!(invalid.warnings.iter().any(warned));
+}
+
 #[test]
 fn vr_settings_saved_before_auto_are_auto() {
     let old = parse("[vr]\nquality=high\nresolution=100\n", Path::new("/cfg"), None);
@@ -1738,7 +1766,7 @@ fn changed_settings() -> Settings {
         mouse_menu_hold: false,
         pad_menu_hold: false,
         pad_keyboard_hold: false,
-        pause_in_settings: false,
+        pause_in_settings: crate::config::PauseInSettings::Never,
         win32_setup_list: false,
         version_check: crate::version_check::Setting::Off,
         almanac_auto: true,
