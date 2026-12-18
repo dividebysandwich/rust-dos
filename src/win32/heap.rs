@@ -438,7 +438,7 @@ impl Heap {
         !self.is_alone(at) && self.remove(at).is_some()
     }
 
-    /// Take the block at `at` out of the list: its size.
+    /// Take the block at `at` out of the map: its size.
     fn remove(&mut self, at: u32) -> Option<u32> {
         let size = self.blocks.remove(&at)?;
         // The block after it now has the freed bytes in front of it.
