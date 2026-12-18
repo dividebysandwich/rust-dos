@@ -7255,9 +7255,9 @@ fn a_batch_file_deletes_the_program_that_started_it() {
 }
 
 /// TerminateProcess of a DOS program that runs: on Windows 98 SE it gives
-/// TRUE, the process's exit code is the code given, whole, at once, and
-/// the program stops, with the file it kept open closed; a second call
-/// gives TRUE and keeps the code (fixtures/probe-dos-child-suspended,
+/// TRUE, the process's exit code is the code given, whole, at once, the
+/// program stops, and its file opens with no sharing afterwards; a second
+/// call gives TRUE and keeps the code (fixtures/probe-dos-child-suspended,
 /// `dosend.c`, cases AB, AE to AG). Here the process is signaled at once.
 /// TO.COM makes A.TXT, opens C.TXT and keeps it open, waits 18 timer
 /// ticks and makes B.TXT. The parent waits for A.TXT without blocking,
@@ -7267,8 +7267,9 @@ fn a_batch_file_deletes_the_program_that_started_it() {
 /// TerminateProcess (bit 4), D.TXT from a second batch file, TWO.BAT,
 /// started after (bit 5), and TRUE from a second TerminateProcess, with
 /// 777h, which leaves the code (bit 6). TO.BAT runs TO.COM in COMMAND.COM,
-/// which stops with it, and TWO.BAT's COMMAND.COM, at the same place,
-/// starts afresh. Where TerminateProcess found only programs that wait to
+/// which stops with it here, and TWO.BAT's COMMAND.COM, at the same place,
+/// starts afresh; what 98 SE does with a batch file's process isn't
+/// probed (#4527). Where TerminateProcess found only programs that wait to
 /// start, it failed and TO.COM ran to its end.
 #[test]
 fn terminateprocess_stops_a_dos_program_that_runs() {

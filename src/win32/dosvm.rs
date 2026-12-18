@@ -61,7 +61,7 @@
 //! TerminateProcess of a Win32 program's DOS program stops it, whether it
 //! waits to start (`terminate_waiting`) or runs (`terminate_running`):
 //! its process is signaled with the code given, and DOS ends the
-//! processes in its machine, which closes their files.
+//! processes in its machine as at their own end.
 //!
 //! A Win16 task's DOS program starts when the service that started it
 //! returns, and the task goes on after it has ended, having been told
@@ -979,11 +979,15 @@ pub fn terminate_waiting(cpu: &mut Cpu, pid: u32, code: u32) -> bool {
 /// process ends with `code`, whole, which GetExitCodeProcess gives at
 /// once, as on Windows 98 SE (fixtures/probe-dos-child-suspended,
 /// `dosend.c`, cases AB and AE to AG). There the process was signaled at
-/// once or up to some seconds later, here at once; in case AA the program
-/// ran on (#4218). The DOS machine goes with it, as at the program's end
-/// (`ended`): DOS ends its processes, the program's and those it started
-/// (`end_processes`), with their files closed and their memory and DPMI
-/// clients freed, and the Windows programs get the screen and the
+/// once or up to some seconds later, here at once. In case AA, the first
+/// DOS program after the boot, 98 SE let the program go on, which isn't
+/// understood: the program stops here all the same (#4218). The DOS
+/// machine goes with it, as at the program's end (`ended`): DOS ends its
+/// processes, the program's and those it started (`end_processes`), as at
+/// their own end, with their files closed and their memory and DPMI
+/// clients freed; the probes ran only real-mode COM programs, so for a
+/// DPMI client, an EXE, a child it started itself and a batch file this
+/// is our choice (#4527). The Windows programs get the screen and the
 /// foreground back. The calling thread goes on. False if it isn't a DOS
 /// program that runs.
 pub fn terminate_running(cpu: &mut Cpu, pid: u32, code: u32) -> bool {

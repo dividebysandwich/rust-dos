@@ -435,24 +435,28 @@ On Windows 98 SE:
 - The process's exit code is the code given, whole (12345h), at once,
   and stays so after the second call; the thread's is FFFFFFFFh.
 - The program stops in cases AB, AE, AF and AG of every run: the
-  second file never appears, and in AB and AF the third opens with no
-  sharing, so DOS closed it. With COMMAND.COM the program that
-  COMMAND.COM started stops too. Whether the wait is signaled at once
+  second file never appears. In AB and AF the third opens with no
+  sharing afterwards; the probe doesn't open it while the program
+  holds it, so it doesn't show whether Windows would refuse that. With
+  COMMAND.COM /C the program that COMMAND.COM started stops too. Whether the wait is signaled at once
   varies from run to run: in AE it was at once in the second run and
   later in the third, and in AB, AF and AG it came within 100 ms or
   later, before the program's own end would have come.
 - In case AA, the first DOS program of each run, the program went on
   in all three runs: the process was signaled at once and the window
-  went, but the second file appeared when the program's own end came.
-  The probe doesn't show why; AF, the same case later in the run,
-  stopped (#4218).
+  went, but the second file appeared, 0.8 to 1.1 s after the first was
+  seen, about a second sooner than the program's 36 ticks would have
+  ended (1.9 to 2.1 s in AC and AD). The probe doesn't show why, or
+  whether the wait was cut short or the clock jumped; AF, the same case
+  later in the run, stopped (#4218).
 - A DOS program whose creator has ended goes on to its end (AD), and
   INT 2Fh AX=1600h gives it 0A04h, as it does to the others.
 
 On rust-dos's built-in Windows 98 SE, `results-end-rust-dos-branch.txt`
 (the branch of #4519 at 8abcbf159, `--no-86box`), every case gives what
 Windows 98 SE gives in AB and AE to AG: TRUE twice, the exit code
-12345h at once, the program stopped with its open file closed, the
-COMMAND.COM case included, and the process signaled at once. AA stops
-too. AC, AD and AH match. There is no window of the class `tty`, since
+12345h at once, the program stopped, the COMMAND.COM case included,
+its third file opening with no sharing afterwards, and the process
+signaled at once. AA stops too, which rests on the other cases, not on
+AA's own result. AC, AD and AH match. There is no window of the class `tty`, since
 the built-in Windows shows a DOS program full screen without one.
