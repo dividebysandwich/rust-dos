@@ -693,8 +693,8 @@ static const IPropertyBagVtbl kBagVtbl = {bag_qi, bag_addref, bag_release, bag_r
 
 /* The persistence cases run each in a child process of the probe
    (WBPROPS.EXE CASE), which writes C:\WBPROPS\C_CASE.TXT: on Windows 98
-   SE, IPersistStreamInit::Save on a control with no site ends the
-   program with an illegal operation. The parent waits for the child, logs
+   SE, IPersistStreamInit::Save on a control with no site crashes the
+   program. The parent waits for the child, logs
    its exit code and copies its log. */
 
 static void stream_load_into(const char *prefix, IUnknown *u, IStream *st)

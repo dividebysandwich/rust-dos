@@ -65,8 +65,8 @@ such as a frame or the document.
   GoBack and GoForward with no history, ClientToWindow, PutProperty,
   ExecWB with a command that doesn't exist and Quit, with every field of
   the EXCEPINFO it fills (14). Each persistence case runs in a child
-  process of the probe, as on Windows 98 SE the stream cases end the
-  program with an illegal operation.
+  process of the probe, as on Windows 98 SE the stream cases crash
+  the program.
 - `wbjs.c`, log `jscript-*.txt`: a page whose script writes the cases
   of `jscript-dates.js`, `String()` of a date, navigator's fields,
   document.title before and after the `<title>` element and
