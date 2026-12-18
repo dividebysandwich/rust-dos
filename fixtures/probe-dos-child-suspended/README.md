@@ -393,3 +393,48 @@ the screen is 640x480 in 32 bits. In case W the DOS program runs inside
 `CreateProcessA`, never finds GO.TXT, gives up and ends with 1, and
 `CreateProcessA` returns after 14989 ms. GO.TXT is made after that, and
 DONE.TXT never appears.
+
+## Ending a DOS program early, and its creator's end: `dosend.c`
+
+`dosend.c` (DOSEND.EXE, built by `build.cmd` too) is for #4169 and
+#4170. Its DOS child is `DSTO.COM` (`dsto.asm`): it writes the AX that
+INT 2Fh AX=1600h gives into `C:\DSP\<case>1.TXT`, makes
+`<case>3.TXT` with "OPEN" in it and keeps it open, waits 36 timer
+ticks, makes `<case>2.TXT`, closes the third and ends with 3.
+
+| Case | What it does |
+|------|--------------|
+| AA, AF | TerminateProcess(12345h) of `DSTO.COM` once its first file is there, and again with 777h |
+| AB | the same with `COMMAND.COM /C DSTO.COM` |
+| AE | the same with `DSPW.COM`, which keeps no file open |
+| AG | the same with `COMMAND.COM /C DSPW.COM` |
+| AC | TerminateProcess(12345h) of `DSTO.COM` once it has ended |
+| AD | a copy of the probe starts `DSTO.COM` and ends at once; the probe watches for its files |
+
+Each case logs the process's and the thread's wait of 0 ms and exit
+codes before TerminateProcess, at once after it and 100 ms later,
+whether a window of the class `tty` (the DOS box's) is there, whether
+the second file appears within 4 s, and whether the third opens with
+no sharing. It ran as the others did, with `--put` of `dosend.exe`,
+`dsto.com` and `dspw.com`, `--run 'C:\DSP\DOSEND.EXE'` and `--log
+'C:\DSP\END.TXT'`, twice: `results-end-win98se-86box.txt` (without
+cases AE to AG) and `results-end2-win98se-86box.txt`.
+
+On Windows 98 SE:
+
+- TerminateProcess gives TRUE, with the last error left as it was, for
+  a DOS program that runs, a second time, and for one that has ended,
+  whose exit code stays (AC).
+- The process's exit code is the code given, whole (12345h), at once,
+  and stays so after the second call; the thread's is FFFFFFFFh.
+- The program stops in cases AB, AE, AF and AG: the second file never
+  appears, and the third opens with no sharing, so DOS closed it. In
+  AE the wait is signaled at once. In AB and AG it is signaled within
+  100 ms, and in AF later, before the program's own end would have
+  come. With COMMAND.COM the program that COMMAND.COM started stops too.
+- In case AA, the first DOS program of each run, the program went on:
+  the process was signaled at once and the window went, but the second
+  file appeared when the program's own end came. The probe doesn't show
+  why; AF, the same case later in the run, stopped (#4218).
+- A DOS program whose creator has ended goes on to its end (AD), and
+  INT 2Fh AX=1600h gives it 0A04h, as it does to the others.

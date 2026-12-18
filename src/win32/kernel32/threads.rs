@@ -288,10 +288,13 @@ pub(super) fn terminate_thread(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     Some(TRUE)
 }
 
-/// TerminateProcess(handle, code): the process ends.
+/// TerminateProcess(handle, code): the process ends. A DOS program a
+/// Windows program started stops too, whether it waits to start or runs
+/// (`dosvm::terminate_running`).
 pub(super) fn terminate_process(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if let Some(Kind::Process { id, exit_code: None }) = object::kind_of(cpu, args[0])
-        && crate::win32::dosvm::terminate_waiting(cpu, id, args[1])
+        && (crate::win32::dosvm::terminate_waiting(cpu, id, args[1])
+            || crate::win32::dosvm::terminate_running(cpu, id, args[1]))
     {
         return Some(TRUE);
     }

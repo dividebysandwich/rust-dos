@@ -58,6 +58,11 @@
 //! start a batch file that deletes the setup's own program, in a loop that
 //! ends once the setup has ended and its file isn't in use.
 //!
+//! TerminateProcess of a Win32 program's DOS program stops it, whether it
+//! waits to start (`terminate_waiting`) or runs (`terminate_running`):
+//! its process is signaled with the code given, and DOS ends the
+//! processes in its machine, which closes their files.
+//!
 //! A Win16 task's DOS program starts when the service that started it
 //! returns, and the task goes on after it has ended, having been told
 //! that the program started. So a task that waits for the one it
@@ -969,6 +974,104 @@ pub fn terminate_waiting(cpu: &mut Cpu, pid: u32, code: u32) -> bool {
     true
 }
 
+/// TerminateProcess of the DOS program `pid` that runs, from a Windows
+/// thread in its turn: the program stops where its turn ended, and its
+/// process ends with `code`, whole, which a wait and GetExitCodeProcess
+/// see at once, as on Windows 98 SE (fixtures/probe-dos-child-suspended,
+/// `dosend.c`, cases AB and AE to AG; there the wait sometimes came up to
+/// some seconds later, and in case AA the program ran on, #4218). The
+/// DOS machine goes with it, as at the program's end (`ended`): DOS ends
+/// its processes, the program's and those it started, as for INT 21h
+/// AH=4Ch, with their files closed and their memory and DPMI clients
+/// freed, and the Windows programs get the screen and the foreground
+/// back. The calling thread goes on. False if it isn't a DOS program that
+/// runs.
+pub fn terminate_running(cpu: &mut Cpu, pid: u32, code: u32) -> bool {
+    let win32 = &mut cpu.bus.win32;
+    let Some(object) = win32.dosvm.running.as_ref().map(|s| s.process) else {
+        return false;
+    };
+    if win32.dosvm.parked.is_none() || id_of(win32, object) != Some(pid) {
+        return false;
+    }
+    let turn = win32.dosvm.parked.take().unwrap();
+    let session = win32.dosvm.running.take().unwrap();
+    let dosvm = &mut *win32.dosvm;
+    *dosvm.turn_due = 0;
+    *dosvm.screen = Vec::new();
+    let desktop_wanted = std::mem::take(&mut *dosvm.desktop_wanted);
+    cpu.bus.log_string(&format!(
+        "[W32] {} ends: TerminateProcess with exit code {code:X}",
+        session.path
+    ));
+    // DOS ends the processes in the DOS machine's vector table, with its
+    // current PSP, and the Windows programs get theirs back after. What
+    // the DPMI host puts back of the processor's mode is theirs too.
+    let (cr0, psp) = (cpu.cr0, cpu.current_psp);
+    let _ = super::dos(cpu, |cpu| {
+        let mut vectors = vec![0u8; VECTORS];
+        cpu.bus.guest_read_bytes(0, &mut vectors);
+        cpu.bus.guest_write_bytes(0, &turn.vectors);
+        end_processes(cpu, turn.psp, code as u8);
+        cpu.bus.guest_write_bytes(0, &vectors);
+        crate::mcb::free(&mut cpu.bus, session.block)
+    });
+    cpu.current_psp = psp;
+    if cpu.cr0 != cr0 {
+        cpu.cr0 = cr0;
+        cpu.tlb.flush();
+    }
+    cpu.bus.set_a20(true);
+    // The mouse events that wait for the program's handler go, as at its
+    // end (`Machine::put_back`); the Windows programs' machine is the one
+    // they had in their turn.
+    cpu.bus.mouse.pending_callback_events = 0;
+    crate::mouse::clear_callback_busy(&mut cpu.bus);
+    if !super::memory::Pool::take_back(&mut cpu.bus, *session.lent) {
+        cpu.bus.log_string(&format!(
+            "[W32] {} left extended memory taken: the Windows programs have {} KB less",
+            session.path,
+            *session.lent / 1024
+        ));
+    }
+    set_exit_codes(cpu, (session.process, session.thread), code);
+    let taken = (*session.foreground, *session.foreground_window);
+    screen_back(cpu, session.desktop || desktop_wanted, taken);
+    let _ = super::thread::wake(cpu);
+    true
+}
+
+/// End the DOS processes from `psp`, the DOS program's current one, up to
+/// the session's DOS process that started the program, as INT 21h AH=4Ch
+/// ends each with `code`: their DPMI clients and IPX sockets go, their
+/// files are closed and their memory freed, and the context EXEC kept for
+/// each goes. A PSP a program made itself leads to its parent by the
+/// PSP's 16h.
+fn end_processes(cpu: &mut Cpu, mut psp: u16, code: u8) {
+    let session = cpu.bus.win32.psp;
+    for _ in 0..64 {
+        if psp == 0 || psp == session {
+            return;
+        }
+        cpu.current_psp = psp;
+        cpu.note_exit(code, false);
+        crate::dpmi::process_ended(cpu, psp);
+        if let Some(ipx) = &mut cpu.bus.net.ipx {
+            ipx.program_ended(psp);
+        }
+        crate::dos_files::close_all(&mut cpu.bus, psp);
+        crate::mcb::free_owned_by(&mut cpu.bus, psp);
+        let parent = match cpu.exec_context(psp) {
+            Some(at) => cpu.process_stack.remove(at).psp,
+            None => cpu.bus.guest_read_16(psp as u32 * 16 + 0x16),
+        };
+        if parent == psp {
+            return;
+        }
+        psp = parent;
+    }
+}
+
 /// The DOS program's process ends with `code`. Its thread's exit code is
 /// FFFFFFFFh, as Windows 98 SE gives for a DOS program's thread whatever
 /// the program's own code (fixtures/probe-dos-child-suspended, cases N to
@@ -1643,14 +1746,23 @@ pub fn ended(cpu: &mut Cpu, frame: Frame, rm: &Context) {
         return;
     }
     super::system::enter_user(cpu, &frame.ctx);
+    cpu.bus.guest_paging = None;
+    screen_back(cpu, session.desktop || desktop_wanted, taken);
+}
+
+/// The Windows programs get the screen and the foreground back from the
+/// DOS program that ended: the modes DirectDraw and Glide set, the
+/// desktop if it was shown or asked for, and the queue that had the
+/// foreground (`taken`).
+fn screen_back(cpu: &mut Cpu, desktop: bool, taken: (u32, u32)) {
     // The screen's painting reaches the programs' memory through their
     // page tables.
-    cpu.bus.guest_paging = Some(cpu.guest_paging(true));
+    let paging = cpu.bus.guest_paging.replace(cpu.guest_paging(true));
     super::ddraw::after_dos_program(cpu);
-    if session.desktop || desktop_wanted {
+    if desktop {
         super::user32::paint::ensure_desktop(cpu);
     }
-    cpu.bus.guest_paging = None;
+    cpu.bus.guest_paging = paging;
     give_back(cpu, taken);
     // The next program that waits may be due (`start_time`).
     if !cpu.bus.win32.dosvm.waiting.is_empty() {
