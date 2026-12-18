@@ -207,11 +207,162 @@ static int seq(const char *a, const char *b)
     return *a == *b;
 }
 
+/* ---- texts of the probe and of Windows ---- */
+
+/* The texts that the probe made: its pages' titles, their paths and file
+   names. A status text, title or window title that isn't one of them, and
+   doesn't hold an address the probe made, is Windows' own wording: the
+   log keeps only its length and hash (lb_ui_wn). */
+#define MAX_OURS 160
+static WCHAR g_ours[MAX_OURS][100];
+static int g_ours_n;
+
+static void our_text_w(const WCHAR *s, int n)
+{
+    int i;
+    if (n <= 0 || n >= 100 || g_ours_n >= MAX_OURS)
+        return;
+    for (i = 0; i < n; i++)
+        g_ours[g_ours_n][i] = s[i];
+    g_ours[g_ours_n][n] = 0;
+    g_ours_n++;
+}
+
+static void our_text_a(const char *s, int n)
+{
+    WCHAR w[100];
+    int m;
+    if (n < 0) {
+        n = 0;
+        while (s[n])
+            n++;
+    }
+    m = MultiByteToWideChar(CP_ACP, 0, s, n, w, 99);
+    our_text_w(w, m);
+}
+
+/* Registers a page that the probe writes: its path, its file name
+   without extension and its <title>. */
+static void our_page(const char *path, const char *html)
+{
+    const char *name = path, *dot = 0, *p, *t;
+    our_text_a(path, -1);
+    for (p = path; *p; p++)
+        if (*p == '\\' || *p == '/')
+            name = p + 1;
+    for (p = name; *p; p++)
+        if (*p == '.')
+            dot = p;
+    our_text_a(name, dot ? (int)(dot - name) : -1);
+    for (p = html; *p; p++) {
+        if (p[0] == '<' && p[1] == 't' && p[2] == 'i' && p[3] == 't' && p[4] == 'l' &&
+            p[5] == 'e' && p[6] == '>') {
+            p += 7;
+            for (t = p; *t && *t != '<'; t++)
+                ;
+            our_text_a(p, (int)(t - p));
+            return;
+        }
+    }
+}
+
+/* The starts of the addresses and host names that the probes use. */
+static const WCHAR *const kOurUrls[] = {L"file:", L"C:\\WB", L"http://www.example.com",
+    L"https://www.example.com", L"ftp://ftp.example.com", L"mailto:someone@example.com",
+    L"about:blank", L"www.example.com", L"ftp.example.com", 0};
+
+static int wmatch(const WCHAR *s, int n, const WCHAR *t)
+{
+    int j;
+    for (j = 0; t[j]; j++)
+        if (j >= n || s[j] != t[j])
+            return 0;
+    return j;
+}
+
+static void lb_hashed(LB *b, const WCHAR *s, int n)
+{
+    DWORD h = 2166136261u;
+    int i;
+    for (i = 0; i < n; i++) {
+        h = (h ^ (s[i] & 0xFF)) * 16777619u;
+        h = (h ^ (s[i] >> 8)) * 16777619u;
+    }
+    lb_f(b, "text(%d units, fnv1a=%08lX)", n, (unsigned long)h);
+}
+
+/* A status text, title or window title: "", "Done" and the probe's own
+   texts as they are; an address the probe made as it is, with the words
+   around it as length and hash, joined by "+"; any other text as its
+   length in UTF-16 units and the FNV-1a hash (32 bits) of those units,
+   each low byte first. */
+static void lb_ui_wn(LB *b, const WCHAR *s, int n)
+{
+    int i, p, best = 0;
+    if (n == 0 || (n == 4 && wmatch(s, n, L"Done") == 4)) {
+        lb_wn(b, s, n, -1);
+        return;
+    }
+    for (i = 0; i < g_ours_n; i++) {
+        int m = wmatch(s, n, g_ours[i]);
+        if (m == n) {
+            lb_wn(b, s, n, -1);
+            return;
+        }
+        /* A window's title: the page's title, then Windows' words. */
+        if (m > best && m < n && s[m] == ' ')
+            best = m;
+    }
+    if (best) {
+        lb_wn(b, s, best, -1);
+        lb_raw(b, "+", 1);
+        lb_hashed(b, s + best, n - best);
+        return;
+    }
+    for (p = 0; p < n; p++) {
+        for (i = 0; kOurUrls[i]; i++) {
+            if (wmatch(s + p, n - p, kOurUrls[i])) {
+                int end = n;
+                if (p > 0) {
+                    lb_hashed(b, s, p);
+                    lb_raw(b, "+", 1);
+                }
+                if (end - p > 3 && s[end - 1] == '.' && s[end - 2] == '.' && s[end - 3] == '.')
+                    end -= 3;
+                lb_wn(b, s + p, end - p, -1);
+                if (end < n) {
+                    lb_raw(b, "+", 1);
+                    lb_hashed(b, s + end, n - end);
+                }
+                return;
+            }
+        }
+    }
+    lb_hashed(b, s, n);
+}
+
+static void lb_ui_text(LB *b, BSTR s)
+{
+    if (s == (BSTR)SENT_PTR || !s)
+        lb_bstr(b, s);
+    else
+        lb_ui_wn(b, s, (int)SysStringLen(s));
+}
+
+static void lb_ui_ansi(LB *b, const char *s)
+{
+    WCHAR w[200];
+    int n = MultiByteToWideChar(CP_ACP, 0, s, -1, w, 199);
+    lb_ui_wn(b, w, n > 0 ? n - 1 : 0);
+}
+
 /* Writes an ANSI file (name in the ANSI code page) with the given text. */
 static void write_file(const char *path, const char *text)
 {
     DWORD w;
-    HANDLE h = CreateFileA(path, GENERIC_WRITE, 0, 0, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, 0);
+    HANDLE h;
+    our_page(path, text);
+    h = CreateFileA(path, GENERIC_WRITE, 0, 0, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, 0);
     if (h == INVALID_HANDLE_VALUE) {
         put("write_file failed err=%lu", GetLastError());
         return;
@@ -364,6 +515,10 @@ static void lb_disp(LB *b, IDispatch *d)
 
 static void lb_var_value(LB *b, VARIANT *v, int depth);
 
+/* Set while the arguments of StatusTextChange and TitleChange are logged:
+   their BSTRs go through lb_ui_text. */
+static int g_ui_args;
+
 static void lb_array(LB *b, SAFEARRAY *sa)
 {
     LONG lo = 0, hi = -1, i;
@@ -413,7 +568,10 @@ static void lb_var_value(LB *b, VARIANT *v, int depth)
             lb_f(b, " -> i2(%d)", (int)*v->piVal);
         } else if (base == VT_BSTR) {
             lb_raw(b, " -> ", -1);
-            lb_bstr(b, *v->pbstrVal);
+            if (g_ui_args)
+                lb_ui_text(b, *v->pbstrVal);
+            else
+                lb_bstr(b, *v->pbstrVal);
         } else if (base == VT_DISPATCH) {
             lb_raw(b, " -> ", -1);
             lb_disp(b, *v->ppdispVal);
@@ -433,7 +591,13 @@ static void lb_var_value(LB *b, VARIANT *v, int depth)
     case VT_I2: lb_f(b, " i2(%d)", (int)v->iVal); break;
     case VT_BOOL: lb_f(b, " bool(%d)", (int)v->boolVal); break;
     case VT_ERROR: lb_f(b, " error(0x%08lX)", (unsigned long)v->scode); break;
-    case VT_BSTR: lb_raw(b, " ", 1); lb_bstr(b, v->bstrVal); break;
+    case VT_BSTR:
+        lb_raw(b, " ", 1);
+        if (g_ui_args)
+            lb_ui_text(b, v->bstrVal);
+        else
+            lb_bstr(b, v->bstrVal);
+        break;
     case VT_DISPATCH: lb_raw(b, " ", 1); lb_disp(b, v->pdispVal); break;
     case VT_UNKNOWN: lb_raw(b, v->punkVal ? " unk(obj)" : " unk(NULL)", -1); break;
     default:
@@ -479,6 +643,9 @@ static int g_dc_self, g_dc_any, g_nc_self, g_nav_err, g_newwin, g_events;
 static int g_cancel_newwin;  /* set Cancel in NewWindow2/NewWindow */
 static int g_cancel_before;  /* set Cancel in BeforeNavigate2 */
 static int g_state_at_events = 1;
+/* Called by the first DWebBrowserEvents2 sink ("E2") in BeforeNavigate2,
+   after the event is logged, with its arguments; NULL for none. */
+static void (*g_before_hook)(DISPPARAMS *dp);
 
 static void log_state(const char *prefix);
 
@@ -551,12 +718,14 @@ static HRESULT STDMETHODCALLTYPE sink_invoke(IDispatch *t, DISPID id, REFIID r, 
     lb_f(&b, "%s %s %ld %s flags=%u cArgs=%u named=%u:", s->tag,
         g_in_dispatch ? "{msg}" : "{sync}", (long)id, event_name(id), f,
         dp ? dp->cArgs : 0, dp ? dp->cNamedArgs : 0);
+    g_ui_args = id == 102 || id == 113;
     if (dp) {
         for (i = 0; i < (int)dp->cArgs; i++) {
             lb_f(&b, " [%d]", i);
             lb_var_value(&b, &dp->rgvarg[dp->cArgs - 1 - i], 0);
         }
     }
+    g_ui_args = 0;
     lb_end(&b);
     if (id == 259 || id == 252 || id == 271)
         self = arg_is_self(dp, 0);
@@ -584,6 +753,9 @@ static HRESULT STDMETHODCALLTYPE sink_invoke(IDispatch *t, DISPID id, REFIID r, 
             put("  (sink set Cancel=TRUE)");
         }
     }
+    if (id == 250 && g_before_hook && s->iid == &kDiidEvents2 && s->tag[2] == 0 && dp &&
+        dp->cArgs == 7)
+        g_before_hook(dp);
     if (g_state_at_events && self && (id == 259 || id == 252) && g_wb &&
         s->iid == &kDiidEvents2 && s->tag[2] == 0)
         log_state("  at event:");
@@ -679,7 +851,7 @@ static void log_state(const char *prefix)
         (unsigned long)h1, (long)rs, (unsigned long)h2, (int)busy, (unsigned long)h3);
     lb_bstr(&b, url);
     lb_f(&b, " Name hr=0x%08lX ", (unsigned long)h4);
-    lb_bstr(&b, name);
+    lb_ui_text(&b, name);
     lb_end(&b);
     free_bstr(url);
     free_bstr(name);
@@ -1138,9 +1310,10 @@ static void lb_hwnd_info(LB *b, HWND w, HWND rel)
     GetWindowRect(w, &r);
     if (rel)
         MapWindowPoints(NULL, rel, (POINT *)&r, 2);
-    lb_f(b, "class=\"%s\" title=\"%s\" style=0x%08lX exstyle=0x%08lX rect=(%ld,%ld)-(%ld,%ld) "
-            "visible=%d id=%ld",
-        cls, title, GetWindowLongA(w, GWL_STYLE), GetWindowLongA(w, GWL_EXSTYLE), r.left,
+    lb_f(b, "class=\"%s\" title=", cls);
+    lb_ui_ansi(b, title);
+    lb_f(b, " style=0x%08lX exstyle=0x%08lX rect=(%ld,%ld)-(%ld,%ld) visible=%d id=%ld",
+        GetWindowLongA(w, GWL_STYLE), GetWindowLongA(w, GWL_EXSTYLE), r.left,
         r.top, r.right, r.bottom, IsWindowVisible(w) ? 1 : 0, GetWindowLongA(w, GWL_ID));
 }
 
@@ -1299,7 +1472,7 @@ static void log_document(const char *prefix)
         }
         lb_init(&b);
         lb_f(&b, "%s   title hr=0x%08lX ", prefix, (unsigned long)h1);
-        lb_bstr(&b, t);
+        lb_ui_text(&b, t);
         lb_f(&b, " URL hr=0x%08lX ", (unsigned long)h2);
         lb_bstr(&b, u);
         lb_end(&b);
@@ -1359,8 +1532,10 @@ static BOOL CALLBACK wd_top_proc(HWND w, LPARAM l)
         GetWindowThreadProcessId(w, &pid);
         EnumChildWindows(w, wd_child_proc, (LPARAM)&controls);
         lb_init(&b);
-        lb_f(&b, "watchdog: dialog class=\"%s\" title=\"%s\" process=%s controls=%d", cls,
-            title, pid == GetCurrentProcessId() ? "probe" : "other", controls);
+        lb_f(&b, "watchdog: dialog class=\"%s\" title=", cls);
+        lb_ui_ansi(&b, title);
+        lb_f(&b, " process=%s controls=%d", pid == GetCurrentProcessId() ? "probe" : "other",
+            controls);
         lb_raw(&b, "; closing it", -1);
         lb_end(&b);
     }

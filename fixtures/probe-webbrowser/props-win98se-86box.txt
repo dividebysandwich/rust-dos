@@ -298,10 +298,10 @@ E2 {sync} 112 PropertyChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "{265b75c1-41
 E2 {sync} 250 BeforeNavigate2 flags=1 cArgs=7 named=0: [0]vt=0x0009 disp(self) [1]vt=0x400C -> vt=0x0008 "C:\u005CWBPROPS\u005Cplain.htm" [2]vt=0x400C -> vt=0x0003 0 [3]vt=0x400C -> vt=0x0008 bstr(NULL) [4]vt=0x400C -> vt=0x400C -> vt=0x0000 empty [5]vt=0x400C -> vt=0x0008 bstr(NULL) [6]vt=0x400B -> bool(0)
 E2 {sync} 106 DownloadBegin flags=1 cArgs=0 named=0:
 E2 {sync} 112 PropertyChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "{D0FCA420-D3F5-11CF-B211-00AA004AE837}"
-E2 {sync} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "Web site found. Waiting for reply..."
+E2 {sync} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 text(36 units, fnv1a=AC6A1B42)
 E2 {sync} 108 ProgressChange flags=1 cArgs=2 named=0: [0]vt=0x0003 0 [1]vt=0x0003 10000
-E2 {sync} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "Start downloading from site: file://C:\u005CWBPROPS\u005Cplain.htm"
-E2 {sync} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "Downloading from site: file://C:\u005CWBPROPS\u005Cplain.htm"
+E2 {sync} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 text(29 units, fnv1a=D9600956)+"file://C:\u005CWBPROPS\u005Cplain.htm"
+E2 {sync} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 text(23 units, fnv1a=C605A1C6)+"file://C:\u005CWBPROPS\u005Cplain.htm"
 E2 {sync} 104 DownloadComplete flags=1 cArgs=0 named=0:
 E2 {sync} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 ""
 E2 {sync} 112 PropertyChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "{265b75c0-4158-11d0-90f6-00c04fd497ea}"
@@ -318,22 +318,22 @@ E2 {msg} 106 DownloadBegin flags=1 cArgs=0 named=0:
 E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 2 [1]vt=0x000B bool(0)
 E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 1 [1]vt=0x000B bool(0)
 E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 ""
-E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "Opening page file://C:\u005CWBPROPS\u005Cplain.htm..."
+E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 text(13 units, fnv1a=E17A7112)+"file://C:\u005CWBPROPS\u005Cplain.htm"+text(3 units, fnv1a=B4CB16B3)
 E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 2 [1]vt=0x000B bool(0)
 E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 1 [1]vt=0x000B bool(0)
 E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 -1 [1]vt=0x000B bool(0)
 E2 {msg} 113 TitleChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "plain"
 E2 {msg} 252 NavigateComplete2 flags=1 cArgs=2 named=0: [0]vt=0x0009 disp(self) [1]vt=0x400C -> vt=0x0008 "C:\u005CWBPROPS\u005Cplain.htm"
   at event: RS hr=0x00000000 1 Busy hr=0x00000000 -1 URL hr=0x00000000 "file:///C:/WBPROPS/plain.htm" Name hr=0x00000000 "plain"
+E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 -1 [1]vt=0x000B bool(0)
+E2 {msg} 113 TitleChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "Plain Title"
 E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "Done"
 E2 {msg} 108 ProgressChange flags=1 cArgs=2 named=0: [0]vt=0x0003 10000 [1]vt=0x0003 10000
 E2 {msg} 108 ProgressChange flags=1 cArgs=2 named=0: [0]vt=0x0003 -1 [1]vt=0x0003 10000
 E2 {msg} 104 DownloadComplete flags=1 cArgs=0 named=0:
-E2 {msg} 113 TitleChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "Plain Title"
 E2 {msg} 259 DocumentComplete flags=1 cArgs=2 named=0: [0]vt=0x0009 disp(self) [1]vt=0x400C -> vt=0x0008 "C:\u005CWBPROPS\u005Cplain.htm"
   at event: RS hr=0x00000000 4 Busy hr=0x00000000 0 URL hr=0x00000000 "file:///C:/WBPROPS/plain.htm" Name hr=0x00000000 "plain"
 E2 {msg} 108 ProgressChange flags=1 cArgs=2 named=0: [0]vt=0x0003 10000 [1]vt=0x0003 10000
-E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 -1 [1]vt=0x000B bool(0)
 -- DocumentComplete(self) seen; settling
 E2 {msg} 108 ProgressChange flags=1 cArgs=2 named=0: [0]vt=0x0003 0 [1]vt=0x0003 0
 -- pump end
@@ -500,7 +500,7 @@ E2 {sync} 254 OnVisible flags=1 cArgs=1 named=0: [0]vt=0x000B bool(-1)
 10 Invoke METHOD Refresh hr=0x00000000 result vt=0x0000 empty
 -- pump
 E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 ""
-E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "Opening page file://C:\u005CWBPROPS\u005Cplain.htm..."
+E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 text(13 units, fnv1a=E17A7112)+"file://C:\u005CWBPROPS\u005Cplain.htm"+text(3 units, fnv1a=B4CB16B3)
 E2 {msg} 106 DownloadBegin flags=1 cArgs=0 named=0:
 E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "Done"
 E2 {msg} 108 ProgressChange flags=1 cArgs=2 named=0: [0]vt=0x0003 -1 [1]vt=0x0003 0
@@ -514,7 +514,7 @@ after: RS hr=0x00000000 4 Busy hr=0x00000000 0 URL hr=0x00000000 "file:///C:/WBP
 10 Invoke METHOD Refresh2 (no argument) hr=0x00000000 result vt=0x0000 empty
 -- pump
 E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 ""
-E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "Opening page file://C:\u005CWBPROPS\u005Cplain.htm..."
+E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 text(13 units, fnv1a=E17A7112)+"file://C:\u005CWBPROPS\u005Cplain.htm"+text(3 units, fnv1a=B4CB16B3)
 E2 {msg} 106 DownloadBegin flags=1 cArgs=0 named=0:
 E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "Done"
 E2 {msg} 108 ProgressChange flags=1 cArgs=2 named=0: [0]vt=0x0003 -1 [1]vt=0x0003 0
@@ -528,7 +528,7 @@ after: RS hr=0x00000000 4 Busy hr=0x00000000 0 URL hr=0x00000000 "file:///C:/WBP
 10 Invoke METHOD Refresh2(VT_I4 3) hr=0x00000000 result vt=0x0000 empty
 -- pump
 E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 ""
-E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "Opening page file://C:\u005CWBPROPS\u005Cplain.htm..."
+E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 text(13 units, fnv1a=E17A7112)+"file://C:\u005CWBPROPS\u005Cplain.htm"+text(3 units, fnv1a=B4CB16B3)
 E2 {msg} 106 DownloadBegin flags=1 cArgs=0 named=0:
 E2 {msg} 102 StatusTextChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "Done"
 E2 {msg} 108 ProgressChange flags=1 cArgs=2 named=0: [0]vt=0x0003 -1 [1]vt=0x0003 0
@@ -545,6 +545,24 @@ E2 {msg} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 -1 [1]vt=0
 -- no DocumentComplete(self) within 3000 ms
 -- pump end
 after: RS hr=0x00000000 4 Busy hr=0x00000000 0 URL hr=0x00000000 "file:///C:/WBPROPS/plain.htm" Name hr=0x00000000 "plain"
+E2 {sync} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 2 [1]vt=0x000B bool(0)
+E2 {sync} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 1 [1]vt=0x000B bool(0)
+14 Invoke METHOD GoBack dispid=100 hr=0x80020009 argErr=unwritten result vt=0x0000 empty
+14   EXCEPINFO wCode=0 source=bstr(NULL) description=bstr(NULL) helpfile=bstr(NULL) helpcontext=0 deferred=NULL scode=0x80004005
+E2 {sync} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 2 [1]vt=0x000B bool(0)
+E2 {sync} 105 CommandStateChange flags=1 cArgs=2 named=0: [0]vt=0x0003 1 [1]vt=0x000B bool(0)
+14 Invoke METHOD GoForward dispid=101 hr=0x80020009 argErr=unwritten result vt=0x0000 empty
+14   EXCEPINFO wCode=0 source=bstr(NULL) description=bstr(NULL) helpfile=bstr(NULL) helpcontext=0 deferred=NULL scode=0x80004005
+14 Invoke METHOD ClientToWindow dispid=301 hr=0x80020009 argErr=unwritten result vt=0x0000 empty
+14   EXCEPINFO wCode=0 source=bstr(NULL) description=bstr(NULL) helpfile=bstr(NULL) helpcontext=0 deferred=NULL scode=0x80004005
+14   cx=100 cy=100
+E2 {sync} 112 PropertyChange flags=1 cArgs=1 named=0: [0]vt=0x0008 "probe"
+14 Invoke METHOD PutProperty dispid=302 hr=0x00000000 argErr=unwritten result vt=0x0000 empty
+14   EXCEPINFO wCode=unwritten source=unwritten description=unwritten helpfile=unwritten helpcontext=unwritten deferred=unwritten scode=unwritten
+14 Invoke METHOD ExecWB(9999) dispid=502 hr=0x80020009 argErr=unwritten result vt=0x0000 empty
+14   EXCEPINFO wCode=0 source=bstr(NULL) description=bstr(NULL) helpfile=bstr(NULL) helpcontext=0 deferred=NULL scode=0x80040100
+14 Invoke METHOD Quit dispid=300 hr=0x80020009 argErr=unwritten result vt=0x0000 empty
+14   EXCEPINFO wCode=0 source=bstr(NULL) description=bstr(NULL) helpfile=bstr(NULL) helpcontext=0 deferred=NULL scode=0x80004005
 10 put put_Left(10) hr=0x00000000
 10 put get_Left hr=0x00000000 0
 10 put put_Top(20) hr=0x00000000
