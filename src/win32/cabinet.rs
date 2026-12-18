@@ -20,8 +20,10 @@
 //!
 //! A file whose folder number is FFFDh to FFFFh is continued from the
 //! cabinet before or in the one after. This reader leaves those out
-//! (`Cabinet::files` has only the others), as no cabinet of a set is
-//! opened after the first.
+//! (`Cabinet::files` has only the others, `Cabinet::continued` counts
+//! them), and expands a folder only up to a block that goes on in the
+//! next cabinet, as no other cabinet of a set is opened (#4593). A
+//! folder that goes on from the cabinet before can't be expanded.
 
 use miniz_oxide::inflate::TINFLStatus;
 use miniz_oxide::inflate::core::{DecompressorOxide, decompress, inflate_flags};
@@ -48,6 +50,8 @@ pub struct Cabinet {
     pub next_disk: String,
     pub folders: Vec<Folder>,
     pub files: Vec<Member>,
+    /// The files left out, as they go on from or into another cabinet.
+    pub continued: usize,
     /// The size of each data block's reserved area.
     data_reserve: usize,
 }
@@ -160,6 +164,8 @@ impl Cabinet {
             at = end;
             if member.folder < CONTINUED {
                 cab.files.push(member);
+            } else {
+                cab.continued += 1;
             }
         }
         Ok(cab)
@@ -180,6 +186,10 @@ impl Cabinet {
             let start = at + 8 + self.data_reserve;
             let data = b.get(start..start + packed).ok_or(Error::Data)?;
             at = start + packed;
+            // The first part of a block that the next cabinet ends.
+            if size == 0 {
+                break;
+            }
             if method == STORED {
                 if packed != size {
                     return Err(Error::Data);

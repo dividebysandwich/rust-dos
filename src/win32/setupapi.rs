@@ -1519,7 +1519,12 @@ fn open_cabinet(cpu: &mut Cpu, path: &str) -> Result<(), u32> {
 /// The bytes of the file `index` of the cabinet in the cache.
 fn cabinet_file(cpu: &mut Cpu, index: usize) -> Result<Vec<u8>, cabinet::Error> {
     let cache = &mut state(cpu).cabinet;
-    let member = cache.cabinet.files[index].clone();
+    let member = cache
+        .cabinet
+        .files
+        .get(index)
+        .cloned()
+        .ok_or(cabinet::Error::Data)?;
     let folder = member.folder as usize;
     if cache.folder.as_ref().is_none_or(|(f, _)| *f != folder) {
         let data = cache.cabinet.folder_data(&cache.bytes, folder)?;
@@ -1607,6 +1612,13 @@ fn at_member(cpu: &mut Cpu, t: &mut Task, i: usize) -> Next {
         return cabinet_end(cpu, 0, e);
     }
     let Some(member) = state(cpu).cabinet.cabinet.files.get(i).cloned() else {
+        let continued = state(cpu).cabinet.cabinet.continued;
+        if continued != 0 {
+            cpu.bus.log_string(&format!(
+                "[W32] SETUPAPI: {continued} files of {path} go on in another cabinet, \
+                 which isn't read (#4593)"
+            ));
+        }
         return cabinet_end(cpu, 1, 0);
     };
     t.set(C_INDEX, i as u32);
@@ -1633,6 +1645,15 @@ fn at_member(cpu: &mut Cpu, t: &mut Task, i: usize) -> Next {
 /// ERROR_PATH_NOT_FOUND, before the notification, as on Windows 98 SE.
 fn extract(cpu: &mut Cpu, t: &mut Task) -> Next {
     let i = t.var(C_INDEX) as usize;
+    // The cache may hold another cabinet, or none after a state was
+    // loaded, by the time the callback answers.
+    let path = read_text(cpu, t.scratch + C_PATH).unwrap_or_default();
+    if let Err(e) = open_cabinet(cpu, &path) {
+        return cabinet_end(cpu, 0, e);
+    }
+    let Some(member) = state(cpu).cabinet.cabinet.files.get(i).cloned() else {
+        return cabinet_end(cpu, 0, ERROR_INVALID_DATA);
+    };
     let target = read_text(cpu, t.scratch + C_TARGET).unwrap_or_default();
     let bytes = match cabinet_file(cpu, i) {
         Ok(bytes) => bytes,
@@ -1647,7 +1668,6 @@ fn extract(cpu: &mut Cpu, t: &mut Task) -> Next {
     if !dir.is_empty() && !kernel32::is_directory(cpu, &dir) {
         return cabinet_end(cpu, 0, ERROR_PATH_NOT_FOUND);
     }
-    let member = state(cpu).cabinet.cabinet.files[i].clone();
     let full = kernel32::files::full_path(cpu, &target);
     let stamp = Some((member.time, member.date));
     let written = cpu

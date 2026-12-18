@@ -5537,7 +5537,8 @@ fn setupapi_extracts_cabinets() {
         a.jne(fail)?;
         for (check, path, size) in [(3, 0x10, 28), (4, 0x20, 103_982)] {
             a.mov(ebx, check)?;
-            // CreateFileA(path, GENERIC_READ, share read, 0, OPEN_EXISTING, 0, 0).
+            // CreateFileA(path, GENERIC_READ, share read, 0, OPEN_EXISTING,
+            // 0, 0).
             call_args(
                 a,
                 k("CreateFileA"),
