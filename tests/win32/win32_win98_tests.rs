@@ -4904,11 +4904,18 @@ fn quartz_brings_msvcrt_under_windows_98() {
     assert_eq!(quartz(Win95, "quartz_msvcrt", 0), 0);
 }
 
-/// A program that loads QUARTZ.DLL as data, then with LoadLibraryA, and
-/// ends with a bit for each time MSVCRT.DLL is in the process: after the
-/// data load (1), after the plain one (2); and 8 if a load failed.
+/// A program that loads QUARTZ.DLL as data, then with LoadLibraryA, then
+/// frees the second, and ends with a bit for each time MSVCRT.DLL is in
+/// the process: after the data load (1), after the plain one (2), after
+/// the FreeLibrary (4); 8 if a load failed, and 16 if GetModuleHandle
+/// finds QUARTZ.DLL after the data load.
 fn msvcrt_with_quartz_after_data() -> Vec<u8> {
-    let names: &[&str] = &["LoadLibraryExA", "GetModuleHandleA", "LoadLibraryA"];
+    let names: &[&str] = &[
+        "LoadLibraryExA",
+        "GetModuleHandleA",
+        "LoadLibraryA",
+        "FreeLibrary",
+    ];
     let imports: &[(&str, &[&str])] = &[("KERNEL32.DLL", names)];
     let mut data = b"QUARTZ.DLL\0\0MSVCRT.DLL\0".to_vec();
     data.resize(32, 0);
@@ -4941,20 +4948,33 @@ fn msvcrt_with_quartz_after_data() -> Vec<u8> {
         a.call(l.import(0))?;
         failed(a)?;
         here(a, 1)?;
+        let mut hidden = a.create_label();
+        a.push(quartz)?;
+        a.call(l.import(1))?;
+        a.test(eax, eax)?;
+        a.jz(hidden)?;
+        a.or(ebx, 16)?;
+        a.set_label(&mut hidden)?;
         a.push(quartz)?;
         a.call(l.import(2))?;
         failed(a)?;
+        a.mov(esi, eax)?;
         here(a, 2)?;
+        a.push(esi)?;
+        a.call(l.import(3))?;
+        here(a, 4)?;
         a.mov(eax, ebx)?;
         a.pop(ebx)?;
         a.ret()
     })
 }
 
-/// On Windows 98 SE a data load maps QUARTZ.DLL without its imports, and
-/// a LoadLibrary after it loads the DLL with them
-/// (fixtures/probe-system-imports). The built-in QUARTZ.DLL that a data
-/// load attached brings them at the plain load (`loader::NO_IMPORTS`).
+/// On Windows 98 SE a data load maps QUARTZ.DLL without its imports, where
+/// GetModuleHandle doesn't find it, and a LoadLibrary after it loads the
+/// DLL with them, which its FreeLibrary takes away again
+/// (fixtures/probe-system-imports, the `data` and `dataplain` steps).
+/// The built-in QUARTZ.DLL is mapped as data from its file
+/// (`loader::builtin_as_data`).
 #[test]
 fn quartz_loaded_as_data_first_brings_msvcrt_later() {
     let exe = msvcrt_with_quartz_after_data();

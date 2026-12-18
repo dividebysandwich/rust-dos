@@ -117,9 +117,6 @@ pub(super) const GUEST: u32 = 0x40;
 pub(super) const DETACHED: u32 = 0x80;
 /// A DLL targeting Windows before 4.0, for USER's dialog fonts.
 pub(super) const WIN3_DLL: u32 = 0x100;
-/// A built-in DLL that a data load (LOAD_LIBRARY_AS_DATAFILE) attached,
-/// without the DLLs it imports: a later plain load brings them (#4202).
-pub(super) const NO_IMPORTS: u32 = 0x200;
 
 /// LoadLibraryExA's flags.
 pub(super) const DONT_RESOLVE_DLL_REFERENCES: u32 = 0x01;
@@ -401,7 +398,6 @@ fn build(
         mapped: Vec::new(),
         raised: Vec::new(),
         importing: Vec::new(),
-        imported: Vec::new(),
     };
     loader.first_dir = directory_of(&loader.process.path);
     let descriptors = image.import_descriptors();
@@ -664,10 +660,6 @@ pub(super) struct Loader<'a> {
     /// (`load_builtin`), by their places in `stubs::DLLS`: OPENGL32.DLL
     /// and GLU32.DLL import each other.
     pub importing: Vec<usize>,
-    /// The built-in DLLs, attached by a data load before, whose imports it
-    /// loaded (`load_builtin`): each one's base, flags and count of
-    /// imports before, which a failed load puts back (`restore_imported`).
-    pub imported: Vec<(u32, u32, usize)>,
 }
 
 /// A function a module exports, as it is asked for.
@@ -1003,11 +995,21 @@ pub(super) fn load_module(
         return Err(not_found());
     }
 
-    // A built-in DLL, by its name alone or in the system directory.
+    // A built-in DLL, by its name alone or in the system directory. One
+    // that isn't in the process is mapped as data from its file
+    // (`builtin_as_data`).
     if let Some(index) = builtin_for(l.bus, &file)
         && (!has_path || in_system)
     {
-        return load_builtin(l, index, flags).ok_or_else(|| out_of_memory(importer));
+        let attached = l
+            .process
+            .modules
+            .iter()
+            .any(|m| m.base == stubs::DLLS[index].base);
+        if datafile && !attached {
+            return builtin_as_data(l, index, &file, importer);
+        }
+        return load_builtin(l, index).ok_or_else(|| out_of_memory(importer));
     }
 
     // One loaded already. A bare name is known by its file name, and
@@ -1067,23 +1069,7 @@ pub(super) fn load_module(
 
     // As data: the image as it is, where there is room.
     if datafile {
-        let base = l
-            .memory
-            .reserve_image(Some(preferred), size, PRIVATE, SHARED)
-            .or_else(|| l.memory.reserve_image(None, size, PRIVATE, SHARED))
-            .ok_or_else(|| out_of_memory(importer))?;
-        map_image(l.bus, l.memory, &image, base, true).ok_or_else(|| out_of_memory(importer))?;
-        l.process.modules.push(Module {
-            name: file,
-            path,
-            base,
-            size,
-            entry: 0,
-            refs: 1,
-            flags: DATAFILE,
-            deps: Vec::new(),
-        });
-        return Ok(base);
+        return map_as_data(l, &image, true, file, path, importer);
     }
 
     // Where it wants to be, in the private or the shared arena, or
@@ -1170,48 +1156,102 @@ pub(super) fn load_module(
     Ok(base)
 }
 
+/// Map the DLL `image`, the file `path`, as data for `l`: the image as it
+/// is, at its preferred base if `preferred` and there is room there, as a
+/// module of its own that runs nothing and that GetModuleHandle doesn't
+/// find. Its base.
+fn map_as_data(
+    l: &mut Loader,
+    image: &pe::Image,
+    preferred: bool,
+    file: String,
+    path: String,
+    importer: &str,
+) -> Result<u32, LoadError> {
+    let (wanted, size) = (image.headers.image_base, image.headers.size_of_image);
+    let base = preferred
+        .then(|| l.memory.reserve_image(Some(wanted), size, PRIVATE, SHARED))
+        .flatten()
+        .or_else(|| l.memory.reserve_image(None, size, PRIVATE, SHARED))
+        .ok_or_else(|| out_of_memory(importer))?;
+    map_image(l.bus, l.memory, image, base, true).ok_or_else(|| out_of_memory(importer))?;
+    l.process.modules.push(Module {
+        name: file,
+        path,
+        base,
+        size,
+        entry: 0,
+        refs: 1,
+        flags: DATAFILE,
+        deps: Vec::new(),
+    });
+    Ok(base)
+}
+
+/// LoadLibraryEx of the built-in DLL `index`, the file `file`, with
+/// LOAD_LIBRARY_AS_DATAFILE, while it isn't in the process: its file in
+/// the system directory (`stubs::file`), mapped as data, as Windows maps
+/// a DLL loaded that way, with no imports and no entry point
+/// (fixtures/probe-system-imports, the `data` step: QUARTZ.DLL brings
+/// nothing, and GetModuleHandle doesn't find it). It goes elsewhere than
+/// the built-in DLL's base, which a later plain load takes. One mapped as
+/// data already gets a reference more. Its base.
+fn builtin_as_data(
+    l: &mut Loader,
+    index: usize,
+    file: &str,
+    importer: &str,
+) -> Result<u32, LoadError> {
+    let path = join(SYSTEM_DIR, file);
+    let mapped = l
+        .process
+        .modules
+        .iter_mut()
+        .rev()
+        .find(|m| m.flags & DATAFILE != 0 && m.path.eq_ignore_ascii_case(&path));
+    if let Some(m) = mapped {
+        m.refs += 1;
+        if !l.mapped.contains(&m.base) {
+            l.raised.push(m.base);
+        }
+        return Ok(m.base);
+    }
+    let bytes = stubs::file(index, super::version::shown(&l.bus.win32));
+    let image = pe::Image::load(&bytes).map_err(|e| LoadError {
+        code: ERROR_BAD_FORMAT,
+        message: format!("{} can't be loaded: {}.", file, e),
+    })?;
+    map_as_data(l, &image, false, file.to_string(), path, importer)
+}
+
 /// Load the built-in DLL `index` for `l`: with the program it stays, and
 /// for LoadLibrary it holds a reference more, as a DLL file does. Its base.
-/// One that isn't in the process yet, or that only a data load attached,
-/// first gets the DLLs its Windows 98 SE counterpart imports
-/// (`system_imports`), as Windows loads a DLL's imports with it:
-/// QUARTZ.DLL brings MSVCRT.DLL, whose entry point sets the unhandled
-/// exception filter. It holds a reference
-/// on each, which FreeLibrary gives back. Loaded as data
-/// (LOAD_LIBRARY_AS_DATAFILE) it gets none, as on Windows 98 SE
-/// (fixtures/probe-system-imports).
-fn load_builtin(l: &mut Loader, index: usize, flags: u32) -> Option<u32> {
+/// One that isn't in the process yet first gets the DLLs its Windows 98
+/// SE counterpart imports (`system_imports`), as Windows loads a DLL's
+/// imports with it: QUARTZ.DLL brings MSVCRT.DLL, whose entry point sets
+/// the unhandled exception filter. It holds a reference on each, which
+/// FreeLibrary gives back. Loaded as data (LOAD_LIBRARY_AS_DATAFILE)
+/// while it is in the process, it only gets a reference more.
+fn load_builtin(l: &mut Loader, index: usize) -> Option<u32> {
     let dll_base = stubs::DLLS[index].base;
-    let found = l.process.modules.iter().find(|m| m.base == dll_base);
-    let there = found.is_some();
-    let data = flags & LOAD_LIBRARY_AS_DATAFILE != 0;
-    // Its imports come with its first load that isn't as data, also when
-    // a data load attached it before.
-    let due = !data && found.is_none_or(|m| m.flags & NO_IMPORTS != 0);
-    let deps = if due {
-        load_system_imports(l, index)
-    } else {
+    let there = l.process.modules.iter().any(|m| m.base == dll_base);
+    let deps = if there {
         Vec::new()
+    } else {
+        load_system_imports(l, index)
     };
     if l.static_load {
         return map_builtin(l.bus, l.memory, l.process, index);
     }
     let base = attach_builtin(l.bus, l.memory, l.process, index)?;
     let module = l.process.modules.iter_mut().find(|m| m.base == base)?;
-    if there && due {
-        l.imported.push((base, module.flags, module.deps.len()));
-    }
     if module.flags & STATIC == 0 {
         module.refs += 1;
         if there {
             l.raised.push(base);
+        } else {
+            module.deps = deps;
         }
-        module.deps.extend(deps);
-    }
-    if data && !there {
-        module.flags |= NO_IMPORTS;
-    } else if !data {
-        module.flags &= !NO_IMPORTS;
     }
     Some(base)
 }
@@ -1257,14 +1297,12 @@ fn load_or_undo(l: &mut Loader, name: &str, importer: &str) -> Option<u32> {
     let before: Vec<(u32, u32)> = l.process.modules.iter().map(|m| (m.base, m.refs)).collect();
     let (mapped, raised) = (l.mapped.len(), l.raised.len());
     let (tls_used, dll_tls) = (l.process.tls_used, l.process.dll_tls.len());
-    let imported = l.imported.len();
     let error = match load_module(l, name, 0, importer) {
         Ok(base) => return Some(base),
         Err(error) => error,
     };
     let bases: Vec<u32> = before.iter().map(|&(base, _)| base).collect();
     roll_back(l.bus, l.memory, l.process, &bases, &[]);
-    restore_imported(l.process, &l.imported.split_off(imported));
     for m in l.process.modules.iter_mut() {
         if let Some(&(_, refs)) = before.iter().find(|&&(base, _)| base == m.base) {
             m.refs = refs;
@@ -1733,9 +1771,8 @@ fn map_builtin_with_imports(
 /// out, since their entry points would have to run before the call that
 /// maps the DLL returns, and so is a built-in DLL that can't be mapped.
 /// `importing` has the DLLs whose imports are being mapped, as
-/// `Loader::importing` does. A DLL that only a data load attached counts
-/// as not there. Under Windows 95 and the first edition of Windows 98,
-/// none (#4102).
+/// `Loader::importing` does. Under Windows 95 and the first edition of
+/// Windows 98, none (#4102).
 fn map_system_imports(
     bus: &mut Bus,
     memory: &mut Memory,
@@ -1744,11 +1781,7 @@ fn map_system_imports(
     importing: &mut Vec<usize>,
 ) {
     let dll = stubs::DLLS[index];
-    // A DLL that only a data load attached gets its imports now.
-    let there = process
-        .modules
-        .iter()
-        .any(|m| m.base == dll.base && m.flags & NO_IMPORTS == 0);
+    let there = process.modules.iter().any(|m| m.base == dll.base);
     if there || !super::system_imports::applies(super::version::shown(&bus.win32)) {
         return;
     }
@@ -1761,9 +1794,6 @@ fn map_system_imports(
         map_builtin(bus, memory, process, dep);
     }
     importing.pop();
-    if let Some(m) = process.modules.iter_mut().find(|m| m.base == dll.base) {
-        m.flags &= !NO_IMPORTS;
-    }
 }
 
 /// `len` bytes at `lin` in `memory`, read through its page tables
@@ -1949,18 +1979,6 @@ pub(super) fn unmap(bus: &mut Bus, memory: &mut Memory, process: &mut Process, b
 
 /// Undo a LoadLibrary that failed: the modules it mapped (those not in
 /// `before`) go, and the counts it raised go down again.
-/// Put back the flags and imports of the built-in DLLs in `imported`
-/// (`Loader::imported`), for a load that failed: they are again DLLs
-/// that only a data load attached, which hold none of what it loaded.
-pub(super) fn restore_imported(process: &mut Process, imported: &[(u32, u32, usize)]) {
-    for &(base, flags, deps) in imported.iter().rev() {
-        if let Some(m) = process.modules.iter_mut().find(|m| m.base == base) {
-            m.flags = flags;
-            m.deps.truncate(deps);
-        }
-    }
-}
-
 pub(super) fn roll_back(
     bus: &mut Bus,
     memory: &mut Memory,
@@ -1974,13 +1992,8 @@ pub(super) fn roll_back(
         .map(|m| m.base)
         .filter(|b| !before.contains(b))
         .collect();
-    for &base in &new {
+    for base in new {
         unmap(bus, memory, process, base);
-    }
-    // A module that was there can have taken some of them as imports
-    // (`load_builtin`, after a data load).
-    for m in process.modules.iter_mut() {
-        m.deps.retain(|d| !new.contains(d));
     }
     for &base in raised {
         if let Some(m) = process.modules.iter_mut().find(|m| m.base == base) {
