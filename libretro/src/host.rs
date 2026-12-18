@@ -320,6 +320,8 @@ impl Host for Machine {
     fn apply(&mut self, new: &Settings) -> Result<Option<String>, String> {
         let new = content::frontend_settings(new.clone());
         let old = std::mem::replace(&mut self.settings, new.clone());
+        // The menu shows the options of the cards the machine has.
+        crate::options::machine_changed(&new, &self.options);
         if new.cycles != old.cycles {
             self.pacer.set_speed(new.cycles);
             self.cpu.set_tsc_speed(new.cycles);

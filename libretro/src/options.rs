@@ -32,11 +32,17 @@ struct Definition {
     values: Vec<(String, String)>,
 }
 
-const CATEGORIES: [(&str, &str, &str); 4] = [
+const CATEGORIES: [(&str, &str, &str); 5] = [
     ("system", "System", "The processor, memory and DOS."),
     ("video", "Video", "The display adapter and the picture."),
     ("audio", "Audio", "The sound cards."),
     ("input", "Input", "The keyboard, mouse and joysticks."),
+    (
+        "advanced",
+        "Advanced",
+        "What few games need: the sound cards' ports, IRQs and DMA channels, the ToadForce's \
+         memory, gamma and identity, and the built-in Windows' color depth.",
+    ),
 ];
 
 /// The prefix of the options' keys, as the frontend keeps them.
@@ -202,7 +208,7 @@ fn definitions() -> Vec<Definition> {
             desc: "ToadForce memory",
             info: "The megabytes of video memory the ToadForce has (Display adapter set to \
                    ToadForce). Changes when no program runs.",
-            category: "video",
+            category: "advanced",
             target: config("emulator", "toadforce_memory"),
             values: configured(&[("32", "32 MB"), ("64", "64 MB"), ("128", "128 MB")]),
         },
@@ -211,7 +217,7 @@ fn definitions() -> Vec<Definition> {
             desc: "ToadForce gamma",
             info: "A gamma the ToadForce's 16- and 32-bit pictures are shown with, after the \
                    game's own. Off shows the game's own.",
-            category: "video",
+            category: "advanced",
             target: config("emulator", "toadforce_gamma"),
             values: toadforce_gammas,
         },
@@ -222,7 +228,7 @@ fn definitions() -> Vec<Definition> {
                    they don't know a slow renderer or none, so by default it says it is a \
                    GeForce4 MX 440; its features stay the ToadForce's. Changes when no \
                    program runs.",
-            category: "video",
+            category: "advanced",
             target: config("emulator", "toadforce_identity"),
             values: toadforce_identities,
         },
@@ -360,7 +366,7 @@ fn definitions() -> Vec<Definition> {
             info: "The depth of the built-in Windows' desktop; auto is the display adapter's own, \
                    True Color on most. A game that needs 256 colors needs 8-bit. Takes effect for \
                    the next Windows program that starts when none runs.",
-            category: "system",
+            category: "advanced",
             target: config("emulator", "win32_depth"),
             values: configured(&[
                 ("auto", "Auto (the display adapter's)"),
@@ -400,7 +406,7 @@ fn definitions() -> Vec<Definition> {
             desc: "Sound Blaster port",
             info: "The Sound Blaster's I/O port, as its BLASTER variable gives it to programs. \
                    Changes when no program runs.",
-            category: "audio",
+            category: "advanced",
             target: config("sound", "sbbase"),
             values: sb_bases,
         },
@@ -408,7 +414,7 @@ fn definitions() -> Vec<Definition> {
             key: "sbirq",
             desc: "Sound Blaster IRQ",
             info: "The Sound Blaster's interrupt. Changes when no program runs.",
-            category: "audio",
+            category: "advanced",
             target: config("sound", "irq"),
             values: configured(&[
                 ("2", "2"),
@@ -426,7 +432,7 @@ fn definitions() -> Vec<Definition> {
             key: "sbdma",
             desc: "Sound Blaster DMA",
             info: "The Sound Blaster's 8-bit DMA channel. Changes when no program runs.",
-            category: "audio",
+            category: "advanced",
             target: config("sound", "dma"),
             values: configured(&[("0", "0"), ("1", "1"), ("3", "3")]),
         },
@@ -435,7 +441,7 @@ fn definitions() -> Vec<Definition> {
             desc: "Sound Blaster high DMA",
             info: "The 16-bit DMA channel of the Sound Blaster 16 and AWE32. Changes when no \
                    program runs.",
-            category: "audio",
+            category: "advanced",
             target: config("sound", "hdma"),
             values: configured(&[("5", "5"), ("6", "6"), ("7", "7")]),
         },
@@ -465,7 +471,7 @@ fn definitions() -> Vec<Definition> {
             desc: "Gravis Ultrasound port",
             info: "The Ultrasound's I/O port, as its ULTRASND variable gives it to programs. \
                    Changes when no program runs.",
-            category: "audio",
+            category: "advanced",
             target: config("sound", "gusbase"),
             values: configured(&[
                 ("210", "210h"),
@@ -479,7 +485,7 @@ fn definitions() -> Vec<Definition> {
             key: "gusirq",
             desc: "Gravis Ultrasound IRQ",
             info: "The Ultrasound's interrupt. Changes when no program runs.",
-            category: "audio",
+            category: "advanced",
             target: config("sound", "gusirq"),
             values: configured(&[
                 ("2", "2"),
@@ -495,7 +501,7 @@ fn definitions() -> Vec<Definition> {
             key: "gusdma",
             desc: "Gravis Ultrasound DMA",
             info: "The Ultrasound's DMA channel. Changes when no program runs.",
-            category: "audio",
+            category: "advanced",
             target: config("sound", "gusdma"),
             values: configured(&[("1", "1"), ("3", "3"), ("5", "5"), ("6", "6"), ("7", "7")]),
         },
@@ -746,12 +752,199 @@ pub fn declare(env: retro_environment_t) {
                     definitions: declared.definitions.as_ptr(),
                 };
                 if env(RETRO_ENVIRONMENT_SET_CORE_OPTIONS_V2, &options as *const _ as *mut c_void) {
+                    declare_display(env);
                     return;
                 }
             }
             env(RETRO_ENVIRONMENT_SET_VARIABLES, declared.variables.as_ptr() as *mut c_void);
         }
     });
+}
+
+/// The cards and parts of the machine that have options of their own,
+/// which the menu shows only while they are there.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Cards {
+    toadforce: bool,
+    verite: bool,
+    /// A Voodoo3 or Banshee as the display adapter, and the add-on card.
+    voodoo_adapter: bool,
+    voodoo_add_on: bool,
+    /// A Sound Blaster or Game Blaster at a port; one with an IRQ and DMA;
+    /// one with a 16-bit DMA channel.
+    sb_port: bool,
+    sb_irq: bool,
+    sb_high_dma: bool,
+    gus: bool,
+    win32: bool,
+}
+
+impl Cards {
+    /// With every card, which shows every option.
+    const ALL: Cards = Cards {
+        toadforce: true,
+        verite: true,
+        voodoo_adapter: true,
+        voodoo_add_on: true,
+        sb_port: true,
+        sb_irq: true,
+        sb_high_dma: true,
+        gus: true,
+        win32: true,
+    };
+
+    /// Those the machine's settings have.
+    pub fn of(s: &rust_dos::config::Settings) -> Cards {
+        let sound = &s.sound;
+        Cards {
+            toadforce: s.machine.is_toadforce(),
+            verite: s.machine.is_verite(),
+            voodoo_adapter: s.machine.voodoo_board().is_some(),
+            voodoo_add_on: s.voodoo.enabled,
+            sb_port: sound.sb_installed || sound.game_blaster,
+            sb_irq: sound.sb_installed,
+            sb_high_dma: sound.sb_installed && sound.sb.model.is_sb16(),
+            gus: sound.gus.enabled,
+            win32: s.win32 != rust_dos::config::Win32Mode::Off,
+        }
+    }
+
+    /// With the options set to other than `default` over these: they
+    /// are what the machine gets once the frontend's menu closes.
+    fn with_options(mut self, values: &Values) -> Cards {
+        let set = |key| values.get(key).filter(|v| *v != "default");
+        if let Some(machine) = set("machine") {
+            self.toadforce = machine == "svga_toadforce";
+            self.verite = machine == "svga_verite";
+            self.voodoo_adapter = matches!(machine, "svga_voodoo3" | "svga_banshee");
+        }
+        if let Some(on) = set("voodoo") {
+            self.voodoo_add_on = on == "true";
+        }
+        if let Some(model) = set("sbtype") {
+            self.sb_port = model != "none";
+            self.sb_irq = !matches!(model, "none" | "gb");
+            self.sb_high_dma = matches!(model, "sb16" | "awe32");
+        }
+        if let Some(on) = set("gus") {
+            self.gus = on == "true";
+        }
+        if let Some(mode) = set("win32") {
+            self.win32 = mode != "false";
+        }
+        self
+    }
+
+    /// Whether the option `key` (without the prefix) is for something
+    /// these have; the options of no card in particular always are.
+    fn show(self, key: &str) -> bool {
+        match key {
+            "verite_risc" => self.verite,
+            "toadforce_memory" | "toadforce_gamma" | "toadforce_identity" => self.toadforce,
+            "voodoo_scale" | "voodoo_msaa" | "voodoo_dither" => {
+                self.voodoo_adapter || self.voodoo_add_on
+            }
+            "sbbase" => self.sb_port,
+            "sbirq" | "sbdma" => self.sb_irq,
+            "sbhdma" => self.sb_high_dma,
+            "gusbase" | "gusirq" | "gusdma" => self.gus,
+            "win32_version" | "win32_locale" | "win32_desktop" | "win32_depth" => self.win32,
+            _ => true,
+        }
+    }
+}
+
+/// The frontend's environment callback, for the display callback, and the
+/// cards of the machine as its settings last were, with the options those
+/// settings were made with; None before it starts.
+static ENV: std::sync::Mutex<Option<retro_environment_t>> = std::sync::Mutex::new(None);
+static MACHINE: std::sync::Mutex<Option<(Cards, Values)>> = std::sync::Mutex::new(None);
+/// Each card's option as the menu was last told to show it.
+static SHOWN: std::sync::Mutex<BTreeMap<&'static str, bool>> =
+    std::sync::Mutex::new(BTreeMap::new());
+
+/// The machine's settings changed: what the menu shows follows them.
+/// `options` are the options they were made with.
+pub fn machine_changed(settings: &rust_dos::config::Settings, options: &Values) {
+    let machine = (Cards::of(settings), options.clone());
+    *MACHINE.lock().unwrap_or_else(|e| e.into_inner()) = Some(machine);
+    // Told now, as the frontend may call back only when an option
+    // changes, not when its menu opens.
+    if !SHOWN.lock().unwrap_or_else(|e| e.into_inner()).is_empty() {
+        update_display();
+    }
+}
+
+/// The cards whose options the menu shows: the machine's, under the
+/// options changed since its settings were made, which it gets once the
+/// frontend's menu closes. An option the settings were made with stays
+/// under what is over it, the content's configuration, a game's profile
+/// or a saved state, which the settings have already. Before the machine
+/// starts, every card under the options.
+fn shown_cards(machine: Option<&(Cards, Values)>, values: &Values) -> Cards {
+    let Some((cards, made_with)) = machine else {
+        return Cards::ALL.with_options(values);
+    };
+    let mut changed = Values::default();
+    for (key, value) in &values.0 {
+        if made_with.get(key) != Some(value.as_str()) {
+            changed.set(key, value);
+        }
+    }
+    cards.with_options(&changed)
+}
+
+/// Tell the frontend which options to show: each card's options only
+/// with that card (`Cards::show`). True if any of them changed.
+fn update_display() -> bool {
+    let Some(env) = *ENV.lock().unwrap_or_else(|e| e.into_inner()) else { return false };
+    let machine = MACHINE.lock().unwrap_or_else(|e| e.into_inner()).clone();
+    let cards = shown_cards(machine.as_ref(), &read(env));
+    let mut shown = SHOWN.lock().unwrap_or_else(|e| e.into_inner());
+    let mut changed = false;
+    for def in definitions() {
+        let visible = cards.show(def.key);
+        if shown.get(def.key) == Some(&visible) {
+            continue;
+        }
+        shown.insert(def.key, visible);
+        changed = true;
+        let key = CString::new(format!("{}{}", PREFIX, def.key)).unwrap();
+        let display = retro_core_option_display { key: key.as_ptr(), visible };
+        // SAFETY: SET_CORE_OPTIONS_DISPLAY takes a retro_core_option_display,
+        // which the frontend reads during the call.
+        unsafe {
+            env(RETRO_ENVIRONMENT_SET_CORE_OPTIONS_DISPLAY, &display as *const _ as *mut c_void);
+        }
+    }
+    changed
+}
+
+unsafe extern "C" fn update_display_callback() -> bool {
+    update_display()
+}
+
+/// Hand the frontend the display callback, and show the options as the
+/// cards are now.
+fn declare_display(env: retro_environment_t) {
+    *ENV.lock().unwrap_or_else(|e| e.into_inner()) = Some(env);
+    let callback =
+        retro_core_options_update_display_callback { callback: Some(update_display_callback) };
+    // SAFETY: the call takes a retro_core_options_update_display_callback,
+    // which the frontend copies.
+    let taken = unsafe {
+        env(
+            RETRO_ENVIRONMENT_SET_CORE_OPTIONS_UPDATE_DISPLAY_CALLBACK,
+            &callback as *const _ as *mut c_void,
+        )
+    };
+    // A frontend that never calls back would keep the options hidden as
+    // they are now: it shows them all.
+    if !taken {
+        return;
+    }
+    SHOWN.lock().unwrap_or_else(|e| e.into_inner()).clear();
+    update_display();
 }
 
 /// The options' values as the frontend has them now.
@@ -815,6 +1008,101 @@ mod tests {
         assert!(locales.contains(&("ru-RU".to_string(), "ru-RU Russian".to_string())));
         assert!(def("sbbase").values.contains(&("220".to_string(), "220h".to_string())));
         assert!(def("toadforce_gamma").values.contains(&("1.5".to_string(), "1.5".to_string())));
+    }
+
+    /// The menu shows a card's options only with that card: as the
+    /// machine has it where its option is `default`, else as the option
+    /// says. The options of no card in particular always show.
+    #[test]
+    fn a_cards_options_show_only_with_that_card() {
+        use rust_dos::config::{Settings, Win32Mode};
+        use rust_dos::video::adapter::Adapter;
+        let none = Values::default();
+        // The default machine: SVGA, an SB16 and an Ultrasound, the
+        // built-in Windows on demand, no 3D card.
+        let plain = Cards::of(&Settings::default());
+        for key in ["sbbase", "sbirq", "sbhdma", "gusirq", "win32_locale", "cycles", "machine"] {
+            assert!(plain.with_options(&none).show(key), "{key}");
+        }
+        for key in ["toadforce_memory", "toadforce_identity", "verite_risc", "voodoo_scale"] {
+            assert!(!plain.with_options(&none).show(key), "{key}");
+        }
+
+        let toadforce = Cards::of(&Settings { machine: Adapter::ToadForce, ..Settings::default() });
+        assert!(toadforce.with_options(&none).show("toadforce_gamma"));
+        // The option picks another card over rust-dos.conf's ToadForce.
+        let mut values = Values::default();
+        values.set("machine", "svga_verite");
+        assert!(!toadforce.with_options(&values).show("toadforce_gamma"));
+        assert!(toadforce.with_options(&values).show("verite_risc"));
+        values.set("machine", "default");
+        assert!(toadforce.with_options(&values).show("toadforce_gamma"));
+
+        // A Voodoo3 as the adapter or the add-on card has the 3dfx options.
+        values.set("machine", "svga_voodoo3");
+        assert!(plain.with_options(&values).show("voodoo_msaa"));
+        values.set("machine", "default");
+        values.set("voodoo", "true");
+        assert!(plain.with_options(&values).show("voodoo_msaa"));
+
+        // A Game Blaster has a port and no IRQ; an SB Pro no 16-bit DMA.
+        values.set("sbtype", "gb");
+        let cards = plain.with_options(&values);
+        assert!(cards.show("sbbase") && !cards.show("sbirq"));
+        values.set("sbtype", "sbpro2");
+        let cards = plain.with_options(&values);
+        assert!(cards.show("sbdma") && !cards.show("sbhdma"));
+        values.set("sbtype", "none");
+        assert!(!plain.with_options(&values).show("sbbase"));
+        values.set("gus", "false");
+        assert!(!plain.with_options(&values).show("gusbase"));
+
+        let off = Cards::of(&Settings { win32: Win32Mode::Off, ..Settings::default() });
+        assert!(!off.with_options(&none).show("win32_version"));
+        values.set("win32", "auto");
+        assert!(off.with_options(&values).show("win32_version"));
+
+        // Before the machine starts, everything shows.
+        for def in definitions() {
+            assert!(Cards::ALL.show(def.key), "{}", def.key);
+        }
+    }
+
+    /// An option that a layer over it overrides, such as the content's
+    /// own rust-dos.conf, leaves the machine's card shown; an option
+    /// changed since the settings were made goes over them.
+    #[test]
+    fn only_options_changed_since_go_over_the_machine_s_cards() {
+        use rust_dos::config::Settings;
+        use rust_dos::video::adapter::Adapter;
+        let toadforce = Cards::of(&Settings { machine: Adapter::ToadForce, ..Settings::default() });
+        let mut made_with = Values::default();
+        made_with.set("machine", "svga");
+        let machine = (toadforce, made_with.clone());
+        // The content's rust-dos.conf picked the ToadForce over the option.
+        assert!(shown_cards(Some(&machine), &made_with).show("toadforce_gamma"));
+        // The option changed in the menu picks the card the machine gets.
+        let mut values = made_with.clone();
+        values.set("machine", "svga_verite");
+        let cards = shown_cards(Some(&machine), &values);
+        assert!(!cards.show("toadforce_gamma") && cards.show("verite_risc"));
+        // Before the machine starts, every card under the options.
+        assert!(!shown_cards(None, &made_with).show("toadforce_gamma"));
+    }
+
+    /// The ports, IRQs and DMA channels, the ToadForce's details and the
+    /// Windows color depth are under Advanced.
+    #[test]
+    fn rare_options_are_under_advanced() {
+        let advanced: Vec<&str> = definitions()
+            .into_iter()
+            .filter(|d| d.category == "advanced")
+            .map(|d| d.key)
+            .collect();
+        for key in ["sbbase", "sbirq", "sbdma", "sbhdma", "gusbase", "toadforce_identity", "win32_depth"] {
+            assert!(advanced.contains(&key), "{key}: {advanced:?}");
+        }
+        assert!(!advanced.contains(&"machine"));
     }
 
     #[test]
