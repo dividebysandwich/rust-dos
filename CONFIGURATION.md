@@ -2330,6 +2330,10 @@ order.
   * 1254 (Turkish): `tr-TR`.
   * 1257 (Baltic): `et-EE` Estonian, `lt-LT` Lithuanian, `lv-LV`
     Latvian.
+  * 932 (Japanese): `ja-JP`.
+  * 936 (Simplified Chinese): `zh-CN` Chinese (PRC).
+  * 949 (Korean): `ko-KR`.
+  * 950 (Traditional Chinese): `zh-TW` Chinese (Taiwan).
 
   A program made for that language's Windows needs it to show its
   text: its ANSI bytes are read in the locale's code page, and the
@@ -2345,7 +2349,8 @@ order.
   keyboard types the US layout's characters under every locale. Like
   `win32_version`, a change takes effect for the next program that
   starts when none runs, and a saved state goes on under the locale it
-  was saved with.
+  was saved with. The settings window has it on its Emulator page, as
+  *Windows language*.
 * `win32_trace` picks which calls of the built-in Windows' functions
   get a `[W32]` line in the [log file](REFERENCE.md#log-file) (and `[W16]`
   for the 16-bit modules), with the caller's address, the arguments and
