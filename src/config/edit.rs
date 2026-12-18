@@ -595,6 +595,115 @@ pub fn save_autoexec(path: &Path, autoexec: &[String]) -> Result<(), String> {
     replace_file(path, &encoding.encode(&with_autoexec(&original, autoexec)))
 }
 
+/// The key of a `[gamepad]` line, in lower case: None for a comment, a
+/// blank line or a line without `=`, which `parse` skips or warns about.
+fn gamepad_key(line: &str) -> Option<String> {
+    let line = line.trim();
+    if line.starts_with(['#', ';']) {
+        return None;
+    }
+    let key = line.split_once('=')?.0.trim();
+    (!key.is_empty()).then(|| key.to_ascii_lowercase())
+}
+
+/// `original` with `entries` (keys in lower case, each once) as the lines
+/// of its `[gamepad]` sections, and everything else as it is. A key's line
+/// that `parse` reads last gets the new value after its `=`, and keeps
+/// what is before it; one already with that value isn't touched. The
+/// lines of keys not in `entries` go, and the new keys go after the last
+/// section's last line, or in a new section at the end. Comments, blank
+/// lines and lines that name no key stay.
+pub fn with_gamepad(original: &str, entries: &[(String, String)]) -> String {
+    // As `edit_text` keeps them, but for the rest of the file, which this
+    // leaves alone.
+    let (bom, text) = match original.strip_prefix('\u{FEFF}') {
+        Some(rest) => ("\u{FEFF}", rest),
+        None => ("", original),
+    };
+    let newline = if text.contains("\r\n") { "\r\n" } else { "\n" };
+    let final_newline = text.is_empty() || text.ends_with('\n');
+    let mut lines: Vec<String> = text.lines().map(str::to_string).collect();
+    replace_gamepad(&mut lines, entries);
+    let mut out = format!("{}{}", bom, lines.join(newline));
+    if final_newline && !lines.is_empty() {
+        out.push_str(newline);
+    }
+    out
+}
+
+/// `with_gamepad` on the file's lines.
+fn replace_gamepad(lines: &mut Vec<String>, entries: &[(String, String)]) {
+    let layout = classify(lines);
+    let keys: Vec<Option<String>> = lines
+        .iter()
+        .zip(&layout)
+        .map(|(line, (section, kind))| {
+            let other = *section == Section::Gamepad && *kind == Line::Other;
+            other.then(|| gamepad_key(line)).flatten()
+        })
+        .collect();
+    // The line of each key that `parse` reads last, which counts.
+    let last = |key: &str| keys.iter().rposition(|k| k.as_deref() == Some(key));
+    let mut out = Vec::with_capacity(lines.len());
+    for (i, line) in lines.iter().enumerate() {
+        let Some(key) = &keys[i] else {
+            out.push(line.clone());
+            continue;
+        };
+        let Some((_, value)) = entries.iter().find(|(k, _)| k == key) else { continue };
+        if last(key) != Some(i) {
+            // An earlier line of the key, which the last one overrides.
+            out.push(line.clone());
+            continue;
+        }
+        let (before, after) = line.split_once('=').unwrap_or((line, ""));
+        if after.trim() == value.trim() {
+            out.push(line.clone());
+        } else {
+            let gap = &after[..after.len() - after.trim_start().len()];
+            out.push(format!("{}={}{}", before, gap, value.trim()));
+        }
+    }
+    let new: Vec<String> = entries
+        .iter()
+        .filter(|(key, _)| last(key).is_none())
+        .map(|(key, value)| format!("{}={}", key, value.trim()))
+        .collect();
+    *lines = out;
+    if new.is_empty() {
+        return;
+    }
+    let layout = classify(lines);
+    match section_end(lines, &layout, Section::Gamepad) {
+        Some(end) => {
+            lines.splice(end..end, new);
+        }
+        None => {
+            if lines.last().is_some_and(|l| !l.trim().is_empty()) {
+                lines.push(String::new());
+            }
+            lines.push(format!("[{}]", Section::Gamepad.name()));
+            lines.extend(new);
+        }
+    }
+}
+
+/// Make `entries` the `[gamepad]` lines of the game profile at `path`
+/// (see `with_gamepad`), which has to be there.
+pub fn save_gamepad(path: &Path, entries: &[(String, String)]) -> Result<(), String> {
+    let bytes = crate::hostfs::read(path)
+        .map_err(|e| format!("cannot read {}: {}", path.display(), e))?;
+    let (original, encoding) = match String::from_utf8(bytes) {
+        Ok(text) => (text, Encoding::Utf8),
+        Err(e) => (crate::dosstr::decode_cp437(e.as_bytes()), Encoding::Cp437),
+    };
+    let text = with_gamepad(&original, entries);
+    if text == original {
+        return Ok(());
+    }
+    replace_file(path, &encoding.encode(&text))
+}
+
 /// How a configuration file is written: UTF-8, or code page 437, as
 /// DOSBox's often are (`dosstr::decode_cp437`).
 #[derive(Clone, Copy)]

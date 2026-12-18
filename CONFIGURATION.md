@@ -4087,8 +4087,21 @@ are the mouse's speed by the pad, by any means, and across, in percent;
 `mousewheelup` and `mousewheeldown` bind the mouse's wheel. While a game
 with a mapping plays, the first pad is its, not the game port's joystick
 (but for what it maps to `joy_` actions); in the libretro core, it is the
-first port played as **Gamepad as keyboard**. **P** on the Games page
-lists a game's mapping.
+first port played as **Gamepad as keyboard**.
+
+The settings window edits a mapping: **P** on the Games page, or
+**Emulator > Map the gamepad's buttons** for the game playing (with no
+game profile playing, it makes one first). Each input is a row, the face
+buttons named by where they are, then the action wheel's items. **Enter**
+on a row takes up to four keys pressed on the keyboard, ended by
+**Enter**; **L** lists every action to pick from, which a pad's **A** opens
+too, so a handheld with no keyboard can map a game; **W** types the words,
+**Del** clears a row, **R** goes back to what the profile has, and a
+button pressed on the pad finds its row. **F2** writes the section into
+the profile, changing only the `[gamepad]` lines that changed, and the
+game playing takes the new mapping at once. In the libretro core,
+RetroArch's own **Controls** menu remaps the pad's buttons to the
+RetroPad's first; the mapping then maps the RetroPad to the PC.
 
 ### Manuals and extras
 

@@ -73,6 +73,8 @@ impl ConfigUi {
             self.draw_game_dialog(&mut g, content.clone());
         } else if self.autoexec.is_some() {
             self.draw_autoexec(&mut g, content.clone());
+        } else if self.pad_editor.is_some() {
+            self.draw_pad_editor(&mut g, content.clone());
         } else if self.rooms.is_some() {
             self.draw_rooms(&mut g, content.clone());
         } else if self.scenes.is_some() {
@@ -683,6 +685,8 @@ impl ConfigUi {
             Some("new-game")
         } else if self.autoexec.is_some() {
             Some("autoexec")
+        } else if self.pad_editor.is_some() {
+            Some("pad-buttons")
         } else if self.rooms.is_some() {
             Some("rooms")
         } else if self.scenes.is_some() {
@@ -806,6 +810,8 @@ impl ConfigUi {
             vec![("Tab", "Next", Tab), ("Enter", "Create", Enter), ("Esc", "Cancel", Esc)]
         } else if self.autoexec.is_some() {
             vec![("F2", "Save", Save), ("Esc", "Cancel", Esc)]
+        } else if self.pad_editor.is_some() {
+            self.pad_editor_hints()
         } else if self.rooms.is_some() {
             self.room_hints()
         } else if self.scenes.is_some() {
@@ -903,6 +909,9 @@ impl ConfigUi {
                 {
                     vec![("Enter", "Open", Enter)]
                 }
+                Some(Input::Link) if self.item() == Some(Item::PadButtons) => {
+                    vec![("Enter", "Open", Enter)]
+                }
                 Some(Input::Link) => vec![("Enter", "Edit", Enter)],
                 None => Vec::new(),
             };
@@ -913,7 +922,11 @@ impl ConfigUi {
             hints
         };
         // A rebind takes F1 as the key to bind.
-        if self.help.is_none() && self.help_topic().is_some() && !self.capturing_hotkey() {
+        if self.help.is_none()
+            && self.help_topic().is_some()
+            && !self.capturing_hotkey()
+            && !self.capturing_pad_keys()
+        {
             hints.push(("F1", "Help", Help));
         }
         fit_hints(&mut hints, g.cols - 4);

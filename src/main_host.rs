@@ -932,10 +932,27 @@ impl Host for MainHost<'_, '_> {
         self.start_game(id, &text, &dir)
     }
 
-    fn game_pad(&self, id: &str) -> Vec<(String, String)> {
-        let Ok((text, dir)) = self.game_profile(id) else { return Vec::new() };
-        let lines = rust_dos::config::parse(&text, &dir, None).game_pad;
-        rust_dos::padmap::PadMapping::parse(&lines).0.map(|m| m.labels()).unwrap_or_default()
+    fn game_pad(&self, id: &str) -> Result<Vec<(String, String)>, String> {
+        let (text, dir) = self.game_profile(id)?;
+        Ok(rust_dos::config::parse(&text, &dir, None).game_pad)
+    }
+
+    fn save_game_pad(&mut self, id: &str, lines: &[(String, String)]) -> Result<PathBuf, String> {
+        let dir = games_dir(self.saved.file.as_deref()).ok_or("There is no games folder")?;
+        let path = dir.join(format!("{}.conf", id));
+        rust_dos::config::save_gamepad(&path, lines)?;
+        let saved = format!("[CONFIG] Saved the [gamepad] mapping to {}", path.display());
+        self.cpu.bus.log_string(&saved);
+        // The pad mapper takes the new mapping in the next frame, as it
+        // would a new game's.
+        if let Some(game) = self.game.as_mut().filter(|g| g.id == id) {
+            let (pad, warnings) = rust_dos::padmap::PadMapping::parse(lines);
+            for warning in warnings {
+                config_warning(self.cpu, &format!("games/{}.conf: {}", id, warning));
+            }
+            game.pad = pad;
+        }
+        Ok(path)
     }
 
     fn launch_choices(&self, id: &str) -> Option<games::LaunchChoices> {

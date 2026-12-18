@@ -213,7 +213,8 @@ impl Item {
             // On the Hotkeys page, which marks the keys changed itself.
             HotkeyProfile => return Vec::new(),
             VrCenter | VrMarkKeyboard | VoodooOverlay | PortableMode | AlmanacFetch
-            | AlmanacReport | Awe32Download | Sc55Download | Autoexec | Rooms | Phonebook => {
+            | AlmanacReport | Awe32Download | Sc55Download | Autoexec | PadButtons | Rooms
+            | Phonebook => {
                 return Vec::new();
             }
         };

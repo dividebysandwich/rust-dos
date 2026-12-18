@@ -283,6 +283,8 @@ pub(super) enum Item {
     /// its right stick is the mouse while it is keys.
     PadMode,
     PadMouse,
+    /// The game playing's gamepad mapping (pad_editor.rs).
+    PadButtons,
     /// The mixer's filters and effects.
     SpeakerFilter,
     SbFilter,
@@ -502,6 +504,7 @@ impl Item {
             Deadzone => "  Deadzone",
             PadMode => "Gamepad",
             PadMouse => "  Right stick as mouse",
+            PadButtons => "Map the gamepad's buttons...",
             SpeakerFilter => "PC speaker filter",
             SbFilter => "Sound Blaster filter",
             SbCoupling => "Sound Blaster coupling",
@@ -750,6 +753,7 @@ impl Item {
             AlmanacAuto | AlmanacFetch | AlmanacReport => Applies::Now,
             // Read as a game starts.
             KnownGoodNotice => Applies::Now,
+            PadButtons => Applies::Now,
             Memsize | Autoexec | Lan | LanHost | PortableMode | VersionCheck => Applies::NextStart,
             VrMode | VrQuality | VrAmbientOcclusion | VrMsaa | VrScene | VrControllers | VrSpatialAudio | VrScreenFit | VrScreenGlow
             | VrCenter | VrSceneScale | VrSeat(_) | VrSeatTurn | VrKeyboard | VrMarkKeyboard | VrResolution | VrRefresh => Applies::Now,
@@ -780,7 +784,7 @@ impl Item {
             Item::SoundFont | Item::Mt32Roms | Item::Awe32Rom | Item::Sc55Roms | Item::VrScene => Input::File,
             Item::VeriteRom => Input::File,
             Item::PortableMode | Item::AlmanacFetch | Item::AlmanacReport => Input::Link,
-            Item::Autoexec | Item::Rooms | Item::Phonebook | Item::Awe32Download | Item::Sc55Download | Item::VoodooOverlay | Item::VrCenter
+            Item::Autoexec | Item::PadButtons | Item::Rooms | Item::Phonebook | Item::Awe32Download | Item::Sc55Download | Item::VoodooOverlay | Item::VrCenter
             | Item::VrMarkKeyboard => {
                 Input::Link
             }
@@ -1137,7 +1141,7 @@ impl Item {
             TandySound => s.sound.tandy.describe().to_string(),
             Pit2GateAtStart => on_off(s.sound.pit2_gate_at_start),
             Cms => on_off(s.sound.cms),
-            Autoexec | Rooms | Phonebook => String::new(),
+            Autoexec | PadButtons | Rooms | Phonebook => String::new(),
             Ipx => match s.network.ipx {
                 crate::net::IpxMode::Auto => "auto (with LAN HOST or JOIN)",
                 crate::net::IpxMode::On => "on",

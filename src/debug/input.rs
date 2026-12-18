@@ -402,7 +402,8 @@ impl DebugHub {
         } else if key.scan == S_SCAN && ctrl && shift && !self.divert {
             self.sound_viz_key = true;
         } else if self.divert {
-            self.ui_input.extend(ui_key(key, ascii, self.remote_mods).map(UiInput::Key));
+            let window = ui_key(key, ascii, self.remote_mods);
+            self.ui_input.push(UiInput::Key { window, scan: key.scan, extended: key.extended });
         } else {
             keyboard::apply_key(&mut cpu.bus, key, ascii, true);
             if !self.remote_held.iter().any(|k| same_key(k, &key)) {

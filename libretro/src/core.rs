@@ -840,6 +840,16 @@ impl Core {
             self.toggle_manuals();
             return;
         }
+        if self.ui.capturing_pad_keys() {
+            // The gamepad mapping's editor takes the PC's keys a button
+            // presses as they are pressed, Enter and Esc ending it.
+            if e.down
+                && let Some((scan, extended)) = keys::pc_scan(e.keycode)
+            {
+                self.ui.pad_key_pressed(scan, extended);
+            }
+            return;
+        }
         if self.ui.is_open() {
             let character = char::from_u32(e.character).filter(|_| e.character != 0);
             if e.down
@@ -972,11 +982,14 @@ impl Core {
                 self.toggle_settings();
                 continue;
             }
+            // The gamepad mapping's editor, finding a button's row, has the
+            // first pad's presses: they move nothing else in the window.
+            let found = port == 0 && self.ui.pad_inputs(pad_snapshot(buttons, axes).inputs());
             if self.ui.is_open() {
                 // Select is half of the hold that opens the on-screen
                 // keyboard: the other buttons do nothing in the window
                 // while it is down.
-                if port == 0 && buttons & (1 << RETRO_DEVICE_ID_JOYPAD_SELECT) == 0 {
+                if port == 0 && !found && buttons & (1 << RETRO_DEVICE_ID_JOYPAD_SELECT) == 0 {
                     self.pad_ui(pressed);
                 }
                 if device == DEVICE_GAMEPORT {
@@ -1083,7 +1096,7 @@ impl Core {
         ];
         for (id, key) in map {
             if pressed & (1 << id) != 0 && self.ui.is_open() {
-                self.ui.key(key, &mut self.m);
+                self.ui.pad_key(key, &mut self.m);
             }
         }
     }

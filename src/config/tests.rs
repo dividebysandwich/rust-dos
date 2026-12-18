@@ -2533,3 +2533,64 @@ fn a_code_page_437_file_loads_and_keeps_its_encoding() {
     assert!(std::str::from_utf8(&bytes).is_err());
     assert!(bytes.windows(9).any(|w| w == b"ECHO \xC9\xCD\xBB\n"));
 }
+
+fn pad_lines(lines: &[(&str, &str)]) -> Vec<(String, String)> {
+    lines.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect()
+}
+
+#[test]
+fn saving_a_gamepad_mapping_keeps_the_other_lines() {
+    let text = "\
+[game]
+name=Keen
+# The pad, as the readme has it
+[gamepad]
+; jump
+X = space Jump
+start=enter Menu
+x=space Old
+padmousespeed=150
+
+[drives]
+c=keen
+";
+    // x changes on the line that counts, start goes, b comes after the
+    // section's last line; the rest is as it was.
+    let entries = pad_lines(&[
+        ("x", "leftctrl+f10 Jump"),
+        ("padmousespeed", "150"),
+        ("b", "leftalt Fire"),
+    ]);
+    let expected = "\
+[game]
+name=Keen
+# The pad, as the readme has it
+[gamepad]
+; jump
+X = space Jump
+x=leftctrl+f10 Jump
+padmousespeed=150
+b=leftalt Fire
+
+[drives]
+c=keen
+";
+    let saved = with_gamepad(text, &entries);
+    assert_eq!(saved, expected);
+    // What parse reads of it is what was saved.
+    let read = parse(&saved, Path::new("/games"), None).game_pad;
+    let x = read.iter().rev().find(|(k, _)| k == "x").map(|(_, v)| v.as_str());
+    assert_eq!(x, Some("leftctrl+f10 Jump"));
+    // A value that didn't change leaves its line as it is written.
+    let same = pad_lines(&[("x", "space Old"), ("start", "enter Menu"), ("padmousespeed", "150")]);
+    assert_eq!(with_gamepad(text, &same), text);
+    // Windows line ends stay, and a file without the section gets one.
+    let crlf = "[game]\r\nname=Keen\r\n";
+    assert_eq!(
+        with_gamepad(crlf, &pad_lines(&[("a", "space")])),
+        "[game]\r\nname=Keen\r\n\r\n[gamepad]\r\na=space\r\n"
+    );
+    // A key cleared goes from every line it is on.
+    let cleared = with_gamepad(text, &pad_lines(&[("padmousespeed", "150")]));
+    assert!(!cleared.lines().any(|l| l.to_ascii_lowercase().starts_with('x')), "{}", cleared);
+}
