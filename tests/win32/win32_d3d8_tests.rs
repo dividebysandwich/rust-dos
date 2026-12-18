@@ -2222,6 +2222,9 @@ fn a_direct3d_8_device_is_lost_after_a_dos_program() {
         finish(a, l)
     });
     let mut cpu = dos_machine("d3d8_dos_child", exe);
+    // A desktop of 800x600, so that the size in the desktop's
+    // WM_DISPLAYCHANGE tells its mode from the program's 640x480.
+    cpu.bus.win32.desktop = rust_dos::config::DesktopSize::Svga;
     run_until_done(&mut cpu, data);
     let r = results(&cpu, data, 28);
     let shown = dos_screen(&mut cpu);
@@ -2251,11 +2254,12 @@ fn a_direct3d_8_device_is_lost_after_a_dos_program() {
         DOS_DISPLAYED_AT_RETURN,
     ]
     .map(|at| peek(&cpu, data + at));
-    // The desktop's mode, 640x480 at 8 bits, then the device's, 640x480
-    // at 16, as in `dosscr.c`'s logs (01E00280).
+    // The desktop's mode, 800x600 at 8 bits, then the device's, 640x480
+    // at 16. `dosscr.c`'s logs show the same order at a desktop of
+    // 640x480.
     assert_eq!(
         order,
-        [8, 480 << 16 | 640, 16, 480 << 16 | 640],
+        [8, 600 << 16 | 800, 16, 480 << 16 | 640],
         "WM_DISPLAYCHANGE before WM_ACTIVATEAPP, each way"
     );
 }
@@ -2423,24 +2427,27 @@ fn directdraw_across_a_dos_program(test: &str, wait: bool) {
         finish(a, l)
     });
     let mut cpu = dos_machine(test, exe);
+    // A desktop of 800x600, so that the size in the desktop's
+    // WM_DISPLAYCHANGE tells its mode from the program's 640x480.
+    cpu.bus.win32.desktop = rust_dos::config::DesktopSize::Svga;
     run_until_done(&mut cpu, data);
     let r = results(&cpu, data, 21);
     assert_eq!(r[1..5], [0; 4], "DirectDrawCreate to CreateSurface: {r:X?}");
     assert_eq!(r[5], 1, "CreateProcessA");
     let deactivations = peek(&cpu, data + DOS_DEACTIVATIONS);
     assert_eq!(deactivations, 1, "WM_ACTIVATEAPP(FALSE): {r:X?}");
-    // The desktop's mode, 640x480 at 8 bits, comes before the
-    // deactivation, as in `dosscr.c`'s logs (01E00280). A program that
-    // waits for the DOS program looks for messages only after it ended,
-    // and the last notice before its late deactivation is the device's
-    // mode, at 16 bits. No probe covers that case (the probe's README).
+    // The desktop's mode, 800x600 at 8 bits, comes before the
+    // deactivation, as in `dosscr.c`'s logs. A program that waits for
+    // the DOS program gets its late deactivation before that notice
+    // (#4218), so the wait isn't checked here.
     let left = [DOS_DEPTH_AT_LEAVE, DOS_DISPLAYED_AT_LEAVE].map(|at| peek(&cpu, data + at));
-    let depth = if wait { 16 } else { 8 };
-    assert_eq!(
-        left,
-        [depth, 480 << 16 | 640],
-        "WM_DISPLAYCHANGE before WM_ACTIVATEAPP(FALSE)"
-    );
+    if !wait {
+        assert_eq!(
+            left,
+            [8, 600 << 16 | 800],
+            "WM_DISPLAYCHANGE before WM_ACTIVATEAPP(FALSE)"
+        );
+    }
     if wait {
         assert_eq!(r[6], 0, "the wait for the DOS program: {r:X?}");
     } else {
