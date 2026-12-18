@@ -1,0 +1,12 @@
+GetFileAttributesA(C:\WINDOWS\EXPLORER.EXE) = FFFFFFFF
+ShellExecuteExA("EXPLORER.EXE", "C:\WINDOWS\Start Menu\Programs\Accessories") = 0, error 2, hInstApp 2, hProcess 0
+  no process handle
+  folder windows: 0
+ShellExecuteExA("EXPLORER.EXE", "C:\NOSUCH") = 0, error 2, hInstApp 2, hProcess 0
+  no process handle
+  folder windows: 0
+CreateProcessA("EXPLORER.EXE C:\WINDOWS") = 0, error 2
+  folder windows: 0
+CreateProcessA("C:\WINDOWS\EXPLORER.EXE") = 0, error 2
+  folder windows: 0
+done

@@ -34,6 +34,7 @@ mod sans8;
 mod system16;
 mod truetype;
 mod ttf;
+mod unhinted;
 pub mod surface;
 
 pub use region::{Rect, Region};
@@ -623,6 +624,11 @@ pub fn init(cpu: &mut Cpu) {
             },
         }),
     ];
+    // GetObject of the dialog fallback font on Windows 98 SE.
+    // Output and clip precisions, then quality.
+    if let Some(Kind::Font { font }) = &mut stock[SYSTEM_FONT as usize] {
+        font.log[24..27].copy_from_slice(&[1, 2, 2]);
+    }
     stock[DEFAULT_PALETTE as usize] = Some(Kind::Palette {
         palette: Palette {
             entries: STATIC_COLORS
@@ -1693,7 +1699,7 @@ static APIS: &[Api] = &[
     ),
     stdcall("RemoveFontResourceA", 359, 1, font::remove_font_resource),
     stdcall("GetOutlineTextMetricsA", 285, 3, font::get_outline_text_metrics),
-    stdcall("GetKerningPairsA", 269, 3, nothing),
+    stdcall("GetKerningPairsA", 269, 3, font::get_kerning_pairs),
     stdcall("GetFontData", 259, 5, font::get_font_data),
     stdcall("GetGlyphOutlineA", 263, 7, font::get_glyph_outline),
     stdcall("TranslateCharsetInfo", 430, 3, font::translate_charset_info),
@@ -1806,6 +1812,17 @@ static APIS: &[Api] = &[
     stdcall("DeleteMetaFile", 175, 1, metafile::delete_meta_file),
     stdcall("PlayMetaFile", 340, 2, metafile::play_meta_file),
     stdcall("GetAspectRatioFilterEx", 222, 2, dc::get_aspect_ratio_filter_ex),
+    stdcall("GetFontLanguageInfo", 260, 1, font::get_font_language_info),
+    // Stubs on Windows 98 SE, which fail with ERROR_CALL_NOT_IMPLEMENTED
+    // for every font and range and leave the buffer as it was
+    // (fixtures/probe-get-char-abc-widths-float). Smart Steps 3rd Grade
+    // calls the A one on its title screen.
+    stdcall("GetCharABCWidthsFloatA", 230, 4, not_implemented),
+    stdcall("GetCharABCWidthsFloatW", 231, 4, not_implemented),
+    // A stub on Windows 98 SE, for every font
+    // (fixtures/probe-get-char-abc-widths-w). Disney's Magic Artist
+    // Studio calls it as it lays out text.
+    stdcall("GetCharABCWidthsW", 232, 4, not_implemented),
 ];
 
 crate::state_fields!(Pen {

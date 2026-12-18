@@ -170,6 +170,10 @@ pub(super) const LVS_NOSCROLL: u32 = 0x2000;
 pub(super) const LVS_NOCOLUMNHEADER: u32 = 0x4000;
 pub(super) const LVS_NOSORTHEADER: u32 = 0x8000;
 
+/// The icon view on Windows 98's desktop.
+pub(crate) const DESKTOP_STYLE: u32 =
+    LVS_SHAREIMAGELISTS | LVS_EDITLABELS | LVS_ALIGNLEFT | LVS_NOSCROLL;
+
 pub(super) const LV_VIEW_ICON: u32 = 0;
 pub(super) const LV_VIEW_DETAILS: u32 = 1;
 pub(super) const LV_VIEW_SMALLICON: u32 = 2;
@@ -213,8 +217,8 @@ const fn nc(n: i32) -> u32 {
     n as u32
 }
 pub(super) const NM_CLICK: u32 = nc(-2);
-pub(super) const NM_DBLCLK: u32 = nc(-3);
-pub(super) const NM_RETURN: u32 = nc(-4);
+pub(crate) const NM_DBLCLK: u32 = nc(-3);
+pub(crate) const NM_RETURN: u32 = nc(-4);
 pub(super) const NM_RCLICK: u32 = nc(-5);
 pub(super) const NM_RDBLCLK: u32 = nc(-6);
 pub(super) const NM_SETFOCUS: u32 = nc(-7);
@@ -385,7 +389,11 @@ pub struct ListView {
     pub click_pos: (i32, i32),
     /// What painting keeps between its steps.
     pub paint: paint::Painting,
+    /// New shortcuts in DDE order until the next shell refresh.
+    pub pending_links: crate::savestate::Since<LINKS_SAVED, Vec<Vec<u8>>>,
 }
+
+pub const LINKS_SAVED: u16 = 181;
 
 crate::state_fields!(ListView {
     notify,
@@ -442,7 +450,8 @@ crate::state_fields!(ListView {
     lbutton_down,
     lbutton_item,
     click_pos,
-    paint
+    paint,
+    pending_links
 });
 
 impl ListView {
@@ -1119,10 +1128,18 @@ fn nc_create(cpu: &mut Cpu, hwnd: u32, lp: u32) -> Option<()> {
         return None;
     }
     let (parent, style) = (w[3], w[10]);
+    init_system(cpu, hwnd, parent, style, 0);
+    Some(())
+}
+
+/// Initialize a list view created by USER or by an application. For
+/// USER's desktop view, the parent and the header already exist.
+pub(crate) fn init_system(cpu: &mut Cpu, hwnd: u32, parent: u32, style: u32, header: u32) {
     let mut lv = ListView {
         notify: parent,
         format: header::NFR_ANSI,
         style,
+        header,
         clr_bk: gfx::sys_color(cpu, gfx::COLOR_WINDOW),
         clr_text: gfx::CLR_DEFAULT,
         clr_text_bk: gfx::CLR_DEFAULT,
@@ -1143,7 +1160,98 @@ fn nc_create(cpu: &mut Cpu, hwnd: u32, lp: u32) -> Option<()> {
     lv.icon_spacing = layout::default_spacing(cpu, &lv);
     layout::save_text_metrics(cpu, hwnd, &mut lv);
     put(cpu, hwnd, lv);
-    Some(())
+}
+
+/// Explorer opens a populated group in name order. In an open
+/// group, new shortcuts follow the survivors in notification order,
+/// even if the directory reused earlier slots (order-win98se-86box).
+fn shell_order(previous: &[Item], added: &[Vec<u8>], items: &mut [Item]) {
+    items.sort_by_cached_key(|item| {
+        let title = item.text.as_deref().unwrap_or_default();
+        let rank = added
+            .iter()
+            .position(|new| new.eq_ignore_ascii_case(title))
+            .map(|n| n + previous.len())
+            .or_else(|| previous.iter().position(|old| old.text == item.text));
+        (rank.unwrap_or(usize::MAX), title.to_ascii_lowercase())
+    });
+}
+
+#[test]
+fn replacing_an_earlier_link_does_not_move_the_surviving_group_item() {
+    let item = |name: u8| Item {
+        text: Some(vec![name]),
+        ..Item::default()
+    };
+    let mut items = [item(b'A'), item(b'B'), item(b'C')];
+    shell_order(&[item(b'B')], &[vec![b'C'], vec![b'A']], &mut items);
+    assert_eq!(items.clone().map(|i| i.text.unwrap()[0]), *b"BCA");
+    // B was removed and added in the same request.
+    let old = items.clone();
+    shell_order(&old, &[vec![b'B']], &mut items);
+    assert_eq!(items.clone().map(|i| i.text.unwrap()[0]), *b"CAB");
+    shell_order(&[], &[], &mut items);
+    assert_eq!(items.map(|i| i.text.unwrap()[0]), *b"ABC");
+}
+
+/// Replace a shell view's items after the folder changed. No
+/// application owns these items or needs insert notifications.
+pub(crate) fn set_shell_items(cpu: &mut Cpu, hwnd: u32, images: u32, items: Vec<Item>) {
+    let Some(mut lv) = get(cpu, hwnd) else {
+        super::imagelist::destroy(cpu, images);
+        return;
+    };
+    let opening = lv.himl_normal == 0;
+    if !opening {
+        super::imagelist::destroy(cpu, lv.himl_normal);
+    }
+    lv.himl_normal = images;
+    lv.icon_size = layout::icon_size_of(cpu, images, false);
+    lv.icon_spacing = layout::default_spacing(cpu, &lv);
+    // Explorer keeps the selection and focus on the same shortcuts
+    // across DDE updates, even when removing an earlier entry shifts
+    // the indices. The titles are file names without their suffix.
+    let mut items = items;
+    shell_order(&lv.items, &lv.pending_links, &mut items);
+    let additions = lv.pending_links.len();
+    lv.pending_links.clear();
+    let index = |old: i32| {
+        lv.items
+            .get(old as usize)
+            .and_then(|it| items.iter().position(|new| new.text == it.text))
+            .map_or(-1, |i| i as i32)
+    };
+    // Opening a populated group focuses its first item without
+    // selecting it. With no existing focus, four additions in one
+    // refresh do the same, unlike three or separate additions
+    // (batch-win98se-86box.txt and focus-win98se-86box.txt).
+    let give_focus = opening || (lv.focused < 0 && additions >= 4);
+    let focused = if give_focus && !items.is_empty() {
+        0
+    } else {
+        index(lv.focused)
+    };
+    let mark = index(lv.mark);
+    let selected: Vec<i32> = lv.selected_items().into_iter().map(index).collect();
+    lv.items = items;
+    // The paint task can call SetScrollInfo and dispatch the
+    // resulting messages. Refresh its ranges even after first paint.
+    lv.no_item_metrics = true;
+    lv.focused = focused;
+    lv.hot = -1;
+    lv.mark = mark;
+    lv.selection.clear();
+    for i in selected {
+        if i >= 0 {
+            lv.select_range(i, i + 1);
+        }
+    }
+    let client = user32::user(cpu).screen_client(hwnd);
+    lv.list = Rect::sized(0, 0, client.width(), client.height());
+    layout::update_item_size(cpu, hwnd, &mut lv);
+    layout::arrange(cpu, hwnd, &mut lv, 0);
+    layout::invalidate_list(cpu, hwnd, &lv);
+    put(cpu, hwnd, lv);
 }
 
 /// WM_CREATE (LISTVIEW_Create): asks the parent for the format of the

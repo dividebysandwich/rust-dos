@@ -211,6 +211,7 @@ fn done(cpu: &mut Cpu, resume: (u32, u32), data: Vec<u32>) {
 /// entry points: each learns that the process starts, those a DLL
 /// imports from before it, then the program's entry point (in EAX) runs.
 pub(super) fn process_start(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
+    super::console::apply_startup_title(cpu);
     let entry = cpu.eax();
     let bases: Vec<u32> = process(cpu)
         .modules
@@ -262,7 +263,7 @@ pub(super) fn exit_process(cpu: &mut Cpu, code: u32) {
     let current = win32.processes[p].current;
     for t in 0..win32.processes[p].threads.len() {
         if Some(t) != current {
-            thread::end(win32, p, t, code);
+            thread::end(cpu, p, t, code);
         }
     }
     let bases: Vec<u32> = process(cpu).modules.iter().rev().map(|m| m.base).collect();
@@ -802,7 +803,8 @@ fn find(cpu: &Cpu, base: u32, kind: &Res, name: &Res, language: u16) -> Result<u
 
 /// Find the resource for FindResourceExA and FindResourceExW, which
 /// FindResourceA and FindResourceW call with the language 0: its HRSRC,
-/// or 0 with the error set.
+/// or 0, with the error set for a bad module or name and the last error
+/// left as it was when the module hasn't got the resource.
 fn find_for(
     cpu: &mut Cpu,
     module: u32,
@@ -818,10 +820,23 @@ fn find_for(
         },
         (Err(error), _) | (_, Err(error)) => Err(error),
     };
+    // Windows 98 SE's FindResourceA leaves the last error as it was when
+    // the module has no such type or name (fixtures/probe-reginstall),
+    // where Windows NT sets these errors. A module without resources and
+    // a language FindResourceExA asks for that the resource lacks end in
+    // the same lookup, so they leave it too; the probe didn't try them.
+    let not_found = [
+        ERROR_RESOURCE_DATA_NOT_FOUND,
+        ERROR_RESOURCE_TYPE_NOT_FOUND,
+        ERROR_RESOURCE_NAME_NOT_FOUND,
+        ERROR_RESOURCE_LANG_NOT_FOUND,
+    ];
     match found {
         Ok(found) => Some(found),
         Err(error) => {
-            set_error(cpu, error);
+            if !not_found.contains(&error) {
+                set_error(cpu, error);
+            }
             Some(0)
         }
     }
@@ -855,6 +870,19 @@ pub(super) fn named_resource_data(
     Some(name.and_then(|name| data_of(cpu, module, &kind, &name)))
 }
 
+/// The data of the resource whose type and name are the names `kind`
+/// and `name` in the module `module`: its address and size, or the error
+/// FindResourceA would set.
+pub(super) fn resource_named(
+    cpu: &mut Cpu,
+    module: u32,
+    kind: &str,
+    name: &str,
+) -> Result<(u32, u32), u32> {
+    let (kind, name) = (Res::Name(kind.to_string()), Res::Name(name.to_string()));
+    data_of(cpu, module, &kind, &name)
+}
+
 /// `named_resource_data` with `name` a Unicode string, or an id.
 pub(super) fn named_resource_data_w(
     cpu: &mut Cpu,
@@ -867,11 +895,47 @@ pub(super) fn named_resource_data_w(
     Some(name.and_then(|name| data_of(cpu, module, &kind, &name)))
 }
 
+/// The data of the message table (RT_MESSAGETABLE 1) of the module
+/// `module` (0: the program) in `language`, which FormatMessageA reads
+/// with FORMAT_MESSAGE_FROM_HMODULE: its address and size, or the error
+/// FindResourceExA would set. Windows 98 SE picks the table's language
+/// as FindResourceExA does, so a language the table doesn't have, its
+/// primary language alone included, finds none
+/// (`fixtures/probe-format-message-module`). The size stops at the end
+/// of the module's image, so a damaged data entry can't make the caller
+/// copy gigabytes.
+pub(super) fn message_table(cpu: &mut Cpu, module: u32, language: u16) -> Result<(u32, u32), u32> {
+    const RT_MESSAGETABLE: u16 = 11;
+    let kind = Res::Id(RT_MESSAGETABLE);
+    let (at, size) = data_in(cpu, module, &kind, &Res::Id(1), language)?;
+    let base = resource_module(cpu, module).ok_or(ERROR_INVALID_HANDLE)?;
+    let image = process(cpu)
+        .modules
+        .iter()
+        .find(|m| m.base == base)
+        .map_or(0, |m| m.size);
+    let room = (u64::from(base) + u64::from(image)).saturating_sub(u64::from(at));
+    Ok((at, size.min(u32::try_from(room).unwrap_or(u32::MAX))))
+}
+
 fn data_of(cpu: &mut Cpu, module: u32, kind: &Res, name: &Res) -> Result<(u32, u32), u32> {
+    data_in(cpu, module, kind, name, 0)
+}
+
+/// The data of the resource `name` of type `kind` in the module `module`
+/// (0: the program), in the language FindResourceExA picks for
+/// `language`: its address and size, paged in, or the error.
+fn data_in(
+    cpu: &mut Cpu,
+    module: u32,
+    kind: &Res,
+    name: &Res,
+    language: u16,
+) -> Result<(u32, u32), u32> {
     let Some(base) = resource_module(cpu, module) else {
         return Err(ERROR_INVALID_HANDLE);
     };
-    let (at, size) = find(cpu, base, kind, name, 0).and_then(|entry| {
+    let (at, size) = find(cpu, base, kind, name, language).and_then(|entry| {
         data_entry(cpu, entry)
             .map(|(rva, size)| (base.wrapping_add(rva), size))
             .ok_or(ERROR_RESOURCE_DATA_NOT_FOUND)

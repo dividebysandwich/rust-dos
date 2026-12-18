@@ -202,7 +202,7 @@ impl Sink {
             PrinterOutput::Pdf | PrinterOutput::Printer => {
                 if self.pdf.is_none() {
                     let path = if self.settings.output == PrinterOutput::Printer {
-                        let dir = std::env::temp_dir().join("rust-dos-print");
+                        let dir = crate::hostdirs::temp_dir().join("rust-dos-print");
                         crate::capture::capture_path(&dir, "print", "pdf")?
                     } else {
                         crate::capture::capture_path(&self.settings.docpath, "print", "pdf")?

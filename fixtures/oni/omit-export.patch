@@ -1,0 +1,6 @@
+diff --git a/src/win32/kernel32.rs b/src/win32/kernel32.rs
+index d41d14ae2..bb76e8e52 100644
+--- a/src/win32/kernel32.rs
++++ b/src/win32/kernel32.rs
+@@ -1058 +1057,0 @@ static APIS: &[Api] = &[
+-    stdcall("CreatePipe", 197, 4, pipe::create),

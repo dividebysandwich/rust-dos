@@ -1,0 +1,83 @@
+main fg=main active=main focus=main
+second thread fg=main active=none focus=none
+unowned window created visible
+own fg=own active=own focus=own
+after fg=main active=none focus=none
+owned window created visible
+own fg=own active=own focus=own
+after fg=main active=none focus=none
+unowned window created visible
+own fg=own active=own focus=own
+after fg=main active=none focus=none
+owned window SetActiveWindow
+own fg=own active=own focus=own
+after fg=main active=none focus=none
+unowned window created visible
+own fg=own active=own focus=own
+after fg=main active=none focus=none
+key to an unowned window
+own fg=own active=own focus=own
+own took shift
+after fg=main active=none focus=none
+unowned window created visible
+own fg=own active=own focus=own
+after fg=main active=none focus=none
+plain
+before fg=main active=none focus=none
+box shown fg=box active=box focus=other
+result=ok
+after fg=main active=none focus=none
+unowned window created visible
+own fg=main active=own focus=own
+after fg=main active=none focus=none
+SetForegroundWindow
+before fg=main active=none focus=none
+SetForegroundWindow yes fg=main active=none focus=none
+box shown fg=box active=box focus=other
+result=ok
+after fg=main active=none focus=none
+after child
+child ended fg=main active=none focus=none
+box shown fg=box active=box focus=other
+result=ok
+after fg=main active=none focus=none
+after child, SetForegroundWindow
+child ended fg=main active=none focus=none
+SetForegroundWindow yes fg=main active=none focus=none
+box shown fg=box active=box focus=other
+result=ok
+after fg=main active=none focus=none
+no owner
+before fg=main active=none focus=none
+box shown fg=main active=box focus=other
+main window took enter
+no enter fg=main active=box focus=other
+result=cancel
+after fg=main active=none focus=none
+unowned window created visible
+own fg=main active=own focus=own
+after fg=main active=none focus=none
+unowned window SetActiveWindow
+own fg=main active=own focus=own
+after fg=main active=none focus=none
+unowned window ShowWindow
+own fg=main active=own focus=own
+after fg=main active=none focus=none
+owned window created visible
+own fg=own active=own focus=own
+after fg=main active=none focus=none
+owned window SetActiveWindow
+own fg=own active=own focus=own
+after fg=main active=none focus=none
+owned window ShowWindow
+own fg=own active=own focus=own
+after fg=main active=none focus=none
+other program in front
+before fg=child active=none focus=none
+box shown fg=child active=box focus=other
+child took enter
+no enter fg=child active=box focus=other
+result=cancel
+after fg=child active=none focus=none
+child closed fg=main active=none focus=none
+done

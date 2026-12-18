@@ -16,7 +16,7 @@ of them:
 | Setting | Section | What it changes |
 |---|---|---|
 | `scale`, `fullscreen` | `[emulator]` | The window's size, or fullscreen ([the window and the picture](#the-window-and-the-picture)) |
-| `aspect`, `filter`, `shader` | `[emulator]` | How the picture is scaled up: its shape, how sharp its pixels are, and a CRT look ([the window and the picture](#the-window-and-the-picture), [CRT shaders](#crt-shaders)) |
+| `aspect`, `filter`, `upscaler`, `shader` | `[emulator]` | How the picture is scaled up: its shape, how sharp its pixels are, smoothed pixel art, and a CRT look ([the window and the picture](#the-window-and-the-picture), [pixel art upscalers](#pixel-art-upscalers), [CRT shaders](#crt-shaders)) |
 | `cycles` | `[emulator]` | The emulated CPU's speed: `auto` (the default), `max` or a number ([processor and speed](#processor-and-speed)) |
 | `cpu`, `memsize` | `[emulator]` | The processor and the memory. Windows games want `cpu=pentium_ii` ([processor and speed](#processor-and-speed), [memory](#memory)) |
 | `machine` | `[emulator]` | The video card the game finds ([choosing a video card](#choosing-a-video-card)) |
@@ -35,7 +35,8 @@ of them:
 * The picture: [video and rendering](#video-and-rendering), which explains
   the video card the game sees, what draws its picture on your computer and
   how the window shows it; [video cards](#video-cards), each card in detail;
-  the [frame rate cap](#frame-rate-cap) and [CRT shaders](#crt-shaders).
+  the [frame rate cap](#frame-rate-cap), [pixel art
+  upscalers](#pixel-art-upscalers) and [CRT shaders](#crt-shaders).
 * [Settings reference](#settings-reference): every setting in
   [`[emulator]`](#emulator), [`[sound]`](#sound), [`[mixer]`](#mixer),
   [`[joystick]`](#joystick), [`[network]`](#network), [`[serial]`](#serial),
@@ -68,10 +69,9 @@ finds, and never merges files:
    rust-dos exits with an error.
 2. `rust-dos.conf` in the current working directory.
 3. `rust-dos.conf` in the directory holding the rust-dos executable. Put one
-   there to make a portable install that leaves the user profile alone: its
-   configuration directory is then the executable's, which gets the log,
-   the shell history, the downloaded ROMs and the other files below that
-   go to the configuration directory.
+   there to keep the log, shell history and downloaded ROMs beside the
+   executable. For a shared library across configurations, see
+   [Portable mode](#portable-mode).
 4. `rust-dos.conf` in the per-user configuration directory:
 
    | Platform | Directory |
@@ -102,16 +102,85 @@ D:
 
 Mistakes in the file are printed as warnings; the emulator still starts.
 
+## Portable mode
+
+In **Ctrl+F12 > Emulator > Portable mode**, choose **On** and restart.
+The choice saves immediately in `portable.ini` beside the executable.
+The UI sets `data_dir=portable-data` for a new setup. If a
+`rust-dos.conf` already sits beside the executable, the UI keeps that
+layout. **Off** renames the marker to `portable.ini.disabled` so turning
+it back on restores custom paths. No files are migrated. Normal startup
+still looks beside the executable for `rust-dos.conf`.
+
+You can also put an empty `portable.ini` beside the executable before
+first use, or pass `--portable` for one run. Rust-DOS reads or creates
+`rust-dos.conf` in its data folder, by default beside the executable.
+It skips the working directory and the per-user configuration. A
+launcher can still pass `-c FILE` to select a machine configuration.
+F2 saves changes to that file. The library stays in the data folder.
+
+The Games page, `--game` and `--import` share `games`, `saves` and
+`installed` across those launches. The latter holds Windows install
+records and shortcut icons. States, logs, history, downloaded resources,
+the default run lock, captures and temporary overlays also use the data
+folder. Use a writable folder. A failed write never selects AppData as
+a fallback. Explicit destinations and writable guest drives still go
+where you point them. Keep those inside the collection too. Without a
+drive C: setting, the guest can write to the current working directory.
+The operating system and graphics drivers can keep their own caches.
+
+To choose a different layout, these optional paths in `portable.ini`
+are relative to the executable. Both default to `.`.
+
+```ini
+[portable]
+data_dir=../data
+collection_root=../..
+```
+
+`collection_root` gives installed programs and icons stable names based
+on the path of their C: folder from that root. Keep the same layout when
+you move it. Generated profiles and install records name drives, other
+discs, overlays and manuals relative to the file containing them. On a
+different volume a relative path is impossible. Rust-DOS warns and keeps
+the absolute path. In portable mode relative `capture_dir`, `win32_dlls`
+and `verite_rom` paths also start at the configuration file's folder.
+
+When a separate launcher configuration is active during a Windows
+install, its record and shortcut profile can refer back to that file
+with `launcher=` in `[game]`. The profile reads the launcher's machine
+settings before applying its own. It uses its own drives and commands
+so starting the shortcut does not repeat the installation.
+
+Move the whole tree together. Existing files are not moved automatically.
+Check older absolute paths and host paths in scripts yourself. DOS paths
+in commands such as `C:\GAME.EXE` stay as written.
+
 ## Settings window
 
 Press **Ctrl+F12**, type `DOSCONFIG` at the DOS prompt, hold the right
 mouse button still for 1.5 seconds (`mouse_menu_hold`), or hold a
 gamepad's Select and Start together for a second (`pad_menu_hold`) to
 open the settings window over the running program. The program pauses
-while it is open, except on the Mixer page, where it plays on so you
-hear the volumes as you set them, and the Stats page, which shows it
-running; with `pause_in_settings` off, or in a LAN room, it never
-pauses. Ctrl+F12, Esc or the pad's hold again closes it.
+while it is open, on every page. On the Mixer page, the last seconds of
+each sound source play over again meanwhile, at the volumes you set, so
+you hear them change. Space on the Mixer and Stats pages (a gamepad's
+Start, or the RetroPad's Y in RetroArch) runs the program behind the
+page, to hear it or measure it, and pauses it again; a line at the
+bottom of the window says while it runs. With
+`pause_in_settings=not_mixer_stats` those two pages run it from the
+start, and with `false`, or in a LAN room, it never pauses. Ctrl+F12, Esc or the
+pad's hold again closes it.
+
+Tab and Shift+Tab go to the next page and the one before, as do
+Ctrl+Right and Ctrl+Left, and Ctrl+Page Down and Ctrl+Page Up; a click
+on a page's name goes to it. Up and Down select a setting, Left and
+Right change it, Enter lists its values or types one, F1 shows the help
+on it, and F2 saves the settings to the configuration file. With Num
+Lock off, the keypad's keys work as the keys printed under its digits:
+0 is Ins, the point Del, 8, 2, 4 and 6 the arrows, 7 Home, 1 End, 9
+Page Up and 3 Page Down. With Num Lock on, they type digits, as a
+Mac's keypad, which has no Num Lock, always does.
 
 With the gamepad, the D-pad or the left stick moves through the window,
 L and R change the page, and L2 and R2 scroll a page. The face buttons
@@ -120,6 +189,17 @@ on a Nintendo-style pad, B on an Xbox one), the bottom one goes back or
 closes, the left one shows the help on what is selected, and the top
 one saves (F2). The [on-screen keyboard](#on-screen-keyboard) types
 into the window's text fields.
+
+The settings few games need are at the end of a page, under
+**More settings**: the sound cards' and the network card's ports, IRQs
+and DMA channels, the AWE32's RAM, the 3D cards' identity, memory,
+gamma and anisotropic filtering, the Vérité's details, the floppy
+controller, the IDE hard disks, Timer 2's gate, the VFX1's port and 3D
+BIOS, the built-in Windows' color depth and setup list, the IPX and
+Ethernet details, and the serial ports' IRQs and chip. Enter, Right or
+a click shows them under that row, and Enter or Left folds them again.
+The row counts them and says how many differ from the defaults. Each
+page keeps them shown or folded until Rust-DOS quits.
 
 * **Drives:** mount a host directory, a zip or 7z archive, or a disk or
   CD image (Ins), change or
@@ -144,7 +224,8 @@ into the window's text fields.
   with their BIOS unit (*00h*, *01h*, *80h*, *81h*), and **Create a disk
   image...** can mount a new image on one of its kind.
 * **Display:** the scale, fullscreen, fixed aspect ratio, variable
-  refresh rate (VRR), the scaling filter, the CRT shader and the monochrome monitor.
+  refresh rate (VRR), the scaling filter, the pixel art upscaler, the CRT
+  shader and the monochrome monitor.
 * **Emulator:** the CPU speed, the processor, the video card, the memory
   size, expanded and upper memory, the disk speeds, the joystick, rewind,
   the capture folder and whether recordings show the settings window and
@@ -225,13 +306,31 @@ expanded and upper memory and the sound hardware change once no program is
 running, so a game isn't left without the card it set up. The memory size
 takes effect the next time rust-dos starts.
 
-**F2** (or Ctrl+S) saves the settings of every page and the drives to the
-configuration file in use. Each setting gets a line: those you changed get
-their new values, and those the file has no line for yet are added with
-the value they had without one. Comments, `[autoexec]`, the lines of the
-settings you didn't touch (and their spelling of paths) and command-line
-options you didn't change stay as they are, and drives that the startup
-commands mount aren't copied into `[drives]`.
+**Games > C** shows the active files, which settings take precedence and
+where **F2** (or Ctrl+S) will save. See
+[Which settings win and where F2 saves](TUTORIALS.md#which-settings-win-and-where-f2-saves)
+for examples. Choosing a file with `-c` selects one base. Starting a
+profile merges its settings over its base until the game ends.
+
+While a profile runs, the pages of settings show which values are the
+game's own. A value its profile sets is light blue, with *this game*
+beside it, and one you changed is amber, with *not saved*, until F2
+writes it into the profile. The others come from the base. With such a
+setting selected, the line at the bottom says what the base has, and
+**R** gives the setting that value. F2 then comments out the setting's
+line in the profile, so the game follows the base for it again. **R**
+can't undo what another line of the profile does: `windows=builtin`
+still sets `win32`, and `cpu=386` still takes at most 64 MB of the
+base's `memsize`. The Hotkeys and Achievements pages don't mark their
+rows.
+
+While a profile runs, F2 saves settings you changed to that profile and
+leaves its drive list alone. Otherwise F2 saves the settings of every
+page and changed drives to the active configuration. Settings missing
+from the file get their previous defaults. Comments, `[autoexec]` and
+unchanged command-line options stay as they are. Drives mounted by
+startup commands aren't copied into `[drives]`. Portable mode can rewrite
+absolute host paths relative to the file.
 
 ### On-screen keyboard
 
@@ -305,7 +404,7 @@ renderer](#choosing-a-renderer).
 | A 3dfx game that runs slowly on a laptop | `voodoo_scale=1`, or `voodoo_renderer=software`; compare them on the Stats page |
 | Crisp, even pixels | `filter=sharp` (the default) and `aspect=4:3` |
 | The look of a monitor of the time | `shader=crt`, `aperture` or `scanlines`, at `scale=3` or more |
-| Smoothed pixel art | `shader=xbrz` |
+| Smoothed pixel art | `upscaler=xbrz` or `2xsai`, with or without a `shader` |
 | An even frame rate without tearing | `vrr=true` on a G-Sync or FreeSync display |
 
 ### Choosing a video card
@@ -613,19 +712,19 @@ with them. The settings window has them on its **Display** page.
   pixels of the picture. In the libretro core and the browser, `auto`
   keeps their size, since the frontend's scale is not known there, and
   so does a `--deterministic` run, whose pictures have them in.
-* `filter` is how the picture is scaled up: `sharp` (the default),
-  `hard` or `linear` (smooth). It applies without a CRT shader. `sharp`
-  gives every pixel of the picture the same size on the screen. At a
-  whole-number scale that is nearest-neighbour sampling; at others, such
-  as 640x480 in fullscreen on a 1920x1200 display (2.5 times) or a
-  320x200 picture shown at `aspect=4:3`, the edge between two pixels is
-  blended over less than one screen pixel, so one-pixel lines and text
-  strokes keep one width. `nearest`, its old name, is still read. `hard`
-  is nearest-neighbour sampling at every scale: nothing is blended, and
-  at a scale that isn't a whole number pixels come out in two widths.
-  Below twice the size, as with 1024x768 on a 1280x1024 display,
-  `sharp` often draws a one-pixel stroke as two half-tone screen pixels,
-  and `hard` keeps it crisp at the cost of the uneven widths.
+* `filter` is how the picture is scaled up: `sharp` (the default), `hard`
+  or `linear` (smooth). It applies without a CRT shader and without an
+  upscaler. `sharp` gives every pixel of the picture the same size on the
+  screen. At a whole-number scale that is nearest-neighbour sampling; at
+  others, such as 640x480 in fullscreen on a 1920x1200 display (2.5 times)
+  or a 320x200 picture shown at `aspect=4:3`, the edge between two pixels
+  is blended over less than one screen pixel, so one-pixel lines and text
+  strokes keep one width. `nearest`, its old name, is still read. `hard` is
+  nearest-neighbour sampling at every scale: nothing is blended, and at a
+  scale that isn't a whole number pixels come out in two widths. Below
+  twice the size, as with 1024x768 on a 1280x1024 display, `sharp` often
+  draws a one-pixel stroke as two half-tone screen pixels, and `hard` keeps
+  it crisp at the cost of the uneven widths.
 * `gl_api` is the OpenGL the window asks your graphics driver for. It
   takes effect at the next start, and the settings window doesn't have
   it: set it in the file. `auto` (the default) asks for desktop OpenGL 3
@@ -641,10 +740,11 @@ with them. The settings window has them on its **Display** page.
   renderer draws the window. The `[DISPLAY]` line at startup, and
   `/api/status`'s `display_gl`, say which API and version the window
   got.
-* `shader` gives the picture a look: `none` (the default), one of the
-  CRT looks `scanlines`, `aperture` or `crt`, or `xbrz`, which scales the
-  picture 2x with xBRZ, a pixel-art upscaler, without a CRT look. See
-  [CRT shaders](#crt-shaders).
+* `upscaler` draws the picture at 2x before the window or a CRT look
+  scales it on: `none` (the default), or `xbrz` or `2xsai`, which smooth
+  pixel art. See [pixel art upscalers](#pixel-art-upscalers).
+* `shader` gives the picture a CRT look: `none` (the default),
+  `scanlines`, `aperture` or `crt`. See [CRT shaders](#crt-shaders).
 * `monochrome` shows the picture on a monochrome monitor: `off` (the
   default, a colour monitor), `white`, `amber` or `green`. Each colour
   shows as bright as it is, in the phosphor's colour, and the CRT
@@ -695,9 +795,9 @@ where the window has OpenGL 3, or with `opengl`.
 
 | Setting | Values (default first) | What it does |
 |---|---|---|
-| `voodoo` | `false`, `true` | Adds a Voodoo Graphics or Voodoo2 beside the display adapter, for games that draw with Glide ([3dfx Voodoo Graphics](#3dfx-voodoo-graphics)). With `machine=svga_voodoo3` or `svga_banshee` there is no room for it, and the machine has the Voodoo3 or Banshee alone |
+| `voodoo` | `false`, `true` | Adds a Voodoo Graphics or Voodoo2 beside the display adapter, for games that draw with Glide ([3dfx Voodoo Graphics](#3dfx-voodoo-graphics)). With `machine=svga_voodoo3` or `svga_banshee` there is no room for it, and the machine has the Voodoo3 or Banshee alone. An imported DOSBox configuration has it when the file turns it on: DOSBox Staging's `[voodoo] voodoo=true` on an SVGA machine, or DOSBox-X's or DOSBox ECE's card named by its renderer (`voodoo_card` or `[pci] voodoo`). DOSBox Staging has its card on when the file doesn't say, but such a file imports without one, so DOS games that don't use the card don't get it |
 | `voodoo_model` | `voodoo1`, `voodoo2` | The add-on card: the Voodoo Graphics, or the Voodoo2 ([3dfx Voodoo2](#3dfx-voodoo2)) |
-| `voodoo_memory` | `12`, `8`, `4` | The add-on card's memory in MB. `12` is 4 MB of frame buffer and two texture units with 4 MB each, as DOSBox-X's card has. `8` is a Voodoo2 board, 4 MB and two texture units with 2 MB each; it picks `voodoo2` when `voodoo_model` is unset. `4` is a retail Voodoo Graphics, 2 MB and one texture unit with 2 MB; a Voodoo2 takes it as `8` |
+| `voodoo_memory` | `12`, `8`, `4` | The add-on card's memory in MB. `12` is 4 MB of frame buffer and two texture units with 4 MB each, as DOSBox-X's card has. `8` is a Voodoo2 board, 4 MB and two texture units with 2 MB each; it picks `voodoo2` when `voodoo_model` is unset. `4` is a retail Voodoo Graphics, 2 MB and one texture unit with 2 MB; a Voodoo2 takes it as `8`. DOSBox Staging's `voodoo_memsize` and DOSBox ECE's `voodoomem` (`standard` or `max`) import as `4` or `12`; a Staging card whose file gives no size imports as `4`, Staging's default |
 | `voodoo_renderer` | `auto`, `opengl`, `software` | What draws the card's picture on your computer: your graphics card through OpenGL, or Rust-DOS's own rasterizer on the CPU ([choosing a renderer](#choosing-a-renderer)). OpenGL needs OpenGL 3 from the graphics driver; without it (a generic or old driver, the browser, SDL's dummy video driver) the software picture shows at the card's resolution, a `[DISPLAY]` line at startup says why, and a `[3DFX]` line says that the software renderer draws. `auto` uses OpenGL where the window has it, and the CPU without it and in `--deterministic` runs. `opengl` also draws with OpenGL in a deterministic run, while the debug server's pictures come from the CPU. `software` always draws on the CPU |
 | `voodoo_scale` | `2`, `1` to `4` | OpenGL: how many times the card's resolution it draws at |
 | `voodoo_msaa` | `off`, `2`, `4`, `8` | OpenGL: samples a pixel of multisampled antialiasing, which smooths the triangles' edges |
@@ -705,7 +805,7 @@ where the window has OpenGL 3, or with `opengl`.
 | `voodoo_dither` | `true`, `false` | OpenGL: whether it dithers to 16 bits a pixel as the card does where the game dithers. `false` gives a smoother picture, without the card's pattern of dots |
 | `voodoo_readback` | `gpu`, `exact` | OpenGL: what a game reads back from the card's memory. `gpu` gives OpenGL's picture; `exact` gives the card's own pixels, which the software rasterizer then draws as well |
 | `voodoo_scale_shader` | `true`, `false` | OpenGL: whether the CRT looks keep one scanline per line of the card's resolution. `false` gives a line per pixel of the bigger picture, finer lines; it matters only above 1x and with a CRT look |
-| `voodoo_texture_sampling` | `default`, `unfiltered` | `default` keeps the game's texture filtering; `unfiltered` takes the nearest texel |
+| `voodoo_texture_sampling` | `default`, `unfiltered` | `default` keeps the game's texture filtering; `unfiltered` takes the nearest texel. DOSBox Staging's `voodoo_bilinear_filtering=false` imports as `unfiltered`, and `true` as `default` |
 | `voodoo_gamma` | `off`, `0.1` to `2` | The gamma Glide gives the card's picture ([3dfx gamma](#3dfx-gamma)) |
 
 `voodoo`, `voodoo_model`, `voodoo_memory` and `voodoo_gamma` take effect at
@@ -878,6 +978,52 @@ frame rate, and the debug server's `POST /api/fps_cap` changes it for
 the rest of a run. The almanac may set the cap for a game, as it sets
 the machine's settings (`almanac_auto`), to `auto`, a rate or `off`.
 
+### Pixel art upscalers
+
+`upscaler` in `[emulator]`, or the settings window's Display page, draws
+the picture at twice its size before anything else scales it. They suit
+games with drawn pixel art, such as Ultima VI, Dungeon Master II and Blood
+and Magic:
+
+* `none`: the game's own pixels (the default).
+* `xbrz`: xBRZ smooths jagged diagonal edges and keeps the rest sharp.
+* `2xsai`: 2xSaI follows diagonal lines too, and blends each pixel with its
+  neighbours, for a softer picture.
+
+![Civilization's title: the original, 2xSaI and xBRZ, without and with a CRT shader](docs/evidence/upscalers/civilization.jpg)
+
+Civilization's title screen, the same part of the same frame: the game's
+own pixels, then 2xSaI and xBRZ, without a shader and under
+`shader=crt`. xBRZ keeps the letters' flat colours and sharp edges, and
+2xSaI blends them with their neighbours.
+
+An upscaler recovers the original pixels of doubled VGA modes before
+scaling. The `scale` setting still controls the window's size
+independently. Cursors and settings overlays stay sharp, and the same
+native input is used in the browser and in shader captures.
+
+It goes with any of the [CRT shaders](#crt-shaders), which then show the
+smoothed picture as the monitor would. The scanlines stay those of the
+game's video mode: 400 for a 320x200 game, 480 for a 640x480 one.
+
+For magnified output, an upscaler reuses its 2x base picture until the
+native pixels or monochrome tint change. Resizing and overlays reuse that
+base. Without a CRT shader, smaller outputs resolve directly from the
+native picture, and the direct shader is used if the extra render targets
+are unavailable. A CRT shader then shows the picture without the upscaler.
+It does the same with a 3dfx or ToadForce picture that OpenGL draws
+bigger than the window shows it (`voodoo_scale`).
+
+`shader=xbrz`, the old way to ask for it, still works and means
+`upscaler=xbrz` without a CRT shader. When the settings window saves the
+file, it writes the two settings in its place. A game's profile with a
+`shader` line alone has that CRT shader with the configuration's upscaler,
+whichever way the configuration asks for it; `upscaler=none` in the profile
+turns the upscaler off for the game.
+
+The upscalers need the same OpenGL as the CRT shaders, and screenshots
+and recordings show them in the same way (below).
+
 ### CRT shaders
 
 `shader` in `[emulator]`, or the settings window's Display page, shows the
@@ -893,21 +1039,6 @@ picture as a monitor of the time would have:
   `crt_glow` how much light glows around its bright parts: `0` none,
   `100` the most, `20` the default. The Display page has both below the
   shader while the CRT look is chosen.
-
-For pixel art, `xbrz` scales the native picture 2x with xBRZ instead of
-giving it a CRT look. It recovers the original pixels of doubled VGA
-modes before scaling. The `scale` setting still controls the window's
-size independently. Cursors and settings overlays stay sharp, and the
-same native input is used in the browser and in shader captures.
-
-For magnified output, xBRZ reuses a filtered 2x base picture until the
-native pixels or monochrome tint change. Resizing and overlays reuse
-that base. Smaller outputs resolve directly from the native picture.
-If the extra render targets are unavailable, the direct shader is used.
-
-Choose `xbrz` when you want to magnify pixel art, such as DOS games,
-while smoothing jagged diagonal edges. It works well with Ultima VI,
-Dungeon Master II and Blood and Magic.
 
 With `monochrome`, the aperture grille and the shadow mask are left out, as
 a monochrome tube has a single phosphor; the scanlines, glow and curve stay.
@@ -1396,6 +1527,22 @@ otherwise, which is what the games it is for recommend, and a Pentium
 III unless `cpu` says otherwise (see `cpu` in
 [`[emulator]`](#emulator)).
 
+With a Pentium III or a later `cpu`, the processor's writes to the
+card's linear frame buffer take less emulated time than on a Voodoo3
+while a program of the built-in Windows runs: 5.625 ns for each 4 bytes
+whatever the width of the writes, against 15 ns a dword and 30 ns a byte
+or a word on a Voodoo3. A 1600x1200 frame in 32-bit colour takes 10.8 ms
+to write, against 28.8 ms in dwords: about 2.7 times less. The card
+takes them as AGP 4x Fast Writes, which came with the Pentium III's
+chipsets, and which a real PC uses only where the display driver has the
+processor's MTRRs map the frame buffer write-combining. Rust-DOS models
+no MTRRs (#4116), so it takes the built-in Windows, whose driver is its
+own, as the sign. A DOS program that a program of the built-in Windows
+starts counts as one of its programs. With `cpu=pentium_ii` or an older
+model, in a DOS program started from DOS, and in a Windows booted from a
+disk image, the card's writes cost what they cost on a Voodoo3. So do
+writes to a VESA mode's window at A0000h, and reads.
+
 | Setting | Values | What it does |
 |---|---|---|
 | `toadforce_memory` | 32, 64 (default), 128 | The megabytes of video memory the card has |
@@ -1869,15 +2016,18 @@ order.
   speed from it, and save states, `/api/status` and almanac reports carry
   the model the machine has. A `cpu` line wins: with a ToadForce, a model
   older than the Pentium II runs as set, with a line in the log that the
-  card's games expect a Pentium II or better. The settings window of an
-  earlier rust-dos wrote `cpu=486` into the configuration file it saved.
-  When the video card is changed to the ToadForce in the settings window, a
-  processor older than the Pentium II goes back to **(auto)**, and saving
-  comments out the `cpu` line; a processor picked after that stays. In a
-  file edited by hand, remove the `cpu` line, or press Delete on the
-  processor in the settings window, to have the card's default. A save state
-  keeps the processor it was saved with, so one saved with a ToadForce by an
-  earlier rust-dos loads as a 486.
+  card's games expect a Pentium II or better. Before the Pentium III, a
+  ToadForce also loses its AGP Fast Writes, so programs of the built-in
+  Windows write to its frame buffer at a Voodoo3's speed
+  ([ToadForce](#toadforce)). The settings window of an earlier rust-dos
+  wrote `cpu=486` into the configuration file it saved. When the video card
+  is changed to the ToadForce in the settings window, a processor older than
+  the Pentium II goes back to **(auto)**, and saving comments out the `cpu`
+  line; a processor picked after that stays. In a file edited by hand,
+  remove the `cpu` line, or press Delete on the processor in the settings
+  window, to have the card's default. A save state keeps the processor it
+  was saved with, so one saved with a ToadForce by an earlier rust-dos loads
+  as a 486.
 * `core` is what runs the programs' instructions: `auto` (the default)
   runs the interpreter, and the dynamic recompiler for a program from the
   moment it switches to protected mode until it ends, as DOSBox's
@@ -2028,18 +2178,20 @@ order.
   DOS prompt.
 
   A DOSBox configuration's `svga_s3`, DOSBox's default, imports as `svga`,
-  which is what DOS games get from it there; one that boots a hard disk, or
-  runs in a Windows of files (a package's `os=win311`), keeps `svga_s3`, as
-  that Windows was installed with the S3's driver (unless the package's `os`
-  boots another system in its place). `machine=` in its `[rust-dos]` or
-  `[emulator]` section goes over the import's, as rust-dos's other settings
-  there do (see
+  which is what DOS games get from it there; one that boots a hard disk,
+  runs in a Windows of files (a package's `os=win311`), or mounts a folder
+  or a package's archive with a Windows whose display driver is the S3's
+  (`display.drv=S3*.DRV` in `WINDOWS\SYSTEM.INI`, as in each game of
+  eXoWin3x), keeps `svga_s3`, as that Windows was installed with the S3's
+  driver (unless the package's `os` boots another system in its place).
+  `machine=` in its `[rust-dos]` or `[emulator]` section goes over the
+  import's, as rust-dos's other settings there do (see
   [GAME-PACKAGES.md](GAME-PACKAGES.md#packages-made-for-dosbox)).
-* `scale`, `fullscreen`, `aspect`, `vrr`, `filter`, `gl_api`, `shader`,
-  `monochrome`, `composite`, `composite_era`, `monitor_effects` and
-  `fps_cap` decide how the window shows the picture: see [the window and
-  the picture](#the-window-and-the-picture). `crt_curvature` and `crt_glow`
-  shape the `crt` look ([CRT shaders](#crt-shaders)).
+* `scale`, `fullscreen`, `aspect`, `vrr`, `filter`, `gl_api`, `upscaler`,
+  `shader`, `monochrome`, `composite`, `composite_era`, `monitor_effects`
+  and `fps_cap` decide how the window shows the picture: see [the window
+  and the picture](#the-window-and-the-picture). `crt_curvature` and
+  `crt_glow` shape the `crt` look ([CRT shaders](#crt-shaders)).
 * `voodoo`, `voodoo_model`, `voodoo_memory`, `voodoo_renderer`,
   `voodoo_scale`, `voodoo_msaa`, `voodoo_anisotropy`, `voodoo_dither`,
   `voodoo_readback`, `voodoo_scale_shader`, `voodoo_texture_sampling` and
@@ -2058,41 +2210,53 @@ order.
 
 #### The built-in Windows
 
-* `win32` turns on the built-in Windows: `true` or `false` (the default). A
-  Win32 program, a Windows 95 .EXE, then runs from the DOS prompt in
-  protected mode with paging, as Windows 95 runs it, and ends back at the
-  prompt. Its system DLLs are written into the emulator: KERNEL32, ADVAPI32
-  and MSVCRT for heaps and virtual memory, files, modules, threads,
-  structured exceptions, child processes, the registry and the C runtime;
-  USER32 and GDI32 for windows, dialogs and drawing on a 640x480 desktop in
-  a VESA mode; DDRAW, DSOUND, DINPUT, WINMM and OLE32 for DirectX 3 to 6
-  games: DirectDraw in full screen on the card's VESA modes or in a window,
-  DirectSound and wave audio in the `windows` mixer channel, MIDI to the
-  MPU-401's synthesizer, CD audio and MIDI files through MCI, and the
-  keyboard, mouse and joystick through DirectInput, which DINPUT8 is for
-  DirectX 8 games; AVIFIL32 and MSVFW32 read AVI files and decompress and
-  draw their frames, with Indeo Video 3, 4 and 5 and Cinepak as codecs;
-  DMUSIC, DMIME, DMLOADER, DMSTYLE, DMBAND and DMCOMPOS play DirectX 6.1's
-  DirectMusic on the same synthesizer; D3D8 is DirectX 8.1's Direct3D on a
-  Banshee or Voodoo3, and OPENGL32 is OpenGL 1.1 there as 3dfx's ICD had it,
-  with GDI32's pixel formats, SwapBuffers and gamma ramp, and on a Voodoo2
-  full screen as 3dfx's Voodoo2 OpenGL driver had it. A program that calls a
-  function they don't have ends with a message naming it, and one that needs
-  a DLL that is neither among them nor beside it is refused. The registry is
-  kept in `C:\REGISTRY.REG`, which is made the first time a program uses it,
-  so a host folder mounted as C: gets that file. The built-in DLLs show as
-  read-only files in `C:\WINDOWS\SYSTEM`, to DOS programs too, and
-  `GLIDE2X.DLL` and `GLIDE3X.DLL` are among them only with a 3dfx card. A
-  Windows 3.1 program (an NE .EXE) runs too, as Windows 95 runs it: its
-  KERNEL, USER, GDI and other 16-bit modules are written into the emulator
-  as well and go on to the 32-bit ones, and its own DLLs, such as Visual
-  Basic's runtimes, load from beside it. Off, such a program runs its DOS
-  stub, which says it needs Windows. How to use it and what differs from
-  Windows 98 is in [docs/builtin-windows.md](docs/builtin-windows.md), and
-  how it is built in
+* `win32` is when the built-in Windows runs Windows programs: `auto` (the
+  default), `true` or `false`. A Win32 program, a Windows 95 .EXE, runs from
+  the DOS prompt in protected mode with paging, as Windows 95 runs it, and
+  ends back at the prompt. With `auto` the built-in Windows starts when DOS
+  loads a Win32 or Windows 3.1 program (from the prompt, a batch file or
+  another program), with a notice on the screen and in the log, and the
+  machine is plain DOS again once that program and those it started have
+  ended. Until then, and after, `C:\WINDOWS` has none of its files, so a DOS
+  program sees the machine as with `false`. A Windows program whose DOS stub
+  is a program of its own (2 KB or more that never names Windows, such as
+  the DOS installer in Lands of Lore 2's SETUP.EXE or a DOS extender's
+  loader) runs that stub with `auto`, as on plain DOS; `true` starts it in
+  the built-in Windows. With `true` the built-in Windows is there from the
+  start. Rust-dos 1.10.1 and earlier had `false` as the default. Its system
+  DLLs are written into the emulator: KERNEL32, ADVAPI32 and MSVCRT for
+  heaps and virtual memory, files, modules, threads, structured exceptions,
+  child processes, the registry and the C runtime; USER32 and GDI32 for
+  windows, dialogs and drawing on an 800x600 desktop in a VESA mode; DDRAW,
+  DSOUND, DINPUT, WINMM and OLE32 for DirectX 3 to 6 games: DirectDraw in
+  full screen on the card's VESA modes or in a window, DirectSound and wave
+  audio in the `windows` mixer channel, MIDI to the MPU-401's synthesizer,
+  CD audio and MIDI files through MCI, and the keyboard, mouse and joystick
+  through DirectInput, which DINPUT8 is for DirectX 8 games; AVIFIL32 and
+  MSVFW32 read AVI files and decompress and draw their frames, with Indeo
+  Video 3, 4 and 5 and Cinepak as codecs; DMUSIC, DMIME, DMLOADER, DMSTYLE,
+  DMBAND and DMCOMPOS play DirectX 6.1's DirectMusic on the same
+  synthesizer; D3D8 is DirectX 8.1's Direct3D on a Banshee or Voodoo3, and
+  OPENGL32 is OpenGL 1.1 there as 3dfx's ICD had it, with GDI32's pixel
+  formats, SwapBuffers and gamma ramp, and on a Voodoo2 full screen as
+  3dfx's Voodoo2 OpenGL driver had it. A program that calls a function they
+  don't have ends with a message naming it, and one that needs a DLL that is
+  neither among them nor beside it is refused. The registry is kept in
+  `C:\REGISTRY.REG`, which is made the first time a program uses it, so a
+  host folder mounted as C: gets that file. The built-in DLLs show as
+  read-only files in `C:\WINDOWS\SYSTEM`, to DOS programs too while it is
+  there, and `GLIDE2X.DLL` and `GLIDE3X.DLL` are among them only with a 3dfx
+  card. A Windows 3.1 program (an NE .EXE) runs too, as Windows 95 runs it:
+  its KERNEL, USER, GDI and other 16-bit modules are written into the
+  emulator as well and go on to the 32-bit ones, and its own DLLs, such as
+  Visual Basic's runtimes, load from beside it. With `false`, such a program
+  runs its DOS stub, which says it needs Windows, and a notice says how to
+  turn the built-in Windows on. How to use it and what differs from Windows
+  98 is in [docs/builtin-windows.md](docs/builtin-windows.md), and how it is
+  built in
   [docs/builtin-windows-architecture.md](docs/builtin-windows-architecture.md).
-  The settings window switches it too, as "Built-in Windows" on its
-  Emulator page; a change there takes effect at the DOS prompt.
+  The settings window sets it too, as "Built-in Windows" (auto, on or off)
+  on its Emulator page; a change there takes effect at the DOS prompt.
 * `win32_dlls` names a host folder of Win32 DLLs that programs under the
   built-in Windows may load as their own code, such as Wine's 32-bit
   `lib/wine/i386-windows` folder. A DLL a program needs that is neither
@@ -2118,35 +2282,48 @@ order.
   loaded OpenGL32's. It takes the folder's `glu32.dll` with it, if
   there is one, since the built-in GLU32.DLL draws only through the
   built-in OpenGL32.
-* `win32_version` is the version of Windows the built-in Windows is:
-  `95` (the default), `98` or `98se` (Windows 98 Second Edition). It is
-  what GetVersion and GetVersionEx say (4.00.950, 4.10.1998 or 4.10.2222
-  with " A " as its service pack), and what the registry's version
-  values say. Under `98` and `98se` the built-in DLLs have the functions
-  Windows 98 added, such as MonitorFromWindow and GetFileAttributesExA,
-  and there is MSIMG32.DLL, with AlphaBlend, GradientFill and
-  TransparentBlt; under `95` a program that imports one of those
-  doesn't start, as on Windows 95, and its message names the setting.
-  These include USER32's GetAncestor, SendInput, TrackMouseEvent and
-  GetWindowInfo, which earlier releases of rust-dos had under Windows 95
-  too, so a program that imports them needs `98`. COMCTL32's
-  _TrackMouseEvent is there under every setting. The built-in DirectX
-  is the same under every setting (DirectDraw 7, D3D8, D3D9 and
+* `win32_setup_list`: after a Windows setup typed at the DOS prompt
+  makes shortcuts, the settings window opens at them on the Games page
+  ([a setup typed at the prompt](#a-setup-typed-at-the-prompt)): `true`
+  (the default) or `false`. The page lists them either way.
+* `win32_version` is the version of Windows the built-in Windows is: `95`
+  (the default), `98` or `98se` (Windows 98 Second Edition). It is what
+  GetVersion and GetVersionEx say (4.00.950, 4.10.1998 or 4.10.2222 with
+  " A " as its service pack), and what the registry's version values say,
+  Internet Explorer's among them: 4.72.2106.8, Windows 95 OSR2.5's Internet
+  Explorer 4, under `95`, and 5.00.2614.3500, Windows 98 SE's Internet
+  Explorer 5, under `98se` and also under `98`, which no probe covers
+  (#4333), unless a program changed those values, such as an Internet
+  Explorer setup: then the key stays as the program left it under every
+  setting, as long as it has `Version`, `IVer` or `Build` and doesn't hold
+  all of the other setting's values without a name that only this setting's
+  have (#4334). The values are those of English editions (#4335). Under `95`
+  the DLLs of that Internet Explorer 4 (SHLWAPI, WININET and MSXML) aren't
+  there all the same: a program that uses them needs `98`. Under `98` and
+  `98se` the built-in DLLs have the functions Windows 98 added, such as
+  MonitorFromWindow and GetFileAttributesExA, and there is MSIMG32.DLL, with
+  AlphaBlend, GradientFill and TransparentBlt; under `95` a program that
+  imports one of those doesn't start, as on Windows 95, and its message
+  names the setting. These include USER32's GetAncestor, SendInput,
+  TrackMouseEvent and GetWindowInfo, which earlier releases of rust-dos had
+  under Windows 95 too, so a program that imports them needs `98`.
+  COMCTL32's _TrackMouseEvent is there under every setting. The built-in
+  DirectX is the same under every setting (DirectDraw 7, D3D8, D3D9 and
   DINPUT8), so it answers QueryInterface for IDirectDrawSurface7 and
-  IDirectDraw7. What a program reads of its version is that of the
-  newest DirectX each Windows could have: 8.0a under `95`, which 8.1
-  and 9 don't support, and 9.0c under `98` and `98se`. The registry's
+  IDirectDraw7. What a program reads of its version is that of the newest
+  DirectX each Windows could have: 8.0a under `95`, which 8.1 and 9 don't
+  support, and 9.0c under `98` and `98se`. The registry's
   `HKLM\Software\Microsoft\DirectX` gives `Version` 4.08.00.0400 and
   `InstalledVersion` 8.0 under `95`, and `Version` 4.09.00.0904 and no
-  `InstalledVersion` under `98` and `98se`, as 9.0c's setup writes
-  them, with `RC` and `Debug` 0 under every setting. The version
-  resources of DDRAW, DSOUND, DINPUT, DPLAYX, DPNET, D3D8, D3D9, DINPUT8
-  and the DirectMusic DLLs, which GetFileVersionInfo reads, say the
-  same.
-  MSVFW32's VideoForWindowsVersion returns its value only under `98se`.
-  The values of the other two versions aren't known, so under `95` and
-  `98` a program that calls it ends, and its message names the setting.
-  A change takes effect for the next program that starts when none runs.
+  `InstalledVersion` under `98` and `98se`, as 9.0c's setup writes them,
+  with `RC` and `Debug` 0 under every setting. The version resources of
+  DDRAW, DSOUND, DINPUT, DPLAYX, DPNET, D3D8, D3D9, DINPUT8 and the
+  DirectMusic DLLs, which GetFileVersionInfo reads, say the same. MSVFW32's
+  VideoForWindowsVersion returns its value only under `98se`. The values of
+  the other two versions aren't known, so under `95` and `98` a program that
+  calls it ends, and its message names the setting. A change takes effect
+  for the next program that starts when none runs. The settings window has
+  it on its Emulator page, as *Windows version*.
 * `win32_locale` is the system locale of the built-in Windows, the
   language edition of Windows 98 it is. `en-US` is the default. The
   values, by the ANSI code page they read text in:
@@ -2164,6 +2341,10 @@ order.
   * 1254 (Turkish): `tr-TR`.
   * 1257 (Baltic): `et-EE` Estonian, `lt-LT` Lithuanian, `lv-LV`
     Latvian.
+  * 932 (Japanese): `ja-JP`.
+  * 936 (Simplified Chinese): `zh-CN` Chinese (PRC).
+  * 949 (Korean): `ko-KR`.
+  * 950 (Traditional Chinese): `zh-TW` Chinese (Taiwan).
 
   A program made for that language's Windows needs it to show its
   text: its ANSI bytes are read in the locale's code page, and the
@@ -2179,7 +2360,8 @@ order.
   keyboard types the US layout's characters under every locale. Like
   `win32_version`, a change takes effect for the next program that
   starts when none runs, and a saved state goes on under the locale it
-  was saved with.
+  was saved with. The settings window has it on its Emulator page, as
+  *Windows language*.
 * `win32_trace` picks which calls of the built-in Windows' functions
   get a `[W32]` line in the [log file](REFERENCE.md#log-file) (and `[W16]`
   for the 16-bit modules), with the caller's address, the arguments and
@@ -2194,18 +2376,32 @@ order.
   `POST /api/win32 {"trace":"all"}` changes it while a program runs.
 * `win32_shims` gives every program the built-in Windows starts the
   compatibility shims of an older Windows, the behaviours it had that
-  Windows 98 doesn't: `none` (the default), `win31` or `win32s`.
-  `win31` has Windows 3.1's GDI heap, which TOOLHELP's SystemHeapInfo
-  gives as hGDISegment, with each bitmap's object and device BITMAP in
-  it as Windows 3.1's GDI kept them, and GDI reading and drawing the
-  bitmap's pixels where its device BITMAP says, which a program may
-  point at its own buffer. `win32s` has those and Win32s's GlobalFlags,
-  which leaves out the lock count. The [game fixes](#game-fixes) give
+  Windows 98 doesn't: `none` (the default), `win31` or `win32s`. `win31` has
+  Windows 3.1's GDI heap, which TOOLHELP's SystemHeapInfo gives as
+  hGDISegment, with each bitmap's object and device BITMAP in it as Windows
+  3.1's GDI kept them, and GDI reading and drawing the bitmap's pixels where
+  its device BITMAP says, which a program may point at its own buffer,
+  Windows 3.1's version, 3.10, which a 16-bit program gets from GetVersion
+  and INT 2Fh AX=1600h instead of Windows 95's 3.95 and 4.0, and Windows
+  3.1's VMM, for 16-bit programs that run code of their own at level 0: an
+  alias of the LDT at 00F7h, which INT 2Fh AX=168Ah's "MS-DOS" entry gives,
+  VMM's pages at 80001000h with its page directory at 80038000h, and one set
+  of debug registers for all 16-bit programs, which they keep until none of
+  them runs, and Windows 3.1's GetTickCount, GetCurrentTime and
+  GetSystemMSecCount, whose milliseconds a 16-bit program finds moving on
+  once a tick of the PC's timer, every 54.925 ms, instead of every
+  millisecond, as do the times of its messages and of its timers' callbacks,
+  and its timers come at those ticks, and Windows 3.1's file dialog,
+  which shows a 16-bit program's file name in lower case and lowers it in
+  the program's buffer too. A 16-bit program that gets VMM from this
+  setting alone starts without it where it can't be given. `win32s` has
+  those, Win32s's GlobalFlags, which leaves out the lock count, and
+  Win32s's UTLinearToSelectorOffset. The [game fixes](#game-fixes) give
   them to the programs known to need them; the setting is for others. A
-  16-bit program that asks for GDI's heap without the shim gets a line
-  in the [log file](REFERENCE.md#log-file) that names it. A change
-  takes effect for the next Win32 program that starts, and for 16-bit
-  programs, which share one process, once none of them runs.
+  16-bit program that asks for GDI's heap without the shim gets a line in
+  the [log file](REFERENCE.md#log-file) that names it. A change takes
+  effect for the next Win32 program that starts, and for 16-bit programs,
+  which share one process, once none of them runs.
 * `win32_depth` is the depth of the built-in Windows' desktop: `auto`
   (the default) is the display adapter's own, 32 bits a pixel (24 on an
   S3 ViRGE, 16 on a 3dfx Banshee or Voodoo3); `8` is 640x480 with 256
@@ -2225,16 +2421,39 @@ order.
   only 32. A program can change the depth with ChangeDisplaySettings
   while it runs, to 8 or 16 bits a pixel or the adapter's True Color;
   its end gives this depth back. Like `win32_version`, a change takes
-  effect for the next program that starts when none runs.
-* `win32_desktop` is the size of the built-in Windows' desktop:
-  `640x480` (the default), `800x600` or `1024x768`, as Display
-  Properties set it on Windows. GetSystemMetrics, EnumDisplaySettings
-  and the `Resolution` of `HKLM\Config\0001\Display\Settings` report
-  it, and the desktop shows at that size. Programs that say they need
-  800x600 or more, such as Fields of Fire, need `800x600`. A program can
-  still change the size with ChangeDisplaySettings while it runs; its
-  end gives this size back. Like `win32_depth`, a change takes effect
-  for the next program that starts when none runs.
+  effect for the next program that starts when none runs. The settings
+  window has it on its Emulator page, as *Windows color depth*, while
+  the built-in Windows is on, with the depths Display Properties lists.
+  A depth picked in Display Properties becomes this setting, as one
+  picked in the settings window does: the window shows it, and saves
+  it if asked to (into the game's profile while a game from the Games
+  page runs). It lasts for the rest of the run, also where settings
+  from before it come back (the end of a game or of a program the
+  almanac set up, a change of the libretro core's other options), until
+  the depth is set again: in the settings window, with the libretro
+  core's *Windows color depth* option, with `CONFIG -SET`, or by a
+  `win32_depth` line in the profile of a game that starts or in the
+  almanac's settings for a program.
+* `win32_desktop` is the size of the built-in Windows' desktop: `640x480`,
+  `800x600` or `1024x768`, as Display Properties set it on Windows. Without
+  it, or with `auto`, which a game's profile sets over a size the
+  configuration file has, Windows 95 (`win32_version=95`, the default), 98
+  and 98 SE start at 800x600, which holds a 640x480 window with its frame,
+  and an 800x600 one such as Das Geheimnis der Ringe's launcher, which
+  doesn't change the screen's size. GetSystemMetrics, EnumDisplaySettings
+  and the `Resolution` of `HKLM\Config\0001\Display\Settings` report it, and
+  the desktop shows at that size. The settings window's *Windows desktop
+  size* row sets it too. A game that draws in a 640x480 window with GDI and
+  fills the screen only on a 640x480 desktop needs `640x480`; [the
+  compatibility notes](docs/compatibility.md#windows-games-on-the-built-in-windows)
+  name those. A program can still change the size with ChangeDisplaySettings
+  while it runs; its end gives this size back. Like `win32_depth`, a change
+  takes effect for the next program that starts when none runs. The settings
+  window of an earlier rust-dos saved `win32_desktop=640x480` into the
+  configuration file with the other settings, which keeps the desktop at
+  640x480: remove the line, or set the row to *auto*, to start at 800x600.
+  The almanac leaves out a recommended 640x480 beside Windows 95: reports
+  sent it as Windows 95's default until 800x600 became the default.
 * `win32_fonts` is where the built-in Windows reads the outlines of
   Arial, Times New Roman and Courier New, each regular, bold, italic and
   bold italic. `auto` (the default) reads Windows' own font files where
@@ -2257,16 +2476,19 @@ order.
   newer Windows' Arial differs from them in a few characters, and
   Liberation in the shapes of most, by a pixel or two. Whatever draws
   them, each character takes the width it has on Windows 98, so text
-  takes the same room. The files are read the first time a program
-  draws or measures text in one of these faces, or lists the fonts, so
-  DOS programs, and a Windows installed on the emulated machine, never
-  read them. A font drawn from Liberation for want of a file is looked
-  for again by the next program, which finds a file a setup copied to
+  takes the same room. The files are read as a program of the built-in
+  Windows starts, and shown to it in `C:\WINDOWS\FONTS` under Windows'
+  names, for programs that read them themselves; a font drawn from
+  Liberation shows as Liberation's file without its hinting. DOS
+  programs, and a Windows installed on the emulated machine, never read
+  them. A font drawn from Liberation for want of a file is looked for
+  again by the next program, which finds a file a setup copied to
   `C:\WINDOWS\FONTS`. A `--deterministic` run doesn't read the
   computer's fonts folder, so its pictures are the same on every
   machine; the emulated C: and a folder named here are read as usual.
   The log names the file each font is drawn from. A change takes effect
-  for the text drawn after it.
+  for the text drawn after it, and for the files from the next program
+  on.
 
   With a Japanese, Chinese or Korean `win32_locale`, the characters of
   its code page that a font lacks, kana, ideographs and Hangul among
@@ -2283,6 +2505,23 @@ order.
   License 1.1, see THIRD-PARTY-NOTICES). A build without the `cjk-font`
   feature has no Unifont, and shows those characters as the font's
   default character.
+* `win32_indeo3_dither` is how the built-in Windows' Indeo 3 codec puts a
+  film in 8 bits, for a program that decompresses it through the codec
+  (ICDecompress or ICDecompressEx) to 256 colours, such as A Fork in the
+  Tale. It doesn't change films that DrawDib, MCI, AVIFile or DirectShow
+  play. `codec` (the default) dithers as Windows 98's codec does, with a
+  pattern that repeats every 4 pixels. `smooth` passes each pixel's error
+  on to the pixels next to it (error diffusion), over the same 236
+  colours: the picture comes closer to the film's colours, with no
+  repeating pattern, and the parts of the picture that stay still keep
+  their pixels from frame to frame. A film that the program asked for in
+  its own palette (ICM_DECOMPRESS_SET_PALETTE) takes the nearest of that
+  palette's colours either way. A change takes effect from the next frame.
+
+  ![A Fork in the Tale's film, the same frame with each dither](docs/evidence/indeo3-dither/a-fork-in-the-tale.jpg)
+
+  A Fork in the Tale's film, the same frame: left `codec` (Windows 98's
+  own dither), right `smooth`.
 
 #### DOS
 
@@ -2325,6 +2564,10 @@ order.
   would. `game_fixes_off` leaves out the fixes it names, separated by
   commas (`game_fixes_off=jukebox-mod-hang`). [Game fixes](#game-fixes)
   lists them. A change takes effect at the DOS prompt.
+* `known_good_notice` shows a notice as a game starts with a
+  configuration that its [metadata file](#game-metadata) calls
+  known-good, or a warning if it has changed since: `true` (the
+  default) or `false`. In a game's profile, it applies to that game.
 
 #### Disks
 
@@ -2333,6 +2576,8 @@ order.
 * `cd_pregap` (`zeros`, the default, or `unreadable`) is how CD drives
   without a `-pregap` of their own read the first track's pregap where
   the image doesn't keep it; see [CD images](#cd-images).
+* `cd_speed` (`max`, the default, or `1x` to `72x`) slows the CD-ROM
+  drives down to a real drive's speed; see [CD-ROM speed](#cd-rom-speed).
 * `ide_hard_disks`, `floppy_controller` and `boot_cdrom` set up the disks of
   a system booted from a disk image: see [booting a disk
   image](#booting-a-disk-image) and [host folders in a booted
@@ -2374,8 +2619,13 @@ order.
   slower or faster than the host's. A cursor kept inside a window of the
   screen, and a game steering with the mouse's motion (AX=000Bh), keep
   the mouse until **Ctrl+Alt** lets it go; it goes too once the program
-  stops using the mouse. Programs that read the PS/2 or a serial mouse
-  themselves, such as Windows, still take it with a click.
+  stops using the mouse. A game that steers with the mouse again after
+  its menu or a loading screen (a Windows game, or a DOS game reading
+  the motion with AX=000Bh) gets it captured again as it moves, so mouse
+  look turns on past the edge of the screen; one that Ctrl+Alt let go of
+  stays so until it stops steering and starts again. Programs that read
+  the PS/2 or a serial mouse themselves, such as Windows, still take it
+  with a click.
 
 #### Screenshots, recordings and rewind
 
@@ -2419,9 +2669,12 @@ order.
   machine. **Esc** skips the memory test. A booted disk image has no POST
   of rust-dos's.
 * `pause_in_settings` pauses the program while the settings window is
-  open (but for the Mixer and Stats pages): `true` (the default) or
-  `false`, to let it run on behind the window. In a LAN room it always
-  runs on.
+  open: `all` (the default) or `true` on every page, `not_mixer_stats`
+  on all but the Mixer and Stats pages, where it plays on (what `true`
+  did before rust-dos had `all`), or `false`, to let it run on behind
+  the window. Space on the Mixer and Stats pages runs a paused
+  program there, and pauses a running one. In a LAN room it always runs
+  on.
 * `version_check` asks rust-dos.com at startup whether a newer version
   is out (`https://rust-dos.com/version.json`); one that is shows in a
   notification over the picture and in a line under the box above the
@@ -2558,17 +2811,18 @@ order.
 * `mt32` plays a Roland MT-32 or CM-32L, emulated by
   [munt](https://github.com/munt/munt). rust-dos loads munt's library
   when the MT-32 is chosen, so it has to be installed: `munt` on Arch
-  (from the AUR), `libmt32emu2` on Debian and Ubuntu, and `brew install
-  mt32emu` on macOS; the Windows downloads come with it (`mt32emu-2.dll`
-  beside `rust-dos.exe`, under munt's LGPL 2.1). `mt32lib` gives the
-  library's path if the system doesn't find it. The MT-32's ROMs are not
-  part of it: `mt32roms` is the directory with a control ROM and a PCM
-  ROM of the same model, whatever the files are called. Without the
-  setting rust-dos looks in `mt32-roms` in its configuration directory,
-  in DOSBox's `mt32-roms`, and in `/usr/share/mt32-rom-data`.
-  `mt32model` picks the ROMs to play with: `auto` (the CM-32L's if they
-  are there, else the MT-32's), `mt32` or `cm32l`. What a game shows on
-  the MT-32's display appears over the picture.
+  (from the AUR) and `brew install mt32emu` on macOS. Debian and Ubuntu
+  have no package of it: build it from munt's source. The Windows
+  downloads come with it (`mt32emu-2.dll` beside `rust-dos.exe`, under
+  munt's LGPL 2.1). `mt32lib` gives the library's path if the system
+  doesn't find it. The MT-32's ROMs are not part of it: `mt32roms` is the
+  directory with a control ROM and a PCM ROM of the same model, whatever
+  the files are called. Without the setting rust-dos looks in `mt32-roms`
+  in its configuration directory, in DOSBox's `mt32-roms`, and in
+  `/usr/share/mt32-rom-data`. `mt32model` picks the ROMs to play with:
+  `auto` (the CM-32L's if they are there, else the MT-32's), `mt32` or
+  `cm32l`. What a game shows on the MT-32's display appears over the
+  picture.
 * `sc55` plays a Roland Sound Canvas: the SC-55, SC-55mkII, SC-55ST,
   SC-155 (mkII), CM-300/SCC-1, SCB-55 or RLP-3237, built into rust-dos as
   a port of [Nuked-SC55](https://github.com/jcmoyer/Nuked-SC55), which
@@ -2691,6 +2945,17 @@ key turns it back on.
   long enough to run the device dry, the queue is kept 10 ms longer from
   then on, up to 60 ms more, and it comes back down by 10 ms after each
   minute without a gap.
+* When the host holds the emulator up, the sound breaks up in one of two
+  ways. The device runs dry and plays silence until the next sound comes:
+  a gap. Or the frame after the stall brings more sound than the queue
+  keeps, and the oldest of it, now too late, is dropped: a skip. The log
+  has a line about them at most once a second, such as `[AUDIO] the
+  sound device ran dry 1 time (2 empty checks); 35 ms of sound came too
+  late and was dropped`. The sound overlay (Ctrl+Shift+A) counts both,
+  with how long ago the latest was, and shows the queue at the bottom
+  left of the picture, so a gap or skip you hear can be matched with
+  what the host did. The emulator's own sound, in recordings and the
+  debug server's audio stream, has neither: a gap or skip is the host's.
 * The `MIXER` command shows the mixer and changes it at the prompt, or
   from `[autoexec]`, in DOSBox Staging's syntax:
   `MIXER [CHANNEL] COMMANDS [/NOSHOW]`. The channels are `MASTER`,
@@ -3092,6 +3357,7 @@ The actions, with their keys in the `rust-dos` profile:
 | `settings_window` | Open or close the settings window | Ctrl+F12 |
 | `save_states_page` | Open the settings window on the save states | Ctrl+F9 |
 | `performance_overlay` | Show or hide the performance overlay | Ctrl+Shift+F12 |
+| `sound_overlay` | Show or hide the sound overlay | Ctrl+Shift+A |
 | `sound_visualizer` | Show or hide the sound visualizer | Ctrl+Shift+S |
 | `manuals` | Show or hide the game's manuals | Ctrl+Shift+M |
 | `save_state` | Save to the current slot | Ctrl+F1 |
@@ -3187,6 +3453,16 @@ disk image](#booting-a-disk-image)).
   Explorer or a shortcut, with no console, Rust-DOS shows it in a
   message box. The box above the first DOS prompt names the folder or
   image that C: is.
+* Every other drive of `[drives]` that can't be set up stops the start
+  in the same way: a folder or image that isn't there (the error names
+  the line to change), or one that can't be mounted, such as a damaged
+  image. A game profile's drive that can't be set up ends the game's
+  start, from `--game`, the Games page, a dropped game or the libretro
+  core: the drives and settings go back as they were, and the error
+  shows on the screen, in the libretro core as its frontend's message.
+  In 1.10.1 and earlier, such a drive gave only a `[CONFIG] Warning`
+  line in the log, and the machine started without it: a game whose CD
+  image path was wrong ended at once, with no word on the screen.
 * On Windows a path may end in a backslash before its closing quote, as
   in `-d "D:\games\doom\" --no-config`: where Windows' rules would read
   `\"` as a quote inside the path and swallow the options after it,
@@ -3216,65 +3492,113 @@ devices and the resident programs start over, and the screen is cleared.
 ### `[launch]`
 
 The game's program and its installer, from which rust-dos writes the
-commands that install the game the first time and start it every time:
-the usual `IF NOT EXIST` pattern of a game installed from its CD.
+commands that install the game the first time and start it every time.
+This is the way to start a game installed from its CD:
 
 ```ini
+[game]
+name=Enemy Infestation
+windows=builtin
+
 [drives]
-C=~/game-files/monster-truck-madness-2/installed
-D=~/game-files/monster-truck-madness-2/disc.cue cdrom
+C=~/game-files/enemy-infestation/installed
+D=~/game-files/enemy-infestation/disc.iso cdrom
 
 [launch]
-game=C:\PROGRA~1\MICROS~1\MONSTE~1\MONSTER.EXE
+game=C:\Program Files\Enemy Infestation\EI.EXE
 installer=D:\SETUP.EXE
 ```
 
-runs these commands, after the `[autoexec]` lines if there are any:
+runs these commands, after the `[autoexec]` lines:
 
 ```
 D:
 CD \
-IF NOT EXIST C:\PROGRA~1\MICROS~1\MONSTE~1\MONSTER.EXE SETUP.EXE
+IF NOT EXIST "C:\PROGRAM FILES\ENEMY INFESTATION\EI.EXE" SETUP.EXE
 C:
-CD \PROGRA~1\MICROS~1\MONSTE~1
-MONSTER.EXE
+CD "\PROGRAM FILES\ENEMY INFESTATION"
+EI.EXE
 ```
 
 | Setting | What it does |
 |---|---|
-| `game` | The program that starts the game, a full DOS path. The commands change to its drive and folder and run it, with `CALL` when it is a batch file or has no extension, so that `EXIT` still runs after it. With `installer`, it needs its extension, as the install test looks for that file. |
-| `installer` | The program that installs it, a full DOS path, run from its own folder when `game` isn't there, with `CALL` when it is a batch file or has no extension, so that the game starts after it. Without it, the game is only started. |
+| `game` | The program that starts the game, a full DOS path (below). The commands change to its drive and folder and run it, with `CALL` when it is a batch file or has no extension, so that `EXIT` still runs after it. With `installer`, it needs its extension, as the install test looks for that file. |
+| `folder` | The folder that is current while the game runs, a full DOS path (below). `game` says which program to start; `folder` says where the game looks for its files, as a DOS program opens a file by its name alone (`PREH.SQZ`) and DOS looks for that name in the current folder, not in the folder the program is in. Without `folder`, the commands make `game`'s own folder the current one, which is right for most games. With it, they make `folder` the current one and start `game` by its full path from there. Only a game whose program is in one folder and whose files are in another needs it (example below). |
+| `installer` | The program that installs it, a full DOS path (below), run from its own folder when `game` isn't there, with `CALL` when it is a batch file or has no extension, so that the game starts after it. Without it, the game is only started. |
 | `args` | What follows the game's program on its command line. |
 | `exit` | `true` closes rust-dos when the game ends (`EXIT`). The default is `false`. |
 
-The paths are the game's as DOS sees them, with their drive, and can't
-hold spaces, since `IF EXIST` takes one word: write each folder's short
-name, `PROGRA~1` for `Program Files`. `DIR C:\` at the prompt after the
-install shows them. Keep `[autoexec]` for what has to happen before, such
-as `SET` lines or a `MOUNT`, and write the whole of `[autoexec]` yourself
-for a game that starts in another way (from its CD's menu program, or
-with a batch file that picks its options). A Windows setup run from the
-CD needs `SET TEMP=C:\WINDOWS\TEMP` there, as [running the setup on
-first start](#running-the-setup-on-first-start) says. The settings
-window's Emulator page edits only the `[autoexec]` lines; the `[launch]`
-ones stay as they are in the file. A `[launch]` that names no `game`, or
-a path that isn't a full DOS path or holds a character DOS names can't
-(such as `+`, `;` or `>`), is an error: rust-dos doesn't start with it,
-nor launch a game whose profile has it.
+These paths are paths inside the emulated machine, as a program running
+in it sees them, and not paths on your computer. A full DOS path starts
+with a drive letter that `[drives]` gives the emulated machine and goes
+down from that drive's root. With `C=~/game-files/prehistorik` in
+`[drives]`, `C:\PREH` is the folder `~/game-files/prehistorik/PREH`
+on your computer, and `C:\CDRUN.COM` the file
+`~/game-files/prehistorik/CDRUN.COM`. Write `C:\PREH`, not the folder's
+place on your computer: on Windows, `D:\Games\Prehistorik\PREH` would
+be read as a folder on the emulated machine's drive D:. A path from the
+current folder, such as `PREH` or `..\CDRUN.COM`, is an error: write
+where it is from the drive's root.
+
+Write the paths by the long names the setup shows, spaces included: the
+commands put a path with a space in double quotes, as COMMAND.COM in Windows
+95 and 98 reads them. Short names (`PROGRA~1` for `Program Files`, as `DIR`
+at the prompt shows them) are accepted too, alone or mixed with long ones in
+one path, and a path without a space makes its commands without quotes. A
+name that holds `+`, `,`, `;`, `=`, `[` or `]` has to be written as its
+short name. Keep `[autoexec]` for what has to happen before, such as `SET`
+lines or a `MOUNT`, and write the whole of `[autoexec]` yourself for a game
+that starts in another way (from its CD's menu program, or with a batch file
+that picks its options). A Windows setup run from the CD needs no `SET` line
+there: it gets TMP and TEMP naming `C:\WINDOWS\TEMP` ([a profile to start
+from](#a-profile-to-start-from)). The settings window's Emulator page edits
+only the `[autoexec]` lines; the `[launch]` ones stay as they are in the
+file. A `[launch]` that names no `game`, or a path that isn't a full DOS
+path, names a folder in `game` or `installer`, or holds a character such as
+`+`, `;` or `>`, is an error that says what to write instead: rust-dos
+doesn't start with it, nor launch a game whose profile has it.
+
+Some games keep their program in one folder and their files in another.
+The GOG release of Prehistorik has its program, `CDRUN.COM`, in `C:\`,
+and its files, `PREH.SQZ` among them, in `C:\PREH`. Its own batch file
+starts it with `CD PREH` and then `..\CDRUN PREH.SQZ`, so that `C:\PREH`
+is the current folder and the game finds its files. Started from `C:\`,
+the game can't open `PREH.SQZ` and stops. `game` names the program and
+`folder` the folder that has to be current:
+
+```ini
+[launch]
+game=C:\CDRUN.COM
+folder=C:\PREH
+args=PREH.SQZ
+exit=true
+```
+
+runs these commands:
+
+```
+C:
+CD \PREH
+C:\CDRUN.COM PREH.SQZ
+EXIT
+```
 
 ## Game profiles
 
-A game can have settings of its own, and the commands that start it, in a
-profile: a file in the `games` folder beside the configuration file in
-use (or, in the browser, in the page's storage), such as
-`~/.config/rust-dos/games/keen4.conf` on Linux. It is a configuration
-file with a `[game]` section for the game's name, the settings that
-differ from `rust-dos.conf`'s, the drives it needs, and `[autoexec]`
-with the commands that start it. The game's own files, its folder and
-its disc images, stay where you keep them, and the profile's
-`[drives]` names them by path. `rust-dos --game keen4` starts this one
-([where the files go](TUTORIALS.md#where-the-files-go) shows a whole
-layout):
+A profile lives in the `games` folder beside the active configuration,
+in the [portable data folder](#portable-mode) or in the browser's
+storage. It gives the game's name in `[game]`, mounts the drives it
+needs and starts the game. Its settings go over those of the base, the
+configuration file Rust-DOS started with (usually `rust-dos.conf`). A
+setting the profile doesn't list keeps the base's value, so a profile
+needs only what the game changes, and most are short. If one doesn't
+start its game, see [what to
+check](TUTORIALS.md#a-profile-looks-almost-empty-or-doesnt-start-the-game).
+
+The game's folder and disc images stay where you keep them. The
+profile's `[drives]` names them by path. For example,
+`rust-dos --game keen4` starts the following profile. See
+[where the files go](TUTORIALS.md#where-the-files-go) for a whole layout.
 
 ```ini
 [game]
@@ -3323,11 +3647,14 @@ imported the same way. A GOG install whose launcher starts a Windows
 program instead of DOSBox becomes a profile for the [built-in
 Windows](#windows-games): its folder is C:, and the commands change to the
 task's working folder and run the program by its DOS names, with its
-arguments. A [game profile](#game-profiles) of rust-dos's own (a `.conf`
-with a `[game]` or `[drives]` section and none of DOSBox's) is copied into
-the games folder with every section it has, a `uuid` of its own and the
-`.reg` file beside it: the relative paths of its drives, settings,
-manuals and `achievements=` become absolute, so they name the same files.
+arguments.
+
+Importing a Rust-DOS profile (a `.conf` with a `[game]` or `[drives]`
+section and none of DOSBox's) copies every section and its companion
+`.reg` and `.meta` files into the games folder. The copy gets its own
+`uuid`. Paths to drives, manuals, linked launchers and achievement
+archives are adjusted to point to the same files. In portable mode,
+paths on the same volume are relative to the copy.
 
 The settings window's **Games** page lists the profiles. Enter launches a
 game at the DOS prompt: its settings apply on top of the configuration's,
@@ -3337,11 +3664,18 @@ program they started has returned to the prompt, the settings and drives
 the prompt says the game has ended. A program that quits at once (a
 Windows that won't start, say) ends the game too, which is why its
 drives are gone at the prompt after it. A game whose commands start no
-program stays, with its drives, until another is launched. **Ins** makes
-a profile from the settings as they are now: only those that differ from
-the configuration file's, and the drives mounted since, go in it, with
-the game's name, its directory and the command that starts it. While a
-game plays, F2 saves the settings window's changes to its profile.
+program stays, with its drives, until another is launched.
+
+**Ins** makes a profile from the settings that differ from the base,
+the drives mounted since, the game's name, its directory and its start
+command. It also records C:, the drive the directory is on and the CD
+drives as they are mounted now, even when they came from `-d`, a folder
+dropped on the program, the base's `[drives]` or an F2 save, so the
+game starts whatever the base mounts later. A directory without a
+letter is on the drive at the prompt, which the profile's commands
+change to. With a separate portable launcher the profile records all
+the launcher's mounted drives and a link to its settings. While a
+profile runs, F2 saves changes to that profile.
 `--game NAME` launches a game at startup, by its file name (`keen4`) or
 its name, and so does `?game=NAME` in the browser.
 
@@ -3369,17 +3703,47 @@ notes=Smooth at cycles=10000; the Sound Blaster needs EMS off
 uuid=0f8fad5b-d9cb-469f-a165-70867728950e
 ```
 
+### A profile with every setting
+
+To give a game a copy of your whole configuration, so that later changes
+to those settings in the base don't reach it:
+
+1. With no profile running, press **F2** in the settings window. It
+   adds a line to your `rust-dos.conf` for each setting that has none or
+   only a commented one, as the copy has only what the file sets. A
+   setting left for Rust-DOS to choose, such as `cpu` or `memsize`,
+   still gets no line, and the profile follows the base for it.
+2. On the **Games** page, choose **+ Import** and pick your
+   `rust-dos.conf`. It needs a `[drives]` or `[game]` section, which
+   marks it as Rust-DOS's own. Every section is copied into a new
+   profile in the `games` folder.
+3. Open the new file in a text editor. Set the game's `name=` in
+   `[game]`, and put the commands that start the game in `[autoexec]`,
+   in place of the startup commands copied from the base. A profile
+   without commands doesn't start.
+4. In the same file, delete `username` and `token` from `[achievements]`
+   and `password` from `[network]`, if they are there. The game then
+   takes them from the base, also after you log in again, and you can
+   share the profile without giving away your login.
+
+The copy doesn't have `overlay=true` unless you add it to `[game]`.
+
+### Keeping the game's files unchanged
+
 A profile with `overlay=true` in `[game]` keeps the game's files as they
-were installed. New and imported profiles, and those of archives, have it. What the game
-writes on its own drives (the host directories and disk images in its
-`[drives]`, but not CD-ROMs or `-ro` drives) goes to `saves/<profile>/<drive letter>` beside
-the `games` folder instead: saved games, setup changes, patches. Files the
-game deletes are hidden, and listed in that folder's `.rust-dos-deleted`.
-That folder holds everything the game changed, so it is the one to back up
-or sync, and **R** on the Games page deletes it, taking the game back to
-how it was installed. A drive with its own `-overlay` keeps it. In the
-libretro core, `saves` is in the core's folder in the frontend's save
-directory.
+were installed. New profiles have it, and so do those imported from a
+GOG game or a DOSBox setup. Those of packages and archives have it
+unless the package's own configuration says otherwise. An imported
+Rust-DOS profile has it only if the original does. What the game writes
+on its own drives (the host directories and disk images in its
+`[drives]`, but not CD-ROMs or `-ro` drives) goes to
+`saves/<profile>/<drive letter>` beside the `games` folder instead:
+saved games, setup changes, patches. Files the game deletes are hidden,
+and listed in that folder's `.rust-dos-deleted`. That folder holds
+everything the game changed, so it is the one to back up or sync, and
+**R** on the Games page deletes it, taking the game back to how it was
+installed. A drive with its own `-overlay` keeps it. In the libretro
+core, `saves` is in the core's folder in the frontend's save directory.
 
 ### Windows games
 
@@ -3391,7 +3755,7 @@ Windows. `windows=` in the profile's `[game]` picks which:
 | What runs the game | rust-dos's own Windows: the system DLLs are written into the emulator, and the game starts from the DOS prompt | A real Windows 95 or 98, installed on a disk image that the profile's `[autoexec]` boots |
 | What you need besides the game | Nothing | A Windows CD, and the time to install Windows and its drivers on an image ([docs/win9x-howto.md](docs/win9x-howto.md)) |
 | What it runs | Games that use what the built-in DLLs have: GDI, DirectDraw, DirectSound, DirectInput, DirectPlay and DirectMusic of DirectX 3 to 6, Direct3D 5, 6 and 8, OpenGL and Glide 2 and 3 | What ran on that Windows with its drivers |
-| State | Experimental: not every game runs yet | Depends on how well the emulated display, sound and 3D cards run their Windows drivers |
+| When to use it | The recommended way, for Windows 3.1 programs too | A game that needs a real Windows driver, or a part of Windows the built-in one doesn't have |
 
 Start with `windows=builtin`. If the game doesn't run there, see
 [when a game doesn't run](#when-a-game-doesnt-run), and please
@@ -3432,10 +3796,8 @@ win32_version=98se
 C=~/game-files/enemy-infestation/installed
 D=~/game-files/enemy-infestation/disc.iso cdrom
 
-[autoexec]
-C:
-CD \PROGRA~1\ENEMYI~1
-EI.EXE
+[launch]
+game=C:\Program Files\Enemy Infestation\EI.EXE
 ```
 
 The settings in `[emulator]` are the ones a Windows game cares about.
@@ -3449,16 +3811,19 @@ profile:
 | `memsize` | leave it out, or `128` for a 3D game from 1998 on | Without it a Pentium II has 64 MB, which most Windows 98 games asked for (the default 486 has 16 MB). The game's heaps and its DirectDraw surfaces come out of it, and it is what the game is told the machine has |
 | `win32_version` | `98se` | The setups and games tested with the built-in Windows were tested under Windows 98 SE. Under the default, `95`, a program that imports a function Windows 98 added doesn't start, and its message names this setting |
 | `win32_depth` | `8` only for a game that says it needs 256 colours, `16` for one that says it needs 16 bits, `32` for one that says it needs True Color | The default desktop has the card's own depth (16 bits on a Voodoo3, 32 on an S3 Trio, 24 on a ViRGE). A windowed game that wants a True Color desktop needs `32` on a Voodoo3, and one whose windowed DirectDraw surfaces take only 16 bits needs `16` on a card whose desktop is deeper. A GDI game that draws with a palette needs `8`. A game that checks the desktop's depth before it sets its own mode, such as Moto Racer, needs `16` on a card whose desktop is deeper. Other DirectDraw games set their own mode and don't need it, except on a Voodoo2 add-on card: a game that sets its mode there leaves the 2D card's desktop as it was, and Omikron's movies, which take their format from that desktop, then need `16` ([docs/compatibility.md](docs/compatibility.md#windows-games-on-the-built-in-windows)) |
-| `win32_desktop` | `800x600` only for a game that says it needs that screen resolution | The desktop is 640x480 by default. A game that checks the desktop's size before it starts, such as Fields of Fire, needs `800x600` (or `1024x768`, if it asks for that), and so does one that opens a 640x480 window, for the window and its frame to fit. Games that set their own mode with DirectDraw don't need it |
+| `win32_desktop` | leave it out, or `800x600` or `1024x768` for a game that says it needs that screen resolution | The desktop is 800x600 under every version, which holds a 640x480 window with its frame. A game that checks for 800x600, such as Fields of Fire, keeps it with `800x600` over a `640x480` the configuration file may have. A game that has to fill the screen at 640x480 needs `640x480` ([docs/compatibility.md](docs/compatibility.md#windows-games-on-the-built-in-windows) names those). Games that set their own mode with DirectDraw don't need it |
 | `cycles` | leave it at `auto` | The game's timers follow the emulated clock, and `auto` finds the speed its frames need |
 
-The `[autoexec]` lines run in the built-in DOS, so they use 8.3 names
-(`PROGRA~1` for `Program Files`; `DIR` at the prompt shows them).
-Windows programs get TMP and TEMP naming `C:\WINDOWS\TEMP`, as Windows
-98's own DOS sets them. A `SET` line there changes only the variable it
-names, and GetTempPathA, which most programs ask for the folder, reads
-TMP first: to move the temporary folder, set both, to a folder on a
-drive that can be written.
+`[launch]` takes the long names the setup shows ([`[launch]`](#launch)).
+Lines written in `[autoexec]` run in the built-in DOS as a batch file's
+do: put a path with a space in double quotes
+(`CD "\Program Files\Game"`), or write its 8.3 name (`PROGRA~1` for
+`Program Files`, as `DIR` at the prompt shows it). Windows programs get
+TMP and TEMP naming `C:\WINDOWS\TEMP`, as Windows 98's own DOS sets
+them. A `SET` line there changes only the variable it names, and
+GetTempPathA, which most programs ask for the folder, reads TMP first:
+to move the temporary folder, set both, to a folder on a drive that can
+be written.
 
 #### Getting the game installed
 
@@ -3474,9 +3839,9 @@ be installed before they run. Try these in order:
 
 #### Running the setup on first start
 
-Put the setup in `[autoexec]` behind `IF NOT EXIST`, so it runs only
-while the game's program isn't there yet. The lines after it start the
-game once the setup has ended:
+Name the setup in [`[launch]`](#launch)'s `installer=`, so it runs only
+while the game's program isn't there yet. The game starts once the
+setup has ended:
 
 ```ini
 [game]
@@ -3492,12 +3857,9 @@ win32_version=98se
 C=~/game-files/enemy-infestation/installed
 D=~/game-files/enemy-infestation/disc.iso cdrom
 
-[autoexec]
-D:
-IF NOT EXIST C:\PROGRA~1\ENEMYI~1\EI.EXE SETUP.EXE
-C:
-CD \PROGRA~1\ENEMYI~1
-EI.EXE
+[launch]
+game=C:\Program Files\Enemy Infestation\EI.EXE
+installer=D:\SETUP.EXE
 ```
 
 The setup asks its questions as it would on Windows, and writes its
@@ -3515,8 +3877,8 @@ are in
 and [docs/builtin-windows.md](docs/builtin-windows.md#how-an-install-differs)
 says how an install differs from one on Windows 98. For a game on more
 than one CD, list every image on the drive's `[drives]` line; when the
-setup asks for the next disc, Ctrl+F4 puts it in. Run `DIR` at the
-prompt after the setup to find the 8.3 names of the folders it made.
+setup asks for the next disc, Ctrl+F4 puts it in. `game=` names the
+program in the folder the setup offers, by its long names.
 
 InstallShield's `SETUP.EXE` is a 16-bit launcher for a 32-bit engine.
 When you start it and `_INST32I.EX_` is beside it, the built-in Windows
@@ -3541,6 +3903,48 @@ If the setup doesn't run, look in [the log](REFERENCE.md#log-file):
   it ends early or with a message:** see
   [when a game doesn't run](#when-a-game-doesnt-run). If nothing there
   helps, unpack the installer or copy an installed game instead.
+
+#### A setup typed at the prompt
+
+A setup started at the DOS prompt, with the built-in Windows on, ends
+back at the prompt. The shortcuts it makes, in a Windows 3.1 Program
+Manager group or the Windows 95 Start Menu, are where the game is:
+*Installed in Windows* on the settings window's Games page lists them,
+by group, each with its icon; shortcuts in the Start Menu's Programs
+folder itself are in a group named Programs. After such a setup ends,
+the window opens there by itself (turn that off with
+[`win32_setup_list`](#emulator)). `WIN` typed at the prompt opens it any
+time, and `WIN PROGRAM` runs the program; in a batch file, or with the
+built-in Windows off, `WIN` and `PROGMAN` are unknown commands as
+before, unless a real `WIN.COM` or `PROGMAN.EXE` is there.
+
+- **Enter** starts the program, as its shortcut does, with the built-in
+  Windows on. A shortcut to a PIF starts the DOS program the PIF names,
+  in its folder. A shortcut to a document, such as a README, isn't
+  started, nor is a program at a path a [`[launch]`](#launch) can't
+  take, such as one with a `[` in a long name.
+- **A** (or **Ins**) adds it to the games: a profile with
+  `windows=builtin`, the drives it was installed on (C: and the CD; in
+  the libretro core and the web page, the content's or the page's) and
+  its shortcut as [`[launch]`](#launch). After the setup the window
+  offers this for the programs it installed, the setup's own shortcuts
+  last; **Esc** makes none. A game that starts the same program, with
+  the same drives, is selected instead of a second one made, and the
+  configuration file isn't changed. Without a configuration file
+  (`--no-config`) no profile can be made, and none is offered.
+- A setup run while a game profile plays, with its changes going to the
+  game's saves (`overlay=true`), installs into that game: it isn't made
+  a second profile, as resetting the game would take it away.
+
+The desktop program remembers each install's group and drives in
+`installed`, beside the active file or in the portable data folder.
+It keeps each shortcut's icon in `installed/icons`, so the list shows
+the install even when C: is another folder and the CD isn't in. To use
+a different launcher's settings or drives, add the program to the games
+(**A**) and launch its profile. The profile mounts its drives and gives
+them back afterwards. An install on a disk image appears only while
+that image is C:. A deterministic run (`--deterministic`) neither opens
+the window after a setup nor remembers the install.
 
 #### Unpacking the installer
 
@@ -3650,7 +4054,9 @@ last. Go through these in order:
 3. **It says it needs 256 colours, a 16 bit screen mode or True
    Color:** set `win32_depth=8` for 256 colours, `win32_depth=16` for
    16 bits, `win32_depth=32` for True Color. If it says it needs a
-   screen resolution of 800x600, set `win32_desktop=800x600`.
+   screen resolution of 800x600 or 1024x768, set `win32_desktop` to that
+   size: the desktop starts at 800x600 unless the configuration file
+   has a `win32_desktop` line, as one an earlier settings window saved.
 4. **It says there isn't enough memory:** raise `memsize`.
 5. **It can't find its CD or its files:** check its
    [registry keys](#registry-keys) and
@@ -3716,8 +4122,21 @@ are the mouse's speed by the pad, by any means, and across, in percent;
 `mousewheelup` and `mousewheeldown` bind the mouse's wheel. While a game
 with a mapping plays, the first pad is its, not the game port's joystick
 (but for what it maps to `joy_` actions); in the libretro core, it is the
-first port played as **Gamepad as keyboard**. **P** on the Games page
-lists a game's mapping.
+first port played as **Gamepad as keyboard**.
+
+The settings window edits a mapping: **P** on the Games page, or
+**Emulator > Map the gamepad's buttons** for the game playing (with no
+game profile playing, it makes one first). Each input is a row, the face
+buttons named by where they are, then the action wheel's items. **Enter**
+on a row takes up to four keys pressed on the keyboard, ended by
+**Enter**; **L** lists every action to pick from, which a pad's **A** opens
+too, so a handheld with no keyboard can map a game; **W** types the words,
+**Del** clears a row, **R** goes back to what the profile has, and a
+button pressed on the pad finds its row. **F2** writes the section into
+the profile, changing only the `[gamepad]` lines that changed, and the
+game playing takes the new mapping at once. In the libretro core,
+RetroArch's own **Controls** menu remaps the pad's buttons to the
+RetroPad's first; the mapping then maps the RetroPad to the PC.
 
 ### Manuals and extras
 
@@ -3751,6 +4170,135 @@ file to the profile. A game played from a [package](GAME-PACKAGES.md) has
 the files in the package's `EXTRAS` folder too.
 [GAME-PACKAGES.md](GAME-PACKAGES.md) is a guide to manuals and packages.
 
+### Game metadata
+
+A game can come with a metadata file, which says which game and version
+it is and whether someone validated its configuration. It is beside the
+configuration file and has its name: `games/keen4.meta` for the profile
+`games/keen4.conf`, `rust-dos.meta` for `rust-dos.conf`, `game.meta` for
+`--config game.conf`. The file and each line in it are optional:
+
+```ini
+[game]
+title=Commander Keen 4
+release_date=1991-12-15
+edition=Shareware
+
+[patch]
+version=1.4
+latest=true
+
+[configuration]
+known_good=true
+author=Jane Doe
+revision=1.2.0
+config_hash=sha256:...
+
+[known_good]
+emulator.cpu=486
+emulator.cycles=20000
+sound.sbtype=sb16
+```
+
+| Section | Setting | Meaning |
+|---|---|---|
+| `[game]` | `title` | The game's title, shown in the window's title while it plays |
+| `[game]` | `release_date` | When it came out: a year, a month (`1991-12`) or a day |
+| `[game]` | `edition` | Which edition it is, such as `CD` or `Gold` |
+| `[patch]` | `version` | The version of the game that is used |
+| `[patch]` | `latest` | `true` if that is confirmed to be the latest version, `false` if there is a later one. Leave it out if nobody has checked |
+| `[configuration]` | `known_good` | `true` if someone validated that the game runs well with this configuration |
+| `[configuration]` | `author` | Who made the configuration and this file |
+| `[configuration]` | `revision` | The configuration's revision, `1.0.0` without this line |
+| `[configuration]` | `config_hash` | The hash of the `[known_good]` section, written by `rust-dos known-good` |
+| `[known_good]` | `section.key` | The settings the configuration was validated with, written by `rust-dos known-good` |
+
+With `known_good=true`, the notice "Known-good configuration" shows at
+the top of the picture for four seconds as the game starts, with the
+revision and the author. `known_good_notice=false` in `[emulator]`, or
+**Known-good notice** on the settings window's Emulator page, turns it
+off. In the libretro core, it is the frontend's message. The log has all
+of the file, and a warning for each line that can't be read.
+
+![A test program starting with the notice and its title in the window](docs/evidence/known-good-notice/notice.jpg)
+
+*A test program of rust-dos's own as it starts: the notice, and the
+game's title in the window's title.*
+
+![The Known-good notice row on the Emulator page](docs/evidence/known-good-notice/setting.jpg)
+
+*The switch for the notice on the settings window's Emulator page.*
+
+#### Known-good settings
+
+Once a game runs well with a configuration, record its settings:
+
+```
+rust-dos known-good games/keen4.conf
+```
+
+This writes `known_good=true`, `config_hash` and a `[known_good]`
+section into the metadata file beside it, keeping its other lines. The
+section lists the settings that make the emulated machine and the game
+what they are, one `section.key=value` a line: those that differ from
+Rust-DOS's defaults, the drives by letter and type (not where the host
+keeps them), `[game]`'s `windows`, and the `[autoexec]` and `[launch]`
+lines. It leaves out what is the player's: the window and how the
+picture is shown, volumes and the mixer, hotkeys, the mouse and
+gamepad (`[gamepad]` too), the VR view, the notice itself, and settings
+that name host files or the online room. Comments, the order of lines
+and settings written out at their defaults don't count.
+
+As the game starts, Rust-DOS compares the configuration with them. If it
+has them, the notice "Known-good configuration" shows as before. If not,
+a warning shows instead: "Configuration changed since it was validated
+(revision 1.2.0)", with the first setting that differs, how many more
+do, and the key of the settings window, as "Ctrl+F12 to restore". The
+log lists every difference: a setting changed (`emulator.cycles: 20000
+-> 30000`), added, or removed, with the default it now falls back to. If
+the `[known_good]` section no longer matches `config_hash`, or the
+metadata has a `config_hash` without the section, the warning says the
+known-good settings were edited. In the libretro core, the warning is
+the frontend's message, without the key: restore the settings there
+with `rust-dos known-good --restore`. `known_good_notice=false` turns
+the warning off with the notice.
+
+While the configuration in use differs, the settings window's Games
+page has the row **Restore known-good settings**. Enter lists the
+differences and asks; Enter again writes the recorded values back into
+the file, through the code F2 saves with, so comments and the player's
+own settings stay, and applies them to the machine. A setting added
+since loses its line, so that in a game's profile the configuration
+below gives it again. Drives and `[launch]` lines are left to change by
+hand.
+
+From the command line:
+
+* `rust-dos known-good CONFIG --check` lists the differences and writes
+  nothing. It exits with 0 if the configuration has its known-good
+  settings, 1 if it doesn't, and 2 if there are none or they were
+  edited.
+* `rust-dos known-good CONFIG --restore` puts them back. It exits with
+  0, with 1 if drives or `[launch]` lines still differ and are listed
+  to change by hand, and with 2 if there are none or they were edited.
+
+The metadata file an import copies beside a game's profile has the
+package's own known-good settings, which the profile translates, so a
+start doesn't check the profile against them. Recording the profile's
+settings makes the copy your own file, which a later import leaves
+alone. After changing a configuration on purpose, raise its `revision`
+and record it again once the game has been tried with it.
+
+A [package](GAME-PACKAGES.md) has its `rust-dos.meta` at its root. So
+has a folder that is imported as a whole, such as a GOG install or one
+with DOSBox configuration files, whatever those files are called.
+Importing a game copies its file beside the profile. Importing or
+dropping a package again updates the copy. Importing anything else
+again, such as a GOG folder or a configuration file, makes another
+profile, with a copy of its own. A `.meta` file you wrote beside the
+profile yourself is left alone. Deleting a profile on the Games page
+deletes its metadata too. The browser build has no metadata files.
+
 ## Game fixes
 
 A few games go wrong in a way the emulator shouldn't copy: on every
@@ -3761,13 +4309,14 @@ in `[emulator]` turns them all off, and `game_fixes_off` leaves out the
 ones it names. The log has a `[game fix]` line, with the fix's name,
 each time one applies.
 
-A fix recognises the game's files as one release shipped them, in
-general the last patched version, or the one GOG sells. Many games came
-out in several versions, each with its own executables, and a fix for
-every one of them would take a version of the game to test with and a
-patch of its own. If a fix doesn't apply to your copy (no `[game fix]`
-line in the log), install the game's last official patch, or use the
-GOG release.
+A fix is written for the game's files as its last patched version has
+them, with the last official patch installed (as the game shipped, if
+it had none), or as GOG's release has them. A fix for any other version
+is written only with a maintainer's approval. Many games came out in
+several versions, each with its own executables, and a fix for every one
+of them would take a version of the game to test with and a patch of its
+own. If a fix doesn't apply to your copy (no `[game fix]` line in the
+log), install the game's last official patch, or use the GOG release.
 
 We aim to fix as many of the games' own bugs as we can, in any game
 Rust-DOS runs, and a savegame or a [save state](REFERENCE.md#save-states)
@@ -3788,12 +4337,19 @@ save state keeps it, and a state saved without it stays unpatched until
 the game starts again. Some patch a program's file as DOS loads it, from
 the shell or by EXEC, or as the built-in Windows loads a Win32 program,
 when every piece the fix checks is as the game shipped it; the file on
-the disk doesn't change. A Windows booted from a disk image loads its
-programs itself, so the Win32 fixes don't reach it. Others skip a
-program the game starts, with the exit code it would have given, or run
-a Win32 program on the built-in Windows with a few behaviours of the
-older Windows it was made for, such as Win32s's; its file and other
-programs don't change.
+the disk doesn't change. A Win32 program whose code a copy protection
+such as SafeDisc decrypts after it starts is patched in its memory
+instead, once the protection has decrypted the code and the program's
+code calls the built-in Windows: its first calls show whether the code
+is there as the game shipped it, and a program whose code differs is
+left as it is. That patch is in the game's memory too, so a save state
+taken after it keeps it. A Windows booted from a disk image loads its
+programs itself, so the Win32 fixes don't reach it. One patches a
+32-bit program's file, which EXEC never loads, as its DOS extender
+reads it through DOS. Others skip a program the game starts, with the
+exit code it would have given, or run a Win32 program on the built-in
+Windows with a few behaviours of the older Windows it was made for, such
+as Win32s's; its file and other programs don't change.
 
 | Name | Game | What goes wrong | What the fix does |
 |------|------|-----------------|-------------------|
@@ -3802,14 +4358,21 @@ programs don't change.
 | `jukebox-mod-hang` | Blues Brothers: Jukebox Adventure | The game hangs about 75 seconds into the title screen's music | Takes out the jump to itself in front of the music player's position jump |
 | `jungle-jack-opl-delay` | Jungle Jack (with Sound Blaster music) | The scrolling stutters a few times a second, in DOSBox too, and by the same timing on a real PC: the music driver's waits after each FM register write hide the screen's retrace from the game, which then shows a frame twice | Takes the waits out of the driver, `SOUND\SBLASTER.MDI`, which rust-dos's FM chip doesn't need; it writes the same registers and values. Another game with this build of the driver loses the same waits |
 | `lol2-virtual-size` | Lands of Lore: Guardians of Destiny | In Huline's cantina, after Baccata speaks, the game stops with "Memory allocation of 1309694 bytes failed!!" | Patches its launchers, LOLG.EXE and SETUPG.EXE, when LOLG.DAT is beside them, to give DOS/4GW 32 MB of virtual memory instead of 24 MB |
+| `rebel2-gus-port` | Star Wars: Rebel Assault II (the US rerelease of January 1996) | On the first start the game offers to detect the hardware. With the emulator's default sound cards, answering Yes drops back to the DOS prompt and the game doesn't start (answering No and choosing the card by hand avoids it). A real PC with a Gravis UltraSound at 240h has the same bug: the detection sets the card's mixer through the wrong port, the system timer's, and the timer then runs so fast that the launcher crashes | Patches the launcher, `LAUNCH\RA2.EXE`, as DOS/4GW reads it, so the detection sets the mixer on the card. Detection then finishes and the game plays with UltraSound sound |
 | `microprose-dswap` | F-117A, F-19, Gunship 2000, Covert Action | DSWAP.EXE wants the original install disk and waits for it | Skips DSWAP.EXE with exit code 1, as if the disk was there |
 | `microprose-player` | The same games | Their PLAYER.EXE, the title and cutscene player, loops forever without the copy protection's data | Skips PLAYER.EXE, when DSWAP.EXE is beside it, with exit code 0 |
 | `td4-intro-camera` | Test Drive 4 (version 1.2 only, on the built-in Windows) | At 60 frames a second the race is seen from just above the car, or at lower rates from too close or too far, for the whole race | Patches 3.EXE as it loads to move the intro's last camera shot by the game's ticks instead of its frames |
 | `cyberswine-texture-leak` | Cyberswine (on the built-in Windows) | At the display setting QUALITY=4 the film stops for good in scene 95, about an hour in, on its last picture with the music still playing; a real PC does the same | Patches PROJECTOR.EXE as it loads so that its search for a free texture descriptor also takes the ones it has lost, which hold nothing and belong to no texture |
 | `hardcore-4x4-quit-fade` | Hardcore 4x4 (the European CD, on the built-in Windows) | Quitting a race from the pause menu can stop the game with a divide error, more often the faster the machine; a real PC does the same | Patches 4X4.EXE as it loads so that the quit's palette fade divides by 1 where it would divide by 0 |
 | `stratosphere-key-presses` | Stratosphere: Conquest of the Skies (the English CD, on the built-in Windows) | In a mission about half of the key presses, such as B for build mode, do nothing while the game draws faster than its logic's 31 steps a second; it does the same on Windows 98 | Patches STRAT.EXE as it loads so that a frame without a logic step keeps the keys pressed in it for the next step, which reads them; keys read once a frame, such as M for the map, are taken as before |
+| `fur-fighters-level-effects` | Fur Fighters 1.2 (the CD, which has Acclaim's 1.2 patch in it, on the built-in Windows) | Starting a level from the front end quits to the desktop, without a message, at the end of the level's load: the character select's sparkle is still on the game's effect list when the load frees the list's memory and copies the level's sound over it, and the next walk of the list faults. Windows 98 SE on an emulated PC with a Sound Blaster 16 does the same; without a sound card the level starts | Patches FURFIGHTERS.EXE as it loads so that each reset of the game's memory pool first empties the effect list through the game's own call, as quitting a level already does. The effects of the screen being left end there, as they do when the pool's reset frees them |
+| `carma2-hw-watch-toggle` | Carmageddon II, the retail release with SCi's Super Patch V2.0 installed ("Carmageddon II Carpocalypse Now - Patch 2.0 (English blood)"; the menu shows V1.02R), 3dfx version, on the built-in Windows | In a race, T, which shows an opponent's view, stops the game with a page fault when no car is near, such as at the start of Boulder Dash, which has no opponents, once an opponent has been shown, in that race or an earlier one, or picked with Y: the key checks one pointer, to the opponent shown last, which stays set after that car is out of range and from race to race, and then reads the car through another, which is 0; a real PC does the same | Patches CARMA2_HW.ICD in memory, once SafeDisc has decrypted its code, so that T, as it turns watching on, also checks the pointer it reads: with no car near it gives the game's message that there is no car to watch, and watching stays off. Everything else T does is unchanged. The fix needs the Super Patch V2.0: without it the game's programs differ, the fix doesn't apply, and no `[game fix]` line appears in the log |
+| `carma2-sw-watch-toggle` | Carmageddon II, the retail release with SCi's Super Patch V2.0 installed ("Carmageddon II Carpocalypse Now - Patch 2.0 (English blood)"; the menu shows V1.02R), software (Direct Draw) version, on the built-in Windows | In a race, T, which shows an opponent's view, stops the game with a page fault when no car is near, such as at the start of Boulder Dash, which has no opponents, once an opponent has been shown, in that race or an earlier one, or picked with Y: the key checks one pointer, to the opponent shown last, which stays set after that car is out of range and from race to race, and then reads the car through another, which is 0; a real PC does the same | Patches CARMA2_SW.ICD in memory, once SafeDisc has decrypted its code, so that T, as it turns watching on, also checks the pointer it reads: with no car near it gives the game's message that there is no car to watch, and watching stays off. Everything else T does is unchanged. The fix needs the Super Patch V2.0: without it the game's programs differ, the fix doesn't apply, and no `[game fix]` line appears in the log |
+| `janes-fa18-hat-without-joystick` | Jane's F/A-18 Simulator, the CD release updated to 1.01F with Jane's official patch (F18UPD01.EXE), on the built-in Windows | Without a joystick, the virtual cockpit (F1) turns its view up by itself as soon as it shows, until it looks up through the canopy: the screen is a blue haze, with only a faint reflection of the panels, and the chase view (F8) shows only sky. The game reads a joystick it hasn't found as having its hat pushed forward, which the default keymap binds to turning the view up; a real PC without a joystick does the same | Patches F18.ICD in memory, once SafeDisc has decrypted its code, so that the hat counts as centred while no joystick was found. With a joystick the hat works as before. The fix needs version 1.01F: without the patch the game's program differs, the fix doesn't apply, and no `[game fix]` line appears in the log |
 | `lunicus-win32s` | Lunicus (the CD's version, on the built-in Windows) | The game stops at once with "bad lock use count", on Windows 98 too, which lists it as incompatible | Runs LUNICUS.EXE with Win32s's behaviours: GlobalFlags without the lock count, Windows 3.1's GDI heap, where its LUNIFX.DLL finds the bitmap it draws its frames with, and UTLinearToSelectorOffset's tiled selectors, without which the last rows of the 3D view are noise |
 | `cyberflix-demo-win32s` | Lunicus's CD: the demo player of Cyberflix's games | The demos stop with "bad lock use count" in the same way | The same for PREVIEWS\JDEMO.EXE |
+| `chip-esd-win31` | CHIP CD-ROM (its shop, on the built-in Windows) | The shop, SYSTEM\ESD.EXE, stops with "Das Programm läuft nur unter WINDOWS 3.1x im erweiterten Modus": it takes only Windows 3.1x, and the built-in Windows gives 16-bit programs Windows 95's 3.95. It also needs Windows 3.1's enhanced-mode VMM | Gives the shop's task Windows 3.1's version, 3.10, from GetVersion and INT 2Fh AX=1600h, and the 16-bit programs Windows 3.1's VMM (as the `win32_shims` setting's `win31` does) until none of them runs. Other programs keep Windows 95's version, and without the shop the 16-bit programs keep Windows 98's VMM |
+| `vampires-coffin-win31-ticks` | The Vampire's Coffin (Victor Vector & Yondo, on the built-in Windows) | The opening runs ahead of a real PC: each scene waits for GetTickCount to pass a time, and its milliseconds move on every millisecond here but once a tick of the PC's timer, every 54.925 ms, on Windows 3.1 | Gives VAMPIRE.EXE's task Windows 3.1's GetTickCount, GetCurrentTime and GetSystemMSecCount, with its messages' times and its timers at the same ticks (as the `win32_shims` setting's `win31` does). Other programs keep Windows 98's |
 | `whales-voyage-vesa-intro` | Whale's Voyage (the 1993 CD release) | The CD intro (the "CD-EDITION" title and the story screens) plays in its blocky 320x200 version instead of the sharp 640x400 Super VGA one the CD edition added, on a real PC with VESA in its video BIOS too: its VESA check gives the BIOS a 35-byte buffer for 256 bytes of mode information, which overwrite the intro's code | Patches INTRO.EXE, when WVD.EXE is beside it, as it loads to take the mode information into a 256-byte buffer it no longer needs by then, so the intro finds the 640x400 mode and plays in it. The game after the intro is 320x200 either way |
 
 The two Titus games share a sound engine that turns each signed sample
@@ -3888,9 +4451,13 @@ found no official patch of the game.
 To add a fix: an entry in `FIXES` in `src/game_fixes.rs` with a name of its
 own, the game, the reason, and how to recognise it; a test that runs it
 (`tests/program/game_fixes_tests.rs`, `tests/dos/exec_tests.rs` for a
-program skipped as it starts, or `tests/win32/win32_tests.rs` for a Win32
-program); and a row in the table above. In general, write it for the
-game's last patched version, or for GOG's release where that differs.
+program skipped as it starts, `tests/win32/win32_tests.rs` for a Win32
+program, `tests/win32/win32_shims_tests.rs` for one given shims, or
+`tests/win16/win16_version_tests.rs` for a Win16 program given them); and
+a row in the table above. Write it for the game's last patched version,
+with the last official patch installed (as the game shipped, if it had
+none), or for GOG's release. A fix for any other version needs a
+maintainer's approval first.
 
 ## RetroAchievements
 
@@ -4047,10 +4614,13 @@ parameter block and IOCTL 440Dh (device type 07h, FAT12), or a disk image's
 own layout. A disk on B: alone makes a two-drive machine with A: empty.
 
 Host files and directories whose names aren't valid 8.3 names get short
-names the way DOSBox and Windows make them: the start of the name and a
-number, counted in sorted order per directory. `Day Of The Tentacle.BIN`
-and `Day Of The Tentacle.cue` are `DAYOFT~1.BIN` and `DAYOFT~2.CUE`. Both the
-long and the short name open the file.
+names the way Windows 98 SE makes them: the start of the name and the first
+number that makes a short name no other entry has, given in sorted order per
+directory. `Day Of The Tentacle.BIN` and `Day Of The Tentacle.cue` are
+`DAYOFT~1.BIN` and `DAYOFT~1.CUE`. Both the long and the short name open the
+file. So does the short name DOSBox gives it, `DAYOFT~2.CUE` for the cue
+sheet, where no other entry has that name: DOSBox configurations, and
+programs installed with older versions of rust-dos, may name files that way.
 
 ### CD images
 
@@ -4073,9 +4643,11 @@ can be ISO 9660 or High Sierra, the format of discs mastered before ISO
 9660. Audio tracks can be Ogg Vorbis, FLAC or MP3 files (FILE ... MP3, OGG
 or FLAC, or WAVE as many sheets call them), and WAVE files at other rates:
 they are decoded to CD audio as they play. Programs run from the image as
-from any other drive. DOS programs see the names of the disc's ISO 9660
-tree, as MSCDEX shows them; Windows programs on the built-in Windows see
-its Joliet long names where the disc has them, as on Windows 95.
+from any other drive. DOS programs see the disc's ISO 9660 names as
+MSCDEX shows them, using 8.3 aliases for longer names. Built-in Windows
+uses the disc's Joliet names where present. On ISO 9660 discs without
+Joliet, it shows the original primary names, including names longer
+than 8.3.
 
 An image of whole 2352-byte sectors (a BIN, a CHD, a CloneCD image, or a
 BlindWrite or Alcohol 120% image read in raw mode) keeps each data
@@ -4097,11 +4669,14 @@ volume descriptor, and warns when the image keeps only 2048 bytes of
 each sector (an ISO), which can't pass the check.
 
 A stored sector of a data track that is all zeros, its sync included,
-reads as the same error as a sector whose EDC doesn't match, from the
-track's INDEX 01 on. Every data sector on a disc starts with the sync,
-and dumpers that don't keep a sector they couldn't read as redumper does
-write zeros in its place. The pregap before INDEX 01, and the sectors of
-a gap that the image doesn't store, still read as zeros.
+or that doesn't start with the sync, reads as the same error as a sector
+whose EDC doesn't match, from the track's INDEX 01 on. Every data sector
+on a disc starts with the sync, by which a drive finds it. Dumpers that
+don't keep a sector they couldn't read as redumper does write zeros in
+its place, or the bytes the drive gave for it. The pregap before
+INDEX 01 reads its zeros and its sectors without the sync, as some dumps
+keep it that way, and the sectors of a gap that the image doesn't store
+read as zeros.
 
 READ CD MSF reads as READ CD does, from a starting minute, second and
 frame up to, and without, an ending one, where sector 0 is at 00:02:00.
@@ -4109,16 +4684,17 @@ frame up to, and without, an ending one, where sector 0 is at 00:02:00.
 The first track's pregap, the two seconds before sector 0 (00:00:00 to
 00:01:74, LBA -150 to -1), reads as a real drive reads a pressed disc's.
 The drive doesn't reach its first 50 sectors, and reads the last 100. A
-CUE sheet that keeps sectors of the pregap before track 1's INDEX 01,
-and an Alcohol 120% or BlindWrite image that keeps them before sector 0,
-give the stored sectors; most images keep none of it, and then each of
-those 100 sectors reads as a sector of the track's mode with zero data,
-as they did from the pressed disc that a real drive was tested with. A
-disc can also hold sectors there that a drive can't read, and an image
-that leaves the pregap out doesn't show it. For such a disc, add
-`-pregap unreadable` to the drive's line (or to `MOUNT`): the sectors
-that the image doesn't keep then read as errors, as other sectors a
-drive can't read do.
+CUE sheet that keeps sectors of the pregap before track 1's INDEX 01, a
+CUE sheet with a companion `<stem> (Track 0).bin` or `<stem> (Track
+00).bin` file beside it (logged when opened), and an Alcohol 120% or
+BlindWrite image that keeps them before sector 0, give the stored
+sectors; most images keep none of it, and then each of those 100 sectors
+reads as a sector of the track's mode with zero data, as they did from
+the pressed disc that a real drive was tested with. A disc can also hold
+sectors there that a drive can't read, and an image that leaves the
+pregap out doesn't show it. For such a disc, add `-pregap unreadable` to
+the drive's line (or to `MOUNT`): the sectors that the image doesn't
+keep then read as errors, as other sectors a drive can't read do.
 
 ```ini
 [drives]
@@ -4173,9 +4749,55 @@ descriptor, says where the pressed disc had its sectors, and the drive takes
 the time to reach them there when it times a read. Reads on the IDE drive,
 and ASPI requests with an event on the built-in Windows, take the time a 40x
 drive takes to move its head, wait for the sector to come round and read it
-([#630](https://github.com/dividebysandwich/rust-dos/pull/630)); without DPM
-data the sectors lie on a pressed disc's usual spiral. Copy protections such
-as SecuROM 4.8 time reads to check where sectors are.
+([#630](https://github.com/dividebysandwich/rust-dos/pull/630)), or the
+drive `cd_speed` sets; without DPM data the sectors lie on a pressed disc's
+usual spiral. Copy protections such as SecuROM 4.8 time reads to check where
+sectors are.
+
+#### CD-ROM speed
+
+`cd_speed` in `[emulator]` gives the CD-ROM drives a real drive's speed:
+`max`, the default, or `1x` to `72x` (`2x` or `2`), every speed 86Box
+offers. At `max` the IDE drive is the 40x drive above, and DOS's, MSCDEX's
+and the built-in Windows' reads take no time. With a speed, these take the
+time a drive of that speed takes, from where its head last was, and once
+the drive is done with what it was reading before:
+
+- DOS's reads, by handle and by FCB, MSCDEX's sector reads and seeks, and
+  the built-in Windows' file calls, CopyFileA included. A read that goes
+  on in the sector the last one ended in reads only the sectors after it,
+  as MSCDEX keeps the last sector it read in its buffers (`/M`).
+- A program's start, and a DLL's load: what its loader reads. DOS's EXEC
+  reads an EXE file's load module, not what follows it, such as a
+  self-extracting archive's data or a bound DOS extender's program, which
+  the program reads itself. Windows reads the headers and the code and
+  data of an NE or PE file at the load, where Windows 3.1 and 95 read
+  some of them later, as the program first uses them.
+- A video's or a sound's open on the built-in Windows: what a player
+  reads to open it, an AVI file's headers and index or a WAVE file's
+  format. The frames and samples it plays take no time (#3746).
+
+- Drives up to 12x keep the spiral passing at their speed everywhere on the
+  disc (CLV): 75 sectors a second at 1x, 150 at 2x. Faster ones spin at a
+  constant rate (CAV) that reaches their speed at the outer edge, and read
+  the inside of the disc at about 40% of it.
+- A seek takes what the drives' data sheets give for a random access over
+  a third of the disc, half a turn's wait included: 360 ms at 1x (Apple
+  CD-300), 295 ms at 2x, 190 ms at 4x (Sony CDU-77E), 160 ms at 8x (Sony
+  CDU-311), 105 ms at 12x (Plextor PX-12TS), and 85 to 100 ms from 16x to
+  72x; speeds between two of them on a line over the speed's logarithm.
+  A read that goes on from the last one needs no seek, and the drive's
+  read-ahead keeps the last 64 sectors.
+
+A DOS program waits for its read with interrupts on, as on a slow hard disk
+(below). On the built-in Windows, the thread that read waits, and the
+others run; a Win16 task keeps the turn, so the other tasks wait too, but
+its timers' and sound devices' functions are called meanwhile, as Windows
+3.1 calls them at interrupt time. A program that Windows starts waits for
+what its start read before its first instruction. A
+game made for a slow drive, which plays its opening, videos or sounds by
+its reads, wants the speed it was made for in its own settings, such as
+`cd_speed=2x` for one of 1993.
 
 [docs/copy-protection.md](docs/copy-protection.md) says which image a
 protected disc needs, and which protections run.
@@ -4337,9 +4959,10 @@ mid-1990s (`fast`, ~15 MB/s), the early 1990s (`medium`, ~2.5 MB/s) or the
 ~30 kB/s). Reading, writing, opening and loading files and INT 13h and INT
 25h/26h sector transfers take that long in emulated time; the machine runs
 on meanwhile, so music and animations don't stop. These settings don't apply
-to CD-ROMs. The IDE CD-ROM drive takes a real drive's time of its own (see
-[CD images](#cd-images)); CD reads through MSCDEX or the built-in Windows'
-file functions take none.
+to CD-ROMs, which `cd_speed` slows (see [CD-ROM speed](#cd-rom-speed)): at
+its default the IDE CD-ROM drive takes a real drive's time of its own (see
+[CD images](#cd-images)), and CD reads through MSCDEX or the built-in
+Windows' file functions take none.
 
 `hard_disk_noise` and `floppy_disk_noise` in `[sound]` add the drives'
 noises, with DOSBox Staging's recordings: `seek-only` plays the heads
@@ -4974,10 +5597,11 @@ default; set the game up for that port, at any speed.
 
 A relay on a server lets players meet over the internet without setting
 up their routers, as the public one at `relay.rust-dos.com` does.
-`rust-dos-relay` is a small program of its own, in every release package
-beside rust-dos, that needs neither a display nor SDL or a sound library
-(to build it alone: `cargo build --release --no-default-features --bin
-rust-dos-relay`, which needs neither SDL's development files nor ALSA's).
+`rust-dos-relay` is a small program of its own, beside rust-dos in the
+Windows, macOS and Linux packages except the AppImage, that needs neither
+a display nor SDL or a sound library (to build it alone: `cargo build
+--release --no-default-features --bin rust-dos-relay`, which needs neither
+SDL's development files nor ALSA's).
 `rust-dos --relay [PORT]` does the same without starting the emulator.
 
 * `--port` is its UDP port (default 21213), which the server's firewall
@@ -5168,11 +5792,12 @@ instead, and the log says why.
 The headset is driven through OpenXR, which needs the OpenXR loader: on
 Linux, your distribution's `openxr` package (`libopenxr_loader.so.1`,
 `libopenxr-loader1` on Debian and Ubuntu, which the `.deb` recommends), or
-else the `libopenxr_loader.so.1` beside `rust-dos`, which the `.tar.gz` has; on
-Windows, `openxr_loader.dll` beside `rust-dos.exe`, which the `.msi` and the
-`.zip` have (built yourself, take it from the Khronos OpenXR SDK's
-releases). The active runtime (SteamVR, Monado, ...) draws
-with the window's OpenGL context, in one of three ways (`[vr] graphics`):
+else the `libopenxr_loader.so.1` beside `rust-dos`, which the `.tar.gz` has
+(all but the `-musl` one); on Windows, `openxr_loader.dll` beside
+`rust-dos.exe`, which the `.msi` and the `.zip` have (built yourself, take
+it from the Khronos OpenXR SDK's releases). The active runtime (SteamVR,
+Monado, ...) draws with the window's OpenGL context, in one of three ways
+(`[vr] graphics`):
 
 * OpenGL through GLX (X11) on Linux and WGL on Windows, which SteamVR
   takes. With `--vr` and a runtime that takes it, rust-dos opens its window
@@ -5305,6 +5930,7 @@ that run; the settings window saves only what you change in it. `rust-dos
 | `PATH...` | Files or folders to open as if dropped onto the window, as dropping them onto the program's icon gives them: the first plain folder is drive C: (unless `-d` gives C:, or the configuration's C: is a disk image or a drive boots, when it is mounted on a free drive); images and other folders go in once the startup commands have run their own lines; a game, package, program or batch file starts at the prompt, one at a time. A path that isn't there is an error |
 | `-c, --config FILE` | Use this configuration file (see [Configuration file](#configuration-file)) |
 | `--no-config` | Read and create no configuration file |
+| `--portable` | Use [portable mode](#portable-mode) for this run |
 | `--log FILE` | Write the [log](REFERENCE.md#log-file) to `FILE` instead of `rust-dos.log` in the configuration directory; stop if it cannot be created |
 | `--no-boot` | Start at the DOS prompt, without booting the disk image marked `-boot` in `[drives]` |
 | `-s, --scale N` | The window scale factor, 1 to 16 |
@@ -5324,13 +5950,14 @@ that run; the settings window saves only what you change in it. `rust-dos
 | `--vr-probe` | Write what the OpenXR runtime and OpenGL offer a headset to `vr-probe.log` and quit (with `--vr`, start after) |
 | `--cycles N\|max\|auto` | The CPU speed (`cycles`) |
 | `--core auto\|dynamic\|normal` | What runs the instructions (`core`) |
-| `--game NAME` | Launch a [game profile](#game-profiles) at startup, by its file name without `.conf` or its name; profiles are in the `games` folder beside the configuration file in use ([where the files go](TUTORIALS.md#where-the-files-go)) |
+| `--game NAME` | Launch a [game profile](#game-profiles) by file name without `.conf` or by name. The `games` folder is beside the active configuration or in the [portable data folder](#portable-mode). |
 | `--import PATH` | Import a game set up for DOSBox as a game profile, and launch it |
 | `--debug-server [ADDR]` | Start the [debug server](REFERENCE.md#debug--remote-control-server) (default `127.0.0.1:8086`; port 0 takes a free port, printed on stdout) |
 | `--exit-with-parent [PID]` | Quit when the process that started rust-dos ends, or the process `PID`, as `POST /api/control/quit` does, with exit code 4. A process that has ended already ends rust-dos at once (see [docs/llm-debugging.md](docs/llm-debugging.md#the-journal-what-happened-in-order)) |
 | `--trace-capacity N` | Entries in the debug server's instruction trace (default 1,000,000) |
 | `--deterministic` | Run on emulated time alone, so that the same input gives the same run every time: a fixed speed, a clock that starts at `--start-time`, and the debug server's input delivered at emulated times. With `--debug-server` the machine starts paused (see [docs/llm-debugging.md](docs/llm-debugging.md#deterministic-runs)) |
 | `--start-time "YYYY-MM-DD HH:MM:SS"` | The date and time the clock starts at with `--deterministic` (default 1995-04-11 12:34:56) |
+| `--unpaced` | With `--deterministic`, run as fast as the host can rather than at real time: each host frame runs one input tick (10 ms) of emulated time and doesn't wait for the next. The run is the same as a paced one, and the debug server's requests are still taken between frames; while the machine is paused, a frame waits for the next request, or a frame's time at most. The sound is muted (see [docs/llm-debugging.md](docs/llm-debugging.md#deterministic-runs)) |
 | `--input-script FILE` | Play an input script from the start: the events `POST /api/input/batch` takes, waits for the machine included (see [docs/llm-debugging.md](docs/llm-debugging.md#scripts-from-files-and-recording-the-windows-input)) |
 | `--record-input FILE` | Record the window's keyboard and mouse input to `FILE` as an input script, written when rust-dos exits. With `--deterministic`, `--input-script FILE` replays it as the same run |
 | `--relay [PORT]` | Relay [LAN](#playing-over-a-lan) rooms on this UDP port (default 21213) instead of starting the emulator |
@@ -5372,9 +5999,9 @@ exits instead, since the run asked for the lock.
 * `rust-dos run` takes it as the emulator does, but reads no
   configuration file, so `run_lock` doesn't apply to it: give it
   `--no-run-lock` or `--run-lock DIR` instead (`rust-dos --no-run-lock
-  run ...`). `rust-dos unpack`, `rust-dos commit` and `rust-dos report`
-  take no lock. The libretro core and `rust-dos-relay` take no lock
-  either.
+  run ...`). `rust-dos unpack`, `rust-dos commit`, `rust-dos report`
+  and `rust-dos known-good` take no lock. The libretro core and
+  `rust-dos-relay` take no lock either.
 
 `rust-dos-lock` holds the lock around any command, so that builds and
 scripts count too, and lists who holds it. `rust-dos lock` does the same
@@ -5425,7 +6052,7 @@ It reads no configuration file, and the machine has the default hardware.
 | `--cycles N` | Instructions per emulated millisecond (default 100000); the run doesn't wait for real time |
 | `--mem MB` | The machine's memory, 1 to 256 MB (default 16) |
 | `--screen` | Print the text screen at the end when nothing was printed through DOS, for programs that write to the screen's memory |
-| `--win32` | Run Win32 console programs with the built-in Windows, as `win32=true` does |
+| `--win32` | Have the built-in Windows on from the start, as `win32=true` does; without it, it starts for the first Windows program (`win32=auto`) |
 
 ### Unpacking installer archives
 
@@ -5504,17 +6131,27 @@ there is no Inno overwrite option.
 `rust-dos report PROGRAM` tells
 [almanac.rust-dos.com](docs/compatibility.md#the-almanac-first) how a
 game plays, as *Report settings to Almanac* in the settings window does,
-without starting the emulator. `PROGRAM` is the file on the host that
-players start: the almanac knows the game and its version by its name,
-size and checksums. The settings sent are the ones Rust-DOS would start
-the game with: the configuration file's (or `--config`'s), the options
-given before `report` (`--cycles`, `--core`, `--fps-cap`), and with
+without starting the emulator. `PROGRAM` is the file that players start:
+the almanac knows the game and its version by its name, size and
+checksums. It is a file on the host, or, where the host has no file of
+that path, a full DOS path on a drive the game starts with, such as
+`D:\GAME.EXE` on a CD image: the profile's drives, and the others as
+the machine has them, C: from `-d`, else the configuration, else the
+current folder. Rust-DOS reads that one from the drive as the game
+would, from an ISO, CUE, CHD or disk image too, with the changes the
+game made in its saves folder, and writes nothing to the drive. Without
+`PROGRAM`, the report is of the program that `[launch]`'s `game`
+starts. The settings sent are the ones Rust-DOS would start the game
+with: the configuration file's (or `--config`'s), the options given
+before `report` (`--cycles`, `--core`, `--fps-cap`), and with
 `--game NAME` the game profile's over them. As from the settings window,
 only the machine's settings go: no drives, paths or commands. A CD
 drive's `-pregap unreadable` goes as `cd_pregap=unreadable`.
 
 ```sh
 rust-dos --game "Lands of Lore 2" report /games/lol2/LOLG.EXE
+rust-dos -c rebel2.conf report 'D:\REBEL2.EXE'
+rust-dos --game "Rebel Assault II" report
 rust-dos -c u7.conf report --name "Ultima VII: The Black Gate" --year 1992 \
     --rating yellow --notes "Needs the mouse driver" /games/u7/ULTIMA7.COM
 ```
@@ -5562,9 +6199,16 @@ game's settings, finding the game by `--slug`, by the checksums of an
 installed `--program`, or by its name and year, and puts them over the
 profile's own. With `--game-program`, the game starts from a
 [`[launch]`](#launch) section that runs the installer the first time.
-Without it, the configuration runs only the installer, and says so:
-make it again with `--game-program`, or write the `[launch]` section,
-once the install shows where the game's program is.
+Without it, the almanac's launch for the game, the program and installer
+its players gave, makes that section, and its installer takes the place
+of the one found on the disc. Without either, or with a program from the
+almanac that lacks the extension the install test needs, the configuration
+runs only the installer, and says so: make it again with `--game-program`,
+or write the `[launch]` section, once the install shows where the game's
+program is. Made again, a configuration that only ran the installer keeps
+those lines, or, once `--game-program` or the almanac gives the program,
+gets the `[launch]` in their place, with the installer they ran unless
+`--installer` or the almanac names another.
 
 The profile says where the files go and how they name the game's:
 
@@ -5603,18 +6247,23 @@ C: is the folder the game installs to, and with `package`, the folder's
 Its settings go over the almanac's, so what was set for the game by hand
 stays, and so do its `[game]` lines other than `name`, `year` and
 `publisher`. A `[launch]` section in it stays, after its `[autoexec]`
-lines, with `--installer`, `--args` and `--exit` put over it; one that
-can't be read stops `make-config`. Else its `[autoexec]` becomes a
-`[launch]` when it ends in the usual pattern: an `IF NOT EXIST` test of
-the game's program that runs the installer, with no arguments, the `C:`
-and `CD` lines to the program, the program itself (or `CALL` of a batch
-file), and an optional `EXIT`. The lines before that pattern, such as
-`SET TEMP=C:\`, stay in `[autoexec]`, with `--game-program` too.
-Commands that start the game in another way, from a CD's menu program,
-with `GOTO` and `CHOICE`, or with `BOOT`, stay as they are, and
-`make-config` says so. Commands that test for one program and start
-another on the same drive are a mistake, and `make-config` stops with
-both paths: give the right one with `--game-program`.
+lines, with `--installer`, `--game-folder`, `--args` and `--exit` put
+over it; one that can't be read stops `make-config`. Else its
+`[autoexec]` becomes a `[launch]` when it ends in the usual pattern: an
+`IF NOT EXIST` test of the game's program (its path in quotes or not)
+that runs the installer, with no arguments, the `C:` and `CD` lines to
+the program, the program itself (or `CALL` of a batch file), and an
+optional `EXIT`. A program outside the folder that a `CD` line went to,
+such as `..\CDRUN PREH.SQZ` after `CD PREH`, gives `[launch]` that
+folder as its `folder`, so the game runs where the lines ran it. The
+lines before that pattern, such as `SET TEMP=C:\`, stay in
+`[autoexec]`, with `--game-program` too. Commands that start the game in
+another way, from a CD's menu program, with `GOTO` and `CHOICE`, or with
+`BOOT`, stay as they are, and `make-config` says so. Commands that test
+for one program and start another on the same drive are a mistake, and
+`make-config` stops with both paths: give the right one with
+`--game-program`, and with `--game-folder` the folder that has to be
+current while it runs, when that isn't the program's own folder.
 
 ```sh
 rust-dos make-config exo-layout "D:\Collection\Win9x\1998\Monster Truck Madness 2 (1998)" \
@@ -5631,8 +6280,9 @@ rust-dos make-config package "/roms/dos/Outpost 2 (1997)" --dry-run
 | `--offline` | Ask the almanac nothing: the profile's settings alone |
 | `--disc IMAGE` | A disc image, once for each disc, in order (default: those in `DIR`) |
 | `--installed DIR` | The folder that is C: (default: the profile's) |
-| `--game-program PATH` | The game's program once installed, a DOS path: `[launch]`'s `game=` |
-| `--installer PATH` | The installer, a DOS path (default: the one found on the first disc) |
+| `--game-program PATH` | The game's program once installed, as the emulated machine sees it: a full DOS path from the root of a drive in `[drives]`, such as `C:\GAME\GAME.EXE`, with long names or short ones ([`[launch]`](#launch) says more): `[launch]`'s `game=`. A path on your computer or one from the current folder (`GAME.EXE`, `..\GAME.EXE`) doesn't work |
+| `--game-folder PATH` | The folder that is current while the game runs, as the emulated machine sees it: a full DOS path from the root of a drive in `[drives]`, such as `C:\PREH` ([`[launch]`](#launch) says more): `[launch]`'s `folder=`. A path on your computer or one from the current folder (`PREH`, `..\PREH`) doesn't work. The game looks for the files it opens in this folder; give it when that isn't the folder its program is in. It replaces a folder that make-config found in the old commands or `[launch]`, and empty means the program's own folder |
+| `--installer PATH` | The installer, as the emulated machine sees it: a full DOS path from the root of a drive in `[drives]`, such as `D:\SETUP.EXE` (default: the one found on the first disc). A path on your computer or one from the current folder doesn't work |
 | `--args TEXT` | What follows the game's program on its command line |
 | `--exit true\|false` | Close Rust-DOS when the game ends (default: `true` for `exo-layout`) |
 | `--config-dir DIR` | The folder of Rust-DOS's configuration file, for `rust-dos` |
@@ -5709,9 +6359,9 @@ the version it tested, sets it up like this:
   beside that file, and give each its own shortcut:
   `rust-dos --config rust-dos.conf --game "Setup"`. This is what GOG's
   pairs of DOSBox files (`dosboxGame.conf` and `dosboxGame_single.conf`)
-  become; `--import` turns them into profiles. An imported profile's
-  `[drives]` paths are absolute, to the folders the game was imported
-  from: make them relative, to the `games` folder, before shipping it.
+  become. Use `--portable --import` to write the profile's drive paths
+  relative to the `games` folder on the same volume. Otherwise check
+  for absolute paths and make them relative before shipping it.
 
 Rust-DOS needs no internet connection. Nothing it does online is needed
 to run a game, and each request runs on a thread of its own with a time

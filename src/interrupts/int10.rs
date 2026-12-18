@@ -925,7 +925,7 @@ pub fn handle(cpu: &mut Cpu) {
             let page = cpu.get_reg8(Register::BH);
             let (col, row) = get_cursor(cpu, page);
             let (char_code, attr) = if char_graphics(cpu) {
-                (pixels::read_char(&cpu.bus, col as usize, row as usize), 0)
+                (pixels::read_char(&mut cpu.bus, page, col as usize, row as usize), 0)
             } else {
                 read_char_at(cpu, col, row, page)
             };
@@ -1565,8 +1565,9 @@ pub fn handle(cpu: &mut Cpu) {
                         play_sdl_beep(&mut cpu.bus);
                     }
                     _ => {
-                        // Printable Character
-                        write_char_at(cpu, curr_col, curr_row, char_code, char_attr);
+                        // Printable Character, on the page in BH, which
+                        // needn't be the one shown.
+                        write_page_char(cpu, page, curr_col, curr_row, char_code, char_attr);
                         curr_col += 1;
                     }
                 }
@@ -1710,7 +1711,8 @@ pub fn handle(cpu: &mut Cpu) {
         // DX = Row (Y)
         0x0C => {
             let (x, y, color) = (cpu.cx() as usize, cpu.dx() as usize, cpu.get_al());
-            pixels::put_pixel(&mut cpu.bus, x, y, color);
+            let page = cpu.get_reg8(Register::BH);
+            pixels::put_pixel(&mut cpu.bus, page, x, y, color);
         }
 
         // AH = 0Dh: Read Graphics Pixel
@@ -1719,7 +1721,8 @@ pub fn handle(cpu: &mut Cpu) {
         // DX = Row (Y)
         // Returns: AL = Color Value
         0x0D => {
-            let color = pixels::get_pixel(&cpu.bus, cpu.cx() as usize, cpu.dx() as usize);
+            let (x, y, page) = (cpu.cx() as usize, cpu.dx() as usize, cpu.get_reg8(Register::BH));
+            let color = pixels::get_pixel(&mut cpu.bus, page, x, y);
             cpu.set_reg8(Register::AL, color);
         }
 
@@ -1785,7 +1788,7 @@ fn write_char_at(cpu: &mut Cpu, col: u8, row: u8, char_code: u8, attr: u8) {
 fn write_page_char(cpu: &mut Cpu, page: u8, col: u8, row: u8, char_code: u8, attr: u8) {
     if char_graphics(cpu) {
         // `attr` is the colour, XORed with bit 7.
-        pixels::draw_char(&mut cpu.bus, col as usize, row as usize, char_code, attr);
+        pixels::draw_char(&mut cpu.bus, page, col as usize, row as usize, char_code, attr);
         return;
     }
     if !char_text(cpu) {

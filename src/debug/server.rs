@@ -103,6 +103,7 @@ fn router(state: AppState) -> Router {
         .route("/api/input", axum::routing::delete(input_clear))
         .route("/api/input/{kind}", post(input_post))
         .route("/api/host/pad", post(host_pad_post).delete(host_pad_delete))
+        .route("/api/host/keys", post(host_keys_post))
         .route("/api/drive", get(drives))
         .route("/api/drive/swap", post(swap_images))
         .route("/api/drive/sync", post(sync_shared))
@@ -117,6 +118,12 @@ fn router(state: AppState) -> Router {
         .route("/api/memory", get(mem_get).put(mem_put))
         .route("/api/memory/dump", post(mem_dump))
         .route("/api/capture", get(capture_get).post(capture_post).delete(capture_delete))
+        .route(
+            "/api/coverage",
+            get(coverage_get)
+                .post(coverage_post)
+                .delete(coverage_delete),
+        )
         .route("/api/disasm", get(disasm))
         .route("/api/breakpoints", get(bp_list).post(bp_add).delete(bp_remove))
         .route("/api/watchpoints", get(wp_list).post(wp_add).delete(wp_remove))
@@ -137,6 +144,7 @@ fn router(state: AppState) -> Router {
         .route("/api/gus", get(gus))
         .route("/api/sound", get(sound))
         .route("/api/awe32", get(awe32))
+        .route("/api/vga/dac", get(vga_dac))
         .route("/api/exceptions", get(exceptions))
         .route("/api/win32", get(win32).post(win32_post))
         .route("/api/win32/ddraw", get(win32_ddraw))
@@ -829,8 +837,14 @@ async fn op_get(State(s): State<AppState>, Path(req): Path<u64>, Query(q): Query
     Ok(json_ok(&op_json(req, &end)))
 }
 
-async fn status(State(s): State<AppState>) -> ApiResult {
-    s.call_json(Cmd::Status, DEFAULT_TIMEOUT).await
+#[derive(Deserialize)]
+struct StatusQuery {
+    reset_peak: Option<bool>,
+}
+
+async fn status(State(s): State<AppState>, Query(q): Query<StatusQuery>) -> ApiResult {
+    let reset_peak = q.reset_peak.unwrap_or(false);
+    s.call_json(Cmd::Status { reset_peak }, DEFAULT_TIMEOUT).await
 }
 
 async fn frame_hash(State(s): State<AppState>) -> ApiResult {
@@ -1270,6 +1284,22 @@ async fn host_pad_post(State(s): State<AppState>, body: Bytes) -> ApiResult {
 /// Unplug the virtual host gamepad.
 async fn host_pad_delete(State(s): State<AppState>) -> ApiResult {
     s.call_json(Cmd::HostPad { held: None }, DEFAULT_TIMEOUT).await
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct HostKeysBody {
+    /// The keys held, by SDL's scan code names; the others are let go.
+    held: Vec<String>,
+}
+
+/// Hold these keys of the host's keyboard, and let go of the others held
+/// through here: the window takes them as a player's, the emulator's
+/// hotkeys (Alt+F11's rewind) included.
+async fn host_keys_post(State(s): State<AppState>, body: Bytes) -> ApiResult {
+    let body: HostKeysBody =
+        serde_json::from_slice(&body).map_err(|e| bad(format!("bad body: {e}")))?;
+    s.call_json(Cmd::HostKeys { held: body.held }, DEFAULT_TIMEOUT).await
 }
 
 async fn input_clear(State(s): State<AppState>) -> ApiResult {
@@ -2063,6 +2093,10 @@ async fn awe32(State(s): State<AppState>) -> ApiResult {
     s.call_json(Cmd::Awe32, DEFAULT_TIMEOUT).await
 }
 
+async fn vga_dac(State(s): State<AppState>) -> ApiResult {
+    s.call_json(Cmd::VgaDac, DEFAULT_TIMEOUT).await
+}
+
 async fn exceptions(State(s): State<AppState>) -> ApiResult {
     s.call_json(Cmd::Exceptions, DEFAULT_TIMEOUT).await
 }
@@ -2180,6 +2214,122 @@ async fn capture_get(State(s): State<AppState>) -> ApiResult {
 
 async fn capture_delete(State(s): State<AppState>) -> ApiResult {
     s.call_json(Cmd::CaptureDisarm, DEFAULT_TIMEOUT).await
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct CoveragePost {
+    enabled: Option<bool>,
+    #[serde(default)]
+    clear: bool,
+    /// Record only while CR3 holds this, hex (with `enabled` true).
+    cr3: Option<String>,
+}
+
+async fn coverage_post(State(s): State<AppState>, body: Bytes) -> ApiResult {
+    let b: CoveragePost = from_value(parse_body(&body)?)?;
+    let cr3 = match b.cr3.as_deref() {
+        Some(_) if b.enabled != Some(true) => return Err(bad("cr3: with \"enabled\": true")),
+        Some(cr3) => Some(
+            super::pm::parse_hex(cr3).map_err(|_| bad("cr3: a page directory's address, hex"))?
+                & !0xFFF,
+        ),
+        None => None,
+    };
+    let cmd = Cmd::CoverageSet {
+        enabled: b.enabled,
+        clear: b.clear,
+        cr3,
+    };
+    s.call_json(cmd, DEFAULT_TIMEOUT).await
+}
+
+async fn coverage_delete(State(s): State<AppState>) -> ApiResult {
+    let cmd = Cmd::CoverageSet {
+        enabled: Some(false),
+        clear: true,
+        cr3: None,
+    };
+    s.call_json(cmd, DEFAULT_TIMEOUT).await
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct CoverageQuery {
+    /// A real-mode segment, hex: the 64 KB at it, with CS:IP.
+    seg: Option<String>,
+    /// Linear addresses, hex: `START-END` (END included).
+    lin: Option<String>,
+    /// Where to go on from, hex: a reply's `next`.
+    from: Option<String>,
+    /// The most entries or ranges in the reply.
+    limit: Option<usize>,
+    /// `entries` (the default) or `ranges`.
+    format: Option<String>,
+}
+
+/// How many entries or ranges a coverage reply holds unless asked, and
+/// at most (as many as the trace's ring).
+const COVERAGE_LIMIT: usize = 100_000;
+const COVERAGE_LIMIT_MAX: usize = 1_000_000;
+
+async fn coverage_get(State(s): State<AppState>, Query(q): Query<CoverageQuery>) -> ApiResult {
+    use super::coverage::{CoverageFilter, CoverageFormat};
+    use super::pm::parse_hex;
+    let mut filter = match (q.seg.as_deref(), q.lin.as_deref()) {
+        (Some(_), Some(_)) => return Err(bad("seg or lin, not both")),
+        (Some(seg), None) => match parse_hex(seg) {
+            Ok(seg) if seg <= 0xFFFF => CoverageFilter::segment(seg as u16),
+            _ => return Err(bad("seg: a real-mode segment, hex, as 1234")),
+        },
+        (None, Some(lin)) => match lin
+            .split_once('-')
+            .map(|(a, b)| (parse_hex(a), parse_hex(b)))
+        {
+            Some((Ok(from), Ok(end))) if from <= end => CoverageFilter {
+                from,
+                to: u64::from(end) + 1,
+                seg: None,
+            },
+            _ => return Err(bad("lin: START-END, hex, as 85000-8FFFF")),
+        },
+        (None, None) => CoverageFilter::ALL,
+    };
+    if let Some(from) = q.from.as_deref() {
+        let from =
+            parse_hex(from).map_err(|_| bad("from: a linear address, hex, as a reply's next"))?;
+        filter.from = filter.from.max(from);
+    }
+    let format = match q.format.as_deref() {
+        None | Some("entries") => CoverageFormat::Entries,
+        Some("ranges") => CoverageFormat::Ranges,
+        Some(_) => return Err(bad("format: entries or ranges")),
+    };
+    let limit = match q.limit {
+        Some(0) => return Err(bad("limit: at least 1")),
+        Some(limit) if limit > COVERAGE_LIMIT_MAX => return Err(bad("limit: at most 1000000")),
+        limit => limit.unwrap_or(COVERAGE_LIMIT),
+    };
+    let (Reply::Coverage(page), meta) = s
+        .call(
+            Cmd::CoverageGet {
+                filter,
+                format,
+                limit,
+            },
+            DEFAULT_TIMEOUT,
+        )
+        .await?
+    else {
+        return Err(unexpected());
+    };
+    // Serialized there too, as `trace_get` does: a million entries are
+    // tens of MB of JSON, too long a wait for one of the runtime's two
+    // workers.
+    let req = current_req();
+    tokio::task::spawn_blocking(move || json_response_to(StatusCode::OK, page.json(), &meta, req))
+        .await
+        .map_err(|e| ApiError::new(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))
 }
 
 async fn toadforce_capture(State(s): State<AppState>, body: Bytes) -> ApiResult {
@@ -2669,7 +2819,9 @@ REQUESTS AND THE JOURNAL
 STATUS / SCREEN
   GET  /api/status                         emulator state, CS:IP, video mode, trace fill, fps, speed,
                                            and the journal: seq, first_seq, state_seq, stop, op,
-                                           quiescent, instance
+                                           quiescent, instance. audio.peak is the loudest sample since
+                                           the last ?reset_peak=true, which returns it and then sets
+                                           it back to 0; a plain read leaves it as it is
   GET  /api/stats                          execution speed (MIPS) and decode-cache hit rate, per ~1 s;
                                            frame, per 1/4 s: the Stats page's numbers and emulated_speed
                                            (emulated s per wall s, full speed while near 1); fps the
@@ -2722,6 +2874,12 @@ STATUS / SCREEN
   GET  /api/frame/hash                     the picture's hash, as wait_frame compares it:
                                            SHA-256 of the unscaled picture without cursors,
                                            blinking text shown; with width, height, mode
+  GET  /api/vga/dac                        the VGA DAC's 256 entries ("RRGGBB", bits 6 or 8),
+                                           mask, read_index (3C9h reads) and write_index
+                                           (writes), the component they share, state (what
+                                           3C7h reads), adapter; reads move no index;
+                                           "present":false without a DAC (EGA, CGA, ...)
+                                           (features has "vga_dac")
   GET  /api/log[?since_ms=&limit=&grep=&format=text]   emulator log lines, each with its
                                            number n, the journal's last entry "at", and the
                                            request that wrote it ("cause"); the
@@ -2773,6 +2931,8 @@ INPUT  (append ?wait=false to return immediately instead of after delivery)
   POST /api/host/pad     {"held":["select","start"]}  plug in an SDL virtual gamepad on
                          the host and hold these inputs ([gamepad] names), the rest let go
   DELETE /api/host/pad   unplug it; docs/llm-debugging.md ("A host gamepad")
+  POST /api/host/keys    {"held":["Left Alt","F11"]}  the host's keyboard holds these keys
+                         (SDL scan code names), the rest let go; hotkeys too
 
 EXECUTION CONTROL
   resume, step, step_over, run, reboot and reboot_shell start an operation
@@ -2851,6 +3011,20 @@ EXECUTION CONTROL
                              the last. GET: armed, captures, bytes, stopped.
                              DELETE ends it and writes capture.json. Paused only
                              in deterministic mode (409)
+  GET/POST/DELETE /api/coverage  code coverage: POST {"enabled":true,"clear":true}
+                             records each instruction that runs (on the
+                             interpreter), by linear address, ["cr3":"1234000"]
+                             only while CR3 holds it (turned on without it,
+                             every process); {"enabled":false} stops, keeping
+                             what it has; DELETE stops and clears.
+                             Paused only in deterministic mode (409).
+                             GET[?seg=SEG|lin=START-END][&format=entries|ranges]
+                             [&limit=100000, at most 1000000][&from=LIN]: enabled,
+                             cr3, executed, instructions, pages, full, skipped,
+                             matched, then entries ({lin, len, hits}, starting in
+                             the window, with cs_ip for seg=: the 64 KB at SEG)
+                             or ranges ({lin, len}: runs of the window's bytes
+                             that ran); truncated and next (pass it as from)
   GET  /api/disasm?addr=CS:IP&count=20[&format=json]   json: "lines" and "rows"
                                            ({label, phys, bytes, asm, len, current, breakpoint})
                   a lin: or phys: address decodes as the running code does (32-bit
@@ -3134,13 +3308,21 @@ mod tests {
         let addr = super::spawn(addr, tx, Arc::new(Shared::new(std::time::Instant::now()))).unwrap();
         std::thread::spawn(move || {
             for req in rx {
-                let status = matches!(req.cmd, Cmd::Status);
-                let _ = req.reply.send(Answer { reply: Reply::Json(json!({"status": status})), meta: Meta::default() });
+                let (status, reset) = match req.cmd {
+                    Cmd::Status { reset_peak } => (true, reset_peak),
+                    _ => (false, false),
+                };
+                let reply = Reply::Json(json!({"status": status, "reset_peak": reset}));
+                let _ = req.reply.send(Answer { reply, meta: Meta::default() });
             }
         });
         let response = get(addr, "/api/status");
         assert!(response.starts_with("HTTP/1.1 200"), "{response}");
         assert!(response.contains(r#""status":true"#), "{response}");
+        // A plain read leaves the audio peak; only the parameter resets it.
+        assert!(response.contains(r#""reset_peak":false"#), "{response}");
+        let response = get(addr, "/api/status?reset_peak=true");
+        assert!(response.contains(r#""reset_peak":true"#), "{response}");
     }
 
     #[test]

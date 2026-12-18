@@ -200,8 +200,10 @@ pub struct Device {
     pub coop: u32,
     pub hwnd: u32,
     pub acquired: bool,
-    /// Whether it lost acquisition in exclusive mode since the program
-    /// last asked for its data: DIERR_INPUTLOST then.
+    /// Whether it lost acquisition when its window left the foreground,
+    /// and the program hasn't called Acquire or Unacquire since: reading
+    /// it gives DIERR_INPUTLOST then, as often as it is read
+    /// (fixtures/probe-dinput-focus-lost).
     pub lost: bool,
     pub format: Option<Format>,
     /// The buffer: its size and the events in it, and whether events
@@ -638,7 +640,8 @@ pub fn get_property(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
                 if prop == DIPROP_SCANCODE {
                     value(objects::scan_code(obj.instance() as u8))
                 } else {
-                    put_string(cpu, at, &objects::object_name(KEYBOARD, &obj));
+                    // DIPROP_KEYNAME is DirectInput 8's.
+                    put_string(cpu, at, &objects::object_name(KEYBOARD, &obj, true));
                     return Ok(DI_OK);
                 }
             }
@@ -799,10 +802,18 @@ pub fn acquire(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 
 fn acquire_device(cpu: &mut Cpu, this: u32) -> Result<u32, u32> {
     let id = ready(cpu, this)?;
+    acquire_id(cpu, id)
+}
+
+/// Acquire's work on the device `id`.
+fn acquire_id(cpu: &mut Cpu, id: u32) -> Result<u32, u32> {
     let d = dev(cpu, id);
     if d.acquired {
         return Ok(DI_NOEFFECT);
     }
+    // An Acquire that fails ends DIERR_INPUTLOST too: Windows 98 SE's
+    // DirectInput says DIERR_NOTACQUIRED after it.
+    d.lost = false;
     if d.format.is_none() {
         return Err(DIERR_INVALIDPARAM);
     }
@@ -833,21 +844,24 @@ fn acquire_device(cpu: &mut Cpu, this: u32) -> Result<u32, u32> {
 
 /// Unacquire.
 pub fn unacquire(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let r = (|| {
-        let id = ready(cpu, args[0])?;
-        let d = dev(cpu, id);
-        if !d.acquired {
-            return Ok(DI_NOEFFECT);
-        }
-        d.acquired = false;
-        Ok(DI_OK)
-    })();
+    let r = ready(cpu, args[0]).map(|id| unacquire_id(cpu, id));
     result(r)
 }
 
+/// Unacquire's work on the device `id`.
+fn unacquire_id(cpu: &mut Cpu, id: u32) -> u32 {
+    let d = dev(cpu, id);
+    d.lost = false;
+    if !d.acquired {
+        return DI_NOEFFECT;
+    }
+    d.acquired = false;
+    DI_OK
+}
+
 /// The error for reading a device that isn't acquired.
-fn not_acquired(d: &mut Device) -> u32 {
-    if std::mem::take(&mut d.lost) {
+fn not_acquired(d: &Device) -> u32 {
+    if d.lost {
         DIERR_INPUTLOST
     } else {
         DIERR_NOTACQUIRED
@@ -1176,7 +1190,9 @@ fn object_info(cpu: &mut Cpu, args: &[u32], wide: bool) -> Option<u32> {
         }
         .ok_or(DIERR_NOTFOUND)?;
         let ofs = d.offset(k).unwrap_or(objs[k].ofs);
-        let bytes = objects::object_instance(d.kind, &objs[k], ofs, size, wide);
+        let (kind, obj) = (d.kind, objs[k]);
+        let eight = is_eight(cpu, id);
+        let bytes = objects::object_instance(kind, &obj, ofs, size, wide, eight);
         if !cpu.bus.guest_probe(at, size as usize, true) {
             return Err(E_POINTER);
         }
@@ -1248,7 +1264,8 @@ pub fn initialize(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             return Err(DIERR_ACQUIRED);
         }
         let (parent, event) = (d.parent, d.event);
-        let shape = objects::shape(cpu, kind);
+        let eight = is_eight(cpu, id);
+        let shape = objects::shape(cpu, kind, eight);
         *dev(cpu, id) = Device {
             event,
             ..Device::new(parent, kind, shape)
@@ -1410,3 +1427,32 @@ crate::state_fields!(Format {
     offsets,
     povs
 });
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Reading a device that lost acquisition because its window left
+    /// the foreground gives DIERR_INPUTLOST, exclusive or not, as often
+    /// as it is read, until Acquire or Unacquire; DIERR_NOTACQUIRED then,
+    /// as Windows 98 SE gives (fixtures/probe-dinput-focus-lost).
+    #[test]
+    fn a_device_that_left_the_foreground_reads_as_lost_until_acquire_or_unacquire() {
+        for exclusive in [false, true] {
+            for unacquire in [false, true] {
+                let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+                let id = super::super::acquired_mouse(&mut cpu, exclusive);
+                poll::check_foreground(&mut cpu);
+                assert!(!dev(&mut cpu, id).acquired);
+                assert_eq!(not_acquired(dev(&mut cpu, id)), DIERR_INPUTLOST);
+                assert_eq!(not_acquired(dev(&mut cpu, id)), DIERR_INPUTLOST);
+                if unacquire {
+                    assert_eq!(unacquire_id(&mut cpu, id), DI_NOEFFECT);
+                } else {
+                    assert_eq!(acquire_id(&mut cpu, id), Err(DIERR_OTHERAPPHASPRIO));
+                }
+                assert_eq!(not_acquired(dev(&mut cpu, id)), DIERR_NOTACQUIRED);
+            }
+        }
+    }
+}

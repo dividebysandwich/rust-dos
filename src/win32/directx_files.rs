@@ -2,9 +2,9 @@
 //! directory (dll_files.rs) with the version of the DirectX the registry
 //! gives: D3DIM.DLL and D3DIM700.DLL, Direct3D's immediate mode up to
 //! DirectX 6 and from DirectX 7 on, which the built-in DDRAW.DLL has in
-//! it; DDRAW16.DLL, DirectDraw's 16-bit half; and DDHELP.EXE,
-//! DirectDraw's helper process. A machine with that DirectX has all
-//! four, and only DirectDraw itself calls into them.
+//! it; DDRAW16.DLL, DirectDraw's 16-bit half; DDHELP.EXE, DirectDraw's
+//! helper process; and DSOUND.VXD, the DirectSound driver. A machine
+//! with that DirectX has those files and the built-in DLLs do their work.
 //!
 //! DirectX's setups look at these files. DirectX 3's DXSETUP.EXE, which
 //! Amok's CD runs from its menu and Beasts and Bumpkins' setup runs when
@@ -18,10 +18,9 @@
 //! Each file has a version resource and no exports: the two D3DIM DLLs
 //! with a DllMain that returns TRUE and relocations, so that they load
 //! wherever there is room as the real ones do, DDRAW16.DLL a 16-bit DLL
-//! whose LibMain returns 1, and DDHELP.EXE a program that ends at once. D3DXOF.DLL,
-//! DirectX's file format library, isn't among them: no built-in DLL
-//! has its DirectXFileCreate, and a file without it would only turn a
-//! missing DLL into a missing function. A setup puts its own there.
+//! whose LibMain returns 1, DDHELP.EXE a program that ends at once, and
+//! DSOUND.VXD a version-only LE file. The loader makes D3DXOF.DLL from
+//! its built-in exports, including DirectXFileCreate.
 
 use super::verdll;
 use super::version::WindowsVersion;
@@ -54,6 +53,7 @@ pub fn files(windows: WindowsVersion) -> Vec<(String, Vec<u8>)> {
         ),
         ("DDRAW16.DLL".to_string(), ddraw16(windows)),
         ("DDHELP.EXE".to_string(), ddhelp(windows)),
+        ("DSOUND.VXD".to_string(), dsound_vxd(windows)),
     ]
 }
 
@@ -95,6 +95,34 @@ fn ddhelp(windows: WindowsVersion) -> Vec<u8> {
     b.build()
 }
 
+/// A Windows LE header with a version resource and no loadable code.
+/// DSOUND.DLL already does the work that would require this driver.
+fn dsound_vxd(windows: WindowsVersion) -> Vec<u8> {
+    const LE: usize = 0x40;
+    const RESOURCE: usize = LE + 0xC4;
+    let version = verdll::dsound_vxd_version(windows);
+    let mut file = vec![0; RESOURCE];
+    file[..2].copy_from_slice(b"MZ");
+    file[0x3C..0x40].copy_from_slice(&(LE as u32).to_le_bytes());
+    file[LE..LE + 2].copy_from_slice(b"LE");
+    // 386 CPU, Windows virtual device, with no entry point or pages.
+    file[LE + 8..LE + 12].copy_from_slice(&[2, 0, 4, 0]);
+    // Dynamic VxD, with the usual 4 KiB page size.
+    file[LE + 0x10..LE + 0x14].copy_from_slice(&0x0003_8000u32.to_le_bytes());
+    file[LE + 0x28..LE + 0x2C].copy_from_slice(&4096u32.to_le_bytes());
+    let dir = LE + verdll::VXD_VERSION_DIR;
+    let resource_size = verdll::VXD_VERSION_ENTRY_LEN + version.len();
+    file[dir..dir + 4].copy_from_slice(&(RESOURCE as u32).to_le_bytes());
+    file[dir + 4..dir + 8].copy_from_slice(&(resource_size as u32).to_le_bytes());
+    file[dir + 8..dir + 10].copy_from_slice(&verdll::DSOUND_VXD_DEVICE_ID.to_le_bytes());
+    file[dir + 10..dir + 12].copy_from_slice(&0x040Au16.to_le_bytes());
+    file.extend_from_slice(&verdll::VXD_VERSION_IDS);
+    file.extend_from_slice(&0x0030u16.to_le_bytes());
+    file.extend_from_slice(&(version.len() as u32).to_le_bytes());
+    file.extend_from_slice(&version);
+    file
+}
+
 fn ddraw16(windows: WindowsVersion) -> Vec<u8> {
     let mut b = ne::Builder::new("DDRAW16", ne::LIBMODULE | ne::PROTMODE);
     // mov ax, 1; retf: LibMain succeeds.
@@ -129,10 +157,18 @@ mod tests {
         ((at(8), at(12)), (at(36), at(40)))
     }
 
-    /// Each file is an image of its kind with the version of the DirectX
-    /// the registry gives, which no DirectX 3 file is newer than, and the
-    /// file type Windows 98 SE's has: D3DIM.DLL a VFT_DLL, DDRAW16.DLL a
-    /// VFT_DRV of VFT2_DRV_INSTALLABLE, DDHELP.EXE a VFT_APP.
+    #[test]
+    fn vxd_version_cannot_read_past_its_resource() {
+        let mut file = dsound_vxd(WindowsVersion::Win98Se);
+        let header = u32::from_le_bytes(file[0x3C..0x40].try_into().unwrap()) as usize;
+        let size = header + verdll::VXD_VERSION_DIR + 4;
+        file[size..size + 4]
+            .copy_from_slice(&(verdll::VXD_VERSION_ENTRY_LEN as u32).to_le_bytes());
+        assert!(verdll::find_resource(&file).is_err());
+    }
+
+    /// Each file has the type of the corresponding DirectX file and
+    /// the version of the installed runtime.
     #[test]
     fn the_files_have_the_directx_version() {
         for windows in [WindowsVersion::Win95, WindowsVersion::Win98Se] {
@@ -140,6 +176,13 @@ mod tests {
             let wanted = ((a as u32) << 16 | b as u32, (c as u32) << 16 | d as u32);
             for (name, file) in files(windows) {
                 let resource = verdll::find_resource(&file).unwrap();
+                if name == "DSOUND.VXD" {
+                    assert!(matches!(resource, Resource::Ansi(_)));
+                    let header = u32::from_le_bytes(file[0x3C..0x40].try_into().unwrap()) as usize;
+                    assert_eq!(&file[header..header + 2], b"LE");
+                    assert_eq!(version_of(resource), (wanted, (5, 0x357E)));
+                    continue;
+                }
                 let kind = if name == "DDRAW16.DLL" {
                     assert!(matches!(resource, Resource::Ansi(_)));
                     let module = ne::Module::parse(&file).unwrap();

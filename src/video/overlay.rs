@@ -100,7 +100,7 @@ struct CursorRect {
 /// cursor is off while DISPDIB has the VGA.
 fn shown_windows_cursor(bus: &Bus) -> Option<(&CursorImage, (i32, i32))> {
     let glide = bus.banshee().is_none() || bus.win32.glide_open();
-    if (bus.voodoo_output() && glide) || bus.win32.dispdib_shown() {
+    if (bus.voodoo_output() && glide) || bus.win32.raw_vga_shown() {
         return None;
     }
     cursor::shown(&bus.win32, bus.clock.now_micros())
@@ -334,6 +334,14 @@ pub fn draws_cursors(bus: &Bus) -> bool {
 /// stands for the host's pointer over the picture.
 pub fn draws_windows_cursor(bus: &Bus) -> bool {
     shown_windows_cursor(bus).is_some()
+}
+
+/// Whether the host's pointer is to be hidden over the picture: where
+/// the built-in Windows draws its cursor, which stands for it, and where
+/// a program has hidden Windows' cursor, as a real PC then shows no
+/// pointer but the one the program may draw itself.
+pub fn hides_host_pointer(bus: &Bus) -> bool {
+    draws_windows_cursor(bus) || cursor::hidden(&bus.win32)
 }
 
 /// What `draw_cursors` draws from, as one number: where it would draw the

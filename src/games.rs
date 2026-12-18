@@ -33,6 +33,10 @@
 //! report can be sent again as its settings change. A package's profile
 //! gets one of its own, never the package's.
 //!
+//! A game's metadata, `<id>.meta` beside its profile (metadata.rs), says
+//! which edition and version it is, and whether its configuration was
+//! validated.
+//!
 //! `[game]`'s `overlay=true`, which new profiles have, leaves the game's
 //! own drives (its `[drives]`' host directories and disk images) as they
 //! are: what the game changes on them goes to `saves/<id>/<drive letter>`
@@ -43,6 +47,7 @@
 use crate::config::{self, DriveChange, Settings};
 use crate::cpu::Cpu;
 use crate::hostfs;
+use crate::metadata;
 use crate::mount::MountSpec;
 use std::path::{Path, PathBuf};
 
@@ -189,18 +194,77 @@ pub fn slug(name: &str, taken: &[String]) -> String {
     id
 }
 
+/// A DOS directory's drive letter, upper case, if it names one, and the
+/// rest of it.
+fn split_directory(dir: &str) -> (Option<char>, &str) {
+    let dir = dir.trim();
+    match dir.split_once(':') {
+        Some((drive, path)) if drive.len() == 1 && drive.chars().all(|c| c.is_ascii_alphabetic()) => {
+            (drive.chars().next().map(|c| c.to_ascii_uppercase()), path)
+        }
+        _ => (None, dir),
+    }
+}
+
+/// The drive `new`'s directory is on (0 for A:): the one it names, or
+/// `current`, the drive at the prompt, for a directory without one.
+pub fn directory_drive(new: &NewGame, current: u8) -> u8 {
+    match split_directory(&new.directory) {
+        (Some(letter), _) => letter as u8 - b'A',
+        (None, _) => current,
+    }
+}
+
+/// `new` with its directory on `drive` (0 for A:) where it names no
+/// drive, so that its commands change to the drive its profile records,
+/// whatever drive the prompt is on when it starts.
+pub fn with_drive(new: &NewGame, drive: u8) -> NewGame {
+    match split_directory(&new.directory) {
+        (Some(_), _) => new.clone(),
+        (None, path) => NewGame {
+            directory: format!("{}:{}", crate::disk::drive_letter(drive), path),
+            ..new.clone()
+        },
+    }
+}
+
+/// The drives a new profile records: `changes`, those that changed since
+/// the configuration was read or saved, then each drive of `keep` as
+/// `mounted` has it now, also where the configuration mounts it the
+/// same, so the game plays with it whatever the configuration mounts
+/// later. A folder or image given as a relative path gets its full path,
+/// as the profile's folder isn't the one it was relative to.
+pub fn profile_drives(
+    mut changes: Vec<DriveChange>,
+    mounted: &std::collections::BTreeMap<u8, MountSpec>,
+    keep: impl IntoIterator<Item = u8>,
+) -> Vec<DriveChange> {
+    for drive in keep {
+        if !changes.iter().any(|(d, _)| *d == drive)
+            && let Some(spec) = mounted.get(&drive)
+        {
+            changes.push((drive, Some(spec.clone())));
+        }
+    }
+    for (_, spec) in changes.iter_mut() {
+        if let Some(spec) = spec
+            && spec.path.is_relative()
+            && let Ok(full) = std::path::absolute(&spec.path)
+        {
+            spec.path = full;
+        }
+    }
+    changes
+}
+
 /// The commands that start `new`: to its drive and directory, then the
 /// program.
 fn commands(new: &NewGame) -> Vec<String> {
     let mut lines = Vec::new();
-    let dir = new.directory.trim();
-    let path = match dir.split_once(':') {
-        Some((drive, path)) if drive.len() == 1 && drive.chars().all(|c| c.is_ascii_alphabetic()) => {
-            lines.push(format!("{}:", drive.to_ascii_uppercase()));
-            path
-        }
-        _ => dir,
-    };
+    let (drive, path) = split_directory(&new.directory);
+    if let Some(letter) = drive {
+        lines.push(format!("{}:", letter));
+    }
     let path = path.trim().trim_end_matches('\\');
     if !path.is_empty() {
         let path = if path.starts_with('\\') { path.to_string() } else { format!("\\{}", path) };
@@ -212,9 +276,18 @@ fn commands(new: &NewGame) -> Vec<String> {
     lines
 }
 
-/// The profile of `new`: its name, the settings of `current` that differ
-/// from `base` (the configuration's), the drives that differ, and the
-/// commands that start it.
+/// The first lines of a new profile, for a player who opens the file and
+/// misses the rest of the settings. They don't name the file the settings
+/// come from for certain: the same profile can start over another one
+/// (`--config`, `launcher=`).
+const PROFILE_NOTE: &str = "\
+# Only what this game changes is here. Every other setting comes from the
+# main configuration (usually rust-dos.conf).
+";
+
+/// The profile of `new`: `PROFILE_NOTE`, its name, the settings of
+/// `current` that differ from `base` (the configuration's), the drives
+/// that differ, and the commands that start it.
 pub fn profile_text(
     new: &NewGame,
     base: &Settings,
@@ -228,7 +301,7 @@ pub fn profile_text(
     if new.command.trim().is_empty() {
         return Err("The game needs a command that starts it".to_string());
     }
-    let mut text = format!("[game]\nname={}\n", new.name.trim());
+    let mut text = format!("{}[game]\nname={}\n", PROFILE_NOTE, new.name.trim());
     text.push_str(&about_lines(&new.year, &new.publisher, &new.notes)?);
     text.push_str("overlay=true\n");
     if let Some(uuid) = new_uuid() {
@@ -247,11 +320,87 @@ pub fn profile_text(
     Ok(text)
 }
 
+/// The text of a new profile named `name` that starts `launch` (a
+/// program a setup installed in the built-in Windows): `windows=builtin`,
+/// its settings and drives as they differ from `base`, as `profile_text`
+/// writes them, and the `[launch]` section in place of `[autoexec]`
+/// commands.
+pub fn launch_profile_text(
+    name: &str,
+    base: &Settings,
+    current: &Settings,
+    drives: &[DriveChange],
+    home: Option<&Path>,
+    launch: &crate::launch::Launch,
+) -> Result<String, String> {
+    if name.trim().is_empty() {
+        return Err("The game needs a name".to_string());
+    }
+    let mut text = format!(
+        "{}[game]\nname={}\nwindows=builtin\noverlay=true\n",
+        PROFILE_NOTE,
+        name.trim()
+    );
+    if let Some(uuid) = new_uuid() {
+        text.push_str(&format!("uuid={}\n", uuid));
+    }
+    // `windows=builtin` turns the built-in Windows on while it plays.
+    let current = Settings {
+        win32: base.win32,
+        ..current.clone()
+    };
+    let settings = config::update_text("", base, &current, drives, home);
+    if !settings.is_empty() {
+        text.push('\n');
+        text.push_str(&settings);
+    }
+    text.push('\n');
+    text.push_str(&launch.to_section());
+    Ok(text)
+}
+
+/// Of the profiles `profiles` (each its id and text, in the games folder
+/// `dir`), the one that starts what the new profile `new` would: the same
+/// `[launch]`, and each of its drives among the profile's, the same
+/// letter, options and folder, however the folder is spelt (`~/`, a
+/// relative path, case where the host ignores it). A setup run again, or
+/// a program added twice, gets that one instead of a second.
+pub fn same_launch<'a>(
+    profiles: &'a [(GameEntry, String)],
+    new: &str,
+    dir: &Path,
+    home: Option<&Path>,
+) -> Option<&'a GameEntry> {
+    let new = config::parse(new, dir, home);
+    let launch = new.launch.as_ref()?;
+    // The same folder, whatever its spelling (case, links).
+    let same = |a: &Path, b: &Path| match (a.canonicalize(), b.canonicalize()) {
+        (Ok(a), Ok(b)) => a == b,
+        _ => a == b,
+    };
+    profiles
+        .iter()
+        .find(|(_, text)| {
+            let have = config::parse(text, dir, home);
+            have.launch.as_ref() == Some(launch)
+                && new.drives.iter().all(|d| {
+                    have.drives
+                        .iter()
+                        .any(|h| h.drive == d.drive && h.opts == d.opts && same(&h.path, &d.path))
+                })
+        })
+        .map(|(entry, _)| entry)
+}
+
 /// A profile ready to launch: the settings it plays with, its drives and
 /// the commands that start it.
 #[derive(Debug)]
 pub struct Prepared {
+    /// The machine configuration actually read for this launch.
+    pub launcher: Option<PathBuf>,
     pub name: String,
+    /// The settings below the profile's: the launcher's, if it has one.
+    pub base: Settings,
     pub settings: Settings,
     pub drives: Vec<MountSpec>,
     pub autoexec: Vec<String>,
@@ -275,6 +424,9 @@ pub struct Prepared {
     pub registry: Option<String>,
     /// Problems in the profile.
     pub warnings: Vec<String>,
+    /// Whether the profile has a `win32_depth` line of its own, which
+    /// ends Display Properties' pick (`hardware::profile_started`).
+    pub own_win32_depth: bool,
     /// Its saves folder, held while it plays (`overlay_drives`).
     pub saves_lock: Option<SavesLock>,
 }
@@ -307,6 +459,21 @@ fn lock_saves(saves: &Path) -> Result<Option<SavesLock>, String> {
 /// The profile `text` (of the game `id`) over the settings `base`: what it
 /// sets, and the rest as `base` has it. Paths in it are relative to `dir`.
 pub fn prepare(id: &str, base: &Settings, text: &str, dir: &Path, home: Option<&Path>) -> Result<Prepared, String> {
+    prepare_with_launcher(id, base, text, dir, home, None)
+}
+
+pub type LauncherOverrides<'a> = dyn Fn(&mut Settings) -> Result<(), String> + 'a;
+
+/// A front end that supports linked launchers supplies the same
+/// overrides it applies to the startup file. The profile goes last.
+pub fn prepare_with_launcher(
+    id: &str,
+    base: &Settings,
+    text: &str,
+    dir: &Path,
+    home: Option<&Path>,
+    configure: Option<&LauncherOverrides<'_>>,
+) -> Result<Prepared, String> {
     let own = config::parse(text, dir, home);
     // First, as a [launch] with a mistake makes no commands: its errors
     // say why.
@@ -317,6 +484,22 @@ pub fn prepare(id: &str, base: &Settings, text: &str, dir: &Path, home: Option<&
         let missing = "has no commands to start the game ([autoexec] or [launch])";
         return Err(format!("The profile {} {}", id, missing));
     }
+    // Load only settings. Running a launcher's commands again could
+    // start the installer in place of the installed shortcut.
+    let machine = if let (Some(file), Some(configure)) = (&own.game_launcher, configure) {
+        let bytes = hostfs::read(file).map_err(|e| format!("{}: {e}", file.display()))?;
+        let folder = file.parent().unwrap_or(dir);
+        let config = config::parse(&crate::dosstr::decode_cp437(&bytes), folder, home);
+        if !config.errors.is_empty() {
+            return Err(format!("{}: {}", file.display(), config.errors.join("; ")));
+        }
+        let mut settings = Settings::from_config(&config);
+        configure(&mut settings)?;
+        Some(settings)
+    } else {
+        None
+    };
+    let base = machine.as_ref().unwrap_or(base);
     // The configuration's settings as a file would have them, then the
     // profile's, which win.
     let base_text = format!("{}\n", config::update_text("", &Settings::default(), base, &[], home));
@@ -325,6 +508,10 @@ pub fn prepare(id: &str, base: &Settings, text: &str, dir: &Path, home: Option<&
     // The profile's renderer is its own lines' alone, which replaces the
     // configuration's (`Config::renderer`).
     settings.renderer = own.renderer_over(base.renderer);
+    // `base_text` has no `[phonebook]`, which isn't among the settings
+    // `update_text` writes: the base's numbers go after the profile's
+    // own, as the first line of a number is the one dialed.
+    settings.serial.phonebook.extend_from_slice(&base.serial.phonebook);
     let below = config::parse(&base_text, dir, home);
     let mut warnings = own.warnings_over(&layered, &below);
     let boots = own.autoexec.iter().any(|line| starts_with_word(line, "BOOT"));
@@ -333,12 +520,12 @@ pub fn prepare(id: &str, base: &Settings, text: &str, dir: &Path, home: Option<&
         // `win32` line turns that off (the settings window writes one
         // there when it is turned off and saved while the game plays).
         Some("builtin") => {
-            if own.win32 == Some(false) {
+            if own.win32 == Some(config::Win32Mode::Off) {
                 let warning = "windows=builtin, but win32=false: \
                                the game's programs run their DOS stubs";
                 warnings.push(warning.to_string());
             } else {
-                settings.win32 = true;
+                settings.win32 = config::Win32Mode::On;
             }
             if boots {
                 warnings.push("windows=builtin, but [autoexec] boots a system".to_string());
@@ -355,7 +542,9 @@ pub fn prepare(id: &str, base: &Settings, text: &str, dir: &Path, home: Option<&
     let reg = dir.join(format!("{}.reg", id));
     let registry = hostfs::read(reg).ok().map(|bytes| crate::dosstr::from_bytes(&bytes));
     Ok(Prepared {
+        launcher: own.game_launcher.filter(|_| machine.is_some()),
         name: own.game_name.clone().unwrap_or_else(|| id.to_string()),
+        base: base.clone(),
         settings,
         drives: own.drives,
         autoexec: own.autoexec,
@@ -367,6 +556,7 @@ pub fn prepare(id: &str, base: &Settings, text: &str, dir: &Path, home: Option<&
         install,
         registry,
         warnings,
+        own_win32_depth: own.win32_depth.is_some(),
         saves_lock: None,
     })
 }
@@ -412,6 +602,16 @@ pub fn saves_dir(games: &Path) -> PathBuf {
 /// read-only. The saves are held while the game plays (`SavesLock`): an
 /// error if another rust-dos plays it.
 pub fn overlay_drives(prepared: &mut Prepared, id: &str, saves: &Path) -> Result<(), String> {
+    if set_saves_overlays(prepared, id, saves) {
+        prepared.saves_lock = lock_saves(&saves.join(id))?;
+    }
+    Ok(())
+}
+
+/// What `overlay_drives` does to the drives, without holding the saves
+/// folder or making anything: each drive whose changes go to the game's
+/// saves gets its folder there as its overlay. Whether any did.
+pub fn set_saves_overlays(prepared: &mut Prepared, id: &str, saves: &Path) -> bool {
     let saves = saves.join(id);
     let mut overlaid = false;
     for spec in &mut prepared.drives {
@@ -428,10 +628,7 @@ pub fn overlay_drives(prepared: &mut Prepared, id: &str, saves: &Path) -> Result
         opts.overlay = Some(saves.join(crate::disk::drive_key(spec.drive)));
         overlaid = true;
     }
-    if overlaid {
-        prepared.saves_lock = lock_saves(&saves)?;
-    }
-    Ok(())
+    overlaid
 }
 
 /// Take the game `id` back to how it was installed: its folder in the
@@ -515,7 +712,8 @@ pub fn add_manual_file(dir: &Path, id: &str, path: &Path, home: Option<&Path>) -
         Ok(rel) => rel.to_string_lossy().replace('\\', "/"),
         Err(_) => crate::mount::contract_home(path, home),
     };
-    hostfs::write(&file, add_manual(&text, &value)).map_err(|e| format!("{}: {}", file.display(), e))
+    let text = config::output_text(dir, add_manual(&text, &value));
+    hostfs::write(&file, text).map_err(|e| format!("{}: {}", file.display(), e))
 }
 
 /// The folder of the game `id`'s extras, beside its profile in the games
@@ -656,12 +854,13 @@ pub fn import(dir: &Path, source: &Path, home: Option<&Path>) -> Result<(String,
                 let reg = dir.join(format!("{}.reg", id));
                 hostfs::write(&reg, bytes).map_err(|e| format!("cannot write {}: {}", reg.display(), e))?;
             }
-            hostfs::write(&path, with_uuid(&text))
+            hostfs::write(&path, config::output_text(dir, with_uuid(&text)))
                 .map_err(|e| format!("cannot write {}: {}", path.display(), e))?;
-            return Ok((id, name, Vec::new()));
+            let warnings = bring_metadata(&path, source).err().into_iter().collect();
+            return Ok((id, name, warnings));
         }
     }
-    let imported = if hostfs::is_dir(source) {
+    let mut imported = if hostfs::is_dir(source) {
         crate::import::gog::import(source, home)?
     } else {
         crate::import::gog::import_conf(source, home)?
@@ -669,10 +868,26 @@ pub fn import(dir: &Path, source: &Path, home: Option<&Path>) -> Result<(String,
     let taken: Vec<String> = list(dir).into_iter().map(|(e, _)| e.id).collect();
     let id = slug(&imported.name, &taken);
     let path = dir.join(format!("{}.conf", id));
+    let text = config::output_text(dir, with_uuid(&imported.profile_text(home)));
     hostfs::create_dir_all(dir)
-        .and_then(|()| hostfs::write(&path, with_uuid(&imported.profile_text(home))))
+        .and_then(|()| hostfs::write(&path, text))
         .map_err(|e| format!("cannot write {}: {}", path.display(), e))?;
+    imported.warnings.extend(bring_metadata(&path, source).err());
     Ok((id, imported.name, imported.warnings))
+}
+
+/// Put the metadata (metadata.rs) of the imported `source` beside its
+/// profile `conf`: a package's or a folder's `rust-dos.meta` at its root,
+/// or the file beside a configuration file, with its name.
+fn bring_metadata(conf: &Path, source: &Path) -> Result<(), String> {
+    let packed = hostfs::is_dir(source) || crate::archive::is_archive_name(source);
+    let file = if packed {
+        package_entry(source, metadata::PACKAGE_METADATA).map(|name| source.join(name))
+    } else {
+        Some(metadata::path_of(source)).filter(|file| hostfs::is_file(file))
+    };
+    let text = file.map(|file| read_package_file(&file)).transpose()?;
+    metadata::bring(conf, text.as_deref())
 }
 
 /// The profile `text`, whose relative paths are from the folder `from`,
@@ -720,6 +935,9 @@ fn profile_moved(text: &str, from: &Path, to: &Path, home: Option<&Path>) -> Str
             }
             (Some("achievements"), Some((_, value))) if !crate::achievements::hash::is_hash(value.trim()) => {
                 moved(value).map(|path| format!("achievements={}", path))
+            }
+            (Some("launcher"), Some((_, value))) => {
+                moved(value).map(|path| format!("launcher={path}"))
             }
             _ => None,
         };
@@ -822,7 +1040,7 @@ pub fn package_extras(root: &Path) -> Vec<crate::manuals::Manual> {
 }
 
 /// `text` without the sections `names` (in lower case).
-fn without_sections(text: &str, names: &[&str]) -> String {
+pub(crate) fn without_sections(text: &str, names: &[&str]) -> String {
     let mut out = String::new();
     let mut skip = false;
     for line in text.lines() {
@@ -888,12 +1106,15 @@ pub fn add_package_in(dir: &Path, package: &Path, os: Option<&str>) -> Result<(S
     // edited, or a .dosc put beside it, since.
     let remade = match made_before {
         Some((entry, text)) if config::parse(text, dir, None).game_source.as_deref() == Some(source.as_str()) => {
-            return Ok((entry.id.clone(), entry.name.clone(), Vec::new()));
+            // Its metadata can change without its configuration.
+            let conf = dir.join(format!("{}.conf", entry.id));
+            let warnings = bring_metadata(&conf, &package).err().into_iter().collect();
+            return Ok((entry.id.clone(), entry.name.clone(), warnings));
         }
         Some((entry, text)) => Some((entry.id.clone(), config::parse(text, dir, None))),
         None => None,
     };
-    let (mut text, name, warnings) = package_profile(&package, &source, None, os)?;
+    let (mut text, name, mut warnings) = package_profile(&package, &source, None, os)?;
     // Made again, it is the same profile to the almanac, and keeps what
     // the player said of the game where the package says nothing.
     if let Some((_, before)) = &remade {
@@ -926,7 +1147,7 @@ pub fn add_package_in(dir: &Path, package: &Path, os: Option<&str>) -> Result<(S
             }
         }
     }
-    let text = with_uuid(&text);
+    let text = config::output_text(dir, with_uuid(&text));
     let remade = remade.map(|(id, _)| id);
     // Its profile made before, or neither a profile nor a folder there
     // already.
@@ -942,6 +1163,7 @@ pub fn add_package_in(dir: &Path, package: &Path, os: Option<&str>) -> Result<(S
     hostfs::create_dir_all(dir)
         .and_then(|()| hostfs::write(&path, text))
         .map_err(|e| format!("cannot write {}: {}", path.display(), e))?;
+    warnings.extend(bring_metadata(&path, &package).err());
     Ok((id, name, warnings))
 }
 
@@ -1233,6 +1455,8 @@ pub struct ActiveGame {
     pub name: String,
     /// The settings before it, which come back when it ends.
     pub base: Settings,
+    /// The settings its profile is laid over (`Prepared::base`).
+    pub below: Settings,
     /// Its settings as its profile has them, which saving compares against.
     pub saved: Settings,
     /// What each drive had before it (`drives_before`), to put back what
@@ -1250,6 +1474,54 @@ pub struct ActiveGame {
     pub choose_after: bool,
     /// Its saves folder, held while it plays.
     pub saves_lock: Option<SavesLock>,
+    /// What it did with the LAN its profile names (`start_lan`), which its
+    /// end undoes (`end_lan`).
+    pub lan: Option<GameLan>,
+}
+
+/// What the settings window shows of where a running game's settings come
+/// from (`ActiveGame::layer`).
+#[derive(Clone, Debug)]
+pub struct ProfileLayer {
+    /// Which run of which game it is: the game's id, and
+    /// `ActiveGame::programs_before`.
+    pub run: (String, u64),
+    /// The settings its profile is laid over.
+    pub base: Settings,
+    /// Its settings as its profile has them.
+    pub saved: Settings,
+    /// The settings that lines of its profile set.
+    pub own: Vec<config::SettingKey>,
+    /// Those that the profile's `windows=` sets, with or without a line.
+    pub implied: Vec<config::SettingKey>,
+    /// Those without a line whose values in `saved` aren't `base`'s all
+    /// the same: the profile's `cpu=386` takes 64 MB of a larger
+    /// `memsize`, say.
+    pub affected: Vec<config::SettingKey>,
+}
+
+/// What a game's start did with the LAN its profile names (`start_lan`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum GameLan {
+    /// It hosted a relay (`lanhost`) and joined its room.
+    Hosted,
+    /// It joined a room on a relay (`lan`).
+    Joined,
+}
+
+/// Mount a game profile's `drives` as it starts, each over what the
+/// letter had. What couldn't be mounted, one line a drive: the front end
+/// ends the start with it, since the game would run without the drive.
+pub fn mount_profile_drives(cpu: &mut Cpu, drives: &[MountSpec]) -> Vec<String> {
+    let mut failed = Vec::new();
+    for spec in drives {
+        if let Err(e) = cpu.bus.mount_drive(spec.drive, &spec.path, spec.opts.clone(), true) {
+            let key = crate::disk::drive_key(spec.drive);
+            let path = spec.path.display();
+            failed.push(format!("drive {}: can't be set up from {}: {}", key, path, e));
+        }
+    }
+    failed
 }
 
 /// What each drive has mounted (None: nothing, or a drive held in
@@ -1277,6 +1549,48 @@ pub fn tell_ended(cpu: &mut Cpu, name: &str) {
     crate::shell::print_above_prompt(cpu, &text);
 }
 
+/// Host or join the LAN a game's profile names (`lanhost`, `lan`) as
+/// the game starts: the program does so at startup (`Bus::start_lan`)
+/// with the configuration's settings only, before a game's reach the
+/// machine, and the libretro core not at all. Nothing happens where the
+/// machine is in a LAN already, the configuration's included. `wanted`
+/// is the game's settings, which have reached the machine. Returns what
+/// it started (`ActiveGame::lan`) and the problems.
+pub fn start_lan(cpu: &mut Cpu, wanted: &Settings) -> (Option<GameLan>, Vec<String>) {
+    let net = &wanted.network;
+    if (net.lan.is_none() && net.lan_host.is_none()) || in_lan(cpu) {
+        return (None, Vec::new());
+    }
+    // `Bus::start_lan` hosts where `lanhost` is set, and joins otherwise.
+    let lan = if net.lan_host.is_some() { GameLan::Hosted } else { GameLan::Joined };
+    let problems = cpu.bus.start_lan();
+    (problems.is_empty().then_some(lan), problems)
+}
+
+/// Whether the machine is in a LAN: it runs a relay, or is in a room,
+/// on its way into one or looking for its relay. A host request that
+/// the network thread hasn't taken yet doesn't count.
+fn in_lan(cpu: &Cpu) -> bool {
+    #[cfg(not(target_arch = "wasm32"))]
+    if let Some(hub) = cpu.bus.net.status().hub {
+        use crate::net::hub::LanState;
+        return hub.hosting.is_some() || !matches!(hub.lan, LanState::Off | LanState::Failed(_));
+    }
+    #[cfg(target_arch = "wasm32")]
+    let _ = cpu;
+    false
+}
+
+/// Leave the LAN a game hosted or joined (`start_lan`), as it ends. The
+/// relay a game hosted stops, which takes the machine out of its room.
+pub fn end_lan(cpu: &mut Cpu, game: &ActiveGame) {
+    match game.lan {
+        Some(GameLan::Hosted) => cpu.bus.net.stop_hosting(),
+        Some(GameLan::Joined) => cpu.bus.net.leave(),
+        None => {}
+    }
+}
+
 /// The drives as they were (`drives_before`) again, where they changed.
 /// Returns what couldn't be put back.
 pub fn restore_drives(cpu: &mut Cpu, before: Vec<(u8, Option<MountSpec>)>) -> Vec<String> {
@@ -1302,6 +1616,23 @@ pub fn restore_drives(cpu: &mut Cpu, before: Vec<(u8, Option<MountSpec>)>) -> Ve
 }
 
 impl ActiveGame {
+    /// Where the game's settings come from, its profile's text being `text`.
+    pub fn layer(&self, text: &str) -> ProfileLayer {
+        let builtin = config::parse(text, Path::new(""), None).game_windows.as_deref()
+            == Some("builtin");
+        let own = config::set_keys(text);
+        let mut affected = config::changed_keys(&self.saved, &self.below, None);
+        affected.retain(|key| !own.contains(key));
+        ProfileLayer {
+            run: (self.id.clone(), self.programs_before),
+            base: self.below.clone(),
+            saved: self.saved.clone(),
+            own,
+            implied: if builtin { vec![("emulator", "win32")] } else { Vec::new() },
+            affected,
+        }
+    }
+
     /// The keys to press, once the game's program has started.
     pub fn take_input(&mut self, cpu: &Cpu) -> Option<crate::autoinput::AutoInput> {
         if cpu.programs_loaded > self.programs_before { self.input.take().map(crate::autoinput::AutoInput::new) } else { None }
@@ -1334,6 +1665,83 @@ mod tests {
     use crate::timer::CpuSpeed;
     use std::path::PathBuf;
 
+    /// A profile that starts the same program from the same drives is
+    /// the one a program added again gets, its drives however written
+    /// (`~/` or the full path); another C: or program isn't.
+    #[test]
+    fn the_same_launch_is_found_among_the_profiles() {
+        let new = "[game]\nname=G\n\n[drives]\nC=~/c\nD=~/d.iso cdrom\n\n\
+                   [launch]\ngame=D:\\G.EXE\n";
+        let entry = |id: &str| GameEntry {
+            id: id.into(),
+            name: "G".into(),
+            command: String::new(),
+        };
+        let profile = |id: &str, text: &str| (entry(id), text.to_string());
+        let profiles = [
+            profile("other-c", &new.replace("~/c", "~/other")),
+            profile("other-game", &new.replace("G.EXE", "H.EXE")),
+            profile(
+                "same",
+                &format!(
+                    "# mine\n{}\n[emulator]\nscale=2\n",
+                    new.replace("C=~/c", "c = /home/u/c")
+                ),
+            ),
+        ];
+        let (dir, home) = (Path::new("/games"), Some(Path::new("/home/u")));
+        assert_eq!(
+            same_launch(&profiles, new, dir, home).map(|e| e.id.as_str()),
+            Some("same")
+        );
+        assert_eq!(same_launch(&profiles[..2], new, dir, home), None);
+    }
+
+    /// A profile made for a program a setup installed: `windows=builtin`
+    /// in place of a `win32` line, its drives, and its `[launch]`; it
+    /// reads back with them.
+    #[test]
+    fn a_launch_profile_has_its_drives_and_launch() {
+        let base = Settings::default();
+        let current = Settings {
+            win32: config::Win32Mode::On,
+            ..Settings::default()
+        };
+        let spec = |drive, path: &str| MountSpec {
+            drive,
+            path: PathBuf::from(path),
+            opts: crate::disk::MountOptions::default(),
+        };
+        let drives = [
+            (2, Some(spec(2, "/games/c"))),
+            (3, Some(spec(3, "/games/d"))),
+        ];
+        let launch = crate::launch::Launch {
+            game: "D:\\GAME\\GAME.EXE".into(),
+            folder: Some("D:\\".into()),
+            ..Default::default()
+        };
+        let text = launch_profile_text("A Game", &base, &current, &drives, None, &launch).unwrap();
+        assert!(
+            text.starts_with(&format!(
+                "{PROFILE_NOTE}[game]\nname=A Game\nwindows=builtin\n"
+            )),
+            "{}",
+            text
+        );
+        assert!(!text.contains("win32="), "{}", text);
+        assert!(
+            text.contains("[launch]\ngame=D:\\GAME\\GAME.EXE\nfolder=D:\\\n"),
+            "{}",
+            text
+        );
+        let prepared = prepare("a-game", &base, &text, Path::new("/games"), None).unwrap();
+        assert_eq!(prepared.settings.win32, config::Win32Mode::On, "windows=builtin turns it on");
+        let letters: Vec<u8> = prepared.drives.iter().map(|d| d.drive).collect();
+        assert_eq!(letters, [2, 3]);
+        assert!(launch_profile_text(" ", &base, &current, &drives, None, &launch).is_err());
+    }
+
     fn keen() -> NewGame {
         NewGame {
             name: "Commander Keen 4".into(),
@@ -1358,7 +1766,11 @@ mod tests {
         let text = profile_text(&keen(), &base, &current, &[], None).unwrap();
         assert_eq!(
             without_uuid(&text),
-            "[game]\nname=Commander Keen 4\noverlay=true\n\n[emulator]\ncycles=10000\nems=false\n\n[autoexec]\nC:\nCD \\KEEN4\nKEEN4E\n"
+            format!(
+                "{PROFILE_NOTE}[game]\nname=Commander Keen 4\noverlay=true\n\n\
+                 [emulator]\ncycles=10000\nems=false\n\n\
+                 [autoexec]\nC:\nCD \\KEEN4\nKEEN4E\n"
+            )
         );
         let config = config::parse(&text, Path::new("/"), None);
         assert!(config.warnings.is_empty(), "{:?}", config.warnings);
@@ -1369,10 +1781,64 @@ mod tests {
         let text = profile_text(&root, &base, &base, &[], None).unwrap();
         assert_eq!(
             without_uuid(&text),
-            "[game]\nname=Commander Keen 4\noverlay=true\n\n[autoexec]\nD:\nKEEN4E\n"
+            format!(
+                "{PROFILE_NOTE}[game]\nname=Commander Keen 4\noverlay=true\n\n\
+                 [autoexec]\nD:\nKEEN4E\n"
+            )
         );
         assert!(profile_text(&NewGame { name: " ".into(), ..keen() }, &base, &base, &[], None).is_err());
         assert!(profile_text(&NewGame { command: "".into(), ..keen() }, &base, &base, &[], None).is_err());
+    }
+
+    /// A game folder given with `-d` is C: from the start, so it isn't a
+    /// drive change; nor is one in the configuration, or saved with F2.
+    /// The profile still gets C:, the drive of its directory and the CDs,
+    /// as mounted now, and the changed drives as they are, or it would
+    /// start without its game.
+    #[test]
+    fn a_new_profile_has_the_drives_its_game_is_on_even_if_unchanged() {
+        use crate::disk::{DriveKind, MountOptions};
+        let root = std::env::temp_dir();
+        let spec = |drive, path: PathBuf, kind| MountSpec {
+            drive,
+            path,
+            opts: MountOptions { kind, ..Default::default() },
+        };
+        let mounted = std::collections::BTreeMap::from([
+            (2, spec(2, root.join("keen"), DriveKind::HardDisk)),
+            (3, spec(3, root.join("keen.iso"), DriveKind::CdRom)),
+            (4, spec(4, root.join("tools"), DriveKind::HardDisk)),
+            (5, spec(5, PathBuf::from("rel"), DriveKind::HardDisk)),
+        ]);
+        let keep_for = |new: &NewGame, current| {
+            let cds = [3u8];
+            std::iter::once(2u8).chain(Some(directory_drive(new, current))).chain(cds)
+        };
+
+        // Nothing changed since the start: C: and the CD, not E:.
+        let drives = profile_drives(Vec::new(), &mounted, keep_for(&keen(), 4));
+        let text = profile_text(&keen(), &Settings::default(), &Settings::default(), &drives, None)
+            .unwrap();
+        let config = config::parse(&text, Path::new("/"), None);
+        assert!(config.warnings.is_empty(), "{:?}", config.warnings);
+        let have: Vec<(u8, PathBuf)> =
+            config.drives.iter().map(|s| (s.drive, s.path.clone())).collect();
+        assert_eq!(have, [(2, root.join("keen")), (3, root.join("keen.iso"))], "{}", text);
+
+        // A directory with no drive is on the drive at the prompt (F:);
+        // a changed drive (E: unmounted) goes in as it is; a relative
+        // folder gets its full path.
+        let new = NewGame { directory: "\\KEEN4".into(), ..keen() };
+        let drives = profile_drives(vec![(4, None)], &mounted, keep_for(&new, 5));
+        let letters: Vec<u8> = drives.iter().map(|(d, _)| *d).collect();
+        assert_eq!(letters, [4, 2, 5, 3]);
+        let f = drives[2].1.as_ref().unwrap();
+        assert!(f.path.is_absolute() && f.path.ends_with("rel"), "{:?}", f.path);
+        assert_eq!(directory_drive(&NewGame { directory: "d:\\".into(), ..keen() }, 2), 3);
+        // Its commands change to that drive, which may not be the one at
+        // the prompt when the game starts.
+        assert_eq!(commands(&with_drive(&new, 5)), ["F:", "CD \\KEEN4", "KEEN4E"]);
+        assert_eq!(with_drive(&keen(), 5), keen());
     }
 
     #[test]
@@ -1423,6 +1889,35 @@ mod tests {
     }
 
     #[test]
+    fn a_linked_launcher_supplies_settings_but_never_commands_or_drives() {
+        let file = crate::test_dir::path("launcher.conf");
+        std::fs::write(
+            &file,
+            "[emulator]\nscale=2\ncycles=3000\n[drives]\nC=setup\n[autoexec]\nINSTALL\n",
+        )
+        .unwrap();
+        let profile = "[game]\nlauncher=launcher.conf\n[emulator]\ncycles=9000\n[autoexec]\nPLAY\n";
+        let prepared = prepare_with_launcher(
+            "game",
+            &Settings::default(),
+            profile,
+            file.parent().unwrap(),
+            None,
+            Some(&|s| {
+                s.fullscreen = true;
+                Ok(())
+            }),
+        )
+        .unwrap();
+        assert_eq!(prepared.launcher, Some(file));
+        assert_eq!(prepared.settings.scale, 2);
+        assert!(prepared.settings.fullscreen);
+        assert_eq!(prepared.settings.cycles, CpuSpeed::Fixed(9000));
+        assert!(prepared.drives.is_empty());
+        assert_eq!(prepared.autoexec, ["PLAY"]);
+    }
+
+    #[test]
     fn a_profile_is_layered_over_the_base() {
         let base = Settings { scale: 3, cycles: CpuSpeed::Fixed(3000), ..Settings::default() };
         let text = "[game]\nname=Stunts\n[emulator]\ncycles=20000\n[drives]\nD=/games/stunts\n[autoexec]\nD:\nSTUNTS\n";
@@ -1433,6 +1928,45 @@ mod tests {
         assert_eq!(prepared.drives[0].path, PathBuf::from("/games/stunts"));
         assert_eq!(prepared.autoexec, ["D:", "STUNTS"]);
         assert!(prepare("empty", &base, "[game]\nname=Empty\n", Path::new("/"), None).is_err());
+    }
+
+    /// The upscaler is a setting of its own, however the configuration
+    /// spells it: a profile's look goes with it, before and after the
+    /// settings window has rewritten an old `shader=xbrz` line.
+    #[test]
+    fn a_profile_s_crt_look_goes_with_the_base_s_upscaler() {
+        use crate::video::shader::{Shader, Upscaler};
+        let looks = |base: &str, own: &str| {
+            let base = format!("[emulator]\n{base}\n");
+            let base = Settings::from_config(&config::parse(&base, Path::new("/cfg"), None));
+            let text = format!("[game]\nname=Game\n[emulator]\n{own}\n[autoexec]\nGAME\n");
+            let prepared = prepare("game", &base, &text, Path::new("/cfg/games"), None).unwrap();
+            (prepared.settings.upscaler, prepared.settings.shader)
+        };
+        for base in ["shader=xbrz", "upscaler=xbrz"] {
+            assert_eq!(looks(base, "shader=crt"), (Upscaler::Xbrz, Shader::Crt), "{base}");
+            let off = looks(base, "shader=crt\nupscaler=none");
+            assert_eq!(off, (Upscaler::None, Shader::Crt), "{base}");
+        }
+        // The old spelling in a profile is xBRZ without a look, as ever.
+        assert_eq!(looks("shader=crt", "shader=xbrz"), (Upscaler::Xbrz, Shader::None));
+    }
+
+    /// A launch that took the profile's `[phonebook]` alone would leave
+    /// the modem without the configuration file's numbers while the game
+    /// plays.
+    #[test]
+    fn a_profile_keeps_the_base_s_phonebook_after_its_own() {
+        let base = "[phonebook]\n555-0199 = base.example\n555-0198 = other.example\n";
+        let base = Settings::from_config(&config::parse(base, Path::new("/cfg"), None));
+        let addresses = |text: &str| -> Vec<String> {
+            let prepared = prepare("bbs", &base, text, Path::new("/cfg/games"), None).unwrap();
+            prepared.settings.serial.phonebook.into_iter().map(|e| e.address).collect()
+        };
+        let plain = "[game]\nname=BBS\n[autoexec]\nTERM\n";
+        assert_eq!(addresses(plain), ["base.example:23", "other.example:23"]);
+        let own = format!("[phonebook]\n555-0199 = own.example\n{plain}");
+        assert_eq!(addresses(&own), ["own.example:23", "base.example:23", "other.example:23"]);
     }
 
     #[test]
@@ -1816,6 +2350,7 @@ mod tests {
             id: "x".into(),
             name: "X".into(),
             base: Settings::default(),
+            below: Settings::default(),
             saved: Settings::default(),
             replaced: Vec::new(),
             programs_before: cpu.programs_loaded,
@@ -1823,6 +2358,7 @@ mod tests {
             pad: None,
             choose_after: false,
             saves_lock: None,
+            lan: None,
         };
         cpu.queue_batch_lines(["X"]);
         assert!(!game.done(&cpu));
@@ -1837,7 +2373,7 @@ mod tests {
         let text = "[game]\nname=Oni\nwindows=builtin\n\n[autoexec]\nC:\nONI.EXE\n";
         let prepared = prepare("oni", &Settings::default(), text, Path::new("/"), None).unwrap();
         assert!(prepared.warnings.is_empty(), "{:?}", prepared.warnings);
-        assert!(prepared.settings.win32);
+        assert_eq!(prepared.settings.win32, config::Win32Mode::On);
         let booted = "[game]\nwindows=builtin\n[autoexec]\nboot -l c\n";
         let prepared = prepare("x", &Settings::default(), booted, Path::new("/"), None).unwrap();
         assert_eq!(prepared.warnings, ["windows=builtin, but [autoexec] boots a system"]);
@@ -1846,12 +2382,12 @@ mod tests {
         // .exe runs its DOS stub.
         let off = "[game]\nwindows=builtin\n\n[emulator]\nwin32=false\n\n[autoexec]\nC:\nONI.EXE\n";
         let prepared = prepare("oni", &Settings::default(), off, Path::new("/"), None).unwrap();
-        assert!(!prepared.settings.win32);
+        assert_eq!(prepared.settings.win32, config::Win32Mode::Off);
         let warning = "windows=builtin, but win32=false: the game's programs run their DOS stubs";
         assert_eq!(prepared.warnings, [warning]);
-        let on = Settings { win32: true, ..Settings::default() };
+        let on = Settings { win32: config::Win32Mode::On, ..Settings::default() };
         let prepared = prepare("oni", &on, off, Path::new("/"), None).unwrap();
-        assert!(!prepared.settings.win32, "the profile's line wins over the configuration's");
+        assert_eq!(prepared.settings.win32, config::Win32Mode::Off, "the profile's line wins");
     }
 
     #[test]
@@ -1860,7 +2396,7 @@ mod tests {
         let prepared = prepare("x", &Settings::default(), text, Path::new("/"), None).unwrap();
         let warning = "windows=image needs [autoexec] to BOOT a Windows disk image";
         assert_eq!(prepared.warnings, [warning]);
-        assert!(!prepared.settings.win32);
+        assert_eq!(prepared.settings.win32, config::Win32Mode::Auto, "the configuration's");
         let text = "[game]\nwindows=image\n[autoexec]\nBOOT -l C\n";
         let prepared = prepare("x", &Settings::default(), text, Path::new("/"), None).unwrap();
         assert!(prepared.warnings.is_empty(), "{:?}", prepared.warnings);
@@ -1887,7 +2423,7 @@ mod tests {
         let text = "[game]\nname= Ace Ventura\nwindows=builtin\nmanual=Manual.pdf|The manual\n\
             achievements=disks.zip\n\n\
             [emulator]\nmachine=svga_s3\ncpu=pentium_mmx\nmemsize=128\ncycles=auto\ncore=dynamic\nfpu=exact\n\
-            win32_version=95\nwin32_locale=it-IT\nwin32_depth=16\nwin32_desktop=800x600\n\n\
+            win32_version=95\nwin32_locale=it-IT\nwin32_depth=16\nwin32_desktop=1024x768\n\n\
             [sound]\nsbtype=awe32\nawe32ram=28672\ngus=true\nmidisynth=sc55\nsc55model=mk1-v1.21\nopl=opl3\n\n\
             [network]\nne2000=true\nnicbase=300\nnicirq=10\n\n\
             [mixer]\nmaster=100\nspeaker_filter=on\nsb_filter=auto\nsb_coupling=on\n\n\
@@ -1920,9 +2456,12 @@ mod tests {
         // Prepared as a launch does, it has the built-in Windows and the
         // profile's Windows settings.
         let prepared = prepare(&id, &Settings::default(), &made, &games, None).unwrap();
-        assert!(prepared.settings.win32);
+        assert_eq!(prepared.settings.win32, config::Win32Mode::On);
         assert_eq!(prepared.settings.win32_depth, Settings::from_config(&there).win32_depth);
-        assert_eq!(prepared.settings.win32_desktop, Settings::from_config(&there).win32_desktop);
+        assert_eq!(
+            prepared.settings.win32_desktop(),
+            Settings::from_config(&there).win32_desktop()
+        );
         // Its registry file came with it.
         assert!(prepared.registry.as_deref().is_some_and(|r| r.contains("Software\\Ace")));
         // A profile without a name gets its file's, which the import
@@ -1937,6 +2476,62 @@ mod tests {
         // A DOSBox configuration still goes through the DOSBox import.
         assert!(!is_profile_text("[dosbox]\nmemsize=16\n[autoexec]\nmount c .\n"));
         assert!(!is_profile_text("[autoexec]\nmount c .\nc:\ngame\n"));
+    }
+
+    #[test]
+    fn an_imported_game_brings_its_metadata() {
+        let root = crate::test_dir::path("games-import-metadata");
+        let (package, games) = (root.join("Keen"), root.join("games"));
+        std::fs::create_dir_all(&package).unwrap();
+        let title = |id: &str| {
+            let (meta, _) = metadata::beside(&games.join(format!("{id}.conf")));
+            meta.and_then(|m| m.title)
+        };
+        std::fs::write(package.join("rust-dos.conf"), "[game]\nname=Keen\n").unwrap();
+        std::fs::write(package.join("KEEN.EXE"), "MZ").unwrap();
+        // Any case of the name, as for the package's other files.
+        let file = package.join("Rust-DOS.META");
+        std::fs::write(&file, "[game]\ntitle=Keen 4\n").unwrap();
+        let (id, _, warnings) = import(&games, &package, None).unwrap();
+        assert!(warnings.is_empty(), "{warnings:?}");
+        assert_eq!(title(&id).as_deref(), Some("Keen 4"));
+        // New metadata alone reaches the game, whose profile stays.
+        let conf = games.join(format!("{id}.conf"));
+        let edited = std::fs::read_to_string(&conf).unwrap() + "REM mine\n";
+        std::fs::write(&conf, &edited).unwrap();
+        std::fs::write(&file, "[game]\ntitle=Keen 4 v1.4\n").unwrap();
+        assert_eq!(import(&games, &package, None).unwrap().0, id);
+        assert_eq!(title(&id).as_deref(), Some("Keen 4 v1.4"));
+        assert_eq!(std::fs::read_to_string(&conf).unwrap(), edited);
+        // Gone from the package, it is gone from the game.
+        std::fs::remove_file(&file).unwrap();
+        import(&games, &package, None).unwrap();
+        assert_eq!(title(&id), None);
+
+        // From an archive.
+        let zip = crate::archive::zip::tests::zip(&[
+            ("DOOM.EXE", b"MZ", false),
+            ("rust-dos.meta", b"[game]\ntitle=Doom\n", false),
+        ]);
+        std::fs::write(root.join("Doom.zip"), zip).unwrap();
+        let (id, _, _) = import(&games, &root.join("Doom.zip"), None).unwrap();
+        assert_eq!(title(&id).as_deref(), Some("Doom"));
+
+        // Beside a profile, under its name.
+        std::fs::write(root.join("Oni.conf"), "[game]\nname=Oni\n[drives]\nC=.\n").unwrap();
+        std::fs::write(root.join("Oni.meta"), "[game]\ntitle=Oni (2001)\n").unwrap();
+        let (id, _, _) = import(&games, &root.join("Oni.conf"), None).unwrap();
+        assert_eq!(title(&id).as_deref(), Some("Oni (2001)"));
+
+        // A folder set up for DOSBox has it at its root, under the same
+        // name as a package.
+        let folder = root.join("Descent");
+        std::fs::create_dir_all(&folder).unwrap();
+        let conf = "[autoexec]\nmount c .\nc:\ndescent\n";
+        std::fs::write(folder.join("dosboxDescent.conf"), conf).unwrap();
+        std::fs::write(folder.join("rust-dos.meta"), "[game]\ntitle=Descent\n").unwrap();
+        let (id, _, _) = import(&games, &folder, None).unwrap();
+        assert_eq!(title(&id).as_deref(), Some("Descent"));
     }
 
     #[test]

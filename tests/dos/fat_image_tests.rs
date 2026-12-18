@@ -364,8 +364,8 @@ fn host_file_times_are_kept() {
         .unwrap()
         .modified()
         .unwrap();
-    let age = std::time::SystemTime::now().duration_since(modified).unwrap();
-    assert!(age.as_secs() > 20 * 365 * 24 * 3600, "{:?}", modified);
+    let local = chrono::DateTime::<chrono::Local>::from(modified);
+    assert_eq!(local.format("%F %T").to_string(), "2001-10-08 19:20:00");
 }
 
 #[test]

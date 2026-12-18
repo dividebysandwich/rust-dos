@@ -1,0 +1,16 @@
+key no peek peeked=0 msg=0000 early=-1 result=1 waited=0 status=00090009 input=0
+key behind post, peek all peeked=1 msg=8000 early=-1 result=0 waited=1 status=00090000 input=0
+key behind post, peek posted peeked=1 msg=8000 early=-1 result=1 waited=0 status=00090001 input=0
+key behind post, peek keys peeked=1 msg=0100 early=-1 result=0 waited=1 status=00090000 input=0
+paint no peek peeked=0 msg=0000 early=-1 result=1 waited=0 status=00280028 input=0
+paint behind post, peek all peeked=1 msg=8000 early=-1 result=0 waited=1 status=00280000 input=0
+move no peek peeked=0 msg=0000 early=-1 result=1 waited=0 status=000a000a input=0
+move behind post, peek all peeked=1 msg=8000 early=-1 result=0 waited=1 status=000a0000 input=0
+key behind post, peek all, input first peeked=1 msg=8000 early=0 result=0 waited=1 status=00090000 input=0
+key behind post, peek posted, input first peeked=1 msg=8000 early=1 result=0 waited=1 status=00090000 input=0
+key no peek, input first peeked=0 msg=0000 early=1 result=0 waited=1 status=00090000 input=0
+post only, input first peeked=0 msg=0000 early=0 result=0 waited=1 status=00080000 input=0
+paint only, input first peeked=0 msg=0000 early=0 result=0 waited=1 status=00200000 input=0
+timer only, input first peeked=0 msg=0000 early=0 result=1 waited=0 status=00100010 input=0
+timer only peeked=0 msg=0000 early=-1 result=1 waited=0 status=00100010 input=0
+done

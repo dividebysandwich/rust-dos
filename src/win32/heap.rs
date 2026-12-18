@@ -19,20 +19,23 @@
 //! The pages themselves stay committed here, so a heap never gives back
 //! what its blocks once took. A block whose memory has to go back when
 //! it is freed, as a DirectDraw surface's pixels do, has a range of its
-//! own (`adopt`). That is the heap's choice here: which range of its
-//! heap Windows 98 has such a block in wasn't measured.
+//! own (`adopt`). That is the heap's choice here: Windows 98 SE has such
+//! a block among the others.
 
 use super::memory::{
     GRANULARITY, MEM_PRIVATE, Memory, PAGE, PAGE_READWRITE, PRIVATE, SHARED, SYSTEM,
 };
 use crate::bus::Bus;
+use blocks::Blocks;
+use std::collections::btree_map::Range;
+use std::ops::Bound::{Excluded, Unbounded};
+
+mod blocks;
 
 /// Blocks start at multiples of this, as on Windows.
 const ALIGN: u32 = 8;
 /// The least a growable heap reserves at a time.
 const GROWTH: u32 = 0x10_0000;
-/// How many block lengths a heap keeps a first-fit hint for.
-const HINTS: usize = 16;
 /// The bytes after a block's end that are committed with it. Windows 98
 /// keeps a header in front of every block, used or free, and an end
 /// marker after the last, so the bytes just past a block are the heap's
@@ -43,6 +46,14 @@ const HINTS: usize = 16;
 /// keeps this many bytes free at its end too, where Windows 98 has the end
 /// marker, so no block ends at the edge of the range's address space.
 const TAIL: u32 = 16;
+/// The committed bytes in front of a block with a range of its own
+/// (`Heap::adopt`). On Windows 98 SE a surface's block is among the
+/// heap's others (fixtures/probe-ddraw-surface-range), so a write just in
+/// front of it changes other memory of the heap and mostly doesn't fault:
+/// Metal Gear Solid's software renderer writes the first pixels of a line
+/// that comes in at the top into the row above its picture. Two pages
+/// hold a row of 2048 pixels of 4 bytes.
+const LEAD: u32 = 2 * PAGE;
 
 /// The W32 section's version that added the processes' system heaps: a
 /// state saved by an older rust-dos has none.
@@ -73,27 +84,25 @@ pub struct Heap {
     /// Its handle: the address of its first range.
     pub base: u32,
     segments: Vec<Segment>,
-    /// The blocks given out, as (address, size), in address order.
-    blocks: Vec<(u32, u32)>,
+    /// The blocks given out: each one's size by its address. An ordered
+    /// map rather than a sorted list, so a block coming or going doesn't
+    /// move the entries after it: Luftwaffe Commander keeps thousands of
+    /// blocks and calls malloc and free 60,000 times a second each, and
+    /// moving a list's tail on each call took a fifth of the host's time.
+    /// It keeps an index of the gaps in front of the blocks, so first fit
+    /// finds the first gap that holds a length without walking past every
+    /// full block before it.
+    blocks: Blocks,
     /// Whether it takes more ranges when it is full.
     pub growable: bool,
     /// The flags it was made with that its calls go by
     /// (HEAP_NO_SERIALIZE, HEAP_GENERATE_EXCEPTIONS).
     pub flags: u32,
-    /// Where first fit may start looking, for the lengths a block was
-    /// lately asked for: (len, i) says no block before `blocks[i]` has a
-    /// free gap of `len` bytes or more in front of it, the gap from the
-    /// end of the block before it in its range, or from the range's
-    /// start. Gaps at the ends of ranges aren't covered: first fit looks
-    /// at each range's last gap whatever the hint. Without these, a
-    /// program that keeps thousands of small blocks and allocates and
-    /// frees a few more every frame has every allocation walk past all
-    /// of them. Not saved: a heap loaded from a state starts without.
-    hints: Vec<(u32, usize)>,
-    /// The ranges that hold one block each, which starts its range, in
-    /// address order (`adopt`). They are apart from `segments`, so first
-    /// fit never puts another block in one, and the range goes back whole
-    /// when its block does. Their blocks are in `blocks` with the others.
+    /// The ranges that hold one block each, `LEAD` bytes in, or at the
+    /// range's start in a state from before the `LEAD`, in address order
+    /// (`adopt`). They are apart from `segments`, so first fit never puts
+    /// another block in one, and the range goes back whole when its block
+    /// does. Their blocks are in `blocks` with the others.
     alone: crate::savestate::Since<ALONE_SAVED, Vec<Segment>>,
 }
 
@@ -168,50 +177,46 @@ impl Heap {
             memory.release_region(bus, segment.base);
         }
         self.blocks.clear();
-        self.hints.clear();
     }
 
-    /// The index in `blocks` before which no block of a range has a gap
-    /// of `len` bytes or more in front of it.
-    fn hint(&self, len: u32) -> usize {
-        self.hints
-            .iter()
-            .find(|&&(l, _)| l == len)
-            .map_or(0, |&(_, i)| i)
-    }
-
-    /// Where in the segment `s` a block of `len` bytes fits first, and the
-    /// place in `blocks` it goes in.
-    fn fit(&self, s: usize, len: u32) -> Option<(u32, usize)> {
-        let segment = &self.segments[s];
-        let end = segment.base as u64 + segment.reserved as u64;
-        let first = self.blocks.partition_point(|&(b, _)| b < segment.base);
-        let last = first + self.blocks[first..].partition_point(|&(b, _)| (b as u64) < end);
-        // Blocks before the hint have smaller gaps in front of them, so
-        // the search starts after the block before it (the gaps to its
-        // range's end are still looked at).
-        let mut index = self.hint(len).clamp(first, last);
-        let mut at = match index {
-            i if i > first => {
-                let (start, size) = self.blocks[i - 1];
-                start + extent(size)?
-            }
-            _ => segment.base,
-        };
-        while let Some(&(start, size)) = self.blocks.get(index) {
-            if start as u64 >= end || start - at >= len {
-                break;
-            }
-            at = start + extent(size)?;
-            index += 1;
+    /// The blocks that start below `bound`, in address order.
+    fn below(&self, bound: u64) -> Range<'_, u32, u32> {
+        match u32::try_from(bound) {
+            Ok(bound) => self.blocks.range(..bound),
+            Err(_) => self.blocks.range(..),
         }
-        // A block before another in its range ends at that block's start
-        // at the latest; one at the range's end leaves its `TAIL` free.
-        let room = match self.blocks.get(index) {
-            Some(&(start, _)) if (start as u64) < end => start as u64,
-            _ => end.saturating_sub(TAIL as u64),
+    }
+
+    /// The blocks that start at `bound` or above it, in address order.
+    fn from(&self, bound: u64) -> Range<'_, u32, u32> {
+        match u32::try_from(bound) {
+            Ok(bound) => self.blocks.range(bound..),
+            Err(_) => self.blocks.range((Excluded(u32::MAX), Unbounded)),
+        }
+    }
+
+    /// Where in the segment `s` a block of `len` bytes fits first: in the
+    /// first gap in front of a block of the range that holds it, or else
+    /// after the range's last block, leaving the range's `TAIL` free.
+    fn fit(&self, s: usize, len: u32) -> Option<u32> {
+        let segment = &self.segments[s];
+        let base = segment.base as u64;
+        let end = base + segment.reserved as u64;
+        let room = end.saturating_sub(TAIL as u64);
+        let Some((&first, _)) = self.from(base).next().filter(|&(&b, _)| (b as u64) < end) else {
+            return (base + len as u64 <= room).then_some(base as u32);
         };
-        (at as u64 + len as u64 <= room).then_some((at, index))
+        if first as u64 - base >= len as u64 {
+            return Some(base as u32);
+        }
+        // The gaps in front of the blocks after the range's first one, as
+        // the index has them, lie between two blocks of the range.
+        if let Some((at, _)) = self.blocks.first_gap(first as u64 + 1, end, len) {
+            return Some(at);
+        }
+        let (&last, &size) = self.below(end).next_back()?;
+        let at = last as u64 + extent(size)? as u64;
+        (at + len as u64 <= room).then_some(at as u32)
     }
 
     /// Commit the segment `s` up to `end`, a block's end, and `TAIL` bytes
@@ -241,8 +246,24 @@ impl Heap {
     /// bytes on pages a block in use shares have what was there before.
     pub fn alloc(&mut self, memory: &mut Memory, bus: &mut Bus, size: u32) -> Option<u32> {
         let len = extent(size)?;
-        let found = (0..self.segments.len()).find_map(|s| Some((s, self.fit(s, len)?)));
-        let (s, (at, index)) = match found {
+        let mut found = None;
+        for s in 0..self.segments.len() {
+            let base = self.segments[s].base;
+            if self.blocks.is_full(base, len) {
+                continue;
+            }
+            match self.fit(s, len) {
+                Some(at) => {
+                    found = Some((s, at));
+                    break;
+                }
+                None => {
+                    let end = base as u64 + self.segments[s].reserved as u64;
+                    self.blocks.set_full(base, end, len);
+                }
+            }
+        }
+        let (s, at) = match found {
             Some(found) => found,
             None if self.growable => {
                 let reserve = len.checked_add(TAIL + GRANULARITY - 1)? & !(GRANULARITY - 1);
@@ -268,91 +289,47 @@ impl Heap {
         if !self.commit_to(s, memory, bus, at + len) {
             return None;
         }
-        self.blocks.insert(index, (at, size));
-        // The new block splits the gap it went into, so the gaps before
-        // every hint after it are still too small, one block further on.
-        for hint in &mut self.hints {
-            if hint.1 > index {
-                hint.1 += 1;
-            }
-        }
-        // It starts where that gap did, with nothing in front of it, and
-        // the search found every gap before it smaller than `len`, unless
-        // a range it didn't get to (one after `s`) lies lower.
-        let base = self.segments[s].base;
-        if self.segments[s + 1..].iter().all(|g| g.base > base) {
-            self.set_hint(len, index + 1);
-        }
+        self.blocks.insert(at, size);
         Some(at)
-    }
-
-    /// Remember that no gap before `blocks[index]` holds `len` bytes.
-    fn set_hint(&mut self, len: u32, index: usize) {
-        match self.hints.iter_mut().find(|h| h.0 == len) {
-            Some(hint) => hint.1 = index,
-            None => {
-                if self.hints.len() == HINTS {
-                    self.hints.remove(0);
-                }
-                self.hints.push((len, index));
-            }
-        }
-    }
-
-    /// The gap in front of `blocks[index]` may have grown: the hints
-    /// after it can't vouch for it any more.
-    fn widened(&mut self, index: usize) {
-        for hint in &mut self.hints {
-            hint.1 = hint.1.min(index);
-        }
-    }
-
-    fn find(&self, at: u32) -> Option<usize> {
-        self.blocks
-            .binary_search_by_key(&at, |&(start, _)| start)
-            .ok()
     }
 
     /// Whether `at` is the start of one of its blocks.
     pub fn has(&self, at: u32) -> bool {
-        self.find(at).is_some()
+        self.blocks.contains_key(&at)
     }
 
     /// The bytes a region has to have committed, from its start, for
-    /// `adopt` to take it for a block of `size` bytes: the block and its
-    /// `TAIL`.
+    /// `adopt` to take it for a block of `size` bytes: the `LEAD`, the
+    /// block and its `TAIL`.
     pub fn alone_len(size: u32) -> Option<u32> {
-        extent(size)?.checked_add(TAIL)
+        extent(size)?.checked_add(LEAD + TAIL)
     }
 
     /// Take the region that starts at `base`, committed for `alone_len`
     /// bytes or more, as a range of the heap that holds one block of
-    /// `size` bytes at its start and never another. The block is the
-    /// heap's as any other is (`has`, `size`, the walk), with its `TAIL`
-    /// after it, but `free` and the resizes leave it alone: the one who
-    /// made the region takes the block back with `disown` and then
-    /// releases the region, so every page and address of it goes back at
-    /// once and none is given back while a block still uses the range.
-    /// A program can release the region itself, with VirtualFree or
-    /// through a thread's TLS array: both call `disown` for the region
-    /// they release, so no block is left without its memory.
-    /// False if there is no such region or a block is there already.
-    pub fn adopt(&mut self, memory: &Memory, base: u32, size: u32) -> bool {
-        let Some(len) = Self::alone_len(size) else {
-            return false;
-        };
-        let Some(region) = memory
+    /// `size` bytes, `LEAD` bytes in, and never another: the block's
+    /// address. The block is the heap's as any other is (`has`, `size`,
+    /// the walk), with its `TAIL` after it, but `free` and the resizes
+    /// leave it alone: the one who made the region takes the block back
+    /// with `disown` and then releases the region, so every page and
+    /// address of it goes back at once and none is given back while a
+    /// block still uses the range. A program can release the region
+    /// itself, with VirtualFree or through a thread's TLS array: both call
+    /// `disown` for the region they release, so no block is left without
+    /// its memory. None if there is no such region or a block is there
+    /// already.
+    pub fn adopt(&mut self, memory: &Memory, base: u32, size: u32) -> Option<u32> {
+        let len = Self::alone_len(size)?;
+        let region = memory
             .region(base)
-            .filter(|r| r.start == base && r.len >= len)
-        else {
-            return false;
-        };
-        let Err(index) = self.blocks.binary_search_by_key(&base, |&(start, _)| start) else {
-            return false;
-        };
+            .filter(|r| r.start == base && r.len >= len)?;
         let Err(place) = self.alone.binary_search_by_key(&base, |s| s.base) else {
-            return false;
+            return None;
         };
+        let block = base + LEAD;
+        if self.has(block) {
+            return None;
+        }
         self.alone.insert(
             place,
             Segment {
@@ -361,42 +338,38 @@ impl Heap {
                 committed: len.next_multiple_of(PAGE).min(region.len),
             },
         );
-        self.blocks.insert(index, (base, size));
-        // As in `alloc`: the hints after the new block are one further on.
-        for hint in &mut self.hints {
-            if hint.1 > index {
-                hint.1 += 1;
-            }
-        }
-        true
+        self.blocks.insert(block, size);
+        Some(block)
+    }
+
+    /// The start of the range of its own (`adopt`) that the block at `at`
+    /// has. A state from before the `LEAD` has blocks at their range's
+    /// start.
+    pub fn alone_base(&self, at: u32) -> Option<u32> {
+        let after = self.alone.partition_point(|s| s.base <= at);
+        let segment = self.alone.get(after.checked_sub(1)?)?;
+        (at - segment.base < segment.reserved && self.has(at)).then_some(segment.base)
     }
 
     /// Whether `at` is the block of a range of its own (`adopt`). Who
     /// moves a block by copying it to a new one and freeing the old one
     /// asks this first: `free` would leave the old one.
     pub fn is_alone(&self, at: u32) -> bool {
-        !self.alone.is_empty() && self.alone.binary_search_by_key(&at, |s| s.base).is_ok()
+        self.alone_base(at).is_some()
     }
 
-    /// Forget the block at `at` and its range, which `adopt` took. The
-    /// caller releases the region, or has just released it (VirtualFree
-    /// asks for every region it releases). False if `at` isn't such a
-    /// block.
-    pub fn disown(&mut self, at: u32) -> bool {
-        let Ok(place) = self.alone.binary_search_by_key(&at, |s| s.base) else {
+    /// Forget the range that starts at `base`, which `adopt` took, and its
+    /// block. The caller releases the region, or has just released it
+    /// (VirtualFree asks for every region it releases). False if no such
+    /// range starts at `base`.
+    pub fn disown(&mut self, base: u32) -> bool {
+        let Ok(place) = self.alone.binary_search_by_key(&base, |s| s.base) else {
             return false;
         };
-        self.alone.remove(place);
-        if let Some(index) = self.find(at) {
-            self.blocks.remove(index);
-            // Its range goes with it, so no gap grew and every hint still
-            // holds (`remove` would have the searches start over from
-            // here): those after the block are one further back.
-            for hint in &mut self.hints {
-                if hint.1 > index {
-                    hint.1 -= 1;
-                }
-            }
+        let range = self.alone.remove(place);
+        let block = self.from(base as u64).next().map(|(&start, _)| start);
+        if let Some(start) = block.filter(|&start| start - base < range.reserved) {
+            self.blocks.remove(start);
         }
         true
     }
@@ -408,11 +381,11 @@ impl Heap {
         if self.is_alone(at) {
             return false;
         }
-        let Some((i, size)) = self.remove(at) else {
+        let Some(size) = self.remove(at) else {
             return false;
         };
         let end = extent(size).map_or(at, |len| at.saturating_add(len));
-        self.clear(memory, bus, i, at, end);
+        self.clear(memory, bus, at, end);
         true
     }
 
@@ -423,23 +396,19 @@ impl Heap {
         !self.is_alone(at) && self.remove(at).is_some()
     }
 
-    /// Take the block at `at` out of the list: its index and size.
-    fn remove(&mut self, at: u32) -> Option<(usize, u32)> {
-        let i = self.find(at)?;
-        // The block after it now has the freed bytes in front of it.
-        let (_, size) = self.blocks.remove(i);
-        self.widened(i);
-        Some((i, size))
+    /// Take the block at `at` out of the map: its size.
+    fn remove(&mut self, at: u32) -> Option<u32> {
+        self.blocks.remove(at)
     }
 
-    /// The bytes `from..to` are free now, in the gap in front of
-    /// `blocks[index]` (or at the end of their range): zero the pages of
-    /// that gap that lie in it whole and hold some of those bytes, as
+    /// The bytes `from..to` are free now, in the gap that holds `from`
+    /// (between two blocks, or at the end of their range): zero the pages
+    /// of that gap that lie in it whole and hold some of those bytes, as
     /// Windows 98 decommits them. Its other whole pages were zeroed when
     /// they became free, and pages it shares with a block keep their
     /// bytes. Only committed pages are written; the others read zeros
     /// when they are committed.
-    fn clear(&self, memory: &Memory, bus: &mut Bus, index: usize, from: u32, to: u32) {
+    fn clear(&self, memory: &Memory, bus: &mut Bus, from: u32, to: u32) {
         let Some(segment) = self
             .segments
             .iter()
@@ -447,17 +416,17 @@ impl Heap {
         else {
             return;
         };
-        let gap_start = match index.checked_sub(1).map(|i| self.blocks[i]) {
-            Some((start, size)) if start >= segment.base => {
+        let gap_start = match self.below(from as u64).next_back() {
+            Some((&start, &size)) if start >= segment.base => {
                 extent(size).map_or(start, |len| start.saturating_add(len))
             }
             _ => segment.base,
         };
         let committed_end = segment.base + segment.committed;
         let gap_end = self
-            .blocks
-            .get(index)
-            .map_or(committed_end, |&(start, _)| start.min(committed_end));
+            .from(from as u64)
+            .next()
+            .map_or(committed_end, |(&start, _)| start.min(committed_end));
         let first = gap_start.max(from & !(PAGE - 1)).next_multiple_of(PAGE);
         let end = gap_end.min(to.next_multiple_of(PAGE)) & !(PAGE - 1);
         if first < end {
@@ -467,7 +436,14 @@ impl Heap {
 
     /// The size of the block at `at`.
     pub fn size(&self, at: u32) -> Option<u32> {
-        self.find(at).map(|i| self.blocks[i].1)
+        self.blocks.get(&at).copied()
+    }
+
+    /// The start of an allocation that contains every byte of this
+    /// range, if there is one. Neighboring blocks can share a page.
+    pub(crate) fn containing_block(&self, at: u32, len: u32) -> Option<u32> {
+        let (&base, &size) = self.blocks.range(..=at).next_back()?;
+        (len != 0 && at as u64 + len as u64 <= base as u64 + size as u64).then_some(base)
     }
 
     /// Change the size of the block at `at` to `size` where it is, if the
@@ -506,7 +482,7 @@ impl Heap {
         size: u32,
         clear: bool,
     ) -> bool {
-        let Some(i) = self.find(at) else {
+        let Some(old) = self.size(at) else {
             return false;
         };
         let Some(s) = self
@@ -519,24 +495,22 @@ impl Heap {
         let segment_end = self.segments[s].base + self.segments[s].reserved;
         // The last block of a range leaves the range's `TAIL` free.
         let limit = self
-            .blocks
-            .get(i + 1)
-            .filter(|&&(next, _)| next < segment_end)
-            .map_or(segment_end - TAIL, |&(next, _)| next);
+            .from(at as u64 + 1)
+            .next()
+            .filter(|&(&next, _)| next < segment_end)
+            .map_or(segment_end - TAIL, |(&next, _)| next);
         let Some(end) = extent(size).and_then(|len| at.checked_add(len)) else {
             return false;
         };
-        let old_end = extent(self.blocks[i].1).map_or(end, |len| at.saturating_add(len));
+        let old_end = extent(old).map_or(end, |len| at.saturating_add(len));
         // A block can always shrink: one from a state saved before ranges
         // kept their tail free can reach past `limit`.
         if end > limit.max(old_end) || !self.commit_to(s, memory, bus, end) {
             return false;
         }
-        self.blocks[i].1 = size;
-        // A block that shrank leaves a larger gap before the next one.
-        self.widened(i + 1);
+        self.blocks.insert(at, size);
         if clear && end < old_end {
-            self.clear(memory, bus, i + 1, end, old_end);
+            self.clear(memory, bus, end, old_end);
         }
         true
     }
@@ -549,8 +523,8 @@ impl Heap {
                 let end = segment.base + segment.reserved;
                 let mut at = segment.base;
                 let mut largest = 0;
-                let first = self.blocks.partition_point(|&(b, _)| b < segment.base);
-                for &(start, size) in self.blocks[first..].iter().take_while(|&&(b, _)| b < end) {
+                let blocks = self.from(segment.base as u64);
+                for (&start, &size) in blocks.take_while(|&(&b, _)| b < end) {
                     largest = largest.max(start - at);
                     at = start + extent(size).unwrap_or(0);
                 }
@@ -592,22 +566,19 @@ impl Heap {
     fn piece_from(&self, segment: &Segment, pos: u32) -> Option<(u32, u32, bool)> {
         let end = segment.base + segment.committed;
         let limit = segment.base as u64 + segment.reserved as u64;
-        let first = self.blocks.partition_point(|&(b, _)| b < segment.base);
-        let i = self.blocks.partition_point(|&(b, _)| b < pos).max(first);
-        // Where the gap in front of block `i` (or at the range's end)
-        // starts: the end of the block before it in the range.
-        let gap = match i {
-            i if i > first => {
-                let (start, size) = self.blocks[i - 1];
-                start + extent(size).unwrap_or(0)
-            }
+        let from = pos.max(segment.base) as u64;
+        // Where the gap in front of the first block at `pos` or after it
+        // (or at the range's end) starts: the end of the block before it
+        // in the range.
+        let gap = match self.below(from).next_back() {
+            Some((&start, &size)) if start >= segment.base => start + extent(size).unwrap_or(0),
             _ => segment.base,
         };
         let next = self
-            .blocks
-            .get(i)
-            .filter(|&&(b, _)| (b as u64) < limit)
-            .copied();
+            .from(from)
+            .next()
+            .filter(|&(&b, _)| (b as u64) < limit)
+            .map(|(&b, &size)| (b, size));
         let gap_end = next.map_or(end, |(b, _)| b);
         if gap >= pos && gap_end > gap {
             return Some((gap, gap_end - gap, true));
@@ -649,14 +620,105 @@ crate::state_fields!(Heap {
     growable,
     flags,
     alone
-} skip {
-    hints
 });
+
+/// A heap of thousands of small blocks with holes among them, as a
+/// program that calls malloc and free tens of thousands of times a second
+/// leaves its heap (Luftwaffe Commander in flight), for the
+/// instruction-count benchmark of allocating and freeing in it
+/// (`benches/icount.rs`).
+#[doc(hidden)]
+pub struct ChurnBench {
+    cpu: Box<crate::cpu::Cpu>,
+    memory: Memory,
+    heap: Heap,
+    live: Vec<u32>,
+    seed: u32,
+}
+
+/// The lengths `ChurnBench` asks for, picked by a random number.
+fn churn_size(r: u32) -> u32 {
+    [12, 16, 24, 24, 32, 40, 48, 64, 96, 128, 200, 320][r as usize % 12]
+}
+
+impl ChurnBench {
+    fn next(&mut self) -> u32 {
+        self.seed = self.seed.wrapping_mul(1_103_515_245).wrapping_add(12_345);
+        self.seed >> 8
+    }
+}
+
+/// A `ChurnBench` on a machine with `root` as its C:: `full` ranges of
+/// 1 MB filled with blocks that stay, then 8,000 blocks given out in a
+/// range of 4 MB after them, and a third of those freed again at random.
+/// The ranges' pages are taken as committed. Full ranges in front of the
+/// one with room are what a growable heap that a program has used for a
+/// while has: each allocation has first fit look at them first.
+#[doc(hidden)]
+pub fn churn_bench(root: std::path::PathBuf, full: u32) -> ChurnBench {
+    let mut heap = Heap::new(0x100_0000, 0x10_0000, false);
+    heap.segments.clear();
+    for i in 0..=full {
+        let len = if i == full { 0x40_0000 } else { 0x10_0000 };
+        heap.segments.push(Segment {
+            base: 0x100_0000 + i * 0x10_0000,
+            reserved: len,
+            committed: len,
+        });
+    }
+    let last = heap.segments[full as usize].base;
+    let mut b = ChurnBench {
+        cpu: crate::cpu::Cpu::new(root),
+        memory: Memory::default(),
+        heap,
+        live: Vec::new(),
+        seed: 0x1234_5678,
+    };
+    // Fill the ranges in front until a block goes in the last one.
+    loop {
+        let size = churn_size(b.next());
+        let at = b.heap.alloc(&mut b.memory, &mut b.cpu.bus, size);
+        let at = at.expect("room in the last range");
+        if at >= last {
+            b.heap.free(&b.memory, &mut b.cpu.bus, at);
+            break;
+        }
+    }
+    for _ in 0..8_000 {
+        let size = churn_size(b.next());
+        let at = b.heap.alloc(&mut b.memory, &mut b.cpu.bus, size);
+        b.live.extend(at);
+    }
+    for _ in 0..8_000 / 3 {
+        let i = b.next() as usize % b.live.len();
+        let at = b.live.swap_remove(i);
+        b.heap.free(&b.memory, &mut b.cpu.bus, at);
+    }
+    b
+}
+
+/// 4,000 rounds of a block of a random length allocated and a random one
+/// freed: the sum of the addresses given out.
+#[doc(hidden)]
+pub fn churn_bench_run(b: &mut ChurnBench) -> u64 {
+    let mut sum = 0;
+    for _ in 0..4_000 {
+        let size = churn_size(b.next());
+        let at = b.heap.alloc(&mut b.memory, &mut b.cpu.bus, size);
+        sum += at.unwrap_or(0) as u64;
+        b.live.extend(at);
+        let i = b.next() as usize % b.live.len();
+        let at = b.live.swap_remove(i);
+        b.heap.free(&b.memory, &mut b.cpu.bus, at);
+    }
+    sum
+}
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::cpu::Cpu;
+    use std::collections::BTreeMap;
 
     /// A heap of ranges at `bases`, in that order, each of `len` bytes and
     /// all committed, so its calls never need pages.
@@ -675,19 +737,55 @@ mod tests {
         }
     }
 
-    /// What first fit gives for `size` without the hints.
-    fn plain_alloc(heap: &Heap, cpu: &mut Cpu, size: u32) -> Option<u32> {
-        let mut plain = heap.clone();
-        plain.hints.clear();
-        plain.alloc(&mut Memory::default(), &mut cpu.bus, size)
+    /// What first fit gives for `size` in a heap that doesn't grow, found
+    /// without the index: each range in turn, walking its blocks from its
+    /// start to the first gap that holds the block, or to the range's end.
+    fn plain_alloc(heap: &Heap, size: u32) -> Option<u32> {
+        let len = extent(size)?;
+        heap.segments
+            .iter()
+            .find_map(|segment| plain_fit(heap, segment, len))
+    }
+
+    /// Where first fit puts `len` bytes in `segment`, found by walking its
+    /// blocks from its start.
+    fn plain_fit(heap: &Heap, segment: &Segment, len: u32) -> Option<u32> {
+        let len = len as u64;
+        let base = segment.base as u64;
+        let end = base + segment.reserved as u64;
+        let mut at = base;
+        for (&start, &size) in heap.blocks.iter() {
+            let start = start as u64;
+            if start < base || start >= end {
+                continue;
+            }
+            if start - at >= len {
+                return Some(at as u32);
+            }
+            at = start + extent(size)? as u64;
+        }
+        (at + len <= end - TAIL as u64).then_some(at as u32)
+    }
+
+    /// Panic unless the index agrees with the blocks, and each range the
+    /// heap notes as full has no room for the length noted.
+    fn check(heap: &Heap) {
+        heap.blocks.check();
+        for (base, full) in heap.blocks.full() {
+            let segment = heap.segments.iter().find(|s| s.base == base);
+            let segment = segment.expect("a range of the heap");
+            assert_eq!(full.end, segment.base as u64 + segment.reserved as u64);
+            let fit = plain_fit(heap, segment, full.len);
+            assert_eq!(fit, None, "{:X} is noted full for {}", base, full.len);
+        }
     }
 
     /// Allocations, frees and resizes picked by a fixed generator give
-    /// the blocks first fit without the hints gives, in ranges that lie
+    /// the blocks first fit without the index gives, in ranges that lie
     /// in and out of the order they were made in: with a few lengths, and
-    /// with more lengths than the heap keeps hints for.
+    /// with many. The index stays in step with the blocks.
     #[test]
-    fn hints_keep_first_fit() {
+    fn index_keeps_first_fit() {
         for seed in [0x1234_5678, 0x9E37_79B9, 0x0BAD_F00D] {
             first_fit_matches(seed, |r| [1, 8, 13, 24, 48, 48, 100, 300][r as usize % 8]);
             first_fit_matches(seed, |r| 1 + r % 400);
@@ -710,7 +808,7 @@ mod tests {
             match roll % 8 {
                 0..=3 => {
                     let size = size(next());
-                    let expected = plain_alloc(&heap, &mut cpu, size);
+                    let expected = plain_alloc(&heap, size);
                     let got = heap.alloc(&mut memory, &mut cpu.bus, size);
                     assert_eq!(got, expected, "alloc of {size}");
                     live.extend(got);
@@ -726,13 +824,14 @@ mod tests {
                 }
                 _ => {}
             }
+            check(&heap);
         }
     }
 
-    /// Once blocks fill the start of a heap, first fit for a length it
-    /// was just asked for starts after them.
+    /// Once blocks fill the start of a heap, first fit finds the gap
+    /// after them, and a gap a free opens among them.
     #[test]
-    fn search_starts_after_full_blocks() {
+    fn first_fit_finds_a_gap_among_full_blocks() {
         let mut cpu = Cpu::new(std::path::PathBuf::from("."));
         let mut memory = Memory::default();
         let mut heap = heap(&[0x10_0000], 0x10_0000);
@@ -740,10 +839,18 @@ mod tests {
             heap.alloc(&mut memory, &mut cpu.bus, 16).unwrap();
         }
         let at = heap.alloc(&mut memory, &mut cpu.bus, 48).unwrap();
-        assert_eq!(heap.hint(48), 1001);
+        assert_eq!(at, 0x10_0000 + 16_000);
         assert!(heap.free(&memory, &mut cpu.bus, at));
-        assert_eq!(heap.hint(48), 1000);
-        assert_eq!(heap.fit(0, 48), Some((0x10_0000 + 16_000, 1000)));
+        assert_eq!(heap.fit(0, 48), Some(at));
+        // Three blocks freed side by side among the first make the first
+        // gap of 48 bytes; two leave only 32.
+        assert!(heap.free(&memory, &mut cpu.bus, 0x10_0000 + 160));
+        assert!(heap.free(&memory, &mut cpu.bus, 0x10_0000 + 176));
+        assert_eq!(heap.fit(0, 48), Some(at));
+        assert_eq!(heap.fit(0, 32), Some(0x10_0000 + 160));
+        assert!(heap.free(&memory, &mut cpu.bus, 0x10_0000 + 192));
+        assert_eq!(heap.fit(0, 48), Some(0x10_0000 + 160));
+        heap.blocks.check();
     }
 
     /// A growable heap with its pages behind it, on a machine with a
@@ -864,8 +971,7 @@ mod tests {
         // A block that fills its range, as one in a state saved before
         // ranges kept their tail free does, can still shrink in place.
         assert!(heap.free(&memory, &mut cpu.bus, b));
-        let i = heap.blocks.partition_point(|&(at, _)| at < heap.base);
-        heap.blocks.insert(i, (heap.base, GROWTH));
+        heap.blocks.insert(heap.base, GROWTH);
         assert!(heap.resize_in_place(&mut memory, &mut cpu.bus, heap.base, GROWTH - 8));
         assert!(!heap.resize_in_place(&mut memory, &mut cpu.bus, heap.base, GROWTH + 8));
     }
@@ -890,22 +996,26 @@ mod tests {
         let n = 0x2FF0;
         let base = region(&mut cpu, &mut memory, Heap::alone_len(n).unwrap());
         let largest = heap.largest_free();
-        assert!(heap.adopt(&memory, base, n));
-        assert!(heap.has(base));
-        assert_eq!(heap.size(base), Some(n));
+        let block = heap.adopt(&memory, base, n).unwrap();
+        assert_eq!(block, base + LEAD);
+        assert!(heap.has(block) && !heap.has(base));
+        assert_eq!(heap.size(block), Some(n));
         assert_eq!(heap.largest_free(), largest);
-        assert_eq!(bytes(&cpu, &memory, base + n, TAIL), vec![0; 16]);
-        let range = base..base + 0x4000;
+        // The bytes around it are there: a program can write the row in
+        // front of a picture.
+        assert_eq!(bytes(&cpu, &memory, base, LEAD), vec![0; LEAD as usize]);
+        assert_eq!(bytes(&cpu, &memory, block + n, TAIL), vec![0; 16]);
+        let range = base..base + LEAD + 0x4000;
         for size in [16, n, 0x800] {
             let at = heap.alloc(&mut memory, &mut cpu.bus, size).unwrap();
             assert!(!range.contains(&at), "{size:X} at {at:X}");
         }
         // A region too short for the block and its tail isn't taken, nor
         // an address that starts none, nor one taken already.
-        let short = region(&mut cpu, &mut memory, 0x1000);
-        assert!(!heap.adopt(&memory, short, 0x1000));
-        assert!(!heap.adopt(&memory, short + 8, 8));
-        assert!(!heap.adopt(&memory, base, n));
+        let short = region(&mut cpu, &mut memory, LEAD + 0x1000);
+        assert_eq!(heap.adopt(&memory, short, 0x1000), None);
+        assert_eq!(heap.adopt(&memory, short + 8, 8), None);
+        assert_eq!(heap.adopt(&memory, base, n), None);
     }
 
     /// Only `disown` takes such a block back; the heap's own calls leave
@@ -913,42 +1023,42 @@ mod tests {
     #[test]
     fn only_disown_takes_a_range_of_one_block_back() {
         let (mut cpu, mut memory, mut heap) = real_heap(0);
-        let base = region(&mut cpu, &mut memory, 0x3000);
-        assert!(heap.adopt(&memory, base, 0x2000));
+        let base = region(&mut cpu, &mut memory, LEAD + 0x3000);
+        let block = heap.adopt(&memory, base, 0x2000).unwrap();
+        assert_eq!(heap.alone_base(block), Some(base));
         let other = heap.alloc(&mut memory, &mut cpu.bus, 0x100).unwrap();
-        assert!(!heap.free(&memory, &mut cpu.bus, base));
-        assert!(!heap.free_keeping_bytes(base));
-        assert!(!heap.resize_in_place(&mut memory, &mut cpu.bus, base, 8));
-        assert!(!heap.resize_in_place(&mut memory, &mut cpu.bus, base, 0x2800));
-        assert_eq!(heap.size(base), Some(0x2000));
+        assert!(!heap.free(&memory, &mut cpu.bus, block));
+        assert!(!heap.free_keeping_bytes(block));
+        assert!(!heap.resize_in_place(&mut memory, &mut cpu.bus, block, 8));
+        assert!(!heap.resize_in_place(&mut memory, &mut cpu.bus, block, 0x2800));
+        assert_eq!(heap.size(block), Some(0x2000));
+        assert_eq!(heap.alone_base(other), None);
         assert!(!heap.disown(other));
+        assert!(!heap.disown(block));
         assert!(heap.has(other));
         assert!(heap.disown(base));
-        assert!(!heap.has(base));
+        assert!(!heap.has(block));
         assert!(!heap.disown(base));
         assert!(heap.alone.is_empty());
         assert!(heap.free(&memory, &mut cpu.bus, other));
     }
 
-    /// A block with a range of its own coming and going leaves every
-    /// hint where it was: a program that makes and releases surfaces
-    /// doesn't have each allocation between them walk all the blocks.
+    /// A state from before the `LEAD` has such blocks at their ranges'
+    /// starts, and they go back all the same.
     #[test]
-    fn a_range_of_one_block_that_goes_leaves_the_hints() {
-        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
-        let mut memory = Memory::default();
+    fn a_block_at_the_start_of_its_range_goes_back() {
         let mut heap = heap(&[0x20_0000], 0x2000);
-        let at = memory.reserve_region(Some(0x8_0000), 0x1000, 0, 0x8000_0000, 4, MEM_PRIVATE);
-        assert_eq!(at, Some(0x8_0000));
-        for _ in 0..10 {
-            heap.alloc(&mut memory, &mut cpu.bus, 48).unwrap();
-        }
-        let before = heap.hints.clone();
-        assert_eq!(before, [(48, 10)]);
-        assert!(heap.adopt(&memory, 0x8_0000, 0x800));
-        assert_eq!(heap.hints, [(48, 11)]);
+        heap.alone.push(Segment {
+            base: 0x8_0000,
+            reserved: 0x1_0000,
+            committed: 0x1000,
+        });
+        heap.blocks.insert(0x8_0000, 0x800);
+        assert_eq!(heap.alone_base(0x8_0000), Some(0x8_0000));
+        assert!(heap.is_alone(0x8_0000));
+        assert_eq!(heap.alone_base(0x8_0008), None);
         assert!(heap.disown(0x8_0000));
-        assert_eq!(heap.hints, before);
+        assert!(!heap.has(0x8_0000) && heap.alone.is_empty());
     }
 
     /// A state keeps the ranges of one block. A heap of a state from
@@ -957,7 +1067,7 @@ mod tests {
     fn an_older_states_heap_has_no_ranges_of_one_block() {
         use crate::savestate::{Reader, State, Writer};
         let mut saved = heap(&[0x20_0000], 0x2000);
-        saved.blocks = vec![(0x8_0000, 0x800), (0x20_0000, 0x10)];
+        saved.blocks = Blocks::from(BTreeMap::from([(0x8_0000, 0x800), (0x20_0000, 0x10)]));
         saved.alone.push(Segment {
             base: 0x8_0000,
             reserved: 0x1000,
@@ -987,7 +1097,21 @@ mod tests {
         back.load(&mut section).unwrap();
         assert!(section.is_empty());
         assert!(back.alone.is_empty());
-        assert_eq!(back.blocks, [(0x20_0000, 0x10)]);
+        assert_eq!(*back.blocks, BTreeMap::from([(0x20_0000, 0x10)]));
+    }
+
+    /// The map of blocks saves the bytes the sorted list of (address,
+    /// size) pairs it replaced saved, so states load across the change.
+    #[test]
+    fn blocks_save_as_the_sorted_list_did() {
+        use crate::savestate::{State, Writer};
+        let mut heap = heap(&[0x20_0000], 0x2000);
+        heap.blocks = Blocks::from(BTreeMap::from([(0x20_0040, 0x20), (0x20_0000, 0x10)]));
+        let mut map = Writer::new();
+        heap.blocks.save(&mut map);
+        let mut list = Writer::new();
+        vec![(0x20_0000u32, 0x10u32), (0x20_0040, 0x20)].save(&mut list);
+        assert_eq!(map.buf, list.buf);
     }
 
     /// The walk gives the ordinary ranges' pieces, then the blocks with
@@ -1003,23 +1127,24 @@ mod tests {
             piece = heap.piece_after(Some(p.0));
         }
         assert_eq!(before[0], (a, 0x10, false));
-        let base = region(&mut cpu, &mut memory, 0x3000);
-        assert!(heap.adopt(&memory, base, 0x2FE0));
+        let base = region(&mut cpu, &mut memory, LEAD + 0x3000);
+        let block = heap.adopt(&memory, base, 0x2FE0).unwrap();
         let mut pieces = Vec::new();
         let mut piece = heap.piece_after(None);
         while let Some(p) = piece {
             pieces.push(p);
             piece = heap.piece_after(Some(p.0));
         }
-        before.push((base, 0x2FE0, false));
-        before.push((base + 0x2FE0, 0x20, true));
+        before.push((base, LEAD, true));
+        before.push((block, 0x2FE0, false));
+        before.push((block + 0x2FE0, 0x20, true));
         assert_eq!(pieces, before);
     }
 
-    /// First fit with the hints gives what it gives without them while
+    /// First fit with the index gives what it gives without it while
     /// blocks with ranges of their own come and go between the ranges.
     #[test]
-    fn hints_keep_first_fit_with_ranges_of_one_block() {
+    fn index_keeps_first_fit_with_ranges_of_one_block() {
         let mut cpu = Cpu::new(std::path::PathBuf::from("."));
         let mut memory = Memory::default();
         let mut heap = heap(&[0x20_0000, 0x10_0000, 0x30_0000], 0x2000);
@@ -1033,7 +1158,8 @@ mod tests {
             .flat_map(|at| [at, at + 0x1_0000])
             .collect();
         for &at in &places {
-            let got = memory.reserve_region(Some(at), 0x1000, 0, 0x8000_0000, 4, MEM_PRIVATE);
+            let len = LEAD + 0x1000;
+            let got = memory.reserve_region(Some(at), len, 0, 0x8000_0000, 4, MEM_PRIVATE);
             assert_eq!(got, Some(at));
         }
         let mut live = Vec::new();
@@ -1043,7 +1169,7 @@ mod tests {
             match roll % 10 {
                 0..=3 => {
                     let size = 1 + next() % 400;
-                    let expected = plain_alloc(&heap, &mut cpu, size);
+                    let expected = plain_alloc(&heap, size);
                     let got = heap.alloc(&mut memory, &mut cpu.bus, size);
                     assert_eq!(got, expected, "alloc of {size}");
                     live.extend(got);
@@ -1060,7 +1186,7 @@ mod tests {
                 8 => {
                     let at = places[next() as usize % places.len()];
                     if !alone.contains(&at) {
-                        assert!(heap.adopt(&memory, at, 0x800));
+                        assert!(heap.adopt(&memory, at, 0x800).is_some());
                         alone.push(at);
                     }
                 }
@@ -1070,6 +1196,7 @@ mod tests {
                 }
                 _ => {}
             }
+            check(&heap);
         }
     }
 
@@ -1079,12 +1206,12 @@ mod tests {
     #[test]
     fn walk_gives_blocks_and_gaps_in_range_order() {
         let mut heap = heap(&[0x20_0000, 0x10_0000], 0x100);
-        heap.blocks = vec![
+        heap.blocks = Blocks::from(BTreeMap::from([
             (0x10_0010, 0xF0),
             (0x20_0000, 0x10),
             (0x20_0018, 5),
             (0x20_0040, 0x20),
-        ];
+        ]));
         let mut pieces = Vec::new();
         let mut piece = heap.piece_after(None);
         while let Some(p) = piece {

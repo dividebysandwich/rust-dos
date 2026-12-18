@@ -1,0 +1,78 @@
+{
+ "cycles": 150000,
+ "start_time": "1997-12-01 12:00:00",
+ "click_settle_ms": 50,
+ "drives": {
+  "C": {
+   "arg": "installed",
+   "how": "overlay"
+  },
+  "D": {
+   "arg": "disc",
+   "how": "read-only",
+   "options": "cdrom"
+  }
+ },
+ "setups": {
+  "voodoo3": {
+   "window": "hidden",
+   "toadforce_gl": false,
+   "renderer": [
+    "video.adapter",
+    "svga_voodoo3"
+   ],
+   "audio_peak": true,
+   "answers": {
+    "/api/status": [
+     "program",
+     "video.name",
+     "activity.flips"
+    ]
+   }
+  }
+ },
+ "stops": [
+  {
+   "ms": 30000,
+   "shot": "film-30s"
+  },
+  {
+   "ms": 40000,
+   "shot": "film-40s",
+   "input": [
+    {
+     "type": "key",
+     "key": "esc",
+     "hold_ms": 150
+    }
+   ]
+  },
+  {
+   "ms": 46000,
+   "shot": "title-46s"
+  },
+  {
+   "ms": 50000,
+   "shot": "title-50s",
+   "input": [
+    {
+     "type": "key",
+     "key": "enter",
+     "hold_ms": 150
+    }
+   ]
+  },
+  {
+   "ms": 60000,
+   "shot": "menu-60s"
+  },
+  {
+   "ms": 75000,
+   "shot": "menu-75s"
+  },
+  {
+   "ms": 85000,
+   "shot": "demo-loading-85s"
+  }
+ ]
+}

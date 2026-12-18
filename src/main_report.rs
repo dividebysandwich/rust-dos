@@ -2,15 +2,18 @@
 //! command line, as the settings window's "Report settings to Almanac"
 //! sends one. The settings are the ones rust-dos would start with: the
 //! configuration file's, the machine options before `report`, and the
-//! profile `--game` names over them. The program's file on the host says
-//! which game and version the report is of.
+//! profile `--game` names over them. The program's file says which game
+//! and version the report is of: a file on the host, else one on a drive
+//! the game starts with, a CD or disk image's included.
 
 use crate::args::{Args, ReportArgs};
 use crate::config_file::{find_game, load_config};
 use crate::startup::apply_args;
 use rust_dos::almanac::{self, About, Subject};
-use rust_dos::config::Settings;
+use rust_dos::config::{Config, Settings};
+use rust_dos::disk::{DRIVE_C, MountOptions};
 use rust_dos::games;
+use rust_dos::mount::MountSpec;
 
 /// Send the report; the process's exit code.
 pub(crate) fn report(args: &Args, report: ReportArgs) -> i32 {
@@ -38,10 +41,19 @@ fn send(args: &Args, report: ReportArgs) -> Result<(), String> {
     let mut about = About::default();
     let mut name = report.name.clone();
     let mut drives = config.drives.clone();
+    let mut machine = machine_drives(args, &config, &[]);
+    let mut launch = config.launch.as_ref().map(|l| l.game.clone());
     if let Some((entry, text, dir)) = &profile {
-        let prepared = games::prepare(&entry.id, &settings, text, dir, home.as_deref())?;
+        let mut prepared = crate::startup::prepare_game(args, &entry.id, &settings, text, dir)?;
+        // Its drives show what the game changed in its saves folder, as
+        // when it is launched.
+        games::set_saves_overlays(&mut prepared, &entry.id, &games::saves_dir(dir));
+        machine = machine_drives(args, &config, &prepared.drives);
         settings = prepared.settings;
         drives = prepared.drives;
+        launch = rust_dos::config::parse(text, dir, home.as_deref())
+            .launch
+            .map(|l| l.game);
         about = About::of_profile(text);
         name = name.or_else(|| Some(entry.name.clone()));
     }
@@ -60,9 +72,8 @@ fn send(args: &Args, report: ReportArgs) -> Result<(), String> {
         None => None,
     };
 
-    let bytes = std::fs::read(&report.program)
-        .map_err(|e| format!("{}: {}", report.program.display(), e))?;
-    let file = almanac::file_info(&report.program.to_string_lossy(), &bytes);
+    let (program, bytes) = read_program(report.program.as_deref(), launch.as_deref(), &machine)?;
+    let file = almanac::file_info(&program, &bytes);
     let platform =
         (!almanac::is_installer(&file.name)).then(|| almanac::platform_of(&bytes).to_string());
     let files = vec![file];
@@ -166,6 +177,56 @@ fn send(args: &Args, report: ReportArgs) -> Result<(), String> {
         );
     }
     Ok(())
+}
+
+/// The program the report is of, as a path its name is taken from, and
+/// its contents: `given`, a file on the host, else a full DOS path on one
+/// of `drives`; with none given, `launch`, the DOS path `[launch]` starts.
+fn read_program(
+    given: Option<&std::path::Path>,
+    launch: Option<&str>,
+    drives: &[MountSpec],
+) -> Result<(String, Vec<u8>), String> {
+    let Some(given) = given else {
+        let path = launch.ok_or("name the game's program: no [launch] game names it")?;
+        return Ok((path.to_string(), almanac::read_from_drives(drives, path)?));
+    };
+    let name = given.to_string_lossy().into_owned();
+    let on_host = match std::fs::read(given) {
+        Ok(bytes) => return Ok((name, bytes)),
+        Err(e) => format!("{}: {}", given.display(), e),
+    };
+    // Not on the host: a full DOS path on one of the machine's drives, if
+    // it is one. If it isn't there either, both say why.
+    let Ok(dos) = rust_dos::launch::dos_path(&name) else {
+        return Err(on_host);
+    };
+    match almanac::read_from_drives(drives, &dos) {
+        Ok(bytes) => Ok((dos, bytes)),
+        Err(e) => Err(format!("{} (on the host); {}", on_host, e)),
+    }
+}
+
+/// The drives the machine has as the game starts, which a DOS path is
+/// read from: drive C: as the start gives it (`-d`, else the
+/// configuration's, else the current folder, as `startup::drive_c` picks
+/// it), the configuration's other drives, and over them a profile's
+/// `own` drives, which launching it mounts in their places.
+fn machine_drives(args: &Args, config: &Config, own: &[MountSpec]) -> Vec<MountSpec> {
+    let folder = |path: std::path::PathBuf| MountSpec {
+        drive: DRIVE_C,
+        path,
+        opts: MountOptions::default(),
+    };
+    let c = match (&args.dir, config.drive(DRIVE_C)) {
+        (Some(dir), _) => folder(dir.into()),
+        (None, Some(spec)) => spec.clone(),
+        (None, None) => folder(".".into()),
+    };
+    let base = std::iter::once(c).chain(config.drives.iter().filter(|d| d.drive != DRIVE_C).cloned());
+    base.filter(|d| own.iter().all(|o| o.drive != d.drive))
+        .chain(own.iter().cloned())
+        .collect()
 }
 
 /// The almanac's error `e`, with how to lift its limit on an address if

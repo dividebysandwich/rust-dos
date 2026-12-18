@@ -152,6 +152,22 @@ stopped has `stopped.txt`. A failed check ends the session. Nothing is
 moved after a failure, and no process is ended but the tool's own
 emulators.
 
+A timed run records the window's `host_seconds` and
+`host_cpu_seconds`. Its `cpu` is host CPU seconds per emulated
+second, not the main thread's sampled `frame.cpu_use` percentage.
+Its `guest_frames_drawn` is the change in `activity.frames_drawn`,
+and `guest_fps` divides that change by the same window's host
+seconds. That is game-drawn FPS, not monitor refresh or host frame
+loop FPS. With no frames drawn, an unavailable counter, or a counter
+reset, `guest_fps` is null. No scene field is needed for either metric.
+
+The printed verdict's "performance by build" section shows the
+median CPU and game-drawn FPS for main and branch over counted real
+runs, excluding control and discarded pairs. It shows null FPS for
+both builds if any of the counted real runs lacks FPS, so their
+medians never compare different sets of pairs. These figures are
+for reporting. They do not change the measure or verdict.
+
 ### A first pair
 
 `run --first-pair` is the first session on the program a speed change

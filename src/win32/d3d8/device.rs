@@ -24,7 +24,8 @@ use super::resource::{
     USAGE_DEPTHSTENCIL, USAGE_RENDERTARGET,
 };
 use super::{
-    D3D_OK, D3DERR_INVALIDCALL, D3DERR_NOTAVAILABLE, D3DERR_NOTFOUND, D3DERR_TOOMANYOPERATIONS,
+    D3D_OK, D3DERR_DEVICELOST, D3DERR_DEVICENOTRESET, D3DERR_DRIVERINTERNALERROR,
+    D3DERR_INVALIDCALL, D3DERR_NOTAVAILABLE, D3DERR_NOTFOUND, D3DERR_TOOMANYOPERATIONS,
     D3DERR_UNSUPPORTEDALPHAOPERATION, D3DERR_UNSUPPORTEDCOLOROPERATION, Object, V_DEVICE8,
     V_SWAPCHAIN8, add, object, of, state,
 };
@@ -389,7 +390,8 @@ pub fn destroyed(cpu: &mut Cpu, id: u32, o: &Object) {
     }
     if d.dd_iface != 0 {
         if d.params.get(PP_WINDOWED) == Some(&0) {
-            directdraw::restore_display_mode(cpu, &[d.dd_iface]);
+            // WM_DISPLAYCHANGE posted, as in `build_into`.
+            directdraw::restore_display_mode_posted(cpu, &[d.dd_iface]);
             // DDSCL_NOWINDOWCHANGES, as in `build_into`: the device never
             // had DirectDraw change its window, so leaving exclusive mode
             // doesn't either.
@@ -555,8 +557,12 @@ fn build_into(cpu: &mut Cpu, id: u32, p: &[u32], chain: &mut Chain) -> Result<()
         Some(0) => Ok(()),
         _ => Err(D3DERR_INVALIDCALL),
     };
+    // The mode is set and given back with the WM_DISPLAYCHANGE posted
+    // (`directdraw::set_display_mode_posted`): the program's
+    // SetDisplayMode sends it from a task, and none can start in the
+    // middle of CreateDevice or Reset (#3831).
     if windowed {
-        directdraw::restore_display_mode(cpu, &[dd_iface]);
+        directdraw::restore_display_mode_posted(cpu, &[dd_iface]);
         let window = if p[PP_WINDOW] != 0 {
             p[PP_WINDOW]
         } else {
@@ -597,7 +603,7 @@ fn build_into(cpu: &mut Cpu, id: u32, p: &[u32], chain: &mut Chain) -> Result<()
             &[dd_iface, focus, flags],
         ))?;
         let bpp = display_bpp(p[PP_FORMAT]).ok_or(D3DERR_INVALIDCALL)?;
-        ok(directdraw::set_display_mode(
+        ok(directdraw::set_display_mode_posted(
             cpu,
             &[dd_iface, size.0, size.1, bpp],
         ))?;
@@ -840,10 +846,54 @@ pub fn create(
 
 // The methods.
 
-/// TestCooperativeLevel(this).
+/// TestCooperativeLevel(this): while the device is lost (`lost`),
+/// D3DERR_DEVICELOST as long as its focus window has given up the screen
+/// (`ddraw::deactivated`), and D3DERR_DEVICENOTRESET once it can be
+/// reset. Windows 98 SE with DirectX 8.0a gives DEVICELOST for a
+/// full-screen device while a DOS program has the activation and after,
+/// while the window is minimized, and DEVICENOTRESET once it is
+/// restored; a windowed device gives DEVICENOTRESET after
+/// ChangeDisplaySettings (fixtures/probe-dos-child-suspended, `dosscr.c`).
 pub fn test_cooperative_level(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    hr!(this_id(cpu, args[0]));
-    Some(D3D_OK)
+    let id = hr!(this_id(cpu, args[0]));
+    if !lost(cpu, id) {
+        return Some(D3D_OK);
+    }
+    let dd = get(cpu, id).map_or(0, |d| d.dd);
+    Some(if ddraw::deactivated(cpu, dd) {
+        D3DERR_DEVICELOST
+    } else {
+        D3DERR_DEVICENOTRESET
+    })
+}
+
+/// Whether a full-screen Direct3D 8 device has the DirectDraw object
+/// `dd`. Direct3D 9's devices are left out: no probe has shown what they
+/// do.
+pub fn full_screen_on(cpu: &mut Cpu, dd: u32) -> bool {
+    let devices = state(cpu).ids(|o| {
+        o.dev.as_ref().is_some_and(|d| {
+            d.dd == dd && d.nine.is_none() && d.params.get(PP_WINDOWED) == Some(&0)
+        })
+    });
+    !devices.is_empty()
+}
+
+/// Whether the device `id` is lost: the pixels of its back buffer went
+/// with a change of the display's mode, as when a DOS program takes the
+/// activation from a full-screen device or ChangeDisplaySettings changes
+/// a windowed one's. Until Reset, Present and CopyRects give
+/// D3DERR_DEVICELOST and ValidateDevice an error, while Clear and
+/// LockRect succeed, as on Windows 98 SE with DirectX 8.0a
+/// (fixtures/probe-dos-child-suspended, `dosscr.c`). GetFrontBuffer
+/// succeeds there too for a full-screen device; for the windowed one the
+/// probe's surface no longer had the screen's size.
+pub(super) fn lost(cpu: &mut Cpu, id: u32) -> bool {
+    let back = get(cpu, id).and_then(|d| d.backbuffers.first().copied());
+    back.is_some_and(|back| {
+        let dd = dd_surface_of(cpu, back);
+        dd_surface::lost(cpu, dd)
+    })
 }
 
 /// GetAvailableTextureMem(this): the video memory free, as a driver
@@ -1130,6 +1180,9 @@ pub fn present_buffer(
         return Some(D3DERR_INVALIDCALL);
     };
     let back_dd = dd_surface_of(cpu, back);
+    if dd_surface::lost(cpu, back_dd) {
+        return Some(D3DERR_DEVICELOST);
+    }
     if p[PP_WINDOWED] == 0 {
         // Full screen: the flip chain goes round, at the next frame but
         // for D3DPRESENT_INTERVAL_IMMEDIATE. Flip waits for the frame
@@ -1496,7 +1549,12 @@ pub fn validate_device(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let [this, out] = args[..] else {
         return Some(D3DERR_INVALIDCALL);
     };
-    let (_, (dd, stages_now)) = hr!(read(cpu, this, |d| (d.dd, d.stages.clone())));
+    let (id, (dd, stages_now)) = hr!(read(cpu, this, |d| (d.dd, d.stages.clone())));
+    // A lost device's, with the Voodoo3's driver on Windows 98 SE
+    // (`lost`).
+    if lost(cpu, id) {
+        return Some(D3DERR_DRIVERINTERNALERROR);
+    }
     if out == 0 || !cpu.bus.guest_probe(out, 4, true) {
         return Some(D3DERR_INVALIDCALL);
     }

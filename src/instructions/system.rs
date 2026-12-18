@@ -100,18 +100,21 @@ pub fn load_table(cpu: &mut Cpu, instr: &Instruction, idt: bool) -> CpuResult {
     Ok(())
 }
 
-/// SGDT/SIDT: store a descriptor table register. With a 16-bit operand
-/// size the base's top byte is stored as 0.
+/// SGDT/SIDT: store a descriptor table register, its limit and all 32
+/// bits of its base, with either operand size (Intel SDM Vol. 2B, SGDT
+/// and SIDT, the description and "Operation"). The SGDT page's "IA-32
+/// Architecture Compatibility" paragraph says the 16-bit form stores 0
+/// as the top byte, which those two contradict. Win32s's W32SYS reads
+/// Windows 3.1's GDT, above 80000000h, through the base that a 16-bit
+/// SGDT stores, which works only with the whole base.
+/// fixtures/probe-sgdt-operand-size shows 86Box's Pentium II doing the
+/// same.
 pub fn store_table(cpu: &mut Cpu, instr: &Instruction, idt: bool) -> CpuResult {
     let limit_ref = mem_operand(cpu, instr, 2, Access::Write)?;
     let base_ref = mem_operand_at(cpu, instr, 2, 4, Access::Write)?;
     let table = if idt { cpu.idtr } else { cpu.gdtr };
-    let mut base = table.base;
-    if matches!(instr.code(), Code::Sgdt_m1632_16 | Code::Sidt_m1632_16) {
-        base &= 0x00FF_FFFF;
-    }
     cpu.mem_write(limit_ref, table.limit as u32);
-    cpu.mem_write(base_ref, base);
+    cpu.mem_write(base_ref, table.base);
     Ok(())
 }
 
@@ -197,7 +200,10 @@ pub fn mov_to_system(cpu: &mut Cpu, instr: &Instruction) -> CpuResult {
             cpu.tlb.flush();
         }
         Register::CR4 if cpu.model >= CpuModel::Pentium => set_cr4(cpu, value)?,
-        r if r.is_dr() => cpu.dr[r as usize - Register::DR0 as usize] = value,
+        r if r.is_dr() => {
+            cpu.general_detect()?;
+            cpu.write_debug_reg(r as usize - Register::DR0 as usize, value)
+        }
         // TR6/TR7 (TLB test registers): accepted and ignored.
         r if r.is_tr() => {}
         _ => return Err(Fault::UD),
@@ -213,7 +219,10 @@ pub fn mov_from_system(cpu: &mut Cpu, instr: &Instruction) -> CpuResult {
         Register::CR2 => cpu.cr2,
         Register::CR3 => cpu.cr3,
         Register::CR4 if cpu.model >= CpuModel::Pentium => cpu.cr4,
-        r if r.is_dr() => cpu.dr[r as usize - Register::DR0 as usize],
+        r if r.is_dr() => {
+            cpu.general_detect()?;
+            cpu.read_debug_reg(r as usize - Register::DR0 as usize)
+        }
         r if r.is_tr() => 0,
         _ => return Err(Fault::UD),
     };

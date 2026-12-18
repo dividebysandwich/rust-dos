@@ -1,0 +1,43 @@
+{
+ "cycles": 60000,
+ "start_time": "1997-11-01 12:00:00",
+ "click_settle_ms": 50,
+ "drives": {
+  "C": {
+   "arg": "c",
+   "how": "overlay"
+  },
+  "E": {
+   "arg": "game",
+   "how": "read-only"
+  }
+ },
+ "setups": {
+  "svga": {
+   "window": "none",
+   "toadforce_gl": false,
+   "renderer": [
+    "video.adapter",
+    "svga"
+   ],
+   "answers": {
+    "/api/status": [
+     "program",
+     "cpu_mode",
+     "last_exit"
+    ]
+   },
+   "audio_peak": true
+  }
+ },
+ "stops": [
+  {
+   "ms": 3000,
+   "shot": "s003"
+  },
+  {
+   "ms": 8000,
+   "shot": "s008"
+  }
+ ]
+}

@@ -97,6 +97,7 @@ class Emulator:
         )
         command = [str(options.exe), "--config", str(folder / "run.conf")]
         command += ["--log", str(folder / "emulator.log"), "--debug-server", "127.0.0.1:0"]
+        command += ["--mute"]
         if deterministic:
             command += ["--deterministic", "--cycles", CYCLES]
         env = dict(os.environ, SDL_VIDEO_DRIVER="dummy")

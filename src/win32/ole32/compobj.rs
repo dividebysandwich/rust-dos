@@ -21,13 +21,15 @@
 //! interface with no type library or proxy/stub DLL to copy its calls,
 //! is called directly by any thread of its process.
 
-use super::{CLSCTX_INPROC, calls, state};
+use super::{calls, state};
 use crate::cpu::Cpu;
 use crate::win32::com::{
-    self, CO_E_NOTINITIALIZED, E_INVALIDARG, E_OUTOFMEMORY, Guid, IID_ICLASSFACTORY,
+    self, CO_E_NOTINITIALIZED, E_HANDLE, E_INVALIDARG, E_OUTOFMEMORY, Guid, IID_ICLASSFACTORY,
     REGDB_E_CLASSNOTREG, S_FALSE, S_OK,
 };
+use crate::win32::kernel32;
 use crate::win32::registry::{self, HKEY_CLASSES_ROOT};
+use crate::win32::stubs;
 use crate::win32::task::{Next, Task};
 use crate::win32::user32::{current_pid, current_tid};
 
@@ -252,6 +254,119 @@ pub fn co_disconnect_object(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     release_all(cpu, S_OK, released.into_iter())
 }
 
+/// CoLockObjectExternal(object, lock, last_unlock_releases): a strong
+/// lock on the object, which keeps it alive for its clients, taken or
+/// let go of, as Windows counts them in the object's stub manager. Here
+/// each lock is a reference to the object's export as IUnknown, which
+/// the Running Object Table holds too (rpc.rs `hold`), and the export
+/// counts the locks apart from its other references, so an unlock lets
+/// go of a lock's reference only. The export holds a reference of COM's
+/// to the object. An object with IExternalConnection is told of each
+/// lock: AddConnection(EXTCONN_STRONG, 0) or
+/// ReleaseConnection(EXTCONN_STRONG, 0, last_unlock_releases). Letting
+/// go of the last lock releases its reference only with
+/// `last_unlock_releases`; without it the object stays held until
+/// CoDisconnectObject, or until a later lock's last unlock releases it.
+/// Letting go of a lock the object hasn't got returns S_OK and does
+/// nothing.
+pub fn co_lock_object_external(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let &[object, lock, last_unlock_releases] = args else {
+        unreachable!()
+    };
+    if object == 0 {
+        return Some(E_INVALIDARG);
+    }
+    let (mut add_ref, mut release) = (false, false);
+    if lock != 0 {
+        add_ref = super::rpc::lock(cpu, object);
+    } else {
+        match super::rpc::unlock(cpu, object, last_unlock_releases != 0) {
+            super::rpc::Unlock::NotLocked => return Some(S_OK),
+            super::rpc::Unlock::Unlocked => {}
+            super::rpc::Unlock::Released => release = true,
+        }
+    }
+    let vars = vec![
+        calls::LOCK,
+        object,
+        lock,
+        last_unlock_releases,
+        add_ref as u32,
+        release as u32,
+    ];
+    calls::start(cpu, vars, L_SCRATCH)
+}
+
+/// CoLockObjectExternal's variables: the object, the arguments, and
+/// whether COM's reference to the object is added or released.
+const L_OBJECT: usize = 1;
+const L_LOCK: usize = 2;
+const L_LAST: usize = 3;
+const L_ADD_REF: usize = 4;
+const L_RELEASE: usize = 5;
+/// Its scratch space: IID_IExternalConnection and the interface.
+const L_IID: u32 = 0;
+const L_CONNECTION: u32 = 16;
+const L_SCRATCH: u32 = 20;
+
+/// IID_IExternalConnection, {00000019-0000-0000-C000-000000000046}.
+const IID_IEXTERNALCONNECTION: Guid = Guid::new(0x19, 0, 0, [0xC0, 0, 0, 0, 0, 0, 0, 0x46]);
+/// IExternalConnection's methods by their places.
+const ADD_CONNECTION: u32 = 3;
+const RELEASE_CONNECTION: u32 = 4;
+const EXTCONN_STRONG: u32 = 1;
+
+/// CoLockObjectExternal's steps: COM's AddRef, the object's
+/// IExternalConnection told and released, then COM's Release.
+pub fn lock_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
+    let s = t.scratch;
+    let object = t.var(L_OBJECT);
+    match t.step {
+        0 => match super::method(cpu, object, ADD_REF) {
+            Some(add_ref) if t.var(L_ADD_REF) != 0 => Next::call(add_ref, &[object], 1),
+            _ => Next::call(0, &[], 1),
+        },
+        1 => {
+            let Some(qi) = super::method(cpu, object, QUERY_INTERFACE) else {
+                return Next::call(0, &[], 4);
+            };
+            IID_IEXTERNALCONNECTION.write(cpu, s + L_IID);
+            cpu.bus.guest_write_32(s + L_CONNECTION, 0);
+            Next::call(qi, &[object, s + L_IID, s + L_CONNECTION], 2)
+        }
+        2 => {
+            let connection = cpu.bus.guest_read_32(s + L_CONNECTION);
+            if value & 0x8000_0000 != 0 || connection == 0 {
+                return Next::call(0, &[], 4);
+            }
+            if t.var(L_LOCK) != 0 {
+                match super::method(cpu, connection, ADD_CONNECTION) {
+                    Some(m) => Next::call(m, &[connection, EXTCONN_STRONG, 0], 3),
+                    None => Next::call(0, &[], 3),
+                }
+            } else {
+                let last = t.var(L_LAST);
+                match super::method(cpu, connection, RELEASE_CONNECTION) {
+                    Some(m) => Next::call(m, &[connection, EXTCONN_STRONG, 0, last], 3),
+                    None => Next::call(0, &[], 3),
+                }
+            }
+        }
+        3 => {
+            let connection = cpu.bus.guest_read_32(s + L_CONNECTION);
+            match super::method(cpu, connection, RELEASE) {
+                Some(release) => Next::call(release, &[connection], 4),
+                None => Next::call(0, &[], 4),
+            }
+        }
+        4 => match super::method(cpu, object, RELEASE) {
+            Some(release) if t.var(L_RELEASE) != 0 => Next::call(release, &[object], 5),
+            _ => Next::Done(S_OK),
+        },
+        _ => Next::Done(S_OK),
+    }
+}
+
 /// Call Release on each of `objects`, then return `value`.
 fn release_all(cpu: &mut Cpu, value: u32, objects: impl Iterator<Item = u32>) -> Option<u32> {
     call_each(cpu, value, RELEASE, objects)
@@ -290,6 +405,61 @@ fn wide_at(cpu: &mut Cpu, at: u32) -> String {
         text.push(char::from_u32(c as u32).unwrap_or('?'));
     }
     text
+}
+
+/// OleRegGetMiscStatus(clsid, aspect, out): the OLEMISC bits the
+/// registry gives the class for the aspect, from
+/// HKEY_CLASSES_ROOT\CLSID\{clsid}\MiscStatus, its subkey named by the
+/// aspect in decimal taking the place of its own value. Windows 98 SE
+/// reads each value as strtol reads text in base 10 (leading spaces, a
+/// sign, the digits up to the first other character, clamped to a
+/// LONG), so a value that is no number, or none, is 0. The class not
+/// registered is REGDB_E_CLASSNOTREG; a class with no MiscStatus key
+/// has 0 (fixtures/probe-ole-misc-status).
+pub fn ole_reg_get_misc_status(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let &[clsid, aspect, out] = args else {
+        unreachable!()
+    };
+    if !com::write_out(cpu, out, 0) {
+        return Some(E_INVALIDARG);
+    }
+    let Some(clsid) = Guid::read(cpu, clsid) else {
+        return Some(E_INVALIDARG);
+    };
+    let class = format!("CLSID\\{}", clsid);
+    if !registry::key_exists(cpu, HKEY_CLASSES_ROOT, &class) {
+        return Some(REGDB_E_CLASSNOTREG);
+    }
+    let misc = format!("{class}\\MiscStatus");
+    if !registry::key_exists(cpu, HKEY_CLASSES_ROOT, &misc) {
+        return Some(S_OK);
+    }
+    let for_aspect = format!("{misc}\\{aspect}");
+    let key = if registry::key_exists(cpu, HKEY_CLASSES_ROOT, &for_aspect) {
+        for_aspect
+    } else {
+        misc
+    };
+    let text = class_value(cpu, &key).unwrap_or_default();
+    com::write_out(cpu, out, strtol(&text) as u32);
+    Some(S_OK)
+}
+
+/// The number at the start of `text` as C's strtol reads it in base 10,
+/// clamped to an i32.
+fn strtol(text: &str) -> i32 {
+    let t = text.trim_start_matches([' ', '\t', '\n', '\r', '\x0B', '\x0C']);
+    let (negative, digits) = match t.as_bytes().first() {
+        Some(b'-') => (true, &t[1..]),
+        Some(b'+') => (false, &t[1..]),
+        _ => (false, t),
+    };
+    let mut n: i64 = 0;
+    for d in digits.bytes().take_while(u8::is_ascii_digit) {
+        n = (n * 10 + (d - b'0') as i64).min(1 << 32);
+    }
+    let n = if negative { -n } else { n };
+    n.clamp(i32::MIN as i64, i32::MAX as i64) as i32
 }
 
 /// The ProgID's CLSID, as HKEY_CLASSES_ROOT\<ProgID>\CLSID names it.
@@ -679,8 +849,14 @@ pub fn source(cpu: &mut Cpu, clsid: &Guid, context: u32) -> Option<Source> {
     if let Some(r) = found {
         return Some(Source::Registered(r.object));
     }
-    if context & CLSCTX_INPROC != 0
-        && let Some((index, _)) = com::find_class(clsid)
+    // A built-in class is an in-process server's: Windows registers the
+    // DLL that serves it with an InprocServer32 key and no
+    // InprocHandler32, so CLSCTX_INPROC_HANDLER alone doesn't find it.
+    // Windows 98 SE gives REGDB_E_CLASSNOTREG for StdPicture so
+    // (fixtures/probe-std-objects).
+    if context & CLSCTX_INPROC_SERVER != 0
+        && let Some((index, class)) = com::find_class(clsid)
+        && !served_elsewhere(cpu, clsid, class)
     {
         return Some(Source::Builtin(index));
     }
@@ -699,6 +875,30 @@ pub fn source(cpu: &mut Cpu, clsid: &Guid, context: u32) -> Option<Source> {
         }
     }
     None
+}
+
+/// Whether the registry names another DLL than its built-in one as the
+/// in-process server of `class`, which is then made by that DLL, as
+/// Windows makes every class. Only the classes `com::yields_to_registry`
+/// gives go this way: the others are the built-in DLL's whatever a setup
+/// registered (docs/builtin-windows.md, "Runtimes a setup offers").
+///
+/// Such a class is the registry's too while its DLL isn't a built-in one
+/// (`loader::builtin_for`): MSXML.DLL under Windows 95, where a setup's
+/// own MSXML.DLL serves it, as on main, or else nothing does.
+fn served_elsewhere(cpu: &mut Cpu, clsid: &Guid, class: &com::Class) -> bool {
+    if !com::yields_to_registry(class) {
+        return false;
+    }
+    if crate::win32::loader::builtin_for(&cpu.bus, class.dll).is_none() {
+        return true;
+    }
+    let path = format!("CLSID\\{}\\InprocServer32", clsid);
+    let Some(server) = class_value(cpu, &path) else {
+        return false;
+    };
+    let file = server.trim().trim_matches('"').rsplit(['\\', '/']).next().unwrap_or_default();
+    !file.is_empty() && stubs::find_dll(file) != stubs::find_dll(class.dll)
 }
 
 // The task that gets a class object from a registered object or a DLL,
@@ -1174,6 +1374,44 @@ pub fn unmarshal_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
         }
         _ => Next::Done(t.var(U_RESULT)),
     }
+}
+
+const MENU_DESCRIPTOR_SIZE: usize = 52;
+
+/// OleCreateMenuDescriptor(combined menu, group widths): a global block
+/// of 52 bytes, as Windows 98 SE makes, for a null or invalid menu too.
+/// It is moveable, so that GlobalFlags finds its handle invalid once it
+/// is freed, as the probe saw. Keep the menu and its six group widths in
+/// the descriptor so they follow the lifetime of the handle. A page of
+/// the widths that isn't there runs the call again before any block is
+/// made.
+pub fn ole_create_menu_descriptor(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let &[menu, widths] = args else { unreachable!() };
+    let mut descriptor = [0; MENU_DESCRIPTOR_SIZE];
+    descriptor[..4].copy_from_slice(&menu.to_le_bytes());
+    for (group, bytes) in descriptor[4..28].as_chunks_mut::<4>().0.iter_mut().enumerate() {
+        let width = cpu.bus.guest_read_32(widths.wrapping_add(group as u32 * 4));
+        bytes.copy_from_slice(&width.to_le_bytes());
+    }
+    if cpu.bus.guest_faulted() {
+        return None;
+    }
+    Some(kernel32::global_moveable_of(cpu, &descriptor).unwrap_or(0))
+}
+
+/// OleDestroyMenuDescriptor(descriptor) frees a global block. Windows
+/// 98 SE also frees caller-allocated blocks with data. An invalid
+/// handle or a moveable handle without a block returns E_HANDLE.
+pub fn ole_destroy_menu_descriptor(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let handle = args[0];
+    if kernel32::global_block(cpu, handle).is_none_or(|(address, _)| address == 0) {
+        return Some(E_HANDLE);
+    }
+    Some(if kernel32::global_free(cpu, handle) {
+        S_OK
+    } else {
+        E_HANDLE
+    })
 }
 
 /// OleSetMenuDescriptor(menu, frame, active, frame object, active

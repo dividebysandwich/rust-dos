@@ -12,6 +12,10 @@ worktrees, reviews, validation, regression list and report, so read
 `.claude/skills/game-polish/SKILL.md` first. This file says only what
 changes.
 
+For Windows games, follow `game-polish`'s built-in Windows rule for
+every phase, including original-disc installation, earlier issue
+rechecks, fix validation and fixture replay.
+
 ## Arguments
 
 - **game** (required): as in `game-polish`, or the game's disc image
@@ -31,11 +35,15 @@ files and fixes every finding.
    from its disc on the emulated machine the way a player of the time
    did, when a disc image is available. A digital re-release can hide
    what the disc version needs (CD audio, the installer, a disc check,
-   a patch the re-release folds in). Start with an empty `$W/c`, mount
-   the image as a CD-ROM drive (`PUT /api/drive/D` with
-   `"type":"cdrom"`, or `IMGMOUNT` at the prompt, as
-   `docs/llm-debugging.md` says), and run its installer onto C:. If an
-   earlier session used another release, say which in the report.
+   a patch the re-release folds in). Start with an empty `$W/c` and
+   follow `game-polish`'s disc image setup to mount the disc and run its
+   installer onto C:. If an earlier session used another release, say
+   which in the report. A game fix (`AGENTS.md`'s "Game fixes") is
+   written for the last patched version or GOG's release, so before
+   writing one for a bug of the game's own, install the last official
+   patch over a copy of this install (or use the GOG release), check
+   that the bug shows there, and match those files. A fix for this
+   release as it is needs a maintainer's approval.
 2. **Earlier issues.** List the repository's open and closed issues
    that name the game
    (`gh issue list --state all --limit 500 --search "<name>"`; without
@@ -122,13 +130,14 @@ and not fixed: that doc closes such a pull request unless it has
 another reason to be kept.
 
 What the real machine does too isn't a finding: check with a probe on
-real Windows or on 86Box when you're unsure, as `AGENTS.md` says. A
-finding the game shows isn't left for later with a `low-priority`
-label: the game is the program that shows it, so it is fixed in this
-session, or queued with what the fix needs if it can't be finished. A
-line in `trouble.log` that nothing a player sees, hears or does depends
-on isn't one the game shows: it waits with `low-priority`, as in
-`game-polish`.
+real Windows or on 86Box when you're unsure, as `AGENTS.md` says, and
+on Windows booted in rust-dos only where `docs/real-behaviour.md`
+("Real systems booted in rust-dos") allows that. A finding the game
+shows isn't left for later with a `low-priority` label: the game is the
+program that shows it, so it is fixed in this session, or queued with
+what the fix needs if it can't be finished. A line in `trouble.log`
+that nothing a player sees, hears or does depends on isn't one the game
+shows: it waits with `low-priority`, as in `game-polish`.
 
 Each fix is its own pull request, carried through `AGENTS.md`'s whole
 lifecycle (review, validation in the game against main, a regression

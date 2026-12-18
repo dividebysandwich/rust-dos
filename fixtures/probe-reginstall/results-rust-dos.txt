@@ -1,0 +1,157 @@
+REGPROBE in C:\REGPROBE
+SHLWAPI.DLL loaded
+ordinal 83 there, ordinal 51 there
+ordinal 83 is not KERNEL32's GetModuleHandleA, ordinal 51 is not KERNEL32's CreateEventA
+#83(L"KERNEL32.DLL") = the same handle (GetModuleHandleA gives a handle), GetLastError 0
+#83(L"kernel32") = the same handle (GetModuleHandleA gives a handle), GetLastError 0
+#83(L"shlwapi.dll") = the same handle (GetModuleHandleA gives a handle), GetLastError 0
+#83(NULL) = the same handle (GetModuleHandleA gives a handle), GetLastError 0
+#83(L"NOSUCH.DLL") = 0 (GetModuleHandleA gives 0), GetLastError 126
+#51(manual, not signalled, L"RegProbeEvent") = a handle, GetLastError 0
+OpenEventA("RegProbeEvent") = 0, GetLastError 2
+OpenEventA("R") = a handle, GetLastError 0
+OpenEventA("NoSuchEvent") = 0, GetLastError 2
+CreateEventA("RegProbeEvent") = a handle, GetLastError 0
+#51 of the same name again = another handle, GetLastError 183, wait 258
+#51(auto, signalled, NULL) = a handle, GetLastError 0, wait 258, wait again 0
+ordinal 66 there
+#66(SHLWAPI.DLL, 1, RT_VERSION) = 0, GetLastError 1234; FindResourceA = 0, GetLastError 1234
+#66(SHLWAPI.DLL, 2, RT_VERSION) = 0, GetLastError 1234; FindResourceA = 0, GetLastError 1234
+#66(REGDLL.DLL, L"REGINST", L"REGINST") = FindResourceA's handle, GetLastError 1234; FindResourceA = a handle, GetLastError 1234
+#66(REGDLL.DLL, L"reginst", L"REGINST") = FindResourceA's handle, GetLastError 1234; FindResourceA = a handle, GetLastError 1234
+#66(REGDLL.DLL, L"R", L"R") = 0, GetLastError 1234; FindResourceA = 0, GetLastError 1234
+ADVPACK.DLL loaded, RegInstall there
+copy to the system folder: 1
+RegInstall(REGDLL.DLL, "Reg", TABLEONLY) = 00000000
+  ModPath: type 1, 12 bytes, '%_MOD_PATH%'
+  SysModPath: type 1, 23 bytes, 'C:\REGPROBE\REGDLL.DLL'
+  SysModPathExpand: type 1, 23 bytes, 'C:\REGPROBE\REGDLL.DLL'
+  ExpandLiteral: type 1, 11 bytes, 'C:\WINDOWS'
+  DwordByString: type 1, 2 bytes, '1'
+  DwordLiteral: type 4, 4 bytes, 1
+  FromTable: type 1, 15 bytes, 'from the table'
+  FromStrings: type 1, 13 bytes, 'from the INF'
+  TableAndStrings: type 1, 18 bytes, 'the table's value'
+  Ldid10: type 1, 11 bytes, 'C:\WINDOWS'
+  Ldid11: type 1, 18 bytes, 'C:\WINDOWS\SYSTEM'
+  Ldid25: type 1, 11 bytes, 'C:\WINDOWS'
+  SystemRoot: type 1, 13 bytes, '%SystemRoot%'
+  Undefined: type 1, 15 bytes, '%NOSUCHSTRING%'
+  14 values
+RegInstall(REGDLL.DLL, "Reg", NULL) = 00000000
+  ModPath: type 1, 23 bytes, 'C:\REGPROBE\REGDLL.DLL'
+  SysModPath: type 1, 23 bytes, 'C:\REGPROBE\REGDLL.DLL'
+  SysModPathExpand: type 1, 23 bytes, 'C:\REGPROBE\REGDLL.DLL'
+  ExpandLiteral: type 1, 11 bytes, 'C:\WINDOWS'
+  DwordByString: type 1, 2 bytes, '1'
+  DwordLiteral: type 4, 4 bytes, 1
+  FromTable: type 1, 12 bytes, '%TABLEONLY%'
+  FromStrings: type 1, 13 bytes, 'from the INF'
+  TableAndStrings: type 1, 16 bytes, 'the INF's value'
+  Ldid10: type 1, 11 bytes, 'C:\WINDOWS'
+  Ldid11: type 1, 18 bytes, 'C:\WINDOWS\SYSTEM'
+  Ldid25: type 1, 11 bytes, 'C:\WINDOWS'
+  SystemRoot: type 1, 13 bytes, '%SystemRoot%'
+  Undefined: type 1, 15 bytes, '%NOSUCHSTRING%'
+  14 values
+RegInstall(REGDLL.DLL, "Reg", _MOD_PATH) = 00000000
+  ModPath: type 1, 23 bytes, 'C:\REGPROBE\REGDLL.DLL'
+  SysModPath: type 1, 31 bytes, 'the table's system module path'
+  SysModPathExpand: type 1, 31 bytes, 'the table's system module path'
+  ExpandLiteral: type 1, 11 bytes, 'C:\WINDOWS'
+  DwordByString: type 1, 2 bytes, '1'
+  DwordLiteral: type 4, 4 bytes, 1
+  FromTable: type 1, 12 bytes, '%TABLEONLY%'
+  FromStrings: type 1, 13 bytes, 'from the INF'
+  TableAndStrings: type 1, 16 bytes, 'the INF's value'
+  Ldid10: type 1, 11 bytes, 'C:\WINDOWS'
+  Ldid11: type 1, 18 bytes, 'C:\WINDOWS\SYSTEM'
+  Ldid25: type 1, 11 bytes, 'C:\WINDOWS'
+  SystemRoot: type 1, 13 bytes, '%SystemRoot%'
+  Undefined: type 1, 15 bytes, '%NOSUCHSTRING%'
+  14 values
+RegInstall(REGDLL.DLL, "Reg", _SYS_MOD_PATH) = 00000000
+  ModPath: type 1, 23 bytes, 'C:\REGPROBE\REGDLL.DLL'
+  SysModPath: type 1, 31 bytes, 'the table's system module path'
+  SysModPathExpand: type 1, 31 bytes, 'the table's system module path'
+  ExpandLiteral: type 1, 11 bytes, 'C:\WINDOWS'
+  DwordByString: type 1, 2 bytes, '1'
+  DwordLiteral: type 4, 4 bytes, 1
+  FromTable: type 1, 12 bytes, '%TABLEONLY%'
+  FromStrings: type 1, 13 bytes, 'from the INF'
+  TableAndStrings: type 1, 16 bytes, 'the INF's value'
+  Ldid10: type 1, 11 bytes, 'C:\WINDOWS'
+  Ldid11: type 1, 18 bytes, 'C:\WINDOWS\SYSTEM'
+  Ldid25: type 1, 11 bytes, 'C:\WINDOWS'
+  SystemRoot: type 1, 13 bytes, '%SystemRoot%'
+  Undefined: type 1, 15 bytes, '%NOSUCHSTRING%'
+  14 values
+RegInstall(REGDLL.DLL, "NoSuchSection", NULL) = 00000000
+  the key isn't there (2)
+RegInstall(the program, which has no REGINST, "Reg", NULL) = 80004005
+  the key isn't there (2)
+RegInstall(REGDLL2.DLL, "Reg", TABLEONLY) = 00000000
+  ModPath: type 1, 12 bytes, '%_MOD_PATH%'
+  SysModPath: type 1, 30 bytes, 'C:\WINDOWS\SYSTEM\REGDLL2.DLL'
+  SysModPathExpand: type 1, 30 bytes, 'C:\WINDOWS\SYSTEM\REGDLL2.DLL'
+  ExpandLiteral: type 1, 11 bytes, 'C:\WINDOWS'
+  DwordByString: type 1, 2 bytes, '1'
+  DwordLiteral: type 4, 4 bytes, 1
+  FromTable: type 1, 15 bytes, 'from the table'
+  FromStrings: type 1, 13 bytes, 'from the INF'
+  TableAndStrings: type 1, 18 bytes, 'the table's value'
+  Ldid10: type 1, 11 bytes, 'C:\WINDOWS'
+  Ldid11: type 1, 18 bytes, 'C:\WINDOWS\SYSTEM'
+  Ldid25: type 1, 11 bytes, 'C:\WINDOWS'
+  SystemRoot: type 1, 13 bytes, '%SystemRoot%'
+  Undefined: type 1, 15 bytes, '%NOSUCHSTRING%'
+  14 values
+RegInstall(REGDLL2.DLL, "Reg", NULL) = 00000000
+  ModPath: type 1, 30 bytes, 'C:\WINDOWS\SYSTEM\REGDLL2.DLL'
+  SysModPath: type 1, 30 bytes, 'C:\WINDOWS\SYSTEM\REGDLL2.DLL'
+  SysModPathExpand: type 1, 30 bytes, 'C:\WINDOWS\SYSTEM\REGDLL2.DLL'
+  ExpandLiteral: type 1, 11 bytes, 'C:\WINDOWS'
+  DwordByString: type 1, 2 bytes, '1'
+  DwordLiteral: type 4, 4 bytes, 1
+  FromTable: type 1, 12 bytes, '%TABLEONLY%'
+  FromStrings: type 1, 13 bytes, 'from the INF'
+  TableAndStrings: type 1, 16 bytes, 'the INF's value'
+  Ldid10: type 1, 11 bytes, 'C:\WINDOWS'
+  Ldid11: type 1, 18 bytes, 'C:\WINDOWS\SYSTEM'
+  Ldid25: type 1, 11 bytes, 'C:\WINDOWS'
+  SystemRoot: type 1, 13 bytes, '%SystemRoot%'
+  Undefined: type 1, 15 bytes, '%NOSUCHSTRING%'
+  14 values
+RegInstall(REGDLL2.DLL, "Reg", _MOD_PATH) = 00000000
+  ModPath: type 1, 30 bytes, 'C:\WINDOWS\SYSTEM\REGDLL2.DLL'
+  SysModPath: type 1, 31 bytes, 'the table's system module path'
+  SysModPathExpand: type 1, 31 bytes, 'the table's system module path'
+  ExpandLiteral: type 1, 11 bytes, 'C:\WINDOWS'
+  DwordByString: type 1, 2 bytes, '1'
+  DwordLiteral: type 4, 4 bytes, 1
+  FromTable: type 1, 12 bytes, '%TABLEONLY%'
+  FromStrings: type 1, 13 bytes, 'from the INF'
+  TableAndStrings: type 1, 16 bytes, 'the INF's value'
+  Ldid10: type 1, 11 bytes, 'C:\WINDOWS'
+  Ldid11: type 1, 18 bytes, 'C:\WINDOWS\SYSTEM'
+  Ldid25: type 1, 11 bytes, 'C:\WINDOWS'
+  SystemRoot: type 1, 13 bytes, '%SystemRoot%'
+  Undefined: type 1, 15 bytes, '%NOSUCHSTRING%'
+  14 values
+RegInstall(REGDLL2.DLL, "Reg", _SYS_MOD_PATH) = 00000000
+  ModPath: type 1, 30 bytes, 'C:\WINDOWS\SYSTEM\REGDLL2.DLL'
+  SysModPath: type 1, 31 bytes, 'the table's system module path'
+  SysModPathExpand: type 1, 31 bytes, 'the table's system module path'
+  ExpandLiteral: type 1, 11 bytes, 'C:\WINDOWS'
+  DwordByString: type 1, 2 bytes, '1'
+  DwordLiteral: type 4, 4 bytes, 1
+  FromTable: type 1, 12 bytes, '%TABLEONLY%'
+  FromStrings: type 1, 13 bytes, 'from the INF'
+  TableAndStrings: type 1, 16 bytes, 'the INF's value'
+  Ldid10: type 1, 11 bytes, 'C:\WINDOWS'
+  Ldid11: type 1, 18 bytes, 'C:\WINDOWS\SYSTEM'
+  Ldid25: type 1, 11 bytes, 'C:\WINDOWS'
+  SystemRoot: type 1, 13 bytes, '%SystemRoot%'
+  Undefined: type 1, 15 bytes, '%NOSUCHSTRING%'
+  14 values
+done

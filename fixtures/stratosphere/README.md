@@ -37,7 +37,10 @@ track.
 - **Setup:** `voodoo3.conf`: the built-in Windows 98 SE, a Voodoo3
   drawn in software (checked at every stop), `pentium_ii`, 64 MB, the
   installed drive as C: with an overlay, and the disc as D:. 150000
-  cycles, from 1998-06-01 12:00:00.
+  cycles, from 1998-06-01 12:00:00. `toadforce.conf` (`--setup
+  toadforce`) is the same with a ToadForce in its place, drawn in
+  software (checked at every stop). There the game sets world matrices
+  through `IDirect3DDevice2`, and no projection through SetTransform.
 - **What it reaches:**
   - Direct3D 2's `DrawIndexedPrimitive` and Direct3D 1's execute
     buffers on the Voodoo3's Direct3D HAL, each through

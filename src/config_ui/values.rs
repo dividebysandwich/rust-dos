@@ -16,6 +16,27 @@ use crate::timer::CpuSpeed;
 use crate::video::shader::{CrtSettings, MAX_AMOUNT, parse_amount};
 use std::path::Path;
 
+/// The display card's True Color depth as a `win32_depth` value: 24 bits
+/// on an S3 ViRGE, 32 on the others (`Adapter::true_color_bits`).
+fn card_true_color(s: &Settings) -> crate::config::DesktopDepth {
+    use crate::config::DesktopDepth;
+    match s.machine.true_color_bits() {
+        24 => DesktopDepth::TrueColor24,
+        _ => DesktopDepth::TrueColor32,
+    }
+}
+
+/// The `win32_depth` the Windows color depth row shows: a True Color
+/// depth the card lacks is the card's own, as the built-in Windows
+/// gives it.
+pub(super) fn win32_depth_shown(s: &Settings) -> crate::config::DesktopDepth {
+    use crate::config::DesktopDepth;
+    match s.win32_depth {
+        DesktopDepth::TrueColor24 | DesktopDepth::TrueColor32 => card_true_color(s),
+        depth => depth,
+    }
+}
+
 /// The value `dir` steps away from `current` in `values`, wrapping around.
 pub(super) fn cycle<T: PartialEq + Clone>(values: &[T], current: &T, dir: isize) -> T {
     let at = match values.iter().position(|v| v == current) {
@@ -272,6 +293,7 @@ impl Item {
                 use crate::config::Filter;
                 each(s, [Filter::Sharp, Filter::Hard, Filter::Linear], |s, f| s.filter = f)
             }
+            Upscaler => each(s, crate::video::shader::Upscaler::ALL, |s, u| s.upscaler = u),
             Shader => each(s, crate::video::shader::Shader::ALL, |s, shader| s.shader = shader),
             Monochrome => each(s, crate::video::mono::Monochrome::ALL, |s, mono| s.monochrome = mono),
             MonitorEffects => each(s, crate::video::power::MonitorEffects::ALL, |s, e| s.monitor_effects = e),
@@ -352,7 +374,40 @@ impl Item {
             Umb => on_off(|s, on| s.umb = on),
             DosHigh => on_off(|s, on| s.dos_high = on),
             Dpmi => on_off(|s, on| s.dpmi = on),
-            Win32 => on_off(|s, on| s.win32 = on),
+            Win32 => {
+                use crate::config::Win32Mode;
+                each(s, [Win32Mode::Auto, Win32Mode::On, Win32Mode::Off], |s, mode| s.win32 = mode)
+            }
+            Win32Version => {
+                use crate::config::WindowsVersion;
+                let versions =
+                    [WindowsVersion::Win95, WindowsVersion::Win98, WindowsVersion::Win98Se];
+                each(s, versions, |s, version| s.win32_version = version)
+            }
+            Win32Locale => {
+                use crate::config::Win32Locale;
+                each(s, Win32Locale::ALL, |s, locale| s.win32_locale = locale)
+            }
+            Win32Desktop => {
+                use crate::config::DesktopSize;
+                let sizes =
+                    [None, Some(DesktopSize::Vga), Some(DesktopSize::Svga), Some(DesktopSize::Xga)];
+                each(s, sizes, |s, size| s.win32_desktop = size)
+            }
+            Win32Depth => {
+                // The depths Display Properties lists: the card has one
+                // True Color depth, which picking writes, also over the
+                // other one from the configuration file.
+                use crate::config::DesktopDepth;
+                let depths = [
+                    DesktopDepth::Adapter,
+                    DesktopDepth::Palette,
+                    DesktopDepth::HighColor,
+                    card_true_color(s),
+                ];
+                each(s, depths, |s, depth| s.win32_depth = depth)
+            }
+            Win32SetupList => on_off(|s, on| s.win32_setup_list = on),
             IdeHardDisks => on_off(|s, on| s.ide_hard_disks = on),
             BootCdrom => on_off(|s, on| s.boot_cdrom = on),
             FloppyController => on_off(|s, on| s.floppy_controller = on),
@@ -374,7 +429,9 @@ impl Item {
             MouseMenuHold => on_off(|s, on| s.mouse_menu_hold = on),
             PadMenuHold => on_off(|s, on| s.pad_menu_hold = on),
             PadKeyboardHold => on_off(|s, on| s.pad_keyboard_hold = on),
-            PauseInSettings => on_off(|s, on| s.pause_in_settings = on),
+            PauseInSettings => {
+                each(s, crate::config::PauseInSettings::ALL, |s, pause| s.pause_in_settings = pause)
+            }
             ShellSuggestions => on_off(|s, on| s.shell.autosuggest = on),
             ShellColors => on_off(|s, on| s.shell.colors = on),
             SaveShellHistory => on_off(|s, on| s.shell.save_history = on),
@@ -384,6 +441,7 @@ impl Item {
             }),
             AlmanacAuto => on_off(|s, on| s.almanac_auto = on),
             GameFixes => on_off(|s, on| s.game_fixes = on),
+            KnownGoodNotice => on_off(|s, on| s.known_good_notice = on),
             Rewind => on_off(|s, on| s.rewind = on),
             RecordUi => on_off(|s, on| s.record_ui = on),
             RecordShader => on_off(|s, on| s.record_shader = on),
@@ -471,6 +529,7 @@ impl Item {
             MidiPort => each(s, std::iter::once(String::new()).chain(midi_ports()), |s, port| s.sound.midiport = port),
             HardDiskSpeed => each(s, DiskSpeed::ALL, |s, speed| s.disk.hard_disk_speed = speed),
             FloppyDiskSpeed => each(s, DiskSpeed::ALL, |s, speed| s.disk.floppy_disk_speed = speed),
+            CdSpeed => each(s, crate::diskio::CdSpeed::all(), |s, speed| s.disk.cd_speed = speed),
             HardDiskNoise => each(s, NoiseMode::ALL, |s, noise| s.disk.hard_disk_noise = noise),
             FloppyDiskNoise => each(s, NoiseMode::ALL, |s, noise| s.disk.floppy_disk_noise = noise),
             Joystick => each(s, JoystickType::ALL, |s, kind| s.joystick.kind = kind),
@@ -519,12 +578,12 @@ impl Item {
             // Slid, typed, picked from the host's files or edited, and a
             // row of several, whose fields have their own.
             Cycles | AutoFps | CrtCurvature | CrtGlow | Memsize | Volume(_) | ReverbMix | ChorusMix | Deadzone | MouseSensitivity | UltraDir
-            | SoundFont | Mt32Roms | Awe32Rom | Awe32Download | Sc55Roms | Sc55Download | VoodooOverlay | CaptureDir | Autoexec | SbPorts | GusPorts | MacAddr
+            | SoundFont | Mt32Roms | Awe32Rom | Awe32Download | Sc55Roms | Sc55Download | VoodooOverlay | CaptureDir | Autoexec | PadButtons | SbPorts | GusPorts | MacAddr
             | VeriteRom
             | Rooms | Relay | Player | VrScene | VrScreenGlow | VrCenter | VrMarkKeyboard | VrSceneScale | VrSeat(_) | VrSeatTurn | VrResolution
             | VrLatitude | VrWeatherSound | Vfx1ViewSize
             | Lan | LanHost | Room | Password | ModemListen | Phonebook => Vec::new(),
-            AlmanacFetch | AlmanacReport => Vec::new(),
+            PortableMode | AlmanacFetch | AlmanacReport | MoreSettings => Vec::new(),
         }
     }
 
@@ -595,6 +654,14 @@ impl Item {
                 let r = s.vr.resolution.unwrap_or(100) as isize;
                 let next = if dir > 0 { (r / 10 + 1) * 10 } else { (r - 1) / 10 * 10 };
                 s.vr.resolution = Some(next.clamp(min, max) as u32);
+            }
+            // From the depth the row shows: a 24 or 32 the card lacks is
+            // its True Color.
+            Win32Depth => {
+                let mut current = s.clone();
+                current.win32_depth = win32_depth_shown(s);
+                let choices = self.choices(&current, drives, frontend);
+                *s = cycle(&choices, &current, dir);
             }
             // From the model the machine has, set or not.
             Cpu => {

@@ -51,10 +51,26 @@ const LOOK_IN: u32 = 0x1B00;
 const CMB2: u32 = 0x0471;
 const CB_GETCURSEL: u32 = 0x0147;
 const CB_GETLBTEXT: u32 = 0x0148;
+/// Where the timer procedure keeps the text of the file dialog's file
+/// type box (`Arg::Press`), empty when nothing in it is selected.
+const FILE_TYPE: u32 = 0x1B80;
 /// Where the timer procedure keeps what EM_GETSEL of the control with
 /// the focus returned (`Arg::Press`).
 const SELECTION: u32 = 0x1BF0;
 const EM_GETSEL: u32 = 0x00B0;
+/// Where the program's recording window procedure (`Arg::Recorder`)
+/// keeps the number of WM_COMMAND messages it got, and the last one's
+/// wParam and lParam.
+const RECORD: u32 = 0x1A00;
+/// Where `Arg::Once` counts its calls, finds the name it types
+/// (TYPED_SIZE bytes), and keeps the text of the message box it found,
+/// BOX_SIZE bytes.
+const TICKS: u32 = 0x1A40;
+const TYPED: u32 = 0x1A44;
+const TYPED_SIZE: usize = 0x3C;
+const BOX_TEXT: u32 = 0x1A80;
+const BOX_SIZE: u32 = 0x80;
+const WM_COMMAND: u32 = 0x0111;
 /// The file dialog's file type box, and the message a hook gets first.
 const CMB1: u32 = 0x0470;
 const WM_INITDIALOG: u32 = 0x0110;
@@ -163,6 +179,7 @@ const IMPORTS: &[(&str, &[&str])] = &[
             "UpdateWindow",
             "WindowFromPoint",
             "ChildWindowFromPointEx",
+            "RedrawWindow",
         ],
     ),
     ("GDI32.DLL", &["PatBlt", "GetPixel"]),
@@ -174,6 +191,19 @@ const IMPORTS: &[(&str, &[&str])] = &[
         "WINSPOOL.DRV",
         &["OpenPrinterA", "ClosePrinter", "DocumentPropertiesA"],
     ),
+    (
+        "USER32.DLL",
+        &[
+            "RegisterClassA",
+            "DefWindowProcA",
+            "SetKeyboardState",
+            "GetCaretPos",
+            "EnableWindow",
+            "GetKeyNameTextA",
+        ],
+    ),
+    ("USER32.DLL", &["GetDlgItemTextA"]),
+    ("GDI32.DLL", &["GetObjectA"]),
 ];
 
 /// The import slot of `name`.
@@ -211,6 +241,35 @@ enum Arg {
     /// gives the focus to the file type box (cmb1) of the dialog it is
     /// in, and returns 0 for every message.
     Hook,
+    /// The program's timer procedure that picks the drive shown in the
+    /// old-style file dialog's drive box again (CBN_SELCHANGE), keeps the
+    /// File name box's text at NAME, then presses OK.
+    Drive,
+    /// As `Drive`, with a double click on the folder list's first folder
+    /// (LBN_DBLCLK) in place of the drive, and the colours of the folder
+    /// selected then at HIGHLIGHT.
+    Folder,
+    /// As `Folder`, with the first folder only selected (LBN_SELCHANGE).
+    Select,
+    /// As `Folder`, with OK while the folder list has the focus in
+    /// place of the double click, as Enter there gives it.
+    Enter,
+    /// As `Enter`, with the folder selected as an arrow key selects it,
+    /// with LBN_SELCHANGE.
+    Arrow,
+    /// As `Drive`, with only the focus on the folder list (LBN_SETFOCUS).
+    Look,
+    /// The program's timer procedure that the first time puts the text at
+    /// TYPED in the active window's File name box and presses OK, then
+    /// keeps the text of the active window's item
+    /// 0xFFFF (a message box's) at BOX_TEXT, and presses Cancel in it
+    /// each time after: a file dialog that shows an error ends with
+    /// Cancel once the box is closed.
+    Once,
+    /// The program's window procedure that counts the WM_COMMAND messages
+    /// it gets and keeps the last one's wParam and lParam at RECORD, and
+    /// passes every message on to DefWindowProcA.
+    Recorder,
 }
 
 /// A call a program makes: the function's name and its arguments.
@@ -220,11 +279,129 @@ fn call(name: &'static str, args: &[Arg]) -> Call {
     Call(name, args.to_vec())
 }
 
+/// Where `Arg::Drive` and the picks after it keep the File name box's text,
+/// and the folder list's selection (LB_GETCURSEL).
+const NAME: u32 = 0x1980;
+const FOLDER_SELECTED: u32 = 0x19C0;
+/// Where `Arg::Folder` keeps three colours of the folder list's selected
+/// item: with the focus elsewhere, in the list, then elsewhere again.
+const HIGHLIGHT: u32 = 0x19C4;
+/// The File name box's id.
+const EDT1: u32 = 0x0480;
+
+/// A timer procedure at `at` that, with `select`, first selects the
+/// folder list's first item (as a double click on it does), with `arrow`
+/// sends the LBN_SELCHANGE of that too, with `focus` puts the focus on
+/// the folder list, then sends the active window the WM_COMMAND of
+/// `control` with `notify`, keeps the File name box's text at NAME, with
+/// `select` the colours of the selection at HIGHLIGHT too, then presses
+/// OK.
+fn timer_pick(
+    l: &Layout,
+    at: u32,
+    control: u32,
+    notify: u32,
+    select: Option<u32>,
+    focus: bool,
+    arrow: bool,
+) -> Vec<u8> {
+    let mut a = CodeAssembler::new(32).unwrap();
+    a.push(ebx).unwrap();
+    a.call(import(l, "GetActiveWindow")).unwrap();
+    a.mov(ebx, eax).unwrap();
+    if let Some(message) = select {
+        for value in [0, 0, message as i32, LST2 as i32] {
+            a.push(value).unwrap();
+        }
+        a.push(ebx).unwrap();
+        a.call(import(l, "SendDlgItemMessageA")).unwrap();
+    }
+    if arrow {
+        // WM_COMMAND of LBN_SELCHANGE from the folder list.
+        a.push(0).unwrap();
+        a.push((1 << 16 | LST2) as i32).unwrap();
+        a.push(WM_COMMAND as i32).unwrap();
+        a.push(ebx).unwrap();
+        a.call(import(l, "SendMessageA")).unwrap();
+    }
+    if focus {
+        a.push(LST2 as i32).unwrap();
+        a.push(ebx).unwrap();
+        a.call(import(l, "GetDlgItem")).unwrap();
+        a.push(eax).unwrap();
+        a.call(import(l, "SetFocus")).unwrap();
+    }
+    a.push(control as i32).unwrap();
+    a.push(ebx).unwrap();
+    a.call(import(l, "GetDlgItem")).unwrap();
+    a.push(eax).unwrap();
+    a.push((notify << 16 | control) as i32).unwrap();
+    a.push(WM_COMMAND as i32).unwrap();
+    a.push(ebx).unwrap();
+    a.call(import(l, "SendMessageA")).unwrap();
+    // WM_GETTEXT.
+    a.push(l.at(NAME) as i32).unwrap();
+    a.push(0x40).unwrap();
+    a.push(0x000D).unwrap();
+    a.push(EDT1 as i32).unwrap();
+    a.push(ebx).unwrap();
+    a.call(import(l, "SendDlgItemMessageA")).unwrap();
+    // LB_GETCURSEL.
+    for value in [0, 0, 0x0188, LST2 as i32] {
+        a.push(value).unwrap();
+    }
+    a.push(ebx).unwrap();
+    a.call(import(l, "SendDlgItemMessageA")).unwrap();
+    a.mov(dword_ptr(l.at(FOLDER_SELECTED)), eax).unwrap();
+    if select.is_some() {
+        // A pixel of the folder list's first item, which is selected,
+        // painted with the focus elsewhere, in the list, then elsewhere
+        // again (HIGHLIGHT).
+        a.push(esi).unwrap();
+        a.push(edi).unwrap();
+        a.push(LST2 as i32).unwrap();
+        a.push(ebx).unwrap();
+        a.call(import(l, "GetDlgItem")).unwrap();
+        a.mov(esi, eax).unwrap();
+        a.push(esi).unwrap();
+        a.call(import(l, "GetDC")).unwrap();
+        a.mov(edi, eax).unwrap();
+        for (i, focus) in [None, Some(LST2), Some(EDT1)].into_iter().enumerate() {
+            if let Some(control) = focus {
+                a.push(control as i32).unwrap();
+                a.push(ebx).unwrap();
+                a.call(import(l, "GetDlgItem")).unwrap();
+                a.push(eax).unwrap();
+                a.call(import(l, "SetFocus")).unwrap();
+            }
+            a.push(esi).unwrap();
+            a.call(import(l, "UpdateWindow")).unwrap();
+            a.push(8).unwrap();
+            a.push(80).unwrap();
+            a.push(edi).unwrap();
+            a.call(import(l, "GetPixel")).unwrap();
+            a.mov(dword_ptr(l.at(HIGHLIGHT + 4 * i as u32)), eax)
+                .unwrap();
+        }
+        a.pop(edi).unwrap();
+        a.pop(esi).unwrap();
+    }
+    a.push(0).unwrap();
+    a.push(1).unwrap();
+    a.push(WM_COMMAND as i32).unwrap();
+    a.push(ebx).unwrap();
+    a.call(import(l, "PostMessageA")).unwrap();
+    a.pop(ebx).unwrap();
+    a.ret_1(16).unwrap();
+    a.assemble(at as u64).unwrap()
+}
+
 /// A timer procedure at `at`, which keeps the first items of the file
 /// dialog's folder list (or of the Explorer-style dialog's file list) at
-/// FOLDERS, its Look in box at LOOK_IN and the selection of the control
-/// with the focus at SELECTION, then sends the active window the
-/// WM_COMMAND of the button `command`: 1 for OK, 2 for Cancel.
+/// FOLDERS, its Look in box at LOOK_IN, its file type box at FILE_TYPE
+/// and the selection of the control with the focus at SELECTION, then
+/// sends the active window the WM_COMMAND of the button `command`: 1 for
+/// OK, 2 for Cancel.
 fn timer(l: &Layout, at: u32, command: u32) -> Vec<u8> {
     let mut a = CodeAssembler::new(32).unwrap();
     a.call(import(l, "GetActiveWindow")).unwrap();
@@ -250,6 +427,18 @@ fn timer(l: &Layout, at: u32, command: u32) -> Vec<u8> {
     a.push(CMB2 as i32).unwrap();
     a.push(ebx).unwrap();
     a.call(import(l, "SendDlgItemMessageA")).unwrap();
+    a.push(l.at(FILE_TYPE) as i32).unwrap();
+    a.push(0).unwrap();
+    a.push(0).unwrap();
+    a.push(CB_GETCURSEL as i32).unwrap();
+    a.push(CMB1 as i32).unwrap();
+    a.push(ebx).unwrap();
+    a.call(import(l, "SendDlgItemMessageA")).unwrap();
+    a.push(eax).unwrap();
+    a.push(CB_GETLBTEXT as i32).unwrap();
+    a.push(CMB1 as i32).unwrap();
+    a.push(ebx).unwrap();
+    a.call(import(l, "SendDlgItemMessageA")).unwrap();
     a.call(import(l, "GetFocus")).unwrap();
     a.push(0).unwrap();
     a.push(0).unwrap();
@@ -264,6 +453,47 @@ fn timer(l: &Layout, at: u32, command: u32) -> Vec<u8> {
     a.push(0x111).unwrap();
     a.push(eax).unwrap();
     a.call(import(l, "PostMessageA")).unwrap();
+    a.ret_1(16).unwrap();
+    a.assemble(at as u64).unwrap()
+}
+
+/// The timer procedure of `Arg::Once`, at `at`.
+fn timer_once(l: &Layout, at: u32) -> Vec<u8> {
+    let mut a = CodeAssembler::new(32).unwrap();
+    let mut later = a.create_label();
+    let mut cancel = a.create_label();
+    let mut post = a.create_label();
+    a.push(ebx).unwrap();
+    a.call(import(l, "GetActiveWindow")).unwrap();
+    a.mov(ebx, eax).unwrap();
+    a.inc(dword_ptr(l.at(TICKS))).unwrap();
+    a.cmp(dword_ptr(l.at(TICKS)), 1).unwrap();
+    a.jne(later).unwrap();
+    a.push(l.at(TYPED) as i32).unwrap();
+    a.push(EDT1 as i32).unwrap();
+    a.push(ebx).unwrap();
+    a.call(import(l, "GetDlgItem")).unwrap();
+    a.push(eax).unwrap();
+    a.call(import(l, "SetWindowTextA")).unwrap();
+    a.mov(eax, 1u32).unwrap();
+    a.jmp(post).unwrap();
+    a.set_label(&mut later).unwrap();
+    a.cmp(dword_ptr(l.at(TICKS)), 2).unwrap();
+    a.jne(cancel).unwrap();
+    a.push(BOX_SIZE as i32).unwrap();
+    a.push(l.at(BOX_TEXT) as i32).unwrap();
+    a.push(0xFFFF).unwrap();
+    a.push(ebx).unwrap();
+    a.call(import(l, "GetDlgItemTextA")).unwrap();
+    a.set_label(&mut cancel).unwrap();
+    a.mov(eax, 2u32).unwrap();
+    a.set_label(&mut post).unwrap();
+    a.push(0).unwrap();
+    a.push(eax).unwrap();
+    a.push(WM_COMMAND as i32).unwrap();
+    a.push(ebx).unwrap();
+    a.call(import(l, "PostMessageA")).unwrap();
+    a.pop(ebx).unwrap();
     a.ret_1(16).unwrap();
     a.assemble(at as u64).unwrap()
 }
@@ -324,6 +554,36 @@ fn program_with(
     a.xor(eax, eax).unwrap();
     a.ret_1(16).unwrap();
     code.extend(a.assemble(hook as u64).unwrap());
+    let recorder = ok + code.len() as u32;
+    let mut a = CodeAssembler::new(32).unwrap();
+    let mut pass = a.create_label();
+    a.cmp(dword_ptr(esp + 8), WM_COMMAND).unwrap();
+    a.jne(pass).unwrap();
+    a.inc(dword_ptr(l.at(RECORD))).unwrap();
+    a.mov(eax, dword_ptr(esp + 12)).unwrap();
+    a.mov(dword_ptr(l.at(RECORD + 4)), eax).unwrap();
+    a.mov(eax, dword_ptr(esp + 16)).unwrap();
+    a.mov(dword_ptr(l.at(RECORD + 8)), eax).unwrap();
+    a.set_label(&mut pass).unwrap();
+    a.jmp(import(&l, "DefWindowProcA")).unwrap();
+    code.extend(a.assemble(recorder as u64).unwrap());
+    // CBN_SELCHANGE, LBN_DBLCLK, LBN_SELCHANGE, IDOK, IDOK after
+    // LBN_SELCHANGE, and LBN_SETFOCUS; LB_SETCURSEL selects the first
+    // folder, c:\.
+    let drive = ok + code.len() as u32;
+    code.extend(timer_pick(&l, drive, CMB2, 1, None, false, false));
+    let folder = ok + code.len() as u32;
+    code.extend(timer_pick(&l, folder, LST2, 2, Some(0x0186), false, false));
+    let select = ok + code.len() as u32;
+    code.extend(timer_pick(&l, select, LST2, 1, Some(0x0186), false, false));
+    let enter = ok + code.len() as u32;
+    code.extend(timer_pick(&l, enter, 1, 0, Some(0x0186), true, false));
+    let arrow = ok + code.len() as u32;
+    code.extend(timer_pick(&l, arrow, 1, 0, Some(0x0186), true, true));
+    let look = ok + code.len() as u32;
+    code.extend(timer_pick(&l, look, LST2, 4, None, false, false));
+    let once = ok + code.len() as u32;
+    code.extend(timer_once(&l, once));
     let main_rva = code_rva + code.len() as u32;
     let mut a = CodeAssembler::new(32).unwrap();
     for (i, Call(name, args)) in calls.iter().enumerate() {
@@ -334,7 +594,15 @@ fn program_with(
                 Arg::Res(r) => a.push(dword_ptr(l.at(RESULTS + 4 * r as u32))).unwrap(),
                 Arg::Press => a.push(ok as i32).unwrap(),
                 Arg::Hook => a.push(hook as i32).unwrap(),
+                Arg::Recorder => a.push(recorder as i32).unwrap(),
                 Arg::Cancel => a.push(cancel as i32).unwrap(),
+                Arg::Drive => a.push(drive as i32).unwrap(),
+                Arg::Folder => a.push(folder as i32).unwrap(),
+                Arg::Select => a.push(select as i32).unwrap(),
+                Arg::Enter => a.push(enter as i32).unwrap(),
+                Arg::Arrow => a.push(arrow as i32).unwrap(),
+                Arg::Look => a.push(look as i32).unwrap(),
+                Arg::Once => a.push(once as i32).unwrap(),
                 Arg::Mem(o) => a.push(dword_ptr(l.at(o))).unwrap(),
             }
         }
@@ -366,12 +634,18 @@ fn drive_c(test: &str) -> PathBuf {
 /// A machine with the built-in Windows on and `program` loaded from the
 /// shell as T.EXE.
 fn machine(test: &str, program: Vec<u8>) -> Box<Cpu> {
+    machine_on(test, program, rust_dos::config::WindowsVersion::default())
+}
+
+/// `machine`, with the built-in Windows of `version`.
+fn machine_on(test: &str, program: Vec<u8>, version: rust_dos::config::WindowsVersion) -> Box<Cpu> {
     let base = drive_c(test);
     let _ = fs::remove_dir_all(&base);
     fs::create_dir_all(&base).unwrap();
     fs::write(base.join("T.EXE"), program).unwrap();
     let mut cpu = Cpu::new(base);
     cpu.bus.win32.enabled = true;
+    cpu.bus.win32.version = version;
     cpu.host_console = Some(HostConsole::default());
     cpu.load_shell();
     assert!(cpu.load_executable("T.EXE", None));
@@ -512,6 +786,138 @@ fn child(class: u32, style: u32, w: u32, h: u32, parent: usize, id: u32) -> Call
             I(0),
         ],
     )
+}
+
+/// Windows 98 SE, fixtures/probe-window-instance. Both calls pass a
+/// null instance. A null result on the child leaves a static bitmap
+/// without the module it needs to find its resource.
+#[test]
+fn null_window_instance_selects_the_executable_for_parent_and_child() {
+    use Arg::*;
+    const GWL_HINSTANCE: u32 = -6i32 as u32;
+    let mut d = data();
+    strings(&mut d);
+    let calls = [
+        parent(),
+        child(S_STATIC, 0, 20, 10, 0, 100),
+        call("GetWindowLongA", &[Res(0), I(GWL_HINSTANCE)]),
+        call("GetWindowLongA", &[Res(1), I(GWL_HINSTANCE)]),
+    ];
+    let (cpu, at) = run("null_instance", &d, &calls);
+    let r = results(&cpu, at, calls.len());
+    assert_eq!(&r[2..], &[BASE, BASE]);
+}
+
+/// Windows 98 SE rejects an invalid menu before creating a top-level
+/// window, even one with a null instance. A child takes the same
+/// argument as an ID (fixtures/probe-window-instance).
+#[test]
+fn win98_rejects_an_invalid_menu_but_accepts_a_child_id() {
+    use Arg::*;
+    let mut d = data();
+    strings(&mut d);
+    let with_menu = |menu| {
+        let mut window = parent();
+        window.1[9] = menu;
+        window
+    };
+    let calls = [
+        parent(),
+        call("GetLastError", &[]),
+        with_menu(I(1)),
+        with_menu(Res(0)),
+        call("GetLastError", &[]),
+        child(S_STATIC, 0, 20, 10, 0, 1),
+    ];
+    let (exe, at) = program(&d, &calls);
+    let version = rust_dos::config::WindowsVersion::Win98Se;
+    let (cpu, at) = run_machine(machine_on("invalid_menu", exe, version), at);
+    let r = results(&cpu, at, calls.len());
+    assert_ne!(r[0], 0);
+    assert_eq!(&r[2..4], &[0, 0]);
+    assert_eq!(r[1], r[4], "last error");
+    assert_ne!(r[5], 0, "child with ID 1");
+}
+
+/// fixtures/probe-window-instance. Windows 98 SE accepts either
+/// spelling of the Message parent, keeps one real parent for the
+/// children, and leaves the last error alone for a bad handle.
+#[test]
+fn win98_resolves_the_message_parent_and_rejects_bad_handles() {
+    use Arg::*;
+    const WS_POPUP: u32 = 0x8000_0000;
+    let mut d = data();
+    strings(&mut d);
+    let make = |parent_handle, style, menu| {
+        let mut window = parent();
+        window.1[3] = I(style);
+        window.1[8] = I(parent_handle);
+        window.1[9] = I(menu);
+        window
+    };
+    let calls = [
+        call("GetLastError", &[]),
+        make(0xdead_beef, WS_CHILD, 1),
+        make(0xdead_beef, WS_POPUP, 0),
+        make(0xffff_fffd, WS_POPUP, 1),
+        call("GetLastError", &[]),
+        make(0xffff_fffd, WS_CHILD, 1),
+        call("GetParent", &[Res(5)]),
+        make(0xfffd, WS_CHILD, 1),
+        call("GetParent", &[Res(7)]),
+        make(0xffff_fffd, WS_POPUP, 0),
+        call("GetParent", &[Res(9)]),
+    ];
+    let (exe, at) = program(&d, &calls);
+    let version = rust_dos::config::WindowsVersion::Win98Se;
+    let (cpu, at) = run_machine(machine_on("message_parent", exe, version), at);
+    let r = results(&cpu, at, calls.len());
+    assert_eq!(&r[1..4], &[0, 0, 0]);
+    assert_eq!(r[0], r[4], "last error");
+    assert_ne!(r[6], 0);
+    assert_eq!(r[6], r[8]);
+    assert_ne!(r[9], 0);
+    assert_eq!(r[10], 0);
+}
+
+/// The "foreign" cases of fixtures/probe-window-instance. The class
+/// belongs to GDI32 alone. A null instance must not find it even by
+/// atom, and a failed lookup must leave the last error alone.
+#[test]
+fn win98_rejects_a_local_window_class_from_another_module() {
+    use Arg::*;
+    let mut d = data();
+    const WC: u32 = FREE;
+    put(&mut d, S_STATIC, b"OtherOnly\0");
+    put(&mut d, S_EDIT, b"GDI32.DLL\0");
+    let make = |name, instance| {
+        let mut window = parent();
+        window.1[1] = name;
+        window.1[10] = instance;
+        window
+    };
+    let calls = [
+        call("GetModuleHandleA", &[At(S_EDIT)]),
+        call("InterlockedExchange", &[At(WC + 4), Recorder]),
+        call("InterlockedExchange", &[At(WC + 16), Res(0)]),
+        call("RegisterClassA", &[At(WC)]),
+        call("GetLastError", &[]),
+        make(At(S_STATIC), I(0)),
+        make(Res(3), I(0)),
+        make(At(S_STATIC), I(BASE)),
+        call("GetLastError", &[]),
+        make(At(S_STATIC), Res(0)),
+    ];
+    put32(&mut d, WC + 36, data_address(&calls) + S_STATIC);
+    let (exe, at) = program(&d, &calls);
+    let version = rust_dos::config::WindowsVersion::Win98Se;
+    let (cpu, at) = run_machine(machine_on("other_local", exe, version), at);
+    let r = results(&cpu, at, calls.len());
+    assert_ne!(r[0], 0, "GDI32 module");
+    assert_ne!(r[3], 0, "class registered");
+    assert_eq!(&r[5..8], &[0, 0, 0]);
+    assert_eq!(r[8], r[4], "last error");
+    assert_ne!(r[9], 0, "explicit GDI32 instance");
 }
 
 fn send(hwnd: usize, msg: u32, wp: Arg, lp: Arg) -> Call {
@@ -709,8 +1115,8 @@ fn a_program_without_comctl32_makes_a_progress_bar() {
     const PBM_SETPOS: u32 = 0x0402;
     const PBM_GETPOS: u32 = 0x0408;
     const S_COMCTL32: u32 = 0x260;
-    // The timer procedure's functions, and those the calls make: no
-    // COMCTL32, as in a setup program that uses SHELL32.
+    // The timer and window procedures' functions, and those the calls
+    // make: no COMCTL32, as in a setup program that uses SHELL32.
     const USER_ONLY: &[(&str, &[&str])] = &[
         (
             "USER32.DLL",
@@ -724,8 +1130,14 @@ fn a_program_without_comctl32_makes_a_progress_bar() {
                 "GetParent",
                 "GetDlgItem",
                 "SetFocus",
+                "DefWindowProcA",
+                "GetDC",
+                "UpdateWindow",
+                "SetWindowTextA",
+                "GetDlgItemTextA",
             ],
         ),
+        ("GDI32.DLL", &["GetPixel"]),
         ("KERNEL32.DLL", &["GetModuleHandleA"]),
     ];
     let mut d = data();
@@ -1336,6 +1748,604 @@ fn the_old_style_open_dialog_gives_the_file_chosen() {
     assert_eq!(ok, 1);
     assert_eq!(path.to_ascii_uppercase(), r"C:\T.EXE");
 }
+const OFN_OVERWRITEPROMPT: u32 = 0x0002;
+const OFN_EXTENSIONDIFFERENT: u32 = 0x0400;
+const OFN_PATHMUSTEXIST: u32 = 0x0800;
+const OFN_FILEMUSTEXIST: u32 = 0x1000;
+
+/// A file dialog of fixtures/probe-file-dialog-defext's cases: Save or
+/// Open, its flags besides OFN_HIDEREADONLY and OFN_NOCHANGEDIR,
+/// lpstrDefExt (None for NULL) and nFilterIndex, of the filters "*.wld",
+/// "*.txt" and "*.*".
+struct Dialog {
+    save: bool,
+    flags: u32,
+    def_ext: Option<&'static str>,
+    filter: u32,
+}
+
+/// What a dialog gave: what it returned, lpstrFile up to its two 0
+/// bytes with each 0 between as '|', nFileOffset, nFileExtension,
+/// OFN_EXTENSIONDIFFERENT, and the first line of the message box it
+/// showed, if it showed one.
+#[derive(Debug, PartialEq)]
+struct Typed {
+    ok: u32,
+    file: String,
+    offset: u32,
+    ext: u32,
+    ext_different: bool,
+    message: String,
+}
+
+fn typed(ok: u32, file: &str, offset: u32, ext: u32, ext_different: bool) -> Typed {
+    let message = String::new();
+    let file = file.to_string();
+    Typed {
+        ok,
+        file,
+        offset,
+        ext,
+        ext_different,
+        message,
+    }
+}
+
+/// The dialog ended with Cancel after a message box whose first line is
+/// `line`; lpstrFile then holds `file`, nFileOffset `offset`.
+fn refused(line: &str, file: &str, offset: u32) -> Typed {
+    Typed {
+        message: line.to_string(),
+        ..typed(0, file, offset, 0, false)
+    }
+}
+
+/// Run `dialog` in C:\D, which holds savegame.wld, other.wld, both,
+/// both.wld, bare and notes.txt, with `name` typed in the File name box
+/// and OK pressed, then Cancel while a message box or the dialog is
+/// still there (`Arg::Once`), as the probe does.
+fn type_name(
+    test: &str,
+    dialog: &Dialog,
+    name: &str,
+    version: rust_dos::config::WindowsVersion,
+) -> Typed {
+    use Arg::*;
+    let ofn = FREE;
+    let file = FREE + 0x100;
+    let filter = FREE + 0x220;
+    let def_ext = FREE + 0x280;
+    let dir = FREE + 0x290;
+    let mut d = data();
+    put32(&mut d, ofn, 76);
+    assert!(name.len() < TYPED_SIZE);
+    put(&mut d, TYPED, name.as_bytes());
+    put32(&mut d, ofn + 24, dialog.filter);
+    put32(&mut d, ofn + 32, 260);
+    put32(&mut d, ofn + 52, dialog.flags | 0x0C);
+    put(&mut d, filter, b"Worlds\0*.wld\0Text\0*.txt\0All\0*.*\0\0");
+    put(&mut d, dir, b"C:\\D\0");
+    if let Some(ext) = dialog.def_ext {
+        put(&mut d, def_ext, ext.as_bytes());
+    }
+    let api = if dialog.save {
+        "GetSaveFileNameA"
+    } else {
+        "GetOpenFileNameA"
+    };
+    let calls = [
+        // lpfnHook, which only the code knows.
+        call("InterlockedExchange", &[At(ofn + 68), Hook]),
+        call("SetTimer", &[I(0), I(0), I(100), Once]),
+        call(api, &[At(ofn)]),
+        call("CommDlgExtendedError", &[]),
+    ];
+    // The pointers: the data is where it is in every program.
+    let (_, at) = program(&d, &calls);
+    put32(&mut d, ofn + 12, at + filter);
+    put32(&mut d, ofn + 28, at + file);
+    put32(&mut d, ofn + 44, at + dir);
+    if dialog.def_ext.is_some() {
+        put32(&mut d, ofn + 60, at + def_ext);
+    }
+    let (exe, at) = program(&d, &calls);
+    let cpu = machine_on(test, exe, version);
+    let folder = drive_c(test).join("D");
+    fs::create_dir_all(&folder).unwrap();
+    for f in [
+        "savegame.wld",
+        "other.wld",
+        "both",
+        "both.wld",
+        "bare",
+        "notes.txt",
+    ] {
+        fs::write(folder.join(f), b"x").unwrap();
+    }
+    let (cpu, at) = run_machine(cpu, at);
+    let r = results(&cpu, at, calls.len());
+    assert_eq!(r[3], 0, "{test}: CommDlgExtendedError");
+    let mut bytes = Vec::new();
+    for i in 0..260 {
+        let b = cpu.bus.read_8(physical(&cpu, at + file + i));
+        let next = cpu.bus.read_8(physical(&cpu, at + file + i + 1));
+        if b == 0 && (i == 0 || next == 0) {
+            break;
+        }
+        bytes.push(if b == 0 { b'|' } else { b });
+    }
+    let words = peek(&cpu, at + ofn + 56);
+    let message = peek_str(&cpu, at + BOX_TEXT);
+    Typed {
+        ok: r[2],
+        file: String::from_utf8_lossy(&bytes).into_owned(),
+        offset: words & 0xFFFF,
+        ext: words >> 16,
+        ext_different: peek(&cpu, at + ofn + 52) & OFN_EXTENSIONDIFFERENT != 0,
+        message: message.lines().next().unwrap_or("").to_string(),
+    }
+}
+
+/// Run each case: a name, the dialog, what was typed and what Windows
+/// 98 SE gave (fixtures/probe-file-dialog-defext's results).
+fn check_typed(cases: &[(&str, Dialog, &str, Typed)]) {
+    check_typed_on(cases, &[rust_dos::config::WindowsVersion::Win98Se]);
+}
+
+/// The same on each of `versions`, which gave the same, each with the
+/// extensions its registry has.
+fn check_typed_on(
+    cases: &[(&str, Dialog, &str, Typed)],
+    versions: &[rust_dos::config::WindowsVersion],
+) {
+    for (test, dialog, name, want) in cases {
+        for &version in versions {
+            let test = format!("{test}_{}", version.name());
+            assert_eq!(&type_name(&test, dialog, name, version), want, "{test}");
+        }
+    }
+}
+
+fn explorer(save: bool, flags: u32, def_ext: Option<&'static str>, filter: u32) -> Dialog {
+    let flags = flags | OFN_EXPLORER;
+    Dialog {
+        save,
+        flags,
+        def_ext,
+        filter,
+    }
+}
+
+fn old(save: bool, flags: u32, def_ext: Option<&'static str>, filter: u32) -> Dialog {
+    let flags = flags | OFN_ENABLEHOOK;
+    Dialog {
+        save,
+        flags,
+        def_ext,
+        filter,
+    }
+}
+
+const MUST: u32 = OFN_FILEMUSTEXIST;
+const WLD: Option<&str> = Some("wld");
+const EMPTY: Option<&str> = Some("");
+
+/// Yoda Stories' Load World (#3951): its Open dialog asks for "wld"
+/// with OFN_FILEMUSTEXIST, and `savegame` typed opens savegame.wld. The
+/// Explorer-style Open dialog adds the extension before it checks that
+/// the file is there, takes the file type's over lpstrDefExt, and keeps
+/// a name without one when only that is there.
+#[test]
+fn the_explorer_style_open_dialog_adds_the_extension_before_its_check() {
+    // Yoda Stories' flags, with its hook.
+    let yoda = OFN_ENABLEHOOK | OFN_PATHMUSTEXIST | OFN_OVERWRITEPROMPT | MUST;
+    let found = |name: &str, ext| typed(1, &format!(r"C:\D\{name}"), 5, ext, false);
+    check_typed(&[
+        (
+            "defext_yoda",
+            explorer(false, yoda, WLD, 1),
+            "savegame",
+            found("savegame.wld", 14),
+        ),
+        (
+            "defext_both",
+            explorer(false, MUST, WLD, 1),
+            "both",
+            found("both.wld", 10),
+        ),
+        (
+            "defext_bare",
+            explorer(false, MUST, WLD, 1),
+            "bare",
+            found("bare", 0),
+        ),
+        (
+            "defext_missing",
+            explorer(false, MUST, WLD, 1),
+            "missing",
+            refused("missing.wld", "", 0),
+        ),
+        (
+            "defext_new",
+            explorer(false, 0, WLD, 1),
+            "missing",
+            found("missing.wld", 13),
+        ),
+        (
+            "defext_type",
+            explorer(false, MUST, WLD, 2),
+            "notes",
+            typed(1, r"C:\D\notes.txt", 5, 11, true),
+        ),
+        (
+            "defext_type_missing",
+            explorer(false, MUST, WLD, 2),
+            "savegame",
+            refused("savegame.txt", "", 0),
+        ),
+        (
+            "defext_all",
+            explorer(false, 0, WLD, 3),
+            "missing",
+            found("missing.wld", 13),
+        ),
+    ]);
+}
+
+/// With lpstrDefExt NULL the Explorer-style dialogs add no extension; an
+/// empty one takes the file type's.
+#[test]
+fn the_explorer_style_dialogs_add_none_for_a_null_default_extension() {
+    let file = |name: &str, ext, other| typed(1, &format!(r"C:\D\{name}"), 5, ext, other);
+    check_typed(&[
+        (
+            "defext_null_must",
+            explorer(false, MUST, None, 1),
+            "savegame",
+            refused("savegame", "", 0),
+        ),
+        (
+            "defext_null",
+            explorer(false, 0, None, 1),
+            "savegame",
+            file("savegame", 0, false),
+        ),
+        (
+            "defext_null_save",
+            explorer(true, 0, None, 1),
+            "newsave",
+            file("newsave", 0, false),
+        ),
+        (
+            "defext_empty",
+            explorer(false, MUST, EMPTY, 1),
+            "savegame",
+            file("savegame.wld", 14, true),
+        ),
+        (
+            "defext_empty_all",
+            explorer(false, 0, EMPTY, 3),
+            "missing",
+            file("missing", 0, false),
+        ),
+        (
+            "defext_empty_save",
+            explorer(true, 0, EMPTY, 1),
+            "newsave",
+            file("newsave.wld", 13, true),
+        ),
+    ]);
+}
+
+/// The Explorer-style Save dialog adds the extension whether or not the
+/// file is there.
+#[test]
+fn the_explorer_style_save_dialog_adds_the_extension() {
+    let file = |name: &str, ext, other| typed(1, &format!(r"C:\D\{name}"), 5, ext, other);
+    check_typed(&[
+        (
+            "defext_save",
+            explorer(true, 0, WLD, 1),
+            "newsave",
+            file("newsave.wld", 13, false),
+        ),
+        (
+            "defext_save_bare",
+            explorer(true, 0, WLD, 1),
+            "bare",
+            file("bare.wld", 10, false),
+        ),
+        (
+            "defext_save_type",
+            explorer(true, 0, WLD, 2),
+            "newsave",
+            file("newsave.txt", 13, true),
+        ),
+    ]);
+}
+
+/// Each of several names takes the extension, and the message names a
+/// missing one as typed. The folder and nFileOffset are written first.
+#[test]
+fn the_explorer_style_dialog_adds_the_extension_to_several_names() {
+    let multi = OFN_ALLOWMULTISELECT;
+    let list = |files: &str| typed(1, &format!(r"C:\D|{files}"), 5, 0, false);
+    check_typed(&[
+        (
+            "defext_multi",
+            explorer(false, multi | MUST, WLD, 1),
+            r#""savegame" "other""#,
+            list("savegame.wld|other.wld"),
+        ),
+        (
+            "defext_multi_bare",
+            explorer(false, multi | MUST, WLD, 1),
+            r#""both" "bare""#,
+            list("both.wld|bare"),
+        ),
+        (
+            "defext_multi_new",
+            explorer(false, multi, WLD, 1),
+            r#""savegame" "missing""#,
+            list("savegame.wld|missing.wld"),
+        ),
+        (
+            "defext_multi_type",
+            explorer(false, multi, WLD, 2),
+            r#""notes" "x""#,
+            list("notes.txt|x.txt"),
+        ),
+        (
+            "defext_multi_null",
+            explorer(false, multi | MUST, None, 1),
+            r#""savegame" "other""#,
+            refused("savegame", r"C:\D", 5),
+        ),
+        (
+            "defext_multi_missing",
+            explorer(false, multi | MUST, WLD, 1),
+            r#""missing" "other""#,
+            refused("missing", r"C:\D", 5),
+        ),
+    ]);
+}
+
+/// A typed extension stays where it is lpstrDefExt or the registry has
+/// a type for it, on Windows 95 OSR2.5 and Windows 98 SE alike, each
+/// with its own registered extensions (fixtures/probe-file-dialog-defext,
+/// cases N5, N61, N65, N70 and N74 to N77, the same on both).
+#[test]
+fn the_explorer_dialogs_keep_a_registered_extension_on_95_and_98_se() {
+    use rust_dos::config::WindowsVersion::{Win95, Win98Se};
+    let file = |name: &str, ext, other| typed(1, &format!(r"C:\D\{name}"), 5, ext, other);
+    check_typed_on(
+        &[
+            (
+                "registered_unregistered",
+                explorer(false, 0, WLD, 1),
+                "new.game",
+                file("new.game.wld", 14, false),
+            ),
+            (
+                "registered_txt",
+                explorer(false, 0, WLD, 1),
+                "new.txt",
+                file("new.txt", 9, true),
+            ),
+            (
+                "registered_typed_default",
+                explorer(false, 0, WLD, 2),
+                "new.wld",
+                file("new.wld", 9, false),
+            ),
+            (
+                "registered_old_unregistered",
+                old(false, 0, WLD, 1),
+                "new.game",
+                file("new.game", 9, true),
+            ),
+            (
+                "registered_bmp",
+                explorer(false, 0, Some("txt"), 3),
+                "picture.bmp",
+                file("picture.bmp", 13, true),
+            ),
+            (
+                "registered_ini",
+                explorer(false, 0, Some("txt"), 3),
+                "config.ini",
+                file("config.ini", 12, true),
+            ),
+            (
+                "registered_wav_save",
+                explorer(true, 0, Some("txt"), 3),
+                "sound.wav",
+                file("sound.wav", 11, true),
+            ),
+        ],
+        &[Win95, Win98Se],
+    );
+}
+
+/// A typed extension, quotes and OFN_NOVALIDATE, as Windows 98 SE
+/// treats them (fixtures/probe-file-dialog-defext, cases N).
+#[test]
+fn the_file_dialogs_follow_a_typed_extension_quotes_and_no_validation() {
+    const NOVALIDATE: u32 = 0x0100;
+    let multi = OFN_ALLOWMULTISELECT;
+    let file = |name: &str, ext, other| typed(1, &format!(r"C:\D\{name}"), 5, ext, other);
+    check_typed(&[
+        // An extension without a type in the registry takes lpstrDefExt.
+        (
+            "defext_unregistered",
+            explorer(false, 0, WLD, 1),
+            "new.game",
+            file("new.game.wld", 14, false),
+        ),
+        (
+            "defext_registered",
+            explorer(false, 0, WLD, 1),
+            "new.txt",
+            file("new.txt", 9, true),
+        ),
+        (
+            "defext_typed_default",
+            explorer(false, 0, WLD, 2),
+            "new.wld",
+            file("new.wld", 9, false),
+        ),
+        (
+            "defext_registered_missing",
+            explorer(false, MUST, WLD, 1),
+            "missing.txt",
+            refused(r"C:\D\missing.txt", "", 0),
+        ),
+        (
+            "defext_old_unregistered",
+            old(false, 0, WLD, 1),
+            "new.game",
+            file("new.game", 9, true),
+        ),
+        // OFN_NOVALIDATE: no extension; the old-style dialog gives the
+        // text as typed.
+        (
+            "defext_novalidate",
+            explorer(false, NOVALIDATE, WLD, 1),
+            "missing",
+            file("missing", 0, false),
+        ),
+        (
+            "defext_old_novalidate",
+            old(false, NOVALIDATE, WLD, 1),
+            "bare",
+            typed(1, "bare", 0, 4, false),
+        ),
+        // Quotes: one name with no extension, a list in a dialog that
+        // takes several, an invalid name in the old-style dialog.
+        (
+            "defext_quoted",
+            explorer(true, 0, WLD, 1),
+            r#""newsave""#,
+            file("newsave", 0, false),
+        ),
+        (
+            "defext_quoted_list",
+            explorer(false, multi | MUST, WLD, 1),
+            r#""savegame""#,
+            typed(1, r"C:\D|savegame.wld", 5, 0, false),
+        ),
+        (
+            "defext_old_quoted",
+            old(false, MUST, WLD, 1),
+            r#""savegame""#,
+            refused(r#""savegame""#, "", 0),
+        ),
+        // Several names: each one checked is written.
+        (
+            "defext_multi_second_missing",
+            explorer(false, multi | MUST, WLD, 1),
+            r#""other" "missing""#,
+            refused("missing", r"C:\D|other.wld", 5),
+        ),
+        // Quoted names where several may be chosen: the extension under
+        // OFN_NOVALIDATE too, the folder's check, OFN_CREATEPROMPT as
+        // OFN_FILEMUSTEXIST.
+        (
+            "defext_multi_novalidate",
+            explorer(false, multi | NOVALIDATE, WLD, 1),
+            r#""missing" "other""#,
+            typed(1, r"C:\D|missing.wld|other.wld", 5, 0, false),
+        ),
+        (
+            "defext_multi_no_folder",
+            explorer(false, multi | OFN_PATHMUSTEXIST, WLD, 1),
+            r#""nofolder\missing""#,
+            refused(r"nofolder\missing", r"C:\D", 5),
+        ),
+        (
+            "defext_multi_create_prompt",
+            explorer(false, multi | 0x2000, WLD, 1),
+            r#""missing""#,
+            refused("missing", r"C:\D", 5),
+        ),
+    ]);
+}
+
+/// The old-style dialog adds only lpstrDefExt, before its check, keeps a
+/// name without an extension when only that is there, in Save too, and
+/// gives such a name an nFileExtension at its end.
+#[test]
+fn the_old_style_dialog_adds_the_default_extension_before_its_check() {
+    let file = |name: &str, ext, other| typed(1, &format!(r"C:\D\{name}"), 5, ext, other);
+    check_typed(&[
+        (
+            "old_defext",
+            old(false, MUST, WLD, 1),
+            "savegame",
+            file("savegame.wld", 14, false),
+        ),
+        (
+            "old_defext_bare",
+            old(false, MUST, WLD, 1),
+            "bare",
+            file("bare", 9, true),
+        ),
+        (
+            "old_defext_new",
+            old(false, 0, WLD, 1),
+            "missing",
+            file("missing.wld", 13, false),
+        ),
+        (
+            "old_defext_missing",
+            old(false, MUST, WLD, 1),
+            "missing",
+            refused("missing.wld", "", 0),
+        ),
+        (
+            "old_defext_type",
+            old(false, MUST, WLD, 2),
+            "notes",
+            refused("notes.wld", "", 0),
+        ),
+        (
+            "old_defext_null",
+            old(false, MUST, None, 1),
+            "savegame",
+            refused("savegame", "", 0),
+        ),
+        (
+            "old_defext_null_new",
+            old(false, 0, None, 1),
+            "savegame",
+            file("savegame", 13, false),
+        ),
+        (
+            "old_defext_empty",
+            old(false, MUST, EMPTY, 1),
+            "savegame",
+            refused("savegame", "", 0),
+        ),
+        (
+            "old_defext_save",
+            old(true, 0, WLD, 1),
+            "newsave",
+            file("newsave.wld", 13, false),
+        ),
+        (
+            "old_defext_save_bare",
+            old(true, 0, WLD, 1),
+            "bare",
+            file("bare", 9, true),
+        ),
+        (
+            "old_defext_save_empty",
+            old(true, 0, EMPTY, 1),
+            "newsave",
+            file("newsave", 12, false),
+        ),
+    ]);
+}
 
 /// The old-style dialog's folder list shows the folders from the drive's
 /// root down to the current one, then the current one's folders, in that
@@ -1370,6 +2380,139 @@ fn the_old_style_folder_list_keeps_the_path_in_order() {
         .map(|i| peek_str(&cpu, at + FOLDERS + FOLDER_SIZE * i))
         .collect();
     assert_eq!(folders, ["c:\\", "1997", "moto", "data"]);
+}
+
+/// The old-style dialog's file type box counts nFilterIndex as
+/// Microsoft's OPENFILENAME reference does: lpstrFilter's pairs from 1,
+/// and 0 for lpstrCustomFilter, which is the box's first entry. Iron
+/// Helix gives only a custom filter, with nFilterIndex 0, and its Save
+/// and Load dialogs showed an empty box (#3790). Index 0 without a custom
+/// filter is the first pair, and the program gets 1 back.
+#[test]
+fn the_old_style_type_box_takes_the_custom_filter_as_index_0() {
+    use Arg::*;
+    for (test, index, custom, shown, back) in [
+        ("type_custom_0", 0, true, "Helix Files", 0),
+        ("type_custom_1", 1, true, "Text (*.txt)", 1),
+        ("type_custom_2", 2, true, "City (*.zz)", 2),
+        ("type_plain_0", 0, false, "Text (*.txt)", 1),
+        ("type_plain_2", 2, false, "City (*.zz)", 2),
+    ] {
+        let ofn = FREE;
+        let file = FREE + 0x100;
+        let filter = FREE + 0x200;
+        let custom_filter = FREE + 0x280;
+        let mut d = data();
+        put32(&mut d, ofn, 76);
+        put(&mut d, file, b"T.EXE\0");
+        put(&mut d, filter, b"Text (*.txt)\0*.txt\0City (*.zz)\0*.zz\0\0");
+        put(&mut d, custom_filter, b"Helix Files\0*.hlx\0");
+        put32(&mut d, ofn + 20, 40);
+        put32(&mut d, ofn + 24, index);
+        put32(&mut d, ofn + 32, 260);
+        put32(&mut d, ofn + 52, OFN_ALLOWMULTISELECT);
+        let calls = [
+            call("SetTimer", &[I(0), I(0), I(100), Cancel]),
+            call("GetOpenFileNameA", &[At(ofn)]),
+        ];
+        // lpstrFilter, lpstrCustomFilter and lpstrFile: the data is where
+        // it is in every program.
+        let (_, at) = program(&d, &calls);
+        put32(&mut d, ofn + 12, at + filter);
+        if custom {
+            put32(&mut d, ofn + 16, at + custom_filter);
+        }
+        put32(&mut d, ofn + 28, at + file);
+        let (cpu, at) = run(test, &d, &calls);
+        assert_eq!(peek_str(&cpu, at + FILE_TYPE), shown, "{test}");
+        assert_eq!(peek(&cpu, at + ofn + 24), back, "{test}: nFilterIndex");
+    }
+}
+
+/// In the old-style dialog, a file name with a path keeps only its name, as
+/// it is, when another drive is picked or a folder selected, so that OK
+/// saves it in the folder shown, which is the folder list's selection. A
+/// double click on a folder opens it and keeps the name as it is; OK while
+/// the folder list has the focus, as Enter there gives it, opens the folder
+/// selected only after an arrow key selected it (LBN_SELCHANGE), and is OK
+/// otherwise. The folder shown is highlighted only while the list has the
+/// focus. Measured on Windows 98 (fixtures/probe-old-file-dialog). The
+/// Vampire's Coffin saved on its CD again after a change of drive, the path
+/// kept (#3782).
+#[test]
+fn the_old_style_dialog_keeps_only_the_name_when_the_folder_changes() {
+    use Arg::*;
+    // The dialog opens in C:\SUB (c:\ and sub in the list); the folder
+    // list's first folder is c:\. Picking drive C: shows its root, as
+    // Windows 98 does for a Win32 program. Only selecting a folder leaves
+    // the name but shows C:\SUB still; the focus alone changes nothing.
+    for (test, pick, name, selected, saved) in [
+        ("pick_drive", Drive, "Save1.VC", 0, r"C:\SAVE1.VC"),
+        (
+            "pick_folder",
+            Folder,
+            r"C:\OTHER\Save1.VC",
+            0,
+            r"C:\OTHER\SAVE1.VC",
+        ),
+        ("select_folder", Select, "Save1.VC", 0, r"C:\SUB\SAVE1.VC"),
+        ("enter_folder", Enter, "Save1.VC", 0, r"C:\SUB\SAVE1.VC"),
+        ("arrow_enter", Arrow, "Save1.VC", 0, r"C:\SAVE1.VC"),
+        ("look", Look, r"C:\OTHER\Save1.VC", 1, r"C:\OTHER\SAVE1.VC"),
+    ] {
+        let ofn = FREE;
+        let file = FREE + 0x100;
+        let dir = FREE + 0x200;
+        let mut d = data();
+        put32(&mut d, ofn, 76);
+        // Enter with no folder selected before it is OK: with the name
+        // alone, it saves in the folder shown.
+        let offered: &[u8] = if matches!(pick, Enter) {
+            b"Save1.VC\0"
+        } else {
+            b"C:\\OTHER\\Save1.VC\0"
+        };
+        put(&mut d, file, offered);
+        put(&mut d, dir, b"C:\\SUB\0");
+        put32(&mut d, ofn + 32, 260);
+        put32(&mut d, ofn + 52, OFN_ALLOWMULTISELECT);
+        let calls = [
+            call("SetTimer", &[I(0), I(0), I(100), pick]),
+            call("GetSaveFileNameA", &[At(ofn)]),
+        ];
+        // lpstrFile and lpstrInitialDir: the data is where it is in
+        // every program.
+        let (_, at) = program(&d, &calls);
+        put32(&mut d, ofn + 28, at + file);
+        put32(&mut d, ofn + 44, at + dir);
+        let (exe, at) = program(&d, &calls);
+        let cpu = machine(test, exe);
+        fs::create_dir_all(drive_c(test).join("SUB")).unwrap();
+        fs::create_dir_all(drive_c(test).join("OTHER")).unwrap();
+        let (cpu, at) = run_machine(cpu, at);
+        let r = results(&cpu, at, calls.len());
+        assert_eq!(r[1], 1, "{test}: saved");
+        assert_eq!(peek_str(&cpu, at + NAME), name, "{test}: the File name box");
+        assert_eq!(
+            peek(&cpu, at + FOLDER_SELECTED),
+            selected,
+            "{test}: the folder shown"
+        );
+        if test == "pick_folder" {
+            // The selection is highlighted only while the list has the
+            // focus: white, the highlight's navy, white again.
+            let colours: Vec<u32> = (0..3).map(|i| peek(&cpu, at + HIGHLIGHT + 4 * i)).collect();
+            assert_eq!(
+                colours,
+                [0xFF_FFFF, 0x80_0000, 0xFF_FFFF],
+                "{test}: the highlight"
+            );
+        }
+        let path = peek_str(&cpu, at + file);
+        assert_eq!(path.to_ascii_uppercase(), saved, "{test}: {path}");
+        // The name as it was typed: a Win32 program's isn't upper-cased.
+        assert!(path.ends_with("Save1.VC"), "{test}: {path}");
+    }
 }
 
 /// The Explorer-style dialog's Look in box shows a folder by its long
@@ -2505,6 +3648,65 @@ fn dialog_template(ex_form: bool, style: u32, ex: u32, at: [i16; 2], size: [i16;
     t
 }
 
+/// GetObjectA of WM_GETFONT on Windows 98 SE, as measured in
+/// fixtures/probe-dialog-units. The requested weight survives only
+/// in the 3.10 program. Eight-point MS Sans Serif also loses italic
+/// in the 4.0 program, while Arial keeps the requested character set.
+#[test]
+fn extended_dialog_fonts_follow_the_program_version_and_face() {
+    use Arg::*;
+    const FONT: u32 = FREE + 0x80;
+    let calls = [
+        call("GetModuleHandleA", &[I(0)]),
+        call(
+            "CreateDialogIndirectParamA",
+            &[Res(0), At(FREE), I(0), I(0), I(0)],
+        ),
+        send(1, 0x31, I(0), I(0)),
+        call("GetObjectA", &[Res(2), I(60), At(FONT)]),
+        call("GetStockObject", &[I(17)]), // DEFAULT_GUI_FONT
+        call("GetStockObject", &[I(13)]), // SYSTEM_FONT
+    ];
+    for face in ["MS Sans Serif", "Arial", "MS Serif", "Arial Cyr"] {
+        let extended = face != "Arial Cyr";
+        let mut t = dialog_template(extended, 0x8000_0000, 0, [10, 10], [227, 174]);
+        t.truncate(if extended { 34 } else { 26 }); // through the point size
+        if extended {
+            t.extend(700u16.to_le_bytes());
+            t.extend([1, 204]); // italic, Cyrillic
+        }
+        for c in face.encode_utf16().chain([0]) {
+            t.extend(c.to_le_bytes());
+        }
+        let mut d = data();
+        put(&mut d, FREE, &t);
+        let (mut exe, at) = program(&d, &calls);
+        let pe = u32::from_le_bytes(exe[0x3C..0x40].try_into().unwrap()) as usize;
+        for (major, minor, weight) in [(3u8, 10, 700), (4, 0, 400)] {
+            exe[pe + 72..pe + 76].copy_from_slice(&[major, 0, minor, 0]);
+            let (cpu, base) = run_program("dialog_fonts", (exe.clone(), at));
+            let addr = base + FONT;
+            let r = results(&cpu, base, calls.len());
+            assert_eq!(r[3], 60);
+            assert_eq!(r[2] == r[4], face == "MS Sans Serif" && major == 4);
+            let system = matches!(face, "MS Serif" | "Arial Cyr");
+            assert_eq!(r[2] == r[5], system);
+            if system {
+                assert_eq!(peek(&cpu, addr + 24), 0x2202_0201);
+                continue;
+            }
+            assert_eq!(peek(&cpu, addr + 16), weight, "{face} {major}");
+            let flags = if face == "Arial" {
+                0xCC00_0001
+            } else {
+                u32::from(major == 3)
+            };
+            assert_eq!(peek(&cpu, addr + 20), flags, "{face} {major}");
+            assert_eq!(peek(&cpu, addr + 24), 0);
+        }
+    }
+}
+
 #[test]
 fn a_dialogs_window_starts_where_its_template_says() {
     use Arg::*;
@@ -2752,6 +3954,62 @@ fn an_etched_frame_leaves_its_inside_as_it_was() {
     assert!(r[8] != 0 && r[8] != 0xFFFF_FFFF, "its edge is drawn");
 }
 
+/// An etched line (SS_ETCHEDHORZ, SS_ETCHEDVERT) gets WS_EX_STATICEDGE
+/// as it is made, and its WM_CREATE sizes it to its client area's width
+/// by 2, or 2 by its height: made 100 by 100, it is 98 by 2 (or 2 by
+/// 98) with an empty client area, as on Windows 98 SE
+/// (fixtures/probe-child-invalidate, part 3). An etched frame keeps its
+/// size and gets no extended style.
+#[test]
+fn an_etched_line_is_its_static_edge() {
+    use Arg::*;
+    const SS_ETCHEDHORZ: u32 = 0x10;
+    const SS_ETCHEDVERT: u32 = 0x11;
+    const SS_ETCHEDFRAME: u32 = 0x12;
+    const GWL_EXSTYLE: u32 = -20i32 as u32;
+    const WS_EX_STATICEDGE: u32 = 0x0002_0000;
+    // A static made by the call at `n`, its window and client rectangles
+    // kept at `out`.
+    let made = |n: usize, style: u32, out: u32| {
+        [
+            child(S_STATIC, style, 100, 100, 0, 1),
+            call("GetWindowRect", &[Res(n), At(out)]),
+            call("GetClientRect", &[Res(n), At(out + 0x10)]),
+            call("GetWindowLongA", &[Res(n), I(GWL_EXSTYLE)]),
+            call("DestroyWindow", &[Res(n)]),
+        ]
+    };
+    let mut calls = vec![parent()];
+    calls.extend(made(1, SS_ETCHEDHORZ, FREE));
+    calls.extend(made(6, SS_ETCHEDVERT, FREE + 0x20));
+    calls.extend(made(11, SS_ETCHEDFRAME, FREE + 0x40));
+    let mut d = data();
+    strings(&mut d);
+    let (cpu, at) = run("etched_line", &d, &calls);
+    let r = results(&cpu, at, calls.len());
+    let rect = |out: u32| -> Vec<i32> {
+        (0..4)
+            .map(|i| peek(&cpu, at + out + 4 * i) as i32)
+            .collect()
+    };
+    let size = |out: u32| {
+        let r = rect(out);
+        [r[2] - r[0], r[3] - r[1]]
+    };
+    for (n, name) in [(1, "horizontal line"), (6, "vertical line"), (11, "frame")] {
+        assert_ne!(r[n], 0, "the {name} is made");
+    }
+    assert_eq!(size(FREE), [98, 2], "the horizontal line's window");
+    assert_eq!(rect(FREE + 0x10), [0, 0, 96, 0], "its client area");
+    assert_eq!(r[4] & WS_EX_STATICEDGE, WS_EX_STATICEDGE, "its static edge");
+    assert_eq!(size(FREE + 0x20), [2, 98], "the vertical line's window");
+    assert_eq!(rect(FREE + 0x30), [0, 0, 0, 96], "its client area");
+    assert_eq!(r[9] & WS_EX_STATICEDGE, WS_EX_STATICEDGE, "its static edge");
+    assert_eq!(size(FREE + 0x40), [100, 100], "the frame keeps its size");
+    assert_eq!(rect(FREE + 0x50), [0, 0, 100, 100], "and its client area");
+    assert_eq!(r[14], 0, "and has no extended style");
+}
+
 /// A program's first window that saves bits (a message box of a program
 /// with no window of its own) shows over the desktop's background,
 /// which Windows 98 painted as it started, and gives it back as it
@@ -2874,6 +4132,259 @@ fn a_popup_that_saves_bits_has_what_changed_under_it_painted() {
             assert_eq!(r[hide + 1], 0, "the window under it has nothing to paint");
         }
     }
+}
+
+/// Windows 98 SE leaves a transparent child pending when it reaches
+/// the child before a sibling that needs painting beneath it. See
+/// `data/win98-updatewindow-transparent.c`.
+#[test]
+fn update_window_defers_a_transparent_child_with_a_dirty_sibling_below() {
+    use Arg::*;
+    const WS_EX_TRANSPARENT: u32 = 0x20;
+    const WS_POPUP: u32 = 0x8000_0000;
+    const RDW_INVALIDATE: u32 = 0x0001;
+    const RDW_INTERNALPAINT: u32 = 0x0002;
+    const RDW_NOCHILDREN: u32 = 0x0040;
+    let window = |ex, x| {
+        call(
+            "CreateWindowExA",
+            &[
+                I(ex),
+                At(S_STATIC),
+                I(0),
+                I(WS_CHILD | WS_VISIBLE),
+                I(x),
+                I(10),
+                I(80),
+                I(60),
+                Res(0),
+                I(0),
+                I(0),
+                I(0),
+            ],
+        )
+    };
+    let calls = [
+        parent(),
+        window(WS_EX_TRANSPARENT, 10),
+        window(0, 90),
+        call("InvalidateRect", &[Res(0), I(0), I(1)]),
+        call("InvalidateRect", &[Res(1), I(0), I(0)]),
+        call("InvalidateRect", &[Res(2), I(0), I(0)]),
+        call("GetUpdateRect", &[Res(1), I(0), I(0)]),
+        call("GetUpdateRect", &[Res(2), I(0), I(0)]),
+        call("UpdateWindow", &[Res(1)]),
+        call("GetUpdateRect", &[Res(1), I(0), I(0)]),
+        call("GetUpdateRect", &[Res(2), I(0), I(0)]),
+        call("UpdateWindow", &[Res(0)]),
+        call("GetUpdateRect", &[Res(1), I(0), I(0)]),
+        call("GetUpdateRect", &[Res(2), I(0), I(0)]),
+        call("InvalidateRect", &[Res(0), I(0), I(1)]),
+        call("ValidateRect", &[Res(2), I(0)]),
+        call("UpdateWindow", &[Res(0)]),
+        call("GetUpdateRect", &[Res(1), I(0), I(0)]),
+    ];
+    let mut d = data();
+    strings(&mut d);
+    let (cpu, at) = run("update_transparent_child", &d, &calls);
+    let r = results(&cpu, at, calls.len());
+    assert_eq!(&r[6..8], &[1, 1], "both children start dirty");
+    assert_eq!(
+        &r[9..11],
+        &[1, 1],
+        "a direct update defers the transparent child"
+    );
+    assert_eq!(&r[12..14], &[1, 0], "only the opaque child paints");
+    assert_eq!(r[17], 0, "a later update paints the transparent child");
+
+    // The sibling's own pending paint counts even if it is
+    // transparent. A pending paint deeper in its subtree does not.
+    // See data/win98-updatewindow-transparent-siblings.c.
+    for (ex, dirty, pending) in [(WS_EX_TRANSPARENT, 2, 1), (0, 3, 0)] {
+        let calls = [
+            parent(),
+            window(WS_EX_TRANSPARENT, 10),
+            window(ex, 90),
+            child(S_STATIC, 0, 20, 20, 2, 3),
+            call("InvalidateRect", &[Res(0), I(0), I(0)]),
+            call("ValidateRect", &[Res(2), I(0)]),
+            call("ValidateRect", &[Res(3), I(0)]),
+            call("InvalidateRect", &[Res(1), I(0), I(0)]),
+            call(
+                "RedrawWindow",
+                &[Res(dirty), I(0), I(0), I(RDW_INVALIDATE | RDW_NOCHILDREN)],
+            ),
+            call("GetUpdateRect", &[Res(2), I(0), I(0)]),
+            call("GetUpdateRect", &[Res(3), I(0), I(0)]),
+            call("UpdateWindow", &[Res(0)]),
+            call("GetUpdateRect", &[Res(1), I(0), I(0)]),
+        ];
+        let (cpu, at) = run("update_transparent_sibling", &d, &calls);
+        let r = results(&cpu, at, calls.len());
+        assert_eq!(&r[9..11], &[(dirty == 2) as u32, (dirty == 3) as u32]);
+        assert_eq!(r[12], pending, "foreground paint with window {dirty} dirty");
+    }
+
+    // A lower sibling with only RDW_INTERNALPAINT (no update region)
+    // still defers the transparent child.
+    let internal_calls = [
+        parent(),
+        window(WS_EX_TRANSPARENT, 10),
+        window(0, 90),
+        call("ValidateRect", &[Res(0), I(0)]),
+        call("ValidateRect", &[Res(1), I(0)]),
+        call("ValidateRect", &[Res(2), I(0)]),
+        call("InvalidateRect", &[Res(1), I(0), I(0)]),
+        call("RedrawWindow", &[Res(2), I(0), I(0), I(RDW_INTERNALPAINT)]),
+        call("GetUpdateRect", &[Res(2), I(0), I(0)]),
+        call("UpdateWindow", &[Res(1)]),
+        call("GetUpdateRect", &[Res(1), I(0), I(0)]),
+    ];
+    let (cpu, at) = run("update_transparent_internal_sibling", &d, &internal_calls);
+    let r = results(&cpu, at, internal_calls.len());
+    assert_eq!(r[8], 0, "lower sibling has no update region");
+    assert_eq!(r[10], 1, "RDW_INTERNALPAINT on lower sibling still defers");
+
+    // Top-level transparent windows (WS_OVERLAPPEDWINDOW, WS_POPUP,
+    // and WS_POPUP | WS_CHILD) are also deferred behind a visible
+    // dirty top-level sibling on Windows 98 SE. See
+    // data/win98-updatewindow-transparent-edges.c.
+    for style in [
+        WS_OVERLAPPEDWINDOW | WS_VISIBLE,
+        WS_POPUP | WS_VISIBLE,
+        WS_POPUP | WS_CHILD | WS_VISIBLE,
+    ] {
+        // Create the lower sibling first so the transparent top-level
+        // window (created second) sits above it in Z-order.
+        let top_calls = [
+            call(
+                "CreateWindowExA",
+                &[
+                    I(0),
+                    At(S_STATIC),
+                    I(0),
+                    I(WS_OVERLAPPEDWINDOW | WS_VISIBLE),
+                    I(90),
+                    I(10),
+                    I(80),
+                    I(60),
+                    I(0),
+                    I(0),
+                    I(0),
+                    I(0),
+                ],
+            ),
+            call(
+                "CreateWindowExA",
+                &[
+                    I(WS_EX_TRANSPARENT),
+                    At(S_STATIC),
+                    I(0),
+                    I(style),
+                    I(10),
+                    I(10),
+                    I(80),
+                    I(60),
+                    I(0),
+                    I(0),
+                    I(0),
+                    I(0),
+                ],
+            ),
+            call("InvalidateRect", &[Res(0), I(0), I(0)]),
+            call("InvalidateRect", &[Res(1), I(0), I(0)]),
+            call("UpdateWindow", &[Res(1)]),
+            call("GetUpdateRect", &[Res(1), I(0), I(0)]),
+            call("GetUpdateRect", &[Res(0), I(0), I(0)]),
+        ];
+        let (cpu, at) = run("update_transparent_toplevel", &d, &top_calls);
+        let r = results(&cpu, at, top_calls.len());
+        assert_eq!(
+            &r[5..7],
+            &[1, 1],
+            "top-level style {style:#x} is deferred behind a dirty sibling"
+        );
+    }
+
+    // A dirty child inside a deferred transparent child is also
+    // skipped during UpdateWindow(parent) and UpdateWindow(foreground),
+    // while the lower sibling still paints.
+    let subtree_calls = [
+        parent(),
+        window(WS_EX_TRANSPARENT, 10),
+        child(S_STATIC, 0, 20, 20, 1, 2),
+        window(0, 90),
+        call("InvalidateRect", &[Res(0), I(0), I(0)]),
+        call("InvalidateRect", &[Res(1), I(0), I(0)]),
+        call("InvalidateRect", &[Res(2), I(0), I(0)]),
+        call("InvalidateRect", &[Res(3), I(0), I(0)]),
+        call("UpdateWindow", &[Res(1)]),
+        call("GetUpdateRect", &[Res(1), I(0), I(0)]),
+        call("GetUpdateRect", &[Res(2), I(0), I(0)]),
+        call("UpdateWindow", &[Res(0)]),
+        call("GetUpdateRect", &[Res(1), I(0), I(0)]),
+        call("GetUpdateRect", &[Res(2), I(0), I(0)]),
+        call("GetUpdateRect", &[Res(3), I(0), I(0)]),
+    ];
+    let (cpu, at) = run("update_transparent_subtree", &d, &subtree_calls);
+    let r = results(&cpu, at, subtree_calls.len());
+    assert_eq!(
+        &r[9..11],
+        &[1, 1],
+        "direct UpdateWindow skips the deferred transparent child's child"
+    );
+    assert_eq!(
+        &r[12..15],
+        &[1, 1, 0],
+        "UpdateWindow(parent) skips the deferred subtree and paints the sibling"
+    );
+
+    // When the transparent child itself is clean, UpdateWindow(foreground)
+    // still defers its dirty child, while UpdateWindow(parent) descends
+    // to paint its dirty child.
+    let clean_fg_calls = [
+        parent(),
+        window(WS_EX_TRANSPARENT, 10),
+        child(S_STATIC, 0, 20, 20, 1, 2),
+        window(0, 90),
+        call("InvalidateRect", &[Res(0), I(0), I(0)]),
+        call("ValidateRect", &[Res(1), I(0)]),
+        call("InvalidateRect", &[Res(2), I(0), I(0)]),
+        call("InvalidateRect", &[Res(3), I(0), I(0)]),
+        call("UpdateWindow", &[Res(1)]),
+        call("GetUpdateRect", &[Res(2), I(0), I(0)]),
+        call("UpdateWindow", &[Res(0)]),
+        call("GetUpdateRect", &[Res(1), I(0), I(0)]),
+        call("GetUpdateRect", &[Res(2), I(0), I(0)]),
+        call("GetUpdateRect", &[Res(3), I(0), I(0)]),
+    ];
+    let (cpu, at) = run("update_clean_transparent_subtree", &d, &clean_fg_calls);
+    let r = results(&cpu, at, clean_fg_calls.len());
+    assert_eq!(
+        r[9], 1,
+        "direct UpdateWindow on clean transparent root still defers its dirty child"
+    );
+    assert_eq!(
+        &r[11..14],
+        &[0, 0, 0],
+        "clean transparent child does not block its dirty child during UpdateWindow(parent)"
+    );
+
+    // Hiding a lower sibling via ShowWindow(SW_HIDE) clears its
+    // pending paint, so it no longer defers the transparent child.
+    let hidden_calls = [
+        parent(),
+        window(WS_EX_TRANSPARENT, 10),
+        window(0, 90),
+        call("InvalidateRect", &[Res(1), I(0), I(0)]),
+        call("InvalidateRect", &[Res(2), I(0), I(0)]),
+        call("ShowWindow", &[Res(2), I(0)]),
+        call("UpdateWindow", &[Res(1)]),
+        call("GetUpdateRect", &[Res(1), I(0), I(0)]),
+    ];
+    let (cpu, at) = run("update_transparent_hidden_sibling", &d, &hidden_calls);
+    let r = results(&cpu, at, hidden_calls.len());
+    assert_eq!(r[7], 0, "ShowWindow(SW_HIDE) on lower sibling clears its paint");
 }
 
 /// An AVI file of 8-bit RLE8 `frames`, `width` by `height`, with the
@@ -3010,4 +4521,183 @@ fn an_animation_control_plays_an_rle8_clip() {
     assert_eq!(inside, outside, "in the brush the window is erased with");
     assert_eq!(r[25], 0, "a range that runs backwards doesn't play");
     assert_eq!(r[26], u32::MAX, "clicks go through the control (HTTRANSPARENT)");
+}
+
+/// The hot key control takes keys with the modifiers the thread's key
+/// state holds, follows its rules, tells its parent with EN_CHANGE when
+/// a key changes the hot key, and draws its name in its font with the
+/// caret after it: what Windows 98 SE's does in
+/// fixtures/probe-hotkey-control.
+#[test]
+fn a_hot_key_control_takes_keys_as_windows_98s_does() {
+    use Arg::*;
+    const S_PARENT: u32 = 0x300;
+    const S_HOTKEY: u32 = 0x320;
+    const S_TITLE: u32 = 0x340;
+    const S_CTRL_G: u32 = 0x350;
+    const WC: u32 = FREE;
+    const RECT: u32 = 0x460;
+    const TEXT: u32 = 0x480;
+    const CARET: u32 = 0x4A0;
+    const SIZE: u32 = 0x4B0;
+    const CTRL_SHIFT: u32 = 0x500;
+    const NO_KEYS: u32 = 0x600;
+    const NAME: u32 = 0x700;
+    const GWL_EXSTYLE: u32 = -20i32 as u32;
+    const SYSTEM_FONT: u32 = 13;
+    const WM_GETFONT: u32 = 0x0031;
+    const WM_KEYDOWN: u32 = 0x0100;
+    const WM_KEYUP: u32 = 0x0101;
+    const WM_CHAR: u32 = 0x0102;
+    const WM_GETDLGCODE: u32 = 0x0087;
+    const WM_SETTEXT: u32 = 0x000C;
+    const HKM_SETHOTKEY: u32 = 0x0401;
+    const HKM_GETHOTKEY: u32 = 0x0402;
+    const HKM_SETRULES: u32 = 0x0403;
+    const EN_CHANGE: u32 = 0x0300;
+    // A key's lParam: the scan code, the extended bit, going up.
+    let key = |scan: u32, extended: bool, up: bool| {
+        1 | scan << 16 | (extended as u32) << 24 | if up { 0xC000_0000 } else { 0 }
+    };
+    let get = || send(4, HKM_GETHOTKEY, I(0), I(0));
+    let mut d = data();
+    put(&mut d, S_PARENT, b"HotKeyParent\0");
+    put(&mut d, S_HOTKEY, b"msctls_hotkey32\0");
+    put(&mut d, S_TITLE, b"text\0");
+    put(&mut d, S_CTRL_G, b"Ctrl + G\0");
+    d[CTRL_SHIFT as usize + 0x10] = 0x80;
+    d[CTRL_SHIFT as usize + 0x11] = 0x80;
+    let calls = [
+        call("InitCommonControls", &[]),
+        call("InterlockedExchange", &[At(WC + 4), Recorder]),
+        call("RegisterClassA", &[At(WC)]),
+        call(
+            "CreateWindowExA",
+            &[
+                I(0),
+                At(S_PARENT),
+                I(0),
+                I(WS_OVERLAPPEDWINDOW | WS_VISIBLE),
+                I(0),
+                I(0),
+                I(300),
+                I(200),
+                I(0),
+                I(0),
+                I(0),
+                I(0),
+            ],
+        ),
+        call(
+            "CreateWindowExA",
+            &[
+                I(0),
+                At(S_HOTKEY),
+                At(S_TITLE),
+                I(WS_CHILD | WS_VISIBLE),
+                I(10),
+                I(10),
+                I(200),
+                I(24),
+                Res(3),
+                I(101),
+                I(0),
+                I(0),
+            ],
+        ),
+        call("GetWindowLongA", &[Res(4), I(GWL_EXSTYLE)]),
+        call("GetClientRect", &[Res(4), At(RECT)]),
+        call("GetWindowTextA", &[Res(4), At(TEXT), I(16)]),
+        send(4, WM_GETDLGCODE, I(0), I(0)),
+        send(4, WM_GETFONT, I(0), I(0)),
+        call("GetStockObject", &[I(SYSTEM_FONT)]),
+        // 11: K alone.
+        send(4, WM_KEYDOWN, I(0x4B), I(key(0x25, false, false))),
+        get(),
+        // 13: Ctrl and Shift down in the key state, then Shift's own
+        // message, K, and Shift going up.
+        call("SetKeyboardState", &[At(CTRL_SHIFT)]),
+        send(4, WM_KEYDOWN, I(0x10), I(key(0x2A, false, false))),
+        get(),
+        send(4, WM_KEYDOWN, I(0x4B), I(key(0x25, false, false))),
+        get(),
+        send(4, WM_KEYUP, I(0x10), I(key(0x2A, false, true))),
+        get(),
+        // 20: no keys held; Insert, extended, then Backspace and a
+        // character.
+        call("SetKeyboardState", &[At(NO_KEYS)]),
+        send(4, WM_KEYDOWN, I(0x2D), I(key(0x52, true, false))),
+        get(),
+        send(4, WM_KEYDOWN, I(0x08), I(key(0x0E, false, false))),
+        get(),
+        send(4, WM_CHAR, I(b'a' as u32), I(key(0x1E, false, false))),
+        get(),
+        // 27: no modifiers and Shift alone become Ctrl + Alt.
+        send(4, HKM_SETRULES, I(0x03), I(0x06)),
+        send(4, WM_KEYDOWN, I(0x4B), I(key(0x25, false, false))),
+        get(),
+        // 30: HKM_SETHOTKEY keeps the word as it is.
+        send(4, HKM_SETHOTKEY, I(0xFF4B), I(0)),
+        get(),
+        send(4, HKM_SETRULES, I(0), I(0)),
+        // 33: Ctrl + G, drawn with the caret after it.
+        send(4, HKM_SETHOTKEY, I(0x0247), I(0)),
+        call("SetFocus", &[Res(4)]),
+        call("UpdateWindow", &[Res(4)]),
+        call("GetCaretPos", &[At(CARET)]),
+        call("GetDC", &[Res(4)]),
+        call("GetStockObject", &[I(SYSTEM_FONT)]),
+        call("SelectObject", &[Res(37), Res(38)]),
+        call(
+            "GetTextExtentPoint32A",
+            &[Res(37), At(S_CTRL_G), I(8), At(SIZE)],
+        ),
+        // 41: disabled, it still takes the keys it is sent.
+        call("EnableWindow", &[Res(4), I(0)]),
+        send(4, WM_KEYDOWN, I(0x4A), I(key(0x24, false, false))),
+        get(),
+        call("GetKeyNameTextA", &[I(0x0152_0000), At(NAME), I(16)]),
+        // 45: WM_SETTEXT keeps the text and returns 0.
+        send(4, WM_SETTEXT, I(0), At(S_TITLE)),
+        call("GetWindowTextA", &[Res(4), At(TEXT), I(16)]),
+    ];
+    let base = data_address(&calls);
+    put32(&mut d, WC + 36, base + S_PARENT);
+    let (cpu, at) = run("hotkey", &d, &calls);
+    let r = results(&cpu, at, calls.len());
+    assert_ne!(r[4], 0, "the control is made");
+    assert_ne!(r[5] & 0x200, 0, "it has WS_EX_CLIENTEDGE");
+    let rect: Vec<u32> = (0..4).map(|i| peek(&cpu, at + RECT + 4 * i)).collect();
+    assert_eq!(rect, [0, 0, 196, 20], "its client area, inside the edge");
+    assert_eq!(r[7], 0, "it doesn't keep the window name");
+    assert_eq!(r[8], 0x81, "DLGC_WANTCHARS | DLGC_WANTARROWS");
+    assert_eq!(r[9], r[10], "it starts with the system font");
+    assert_eq!(r[12], 0x004B);
+    assert_eq!(
+        r[15], 0x0300,
+        "Shift makes the modifiers the key state holds"
+    );
+    assert_eq!(r[17], 0x034B);
+    assert_eq!(r[19], 0x034B, "a key going up changes nothing");
+    assert_eq!(r[22], 0x082D, "an extended key has HOTKEYF_EXT");
+    assert_eq!(r[24], 0, "Backspace clears it");
+    assert_eq!(r[26], 0, "WM_CHAR does nothing");
+    assert_eq!(r[29], 0x064B, "the rules replace no modifiers");
+    assert_eq!(r[31], 0xFF4B);
+    assert_eq!(
+        peek(&cpu, at + CARET),
+        1 + peek(&cpu, at + SIZE),
+        "the caret"
+    );
+    assert_eq!(peek(&cpu, at + CARET + 4), 1);
+    assert_eq!(r[43], 0x004A);
+    assert_eq!(peek_str(&cpu, at + NAME), "Ins");
+    assert_eq!(r[45], 0, "WM_SETTEXT returns 0");
+    assert_eq!(r[46], 4, "and keeps the text");
+    // EN_CHANGE for K, Shift, Ctrl + Shift + K, Insert, Backspace, K
+    // under the rules and J: not for the key going up, WM_CHAR or
+    // HKM_SETHOTKEY.
+    assert_eq!(peek(&cpu, at + RECORD), 7, "EN_CHANGE messages");
+    assert_eq!(peek(&cpu, at + RECORD + 4), 101 | EN_CHANGE << 16);
+    assert_eq!(peek(&cpu, at + RECORD + 8), r[4]);
 }

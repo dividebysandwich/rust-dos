@@ -60,6 +60,45 @@ impl AspectRatio {
     }
 }
 
+/// Where the settings window pauses the running program
+/// (`pause_in_settings`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum PauseInSettings {
+    /// On every page (`all`, the default, or `true`).
+    #[default]
+    All,
+    /// On every page but Mixer and Stats, where the program plays on to
+    /// be heard and measured (`not_mixer_stats`), as `true` did before
+    /// `all`.
+    NotMixerOrStats,
+    /// Never (`false`).
+    Never,
+}
+
+impl PauseInSettings {
+    pub const ALL: [Self; 3] = [Self::All, Self::NotMixerOrStats, Self::Never];
+
+    /// `all`, `not_mixer_stats`, or `true` (every page, as `all`: the
+    /// files saved before `all` say `true`) or `false` and the other ways
+    /// of writing them.
+    pub fn parse(s: &str) -> Option<Self> {
+        match s.trim().to_ascii_lowercase().as_str() {
+            "all" => Some(Self::All),
+            "not_mixer_stats" => Some(Self::NotMixerOrStats),
+            other => parse_bool(other).map(|on| if on { Self::All } else { Self::Never }),
+        }
+    }
+
+    /// The value written in the configuration file.
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::All => "all",
+            Self::NotMixerOrStats => "not_mixer_stats",
+            Self::Never => "false",
+        }
+    }
+}
+
 /// How the picture is scaled up to the window (`filter`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum Filter {
@@ -250,6 +289,71 @@ impl DesktopDepth {
     }
 }
 
+/// When the built-in Windows runs Win32 and Windows 3.1 programs (the
+/// `win32` setting): on demand, the first time DOS loads one (`auto`),
+/// always (`true`), or never, so their DOS stubs run (`false`).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
+pub enum Win32Mode {
+    #[default]
+    Auto,
+    On,
+    Off,
+}
+
+impl Win32Mode {
+    /// "auto", or a yes or no in any of the forms `parse_bool` takes.
+    pub fn parse(s: &str) -> Option<Self> {
+        let s = s.trim();
+        if s.eq_ignore_ascii_case("auto") {
+            return Some(Self::Auto);
+        }
+        parse_bool(s).map(|on| if on { Self::On } else { Self::Off })
+    }
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Auto => "auto",
+            Self::On => "true",
+            Self::Off => "false",
+        }
+    }
+
+    /// Whether Windows programs start in the built-in Windows, at once
+    /// or on demand.
+    pub fn runs_programs(self) -> bool {
+        self != Self::Off
+    }
+}
+
+/// How the built-in Windows' Indeo 3 codec puts its pictures in 8 bits
+/// (`win32_indeo3_dither`): by the ordered dither of Windows 98's
+/// ir32_32.dll, or by error diffusion to the same palette, which is
+/// smoother (`win32::vfw::indeo3`).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
+pub enum Indeo3Dither {
+    #[default]
+    Codec,
+    Smooth,
+}
+
+impl Indeo3Dither {
+    /// "codec" or "smooth".
+    pub fn parse(s: &str) -> Option<Self> {
+        match s.trim().to_ascii_lowercase().as_str() {
+            "codec" => Some(Self::Codec),
+            "smooth" => Some(Self::Smooth),
+            _ => None,
+        }
+    }
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Codec => "codec",
+            Self::Smooth => "smooth",
+        }
+    }
+}
+
 /// Where the built-in Windows reads the outlines of Arial, Times New
 /// Roman and Courier New from (`win32_fonts`). A file that isn't found
 /// there, or can't be read, is drawn from the bundled Liberation font
@@ -299,8 +403,10 @@ impl Win32Fonts {
 }
 
 /// The size of the built-in Windows' desktop (`win32_desktop`), as the
-/// Display Properties of Windows set it: 640x480 (the default), 800x600
-/// or 1024x768.
+/// Display Properties of Windows set it: 640x480, 800x600 or 1024x768.
+/// Without the setting it is the version's (`for_version`). `Default`
+/// is 640x480, the desktop of a save state from before the size was
+/// saved.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
 pub enum DesktopSize {
     #[default]
@@ -311,6 +417,26 @@ pub enum DesktopSize {
 
 impl DesktopSize {
     pub const ALL: [Self; 3] = [Self::Vga, Self::Svga, Self::Xga];
+
+    /// The desktop of `version` when `win32_desktop` isn't set: 800x600
+    /// under every version. It holds a 640x480 window with its frame, and
+    /// a window of 800x600 such as Das Geheimnis der Ringe's launcher,
+    /// which doesn't change the screen's size. A game that fills the
+    /// screen only in a 640x480 window sets `win32_desktop=640x480`.
+    ///
+    /// This departs from a fresh install on purpose, a maintainer's
+    /// choice (#4363 for Windows 95, #4081 for 98 and 98 SE): Windows 95
+    /// OSR2.5 and 98 SE start at 640x480 (fixtures/probe-desktop-size,
+    /// fixtures/probe-display-dpi-registry). Set to 800x600, Windows 95
+    /// gives a program that size where the built-in Windows does: in the
+    /// screen's metrics, GetDeviceCaps' HORZRES and VERTRES, the desktop
+    /// window and DirectDraw's mode. It takes its taskbar off the work
+    /// area, which the built-in Windows, with no taskbar, doesn't.
+    pub const fn for_version(version: WindowsVersion) -> Self {
+        match version {
+            WindowsVersion::Win95 | WindowsVersion::Win98 | WindowsVersion::Win98Se => Self::Svga,
+        }
+    }
 
     /// "640x480", "800x600" or "1024x768".
     pub fn parse(s: &str) -> Option<Self> {
@@ -327,8 +453,8 @@ impl DesktopSize {
     }
 
     /// Its width and height in pixels. ChangeDisplaySettings sets the
-    /// sizes of `ALL` on every adapter (`screen::DESKTOP_SIZES`), and a
-    /// ToadForce's larger ones too (`screen::desktop_sizes`).
+    /// sizes of `ALL` on every adapter (`screen::DESKTOP_SIZES`) and can
+    /// also set modes specific to an adapter.
     pub const fn size(self) -> (u32, u32) {
         match self {
             Self::Vga => (640, 480),
@@ -348,6 +474,12 @@ impl Win32Locale {
         Self::ALL
             .into_iter()
             .find(|l| l.name().eq_ignore_ascii_case(&s))
+    }
+
+    /// The locale as the settings window and the libretro core options
+    /// show it: its name and its language, "ru-RU Russian".
+    pub fn describe(self) -> String {
+        format!("{} {}", self.name(), crate::win32::nls::of(self).info.full_language)
     }
 }
 

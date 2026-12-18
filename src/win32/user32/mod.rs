@@ -18,8 +18,10 @@ pub mod defwnd;
 pub mod dialog;
 pub mod dispdib;
 pub mod dlgdir;
+pub(crate) mod group;
 pub mod hook;
 pub mod input;
+mod marshal;
 pub mod menu;
 pub mod message;
 pub mod monitor;
@@ -139,7 +141,10 @@ pub struct State {
     pub colors: Vec<u32>,
     pub color_brushes: Vec<u32>,
     /// Whether the desktop is on the screen: the display mode for it is
-    /// set when the first window shows or a program draws on the screen.
+    /// set when the first window shows, a program draws on the screen, a
+    /// DirectDraw surface takes video memory (`ddraw::display`'s
+    /// `ensure_mode`) or a program for the GUI subsystem has run for a
+    /// second (`win32::show_desktop_for`).
     pub desktop: bool,
     /// The last id given to a message sent to another thread.
     pub last_sent: u32,
@@ -165,11 +170,25 @@ pub struct State {
     /// The foreground window as threads with a palette ended, for
     /// `palette::task_ended`; None when none of them had one.
     pub palette_exit: Option<u32>,
+    /// While a program's call that changes the display's mode runs
+    /// (`sysparams::holding_notice`): Some, with the wParam and lParam
+    /// of the WM_DISPLAYCHANGE the call sends before it returns once the
+    /// mode changed. Only within that call, so save states leave it out.
+    pub display_notice: Option<Option<(u32, u32)>>,
     /// The step of the cascade the last overlapped window of
     /// CW_USEDEFAULT took (`window::next_default_place`).
     pub cascade: crate::savestate::Since<{ window::CASCADE_SAVED }, u32>,
     /// The DLLs loaded into processes for other processes' hooks.
     pub hook_modules: crate::savestate::Since<{ hook::MODULES_SAVED }, Vec<hook::HookModule>>,
+    /// When the event a journal playback hook asked to wait for is due,
+    /// in the clock's microseconds (`message::journal_due`). A hook may
+    /// give its wait only the first time it is asked for an event, as
+    /// the probe's does, so save states keep it.
+    pub journal_wait: crate::savestate::Since<{ message::JOURNAL_SAVED }, Option<u64>>,
+    /// The thread whose queue got the last event a journal playback hook
+    /// played, 0 for none: the hook is asked for the next one once that
+    /// thread took it (`message::journal_due`).
+    pub journal_to: crate::savestate::Since<{ message::JOURNAL_SAVED }, u32>,
 }
 
 impl State {
@@ -524,13 +543,17 @@ pub fn process_ended(cpu: &mut Cpu, pid: u32, tids: &[u32]) {
     // Also before any process has had USER32 make the desktop (`init`),
     // which setting a hook doesn't need.
     hook::process_ended(cpu, pid);
+    user(cpu).input.launched.retain(|&id| id != pid);
+    user(cpu).input.boxed.retain(|&(id, _)| id != pid);
     if user(cpu).windows.is_empty() {
+        user(cpu).input.forget_win16_queue(pid);
         return;
     }
-    // Before its windows go: one with the VGA gives the screen back.
-    dispdib::process_ending(cpu, pid);
     let shown = forget_windows(cpu, |w| w.pid == pid, tids);
     let state = user(cpu);
+    // Let window teardown pass the foreground to another queue before
+    // clearing the retiring Win16 queue.
+    state.input.forget_win16_queue(pid);
     // Their slots empty, not taken out: the other processes' windows
     // keep their classes by place.
     for c in state.classes.iter_mut() {
@@ -554,9 +577,11 @@ pub fn process_ended(cpu: &mut Cpu, pid: u32, tids: &[u32]) {
     redraw_after(cpu, &shown);
 }
 
-/// A Win16 task, a thread of the Win16 process, ended: its windows go,
-/// with its timers and its queue. The process's classes and menus stay
-/// for its other tasks.
+/// A thread ended, a Win32 one or a Win16 task (a thread of the Win16
+/// process), and its process goes on: its windows and their children go,
+/// with its timers and its queue, and get no WM_DESTROY, as on Windows 98
+/// SE (fixtures/probe-thread-exit-windows). The process's classes and
+/// menus stay for its other threads.
 pub fn destroy_thread_windows(cpu: &mut Cpu, tid: u32) {
     if user(cpu).windows.is_empty() {
         return;
@@ -566,17 +591,35 @@ pub fn destroy_thread_windows(cpu: &mut Cpu, tid: u32) {
     redraw_after(cpu, &shown);
 }
 
-/// Drop the windows `gone` says, without the messages DestroyWindow
-/// sends, and the timers and queues of the threads `tids`. The senders
-/// that wait for those threads get their replies. The windows leave the
-/// screen as `paint::windows_gone` says, CS_SAVEBITS windows giving back
-/// their saved bits, and what is left to paint is the result.
+/// Drop the windows `gone` says and their children, without the messages
+/// DestroyWindow sends, and the timers and queues of the threads `tids`.
+/// The senders that wait for those threads get their replies. The
+/// windows leave the screen as `paint::windows_gone` says, CS_SAVEBITS
+/// windows giving back their saved bits, and what is left to paint is
+/// the result.
 fn forget_windows(cpu: &mut Cpu, gone: impl Fn(&Window) -> bool, tids: &[u32]) -> Region {
     let state = user(cpu);
-    let gone: Vec<u32> = (1..state.windows.len())
+    let mut gone: Vec<u32> = (1..state.windows.len())
         .filter(|&i| state.windows[i].as_ref().is_some_and(&gone))
         .map(handle)
         .collect();
+    // Their children go with them, those of other threads too, as
+    // DestroyWindow takes a window's children: none is left with a parent
+    // that is gone.
+    let mut next = 0;
+    while next < gone.len() {
+        let children = state
+            .window(gone[next])
+            .map_or(Vec::new(), |w| w.children.clone());
+        for child in children {
+            if !gone.contains(&child) {
+                gone.push(child);
+            }
+        }
+        next += 1;
+    }
+    // One with the VGA gives the screen back first.
+    dispdib::windows_going(cpu, &gone);
     let shown = paint::windows_gone(cpu, &gone);
     // The cache DCs they had lose them, as in DestroyWindow.
     for &hwnd in &gone {
@@ -600,8 +643,15 @@ fn forget_windows(cpu: &mut Cpu, gone: impl Fn(&Window) -> bool, tids: &[u32]) -
             c.windows = c.windows.saturating_sub(1);
         }
     }
+    for w in state.windows.iter_mut().flatten() {
+        if gone.contains(&w.last_popup) {
+            w.last_popup = 0;
+        }
+    }
     state.saved_bits.retain(|s| !gone.contains(&s.hwnd));
-    state.timers.retain(|t| !tids.contains(&t.tid));
+    state
+        .timers
+        .retain(|t| !tids.contains(&t.tid) && !gone.contains(&t.hwnd));
     // These threads' queues go, and the senders that wait for them get
     // their replies. The thread of a Win16 task that ends by itself ends
     // after this, unless it is the last task. The other threads, and the
@@ -645,15 +695,30 @@ fn forget_windows(cpu: &mut Cpu, gone: impl Fn(&Window) -> bool, tids: &[u32]) -
 }
 
 /// Windows went and left `shown` of the screen to paint: the desktop
-/// leaves when none are left, and when some are, what is under them
-/// paints there, as when DestroyWindow hides a window. Hidden windows
-/// going change nothing on the screen: a Win16 task that destroyed its
-/// window before it ended leaves the other windows as they are.
+/// leaves when none are left, no program for the GUI subsystem keeps it
+/// (`win32::gui_keeps_desktop`) and no surface is in video memory, and
+/// otherwise what is under them paints there, as when DestroyWindow
+/// hides a window. A GUI program has the desktop as long as it runs,
+/// windows or none, unless a program with a console was started after it
+/// (`win32::show_desktop_for`). Windows makes its desktop
+/// as it starts, and it is there under whatever windows there are ("About
+/// Windows", "Desktop Window", in Microsoft's Win32 documentation). Hidden
+/// windows going change nothing on the screen: a Win16 task that destroyed
+/// its window before it ended leaves the other windows as they are.
 fn redraw_after(cpu: &mut Cpu, shown: &Region) {
+    let kept = crate::win32::gui_keeps_desktop(cpu, 0)
+        || crate::win32::ddraw::display::holds_surfaces(cpu, 0);
     let state = user(cpu);
-    let empty = state.windows.iter().skip(1).all(|w| w.is_none());
+    // System windows (pid == 0: Progman with its desktop view children,
+    // and Message for HWND_MESSAGE) stay until the session ends; ignore
+    // them when deciding whether any program window remains.
+    let empty = state
+        .windows
+        .iter()
+        .skip(1)
+        .all(|w| w.as_ref().is_none_or(|w| w.pid == 0));
     if state.desktop {
-        if empty {
+        if empty && !kept {
             paint::leave_desktop(cpu);
         } else {
             paint::expose(cpu, shown);
@@ -1495,6 +1560,10 @@ static APIS: &[Api] = &[
     stdcall("Rundll32Main", 0, 2, super::rundll32::main),
     // DISPDIB.DLL's full-screen window (dispdib.rs).
     stdcall("DisplayDibWndProc", 0, 4, dispdib::window_proc),
+    // C:\WINDOWS\WRITE.EXE: the RTF Read Me viewer (notepad.rs).
+    stdcall("WriteMain", 0, 0, notepad::write_main),
+    // Input: AttachThreadInput (input.rs).
+    stdcall("AttachThreadInput", 10, 3, input::attach_thread_input),
 ];
 
 crate::state_fields!(State {
@@ -1522,8 +1591,70 @@ crate::state_fields!(State {
     saved_bits,
     palette_threads,
     cascade,
-    hook_modules
+    hook_modules,
+    journal_wait,
+    journal_to
 } skip {
     help,
-    palette_exit
+    palette_exit,
+    display_notice
 });
+
+#[cfg(test)]
+mod desktop_exit_tests {
+    use super::{DESKTOP, Window, process_ended, user};
+    use crate::cpu::Cpu;
+    use crate::video::VideoMode;
+
+    #[test]
+    fn process_ended_leaves_desktop_when_only_system_windows_remain() {
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        assert_eq!(user(&mut cpu).new_window(Window::default()), Some(DESKTOP));
+        // Hidden system windows (pid == 0), such as Progman and Message.
+        let system = user(&mut cpu)
+            .new_window(Window {
+                parent: DESKTOP,
+                ..Window::default()
+            })
+            .expect("system window");
+        let message = user(&mut cpu)
+            .new_window(Window::default())
+            .expect("message parent");
+        let app1 = user(&mut cpu)
+            .new_window(Window {
+                parent: DESKTOP,
+                pid: 1,
+                tid: 10,
+                ..Window::default()
+            })
+            .expect("app1 window");
+        let app2 = user(&mut cpu)
+            .new_window(Window {
+                parent: DESKTOP,
+                pid: 2,
+                tid: 20,
+                ..Window::default()
+            })
+            .expect("app2 window");
+        let state = user(&mut cpu);
+        state.window_mut(DESKTOP).unwrap().children = vec![app2, app1, system];
+        state.desktop = true;
+        cpu.bus.video_mode = VideoMode::Vesa;
+
+        // Ending one process while another still has a window keeps the
+        // desktop active.
+        process_ended(&mut cpu, 1, &[10]);
+        assert!(cpu.bus.win32.user.desktop);
+        assert_eq!(cpu.bus.video_mode, VideoMode::Vesa);
+        assert!(cpu.bus.win32.user.is_window(system));
+        assert!(cpu.bus.win32.user.is_window(message));
+
+        // Ending the last process leaves the desktop despite pid == 0
+        // system windows.
+        process_ended(&mut cpu, 2, &[20]);
+        assert!(!cpu.bus.win32.user.desktop);
+        assert_eq!(cpu.bus.video_mode, VideoMode::Text80x25Color);
+        assert!(cpu.bus.win32.user.is_window(system));
+        assert!(cpu.bus.win32.user.is_window(message));
+    }
+}

@@ -1,0 +1,37 @@
+{
+  "args": {
+    "installed": {
+      "REGISTRY.REG": "274a6084d02f837fbad9be02e19d9a98",
+      "Program Files/EA SPORTS/NHL 2000/nhl2k.exe": "5fde7002fdf89d48a368dedada49cfc1",
+      "Program Files/EA SPORTS/NHL 2000/NHL2K.icd": "a4448283dc85086904adca5f3bf270e5",
+      "Program Files/EA SPORTS/NHL 2000/clokspl.exe": "b37d80efb2e656c150ee72143ce8b880",
+      "Program Files/EA SPORTS/NHL 2000/CLCD16.DLL": "97d56b02f74f6b49dc04dec91baa8b68",
+      "Program Files/EA SPORTS/NHL 2000/CLCD32.DLL": "e5afb0c86b5fb6d87d9a9f305ef595ea",
+      "Program Files/EA SPORTS/NHL 2000/DPLAYERX.DLL": "eef6462fa30e9a4d8f381ad8e6b7b420",
+      "Program Files/EA SPORTS/NHL 2000/DRVMGT.DLL": "861d592bc05dce2ac64c01d41f96780b",
+      "Program Files/EA SPORTS/NHL 2000/MSAPI.DLL": "a6aad68a48beffaa48fcb2596a8bd609",
+      "Program Files/EA SPORTS/NHL 2000/NHLGUI.DLL": "f2508866016bfa7ca87031778b4eea22",
+      "Program Files/EA SPORTS/NHL 2000/VOODOOZ.DLL": "ce62d84844eee107345a8d0a7ac27e2c",
+      "Program Files/EA SPORTS/NHL 2000/db/NHL2K000.DBF": "f3f3918db7e85e9029abef4d6b98a004",
+      "Program Files/EA SPORTS/NHL 2000/db/NHL2K001.DBF": "cd455c05e095a4a8544c99e88b7f3af6",
+      "Program Files/EA SPORTS/NHL 2000/gamedata/ANIMS.VIV": "7b94cc8deaf3fd13e9dbd9910ac52e81",
+      "Program Files/EA SPORTS/NHL 2000/gamedata/ARENA.VIV": "bf387c2911957af98a17458c0bc54d72",
+      "Program Files/EA SPORTS/NHL 2000/gamedata/FACES00.VIV": "723e56c0919e219fac536bd821aaad3f",
+      "Program Files/EA SPORTS/NHL 2000/gamedata/PLYRCOMN.VIV": "ee19d9225665da5a34500f54abe21340",
+      "Program Files/EA SPORTS/NHL 2000/gamedata/UNIFORMS.VIV": "631e0895de8f7adf6c153c127d577255",
+      "Program Files/EA SPORTS/NHL 2000/lay/LAY.VIV": "1e834fc7f2b2a05a7c4f72727061f55f",
+      "Program Files/EA SPORTS/NHL 2000/required/CRD1.VIV": "d3a637a5daefad30012672308099bc9d",
+      "Program Files/EA SPORTS/NHL 2000/required/CRD2.VIV": "e0b22ebb2ed62b4a3b2e47bd52baaadf",
+      "Program Files/EA SPORTS/NHL 2000/required/CRD3.VIV": "f933344c48d94412488e993f9851f3c1",
+      "Program Files/EA SPORTS/NHL 2000/required/FONT.VIV": "1a99ea39da598968a7ba5ef677a5c6dd",
+      "Program Files/EA SPORTS/NHL 2000/required/REQUIRED.VIV": "c19bde85dd05fa096484560158adaaea",
+      "Program Files/EA SPORTS/NHL 2000/ugi/GAMETEXT.ENG": "fc5f0a5022f06d43f8f96eefadcfe6da",
+      "Program Files/EA SPORTS/NHL 2000/ugi/UGI.VIV": "26d9922872eeb65cb8c60c2a94f0bc5b",
+      "Program Files/EA SPORTS/NHL 2000/ugi/UGITEAM.VIV": "1ee7dd659fec8570e1dfdfa517b2187c"
+    },
+    "disc": {
+      ".": "d6aaeb716fdccacff148516ea18a1b90",
+      "NHL 2000 (USA) (Rerelease) (Alt).bin": "28db6054e2cb74c4f08ee9ae048b1c8f"
+    }
+  }
+}

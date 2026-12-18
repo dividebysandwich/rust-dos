@@ -2,10 +2,12 @@
 // process heap: a game that draws through the built-in OPENGL32 makes
 // tens of thousands of draws a second, each with a few dozen small
 // blocks, and the heap's calls took 7.7 % of the host's time in Soldier
-// of Fortune II's fights (#2363). The other systems' allocators are
-// left as they are, and a build without the `mimalloc` feature keeps
-// Rust's.
-#[cfg(all(windows, feature = "mimalloc"))]
+// of Fortune II's fights (#2363). Also on musl (Alpine Linux), whose
+// malloc takes one lock for every block: in a GLQuake demo it took about
+// 6 % of the emulator's own time, and mimalloc about 3 %. The other
+// systems' allocators are left as they are, and a build without the
+// `mimalloc` feature keeps Rust's.
+#[cfg(all(any(windows, target_env = "musl"), feature = "mimalloc"))]
 #[global_allocator]
 static ALLOCATOR: mimalloc::MiMalloc = mimalloc::MiMalloc;
 
@@ -65,11 +67,12 @@ use rust_dos::hostframes::Phase;
 use rust_dos::hotkeys::Action;
 use rust_dos::profile::{self, Zone};
 use rust_dos::savestate::{self, slots};
+use rust_dos::win32::installed::Request;
 
 use crate::args::{Args, Command};
 use crate::config_file::{Saved, config_warning, games_dir, load_config, mounted_drives};
 use crate::input::{
-    CAPTURED, apply_keyboard_layout, chord_key, pad_snapshot, pad_state, play_remote_pad, release_input, sdl_button_to_index, step_autoinput,
+    CAPTURED, apply_keyboard_layout, chord_key, match_host_input, pad_snapshot, pad_state, play_remote_pad, release_hotkey_mods, release_input, sdl_button_to_index, step_autoinput,
     sync_locks, ui_key,
 };
 use crate::main_host::MainHost;
@@ -105,8 +108,83 @@ impl Drop for FreshOverlays {
     }
 }
 
+/// The window's title, after the game's where its metadata gives one.
+const WINDOW_TITLE: &str = "Rust DOS Emulator";
+
+/// `rust-dos known-good CONFIG [--check | --restore]`: the exit code.
+fn known_good_command(args: args::KnownGoodArgs) -> i32 {
+    use rust_dos::known_good::{self, Check};
+    let conf = &args.config;
+    if args.check || args.restore {
+        let Some((_, check)) = known_good::check_file(conf) else {
+            eprintln!("{}: no metadata beside it, or it can't be read", conf.display());
+            return 2;
+        };
+        match check {
+            Check::Unrecorded => {
+                eprintln!("{}: no known-good settings recorded", conf.display());
+                return 2;
+            }
+            Check::Edited => {
+                eprintln!(
+                    "{}: the known-good settings were edited: they don't match config_hash",
+                    conf.display()
+                );
+                return 2;
+            }
+            Check::Matches => {
+                println!("{}: has its known-good settings", conf.display());
+                return 0;
+            }
+            Check::Differs(list) if args.check => {
+                println!(
+                    "{}: differs from its known-good settings in {}:",
+                    conf.display(),
+                    list.len()
+                );
+                for difference in &list {
+                    println!("  {}", difference.describe());
+                }
+                return 1;
+            }
+            Check::Differs(_) => {}
+        }
+        return match known_good::restore(conf) {
+            Ok(restored) => {
+                let list = &restored.differences;
+                println!("{}: restored {} settings", conf.display(), list.len());
+                let by_hand = known_good::by_hand(list);
+                if !by_hand.is_empty() {
+                    println!("Change these by hand:");
+                    for difference in by_hand {
+                        println!("  {}", difference.describe());
+                    }
+                    return 1;
+                }
+                0
+            }
+            Err(e) => {
+                eprintln!("{}", e);
+                2
+            }
+        };
+    }
+    match known_good::record(conf) {
+        Ok(hash) => {
+            let meta = rust_dos::metadata::path_of(conf);
+            println!("{}: known-good settings recorded ({})", meta.display(), hash);
+            0
+        }
+        Err(e) => {
+            eprintln!("{}", e);
+            2
+        }
+    }
+}
+
 fn main() -> Result<ExitCode, String> {
     let mut args = startup::parse_args(command_line::args());
+    rust_dos::hostdirs::init_portable(args.portable)?;
     match args.command.take() {
         Some(Command::Run(run)) => {
             // An emulator run like any other, under the run lock; it reads
@@ -158,6 +236,7 @@ fn main() -> Result<ExitCode, String> {
         Some(Command::MakeConfig(make)) => {
             std::process::exit(main_make_config::make_config(&args, make))
         }
+        Some(Command::KnownGood(known)) => std::process::exit(known_good_command(known)),
         None => {}
     }
     if let Some(port) = args.relay {
@@ -203,7 +282,6 @@ fn main() -> Result<ExitCode, String> {
     let mut starter_wait_told = false;
     let mut settings = Settings::from_config(&config);
     apply_args(&mut settings, &args)?;
-    let fullscreen_arg = args.fullscreen_choice();
     // Drive C: is checked before the window opens: one that isn't there
     // stops the start, told in a message box too where there is no
     // console to read it in.
@@ -297,7 +375,7 @@ fn main() -> Result<ExitCode, String> {
     let textures = std::cell::OnceCell::new();
     let mut display = Display::open(
         &video_subsystem,
-        "Rust DOS Emulator",
+        WINDOW_TITLE,
         &settings,
         &textures,
         args.hidden,
@@ -317,8 +395,9 @@ fn main() -> Result<ExitCode, String> {
     let mut det = args
         .deterministic
         .then(|| rust_dos::deterministic::Deterministic::new(args.start_time.unwrap_or_else(rust_dos::deterministic::default_start)));
-    // A C: that can't be mounted (a file that is no disk image) or a --log
-    // file that can't be made stops the start as a missing C: does.
+    // A drive that can't be mounted (a C: that is no disk image, another
+    // drive's damaged image) or a --log file that can't be made stops the
+    // start as a missing C: does.
     let mut cpu = match create_cpu(&args, &config, &memory, &drive_c) {
         Ok(cpu) => cpu,
         Err(e) => return Ok(startup::start_failed(&args, &e)),
@@ -341,6 +420,9 @@ fn main() -> Result<ExitCode, String> {
     let room_audio = audio_output.subsystem();
     let mut room_sound = sdl_audio::RoomDevice::new();
     sdl_audio::attach(&mut cpu, audio_output, &settings, &audio_mix, &room_sound);
+    // The sources' last seconds, which the settings window's Mixer page
+    // plays over again while the program waits.
+    cpu.bus.mixer.keep_history(true);
     cpu.bus.mixer.muted = args.mute;
     cpu.bus.log_string(&format!("[DISPLAY] {}", display.renderer()));
     if let Some(warning) = display.shader_warning() {
@@ -353,10 +435,24 @@ fn main() -> Result<ExitCode, String> {
     let mut machine = Hardware::of(&settings);
     let mut saved = Saved {
         file: config.source.clone(),
+        launcher: None,
+        own_title: None,
+        title: None,
+        known_good: None,
         autoexec: config.autoexec.clone(),
         settings: settings.clone(),
         drives: mounted_drives(&cpu),
     };
+    saved.report_sources(&mut cpu, None);
+    if let Some(source) = &config.source {
+        // A game started with --game has metadata of its own.
+        let show = settings.known_good_notice && startup_game.is_none();
+        let key = settings.hotkeys.table().key_text(rust_dos::hotkeys::Action::SettingsWindow);
+        let meta = rust_dos::metadata::started(&mut cpu, source, show, key.as_deref());
+        saved.show_metadata(meta, show);
+        saved.own_title = saved.title.clone();
+    }
+    let mut shown_title = None;
     let mut dbg = start_debug_hub(&mut cpu, &args, &det, &settings)?;
     run_lock::record_server(&mut run_lock, dbg.server());
     dbg.display = display.renderer().to_string();
@@ -393,14 +489,25 @@ fn main() -> Result<ExitCode, String> {
     // Paces emulated time against the wall clock, one frame at a time.
     cpu.bus.set_cycles_per_ms(settings.cycles.initial_cycles());
     let mut pacer = timer::Pacer::for_settings(&settings, std::time::Instant::now());
+    // `--unpaced` (which needs `--deterministic`): a tick of emulated time
+    // a host frame, as fast as the host goes.
+    if args.unpaced {
+        pacer.set_unpaced(std::time::Duration::from_millis(rust_dos::deterministic::TICK_MS));
+        cpu.bus.mixer.unpaced = true;
+    }
 
     // The settings window (Ctrl+F12, DOSCONFIG), and whether the machine
     // has been set aside for it: paused, its keys released.
     let mut ui = ConfigUi::new();
     let mut ui_shown = false;
+    // Windows setups' installs are remembered, with their icons, in a run
+    // that isn't deterministic (a recorded scene plays the same anywhere).
+    cpu.bus.installed.remember = det.is_none();
     // Keys pressed on the machine and not released yet: their scan codes
     // and whether they have the E0 prefix.
     let mut held: HashMap<Scancode, (u8, bool)> = HashMap::new();
+    // The keys the debug server's host keyboard holds (`/api/host/keys`).
+    let mut host_keys_held: Vec<Scancode> = Vec::new();
     // What the hotkeys did, over the picture, and whether the machine is
     // paused (Alt+Pause).
     let mut osd = Osd::new();
@@ -467,7 +574,8 @@ fn main() -> Result<ExitCode, String> {
     // The save states, in `states` beside the configuration file: the slot
     // Ctrl+F1 saves to and Ctrl+F2 loads (Ctrl+F3 picks another), and the
     // results of the threads writing them.
-    let states_root = saved.file.as_deref().and_then(std::path::Path::parent).map(|dir| dir.join("states"))
+    let states_root = rust_dos::hostdirs::library_dir(saved.file.as_deref())
+        .map(|dir| dir.join("states"))
         .or_else(|| config::user_dir().map(|dir| dir.join("states")));
     let mut slot: u8 = 1;
     // The emulator's keys, as `[hotkeys]` binds them, and the settings
@@ -486,6 +594,11 @@ fn main() -> Result<ExitCode, String> {
     let mut rewinding: Option<(u64, u32)> = None;
     let mut rewind_of: (Option<String>, Hardware, bool) = (None, machine.clone(), settings.rewind);
     let (state_done, state_results) = std::sync::mpsc::channel::<Result<String, String>>();
+    // A slot's save or load from its hotkey, which waits for a frame that
+    // says "please wait" to show (`SlotJob`), and whether the file of a
+    // save is being written, which the message stays up for.
+    let mut slot_job: Option<SlotJob> = None;
+    let mut slot_writing = false;
     macro_rules! capture_mouse {
         ($on:expr) => {{
             let on = $on;
@@ -539,6 +652,9 @@ fn main() -> Result<ExitCode, String> {
         };
     }
 
+    // The settings the window, the sound and the headset were opened with,
+    // which a game's profile can't change (`hardware::restart_settings`).
+    let started = settings.clone();
     // What the settings window changes: the machine, the display and the
     // speed, and what saving writes.
     macro_rules! host {
@@ -563,8 +679,9 @@ fn main() -> Result<ExitCode, String> {
                 state_loaded: &mut state_loaded,
                 achievements: &mut achievements,
                 deterministic: det.as_ref().map(|mode| mode.start),
-                fullscreen_arg,
+                args: &args,
                 clipboard: &host_clipboard,
+                started: &started,
             }
         };
     }
@@ -580,6 +697,8 @@ fn main() -> Result<ExitCode, String> {
                 };
                 let current = settings.clone();
                 ui.open(&current, file, &host!());
+                // The Start Menu is read when the Games page shows.
+                ui.read_installed(&mut host!());
             }
         };
     }
@@ -612,7 +731,9 @@ fn main() -> Result<ExitCode, String> {
                         dbg.window_input(&mut cpu, key);
                         dbg.host_input(&cpu);
                     }
-                    rust_dos::config_ui::osk::Out::Ui(key) => ui.key(key, &mut host!()),
+                    // The pad plays the keyboard: its keys are the pad's
+                    // (`ConfigUi::pad_key`).
+                    rust_dos::config_ui::osk::Out::Ui(key) => ui.pad_key(key, &mut host!()),
                 }
             }
         };
@@ -643,7 +764,14 @@ fn main() -> Result<ExitCode, String> {
         } else {
             match host!().start_game(&entry.id, text, dir) {
                 Ok(message) => osd.show(message),
-                Err(e) => config_warning(&mut cpu, &e),
+                // On the screen too, as a launch from the Games page has
+                // it: started without a console, the player would see
+                // only that the game has ended (a drive of its profile
+                // that can't be mounted, say).
+                Err(e) => {
+                    config_warning(&mut cpu, &e);
+                    osd.show(e);
+                }
             }
         }
     }
@@ -709,6 +837,17 @@ fn main() -> Result<ExitCode, String> {
 
     // Main Loop
     'running: loop {
+        // The game in the window's title.
+        if saved.title != shown_title {
+            shown_title = saved.title.clone();
+            display.set_title(&match &shown_title {
+                Some(title) => format!("{title} - {WINDOW_TITLE}"),
+                None => WINDOW_TITLE.to_string(),
+            });
+        }
+        if let Some(notice) = saved.known_good.take() {
+            osd.set_badge(notice);
+        }
         // What the VR headset's thread has to say.
         for note in display.poll_headset() {
             cpu.bus.log_string(&format!("[VR] {}", note));
@@ -739,7 +878,21 @@ fn main() -> Result<ExitCode, String> {
             hotkeys_of = settings.hotkeys.clone();
             ui.set_hotkeys(hotkeys.clone());
         }
-        for mut event in event_pump.poll_iter() {
+        // A program that steers with the mouse again gets it captured again
+        // as it moves. This looks before the events, so that a release
+        // among them (Ctrl+Alt) sees what the machine's last run left.
+        // After them, it would see the run before that, and a release in
+        // the first frame of the program steering again would be armed
+        // again as the frame ends.
+        auto_capture.steering(cpu.bus.mouse.moves_by_motion(cpu.bus.clock.now_ns()));
+        // The debug server's host keyboard (`/api/host/keys`): its key
+        // events come before the host's, as if typed on its keyboard.
+        let mut host_key_events = Vec::new();
+        while let Some(request) = dbg.next_host_keys_request() {
+            let result = input::host_key_events(&request.held, &mut host_keys_held, display.window().id());
+            dbg.host_keys_done(request, result.map(|events| host_key_events.extend(events)));
+        }
+        for mut event in host_key_events.into_iter().chain(event_pump.poll_iter()) {
             // The sdl3 crate's Keycode is an enum of SDL's named keys, and
             // a key whose character has no name there (ü, ß, ù, ², a dead
             // key) comes with none. The key still goes to the machine by
@@ -831,6 +984,8 @@ fn main() -> Result<ExitCode, String> {
                     release_input(&mut cpu, &mut held, &mut dbg, &mut padmap, &mut osk);
                     ctrl_alt.reset();
                     focused = false;
+                    // The debug server's host keys went up with the rest.
+                    host_keys_held.clear();
                     capture_mouse!(false);
                     if pacer.fast_forward() {
                         pacer.set_fast_forward(false, &cpu.bus.clock, std::time::Instant::now());
@@ -866,6 +1021,17 @@ fn main() -> Result<ExitCode, String> {
                         if !repeat && let Some(key) = sdl_keys::hotkey(keycode, scancode) {
                             let combo = rust_dos::hotkeys::Combo { ctrl, alt, shift, key };
                             ui.hotkey_pressed(combo, &mut host!());
+                        }
+                        continue;
+                    }
+                    // The gamepad mapping's editor takes the PC's keys a
+                    // button presses as they are pressed, Enter and Esc
+                    // ending it.
+                    if ui.capturing_pad_keys() {
+                        if !repeat
+                            && let Some((scan, extended)) = scancode.and_then(sdl_keys::pc_scan)
+                        {
+                            ui.pad_key_pressed(scan, extended);
                         }
                         continue;
                     }
@@ -917,6 +1083,13 @@ fn main() -> Result<ExitCode, String> {
                     // Show and hide the performance overlay.
                     if action == Some(Action::PerformanceOverlay) {
                         if !repeat && let Some(message) = ui.overlay_key() {
+                            osd.show(message);
+                        }
+                        continue;
+                    }
+                    // Show and hide the sound overlay.
+                    if action == Some(Action::SoundOverlay) {
+                        if !repeat && let Some(message) = ui.sound_overlay_key() {
                             osd.show(message);
                         }
                         continue;
@@ -992,15 +1165,25 @@ fn main() -> Result<ExitCode, String> {
                             continue;
                         }
                         let current = slot;
-                        if state == Action::SaveState {
-                            if let Err(e) = host!().save_slot(current) {
-                                osd.show(format!("Slot {} can't be saved: {}", current, e));
+                        if matches!(state, Action::SaveState | Action::LoadState) {
+                            // One at a time: a press while another waits
+                            // for its frame, or while a save's file is
+                            // being written, is ignored.
+                            if slot_job.is_some() || slot_writing {
+                                continue;
                             }
-                        } else if state == Action::LoadState {
-                            match host!().load_slot(current) {
-                                Ok(header) => osd.show(format!("Loaded slot {}: {}", current, describe_state(&header))),
-                                Err(e) => osd.show(format!("Slot {} can't be loaded: {}", current, e)),
+                            let load = state == Action::LoadState;
+                            if load {
+                                // The hotkey's modifiers are the emulator's:
+                                // the loaded machine doesn't get them
+                                // pressed again.
+                                release_hotkey_mods(&mut cpu, &mut held, &mut dbg, (ctrl, alt, shift));
                             }
+                            // Said over the picture first, in a frame of its
+                            // own, as a large state takes a while.
+                            let text = if load { "Loading, please wait" } else { "Saving, please wait" };
+                            osd.set_busy(Some(text.to_string()));
+                            slot_job = Some(SlotJob { load, slot: current, shown: false });
                         } else {
                             let back = state == Action::PreviousSlot;
                             slot = if back { (slot + slots::SLOTS - 2) % slots::SLOTS + 1 } else { slot % slots::SLOTS + 1 };
@@ -1071,7 +1254,11 @@ fn main() -> Result<ExitCode, String> {
                             if achievements.hardcore_active() {
                                 osd.show("Hardcore mode: no rewind while RetroAchievements plays");
                             } else if settings.rewind {
-                                release_input(&mut cpu, &mut held, &mut dbg, &mut padmap, &mut osk);
+                                // The keys held stay in `held`: rewinding's
+                                // end gives the machine those the host
+                                // holds then (`match_host_input`), but for
+                                // the hotkey's own modifiers.
+                                release_hotkey_mods(&mut cpu, &mut held, &mut dbg, (ctrl, alt, shift));
                                 let now = cpu.bus.clock.now_ns();
                                 rewinder.push(now, savestate::machine::save(&cpu));
                                 rewinding = Some((now, 0));
@@ -1287,6 +1474,9 @@ fn main() -> Result<ExitCode, String> {
                     // The machine goes on from where rewinding got to.
                     if ends(Action::Rewind) && rewinding.take().is_some() {
                         dbg.state_loaded_elsewhere(&cpu, "rewind");
+                        // The state holds the keys held when it was
+                        // saved, which the player may have let go since.
+                        match_host_input(&mut cpu, &mut held, &mut dbg, &mut padmap, &mut osk);
                         // The game's achievements wait for their conditions
                         // to be false again.
                         achievements.reset();
@@ -1599,11 +1789,13 @@ fn main() -> Result<ExitCode, String> {
         }
 
         // The built-in Windows' cursor is drawn in the picture where the
-        // host's pointer is, so that pointer would show twice. The settings
-        // window and the 3D scene keep the host's.
+        // host's pointer is, so that pointer would show twice, and a
+        // program that hid Windows' cursor shows none or its own
+        // (`hides_host_pointer`). The settings window and the 3D scene
+        // keep the host's.
         let hide_pointer = !ui.is_open()
             && !display.every_frame()
-            && video::overlay::draws_windows_cursor(&cpu.bus);
+            && video::overlay::hides_host_pointer(&cpu.bus);
         if hide_pointer != pointer_hidden {
             sdl_mouse.show_cursor(!hide_pointer);
             pointer_hidden = hide_pointer;
@@ -1735,7 +1927,11 @@ fn main() -> Result<ExitCode, String> {
         }
         for input in dbg.take_ui_input() {
             match input {
-                debug::UiInput::Key(key) => ui.key(key, &mut host!()),
+                debug::UiInput::Key { scan, extended, .. } if ui.capturing_pad_keys() => {
+                    ui.pad_key_pressed(scan, extended)
+                }
+                debug::UiInput::Key { window: Some(key), .. } => ui.key(key, &mut host!()),
+                debug::UiInput::Key { window: None, .. } => {}
                 debug::UiInput::Click(x, y) => ui.click(x, y, &mut host!()),
             }
         }
@@ -1759,8 +1955,44 @@ fn main() -> Result<ExitCode, String> {
             dbg.host_pad_done(request, result);
         }
 
-        // A save state loaded: the keys held go up, and a video recording
-        // stops, as its time would jump. A strict-match load keeps the keys
+        // A slot's save or load, from its hotkey or the States page, once
+        // the frame saying so has shown. It runs before what follows a
+        // load (below), the batch and the frame's recording: the machine
+        // runs no instruction of a loaded state before that, and the time
+        // the job takes isn't the batch's, which `max` and `auto` take for
+        // the time the instructions took.
+        ui.poll_state_job(&mut host!());
+        let slot_due = slot_job.as_mut().is_some_and(|job| std::mem::replace(&mut job.shown, true));
+        if slot_due && let Some(SlotJob { load, slot: current, .. }) = slot_job.take() {
+            if load {
+                // The settings window, opened while the message showed,
+                // has the settings from before the load, which a change
+                // there would put back: it closes, as the States page's
+                // load closes it.
+                if ui.is_open() {
+                    ui.close();
+                }
+                let result = host!().load_slot(current);
+                osd.set_busy(None);
+                osd.show(match result {
+                    Ok(header) => format!("Loaded slot {}: {}", current, describe_state(&header)),
+                    Err(e) => format!("Slot {} can't be loaded: {}", current, e),
+                });
+            } else {
+                match host!().save_slot(current) {
+                    // The message stays until the file is written.
+                    Ok(()) => slot_writing = true,
+                    Err(e) => {
+                        osd.set_busy(None);
+                        osd.show(format!("Slot {} can't be saved: {}", current, e));
+                    }
+                }
+            }
+        }
+
+        // A save state loaded: the machine holds the keys the host holds
+        // (`match_host_input`), and a video recording stops, as its time
+        // would jump. A strict-match load keeps the keys
         // and mouse buttons the state was saved with: the keys held before it are
         // forgotten without a key-up reaching the restored machine.
         if std::mem::take(&mut state_loaded) {
@@ -1790,7 +2022,7 @@ fn main() -> Result<ExitCode, String> {
                 // The on-screen keyboard's key likewise.
                 osk.forget_held();
             } else {
-                release_input(&mut cpu, &mut held, &mut dbg, &mut padmap, &mut osk);
+                match_host_input(&mut cpu, &mut held, &mut dbg, &mut padmap, &mut osk);
                 dbg.release_keys(&mut cpu);
             }
             clipboard.stop_paste(&mut cpu);
@@ -1824,10 +2056,14 @@ fn main() -> Result<ExitCode, String> {
         let outs = osk.update(ui_pad, settings.pad_keyboard_hold, osk_target!(), now);
         osk_out!(outs);
         let ui_pad = if osk.keeps_pad() { 0 } else { ui_pad };
+        // The gamepad mapping's editor, finding a button's row, has the
+        // pad's presses: they move nothing else in the window.
+        let pad_found = ui.pad_inputs(ui_pad);
         for event in pad_nav.update(ui_pad, ui.is_open(), settings.pad_menu_hold, now) {
             match event {
                 rust_dos::config_ui::pad::PadEvent::Toggle => toggle_ui!(),
-                rust_dos::config_ui::pad::PadEvent::Key(key) => ui.key(key, &mut host!()),
+                rust_dos::config_ui::pad::PadEvent::Key(_) if pad_found => {}
+                rust_dos::config_ui::pad::PadEvent::Key(key) => ui.pad_key(key, &mut host!()),
             }
         }
 
@@ -1859,7 +2095,12 @@ fn main() -> Result<ExitCode, String> {
         // In a LAN room the machine plays on whatever the window shows:
         // the others' games would wait for it, or drop it.
         let ui_pauses = ui.pauses_machine() && cpu.bus.net.status().joined().is_none();
-        let waiting = dbg.paused || ui_pauses || paused || rewinding.is_some();
+        // The machine waits for a slot's save or load, as it was when its
+        // key was pressed.
+        let waiting = dbg.paused || ui_pauses || paused || rewinding.is_some() || slot_job.is_some();
+        // The Mixer page plays the sources' last seconds again while the
+        // window pauses the program, from their start each time it does.
+        cpu.bus.mixer.set_play_preview(ui_pauses && ui.previews_mixer());
         // Pasted keys go once the keys held are up: the Ctrl and Shift of
         // Ctrl+Shift+V would change them.
         if !waiting && !ui.is_open() && held.is_empty() {
@@ -2199,10 +2440,38 @@ fn main() -> Result<ExitCode, String> {
         if std::mem::take(&mut cpu.bus.config_ui_requested) && !ui.is_open() {
             toggle_ui!();
         }
+        // WIN, or a setup started at the prompt that installed programs
+        // and has ended: the Games page shows them. With
+        // `win32_setup_list` off, the install is only remembered.
+        let setup_list = settings.win32_setup_list;
+        // A deterministic run (a recorded scene), one without a window,
+        // and one the debug server drives play as without this list:
+        // what a setup installs opens nothing and is remembered nowhere.
+        // A window that can't be seen would take the remote keys meant
+        // for the program, and write profiles nobody asked for.
+        if det.is_some() || headless || args.debug_server.is_some() {
+            cpu.bus.installed.added.clear();
+        }
+        match rust_dos::win32::installed::take_request(&mut cpu, setup_list, ui.is_open()) {
+            Some(Request::Show(added)) => {
+                toggle_ui!();
+                ui.show_installed(&mut host!(), &added);
+            }
+            Some(Request::Remember(added)) => {
+                main_host::refresh_installed(&mut cpu, saved.file.as_deref());
+                host!().remember_install(&added);
+            }
+            None => {}
+        }
         // MIXER changed the mixer: the settings have it, to show and save.
         if std::mem::take(&mut cpu.bus.mixer_changed) {
             settings.mixer = cpu.bus.mixer.settings();
             ui.sync_mixer(settings.mixer);
+        }
+        // Display Properties picked the Windows desktop's depth: the
+        // settings have it, to show and save.
+        if rust_dos::hardware::take_depth_pick(&mut cpu, &mut settings) {
+            ui.sync_win32_depth(settings.win32_depth);
         }
         // CONFIG -SET asked for settings: they are applied as the window's
         // are, and the batch file waiting for them goes on.
@@ -2302,6 +2571,9 @@ fn main() -> Result<ExitCode, String> {
         }
         // Save states written.
         for result in state_results.try_iter() {
+            if std::mem::take(&mut slot_writing) {
+                osd.set_busy(None);
+            }
             match result {
                 Ok(message) => osd.show(message),
                 Err(e) => {
@@ -2407,6 +2679,7 @@ fn main() -> Result<ExitCode, String> {
             || video_recording.is_some()
             || ui.is_open()
             || ui.overlay_shown()
+            || osd.badge_shown()
             || (dbg.wants_frame() && det.is_some())
             || settings.monochrome.phosphor().is_some();
         if let Some(v) = &mut cpu.bus.voodoo {
@@ -2431,6 +2704,7 @@ fn main() -> Result<ExitCode, String> {
             || video_recording.is_some()
             || ui.is_open()
             || ui.overlay_shown()
+            || osd.badge_shown()
             || dbg.wants_frame()
             || det.is_some()
             || settings.monochrome.phosphor().is_some();
@@ -2552,7 +2826,7 @@ fn main() -> Result<ExitCode, String> {
         ui.set_zoom(rust_dos::config_ui::zoom(frame_size, scale, settings.ui_scale));
         let mut composed_rows = 0..0;
         if !still {
-            screen.track_overlays(settings.shader == video::shader::Shader::Xbrz);
+            screen.track_overlays(settings.upscaler != video::shader::Upscaler::None);
             // Restore the affected base and overlay rows. A monochrome
             // monitor shows the cursors in its phosphor's colour, but not
             // the settings window.
@@ -2674,6 +2948,9 @@ fn main() -> Result<ExitCode, String> {
             if ui.is_open() || ui.overlay_shown() {
                 ui.set_stats(stats.view());
             }
+            if ui.sound_overlay_shown() {
+                ui.set_sound_view(rust_dos::audio::sound_view(&cpu.bus, web_time::Instant::now()));
+            }
             if ui.is_open() || ui.overlay_shown() || ui.sound_viz_shown() {
                 composition.include_overlay(0..height as usize);
                 composed_rows = 0..height as usize;
@@ -2746,7 +3023,7 @@ fn main() -> Result<ExitCode, String> {
                 (voodoo_gl || toadforce_gl).then_some(&cached_frame),
                 ui.layer(),
                 composed_rows,
-                (settings.shader == video::shader::Shader::Xbrz).then_some(&cached_frame),
+                (settings.upscaler != video::shader::Upscaler::None).then_some(&cached_frame),
             )?;
             last_screen_key = Some(screen_key);
             if det.is_none() && voodoo_gl {
@@ -2786,7 +3063,9 @@ fn main() -> Result<ExitCode, String> {
         ));
         cpu.bus.host_frames.lap(Phase::Other);
         profile::set_host(Zone::FrameWait);
-        pacer.wait_for_next_frame();
+        // Unpaced, a frame of a waiting machine waits for the debug
+        // server's next request, or a frame at most.
+        pacer.wait_for_next_frame(waiting, |frame| dbg.wait_for_request(frame));
         cpu.bus.host_frames.lap(Phase::Wait);
     }
     shut_down(
@@ -2801,6 +3080,15 @@ fn main() -> Result<ExitCode, String> {
         video_recording,
         sound_recording,
     )
+}
+
+/// A slot's save or load from its hotkey, waiting for the frame that
+/// says "please wait" to be shown first: the slot, and whether the frame
+/// has been (it runs at the next).
+struct SlotJob {
+    load: bool,
+    slot: u8,
+    shown: bool,
 }
 
 /// The emulated time between the states rewind takes.

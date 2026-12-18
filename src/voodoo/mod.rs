@@ -746,13 +746,15 @@ pub struct Voodoo {
     /// alone; which bytes are, the tracker in `gpu` keeps), and the read
     /// backs and the jobs left to the renderer, for the debugger. Whether
     /// the renderer has the alpha planes the program read, the recording
-    /// keeps (`gpu_alpha`).
+    /// keeps (`gpu_alpha`). And the program's writes of whole pixels
+    /// that went to the renderer without a read back (`gpu_write_ahead`).
     gpu_reads: bool,
     gpu_behind: watch::WatchedCell<bool>,
     gpu_read_backs: Cell<u64>,
     /// What the reads back covered (`gpu::ReadRows`).
     gpu_rows: RefCell<gpu::ReadRows>,
     gpu_only: Cell<u64>,
+    gpu_writes_ahead: Cell<u64>,
     /// What the renderer has of the card's memory (`tracker`): which
     /// pages of a Banshee's memory it lacks (`banshee_scanout`), and which
     /// bytes only it has, in its copy of the memory or in its 3D buffers.
@@ -885,6 +887,7 @@ impl Voodoo {
             gpu_read_backs: Cell::new(0),
             gpu_rows: RefCell::default(),
             gpu_only: Cell::new(0),
+            gpu_writes_ahead: Cell::new(0),
             gpu: watch::WatchedRefCell::new(gpu::Gpu::new(board.frame_buffer())),
             scanout_dirty: false,
             logged: 0,
@@ -1125,6 +1128,18 @@ impl Voodoo {
         }
         self.run_writes += writes.len() as u64;
         (writes.len(), Effect::default())
+    }
+
+    /// Whole dwords written to a Banshee's or Voodoo3's frame buffer from
+    /// byte `offset` of the window on, inside its LFB (`lfb_run`), one
+    /// after another, as `write` writes each with every byte. There they
+    /// have no effect and don't reach the FIFO, so they go through the
+    /// frame buffer's run (`lfb_write_run`). Counted as a run of writes.
+    pub fn lfb_write_dwords(&mut self, offset: u32, data: &[u32]) {
+        debug_assert!(self.lfb_run(offset, 4 * data.len() as u32).is_some());
+        self.runs += 1;
+        self.run_writes += data.len() as u64;
+        self.lfb_write_run((offset & 0xFF_FFFC) >> 2, data.iter().copied());
     }
 
     /// A dword of the window written, or the half `mask` selects
@@ -2801,6 +2816,7 @@ impl Voodoo {
         v["write_runs"] = self.runs.into();
         v["raster_states"] = self.raster_states.into();
         v["run_writes"] = self.run_writes.into();
+        v["gpu_writes_ahead"] = self.gpu_writes_ahead.get().into();
         v
     }
 }

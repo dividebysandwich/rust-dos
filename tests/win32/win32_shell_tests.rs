@@ -5,14 +5,16 @@
 //! FindExecutableA following the registry's associations, Notepad
 //! showing the file WinExec gives it, WinHelp opening a help file and
 //! showing it over a caller that raises its own window, and ShellExecuteA
-//! starting a DOS program and a PIF in a working folder, and a program's
-//! icons made by ExtractIconExA. Each runs on the interpreter and on the
-//! dynamic recompiler. The programs are PE files made with rust-dos-pe's
-//! builder, their code assembled with iced.
+//! starting a DOS program and a PIF in a working folder, a program's
+//! icons made by ExtractIconExA, and SHLWAPI's SHGetValueA expanding a
+//! value. Each runs on the interpreter and on the dynamic recompiler.
+//! The programs are PE files made with rust-dos-pe's builder, their code
+//! assembled with iced.
 
 use iced_x86::code_asm::*;
-use rust_dos::cpu::{CoreMode, Cpu, HostConsole};
+use rust_dos::cpu::{CoreMode, Cpu, CpuState, HostConsole};
 use rust_dos::exec::{NoHook, StopReason, run_batch};
+use rust_dos::win32::installed;
 use rust_dos_pe::{self as pe, Builder, Imp};
 use std::fs;
 use std::path::PathBuf;
@@ -125,6 +127,24 @@ fn run_to_exit(cpu: &mut Cpu) {
         if run_batch(cpu, &mut NoHook, false) == StopReason::ShellReloaded {
             return;
         }
+    }
+    panic!("the program didn't end: {:?}", printed(cpu));
+}
+
+/// Run the machine until the program terminates, before the shell
+/// reloads. Returns whether the Windows desktop was ever active.
+fn run_to_terminate(cpu: &mut Cpu) -> bool {
+    let mut saw_desktop = false;
+    cpu.bus.start_batch(cpu.bus.clock.icount + 100_000);
+    for _ in 0..2_000_000 {
+        saw_desktop |= cpu.bus.video_mode == rust_dos::video::VideoMode::Vesa;
+        if cpu.state == CpuState::RebootShell {
+            return saw_desktop;
+        }
+        if cpu.bus.clock.icount >= cpu.bus.clock.batch_end() {
+            cpu.bus.start_batch(cpu.bus.clock.icount + 100_000);
+        }
+        cpu.step();
     }
     panic!("the program didn't end: {:?}", printed(cpu));
 }
@@ -298,8 +318,9 @@ fn a_special_folder_read_from_the_registry_has_the_folders_inside_it() {
     }
 }
 
-#[test]
-fn a_shell_link_is_saved_through_ishelllink_and_ipersistfile() {
+/// A program that saves a link to C:\T.EXE as `link` through IShellLinkA
+/// and IPersistFile, ending with errorlevel 0xF when every call worked.
+fn shell_link_program(link: &str) -> Vec<u8> {
     // CLSID_ShellLink, IID_IShellLinkA and IID_IPersistFile.
     let guid = |d1: u32, d2: u16| -> Vec<u8> {
         let mut g = d1.to_le_bytes().to_vec();
@@ -313,12 +334,12 @@ fn a_shell_link_is_saved_through_ishelllink_and_ipersistfile() {
     put(&mut data, 0x20, &guid(0x0000_010B, 0));
     // 0x30: the link, 0x34: its IPersistFile.
     put(&mut data, 0x40, b"C:\\T.EXE\0");
-    put(&mut data, 0x60, &wide("C:\\T.LNK"));
+    put(&mut data, 0x60, &wide(link));
     let imports: &[(&str, &[&str])] = &[
         ("KERNEL32.dll", &["ExitProcess"]),
         ("OLE32.dll", &["CoInitialize", "CoCreateInstance"]),
     ];
-    let code = program(imports, &data, |a, l| {
+    program(imports, &data, |a, l| {
         const CLSCTX_INPROC_SERVER: i32 = 1;
         a.xor(ebx, ebx)?;
         call(a, l.import(1), &[0])?;
@@ -333,7 +354,12 @@ fn a_shell_link_is_saved_through_ishelllink_and_ipersistfile() {
         call_method(a, l.at(0x34), 6, &[l.at(0x60), 1])?;
         check_eax(a, 0, 3)?;
         exit(a, l.import(0))
-    });
+    })
+}
+
+#[test]
+fn a_shell_link_is_saved_through_ishelllink_and_ipersistfile() {
+    let code = shell_link_program("C:\\T.LNK");
     for core in CORES {
         let mut cpu = machine("link", core, &[("T.EXE", code.clone())]);
         run_to_exit(&mut cpu);
@@ -342,11 +368,35 @@ fn a_shell_link_is_saved_through_ishelllink_and_ipersistfile() {
         assert_eq!(&link[..4], &[0x4C, 0, 0, 0], "{core:?}");
         let text = String::from_utf8_lossy(&link);
         assert!(text.contains("C:\\T.EXE"), "{core:?}: {text:?}");
+        // Not in the Start Menu's Programs: no group for the Games page.
+        assert!(cpu.bus.installed.added.is_empty(), "{core:?}");
+    }
+}
+
+/// A link a setup saves through IShellLink in the Start Menu's Programs
+/// adds its group, and the Games page lists it with its program.
+#[test]
+fn a_shell_link_saved_in_programs_is_listed() {
+    let code = shell_link_program("C:\\WINDOWS\\Start Menu\\Programs\\Grp\\T.LNK");
+    for core in CORES {
+        let test = "link_programs";
+        let mut cpu = machine(test, core, &[("T.EXE", code.clone())]);
+        let group = scratch_path(test).join("WINDOWS/Start Menu/Programs/Grp");
+        fs::create_dir_all(group).unwrap();
+        run_to_exit(&mut cpu);
+        assert_eq!(cpu.errorlevel, 0xF, "{core:?}: {}", printed(&cpu));
+        assert_eq!(cpu.bus.installed.added, ["Grp"], "{core:?}");
+        let groups = installed::list(&mut cpu);
+        let grp = groups.iter().find(|g| g.name == "Grp");
+        let grp = grp.unwrap_or_else(|| panic!("{core:?}: {groups:?}"));
+        assert_eq!(grp.items.len(), 1, "{core:?}");
+        assert_eq!(grp.items[0].path, "C:\\T.EXE", "{core:?}");
+        assert!(grp.items[0].program, "{core:?}");
     }
 }
 
 #[test]
-fn program_manager_makes_a_group_through_ddeml() {
+fn program_manager_shows_the_shortcuts_it_makes_through_ddeml() {
     const APPCMD_CLIENTONLY: i32 = 0x10;
     const CP_WINANSI: i32 = 1004;
     const XTYP_EXECUTE: i32 = 0x4050;
@@ -356,10 +406,13 @@ fn program_manager_makes_a_group_through_ddeml() {
     let command = b"[CreateGroup(Games)][AddItem(C:\\T.EXE,Test)]\
         [AddItem(C:\\SUB DIR\\G.EXE -x,Game)]\
         [AddItem(\"WINHELP.EXE C:\\T.HLP\",Help)]\0";
-    let mut data = vec![0u8; 0x100];
+    let mut data = vec![0u8; 0x120];
     // 0x00: the instance, 0x04: the result.
     put(&mut data, 0x10, b"PROGMAN\0");
     put(&mut data, 0x20, command);
+    put(&mut data, 0xA0, b"CabinetWClass\0");
+    put(&mut data, 0xB0, b"Games\0");
+    put(&mut data, 0xC0, b"SysListView32\0");
     let imports: &[(&str, &[&str])] = &[
         ("KERNEL32.dll", &["ExitProcess"]),
         (
@@ -371,8 +424,15 @@ fn program_manager_makes_a_group_through_ddeml() {
                 "DdeClientTransaction",
                 "DdeDisconnect",
                 "DdeUninitialize",
+                "FindWindowA",
+                "EnumChildWindows",
+                "SendMessageA",
+                "IsWindowVisible",
+                "GetClassNameA",
             ],
         ),
+        ("KERNEL32.dll", &["lstrcmpiA", "Sleep"]),
+        ("USER32.dll", &["PeekMessageA", "DispatchMessageA"]),
     ];
     let code = program(imports, &data, |a, l| {
         // The DDE callback's address in EBP: it answers 0 to all.
@@ -414,6 +474,59 @@ fn program_manager_makes_a_group_through_ddeml() {
         a.push(l.at(0x20))?;
         a.call(l.import(4))?;
         check_nonzero(a, 2)?;
+        // Let Explorer process its changes as the installer pumps
+        // messages. The list can still have the previous item count
+        // when DDE returns (fixtures/probe-progman-items).
+        let mut pump = a.create_label();
+        let mut idle = a.create_label();
+        a.mov(ebp, 104)?;
+        a.set_label(&mut pump)?;
+        call(a, l.import(14), &[l.at(0x100), 0, 0, 0, 1])?;
+        a.test(eax, eax)?;
+        a.je(idle)?;
+        call(a, l.import(15), &[l.at(0x100)])?;
+        a.jmp(pump)?;
+        a.set_label(&mut idle)?;
+        call(a, l.import(13), &[50])?;
+        a.dec(ebp)?;
+        a.jnz(pump)?;
+        call(a, l.import(7), &[l.at(0xA0), l.at(0xB0)])?;
+        // Explorer can host the list inside its Web View.
+        let mut enumerate = a.create_label();
+        let mut next = a.create_label();
+        a.push(0)?;
+        a.call(enumerate)?;
+        a.push(32)?;
+        a.push(l.at(0xE0))?;
+        a.push(dword_ptr(esp + 12))?;
+        a.call(l.import(11))?;
+        call(a, l.import(12), &[l.at(0xE0), l.at(0xC0)])?;
+        a.test(eax, eax)?;
+        a.jne(next)?;
+        a.mov(eax, dword_ptr(esp + 4))?;
+        a.mov(dword_ptr(l.at(0xD0) as u64), eax)?;
+        a.set_label(&mut next)?;
+        a.mov(eax, 1)?;
+        a.ret_1(8)?;
+        a.set_label(&mut enumerate)?;
+        a.push(eax)?;
+        a.call(l.import(8))?;
+        a.mov(ebp, dword_ptr(l.at(0xD0) as u64))?;
+        a.push(ebp)?;
+        a.call(l.import(10))?;
+        check_nonzero(a, 3)?;
+        for (msg, bit) in [(0x1004, 4), (0x1002, 5)] {
+            a.push(0)?;
+            a.push(0)?;
+            a.push(msg)?;
+            a.push(ebp)?;
+            a.call(l.import(9))?;
+            if bit == 4 {
+                check_eax(a, 3, bit)?; // LVM_GETITEMCOUNT
+            } else {
+                check_nonzero(a, bit)?; // LVM_GETIMAGELIST, LVSIL_NORMAL
+            }
+        }
         a.push(edi)?;
         a.call(l.import(5))?;
         a.push(esi)?;
@@ -426,7 +539,7 @@ fn program_manager_makes_a_group_through_ddeml() {
         fs::create_dir(&dir).unwrap();
         fs::write(dir.join("G.EXE"), b"x").unwrap();
         run_to_exit(&mut cpu);
-        assert_eq!(cpu.errorlevel, 7, "{core:?}: {}", printed(&cpu));
+        assert_eq!(cpu.errorlevel, 63, "{core:?}: {}", printed(&cpu));
         let item = "WINDOWS\\Start Menu\\Programs\\Games\\Test.lnk";
         let link = fs::read(host_file("progman", item).expect(item)).unwrap();
         assert_eq!(&link[..4], &[0x4C, 0, 0, 0], "{core:?}");
@@ -443,6 +556,74 @@ fn program_manager_makes_a_group_through_ddeml() {
         assert!(text.contains("C:\\WINDOWS\\WINHELP.EXE\0"), "{core:?}: {text:?}");
         assert!(text.contains("\x08\0C:\\T.HLP"), "{core:?}: {text:?}");
         assert!(!text.contains("EXE C:"), "{core:?}: {text:?}");
+        // The settings window's Games page lists the group the setup
+        // made (win32::installed), read from the machine's C: and from
+        // the folder of a C: that isn't mounted alike.
+        assert_eq!(cpu.bus.installed.added, ["Games"], "{core:?}");
+        let mounted = installed::list(&mut cpu);
+        let folder = scratch_path("progman");
+        let c = rust_dos::mount::MountSpec {
+            drive: 2,
+            path: folder.clone(),
+            opts: Default::default(),
+        };
+        let remembered = installed::list_host(&mut cpu, &c, std::slice::from_ref(&c), "there");
+        // A setup run while a profile played wrote to C:'s overlay: the
+        // links are there, not in the folder.
+        let empty = scratch_path("progman_empty");
+        fs::create_dir_all(&empty).unwrap();
+        let mut overlaid = c.clone();
+        overlaid.path = empty;
+        overlaid.opts.overlay = Some(folder.clone());
+        let in_overlay = installed::list_host(
+            &mut cpu,
+            &overlaid,
+            std::slice::from_ref(&overlaid),
+            "there",
+        );
+        for groups in [&mounted, &remembered, &in_overlay] {
+            let names: Vec<&str> = groups.iter().map(|g| g.name.as_str()).collect();
+            assert_eq!(names, ["Games"], "{core:?}");
+            let game = groups[0]
+                .items
+                .iter()
+                .find(|i| i.title == "Game")
+                .expect("Game");
+            assert_eq!(game.path, "C:\\SUB DIR\\G.EXE", "{core:?}");
+            assert_eq!(game.arguments, "-x", "{core:?}");
+            assert!(game.program, "{core:?}");
+            let help = groups[0]
+                .items
+                .iter()
+                .find(|i| i.title == "Help")
+                .expect("Help");
+            assert_eq!(help.path, "C:\\WINDOWS\\WINHELP.EXE", "{core:?}");
+            assert_eq!(help.arguments, "C:\\T.HLP", "{core:?}");
+        }
+        assert_eq!(mounted[0].place, "", "{core:?}");
+        assert!(
+            mounted[0].items.iter().all(|i| i.drives.is_empty()),
+            "{core:?}"
+        );
+        assert_eq!(remembered[0].place, "there", "{core:?}");
+        assert!(
+            remembered[0].items.iter().all(|i| i.drives == [c.clone()]),
+            "{core:?}"
+        );
+        // The setup has ended at the prompt: with `win32_setup_list` off
+        // its install is only remembered, once.
+        let request = installed::take_request(&mut cpu, false, false);
+        let games = vec!["Games".to_string()];
+        assert_eq!(
+            request,
+            Some(installed::Request::Remember(games)),
+            "{core:?}"
+        );
+        assert_eq!(
+            installed::take_request(&mut cpu, false, false),
+            None,
+            "{core:?}"
+        );
     }
 }
 
@@ -757,8 +938,17 @@ fn program_manager_answers_raw_dde_messages() {
     });
     for core in CORES {
         let mut cpu = machine("progman_raw", core, &[("T.EXE", code.clone())]);
-        run_to_exit(&mut cpu);
+        let saw_desktop = run_to_terminate(&mut cpu);
+        assert!(
+            saw_desktop,
+            "{core:?}: program never entered the Windows desktop"
+        );
         assert_eq!(cpu.errorlevel, 0x3F, "{core:?}: {}", printed(&cpu));
+        assert_eq!(
+            cpu.bus.video_mode,
+            rust_dos::video::VideoMode::Text80x25Color,
+            "{core:?}: video mode did not return to text mode"
+        );
         let item = "WINDOWS\\Start Menu\\Programs\\Games\\Test.lnk";
         let link = fs::read(host_file("progman_raw", item).expect(item)).unwrap();
         assert_eq!(&link[..4], &[0x4C, 0, 0, 0], "{core:?}");
@@ -793,6 +983,97 @@ fn find_window_finds_program_manager() {
         let mut cpu = machine("progman_find", core, &[("T.EXE", code.clone())]);
         run_to_exit(&mut cpu);
         assert_eq!(cpu.errorlevel, 3, "{core:?}: {}", printed(&cpu));
+    }
+}
+
+#[test]
+fn progman_has_an_empty_desktop_icon_view() {
+    let mut data = vec![0u8; 0x6C];
+    put(&mut data, 0x00, b"Progman\0");
+    put(&mut data, 0x10, b"Program Manager\0");
+    put(&mut data, 0x20, b"SHELLDLL_DefView\0");
+    put(&mut data, 0x38, b"SysListView32\0");
+    put(&mut data, 0x50, b"SysHeader32\0");
+    let imports: &[(&str, &[&str])] = &[
+        ("KERNEL32.dll", &["ExitProcess"]),
+        (
+            "USER32.dll",
+            &[
+                "FindWindowA",
+                "FindWindowExA",
+                "SendMessageA",
+                "EnumChildWindows",
+            ],
+        ),
+    ];
+    let code = program(imports, &data, |a, l| {
+        // The callback records whether enumeration reached the list.
+        let mut start = a.create_label();
+        let mut next = a.create_label();
+        a.call(start)?;
+        a.mov(eax, dword_ptr(esp + 4))?;
+        a.cmp(eax, dword_ptr(l.at(0x60) as u64))?;
+        a.jne(next)?;
+        a.mov(dword_ptr(l.at(0x64) as u64), 1)?;
+        a.set_label(&mut next)?;
+        a.mov(eax, 1)?;
+        a.ret_1(8)?;
+        a.set_label(&mut start)?;
+        a.pop(ebp)?;
+        a.xor(ebx, ebx)?;
+        call(a, l.import(1), &[l.at(0), l.at(0x10)])?;
+        a.mov(dword_ptr(l.at(0x68) as u64), eax)?;
+        check_nonzero(a, 0)?;
+        a.push(0)?;
+        a.push(l.at(0x20))?;
+        a.push(0)?;
+        a.push(eax)?;
+        a.call(l.import(2))?;
+        check_nonzero(a, 1)?;
+        a.push(0)?;
+        a.push(l.at(0x38))?;
+        a.push(0)?;
+        a.push(eax)?;
+        a.call(l.import(2))?;
+        check_nonzero(a, 2)?;
+        a.mov(esi, eax)?;
+        a.mov(dword_ptr(l.at(0x60) as u64), esi)?;
+        // The built-in desktop doesn't display icons.
+        a.push(0)?;
+        a.push(0)?;
+        a.push(0x1004)?; // LVM_GETITEMCOUNT
+        a.push(esi)?;
+        a.call(l.import(3))?;
+        check_eax(a, 0, 3)?;
+        a.push(0)?;
+        a.push(l.at(0x50))?;
+        a.push(0)?;
+        a.push(esi)?;
+        a.call(l.import(2))?;
+        check_nonzero(a, 4)?;
+        a.mov(edi, eax)?;
+        a.push(0)?;
+        a.push(0)?;
+        a.push(0x101f)?; // LVM_GETHEADER
+        a.push(esi)?;
+        a.call(l.import(3))?;
+        let mut other = a.create_label();
+        a.cmp(eax, edi)?;
+        a.jne(other)?;
+        a.or(ebx, 1 << 5)?;
+        a.set_label(&mut other)?;
+        a.push(0)?;
+        a.push(ebp)?;
+        a.push(dword_ptr(l.at(0x68) as u64))?;
+        a.call(l.import(4))?;
+        a.mov(eax, dword_ptr(l.at(0x64) as u64))?;
+        check_eax(a, 1, 6)?;
+        exit(a, l.import(0))
+    });
+    for core in CORES {
+        let mut cpu = machine("progman_icon_view", core, &[("T.EXE", code.clone())]);
+        run_to_exit(&mut cpu);
+        assert_eq!(cpu.errorlevel, 127, "{core:?}: {}", printed(&cpu));
     }
 }
 
@@ -931,6 +1212,227 @@ fn a_text_file_opens_in_notepad() {
     }
 }
 
+/// The other documents Notepad and WordPad open on a fresh Windows 98 SE
+/// and 95 (fixtures/probe-document-classes): the program is the one their
+/// type's open command names, with the DOS names that WordPad's folder
+/// has there.
+#[test]
+fn documents_open_in_wordpad_and_notepad() {
+    let wordpad = "C:\\Progra~1\\Access~1\\WORDPAD.EXE";
+    let notepad = "C:\\WINDOWS\\NOTEPAD.EXE";
+    for (ext, program) in [
+        ("RTF", wordpad),
+        ("DOC", wordpad),
+        ("WRI", wordpad),
+        ("INI", notepad),
+        ("INF", notepad),
+    ] {
+        let test = format!("{}file", ext.to_ascii_lowercase());
+        for (core, shown, errorlevel) in found_program(&test, &format!("README.{ext}")) {
+            assert_eq!(errorlevel, 1, "{core:?}: {ext}: {shown}");
+            assert!(
+                shown.eq_ignore_ascii_case(program),
+                "{core:?}: {ext}: {shown}"
+            );
+        }
+    }
+}
+
+/// ShellExecuteA of an RTF readme shows it in WordPad, as Metal Gear
+/// Solid's setup does with its own before its last page (#4048). WordPad
+/// is in C:\Program Files\Accessories, by its long and its DOS names.
+#[test]
+fn an_rtf_readme_opens_in_wordpad() {
+    const WM_CLOSE: i32 = 0x10;
+    let mut data = vec![0u8; 0x200];
+    put(&mut data, 0x00, b"C:\\Read Me.rtf\0");
+    put(
+        &mut data,
+        0x20,
+        b"C:\\Program Files\\Accessories\\WORDPAD.EXE\0",
+    );
+    put(&mut data, 0x60, b"C:\\PROGRA~1\\ACCESS~1\\WORDPAD.EXE\0");
+    put(&mut data, 0xA0, b"WordPadClass\0");
+    put(&mut data, 0xC0, b"Read Me - WordPad\0");
+    let imports: &[(&str, &[&str])] = &[
+        ("KERNEL32.dll", &["ExitProcess", "GetFileAttributesA"]),
+        ("USER32.dll", &["FindWindowA", "PostMessageA"]),
+        ("SHELL32.dll", &["ShellExecuteA"]),
+        ("KERNEL32.dll", &["Sleep"]),
+    ];
+    let code = program(imports, &data, |a, l| {
+        a.xor(ebx, ebx)?;
+        call(a, l.import(1), &[l.at(0x20)])?;
+        check_eax(a, 0x20, 0)?;
+        call(a, l.import(1), &[l.at(0x60)])?;
+        check_eax(a, 0x20, 1)?;
+        call(a, l.import(4), &[0, 0, l.at(0), 0, 0, 1])?;
+        check_eax(a, 33, 2)?;
+        // Its window shows once WordPad runs, after the call returns.
+        let mut wait = a.create_label();
+        let mut found = a.create_label();
+        a.mov(edi, 1000)?;
+        a.set_label(&mut wait)?;
+        call(a, l.import(5), &[10])?;
+        call(a, l.import(2), &[l.at(0xA0), l.at(0xC0)])?;
+        a.mov(esi, eax)?;
+        a.test(eax, eax)?;
+        a.jne(found)?;
+        a.dec(edi)?;
+        a.jne(wait)?;
+        a.set_label(&mut found)?;
+        check_nonzero(a, 3)?;
+        // Close WordPad so the machine returns to DOS.
+        a.push(0)?;
+        a.push(0)?;
+        a.push(WM_CLOSE)?;
+        a.push(esi)?;
+        a.call(l.import(3))?;
+        check_nonzero(a, 4)?;
+        exit(a, l.import(0))
+    });
+    for core in CORES {
+        let rtf = br"{\rtf1\ansi Hello\par there}".to_vec();
+        let files = [("T.EXE", code.clone()), ("Read Me.rtf", rtf)];
+        let mut cpu = machine("wordpad", core, &files);
+        run_to_exit(&mut cpu);
+        assert_eq!(cpu.errorlevel, 0x1F, "{core:?}");
+    }
+}
+
+/// WordPad is there for a program of another C:, mounted since the last
+/// program ran, as a game profile mounts its own. With `win32=on` its
+/// file stays shown between the two: that place doesn't pass for the
+/// folder of the new C:, which the boot makes.
+#[test]
+fn wordpad_is_on_a_c_drive_mounted_between_programs() {
+    let mut data = vec![0u8; 0x40];
+    put(&mut data, 0x00, b"C:\\PROGRA~1\\ACCESS~1\\WORDPAD.EXE\0");
+    let imports: &[(&str, &[&str])] = &[("KERNEL32.dll", &["ExitProcess", "GetFileAttributesA"])];
+    let code = program(imports, &data, |a, l| {
+        a.xor(ebx, ebx)?;
+        call(a, l.import(1), &[l.at(0)])?;
+        check_eax(a, 0x20, 0)?;
+        exit(a, l.import(0))
+    });
+    let files = [("T.EXE", code)];
+    let mut cpu = machine("wordpad-first-c", CoreMode::Normal, &files);
+    run_to_exit(&mut cpu);
+    assert_eq!(cpu.errorlevel, 1);
+    let second = scratch("wordpad-second-c", &files);
+    cpu.bus
+        .disk
+        .mount(2, &second, Default::default(), true)
+        .unwrap();
+    assert!(cpu.load_executable("T.EXE", None));
+    run_to_exit(&mut cpu);
+    assert_eq!(cpu.errorlevel, 1);
+    assert!(host_file("wordpad-second-c", "Program Files\\Accessories").is_some());
+}
+
+/// What ShellExecuteExA and ShellExecuteA give for files they can't open,
+/// with the last error, as on Windows 98 SE
+/// (fixtures/probe-shell-execute-errors): a verb the type lacks, a type
+/// without a key, a file that isn't there, a program that is none, a URL
+/// of no scheme's, and a type whose program isn't there. For the last one
+/// Windows' ShellExecuteA gives 1, with error 1223, once the box that asks
+/// for the program is cancelled; no box shows here. The types of `.bmp`
+/// and `.cab` and the scheme `mailto` open on Windows. This registry lacks
+/// them, and 31 with 1155 is its own answer.
+#[test]
+fn shell_execute_failures_set_the_last_error() {
+    const NO_UI: i32 = 0x400;
+    /// SEE_MASK_FLAG_NO_UI and SEE_MASK_NOCLOSEPROCESS.
+    const HANDLE: i32 = 0x440;
+    const HKEY_CLASSES_ROOT: i32 = 0x8000_0000_u32 as i32;
+    const REG_SZ: i32 = 1;
+    let mut data = vec![0u8; 0x600];
+    // A SHELLEXECUTEINFOA: cbSize 60; lpVerb and lpFile are set by the
+    // code.
+    put(&mut data, 0x00, &60u32.to_le_bytes());
+    put(&mut data, 0x40, b".zz1\0");
+    put(&mut data, 0x50, b"zz1file\0");
+    put(&mut data, 0x60, b"frob\0");
+    put(&mut data, 0x70, b".zz3\0");
+    put(&mut data, 0x80, b"zz3file\0");
+    put(&mut data, 0x90, b"zz3file\\shell\\open\\command\0");
+    put(&mut data, 0xC0, b"C:\\GONE.EXE %1\0");
+    // Each file and mask: hInstApp and the error of ShellExecuteExA, then
+    // what ShellExecuteA returns and its error.
+    let cases = [
+        ("C:\\A.TXT", NO_UI, 31, 1155, 31, 1155),
+        ("C:\\A.ZZ1", NO_UI, 5, 5, 31, 1155),
+        ("C:\\A.ZZ1", HANDLE, 31, 1155, 31, 1155),
+        ("C:\\A.BMP", NO_UI, 31, 1155, 31, 1155),
+        ("C:\\A.CAB", NO_UI, 31, 1155, 31, 1155),
+        ("C:\\GONE.TXT", NO_UI, 2, 2, 2, 2),
+        ("C:\\BAD.EXE", NO_UI, 5, 5, 11, 11),
+        ("C:\\BAD.EXE", HANDLE, 11, 11, 11, 11),
+        ("zzqq:thing", HANDLE, 5, 5, 5, 5),
+        ("mailto:a", NO_UI, 31, 1155, 31, 1155),
+        ("C:\\A.ZZ3", NO_UI, 5, 5, 2, 2),
+    ];
+    for (i, case) in cases.iter().enumerate() {
+        put(&mut data, 0x100 + 0x20 * i, case.0.as_bytes());
+    }
+    let imports: &[(&str, &[&str])] = &[
+        (
+            "KERNEL32.dll",
+            &["ExitProcess", "GetLastError", "SetLastError"],
+        ),
+        ("SHELL32.dll", &["ShellExecuteExA", "ShellExecuteA"]),
+        ("ADVAPI32.dll", &["RegSetValueA"]),
+    ];
+    for (i, &(name, mask, instance, ex_error, code, error)) in cases.iter().enumerate() {
+        let program = program(imports, &data, |a, l| {
+            let file = l.at(0x100 + 0x20 * i as u32);
+            let verb = if i == 0 { l.at(0x60) } else { 0 };
+            a.xor(ebx, ebx)?;
+            let value = [HKEY_CLASSES_ROOT, l.at(0x40), REG_SZ, l.at(0x50), 7];
+            call(a, l.import(5), &value)?;
+            let value = [HKEY_CLASSES_ROOT, l.at(0x70), REG_SZ, l.at(0x80), 7];
+            call(a, l.import(5), &value)?;
+            let value = [HKEY_CLASSES_ROOT, l.at(0x90), REG_SZ, l.at(0xC0), 14];
+            call(a, l.import(5), &value)?;
+            a.mov(dword_ptr(l.at(0x04) as u64), mask)?;
+            a.mov(dword_ptr(l.at(0x0C) as u64), verb)?;
+            a.mov(dword_ptr(l.at(0x10) as u64), file)?;
+            call(a, l.import(2), &[1234])?;
+            call(a, l.import(3), &[l.at(0)])?;
+            check_eax(a, 0, 0)?;
+            call(a, l.import(1), &[])?;
+            check_eax(a, ex_error, 1)?;
+            a.mov(eax, dword_ptr(l.at(0x20) as u64))?;
+            check_eax(a, instance, 2)?;
+            call(a, l.import(2), &[1234])?;
+            call(a, l.import(4), &[0, verb, file, 0, 0, 1])?;
+            check_eax(a, code, 3)?;
+            call(a, l.import(1), &[])?;
+            check_eax(a, error, 4)?;
+            exit(a, l.import(0))
+        });
+        // A PE file for the Alpha.
+        let mut alpha = vec![0u8; 512];
+        put(&mut alpha, 0, b"MZ");
+        put(&mut alpha, 60, &64u32.to_le_bytes());
+        put(&mut alpha, 64, b"PE\0\0\x84\x01");
+        for core in CORES {
+            let files = [
+                ("T.EXE", program.clone()),
+                ("A.TXT", b"x".to_vec()),
+                ("A.ZZ1", b"x".to_vec()),
+                ("A.CAB", b"x".to_vec()),
+                ("A.ZZ3", b"x".to_vec()),
+                ("A.BMP", b"x".to_vec()),
+                ("BAD.EXE", alpha.clone()),
+            ];
+            let mut cpu = machine("shellerr", core, &files);
+            run_to_exit(&mut cpu);
+            assert_eq!(cpu.errorlevel, 0x1F, "{core:?}: {name} {mask:X}");
+        }
+    }
+}
+
 /// A help file opens in WinHelp: a fresh Windows 98 SE's registry has
 /// `.hlp` as `hlpfile`, whose open command is
 /// `C:\WINDOWS\winhlp32.exe %1`. The Sims' CD launcher ShellExecutes its
@@ -1012,14 +1514,202 @@ fn no_application_bar_without_a_taskbar() {
 
 #[test]
 fn notepad_shows_a_readme_that_winexec_opens() {
+    check_readme_viewer(
+        "notepad",
+        "notepad.exe",
+        "notepad C:\\README.TXT",
+        "Notepad",
+        "Readme - Notepad",
+        ("README.TXT", b"Hello\r\nthere"),
+        "Hello\r\nthere",
+    );
+}
+
+/// A file of `size` bytes as the probe in fixtures/probe-notepad-large-file
+/// makes them: 31 bytes that start with "Hello", then lines of `line`
+/// bytes with their CR LF, or one line for 0.
+fn probe_file(size: usize, line: usize) -> Vec<u8> {
+    let mut text = format!("{:31}", "Hello, plain text").into_bytes();
+    text.extend(
+        (0..size - 31).map(|n| match line.checked_sub(n % line.max(1)) {
+            Some(2) => b'\r',
+            Some(1) => b'\n',
+            _ => b'a',
+        }),
+    );
+    text
+}
+
+/// Notepad opens the largest file that it opens on Windows 98 SE, which
+/// is smaller the more lines it has: of one line, of lines of 48 letters
+/// and of empty lines (fixtures/probe-notepad-large-file).
+#[test]
+fn notepad_opens_the_largest_file_it_can() {
+    let files = [(64_394, 0), (59_778, 50), (22_626, 2)].map(|(s, l)| probe_file(s, l));
+    for text in &files {
+        let shown = String::from_utf8(text[..255].to_vec()).unwrap();
+        check_readme_viewer(
+            "notepad_largest",
+            "notepad.exe",
+            "notepad C:\\README.TXT",
+            "Notepad",
+            "Readme - Notepad",
+            ("README.TXT", text),
+            &shown,
+        );
+    }
+}
+
+/// Notepad doesn't open a file of one byte more: it asks, and Yes opens
+/// the file in WordPad and No doesn't, with Notepad ended after both, as
+/// on Windows 98 SE (fixtures/probe-notepad-large-file). Panzer
+/// Commander's setup gives it a readme in Rich Text of 1.4 MB, whose RTF
+/// code it showed (#4401). WordPad gets the name of the file that Notepad
+/// found, with `.TXT` added to one typed without it.
+#[test]
+fn notepad_offers_wordpad_for_a_file_that_is_too_large() {
+    const WM_COMMAND: i32 = 0x111;
+    const WM_CLOSE: i32 = 0x10;
+    let program_for = |name: &str, title: &str, answer: i32| {
+        let mut data = vec![0u8; 0x200];
+        put(&mut data, 0x00, format!("notepad.exe {name}").as_bytes());
+        put(&mut data, 0x20, b"#32770\0");
+        put(&mut data, 0x30, b"Error\0");
+        put(&mut data, 0x40, b"Notepad\0");
+        put(&mut data, 0x60, b"WordPadClass\0");
+        put(&mut data, 0x80, title.as_bytes());
+        let imports: &[(&str, &[&str])] = &[
+            ("KERNEL32.dll", &["ExitProcess", "WinExec", "Sleep"]),
+            (
+                "USER32.dll",
+                &[
+                    "FindWindowA",
+                    "PostMessageA",
+                    "IsWindowVisible",
+                    "GetDlgItem",
+                    "GetWindowTextA",
+                ],
+            ),
+        ];
+        program(imports, &data, |a, l| {
+            a.xor(ebx, ebx)?;
+            call(a, l.import(1), &[l.at(0), 1])?;
+            check_eax(a, 33, 0)?;
+            // The question, over Notepad's window, which doesn't show.
+            find_in_time(a, l.import(2), l.import(3), l.at(0x20), l.at(0x30))?;
+            check_nonzero(a, 1)?;
+            call(a, l.import(3), &[l.at(0x40), 0])?;
+            check_nonzero(a, 2)?;
+            a.push(eax)?;
+            a.call(l.import(5))?;
+            check_eax(a, 0, 3)?;
+            a.push(0)?;
+            a.push(answer)?;
+            a.push(WM_COMMAND)?;
+            a.push(esi)?;
+            a.call(l.import(4))?;
+            find_in_time(a, l.import(2), l.import(3), l.at(0x60), l.at(0x80))?;
+            check_nonzero(a, 4)?;
+            // The text without its RTF code, in WordPad's edit control.
+            a.push(15)?;
+            a.push(esi)?;
+            a.call(l.import(6))?;
+            a.push(0x80)?;
+            a.push(l.at(0x100))?;
+            a.push(eax)?;
+            a.call(l.import(7))?;
+            a.mov(eax, dword_ptr(l.at(0x100)))?;
+            check_eax(a, i32::from_le_bytes(*b"Hell"), 6)?;
+            // Close WordPad so the machine returns to DOS.
+            a.push(0)?;
+            a.push(0)?;
+            a.push(WM_CLOSE)?;
+            a.push(esi)?;
+            a.call(l.import(4))?;
+            call(a, l.import(2), &[500])?;
+            call(a, l.import(3), &[l.at(0x40), 0])?;
+            check_eax(a, 0, 5)?;
+            exit(a, l.import(0))
+        })
+    };
+    let mut rtf = br"{\rtf1\ansi Hello\par there".to_vec();
+    rtf.resize(64_394, b' ');
+    rtf.push(b'}');
+    let lines = probe_file(22_627, 2);
+    let cases = [
+        ("C:\\README.TXT", "Readme - WordPad", 6, 0x50, &rtf),
+        ("C:\\README", "Readme - WordPad", 6, 0x50, &rtf),
+        ("C:\\README.TXT", "Readme - WordPad", 7, 0, &rtf),
+        ("C:\\README.TXT", "Readme - WordPad", 6, 0x50, &lines),
+    ];
+    for (name, title, answer, wordpad, text) in cases {
+        let code = program_for(name, title, answer);
+        for core in CORES {
+            let files = [("T.EXE", code.clone()), ("README.TXT", text.clone())];
+            let mut cpu = machine("notepad-large", core, &files);
+            run_to_exit(&mut cpu);
+            assert_eq!(cpu.errorlevel, 0x2F | wordpad, "{core:?}: {name}, {answer}");
+        }
+    }
+}
+
+/// Wait up to 3 seconds for a window of the class and title at `class`
+/// and `title`: ESI and EAX are its handle, or 0.
+fn find_in_time(
+    a: &mut CodeAssembler,
+    sleep: AsmMemoryOperand,
+    find: AsmMemoryOperand,
+    class: i32,
+    title: i32,
+) -> Result<(), IcedError> {
+    let mut wait = a.create_label();
+    let mut found = a.create_label();
+    a.mov(edi, 300)?;
+    a.set_label(&mut wait)?;
+    call(a, sleep, &[10])?;
+    call(a, find, &[class, title])?;
+    a.mov(esi, eax)?;
+    a.test(eax, eax)?;
+    a.jne(found)?;
+    a.dec(edi)?;
+    a.jne(wait)?;
+    a.set_label(&mut found)?;
+    Ok(())
+}
+
+#[test]
+fn write_shows_an_rtf_readme_with_a_wri_extension() {
+    check_readme_viewer(
+        "write",
+        "write.exe",
+        r#"write.exe "C:\Read Me.wri""#,
+        "WordPadClass",
+        "Read Me - WordPad",
+        (
+            "Read Me.wri",
+            br"{\rtf1\ansi{\fonttbl{\f0 Arial;}}\f0 Hello\par there}",
+        ),
+        "Hello\r\nthere",
+    );
+}
+
+fn check_readme_viewer(
+    test: &str,
+    executable: &str,
+    command: &str,
+    class: &str,
+    title: &str,
+    (file, contents): (&str, &[u8]),
+    expected: &str,
+) {
     const WM_CLOSE: i32 = 0x10;
     let mut data = vec![0u8; 0x400];
-    put(&mut data, 0x00, b"C:\\WINDOWS\\NOTEPAD.EXE\0");
-    put(&mut data, 0x20, b"notepad.exe\0");
-    // Found where SearchPathA looks, ".exe" added.
-    put(&mut data, 0x30, b"notepad C:\\README.TXT\0");
-    put(&mut data, 0x50, b"Notepad\0");
-    put(&mut data, 0x60, b"README.TXT - Notepad\0");
+    let path = format!("C:\\WINDOWS\\{}", executable.to_ascii_uppercase());
+    put(&mut data, 0x00, path.as_bytes());
+    put(&mut data, 0x20, executable.as_bytes());
+    put(&mut data, 0x30, command.as_bytes());
+    put(&mut data, 0x60, class.as_bytes());
+    put(&mut data, 0x80, title.as_bytes());
     // 0x100: the path SearchPathA finds; 0x300: the edit control's
     // text; 0x3F0: bytes written.
     let imports: &[(&str, &[&str])] = &[
@@ -1050,14 +1740,14 @@ fn notepad_shows_a_readme_that_winexec_opens() {
         call(a, l.import(1), &[l.at(0)])?;
         check_eax(a, 0x20, 0)?;
         call(a, l.import(2), &[0, l.at(0x20), 0, 0x104, l.at(0x100), 0])?;
-        check_eax(a, 22, 1)?;
-        // WinExec returns once Notepad waits for input, its window made.
+        check_eax(a, path.len() as i32, 1)?;
+        // WinExec returns after the viewer makes its window and waits.
         call(a, l.import(3), &[l.at(0x30), 1])?;
         check_eax(a, 33, 2)?;
-        call(a, l.import(6), &[l.at(0x50), l.at(0x60)])?;
+        call(a, l.import(6), &[l.at(0x60), l.at(0x80)])?;
         a.mov(esi, eax)?;
         check_nonzero(a, 3)?;
-        // The edit control, Notepad's 15, has the file's text.
+        // The built-in viewers share the edit control and its id.
         a.push(15)?;
         a.push(esi)?;
         a.call(l.import(7))?;
@@ -1075,7 +1765,7 @@ fn notepad_shows_a_readme_that_winexec_opens() {
         a.push(l.at(0x300))?;
         a.push(eax)?;
         a.call(l.import(5))?;
-        // Closed, Notepad ends: the machine goes back to DOS only then.
+        // Close the viewer so the machine returns to DOS.
         a.push(0)?;
         a.push(0)?;
         a.push(WM_CLOSE)?;
@@ -1085,12 +1775,11 @@ fn notepad_shows_a_readme_that_winexec_opens() {
         exit(a, l.import(0))
     });
     for core in CORES {
-        let readme = b"Hello\r\nthere".to_vec();
-        let files = [("T.EXE", code.clone()), ("README.TXT", readme)];
-        let mut cpu = machine("notepad", core, &files);
+        let files = [("T.EXE", code.clone()), (file, contents.to_vec())];
+        let mut cpu = machine(test, core, &files);
         run_to_exit(&mut cpu);
-        assert_eq!(printed(&cpu), "Hello\r\nthere", "{core:?}");
         assert_eq!(cpu.errorlevel, 0x3F, "{core:?}");
+        assert_eq!(printed(&cpu), expected, "{core:?}");
     }
 }
 
@@ -1821,5 +2510,206 @@ fn extracticonex_makes_a_programs_icons() {
         let mut cpu = machine("extract_icon", core, &files);
         run_to_exit(&mut cpu);
         assert_eq!(cpu.errorlevel, 0xFF, "{core:?}: {}", printed(&cpu));
+    }
+}
+
+/// SHGetValueA gives a REG_EXPAND_SZ value expanded, as REG_SZ, and
+/// ExpandEnvironmentStringsA writes the pieces that fit into a buffer
+/// too small for the whole expansion. Flying Heroes' patch 1.10 imports
+/// SHGetValueA, and didn't start without it. The results are Windows 98
+/// SE's (`fixtures/probe-shgetvalue`): "%WINDIR%\x" gives
+/// "C:\WINDOWS\x" and 13 in 64 bytes; in 12 bytes, "C:\WINDOWS" and 11,
+/// still with ERROR_SUCCESS, over the rest of the string as it was;
+/// and ExpandEnvironmentStringsA in 12 bytes writes "C:\WINDOWS" with
+/// its zero and returns 13. A REG_SZ "abc" in 16 bytes gets a zero
+/// after its own, outside the size of 4, and the default value of a
+/// key that has none is an empty string, with that zero too.
+/// "%WINDIR%" in 9 bytes, where only a cut "C:\WINDOWS" fits, gives ""
+/// and 1, the zero over the string's "%". RegQueryValueExA gives that
+/// default value as an empty REG_SZ too, without the second zero, and
+/// RegCloseKey of a handle that isn't one gives ERROR_BADKEY. Read
+/// into 0 bytes, the default value gives ERROR_SUCCESS and the size 1,
+/// and nothing is written.
+#[test]
+fn sh_get_value_expands_a_value_into_the_room_it_has() {
+    const HKEY_CURRENT_USER: i32 = 0x8000_0001u32 as i32;
+    const REG_SZ: i32 = 1;
+    const REG_EXPAND_SZ: i32 = 2;
+    const STD_OUTPUT_HANDLE: i32 = -11;
+    let imports: &[(&str, &[&str])] = &[
+        (
+            "KERNEL32.dll",
+            &[
+                "ExitProcess",
+                "ExpandEnvironmentStringsA",
+                "GetStdHandle",
+                "WriteFile",
+            ],
+        ),
+        (
+            "ADVAPI32.dll",
+            &[
+                "RegCloseKey",
+                "RegCreateKeyA",
+                "RegQueryValueExA",
+                "RegSetValueExA",
+            ],
+        ),
+        ("SHLWAPI.dll", &["SHGetValueA"]),
+    ];
+    // The data: the subkey, the values' names and their strings, then
+    // what each call gives, which the program writes to standard output.
+    const SUB: u32 = 0x00;
+    const NAME: u32 = 0x20;
+    const SZ_NAME: u32 = 0x24;
+    const SZ_TEXT: u32 = 0x28;
+    const RAW: u32 = 0x30;
+    const KEY: u32 = 0x40;
+    const WRITTEN: u32 = 0x44;
+    const WIN_NAME: u32 = 0x2C;
+    const WIN_TEXT: u32 = 0x48;
+    const OUT: u32 = 0x60;
+    // Each SHGetValueA call: result, type, size and buffer.
+    const WIDE: u32 = OUT; // 64 bytes of room
+    const NARROW: u32 = OUT + 0x60; // 12 bytes of room
+    const EXPAND: u32 = OUT + 0x90; // ExpandEnvironmentStringsA's
+    const SZ: u32 = OUT + 0xA0; // the REG_SZ value, 16 bytes of room
+    const DEFAULT: u32 = OUT + 0xC0; // the default value, 16 bytes
+    const WIN: u32 = OUT + 0xE0; // "%WINDIR%", 9 bytes of room
+    const QUERY: u32 = OUT + 0x100; // RegQueryValueExA's default value
+    const CLOSE: u32 = OUT + 0x120; // RegCloseKey of a handle that isn't one
+    const NO_ROOM: u32 = OUT + 0x130; // the default value, 0 bytes of room
+    const LEN: u32 = 0x150;
+    let mut data = vec![b'x'; (OUT + LEN) as usize];
+    put(&mut data, SUB as usize, b"Software\\SHGVTest\0");
+    put(&mut data, NAME as usize, b"e\0");
+    put(&mut data, SZ_NAME as usize, b"s\0");
+    put(&mut data, SZ_TEXT as usize, b"abc\0");
+    put(&mut data, RAW as usize, b"%WINDIR%\\x\0");
+    put(&mut data, WIN_NAME as usize, b"w\0");
+    put(&mut data, WIN_TEXT as usize, b"%WINDIR%\0");
+    put(&mut data, (WIDE + 8) as usize, &64u32.to_le_bytes());
+    put(&mut data, (NARROW + 8) as usize, &12u32.to_le_bytes());
+    put(&mut data, (SZ + 8) as usize, &16u32.to_le_bytes());
+    put(&mut data, (DEFAULT + 8) as usize, &16u32.to_le_bytes());
+    put(&mut data, (WIN + 8) as usize, &9u32.to_le_bytes());
+    put(&mut data, (QUERY + 8) as usize, &16u32.to_le_bytes());
+    put(&mut data, (NO_ROOM + 8) as usize, &0u32.to_le_bytes());
+    let code = program(imports, &data, |a, l| {
+        call(a, l.import(5), &[HKEY_CURRENT_USER, l.at(SUB), l.at(KEY)])?;
+        let values = [
+            (NAME, REG_EXPAND_SZ, RAW, 11),
+            (SZ_NAME, REG_SZ, SZ_TEXT, 4),
+            (WIN_NAME, REG_EXPAND_SZ, WIN_TEXT, 9),
+        ];
+        for (name, kind, text, len) in values {
+            a.push(len)?;
+            a.push(l.at(text))?;
+            a.push(kind)?;
+            a.push(0)?;
+            a.push(l.at(name))?;
+            a.push(dword_ptr(l.at(KEY) as u64))?;
+            a.call(l.import(7))?;
+        }
+        let gets = [
+            (WIDE, l.at(NAME)),
+            (NARROW, l.at(NAME)),
+            (SZ, l.at(SZ_NAME)),
+            (DEFAULT, 0),
+            (WIN, l.at(WIN_NAME)),
+            (NO_ROOM, 0),
+        ];
+        for (at, name) in gets {
+            let args = [
+                HKEY_CURRENT_USER,
+                l.at(SUB),
+                name,
+                l.at(at + 4),
+                l.at(at + 12),
+                l.at(at + 8),
+            ];
+            call(a, l.import(8), &args)?;
+            a.mov(dword_ptr(l.at(at) as u64), eax)?;
+        }
+        a.push(l.at(QUERY + 8))?;
+        a.push(l.at(QUERY + 12))?;
+        a.push(l.at(QUERY + 4))?;
+        a.push(0)?;
+        a.push(0)?;
+        a.push(dword_ptr(l.at(KEY) as u64))?;
+        a.call(l.import(6))?;
+        a.mov(dword_ptr(l.at(QUERY) as u64), eax)?;
+        call(a, l.import(4), &[0x1234])?;
+        a.mov(dword_ptr(l.at(CLOSE) as u64), eax)?;
+        call(a, l.import(1), &[l.at(RAW), l.at(EXPAND + 4), 12])?;
+        a.mov(dword_ptr(l.at(EXPAND) as u64), eax)?;
+        call(a, l.import(2), &[STD_OUTPUT_HANDLE])?;
+        a.push(0)?;
+        a.push(l.at(WRITTEN))?;
+        a.push(LEN as i32)?;
+        a.push(l.at(OUT))?;
+        a.push(eax)?;
+        a.call(l.import(3))?;
+        a.xor(ebx, ebx)?;
+        exit(a, l.import(0))
+    });
+    // Result, type, size and the first bytes of the buffer.
+    let call_at = |out: &[u8], at: u32, bytes: usize| {
+        let at = (at - OUT) as usize;
+        let word = |i: usize| u32::from_le_bytes(out[at + i..at + i + 4].try_into().unwrap());
+        (
+            word(0),
+            word(4),
+            word(8),
+            out[at + 12..at + 12 + bytes].to_vec(),
+        )
+    };
+    for core in CORES {
+        let mut cpu = machine("sh_get_value", core, &[("T.EXE", code.clone())]);
+        // SHLWAPI is a DLL of Windows 98, and these are its results.
+        cpu.bus.win32.version = rust_dos::config::WindowsVersion::Win98Se;
+        run_to_exit(&mut cpu);
+        let out = cpu.host_console.as_ref().unwrap().stdout.clone();
+        assert_eq!(out.len(), LEN as usize, "{core:?}: {}", printed(&cpu));
+        assert_eq!(
+            call_at(&out, WIDE, 14),
+            (0, 1, 13, b"C:\\WINDOWS\\x\0x".to_vec()),
+            "{core:?}: 64 bytes"
+        );
+        assert_eq!(
+            call_at(&out, NARROW, 12),
+            (0, 1, 11, b"C:\\WINDOWS\0x".to_vec()),
+            "{core:?}: 12 bytes"
+        );
+        assert_eq!(
+            call_at(&out, SZ, 6),
+            (0, 1, 4, b"abc\0\0x".to_vec()),
+            "{core:?}: REG_SZ"
+        );
+        assert_eq!(
+            call_at(&out, DEFAULT, 3),
+            (0, 1, 1, b"\0\0x".to_vec()),
+            "{core:?}: no default value"
+        );
+        assert_eq!(
+            call_at(&out, WIN, 11),
+            (0, 1, 1, b"\0WINDIR%\0xx".to_vec()),
+            "{core:?}: %WINDIR% in 9 bytes"
+        );
+        assert_eq!(
+            call_at(&out, QUERY, 2),
+            (0, 1, 1, b"\0x".to_vec()),
+            "{core:?}: RegQueryValueExA of no default value"
+        );
+        assert_eq!(
+            call_at(&out, NO_ROOM, 2),
+            (0, 1, 1, b"xx".to_vec()),
+            "{core:?}: no default value in 0 bytes"
+        );
+        let at = (CLOSE - OUT) as usize;
+        assert_eq!(&out[at..at + 4], &1010u32.to_le_bytes(), "{core:?}");
+        let at = (EXPAND - OUT) as usize;
+        assert_eq!(&out[at..at + 4], &13u32.to_le_bytes(), "{core:?}");
+        assert_eq!(&out[at + 4..at + 16], b"C:\\WINDOWS\0x", "{core:?}");
     }
 }

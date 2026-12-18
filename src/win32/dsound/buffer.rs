@@ -21,6 +21,8 @@ pub const DSBCAPS_CTRL3D: u32 = 0x10;
 pub const DSBCAPS_CTRLFREQUENCY: u32 = 0x20;
 pub const DSBCAPS_CTRLPAN: u32 = 0x40;
 pub const DSBCAPS_CTRLVOLUME: u32 = 0x80;
+/// A buffer whose effects SetFX sets (DirectX 8).
+pub const DSBCAPS_CTRLFX: u32 = 0x200;
 pub const DSBCAPS_STICKYFOCUS: u32 = 0x4000;
 pub const DSBCAPS_GLOBALFOCUS: u32 = 0x8000;
 pub const DSBCAPS_MUTE3DATMAXDISTANCE: u32 = 0x2_0000;
@@ -89,7 +91,8 @@ fn new_samples(cpu: &mut Cpu, size: u32) -> Option<(u32, u32)> {
 /// that interface's address.
 fn add(cpu: &mut Cpu, mut buffer: Buffer) -> Result<u32, u32> {
     let id = state(cpu).next_id();
-    let Some(iface) = new_interface(cpu, BUFFER + IFACE_BUFFER, id) else {
+    let vtable = vtable_of(cpu, buffer.primary, buffer.sound, IFACE_BUFFER);
+    let Some(iface) = new_interface(cpu, vtable, id) else {
         release_samples(cpu, buffer.samples);
         return Err(com::E_OUTOFMEMORY);
     };
@@ -142,6 +145,7 @@ pub fn secondary(
     sound: u32,
     flags: u32,
     format: Format,
+    wave_format: Option<WaveFormat>,
     bytes: u32,
 ) -> Result<u32, u32> {
     let size = bytes.next_multiple_of(format.block());
@@ -152,6 +156,7 @@ pub fn secondary(
             sound,
             flags: flags & !(DSBCAPS_LOCDEFER | DSBCAPS_LOCHARDWARE) | DSBCAPS_LOCSOFTWARE,
             format,
+            wave_format: crate::savestate::Since(wave_format),
             size,
             samples,
             addr,
@@ -174,6 +179,7 @@ pub fn duplicate(cpu: &mut Cpu, sound: u32, original: u32) -> Result<u32, u32> {
         sound,
         flags: b.flags,
         format: b.format,
+        wave_format: b.wave_format.clone(),
         size: b.size,
         samples: b.samples,
         addr: b.addr,
@@ -226,15 +232,27 @@ pub fn destroy(cpu: &mut Cpu, id: u32) {
 /// The buffer `this` is an interface of: its index and which interface.
 fn buffer_of(cpu: &mut Cpu, this: u32) -> Option<(usize, usize)> {
     let (vtable, id) = interface(cpu, this)?;
-    if !(BUFFER..BUFFER + IFACES).contains(&vtable) {
+    if !(BUFFER..BUFFER + IFACES).contains(&vtable) && vtable != BUFFER8 {
         return None;
     }
-    Some((state(cpu).buffer(id)?, vtable - BUFFER))
+    Some((state(cpu).buffer(id)?, buffer_kind(vtable)))
 }
 
 /// The buffer `this` is an interface of, by its index.
 pub fn index_of(cpu: &mut Cpu, this: u32) -> Option<usize> {
     buffer_of(cpu, this).map(|(i, _)| i)
+}
+
+/// The vtable of the interface `kind` of a buffer of the DirectSound
+/// object `sound`: a secondary buffer of DirectX 8's object has
+/// IDirectSoundBuffer8 for its IDirectSoundBuffer, the primary buffer
+/// only IDirectSoundBuffer.
+fn vtable_of(cpu: &mut Cpu, primary: bool, sound: u32, kind: usize) -> usize {
+    if kind == IFACE_BUFFER && !primary && sound::is_dx8(cpu, sound) {
+        BUFFER8
+    } else {
+        BUFFER + kind
+    }
 }
 
 /// The interface `kind` of the buffer at `i`, with a reference more:
@@ -243,8 +261,9 @@ fn give(cpu: &mut Cpu, i: usize, kind: usize) -> Option<u32> {
     let b = &state(cpu).buffers[i];
     let iface = match b.ifaces[kind] {
         0 => {
-            let id = b.id;
-            let iface = new_interface(cpu, BUFFER + kind, id)?;
+            let (id, primary, sound) = (b.id, b.primary, b.sound);
+            let vtable = vtable_of(cpu, primary, sound, kind);
+            let iface = new_interface(cpu, vtable, id)?;
             state(cpu).buffers[i].ifaces[kind] = iface;
             iface
         }
@@ -261,14 +280,18 @@ pub fn query(cpu: &mut Cpu, id: u32, iid: &Guid, out: u32) -> u32 {
         return DSERR_INVALIDPARAM;
     };
     let b = &ds.buffers[i];
+    let (sound, primary) = (b.sound, b.primary);
     let three_d = b.flags & DSBCAPS_CTRL3D != 0;
-    let kind = if *iid == com::IID_IUNKNOWN || *iid == IID_IDIRECTSOUNDBUFFER {
+    let kind = if *iid == com::IID_IUNKNOWN
+        || *iid == IID_IDIRECTSOUNDBUFFER
+        || *iid == IID_IDIRECTSOUNDBUFFER8 && !primary && sound::is_dx8(cpu, sound)
+    {
         IFACE_BUFFER
-    } else if *iid == IID_IDIRECTSOUND3DBUFFER && three_d && !b.primary {
+    } else if *iid == IID_IDIRECTSOUND3DBUFFER && three_d && !primary {
         IFACE_3D
-    } else if *iid == IID_IDIRECTSOUND3DLISTENER && three_d && b.primary {
+    } else if *iid == IID_IDIRECTSOUND3DLISTENER && three_d && primary {
         IFACE_LISTENER
-    } else if *iid == IID_IDIRECTSOUNDNOTIFY && !b.primary {
+    } else if *iid == IID_IDIRECTSOUNDNOTIFY && !primary {
         IFACE_NOTIFY
     } else if *iid == IID_IKSPROPERTYSET {
         IFACE_PROPERTIES
@@ -370,6 +393,21 @@ pub fn get_format(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         return Some(DSERR_INVALIDPARAM);
     }
     let ds = state(cpu);
+    if let Some(bytes) = ds.buffers[i].wave_format.as_ref().cloned() {
+        let needed = bytes.len() as u32;
+        // A short extensible destination is rejected without changing
+        // either output.
+        if at != 0 && (size < needed || !cpu.bus.guest_probe(at, bytes.len(), true)) {
+            return Some(DSERR_INVALIDPARAM);
+        }
+        if written != 0 && !com::write_out(cpu, written, needed) {
+            return Some(DSERR_INVALIDPARAM);
+        }
+        if at != 0 {
+            cpu.bus.guest_write_bytes(at, &bytes);
+        }
+        return Some(DS_OK);
+    }
     let bytes = bus_format(ds, &ds.buffers[i]).to_bytes();
     if at != 0 {
         let n = (size as usize).min(bytes.len());
@@ -1034,6 +1072,25 @@ pub fn render(bus: &mut crate::bus::Bus, first: u64, frames: usize) -> Option<Ve
     Some(out)
 }
 
+fn mix_voice<const WIDE: bool>(
+    v: &Voice,
+    reader: &mut Reader,
+    mix: &mut [(f32, f32)],
+    from: u64,
+    rate: u64,
+) {
+    for (n, out) in mix.iter_mut().enumerate() {
+        let pos = device::position(v.tick, v.pos, v.rate, from + n as u64, rate);
+        if !v.looping && pos >= (v.frames as u64) << 32 {
+            break;
+        }
+        let (l, r) =
+            device::interpolate_pcm::<WIDE>(reader, v.addr, &v.format, v.frames, v.looping, pos);
+        out.0 += l * v.gains.0;
+        out.1 += r * v.gains.1;
+    }
+}
+
 fn mix(
     bus: &crate::bus::Bus,
     first: u64,
@@ -1065,15 +1122,10 @@ fn mix(
     mix.resize((k1 - k0 + 1) as usize, (0.0f32, 0.0f32));
     for v in &voices {
         let mut reader = Reader::new(bus, v.pid);
-        for (n, out) in mix[reuse..].iter_mut().enumerate() {
-            let pos = device::position(v.tick, v.pos, v.rate, from + n as u64, rate);
-            if !v.looping && pos >= (v.frames as u64) << 32 {
-                break;
-            }
-            let (l, r) =
-                device::interpolate(&mut reader, v.addr, &v.format, v.frames, v.looping, pos);
-            out.0 += l * v.gains.0;
-            out.1 += r * v.gains.1;
+        if v.format.bits > 16 {
+            mix_voice::<true>(v, &mut reader, &mut mix[reuse..], from, rate);
+        } else {
+            mix_voice::<false>(v, &mut reader, &mut mix[reuse..], from, rate);
         }
     }
     for frame in mix[reuse..].iter_mut() {
@@ -1109,4 +1161,68 @@ fn mix(
         })
         .collect();
     Some((out, mixed))
+}
+
+/// DSFXR_FAILED, an effect's result when it couldn't be made.
+const DSFXR_FAILED: u32 = 4;
+
+/// IDirectSoundBuffer8::SetFX(this, count, effects, results): the
+/// built-in DirectSound has no effects (DirectX 8's DMO effects, such as
+/// echo and reverb), so setting none, which takes effects away, succeeds,
+/// and asking for any fails with DSERR_FXUNAVAILABLE, each result
+/// DSFXR_FAILED. As on Windows, a buffer without DSBCAPS_CTRLFX fails
+/// with DSERR_CONTROLUNAVAIL, and one that plays with DSERR_INVALIDCALL.
+pub fn set_fx(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let &[this, count, effects, results] = args else {
+        unreachable!()
+    };
+    let Some(i) = index_of(cpu, this) else {
+        return Some(DSERR_INVALIDPARAM);
+    };
+    let b = &state(cpu).buffers[i];
+    if b.flags & DSBCAPS_CTRLFX == 0 {
+        return Some(DSERR_CONTROLUNAVAIL);
+    }
+    if b.playing {
+        return Some(DSERR_INVALIDCALL);
+    }
+    if count == 0 {
+        return Some(if effects == 0 { DS_OK } else { DSERR_INVALIDPARAM });
+    }
+    if effects == 0 {
+        return Some(DSERR_INVALIDPARAM);
+    }
+    if results != 0 {
+        for k in 0..count.min(0x100) {
+            if !com::write_out(cpu, results + 4 * k, DSFXR_FAILED) {
+                return Some(DSERR_INVALIDPARAM);
+            }
+        }
+    }
+    Some(DSERR_FXUNAVAILABLE)
+}
+
+/// IDirectSoundBuffer8::AcquireResources(this, flags, count, results):
+/// a buffer made with DSBCAPS_LOCDEFER gets its resources when it plays
+/// or here. The built-in DirectSound mixes every buffer in software and
+/// sets none aside, and its buffers have no effects (`set_fx`), so there
+/// is nothing to acquire.
+pub fn acquire_resources(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    if index_of(cpu, args[0]).is_none() {
+        return Some(DSERR_INVALIDPARAM);
+    }
+    Some(DS_OK)
+}
+
+/// IDirectSoundBuffer8::GetObjectInPath(this, object, index, iid, out):
+/// an effect's interface, which a buffer without effects (`set_fx`)
+/// doesn't have: DSERR_OBJECTNOTFOUND.
+pub fn get_object_in_path(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    if index_of(cpu, args[0]).is_none() {
+        return Some(DSERR_INVALIDPARAM);
+    }
+    if !com::write_out(cpu, args[4], 0) {
+        return Some(DSERR_INVALIDPARAM);
+    }
+    Some(DSERR_OBJECTNOTFOUND)
 }

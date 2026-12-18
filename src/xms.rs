@@ -179,6 +179,19 @@ impl Xms {
         gaps
     }
 
+    /// The end of the highest memory that is held: an XMS block, an
+    /// expanded memory page or the DPMI host's. The RAM can't shrink below
+    /// it. `XMS_BASE` when none is held.
+    pub fn used_end(&self) -> u32 {
+        self.blocks
+            .iter()
+            .flatten()
+            .map(|b| b.base + b.size_kb * KB)
+            .chain(self.ems_pages.iter().map(|&page| page + EMS_PAGE))
+            .chain(self.dpmi.iter().map(|&(base, len)| base + len))
+            .fold(XMS_BASE, u32::max)
+    }
+
     /// Largest free block and total free memory, in KB, of the extended
     /// memory up to `memory_end`.
     pub fn free_kb(&self, memory_end: u32) -> (u32, u32) {

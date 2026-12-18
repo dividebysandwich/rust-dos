@@ -1,0 +1,378 @@
+OLEAUT32 build 002810B3
+spy: CoRegisterMallocSpy not there
+dummy: SafeArrayCreateEx(VT_RECORD, 1, [2], X)
+    X GetSize
+    X AddRef -> 2
+  P: fFeatures 0020 cbElements 8 cDims 1 pvData set
+  X refs 2
+    X AddRef -> 3
+dummy: GetRecordInfo 00000000 same, X refs 3
+    X Release -> 2
+dummy: SetRecordInfo(P, Y)
+    X Release -> 1
+    Y AddRef -> 2
+  00000000, X refs 1, Y refs 2
+dummy: SetRecordInfo(P, X)
+    Y Release -> 1
+    X AddRef -> 2
+  00000000, X refs 2, Y refs 1
+dummy: PutElement(P, 0, a)
+    X AddRef -> 3
+    X RecordCopy(a, P[0])
+    X Release -> 2
+  00000000
+dummy: PutElement(P, 0, a) again
+    X AddRef -> 3
+    X RecordCopy(a, P[0])
+    X Release -> 2
+  00000000
+dummy: GetElement(P, 0, out)
+    X AddRef -> 3
+    X RecordCopy(P[0], out)
+    X Release -> 2
+  00000000, out[0] 41
+dummy: SafeArrayCopy(P)
+    X AddRef -> 3
+    X RecordCopy(P[0], other)
+    X RecordCopy(P[1], other)
+  00000000
+  Q: fFeatures 0020 cbElements 8 cDims 1 pvData set
+  X refs 3
+dummy: SafeArrayCopyData(P, Q)
+    X RecordCopy(P[0], Q[0])
+    X RecordCopy(P[1], Q[1])
+  00000000
+dummy: SafeArrayRedim(P, [1])
+    X RecordClear(other)
+  00000000
+dummy: SafeArrayRedim(P, [2])
+  00000000
+dummy: SafeArrayDestroyData(Q)
+    X RecordClear(Q[0])
+    X RecordClear(Q[1])
+  00000000, pvData NULL, X refs 3
+dummy: SafeArrayDestroy(Q)
+    X Release -> 2
+  00000000, X refs 2
+dummy: SafeArrayDestroy(P)
+    X RecordClear(P[0])
+    X RecordClear(P[1])
+    X Release -> 1
+  00000000, X refs 1
+dummy: AllocDescriptorEx(VT_RECORD, 1), SetRecordInfo X, DestroyDescriptor
+  00000000
+  D: fFeatures 0020 cbElements 0 cDims 1 pvData NULL
+    X AddRef -> 2
+  SetRecordInfo 00000000, X refs 2
+    X Release -> 1
+  DestroyDescriptor 00000000, X refs 1
+dummy: a descriptor of records with no data, SafeArrayCopy (in a process of its own)
+    X AddRef -> 2
+    X AddRef -> 3
+  00000000
+  copy: fFeatures 0020 cbElements 8 cDims 1 pvData set
+  X refs 3
+  the process ended with 0
+    X AddRef -> 2
+dummy: a FADF_STATIC descriptor of records, DestroyData
+    X RecordClear(static[0])
+    X RecordClear(static[1])
+  00000000, pvData same, static bytes 00 00
+    X Release -> 1
+  X refs 1
+dummy: VARIANT VT_RECORD of a, X: VariantCopy
+    X GetSize
+    X RecordCopy(a, other)
+    X AddRef -> 2
+  00000000, vt 0024, pvRecord other, pRecInfo same, X refs 2
+dummy: VariantClear of the copy
+    X RecordClear(other)
+    X Release -> 1
+  00000000, vt 0000, X refs 1, the copy's block unknown
+dummy: VariantClear of VT_RECORD a, X (not a copy)
+    X RecordClear(a)
+    X Release -> 1
+  00000000, vt 0000, X refs 1, a unknown
+dummy: VariantCopyInd of VT_BYREF|VT_RECORD
+    X GetSize
+    X RecordCopy(a, other)
+    X AddRef -> 2
+  00000000, vt 0024, X refs 2
+dummy: VariantCopy of VT_RECORD a with no IRecordInfo
+  80070057, vt 0000
+dummy: VariantCopy of VT_RECORD|VT_BYREF a, X
+  00000000, vt 4024, X refs 2
+dummy: VariantClear of VT_RECORD with no IRecordInfo
+  00000000, vt 0000
+desc: AllocDescriptorEx(0) 00000000 fFeatures 0080 cbElements 0 vartype 0
+desc: AllocDescriptorEx(1) 00000000 fFeatures 0080 cbElements 0 vartype 1
+desc: AllocDescriptorEx(2) 00000000 fFeatures 0080 cbElements 0 vartype 2
+desc: AllocDescriptorEx(3) 00000000 fFeatures 0080 cbElements 0 vartype 3
+desc: AllocDescriptorEx(4) 00000000 fFeatures 0080 cbElements 0 vartype 4
+desc: AllocDescriptorEx(5) 00000000 fFeatures 0080 cbElements 0 vartype 5
+desc: AllocDescriptorEx(6) 00000000 fFeatures 0080 cbElements 0 vartype 6
+desc: AllocDescriptorEx(7) 00000000 fFeatures 0080 cbElements 0 vartype 7
+desc: AllocDescriptorEx(8) 00000000 fFeatures 0080 cbElements 0 vartype 8
+desc: AllocDescriptorEx(9) 00000000 fFeatures 0040 cbElements 0 vartype 13
+desc: AllocDescriptorEx(10) 00000000 fFeatures 0080 cbElements 0 vartype 10
+desc: AllocDescriptorEx(11) 00000000 fFeatures 0080 cbElements 0 vartype 11
+desc: AllocDescriptorEx(12) 00000000 fFeatures 0080 cbElements 0 vartype 12
+desc: AllocDescriptorEx(13) 00000000 fFeatures 0040 cbElements 0 vartype 13
+desc: AllocDescriptorEx(14) 00000000 fFeatures 0080 cbElements 0 vartype 14
+desc: AllocDescriptorEx(15) 00000000 fFeatures 0080 cbElements 0 vartype 15
+desc: AllocDescriptorEx(16) 00000000 fFeatures 0080 cbElements 0 vartype 16
+desc: AllocDescriptorEx(17) 00000000 fFeatures 0080 cbElements 0 vartype 17
+desc: AllocDescriptorEx(18) 00000000 fFeatures 0080 cbElements 0 vartype 18
+desc: AllocDescriptorEx(19) 00000000 fFeatures 0080 cbElements 0 vartype 19
+desc: AllocDescriptorEx(20) 00000000 fFeatures 0080 cbElements 0 vartype 20
+desc: AllocDescriptorEx(21) 00000000 fFeatures 0080 cbElements 0 vartype 21
+desc: AllocDescriptorEx(22) 00000000 fFeatures 0080 cbElements 0 vartype 22
+desc: AllocDescriptorEx(23) 00000000 fFeatures 0080 cbElements 0 vartype 23
+desc: AllocDescriptorEx(24) 00000000 fFeatures 0080 cbElements 0 vartype 24
+desc: AllocDescriptorEx(25) 00000000 fFeatures 0080 cbElements 0 vartype 25
+desc: AllocDescriptorEx(26) 00000000 fFeatures 0080 cbElements 0 vartype 26
+desc: AllocDescriptorEx(27) 00000000 fFeatures 0080 cbElements 0 vartype 27
+desc: AllocDescriptorEx(28) 00000000 fFeatures 0080 cbElements 0 vartype 28
+desc: AllocDescriptorEx(29) 00000000 fFeatures 0080 cbElements 0 vartype 29
+desc: AllocDescriptorEx(30) 00000000 fFeatures 0080 cbElements 0 vartype 30
+desc: AllocDescriptorEx(31) 00000000 fFeatures 0080 cbElements 0 vartype 31
+desc: AllocDescriptorEx(32) 00000000 fFeatures 0080 cbElements 0 vartype 32
+desc: AllocDescriptorEx(33) 00000000 fFeatures 0080 cbElements 0 vartype 33
+desc: AllocDescriptorEx(34) 00000000 fFeatures 0080 cbElements 0 vartype 34
+desc: AllocDescriptorEx(35) 00000000 fFeatures 0080 cbElements 0 vartype 35
+desc: AllocDescriptorEx(36) 00000000 fFeatures 0020 cbElements 0 vartype 36
+desc: AllocDescriptorEx(37) 00000000 fFeatures 0080 cbElements 0 vartype 37
+desc: AllocDescriptorEx(38) 00000000 fFeatures 0080 cbElements 0 vartype 38
+desc: AllocDescriptorEx(39) 00000000 fFeatures 0080 cbElements 0 vartype 39
+desc: AllocDescriptorEx(40) 00000000 fFeatures 0080 cbElements 0 vartype 40
+desc: AllocDescriptorEx(41) 00000000 fFeatures 0080 cbElements 0 vartype 41
+desc: AllocDescriptorEx(42) 00000000 fFeatures 0080 cbElements 0 vartype 42
+desc: AllocDescriptorEx(43) 00000000 fFeatures 0080 cbElements 0 vartype 43
+desc: AllocDescriptorEx(44) 00000000 fFeatures 0080 cbElements 0 vartype 44
+desc: AllocDescriptorEx(45) 00000000 fFeatures 0080 cbElements 0 vartype 45
+desc: AllocDescriptorEx(46) 00000000 fFeatures 0080 cbElements 0 vartype 46
+desc: AllocDescriptorEx(47) 00000000 fFeatures 0080 cbElements 0 vartype 47
+desc: AllocDescriptorEx(48) 00000000 fFeatures 0080 cbElements 0 vartype 48
+desc: AllocDescriptorEx(49) 00000000 fFeatures 0080 cbElements 0 vartype 49
+desc: AllocDescriptorEx(50) 00000000 fFeatures 0080 cbElements 0 vartype 50
+desc: AllocDescriptorEx(51) 00000000 fFeatures 0080 cbElements 0 vartype 51
+desc: AllocDescriptorEx(52) 00000000 fFeatures 0080 cbElements 0 vartype 52
+desc: AllocDescriptorEx(53) 00000000 fFeatures 0080 cbElements 0 vartype 53
+desc: AllocDescriptorEx(54) 00000000 fFeatures 0080 cbElements 0 vartype 54
+desc: AllocDescriptorEx(55) 00000000 fFeatures 0080 cbElements 0 vartype 55
+desc: AllocDescriptorEx(56) 00000000 fFeatures 0080 cbElements 0 vartype 56
+desc: AllocDescriptorEx(57) 00000000 fFeatures 0080 cbElements 0 vartype 57
+desc: AllocDescriptorEx(58) 00000000 fFeatures 0080 cbElements 0 vartype 58
+desc: AllocDescriptorEx(59) 00000000 fFeatures 0080 cbElements 0 vartype 59
+desc: AllocDescriptorEx(60) 00000000 fFeatures 0080 cbElements 0 vartype 60
+desc: AllocDescriptorEx(61) 00000000 fFeatures 0080 cbElements 0 vartype 61
+desc: AllocDescriptorEx(62) 00000000 fFeatures 0080 cbElements 0 vartype 62
+desc: AllocDescriptorEx(63) 00000000 fFeatures 0080 cbElements 0 vartype 63
+desc: AllocDescriptorEx(64) 00000000 fFeatures 0080 cbElements 0 vartype 64
+desc: AllocDescriptorEx(65) 00000000 fFeatures 0080 cbElements 0 vartype 65
+desc: AllocDescriptorEx(66) 00000000 fFeatures 0080 cbElements 0 vartype 66
+desc: AllocDescriptorEx(67) 00000000 fFeatures 0080 cbElements 0 vartype 67
+desc: AllocDescriptorEx(68) 00000000 fFeatures 0080 cbElements 0 vartype 68
+desc: AllocDescriptorEx(69) 00000000 fFeatures 0080 cbElements 0 vartype 69
+desc: AllocDescriptorEx(70) 00000000 fFeatures 0080 cbElements 0 vartype 70
+desc: AllocDescriptorEx(71) 00000000 fFeatures 0080 cbElements 0 vartype 71
+desc: AllocDescriptorEx(72) 00000000 fFeatures 0080 cbElements 0 vartype 72
+desc: AllocDescriptorEx(73) 00000000 fFeatures 0080 cbElements 0 vartype 73
+desc: SafeArrayCreate(20) NULL fFeatures 0000 cbElements 0
+desc: SafeArrayCreate(21) NULL fFeatures 0000 cbElements 0
+desc: SafeArrayCreate(5) made fFeatures 0080 cbElements 8
+desc: SafeArrayCreate(14) made fFeatures 0080 cbElements 16
+desc: SafeArrayCreate(22) made fFeatures 0080 cbElements 4
+desc: SafeArrayCreate(23) made fFeatures 0080 cbElements 4
+desc: SafeArrayCreate(16) made fFeatures 0080 cbElements 1
+desc: SafeArrayCreate(36) NULL fFeatures 0000 cbElements 0
+desc: SafeArrayCreate(12) made fFeatures 0880 cbElements 16
+desc: SafeArrayCreate(13) made fFeatures 0240 cbElements 4
+desc: AllocDescriptorEx(VT_UNKNOWN), cbElements 4, AllocData
+  AllocData 00000000 fFeatures 0040
+  PutElement 00000000, refs 1
+  GetElement 00000000, other, refs 1
+  Destroy 00000000, refs 1
+desc: AllocDescriptorEx(VT_BSTR), cbElements 4, AllocData
+  AllocData 00000000 fFeatures 0080
+  PutElement 00000000, element other
+  GetElement 00000000, other, not abcd
+desc: AllocDescriptorEx(VT_VARIANT), cbElements 16, AllocData
+  AllocData 00000000 fFeatures 0080
+  PutElement 00000000, refs 1
+  GetElement 00000000, vt 13, refs 1
+  Destroy 00000000, refs 1
+vt 4000: Clear 80020008 (vt then 4000) Copy 80020008 ChangeType to it 80020008 from it 80020008
+vt 4001: Clear 80020008 (vt then 4001) Copy 80020008 ChangeType to it 80020008 from it 80020008
+vt 2000: Clear 80020008 (vt then 2000) Copy 80020008 ChangeType to it 80020008 from it 80020008
+vt 2001: Clear 80020008 (vt then 2001) Copy 80020008 ChangeType to it 80020008 from it 80020008
+vt 000F: Clear 80020008 (vt then 000F) Copy 80020008 ChangeType to it 80020008 from it 80020008
+vt 400F: Clear 80020008 (vt then 400F) Copy 80020008 ChangeType to it 80020008 from it 80020008
+vt 8003: Clear 80020008 (vt then 8003) Copy 80020008 ChangeType to it 80020008 from it 80020008
+vt 1003: Clear 80020008 (vt then 1003) Copy 80020008 ChangeType to it 80020008 from it 80020008
+vt 0024: Clear 00000000 (vt then 0000) Copy 00000000 ChangeType to it 80020005 from it 80020005
+vt 4024: Clear 00000000 (vt then 0000) Copy 80070057 ChangeType to it 80020005 from it 80020005
+vt 2024: Clear 00000000 (vt then 0000) Copy 00000000 ChangeType to it 80020005 from it 80020005
+vt 0048: Clear 00000000 (vt then 0000) Copy 80020008 ChangeType to it 80020008 from it 80020008
+vt 4048: Clear 00000000 (vt then 0000) Copy 80020008 ChangeType to it 80020008 from it 80020008
+vt 0014: Clear 80020008 (vt then 0014) Copy 80020008 ChangeType to it 80020008 from it 80020008
+vt 0015: Clear 80020008 (vt then 0015) Copy 80020008 ChangeType to it 80020008 from it 80020008
+vt 4014: Clear 80020008 (vt then 4014) Copy 80020008 ChangeType to it 80020008 from it 80020008
+vt 0016: Clear 00000000 (vt then 0000) Copy 00000000 ChangeType to it 00000000 from it 00000000
+vt 0017: Clear 00000000 (vt then 0000) Copy 00000000 ChangeType to it 00000000 from it 00000000
+vt 0010: Clear 00000000 (vt then 0000) Copy 00000000 ChangeType to it 00000000 from it 00000000
+vt 0012: Clear 00000000 (vt then 0000) Copy 00000000 ChangeType to it 00000000 from it 00000000
+vt 0013: Clear 00000000 (vt then 0000) Copy 00000000 ChangeType to it 00000000 from it 00000000
+vt 0018: Clear 80020008 (vt then 0018) Copy 80020008 ChangeType to it 80020008 from it 80020008
+vt 0019: Clear 80020008 (vt then 0019) Copy 80020008 ChangeType to it 80020008 from it 80020008
+vt 001A: Clear 80020008 (vt then 001A) Copy 80020008 ChangeType to it 80020008 from it 80020008
+vt 001B: Clear 80020008 (vt then 001B) Copy 80020008 ChangeType to it 80020008 from it 80020008
+vt 001C: Clear 80020008 (vt then 001C) Copy 80020008 ChangeType to it 80020008 from it 80020008
+vt 001D: Clear 80020008 (vt then 001D) Copy 80020008 ChangeType to it 80020008 from it 80020008
+vt 001E: Clear 80020008 (vt then 001E) Copy 80020008 ChangeType to it 80020008 from it 80020008
+vt 001F: Clear 80020008 (vt then 001F) Copy 80020008 ChangeType to it 80020008 from it 80020008
+vt 0025: Clear 80020008 (vt then 0025) Copy 80020008 ChangeType to it 80020008 from it 80020008
+vt 0026: Clear 80020008 (vt then 0026) Copy 80020008 ChangeType to it 80020008 from it 80020008
+vt 0040: Clear 80020008 (vt then 0040) Copy 80020008 ChangeType to it 80020008 from it 80020008
+vt 0041: Clear 80020008 (vt then 0041) Copy 80020008 ChangeType to it 80020008 from it 80020008
+vt 0047: Clear 80020008 (vt then 0047) Copy 80020008 ChangeType to it 80020008 from it 80020008
+vt 0FFF: Clear 80020008 (vt then 0FFF) Copy 80020008 ChangeType to it 80020008 from it 80020008
+vt 6003: Clear 00000000 (vt then 0000) Copy 00000000 ChangeType to it 80020005 from it 80020005
+vt 400E: Clear 00000000 (vt then 0000) Copy 00000000 ChangeType to it 80020005 from it 00000000
+vt 000C: Clear 00000000 (vt then 0000) Copy 00000000 ChangeType to it 80020005 from it 80020005
+vt 400C: Clear 00000000 (vt then 0000) Copy 00000000 ChangeType to it 80020005 from it 00000000
+vt 200C: Clear 00000000 (vt then 0000) Copy 00000000 ChangeType to it 80020005 from it 80020005
+chg: BSTR "abc" to VT_ARRAY|VT_UI1: 00000000 vt 2011
+  dims 1 bounds 0..5 bytes 61 00 62 00 63 00
+chg: UI1 array "abc" to VT_BSTR: 00000000 vt 0008
+  byte length 3, bytes 61 62 63 00
+chg: I4 array to VT_BSTR: 80020005 vt 0000
+chg: I4 array to VT_ARRAY|VT_I2: 80020005 vt 0000
+chg: I4 array to its own type, another VARIANT: 80020005 vt 0000 array other
+chg: I4 array to its own type in place: 80020005 vt 2003 array same
+chg: VT_BYREF I4 array to VT_ARRAY|VT_I4 in place: 80020005 vt 6003 array -
+chg: VT_BYREF I4 array to VT_ARRAY|VT_I4, another VARIANT: 80020005 vt 0000 array other
+chg: VT_I4 to VT_ARRAY|VT_I4: 80020005 vt 0000
+chg: UI1 array with no data to VT_BSTR: 00000000 vt 0008 byte length 0
+chg: 2x2 UI1 array to VT_BSTR: 80020005 vt 0000 len 0
+chg: VT_BYREF|VT_VARIANT of a UI1 array to VT_BSTR: 00000000 vt 0008
+cpd: VT_I4 into VT_R4, same size: 00000000
+cpd: lower bound 0 into lower bound 1: 00000000
+cpd: 2 elements into 3: 80070057
+cpd: into a locked array: 00000000
+cpd: into a descriptor with no data (in a process of its own)
+  80070057
+  the process ended with 0
+cpd: from a descriptor with no data (in a process of its own)
+  80070057
+  the process ended with 0
+cpd: VT_UNKNOWN arrays: target features 0240
+  00000000, source object refs 3, target object refs 1, target features 0240, IID IDispatch
+  after both destroyed: source object refs 1, target object refs 1
+cpy: no data, 2 elements (in a process of its own)
+  00000000
+  copy: fFeatures 0080 cbElements 4 cDims 1 pvData NULL
+  the process ended with 0
+cpy: with data, features 0080: 00000000 copy features 0080 pvData new
+cpy: with data, features 0081: 00000000 copy features 0080 pvData new
+cpy: with data, features 0082: 00000000 copy features 0080 pvData new
+cpy: with data, features 0084: 00000000 copy features 0080 pvData new
+cpy: with data, features 0090: 00000000 copy features 0080 pvData new
+cpy: with data, features 0080: 00000000 copy features 0080 pvData new
+poi: PtrOfIndex(s, NULL, &p): 80070057, p unchanged
+tlb: R.TLB was there already
+tlb: RegisterTypeLib 00000000
+tlb: types found: Rec yes RecAlias yes NoGuid1 yes NoGuid2 yes Colour yes IProbe yes
+  size 60 align 4, fields: 0 4 8 24 28 32 40 48 56
+  the probe's Rec: size 64, offsets a 0 s 4 v 8 arr 24 u 28 in 32 c 40 cs 48 ip 56
+tlb: GetRecordInfoFromTypeInfo(Rec) 00000000
+tlb: again 00000000, same
+tlb: GetSize 00000000 60
+tlb: GetName 00000000 Rec
+tlb: GetGuid 00000000 Rec's
+tlb: GetTypeInfo 00000000 same
+tlb: GetFieldNames(NULL) 00000000 count 9
+tlb: GetFieldNames(3) 00000000 count 3: a s v
+tlb: GetFieldNames(16) 00000000 count 9
+tlb: RecordInit 00000000, bytes: 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000 CCCCCCCC
+  refs after filling the source: u 2, v 2, ip 2
+tlb: RecordCopy into zeros 00000000
+  copy: a 1 s other v.vt 13 arr other u same in.x 5 in.t other c 7 8 cs[0] other ip same
+  refs after the copy: u 3, v 3, ip 3
+tlb: RecordCopy over the copy 00000000
+  refs after copying over it: u 3, v 3, ip 3
+tlb: RecordClear 00000000
+  a 1 s NULL v.vt 0 arr NULL u NULL in.x 5 in.t NULL c 7 cs[0] NULL ip NULL
+  refs after the clear: u 2, v 2, ip 2
+tlb: GetField a: 00000000 vt 0003
+tlb: GetFieldNoCopy a: 00000000 vt 4003, pointer NULL
+tlb: GetField s: 00000000 vt 0008
+  BSTR other the field's
+tlb: GetFieldNoCopy s: 00000000 vt 4008, pointer NULL
+tlb: GetField v: 00000000 vt 000D
+tlb: GetFieldNoCopy v: 00000000 vt 400C, pointer NULL
+tlb: GetField arr: 00000000 vt 2003
+tlb: GetFieldNoCopy arr: 00000000 vt 6003, pointer NULL
+tlb: GetField u: 00000000 vt 000D
+tlb: GetFieldNoCopy u: 00000000 vt 400D, pointer NULL
+tlb: GetField in: 80020008 vt 0000
+tlb: GetFieldNoCopy in: 80020008 vt 0000, pointer NULL
+tlb: GetField c: 80020008 vt 0000
+tlb: GetFieldNoCopy c: 80020008 vt 0000, pointer NULL
+tlb: GetField ip: 00000000 vt 000D
+tlb: GetFieldNoCopy ip: 00000000 vt 400D, pointer NULL
+tlb: GetField S (upper case): 00000000 vt 0008
+  BSTR other the field's
+tlb: GetFieldNoCopy S (upper case): 00000000 vt 4008, pointer NULL
+tlb: GetField zz: 80028017 vt 0000
+tlb: GetFieldNoCopy zz: 80028017 vt 0000, pointer NULL
+tlb: PutField(PUT, a, VT_I2 -1) 00000000, a -1
+tlb: PutField(PUTREF, a) 80070057, a 1
+tlb: PutField(0, a) 80070057, a 1
+tlb: PutField(PUT|PUTREF, a) 80070057, a 1
+tlb: PutField(PUT|METHOD, a) 80070057, a 1
+tlb: PutField(zz) 80028017
+tlb: PutField(A, upper case) 00000000, a -1
+tlb: PutField(s, VT_I4 5) 00000000, s other, 5
+tlb: PutField(arr, an I4 array) 00000000, arr other, the VARIANT's other
+tlb: PutField(arr, an I2 array) 80070057
+tlb: PutFieldNoCopy(s, BSTR) 00000000, s same the VARIANT's
+tlb: PutField(u, the same object) 00000000
+  refs after it: u 2, v 2, ip 2
+tlb: GetRecordInfoFromTypeInfo(RecAlias) 80070057
+tlb: GetRecordInfoFromTypeInfo(NoGuid1) 80070057
+tlb: GetRecordInfoFromTypeInfo(NoGuid2) 80070057
+tlb: IsMatchingType(Rec, Rec again) 1, (Rec, dummy X) 0
+tlb: GetRecordInfoFromTypeInfo(Colour, an enum) 80070057 NULL
+tlb: GetRecordInfoFromTypeInfo(IProbe, an interface) 80070057 NULL
+tlb: GetRecordInfoFromGuids(Rec) 00000000, matches 1
+tlb: GetRecordInfoFromGuids(no such type) 8002802B
+tlb: GetRecordInfoFromGuids(no such library) 8002801D
+tlb: GetRecordInfoFromGuids(IProbe) 80070057
+tlb: RecordCreate set, the task allocator's 1
+tlb: RecordCreateCopy 00000000 set, the task allocator's 1
+  refs after it: u 3, v 3, ip 3
+tlb: RecordDestroy(the copy) 00000000
+  refs after it: u 2, v 2, ip 2
+tlb: RecordDestroy 00000000
+tlb: RecordDestroy(NULL) 80070057
+tlb: an array of Rec
+    array: fFeatures 0020 cbElements 60 cDims 1 pvData set
+  PutElement 00000000
+  refs after it: u 3, v 3, ip 3
+  PutElement again 00000000
+  refs after it: u 3, v 3, ip 3
+  refs after filling another record: u 4, v 4, ip 4
+  GetElement into the filled record 00000000
+  refs after it: u 4, v 4, ip 4
+  refs after clearing it: u 3, v 3, ip 3
+  Destroy 00000000
+  refs after it: u 2, v 2, ip 2
+tlb: a VARIANT of VT_RECORD of Rec
+  VariantCopy 00000000 vt 0024, record other, task allocator's 1, info same
+  the copy: a 1 s other v.vt 13 arr other u same in.x 5 in.t other c 7 8 cs[0] other ip same
+  refs after it: u 3, v 3, ip 3
+  VariantClear of the copy 00000000, its block unknown
+  refs after it: u 2, v 2, ip 2
+  refs after clearing the source: u 1, v 1, ip 1
+done

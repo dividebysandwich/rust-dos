@@ -9,6 +9,18 @@ fn assert_top_f64(cpu: &Cpu, expected: f64) {
     assert!((val - expected).abs() < 0.0001, "Expected {}, got {}", expected, val);
 }
 
+#[track_caller]
+fn assert_single_push(cpu: &Cpu) {
+    assert_eq!(cpu.fpu_top, 7);
+    assert_ne!(cpu.fpu_tags[7], FPU_TAG_EMPTY);
+}
+
+#[track_caller]
+fn assert_popped(cpu: &Cpu) {
+    assert_eq!(cpu.fpu_top, 0);
+    assert_eq!(cpu.fpu_tags, [FPU_TAG_EMPTY; 8]);
+}
+
 #[test]
 fn test_fld_fstp_float32() {
     let mut cpu = Cpu::new(std::path::PathBuf::from("."));
@@ -21,7 +33,9 @@ fn test_fld_fstp_float32() {
     // FLD DWORD PTR [1000] (D9 06 00 10)
     run_cpu_code(&mut cpu, &[0xD9, 0x06, 0x00, 0x10]);
 
-    assert_top_f64(&cpu, 123.456);
+    assert_single_push(&cpu);
+    assert_eq!(cpu.fpu_get(0).get_f64(), f64::from(val_f32));
+    assert_eq!(cpu.fpu_get(0).get(), 0x4005_F6E9_7900_0000_0000);
 
     // FSTP DWORD PTR [1004] (D9 1E 04 10)
     run_cpu_code(&mut cpu, &[0xD9, 0x1E, 0x04, 0x10]);
@@ -30,8 +44,7 @@ fn test_fld_fstp_float32() {
     let read_back = f32::from_bits(cpu.bus.read_32(addr + 4));
     assert_eq!(read_back, val_f32);
     
-    // Stack should be empty after POP
-    assert_eq!(cpu.fpu_tags[cpu.fpu_get_phys_index(0)], FPU_TAG_EMPTY);
+    assert_popped(&cpu);
 }
 
 #[test]
@@ -46,7 +59,11 @@ fn test_fld_fstp_float64() {
     // FLD QWORD PTR [1000] (DD 06 00 10)
     run_cpu_code(&mut cpu, &[0xDD, 0x06, 0x00, 0x10]);
 
-    assert_top_f64(&cpu, val_f64);
+    assert_single_push(&cpu);
+    // The double has 53 significant bits. Its eleven new low bits
+    // must be zero, unlike the extra precision of FLDPI.
+    assert_eq!(cpu.fpu_get(0).get(), 0x4000_C90F_DAA2_2168_C000);
+    assert_eq!(cpu.fpu_get(0).get_f64(), val_f64);
 
     // FSTP QWORD PTR [1008] (DD 1E 08 10)
     run_cpu_code(&mut cpu, &[0xDD, 0x1E, 0x08, 0x10]);
@@ -54,6 +71,7 @@ fn test_fld_fstp_float64() {
     // Verify
     let read_back = f64::from_bits(cpu.bus.read_64(addr + 8));
     assert_eq!(read_back, val_f64);
+    assert_popped(&cpu);
 }
 
 #[test]
@@ -61,36 +79,27 @@ fn test_fld_fstp_float80() {
     let mut cpu = Cpu::new(std::path::PathBuf::from("."));
     let addr = 0x1000;
 
-    // Manually construct an 80-bit value (e.g., 1.0)
-    // 1.0 = Exp 0x3FFF, Mantissa 0x8000...
-    let mut f = F80::new();
-    f.set_f64(1.0);
-    let bytes_out = f.get_bytes();
-    for (i, &byte) in bytes_out.iter().enumerate() {
-        cpu.bus.write_8(addr + i, byte);
-    }
+    // 1.0 has just the explicit integer bit and a biased exponent of
+    // 3FFFh. The significand comes first in guest memory.
+    cpu.bus.write_64(addr, 0x8000_0000_0000_0000);
+    cpu.bus.write_16(addr + 8, 0x3FFF);
 
     // FLD TBYTE PTR [1000] (DB 2E 00 10)
     run_cpu_code(&mut cpu, &[0xDB, 0x2E, 0x00, 0x10]);
 
-    assert_top_f64(&cpu, 1.0);
+    assert_single_push(&cpu);
+    assert_eq!(cpu.fpu_get(0).get_f64(), 1.0);
+    // FADD ST(0), ST(0) doubles the value and raises the exponent.
+    run_cpu_code(&mut cpu, &[0xD8, 0xC0]);
 
-    // Modify stack to 2.0 to ensure FSTP writes something new
-    let mut f2 = F80::new(); f2.set_f64(2.0);
-    cpu.fpu_set(0, f2);
-
+    cpu.bus.write_64(0x1010, u64::MAX);
+    cpu.bus.write_16(0x1018, u16::MAX);
     // FSTP TBYTE PTR [1010] (DB 3E 10 10)
     run_cpu_code(&mut cpu, &[0xDB, 0x3E, 0x10, 0x10]);
 
-    // Read back from new address
-    let mut f_read = F80::new();
-    let mut read_bytes = [0u8; 10];
-    for (i, byte) in read_bytes.iter_mut().enumerate() {
-        *byte = cpu.bus.read_8(addr + 16 + i);
-    }
-    f_read.set_bytes(&read_bytes);
-    
-    assert_eq!(f_read.get_f64(), 2.0);
+    assert_eq!(cpu.bus.read_64(0x1010), 0x8000_0000_0000_0000);
+    assert_eq!(cpu.bus.read_16(0x1018), 0x4000);
+    assert_popped(&cpu);
 }
 
 #[test]
@@ -332,22 +341,15 @@ fn test_fbstp_bcd_store() {
     let mut f = F80::new(); f.set_f64(123.0);
     cpu.fpu_push(f);
 
+    // Fill even the unused digits and sign with nonzero bytes.
+    for i in 0..10 {
+        cpu.bus.write_8(addr + i, 0xA5);
+    }
     // DF 36 00 10: FBSTP TBYTE PTR [1000]
     run_cpu_code(&mut cpu, &[0xDF, 0x36, 0x00, 0x10]);
 
-    // Check BCD Bytes. 123 -> 23 01 00 ...
-    // Packed BCD: 2 digits per byte. Little Endian.
-    // Byte 0: 0x23
-    // Byte 1: 0x01
-    // Byte 9: Sign in bit 7, 0x00 for +
-    
-    let b0 = cpu.bus.read_8(addr);
-    let b1 = cpu.bus.read_8(addr + 1);
-    let b9 = cpu.bus.read_8(addr + 9);
-    
-    assert_eq!(b0, 0x23);
-    assert_eq!(b1, 0x01);
-    assert_eq!(b9, 0x00);
+    let bytes = std::array::from_fn(|i| cpu.bus.read_8(addr + i));
+    assert_eq!(bytes, [0x23, 0x01, 0, 0, 0, 0, 0, 0, 0, 0]);
 }
 
 #[test]
@@ -368,7 +370,7 @@ fn test_fbld_bcd_load() {
 }
 
 #[test]
-fn test_fbld_fbstp_round_trip() {
+fn fbld_keeps_the_last_digit_of_the_largest_negative_packed_magnitude() {
     let mut cpu = Cpu::new(std::path::PathBuf::from("."));
     let addr = 0x1000;
 
@@ -380,13 +382,17 @@ fn test_fbld_fbstp_round_trip() {
 
     // DF 26 00 10: FBLD TBYTE PTR [1000]
     run_cpu_code(&mut cpu, &[0xDF, 0x26, 0x00, 0x10]);
+    assert_single_push(&cpu);
+    // The magnitude is one below 10^18. With exponent 59, that
+    // difference is 16 in the 64-bit significand.
+    assert_eq!(cpu.fpu_get(0).get(), 0xC03A_DE0B_6B3A_763F_FFF0);
     // DF 36 10 10: FBSTP TBYTE PTR [1010]
     run_cpu_code(&mut cpu, &[0xDF, 0x36, 0x10, 0x10]);
 
     for (i, b) in bcd.iter().enumerate() {
         assert_eq!(cpu.bus.read_8(addr + 0x10 + i), *b, "byte {}", i);
     }
-    assert_eq!(cpu.fpu_tags[cpu.fpu_get_phys_index(0)], FPU_TAG_EMPTY);
+    assert_popped(&cpu);
 }
 
 /// FLD TBYTE of (sign << 15 | exponent, significand), then `store`, an
@@ -450,18 +456,22 @@ fn test_fistp_out_of_range_stores_the_indefinite() {
 /// FISTP QWORD copies any integer (a double has only 53 bits of it).
 #[test]
 fn test_fild_fistp_qword_keeps_all_64_bits() {
-    for value in [
-        0x1234_5678_90AB_CDEFu64,
-        0x8000_0000_0000_0000,
-        0x7FFF_FFFF_FFFF_FFFF,
-        0xFFFF_FFFF_FFFF_FFFF,
+    // Signed integer and its exact extended representation. In
+    // particular, -1 and the most negative integer have the same
+    // significand but exponents 63 apart.
+    for (value, extended) in [
+        (0x1234_5678_90AB_CDEF, 0x403B_91A2_B3C4_855E_6F78),
+        (0x8000_0000_0000_0000, 0xC03E_8000_0000_0000_0000),
+        (0x7FFF_FFFF_FFFF_FFFF, 0x403D_FFFF_FFFF_FFFF_FFFE),
+        (0xFFFF_FFFF_FFFF_FFFF, 0xBFFF_8000_0000_0000_0000),
     ] {
         let mut cpu = Cpu::new(std::path::PathBuf::from("."));
         cpu.bus.write_64(0x1000, value);
         // DF 2E 00 10: FILD QWORD PTR [1000]
         run_cpu_code(&mut cpu, &[0xDF, 0x2E, 0x00, 0x10]);
+        assert_eq!(cpu.fpu_get(0).get(), extended, "FILD {value:#018x}");
         run_cpu_code(&mut cpu, &FISTP64);
-        assert_eq!(cpu.bus.read_64(0x1010), value);
+        assert_eq!(cpu.bus.read_64(0x1010), value, "FISTP {value:#018x}");
     }
 }
 

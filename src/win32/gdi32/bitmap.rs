@@ -6,7 +6,7 @@ use super::draw::{self, Source};
 use super::surface::{self, Surface, Target};
 use super::{
     Bitmap, Dib, ERROR_INVALID_HANDLE, ERROR_INVALID_PARAMETER, ERROR_NOT_ENOUGH_MEMORY, FALSE,
-    Kind, Pattern, TRUE, add, gdi, init, set_error,
+    GDI_ERROR, Kind, Pattern, TRUE, add, gdi, init, set_error,
 };
 use crate::cpu::Cpu;
 use crate::savestate::Since;
@@ -62,6 +62,18 @@ impl DibInfo {
     pub fn bits_size(&self) -> u32 {
         let size = self.stride().saturating_mul(self.abs_height() as usize);
         size.min(MAX_BITS + 1) as u32
+    }
+
+    /// RLE8 or RLE4 codes with biSizeImage 0, which give no size for
+    /// the codes. Windows 98 SE's GDI takes none, however much memory
+    /// follows them: CreateDIBitmap with CBM_INIT and
+    /// CreateDIBPatternBrushPt fail, SetDIBits and SetDIBitsToDevice
+    /// return 0 and StretchDIBits GDI_ERROR, each changing nothing
+    /// (fixtures/probe-rle-size-zero). Its LoadBitmap and LoadImage
+    /// load one from a resource or, with LR_LOADFROMFILE, a file; here
+    /// they take the codes' size from the end of either.
+    pub fn rle_without_size(&self) -> bool {
+        (self.compression == BI_RLE8 || self.compression == BI_RLE4) && self.image_size == 0
     }
 }
 
@@ -344,6 +356,10 @@ pub fn create_compatible_bitmap(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if w == 0 || h == 0 {
         return Some(default_bitmap(cpu));
     }
+    if super::dc::packed(&dc) {
+        let bpp = gdi(cpu).bitmap(dc.attrs.bitmap)?.bpp;
+        return Some(new_ddb(cpu, w, h, bpp));
+    }
     if dc.kind == super::dc::MEMORY
         && let Some(b) = gdi(cpu).bitmap(dc.attrs.bitmap).map(|b| b.clone_header())
     {
@@ -467,6 +483,87 @@ pub fn free_dib_bits(cpu: &mut Cpu, bits: u32, section: u32, offset: u32) {
     }
 }
 
+/// Win16 DIRDIB takes a packed DIB. Its rows follow the colour table
+/// in the caller's own block, so drawing must update them in place.
+/// See fixtures/probe-win16-dib-driver.
+pub fn packed_dc(cpu: &mut Cpu, at: u32, information: bool, driver: u16) -> u32 {
+    use super::dc;
+
+    let Some(table) = at.checked_add(40) else {
+        return 0;
+    };
+    if !cpu.bus.guest_probe(at, 40, false)
+        || cpu.bus.guest_read_32(at) != 40
+        || cpu.bus.guest_read_16(at + 12) != 1
+        || !matches!(cpu.bus.guest_read_16(at + 14), 1 | 4 | 8)
+        || cpu.bus.guest_read_32(at + 16) != BI_RGB
+    {
+        return 0;
+    }
+    let width = cpu.bus.guest_read_32(at + 4) as i32;
+    let info = if width <= 0 {
+        // A nonpositive width gives an empty clip. Keep the signed
+        // device dimensions apart from the empty bitmap.
+        DibInfo {
+            height: cpu.bus.guest_read_32(at + 8) as i32,
+            bpp: cpu.bus.guest_read_16(at + 14) as u32,
+            ..DibInfo::default()
+        }
+    } else if let Some(info) = read_info(cpu, at, DIB_RGB_COLORS, 0) {
+        info
+    } else {
+        return 0;
+    };
+    // Only the addressable colours are read, but the rows follow the
+    // full declared table even when biClrUsed exceeds the depth's limit.
+    let used = cpu.bus.guest_read_32(at + 32);
+    let entries = if used == 0 { 1 << info.bpp } else { used };
+    let Some(bits) = entries.checked_mul(4).and_then(|n| table.checked_add(n)) else {
+        return 0;
+    };
+    if !information
+        && width > 0
+        && info.height > 0
+        && !cpu.bus.guest_probe(bits, info.bits_size() as usize, true)
+    {
+        return 0;
+    }
+    let mut header = vec![0; 40];
+    cpu.bus.guest_read_bytes(at, &mut header);
+    let kind = if information { dc::INFO } else { dc::MEMORY };
+    let hdc = dc::new_dc(cpu, kind);
+    if hdc == 0 {
+        return 0;
+    }
+    let bitmap = Bitmap {
+        width: info.width,
+        height: info.abs_height(),
+        planes: 1,
+        bpp: info.bpp as u16,
+        stride: info.stride() as u32,
+        dc: hdc,
+        dib: Some(Dib {
+            top_down: info.top_down(),
+            bits,
+            header,
+            colors: info.colors,
+            ..Dib::default()
+        }),
+        ..Bitmap::default()
+    };
+    let handle = add(cpu, Kind::Bitmap { bitmap });
+    if handle == 0 {
+        super::free(cpu, hdc);
+        return 0;
+    }
+    dc::with(cpu, hdc, |d| {
+        d.flags = dc::PACKED_DIB | u32::from(driver);
+        d.attrs.bitmap = handle;
+        *d.attrs.bitmap_size = Some((width, info.height));
+    });
+    hdc
+}
+
 /// CreateDIBSection(hdc, info, usage, bits, section, offset).
 pub fn create_dib_section(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let (hdc, at, usage, out, section, offset) =
@@ -564,6 +661,10 @@ pub fn create_di_bitmap(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     } else {
         None
     };
+    if flags & CBM_INIT != 0 && bits != 0 && info.as_ref().is_some_and(DibInfo::rle_without_size)
+    {
+        return Some(0);
+    }
     let mono = hdc == 0 || info.as_ref().is_some_and(black_and_white);
     let handle = if width == 0 || height == 0 {
         default_bitmap(cpu)
@@ -950,7 +1051,8 @@ fn set_bits(
 /// The scan lines `start` to `start + lines` of the DIB at `bits`
 /// (decoded from RLE) as a surface whose rows run top down: for a
 /// top-down DIB its row 0 is scan line `start`, for a bottom-up one the
-/// last scan line read. None if its memory isn't there.
+/// last scan line read. None if its memory isn't there, or for RLE codes
+/// of no size (`DibInfo::rle_without_size`).
 pub fn read_dib(
     cpu: &mut Cpu,
     info: &DibInfo,
@@ -976,6 +1078,9 @@ pub fn read_dib_drawn(
 ) -> Option<(Surface, Option<Vec<bool>>)> {
     let height = info.abs_height();
     let lines = (lines as i32).min(height - start as i32).max(0);
+    if info.rle_without_size() {
+        return None;
+    }
     let mut s = Surface::memory(info.width, lines, info.bpp, info.colors.clone(), info.masks);
     s.pal_indices = info.pal_indices.clone();
     if info.compression == BI_RLE8 || info.compression == BI_RLE4 {
@@ -1026,14 +1131,10 @@ fn read_rle(cpu: &mut Cpu, info: &DibInfo, bits: u32) -> Vec<u8> {
     decode_rle(&read_rle_codes(cpu, info, bits), info)
 }
 
-/// The RLE8 or RLE4 DIB `info`'s codes at `bits`: biSizeImage bytes, or
-/// as many as the plain rows take if it is 0.
+/// The RLE8 or RLE4 DIB `info`'s codes at `bits`: biSizeImage bytes,
+/// none if it is 0.
 fn read_rle_codes(cpu: &mut Cpu, info: &DibInfo, bits: u32) -> Vec<u8> {
-    let size = if info.image_size != 0 {
-        info.image_size.min(MAX_BITS as u32)
-    } else {
-        info.bits_size()
-    };
+    let size = info.image_size.min(MAX_BITS as u32);
     let mut data = vec![0u8; size as usize];
     cpu.bus.guest_read_bytes(bits, &mut data);
     data
@@ -1225,6 +1326,9 @@ pub fn stretch_dib(cpu: &mut Cpu, args: &[u32], halftone: bool) -> Option<u32> {
         set_error(cpu, ERROR_INVALID_PARAMETER);
         return Some(0);
     };
+    if info.rle_without_size() {
+        return Some(GDI_ERROR);
+    }
     let height = info.abs_height();
     let (x0, y0) = dc.to_device(xd as i32, yd as i32);
     let (x1, y1) = dc.to_device(xd as i32 + wd as i32, yd as i32 + hd as i32);
@@ -1235,7 +1339,7 @@ pub fn stretch_dib(cpu: &mut Cpu, args: &[u32], halftone: bool) -> Option<u32> {
         let (xs, ys, ws, hs) = (xs as i32, ys as i32, ws as i32, hs as i32);
         // The source's coordinates start at the DIB's bottom, even for a
         // DIB whose rows run top down.
-        let top = height - ys - hs;
+        let top = height.wrapping_sub(ys).wrapping_sub(hs);
         let mut rect = (xs, top, xs + ws, top + hs);
         // DrawDib stretches the picture to the destination and dithers
         // that, which is then drawn 1:1. A mirrored one (which DrawDib's

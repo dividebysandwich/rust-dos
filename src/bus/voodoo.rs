@@ -425,15 +425,17 @@ impl Bus {
         }
     }
 
-    /// Dwords written to the card's registers one after another, each
+    /// Dwords written to the card's window one after another, each
     /// `(offset, value)` as `voodoo_write` writes it with every byte: a
-    /// triangle that Glide sends, in one call instead of one for each
-    /// register. The emulated time doesn't move between them, so the swap
-    /// held back and the time are read once, and again after a write
-    /// whose effect (a stall, a hold) the machine carries out before the
-    /// next one, as it would between separate writes. Only for the 3D
-    /// registers: a Banshee's desktop start, which `voodoo_write` looks
-    /// for, isn't among them.
+    /// triangle that Glide sends, or a row of a Voodoo Graphics' or
+    /// Voodoo2's frame buffer (`voodoo_lfb_write_run`), in one call
+    /// instead of one for each dword. The emulated time doesn't move
+    /// between them, so the swap held back and the time are read once,
+    /// and again after a write whose effect (a stall, a hold) the machine
+    /// carries out before the next one, as it would between separate
+    /// writes. Only for the 3D registers and the frame buffer: a
+    /// Banshee's desktop start, which `voodoo_write` looks for, isn't
+    /// among them.
     pub(crate) fn voodoo_write_run(&mut self, writes: &[(u32, u32)]) {
         let _profile = crate::profile::zone(crate::profile::Zone::Voodoo);
         debug_assert!(
@@ -448,6 +450,29 @@ impl Bus {
             let (done, effect) = v.write_run(rest, now);
             rest = &rest[done..];
             self.voodoo_effect(effect);
+        }
+    }
+
+    /// Whole dwords of the 3dfx card's frame buffer written from byte
+    /// `offset` of its window on, one after another, as `voodoo_write`
+    /// writes each with every byte: a rectangle that a driver in Rust
+    /// copies in (Glide's grLfbWriteRegion). A Banshee or Voodoo3 takes
+    /// them as its frame buffer's run (`Voodoo::lfb_write_dwords`); the
+    /// older cards, whose frame buffer writes go through the FIFO, as a
+    /// run of writes (`voodoo_write_run`).
+    pub(crate) fn voodoo_lfb_write_run(&mut self, offset: u32, data: &[u32]) {
+        if self.banshee().is_none() {
+            let writes: Vec<(u32, u32)> = (0..)
+                .zip(data)
+                .map(|(i, &value)| (offset.wrapping_add(4 * i), value))
+                .collect();
+            self.voodoo_write_run(&writes);
+            return;
+        }
+        let _profile = crate::profile::zone(crate::profile::Zone::Voodoo);
+        self.voodoo_swap_wait();
+        if let Some(v) = &mut self.voodoo {
+            v.lfb_write_dwords(offset, data);
         }
     }
 

@@ -93,7 +93,7 @@ call.rs       calls from the system into the program
 task.rs       USER32 and GDI32 functions that call into the program
 seh.rs        structured exceptions
 registry.rs   the registry
-boot.rs       the session's start: temporary folders, WININIT.INI, RunOnce
+boot.rs       the session's start: TEMP, Program Files, WININIT.INI, RunOnce
 dll_files.rs  the built-in DLLs and NOTEPAD.EXE as files in C:\WINDOWS
 screen.rs     the display adapter as the built-in Windows drives it
 kernel32/ user32/ gdi32/ advapi32.rs ole32/ comctl32/ comdlg32/ shell32/
@@ -173,7 +173,10 @@ the caller's stack and return with ESP and EBP moved, leaving the
 registers and stack as Windows' ten do. It has been code since the DLL
 had it, so no state holds a trap for it, and its Rust function is
 `stubs::never_a_trap`, which ends the program as a call of an unknown
-function does.
+function does. `_chkesp`, which code built with `/GZ` calls with the
+flags of a check of ESP, is code for the same reason as `_ftol`, and
+because it raises its breakpoint in the program's own context, with
+the frame Windows 98 SE's builds.
 
 Code that needs the DLL's variables is `Conv::CodeVars`: its `Fixup`s
 name the places in the code that hold a variable's address, which the
@@ -211,6 +214,14 @@ ordinal, and a function the built-in DLL doesn't have keeps no ordinal
 of Windows': an import of it by ordinal binds to the missing-function
 stub below, as an import by name does.
 
+A missing function is bound to a stub that logs `dll!name` with its
+arguments and ends the program with a message saying which function it
+needed, so the log of a game that fails says what to write next. The
+trace of every call (`trace.rs`, like Wine's `+relay`) goes to the log
+and to the debug server.
+
+### Function tables only grow at their ends
+
 A function's id, which its stub's trap carries, is its DLL's place in
 `DLLS` and its own in the DLL's table, apart from its ordinal, and its
 stub is at that place in the image. Saved states keep the stubs in
@@ -231,11 +242,27 @@ window hold its addresses for every process. The few KERNEL32 stubs the
 system uses before a process runs are before the first insertion
 (`fixed_address`).
 
-A missing function is bound to a stub that logs `dll!name` with its
-arguments and ends the program with a message saying which function it
-needed, so the log of a game that fails says what to write next. The
-trace of every call (`trace.rs`, like Wine's `+relay`) goes to the log
-and to the debug server.
+A change that adds a function, a variable or a DLL puts it at the end
+of its table (or of `DLLS` or `MODULES`) and records it in
+`stub_tables.txt`. This command writes the new lines, and only once
+nothing has moved:
+
+```sh
+RUST_DOS_BLESS_STUB_TABLES=1 cargo test --lib stub_tables
+```
+
+Without the bless, `tables_only_grow_at_their_ends` fails and names each
+line to add and the line it goes after. An entry put into the middle,
+moved, grown (a variable) or taken out fails it too, with the entry to
+move to the end or to keep. Run `cargo test --lib stub_tables` before
+the push. CI's linux-aarch64 test job runs these tests in a step of
+their own before the rest of the suite, so a failure shows there within
+minutes, with the same message as an error on the run's summary. That
+step also compares the tables with main's `stub_tables.txt`
+(`RUST_DOS_STUB_TABLES_BASE` names the file), which finds an entry put
+into the middle of both the table and the file. When main and a branch
+both added to one table, the merge keeps main's entries first and the
+branch's after them, in the Rust table and in `stub_tables.txt` alike.
 
 ## Calling the program from Rust
 
@@ -269,7 +296,10 @@ the step that goes on when the procedure returns is kept in the thread
 (`Thread::vxd_call`), so a state saved while it runs goes on. The VxD's
 calls of VMM's services come through `INT 20h` as from any level 0 code;
 those the built-in Windows has in Rust are listed in
-`RUST_VMM_SERVICES`.
+`RUST_VMM_SERVICES`. An INT 3 in level 0 code goes on with the next
+instruction, with the registers and flags as they were, as Windows 98
+SE does with no debugger loaded (`fixtures/probe-ring0-int3/`); any
+other exception there ends the program.
 
 ## Threads
 
@@ -370,18 +400,27 @@ against that DLL's results in `undname_vc6.txt`).
   answer for such a drive is 512 MB to 1 GB, in the 16-bit counts of
   INT 21h AH=36h and a FAT16 disk's 16 KB clusters, too little for some
   setups that check the space they need.
-- `GetVersion` and `GetVersionEx` say Windows 95 (4.0.950, platform 1),
-  or with `win32_version=98` Windows 98 (4.10.1998) and with
+- `GetVersion` and `GetVersionEx` say Windows 95 (4.0.950, platform 1), or
+  with `win32_version=98` Windows 98 (4.10.1998) and with
   `win32_version=98se` Windows 98 SE (4.10.2222, " A "), as do the
-  registry's version values and MSVCRT's `_osver`. Under 98 the built-in
-  DLLs also export the functions Windows 98 added that games use
+  registry's version values and MSVCRT's `_osver`. Internet Explorer's key
+  (`HKLM\Software\Microsoft\Internet Explorer`) follows the setting too,
+  over `C:\REGISTRY.REG`: Windows 95 OSR2.5's Internet Explorer 4
+  (4.72.2106.8) under 95 and Windows 98 SE's Internet Explorer 5
+  (5.00.2614.3500) under 98 SE (`fixtures/probe-ie-version`), and 98 SE's
+  under 98 too, which no probe covers (#4333), all from English editions
+  (#4335). A key a program changed stays, unless it has none of `Version`,
+  `IVer` and `Build`, which gets the seed back, or holds all of the other
+  setting's values and none of the names only this setting's have, which
+  gets this setting's (#4334). Under 95 the built-in Windows still has none
+  of the DLLs that OSR2.5's Internet Explorer 4 brings. Under 98 the
+  built-in DLLs also export the functions Windows 98 added that games use
   (`version.rs` lists them: USER32's monitor functions, `AnimateWindow`,
   `GetCursorInfo`, KERNEL32's `IsDebuggerPresent`,
-  `InterlockedCompareExchange`, `GetFileAttributesExA`,
-  `GetLongPathNameA` and others); under 95 a program that imports one
-  doesn't load, as on Windows 95, and `GetProcAddress` doesn't find it.
-  The setting is read when the first process starts, and kept in save
-  states.
+  `InterlockedCompareExchange`, `GetFileAttributesExA`, `GetLongPathNameA`
+  and others); under 95 a program that imports one doesn't load, as on
+  Windows 95, and `GetProcAddress` doesn't find it. The setting is read when
+  the first process starts, and kept in save states.
 - The system locale is `win32_locale`'s (`nls.rs`): US English by
   default, or one of the other European language editions of Windows
   98 (31 locales of code pages 1250 to 1254 and 1257). One table gives
@@ -410,8 +449,10 @@ against that DLL's results in `undname_vc6.txt`).
   follow the loader's rules: `GLIDE2X.DLL` and `GLIDE3X.DLL` with a
   3dfx card alone (`voodoo=true`, or a Banshee or Voodoo3 as the
   display adapter), `MSIMG32.DLL`, `SHLWAPI.DLL`, `RICHED20.DLL`,
-  `WININET.DLL` and `SHFOLDER.DLL` from Windows 98 on, and a DLL that
-  `win32_dlls_replace` replaces with one of the folder's not at all.
+  `WININET.DLL`, `SHFOLDER.DLL`, `MSXML.DLL`, `SHDOCVW.DLL`,
+  `SETUPAPI.DLL` and `WINTRUST.DLL` from Windows 98 on
+  (`loader::from_windows_98`), and a DLL that `win32_dlls_replace`
+  replaces with one of the folder's not at all.
   `CRTDLL.DLL`, `MSVCRT20.DLL` and `MSVCRT40.DLL` are files of another
   kind (`forwarders.rs`): no stubs, only an export directory whose
   every entry forwards to `MSVCRT.DLL`'s function of the same name, but
@@ -444,6 +485,13 @@ against that DLL's results in `undname_vc6.txt`).
   window, a multi-line edit control with the file's text. Started by
   WinExec or CreateProcessA, it is a process of its own and stays open
   after the program that started it ends, as on Windows 98.
+  `WRITE.EXE`, and `WORDPAD.EXE` in C:\Program Files\Accessories, are the
+  same program with WordPad's window and an RTF reader; the boot makes
+  that folder on C: (`boot.rs`).
+  From Windows 98 on, `IEXPLORE.EXE` in C:\Program Files\Internet
+  Explorer has Windows 98 SE's version resource and ends at once
+  (`iexplore.rs`), for setups that find the browser through its App
+  Paths key; the boot makes the folder and its PLUGINS folder.
   `WINHELP.EXE` and `WINHLP32.EXE` are the same message loop around
   WinHelpMain (`user32/winhelp/program.rs`), which opens the help file
   the command line names in WinHelpA's viewer; closing the viewer ends
@@ -476,7 +524,7 @@ against that DLL's results in `undname_vc6.txt`).
 
 All output goes through the emulated video hardware (`screen.rs`):
 
-- **GDI and windows**: one desktop in a mode of the display adapter: 640x480
+- **GDI and windows**: one desktop in a mode of the display adapter: 800x600
   at 32 bits a pixel on a VESA card, and at 16 on a Banshee or Voodoo3,
   which use the card's own modes, set through its registers as 3dfx's driver
   set them. Windows are drawn into it. The raster fonts are drawn from the
@@ -512,6 +560,22 @@ All output goes through the emulated video hardware (`screen.rs`):
   realized in the foreground or the background, `PC_RESERVED` entries for
   `AnimatePalette`, `SetSystemPaletteUse`, and `WM_PALETTECHANGED` and
   `WM_QUERYNEWPALETTE` for the windows (`gdi32/palette.rs`).
+- **When the desktop is there**: Windows has it from its start. Here a
+  session starts on the DOS screen, and setting the desktop's mode clears
+  that text and the video memory. The first window that shows brings the
+  desktop up, and so do drawing on the screen and a DirectDraw surface in
+  video memory or of the screen (`ddraw/display.rs`, `ensure_mode`). A
+  program for the GUI subsystem that does none of these gets it after one
+  second (`win32::show_desktop_for`), so that a tool that ends by then
+  leaves the prompt's text. It waits while the program, or one started
+  after it, shows a console, which is the DOS screen, or while a DOS
+  program runs, and for a second after that, so that a tool's text stays
+  when the program that ran it ends. A desktop without a window on it
+  also goes when a program gets a console. A console whose program was
+  started with SW_HIDE doesn't count for any of this. Otherwise it goes
+  when the last window and the last such program have gone. It stays
+  while a program has a surface in video memory, which a mode set would
+  clear.
 - **DirectDraw** (`ddraw/`) in exclusive full-screen mode sets the mode
   the game asks for. Surfaces in video memory are in the card's memory,
   which each process that uses DirectDraw has mapped whole, so `Lock`
@@ -758,10 +822,12 @@ checked with a probe program there:
   AllocateAndInitializeSid and the token functions). InstallShield's
   engine writes no registry key when InitializeSecurityDescriptor fails.
 - MPR.DLL with WNetGetConnectionA, which finds no drive redirected.
-- The temporary folders are there when the session starts: the boot
-  makes the folders TEMP and TMP name and `C:\WINDOWS\TEMP`, as Windows
-  has them from its install on and a game's C: drive starts without
-  them. GetTempPathA makes its folder again when it isn't there.
+- The temporary folders and Program Files are there when the session
+  starts: the boot makes the folders TEMP and TMP name,
+  `C:\WINDOWS\TEMP`, and the folders the registry's ProgramFilesDir and
+  CommonFilesDir name (`C:\Program Files` and its `Common Files`), as
+  Windows has them from its install on and a game's C: drive starts
+  without them. GetTempPathA makes its folder again when it isn't there.
 - GDI32 keeps metafiles (SetMetaFileBitsEx) and plays them
   (PlayMetaFile): Wise's dialogs draw their pictures from them.
 
@@ -843,6 +909,48 @@ The reserved entries stay empty descriptors that no fixed selector
 uses. They are in the LDT's map of entries given out, which a save
 state keeps, so a restored machine has the layout it was saved with.
 
+### Level 0 code in Windows 3.1 programs
+
+Some Windows 3.1 programs run code of their own at level 0, through
+descriptors and call gates they write in the LDT, and expect enhanced mode's
+VMM around them. The built-in Windows is Windows 98's for every program, so
+they get Windows 3.1's VMM only from the shim `Win31Vmm` (`shims/win31.rs`),
+as a game fix or the `win32_shims` setting gives it. A task that starts with
+it gives the Win16 process what Windows for Workgroups 3.11 shows such
+programs, measured there with probes (`tests/win16/data/win31-vmm/`), until
+the process ends, as it is the machine's there (`task::win31_vmm`). Where
+VMM can't be given (a process restored from an older state, or too little
+memory), a task a game fix gives it to doesn't start, and one that has it
+from the setting alone starts without it (`task::bring_win31_vmm`):
+
+- The LDT's alias, a level 3 data selector whose segment is the LDT, at
+  00F7h (`ldt::LDT_ALIAS`). Descriptors written through it take effect at
+  once, call gates included. Windows 3.1 gives it through INT 2Fh AX=168Ah's
+  "MS-DOS" extensions (function 0100h), and its number isn't fixed (00DFh on
+  86Box, 00A7h on qemu); 00F7h is an entry nothing else uses here, and
+  168Ah's entry gives it as Windows 3.1's does (`dos::ms_dos_extensions`).
+- VMM's place at the start of the shared arena: zeroed pages from 80001000h
+  on, and the process's own page directory mapped at 80038000h, where
+  Windows for Workgroups 3.11 on 86Box maps its own among its pages
+  (`loader::commit_win31_vmm`). All are writable and open to level 3, as
+  there. That brings a known problem: a directory entry a task writes maps
+  what it says, so a page mapped twice, or one of another process, can go
+  back to the pool twice, or go out to the page file while another entry
+  still maps it (#3489). VMM's code isn't the built-in Windows', so the
+  pages hold zeros where Windows 3.1 has VMM's data. The place itself,
+  address space alone, is kept free in every Win16 process
+  (`loader::reserve_win31_vmm`), since the program with the shim may start
+  after others.
+- One set of debug registers for all tasks. On Windows for
+  Workgroups 3.11, what one task's level 0 code puts in DR1 (the one
+  probed) is what the other tasks read: one started after it, and one
+  started before that yields. Each task here is a thread, which has
+  its own, so a task that stops running, ends or has its registers set
+  passes them on to the others, and a new task starts with them
+  (`task::share_debug_registers`). The tasks that run a Win32
+  program's 16-bit calls are tasks too and share them; the Win32
+  threads keep their own.
+
 ## DOS programs
 
 A Windows program can start a DOS program: WinExec, LoadModule,
@@ -861,23 +969,46 @@ real mode it keeps for the real-mode code it calls (`realmode.rs`). A
 DOS program starts there as that process's child. Its start is queued
 by the function that starts it, which returns to its caller as on
 Windows (33 from WinExec, handles of a process and a thread from
-CreateProcessA). When the service trap that called the function is
-done, the system calls DOS's EXEC in real mode from a few bytes in the
-ROM (`INT 21h`, then the trap of the return to the system), keeping the
-caller's context in a real-mode frame of its own kind (`Kind::Exec`).
-The program runs full screen, and the Windows programs wait: their
-threads don't switch while the system waits for real-mode code. When
-the program ends, DOS goes back after the INT 21h, the trap returns to
-the system, and the process and thread objects get its exit code and
-are signaled. What Windows 98 keeps apart for each DOS machine is put
-back as it was before the program started: the vector table, DOS's
-current drive and directories, its memory strategy and upper memory
-link, the PICs' masks, the timer's rate, the mouse driver's event
-handler, and the calling thread's FPU and SSE registers. The desktop
-is painted again, and the caller goes on. A program that waits for the
-one it started (WaitForSingleObject, GetExitCodeProcess, GetModuleUsage
-of WinExec's 33, a loop looking for a file the program writes) finds it
-ended, and the files it wrote are on the same drives.
+CreateProcessA). A Win16 task's program starts when the service trap
+that called the function is done. A Win32 program goes on, and its DOS
+program starts at the first of these:
+
+- no Windows thread can run: they all wait, sleep or have ended, and
+  none is held while a CD drive reads for it (`cd_speed`);
+- a second has passed (`START_DELAY`);
+- the session's last Windows program has ended. The session then ends
+  once the DOS program has.
+
+To start it, the system calls DOS's EXEC in real mode from a few bytes
+in the ROM (`INT 21h`, then the trap of the return to the system),
+keeping the context it goes on in afterwards in a real-mode frame of its
+own kind (`Kind::Exec`).
+The program runs full screen, and it and the Windows threads take turns of
+100 ms and 20 ms, which give each about the share of the processor Windows
+98 SE gave them (`fixtures/probe-dos-child-suspended`, `dosturn.c`). At the
+end of the DOS program's turn, between two of its own instructions (not in
+the BIOS's code, a hardware interrupt's handler or a CD drive's wait), the
+system keeps its processor, mode included, the real-mode frames above its
+EXEC and its instance data, gives the Windows programs theirs and goes on
+from the EXEC frame's context as after an interrupt. At the end of their
+turn, or when none of their threads can run, the running thread's context or
+the idle loop's goes in the EXEC frame and the DOS program goes on. The DOS
+program keeps the screen in their turns: the desktop waits for its end,
+DirectDraw's and Glide's mode sets fail, GDI draws into the desktop's video
+memory, which text and VGA modes leave alone, or into a copy of it while the
+program shows a VESA mode. When the program ends, DOS goes back after the
+INT 21h, the trap returns to the system, and the process and thread objects
+get its exit code and are signaled. What Windows 98 keeps apart for each DOS
+machine is put back as it was before the program started: the vector table,
+DOS's current drive and directories, its memory strategy and upper memory
+link, the PICs' masks, the timer's rate, the mouse driver's event handler,
+and the FPU and SSE registers of the thread that ran. The desktop is painted
+again, or the mode DirectDraw or Glide set is set again, with DirectDraw's
+surfaces lost, and the Windows programs go on. A Win32 program that waits
+for the one it started (WaitForSingleObject, GetExitCodeProcess, a loop
+looking for a file the program writes) first finds it running and then
+ended. A Win16 task (GetModuleUsage of WinExec's 33) finds it ended. The
+files it wrote are on the same drives.
 
 Before EXEC, the DOS process's memory block is cut down to what it uses
 (its PSP, its DOS stub and its stack), so the program gets the rest of
@@ -939,10 +1070,26 @@ threads, and a session that holds the machine's own memory.
 
 ## Timing
 
-`GetTickCount`, `timeGetTime`, `QueryPerformanceCounter` (at the PIT's
-1.193182 MHz, as Windows 95 reported) and RDTSC all come from the
-emulated clock, so a game's frame pacing follows `cycles` and is
-deterministic.
+`GetTickCount`, `timeGetTime`, `QueryPerformanceCounter` and RDTSC all
+come from the emulated clock, so a game's frame pacing follows `cycles`
+and is deterministic. The Windows clocks count from the system's start,
+as Microsoft's references for GetTickCount and timeGetTime say, which on
+a real PC is a boot's time before any program runs. Windows 98 SE gave
+its first program 13.2 to 13.6 seconds on the probe machine
+(fixtures/probe-boot-ticks/), and the built-in Windows' clocks start at
+13.58 seconds (`idle::WINDOWS_UPTIME_MS`): GetTickCount, timeGetTime,
+the times of messages, DirectShow's system clock and DirectMusic's
+master clock on one count, and the performance counter 2 ms behind it.
+A save state keeps that start (`idle::Uptime`). One saved by an older
+rust-dos, whose clocks counted from the machine's power-on, loads with
+0 and no lag of the counter, so its clocks go on from what its programs
+last read. `QueryPerformanceFrequency` gives 1193180, as on Windows 98
+SE, while the counter counts the PIT's 1.193182 MHz. Win16 tasks with the shim
+`Win31Ticks` get GetTickCount in steps of a timer tick, and timeGetTime
+and TOOLHELP's TimerCount 4.39 seconds ahead of it, as on the probe's
+Windows for Workgroups 3.11 machine (fixtures/probe-win16-ticks/).
+GetTickCount counts from the machine's power-on there, until a probe
+shows where Windows 3.1's clocks start (#4006).
 
 ## Wine's DLLs as guest code
 
@@ -1058,7 +1205,11 @@ Wine's.
   1.2.3 tests accept 95's, 98's and ME's answers alike, so they show
   that the Windows 98 setting breaks nothing, but not where 98 should
   answer differently from 95. Those differences come from the booted
-  images.
+  images in 86Box. A run of Windows booted in rust-dos settles only
+  single checks of the kinds that `docs/real-behaviour.md` ("Real
+  systems booted in rust-dos") allows, each named with its kind in the
+  notes that go with the run's results, and never a program's whole
+  output.
 - Installer archives: unit tests build InstallShield cabinets,
   InstallShield 3 archives and implode streams with a writer in the
   tests, as the PE tests build programs. A writer and a reader made from
@@ -1126,8 +1277,8 @@ rust-dos is GPL-2.0-or-later.
 5. **Copy protections run unchanged.** The built-in Windows provides
    what Windows 98 and the machine provide (KERNEL32's ordinal-only
    exports, VxDCall, SCSI commands through WNASPI32), and a protection
-   reads the disc image as on Windows 98. A protection is never patched,
-   skipped or detected by name. An image that can't pass the check
+   reads the disc image as on Windows 98. A CD's protection is never
+   patched, skipped or detected by name. An image that can't pass the check
    because of how it was made fails it, as on Windows 98.
 6. **Installs come from the game's own installer** where it runs, and
    from unpacking its archives or an installed copy with registry keys

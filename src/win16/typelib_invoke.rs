@@ -193,6 +193,8 @@ fn out_bytes(cpu: &mut Cpu, out: Out, vt: u16) -> Result<(Vec<u8>, u32), u32> {
             s => (s as u64, s),
         },
         Out::Iface(_, p) => (p as u64, 0),
+        // OLE 2's VARIANTs have no VT_DECIMAL.
+        Out::Dec(_) => return Err(DISP_E_BADVARTYPE),
     };
     Ok((bits.to_le_bytes()[..size(vt).min(8)].to_vec(), bstr))
 }

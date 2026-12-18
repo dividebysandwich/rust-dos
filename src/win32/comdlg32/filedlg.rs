@@ -24,10 +24,12 @@ use super::{
     set_extended_error, state,
 };
 use crate::cpu::Cpu;
+use crate::savestate::Since;
 use crate::win32::comctl32::script::{self, Arg, Ctx, Op, Script, words_of};
 use crate::win32::comctl32::{self, call_builtin};
 use crate::win32::gdi32::Rect;
 use crate::win32::kernel32;
+use crate::win32::shims::Shim;
 use crate::win32::user32;
 
 /// The continuations' module in comctl32's `dispatch_then`.
@@ -101,6 +103,7 @@ pub const CB_SETCURSEL: u32 = 0x014E;
 pub const LB_ADDSTRING: u32 = 0x0180;
 pub const LB_INSERTSTRING: u32 = 0x0181;
 pub const LB_RESETCONTENT: u32 = 0x0184;
+pub const LB_SETCURSEL: u32 = 0x0186;
 pub const LB_GETCURSEL: u32 = 0x0188;
 pub const LB_SETCOLUMNWIDTH: u32 = 0x0195;
 
@@ -175,7 +178,9 @@ pub struct FileDlg {
     pub def_ext: String,
     /// The folder's entries shown: a name, and whether it is a folder.
     pub entries: Vec<(String, bool)>,
-    /// The view's selected entry, or -1.
+    /// The view's selected entry, or -1. In the old dialog: the folder
+    /// list's item that an LBN_SELCHANGE selected after the folder shown
+    /// was shown, or -1.
     pub selected: i32,
     /// The Look in box's folders: a path and how deep it is.
     pub look_in: Vec<(String, u32)>,
@@ -188,7 +193,27 @@ pub struct FileDlg {
     /// The messages the hook is sent (RegisterWindowMessageA's).
     pub fileok: u32,
     pub lbselch: u32,
+    /// Whether a Win16 program called it (COMMDLG), and whether its task
+    /// has Windows 3.1's file dialog (`Shim::Win31FileDialog`), as they
+    /// were when it opened: Win32 code a Win16 task calls through a
+    /// thunk gets a Win32 program's dialog. None in a state saved before
+    /// these were kept: the thread running the dialog's code says.
+    pub win16: Since<CALLER_SAVED, Option<bool>>,
+    pub win31: Since<CALLER_SAVED, Option<bool>>,
+    /// Whether lpstrDefExt (or CDM_SETDEFEXT's string) is NULL.
+    /// `def_ext` is empty both then and for an empty string, which the
+    /// dialogs treat differently (`FileDlg::default_ext`). None in a
+    /// state saved before it was kept.
+    pub def_ext_null: Since<DEF_EXT_SAVED, Option<bool>>,
 }
+
+/// The W32 version that saves whose file dialog it is (`FileDlg::win16`
+/// and `win31`).
+pub const CALLER_SAVED: u16 = 174;
+
+/// The W32 version that saves whether the default extension is NULL
+/// (`FileDlg::def_ext_null`).
+pub const DEF_EXT_SAVED: u16 = 176;
 
 crate::state_fields!(FileDlg {
     hwnd,
@@ -222,7 +247,35 @@ crate::state_fields!(FileDlg {
     path,
     fileok,
     lbselch,
+    win16,
+    win31,
+    def_ext_null,
 });
+
+impl FileDlg {
+    /// lpstrDefExt: None when it is NULL. An empty one isn't NULL: the
+    /// Explorer-style dialog then adds the file type's extension, which
+    /// it doesn't for NULL (fixtures/probe-file-dialog-defext). A state
+    /// saved before this was kept takes an empty one as NULL.
+    pub fn default_ext(&self) -> Option<&str> {
+        let null = self.def_ext_null.unwrap_or(self.def_ext.is_empty());
+        (!null).then_some(self.def_ext.as_str())
+    }
+
+    /// The file type box's entry for the filter that nFilterIndex `index`
+    /// names: lpstrFilter's pairs count from 1, and 0 is
+    /// lpstrCustomFilter, which is the box's first entry when the program
+    /// gives one (Microsoft's OPENFILENAME reference, nFilterIndex).
+    pub fn type_entry(&self, index: u32) -> u32 {
+        index.wrapping_sub(1 - self.custom_filter as u32)
+    }
+
+    /// The nFilterIndex of the file type box's entry `entry`, the
+    /// reverse of `type_entry`.
+    pub fn type_index(&self, entry: u32) -> u32 {
+        entry + (!self.custom_filter) as u32
+    }
+}
 
 /// The id of the dialog `hwnd` in COMDLG32's state.
 pub fn id_of(cpu: &mut Cpu, hwnd: u32) -> Option<u32> {
@@ -265,6 +318,16 @@ pub fn get_save_file_name16(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 fn string(cpu: &mut Cpu, at: u32) -> Option<String> {
     if at == 0 {
         return Some(String::new());
+    }
+    user32::string_at(cpu, at)
+}
+
+/// The lpstrDefExt that the program's OPENFILENAME holds now, None
+/// where it is NULL. CDM_SETDEFEXT doesn't change it.
+pub fn read_def_ext(cpu: &mut Cpu, d: &FileDlg) -> Option<String> {
+    let at = cpu.bus.guest_read_32(d.ofn + 4 * O_DEF_EXT as u32);
+    if at == 0 {
+        return None;
     }
     user32::string_at(cpu, at)
 }
@@ -321,6 +384,19 @@ pub fn exists(cpu: &mut Cpu, full: &str) -> bool {
     }
     let full = kernel32::full_path(cpu, &kernel32::dos_path(full));
     cpu.bus.disk.get_file_attribute(&full).is_ok()
+}
+
+/// `path`, a file named without an extension, with the extension `ext`
+/// added. Where `path` with it isn't there but `path` is, and `fallback`
+/// is set, `path` stays as it is: Windows 98 SE's Open dialogs open
+/// `bare` when `bare.wld` isn't there, and its old-style Save dialog
+/// does too (fixtures/probe-file-dialog-defext).
+pub fn add_ext(cpu: &mut Cpu, path: &str, ext: &str, fallback: bool) -> String {
+    let with = format!("{path}.{ext}");
+    if fallback && !exists(cpu, &with) && exists(cpu, path) {
+        return path.to_string();
+    }
+    with
 }
 
 /// `name` in the folder `dir`.
@@ -391,9 +467,10 @@ pub fn list(cpu: &mut Cpu, dir: &str, patterns: &str) -> Vec<(String, bool)> {
     out
 }
 
-/// The drives there are, 0 for A:.
+/// The drives a Windows program sees, 0 for A:
+/// (`windows_drive_kind`).
 pub fn drives(cpu: &mut Cpu) -> Vec<u8> {
-    (0..26u8).filter(|&d| cpu.bus.disk.is_mounted(d)).collect()
+    kernel32::drives(cpu).collect()
 }
 
 /// A file name's extension, after its dot, or "".
@@ -728,6 +805,11 @@ fn get_file_name_as(cpu: &mut Cpu, ofn: u32, save: bool, win16: bool) -> Option<
         selected: -1,
         fileok,
         lbselch,
+        win16: Since(Some(win16)),
+        win31: Since(Some(
+            win16 && crate::win16::has_task_shim(cpu, Shim::Win31FileDialog),
+        )),
+        def_ext_null: Since(Some(w[O_DEF_EXT] == 0)),
         ..FileDlg::default()
     };
     let s = state(cpu);
@@ -825,8 +907,10 @@ pub fn write_string(cpu: &mut Cpu, at: u32, s: &[u8], size: u32) {
 /// Fill the program's OPENFILENAMEA with the file `path` chosen: its
 /// lpstrFile, nFileOffset, nFileExtension and lpstrFileTitle. False if
 /// lpstrFile is too small, whose first word then says how big it must
-/// be.
-pub fn write_result(cpu: &mut Cpu, d: &FileDlg, path: &str) -> bool {
+/// be. For a file without an extension nFileExtension is 0, or with
+/// `ext_at_end` the offset of the 0 after the path, as Windows 98 SE's
+/// old-style dialog gives it (fixtures/probe-file-dialog-defext).
+pub fn write_result(cpu: &mut Cpu, d: &FileDlg, path: &str, ext_at_end: bool) -> bool {
     let ofn = d.ofn;
     let file = cpu.bus.guest_read_32(ofn + 4 * O_FILE as u32);
     let max = cpu.bus.guest_read_32(ofn + 4 * O_MAX_FILE as u32);
@@ -847,12 +931,17 @@ pub fn write_result(cpu: &mut Cpu, d: &FileDlg, path: &str) -> bool {
     if file != 0 && cpu.bus.guest_probe(file, out.len(), true) {
         cpu.bus.guest_write_bytes(file, &out);
     }
-    let offset = name_offset(path);
+    // The offsets count the program's bytes: `path` has a char for each
+    // (`dosstr`), and one from 80h up takes two bytes of UTF-8.
+    let at = |i: usize| path[..i].chars().count();
+    let offset = at(name_offset(path));
     let ext = extension(path);
-    let ext_offset = if ext.is_empty() {
-        0
+    let ext_offset = if !ext.is_empty() {
+        at(path.len() - ext.len())
+    } else if ext_at_end {
+        bytes.len()
     } else {
-        path.len() - ext.len()
+        0
     };
     cpu.bus.guest_write_16(ofn + 56, offset as u16);
     cpu.bus.guest_write_16(ofn + 58, ext_offset as u16);
@@ -1020,3 +1109,29 @@ const COLOR_WINDOW: u32 = 5;
 const COLOR_WINDOWTEXT: u32 = 8;
 const COLOR_HIGHLIGHT: u32 = 13;
 const COLOR_HIGHLIGHTTEXT: u32 = 14;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// nFilterIndex 0 is the custom filter, the type box's first entry
+    /// when there is one; lpstrFilter's pairs count from 1. A choice in
+    /// the box goes back to the same index.
+    #[test]
+    fn the_filter_index_counts_from_the_custom_filter() {
+        let custom = FileDlg {
+            custom_filter: true,
+            ..Default::default()
+        };
+        let plain = FileDlg::default();
+        for (d, index, entry) in [
+            (&custom, 0, 0),
+            (&custom, 2, 2),
+            (&plain, 1, 0),
+            (&plain, 3, 2),
+        ] {
+            assert_eq!(d.type_entry(index), entry);
+            assert_eq!(d.type_index(entry), index);
+        }
+    }
+}

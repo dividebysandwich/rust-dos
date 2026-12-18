@@ -283,19 +283,30 @@ pub(super) fn terminate_thread(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         }
         return Some(TRUE);
     }
-    thread::end(&mut cpu.bus.win32, p, t, args[1]);
+    thread::end_alone(cpu, p, t, args[1]);
     thread::wake(cpu);
     Some(TRUE)
 }
 
-/// TerminateProcess(handle, code): the process ends.
+/// TerminateProcess(handle, code): the process ends. A DOS program a
+/// Windows program started stops too, whether it waits to start or runs
+/// (`dosvm::terminate_running`).
 pub(super) fn terminate_process(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    if let Some(Kind::Process { id, exit_code: None }) = object::kind_of(cpu, args[0])
+        && (crate::win32::dosvm::terminate_waiting(cpu, id, args[1])
+            || crate::win32::dosvm::terminate_running(cpu, id, args[1]))
+    {
+        return Some(TRUE);
+    }
     let Some(p) = process_of(cpu, args[0]) else {
-        // A process that ended already ends again without fuss.
-        if exit_code_of(cpu, args[0], true).is_some() {
-            set_error(cpu, ERROR_ACCESS_DENIED);
-        } else {
-            set_error(cpu, ERROR_INVALID_HANDLE);
+        // A process that ended, a Win32 program or a DOS program, gives
+        // TRUE, with its exit code and the last error as they were, on
+        // Windows 98 SE (fixtures/probe-dos-child-suspended, `dosend.c`,
+        // cases AA to AH).
+        match exit_code_of(cpu, args[0], true) {
+            Some(Some(_)) => return Some(TRUE),
+            Some(None) => set_error(cpu, ERROR_ACCESS_DENIED),
+            None => set_error(cpu, ERROR_INVALID_HANDLE),
         }
         return Some(FALSE);
     };
@@ -308,6 +319,9 @@ pub(super) fn terminate_process(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 /// SuspendThread(handle): its count before. A thread that suspends
 /// itself stops here; one that ended gives -1 with ERROR_ACCESS_DENIED.
 pub(super) fn suspend_thread(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    if let Some(count) = dos_thread(cpu, args[0], 1) {
+        return Some(count);
+    }
     let Some(at) = thread_of(cpu, args[0]) else {
         return Some(0xFFFF_FFFF);
     };
@@ -335,6 +349,9 @@ pub(super) fn suspend_thread(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 /// suspended itself again before it resumes it for the next block
 /// (#2783).
 pub(super) fn resume_thread(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    if let Some(count) = dos_thread(cpu, args[0], -1) {
+        return Some(count);
+    }
     let Some(at) = thread_of(cpu, args[0]) else {
         return Some(0xFFFF_FFFF);
     };
@@ -352,6 +369,15 @@ pub(super) fn resume_thread(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         }
     }
     Some(before)
+}
+
+/// SuspendThread (`by` 1) or ResumeThread (-1) of the thread of a DOS
+/// program a Windows program started (`dosvm::suspend`).
+fn dos_thread(cpu: &mut Cpu, handle: u32, by: i32) -> Option<u32> {
+    let Some(Kind::Thread { id, exit_code: None }) = object::kind_of(cpu, handle) else {
+        return None;
+    };
+    crate::win32::dosvm::suspend(&mut cpu.bus.win32, id, by)
 }
 
 pub(super) fn get_thread_priority(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
@@ -431,16 +457,18 @@ pub(super) fn queue_user_apc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let Some(at) = thread::find(&cpu.bus.win32, id) else {
         return Some(FALSE);
     };
-    thread::queue_apc(&mut cpu.bus.win32, at, function, argument);
+    let now = cpu.bus.clock.now_micros();
+    thread::queue_apc(&mut cpu.bus.win32, at, function, argument, now);
     thread::schedule_waits(&mut cpu.bus);
     Some(TRUE)
 }
 
 /// GetThreadContext(handle, context): the thread's registers, as it was
-/// when it last stopped, or for the running thread, as it calls. Only the
-/// parts the context's flags name are written: programs built with
-/// Windows 98's headers keep their CONTEXT in 0CCh bytes, with their own
-/// data after it.
+/// when it last stopped, or for the running thread, as it calls; a Win16
+/// task's debug registers are those the tasks share now, if they do
+/// (`win16::task::share_debug_registers`). Only the parts the context's
+/// flags name are written: programs built with Windows 98's headers keep
+/// their CONTEXT in 0CCh bytes, with their own data after it.
 pub(super) fn get_thread_context(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let Some(which) = thread_of(cpu, args[0]) else {
         return Some(FALSE);
@@ -454,10 +482,25 @@ pub(super) fn get_thread_context(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         (Context::of(cpu), control::save_image(cpu), seh::debug_registers(cpu))
     } else {
         let thread = thread_at(cpu, which);
-        (thread.ctx, thread.fpu_image(), thread.dr)
+        let (ctx, fpu) = (thread.ctx, thread.fpu_image());
+        (ctx, fpu, stopped_debug_registers(cpu, which))
     };
     seh::write_context_parts(cpu, at, &ctx, &fpu, &dr, flags);
     Some(TRUE)
+}
+
+/// The debug registers of the thread `which`, which doesn't run: its
+/// own, or for a Win16 task that shares them those all tasks share
+/// (`win16::task::debug_registers`), which the running task may have
+/// changed since this one stopped.
+fn stopped_debug_registers(cpu: &mut Cpu, which: (usize, usize)) -> seh::DebugRegs {
+    let thread = thread_at(cpu, which);
+    let (tid, dr) = (thread.id, thread.dr);
+    if crate::win16::task::shares_debug_registers(&cpu.bus.win32, tid) {
+        crate::win16::task::debug_registers(cpu)
+    } else {
+        dr
+    }
 }
 
 /// SetThreadContext(handle, context): the parts of the thread's registers
@@ -470,10 +513,11 @@ pub(super) fn set_thread_context(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         set_error(cpu, ERROR_INVALID_PARAMETER);
         return Some(FALSE);
     }
+    let sets_dr = cpu.bus.guest_read_32(args[1]) & seh::CONTEXT_DEBUG_REGISTERS != 0;
+    let mut dr = stopped_debug_registers(cpu, which);
     let thread = thread_at(cpu, which);
     let mut ctx = thread.ctx;
     let mut fpu = thread.fpu_image();
-    let mut dr = thread.dr;
     let had_fpu = !thread.fpu.is_empty();
     seh::read_context(cpu, args[1], &mut ctx, &mut fpu, &mut dr);
     if cpu.bus.guest_faulted() {
@@ -481,9 +525,26 @@ pub(super) fn set_thread_context(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     }
     let thread = thread_at(cpu, which);
     thread.ctx = ctx;
-    thread.dr = seh::settable(&dr);
     if had_fpu || fpu != thread::INITIAL_FPU {
         thread.fpu = fpu.to_vec();
+    }
+    // A context without the debug registers leaves them as they are:
+    // the thread's own, and the shared ones, which may be the processor's
+    // now and would lose the bits SetThreadContext can't set.
+    if !sets_dr {
+        return Some(TRUE);
+    }
+    thread.dr = seh::settable(&dr);
+    // Shared ones are every task's, the running one's included.
+    let (tid, dr) = (thread.id, thread.dr);
+    let win32 = &mut cpu.bus.win32;
+    let shared = crate::win16::task::share_debug_registers(win32, tid, &dr);
+    let running = win32
+        .processes
+        .get(win32.running)
+        .and_then(|p| p.current_thread());
+    if shared && running.is_some_and(|r| crate::win16::is_task(win32, r.id)) {
+        seh::set_debug_registers(cpu, &dr);
     }
     Some(TRUE)
 }
@@ -509,7 +570,7 @@ pub(super) fn close_handle(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 /// options): another handle of the object, in the process `to` names.
 /// The pseudo-handles of the process and thread give real ones.
 pub(super) fn duplicate_handle(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let &[from, handle, to, new_at, _, _, options] = args else {
+    let &[from, handle, to, new_at, _, inherit, options] = args else {
         unreachable!()
     };
     let (Some(source), Some(target)) = (process_of(cpu, from), process_of(cpu, to)) else {
@@ -529,10 +590,17 @@ pub(super) fn duplicate_handle(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let win32 = &mut cpu.bus.win32;
     win32.objects.hold(id);
     let new = win32.processes[target].handles.add(id);
+    let pipe = super::pipe::is_pipe(&win32.objects, id);
+    if inherit == 0 && pipe {
+        win32.processes[target].handles.exclude_from_inheritance(new);
+    }
     if options & DUPLICATE_CLOSE_SOURCE != 0
         && let Some(id) = win32.processes[source].handles.remove(handle)
     {
         win32.objects.release(id);
+        if pipe {
+            set_error(cpu, 0);
+        }
     }
     if new_at != 0 {
         cpu.bus.guest_write_32(new_at, new);

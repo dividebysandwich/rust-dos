@@ -1,0 +1,48 @@
+opens: name=[C:\PRB\Report.DOC] dir=[c:\prb\sub] lst2.sel=2 focus.lst2=0
+focus in File name: item 2 (0,32)-(124,48) 1 1 00FFFF 00FFFF 1 1 1 1 1 1 1 1 1 1 1 1
+focus in folder list: item 2 (0,32)-(124,48) 2 2 00FFFF 00FFFF 2 2 2 2 2 2 2 2 2 2 2 2
+focus in File name again: item 2 (0,32)-(124,48) 1 1 00FFFF 00FFFF 1 1 1 1 1 1 1 1 1 1 1 1
+LBN_SELCHANGE first folder: name=[Report.DOC] dir=[c:\prb\sub] lst2.sel=0 focus.lst2=0
+LBN_DBLCLK first folder: name=[C:\PRB\Report.DOC] dir=[c:\] lst2.sel=0 focus.lst2=0
+CBN_SELCHANGE drive: name=[Report.DOC] dir=[c:\] lst2.sel=0 focus.lst2=0
+name alone, focus in folder list, another folder, before IDOK: name=[Report.DOC] dir=[c:\] lst2.sel=1 focus.lst2=1
+IDOK with focus in folder list, name alone: name=[Report.DOC] dir=[c:\my documents] lst2.sel=1 focus.lst2=1
+path, focus in folder list, another folder, before IDOK: name=[C:\PRB\Report.DOC] dir=[c:\my documents] lst2.sel=1 focus.lst2=1
+IDOK with focus in folder list, path: name=[C:\PRB\Report.DOC] dir=[c:\my documents] lst2.sel=1 focus.lst2=0
+dialog 1 returned 1 file=[C:\PRB\Report.DOC] title=[Report.DOC] offset=7 error=0
+dialog 2 opens: name=[C:\PRB\Report.DOC] dir=[c:\prb\sub] lst2.sel=2 focus.lst2=0
+dialog 2 returned 1 file=[C:\PRB\Report.DOC] title=[Report.DOC] offset=7 error=0
+dialog 3 opens: name=[C:\PRB\Report.DOC] dir=[c:\prb\sub] lst2.sel=2 focus.lst2=0
+name alone, focus in folder list, another folder, no LBN_SELCHANGE: name=[Report.DOC] dir=[c:\prb\sub] lst2.sel=0 focus.lst2=1
+after IDOK: name=[Report.DOC] dir=[c:\prb\sub] lst2.sel=0 focus.lst2=0
+dialog 3 returned 1 file=[C:\PRB\SUB\Report.DOC] title=[Report.DOC] offset=11 error=0
+dialog 4 opens: name=[C:\PRB\Report.DOC] dir=[c:\prb\sub] lst2.sel=2 focus.lst2=0
+name alone, focus in folder list, folder shown, LBN_SELCHANGE: name=[Report.DOC] dir=[c:\prb\sub] lst2.sel=2 focus.lst2=1
+after IDOK: name=[Report.DOC] dir=[c:\prb\sub] lst2.sel=2 focus.lst2=0
+dialog 4 returned 1 file=[C:\PRB\SUB\Report.DOC] title=[Report.DOC] offset=11 error=0
+the other drive: D:\
+C:'s current folder: C:\PRB\SUB
+dialog 5 opens: name=[D:\Report.DOC] dir=[d:\] lst2.sel=0 focus.lst2=0
+drive box item 1, CBN_SELCHANGE: name=[Report.DOC] dir=[c:\] lst2.sel=0 focus.lst2=0
+a step later: name=[Report.DOC] dir=[c:\] lst2.sel=0 focus.lst2=0
+dialog 5 returned 1 file=[C:\Report.DOC] title=[Report.DOC] offset=3 error=0
+dialog 6 opens: name=[sub\Report.DOC] dir=[d:\] lst2.sel=0 focus.lst2=0
+drive box item 1, CBN_SELCHANGE: name=[Report.DOC] dir=[c:\] lst2.sel=0 focus.lst2=0
+a step later: name=[Report.DOC] dir=[c:\] lst2.sel=0 focus.lst2=0
+dialog 6 returned 0 file=[sub\Report.DOC] title=[] offset=0 error=0
+dialog 7 opens: name=[D:\Report.DOC] dir=[d:\] lst2.sel=0 focus.lst2=0
+drive box item 1, CBN_SELCHANGE: name=[Report.DOC] dir=[c:\] lst2.sel=0 focus.lst2=0
+a step later: name=[Report.DOC] dir=[c:\] lst2.sel=0 focus.lst2=0
+LBN_SELCHANGE first folder: name=[Report.DOC] dir=[c:\] lst2.sel=0 focus.lst2=0
+dialog 7 returned 0 file=[D:\Report.DOC] title=[] offset=0 error=0
+dialog 8 opens: name=[C:\PRB\*.DOC] dir=[c:\prb\sub] lst2.sel=2 focus.lst2=0
+LBN_SELCHANGE first folder: name=[*.DOC] dir=[c:\prb\sub] lst2.sel=0 focus.lst2=0
+dialog 8 returned 0 file=[C:\PRB\*.DOC] title=[] offset=0 error=0
+dialog 9 opens: name=[D:\*.DOC] dir=[d:\] lst2.sel=0 focus.lst2=0
+drive box item 1, CBN_SELCHANGE: name=[*.DOC] dir=[c:\] lst2.sel=0 focus.lst2=0
+a step later: name=[*.DOC] dir=[c:\] lst2.sel=0 focus.lst2=0
+dialog 9 returned 0 file=[D:\*.DOC] title=[] offset=0 error=0
+dialog 10 opens: name=[*.DOC] dir=[c:\prb\sub] lst2.sel=2 focus.lst2=0
+LBN_SELCHANGE first folder: name=[*.DOC] dir=[c:\prb\sub] lst2.sel=0 focus.lst2=0
+dialog 10 returned 0 file=[*.DOC] title=[] offset=0 error=0
+done

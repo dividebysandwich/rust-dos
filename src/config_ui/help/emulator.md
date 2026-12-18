@@ -376,12 +376,74 @@ try: those games then run as on plain DOS.
 
 # Built-in Windows {#win32}
 
-Runs Windows 3.1, 95 and 98 programs without a Windows to install: with
-it **on**, type a Windows program's name at the DOS prompt, as for a DOS
-program, and it runs on rust-dos's own Windows. With it **off**, the
-program's DOS stub runs instead and says it needs Windows. It is
-experimental, and runs fewer programs than a Windows booted from a disk
-image. A change takes effect at the DOS prompt.
+Runs Windows 3.1, 95 and 98 programs without a Windows to install: type
+a Windows program's name at the DOS prompt, as for a DOS program, and it
+runs on rust-dos's own Windows. It is the recommended way to run Windows
+games; one that needs a real Windows driver runs on a Windows booted
+from a disk image instead.
+
+- **auto** (the default) starts it when a Windows program runs, with a
+  notice on the screen, and the machine is plain DOS again once that
+  program ends: before and after, `C:\WINDOWS` has none of its files.
+- **on** has it there from the start, with its files in `C:\WINDOWS`.
+- **off** never starts it: a Windows program's DOS stub runs instead and
+  says it needs Windows.
+
+A change takes effect at the DOS prompt.
+
+# Windows version {#win32-version}
+
+The version of Windows the built-in Windows says it is: **95** (the
+default), **98** or **98 SE**. Most games and setups were tested under
+**98 SE**. Under 95 a program that needs a function Windows 98 added
+doesn't start, and its message names this setting. Set it in the
+game's profile to keep it for that game. A change takes effect for the
+next Windows program that starts when none runs.
+
+# Windows language {#win32-locale}
+
+The language edition of Windows 98 the built-in Windows is, by its
+locale: **en-US English (United States)** is the default. A program
+made for another language's Windows, such as a Russian or a Japanese
+game, needs that language here to show its text: its letters are read
+in that language's code page, and the dates, numbers and sorting
+follow it. The keyboard still types the US layout's characters. Set it
+in the game's profile to keep it for that game. A change takes effect
+for the next Windows program that starts when none runs.
+
+# Windows desktop size {#win32-desktop}
+
+The size of the built-in Windows' desktop, as Display Properties sets
+it on Windows. **auto** is 800x600. A game whose window is bigger
+than the desktop shows only its top left part: pick a bigger size. A
+game that fills the screen only in a 640x480 window shows inside a
+black border at 800x600: pick **640x480**. Set it in the game's profile
+to keep it for that game. A change takes effect for the next Windows
+program that starts when none runs.
+
+# Windows color depth {#win32-depth}
+
+The depth of the built-in Windows' desktop. **auto** is the display
+card's own, True Color on most. A game that says it needs 256 colors,
+or warns that the display is set for more, as The Vampire's Coffin
+does, needs **8-bit**; one that says it needs a 16-bit screen needs
+**16-bit**, and one that needs True Color on a card whose desktop is
+16 bits needs **True Color**, 24 bits on an S3 ViRGE and 32 on the
+other cards. Set it in the game's profile to keep it for that game. A
+change takes effect for the next Windows program that starts at the
+DOS prompt.
+
+Display Properties, which some games open, sets this too: the depth
+picked there shows here and lasts for the run, until you change it
+here or a game's profile sets a depth of its own. Save to keep it,
+for the game that runs if one does.
+
+# Show what a setup installed {#win32-setup-list}
+
+After a Windows setup typed at the DOS prompt makes shortcuts, the
+settings window opens at them on the Games page, under *Installed in
+Windows*. With it **off**, nothing opens; the Games page lists them
+either way, and `WIN` at the prompt opens it.
 
 # Reported DOS version {#dos-version}
 
@@ -433,6 +495,17 @@ Slows floppy disks down to the speed of real floppy drives. **maximum**
 loads instantly. Slower speeds are for the feel of it, with the
 *Floppy disk noise*.
 
+# CD-ROM speed {#cd-speed}
+
+Slows CD-ROM drives down to a real drive's speed, from **1x** (150 KB a
+second) to **72x**. **max**, the default, reads at once.
+
+A game made for a slow drive can play its videos, sounds or opening too
+fast with **max**: give it the drive it was made for, such as **2x** for
+a game of 1993, in that game's settings. The drive also takes a real
+one's time to find what it reads, about a third of a second on the
+slowest.
+
 # Joystick {#joystick}
 
 What is plugged into the game port:
@@ -471,6 +544,33 @@ Switch while the game runs: keys in its menus, the joystick in play.
 
 While the gamepad is keys, the right stick moves the mouse, and **L2**
 and **R2** are its right and left buttons in place of Tab and Backspace.
+
+# Map the gamepad's buttons {#pad-buttons}
+
+What each of the pad's buttons, sticks and triggers presses in a game:
+its profile's `[gamepad]` lines. This opens on the game playing; **P** on
+the Games page opens on any game. With no game profile playing, it makes
+one first, as *+ New game* does.
+
+The face buttons go by where they are: **B** the bottom one, **A** the
+right, **X** the top and **Y** the left, whatever letters your pad has
+there. Below the inputs are the action wheel's items, which show around
+the picture while a button bound to the wheel is held.
+
+- **Enter**, then up to four keys on the keyboard, binds the row to them
+  (pressed together). **Enter** ends, **Esc** cancels.
+- **L** lists the rest: mouse moves and buttons, the joystick, the action
+  wheel and every key by name. **Enter** binds the row to one, **Right**
+  adds one. With the pad, **A** opens this list.
+- **W** types what the button does, **Del** clears the row and **R** takes
+  the mapping back to what the profile has.
+- Opened from the keyboard, pressing a button on the pad finds its row;
+  **F** turns that off, so the pad moves through the list.
+- **F2** saves it into the profile, keeping the file's other lines. The
+  game playing uses it at once.
+
+In the libretro core, RetroArch's Controls menu decides which of your
+pad's buttons is which RetroPad button; this maps those to the PC.
 
 # Keyboard layout {#keyboard-layout}
 
@@ -562,12 +662,25 @@ programs don't change. **off** runs them all as a real PC would. To
 leave out one fix, name it in `game_fixes_off` in the configuration
 file; CONFIGURATION.md lists them.
 
+# Known-good notice {#known-good-notice}
+
+A game can come with a metadata file that says someone validated that
+it runs well with the configuration it comes with. When this is **on**
+(the default), a notice says so for a moment as such a game starts,
+with the configuration's revision and author. If the configuration
+was changed since, a warning names the first setting that differs
+instead, and the Games page can restore them. Turn it **off** to start
+games without the notice or the warning.
+
 # Pause in settings window {#pause-in-settings}
 
-When **on** (the default), the program pauses while this settings
-window is open, except on the Mixer and Stats pages. Turn it **off** to
-let the program run on behind the window. In a LAN room it always runs
-on, whatever this says, as the other players' games would wait for it.
+**On every page** (the default) pauses the program while this
+settings window is open. **Not on Mixer and Stats** lets it run on
+those two pages, to be heard and measured; **off** lets it run on behind
+the window. On the Mixer and Stats pages, **Space** (a gamepad's
+Start, or the RetroPad's Y) runs a paused program, and pauses a running
+one. In a LAN room it always runs on,
+whatever this says, as the other players' games would wait for it.
 
 # Rewind {#rewind}
 
@@ -634,13 +747,23 @@ and **F7** find them again after a restart. When **off**, the history lasts
 only until Rust-DOS quits. A line that begins with a space is never kept.
 The `HISTORY` command lists the lines, and `HISTORY CLEAR` forgets them.
 
-# Check for new versions {#version-check}
+# Portable mode {#portable-mode}
+
+Choose **On** and restart Rust-DOS. A new setup keeps its settings and
+library in `portable-data` beside the program. This saves immediately.
+Existing files stay in place. **Off** restores normal startup, which
+still uses a `rust-dos.conf` beside the program if one exists. Passing
+`--portable` forces portable mode for that run. Use **Games > C** to see
+the current locations.
+
+# Check for updates {#version-check}
 
 When **on**, Rust-DOS asks rust-dos.com at startup whether a newer version
 is out. If there is one, a notification says so over the picture and a line
 under the box above the first DOS prompt names it. Only the version number
 is fetched; nothing about you or your games is sent. **Off** skips the
-check. The change takes effect at the next start.
+check. Press **F2** to save in the base configuration before starting a
+game profile. The change takes effect at the next start.
 
 # Auto-apply Almanac settings {#almanac-auto}
 
@@ -666,11 +789,16 @@ almanac.rust-dos.com collects players' reports on how games run in
 Rust-DOS and with which settings.
 
 *Fetch settings from Almanac* lists the games the almanac has for the
-program started last (a √ marks those whose version has this very
-file) and those named like it. Type another name and press **Enter** to
-search again. **Enter** on a game puts its settings in place: the ones a
-moderator blessed, or else the ones most reports chose. **F2** saves
-them, into the game's profile while one plays.
+program started last (a √ marks those whose version has this very file)
+and those named like it. Type another name and press **Enter** to search
+again. **Enter** on a game puts its settings in place: the ones a
+moderator blessed, or else the ones most reports chose. **F2** saves them,
+into the game's profile while one plays. Where players gave the game's
+program and installer, the game's profile gets them as its `[launch]` at
+once, unless it says how the game starts already: the next start installs
+the game if it isn't there, and starts it. **Enter** on another game puts
+that game's in place of a `[launch]` that the almanac gave, while the
+comment line in it that says so stays.
 
 *Report settings to Almanac* sends the settings as they are now, with
 how the game played: pick the rating with the arrow keys, fill in the

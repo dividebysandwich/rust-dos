@@ -1,9 +1,9 @@
 //! The `Host` trait: what the settings window asks of the emulator.
 
 use super::{BootView, SlotView};
-use crate::config::Settings;
+use crate::config::{SettingKey, Settings};
 use crate::disk::DriveInfo;
-use crate::games::{GameEntry, NewGame};
+use crate::games::{GameEntry, NewGame, ProfileLayer};
 use crate::mount::MountSpec;
 use std::path::{Path, PathBuf};
 
@@ -15,8 +15,10 @@ pub trait Host {
     fn mount(&mut self, spec: MountSpec, replace: bool) -> Result<PathBuf, String>;
     fn unmount(&mut self, drive: u8) -> Result<(), String>;
     fn drives(&self) -> Vec<DriveInfo>;
-    /// Save the settings and the drives to the configuration file.
-    fn save(&mut self, settings: &Settings) -> Result<(), String>;
+    /// Save the settings and the drives to the configuration file, or the
+    /// settings to the profile of the game playing, whose lines for
+    /// `inherit` go: the configuration's values hold for them again.
+    fn save(&mut self, settings: &Settings, inherit: &[SettingKey]) -> Result<(), String>;
     /// Center the VR headset's view where the head is now, as
     /// Ctrl+Shift+Home does. Returns what to tell the user.
     fn center_vr(&mut self) -> Result<String, String> {
@@ -77,6 +79,26 @@ pub trait Host {
     fn active_game(&self) -> Option<String> {
         None
     }
+    /// Where the settings of the game playing come from.
+    fn profile_layer(&self) -> Option<ProfileLayer> {
+        None
+    }
+    /// The known-good settings of the configuration in use, the game's
+    /// profile while one plays (known_good.rs): their revision, and how
+    /// the file compares with them. None without them.
+    fn known_good(&self) -> Option<(String, crate::known_good::Check)> {
+        None
+    }
+    /// Put the known-good settings back into that file. Returns
+    /// `current` with what that changed, and what to tell the user.
+    fn restore_known_good(&mut self, current: &Settings) -> Result<(Settings, String), String> {
+        let _ = current;
+        Err("There are no known-good settings here".to_string())
+    }
+    /// The files supplying the current settings, in precedence order.
+    fn config_sources(&self) -> Option<String> {
+        None
+    }
     /// Whether a DOS program is running instead of waiting at the prompt.
     /// `launch_game` and `launch_variant` still start it; the settings
     /// window asks first and calls `close_program` if the user agrees.
@@ -103,11 +125,18 @@ pub trait Host {
         let _ = (variant, tool);
         self.launch_game(id)
     }
-    /// The game `id`'s gamepad mapping, for the player: each input, and
-    /// what it does.
-    fn game_pad(&self, id: &str) -> Vec<(String, String)> {
+    /// The `[gamepad]` lines of the game `id`'s profile, as
+    /// `config::parse` reads them: each key in lower case, and its value.
+    fn game_pad(&self, id: &str) -> Result<Vec<(String, String)>, String> {
         let _ = id;
-        Vec::new()
+        Err("There are no game profiles here".to_string())
+    }
+    /// Make `lines` the `[gamepad]` lines of the game `id`'s profile
+    /// (`config::save_gamepad`), and the mapping the first pad plays with
+    /// if that game plays. Returns the profile's path.
+    fn save_game_pad(&mut self, id: &str, lines: &[(String, String)]) -> Result<PathBuf, String> {
+        let _ = (id, lines);
+        Err("There are no game profiles here".to_string())
     }
     /// Make a profile of `game` with `settings`. Returns its id.
     fn create_game(&mut self, game: &NewGame, settings: &Settings) -> Result<String, String> {
@@ -129,6 +158,48 @@ pub trait Host {
     fn import_game(&mut self, source: &Path) -> Result<(String, String), String> {
         let _ = source;
         Err("Games are imported from the host's files".to_string())
+    }
+    /// The programs Windows setups installed (win32::installed), as the
+    /// machine read them last.
+    fn installed_programs(&self) -> Vec<crate::win32::installed::InstalledGroup> {
+        Vec::new()
+    }
+    /// Start `item` at the prompt, as its shortcut starts it. Returns what
+    /// to tell the user.
+    fn start_installed(
+        &mut self,
+        item: &crate::win32::installed::InstalledItem,
+    ) -> Result<String, String> {
+        let _ = item;
+        Err("Programs can't be started from here".to_string())
+    }
+    /// Remember the install a setup just finished, which made the groups
+    /// `groups`: its drives, so the Games page lists it in later runs too,
+    /// whatever C: is then.
+    fn remember_install(&mut self, groups: &[String]) {
+        let _ = groups;
+    }
+
+    /// Read the programs Windows setups installed again, for
+    /// `installed_programs` (the Start Menu, the icons it names).
+    fn refresh_installed(&mut self) {}
+
+    /// Whether `add_installed_game` can make profiles (a configuration
+    /// file to put them beside).
+    fn can_add_games(&self) -> bool {
+        true
+    }
+
+    /// Make a game profile that starts `item` (its `[launch]`), with
+    /// `settings` and the drives as they are. Returns its id and what to
+    /// tell the user.
+    fn add_installed_game(
+        &mut self,
+        item: &crate::win32::installed::InstalledItem,
+        settings: &Settings,
+    ) -> Result<(String, String), String> {
+        let _ = (item, settings);
+        Err("Game profiles go beside the configuration file, and there is none".to_string())
     }
     /// The DOS directory the prompt is in, where a new game likely is.
     fn current_directory(&self) -> String {
@@ -181,6 +252,17 @@ pub trait Host {
         let _ = about;
         Ok(None)
     }
+    /// Give the profile of the game playing `launch`, the `[launch]` the
+    /// almanac has for the game, where the profile doesn't say how the
+    /// game starts (`make_config::with_launch`). What to tell the user,
+    /// or None while no game plays.
+    fn almanac_save_launch(
+        &mut self,
+        launch: &crate::launch::Launch,
+    ) -> Result<Option<String>, String> {
+        let _ = launch;
+        Ok(None)
+    }
     /// Tell RetroAchievements which version the game playing is: the zip
     /// or .dosz `archive` it came in, whose hash its profile keeps.
     /// Returns what to tell the user.
@@ -200,6 +282,14 @@ pub trait Host {
     }
     /// Whether save states can be kept (there is somewhere to keep them).
     fn states_available(&self) -> bool {
+        false
+    }
+    /// Whether a save or load from the States page takes long enough to
+    /// say "please wait" in a frame of its own first: its call waits for
+    /// the next `ConfigUi::poll_state_job` or `ConfigUi::poll` after a
+    /// frame drew the message. Only a frontend that calls `poll` every
+    /// frame says so.
+    fn states_take_time(&self) -> bool {
         false
     }
     /// The save state slots with a state in them, of the game playing or of

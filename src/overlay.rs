@@ -21,7 +21,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, Weak};
 use std::time::SystemTime;
 
-use crate::hostfs::{self, Backend, File, Handle, Meta, Mode, OpenOptions};
+use crate::hostfs::{self, Backend, File, Handle, Listed, Meta, Mode, OpenOptions};
 
 /// The upper folder's list of the names deleted below, one path a line.
 pub const DELETED: &str = ".rust-dos-deleted";
@@ -30,8 +30,9 @@ pub const DELETED: &str = ".rust-dos-deleted";
 pub trait Lower {
     /// "" is the root, which is a folder.
     fn metadata(&self, path: &str) -> io::Result<Meta>;
-    /// The names in a folder, and which are folders.
-    fn read_dir(&self, path: &str) -> io::Result<Vec<(OsString, bool)>>;
+    /// The names in a folder, which are folders, and the files' sizes
+    /// where the listing has them.
+    fn read_dir(&self, path: &str) -> io::Result<Vec<Listed>>;
     fn open(&self, path: &str) -> io::Result<Box<dyn Handle>>;
     /// A time that moves whenever the names in the folder `path` change
     /// (`hostfs::folder_time`); None for no folder, and where it can't be
@@ -39,6 +40,11 @@ pub trait Lower {
     /// time that stays the same.
     fn folder_time(&self, _path: &str) -> Option<SystemTime> {
         None
+    }
+    /// `folder_time` of `path`, whose metadata is `meta`, for a lower
+    /// that can tell it from that without asking again.
+    fn folder_time_of(&self, path: &str, _meta: &Meta) -> Option<SystemTime> {
+        self.folder_time(path)
     }
 }
 
@@ -70,8 +76,11 @@ impl Lower for Folder {
         hostfs::metadata(join(&self.0, path))
     }
 
-    fn read_dir(&self, path: &str) -> io::Result<Vec<(OsString, bool)>> {
-        Ok(hostfs::read_dir(join(&self.0, path))?.into_iter().map(|e| (e.name, e.is_dir)).collect())
+    fn read_dir(&self, path: &str) -> io::Result<Vec<Listed>> {
+        Ok(hostfs::read_dir(join(&self.0, path))?
+            .into_iter()
+            .map(|e| Listed { name: e.name, is_dir: e.is_dir, len: e.len })
+            .collect())
     }
 
     fn open(&self, path: &str) -> io::Result<Box<dyn Handle>> {
@@ -80,6 +89,10 @@ impl Lower for Folder {
 
     fn folder_time(&self, path: &str) -> Option<SystemTime> {
         hostfs::folder_time(join(&self.0, path))
+    }
+
+    fn folder_time_of(&self, path: &str, meta: &Meta) -> Option<SystemTime> {
+        hostfs::folder_time_of(&join(&self.0, path), meta)
     }
 }
 
@@ -262,10 +275,10 @@ impl Overlay {
         let dir = self.below(parent(path))?;
         let leaf = fold(path.rsplit('/').next().unwrap_or(path));
         let names = self.lower.read_dir(&dir).ok()?;
-        let (name, _) = names
+        let found = names
             .into_iter()
-            .find(|(name, _)| fold(&name.to_string_lossy()) == leaf)?;
-        Some(child(&dir, &name.to_string_lossy()))
+            .find(|listed| fold(&listed.name.to_string_lossy()) == leaf)?;
+        Some(child(&dir, &found.name.to_string_lossy()))
     }
 
     fn hide(&self, path: &str) -> io::Result<()> {
@@ -298,8 +311,8 @@ impl Overlay {
         if self.lower.metadata(path).is_ok_and(|m| m.is_dir) {
             let names = self.lower.read_dir(path).unwrap_or_default();
             let mut deleted = self.deleted.borrow_mut();
-            for (name, _) in names {
-                let below = child(path, &name.to_string_lossy());
+            for listed in names {
+                let below = child(path, &listed.name.to_string_lossy());
                 deleted.insert(fold(&below), below);
             }
         }
@@ -405,14 +418,23 @@ impl Overlay {
         }))
     }
 
-    /// The names in the folder `path`, from above and below; a name above
-    /// hides the one below in any case.
-    fn names(&self, path: &str) -> io::Result<Vec<(OsString, bool)>> {
-        if !self.is_dir(path) {
+    /// The names in the folder `path`, from above and below, with the
+    /// sizes their listings give; a name above hides the one below in
+    /// any case.
+    fn names(&self, path: &str) -> io::Result<Vec<Listed>> {
+        // Each side is asked once: what is above decides whether `path` is
+        // a folder, as `is_dir` does, and each side that is one is listed.
+        // A file above hides the folder below, which isn't asked about.
+        let above = self.upper_meta(path);
+        if above.is_some_and(|m| !m.is_dir) {
             return Err(not_found());
         }
-        let mut names: Vec<(OsString, bool)> = Vec::new();
-        if self.lower_meta(path).is_some_and(|m| m.is_dir) {
+        let below = self.lower_meta(path);
+        if !above.as_ref().or(below.as_ref()).is_some_and(|m| m.is_dir) {
+            return Err(not_found());
+        }
+        let mut names: Vec<Listed> = Vec::new();
+        if below.is_some_and(|m| m.is_dir) {
             let deleted = self.deleted.borrow();
             let shown = |name: &OsString| {
                 deleted.is_empty()
@@ -422,17 +444,20 @@ impl Overlay {
                 self.lower
                     .read_dir(path)?
                     .into_iter()
-                    .filter(|(name, _)| shown(name)),
+                    .filter(|listed| shown(&listed.name)),
             );
         }
-        if let Some(dir) = self.upper_path(path).filter(|p| hostfs::is_dir(p)) {
+        if let Some(dir) = self
+            .upper_path(path)
+            .filter(|_| above.is_some_and(|m| m.is_dir))
+        {
             for entry in hostfs::read_dir(dir)? {
                 if path.is_empty() && entry.name == DELETED {
                     continue;
                 }
                 let upper = entry.name.to_string_lossy().to_lowercase();
-                names.retain(|(name, _)| name.to_string_lossy().to_lowercase() != upper);
-                names.push((entry.name, entry.is_dir));
+                names.retain(|listed| listed.name.to_string_lossy().to_lowercase() != upper);
+                names.push(Listed { name: entry.name, is_dir: entry.is_dir, len: entry.len });
             }
         }
         Ok(names)
@@ -444,7 +469,7 @@ impl Overlay {
         if self.is_dir(from) {
             hostfs::create_dir_all(&target)?;
             self.unhide(to)?;
-            for (name, _) in self.names(from)? {
+            for Listed { name, .. } in self.names(from)? {
                 let name = name.to_string_lossy();
                 self.copy_tree(&child(from, &name), &child(to, &name))?;
             }
@@ -470,7 +495,7 @@ impl Overlay {
         let target = self.writable(path)?;
         if self.is_dir(path) {
             self.upper_dir(path)?;
-            for (name, _) in self.names(path)? {
+            for Listed { name, .. } in self.names(path)? {
                 self.copy_up_whole(&child(path, &name.to_string_lossy()))?;
             }
         } else if !hostfs::is_file(&target) {
@@ -502,7 +527,7 @@ impl Overlay {
     /// `path`, a file or a folder and what's in it, deleted.
     fn remove_tree(&self, path: &str) -> io::Result<()> {
         if self.is_dir(path) {
-            for (name, _) in self.names(path)? {
+            for Listed { name, .. } in self.names(path)? {
                 self.remove_tree(&child(path, &name.to_string_lossy()))?;
             }
             self.remove_dir_at(path)
@@ -582,7 +607,7 @@ impl Backend for Overlay {
         self.meta(&hostfs::layer_path(path))
     }
 
-    fn read_dir(&self, path: &Path) -> io::Result<Vec<(OsString, bool)>> {
+    fn read_dir(&self, path: &Path) -> io::Result<Vec<Listed>> {
         self.names(&hostfs::layer_path(path))
     }
 
@@ -598,11 +623,11 @@ impl Backend for Overlay {
         let path = hostfs::layer_path(path);
         let above = match self.upper_meta(&path) {
             Some(meta) if !meta.is_dir => return None,
-            Some(_) => Some(hostfs::folder_time(self.upper_path(&path)?)?),
+            Some(meta) => Some(hostfs::folder_time_of(&self.upper_path(&path)?, &meta)?),
             None => None,
         };
         let below = match self.lower_meta(&path) {
-            Some(meta) if meta.is_dir => Some(self.lower.folder_time(&path)?),
+            Some(meta) if meta.is_dir => Some(self.lower.folder_time_of(&path, &meta)?),
             _ => None,
         };
         above.max(below)
@@ -842,6 +867,70 @@ mod tests {
             hostfs::read_dir(path).unwrap().into_iter().map(|e| e.name.to_string_lossy().into_owned()).collect();
         names.sort();
         names
+    }
+
+    /// A layer's listing gives each file's size, above and below, where
+    /// the host's listing does (Windows): counting a drive's free space
+    /// then stats no file (#3400).
+    #[test]
+    fn listings_give_the_sizes_above_and_below() {
+        let dir = scratch("sizes");
+        let layer = layer(&dir);
+        let root = layer.root().to_path_buf();
+        hostfs::write(root.join("SAVES/SLOT2.SAV"), b"second").unwrap();
+        let mut sizes: Vec<(String, Option<u64>)> = hostfs::read_dir(root.join("SAVES"))
+            .unwrap()
+            .into_iter()
+            .map(|e| (e.name.to_string_lossy().into_owned(), e.len))
+            .collect();
+        sizes.sort();
+        let listed = |n| cfg!(windows).then_some(n);
+        assert_eq!(
+            sizes,
+            [("SLOT1.SAV".to_string(), listed(3)), ("SLOT2.SAV".to_string(), listed(6))]
+        );
+        let root_dir = hostfs::read_dir(&root).unwrap();
+        let saves = root_dir.iter().find(|e| e.name == "SAVES").unwrap();
+        assert_eq!(saves.len, None, "a folder has no size");
+    }
+
+    #[test]
+    fn a_folder_in_both_takes_one_stat_a_side_to_list_or_time() {
+        let dir = scratch("calls");
+        let layer = layer(&dir);
+        let root = layer.root().to_path_buf();
+        hostfs::write(root.join("SAVES/SLOT2.SAV"), b"second").unwrap();
+        let saves = root.join("SAVES");
+        let before = hostfs::host_calls();
+        assert_eq!(hostfs::read_dir(&saves).unwrap().len(), 2);
+        let listed = hostfs::host_calls();
+        assert_eq!((listed.0 - before.0, listed.1 - before.1), (2, 2));
+        let time = hostfs::folder_time(&saves).unwrap();
+        let timed = hostfs::host_calls();
+        assert_eq!((timed.0 - listed.0, timed.1 - listed.1), (2, 0));
+        let above = std::fs::metadata(dir.join("upper/SAVES"))
+            .unwrap()
+            .modified()
+            .unwrap();
+        let below = std::fs::metadata(dir.join("lower/SAVES"))
+            .unwrap()
+            .modified()
+            .unwrap();
+        assert_eq!(time, above.max(below));
+    }
+
+    /// A file above hides the folder below it: listing it fails after
+    /// one stat, above, and below isn't asked about.
+    #[test]
+    fn a_file_above_a_folder_lists_nothing_after_one_stat() {
+        let dir = scratch("file-above");
+        let layer = layer(&dir);
+        std::fs::write(dir.join("upper/SAVES"), b"file").unwrap();
+        let saves = layer.root().join("SAVES");
+        let before = hostfs::host_calls();
+        assert!(hostfs::read_dir(&saves).is_err());
+        let after = hostfs::host_calls();
+        assert_eq!((after.0 - before.0, after.1 - before.1), (1, 0));
     }
 
     #[test]

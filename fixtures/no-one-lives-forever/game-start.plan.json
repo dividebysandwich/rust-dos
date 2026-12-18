@@ -1,0 +1,106 @@
+{
+ "cycles": 200000,
+ "start_time": "2001-11-01 12:00:00",
+ "drives": {
+  "C": {
+   "arg": "game",
+   "how": "overlay"
+  },
+  "D": {
+   "arg": [
+    "disc1",
+    "disc2"
+   ],
+   "how": "read-only",
+   "options": "cdrom"
+  }
+ },
+ "setups": {
+  "toadforce": {
+   "window": "hidden",
+   "toadforce_gl": false,
+   "audio_peak": true,
+   "answers": {
+    "/api/status": [
+     "program",
+     "video.name",
+     "activity.frames_drawn"
+    ]
+   },
+   "renderer": [
+    "video.adapter",
+    "svga_toadforce"
+   ]
+  }
+ },
+ "click_settle_ms": 50,
+ "stops": [
+  {
+   "ms": 20000,
+   "shot": "launcher",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 175,
+     "y": 311
+    }
+   ]
+  },
+  {
+   "ms": 24000,
+   "shot": "t24"
+  },
+  {
+   "ms": 28000,
+   "shot": "t28"
+  },
+  {
+   "ms": 32000,
+   "shot": "t32",
+   "input": [
+    {
+     "type": "swap"
+    },
+    {
+     "type": "wait",
+     "ms": 2000
+    },
+    {
+     "type": "key",
+     "key": "enter"
+    }
+   ]
+  },
+  {
+   "ms": 40000,
+   "shot": "t40",
+   "input": [
+    {
+     "type": "key",
+     "key": "enter"
+    }
+   ]
+  },
+  {
+   "ms": 55000,
+   "shot": "t55"
+  },
+  {
+   "ms": 70000,
+   "shot": "t70"
+  },
+  {
+   "ms": 85000,
+   "shot": "t85"
+  },
+  {
+   "ms": 100000,
+   "shot": "t100"
+  },
+  {
+   "ms": 120000,
+   "shot": "t120"
+  }
+ ]
+}

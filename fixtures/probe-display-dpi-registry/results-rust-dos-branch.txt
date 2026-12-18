@@ -1,0 +1,50 @@
+HKCC Display\Settings: open
+HKCC Display\Settings: "fonts.fon" REG_SZ "vgasys.fon"
+HKCC Display\Settings: "fixedfon.fon" REG_SZ "vgafix.fon"
+HKCC Display\Settings: "oemfonts.fon" REG_SZ "vgaoem.fon"
+HKCC Display\Settings: "DPILogicalX" REG_SZ "96"
+HKCC Display\Settings: "DPILogicalY" REG_SZ "96"
+HKCC Display\Settings: "DPIPhysicalX" REG_SZ "96"
+HKCC Display\Settings: "DPIPhysicalY" REG_SZ "96"
+HKCC Display\Settings: "BitsPerPixel" REG_SZ "8"
+HKCC Display\Settings: "Resolution" REG_SZ "640,480"
+HKCC Display\Settings: end at 9 (259)
+HKLM Config\0001\Display\Settings: open
+HKLM Config\0001\Display\Settings: "fonts.fon" REG_SZ "vgasys.fon"
+HKLM Config\0001\Display\Settings: "fixedfon.fon" REG_SZ "vgafix.fon"
+HKLM Config\0001\Display\Settings: "oemfonts.fon" REG_SZ "vgaoem.fon"
+HKLM Config\0001\Display\Settings: "DPILogicalX" REG_SZ "96"
+HKLM Config\0001\Display\Settings: "DPILogicalY" REG_SZ "96"
+HKLM Config\0001\Display\Settings: "DPIPhysicalX" REG_SZ "96"
+HKLM Config\0001\Display\Settings: "DPIPhysicalY" REG_SZ "96"
+HKLM Config\0001\Display\Settings: "BitsPerPixel" REG_SZ "8"
+HKLM Config\0001\Display\Settings: "Resolution" REG_SZ "640,480"
+HKLM Config\0001\Display\Settings: end at 9 (259)
+HKCU WindowMetrics: open
+HKCU WindowMetrics: "Shell Icon BPP" REG_SZ "16"
+HKCU WindowMetrics: "IconSpacingFactor" REG_SZ "100"
+HKCU WindowMetrics: "BorderWidth" REG_SZ "-15"
+HKCU WindowMetrics: "ScrollWidth" REG_SZ "-240"
+HKCU WindowMetrics: "ScrollHeight" REG_SZ "-240"
+HKCU WindowMetrics: "CaptionWidth" REG_SZ "-270"
+HKCU WindowMetrics: "CaptionHeight" REG_SZ "-270"
+HKCU WindowMetrics: "SmCaptionWidth" REG_SZ "-195"
+HKCU WindowMetrics: "SmCaptionHeight" REG_SZ "-225"
+HKCU WindowMetrics: "MenuWidth" REG_SZ "-270"
+HKCU WindowMetrics: "MenuHeight" REG_SZ "-270"
+HKCU WindowMetrics: "CaptionFont" type 3, 50 bytes: 08 00 00 00 00 00 00 00 BC 02 00 00 00 00 00 00 00 00 4D 53 20 53 61 6E 73 20 53 65 72 69 66 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+HKCU WindowMetrics: "SmCaptionFont" type 3, 50 bytes: 04 00 00 00 00 00 00 00 90 01 00 00 00 00 00 00 00 00 4D 53 20 53 61 6E 73 20 53 65 72 69 66 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+HKCU WindowMetrics: "MenuFont" type 3, 50 bytes: 08 00 00 00 00 00 00 00 90 01 00 00 00 00 00 00 00 00 4D 53 20 53 61 6E 73 20 53 65 72 69 66 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+HKCU WindowMetrics: "StatusFont" type 3, 50 bytes: 08 00 00 00 00 00 00 00 90 01 00 00 00 00 00 00 00 00 4D 53 20 53 61 6E 73 20 53 65 72 69 66 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+HKCU WindowMetrics: "MessageFont" type 3, 50 bytes: 08 00 00 00 00 00 00 00 90 01 00 00 00 00 00 00 00 00 4D 53 20 53 61 6E 73 20 53 65 72 69 66 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+HKCU WindowMetrics: "IconFont" type 3, 50 bytes: 06 00 00 00 00 00 00 00 90 01 00 00 00 00 00 00 00 00 4D 53 20 53 61 6E 73 20 53 65 72 69 66 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+HKCU WindowMetrics: "IconSpacing" REG_SZ "-1125"
+HKCU WindowMetrics: "IconVerticalSpacing" REG_SZ "-1125"
+HKCU WindowMetrics: end at 19 (259)
+HKCC DPILogicalX: 0, REG_SZ, size 3, "96"
+HKCC DPILogicalY: 0, REG_SZ, size 3, "96"
+HKCU ScrollWidth: 0, REG_SZ, size 5, "-240"
+HKCU ScrollHeight: 0, REG_SZ, size 5, "-240"
+GetDeviceCaps LOGPIXELSX 96 LOGPIXELSY 96
+GetSystemMetrics SM_CXVSCROLL 16 SM_CYHSCROLL 16
+done

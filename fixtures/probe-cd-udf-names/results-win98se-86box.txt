@@ -1,0 +1,12 @@
+
+ Volume in drive D is RR 3    ead
+ Volume Serial Number is F7FC-266E
+ Directory of D:\Install\Data
+
+B&WD     BMP       308,280  11-10-99  6:58a B&WD.BMP
+B&WR     BMP       308,280  11-10-99  6:58a B&WR.BMP
+B&WU     BMP       308,280  11-10-99  6:58a B&WU.BMP
+         3 file(s)        924,840 bytes
+         0 dir(s)               0 bytes free
+long name opens 
+done 

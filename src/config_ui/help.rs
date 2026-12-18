@@ -254,11 +254,19 @@ pub struct HelpView {
     /// The lines the text took and how many showed, in the last frame.
     pub lines: usize,
     pub visible: usize,
+    /// The window's own keys after the topic: on a page's help, where
+    /// they change the page (`window-keys`).
+    pub window_keys: bool,
 }
 
 impl HelpView {
     pub fn new(topic: Topic) -> Self {
-        Self { topic, text: None, scroll: 0, lines: 0, visible: 0 }
+        Self { topic, text: None, scroll: 0, lines: 0, visible: 0, window_keys: false }
+    }
+
+    /// The help on a page's `topic`, with the window's keys after it.
+    pub fn on_page(topic: Topic) -> Self {
+        Self { window_keys: true, ..Self::new(topic) }
     }
 
     /// Help made of `body`, under `title`, rather than a topic's.
@@ -270,8 +278,15 @@ impl HelpView {
         self.text.as_ref().map_or(self.topic.title, |(t, _)| t)
     }
 
-    pub fn body(&self) -> &str {
-        self.text.as_ref().map_or(self.topic.body, |(_, b)| b)
+    pub fn body(&self) -> std::borrow::Cow<'_, str> {
+        match (&self.text, topic("window-keys")) {
+            (Some((_, body)), _) => body.as_str().into(),
+            (None, Some(keys)) if self.window_keys => {
+                let (body, title) = (self.topic.body.trim_end(), keys.title);
+                format!("{body}\n\n## {title}\n\n{}", keys.body.trim_start()).into()
+            }
+            (None, _) => self.topic.body.into(),
+        }
     }
 
     /// The furthest it scrolls.
@@ -315,6 +330,7 @@ impl Item {
             Vfx1Steer => "vfx1-steer",
             Vfx1StereoBios => "vfx1-stereo-bios",
             Filter => "filter",
+            Upscaler => "upscaler",
             Shader => "shader",
             CrtCurvature => "crt-curvature",
             CrtGlow => "crt-glow",
@@ -356,6 +372,11 @@ impl Item {
             DosHigh => "dos-high",
             Dpmi => "dpmi",
             Win32 => "win32",
+            Win32Version => "win32-version",
+            Win32Locale => "win32-locale",
+            Win32Desktop => "win32-desktop",
+            Win32Depth => "win32-depth",
+            Win32SetupList => "win32-setup-list",
             DosVersion => "dos-version",
             AnsiSys => "ansi-sys",
             IdeHardDisks => "ide-hard-disks",
@@ -373,9 +394,11 @@ impl Item {
             ShellSuggestions => "shell-suggestions",
             ShellColors => "shell-colors",
             SaveShellHistory => "save-shell-history",
+            PortableMode => "portable-mode",
             VersionCheck => "version-check",
             AlmanacAuto => "almanac-auto",
             GameFixes => "game-fixes",
+            KnownGoodNotice => "known-good-notice",
             AlmanacFetch | AlmanacReport => "almanac",
             Rewind => "rewind",
             RewindMemory => "rewind-memory",
@@ -397,6 +420,7 @@ impl Item {
             MidiPort => "midi-port",
             HardDiskSpeed => "hard-disk-speed",
             FloppyDiskSpeed => "floppy-disk-speed",
+            CdSpeed => "cd-speed",
             HardDiskNoise => "hard-disk-noise",
             FloppyDiskNoise => "floppy-disk-noise",
             Volume(Channel::Master) => "master-volume",
@@ -408,6 +432,7 @@ impl Item {
             Deadzone => "deadzone",
             PadMode => "pad-mode",
             PadMouse => "pad-mouse",
+            PadButtons => "pad-buttons",
             SpeakerFilter => "speaker-filter",
             SbFilter => "sb-filter",
             SbCoupling => "sb-coupling",
@@ -447,6 +472,7 @@ impl Item {
             PrinterDpi => "printer-dpi",
             PrinterMultipage => "printer-multipage",
             PrinterTimeout => "printer-timeout",
+            MoreSettings => "more-settings",
         }
     }
 }
@@ -572,5 +598,17 @@ mod tests {
         let lines = layout("- abcdefghijklmnop qrs", 10);
         let texts: Vec<String> = lines.iter().map(text).collect();
         assert_eq!(texts, ["\u{2022} abcdefgh", "  ijklmnop", "  qrs"]);
+    }
+
+    /// The window's keys after a page's help stand apart from the page's
+    /// text, as a heading in a topic of its own does: a blank line above
+    /// their heading, which the text it ends doesn't run into.
+    #[test]
+    fn the_window_s_keys_follow_a_page_s_help_after_a_blank_line() {
+        let view = HelpView::on_page(topic("drives").unwrap());
+        let texts: Vec<String> = layout(&view.body(), 70).iter().map(text).collect();
+        let title = topic("window-keys").unwrap().title;
+        let at = texts.iter().position(|t| t == title).unwrap();
+        assert!(at > 0 && texts[at - 1].is_empty(), "{texts:?}");
     }
 }

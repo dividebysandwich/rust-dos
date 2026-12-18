@@ -45,6 +45,16 @@ impl Meta {
     }
 }
 
+/// A name in a backend's folder (`Backend::read_dir`): whether it is a
+/// folder, and a file's size where the listing gave it without another
+/// call, as `DirEntry::len` has it.
+#[derive(Clone, Debug)]
+pub struct Listed {
+    pub name: OsString,
+    pub is_dir: bool,
+    pub len: Option<u64>,
+}
+
 /// An entry of a folder.
 #[derive(Clone, Debug)]
 pub struct DirEntry {
@@ -55,9 +65,11 @@ pub struct DirEntry {
     pub is_dir: bool,
     /// Its size, where it is a file (not a link) and the listing gave the
     /// size without another call: on Windows, which lists names with
-    /// their sizes. None elsewhere, where `metadata` tells it. NTFS may
-    /// leave out what a handle still open wrote, so for a file open for
-    /// writing `metadata` is the one to ask.
+    /// their sizes, and in an archive, whose entries have them, under an
+    /// overlay too (`Backend::read_dir`). None elsewhere, where
+    /// `metadata` tells it. NTFS may leave out what a handle still open
+    /// wrote, so for a file open for writing `metadata` is the one to
+    /// ask.
     pub len: Option<u64>,
 }
 
@@ -103,8 +115,9 @@ pub trait Handle: Read + Write + Seek + Send + Sync {
 pub trait Backend {
     fn open(&self, path: &Path, mode: Mode) -> io::Result<Box<dyn Handle>>;
     fn metadata(&self, path: &Path) -> io::Result<Meta>;
-    /// The names in a folder, and which are folders.
-    fn read_dir(&self, path: &Path) -> io::Result<Vec<(OsString, bool)>>;
+    /// The names in a folder, which are folders, and the files' sizes
+    /// where the listing has them.
+    fn read_dir(&self, path: &Path) -> io::Result<Vec<Listed>>;
     fn create_dir(&self, path: &Path) -> io::Result<()>;
     fn remove_file(&self, path: &Path) -> io::Result<()>;
     fn remove_dir(&self, path: &Path) -> io::Result<()>;
@@ -309,7 +322,7 @@ impl File {
         #[cfg(unix)]
         {
             use std::os::unix::fs::MetadataExt;
-            fs::metadata(path)
+            host_metadata(path)
                 .is_ok_and(|there| there.dev() == mine.dev() && there.ino() == mine.ino())
         }
         #[cfg(not(unix))]
@@ -489,11 +502,38 @@ fn std_meta(m: fs::Metadata) -> Meta {
     Meta { is_dir: m.is_dir(), len: m.len(), modified: m.modified().ok(), readonly: m.permissions().readonly() }
 }
 
+thread_local! {
+    /// The host's own calls on this thread, as the backends are its own:
+    /// the paths asked about (`metadata`, `folder_time`, `set_readonly`,
+    /// `File::is_at`) and the folders listed (`read_dir`), where no
+    /// backend answers. An open file's own stat (`File::len`) isn't one.
+    static HOST_CALLS: std::cell::Cell<(u64, u64)> = const { std::cell::Cell::new((0, 0)) };
+}
+
+/// The host's calls on this thread so far (`HOST_CALLS`): (stats,
+/// listings).
+pub fn host_calls() -> (u64, u64) {
+    HOST_CALLS.with(|calls| calls.get())
+}
+
+/// `stats` and `listings` more of the host's calls (`HOST_CALLS`).
+fn count_host_calls(stats: u64, listings: u64) {
+    HOST_CALLS.with(|calls| {
+        let (s, l) = calls.get();
+        calls.set((s + stats, l + listings));
+    });
+}
+
+fn host_metadata(path: &Path) -> io::Result<fs::Metadata> {
+    count_host_calls(1, 0);
+    fs::metadata(path)
+}
+
 pub fn metadata(path: impl AsRef<Path>) -> io::Result<Meta> {
     let path = path.as_ref();
     match backend(path) {
         Some(backend) => backend.metadata(path),
-        None => fs::metadata(path).map(std_meta),
+        None => host_metadata(path).map(std_meta),
     }
 }
 
@@ -507,11 +547,21 @@ pub fn folder_time(path: impl AsRef<Path>) -> Option<SystemTime> {
     match backend(path) {
         Some(backend) => backend.folder_time(path),
         None if has_scheme(path) => None,
-        None => fs::metadata(path)
+        None => host_metadata(path)
             .ok()
             .filter(|m| m.is_dir())
             .and_then(|m| m.modified().ok()),
     }
+}
+
+/// What `folder_time` gives for `path`, whose metadata is `meta`: for a
+/// host folder, the modification time that `meta` has already, without
+/// asking the host again.
+pub fn folder_time_of(path: &Path, meta: &Meta) -> Option<SystemTime> {
+    if has_scheme(path) {
+        return folder_time(path);
+    }
+    meta.modified.filter(|_| meta.is_dir)
 }
 
 /// The entries of a folder, in no order.
@@ -521,34 +571,37 @@ pub fn read_dir(path: impl AsRef<Path>) -> io::Result<Vec<DirEntry>> {
         Some(backend) => Ok(backend
             .read_dir(path)?
             .into_iter()
-            .filter(|(name, _)| name != "." && name != "..")
-            .map(|(name, is_dir)| DirEntry {
-                path: path.join(&name),
-                name,
-                is_dir,
-                len: None,
+            .filter(|listed| listed.name != "." && listed.name != "..")
+            .map(|listed| DirEntry {
+                path: path.join(&listed.name),
+                name: listed.name,
+                is_dir: listed.is_dir,
+                len: listed.len.filter(|_| !listed.is_dir),
             })
             .collect()),
-        None => Ok(fs::read_dir(path)?
-            .filter_map(Result::ok)
-            .map(|e| {
-                let kind = e.file_type().ok();
-                let is_dir = kind.is_some_and(|t| t.is_dir());
-                // Windows' listing has each file's size: the entry's
-                // metadata costs no call there, and a stat elsewhere.
-                let len = if cfg!(windows) && kind.is_some_and(|t| t.is_file()) {
-                    e.metadata().ok().map(|m| m.len())
-                } else {
-                    None
-                };
-                DirEntry {
-                    name: e.file_name(),
-                    path: e.path(),
-                    is_dir,
-                    len,
-                }
-            })
-            .collect()),
+        None => {
+            count_host_calls(0, 1);
+            Ok(fs::read_dir(path)?
+                .filter_map(Result::ok)
+                .map(|e| {
+                    let kind = e.file_type().ok();
+                    let is_dir = kind.is_some_and(|t| t.is_dir());
+                    // Windows' listing has each file's size: the entry's
+                    // metadata costs no call there, and a stat elsewhere.
+                    let len = if cfg!(windows) && kind.is_some_and(|t| t.is_file()) {
+                        e.metadata().ok().map(|m| m.len())
+                    } else {
+                        None
+                    };
+                    DirEntry {
+                        name: e.file_name(),
+                        path: e.path(),
+                        is_dir,
+                        len,
+                    }
+                })
+                .collect())
+        }
     }
 }
 
@@ -744,7 +797,7 @@ pub fn set_readonly(path: impl AsRef<Path>, readonly: bool) -> io::Result<()> {
     if let Some(backend) = backend(path) {
         return backend.set_readonly(path, readonly);
     }
-    let mut permissions = fs::metadata(path)?.permissions();
+    let mut permissions = host_metadata(path)?.permissions();
     #[allow(clippy::permissions_set_readonly_false)]
     permissions.set_readonly(readonly);
     fs::set_permissions(path, permissions)
@@ -820,10 +873,10 @@ pub mod tests {
             let m = fs::metadata(self.host(path))?;
             Ok(Meta { is_dir: m.is_dir(), len: m.len(), modified: None, readonly: false })
         }
-        fn read_dir(&self, path: &Path) -> io::Result<Vec<(OsString, bool)>> {
+        fn read_dir(&self, path: &Path) -> io::Result<Vec<Listed>> {
             Ok(fs::read_dir(self.host(path))?
                 .filter_map(Result::ok)
-                .map(|e| (e.file_name(), e.path().is_dir()))
+                .map(|e| Listed { name: e.file_name(), is_dir: e.path().is_dir(), len: None })
                 .collect())
         }
         fn create_dir(&self, path: &Path) -> io::Result<()> {

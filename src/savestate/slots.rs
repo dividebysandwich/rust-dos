@@ -121,7 +121,10 @@ pub fn machine_text(settings: &Settings) -> String {
         Settings { cpu: Some(settings.cpu_model()), ..with_machine(&Settings::default(), settings) };
     let mut baseline = Settings::default();
     baseline.network.ne2000 = !hardware.network.ne2000;
-    baseline.win32 = !hardware.win32;
+    baseline.win32 = match hardware.win32 {
+        crate::config::Win32Mode::Off => crate::config::Win32Mode::On,
+        _ => crate::config::Win32Mode::Off,
+    };
     if hardware.machine.is_toadforce() {
         baseline.toadforce_identity = match hardware.toadforce_identity {
             ToadForceIdentity::Own => ToadForceIdentity::GeForce4Mx,
@@ -600,16 +603,20 @@ machine=svga_s3
 
     #[test]
     fn the_built_in_windows_comes_back() {
-        let on = Settings { win32: true, ..Default::default() };
-        let off = Settings::default();
-        // Recorded either way, so a state brings it into a machine with
-        // the other.
+        use crate::config::Win32Mode;
+        let on = Settings { win32: Win32Mode::On, ..Default::default() };
+        let off = Settings { win32: Win32Mode::Off, ..Default::default() };
+        let auto = Settings::default();
+        // Recorded every way, so a state brings it into a machine with
+        // another.
         assert!(machine_text(&on).contains("win32=true"), "{}", machine_text(&on));
         assert!(machine_text(&off).contains("win32=false"), "{}", machine_text(&off));
-        assert!(machine_settings(&machine_text(&on), &off).win32);
-        assert!(!machine_settings(&machine_text(&off), &on).win32);
+        assert!(machine_text(&auto).contains("win32=auto"), "{}", machine_text(&auto));
+        assert_eq!(machine_settings(&machine_text(&on), &off).win32, Win32Mode::On);
+        assert_eq!(machine_settings(&machine_text(&off), &on).win32, Win32Mode::Off);
+        assert_eq!(machine_settings(&machine_text(&auto), &off).win32, Win32Mode::Auto);
         let header = Header { machine: machine_text(&on), memsize: 16, ..Default::default() };
-        assert!(loaded_settings(&header, &off).win32);
+        assert_eq!(loaded_settings(&header, &off).win32, Win32Mode::On);
         // A strict load names it.
         let differences = machine_differences(&machine_text(&on), &off);
         assert_eq!(differences, ["emulator.win32: the state has true, this machine has false"]);
@@ -620,8 +627,8 @@ machine=svga_s3
             .filter(|l| !l.starts_with("win32="))
             .map(|l| format!("{l}\n"))
             .collect();
-        assert!(machine_settings(&old, &on).win32);
-        assert!(!machine_settings(&old, &off).win32);
+        assert_eq!(machine_settings(&old, &on).win32, Win32Mode::On);
+        assert_eq!(machine_settings(&old, &off).win32, Win32Mode::Off);
         assert_eq!(machine_differences(&old, &on), Vec::<String>::new());
         assert_eq!(machine_differences(&old, &off), Vec::<String>::new());
     }

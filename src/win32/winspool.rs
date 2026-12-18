@@ -273,23 +273,27 @@ const PRINTER_HANDLE: u32 = 0x5052_0001;
 const ERROR_INVALID_HANDLE: u32 = 6;
 const ERROR_INVALID_PRINTER_NAME: u32 = 1801;
 
+/// Whether the string at `name` is the built-in Windows' printer's name
+/// (case ignored), while there is a printer.
+fn names_printer(cpu: &mut Cpu, name: u32) -> bool {
+    name != 0 && cpu.bus.windows_printer() && {
+        let bytes = cpu.bus.guest_read_asciiz(name, 0x1_0000);
+        crate::dosstr::from_bytes(&bytes).eq_ignore_ascii_case(super::gdi32::print::DEVICE)
+    }
+}
+
 /// OpenPrinterA(name, handle, defaults): the printer's handle in
 /// `handle`, when the built-in Windows has a printer and `name` is its
 /// name (case ignored); else 0 there, and FALSE with
 /// ERROR_INVALID_PRINTER_NAME.
 fn open_printer_a(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    use super::gdi32::print::DEVICE;
     let &[name, handle, _defaults] = args else {
         unreachable!()
     };
     if handle == 0 || !cpu.bus.guest_probe(handle, 4, true) {
         return fail(cpu, ERROR_NOACCESS);
     }
-    let found = name != 0 && cpu.bus.windows_printer() && {
-        let bytes = cpu.bus.guest_read_asciiz(name, 0x1_0000);
-        crate::dosstr::from_bytes(&bytes).eq_ignore_ascii_case(DEVICE)
-    };
-    if !found {
+    if !names_printer(cpu, name) {
         cpu.bus.guest_write_32(handle, 0);
         return fail(cpu, ERROR_INVALID_PRINTER_NAME);
     }
@@ -319,14 +323,20 @@ const FAILED: u32 = u32::MAX;
 /// size of the printer's DEVMODEA for mode 0; else IDOK, with the DEVMODEA
 /// in `output` for DM_OUT_BUFFER, its orientation the one of `input` for
 /// DM_IN_BUFFER. The printer has no settings dialog, so DM_IN_PROMPT shows
-/// none and gives IDOK. A handle that isn't the printer's gives -1, with
-/// ERROR_INVALID_HANDLE.
+/// none and gives IDOK. Windows 98 SE accepts a null handle with the
+/// printer's name. If that lookup fails it leaves last error alone. An
+/// invalid non-null handle gives -1 with ERROR_INVALID_HANDLE
+/// (tests/win32/data/win98-printer-name.c).
 fn document_properties_a(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     use super::gdi32::print;
-    let &[_window, printer, _device, output, input, mode] = args else {
+    let &[_window, printer, device, output, input, mode] = args else {
         unreachable!()
     };
-    if printer != PRINTER_HANDLE || !cpu.bus.windows_printer() {
+    if printer == 0 {
+        if !names_printer(cpu, device) {
+            return Some(FAILED);
+        }
+    } else if printer != PRINTER_HANDLE || !cpu.bus.windows_printer() {
         super::set_last_error(cpu, ERROR_INVALID_HANDLE);
         return Some(FAILED);
     }
@@ -348,4 +358,46 @@ fn document_properties_a(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 fn fail(cpu: &mut Cpu, code: u32) -> Option<u32> {
     super::set_last_error(cpu, code);
     Some(0)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::printer::PrinterOutput;
+    use crate::win32::gdi32::print::{DEVICE, devmode};
+    use crate::win32::{Process, last_error, set_last_error};
+
+    #[test]
+    fn document_properties_finds_a_printer_by_name_without_a_handle() {
+        let mut cpu = Cpu::new(crate::test_dir::path("document-properties-printer-name"));
+        cpu.bus.win32.processes.push(Process {
+            tib: 0x81000,
+            ..Default::default()
+        });
+        cpu.bus.printer_settings.output = PrinterOutput::Pdf;
+        let name = 0x7000;
+        let output = 0x8000;
+        cpu.bus
+            .guest_write_bytes(name, format!("{DEVICE}\0").as_bytes());
+        set_last_error(&mut cpu, 4242);
+        let size = document_properties_a(&mut cpu, &[0, 0, name, 0, 0, 0]).unwrap();
+        assert_eq!(size, devmode(&cpu, false).len() as u32);
+        assert_eq!(last_error(&mut cpu), 4242);
+        assert_eq!(
+            document_properties_a(&mut cpu, &[0, 0, name, output, 0, DM_OUT_BUFFER]),
+            Some(IDOK)
+        );
+        assert_eq!(last_error(&mut cpu), 4242);
+
+        assert_eq!(
+            document_properties_a(&mut cpu, &[0, 0, 0, 0, 0, 0]),
+            Some(FAILED)
+        );
+        assert_eq!(last_error(&mut cpu), 4242);
+        assert_eq!(
+            document_properties_a(&mut cpu, &[0, 0x1234, name, 0, 0, 0]),
+            Some(FAILED)
+        );
+        assert_eq!(last_error(&mut cpu), ERROR_INVALID_HANDLE);
+    }
 }

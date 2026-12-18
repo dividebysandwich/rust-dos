@@ -1,0 +1,63 @@
+{
+ "cycles": 50000,
+ "start_time": "1995-06-01 12:00:00",
+ "drives": {
+  "C": {
+   "arg": "c",
+   "how": "overlay"
+  },
+  "D": {
+   "arg": "disc",
+   "how": "read-only",
+   "options": "cdrom"
+  }
+ },
+ "setups": {
+  "win": {
+   "window": "none",
+   "toadforce_gl": false,
+   "renderer": [
+    "video.adapter",
+    "svga"
+   ],
+   "answers": {
+    "/api/status": [
+     "program",
+     "shell_idle",
+     "process_depth"
+    ]
+   }
+  }
+ },
+ "stops": [
+  {
+   "ms": 4000,
+   "input": [
+    {
+     "type": "type",
+     "text": "D:\\CHIP.EXE\n"
+    }
+   ]
+  },
+  {
+   "ms": 10000,
+   "shot": "s010000"
+  },
+  {
+   "ms": 15000,
+   "shot": "s015000"
+  },
+  {
+   "ms": 20000,
+   "shot": "s020000"
+  },
+  {
+   "ms": 25000,
+   "shot": "s025000"
+  },
+  {
+   "ms": 30000,
+   "shot": "s030000"
+  }
+ ]
+}

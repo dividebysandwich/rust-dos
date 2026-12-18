@@ -178,6 +178,17 @@ impl Pic {
         (chip.irr | chip.isr) & (1 << bit) != 0
     }
 
+    /// Whether a request on `irq` would be delivered now: its line isn't
+    /// masked, and no line of the same or a higher priority is in service,
+    /// on its chip and, for a slave line, at the cascade.
+    pub fn would_take(&self, irq: u8) -> bool {
+        if irq < 8 {
+            return self.master.highest(1 << irq) == Some(irq);
+        }
+        self.master.highest(1 << CASCADE) == Some(CASCADE)
+            && self.slave.highest(1 << (irq - 8)) == Some(irq - 8)
+    }
+
     /// Withdraw a request for `irq` that hasn't been delivered.
     pub fn lower(&mut self, irq: u8) {
         if irq < 8 {
@@ -245,3 +256,32 @@ impl Pic {
 
 crate::state_fields!(Pic8259 { irr, imr, isr, base, init_step, icw4_needed, single, aeoi, read_isr });
 crate::state_fields!(Pic { master, slave });
+
+#[cfg(test)]
+mod tests {
+    use super::Pic;
+
+    /// IRQ 12 gets through only with its slave line and the cascade
+    /// unmasked and nothing of the same or a higher priority in service:
+    /// a request held back by any of these would not reach the CPU.
+    #[test]
+    fn would_take_follows_masks_and_service() {
+        let mut pic = Pic::new();
+        assert!(!pic.would_take(12), "the slave's lines start masked");
+        pic.slave.imr &= !(1 << 4);
+        assert!(pic.would_take(12));
+        pic.master.imr |= 1 << 2;
+        assert!(!pic.would_take(12), "the cascade masked");
+        pic.master.imr &= !(1 << 2);
+        pic.master.isr = 1 << 1;
+        assert!(!pic.would_take(12), "IRQ 1 in service on the master");
+        pic.master.isr = 0;
+        pic.slave.isr = 1 << 3;
+        assert!(!pic.would_take(12), "IRQ 11 in service on the slave");
+        pic.slave.isr = 1 << 5;
+        assert!(pic.would_take(12), "IRQ 13 is lower");
+        assert!(pic.would_take(0));
+        pic.master.imr |= 1;
+        assert!(!pic.would_take(0));
+    }
+}

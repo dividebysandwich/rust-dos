@@ -239,3 +239,43 @@ fn many_entry_points_split_into_bundles() {
         }
     }
 }
+
+/// A module whose one segment is a data segment with `data` and `flags`.
+fn one_segment(data: Vec<u8>, flags: u16) -> (Vec<u8>, Segment) {
+    let mut b = Builder::new("one", MULTIPLEDATA);
+    let seg = b.segment(SegmentSpec {
+        data,
+        flags: SEG_DATA | flags,
+        alloc: 0x100,
+        relocations: Vec::new(),
+    });
+    b.auto_data(seg, 0, 0x80);
+    b.initial_stack(seg, 0);
+    let file = b.build();
+    let segment = Module::parse(&file).unwrap().segments[0];
+    (file, segment)
+}
+
+#[test]
+fn an_iterated_segment_expands_its_records() {
+    // 3 times AB CD, then 1 once.
+    let packed = vec![3, 0, 2, 0, 0xAB, 0xCD, 1, 0, 1, 0, 0x01];
+    let (file, seg) = one_segment(packed.clone(), SEG_ITERATED);
+    let expanded = [0xAB, 0xCD, 0xAB, 0xCD, 0xAB, 0xCD, 0x01];
+    assert_eq!(seg.contents(&file).unwrap(), expanded);
+    // The same bytes in a segment that isn't iterated are its contents.
+    let (file, seg) = one_segment(packed.clone(), 0);
+    assert_eq!(seg.contents(&file).unwrap(), packed);
+}
+
+#[test]
+fn a_damaged_iterated_segment_is_an_error() {
+    // A record whose bytes run past the data, and one cut in its header.
+    for packed in [vec![1, 0, 4, 0, 0xAB], vec![1, 0, 1, 0, 0xAB, 1]] {
+        let (file, seg) = one_segment(packed, SEG_ITERATED);
+        assert!(seg.contents(&file).is_err());
+    }
+    // Over 64 KB.
+    let (file, seg) = one_segment(vec![0xFF, 0xFF, 2, 0, 0, 0], SEG_ITERATED);
+    assert!(seg.contents(&file).is_err());
+}

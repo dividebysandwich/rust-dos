@@ -1,0 +1,30 @@
+GetVersion C0000A04
+parent: SUSPDLL.DLL's entry point has run
+suspended: KERNEL32.dll descriptor: time stamp 371FC2B3, forwarder chain BFF70000
+suspended: KERNEL32.dll entry 0: lookup 00002240, address table a function above 2 GB (bound)
+suspended: KERNEL32.dll entry 1: lookup 00002252, address table a function above 2 GB (bound)
+suspended: USER32.dll descriptor: time stamp 3720A1CD, forwarder chain BFF50000
+suspended: USER32.dll entry 0: lookup 00002396, address table a function above 2 GB (bound)
+suspended: USER32.dll entry 1: lookup 000023A2, address table a function above 2 GB (bound)
+suspended: suspdll.dll descriptor: time stamp 6B19AE3D, forwarder chain 10000000
+suspended: suspdll.dll entry 0: lookup 000023D2, address table another value (bound)
+suspended: suspdll.dll entry 1: lookup 000023C2, address table another value (bound)
+suspended, SUSPDLL.DLL's: KERNEL32.dll descriptor: time stamp 371FC2B3, forwarder chain BFF70000
+suspended, SUSPDLL.DLL's: KERNEL32.dll entry 0: lookup 000021BC, address table a function above 2 GB (bound)
+suspended: SUSPDLL.DLL mapped, its entry point hasn't run
+suspended: EIP in KERNEL32, EAX the entry point, EBX elsewhere, ECX elsewhere, EDX elsewhere
+suspended: ESI 00000000 EDI 00000000 EBP 00000000 EFLAGS 00000202
+ResumeThread 1
+running: KERNEL32.dll descriptor: time stamp 371FC2B3, forwarder chain BFF70000
+running: KERNEL32.dll entry 0: lookup 00002240, address table a function above 2 GB (bound)
+running: KERNEL32.dll entry 1: lookup 00002252, address table a function above 2 GB (bound)
+running: USER32.dll descriptor: time stamp 3720A1CD, forwarder chain BFF50000
+running: USER32.dll entry 0: lookup 00002396, address table a function above 2 GB (bound)
+running: USER32.dll entry 1: lookup 000023A2, address table a function above 2 GB (bound)
+running: suspdll.dll descriptor: time stamp 6B19AE3D, forwarder chain 10000000
+running: suspdll.dll entry 0: lookup 000023D2, address table another value (bound)
+running: suspdll.dll entry 1: lookup 000023C2, address table another value (bound)
+running, SUSPDLL.DLL's: KERNEL32.dll descriptor: time stamp 371FC2B3, forwarder chain BFF70000
+running, SUSPDLL.DLL's: KERNEL32.dll entry 0: lookup 000021BC, address table a function above 2 GB (bound)
+running: SUSPDLL.DLL mapped, its entry point has run
+done

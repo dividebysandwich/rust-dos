@@ -205,6 +205,9 @@ impl Core {
             log.log(level, line);
         }));
         memory.tell(&mut cpu.bus);
+        // The sources' last seconds, which the settings window's Mixer
+        // page plays over again while the game waits.
+        cpu.bus.mixer.keep_history(true);
         // Printouts go in the core's folder in the save directory.
         cpu.bus.printer_dir = Some(dirs.data.join("printouts"));
         warnings.extend(hardware::configure(&mut cpu, &settings, Layout::us()));
@@ -229,9 +232,13 @@ impl Core {
             mounts.extend(content::overlay_drives(overlay).into_iter().map(|s| (s, true)));
         }
         mounts.extend(plan.mounts.iter().cloned().map(|s| (s, true)));
+        // A drive that can't be set up stops the start, as the program's
+        // does: a game would otherwise run without its CD and end at once.
         for (spec, replace) in mounts {
             if let Err(e) = cpu.bus.mount_drive(spec.drive, &spec.path, spec.opts.clone(), replace) {
-                warnings.push(format!("drive {}: {}: {}", rust_dos::disk::drive_key(spec.drive), spec.path.display(), e));
+                let key = rust_dos::disk::drive_key(spec.drive);
+                let path = spec.path.display();
+                return Err(format!("Drive {}: can't be set up from {}: {}", key, path, e));
             }
         }
         cpu.bus.config_dir = Some(base.dir().to_path_buf());
@@ -244,6 +251,7 @@ impl Core {
         cpu.bus.set_cycles_per_ms(settings.cycles.initial_cycles());
 
         let saved_drives = host::mounted_drives(&cpu);
+        options::machine_changed(&settings, &options);
         let blank = Frame::new(video::SCREEN_WIDTH, video::SCREEN_HEIGHT);
         let mut core = Box::new(Core {
             ui: ConfigUi::for_frontend(LIBRETRO),
@@ -333,6 +341,9 @@ impl Core {
         }
         m.cpu.startup = Startup { notes, update: None, commands, ..Default::default() };
         m.cpu.start_dos();
+        if let Some(overlay) = &plan.overlay {
+            m.show_metadata(&overlay.file, m.settings.known_good_notice);
+        }
         if let Some(profile) = &plan.profile {
             // One with launch configurations offers them first.
             if rust_dos::games::launch_choices(&profile.dir, &profile.text).is_some() {
@@ -395,13 +406,18 @@ impl Core {
 
         self.after_batch(cb);
 
-        // The sound of the frame; silence while the machine waits, for the
-        // frontend to go on at its pace.
+        // The sound of the frame; while the machine waits, silence for the
+        // frontend to go on at its pace, or on the settings window's Mixer
+        // page the sources' last seconds played over again.
         let m = &mut self.m;
+        m.cpu.bus.mixer.set_play_preview(self.ui.previews_mixer());
         let mut samples = audio::pump_audio(&mut m.cpu.bus, waiting);
+        let frames = (rust_dos::opl::RATE as f64 / FPS) as usize;
         if waiting || fast {
-            samples = vec![0; (rust_dos::opl::RATE as f64 / FPS) as usize * 2];
-        } else if m.cpu.bus.mixer.muted {
+            let preview = if waiting { m.cpu.bus.mixer.preview(frames) } else { None };
+            samples = preview.unwrap_or_else(|| vec![0; frames * 2]);
+        }
+        if m.cpu.bus.mixer.muted {
             samples.fill(0);
         }
         let audio_start = Instant::now();
@@ -416,6 +432,10 @@ impl Core {
         let m = &mut self.m;
         self.memmap.refresh(&mut m.cpu.bus, cb.env);
         m.notices.extend(m.cpu.bus.printer_notices());
+        // The machine's notices, such as the built-in Windows starting on
+        // demand, as the program's OSD shows them.
+        let machine = std::mem::take(&mut m.cpu.bus.notices);
+        m.notices.extend(machine.into_iter().map(|(title, detail)| format!("{title}: {detail}")));
         m.cpu.bus.disk.close_idle_files();
         for notice in m.notices.drain(..) {
             cb.message(&notice);
@@ -469,11 +489,27 @@ impl Core {
         if std::mem::take(&mut self.m.cpu.bus.config_ui_requested) && !self.ui.is_open() {
             self.toggle_settings();
         }
+        // WIN, or a setup typed at the prompt that installed programs and
+        // has ended: the Games page shows them.
+        let setup_list = self.m.settings.win32_setup_list;
+        let open = self.ui.is_open();
+        let request = rust_dos::win32::installed::take_request(&mut self.m.cpu, setup_list, open);
+        // Only the desktop program remembers installs: with the setting
+        // off (`Request::Remember`) there is nothing to do.
+        if let Some(rust_dos::win32::installed::Request::Show(added)) = request {
+            self.toggle_settings();
+            self.ui.show_installed(&mut self.m, &added);
+        }
         // MIXER changed the mixer: the settings have it, to show and save.
         let m = &mut self.m;
         if std::mem::take(&mut m.cpu.bus.mixer_changed) {
             m.settings.mixer = m.cpu.bus.mixer.settings();
             self.ui.sync_mixer(m.settings.mixer);
+        }
+        // Display Properties picked the Windows desktop's depth: the
+        // settings have it, to show and save.
+        if rust_dos::hardware::take_depth_pick(&mut m.cpu, &mut m.settings) {
+            self.ui.sync_win32_depth(m.settings.win32_depth);
         }
         // CONFIG -SET asked for settings: they are applied as the window's
         // are, and the batch file waiting for them goes on.
@@ -733,7 +769,7 @@ impl Core {
         self.m.pacer.rebase(&mut self.m.cpu.bus, Instant::now());
         self.m.cpu.bus.vga.mark_dirty_full();
         self.memmap.forget();
-        self.release_input();
+        self.match_held_keys();
     }
 
     // ------------------------------------------------------------------
@@ -750,6 +786,8 @@ impl Core {
             let current = self.m.settings.clone();
             let file = self.m.config_path();
             self.ui.open(&current, Some(file), &self.m);
+            // The Start Menu is read when the Games page shows.
+            self.ui.read_installed(&mut self.m);
         }
     }
 
@@ -790,6 +828,18 @@ impl Core {
 
     /// A key went down or up on the frontend's keyboard.
     pub fn key(&mut self, e: KeyEvent) {
+        // The gamepad mapping's editor takes the PC's keys a button
+        // presses as they are pressed, Enter and Esc ending it, before
+        // the core's own keys: Ctrl+F4 is a key a button can press, not
+        // a disk swap, as in the program.
+        if self.ui.capturing_pad_keys() {
+            if e.down
+                && let Some((scan, extended)) = keys::pc_scan(e.keycode)
+            {
+                self.ui.pad_key_pressed(scan, extended);
+            }
+            return;
+        }
         let ctrl = e.modifiers & RETROKMOD_CTRL != 0;
         let shift = e.modifiers & RETROKMOD_SHIFT != 0;
         if e.down && ctrl && e.keycode == key::F12 {
@@ -853,6 +903,30 @@ impl Core {
             }
         }
         self.m.cpu.bus.joystick.set_pad(0, None);
+    }
+
+    /// After a state was loaded (RetroArch's rewind loads one each frame):
+    /// the machine holds the keys it was saved with, whose key-ups the
+    /// frontend may never send, as a key let go while rewinding came up
+    /// for an older machine. So it holds what the frontend's keyboard
+    /// holds: the keys the frontend doesn't hold go up, those it holds
+    /// stay down or go down again. The buttons go up as in
+    /// `release_input`; the pads' mappings press what the pads still
+    /// hold at the next frame. No PC has an equivalent: this is the
+    /// core's choice, so that a player who let go of a direction while
+    /// rewinding stops, and one who still holds it goes on.
+    fn match_held_keys(&mut self) {
+        let held: Vec<(u32, (u8, bool))> = self.held.drain().collect();
+        self.release_input();
+        let keys: Vec<(u8, bool)> = held.iter().map(|&(_, key)| key).collect();
+        let bus = &mut self.m.cpu.bus;
+        keyboard::release_all_but(bus, &keys);
+        // A key the machine holds already stays down without a second
+        // make code (`keyboard::key_event`).
+        for (keycode, (scan, extended)) in held {
+            keyboard::key_event(bus, scan, extended, true, None);
+            self.held.insert(keycode, (scan, extended));
+        }
     }
 
     /// Let go of every key and button, so no game is left with Ctrl or a
@@ -943,11 +1017,14 @@ impl Core {
                 self.toggle_settings();
                 continue;
             }
+            // The gamepad mapping's editor, finding a button's row, has the
+            // first pad's presses: they move nothing else in the window.
+            let found = port == 0 && self.ui.pad_inputs(pad_snapshot(buttons, axes).inputs());
             if self.ui.is_open() {
                 // Select is half of the hold that opens the on-screen
                 // keyboard: the other buttons do nothing in the window
                 // while it is down.
-                if port == 0 && buttons & (1 << RETRO_DEVICE_ID_JOYPAD_SELECT) == 0 {
+                if port == 0 && !found && buttons & (1 << RETRO_DEVICE_ID_JOYPAD_SELECT) == 0 {
                     self.pad_ui(pressed);
                 }
                 if device == DEVICE_GAMEPORT {
@@ -1030,7 +1107,9 @@ impl Core {
                     keyboard::key_event(&mut self.m.cpu.bus, scan, extended, down, None);
                 }
                 osk::Out::Ui(key) => {
-                    self.ui.key(key, &mut self.m);
+                    // The pad plays the keyboard: its keys are the pad's
+                    // (`ConfigUi::pad_key`).
+                    self.ui.pad_key(key, &mut self.m);
                     self.finish_program_close();
                 }
             }
@@ -1051,10 +1130,13 @@ impl Core {
             (RETRO_DEVICE_ID_JOYPAD_L, UiKey::BackTab),
             (RETRO_DEVICE_ID_JOYPAD_R, UiKey::Tab),
             (RETRO_DEVICE_ID_JOYPAD_X, UiKey::Save),
+            // Space on the Mixer and Stats pages: runs the game behind
+            // them, or pauses it.
+            (RETRO_DEVICE_ID_JOYPAD_Y, UiKey::RunGame),
         ];
         for (id, key) in map {
             if pressed & (1 << id) != 0 && self.ui.is_open() {
-                self.ui.key(key, &mut self.m);
+                self.ui.pad_key(key, &mut self.m);
             }
         }
     }

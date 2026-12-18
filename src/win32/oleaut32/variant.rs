@@ -3,21 +3,27 @@
 //! value at 8, or with VT_BYREF a pointer to the value there.
 //!
 //! The changes are those between the numbers, VT_BOOL, VT_BSTR, VT_CY,
-//! VT_DATE as a number and the interfaces, as Wine's
-//! oleaut32/variant.c and vartype.c make them (LGPL 2.1 or later):
-//! numbers round half to even, a number too big for the type is
-//! DISP_E_OVERFLOW, and a BSTR from a real number is C's "%.15G" (R8) or
-//! "%.7G" (R4). Dates as text, DECIMAL, records and arrays aren't done
-//! and give DISP_E_TYPEMISMATCH.
+//! VT_DECIMAL, VT_DATE as a number and the interfaces, as Wine's
+//! oleaut32/variant.c and vartype.c make them (LGPL 2.1 or later): numbers
+//! round half to even, a number too big for the type is DISP_E_OVERFLOW,
+//! and a BSTR from a real number is C's "%.15G" (R8) or "%.7G" (R4). A
+//! string is read as VarParseNumFromStr reads it (numparse.rs). A DECIMAL
+//! (decimal.rs) of a real number takes its first 15 significant digits (an
+//! R4's 7), and its text has all its decimals. A date's text is the
+//! user's locale's short date and time (varformat.rs's VarBstrFromDate);
+//! a string isn't read as a date, and it and records give
+//! DISP_E_TYPEMISMATCH.
 //!
 //! Copyright 1998 Jean-Claude Cote
 //! Copyright 2003 Jon Griffiths
 //! Copyright 2005 Daniel Remenak
 //! Copyright 2006 Google (Benjamin Arai)
 
+use super::decimal::{self, Decimal};
 use super::model::*;
 use crate::cpu::Cpu;
 use crate::win32::com::{E_INVALIDARG, S_OK};
+use crate::win32::task::Next;
 
 const VT_NULL: u16 = 1;
 const VT_R4: u16 = 4;
@@ -25,6 +31,7 @@ const VT_R8: u16 = 5;
 const VT_CY: u16 = 6;
 const VT_DATE: u16 = 7;
 const VT_I8: u16 = 20;
+const VT_DECIMAL: u16 = 14;
 const VT_UI8: u16 = 21;
 const VT_BYREF: u16 = 0x4000;
 const VT_ARRAY: u16 = 0x2000;
@@ -33,7 +40,9 @@ pub const DISP_E_TYPEMISMATCH: u32 = 0x8002_0005;
 pub const DISP_E_BADVARTYPE: u32 = 0x8002_0008;
 pub const DISP_E_OVERFLOW: u32 = 0x8002_000A;
 
-/// VariantChangeType's flags: VT_BOOL as "True" and "False".
+/// VariantChangeType's flags: an object's Value property not read, and
+/// VT_BOOL as "True" and "False".
+const VARIANT_NOVALUEPROP: u32 = 0x01;
 const VARIANT_ALPHABOOL: u32 = 0x02;
 const VARIANT_LOCALBOOL: u32 = 0x10;
 
@@ -47,7 +56,10 @@ pub(crate) enum Val {
     Int(i64),
     UInt(u64),
     Real(f64),
-    Bool(bool),
+    /// A VARIANT_BOOL as it is held: VARIANT_TRUE is -1, but a program
+    /// may put any value there, and the arithmetic takes that value (1
+    /// is 1 on Windows 98 SE, fixtures/probe-vartest-win98).
+    Bool(i16),
     Str(Vec<u16>),
     /// Currency: the value times 10000.
     Cy(i64),
@@ -55,6 +67,7 @@ pub(crate) enum Val {
     Error(u32),
     /// VT_DISPATCH or VT_UNKNOWN, and the pointer.
     Iface(u16, u32),
+    Dec(Decimal),
 }
 
 /// The bytes of the value of the type `vt` at `at`, if it can be read.
@@ -95,8 +108,13 @@ fn read(cpu: &mut Cpu, at: u32, depth: u32) -> Result<Val, u32> {
         VT_I4 | VT_UI4 | VT_INT | VT_UINT | VT_R4 | VT_ERROR | VT_BSTR | VT_DISPATCH
         | VT_UNKNOWN => 4,
         VT_R8 | VT_CY | VT_DATE | VT_I8 | VT_UI8 => 8,
-        // DECIMAL, records and the like.
-        14 | 36 => return Err(DISP_E_TYPEMISMATCH),
+        // A DECIMAL fills the VARIANT, its first field where the type is.
+        VT_DECIMAL => {
+            let place = if vt & VT_BYREF != 0 { place } else { at };
+            return decimal::read(cpu, place).map(Val::Dec);
+        }
+        // Records, and VT_VARIANT alone, which is no value.
+        36 | VT_VARIANT => return Err(DISP_E_TYPEMISMATCH),
         _ => return Err(DISP_E_BADVARTYPE),
     };
     let b = if size > 0 {
@@ -104,8 +122,16 @@ fn read(cpu: &mut Cpu, at: u32, depth: u32) -> Result<Val, u32> {
     } else {
         0
     };
-    Ok(match base {
-        VT_EMPTY if vt & VT_BYREF != 0 => return Err(DISP_E_BADVARTYPE),
+    if base == VT_EMPTY && vt & VT_BYREF != 0 {
+        return Err(DISP_E_BADVARTYPE);
+    }
+    Ok(decode(cpu, base, b))
+}
+
+/// The value of the type `base` (no VT_BYREF, VT_ARRAY or VT_DECIMAL)
+/// whose bytes are `b`; a BSTR's characters are read from the program.
+fn decode(cpu: &mut Cpu, base: u16, b: u64) -> Val {
+    match base {
         VT_EMPTY => Val::Empty,
         VT_NULL => Val::Null,
         VT_I1 => Val::Int(b as u8 as i8 as i64),
@@ -120,15 +146,58 @@ fn read(cpu: &mut Cpu, at: u32, depth: u32) -> Result<Val, u32> {
         VT_R8 => Val::Real(f64::from_bits(b)),
         VT_DATE => Val::Date(f64::from_bits(b)),
         VT_CY => Val::Cy(b as i64),
-        VT_BOOL => Val::Bool(b as u16 != 0),
+        VT_BOOL => Val::Bool(b as u16 as i16),
         VT_ERROR => Val::Error(b as u32),
-        VT_BSTR => Val::Str(bstr_units(cpu, b as u32)),
+        VT_BSTR => Val::Str(bstr_value(cpu, b as u32)),
         _ => Val::Iface(base, b as u32),
-    })
+    }
+}
+
+/// The value of a VARIANT held outside the program's memory, `b` its 16
+/// bytes: Err with the HRESULT for VT_BYREF, VT_ARRAY, or a type that
+/// isn't one, as `read` gives for a VARIANT in the program's memory.
+pub(super) fn of_bytes(cpu: &mut Cpu, b: &[u8; 16]) -> Result<Val, u32> {
+    let vt = u16::from_le_bytes([b[0], b[1]]);
+    if vt & (VT_BYREF | VT_ARRAY) != 0 {
+        return Err(DISP_E_TYPEMISMATCH);
+    }
+    let value = u64::from_le_bytes(b[8..].try_into().expect("8 bytes"));
+    let size = match vt {
+        VT_EMPTY | VT_NULL => 0,
+        VT_I1 | VT_UI1 => 1,
+        VT_I2 | VT_UI2 | VT_BOOL => 2,
+        VT_I4 | VT_UI4 | VT_INT | VT_UINT | VT_R4 | VT_ERROR | VT_BSTR | VT_DISPATCH
+        | VT_UNKNOWN => 4,
+        VT_R8 | VT_CY | VT_DATE | VT_I8 | VT_UI8 => 8,
+        VT_DECIMAL => return Decimal::from_bytes(b).map(Val::Dec),
+        36 | VT_VARIANT => return Err(DISP_E_TYPEMISMATCH),
+        _ => return Err(DISP_E_BADVARTYPE),
+    };
+    let mask = if size == 8 { u64::MAX } else { (1u64 << (8 * size)) - 1 };
+    Ok(decode(cpu, vt, value & mask))
+}
+
+/// The value of the VARIANT at `at`, for the built-in DLLs whose methods
+/// take one (MSXML's): Err with the HRESULT for a type that isn't one.
+pub(crate) fn value(cpu: &mut Cpu, at: u32) -> Result<Val, u32> {
+    read(cpu, at, 0)
+}
+
+/// `v` as text, as VariantChangeType makes a BSTR of it.
+pub(crate) fn text(v: &Val) -> Result<String, u32> {
+    match change(v, VT_BSTR, 0)? {
+        Out::Str(units) => Ok(String::from_utf16_lossy(&units)),
+        _ => Err(DISP_E_TYPEMISMATCH),
+    }
+}
+
+/// The text of the BSTR `s`, empty for NULL.
+pub(crate) fn bstr_text(cpu: &mut Cpu, s: u32) -> String {
+    String::from_utf16_lossy(&bstr_units(cpu, s))
 }
 
 /// The characters of the BSTR `s`.
-fn bstr_units(cpu: &mut Cpu, s: u32) -> Vec<u16> {
+pub(super) fn bstr_units(cpu: &mut Cpu, s: u32) -> Vec<u16> {
     if s == 0 {
         return Vec::new();
     }
@@ -142,48 +211,54 @@ fn bstr_units(cpu: &mut Cpu, s: u32) -> Vec<u16> {
     units.iter().map(|&c| u16::from_le_bytes(c)).collect()
 }
 
+/// The characters of the BSTR `s` as a VARIANT's value: its length's
+/// worth, as VariantCopy takes them, where a NUL ends them as it ends
+/// every BSTR SysAllocString makes; otherwise the characters up to the
+/// first NUL. Windows' conversions read the string to its first NUL,
+/// so a VARIANT that holds a plain string, which Wine's vartest.c gives
+/// VarAbs and VarNot, converts as that string on Windows 98 SE
+/// (fixtures/probe-vartest-win98).
+pub(super) fn bstr_value(cpu: &mut Cpu, s: u32) -> Vec<u16> {
+    let units = bstr_units(cpu, s);
+    let end = s.wrapping_add(2 * units.len() as u32);
+    if s != 0 && !(cpu.bus.guest_probe(end, 2, false) && cpu.bus.guest_read_16(end) == 0) {
+        return wide_z(cpu, s).unwrap_or(units);
+    }
+    units
+}
+
+/// `units` up to the first NUL, where the conversions from a string stop.
+fn to_nul(units: &[u16]) -> &[u16] {
+    &units[..units.iter().position(|&c| c == 0).unwrap_or(units.len())]
+}
+
 /// A number, as the changes between the numeric types take it.
-enum Num {
+pub(crate) enum Num {
     Int(i128),
     Real(f64),
 }
 
-/// A string as a number, as VarParseNumFromStr reads one: spaces around
-/// it, a sign, thousands' commas, a decimal point, an exponent, or &H
-/// and &O for hexadecimal and octal.
-fn parse_number(units: &[u16]) -> Option<Num> {
-    let text = String::from_utf16_lossy(units);
-    let text = text.trim();
-    let (negative, digits) = match text.strip_prefix('-') {
-        Some(rest) => (true, rest.trim_start()),
-        None => (false, text.strip_prefix('+').unwrap_or(text).trim_start()),
-    };
-    let radix = |s: &str, r: u32| i128::from_str_radix(s, r).ok().map(Num::Int);
-    let lower = digits.to_ascii_lowercase();
-    let value = if let Some(hex) = lower.strip_prefix("&h") {
-        radix(hex, 16)?
-    } else if let Some(oct) = lower.strip_prefix("&o") {
-        radix(oct, 8)?
-    } else {
-        let plain: String = digits.chars().filter(|&c| c != ',').collect();
-        let valid = !plain.is_empty()
-            && plain.starts_with(|c: char| c.is_ascii_digit() || c == '.')
-            && plain
-                .chars()
-                .all(|c| c.is_ascii_digit() || matches!(c, '.' | 'e' | 'E' | '+' | '-'));
-        if !valid {
-            return None;
-        }
-        match plain.parse::<i128>() {
-            Ok(i) => Num::Int(i),
-            Err(_) => Num::Real(plain.parse::<f64>().ok()?),
-        }
-    };
-    Some(match (negative, value) {
-        (false, v) => v,
-        (true, Num::Int(i)) => Num::Int(-i),
-        (true, Num::Real(f)) => Num::Real(-f),
-    })
+/// A string as a number, as the Var<type>FromStr functions read one:
+/// VarParseNumFromStr's parser with all its features (NUMPRS_STD), as
+/// Microsoft's page on VarParseNumFromStr says VarI2FromStr reads it.
+/// DISP_E_OVERFLOW for what that parser or VarNumFromParseNum says is
+/// too big (too many hexadecimal digits, a hexadecimal number past 32
+/// bits), else DISP_E_TYPEMISMATCH if it isn't a number.
+fn parse_number(units: &[u16]) -> Result<Num, u32> {
+    use super::numparse;
+    let units = to_nul(units);
+    let p = numparse::parse(units, numparse::NUMPRS_STD, 30).map_err(numparse::parse_error)?;
+    numparse::number(&p)
+}
+
+/// A string as VarR8FromStr reads it: `parse_number`'s number, but one
+/// past a double's range is ±infinity, as Windows 98 SE gives "1e400"
+/// (fixtures/probe-msxml-dom, "VarR8FromStr" and "VariantChangeType R8").
+pub(crate) fn r8_from_str(units: &[u16]) -> Result<f64, u32> {
+    use super::numparse;
+    let units = to_nul(units);
+    let p = numparse::parse(units, numparse::NUMPRS_STD, 30).map_err(numparse::parse_error)?;
+    numparse::real(&p)
 }
 
 fn number(v: &Val) -> Result<Num, u32> {
@@ -191,10 +266,14 @@ fn number(v: &Val) -> Result<Num, u32> {
         Val::Empty => Num::Int(0),
         Val::Int(i) => Num::Int(*i as i128),
         Val::UInt(u) => Num::Int(*u as i128),
-        Val::Bool(b) => Num::Int(if *b { -1 } else { 0 }),
+        Val::Bool(b) => Num::Int(*b as i128),
         Val::Real(f) | Val::Date(f) => Num::Real(*f),
         Val::Cy(c) => Num::Real(*c as f64 / 10000.0),
-        Val::Str(s) => parse_number(s).ok_or(DISP_E_TYPEMISMATCH)?,
+        Val::Dec(d) => match d.whole() {
+            Some(i) => Num::Int(i),
+            None => Num::Real(d.to_f64()),
+        },
+        Val::Str(s) => parse_number(s)?,
         _ => return Err(DISP_E_TYPEMISMATCH),
     })
 }
@@ -280,6 +359,36 @@ pub(crate) enum Out {
     Bits(u16, u64),
     Str(Vec<u16>),
     Iface(u16, u32),
+    Dec(Decimal),
+}
+
+/// The DECIMAL of `v`: a real number from its first 15 significant
+/// digits (a VT_R4's 7, `change_from`), a string read as
+/// VarNumFromParseNum makes a DECIMAL of it.
+fn to_decimal(v: &Val) -> Result<Decimal, u32> {
+    let whole = |i: i128| decimal::from_digits(i < 0, i.unsigned_abs(), 0);
+    match v {
+        Val::Empty => Ok(Decimal::default()),
+        Val::Int(i) => whole(*i as i128),
+        Val::UInt(u) => whole(*u as i128),
+        Val::Bool(b) => whole(*b as i128),
+        Val::Real(f) | Val::Date(f) => decimal::from_f64(*f, 15),
+        Val::Cy(c) => Ok(Decimal {
+            mantissa: c.unsigned_abs() as u128,
+            scale: 4,
+            negative: *c < 0,
+        }),
+        Val::Str(s) => {
+            use super::numparse::{self, NUMPRS_STD, Number};
+            let p = numparse::parse(to_nul(s), NUMPRS_STD, 30).map_err(numparse::parse_error)?;
+            match numparse::value(&p, 1 << VT_DECIMAL)? {
+                Number::Dec(d) => Ok(d),
+                Number::Bits(..) => Err(DISP_E_TYPEMISMATCH),
+            }
+        }
+        Val::Dec(d) => Ok(*d),
+        _ => Err(DISP_E_TYPEMISMATCH),
+    }
 }
 
 /// The value `v` changed to the type `vt`.
@@ -288,15 +397,10 @@ pub(crate) fn change(v: &Val, vt: u16, flags: u32) -> Result<Out, u32> {
         return Err(DISP_E_TYPEMISMATCH);
     }
     let int = |min: i128, max: i128| -> Result<u64, u32> {
-        if let (Val::Str(s), VT_BOOL) = (v, vt) {
-            let t = String::from_utf16_lossy(s);
-            let t = t.trim();
-            if t.eq_ignore_ascii_case("true") {
-                return Ok(VARIANT_TRUE);
-            }
-            if t.eq_ignore_ascii_case("false") {
-                return Ok(0);
-            }
+        // A DECIMAL rounds by all its digits, which a double doesn't
+        // hold: 2.50000000000000000001 is 3.
+        if let Val::Dec(d) = v {
+            return Ok(integer(Num::Int(d.scaled(0)), min, max)? as u64);
         }
         Ok(integer(number(v)?, min, max)? as u64)
     };
@@ -316,7 +420,23 @@ pub(crate) fn change(v: &Val, vt: u16, flags: u32) -> Result<Out, u32> {
         VT_UI8 => bits(int(0, u64::MAX as i128)?),
         VT_BOOL => {
             let b = match v {
-                Val::Str(_) => int(i128::MIN, i128::MAX)? != 0,
+                // "True" and "False" in any case, "#TRUE#" and "#FALSE#"
+                // in capitals, without white space around; anything else
+                // is read as a double. On Windows 98 SE, "0.4", "1e-320"
+                // and "1e400" are true, "1e-400" false, and " TRUE " and
+                // "#true#" not booleans (fixtures/probe-msxml-dom,
+                // "VariantChangeType VT_BOOL").
+                Val::Str(s) => {
+                    let s = to_nul(s);
+                    let t = String::from_utf16_lossy(s);
+                    if t.eq_ignore_ascii_case("true") || t == "#TRUE#" {
+                        true
+                    } else if t.eq_ignore_ascii_case("false") || t == "#FALSE#" {
+                        false
+                    } else {
+                        r8_from_str(s)? != 0.0
+                    }
+                }
                 _ => match number(v)? {
                     Num::Int(i) => i != 0,
                     Num::Real(f) => f != 0.0,
@@ -325,17 +445,35 @@ pub(crate) fn change(v: &Val, vt: u16, flags: u32) -> Result<Out, u32> {
             bits(if b { VARIANT_TRUE } else { 0 })
         }
         VT_R4 => {
-            let f = real(number(v)?);
+            // A string reads as a double first, so that a negative zero
+            // keeps its sign: "-0", "(0)" and "0-" are -0 on Windows 98
+            // SE (fixtures/probe-msxml-dom, "VarR4FromStr").
+            let f = match v {
+                Val::Str(s) => match r8_from_str(s)? {
+                    f if f.is_infinite() => return Err(DISP_E_OVERFLOW),
+                    f => f,
+                },
+                _ => real(number(v)?),
+            };
             if f.is_finite() && f.abs() > f32::MAX as f64 {
                 return Err(DISP_E_OVERFLOW);
             }
             bits((f as f32).to_bits() as u64)
         }
-        VT_R8 | VT_DATE => bits(real(number(v)?).to_bits()),
+        VT_R8 => bits(
+            match v {
+                Val::Str(s) => r8_from_str(s)?,
+                _ => real(number(v)?),
+            }
+            .to_bits(),
+        ),
+        VT_DATE => bits(real(number(v)?).to_bits()),
         VT_CY => {
-            let c = match number(v)? {
-                Num::Int(i) => i.checked_mul(10000).ok_or(DISP_E_OVERFLOW)?,
-                Num::Real(f) => integer(Num::Real(f * 10000.0), i128::MIN, i128::MAX)?,
+            let c = match (v, number(v)?) {
+                // Exactly, as for the integers.
+                (Val::Dec(d), _) => d.scaled(4),
+                (_, Num::Int(i)) => i.checked_mul(10000).ok_or(DISP_E_OVERFLOW)?,
+                (_, Num::Real(f)) => integer(Num::Real(f * 10000.0), i128::MIN, i128::MAX)?,
             };
             if c < i64::MIN as i128 || c > i64::MAX as i128 {
                 return Err(DISP_E_OVERFLOW);
@@ -353,11 +491,12 @@ pub(crate) fn change(v: &Val, vt: u16, flags: u32) -> Result<Out, u32> {
                 Val::Int(i) => i.to_string(),
                 Val::UInt(u) => u.to_string(),
                 Val::Bool(b) if flags & (VARIANT_ALPHABOOL | VARIANT_LOCALBOOL) != 0 => {
-                    (if *b { "True" } else { "False" }).to_string()
+                    (if *b != 0 { "True" } else { "False" }).to_string()
                 }
-                Val::Bool(b) => (if *b { "-1" } else { "0" }).to_string(),
+                Val::Bool(b) => b.to_string(),
                 Val::Real(f) => format_g(*f, 15),
                 Val::Cy(c) => currency_text(*c),
+                Val::Dec(d) => d.text(),
                 _ => return Err(DISP_E_TYPEMISMATCH),
             };
             Ok(Out::Str(text.encode_utf16().collect()))
@@ -371,29 +510,68 @@ pub(crate) fn change(v: &Val, vt: u16, flags: u32) -> Result<Out, u32> {
             Val::Iface(_, p) => Ok(Out::Iface(vt, *p)),
             _ => Err(DISP_E_TYPEMISMATCH),
         },
-        14 | 36 => Err(DISP_E_TYPEMISMATCH),
+        VT_DECIMAL => Ok(Out::Dec(to_decimal(v)?)),
+        36 => Err(DISP_E_TYPEMISMATCH),
         _ => Err(DISP_E_BADVARTYPE),
     }
 }
 
-/// A VT_R4's text is "%.7G" of the single value.
+/// A VT_R4's text is "%.7G" of the single value, and its DECIMAL is
+/// from its first 7 significant digits.
 pub(super) fn change_from(cpu: &mut Cpu, src: u32, vt: u16, flags: u32) -> Result<Out, u32> {
     let v = read(cpu, src, 0)?;
-    if vt == VT_BSTR
-        && let Val::Real(f) = v
-        && cpu.bus.guest_read_16(src) & !VT_BYREF == VT_R4
+    let given = cpu.bus.guest_read_16(src) & !VT_BYREF;
+    super::varformat::change_value(cpu, &v, given, vt, flags, LOCALE_USER_DEFAULT)
+}
+
+/// The locale a VARIANT's date is written in, and VariantChangeType's.
+const LOCALE_USER_DEFAULT: u32 = 0x400;
+
+/// `change` of the value `v` of the type `given`, for which a VT_R4
+/// counts as its 7 digits.
+pub(super) fn change_typed(v: &Val, given: u16, vt: u16, flags: u32) -> Result<Out, u32> {
+    if let Val::Real(f) = *v
+        && given == VT_R4
     {
-        return Ok(Out::Str(format_g(f, 7).encode_utf16().collect()));
+        match vt {
+            VT_BSTR => return Ok(Out::Str(format_g(f, 7).encode_utf16().collect())),
+            VT_DECIMAL => return Ok(Out::Dec(decimal::from_f64(f, 7)?)),
+            _ => {}
+        }
     }
-    change(&v, vt, flags)
+    change(v, vt, flags)
 }
 
 /// Put `out` in the VARIANT at `dest`, after clearing what it held: the
 /// calls to make, AddRef of the new interface and Release of the old.
-fn store(cpu: &mut Cpu, dest: u32, out: Out) -> Result<Vec<(u32, u32)>, u32> {
+const VT_CLSID: u16 = 72;
+
+/// Whether `vt` is a type a VARIANT can have, as VariantClear and
+/// VariantCopy check it: a base type below VT_VOID other than 15 and
+/// the 64-bit integers, which OLEAUT32 2.40 doesn't have, or VT_RECORD
+/// or VT_CLSID, which VT_ARRAY or VT_BYREF may modify unless it is
+/// VT_EMPTY or VT_NULL; never with VT_VECTOR or VT_RESERVED. So Windows
+/// 98 SE checks (fixtures/probe-safearray-records).
+pub(super) fn valid_type(vt: u16) -> bool {
+    let base = vt & 0xFFF;
+    let extra = vt & 0xF000;
+    if extra & (0x1000 | 0x8000) != 0 {
+        return false;
+    }
+    let known =
+        base < VT_VOID && !matches!(base, 15 | VT_I8 | VT_UI8) || base == 36 || base == VT_CLSID;
+    known && !(extra & (VT_BYREF | VT_ARRAY) != 0 && base <= 1)
+}
+
+pub(super) fn store(cpu: &mut Cpu, dest: u32, out: Out) -> Result<super::safearray::Calls, u32> {
     let mut calls = Vec::new();
+    let mut dec = None;
     let (vt, value) = match out {
         Out::Bits(vt, b) => (vt, b),
+        Out::Dec(d) => {
+            dec = Some(d);
+            (VT_DECIMAL, 0)
+        }
         Out::Str(units) => {
             let s = super::alloc(cpu, 0, 2 * units.len() as u32);
             if s == 0 {
@@ -406,7 +584,7 @@ fn store(cpu: &mut Cpu, dest: u32, out: Out) -> Result<Vec<(u32, u32)>, u32> {
         }
         Out::Iface(vt, p) => {
             if let Some(m) = crate::win32::ole32::method(cpu, p, 1) {
-                calls.push((m, p));
+                calls.push(vec![m, p]);
             }
             (vt, p as u64)
         }
@@ -418,15 +596,23 @@ fn store(cpu: &mut Cpu, dest: u32, out: Out) -> Result<Vec<(u32, u32)>, u32> {
             VT_BSTR => super::free(cpu, old),
             VT_DISPATCH | VT_UNKNOWN => {
                 if let Some(m) = crate::win32::ole32::method(cpu, old, 2) {
-                    calls.push((m, old));
+                    calls.push(vec![m, old]);
                 }
             }
+            // The record is let go of as VariantClear lets go of it, as
+            // Microsoft's VariantCopy page (Remarks) says the destination
+            // is freed first.
+            36 => super::safearray::clear_variant(cpu, dest, &mut calls),
             _ => {}
         }
     }
     cpu.bus.guest_fill(dest, 16, 0);
+    match dec {
+        // The DECIMAL fills the VARIANT but for the type.
+        Some(d) => cpu.bus.guest_write_bytes(dest, &d.to_bytes()),
+        None => cpu.bus.guest_write_bytes(dest + 8, &value.to_le_bytes()),
+    }
     cpu.bus.guest_write_16(dest, vt);
-    cpu.bus.guest_write_bytes(dest + 8, &value.to_le_bytes());
     Ok(calls)
 }
 
@@ -435,27 +621,163 @@ pub fn variant_change_type(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let &[dest, src, flags, vt] = args else {
         unreachable!()
     };
-    change_type(cpu, dest, src, flags & 0xFFFF, vt as u16)
+    change_type(cpu, dest, src, LOCALE_USER_DEFAULT, flags & 0xFFFF, vt as u16, (0, 0))
 }
 
 /// VariantChangeTypeEx(dest, src, lcid, flags, vt): the locale's own
 /// formats aren't taken; those of English (United States) are.
 pub fn variant_change_type_ex(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let &[dest, src, _lcid, flags, vt] = args else {
+    let &[dest, src, lcid, flags, vt] = args else {
         unreachable!()
     };
-    change_type(cpu, dest, src, flags & 0xFFFF, vt as u16)
+    change_type(cpu, dest, src, lcid, flags & 0xFFFF, vt as u16, (0, 0))
 }
 
-pub(super) fn change_type(cpu: &mut Cpu, dest: u32, src: u32, flags: u32, vt: u16) -> Option<u32> {
+/// The types an object's value changes to: VariantChangeType fetches the
+/// value, DISPID_VALUE, of a VT_DISPATCH and changes that, as the
+/// VarXxFromDisp functions do.
+const FROM_DISPATCH: [u16; 15] = [
+    VT_I1, VT_I2, VT_I4, VT_UI1, VT_UI2, VT_UI4, VT_UI8, VT_I8, VT_R4, VT_R8, VT_DATE, VT_BOOL,
+    VT_BSTR, VT_CY, VT_DECIMAL,
+];
+
+/// VariantChangeTypeEx's work. `argerr` is DispGetParam's: where the
+/// argument's place `argerr.1` goes when the value can't be changed, 0
+/// for nowhere.
+pub(super) fn change_type(
+    cpu: &mut Cpu,
+    dest: u32,
+    src: u32,
+    lcid: u32,
+    flags: u32,
+    vt: u16,
+    argerr: (u32, u32),
+) -> Option<u32> {
     if !cpu.bus.guest_probe(dest, 16, true) || !cpu.bus.guest_probe(src, 16, false) {
         return Some(E_INVALIDARG);
     }
+    let given = cpu.bus.guest_read_16(src);
+    if !valid_type(given) || !valid_type(vt) {
+        return Some(DISP_E_BADVARTYPE);
+    }
+    // VT_CLSID is a type a VARIANT can have, but nothing changes to or
+    // from it.
+    if given & 0xFFF == VT_CLSID || vt & 0xFFF == VT_CLSID {
+        return Some(DISP_E_BADVARTYPE);
+    }
+    // Nothing changes to a VT_BYREF type or to VT_VARIANT.
+    if vt & VT_BYREF != 0 || vt == VT_VARIANT {
+        return Some(DISP_E_TYPEMISMATCH);
+    }
+    // An array in a VARIANT that a VT_BYREF|VT_VARIANT points to counts
+    // as the value.
+    let inner = if given == VT_BYREF | VT_VARIANT {
+        let p = cpu.bus.guest_read_32(src + 8);
+        if cpu.bus.guest_probe(p, 2, false) {
+            cpu.bus.guest_read_16(p)
+        } else {
+            0
+        }
+    } else {
+        given
+    };
+    if (inner | vt) & VT_ARRAY != 0 {
+        return super::safearray::change_array(cpu, dest, src, vt);
+    }
+    if given & !VT_BYREF == VT_DISPATCH && FROM_DISPATCH.contains(&vt) {
+        // VARIANT_NOVALUEPROP keeps the object's Value property from
+        // being read, so the object changes to none of these types
+        // (Microsoft's VariantChangeType page).
+        if flags & VARIANT_NOVALUEPROP != 0 {
+            return Some(DISP_E_TYPEMISMATCH);
+        }
+        let mut object = cpu.bus.guest_read_32(src + 8);
+        if given & VT_BYREF != 0 {
+            if object == 0 || !cpu.bus.guest_probe(object, 4, false) {
+                return Some(DISP_E_TYPEMISMATCH);
+            }
+            object = cpu.bus.guest_read_32(object);
+        }
+        if object == 0 {
+            return Some(DISP_E_TYPEMISMATCH);
+        }
+        let vars = vec![
+            super::CHANGE_DISPATCH,
+            dest,
+            object,
+            lcid,
+            flags,
+            vt as u32,
+            0,
+            argerr.0,
+            argerr.1,
+        ];
+        return crate::win32::task::start(
+            cpu,
+            crate::win32::task::OLEAUT32_OBJECTS,
+            vars,
+            D_SCRATCH,
+        );
+    }
     let result = change_from(cpu, src, vt, flags).and_then(|out| store(cpu, dest, out));
     match result {
-        Ok(calls) => crate::win32::ole32::call_all(cpu, S_OK, &calls),
+        Ok(calls) => crate::win32::ole32::call_list(cpu, S_OK, &calls),
         Err(e) => Some(e),
     }
+}
+
+/// CHANGE_DISPATCH's scratch space: IID_NULL, an empty DISPPARAMS and
+/// the VARIANT the value comes in.
+const D_IID: u32 = 0;
+const D_PARAMS: u32 = 16;
+const D_VALUE: u32 = 32;
+const D_SCRATCH: u32 = 48;
+
+/// CHANGE_DISPATCH: variables the destination, the object, the locale,
+/// the flags, the type, the result, and DispGetParam's argerr and place.
+/// The object's IDispatch::Invoke gets its
+/// DISPID_VALUE, VariantChangeTypeEx changes that into the destination,
+/// and VariantClear lets the value go. A null object and a failed
+/// Invoke are DISP_E_TYPEMISMATCH, as on Windows 98 SE
+/// (fixtures/probe-fontdisp-win98).
+pub fn change_dispatch_step(cpu: &mut Cpu, t: &mut crate::win32::task::Task, value: u32) -> Next {
+    let s = t.scratch;
+    let (dest, object, lcid, flags, vt) = (t.var(1), t.var(2), t.var(3), t.var(4), t.var(5));
+    match t.step {
+        0 => {
+            let Some(invoke) = crate::win32::ole32::method(cpu, object, 6) else {
+                return dispatch_done(cpu, t, DISP_E_TYPEMISMATCH);
+            };
+            let call = [object, 0, s + D_IID, lcid, 2, s + D_PARAMS, s + D_VALUE, 0, 0];
+            Next::call(invoke, &call, 1)
+        }
+        1 => {
+            if value >> 31 != 0 {
+                return dispatch_done(cpu, t, DISP_E_TYPEMISMATCH);
+            }
+            let change = super::address_of("VariantChangeTypeEx");
+            Next::call(change, &[dest, s + D_VALUE, lcid, flags, vt], 2)
+        }
+        2 => {
+            t.set(6, value);
+            let clear = super::address_of("VariantClear");
+            Next::call(clear, &[s + D_VALUE], 3)
+        }
+        _ => {
+            let hr = t.var(6);
+            dispatch_done(cpu, t, hr)
+        }
+    }
+}
+
+/// CHANGE_DISPATCH's end: a value that couldn't be changed, a failed
+/// Invoke included, puts the argument's place in DispGetParam's argerr.
+fn dispatch_done(cpu: &mut Cpu, t: &crate::win32::task::Task, hr: u32) -> Next {
+    let argerr = t.var(7);
+    if hr == DISP_E_TYPEMISMATCH && argerr != 0 {
+        crate::win32::com::write_out(cpu, argerr, t.var(8));
+    }
+    Next::Done(hr)
 }
 
 /// VariantCopy(dest, src): a BSTR copied, an interface with a reference
@@ -466,10 +788,40 @@ pub fn variant_copy(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if !cpu.bus.guest_probe(dest, 16, true) || !cpu.bus.guest_probe(src, 16, false) {
         return Some(E_INVALIDARG);
     }
+    // VT_CLSID is a type a VARIANT can have, but not one it copies.
+    let given = cpu.bus.guest_read_16(src);
+    if !valid_type(given) || given & 0xFFF == VT_CLSID {
+        return Some(DISP_E_BADVARTYPE);
+    }
     if dest == src {
         return Some(S_OK);
     }
+    // The destination is cleared first, which a type VariantClear
+    // doesn't know fails (Wine's vartest.c, fixtures/probe-vartest-win98).
+    if !valid_type(cpu.bus.guest_read_16(dest)) {
+        return Some(DISP_E_BADVARTYPE);
+    }
     let vt = cpu.bus.guest_read_16(src);
+    if vt & !VT_BYREF == 36 {
+        // A record has its IRecordInfo beside the pointer to it.
+        let (record, info) = (
+            cpu.bus.guest_read_32(src + 8),
+            cpu.bus.guest_read_32(src + 12),
+        );
+        if record != 0 && info == 0 {
+            return Some(E_INVALIDARG);
+        }
+        if vt == 36 {
+            return super::safearray::copy_record(cpu, dest, record, info);
+        }
+        // A VT_BYREF one is copied as it is, with no AddRef.
+        let mut releases = Vec::new();
+        super::safearray::clear_variant(cpu, dest, &mut releases);
+        let mut b = [0u8; 16];
+        cpu.bus.guest_read_bytes(src, &mut b);
+        cpu.bus.guest_write_bytes(dest, &b);
+        return crate::win32::ole32::call_list(cpu, S_OK, &releases);
+    }
     let out = if vt & VT_BYREF != 0 {
         Out::Bits(vt, cpu.bus.guest_read_32(src + 8) as u64)
     } else if vt & VT_ARRAY != 0 {
@@ -480,24 +832,31 @@ pub fn variant_copy(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         let copied = super::safearray::copy_variant(cpu, dest, src, &mut calls);
         calls.extend(releases);
         let result = if copied { S_OK } else { crate::win32::com::E_OUTOFMEMORY };
-        return crate::win32::ole32::call_all(cpu, result, &calls);
+        return crate::win32::ole32::call_list(cpu, result, &calls);
+    } else if vt == VT_BSTR {
+        // As many bytes as its length gives, NULs included, and an odd
+        // number of them for a string of bytes, as an array's elements
+        // are copied. A NULL BSTR's copy is an empty BSTR, as on Windows
+        // 98 SE (Wine's vartest.c, fixtures/probe-vartest-win98).
+        let s = cpu.bus.guest_read_32(src + 8);
+        let copy = if s == 0 { super::alloc(cpu, 0, 0) } else { super::copy_bstr(cpu, s) };
+        if copy == 0 {
+            return Some(crate::win32::com::E_OUTOFMEMORY);
+        }
+        Out::Bits(VT_BSTR, copy as u64)
     } else {
         match read(cpu, src, 0) {
-            Ok(Val::Str(units)) => {
-                // A NULL BSTR stays NULL.
-                if cpu.bus.guest_read_32(src + 8) == 0 {
-                    Out::Bits(VT_BSTR, 0)
-                } else {
-                    Out::Str(units)
-                }
-            }
+            Ok(Val::Str(units)) => Out::Str(units),
             Ok(Val::Iface(vt, p)) => Out::Iface(vt, p),
+            Ok(Val::Dec(d)) => Out::Dec(d),
             Ok(_) => Out::Bits(vt, bits(cpu, src + 8, 8).unwrap_or(0)),
+            // VT_VARIANT alone isn't a value, but Windows 98 SE copies it.
+            Err(_) if vt == VT_VARIANT => Out::Bits(vt, bits(cpu, src + 8, 8).unwrap_or(0)),
             Err(e) => return Some(e),
         }
     };
     match store(cpu, dest, out) {
-        Ok(calls) => crate::win32::ole32::call_all(cpu, S_OK, &calls),
+        Ok(calls) => crate::win32::ole32::call_list(cpu, S_OK, &calls),
         Err(e) => Some(e),
     }
 }
@@ -528,13 +887,13 @@ pub fn var_ui4_from_str(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 }
 
 fn ui4(units: &[u16]) -> Result<u32, u32> {
-    let n = parse_number(units).ok_or(DISP_E_TYPEMISMATCH)?;
+    let n = parse_number(units)?;
     Ok(integer(n, 0, u32::MAX as i128)? as u32)
 }
 
 /// The Unicode string at `text` up to its zero, or None if it can't be
 /// read.
-fn wide_z(cpu: &mut Cpu, text: u32) -> Option<Vec<u16>> {
+pub(super) fn wide_z(cpu: &mut Cpu, text: u32) -> Option<Vec<u16>> {
     let mut units = Vec::new();
     loop {
         let at = text.wrapping_add(2 * units.len() as u32);
@@ -612,6 +971,21 @@ pub fn var_cy_from_str(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     from_str(cpu, args, VT_CY, 8)
 }
 
+/// VarR8FromCy(value, out): the currency's value, a 64-bit integer
+/// that is the value times 10000, passed by value.
+pub fn var_r8_from_cy(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let &[lo, hi, out] = args else { unreachable!() };
+    let cy = (lo as u64 | (hi as u64) << 32) as i64;
+    Some(convert_to(cpu, &Val::Cy(cy), VT_R8, 0, out, 8))
+}
+
+/// VarI1FromI2(value, out): the SHORT as a signed char,
+/// DISP_E_OVERFLOW outside -128 to 127.
+pub fn var_i1_from_i2(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let &[value, out] = args else { unreachable!() };
+    Some(convert_to(cpu, &Val::Int(value as u16 as i16 as i64), VT_I1, 0, out, 1))
+}
+
 /// VarCyFromI4(value, out): the value times 10000, which always fits.
 pub fn var_cy_from_i4(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let &[value, out] = args else { unreachable!() };
@@ -669,6 +1043,17 @@ pub fn var_bstr_from_i4(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     to_bstr(cpu, Val::Int(value as i32 as i64), flags, out)
 }
 
+/// VarBstrFromBool(value, lcid, flags, out): "False" for VARIANT_FALSE
+/// (0), "True" for any other value, where VariantChangeType gives "0"
+/// and "-1" unless asked for words (Wine's vartype.c, whose tests were
+/// run on Windows).
+pub fn var_bstr_from_bool(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let &[value, _lcid, _flags, out] = args else {
+        unreachable!()
+    };
+    to_bstr(cpu, Val::Bool(value as u16 as i16), VARIANT_ALPHABOOL, out)
+}
+
 /// VarBstrFromR4(value, lcid, flags, out): "%.7G" of the value.
 pub fn var_bstr_from_r4(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let &[value, _lcid, _flags, out] = args else {
@@ -724,7 +1109,7 @@ pub fn variant_time_to_system_time(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 /// rounded to the second, a round up to midnight taking the next day,
 /// and the milliseconds are 0, as Windows has them. None outside the
 /// dates a DATE holds, 1 January 100 to 31 December 9999.
-fn date_to_system_time(date: f64) -> Option<crate::win32::convert::SystemTime> {
+pub(super) fn date_to_system_time(date: f64) -> Option<crate::win32::convert::SystemTime> {
     use chrono::{NaiveDate, TimeDelta};
     const DATE_MIN: f64 = -657_434.0;
     const DATE_MAX: f64 = 2_958_465.0;
@@ -738,6 +1123,184 @@ fn date_to_system_time(date: f64) -> Option<crate::win32::convert::SystemTime> {
         + TimeDelta::seconds(seconds);
     let st = crate::win32::convert::system_time_of(at);
     (100..=9999).contains(&st[0]).then_some(st)
+}
+
+/// VarUdateFromDate(date, flags, out): the UDATE of the DATE `date`: its
+/// SYSTEMTIME, as `date_to_system_time` makes it, and its day of the
+/// year from 1. E_INVALIDARG for a date outside 1 January 100 to 31
+/// December 9999. The flags, which ask for another calendar, aren't
+/// taken: the date is the Gregorian calendar's.
+pub fn var_udate_from_date(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let &[lo, hi, _flags, out] = args else {
+        unreachable!()
+    };
+    let Some(u) = udate_of(f64::from_bits((hi as u64) << 32 | lo as u64)) else {
+        return Some(E_INVALIDARG);
+    };
+    if out == 0 || !cpu.bus.guest_probe(out, 18, true) {
+        return Some(E_INVALIDARG);
+    }
+    for (i, v) in u.iter().enumerate() {
+        cpu.bus.guest_write_16(out + 2 * i as u32, *v);
+    }
+    Some(S_OK)
+}
+
+/// A UDATE: a SYSTEMTIME, then the day of the year.
+type Udate = [u16; 9];
+
+pub(super) fn udate_of(date: f64) -> Option<Udate> {
+    use chrono::{Datelike, NaiveDate};
+    let st = date_to_system_time(date)?;
+    let day = NaiveDate::from_ymd_opt(st[0] as i32, st[1] as u32, st[3] as u32)?.ordinal();
+    let mut u = [0; 9];
+    u[..8].copy_from_slice(&st);
+    u[8] = day as u16;
+    Some(u)
+}
+
+/// VarDateFromUdate(udate, flags, out): the DATE of the UDATE's date
+/// and time (see `date_of_udate`), E_INVALIDARG for one it can't be.
+/// The flags (VAR_VALIDDATE) change nothing here.
+pub fn var_date_from_udate(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let &[at, _flags, out] = args else {
+        unreachable!()
+    };
+    if at == 0 || !cpu.bus.guest_probe(at, 18, false) {
+        return Some(E_INVALIDARG);
+    }
+    let mut u = [0u16; 9];
+    for (i, v) in u.iter_mut().enumerate() {
+        *v = cpu.bus.guest_read_16(at + 2 * i as u32);
+    }
+    let Some(date) = date_of_udate(&u) else {
+        return Some(E_INVALIDARG);
+    };
+    if out == 0 || !cpu.bus.guest_probe(out, 8, true) {
+        return Some(E_INVALIDARG);
+    }
+    cpu.bus.guest_write_bytes(out, &date.to_bits().to_le_bytes());
+    Some(S_OK)
+}
+
+/// The DATE of a UDATE's date and time, as Microsoft's page on
+/// VarDateFromUdate says ("Remarks"): a month outside 1 to 12 or a day
+/// over 31 is an error, a day past the end of its month moves into the
+/// next one, and day 0 is the last of the month before. The day of the
+/// week and of the year aren't looked at, and the time is taken to the
+/// second, as a DATE holds it; an hour, minute or second out of range
+/// is an error too. None for those, and outside the dates a DATE holds,
+/// 1 January 100 to 31 December 9999.
+fn date_of_udate(u: &Udate) -> Option<f64> {
+    use chrono::{Datelike, NaiveDate, TimeDelta};
+    let &[year, month, _, day, hour, minute, second, _, _] = u;
+    if !(1..=12).contains(&month) || day > 31 || hour > 23 || minute > 59 || second > 59 {
+        return None;
+    }
+    let first = NaiveDate::from_ymd_opt(year as i32, month as u32, 1)?;
+    let date = first + TimeDelta::days(day as i64 - 1);
+    if !(100..=9999).contains(&date.year()) {
+        return None;
+    }
+    let days = (date - NaiveDate::from_ymd_opt(1899, 12, 30)?).num_days() as f64;
+    let time = (hour as u32 * 3600 + minute as u32 * 60 + second as u32) as f64 / 86_400.0;
+    // A day before 30 December 1899 counts its time forward from
+    // midnight too (`date_to_system_time`).
+    Some(if days < 0.0 { days - time } else { days + time })
+}
+
+/// GetAltMonthNames(lcid, out): S_OK, with the address of the table of
+/// the locale's other month names at `out`, or NULL for a locale that
+/// has none. Microsoft's page on GetAltMonthNames says the function is
+/// "useful for Hijri, Polish and Russian alternate month names", and
+/// these three are the ones given here. Polish's and Russian's are the
+/// months' genitive forms, as in a date ("1 stycznia", "1 января");
+/// Arabic's the months of the Hijri calendar. The page's "TRUE on
+/// success" can't be right for a function declared as returning an
+/// HRESULT, whose success is S_OK, 0. The table is 13 pointers, the
+/// 13th to an empty name, as LOCALE_SMONTHNAME13 is for a calendar of
+/// 12 months. None of this, the names included, is checked against a
+/// real Windows. The program doesn't free it, as Windows keeps it: each
+/// call makes a new one, which stays (#3628).
+pub fn get_alt_month_names(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let &[lcid, out] = args else { unreachable!() };
+    if out == 0 || !cpu.bus.guest_probe(out, 4, true) {
+        return Some(E_INVALIDARG);
+    }
+    let Some(names) = alt_month_names(lcid) else {
+        cpu.bus.guest_write_32(out, 0);
+        return Some(S_OK);
+    };
+    let mut strings: Vec<Vec<u16>> = names.iter().map(|n| n.encode_utf16().collect()).collect();
+    strings.push(Vec::new());
+    let table_size = 4 * strings.len() as u32;
+    let text_size: u32 = strings.iter().map(|s| 2 * (s.len() as u32 + 1)).sum();
+    let block = crate::win32::ole32::task_alloc(cpu, table_size + text_size);
+    if block == 0 {
+        return Some(crate::win32::com::E_OUTOFMEMORY);
+    }
+    let mut at = block + table_size;
+    for (i, s) in strings.iter().enumerate() {
+        cpu.bus.guest_write_32(block + 4 * i as u32, at);
+        for &u in s.iter().chain([&0]) {
+            cpu.bus.guest_write_16(at, u);
+            at += 2;
+        }
+    }
+    cpu.bus.guest_write_32(out, block);
+    Some(S_OK)
+}
+
+/// The other month names of the locale `lcid`, by its primary language.
+fn alt_month_names(lcid: u32) -> Option<[&'static str; 12]> {
+    const LANG_ARABIC: u32 = 0x01;
+    const LANG_POLISH: u32 = 0x15;
+    const LANG_RUSSIAN: u32 = 0x19;
+    Some(match lcid & 0x3FF {
+        LANG_ARABIC => [
+            "محرم",
+            "صفر",
+            "ربيع الأول",
+            "ربيع الثاني",
+            "جمادى الأولى",
+            "جمادى الثانية",
+            "رجب",
+            "شعبان",
+            "رمضان",
+            "شوال",
+            "ذو القعدة",
+            "ذو الحجة",
+        ],
+        LANG_POLISH => [
+            "stycznia",
+            "lutego",
+            "marca",
+            "kwietnia",
+            "maja",
+            "czerwca",
+            "lipca",
+            "sierpnia",
+            "września",
+            "października",
+            "listopada",
+            "grudnia",
+        ],
+        LANG_RUSSIAN => [
+            "января",
+            "февраля",
+            "марта",
+            "апреля",
+            "мая",
+            "июня",
+            "июля",
+            "августа",
+            "сентября",
+            "октября",
+            "ноября",
+            "декабря",
+        ],
+        _ => return None,
+    })
 }
 
 #[cfg(test)]
@@ -800,13 +1363,13 @@ mod tests {
         );
         assert_eq!(int(Val::Real(3e9)), Err(DISP_E_OVERFLOW));
         assert_eq!(int(Val::Null), Err(DISP_E_TYPEMISMATCH));
-        assert_eq!(int(Val::Bool(true)), Ok(-1));
+        assert_eq!(int(Val::Bool(-1)), Ok(-1));
     }
 
     #[test]
     fn bools_print_as_numbers_unless_asked() {
-        assert_eq!(text(&Val::Bool(true), VT_BOOL), "-1");
-        match change(&Val::Bool(false), VT_BSTR, VARIANT_ALPHABOOL) {
+        assert_eq!(text(&Val::Bool(-1), VT_BOOL), "-1");
+        match change(&Val::Bool(0), VT_BSTR, VARIANT_ALPHABOOL) {
             Ok(Out::Str(s)) => assert_eq!(String::from_utf16_lossy(&s), "False"),
             _ => panic!("no text"),
         }
@@ -825,6 +1388,160 @@ mod tests {
         assert_eq!(ui4("4294967296"), Err(DISP_E_OVERFLOW));
         assert_eq!(ui4("-1"), Err(DISP_E_OVERFLOW));
         assert_eq!(ui4("x"), Err(DISP_E_TYPEMISMATCH));
+    }
+
+    #[test]
+    fn udates_carry_the_day_of_the_year() {
+        assert_eq!(udate_of(36526.5), Some([2000, 1, 6, 1, 12, 0, 0, 0, 1]));
+        assert_eq!(udate_of(36891.0), Some([2000, 12, 0, 31, 0, 0, 0, 0, 366]));
+        assert_eq!(udate_of(2_958_466.0), None);
+    }
+
+    #[test]
+    fn udates_fix_only_their_days() {
+        let date = |y, m, d, h| date_of_udate(&[y, m, 0, d, h, 0, 0, 0, 0]);
+        assert_eq!(date(2000, 1, 1, 12), Some(36526.5));
+        // 29 February 2001 is 1 March, day 0 the last of the month
+        // before (Microsoft's page on VarDateFromUdate).
+        assert_eq!(date(2001, 2, 29, 0), date(2001, 3, 1, 0));
+        assert_eq!(date(2001, 2, 0, 0), date(2001, 1, 31, 0));
+        assert_eq!(date(2000, 13, 1, 0), None);
+        assert_eq!(date(2000, 0, 1, 0), None);
+        assert_eq!(date(2000, 1, 32, 0), None);
+        assert_eq!(date(2000, 1, 1, 24), None);
+        // The day of the week and of the year aren't looked at.
+        assert_eq!(date_of_udate(&[2000, 1, 3, 1, 0, 0, 0, 500, 77]), Some(36526.0));
+        // A day before 30 December 1899 counts its time forward.
+        assert_eq!(date(1899, 12, 29, 6), Some(-1.25));
+        assert_eq!(date(99, 12, 31, 0), None);
+        assert_eq!(date(9999, 12, 31, 0), Some(2_958_465.0));
+    }
+
+    #[test]
+    fn three_languages_have_other_month_names() {
+        assert_eq!(alt_month_names(0x409), None);
+        assert_eq!(alt_month_names(0x407), None);
+        assert_eq!(alt_month_names(0x415).map(|n| n[0]), Some("stycznia"));
+        assert_eq!(alt_month_names(0x419).map(|n| n[11]), Some("декабря"));
+        assert_eq!(alt_month_names(0x401).map(|n| n[8]), Some("رمضان"));
+        assert_eq!(alt_month_names(0x801).map(|n| n[0]), Some("محرم"));
+    }
+
+    #[test]
+    fn decimals_change_to_and_from_the_other_types() {
+        let dec = |v: Val| match change(&v, VT_DECIMAL, 0) {
+            Ok(Out::Dec(d)) => Ok(d),
+            Ok(_) => Err(0),
+            Err(e) => Err(e),
+        };
+        let d = |mantissa, scale, negative| Decimal {
+            mantissa,
+            scale,
+            negative,
+        };
+        assert_eq!(dec(Val::Int(-7)), Ok(d(7, 0, true)));
+        assert_eq!(dec(Val::Real(0.1)), Ok(d(1, 1, false)));
+        assert_eq!(dec(Val::Cy(15000)), Ok(d(15000, 4, false)));
+        assert_eq!(dec(Val::Bool(-1)), Ok(d(1, 0, true)));
+        assert_eq!(dec(Val::Str("12.50".encode_utf16().collect())), Ok(d(125, 1, false)));
+        assert_eq!(dec(Val::Real(1e30)), Err(DISP_E_OVERFLOW));
+        assert_eq!(dec(Val::Null), Err(DISP_E_TYPEMISMATCH));
+        let from = Val::Dec(d(25, 1, false));
+        match change(&from, VT_I4, 0) {
+            Ok(Out::Bits(VT_I4, b)) => assert_eq!(b, 2),
+            _ => panic!("no I4"),
+        }
+        assert_eq!(text(&Val::Dec(d(150, 2, true)), VT_DECIMAL), "-1.50");
+        // Integers and currency round by all of a DECIMAL's digits.
+        let just_over = Val::Dec(d(250_000_000_000_000_000_001, 20, false));
+        match change(&just_over, VT_I4, 0) {
+            Ok(Out::Bits(VT_I4, b)) => assert_eq!(b, 3),
+            _ => panic!("no I4"),
+        }
+        let big = Val::Dec(d(92_233_720_368_547_758_065, 5, true));
+        match change(&big, VT_CY, 0) {
+            Ok(Out::Bits(VT_CY, b)) => assert_eq!(b as i64, -9_223_372_036_854_775_806),
+            _ => panic!("no CY"),
+        }
+    }
+
+    #[test]
+    fn strings_read_as_var_parse_num_from_str_reads_them() {
+        let int = |s: &str| match change(&Val::Str(s.encode_utf16().collect()), VT_I4, 0) {
+            Ok(Out::Bits(_, b)) => Ok(b as u32 as i32),
+            Ok(_) => Err(0),
+            Err(e) => Err(e),
+        };
+        assert_eq!(int("(12)"), Ok(-12));
+        assert_eq!(int("$5"), Ok(5));
+        assert_eq!(int("7-"), Ok(-7));
+        assert_eq!(int("1.5e1"), Ok(15));
+        assert_eq!(int("12abc"), Err(DISP_E_TYPEMISMATCH));
+        assert_eq!(int(""), Err(DISP_E_TYPEMISMATCH));
+        // What the parser or VarNumFromParseNum finds too big is an
+        // overflow: a hexadecimal number past 32 bits, a number past the
+        // type's range. An exponent past an i32 isn't read at all.
+        assert_eq!(int("&H100000000"), Err(DISP_E_OVERFLOW));
+        assert_eq!(int("1e99999999999"), Err(DISP_E_TYPEMISMATCH));
+        let r8 = |s: &str| match change(&Val::Str(s.encode_utf16().collect()), VT_R8, 0) {
+            Ok(Out::Bits(_, b)) => Ok(f64::from_bits(b)),
+            Ok(_) => Err(0),
+            Err(e) => Err(e),
+        };
+        assert_eq!(r8("&H100000000"), Err(DISP_E_OVERFLOW));
+        assert_eq!(r8("1e300"), Ok(1e300));
+        // A double past its range is infinity, and a "d" starts an
+        // exponent, as on Windows 98 SE (fixtures/probe-msxml-dom,
+        // "VarR8FromStr" and "VariantChangeType R8").
+        assert_eq!(r8("1e400"), Ok(f64::INFINITY));
+        assert_eq!(r8("-1e400"), Ok(f64::NEG_INFINITY));
+        assert_eq!(r8("2d0"), Ok(2.0));
+        assert_eq!(r8("2D1"), Ok(20.0));
+        // Windows prints this one 1.0000000099999999: the nearest double.
+        assert_eq!(r8("1.00000001"), Ok(1.00000001));
+        assert_eq!(r8("9007199254740993"), Ok(9007199254740992.0));
+        // A negative zero keeps its sign (fixtures/probe-msxml-dom, the
+        // bytes lines).
+        for t in ["-0", "-0.0", "-1e-400", "(0)", "0-"] {
+            assert_eq!(r8(t).map(f64::to_bits), Ok((-0.0f64).to_bits()), "{t}");
+            let r4 = change(&Val::Str(t.encode_utf16().collect()), VT_R4, 0);
+            assert!(matches!(r4, Ok(Out::Bits(VT_R4, 0x8000_0000))), "{t}");
+        }
+        let r4 = |s: &str| change(&Val::Str(s.encode_utf16().collect()), VT_R4, 0).err();
+        assert_eq!(r4("1e400"), Some(DISP_E_OVERFLOW));
+        assert_eq!(r4("1e50"), Some(DISP_E_OVERFLOW));
+        // "1e400" changed to VT_BOOL is true (fixtures/probe-msxml-dom,
+        // "VariantChangeType VT_BOOL").
+        let boolean = |s: &str| change(&Val::Str(s.encode_utf16().collect()), VT_BOOL, 0);
+        assert!(matches!(
+            boolean("1e400"),
+            Ok(Out::Bits(VT_BOOL, VARIANT_TRUE))
+        ));
+        assert!(matches!(boolean("0"), Ok(Out::Bits(VT_BOOL, 0))));
+        for t in ["0.4", "0.5", "-0.4", "1.5", "-1e400", "2d-1"] {
+            assert!(
+                matches!(boolean(t), Ok(Out::Bits(VT_BOOL, VARIANT_TRUE))),
+                "{t}"
+            );
+        }
+        assert!(matches!(boolean("1e-400"), Ok(Out::Bits(VT_BOOL, 0))));
+        assert_eq!(boolean("1e99999999999").err(), Some(DISP_E_TYPEMISMATCH));
+        for t in ["True", "#TRUE#", "1e-310", "1e-320", "4.9e-324"] {
+            assert!(
+                matches!(boolean(t), Ok(Out::Bits(VT_BOOL, VARIANT_TRUE))),
+                "{t}"
+            );
+        }
+        for t in ["false", "FALSE", "#FALSE#"] {
+            assert!(matches!(boolean(t), Ok(Out::Bits(VT_BOOL, 0))), "{t}");
+        }
+        assert_eq!(boolean("#true#").err(), Some(DISP_E_TYPEMISMATCH));
+        assert_eq!(boolean("#false#").err(), Some(DISP_E_TYPEMISMATCH));
+        assert_eq!(boolean(" TRUE ").err(), Some(DISP_E_TYPEMISMATCH));
+        assert_eq!(boolean("\u{a0}True").err(), Some(DISP_E_TYPEMISMATCH));
+        let dec = |s: &str| change(&Val::Str(s.encode_utf16().collect()), VT_DECIMAL, 0).err();
+        assert_eq!(dec("&H100000000"), Some(DISP_E_OVERFLOW));
+        assert_eq!(dec("x"), Some(DISP_E_TYPEMISMATCH));
     }
 
     #[test]

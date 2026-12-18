@@ -96,6 +96,6 @@ system's memory.
   mutex, a semaphore and a file mapping. GetFileType gives 3
   (FILE_TYPE_PIPE) for the pipe.
 
-The built-in Windows has no pipes (no CreatePipe), so its PeekNamedPipe
-gives the errors for the handles that aren't pipes. It doesn't return
-QueueUserAPC's system address: it returns 1.
+For how the built-in Windows passes pipe handles between processes, see
+[the anonymous pipe probe](../probe-win98-pipe/). The built-in Windows
+returns 1 for QueueUserAPC instead of the system address.

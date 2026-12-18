@@ -33,6 +33,11 @@ use std::borrow::Cow;
 pub const D3DDP_DONOTCLIP: u32 = 0x4;
 pub const D3DDP_DONOTUPDATEEXTENTS: u32 = 0x8;
 pub const D3DDP_DONOTLIGHT: u32 = 0x10;
+/// The color model of the Ramp device (`Device::model`).
+const D3DCOLOR_MONO: u32 = 1;
+/// D3DLIGHTSTATE_MATERIAL: the handle of the material Direct3D 3 to 6
+/// light with, 0 for none.
+const LIGHTSTATE_MATERIAL: usize = 1;
 
 /// The FVF code of a vertex type: IDirect3DDevice2's D3DVERTEXTYPE, or
 /// an FVF code from IDirect3DDevice3 on.
@@ -209,6 +214,39 @@ pub fn setup_in(
     })
 }
 
+/// Whether a draw of a device of `version` lights its vertices, with
+/// D3DRENDERSTATE_LIGHTING on or off (`lighting`, which Direct3D 7 and 8
+/// go by) and the material handle of D3DLIGHTSTATE_MATERIAL (before
+/// Direct3D 7). Direct3D 3 to 6 light a vertex with a normal, unless
+/// the draw says D3DDP_DONOTLIGHT, and only while the material state
+/// names a material: with 0, a new device's, the vertex keeps its own
+/// diffuse and specular colours, or is white without them. That holds
+/// for DrawPrimitive, DrawIndexedPrimitive, Begin and Vertex, and
+/// DrawPrimitiveVB (fixtures/probe-d3d-null-material, Windows 98 SE's
+/// DirectX 6.1 on its RGB device). Earthworm Jim 3D draws its rooms
+/// with no material. `IDirect3DDevice3` also goes by LIGHTING, as it
+/// did: DirectX 6.1, which has no such state, can't show what a later
+/// runtime does with it. The probe didn't draw on the Ramp device
+/// (`ramp`), which keeps the rule it had: a vertex with a normal is
+/// lit, and Direct3D 6 ignores DONOTLIGHT.
+fn lights(
+    version: u32,
+    layout: &Layout,
+    flags: u32,
+    lighting: bool,
+    material: u32,
+    ramp: bool,
+) -> bool {
+    let asked = flags & D3DDP_DONOTLIGHT == 0 || ramp && version == 3;
+    let old = layout.normal.is_some() && asked && (material != 0 || ramp);
+    !layout.rhw
+        && match version {
+            7 | 8 => lighting,
+            3 => lighting && old,
+            _ => old,
+        }
+}
+
 /// The pipeline's setup for the device `d`, as `setup_in` says.
 fn setup_of(
     cpu: &mut Cpu,
@@ -230,12 +268,9 @@ fn setup_of(
             }
         }
     }
-    let lit = !layout.rhw
-        && match version {
-            7 | 8 => s(RS_LIGHTING) != 0,
-            3 => s(RS_LIGHTING) != 0 && layout.normal.is_some(),
-            _ => layout.normal.is_some() && flags & D3DDP_DONOTLIGHT == 0,
-        };
+    let handle = d.light_states[LIGHTSTATE_MATERIAL];
+    let ramp = d.model == D3DCOLOR_MONO;
+    let lit = lights(version, layout, flags, s(RS_LIGHTING) != 0, handle, ramp);
     let lighting = if lit {
         let (lights, material) = if version >= 7 {
             let lights = d
@@ -247,7 +282,7 @@ fn setup_of(
             (lights, material(&d.material))
         } else {
             let lights = super::light::lights_of(cpu, viewport);
-            let m = super::material::of_handle(cpu, d, d.light_states[1]).unwrap_or_default();
+            let m = super::material::of_handle(cpu, d, handle).unwrap_or_default();
             (lights, m)
         };
         let a = pipeline::rgba(s(RS_AMBIENT));
@@ -506,11 +541,12 @@ pub fn draw(
     order: Option<&[u32]>,
     flags: u32,
 ) -> Result<(), u32> {
-    draw_blended(cpu, id, version, layout, kind, vertices, order, flags, None)
+    draw_blended(cpu, id, version, layout, kind, vertices, order, flags, None, &[])
 }
 
-/// Draw as `draw` does, the vertices blended as `blend` says (Direct3D
-/// 8's geometry blending).
+/// Draw as `draw` does, the vertices blended as `blend` says. `clipped`
+/// holds the positions Direct3D 8's ProcessVertices kept, indexed by
+/// their place in `vertices`.
 #[allow(clippy::too_many_arguments)]
 pub fn draw_blended(
     cpu: &mut Cpu,
@@ -522,6 +558,7 @@ pub fn draw_blended(
     order: Option<&[u32]>,
     flags: u32,
     blend: Option<Blend>,
+    clipped: &[(usize, Clipped)],
 ) -> Result<(), u32> {
     check_kind(kind)?;
     // One setup for the card and the pipeline both: making it records
@@ -538,8 +575,9 @@ pub fn draw_blended(
         return Ok(());
     }
     let prims = primitives(kind, order, vertices.len())?;
+    let clip = (setup.clip && !clipped.is_empty()).then_some(Clip::D3d8(clipped));
     let range = Range::Read(vertices);
-    draw_set_up(cpu, id, &setup, layout, range, None, &prims, flags);
+    draw_set_up(cpu, id, &setup, layout, range, clip, &prims, flags);
     Ok(())
 }
 
@@ -757,8 +795,14 @@ fn draw_clipped(
         setup.blend = blend;
     }
     let vertices = Range::Read(vertices);
-    draw_set_up(cpu, id, &setup, layout, vertices, clip, prims, flags);
+    draw_set_up(cpu, id, &setup, layout, vertices, clip.map(Clip::D3d7), prims, flags);
     Ok(())
+}
+
+#[derive(Clone, Copy)]
+enum Clip<'a> {
+    D3d7(&'a [Option<Clipped>]),
+    D3d8(&'a [(usize, Clipped)]),
 }
 
 /// `draw_clipped` with the pipeline's setup made already, of the
@@ -770,17 +814,26 @@ fn draw_set_up(
     setup: &Setup,
     layout: &Layout,
     range: Range,
-    clip: Option<&[Option<Clipped>]>,
+    clip: Option<Clip<'_>>,
     prims: &[Prim],
     flags: u32,
 ) {
-    if clip.is_none()
+    if !matches!(clip, Some(Clip::D3d7(_)))
         && let Some(sparse) = Sparse::of(prims, range.len())
     {
         let kept: Vec<Vertex> = sparse.kept.iter().map(|&i| range.get(i)).collect();
         let processed = {
             let _profile = crate::profile::zone(crate::profile::Zone::D3dVertices);
-            pipeline::process(setup, &kept, layout)
+            let mut processed = pipeline::process(setup, &kept, layout);
+            if let Some(Clip::D3d8(clipped)) = clip {
+                for (p, &index) in processed.iter_mut().zip(&sparse.kept) {
+                    if let Ok(i) = clipped.binary_search_by_key(&index, |&(i, _)| i) {
+                        let c = clipped[i].1;
+                        *p = pipeline::at_clip_coordinates(setup, p, c.clip, c.planes);
+                    }
+                }
+            }
+            processed
         };
         let drawn = rasterize(cpu, id, setup, &processed, &sparse.prims);
         let unused = Unused {
@@ -796,9 +849,16 @@ fn draw_set_up(
     let vertices = &vertices[..];
     let mut processed = {
         let _profile = crate::profile::zone(crate::profile::Zone::D3dVertices);
-        pipeline::process(setup, vertices, layout)
+        let mut processed = pipeline::process(setup, vertices, layout);
+        if let Some(Clip::D3d8(clipped)) = clip {
+            for &(i, c) in clipped {
+                processed[i] =
+                    pipeline::at_clip_coordinates(setup, &processed[i], c.clip, c.planes);
+            }
+        }
+        processed
     };
-    if let Some(clip) = clip {
+    if let Some(Clip::D3d7(clip)) = clip {
         for ((p, v), c) in processed.iter_mut().zip(vertices).zip(clip) {
             if let Some(c) = c
                 && setup.view_map.screen(c.clip).map(f32::to_bits) == v.position.map(f32::to_bits)
@@ -808,7 +868,7 @@ fn draw_set_up(
         }
     }
     let drawn = rasterize(cpu, id, setup, &processed, prims);
-    if clip.is_some() {
+    if matches!(clip, Some(Clip::D3d7(_))) {
         // ProcessVertices put their clip codes in the clip status
         // already. Drawn, they are screen vertices, which add none:
         // counted again, a draw of some of them would add the codes
@@ -1449,6 +1509,31 @@ mod tests {
         fn point(&mut self, v: &pipeline::ScreenVertex) {
             self.0.push(*v);
         }
+    }
+
+    /// Before Direct3D 7 a vertex with a normal is lit only while the
+    /// material state names a material, and never in a draw with
+    /// D3DDP_DONOTLIGHT, which Direct3D 6 honours too.
+    #[test]
+    fn old_devices_light_only_with_a_material_and_without_donotlight() {
+        let normal = Layout::of(0x2 | 0x10 | 0x40).unwrap();
+        let plain = Layout::of(0x2 | 0x40).unwrap();
+        for v in [1, 2, 3] {
+            let lit = |layout, flags, material| lights(v, layout, flags, true, material, false);
+            assert!(!lit(&normal, 0, 0), "v{v} no material");
+            assert!(lit(&normal, 0, 7), "v{v} a material");
+            assert!(!lit(&normal, D3DDP_DONOTLIGHT, 7), "v{v} D3DDP_DONOTLIGHT");
+            assert!(!lit(&plain, 0, 7), "v{v} no normal");
+        }
+        assert!(!lights(3, &normal, 0, false, 7, false), "LIGHTING off");
+        // Direct3D 7 goes by LIGHTING alone.
+        assert!(lights(7, &normal, 0, true, 0, false));
+        assert!(lights(7, &plain, D3DDP_DONOTLIGHT, true, 0, false));
+        // The Ramp device, which the probe didn't draw on, lights as it
+        // did.
+        assert!(lights(2, &normal, 0, true, 0, true));
+        assert!(!lights(2, &normal, D3DDP_DONOTLIGHT, true, 0, true));
+        assert!(lights(3, &normal, D3DDP_DONOTLIGHT, true, 0, true));
     }
 
     #[test]

@@ -16,6 +16,7 @@
 //! procedure is another task needs nothing more.
 
 use super::call::{self, Call};
+use super::thread::Thread;
 use crate::cpu::Cpu;
 
 /// What comes after a step.
@@ -167,6 +168,9 @@ pub static TASKS: &[Step] = &[
     super::dmusic::stream_step,
     super::advpack::step,
     super::shell32::desk::step,
+    super::shdocvw::step,
+    super::setupapi::step,
+    super::setupapi::cabinet_step,
 ];
 
 /// The `TASKS` places of the tasks other DLLs than USER32 start.
@@ -203,6 +207,9 @@ pub const RICHED32_STREAM: u16 = 50;
 pub const DMUSIC_STREAM: u16 = 51;
 pub const ADVPACK: u16 = 52;
 pub const DESK: u16 = 53;
+pub const SHDOCVW: u16 = 54;
+pub const SETUPAPI: u16 = 55;
+pub const SETUPAPI_CABINET: u16 = 56;
 
 /// Start the task `kind` with the variables `vars` and, if `scratch` is
 /// more than 0, that many bytes of scratch space: for a function's
@@ -302,14 +309,58 @@ fn run(cpu: &mut Cpu, mut task: Task, resume: (u32, u32), mut value: u32) -> Opt
 /// the calls' data as `Task::encode` lays it out, without decoding: a
 /// window procedure asks for each message.
 pub fn any_running(cpu: &Cpu, kind: u16, test: impl Fn(&[u32]) -> bool) -> bool {
+    running(cpu, kind).any(test)
+}
+
+/// The variables of the first task `kind` that `any_running` would find
+/// for `test`.
+pub fn running_vars(cpu: &Cpu, kind: u16, test: impl Fn(&[u32]) -> bool) -> Option<Vec<u32>> {
+    running(cpu, kind)
+        .find(|vars| test(vars))
+        .map(<[u32]>::to_vec)
+}
+
+/// Whether a task `kind` that `any_running` would find for `test` waits
+/// at `step`: the call it made to go on there hasn't returned.
+pub fn any_running_at(cpu: &Cpu, kind: u16, step: u16, test: impl Fn(&[u32]) -> bool) -> bool {
+    running_steps(cpu, kind).any(|(at, vars)| at == step && test(vars))
+}
+
+/// The variables of the running process's tasks `kind` that are running.
+fn running(cpu: &Cpu, kind: u16) -> impl Iterator<Item = &[u32]> {
+    running_steps(cpu, kind).map(|(_, vars)| vars)
+}
+
+/// The step each of `running`'s tasks goes on at, with its variables.
+fn running_steps(cpu: &Cpu, kind: u16) -> impl Iterator<Item = (u16, &[u32])> {
     super::running(cpu)
         .into_iter()
         .flat_map(|p| &p.threads)
         .filter(|t| t.exit_code.is_none())
-        .flat_map(|t| &t.calls)
+        .flat_map(move |thread| thread_steps(thread, kind))
+}
+
+/// Whether the calling thread has a running task of this kind.
+pub(crate) fn any_running_on_current_thread(
+    cpu: &Cpu,
+    kind: u16,
+    test: impl Fn(&[u32]) -> bool,
+) -> bool {
+    super::running(cpu)
+        .and_then(|process| process.current_thread())
+        .is_some_and(|thread| thread_steps(thread, kind).any(|(_, vars)| test(vars)))
+}
+
+fn thread_steps(thread: &Thread, kind: u16) -> impl Iterator<Item = (u16, &[u32])> {
+    thread
+        .calls
+        .iter()
         .filter(|c| c.then == call::TASK)
-        .filter(|c| c.data.first().is_some_and(|&head| head as u16 == kind))
-        .any(|c| test(c.data.get(2..).unwrap_or_default()))
+        .filter(move |c| c.data.first().is_some_and(|&head| head as u16 == kind))
+        .map(|c| {
+            let step = (c.data[0] >> 16) as u16;
+            (step, c.data.get(2..).unwrap_or_default())
+        })
 }
 
 /// A call a task made returned `value`: it goes on.

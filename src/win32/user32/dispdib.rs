@@ -4,8 +4,9 @@
 //! DISPDIB.DLL (`kernel32::process::load_module`), and the messages it
 //! takes. Windows 95 and 98 ship DISPDIB.DLL, a 16-bit DLL, in SYSTEM,
 //! and it registers the class as it loads. The built-in Windows has the
-//! class from the start, as one of the system's, and has no file of the
-//! DLL.
+//! class from the start, as one of the system's. Its DISPDIB.DLL in
+//! SYSTEM is the built-in 16-bit module (`win16::dispdib`), which has
+//! the DLL's entry points for the raw VGA modes and registers nothing.
 //!
 //! The program sends the format of its pictures (WM_COPYDATA with
 //! `DDM_SETFMT`: a BITMAPINFO of 8 bits a pixel, 320 pixels wide and
@@ -209,20 +210,19 @@ fn end(cpu: &mut Cpu, hwnd: u32) {
     }
 }
 
-/// The process `pid` ends: a window of its that has the VGA gives it
-/// back, before USER32 forgets its windows.
-pub fn process_ending(cpu: &mut Cpu, pid: u32) {
+/// The windows `gone` go without the messages DestroyWindow sends, as
+/// their thread or process ended: a DisplayDibWindow among them that has
+/// the VGA gives it back, as at its WM_DESTROY, before USER32 forgets
+/// them, so that the screen doesn't stay in its mode with no window left
+/// to end it.
+pub fn windows_going(cpu: &mut Cpu, gone: &[u32]) {
     let Some(class) = super::class::find_system(user(cpu), CLASS) else {
         return;
     };
-    let windows: Vec<u32> = user(cpu)
-        .windows
+    let windows: Vec<u32> = gone
         .iter()
-        .enumerate()
-        .filter_map(|(i, w)| {
-            let w = w.as_ref()?;
-            (w.pid == pid && w.class == class).then_some(super::handle(i))
-        })
+        .copied()
+        .filter(|&hwnd| user(cpu).window(hwnd).is_some_and(|w| w.class == class))
         .collect();
     for hwnd in windows {
         end(cpu, hwnd);
@@ -279,7 +279,7 @@ fn draw(cpu: &mut Cpu, hwnd: u32, at: u32, len: u32) -> u32 {
 
 /// Put the VGA in the 320-pixel mode of `height` lines and clear it:
 /// mode 13h, unchained for 240 and 400 lines (Mode X's registers).
-fn set_vga_mode(cpu: &mut Cpu, height: u32) {
+pub(crate) fn set_vga_mode(cpu: &mut Cpu, height: u32) {
     crate::win32::dos(cpu, |cpu| {
         crate::interrupts::int10::set_mode(cpu, 0x13);
         if height == 200 {

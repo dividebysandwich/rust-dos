@@ -1,0 +1,507 @@
+LoadLibrary ok
+compressor open
+COMPRESS_GET_FORMAT 0
+compressed format IV50, 40 bytes of header
+COMPRESS_BEGIN 0
+GET_PALETTE 0
+GET_PALETTE wrote biClrUsed 256, biClrImportant 0
+  0 00 00 00 00     1 80 00 00 00     2 00 80 00 00     3 80 80 00 00
+  4 00 00 80 00     5 80 00 80 00     6 00 80 80 00     7 C0 C0 C0 00
+  8 C0 DC C0 00     9 A6 CA F0 00    10 00 2F 00 04    11 00 42 00 04
+ 12 00 55 00 04    13 0E 67 00 04    14 20 7A 13 04    15 33 8C 25 04
+ 16 46 9F 38 04    17 58 B2 4B 04    18 6B C4 5D 04    19 7D D7 70 04
+ 20 90 EA 82 04    21 A3 FC 95 04    22 B5 FF A8 04    23 C8 FF BA 04
+ 24 00 23 09 04    25 00 35 1B 04    26 00 48 2E 04    27 0E 5B 41 04
+ 28 20 6D 53 04    29 33 80 66 04    30 45 93 79 04    31 58 A5 8B 04
+ 32 6B B8 9E 04    33 7D CA B0 04    34 90 DD C3 04    35 A3 F0 D6 04
+ 36 B5 FF E8 04    37 C8 FF FB 04    38 00 16 49 04    39 00 29 5C 04
+ 40 00 3C 6F 04    41 0E 4E 81 04    42 20 61 94 04    43 33 73 A6 04
+ 44 45 86 B9 04    45 58 99 CC 04    46 6B AB DE 04    47 7D BE F1 04
+ 48 90 D1 FF 04    49 A3 E3 FF 04    50 B5 F6 FF 04    51 C8 FF FF 04
+ 52 00 0A 8A 04    53 00 1C 9C 04    54 00 2F AF 04    55 0E 42 C2 04
+ 56 20 54 D4 04    57 33 67 E7 04    58 45 7A FA 04    59 58 8C FF 04
+ 60 6B 9F FF 04    61 7D B1 FF 04    62 90 C4 FF 04    63 A3 D7 FF 04
+ 64 B5 E9 FF 04    65 C8 FC FF 04    66 09 15 00 04    67 1B 28 00 04
+ 68 2E 3B 00 04    69 41 4D 00 04    70 53 60 13 04    71 66 72 25 04
+ 72 79 85 38 04    73 8B 98 4B 04    74 9E AA 5D 04    75 B0 BD 70 04
+ 76 C3 D0 83 04    77 D6 E2 95 04    78 E8 F5 A8 04    79 FB FF BA 04
+ 80 09 09 09 04    81 1B 1B 1B 04    82 2E 2E 2E 04    83 41 41 41 04
+ 84 53 53 53 04    85 66 66 66 04    86 79 79 79 04    87 8B 8B 8B 04
+ 88 9E 9E 9E 04    89 B0 B0 B0 04    90 C3 C3 C3 04    91 D6 D6 D6 04
+ 92 E8 E8 E8 04    93 FB FB FB 04    94 09 00 49 04    95 1B 0F 5C 04
+ 96 2E 22 6F 04    97 41 34 81 04    98 53 47 94 04    99 66 59 A6 04
+100 79 6C B9 04   101 8B 7F CC 04   102 9E 91 DE 04   103 B0 A4 F1 04
+104 C3 B7 FF 04   105 D6 C9 FF 04   106 E8 DC FF 04   107 FB EE FF 04
+108 09 00 8A 04   109 1B 02 9D 04   110 2E 15 AF 04   111 41 28 C2 04
+112 53 3A D4 04   113 66 4D E7 04   114 78 60 FA 04   115 8B 72 FF 04
+116 9E 85 FF 04   117 B0 97 FF 04   118 C3 AA FF 04   119 D6 BD FF 04
+120 E8 CF FF 04   121 FB E2 FF 04   122 3C 00 00 04   123 4F 0E 00 04
+124 61 21 00 04   125 74 33 00 04   126 86 46 13 04   127 99 58 25 04
+128 AC 6B 38 04   129 BE 7E 4B 04   130 D1 90 5D 04   131 E4 A3 70 04
+132 F6 B6 83 04   133 FF C8 95 04   134 FF DB A8 04   135 FF ED BA 04
+136 3C 00 09 04   137 4F 01 1B 04   138 61 14 2E 04   139 74 27 41 04
+140 86 39 53 04   141 99 4C 66 04   142 AC 5F 79 04   143 BE 71 8B 04
+144 D1 84 9E 04   145 E4 96 B0 04   146 F6 A9 C3 04   147 FF BC D6 04
+148 FF CE E8 04   149 FF E1 FB 04   150 3C 00 49 04   151 4E 00 5C 04
+152 61 08 6F 04   153 74 1A 81 04   154 86 2D 94 04   155 99 3F A7 04
+156 AC 52 B9 04   157 BE 65 CC 04   158 D1 77 DE 04   159 E3 8A F1 04
+160 F6 9D FF 04   161 FF AF FF 04   162 FF C2 FF 04   163 FF D4 FF 04
+164 3C 00 8A 04   165 4E 00 9D 04   166 61 00 AF 04   167 74 0E C2 04
+168 86 20 D4 04   169 99 33 E7 04   170 AC 46 FA 04   171 BE 58 FF 04
+172 D1 6B FF 04   173 E3 7D FF 04   174 F6 90 FF 04   175 FF A3 FF 04
+176 FF B5 FF 04   177 FF C8 FF 04   178 6F 00 00 04   179 82 00 00 04
+180 94 07 00 04   181 A7 19 00 04   182 B9 2C 13 04   183 CC 3E 25 04
+184 DF 51 38 04   185 F1 64 4B 04   186 FF 76 5D 04   187 FF 89 70 04
+188 FF 9C 83 04   189 FF AE 95 04   190 FF C1 A8 04   191 FF D3 BA 04
+192 6F 00 09 04   193 82 00 1C 04   194 94 00 2E 04   195 A7 0D 41 04
+196 B9 1F 53 04   197 CC 32 66 04   198 DF 45 79 04   199 F1 57 8B 04
+200 FF 6A 9E 04   201 FF 7C B0 04   202 FF 8F C3 04   203 FF A2 D6 04
+204 FF B4 E8 04   205 FF C7 FB 04   206 6F 00 49 04   207 82 00 5C 04
+208 94 00 6F 04   209 A7 00 81 04   210 B9 13 94 04   211 CC 25 A7 04
+212 DF 38 B9 04   213 F1 4B CC 04   214 FF 5D DE 04   215 FF 70 F1 04
+216 FF 83 FF 04   217 FF 95 FF 04   218 FF A8 FF 04   219 FF BA FF 04
+220 6F 00 8A 04   221 82 00 9D 04   222 94 00 AF 04   223 A7 00 C2 04
+224 B9 06 D4 04   225 CC 19 E7 04   226 DF 2C FA 04   227 F1 3E FF 04
+228 FF 51 FF 04   229 FF 63 FF 04   230 FF 76 FF 04   231 FF 89 FF 04
+232 FF 9B FF 04   233 FF AE FF 04   234 5F BF BF 00   235 7F BF BF 00
+236 9F BF BF 00   237 BF BF BF 00   238 DF BF BF 00   239 FF BF BF 00
+240 3F DF BF 00   241 5F DF BF 00   242 7F DF BF 00   243 9F DF BF 00
+244 BF DF BF 00   245 DF DF BF 00   246 FF FB F0 00   247 A0 A0 A4 00
+248 80 80 80 00   249 FF 00 00 00   250 00 FF 00 00   251 FF FF 00 00
+252 00 00 FF 00   253 FF 00 FF 00   254 00 FF FF 00   255 FF FF FF 00
+GET_PALETTE for a 24-bit output 0
+GET_PALETTE for 8 bits, marked: 0, biClrUsed 256, biClrImportant 0, 256 colours as above, 0 left as they were
+  header after: biSize 40, 64 x 64, planes 1, 8 bits, compression 00000000, biSizeImage 4096, pels 0 x 0
+GET_PALETTE for 16 bits, marked: 0, biClrUsed 256, biClrImportant 0, 256 colours as above, 0 left as they were
+  header after: biSize 40, 64 x 64, planes 1, 16 bits, compression 00000000, biSizeImage 8192, pels 0 x 0
+GET_PALETTE for 24 bits, marked: 0, biClrUsed 256, biClrImportant 0, 256 colours as above, 0 left as they were
+  header after: biSize 40, 64 x 64, planes 1, 24 bits, compression 00000000, biSizeImage 12288, pels 0 x 0
+GET_PALETTE for 32 bits, marked: 0, biClrUsed 256, biClrImportant 0, 256 colours as above, 0 left as they were
+  header after: biSize 40, 64 x 64, planes 1, 32 bits, compression 00000000, biSizeImage 16384, pels 0 x 0
+GET_PALETTE for 8 bits, 108-byte header: 0, biSize 108, biClrUsed 256, biClrImportant 0, 256 colours as above at 108, 0 of the first 17 at 40
+GET_PALETTE with a 24-bit RGB input: 0, biClrImportant 77
+frame 0: COMPRESS 0, 1016 bytes
+  DECOMPRESS to 24 bits: 0
+  DECOMPRESS to 8 bits, GET_PALETTE's colours in the table: 0
+  DECOMPRESS to 8 bits, the cube's colours in the table: 0
+  SET_PALETTE of the cube: 0
+  SET_PALETTE of the cube, then DECOMPRESS to 8 bits, GET_PALETTE's colours in the table: 0
+  ICM_DECOMPRESSEX to 8 bits, the cube's colours in the table: 0
+  ICM_DECOMPRESSEX to 8 bits twice the size, the cube's colours in the table: 0
+  SET_PALETTE of GET_PALETTE's colours: 0
+  SET_PALETTE of GET_PALETTE's colours, then DECOMPRESS to 8 bits, the cube's colours in the table: 0
+  DECOMPRESS to 8 bits top-down, GET_PALETTE's colours in the table: 0
+  ICM_DECOMPRESSEX to 8 bits at (1, 1) of a DIB 4 larger each way, GET_PALETTE's colours in the table: 0
+  ICM_DECOMPRESSEX to 24 bits at (1, 1) of a DIB 4 larger each way: 0
+  ICM_DECOMPRESSEX to 8 bits top-down at (1, 1) of a DIB 4 larger each way, GET_PALETTE's colours in the table: 0
+  SET_PALETTE of a changed copy of GET_PALETTE's colours: 0
+  SET_PALETTE of GET_PALETTE's colours with 234..245 black, then DECOMPRESS to 8 bits, GET_PALETTE's colours in the table: 0
+  SET_PALETTE of a changed copy of GET_PALETTE's colours: 0
+  SET_PALETTE of GET_PALETTE's colours with 100 black, then DECOMPRESS to 8 bits, GET_PALETTE's colours in the table: 0
+  SET_PALETTE of the cube: 0
+  SET_PALETTE of NULL: 0
+  SET_PALETTE of the cube, then SET_PALETTE of NULL, then DECOMPRESS to 8 bits, the cube's colours in the table: 0
+  ICM_DECOMPRESSEX to 24 bits top-down at (1, 1) of a DIB 4 larger each way: 0
+  DECOMPRESS to 16 bits: 0
+  ICM_DECOMPRESSEX to 16 bits at (1, 1) of a DIB 4 larger each way: 0
+  DECOMPRESS to 32 bits: -100
+  DECOMPRESSEX_BEGIN: -2
+  ICM_DECOMPRESSEX to 32 bits at (1, 1) of a DIB 4 larger each way: -100
+  ICM_DECOMPRESSEX to 8 bits twice the size at (1, 1) of a DIB 4 larger each way, the cube's colours in the table: 0
+  8 bits in GET_PALETTE's colours against 24 bits: 145871 in all, 115 at most
+  8 bits, the cube's colours in the table: 0 pixels differ from GET_PALETTE's colours' picture, 0 outside 10..245, 0 in 234..245
+  8 bits, after SET_PALETTE of the cube: 4056 pixels differ from GET_PALETTE's colours' picture, 185 outside 10..245, 24 in 234..245
+  ICM_DECOMPRESSEX, the cube's colours in the table: 0 pixels differ from GET_PALETTE's colours' picture, 0 outside 10..245, 0 in 234..245
+  ICM_DECOMPRESSEX doubled, the cube's colours in the table: 9598 pixels differ from GET_PALETTE's colours' picture, 0 outside 10..245, 0 in 234..245
+  8 bits, after SET_PALETTE of GET_PALETTE's colours: 0 pixels differ from GET_PALETTE's colours' picture, 0 outside 10..245, 0 in 234..245
+  8 bits top-down: 0 pixels differ from GET_PALETTE's colours' picture
+  8 bits, GET_PALETTE's colours in the table: 0 pixels differ from GET_PALETTE's colours' picture, 0 outside 10..245, 0 in 234..245
+  8 bits, after SET_PALETTE of GET_PALETTE's colours with 234..245 black: 0 pixels differ from GET_PALETTE's colours' picture, 0 outside 10..245, 0 in 234..245
+  8 bits, after SET_PALETTE of GET_PALETTE's colours with 100 black: 3541 pixels differ from GET_PALETTE's colours' picture, 453 outside 10..245, 489 in 234..245
+  8 bits, after SET_PALETTE of the cube and of NULL: 0 pixels differ from GET_PALETTE's colours' picture, 0 outside 10..245, 0 in 234..245
+  8 bits placed from the DIB's top: 3614 pixels differ from the frame's own size's, 128 changed outside it
+  8 bits placed from the DIB's bottom: 0 pixels differ from the frame's own size's, 0 changed outside it
+  24 bits placed from the DIB's top: 4096 pixels differ from the frame's own size's, 128 changed outside it
+  24 bits placed from the DIB's bottom: 0 pixels differ from the frame's own size's, 0 changed outside it
+  8 bits top-down placed from the DIB's top: 3614 pixels differ from the frame's own size's, 128 changed outside it
+  8 bits top-down placed from the DIB's bottom: 0 pixels differ from the frame's own size's, 0 changed outside it
+  24 bits top-down placed from the DIB's top: 4096 pixels differ from the frame's own size's, 128 changed outside it
+  24 bits top-down placed from the DIB's bottom: 0 pixels differ from the frame's own size's, 0 changed outside it
+  16 bits placed from the DIB's top: 4046 pixels differ from the frame's own size's, 128 changed outside it
+  16 bits placed from the DIB's bottom: 0 pixels differ from the frame's own size's, 0 changed outside it
+  32 bits placed from the DIB's top: 4096 pixels differ from the frame's own size's, 0 changed outside it
+  32 bits placed from the DIB's bottom: 4096 pixels differ from the frame's own size's, 0 changed outside it
+  8 bits doubled placed from the DIB's top: 12787 pixels differ from the frame's own size's, 256 changed outside it
+  8 bits doubled placed from the DIB's bottom: 0 pixels differ from the frame's own size's, 0 changed outside it
+frame 1: COMPRESS 0, 1028 bytes
+  DECOMPRESS to 24 bits: 0
+  DECOMPRESS to 8 bits, GET_PALETTE's colours in the table: 0
+  DECOMPRESS to 8 bits, the cube's colours in the table: 0
+  SET_PALETTE of the cube: 0
+  SET_PALETTE of the cube, then DECOMPRESS to 8 bits, GET_PALETTE's colours in the table: 0
+  ICM_DECOMPRESSEX to 8 bits, the cube's colours in the table: 0
+  ICM_DECOMPRESSEX to 8 bits twice the size, the cube's colours in the table: 0
+  SET_PALETTE of GET_PALETTE's colours: 0
+  SET_PALETTE of GET_PALETTE's colours, then DECOMPRESS to 8 bits, the cube's colours in the table: 0
+  DECOMPRESS to 8 bits top-down, GET_PALETTE's colours in the table: 0
+  ICM_DECOMPRESSEX to 8 bits at (1, 1) of a DIB 4 larger each way, GET_PALETTE's colours in the table: 0
+  ICM_DECOMPRESSEX to 24 bits at (1, 1) of a DIB 4 larger each way: 0
+  ICM_DECOMPRESSEX to 8 bits top-down at (1, 1) of a DIB 4 larger each way, GET_PALETTE's colours in the table: 0
+  SET_PALETTE of a changed copy of GET_PALETTE's colours: 0
+  SET_PALETTE of GET_PALETTE's colours with 234..245 black, then DECOMPRESS to 8 bits, GET_PALETTE's colours in the table: 0
+  SET_PALETTE of a changed copy of GET_PALETTE's colours: 0
+  SET_PALETTE of GET_PALETTE's colours with 100 black, then DECOMPRESS to 8 bits, GET_PALETTE's colours in the table: 0
+  SET_PALETTE of the cube: 0
+  SET_PALETTE of NULL: 0
+  SET_PALETTE of the cube, then SET_PALETTE of NULL, then DECOMPRESS to 8 bits, the cube's colours in the table: 0
+  ICM_DECOMPRESSEX to 24 bits top-down at (1, 1) of a DIB 4 larger each way: 0
+  DECOMPRESS to 16 bits: 0
+  ICM_DECOMPRESSEX to 16 bits at (1, 1) of a DIB 4 larger each way: 0
+  DECOMPRESS to 32 bits: -100
+  DECOMPRESSEX_BEGIN: -2
+  ICM_DECOMPRESSEX to 32 bits at (1, 1) of a DIB 4 larger each way: -100
+  ICM_DECOMPRESSEX to 8 bits twice the size at (1, 1) of a DIB 4 larger each way, the cube's colours in the table: 0
+  8 bits in GET_PALETTE's colours against 24 bits: 129956 in all, 141 at most
+  8 bits, the cube's colours in the table: 0 pixels differ from GET_PALETTE's colours' picture, 0 outside 10..245, 0 in 234..245
+  8 bits, after SET_PALETTE of the cube: 4089 pixels differ from GET_PALETTE's colours' picture, 64 outside 10..245, 159 in 234..245
+  ICM_DECOMPRESSEX, the cube's colours in the table: 0 pixels differ from GET_PALETTE's colours' picture, 0 outside 10..245, 0 in 234..245
+  ICM_DECOMPRESSEX doubled, the cube's colours in the table: 10064 pixels differ from GET_PALETTE's colours' picture, 0 outside 10..245, 0 in 234..245
+  8 bits, after SET_PALETTE of GET_PALETTE's colours: 0 pixels differ from GET_PALETTE's colours' picture, 0 outside 10..245, 0 in 234..245
+  8 bits top-down: 0 pixels differ from GET_PALETTE's colours' picture
+  8 bits, GET_PALETTE's colours in the table: 0 pixels differ from GET_PALETTE's colours' picture, 0 outside 10..245, 0 in 234..245
+  8 bits, after SET_PALETTE of GET_PALETTE's colours with 234..245 black: 0 pixels differ from GET_PALETTE's colours' picture, 0 outside 10..245, 0 in 234..245
+  8 bits, after SET_PALETTE of GET_PALETTE's colours with 100 black: 3410 pixels differ from GET_PALETTE's colours' picture, 333 outside 10..245, 192 in 234..245
+  8 bits, after SET_PALETTE of the cube and of NULL: 0 pixels differ from GET_PALETTE's colours' picture, 0 outside 10..245, 0 in 234..245
+  8 bits placed from the DIB's top: 3545 pixels differ from the frame's own size's, 128 changed outside it
+  8 bits placed from the DIB's bottom: 0 pixels differ from the frame's own size's, 0 changed outside it
+  24 bits placed from the DIB's top: 4096 pixels differ from the frame's own size's, 128 changed outside it
+  24 bits placed from the DIB's bottom: 0 pixels differ from the frame's own size's, 0 changed outside it
+  8 bits top-down placed from the DIB's top: 3545 pixels differ from the frame's own size's, 128 changed outside it
+  8 bits top-down placed from the DIB's bottom: 0 pixels differ from the frame's own size's, 0 changed outside it
+  24 bits top-down placed from the DIB's top: 4096 pixels differ from the frame's own size's, 128 changed outside it
+  24 bits top-down placed from the DIB's bottom: 0 pixels differ from the frame's own size's, 0 changed outside it
+  16 bits placed from the DIB's top: 4032 pixels differ from the frame's own size's, 128 changed outside it
+  16 bits placed from the DIB's bottom: 0 pixels differ from the frame's own size's, 0 changed outside it
+  32 bits placed from the DIB's top: 4096 pixels differ from the frame's own size's, 0 changed outside it
+  32 bits placed from the DIB's bottom: 4096 pixels differ from the frame's own size's, 0 changed outside it
+  8 bits doubled placed from the DIB's top: 12795 pixels differ from the frame's own size's, 256 changed outside it
+  8 bits doubled placed from the DIB's bottom: 0 pixels differ from the frame's own size's, 0 changed outside it
+frame 2: COMPRESS 0, 1068 bytes
+  DECOMPRESS to 24 bits: 0
+  DECOMPRESS to 8 bits, GET_PALETTE's colours in the table: 0
+  DECOMPRESS to 8 bits, the cube's colours in the table: 0
+  SET_PALETTE of the cube: 0
+  SET_PALETTE of the cube, then DECOMPRESS to 8 bits, GET_PALETTE's colours in the table: 0
+  ICM_DECOMPRESSEX to 8 bits, the cube's colours in the table: 0
+  ICM_DECOMPRESSEX to 8 bits twice the size, the cube's colours in the table: 0
+  SET_PALETTE of GET_PALETTE's colours: 0
+  SET_PALETTE of GET_PALETTE's colours, then DECOMPRESS to 8 bits, the cube's colours in the table: 0
+  DECOMPRESS to 8 bits top-down, GET_PALETTE's colours in the table: 0
+  ICM_DECOMPRESSEX to 8 bits at (1, 1) of a DIB 4 larger each way, GET_PALETTE's colours in the table: 0
+  ICM_DECOMPRESSEX to 24 bits at (1, 1) of a DIB 4 larger each way: 0
+  ICM_DECOMPRESSEX to 8 bits top-down at (1, 1) of a DIB 4 larger each way, GET_PALETTE's colours in the table: 0
+  SET_PALETTE of a changed copy of GET_PALETTE's colours: 0
+  SET_PALETTE of GET_PALETTE's colours with 234..245 black, then DECOMPRESS to 8 bits, GET_PALETTE's colours in the table: 0
+  SET_PALETTE of a changed copy of GET_PALETTE's colours: 0
+  SET_PALETTE of GET_PALETTE's colours with 100 black, then DECOMPRESS to 8 bits, GET_PALETTE's colours in the table: 0
+  SET_PALETTE of the cube: 0
+  SET_PALETTE of NULL: 0
+  SET_PALETTE of the cube, then SET_PALETTE of NULL, then DECOMPRESS to 8 bits, the cube's colours in the table: 0
+  ICM_DECOMPRESSEX to 24 bits top-down at (1, 1) of a DIB 4 larger each way: 0
+  DECOMPRESS to 16 bits: 0
+  ICM_DECOMPRESSEX to 16 bits at (1, 1) of a DIB 4 larger each way: 0
+  DECOMPRESS to 32 bits: -100
+  DECOMPRESSEX_BEGIN: -2
+  ICM_DECOMPRESSEX to 32 bits at (1, 1) of a DIB 4 larger each way: -100
+  ICM_DECOMPRESSEX to 8 bits twice the size at (1, 1) of a DIB 4 larger each way, the cube's colours in the table: 0
+  8 bits in GET_PALETTE's colours against 24 bits: 147589 in all, 117 at most
+  8 bits, the cube's colours in the table: 0 pixels differ from GET_PALETTE's colours' picture, 0 outside 10..245, 0 in 234..245
+  8 bits, after SET_PALETTE of the cube: 4061 pixels differ from GET_PALETTE's colours' picture, 199 outside 10..245, 14 in 234..245
+  ICM_DECOMPRESSEX, the cube's colours in the table: 0 pixels differ from GET_PALETTE's colours' picture, 0 outside 10..245, 0 in 234..245
+  ICM_DECOMPRESSEX doubled, the cube's colours in the table: 9742 pixels differ from GET_PALETTE's colours' picture, 0 outside 10..245, 0 in 234..245
+  8 bits, after SET_PALETTE of GET_PALETTE's colours: 0 pixels differ from GET_PALETTE's colours' picture, 0 outside 10..245, 0 in 234..245
+  8 bits top-down: 0 pixels differ from GET_PALETTE's colours' picture
+  8 bits, GET_PALETTE's colours in the table: 0 pixels differ from GET_PALETTE's colours' picture, 0 outside 10..245, 0 in 234..245
+  8 bits, after SET_PALETTE of GET_PALETTE's colours with 234..245 black: 0 pixels differ from GET_PALETTE's colours' picture, 0 outside 10..245, 0 in 234..245
+  8 bits, after SET_PALETTE of GET_PALETTE's colours with 100 black: 3514 pixels differ from GET_PALETTE's colours' picture, 494 outside 10..245, 408 in 234..245
+  8 bits, after SET_PALETTE of the cube and of NULL: 0 pixels differ from GET_PALETTE's colours' picture, 0 outside 10..245, 0 in 234..245
+  8 bits placed from the DIB's top: 3632 pixels differ from the frame's own size's, 128 changed outside it
+  8 bits placed from the DIB's bottom: 0 pixels differ from the frame's own size's, 0 changed outside it
+  24 bits placed from the DIB's top: 4096 pixels differ from the frame's own size's, 128 changed outside it
+  24 bits placed from the DIB's bottom: 0 pixels differ from the frame's own size's, 0 changed outside it
+  8 bits top-down placed from the DIB's top: 3632 pixels differ from the frame's own size's, 128 changed outside it
+  8 bits top-down placed from the DIB's bottom: 0 pixels differ from the frame's own size's, 0 changed outside it
+  24 bits top-down placed from the DIB's top: 4096 pixels differ from the frame's own size's, 128 changed outside it
+  24 bits top-down placed from the DIB's bottom: 0 pixels differ from the frame's own size's, 0 changed outside it
+  16 bits placed from the DIB's top: 4056 pixels differ from the frame's own size's, 128 changed outside it
+  16 bits placed from the DIB's bottom: 0 pixels differ from the frame's own size's, 0 changed outside it
+  32 bits placed from the DIB's top: 4096 pixels differ from the frame's own size's, 0 changed outside it
+  32 bits placed from the DIB's bottom: 4096 pixels differ from the frame's own size's, 0 changed outside it
+  8 bits doubled placed from the DIB's top: 12938 pixels differ from the frame's own size's, 256 changed outside it
+  8 bits doubled placed from the DIB's bottom: 0 pixels differ from the frame's own size's, 0 changed outside it
+frame 3: COMPRESS 0, 1044 bytes
+  DECOMPRESS to 24 bits: 0
+  DECOMPRESS to 8 bits, GET_PALETTE's colours in the table: 0
+  DECOMPRESS to 8 bits, the cube's colours in the table: 0
+  SET_PALETTE of the cube: 0
+  SET_PALETTE of the cube, then DECOMPRESS to 8 bits, GET_PALETTE's colours in the table: 0
+  ICM_DECOMPRESSEX to 8 bits, the cube's colours in the table: 0
+  ICM_DECOMPRESSEX to 8 bits twice the size, the cube's colours in the table: 0
+  SET_PALETTE of GET_PALETTE's colours: 0
+  SET_PALETTE of GET_PALETTE's colours, then DECOMPRESS to 8 bits, the cube's colours in the table: 0
+  DECOMPRESS to 8 bits top-down, GET_PALETTE's colours in the table: 0
+  ICM_DECOMPRESSEX to 8 bits at (1, 1) of a DIB 4 larger each way, GET_PALETTE's colours in the table: 0
+  ICM_DECOMPRESSEX to 24 bits at (1, 1) of a DIB 4 larger each way: 0
+  ICM_DECOMPRESSEX to 8 bits top-down at (1, 1) of a DIB 4 larger each way, GET_PALETTE's colours in the table: 0
+  SET_PALETTE of a changed copy of GET_PALETTE's colours: 0
+  SET_PALETTE of GET_PALETTE's colours with 234..245 black, then DECOMPRESS to 8 bits, GET_PALETTE's colours in the table: 0
+  SET_PALETTE of a changed copy of GET_PALETTE's colours: 0
+  SET_PALETTE of GET_PALETTE's colours with 100 black, then DECOMPRESS to 8 bits, GET_PALETTE's colours in the table: 0
+  SET_PALETTE of the cube: 0
+  SET_PALETTE of NULL: 0
+  SET_PALETTE of the cube, then SET_PALETTE of NULL, then DECOMPRESS to 8 bits, the cube's colours in the table: 0
+  ICM_DECOMPRESSEX to 24 bits top-down at (1, 1) of a DIB 4 larger each way: 0
+  DECOMPRESS to 16 bits: 0
+  ICM_DECOMPRESSEX to 16 bits at (1, 1) of a DIB 4 larger each way: 0
+  DECOMPRESS to 32 bits: -100
+  DECOMPRESSEX_BEGIN: -2
+  ICM_DECOMPRESSEX to 32 bits at (1, 1) of a DIB 4 larger each way: -100
+  ICM_DECOMPRESSEX to 8 bits twice the size at (1, 1) of a DIB 4 larger each way, the cube's colours in the table: 0
+  8 bits in GET_PALETTE's colours against 24 bits: 128282 in all, 126 at most
+  8 bits, the cube's colours in the table: 0 pixels differ from GET_PALETTE's colours' picture, 0 outside 10..245, 0 in 234..245
+  8 bits, after SET_PALETTE of the cube: 4086 pixels differ from GET_PALETTE's colours' picture, 49 outside 10..245, 152 in 234..245
+  ICM_DECOMPRESSEX, the cube's colours in the table: 0 pixels differ from GET_PALETTE's colours' picture, 0 outside 10..245, 0 in 234..245
+  ICM_DECOMPRESSEX doubled, the cube's colours in the table: 10096 pixels differ from GET_PALETTE's colours' picture, 0 outside 10..245, 0 in 234..245
+  8 bits, after SET_PALETTE of GET_PALETTE's colours: 0 pixels differ from GET_PALETTE's colours' picture, 0 outside 10..245, 0 in 234..245
+  8 bits top-down: 0 pixels differ from GET_PALETTE's colours' picture
+  8 bits, GET_PALETTE's colours in the table: 0 pixels differ from GET_PALETTE's colours' picture, 0 outside 10..245, 0 in 234..245
+  8 bits, after SET_PALETTE of GET_PALETTE's colours with 234..245 black: 0 pixels differ from GET_PALETTE's colours' picture, 0 outside 10..245, 0 in 234..245
+  8 bits, after SET_PALETTE of GET_PALETTE's colours with 100 black: 3427 pixels differ from GET_PALETTE's colours' picture, 335 outside 10..245, 212 in 234..245
+  8 bits, after SET_PALETTE of the cube and of NULL: 0 pixels differ from GET_PALETTE's colours' picture, 0 outside 10..245, 0 in 234..245
+  8 bits placed from the DIB's top: 3565 pixels differ from the frame's own size's, 128 changed outside it
+  8 bits placed from the DIB's bottom: 0 pixels differ from the frame's own size's, 0 changed outside it
+  24 bits placed from the DIB's top: 4096 pixels differ from the frame's own size's, 128 changed outside it
+  24 bits placed from the DIB's bottom: 0 pixels differ from the frame's own size's, 0 changed outside it
+  8 bits top-down placed from the DIB's top: 3565 pixels differ from the frame's own size's, 128 changed outside it
+  8 bits top-down placed from the DIB's bottom: 0 pixels differ from the frame's own size's, 0 changed outside it
+  24 bits top-down placed from the DIB's top: 4096 pixels differ from the frame's own size's, 128 changed outside it
+  24 bits top-down placed from the DIB's bottom: 0 pixels differ from the frame's own size's, 0 changed outside it
+  16 bits placed from the DIB's top: 4052 pixels differ from the frame's own size's, 128 changed outside it
+  16 bits placed from the DIB's bottom: 0 pixels differ from the frame's own size's, 0 changed outside it
+  32 bits placed from the DIB's top: 4096 pixels differ from the frame's own size's, 0 changed outside it
+  32 bits placed from the DIB's bottom: 4096 pixels differ from the frame's own size's, 0 changed outside it
+  8 bits doubled placed from the DIB's top: 12821 pixels differ from the frame's own size's, 256 changed outside it
+  8 bits doubled placed from the DIB's bottom: 0 pixels differ from the frame's own size's, 0 changed outside it
+frame 4: COMPRESS 0, 1064 bytes
+  DECOMPRESS to 24 bits: 0
+  DECOMPRESS to 8 bits, GET_PALETTE's colours in the table: 0
+  DECOMPRESS to 8 bits, the cube's colours in the table: 0
+  SET_PALETTE of the cube: 0
+  SET_PALETTE of the cube, then DECOMPRESS to 8 bits, GET_PALETTE's colours in the table: 0
+  ICM_DECOMPRESSEX to 8 bits, the cube's colours in the table: 0
+  ICM_DECOMPRESSEX to 8 bits twice the size, the cube's colours in the table: 0
+  SET_PALETTE of GET_PALETTE's colours: 0
+  SET_PALETTE of GET_PALETTE's colours, then DECOMPRESS to 8 bits, the cube's colours in the table: 0
+  DECOMPRESS to 8 bits top-down, GET_PALETTE's colours in the table: 0
+  ICM_DECOMPRESSEX to 8 bits at (1, 1) of a DIB 4 larger each way, GET_PALETTE's colours in the table: 0
+  ICM_DECOMPRESSEX to 24 bits at (1, 1) of a DIB 4 larger each way: 0
+  ICM_DECOMPRESSEX to 8 bits top-down at (1, 1) of a DIB 4 larger each way, GET_PALETTE's colours in the table: 0
+  SET_PALETTE of a changed copy of GET_PALETTE's colours: 0
+  SET_PALETTE of GET_PALETTE's colours with 234..245 black, then DECOMPRESS to 8 bits, GET_PALETTE's colours in the table: 0
+  SET_PALETTE of a changed copy of GET_PALETTE's colours: 0
+  SET_PALETTE of GET_PALETTE's colours with 100 black, then DECOMPRESS to 8 bits, GET_PALETTE's colours in the table: 0
+  SET_PALETTE of the cube: 0
+  SET_PALETTE of NULL: 0
+  SET_PALETTE of the cube, then SET_PALETTE of NULL, then DECOMPRESS to 8 bits, the cube's colours in the table: 0
+  ICM_DECOMPRESSEX to 24 bits top-down at (1, 1) of a DIB 4 larger each way: 0
+  DECOMPRESS to 16 bits: 0
+  ICM_DECOMPRESSEX to 16 bits at (1, 1) of a DIB 4 larger each way: 0
+  DECOMPRESS to 32 bits: -100
+  DECOMPRESSEX_BEGIN: -2
+  ICM_DECOMPRESSEX to 32 bits at (1, 1) of a DIB 4 larger each way: -100
+  ICM_DECOMPRESSEX to 8 bits twice the size at (1, 1) of a DIB 4 larger each way, the cube's colours in the table: 0
+  8 bits in GET_PALETTE's colours against 24 bits: 150684 in all, 144 at most
+  8 bits, the cube's colours in the table: 0 pixels differ from GET_PALETTE's colours' picture, 0 outside 10..245, 0 in 234..245
+  8 bits, after SET_PALETTE of the cube: 4060 pixels differ from GET_PALETTE's colours' picture, 166 outside 10..245, 6 in 234..245
+  ICM_DECOMPRESSEX, the cube's colours in the table: 0 pixels differ from GET_PALETTE's colours' picture, 0 outside 10..245, 0 in 234..245
+  ICM_DECOMPRESSEX doubled, the cube's colours in the table: 9599 pixels differ from GET_PALETTE's colours' picture, 0 outside 10..245, 0 in 234..245
+  8 bits, after SET_PALETTE of GET_PALETTE's colours: 0 pixels differ from GET_PALETTE's colours' picture, 0 outside 10..245, 0 in 234..245
+  8 bits top-down: 0 pixels differ from GET_PALETTE's colours' picture
+  8 bits, GET_PALETTE's colours in the table: 0 pixels differ from GET_PALETTE's colours' picture, 0 outside 10..245, 0 in 234..245
+  8 bits, after SET_PALETTE of GET_PALETTE's colours with 234..245 black: 0 pixels differ from GET_PALETTE's colours' picture, 0 outside 10..245, 0 in 234..245
+  8 bits, after SET_PALETTE of GET_PALETTE's colours with 100 black: 3481 pixels differ from GET_PALETTE's colours' picture, 487 outside 10..245, 408 in 234..245
+  8 bits, after SET_PALETTE of the cube and of NULL: 0 pixels differ from GET_PALETTE's colours' picture, 0 outside 10..245, 0 in 234..245
+  8 bits placed from the DIB's top: 3583 pixels differ from the frame's own size's, 128 changed outside it
+  8 bits placed from the DIB's bottom: 0 pixels differ from the frame's own size's, 0 changed outside it
+  24 bits placed from the DIB's top: 4096 pixels differ from the frame's own size's, 128 changed outside it
+  24 bits placed from the DIB's bottom: 0 pixels differ from the frame's own size's, 0 changed outside it
+  8 bits top-down placed from the DIB's top: 3583 pixels differ from the frame's own size's, 128 changed outside it
+  8 bits top-down placed from the DIB's bottom: 0 pixels differ from the frame's own size's, 0 changed outside it
+  24 bits top-down placed from the DIB's top: 4096 pixels differ from the frame's own size's, 128 changed outside it
+  24 bits top-down placed from the DIB's bottom: 0 pixels differ from the frame's own size's, 0 changed outside it
+  16 bits placed from the DIB's top: 4061 pixels differ from the frame's own size's, 128 changed outside it
+  16 bits placed from the DIB's bottom: 0 pixels differ from the frame's own size's, 0 changed outside it
+  32 bits placed from the DIB's top: 4096 pixels differ from the frame's own size's, 0 changed outside it
+  32 bits placed from the DIB's bottom: 4096 pixels differ from the frame's own size's, 0 changed outside it
+  8 bits doubled placed from the DIB's top: 12724 pixels differ from the frame's own size's, 256 changed outside it
+  8 bits doubled placed from the DIB's bottom: 0 pixels differ from the frame's own size's, 0 changed outside it
+frame 5: COMPRESS 0, 1040 bytes
+  DECOMPRESS to 24 bits: 0
+  DECOMPRESS to 8 bits, GET_PALETTE's colours in the table: 0
+  DECOMPRESS to 8 bits, the cube's colours in the table: 0
+  SET_PALETTE of the cube: 0
+  SET_PALETTE of the cube, then DECOMPRESS to 8 bits, GET_PALETTE's colours in the table: 0
+  ICM_DECOMPRESSEX to 8 bits, the cube's colours in the table: 0
+  ICM_DECOMPRESSEX to 8 bits twice the size, the cube's colours in the table: 0
+  SET_PALETTE of GET_PALETTE's colours: 0
+  SET_PALETTE of GET_PALETTE's colours, then DECOMPRESS to 8 bits, the cube's colours in the table: 0
+  DECOMPRESS to 8 bits top-down, GET_PALETTE's colours in the table: 0
+  ICM_DECOMPRESSEX to 8 bits at (1, 1) of a DIB 4 larger each way, GET_PALETTE's colours in the table: 0
+  ICM_DECOMPRESSEX to 24 bits at (1, 1) of a DIB 4 larger each way: 0
+  ICM_DECOMPRESSEX to 8 bits top-down at (1, 1) of a DIB 4 larger each way, GET_PALETTE's colours in the table: 0
+  SET_PALETTE of a changed copy of GET_PALETTE's colours: 0
+  SET_PALETTE of GET_PALETTE's colours with 234..245 black, then DECOMPRESS to 8 bits, GET_PALETTE's colours in the table: 0
+  SET_PALETTE of a changed copy of GET_PALETTE's colours: 0
+  SET_PALETTE of GET_PALETTE's colours with 100 black, then DECOMPRESS to 8 bits, GET_PALETTE's colours in the table: 0
+  SET_PALETTE of the cube: 0
+  SET_PALETTE of NULL: 0
+  SET_PALETTE of the cube, then SET_PALETTE of NULL, then DECOMPRESS to 8 bits, the cube's colours in the table: 0
+  ICM_DECOMPRESSEX to 24 bits top-down at (1, 1) of a DIB 4 larger each way: 0
+  DECOMPRESS to 16 bits: 0
+  ICM_DECOMPRESSEX to 16 bits at (1, 1) of a DIB 4 larger each way: 0
+  DECOMPRESS to 32 bits: -100
+  DECOMPRESSEX_BEGIN: -2
+  ICM_DECOMPRESSEX to 32 bits at (1, 1) of a DIB 4 larger each way: -100
+  ICM_DECOMPRESSEX to 8 bits twice the size at (1, 1) of a DIB 4 larger each way, the cube's colours in the table: 0
+  8 bits in GET_PALETTE's colours against 24 bits: 127720 in all, 131 at most
+  8 bits, the cube's colours in the table: 0 pixels differ from GET_PALETTE's colours' picture, 0 outside 10..245, 0 in 234..245
+  8 bits, after SET_PALETTE of the cube: 4078 pixels differ from GET_PALETTE's colours' picture, 38 outside 10..245, 172 in 234..245
+  ICM_DECOMPRESSEX, the cube's colours in the table: 0 pixels differ from GET_PALETTE's colours' picture, 0 outside 10..245, 0 in 234..245
+  ICM_DECOMPRESSEX doubled, the cube's colours in the table: 10324 pixels differ from GET_PALETTE's colours' picture, 0 outside 10..245, 0 in 234..245
+  8 bits, after SET_PALETTE of GET_PALETTE's colours: 0 pixels differ from GET_PALETTE's colours' picture, 0 outside 10..245, 0 in 234..245
+  8 bits top-down: 0 pixels differ from GET_PALETTE's colours' picture
+  8 bits, GET_PALETTE's colours in the table: 0 pixels differ from GET_PALETTE's colours' picture, 0 outside 10..245, 0 in 234..245
+  8 bits, after SET_PALETTE of GET_PALETTE's colours with 234..245 black: 0 pixels differ from GET_PALETTE's colours' picture, 0 outside 10..245, 0 in 234..245
+  8 bits, after SET_PALETTE of GET_PALETTE's colours with 100 black: 3432 pixels differ from GET_PALETTE's colours' picture, 271 outside 10..245, 196 in 234..245
+  8 bits, after SET_PALETTE of the cube and of NULL: 0 pixels differ from GET_PALETTE's colours' picture, 0 outside 10..245, 0 in 234..245
+  8 bits placed from the DIB's top: 3603 pixels differ from the frame's own size's, 128 changed outside it
+  8 bits placed from the DIB's bottom: 0 pixels differ from the frame's own size's, 0 changed outside it
+  24 bits placed from the DIB's top: 4096 pixels differ from the frame's own size's, 128 changed outside it
+  24 bits placed from the DIB's bottom: 0 pixels differ from the frame's own size's, 0 changed outside it
+  8 bits top-down placed from the DIB's top: 3603 pixels differ from the frame's own size's, 128 changed outside it
+  8 bits top-down placed from the DIB's bottom: 0 pixels differ from the frame's own size's, 0 changed outside it
+  24 bits top-down placed from the DIB's top: 4096 pixels differ from the frame's own size's, 128 changed outside it
+  24 bits top-down placed from the DIB's bottom: 0 pixels differ from the frame's own size's, 0 changed outside it
+  16 bits placed from the DIB's top: 4052 pixels differ from the frame's own size's, 128 changed outside it
+  16 bits placed from the DIB's bottom: 0 pixels differ from the frame's own size's, 0 changed outside it
+  32 bits placed from the DIB's top: 4096 pixels differ from the frame's own size's, 0 changed outside it
+  32 bits placed from the DIB's bottom: 4096 pixels differ from the frame's own size's, 0 changed outside it
+  8 bits doubled placed from the DIB's top: 12940 pixels differ from the frame's own size's, 256 changed outside it
+  8 bits doubled placed from the DIB's bottom: 0 pixels differ from the frame's own size's, 0 changed outside it
+frame 6: COMPRESS 0, 1060 bytes
+  DECOMPRESS to 24 bits: 0
+  DECOMPRESS to 8 bits, GET_PALETTE's colours in the table: 0
+  DECOMPRESS to 8 bits, the cube's colours in the table: 0
+  SET_PALETTE of the cube: 0
+  SET_PALETTE of the cube, then DECOMPRESS to 8 bits, GET_PALETTE's colours in the table: 0
+  ICM_DECOMPRESSEX to 8 bits, the cube's colours in the table: 0
+  ICM_DECOMPRESSEX to 8 bits twice the size, the cube's colours in the table: 0
+  SET_PALETTE of GET_PALETTE's colours: 0
+  SET_PALETTE of GET_PALETTE's colours, then DECOMPRESS to 8 bits, the cube's colours in the table: 0
+  DECOMPRESS to 8 bits top-down, GET_PALETTE's colours in the table: 0
+  ICM_DECOMPRESSEX to 8 bits at (1, 1) of a DIB 4 larger each way, GET_PALETTE's colours in the table: 0
+  ICM_DECOMPRESSEX to 24 bits at (1, 1) of a DIB 4 larger each way: 0
+  ICM_DECOMPRESSEX to 8 bits top-down at (1, 1) of a DIB 4 larger each way, GET_PALETTE's colours in the table: 0
+  SET_PALETTE of a changed copy of GET_PALETTE's colours: 0
+  SET_PALETTE of GET_PALETTE's colours with 234..245 black, then DECOMPRESS to 8 bits, GET_PALETTE's colours in the table: 0
+  SET_PALETTE of a changed copy of GET_PALETTE's colours: 0
+  SET_PALETTE of GET_PALETTE's colours with 100 black, then DECOMPRESS to 8 bits, GET_PALETTE's colours in the table: 0
+  SET_PALETTE of the cube: 0
+  SET_PALETTE of NULL: 0
+  SET_PALETTE of the cube, then SET_PALETTE of NULL, then DECOMPRESS to 8 bits, the cube's colours in the table: 0
+  ICM_DECOMPRESSEX to 24 bits top-down at (1, 1) of a DIB 4 larger each way: 0
+  DECOMPRESS to 16 bits: 0
+  ICM_DECOMPRESSEX to 16 bits at (1, 1) of a DIB 4 larger each way: 0
+  DECOMPRESS to 32 bits: -100
+  DECOMPRESSEX_BEGIN: -2
+  ICM_DECOMPRESSEX to 32 bits at (1, 1) of a DIB 4 larger each way: -100
+  ICM_DECOMPRESSEX to 8 bits twice the size at (1, 1) of a DIB 4 larger each way, the cube's colours in the table: 0
+  8 bits in GET_PALETTE's colours against 24 bits: 150518 in all, 141 at most
+  8 bits, the cube's colours in the table: 0 pixels differ from GET_PALETTE's colours' picture, 0 outside 10..245, 0 in 234..245
+  8 bits, after SET_PALETTE of the cube: 4065 pixels differ from GET_PALETTE's colours' picture, 213 outside 10..245, 4 in 234..245
+  ICM_DECOMPRESSEX, the cube's colours in the table: 0 pixels differ from GET_PALETTE's colours' picture, 0 outside 10..245, 0 in 234..245
+  ICM_DECOMPRESSEX doubled, the cube's colours in the table: 9552 pixels differ from GET_PALETTE's colours' picture, 0 outside 10..245, 0 in 234..245
+  8 bits, after SET_PALETTE of GET_PALETTE's colours: 0 pixels differ from GET_PALETTE's colours' picture, 0 outside 10..245, 0 in 234..245
+  8 bits top-down: 0 pixels differ from GET_PALETTE's colours' picture
+  8 bits, GET_PALETTE's colours in the table: 0 pixels differ from GET_PALETTE's colours' picture, 0 outside 10..245, 0 in 234..245
+  8 bits, after SET_PALETTE of GET_PALETTE's colours with 234..245 black: 0 pixels differ from GET_PALETTE's colours' picture, 0 outside 10..245, 0 in 234..245
+  8 bits, after SET_PALETTE of GET_PALETTE's colours with 100 black: 3461 pixels differ from GET_PALETTE's colours' picture, 547 outside 10..245, 378 in 234..245
+  8 bits, after SET_PALETTE of the cube and of NULL: 0 pixels differ from GET_PALETTE's colours' picture, 0 outside 10..245, 0 in 234..245
+  8 bits placed from the DIB's top: 3598 pixels differ from the frame's own size's, 128 changed outside it
+  8 bits placed from the DIB's bottom: 0 pixels differ from the frame's own size's, 0 changed outside it
+  24 bits placed from the DIB's top: 4096 pixels differ from the frame's own size's, 128 changed outside it
+  24 bits placed from the DIB's bottom: 0 pixels differ from the frame's own size's, 0 changed outside it
+  8 bits top-down placed from the DIB's top: 3598 pixels differ from the frame's own size's, 128 changed outside it
+  8 bits top-down placed from the DIB's bottom: 0 pixels differ from the frame's own size's, 0 changed outside it
+  24 bits top-down placed from the DIB's top: 4096 pixels differ from the frame's own size's, 128 changed outside it
+  24 bits top-down placed from the DIB's bottom: 0 pixels differ from the frame's own size's, 0 changed outside it
+  16 bits placed from the DIB's top: 4053 pixels differ from the frame's own size's, 128 changed outside it
+  16 bits placed from the DIB's bottom: 0 pixels differ from the frame's own size's, 0 changed outside it
+  32 bits placed from the DIB's top: 4096 pixels differ from the frame's own size's, 0 changed outside it
+  32 bits placed from the DIB's bottom: 4096 pixels differ from the frame's own size's, 0 changed outside it
+  8 bits doubled placed from the DIB's top: 12822 pixels differ from the frame's own size's, 256 changed outside it
+  8 bits doubled placed from the DIB's bottom: 0 pixels differ from the frame's own size's, 0 changed outside it
+frame 7: COMPRESS 0, 1048 bytes
+  DECOMPRESS to 24 bits: 0
+  DECOMPRESS to 8 bits, GET_PALETTE's colours in the table: 0
+  DECOMPRESS to 8 bits, the cube's colours in the table: 0
+  SET_PALETTE of the cube: 0
+  SET_PALETTE of the cube, then DECOMPRESS to 8 bits, GET_PALETTE's colours in the table: 0
+  ICM_DECOMPRESSEX to 8 bits, the cube's colours in the table: 0
+  ICM_DECOMPRESSEX to 8 bits twice the size, the cube's colours in the table: 0
+  SET_PALETTE of GET_PALETTE's colours: 0
+  SET_PALETTE of GET_PALETTE's colours, then DECOMPRESS to 8 bits, the cube's colours in the table: 0
+  DECOMPRESS to 8 bits top-down, GET_PALETTE's colours in the table: 0
+  ICM_DECOMPRESSEX to 8 bits at (1, 1) of a DIB 4 larger each way, GET_PALETTE's colours in the table: 0
+  ICM_DECOMPRESSEX to 24 bits at (1, 1) of a DIB 4 larger each way: 0
+  ICM_DECOMPRESSEX to 8 bits top-down at (1, 1) of a DIB 4 larger each way, GET_PALETTE's colours in the table: 0
+  SET_PALETTE of a changed copy of GET_PALETTE's colours: 0
+  SET_PALETTE of GET_PALETTE's colours with 234..245 black, then DECOMPRESS to 8 bits, GET_PALETTE's colours in the table: 0
+  SET_PALETTE of a changed copy of GET_PALETTE's colours: 0
+  SET_PALETTE of GET_PALETTE's colours with 100 black, then DECOMPRESS to 8 bits, GET_PALETTE's colours in the table: 0
+  SET_PALETTE of the cube: 0
+  SET_PALETTE of NULL: 0
+  SET_PALETTE of the cube, then SET_PALETTE of NULL, then DECOMPRESS to 8 bits, the cube's colours in the table: 0
+  ICM_DECOMPRESSEX to 24 bits top-down at (1, 1) of a DIB 4 larger each way: 0
+  DECOMPRESS to 16 bits: 0
+  ICM_DECOMPRESSEX to 16 bits at (1, 1) of a DIB 4 larger each way: 0
+  DECOMPRESS to 32 bits: -100
+  DECOMPRESSEX_BEGIN: -2
+  ICM_DECOMPRESSEX to 32 bits at (1, 1) of a DIB 4 larger each way: -100
+  ICM_DECOMPRESSEX to 8 bits twice the size at (1, 1) of a DIB 4 larger each way, the cube's colours in the table: 0
+  8 bits in GET_PALETTE's colours against 24 bits: 126677 in all, 123 at most
+  8 bits, the cube's colours in the table: 0 pixels differ from GET_PALETTE's colours' picture, 0 outside 10..245, 0 in 234..245
+  8 bits, after SET_PALETTE of the cube: 4083 pixels differ from GET_PALETTE's colours' picture, 24 outside 10..245, 180 in 234..245
+  ICM_DECOMPRESSEX, the cube's colours in the table: 0 pixels differ from GET_PALETTE's colours' picture, 0 outside 10..245, 0 in 234..245
+  ICM_DECOMPRESSEX doubled, the cube's colours in the table: 10120 pixels differ from GET_PALETTE's colours' picture, 0 outside 10..245, 0 in 234..245
+  8 bits, after SET_PALETTE of GET_PALETTE's colours: 0 pixels differ from GET_PALETTE's colours' picture, 0 outside 10..245, 0 in 234..245
+  8 bits top-down: 0 pixels differ from GET_PALETTE's colours' picture
+  8 bits, GET_PALETTE's colours in the table: 0 pixels differ from GET_PALETTE's colours' picture, 0 outside 10..245, 0 in 234..245
+  8 bits, after SET_PALETTE of GET_PALETTE's colours with 234..245 black: 0 pixels differ from GET_PALETTE's colours' picture, 0 outside 10..245, 0 in 234..245
+  8 bits, after SET_PALETTE of GET_PALETTE's colours with 100 black: 3451 pixels differ from GET_PALETTE's colours' picture, 261 outside 10..245, 289 in 234..245
+  8 bits, after SET_PALETTE of the cube and of NULL: 0 pixels differ from GET_PALETTE's colours' picture, 0 outside 10..245, 0 in 234..245
+  8 bits placed from the DIB's top: 3590 pixels differ from the frame's own size's, 128 changed outside it
+  8 bits placed from the DIB's bottom: 0 pixels differ from the frame's own size's, 0 changed outside it
+  24 bits placed from the DIB's top: 4096 pixels differ from the frame's own size's, 128 changed outside it
+  24 bits placed from the DIB's bottom: 0 pixels differ from the frame's own size's, 0 changed outside it
+  8 bits top-down placed from the DIB's top: 3590 pixels differ from the frame's own size's, 128 changed outside it
+  8 bits top-down placed from the DIB's bottom: 0 pixels differ from the frame's own size's, 0 changed outside it
+  24 bits top-down placed from the DIB's top: 4096 pixels differ from the frame's own size's, 128 changed outside it
+  24 bits top-down placed from the DIB's bottom: 0 pixels differ from the frame's own size's, 0 changed outside it
+  16 bits placed from the DIB's top: 4065 pixels differ from the frame's own size's, 128 changed outside it
+  16 bits placed from the DIB's bottom: 0 pixels differ from the frame's own size's, 0 changed outside it
+  32 bits placed from the DIB's top: 4096 pixels differ from the frame's own size's, 0 changed outside it
+  32 bits placed from the DIB's bottom: 4096 pixels differ from the frame's own size's, 0 changed outside it
+  8 bits doubled placed from the DIB's top: 12851 pixels differ from the frame's own size's, 256 changed outside it
+  8 bits doubled placed from the DIB's bottom: 0 pixels differ from the frame's own size's, 0 changed outside it
+done

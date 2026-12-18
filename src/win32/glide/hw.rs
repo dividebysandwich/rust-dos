@@ -20,7 +20,9 @@
 //! one, which a swap moves to the next one (leftOverlayBuf). Textures
 //! take the memory below the buffers, above where the desktop's picture
 //! ends. Closing gives the display back (`display::give_back`): the
-//! desktop's mode, repainted, or text mode.
+//! mode of the DirectDraw program that has exclusive mode again, where
+//! it is its own and fits, or else the desktop's mode, repainted, or
+//! text mode.
 //! The linear frame buffer is the tiled aperture of BAR1 from the
 //! buffers' start (lfbMemoryConfig), rows of 4096 bytes, as 3dfx's
 //! library had it; writes through the pixel pipeline and in other
@@ -188,6 +190,28 @@ pub fn lfb_write(cpu: &mut Cpu, offset: u32, value: u32, mask: u32) {
         (0x40_0000, 0x3F_FFFC)
     };
     cpu.bus.voodoo_write(base + (offset & span), value, mask);
+}
+
+/// Write whole dwords of the linear frame buffer from byte `offset` on,
+/// one after another, as `lfb_write` writes each with every byte. A run
+/// that would wrap at the end of the window goes a dword at a time.
+pub fn lfb_write_run(cpu: &mut Cpu, offset: u32, data: &[u32]) {
+    let (base, span) = if banshee(cpu) {
+        (0x100_0000, 0xFF_FFFC)
+    } else {
+        (0x40_0000, 0x3F_FFFC)
+    };
+    let Some(last) = (4 * data.len() as u32).checked_sub(4) else {
+        return;
+    };
+    let start = offset & span;
+    if start + last > span {
+        for (i, &value) in (0..).zip(data) {
+            lfb_write(cpu, offset.wrapping_add(4 * i), value, u32::MAX);
+        }
+        return;
+    }
+    cpu.bus.voodoo_lfb_write_run(base + start, data);
 }
 
 /// Write a dword of texture unit `tmu`'s texture space on a Voodoo
@@ -812,6 +836,15 @@ fn reopen_banshee(cpu: &mut Cpu) -> bool {
     true
 }
 
+/// A DOS program that had the screen ended while Glide has the display
+/// of a Banshee or Voodoo3: the mode is set and the overlay shows the
+/// front buffer again. With no room for that, the display is given back.
+pub fn display_again(cpu: &mut Cpu) {
+    if state(cpu).screen.open {
+        reopen_banshee(cpu);
+    }
+}
+
 /// Point the overlay at the front buffer of the open display, over the
 /// picture of a mode with `pitch` bytes a row, and the aperture at the
 /// buffers (`set_aperture`).
@@ -884,8 +917,10 @@ pub fn close_display(cpu: &mut Cpu) {
     s.open = false;
 }
 
-/// Give the display back (`display::give_back`): the desktop's mode,
-/// repainted, or text mode, and the card's memory DirectDraw's again.
+/// Give the display back (`display::give_back`): the mode of the
+/// DirectDraw program that has exclusive mode again, or the desktop's
+/// mode, repainted, or text mode, and the card's memory DirectDraw's
+/// again.
 fn close_banshee(cpu: &mut Cpu) {
     display::give_back(cpu);
 }

@@ -1,6 +1,6 @@
 ---
 name: game-polish
-description: Play a DOS game in the rust-dos emulator for a set time (30 minutes by default), file a GitHub issue for every emulation glitch, bug, performance problem and bottleneck found, then fix each one a player sees in its own git worktree and check the fix against the same game. Use when asked to polish, play-test or shake out bugs in a game, or to find and fix what goes wrong when a game runs in rust-dos.
+description: Play a DOS or Windows game in the rust-dos emulator for a set time (30 minutes by default), using rust-dos's built-in Windows for all Windows game testing. File a GitHub issue for every emulation glitch, bug, performance problem and bottleneck found, then fix each one a player sees in its own git worktree and check the fix against the same game. Use when asked to polish, play-test or shake out bugs in a game, or to find and fix what goes wrong when a game runs in rust-dos.
 argument-hint: <game> [minutes] [--no-fix] [--no-issues]
 ---
 
@@ -15,12 +15,45 @@ Read `docs/llm-debugging.md` before you start the emulator, and follow it
 and the `debug-emulator` skill for launching, input and stopping. This
 skill covers what to do on top of that.
 
+## Windows games: use built-in Windows throughout
+
+Run every Windows game and its installer under rust-dos's built-in
+Windows. This applies to first launch, runtime setup, play, finding
+reproduction, fix validation, baseline comparisons, timing runs and
+regression fixtures. Use built-in DOS for DOS games.
+
+Read `docs/builtin-windows.md` and "Windows games" in `CONFIGURATION.md`
+before setup. For the headless `--config` launch below and for fixture
+replay, set `win32=true` explicitly under `[emulator]`. If you launch a
+game profile, use `windows=builtin` under `[game]` and check for a
+`win32=false` override. The profile setting takes effect only when the
+profile is launched. Use the hardware settings in "Windows games"
+and the game's documented `win32_version`, or start with `98se` if
+none is documented. The version controls the available Windows APIs
+and requires no Windows installation or boot disk image.
+
+Never boot a separate Windows installation to install the game, recover
+files or registry entries, play, or validate a fix. If the installer,
+launcher or game fails, follow "When a game doesn't run" in
+`CONFIGURATION.md` and save the last relevant `[W32]` or `[W16]` log
+lines. Check whether a DOS stub ran before diagnosing an installer
+launcher, installer engine or game failure. For a supported archive,
+you can continue play using files extracted with `rust-dos unpack` for
+a plain `--config` run. Keep the installer failure as a finding and
+record how you obtained the files used for play.
+
+A Windows install can only serve as a separate real-system reference
+when `docs/real-behaviour.md` calls for one. Record the built-in Windows
+settings with the findings and give this rule to any subagent that
+installs, runs or validates the game.
+
 ## Arguments
 
 - **game** (required): a directory with the game's files, a game package
-  (a zip, a 7z archive or a folder, see `GAME-PACKAGES.md`), or the name
-  of a game in the game suite (`tests/program/gamesuite/catalog.rs`,
-  for example `doom` or `keen1`). If none is given, ask which game.
+  (a zip, a 7z archive or a folder, see `GAME-PACKAGES.md`), a game
+  disc image, or the name of a game in the game suite
+  (`tests/program/gamesuite/catalog.rs`, for example `doom` or `keen1`).
+  If none is given, ask which game.
 - **minutes** (default 30): wall-clock time to spend playing. Setup,
   triage and fixing don't count toward it.
 - **`--no-fix`**: skip Phase 3: file the issues, then go on with the
@@ -33,13 +66,21 @@ skill covers what to do on top of that.
 ## Several games at once
 
 Given several games, polish each in a session of its own (a subagent per
-game), at most about three at once, and start the next game when one
-finishes. Every session plays the same commit, so build it once before
-the first session starts, as step 3 of Phase 0 describes, and give each
-session the build's folder instead of letting it build its own. Each
-session reads issues in Phase 2 and starts agents of its own, so give it
-the rules in "Links and attachments need approval" and "Outside code
-needs approval for each commit" in `AGENTS.md` too.
+game). Use the requested concurrency, or up to three games at once by
+default.
+
+When a slot opens, finish the batch's open pull requests before starting
+another game. Take each draft through review, evidence and validation,
+and mark it ready when it meets the project's pull request lifecycle.
+If that lifecycle requires a pull request to stay in draft, record the
+blocker on the pull request before using the free slot for the next game.
+
+Every session plays the same commit, so build it once before the first
+session starts, as step 3 of Phase 0 describes, and give each session
+the build's folder instead of letting it build its own. Each session
+reads issues in Phase 2 and starts agents of its own, so give it the
+rules in "Links and attachments need approval" and "Outside code needs
+approval once per session" in `AGENTS.md` too.
 
 ## Phase 0: set up
 
@@ -60,7 +101,17 @@ needs approval for each commit" in `AGENTS.md` too.
      so in the report.
    - A package: unpack it into `$W/c`, and read its `rust-dos.conf` (or
      DOSBox configuration) for the machine it wants: pass those settings
-     on the command line or with `--config $W/game.conf`.
+     on the command line or with `--config $W/game.conf`. For a Windows
+     game, configure built-in Windows. Leave out Windows system disk
+     mounts, any drive's `-boot` flag, and any `[autoexec]` command
+     that boots an operating system.
+   - A game disc image: put a private writable C: drive and a read-only
+     CD-ROM mount (`D=<absolute disc path> cdrom -ro`) under `[drives]`
+     in `$W/game.conf`. You can also mount the CD after launch with
+     `IMGMOUNT` or `PUT /api/drive/D` with `"type":"cdrom"` and
+     `"read_only":true`, as `docs/llm-debugging.md` describes. Enable
+     built-in Windows in the launch config for a Windows game, then run
+     the installer from the mounted CD onto C:.
 3. **Build** a release build of the default branch's latest commit,
    unless a shared build of that commit is already there; then use that
    one. The build goes into a folder named after the full commit hash,
@@ -100,7 +151,10 @@ needs approval for each commit" in `AGENTS.md` too.
    since the default branch moves during a long run and Windows can't
    replace a program that is running. Record the commit (`$C`): every
    finding is against it.
-4. **Launch** headless on a free port, with the log in `$W`:
+4. **Launch** headless on a free port, with the log in `$W`. For a
+   Windows game, replace `--no-config -d $W/c` below with
+   `--config "$W/game.conf"` containing the built-in Windows settings
+   and drive mounts from setup.
 
    ```sh
    : > $W/rust-dos.out
@@ -142,11 +196,13 @@ needs approval for each commit" in `AGENTS.md` too.
    ```
 
    It writes `stats.jsonl` (speed, frame rate, CPU use, video mode, audio
-   peak and underruns every 5 s), `alerts.log` (samples that ran slower
-   than real time or saturated the host thread) and `trouble.log` (log
-   lines such as `Unhandled`, `Unknown`, `Invalid opcode`, panics). It
-   stops when the emulator does, after 4 hours, or when the quiet flag
-   is there. Start it again once the flag is gone.
+   peak and underruns every 5 s; the peak is the loudest sample since your
+   last `reset_peak=true` read, below, so it rises when sound starts and
+   stays up after the sound stops), `alerts.log` (samples that ran slower
+   than real time or saturated the host thread) and `trouble.log` (log lines
+   such as `Unhandled`, `Unknown`, `Invalid opcode`, panics). It stops when
+   the emulator does, after 4 hours, or when the quiet flag is there. Start
+   it again once the flag is gone.
 6. **Note the start time.** Play until `minutes` have passed since now.
 
 ## Phase 1: play
@@ -170,8 +226,12 @@ than replaying one level. A useful order:
 Work in the act-then-look loop. Use `/api/screen/text` in text modes and
 `/api/screenshot` in graphics modes, and look at each screenshot rather
 than assuming what it shows. Every few minutes, `tail` the watcher's
-`alerts.log` and `trouble.log`, and read `/api/status` for the audio
-`peak` (0 while the game should make sound is a finding).
+`alerts.log` and `trouble.log`, and read the audio `peak` in
+`/api/status?reset_peak=true`: the loudest sample since your previous such
+read (plain reads, the watcher's included, leave it). 0 while the game
+should make sound is a lead. Before you file "no sound" or "silent",
+record `/ws/audio` over the scene and look for non-zero samples, since a
+peak can read 0 when the game made sound, as when another reader reset it.
 
 **Save a state at the start of every new area** (`POST
 /api/state/save`), named after where it is, such as
@@ -185,9 +245,13 @@ rate and the audio, and Phase 4 reads the card's, the recompiler's and
 ### What counts as a finding
 
 Report what is wrong in the emulator, not the game's own design. A good
-question to ask: would this happen on a real PC of the time, or in
-DOSBox? If it would, it isn't a finding, unless it is a known bug in the
-game that the emulator should work around the way real machines did.
+question to ask: would this happen on a real PC of the time? For
+Windows behavior, use real Windows or 86Box as specified in
+`docs/real-behaviour.md`, and Windows booted in rust-dos only where its
+"Real systems booted in rust-dos" allows that: the same glitch there
+doesn't show that a real PC has it. If the real system does the same,
+it isn't a finding, unless the game needs an emulator workaround for a
+known game bug under `AGENTS.md`'s "Game fixes" rules.
 
 | Kind | What to look for |
 |---|---|
@@ -312,15 +376,20 @@ paragraphs after this list say. For each one:
      origin/<default>
    ```
 
-   Independent issues can be fixed in parallel, by subagents that each
-   get one worktree, the issue, the paths in `$W` that belong to it, and
-   the rules in "Links and attachments need approval" and "Outside code
-   needs approval for each commit" in `AGENTS.md`. Start builds, and
-   give each fix its target directory, as "Several agents on one
-   machine" in `AGENTS.md` says: one of its own outside the repository,
-   with several GB free for the release build and clippy's. The default
-   branch's side of every comparison is the shared build from Phase 0,
-   not a build of its own.
+   Independent issues can be fixed in parallel, by subagents that each get
+   one worktree, the issue, the paths in `$W` that belong to it, and the
+   rules in "Links and attachments need approval" and "Outside code needs
+   approval once per session" in `AGENTS.md`. Start builds, and give each
+   fix its target directory, as "Several agents on one machine" in
+   `AGENTS.md` says: one outside the repository, with several GB free for
+   the program's builds and clippy's. Each agent that builds holds one
+   target slot for all the fixes it builds, never one that another agent
+   builds in at the same time, and releases it when it hands back or won't
+   build for an hour ("Target slots" in `docs/cargo-targets.md`, which
+   also says how a slot is passed to a subagent, such as the reviewer in
+   step 6).
+   The default branch's side of every comparison is the shared build from
+   Phase 0, not a build of its own.
 2. **Find the cause** in the emulator, with the save state and the
    `debug-emulator` skill. Fix the cause, not the one game: a fix keyed to
    a game's name or a program's bytes isn't one, unless the emulator
@@ -362,22 +431,25 @@ paragraphs after this list say. For each one:
    the test can't build without the fix, because it calls what the fix adds,
    push both together and say so in the pull request.
 5. **Open a draft pull request.** Commit in the repository's style, push
-   the branch, and open the pull request as a draft. It follows
-   `.github/pull_request_template.md`, with `Fixes #<N>` under related
-   issues; leave manual testing to be filled in after step 7.
+   the branch, and open the pull request as a draft. Its description
+   follows `.github/pull_request_template.md`, as `AGENTS.md`'s pull
+   request lifecycle says, with `Fixes #<N>` under "Related issues" and
+   the models under "AI models". It opens with what the player sees on
+   main and with the fix. Fill in "Evidence" in step 8, and tick each
+   box of the checklist as its step is done.
 6. **Review it, and push the review's fixes.** Have a reviewer that
    doesn't share your view of the change run the review: a fresh
    subagent, never a fork of your own context, which would inherit your
    reading of the bug and its blind spots. Give it only the pull
    request's number, its worktree and target directory, the machine's
    rules, and the rules in "Links and attachments need approval" and
-   "Outside code needs approval for each commit" in `AGENTS.md`, not
+   "Outside code needs approval once per session" in `AGENTS.md`, not
    your explanation of the change or why you think it is right. It
    runs, in the worktree, the code review skill (`/code-review`) with
-   the prompt in step 2 of `AGENTS.md`'s pull request lifecycle, which
-   treats the description's claims as unverified and checks each
-   against the code. For outside code it works from a checkout of main
-   instead, and reads and edits the worktree's files by their paths.
+   the prompt in "The review" in `docs/pull-requests.md`, which treats
+   the description's claims as unverified and checks each against the
+   code. For outside code it works from a checkout of main instead, and
+   reads and edits the worktree's files by their paths.
 
    Then check each finding yourself, as `AGENTS.md` asks: keep the fixes
    of those a test, a trace or a read of the code path confirms, and
@@ -391,31 +463,38 @@ paragraphs after this list say. For each one:
    Validation in step 7 runs on this pushed head, never on the code from
    before the review: if validation leads to more changes, push them,
    and run the review again on what changed.
+
+   A fix that changes what the emulated BIOS, DOS, Windows or hardware
+   does for a program also gets the evidence pass in `docs/real-behaviour.md`
+   after the review's fixes are pushed, from another fresh subagent
+   given the same things as the reviewer. Settle its findings as that
+   section says, and push, before step 7.
 7. **Validate against the game.** Build the worktree's release binary
-   from the pushed head, then run the game as in Phase 0 with that
-   binary, and with the shared build of the commit the branch starts
-   from for the default branch's side (if the branch starts from a newer
-   commit than the shared builds, build that commit once into a folder of
-   its own, as in Phase 0):
+   from the pushed head. A quick build will do only with
+   `--deterministic`, or at fixed `--cycles` where it keeps up ("Choosing
+   a build profile" in `docs/llm-debugging.md`). Then run the game as in
+   Phase 0 with that binary, and with the shared build of the commit the
+   branch starts from for the default branch's side (if the branch starts
+   from a newer commit than the shared builds, build that commit once
+   into a folder of its own, as in Phase 0):
    - Load the finding's save state and repeat the steps. A state may not
      load into a build whose machine changed; then replay from the
      prompt with the steps in the issue.
    - The finding is fixed only if it no longer happens, as often as it
      happened before (ten times for one that happened sometimes).
-   - For a performance finding, show the work the fix removes first:
-     deterministic runs of both builds, from states each build saved
-     itself or from power-on, with identical frames and a lower count
-     of that work (`/api/stats`, or the card's and its renderer's
-     counts under `video` in `/api/status`). Then put a number on it:
-     a `check` of `tools/timing.py` on a scene at that place, and give
-     its verdict and pairs ("Timing runs" in
-     `docs/comparing-builds.md`). A `series` is for a fix that makes
-     the same work faster with no counter to show it, a gain close to
-     the runs' spread, or a fix that trades one cost for another.
-     `AGENTS.md`'s "Checks in proportion to the change" says how much
-     checking each kind of change needs, and its "Comparing what two
-     builds draw" says how to reach a renderer's OpenGL path in the
-     deterministic runs.
+   - For a performance finding, compare both builds from states each
+     build saved itself or from power-on. Check the output with
+     deterministic runs and count any work the fix removes first
+     (`/api/stats`, or the card's and its renderer's counts under
+     `video` in `/api/status`). When counts suffice under "Removing
+     work" in `docs/comparing-builds.md`, a `check` on the same scene
+     can put a number on the gain, but the pull request doesn't wait
+     for timing. Otherwise follow "Timing runs" there for the timings
+     the change needs. Give the verdict and pairs for any timing.
+     `AGENTS.md`'s "Checks in proportion to the change" says which
+     comparisons each change needs. Its "Comparing what two builds
+     draw" also covers paths that can't run deterministically, such
+     as the Voodoo cards' OpenGL drawing.
    - Play a few minutes around the place, to see the fix broke nothing
      nearby.
    - Where the game's run is evidence and no test shows the same, commit
@@ -430,13 +509,42 @@ paragraphs after this list say. For each one:
      (`GAME_SUITE=<game> cargo test --release --test program
      game_suite:: -- --ignored --nocapture`); if the fix changes the
      hashes on purpose, look at the new shots before blessing them.
-8. **Mark the pull request ready for review** once validation succeeds:
-   write what step 7 did and found under manual testing, then take it out
-   of draft. If validation fails, go back to step 2; the pull request
-   stays a draft until a pushed head passes. When a session runs as one
-   of several under a coordinator, don't mark it ready yourself: send the
-   coordinator a note that review, validation and evidence are done, and
-   it marks the pull request ready.
+8. **Write the evidence before marking the pull request ready.** Put
+   the positive comparison from step 7 under the template's "Evidence"
+   heading in the pull request description. Start with what improved on
+   the branch and how the comparison shows it. Give the main and
+   reviewed branch commits, the game and scene, the settings and
+   measurement window, and the trace or counter that shows the changed
+   path ran.
+
+   For a performance change, put the main and branch figures side by
+   side. Name the metric and its unit. If reporting a rate, show the
+   raw counts and what they are divided by. Report what stayed the
+   same in the output and explain any differences in matched live
+   frames. For a removed-work claim, explain what the counter counts
+   and where any new work runs, so the reader can see why counts
+   suffice under "Removing work" in `docs/comparing-builds.md`. Don't
+   call counts a host speed-up. If the change needs timing, include the
+   required timing verdict and figures. Counts and passing CI don't
+   substitute for a required timing.
+
+   For timed runs, report main and branch CPU use and FPS together
+   when meaningful, from the same matched measurement window. Say
+   what the CPU figure measures (for example, host CPU time per
+   emulated second), what frames the FPS counts, and whether a frame
+   cap applies. Keep these numbers with the performance comparison,
+   separate from the output check. If host timings were not taken,
+   say why. Don't infer CPU use or FPS from counts or add a timing
+   requirement to a change that qualifies on removed work alone.
+
+   Keep the target game's proof visible even when details are in a
+   fixture or log. "Evidence" also lists the tests and how to repeat the
+   check. "Regression check" reports the other programs. Neither the
+   tests nor those programs substitute for the positive comparison. If
+   evidence is missing, say what's pending and keep the pull request a
+   draft. If validation fails, go back to step 2. When one session runs
+   under a coordinator, send the coordinator the evidence and let it
+   mark the pull request ready.
 9. **If it can't be fixed** in reasonable time, comment on the issue with
    what you found (with approval first where "Comments on issues" in
    `AGENTS.md` asks for it), and go on to the next one. Leave the draft
@@ -456,17 +564,17 @@ whoever runs the session.
 A finding no game or program shows isn't fixed in this session and
 isn't queued: a gap in the log that nothing a player sees, hears or
 does depends on, a case the specification or Windows has that no
-program reaches, an edge a review found by reading the code. Step 2 of
-`AGENTS.md`'s pull request lifecycle says which programs count. The
-finding's issue (from Phase 2, or from the review in step 6) says what
-the real system does and carries the `low-priority` label; list it in
-the report apart from the follow-ups. With `--no-issues`, the report
-alone lists it. It is picked up when a game shows it: that game is
-added to the issue, and the label is raised to the priority the game's
-problem calls for. Two more kinds stay out of the follow-ups, each with
-its reason in the report: the game's own behaviour, which the real PC
-shows too, and a fix that needs a decision with no clearly better
-option, which the report puts to the user.
+program reaches, an edge a review found by reading the code. "Issues
+that wait for a program" in `docs/pull-requests.md` says which programs
+count. The finding's issue (from Phase 2, or from the review in step 6)
+says what the real system does and carries the `low-priority` label;
+list it in the report apart from the follow-ups. With `--no-issues`,
+the report alone lists it. It is picked up when a game shows it: that
+game is added to the issue, and the label is raised to the priority the
+game's problem calls for. Two more kinds stay out of the follow-ups,
+each with its reason in the report: the game's own behaviour, which the
+real PC shows too, and a fix that needs a decision with no clearly
+better option, which the report puts to the user.
 
 Remove each worktree (`git worktree remove`) once its pull request is
 ready for review and nothing in it is still needed.

@@ -60,10 +60,13 @@ of the last 13, which `compare.py` doesn't compare:
 
 - bed989ed gives 0 (`AVIERR_OK`).
 - 6ee0a342, which has #2454, gives 80044073h (`AVIERR_NODATA`).
+- 0954f501b, which has #3851, gives 8004406Dh (`AVIERR_FILEREAD`), as
+  Windows 98 SE gives for a start with no data after it in
+  `fixtures/probe-avi-read-convenient`.
 
-The other 196 give 0 on both builds. What the game does with the 13
-results isn't known. What real Windows 98 gives there isn't known
-either.
+The other 196 give 0 on these builds. What the game does with the 13
+results isn't known: the stops are the same with 80044073h and with
+8004406Dh.
 
 ## Scene: intro
 

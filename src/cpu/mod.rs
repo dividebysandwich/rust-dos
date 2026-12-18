@@ -539,7 +539,10 @@ pub struct Cpu {
     pub k6: K6Msrs,
     /// Debug registers. The instruction breakpoints DR7 enables raise
     /// debug exceptions (`instruction_breakpoint`); data and I/O
-    /// breakpoints are stored, with nothing behind them.
+    /// breakpoints are stored, with nothing behind them. DR6 and DR7
+    /// are held without the reserved bits the processor fixes, and MOV
+    /// reads them with those bits (`read_debug_reg`). DR4 and DR5 go
+    /// unused: MOV reaches DR6 and DR7 through them (`debug_reg_index`).
     pub dr: [u32; 8],
     pub gdtr: DescTable,
     pub idtr: DescTable,
@@ -648,6 +651,12 @@ pub struct Cpu {
     /// Set by STI, MOV SS and POP SS: hardware interrupts wait until the
     /// next instruction has run.
     pub irq_shadow: bool,
+    /// Hardware interrupts delivered so far, with the mouse handler calls
+    /// and typed keystrokes that stand in for one: the debugger tells by
+    /// it whether one ended a HLT during a call.
+    pub interrupts_taken: u64,
+    /// The mouse as it was when the CPU halted (`exec::mouse_moved`).
+    pub halt_mouse: (i32, i32, u8, i16, i16),
     /// Decoded instructions, see `instr_cache.rs`.
     pub decode_cache: InstrCache,
     /// Vectors that software interrupts found at 0000:0000, logged once each.
@@ -923,6 +932,8 @@ impl Cpu {
             programs_loaded: 0,
             programs: ProgramEvents::default(),
             irq_shadow: false,
+            interrupts_taken: 0,
+            halt_mouse: (0, 0, 0, 0, 0),
             // 64K direct-mapped slots (~3.5 MB): comfortably large for any
             // DOS program's hot working set.
             decode_cache: InstrCache::new(16),
@@ -1837,6 +1848,9 @@ impl Cpu {
     /// (7 on a monochrome adapter), 80 columns by 25 rows, page 0.
     fn prompt_text_mode(&self) -> bool {
         let bus = &self.bus;
+        if bus.voodoo_output() || bus.toadforce_shows() {
+            return false;
+        }
         let mode = if bus.vga.setup().mono() { 0x07 } else { 0x03 };
         let rows_ok = !bus.vga.adapter.ega_bios() || bus.read_8(0x0484) == 24;
         (bus.read_8(0x0449) & 0x7F) == mode
@@ -2055,6 +2069,10 @@ impl Cpu {
         // The loops of a program that ends here get their summaries.
         crate::win32::trace::flush(self);
         self.bus.win32.reset();
+        // Under win32=auto the built-in Windows' files go with its last
+        // program, also when the frontend closed it or it aborted, which
+        // don't pass through win32::process_ended.
+        crate::win32::dll_files::sync(&mut self.bus);
         // The addresses of its values mean nothing to the next program.
         self.bus.freezes.clear();
         if self.bus.ems.is_some() {
@@ -2094,16 +2112,42 @@ impl Cpu {
     }
 
     /// The contents of a program or batch file, on any drive: a host
-    /// directory, a disk or CD image or a drive held in memory. Reading it
-    /// takes the time the drive's speed says.
+    /// directory, a disk or CD image or a drive held in memory. Reading
+    /// what DOS's EXEC reads takes the time the drive's speed says
+    /// (`diskio::program_image_len`).
     pub(crate) fn read_program_file(&mut self, filename: &str) -> Option<crate::memfs::Bytes> {
-        let bytes = self.bus.disk.file_data(filename)?.read().ok()?;
+        self.read_program(filename, false)
+    }
+
+    /// `read_program_file` of a Windows program that the built-in Windows
+    /// loads: reading what its loader reads takes the drive's time.
+    pub(crate) fn read_module_file(&mut self, filename: &str) -> Option<crate::memfs::Bytes> {
+        self.read_program(filename, true)
+    }
+
+    fn read_program(&mut self, filename: &str, windows: bool) -> Option<crate::memfs::Bytes> {
+        let bytes = self.peek_program_file(filename)?;
+        let image = crate::diskio::program_image_len(&bytes, windows);
+        self.charge_program_read(filename, image as u32);
+        Some(bytes)
+    }
+
+    /// `read_program_file` without the drive's time, for a file that may
+    /// be passed over after a look at its headers: its caller charges
+    /// what it read (`charge_program_read`).
+    pub(crate) fn peek_program_file(&mut self, filename: &str) -> Option<crate::memfs::Bytes> {
+        self.bus.disk.program_data(filename)?.read().ok()
+    }
+
+    /// Charge the drive of the program file `filename` for opening it and
+    /// reading its first `bytes`, at the speed the drive's setting says.
+    pub(crate) fn charge_program_read(&mut self, filename: &str, bytes: u32) {
         if let Some(drive) = self.bus.disk.drive_of(filename) {
             let key = self.bus.disk.file_key(filename);
             let access = crate::disknoise::Access::File { write: false, key };
-            self.bus.drive_activity(drive, crate::diskio::OPEN_BYTES + bytes.len() as u32, access);
+            self.bus.drive_activity(drive, crate::diskio::OPEN_BYTES + bytes, access);
+            self.bus.cd_path_read(filename, bytes);
         }
-        Some(bytes)
     }
 
     /// Start the built-in DOS as the session does (`startup`): the shell,
@@ -2168,6 +2212,8 @@ impl Cpu {
     /// programs with all of memory, or for EXEC, into the block allocated
     /// for it at PSP segment `segment`.
     pub fn load_executable(&mut self, filename: &str, segment: Option<u16>) -> bool {
+        // From the shell or the host: the file may be new (`look_again`).
+        self.bus.disk.look_again();
         let Some(bytes) = self.read_program_file(filename) else {
             return false;
         };
@@ -2184,6 +2230,7 @@ impl Cpu {
     /// LOADHIGH: load a program from the shell into the largest free upper
     /// memory block, if it fits there, else as `load_executable` does.
     pub fn load_executable_high(&mut self, filename: &str) -> bool {
+        self.bus.disk.look_again();
         let Some(bytes) = self.read_program_file(filename) else {
             return false;
         };
@@ -2300,7 +2347,7 @@ impl Cpu {
         // brings its own host. In a DOS machine of the built-in Windows the
         // host is Windows', which no DOS extender gets past.
         let own = loaded
-            && !crate::win32::dosvm::running(&self.bus.win32)
+            && !crate::win32::dosvm::dos_turn(&self.bus.win32)
             && crate::dpmi::passes_over(bytes);
         if loaded && (own || !matches!(placement, Placement::Child(_))) {
             if own && self.bus.dpmi.enabled {
@@ -2838,6 +2885,24 @@ mod tests {
         cpu.close_program();
 
         assert!(!cpu.bus.voodoo.as_ref().unwrap().output());
+    }
+
+    #[test]
+    fn load_shell_exits_banshee_extended_mode() {
+        use crate::voodoo::banshee::{VGA_INIT0, VID_PROC_CFG};
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        cpu.bus.configure_voodoo(Some(Board::Voodoo3));
+        cpu.load_shell();
+        assert!(cpu.prompt_text_mode());
+        cpu.bus.voodoo_write_32(VGA_INIT0, 0x0000_1140);
+        cpu.bus.voodoo_write_32(VID_PROC_CFG, 0x0904_0081);
+        assert!(cpu.bus.banshee().unwrap().extended());
+        assert!(!cpu.prompt_text_mode());
+
+        cpu.load_shell();
+
+        assert!(!cpu.bus.banshee().unwrap().extended());
+        assert!(cpu.prompt_text_mode());
     }
 
     /// An MZ file of `len` bytes whose header counts `pages` pages, 24

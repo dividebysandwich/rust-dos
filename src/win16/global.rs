@@ -9,8 +9,9 @@
 //! 1995 Alexandre Julliard).
 
 use super::ldt::{self, ACCESS_CODE, ACCESS_DATA};
-use super::{State, win16};
+use super::{State, resource, win16};
 use crate::cpu::Cpu;
+use crate::savestate::Since;
 use rust_dos_ne as ne;
 
 /// GlobalAlloc's flags.
@@ -32,7 +33,7 @@ pub const GA_IPCSHARE: u8 = 0x10;
 const GMEM_DISCARDED: u16 = 0x4000;
 
 /// The largest block: 16 MB less 64 KB.
-const MAX_ALLOC: u32 = 0x00FF_0000;
+pub const MAX_ALLOC: u32 = 0x00FF_0000;
 
 /// A block of the global heap.
 #[derive(Clone, Debug, Default)]
@@ -52,6 +53,9 @@ pub struct Arena {
     /// Whether its memory is the system's (a module's code, a DOS block)
     /// rather than the heap's, so freeing it doesn't give it back.
     pub fixed_memory: bool,
+    /// Which resource this block holds and how many loads still refer
+    /// to it. Ordinary global blocks have no record.
+    pub resource: Since<{ resource::REFS_SAVED }, Option<resource::Block>>,
 }
 
 /// The selector of a handle: a moveable block's handle is its selector
@@ -65,7 +69,7 @@ fn arena(state: &State, handle: u16) -> Option<&Arena> {
     state.arena.get(&ldt::index(sel)).filter(|a| a.size != 0)
 }
 
-fn arena_mut(state: &mut State, handle: u16) -> Option<&mut Arena> {
+pub(super) fn arena_mut(state: &mut State, handle: u16) -> Option<&mut Arena> {
     let sel = handle_to_sel(handle);
     state
         .arena
@@ -76,6 +80,26 @@ fn arena_mut(state: &mut State, handle: u16) -> Option<&mut Arena> {
 /// The block whose handle or selector is `handle`.
 pub fn get(cpu: &Cpu, handle: u16) -> Option<Arena> {
     arena(&cpu.bus.win32.win16, handle).cloned()
+}
+
+/// A global heap block's address and the unrounded bytes from this
+/// tile. A selector rebased or resized by hand need not still match
+/// what the arena says. Only a matching tile can use the arena's size
+/// in place of its descriptor's rounded limit.
+pub(super) fn heap_tile(cpu: &Cpu, sel: u16, base: u32, limit: u32) -> Option<(u32, u32)> {
+    let index = ldt::index(sel);
+    let (&first, a) = cpu.bus.win32.win16.arena.range(..=index).next_back()?;
+    let tile = index - first;
+    if a.base == 0 || a.fixed_memory || tile >= a.selectors {
+        return None;
+    }
+    let offset = u32::from(tile) * 0x1_0000;
+    let len = a.size.checked_sub(offset)?;
+    if len == 0 || a.base.checked_add(offset)? != base {
+        return None;
+    }
+    let expected = ldt::limit_of(ldt::segment(0, len - 1, ldt::ACCESS_DATA));
+    (expected == limit).then_some((a.base, len))
 }
 
 /// Make a block of the `size` bytes at `base` (taken by the caller),
@@ -94,8 +118,15 @@ pub fn create_block(
     let system = win16(cpu).system;
     let access = if code { ACCESS_CODE } else { ACCESS_DATA };
     if base == 0 {
-        // A discarded block: a selector that isn't present.
-        ldt::write(cpu, system, sel, ldt::segment(0, 0, access & !0x80));
+        // A discarded block: selectors that aren't present.
+        for i in 0..count {
+            ldt::write(
+                cpu,
+                system,
+                sel + i * ldt::AHINCR,
+                ldt::segment(0, 0, access & !0x80),
+            );
+        }
     } else {
         ldt::set_block(cpu, system, sel, base, size, access, false);
     }
@@ -126,8 +157,10 @@ pub fn create_block(
             flags: aflags,
             selectors: count,
             fixed_memory,
+            resource: Default::default(),
         },
     );
+    super::thhook::note(cpu, ldt::index(sel));
     Some(handle)
 }
 
@@ -143,7 +176,11 @@ pub fn take_memory(cpu: &mut Cpu, size: u32) -> Option<u32> {
 /// Give back the memory `take_memory` gave at `base`. False when it
 /// didn't.
 pub fn give_memory(cpu: &mut Cpu, base: u32) -> bool {
-    base != 0 && cpu.bus.win32.win16.heap.free_keeping_bytes(base)
+    if base == 0 || !cpu.bus.win32.win16.heap.free_keeping_bytes(base) {
+        return false;
+    }
+    super::flat::release_block(cpu, base);
+    true
 }
 
 fn zero(cpu: &mut Cpu, base: u32, len: u32) {
@@ -167,7 +204,10 @@ pub fn alloc(cpu: &mut Cpu, flags: u16, size: u32, owner: u16, code: bool) -> u1
     if size == 0 {
         return create_block(cpu, flags, 0, 1, owner, code, false).unwrap_or(0);
     }
-    if size >= MAX_ALLOC - 0x1F {
+    // Windows 98 SE gives up to 16 MB less 64 KB, GlobalCompact's
+    // largest block, and a size just below it rounded up to that
+    // (fixtures/probe-win16-memmaninfo).
+    if size > MAX_ALLOC {
         return 0;
     }
     let size = (size + 0x1F) & !0x1F;
@@ -200,6 +240,10 @@ pub fn free(cpu: &mut Cpu, handle: u16) -> bool {
     let state = &mut cpu.bus.win32.win16;
     state.arena.remove(&ldt::index(sel));
     state.ldt.free(sel, a.selectors);
+    if let Some(block) = a.resource.0 {
+        resource::rebind(state, block.origin().0, a.handle, None);
+    }
+    super::thhook::note(cpu, ldt::index(sel));
     let system = win16(cpu).system;
     for i in 0..a.selectors {
         ldt::write(cpu, system, sel + i * ldt::AHINCR, 0);
@@ -247,7 +291,12 @@ pub fn realloc(cpu: &mut Cpu, handle: u16, size: u32, flags: u16) -> u16 {
         }
         return handle;
     }
-    if size > MAX_ALLOC - 0x20 {
+    let limit = if a.base == 0 && a.resource.is_some() {
+        MAX_ALLOC
+    } else {
+        MAX_ALLOC - 0x20
+    };
+    if size > limit {
         return 0;
     }
     let size = if size == 0 {
@@ -344,8 +393,28 @@ pub fn realloc(cpu: &mut Cpu, handle: u16, size: u32, flags: u16) -> u16 {
         new_sel
     };
     let handle = entry.handle;
+    if handle != a.handle && let Some(block) = entry.resource.0 {
+        resource::rebind(state, block.origin().0, a.handle, Some(handle));
+    }
     state.arena.insert(ldt::index(new_sel), entry);
+    super::thhook::note(cpu, ldt::index(sel));
+    super::thhook::note(cpu, ldt::index(new_sel));
     handle
+}
+
+/// LockResource cannot replace the handle it was given. If the block
+/// was shrunk before it was discarded, its tiles can only grow in
+/// place. Leave it discarded if there is no room.
+pub(super) fn restore_resource(cpu: &mut Cpu, a: &Arena, size: u32) -> u16 {
+    if size > MAX_ALLOC || a.flags & GA_MOVEABLE == 0 {
+        return 0;
+    }
+    let count = ldt::tiles(size.next_multiple_of(32));
+    let end = handle_to_sel(a.handle) + (a.selectors - 1) * ldt::AHINCR;
+    if count > a.selectors && !cpu.bus.win32.win16.ldt.free_after(end, count - a.selectors) {
+        return 0;
+    }
+    realloc(cpu, a.handle, size, GMEM_MOVEABLE)
 }
 
 /// GlobalLock: the block's selector (with offset 0), or 0 for a block
@@ -565,6 +634,11 @@ fn kind_of(cpu: &Cpu, a: &Arena) -> (u16, u16) {
     if state.modules.iter().any(|m| m.handle == a.handle) {
         return (GT_MODULE, 0);
     }
+    if let Some(resource) = a.resource.0 {
+        let (module, id) = resource.origin();
+        let kind = state.modules.iter().find(|m| m.handle == module);
+        return (GT_RESOURCE, kind.map_or(0, |m| resource_type(m, id)));
+    }
     let Some(m) = state.modules.iter().find(|m| m.handle == a.owner) else {
         return (GT_UNKNOWN, 0);
     };
@@ -590,9 +664,6 @@ fn kind_of(cpu: &Cpu, a: &Arena) -> (u16, u16) {
     {
         return (GT_DGROUP, i as u16 + 1);
     }
-    if let Some(&(hrsrc, _)) = m.loaded.iter().find(|&&(_, h)| h == a.handle) {
-        return (GT_RESOURCE, resource_type(m, hrsrc));
-    }
     (GT_UNKNOWN, 0)
 }
 
@@ -617,5 +688,6 @@ crate::state_fields!(Arena {
     page_lock,
     flags,
     selectors,
-    fixed_memory
+    fixed_memory,
+    resource
 });

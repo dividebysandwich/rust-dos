@@ -7,7 +7,12 @@
 #
 # Writes, in <out-dir>:
 #   stats.jsonl   one line per sample: wall time, emulated speed, frame
-#                 rate, host CPU use, video mode, audio peak and underruns
+#                 rate, host CPU use, video mode, audio peak and underruns.
+#                 The peak is the loudest sample since the last
+#                 /api/status?reset_peak=true by anyone. The watcher reads
+#                 it without the parameter, so it never moves another
+#                 reader's window; it reads 0 only when nothing louder
+#                 than silence was mixed since that reset (or power-on).
 #   trouble.log   log lines that look like emulator gaps or faults
 #   alerts.log    one line for each sample that crossed a threshold
 #

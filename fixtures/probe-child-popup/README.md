@@ -51,6 +51,23 @@ Hardware wizard was open on the desktop as it started, which is why
 the probe's windows aren't the foreground window and A lost the
 activation as it was made.
 
+`tools/guest_probe.py` runs it again in the same way, on the standard
+machine of [guest-probes.md](../../docs/guest-probes.md), and on a
+rust-dos build at the same time:
+
+```
+rust-dos-lock shared --name guest-probe-chpop -- \
+    python tools/guest_probe.py --kind windows --image w98se.img \
+    --put fixtures/probe-child-popup/chpop.exe='C:\CHPOP\CHPOP.EXE' \
+    --run 'C:\CHPOP\CHPOP.EXE' --log 'C:\CHPOP\CHPOP.TXT' --done done \
+    --rust-dos path/to/rust-dos.exe
+```
+
+Window handles, device contexts (WM_ERASEBKGND's wParam) and thread
+IDs (WM_ACTIVATEAPP's lParam) change from run to run. So do the
+activation and the mouse messages, which depend on what the desktop
+shows as the probe starts and where the mouse pointer is.
+
 The same program ran on the built-in Windows 98 SE (`win32=true`,
 `win32_version=98se`, `svga_s3`, `pentium_ii`, 64 MB) of rust-dos from
 `C:\CHPOP`.

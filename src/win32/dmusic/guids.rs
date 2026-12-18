@@ -92,6 +92,73 @@ pub const IID_IDIRECTMUSIC_PORT: Guid = Guid::new(
     0x11D2,
     [0xB9, 0xF9, 0x00, 0x00, 0xF8, 0x75, 0xAC, 0x12],
 );
+/// IKsControl, which a synthesizer port has for its properties.
+pub const IID_IKSCONTROL: Guid = Guid::new(
+    0x28F5_4685,
+    0x06FD,
+    0x11D2,
+    [0xB2, 0x7A, 0x00, 0xA0, 0xC9, 0x22, 0x31, 0x96],
+);
+/// The port properties' sets (dmusicc.h).
+pub const GUID_DMUS_PROP_EFFECTS: Guid = Guid::new(
+    0xCDA8_D611,
+    0x684A,
+    0x11D2,
+    [0x87, 0x1E, 0x00, 0x60, 0x08, 0x93, 0xB1, 0xBD],
+);
+pub const GUID_DMUS_PROP_WAVES_REVERB: Guid = Guid::new(
+    0x04CB_5622,
+    0x32E5,
+    0x11D2,
+    [0xAF, 0xA6, 0x00, 0xAA, 0x00, 0x24, 0xD8, 0xB6],
+);
+pub const GUID_DMUS_PROP_VOLUME: Guid = Guid::new(
+    0xFEDF_AE25,
+    0xE46E,
+    0x11D1,
+    [0xAA, 0xCE, 0x00, 0x00, 0xF8, 0x75, 0xAC, 0x12],
+);
+pub const GUID_DMUS_PROP_GM_HARDWARE: Guid = prop(0x178F_2F24);
+pub const GUID_DMUS_PROP_DLS1: Guid = prop(0x178F_2F27);
+pub const GUID_DMUS_PROP_MEMORY_SIZE: Guid = prop(0x178F_2F28);
+pub const GUID_DMUS_PROP_GS_HARDWARE: Guid = prop(0x178F_2F25);
+pub const GUID_DMUS_PROP_XG_HARDWARE: Guid = prop(0x178F_2F26);
+pub const GUID_DMUS_PROP_GS_CAPABLE: Guid = afa6(0x6496_ABA2, 0x61B0);
+pub const GUID_DMUS_PROP_XG_CAPABLE: Guid = afa6(0x6496_ABA1, 0x61B0);
+pub const GUID_DMUS_PROP_DLS2: Guid = afa6(0xF145_99E5, 0x4689);
+pub const GUID_DMUS_PROP_WRITE_LATENCY: Guid = afa6(0x268A_0FA0, 0x60F2);
+pub const GUID_DMUS_PROP_WRITE_PERIOD: Guid = afa6(0x268A_0FA1, 0x60F2);
+pub const GUID_DMUS_PROP_INSTRUMENT2: Guid = Guid::new(
+    0x865F_D372,
+    0x9F67,
+    0x11D2,
+    [0x87, 0x2A, 0x00, 0x60, 0x08, 0x93, 0xB1, 0xBD],
+);
+pub const GUID_DMUS_PROP_SAMPLE_PLAYBACK_RATE: Guid = Guid::new(
+    0x2A91_F713,
+    0xA4BF,
+    0x11D2,
+    [0xBB, 0xDF, 0x00, 0x60, 0x08, 0x33, 0xDB, 0xD8],
+);
+pub const GUID_DMUS_PROP_SYNTH_SINK_DSOUND: Guid = sink(0x0AA9_7844);
+pub const GUID_DMUS_PROP_SYNTH_SINK_WAVE: Guid = sink(0x0AA9_7845);
+
+/// The port properties' GUIDs of the form
+/// {xxxxxxxx-xxxx-11D2-AFA6-00AA0024D8B6}.
+const fn afa6(first: u32, second: u16) -> Guid {
+    Guid::new(first, second, 0x11D2, [0xAF, 0xA6, 0x00, 0xAA, 0x00, 0x24, 0xD8, 0xB6])
+}
+
+/// The synthesizer sinks' GUIDs, {xxxxxxxx-C877-11D1-870C-00600893B1BD}.
+const fn sink(first: u32) -> Guid {
+    Guid::new(first, 0xC877, 0x11D1, [0x87, 0x0C, 0x00, 0x60, 0x08, 0x93, 0xB1, 0xBD])
+}
+
+/// The port properties' GUIDs of the form
+/// {xxxxxxxx-C364-11D1-A760-0000F875AC12}.
+const fn prop(first: u32) -> Guid {
+    Guid::new(first, 0xC364, 0x11D1, [0xA7, 0x60, 0x00, 0x00, 0xF8, 0x75, 0xAC, 0x12])
+}
 pub const IID_IDIRECTMUSIC_BUFFER: Guid = dm(0xD2AC_2878);
 pub const IID_IDIRECTMUSIC_COLLECTION: Guid = dm(0xD2AC_287C);
 pub const IID_IDIRECTMUSIC_INSTRUMENT: Guid = dm(0xD2AC_287D);

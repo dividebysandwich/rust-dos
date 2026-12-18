@@ -41,6 +41,7 @@ use super::stubs::{Api, Conv, Dll, Handler, Vtable};
 use super::task::{Next, Task};
 use crate::cpu::Cpu;
 use guids::*;
+pub(super) use self::core::EFFECTS_SAVED;
 
 const fn stdcall(name: &'static str, ordinal: u16, args: u8, handler: Handler) -> Api {
     Api {
@@ -176,7 +177,7 @@ static DMUSIC_APIS: &[Api] = &[
     method("Music_EnumMasterClock", 3, core::enum_master_clock),
     method("Music_GetMasterClock", 3, core::get_master_clock),
     method("Music_SetMasterClock", 2, core::set_master_clock),
-    method("Music_Activate", 2, s_ok),
+    method("Music_Activate", 2, core::music_activate),
     method("Music_GetDefaultPort", 2, core::get_default_port),
     method("Music_SetDirectSound", 3, core::set_direct_sound),
     method("Music_SetExternalMasterClock", 2, e_notimpl),
@@ -195,7 +196,7 @@ static DMUSIC_APIS: &[Api] = &[
     method("Port_Activate", 2, core::port_activate),
     method("Port_SetChannelPriority", 4, s_ok),
     method("Port_GetChannelPriority", 4, core::get_channel_priority),
-    method("Port_SetDirectSound", 3, s_ok),
+    method("Port_SetDirectSound", 3, core::port_set_direct_sound),
     method("Port_GetFormat", 4, core::port_get_format),
     method("Buffer_Flush", 1, core::buffer_flush),
     method("Buffer_TotalTime", 2, core::buffer_total_time),
@@ -218,6 +219,9 @@ static DMUSIC_APIS: &[Api] = &[
     method("Collection_EnumInstrument", 5, core::enum_instrument),
     method("Instrument_GetPatch", 2, core::get_patch),
     method("Instrument_SetPatch", 2, core::set_patch),
+    method("Ks_Property", 6, core::ks_property),
+    method("Ks_Method", 6, core::ks_method),
+    method("Ks_Event", 6, core::ks_method),
 ];
 
 static DMUSIC_VTABLES: &[Vtable] = &[
@@ -328,6 +332,17 @@ static DMUSIC_VTABLES: &[Vtable] = &[
     Vtable {
         name: "IPersistStream",
         methods: PERSIST_METHODS,
+    },
+    Vtable {
+        name: "IKsControl",
+        methods: &[
+            "QueryInterface",
+            "AddRef",
+            "Release",
+            "Ks_Property",
+            "Ks_Method",
+            "Ks_Event",
+        ],
     },
 ];
 
@@ -887,6 +902,7 @@ pub const INSTRUMENT: Iface = Iface(D_DMUSIC, 5);
 pub const DOWNLOADED: Iface = Iface(D_DMUSIC, 6);
 const DMUSIC_OBJECT: Iface = Iface(D_DMUSIC, 7);
 const DMUSIC_PERSIST: Iface = Iface(D_DMUSIC, 8);
+pub const KS_CONTROL: Iface = Iface(D_DMUSIC, 9);
 pub const PERFORMANCE: Iface = Iface(D_DMIME, 0);
 pub const SEGMENT: Iface = Iface(D_DMIME, 1);
 pub const SEGMENT_STATE: Iface = Iface(D_DMIME, 2);
@@ -1259,6 +1275,11 @@ impl Kind {
     fn interfaces(&self) -> &'static [(Guid, Iface)] {
         match self {
             Kind::Music { .. } => &[(IID_IDIRECTMUSIC, MUSIC), (IID_IDIRECTMUSIC2, MUSIC)],
+            // The synthesizer's port has IKsControl for its properties,
+            // as on Windows 98 SE with DirectX 7.
+            Kind::Port { p } if p.synth => {
+                &[(IID_IDIRECTMUSIC_PORT, PORT), (IID_IKSCONTROL, KS_CONTROL)]
+            }
             Kind::Port { .. } => &[(IID_IDIRECTMUSIC_PORT, PORT)],
             Kind::Buffer { .. } => &[(IID_IDIRECTMUSIC_BUFFER, BUFFER)],
             Kind::Clock {} => &[(IID_IREFERENCE_CLOCK, CLOCK)],
@@ -1530,7 +1551,7 @@ pub fn poll(cpu: &mut Cpu, pid: u32, now: u64) {
 
 /// When the process `pid`'s performances next have something due.
 pub fn next_due(cpu: &Cpu, pid: Option<u32>) -> Option<u64> {
-    performance::next_due(&cpu.bus.win32.dmusic, pid)
+    performance::next_due(&cpu.bus.win32.dmusic, crate::idle::uptime_ms(cpu), pid)
 }
 
 /// The scale the performances' master volume puts on the synthesizer.

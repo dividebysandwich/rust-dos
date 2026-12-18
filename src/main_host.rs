@@ -49,13 +49,26 @@ pub(crate) struct MainHost<'m, 'd> {
     /// Deterministic mode: the date and time its clock started at. The
     /// speed stays fixed, and save states record the start.
     pub(crate) deterministic: Option<chrono::NaiveDateTime>,
-    /// The command line's `--fullscreen` or `--windowed`, which a game's
-    /// profile doesn't override (`Args::fullscreen_choice`).
-    pub(crate) fullscreen_arg: Option<bool>,
+    pub(crate) args: &'m crate::args::Args,
     pub(crate) clipboard: &'m sdl3::clipboard::ClipboardUtil,
+    /// The settings the window, the sound and the headset were opened
+    /// with, which a game's profile can't change until the next start
+    /// (`hardware::restart_settings`).
+    pub(crate) started: &'m Settings,
 }
 
 impl MainHost<'_, '_> {
+    /// The game whose saves folder (`saves/<id>`, where its drives'
+    /// changes go with `overlay=true`) the drive `spec` writes to, if
+    /// any; a `-overlay` folder of the user's own is none.
+    fn game_saves(&self, spec: &MountSpec) -> Option<String> {
+        let games = games_dir(self.saved.file.as_deref())?;
+        let saves = games::saves_dir(&games);
+        let rest = spec.opts.overlay.as_ref()?.strip_prefix(&saves).ok()?;
+        let id = rest.components().next()?.as_os_str().to_string_lossy();
+        Some(id.into_owned())
+    }
+
     /// The profile of the game `id`, and the games folder.
     fn game_profile(&self, id: &str) -> Result<(String, PathBuf), String> {
         let dir = games_dir(self.saved.file.as_deref()).ok_or("There is no configuration file for the games folder")?;
@@ -79,11 +92,19 @@ impl MainHost<'_, '_> {
     /// that start it.
     pub(crate) fn start_game(&mut self, id: &str, text: &str, dir: &std::path::Path) -> Result<String, String> {
         let base = self.saved.settings.clone();
-        let mut prepared = games::prepare(id, &base, text, dir, rust_dos::hostdirs::home_dir().as_deref())?;
+        let mut prepared = crate::startup::prepare_game(self.args, id, &base, text, dir)?;
+        // Keep the effective base's depth for F2. It may have come
+        // from the linked launcher. Only a profile's own depth setting
+        // replaces a choice made in Display Properties.
+        let mut save_base = base.clone();
+        save_base.win32_depth = prepared.settings.win32_depth;
+        let kept = !prepared.own_win32_depth
+            && rust_dos::hardware::keep_depth_pick(self.cpu, &mut prepared.settings, self.settings)
+                .is_some();
         // A launcher's --fullscreen or --windowed holds for the whole run,
         // over the profile's `fullscreen` line too. The profile keeps its
         // line, as saving writes only what changed from these settings.
-        if let Some(on) = self.fullscreen_arg {
+        if let Some(on) = self.args.fullscreen_choice() {
             prepared.settings.fullscreen = on;
         }
         // A missing folder or image is told before anything changes, with
@@ -106,16 +127,46 @@ impl MainHost<'_, '_> {
         if let Some(saves) = self.saved.file.as_deref().and_then(|f| games_dir(Some(f))).map(|g| games::saves_dir(&g)) {
             games::overlay_drives(&mut prepared, id, &saves)?;
         }
+        for name in rust_dos::hardware::restart_settings(self.started, &prepared.settings) {
+            let warning =
+                format!("games/{}.conf: {} takes effect when rust-dos starts again", id, name);
+            config_warning(self.cpu, &warning);
+        }
         if let Err(e) = self.apply(&prepared.settings) {
             config_warning(self.cpu, &e);
         }
+        if let Some(e) = rust_dos::hardware::resize_memory(self.cpu, &prepared.settings.memory()) {
+            config_warning(self.cpu, &format!("games/{}.conf: {}", id, e));
+        }
+        let (lan, problems) = games::start_lan(self.cpu, &prepared.settings);
+        for problem in problems {
+            config_warning(self.cpu, &format!("games/{}.conf: {}", id, problem));
+        }
         let programs_before = self.cpu.programs_loaded;
         let replaced = games::drives_before(self.cpu);
-        for spec in &prepared.drives {
-            match self.cpu.bus.mount_drive(spec.drive, &spec.path, spec.opts.clone(), true) {
-                Ok(_) => {}
-                Err(e) => config_warning(self.cpu, &format!("games/{}.conf: drive {}: {}", id, disk::drive_key(spec.drive), e)),
-            }
+        let failed = games::mount_profile_drives(self.cpu, &prepared.drives);
+        if !failed.is_empty() {
+            // A drive that can't be set up ends the start, as a missing
+            // path does above: the game would run without it. The rest
+            // goes back as it was.
+            let text = format!("games/{}.conf: {}", id, failed.join("; "));
+            eprintln!("[CONFIG] {}", text);
+            self.cpu.bus.log_string(&format!("[CONFIG] {}", text));
+            self.end_game(games::ActiveGame {
+                id: id.to_string(),
+                name: prepared.name,
+                saved: prepared.settings,
+                base,
+                below: prepared.base,
+                replaced,
+                programs_before,
+                input: None,
+                pad: None,
+                choose_after: false,
+                saves_lock: prepared.saves_lock,
+                lan,
+            });
+            return Err(text);
         }
         self.cpu.bus.config_dir = std::path::absolute(dir).ok();
         for warning in games::start(self.cpu, &prepared.install, prepared.registry.as_deref()) {
@@ -141,8 +192,34 @@ impl MainHost<'_, '_> {
         for warning in warnings {
             config_warning(self.cpu, &format!("games/{}.conf: {}", id, warning));
         }
-        *self.game =
-            Some(ActiveGame { id: id.to_string(), name: prepared.name, base, saved: prepared.settings, replaced, programs_before, input, pad, choose_after: false, saves_lock: prepared.saves_lock });
+        let saved = rust_dos::hardware::profile_started(
+            self.cpu,
+            &prepared.settings,
+            &save_base,
+            kept,
+            prepared.own_win32_depth,
+        );
+        self.saved.launcher = prepared.launcher;
+        let hotkeys = prepared.settings.hotkeys.table();
+        let key = hotkeys.key_text(rust_dos::hotkeys::Action::SettingsWindow);
+        let notice = prepared.settings.known_good_notice;
+        let meta = rust_dos::metadata::started(self.cpu, &file, notice, key.as_deref());
+        self.saved.show_metadata(meta, prepared.settings.known_good_notice);
+        self.saved.report_sources(self.cpu, Some(id));
+        *self.game = Some(ActiveGame {
+            id: id.to_string(),
+            name: prepared.name,
+            saved,
+            base,
+            below: prepared.base,
+            replaced,
+            programs_before,
+            input,
+            pad,
+            choose_after: false,
+            saves_lock: prepared.saves_lock,
+            lan,
+        });
         Ok(message)
     }
 
@@ -589,12 +666,22 @@ impl MainHost<'_, '_> {
     }
 
     pub(crate) fn end_game(&mut self, game: ActiveGame) {
+        self.saved.launcher = None;
+        self.saved.title = self.saved.own_title.clone();
+        self.saved.report_sources(self.cpu, None);
         self.cpu.bus.log_string(&format!("[CONFIG] The game {} has ended", game.name));
         self.achievements.game_ended();
         self.cpu.bus.config_dir = config_dir(self.saved.file.as_deref());
-        if let Err(e) = self.apply(&game.base) {
+        let mut base = game.base.clone();
+        // Display Properties' pick stays (`hardware::keep_depth_pick`).
+        rust_dos::hardware::keep_depth_pick(self.cpu, &mut base, self.settings);
+        if let Err(e) = self.apply(&base) {
             config_warning(self.cpu, &e);
         }
+        if let Some(e) = rust_dos::hardware::resize_memory(self.cpu, &base.memory()) {
+            config_warning(self.cpu, &e);
+        }
+        games::end_lan(self.cpu, &game);
         for e in games::restore_drives(self.cpu, game.replaced) {
             config_warning(self.cpu, &e);
         }
@@ -615,7 +702,7 @@ impl Host for MainHost<'_, '_> {
             _ => new,
         };
         let old = std::mem::replace(self.settings, new.clone());
-        let shown = |s: &Settings| (s.scale, s.fullscreen, s.aspect, s.filter, s.shader, s.crt, s.monochrome, s.voodoo.scale_shader);
+        let shown = |s: &Settings| (s.scale, s.fullscreen, s.aspect, s.filter, (s.upscaler, s.shader), s.crt, s.monochrome, s.voodoo.scale_shader);
         if shown(new) != shown(&old) {
             self.display.apply(new)?;
         }
@@ -751,12 +838,14 @@ impl Host for MainHost<'_, '_> {
         Ok(())
     }
 
-    fn save(&mut self, settings: &Settings) -> Result<(), String> {
+    fn save(&mut self, settings: &Settings, inherit: &[config::SettingKey]) -> Result<(), String> {
         // While a game plays, into its profile.
         if let Some(game) = self.game.as_mut() {
             let dir = games_dir(self.saved.file.as_deref()).ok_or("No configuration file")?;
             let path = dir.join(format!("{}.conf", game.id));
-            config::save(&path, &game.saved, settings, &[], rust_dos::hostdirs::home_dir().as_deref(), config::Saving::Changes)?;
+            let home = rust_dos::hostdirs::home_dir();
+            let saving = config::Saving::Profile(inherit);
+            config::save(&path, &game.saved, settings, &[], home.as_deref(), saving)?;
             game.saved = settings.clone();
             return Ok(());
         }
@@ -809,14 +898,57 @@ impl Host for MainHost<'_, '_> {
         self.game.as_ref().map(|g| g.id.clone())
     }
 
+    fn profile_layer(&self) -> Option<games::ProfileLayer> {
+        let game = self.game.as_ref()?;
+        let bytes = std::fs::read(self.config_path().ok()?).ok()?;
+        Some(game.layer(&String::from_utf8_lossy(&bytes)))
+    }
+
+    fn known_good(&self) -> Option<(String, rust_dos::known_good::Check)> {
+        let (meta, check) = rust_dos::known_good::check_file(&self.config_path().ok()?)?;
+        meta.known_good.then_some((meta.revision, check))
+    }
+
+    fn restore_known_good(&mut self, current: &Settings) -> Result<(Settings, String), String> {
+        let path = self.config_path()?;
+        let restored = rust_dos::known_good::restore(&path)?;
+        // What the file has now is what F2 compares with.
+        let settings = match self.game.as_mut() {
+            Some(game) => {
+                game.saved = restored.applied_over(&game.saved, &game.below);
+                restored.applied_over(current, &game.below)
+            }
+            None => {
+                self.saved.settings = restored.applied_to(&self.saved.settings);
+                restored.applied_to(current)
+            }
+        };
+        self.cpu.bus.log_string(&format!(
+            "[CONFIG] Restored the known-good settings of {}",
+            path.display()
+        ));
+        let by_hand = rust_dos::known_good::by_hand(&restored.differences).len();
+        let mut note = String::from("Restored the known-good settings; some apply at next start");
+        if by_hand > 0 {
+            note = format!("Restored; {by_hand} drive or launch lines are changed by hand");
+        }
+        Ok((settings, note))
+    }
+
+    fn config_sources(&self) -> Option<String> {
+        Some(self.saved.sources(self.game.as_ref().map(|g| g.id.as_str())))
+    }
+
     fn program_running(&self) -> bool {
         !self.cpu.shell_idle() || self.cpu.batch.is_active() || self.cpu.shell_wait.is_some()
     }
 
     fn close_program(&mut self) {
-        self.release_program();
+        // The game ends once the shell is back: with a program running, the
+        // memory would stay the game's size (`hardware::resize_memory`).
         self.cpu.close_program();
         self.cpu.load_shell();
+        self.release_program();
     }
 
     fn launch_game(&mut self, id: &str) -> Result<String, String> {
@@ -834,10 +966,27 @@ impl Host for MainHost<'_, '_> {
         self.start_game(id, &text, &dir)
     }
 
-    fn game_pad(&self, id: &str) -> Vec<(String, String)> {
-        let Ok((text, dir)) = self.game_profile(id) else { return Vec::new() };
-        let lines = rust_dos::config::parse(&text, &dir, None).game_pad;
-        rust_dos::padmap::PadMapping::parse(&lines).0.map(|m| m.labels()).unwrap_or_default()
+    fn game_pad(&self, id: &str) -> Result<Vec<(String, String)>, String> {
+        let (text, dir) = self.game_profile(id)?;
+        Ok(rust_dos::config::parse(&text, &dir, None).game_pad)
+    }
+
+    fn save_game_pad(&mut self, id: &str, lines: &[(String, String)]) -> Result<PathBuf, String> {
+        let dir = games_dir(self.saved.file.as_deref()).ok_or("There is no games folder")?;
+        let path = dir.join(format!("{}.conf", id));
+        rust_dos::config::save_gamepad(&path, lines)?;
+        let saved = format!("[CONFIG] Saved the [gamepad] mapping to {}", path.display());
+        self.cpu.bus.log_string(&saved);
+        // The pad mapper takes the new mapping in the next frame, as it
+        // would a new game's.
+        if let Some(game) = self.game.as_mut().filter(|g| g.id == id) {
+            let (pad, warnings) = rust_dos::padmap::PadMapping::parse(lines);
+            for warning in warnings {
+                config_warning(self.cpu, &format!("games/{}.conf: {}", id, warning));
+            }
+            game.pad = pad;
+        }
+        Ok(path)
     }
 
     fn launch_choices(&self, id: &str) -> Option<games::LaunchChoices> {
@@ -864,8 +1013,45 @@ impl Host for MainHost<'_, '_> {
         let taken: Vec<String> = games::list(&dir).into_iter().map(|(e, _)| e.id).collect();
         let id = games::slug(&new.name, &taken);
         let base = self.game.as_ref().map_or(&self.saved.settings, |g| &g.base);
-        let drives = drive_changes(self.cpu, self.saved);
-        let text = games::profile_text(new, base, settings, &drives, rust_dos::hostdirs::home_dir().as_deref())?;
+        let launcher = portable_launcher(self.saved.file.as_deref());
+        let mounted = crate::config_file::mounted_drives(self.cpu);
+        // A directory without a drive is on the drive at the prompt: the
+        // profile records that drive, and its commands change to it.
+        let drive = games::directory_drive(new, self.cpu.bus.disk.get_current_drive());
+        let new = &games::with_drive(new, drive);
+        // A portable launcher's profile has every drive. Any other has C:,
+        // the drive of the game's directory and the CDs in the drives now
+        // (the game may play from its CD), as they are now: those mounted
+        // at the start (-d, a folder dropped on the program, the
+        // configuration's) or saved with F2 are no change, and the game
+        // needs them whatever C: is later.
+        let keep: Vec<u8> = if launcher.is_some() {
+            mounted.keys().copied().collect()
+        } else {
+            std::iter::once(2u8)
+                .chain(Some(drive))
+                .chain(cd_drives(&mounted))
+                .collect()
+        };
+        let drives = games::profile_drives(drive_changes(self.cpu, self.saved), &mounted, keep);
+        // A game playing now keeps its changes in its saves (its drives'
+        // overlays): a second profile sharing them would lose them to its
+        // reset (R), and one without them misses what was put there, such
+        // as a game installed while it played.
+        let saves = drives.iter().flat_map(|(_, s)| s).find_map(|s| self.game_saves(s));
+        if let Some(game) = saves {
+            return Err(format!(
+                "The drives are the game {}'s, with its saves: make the profile once it has ended",
+                game
+            ));
+        }
+        let home = rust_dos::hostdirs::home_dir();
+        let text = games::profile_text(new, base, settings, &drives, home.as_deref())?;
+        let text = match launcher {
+            Some(path) => games::set_game_value(&text, "launcher", Some(&path.to_string_lossy())),
+            None => text,
+        };
+        let text = config::output_text(&dir, text);
         let path = dir.join(format!("{}.conf", id));
         std::fs::create_dir_all(&dir)
             .and_then(|()| std::fs::write(&path, text))
@@ -876,8 +1062,7 @@ impl Host for MainHost<'_, '_> {
 
     fn delete_game(&mut self, id: &str) -> Result<(), String> {
         let dir = games_dir(self.saved.file.as_deref()).ok_or("There is no games folder")?;
-        let path = dir.join(format!("{}.conf", id));
-        std::fs::remove_file(&path).map_err(|e| format!("cannot delete {}: {}", path.display(), e))
+        rust_dos::metadata::delete_profile(&dir.join(format!("{}.conf", id)))
     }
 
     fn reset_game(&mut self, id: &str) -> Result<(), String> {
@@ -905,6 +1090,214 @@ impl Host for MainHost<'_, '_> {
 
     fn current_directory(&self) -> String {
         games::prompt_directory(self.cpu)
+    }
+
+    fn installed_programs(&self) -> Vec<rust_dos::win32::installed::InstalledGroup> {
+        self.cpu.bus.installed.groups.clone()
+    }
+
+    fn remember_install(&mut self, added: &[String]) {
+        let Some(dir) = installs_dir(self.saved.file.as_deref()) else {
+            return;
+        };
+        let mounted = crate::config_file::mounted_drives(self.cpu);
+        // A C: folder, as it is: one whose changes go to a game's saves
+        // (its overlay) has the install there, which that game starts.
+        let Some(c) = mounted
+            .get(&2)
+            .filter(|c| c.path.is_dir() && self.game_saves(c).is_none())
+        else {
+            return;
+        };
+        let c_full = std::path::absolute(&c.path).unwrap_or(c.path.clone());
+        let home = rust_dos::hostdirs::home_dir();
+        let settings = &self.saved.settings;
+        let made = |g: &&rust_dos::win32::installed::InstalledGroup| {
+            g.place.is_empty() && added.iter().any(|a| a.eq_ignore_ascii_case(&g.name))
+        };
+        // Each group with its own drives: C:, the drives its programs are
+        // on, and the CDs in the drives now, as the setup ran from one
+        // (the game may play from it, with nothing on it in its links).
+        let cds: Vec<u8> = cd_drives(&mounted);
+        let groups: Vec<_> = self
+            .cpu
+            .bus
+            .installed
+            .groups
+            .iter()
+            .filter(made)
+            .cloned()
+            .collect();
+        for group in &groups {
+            let mut letters = vec![2u8];
+            for d in group
+                .items
+                .iter()
+                .filter_map(|item| item.drive())
+                .chain(cds.iter().copied())
+            {
+                if !letters.contains(&d) {
+                    letters.push(d);
+                }
+            }
+            let drives: Vec<config::DriveChange> = letters
+                .into_iter()
+                .filter_map(|d| mounted.get(&d).cloned())
+                .map(|mut spec| {
+                    if let Ok(full) = std::path::absolute(&spec.path) {
+                        spec.path = full;
+                    }
+                    (spec.drive, Some(spec))
+                })
+                .collect();
+            let lines = config::update_text("", settings, settings, &drives, home.as_deref());
+            let mut text = format!("# group={}\n{}", group.name, lines);
+            if let Some(path) = portable_launcher(self.saved.file.as_deref()) {
+                text.push_str(&format!("\n[game]\nlauncher={}\n", path.display()));
+            }
+            // The folder itself, whatever way to it C: was given.
+            let real = c_full.canonicalize().unwrap_or(c_full.clone());
+            let key = format!("{}|{}", config::install_key(&real).display(), group.name);
+            let text = config::output_text(&dir, text);
+            let path = dir.join(format!("{}.conf", install_name(&key)));
+            match std::fs::create_dir_all(&dir).and_then(|()| std::fs::write(&path, text)) {
+                Ok(()) => self.cpu.bus.log_string(&format!(
+                    "[CONFIG] Remembered {} on C: {} in {}",
+                    group.name,
+                    c_full.display(),
+                    path.display()
+                )),
+                Err(e) => {
+                    config_warning(self.cpu, &format!("cannot write {}: {}", path.display(), e))
+                }
+            }
+        }
+    }
+
+    fn start_installed(
+        &mut self,
+        item: &rust_dos::win32::installed::InstalledItem,
+    ) -> Result<String, String> {
+        if self.program_running() {
+            return Err("A program is running: end it first, then start this one".to_string());
+        }
+        if !self.cpu.bus.win32.enabled {
+            return Err(rust_dos::win32::installed::windows_off(item));
+        }
+        // An install from an earlier run is launched from a profile,
+        // which mounts its drives and gives C: back after.
+        if !item.drives.is_empty() {
+            return Err(format!(
+                "{} needs its own settings or drives. Add it to Games.",
+                item.title
+            ));
+        }
+        let commands = item.launch().commands();
+        let line = format!("[CONFIG] Starting {}: {}", item.title, commands.join(" | "));
+        self.cpu.bus.log_string(&line);
+        self.cpu.queue_batch_lines(&commands);
+        Ok(format!("Starting {}", item.title))
+    }
+
+    fn refresh_installed(&mut self) {
+        refresh_installed(self.cpu, self.saved.file.as_deref());
+    }
+
+    fn can_add_games(&self) -> bool {
+        let mounted = crate::config_file::mounted_drives(self.cpu);
+        let in_saves = mounted
+            .get(&2)
+            .is_some_and(|c| self.game_saves(c).is_some());
+        self.saved.file.is_some() && !in_saves
+    }
+
+    fn add_installed_game(
+        &mut self,
+        item: &rust_dos::win32::installed::InstalledItem,
+        settings: &Settings,
+    ) -> Result<(String, String), String> {
+        let dir = games_dir(self.saved.file.as_deref()).ok_or(
+            "Game profiles go beside the configuration file, and there is none (--no-config)",
+        )?;
+        let profiles = games::list(&dir);
+        let taken: Vec<String> = profiles.iter().map(|(e, _)| e.id.clone()).collect();
+        let id = games::slug(&item.title, &taken);
+        let base = self.game.as_ref().map_or(&self.saved.settings, |g| &g.base);
+        // C:, where the setup installed it and its shortcut is, and the
+        // drive its program is on, go into the profile as they are now,
+        // also where the configuration mounts them the same: it plays
+        // with them whatever C: is later.
+        // The current launcher's CDs and drive changes belong to a
+        // different game when adding an earlier portable install.
+        let separate = rust_dos::hostdirs::portable().is_some() && !item.drives.is_empty();
+        let mut drives = if separate {
+            Vec::new()
+        } else {
+            drive_changes(self.cpu, self.saved)
+        };
+        // An install from an earlier run brings its own drives.
+        for spec in &item.drives {
+            drives.retain(|(d, _)| *d != spec.drive);
+            drives.push((spec.drive, Some(spec.clone())));
+        }
+        let mounted = if separate {
+            Default::default()
+        } else {
+            crate::config_file::mounted_drives(self.cpu)
+        };
+        // C:, its program's drive, and the CDs in the drives now (the
+        // game may play from its CD, with nothing on it in its link). A
+        // folder as the program found it (C: is `.` without a
+        // configuration) gets its full path.
+        let cds = cd_drives(&mounted);
+        let keep = std::iter::once(2u8).chain(item.drive()).chain(cds);
+        let drives = games::profile_drives(drives, &mounted, keep);
+        // A setup run while a game played went to that game's saves (its
+        // drives' overlay): that game is what has it, and a second
+        // profile sharing its saves would lose them to its reset (R).
+        let saves = drives
+            .iter()
+            .flat_map(|(_, s)| s)
+            .find_map(|s| self.game_saves(s));
+        if let Some(game) = saves {
+            return Err(format!(
+                "It is in the saves of the game {}: launch that game",
+                game
+            ));
+        }
+        let home = rust_dos::hostdirs::home_dir();
+        let (launch, home) = (item.launch(), home.as_deref());
+        let text = games::launch_profile_text(&item.title, base, settings, &drives, home, &launch)?;
+        let launcher = if item.drives.is_empty() {
+            portable_launcher(self.saved.file.as_deref())
+        } else {
+            item.launcher.as_deref()
+        };
+        let text = match launcher {
+            Some(path) => games::set_game_value(&text, "launcher", Some(&path.to_string_lossy())),
+            None => text,
+        };
+        let text = config::output_text(&dir, text);
+        if let Some(game) = games::same_launch(&profiles, &text, &dir, home) {
+            return Ok((
+                game.id.clone(),
+                format!("{} is in your games already", game.name),
+            ));
+        }
+        let path = dir.join(format!("{}.conf", id));
+        std::fs::create_dir_all(&dir)
+            .and_then(|()| std::fs::write(&path, text))
+            .map_err(|e| format!("cannot write {}: {}", path.display(), e))?;
+        let line = format!(
+            "[CONFIG] Made the game profile {} for {}",
+            path.display(),
+            item.path
+        );
+        self.cpu.bus.log_string(&line);
+        Ok((
+            id,
+            format!("{} is in your games: Enter launches it", item.title),
+        ))
     }
 
     fn memory(&self) -> &[u8] {
@@ -959,9 +1352,34 @@ impl Host for MainHost<'_, '_> {
         let new = about.into_profile(&text);
         if new != text {
             let path = dir.join(format!("{}.conf", game.id));
-            std::fs::write(&path, &new).map_err(|e| format!("{}: {}", path.display(), e))?;
+            rust_dos::config::replace_file(&path, new.as_bytes())?;
         }
         Ok(Some(rust_dos::almanac::About::of_profile(&new)))
+    }
+
+    fn almanac_save_launch(
+        &mut self,
+        launch: &rust_dos::launch::Launch,
+    ) -> Result<Option<String>, String> {
+        use rust_dos::make_config::LaunchFit;
+        let Some(game) = self.game.as_ref() else {
+            return Ok(None);
+        };
+        let (text, dir) = self.game_profile(&game.id)?;
+        Ok(Some(match rust_dos::make_config::with_launch(&text, launch) {
+            LaunchFit::Added(new) => {
+                // In one step, so a write that fails half way, on a full
+                // disk, leaves the profile as it was.
+                let path = dir.join(format!("{}.conf", game.id));
+                rust_dos::config::replace_file(&path, new.as_bytes())?;
+                format!("its profile starts {} from the next start", launch.command())
+            }
+            LaunchFit::HasLaunch => "its profile keeps its own [launch]".to_string(),
+            LaunchFit::OwnCommands => {
+                "its profile keeps its own commands, which start the game".to_string()
+            }
+            LaunchFit::Unreadable(problem) => return Err(problem),
+        }))
     }
 
     fn identify_game(&mut self, archive: &std::path::Path) -> Result<String, String> {
@@ -972,7 +1390,7 @@ impl Host for MainHost<'_, '_> {
         let dir = games_dir(self.saved.file.as_deref()).ok_or("There is no games folder")?;
         let path = dir.join(format!("{}.conf", game.id));
         let text = std::fs::read_to_string(&path).map_err(|e| format!("{}: {}", path.display(), e))?;
-        std::fs::write(&path, games::set_achievements(&text, &hash)).map_err(|e| format!("{}: {}", path.display(), e))?;
+        rust_dos::config::replace_file(&path, games::set_achievements(&text, &hash).as_bytes())?;
         let name = game.name.clone();
         self.achievements.game_started(Some(hash.clone()), &name);
         Ok(format!("{} is known by {} now (hash {})", name, archive.file_name().map_or(String::new(), |n| n.to_string_lossy().into_owned()), hash))
@@ -1006,6 +1424,10 @@ impl Host for MainHost<'_, '_> {
 
     fn states_available(&self) -> bool {
         self.states.is_some()
+    }
+
+    fn states_take_time(&self) -> bool {
+        true
     }
 
     fn states(&self) -> Vec<config_ui::SlotView> {
@@ -1043,4 +1465,146 @@ impl Host for MainHost<'_, '_> {
         savestate::overlays::delete(&path);
         std::fs::remove_file(&path).map_err(|e| format!("{}: {}", path.display(), e))
     }
+}
+
+/// A separate launcher's settings follow its shortcuts into the library.
+/// The global file is already the base for a normal library launch.
+fn portable_launcher(config: Option<&std::path::Path>) -> Option<&std::path::Path> {
+    let layout = rust_dos::hostdirs::portable()?;
+    config.filter(|path| *path != layout.data.join(config::FILE_NAME))
+}
+
+/// The library's records of the installs Windows setups made.
+pub(crate) fn installs_dir(config: Option<&std::path::Path>) -> Option<PathBuf> {
+    rust_dos::hostdirs::library_dir(config).map(|dir| dir.join("installed"))
+}
+
+/// The CD-ROM drives among the drives `mounted`.
+fn cd_drives(mounted: &std::collections::BTreeMap<u8, MountSpec>) -> Vec<u8> {
+    mounted
+        .iter()
+        .filter(|(_, spec)| spec.opts.kind == DriveKind::CdRom)
+        .map(|(&d, _)| d)
+        .collect()
+}
+
+/// Read the programs Windows setups installed again: those on the C:
+/// mounted now, their icons kept in the folder of installs beside the
+/// configuration file `config`, and those remembered from earlier runs.
+/// Icons are written there, and those of shortcuts gone deleted, only
+/// where installs are remembered: a host folder as C:, and a run that
+/// isn't deterministic (`Installed::remember`).
+pub(crate) fn refresh_installed(cpu: &mut Cpu, config: Option<&std::path::Path>) {
+    cpu.bus.installed.cache = installs_dir(config).map(|d| d.join("icons"));
+    let c_folder = crate::config_file::mounted_drives(cpu)
+        .get(&2)
+        .is_some_and(|c| c.path.is_dir());
+    cpu.bus.installed.keep = cpu.bus.installed.remember && c_folder;
+    cpu.bus.installed.kept.clear();
+    rust_dos::win32::installed::refresh(cpu);
+    let more = remembered_installs(cpu, config);
+    cpu.bus.installed.groups.extend(more);
+    rust_dos::win32::installed::prune_kept(cpu);
+}
+
+/// The installs remembered from earlier runs whose C: isn't the one
+/// mounted now: their groups, read from their folders.
+pub(crate) fn remembered_installs(
+    cpu: &mut Cpu,
+    config: Option<&std::path::Path>,
+) -> Vec<rust_dos::win32::installed::InstalledGroup> {
+    let Some(dir) = installs_dir(config) else {
+        return Vec::new();
+    };
+    let Ok(entries) = std::fs::read_dir(&dir) else {
+        return Vec::new();
+    };
+    // The same folder, whatever its spelling (case, links).
+    let same = |a: &std::path::Path, b: &std::path::Path| match (a.canonicalize(), b.canonicalize())
+    {
+        (Ok(a), Ok(b)) => a == b,
+        _ => a == b,
+    };
+    let mounted = crate::config_file::mounted_drives(cpu);
+    let current = mounted.get(&2).map(|c| c.path.clone());
+    let home = rust_dos::hostdirs::home_dir();
+    let mut files: Vec<PathBuf> = entries
+        .flatten()
+        .map(|e| e.path())
+        .filter(|p| {
+            p.extension()
+                .is_some_and(|x| x.eq_ignore_ascii_case("conf"))
+        })
+        .collect();
+    files.sort();
+    let mut groups = Vec::new();
+    for file in files {
+        let Ok(text) = std::fs::read_to_string(&file) else {
+            continue;
+        };
+        let name = text.lines().next().and_then(|l| l.strip_prefix("# group="));
+        let record = rust_dos::config::parse(&text, &dir, home.as_deref());
+        let drives = record.drives;
+        let Some(c) = drives.iter().find(|d| d.drive == 2).cloned() else {
+            continue;
+        };
+        if current.as_deref().is_some_and(|now| same(now, &c.path)) {
+            // Multiple launchers can share a C: while mounting different
+            // CDs. Keep the matching group's original setup in that case.
+            if rust_dos::hostdirs::portable().is_some()
+                && let Some(name) = name
+                && record.game_launcher.as_deref() != portable_launcher(config)
+            {
+                for group in &mut cpu.bus.installed.groups {
+                    if group.name.eq_ignore_ascii_case(name) {
+                        for item in &mut group.items {
+                            item.launcher.clone_from(&record.game_launcher);
+                            item.drives.clone_from(&drives);
+                        }
+                    }
+                }
+            }
+            continue;
+        }
+        let place = match home.as_deref().and_then(|h| c.path.strip_prefix(h).ok()) {
+            Some(rest) => format!("~{}{}", std::path::MAIN_SEPARATOR, rest.display()),
+            None => c.path.display().to_string(),
+        };
+        let found = rust_dos::win32::installed::list_host(cpu, &c, &drives, &place);
+        let ours = found
+            .into_iter()
+            .filter(|g| name.is_none_or(|n| n.eq_ignore_ascii_case(&g.name)));
+        // A group two records have (one for its group, one written
+        // before records had a group each) is listed once.
+        for mut group in ours {
+            for item in &mut group.items {
+                item.launcher.clone_from(&record.game_launcher);
+            }
+            let listed = groups
+                .iter()
+                .any(|g: &rust_dos::win32::installed::InstalledGroup| {
+                    g.place == group.place && g.name.eq_ignore_ascii_case(&group.name)
+                });
+            if !listed {
+                groups.push(group);
+            }
+        }
+    }
+    groups
+}
+
+/// The name of an install's file in `installed`: a hash of `key` (its C:
+/// folder and group; case aside where file names ignore it), so any name
+/// fits.
+fn install_name(key: &str) -> String {
+    let key = if cfg!(any(windows, target_os = "macos")) {
+        key.to_lowercase()
+    } else {
+        key.to_string()
+    };
+    let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
+    for b in key.bytes() {
+        hash = (hash ^ b as u64).wrapping_mul(0x100_0000_01b3);
+    }
+    format!("{:016x}", hash)
 }

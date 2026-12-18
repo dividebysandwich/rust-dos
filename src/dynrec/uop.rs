@@ -579,14 +579,18 @@ pub enum Uop {
     /// is past the CS limit), else at `next`; either way first set `commit`
     /// (LOOP's counter).
     ExitIf { cond: Cond, taken: u32, next: u32, commit: Option<(Gpr, T)> },
-    /// The start of a REP MOVS or STOS: t = the `count` register. Where TF
-    /// is set (a trap after each iteration) or the count is above `max`,
-    /// the instruction's handler runs it instead, all at once; with a
-    /// count of 0 the instruction ends here. The operations up to `RepEnd`
-    /// are an iteration, which leaves the count left in t.
+    /// The start of a REP MOVS, STOS, CMPS or SCAS: t = the `count`
+    /// register. Where TF is set (a trap after each iteration) or the count
+    /// is above `max`, the instruction's handler runs it instead, all at
+    /// once; with a count of 0 the instruction ends here. The operations up
+    /// to `RepEnd` are an iteration, which leaves the count left in t. An
+    /// iteration that sets flags has them in the code generator's flags
+    /// register from the instruction's start, so that a fault, or a count
+    /// of 0, finds those the iterations before left.
     RepStart { t: T, count: Gpr, max: u32 },
-    /// Back to the iteration after `RepStart` while t isn't 0.
-    RepEnd { t: T },
+    /// Back to the iteration after `RepStart` while t isn't 0 and, with
+    /// `zf`, ZF is `zf` (REPE's true, REPNE's false).
+    RepEnd { t: T, zf: Option<bool> },
     /// The start of an FPU instruction: its handler runs it instead of the
     /// operations after this one where CR0's EM or TS is set (#NM), or one
     /// of the registers ST(i) with bit i set in `valid` is empty (it then

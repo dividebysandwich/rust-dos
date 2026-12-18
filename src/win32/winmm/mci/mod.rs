@@ -24,6 +24,7 @@
 
 pub mod avi;
 pub mod cdaudio;
+mod layer3;
 pub mod media;
 pub mod mpeg;
 pub mod sequencer;
@@ -222,6 +223,9 @@ pub struct Parms {
     pub audio: u32,
     pub tempo: u32,
     pub port: u32,
+    /// MCI_DGV_SIGNAL_PARMS's position and application value.
+    pub signal_position: u32,
+    pub signal_value: u32,
     /// MCI_WAVE_SET_PARMS's format.
     pub format_tag: u32,
     pub channels: u32,
@@ -250,6 +254,8 @@ pub struct Parms {
     /// of a DirectShow graph whose pictures go to the program's own
     /// renderer (dshow/filter.rs), which plays only the sound.
     pub windowless: bool,
+    /// Suppress notifications for an internal child video window.
+    pub no_parent_notify: bool,
     /// What it returns: a number, how it reads, or text.
     pub ret: u32,
     pub ret_kind: Ret,
@@ -578,9 +584,10 @@ pub fn device_command(cpu: &mut Cpu, i: usize, msg: u32, flags: u32, p: &mut Par
     }
     let kind = device(cpu, i).kind;
     let error = match kind {
-        // WINMM keeps the break key itself (mciSendCommand's MCI_BREAK,
-        // as Wine's MCI_Break does) and never passes it to the driver,
-        // so every device takes it, MCIWAVE's and MCIAVI's included.
+        // WINMM keeps the break key itself and never passes MCI_BREAK
+        // to the driver (Microsoft's "MCI_BREAK command": "MCI supports
+        // this command directly"), so every device takes it, MCIWAVE's
+        // and MCIAVI's included.
         _ if msg == MCI_BREAK => 0,
         MCI_DEVTYPE_CD_AUDIO => cdaudio::command(cpu, i, msg, flags, p),
         MCI_DEVTYPE_SEQUENCER => sequencer::command(cpu, i, msg, flags, p),
@@ -605,6 +612,8 @@ pub fn device_command(cpu: &mut Cpu, i: usize, msg: u32, flags: u32, p: &mut Par
     }
     if playing {
         callback::ensure_thread(cpu);
+    }
+    if playing || msg == video::MCI_SIGNAL {
         super::schedule(cpu);
     }
     0
@@ -756,6 +765,7 @@ fn open_kind(
     let id = free_id(cpu);
     let time_format = match kind {
         MCI_DEVTYPE_CD_AUDIO => MCI_FORMAT_MSF,
+        video::AVI_VIDEO => video::MCI_FORMAT_FRAMES,
         _ => MCI_FORMAT_MILLISECONDS,
     };
     mci(cpu).devices.push(Device {
@@ -842,16 +852,47 @@ fn read_element(cpu: &mut Cpu, element: &str) -> Result<Option<Arc<Vec<u8>>>, u3
 }
 
 /// The bytes of the device `i`'s element: those the program's procedure
-/// read when it opened (`read_element`), or the file's.
-pub fn element_bytes(cpu: &mut Cpu, i: usize) -> Result<Arc<Vec<u8>>, u32> {
+/// read when it opened (`read_element`), or the file's, read with `read`
+/// (`media::read_file`, `open_file` or `read_again`), which says what of
+/// it takes a CD drive's time.
+pub fn element_bytes(
+    cpu: &mut Cpu,
+    i: usize,
+    read: fn(&mut Cpu, &str) -> Option<Vec<u8>>,
+) -> Result<Arc<Vec<u8>>, u32> {
     let d = device(cpu, i);
     if let Some(data) = d.procedure_data.as_ref() {
         return Ok(data.clone());
     }
     let element = d.element.clone();
-    media::read_file(cpu, &element)
+    read(cpu, &element)
         .map(Arc::new)
         .ok_or(MCIERR_FILE_NOT_FOUND)
+}
+
+/// MCI_SYSINFO_INSTALLNAME: the name the driver of the open device at
+/// `index` is installed under, such as "cdaudio" or "waveaudio".
+/// Windows 98 SE answers it for an open device whatever dwNumber holds,
+/// and with MCIERR_INVALID_DEVICE_NAME for a device that isn't open
+/// (fixtures/probe-mci-sysinfo). The callers answer MCI_ALL_DEVICE_ID
+/// and "all" with MCIERR_CANNOT_USE_ALL. A 16-bit driver's device
+/// (`Mci::drivers16`) isn't among those `index` comes from, so it gets
+/// MCIERR_INVALID_DEVICE_NAME too (#3863).
+pub fn install_name(cpu: &mut Cpu, index: Option<usize>, flags: u32, p: &mut Parms) -> u32 {
+    let kind = index.map(|i| device(cpu, i).kind);
+    let name = installed()
+        .into_iter()
+        .find(|&(t, _)| Some(t) == kind)
+        .map(|(_, name)| name);
+    let Some(name) = name else {
+        return MCIERR_INVALID_DEVICE_NAME;
+    };
+    p.text = name.to_string();
+    p.ret_kind = Ret::Text;
+    if flags & MCI_NOTIFY != 0 {
+        post(cpu, p.callback, MCI_NOTIFY_SUCCESSFUL, 0);
+    }
+    0
 }
 
 /// MCI_SYSINFO, of all devices (`kind` None) or those of a type: how
@@ -888,7 +929,7 @@ pub fn sysinfo(cpu: &mut Cpu, kind: Option<u32>, flags: u32, p: &mut Parms) -> u
     if flags & MCI_SYSINFO_QUANTITY != 0 {
         p.ret = list.len() as u32;
         p.ret_kind = Ret::Int;
-    } else if flags & (MCI_SYSINFO_NAME | MCI_SYSINFO_INSTALLNAME) != 0 {
+    } else if flags & MCI_SYSINFO_NAME != 0 {
         let n = p.number as usize;
         let Some(name) = n.checked_sub(1).and_then(|k| list.get(k)) else {
             return MCIERR_OUTOFRANGE;
@@ -914,10 +955,11 @@ pub fn mci_send_command(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 /// made, the call is made and the function runs again; else what it
 /// returns.
 pub fn with_calls(cpu: &mut Cpu, f: impl FnOnce(&mut Cpu) -> Option<u32>) -> Option<u32> {
+    let stack = cpu.esp();
     match f(cpu) {
         Some(video::NEEDS_CALL) => video::make_call(cpu),
         r => {
-            video::command_done(cpu);
+            video::command_done_at(cpu, stack);
             r
         }
     }
@@ -933,7 +975,11 @@ fn send_command(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let size: u32 = match msg {
         MCI_OPEN | MCI_SYSINFO => 20,
         video::MCI_UPDATE => 24,
-        MCI_STATUS | video::MCI_WINDOW | video::MCI_SETVIDEO | video::MCI_SETAUDIO => 16,
+        MCI_STATUS
+        | video::MCI_WINDOW
+        | video::MCI_SETVIDEO
+        | video::MCI_SETAUDIO
+        | video::MCI_SIGNAL => 16,
         MCI_PLAY | MCI_GETDEVCAPS | MCI_INFO => 12,
         MCI_SET | video::MCI_PUT | video::MCI_WHERE => 20,
         MCI_SEEK | MCI_STEP => 8,
@@ -999,6 +1045,10 @@ fn send_command(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         }
         MCI_SEEK => p.to = r(cpu, 4),
         MCI_STEP => p.number = r(cpu, 4),
+        video::MCI_SIGNAL => {
+            p.signal_position = r(cpu, 4);
+            p.signal_value = r(cpu, 12);
+        }
         video::MCI_WINDOW => {
             p.hwnd = r(cpu, 4);
             p.cmd_show = r(cpu, 8);
@@ -1046,7 +1096,13 @@ fn send_command(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         }
         _ => {}
     }
-    let error = if msg == MCI_SYSINFO {
+    let error = if msg == MCI_SYSINFO && flags & MCI_SYSINFO_INSTALLNAME != 0 {
+        if is_all(id) {
+            return Some(MCIERR_CANNOT_USE_ALL);
+        }
+        let index = find(cpu, id);
+        install_name(cpu, index, flags, &mut p)
+    } else if msg == MCI_SYSINFO {
         let kind = if is_all(id) {
             None
         } else if let Some(i) = find(cpu, id) {

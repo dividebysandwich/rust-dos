@@ -15,7 +15,7 @@
 //! it is (`mouse_taken`), as on Windows; the keyboard's messages go on
 //! whatever DirectInput has.
 
-use super::device::{DISCL_EXCLUSIVE, DISCL_FOREGROUND};
+use super::device::DISCL_FOREGROUND;
 use super::objects::{self, JOYSTICK, KEYBOARD, MOUSE};
 use super::state;
 use crate::cpu::Cpu;
@@ -31,8 +31,12 @@ pub struct MouseSeen {
     pub buttons: u8,
 }
 
+/// The milliseconds since Windows started, as GetTickCount counts them
+/// (`idle::windows_millis`), which the devices' data carry: the DirectX
+/// SDK's DirectInput guide ("Time Stamps and Sequence Numbers") says
+/// dwTimeStamp is what GetTickCount would have returned.
 fn now_ms(cpu: &Cpu) -> u32 {
-    (cpu.bus.clock.now_micros() / 1000) as u32
+    crate::idle::windows_millis(crate::idle::uptime_ms(cpu), cpu.bus.clock.now_micros())
 }
 
 /// Set the events of the devices whose state changed, by their objects,
@@ -49,22 +53,22 @@ fn signal(cpu: &mut Cpu, events: &[u32]) {
 /// up on the keyboard: the acquired keyboards' data.
 pub fn key(cpu: &mut Cpu, scan: u8, extended: bool, down: bool) {
     let dik = scan & 0x7F | (extended as u8) << 7;
-    let Some(k) = objects::key_index(dik) else {
-        return;
-    };
     let time = now_ms(cpu);
     let s = state(cpu);
-    if !s
-        .devices_mut()
-        .any(|(_, d)| d.kind == KEYBOARD && d.acquired)
-    {
+    // The key's place among a keyboard device's keys, if it has the key.
+    let place = |d: &super::device::Device| {
+        (d.kind == KEYBOARD && d.acquired)
+            .then(|| objects::key_index(d.shape.1, dik))
+            .flatten()
+    };
+    if !s.devices_mut().any(|(_, d)| place(&*d).is_some()) {
         return;
     }
     let sequence = s.next_sequence();
     let data = if down { 0x80 } else { 0 };
     let mut events = Vec::new();
     for (_, d) in s.devices_mut() {
-        if d.kind == KEYBOARD && d.acquired {
+        if let Some(k) = place(&*d) {
             d.report(k, data, time, sequence);
             events.push(d.event);
         }
@@ -145,7 +149,11 @@ pub fn is_foreground(cpu: &Cpu, hwnd: u32) -> bool {
 }
 
 /// Devices acquired in the foreground whose window isn't the foreground
-/// window lose acquisition, and their events are set.
+/// window lose acquisition, and their events are set. Exclusive or not,
+/// reading one gives DIERR_INPUTLOST then until the program calls
+/// Acquire or Unacquire, as on Windows 98 SE: Formula 1 reacquires its
+/// keyboard only on DIERR_INPUTLOST, after its intro film took the
+/// foreground (fixtures/probe-dinput-focus-lost).
 pub fn check_foreground(cpu: &mut Cpu) {
     let foreground: Vec<(u32, u32)> = state(cpu)
         .devices_mut()
@@ -159,7 +167,7 @@ pub fn check_foreground(cpu: &mut Cpu) {
         }
         let d = super::device::dev(cpu, id);
         d.acquired = false;
-        d.lost = d.coop & DISCL_EXCLUSIVE != 0;
+        d.lost = true;
         events.push(d.event);
     }
     signal(cpu, &events);

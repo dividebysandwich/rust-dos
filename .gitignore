@@ -5,10 +5,15 @@ target
 /target-libretro
 *.asm
 *.ASM
+# The BIOS probe template (docs/real-behaviour.md).
+!/tools/bios_probe/*.asm
 *.exe
 *.EXE
 *.com
 *.COM
+# Compilers' object files, which hold the host's paths
+*.obj
+*.OBJ
 *_capture*.gif
 trace.log
 # Local emulator configuration (see rust-dos.conf.example)

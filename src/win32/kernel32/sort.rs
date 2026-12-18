@@ -360,6 +360,33 @@ fn read_ansi(cpu: &mut Cpu, page: CodePage, at: u32, len: u32) -> Option<Vec<u16
     )
 }
 
+/// CompareStringA's comparison of two Unicode strings, for SHLWAPI's
+/// CompareStringWrapW (ordinal 45): the arguments of CompareStringA, with
+/// the lengths in characters.
+pub(crate) fn compare_string_wide(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let &[_, flags, a, a_len, b, b_len] = args else {
+        unreachable!()
+    };
+    if flags & !COMPARE_FLAGS != 0 {
+        set_error(cpu, ERROR_INVALID_FLAGS);
+        return Some(0);
+    }
+    if a == 0 || b == 0 {
+        set_error(cpu, ERROR_INVALID_PARAMETER);
+        return Some(0);
+    }
+    let read = |cpu: &mut Cpu, at, len: u32| {
+        let mut units = read_units(cpu, at, len, 2)?;
+        if (len as i32) < 0 {
+            units.pop();
+        }
+        Some(units)
+    };
+    let a = read(cpu, a, a_len)?;
+    let b = read(cpu, b, b_len)?;
+    Some((compare(flags, &a, &b) as i32 + 2) as u32)
+}
+
 /// CompareStringA: the string `args[2]` (`args[3]` bytes, or -1) against
 /// `args[4]` (`args[5]`): 1 when it sorts first, 2 when they are equal, 3
 /// when it sorts last, 0 on an error.

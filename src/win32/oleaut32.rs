@@ -1,23 +1,30 @@
 //! OLEAUT32.DLL: the BSTR functions and VARIANTs' simplest ones, which
 //! setup programs and OLE32's PROPVARIANTs use; type libraries
 //! (typelib.rs), which controls register themselves with; error objects
-//! (errorinfo.rs); changes of VARIANTs' types (variant.rs); OLE's
-//! standard font and picture objects (font.rs, picture.rs) and their
-//! connection points (connpt.rs); and OleTranslateColor. OLEPRO32 has the
-//! objects' functions and OleTranslateColor too (olepro32.rs). A BSTR is
-//! a string of Unicode characters whose length in bytes is in the 4 bytes
-//! before it, and a zero after it, in a block of the task allocator, as
-//! Windows has it.
+//! (errorinfo.rs); changes of VARIANTs' types (variant.rs), DECIMALs
+//! (decimal.rs) and numbers read from strings (numparse.rs); DispCallFunc
+//! (dispcall.rs); OLE's standard font and picture objects (font.rs,
+//! picture.rs) and their connection points (connpt.rs); the classes'
+//! active objects in OLE32's Running Object Table (active.rs); and
+//! OleTranslateColor. OLEPRO32 has the objects' functions and
+//! OleTranslateColor too (olepro32.rs). A BSTR is a string of Unicode
+//! characters whose length in bytes is in the 4 bytes before it, and a zero
+//! after it, in a block of the task allocator, as Windows has it.
 
+mod active;
 mod connpt;
+mod decimal;
 mod desc;
+mod dispcall;
 mod errorinfo;
 pub(crate) mod font;
 mod hash;
 mod invoke;
 pub(crate) mod model;
 mod msft;
+mod numparse;
 pub(crate) mod picture;
+mod record;
 pub(crate) mod safearray;
 pub(crate) mod signature;
 mod sltg;
@@ -26,6 +33,8 @@ pub(crate) mod stdole;
 mod tests;
 pub(crate) mod typelib;
 pub(crate) mod variant;
+mod varformat;
+mod varmath;
 
 use super::stubs::{Api, Conv, Dll, Vtable};
 use crate::cpu::Cpu;
@@ -396,7 +405,163 @@ static APIS: &[Api] = &[
     ),
     stdcall("DllRegisterServer", 320, 0, register_server),
     stdcall("DllUnregisterServer", 321, 0, register_server),
+    // The Visual Basic 5 runtime looks these up at its start, and calls
+    // VarParseNumFromStr's pointer for Val() without looking at it.
+    stdcall("DispCallFunc", 146, 8, dispcall::disp_call_func),
+    stdcall("CreateTypeLib2", 180, 3, create_type_lib2),
+    stdcall("VarDateFromUdate", 330, 3, variant::var_date_from_udate),
+    stdcall("VarUdateFromDate", 331, 4, variant::var_udate_from_date),
+    stdcall("GetAltMonthNames", 332, 2, variant::get_alt_month_names),
+    stdcall("VarNumFromParseNum", 47, 4, numparse::var_num_from_parse_num),
+    stdcall("VarParseNumFromStr", 46, 5, numparse::var_parse_num_from_str),
+    stdcall("VarDecFromR4", 193, 2, decimal::var_dec_from_r4),
+    stdcall("VarDecFromR8", 194, 3, decimal::var_dec_from_r8),
+    stdcall("VarDecFromDate", 195, 3, decimal::var_dec_from_date),
+    stdcall("VarDecFromI4", 192, 2, decimal::var_dec_from_i4),
+    stdcall("VarDecFromCy", 196, 3, decimal::var_dec_from_cy),
+    stdcall("VarR4FromDec", 216, 2, decimal::var_r4_from_dec),
+    stdcall("RegisterActiveObject", 33, 4, active::register_active_object),
+    stdcall("RevokeActiveObject", 34, 2, active::revoke_active_object),
+    stdcall("GetActiveObject", 35, 3, active::get_active_object),
+    stdcall("DllGetClassObject", 1, 3, dll_get_class_object),
+    // The Visual Basic 6 runtime looks up these, after the Visual Basic 5
+    // runtime's above, in one chain that stops at the first missing.
+    stdcall(
+        "SafeArrayAllocDescriptorEx",
+        41,
+        3,
+        safearray::safe_array_alloc_descriptor_ex,
+    ),
+    stdcall("SafeArrayCreateEx", 42, 4, safearray::safe_array_create_ex),
+    stdcall("SafeArrayCopyData", 412, 2, safearray::safe_array_copy_data),
+    stdcall("SafeArrayGetIID", 67, 2, safearray::safe_array_get_iid),
+    stdcall("SafeArraySetIID", 57, 2, safearray::safe_array_set_iid),
+    stdcall(
+        "SafeArrayGetRecordInfo",
+        45,
+        2,
+        safearray::safe_array_get_record_info,
+    ),
+    stdcall(
+        "SafeArraySetRecordInfo",
+        44,
+        2,
+        safearray::safe_array_set_record_info,
+    ),
+    stdcall(
+        "GetRecordInfoFromTypeInfo",
+        323,
+        2,
+        record::get_record_info_from_type_info,
+    ),
+    stdcall(
+        "GetRecordInfoFromGuids",
+        322,
+        6,
+        record::get_record_info_from_guids,
+    ),
+    stdcall("IRecordInfo_QueryInterface", 0, 3, record::query_interface),
+    stdcall("IRecordInfo_AddRef", 0, 1, record::add_ref),
+    stdcall("IRecordInfo_Release", 0, 1, record::release),
+    stdcall("IRecordInfo_RecordInit", 0, 2, record::record_init),
+    stdcall("IRecordInfo_RecordClear", 0, 2, record::record_clear),
+    stdcall("IRecordInfo_RecordCopy", 0, 3, record::record_copy),
+    stdcall("IRecordInfo_GetGuid", 0, 2, record::get_guid),
+    stdcall("IRecordInfo_GetName", 0, 2, record::get_name),
+    stdcall("IRecordInfo_GetSize", 0, 2, record::get_size),
+    stdcall("IRecordInfo_GetTypeInfo", 0, 2, record::get_type_info),
+    stdcall("IRecordInfo_GetField", 0, 4, record::get_field),
+    stdcall("IRecordInfo_GetFieldNoCopy", 0, 5, record::get_field_no_copy),
+    stdcall("IRecordInfo_PutField", 0, 5, record::put_field),
+    stdcall("IRecordInfo_PutFieldNoCopy", 0, 5, record::put_field_no_copy),
+    stdcall("IRecordInfo_GetFieldNames", 0, 3, record::get_field_names),
+    stdcall("IRecordInfo_IsMatchingType", 0, 2, record::is_matching_type),
+    stdcall("IRecordInfo_RecordCreate", 0, 1, record::record_create),
+    stdcall("IRecordInfo_RecordCreateCopy", 0, 3, record::record_create_copy),
+    stdcall("IRecordInfo_RecordDestroy", 0, 2, record::record_destroy),
+    stdcall("VarFormat", 87, 6, varformat::var_format),
+    stdcall("VarFormatDateTime", 97, 4, varformat::var_format_date_time),
+    stdcall("VarFormatNumber", 107, 7, varformat::var_format_number),
+    stdcall("VarFormatPercent", 117, 7, varformat::var_format_percent),
+    stdcall("VarFormatCurrency", 127, 7, varformat::var_format_currency),
+    stdcall("VarWeekdayName", 128, 5, varformat::var_weekday_name),
+    stdcall("VarMonthName", 129, 4, varformat::var_month_name),
+    stdcall("VarAdd", 141, 3, varmath::var_add),
+    stdcall("VarAnd", 142, 3, varmath::var_and),
+    stdcall("VarCat", 318, 3, varmath::var_cat),
+    stdcall("VarDiv", 143, 3, varmath::var_div),
+    stdcall("VarEqv", 152, 3, varmath::var_eqv),
+    stdcall("VarIdiv", 153, 3, varmath::var_idiv),
+    stdcall("VarImp", 154, 3, varmath::var_imp),
+    stdcall("VarMod", 155, 3, varmath::var_mod),
+    stdcall("VarMul", 156, 3, varmath::var_mul),
+    stdcall("VarOr", 157, 3, varmath::var_or),
+    stdcall("VarPow", 158, 3, varmath::var_pow),
+    stdcall("VarSub", 159, 3, varmath::var_sub),
+    stdcall("VarXor", 167, 3, varmath::var_xor),
+    stdcall("VarAbs", 168, 2, varmath::var_abs),
+    stdcall("VarFix", 169, 2, varmath::var_fix),
+    stdcall("VarInt", 172, 2, varmath::var_int),
+    stdcall("VarNeg", 173, 2, varmath::var_neg),
+    stdcall("VarNot", 174, 2, varmath::var_not),
+    stdcall("VarRound", 175, 3, varmath::var_round),
+    stdcall("VarCmp", 176, 4, varmath::var_cmp),
+    stdcall("VarDecAdd", 177, 3, varmath::var_dec_add),
+    stdcall("VarDecCmp", 204, 2, varmath::var_dec_cmp),
+    stdcall("VarBstrCat", 313, 3, varmath::var_bstr_cat),
+    stdcall("VarCyMulI4", 304, 4, varmath::var_cy_mul_i4),
+    stdcall("VarBstrCmp", 314, 4, varmath::var_bstr_cmp),
+    stdcall("OleLoadPictureEx", 401, 8, picture::load_picture_ex),
+    stdcall("VarTokenizeFormatString", 140, 7, varformat::var_tokenize_format_string),
+    stdcall("VarFormatFromTokens", 139, 6, varformat::var_format_from_tokens),
+    stdcall("VarBstrFromDate", 114, 5, varformat::var_bstr_from_date),
+    stdcall("IEnumConnections_QueryInterface", 0, 3, connpt::enum_query_interface),
+    stdcall("IEnumConnections_AddRef", 0, 1, connpt::enum_add_ref),
+    stdcall("IEnumConnections_Release", 0, 1, connpt::enum_release),
+    stdcall("IEnumConnections_Next", 0, 4, connpt::enum_next),
+    stdcall("IEnumConnections_Skip", 0, 2, connpt::enum_skip),
+    stdcall("IEnumConnections_Reset", 0, 1, connpt::enum_reset),
+    stdcall("IEnumConnections_Clone", 0, 2, connpt::enum_clone),
+    stdcall("VarBstrFromBool", 116, 4, variant::var_bstr_from_bool),
+    stdcall("VarR8FromCy", 82, 3, variant::var_r8_from_cy),
+    stdcall("VarR8FromDec", 220, 2, decimal::var_r8_from_dec),
+    stdcall("VarI1FromI2", 245, 2, variant::var_i1_from_i2),
 ];
+
+/// The classes whose objects CoCreateInstance and OleLoadFromStream
+/// make: OLE's standard picture and font. Windows 98 SE registers both
+/// with OLEAUT32.DLL as their in-process server, and a new one is empty:
+/// a picture of no type yet (PICTYPE_UNINITIALIZED), a font of 8.25
+/// point MS Serif. Visual Basic's runtime keeps the pictures of a form's
+/// controls as such objects, saved with their CLSIDs before them.
+pub static CLASSES: &[super::com::Class] = &[
+    super::com::Class {
+        clsid: picture::CLSID_STDPICTURE,
+        dll: "OLEAUT32.DLL",
+        name: "StdPicture",
+        create: picture::create_object,
+    },
+    super::com::Class {
+        clsid: font::CLSID_STDFONT,
+        dll: "OLEAUT32.DLL",
+        name: "StdFont",
+        create: font::create_object,
+    },
+];
+
+/// DllGetClassObject(clsid, iid, out): the class object of one of
+/// `CLASSES`.
+fn dll_get_class_object(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    Some(super::ole32::dll_get_class_object(cpu, DLL.name, args))
+}
+
+/// CreateTypeLib2(kind, file, out): a type library to write, which the
+/// built-in OLEAUT32 doesn't make yet. The call does what a call of a
+/// missing function does, failing with E_NOTIMPL for a program's own
+/// code; Windows gives an ICreateTypeLib2.
+fn create_type_lib2(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
+    super::not_written(cpu, DLL.name, "CreateTypeLib2", super::com::E_NOTIMPL)
+}
 
 /// DllRegisterServer() and DllUnregisterServer(): S_OK, as the built-in
 /// OLEPRO32 answers. The Visual Basic 6 runtime's setup, which Rockman
@@ -648,6 +813,42 @@ static VTABLES: &[Vtable] = &[
             "IPicture_FindConnectionPoint",
         ],
     },
+    Vtable {
+        name: "IRecordInfo",
+        methods: &[
+            "IRecordInfo_QueryInterface",
+            "IRecordInfo_AddRef",
+            "IRecordInfo_Release",
+            "IRecordInfo_RecordInit",
+            "IRecordInfo_RecordClear",
+            "IRecordInfo_RecordCopy",
+            "IRecordInfo_GetGuid",
+            "IRecordInfo_GetName",
+            "IRecordInfo_GetSize",
+            "IRecordInfo_GetTypeInfo",
+            "IRecordInfo_GetField",
+            "IRecordInfo_GetFieldNoCopy",
+            "IRecordInfo_PutField",
+            "IRecordInfo_PutFieldNoCopy",
+            "IRecordInfo_GetFieldNames",
+            "IRecordInfo_IsMatchingType",
+            "IRecordInfo_RecordCreate",
+            "IRecordInfo_RecordCreateCopy",
+            "IRecordInfo_RecordDestroy",
+        ],
+    },
+    Vtable {
+        name: "IEnumConnections",
+        methods: &[
+            "IEnumConnections_QueryInterface",
+            "IEnumConnections_AddRef",
+            "IEnumConnections_Release",
+            "IEnumConnections_Next",
+            "IEnumConnections_Skip",
+            "IEnumConnections_Reset",
+            "IEnumConnections_Clone",
+        ],
+    },
 ];
 
 /// OLEAUT32's state: its objects, each kept with the process it belongs
@@ -676,6 +877,15 @@ crate::state_fields!(State {
     thread_errors,
     fonts
 });
+
+/// The address of OLEAUT32's function `name`, for a task to call.
+pub(crate) fn address_of(name: &str) -> u32 {
+    let index = APIS
+        .iter()
+        .position(|a| a.name == name)
+        .unwrap_or_else(|| panic!("OLEAUT32 has no {}", name));
+    super::stubs::stub_address(dll_index(), index)
+}
 
 fn dll_index() -> usize {
     super::stubs::DLLS
@@ -714,16 +924,29 @@ pub fn process_ended(cpu: &mut Cpu, pid: u32) {
     picture::process_ended(cpu, pid);
 }
 
-/// The kinds of the tasks of the font and picture objects
-/// (`task::OLEAUT32_OBJECTS`), their first variable.
+/// The kinds of the tasks of the font and picture objects and of
+/// DispCallFunc (`task::OLEAUT32_OBJECTS`), their first variable.
 pub(super) const NOTIFY: u32 = 0;
 pub(super) const FONT_LOAD: u32 = 1;
 pub(super) const FONT_SAVE: u32 = 2;
 pub(super) const ADVISE: u32 = 3;
 pub(super) const PICTURE_LOAD: u32 = 4;
 pub(super) const PICTURE_SAVE: u32 = 5;
+/// DispCallFunc's call (dispcall.rs).
+pub(super) const DISP_CALL: u32 = 6;
+/// SafeArrayCreateEx's array of records (safearray.rs).
+pub(super) const CREATE_RECORDS: u32 = 7;
+/// VariantCopy's copy of a record of a program's IRecordInfo
+/// (safearray.rs).
+pub(super) const COPY_RECORD: u32 = 8;
+/// A Variant operator's fetch of its objects' values (varmath.rs).
+pub(super) const VAR_FETCH: u32 = 9;
+/// VariantChangeType of an object's value (variant.rs).
+pub(super) const CHANGE_DISPATCH: u32 = 10;
+/// IFontDisp::Invoke's put of an object's value (font.rs).
+pub(super) const FONT_PUT_DISPATCH: u32 = 11;
 
-/// A step of a task of the font and picture objects.
+/// A step of a task of the font and picture objects or of DispCallFunc.
 pub fn objects_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
     match t.var(0) {
         NOTIFY => connpt::notify_step(cpu, t),
@@ -731,6 +954,12 @@ pub fn objects_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
         FONT_SAVE => font::save_step(cpu, t, value),
         ADVISE => connpt::advise_step(cpu, t, value),
         PICTURE_SAVE => picture::save_step(cpu, t, value),
+        DISP_CALL => dispcall::step(cpu, t, value),
+        CREATE_RECORDS => safearray::create_records_step(cpu, t),
+        COPY_RECORD => safearray::copy_record_step(cpu, t),
+        VAR_FETCH => varmath::fetch_step(cpu, t, value),
+        CHANGE_DISPATCH => variant::change_dispatch_step(cpu, t, value),
+        FONT_PUT_DISPATCH => font::put_dispatch_step(cpu, t, value),
         _ => picture::load_step(cpu, t, value),
     }
 }
@@ -1004,7 +1233,10 @@ fn variant_clear(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if !cpu.bus.guest_probe(at, 16, true) {
         return Some(S_OK);
     }
+    if !variant::valid_type(cpu.bus.guest_read_16(at)) {
+        return Some(variant::DISP_E_BADVARTYPE);
+    }
     let mut calls = Vec::new();
     safearray::clear_variant(cpu, at, &mut calls);
-    super::ole32::call_all(cpu, S_OK, &calls)
+    super::ole32::call_list(cpu, S_OK, &calls)
 }

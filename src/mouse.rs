@@ -280,7 +280,8 @@ impl MouseState {
     /// A program steers with the mouse's motion at `now_ns` without
     /// asking the driver for it: the built-in Windows says so for a
     /// program that takes the mouse through DirectInput, or hides the
-    /// cursor and takes the capture or reads DirectInput's mouse
+    /// cursor and takes the capture, reads DirectInput's mouse or keeps
+    /// putting the cursor back with SetCursorPos
     /// (`user32::input::steers_with_mouse`). `in_use` and
     /// `moves_by_motion` hold for a second after.
     pub fn note_steering(&mut self, now_ns: u64) {

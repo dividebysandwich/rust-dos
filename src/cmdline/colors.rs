@@ -150,7 +150,7 @@ fn finds_program(cpu: &Cpu, name: &str) -> bool {
 /// `screen`, programs looked for once a line (`known`).
 pub fn highlight(cpu: &Cpu, line: &[u8], screen: u8, known: &mut HashMap<String, bool>) -> Vec<u8> {
     let palette = cpu.shell_settings.palette;
-    let builtin = |name: &str| crate::command::names().any(|n| n.eq_ignore_ascii_case(name));
+    let builtin = |name: &str| crate::command::names(cpu).any(|n| n.eq_ignore_ascii_case(name));
     let program = |name: &str| *known.entry(name.to_ascii_uppercase()).or_insert_with(|| finds_program(cpu, name));
     classify(line, builtin, program)
         .into_iter()

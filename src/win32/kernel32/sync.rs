@@ -176,7 +176,8 @@ fn change_waking(
         set_error(cpu, error);
         return (FALSE, false);
     }
-    let woke = thread::object_changed(&mut cpu.bus.win32, id);
+    let now = cpu.bus.clock.now_micros();
+    let woke = thread::object_changed(&mut cpu.bus.win32, id, now);
     (TRUE, woke)
 }
 
@@ -265,7 +266,7 @@ fn wait(cpu: &mut Cpu, handles: &[u32], all: bool, ms: u32, alertable: bool) -> 
     debug_assert!(handles.len() <= MAXIMUM_WAIT_OBJECTS as usize);
     let mut ids = [0; MAXIMUM_WAIT_OBJECTS as usize];
     for (id, &handle) in ids.iter_mut().zip(handles) {
-        match object::resolve(cpu, handle) {
+        match object::waitable(cpu, handle) {
             Some(found) => *id = found,
             None => {
                 set_error(cpu, ERROR_INVALID_HANDLE);
@@ -314,20 +315,23 @@ fn wait(cpu: &mut Cpu, handles: &[u32], all: bool, ms: u32, alertable: bool) -> 
 /// returns WAIT_TIMEOUT: it changed nothing, not even the last error, and
 /// the program polls them in a loop. For an idle proof (`idle::pure_call`)
 /// the call is the same in every pass until one of them is signaled, and
-/// nothing in a proof's passes can do that:
+/// nothing outside the passes the proof compares can do that:
 ///
 /// - another thread runs only after a switch, which comes at a timer
 ///   event or an interrupt, where a proof ends and up to which the passes
 ///   it proved are skipped, or at a call of the running thread that blocks
-///   or yields, which isn't one an idle proof follows;
+///   or yields. Of those calls, an idle proof follows only a Sleep(0) that
+///   gives the processor to another thread of the process
+///   (`idle::thread_switched`), whose run is then part of the passes;
 /// - what the system signals of its own (a sound buffer's notification, a
 ///   multimedia timer's event, input) it signals at those events and
 ///   interrupts too;
-/// - the running thread changes objects only through calls; those an
-///   idle proof follows (a wait that ends at once, a SetEvent or
-///   ReleaseMutex that ends no other thread's wait) leave every object
-///   at each visit of the loop's head as the first pass found it
-///   (`idle::changes_object`), so the poll finds the same in every pass;
+/// - the threads that run in the passes change objects only through
+///   calls; those an idle proof follows (a wait that ends at once, a
+///   SetEvent or ReleaseMutex that ends no other thread's wait) leave
+///   every object at each visit of the loop's head as the first pass
+///   found it (`idle::changes_object`), so the poll finds the same in
+///   every pass;
 /// - a mutex the running thread holds is signaled for it, and a wait for
 ///   it doesn't come here.
 ///
@@ -369,7 +373,7 @@ fn alertable(args: &[u32], at: usize) -> bool {
 /// What an alertable wait keeps in `Wait::alertable`: where the running
 /// function's trap ends, which EIP is at while it runs, or 0 for a wait
 /// that isn't alertable.
-fn past_trap(cpu: &Cpu, alertable: bool) -> u32 {
+pub(crate) fn past_trap(cpu: &Cpu, alertable: bool) -> u32 {
     if alertable { cpu.eip() } else { 0 }
 }
 
@@ -435,7 +439,8 @@ pub(super) fn sleep(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 /// An alertable wait of the running thread runs its APCs, the first now,
 /// the others as each returns (`apc_returned`), and then returns
 /// WAIT_IO_COMPLETION. Whether it has any.
-fn run_apcs(cpu: &mut Cpu) -> bool {
+pub(crate) fn run_apcs(cpu: &mut Cpu) -> bool {
+    crate::win32::thread::take_apc_reentry(cpu);
     let resume = call::here(cpu);
     next_apc(cpu, resume)
 }

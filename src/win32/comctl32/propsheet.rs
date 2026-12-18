@@ -1317,7 +1317,7 @@ fn sc_result(cpu: &mut Cpu, id: u32, c: &Ctx) -> Vec<Op> {
 
 /// PROPSHEET_ShowPage: the page shown, the one before hidden; a
 /// wizard takes the page's caption and puts the focus on its first
-/// control.
+/// control with WS_TABSTOP, if it has one.
 fn show(cpu: &mut Cpu, id: u32, c: &Ctx) -> Vec<Op> {
     let Some(mut sheet) = get(cpu, id) else {
         return Vec::new();
@@ -1340,7 +1340,7 @@ fn show(cpu: &mut Cpu, id: u32, c: &Ctx) -> Vec<Op> {
     if wizard(&sheet) {
         let text = sheet.pages[index as usize].text.clone();
         ops.extend(title_ops(cpu, sheet.hwnd, sheet.flags, &text));
-        let control = dialog::get_next_dlg_tab_item(cpu, &[page, 0, 0]).unwrap_or(0);
+        let control = dialog::first_tab_stop(cpu, page);
         if control != 0 {
             ops.push(user(cpu, "SetFocus", &[control]));
         }

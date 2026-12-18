@@ -1,0 +1,136 @@
+{
+ "cycles": 100000,
+ "start_time": "1997-06-01 12:00:00",
+ "click_settle_ms": 50,
+ "drives": {
+  "C": {
+   "arg": "installed",
+   "how": "overlay"
+  }
+ },
+ "setups": {
+  "svga": {
+   "window": "none",
+   "toadforce_gl": false,
+   "renderer": [
+    "video.adapter",
+    "svga"
+   ],
+   "answers": {
+    "/api/status": [
+     "video.width",
+     "video.height",
+     "video.scanout.bpp"
+    ],
+    "/api/stats": [
+     "instructions"
+    ]
+   },
+   "audio_peak": true
+  }
+ },
+ "stops": [
+  {
+   "ms": 4000,
+   "shot": "landing",
+   "input": [
+    {
+     "type": "wait_frame",
+     "hash": "9d84a6db94055d72a6693fb6",
+     "label": "arrival",
+     "timeout_ms": 60000
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "arrival",
+    "ms": 1000,
+    "limit_ms": 71000
+   },
+   "shot": "arrival",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 285,
+     "y": 215
+    },
+    {
+     "type": "wait",
+     "ms": 500
+    },
+    {
+     "type": "key",
+     "key": "right",
+     "action": "down"
+    },
+    {
+     "type": "wait",
+     "ms": 2500
+    },
+    {
+     "type": "key",
+     "key": "right",
+     "action": "up"
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "arrival",
+    "ms": 5000,
+    "limit_ms": 75000
+   },
+   "shot": "east",
+   "input": [
+    {
+     "type": "key",
+     "key": "up",
+     "action": "down"
+    },
+    {
+     "type": "wait",
+     "ms": 4000
+    },
+    {
+     "type": "key",
+     "key": "up",
+     "action": "up"
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "arrival",
+    "ms": 10000,
+    "limit_ms": 80000
+   },
+   "shot": "north",
+   "input": [
+    {
+     "type": "key",
+     "key": "left",
+     "action": "down"
+    },
+    {
+     "type": "wait",
+     "ms": 2000
+    },
+    {
+     "type": "key",
+     "key": "left",
+     "action": "up"
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "arrival",
+    "ms": 13000,
+    "limit_ms": 83000
+   },
+   "shot": "northwest"
+  }
+ ]
+}

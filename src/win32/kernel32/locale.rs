@@ -225,6 +225,29 @@ const LOCALES: u32 = 0;
 const SHORT_DATES: u32 = 1;
 const LONG_DATES: u32 = 2;
 const TIMES: u32 = 3;
+/// Base kind for EnumCalendarInfoA: `CALENDAR_BASE + caltype` (0x01..=0x2F).
+const CALENDAR_BASE: u32 = 0x100;
+
+const ENUM_ALL_CALENDARS: u32 = 0xFFFF_FFFF;
+const CAL_GREGORIAN: u32 = 1;
+
+const CAL_ICALINTVALUE: u32 = 0x01;
+const CAL_SCALNAME: u32 = 0x02;
+const CAL_IYEAROFFSETRANGE: u32 = 0x03;
+const CAL_SERASTRING: u32 = 0x04;
+const CAL_SSHORTDATE: u32 = 0x05;
+const CAL_SLONGDATE: u32 = 0x06;
+const CAL_SDAYNAME1: u32 = 0x07;
+const CAL_SDAYNAME7: u32 = 0x0D;
+const CAL_SABBREVDAYNAME1: u32 = 0x0E;
+const CAL_SABBREVDAYNAME7: u32 = 0x14;
+const CAL_SMONTHNAME1: u32 = 0x15;
+const CAL_SMONTHNAME12: u32 = 0x20;
+const CAL_SMONTHNAME13: u32 = 0x21;
+const CAL_SABBREVMONTHNAME1: u32 = 0x22;
+const CAL_SABBREVMONTHNAME12: u32 = 0x2D;
+const CAL_SABBREVMONTHNAME13: u32 = 0x2E;
+const CAL_SYEARMONTH: u32 = 0x2F;
 
 /// The strings the enumeration `kind` of the locale `lcid` gives, in
 /// order: the locale's default first. The US locale has the formats
@@ -232,6 +255,53 @@ const TIMES: u32 = 3;
 fn enumerated(kind: u32, lcid: u32) -> Vec<String> {
     let l = nls::by_lcid(lcid).unwrap_or(&nls::LOCALES[0]);
     let us = |formats: &[&str]| formats.iter().map(|f| f.to_string()).collect();
+    if kind >= CALENDAR_BASE {
+        let caltype = kind - CALENDAR_BASE;
+        return match caltype {
+            CAL_ICALINTVALUE => vec!["1".to_string()],
+            // Localized calendar name and year/month format for probed locales
+            // (fixtures/probe-enum-calendar-info); other locales fall back to
+            // the US English strings since `nls::Info` carries no calendar names.
+            CAL_SCALNAME => vec![match l.lcid {
+                0x0407 => "Gregorianischer Kalender",
+                _ => "Gregorian Calendar",
+            }
+            .to_string()],
+            CAL_IYEAROFFSETRANGE
+            | CAL_SERASTRING
+            | CAL_SMONTHNAME13
+            | CAL_SABBREVMONTHNAME13 => Vec::new(),
+            CAL_SSHORTDATE if l.lcid == 0x0409 => us(&[
+                "M/d/yy",
+                "M/d/yyyy",
+                "MM/dd/yy",
+                "MM/dd/yyyy",
+                "yy/MM/dd",
+                "yyyy-MM-dd",
+                "dd-MMM-yy",
+            ]),
+            CAL_SSHORTDATE => enumerated(SHORT_DATES, lcid),
+            CAL_SLONGDATE => enumerated(LONG_DATES, lcid),
+            CAL_SDAYNAME1..=CAL_SDAYNAME7 => {
+                vec![l.info.days[(caltype - CAL_SDAYNAME1) as usize].to_string()]
+            }
+            CAL_SABBREVDAYNAME1..=CAL_SABBREVDAYNAME7 => {
+                vec![l.info.abbrev_days[(caltype - CAL_SABBREVDAYNAME1) as usize].to_string()]
+            }
+            CAL_SMONTHNAME1..=CAL_SMONTHNAME12 => {
+                vec![l.info.months[(caltype - CAL_SMONTHNAME1) as usize].to_string()]
+            }
+            CAL_SABBREVMONTHNAME1..=CAL_SABBREVMONTHNAME12 => {
+                vec![l.info.abbrev_months[(caltype - CAL_SABBREVMONTHNAME1) as usize].to_string()]
+            }
+            CAL_SYEARMONTH => vec![match l.lcid {
+                0x0407 => "MMMM yyyy",
+                _ => "MMMM, yyyy",
+            }
+            .to_string()],
+            _ => Vec::new(),
+        };
+    }
     match kind {
         LOCALES => nls::LOCALES
             .iter()
@@ -287,6 +357,9 @@ fn call_with_string(cpu: &mut Cpu, resume: (u32, u32), data: Vec<u32>) -> bool {
 /// `callback`, its strings in the code page `page`: no value now (None)
 /// while the callback runs, the result when it has run.
 fn enumerate(cpu: &mut Cpu, callback: u32, kind: u32, l: &Locale, page: CodePage) -> Option<u32> {
+    if enumerated(kind, l.lcid).is_empty() {
+        return Some(TRUE);
+    }
     let resume = call::here(cpu);
     let data = vec![callback, kind, 0, l.lcid, page.number()];
     if !call_with_string(cpu, resume, data) {
@@ -360,6 +433,31 @@ pub(super) fn enum_time_formats_a(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     }
     let page = page_of(cpu, l, flags);
     enumerate(cpu, callback, TIMES, l, page)
+}
+
+/// EnumCalendarInfoA: enumerate calendar information for the Gregorian
+/// calendar of the given locale, matching Windows 98 SE
+/// (`fixtures/probe-enum-calendar-info`). Windows 98 SE rejects
+/// `CAL_NOUSEROVERRIDE`, `CAL_USE_CP_ACP`, `CAL_RETURN_NUMBER`, and
+/// `CAL_ITWODIGITYEARMAX` with `ERROR_INVALID_FLAGS`.
+pub(super) fn enum_calendar_info_a(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let &[callback, lcid, calendar, caltype] = args else {
+        unreachable!()
+    };
+    let l = if callback == 0 { None } else { check_locale(cpu, lcid) };
+    let Some(l) = l else {
+        set_error(cpu, ERROR_INVALID_PARAMETER);
+        return Some(FALSE);
+    };
+    if calendar != ENUM_ALL_CALENDARS && calendar != CAL_GREGORIAN {
+        set_error(cpu, ERROR_INVALID_PARAMETER);
+        return Some(FALSE);
+    }
+    if !(CAL_ICALINTVALUE..=CAL_SYEARMONTH).contains(&caltype) {
+        set_error(cpu, ERROR_INVALID_FLAGS);
+        return Some(FALSE);
+    }
+    enumerate(cpu, callback, CALENDAR_BASE + caltype, l, l.ansi())
 }
 
 const TIME_NOMINUTESORSECONDS: u32 = 0x1;
@@ -792,19 +890,24 @@ pub(super) fn get_number_format_a(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let Ok((negative, n, format, _, _)) = number_arguments(cpu, args, false)? else {
         return Some(0);
     };
-    let text = if !negative {
-        n
-    } else {
-        let parts: [&[u8]; 3] = match format.negative_order {
-            0 => [b"(", &n, b")"],
-            1 => [b"-", &n, b""],
-            2 => [b"- ", &n, b""],
-            3 => [b"", &n, b"-"],
-            _ => [b"", &n, b" -"],
-        };
-        parts.concat()
-    };
+    let text = signed(negative, &n, format.negative_order);
     put_text(cpu, args[4], args[5], &text)
+}
+
+/// GetNumberFormat's number `n` with its sign as the order `negative_order`
+/// (NUMBERFMT's NegativeOrder) puts it.
+fn signed(negative: bool, n: &[u8], negative_order: u32) -> Vec<u8> {
+    if !negative {
+        return n.to_vec();
+    }
+    let parts: [&[u8]; 3] = match negative_order {
+        0 => [b"(", n, b")"],
+        1 => [b"-", n, b""],
+        2 => [b"- ", n, b""],
+        3 => [b"", n, b"-"],
+        _ => [b"", n, b" -"],
+    };
+    parts.concat()
 }
 
 /// GetCurrencyFormatA: as GetNumberFormatA, with the currency's symbol
@@ -813,7 +916,13 @@ pub(super) fn get_currency_format_a(cpu: &mut Cpu, args: &[u32]) -> Option<u32> 
     let Ok((negative, n, format, positive, s)) = number_arguments(cpu, args, true)? else {
         return Some(0);
     };
-    let (n, s) = (&n[..], &s[..]);
+    let text = money(negative, &n, &s, positive, format.negative_order);
+    put_text(cpu, args[4], args[5], &text)
+}
+
+/// GetCurrencyFormat's amount `n` with the symbol `s` and its sign as the
+/// orders (CURRENCYFMT's PositiveOrder and NegativeOrder) put them.
+fn money(negative: bool, n: &[u8], s: &[u8], positive: u32, negative_order: u32) -> Vec<u8> {
     let parts: Vec<&[u8]> = if !negative {
         match positive {
             0 => vec![s, n],
@@ -822,7 +931,7 @@ pub(super) fn get_currency_format_a(cpu: &mut Cpu, args: &[u32]) -> Option<u32> 
             _ => vec![n, b" ", s],
         }
     } else {
-        match format.negative_order {
+        match negative_order {
             0 => vec![b"(", s, n, b")"],
             1 => vec![b"-", s, n],
             2 => vec![s, b"-", n],
@@ -841,5 +950,89 @@ pub(super) fn get_currency_format_a(cpu: &mut Cpu, args: &[u32]) -> Option<u32> 
             _ => vec![b"(", n, b" ", s, b")"],
         }
     };
-    put_text(cpu, args[4], args[5], &parts.concat())
+    parts.concat()
+}
+
+// What OLEAUT32's VarFormat functions take from the locales.
+
+/// The information `lctype` (GetLocaleInfo's LCTYPE, without flags) of
+/// the locale `lcid`, as Unicode.
+pub(crate) fn locale_text(cpu: &Cpu, lcid: u32, lctype: u32) -> Option<Vec<u16>> {
+    let l = nls::locale_of(cpu, lcid)?;
+    info(l, lctype).map(|t| wide(&t))
+}
+
+/// The date `st` in the picture `picture`, or the locale's long or short
+/// date, as GetDateFormatW makes it.
+pub(crate) fn date_text(
+    cpu: &Cpu,
+    lcid: u32,
+    st: &SystemTime,
+    picture: Option<&[u16]>,
+    long: bool,
+) -> Option<Vec<u16>> {
+    let l = nls::locale_of(cpu, lcid)?;
+    let kind = if long { LOCALE_SLONGDATE } else { LOCALE_SSHORTDATE };
+    let format = match picture {
+        Some(p) => p.to_vec(),
+        None => wide(&info(l, kind)?),
+    };
+    Some(format_date_time(l, &format, st, 0, true))
+}
+
+/// The time `st` in the locale's format, without what the TIME_ `flags`
+/// leave out, as GetTimeFormatW makes it.
+pub(crate) fn time_text(cpu: &Cpu, lcid: u32, st: &SystemTime, flags: u32) -> Option<Vec<u16>> {
+    let l = nls::locale_of(cpu, lcid)?;
+    Some(format_date_time(l, &wide(l.info.time_format), st, flags, false))
+}
+
+/// How VarFormatNumber, VarFormatPercent and VarFormatCurrency want a
+/// number written; None takes the locale's.
+#[derive(Clone, Copy, Debug, Default)]
+pub(crate) struct NumberStyle {
+    pub digits: Option<u32>,
+    pub leading_zero: Option<bool>,
+    /// In parentheses when negative, or with a minus sign.
+    pub parens: Option<bool>,
+    /// Digits in the locale's groups, or none.
+    pub grouping: Option<bool>,
+}
+
+/// The number `value` ('-', digits, '.', digits) as GetNumberFormatW or,
+/// for `money`, GetCurrencyFormatW writes it with the locale's format
+/// changed as `style` says. None for a number it can't read.
+pub(crate) fn number_text(
+    cpu: &Cpu,
+    lcid: u32,
+    value: &str,
+    style: NumberStyle,
+    money_format: bool,
+) -> Option<Vec<u16>> {
+    let l = nls::locale_of(cpu, lcid)?;
+    let page = l.ansi();
+    let mut format = locale_number_format(l, page, money_format);
+    format.digits = style.digits.unwrap_or(2);
+    if let Some(zero) = style.leading_zero {
+        format.leading_zero = zero;
+    }
+    if style.grouping == Some(false) {
+        format.grouping = Vec::new();
+    }
+    match (style.parens, money_format) {
+        (Some(true), _) => format.negative_order = 0,
+        (Some(false), false) => format.negative_order = 1,
+        // A minus sign before the symbol, as the locale's order 1 has.
+        (Some(false), true) => format.negative_order = 1,
+        (None, _) => {}
+    }
+    let (negative, whole, fraction) = parse_number(value.as_bytes())?;
+    let n = format_digits(&whole, &fraction, &format);
+    let text = if money_format {
+        let positive = l.info.currency_order.parse().unwrap_or(0);
+        money(negative, &n, &encode(page, l.info.currency), positive, format.negative_order)
+    } else {
+        signed(negative, &n, format.negative_order)
+    };
+    Some(page.decode(&text))
 }

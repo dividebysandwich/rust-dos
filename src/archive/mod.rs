@@ -310,7 +310,7 @@ impl Lower for Archive {
         Ok(Meta { is_dir: entry.is_dir, len: entry.size, modified: entry.modified, readonly: false })
     }
 
-    fn read_dir(&self, path: &str) -> io::Result<Vec<(OsString, bool)>> {
+    fn read_dir(&self, path: &str) -> io::Result<Vec<hostfs::Listed>> {
         if !path.is_empty() && !self.entry(path)?.is_dir {
             return Err(io::Error::from(io::ErrorKind::NotFound));
         }
@@ -320,7 +320,11 @@ impl Lower for Archive {
             .range(prefix.clone()..)
             .take_while(|(k, _)| k.starts_with(&prefix))
             .filter(|(k, _)| !k[prefix.len()..].contains('/'))
-            .map(|(_, e)| (e.name.clone(), e.is_dir))
+            .map(|(_, e)| hostfs::Listed {
+                name: e.name.clone(),
+                is_dir: e.is_dir,
+                len: Some(e.size),
+            })
             .collect())
     }
 
@@ -577,20 +581,25 @@ impl Lower for Stack {
         }
     }
 
-    fn read_dir(&self, path: &str) -> io::Result<Vec<(OsString, bool)>> {
-        let mut names: Vec<(OsString, bool)> = Vec::new();
+    fn read_dir(&self, path: &str) -> io::Result<Vec<hostfs::Listed>> {
+        let mut names: Vec<hostfs::Listed> = Vec::new();
         let mut found = false;
         let prefix = if path.is_empty() { String::new() } else { format!("{}/", key(path)) };
         for archive in &self.layers {
             let Ok(more) = archive.read_dir(path) else { continue };
             found = true;
-            for (name, is_dir) in more {
-                let lower = name.to_string_lossy().to_lowercase();
+            for mut listed in more {
+                let lower = listed.name.to_string_lossy().to_lowercase();
                 if self.hidden.contains(&format!("{}{}", prefix, lower)) {
                     continue;
                 }
-                if !names.iter().any(|(n, _)| n.to_string_lossy().to_lowercase() == lower) {
-                    names.push((name, is_dir));
+                if !names.iter().any(|n| n.name.to_string_lossy().to_lowercase() == lower) {
+                    // A patched file's size is the patch's result's,
+                    // which `metadata` makes.
+                    if self.patched.contains_key(&format!("{}{}", prefix, lower)) {
+                        listed.len = None;
+                    }
+                    names.push(listed);
                 }
             }
         }
@@ -867,7 +876,12 @@ mod tests {
     }
 
     fn names(lower: &dyn Lower, path: &str) -> Vec<String> {
-        let mut names: Vec<String> = lower.read_dir(path).unwrap().into_iter().map(|(n, _)| n.to_string_lossy().into_owned()).collect();
+        let mut names: Vec<String> = lower
+            .read_dir(path)
+            .unwrap()
+            .into_iter()
+            .map(|l| l.name.to_string_lossy().into_owned())
+            .collect();
         names.sort();
         names
     }

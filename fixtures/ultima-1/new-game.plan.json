@@ -1,0 +1,500 @@
+{
+ "cycles": 3000,
+ "start_time": "1995-04-11 12:34:56",
+ "click_settle_ms": 50,
+ "drives": {
+  "C": {
+   "arg": "game",
+   "how": "overlay"
+  }
+ },
+ "setups": {
+  "ega": {
+   "window": "none",
+   "toadforce_gl": false,
+   "renderer": [
+    "video.adapter",
+    "svga"
+   ],
+   "answers": {
+    "/api/status": [
+     "program",
+     "video.mode",
+     "video.name"
+    ]
+   }
+  }
+ },
+ "stops": [
+  {
+   "ms": 8000,
+   "shot": "logo",
+   "input": [
+    {
+     "type": "key",
+     "key": "space"
+    },
+    {
+     "type": "wait",
+     "ms": 300
+    }
+   ]
+  },
+  {
+   "ms": 12000,
+   "shot": "menu",
+   "input": [
+    {
+     "type": "key",
+     "key": "a"
+    },
+    {
+     "type": "wait",
+     "ms": 300
+    }
+   ]
+  },
+  {
+   "ms": 16000,
+   "shot": "attributes",
+   "input": [
+    {
+     "type": "key",
+     "key": "right"
+    },
+    {
+     "type": "wait",
+     "ms": 300
+    },
+    {
+     "type": "key",
+     "key": "right"
+    },
+    {
+     "type": "wait",
+     "ms": 300
+    },
+    {
+     "type": "key",
+     "key": "right"
+    },
+    {
+     "type": "wait",
+     "ms": 300
+    },
+    {
+     "type": "key",
+     "key": "right"
+    },
+    {
+     "type": "wait",
+     "ms": 300
+    },
+    {
+     "type": "key",
+     "key": "right"
+    },
+    {
+     "type": "wait",
+     "ms": 300
+    },
+    {
+     "type": "key",
+     "key": "right"
+    },
+    {
+     "type": "wait",
+     "ms": 300
+    },
+    {
+     "type": "key",
+     "key": "right"
+    },
+    {
+     "type": "wait",
+     "ms": 300
+    },
+    {
+     "type": "key",
+     "key": "right"
+    },
+    {
+     "type": "wait",
+     "ms": 300
+    },
+    {
+     "type": "key",
+     "key": "right"
+    },
+    {
+     "type": "wait",
+     "ms": 300
+    },
+    {
+     "type": "key",
+     "key": "right"
+    },
+    {
+     "type": "wait",
+     "ms": 300
+    },
+    {
+     "type": "key",
+     "key": "right"
+    },
+    {
+     "type": "wait",
+     "ms": 300
+    },
+    {
+     "type": "key",
+     "key": "right"
+    },
+    {
+     "type": "wait",
+     "ms": 300
+    },
+    {
+     "type": "key",
+     "key": "right"
+    },
+    {
+     "type": "wait",
+     "ms": 300
+    },
+    {
+     "type": "key",
+     "key": "right"
+    },
+    {
+     "type": "wait",
+     "ms": 300
+    },
+    {
+     "type": "key",
+     "key": "right"
+    },
+    {
+     "type": "wait",
+     "ms": 300
+    },
+    {
+     "type": "key",
+     "key": "down"
+    },
+    {
+     "type": "wait",
+     "ms": 300
+    },
+    {
+     "type": "key",
+     "key": "right"
+    },
+    {
+     "type": "wait",
+     "ms": 300
+    },
+    {
+     "type": "key",
+     "key": "right"
+    },
+    {
+     "type": "wait",
+     "ms": 300
+    },
+    {
+     "type": "key",
+     "key": "right"
+    },
+    {
+     "type": "wait",
+     "ms": 300
+    },
+    {
+     "type": "key",
+     "key": "right"
+    },
+    {
+     "type": "wait",
+     "ms": 300
+    },
+    {
+     "type": "key",
+     "key": "right"
+    },
+    {
+     "type": "wait",
+     "ms": 300
+    },
+    {
+     "type": "key",
+     "key": "right"
+    },
+    {
+     "type": "wait",
+     "ms": 300
+    },
+    {
+     "type": "key",
+     "key": "right"
+    },
+    {
+     "type": "wait",
+     "ms": 300
+    },
+    {
+     "type": "key",
+     "key": "right"
+    },
+    {
+     "type": "wait",
+     "ms": 300
+    },
+    {
+     "type": "key",
+     "key": "right"
+    },
+    {
+     "type": "wait",
+     "ms": 300
+    },
+    {
+     "type": "key",
+     "key": "right"
+    },
+    {
+     "type": "wait",
+     "ms": 300
+    },
+    {
+     "type": "key",
+     "key": "right"
+    },
+    {
+     "type": "wait",
+     "ms": 300
+    },
+    {
+     "type": "key",
+     "key": "right"
+    },
+    {
+     "type": "wait",
+     "ms": 300
+    },
+    {
+     "type": "key",
+     "key": "right"
+    },
+    {
+     "type": "wait",
+     "ms": 300
+    },
+    {
+     "type": "key",
+     "key": "right"
+    },
+    {
+     "type": "wait",
+     "ms": 300
+    },
+    {
+     "type": "key",
+     "key": "right"
+    },
+    {
+     "type": "wait",
+     "ms": 300
+    }
+   ]
+  },
+  {
+   "ms": 40000,
+   "shot": "distributed",
+   "input": [
+    {
+     "type": "key",
+     "key": "space"
+    },
+    {
+     "type": "wait",
+     "ms": 300
+    }
+   ]
+  },
+  {
+   "ms": 44000,
+   "shot": "race",
+   "input": [
+    {
+     "type": "key",
+     "key": "a"
+    },
+    {
+     "type": "wait",
+     "ms": 300
+    }
+   ]
+  },
+  {
+   "ms": 47000,
+   "input": [
+    {
+     "type": "key",
+     "key": "a"
+    },
+    {
+     "type": "wait",
+     "ms": 300
+    }
+   ]
+  },
+  {
+   "ms": 50000,
+   "input": [
+    {
+     "type": "key",
+     "key": "a"
+    },
+    {
+     "type": "wait",
+     "ms": 300
+    }
+   ]
+  },
+  {
+   "ms": 53000,
+   "shot": "name",
+   "input": [
+    {
+     "type": "key",
+     "key": "a"
+    },
+    {
+     "type": "wait",
+     "ms": 300
+    },
+    {
+     "type": "key",
+     "key": "b"
+    },
+    {
+     "type": "wait",
+     "ms": 300
+    },
+    {
+     "type": "key",
+     "key": "c"
+    },
+    {
+     "type": "wait",
+     "ms": 300
+    },
+    {
+     "type": "key",
+     "key": "enter"
+    },
+    {
+     "type": "wait",
+     "ms": 300
+    }
+   ]
+  },
+  {
+   "ms": 60000,
+   "shot": "save",
+   "input": [
+    {
+     "type": "key",
+     "key": "y"
+    },
+    {
+     "type": "wait",
+     "ms": 300
+    }
+   ]
+  },
+  {
+   "ms": 66000,
+   "shot": "menu-again",
+   "input": [
+    {
+     "type": "key",
+     "key": "b"
+    },
+    {
+     "type": "wait",
+     "ms": 300
+    }
+   ]
+  },
+  {
+   "ms": 76000,
+   "shot": "characters",
+   "input": [
+    {
+     "type": "key",
+     "key": "1"
+    },
+    {
+     "type": "wait",
+     "ms": 300
+    }
+   ]
+  },
+  {
+   "ms": 90000,
+   "shot": "game",
+   "input": [
+    {
+     "type": "key",
+     "key": "up"
+    },
+    {
+     "type": "wait",
+     "ms": 300
+    },
+    {
+     "type": "key",
+     "key": "up"
+    },
+    {
+     "type": "wait",
+     "ms": 300
+    }
+   ]
+  },
+  {
+   "ms": 94000,
+   "shot": "game-moved",
+   "input": [
+    {
+     "type": "key",
+     "key": "z"
+    },
+    {
+     "type": "wait",
+     "ms": 300
+    }
+   ]
+  },
+  {
+   "ms": 98000,
+   "shot": "stats",
+   "input": [
+    {
+     "type": "key",
+     "key": "space"
+    },
+    {
+     "type": "wait",
+     "ms": 300
+    }
+   ]
+  },
+  {
+   "ms": 101000,
+   "shot": "end"
+  }
+ ]
+}

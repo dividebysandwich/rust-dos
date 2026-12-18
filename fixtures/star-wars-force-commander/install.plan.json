@@ -1,0 +1,213 @@
+{
+ "cycles": 150000,
+ "start_time": "2000-04-01 12:00:00",
+ "click_settle_ms": 50,
+ "drives": {
+  "C": {
+   "arg": "empty",
+   "how": "overlay"
+  },
+  "D": {
+   "arg": [
+    "disc1",
+    "disc2"
+   ],
+   "how": "read-only",
+   "options": "cdrom"
+  }
+ },
+ "setups": {
+  "install": {
+   "window": "hidden",
+   "toadforce_gl": false,
+   "renderer": [
+    "video.adapter",
+    "svga_voodoo3"
+   ],
+   "answers": {
+    "/api/status": [
+     "program",
+     "video.name"
+    ]
+   }
+  }
+ },
+ "stops": [
+  {
+   "ms": 40000,
+   "shot": "launcher",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 487,
+     "y": 161
+    }
+   ]
+  },
+  {
+   "ms": 60000,
+   "shot": "license",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 415,
+     "y": 395
+    }
+   ]
+  },
+  {
+   "ms": 66000,
+   "shot": "welcome",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 415,
+     "y": 395
+    }
+   ]
+  },
+  {
+   "ms": 72000,
+   "shot": "main-menu",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 415,
+     "y": 395
+    }
+   ]
+  },
+  {
+   "ms": 78000,
+   "shot": "size",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 415,
+     "y": 395
+    }
+   ]
+  },
+  {
+   "ms": 84000,
+   "shot": "destination",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 415,
+     "y": 395
+    }
+   ]
+  },
+  {
+   "ms": 90000,
+   "shot": "start-copying",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 415,
+     "y": 395
+    }
+   ]
+  },
+  {
+   "ms": 200000,
+   "shot": "disc-2",
+   "input": [
+    {
+     "type": "swap",
+     "drive": "D"
+    },
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 287,
+     "y": 268
+    }
+   ]
+  },
+  {
+   "ms": 320000,
+   "shot": "components",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 415,
+     "y": 395
+    }
+   ]
+  },
+  {
+   "ms": 328000,
+   "shot": "program-folder",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 415,
+     "y": 395
+    }
+   ]
+  },
+  {
+   "ms": 350000,
+   "shot": "desktop-shortcut",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 356,
+     "y": 268
+    }
+   ]
+  },
+  {
+   "ms": 356000,
+   "shot": "readme",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 356,
+     "y": 268
+    }
+   ]
+  },
+  {
+   "ms": 364000,
+   "shot": "complete",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 415,
+     "y": 395
+    }
+   ]
+  },
+  {
+   "ms": 370000,
+   "shot": "directx",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 415,
+     "y": 395
+    }
+   ]
+  },
+  {
+   "ms": 390000,
+   "shot": "launcher-installed"
+  }
+ ]
+}

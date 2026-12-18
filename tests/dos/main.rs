@@ -12,6 +12,7 @@ mod fatimage;
 mod batch_tests;
 mod bios_drive_tests;
 mod boot_tests;
+mod cd_speed_tests;
 mod command_tests;
 mod ctrl_break_tests;
 mod disk_speed_tests;

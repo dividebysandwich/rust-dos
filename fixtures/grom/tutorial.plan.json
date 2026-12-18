@@ -1,0 +1,151 @@
+{
+ "cycles": 100000,
+ "start_time": "2002-06-01 12:00:00",
+ "drives": {
+  "C": {
+   "arg": "game",
+   "how": "overlay"
+  },
+  "D": {
+   "arg": "disc",
+   "how": "read-only",
+   "options": "cdrom"
+  }
+ },
+ "setups": {
+  "toadforce": {
+   "window": "hidden",
+   "toadforce_gl": false,
+   "renderer": [
+    "video.toadforce.renderer",
+    "software"
+   ],
+   "audio_peak": true,
+   "answers": {
+    "/api/status": [
+     "program",
+     "activity.flips",
+     "activity.frames_drawn"
+    ]
+   }
+  }
+ },
+ "click_settle_ms": 50,
+ "stops": [
+  {
+   "ms": 1,
+   "input": [
+    {
+     "type": "wait_address",
+     "lin": "0053E004",
+     "code": "89 85 FC FE FF FF",
+     "label": "menu",
+     "timeout_ms": 120000
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "menu",
+    "ms": 3000,
+    "limit_ms": 120000
+   },
+   "shot": "menu",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 400,
+     "y": 226
+    },
+    {
+     "type": "wait_address",
+     "lin": "1000736D",
+     "code": "5F 5E C2 18 00",
+     "label": "level",
+     "timeout_ms": 140000
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "menu",
+    "ms": 5000,
+    "limit_ms": 125000
+   },
+   "shot": "film"
+  },
+  {
+   "after": {
+    "wait": "menu",
+    "ms": 7000,
+    "limit_ms": 130000
+   },
+   "shot": "film-later"
+  },
+  {
+   "after": {
+    "wait": "level",
+    "ms": 2000,
+    "limit_ms": 202000
+   },
+   "shot": "level"
+  },
+  {
+   "after": {
+    "wait": "level",
+    "ms": 15000,
+    "limit_ms": 215000
+   },
+   "shot": "petr"
+  },
+  {
+   "after": {
+    "wait": "level",
+    "ms": 60000,
+    "limit_ms": 260000
+   },
+   "shot": "airship"
+  },
+  {
+   "after": {
+    "wait": "level",
+    "ms": 100000,
+    "limit_ms": 300000
+   },
+   "shot": "tutorial",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 52,
+     "y": 55
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "level",
+    "ms": 103000,
+    "limit_ms": 303000
+   },
+   "shot": "grom-selected",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 520,
+     "y": 200
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "level",
+    "ms": 108000,
+    "limit_ms": 308000
+   },
+   "shot": "walked"
+  }
+ ]
+}

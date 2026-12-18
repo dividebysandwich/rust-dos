@@ -21,7 +21,7 @@ use crate::timer::CpuSpeed;
 use crate::video::adapter::Adapter;
 use crate::video::composite::{CompositeEra, CompositeMode};
 use crate::video::mono::Monochrome;
-use crate::video::shader::Shader;
+use crate::video::shader::{Shader, Upscaler};
 use std::fs::{self, OpenOptions};
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -33,21 +33,51 @@ use rust_dos_hostdirs::user_dir_for;
 
 mod edit;
 mod parse;
+mod portable;
+pub use portable::{install_key, output_text};
 mod settings;
 mod types;
 
 pub use edit::{
-    DriveChange, Saving, autoexec_lines, complete_text, load_autoexec, save, save_autoexec, update_text, with_autoexec,
-    with_entries,
+    DriveChange, Saving, SettingKey, autoexec_lines, changed_keys, complete_text, load_autoexec,
+    replace_file, save, save_autoexec, save_gamepad, set_keys, update_profile, update_text,
+    with_autoexec, with_entries, with_gamepad, with_keys_of,
 };
 pub use parse::{MAX_MEMSIZE, MIN_MEMSIZE, parse, parse_memsize};
 pub use settings::{Memory, default_cpu, default_memsize};
 pub use settings::{Settings, parse_mouse_sensitivity};
+
+/// A setting's section, key and value (None for one without a line).
+pub type SettingEntry = (&'static str, &'static str, Option<String>);
+
+/// Every setting a configuration file can write, as `settings` has it:
+/// the list saving goes through, which known_good.rs takes its settings
+/// from too.
+pub fn setting_entries(settings: &Settings, home: Option<&Path>) -> Vec<SettingEntry> {
+    settings::entries(settings, home)
+        .into_iter()
+        .map(|(section, key, value)| (section.name(), key, value))
+        .collect()
+}
 pub(crate) use types::parse_bool;
 pub use types::{
-    AspectRatio, DesktopDepth, DesktopSize, DosVersion, Filter, GlApi, MidiSynth, Mt32Model,
-    Renderer, SoundConfig, Win32Fonts, Win32Locale, Win32Trace, WindowsVersion,
+    AspectRatio, DesktopDepth, DesktopSize, DosVersion, Filter, GlApi, Indeo3Dither, MidiSynth,
+    Mt32Model, PauseInSettings, Renderer, SoundConfig, Win32Fonts, Win32Locale, Win32Mode,
+    Win32Trace, WindowsVersion,
 };
+
+/// Emulator settings for a generated built-in Windows game profile.
+pub(crate) fn windows_profile_settings(
+    machine: Option<&'static str>,
+) -> [(&'static str, &'static str); 5] {
+    [
+        ("machine", machine.unwrap_or("svga_voodoo3")),
+        ("cpu", "pentium_ii"),
+        ("memsize", "128"),
+        ("cycles", "auto"),
+        ("win32_version", "98se"),
+    ]
+}
 
 /// Written to the default location on first start.
 pub const TEMPLATE: &str = include_str!("../rust-dos.conf.example");
@@ -88,6 +118,14 @@ pub fn locate(
             return Ok(Located::Found(path, ConfigSource::CommandLine));
         }
         return Err(format!("Config file {} not found", path.display()));
+    }
+    if let Some(layout) = crate::hostdirs::portable() {
+        let path = layout.data.join(FILE_NAME);
+        return Ok(if path.is_file() {
+            Located::Found(path, ConfigSource::ExeDir)
+        } else {
+            Located::NotFound { default: Some(path) }
+        });
     }
     let local = cwd.join(FILE_NAME);
     if local.is_file() {
@@ -143,6 +181,10 @@ pub struct Config {
     /// The CRT look (`shader`), how far its tube bends (`crt_curvature`)
     /// and how much it glows (`crt_glow`).
     pub shader: Option<Shader>,
+    /// What scales the native picture 2x first (`upscaler`), and what a
+    /// later `shader=xbrz`, its old spelling, says it is (`upscaler()`).
+    pub upscaler: Option<Upscaler>,
+    pub shader_upscaler: Option<Upscaler>,
     pub crt_curvature: Option<u16>,
     pub crt_glow: Option<u16>,
     /// A monochrome monitor's phosphor (`monochrome`).
@@ -246,7 +288,7 @@ pub struct Config {
     /// The DPMI host (`dpmi`).
     pub dpmi: Option<bool>,
     /// The built-in Windows (`win32`).
-    pub win32: Option<bool>,
+    pub win32: Option<Win32Mode>,
     /// A host folder of Win32 DLLs programs may load as guest code
     /// (`win32_dlls`), and the built-in DLLs they replace
     /// (`win32_dlls_replace`).
@@ -256,12 +298,16 @@ pub struct Config {
     pub win32_version: Option<WindowsVersion>,
     /// The depth of its desktop (`win32_depth`).
     pub win32_depth: Option<DesktopDepth>,
-    /// The size of its desktop (`win32_desktop`).
-    pub win32_desktop: Option<DesktopSize>,
+    /// The size of its desktop (`win32_desktop`): `Some(None)` for
+    /// `auto`, the version's, which a game profile sets over a size the
+    /// configuration file has.
+    pub win32_desktop: Option<Option<DesktopSize>>,
     /// Its system locale (`win32_locale`).
     pub win32_locale: Option<Win32Locale>,
     /// Where it reads the outlines of its TrueType faces (`win32_fonts`).
     pub win32_fonts: Option<Win32Fonts>,
+    /// How its Indeo 3 codec dithers to 8 bits (`win32_indeo3_dither`).
+    pub win32_indeo3_dither: Option<Indeo3Dither>,
     /// Which of its functions' calls the log gets (`win32_trace`).
     pub win32_trace: Option<Win32Trace>,
     /// The compatibility shims every program gets (`win32_shims`).
@@ -298,7 +344,10 @@ pub struct Config {
     pub pad_keyboard_hold: Option<bool>,
     /// The machine pausing while the settings window is open
     /// (`pause_in_settings`).
-    pub pause_in_settings: Option<bool>,
+    pub pause_in_settings: Option<PauseInSettings>,
+    /// Whether the settings window opens at what a setup typed at the
+    /// prompt installed in the built-in Windows (`win32_setup_list`).
+    pub win32_setup_list: Option<bool>,
     /// The check for a newer rust-dos at startup (`version_check`).
     pub version_check: Option<crate::version_check::Setting>,
     /// The machine-wide run lock (`run_lock`).
@@ -318,6 +367,9 @@ pub struct Config {
     /// by name (`game_fixes_off`).
     pub game_fixes: Option<bool>,
     pub game_fixes_off: Option<Vec<String>>,
+    /// The notice of a known-good configuration as a game starts
+    /// (`known_good_notice`, metadata.rs).
+    pub known_good_notice: Option<bool>,
     /// `[sound]`: the Sound Blaster (None: `sbtype=none`), the FM chip,
     /// the Gravis Ultrasound, and the MPU-401's synthesizer.
     pub sound: SoundConfig,
@@ -355,6 +407,8 @@ pub struct Config {
     pub autoexec: Vec<String>,
     /// A game profile's name (`[game]`, see games.rs).
     pub game_name: Option<String>,
+    /// Portable machine settings shared with an external launcher.
+    pub game_launcher: Option<PathBuf>,
     /// The year a game profile's game came out (`[game]`'s `year`), told
     /// to the almanac with its reports.
     pub game_year: Option<i32>,
@@ -510,6 +564,17 @@ impl Config {
         let together = layered.warnings.iter().filter(|w| !by_line(w));
         warnings.extend(together.filter(|w| !below.warnings.contains(w)).cloned());
         warnings
+    }
+}
+
+impl Config {
+    /// The upscaler of the last line that sets it. `shader=xbrz`, from
+    /// when xBRZ was a look, sets it too, for as long as no later `shader`
+    /// line names another look. That is within one text: what a game's
+    /// profile is read over has the upscaler in a line of its own
+    /// (`settings::entries`), which a look in the profile leaves alone.
+    pub fn upscaler(&self) -> Option<Upscaler> {
+        self.shader_upscaler.or(self.upscaler)
     }
 }
 

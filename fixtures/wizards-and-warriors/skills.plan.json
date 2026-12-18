@@ -1,0 +1,338 @@
+{
+ "cycles": 150000,
+ "start_time": "2000-06-01 12:00:00",
+ "click_settle_ms": 50,
+ "drives": {
+  "C": {
+   "arg": "installed",
+   "how": "overlay"
+  },
+  "D": {
+   "arg": "disc2",
+   "how": "read-only",
+   "options": "cdrom"
+  }
+ },
+ "setups": {
+  "voodoo3": {
+   "window": "none",
+   "toadforce_gl": false,
+   "renderer": [
+    "video.adapter",
+    "svga_voodoo3"
+   ],
+   "audio_peak": true,
+   "answers": {
+    "/api/status": [
+     "video.name",
+     "activity.copies",
+     "audio.cd",
+     "program"
+    ],
+    "/api/win32/ddraw": [
+     "mode"
+    ]
+   }
+  }
+ },
+ "stops": [
+  {
+   "ms": 45000,
+   "input": [
+    {
+     "type": "key",
+     "key": "esc"
+    }
+   ]
+  },
+  {
+   "ms": 60000,
+   "input": [
+    {
+     "type": "mouse",
+     "action": "move",
+     "dx": -1500,
+     "dy": -1500
+    },
+    {
+     "type": "wait_frame",
+     "hash": "e8ff0f65237ece1ee274d805",
+     "label": "menu",
+     "timeout_ms": 30000
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "menu",
+    "ms": 500,
+    "limit_ms": 70000
+   },
+   "shot": "menu",
+   "input": [
+    {
+     "type": "mouse",
+     "dx": 318,
+     "dy": 302,
+     "action": "click"
+    },
+    {
+     "type": "wait_frame",
+     "hash": "5899eff933ce028e25840d9b",
+     "label": "town",
+     "timeout_ms": 30000
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "town",
+    "ms": 500,
+    "limit_ms": 85000
+   },
+   "shot": "town",
+   "input": [
+    {
+     "type": "mouse",
+     "dx": 112,
+     "dy": -147,
+     "action": "click"
+    },
+    {
+     "type": "wait_frame",
+     "hash": "e42f9aa183f378eb64890694",
+     "label": "inn",
+     "timeout_ms": 30000
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "inn",
+    "ms": 500,
+    "limit_ms": 100000
+   },
+   "shot": "inn",
+   "input": [
+    {
+     "type": "mouse",
+     "dx": -402,
+     "dy": 73,
+     "action": "click"
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "inn",
+    "ms": 7500,
+    "limit_ms": 127500
+   },
+   "shot": "clan",
+   "input": [
+    {
+     "type": "mouse",
+     "dx": 132,
+     "dy": -33,
+     "action": "click"
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "inn",
+    "ms": 12500,
+    "limit_ms": 132500
+   },
+   "shot": "gender",
+   "input": [
+    {
+     "type": "mouse",
+     "dx": 120,
+     "dy": 50,
+     "action": "click"
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "inn",
+    "ms": 17500,
+    "limit_ms": 137500
+   },
+   "shot": "likeness",
+   "input": [
+    {
+     "type": "mouse",
+     "dx": -120,
+     "dy": -53,
+     "action": "click"
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "inn",
+    "ms": 22500,
+    "limit_ms": 142500
+   },
+   "shot": "role",
+   "input": [
+    {
+     "type": "mouse",
+     "dx": 40,
+     "dy": 53,
+     "action": "click"
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "inn",
+    "ms": 27500,
+    "limit_ms": 147500
+   },
+   "shot": "attributes",
+   "input": [
+    {
+     "type": "mouse",
+     "dx": 0,
+     "dy": 47,
+     "action": "click"
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "inn",
+    "ms": 29000,
+    "limit_ms": 149000
+   },
+   "input": [
+    {
+     "type": "mouse",
+     "dx": 0,
+     "dy": 0,
+     "action": "click"
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "inn",
+    "ms": 30500,
+    "limit_ms": 150500
+   },
+   "input": [
+    {
+     "type": "mouse",
+     "dx": 0,
+     "dy": 0,
+     "action": "click"
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "inn",
+    "ms": 32000,
+    "limit_ms": 152000
+   },
+   "input": [
+    {
+     "type": "mouse",
+     "dx": 0,
+     "dy": 0,
+     "action": "click"
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "inn",
+    "ms": 33500,
+    "limit_ms": 153500
+   },
+   "input": [
+    {
+     "type": "mouse",
+     "dx": 0,
+     "dy": 0,
+     "action": "click"
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "inn",
+    "ms": 35500,
+    "limit_ms": 155500
+   },
+   "shot": "spent",
+   "input": [
+    {
+     "type": "mouse",
+     "dx": -118,
+     "dy": -27,
+     "action": "click"
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "inn",
+    "ms": 41500,
+    "limit_ms": 161500
+   },
+   "shot": "skills",
+   "input": [
+    {
+     "type": "mouse",
+     "dx": 58,
+     "dy": -76,
+     "action": "move"
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "inn",
+    "ms": 43500,
+    "limit_ms": 163500
+   },
+   "shot": "hover",
+   "input": [
+    {
+     "type": "mouse",
+     "dx": 0,
+     "dy": 0,
+     "action": "click"
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "inn",
+    "ms": 45500,
+    "limit_ms": 165500
+   },
+   "shot": "sword",
+   "input": [
+    {
+     "type": "mouse",
+     "dx": 0,
+     "dy": 119,
+     "action": "click"
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "inn",
+    "ms": 47500,
+    "limit_ms": 167500
+   },
+   "shot": "shield"
+  }
+ ]
+}

@@ -119,6 +119,7 @@ pub fn file(f: &Forwarder, version: WindowsVersion) -> Vec<u8> {
     names.sort_unstable();
     names.dedup();
     let mut b = pe::Builder::dll(f.base, f.name);
+    b.time_stamp(super::stubs::time_stamp(f.name));
     for (i, name) in names.into_iter().enumerate() {
         b.export_forward(Some(name), i as u16 + 1, &format!("{module}.{name}"));
     }
@@ -130,6 +131,19 @@ pub fn file(f: &Forwarder, version: WindowsVersion) -> Vec<u8> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A forwarder's header has a time stamp, which the loader copies into
+    /// the import descriptors bound to it: a descriptor with 0 there reads
+    /// as unbound (#3636).
+    #[test]
+    fn every_forwarder_has_a_time_stamp() {
+        for f in FORWARDERS {
+            let file = file(f, WindowsVersion::Win98Se);
+            let pe = u32::from_le_bytes(file[0x3C..0x40].try_into().unwrap()) as usize;
+            let stamp = u32::from_le_bytes(file[pe + 8..pe + 12].try_into().unwrap());
+            assert_ne!(stamp, 0, "{}", f.name);
+        }
+    }
 
     /// Every export of a forwarder is a forwarder to MSVCRT's function
     /// of the same name, and MSVCRT exports each.

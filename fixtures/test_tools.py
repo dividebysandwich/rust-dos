@@ -17,6 +17,7 @@ import os
 import pathlib
 import re
 import shutil
+import struct
 import subprocess
 import sys
 import tempfile
@@ -196,7 +197,15 @@ class Run(Tools):
         self.incomplete("the locks are still on", locks_stay=True)
 
     def test_locks_on_at_the_end_stop_the_run(self):
-        self.incomplete("is on at the end", locks_at_end=0x20)
+        for bit in (0x20, 0x40):
+            with self.case(bit=bit):
+                self.incomplete("is on at the end", locks_at_end=bit)
+
+    def test_caps_lock_stuck_after_two_presses_stops_the_run(self):
+        caps = {"type": "key", "key": "capslock"}
+        self.plan["stops"][0]["input"] = [caps]
+        self.plan["stops"][1]["input"].append(caps)
+        self.incomplete("is on at the end", sticky_locks=True)
 
     def test_clicks_settle_as_the_plan_says(self):
         click = {"type": "mouse", "action": "click", "x": 1, "y": 2, "button": "right"}
@@ -223,6 +232,14 @@ class Run(Tools):
         self.plan["stops"][0]["input"] = [click]
         self.complete()
 
+    def test_an_answer_can_read_memory_at_a_linear_address(self):
+        # A program's own counters, such as a game's frames, are read
+        # through its address space: "lin:" has a colon, which the
+        # runner refused as a request before.
+        request = "/api/memory?addr=lin:00401000&len=2&format=json"
+        self.plan["setups"]["gl"]["answers"][request] = ["hex"]
+        self.complete()
+
     def test_a_plan_can_press_each_lock_an_even_number_of_times(self):
         # Opened and closed again, as a game's inventory is.
         caps = {"type": "key", "key": "capslock"}
@@ -242,22 +259,8 @@ class Run(Tools):
         self.plan["stops"][1]["input"].append({"type": "key", "scancode": 58, "extended": True})
         self.complete()
 
-    def test_a_lock_left_on_by_the_plan_stops_the_run(self):
-        # The fake toggles the bit on each press, as the emulator does.
-        # A plan that the check let through with one press would end
-        # with Caps Lock on.
-        self.plan["stops"][0]["input"] = [{"type": "key", "key": "capslock"}]
-        with mock.patch.object(self.run, "check_plan"):
-            self.incomplete("is on at the end")
-
     def test_a_run_needs_the_startup_pause(self):
-        def started(server, plan, *rest):
-            with mock.patch.object(server, "wait", return_value={"reason": "request"}):
-                return play(server, plan, *rest)
-
-        play = self.run.play
-        with mock.patch.object(self.run, "play", started):
-            self.incomplete("there was no startup pause")
+        self.incomplete("there was no startup pause", reason={"0": "request"})
 
     def test_a_live_run_is_refused(self):
         for cycles in ("auto", "max", True, 0):
@@ -318,6 +321,20 @@ class Run(Tools):
     def test_a_warning_after_the_server_started_makes_the_run_incomplete(self):
         self.incomplete("the emulator warned", late_warning=True)
 
+    def test_a_warning_in_the_status_makes_the_run_incomplete(self):
+        # /api/status's warnings (src/debug/status.rs), which a warning
+        # that only reached the log has too.
+        warning = "[DISK] Warning: the host folder D:\\GAME can't be listed"
+        self.incomplete("the emulator warns: [DISK]", status_warnings=[warning])
+
+    def test_an_allowed_warning_lets_the_run_through(self):
+        warning = "[DISK] Warning: the host folder D:\\GAME can't be listed"
+        extra = ["--allow-warning", "it isn't there", "--allow-warning", "can't be listed"]
+        code, text = self.play(extra=extra, warning=True, status_warnings=[warning])
+        self.assertEqual(code, 0, text)
+        allowed = self.result()["allowed_warnings"]
+        self.assertEqual(allowed, ["it isn't there", "can't be listed"])
+
     def test_a_renderer_that_is_not_there_stops_the_run(self):
         self.plan["setups"]["gl"]["renderer"][0] = "video.nothing"
         self.incomplete("there is no video.nothing")
@@ -329,21 +346,12 @@ class Run(Tools):
             self.run.Server(child, "", float("inf")).left()
 
     def test_odd_replies_stop_the_run(self):
-        ask = self.run.Server.ask
-        for path, value, why in (
-            ("/api/status", {"icount": "5"}, "the status has no time"),
-            ("/api/memory?addr=phys:417&len=1&format=json", {"hex": "6"}, "can't be read"),
+        for fault, why in (
+            ({"bad_icount": True}, "the status has no time"),
+            ({"lock_hex": "6"}, "can't be read"),
         ):
-
-            def odd(server, method, asked, *rest, path=path, value=value, **keys):
-                reply = ask(server, method, asked, *rest, **keys)
-                if method == "GET" and asked == path:
-                    reply.update(value)
-                return reply
-
-            with self.subTest(path=path), mock.patch.object(self.run.Server, "ask", odd):
-                self.incomplete(why)
-                os.rename(self.root / "work" / "a", self.root / f"old-{len(value)}-{why[:3]}")
+            with self.case(fault=fault):
+                self.incomplete(why, **fault)
 
     def test_a_failed_request_says_what_ended_the_run(self):
         server = self.run.Server(None, "", 0)
@@ -434,7 +442,7 @@ class Run(Tools):
         self.assertEqual(
             self.command[1:],
             ["--config", str(run / "run.conf"), "--log", str(run / "emulator.log")]
-            + ["--debug-server", "127.0.0.1:0", "--deterministic", "--cycles", "1000"]
+            + ["--debug-server", "127.0.0.1:0", "--deterministic", "--mute", "--cycles", "1000"]
             + ["--start-time", "1999-06-01 12:00:00", "--hidden"]
             + ["--exit-with-parent", str(os.getpid())],
         )
@@ -737,6 +745,164 @@ class Run(Tools):
                 self.refused("subchannel files aren't supported")
                 (self.root / "cd" / name).unlink()
 
+    def test_cue_requires_companion_track_0_pregap_file_to_be_listed(self):
+        for run_name, name in (("a", "disc (Track 0).bin"), ("b", "DISC (TRACK 00).BIN")):
+            with self.subTest(name=name):
+                self.cue_drive(b'FILE "Disc.bin" BINARY\n')
+                lead = self.root / "cd" / name
+                lead.write_bytes(b"pregap")
+                self.refused("has to list disc's CUE sheet and its files", name=run_name)
+                self.files["args"]["disc"][name] = self.run.hash_file(lead)
+                self.complete(run_name)
+                listed = self.run.listing(self.arguments)
+                self.assertIn(f"disc:{name.lower()}", listed)
+                shutil.rmtree(self.root / "work" / run_name)
+                lead.unlink()
+
+    def blindwrite_drive(self, name="Disc.B6I", file="Disc.B6I"):
+        """Make D: a BlindWrite descriptor whose one data block is in the
+        file `name`, with the file `file` beside it, and list both."""
+        sheet = self.root / "disc.b6t"
+        header = bytearray(260)
+        header[:16] = b"BWT5 STREAM SIGN"
+        struct.pack_into("<H", header, 48, 8)
+        encoded = name.encode("utf-16-le") + b"\0\0"
+        block = bytes(48) + struct.pack("<I", len(encoded)) + encoded + bytes(4)
+        sheet.write_bytes(
+            header + struct.pack("<2I", 1, 0) + block + bytes(4) + b"BWT5 STREAM FOOT"
+        )
+        track = self.root / file
+        track.write_bytes(b"sectors")
+        self.plan["drives"]["D"] = {"arg": "disc", "how": "read-only", "options": "cdrom"}
+        self.arguments["disc"] = sheet
+        self.files["args"]["disc"] = {
+            ".": self.run.hash_file(sheet),
+            track.name: self.run.hash_file(track),
+        }
+
+    def test_blindwrite_mount_checks_its_descriptor_and_backing_file(self):
+        self.blindwrite_drive("disc.b6i")
+        self.complete()
+
+    def test_blindwrite_requires_its_backing_file_and_optional_bwa_to_be_listed(self):
+        self.blindwrite_drive()
+        names = self.files["args"]["disc"]
+        expected = names.pop("Disc.B6I")
+        self.refused("has to list disc's BlindWrite descriptor and its files")
+        names["Disc.B6I"] = expected
+        bwa = self.root / "DISC.BWA"
+        bwa.write_bytes(b"DPM")
+        self.refused("has to list disc's BlindWrite descriptor and its files")
+        names["DISC.BWA"] = self.run.hash_file(bwa)
+        self.complete()
+
+    def test_blindwrite_takes_a_data_file_named_as_a_player_names_an_image(self):
+        # BlindWrite names the data file after the image.
+        name = "Game (Disc 1) [v1.1] & more.B6I"
+        self.blindwrite_drive(name, file=name)
+        self.complete()
+
+    def test_blindwrite_rejects_names_outside_the_descriptors_folder(self):
+        self.blindwrite_drive(r"..\Disc.B6I")
+        self.refused("isn't a plain ASCII name")
+
+    def test_blindwrite_rejects_names_that_hosts_read_differently(self):
+        for name in ("Disc.B6I.", "Disc.B6I ", " Disc.B6I", "D:Disc.B6I", "Di\tsc.B6I"):
+            with self.case(name=name):
+                self.blindwrite_drive(name)
+                self.refused("isn't a plain ASCII name")
+
+    def test_blindwrite_refuses_a_truncated_descriptor(self):
+        self.blindwrite_drive()
+        sheet = self.arguments["disc"]
+        data = sheet.read_bytes()
+        sheet.write_bytes(data[:310] + data[-20:])
+        self.refused("invalid or oversized BlindWrite descriptor")
+
+    def test_blindwrite_refuses_a_data_file_that_changes_during_the_run(self):
+        self.blindwrite_drive()
+        track = self.root / "Disc.B6I"
+        self.incomplete("an input changed during the run: disc:Disc.B6I is ", run_file=str(track))
+
+    def alcohol_drive(self, name="Disc.bin", file="Disc.bin", wide=True):
+        """Make D: an Alcohol 120% descriptor of one track in the file
+        `name` (in its *.mdf if None), with the file `file` beside it, and
+        list both."""
+        sheet = self.root / "disc.mds"
+        header = bytearray(88)
+        header[:16] = b"MEDIA DESCRIPTOR"
+        header[16] = 1
+        struct.pack_into("<H", header, 20, 1)
+        struct.pack_into("<2I", header, 80, 88, 0)
+        session = bytearray(24)
+        session[10] = 2  # The track's block and one of point A0h.
+        struct.pack_into("<I", session, 20, 112)
+        extra_at, footer_at, name_at = 272, 280, 296
+        tracks = bytearray(160)
+        tracks[0], tracks[4] = 0xAA, 1
+        struct.pack_into("<IH", tracks, 12, extra_at, 2352)
+        if name is not None:
+            struct.pack_into("<2I", tracks, 48, 1, footer_at)
+        tracks[80 + 4] = 0xA0
+        encoded = name.encode("utf-16-le" if wide else "ascii") if name else b""
+        footer = struct.pack("<2I", name_at, int(wide)) + bytes(8)
+        rest = struct.pack("<2I", 0, 1) + footer + encoded + bytes(2)
+        sheet.write_bytes(header + session + tracks + rest)
+        track = self.root / file
+        track.write_bytes(bytes(2352))
+        self.plan["drives"]["D"] = {"arg": "disc", "how": "read-only", "options": "cdrom"}
+        self.arguments["disc"] = sheet
+        self.files["args"]["disc"] = {
+            ".": self.run.hash_file(sheet),
+            track.name: self.run.hash_file(track),
+        }
+
+    def test_alcohol_mount_checks_its_descriptor_and_data_file(self):
+        for wide in (True, False):
+            with self.case(wide=wide):
+                self.alcohol_drive("disc.bin", file="disc.bin", wide=wide)
+                self.complete()
+
+    def test_alcohol_takes_a_track_without_a_footer_to_be_in_its_mdf(self):
+        self.alcohol_drive(None, file="disc.mdf")
+        self.complete()
+
+    def test_alcohol_requires_its_data_file_to_be_listed(self):
+        self.alcohol_drive()
+        del self.files["args"]["disc"]["Disc.bin"]
+        self.refused("has to list disc's Alcohol 120% descriptor and its files")
+
+    def test_alcohol_requires_its_subchannel_file_to_be_listed(self):
+        for sub in ("DISC.SUB", "Disc.subcode"):
+            with self.case(sub=sub):
+                self.alcohol_drive()
+                path = self.root / sub
+                path.write_bytes(bytes(96))
+                self.refused("has to list disc's Alcohol 120% descriptor and its files")
+                self.files["args"]["disc"][sub] = self.run.hash_file(path)
+                self.complete()
+
+    def test_alcohol_rejects_names_that_hosts_read_differently(self):
+        for name in (r"..\Disc.bin", "Disc.bin.", " Disc.bin", "D:Disc.bin"):
+            with self.case(name=name):
+                self.alcohol_drive(name)
+                self.refused("isn't a plain ASCII name")
+
+    def test_alcohol_refuses_a_missing_data_file(self):
+        self.alcohol_drive("Other.bin")
+        self.refused("disc.mds: Other.bin is missing")
+
+    def test_alcohol_refuses_a_truncated_descriptor(self):
+        self.alcohol_drive()
+        sheet = self.arguments["disc"]
+        sheet.write_bytes(sheet.read_bytes()[:150])
+        self.refused("invalid or oversized Alcohol 120% descriptor")
+
+    def test_alcohol_refuses_a_data_file_that_changes_during_the_run(self):
+        self.alcohol_drive()
+        track = self.root / "Disc.bin"
+        self.incomplete("an input changed during the run: disc:Disc.bin is ", run_file=str(track))
+
     def iso_drive(self, data):
         """Make D: an .iso with these bytes, and list it."""
         self.plan["drives"]["D"] = {"arg": "disc", "how": "read-only", "options": "cdrom"}
@@ -785,7 +951,7 @@ class Run(Tools):
             self.arguments["disc2"] = self.root / "game"
             game = self.run.hash_file(self.root / "game" / "GAME.EXE")
             self.files["args"]["disc2"] = {"GAME.EXE": game}
-            self.refused("drive D: game isn't an .iso or a .cue")
+            self.refused("drive D: game isn't an .iso, .cue, .b5t, .b6t or .mds")
 
     def test_a_swap_goes_to_the_emulator_with_the_input(self):
         self.disc_list("disc1", "disc2")
@@ -1109,13 +1275,7 @@ class Run(Tools):
         self.assertIn("incomplete: full", text)
 
     def test_an_odd_reply_to_quit_still_ends_the_emulator(self):
-        ask = self.run.Server.ask
-
-        def odd(server, method, path, *rest, **keys):
-            return [] if path.endswith("/quit") else ask(server, method, path, *rest, **keys)
-
-        with mock.patch.object(self.run.Server, "ask", odd):
-            self.incomplete("didn't quit when asked")
+        self.incomplete("didn't quit when asked", bad_quit=True)
 
     def test_a_files_json_with_mistakes_is_refused(self):
         game = self.files["args"]["game"]
@@ -1234,6 +1394,12 @@ class Run(Tools):
                 lambda plan: plan["setups"]["gl"]["answers"].update({"http://x": ["a"]}),
                 "isn't a request",
             ),
+            (
+                lambda plan: plan["setups"]["gl"]["answers"].update(
+                    {"/api/status?reset_peak=true": ["audio.peak"]}
+                ),
+                "an answer can't reset the audio peak",
+            ),
             (stops(), "no stops"),
             (stops({"ms": 0}), "stop 0 isn't"),
             (stops({"ms": 5}, {"ms": 5}), "stop 5 isn't a number after 5"),
@@ -1304,17 +1470,38 @@ class Run(Tools):
 
 
 class AudioPeak(Tools):
-    def test_each_stop_saves_the_peak_of_its_first_status(self):
-        # The answers ask for the status again, in the same pause. The
-        # fake's peak of 5 from before the startup pause doesn't count.
+    def test_each_stop_saves_the_peak_since_the_stop_before(self):
+        # The answers ask for the status too, in the same pause, and see
+        # the same value. The fake's peak of 5 from before the startup
+        # pause doesn't count.
         setup = self.plan["setups"]["gl"]
         setup["audio_peak"] = True
         setup["answers"] = {"/api/status": ["audio.peak"]}
         result = self.complete(peaks=[3, 0, 32768])
+        self.assertEqual(result["audio_peak_reset"], "on_request")
         self.assertEqual([stop["audio_peak"] for stop in result["stops"]], [3, 0, 32768])
         run = self.compare.Run(self.root / "work" / "a")
-        named = [run.named(stop) for stop in run.result["stops"]]
-        self.assertEqual(named, [{("/api/status", "audio.peak"): 0}] * 3)
+        named = [run.named(stop)[("/api/status", "audio.peak")] for stop in run.result["stops"]]
+        self.assertEqual(named, [3, 0, 32768])
+
+    def test_a_build_that_resets_at_every_read_gives_the_same_peaks(self):
+        # Its window ends at the stop's first status, so the answers read
+        # 0, and the run says how its build resets.
+        setup = self.plan["setups"]["gl"]
+        setup["audio_peak"] = True
+        setup["answers"] = {"/api/status": ["audio.peak"]}
+        result = self.complete(peaks=[3, 0, 32768], every_read=True)
+        self.assertEqual(result["audio_peak_reset"], "every_read")
+        self.assertEqual([stop["audio_peak"] for stop in result["stops"]], [3, 0, 32768])
+        run = self.compare.Run(self.root / "work" / "a")
+        named = [run.named(stop)[("/api/status", "audio.peak")] for stop in run.result["stops"]]
+        self.assertEqual(named, [0, 0, 0])
+
+    def test_a_build_that_resets_at_every_read_is_named(self):
+        code, text = self.compare_peaks([1, 2, 3], [1, 2, 3], every_read=True)
+        self.assertEqual(code, 0, text)
+        self.assertIn("a: its build sets the audio peak back to 0 at every /api/status", text)
+        self.assertNotIn("b: its build", text)
 
     def test_a_breakpoints_stop_saves_its_peak(self):
         spot = {"lin": "00401000", "code": "558B", "limit_ms": 2500, "host_s": 5}
@@ -1338,8 +1525,11 @@ class AudioPeak(Tools):
             self.assertEqual(saved, [1, 2, 3] if value else [None] * 3)
             self.assertEqual(["audio_peak" in stop for stop in stops], [value is True] * 3)
             requests.append(log.read_text("utf-8").splitlines())
-        # Three at the startup pause, then each stop's and its answers'.
+        # Three at the startup pause, then each stop's and its answers',
+        # and a reset at the end of each pause.
         self.assertEqual(requests[0].count("GET /api/status HTTP/1.1"), 3 + 2 * 3)
+        reset = "GET /api/status?reset_peak=true HTTP/1.1"
+        self.assertEqual(requests[0].count(reset), 1 + 3)
         self.assertIn("POST /api/breakpoints HTTP/1.1", requests[0])
         self.assertEqual(requests[0], requests[1])
         self.assertEqual(requests[0], requests[2])
@@ -1357,9 +1547,9 @@ class AudioPeak(Tools):
         self.plan["setups"]["gl"]["audio_peak"] = True
         self.incomplete("there is no audio.peak", no_peak=True)
 
-    def compare_peaks(self, a, b):
+    def compare_peaks(self, a, b, every_read=False):
         self.plan["setups"]["gl"]["audio_peak"] = True
-        self.complete("a", peaks=a)
+        self.complete("a", peaks=a, every_read=every_read)
         self.complete("b", exe="branch", peaks=b)
         return self.compared()
 
@@ -1367,6 +1557,7 @@ class AudioPeak(Tools):
         code, text = self.compare_peaks([1, 2, 3], [1, 2, 3])
         self.assertEqual(code, 0, text)
         self.assertIn("Audio peaks: 0 of 3 stops differ.", text)
+        self.assertNotIn("its build sets", text)
 
     def test_only_a_peak_differs(self):
         code, text = self.compare_peaks([0, 2, 3], [1, 2, 3])
@@ -1618,30 +1809,17 @@ class Breakpoint(Tools):
         self.incomplete("stopped at 00501000", base="00500000")
 
     def test_a_breakpoint_that_is_not_reached_is_removed(self):
-        removed = mock.Mock()
-        ask = self.run.Server.ask
-
-        def asked(server, method, *rest, **keys):
-            if method == "DELETE":
-                removed(*rest)
-            return ask(server, method, *rest, **keys)
-
-        with mock.patch.object(self.run.Server, "ask", asked):
-            self.incomplete("stopped for 'time'", not_hit=True)
-        removed.assert_called_once_with("/api/breakpoints?addr=lin:00401000")
+        log = self.root / "requests.txt"
+        self.incomplete("stopped for 'time'", not_hit=True, requests=str(log))
+        requests = log.read_text("utf-8").splitlines()
+        deleted = [line.split()[1] for line in requests if line.startswith("DELETE ")]
+        self.assertEqual(deleted, ["/api/breakpoints?addr=lin:00401000"])
 
     def test_a_breakpoint_that_stays_stops_the_run(self):
         self.incomplete("is still there", stays=True)
 
     def test_another_breakpoint_stops_the_run(self):
-        ask = self.run.Server.ask
-
-        def asked(server, method, path, *rest, **keys):
-            reply = ask(server, method, path, *rest, **keys)
-            return {"breakpoints": ["00500"]} if path == "/api/breakpoints" else reply
-
-        with mock.patch.object(self.run.Server, "ask", asked):
-            self.incomplete("there is another breakpoint")
+        self.incomplete("there is another breakpoint", other_breakpoint=True)
 
     def test_a_breakpoint_has_a_host_time_limit(self):
         self.plan["stops"] = [{**self.plan["stops"][1]}, {"ms": 3000}]
@@ -2317,15 +2495,23 @@ class Compare(Tools):
                 self.assertEqual(self.call(self.compare, args)[0], 20)
 
     def test_the_table(self):
-        self.complete()
+        import xxhash
+
+        self.complete(blue_at={"3": 4}, flips_at={"2": 8, "3": 9})
         code, text = self.call(self.compare, ["--table", str(self.root / "work" / "a")])
         self.assertEqual(code, 0, text)
-        rows = text.splitlines()
-        picture = self.compare.hash_bytes(b"1x1\n" + bytes([1, 2, 3, 255]))
-        named = self.compare.hash_bytes(b'[["/api/status", "activity.flips", 7]]')
-        self.assertEqual(rows[2], f"| 1000 | 1000000000 | 100000000 | `{picture}` | `{named}` |")
-        self.assertEqual(rows[3], f"| 2000 | 2000000000 | 200000000 | none | `{named}` |")
-        self.assertEqual(len(rows), 5)
+        first = xxhash.xxh3_128_hexdigest(b"1x1\n\x01\x02\x03\xff")
+        last = xxhash.xxh3_128_hexdigest(b"1x1\n\x01\x02\x04\xff")
+        a = xxhash.xxh3_128_hexdigest(b'[["/api/status", "activity.flips", 7]]')
+        b = xxhash.xxh3_128_hexdigest(b'[["/api/status", "activity.flips", 8]]')
+        c = xxhash.xxh3_128_hexdigest(b'[["/api/status", "activity.flips", 9]]')
+        self.assertEqual(text.splitlines(), [
+            "| Stop (ms) | Emulated time (ns) | Instructions | Picture | Named answers |",
+            "|---|---|---|---|---|",
+            f"| 1000 | 1000000000 | 100000000 | `{first}` | `{a}` |",
+            f"| 2000 | 2000000000 | 200000000 | none | `{b}` |",
+            f"| 3000 | 3000000000 | 300000000 | `{last}` | `{c}` |",
+        ])
 
     def test_a_run_without_a_named_answer_has_no_table(self):
         self.plan["setups"]["gl"]["answers"] = {"/api/status": ["activity.nothing"]}

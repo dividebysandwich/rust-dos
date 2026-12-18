@@ -10,7 +10,7 @@
 
 use super::{
     ERROR_ACCESS_DENIED, ERROR_ALREADY_EXISTS, ERROR_INVALID_HANDLE, ERROR_INVALID_PARAMETER,
-    ERROR_PATH_NOT_FOUND, FALSE, INVALID_HANDLE_VALUE, TRUE, set_error, string_at,
+    ERROR_PATH_NOT_FOUND, FALSE, INVALID_HANDLE_VALUE, ReadAt, TRUE, set_error, string_at,
 };
 use crate::cpu::Cpu;
 use crate::disk::NameFilter;
@@ -18,10 +18,13 @@ use crate::win32::object::{self, FindEntry, Kind};
 use std::collections::HashMap;
 
 pub(super) const ERROR_FILE_NOT_FOUND: u32 = 2;
+const ERROR_CURRENT_DIRECTORY: u32 = 16;
 const ERROR_NOT_SAME_DEVICE: u32 = 17;
 const ERROR_NO_MORE_FILES: u32 = 18;
+const ERROR_BAD_NETPATH: u32 = 53;
 pub(super) const ERROR_FILE_EXISTS: u32 = 80;
 pub(super) const ERROR_INVALID_NAME: u32 = 123;
+const ERROR_BAD_PATHNAME: u32 = 161;
 pub(super) const ERROR_FILENAME_EXCED_RANGE: u32 = 206;
 
 const FILE_ATTRIBUTE_DIRECTORY: u32 = 0x10;
@@ -45,8 +48,16 @@ const MAX_PATH: usize = 260;
 
 /// A Win32 path as DOS takes it: '/' as '\', and the dots and spaces that
 /// end a name gone, as Windows drops them ("Remove Me." is "Remove Me").
+/// Leading drive prefixes ("C:..") stay intact so drive-relative "." and
+/// ".." keep their dots.
 pub(crate) fn dos_path(path: &str) -> String {
-    path.replace('/', "\\")
+    let s = path.replace('/', "\\");
+    let bytes = s.as_bytes();
+    let (prefix, rest) = match bytes {
+        [d, b':', ..] if d.is_ascii_alphabetic() => (&s[..2], &s[2..]),
+        _ => ("", s.as_str()),
+    };
+    let joined = rest
         .split('\\')
         .map(|part| match part.trim_end_matches(['.', ' ']) {
             _ if part == "." || part == ".." => part,
@@ -54,7 +65,8 @@ pub(crate) fn dos_path(path: &str) -> String {
             trimmed => trimmed,
         })
         .collect::<Vec<_>>()
-        .join("\\")
+        .join("\\");
+    format!("{prefix}{joined}")
 }
 
 /// Whether a path has wildcards, which no file's name has.
@@ -289,7 +301,9 @@ pub(super) fn get_full_path_name(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 }
 
 /// The 8.3 name of the entry `name` of the directory `dir` (a full
-/// path): its own on drives that have no long names.
+/// path): its own on drives that have no long names. The alias DOSBox's
+/// rule gave an entry gives the alias it has
+/// (`DiskController::old_alias_entry`).
 fn short_name(cpu: &Cpu, dir: &str, name: &str) -> String {
     let names = cpu.bus.disk.long_names(dir).unwrap_or_default();
     let upper = name.to_ascii_uppercase();
@@ -297,7 +311,9 @@ fn short_name(cpu: &Cpu, dir: &str, name: &str) -> String {
         .iter()
         .find(|(long, _)| long.eq_ignore_ascii_case(name))
         .or_else(|| names.iter().find(|(_, short)| *short == upper))
-        .map_or(upper, |(_, short)| short.clone())
+        .cloned()
+        .or_else(|| cpu.bus.disk.old_alias_entry(dir, name))
+        .map_or(upper, |(_, short)| short)
 }
 
 /// The path `path` with each name its 8.3 one, as GetShortPathNameA makes
@@ -386,6 +402,13 @@ fn environment(cpu: &mut Cpu, name: &str) -> Option<String> {
 /// game's C: drive starts without it, and Wise's installer stops with
 /// "Internal Error" when GetTempFileNameA can't make its file there.
 pub(super) fn get_temp_path(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let dir = temp_dir(cpu);
+    put_string(cpu, args[1], args[0], &dir)
+}
+
+/// The folder GetTempPathA gives, with a backslash at its end, made if
+/// it isn't there.
+pub(super) fn temp_dir(cpu: &mut Cpu) -> String {
     let dir = environment(cpu, "TMP")
         .or_else(|| environment(cpu, "TEMP"))
         .unwrap_or_else(|| ".".to_string());
@@ -396,7 +419,7 @@ pub(super) fn get_temp_path(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if !dir.ends_with('\\') {
         dir.push('\\');
     }
-    put_string(cpu, args[1], args[0], &dir)
+    dir
 }
 
 /// GetTempFileNameA(directory, prefix, unique, buffer): the name
@@ -454,16 +477,12 @@ pub(super) fn get_temp_file_name(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 /// the program is Explorer, in the Windows directory, which starts the
 /// RunOnce commands on Windows.
 fn search_directories(cpu: &mut Cpu) -> Vec<String> {
-    let program = crate::win32::running(cpu)
-        .map_or_else(|| format!("{}\\EXPLORER.EXE", WINDOWS), |p| p.path.clone());
     let mut dirs = vec![
-        program
-            .rsplit_once('\\')
-            .map_or(String::new(), |(d, _)| d.to_string()),
+        program_directory(cpu),
+        current_directory(cpu, cpu.bus.disk.get_current_drive()),
+        SYSTEM.to_string(),
+        WINDOWS.to_string(),
     ];
-    dirs.push(current_directory(cpu, cpu.bus.disk.get_current_drive()));
-    dirs.push(SYSTEM.to_string());
-    dirs.push(WINDOWS.to_string());
     if let Some(path) = environment(cpu, "PATH") {
         dirs.extend(
             path.split(';')
@@ -472,6 +491,16 @@ fn search_directories(cpu: &mut Cpu) -> Vec<String> {
         );
     }
     dirs
+}
+
+fn program_directory(cpu: &Cpu) -> String {
+    let Some(program) = crate::win32::running(cpu) else {
+        return WINDOWS.to_string();
+    };
+    program
+        .path
+        .rsplit_once('\\')
+        .map_or_else(String::new, |(dir, _)| dir.to_string())
 }
 
 /// Whether the name `name` says where the file is, so that SearchPathA
@@ -503,6 +532,50 @@ pub(super) fn search(cpu: &mut Cpu, dirs: Option<&str>, name: &str) -> Option<St
         .filter(|d| !d.is_empty())
         .map(|d| full_path(cpu, &format!("{}\\{}", d.trim_end_matches('\\'), name)))
         .find(|full| cpu.bus.disk.is_file(&dos_path(full)))
+}
+
+/// Find the copy usable by VerFindFile. Its explicit directories skip
+/// locked copies. Its remaining lookup chooses the first existing
+/// copy, then checks whether it can be read.
+pub(super) fn find_version_file(
+    cpu: &mut Cpu,
+    name: &str,
+    app: &str,
+    shared: bool,
+) -> Option<String> {
+    let readable = |cpu: &mut Cpu, full: &str| {
+        let path = dos_path(full);
+        cpu.bus.disk.is_file(&path)
+            && !super::file::sharing_violation(cpu, &path, super::GENERIC_READ, super::FILE_SHARE_READ)
+    };
+    if names_directory(name) {
+        let full = full_path(cpu, name);
+        return readable(cpu, &full).then_some(full);
+    }
+
+    let dirs = if shared {
+        [WINDOWS, SYSTEM, app]
+    } else {
+        [app, WINDOWS, SYSTEM]
+    };
+    for dir in dirs.into_iter().filter(|dir| !dir.is_empty()) {
+        let dir = full_path(cpu, dir);
+        let full = full_path(cpu, &format!("{}\\{name}", dir.trim_end_matches('\\')));
+        if readable(cpu, &full) {
+            return Some(full);
+        }
+    }
+
+    let cwd = current_directory(cpu, cpu.bus.disk.get_current_drive());
+    let program = program_directory(cpu);
+    let path = environment(cpu, "PATH").unwrap_or_default();
+    let full = [cwd.as_str(), program.as_str()]
+        .into_iter()
+        .chain(path.split(';'))
+        .filter(|dir| !dir.is_empty())
+        .map(|dir| full_path(cpu, &format!("{}\\{name}", dir.trim_end_matches('\\'))))
+        .find(|full| cpu.bus.disk.is_file(&dos_path(full)))?;
+    readable(cpu, &full).then_some(full)
 }
 
 /// Add `extension` to the path `name` if its file name has none, as
@@ -595,6 +668,10 @@ pub(super) fn make_directory(cpu: &mut Cpu, path: &str) -> Result<(), u32> {
     if is_root(full) {
         return Err(ERROR_ACCESS_DENIED);
     }
+    // A folder another program made since a read that lacked it is there
+    // (`look_again`), and the call fails with ERROR_ALREADY_EXISTS.
+    // `create_directory` looks again too, but answers access denied.
+    disk.look_again();
     if disk.exists(full) {
         return Err(ERROR_ALREADY_EXISTS);
     }
@@ -604,26 +681,63 @@ pub(super) fn make_directory(cpu: &mut Cpu, path: &str) -> Result<(), u32> {
 
 /// RemoveDirectoryA(path): an empty directory, not the current one.
 pub(super) fn remove_directory(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let Some(path) = path_arg(cpu, args[0])? else {
+    if args[0] == 0 {
+        set_error(cpu, ERROR_PATH_NOT_FOUND);
         return Some(FALSE);
-    };
+    }
+    let name = string_at(cpu, args[0])?;
+    let path = dos_path(&name);
     let done = unmake_directory(cpu, &path);
     Some(result(cpu, done))
 }
 
 /// Remove the empty directory `path` (as `dos_path` gives it).
+///
+/// Windows 98 SE compares the normalized path string case-insensitively
+/// against the process's single current directory before touching the
+/// disk, failing with ERROR_CURRENT_DIRECTORY (16) even on a read-only
+/// drive (`tests/win32/data/win98-remove-directory.txt`).
 pub(super) fn unmake_directory(cpu: &mut Cpu, path: &str) -> Result<(), u32> {
+    if path.is_empty() {
+        return Err(ERROR_BAD_PATHNAME);
+    }
     if has_wildcards(path) {
         return Err(ERROR_INVALID_NAME);
     }
     let full = full_path(cpu, path);
-    let full = trim_slash(&full);
-    match cpu.bus.disk.remove_directory(full) {
-        Ok(()) => Ok(()),
-        // The current directory: in use.
-        Err(0x10) => Err(ERROR_ACCESS_DENIED),
-        Err(code) => Err(code as u32),
+    if full.starts_with("\\\\") {
+        return Err(ERROR_BAD_NETPATH);
     }
+    // Trailing-space dot segments (". ", ".. ") would otherwise fold to
+    // "." / ".." in `DiskController::dos_component`; Windows 98 SE returns
+    // ERROR_ACCESS_DENIED (5) for ". " instead of ERROR_CURRENT_DIRECTORY
+    // (`tests/win32/data/win98-remove-directory.txt`).
+    if full
+        .get(3..)
+        .unwrap_or("")
+        .split('\\')
+        .any(|p| p != "." && p != ".." && matches!(p.trim_end_matches(' '), "." | ".."))
+    {
+        return Err(ERROR_ACCESS_DENIED);
+    }
+    let full = trim_slash(&full);
+    let cwd = current_directory(cpu, cpu.bus.disk.get_current_drive());
+    if full.to_uppercase() == trim_slash(&cwd).to_uppercase() {
+        return Err(ERROR_CURRENT_DIRECTORY);
+    }
+    let cleared = cpu
+        .bus
+        .disk
+        .remove_directory_for_win32(full)
+        .map_err(u32::from)?;
+    if let Some(drive) = cleared {
+        cpu.bus
+            .win32
+            .long_dirs
+            .retain(|(s, _)| drive_of(s) != drive);
+        crate::win32::dos(cpu, |cpu| crate::dos_data::write_cds(&mut cpu.bus, drive));
+    }
+    Ok(())
 }
 
 /// DeleteFileA(path): a file; a directory is access denied.
@@ -648,7 +762,11 @@ pub(super) fn delete(cpu: &mut Cpu, path: &str) -> Result<(), u32> {
     if disk.get_file_attribute(path).is_ok_and(|a| a & 0x01 != 0) {
         return Err(ERROR_ACCESS_DENIED);
     }
-    disk.delete_file(path).map_err(u32::from)
+    // So does a program's or DLL's file while a process has it loaded.
+    if super::loaded_module(cpu, path) {
+        return Err(ERROR_ACCESS_DENIED);
+    }
+    cpu.bus.disk.delete_file(path).map_err(u32::from)
 }
 
 /// A file's bytes, its DOS time and date and its attributes.
@@ -656,27 +774,79 @@ type Whole = (Vec<u8>, (u16, u16), u16);
 
 /// The file `path`, read through DOS.
 pub(super) fn read_whole(cpu: &mut Cpu, path: &str) -> Result<Whole, u32> {
+    let sft = open_to_read(cpu, path)?;
+    let mut data = Vec::new();
+    let result = loop {
+        match cpu.bus.disk.read_file(sft, 0x8000) {
+            Ok(bytes) if bytes.is_empty() => break Ok(()),
+            Ok(bytes) => {
+                // The drive's time and noise, as a handle's read takes
+                // them.
+                let n = bytes.len() as u32;
+                data.extend(bytes);
+                crate::interrupts::int21::bus_file_io(&mut cpu.bus, sft, n, Some(false));
+            }
+            Err(code) => break Err(code as u32),
+        }
+    };
+    let disk = &mut cpu.bus.disk;
+    let stamp = disk.file_time(sft).unwrap_or((0, 0x21));
+    disk.close_file(sft);
+    let attr = disk.get_file_attribute(path).unwrap_or(0x20);
+    result.map(|()| (data, stamp, attr))
+}
+
+/// The file `path` opened through DOS to read, others still free to
+/// write it: its file table entry.
+fn open_to_read(cpu: &mut Cpu, path: &str) -> Result<u16, u32> {
     let psp = cpu.bus.win32.psp;
     let disk = &mut cpu.bus.disk;
     if disk.is_directory(path) {
         return Err(ERROR_ACCESS_DENIED);
     }
     // As a Win32 open, which a full DOS file table doesn't stop.
-    let sft = disk
-        .win32_open_call(|disk| disk.open_file(path, 0x20, psp))
-        .map_err(|e| e as u32)?;
-    let mut data = Vec::new();
-    let result = loop {
-        match disk.read_file(sft, 0x8000) {
-            Ok(bytes) if bytes.is_empty() => break Ok(()),
-            Ok(bytes) => data.extend(bytes),
-            Err(code) => break Err(code as u32),
+    disk.win32_open_call(|disk| disk.open_file(path, 0x20, psp))
+        .map_err(|e| e as u32)
+}
+
+/// Run `parts` on the file at the DOS path `path`, opened as read_whole
+/// opens it, with a function that reads parts of it (`ReadAt`). The
+/// file is closed after. A seek or read that fails gives its error, as
+/// read_whole does, whatever `parts` made of the None it got.
+pub(super) fn read_parts<R>(
+    cpu: &mut Cpu,
+    path: &str,
+    parts: impl FnOnce(&mut ReadAt) -> R,
+) -> Result<R, u32> {
+    let sft = open_to_read(cpu, path)?;
+    let disk = &mut cpu.bus.disk;
+    let mut failed = None;
+    let mut read = |offset: usize, len: usize| -> Option<Vec<u8>> {
+        // An offset past what a seek takes is past the end of the file.
+        let to = i64::try_from(offset).ok()?;
+        if let Err(code) = disk.seek_file(sft, to, 0) {
+            failed.get_or_insert(code);
+            return None;
         }
+        let mut data = Vec::with_capacity(len.min(1 << 20));
+        while data.len() < len {
+            match disk.read_file(sft, (len - data.len()).min(0x8000)) {
+                Ok(bytes) if !bytes.is_empty() => data.extend(bytes),
+                Ok(_) => return None,
+                Err(code) => {
+                    failed.get_or_insert(code);
+                    return None;
+                }
+            }
+        }
+        Some(data)
     };
-    let stamp = disk.file_time(sft).unwrap_or((0, 0x21));
+    let result = parts(&mut read);
     disk.close_file(sft);
-    let attr = disk.get_file_attribute(path).unwrap_or(0x20);
-    result.map(|()| (data, stamp, attr))
+    match failed {
+        Some(code) => Err(code as u32),
+        None => Ok(result),
+    }
 }
 
 /// Copy the file `from` to `to` through DOS: its bytes, time and
@@ -728,6 +898,7 @@ pub(super) fn copy_path(
         let full = full_path(cpu, from);
         return Err(not_found(cpu, &full));
     }
+    cpu.bus.disk.look_again();
     // A file copied to itself: there already.
     let same = full_path(cpu, from).eq_ignore_ascii_case(&full_path(cpu, to));
     if same || (fail_if_there && cpu.bus.disk.exists(to)) {
@@ -787,9 +958,14 @@ pub(super) fn move_path(cpu: &mut Cpu, from: &str, to: &str) -> Result<(), u32> 
     if from_full == to_full {
         return Ok(());
     }
-    if open_sharing(cpu, from).is_some() {
+    // Nor one whose program or DLL a process has loaded.
+    if open_sharing(cpu, from).is_some() || super::loaded_module(cpu, from) {
         return Err(ERROR_ACCESS_DENIED);
     }
+    // A file another program made under the new name since a read that
+    // lacked it is there (`look_again`), so `name_taken` finds it and the
+    // move fails with ERROR_ALREADY_EXISTS, from another drive too.
+    cpu.bus.disk.look_again();
     let disk = &mut cpu.bus.disk;
     // So does another of the file's own names: Windows 98 renames "Third
     // file.txt" to its alias "THIRDF~1.TXT" (`rename_file`).
@@ -905,6 +1081,10 @@ pub(crate) fn find_entries(cpu: &Cpu, dir: &str, pattern: &str) -> Result<Vec<Fi
     let listed = disk
         .list_directory_where(&spec, 0x16, &wanted)
         .map_err(|e| e as u32)?;
+    // A miss needs no long names: reading them stats the folder again.
+    if listed.is_empty() {
+        return Ok(Vec::new());
+    }
     // The long name of each short one, the first where two had one.
     let names = disk.long_names(dir).unwrap_or_default();
     let mut long = HashMap::new();
@@ -941,6 +1121,16 @@ pub(crate) fn find_entries(cpu: &Cpu, dir: &str, pattern: &str) -> Result<Vec<Fi
         _ => 2,
     };
     entries.sort_by_key(dots);
+    // A name with a "~" that no entry has may be the alias DOSBox's rule
+    // gave one (`DiskController::old_alias_entry`): the search finds that
+    // entry, as CreateFileA does, by the alias it has.
+    if entries.is_empty()
+        && !has_wildcards(pattern)
+        && let Some((_, short)) = disk.old_alias_entry(dir, pattern)
+        && !short.eq_ignore_ascii_case(pattern)
+    {
+        return find_entries(cpu, dir, &short);
+    }
     Ok(entries)
 }
 

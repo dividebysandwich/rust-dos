@@ -188,6 +188,7 @@ pub fn ddraw_json(cpu: &Cpu) -> Value {
             "pipeline": d.screen_draws[2],
             "pipeline_vertices": d.screen_draws[3],
         }),
+        "copies": json!({"made": d.copies[0], "bytes": d.copies[1], "palettes": d.palettes}),
         "gl_draws": d
             .gl_draws
             .iter()

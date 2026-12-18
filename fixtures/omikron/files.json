@@ -1,0 +1,21 @@
+{
+ "args": {
+  "game": {
+   "PROGRAM FILES/EIDOS INTERACTIVE/QUANTIC DREAM/OMIKRON THE NOMAD SOUL/RUNTIME.EXE": "d82813f1b29c1f4ba7b88851a1cfa3f3",
+   "PROGRAM FILES/EIDOS INTERACTIVE/QUANTIC DREAM/OMIKRON THE NOMAD SOUL/RUNTIME.ICD": "ec76344a5c59876f5f0b66b91736935d",
+   "REGISTRY.REG": "c9940d52f7a5cf783c21f4d7ebeb136a"
+  },
+  "disc1": {
+   ".": "14bfed5621507277779009312678712d",
+   "OmikronNomadSoul-CD1.B6I": "c8fc3be51dc9485d7c45527e57073402"
+  },
+  "disc2": {
+   ".": "c921e37ccf88a417887fc57878b2acf0",
+   "OmikronNomadSoul-CD2.B6I": "4566416f4e433951f8d1fec14032d7e6"
+  },
+  "disc3": {
+   ".": "7737e52d7d2518041aa78acc20176d57",
+   "OmikronNomadSoul-CD3.B6I": "0e1d0b127f13fccb768958fd1c6fd7ce"
+  }
+ }
+}

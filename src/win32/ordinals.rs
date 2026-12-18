@@ -7,8 +7,10 @@
 //!
 //! `ordinals/<dll>.txt` lists the exports of the DLL as Windows 98 SE has
 //! it, made by `tools/win98_ordinals.py` from the DLLs on its CD (DirectX
-//! 6.1's DDRAW, DSOUND, DINPUT and DirectMusic): a line an export, its
-//! ordinal and its name, or "-" for one exported by ordinal only.
+//! 6.1's DDRAW, DSOUND, DINPUT, D3DXOF and DirectMusic): a line an
+//! export, its ordinal and its name, or "-" for one exported by ordinal
+//! only.
+//!
 //! D3DRM's list is DirectX 5's D3DRM.DLL (4.05.00.0155), from a game's
 //! CD: Windows 98 SE's is in an LZX cabinet that wasn't unpacked when
 //! the DLL was added. DirectX 3's lists the same 21 exports under the
@@ -50,6 +52,7 @@ static LISTS: &[(&str, &str)] = &[
     ("COMCTL32.DLL", include_str!("ordinals/comctl32_dll.txt")),
     ("COMDLG32.DLL", include_str!("ordinals/comdlg32_dll.txt")),
     ("D3DRM.DLL", include_str!("ordinals/d3drm_dll.txt")),
+    ("D3DXOF.DLL", include_str!("ordinals/d3dxof_dll.txt")),
     ("DCIMAN32.DLL", include_str!("ordinals/dciman32_dll.txt")),
     ("DDRAW.DLL", include_str!("ordinals/ddraw_dll.txt")),
     ("DINPUT.DLL", include_str!("ordinals/dinput_dll.txt")),
@@ -73,6 +76,7 @@ static LISTS: &[(&str, &str)] = &[
     ("MSIMG32.DLL", include_str!("ordinals/msimg32_dll.txt")),
     ("MSVCRT.DLL", include_str!("ordinals/msvcrt_dll.txt")),
     ("MSVFW32.DLL", include_str!("ordinals/msvfw32_dll.txt")),
+    ("MSXML.DLL", include_str!("ordinals/msxml_dll.txt")),
     ("NETAPI32.DLL", include_str!("ordinals/netapi32_dll.txt")),
     ("NTDLL.DLL", include_str!("ordinals/ntdll_dll.txt")),
     ("OLE32.DLL", include_str!("ordinals/ole32_dll.txt")),
@@ -85,6 +89,8 @@ static LISTS: &[(&str, &str)] = &[
     ("RICHED20.DLL", include_str!("ordinals/riched20_dll.txt")),
     ("RICHED32.DLL", include_str!("ordinals/riched32_dll.txt")),
     ("RPCRT4.DLL", include_str!("ordinals/rpcrt4_dll.txt")),
+    ("SETUPAPI.DLL", include_str!("ordinals/setupapi_dll.txt")),
+    ("SHDOCVW.DLL", include_str!("ordinals/shdocvw_dll.txt")),
     ("SHELL32.DLL", include_str!("ordinals/shell32_dll.txt")),
     ("SHFOLDER.DLL", include_str!("ordinals/shfolder_dll.txt")),
     ("SHLWAPI.DLL", include_str!("ordinals/shlwapi_dll.txt")),
@@ -94,6 +100,7 @@ static LISTS: &[(&str, &str)] = &[
     ("WININET.DLL", include_str!("ordinals/wininet_dll.txt")),
     ("WINMM.DLL", include_str!("ordinals/winmm_dll.txt")),
     ("WINSPOOL.DRV", include_str!("ordinals/winspool_drv.txt")),
+    ("WINTRUST.DLL", include_str!("ordinals/wintrust_dll.txt")),
     ("WNASPI32.DLL", include_str!("ordinals/wnaspi32_dll.txt")),
     ("WOW32.DLL", include_str!("ordinals/wow32_dll.txt")),
     ("WS2_32.DLL", include_str!("ordinals/ws2_32_dll.txt")),
@@ -232,6 +239,12 @@ const BY_ORDINAL_ONLY: &[(&str, &str, u16)] = &[
     ("KERNEL32.DLL", "LoadLibrary16", 35),
     ("KERNEL32.DLL", "FreeLibrary16", 36),
     ("KERNEL32.DLL", "GetProcAddress16", 37),
+    ("KERNEL32.DLL", "ThunkInitLS", 43),
+    ("SHLWAPI.DLL", "CreateEventWrapW", 51),
+    ("SHLWAPI.DLL", "FindResourceWrapW", 66),
+    ("SHLWAPI.DLL", "CreateFileWrapW", 52),
+    ("SHLWAPI.DLL", "CompareStringWrapW", 45),
+    ("SHLWAPI.DLL", "GetModuleHandleWrapW", 83),
     ("SHELL32.DLL", "ILFindLastID", 16),
     ("SHELL32.DLL", "ILRemoveLastID", 17),
     ("SHELL32.DLL", "ILClone", 18),

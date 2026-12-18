@@ -460,7 +460,7 @@ pub const DIERR_INPUTLOST: u32 = 0x8007_001E;
 pub const DIERR_ACQUIRED: u32 = 0x8007_00AA;
 pub const DIERR_NOTACQUIRED: u32 = 0x8007_000C;
 pub const DIERR_NOTBUFFERED: u32 = 0x8004_0207;
-pub const E_HANDLE: u32 = 0x8007_0006;
+pub use super::com::E_HANDLE;
 
 /// The versions of DirectInput a program may ask for, as DirectX 7's
 /// DINPUT.DLL takes them: DirectX 3, 5, 5a, 5.2, 6, 6.1 and 7.
@@ -671,10 +671,11 @@ fn state(cpu: &mut Cpu) -> &mut State {
     &mut cpu.bus.win32.dinput
 }
 
-/// A mouse device acquired in the foreground, exclusively or not, for
-/// tests of what reads the devices.
+/// A mouse device acquired in the foreground, exclusively or not, on no
+/// window and with an empty data format, for tests of what reads the
+/// devices: its id.
 #[cfg(test)]
-pub fn acquired_mouse(cpu: &mut Cpu, exclusive: bool) {
+pub fn acquired_mouse(cpu: &mut Cpu, exclusive: bool) -> u32 {
     let mut device = device::Device::new(0, objects::MOUSE, (0, 0));
     device.coop = device::DISCL_FOREGROUND
         | if exclusive {
@@ -683,10 +684,11 @@ pub fn acquired_mouse(cpu: &mut Cpu, exclusive: bool) {
             device::DISCL_NONEXCLUSIVE
         };
     device.acquired = true;
+    device.format = Some(objects::Format::default());
     state(cpu).add(Object {
         device: Some(device),
         ..Object::default()
-    });
+    })
 }
 
 fn dll_index() -> usize {
@@ -1130,7 +1132,7 @@ fn create_device(
         None => is_wide(cpu, this),
     };
     let kind = objects::kind_of(cpu, &guid, version).ok_or(DIERR_DEVICENOTREG)?;
-    let device = device::Device::new(id, kind, objects::shape(cpu, kind));
+    let device = device::Device::new(id, kind, objects::shape(cpu, kind, eight));
     let this = new_object(cpu, DEVICE, eight, version, Some(device), wide).ok_or(E_OUTOFMEMORY)?;
     if let Some(o) = state(cpu).object_mut(id) {
         o.refs += 1;

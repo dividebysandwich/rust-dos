@@ -1,0 +1,187 @@
+version C0000A04
+screen 640x480, 8 bits a pixel, palette yes
+start: dialog 0006 1, focus none
+start: launch 0007 no update
+welcome window not there
+start: launch 00F4 no update
+start: launch 00F4 no update
+start: dialog 000F update 0,0 414,458
+start: launch 000F update 0,0 105,26
+start: advanced 000F update 0,0 93,26
+start: quit 000F update 0,0 72,26
+start: art 000F update 0,0 321,161
+start: dialog 0006 0, focus launch
+start: launch 00F4 no update
+start: launch 0008 update 0,0 105,26
+start: launch loses the focus to none, the dialog enabled
+start: launch 000F update 0,0 105,26
+welcome window closed
+start: dialog 0006 1, focus none
+start: launch 00F4 no update
+start: launch 0007 update 0,0 105,26
+start: launch 000F update 0,0 105,26
+active at the start is the dialog, foreground the dialog
+pixels at the start (phase start)
+  GGGGGGGG
+  GGGGGGGG
+  GGGGGGGG
+  GGGGGGGG
+  GGGGGGGG
+  GGGGGGGG
+  green 48 red 0 other 0
+clicked: launch 0008 no update
+clicked: launch loses the focus to advanced, the dialog enabled
+clicked: advanced 0007 no update
+updates as the message box is called:
+  dialog none
+  launch 0,0 105,26
+  advanced none
+  quit none
+  art none
+box up: dialog 001F 0, focus advanced
+box up: dialog 000A 0, focus advanced
+box up: dialog 0006 0, focus advanced
+box up: launch 00F4 update 0,0 105,26
+box up: advanced 0008 no update
+box up: advanced loses the focus to other, the dialog disabled
+box up: launch 000F update 0,0 105,26
+box up: advanced 000F update 0,0 93,26
+box up: box found, active is the box
+  box 125,185 523,311
+  dialog 110,0 530,491
+  art 161,35 482,196
+  advanced 340,222 433,248
+box covers the advanced button: yes
+box covers the art: yes
+pixels under the box (phase box up)
+  GGGGGGGG
+  GGGGGGGG
+  GGGGGGGG
+  GGGGGGGG
+  GGGGGGGG
+  ????????
+  green 40 red 0 other 8
+updates under the box:
+  dialog none
+  launch none
+  advanced none
+  quit none
+  art none
+box's OK found
+box closing: dialog 000A 1, focus other
+box closing: dialog 0006 1, focus other
+box closing: advanced 00F4 no update
+box closing: advanced 0007 update 0,0 93,26
+MessageBox returned 1
+updates as MessageBox returns:
+  dialog none
+  launch none
+  advanced 0,0 93,26
+  quit none
+  art none
+pixels as MessageBox returns (phase box closed)
+  GGGGGGGG
+  GGGGGGGG
+  GGGGGGGG
+  GGGGGGGG
+  GGGGGGGG
+  GGGGGGGG
+  green 48 red 0 other 0
+box closed: dialog 001F 0, focus advanced
+box closed: dialog 000A 0, focus advanced
+second up: dialog 0006 0, focus advanced
+second up: advanced 00F4 update 0,0 93,26
+second up: advanced 0008 update 0,0 93,26
+second up: advanced loses the focus to other, the dialog disabled
+second up: advanced 000F update 0,0 93,26
+pixels under the second dialog (phase second up)
+  GGGGGGGG
+  ????????
+  ????????
+  ????????
+  ????????
+  ????????
+  green 8 red 0 other 40
+second closing: dialog 000A 1, focus other
+second closing: dialog 0006 1, focus other
+second closing: advanced 00F4 no update
+second closing: advanced 0007 update 0,0 93,26
+second dialog closed
+updates as the second dialog closes:
+  dialog none
+  launch none
+  advanced 0,0 93,26
+  quit none
+  art none
+pixels as the second dialog closes (phase second closed)
+  GGGGGGGG
+  GGGGGGGG
+  GGGGGGGG
+  GGGGGGGG
+  GGGGGGGG
+  GGGGGGGG
+  green 48 red 0 other 0
+second closed: advanced 000F update 0,0 93,26
+pixels at the end (phase end)
+  GGGGGGGG
+  GGGGGGGG
+  GGGGGGGG
+  GGGGGGGG
+  GGGGGGGG
+  GGGGGGGG
+  green 48 red 0 other 0
+box 2 up: dialog 001F 0, focus advanced
+box 2 up: dialog 000A 0, focus advanced
+box 2 up: dialog 0006 0, focus advanced
+box 2 up: advanced 00F4 no update
+box 2 up: advanced 0008 update 0,0 93,26
+box 2 up: advanced loses the focus to other, the dialog disabled
+box 2 up: advanced 000F update 0,0 93,26
+box 2 up: box found
+  box 125,185 523,311
+  quit 340,262 412,288
+box 2 covers the quit button and 8 pixels around it: yes
+updates as the dialog is invalidated under box 2:
+  dialog 219,232 307,274
+  launch none
+  advanced none
+  quit 0,0 72,26
+  art none
+box 2 invalidated: dialog 000F update 219,232 307,274, a box is visible
+box 2 invalidated: quit 000F update 0,0 72,26, a box is visible
+updates under box 2, painted:
+  dialog none
+  launch none
+  advanced none
+  quit none
+  art none
+box 2 closing: dialog 000A 1, focus other
+box 2 closing: dialog 0006 1, focus other
+box 2 closing: advanced 00F4 no update
+box 2 closing: advanced 0007 update 0,0 93,26
+updates as the second MessageBox returns:
+  dialog 48,163 369,274
+  launch none
+  advanced 0,0 93,26
+  quit 0,0 72,26
+  art 0,150 321,161
+box 2 closed: dialog 000F update 48,163 369,274
+box 2 closed: advanced 000F update 0,0 93,26
+box 2 closed: quit 000F update 0,0 72,26
+box 2 closed: art 000F update 0,150 321,161
+updates at the end:
+  dialog none
+  launch none
+  advanced none
+  quit none
+  art none
+before: focus advanced, active the dialog
+minimize: advanced 0008 no update
+minimize: advanced loses the focus to none, the dialog enabled
+minimized: focus none, active the dialog
+minimize: launch 0007 update 0,0 105,26
+minimize: dialog 0006 1, focus launch
+restored: focus launch, active the dialog
+minimize: launch 0008 update 0,0 105,26
+minimize: launch loses the focus to other, the dialog enabled
+done

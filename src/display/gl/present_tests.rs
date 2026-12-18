@@ -45,20 +45,20 @@ fn reference_capture(
     mono: Monochrome,
     display: (u32, u32),
 ) -> Frame {
-    let (vertex, fragment) = shader::sources(Shader::Xbrz, screen.glsl);
+    let (vertex, fragment) = shader::upscaler_sources(Upscaler::Xbrz, screen.glsl).unwrap();
     let preamble = screen.glsl.preamble();
     let fragment = fragment.replacen(preamble, &format!("{preamble}#define XBRZ_REFERENCE\n"), 1);
     let reference =
         compile_sources(&screen.gl, screen.glsl, "reference", (vertex, fragment)).unwrap();
-    let program = screen.programs.insert(Shader::Xbrz, Ok(reference)).unwrap();
-    let gpu = screen.xbrz_gpu.replace(Err("reference draw".into()));
+    let program = screen.upscalers.insert(Upscaler::Xbrz, Ok(reference)).unwrap();
+    let gpu = screen.upscaler_gpu.replace(Err("reference draw".into()));
     let result = screen.capture(frame, base, mono, display, false).unwrap();
     let reference = screen
-        .programs
-        .insert(Shader::Xbrz, program)
+        .upscalers
+        .insert(Upscaler::Xbrz, program)
         .unwrap()
         .unwrap();
-    screen.xbrz_gpu = gpu;
+    screen.upscaler_gpu = gpu;
     // SAFETY: the reference program belongs to this test's current context.
     unsafe { screen.gl.delete_program(reference.program) };
     result
@@ -71,7 +71,7 @@ fn xbrz_overlay_uploads_preserve_other_rows_and_recover_missed_revisions() {
     let video = sdl.video().unwrap();
     let mut screen = GlScreen::open(&video, "xBRZ overlay bands", (4, 6), true, GlApi::Auto)
         .unwrap_or_else(|error| panic!("{}", error.reason));
-    screen.select(Shader::Xbrz, Filter::Sharp).unwrap();
+    screen.select(Upscaler::Xbrz, Shader::None, Filter::Sharp).unwrap();
     let base = Frame::from_rgb(4, 6, vec![80; 4 * 6 * 3]);
     let mut composed = base.clone();
     composed.track_overlays(true);
@@ -85,7 +85,7 @@ fn xbrz_overlay_uploads_preserve_other_rows_and_recover_missed_revisions() {
         unsafe {
             screen
                 .gl
-                .bind_texture(glow::TEXTURE_2D, screen.xbrz_overlay);
+                .bind_texture(glow::TEXTURE_2D, screen.upscaler_overlay);
             screen.gl.get_tex_image(
                 glow::TEXTURE_2D,
                 0,
@@ -103,7 +103,7 @@ fn xbrz_overlay_uploads_preserve_other_rows_and_recover_missed_revisions() {
     unsafe {
         screen
             .gl
-            .bind_texture(glow::TEXTURE_2D, screen.xbrz_overlay);
+            .bind_texture(glow::TEXTURE_2D, screen.upscaler_overlay);
         screen.gl.tex_sub_image_2d(
             glow::TEXTURE_2D,
             0,
@@ -122,32 +122,32 @@ fn xbrz_overlay_uploads_preserve_other_rows_and_recover_missed_revisions() {
         .unwrap();
     let uploaded = read(&screen);
     assert_eq!(&uploaded[..4], &sentinel);
-    assert_eq!(&uploaded[16..32], &screen.xbrz_frame.overlay.rgba[16..32]);
+    assert_eq!(&uploaded[16..32], &screen.upscaler_input.overlay.rgba[16..32]);
     composed.rgba[(4 + 1) * 4] ^= 64;
     screen
-        .xbrz_frame
+        .upscaler_input
         .prepare(&composed, Some(&base), Monochrome::Off, 1..2);
     composed.mark_overlay(1, 4);
     screen
-        .xbrz_frame
+        .upscaler_input
         .prepare(&composed, Some(&base), Monochrome::Off, 0..0);
     screen
         .present(&composed, Some(&base), 0..0, (4, 6), None, Monochrome::Off)
         .unwrap();
-    assert_eq!(read(&screen), screen.xbrz_frame.overlay.rgba);
-    let source = screen.xbrz_frame.source_revision();
-    screen.select(Shader::None, Filter::Sharp).unwrap();
+    assert_eq!(read(&screen), screen.upscaler_input.overlay.rgba);
+    let source = screen.upscaler_input.source_revision();
+    screen.select(Upscaler::None, Shader::None, Filter::Sharp).unwrap();
     composed.rgba[(4 + 1) * 4] ^= 32;
     screen
         .present(&composed, None, 0..6, (4, 6), None, Monochrome::Off)
         .unwrap();
-    screen.select(Shader::Xbrz, Filter::Sharp).unwrap();
+    screen.select(Upscaler::Xbrz, Shader::None, Filter::Sharp).unwrap();
     screen
         .present(&composed, Some(&base), 0..0, (4, 6), None, Monochrome::Off)
         .unwrap();
-    assert_eq!(read(&screen), screen.xbrz_frame.overlay.rgba);
+    assert_eq!(read(&screen), screen.upscaler_input.overlay.rgba);
     assert_eq!(read(&screen)[(4 + 1) * 4], composed.rgba[(4 + 1) * 4]);
-    assert_eq!(screen.xbrz_frame.source_revision(), source);
+    assert_eq!(screen.upscaler_input.source_revision(), source);
 }
 
 #[test]
@@ -159,7 +159,7 @@ fn failed_xbrz_preparation_reuploads_the_complete_composed_frame() {
     let video = sdl.video().unwrap();
     let textures = std::cell::OnceCell::new();
     let settings = Settings {
-        shader: Shader::Xbrz,
+        upscaler: Upscaler::Xbrz,
         ..Default::default()
     };
     let mut display =
@@ -184,7 +184,7 @@ fn failed_xbrz_preparation_reuploads_the_complete_composed_frame() {
     let Output::Gl(gl) = &display.out else {
         unreachable!()
     };
-    assert_eq!(gl.active(), Shader::None);
+    assert_eq!(gl.upscaler(), Upscaler::None);
     assert_eq!(
         texture(gl),
         composed.rgba,
@@ -198,6 +198,52 @@ fn failed_xbrz_preparation_reuploads_the_complete_composed_frame() {
     );
 }
 
+/// A look that doesn't compile is reported when it is chosen. An error
+/// for it again when the upscaler fails would end the program.
+#[test]
+#[ignore = "requires a desktop OpenGL context"]
+fn a_failed_upscaler_with_a_broken_look_leaves_the_plain_picture() {
+    use crate::config::Settings;
+    use crate::display::{Display, Output};
+    let sdl = sdl3::init().unwrap();
+    let video = sdl.video().unwrap();
+    let textures = std::cell::OnceCell::new();
+    let settings = Settings {
+        upscaler: Upscaler::Xbrz,
+        ..Default::default()
+    };
+    let mut display =
+        Display::open(&video, "xBRZ failure, broken look", &settings, &textures, true).unwrap();
+    display.set_frame_size(4, 6).unwrap();
+    let Output::Gl(gl) = &mut display.out else {
+        panic!("OpenGL is required")
+    };
+    gl.programs.insert(Shader::Crt, Err("injected look failure".into()));
+    let broken = Settings {
+        shader: Shader::Crt,
+        ..settings.clone()
+    };
+    assert!(display.apply(&broken).unwrap_err().contains("injected look"));
+    // Turning the upscaler off and on says nothing more about the look.
+    let off = Settings {
+        upscaler: Upscaler::None,
+        ..broken.clone()
+    };
+    display.apply(&off).unwrap();
+    display.apply(&broken).unwrap();
+    let Output::Gl(gl) = &mut display.out else {
+        unreachable!()
+    };
+    gl.fail_overlay_upload = true;
+    let frame = Frame::from_rgb(4, 6, (0..72).map(|i| (i * 37) as u8).collect());
+    display.present_rows(&frame, None, None, 0..6, Some(&frame)).unwrap();
+    let Output::Gl(gl) = &display.out else {
+        unreachable!()
+    };
+    assert_eq!((gl.upscaler(), gl.active()), (Upscaler::None, Shader::None));
+    assert_eq!(texture(gl), frame.rgba);
+}
+
 #[test]
 #[ignore = "requires a desktop OpenGL context"]
 fn xbrz_clean_and_flattened_presentations_share_preparation() {
@@ -206,7 +252,7 @@ fn xbrz_clean_and_flattened_presentations_share_preparation() {
     let video = sdl.video().unwrap();
     let mut screen = GlScreen::open(&video, "xBRZ input regression", (16, 12), true, GlApi::Auto)
         .unwrap_or_else(|error| panic!("{}", error.reason));
-    screen.select(Shader::Xbrz, Filter::Sharp).unwrap();
+    screen.select(Upscaler::Xbrz, Shader::None, Filter::Sharp).unwrap();
     let native = Frame::from_rgb(8, 6, (0..144).map(|i| (i * 37) as u8).collect());
     let base = double(&native);
     let mut composed = base.clone();
@@ -260,7 +306,7 @@ fn xbrz_clean_and_flattened_presentations_share_preparation() {
             .unwrap();
         assert_eq!(screen.texture_scale, 2);
         assert_eq!(
-            screen.xbrz_frame.overlay.rgba[(2 * 16 + 2) * 4..][..4],
+            screen.upscaler_input.overlay.rgba[(2 * 16 + 2) * 4..][..4],
             [11, 222, 33, 255]
         );
         screen
@@ -268,7 +314,7 @@ fn xbrz_clean_and_flattened_presentations_share_preparation() {
             .unwrap();
         assert_eq!(screen.texture_size, if effect { (16, 12) } else { (8, 6) });
         assert_eq!(screen.texture_scale, if effect { 1 } else { 2 });
-        assert!(screen.xbrz_frame.overlay.rgba.iter().all(|&byte| byte == 0));
+        assert!(screen.upscaler_input.overlay.rgba.iter().all(|&byte| byte == 0));
         let mut pixels = vec![0; 16 * 12 * 4];
         // SAFETY: this test owns the current context and sized readback.
         unsafe {
@@ -310,22 +356,22 @@ fn xbrz_cached_passes_match_reference_and_reuse_source_work() {
         .unwrap_or_else(|error| panic!("{}", error.reason));
     for glsl in [Glsl::Gl130, Glsl::Gl150] {
         for pass in [
-            shader::XbrzPass::Corners,
-            shader::XbrzPass::Resolve,
-            shader::XbrzPass::Display,
+            shader::UpscalerPass::Corners,
+            shader::UpscalerPass::Resolve,
+            shader::UpscalerPass::Display,
         ] {
-            let sources = shader::xbrz_sources(pass, glsl);
+            let sources = shader::upscaler_pass_sources(Upscaler::Xbrz, pass, glsl).unwrap();
             let program = compile_sources(&screen.gl, glsl, "xBRZ dialect", sources).unwrap();
             // SAFETY: this test owns the current context and program.
             unsafe { screen.gl.delete_program(program.program) };
         }
     }
-    screen.select(Shader::Xbrz, Filter::Sharp).unwrap();
+    screen.select(Upscaler::Xbrz, Shader::None, Filter::Sharp).unwrap();
     let native = Frame::from_rgb(5, 3, (0..45).map(|i| (i * 37) as u8).collect());
     let mut base = double(&native);
     let mut composed = base.clone();
     composed.track_overlays(true);
-    let draws = |screen: &GlScreen| screen.xbrz_gpu.as_ref().unwrap().as_ref().unwrap().draws;
+    let draws = |screen: &GlScreen| screen.upscaler_gpu.as_ref().unwrap().as_ref().unwrap().draws;
     let compare = |screen: &mut GlScreen, frame: &Frame, base: &Frame, mono, size| {
         let actual = screen.capture(frame, base, mono, size, false).unwrap();
         let expected = reference_capture(screen, frame, base, mono, size);
@@ -348,7 +394,7 @@ fn xbrz_cached_passes_match_reference_and_reuse_source_work() {
     };
     // Force offscreen preparation while the caller's raster state is set.
     screen
-        .xbrz_gpu
+        .upscaler_gpu
         .as_mut()
         .unwrap()
         .as_mut()
@@ -430,7 +476,7 @@ fn xbrz_cached_passes_match_reference_and_reuse_source_work() {
     }
     let texture = screen.texture;
     let gl = &screen.gl;
-    let cache = screen.xbrz_gpu.as_mut().unwrap().as_mut().unwrap();
+    let cache = screen.upscaler_gpu.as_mut().unwrap().as_mut().unwrap();
     assert!(
         cache
             .draw(gl, texture, (u32::MAX, 1), (0, 0, 1, 1), None)
@@ -508,7 +554,7 @@ fn rgba_uploads_preserve_full_partial_and_subsampled_rows() {
 
     // Filtering changes the upload from the native half-size picture to
     // the complete frame, even when no CPU rows need repainting.
-    screen.select(Shader::None, Filter::Linear).unwrap();
+    screen.select(Upscaler::None, Shader::None, Filter::Linear).unwrap();
     screen
         .present(&doubled, None, 0..0, (8, 6), None, Monochrome::Off)
         .unwrap();
@@ -516,7 +562,7 @@ fn rgba_uploads_preserve_full_partial_and_subsampled_rows() {
     assert_eq!(texture(&screen), doubled.rgba);
 
     // xBRZ needs native pixels even when the plain filter is linear.
-    screen.select(Shader::Xbrz, Filter::Linear).unwrap();
+    screen.select(Upscaler::Xbrz, Shader::None, Filter::Linear).unwrap();
     screen
         .present(&doubled, None, 0..0, (8, 6), None, Monochrome::Off)
         .unwrap();
@@ -554,7 +600,7 @@ fn xbrz_overlays_preserve_native_input_and_filtered_background() {
     let base = double(&native);
     let mut screen = GlScreen::open(&video, "xBRZ overlay regression", (16, 12), true, GlApi::Auto)
         .unwrap_or_else(|e| panic!("{}", e.reason));
-    screen.select(Shader::Xbrz, Filter::Sharp).unwrap();
+    screen.select(Upscaler::Xbrz, Shader::None, Filter::Sharp).unwrap();
     let layer = Layer {
         rect: (4.0, 4.0, 2.0, 2.0),
         picture: Frame::from_rgb(1, 1, vec![20, 220, 80]),
@@ -576,7 +622,13 @@ fn xbrz_overlays_preserve_native_input_and_filtered_background() {
         mono::apply(&mut composed, mono);
         let mut tinted = native.clone();
         mono::apply(&mut tinted, mono);
-        let mut expected = screen.capture(&composed, &base, mono, (16, 12), false).unwrap().rgba;
+        let expected = screen
+            .capture(&composed, &base, mono, (16, 12), false)
+            .unwrap();
+        let case = format!("overlay {overlay}, manual {manual}, mono {mono:?}");
+        assert_eq!((expected.width, expected.height), (16, 12), "{case}");
+        assert_eq!(expected.rgba.len(), 16 * 12 * 4, "{case}");
+        let mut expected = expected.rgba;
         assert_ne!(expected, composed.rgba, "xBRZ must smooth the diagonal edges");
         if overlay {
             composed.doubled = false;
@@ -605,7 +657,7 @@ fn xbrz_overlays_preserve_native_input_and_filtered_background() {
             .unwrap();
         assert_eq!(screen.texture_size, (8, 6));
         assert_eq!(texture(&screen), tinted.rgba);
-        let mut pixels = vec![0; expected.len()];
+        let mut pixels = vec![0; 16 * 12 * 4];
         // SAFETY: the test owns the current context and reads its window.
         unsafe {
             screen.gl.read_buffer(glow::BACK);
@@ -657,11 +709,11 @@ fn xbrz_overlays_preserve_native_input_and_filtered_background() {
         .present(&native, Some(&native), 0..6, (8, 6), None, Monochrome::Off)
         .unwrap();
     assert_eq!(texture(&screen), native.rgba);
-    screen.select(Shader::Scanlines, Filter::Sharp).unwrap();
+    screen.select(Upscaler::None, Shader::Scanlines, Filter::Sharp).unwrap();
     let captured = screen.capture(&base, &base, Monochrome::Off, (16, 12), false).unwrap();
     assert_eq!((captured.width, captured.height), (16, 12));
     assert!(captured.rgba.as_chunks::<4>().0.iter().any(|p| p[..3] != [0; 3]));
-    screen.select(Shader::None, Filter::Sharp).unwrap();
+    screen.select(Upscaler::None, Shader::None, Filter::Sharp).unwrap();
     assert!(screen.capture(&base, &base, Monochrome::Off, (16, 12), false).is_none());
 }
 
@@ -680,7 +732,7 @@ fn xbrz_near_colour_edges_use_exact_colour_inequality() {
     let mut screen =
         GlScreen::open(&video, "xBRZ near colour regression", (10, 10), true, GlApi::Auto)
             .unwrap_or_else(|e| panic!("{}", e.reason));
-    screen.select(Shader::Xbrz, Filter::Sharp).unwrap();
+    screen.select(Upscaler::Xbrz, Shader::None, Filter::Sharp).unwrap();
     let output = screen.capture(&base, &base, Monochrome::Off, (10, 10), false).unwrap();
     assert_eq!(&output.rgba[(2 * 10 + 7) * 4..][..3], &[40, 40, 40]);
 }
@@ -711,7 +763,7 @@ fn xbrz_two_colour_pictures_filter_the_same_with_colours_swapped() {
     let display = (width as u32 * 2, height as u32 * 2);
     let mut screen = GlScreen::open(&video, "xBRZ swapped colours", display, true, GlApi::Auto)
         .unwrap_or_else(|e| panic!("{}", e.reason));
-    screen.select(Shader::Xbrz, Filter::Sharp).unwrap();
+    screen.select(Upscaler::Xbrz, Shader::None, Filter::Sharp).unwrap();
     let mut draw = |swapped: bool| {
         let pixels = picture
             .iter()
@@ -790,7 +842,7 @@ fn persistent_compositions_keep_their_pixels_after_partial_presentation() {
     use crate::config::Settings;
     use crate::video::mono::{self, Monochrome};
     let settings = Settings {
-        shader: Shader::Xbrz,
+        upscaler: Upscaler::Xbrz,
         monochrome: Monochrome::Green,
         ..Default::default()
     };
@@ -816,16 +868,16 @@ fn persistent_compositions_keep_their_pixels_after_partial_presentation() {
     composed.mark_overlay(2, 2);
     display.present_rows(&composed, None, None, 2..3, Some(&base)).unwrap();
     let Output::Gl(gl) = &display.out else { unreachable!() };
-    assert_eq!(gl.xbrz_frame.overlay.rgba[(2 * composed.width as usize + 2) * 4 + 3], 255);
+    assert_eq!(gl.upscaler_input.overlay.rgba[(2 * composed.width as usize + 2) * 4 + 3], 255);
     composed.track_overlays(false);
     composed.track_overlays(true);
     display.present_rows(&composed, None, None, 2..3, Some(&base)).unwrap();
     let Output::Gl(gl) = &display.out else { unreachable!() };
-    assert_eq!(gl.xbrz_frame.overlay.rgba[(2 * composed.width as usize + 2) * 4 + 3], 0);
+    assert_eq!(gl.upscaler_input.overlay.rgba[(2 * composed.width as usize + 2) * 4 + 3], 0);
     composed.mark_overlay(2, 2);
     display.present_rows(&composed, None, None, 2..3, Some(&base)).unwrap();
     let source = match &display.out {
-        Output::Gl(gl) => gl.xbrz_frame.source.clone(),
+        Output::Gl(gl) => gl.upscaler_input.source.clone(),
         _ => unreachable!(),
     };
     let mut changed_base = base.clone();
@@ -833,8 +885,8 @@ fn persistent_compositions_keep_their_pixels_after_partial_presentation() {
         .copy_from_slice(&[250, 1, 2]);
     display.present_rows(&composed, None, None, 2..3, Some(&changed_base)).unwrap();
     let Output::Gl(gl) = &display.out else { unreachable!() };
-    assert_ne!(gl.xbrz_frame.source, source, "base updates under a stable overlay reach xBRZ");
-    assert_eq!(&gl.xbrz_frame.source.rgba[(4 + 1) * 4..][..3], &[15, 76, 15]);
+    assert_ne!(gl.upscaler_input.source, source, "base updates under a stable overlay reach xBRZ");
+    assert_eq!(&gl.upscaler_input.source.rgba[(4 + 1) * 4..][..3], &[15, 76, 15]);
     display.apply(&Default::default()).unwrap();
     display.set_frame_size(frame.width, frame.height).unwrap();
     display.present(&mut frame, None, None).unwrap();
@@ -848,7 +900,7 @@ fn xbrz_incremental_regions_match_full_kernels_after_deferred_updates() {
     let video = sdl.video().unwrap();
     let mut screen = GlScreen::open(&video, "xBRZ damage regression", (96, 64), true, GlApi::Auto)
         .unwrap_or_else(|error| panic!("{}", error.reason));
-    screen.select(Shader::Xbrz, Filter::Sharp).unwrap();
+    screen.select(Upscaler::Xbrz, Shader::None, Filter::Sharp).unwrap();
     let mut native = Frame::from_rgba(
         24,
         16,
@@ -873,7 +925,7 @@ fn xbrz_incremental_regions_match_full_kernels_after_deferred_updates() {
             } else {
                 double(&native)
             };
-            screen.xbrz_frame.prepare(
+            screen.upscaler_input.prepare(
                 &skipped,
                 Some(&skipped),
                 Monochrome::ALL[(step - 1) / 9 % 4],
@@ -904,18 +956,30 @@ fn xbrz_incremental_regions_match_full_kernels_after_deferred_updates() {
             _ => (96, 64),
         };
         if step % 13 == 0 {
-            screen.xbrz_uploaded_revision = Some(u32::MAX);
+            screen.upscaler_uploaded_revision = Some(u32::MAX);
         }
         let actual = screen.capture(&frame, &base, mono, size, false).unwrap();
+        assert_eq!(screen.texture_size, (24, 16), "source at step {step}");
+        assert_eq!(
+            screen.upscaler_input.source.rgba.len(),
+            24 * 16 * 4,
+            "step {step}"
+        );
         assert_eq!(
             texture(&screen)
                 .iter()
-                .zip(&screen.xbrz_frame.source.rgba)
+                .zip(&screen.upscaler_input.source.rgba)
                 .position(|(a, b)| a != b),
             None,
             "source at step {step}"
         );
         let expected = reference_capture(&mut screen, &frame, &base, mono, size);
+        let (_, _, w, h) = crate::display::letterbox(screen.window().size_in_pixels(), size);
+        assert!(w > 0 && h > 0, "step {step}, size {size:?}");
+        for capture in [&actual, &expected] {
+            assert_eq!((capture.width, capture.height), (w, h), "step {step}");
+            assert_eq!(capture.rgba.len(), (w * h * 4) as usize, "step {step}");
+        }
         assert_eq!(
             actual
                 .rgba
@@ -1175,7 +1239,7 @@ fn a_toadforce_surface_is_shown_from_the_hosts_copy() {
         };
         let composed = screen
             .cards
-            .composite(&over, &base, Some(&picture(None)));
+            .composite(&over, &base, Some(&picture(None)), 0..16);
         let (texture, size, scale) = composed.expect("a picture");
         assert_eq!((size, scale), ((16, 16), 1));
         let read = |texture: glow::Texture| {
@@ -1211,11 +1275,25 @@ fn a_toadforce_surface_is_shown_from_the_hosts_copy() {
         ramp[255] = 0x80_C040;
         let composed = screen
             .cards
-            .composite(&over, &base, Some(&picture(Some(ramp))));
+            .composite(&over, &base, Some(&picture(Some(ramp))), 0..16);
         let pixel = read(composed.expect("a picture").0);
         assert_eq!(pixel(8, 1), [0x01, 0xC0, 0x03], "{format:?}");
         assert_eq!(pixel(8, 12), [0x80, 0x02, 0x03], "{format:?}");
         assert_eq!(pixel(3, 9), [255, 255, 255], "{format:?}");
+
+        // Only the candidate rows are compared: row 9 among them draws
+        // the white pixel, and rows that leave it out don't.
+        let composed = screen
+            .cards
+            .composite(&over, &base, Some(&picture(None)), 9..10);
+        let pixel = read(composed.expect("a picture").0);
+        assert_eq!(pixel(3, 9), [255, 255, 255], "{format:?}");
+        assert_eq!(pixel(4, 9), [255, 0, 0], "{format:?}");
+        let composed = screen
+            .cards
+            .composite(&over, &base, Some(&picture(None)), 0..9);
+        let pixel = read(composed.expect("a picture").0);
+        assert_eq!(pixel(3, 9), [255, 0, 0], "{format:?}");
 
         // Nothing came back to card memory, which a screenshot still
         // gets when it asks.
@@ -1289,7 +1367,7 @@ fn sharp_and_hard_scaling_are_nearest_sampling_at_whole_number_scales() {
         .unwrap_or_else(|e| panic!("{}", e.reason));
     let frame = Frame::from_rgb(16, 12, (0..16 * 12 * 3).map(|i| (i * 89 % 251) as u8).collect());
     for filter in [Filter::Sharp, Filter::Hard] {
-        screen.select(Shader::None, filter).unwrap();
+        screen.select(Upscaler::None, Shader::None, filter).unwrap();
         screen
             .present(&frame, None, 0..12, (16, 12), None, Monochrome::Off)
             .unwrap();
@@ -1322,7 +1400,7 @@ fn hard_scaling_is_nearest_sampling_at_any_scale() {
     let video = sdl.video().unwrap();
     let mut screen = GlScreen::open(&video, "Hard scaling", (64, 48), true, GlApi::Auto)
         .unwrap_or_else(|e| panic!("{}", e.reason));
-    screen.select(Shader::None, Filter::Hard).unwrap();
+    screen.select(Upscaler::None, Shader::None, Filter::Hard).unwrap();
     let frame = Frame::from_rgb(12, 12, (0..12 * 12 * 3).map(|i| (i * 89 % 251) as u8).collect());
     screen
         .present(&frame, None, 0..12, (12, 12), None, Monochrome::Off)
@@ -1365,7 +1443,7 @@ fn sharp_scaling_gives_every_texel_the_same_width_at_two_and_a_half_times() {
     let video = sdl.video().unwrap();
     let mut screen = GlScreen::open(&video, "Sharp scaling", (64, 48), true, GlApi::Auto)
         .unwrap_or_else(|e| panic!("{}", e.reason));
-    screen.select(Shader::None, Filter::Sharp).unwrap();
+    screen.select(Upscaler::None, Shader::None, Filter::Sharp).unwrap();
     // White and black columns one texel wide, and rows the same.
     let (w, h) = (16u32, 12u32);
     let stripes = |across: bool| {
@@ -1411,4 +1489,308 @@ fn sharp_scaling_gives_every_texel_the_same_width_at_two_and_a_half_times() {
             );
         }
     }
+}
+
+/// A CRT look over the upscaler draws what it draws of the upscaler's own
+/// output: the 2x picture, cursors and menus on it, with a row per line of
+/// the double-scanned monitor.
+#[test]
+#[ignore = "requires a desktop OpenGL context"]
+fn a_crt_look_over_the_upscaler_draws_its_picture() {
+    let sdl = sdl3::init().unwrap();
+    let video = sdl.video().unwrap();
+    let mut screen = GlScreen::open(&video, "Upscaled CRT", (96, 72), true, GlApi::Auto)
+        .unwrap_or_else(|error| panic!("{}", error.reason));
+    let native = Frame::from_rgb(8, 6, (0..144).map(|i| (i * 37) as u8).collect());
+    let base = double(&native);
+    for overlay in [false, true, false] {
+        let mut composed = base.clone();
+        composed.track_overlays(true);
+        if overlay {
+            composed.mark_overlay_rect(3, 5, 4, 2);
+            for y in 5..7 {
+                composed.rgba[(y * 16 + 3) * 4..(y * 16 + 7) * 4].fill(255);
+            }
+        }
+        // The upscaler alone shows its 2x picture at a whole scale, six
+        // screen pixels a texel, so one pixel of each block is the picture.
+        // A window can't be resized for it: some systems resize it later.
+        screen.select(Upscaler::Xbrz, Shader::None, Filter::Sharp).unwrap();
+        let shown = screen.capture(&composed, &base, Monochrome::Off, (16, 12), false).unwrap();
+        assert_eq!((shown.width, shown.height), (96, 72));
+        let mut upscaled = Frame::new(16, 12);
+        for y in 0..12 {
+            for x in 0..16 {
+                let from = ((y * 6 + 3) * 96 + x * 6 + 3) * 4;
+                let to = (y * 16 + x) * 4;
+                upscaled.rgba[to..to + 4].copy_from_slice(&shown.rgba[from..from + 4]);
+            }
+        }
+        assert_ne!(upscaled.rgba, composed.rgba);
+        for look in [Shader::Scanlines, Shader::Aperture, Shader::Crt] {
+            screen.select(Upscaler::None, look, Filter::Sharp).unwrap();
+            let expected =
+                screen.capture(&upscaled, &upscaled, Monochrome::Off, (16, 12), false).unwrap();
+            let plain =
+                screen.capture(&composed, &base, Monochrome::Off, (16, 12), false).unwrap();
+            screen.select(Upscaler::Xbrz, look, Filter::Sharp).unwrap();
+            let actual =
+                screen.capture(&composed, &base, Monochrome::Off, (16, 12), false).unwrap();
+            assert_eq!(actual, expected, "{look:?}, overlay={overlay}");
+            assert_ne!(actual, plain, "{look:?}, overlay={overlay}");
+        }
+        // SAFETY: this test owns the context.
+        assert_eq!(unsafe { screen.gl.get_error() }, glow::NO_ERROR);
+    }
+}
+
+/// A picture that isn't double-scanned keeps its own number of scanlines
+/// over the upscaler, and without the upscaler's textures the look draws
+/// the composed frame.
+#[test]
+#[ignore = "requires a desktop OpenGL context"]
+fn a_crt_look_over_the_upscaler_keeps_the_scanlines() {
+    let sdl = sdl3::init().unwrap();
+    let video = sdl.video().unwrap();
+    let mut screen = GlScreen::open(&video, "Upscaled scanlines", (96, 72), true, GlApi::Auto)
+        .unwrap_or_else(|error| panic!("{}", error.reason));
+    let size = (16, 12);
+    let flat = Frame::from_rgb(16, 12, vec![200; 16 * 12 * 3]);
+    let capture = |screen: &mut GlScreen, upscaler, frame: &Frame| {
+        screen.select(upscaler, Shader::Scanlines, Filter::Sharp).unwrap();
+        screen.capture(frame, frame, Monochrome::Off, size, false).unwrap()
+    };
+    // Nothing to smooth: the same 12 lines, six screen pixels each.
+    let plain = capture(&mut screen, Upscaler::None, &flat);
+    assert_eq!((plain.width, plain.height), (96, 72));
+    assert_eq!(capture(&mut screen, Upscaler::Xbrz, &flat), plain);
+
+    let noise = Frame::from_rgb(16, 12, (0..576).map(|i| (i * 37) as u8).collect());
+    let plain = capture(&mut screen, Upscaler::None, &noise);
+    assert_ne!(capture(&mut screen, Upscaler::Xbrz, &noise), plain);
+    if let Some(Ok(cache)) = screen.upscaler_gpu.replace(Err("no textures".into())) {
+        cache.destroy(&screen.gl);
+    }
+    assert_eq!(capture(&mut screen, Upscaler::Xbrz, &noise), plain);
+}
+
+/// What 2xSaI makes of `frame`, by the published rules: for each pixel A,
+/// itself and the pixels to its right, below and diagonal, from
+///
+///   I E F J
+///   G A B K
+///   H C D L
+///   M N O P
+fn sai_reference(frame: &Frame) -> Frame {
+    type Pixel = [u8; 3];
+    let at = |x: i32, y: i32| -> Pixel {
+        let x = x.clamp(0, frame.width as i32 - 1) as usize;
+        let y = y.clamp(0, frame.height as i32 - 1) as usize;
+        let i = (y * frame.width as usize + x) * 4;
+        [frame.rgba[i], frame.rgba[i + 1], frame.rgba[i + 2]]
+    };
+    let mean = |pixels: &[Pixel]| -> Pixel {
+        std::array::from_fn(|c| {
+            (pixels.iter().map(|p| p[c] as usize).sum::<usize>() / pixels.len()) as u8
+        })
+    };
+    let mut out = Frame::new(frame.width * 2, frame.height * 2);
+    for y in 0..frame.height as i32 {
+        for x in 0..frame.width as i32 {
+            let row = |dy: i32| [-1, 0, 1, 2].map(|dx| at(x + dx, y + dy));
+            let ([i, e, f, j], [g, a, b, k]) = (row(-1), row(0));
+            let ([h, c, d, l], [m, n, o, _]) = (row(1), row(2));
+            let (ab, ac) = (mean(&[a, b]), mean(&[a, c]));
+            let bend_right = a == c && a == f && b != e && b == j;
+            let bend_below = a == b && a == h && g != c && c == m;
+            let (right, below, diagonal) = if a == d && b != c {
+                let right = if a == e && b == l || bend_right { a } else { ab };
+                let below = if a == g && c == o || bend_below { a } else { ac };
+                (right, below, a)
+            } else if b == c && a != d {
+                let bend = b == e && b == d && a != f && a == i;
+                let right = if b == f && a == h || bend { b } else { ab };
+                let bend = c == g && c == d && a != h && a == i;
+                let below = if c == h && a == f || bend { c } else { ac };
+                (right, below, b)
+            } else if a == d && b == c {
+                let votes: i32 = [[g, e], [k, f], [h, n], [l, o]]
+                    .iter()
+                    .map(|pair| {
+                        let count = |p: Pixel| pair.iter().filter(|&&q| q == p).count();
+                        (count(a) <= 1) as i32 - (count(b) <= 1) as i32
+                    })
+                    .sum();
+                let diagonal = match votes.signum() {
+                    _ if a == b => a,
+                    1 => a,
+                    -1 => b,
+                    _ => mean(&[a, b, c, d]),
+                };
+                (ab, ac, diagonal)
+            } else {
+                let right = if bend_right {
+                    a
+                } else if b == e && b == d && a != f && a == i {
+                    b
+                } else {
+                    ab
+                };
+                let below = if bend_below {
+                    a
+                } else if c == g && c == d && a != h && a == i {
+                    c
+                } else {
+                    ac
+                };
+                (right, below, mean(&[a, b, c, d]))
+            };
+            for (pixel, dx, dy) in [(a, 0, 0), (right, 1, 0), (below, 0, 1), (diagonal, 1, 1)] {
+                let to = ((y * 2 + dy) as usize * out.width as usize + (x * 2 + dx) as usize) * 4;
+                out.rgba[to..to + 3].copy_from_slice(&pixel);
+                out.rgba[to + 3] = 255;
+            }
+        }
+    }
+    out
+}
+
+/// 2xSaI's shader gives what its rules do, drawn at once and from the
+/// cached 2x picture, after a change of a few pixels too, and a CRT look
+/// draws that picture.
+#[test]
+#[ignore = "requires a desktop OpenGL context"]
+fn sai_draws_what_its_rules_give() {
+    let sdl = sdl3::init().unwrap();
+    let video = sdl.video().unwrap();
+    let mut screen = GlScreen::open(&video, "2xSaI", (192, 144), true, GlApi::Auto)
+        .unwrap_or_else(|error| panic!("{}", error.reason));
+    // Few colours, so that every rule's equalities come up.
+    let mut seed = 1u32;
+    let mut random = || {
+        seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+        seed >> 16
+    };
+    let colours = [[0, 0, 0], [255, 255, 255], [81, 160, 33], [200, 17, 90]];
+    let display = (96, 72);
+    for used in [2, 3, 4] {
+        // Start from the other upscaler, whose passes make way.
+        screen.select(Upscaler::Xbrz, Shader::None, Filter::Sharp).unwrap();
+        screen.select(Upscaler::Sai, Shader::None, Filter::Sharp).unwrap();
+        let pixels = (0..96 * 72).flat_map(|_| colours[(random() % used) as usize]);
+        let mut native = Frame::from_rgb(96, 72, pixels.collect());
+        for change in [false, true] {
+            if change {
+                let at = (30 * 96 + 41) * 4;
+                let inverted = native.rgba[at] ^ 255;
+                native.rgba[at] = inverted;
+            }
+            let expected = sai_reference(&native);
+            let present = |screen: &mut GlScreen| {
+                let rows = if change { 30..31 } else { 0..72 };
+                screen.present(&native, Some(&native), rows, display, None, Monochrome::Off)
+            };
+            present(&mut screen).unwrap();
+            let cached =
+                screen.capture(&native, &native, Monochrome::Off, display, false).unwrap();
+            assert_eq!((cached.width, cached.height), (192, 144));
+            assert!(cached.rgba == expected.rgba, "cached, {used} colours, change={change}");
+            let gpu = screen.upscaler_gpu.replace(Err("direct draw".into()));
+            let direct =
+                screen.capture(&native, &native, Monochrome::Off, display, false).unwrap();
+            screen.upscaler_gpu = gpu;
+            assert!(direct.rgba == expected.rgba, "direct, {used} colours, change={change}");
+        }
+        // A double-scanned picture has a line for each row of the 2x one.
+        let base = double(&native);
+        let upscaled = sai_reference(&native);
+        screen.select(Upscaler::None, Shader::Crt, Filter::Sharp).unwrap();
+        let expected =
+            screen.capture(&upscaled, &upscaled, Monochrome::Off, display, false).unwrap();
+        screen.select(Upscaler::Sai, Shader::Crt, Filter::Sharp).unwrap();
+        let actual = screen.capture(&base, &base, Monochrome::Off, display, false).unwrap();
+        assert!(actual == expected, "CRT, {used} colours");
+        // SAFETY: this test owns the context.
+        assert_eq!(unsafe { screen.gl.get_error() }, glow::NO_ERROR);
+    }
+}
+
+/// The upscaler's textures can fail as late as in the frame that needs
+/// them. The CRT look then has the native pixels, without the cursors and
+/// menus, so the window and a capture draw the composed frame after it.
+#[test]
+#[ignore = "requires a desktop OpenGL context"]
+fn a_crt_look_draws_the_composed_frame_once_the_upscaler_fails() {
+    let sdl = sdl3::init().unwrap();
+    let video = sdl.video().unwrap();
+    let mut screen = GlScreen::open(&video, "Upscaled CRT failure", (96, 72), true, GlApi::Auto)
+        .unwrap_or_else(|error| panic!("{}", error.reason));
+    let size = (16, 12);
+    let base = double(&Frame::from_rgb(8, 6, (0..144).map(|i| (i * 37) as u8).collect()));
+    let mut composed = base.clone();
+    composed.track_overlays(true);
+    composed.mark_overlay_rect(3, 5, 4, 2);
+    for y in 5..7 {
+        composed.rgba[(y * 16 + 3) * 4..(y * 16 + 7) * 4].fill(255);
+    }
+    screen.select(Upscaler::None, Shader::Scanlines, Filter::Sharp).unwrap();
+    let plain = screen.capture(&composed, &base, Monochrome::Off, size, false).unwrap();
+    let break_upscaler = |screen: &mut GlScreen| {
+        screen.upscaler_gpu = None;
+        screen.select(Upscaler::Xbrz, Shader::Scanlines, Filter::Sharp).unwrap();
+        assert!(screen.upscales((8, 6)));
+        let Some(Ok(cache)) = &mut screen.upscaler_gpu else {
+            panic!("the upscaler has its passes")
+        };
+        cache.fail_composed = true;
+    };
+
+    break_upscaler(&mut screen);
+    let captured = screen.capture(&composed, &base, Monochrome::Off, size, false).unwrap();
+    assert_eq!(captured, plain);
+    assert!(!screen.upscales((8, 6)));
+
+    break_upscaler(&mut screen);
+    screen
+        .present(&composed, Some(&base), 0..12, size, None, Monochrome::Off)
+        .unwrap();
+    assert_eq!(texture(&screen), composed.rgba);
+    assert!(!screen.upscales((8, 6)));
+}
+
+/// A 3D card's picture with more pixels than the window shows goes to a
+/// CRT look as it is: at `voodoo_scale=4` the upscaler's textures would
+/// take hundreds of megabytes, drawn every frame.
+#[test]
+#[ignore = "requires a desktop OpenGL context"]
+fn a_crt_look_upscales_a_cards_picture_only_where_the_window_magnifies_it() {
+    let sdl = sdl3::init().unwrap();
+    let video = sdl.video().unwrap();
+    let mut screen = GlScreen::open(&video, "Upscaled card", (96, 72), true, GlApi::Auto)
+        .unwrap_or_else(|error| panic!("{}", error.reason));
+    screen.select(Upscaler::Xbrz, Shader::Scanlines, Filter::Sharp).unwrap();
+    let pixels = [90u8; 8 * 6 * 4];
+    // SAFETY: this test owns the context and the texture, which the pixels
+    // fill.
+    let card = unsafe {
+        let card = screen.gl.create_texture().unwrap();
+        screen.gl.bind_texture(glow::TEXTURE_2D, Some(card));
+        screen.gl.tex_image_2d(
+            glow::TEXTURE_2D,
+            0,
+            glow::RGBA8 as i32,
+            8,
+            6,
+            0,
+            glow::RGBA,
+            glow::UNSIGNED_BYTE,
+            glow::PixelUnpackData::Slice(Some(&pixels[..])),
+        );
+        card
+    };
+    let draws = |screen: &GlScreen| screen.upscaler_gpu.as_ref().unwrap().as_ref().unwrap().draws;
+    screen.draw_look(card, (8, 6), (0, 0, 7, 5), 1.0);
+    assert_eq!(draws(&screen), (0, 0));
+    screen.draw_look(card, (8, 6), (0, 0, 8, 6), 1.0);
+    assert_eq!(draws(&screen), (1, 1));
 }

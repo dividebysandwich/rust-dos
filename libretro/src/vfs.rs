@@ -163,7 +163,8 @@ impl Backend for Vfs {
         Ok(Meta { is_dir, len, modified: None, readonly: false })
     }
 
-    fn read_dir(&self, path: &Path) -> io::Result<Vec<(OsString, bool)>> {
+    /// The frontend's listing has no sizes: `metadata` gives them.
+    fn read_dir(&self, path: &Path) -> io::Result<Vec<hostfs::Listed>> {
         let c = c_path(path)?;
         // SAFETY: a C string; the hidden files too, as the host's.
         let dir = unsafe { (self.0.opendir)(c.as_ptr(), true) };
@@ -182,7 +183,8 @@ impl Backend for Vfs {
                 let name = CStr::from_ptr(name).to_string_lossy().into_owned();
                 // Some frontends give the entry's path rather than its name.
                 let name = name.rsplit('/').next().unwrap_or(&name).to_string();
-                entries.push((OsString::from(name), (self.0.dirent_is_dir)(dir)));
+                let is_dir = (self.0.dirent_is_dir)(dir);
+                entries.push(hostfs::Listed { name: OsString::from(name), is_dir, len: None });
             }
             (self.0.closedir)(dir);
         }

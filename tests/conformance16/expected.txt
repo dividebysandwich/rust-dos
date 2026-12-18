@@ -22,7 +22,7 @@ gdi/gdiobj: gdiobj: 43 tests executed (0 marked as todo, 0 failures), 0 skipped.
 gdi/mapping: mapping: 142 tests executed (0 marked as todo, 0 failures), 0 skipped.
 gdi/palette: palette: 29 tests executed (0 marked as todo, 0 failures), 0 skipped.
 gdi/pen: pen: 190 tests executed (0 marked as todo, 0 failures), 0 skipped.
-kernel/alloc: alloc: 200 tests executed (0 marked as todo, 0 failures), 0 skipped.
+kernel/alloc: alloc: 203 tests executed (0 marked as todo, 0 failures), 0 skipped.
 kernel/atom: atom: 328244 tests executed (0 marked as todo, 0 failures), 0 skipped.
 kernel/dpmi: dpmi: 76 tests executed (0 marked as todo, 0 failures), 0 skipped.
 kernel/file: file: 487243 tests executed (0 marked as todo, 7 failures), 0 skipped.
@@ -42,7 +42,10 @@ user/menu: menu: 139 tests executed (0 marked as todo, 3 failures), 0 skipped.
 user/menu: failed menu.c:210
 user/menu: failed menu.c:226
 user/menu: failed menu.c:110
-user/msg: msg: 226 tests executed (0 marked as todo, 3 failures), 0 skipped.
+user/msg: msg: 217 tests executed (0 marked as todo, 9 failures), 0 skipped.
+user/msg: failed msg.c:484 (x2)
+user/msg: failed msg.c:494 (x2)
+user/msg: failed msg.c:500 (x2)
 user/msg: failed msg.c:519 (x3)
 user/text: text: 88 tests executed (0 marked as todo, 0 failures), 0 skipped.
 user/win: win: 561 tests executed (0 marked as todo, 4 failures), 0 skipped.

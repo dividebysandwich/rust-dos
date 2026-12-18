@@ -1105,6 +1105,9 @@ fn settings(dir: &Path) -> rust_dos::config::Settings {
     s.fps_cap = rust_dos::frame_cap::DEFAULT;
     s.powervr = Some(rust_dos::powervr::Chip::Pcx2);
     s.capture_dir = dir.join("capture");
+    // The CD drive reads at 4x (`cd_speed`), so the read of the image's
+    // sector 16 waits for the drive and its head is in the state (`CDTM`).
+    s.disk.cd_speed = rust_dos::diskio::CdSpeed::Rated(4);
     s
 }
 
@@ -1478,6 +1481,30 @@ fn every_device_ends_alike_whatever_the_host_frames_and_time() {
     assert_eq!(&end.segment[at..at + 5], b"CD001", "the image's volume descriptor");
     let at = FOLDER_BUF as usize;
     assert_eq!(&end.segment[at..at + 12], b"a disc made ", "the folder's file");
+}
+
+/// Where the machine's host folders are doesn't change the run: two runs
+/// from folders at other host paths differ only in the parts that hold
+/// those paths. The tests' folder has the test process's number in it,
+/// and a folder mounted as a CD used to put its files on the disc by a
+/// hash of their host paths, so the CD's seek times, and all that came
+/// after them, changed from one process to another.
+#[test]
+fn every_device_ends_alike_wherever_the_host_folders_are() {
+    let frames = || Frames::new(16, 25, 0x5EED);
+    let a = run("place", frames(), Leak::None, Extra::None);
+    let b = run("place-in-a-folder-with-a-longer-name", frames(), Leak::None, Extra::None);
+    // The paths are in DOS's drives (`DOS.disk`), and the section's
+    // header has its length.
+    let paths = |d: &String| d.starts_with("DOS (") || d.starts_with("DOS.disk (");
+    for (x, y) in a.iter().zip(&b) {
+        let differ: Vec<String> = differences(x, y).into_iter().filter(|d| !paths(d)).collect();
+        assert!(differ.is_empty(), "at {} ms the runs differ in: {}", x.ms, differ.join(", "));
+        assert_eq!(x.executed, y.executed, "at {} ms", x.ms);
+        assert!(x.picture == y.picture, "at {} ms the pictures differ", x.ms);
+        assert!(x.sound == y.sound, "at {} ms the sound differs", x.ms);
+    }
+    assert_eq!(a.len(), b.len());
 }
 
 /// A profile only watches the machine: a run with one started at the first

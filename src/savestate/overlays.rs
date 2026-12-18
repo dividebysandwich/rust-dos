@@ -497,7 +497,7 @@ pub fn undo(placements: &[Placement]) {
 /// The folder of this run's overlays put there by loads that named none,
 /// which goes when the emulator ends (`remove_fresh`).
 fn fresh_root() -> PathBuf {
-    std::env::temp_dir().join(format!("rust-dos-overlays-{}", std::process::id()))
+    crate::hostdirs::temp_dir().join(format!("rust-dos-overlays-{}", std::process::id()))
 }
 
 /// A new folder, not there yet, for the overlay of the drive with the key

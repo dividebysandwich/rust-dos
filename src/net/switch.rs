@@ -1,7 +1,8 @@
 //! The Ethernet switch inside each instance, with a port for each of:
 //! the network card's guest (`Nic`), the built-in DOS's IPX driver
-//! (`Ipx`), the router that takes the card's guest to the internet
-//! (`Router`), and the LAN tunnel (`Uplink`).
+//! (`Ipx`), the built-in Windows LAN interface (`Winsock`), the router
+//! that takes the card's guest to the internet (`Router`), and the LAN
+//! tunnel (`Uplink`).
 //!
 //! The router serves only this instance's card: the frames of other
 //! instances never reach it, so every instance can have a router at the
@@ -13,6 +14,7 @@ use super::frame::{self, Mac};
 pub enum Port {
     Nic,
     Ipx,
+    Winsock,
     Router,
     Uplink,
 }
@@ -22,6 +24,7 @@ pub enum Port {
 pub struct Switch {
     pub nic: Option<Mac>,
     pub ipx: Option<Mac>,
+    pub winsock: Option<Mac>,
     pub router: Option<Mac>,
     pub uplink: bool,
 }
@@ -38,8 +41,12 @@ impl Switch {
             }
         };
         match from {
-            Port::Nic | Port::Ipx => {
-                let local = [(Port::Nic, self.nic), (Port::Ipx, self.ipx)];
+            Port::Nic | Port::Ipx | Port::Winsock => {
+                let local = [
+                    (Port::Nic, self.nic),
+                    (Port::Ipx, self.ipx),
+                    (Port::Winsock, self.winsock),
+                ];
                 if group {
                     add(Port::Router, from == Port::Nic && self.router.is_some());
                     for (port, mac) in local {
@@ -59,6 +66,7 @@ impl Switch {
             Port::Uplink => {
                 add(Port::Nic, self.nic.is_some());
                 add(Port::Ipx, self.ipx.is_some_and(|mac| group || mac == destination));
+                add(Port::Winsock, self.winsock.is_some_and(|mac| group || mac == destination));
             }
             Port::Router => add(Port::Nic, self.nic.is_some()),
         }
@@ -82,7 +90,13 @@ mod tests {
 
     #[test]
     fn keeps_the_router_to_its_own_card() {
-        let s = Switch { nic: Some(NIC), ipx: Some(IPX), router: Some(ROUTER), uplink: true };
+        let s = Switch {
+            nic: Some(NIC),
+            ipx: Some(IPX),
+            router: Some(ROUTER),
+            uplink: true,
+            ..Switch::default()
+        };
         use Port::*;
         assert_eq!(s.route(Nic, &to(Mac::BROADCAST, NIC)), vec![Router, Ipx, Uplink]);
         assert_eq!(s.route(Ipx, &to(Mac::BROADCAST, IPX)), vec![Nic, Uplink]);
@@ -101,9 +115,26 @@ mod tests {
 
     #[test]
     fn leaves_out_missing_ports() {
-        let s = Switch { nic: None, ipx: Some(IPX), router: None, uplink: false };
+        let s = Switch { ipx: Some(IPX), ..Switch::default() };
         assert!(s.route(Port::Ipx, &to(Mac::BROADCAST, IPX)).is_empty());
         assert!(s.route(Port::Ipx, &to(OTHER, IPX)).is_empty());
         assert!(s.route(Port::Ipx, &[0; 4]).is_empty());
+    }
+
+    #[test]
+    fn winsock_frames_stay_out_of_the_hosts_router() {
+        let s = Switch {
+            nic: Some(NIC),
+            winsock: Some(OTHER),
+            router: Some(ROUTER),
+            uplink: true,
+            ..Switch::default()
+        };
+        use Port::*;
+        assert_eq!(s.route(Winsock, &to(Mac::BROADCAST, OTHER)), vec![Nic, Uplink]);
+        assert_eq!(s.route(Winsock, &to(ROUTER, OTHER)), vec![Uplink]);
+        assert_eq!(s.route(Nic, &to(OTHER, NIC)), vec![Winsock]);
+        assert_eq!(s.route(Uplink, &to(OTHER, IPX)), vec![Nic, Winsock]);
+        assert_eq!(s.route(Router, &to(OTHER, ROUTER)), vec![Nic]);
     }
 }

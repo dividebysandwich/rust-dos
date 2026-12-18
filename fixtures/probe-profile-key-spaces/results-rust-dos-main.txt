@@ -1,0 +1,179 @@
+wsprintfA("main%1.0d", 0) = 5 "main0"
+wsprintfA("main%1.0d", 1) = 5 "main1"
+wsprintfA("main%1.0d", 12) = 6 "main12"
+wsprintfA("main%.0d", 0) = 5 "main0"
+wsprintfA("main%.0d", 3) = 5 "main3"
+wsprintfA("main%2.0d", 0) = 6 "main 0"
+wsprintfA("main%.0u", 0) = 5 "main0"
+wsprintfA("main%.0x", 0) = 5 "main0"
+wsprintfA("main%.1d", 0) = 5 "main0"
+GPPS([init], <main>) = 11 "!..\system\"
+GPPS([init], <main >) = 4 "dflt"
+GPPS([init], < main>) = 4 "dflt"
+GPPS([init], <  main  >) = 4 "dflt"
+GPPS([init], <main	>) = 4 "dflt"
+GPPS([init ], <main>) = 4 "dflt"
+GPPS([ init], <main>) = 4 "dflt"
+GPPS([init], <spaced key>) = 3 "two"
+GPPS([init], < spaced key >) = 4 "dflt"
+GPPS([init], <spaced  key>) = 4 "dflt"
+GPPS([sec2], <k>) = 5 "three"
+GPPS([ sec2 ], <k >) = 4 "dflt"
+GPPS([init], < >) = 4 "dflt"
+GPPS([init], <>) = 4 "dflt"
+GPPI([init], <cdaudio >) = 77
+GPPI([ init ], < cdaudio>) = 77
+GPPS([init], <added>) = 4 "dflt"
+GPPS([new], <fresh>) = 3 "six"
+file:
+[init]
+main=!..\system\
+cdaudio=1
+spaced key=two
+cdaudio=5
+[sec2]
+k=three
+[init]
+added=four
+[ new ]
+ fresh =six
+end of file
+GPPSectionNames = 7 "sec2|a|"
+GPPSectionNames(T.INI) = 19 "init|sec2|init|new|"
+GPPSection([sec2]) = 8 "k=three|"
+GPPSection([ sec2 ]) = 0 ""
+GPPSection([a ]) = 0 ""
+GPPSection([ ]) = 0 ""
+GPPSection([]) = 4 "z=1|"
+GPPS([a ], NULL) = 0 ""
+GPPS([ sec2 ], NULL) = 0 ""
+file after WPPS([sec2], <k>, <four>):
+[sec2]
+k=four
+[]
+z=1
+[a]
+b=2
+end of file
+  returned 1
+file after WPPS([ sec2 ], <k>, <five>):
+[sec2]
+k=three
+[]
+z=1
+[a]
+b=2
+[ sec2 ]
+k=five
+end of file
+  returned 1
+file after WPPS([ sec2 ], < k >, <six>):
+[sec2]
+k=three
+[]
+z=1
+[a]
+b=2
+[ sec2 ]
+ k =six
+end of file
+  returned 1
+file after WPPS([a ], < b >, <seven>):
+[sec2]
+k=three
+[]
+z=1
+[a]
+b=2
+[a ]
+ b =seven
+end of file
+  returned 1
+file after WPPS([a], <new >, <eight>):
+[sec2]
+k=three
+[]
+z=1
+[a]
+b=2
+new =eight
+end of file
+  returned 1
+file after WPPS([ new ], < fresh >, <nine>):
+[sec2]
+k=three
+[]
+z=1
+[a]
+b=2
+[ new ]
+ fresh =nine
+end of file
+  returned 1
+file after WPPS([ a], <b>, <ten>):
+[sec2]
+k=three
+[]
+z=1
+[a]
+b=2
+[ a]
+b=ten
+end of file
+  returned 1
+file after WPPS([a], < b>, <eleven>):
+[sec2]
+k=three
+[]
+z=1
+[a]
+b=2
+ b=eleven
+end of file
+  returned 1
+file after WPPS([	a], <b>, <twelve>):
+[sec2]
+k=three
+[]
+z=1
+[a]
+b=2
+[	a]
+b=twelve
+end of file
+  returned 1
+file after WPPS([sec2], <NULL>, <NULL>):
+[]
+z=1
+[a]
+b=2
+end of file
+  returned 1
+file after WPPS([ sec2 ], <NULL>, <NULL>):
+[ sec2 ]
+k=three
+[ ]
+z=1
+[a]
+b=2
+end of file
+  returned 1
+file after WPPS([a ], <NULL>, <NULL>):
+[ sec2 ]
+k=three
+[ ]
+z=1
+[a]
+b=2
+end of file
+  returned 1
+file after WPPS([a], < b >, <NULL>):
+[ sec2 ]
+k=three
+[ ]
+z=1
+[a]
+b=2
+end of file
+  returned 1
+done

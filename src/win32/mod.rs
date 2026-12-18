@@ -15,6 +15,7 @@
 
 pub(crate) mod advapi32;
 pub(crate) mod boot;
+mod cabinet;
 pub(crate) mod call;
 pub(crate) mod com;
 mod comctl32;
@@ -24,10 +25,16 @@ pub(crate) mod convert;
 mod d3d8;
 mod d3d9;
 mod d3drm;
+mod d3dxof;
 mod dciman32;
 mod ddraw;
 mod dxdiagn;
 pub use ddraw::is_lost_cache;
+pub(crate) use ddraw::display::{
+    begin_win16_dispdib, end_win16_dispdib, end_win16_vga, take_vdd as take_win16_vga,
+    win16_dispdib_owner,
+};
+pub(crate) use screen::depth_bpp;
 mod dinput;
 pub(crate) mod directories;
 mod directx_files;
@@ -39,6 +46,8 @@ mod dplayx;
 mod dpnet;
 mod dshow;
 mod dsound;
+mod explorer;
+mod iexplore;
 pub mod gdi32;
 mod glu32;
 mod glide;
@@ -57,6 +66,7 @@ mod mpr;
 mod msacm32;
 mod msimg32;
 mod msvcrt;
+mod msxml;
 mod netapi32;
 pub mod nls;
 mod ntdll;
@@ -81,7 +91,10 @@ mod rpcrt4;
 mod rundll32;
 mod screen;
 pub(crate) mod seh;
+mod setupapi;
+mod shdocvw;
 mod shell32;
+pub use shell32::installed;
 mod shfolder;
 pub mod shims;
 mod shlwapi;
@@ -98,6 +111,7 @@ pub mod trace3d;
 pub mod user32;
 pub mod version;
 mod verdll;
+pub(crate) use verdll::ver_find_file16;
 mod vmm;
 mod vmmheap;
 mod vxdldr;
@@ -106,11 +120,16 @@ mod wing32;
 mod wininet;
 pub(crate) mod winmm;
 mod winspool;
+mod wintrust;
 mod wnaspi32;
 mod wow32;
 mod ws2_32;
 mod wsock32;
 
+#[doc(hidden)]
+pub use heap::{ChurnBench as HeapChurnBench, churn_bench as heap_churn_bench};
+#[doc(hidden)]
+pub use heap::churn_bench_run as heap_churn_bench_run;
 pub use memory::{
     Kept, PageFileStatus, PagedRange, PagingCounts, page_file_status, paging_counts,
 };
@@ -391,6 +410,19 @@ pub struct Process {
     /// Its handles, and those of standard input, output and error.
     handles: object::Handles,
     std: [u32; 3],
+    /// The console object this process holds while attached.
+    console: crate::savestate::Since<{ kernel32::console::TITLE_SAVED }, Option<u32>>,
+    console_initialized: crate::savestate::Since<{ kernel32::console::TITLE_SAVED }, bool>,
+    /// The caller's title, also used if the program later calls AllocConsole.
+    console_startup_title:
+        crate::savestate::Since<{ kernel32::console::TITLE_SAVED }, Option<Vec<u8>>>,
+    /// A shared console takes its new title when this process first runs.
+    pending_console_title:
+        crate::savestate::Since<{ kernel32::console::TITLE_SAVED }, Option<Vec<u8>>>,
+    /// When the desktop comes on the screen for it if it has shown no
+    /// window (`show_desktop_for`), in emulated microseconds; 0 for a
+    /// console program, and in a state from before DESKTOP_SAVED.
+    desktop_at: crate::savestate::Since<DESKTOP_SAVED, u64>,
     /// Its threads, and which of them runs, if the process does.
     pub(crate) threads: Vec<thread::Thread>,
     current: Option<usize>,
@@ -429,6 +461,10 @@ pub struct Process {
     /// since), which only AreFileApisANSI reads: the file functions take
     /// every name as ANSI. A save state doesn't keep it.
     pub(crate) file_apis_oem: bool,
+    /// Whether its SHFOLDER.DLL is newer than Windows 98 SE's, decided at
+    /// its first SHGetFolderPath call (shfolder.rs). A save state doesn't
+    /// keep it.
+    pub(crate) shfolder_newer: Option<bool>,
     /// The version of Windows its header says it was made for, as
     /// major << 16 | minor.
     subsystem_version: u32,
@@ -484,6 +520,40 @@ pub struct Process {
         crate::savestate::Since<{ kernel32::atom::LOCAL_SAVED }, kernel32::atom::Table>,
     /// Its OLE 1 servers and their documents (OLESVR32.DLL).
     pub(crate) olesvr: crate::savestate::Since<{ olesvr32::SAVED }, olesvr32::Servers>,
+    /// The answer buffer in states that kept one per process.
+    pub(crate) winsock_block: crate::savestate::Since<{ wsock32::BLOCK_SAVED }, Option<u32>>,
+    pub(crate) winsock_startups: crate::savestate::Since<{ wsock32::STARTUP_SAVED }, u32>,
+    d3dxof: crate::savestate::Since<{ d3dxof::SAVED }, d3dxof::State>,
+    /// Its XML documents and their nodes' objects (MSXML.DLL).
+    msxml: crate::savestate::Since<{ msxml::SAVED }, msxml::State>,
+    /// The process's WebBrowser ActiveX controls (shdocvw/mod.rs).
+    shdocvw: crate::savestate::Since<{ shdocvw::SAVED }, shdocvw::State>,
+    /// Its open INF files and file queues (setupapi.rs).
+    setupapi: crate::savestate::Since<{ setupapi::SAVED }, setupapi::State>,
+    /// The game fix whose code a copy protection decrypts after the
+    /// program starts (`game_fixes::Kind::Win32Decrypted`), until it is
+    /// applied or given up (`decrypted_fix_call`): None for every other
+    /// process, which is all that each call of the built-in DLLs looks
+    /// at. A save state doesn't keep it. The protection decrypts the code
+    /// in the program's first moments, before its own code makes its
+    /// first call, so only a state saved in those moments could hold it,
+    /// and a state loaded from then runs the game unpatched until it
+    /// starts again, as a state saved before any fix applies does. One
+    /// saved after the patch has it in the process's memory.
+    pub(crate) decrypted_fix: Option<DecryptedFix>,
+}
+
+/// A game fix of `game_fixes::Kind::Win32Decrypted` that waits for its
+/// process's code (`Process::decrypted_fix`).
+#[derive(Clone, Debug)]
+pub(crate) struct DecryptedFix {
+    /// The fix's name (`game_fixes::by_name`).
+    name: &'static str,
+    /// The linear addresses of the image's section that holds the fix's
+    /// code: the calls made from there are checked.
+    section: std::ops::Range<u32>,
+    /// How many more checks fail before the fix gives up.
+    checks_left: u32,
 }
 
 impl Process {
@@ -586,6 +656,11 @@ pub struct Win32 {
     /// Whether PE programs run (the `win32` setting); off, their DOS stub
     /// runs as on DOS.
     pub enabled: bool,
+    /// Whether it starts on demand (`win32=auto`): until DOS loads a
+    /// Windows program, and again once its programs have ended, the
+    /// machine is plain DOS, with no files of its in `C:\WINDOWS`
+    /// (`shown`).
+    pub on_demand: bool,
     /// The host folder of DLLs programs may load as guest code (the
     /// `win32_dlls` setting), and the built-in DLLs its DLLs replace
     /// (`win32_dlls_replace`, lowercase names without ".dll").
@@ -602,6 +677,11 @@ pub struct Win32 {
     /// (`sysparams::set_desktop_depth`), ChangeDisplaySettings the
     /// second (`screen::set_desktop_mode_for`).
     pub depth: crate::config::DesktopDepth,
+    /// Whether the frontend's `win32_depth` setting is Display
+    /// Properties' pick (`hardware::take_depth_pick`), which settings
+    /// put back keep (`hardware::keep_depth_pick`) until the depth is
+    /// set again.
+    pub depth_picked: bool,
     desktop_depth: crate::config::DesktopDepth,
     /// The desktop's own depth while the processes run: the setting's
     /// when the first of them started, or the one Display Properties
@@ -626,6 +706,9 @@ pub struct Win32 {
     /// `win32_fonts` setting, which `Outlines::set` takes), and the font
     /// files read for it.
     pub outlines: gdi32::outlines::Outlines,
+    /// How the Indeo 3 codec dithers to 8 bits (the `win32_indeo3_dither`
+    /// setting).
+    pub indeo3_dither: crate::config::Indeo3Dither,
     pub(crate) os_locale: nls::Win32Locale,
     /// The desktop's size as ChangeDisplaySettings set it, and the
     /// process that set it: None while its size and depth are its own
@@ -712,7 +795,7 @@ pub struct Win32 {
     /// The id of the process DOS started, whose exit code DOS gets.
     pub(crate) root: u32,
     /// The registry, which ADVAPI32's functions work on.
-    registry: registry::Registry,
+    pub(crate) registry: registry::Registry,
 
     /// The file mappings' memory, by the index their objects keep.
     sections: Vec<Option<mapping::Section>>,
@@ -789,25 +872,41 @@ pub struct Win32 {
     /// the running thread's run time (`Thread::run_micros`), None while
     /// no Win32 program runs. Saved, so a load goes on counting from it.
     pub(crate) run_mark: crate::savestate::Since<{ vxdldr::VXD_SAVED }, Option<u64>>,
+    pub(crate) winsock_next: crate::savestate::Since<{ wsock32::STARTUP_SAVED }, u32>,
+    /// The processes' Winsock datagram sockets (wsock32/udp.rs).
+    pub(crate) winsock_sockets:
+        crate::savestate::Since<{ wsock32::SOCKETS_SAVED }, wsock32::udp::Sockets>,
+    /// WININET's sessions (wininet.rs).
+    pub(crate) wininet: crate::savestate::Since<{ wininet::HANDLES_SAVED }, wininet::State>,
+    /// How long Windows had run when the machine's clock started, which
+    /// its clocks add (`idle::Uptime`).
+    pub(crate) uptime: crate::idle::Uptime,
 }
 
 impl Win32 {
-    /// No process: as after a program ends. The setting stays.
+    /// No process: as after a program ends. The settings stay, `win32`'s
+    /// `on_demand` among them: the shell's reload after each program and
+    /// a state's load come through here.
     pub fn reset(&mut self) {
         *self = Win32 {
             enabled: self.enabled,
+            on_demand: self.on_demand,
             guest_dlls: self.guest_dlls.take(),
             guest_replace: std::mem::take(&mut self.guest_replace),
             version: self.version,
             depth: self.depth,
+            depth_picked: self.depth_picked,
             desktop: self.desktop,
             locale: self.locale,
             shims: self.shims,
             outlines: self.outlines.for_next_program(),
+            indeo3_dither: self.indeo3_dither,
             dll_files: self.dll_files.take(),
             trace: trace::Trace::new(self.trace.level()),
             trace3d: self.trace3d.take(),
             call_counts: self.call_counts,
+            // The machine's clocks go on after a program ends.
+            uptime: self.uptime,
             ..Win32::default()
         };
     }
@@ -819,14 +918,28 @@ impl Win32 {
     }
 
     /// Make again what a state doesn't keep and the section's code
-    /// needs: the programs of Direct3D's vertex shaders.
+    /// needs: the programs of Direct3D's vertex shaders. THHOOK's table
+    /// is looked up again when it is next needed. The WebBrowser
+    /// controls' frames of an older state get the keys they have now.
     pub fn after_load(&mut self) {
         self.d3d8.after_load();
+        self.win16.thhook_table = 0;
+        for process in &mut self.processes {
+            shdocvw::after_load(&mut process.shdocvw.0);
+        }
     }
 
-    /// Whether a Win32 program is running.
+    /// Whether a Windows program is running, or a DOS program one
+    /// started, which may outlive them all (dosvm.rs).
     pub fn active(&self) -> bool {
-        !self.processes.is_empty()
+        !self.processes.is_empty() || dosvm::running(self)
+    }
+
+    /// Whether the machine has the built-in Windows' files: always while
+    /// it is on, and on demand only while a program of its starts or
+    /// runs.
+    pub fn shown(&self) -> bool {
+        self.enabled && (!self.on_demand || self.active() || self.pending())
     }
 
     /// Whether a program has the 3dfx card open through Glide
@@ -835,10 +948,9 @@ impl Win32 {
         self.glide.owner != 0
     }
 
-    /// Whether DISPDIB has the VGA (`ddraw::display::take_vga`), which
-    /// Windows' display driver then doesn't draw on.
-    pub fn dispdib_shown(&self) -> bool {
-        self.ddraw.display.mode_owner == ddraw::display::DISPDIB
+    /// Whether Windows' display driver is displaced by raw VGA access.
+    pub fn raw_vga_shown(&self) -> bool {
+        ddraw::display::raw_vga_has_display(self.ddraw.display.mode_owner)
     }
 
     /// Whether DOS loaded a Win32 program that hasn't started yet.
@@ -850,6 +962,12 @@ impl Win32 {
     /// the XMS pool after a state is loaded.
     pub fn reservations(&self) -> Vec<(u32, u32)> {
         self.pool.iter().map(|p| (p.base, p.len)).collect()
+    }
+
+    /// The physical pages the processes take theirs from, and the page
+    /// file, once the built-in Windows has its memory.
+    pub(crate) fn pool(&self) -> Option<&memory::Pool> {
+        self.pool.as_ref()
     }
 
     /// The running program's modules (name, base, size), for debuggers.
@@ -866,11 +984,45 @@ impl Win32 {
     /// ends, in PIT ticks, for the bus's timer events.
     pub fn next_event(&self) -> Option<u64> {
         let saver = Some(self.user.input.saver_due).filter(|&due| due != 0);
-        let micros = [self.winmm.due, self.wait_due, self.turn_due, saver]
+        let dos = dosvm::start_time(self);
+        let turns = dosvm::turn_time(self);
+        let desktop = self.desktop_waits();
+        let micros = [self.winmm.due, self.wait_due, self.turn_due, saver, dos, turns, desktop]
             .into_iter()
             .flatten()
             .min()?;
         Some(crate::timer::mul_div_ceil(micros, crate::timer::PIT_HZ, 1_000_000))
+    }
+
+    /// When the desktop comes on the screen for a GUI program that has
+    /// shown no window (`show_desktop_for`), in emulated microseconds.
+    /// None while it is there, while DirectDraw, Glide or a DOS program
+    /// has the screen, and while the program, or one started after it,
+    /// shows a console (`shows_console`), which is the DOS screen.
+    fn desktop_waits(&self) -> Option<u64> {
+        if self.user.desktop || self.ddraw.display.mode.0 != 0 || dosvm::running(self) {
+            return None;
+        }
+        self.without_console()
+            .filter(|p| self.keeps_desktop(p))
+            .filter_map(|p| Some(*p.desktop_at).filter(|&at| at != 0))
+            .min()
+    }
+
+    /// The programs started after the last one that shows a console
+    /// (`shows_console`): those that can have the desktop, while the
+    /// console, the DOS screen, isn't in use by a program that they wait
+    /// for.
+    fn without_console(&self) -> impl Iterator<Item = &Process> {
+        (self.processes.iter().rev()).take_while(|p| !shows_console(self, p))
+    }
+
+    /// Whether the program `p` is one for the GUI subsystem that has the
+    /// desktop (`show_desktop_for`). The Win16 process isn't while it only
+    /// makes Win32 programs' 16-bit calls, which are there themselves.
+    fn keeps_desktop(&self, p: &Process) -> bool {
+        p.idle_event.is_some()
+            && !(p.id == self.win16.pid && crate::win16::flat::only_clients(self))
     }
 
     /// The scale of what the MIDI synthesizer plays (left, right): the
@@ -915,6 +1067,23 @@ impl Win32 {
 /// (`thread::turn_over`).
 pub fn timer(cpu: &mut Cpu) {
     let now = cpu.bus.clock.now_micros();
+    // A DOS program that waited long enough starts, and the rest of what
+    // is due is done at the next event.
+    if dosvm::start_time(&cpu.bus.win32).is_some_and(|due| due <= now) {
+        let in_program = in_program(cpu);
+        if dosvm::start_due(cpu, in_program) {
+            return;
+        }
+    }
+    // The DOS program's or the Windows threads' turn ended, and the rest
+    // of what is due is done at the next event, by the side that has the
+    // processor then.
+    if dosvm::turn_time(&cpu.bus.win32).is_some_and(|due| due <= now) {
+        let in_program = in_program(cpu);
+        if dosvm::turn_over(cpu, in_program) {
+            return;
+        }
+    }
     if cpu.bus.win32.turn_due.is_some_and(|due| due <= now) {
         let in_program = in_program(cpu);
         thread::turn_over(cpu, in_program);
@@ -926,10 +1095,16 @@ pub fn timer(cpu: &mut Cpu) {
     let w = &cpu.bus.win32;
     let others = w.winmm.due.is_some_and(|d| d <= now)
         || user32::saver::due(w, now)
+        || desktop_due(w, now)
         || [w.dsound.due, w.winmm.wave.due]
             .into_iter()
             .flatten()
             .any(|t| t <= ticks);
+    // A timed wait that ended in a DOS program's turn ends that turn soon.
+    if thread::wait_due(w, 0).is_some_and(|d| d <= now) {
+        dosvm::wait_ended(cpu, now);
+    }
+    let w = &cpu.bus.win32;
     if !others && thread::wait_due(w, 0).is_none_or(|d| d > now) {
         cpu.bus.win32.wait_due = thread::wait_due(&cpu.bus.win32, now);
         cpu.bus.reschedule_timers();
@@ -937,16 +1112,22 @@ pub fn timer(cpu: &mut Cpu) {
     }
     cpu.bus.win32.winmm.due = None;
     cpu.bus.win32.wait_due = None;
-    if !cpu.bus.win32.active() {
+    if cpu.bus.win32.processes.is_empty() {
         cpu.bus.win32.dsound.due = None;
         cpu.bus.win32.winmm.wave.due = None;
         cpu.bus.win32.user.input.saver_due = 0;
         cpu.bus.reschedule_timers();
         return;
     }
+    desktop_tick(cpu);
     user32::saver::tick(cpu);
     if in_program(cpu) {
         thread::preempt(cpu);
+        // A Win16 task's callback that the work queued, such as a wave
+        // block's MM_WOM_DONE, is made now, between the task's
+        // instructions, as Windows 3.1 makes it at interrupt time: its
+        // next instruction may read the block's WHDR_DONE (#3745).
+        crate::win16::interrupt_calls16(cpu);
     } else {
         winmm::tick(cpu);
         dsound::tick(cpu);
@@ -1225,6 +1406,98 @@ pub fn execute_bench_run(b: &ExecuteBench) -> u32 {
     counter.triangles
 }
 
+/// The vtables of the built-in DLL with the most of them, by address,
+/// for the instruction-count benchmark of the lookup each COM call
+/// makes (`com::interface_of`, `benches/icount.rs`).
+#[doc(hidden)]
+pub struct ComLookupBench {
+    dll: usize,
+    addresses: Vec<u32>,
+}
+
+/// A `ComLookupBench` of every vtable of the DLL with the most.
+#[doc(hidden)]
+pub fn com_lookup_bench() -> ComLookupBench {
+    let dll = (0..stubs::DLLS.len())
+        .max_by_key(|&d| stubs::DLLS[d].vtables.len())
+        .expect("built-in DLLs");
+    let addresses = (0..stubs::DLLS[dll].vtables.len())
+        .map(|v| stubs::vtable_address(dll, v))
+        .collect();
+    ComLookupBench { dll, addresses }
+}
+
+/// Look each of `b`'s vtables up by its address, as a COM call does.
+/// Gives the sum of their places in the DLL's list.
+#[doc(hidden)]
+pub fn com_lookup_bench_run(b: &ComLookupBench) -> usize {
+    let found = b.addresses.iter().map(|&a| com::vtable_index(b.dll, a));
+    found.map(|i| i.expect("a vtable")).sum()
+}
+
+/// A 256x256 texture with its eight mipmap levels, linked as
+/// CreateSurface links them, for the instruction-count benchmark of
+/// the walk through a texture's levels that the HALs make for each draw
+/// (`ddraw::d3d::texture::next_level`, `benches/icount.rs`).
+#[doc(hidden)]
+pub struct TextureLevelsBench {
+    cpu: Box<Cpu>,
+    top: u32,
+}
+
+/// A `TextureLevelsBench` on a machine with `root` as its C:.
+#[doc(hidden)]
+pub fn texture_levels_bench(root: std::path::PathBuf) -> TextureLevelsBench {
+    use ddraw::surface::{DDSCAPS_COMPLEX, DDSCAPS_MIPMAP, DDSCAPS_TEXTURE, MEM_VIDEO, Surface};
+    let mut cpu = Cpu::new(root);
+    let caps = DDSCAPS_TEXTURE | DDSCAPS_MIPMAP | DDSCAPS_COMPLEX;
+    let ids: Vec<u32> = (0..9)
+        .map(|level| {
+            let side = 256 >> level;
+            let surface = Surface {
+                caps: [caps, 0, 0, 0],
+                width: side,
+                height: side,
+                pitch: side * 2,
+                memory: MEM_VIDEO,
+                ..Surface::default()
+            };
+            let object = ddraw::Object {
+                surface: Some(surface),
+                ..ddraw::Object::default()
+            };
+            ddraw::add_object(&mut cpu, object)
+        })
+        .collect();
+    // CreateSurface's links: each level has the next attached, and the
+    // top level has the others as its children.
+    let pairs: Vec<(usize, usize)> = (1..ids.len()).map(|i| (i - 1, i)).collect();
+    ddraw::links::make_complex(ddraw::state(&mut cpu), &ids, &pairs, false);
+    for (i, &id) in ids.iter().enumerate() {
+        let s = ddraw::state(&mut cpu).surface_mut(id).expect("a surface");
+        s.root = if i == 0 { 0 } else { ids[0] };
+        if i == 0 {
+            s.children = ids[1..].to_vec();
+        }
+    }
+    TextureLevelsBench { cpu, top: ids[0] }
+}
+
+/// Walk `b`'s texture from its top level to its last, 64 times, as 64
+/// draws with it do. Gives the number of levels found.
+#[doc(hidden)]
+pub fn texture_levels_bench_run(b: &mut TextureLevelsBench) -> u32 {
+    let mut found = 0;
+    for _ in 0..64 {
+        let mut at = b.top;
+        while let Some(next) = ddraw::d3d::texture::next_level(&mut b.cpu, at) {
+            found += 1;
+            at = next;
+        }
+    }
+    found
+}
+
 /// The running process, if there is one, for what only reads it.
 pub(crate) fn running(cpu: &Cpu) -> Option<&Process> {
     cpu.bus.win32.processes.get(cpu.bus.win32.running)
@@ -1232,7 +1505,10 @@ pub(crate) fn running(cpu: &Cpu) -> Option<&Process> {
 
 /// Run `f` with the running process and the bus, for work on the
 /// process's memory.
-fn with_process<T>(cpu: &mut Cpu, f: impl FnOnce(&mut Process, &mut crate::bus::Bus) -> T) -> T {
+pub(crate) fn with_process<T>(
+    cpu: &mut Cpu,
+    f: impl FnOnce(&mut Process, &mut crate::bus::Bus) -> T,
+) -> T {
     let index = cpu.bus.win32.running;
     let mut process = std::mem::take(&mut cpu.bus.win32.processes[index]);
     let result = f(&mut process, &mut cpu.bus);
@@ -1266,23 +1542,49 @@ pub fn is_win16(bytes: &[u8]) -> bool {
 }
 
 /// DOS loaded the program `filename` (its file is `bytes`) as an EXE: if
-/// the built-in Windows is on, make a PE file start as a Win32 program,
-/// InstallShield's setup launcher as the engine it unpacks (`launcher`),
-/// and any other Windows 3.1 program as a Win16 task. Returns whether it
-/// does.
+/// the built-in Windows is on, or on demand (`win32=auto`), make a PE
+/// file start as a Win32 program, InstallShield's setup launcher as the
+/// engine it unpacks (`launcher`), and any other Windows 3.1 program as a
+/// Win16 task. Returns whether it does. Off, a notice says how to turn
+/// it on.
 pub fn prepare(cpu: &mut Cpu, filename: &str, bytes: &[u8]) -> bool {
-    if !cpu.bus.win32.enabled {
-        return false;
-    }
     // OS/2 programs, Borland's DPMI16 (RTM) ones among them, and files
     // that don't parse run their DOS stub.
     let pe = rust_dos_pe::is_pe(bytes);
     if !pe && !launcher::is_win16(bytes) {
         return false;
     }
+    let name = dos_file_name(filename);
+    if !cpu.bus.win32.enabled {
+        // A stub that is a program of its own runs as on plain DOS, with
+        // no notice.
+        if !stub_is_own_program(bytes) {
+            cpu.bus.log_string(&format!(
+                "[W32] {} is a Windows program, and the built-in Windows is off (win32=false \
+                 in [emulator]): its DOS stub runs. win32=auto or true runs it",
+                filename
+            ));
+            cpu.bus.notices.push((
+                format!("{} is a Windows program", name),
+                "The built-in Windows is off: set win32=auto".to_string(),
+            ));
+        }
+        return false;
+    }
+    // On demand, a program whose DOS stub is a program of its own (a DOS
+    // extender's loader, a DOS version of it) runs as on plain DOS.
+    let starts = cpu.bus.win32.on_demand && !cpu.bus.win32.shown();
+    if starts && stub_is_own_program(bytes) {
+        cpu.bus.log_string(&format!(
+            "[W32] {} is a Windows program with a DOS program of its own in front: on plain DOS \
+             (win32=auto in [emulator]) that runs. win32=true runs the Windows program",
+            filename
+        ));
+        return false;
+    }
     // A DOS program the built-in Windows started can't start a Windows
     // program yet: its stub runs.
-    if dosvm::running(&cpu.bus.win32) {
+    if dosvm::dos_turn(&cpu.bus.win32) {
         cpu.bus.log_string(&format!(
             "[W32] {} is a Windows program, started by a DOS program the built-in Windows runs: its DOS stub runs",
             filename
@@ -1339,10 +1641,57 @@ pub fn prepare(cpu: &mut Cpu, filename: &str, bytes: &[u8]) -> bool {
     cpu.bus.kbd.take_pressed();
     let kind = if program.win16 { "Windows 3.1" } else { "Win32" };
     cpu.bus.log_string(&format!("[W32] {} is a {} program", program.path, kind));
+    if starts {
+        cpu.bus.log_string(&format!(
+            "[W32] The built-in Windows starts for {} (win32=auto in [emulator])",
+            filename
+        ));
+        cpu.bus.notices.push((
+            format!("The built-in Windows starts for {}", name),
+            "On demand: win32=auto".to_string(),
+        ));
+    }
     cpu.bus.win32.pending = Some(program);
     cpu.set_cs(ROM_SEG);
     cpu.set_ip(START);
     true
+}
+
+/// The DOS stub of a Windows program at least this long can be a program
+/// of its own (`stub_is_own_program`). Of about 2,700 Windows 3.1 and
+/// Win32 programs and DLLs from games and their setups, all but six have
+/// a stub under 2 KB.
+const OWN_STUB: usize = 2048;
+
+/// Whether the DOS stub of the Windows program `bytes` is a program of
+/// its own, such as the DOS installer in Lands of Lore 2's SETUP.EXE or a
+/// DOS extender's loader: a stub of `OWN_STUB` bytes or more that never
+/// names Windows. Stubs that only say the program needs Windows do,
+/// whatever their size (Button Madness's is an 11 KB Borland C program).
+/// The stub's code is the EXE's load image up to the new header: some
+/// linkers' MZ headers give the whole file's size.
+fn stub_is_own_program(bytes: &[u8]) -> bool {
+    let word = |at: usize| {
+        bytes.get(at..at + 2).map_or(0, |w| u16::from_le_bytes([w[0], w[1]]) as usize)
+    };
+    let (last, pages, header) = (word(2), word(4), word(8) * 16);
+    let image = match last {
+        0 => pages * 512,
+        _ => pages.saturating_sub(1) * 512 + last,
+    };
+    let new_header = bytes
+        .get(0x3C..0x40)
+        .map_or(0, |d| u32::from_le_bytes([d[0], d[1], d[2], d[3]]) as usize);
+    let end = image.min(new_header).min(bytes.len());
+    let Some(stub) = bytes.get(header..end) else {
+        return false;
+    };
+    stub.len() >= OWN_STUB && !stub.windows(7).any(|w| w.eq_ignore_ascii_case(b"windows"))
+}
+
+/// The file name at the end of the DOS path `path`.
+fn dos_file_name(path: &str) -> &str {
+    path.rsplit(['\\', '/', ':']).next().unwrap_or(path)
 }
 
 /// Whether the trap with id `id` at the physical address `phys_ip` is one
@@ -1425,6 +1774,7 @@ fn start(cpu: &mut Cpu) {
         screen::log_depth_fallback(cpu);
     }
     dll_files::sync(&mut cpu.bus);
+    dll_files::show_fonts(&mut cpu.bus);
     directories::session_starts(&mut cpu.bus.win32);
     boot::session_starts(cpu);
     // Windows sets the keyboard's typematic rate from its own settings,
@@ -1449,6 +1799,7 @@ fn start(cpu: &mut Cpu) {
                 }
                 cpu.bus.set_a20(true);
                 thread::reschedule(cpu);
+                show_desktop_for(cpu, pid);
                 return;
             }
             Err(message) if command => {
@@ -1477,6 +1828,117 @@ fn start(cpu: &mut Cpu) {
     }
 }
 
+/// How long a program for the GUI subsystem runs without a window before
+/// the desktop comes on the screen, in emulated microseconds
+/// (`show_desktop_for`).
+const DESKTOP_AFTER: u64 = 1_000_000;
+
+/// The W32 section's version since which it has `Process::desktop_at`.
+pub(crate) const DESKTOP_SAVED: u16 = 197;
+
+/// Put the desktop on the screen one second after the program `pid`
+/// started, if it is a program for the GUI subsystem and nothing brought
+/// the desktop up before: a window, a DC of the screen or a DirectDraw
+/// surface in video memory does so at once. A GUI program that works for
+/// a while before it shows its first window leaves the desktop on the
+/// screen meanwhile, as on Windows 98 SE
+/// (fixtures/probe-desktop-before-window): Etherlords II builds its maps'
+/// caches for a minute on its first start (#4117). The desktop then stays
+/// while a GUI program runs that no program with a console was started
+/// after (`gui_keeps_desktop`).
+///
+/// Windows has the desktop there from the start. Here the DOS prompt is
+/// on the screen until then, and the mode set clears it, so a program
+/// that does its work and ends without a window, such as REGEDIT /s,
+/// leaves the prompt's text as it is. The built-in Windows has no console
+/// window either: a console is the DOS screen, which a program that has
+/// one keeps (`Win32::desktop_waits`). When it is gone, the second starts
+/// again (`text_screen_free`).
+pub(crate) fn show_desktop_for(cpu: &mut Cpu, pid: u32) {
+    let at = cpu.bus.clock.now_micros() + DESKTOP_AFTER;
+    // Every program but a console one has an input idle event
+    // (`create_process_from`). The Win16 process is one for all tasks.
+    if let Some(p) = cpu.bus.win32.processes.iter_mut().find(|p| p.id == pid)
+        && p.idle_event.is_some()
+        && *p.desktop_at == 0
+    {
+        *p.desktop_at = at;
+        cpu.bus.reschedule_timers();
+    }
+}
+
+/// A program got a console that it shows (`shows_console`), the DOS
+/// screen: a desktop that only shows
+/// its background leaves it (`paint::leave_bare_desktop`), and comes back
+/// a second after the console is gone, if a GUI program without one still
+/// waits for its first window.
+pub(crate) fn console_attached(cpu: &mut Cpu) {
+    user32::paint::leave_bare_desktop(cpu, 0);
+}
+
+/// A console or a DOS program, which had the text screen, is gone. The
+/// desktop waits a second from now (`show_desktop_for`): a program that
+/// only ran a tool and ends leaves the tool's text at the prompt, and one
+/// that runs several has no mode set between them.
+pub(crate) fn text_screen_free(cpu: &mut Cpu) {
+    let at = cpu.bus.clock.now_micros() + DESKTOP_AFTER;
+    for p in &mut cpu.bus.win32.processes {
+        if p.idle_event.is_some() {
+            *p.desktop_at = at.max(*p.desktop_at);
+        }
+    }
+    cpu.bus.reschedule_timers();
+}
+
+/// Whether the desktop's time has come at `now` (`show_desktop_for`).
+fn desktop_due(win32: &Win32, now: u64) -> bool {
+    win32.desktop_waits().is_some_and(|due| due <= now)
+}
+
+/// The desktop goes on the screen if its time came.
+fn desktop_tick(cpu: &mut Cpu) {
+    if !desktop_due(&cpu.bus.win32, cpu.bus.clock.now_micros()) {
+        return;
+    }
+    // The desktop's painting reaches the programs' memory through their
+    // page tables, as after a DOS program (`dosvm::ended`).
+    let saved = cpu.bus.guest_paging.take();
+    cpu.bus.guest_paging = Some(cpu.guest_paging(true));
+    user32::paint::ensure_desktop(cpu);
+    cpu.bus.guest_paging = saved;
+}
+
+/// Whether a program for the GUI subsystem other than `ending` (0 for
+/// none) keeps the desktop on the screen, windows or none
+/// (`show_desktop_for`, `Win32::keeps_desktop`). One that a program with
+/// a console was started after doesn't: the console has the screen.
+pub(crate) fn gui_keeps_desktop(cpu: &Cpu, ending: u32) -> bool {
+    let win32 = &cpu.bus.win32;
+    (win32.without_console()).any(|p| p.id != ending && win32.keeps_desktop(p))
+}
+
+/// Whether the program `p` has a console that it shows: the DOS screen.
+/// A setup may start a console tool with SW_HIDE (STARTF_USESHOWWINDOW),
+/// and the built-in Windows then leaves the screen to the desktop, which
+/// is a choice of ours. Only SW_HIDE does so. The console is hidden for
+/// all the programs that share it, as the oldest of them was started.
+pub(crate) fn shows_console(win32: &Win32, p: &Process) -> bool {
+    let Some(console) = p.console.0 else {
+        return false;
+    };
+    let first = (win32.processes.iter()).find(|q| q.console.0 == Some(console));
+    first.is_none_or(|q| kernel32::startup_show(&q.startup) != Some(SW_HIDE))
+}
+
+/// Whether the running program shows its console (`shows_console`).
+pub(crate) fn running_shows_console(cpu: &Cpu) -> bool {
+    let win32 = &cpu.bus.win32;
+    (win32.processes.get(win32.running)).is_some_and(|p| shows_console(win32, p))
+}
+
+/// ShowWindow's command that hides a window.
+const SW_HIDE: u16 = 0;
+
 /// The command line `program` starts with: its own, or the PSP's, which
 /// DOS has written by now. An InstallShield engine that DOS started in
 /// its launcher's place gets the launcher's command tail before its own
@@ -1494,10 +1956,10 @@ fn command_line(cpu: &mut Cpu, program: &boot::Program) -> String {
 }
 
 /// Start `program` as the session's process, with DOS's environment and
-/// the temporary folder's variables Windows 98 adds to it: its process
-/// id, or a message for the user.
+/// the variables Windows 98 SE adds to it (`boot::with_boot_variables`):
+/// its process id, or a message for the user.
 fn start_program(cpu: &mut Cpu, program: boot::Program) -> Result<u32, String> {
-    let environment = boot::with_temp_variables(dos_environment(cpu, cpu.current_psp));
+    let environment = boot::with_boot_variables(dos_environment(cpu, cpu.current_psp));
     let line = command_line(cpu, &program);
     let path = program.path;
     if program.win16 {
@@ -1508,16 +1970,33 @@ fn start_program(cpu: &mut Cpu, program: boot::Program) -> Result<u32, String> {
     // LoadLibraryA does (a long-name call, `stubs::call`): on a disk image
     // too, where DOS would cut a name to 8.3.
     let was = cpu.bus.disk.set_long_name_call(true);
+    // DOS's handles 0 to 2 that a command line sent to a file: Windows 98
+    // SE gives a GUI program started from a DOS box a standard handle for
+    // each, and none for those on the console (the probe's `redir` run in
+    // fixtures/probe-gui-std-handles). A console program gets DOS's
+    // handles anyway.
+    let psp = cpu.current_psp;
+    let std = [0u16, 1, 2].map(|handle| {
+        let sft = dos(cpu, |cpu| crate::dos_files::sft_of(&mut cpu.bus, psp, handle))?;
+        if cpu.bus.disk.handle_device(sft).is_some() {
+            return None;
+        }
+        Some(cpu.bus.win32.objects.add(object::Kind::Dos { handle }, None))
+    });
     let created = create_process(
         cpu,
         &path,
         &line,
         environment,
         Vec::new(),
-        None,
+        std,
         Vec::new(),
         false,
     );
+    // The process holds its own references to them.
+    for id in std.into_iter().flatten() {
+        cpu.bus.win32.objects.release(id);
+    }
     cpu.bus.disk.set_long_name_call(was);
     Ok(created?.process.1)
 }
@@ -1532,10 +2011,11 @@ pub struct Created {
 /// Make a process of the program at `path`, with the command line `line`
 /// and the environment `environment`, and its main thread, ready to run
 /// or suspended. It inherits the handles `inherited`, as (handle,
-/// object). Its standard input, output and error are DOS's handles 0, 1
-/// and 2, or the objects `std` names, by the handles it inherited of them
-/// where it did. `startup` is what GetStartupInfoA gives it. Fails with a
-/// message for the user.
+/// object). Its standard input, output and error are the objects `std`
+/// names, by the handles it inherited of them where it did. For each that
+/// `std` leaves out, a console program has DOS's handle 0, 1 or 2, and a
+/// GUI program none. `startup` is what GetStartupInfoA gives it. Fails
+/// with a message for the user.
 #[allow(clippy::too_many_arguments)]
 fn create_process(
     cpu: &mut Cpu,
@@ -1543,14 +2023,26 @@ fn create_process(
     line: &str,
     environment: Vec<String>,
     inherited: Vec<(u32, u32)>,
-    std: Option<[u32; 3]>,
+    std: [Option<u32>; 3],
     startup: Vec<u8>,
     suspended: bool,
 ) -> Result<Created, String> {
     let file = cpu
-        .read_program_file(path)
+        .read_module_file(path)
         .ok_or_else(|| format!("{} can't be read.", path))?;
-    create_process_from(cpu, path, line, &file, environment, inherited, std, startup, suspended)
+    create_process_from(
+        cpu,
+        path,
+        line,
+        &file,
+        environment,
+        inherited,
+        std,
+        startup,
+        suspended,
+        false,
+        ConsoleLaunch::Inherit(0, None),
+    )
 }
 
 /// The program file `file`, read from `path`, as a game fix patches it
@@ -1569,42 +2061,205 @@ fn patch_at_load(cpu: &mut Cpu, path: &str, file: &[u8]) -> Option<Vec<u8>> {
     Some(patched)
 }
 
-/// The shims the program file `file`, read from `path`, gets: those of
-/// the `win32_shims` setting and of the game fixes for it.
-fn shims_at_load(cpu: &mut Cpu, path: &str, file: &[u8]) -> shims::Shims {
-    let mut all = cpu.bus.win32.shims;
-    if !all.is_empty() {
-        let names: Vec<_> = all.iter().map(|s| s.describe()).collect();
-        let set = shims::name_of(all).unwrap_or("?");
+/// The fix of `game_fixes::Kind::Win32Decrypted` for the program file
+/// `file`, read from `path` and loaded at `image_base`, that waits for
+/// the program's code: None when no fix is for it, or the fix's code
+/// isn't in one section of the file.
+fn decrypted_fix_at_load(
+    cpu: &mut Cpu,
+    path: &str,
+    file: &[u8],
+    image_base: u32,
+) -> Option<DecryptedFix> {
+    if !cpu.bus.game_fixes {
+        return None;
+    }
+    let bus = &cpu.bus;
+    let (fix, code) =
+        crate::game_fixes::decrypted_fix(path, file.len(), |fix| bus.game_fix_enabled(fix))?;
+    let span = crate::game_fixes::code_span(code);
+    let headers = rust_dos_pe::Headers::parse(file).ok()?;
+    let section = headers.sections.iter().find(|s| {
+        let start = s.rva as usize;
+        start <= span.start && span.end <= start + s.mapped_size() as usize
+    });
+    let Some(section) = section else {
         cpu.bus.log_string(&format!(
-            "[W32] win32_shims={}: {} gets {}",
-            set,
+            "[game fix] {}: {} isn't the game's: its sections don't hold the code",
+            fix.name, path
+        ));
+        return None;
+    };
+    let start = image_base.wrapping_add(section.rva);
+    Some(DecryptedFix {
+        name: fix.name,
+        section: start..start.wrapping_add(section.mapped_size()),
+        checks_left: crate::game_fixes::DECRYPTED_CHECKS,
+    })
+}
+
+/// A call of the built-in DLLs, with its return address at `esp`, by the
+/// running process, which has a fix waiting for its code
+/// (`Process::decrypted_fix`). A call from the section that holds the
+/// code comes from code the protection has decrypted: the fix's pieces
+/// are checked, and with all of them as the game shipped them, its
+/// patches are written, through the process's tables, as the loader
+/// writes an image, so read-only pages take them and the decoded
+/// instructions of those pages go. A check that fails counts towards
+/// the fix giving up. Calls from elsewhere, such as the protection's
+/// code, are left alone.
+pub(crate) fn decrypted_fix_call(cpu: &mut Cpu, esp: u32) {
+    let Some(caller) = peek_32(cpu, esp) else {
+        return;
+    };
+    let Some(pending) = running(cpu).and_then(|p| p.decrypted_fix.clone()) else {
+        return;
+    };
+    if !pending.section.contains(&caller) {
+        return;
+    }
+    let Some(fix) = crate::game_fixes::by_name(pending.name) else {
+        return;
+    };
+    let crate::game_fixes::Kind::Win32Decrypted { code, .. } = fix.kind else {
+        return;
+    };
+    let shipped = with_process(cpu, |process, bus| {
+        let base = process.image_base;
+        let memory = &process.memory;
+        let shipped = crate::game_fixes::decrypted_code_is_shipped(code, |at, buf| {
+            memory
+                .read(bus, base.wrapping_add(at as u32), buf)
+                .is_some()
+        });
+        if shipped {
+            for (old, new) in code.patches {
+                memory.write(bus, base.wrapping_add(old.at as u32), new);
+            }
+            process.decrypted_fix = None;
+        } else if let Some(pending) = process.decrypted_fix.as_mut() {
+            pending.checks_left -= 1;
+            if pending.checks_left == 0 {
+                process.decrypted_fix = None;
+            }
+        }
+        shipped
+    });
+    let path = running(cpu).map_or(String::new(), |p| p.path.clone());
+    if shipped {
+        cpu.bus.log_string(&format!(
+            "[game fix] {}: {} ({}): {} patched in memory",
+            fix.name, fix.game, fix.reason, path
+        ));
+    } else if pending.checks_left == 1 {
+        cpu.bus.log_string(&format!(
+            "[game fix] {}: {}'s code isn't the game's after {} checks: left as it is",
+            fix.name,
             path,
-            names.join(", ")
+            crate::game_fixes::DECRYPTED_CHECKS
         ));
     }
+}
+
+/// The shims the program file `file`, read from `path`, gets: those of
+/// the `win32_shims` setting and of the game fixes for it. `win16` says
+/// whether it is the Win16 process, whose tasks the shims checked on a
+/// task go to (`Shim::is_task_only`).
+fn shims_at_load(cpu: &mut Cpu, path: &str, file: &[u8], win16: bool) -> shims::Shims {
+    let all = cpu.bus.win32.shims;
+    let finder = if win16 {
+        ShimFinder::Win16Process
+    } else {
+        ShimFinder::Win32
+    };
+    let names = finder.names(all);
+    if !names.is_empty() {
+        let set = shims::name_of(all).unwrap_or("?");
+        cpu.bus.log_string(&format!("[W32] win32_shims={}: {} gets {}", set, path, names));
+    }
+    all.union(fixed_shims(cpu, path, file.len(), finder))
+}
+
+/// What a set of shims is given to, which decides the shims of it that
+/// change what a program finds, and so those the log names.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum ShimFinder {
+    /// A Win32 process: those checked on the process, not those checked
+    /// on a Win16 task alone.
+    Win32,
+    /// The Win16 process: all of them, those checked on the process for
+    /// it and the others for its tasks, which start with its shims.
+    Win16Process,
+    /// A Win16 task: only those checked on the task. The others are
+    /// checked on the Win16 process, whose shims are the setting's.
+    Win16Task,
+}
+
+impl ShimFinder {
+    /// Whether `shim` changes what this one finds.
+    fn finds(self, shim: shims::Shim) -> bool {
+        match self {
+            ShimFinder::Win32 => !shim.is_task_only(),
+            ShimFinder::Win16Process => true,
+            ShimFinder::Win16Task => shim.is_task_only(),
+        }
+    }
+
+    /// The shims of `set` that this one finds, for the log.
+    fn names(self, set: shims::Shims) -> String {
+        let names: Vec<_> = set
+            .iter()
+            .filter(|&s| self.finds(s))
+            .map(|s| s.describe())
+            .collect();
+        names.join(", ")
+    }
+}
+
+/// The shims the game fixes give the program file of `size` bytes at
+/// `path`, which `finder` gets, each fix logged with the shims of it
+/// that change what `finder` finds.
+pub(crate) fn fixed_shims(
+    cpu: &mut Cpu,
+    path: &str,
+    size: usize,
+    finder: ShimFinder,
+) -> shims::Shims {
+    let mut all = shims::Shims::NONE;
     if !cpu.bus.game_fixes {
         return all;
     }
     let bus = &cpu.bus;
-    let found = crate::game_fixes::win32_shims(path, file.len(), |fix| bus.game_fix_enabled(fix));
+    let found = crate::game_fixes::win32_shims(path, size, |fix| bus.game_fix_enabled(fix));
     for (fix, set) in found {
-        let names: Vec<_> = set.iter().map(|s| s.describe()).collect();
+        all = all.union(set);
+        let names = finder.names(set);
+        if names.is_empty() {
+            continue;
+        }
         cpu.bus.log_string(&format!(
             "[game fix] {}: {} ({}): {} gets {}",
             fix.name,
             fix.game,
             fix.reason,
             path,
-            names.join(", ")
+            names
         ));
-        all = all.union(set);
     }
     all
 }
 
+/// How the process starts, with the parent's pointer to the optional
+/// STARTUPINFOA console title.
+pub(crate) enum ConsoleLaunch<'a> {
+    Inherit(u32, Option<&'a str>),
+    Allocate(u32, &'a str),
+    Detached(u32),
+}
+
 /// `create_process` with the program's file `file`, read already (or
-/// made, as the Win16 process's is).
+/// made, as the Win16 process's is, which `win16` says: its memory
+/// keeps Windows 3.1's VMM's place free, `loader::WIN31_VMM`).
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn create_process_from(
     cpu: &mut Cpu,
@@ -1613,9 +2268,11 @@ pub(crate) fn create_process_from(
     file: &[u8],
     environment: Vec<String>,
     inherited: Vec<(u32, u32)>,
-    std: Option<[u32; 3]>,
+    std: [Option<u32>; 3],
     startup: Vec<u8>,
     suspended: bool,
+    win16: bool,
+    console_launch: ConsoleLaunch<'_>,
 ) -> Result<Created, String> {
     if cpu.bus.win32.pool.is_none() {
         cpu.bus.win32.pool = memory::Pool::take(&mut cpu.bus, loader::MIN_MEMORY);
@@ -1624,11 +2281,32 @@ pub(crate) fn create_process_from(
     // Test Drive 4's race camera).
     let patched = patch_at_load(cpu, path, file);
     let file = patched.as_deref().unwrap_or(file);
-    let loaded = loader::load(cpu, path, line, file, environment)?;
+    let console = rust_dos_pe::Headers::parse(file)
+        .is_ok_and(|h| h.subsystem == rust_dos_pe::SUBSYSTEM_CONSOLE);
+    let titled_console = console && !win16 && !matches!(console_launch, ConsoleLaunch::Detached(_));
+    let title_at = match console_launch {
+        ConsoleLaunch::Inherit(at, _)
+        | ConsoleLaunch::Allocate(at, _)
+        | ConsoleLaunch::Detached(at) => at,
+    };
+    let title = if !win16 && title_at != 0 {
+        let title = cpu.bus.guest_read_asciiz(title_at, kernel32::console::STARTUP_TITLE_CAPACITY);
+        if cpu.bus.guest_faulted() {
+            return Err("The console title could not be read.".into());
+        }
+        Some(title)
+    } else {
+        None
+    };
+    let loaded = loader::load(cpu, path, line, file, environment, win16)?;
     let mut process = loaded.process;
+    process.console_startup_title.0 = title;
     // A program that a game fix gives an older Windows's behaviours
     // (Lunicus's, Win32s's).
-    *process.shims = shims_at_load(cpu, path, file);
+    *process.shims = shims_at_load(cpu, path, file, win16);
+    // A program whose code a game fix patches once a copy protection has
+    // decrypted it (Carmageddon II's, under SafeDisc).
+    process.decrypted_fix = decrypted_fix_at_load(cpu, path, file, process.image_base);
     // It starts in the current directories of the program that starts
     // it, which DOS has.
     process.directories.0 = Some(directories::Directories::now(cpu));
@@ -1657,8 +2335,6 @@ pub(crate) fn create_process_from(
     );
     // As in Wine, every program but a console one gets an input idle
     // event.
-    let console = rust_dos_pe::Headers::parse(file)
-        .is_ok_and(|h| h.subsystem == rust_dos_pe::SUBSYSTEM_CONSOLE);
     if !console {
         let idle = object::Kind::Event {
             manual: true,
@@ -1671,20 +2347,51 @@ pub(crate) fn create_process_from(
             objects.hold(id);
         }
     }
-    process.std = match std {
-        Some(ids) => ids.map(|id| {
+    // A GUI program takes a console handle only if DOS gave it one or
+    // STARTF_USESTDHANDLES says to. Where it has none, GetStdHandle
+    // fails for it. A console program and the Win16 process fall back
+    // to DOS's handle (fixtures/probe-gui-std-handles).
+    let explicit = kernel32::gives_std_handles(&process.startup);
+    let given = console || win16 || process.startup.is_empty() || explicit;
+    // Windows 98 SE passes redirected pipes even to a GUI child without
+    // STARTF_USESTDHANDLES. Use the exact handle when inherited, since
+    // two handles can refer to the same writer. Otherwise each stream
+    // gets a fresh handle, even when both were the same in the parent
+    // (fixtures/probe-win98-pipe). Look up all three before allocating
+    // any new handles, which could reuse the original numbers.
+    let inherited_pipe = [0, 1, 2].map(|i| {
+        let id = std[i]?;
+        if !kernel32::pipe::is_pipe(objects, id) {
+            return None;
+        }
+        let h = if explicit {
+            kernel32::startup_handle(&process.startup, i)
+        } else {
+            win32.processes.get(win32.running)?.std[i]
+        };
+        (process.handles.of(h) == Some(id)).then_some(h)
+    });
+    process.std = [0, 1, 2].map(|i: u16| match std[i as usize] {
+        Some(id) if kernel32::pipe::is_pipe(objects, id) => {
+            inherited_pipe[i as usize].unwrap_or_else(|| {
+                objects.hold(id);
+                process.handles.add(id)
+            })
+        }
+        Some(id) if given => {
             let found = process.handles.iter().find(|&(_, o)| o == id);
             if let Some((handle, _)) = found {
                 return handle;
             }
             objects.hold(id);
             process.handles.add(id)
-        }),
-        None => [0, 1, 2].map(|handle| {
-            let id = objects.add(object::Kind::Dos { handle }, None);
+        }
+        _ if titled_console || win16 => {
+            let id = objects.add(object::Kind::Dos { handle: i }, None);
             process.handles.add(id)
-        }),
-    };
+        }
+        _ => 0,
+    });
     // The built-in DLLs' variables, which the standard handles go in.
     if stubs::init_process(&mut cpu.bus, &mut process).is_none() {
         let objects = &mut cpu.bus.win32.objects;
@@ -1703,10 +2410,37 @@ pub(crate) fn create_process_from(
     }
     let win32 = &mut cpu.bus.win32;
     let objects = &mut win32.objects;
-    // The main thread, which runs the program's entry point, after the
-    // entry points of the DLLs it came with when there are any: from
-    // KERNEL32's process start, with the entry point in EAX.
-    let attach = process.modules.iter().any(|m| m.entry != 0);
+    if titled_console {
+        let title = process.console_startup_title.0.clone().unwrap_or_else(|| {
+            let name = match console_launch {
+                ConsoleLaunch::Inherit(_, Some(name)) | ConsoleLaunch::Allocate(_, name) => {
+                    name.rsplit(['\\', '/', ':']).next().unwrap_or(name)
+                }
+                _ => &process.name,
+            };
+            kernel32::console::default_title(name, nls::of(win32.os_locale).oem())
+        });
+        let inherited = match console_launch {
+            ConsoleLaunch::Inherit(..) => win32
+                .processes
+                .get(win32.running)
+                .and_then(|parent| parent.console.0),
+            _ => None,
+        };
+        let console = if let Some(id) = inherited {
+            process.pending_console_title.0 = Some(title);
+            objects.hold(id);
+            id
+        } else {
+            objects.add(object::Kind::Console { title }, None)
+        };
+        process.console.0 = Some(console);
+        *process.console_initialized = true;
+    }
+    // KERNEL32's process start sets the inherited console's title and
+    // runs the DLLs' entry points before the program's entry point in EAX.
+    let attach =
+        process.pending_console_title.0.is_some() || process.modules.iter().any(|m| m.entry != 0);
     let mut ctx = Context {
         eip: if attach {
             kernel32::process_start_address()
@@ -1863,12 +2597,28 @@ fn end_process(cpu: &mut Cpu, index: usize, code: u32) {
     // With no process left, the time until the next program starts is
     // DOS's: the threads' count stops here (`thread::charge`).
     thread::charge(cpu);
-    let code = cpu.bus.win32.exit_code;
     // The last program's loops get their summaries.
     trace::flush(cpu);
-    let (rm_stack, a20) = (cpu.bus.win32.rm_stack, cpu.bus.win32.a20);
     // The breakpoints were the last thread's, which is gone.
     seh::set_debug_registers(cpu, &[0; 6]);
+    // The process's page tables went with it.
+    system::enter_real(cpu, (ROM_SEG, EXIT), cpu.bus.win32.rm_stack, 0x0202);
+    if cpu.state == CpuState::Halted {
+        cpu.state = CpuState::Running;
+    }
+    // The session goes on for the DOS program that runs, which goes on
+    // alone, and for those that still wait to start.
+    if !dosvm::resume_after_last_process(cpu) && !dosvm::start_after_last_process(cpu) {
+        end_session(cpu);
+    }
+}
+
+/// The session's last program ended, a Windows program or a DOS program
+/// one started (`dosvm::ended`): the session's DOS process ends, or the
+/// next program of the boot starts in it.
+fn end_session(cpu: &mut Cpu) {
+    let win32 = &cpu.bus.win32;
+    let (code, rm_stack, a20) = (win32.exit_code, win32.rm_stack, win32.a20);
     // DOS has the directories back that it had before the session.
     directories::session_ended(cpu);
     system::enter_real(cpu, (ROM_SEG, EXIT), rm_stack, 0x0202);
@@ -1884,13 +2634,14 @@ fn end_process(cpu: &mut Cpu, index: usize, code: u32) {
         cpu.set_ax(0x4C00 | (code & 0xFF) as u16);
     }
     cpu.bus.set_a20(a20);
-    if cpu.state == CpuState::Halted {
-        cpu.state = CpuState::Running;
-    }
 }
 
-/// The session's processes are gone: its memory, files and objects go.
+/// The session's processes are gone: the desktop, memory, files and
+/// objects go.
 fn release_session(cpu: &mut Cpu) {
+    if cpu.bus.win32.user.desktop {
+        user32::paint::leave_desktop(cpu);
+    }
     if let Some(pool) = cpu.bus.win32.pool.take() {
         pool.release(&mut cpu.bus);
     }
@@ -1910,8 +2661,9 @@ fn remove_process(cpu: &mut Cpu, index: usize, code: u32) -> bool {
     let (name, threads) = (process.name.clone(), process.threads.len());
     let tids: Vec<u32> = process.threads.iter().map(|t| t.id).collect();
     for i in 0..threads {
-        thread::end(win32, index, i, code);
+        thread::end(cpu, index, i, code);
     }
+    let win32 = &mut cpu.bus.win32;
     let process = &mut win32.processes[index];
     let handles: Vec<u32> = process.handles.iter().map(|(_, id)| id).collect();
     let own = process.object;
@@ -1943,7 +2695,14 @@ fn remove_process(cpu: &mut Cpu, index: usize, code: u32) -> bool {
     if pid == cpu.bus.win32.win16.pid {
         crate::win16::dos::free_pdbs(cpu);
     }
+    let shown = shows_console(&cpu.bus.win32, &cpu.bus.win32.processes[index]);
     let process = cpu.bus.win32.processes.remove(index);
+    if let Some(console) = process.console.0 {
+        cpu.bus.win32.objects.release(console);
+        if shown {
+            text_screen_free(cpu);
+        }
+    }
     // Its views of file mappings go with it.
     cpu.bus.win32.mappings_due = true;
     process.memory.release(&mut cpu.bus);
@@ -1966,12 +2725,22 @@ fn remove_process(cpu: &mut Cpu, index: usize, code: u32) -> bool {
     dsound::process_ended(cpu, process.id, &tids);
     dinput::process_ended(cpu, process.id, &tids);
     winmm::process_ended(cpu, process.id, &tids);
-    glide::process_ended(cpu, process.id, &tids);
+    // A built-in DLL's image stays reserved after its last FreeLibrary
+    // (`loader::unmap`): this finds GLIDE3X.DLL in a process that freed
+    // it too, which `modules` no longer lists.
+    let glide3 = glide::DLL3.base;
+    let had_glide3 = process
+        .memory
+        .region(glide3)
+        .is_some_and(|r| r.start == glide3 && r.kind == memory::MEM_IMAGE);
+    glide::process_ended(cpu, process.id, had_glide3);
     opengl32::process_ended(cpu, process.id);
     dmusic::process_ended(cpu, process.id);
     dshow::process_ended(cpu, process.id);
     shell32::process_ended(cpu, process.id);
     dplayx::process_ended(cpu, process.id);
+    wsock32::udp::process_ended(cpu, process.id);
+    wininet::process_ended(cpu, process.id);
     dpnet::process_ended(cpu, process.id);
     user32::ddeml::process_ended(cpu, process.id);
     if process.id == cpu.bus.win32.win16.pid {
@@ -2185,8 +2954,21 @@ fn not_written_here(
     None
 }
 
-/// Say `message` on standard error (DOS's handle 2).
+/// Say `message` on standard error (DOS's handle 2), as the program it
+/// is about ends. If it was the last program for the GUI subsystem, a
+/// desktop with no window on it leaves the screen first
+/// (`paint::leave_bare_desktop`), so the message is on the text screen
+/// and stays there at the prompt after the program.
 fn say(cpu: &mut Cpu, message: &str) {
+    let win32 = &mut cpu.bus.win32;
+    let mut ending = 0;
+    if let Some(p) = win32.processes.get_mut(win32.running) {
+        *p.desktop_at = 0;
+        ending = p.id;
+    }
+    if !gui_keeps_desktop(cpu, ending) {
+        user32::paint::leave_bare_desktop(cpu, ending);
+    }
     let mut bytes = crate::dosstr::to_bytes(message);
     bytes.extend_from_slice(b"\r\n");
     let _ = dos(cpu, |cpu| {
@@ -2276,10 +3058,19 @@ pub fn process_ended(cpu: &mut Cpu, psp: u16) {
         cpu.bus.win32.opengl32 = opengl32::State::default();
         cpu.bus.win32.shell = shell32::State::default();
         cpu.bus.win32.dde = user32::ddeml::State::default();
+        // The DOS programs they started went with the DOS process, and
+        // with the one running the real-mode call that ran it. The
+        // session would stay active otherwise, and no Windows program
+        // could start.
+        *cpu.bus.win32.dosvm = dosvm::State::default();
+        cpu.bus.win32.real_mode.clear();
         cpu.bus.set_a20(a20);
     }
     cpu.bus.win32.pending = None;
     boot::dos_process_ended(cpu);
+    // Started on demand, the built-in Windows goes once its programs
+    // have: the machine is plain DOS again (`Win32::shown`).
+    dll_files::sync(&mut cpu.bus);
 }
 
 /// Put the .reg file `text` into the registry, as a game profile's
@@ -2370,9 +3161,22 @@ crate::state_fields!(Process {
     gdi_heap,
     atoms,
     olesvr,
+    winsock_block,
+    winsock_startups,
+    d3dxof,
+    msxml,
+    shdocvw,
+    setupapi,
+    console,
+    console_initialized,
+    console_startup_title,
+    pending_console_title,
+    desktop_at,
 } skip {
     file_apis_oem,
+    shfolder_newer,
     older_images,
+    decrypted_fix,
 });
 crate::state_fields!(Win32 {
     pending,
@@ -2433,16 +3237,23 @@ crate::state_fields!(Win32 {
     dosvm,
     directories,
     run_mark,
+    winsock_next,
+    winsock_sockets,
+    wininet,
+    uptime,
 } skip {
     enabled,
+    on_demand,
     guest_dlls,
     guest_replace,
     version,
     depth,
+    depth_picked,
     desktop,
     locale,
     shims,
     outlines,
+    indeo3_dither,
     dll_files,
     trace,
     trace3d,
@@ -2456,3 +3267,90 @@ crate::state_fields!(Win32 {
     mappings_due,
     call_counts,
 });
+
+#[cfg(test)]
+mod stub_tests {
+    use super::{dos_file_name, stub_is_own_program};
+
+    /// A Windows program whose DOS stub, after a 64-byte MZ header, is
+    /// `code`, with its new header right after it.
+    fn program(code: &[u8]) -> Vec<u8> {
+        let mut bytes = vec![0; 0x40];
+        bytes[0..2].copy_from_slice(b"MZ");
+        let image = 0x40 + code.len();
+        bytes[2..4].copy_from_slice(&((image % 512) as u16).to_le_bytes());
+        bytes[4..6].copy_from_slice(&(image.div_ceil(512) as u16).to_le_bytes());
+        bytes[8..10].copy_from_slice(&4u16.to_le_bytes());
+        bytes[0x3C..0x40].copy_from_slice(&(image as u32).to_le_bytes());
+        bytes.extend_from_slice(code);
+        bytes.extend_from_slice(b"NE");
+        bytes.resize(bytes.len() + 0x40, 0);
+        bytes
+    }
+
+    /// A stub that says the program needs Windows is the stub of a
+    /// Windows program, whatever its size; one of 2 KB or more that
+    /// never names Windows is a program of its own.
+    #[test]
+    fn a_stub_of_2_kb_that_never_names_windows_is_a_program_of_its_own() {
+        let message = b"This program requires Microsoft Windows.\r\n$";
+        assert!(!stub_is_own_program(&program(message)));
+        let mut long_message = message.to_vec();
+        long_message.resize(11 * 1024, 0x90);
+        assert!(!stub_is_own_program(&program(&long_message)));
+        assert!(stub_is_own_program(&program(&[0x90; 2048])));
+        assert!(!stub_is_own_program(&program(&[0x90; 2047])));
+        // An MZ header that gives the whole file's size: the stub ends at
+        // the new header.
+        let mut whole = program(&[0x90; 100]);
+        let size = whole.len() + 4096;
+        whole.resize(size, 0);
+        whole[2..4].copy_from_slice(&((size % 512) as u16).to_le_bytes());
+        whole[4..6].copy_from_slice(&(size.div_ceil(512) as u16).to_le_bytes());
+        assert!(!stub_is_own_program(&whole));
+        assert!(!stub_is_own_program(b"MZ"));
+    }
+
+    #[test]
+    fn the_notice_names_the_file() {
+        assert_eq!(dos_file_name("C:\\GAMES\\SETUP.EXE"), "SETUP.EXE");
+        assert_eq!(dos_file_name("D:SETUP.EXE"), "SETUP.EXE");
+        assert_eq!(dos_file_name("SETUP.EXE"), "SETUP.EXE");
+    }
+}
+
+#[cfg(test)]
+mod shim_finder_tests {
+    use super::ShimFinder;
+    use super::shims::{Shim, Shims};
+
+    /// Each of the three names only the shims checked on it: a Win16
+    /// task's game fix with a shim of the process gets nothing of it.
+    #[test]
+    fn each_finder_names_the_shims_checked_on_it() {
+        let set = Shims::of(&[Shim::Win31GdiHeap, Shim::Win31Version]);
+        let (heap, version) = (Shim::Win31GdiHeap.describe(), Shim::Win31Version.describe());
+        assert_eq!(ShimFinder::Win32.names(set), heap);
+        assert_eq!(ShimFinder::Win16Task.names(set), version);
+        assert_eq!(ShimFinder::Win16Process.names(set), format!("{heap}, {version}"));
+    }
+}
+
+#[cfg(test)]
+mod session_tests {
+    use super::release_session;
+    use crate::cpu::Cpu;
+    use crate::video::VideoMode;
+
+    #[test]
+    fn release_session_leaves_desktop_and_restores_text_mode() {
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        cpu.bus.win32.user.desktop = true;
+        cpu.bus.video_mode = VideoMode::Vesa;
+
+        release_session(&mut cpu);
+
+        assert!(!cpu.bus.win32.user.desktop);
+        assert_eq!(cpu.bus.video_mode, VideoMode::Text80x25Color);
+    }
+}

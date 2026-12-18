@@ -198,6 +198,13 @@ pub const CLSID_MPEG_VIDEO_CODEC: Guid = guid(
     0x11CE,
     [0x9B, 0xD9, 0x00, 0x00, 0xE2, 0x02, 0x59, 0x9C],
 );
+pub const TIME_FORMAT_NONE: Guid = guid(0, 0, 0, [0; 8]);
+pub const TIME_FORMAT_FRAME: Guid = guid(
+    0x7B78_5570,
+    0x8C82,
+    0x11CF,
+    [0xBC, 0x0C, 0x00, 0xAA, 0x00, 0xAC, 0x74, 0xF6],
+);
 pub const TIME_FORMAT_MEDIA_TIME: Guid = guid(
     0x7B78_5574,
     0x8C82,
@@ -398,9 +405,9 @@ static QUARTZ_APIS: &[Api] = &[
     method("Seeking_GetCapabilities", 2, graph::get_capabilities),
     method("Seeking_CheckCapabilities", 2, graph::check_capabilities),
     method("Seeking_IsFormatSupported", 2, graph::is_format_supported),
-    method("Seeking_QueryPreferredFormat", 2, graph::get_time_format),
+    method("Seeking_QueryPreferredFormat", 2, graph::query_preferred_format),
     method("Seeking_GetTimeFormat", 2, graph::get_time_format),
-    method("Seeking_IsUsingTimeFormat", 2, graph::is_format_supported),
+    method("Seeking_IsUsingTimeFormat", 2, graph::is_using_time_format),
     method("Seeking_SetTimeFormat", 2, graph::set_time_format),
     method("Seeking_GetDuration", 2, graph::get_duration),
     method("Seeking_GetStopPosition", 2, graph::get_stop_position),
@@ -1745,7 +1752,7 @@ pub fn poll(cpu: &mut Cpu, pid: u32, now: u64) {
 /// or its clocks an advise.
 pub fn next_due(cpu: &Cpu, pid: Option<u32>) -> Option<u64> {
     let s = &cpu.bus.win32.dshow;
-    [stream::next_due(s, pid), sample::next_due(s, pid)]
+    [stream::next_due(s, pid), sample::next_due(s, crate::idle::uptime_ms(cpu), pid)]
         .into_iter()
         .flatten()
         .min()
@@ -1857,10 +1864,16 @@ fn release(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let Some(id) = object_of(cpu, args[0]) else {
         return Some(0);
     };
-    // A graph's last reference: the program's filters in it are told
-    // first, which calls into the program.
-    if state(cpu).get(id).is_some_and(|o| o.refs == 1) && filter::has_filters(cpu, id) {
-        return filter::close(cpu, id);
+    // A graph's last reference: its video window is destroyed, and the
+    // program's filters in it are told before it goes. Both call into
+    // the program (`graph::release_last`).
+    if state(cpu).get(id).is_some_and(|o| o.refs == 1) {
+        if graph::graph(cpu, id).is_some() {
+            return graph::release_last(cpu, id);
+        }
+        if stream::needs_guest_release(cpu, id) {
+            return stream::release_last(cpu, id);
+        }
     }
     Some(drop_ref(cpu, id))
 }

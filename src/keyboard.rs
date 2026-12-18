@@ -255,6 +255,29 @@ pub fn queue_keystroke(bus: &mut Bus, key: u16) -> bool {
     true
 }
 
+/// `queue_keystroke` for a keystroke the host typed while the machine
+/// runs: it stands for a key that came with IRQ 1. When the PICs would
+/// pass IRQ 1 on (unmasked, nothing of the same or higher priority in
+/// service: Intel 8259A data sheet, interrupt mask register and priority
+/// resolver) and IF is set, that IRQ ends a HLT the CPU waits in (Intel
+/// SDM Vol. 2A, HLT), so a program that waits for keys with STI; HLT (the
+/// shell's PAUSE and CHOICE, EDIT) sees it at once rather than at the
+/// next timer tick, and it counts as an interrupt taken
+/// (`Cpu::interrupts_taken`). Otherwise the HLT goes on until the next
+/// interrupt; a real request would stay latched and end a later HLT at
+/// once (#4031).
+pub fn queue_typed_keystroke(cpu: &mut crate::cpu::Cpu, key: u16) -> bool {
+    let queued = queue_keystroke(&mut cpu.bus, key);
+    let irq = cpu.get_cpu_flag(crate::cpu::CpuFlags::IF) && cpu.bus.pic.would_take(1);
+    if queued && irq {
+        cpu.interrupts_taken += 1;
+        if cpu.state == crate::cpu::CpuState::Halted {
+            cpu.state = crate::cpu::CpuState::Running;
+        }
+    }
+    queued
+}
+
 /// Queue a keystroke for the BIOS's buffer; false when the buffer would be
 /// full, and the keystroke is dropped.
 fn push_keystroke(bus: &mut Bus, key: u16) -> bool {
@@ -799,8 +822,17 @@ pub fn drop_unseen_keys(bus: &mut Bus) {
 /// Let go of every key the machine holds, as the host takes the keyboard
 /// away: their break codes, and Shift, Ctrl and Alt up. The locks stay.
 pub fn release_all(bus: &mut Bus) {
+    release_all_but(bus, &[]);
+}
+
+/// `release_all`, but for the keys of `keep` (scan code, extended), which
+/// stay down without a break code. A front end calls it after a state
+/// replaced the machine (a rewind, a state loaded), whose keys are those
+/// held when the state was saved, with the keys the host holds now, and
+/// then presses those the state didn't hold.
+pub fn release_all_but(bus: &mut Bus, keep: &[(u8, bool)]) {
     for id in 0..512 {
-        if bus.kbd.is_held(id) {
+        if bus.kbd.is_held(id) && !keep.iter().any(|&(scan, extended)| key_id(scan, extended) == id) {
             key_event(bus, (id & 0x7F) as u8, id >= 256, false, None);
         }
     }
@@ -978,6 +1010,25 @@ const KEYS: &[(&str, PcKey)] = &[
 pub fn lookup(name: &str) -> Option<PcKey> {
     let lower = name.to_ascii_lowercase();
     KEYS.iter().find(|(n, _)| *n == lower).map(|(_, key)| *key)
+}
+
+/// Names of `KEYS` that another name of the same key stands for: the
+/// names a gamepad mapping is written with are DOS.YML's.
+const ALIASES: [&str; 11] =
+    ["return", "esc", "lshift", "shift", "rshift", "ctrl", "lctrl", "rctrl", "alt", "lalt", "ralt"];
+
+/// Every PC key, once each, by the name a gamepad mapping writes it with:
+/// `leftctrl` for left Ctrl, `escape` for Esc.
+pub fn key_names() -> impl Iterator<Item = &'static str> {
+    KEYS.iter().map(|(name, _)| *name).filter(|name| !ALIASES.contains(name) && *name != "grave")
+}
+
+/// The name of the key with set-1 scan code `scan` (an E0 key's if
+/// `extended`), as `key_names` has it.
+pub fn key_name(scan: u8, extended: bool) -> Option<&'static str> {
+    key_names().find(|name| {
+        lookup(name).is_some_and(|key| key.scan == scan && key.extended == extended)
+    })
 }
 
 /// Map a character to (key, needs_shift) for typing text.

@@ -192,6 +192,7 @@ const T_SPEC: u16 = EXPLORER_FIRST + 15;
 const T_FILE_PATH: u16 = EXPLORER_FIRST + 16;
 const T_RESULT: u16 = EXPLORER_FIRST + 17;
 const T_NEW_FOLDER: u16 = EXPLORER_FIRST + 18;
+const T_CONFIRM_SEVERAL: u16 = EXPLORER_FIRST + 19;
 
 pub fn then(cpu: &mut Cpu, id: u16, c: &mut Ctx) -> Vec<Op> {
     let dlg = c.hwnd;
@@ -302,6 +303,13 @@ pub fn then(cpu: &mut Cpu, id: u16, c: &mut Ctx) -> Vec<Op> {
                 finish(cpu, &mut d, c.word(0) != 0, &mut o);
             }
         }
+        T_CONFIRM_SEVERAL => {
+            if c.last == IDYES {
+                let names = quoted(d.text.trim_end());
+                let (read_only, confirmed) = (c.word(0) != 0, c.word(1) as usize);
+                open_several(cpu, &mut d, &names, read_only, confirmed, &mut o);
+            }
+        }
         T_FILEOK => {
             if c.last == 0 {
                 let args = [d.custom, d.fileok, 0, d.ofn];
@@ -316,9 +324,9 @@ pub fn then(cpu: &mut Cpu, id: u16, c: &mut Ctx) -> Vec<Op> {
         }
         T_TYPE => {
             if let Some((_, patterns)) = d.filters.get(c.last as usize).cloned() {
-                d.index = c.last + (!d.custom_filter) as u32;
+                d.index = d.type_index(c.last);
                 cpu.bus.guest_write_32(d.ofn + 4 * O_INDEX as u32, d.index);
-                d.filter = patterns.to_ascii_lowercase();
+                d.filter = patterns;
                 let dir = d.dir.clone();
                 browse(cpu, &mut d, &dir, &mut o);
                 if d.flags & OFN_EXPLORER != 0 {
@@ -627,10 +635,10 @@ fn file_types(cpu: &mut Cpu, d: &mut FileDlg, o: &mut Ops) {
         if d.index == 0 && custom == 0 {
             d.index = 1;
         }
-        let cb = d.index - (1 - custom);
+        let cb = d.type_entry(d.index);
         o.send(cpu, cmb1, CB_SETCURSEL, cb, 0);
         if let Some((_, patterns)) = d.filters.get(cb as usize) {
-            d.filter = patterns.to_ascii_lowercase();
+            d.filter = patterns.clone();
         }
     } else {
         d.index = 0;
@@ -897,6 +905,37 @@ fn combine(cpu: &mut Cpu, dir: &str, text: &str) -> String {
     kernel32::full_path(cpu, &join(dir, &t))
 }
 
+/// Whether files with the extension `ext` have a type in the registry
+/// (HKEY_CLASSES_ROOT\.ext).
+fn registered(cpu: &mut Cpu, ext: &str) -> bool {
+    let key = format!(".{ext}");
+    crate::win32::registry::key_exists(cpu, crate::win32::registry::HKEY_CLASSES_ROOT, &key)
+}
+
+/// The extension that a file named `name` gets: none where it has
+/// lpstrDefExt's or one with a type in the registry, else the first
+/// pattern's of the file type chosen, as it is written there, or
+/// lpstrDefExt where that has a wildcard. None where lpstrDefExt is
+/// NULL: an empty one still takes the file type's. With lpstrDefExt
+/// "wld", `new.game` becomes new.game.wld, `new.txt` and `new.wld` stay
+/// (fixtures/probe-file-dialog-defext, on Windows 95 and 98 SE, each
+/// with its own registered extensions).
+fn ext_to_add(cpu: &mut Cpu, d: &FileDlg, name: &str) -> Option<String> {
+    let def = d.default_ext()?;
+    let typed = extension(name);
+    if !typed.is_empty() && (typed.eq_ignore_ascii_case(def) || registered(cpu, typed)) {
+        return None;
+    }
+    let first = d.filter.split(';').next().unwrap_or("").trim();
+    let ext = extension(first);
+    let ext = if ext.is_empty() || ext.contains(['*', '?']) {
+        def
+    } else {
+        ext
+    };
+    (!ext.is_empty()).then(|| ext.to_string())
+}
+
 /// OK (Wine's FILEDLG95_OnOpen): a folder typed or chosen is shown, a
 /// pattern becomes the filter, a file is checked as the flags ask and
 /// becomes the result.
@@ -911,15 +950,19 @@ fn open(cpu: &mut Cpu, d: &mut FileDlg, read_only: bool, o: &mut Ops) {
         }
         return;
     }
+    // Names in quotes: in a dialog that takes several, a list, even of
+    // one; in one that doesn't, the name, which gets no extension
+    // (fixtures/probe-file-dialog-defext).
+    let mut exact = false;
     if d.flags & OFN_ALLOWMULTISELECT != 0 && text.contains('"') {
         let names = quoted(&text);
-        if names.len() > 1 {
-            open_several(cpu, d, &names, read_only, o);
+        if !names.is_empty() {
+            open_several(cpu, d, &names, read_only, 0, o);
             return;
         }
-        if let Some(name) = names.into_iter().next() {
-            text = name;
-        }
+    } else if text.len() > 2 && text.starts_with('"') && text.ends_with('"') {
+        text = text[1..text.len() - 1].to_string();
+        exact = true;
     }
     let caption = if d.title.is_empty() {
         if d.save { "Save As" } else { "Open" }.to_string()
@@ -968,43 +1011,56 @@ fn open(cpu: &mut Cpu, d: &mut FileDlg, read_only: bool, o: &mut Ops) {
         o.send(cpu, edit, EM_SETSEL, 0, u32::MAX);
         return;
     }
-    if validate {
-        let folder_there = is_dir(cpu, &folder(&path[..at]));
-        if !folder_there {
-            if d.flags & OFN_PATHMUSTEXIST != 0 {
-                let msg = format!(
-                    "{}\nPath does not exist.\nCheck the path and try again.",
-                    path
-                );
-                o.message_box(cpu, dlg, &msg, &caption, MB_OK | MB_ICONEXCLAMATION);
-                return;
-            }
-        } else if d.flags & OFN_FILEMUSTEXIST != 0 && !d.save && !exists(cpu, &path) {
-            let msg = format!(
-                "{}\nFile not found.\nPlease verify the correct file name was given.",
-                base
-            );
-            o.message_box(cpu, dlg, &msg, &caption, MB_OK | MB_ICONEXCLAMATION);
-            return;
-        }
+    // Windows 98 SE checks the folder first, and names it with the
+    // file as typed; then the extension goes on, before the other
+    // checks, so `savegame` finds savegame.wld. Under OFN_NOVALIDATE no
+    // extension goes on (fixtures/probe-file-dialog-defext).
+    if validate && d.flags & OFN_PATHMUSTEXIST != 0 && !is_dir(cpu, &folder(&path[..at])) {
+        let msg = format!(
+            "{}\nPath does not exist.\nPlease verify the correct path was given.",
+            path
+        );
+        o.message_box(cpu, dlg, &msg, &caption, MB_OK | MB_ICONEXCLAMATION);
+        return;
     }
-    // A name without an extension takes the filter's, or the default.
-    if extension(&base).is_empty() {
-        let first = d.filter.split(';').next().unwrap_or("").trim().to_string();
-        let mut ext = extension(&first).to_string();
-        if ext.is_empty() {
-            ext = d.def_ext.clone();
-        }
-        if !ext.is_empty() && !ext.contains(['*', '?']) {
-            let with = format!("{}.{}", path, ext);
-            if d.save || exists(cpu, &with) {
-                path = with;
-            }
-        }
+    // A name with a registered extension, or in quotes, is named by its
+    // full path in the boxes below; any other as typed, with the
+    // extension added.
+    exact |= !extension(&base).is_empty() && registered(cpu, extension(&base));
+    let typed_len = path.len();
+    if validate
+        && !exact
+        && let Some(ext) = ext_to_add(cpu, d, &base)
+    {
+        path = add_ext(cpu, &path, &ext, !d.save);
     }
-    if !d.def_ext.is_empty() {
-        let same = extension(&path).eq_ignore_ascii_case(&d.def_ext);
-        set_ofn_flags(cpu, d, OFN_EXTENSIONDIFFERENT, !same);
+    let shown = if exact {
+        path.clone()
+    } else {
+        format!("{text}{}", &path[typed_len..])
+    };
+    // A folder named with the extension is shown, the name kept.
+    if path.len() != typed_len && is_dir(cpu, &path) {
+        change_folder(cpu, d, &path, o);
+        o.send(cpu, edit, EM_SETSEL, 0, u32::MAX);
+        return;
+    }
+    if validate && d.flags & OFN_FILEMUSTEXIST != 0 && !d.save && !exists(cpu, &path) {
+        let msg = format!(
+            "{}\nFile not found.\nPlease verify the correct file name was given.",
+            shown
+        );
+        o.message_box(cpu, dlg, &msg, &caption, MB_OK | MB_ICONEXCLAMATION);
+        return;
+    }
+    // Only a file with an extension other than the program's
+    // lpstrDefExt has OFN_EXTENSIONDIFFERENT: CDM_SETDEFEXT doesn't
+    // change what it is compared with (fixtures/probe-file-dialog-defext).
+    let def = read_def_ext(cpu, d);
+    if let Some(def) = def {
+        let ext = extension(&path);
+        let other = !ext.is_empty() && !ext.eq_ignore_ascii_case(&def);
+        set_ofn_flags(cpu, d, OFN_EXTENSIONDIFFERENT, other);
     }
     d.path = path.clone();
     let there = exists(cpu, &path);
@@ -1015,10 +1071,7 @@ fn open(cpu: &mut Cpu, d: &mut FileDlg, read_only: bool, o: &mut Ops) {
         return;
     }
     if !d.save && d.flags & OFN_CREATEPROMPT != 0 && !there {
-        let msg = format!(
-            "{}\nThis file does not exist.\nDo you want to create it?",
-            path
-        );
+        let msg = format!("{}\nThis file does not exist.\n\nCreate the file?", shown);
         o.message_box(cpu, dlg, &msg, &caption, MB_YESNO | MB_ICONEXCLAMATION);
         o.then(T_CONFIRM, &[read_only as u32]);
         return;
@@ -1031,7 +1084,7 @@ fn open(cpu: &mut Cpu, d: &mut FileDlg, read_only: bool, o: &mut Ops) {
 fn finish(cpu: &mut Cpu, d: &mut FileDlg, read_only: bool, o: &mut Ops) {
     set_ofn_flags(cpu, d, OFN_READONLY, read_only);
     let path = d.path.clone();
-    if !write_result(cpu, d, &path) {
+    if !write_result(cpu, d, &path, false) {
         set_extended_error(cpu, FNERR_BUFFERTOOSMALL);
         o.user(cpu, "EndDialog", &[d.hwnd, 0]);
         return;
@@ -1055,36 +1108,110 @@ fn file_ok(cpu: &Cpu, d: &FileDlg, o: &mut Ops) {
     }
 }
 
-/// Several files chosen: lpstrFile gets the folder, then each name,
-/// each after a 0, and a 0 after the last.
-fn open_several(cpu: &mut Cpu, d: &mut FileDlg, names: &[String], read_only: bool, o: &mut Ops) {
-    if d.flags & OFN_FILEMUSTEXIST != 0 && !d.save {
-        for name in names {
-            let path = combine(cpu, &d.dir, name);
-            if !exists(cpu, &path) {
-                let msg = format!(
-                    "{}\nFile not found.\nPlease verify the correct file name was given.",
-                    name
-                );
-                let caption = if d.save { "Save As" } else { "Open" };
-                o.message_box(cpu, d.hwnd, &msg, caption, MB_OK | MB_ICONEXCLAMATION);
-                return;
-            }
-        }
-    }
-    set_ofn_flags(cpu, d, OFN_READONLY, read_only);
+/// Names in quotes, one or several: lpstrFile gets the folder, then
+/// each name, each after a 0, and a 0 after the last. Windows 98 SE
+/// takes each as a file: a folder or a pattern isn't opened or made
+/// the filter, and no OFN_EXTENSIONDIFFERENT is set. Each name takes an
+/// extension as one file does, under OFN_NOVALIDATE too. Unless that is
+/// set, a name in a folder that isn't there gets "Path does not exist"
+/// and, in Open, a file that isn't there "File not found", OFN_CREATEPROMPT
+/// asking for it as OFN_FILEMUSTEXIST does, both naming the file as
+/// typed; in Save, OFN_OVERWRITEPROMPT asks about each file that is
+/// there, by its full path. Windows writes the folder, nFileOffset and
+/// an nFileExtension of 0 first, then each name once it is checked, so
+/// a program whose second file isn't there finds the folder and the
+/// first name after Cancel (fixtures/probe-file-dialog-defext, N32 and
+/// N78 to N86). `confirmed` names are past their replace prompt.
+fn open_several(
+    cpu: &mut Cpu,
+    d: &mut FileDlg,
+    names: &[String],
+    read_only: bool,
+    confirmed: usize,
+    o: &mut Ops,
+) {
     let dir = folder(&d.dir);
     let mut out = crate::dosstr::to_bytes(&dir);
     out.push(0);
     let offset = out.len();
-    for name in names {
-        out.extend(crate::dosstr::to_bytes(name));
-        out.push(0);
-    }
-    out.push(0);
     let file = cpu.bus.guest_read_32(d.ofn + 4 * O_FILE as u32);
-    let max = cpu.bus.guest_read_32(d.ofn + 4 * O_MAX_FILE as u32);
-    if out.len() > max as usize {
+    let max = cpu.bus.guest_read_32(d.ofn + 4 * O_MAX_FILE as u32) as usize;
+    // What of `out` is in lpstrFile so far; 0 while it doesn't fit.
+    let mut written = 0;
+    let write = |cpu: &mut Cpu, out: &[u8], written: &mut usize| {
+        if out.len() <= max && file != 0 && cpu.bus.guest_probe(file, out.len(), true) {
+            cpu.bus.guest_write_bytes(file + *written as u32, &out[*written..]);
+            *written = out.len();
+        }
+    };
+    write(cpu, &out, &mut written);
+    if written != 0 {
+        cpu.bus.guest_write_16(d.ofn + 56, offset as u16);
+        cpu.bus.guest_write_16(d.ofn + 58, 0);
+    }
+    let validate = d.flags & OFN_NOVALIDATE == 0;
+    let caption = if d.title.is_empty() {
+        if d.save { "Save As" } else { "Open" }.to_string()
+    } else {
+        d.title.clone()
+    };
+    for (i, name) in names.iter().enumerate() {
+        // The full path drops the dots and spaces at the name's end, so
+        // its extension decides, as it does for one name in `open`.
+        let typed = combine(cpu, &d.dir, name);
+        let at = name_offset(&typed);
+        if validate && d.flags & OFN_PATHMUSTEXIST != 0 && !is_dir(cpu, &folder(&typed[..at])) {
+            let msg = format!(
+                "{}\nPath does not exist.\nPlease verify the correct path was given.",
+                name
+            );
+            o.message_box(cpu, d.hwnd, &msg, &caption, MB_OK | MB_ICONEXCLAMATION);
+            return;
+        }
+        let path = match ext_to_add(cpu, d, &typed) {
+            Some(ext) => add_ext(cpu, &typed, &ext, !d.save),
+            None => typed.clone(),
+        };
+        let must_exist = d.flags & (OFN_FILEMUSTEXIST | OFN_CREATEPROMPT) != 0;
+        if validate && must_exist && !d.save && !exists(cpu, &path) {
+            let msg = format!(
+                "{}\nFile not found.\nPlease verify the correct file name was given.",
+                name
+            );
+            o.message_box(cpu, d.hwnd, &msg, &caption, MB_OK | MB_ICONEXCLAMATION);
+            return;
+        }
+        if validate
+            && d.save
+            && d.flags & OFN_OVERWRITEPROMPT != 0
+            && i >= confirmed
+            && exists(cpu, &path)
+        {
+            let msg = format!("{} already exists.\nDo you want to replace it?", path);
+            o.message_box(cpu, d.hwnd, &msg, &caption, MB_YESNO | MB_ICONEXCLAMATION);
+            o.then(T_CONFIRM_SEVERAL, &[read_only as u32, i as u32 + 1]);
+            return;
+        }
+        // The name as typed, or with the extension added after it once
+        // the dots and spaces the path dropped are gone: `savegame.`
+        // becomes savegame.wld. A name that is only dots and spaces
+        // keeps them, as kernel32's `dos_path` does.
+        let added = &path[typed.len()..];
+        let cut = name.trim_end_matches(['.', ' ']);
+        let stem = if added.is_empty() || cut.is_empty() || cut.ends_with(['\\', '/', ':']) {
+            name.as_str()
+        } else {
+            cut
+        };
+        out.extend(crate::dosstr::to_bytes(&format!("{stem}{added}")));
+        out.push(0);
+        if written != 0 {
+            write(cpu, &out, &mut written);
+        }
+    }
+    set_ofn_flags(cpu, d, OFN_READONLY, read_only);
+    out.push(0);
+    if out.len() > max {
         if file != 0 && cpu.bus.guest_probe(file, 2, true) {
             cpu.bus.guest_write_16(file, out.len() as u16);
         }
@@ -1161,6 +1288,7 @@ fn custom_message(cpu: &mut Cpu, dlg: u32, msg: u32, wp: u32, lp: u32) -> Option
             } else {
                 user32::string_at(cpu, lp)?
             };
+            d.def_ext_null = crate::savestate::Since(Some(lp == 0));
             if let Some(slot) = dialog(cpu, dlg) {
                 *slot = d;
             }

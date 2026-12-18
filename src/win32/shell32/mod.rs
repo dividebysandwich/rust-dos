@@ -8,14 +8,18 @@ pub(crate) mod browse;
 pub(crate) mod desk;
 mod exec;
 mod extract;
+pub mod installed;
 mod fileop;
 mod folder;
+pub(in crate::win32) use folder::pretty;
 mod folders;
 mod il;
 mod info;
 mod link;
+pub(crate) use link::SHORTCUT_SAVED;
 mod pidl;
-mod progman;
+pub(crate) mod progman;
+mod shortcut;
 
 use super::com;
 use super::stubs::{Api, Conv, Dll, Vtable};
@@ -218,10 +222,20 @@ static APIS: &[Api] = &[
     stdcall("ExtractIconExW", 232, 5, extract::extract_icon_ex_w),
     stdcall("Control_RunDLL", 148, 4, desk::control_run_dll),
     stdcall("DisplayDialogProc", 0, 4, desk::dialog_proc),
+    stdcall("IUniformResourceLocatorA_SetURL", 0, 3, shortcut::set_url),
+    stdcall("IUniformResourceLocatorA_GetURL", 0, 2, shortcut::get_url),
+    stdcall(
+        "IUniformResourceLocator_InvokeCommand",
+        0,
+        2,
+        shortcut::invoke_command,
+    ),
+    stdcall("IUniformResourceLocatorW_SetURL", 0, 3, shortcut::set_url_w),
+    stdcall("IUniformResourceLocatorW_GetURL", 0, 2, shortcut::get_url_w),
 ];
 
 /// The vtables, by their places in this list (link.rs's and folder.rs's
-/// constants).
+/// constants), which only grows at its end.
 static VTABLES: &[Vtable] = &[
     Vtable {
         name: "IShellLinkA",
@@ -293,6 +307,28 @@ static VTABLES: &[Vtable] = &[
             "IEnumIDList_Clone",
         ],
     },
+    Vtable {
+        name: "IUniformResourceLocatorA",
+        methods: &[
+            "IShellLinkA_QueryInterface",
+            "IShellLinkA_AddRef",
+            "IShellLinkA_Release",
+            "IUniformResourceLocatorA_SetURL",
+            "IUniformResourceLocatorA_GetURL",
+            "IUniformResourceLocator_InvokeCommand",
+        ],
+    },
+    Vtable {
+        name: "IUniformResourceLocatorW",
+        methods: &[
+            "IShellLinkA_QueryInterface",
+            "IShellLinkA_AddRef",
+            "IShellLinkA_Release",
+            "IUniformResourceLocatorW_SetURL",
+            "IUniformResourceLocatorW_GetURL",
+            "IUniformResourceLocator_InvokeCommand",
+        ],
+    },
 ];
 
 /// The classes CoCreateInstance makes of SHELL32's (com.rs).
@@ -301,6 +337,16 @@ pub static CLASSES: &[com::Class] = &[com::Class {
     dll: "SHELL32.DLL",
     name: "ShellLink",
     create: link::create,
+}];
+
+/// The InternetShortcut class (shortcut.rs). A list of its own at the end
+/// of `com::CLASSES`, so the places of the classes before it, which class
+/// factories in saved states hold, stay as they were.
+pub static URL_CLASSES: &[com::Class] = &[com::Class {
+    clsid: shortcut::CLSID_INTERNET_SHORTCUT,
+    dll: "SHELL32.DLL",
+    name: "InternetShortcut",
+    create: shortcut::create,
 }];
 
 /// SHELL32's state: the system's.
@@ -342,6 +388,12 @@ fn as_shell<R>(cpu: &mut Cpu, work: impl FnOnce(&mut Cpu) -> R) -> R {
 /// folder that isn't on disk or isn't known (folders.rs).
 pub fn special_folder_path(cpu: &mut Cpu, csidl: u32) -> Option<String> {
     folders::path(cpu, csidl)
+}
+
+/// The path of the special folder `csidl` as `special_folder_path` gives
+/// it, without making anything (folders.rs).
+pub fn found_folder_path(cpu: &Cpu, csidl: u32) -> Option<String> {
+    folders::found_path(cpu, csidl)
 }
 
 /// Make the directory `path` and those it is in, where they aren't
@@ -477,5 +529,12 @@ mod tests {
         let volume = cpu.bus.disk.fat_volume(2).unwrap();
         let link = ["WINDOWS", "STARTM~1", "PROGRAMS", "MYGAME~1", "PLAY.LNK"];
         assert!(volume.find(&link).is_ok());
+
+        // The group deleted in the same transaction must not open.
+        let shown = progman_execute(&mut cpu, "[CreateGroup(Test)][DeleteGroup(Test)]");
+        assert_eq!(shown, Some(Vec::new()));
+        let shown = progman_execute(&mut cpu, "[DeleteGroup(My Game)][CreateGroup(My Game)]");
+        assert_eq!(shown, Some(vec!["My Game".to_string()]));
+        assert!(progman::exists(&mut cpu, "My Game"));
     }
 }

@@ -29,8 +29,8 @@ driver, which uses every corner of the chip.
 
 ## The card in short
 
-ToadForce is a PCI display adapter that never existed. rust-dos defines
-it: its PCI identity, registers, memory layout, command set,
+ToadForce is an AGP display adapter that never existed. rust-dos
+defines it: its PCI identity, registers, memory layout, command set,
 capabilities, and the arithmetic of its pixel pipeline. Its feature set
 is that of the cards of 2000 to 2002, taken as a union: hardware
 transform and lighting, four textures at once, DXT1 to DXT5, 32-bit
@@ -167,7 +167,37 @@ arguments of each command. It is the one to follow where the two differ.
 
 One PCI function, class 03h/00h (VGA-compatible display controller), in
 the slot the other display adapters use (`S3_DEVICE` in `src/pci.rs`,
-with `Target::ToadForce`).
+with `Target::ToadForce`). Its configuration space has an AGP
+capability that offers 1x, 2x and 4x and Fast Writes, and the emulator
+charges the CPU's writes to card memory at AGP's clock
+(`src/bus/video_bus.rs`). The card stays on bus 0, as the Voodoo3
+does: rust-dos has no host bridge, and so none of the PCI-to-PCI bridge
+behind which a real AGP card sits (#4132).
+
+The writes that reach the linear frame buffer write-combined go as AGP
+4x Fast Writes: three clocks of 66 MHz for each 32 bytes, an address
+clock and two clocks of 16 bytes, whatever the width of the accesses
+that filled the burst. That is 5.625 ns a dword, against the Voodoo3's
+15 ns, so a 1600x1200 frame in 32-bit colour takes 10.8 ms to write
+against 28.8 ms in dwords (the Voodoo3 takes two clocks for a byte or a
+word). AGP 2.0, 3.5.3.4 (p. 79), moves 16 bytes a clock in 4x mode;
+3.5.3.5 (pp. 83 and 85) has the core logic pass the CPU's writes to the
+card at 4x, after an address clock; and 4.1.1 (p. 155) gives 4x mode's
+peak of up to 1066 MB/s. With the address clock, the rate is two thirds
+of that peak, about 711 MB/s: the best the spec allows a 32-byte
+transaction, not a measured sustained rate. The card takes Fast Writes
+only with a Pentium III or a later `cpu`, since they came with the
+Pentium III's chipsets (the 440BX has none), and only while a program
+of the built-in Windows runs: a real PC needs a display driver that
+maps the frame buffer write-combining through the MTRRs, which rust-dos
+doesn't model (#4116), so the emulator takes its own Windows, whose
+driver is rust-dos's, as the sign. A DOS program started from DOS, a
+Windows booted from a disk image, which has no driver for the card, and
+an older `cpu` keep the Voodoo3's charge of one clock a dword, as do
+writes to a VESA mode's window at A0000h, which is uncached, and all
+reads. A DOS program that a program of the built-in Windows starts runs
+while that program waits for it (`win32::dosvm`), so it gets Fast
+Writes too.
 
 The vendor ID is 1234h, which Bochs' and QEMU's VGA uses (as
 1234h:1111h), and the device ID is 7F01h. The subsystem vendor ID is
@@ -215,7 +245,7 @@ The preset changes what `src/win32/identity.rs` reports: both
 identifiers, the adapter's name that EnumDisplayDevicesA gives, the
 device's keys under `HKLM\Enum\PCI` and `Class\Display`, and OpenGL's
 GL_VENDOR and GL_RENDERER ("NVIDIA Corporation", "GeForce4 MX
-440/PCI/SSE" on a Pentium III). OpenGL's version and extensions stay the
+440/AGP/SSE" on a Pentium III). OpenGL's version and extensions stay the
 card's: none of NVIDIA's own (`NV_`) extensions is there, so a game that
 looks for them takes its generic path. A save state of a ToadForce
 records the setting, and loading the state brings it back; one saved
@@ -679,9 +709,10 @@ section covers names that section.
   new state combination, in every run ("Shader cache").
 - **Copies made again.** The host knows that card memory changed by
   4 KiB page, so a write to one small surface makes the host's copies
-  of the others on its page stale, and they are uploaded again. The
-  Direct3D HAL converts a palettized texture to 8-8-8-8, and again
-  whenever its palette changes.
+  of the others on its page stale, and they are uploaded again. A
+  palettized texture that the Direct3D HAL samples in place is decoded
+  again on the host each time it is drawn with another palette, as its
+  palette's block is another.
 
 ## Defined behaviour
 
@@ -774,12 +805,14 @@ sign and extra range only inside an operation:
   `s = (a.r-128)*(b.r-128) + (a.g-128)*(b.g-128) + (a.b-128)*(b.b-128)`,
   is 0 when `s` is 0 or less and `min(255, (4 * s + 127) / 255)`
   otherwise, the division rounded down, replicated to all channels.
-- `BUMPENVMAP` reads signed (du, dv) from its texture as bytes
-  divided by 128, multiplies them by the stage's 2x2 matrix in floating
-  point, adds the result to the next stage's texture coordinates, and
-  passes `CURRENT` through. `BUMPENVMAPLUMINANCE` also multiplies the
-  next stage's sample by `L / 255 * scale + offset`, limited to 0 to
-  1.
+- `BUMPENVMAP` reads signed (du, dv) from its texture, kept 128 above
+  their values so that a linear filter mixes them as signed numbers,
+  divides them by 128, multiplies them by the stage's 2x2 matrix in
+  floating point, adds the result to the next stage's texture
+  coordinates, and passes `CURRENT` through. A border colour's red and
+  green bytes are du and dv as a texel's are, so a border of 0 moves
+  nothing. `BUMPENVMAPLUMINANCE` also multiplies the next stage's
+  sample by `L / 255 * scale + offset`, limited to 0 to 1.
 - Every stage result is clamped to 0 to 255.
 
 The generated shaders compute the cascade in GLSL integers with the same
@@ -815,7 +848,7 @@ smoke and particles.
 | Interpolation of colours and coordinates | 1 in 255 on a stage input. An operation that multiplies its result passes the step on multiplied: 8 after `DOTPRODUCT3` and `MODULATE2X` (Giants' ground, measured) |
 | A sample of a 2D texture | 1 in 255, and 2 with a projected texture. The shader takes the card's steps in the card's whole numbers (`shader::SAMPLING`): the level of detail, the levels and the filter, the coordinates in 1/256 of a texel, the weights of 8 bits. What is left is a coordinate or a level of detail that the host's interpolation puts on the other side of one of those steps: a weight one of 256 off, or the next level where the level of detail is within 1/4096 of the change. Coordinates the card has exactly (a texel to a pixel from whole coordinates) give the same texels |
 | A sample of a cube map | 1 in 255 on a smooth texture, 3 where neighbouring texels differ by most of a channel's range. The host's own filter samples it: it rounds a weight to its 8 bits where the card cuts it off, works out the face's coordinates in its own arithmetic, and picks the mip level |
-| Bump offsets from a linearly filtered bump texture | as the weights, except between texels whose offsets differ in sign: both renderers blend the signed bytes as unsigned ones, so there a weight that is one off can turn 127 into -128 |
+| Bump offsets from a linearly filtered bump texture | as the weights: both renderers blend the offsets kept 128 above their values, so a weight one of 256 off moves an offset by 1/256 of the difference between two texels' offsets |
 | Bump offsets and the bump stage's luminance | the shader multiplies the offsets by the stage's matrix and scales the luminance in the host's single precision: a coordinate one step of 1/256 of a texel off, as a sample's, and 1 in 255 on the colour the luminance scales |
 | A table fog factor | 1 in 255 on a channel: the shader works out the distance, the exponential and the factor's 8 bits in the host's single precision |
 | The colour key of a cube map | the host looks the key up at its own nearest texel, from face coordinates it works out itself: a pixel on the edge of a keyed texel may be dropped by one renderer and drawn by the other |
@@ -1451,9 +1484,12 @@ are the emulator's.
   has `ProcessVertices` transform them. The 16-bit shadows of 32-bit
   targets (`d3d/shadow.rs`) aren't used on the card. A texture surface
   in video memory in one of the card's formats is sampled where it is.
-  The HAL copies into card memory only what the card can't read there:
-  textures in system memory, palettized ones, and sizes that are no
-  power of two.
+  A palettized one is too, as `P8`, through a copy of its palette that
+  the HAL writes to a block of card memory, one for each set of entries
+  (`hal::toadforce::paletted`). The HAL copies into card memory only
+  what the card can't read there: textures in system memory, sizes that
+  are no power of two, and a palettized texture keyed by a range of
+  entries, or whose levels have other keys than its top one.
 - **State kept between draws.** Most draws follow one with the same
   states, textures and target, and the card's state is then right
   already. What a draw is made from carries a stamp

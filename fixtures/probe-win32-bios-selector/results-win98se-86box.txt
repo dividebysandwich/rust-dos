@@ -1,0 +1,37 @@
+native CS=0167 DS=016F
+flat before create selector=016F offset=00000410
+  base=00000000 limit=000097A0 access=F7
+  read faults: C0000005 at FFFFFFFF
+create selector for 00000000
+flat while selector live selector=016F offset=00000410
+  base=00000000 limit=000097A0 access=F7
+  read faults: C0000005 at FFFFFFFF
+segmented read selector=311F offset=00000410
+  base=00000000 limit=0000FFFF access=F2
+  read works
+flat after segmented read selector=016F offset=00000410
+  base=00000000 limit=000097A0 access=F7
+  read faults: C0000005 at FFFFFFFF
+flat after selector free selector=016F offset=00000410
+  base=00000000 limit=000097A0 access=F7
+  read faults: C0000005 at FFFFFFFF
+create selector for 00000400
+flat while selector live selector=016F offset=00000410
+  base=00000000 limit=000097A0 access=F7
+  read faults: C0000005 at FFFFFFFF
+segmented read selector=311F offset=00000010
+  base=00000400 limit=0000FFFF access=F2
+  read works
+flat after segmented read selector=016F offset=00000410
+  base=00000000 limit=000097A0 access=F7
+  read faults: C0000005 at FFFFFFFF
+flat after selector free selector=016F offset=00000410
+  base=00000000 limit=000097A0 access=F7
+  read faults: C0000005 at FFFFFFFF
+create selector for 000B8000
+segmented read selector=311F offset=00000000
+  base=000B8000 limit=0000FFFF access=F2
+  read works
+PMPRO32 BIOS selector selector=311F offset=00000010
+  base=00000400 limit=0000FFFF access=F2
+  read works

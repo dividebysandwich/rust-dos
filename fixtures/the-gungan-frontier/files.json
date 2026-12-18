@@ -1,0 +1,22 @@
+{
+  "args": {
+    "disc": {
+      ".": "6784aecf8919457c1e7f51bd4e35efbf"
+    },
+    "installed": {
+      "Program Files/Lucas Learning/Star Wars The Gungan Frontier/Gungan Frontier.exe": "42c6507080b714baf29da356936c1715",
+      "Program Files/Lucas Learning/Star Wars The Gungan Frontier/Data/Critters.dat": "7ab1936cece138026f778dba23eee4e1",
+      "Program Files/Lucas Learning/Star Wars The Gungan Frontier/Data/Lang CD.dat": "6438ebdbed618b8bae496f8b41b4eb17",
+      "Program Files/Lucas Learning/Star Wars The Gungan Frontier/Data/Lang.dat": "96ab70abee5d2773e8cd825b4525454d",
+      "Program Files/Lucas Learning/Star Wars The Gungan Frontier/Data/Main CD.dat": "5230f36c3b618f387402a1f7abd6d23c",
+      "Program Files/Lucas Learning/Star Wars The Gungan Frontier/Data/Main.dat": "f48d12cd2699c5110074839c6c52ef8e",
+      "WINDOWS/SYSTEM/Indeo4.qtx": "bc534382bf0483a23aae16c98f68d8f8",
+      "WINDOWS/SYSTEM/IR41_QC.dll": "98c2e06cd081109b36dd5b939c45a783",
+      "WINDOWS/SYSTEM/IR41_QCX.dll": "f10df57ad34beee81ed5a91df5680130",
+      "WINDOWS/SYSTEM/QuickTime.qts": "e1e3cc00333161a7b688906d9b299b22",
+      "WINDOWS/SYSTEM/QuickTimeMusicalInstruments.qtx": "a8b271757c1b070dcac8da702d689f58",
+      "WINDOWS/SYSTEM/QuickTimeVR.qtx": "d728befef5f9093e8339cd59a6bc3b19"
+    }
+  },
+  "glide": {}
+}

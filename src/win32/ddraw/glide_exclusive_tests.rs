@@ -12,7 +12,9 @@ use crate::win32::ddraw::directdraw::{
     DDSCL_EXCLUSIVE, DDSCL_FULLSCREEN, DDSCL_NORMAL, DirectDraw, set_display_mode,
 };
 use crate::win32::ddraw::palette::Palette;
-use crate::win32::ddraw::{DDERR_NOEXCLUSIVEMODE, Object, V_DD1, V_PALETTE, add_object, iface};
+use crate::win32::ddraw::{
+    DDERR_NOEXCLUSIVEMODE, Object, V_DD1, V_PALETTE, V_SURFACE1, add_object, iface,
+};
 use rust_dos_pe::{self as pe, Builder};
 
 const BASE: u32 = 0x40_0000;
@@ -101,6 +103,97 @@ fn exclusive_mode_resumes_when_glide_gives_the_display_back() {
     super::super::palette::show(&mut cpu, pal);
     let want = super::super::palette::colors(&mut cpu, pal).unwrap();
     assert_eq!(crate::win32::screen::colors(&cpu), want);
+}
+
+/// A primary surface of the DirectDraw object `dd` in the mode `w` x `h`
+/// x `bpp`, in video memory, with the palette interface `palette` (0
+/// for none): its id.
+fn primary(cpu: &mut Cpu, dd: u32, (w, h, bpp): (u32, u32, u32), palette: u32) -> u32 {
+    let format = super::super::Format {
+        bits: bpp,
+        ..Default::default()
+    };
+    add_object(
+        cpu,
+        Object {
+            owner: dd,
+            surface: Some(super::super::surface::Surface {
+                caps: [super::super::surface::DDSCAPS_PRIMARYSURFACE, 0, 0, 0],
+                width: w,
+                height: h,
+                pitch: w * bpp / 8,
+                format,
+                memory: super::super::surface::MEM_VIDEO,
+                palette,
+                ..Default::default()
+            }),
+            ..Default::default()
+        },
+    )
+}
+
+/// Restore on the surface `id`.
+fn restore_primary(cpu: &mut Cpu, id: u32) -> Option<u32> {
+    let this = iface(cpu, id, V_SURFACE1);
+    super::super::surface::restore(cpu, &[this])
+}
+
+/// Apache Longbow (#3765): exclusive mode and an 8-bit mode with its
+/// primary surface and palette, Glide's display over them, then
+/// grSstControl giving the display back. The display has the primary's
+/// mode again, its palette in the DAC, and Restore brings it back.
+#[test]
+fn the_display_takes_the_primarys_mode_again_when_glide_gives_it_back() {
+    let mut cpu = machine("primary");
+    let dd = ddraw(&mut cpu, FULL);
+    state(&mut cpu).display.exclusive = dd;
+    assert_eq!(set_mode(&mut cpu, dd, 640, 480, 8), DD_OK);
+    let entries: Vec<u8> = (0..256u32)
+        .flat_map(|i| [i as u8, 0x20, 255 - i as u8, 0])
+        .collect();
+    let pal = add_object(
+        &mut cpu,
+        Object {
+            owner: dd,
+            palette: Some(Palette {
+                caps: DDPCAPS_8BIT,
+                entries,
+                ..Default::default()
+            }),
+            ..Default::default()
+        },
+    );
+    let pal = iface(&mut cpu, pal, V_PALETTE);
+    let surface = primary(&mut cpu, dd, (640, 480, 8), pal);
+    take(&mut cpu, 640, 480, 16, 60).unwrap();
+    assert!(state(&mut cpu).surface(surface).unwrap().lost.get());
+    give_back(&mut cpu);
+    assert!(!glide_has_display(&mut cpu));
+    assert_eq!(state(&mut cpu).display.mode, (640, 480, 8));
+    assert_eq!(state(&mut cpu).display.mode_owner, dd);
+    assert_eq!(state(&mut cpu).display.exclusive, dd);
+    assert_eq!(current(&mut cpu).2, 8);
+    let want = super::super::palette::colors(&mut cpu, pal).unwrap();
+    assert_eq!(crate::win32::screen::colors(&cpu), want);
+    assert_eq!(restore_primary(&mut cpu, surface), Some(DD_OK));
+}
+
+/// A primary made in the desktop's mode, which the object didn't set:
+/// the desktop's mode comes back, repainted, as without a primary, and
+/// Restore finds the primary's mode in it.
+#[test]
+fn a_primary_in_the_desktops_mode_gets_the_desktop_back() {
+    let mut cpu = machine("desktop-primary");
+    let dd = ddraw(&mut cpu, FULL);
+    state(&mut cpu).display.exclusive = dd;
+    let d = crate::win32::screen::desktop(&cpu);
+    let surface = primary(&mut cpu, dd, (d.width, d.height, d.bpp), 0);
+    take(&mut cpu, 640, 480, 16, 60).unwrap();
+    give_back(&mut cpu);
+    assert!(!glide_has_display(&mut cpu));
+    assert_eq!(state(&mut cpu).display.mode, (0, 0, 0));
+    assert_eq!(state(&mut cpu).display.exclusive, dd);
+    assert_eq!(restore_primary(&mut cpu, surface), Some(DD_OK));
 }
 
 #[test]

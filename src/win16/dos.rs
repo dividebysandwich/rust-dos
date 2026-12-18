@@ -352,6 +352,7 @@ pub fn interrupt(cpu: &mut Cpu, vector: u8, mut ctx: Context) {
             super::task::exit(cpu, 0, &ctx);
             return;
         }
+        0x25 | 0x26 => absolute_disk(cpu, &mut ctx, vector == 0x26),
         // A handler a program put in the real-mode vector table, as
         // Windows 98 Setup does for INT 12h to run code of its own in
         // real mode.
@@ -431,6 +432,21 @@ fn call_handler(cpu: &mut Cpu, mut ctx: Context, handler: u32) {
     resume(cpu, &ctx);
 }
 
+/// The "MS-DOS" vendor extensions' entry point (INT 2Fh AX=168Ah),
+/// far-called: AX=0100h gives the LDT's alias in AX, CF clear and ZF
+/// and PF set, as Windows for Workgroups 3.11's enhanced mode does (the
+/// probes' flags, 0246h); anything else sets CF.
+pub fn ms_dos_extensions(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
+    let alias = cpu.ax() == 0x0100 && *cpu.bus.win32.win16.win31_vmm;
+    if alias {
+        cpu.set_ax(super::ldt::LDT_ALIAS);
+        cpu.set_cpu_flag(CpuFlags::ZF, true);
+        cpu.set_cpu_flag(CpuFlags::PF, true);
+    }
+    cpu.set_cpu_flag(CpuFlags::CF, !alias);
+    None
+}
+
 /// KERNEL's handler of the vectors a task didn't set, which INT 21h
 /// AH=35h gives: an IRET.
 pub fn default_vector(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
@@ -470,7 +486,11 @@ fn call_real(cpu: &mut Cpu, vector: u8, ctx: &Context, ds: u16, es: u16) -> (Con
     let mut out = *ctx;
     out.gpr = cpu.snapshot().gpr;
     out.gpr[ESP] = ctx.gpr[ESP];
-    out.gpr[EBP] = ctx.gpr[EBP];
+    // The video BIOS keeps BP but for AX=1130h, which gives a font's
+    // offset in it.
+    if vector != 0x10 {
+        out.gpr[EBP] = ctx.gpr[EBP];
+    }
     let flags = cpu.eflags_image() & (CF | ZF);
     out.eflags = ctx.eflags & !(CF | ZF) | flags;
     let segments = (cpu.ds(), cpu.es());
@@ -1084,13 +1104,33 @@ fn exec(cpu: &mut Cpu, ctx: &mut Context, al: u8) -> bool {
     } else {
         1
     };
-    match super::task::exec(cpu, &path, arguments.trim_start(), show) {
+    let started = super::task::exec(
+        cpu,
+        &path,
+        arguments.trim_start(),
+        show,
+        *ctx,
+        super::task::EXEC_BY_DOS,
+    );
+    exec_done(cpu, ctx, started)
+}
+
+/// EXEC's answer in `ctx` for what `task::exec` started: false when the
+/// caller's context goes on later, after the new task's first turn, or
+/// after the program's loader (`task::then_exec_booted`).
+pub(super) fn exec_done(
+    cpu: &mut Cpu,
+    ctx: &mut Context,
+    started: Result<super::task::Started, u16>,
+) -> bool {
+    match started {
         Ok(started) => {
             super::task::close_process(cpu, &started);
             set_w(ctx, EAX, started.instance);
             set_cf(ctx, false);
             !super::task::after_exec(cpu, *ctx, &started)
         }
+        Err(super::task::EXEC_BOOTING) => false,
         Err(code) => {
             fail(ctx, if code == 0 { BAD_FORMAT } else { code });
             true
@@ -1103,8 +1143,18 @@ fn exec(cpu: &mut Cpu, ctx: &mut Context, al: u8) -> bool {
 /// turn).
 fn int2f(cpu: &mut Cpu, ctx: &mut Context) -> bool {
     match w(ctx, EAX) {
-        // Windows' enhanced mode: 4.0, as Windows 95's.
-        0x1600 => set_w(ctx, EAX, 0x0004),
+        // Windows' enhanced mode: 4.0, as Windows 95's, or for a task with
+        // Windows 3.1's version (`Shim::Win31Version`) 3.10, as Windows
+        // 3.1's enhanced mode gives it: the major version in AL, the minor
+        // one in AH.
+        0x1600 => {
+            let version = if super::kernel::has_win31_version(cpu) {
+                0x0A03
+            } else {
+                0x0004
+            };
+            set_w(ctx, EAX, version);
+        }
         // In protected mode, under DPMI.
         0x1686 => set_w(ctx, EAX, 0),
         // Release the time slice: another task goes.
@@ -1113,14 +1163,40 @@ fn int2f(cpu: &mut Cpu, ctx: &mut Context) -> bool {
             super::task::yield_now(cpu, *ctx);
             return false;
         }
-        // The MS-DOS extensions' entry point: none.
-        0x168A => {}
-        // A VxD's API entry point (BX its id): 0:0, as for a VxD that
-        // isn't loaded. There are none to call.
-        0x1684 => {
-            set_w(ctx, EDI, 0);
-            ctx.seg[Seg::ES as usize] = 0;
+        // The vendor extensions' entry point, ES:DI, AL 0, for the
+        // vendor named at DS:SI. Windows 3.1's enhanced mode has
+        // "MS-DOS", whose function 0100h gives the LDT's alias: here a
+        // task finds it once the Win16 process has Windows 3.1's VMM
+        // (`task::win31_vmm`). Else none: AL stays 8Ah.
+        0x168A => {
+            let name = at(cpu, sel(ctx, Seg::DS), w(ctx, ESI));
+            let ms_dos = super::peek(cpu, name, 7).is_some_and(|b| b == b"MS-DOS\0");
+            let entry = super::builtin::stub_address(cpu, 0, "MsDosExtensions");
+            if let (true, true, Some(entry)) = (*cpu.bus.win32.win16.win31_vmm, ms_dos, entry) {
+                set_al(ctx, 0);
+                ctx.seg[Seg::ES as usize] = (entry >> 16) as u16;
+                set_w(ctx, EDI, entry as u16);
+            }
         }
+        // The Windows system VM: every Win16 task runs in it.
+        0x1683 => set_w(ctx, EBX, super::vdd::SYSTEM_VM),
+        // A VxD's protected-mode API in ES:DI. Other VxDs still
+        // return 0:0 as though not loaded.
+        0x1684 => {
+            let entry = super::vdd::entry(cpu, w(ctx, EBX));
+            set_w(ctx, EDI, entry as u16);
+            ctx.seg[Seg::ES as usize] = (entry >> 16) as u16;
+        }
+        // The display driver's background and foreground switches. A
+        // program that sets a VGA mode itself calls 4001h before and
+        // 4002h after, as The Magic School Bus Explores the Human Body's
+        // setup does around its animation test. On Windows 98 SE the
+        // screen's size stays the desktop's in between, with no
+        // WM_DISPLAYCHANGE; the mode is the desktop's again after 4002h,
+        // 4006h and InvalidateRect; and 4001h, 4002h and 4006h leave AX
+        // as it was (fixtures/probe-win16-display-switch).
+        0x4001 | 0x4006 => {}
+        0x4002 => crate::win32::user32::paint::restore_desktop(cpu),
         // XMS: none for protected-mode programs.
         0x4300 => set_al(ctx, 0),
         _ => {
@@ -1133,13 +1209,199 @@ fn int2f(cpu: &mut Cpu, ctx: &mut Context) -> bool {
     true
 }
 
-/// The BIOS's functions without pointers: the time, the keyboard, the
-/// equipment and memory sizes, the video BIOS's queries.
+/// The BIOS's functions: the time, the keyboard, the equipment and
+/// memory sizes, the video BIOS. Windows translates the video BIOS's
+/// functions with a buffer in ES, as a DPMI host does
+/// (`dpmi::video_buffer`): what the BIOS reads is copied to the transfer
+/// buffer, the call points there, and what it wrote is copied back to the
+/// task's buffer. The Magic School Bus Explores the Human Body sets the
+/// DAC of its full-screen animations with AX=1012h from a buffer it
+/// addresses by selector. AX=1130h gives the font's offset in BP and
+/// leaves ES as the task had it, as on Windows 98 SE
+/// (fixtures/probe-win16-int10-buffers).
 fn bios(cpu: &mut Cpu, vector: u8, ctx: &mut Context) {
-    let (tb_seg, _) = tb(cpu);
-    let regs = *ctx;
+    let (tb_seg, tb_base) = tb(cpu);
+    let mut regs = *ctx;
+    let [al, ah] = w(ctx, EAX).to_le_bytes();
+    let buffer = (vector == 0x10)
+        .then(|| crate::dpmi::video_buffer(ctx, ah, al))
+        .flatten();
+    let mut task_buffer = 0;
+    if let Some(b) = &buffer {
+        let (es, off) = (sel(ctx, Seg::ES), w(ctx, b.reg));
+        // A null ES, or a selector that isn't there, has no buffer: the
+        // call is left undone, instead of copying linear address 0, the
+        // real-mode vectors, as `at` gives for it.
+        let Some(from) = task_address(cpu, es, off) else {
+            cpu.bus.log_string(&format!(
+                "[W16] INT 10h AX={:04X}h: no buffer at {es:04X}:{off:04X}",
+                w(ctx, EAX)
+            ));
+            return;
+        };
+        task_buffer = from;
+        let bytes = super::peek_upto(cpu, task_buffer, b.reads as usize);
+        for (i, &byte) in bytes.iter().enumerate() {
+            cpu.bus.write_8(tb_base as usize + i, byte);
+        }
+        set_w(&mut regs, b.reg, 0);
+    }
     let (out, _, _) = call_real(cpu, vector, &regs, tb_seg, tb_seg);
-    *ctx = returned(out, &regs, ctx);
+    let mut result = returned(out, &regs, ctx);
+    if let Some(b) = &buffer {
+        result.gpr[b.reg] = ctx.gpr[b.reg];
+        let bytes: Vec<u8> = (0..b.writes)
+            .map(|i| cpu.bus.read_8((tb_base + i) as usize))
+            .collect();
+        super::poke(cpu, task_buffer, &bytes);
+    }
+    *ctx = result;
+}
+
+/// The linear address of `sel`:`off` of the task, for a selector of its
+/// LDT or the GDT's 0040h (`system::gdt_segment`): None for a null
+/// selector or one that isn't there.
+fn task_address(cpu: &Cpu, sel: u16, off: u16) -> Option<u32> {
+    let base = match super::selector_base(cpu, sel) {
+        Some((base, _, _)) => base,
+        None => {
+            let system = super::win16_ref(cpu)?.system;
+            crate::win32::system::gdt_segment(cpu, system, sel)?.base()
+        }
+    };
+    Some(base.wrapping_add(off as u32))
+}
+
+/// The linear address of the `len` bytes at `sel`:`off` of the task,
+/// when they all lie inside the segment's limit and in memory: None
+/// otherwise, so that a call never reads or writes the memory past the
+/// end of the task's segment, another block of the heap.
+fn task_range(cpu: &Cpu, sel: u16, off: u16, len: u32) -> Option<u32> {
+    let (base, limit, attr) = match super::selector_base(cpu, sel) {
+        Some(found) => found,
+        None => {
+            let system = super::win16_ref(cpu)?.system;
+            let desc = crate::win32::system::gdt_segment(cpu, system, sel)?;
+            (desc.base(), desc.limit(), desc.attr())
+        }
+    };
+    let (first, last) = (off as u32, off as u32 + len.max(1) - 1);
+    let inside = if attr & 0x1C == 0x14 {
+        // An expand-down data segment: the offsets above the limit, up
+        // to FFFFh, or FFFFFFFFh with the B bit.
+        let top = if attr & 0x4000 != 0 { u32::MAX } else { 0xFFFF };
+        first > limit && last <= top
+    } else {
+        last <= limit
+    };
+    let at = base.wrapping_add(first);
+    (inside && super::peek(cpu, at, len as usize).is_some()).then_some(at)
+}
+
+/// INT 25h, or INT 26h with `write`: DOS's absolute disk read (write)
+/// of the drive in AL, with CX sectors from sector DX to DS:BX, or with
+/// CX = FFFFh and DS:BX a packet of the first sector (dword), the count
+/// and the buffer's far pointer. Windows translates the call: the task's
+/// buffer and packet are addressed by selector, and DOS gets them in the
+/// transfer buffer, in pieces of `CHUNK`. As from DOS, the call returns
+/// with a RETF and the flags the INT pushed still on the stack for the
+/// task to pop. On Windows 98 SE a read that succeeds clears CF and
+/// leaves AX as the task passed it; a drive that isn't there fails with
+/// CF set and AX=0207h. A FAT32 drive, which takes INT 21h AX=7305h
+/// instead, fails with AX=0001h, and CF set in the flags left on the
+/// stack too (fixtures/probe-win16-int25).
+fn absolute_disk(cpu: &mut Cpu, ctx: &mut Context, write: bool) {
+    let drive = w(ctx, EAX) as u8;
+    let fat32 = cpu
+        .bus
+        .disk
+        .fat_volume(drive)
+        .is_some_and(|v| v.fat_type() == crate::fat::FatType::Fat32);
+    let flags = ctx.eflags as u16 | if fat32 { CF as u16 } else { 0 };
+    let result = if fat32 { Err(0x0001) } else { disk_sectors(cpu, ctx, write) };
+    match result {
+        Ok(()) => set_cf(ctx, false),
+        Err(ax) => fail(ctx, ax),
+    }
+    let ss = sel(ctx, Seg::SS);
+    let base = super::selector_base(cpu, ss).map_or(0, |(b, _, _)| b);
+    let sp = w(ctx, ESP).wrapping_sub(2);
+    super::write_16(cpu, base.wrapping_add(sp as u32), flags);
+    set_w(ctx, ESP, sp);
+}
+
+/// The sectors of INT 25h or 26h (`write`) in `ctx`, moved between the
+/// task's buffer and DOS in the transfer buffer's pieces, or DOS's error
+/// for AX. A drive that isn't there, or a packet or a buffer of the
+/// sectors that isn't all inside the task's segment, fails the call with
+/// `BAD_REQUEST` before any sector moves.
+fn disk_sectors(cpu: &mut Cpu, ctx: &Context, write: bool) -> Result<(), u16> {
+    use crate::interrupts::int25::BAD_REQUEST;
+    const SECTOR: u32 = crate::diskimage::SECTOR_SIZE as u32;
+    let vector = if write { 0x26 } else { 0x25 };
+    let (tb_seg, tb_base) = tb(cpu);
+    let drive = w(ctx, EAX) as u8;
+    if cpu.bus.disk.drive_kind(drive).is_none() {
+        return Err(BAD_REQUEST);
+    }
+    let packet = w(ctx, ECX) == 0xFFFF;
+    let (ds, bx) = (sel(ctx, Seg::DS), w(ctx, EBX));
+    let (start, count, seg, off) = if packet {
+        let Some(p) = task_range(cpu, ds, bx, 10)
+            .and_then(|at| super::peek(cpu, at, 10))
+        else {
+            cpu.bus.log_string(&format!(
+                "[W16] INT {vector:02X}h: no packet at {ds:04X}:{bx:04X}"
+            ));
+            return Err(BAD_REQUEST);
+        };
+        let word = |i: usize| u16::from_le_bytes([p[i], p[i + 1]]);
+        let start = u32::from_le_bytes([p[0], p[1], p[2], p[3]]);
+        (start, word(4), word(8), word(6))
+    } else {
+        (w(ctx, EDX) as u32, w(ctx, ECX), ds, bx)
+    };
+    let Some(buffer) = task_range(cpu, seg, off, count as u32 * SECTOR) else {
+        cpu.bus.log_string(&format!(
+            "[W16] INT {vector:02X}h: no buffer of {count} sectors at {seg:04X}:{off:04X}"
+        ));
+        return Err(BAD_REQUEST);
+    };
+    let per_piece = (CHUNK / SECTOR) as u16;
+    let mut done = 0u16;
+    loop {
+        let piece = (count - done).min(per_piece);
+        let bytes = piece as u32 * SECTOR;
+        let at = buffer.wrapping_add(done as u32 * SECTOR);
+        // The task's bytes go to DOS for a read too, so that those it
+        // doesn't write come back as they were.
+        to_tb(cpu, at, 0, bytes);
+        let mut regs = *ctx;
+        let first = start.wrapping_add(done as u32);
+        if packet {
+            let at = tb_base + OTHER;
+            let words = [first as u16, (first >> 16) as u16, piece, 0, tb_seg];
+            for (i, word) in words.into_iter().enumerate() {
+                cpu.bus.write_16(at as usize + 2 * i, word);
+            }
+            set_w(&mut regs, EBX, OTHER as u16);
+        } else {
+            set_w(&mut regs, ECX, piece);
+            set_w(&mut regs, EDX, first as u16);
+            set_w(&mut regs, EBX, 0);
+        }
+        let (out, _, _) = call_real(cpu, vector, &regs, tb_seg, tb_seg);
+        if out.eflags & CF != 0 {
+            return Err(w(&out, EAX));
+        }
+        if !write {
+            from_tb(cpu, 0, at, bytes);
+        }
+        done += piece;
+        if done >= count {
+            return Ok(());
+        }
+    }
 }
 
 /// INT 34h-3Dh: the floating-point emulator's calls Microsoft's

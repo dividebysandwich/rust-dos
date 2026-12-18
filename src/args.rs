@@ -110,6 +110,10 @@ pub(crate) struct Args {
     #[arg(long)]
     pub(crate) no_config: bool,
 
+    /// Keep emulator data and the shared game library beside the executable
+    #[arg(long, global = true)]
+    pub(crate) portable: bool,
+
     /// Write the log to FILE, replacing it, instead of rust-dos.log in the
     /// configuration directory, so instances running at the same time keep
     /// separate logs
@@ -174,6 +178,13 @@ pub(crate) struct Args {
     /// --debug-server the machine starts paused
     #[arg(long)]
     pub(crate) deterministic: bool,
+
+    /// With --deterministic, run as fast as the host can rather than at
+    /// real time: each host frame runs one input tick (10 ms) of emulated
+    /// time and doesn't wait for the next. The run is the same; the sound
+    /// is muted
+    #[arg(long, requires = "deterministic")]
+    pub(crate) unpaced: bool,
 
     /// The date and time the clock starts at with --deterministic
     /// [default: 1995-04-11 12:34:56]
@@ -298,11 +309,34 @@ pub(crate) enum Command {
     /// has for the game, where a way of keeping games wants it
     /// (exo-layout, rust-dos or package)
     MakeConfig(MakeConfigArgs),
+    /// Record a configuration's settings as the ones a game was validated
+    /// with, in the metadata file beside it (`config_hash` and
+    /// `[known_good]`); with --check, compare the configuration with
+    /// them, and with --restore, put them back
+    KnownGood(KnownGoodArgs),
     /// Hold the machine-wide run lock around a command, or list who holds
     /// it: `lock shared|exclusive -- CMD`, `lock status`, as rust-dos-lock
     /// does (`lock --help`)
     #[command(disable_help_flag = true)]
     Lock(LockArgs),
+}
+
+#[derive(clap::Args, Debug)]
+pub(crate) struct KnownGoodArgs {
+    /// The configuration file, such as a game's rust-dos.conf or its
+    /// profile; the metadata is the .meta file beside it
+    pub(crate) config: std::path::PathBuf,
+
+    /// Compare the configuration with its known-good settings and list
+    /// the differences, writing nothing. Exits with 0 when it has them,
+    /// 1 when it doesn't, and 2 when there are none to compare with or
+    /// they were edited
+    #[arg(long, conflicts_with = "restore")]
+    pub(crate) check: bool,
+
+    /// Put the known-good settings back into the configuration file
+    #[arg(long)]
+    pub(crate) restore: bool,
 }
 
 #[derive(clap::Args, Debug)]
@@ -358,12 +392,24 @@ pub(crate) struct MakeConfigArgs {
     #[arg(long, value_name = "DIR")]
     pub(crate) installed: Option<std::path::PathBuf>,
 
-    /// The game's program once installed, a DOS path such as
-    /// C:\PROGRA~1\GAME\GAME.EXE: [launch]'s game=
+    /// The game's program once installed, as the emulated machine sees
+    /// it: a full DOS path from an emulated drive's root, such as
+    /// "C:\Program Files\Game\GAME.EXE" (not a path on this computer,
+    /// nor one from the current folder): [launch]'s game=
     #[arg(long = "game-program", value_name = "DOS_PROGRAM")]
     pub(crate) game_program: Option<String>,
 
-    /// The installer, a DOS path such as D:\SETUP.EXE [default: the
+    /// The folder that is current while the game runs, as the emulated
+    /// machine sees it: a full DOS path from an emulated drive's root,
+    /// such as C:\PREH (not a path on this computer, nor one from the
+    /// current folder): [launch]'s folder=. The game looks for its files
+    /// there; empty means the program's own folder
+    #[arg(long = "game-folder", value_name = "DOS_DIRECTORY")]
+    pub(crate) game_folder: Option<String>,
+
+    /// The installer, as the emulated machine sees it: a full DOS path
+    /// from an emulated drive's root, such as D:\SETUP.EXE (not a path
+    /// on this computer, nor one from the current folder) [default: the
     /// program the first disc's AUTORUN.INF opens, or its SETUP.EXE]
     #[arg(long, value_name = "DOS_PROGRAM")]
     pub(crate) installer: Option<String>,
@@ -392,8 +438,8 @@ pub(crate) struct MakeConfigArgs {
     #[arg(
         long,
         conflicts_with_all = [
-            "name", "year", "slug", "program", "discs", "installed", "game_program", "installer",
-            "game_args",
+            "name", "year", "slug", "program", "discs", "installed", "game_program", "game_folder",
+            "installer", "game_args",
         ]
     )]
     pub(crate) all: bool,
@@ -410,9 +456,11 @@ fn parse_profile(value: &str) -> Result<rust_dos::make_config::Profile, String> 
 
 #[derive(clap::Args, Debug)]
 pub(crate) struct ReportArgs {
-    /// The game's program on the host: the file its players start, whose
-    /// name, size and checksums the almanac knows it by
-    pub(crate) program: std::path::PathBuf,
+    /// The game's program: the file its players start, whose name, size
+    /// and checksums the almanac knows it by. A file on the host, else a
+    /// full DOS path on a drive the game starts with (D:\GAME.EXE on a CD
+    /// image) [default: the program [launch] starts]
+    pub(crate) program: Option<std::path::PathBuf>,
 
     /// How it plays: green (runs great), yellow (playable, some problems)
     /// or red (not playable)
@@ -523,8 +571,9 @@ pub(crate) struct RunArgs {
     #[arg(long)]
     pub(crate) screen: bool,
 
-    /// Run Win32 console programs with the built-in Windows (the config
-    /// file's win32)
+    /// Have the built-in Windows on from the start (the config file's
+    /// win32=true); without it, it starts for the first Windows program
+    /// (win32=auto)
     #[arg(long)]
     pub(crate) win32: bool,
 

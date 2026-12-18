@@ -738,7 +738,7 @@ fn shaded_triangle(card: Draws, identity: ToadForceIdentity) {
         // processor's extensions the driver uses.
         assert_eq!(peek_string(&cpu, r[6]), "NVIDIA Corporation");
         let sse = if cpu.model.has_sse() { "/SSE" } else { "" };
-        assert_eq!(peek_string(&cpu, r[7]), format!("GeForce4 MX 440/PCI{sse}"));
+        assert_eq!(peek_string(&cpu, r[7]), format!("GeForce4 MX 440/AGP{sse}"));
     }
     card_drew(&cpu, card);
     let extensions = peek_string(&cpu, r[8]);

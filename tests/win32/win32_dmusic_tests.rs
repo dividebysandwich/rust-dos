@@ -185,6 +185,7 @@ const IMPORTS: &[(&str, &[&str])] = &[
         "OLE32.dll",
         &["CoInitialize", "CoInitializeEx", "CoCreateInstance"],
     ),
+    ("WINMM.dll", &["timeGetTime"]),
 ];
 const EXIT: usize = 0;
 const CREATE_EVENT: usize = 2;
@@ -192,6 +193,7 @@ const WAIT: usize = 3;
 const CO_INITIALIZE: usize = 4;
 const CO_INITIALIZE_EX: usize = 5;
 const CO_CREATE: usize = 6;
+const TIME_GET_TIME: usize = 7;
 
 const S_OK: u32 = 0;
 const S_FALSE: u32 = 1;
@@ -533,6 +535,40 @@ fn directmusic_lists_its_ports() {
         exit(a, l, &mut fail)
     });
     let mut cpu = machine("ports", exe, &[]);
+    assert_eq!(run(&mut cpu, |_| {}), 0);
+}
+
+/// DirectMusic's master clock is on timeGetTime's count, as Windows 98
+/// SE's read what timeGetTime read in fixtures/probe-boot-ticks/, where
+/// both count from Windows' start: GetTime, in milliseconds, is
+/// timeGetTime's reading just before or 1 ms more (step 5). A clock
+/// counting from the machine's power-on reads 13.58 s less.
+#[test]
+fn the_master_clock_reads_timegettime_s_count() {
+    const DM_GET_MASTER_CLOCK: i32 = 28;
+    const CLOCK_GET_TIME: i32 = 12;
+    let exe = program(IMPORTS, &data(), |a, l| {
+        let mut fail = a.create_label();
+        call(a, l, fail, 1, CO_INITIALIZE, &[Imm(0)], S_OK)?;
+        let args = [Ptr(G_CLSID_DM), Imm(0), Imm(1), Ptr(G_IID_DM), Ptr(MUSIC)];
+        call(a, l, fail, 2, CO_CREATE, &args, S_OK)?;
+        let args = [Imm(0), Ptr(VALUE)];
+        method(a, l, fail, 3, (MUSIC, DM_GET_MASTER_CLOCK), &args, S_OK)?;
+        a.call(l.import(TIME_GET_TIME))?;
+        a.mov(esi, eax)?;
+        method(a, l, fail, 4, (VALUE, CLOCK_GET_TIME), &[Ptr(PARAMS)], S_OK)?;
+        // The time in 100-nanosecond units, in milliseconds.
+        a.mov(eax, dword_ptr(l.at(PARAMS)))?;
+        a.mov(edx, dword_ptr(l.at(PARAMS + 4)))?;
+        a.mov(ecx, 10_000)?;
+        a.div(ecx)?;
+        a.sub(eax, esi)?;
+        a.mov(ebx, 5)?;
+        a.cmp(eax, 2)?;
+        a.jae(fail)?;
+        exit(a, l, &mut fail)
+    });
+    let mut cpu = machine("master_clock", exe, &[]);
     assert_eq!(run(&mut cpu, |_| {}), 0);
 }
 
@@ -972,5 +1008,161 @@ fn directx_7s_interface_ids_give_the_performance_and_the_segment() {
         exit(a, l, &mut fail)
     });
     let mut cpu = machine("dx7_ids", exe, &[("TEST.MID", test_mid())]);
+    assert_eq!(run(&mut cpu, |_| {}), 0);
+}
+
+#[test]
+fn the_synthesizer_port_has_its_properties_through_ikscontrol() {
+    // On Windows 98 SE with DirectX 7 the synthesizer's port gives
+    // IKsControl (fixtures/probe-dmusic-port-kscontrol). The effects
+    // read as DMUS_EFFECT_REVERB until a program sets them, the Waves
+    // reverb is only set, GS reads as 1 into a buffer of any size, a
+    // property id the port doesn't know fails with
+    // DMUS_E_UNKNOWN_PROPERTY, and so does KsMethod. No One Lives Forever
+    // sets the reverb and the effects so.
+    const IID_IKSCONTROL: [u8; 16] = guid(
+        0x28F5_4685,
+        0x06FD,
+        0x11D2,
+        [0xB2, 0x7A, 0x00, 0xA0, 0xC9, 0x22, 0x31, 0x96],
+    );
+    const EFFECTS: [u8; 16] = guid(
+        0xCDA8_D611,
+        0x684A,
+        0x11D2,
+        [0x87, 0x1E, 0x00, 0x60, 0x08, 0x93, 0xB1, 0xBD],
+    );
+    const WAVES_REVERB: [u8; 16] = guid(
+        0x04CB_5622,
+        0x32E5,
+        0x11D2,
+        [0xAF, 0xA6, 0x00, 0xAA, 0x00, 0x24, 0xD8, 0xB6],
+    );
+    const GS_CAPABLE: [u8; 16] = guid(
+        0x6496_ABA2,
+        0x61B0,
+        0x11D2,
+        [0xAF, 0xA6, 0x00, 0xAA, 0x00, 0x24, 0xD8, 0xB6],
+    );
+    const DM_SET_DIRECT_SOUND: i32 = 44;
+    const KS_PROPERTY: i32 = 12;
+    const KS_METHOD: i32 = 16;
+    const UNKNOWN_PROPERTY: u32 = 0x8878_1122;
+    const GET_UNSUPPORTED: u32 = 0x8878_1124;
+    // GUID_NULL at 0x600 stays zero; the IKsControl at 0x128, its IID at
+    // 0x610; KSPROPERTYs at 0x620 (the effects read), 0x640 (the
+    // effects set), 0x660 (the reverb read) and 0x680 (the effects' id
+    // 1 read) and 0x6C0 (GS read); the data at 0x6A0, the bytes
+    // returned at 0x6A4, eight bytes of data at 0x6B0.
+    const KS: u32 = 0x128;
+    let mut d = data();
+    let mut put = |at: usize, bytes: &[u8]| d[at..at + bytes.len()].copy_from_slice(bytes);
+    put(0x610, &IID_IKSCONTROL);
+    for (at, set, id, flags) in [
+        (0x620, EFFECTS, 0u32, 1u32),
+        (0x640, EFFECTS, 0, 2),
+        (0x660, WAVES_REVERB, 0, 1),
+        (0x680, EFFECTS, 1, 1),
+        (0x6C0, GS_CAPABLE, 0, 1),
+    ] {
+        put(at, &set);
+        put(at + 16, &id.to_le_bytes());
+        put(at + 20, &flags.to_le_bytes());
+    }
+    let exe = program(IMPORTS, &d, |a, l| {
+        let mut fail = a.create_label();
+        let prop = |at: u32| [Ptr(at), Imm(24), Ptr(0x6A0), Imm(4), Ptr(0x6A4)];
+        call(a, l, fail, 1, CO_INITIALIZE, &[Imm(0)], S_OK)?;
+        let args = [Ptr(G_CLSID_DM), Imm(0), Imm(1), Ptr(G_IID_DM), Ptr(MUSIC)];
+        call(a, l, fail, 2, CO_CREATE, &args, S_OK)?;
+        method(a, l, fail, 3, (MUSIC, DM_SET_DIRECT_SOUND), &[Imm(0), Imm(0)], S_OK)?;
+        let args = [Ptr(0x600), Ptr(PARAMS), Ptr(PORT), Imm(0)];
+        method(a, l, fail, 4, (MUSIC, DM_CREATE_PORT), &args, S_OK)?;
+        method(a, l, fail, 5, (PORT, 0), &[Ptr(0x610), Ptr(KS)], S_OK)?;
+        method(a, l, fail, 6, (KS, KS_PROPERTY), &prop(0x620), S_OK)?;
+        a.mov(eax, dword_ptr(l.at(0x6A0)))?;
+        expect(a, fail, 7, 1)?;
+        a.mov(dword_ptr(l.at(0x6A0)), 0)?;
+        method(a, l, fail, 8, (KS, KS_PROPERTY), &prop(0x640), S_OK)?;
+        a.mov(dword_ptr(l.at(0x6A0)), 7)?;
+        method(a, l, fail, 9, (KS, KS_PROPERTY), &prop(0x620), S_OK)?;
+        a.mov(eax, dword_ptr(l.at(0x6A0)))?;
+        expect(a, fail, 10, 0)?;
+        a.mov(eax, dword_ptr(l.at(0x6A4)))?;
+        expect(a, fail, 11, 4)?;
+        method(a, l, fail, 12, (KS, KS_PROPERTY), &prop(0x660), GET_UNSUPPORTED)?;
+        method(a, l, fail, 13, (KS, KS_PROPERTY), &prop(0x680), UNKNOWN_PROPERTY)?;
+        method(a, l, fail, 14, (KS, KS_METHOD), &prop(0x620), UNKNOWN_PROPERTY)?;
+        let args = [Ptr(0x6C0), Imm(24), Ptr(0x6B0), Imm(8), Ptr(0x6A4)];
+        method(a, l, fail, 15, (KS, KS_PROPERTY), &args, S_OK)?;
+        a.mov(eax, dword_ptr(l.at(0x6B0)))?;
+        expect(a, fail, 16, 1)?;
+        a.mov(eax, dword_ptr(l.at(0x6A4)))?;
+        expect(a, fail, 17, 4)?;
+        // The two interfaces share the port's references.
+        method(a, l, fail, 18, (KS, RELEASE), &[], 1)?;
+        method(a, l, fail, 19, (PORT, RELEASE), &[], 0)?;
+        exit(a, l, &mut fail)
+    });
+    let mut cpu = machine("ks_control", exe, &[]);
+    assert_eq!(run(&mut cpu, |_| {}), 0);
+}
+
+#[test]
+fn a_port_starts_inactive_and_directmusic_activates_its_ports() {
+    // A port that CreatePort makes starts inactive (DirectX SDK,
+    // IDirectMusic8::CreatePort, Remarks), and an inactive port's
+    // Activate(FALSE) gets S_FALSE (fixtures/probe-dmusic-port-activate),
+    // so the program's first Activate(TRUE) gets S_OK (DirectX SDK,
+    // IDirectMusicPort8::Activate). Final Fantasy VIII plays no music
+    // when it gets S_FALSE. S_FALSE for a second Activate(TRUE) is
+    // rust-dos's choice, which no evidence settles yet (#4091).
+    // IDirectMusic::Activate activates or deactivates the ports made
+    // from it (DirectX SDK, IDirectMusic8::Activate). An active port's
+    // DirectSound can't change (IDirectMusicPort8::SetDirectSound),
+    // which shows the port active. PlayBuffer fails with
+    // DMUS_E_SYNTHINACTIVE on a port that isn't active (the same probe)
+    // and takes a buffer on one that is.
+    const DM_ACTIVATE: i32 = 36;
+    const PORT_SET_DIRECT_SOUND: i32 = 72;
+    const DMUS_E_ALREADY_ACTIVATED: u32 = 0x8878_113A;
+    const DMUS_E_SYNTHINACTIVE: u32 = 0x8878_113D;
+    const DM_SET_DIRECT_SOUND: i32 = 44;
+    const DM_CREATE_BUFFER: i32 = 16;
+    const PORT_ACTIVATE: i32 = 60;
+    const PORT_PLAY_BUFFER: i32 = 12;
+    // The buffer's pointer, and its DMUS_BUFFERDESC.
+    const BUF: u32 = 0x128;
+    const BUF_DESC: u32 = 0x340;
+    let exe = program(IMPORTS, &data(), |a, l| {
+        let mut fail = a.create_label();
+        call(a, l, fail, 1, CO_INITIALIZE, &[Imm(0)], S_OK)?;
+        let args = [Ptr(G_CLSID_DM), Imm(0), Imm(1), Ptr(G_IID_DM), Ptr(MUSIC)];
+        call(a, l, fail, 2, CO_CREATE, &args, S_OK)?;
+        let nulls = [Imm(0), Imm(0)];
+        method(a, l, fail, 3, (MUSIC, DM_SET_DIRECT_SOUND), &nulls, S_OK)?;
+        // GUID_NULL at 0x600: the synthesizer.
+        let args = [Ptr(0x600), Ptr(PARAMS), Ptr(PORT), Imm(0)];
+        method(a, l, fail, 4, (MUSIC, DM_CREATE_PORT), &args, S_OK)?;
+        // dwSize; the rest is 0: the default format and size.
+        a.mov(dword_ptr(l.at(BUF_DESC)), 28)?;
+        let args = [Ptr(BUF_DESC), Ptr(BUF), Imm(0)];
+        method(a, l, fail, 13, (MUSIC, DM_CREATE_BUFFER), &args, S_OK)?;
+        let play = (PORT, PORT_PLAY_BUFFER);
+        method(a, l, fail, 14, play, &[Val(BUF)], DMUS_E_SYNTHINACTIVE)?;
+        let port_ds = (PORT, PORT_SET_DIRECT_SOUND);
+        method(a, l, fail, 11, port_ds, &nulls, S_OK)?;
+        method(a, l, fail, 5, (PORT, PORT_ACTIVATE), &[Imm(1)], S_OK)?;
+        method(a, l, fail, 15, play, &[Val(BUF)], S_OK)?;
+        method(a, l, fail, 12, port_ds, &nulls, DMUS_E_ALREADY_ACTIVATED)?;
+        method(a, l, fail, 6, (PORT, PORT_ACTIVATE), &[Imm(1)], S_FALSE)?;
+        method(a, l, fail, 7, (MUSIC, DM_ACTIVATE), &[Imm(0)], S_OK)?;
+        method(a, l, fail, 16, play, &[Val(BUF)], DMUS_E_SYNTHINACTIVE)?;
+        method(a, l, fail, 8, (PORT, PORT_ACTIVATE), &[Imm(0)], S_FALSE)?;
+        method(a, l, fail, 9, (MUSIC, DM_ACTIVATE), &[Imm(1)], S_OK)?;
+        method(a, l, fail, 10, port_ds, &nulls, DMUS_E_ALREADY_ACTIVATED)?;
+        exit(a, l, &mut fail)
+    });
+    let mut cpu = machine("port_activate", exe, &[]);
     assert_eq!(run(&mut cpu, |_| {}), 0);
 }

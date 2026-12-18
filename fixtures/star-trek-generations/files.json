@@ -1,0 +1,17 @@
+{
+ "args": {
+  "game": {
+   "Program Files/Generations/sgens.exe": "8823d235cf2612883ad1bf8764a0df44",
+   "Program Files/Generations/sgens.ini": "f84d5ad72c730d3851a8f7f168aa15b1",
+   "REGISTRY.REG": "60df23251f658e838898b9dbda92aecf"
+  },
+  "disc1": {
+   ".": "fdc3298c4e6246e0911dc9dce492eb2c",
+   "Star Trek - Generations (1997)(MicroProse)(Disc 1 of 2).iso": "7aff5cbb167ee2068287c4826f0c971a"
+  },
+  "disc2": {
+   ".": "24e0b84f424d9d128d33474c5af1d1a8",
+   "Star Trek - Generations (1997)(MicroProse)(Disc 2 of 2).iso": "0505cb772fd511bba0113d8f5b9f5aa2"
+  }
+ }
+}

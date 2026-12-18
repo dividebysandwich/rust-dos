@@ -8,6 +8,7 @@ use std::rc::Rc;
 
 use crate::cdrom::image::CdImage;
 use crate::cdrom::Extent;
+use crate::cdrom::iso9660::LongNames;
 use crate::diskimage::{self, Chs, DiskImage, ImageKind, MemoryImage};
 use crate::fat::{self, EntryRef, FatVolume};
 use crate::hostfs::{self, File, OpenOptions};
@@ -278,14 +279,46 @@ pub(crate) fn host_private(name: &str) -> bool {
 }
 
 /// The DOS names of the entries of a directory, given in the order that
-/// numbers them, as DOSBox and Windows make them: names that are 8.3
+/// numbers them, as Windows 98 SE's VFAT makes them: names that are 8.3
 /// already are only uppercased; the others lose their spaces and other
-/// characters DOS doesn't allow, and become the start of the name with a
-/// number, `~N`, counted per prefix: "Day Of The Tentacle.BIN" and ".cue"
-/// are DAYOFT~1.BIN and DAYOFT~2.CUE.
+/// characters DOS doesn't allow, and become the start of the name with
+/// the first number, `~N`, that makes a whole 8.3 name no entry has. So
+/// the number counts per start and extension together: "Day Of The
+/// Tentacle.BIN" and ".cue" are DAYOFT~1.BIN and DAYOFT~1.CUE, and
+/// "DemiseAnim.ocx" beside "DEMISE Internet Server.exe" is DEMISE~1.OCX,
+/// as GetShortPathNameA gives them on Windows 98 SE
+/// (fixtures/probe-host-aliases). `fat::alias` numbers a FAT disk's
+/// the same way, though it turns the characters DOS doesn't allow into
+/// "_" where this drops them.
 pub fn short_names<S: AsRef<str>>(names: &[S]) -> Vec<String> {
     let none = std::collections::HashSet::new();
-    short_names_beside(names, &none, &none)
+    short_names_beside(names, &none, &none, AliasRule::Windows)
+}
+
+/// The DOS names rust-dos gave host folders' entries before it took
+/// Windows' (`short_names`), made to match DOSBox's, which count `~N`
+/// per start of the name whatever the extension: "Day Of The
+/// Tentacle.BIN" and ".cue" are DAYOFT~1.BIN and DAYOFT~2.CUE. eXoDOS's
+/// Ocean Battle starts "Ocean Battle.exe" as OCEANB~3 by this rule. So
+/// rust-dos's names and those of DOSBox's configurations,
+/// so DOSBox's configurations, and programs installed on a host folder
+/// before then, may name files by them: a lookup that finds no entry by
+/// Windows' names tries these next (`Dos::host_entry_named`), and
+/// importing a DOSBox configuration maps them to the host's names
+/// (`import::host_path`). CD-ROM images and folders made into one keep
+/// them for the names of their records.
+pub fn dosbox_short_names<S: AsRef<str>>(names: &[S]) -> Vec<String> {
+    let none = std::collections::HashSet::new();
+    short_names_beside(names, &none, &none, AliasRule::DosBox)
+}
+
+/// How `short_names_beside` numbers the names it makes.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum AliasRule {
+    /// The first number free for the whole 8.3 name (`short_names`).
+    Windows,
+    /// One count for each start of a name (`dosbox_short_names`).
+    DosBox,
 }
 
 /// `short_names` for names new to a folder whose other entries keep their
@@ -297,6 +330,7 @@ fn short_names_beside<S: AsRef<str>>(
     names: &[S],
     live: &std::collections::HashSet<String>,
     held: &std::collections::HashSet<String>,
+    rule: AliasRule,
 ) -> Vec<String> {
     let mut used = live.clone();
     let mut result = vec![String::new(); names.len()];
@@ -315,7 +349,10 @@ fn short_names_beside<S: AsRef<str>>(
     // Windows numbers by when each file was made, which a host folder
     // doesn't keep.
     long.sort_by_key(|&i| names[i].as_ref().starts_with('.'));
-    let mut counters: HashMap<String, u32> = HashMap::new();
+    // The last number each start (and, by Windows' rule, extension)
+    // took: the numbers below it are taken, so the search for a free one
+    // goes on from there.
+    let mut counters: HashMap<(String, String), u32> = HashMap::new();
     for i in long {
         // Windows drops the dots a name starts with: "..foo" is FOO~1,
         // ".a.b" A~1.B.
@@ -325,12 +362,26 @@ fn short_names_beside<S: AsRef<str>>(
             Some((stem, ext)) if !stem.is_empty() => (stem, ext),
             _ => (upper, ""),
         };
-        let mut stem: String = stem.chars().filter(|&c| dos_name_char(c)).collect();
+        // Windows turns the characters that a long name may have and an
+        // 8.3 name may not, + , ; = [ ], into "_" (Microsoft's "How
+        // Windows generates 8.3 file names from long file names", KB
+        // 142982); main's rule dropped them.
+        let clean = |part: &str| -> String {
+            part.chars()
+                .filter_map(|c| match c {
+                    '+' | ',' | ';' | '=' | '[' | ']' if rule == AliasRule::Windows => Some('_'),
+                    c if dos_name_char(c) => Some(c),
+                    _ => None,
+                })
+                .collect()
+        };
+        let mut stem = clean(stem);
         if stem.is_empty() {
             stem = "NONAME".to_string();
         }
-        let ext: String = ext.chars().filter(|&c| dos_name_char(c)).take(3).collect();
-        let counter = counters.entry(stem.chars().take(6).collect()).or_insert(0);
+        let ext: String = clean(ext).chars().take(3).collect();
+        let key_ext = if rule == AliasRule::Windows { ext.clone() } else { String::new() };
+        let counter = counters.entry((stem.chars().take(6).collect(), key_ext)).or_insert(0);
         loop {
             *counter += 1;
             let suffix = format!("~{}", counter);
@@ -458,8 +509,9 @@ enum Storage {
         /// The sectors of the CD's file system (`IsoVolume::sectors`): 0
         /// for a disc without one, or without a disc.
         sectors: u32,
-        /// The disc has a Joliet tree (`IsoVolume::joliet`).
-        joliet: bool,
+        /// The tree whose names Windows 98 shows for the disc
+        /// (`IsoVolume::long_names`): `Primary` without a disc.
+        long_names: LongNames,
         /// The label the built-in Windows gives for the disc in place of
         /// DOS's, kept from when it went in (`IsoVolume::win32_label`, or
         /// "Audio CD" for a disc of audio tracks alone). None without a
@@ -580,11 +632,17 @@ impl Drive {
         }
     }
 
-    /// Whether the drive holds a CD image whose names are ISO 9660's
-    /// alone, with no Joliet tree: Windows 98's CDFS stores no Unicode
-    /// names for it.
-    fn image_without_joliet(&self) -> bool {
-        matches!(&self.storage, Storage::Tree { image: Some(_), joliet: false, .. })
+    /// For a drive that holds a CD image, the tree whose names Windows
+    /// 98 shows for the disc.
+    fn cd_long_names(&self) -> Option<LongNames> {
+        match &self.storage {
+            Storage::Tree {
+                image: Some(_),
+                long_names,
+                ..
+            } => Some(*long_names),
+            _ => None,
+        }
     }
 
     /// The file system of a drive mounted from a disk image.
@@ -659,6 +717,16 @@ impl OpenFile {
     fn key(&self) -> u64 {
         self.id.key()
     }
+
+    /// Give a host file the guest changed the time of that change by the
+    /// machine's clock (`HostFile::stamp_written`), for a file that goes
+    /// without a close call: a terminating process's FCBs, the files of
+    /// a drive taken away, or every file as the shell is reloaded.
+    fn stamp_written(&self) {
+        if let OpenData::Host(file, Some(_)) = &self.data {
+            file.stamp_written();
+        }
+    }
 }
 
 /// Empty a file a create call opened, which nothing has used yet.
@@ -713,8 +781,9 @@ enum OpenData {
 /// change to a folder does (`HostDirCache`).
 struct HostFile {
     file: File,
-    /// Whether anything was written or cut through it: only such a
-    /// handle is kept after the guest closes it (`ClosedFiles`).
+    /// Whether anything was written or cut through it, or the guest made
+    /// it with this handle (`note_made`): only such a handle is kept
+    /// after the guest closes it (`ClosedFiles`), and stamped then.
     wrote: Cell<bool>,
     /// None until it is asked for, and after a call that failed, which
     /// may have left the pointer anywhere.
@@ -722,6 +791,28 @@ struct HostFile {
     /// None until it is asked for, and after a write that may have left
     /// it anywhere.
     len: Cell<Option<KnownLen>>,
+    /// Whether the guest wrote to it or cut it since it was opened or its
+    /// time was set, and the time of that change by the machine's clock
+    /// (`hosttime::now`) once it was asked for: the time of its last
+    /// change while it is open, and the one it gets when it is closed
+    /// (`stamp_written`). The host would stamp it with its own clock,
+    /// which a deterministic run doesn't follow (#3206).
+    written: Cell<Written>,
+}
+
+/// The guest's change to a host file (`HostFile::written`).
+#[derive(Clone, Copy)]
+enum Written {
+    /// None since it was opened or its time was set.
+    No,
+    /// One whose time no one asked for yet. The clock is read when the
+    /// time is asked for or the file is closed, not at each write: a
+    /// program may write to a file thousands of times in a frame
+    /// (`HostFile`'s comment), and every write after the time was taken
+    /// comes back here.
+    Since,
+    /// One at this time.
+    At(std::time::SystemTime),
 }
 
 /// A host file's length as `HostFile` keeps it.
@@ -762,7 +853,46 @@ impl HostFile {
             wrote: Cell::new(false),
             pos: Cell::new(None),
             len: Cell::new(None),
+            written: Cell::new(Written::No),
         }
+    }
+
+    /// The guest changed the file.
+    fn note_written(&self) {
+        self.wrote.set(true);
+        self.written.set(Written::Since);
+    }
+
+    /// The time of the guest's last change, by the machine's clock, if
+    /// it changed the file (`Written`).
+    fn written_time(&self) -> Option<std::time::SystemTime> {
+        match self.written.get() {
+            Written::No => None,
+            Written::Since => {
+                let at = crate::hosttime::now().into();
+                self.written.set(Written::At(at));
+                Some(at)
+            }
+            Written::At(at) => Some(at),
+        }
+    }
+
+    /// The guest made the file now: it was made and changed at the
+    /// machine's time, not the host's.
+    fn note_made(&self) {
+        self.note_written();
+        if let Some(at) = self.written_time() {
+            let _ = self.file.set_stamp(crate::hostfs::Stamp::Created, at);
+        }
+    }
+
+    /// Give the host file the time of the guest's last change, if it
+    /// changed it: as the guest closes it.
+    fn stamp_written(&self) {
+        if let Some(at) = self.written_time() {
+            let _ = self.file.set_modified(at);
+        }
+        self.written.set(Written::No);
     }
 
     /// Where the next read or write goes.
@@ -811,17 +941,20 @@ impl HostFile {
     /// seldom cut a file, so that costs nothing that matters.
     fn set_len(&self, len: u64) -> std::io::Result<()> {
         self.pos.set(None);
-        self.wrote.set(true);
+        self.note_written();
         self.len.set(None);
         host_file_written();
         self.file.set_len(len)
     }
 
     fn modified(&self) -> Option<std::time::SystemTime> {
-        self.file.modified()
+        self.written_time().or_else(|| self.file.modified())
     }
 
+    /// Set the time of its last change, which the guest's writes after
+    /// it change again.
     fn set_modified(&self, time: std::time::SystemTime) -> std::io::Result<()> {
+        self.written.set(Written::No);
         self.file.set_modified(time)
     }
 
@@ -848,7 +981,7 @@ impl Write for HostFile {
     /// A write that leaves the position known keeps the length known: it
     /// ends there or further on.
     fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
-        self.wrote.set(true);
+        self.note_written();
         let known = self
             .len
             .get()
@@ -1225,7 +1358,7 @@ impl DiskController {
                 files,
                 image: None,
                 sectors: 0,
-                joliet: false,
+                long_names: LongNames::Primary,
                 win32_label: None,
             },
             current_dir: String::new(),

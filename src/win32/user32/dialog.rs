@@ -151,6 +151,11 @@ const DF_END: u16 = 0x0001;
 /// A modal dialog disabled its owner, which it enables again if the
 /// dialog can't be made. EndDialog enables the owner in any case.
 const DF_OWNERENABLED: u16 = 0x0002;
+/// EndDialog enabled the windows a task-modal message box disabled.
+const DF_TASK_ENABLED: u16 = 0x0004;
+/// The program's own EndDialog ended a message box: what a task-modal
+/// box disabled stays disabled.
+const DF_DIRECT: u16 = 0x0010;
 /// A message box: DefDlgProcA is its dialog procedure too.
 const DF_MSGBOX: u16 = 0x0100;
 /// The state was made.
@@ -532,13 +537,21 @@ fn next_tab_item(state: &State, main: u32, dlg: u32, ctrl: u32, prev: bool, dept
     if ret != 0 { ret } else { ctrl }
 }
 
-/// GetNextDlgTabItem.
+/// GetNextDlgTabItem. With no control to start from, and none with
+/// WS_TABSTOP, Windows 98 SE gives the dialog's first control
+/// (`fixtures/probe-dialog-bar-focus`), so a dialog whose controls have
+/// no tab stops still gets the focus, which activates its top-level
+/// window.
 fn next_tab(state: &State, dlg: u32, ctrl: u32, prev: bool) -> u32 {
     let ctrl = if ctrl == dlg { 0 } else { ctrl };
     if ctrl == 0 && prev {
         return 0;
     }
-    next_tab_item(state, dlg, dlg, ctrl, prev, 0)
+    let found = next_tab_item(state, dlg, dlg, ctrl, prev, 0);
+    if found == 0 && ctrl == 0 {
+        return first_child(state, dlg);
+    }
+    found
 }
 
 /// DIALOG_FindMsgDestination: a DS_CONTROL dialog's messages go up to the
@@ -590,34 +603,6 @@ fn accelerator_order(state: &State, start: u32, dlg: u32) -> Vec<u32> {
         }
     }
     out
-}
-
-/// Whether the text's mnemonic (the character after a single &) is the
-/// character `key`.
-fn has_accelerator(text: &[u8], key: u32) -> bool {
-    let mut i = 0;
-    while i < text.len() {
-        if text[i] == b'&' {
-            match text.get(i + 1) {
-                Some(b'&') => {
-                    i += 2;
-                    continue;
-                }
-                Some(&c) => return c.to_ascii_uppercase() as u32 == upper(key),
-                None => return false,
-            }
-        }
-        i += 1;
-    }
-    false
-}
-
-fn upper(c: u32) -> u32 {
-    if c < 0x80 {
-        (c as u8).to_ascii_uppercase() as u32
-    } else {
-        c
-    }
 }
 
 /// MulDiv: a * b / c, rounded half away from zero.
@@ -699,6 +684,7 @@ struct Header {
     point: u16,
     weight: u16,
     italic: u8,
+    charset: u8,
     face: Vec<u16>,
     /// Where the first control is.
     items: u32,
@@ -776,7 +762,8 @@ fn header(cpu: &mut Cpu, at: u32) -> Option<Header> {
     let (menu, next) = name_at(cpu, p);
     let (class, next) = name_at(cpu, next);
     let (caption, mut p) = wide_string(cpu, next);
-    let (mut point, mut weight, mut italic, mut face) = (0, 0, 0, Vec::new());
+    let (mut point, mut weight, mut face) = (0, 0, Vec::new());
+    let (mut italic, mut charset) = (0, nls::DEFAULT_CHARSET);
     if style & DS_SETFONT != 0 {
         point = r16(cpu, p);
         p += 2;
@@ -784,7 +771,7 @@ fn header(cpu: &mut Cpu, at: u32) -> Option<Header> {
         if point != 0x7FFF {
             if ex_form {
                 weight = r16(cpu, p);
-                italic = r16(cpu, p + 2) as u8;
+                [italic, charset] = r16(cpu, p + 2).to_le_bytes();
                 p += 4;
             }
             let (f, next) = wide_string(cpu, p);
@@ -811,6 +798,7 @@ fn header(cpu: &mut Cpu, at: u32) -> Option<Header> {
         point,
         weight,
         italic,
+        charset,
         face,
         items: (p + 3) & !3,
     })
@@ -925,30 +913,59 @@ fn put_name(cpu: &mut Cpu, at: u32, size: u32, name: &Res, number_as_text: bool)
     }
 }
 
-/// The LOGFONTA of a template's font, its face's name in the system's
-/// ANSI code page.
-fn template_font(cpu: &Cpu, h: &Header) -> Vec<u8> {
+/// The font selected for the dialog and given out by WM_GETFONT.
+fn template_font(cpu: &mut Cpu, h: &Header, instance: u32) -> u32 {
     let page = nls::ansi(cpu);
     if h.point == 0x7FFF {
-        return super::sysparams::sans_serif(cpu, false);
+        let log = super::sysparams::sans_serif(cpu, false);
+        return gdi32::font::new_font(cpu, log);
     }
     // Points to pixels at 96 dots an inch, negative for the em height.
     let pixels = mul_div(h.point as i16 as i32, 96, 72);
-    let mut log = gdi32::font::logfont(
-        -pixels,
-        0,
-        h.weight as i32,
-        gdi32::font::DEFAULT_CHARSET,
-        0,
-        "",
-    );
-    log[20] = h.italic;
-    // PROOF_QUALITY.
-    log[26] = 2;
+    // Windows 98 uses bold for Windows 3.x programs, or their
+    // explicit weight in an extended template. For newer programs
+    // it uses normal weight even with an explicit request. See
+    // fixtures/probe-dialog-units.
+    // Either an old caller or an old template instance suffices.
+    let pid = super::current_pid(cpu);
+    let win3 = window::expects_win3(cpu, pid, current_tid(cpu), instance)
+        || crate::win16::expects_win3(cpu, pid, instance)
+        || crate::win32::running(cpu).is_some_and(|p| {
+            p.modules.iter().any(|m| {
+                m.base == instance && m.flags & crate::win32::loader::WIN3_DLL != 0
+            })
+        });
+    let weight = match (win3, h.ex_form) {
+        (true, false) => 700,
+        (true, true) => h.weight as i32,
+        (false, _) => 400,
+    };
     let face = ansi(page, &h.face);
-    let n = face.len().min(31);
-    log[28..28 + n].copy_from_slice(&face[..n]);
-    log
+    // These names give the system's MS Sans Serif. A 4.0 program
+    // gets the stock GUI font at 8 points even when it asks for
+    // italic. Other sizes keep their own logical font.
+    let sans = face.eq_ignore_ascii_case(b"Helv")
+        || face.eq_ignore_ascii_case(b"MS Shell Dlg")
+        || face.eq_ignore_ascii_case(b"MS Sans Serif");
+    if sans && !win3 && h.point == 8 {
+        return gdi32::gdi(cpu).stock(gdi32::DEFAULT_GUI_FONT);
+    }
+    let charset = if sans || h.charset == nls::DEFAULT_CHARSET {
+        nls::current(cpu).charset
+    } else {
+        h.charset
+    };
+    let mut log = gdi32::font::logfont(-pixels, 0, weight, charset, 0, "MS Sans Serif");
+    log[20] = h.italic;
+    if !sans {
+        log[28..].fill(0);
+        let n = face.len().min(31);
+        log[28..28 + n].copy_from_slice(&face[..n]);
+        if !gdi32::font::keeps_face(cpu, &log) {
+            return gdi32::gdi(cpu).stock(gdi32::SYSTEM_FONT);
+        }
+    }
+    gdi32::font::new_font(cpu, log)
 }
 
 // The task.
@@ -1000,6 +1017,12 @@ const C_I: usize = 29;
 const M_MODAL: u32 = 1;
 const M_MSGBOX: u32 = 2;
 const M_TASKMODAL: u32 = 4;
+/// The box's EndDialog enabled the windows it disabled.
+const M_ENABLED: u32 = 8;
+/// The program's own EndDialog ended the box (`DF_DIRECT`).
+const M_DIRECT: u32 = 16;
+/// DefDlgProcA's step after a message box's button called EndDialog.
+const BUTTON_END: u16 = 302;
 
 // DefDlgProcA's variables: the message, the dialog procedure's result
 // and a value a branch keeps.
@@ -1228,8 +1251,7 @@ fn create_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
             };
             let (mut xb, mut yb) = base_units(cpu);
             if !msgbox && h.style & DS_SETFONT != 0 {
-                let log = template_font(cpu, &h);
-                let font = gdi32::add(cpu, Kind::Font { font: Font { log } });
+                let font = template_font(cpu, &h, t.var(C_INST));
                 t.set(C_FONT, font);
                 if font != 0 {
                     let (cx, cy) = char_dimensions(cpu, font);
@@ -1497,13 +1519,19 @@ fn create_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
             }
             goto(111)
         }
-        // WM_INITDIALOG, with the control that would get the focus.
+        // WM_INITDIALOG, with the control that would get the focus. A
+        // DS_CONTROL dialog gets 0, as on Windows 98 SE
+        // (fixtures/probe-dialog-bar-focus).
         111 => {
             let hwnd = t.var(V_HWND);
             if t.var(C_PROC) == 0 && !msgbox {
                 return goto(114);
             }
-            let focus = next_tab(user(cpu), hwnd, 0, false);
+            let focus = if t.var(C_STYLE) & DS_CONTROL != 0 {
+                0
+            } else {
+                next_tab(user(cpu), hwnd, 0, false)
+            };
             send(cpu, hwnd, WM_INITDIALOG, focus, t.var(C_PARAM), 112)
         }
         112 => {
@@ -1647,8 +1675,17 @@ fn modal_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
             goto(201)
         }
         220 => {
+            if t.var(C_MODE) & M_MSGBOX != 0 {
+                super::input::message_box_ended(cpu, t.var(C_OWNER));
+            }
             let i = info(user(cpu), hwnd).unwrap_or_default();
             t.set(C_RESULT, i.result);
+            if i.flags & DF_TASK_ENABLED != 0 {
+                t.set(C_MODE, t.var(C_MODE) | M_ENABLED);
+            }
+            if i.flags & DF_DIRECT != 0 {
+                t.set(C_MODE, t.var(C_MODE) | M_DIRECT);
+            }
             // The owner isn't enabled here: EndDialog did, and Windows
             // leaves one the program disabled again, or one the loop
             // left by WM_QUIT, disabled (Wine's test_dialog_parent).
@@ -1656,12 +1693,18 @@ fn modal_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
         }
         221 => call_api(cpu, "DestroyWindow", &[hwnd], 222),
         222 => finish(t, t.var(C_RESULT)),
-        // The end: what a task-modal message box disabled is enabled.
+        // The end: what a task-modal message box disabled is enabled,
+        // unless its EndDialog did so already. The program's own
+        // EndDialog of the box leaves it disabled, after MessageBox
+        // returns too, on Windows for Workgroups 3.11 and Windows 98
+        // (fixtures/probe-win16-taskmodal-end). A state saved by an older
+        // rust-dos during an EndDialog has neither mark and gets them
+        // enabled here, as it did.
         250 | 251 => {
             if t.step == 251 {
                 t.set(C_I, t.var(C_I) + 1);
             }
-            if t.var(C_MODE) & M_TASKMODAL != 0
+            if t.var(C_MODE) & (M_TASKMODAL | M_ENABLED | M_DIRECT) == M_TASKMODAL
                 && let Some(h) = list_at(t, t.var(C_I))
             {
                 return call_api(cpu, "EnableWindow", &[h, TRUE], 251);
@@ -1779,11 +1822,11 @@ fn def_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                 && msg == WM_COMMAND
                 && let Some(code) = message_box_end(state, hwnd, i.mb_style as u32, wp)
             {
-                return call_api(cpu, "EndDialog", &[hwnd, code], 302);
+                return call_api(cpu, "EndDialog", &[hwnd, code], BUTTON_END);
             }
             goto(301)
         }
-        302 => goto(301),
+        BUTTON_END => goto(301),
         301 => {
             t.set(D_RESULT, value);
             let state = user(cpu);
@@ -1984,7 +2027,15 @@ fn sub_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
             t.set(S_CTRL, focus);
             gosub(t, SUB_SET_FOCUS, 611)
         }
-        611 => ret(t),
+        // The saved control is forgotten once it has the focus back, so
+        // a later WM_SETFOCUS with none saved goes to the first control:
+        // a dialog restored from minimized on Windows 98 SE gives its
+        // first button the focus, not the one that had it before
+        // (fixtures/probe-savebits-static).
+        611 => {
+            update_info(user(cpu), hwnd, |i| i.focus = 0);
+            ret(t)
+        }
         // DEFDLG_FindDefButton: S_FOUND.
         620 => {
             let mut list = Vec::new();
@@ -2095,6 +2146,12 @@ fn sub_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
     }
 }
 
+// EndDialog's variables after the owner (3): the index into the list
+// of windows to enable, its length and the list.
+const E_I: usize = 4;
+const E_LEN: usize = 5;
+const E_LIST: usize = 6;
+
 // EndDialog.
 
 fn end_step(cpu: &mut Cpu, t: &mut Task) -> Next {
@@ -2108,7 +2165,26 @@ fn end_step(cpu: &mut Cpu, t: &mut Task) -> Next {
         400 => {
             let owner = t.var(3);
             if owner != 0 && owner != DESKTOP && user(cpu).is_window(owner) {
-                return call_api(cpu, "EnableWindow", &[owner, TRUE], 401);
+                return call_api(cpu, "EnableWindow", &[owner, TRUE], 405);
+            }
+            goto(405)
+        }
+        // A task-modal message box has no owner: the windows it disabled
+        // are enabled, so that the window that was active before the box
+        // can be activated as it hides. Otherwise its end activates no
+        // window and the thread loses activation for a moment. The
+        // Vampire's Coffin, a Director projector, makes a cover window
+        // each time it loses activation and destroys it as it gets
+        // activation back: with its windows still disabled, each destroy
+        // lost activation again, nested, until its stack ran out (#3782).
+        405 | 406 => {
+            if t.step == 406 {
+                t.set(E_I, t.var(E_I) + 1);
+            }
+            let i = t.var(E_I);
+            if i < t.var(E_LEN) {
+                let h = t.var(E_LIST + i as usize);
+                return call_api(cpu, "EnableWindow", &[h, TRUE], 406);
             }
             goto(401)
         }
@@ -2327,7 +2403,10 @@ fn message_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                 Some(w) => (w.text.clone(), w.style),
                 None => return goto(541),
             };
-            if value & (DLGC_BUTTON | DLGC_STATIC) == 0 || !has_accelerator(&text, wp) {
+            let page = crate::win32::nls::ansi(cpu);
+            if value & (DLGC_BUTTON | DLGC_STATIC) == 0
+                || !super::text::matches_mnemonic(page, &text, wp)
+            {
                 return goto(541);
             }
             if value & DLGC_STATIC != 0 || s & 0x0F == BS_GROUPBOX {
@@ -2542,13 +2621,47 @@ pub fn end_dialog(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let Some(mut i) = info(state, hwnd) else {
         return Some(FALSE);
     };
+    // A task-modal message box's windows, which it disabled: enabled
+    // before it hides, as an owner is, when its own button ends it.
+    // Windows for Workgroups 3.11 enables them so for a click on OK;
+    // the program's own EndDialog of the box leaves them disabled there
+    // and on Windows 98 (fixtures/probe-win16-taskmodal-end).
+    // The button's end is DefDlgProc's call for the box's WM_COMMAND,
+    // told by the caller, so a state an older rust-dos saved as that
+    // call was made ends the same way.
+    let mut list = Vec::new();
+    let button = i.flags & DF_MSGBOX != 0
+        && task::any_running_at(cpu, TASK_DIALOG, BUTTON_END, |v| {
+            v.first() == Some(&K_DEFDLG)
+                && v.get(V_HWND) == Some(&hwnd)
+                && v.get(D_MSG) == Some(&WM_COMMAND)
+        });
+    if i.flags & DF_MSGBOX != 0 && !button {
+        i.flags |= DF_DIRECT;
+    }
+    if button && i.flags & DF_TASK_ENABLED == 0 {
+        let vars = task::running_vars(cpu, TASK_DIALOG, |v| {
+            v.first() == Some(&K_CREATE)
+                && v.get(V_HWND) == Some(&hwnd)
+                && v.get(C_MODE).is_some_and(|m| m & M_TASKMODAL != 0)
+        });
+        if let Some(v) = vars {
+            let len = v.get(LIST_LEN).copied().unwrap_or(0) as usize;
+            list = v.iter().skip(LIST).take(len).copied().collect();
+            i.flags |= DF_TASK_ENABLED;
+        }
+    }
+    let state = user(cpu);
     i.result = result;
     i.flags |= DF_END;
     set_info(state, hwnd, &i);
     // The variable after the dialog is unused. The owner keeps its
-    // place, so a state saved during an EndDialog goes on after a load.
+    // place, so a state saved during an EndDialog goes on after a load;
+    // so does the list's place after it (E_I, E_LIST).
     let owner = state.window(hwnd).map_or(0, super::window::hwnd_parent_of);
-    task::start(cpu, TASK_DIALOG, vec![K_END, hwnd, 0, owner], 0)
+    let mut vars = vec![K_END, hwnd, 0, owner, 0, list.len() as u32];
+    vars.extend_from_slice(&list);
+    task::start(cpu, TASK_DIALOG, vars, 0)
 }
 
 /// DefDlgProcA(hwnd, msg, wParam, lParam).
@@ -2701,6 +2814,16 @@ pub fn get_next_dlg_tab_item(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     Some(next_tab(user(cpu), args[0], args[1], args[2] != 0))
 }
 
+/// The first control of `dlg` with WS_TABSTOP that can take the focus, or
+/// 0 when it has none. GetNextDlgTabItem(dlg, NULL, FALSE) falls back to
+/// the first control there, as Windows 98 SE does (#3862). The property
+/// sheet takes a wizard page's focus from this, so a page with no tab
+/// stop leaves the focus on the Next button, as Wine's test_wiznavigation
+/// expects. A wizard on Windows 98 SE hasn't been probed for this case.
+pub fn first_tab_stop(cpu: &mut Cpu, dlg: u32) -> u32 {
+    next_tab_item(user(cpu), dlg, dlg, 0, false, 0)
+}
+
 /// GetNextDlgGroupItem(hwnd, control, previous).
 pub fn get_next_dlg_group_item(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     Some(next_group_item(user(cpu), args[0], args[1], args[2] != 0))
@@ -2841,9 +2964,14 @@ fn button_label(id: u32) -> &'static str {
 /// The order of the buttons from left to right, by id.
 const BUTTON_ORDER: [u32; 10] = [6, 7, 1, 3, 4, 2, 5, 10, 11, 9];
 
-/// A message box's dialog style.
+/// A message box's dialog style. It has no WS_VISIBLE, so the modal loop
+/// shows the box the first time the queue is empty: the windows under it
+/// that wait for WM_PAINT, such as the button that lost the focus to it,
+/// paint first, and the screen the box keeps under it (CS_SAVEBITS) holds
+/// what they drew. On Windows 98 SE those paints come before the box
+/// shows (fixtures/probe-savebits-static).
 const BOX_STYLE: u32 =
-    DS_MODALFRAME | DS_NOIDLEMSG | DS_CENTER | WS_POPUP | WS_VISIBLE | WS_CAPTION | WS_SYSMENU;
+    DS_MODALFRAME | DS_NOIDLEMSG | DS_CENTER | WS_POPUP | WS_CAPTION | WS_SYSMENU;
 
 /// Template bytes.
 struct Bytes(Vec<u8>);
@@ -2923,7 +3051,10 @@ fn box_template(
     let ileft = mul_div(8, xb, 4);
     let (iwidth, iheight) = if icon { (m(11), m(12)) } else { (0, 0) };
     let wrap = Rect::new(0, 0, mul_div(176, xb, 4), 0);
-    let tr = measure(cpu, text, wrap, super::text::DT_WORDBREAK);
+    // The text control has SS_NOPREFIX and draws an ampersand as it is,
+    // so the text is measured with it too.
+    let flags = super::text::DT_WORDBREAK | super::text::DT_NOPREFIX;
+    let tr = measure(cpu, text, wrap, flags);
     gdi32::dc::delete_dc(cpu, &[hdc]);
     let mut tleft = ileft;
     if iwidth != 0 {

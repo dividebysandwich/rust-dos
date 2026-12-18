@@ -1,0 +1,28 @@
+self C:\LOCK\LOCKP.EXE
+CopyFile CHILDA = 1, error 0
+CopyFile CHILDB = 1, error 0
+C:\LOCK\CHILDA.EXE = 1, error 0
+C:\LOCK\CHILDB.EXE = 1, error 0
+open CHILDA read, share read = opens, error 0
+open CHILDA read, share read+write = opens, error 0
+open CHILDA write, share read+write = fails, error 32
+MoveFile CHILDA to CHILDA2 = 0, error 5
+  CHILDA there 1, CHILDA2 there 0
+DeleteFile CHILDA = 0, error 5
+  CHILDA there 1
+DeleteFile self = 0, error 5
+DOSDEL.COM = 1, error 0
+int 21h 41h delete CHILDB = CF 1, AX 0005, int 24h 0
+int 21h 7141h delete CHILDB = CF 1, AX 0005, int 24h 0
+int 21h 56h rename CHILDB = CF 1, AX 0005, int 24h 0
+int 21h 7156h rename CHILDB = CF 1, AX 0005, int 24h 0
+int 21h 3D00h open CHILDB = CF 0, AX 0006, int 24h 0
+int 21h 3D40h open CHILDB = CF 0, AX 0006, int 24h 0
+int 21h 3D42h open CHILDB = CF 1, AX 0005, int 24h 0
+int 21h 3D01h open CHILDB = CF 1, AX 0005, int 24h 1
+int 21h 6C00h open CHILDB read+write = CF 1, AX 0005, int 24h 0
+int 21h 3Ch create CHILDB = CF 1, AX 0005, int 24h 1
+  CHILDB there 1, CHILDB2 there 0
+after the end, DeleteFile CHILDA = 1, error 0
+after the end, DeleteFile CHILDB = 1, error 0
+done

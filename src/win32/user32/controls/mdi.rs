@@ -704,7 +704,6 @@ fn child_activate(cpu: &mut Cpu, t: &mut Task, client: u32, child: u32) -> Ops {
         ops.send(cpu, prev, WM_MDIACTIVATE, prev, child);
     }
     ops.op(I_SWITCH, &[client, child, 0]);
-    ops.op(I_SET_ACTIVE, &[client, child]);
     ops.op(I_REFRESH_NOW, &[client]);
     if active_frame {
         ops.send(cpu, child, WM_NCACTIVATE, 1, 0);
@@ -727,10 +726,15 @@ fn switch_child(cpu: &mut Cpu, client: u32, to: u32, activate: bool) -> Ops {
         return ops;
     };
     let prev = ci.active;
+    if !activate {
+        // The old child has been notified. Publish the new active child
+        // before positioning can call its window procedure again.
+        ops.op(I_SET_ACTIVE, &[client, to]);
+    }
     if to == prev || to == 0 {
         return ops;
     }
-    let flags = SWP_NOMOVE | SWP_NOSIZE;
+    let flags = SWP_NOMOVE | SWP_NOSIZE | if activate { 0 } else { SWP_NOACTIVATE };
     if zoomed(cpu, prev) {
         ops.send(cpu, prev, WM_SETREDRAW, 0, 0);
         ops.call(cpu, "ShowWindow", &[prev, SW_RESTORE]);
@@ -738,7 +742,6 @@ fn switch_child(cpu: &mut Cpu, client: u32, to: u32, activate: bool) -> Ops {
         ops.call(cpu, "SetWindowPos", &[to, HWND_TOP, 0, 0, 0, 0, flags]);
         ops.call(cpu, "ShowWindow", &[to, SW_MAXIMIZE]);
     }
-    let flags = flags | if activate { 0 } else { SWP_NOACTIVATE };
     ops.call(cpu, "SetWindowPos", &[to, HWND_TOP, 0, 0, 0, 0, flags]);
     ops
 }
@@ -750,33 +753,26 @@ fn set_menu(cpu: &mut Cpu, t: &mut Task, client: u32, frame_menu: u32, window_me
         return ops;
     };
     let frame = parent(cpu, client);
-    t.set(R_RESULT, 0);
-    if frame_menu != 0 {
-        if frame_menu == ci.frame_menu {
-            t.set(R_RESULT, frame_menu);
-            return ops;
-        }
-        if ci.maximized != 0 {
-            ops.op(I_RESTORE_MENU, &[frame, ci.maximized]);
-        }
+    t.set(R_RESULT, ci.frame_menu);
+    let swap_frame = frame_menu != 0 && frame_menu != ci.frame_menu;
+    if swap_frame && ci.maximized != 0 {
+        ops.op(I_RESTORE_MENU, &[frame, ci.maximized]);
     }
-    if window_menu != 0 && window_menu != ci.window_menu {
+    if window_menu != ci.window_menu {
         if ci.window_menu != 0 && !ci.children.is_empty() {
-            // The children move from the old Window menu to the new.
             ops.op(I_REFRESH, &[client, ci.window_menu, 0]);
+        }
+        if window_menu != 0 && !ci.children.is_empty() {
             ops.op(I_REFRESH, &[client, window_menu, 1]);
         }
         with(cpu, client, |ci| ci.window_menu = window_menu);
     }
-    if frame_menu != 0 {
+    if swap_frame {
         ops.call(cpu, "SetMenu", &[frame, frame_menu]);
         with(cpu, client, |ci| ci.frame_menu = frame_menu);
         if ci.maximized != 0 {
             ops.op(I_AUGMENT, &[frame, ci.maximized]);
         }
-        t.set(R_RESULT, ci.frame_menu);
-    } else if ci.maximized != 0 {
-        ops.op(I_AUGMENT, &[frame, ci.maximized]);
     }
     ops
 }

@@ -95,8 +95,19 @@ impl DiskController {
 
     /// Open `filename` with access `mode`; `create` makes a missing file,
     /// as the create calls do. Opening alone never creates one: programs
-    /// probe for files by opening them read/write.
+    /// probe for files by opening them read/write. The host's time in it
+    /// counts as blocked (`hostio`).
     pub(super) fn open_or_create(&mut self, filename: &str, mode: u8, owner: u16, create: bool) -> Result<u16, u8> {
+        crate::hostio::timed(|| self.open_or_create_untimed(filename, mode, owner, create))
+    }
+
+    fn open_or_create_untimed(
+        &mut self,
+        filename: &str,
+        mode: u8,
+        owner: u16,
+        create: bool,
+    ) -> Result<u16, u8> {
         // Devices open by name, whatever the directory; there's no file to
         // create.
         if let Some(device) = self.device(filename) {
@@ -257,7 +268,11 @@ impl DiskController {
                     self.file_id(filename)
                 };
                 let written = (writable && mode & 0x03 != 0).then_some(path);
-                let data = OpenData::Host(HostFile::new(file), written);
+                let host = HostFile::new(file);
+                if create && existing.is_none() {
+                    host.note_made();
+                }
+                let data = OpenData::Host(host, written);
                 let file = self.opened(data, drive, owner, id, filename, mode);
                 self.insert(handle, file);
                 Ok(handle)
@@ -290,6 +305,17 @@ impl DiskController {
         volume.create_long(&refs(dir), leaf, 0)
     }
 
+    /// Before a call that makes a file or folder unless one is there looks
+    /// for it (CreateFile's dispositions that create, INT 21h AH=6Ch,
+    /// CopyFile), and before the shell looks for a program to start: a
+    /// name that a read of its folder less than `TRUST` ago lacked is
+    /// looked for on the host again. So a file another program made since
+    /// counts as there, and the call doesn't make it anew, and a program
+    /// copied into the folder just before its name is typed starts.
+    pub fn look_again(&self) {
+        self.host_dirs.look_again();
+    }
+
     /// INT 21h, AH=3Ch: Create File. Opens read/write, creating the file
     /// if missing. A file that was there is emptied as DOS does, but only
     /// when the program first reads, writes, seeks, resizes, stamps or
@@ -307,7 +333,7 @@ impl DiskController {
         let normalized = filename.replace('/', "\\");
         let (drive, _) = self.split_drive(&normalized).ok_or(0x03)?;
         self.check_writable(drive)?;
-        self.host_dirs.creating();
+        self.host_dirs.look_again();
         // A system directory is there already; a system file is made a
         // file of the drive's (`open_or_create`).
         if self.is_system_dir(filename) {
@@ -396,7 +422,7 @@ impl DiskController {
         if ends_in_separator(filename) {
             return Err(0x03);
         }
-        self.host_dirs.creating();
+        self.host_dirs.look_again();
         // A folder (a root among them) is no file to make, as to 3Ch:
         // access denied (05h), where a file there is file exists (50h).
         if self.device(filename).is_none() && self.is_directory(filename) {
@@ -429,7 +455,7 @@ impl DiskController {
         if ends_in_separator(dos_path) {
             return Err(0x03);
         }
-        self.host_dirs.creating();
+        self.host_dirs.look_again();
         // Before the file is replaced: a FAT image's entry may move.
         self.settle_named(dos_path);
         // A system file written becomes a file of the drive's, which
@@ -460,18 +486,31 @@ impl DiskController {
         }
         // A read-only file isn't replaced, even where the host would let
         // us (root on Unix writes files without write permission).
-        if hostfs::metadata(&path).is_ok_and(|m| m.readonly) {
+        let existing = hostfs::metadata(&path).ok();
+        if existing.as_ref().is_some_and(|m| m.readonly) {
             return Err(0x05);
         }
         self.host_dirs.closed.drop_under(&path);
-        let written = hostfs::write(&path, data);
+        // Without a time given, the file is dated by the machine's clock,
+        // as on a disk image, where the host would date it by its own
+        // (#3206). A file that wasn't there was made then too.
+        let now: std::time::SystemTime = crate::hosttime::now().into();
+        let when = stamp.map_or(Some(now), |(time, date)| dos_to_system_time(time, date));
+        let written = hostfs::File::create(&path).and_then(|mut file| {
+            file.write_all(data)?;
+            file.flush()?;
+            if existing.is_none() {
+                let _ = file.set_stamp(Stamp::Created, now);
+            }
+            if let Some(when) = when {
+                let _ = file.set_modified(when);
+            }
+            Ok(())
+        });
         self.host_dirs.changed();
         self.host_dirs.touched(&path);
         self.host_aliases.touched(&path);
         written.map_err(|_| 0x05)?;
-        if let Some(when) = stamp.and_then(|(time, date)| dos_to_system_time(time, date)) {
-            let _ = OpenOptions::new().write(true).open(&path).and_then(|f| f.set_modified(when));
-        }
         Ok(())
     }
 
@@ -635,6 +674,7 @@ impl DiskController {
         // finds the source there as it finds any other file, and fails,
         // as it does on a disk image. It cuts the name to 8.3, and a file
         // of that name is the destination too (`cut_name_taken`).
+        self.host_dirs.look_again();
         let existing = self.find_existing_child(&parent, leaf);
         let recased = self.long_call && existing.as_ref().is_some_and(|e| parent.join(e) == source);
         let itself = recased || self.file_id(to) == source_id;
@@ -709,6 +749,21 @@ impl DiskController {
         };
         let (time, date, _) = dos_time(modified);
         Ok((time, date))
+    }
+
+    /// The host files that the guest changed through a handle still open
+    /// (`HostFile::written`), each with the time of its last change by
+    /// the machine's clock: a search lists such a file with the time its
+    /// handle gives, where the host has the time by its own clock until
+    /// the file is closed.
+    pub(super) fn written_times(&self) -> Vec<(PathBuf, std::time::SystemTime)> {
+        self.open_files
+            .values()
+            .filter_map(|open| match &open.data {
+                OpenData::Host(file, Some(at)) => Some((at.clone(), file.written_time()?)),
+                _ => None,
+            })
+            .collect()
     }
 
     /// INT 21h AX=5704h and 5706h: when an open file was last opened, or
@@ -831,6 +886,7 @@ impl DiskController {
             {
                 self.host_dirs.touched(&path);
                 if file.wrote.get() {
+                    file.stamp_written();
                     self.host_dirs.closed.keep(path, file.file, mode & 0x03 != 1);
                 }
             }
@@ -872,7 +928,9 @@ impl DiskController {
         let gone: Vec<u16> =
             self.open_files.iter().filter(|(_, f)| f.fcb && f.owner == owner).map(|(&sft, _)| sft).collect();
         for sft in gone {
-            self.open_files.remove(&sft);
+            if let Some(open) = self.open_files.remove(&sft) {
+                open.stamp_written();
+            }
             self.forget_locks(sft);
             self.mark_dirty(sft);
         }
@@ -885,14 +943,22 @@ impl DiskController {
     /// booted next writes its disks without the guest's file calls, which
     /// would otherwise close them.
     pub fn close_all_files(&mut self) {
+        for open in self.open_files.values() {
+            open.stamp_written();
+        }
         self.open_files.clear();
         self.host_dirs.closed.clear();
         self.locks.clear();
         self.open_standard_devices();
     }
 
-    // INT 21h, AH=3Fh: Read from File
+    // INT 21h, AH=3Fh: Read from File. The host's time in it counts as
+    // blocked (`hostio`).
     pub fn read_file(&mut self, handle: u16, count: usize) -> Result<Vec<u8>, u16> {
+        crate::hostio::timed(|| self.read_file_untimed(handle, count))
+    }
+
+    fn read_file_untimed(&mut self, handle: u16, count: usize) -> Result<Vec<u8>, u16> {
         self.settle(handle);
         self.mark_moved(handle);
         if let Some(open) = self.open_files.get_mut(&handle) {

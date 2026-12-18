@@ -1,0 +1,91 @@
+Windows 4.0 build 1111 ( C)
+ddraw.dll file version=4.8.0.400
+d3dim700.dll file version=4.8.0.400
+d3d8.dll file version=4.8.0.400
+640x480x16 display request: 0
+D3D7 DirectDrawCreateEx: 00000000
+GetDeviceIdentifier: 00000000
+driver=3dfx32v3.dll description=3dfx Voodoo3 version=4.12.1.666 PCI=121a:0005 subsys=00000000 rev=00
+D3D7 SetCooperativeLevel: 00000000
+D3D7 IDirect3D7: 00000000
+D3D7 EnumDevices RGB devcaps=00000551
+enum LTRB=-4096 -4096 4095 4095 extents_adjust=0
+D3D7 EnumDevices HAL devcaps=0008ae11
+enum LTRB=0 0 0 0 extents_adjust=0
+D3D7 EnumDevices: 00000000
+D3D7 device HAL
+CreateSurface: 00000000
+CreateDevice: 00000000
+GetCaps: 00000000
+reported device=HAL
+device LTRB=0 0 0 0 extents_adjust=0
+D3D7 device RGB
+CreateSurface: 00000000
+CreateDevice: 00000000
+GetCaps: 00000000
+reported device=RGB
+device LTRB=-4096 -4096 4095 4095 extents_adjust=0
+D3D7 device REF
+CreateSurface: 00000000
+CreateDevice: 00000000
+GetCaps: 00000000
+reported device=REF
+device LTRB=-32768 -32768 32767 32767 extents_adjust=0
+D3D6 DirectDrawCreate: 00000000
+D3D6 IDirectDraw4: 00000000
+D3D6 SetCooperativeLevel: 00000000
+D3D6 IDirect3D3: 00000000
+D3D6 EnumDevices RGB
+enum hardware descriptor size=252 flags=00000000 devcaps=00000000
+hardware LTRB=0 0 0 0 extents_adjust=0
+enum software descriptor size=252 flags=000007ff devcaps=00000551
+software LTRB=-32768 -32768 32767 32767 extents_adjust=0
+D3D6 EnumDevices HAL
+enum hardware descriptor size=252 flags=000001e3 devcaps=0000ae11
+hardware LTRB=0 0 0 0 extents_adjust=0
+enum software descriptor size=252 flags=0000001f devcaps=00000001
+software LTRB=0 0 0 0 extents_adjust=0
+D3D6 EnumDevices: 00000000
+D3D6 device HAL
+CreateSurface: 00000000
+CreateDevice: 00000000
+GetCaps: 00000000
+device hardware descriptor size=252 flags=000001e3 devcaps=0000ae11
+hardware LTRB=0 0 0 0 extents_adjust=0
+device software descriptor size=252 flags=0000001f devcaps=00000001
+software LTRB=0 0 0 0 extents_adjust=0
+D3D6 device RGB
+CreateSurface: 00000000
+CreateDevice: 00000000
+GetCaps: 00000000
+device hardware descriptor size=252 flags=00000000 devcaps=00000000
+hardware LTRB=0 0 0 0 extents_adjust=0
+device software descriptor size=252 flags=000007ff devcaps=00000551
+software LTRB=-32768 -32768 32767 32767 extents_adjust=0
+D3D6 device REF
+CreateSurface: 00000000
+CreateDevice: 00000000
+GetCaps: 00000000
+device hardware descriptor size=252 flags=00000000 devcaps=00000000
+hardware LTRB=0 0 0 0 extents_adjust=0
+device software descriptor size=252 flags=000007ff devcaps=00018551
+software LTRB=-32768 -32768 32767 32767 extents_adjust=0
+D3D8 GetAdapterDisplayMode: 00000000
+D3D8 mode=800x600 refresh=0 format=23
+D3D8 HAL (type=1)
+GetDeviceCaps adapter: 00000000
+reported adapter=0 type=1
+adapter LTRB=0 0 0 0 extents_adjust=0
+CreateDevice: 00000000
+GetDeviceCaps device: 00000000
+reported adapter=0 type=1
+device LTRB=0 0 0 0 extents_adjust=0
+D3D8 REF (type=2)
+GetDeviceCaps adapter: 00000000
+reported adapter=0 type=2
+adapter LTRB=-32768 -32768 32767 32767 extents_adjust=0
+CreateDevice: 00000000
+GetDeviceCaps device: 00000000
+reported adapter=0 type=2
+device LTRB=-32768 -32768 32767 32767 extents_adjust=0
+done

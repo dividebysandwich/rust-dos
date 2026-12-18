@@ -66,6 +66,11 @@ changes listed below:
   framework: it checks what Windows 98 SE's RegisterDragDrop and
   RevokeDragDrop returned where `dragdrop.c` doesn't look, in the
   order of the checks, in threads and with another process's windows.
+- `oleaut32/`: `safearray.c` from `dlls/oleaut32/tests/`. It finds
+  the functions OLEAUT32 2.40 adds (SafeArrayAllocDescriptorEx,
+  SafeArrayCreateEx, SafeArrayCopyData, SafeArrayGetIID and SetIID,
+  SafeArrayGetVartype) with GetProcAddress and tests them when they are
+  there, as on Windows 98 SE, whose OLEAUT32 is 2.40.
 - `shell32/`: `progman_dde.c`, `shelllink.c`, `shellpath.c`,
   `shlexec.c`, `shlfileop.c`, `string.c` and the header they share,
   `shell32_test.h`, from `dlls/shell32/tests/`.
@@ -101,6 +106,34 @@ changes listed below:
   dithered at 16 bits, and its failures. Wine's `dib.c` is left out: it
   compares hashes of what is drawn into formats Windows 98 doesn't
   have.
+- `quartz/`: the eight files of `dlls/quartz/tests/`, on DirectShow's
+  graph, mappers, allocator, clock, renderers and AVI splitter. They are
+  built with `runtime/quartz.h` pre-included: it keeps MinGW's
+  `strsafe.h` from renaming lstrcpyA and its kin, and declares
+  CLSID_NullRenderer, DirectX 8's, which Wine's `uuids.h` declares and
+  MinGW's headers don't. The programs link MinGW's `libstrmiids` for
+  DirectShow's GUIDs, that one included. `filtergraph.c` and
+  `avisplitter.c` play `test.avi` from the current folder, which Wine
+  leaves to whoever runs them: the test makes its own (`test_avi` in
+  `conformance_tests.rs`), 10 frames of 32x24 uncompressed video and
+  just under a second of 8-bit PCM.
+- `d3dxof/`: `d3dxof.c` from `dlls/d3dxof/tests/`, which reads DirectX
+  files from memory, text ones and ones compressed with MSZIP, and
+  checks which file types RegisterTemplates and CreateEnumObject take.
+  Its `test_dump` needs `templates.txt` and `objects.txt`, which aren't
+  there, so it does nothing.
+- `msacm32/`: `msacm.c` from `dlls/msacm32/tests/`, which asks each ACM
+  driver for its details, formats and format tags.
+- `avifil32/`: `api.c` from `dlls/avifil32/tests/`, which reads the
+  stream headers of AVI files it writes, some of them corrupt;
+  `msvfw32/`: `msvfw.c` from `dlls/msvfw32/tests/`, which opens a codec
+  by its FOURCCs in upper and lower case.
+
+`dinput/mouse.c` accepts DIERR_INPUTLOST through `broken()` where
+GetDeviceState reads a non-exclusive mouse whose window is no longer
+the foreground one, as Windows 98 SE's DirectInput gives it there
+(`fixtures/probe-dinput-focus-lost`); the test wants NT's
+DIERR_NOTACQUIRED.
 
 `heap.c` has the values of the `FLG_HEAP_*` and `FLG_POOL_ENABLE_TAGGING`
 flags defined after its includes, from Wine's `winternl.h`, as MinGW's
@@ -132,6 +165,10 @@ built-in Program Manager server.
 
 `dragdrop.c` doesn't call `test_DoDragDrop`: the built-in OLE32 has no
 DoDragDrop yet (#1510).
+
+`avifil32/api.c` doesn't call `test_AVISaveOptions`: it makes editable
+streams with CreateEditableStream, which the built-in AVIFIL32 doesn't
+have yet (#3973).
 
 Of the 1.x releases compared (1.0.1, 1.2.3, 1.4.1, 1.6.2, 1.8.7), 1.2.3's
 kernel32 tests mention Windows 9x the most: later releases took many of
@@ -327,6 +364,17 @@ The results that aren't clean, and why:
   differences are Windows 95's own: it has no WM_UNINITMENUPOPUP,
   WM_MENUCOMMAND or TrackMouseEvent, and keeps a BS_USERBUTTON a user
   button where XP makes it a push button.
+- user32 `msg.c:9028`: a SendMessageTimeoutA that times out leaves the
+  last error as it was, as Windows 98 SE does
+  (`fixtures/probe-send-message-timeout`). The test wants ERROR_TIMEOUT,
+  or 0 through `broken()` for Windows 9x.
+- user32 `msg.c:4597`, `4626`, `4635`, `4641`, `4654` and `4659`,
+  comctl32 `listview.c:1485`, and the Win16 `user/msg.c:484`, `494` and
+  `500`: a child window shown, or made visible, gets WM_NCPAINT and
+  WM_ERASEBKGND before its WM_WINDOWPOSCHANGED, as Windows 98 SE sends
+  them (`fixtures/probe-setredraw-children`). The sequences are NT's,
+  which leaves them for the child's WM_PAINT, so the list view's
+  WM_NCPAINT that the test wants there came earlier.
 - user32 `win.c:4252` and `4264`: the clip box of a CS_PARENTDC
   window's DC, which Wine marks `todo_wine` too.
 - dsound `dsound.c:1087`: DSOUND.DLL is still loaded after the last
@@ -334,10 +382,6 @@ The results that aren't clean, and why:
 - dsound `propset.c:215`: OLE32's class factory gives E_POINTER for a
   CreateInstance without a place to put the object, where the test
   wants DSERR_INVALIDPARAM, as DirectSound's own factory gives.
-- dsound `dsound.c:741`, skipped 48 times: WAVEFORMATEXTENSIBLE primary
-  formats, which Windows 95's DirectSound doesn't take either.
-  `ds3d8.c` and `dsound8.c` skip all they test, as DirectSoundCreate8
-  is DirectX 8's.
 - ddraw `dsurface.c:1725`, `2199`, `3344`: tests of surfaces the
   display has no hardware for skip, as on a card of Windows 95's time:
   cube maps, DXT textures in video memory, and the R3G3B2, L8 and A8L8
@@ -391,6 +435,32 @@ The results that aren't clean, and why:
   `949` skips as there are no P8 textures, and `1262` skips the
   texture operations the card's combine units don't do.
 
+- quartz: the built-in DirectShow lacks parts that Windows 98 SE's has,
+  where these checks pass (`fixtures/probe-wine-tests-win98se`).
+  `filtergraph.c:65`: the graph gives no IMediaFilter (#3976), and the
+  test then faults on the NULL pointer, so its later tests don't run.
+  `filtermapper.c:140`, `152`, `166`, `179` and `268`:
+  IFilterMapper2::EnumMatchingFilters returns E_NOTIMPL (#3979); `334`:
+  the graph gives no IFilterGraph2 (#3976). `misc.c:72`, `78` and `79`,
+  and the skips at `83`, for each of the 19 pairs: quartz objects can't
+  be aggregated (#3978), and in the 4 pairs whose inner object is the
+  video renderer, CoCreateInstance can't make it at all (#3977).
+  `videorenderer.c` and `dsoundrender.c` run no checks, and
+  `avisplitter.c:466` skips, as CoCreateInstance can't make the video
+  renderer, the sound renderer or the AVI splitter (#3977).
+
+- d3dxof `d3dxof.c:251`, `254`, `277`, `283`, `324` and `329`: the
+  built-in D3DXOF doesn't read files compressed with MSZIP (`tzip`
+  and `bzip`), which Windows 98 SE's does
+  (`fixtures/probe-wine-tests-win98se`; #3993). After `329` the test
+  uses the enumerator it didn't get and faults, so its later tests
+  don't run.
+
+- avifil32 `api.c:407` and `441`: AVIStreamInfo of a PCM stream with
+  no chunks gives the header's dwSampleSize, where Windows 98 SE gives
+  the format's nBlockAlign (`fixtures/probe-wine-tests-win98se`,
+  #4000).
+
 - winmm `mci.c:438` skips its recording tests, as there is no wave
   input device, and `515`, `634` and `870` skip the plays of the file
   those tests would have saved.
@@ -414,6 +484,13 @@ The results that aren't clean, and why:
   `1117`, `1270` and `1328` skip CoGetObjectContext,
   CoSwitchCallContext and CoGetContextToken, which came with Windows
   2000.
+- oleaut32 `safearray.c:757`, `765`, `862` and `868`: the test wants
+  arrays of VT_R8 and VT_DECIMAL refused when OLEAUT32 has no
+  VarR8FromI1 or VarDecAdd, which it reads as an older OLEAUT32.
+  Windows 98 SE's has both functions and makes such arrays: the file
+  passes there with no failures (`fixtures/probe-safearray-win98`).
+  The built-in one makes them too, but doesn't have the two functions
+  yet (#3964).
 - shell32 `shlfileop.c:336`: SHGetFileInfoA with SHGFI_SYSICONINDEX
   should give the system image list, and there is none (COMCTL32's
   image lists aren't SHELL32's), so it gives 0. `220`, `348` and

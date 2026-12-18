@@ -434,13 +434,53 @@ fn int_15h_block_move_copies_to_extended_memory() {
 }
 
 #[test]
-fn bios_keyboard_buffer_holds_15_keys() {
-    let mut bus = Bus::new(PathBuf::from("."));
-    // A game with its own keyboard handler never reads the BIOS buffer.
+fn repeated_presses_of_the_same_key_fill_all_15_slots() {
+    let mut cpu = cpu();
     for _ in 0..100 {
-        rust_dos::keyboard::deliver_key_down(&mut bus, 0x1E61, false);
+        rust_dos::keyboard::deliver_key_down(&mut cpu.bus, 0x1E61, false);
     }
-    assert_eq!(bus.keyboard_buffer.len(), 15);
+    for i in 1..=15 {
+        assert_eq!(read_key(&mut cpu), Some(0x1E61), "press {i}");
+    }
+    assert_eq!(read_key(&mut cpu), None);
+}
+
+#[test]
+fn a_full_keyboard_buffer_keeps_the_first_15_keys_and_reuses_a_freed_slot() {
+    use rust_dos::keyboard::deliver_key_down;
+
+    let mut cpu = cpu();
+    // A game leaves 100 keys unread. Only the first 15 should fit.
+    let first = [
+        0x1071, 0x1177, 0x1265, 0x1372, 0x1474, 0x1579, 0x1675, 0x1769, 0x186F, 0x1970, 0x1E61,
+        0x1F73, 0x2064, 0x2166, 0x2267,
+    ];
+    for key in first {
+        deliver_key_down(&mut cpu.bus, key, false);
+    }
+    for _ in 0..85 {
+        deliver_key_down(&mut cpu.bus, 0x2D78, false); // x
+    }
+    assert_eq!(read_key(&mut cpu), Some(first[0]));
+    deliver_key_down(&mut cpu.bus, 0x1C0D, false); // Enter
+    for (i, &key) in first.iter().enumerate().skip(1) {
+        assert_eq!(read_key(&mut cpu), Some(key), "key {i}");
+    }
+    assert_eq!(read_key(&mut cpu), Some(0x1C0D));
+    assert_eq!(read_key(&mut cpu), None);
+}
+
+/// Check for a key before reading so an empty buffer never blocks.
+/// The enhanced calls keep the scan and character bytes intact.
+fn read_key(cpu: &mut Cpu) -> Option<u16> {
+    cpu.set_ax(0x1100);
+    rust_dos::interrupts::int16::handle(cpu);
+    if cpu.get_cpu_flag(CpuFlags::ZF) {
+        return None;
+    }
+    cpu.set_ax(0x1000);
+    rust_dos::interrupts::int16::handle(cpu);
+    Some(cpu.ax())
 }
 
 #[test]
@@ -469,11 +509,15 @@ fn bios_translates_shift_ctrl_and_alt_combinations() {
     }
 
     // Delivered keys follow the shift state at 40:17h.
-    let mut bus = Bus::new(PathBuf::from("."));
-    bus.write_8(0x0417, ALT);
-    deliver_key_down(&mut bus, 0x3F00, false);
-    assert_eq!(bus.keyboard_buffer.pop_front(), Some(0x6C00));
-    assert_eq!(bus.kbc.read_data(), 0x3F, "the controller gets the plain make code");
+    let mut cpu = cpu();
+    cpu.bus.write_8(0x0417, ALT);
+    deliver_key_down(&mut cpu.bus, 0x3F00, false);
+    assert_eq!(read_key(&mut cpu), Some(0x6C00));
+    assert_eq!(
+        cpu.bus.kbc.read_data(),
+        0x3F,
+        "the controller gets the plain make code"
+    );
 }
 
 #[test]
@@ -614,7 +658,7 @@ fn keys_type_in_the_keyboard_layout() {
     let press = |cpu: &mut Cpu, scan: u8, extended: bool| {
         key_event(&mut cpu.bus, scan, extended, true, None);
         key_event(&mut cpu.bus, scan, extended, false, None);
-        cpu.bus.keyboard_buffer.pop_front()
+        read_key(cpu)
     };
     assert_eq!(press(&mut cpu, 0x15, false), Some(0x157A), "Z where the US keyboard has Y");
     // AltGr+Q is @, a plain character.
@@ -630,11 +674,11 @@ fn keys_type_in_the_keyboard_layout() {
     // ´ then e is é; ´ then x is both; ´ then space the accent.
     assert_eq!(press(&mut cpu, 0x0D, false), None, "the dead key waits");
     assert_eq!(press(&mut cpu, 0x12, false), Some(0x1282));
-    press(&mut cpu, 0x0D, false);
+    assert_eq!(press(&mut cpu, 0x0D, false), None);
     assert_eq!(press(&mut cpu, 0x2D, false), Some(0x0027));
-    assert_eq!(cpu.bus.keyboard_buffer.pop_front(), Some(0x2D78));
-    // The make code is the key's, whatever it types.
-    assert!(cpu.bus.kbc.read_data() != 0);
+    assert_eq!(read_key(&mut cpu), Some(0x2D78));
+    // The first key typed Z, but its make code is still the US Y key's.
+    assert_eq!(cpu.bus.kbc.read_data(), 0x15);
 }
 
 #[test]

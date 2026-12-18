@@ -1,7 +1,8 @@
 //! OLE's standard font object (StdFont), which OleCreateFontIndirect
-//! makes: a font described by its name, size in points, weight, character
-//! set and style, with a GDI font made from that description when asked
-//! for. Visual Basic's runtime makes one for each form and control.
+//! makes, and CoCreateInstance as the class's object: a font described
+//! by its name, size in points, weight, character set and style, with a
+//! GDI font made from that description when asked for. Visual Basic's
+//! runtime makes one for each form and control.
 //!
 //! The object has the interfaces IFont, IFontDisp (its IDispatch),
 //! IPersistStream, IConnectionPointContainer and IPersistPropertyBag,
@@ -38,7 +39,7 @@ const IID_IFONTDISP: Guid = Guid::new(
     0x101A,
     [0x8B, 0xBA, 0x00, 0xAA, 0x00, 0x30, 0x0C, 0xAB],
 );
-const CLSID_STDFONT: Guid = Guid::new(
+pub(super) const CLSID_STDFONT: Guid = Guid::new(
     0x0BE3_5203,
     0x8F91,
     0x11CE,
@@ -339,6 +340,27 @@ pub fn create_font_indirect(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let hr = query(cpu, id, &iid, out);
     let calls = release(cpu, id).unwrap_or_default();
     crate::win32::ole32::call_all(cpu, hr, &calls)
+}
+
+/// The class's object (`super::CLASSES`), as CoCreateInstance and
+/// OleLoadFromStream make it, its interface `iid` at `out`. Windows 98
+/// SE's is 8.25 point MS Serif, of normal weight and the ANSI character
+/// set, without styles.
+pub(super) fn create_object(cpu: &mut Cpu, iid: &Guid, out: u32) -> u32 {
+    let font = Font {
+        name: "MS Serif".into(),
+        size: 82500,
+        weight: 400,
+        charset: 0,
+        ..Font::default()
+    };
+    let Some(id) = construct(cpu, font) else {
+        return E_OUTOFMEMORY;
+    };
+    let hr = query(cpu, id, iid, out);
+    // The new object has no sinks, so its release calls nothing.
+    release(cpu, id);
+    hr
 }
 
 /// A new font object of the description `font` has, with one reference:
@@ -1109,7 +1131,7 @@ pub(super) fn ids_of_names(cpu: &mut Cpu, args: &[u32], table: &[(&str, u32)]) -
 /// Invoke(this, dispid, iid, lcid, flags, params, result, excepinfo,
 /// argerr): a property got or put.
 pub fn invoke(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let &[this, dispid, iid, _lcid, flags, params, result, _, _] = args else {
+    let &[this, dispid, iid, lcid, flags, params, result, _, _] = args else {
         unreachable!()
     };
     let Some(id) = object(cpu, this) else {
@@ -1163,6 +1185,13 @@ pub fn invoke(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         DISPID_FONT_BOLD | DISPID_FONT_ITALIC | DISPID_FONT_UNDER | DISPID_FONT_STRIKE => VT_BOOL,
         _ => return Some(DISP_E_MEMBERNOTFOUND),
     };
+    // An object's value (a font put as a font's name) is fetched by
+    // VariantChangeTypeEx, as Wine's OLEFontImpl_Invoke has it, which
+    // calls into the program: a task puts what it gives.
+    if cpu.bus.guest_probe(arg, 16, false) && cpu.bus.guest_read_16(arg) & 0xBFFF == super::model::VT_DISPATCH {
+        let vars = vec![super::FONT_PUT_DISPATCH, this, dispid, lcid, flags, result, vt as u32, 0, arg];
+        return task::start(cpu, task::OLEAUT32_OBJECTS, vars, PD_SCRATCH);
+    }
     let out = match super::variant::change_from(cpu, arg, vt, 0) {
         Ok(out) => out,
         Err(e) => return Some(e),
@@ -1183,6 +1212,43 @@ pub fn invoke(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             _ => put_strikethrough(cpu, &[font, (bits != 0) as u32]),
         },
         _ => Some(super::variant::DISP_E_TYPEMISMATCH),
+    }
+}
+
+/// FONT_PUT_DISPATCH's scratch space: the value changed, the DISPPARAMS
+/// that pass it, and IID_NULL.
+const PD_VALUE: u32 = 0;
+const PD_PARAMS: u32 = 16;
+const PD_IID: u32 = 32;
+const PD_SCRATCH: u32 = 48;
+
+/// FONT_PUT_DISPATCH: variables the interface, the DISPID, the locale,
+/// the flags, the result, the property's type, the HRESULT and the
+/// argument, a VT_DISPATCH. VariantChangeTypeEx gets the object's value
+/// as the type, Invoke puts that, and VariantClear lets it go.
+pub fn put_dispatch_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
+    let s = t.scratch;
+    let (this, dispid, lcid, flags, result) = (t.var(1), t.var(2), t.var(3), t.var(4), t.var(5));
+    match t.step {
+        0 => {
+            let change = super::address_of("VariantChangeTypeEx");
+            Next::call(change, &[s + PD_VALUE, t.var(8), lcid, 0, t.var(6)], 1)
+        }
+        1 => {
+            if value >> 31 != 0 {
+                return Next::Done(value);
+            }
+            cpu.bus.guest_write_32(s + PD_PARAMS, s + PD_VALUE);
+            cpu.bus.guest_write_32(s + PD_PARAMS + 8, 1);
+            let invoke = super::address_of("IFontDisp_Invoke");
+            let call = [this, dispid, s + PD_IID, lcid, flags, s + PD_PARAMS, result, 0, 0];
+            Next::call(invoke, &call, 2)
+        }
+        2 => {
+            t.set(7, value);
+            Next::call(super::address_of("VariantClear"), &[s + PD_VALUE], 3)
+        }
+        _ => Next::Done(t.var(7)),
     }
 }
 

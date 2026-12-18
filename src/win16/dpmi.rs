@@ -127,8 +127,15 @@ pub fn set_base(cpu: &mut Cpu, sel: u16, base: u32) -> bool {
     })
 }
 
-/// The limit of `sel`, or 0.
+/// The limit of `sel`, or 0. GDT selector 0040h has its limit, 2FFh,
+/// as on Windows 98 SE, whose GetSelectorLimit gives what LSL does
+/// there (fixtures/probe-win16-selector-0040); its GetSelectorBase
+/// gives 0 for it, as `base` does.
 pub fn limit(cpu: &Cpu, sel: u16) -> u32 {
+    let system = super::win16_ref(cpu).map_or(0, |p| p.system);
+    if let Some(desc) = crate::win32::system::gdt_segment(cpu, system, sel) {
+        return desc.limit();
+    }
     super::selector_base(cpu, sel).map_or(0, |(_, l, _)| l)
 }
 
@@ -390,13 +397,13 @@ fn function(cpu: &mut Cpu, ctx: &mut Context) -> Result<(), u16> {
             set_w(ctx, EDX, 0x0870);
         }
         0x0500 => {
-            let free = super::kernel::free_space(cpu);
+            // MemManInfo's nine fields, the rest -1, as Windows 98 SE
+            // gives them (fixtures/probe-win16-memmaninfo).
+            let fields = super::kernel::memory_info(cpu).fields();
             let at = super::lin(cpu, ctx.seg[Seg::ES as usize], w(ctx, EDI));
             let mut info = [0xFFu8; 0x30];
-            info[0..4].copy_from_slice(&free.to_le_bytes());
-            let pages = (free / 0x1000).to_le_bytes();
-            for field in [1, 2, 3, 5, 6] {
-                info[4 * field..4 * field + 4].copy_from_slice(&pages);
+            for (i, v) in fields.into_iter().enumerate() {
+                info[4 * i..4 * i + 4].copy_from_slice(&v.to_le_bytes());
             }
             super::poke(cpu, at, &info);
         }

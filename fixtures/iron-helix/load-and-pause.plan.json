@@ -1,0 +1,180 @@
+{
+ "cycles": 30000,
+ "start_time": "1993-11-01 12:00:00",
+ "click_settle_ms": 50,
+ "drives": {
+  "C": {
+   "arg": "game",
+   "how": "overlay"
+  },
+  "D": {
+   "arg": "disc",
+   "how": "read-only",
+   "options": "cdrom"
+  }
+ },
+ "setups": {
+  "win98se": {
+   "window": "none",
+   "toadforce_gl": false,
+   "renderer": [
+    "video.adapter",
+    "svga_voodoo3"
+   ],
+   "answers": {
+    "/api/status": [
+     "video.name",
+     "icount"
+    ]
+   }
+  }
+ },
+ "stops": [
+  {
+   "ms": 40000,
+   "shot": "intro",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 320,
+     "y": 240
+    }
+   ]
+  },
+  {
+   "ms": 46000,
+   "shot": "menu",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 272,
+     "y": 182
+    }
+   ]
+  },
+  {
+   "ms": 50000,
+   "shot": "load-dialog",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 263,
+     "y": 139
+    },
+    {
+     "type": "wait",
+     "ms": 50
+    },
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 263,
+     "y": 139
+    }
+   ]
+  },
+  {
+   "ms": 54000,
+   "shot": "load-helix-folder",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 410,
+     "y": 112
+    }
+   ]
+  },
+  {
+   "ms": 56000,
+   "shot": "menu-again",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 318,
+     "y": 168
+    }
+   ]
+  },
+  {
+   "ms": 60000,
+   "shot": "briefing",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 215,
+     "y": 415
+    }
+   ]
+  },
+  {
+   "ms": 63000,
+   "shot": "briefing-2",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 80,
+     "y": 468
+    },
+    {
+     "type": "wait",
+     "ms": 50
+    },
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 80,
+     "y": 468
+    }
+   ]
+  },
+  {
+   "ms": 90000,
+   "shot": "deck4"
+  },
+  {
+   "ms": 150000,
+   "shot": "deck4-later",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 215,
+     "y": 415
+    }
+   ]
+  },
+  {
+   "ms": 153000,
+   "shot": "paused",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 80,
+     "y": 468
+    },
+    {
+     "type": "wait",
+     "ms": 50
+    },
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 80,
+     "y": 468
+    }
+   ]
+  },
+  {
+   "ms": 156000,
+   "shot": "restored"
+  }
+ ]
+}

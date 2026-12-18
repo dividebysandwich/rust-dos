@@ -1,0 +1,691 @@
+version C0000A04
+url "D:\CSWINECD\EPISODE1.TXT"
+  canonicalize 00000000 = 1, error 57005, length 31, "file://D:\CSWINECD\EPISODE1.TXT"
+  canonicalize 02000000 = 1, error 57005, length 31, "file://D:\CSWINECD\EPISODE1.TXT"
+  canonicalize 20000000 = 1, error 57005, length 31, "file://D:\CSWINECD\EPISODE1.TXT"
+  canonicalize 10000000 = 1, error 57005, length 31, "file://D:\CSWINECD\EPISODE1.TXT"
+  canonicalize 08000000 = 1, error 57005, length 31, "file://D:\CSWINECD\EPISODE1.TXT"
+  canonicalize 04000000 = 1, error 57005, length 31, "file://D:\CSWINECD\EPISODE1.TXT"
+  canonicalize 00001000 = 1, error 57005, length 31, "file://D:\CSWINECD\EPISODE1.TXT"
+  crack mfc flags 00000000 = 1, error 57005
+   scheme -1 port 0 scheme=null/0 host=""/0 user=null/0 password=null/0 path="\CSWINECD\EPISODE1.TXT"/22 extra=null/0
+  crack buffers flags 00000000 = 1, error 57005
+   scheme -1 port 0 scheme="D"/1 host=""/0 user=""/0 password=""/0 path="\CSWINECD\EPISODE1.TXT"/22 extra=""/0
+  crack buffers flags 10000000 = 1, error 57005
+   scheme -1 port 0 scheme="D"/1 host=""/0 user=""/0 password=""/0 path="\CSWINECD\EPISODE1.TXT"/22 extra=""/0
+  crack buffers flags 80000000 = 1, error 57005
+   scheme -1 port 0 scheme="D"/1 host=""/0 user=""/0 password=""/0 path="\CSWINECD\EPISODE1.TXT"/22 extra=""/0
+  crack pointers = 1, error 57005
+   offsets scheme 0 host -1 user -1 password -1 path 2 extra -1
+   scheme -1 port 0 scheme="D"/1 host=null/0 user=null/0 password=null/0 path="\CSWINECD\EPISODE1.TXT"/22 extra=null/0
+ canonical
+  crack mfc flags 00000000 = 1, error 57005
+   scheme 5 port 0 scheme=null/0 host=""/0 user=null/0 password=null/0 path="D:\CSWINECD\EPISODE1.TXT"/24 extra=null/0
+url "D:/CSWINECD/EPISODE1.TXT"
+  canonicalize 00000000 = 1, error 57005, length 31, "file://D:\CSWINECD\EPISODE1.TXT"
+  canonicalize 02000000 = 1, error 57005, length 31, "file://D:\CSWINECD\EPISODE1.TXT"
+  canonicalize 20000000 = 1, error 57005, length 31, "file://D:\CSWINECD\EPISODE1.TXT"
+  canonicalize 10000000 = 1, error 57005, length 31, "file://D:\CSWINECD\EPISODE1.TXT"
+  canonicalize 08000000 = 1, error 57005, length 31, "file://D:\CSWINECD\EPISODE1.TXT"
+  canonicalize 04000000 = 1, error 57005, length 31, "file://D:\CSWINECD\EPISODE1.TXT"
+  canonicalize 00001000 = 1, error 57005, length 31, "file://D:\CSWINECD\EPISODE1.TXT"
+  crack mfc flags 00000000 = 1, error 57005
+   scheme -1 port 0 scheme=null/0 host=""/0 user=null/0 password=null/0 path="/CSWINECD/EPISODE1.TXT"/22 extra=null/0
+  crack buffers flags 00000000 = 1, error 57005
+   scheme -1 port 0 scheme="D"/1 host=""/0 user=""/0 password=""/0 path="/CSWINECD/EPISODE1.TXT"/22 extra=""/0
+  crack buffers flags 10000000 = 1, error 57005
+   scheme -1 port 0 scheme="D"/1 host=""/0 user=""/0 password=""/0 path="/CSWINECD/EPISODE1.TXT"/22 extra=""/0
+  crack buffers flags 80000000 = 1, error 57005
+   scheme -1 port 0 scheme="D"/1 host=""/0 user=""/0 password=""/0 path="/CSWINECD/EPISODE1.TXT"/22 extra=""/0
+  crack pointers = 1, error 57005
+   offsets scheme 0 host -1 user -1 password -1 path 2 extra -1
+   scheme -1 port 0 scheme="D"/1 host=null/0 user=null/0 password=null/0 path="/CSWINECD/EPISODE1.TXT"/22 extra=null/0
+ canonical
+  crack mfc flags 00000000 = 1, error 57005
+   scheme 5 port 0 scheme=null/0 host=""/0 user=null/0 password=null/0 path="D:\CSWINECD\EPISODE1.TXT"/24 extra=null/0
+url "d:\a dir\b%20c.txt"
+  canonicalize 00000000 = 1, error 57005, length 27, "file://d:\a%20dir\b%20c.txt"
+  canonicalize 02000000 = 1, error 57005, length 27, "file://d:\a%20dir\b%20c.txt"
+  canonicalize 20000000 = 1, error 57005, length 25, "file://d:\a dir\b%20c.txt"
+  canonicalize 10000000 = 1, error 57005, length 27, "file://d:\a%20dir\b%20c.txt"
+  canonicalize 08000000 = 1, error 57005, length 27, "file://d:\a%20dir\b%20c.txt"
+  canonicalize 04000000 = 1, error 57005, length 27, "file://d:\a%20dir\b%20c.txt"
+  canonicalize 00001000 = 1, error 57005, length 29, "file://d:\a%20dir\b%2520c.txt"
+  crack mfc flags 00000000 = 1, error 57005
+   scheme -1 port 0 scheme=null/0 host=""/0 user=null/0 password=null/0 path="\a dir\b%20c.txt"/16 extra=null/0
+  crack buffers flags 00000000 = 1, error 57005
+   scheme -1 port 0 scheme="d"/1 host=""/0 user=""/0 password=""/0 path="\a dir\b%20c.txt"/16 extra=""/0
+  crack buffers flags 10000000 = 1, error 57005
+   scheme -1 port 0 scheme="d"/1 host=""/0 user=""/0 password=""/0 path="\a dir\b c.txt"/16 extra=""/0
+  crack buffers flags 80000000 = 1, error 57005
+   scheme -1 port 0 scheme="d"/1 host=""/0 user=""/0 password=""/0 path="\a dir\b c.txt"/14 extra=""/0
+  crack pointers = 1, error 57005
+   offsets scheme 0 host -1 user -1 password -1 path 2 extra -1
+   scheme -1 port 0 scheme="d"/1 host=null/0 user=null/0 password=null/0 path="\a dir\b%20c.txt"/16 extra=null/0
+ canonical
+  crack mfc flags 00000000 = 1, error 57005
+   scheme 5 port 0 scheme=null/0 host=""/0 user=null/0 password=null/0 path="d:\a%20dir\b%20c.txt"/20 extra=null/0
+url "C:"
+  canonicalize 00000000 = 1, error 57005, length 9, "file://C:"
+  canonicalize 02000000 = 1, error 57005, length 9, "file://C:"
+  canonicalize 20000000 = 1, error 57005, length 9, "file://C:"
+  canonicalize 10000000 = 1, error 57005, length 9, "file://C:"
+  canonicalize 08000000 = 1, error 57005, length 9, "file://C:"
+  canonicalize 04000000 = 1, error 57005, length 9, "file://C:"
+  canonicalize 00001000 = 1, error 57005, length 9, "file://C:"
+  crack mfc flags 00000000 = 1, error 57005
+   scheme -1 port 0 scheme=null/0 host=""/0 user=null/0 password=null/0 path=""/0 extra=null/0
+  crack buffers flags 00000000 = 1, error 57005
+   scheme -1 port 0 scheme="C"/1 host=""/0 user=""/0 password=""/0 path=""/0 extra=""/0
+  crack buffers flags 10000000 = 1, error 57005
+   scheme -1 port 0 scheme="C"/1 host=""/0 user=""/0 password=""/0 path=""/0 extra=""/0
+  crack buffers flags 80000000 = 1, error 57005
+   scheme -1 port 0 scheme="C"/1 host=""/0 user=""/0 password=""/0 path=""/0 extra=""/0
+  crack pointers = 1, error 57005
+   offsets scheme 0 host -1 user -1 password -1 path 2 extra -1
+   scheme -1 port 0 scheme="C"/1 host=null/0 user=null/0 password=null/0 path=""/0 extra=null/0
+ canonical
+  crack mfc flags 00000000 = 1, error 57005
+   scheme 5 port 0 scheme=null/0 host=""/0 user=null/0 password=null/0 path="C:"/2 extra=null/0
+url "C:\"
+  canonicalize 00000000 = 1, error 57005, length 10, "file://C:\"
+  canonicalize 02000000 = 1, error 57005, length 10, "file://C:\"
+  canonicalize 20000000 = 1, error 57005, length 10, "file://C:\"
+  canonicalize 10000000 = 1, error 57005, length 10, "file://C:\"
+  canonicalize 08000000 = 1, error 57005, length 10, "file://C:\"
+  canonicalize 04000000 = 1, error 57005, length 10, "file://C:\"
+  canonicalize 00001000 = 1, error 57005, length 10, "file://C:\"
+  crack mfc flags 00000000 = 1, error 57005
+   scheme -1 port 0 scheme=null/0 host=""/0 user=null/0 password=null/0 path="\"/1 extra=null/0
+  crack buffers flags 00000000 = 1, error 57005
+   scheme -1 port 0 scheme="C"/1 host=""/0 user=""/0 password=""/0 path="\"/1 extra=""/0
+  crack buffers flags 10000000 = 1, error 57005
+   scheme -1 port 0 scheme="C"/1 host=""/0 user=""/0 password=""/0 path="\"/1 extra=""/0
+  crack buffers flags 80000000 = 1, error 57005
+   scheme -1 port 0 scheme="C"/1 host=""/0 user=""/0 password=""/0 path="\"/1 extra=""/0
+  crack pointers = 1, error 57005
+   offsets scheme 0 host -1 user -1 password -1 path 2 extra -1
+   scheme -1 port 0 scheme="C"/1 host=null/0 user=null/0 password=null/0 path="\"/1 extra=null/0
+ canonical
+  crack mfc flags 00000000 = 1, error 57005
+   scheme 5 port 0 scheme=null/0 host=""/0 user=null/0 password=null/0 path="C:\"/3 extra=null/0
+url "\\server\share\x.txt"
+  canonicalize 00000000 = 1, error 57005, length 27, "file://\\server\share\x.txt"
+  canonicalize 02000000 = 1, error 57005, length 27, "file://\\server\share\x.txt"
+  canonicalize 20000000 = 1, error 57005, length 27, "file://\\server\share\x.txt"
+  canonicalize 10000000 = 1, error 57005, length 27, "file://\\server\share\x.txt"
+  canonicalize 08000000 = 1, error 57005, length 27, "file://\\server\share\x.txt"
+  canonicalize 04000000 = 1, error 57005, length 27, "file://\\server\share\x.txt"
+  canonicalize 00001000 = 1, error 57005, length 27, "file://\\server\share\x.txt"
+  crack mfc flags 00000000 = 0, error 12006
+  crack buffers flags 00000000 = 0, error 12006
+  crack buffers flags 10000000 = 0, error 12006
+  crack buffers flags 80000000 = 0, error 12006
+  crack pointers = 0, error 12006
+ canonical
+  crack mfc flags 00000000 = 1, error 57005
+   scheme 5 port 0 scheme=null/0 host=""/0 user=null/0 password=null/0 path="\\server\share\x.txt"/20 extra=null/0
+url "\x\y.txt"
+  canonicalize 00000000 = 1, error 57005, length 10, "/x%5Cy.txt"
+  canonicalize 02000000 = 1, error 57005, length 10, "/x%5Cy.txt"
+  canonicalize 20000000 = 1, error 57005, length 8, "/x\y.txt"
+  canonicalize 10000000 = 1, error 57005, length 10, "/x%5Cy.txt"
+  canonicalize 08000000 = 1, error 57005, length 10, "/x%5Cy.txt"
+  canonicalize 04000000 = 1, error 57005, length 8, "/x\y.txt"
+  canonicalize 00001000 = 1, error 57005, length 10, "/x%5Cy.txt"
+  crack mfc flags 00000000 = 0, error 12006
+  crack buffers flags 00000000 = 0, error 12006
+  crack buffers flags 10000000 = 0, error 12006
+  crack buffers flags 80000000 = 0, error 12006
+  crack pointers = 0, error 12006
+ canonical
+  crack mfc flags 00000000 = 0, error 12006
+url "file://D:\CSWINECD\EPISODE1.TXT"
+  canonicalize 00000000 = 1, error 57005, length 31, "file://D:\CSWINECD\EPISODE1.TXT"
+  canonicalize 02000000 = 1, error 57005, length 31, "file://D:\CSWINECD\EPISODE1.TXT"
+  canonicalize 20000000 = 1, error 57005, length 31, "file://D:\CSWINECD\EPISODE1.TXT"
+  canonicalize 10000000 = 1, error 57005, length 31, "file://D:\CSWINECD\EPISODE1.TXT"
+  canonicalize 08000000 = 1, error 57005, length 31, "file://D:\CSWINECD\EPISODE1.TXT"
+  canonicalize 04000000 = 1, error 57005, length 31, "file://D:\CSWINECD\EPISODE1.TXT"
+  canonicalize 00001000 = 1, error 57005, length 31, "file://D:\CSWINECD\EPISODE1.TXT"
+  crack mfc flags 00000000 = 1, error 57005
+   scheme 5 port 0 scheme=null/0 host=""/0 user=null/0 password=null/0 path="D:\CSWINECD\EPISODE1.TXT"/24 extra=null/0
+  crack buffers flags 00000000 = 1, error 57005
+   scheme 5 port 0 scheme="file"/4 host=""/0 user=""/0 password=""/0 path="D:\CSWINECD\EPISODE1.TXT"/24 extra=""/0
+  crack buffers flags 10000000 = 1, error 57005
+   scheme 5 port 0 scheme="file"/4 host=""/0 user=""/0 password=""/0 path="D:\CSWINECD\EPISODE1.TXT"/24 extra=""/0
+  crack buffers flags 80000000 = 1, error 57005
+   scheme 5 port 0 scheme="file"/4 host=""/0 user=""/0 password=""/0 path="D:\CSWINECD\EPISODE1.TXT"/24 extra=""/0
+  crack pointers = 1, error 57005
+   offsets scheme 0 host -1 user -1 password -1 path 7 extra -1
+   scheme 5 port 0 scheme="file"/4 host=null/0 user=null/0 password=null/0 path="D:\CSWINECD\EPISODE1.TXT"/24 extra=null/0
+ canonical
+  crack mfc flags 00000000 = 1, error 57005
+   scheme 5 port 0 scheme=null/0 host=""/0 user=null/0 password=null/0 path="D:\CSWINECD\EPISODE1.TXT"/24 extra=null/0
+url "file:///D:/x/y.txt"
+  canonicalize 00000000 = 1, error 57005, length 17, "file://D:\x\y.txt"
+  canonicalize 02000000 = 1, error 57005, length 17, "file://D:\x\y.txt"
+  canonicalize 20000000 = 1, error 57005, length 17, "file://D:\x\y.txt"
+  canonicalize 10000000 = 1, error 57005, length 17, "file://D:\x\y.txt"
+  canonicalize 08000000 = 1, error 57005, length 17, "file://D:\x\y.txt"
+  canonicalize 04000000 = 1, error 57005, length 17, "file://D:\x\y.txt"
+  canonicalize 00001000 = 1, error 57005, length 17, "file://D:\x\y.txt"
+  crack mfc flags 00000000 = 1, error 57005
+   scheme 5 port 0 scheme=null/0 host=""/0 user=null/0 password=null/0 path="D:\x\y.txt"/10 extra=null/0
+  crack buffers flags 00000000 = 1, error 57005
+   scheme 5 port 0 scheme="file"/4 host=""/0 user=""/0 password=""/0 path="D:\x\y.txt"/10 extra=""/0
+  crack buffers flags 10000000 = 1, error 57005
+   scheme 5 port 0 scheme="file"/4 host=""/0 user=""/0 password=""/0 path="D:\x\y.txt"/10 extra=""/0
+  crack buffers flags 80000000 = 1, error 57005
+   scheme 5 port 0 scheme="file"/4 host=""/0 user=""/0 password=""/0 path="D:\x\y.txt"/10 extra=""/0
+  crack pointers = 1, error 57005
+   offsets scheme 0 host -1 user -1 password -1 path 7 extra -1
+   scheme 5 port 0 scheme="file"/4 host=null/0 user=null/0 password=null/0 path="/D:/x/y.txt"/11 extra=null/0
+ canonical
+  crack mfc flags 00000000 = 1, error 57005
+   scheme 5 port 0 scheme=null/0 host=""/0 user=null/0 password=null/0 path="D:\x\y.txt"/10 extra=null/0
+url "file://D:/x/y.txt"
+  canonicalize 00000000 = 1, error 57005, length 17, "file://D:\x\y.txt"
+  canonicalize 02000000 = 1, error 57005, length 17, "file://D:\x\y.txt"
+  canonicalize 20000000 = 1, error 57005, length 17, "file://D:\x\y.txt"
+  canonicalize 10000000 = 1, error 57005, length 17, "file://D:\x\y.txt"
+  canonicalize 08000000 = 1, error 57005, length 17, "file://D:\x\y.txt"
+  canonicalize 04000000 = 1, error 57005, length 17, "file://D:\x\y.txt"
+  canonicalize 00001000 = 1, error 57005, length 17, "file://D:\x\y.txt"
+  crack mfc flags 00000000 = 1, error 57005
+   scheme 5 port 0 scheme=null/0 host=""/0 user=null/0 password=null/0 path="D:\x\y.txt"/10 extra=null/0
+  crack buffers flags 00000000 = 1, error 57005
+   scheme 5 port 0 scheme="file"/4 host=""/0 user=""/0 password=""/0 path="D:\x\y.txt"/10 extra=""/0
+  crack buffers flags 10000000 = 1, error 57005
+   scheme 5 port 0 scheme="file"/4 host=""/0 user=""/0 password=""/0 path="D:\x\y.txt"/10 extra=""/0
+  crack buffers flags 80000000 = 1, error 57005
+   scheme 5 port 0 scheme="file"/4 host=""/0 user=""/0 password=""/0 path="D:\x\y.txt"/10 extra=""/0
+  crack pointers = 1, error 57005
+   offsets scheme 0 host -1 user -1 password -1 path 7 extra -1
+   scheme 5 port 0 scheme="file"/4 host=null/0 user=null/0 password=null/0 path="D:/x/y.txt"/10 extra=null/0
+ canonical
+  crack mfc flags 00000000 = 1, error 57005
+   scheme 5 port 0 scheme=null/0 host=""/0 user=null/0 password=null/0 path="D:\x\y.txt"/10 extra=null/0
+url "file:D:\x\y.txt"
+  canonicalize 00000000 = 1, error 57005, length 17, "file://D:\x\y.txt"
+  canonicalize 02000000 = 1, error 57005, length 17, "file://D:\x\y.txt"
+  canonicalize 20000000 = 1, error 57005, length 17, "file://D:\x\y.txt"
+  canonicalize 10000000 = 1, error 57005, length 17, "file://D:\x\y.txt"
+  canonicalize 08000000 = 1, error 57005, length 17, "file://D:\x\y.txt"
+  canonicalize 04000000 = 1, error 57005, length 17, "file://D:\x\y.txt"
+  canonicalize 00001000 = 1, error 57005, length 17, "file://D:\x\y.txt"
+  crack mfc flags 00000000 = 0, error 12006
+  crack buffers flags 00000000 = 0, error 12006
+  crack buffers flags 10000000 = 0, error 12006
+  crack buffers flags 80000000 = 0, error 12006
+  crack pointers = 0, error 12006
+ canonical
+  crack mfc flags 00000000 = 1, error 57005
+   scheme 5 port 0 scheme=null/0 host=""/0 user=null/0 password=null/0 path="D:\x\y.txt"/10 extra=null/0
+url "file://server/share/x.txt"
+  canonicalize 00000000 = 1, error 57005, length 27, "file://\\server\share\x.txt"
+  canonicalize 02000000 = 1, error 57005, length 27, "file://\\server\share\x.txt"
+  canonicalize 20000000 = 1, error 57005, length 27, "file://\\server\share\x.txt"
+  canonicalize 10000000 = 1, error 57005, length 27, "file://\\server\share\x.txt"
+  canonicalize 08000000 = 1, error 57005, length 27, "file://\\server\share\x.txt"
+  canonicalize 04000000 = 1, error 57005, length 27, "file://\\server\share\x.txt"
+  canonicalize 00001000 = 1, error 57005, length 27, "file://\\server\share\x.txt"
+  crack mfc flags 00000000 = 1, error 57005
+   scheme 5 port 0 scheme=null/0 host=""/0 user=null/0 password=null/0 path="\\server\share\x.txt"/20 extra=null/0
+  crack buffers flags 00000000 = 1, error 57005
+   scheme 5 port 0 scheme="file"/4 host=""/0 user=""/0 password=""/0 path="\\server\share\x.txt"/20 extra=""/0
+  crack buffers flags 10000000 = 1, error 57005
+   scheme 5 port 0 scheme="file"/4 host=""/0 user=""/0 password=""/0 path="\\server\share\x.txt"/20 extra=""/0
+  crack buffers flags 80000000 = 1, error 57005
+   scheme 5 port 0 scheme="file"/4 host=""/0 user=""/0 password=""/0 path="\\server\share\x.txt"/20 extra=""/0
+  crack pointers = 1, error 57005
+   offsets scheme 0 host -1 user -1 password -1 path 7 extra -1
+   scheme 5 port 0 scheme="file"/4 host=null/0 user=null/0 password=null/0 path="server/share/x.txt"/18 extra=null/0
+ canonical
+  crack mfc flags 00000000 = 1, error 57005
+   scheme 5 port 0 scheme=null/0 host=""/0 user=null/0 password=null/0 path="\\server\share\x.txt"/20 extra=null/0
+url "FILE://C:/A/B.TXT"
+  canonicalize 00000000 = 1, error 57005, length 17, "file://C:\A\B.TXT"
+  canonicalize 02000000 = 1, error 57005, length 17, "file://C:\A\B.TXT"
+  canonicalize 20000000 = 1, error 57005, length 17, "file://C:\A\B.TXT"
+  canonicalize 10000000 = 1, error 57005, length 17, "file://C:\A\B.TXT"
+  canonicalize 08000000 = 1, error 57005, length 17, "file://C:\A\B.TXT"
+  canonicalize 04000000 = 1, error 57005, length 17, "file://C:\A\B.TXT"
+  canonicalize 00001000 = 1, error 57005, length 17, "file://C:\A\B.TXT"
+  crack mfc flags 00000000 = 1, error 57005
+   scheme 5 port 0 scheme=null/0 host=""/0 user=null/0 password=null/0 path="C:\A\B.TXT"/10 extra=null/0
+  crack buffers flags 00000000 = 1, error 57005
+   scheme 5 port 0 scheme="FILE"/4 host=""/0 user=""/0 password=""/0 path="C:\A\B.TXT"/10 extra=""/0
+  crack buffers flags 10000000 = 1, error 57005
+   scheme 5 port 0 scheme="FILE"/4 host=""/0 user=""/0 password=""/0 path="C:\A\B.TXT"/10 extra=""/0
+  crack buffers flags 80000000 = 1, error 57005
+   scheme 5 port 0 scheme="FILE"/4 host=""/0 user=""/0 password=""/0 path="C:\A\B.TXT"/10 extra=""/0
+  crack pointers = 1, error 57005
+   offsets scheme 0 host -1 user -1 password -1 path 7 extra -1
+   scheme 5 port 0 scheme="FILE"/4 host=null/0 user=null/0 password=null/0 path="C:/A/B.TXT"/10 extra=null/0
+ canonical
+  crack mfc flags 00000000 = 1, error 57005
+   scheme 5 port 0 scheme=null/0 host=""/0 user=null/0 password=null/0 path="C:\A\B.TXT"/10 extra=null/0
+url "http://www.bde3d.com"
+  canonicalize 00000000 = 1, error 57005, length 21, "http://www.bde3d.com/"
+  canonicalize 02000000 = 1, error 57005, length 21, "http://www.bde3d.com/"
+  canonicalize 20000000 = 1, error 57005, length 21, "http://www.bde3d.com/"
+  canonicalize 10000000 = 1, error 57005, length 21, "http://www.bde3d.com/"
+  canonicalize 08000000 = 1, error 57005, length 21, "http://www.bde3d.com/"
+  canonicalize 04000000 = 1, error 57005, length 21, "http://www.bde3d.com/"
+  canonicalize 00001000 = 1, error 57005, length 21, "http://www.bde3d.com/"
+  crack mfc flags 00000000 = 1, error 57005
+   scheme 3 port 80 scheme=null/0 host="www.bde3d.com"/13 user=null/0 password=null/0 path=""/0 extra=null/0
+  crack buffers flags 00000000 = 1, error 57005
+   scheme 3 port 80 scheme="http"/4 host="www.bde3d.com"/13 user=""/0 password=""/0 path=""/0 extra=""/0
+  crack buffers flags 10000000 = 1, error 57005
+   scheme 3 port 80 scheme="http"/4 host="www.bde3d.com"/13 user=""/0 password=""/0 path=""/0 extra=""/0
+  crack buffers flags 80000000 = 1, error 57005
+   scheme 3 port 80 scheme="http"/4 host="www.bde3d.com"/13 user=""/0 password=""/0 path=""/0 extra=""/0
+  crack pointers = 1, error 57005
+   offsets scheme 0 host 7 user -1 password -1 path 20 extra -1
+   scheme 3 port 80 scheme="http"/4 host="www.bde3d.com"/13 user=null/0 password=null/0 path=""/0 extra=null/0
+ canonical
+  crack mfc flags 00000000 = 1, error 57005
+   scheme 3 port 80 scheme=null/0 host="www.bde3d.com"/13 user=null/0 password=null/0 path="/"/1 extra=null/0
+url "http://www.bde3d.com/"
+  canonicalize 00000000 = 1, error 57005, length 21, "http://www.bde3d.com/"
+  canonicalize 02000000 = 1, error 57005, length 21, "http://www.bde3d.com/"
+  canonicalize 20000000 = 1, error 57005, length 21, "http://www.bde3d.com/"
+  canonicalize 10000000 = 1, error 57005, length 21, "http://www.bde3d.com/"
+  canonicalize 08000000 = 1, error 57005, length 21, "http://www.bde3d.com/"
+  canonicalize 04000000 = 1, error 57005, length 21, "http://www.bde3d.com/"
+  canonicalize 00001000 = 1, error 57005, length 21, "http://www.bde3d.com/"
+  crack mfc flags 00000000 = 1, error 57005
+   scheme 3 port 80 scheme=null/0 host="www.bde3d.com"/13 user=null/0 password=null/0 path="/"/1 extra=null/0
+  crack buffers flags 00000000 = 1, error 57005
+   scheme 3 port 80 scheme="http"/4 host="www.bde3d.com"/13 user=""/0 password=""/0 path="/"/1 extra=""/0
+  crack buffers flags 10000000 = 1, error 57005
+   scheme 3 port 80 scheme="http"/4 host="www.bde3d.com"/13 user=""/0 password=""/0 path="/"/1 extra=""/0
+  crack buffers flags 80000000 = 1, error 57005
+   scheme 3 port 80 scheme="http"/4 host="www.bde3d.com"/13 user=""/0 password=""/0 path="/"/1 extra=""/0
+  crack pointers = 1, error 57005
+   offsets scheme 0 host 7 user -1 password -1 path 20 extra -1
+   scheme 3 port 80 scheme="http"/4 host="www.bde3d.com"/13 user=null/0 password=null/0 path="/"/1 extra=null/0
+ canonical
+  crack mfc flags 00000000 = 1, error 57005
+   scheme 3 port 80 scheme=null/0 host="www.bde3d.com"/13 user=null/0 password=null/0 path="/"/1 extra=null/0
+url "http://www.bde3d.com/a b/../c.html?x=1 2#frag"
+  canonicalize 00000000 = 1, error 57005, length 38, "http://www.bde3d.com/c.html?x=1 2#frag"
+  canonicalize 02000000 = 1, error 57005, length 38, "http://www.bde3d.com/c.html?x=1 2#frag"
+  canonicalize 20000000 = 1, error 57005, length 38, "http://www.bde3d.com/c.html?x=1 2#frag"
+  canonicalize 10000000 = 1, error 57005, length 38, "http://www.bde3d.com/c.html?x=1 2#frag"
+  canonicalize 08000000 = 1, error 57005, length 47, "http://www.bde3d.com/a%20b/../c.html?x=1 2#frag"
+  canonicalize 04000000 = 1, error 57005, length 40, "http://www.bde3d.com/c.html?x=1%202#frag"
+  canonicalize 00001000 = 1, error 57005, length 38, "http://www.bde3d.com/c.html?x=1 2#frag"
+  crack mfc flags 00000000 = 1, error 57005
+   scheme 3 port 80 scheme=null/0 host="www.bde3d.com"/13 user=null/0 password=null/0 path="/a b/../c.html?x=1 2#frag"/25 extra=null/0
+  crack buffers flags 00000000 = 1, error 57005
+   scheme 3 port 80 scheme="http"/4 host="www.bde3d.com"/13 user=""/0 password=""/0 path="/a b/../c.html"/14 extra="?x=1 2#frag"/11
+  crack buffers flags 10000000 = 1, error 57005
+   scheme 3 port 80 scheme="http"/4 host="www.bde3d.com"/13 user=""/0 password=""/0 path="/a b/../c.html"/14 extra="?x=1 2#frag"/11
+  crack buffers flags 80000000 = 1, error 57005
+   scheme 3 port 80 scheme="http"/4 host="www.bde3d.com"/13 user=""/0 password=""/0 path="/a b/../c.html"/14 extra="?x=1 2#frag"/11
+  crack pointers = 1, error 57005
+   offsets scheme 0 host 7 user -1 password -1 path 20 extra 34
+   scheme 3 port 80 scheme="http"/4 host="www.bde3d.com"/13 user=null/0 password=null/0 path="/a b/../c.html"/14 extra="?x=1 2#frag"/11
+ canonical
+  crack mfc flags 00000000 = 1, error 57005
+   scheme 3 port 80 scheme=null/0 host="www.bde3d.com"/13 user=null/0 password=null/0 path="/c.html?x=1 2#frag"/18 extra=null/0
+url "HTTP://User:Pw@Host.Example.COM:8080/p/./q/../r"
+  canonicalize 00000000 = 1, error 57005, length 40, "http://user:Pw@Host.Example.COM:8080/p/r"
+  canonicalize 02000000 = 1, error 57005, length 40, "http://user:Pw@Host.Example.COM:8080/p/r"
+  canonicalize 20000000 = 1, error 57005, length 40, "http://user:Pw@Host.Example.COM:8080/p/r"
+  canonicalize 10000000 = 1, error 57005, length 40, "http://user:Pw@Host.Example.COM:8080/p/r"
+  canonicalize 08000000 = 1, error 57005, length 47, "http://user:Pw@Host.Example.COM:8080/p/./q/../r"
+  canonicalize 04000000 = 1, error 57005, length 40, "http://user:Pw@Host.Example.COM:8080/p/r"
+  canonicalize 00001000 = 1, error 57005, length 40, "http://user:Pw@Host.Example.COM:8080/p/r"
+  crack mfc flags 00000000 = 1, error 57005
+   scheme 3 port 8080 scheme=null/0 host="Host.Example.COM"/16 user=null/0 password=null/0 path="/p/./q/../r"/11 extra=null/0
+  crack buffers flags 00000000 = 1, error 57005
+   scheme 3 port 8080 scheme="HTTP"/4 host="Host.Example.COM"/16 user="User"/4 password="Pw"/2 path="/p/./q/../r"/11 extra=""/0
+  crack buffers flags 10000000 = 1, error 57005
+   scheme 3 port 8080 scheme="HTTP"/4 host="Host.Example.COM"/16 user="User"/4 password="Pw"/2 path="/p/./q/../r"/11 extra=""/0
+  crack buffers flags 80000000 = 1, error 57005
+   scheme 3 port 8080 scheme="HTTP"/4 host="Host.Example.COM"/16 user="User"/4 password="Pw"/2 path="/p/./q/../r"/11 extra=""/0
+  crack pointers = 1, error 57005
+   offsets scheme 0 host 15 user 7 password 12 path 36 extra -1
+   scheme 3 port 8080 scheme="HTTP"/4 host="Host.Example.COM"/16 user="User"/4 password="Pw"/2 path="/p/./q/../r"/11 extra=null/0
+ canonical
+  crack mfc flags 00000000 = 1, error 57005
+   scheme 3 port 8080 scheme=null/0 host="Host.Example.COM"/16 user=null/0 password=null/0 path="/p/r"/4 extra=null/0
+url "http://host/%41%20b/c%2fd"
+  canonicalize 00000000 = 1, error 57005, length 25, "http://host/%41%20b/c%2fd"
+  canonicalize 02000000 = 1, error 57005, length 25, "http://host/%41%20b/c%2fd"
+  canonicalize 20000000 = 1, error 57005, length 25, "http://host/%41%20b/c%2fd"
+  canonicalize 10000000 = 1, error 57005, length 21, "http://host/A%20b/c/d"
+  canonicalize 08000000 = 1, error 57005, length 25, "http://host/%41%20b/c%2fd"
+  canonicalize 04000000 = 1, error 57005, length 25, "http://host/%41%20b/c%2fd"
+  canonicalize 00001000 = 1, error 57005, length 31, "http://host/%2541%2520b/c%252fd"
+  crack mfc flags 00000000 = 1, error 57005
+   scheme 3 port 80 scheme=null/0 host="host"/4 user=null/0 password=null/0 path="/%41%20b/c%2fd"/14 extra=null/0
+  crack buffers flags 00000000 = 1, error 57005
+   scheme 3 port 80 scheme="http"/4 host="host"/4 user=""/0 password=""/0 path="/%41%20b/c%2fd"/14 extra=""/0
+  crack buffers flags 10000000 = 1, error 57005
+   scheme 3 port 80 scheme="http"/4 host="host"/4 user=""/0 password=""/0 path="/A b/c/d"/14 extra=""/0
+  crack buffers flags 80000000 = 1, error 57005
+   scheme 3 port 80 scheme="http"/4 host="host"/4 user=""/0 password=""/0 path="/A b/c/d"/8 extra=""/0
+  crack pointers = 1, error 57005
+   offsets scheme 0 host 7 user -1 password -1 path 11 extra -1
+   scheme 3 port 80 scheme="http"/4 host="host"/4 user=null/0 password=null/0 path="/%41%20b/c%2fd"/14 extra=null/0
+ canonical
+  crack mfc flags 00000000 = 1, error 57005
+   scheme 3 port 80 scheme=null/0 host="host"/4 user=null/0 password=null/0 path="/%41%20b/c%2fd"/14 extra=null/0
+url "https://secure.example.com/x"
+  canonicalize 00000000 = 1, error 57005, length 28, "https://secure.example.com/x"
+  canonicalize 02000000 = 1, error 57005, length 28, "https://secure.example.com/x"
+  canonicalize 20000000 = 1, error 57005, length 28, "https://secure.example.com/x"
+  canonicalize 10000000 = 1, error 57005, length 28, "https://secure.example.com/x"
+  canonicalize 08000000 = 1, error 57005, length 28, "https://secure.example.com/x"
+  canonicalize 04000000 = 1, error 57005, length 28, "https://secure.example.com/x"
+  canonicalize 00001000 = 1, error 57005, length 28, "https://secure.example.com/x"
+  crack mfc flags 00000000 = 1, error 57005
+   scheme 4 port 443 scheme=null/0 host="secure.example.com"/18 user=null/0 password=null/0 path="/x"/2 extra=null/0
+  crack buffers flags 00000000 = 1, error 57005
+   scheme 4 port 443 scheme="https"/5 host="secure.example.com"/18 user=""/0 password=""/0 path="/x"/2 extra=""/0
+  crack buffers flags 10000000 = 1, error 57005
+   scheme 4 port 443 scheme="https"/5 host="secure.example.com"/18 user=""/0 password=""/0 path="/x"/2 extra=""/0
+  crack buffers flags 80000000 = 1, error 57005
+   scheme 4 port 443 scheme="https"/5 host="secure.example.com"/18 user=""/0 password=""/0 path="/x"/2 extra=""/0
+  crack pointers = 1, error 57005
+   offsets scheme 0 host 8 user -1 password -1 path 26 extra -1
+   scheme 4 port 443 scheme="https"/5 host="secure.example.com"/18 user=null/0 password=null/0 path="/x"/2 extra=null/0
+ canonical
+  crack mfc flags 00000000 = 1, error 57005
+   scheme 4 port 443 scheme=null/0 host="secure.example.com"/18 user=null/0 password=null/0 path="/x"/2 extra=null/0
+url "ftp://ftp.example.com/pub/x.txt"
+  canonicalize 00000000 = 1, error 57005, length 31, "ftp://ftp.example.com/pub/x.txt"
+  canonicalize 02000000 = 1, error 57005, length 31, "ftp://ftp.example.com/pub/x.txt"
+  canonicalize 20000000 = 1, error 57005, length 31, "ftp://ftp.example.com/pub/x.txt"
+  canonicalize 10000000 = 1, error 57005, length 31, "ftp://ftp.example.com/pub/x.txt"
+  canonicalize 08000000 = 1, error 57005, length 31, "ftp://ftp.example.com/pub/x.txt"
+  canonicalize 04000000 = 1, error 57005, length 31, "ftp://ftp.example.com/pub/x.txt"
+  canonicalize 00001000 = 1, error 57005, length 31, "ftp://ftp.example.com/pub/x.txt"
+  crack mfc flags 00000000 = 1, error 57005
+   scheme 1 port 21 scheme=null/0 host="ftp.example.com"/15 user=null/0 password=null/0 path="/pub/x.txt"/10 extra=null/0
+  crack buffers flags 00000000 = 1, error 57005
+   scheme 1 port 21 scheme="ftp"/3 host="ftp.example.com"/15 user=""/0 password=""/0 path="/pub/x.txt"/10 extra=""/0
+  crack buffers flags 10000000 = 1, error 57005
+   scheme 1 port 21 scheme="ftp"/3 host="ftp.example.com"/15 user=""/0 password=""/0 path="/pub/x.txt"/10 extra=""/0
+  crack buffers flags 80000000 = 1, error 57005
+   scheme 1 port 21 scheme="ftp"/3 host="ftp.example.com"/15 user=""/0 password=""/0 path="/pub/x.txt"/10 extra=""/0
+  crack pointers = 1, error 57005
+   offsets scheme 0 host 6 user -1 password -1 path 21 extra -1
+   scheme 1 port 21 scheme="ftp"/3 host="ftp.example.com"/15 user=null/0 password=null/0 path="/pub/x.txt"/10 extra=null/0
+ canonical
+  crack mfc flags 00000000 = 1, error 57005
+   scheme 1 port 21 scheme=null/0 host="ftp.example.com"/15 user=null/0 password=null/0 path="/pub/x.txt"/10 extra=null/0
+url "ftp://user@ftp.example.com:2121/"
+  canonicalize 00000000 = 1, error 57005, length 32, "ftp://user@ftp.example.com:2121/"
+  canonicalize 02000000 = 1, error 57005, length 32, "ftp://user@ftp.example.com:2121/"
+  canonicalize 20000000 = 1, error 57005, length 32, "ftp://user@ftp.example.com:2121/"
+  canonicalize 10000000 = 1, error 57005, length 32, "ftp://user@ftp.example.com:2121/"
+  canonicalize 08000000 = 1, error 57005, length 32, "ftp://user@ftp.example.com:2121/"
+  canonicalize 04000000 = 1, error 57005, length 32, "ftp://user@ftp.example.com:2121/"
+  canonicalize 00001000 = 1, error 57005, length 32, "ftp://user@ftp.example.com:2121/"
+  crack mfc flags 00000000 = 1, error 57005
+   scheme 1 port 2121 scheme=null/0 host="ftp.example.com"/15 user=null/0 password=null/0 path="/"/1 extra=null/0
+  crack buffers flags 00000000 = 1, error 57005
+   scheme 1 port 2121 scheme="ftp"/3 host="ftp.example.com"/15 user="user"/4 password=""/0 path="/"/1 extra=""/0
+  crack buffers flags 10000000 = 1, error 57005
+   scheme 1 port 2121 scheme="ftp"/3 host="ftp.example.com"/15 user="user"/4 password=""/0 path="/"/1 extra=""/0
+  crack buffers flags 80000000 = 1, error 57005
+   scheme 1 port 2121 scheme="ftp"/3 host="ftp.example.com"/15 user="user"/4 password=""/0 path="/"/1 extra=""/0
+  crack pointers = 1, error 57005
+   offsets scheme 0 host 11 user 6 password -1 path 31 extra -1
+   scheme 1 port 2121 scheme="ftp"/3 host="ftp.example.com"/15 user="user"/4 password=null/0 path="/"/1 extra=null/0
+ canonical
+  crack mfc flags 00000000 = 1, error 57005
+   scheme 1 port 2121 scheme=null/0 host="ftp.example.com"/15 user=null/0 password=null/0 path="/"/1 extra=null/0
+url "gopher://g.example.com/1x"
+  canonicalize 00000000 = 1, error 57005, length 25, "gopher://g.example.com/1x"
+  canonicalize 02000000 = 1, error 57005, length 25, "gopher://g.example.com/1x"
+  canonicalize 20000000 = 1, error 57005, length 25, "gopher://g.example.com/1x"
+  canonicalize 10000000 = 1, error 57005, length 25, "gopher://g.example.com/1x"
+  canonicalize 08000000 = 1, error 57005, length 25, "gopher://g.example.com/1x"
+  canonicalize 04000000 = 1, error 57005, length 25, "gopher://g.example.com/1x"
+  canonicalize 00001000 = 1, error 57005, length 25, "gopher://g.example.com/1x"
+  crack mfc flags 00000000 = 1, error 57005
+   scheme 2 port 70 scheme=null/0 host="g.example.com"/13 user=null/0 password=null/0 path="/1x"/3 extra=null/0
+  crack buffers flags 00000000 = 1, error 57005
+   scheme 2 port 70 scheme="gopher"/6 host="g.example.com"/13 user=""/0 password=""/0 path="/1x"/3 extra=""/0
+  crack buffers flags 10000000 = 1, error 57005
+   scheme 2 port 70 scheme="gopher"/6 host="g.example.com"/13 user=""/0 password=""/0 path="/1x"/3 extra=""/0
+  crack buffers flags 80000000 = 1, error 57005
+   scheme 2 port 70 scheme="gopher"/6 host="g.example.com"/13 user=""/0 password=""/0 path="/1x"/3 extra=""/0
+  crack pointers = 1, error 57005
+   offsets scheme 0 host 9 user -1 password -1 path 22 extra -1
+   scheme 2 port 70 scheme="gopher"/6 host="g.example.com"/13 user=null/0 password=null/0 path="/1x"/3 extra=null/0
+ canonical
+  crack mfc flags 00000000 = 1, error 57005
+   scheme 2 port 70 scheme=null/0 host="g.example.com"/13 user=null/0 password=null/0 path="/1x"/3 extra=null/0
+url "mailto:a@b.com"
+  canonicalize 00000000 = 1, error 57005, length 14, "mailto:a@b.com"
+  canonicalize 02000000 = 1, error 57005, length 14, "mailto:a@b.com"
+  canonicalize 20000000 = 1, error 57005, length 14, "mailto:a@b.com"
+  canonicalize 10000000 = 1, error 57005, length 14, "mailto:a@b.com"
+  canonicalize 08000000 = 1, error 57005, length 14, "mailto:a@b.com"
+  canonicalize 04000000 = 1, error 57005, length 14, "mailto:a@b.com"
+  canonicalize 00001000 = 1, error 57005, length 14, "mailto:a@b.com"
+  crack mfc flags 00000000 = 1, error 57005
+   scheme 7 port 0 scheme=null/0 host="b.com"/5 user=null/0 password=null/0 path=""/0 extra=null/0
+  crack buffers flags 00000000 = 1, error 57005
+   scheme 7 port 0 scheme="mailto"/6 host="b.com"/5 user="a"/1 password=""/0 path=""/0 extra=""/0
+  crack buffers flags 10000000 = 1, error 57005
+   scheme 7 port 0 scheme="mailto"/6 host="b.com"/5 user="a"/1 password=""/0 path=""/0 extra=""/0
+  crack buffers flags 80000000 = 1, error 57005
+   scheme 7 port 0 scheme="mailto"/6 host="b.com"/5 user="a"/1 password=""/0 path=""/0 extra=""/0
+  crack pointers = 1, error 57005
+   offsets scheme 0 host 9 user 7 password -1 path 14 extra -1
+   scheme 7 port 0 scheme="mailto"/6 host="b.com"/5 user="a"/1 password=null/0 path=""/0 extra=null/0
+ canonical
+  crack mfc flags 00000000 = 1, error 57005
+   scheme 7 port 0 scheme=null/0 host="b.com"/5 user=null/0 password=null/0 path=""/0 extra=null/0
+url "news:comp.lang.c"
+  canonicalize 00000000 = 1, error 57005, length 16, "news:comp.lang.c"
+  canonicalize 02000000 = 1, error 57005, length 16, "news:comp.lang.c"
+  canonicalize 20000000 = 1, error 57005, length 16, "news:comp.lang.c"
+  canonicalize 10000000 = 1, error 57005, length 16, "news:comp.lang.c"
+  canonicalize 08000000 = 1, error 57005, length 16, "news:comp.lang.c"
+  canonicalize 04000000 = 1, error 57005, length 16, "news:comp.lang.c"
+  canonicalize 00001000 = 1, error 57005, length 16, "news:comp.lang.c"
+  crack mfc flags 00000000 = 1, error 57005
+   scheme 6 port 0 scheme=null/0 host=""/0 user=null/0 password=null/0 path="comp.lang.c"/11 extra=null/0
+  crack buffers flags 00000000 = 1, error 57005
+   scheme 6 port 0 scheme="news"/4 host=""/0 user=""/0 password=""/0 path="comp.lang.c"/11 extra=""/0
+  crack buffers flags 10000000 = 1, error 57005
+   scheme 6 port 0 scheme="news"/4 host=""/0 user=""/0 password=""/0 path="comp.lang.c"/11 extra=""/0
+  crack buffers flags 80000000 = 1, error 57005
+   scheme 6 port 0 scheme="news"/4 host=""/0 user=""/0 password=""/0 path="comp.lang.c"/11 extra=""/0
+  crack pointers = 1, error 57005
+   offsets scheme 0 host -1 user -1 password -1 path 5 extra -1
+   scheme 6 port 0 scheme="news"/4 host=null/0 user=null/0 password=null/0 path="comp.lang.c"/11 extra=null/0
+ canonical
+  crack mfc flags 00000000 = 1, error 57005
+   scheme 6 port 0 scheme=null/0 host=""/0 user=null/0 password=null/0 path="comp.lang.c"/11 extra=null/0
+url "javascript:alert(1)"
+  canonicalize 00000000 = 1, error 57005, length 19, "javascript:alert(1)"
+  canonicalize 02000000 = 1, error 57005, length 19, "javascript:alert(1)"
+  canonicalize 20000000 = 1, error 57005, length 19, "javascript:alert(1)"
+  canonicalize 10000000 = 1, error 57005, length 19, "javascript:alert(1)"
+  canonicalize 08000000 = 1, error 57005, length 19, "javascript:alert(1)"
+  canonicalize 04000000 = 1, error 57005, length 19, "javascript:alert(1)"
+  canonicalize 00001000 = 1, error 57005, length 19, "javascript:alert(1)"
+  crack mfc flags 00000000 = 1, error 57005
+   scheme 9 port 0 scheme=null/0 host="alert(1)"/8 user=null/0 password=null/0 path=""/0 extra=null/0
+  crack buffers flags 00000000 = 1, error 57005
+   scheme 9 port 0 scheme="javascript"/10 host="alert(1)"/8 user=""/0 password=""/0 path=""/0 extra=""/0
+  crack buffers flags 10000000 = 1, error 57005
+   scheme 9 port 0 scheme="javascript"/10 host="alert(1)"/8 user=""/0 password=""/0 path=""/0 extra=""/0
+  crack buffers flags 80000000 = 1, error 57005
+   scheme 9 port 0 scheme="javascript"/10 host="alert(1)"/8 user=""/0 password=""/0 path=""/0 extra=""/0
+  crack pointers = 1, error 57005
+   offsets scheme 0 host 11 user -1 password -1 path 19 extra -1
+   scheme 9 port 0 scheme="javascript"/10 host="alert(1)"/8 user=null/0 password=null/0 path=""/0 extra=null/0
+ canonical
+  crack mfc flags 00000000 = 1, error 57005
+   scheme 9 port 0 scheme=null/0 host="alert(1)"/8 user=null/0 password=null/0 path=""/0 extra=null/0
+url "about:blank"
+  canonicalize 00000000 = 1, error 57005, length 11, "about:blank"
+  canonicalize 02000000 = 1, error 57005, length 11, "about:blank"
+  canonicalize 20000000 = 1, error 57005, length 11, "about:blank"
+  canonicalize 10000000 = 1, error 57005, length 11, "about:blank"
+  canonicalize 08000000 = 1, error 57005, length 11, "about:blank"
+  canonicalize 04000000 = 1, error 57005, length 11, "about:blank"
+  canonicalize 00001000 = 1, error 57005, length 11, "about:blank"
+  crack mfc flags 00000000 = 1, error 57005
+   scheme -1 port 0 scheme=null/0 host=""/0 user=null/0 password=null/0 path="blank"/5 extra=null/0
+  crack buffers flags 00000000 = 1, error 57005
+   scheme -1 port 0 scheme="about"/5 host=""/0 user=""/0 password=""/0 path="blank"/5 extra=""/0
+  crack buffers flags 10000000 = 1, error 57005
+   scheme -1 port 0 scheme="about"/5 host=""/0 user=""/0 password=""/0 path="blank"/5 extra=""/0
+  crack buffers flags 80000000 = 1, error 57005
+   scheme -1 port 0 scheme="about"/5 host=""/0 user=""/0 password=""/0 path="blank"/5 extra=""/0
+  crack pointers = 1, error 57005
+   offsets scheme 0 host -1 user -1 password -1 path 6 extra -1
+   scheme -1 port 0 scheme="about"/5 host=null/0 user=null/0 password=null/0 path="blank"/5 extra=null/0
+ canonical
+  crack mfc flags 00000000 = 1, error 57005
+   scheme -1 port 0 scheme=null/0 host=""/0 user=null/0 password=null/0 path="blank"/5 extra=null/0
+url "res://x.dll/y"
+  canonicalize 00000000 = 1, error 57005, length 13, "res://x.dll/y"
+  canonicalize 02000000 = 1, error 57005, length 13, "res://x.dll/y"
+  canonicalize 20000000 = 1, error 57005, length 13, "res://x.dll/y"
+  canonicalize 10000000 = 1, error 57005, length 13, "res://x.dll/y"
+  canonicalize 08000000 = 1, error 57005, length 13, "res://x.dll/y"
+  canonicalize 04000000 = 1, error 57005, length 13, "res://x.dll/y"
+  canonicalize 00001000 = 1, error 57005, length 13, "res://x.dll/y"
+  crack mfc flags 00000000 = 1, error 57005
+   scheme -1 port 0 scheme=null/0 host="x.dll"/5 user=null/0 password=null/0 path="/y"/2 extra=null/0
+  crack buffers flags 00000000 = 1, error 57005
+   scheme -1 port 0 scheme="res"/3 host="x.dll"/5 user=""/0 password=""/0 path="/y"/2 extra=""/0
+  crack buffers flags 10000000 = 1, error 57005
+   scheme -1 port 0 scheme="res"/3 host="x.dll"/5 user=""/0 password=""/0 path="/y"/2 extra=""/0
+  crack buffers flags 80000000 = 1, error 57005
+   scheme -1 port 0 scheme="res"/3 host="x.dll"/5 user=""/0 password=""/0 path="/y"/2 extra=""/0
+  crack pointers = 1, error 57005
+   offsets scheme 0 host 6 user -1 password -1 path 11 extra -1
+   scheme -1 port 0 scheme="res"/3 host="x.dll"/5 user=null/0 password=null/0 path="/y"/2 extra=null/0
+ canonical
+  crack mfc flags 00000000 = 1, error 57005
+   scheme -1 port 0 scheme=null/0 host="x.dll"/5 user=null/0 password=null/0 path="/y"/2 extra=null/0
+url "relative/path.html"
+  canonicalize 00000000 = 1, error 57005, length 18, "relative/path.html"
+  canonicalize 02000000 = 1, error 57005, length 18, "relative/path.html"
+  canonicalize 20000000 = 1, error 57005, length 18, "relative/path.html"
+  canonicalize 10000000 = 1, error 57005, length 18, "relative/path.html"
+  canonicalize 08000000 = 1, error 57005, length 18, "relative/path.html"
+  canonicalize 04000000 = 1, error 57005, length 18, "relative/path.html"
+  canonicalize 00001000 = 1, error 57005, length 18, "relative/path.html"
+  crack mfc flags 00000000 = 0, error 12006
+  crack buffers flags 00000000 = 0, error 12006
+  crack buffers flags 10000000 = 0, error 12006
+  crack buffers flags 80000000 = 0, error 12006
+  crack pointers = 0, error 12006
+ canonical
+  crack mfc flags 00000000 = 0, error 12006
+url "www.bde3d.com"
+  canonicalize 00000000 = 1, error 57005, length 13, "www.bde3d.com"
+  canonicalize 02000000 = 1, error 57005, length 13, "www.bde3d.com"
+  canonicalize 20000000 = 1, error 57005, length 13, "www.bde3d.com"
+  canonicalize 10000000 = 1, error 57005, length 13, "www.bde3d.com"
+  canonicalize 08000000 = 1, error 57005, length 13, "www.bde3d.com"
+  canonicalize 04000000 = 1, error 57005, length 13, "www.bde3d.com"
+  canonicalize 00001000 = 1, error 57005, length 13, "www.bde3d.com"
+  crack mfc flags 00000000 = 0, error 12006
+  crack buffers flags 00000000 = 0, error 12006
+  crack buffers flags 10000000 = 0, error 12006
+  crack buffers flags 80000000 = 0, error 12006
+  crack pointers = 0, error 12006
+ canonical
+  crack mfc flags 00000000 = 0, error 12006
+url "nonsense"
+  canonicalize 00000000 = 1, error 57005, length 8, "nonsense"
+  canonicalize 02000000 = 1, error 57005, length 8, "nonsense"
+  canonicalize 20000000 = 1, error 57005, length 8, "nonsense"
+  canonicalize 10000000 = 1, error 57005, length 8, "nonsense"
+  canonicalize 08000000 = 1, error 57005, length 8, "nonsense"
+  canonicalize 04000000 = 1, error 57005, length 8, "nonsense"
+  canonicalize 00001000 = 1, error 57005, length 8, "nonsense"
+  crack mfc flags 00000000 = 0, error 12006
+  crack buffers flags 00000000 = 0, error 12006
+  crack buffers flags 10000000 = 0, error 12006
+  crack buffers flags 80000000 = 0, error 12006
+  crack pointers = 0, error 12006
+ canonical
+  crack mfc flags 00000000 = 0, error 12006
+url "http:x"
+  canonicalize 00000000 = 1, error 57005, length 6, "http:x"
+  canonicalize 02000000 = 1, error 57005, length 6, "http:x"
+  canonicalize 20000000 = 1, error 57005, length 6, "http:x"
+  canonicalize 10000000 = 1, error 57005, length 6, "http:x"
+  canonicalize 08000000 = 1, error 57005, length 6, "http:x"
+  canonicalize 04000000 = 1, error 57005, length 6, "http:x"
+  canonicalize 00001000 = 1, error 57005, length 6, "http:x"
+  crack mfc flags 00000000 = 0, error 12006
+  crack buffers flags 00000000 = 0, error 12006
+  crack buffers flags 10000000 = 0, error 12006
+  crack buffers flags 80000000 = 0, error 12006
+  crack pointers = 0, error 12006
+ canonical
+  crack mfc flags 00000000 = 0, error 12006
+url "http://"
+  canonicalize 00000000 = 1, error 57005, length 8, "http:///"
+  canonicalize 02000000 = 1, error 57005, length 8, "http:///"
+  canonicalize 20000000 = 1, error 57005, length 8, "http:///"
+  canonicalize 10000000 = 1, error 57005, length 8, "http:///"
+  canonicalize 08000000 = 1, error 57005, length 8, "http:///"
+  canonicalize 04000000 = 1, error 57005, length 8, "http:///"
+  canonicalize 00001000 = 1, error 57005, length 8, "http:///"
+  crack mfc flags 00000000 = 0, error 12006
+  crack buffers flags 00000000 = 0, error 12006
+  crack buffers flags 10000000 = 0, error 12006
+  crack buffers flags 80000000 = 0, error 12006
+  crack pointers = 0, error 12006
+ canonical
+  crack mfc flags 00000000 = 1, error 57005
+   scheme 3 port 80 scheme=null/0 host=""/0 user=null/0 password=null/0 path="/"/1 extra=null/0
+url ""
+  canonicalize 00000000 = 1, error 57005, length 0, ""
+  canonicalize 02000000 = 1, error 57005, length 0, ""
+  canonicalize 20000000 = 1, error 57005, length 0, ""
+  canonicalize 10000000 = 1, error 57005, length 0, ""
+  canonicalize 08000000 = 1, error 57005, length 0, ""
+  canonicalize 04000000 = 1, error 57005, length 0, ""
+  canonicalize 00001000 = 1, error 57005, length 0, ""
+  crack mfc flags 00000000 = 0, error 12006
+  crack buffers flags 00000000 = 0, error 12006
+  crack buffers flags 10000000 = 0, error 12006
+  crack buffers flags 80000000 = 0, error 12006
+  crack pointers = 0, error 12006
+ canonical
+  crack mfc flags 00000000 = 0, error 12006
+small buffers
+  canonicalize size 0 = 0, error 87, length 0
+  canonicalize path size 0 = 0, error 87, length 0
+  canonicalize size 5 = 0, error 122, length 22
+  canonicalize path size 5 = 0, error 122, length 32
+  canonicalize size 24 = 1, error 57005, length 21
+  canonicalize path size 24 = 0, error 122, length 32
+  canonicalize size 25 = 1, error 57005, length 21
+  canonicalize path size 25 = 0, error 122, length 32
+  crack small host = 0, error 122, host length 14, path length 2
+  crack struct size 4 = 0, error 87
+  crack length 13 = 0, error 122
+url lengths
+  crack length 13 = 1, error 57005
+   scheme 3 port 80 scheme=null/0 host="www.bde3d.com"/13 user=null/0 password=null/0 path="/xyz?q"/6 extra=null/0
+  crack length 21 = 1, error 57005
+   scheme 3 port 80 scheme=null/0 host="www.bde3d.com"/13 user=null/0 password=null/0 path="/xyz?q"/6 extra=null/0
+  crack length 22 = 1, error 57005
+   scheme 3 port 80 scheme=null/0 host="www.bde3d.com"/13 user=null/0 password=null/0 path="/xyz?q"/6 extra=null/0
+  crack length 24 = 1, error 57005
+   scheme 3 port 80 scheme=null/0 host="www.bde3d.com"/13 user=null/0 password=null/0 path="/xyz?q"/6 extra=null/0
+  crack length 25 = 1, error 57005
+   scheme 3 port 80 scheme=null/0 host="www.bde3d.com"/13 user=null/0 password=null/0 path="/xyz?q"/6 extra=null/0
+done

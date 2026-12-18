@@ -53,11 +53,16 @@ pub fn string(b: &[u8]) -> String {
 #[cfg(test)]
 mod tests {
     #[test]
-    fn round_trips() {
+    fn every_high_byte_survives_conversion_to_text_and_back() {
         assert_eq!(super::HIGH.chars().count(), 128);
         for b in 0x80..=0xFFu8 {
-            assert_eq!(super::byte(super::char_of(b)), b);
+            assert_eq!(super::byte(super::char_of(b)), b, "CP437 byte {b:02X}");
         }
-        assert_eq!(super::bytes("╔═►"), vec![0xC9, 0xCD, 0x10]);
+    }
+
+    #[test]
+    fn frame_and_directory_glyphs_use_their_screen_codes() {
+        assert_eq!(super::bytes("╔═►"), [0xC9, 0xCD, 0x10]);
+        assert_eq!(super::string(b"\x10SUB-DIR\x11"), "►SUB-DIR◄");
     }
 }

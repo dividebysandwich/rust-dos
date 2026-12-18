@@ -1,0 +1,25 @@
+before alive=1,1 items=4
+-- destroy active maximized first with second alive --
+active=first max=1 first-max=1 second-max=0 focus=first
+first WINDOWPOSCHANGING
+first WINDOWPOSCHANGED
+second WINDOWPOSCHANGING
+second CHILDACTIVATE active=first
+first MDI 0 second first active=first
+second WINDOWPOSCHANGING
+first KILLFOCUS
+second SETFOCUS
+second MDI 1 second first active=second
+second WINDOWPOSCHANGED
+second WINDOWPOSCHANGING
+second CHILDACTIVATE active=second
+second WINDOWPOSCHANGED
+second WINDOWPOSCHANGING
+second CHILDACTIVATE active=second
+first WINDOWPOSCHANGING
+first WINDOWPOSCHANGED
+first DESTROY
+first NCDESTROY
+active=second max=1 first-max=0 second-max=1 focus=second
+after alive=0,1 items=3 frame-menu=1
+done

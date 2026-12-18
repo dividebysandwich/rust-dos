@@ -25,14 +25,24 @@
 //! list filters themselves return E_NOTIMPL, and so do IDispatch's, but
 //! for GetTypeInfoCount, which counts no type information.
 //! Positions are in milliseconds within, in 100-nanosecond units
-//! (TIME_FORMAT_MEDIA_TIME) through IMediaSeeking and in seconds
-//! through IMediaPosition. The play's rate is always 1.
+//! (TIME_FORMAT_MEDIA_TIME) or video frames (TIME_FORMAT_FRAME) through
+//! IMediaSeeking, and in seconds through IMediaPosition. The play's rate
+//! is always 1.
+//!
+//! A multimedia stream's graph (stream.rs) plays through the stream
+//! instead: IBasicAudio is the stream's default audio renderer,
+//! IMediaControl runs and stops the stream, IMediaSeeking and
+//! IMediaPosition query and seek the stream, and the stream's end queues
+//! EC_COMPLETE, unless a file was rendered into the graph or the program
+//! added filters to it. A graph without an audio renderer has no volume:
+//! IBasicAudio returns E_NOTIMPL.
 
 use super::filter;
 use super::{
     E_ABORT, E_FAIL, E_INVALIDARG, E_NOINTERFACE, E_NOTIMPL, E_POINTER, FILE_NOT_FOUND, Kind,
-    S_FALSE, S_OK, TIME_FORMAT_MEDIA_TIME, VFW_E_NO_PALETTE_AVAILABLE, VFW_E_NOT_FOUND,
-    VFW_E_NOT_STOPPED, VFW_E_UNKNOWN_FILE_TYPE, VFW_E_WRONG_STATE, get64, put32, put64,
+    S_FALSE, S_OK, TIME_FORMAT_FRAME, TIME_FORMAT_MEDIA_TIME, TIME_FORMAT_NONE,
+    VFW_E_NO_PALETTE_AVAILABLE, VFW_E_NOT_FOUND, VFW_E_NOT_STOPPED, VFW_E_UNKNOWN_FILE_TYPE,
+    VFW_E_WRONG_STATE, get64, put32, put64,
 };
 use crate::cpu::Cpu;
 use crate::savestate::Since;
@@ -98,6 +108,10 @@ const SW_SHOWMINIMIZED: u32 = 2;
 const SW_SHOWMAXIMIZED: u32 = 3;
 const SW_SHOW: u32 = 5;
 
+/// The W32 save-state version from which a filter graph keeps whether
+/// IMediaSeeking is in TIME_FORMAT_FRAME (`Graph::frame_format`).
+pub const FRAME_FORMAT_SAVED: u16 = 196;
+
 /// A filter graph's state, in its `Kind::Graph`.
 #[derive(Clone, Debug, Default)]
 pub struct Graph {
@@ -162,6 +176,9 @@ pub struct Graph {
     /// The video renderer the device shows the film through, as the
     /// program sees it (renderer.rs).
     pub shown: Since<{ super::renderer::SAVED }, super::renderer::Shown>,
+    /// Whether IMediaSeeking uses TIME_FORMAT_FRAME rather than
+    /// TIME_FORMAT_MEDIA_TIME.
+    pub frame_format: Since<FRAME_FORMAT_SAVED, bool>,
 }
 
 /// The renderer's window as it was before full-screen mode: its style,
@@ -210,6 +227,34 @@ pub fn close(cpu: &mut Cpu, id: u32) {
     super::renderer::forget(cpu, id);
     let event = graph(cpu, id).map_or((0, 0), |g| std::mem::take(&mut g.event));
     super::free_event(cpu, event);
+}
+
+/// IUnknown::Release of the graph `id`'s last reference: the video
+/// renderer's window is destroyed before the graph goes, as quartz's
+/// renderer destroys it when the graph lets go of it. Destroying it
+/// while it is active activates another window: on Windows 98 SE the
+/// program's window is active again when Release returns, after
+/// put_Owner(NULL) had made the renderer's window top-level and active
+/// (fixtures/probe-show-maximized, dsprb.c). The device's close then
+/// finds no window to post WM_CLOSE to.
+///
+/// The program's filters in the graph are told next (`filter::close`),
+/// so a graph that has them loses its window too. The method runs again
+/// after DestroyWindow, as `with_calls` runs one, and then finds the
+/// window gone.
+pub(super) fn release_last(cpu: &mut Cpu, id: u32) -> Option<u32> {
+    let window = mci::graph_device(cpu, id).map_or(0, |i| own(cpu, i));
+    if window != 0
+        && user32::user(cpu).is_window(window)
+        && call(cpu, "DestroyWindow", &[window], &[]).is_err()
+    {
+        return video::make_call(cpu);
+    }
+    video::command_done(cpu);
+    if filter::has_filters(cpu, id) {
+        return filter::close(cpu, id);
+    }
+    Some(super::drop_ref(cpu, id))
 }
 
 pub(super) fn graph(cpu: &mut Cpu, id: u32) -> Option<&mut Graph> {
@@ -367,8 +412,11 @@ pub(super) fn render_path(cpu: &mut Cpu, id: u32, path: String) -> Result<u32, u
     if let Some(g) = graph(cpu, id) {
         g.file = path;
         g.complete_taken = false;
-        // The new renderer's window starts outside full-screen mode.
+        // The new renderer's window starts outside full-screen mode, and
+        // frame_format resets so a subsequent audio-only file does not
+        // inherit TIME_FORMAT_FRAME.
         g.full_screen = None;
+        *g.frame_format = false;
     }
     super::renderer::shown_again(cpu, id);
     Ok(S_OK)
@@ -386,6 +434,9 @@ pub fn get_type_info_count(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 /// stop position. One there already completes at once.
 pub fn run(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let this = args[0];
+    if let Some(hr) = stream_control(cpu, this, STATE_RUNNING) {
+        return Some(hr);
+    }
     filters_first(cpu, this, STATE_RUNNING)?;
     let done = with_calls(cpu, |cpu| {
         let id = graph_of(cpu, this)?;
@@ -414,6 +465,51 @@ pub fn run(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         Ok(S_OK)
     });
     filters_done(cpu, this, done)
+}
+
+/// IMediaControl's move of the graph `this` to `state`, when it is a
+/// multimedia stream's graph (stream.rs) with no file rendered and no
+/// filters of the program's: the graph runs the stream, so the stream
+/// moves with it. None for another graph.
+fn stream_control(cpu: &mut Cpu, this: u32, state: u32) -> Option<u32> {
+    let id = graph_of(cpu, this).ok()?;
+    let m = stream_of(cpu, id)?;
+    Some(super::stream::control(cpu, m, state))
+}
+
+/// The multimedia stream (stream.rs) that the graph `id` runs: the one
+/// whose graph it is, when no file was rendered into it and the program
+/// added no filters to it. Such a graph's state is the stream's.
+pub(super) fn stream_of(cpu: &mut Cpu, id: u32) -> Option<u32> {
+    let m = super::stream::of_graph(cpu, id)?;
+    if mci::graph_device(cpu, id).is_some() || filter::has_filters(cpu, id) {
+        return None;
+    }
+    Some(m)
+}
+
+/// The multimedia stream `m` that the graph `id` runs (`stream_of`)
+/// moved to `state`, which the graph takes. Another graph's state stays,
+/// as its file or its filters run it. A graph that starts to run with
+/// its stream already at its end completes at once, as one whose device
+/// is at its end does (`run`).
+pub(super) fn stream_moved(cpu: &mut Cpu, id: u32, m: u32, state: u32) {
+    if stream_of(cpu, id) != Some(m) {
+        return;
+    }
+    let was = graph(cpu, id).map_or(STATE_STOPPED, |g| g.state);
+    set_state(cpu, id, state);
+    if state == STATE_RUNNING && was != STATE_RUNNING && super::stream::ended(cpu, m) {
+        play_ended(cpu, id);
+    }
+}
+
+/// The multimedia stream `m` that the graph `id` runs reached its end,
+/// and so have the graph's renderers: EC_COMPLETE.
+pub(super) fn stream_ended(cpu: &mut Cpu, id: u32, m: u32) {
+    if stream_of(cpu, id) == Some(m) {
+        play_ended(cpu, id);
+    }
 }
 
 /// Before the graph `this` moves to `state`, its program's filters do
@@ -445,6 +541,9 @@ fn filters_done(cpu: &mut Cpu, this: u32, done: Option<u32>) -> Option<u32> {
 /// shown.
 pub fn pause(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let this = args[0];
+    if let Some(hr) = stream_control(cpu, this, STATE_PAUSED) {
+        return Some(hr);
+    }
     filters_first(cpu, this, STATE_PAUSED)?;
     let done = with_calls(cpu, |cpu| {
         let id = graph_of(cpu, this)?;
@@ -478,6 +577,9 @@ fn show(cpu: &mut Cpu, id: u32, i: usize) -> Result<(), u32> {
 /// IMediaControl::Stop(this): the play stops where it is.
 pub fn stop(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let this = args[0];
+    if let Some(hr) = stream_control(cpu, this, STATE_STOPPED) {
+        return Some(hr);
+    }
     filters_first(cpu, this, STATE_STOPPED)?;
     let done = with_calls(cpu, |cpu| {
         let id = graph_of(cpu, this)?;
@@ -679,7 +781,9 @@ fn wait_for(cpu: &mut Cpu, id: u32, timeout: u32, took: impl FnOnce(&mut Cpu)) -
     if timeout == 0 {
         return Some(E_ABORT);
     }
-    if filter::linked(cpu, id) {
+    // A multimedia stream's graph has no device to say when its play
+    // ends: the stream queues EC_COMPLETE at its end (`stream_ended`).
+    if filter::linked(cpu, id) || stream_of(cpu, id).is_some() {
         return wait_event(cpu, id, timeout);
     }
     let now = cpu.bus.clock.now_micros();
@@ -892,17 +996,130 @@ fn put_seconds(cpu: &mut Cpu, at: u32, ms: u32) -> Option<u32> {
     Some(put64(cpu, at, s.to_bits()).map_or_else(|e| e, |_| S_OK))
 }
 
+/// What a graph's IMediaSeeking / IMediaPosition operates on: its
+/// rendered MCI device, or the multimedia stream whose graph it is.
+enum Source {
+    Device(usize),
+    Stream(u32),
+}
+
+/// The graph `this` is, its playable source (MCI device or multimedia
+/// stream) and its opened media. E_NOINTERFACE when neither has a file.
+fn source(cpu: &mut Cpu, this: u32) -> Result<(u32, Source, Arc<Media>), u32> {
+    let id = graph_of(cpu, this)?;
+    if let Some(i) = mci::graph_device(cpu, id) {
+        let m = media(cpu, i)?;
+        return Ok((id, Source::Device(i), m));
+    }
+    if let Some(s) = stream_of(cpu, id)
+        && let Some(m) = super::stream::stream_media(cpu, s)
+    {
+        return Ok((id, Source::Stream(s), m));
+    }
+    Err(E_NOINTERFACE)
+}
+
+fn is_frame_format(cpu: &mut Cpu, id: u32) -> bool {
+    graph(cpu, id).is_some_and(|g| *g.frame_format)
+}
+
+fn format_supported(m: &Media, g: Guid) -> bool {
+    g == TIME_FORMAT_MEDIA_TIME || (g == TIME_FORMAT_FRAME && m.frames > 0)
+}
+
+fn frame_to_100ns(m: &Media, f: u64) -> u64 {
+    let (num, den) = (m.rate.0.max(1) as u128, m.rate.1.max(1) as u128);
+    let t = (f as u128)
+        .saturating_mul(den)
+        .saturating_mul(10_000_000)
+        .div_ceil(num);
+    t.min(i64::MAX as u128) as u64
+}
+
+fn t100ns_to_frame(m: &Media, t: u64) -> u64 {
+    let (num, den) = (m.rate.0.max(1) as u128, m.rate.1.max(1) as u128);
+    let f = (t as u128).saturating_mul(num) / (den * 10_000_000);
+    f.min(i64::MAX as u128) as u64
+}
+
+fn ms_to_frame(m: &Media, ms: u64) -> u64 {
+    if ms >= m.length_ms() as u64 {
+        m.frames as u64
+    } else {
+        m.frame_at(ms) as u64
+    }
+}
+
+fn source_positions_ms(cpu: &mut Cpu, src: &Source, m: &Media) -> (u32, u32) {
+    match *src {
+        Source::Device(i) => positions(cpu, i),
+        Source::Stream(s) => {
+            let len = m.length_ms();
+            let pos = if super::stream::ended(cpu, s) {
+                len
+            } else {
+                (super::stream::current_time(cpu, s) / UNITS_MS as u64).min(len as u64) as u32
+            };
+            (pos, len)
+        }
+    }
+}
+
+fn source_positions_100ns(cpu: &mut Cpu, src: &Source, m: &Media) -> (u64, u64) {
+    match *src {
+        Source::Device(i) => {
+            let (pos, to) = positions(cpu, i);
+            (pos as u64 * UNITS_MS as u64, to as u64 * UNITS_MS as u64)
+        }
+        Source::Stream(s) => {
+            let len = m.length_ms() as u64 * UNITS_MS as u64;
+            let pos = if super::stream::ended(cpu, s) {
+                len
+            } else {
+                super::stream::current_time(cpu, s).min(len)
+            };
+            (pos, len)
+        }
+    }
+}
+
+fn source_positions(cpu: &mut Cpu, id: u32, src: &Source, m: &Media) -> (u64, u64) {
+    if is_frame_format(cpu, id) {
+        match *src {
+            Source::Device(i) => {
+                let (pos, to) = positions(cpu, i);
+                (ms_to_frame(m, pos as u64), ms_to_frame(m, to as u64))
+            }
+            Source::Stream(s) => {
+                let len = m.length_ms() as u64 * UNITS_MS as u64;
+                let pos = if super::stream::ended(cpu, s) {
+                    m.frames as u64
+                } else {
+                    let t = super::stream::current_time(cpu, s);
+                    if t >= len {
+                        m.frames as u64
+                    } else {
+                        t100ns_to_frame(m, t).min(m.frames as u64)
+                    }
+                };
+                (pos, m.frames as u64)
+            }
+        }
+    } else {
+        source_positions_100ns(cpu, src, m)
+    }
+}
+
 /// IMediaPosition::get_Duration(this, out).
 pub fn get_duration_seconds(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let (_, i) = hr!(player(cpu, args[0]));
-    let ms = hr!(media(cpu, i)).length_ms();
-    put_seconds(cpu, args[1], ms)
+    let (_, _, m) = hr!(source(cpu, args[0]));
+    put_seconds(cpu, args[1], m.length_ms())
 }
 
 /// IMediaPosition::get_CurrentPosition(this, out).
 pub fn get_current_seconds(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let (_, i) = hr!(player(cpu, args[0]));
-    let (pos, _) = positions(cpu, i);
+    let (_, src, m) = hr!(source(cpu, args[0]));
+    let (pos, _) = source_positions_ms(cpu, &src, &m);
     put_seconds(cpu, args[1], pos)
 }
 
@@ -910,36 +1127,43 @@ pub fn get_current_seconds(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 pub fn put_current_seconds(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let (this, ms) = (args[0], seconds_ms(arg_f64(args[1], args[2])));
     with_calls(cpu, |cpu| {
-        let (id, i) = player(cpu, this)?;
-        seek_to(cpu, id, i, ms)?;
+        let (id, src, _) = source(cpu, this)?;
+        match src {
+            Source::Device(i) => seek_to(cpu, id, i, ms)?,
+            Source::Stream(s) => super::stream::seek_to(cpu, s, ms as u64 * UNITS_MS as u64)?,
+        }
         Ok(S_OK)
     })
 }
 
 /// IMediaPosition::get_StopTime(this, out).
 pub fn get_stop_seconds(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let (_, i) = hr!(player(cpu, args[0]));
-    let (_, to) = positions(cpu, i);
+    let (_, src, m) = hr!(source(cpu, args[0]));
+    let (_, to) = source_positions_ms(cpu, &src, &m);
     put_seconds(cpu, args[1], to)
 }
 
 /// IMediaPosition::put_StopTime(this, seconds).
+/// Note: custom stop positions are currently only tracked on MCI device
+/// graphs; multimedia stream graphs always play to the stream's end.
 pub fn put_stop_seconds(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let (_, i) = hr!(player(cpu, args[0]));
-    hr!(set_stop(cpu, i, seconds_ms(arg_f64(args[1], args[2]))));
+    let (_, src, _) = hr!(source(cpu, args[0]));
+    if let Source::Device(i) = src {
+        hr!(set_stop(cpu, i, seconds_ms(arg_f64(args[1], args[2]))));
+    }
     Some(S_OK)
 }
 
 /// IMediaPosition::get_PrerollTime(this, out): none.
 pub fn get_zero_seconds(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    hr!(player(cpu, args[0]));
+    hr!(source(cpu, args[0]));
     put_seconds(cpu, args[1], 0)
 }
 
 /// IMediaPosition::put_Rate and IMediaSeeking::SetRate(this, rate):
 /// only 1.
 pub fn put_rate(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    hr!(player(cpu, args[0]));
+    hr!(source(cpu, args[0]));
     Some(if arg_f64(args[1], args[2]) == 1.0 {
         S_OK
     } else {
@@ -949,26 +1173,26 @@ pub fn put_rate(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 
 /// IMediaPosition::get_Rate and IMediaSeeking::GetRate(this, out): 1.
 pub fn get_rate(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    hr!(player(cpu, args[0]));
+    hr!(source(cpu, args[0]));
     Some(put64(cpu, args[1], 1f64.to_bits()).map_or_else(|e| e, |_| S_OK))
 }
 
 /// IMediaPosition::CanSeekForward and CanSeekBackward(this, out).
 pub fn can_seek(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    hr!(player(cpu, args[0]));
+    hr!(source(cpu, args[0]));
     Some(put32(cpu, args[1], OATRUE).map_or_else(|e| e, |_| S_OK))
 }
 
 /// IMediaSeeking::GetCapabilities(this, out).
 pub fn get_capabilities(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    hr!(player(cpu, args[0]));
+    hr!(source(cpu, args[0]));
     Some(put32(cpu, args[1], SEEKING_CAPS).map_or_else(|e| e, |_| S_OK))
 }
 
 /// IMediaSeeking::CheckCapabilities(this, caps): those of them the
 /// graph has; S_FALSE for some, E_FAIL for none.
 pub fn check_capabilities(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    hr!(player(cpu, args[0]));
+    hr!(source(cpu, args[0]));
     if args[1] == 0 || !cpu.bus.guest_probe(args[1], 4, true) {
         return Some(E_POINTER);
     }
@@ -984,20 +1208,20 @@ pub fn check_capabilities(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     })
 }
 
-/// IMediaSeeking::IsFormatSupported and IsUsingTimeFormat(this, format):
-/// media time.
+/// IMediaSeeking::IsFormatSupported(this, format): media time, and
+/// frames when the media has video.
 pub fn is_format_supported(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    hr!(player(cpu, args[0]));
+    let (_, _, m) = hr!(source(cpu, args[0]));
     match Guid::read(cpu, args[1]) {
-        Some(g) if g == TIME_FORMAT_MEDIA_TIME => Some(S_OK),
+        Some(g) if format_supported(&m, g) => Some(S_OK),
         Some(_) => Some(S_FALSE),
         None => Some(E_POINTER),
     }
 }
 
-/// IMediaSeeking::GetTimeFormat and QueryPreferredFormat(this, out).
-pub fn get_time_format(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    hr!(player(cpu, args[0]));
+/// IMediaSeeking::QueryPreferredFormat(this, out): media time.
+pub fn query_preferred_format(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    hr!(source(cpu, args[0]));
     Some(if TIME_FORMAT_MEDIA_TIME.write(cpu, args[1]) {
         S_OK
     } else {
@@ -1005,51 +1229,96 @@ pub fn get_time_format(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     })
 }
 
-/// IMediaSeeking::SetTimeFormat(this, format): media time only.
-pub fn set_time_format(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let (id, _) = hr!(player(cpu, args[0]));
-    if graph(cpu, id).is_some_and(|g| g.state != STATE_STOPPED) {
-        return Some(VFW_E_WRONG_STATE);
-    }
+/// IMediaSeeking::GetTimeFormat(this, out).
+pub fn get_time_format(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let (id, _, _) = hr!(source(cpu, args[0]));
+    let fmt = if is_frame_format(cpu, id) {
+        TIME_FORMAT_FRAME
+    } else {
+        TIME_FORMAT_MEDIA_TIME
+    };
+    Some(if fmt.write(cpu, args[1]) {
+        S_OK
+    } else {
+        E_POINTER
+    })
+}
+
+/// IMediaSeeking::IsUsingTimeFormat(this, format).
+pub fn is_using_time_format(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let (id, _, _) = hr!(source(cpu, args[0]));
+    let cur = if is_frame_format(cpu, id) {
+        TIME_FORMAT_FRAME
+    } else {
+        TIME_FORMAT_MEDIA_TIME
+    };
     match Guid::read(cpu, args[1]) {
-        Some(g) if g == TIME_FORMAT_MEDIA_TIME => Some(S_OK),
-        Some(_) => Some(E_INVALIDARG),
+        Some(g) if g == cur => Some(S_OK),
+        Some(_) => Some(S_FALSE),
         None => Some(E_POINTER),
     }
 }
 
-fn put_units(cpu: &mut Cpu, at: u32, ms: u32) -> Result<(), u32> {
-    put64(cpu, at, (ms as i64 * UNITS_MS) as u64)
+/// IMediaSeeking::SetTimeFormat(this, format): media time, or frames
+/// when the media has video. TIME_FORMAT_NONE succeeds as a no-op and
+/// other unsupported formats return E_FAIL (fixtures/probe-dshow-seeking).
+pub fn set_time_format(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let (id, src, m) = hr!(source(cpu, args[0]));
+    if matches!(src, Source::Device(_)) && graph(cpu, id).is_some_and(|g| g.state != STATE_STOPPED)
+    {
+        return Some(VFW_E_WRONG_STATE);
+    }
+    match Guid::read(cpu, args[1]) {
+        Some(g) if g == TIME_FORMAT_MEDIA_TIME => {
+            if let Some(gr) = graph(cpu, id) {
+                *gr.frame_format = false;
+            }
+            Some(S_OK)
+        }
+        Some(g) if g == TIME_FORMAT_FRAME && m.frames > 0 => {
+            if let Some(gr) = graph(cpu, id) {
+                *gr.frame_format = true;
+            }
+            Some(S_OK)
+        }
+        Some(g) if g == TIME_FORMAT_NONE => Some(S_OK),
+        Some(_) => Some(E_FAIL),
+        None => Some(E_POINTER),
+    }
 }
 
 /// IMediaSeeking::GetDuration(this, out).
 pub fn get_duration(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let (_, i) = hr!(player(cpu, args[0]));
-    let ms = hr!(media(cpu, i)).length_ms();
-    Some(put_units(cpu, args[1], ms).map_or_else(|e| e, |_| S_OK))
+    let (id, _, m) = hr!(source(cpu, args[0]));
+    let dur = if is_frame_format(cpu, id) {
+        m.frames as u64
+    } else {
+        m.length_ms() as u64 * UNITS_MS as u64
+    };
+    Some(put64(cpu, args[1], dur).map_or_else(|e| e, |_| S_OK))
 }
 
 /// IMediaSeeking::GetStopPosition(this, out).
 pub fn get_stop_position(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let (_, i) = hr!(player(cpu, args[0]));
-    let (_, to) = positions(cpu, i);
-    Some(put_units(cpu, args[1], to).map_or_else(|e| e, |_| S_OK))
+    let (id, src, m) = hr!(source(cpu, args[0]));
+    let (_, to) = source_positions(cpu, id, &src, &m);
+    Some(put64(cpu, args[1], to).map_or_else(|e| e, |_| S_OK))
 }
 
 /// IMediaSeeking::GetCurrentPosition(this, out).
 pub fn get_current_position(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let (_, i) = hr!(player(cpu, args[0]));
-    let (pos, _) = positions(cpu, i);
-    Some(put_units(cpu, args[1], pos).map_or_else(|e| e, |_| S_OK))
+    let (id, src, m) = hr!(source(cpu, args[0]));
+    let (pos, _) = source_positions(cpu, id, &src, &m);
+    Some(put64(cpu, args[1], pos).map_or_else(|e| e, |_| S_OK))
 }
 
 /// IMediaSeeking::GetPositions(this, current, stop): either may be NULL.
 pub fn get_positions(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let (_, i) = hr!(player(cpu, args[0]));
-    let (pos, to) = positions(cpu, i);
-    for (at, ms) in [(args[1], pos), (args[2], to)] {
+    let (id, src, m) = hr!(source(cpu, args[0]));
+    let (pos, to) = source_positions(cpu, id, &src, &m);
+    for (at, v) in [(args[1], pos), (args[2], to)] {
         if at != 0 {
-            hr!(put_units(cpu, at, ms));
+            hr!(put64(cpu, at, v));
         }
     }
     Some(S_OK)
@@ -1057,11 +1326,15 @@ pub fn get_positions(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 
 /// IMediaSeeking::GetAvailable(this, earliest, latest): all of it.
 pub fn get_available(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let (_, i) = hr!(player(cpu, args[0]));
-    let length = hr!(media(cpu, i)).length_ms();
-    for (at, ms) in [(args[1], 0), (args[2], length)] {
+    let (id, _, m) = hr!(source(cpu, args[0]));
+    let latest = if is_frame_format(cpu, id) {
+        m.frames as u64
+    } else {
+        m.length_ms() as u64 * UNITS_MS as u64
+    };
+    for (at, v) in [(args[1], 0u64), (args[2], latest)] {
         if at != 0 {
-            hr!(put_units(cpu, at, ms));
+            hr!(put64(cpu, at, v));
         }
     }
     Some(S_OK)
@@ -1069,67 +1342,133 @@ pub fn get_available(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 
 /// IMediaSeeking::GetPreroll(this, out): none.
 pub fn get_preroll(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    hr!(player(cpu, args[0]));
+    hr!(source(cpu, args[0]));
     Some(put64(cpu, args[1], 0).map_or_else(|e| e, |_| S_OK))
 }
 
 /// IMediaSeeking::ConvertTimeFormat(this, target, target format, source
-/// (64 bits), source format): media time to media time. A NULL format
-/// is the one the graph uses.
+/// (64 bits), source format): converts between TIME_FORMAT_MEDIA_TIME and
+/// TIME_FORMAT_FRAME. A NULL format is the one the graph uses.
 pub fn convert_time_format(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let [this, target, to_format, lo, hi, from_format] = args[..] else {
         return Some(E_INVALIDARG);
     };
-    hr!(player(cpu, this));
-    for f in [to_format, from_format] {
-        if f != 0 && Guid::read(cpu, f) != Some(TIME_FORMAT_MEDIA_TIME) {
-            return Some(E_INVALIDARG);
+    let (id, _, m) = hr!(source(cpu, this));
+    let cur = if is_frame_format(cpu, id) {
+        TIME_FORMAT_FRAME
+    } else {
+        TIME_FORMAT_MEDIA_TIME
+    };
+    let resolve = |cpu: &mut Cpu, ptr: u32| -> Result<Guid, u32> {
+        if ptr == 0 {
+            Ok(cur)
+        } else {
+            let g = Guid::read(cpu, ptr).ok_or(E_POINTER)?;
+            if format_supported(&m, g) {
+                Ok(g)
+            } else {
+                Err(E_INVALIDARG)
+            }
         }
-    }
-    let value = (hi as u64) << 32 | lo as u64;
-    Some(put64(cpu, target, value).map_or_else(|e| e, |_| S_OK))
+    };
+    let to = hr!(resolve(cpu, to_format));
+    let from = hr!(resolve(cpu, from_format));
+    let value = ((hi as u64) << 32 | lo as u64) as i64;
+    let out = if to == from {
+        value as u64
+    } else {
+        let neg = value < 0;
+        let mag = value.unsigned_abs();
+        let converted = if from == TIME_FORMAT_MEDIA_TIME && to == TIME_FORMAT_FRAME {
+            t100ns_to_frame(&m, mag)
+        } else {
+            frame_to_100ns(&m, mag)
+        };
+        if neg {
+            (-(converted as i64)) as u64
+        } else {
+            converted
+        }
+    };
+    Some(put64(cpu, target, out).map_or_else(|e| e, |_| S_OK))
 }
 
 /// IMediaSeeking::SetPositions(this, current, its flags, stop, its
 /// flags): each absolute, relative to where it is, or (the stop)
 /// relative to the new current position; with AM_SEEKING_ReturnTime
-/// the position set is written back.
+/// the resulting position is written back in TIME_FORMAT_MEDIA_TIME
+/// (100-nanosecond units), regardless of the active time format
+/// (fixtures/probe-dshow-seeking).
 pub fn set_positions(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let [this, current, current_flags, stop_at, stop_flags] = args[..] else {
         return Some(E_INVALIDARG);
     };
     with_calls(cpu, |cpu| {
-        let (id, i) = player(cpu, this)?;
-        let (pos, to) = positions(cpu, i);
-        let ms =
-            |cpu: &mut Cpu, at: u32| -> Result<i64, u32> { Ok(get64(cpu, at)? as i64 / UNITS_MS) };
-        let clamp = |v: i64| v.clamp(0, u32::MAX as i64) as u32;
+        let (id, src, m) = source(cpu, this)?;
+        let frames = is_frame_format(cpu, id);
+        let (cur_units, stop_units) = source_positions(cpu, id, &src, &m);
+        let to_ms = |v: i64| -> u32 {
+            if frames {
+                m.frames_to_ms(v.clamp(0, m.frames as i64) as u32)
+            } else {
+                (v / UNITS_MS).clamp(0, m.length_ms() as i64) as u32
+            }
+        };
+        let to_100ns = |v: i64| -> u64 {
+            let max_t = m.length_ms() as u64 * UNITS_MS as u64;
+            if frames {
+                frame_to_100ns(&m, v.clamp(0, m.frames as i64) as u64).min(max_t)
+            } else {
+                (v.max(0) as u64).min(max_t)
+            }
+        };
         let mut new_pos = None;
         match current_flags & AM_SEEKING_POSITIONING_MASK {
-            AM_SEEKING_ABSOLUTE => new_pos = Some(clamp(ms(cpu, current)?)),
-            AM_SEEKING_RELATIVE => new_pos = Some(clamp(pos as i64 + ms(cpu, current)?)),
+            AM_SEEKING_ABSOLUTE => {
+                let v = get64(cpu, current)? as i64;
+                if v < 0 {
+                    return Err(E_INVALIDARG);
+                }
+                new_pos = Some(v);
+            }
+            AM_SEEKING_RELATIVE => {
+                new_pos = Some((cur_units as i64).saturating_add(get64(cpu, current)? as i64))
+            }
             0 => {}
             _ => return Err(E_INVALIDARG),
         }
-        let base = new_pos.unwrap_or(pos) as i64;
+        let clamped_pos = new_pos.map(|p| p.max(0));
+        let base = clamped_pos.unwrap_or(cur_units as i64);
         let new_stop = match stop_flags & AM_SEEKING_POSITIONING_MASK {
-            AM_SEEKING_ABSOLUTE => Some(clamp(ms(cpu, stop_at)?)),
-            AM_SEEKING_RELATIVE => Some(clamp(to as i64 + ms(cpu, stop_at)?)),
-            AM_SEEKING_INCREMENTAL => Some(clamp(base + ms(cpu, stop_at)?)),
+            AM_SEEKING_ABSOLUTE => {
+                let v = get64(cpu, stop_at)? as i64;
+                if v < 0 {
+                    return Err(E_INVALIDARG);
+                }
+                Some(v)
+            }
+            AM_SEEKING_RELATIVE => {
+                Some((stop_units as i64).saturating_add(get64(cpu, stop_at)? as i64))
+            }
+            AM_SEEKING_INCREMENTAL => Some(base.saturating_add(get64(cpu, stop_at)? as i64)),
             _ => None,
         };
-        if let Some(s) = new_stop {
-            set_stop(cpu, i, s)?;
+        // Custom stop positions are currently only tracked on MCI device graphs (#4385).
+        if let (Some(s), Source::Device(i)) = (new_stop, &src) {
+            set_stop(cpu, *i, to_ms(s))?;
         }
-        if let Some(p) = new_pos {
-            seek_to(cpu, id, i, p)?;
+        if let Some(p) = clamped_pos {
+            match src {
+                Source::Device(i) => seek_to(cpu, id, i, to_ms(p))?,
+                Source::Stream(s) => super::stream::seek_to(cpu, s, to_100ns(p))?,
+            }
         }
-        let (pos, to) = positions(cpu, i);
+        let (pos_100ns, to_100ns_out) = source_positions_100ns(cpu, &src, &m);
         if current_flags & AM_SEEKING_RETURN_TIME != 0 && new_pos.is_some() {
-            put_units(cpu, current, pos)?;
+            put64(cpu, current, pos_100ns)?;
         }
         if stop_flags & AM_SEEKING_RETURN_TIME != 0 && new_stop.is_some() {
-            put_units(cpu, stop_at, to)?;
+            put64(cpu, stop_at, to_100ns_out)?;
         }
         Ok(S_OK)
     })
@@ -1820,51 +2159,84 @@ const E_OUTOFMEMORY_IMAGE: u32 = super::E_OUTOFMEMORY;
 
 // IBasicAudio.
 
-/// The graph `this` and its device, if its file has sound: IBasicAudio
-/// is the audio renderer's, which a file without sound doesn't have.
-fn audio(cpu: &mut Cpu, this: u32) -> Result<usize, u32> {
-    let (_, i) = player(cpu, this)?;
-    if media(cpu, i)?.audio.is_none() {
-        return Err(E_NOINTERFACE);
+/// The audio renderer IBasicAudio of a graph sets.
+enum Sound {
+    /// The default renderer of the multimedia stream (stream.rs) whose
+    /// graph it is.
+    Stream(u32),
+    /// The graph's device, which plays the sound of the file it renders.
+    Device(usize),
+}
+
+/// The audio renderer of the graph `this`: E_NOTIMPL without one, as in
+/// a graph that rendered no file or a file without sound, which is what
+/// DirectShow's reference gives for each of IBasicAudio's methods there
+/// ("The filter graph does not contain an audio renderer filter").
+fn sound(cpu: &mut Cpu, this: u32) -> Result<Sound, u32> {
+    let id = graph_of(cpu, this)?;
+    if let Some(m) = super::stream::renderer_of_graph(cpu, id) {
+        return Ok(Sound::Stream(m));
     }
-    Ok(i)
+    let i = mci::graph_device(cpu, id).ok_or(E_NOTIMPL)?;
+    if media(cpu, i)?.audio.is_none() {
+        return Err(E_NOTIMPL);
+    }
+    Ok(Sound::Device(i))
+}
+
+/// The renderer's volume and balance.
+fn gain(cpu: &mut Cpu, sound: &Sound) -> (i32, i32) {
+    match *sound {
+        Sound::Stream(m) => super::stream::gain(cpu, m),
+        Sound::Device(i) => {
+            let v = &mci::device(cpu, i).video;
+            (v.volume, v.balance)
+        }
+    }
+}
+
+fn set_gain(cpu: &mut Cpu, sound: &Sound, volume: i32, balance: i32) {
+    match *sound {
+        Sound::Stream(m) => super::stream::set_gain(cpu, m, volume, balance),
+        Sound::Device(i) => video::set_gain(cpu, i, volume, balance),
+    }
 }
 
 /// IBasicAudio::put_Volume(this, volume): -10000 (silence) to 0 (full),
 /// in hundredths of a decibel.
 pub fn put_volume(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let i = hr!(audio(cpu, args[0]));
+    let s = hr!(sound(cpu, args[0]));
     let volume = args[1] as i32;
     if !(-10000..=0).contains(&volume) {
         return Some(E_INVALIDARG);
     }
-    let balance = mci::device(cpu, i).video.balance;
-    video::set_gain(cpu, i, volume, balance);
+    let (_, balance) = gain(cpu, &s);
+    set_gain(cpu, &s, volume, balance);
     Some(S_OK)
 }
 
 pub fn get_volume(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let i = hr!(audio(cpu, args[0]));
-    let volume = mci::device(cpu, i).video.volume;
+    let s = hr!(sound(cpu, args[0]));
+    let (volume, _) = gain(cpu, &s);
     Some(put32(cpu, args[1], volume as u32).map_or_else(|e| e, |_| S_OK))
 }
 
 /// IBasicAudio::put_Balance(this, balance): -10000 (left only) to 10000
 /// (right only).
 pub fn put_balance(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let i = hr!(audio(cpu, args[0]));
+    let s = hr!(sound(cpu, args[0]));
     let balance = args[1] as i32;
     if !(-10000..=10000).contains(&balance) {
         return Some(E_INVALIDARG);
     }
-    let volume = mci::device(cpu, i).video.volume;
-    video::set_gain(cpu, i, volume, balance);
+    let (volume, _) = gain(cpu, &s);
+    set_gain(cpu, &s, volume, balance);
     Some(S_OK)
 }
 
 pub fn get_balance(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let i = hr!(audio(cpu, args[0]));
-    let balance = mci::device(cpu, i).video.balance;
+    let s = hr!(sound(cpu, args[0]));
+    let (_, balance) = gain(cpu, &s);
     Some(put32(cpu, args[1], balance as u32).map_or_else(|e| e, |_| S_OK))
 }
 
@@ -1983,7 +2355,8 @@ crate::state_fields!(Graph {
     cancelled,
     completes,
     waits,
-    shown
+    shown,
+    frame_format
 });
 
 crate::state_fields!(FullScreen {
@@ -2015,6 +2388,22 @@ mod tests {
         assert_eq!(seconds_ms(-3.0), 0);
         let b = 2.25f64.to_bits();
         assert_eq!(arg_f64(b as u32, (b >> 32) as u32), 2.25);
+    }
+
+    #[test]
+    fn frame_and_100ns_conversions_match_win98se() {
+        let mut m30 = Media::default();
+        m30.rate = (30, 1);
+        m30.frames = 12;
+        assert_eq!(frame_to_100ns(&m30, 1), 333_334);
+        assert_eq!(t100ns_to_frame(&m30, 333_333), 0);
+        assert_eq!(t100ns_to_frame(&m30, 333_334), 1);
+
+        let mut m25 = Media::default();
+        m25.rate = (25, 1);
+        m25.frames = 12;
+        assert_eq!(frame_to_100ns(&m25, 6), 2_400_000);
+        assert_eq!(t100ns_to_frame(&m25, 2_400_000), 6);
     }
 
     #[test]

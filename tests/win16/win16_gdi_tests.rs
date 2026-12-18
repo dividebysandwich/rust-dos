@@ -630,63 +630,60 @@ fn printing_program() -> Vec<u8> {
     program(&code, CODE)
 }
 
+/// The Win16 runner drops the machine and joins the printer thread
+/// before returning. Check each whole sheet, in any file order.
+fn printed_squares(test: &str, program: Vec<u8>) -> Vec<Option<usize>> {
+    let mut dir = std::path::PathBuf::new();
+    let (exit, log) = run_with(test, program, |cpu, folder| {
+        dir = configure_printer(cpu, folder, true);
+    });
+    assert_eq!(exit, 1, "{log}");
+    let mut squares = Vec::new();
+    for entry in std::fs::read_dir(dir).unwrap() {
+        let path = entry.unwrap().path();
+        if path.extension().is_none_or(|e| e != "png") {
+            continue;
+        }
+        let file = std::fs::File::open(&path).unwrap();
+        let decoder = png::Decoder::new(std::io::BufReader::new(file));
+        let mut reader = decoder.read_info().unwrap();
+        let mut pixels = vec![0; reader.output_buffer_size().unwrap()];
+        let info = reader.next_frame(&mut pixels).unwrap();
+        reader.finish().unwrap();
+        assert_eq!((info.width, info.height), (1700, 2200), "{path:?}");
+        assert_eq!(info.color_type, png::ColorType::Grayscale, "{path:?}");
+        assert_eq!(info.bit_depth, png::BitDepth::Eight, "{path:?}");
+
+        // At 200 dpi the quarter-inch margin adds 50 pixels to each
+        // origin. PatBlt draws a 100 by 100 square or leaves a blank
+        // sheet when the program makes no drawing calls.
+        let left = pixels.iter().position(|&p| p == 0).map(|i| i % 1700);
+        let mut marked = [255; 1700];
+        if let Some(x) = left {
+            assert!(matches!(x, 50 | 250), "{path:?} first black pixel at x={x}");
+            marked[x..x + 100].fill(0);
+        }
+        let white = [255; 1700];
+        for (y, row) in pixels.as_chunks::<1700>().0.iter().enumerate() {
+            let expected = if (50..150).contains(&y) {
+                &marked
+            } else {
+                &white
+            };
+            assert!(row == expected, "{path:?} unexpected pixels in row {y}");
+        }
+        squares.push(left);
+    }
+    squares.sort_unstable();
+    squares
+}
+
 #[test]
 fn a_win16_program_prints_on_the_printer() {
-    let prints = std::cell::RefCell::new(std::path::PathBuf::new());
-    let (exit, log) = run_with("print16", printing_program(), |cpu, folder| {
-        let dir = folder.join("prints");
-        let _ = std::fs::remove_dir_all(&dir);
-        let settings = rust_dos::printer::PrinterSettings {
-            output: rust_dos::printer::PrinterOutput::Png,
-            dpi: 200,
-            paper: rust_dos::printer::Paper::Letter,
-            docpath: dir.clone(),
-            ..Default::default()
-        };
-        cpu.bus.configure_printer(&settings, folder);
-        *prints.borrow_mut() = dir;
-    });
-    assert_eq!(exit, 1, "{}", log);
-    // The pages come out as pictures, once the printer has written them:
-    // gray ones, black and white only.
-    let dir = prints.into_inner();
-    let start = std::time::Instant::now();
-    let pages = loop {
-        let files: Vec<_> = std::fs::read_dir(&dir)
-            .map(|d| d.filter_map(|e| e.ok().map(|e| e.path())).collect())
-            .unwrap_or_default();
-        let decoded: Vec<_> = files
-            .iter()
-            .filter(|p| p.extension().is_some_and(|e| e == "png"))
-            .filter_map(|p| {
-                let file = std::fs::File::open(p).ok()?;
-                let decoder = png::Decoder::new(std::io::BufReader::new(file));
-                let mut reader = decoder.read_info().ok()?;
-                let mut buf = vec![0; reader.output_buffer_size()?];
-                let info = reader.next_frame(&mut buf).ok()?;
-                Some((info.width, info.height, info.color_type, buf))
-            })
-            .collect();
-        if decoded.len() >= 4 {
-            assert_eq!(decoded.len(), 4, "pages in {}", dir.display());
-            break decoded;
-        }
-        assert!(start.elapsed().as_secs() < 30, "{} pages in {}", decoded.len(), dir.display());
-        std::thread::sleep(std::time::Duration::from_millis(50));
-    };
-    let at = |x: usize, y: usize| y * 1700 + x;
-    for page in &pages {
-        assert_eq!((page.0, page.1, page.2), (1700, 2200, png::ColorType::Grayscale));
-        // The printable area starts a quarter of an inch in.
-        assert_eq!(page.3[at(10, 10)], 255);
-    }
-    let kinds: Vec<(bool, bool)> = pages
-        .iter()
-        .map(|p| (p.3[at(60, 60)] == 0, p.3[at(260, 60)] == 0))
-        .collect();
-    for (kind, n) in [((true, false), 1), ((false, true), 1), ((false, false), 2)] {
-        assert_eq!(kinds.iter().filter(|&&k| k == kind).count(), n, "{:?}", kinds);
-    }
+    assert_eq!(
+        printed_squares("print16", printing_program()),
+        [None, None, Some(50), Some(250)]
+    );
 }
 
 /// COMMDLG's ordinals, KERNEL's GlobalLock, and PrintDlg's flags.
@@ -809,32 +806,10 @@ fn configure_printer(
 /// and its DC, which prints.
 #[test]
 fn print_dlg_gives_a_win16_program_the_printer() {
-    let prints = std::cell::RefCell::new(std::path::PathBuf::new());
-    let (exit, log) = run_with("print_dlg16", print_dlg_program(), |cpu, folder| {
-        *prints.borrow_mut() = configure_printer(cpu, folder, true);
-    });
-    assert_eq!(exit, 1, "{}", log);
-    let dir = prints.into_inner();
-    let start = std::time::Instant::now();
-    loop {
-        let pngs = std::fs::read_dir(&dir)
-            .map(|d| {
-                d.filter_map(|e| e.ok())
-                    .filter(|e| e.path().extension().is_some_and(|x| x == "png"))
-                    .count()
-            })
-            .unwrap_or(0);
-        if pngs == 1 {
-            break;
-        }
-        assert!(
-            start.elapsed().as_secs() < 30,
-            "{} pages in {}",
-            pngs,
-            dir.display()
-        );
-        std::thread::sleep(std::time::Duration::from_millis(50));
-    }
+    assert_eq!(
+        printed_squares("print_dlg16", print_dlg_program()),
+        [Some(50)]
+    );
 }
 
 /// With no printer, COMMDLG's PrintDlg fails, and CommDlgExtendedError
@@ -851,4 +826,92 @@ fn print_dlg_tells_a_win16_program_there_is_no_printer() {
         configure_printer(cpu, folder, false);
     });
     assert_eq!(exit, 1, "{}", log);
+}
+
+/// A packed DIB lies on the stack, two RGBQUADs and 32 bottom-up rows
+/// of 32 bytes. DIRDIB's DC writes palette index 1 into the last row
+/// for red at (0,0), and leaves that memory with the caller on DeleteDC.
+/// See fixtures/probe-win16-dib-driver.
+#[test]
+fn dirdib_draws_in_the_callers_packed_dib_only_with_the_driver_present() {
+    let mut code = Code::new();
+    code.emit(&[
+        0x81, 0xEC, 0x30, 0x04, // sub sp,1072
+        0x8B, 0xF4, // mov si,sp
+        0x16, 0x07, // push ss; pop es
+        0x8B, 0xFE, // mov di,si
+        0x33, 0xC0, // xor ax,ax
+        0xB9, 0x18, 0x02, // mov cx,536
+        0xFC, 0xF3, 0xAB, // cld; rep stosw
+    ]);
+    for (offset, value) in [(0, 40), (4, 32), (8, 32), (12, 1), (14, 8), (32, 2), (46, 255)] {
+        code.emit(&[0xC7, 0x44, offset, value, 0]); // mov word [si+offset],value
+    }
+    let at = code.here() + 2;
+    code.push_far(0)
+        .push(0)
+        .push(0)
+        .push(0)
+        .push(0)
+        .emit(&[0x16, 0x56]) // push ss; push si
+        .call("GDI", CREATE_DC)
+        .emit(&[0x8B, 0xF8]); // mov di,ax
+    expect_positive(&mut code, 2);
+    let during = code.here() + 2;
+    code.push_far(0).call("KERNEL", 47); // GetModuleHandle
+    expect_positive(&mut code, 15);
+    code.emit(&[0x57]).call("GDI", 462); // IsGDIObject
+    expect_ax(&mut code, 7, 10);
+    code.emit(&[0x57]).push(7).push(9).call("GDI", 51); // CreateCompatibleBitmap
+    expect_positive(&mut code, 11);
+    code.emit(&[0x50, 0x57, 0x50]).call("GDI", 45); // SelectObject
+    expect_ax(&mut code, 0, 12);
+    code.call("GDI", 69); // DeleteObject
+    expect_ax(&mut code, 1, 13);
+    for (cap, value, fail) in [
+        (8, 32, 3),
+        (10, 32, 4),
+        (12, 8, 5),
+        (24, 256, 6),
+        (38, 9913, 14),
+    ] {
+        code.emit(&[0x57]).push(cap).call("GDI", 80); // GetDeviceCaps
+        expect_ax(&mut code, value, fail);
+    }
+    code.emit(&[0x57])
+        .push(0)
+        .push(0)
+        .push(0)
+        .push(255)
+        .call("GDI", 31); // SetPixel
+    expect_ax(&mut code, 255, 7);
+    code.emit(&[0x57]).call("GDI", 68); // DeleteDC
+    expect_ax(&mut code, 1, 8);
+    let after = code.here() + 2;
+    code.push_far(0).call("KERNEL", 47);
+    expect_ax(&mut code, 0, 16);
+    code.emit(&[0x8B, 0x84, 0x10, 0x04]); // mov ax,[si+1040]
+    expect_ax(&mut code, 1, 9);
+    code.emit(&[0xB0, 1]).exit_al();
+    code.patch(at, code.here());
+    code.emit(b"DIRDIB\0");
+    code.patch(during, code.here());
+    code.patch(after, code.here());
+    code.emit(b"DIB\0");
+    let exe = program(&code, CODE);
+    let (exit, log) = run("dirdib_missing", exe.clone());
+    assert_eq!(exit, 2, "{log}");
+    let mut driver = Code::new();
+    driver.emit(&[0xB8, 1, 0, 0xCB]); // LibMain returns TRUE
+    let (exit, log) = run_with("dirdib_empty", exe.clone(), |_, base| {
+        let image = win16::library("DIB", &driver, &[]);
+        std::fs::write(base.join("DIRDIB.DRV"), image).unwrap();
+    });
+    assert_eq!(exit, 2, "{log}");
+    let (exit, log) = run_with("dirdib_present", exe, |_, base| {
+        let exports = [("ENABLE", 0), ("DISABLE", 0), ("BITBLT", 0), ("PIXEL", 0)];
+        let image = win16::library("DIB", &driver, &exports);
+        std::fs::write(base.join("DIRDIB.DRV"), image).unwrap();
+    });
+    assert_eq!(exit, 1, "{log}");
 }

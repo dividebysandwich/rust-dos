@@ -6,6 +6,7 @@
 //! check that passes.
 
 use iced_x86::code_asm::*;
+use rust_dos::config::WindowsVersion;
 use rust_dos::cpu::{Cpu, HostConsole};
 use rust_dos::exec::{NoHook, StopReason, run_batch};
 use rust_dos::voodoo::Board;
@@ -118,9 +119,35 @@ fn run_logged(
     files: &[(&str, &[u8])],
     program: Vec<u8>,
 ) -> (u8, Vec<String>) {
+    let (cpu, lines) = run_machine(test, board, files, program);
+    (cpu.errorlevel, lines)
+}
+
+/// `run_logged`, with the machine as the program left it in place of its
+/// exit code.
+fn run_machine(
+    test: &str,
+    board: Option<Board>,
+    files: &[(&str, &[u8])],
+    program: Vec<u8>,
+) -> (Box<Cpu>, Vec<String>) {
+    run_machine_on(test, None, board, files, program)
+}
+
+/// `run_machine` under the version of Windows `version`, or the default.
+fn run_machine_on(
+    test: &str,
+    version: Option<WindowsVersion>,
+    board: Option<Board>,
+    files: &[(&str, &[u8])],
+    program: Vec<u8>,
+) -> (Box<Cpu>, Vec<String>) {
     let mut all = files.to_vec();
     all.push(("T.EXE", &program));
     let mut cpu = Cpu::new(scratch(test, &all));
+    if let Some(version) = version {
+        cpu.bus.win32.version = version;
+    }
     let log = Rc::new(RefCell::new(Vec::new()));
     let lines = log.clone();
     cpu.bus.log_hook = Some(Box::new(move |line: &str| {
@@ -138,7 +165,7 @@ fn run_logged(
             let printed = [&console.stdout[..], &console.stderr[..]].concat();
             assert!(printed.is_empty(), "{}", String::from_utf8_lossy(&printed));
             let lines = log.borrow().clone();
-            return (cpu.errorlevel, lines);
+            return (cpu, lines);
         }
     }
     let console = cpu.host_console.as_ref().unwrap();
@@ -211,6 +238,28 @@ const KERNEL32: &[&str] = &[
 ];
 
 const DDRAW: &[u8] = b"C:\\WINDOWS\\SYSTEM\\DDRAW.DLL\0";
+
+/// LucasArts' launchers look for this file before starting the game.
+/// It is part of the installed DirectX, not a file the game supplies.
+#[test]
+fn finds_directsound_vxd_in_the_system_directory() {
+    let path = b"C:\\WINDOWS\\SYSTEM\\DSOUND.VXD\0";
+    let mut data = vec![0; 0x200];
+    put(&mut data, 0, path);
+    let probe = program(&[("KERNEL32.DLL", KERNEL32)], &data, |a, l| {
+        a.xor(ebx, ebx)?;
+        call(a, l.import("FindFirstFileA"), &[l.at(0), l.at(0x40)])?;
+        a.cmp(eax, -1)?;
+        check(a, true, 0)?;
+        call(a, l.import("GetFileAttributesA"), &[l.at(0)])?;
+        a.cmp(eax, -1)?;
+        check(a, true, 1)?;
+        a.mov(eax, ebx)?;
+        a.ret()
+    });
+    let code = run("dsound_vxd", None, &[], probe);
+    assert_eq!(code, 3, "the lookups that failed: {:02b}", !code & 3);
+}
 
 // The data of the program that reads DDRAW.DLL.
 const NAME: u32 = 0x40;
@@ -1173,13 +1222,13 @@ fn regsvr32_registers_a_dll() {
     assert_eq!(code, 0x7F, "the runs that failed: {:07b}", !code & 0x7F);
 }
 
-/// Reads REGSVR32.EXE's version resource with VERSION.DLL; a bit of the
-/// exit code for each check that passes.
-fn reads_regsvr32_version() -> Vec<u8> {
+/// Reads a system file's version resource with VERSION.DLL; a bit of
+/// the exit code for each check that passes.
+fn reads_file_version(path: &[u8], version: (u32, u32), kind: (u32, u32)) -> Vec<u8> {
     // The path at 0, the handle at 0x40, "\" at 0x48, the value's
     // address and length at 0x50 and 0x54, and the resource at 0x100.
     let mut data = vec![0u8; 0x2000];
-    put(&mut data, 0, b"C:\\WINDOWS\\SYSTEM\\REGSVR32.EXE\0");
+    put(&mut data, 0, path);
     put(&mut data, 0x40, &u32::MAX.to_le_bytes());
     put(&mut data, 0x48, b"\\\0");
     let imports: &[(&str, &[&'static str])] = &[
@@ -1194,6 +1243,7 @@ fn reads_regsvr32_version() -> Vec<u8> {
         ),
     ];
     program(imports, &data, |a, l| {
+        let mut done = a.create_label();
         a.xor(ebx, ebx)?;
         let size = [l.at(0), l.at(0x40)];
         call(a, l.import("GetFileVersionInfoSizeA"), &size)?;
@@ -1212,15 +1262,20 @@ fn reads_regsvr32_version() -> Vec<u8> {
         let query = [l.at(0x100), l.at(0x48), l.at(0x50), l.at(0x54)];
         call(a, l.import("VerQueryValueA"), &query)?;
         a.test(eax, eax)?;
-        check(a, true, 3)?;
-        // VS_FIXEDFILEINFO: the file version at 8 and 12, the type at 36.
+        a.jz(done)?;
+        a.or(ebx, 1 << 3)?;
+        // VS_FIXEDFILEINFO: the version at 8 and 12, the type and
+        // subtype at 36 and 40.
         a.mov(esi, dword_ptr(l.at(0x50) as u64))?;
-        a.cmp(dword_ptr(esi + 8), 0x0005_0000)?;
+        a.cmp(dword_ptr(esi + 8), version.0 as i32)?;
         check(a, false, 4)?;
-        a.cmp(dword_ptr(esi + 12), 0x0632_0001)?;
+        a.cmp(dword_ptr(esi + 12), version.1 as i32)?;
         check(a, false, 5)?;
-        a.cmp(dword_ptr(esi + 36), 1)?;
+        a.cmp(dword_ptr(esi + 36), kind.0 as i32)?;
+        a.jne(done)?;
+        a.cmp(dword_ptr(esi + 40), kind.1 as i32)?;
         check(a, false, 6)?;
+        a.set_label(&mut done)?;
         a.push(ebx)?;
         a.call(l.import("ExitProcess"))
     })
@@ -1232,7 +1287,25 @@ fn reads_regsvr32_version() -> Vec<u8> {
 /// and type VFT_APP. Wine's version tests read it (info.c).
 #[test]
 fn regsvr32_has_a_version_resource() {
-    let code = run("regsvr32_version", None, &[], reads_regsvr32_version());
+    let probe = reads_file_version(
+        b"C:\\WINDOWS\\SYSTEM\\REGSVR32.EXE\0",
+        (0x0005_0000, 0x0632_0001),
+        (1, 0),
+    );
+    let code = run("regsvr32_version", None, &[], probe);
+    assert_eq!(code, 0x7F, "the checks that failed: {:07b}", !code & 0x7F);
+}
+
+/// VERSION.DLL reads the DirectX 8.0a version from the exposed LE file
+/// under the default built-in Windows 95.
+#[test]
+fn directsound_vxd_has_a_version_resource() {
+    let probe = reads_file_version(
+        b"C:\\WINDOWS\\SYSTEM\\DSOUND.VXD\0",
+        (0x0004_0008, 0x0000_0190),
+        (5, 0x357E),
+    );
+    let code = run("dsound_vxd_version", None, &[], probe);
     assert_eq!(code, 0x7F, "the checks that failed: {:07b}", !code & 0x7F);
 }
 
@@ -1756,6 +1829,143 @@ fn launch_inf_section_installs() {
 }
 
 
+/// The REGINST resource of `reginst_dll`: what msxml3.dll's has, a
+/// section that writes values with the strings RegInstall defines,
+/// %REG_EXPAND_SZ% as the flags, and the INF's own [Strings].
+const REGINST_INF: &str = r#"[Version]
+Signature="$CHICAGO$"
+
+[Reg]
+AddReg=Probe.Reg
+
+[Probe.Reg]
+HKCU,Software\RegInstTest,ModPath,,"%_MOD_PATH%"
+HKCU,Software\RegInstTest,SysModPath,%REG_EXPAND_SZ%,"%_SYS_MOD_PATH%"
+HKCU,Software\RegInstTest,ExpandLiteral,0x00020000,"%10%"
+HKCU,Software\RegInstTest,DwordLiteral,0x00010001,1
+HKCU,Software\RegInstTest,FromTable,,"%TABLEONLY%"
+HKCU,Software\RegInstTest,FromStrings,,"%INFONLY%"
+HKCU,Software\RegInstTest,TableAndStrings,,"%BOTH%"
+HKCU,Software\RegInstTest,Undefined,,"%NOSUCHSTRING%"
+
+[Strings]
+INFONLY="from the INF"
+BOTH="the INF's value"
+REG_EXPAND_SZ = 0x00020000
+"#;
+
+/// A DLL with nothing but a DllMain and the REGINST resource
+/// `REGINST_INF`, as ADVPACK's RegInstall reads it.
+fn reginst_dll() -> Vec<u8> {
+    const DLL_BASE: u32 = 0x1000_0000;
+    let mut b = Builder::dll(DLL_BASE, "REGTEST.DLL");
+    let rva = b.next_rva();
+    let mut a = CodeAssembler::new(32).unwrap();
+    a.mov(eax, 1).unwrap();
+    a.ret_1(12).unwrap();
+    let code = a.assemble((DLL_BASE + rva) as u64).unwrap();
+    let flags = pe::SCN_CODE | pe::SCN_EXECUTE | pe::SCN_READ;
+    assert_eq!(b.section(".text", &code, flags), rva);
+    b.entry(rva);
+    b.named_named_resource("REGINST", "REGINST", 0x409, REGINST_INF.as_bytes());
+    b.build()
+}
+
+/// Calls ADVPACK's RegInstall as msxml3.dll's DllRegisterServer does; a
+/// bit of the exit code for each call that returns what Windows 98 SE's
+/// does.
+fn calls_reg_install() -> Vec<u8> {
+    let mut data = vec![0u8; 0xE0];
+    put(&mut data, 0x000, b"C:\\REG\\REGTEST.DLL\0");
+    put(&mut data, 0x040, b"Reg\0");
+    put(&mut data, 0x048, b"NoSuchSection\0");
+    put(&mut data, 0x060, b"TABLEONLY\0");
+    put(&mut data, 0x070, b"from the table\0");
+    put(&mut data, 0x080, b"BOTH\0");
+    put(&mut data, 0x090, b"the table's value\0");
+    // 0x0B0: the table, a count and the address of its entries at 0x0C0.
+    let imports: &[(&str, &[&'static str])] = &[
+        ("KERNEL32.DLL", &["ExitProcess", "LoadLibraryA"]),
+        ("ADVPACK.DLL", &["RegInstall"]),
+    ];
+    program(imports, &data, |a, l| {
+        a.xor(ebx, ebx)?;
+        a.mov(dword_ptr(l.at(0xB0) as u64), 2)?;
+        a.mov(dword_ptr(l.at(0xB4) as u64), l.at(0xC0) as i32)?;
+        for (i, offset) in [0x60, 0x70, 0x80, 0x90].into_iter().enumerate() {
+            a.mov(dword_ptr(l.at(0xC0 + 4 * i as u32) as u64), l.at(offset) as i32)?;
+        }
+        call(a, l.import("LoadLibraryA"), &[l.at(0)])?;
+        a.mov(esi, eax)?;
+        // RegInstall(dll, "Reg", table): S_OK.
+        a.push(l.at(0xB0) as i32)?;
+        a.push(l.at(0x40) as i32)?;
+        a.push(esi)?;
+        a.call(l.import("RegInstall"))?;
+        a.cmp(eax, 0)?;
+        check(a, false, 0)?;
+        // A section the INF doesn't have installs nothing: S_OK.
+        a.push(0)?;
+        a.push(l.at(0x48) as i32)?;
+        a.push(esi)?;
+        a.call(l.import("RegInstall"))?;
+        a.cmp(eax, 0)?;
+        check(a, false, 1)?;
+        // The program has no REGINST: E_FAIL.
+        call(a, l.import("RegInstall"), &[BASE, l.at(0x40), 0])?;
+        a.cmp(eax, E_FAIL as i32)?;
+        check(a, false, 2)?;
+        a.push(ebx)?;
+        a.call(l.import("ExitProcess"))
+    })
+}
+
+/// ADVPACK's RegInstall installs a section of the INF in a module's
+/// REGINST resource, as msxml3.dll's DllRegisterServer has it do when
+/// Etherlords II's setup registers MSXML 3 (#3891). What Windows 98 SE
+/// does, from fixtures/probe-reginstall: with a table that doesn't name
+/// _SYS_MOD_PATH, as MSXML 3's, _SYS_MOD_PATH is the module's path and
+/// _MOD_PATH isn't defined, the table's strings come before the INF's
+/// [Strings], a string that isn't defined stays as it is, %REG_EXPAND_SZ%
+/// in the flags isn't put in (0: REG_SZ), and the flags 0x20000 write a
+/// REG_SZ value. A section the INF lacks gives S_OK, a module without
+/// REGINST E_FAIL. The temporary INF is deleted.
+#[test]
+fn reg_install_installs_a_modules_reginst() {
+    let dll = reginst_dll();
+    let files: &[(&str, &[u8])] = &[("REG/REGTEST.DLL", &dll)];
+    let test = "advpack_reg_install";
+    let (code, lines) = run_logged(test, None, files, calls_reg_install());
+    assert_eq!(code, 7, "the calls that failed: {:03b}: {lines:#?}", !code & 7);
+    let base = PathBuf::from("target/test_win32_dll_files").join(test);
+    let registry = fs::read_to_string(base.join("REGISTRY.REG")).unwrap();
+    // HKCU is .Default's key, as on Windows 98 without user profiles.
+    let key = "[HKEY_USERS\\.Default\\Software\\RegInstTest]";
+    let values = registry
+        .split(key)
+        .nth(1)
+        .unwrap_or_else(|| panic!("{key} isn't in {registry}"))
+        .replace("\r\n", "\n");
+    let values = values.split("\n\n").next().unwrap();
+    for line in [
+        r#""ModPath"="%_MOD_PATH%""#,
+        r#""SysModPath"="C:\\REG\\REGTEST.DLL""#,
+        r#""ExpandLiteral"="C:\\WINDOWS""#,
+        r#""DwordLiteral"=dword:00000001"#,
+        r#""FromTable"="from the table""#,
+        r#""FromStrings"="from the INF""#,
+        r#""TableAndStrings"="the table's value""#,
+        r#""Undefined"="%NOSUCHSTRING%""#,
+    ] {
+        assert!(values.contains(line), "{line} isn't in {values}");
+    }
+    let temp = base.join("WINDOWS/TEMP");
+    let left: Vec<_> = fs::read_dir(&temp)
+        .map(|d| d.flatten().map(|e| e.file_name()).collect())
+        .unwrap_or_default();
+    assert!(left.is_empty(), "left in TEMP: {left:?}");
+}
+
 /// A call of `calls_del_node`: DelNodeRunDLL32's command line or
 /// DelNode's path, DelNode's flags, and what it returns.
 type DelNodeCall = (bool, &'static str, u32, u32);
@@ -1884,4 +2094,262 @@ fn del_node_does_what_windows_98s_does() {
         ("REL/R.TXT", true),
     ];
     del_node_case("advpack_del_node_windows_98", files, calls, &after);
+}
+
+/// Loads DLLs by relative paths with a folder in them, with C:\OTHER the
+/// current directory and C:\ the program's: a bit of the exit code for
+/// each that does what Windows 98 SE does
+/// (fixtures/probe-loadlibrary-relative). "SUB\DEP.DLL" is found in the
+/// program's folder (bit 0), and a second load gives the same module
+/// (bit 1); ".\SUB\DEP.DLL" names the current directory's alone and
+/// fails (bit 2), as does a folder that isn't anywhere (bit 3). "SUB/DEP",
+/// with a forward slash (probe case J) and no extension, to which ".DLL"
+/// is added as for a full path (#2755), gives the module of the first
+/// load again (bit 4). The mTropolis player loads its plug-ins as
+/// "mPlugins\Basic.x32".
+fn loads_by_relative_paths() -> Vec<u8> {
+    let mut data = vec![0; 0x100];
+    put(&mut data, 0, b"C:\\OTHER\0");
+    put(&mut data, 0x20, b"SUB\\DEP.DLL\0");
+    put(&mut data, 0x40, b".\\SUB\\DEP.DLL\0");
+    put(&mut data, 0x60, b"NODIR\\DEP.DLL\0");
+    put(&mut data, 0x80, b"SUB/DEP\0");
+    let imports: &[(&str, &[&'static str])] = &[(
+        "KERNEL32.DLL",
+        &["SetCurrentDirectoryA", "LoadLibraryA", "GetLastError"],
+    )];
+    program(imports, &data, |a, l| {
+        a.xor(ebx, ebx)?;
+        call(a, l.import("SetCurrentDirectoryA"), &[l.at(0)])?;
+        call(a, l.import("LoadLibraryA"), &[l.at(0x20)])?;
+        a.mov(esi, eax)?;
+        a.test(eax, eax)?;
+        check(a, true, 0)?;
+        call(a, l.import("LoadLibraryA"), &[l.at(0x20)])?;
+        a.test(esi, esi)?;
+        let mut differ = a.create_label();
+        a.jz(differ)?;
+        a.cmp(eax, esi)?;
+        check(a, false, 1)?;
+        a.set_label(&mut differ)?;
+        call(a, l.import("LoadLibraryA"), &[l.at(0x40)])?;
+        failed_with(a, l, 0, ERROR_DLL_NOT_FOUND, 2)?;
+        call(a, l.import("LoadLibraryA"), &[l.at(0x60)])?;
+        failed_with(a, l, 0, ERROR_DLL_NOT_FOUND, 3)?;
+        call(a, l.import("LoadLibraryA"), &[l.at(0x80)])?;
+        a.test(esi, esi)?;
+        let mut done = a.create_label();
+        a.jz(done)?;
+        a.cmp(eax, esi)?;
+        check(a, false, 4)?;
+        a.set_label(&mut done)?;
+        a.mov(eax, ebx)?;
+        a.ret()
+    })
+}
+
+#[test]
+fn a_relative_path_with_a_folder_is_searched_for() {
+    let dll = dependency_dll();
+    let files: &[(&str, &[u8])] = &[("SUB/DEP.DLL", &dll), ("OTHER/X.TXT", b"x")];
+    assert_eq!(
+        run("relative_path", None, files, loads_by_relative_paths()),
+        31
+    );
+}
+
+/// Starts EXPLORER.EXE on a folder with ShellExecuteExA and
+/// SEE_MASK_NOCLOSEPROCESS, as Business Tycoon's Wise setup does at its
+/// end (#4072), waits for it and reads its exit code. On Windows 98 SE
+/// (fixtures/probe-explorer-exe) C:\WINDOWS\EXPLORER.EXE is there, the
+/// with attributes 0x20, the call succeeds with a process, and the
+/// process ends with exit code 1. A bit of the exit code for each.
+fn starts_explorer() -> Vec<u8> {
+    const SEE_MASK_NOCLOSEPROCESS: u32 = 0x40;
+    const SW_SHOWNORMAL: u32 = 1;
+    let mut data = vec![0; 0x200];
+    put(&mut data, 0x100, b"EXPLORER.EXE\0");
+    put(&mut data, 0x120, b"C:\\WINDOWS\0");
+    put(&mut data, 0x140, b"C:\\WINDOWS\\EXPLORER.EXE\0");
+    // SHELLEXECUTEINFOA at 0: cbSize, fMask, lpFile, lpParameters,
+    // nShow; hProcess comes back at 56. The exit code goes at 0x80.
+    put(&mut data, 0, &60u32.to_le_bytes());
+    put(&mut data, 4, &SEE_MASK_NOCLOSEPROCESS.to_le_bytes());
+    put(&mut data, 28, &SW_SHOWNORMAL.to_le_bytes());
+    let kernel32: &[&str] = &["WaitForSingleObject", "GetExitCodeProcess", "GetFileAttributesA"];
+    let shell32: &[&str] = &["ShellExecuteExA"];
+    program(&[("KERNEL32.DLL", kernel32), ("SHELL32.DLL", shell32)], &data, |a, l| {
+        a.xor(ebx, ebx)?;
+        a.mov(dword_ptr(l.at(16) as u64), l.at(0x100) as i32)?;
+        a.mov(dword_ptr(l.at(20) as u64), l.at(0x120) as i32)?;
+        call(a, l.import("ShellExecuteExA"), &[l.at(0)])?;
+        a.cmp(eax, 0)?;
+        check(a, true, 0)?;
+        a.mov(esi, dword_ptr(l.at(56) as u64))?;
+        a.cmp(esi, 0)?;
+        check(a, true, 1)?;
+        a.push(10_000)?;
+        a.push(esi)?;
+        a.call(l.import("WaitForSingleObject"))?;
+        a.cmp(eax, 0)?;
+        check(a, false, 2)?;
+        a.push(l.at(0x80) as i32)?;
+        a.push(esi)?;
+        a.call(l.import("GetExitCodeProcess"))?;
+        a.cmp(dword_ptr(l.at(0x80) as u64), 1)?;
+        check(a, false, 3)?;
+        call(a, l.import("GetFileAttributesA"), &[l.at(0x140)])?;
+        a.cmp(eax, 0x20)?;
+        check(a, false, 4)?;
+        a.mov(eax, ebx)?;
+        a.ret()
+    })
+}
+
+/// The Explorer a setup starts as it ends isn't the program the settings
+/// window then asks the almanac about: it is the built-in Windows's own.
+#[test]
+fn explorer_exe_is_there_and_ends_with_exit_code_1() {
+    let (cpu, _) = run_machine("explorer-exe", None, &[], starts_explorer());
+    let exit = cpu.errorlevel;
+    assert_eq!(exit, 0x1F, "the checks that failed: {:05b}", !exit & 0x1F);
+    let last = cpu.almanac.last_program.as_deref().unwrap_or("");
+    assert!(
+        !last.to_ascii_uppercase().ends_with("\\EXPLORER.EXE"),
+        "{last}"
+    );
+}
+
+/// Finds Internet Explorer as the Intel Indeo 5.11 setup on F1 World
+/// Grand Prix's CD does (#4545): the default value of its App Paths key,
+/// that file's version, and its Plugins folder; then starts the file and
+/// waits for it. On Windows 98 SE (fixtures/probe-iexplore-exe) the key
+/// names `C:\PROGRA~1\INTERN~1\iexplore.exe` (REG_SZ), whose file
+/// version is 5.00.2614.3500, `PLUGINS` is a folder beside it, and the
+/// long path of the file has attributes 0x20. The built-in program ends
+/// at once with exit code 0, the code Windows 98 SE's ends with once its
+/// window is closed. A bit of the exit code for each.
+fn finds_internet_explorer() -> Vec<u8> {
+    const HKEY_LOCAL_MACHINE: u32 = 0x8000_0002;
+    const KEY_READ: u32 = 0x2_0019;
+    let mut data = vec![0; 0x2000];
+    put(
+        &mut data,
+        0x100,
+        b"Software\\Microsoft\\Windows\\CurrentVersion\\App Paths\\iexplore.exe\0",
+    );
+    put(&mut data, 0x160, b"\0");
+    put(&mut data, 0x168, b"\\\0");
+    put(&mut data, 0x170, b"C:\\Program Files\\Internet Explorer\\PLUGINS\0");
+    put(&mut data, 0x1A0, b"C:\\Program Files\\Internet Explorer\\IEXPLORE.EXE\0");
+    // The key at 0x40, the type at 0x44, the size at 0x48, the handle at
+    // 0x4C, the value's address and length at 0x50 and 0x54, the exit
+    // code at 0x58, STARTUPINFOA at 0x600 and PROCESS_INFORMATION at
+    // 0x700, the path at 0x200 and the resource at 0x800.
+    put(&mut data, 0x48, &0x100u32.to_le_bytes());
+    put(&mut data, 0x600, &68u32.to_le_bytes());
+    let kernel32: &[&str] = &[
+        "GetFileAttributesA",
+        "CreateProcessA",
+        "WaitForSingleObject",
+        "GetExitCodeProcess",
+    ];
+    let advapi32: &[&str] = &["RegOpenKeyExA", "RegQueryValueExA"];
+    let version: &[&str] = &[
+        "GetFileVersionInfoSizeA",
+        "GetFileVersionInfoA",
+        "VerQueryValueA",
+    ];
+    let imports = [
+        ("KERNEL32.DLL", kernel32),
+        ("ADVAPI32.DLL", advapi32),
+        ("VERSION.DLL", version),
+    ];
+    program(&imports, &data, |a, l| {
+        // Without the key the checks go on at `attributes`: iced allows
+        // one label on an instruction, so that is also the key's label.
+        let mut no_version = a.create_label();
+        let mut attributes = a.create_label();
+        a.xor(ebx, ebx)?;
+        let open = [HKEY_LOCAL_MACHINE, l.at(0x100), 0, KEY_READ, l.at(0x40)];
+        call(a, l.import("RegOpenKeyExA"), &open)?;
+        a.test(eax, eax)?;
+        a.jne(attributes)?;
+        a.push(l.at(0x48) as i32)?;
+        a.push(l.at(0x200) as i32)?;
+        a.push(l.at(0x44) as i32)?;
+        a.push(0)?;
+        a.push(l.at(0x160) as i32)?;
+        a.push(dword_ptr(l.at(0x40) as u64))?;
+        a.call(l.import("RegQueryValueExA"))?;
+        a.test(eax, eax)?;
+        a.jne(attributes)?;
+        a.cmp(dword_ptr(l.at(0x44) as u64), 1)?;
+        check(a, false, 0)?;
+        call(a, l.import("GetFileVersionInfoSizeA"), &[l.at(0x200), l.at(0x4C)])?;
+        a.test(eax, eax)?;
+        a.je(no_version)?;
+        a.push(l.at(0x800) as i32)?;
+        a.push(eax)?;
+        a.push(0)?;
+        a.push(l.at(0x200) as i32)?;
+        a.call(l.import("GetFileVersionInfoA"))?;
+        a.test(eax, eax)?;
+        a.je(no_version)?;
+        let query = [l.at(0x800), l.at(0x168), l.at(0x50), l.at(0x54)];
+        call(a, l.import("VerQueryValueA"), &query)?;
+        a.test(eax, eax)?;
+        a.je(no_version)?;
+        // VS_FIXEDFILEINFO: the file version at 8 and 12, the type at 36.
+        a.mov(esi, dword_ptr(l.at(0x50) as u64))?;
+        a.cmp(dword_ptr(esi + 8), 0x0005_0000)?;
+        check(a, false, 1)?;
+        a.cmp(dword_ptr(esi + 12), 0x0A36_0DAC)?;
+        check(a, false, 2)?;
+        a.cmp(dword_ptr(esi + 36), 1)?;
+        check(a, false, 3)?;
+        a.set_label(&mut no_version)?;
+        let start = [l.at(0x200), 0, 0, 0, 0, 0, 0, 0, l.at(0x600), l.at(0x700)];
+        call(a, l.import("CreateProcessA"), &start)?;
+        a.test(eax, eax)?;
+        a.je(attributes)?;
+        a.push(10_000)?;
+        a.push(dword_ptr(l.at(0x700) as u64))?;
+        a.call(l.import("WaitForSingleObject"))?;
+        a.test(eax, eax)?;
+        a.jne(attributes)?;
+        a.push(l.at(0x58) as i32)?;
+        a.push(dword_ptr(l.at(0x700) as u64))?;
+        a.call(l.import("GetExitCodeProcess"))?;
+        a.cmp(dword_ptr(l.at(0x58) as u64), 0)?;
+        check(a, false, 4)?;
+        a.set_label(&mut attributes)?;
+        call(a, l.import("GetFileAttributesA"), &[l.at(0x170)])?;
+        a.cmp(eax, 0x10)?;
+        check(a, false, 5)?;
+        call(a, l.import("GetFileAttributesA"), &[l.at(0x1A0)])?;
+        a.cmp(eax, 0x20)?;
+        check(a, false, 6)?;
+        a.mov(eax, ebx)?;
+        a.ret()
+    })
+}
+
+/// Internet Explorer is where Windows 98 SE has it, with its version and
+/// its App Paths key, and ends when started (#4545). Under Windows 95
+/// none of it is there.
+#[test]
+fn internet_explorer_is_there_from_windows_98_on() {
+    let program = finds_internet_explorer();
+    let (cpu, _) = run_machine_on(
+        "iexplore-98se",
+        Some(WindowsVersion::Win98Se),
+        None,
+        &[],
+        program.clone(),
+    );
+    let exit = cpu.errorlevel;
+    assert_eq!(exit, 0x7F, "the checks that failed: {:07b}", !exit & 0x7F);
+    let (cpu, _) = run_machine_on("iexplore-95", None, None, &[], program);
+    assert_eq!(cpu.errorlevel, 0, "the checks that passed: {:07b}", cpu.errorlevel);
 }

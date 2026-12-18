@@ -67,6 +67,7 @@ programs, the prompt has these commands:
 | `LOADHIGH` (`LH`) | load a program into upper memory |
 | `MEM [/C\|/D\|/F\|/M name]` | the memory used and free, as in MS-DOS 6.22; `/C` lists the programs in memory, `/F` the free blocks, `/M` one program's blocks and `/D` all of them |
 | `DOSCONFIG` | open the settings window |
+| `WIN [program]`, `PROGMAN` | open the settings window's list of what Windows setups installed (*Installed in Windows* on the Games page), or run the program; at the prompt with the built-in Windows on; a real `WIN.COM` or `PROGMAN.EXE` in the current directory or on the `PATH` runs instead; see [A setup typed at the prompt](CONFIGURATION.md#a-setup-typed-at-the-prompt) |
 | `EXIT` | quit Rust-DOS, or go back from `COMMAND` |
 | `COMMAND [/C command \| /K command]` | a second prompt, until `EXIT`; `/C` runs the command and goes back, `/K` runs it and stays |
 
@@ -131,6 +132,7 @@ running in the machine.
 | Gamepad Select+Start (held for 1 s) | Open or close the settings window with a gamepad (`pad_menu_hold`); in it, the D-pad moves, the right face button chooses, the bottom one goes back, L and R change the page |
 | Gamepad Select+R (held for 1 s) | Open or close the [on-screen keyboard](CONFIGURATION.md#on-screen-keyboard) (`pad_keyboard_hold`); on it, the D-pad moves, the right face button presses a key, the bottom one closes it, the top one is Backspace, the left one Space, Start Enter, L Shift, R the other page and L2 moves it to the other edge |
 | Ctrl+Shift+F12 | Show or hide the performance overlay: the frames a second and the host's CPU use, with small graphs, at the bottom right, and what the [frame rate cap](CONFIGURATION.md#frame-rate-cap) holds while a game's frames go through it |
+| Ctrl+Shift+A | Show or hide the sound overlay: at the bottom left, the gaps (the host's sound device ran dry) and skips (sound that came too late after a slow frame was dropped) in the sound so far, how long ago the latest of each was, and the sound queued (see [the mixer](CONFIGURATION.md#mixer)) |
 | Ctrl+Shift+D | Degauss the monitor: the picture wobbles with colour fringes, with the coil's thump with [`monitor_effects`](CONFIGURATION.md#emulator) sound |
 | Ctrl+Shift+S | Show or hide the sound visualizer: an oscilloscope of each sound source, the FM synthesizer's channels, the Ultrasound's voices and the MIDI notes held; click one to mute it, or a source's S to hear it alone (until the visualizer closes) |
 | Ctrl+F1 | Save the machine to the current [save state](#save-states) slot |
@@ -174,6 +176,7 @@ and Rust-DOS's own key for the rest. A dash is an action without a key.
 | `settings_window` | Ctrl+F12 | Ctrl+F12 | Ctrl+F12 | Ctrl+F12 | Ctrl+F12 | F1, Ctrl+F12 | Ctrl+F1 | Ctrl+F12 |
 | `save_states_page` | Ctrl+F9 | Ctrl+F9 | Ctrl+F9 | Ctrl+F9 | Ctrl+F9 | Ctrl+F9 | Ctrl+F9 | Ctrl+F9 |
 | `performance_overlay` | Ctrl+Shift+F12 | Ctrl+Shift+F12 | Ctrl+Shift+F12 | Ctrl+Shift+F12 | Ctrl+Shift+F12 | Ctrl+Shift+F12 | Ctrl+Shift+F12 | Ctrl+Shift+F12 |
+| `sound_overlay` | Ctrl+Shift+A | Ctrl+Shift+A | Ctrl+Shift+A | Ctrl+Shift+A | Ctrl+Shift+A | Ctrl+Shift+A | Ctrl+Shift+A | Ctrl+Shift+A |
 | `sound_visualizer` | Ctrl+Shift+S | Ctrl+Shift+S | Ctrl+Shift+S | Ctrl+Shift+S | Ctrl+Shift+S | Ctrl+Shift+S | Ctrl+Shift+S | Ctrl+Shift+S |
 | `manuals` | Ctrl+Shift+M | Ctrl+Shift+M | Ctrl+Shift+M | Ctrl+Shift+M | Ctrl+Shift+M | Ctrl+Shift+M | Ctrl+Shift+M | Ctrl+Shift+M |
 | `save_state` | Ctrl+F1 | F1 | F2 | F1 | F1 | F2 | Ctrl+Shift+F1 | Ctrl+F1 |
@@ -259,7 +262,9 @@ got to. **Ctrl+F1** saves to the current slot, **Ctrl+F2** loads it, and
 window's **States** page (Ctrl+F9) shows when each was saved, and a picture.
 A [game profile](CONFIGURATION.md#game-profiles) has slots of its own, in
 `states/<game>` beside the configuration file; otherwise they are in
-`states/dos`.
+`states/dos`. A large state takes a moment to save or load, and the
+picture stops meanwhile: *Saving, please wait* or *Loading, please wait*
+shows over it until it is done, and then the result.
 
 * Loading a state puts its hardware settings back first, the memory size
   (`memsize`) and network card among them. (The libretro core loads only
@@ -391,9 +396,10 @@ flame graphs. Without a profile running it costs nothing.
 
 ## Log file
 
-Rust-DOS logs what it does to `rust-dos.log` in the
-[per-user configuration directory](CONFIGURATION.md#configuration-file):
-the programs it runs, DOS and BIOS functions and I/O ports it doesn't
+Rust-DOS writes `rust-dos.log` in the
+[configuration directory](CONFIGURATION.md#configuration-file) or the
+[portable data folder](CONFIGURATION.md#portable-mode). It lists the
+programs it runs, DOS and BIOS functions and I/O ports it doesn't
 emulate, failed file operations, CPU exceptions, configuration warnings
 and the calls of the built-in Windows' functions (`win32_trace`). Attach
 it to bug reports. It is replaced on every start and holds at most

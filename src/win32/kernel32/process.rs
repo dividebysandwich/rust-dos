@@ -8,7 +8,7 @@ use crate::win32::directories::{self, Directories};
 use crate::win32::memory::{Memory, PAGE, PRIVATE, SYSTEM};
 use crate::win32::object;
 use crate::win32::task::{self, Next, Task};
-use crate::win32::{create_process_from, dosvm, launcher, process};
+use crate::win32::{ConsoleLaunch, create_process_from, dosvm, launcher, process};
 
 const ERROR_FILE_NOT_FOUND: u32 = 2;
 const ERROR_NOT_ENOUGH_MEMORY: u32 = 8;
@@ -16,12 +16,22 @@ const ERROR_BAD_EXE_FORMAT: u32 = 193;
 const ERROR_NOACCESS: u32 = 998;
 
 const CREATE_SUSPENDED: u32 = 4;
+const DETACHED_PROCESS: u32 = 8;
+const CREATE_NEW_CONSOLE: u32 = 16;
 const STARTF_USESHOWWINDOW: u32 = 1;
 const STARTF_USESTDHANDLES: u32 = 0x100;
 const SW_SHOWNORMAL: u16 = 1;
 
 /// STARTUPINFOA's size and fields.
 pub(crate) const STARTUPINFO_SIZE: u32 = 68;
+
+/// Whether `startup`, what a process was started with, gives it standard
+/// handles: STARTF_USESTDHANDLES.
+pub(crate) fn gives_std_handles(startup: &[u8]) -> bool {
+    startup
+        .get(SI_FLAGS as usize..SI_FLAGS as usize + 4)
+        .is_some_and(|f| u32::from_le_bytes(f.try_into().unwrap()) & STARTF_USESTDHANDLES != 0)
+}
 const SI_RESERVED: u32 = 4;
 const SI_DESKTOP: u32 = 8;
 const SI_TITLE: u32 = 12;
@@ -30,6 +40,12 @@ const SI_SHOW_WINDOW: u32 = 48;
 const SI_CB_RESERVED2: u32 = 50;
 const SI_RESERVED2: u32 = 52;
 const SI_STD_INPUT: u32 = 56;
+
+/// The handle number the parent supplied for the given stream.
+pub(crate) fn startup_handle(startup: &[u8], stream: usize) -> u32 {
+    let at = SI_STD_INPUT as usize + stream * 4;
+    u32::from_le_bytes(startup[at..at + 4].try_into().unwrap())
+}
 
 /// The program a command line names first, as Windows finds it with no
 /// application name (`program_in_line`).
@@ -146,6 +162,10 @@ pub(super) fn create_process_a(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     else {
         unreachable!()
     };
+    if flags & (DETACHED_PROCESS | CREATE_NEW_CONSOLE) == DETACHED_PROCESS | CREATE_NEW_CONSOLE {
+        set_error(cpu, ERROR_INVALID_PARAMETER);
+        return Some(FALSE);
+    }
     let app = match app_at {
         0 => None,
         at => Some(string_at(cpu, at)?),
@@ -213,9 +233,10 @@ pub(super) fn create_process_a(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 /// process's, all its handles if `inherit`, and `startup`: a STARTUPINFOA
 /// and after it the C runtime's block that lpReserved2 points to, if
 /// there is one. The handles of the process and its main thread, and
-/// their ids; or the error. A DOS program starts once the service that
-/// called this has returned, and the caller goes on when it has ended
-/// (dosvm.rs).
+/// their ids; or the error. A Win32 program that starts a DOS program
+/// goes on, and the DOS program starts later. A Win16 task's starts once
+/// the service that called this has returned, and the task goes on when
+/// it has ended (dosvm.rs).
 pub(crate) fn spawn(
     cpu: &mut Cpu,
     app: Option<&str>,
@@ -251,26 +272,34 @@ fn spawn_in(
         return Err(ERROR_DIRECTORY);
     }
     // The program, its command line and the arguments in that.
-    let (path, line, arguments) = match (app, line) {
+    let (path, line, arguments, launch_name) = match (app, line) {
         // Given the program, Windows passes the line on as it is.
         (Some(app), line) => {
             let path = find_program(cpu, app).ok_or(ERROR_FILE_NOT_FOUND)?;
             let arguments = line.map_or("", arguments_in);
             let line = line.map_or_else(|| path.clone(), str::to_string);
-            (path, line, arguments)
+            (path, line, arguments, app)
         }
         (None, Some(line)) => {
             let found = program_in_line(cpu, line).ok_or(ERROR_FILE_NOT_FOUND)?;
             let command_line = found.command_line(line);
-            (found.path, command_line, found.args)
+            (found.path, command_line, found.args, found.name)
         }
         (None, None) => return Err(ERROR_INVALID_PARAMETER),
     };
     let environment = environment.unwrap_or_else(|| process(cpu).environment.clone());
-    let file = cpu.read_program_file(&path).ok_or(ERROR_FILE_NOT_FOUND)?;
+    // A Windows program's loader reads its image; a DOS program's
+    // headers show what it is, and the DOS machine's EXEC reads the rest.
+    let file = cpu.peek_program_file(&path).ok_or(ERROR_FILE_NOT_FOUND)?;
+    let read = if dosvm::is_program(&path, &file) {
+        crate::diskio::headers_len(&file)
+    } else {
+        crate::diskio::program_image_len(&file, true)
+    };
+    cpu.charge_program_read(&path, read as u32);
     if dosvm::is_program(&path, &file) {
-        // A DOS program runs in a DOS machine (dosvm.rs), once the
-        // caller's call has returned.
+        // A DOS program runs in a DOS machine (dosvm.rs): a Win16 task's
+        // once the caller's call has returned, a Win32 program's later.
         let spawned = dosvm::spawn(cpu, &path, arguments, &environment, directory)?;
         cpu.almanac.last_program = Some(path);
         return Ok(handles(cpu, spawned.process, spawned.thread));
@@ -283,6 +312,7 @@ fn spawn_in(
             &path,
             &line,
             arguments,
+            launch_name,
             &file,
             environment,
             inherit,
@@ -298,6 +328,7 @@ fn spawn_in(
         &path,
         &line,
         arguments,
+        launch_name,
         &file,
         environment,
         inherit,
@@ -316,6 +347,7 @@ fn spawn_windows(
     path: &str,
     line: &str,
     arguments: &str,
+    launch_name: &str,
     file: &[u8],
     environment: Vec<String>,
     inherit: bool,
@@ -363,32 +395,53 @@ fn spawn_windows(
     startup[..4].copy_from_slice(&STARTUPINFO_SIZE.to_le_bytes());
     let block = (startup.len() - STARTUPINFO_SIZE as usize) as u16;
     startup[SI_CB_RESERVED2 as usize..][..2].copy_from_slice(&block.to_le_bytes());
-    let inherited: Vec<(u32, u32)> = if inherit {
-        process(cpu).handles.iter().collect()
+    let mut inherited: Vec<(u32, u32)> = if inherit {
+        process(cpu).handles.inheritable().collect()
     } else {
         Vec::new()
     };
-    let std = if field(SI_FLAGS) & STARTF_USESTDHANDLES != 0 {
-        let mut ids = [0; 3];
-        for (i, id) in ids.iter_mut().enumerate() {
-            let handle = field(SI_STD_INPUT + 4 * i as u32);
-            *id = object::resolve(cpu, handle).unwrap_or(0);
-        }
-        // A handle that isn't one is DOS's.
-        let own = process(cpu).std;
-        for (i, id) in ids.iter_mut().enumerate() {
-            if *id == 0 {
-                *id = object::resolve(cpu, own[i]).unwrap_or(0);
-            }
-        }
-        Some(ids)
+    // The objects of the child's standard handles: with
+    // STARTF_USESTDHANDLES, those STARTUPINFO names, and none for one that
+    // isn't open. Without it the parent offers its own. A GUI child
+    // can take pipes but no console handles (`create_process_from`).
+    // Windows 98 SE gives a GUI child none for a NULL handle,
+    // INVALID_HANDLE_VALUE or an unknown handle with the flag
+    // (fixtures/probe-gui-std-handles). A console child falls back
+    // to DOS's handles.
+    // Object 0 is an object like any other, the first program's process,
+    // so it can't stand for none. The Win16 process passes none, though it
+    // has DOS's handles: a Win32 GUI program that a Windows 3.1 task
+    // starts has none on Windows 98 SE (the probe's `win16` run).
+    let separate_console = flags & (DETACHED_PROCESS | CREATE_NEW_CONSOLE) != 0
+        && rust_dos_pe::Headers::parse(file)
+            .is_ok_and(|h| h.subsystem == rust_dos_pe::SUBSYSTEM_CONSOLE);
+    if separate_console {
+        inherited.retain(|&(handle, _)| super::console::console_of(cpu, handle).is_none());
+    }
+    let standards = if field(SI_FLAGS) & STARTF_USESTDHANDLES != 0 {
+        [0, 1, 2].map(|i: u32| field(SI_STD_INPUT + 4 * i))
+    } else if crate::win16::in_win16(cpu) {
+        [0; 3]
     } else {
-        let own = process(cpu).std;
-        let ids = own.map(|h| object::resolve(cpu, h).unwrap_or(0));
-        Some(ids)
+        process(cpu).std
     };
-    let std = std.filter(|ids| ids.iter().all(|&id| object::objects(cpu).get(id).is_some()));
+    // A separate or detached child keeps redirected streams. Only an
+    // inherited console passes down its console standard handles.
+    let std = standards.map(|handle| {
+        if separate_console && super::console::console_of(cpu, handle).is_some() {
+            None
+        } else {
+            object::resolve(cpu, handle)
+        }
+    });
     let suspended = flags & CREATE_SUSPENDED != 0;
+    let console = if flags & DETACHED_PROCESS != 0 {
+        ConsoleLaunch::Detached(field(SI_TITLE))
+    } else if flags & CREATE_NEW_CONSOLE != 0 {
+        ConsoleLaunch::Allocate(field(SI_TITLE), launch_name)
+    } else {
+        ConsoleLaunch::Inherit(field(SI_TITLE), Some(launch_name))
+    };
     let created = create_process_from(
         cpu,
         &path,
@@ -399,6 +452,8 @@ fn spawn_windows(
         std,
         startup,
         suspended,
+        false,
+        console,
     )
     .map_err(|message| {
         cpu.bus.log_string(&format!("[W32] {}", message));
@@ -406,10 +461,30 @@ fn spawn_windows(
     })?;
     // The program Explorer, a game's launcher or its autorun started is
     // the one the settings window asks the almanac about, as one started
-    // from the DOS prompt is (exec.rs's `load_program`).
-    cpu.almanac.last_program = Some(path);
+    // from the DOS prompt is (exec.rs's `load_program`). The built-in
+    // Windows's own programs (dll_files.rs), such as the Explorer or the
+    // Notepad a setup starts as it ends, leave the program before them:
+    // the almanac knows nothing of them.
+    if !cpu.bus.disk.is_system_entry(&path) {
+        cpu.almanac.last_program = Some(path);
+    }
     let parent = process(cpu).id;
     set_parent(cpu, created.process.1, parent);
+    let pid = created.process.1;
+    let mut processes = cpu.bus.win32.processes.iter();
+    let child = processes.find(|p| p.id == pid);
+    let (shows, gui) = child.map_or((false, false), |p| {
+        (
+            crate::win32::shows_console(&cpu.bus.win32, p),
+            p.console.0.is_none(),
+        )
+    });
+    if shows {
+        crate::win32::console_attached(cpu);
+    } else if gui {
+        crate::win32::show_desktop_for(cpu, pid);
+    }
+    cpu.bus.win32.user.input.launched.push(created.process.1);
     Ok(handles(cpu, created.process, created.thread))
 }
 
@@ -484,6 +559,7 @@ fn spawn_win16(
     // program may then bring to the foreground, as it started the task.
     let win16 = cpu.bus.win32.win16.pid;
     set_parent(cpu, win16, parent);
+    crate::win32::show_desktop_for(cpu, win16);
     Ok(handles(cpu, spawned.process, spawned.thread))
 }
 
@@ -648,10 +724,12 @@ pub(super) fn open_process(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     Some(object::new_handle(cpu, object))
 }
 
-/// GetStartupInfoA(info): what the parent gave CreateProcessA, or for the
-/// process DOS started, nothing but the standard handles. The C
-/// runtime's block the parent passed is copied to the process heap the
-/// first time.
+/// GetStartupInfoA(info): what the parent gave CreateProcessA, or zeros
+/// for the process DOS started. The standard handles' fields are those
+/// the parent passed, whatever the process's standard handles are, as on
+/// Windows 98 SE, where a GUI program that made a console still reads 0
+/// there (fixtures/probe-gui-std-handles). The C runtime's block the
+/// parent passed is copied to the process heap the first time.
 pub(super) fn get_startup_info(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let at = args[0];
     let size = STARTUPINFO_SIZE as usize;
@@ -675,14 +753,6 @@ pub(super) fn get_startup_info(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         info[..4].copy_from_slice(&STARTUPINFO_SIZE.to_le_bytes());
     }
     info.truncate(size);
-    if u32::from_le_bytes(info[SI_FLAGS as usize..][..4].try_into().unwrap()) & STARTF_USESTDHANDLES
-        == 0
-    {
-        for (i, handle) in process.std.into_iter().enumerate() {
-            let at = SI_STD_INPUT as usize + 4 * i;
-            info[at..at + 4].copy_from_slice(&handle.to_le_bytes());
-        }
-    }
     cpu.bus.guest_write_bytes(at, &info);
     if cpu.bus.guest_faulted() {
         return None;

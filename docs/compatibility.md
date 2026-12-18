@@ -28,12 +28,17 @@ Rust-DOS finds a game in the almanac by the name, size and checksums of the
 program file started last: at its prompt, or on the built-in Windows from
 Explorer, a game's launcher or its autorun. `almanac_auto` takes the
 settings of a game only when the checksums match, and asks only for programs
-started at the prompt. The almanac carries the machine's settings only: the
-graphics card, processor, speed, memory, DPMI, the DOS and Windows versions,
-the Windows desktop's colour depth (`win32_depth`), size (`win32_desktop`)
-and system locale (`win32_locale`), the 3D cards and what draws them
-(OpenGL or software), the sound cards, the joystick and the disks'
-speeds.
+started at the prompt. Of the settings, the almanac carries the machine's
+only: the graphics card, processor, speed, memory, DPMI, the DOS and Windows
+versions, the Windows desktop's colour depth (`win32_depth`), size
+(`win32_desktop`) and system locale (`win32_locale`), the 3D cards and what
+draws them (OpenGL or software), the sound cards, the joystick and the
+disks' speeds. A version can also keep how the game starts: the game's
+program and its installer, which
+[`make-config`](../CONFIGURATION.md#making-a-games-configuration) writes
+into a profile's [`[launch]`](../CONFIGURATION.md#launch), and *Fetch
+settings from Almanac* into the profile of the game playing when it doesn't
+say how the game starts.
 
 A version a report adds is filed under its program's platform: DOS, Windows
 3.1 (an NE file) or Windows 95/98 (a PE file). An installer (`SETUP.EXE`,
@@ -55,12 +60,13 @@ What the almanac can't carry:
 
 * files to copy or remove, drivers, command-line switches and install
   steps;
-* the drives and commands of a game installed from its CD images: a
-  [game profile](../CONFIGURATION.md#game-profiles) that mounts the
-  images, runs the game's setup on the first start and starts the game
-  on every start after it. The paths under `~/game-files` are examples:
-  put your own. A game started from its profile runs with the profile's
-  settings, so these profiles carry them too;
+* the drives of a game installed from its CD images, and its commands where
+  the almanac has no launch for it: a [game
+  profile](../CONFIGURATION.md#game-profiles) that mounts the images, runs
+  the game's setup on the first start and starts the game on every start
+  after it. The paths under `~/game-files` are examples: put your own. A
+  game started from its profile runs with the profile's settings, so these
+  profiles carry them too;
 * settings outside its list, such as `win32_dlls` and `win32_trace`;
 * limits that are known;
 * games on a Windows 95 or 98 disk image. There the game is started by
@@ -73,10 +79,25 @@ What the almanac can't carry:
 Where an entry also names settings the almanac takes, they can be
 fetched from it or reported to it like any other.
 
+Most profiles start the game with a [`[launch]`](../CONFIGURATION.md#launch)
+section: `game=` is the program the setup installs, and `installer=` the
+setup, which runs while that program isn't there. `[autoexec]` keeps what
+has to come first, such as a `SET` line. Windows programs get TMP and TEMP
+naming `C:\WINDOWS\TEMP` without one ([a profile to start
+from](../CONFIGURATION.md#a-profile-to-start-from)), so the entries set them
+only to name another folder. A profile that writes its commands in
+`[autoexec]` instead does what `[launch]` can't say: it tests for one file
+and starts another (a batch file the installer writes), passes the installer
+arguments, starts the game from a folder other than its own (the CD's, as
+its shortcut does), or has steps between the install and the start, such as
+changing discs.
+
 A patch, a sound setup or another program that an entry runs after the
-install runs from the game's profile: add its line to the profile's
-`[autoexec]`, before the line that starts the game, for one start. Once
-the game has ended, the drives and settings from before it are back
+install runs from the game's profile: add its lines to the profile's
+`[autoexec]`, which runs before `[launch]`'s commands, for one start.
+Those lines don't start in the game's folder, so begin them with `C:`
+and a `CD` to the folder the program has to run in. Once the game has
+ended, the drives and settings from before it are back
 ([game profiles](../CONFIGURATION.md#game-profiles)), so at the prompt
 the game's C: is gone, and with `windows=builtin` so is the built-in
 Windows.
@@ -133,14 +154,14 @@ that names the game, its settings and what happened.
   GODAN
   ```
 
-* **Alien Legacy** (Sierra's CD, version 1.10): the CD image on D:, and
-  an empty folder as C:. The first start runs the CD's `INSTALL.BAT`.
-  Accept the folder `C:\SIERRA\ALIEN`, which the `IF` line checks, and
-  pick the optimal install (O). The installer then starts `SETSOUND`:
-  "Gravis UltraSound MIDI Synth" for the music and "Creative Labs Sound
-  Blaster 16 or AWE32" for the digital sound, each detected, then
-  Done. General MIDI and the Sound Blaster's OPL3 play too. The
-  emulator's default machine runs it, so the profile has no settings.
+* **Alien Legacy** (Sierra's CD, version 1.10): the CD image on D:, and an
+  empty folder as C:. The first start runs the CD's `INSTALL.BAT`. Accept
+  the folder `C:\SIERRA\ALIEN`, which `game=` names, and pick the optimal
+  install (O). The installer then starts `SETSOUND`: "Gravis UltraSound MIDI
+  Synth" for the music and "Creative Labs Sound Blaster 16 or AWE32" for the
+  digital sound, each detected, then Done. General MIDI and the Sound
+  Blaster's OPL3 play too. The emulator's default machine runs it, so the
+  profile has no settings.
 
   ```ini
   [game]
@@ -150,12 +171,9 @@ that names the game, its settings and what happened.
   C=~/game-files/alien-legacy/installed
   D=~/game-files/alien-legacy/disc.cue cdrom
 
-  [autoexec]
-  D:
-  IF NOT EXIST C:\SIERRA\ALIEN\AL.EXE CALL INSTALL
-  C:
-  CD \SIERRA\ALIEN
-  AL
+  [launch]
+  game=C:\SIERRA\ALIEN\AL.EXE
+  installer=D:\INSTALL
   ```
 
 * **Alien Odyssey**: the CD image goes on D:, and C: is an empty folder
@@ -297,15 +315,14 @@ that names the game, its settings and what happened.
   [playing over a LAN](../CONFIGURATION.md#playing-over-a-lan) and
   [serial and modem games](../CONFIGURATION.md#serial-and-modem-games).
 * **Druid: Daemons of the Mind**: the CD image goes on D:, and C: is an
-  empty folder before the first start. The CD's `INSTALL` installs the
-  game into `C:\DRUID`, which the `IF` line below looks for, and then
-  asks for the music and sound cards: the Sound Blaster 16 for both.
-  The game reads its data from the CD, so keep it on D:. With a build
-  older than 2026-12-01 the installer skips its music card page and the
-  game has no music
-  ([#2623](https://github.com/dividebysandwich/rust-dos/issues/2623)):
-  run `D:\DRUID\SETSOUND.EXE` from `C:\DRUID` after installing
-  ([running the setup on first
+  empty folder before the first start. The CD's `INSTALL` installs the game
+  into `C:\DRUID`, which `game=` below names, and then asks for the music
+  and sound cards: the Sound Blaster 16 for both. The game reads its data
+  from the CD, so keep it on D:. With a build older than 2026-12-01 the
+  installer skips its music card page and the game has no music
+  ([#2623](https://github.com/dividebysandwich/rust-dos/issues/2623)): run
+  `D:\DRUID\SETSOUND.EXE` from `C:\DRUID` after installing ([running the
+  setup on first
   start](../CONFIGURATION.md#running-the-setup-on-first-start)).
 
   ```ini
@@ -316,12 +333,9 @@ that names the game, its settings and what happened.
   C=~/game-files/druid/installed
   D=~/game-files/druid/druid.cue cdrom
 
-  [autoexec]
-  D:
-  IF NOT EXIST C:\DRUID\DRUID.EXE CALL INSTALL
-  C:
-  CD \DRUID
-  DRUID
+  [launch]
+  game=C:\DRUID\DRUID.EXE
+  installer=D:\INSTALL
   ```
 
 * **The Jungle Book** (Virgin, 1994) on the AdLib Gold: its setup's
@@ -360,20 +374,16 @@ that names the game, its settings and what happened.
   C=~/game-files/kaiser-deluxe/installed
   D=~/game-files/kaiser-deluxe/disc.iso cdrom
 
-  [autoexec]
-  D:
-  IF NOT EXIST C:\KAISER\KAISER.EXE INSTALL
-  C:
-  CD \KAISER
-  KAISER
+  [launch]
+  game=C:\KAISER\KAISER.EXE
+  installer=D:\INSTALL
   ```
 
 * **Knights of Xentar** (CD): the CD image goes on D:, and C: is an empty
-  folder before the first start. The CD's `INSTALL` installs the game
-  into its default folder, `C:\GAMES\XENTAR`, which the `IF` line below
-  looks for; pick the Sound Blaster Pro at 220h, DMA 1, IRQ 7, and Wide
-  Screen. The menus take the mouse, and a right click closes a menu
-  ([running the setup on first
+  folder before the first start. The CD's `INSTALL` installs the game into
+  its default folder, `C:\GAMES\XENTAR`, which `game=` below names; pick the
+  Sound Blaster Pro at 220h, DMA 1, IRQ 7, and Wide Screen. The menus take
+  the mouse, and a right click closes a menu ([running the setup on first
   start](../CONFIGURATION.md#running-the-setup-on-first-start)).
 
   ```ini
@@ -384,12 +394,9 @@ that names the game, its settings and what happened.
   C=~/game-files/knights-of-xentar/installed
   D=~/game-files/knights-of-xentar/xentar.iso cdrom
 
-  [autoexec]
-  D:
-  IF NOT EXIST C:\GAMES\XENTAR\KX.EXE INSTALL
-  C:
-  CD \GAMES\XENTAR
-  KX
+  [launch]
+  game=C:\GAMES\XENTAR\KX.EXE
+  installer=D:\INSTALL
   ```
 
 * **Lands of Lore: Guardians of Destiny** (3dfx, `LOLG.EXE`):
@@ -535,8 +542,8 @@ that names the game, its settings and what happened.
   ([Rendition Vérité](../CONFIGURATION.md#rendition-vérité)).
 * **Wolf** (the CD): the CD image on D: and an empty folder as C:. The
   first start runs the CD's `INSTALL.BAT`, which starts the installer
-  in the CD's `WOLF` folder; install to `C:\WOLF`, the folder the line
-  below checks. Later starts run `WOLF.EXE` there, with the CD in D:
+  in the CD's `WOLF` folder; install to `C:\WOLF`, the folder `game=`
+  below names. Later starts run `WOLF.EXE` there, with the CD in D:
   ([running the setup on first
   start](../CONFIGURATION.md#running-the-setup-on-first-start)):
 
@@ -548,12 +555,9 @@ that names the game, its settings and what happened.
   C=~/game-files/wolf/installed
   D="~/game-files/wolf/Wolf (USA).cue" cdrom
 
-  [autoexec]
-  D:
-  IF NOT EXIST C:\WOLF\WOLF.EXE CALL INSTALL.BAT
-  C:
-  CD \WOLF
-  WOLF
+  [launch]
+  game=C:\WOLF\WOLF.EXE
+  installer=D:\INSTALL.BAT
   ```
 
 * **Z** (the Bitmap Brothers' CD): the CD image on D: and an empty
@@ -593,6 +597,13 @@ opcode, `win32_version=98se` when a message names the version, more
 `memsize` when it runs out. `win32_depth` and `win32_desktop` are in
 [`[emulator]`](../CONFIGURATION.md#emulator).
 
+These games draw a 640x480 screen, which the 800x600 desktop shows inside a
+black border; `win32_desktop=640x480` makes them fill the screen: Autobahn
+Raser II, Civilization II: Test of Time, CyberStorm 2: Corporate Wars, Great
+Adventures by Fisher-Price: Pirate Ship, The Magic School Bus Explores the
+Human Body, the Ocean and the Solar System, Schoolhouse Rock! America Rock,
+and Smart Steps 1st to 4th Grade.
+
 * **Adrenix** (the European CD, version 1.04): the CD image on D:, and
   an empty folder as C:. The first start runs the CD's InstallShield
   setup: the Full install into `C:\Program Files\Adrenix`, without
@@ -619,23 +630,17 @@ opcode, `win32_version=98se` when a message names the version, more
   C=~/game-files/adrenix/installed
   D=~/game-files/adrenix/disc.cue cdrom
 
-  [autoexec]
-  SET TEMP=C:\WINDOWS\TEMP
-  SET TMP=C:\WINDOWS\TEMP
-  D:
-  IF NOT EXIST C:\PROGRA~1\ADRENIX\ADRENIXD.EXE SETUP.EXE
-  C:
-  CD \PROGRA~1\ADRENIX
-  ADRENIXD.EXE
+  [launch]
+  game=C:\Program Files\ADRENIX\ADRENIXD.EXE
+  installer=D:\SETUP.EXE
   ```
 
-* **Age of Empires: Gold Edition**: the disc image goes on D:, and C: is
-  an empty folder before the first start. The disc's `AOESETUP.EXE` runs
-  on the built-in Windows: pick the Full installation into its default
-  folder, which the `IF` line below looks for. Builds from before
-  2026-12-01 show its licence page empty and loop after the setup ends;
-  use a newer one. On a Voodoo3 the game plays random maps and the
-  campaign ([running the setup on first
+* **Age of Empires: Gold Edition**: the disc image goes on D:, and C: is an
+  empty folder before the first start. The disc's `AOESETUP.EXE` runs on the
+  built-in Windows: pick the Full installation into its default folder,
+  which `game=` below names. Builds from before 2026-12-01 show its licence
+  page empty and loop after the setup ends; use a newer one. On a Voodoo3
+  the game plays random maps and the campaign ([running the setup on first
   start](../CONFIGURATION.md#running-the-setup-on-first-start)).
 
   ```ini
@@ -652,13 +657,9 @@ opcode, `win32_version=98se` when a message names the version, more
   C=~/game-files/age-of-empires-gold/installed
   D=~/game-files/age-of-empires-gold/aoe.cue cdrom
 
-  [autoexec]
-  SET TEMP=C:\WINDOWS\TEMP
-  D:
-  IF NOT EXIST C:\PROGRA~1\MICROS~1\AGEOFE~1\EMPIRES.EXE AOESETUP.EXE
-  C:
-  CD \PROGRA~1\MICROS~1\AGEOFE~1
-  EMPIRES.EXE
+  [launch]
+  game=C:\PROGRA~1\MICROS~1\AGEOFE~1\EMPIRES.EXE
+  installer=D:\AOESETUP.EXE
   ```
 
 * **Aliens versus Predator** (US CD): disc 1's image goes on D:, and C:
@@ -699,12 +700,12 @@ opcode, `win32_version=98se` when a message names the version, more
   ```
 
 * **Beasts and Bumpkins**: the disc image goes on D:, and C: is an empty
-  folder before the first start. The disc's `SETUP.EXE` runs on the
-  built-in Windows: English, drive C:, the default folder `\Beasts and
-  Bumpkins\`, which the `IF` line below looks for. Answer No when it
-  offers DirectX 3: DirectX 3's setup crashes on the built-in Windows
-  ([#1298](https://github.com/dividebysandwich/rust-dos/issues/1298)).
-  The game reads its videos and CD music from the disc, so keep it on D:
+  folder before the first start. The disc's `SETUP.EXE` runs on the built-in
+  Windows: English, drive C:, the default folder `\Beasts and Bumpkins\`,
+  which `game=` below names. Answer No when it offers DirectX 3: DirectX 3's
+  setup crashes on the built-in Windows
+  ([#1298](https://github.com/dividebysandwich/rust-dos/issues/1298)). The
+  game reads its videos and CD music from the disc, so keep it on D:
   ([running the setup on first
   start](../CONFIGURATION.md#running-the-setup-on-first-start)).
 
@@ -721,13 +722,9 @@ opcode, `win32_version=98se` when a message names the version, more
   C=~/game-files/beasts-and-bumpkins/installed
   D=~/game-files/beasts-and-bumpkins/beasts-and-bumpkins.cue cdrom
 
-  [autoexec]
-  SET TEMP=C:\WINDOWS\TEMP
-  D:
-  IF NOT EXIST C:\BEASTS~1\BEASTS.EXE SETUP.EXE
-  C:
-  CD \BEASTS~1
-  BEASTS.EXE
+  [launch]
+  game=C:\BEASTS AND BUMPKINS\BEASTS.EXE
+  installer=D:\SETUP.EXE
   ```
 
 * **Beetle Crazy Cup** (also sold as Beetle Buggin'): the CD image on D:
@@ -753,13 +750,9 @@ opcode, `win32_version=98se` when a message names the version, more
   C=~/game-files/beetle-crazy-cup/installed
   D=~/game-files/beetle-crazy-cup/Beetle.cue cdrom
 
-  [autoexec]
-  SET TEMP=C:\WINDOWS\TEMP
-  D:
-  IF NOT EXIST C:\BEETLE~1\BEETLE.EXE SETUP.EXE
-  C:
-  CD \BEETLE~1
-  BEETLE.EXE
+  [launch]
+  game=C:\Beetle Crazy Cup\beetle.exe
+  installer=D:\SETUP.EXE
   ```
 
 * **Biosys**: both CD images on D:, the Setup CD first, and an empty
@@ -789,14 +782,9 @@ opcode, `win32_version=98se` when a message names the version, more
   C=~/game-files/biosys/installed
   D=~/game-files/biosys/disc1/Biosys.cue ~/game-files/biosys/disc2/Biosys.cue cdrom
 
-  [autoexec]
-  SET TEMP=C:\WINDOWS\TEMP
-  SET TMP=C:\WINDOWS\TEMP
-  D:
-  IF NOT EXIST C:\PROGRA~1\JUMPST~1\BIOSYS\BIOSYS.EXE SETUP.EXE
-  C:
-  CD \PROGRA~1\JUMPST~1\BIOSYS
-  BIOSYS.EXE
+  [launch]
+  game=C:\Program Files\JUMPSTART SOLUTIONS\BIOSYS\BIOSYS.EXE
+  installer=D:\SETUP.EXE
   ```
 
 * **Sid Meier's Civilization II** (the 1996 CD, a Windows 3.1 game):
@@ -822,23 +810,18 @@ opcode, `win32_version=98se` when a message names the version, more
   C=~/game-files/civilization-2/installed
   D=~/game-files/civilization-2/civ2.cue cdrom
 
-  [autoexec]
-  SET TEMP=C:\WINDOWS\TEMP
-  D:
-  IF NOT EXIST C:\MPS\CIV2\CIV2.EXE SETUP.EXE
-  C:
-  CD \MPS\CIV2
-  CIV2.EXE
+  [launch]
+  game=C:\MPS\CIV2\CIV2.EXE
+  installer=D:\SETUP.EXE
   ```
 
-* **Sid Meier's Civilization II: Multiplayer Gold Edition**: the disc
-  image goes on D:, and C: is an empty folder before the first start.
-  The disc's `SETUP.EXE` (InstallShield 5) runs on the built-in Windows
-  and installs into its default folder, which the `IF` line below looks
-  for. At Finish, leave the Indeo drivers ticked: the setup then runs
-  the Indeo setup, which the game's movies need. The game reads its
-  movies and CD music from the disc, so keep it on D:
-  ([running the setup on first
+* **Sid Meier's Civilization II: Multiplayer Gold Edition**: the disc image
+  goes on D:, and C: is an empty folder before the first start. The disc's
+  `SETUP.EXE` (InstallShield 5) runs on the built-in Windows and installs
+  into its default folder, which `game=` below names. At Finish, leave the
+  Indeo drivers ticked: the setup then runs the Indeo setup, which the
+  game's movies need. The game reads its movies and CD music from the disc,
+  so keep it on D: ([running the setup on first
   start](../CONFIGURATION.md#running-the-setup-on-first-start)).
 
   ```ini
@@ -856,24 +839,19 @@ opcode, `win32_version=98se` when a message names the version, more
   C=~/game-files/civilization-2-mge/installed
   D=~/game-files/civilization-2-mge/civ2-mge.cue cdrom
 
-  [autoexec]
-  SET TEMP=C:\WINDOWS\TEMP
-  D:
-  IF NOT EXIST C:\PROGRA~1\MICROP~1\CIVILI~1\CIV2.EXE SETUP.EXE
-  C:
-  CD \PROGRA~1\MICROP~1\CIVILI~1
-  CIV2.EXE
+  [launch]
+  game=C:\Program Files\MicroProse Software\Civilization II Multiplayer Gold Edition\civ2.exe
+  installer=D:\SETUP.EXE
   ```
 
-* **CyberStorm 2: Corporate Wars** (version 1.0): the disc image goes on
-  D:, and C: is an empty folder before the first start. The disc's
-  `SETUP.EXE` (InstallShield) runs on the built-in Windows: pick the
-  Large Install into its default folder, `C:\SIERRA\STORM`, which the
-  `IF` line below looks for. Answer Yes to the sound and MIDI tests, No
-  to replacing the read-only `oleaut32.dll` and `olepro32.dll` (and
-  don't ask again), No to the MindSpring shortcut, Register Later, and
-  restart later ([running the setup on first
-  start](../CONFIGURATION.md#running-the-setup-on-first-start)).
+* **CyberStorm 2: Corporate Wars** (version 1.0): the disc image goes on D:,
+  and C: is an empty folder before the first start. The disc's `SETUP.EXE`
+  (InstallShield) runs on the built-in Windows: pick the Large Install into
+  its default folder, `C:\SIERRA\STORM`, which `game=` below names. Answer
+  Yes to the sound and MIDI tests, No to replacing the read-only
+  `oleaut32.dll` and `olepro32.dll` (and don't ask again), No to the
+  MindSpring shortcut, Register Later, and restart later ([running the setup
+  on first start](../CONFIGURATION.md#running-the-setup-on-first-start)).
 
   ```ini
   [game]
@@ -890,14 +868,9 @@ opcode, `win32_version=98se` when a message names the version, more
   C=~/game-files/cyberstorm-2/installed
   D=~/game-files/cyberstorm-2/cyberstorm-2.cue cdrom
 
-  [autoexec]
-  SET TEMP=C:\WINDOWS\TEMP
-  SET TMP=C:\WINDOWS\TEMP
-  D:
-  IF NOT EXIST C:\SIERRA\STORM\STORM.EXE SETUP.EXE
-  C:
-  CD \SIERRA\STORM
-  STORM.EXE
+  [launch]
+  game=C:\SIERRA\STORM\STORM.EXE
+  installer=D:\SETUP.EXE
   ```
 
 * **Cyberswine**: at the display setting QUALITY=4 the film's player
@@ -928,11 +901,9 @@ opcode, `win32_version=98se` when a message names the version, more
   C=~/game-files/cyberswine/installed
   D=~/game-files/cyberswine/Cyberswine.cue cdrom
 
-  [autoexec]
-  SET TEMP=C:\WINDOWS\TEMP
-  D:
-  IF NOT EXIST C:\BDE\PROJECTOR.EXE SETUP.EXE
-  C:\BDE\PROJECTOR.EXE
+  [launch]
+  game=C:\BDE\Projector.exe
+  installer=D:\SETUP.EXE
   ```
 
 * **Deadlock II: Shrine Wars**: the CD image on D: and an empty folder
@@ -959,15 +930,9 @@ opcode, `win32_version=98se` when a message names the version, more
   C=~/game-files/deadlock-2/installed
   D=~/game-files/deadlock-2/deadlock2.cue cdrom
 
-  [autoexec]
-  SET TEMP=C:\WINDOWS\TEMP
-  SET TMP=C:\WINDOWS\TEMP
-  D:
-  CD \SETUP
-  IF NOT EXIST C:\PROGRA~1\ACCOLADE\DEADLO~1\DEADLOCK.EXE SETUP.EXE
-  C:
-  CD \PROGRA~1\ACCOLADE\DEADLO~1
-  DEADLOCK.EXE
+  [launch]
+  game=C:\Program Files\Accolade\Deadlock II\DEADLOCK.EXE
+  installer=D:\SETUP\SETUP.EXE
   ```
 
 * **Delta Force**: the CD image on D: and an empty folder as C:. The
@@ -993,14 +958,9 @@ opcode, `win32_version=98se` when a message names the version, more
   C=~/game-files/delta-force/installed
   D="~/game-files/delta-force/Delta Force (USA).cue" cdrom
 
-  [autoexec]
-  SET TEMP=C:\WINDOWS\TEMP
-  D:
-  CD \DFSETUP
-  IF NOT EXIST C:\PROGRA~1\NOVALO~1\DELTAF~1\DF.EXE SETUP.EXE
-  C:
-  CD \PROGRA~1\NOVALO~1\DELTAF~1
-  DF.EXE
+  [launch]
+  game=C:\Program Files\NOVALOGIC\DELTA FORCE\DF.EXE
+  installer=D:\DFSETUP\SETUP.EXE
   ```
 
 * **Demolition Racer** (the European CD): the CD image on D: and an
@@ -1029,21 +989,16 @@ opcode, `win32_version=98se` when a message names the version, more
   C=~/game-files/demolition-racer/installed
   D=~/game-files/demolition-racer/demolition-racer.cue cdrom
 
-  [autoexec]
-  SET TEMP=C:\WINDOWS\TEMP
-  SET TMP=C:\WINDOWS\TEMP
-  D:
-  IF NOT EXIST C:\PROGRA~1\INFOGR~1\DEMOLI~1\DR.EXE SETUP.EXE
-  C:
-  CD \PROGRA~1\INFOGR~1\DEMOLI~1
-  DR.EXE
+  [launch]
+  game=C:\Program Files\Infogrames\Demolition Racer\DR.exe
+  installer=D:\SETUP.EXE
   ```
 
-* **Diablo** (the 2000 rerelease on CD): the CD image on D:, and an
-  empty folder as C:. The first start runs the CD's `SETUP.EXE`: Install
-  Diablo, Agree to the licence, and the folder `C:\Diablo`, which the
-  `IF` line checks. It asks for no key. Later starts run the game. Show
-  Credits in its menu ends at once: it wants a TrueType Times New Roman
+* **Diablo** (the 2000 rerelease on CD): the CD image on D:, and an empty
+  folder as C:. The first start runs the CD's `SETUP.EXE`: Install Diablo,
+  Agree to the licence, and the folder `C:\Diablo`, which `game=` names. It
+  asks for no key. Later starts run the game. Show Credits in its menu ends
+  at once: it wants a TrueType Times New Roman
   ([#1337](https://github.com/dividebysandwich/rust-dos/issues/1337);
   [running the setup on first
   start](../CONFIGURATION.md#running-the-setup-on-first-start)).
@@ -1063,13 +1018,9 @@ opcode, `win32_version=98se` when a message names the version, more
   C=~/game-files/diablo/installed
   D=~/game-files/diablo/disc.cue cdrom
 
-  [autoexec]
-  SET TEMP=C:\WINDOWS\TEMP
-  D:
-  IF NOT EXIST C:\DIABLO\DIABLO.EXE SETUP.EXE
-  C:
-  CD \DIABLO
-  DIABLO.EXE
+  [launch]
+  game=C:\Diablo\Diablo.exe
+  installer=D:\SETUP.EXE
   ```
 
 * **Drakan: Order of the Flame**: the CD image on D: and an empty folder
@@ -1097,30 +1048,24 @@ opcode, `win32_version=98se` when a message names the version, more
   C=~/game-files/drakan/installed
   D=~/game-files/drakan/drakan.cue cdrom
 
-  [autoexec]
-  SET TEMP=C:\WINDOWS\TEMP
-  D:
-  CD \SETUP
-  IF NOT EXIST C:\PROGRA~1\PSYGNO~1\DRAKAN\DRAKAN.EXE SETUP.EXE
-  C:
-  CD \PROGRA~1\PSYGNO~1\DRAKAN
-  DRAKAN.EXE
+  [launch]
+  game=C:\Program Files\PSYGNOSIS\DRAKAN\DRAKAN.EXE
+  installer=D:\SETUP\SETUP.EXE
   ```
 
-* **The Elder Scrolls Adventures: Redguard** (US discs, the 3Dfx
-  version): disc 1's image goes on D:, and C: is an empty folder before
-  the first start. The disc's `SETUP.EXE` (InstallShield 5) runs on the
-  built-in Windows: pick the 3Dfx version's button on Select Version,
-  and the default folder, which the `IF` line below looks for. On
-  Choose Destination Location, Enter does nothing; click Next
-  ([#2276](https://github.com/dividebysandwich/rust-dos/issues/2276)).
-  The game plays its movies and music from disc 2, so the profile puts
-  it in D: with `MOUNT` once the setup is done. `REDGUARD.EXE` is the
-  launcher: Play Redguard starts the 3Dfx version, which runs under
-  DOS/4GW on the Voodoo Graphics card
-  ([3dfx Voodoo Graphics](../CONFIGURATION.md#3dfx-voodoo-graphics),
-  [running the setup on first
-  start](../CONFIGURATION.md#running-the-setup-on-first-start)).
+* **The Elder Scrolls Adventures: Redguard** (US discs, the 3Dfx version):
+  disc 1's image goes on D:, and C: is an empty folder before the first
+  start. The disc's `SETUP.EXE` (InstallShield 5) runs on the built-in
+  Windows: pick the 3Dfx version's button on Select Version, and the default
+  folder, which `game=` below names. On Choose Destination Location, Enter
+  does nothing; click Next
+  ([#2276](https://github.com/dividebysandwich/rust-dos/issues/2276)). The
+  game plays its movies and music from disc 2, so the profile puts it in D:
+  with `MOUNT` once the setup is done. `REDGUARD.EXE` is the launcher: Play
+  Redguard starts the 3Dfx version, which runs under DOS/4GW on the Voodoo
+  Graphics card ([3dfx Voodoo
+  Graphics](../CONFIGURATION.md#3dfx-voodoo-graphics), [running the setup on
+  first start](../CONFIGURATION.md#running-the-setup-on-first-start)).
 
   ```ini
   [game]
@@ -1138,7 +1083,6 @@ opcode, `win32_version=98se` when a message names the version, more
   D=~/game-files/redguard/disc1.cue cdrom
 
   [autoexec]
-  SET TEMP=C:\WINDOWS\TEMP
   D:
   IF NOT EXIST C:\PROGRA~1\REDGUARD\REDGUARD.EXE SETUP.EXE
   MOUNT -u D
@@ -1164,13 +1108,14 @@ opcode, `win32_version=98se` when a message names the version, more
   videos don't play. The game needs no registry keys: it starts at
   800x600 in 16 bits without them, and its Options set the rest. On the
   ToadForce it plays the first island, and saves and loads.
-* **Fields of Fire: War Along the Mohawk**: `win32_desktop=800x600`,
-  for the setup as well as the game, which checks the desktop's size.
-  The disc image goes on D:, and C: is an empty folder before the first
-  start. The disc's `SETUP.EXE` (InstallShield) runs on the built-in
-  Windows: pick the Complete install into its default folder, which the
-  `IF` line below looks for, and untick the readme and DirectX 5 at the
-  end ([running the setup on first
+* **Fields of Fire: War Along the Mohawk**: `win32_desktop=800x600`, the
+  default, for the setup as well as the game, which checks the desktop's
+  size; the profile's line keeps it over a `640x480` the configuration file
+  may have. The disc image goes on D:, and C: is an empty folder before the
+  first start. The disc's `SETUP.EXE` (InstallShield) runs on the built-in
+  Windows: pick the Complete install into its default folder, which `game=`
+  below names, and untick the readme and DirectX 5 at the end
+  ([running the setup on first
   start](../CONFIGURATION.md#running-the-setup-on-first-start)).
 
   ```ini
@@ -1189,31 +1134,25 @@ opcode, `win32_version=98se` when a message names the version, more
   C=~/game-files/fields-of-fire/installed
   D=~/game-files/fields-of-fire/fields-of-fire.cue cdrom
 
-  [autoexec]
-  SET TEMP=C:\WINDOWS\TEMP
-  SET TMP=C:\WINDOWS\TEMP
-  D:
-  IF NOT EXIST C:\PROGRA~1\EMPIRE~1\FIELDS~1\FOF.EXE SETUP.EXE
-  C:
-  CD \PROGRA~1\EMPIRE~1\FIELDS~1
-  FOF.EXE
+  [launch]
+  game=C:\Program Files\EMPIRE INTERACTIVE\FIELDS OF FIRE\FOF.EXE
+  installer=D:\SETUP.EXE
   ```
 
-* **Future Cop: L.A.P.D.**: `win32_depth=16` and
-  `win32_desktop=800x600`. The menu draws in a window, in the desktop's
-  format, and its picture loader takes only 16 bits a pixel: on a
-  deeper desktop, such as the 32 bits of the
-  [ToadForce](../CONFIGURATION.md#toadforce)'s, the game closes after
-  the intro. The menu's window is 640x480, which with its frame doesn't
-  fit the default 640x480 desktop. The disc image goes on D:, and C: is
-  an empty folder before the first start. Pick Install on the disc's
-  menu and keep the Typical install into its default folder, which the
-  `IF` line below looks for, then pick Quit on the disc's menu: the
-  profile goes on and starts the game. The installer's 3D Setup picks
-  the software renderer for a card it doesn't know. For Direct3D,
-  put a line `SETUP\3DSETUP.EXE` before `FCOPLAPD.EXE` in the profile
-  for one start, pick "Direct3D Device 1" and accept the warning
-  ([running the setup on first
+* **Future Cop: L.A.P.D.**: `win32_depth=16` and `win32_desktop=800x600`.
+  The menu draws in a window, in the desktop's format, and its picture
+  loader takes only 16 bits a pixel: on a deeper desktop, such as the 32
+  bits of the [ToadForce](../CONFIGURATION.md#toadforce)'s, the game closes
+  after the intro. The menu's window is 640x480, which with its frame
+  doesn't fit a 640x480 desktop. The disc image goes on D:, and C:
+  is an empty folder before the first start. Pick Install on the disc's menu
+  and keep the Typical install into its default folder, which `game=` below
+  names, then pick Quit on the disc's menu: the profile goes on and starts
+  the game. The installer's 3D Setup picks the software renderer for a card
+  it doesn't know. For Direct3D, add the lines `C:`,
+  `CD "\Program Files\Electronic Arts\Future Cop"` and `SETUP\3DSETUP.EXE`
+  to the profile's `[autoexec]` for one start, pick "Direct3D Device 1"
+  and accept the warning ([running the setup on first
   start](../CONFIGURATION.md#running-the-setup-on-first-start)).
 
   ```ini
@@ -1235,11 +1174,10 @@ opcode, `win32_version=98se` when a message names the version, more
 
   [autoexec]
   SET TEMP=C:\
-  D:
-  IF NOT EXIST C:\PROGRA~1\ELECTR~1\FUTURE~1\FCOPLAPD.EXE AUTORUN.EXE
-  C:
-  CD \PROGRA~1\ELECTR~1\FUTURE~1
-  FCOPLAPD.EXE
+
+  [launch]
+  game=C:\Program Files\Electronic Arts\Future Cop\FCopLAPD.exe
+  installer=D:\AUTORUN.EXE
   ```
 
 * **Galapagos** (Anark): the CD image on D: and an empty folder as C:.
@@ -1266,13 +1204,9 @@ opcode, `win32_version=98se` when a message names the version, more
   C=~/game-files/galapagos/installed
   D=~/game-files/galapagos/galapagos.cue cdrom
 
-  [autoexec]
-  SET TEMP=C:\WINDOWS\TEMP
-  D:
-  IF NOT EXIST C:\GALAPA~1\GALAPA~1.EXE SETUP.EXE
-  C:
-  CD \GALAPA~1
-  GALAPA~1
+  [launch]
+  game=C:\Galapagos\Galapagos.exe
+  installer=D:\SETUP.EXE
   ```
 
 * **GeoSafari Animals**: `win32_depth=8`. The CD image on D: and an
@@ -1306,13 +1240,9 @@ opcode, `win32_version=98se` when a message names the version, more
   C=~/game-files/geosafari-animals/installed
   D=~/game-files/geosafari-animals/GSA.ISO cdrom
 
-  [autoexec]
-  SET TEMP=C:\WINDOWS\TEMP
-  D:
-  IF NOT EXIST C:\G_SAFARI\GEOANMLS.EXE SETUP.EXE
-  C:
-  CD \G_SAFARI
-  GEOANMLS.EXE
+  [launch]
+  game=C:\G_SAFARI\GEOANMLS.EXE
+  installer=D:\SETUP.EXE
   ```
 
 * **Glover**: the CD image on D: and an empty folder as C:. The first
@@ -1340,13 +1270,9 @@ opcode, `win32_version=98se` when a message names the version, more
   C=~/game-files/glover/installed
   D=~/game-files/glover/GLOVER.iso cdrom
 
-  [autoexec]
-  SET TEMP=C:\WINDOWS\TEMP
-  D:
-  IF NOT EXIST C:\PROGRA~1\HASBRO~1\GLOVER\GLOVER.EXE SETUP.EXE
-  C:
-  CD \PROGRA~1\HASBRO~1\GLOVER
-  GLOVER.EXE
+  [launch]
+  game=C:\PROGRA~1\HASBRO~1\GLOVER\GLOVER.EXE
+  installer=D:\SETUP.EXE
   ```
 
 * **Grom**: `win32=true` and `machine=svga_toadforce`
@@ -1385,14 +1311,9 @@ opcode, `win32_version=98se` when a message names the version, more
   C=~/game-files/hardcore-4x4/installed
   D=~/game-files/hardcore-4x4/disc.cue cdrom
 
-  [autoexec]
-  SET TEMP=C:\WINDOWS\TEMP
-  SET TMP=C:\WINDOWS\TEMP
-  D:
-  IF NOT EXIST C:\PROGRA~1\GREMLI~1\HARDCO~1\4X4.EXE SETUP.EXE
-  C:
-  CD \PROGRA~1\GREMLI~1\HARDCO~1
-  4X4.EXE
+  [launch]
+  game=C:\Program Files\Gremlin Interactive\Hardcore 4x4\4x4.exe
+  installer=D:\SETUP.EXE
   ```
 
 * **Interstate '76** (Activision's two CDs): both images on D:, disc 1
@@ -1423,16 +1344,43 @@ opcode, `win32_version=98se` when a message names the version, more
   C=~/game-files/interstate-76/installed
   D=~/game-files/interstate-76/disc1.cue ~/game-files/interstate-76/disc2.cue cdrom
 
-  [autoexec]
-  SET TEMP=C:\WINDOWS\TEMP
-  D:
-  IF NOT EXIST C:\PROGRA~1\ACTIVI~1\INTERS~1\I76.EXE SETUP.EXE
-  C:
-  CD \PROGRA~1\ACTIVI~1\INTERS~1
-  I76.EXE
+  [launch]
+  game=C:\Program Files\Activision\Interstate76\I76.EXE
+  installer=D:\SETUP.EXE
   ```
 
 * **Iron Helix**: `win32_depth=8` (256 colours).
+* **Jane's AH-64D Longbow Gold** (Origin's three CDs): install the
+  official 1.04F patch, `LBG104E.EXE`, before playing. Version 1.03F,
+  the one on the discs, can stop with a black screen when a film
+  starts. The three images go on D:, disc 1 first, and an empty folder
+  as C:; the first start runs the setup ([running the setup on first
+  start](../CONFIGURATION.md#running-the-setup-on-first-start)). Then,
+  from the host's shell in C:'s `JANES\LBGOLD`, run `rust-dos run
+  LBG104E.EXE` and `rust-dos run PATCH.EXE` ([DOS tools from the
+  host's shell](../CONFIGURATION.md#running-dos-tools-from-the-hosts-shell)).
+  When the game asks for another CD, Ctrl+F4 changes the disc:
+
+  ```ini
+  [game]
+  name=Jane's AH-64D Longbow Gold
+  windows=builtin
+
+  [emulator]
+  machine=svga_s3
+  cpu=pentium
+  memsize=32
+  win32_version=98se
+
+  [drives]
+  C=~/game-files/longbow-gold/installed
+  D=~/game-files/longbow-gold/disc1.cue ~/game-files/longbow-gold/disc2.cue ~/game-files/longbow-gold/disc3.cue cdrom
+
+  [launch]
+  game=C:\JANES\LBGOLD\LBWIN.EXE
+  installer=D:\SETUP.EXE
+  ```
+
 * **Jeff Wayne's The War of the Worlds**: both discs' images on D:,
   disc 1 first, and an empty folder as C:. The first start runs disc
   1's `SETUP.EXE` (InstallShield 5) into its default folder,
@@ -1460,14 +1408,9 @@ opcode, `win32_version=98se` when a message names the version, more
   C=~/game-files/war-of-the-worlds/installed
   D=~/game-files/war-of-the-worlds/disc1.cue ~/game-files/war-of-the-worlds/disc2.cue cdrom
 
-  [autoexec]
-  SET TEMP=C:\WINDOWS\TEMP
-  SET TMP=C:\WINDOWS\TEMP
-  D:
-  IF NOT EXIST C:\PROGRA~1\JEFFWA~1\WOW.EXE SETUP.EXE
-  C:
-  CD \PROGRA~1\JEFFWA~1
-  WOW.EXE
+  [launch]
+  game=C:\Program Files\JEFF WAYNE'S 'THE WAR OF THE WORLDS'\WOW.EXE
+  installer=D:\SETUP.EXE
   ```
 
 * **Leadfoot: Stadium Off Road Racing** (Ratbag's CD): the CD image on
@@ -1494,14 +1437,9 @@ opcode, `win32_version=98se` when a message names the version, more
   C=~/game-files/leadfoot/installed
   D=~/game-files/leadfoot/disc.iso cdrom
 
-  [autoexec]
-  SET TEMP=C:\WINDOWS\TEMP
-  SET TMP=C:\WINDOWS\TEMP
-  D:
-  IF NOT EXIST C:\PROGRA~1\RATBAG\LEADFOOT\LEADFOOT.EXE SETUP.EXE
-  C:
-  CD \PROGRA~1\RATBAG\LEADFOOT
-  LEADFOOT.EXE
+  [launch]
+  game=C:\Program Files\Ratbag\Leadfoot\Leadfoot.exe
+  installer=D:\SETUP.EXE
   ```
 
 * **MageSlayer** (the CD, with CD music): the CD image (its CUE sheet,
@@ -1528,13 +1466,9 @@ opcode, `win32_version=98se` when a message names the version, more
   C=~/game-files/mageslayer/installed
   D=~/game-files/mageslayer/disc.cue cdrom
 
-  [autoexec]
-  SET TEMP=C:\WINDOWS\TEMP
-  D:
-  IF NOT EXIST C:\PROGRA~1\MAGESL~1\MAGESLAY.EXE SETUP.EXE
-  C:
-  CD \PROGRA~1\MAGESL~1
-  MAGESLAY.EXE
+  [launch]
+  game=C:\Program Files\MageSlayer\mageslay.exe
+  installer=D:\SETUP.EXE
   ```
 
 * **The Magic School Bus Explores the Solar System** (Microsoft Home,
@@ -1559,13 +1493,9 @@ opcode, `win32_version=98se` when a message names the version, more
   C=~/game-files/magic-school-bus-solar-system/installed
   D=~/game-files/magic-school-bus-solar-system/MSBSOLAR.cue cdrom
 
-  [autoexec]
-  SET TEMP=C:\WINDOWS\TEMP
-  D:
-  IF NOT EXIST C:\MSKIDS\MSBSOLAR\MSBSOLAR.EXE SETUP.EXE
-  C:
-  CD \MSKIDS\MSBSOLAR
-  MSBSOLAR.EXE
+  [launch]
+  game=C:\MSKIDS\MSBSOLAR\MSBSOLAR.EXE
+  installer=D:\SETUP.EXE
   ```
 
 * **MechCommander** (the US CD): the CD image on D:, and an empty folder
@@ -1596,21 +1526,16 @@ opcode, `win32_version=98se` when a message names the version, more
   C=~/game-files/mechcommander/installed
   D=~/game-files/mechcommander/disc.cue cdrom
 
-  [autoexec]
-  SET TEMP=C:\WINDOWS\TEMP
-  D:
-  IF NOT EXIST C:\PROGRA~1\FASAIN~1\MECHCMDR\MECHCMDR.EXE AUTORUN.EXE
-  C:
-  CD \PROGRA~1\FASAIN~1\MECHCMDR
-  MECHCMDR.EXE
+  [launch]
+  game=C:\Program Files\FASAINTERACTIVE\MECHCMDR\MECHCMDR.EXE
+  installer=D:\AUTORUN.EXE
   ```
 
-* **Men in Black: The Game**: the disc image goes on D:, and C: is an
-  empty folder before the first start. The disc's `SETUP.EXE`
-  (InstallShield) runs on the built-in Windows: pick Maximum, into the
-  default folder `C:\Program Files\Men In Black`, which the `IF` line
-  below looks for. The game reads its movies from the disc, so keep it
-  on D:. Their volume can't be changed in the game
+* **Men in Black: The Game**: the disc image goes on D:, and C: is an empty
+  folder before the first start. The disc's `SETUP.EXE` (InstallShield) runs
+  on the built-in Windows: pick Maximum, into the default folder `C:\Program
+  Files\Men In Black`, which `game=` below names. The game reads its movies
+  from the disc, so keep it on D:. Their volume can't be changed in the game
   ([#2563](https://github.com/dividebysandwich/rust-dos/issues/2563))
   ([running the setup on first
   start](../CONFIGURATION.md#running-the-setup-on-first-start)).
@@ -1630,25 +1555,20 @@ opcode, `win32_version=98se` when a message names the version, more
   C=~/game-files/men-in-black/installed
   D=~/game-files/men-in-black/men-in-black.cue cdrom
 
-  [autoexec]
-  SET TEMP=C:\WINDOWS\TEMP
-  D:
-  IF NOT EXIST C:\PROGRA~1\MENINB~1\MIB.EXE SETUP.EXE
-  C:
-  CD \PROGRA~1\MENINB~1
-  MIB.EXE
+  [launch]
+  game=C:\Program Files\Men In Black\MIB.exe
+  installer=D:\SETUP.EXE
   ```
 
-* **Monopoly** (Westwood's CD-ROM version, 1995): the CD image goes on
-  D:, and C: is an empty folder before the first start. The CD's
-  `SETUP.EXE` runs on the built-in Windows and installs into its
-  default folder, `C:\WESTWOOD\MONOPOLY`, which the `IF` line below
-  looks for. Keep the default options. Answer No when it asks to
-  overwrite the WinG files, and Cancel when it offers the Doggie and
-  Freecell sample games: the built-in Windows has WinG and runs Win32s
-  programs. At "Setup Complete", pick Return to Windows; the profile
-  then starts the game. Click the board to leave the intro's attract
-  loop ([running the setup on first
+* **Monopoly** (Westwood's CD-ROM version, 1995): the CD image goes on D:,
+  and C: is an empty folder before the first start. The CD's `SETUP.EXE`
+  runs on the built-in Windows and installs into its default folder,
+  `C:\WESTWOOD\MONOPOLY`, which `game=` below names. Keep the default
+  options. Answer No when it asks to overwrite the WinG files, and Cancel
+  when it offers the Doggie and Freecell sample games: the built-in Windows
+  has WinG and runs Win32s programs. At "Setup Complete", pick Return to
+  Windows; the profile then starts the game. Click the board to leave the
+  intro's attract loop ([running the setup on first
   start](../CONFIGURATION.md#running-the-setup-on-first-start)).
 
   ```ini
@@ -1665,13 +1585,9 @@ opcode, `win32_version=98se` when a message names the version, more
   C=~/game-files/monopoly/installed
   D=~/game-files/monopoly/monopoly.cue cdrom
 
-  [autoexec]
-  SET TEMP=C:\WINDOWS\TEMP
-  D:
-  IF NOT EXIST C:\WESTWOOD\MONOPOLY\MONOPOLY.EXE SETUP.EXE
-  C:
-  CD \WESTWOOD\MONOPOLY
-  MONOPOLY.EXE
+  [launch]
+  game=C:\WESTWOOD\MONOPOLY\MONOPOLY.EXE
+  installer=D:\SETUP.EXE
   ```
 
 * **Moto Racer**: `win32_depth=16`; it checks the desktop's depth before
@@ -1712,14 +1628,9 @@ opcode, `win32_version=98se` when a message names the version, more
   C=~/game-files/myth-the-fallen-lords/installed
   D="~/game-files/myth-the-fallen-lords/Myth - The Fallen Lords.cue" cdrom
 
-  [autoexec]
-  SET TEMP=C:\WINDOWS\TEMP
-  SET TMP=C:\WINDOWS\TEMP
-  D:
-  IF NOT EXIST C:\PROGRA~1\MYTH_TFL\MYTH_TFL.EXE SETUP.EXE
-  C:
-  CD \PROGRA~1\MYTH_TFL
-  MYTH_TFL.EXE
+  [launch]
+  game=C:\Program Files\MYTH_TFL\MYTH_TFL.EXE
+  installer=D:\SETUP.EXE
   ```
 
 * **Myth II: Soulblighter**, updated to Project Magma's 1.8.5: the CD
@@ -1757,8 +1668,6 @@ opcode, `win32_version=98se` when a message names the version, more
   D=~/game-files/myth-2/myth2.cue cdrom
 
   [autoexec]
-  SET TEMP=C:\WINDOWS\TEMP
-  SET TMP=C:\WINDOWS\TEMP
   D:
   CD \SETUP
   IF NOT EXIST C:\PROGRA~1\MYTHII~1\UNINST.ISU SETUP.EXE
@@ -1769,20 +1678,19 @@ opcode, `win32_version=98se` when a message names the version, more
   MYTHII~3.EXE
   ```
 
-* **Myth III: The Wolf Age**: the disc image goes on D:, and C: is an
-  empty folder before the first start. The disc's `INSTALL\SETUP.EXE`
-  (InstallShield 6) runs on the built-in Windows: pick Typical, into
-  the default folder, which the `IF` line below looks for, and untick
-  GameSpy Arcade. It then starts QuickTime 5's installer: pick
-  Recommended, and English for its licence, which it offers in Dutch
-  first ([#1478](https://github.com/dividebysandwich/rust-dos/issues/1478)).
-  The setup's Finish button opens the disc's DemoShield browser; close
-  it. The game reads its movies and speech from the disc, so keep it on
-  D:. The official 1.0.2 patch, `myth3patch102.exe`, runs on the
-  built-in Windows. FlyingFlip's 1.3.1 update has no setup: copy its
-  `Myth3.exe` over `MYTH3.EXE`, and its `ffPatch.tag` into the game's
-  `PLUGINS` folder; in `PATCHES` or `TAGS` the game doesn't load it
-  ([running the setup on first
+* **Myth III: The Wolf Age**: the disc image goes on D:, and C: is an empty
+  folder before the first start. The disc's `INSTALL\SETUP.EXE`
+  (InstallShield 6) runs on the built-in Windows: pick Typical, into the
+  default folder, which `game=` below names, and untick GameSpy Arcade. It
+  then starts QuickTime 5's installer: pick Recommended, and English for its
+  licence, which it offers in Dutch first
+  ([#1478](https://github.com/dividebysandwich/rust-dos/issues/1478)). The
+  setup's Finish button opens the disc's DemoShield browser; close it. The
+  game reads its movies and speech from the disc, so keep it on D:. The
+  official 1.0.2 patch, `myth3patch102.exe`, runs on the built-in Windows.
+  FlyingFlip's 1.3.1 update has no setup: copy its `Myth3.exe` over
+  `MYTH3.EXE`, and its `ffPatch.tag` into the game's `PLUGINS` folder; in
+  `PATCHES` or `TAGS` the game doesn't load it ([running the setup on first
   start](../CONFIGURATION.md#running-the-setup-on-first-start)).
 
   ```ini
@@ -1801,27 +1709,20 @@ opcode, `win32_version=98se` when a message names the version, more
   C=~/game-files/myth-3/installed
   D=~/game-files/myth-3/myth-3.cue cdrom
 
-  [autoexec]
-  SET TEMP=C:\WINDOWS\TEMP
-  SET TMP=C:\WINDOWS\TEMP
-  D:
-  IF NOT EXIST C:\PROGRA~1\MUMBOJ~1\MYTHII~1\MYTH3.EXE INSTALL\SETUP.EXE
-  C:
-  CD \PROGRA~1\MUMBOJ~1\MYTHII~1
-  MYTH3.EXE
+  [launch]
+  game=C:\Program Files\MUMBOJUMBO\MYTH III - THE WOLF AGE\MYTH3.EXE
+  installer=D:\INSTALL\SETUP.EXE
   ```
 
-* **Nocturne**: both discs' images go on D:'s line, disc 1 first, and C:
-  is an empty folder before the first start. The disc's `SETUP.EXE`
+* **Nocturne**: both discs' images go on D:'s line, disc 1 first, and C: is
+  an empty folder before the first start. The disc's `SETUP.EXE`
   (InstallShield 5) runs on the built-in Windows: pick Typical, into the
-  default folder, which the `IF` line below looks for. When it asks for
-  disc 2, press Ctrl+F4. Put disc 1 back with Ctrl+F4 before you leave
-  the setup's last page: the game starts right after it, from disc 1.
-  The game has SafeDisc 1, so the image has to be one of the whole
-  disc, such as a BIN and CUE
+  default folder, which `game=` below names. When it asks for disc 2, press
+  Ctrl+F4. Put disc 1 back with Ctrl+F4 before you leave the setup's last
+  page: the game starts right after it, from disc 1. The game has SafeDisc
+  1, so the image has to be one of the whole disc, such as a BIN and CUE
   ([copy-protection.md](copy-protection.md)). On the ToadForce it plays
-  under 20 frames a second at 800x600
-  ([running the setup on first
+  under 20 frames a second at 800x600 ([running the setup on first
   start](../CONFIGURATION.md#running-the-setup-on-first-start)).
 
   ```ini
@@ -1841,14 +1742,9 @@ opcode, `win32_version=98se` when a message names the version, more
   C=~/game-files/nocturne/installed
   D=~/game-files/nocturne/disc1.cue ~/game-files/nocturne/disc2.cue cdrom
 
-  [autoexec]
-  SET TEMP=C:\WINDOWS\TEMP
-  SET TMP=C:\WINDOWS\TEMP
-  D:
-  IF NOT EXIST C:\PROGRA~1\TERMIN~1\NOCTURNE\NOCTURNE.EXE SETUP.EXE
-  C:
-  CD \PROGRA~1\TERMIN~1\NOCTURNE
-  NOCTURNE.EXE
+  [launch]
+  game=C:\Program Files\TERMINAL REALITY\NOCTURNE\NOCTURNE.EXE
+  installer=D:\SETUP.EXE
   ```
 
 * **Omikron: The Nomad Soul** on an S3 with a Voodoo2 (`machine=svga_s3`,
@@ -1887,8 +1783,6 @@ opcode, `win32_version=98se` when a message names the version, more
   D=~/game-files/outlaw-racers/disc.cue cdrom
 
   [autoexec]
-  SET TEMP=C:\WINDOWS\TEMP
-  SET TMP=C:\WINDOWS\TEMP
   IF NOT EXIST C:\OUTLAW~1\OR.EXE D:\DATA\SOLDSET.EXE
   C:
   CD \OUTLAW~1
@@ -1923,14 +1817,9 @@ opcode, `win32_version=98se` when a message names the version, more
   C=~/game-files/phoenix/installed
   D=~/game-files/phoenix/disc1.cue ~/game-files/phoenix/disc2.cue cdrom
 
-  [autoexec]
-  SET TEMP=C:\WINDOWS\TEMP
-  SET TMP=C:\WINDOWS\TEMP
-  D:
-  IF NOT EXIST C:\TEAM17\PHOENIX\ALTERN~1.EXE SETUP.EXE
-  C:
-  CD \TEAM17\PHOENIX
-  ALTERN~1.EXE
+  [launch]
+  game=C:\TEAM17\PHOENIX\Alternity.exe
+  installer=D:\SETUP.EXE
   ```
 
 * **Prince of Persia 3D**: `machine=svga_voodoo3`, `cpu=pentium_ii`,
@@ -1939,13 +1828,12 @@ opcode, `win32_version=98se` when a message names the version, more
   game's movies; without it the game skips them. Skip the other two
   ([runtimes a setup
   offers](builtin-windows.md#runtimes-a-setup-offers)).
-* **Project IGI: I'm Going In** (the European rerelease CD): the CD
-  image goes on D:, and C: is an empty folder before the first start.
-  The CD's `SETUP.EXE` (Installer VISE) runs on the built-in Windows:
-  pick English, and the default folder, which the `IF` line below looks
-  for. On a Voodoo3 the game plays at 800x600; the ToadForce offers
-  only 640x480 ([running the setup on first
-  start](../CONFIGURATION.md#running-the-setup-on-first-start)).
+* **Project IGI: I'm Going In** (the European rerelease CD): the CD image
+  goes on D:, and C: is an empty folder before the first start. The CD's
+  `SETUP.EXE` (Installer VISE) runs on the built-in Windows: pick English,
+  and the default folder, which `game=` below names. On a Voodoo3 the game
+  plays at 800x600; the ToadForce offers only 640x480 ([running the setup on
+  first start](../CONFIGURATION.md#running-the-setup-on-first-start)).
 
   ```ini
   [game]
@@ -1964,11 +1852,10 @@ opcode, `win32_version=98se` when a message names the version, more
 
   [autoexec]
   SET TEMP=C:\
-  D:
-  IF NOT EXIST C:\PROGRA~1\EIDOSI~1\PROJEC~1\PC\IGI.EXE SETUP.EXE
-  C:
-  CD \PROGRA~1\EIDOSI~1\PROJEC~1\PC
-  IGI.EXE
+
+  [launch]
+  game=C:\Program Files\Eidos Interactive\Project IGI\pc\IGI.exe
+  installer=D:\SETUP.EXE
   ```
 
 * **Rage of Mages** (GOG): `cpu=pentium_ii`. The game needs a Pentium; on
@@ -2019,14 +1906,9 @@ opcode, `win32_version=98se` when a message names the version, more
   C=~/game-files/rage-rally/installed
   D="~/game-files/rage-rally/Rage Rally.iso" cdrom
 
-  [autoexec]
-  SET TEMP=C:\WINDOWS\TEMP
-  SET TMP=C:\WINDOWS\TEMP
-  D:
-  IF NOT EXIST C:\PROGRA~1\RAGESO~1\RAGERA~1\RALLY.EXE SETUP.EXE
-  C:
-  CD \PROGRA~1\RAGESO~1\RAGERA~1
-  RALLY.EXE
+  [launch]
+  game=C:\Program Files\Rage Software\Rage Rally\rally.exe
+  installer=D:\SETUP.EXE
   ```
 
 * **Rent-A-Hero** (the European release on two CDs): both images on D:,
@@ -2056,14 +1938,9 @@ opcode, `win32_version=98se` when a message names the version, more
   C=~/game-files/rent-a-hero/installed
   D=~/game-files/rent-a-hero/disc1.cue ~/game-files/rent-a-hero/disc2.cue cdrom
 
-  [autoexec]
-  SET TEMP=C:\WINDOWS\TEMP
-  D:
-  CD \SETUP
-  IF NOT EXIST C:\PROGRA~1\NEOSOF~1\RENT-A~1\RENT-A~1.EXE SETUP.EXE
-  C:
-  CD \PROGRA~1\NEOSOF~1\RENT-A~1
-  RENT-A~1.EXE
+  [launch]
+  game=C:\Program Files\NEOSOFTWARE\RENT-A-HERO\Rent-A-Hero.exe
+  installer=D:\SETUP\SETUP.EXE
   ```
 
 * **Sanity: Aiken's Artifact**: `machine=svga_toadforce`
@@ -2093,13 +1970,9 @@ opcode, `win32_version=98se` when a message names the version, more
   C=~/game-files/sanity/installed
   D="~/game-files/sanity/Sanity - Aiken's Artifact.cue" cdrom
 
-  [autoexec]
-  SET TEMP=C:\WINDOWS\TEMP
-  D:
-  IF NOT EXIST C:\PROGRA~1\FOX\SANITY\LITHTECH\SANITY.EXE SETUP.EXE
-  C:
-  CD \PROGRA~1\FOX\SANITY\LITHTECH
-  SANITY.EXE
+  [launch]
+  game=C:\Program Files\Fox\Sanity\lithtech\sanity.exe
+  installer=D:\SETUP.EXE
   ```
 
 * **Shipwreckers!** (Psygnosis CD): it needs a 3D card, and plays on the
@@ -2126,13 +1999,9 @@ opcode, `win32_version=98se` when a message names the version, more
   C=~/game-files/shipwreckers/installed
   D=~/game-files/shipwreckers/shipwreckers.cue cdrom
 
-  [autoexec]
-  SET TEMP=C:\WINDOWS\TEMP
-  D:
-  IF NOT EXIST C:\PROGRA~1\PSYGNO~1\SHIPWR~1\SW.EXE SETUP.EXE
-  C:
-  CD \PROGRA~1\PSYGNO~1\SHIPWR~1
-  SW
+  [launch]
+  game=C:\Program Files\Psygnosis\Shipwreckers!\Sw.exe
+  installer=D:\SETUP.EXE
   ```
 
 * **The Sims 2** (the 2004 US CDs): `machine=svga_toadforce`,
@@ -2165,20 +2034,20 @@ opcode, `win32_version=98se` when a message names the version, more
 * **Sorry!** (Hasbro Interactive's CD): the CD image on D:, and an empty
   folder as C:. The first start runs the CD's InstallShield 3 setup,
   `D:\SETUP\SETUP.EXE`. Take Next on its pages: the folder it offers
-  (`C:\Program Files\Hasbro Interactive\Sorry!`) is the one the `IF`
-  line checks, and the program folder's list shows a lone "!"
-  ([#2264](https://github.com/dividebysandwich/rust-dos/issues/2264)).
-  Press OK at the performance test and leave the mouse and keyboard
-  alone for its thirty seconds, then OK at "Setup is complete". A
-  RUNDLL message, "Error in advpack.dll, Missing entry:
-  LaunchINFSection", comes from DirectX 5's DirectPlay setup
-  ([#2271](https://github.com/dividebysandwich/rust-dos/issues/2271)):
-  press OK, as the game uses the built-in DirectPlay. The setup asks
-  for no restart and offers no DirectX choice. The game then starts,
-  and later starts go straight to it. It starts from the CD's `SORRY!`
-  folder by its short path, as a quoted long path at the prompt fails
-  ([#2266](https://github.com/dividebysandwich/rust-dos/issues/2266);
-  [running the setup on first
+  (`C:\Program Files\Hasbro Interactive\Sorry!`) is the one the `IF` line
+  checks, and the program folder's list shows a lone "!"
+  ([#2264](https://github.com/dividebysandwich/rust-dos/issues/2264)). Press
+  OK at the performance test and leave the mouse and keyboard alone for its
+  thirty seconds, then OK at "Setup is complete". A RUNDLL message, "Error
+  in advpack.dll, Missing entry: LaunchINFSection", comes from DirectX 5's
+  DirectPlay setup
+  ([#2271](https://github.com/dividebysandwich/rust-dos/issues/2271)): press
+  OK, as the game uses the built-in DirectPlay. The setup asks for no
+  restart and offers no DirectX choice. The game then starts, and later
+  starts go straight to it. It starts from the CD's `SORRY!` folder, the
+  working folder of the shortcut the setup makes, which `[launch]` can't
+  say, so the profile writes its commands in `[autoexec]` ([running the
+  setup on first
   start](../CONFIGURATION.md#running-the-setup-on-first-start)).
 
   ```ini
@@ -2197,12 +2066,11 @@ opcode, `win32_version=98se` when a message names the version, more
   D=~/game-files/sorry/disc.iso cdrom
 
   [autoexec]
-  SET TEMP=C:\WINDOWS\TEMP
   D:
   CD \SETUP
-  IF NOT EXIST C:\PROGRA~1\HASBRO~1\SORRY!\PLAY.EXE SETUP.EXE
+  IF NOT EXIST "C:\Program Files\Hasbro Interactive\Sorry!\Play.exe" SETUP.EXE
   CD \SORRY!
-  C:\PROGRA~1\HASBRO~1\SORRY!\PLAY.EXE
+  "C:\Program Files\Hasbro Interactive\Sorry!\Play.exe"
   ```
 
 * **Star Trek: Deep Space Nine: The Fallen**:
@@ -2239,21 +2107,16 @@ opcode, `win32_version=98se` when a message names the version, more
   C=~/game-files/ds9-the-fallen/installed
   D=~/game-files/ds9-the-fallen/StarTrekDeepSpaceNine-TheFallen-Win95-Eng.iso cdrom
 
-  [autoexec]
-  SET TEMP=C:\WINDOWS\TEMP
-  D:
-  IF NOT EXIST C:\PROGRA~1\DS9THE~1\SYSTEM\DS9.EXE SETUP.EXE
-  C:
-  CD \PROGRA~1\DS9THE~1\SYSTEM
-  DS9.EXE
+  [launch]
+  game=C:\Program Files\DS9TheFallen\system\DS9.exe
+  installer=D:\SETUP.EXE
   ```
 
-* **Stratosphere: Conquest of the Skies** (the English CD): the CD image
-  on D:, and an empty folder as C:. The first start runs the CD's setup,
-  `D:\SETUP\SETUP.EXE`: the Maximum Install (327 MB) into
-  `C:\Program Files\Stratosphere`, which the `IF` line checks. Later
-  starts run the game, which reads the CD as D:
-  ([running the setup on first
+* **Stratosphere: Conquest of the Skies** (the English CD): the CD image on
+  D:, and an empty folder as C:. The first start runs the CD's setup,
+  `D:\SETUP\SETUP.EXE`: the Maximum Install (327 MB) into `C:\Program
+  Files\Stratosphere`, which `game=` names. Later starts run the game, which
+  reads the CD as D: ([running the setup on first
   start](../CONFIGURATION.md#running-the-setup-on-first-start)).
 
   ```ini
@@ -2271,28 +2134,21 @@ opcode, `win32_version=98se` when a message names the version, more
   C=~/game-files/stratosphere/installed
   D=~/game-files/stratosphere/disc.cue cdrom
 
-  [autoexec]
-  SET TEMP=C:\WINDOWS\TEMP
-  SET TMP=C:\WINDOWS\TEMP
-  D:
-  CD \SETUP
-  IF NOT EXIST C:\PROGRA~1\STRATO~1\STRAT.EXE SETUP.EXE
-  C:
-  CD \PROGRA~1\STRATO~1
-  STRAT.EXE
+  [launch]
+  game=C:\Program Files\STRATOSPHERE\STRAT.EXE
+  installer=D:\SETUP\SETUP.EXE
   ```
 
-* **Sub Culture** (US CD, 3dfx version): the CD image goes on D:, and C:
-  is an empty folder before the first start. The CD's
+* **Sub Culture** (US CD, 3dfx version): the CD image goes on D:, and C: is
+  an empty folder before the first start. The CD's
   `INSTALL\WINDOWS\SETUP.EXE` (InstallShield 3) runs on the built-in
   Windows: pick the full installation, with the Windows 95, 3dfx and
-  Direct3D versions, into the default folder, which the `IF` line below
-  looks for. Criterion's patch `SCPATCH.EXE` updates the CD's 1.14 to
-  1.16 and runs on the built-in Windows. The profile starts the Glide
-  version, `SC3DFX.EXE`; `SC.EXE` and `SCD3D.EXE` are the software and
-  Direct3D ones. The game plays its CD music from the disc, so keep it
-  on D: ([running the setup on first
-  start](../CONFIGURATION.md#running-the-setup-on-first-start)).
+  Direct3D versions, into the default folder, which `game=` below names.
+  Criterion's patch `SCPATCH.EXE` updates the CD's 1.14 to 1.16 and runs on
+  the built-in Windows. The profile starts the Glide version, `SC3DFX.EXE`;
+  `SC.EXE` and `SCD3D.EXE` are the software and Direct3D ones. The game
+  plays its CD music from the disc, so keep it on D: ([running the setup on
+  first start](../CONFIGURATION.md#running-the-setup-on-first-start)).
 
   ```ini
   [game]
@@ -2311,14 +2167,9 @@ opcode, `win32_version=98se` when a message names the version, more
   C=~/game-files/sub-culture/installed
   D=~/game-files/sub-culture/sub-culture.cue cdrom
 
-  [autoexec]
-  SET TEMP=C:\WINDOWS\TEMP
-  SET TMP=C:\WINDOWS\TEMP
-  D:
-  IF NOT EXIST C:\PROGRA~1\CRITER~1\SUBCUL~1\SC3DFX.EXE INSTALL\WINDOWS\SETUP.EXE
-  C:
-  CD \PROGRA~1\CRITER~1\SUBCUL~1
-  SC3DFX.EXE
+  [launch]
+  game=C:\Program Files\CRITERION STUDIOS\SUB CULTURE\SC3DFX.EXE
+  installer=D:\INSTALL\WINDOWS\SETUP.EXE
   ```
 
 * **Test Drive 4**: update it to version 1.2 with its patch,
@@ -2336,7 +2187,8 @@ opcode, `win32_version=98se` when a message names the version, more
   ([running the setup on first
   start](../CONFIGURATION.md#running-the-setup-on-first-start)). Copy
   `TD42UP.EXE` into that folder after the install, and for one start
-  put a line `TD42UP.EXE` before `TD4_3DFX.EXE` in the profile.
+  add the lines `C:`, `CD "\Program Files\Test Drive 4"` and
+  `TD42UP.EXE` to the profile's `[autoexec]`.
 
   ```ini
   [game]
@@ -2354,13 +2206,9 @@ opcode, `win32_version=98se` when a message names the version, more
   C=~/game-files/test-drive-4/installed
   D=~/game-files/test-drive-4/TestDrive4.cue cdrom
 
-  [autoexec]
-  SET TEMP=C:\WINDOWS\TEMP
-  D:
-  IF NOT EXIST C:\PROGRA~1\TESTDR~1\TD4_3DFX.EXE SETUP.EXE
-  C:
-  CD \PROGRA~1\TESTDR~1
-  TD4_3DFX.EXE
+  [launch]
+  game=C:\Program Files\TEST DRIVE 4\TD4_3DFX.EXE
+  installer=D:\SETUP.EXE
   ```
 
 * **Timon & Pumbaa's Jungle Games** (a Windows 3.1 game):
@@ -2385,11 +2233,10 @@ opcode, `win32_version=98se` when a message names the version, more
   C=~/game-files/timon-and-pumbaa/installed
   D=~/game-files/timon-and-pumbaa/jungle.cue cdrom
 
-  [autoexec]
-  SET TEMP=C:\WINDOWS\TEMP
-  D:
-  IF NOT EXIST C:\DISNEY\JUNGLE\JUNGLE.EXE SETUP.EXE
-  C:\DISNEY\JUNGLE\JUNGLE.EXE C:\DISNEY\JUNGLE\JUNGLE.BIN
+  [launch]
+  game=C:\DISNEY\JUNGLE\jungle.exe
+  installer=D:\SETUP.EXE
+  args=C:\DISNEY\JUNGLE\JUNGLE.BIN
   ```
 
 * **The Tone Rebellion**: the CD image on D: and an empty folder as C:.
@@ -2420,15 +2267,9 @@ opcode, `win32_version=98se` when a message names the version, more
   C=~/game-files/tone-rebellion/installed
   D=~/game-files/tone-rebellion/tone-rebellion.cue cdrom
 
-  [autoexec]
-  SET TEMP=C:\WINDOWS\TEMP
-  SET TMP=C:\WINDOWS\TEMP
-  D:
-  CD \SETUP
-  IF NOT EXIST C:\PROGRA~1\TONE\FLOAT.EXE SETUP.EXE
-  C:
-  CD \PROGRA~1\TONE
-  FLOAT.EXE
+  [launch]
+  game=C:\Program Files\TONE\FLOAT.EXE
+  installer=D:\SETUP\SETUP.EXE
   ```
 
 * **Tribal Rage** (the CD, patched to 1.02): the CD image on D:, and an
@@ -2437,9 +2278,9 @@ opcode, `win32_version=98se` when a message names the version, more
   install points the game's data path at D: (in
   `C:\WINDOWS\TribalRage.ini`), so keep the CD there. Then update the
   game to 1.02: quit it, copy the patch's `TR_102.EXE` into the C:
-  folder, and for one start put a line `\TR_102.EXE` before
-  `TRIBAL~1.EXE` in the profile, which runs it from `C:\TRIBAL~1`.
-  Later starts run the game on the
+  folder, and for one start add the lines `C:`, `CD "\Tribal Rage"` and
+  `\TR_102.EXE` to the profile's `[autoexec]`, which run it from the
+  game's folder. Later starts run the game on the
   [ToadForce](../CONFIGURATION.md#toadforce)
   ([running the setup on first
   start](../CONFIGURATION.md#running-the-setup-on-first-start)).
@@ -2460,14 +2301,9 @@ opcode, `win32_version=98se` when a message names the version, more
   C=~/game-files/tribal-rage/installed
   D=~/game-files/tribal-rage/disc.cue cdrom
 
-  [autoexec]
-  SET TEMP=C:\WINDOWS\TEMP
-  SET TMP=C:\WINDOWS\TEMP
-  D:
-  IF NOT EXIST C:\TRIBAL~1\TRIBAL~1.EXE SETUP.EXE
-  C:
-  CD \TRIBAL~1
-  TRIBAL~1.EXE
+  [launch]
+  game=C:\TRIBAL RAGE\TribalRage.exe
+  installer=D:\SETUP.EXE
   ```
 
 * **Wages of War**: `win32_depth=8`; it says it must run with 256
@@ -2497,21 +2333,16 @@ opcode, `win32_version=98se` when a message names the version, more
   C=~/game-files/wages-of-war/installed
   D=~/game-files/wages-of-war/WagesOfWar.iso cdrom
 
-  [autoexec]
-  SET TEMP=C:\WINDOWS\TEMP
-  D:
-  CD \SETUP
-  IF NOT EXIST C:\PROGRA~1\WAGESO~1\WOW.EXE SETUP.EXE
-  C:
-  CD \PROGRA~1\WAGESO~1
-  WOW.EXE
+  [launch]
+  game=C:\Program Files\WAGES OF WAR\WOW.EXE
+  installer=D:\SETUP\SETUP.EXE
   ```
 
-* **WarGames** (US CD, v1.01): Direct3D on a Voodoo3. The disc image goes
-  on D:, and C: is an empty folder before the first start. The disc's
-  `SETUP.EXE` (InstallShield 5) runs on the built-in Windows and
-  installs into `C:\WARGAMES`, which the `IF` line below looks for. A
-  click on the minimap doesn't move the view
+* **WarGames** (US CD, v1.01): Direct3D on a Voodoo3. The disc image goes on
+  D:, and C: is an empty folder before the first start. The disc's
+  `SETUP.EXE` (InstallShield 5) runs on the built-in Windows and installs
+  into `C:\WARGAMES`, which `game=` below names. A click on the minimap
+  doesn't move the view
   ([#782](https://github.com/dividebysandwich/rust-dos/issues/782))
   ([running the setup on first
   start](../CONFIGURATION.md#running-the-setup-on-first-start)).
@@ -2531,13 +2362,9 @@ opcode, `win32_version=98se` when a message names the version, more
   C=~/game-files/wargames/installed
   D=~/game-files/wargames/wargames.cue cdrom
 
-  [autoexec]
-  SET TEMP=C:\WINDOWS\TEMP
-  D:
-  IF NOT EXIST C:\WARGAMES\WARGAMES.EXE SETUP.EXE
-  C:
-  CD \WARGAMES
-  WARGAMES.EXE
+  [launch]
+  game=C:\WARGAMES\WARGAMES.EXE
+  installer=D:\SETUP.EXE
   ```
 
 * **Warhammer: Shadow of the Horned Rat** (the Windows 95 version):
@@ -2584,13 +2411,9 @@ opcode, `win32_version=98se` when a message names the version, more
   C=~/game-files/zax/installed
   D=~/game-files/zax/zax.cue cdrom
 
-  [autoexec]
-  SET TEMP=C:\WINDOWS\TEMP
-  D:
-  IF NOT EXIST C:\PROGRA~1\ZAX\ZAX.EXE INSTAL~1.EXE
-  C:
-  CD \PROGRA~1\ZAX
-  ZAX.EXE
+  [launch]
+  game=C:\Program Files\ZAX\ZAX.EXE
+  installer=D:\INSTAL~1.EXE
   ```
 
 * **SafeDisc and SecuROM games**: use an image of the disc that keeps

@@ -282,8 +282,8 @@ pub fn enum_attached_surfaces(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         .surface(id)
         .map(|s| s.attached.clone())
         .unwrap_or_default();
-    for (other, _) in attached {
-        let iface = super::iface(cpu, other, vtable);
+    for link in attached.iter() {
+        let iface = super::iface(cpu, link.to(), vtable);
         if iface != 0 {
             vars.push(iface);
         }

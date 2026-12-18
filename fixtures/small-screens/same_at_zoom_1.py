@@ -63,7 +63,7 @@ def run_scene(exe, work, name, drive, typed, until_ms):
     proc = subprocess.Popen(
         [str(exe), "--config", str(folder / "run.conf"), "--hidden", "--deterministic",
          "--cycles", "10000", "--start-time", "1999-06-01 12:00:00",
-         "--debug-server", "127.0.0.1:0", "--log", str(folder / "rust-dos.log")],
+         "--debug-server", "127.0.0.1:0", "--log", str(folder / "rust-dos.log"), "--mute"],
         stdout=out, stderr=subprocess.STDOUT,
     )
     print(f"{name}: emulator pid {proc.pid}")

@@ -349,8 +349,10 @@ fn ioctl_440a_gives_the_sft_flags_and_keeps_ax() {
     // AX=4400h gives a file the same word.
     dos(&mut cpu, 0x4400, h, 0, 0).unwrap();
     assert_eq!(cpu.dx(), 0x0040 | drive);
-    // A device has no driver attributes in the high byte, unlike AX=4400h.
-    dos(&mut cpu, 0x4400, 1, 0, 0).unwrap();
+    // A device has no driver attributes in the high byte, unlike AX=4400h,
+    // which gives its word in AX too, as Windows 98 SE's MS-DOS 7.10 does
+    // (fixtures/probe-vwin32-int21dispatch).
+    assert_eq!(dos(&mut cpu, 0x4400, 1, 0, 0), Ok(0x80D3));
     assert_eq!(cpu.dx(), 0x80D3);
     assert_eq!(dos(&mut cpu, 0x440A, 1, 0, 0xFFFF), Ok(0x440A));
     assert_eq!(cpu.dx(), 0x00D3);

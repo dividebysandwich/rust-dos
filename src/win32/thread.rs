@@ -147,7 +147,9 @@ pub struct Thread {
     /// with SSE; None for a thread that hasn't run yet.
     pub sse: Option<([u128; 8], u32)>,
     /// Its debug registers while it doesn't run, as a CONTEXT has them:
-    /// each thread has its own breakpoints.
+    /// each thread has its own breakpoints, except that the Win16 tasks
+    /// share theirs under Windows 3.1's VMM
+    /// (`win16::task::share_debug_registers`).
     pub dr: seh::DebugRegs,
     /// Its last error in a state saved before its TIB held it (`TIB_98`),
     /// which the load puts there.
@@ -175,6 +177,13 @@ pub struct Thread {
     /// The VxD control procedure it called at level 0 and what goes on
     /// when that returns (vxdldr.rs).
     pub vxd_call: Since<{ super::vxdldr::VXD_SAVED }, Option<super::vxdldr::VxdCall>>,
+    /// An alertable wait was ended for an APC and is being retried to run
+    /// it before checking the wait's other conditions.
+    pub apc_reentry: Since<{ super::user32::message::WAIT_STATUS_SAVED }, bool>,
+    /// This thread's HOSTENT and inet_ntoa text, once either is needed.
+    pub(crate) winsock_block: Since<{ super::wsock32::ANSWER_BLOCK_SAVED }, Option<u32>>,
+    /// This thread's SERVENT and PROTOENT, once either is needed.
+    pub(crate) winsock_database: Since<{ super::wsock32::SOCKETS_SAVED }, Option<u32>>,
 }
 
 impl Thread {
@@ -260,6 +269,143 @@ pub(super) fn charge(cpu: &mut Cpu) {
     }
 }
 
+/// `charge` at a switch of an idle skip's passes (`idle::thread_switched`):
+/// at `now`, the clock's microseconds and `Cpu::executed` there, to the
+/// thread `tid`, which gave the processor to another there. The skip
+/// replays the switches of its passes in their order, so each thread gets
+/// what it would have had if the passes had run.
+pub(crate) fn charge_switch(win32: &mut Win32, now: (u64, u64), tid: u32) {
+    if !win32.active() {
+        return;
+    }
+    let run_from = win32.run_mark.replace(now.0);
+    if let (Some(t0), Some((p, t))) = (run_from, find(win32, tid)) {
+        *win32.processes[p].threads[t].run_micros += now.0.saturating_sub(t0);
+    }
+    if let Some((t0, i0)) = win32.times.mark.replace(now) {
+        let e = win32.times.by_thread.entry(tid).or_default();
+        e.0 += now.0.saturating_sub(t0);
+        e.1 += now.1.saturating_sub(i0);
+    }
+}
+
+/// What the switches between threads keep outside RAM, which an idle proof
+/// that follows them (`idle::thread_switched`) compares between the
+/// visits of its head: each thread's saved state and what it waits for,
+/// which process and thread run, and the threads preempted. What a thread
+/// has run (`charge`) and when the running one's turn started aren't in
+/// it: they move on with the passes, and a skip moves them on as the
+/// passes would have.
+#[derive(PartialEq)]
+pub(crate) struct Rotation {
+    running: usize,
+    preempted: Vec<(u32, u64)>,
+    threads: Vec<RotationThread>,
+}
+
+#[derive(PartialEq)]
+struct RotationThread {
+    current: bool,
+    id: u32,
+    ctx: Context,
+    fpu: Vec<u8>,
+    sse: Option<([u128; 8], u32)>,
+    dr: seh::DebugRegs,
+    suspended: u32,
+    priority: i32,
+    exit_code: Option<u32>,
+    /// The wait's objects, timeout, section and whether it waits for all.
+    wait: Option<(Vec<u32>, Option<u64>, u32, bool)>,
+    calls: usize,
+    apcs: usize,
+}
+
+impl Rotation {
+    /// Whether `other` is the same but for the general registers of the
+    /// threads' saved contexts, which may hold counts (`idle::count`).
+    pub(crate) fn same_but_registers(&self, other: &Rotation) -> bool {
+        let blank = |r: &Rotation| Rotation {
+            running: r.running,
+            preempted: r.preempted.clone(),
+            threads: r
+                .threads
+                .iter()
+                .map(|t| RotationThread {
+                    ctx: Context {
+                        gpr: [0; 8],
+                        ..t.ctx
+                    },
+                    fpu: t.fpu.clone(),
+                    wait: t.wait.clone(),
+                    ..*t
+                })
+                .collect(),
+        };
+        blank(self) == blank(other)
+    }
+
+    /// The general registers of thread `tid`'s saved context.
+    pub(crate) fn registers(&self, tid: u32) -> Option<[u32; 8]> {
+        self.threads.iter().find(|t| t.id == tid).map(|t| t.ctx.gpr)
+    }
+
+    /// The threads and their saved contexts' general registers.
+    pub(crate) fn all_registers(&self) -> impl Iterator<Item = (u32, [u32; 8])> + '_ {
+        self.threads.iter().map(|t| (t.id, t.ctx.gpr))
+    }
+}
+
+/// The general registers of thread `tid`'s saved context, which it gets
+/// back when it next runs.
+pub(crate) fn saved_registers(win32: &Win32, tid: u32) -> Option<[u32; 8]> {
+    let (p, t) = find(win32, tid)?;
+    Some(win32.processes[p].threads[t].ctx.gpr)
+}
+
+/// Set general register `index` of thread `tid`'s saved context to
+/// `value`.
+pub(crate) fn set_saved_register(win32: &mut Win32, tid: u32, index: usize, value: u32) {
+    if let Some((p, t)) = find(win32, tid) {
+        win32.processes[p].threads[t].ctx.gpr[index] = value;
+    }
+}
+
+/// The state of the threads that `Rotation` compares.
+pub(crate) fn rotation(win32: &Win32) -> Rotation {
+    let threads = win32
+        .processes
+        .iter()
+        .flat_map(|process| {
+            process
+                .threads
+                .iter()
+                .enumerate()
+                .map(move |(t, thread)| RotationThread {
+                    current: process.current == Some(t),
+                    id: thread.id,
+                    ctx: thread.ctx,
+                    fpu: thread.fpu.clone(),
+                    sse: thread.sse,
+                    dr: thread.dr,
+                    suspended: thread.suspended,
+                    priority: thread.priority,
+                    exit_code: thread.exit_code,
+                    wait: thread
+                        .wait
+                        .as_ref()
+                        .map(|w| (w.objects.clone(), w.deadline, w.section, w.all)),
+                    calls: thread.calls.len(),
+                    apcs: thread.apcs.len(),
+                })
+        })
+        .collect();
+    Rotation {
+        running: win32.running,
+        preempted: win32.preempted.clone(),
+        threads,
+    }
+}
+
 /// The emulated microseconds and instructions each thread has had since
 /// the first ran or the last load, by thread id, 0 for the idle loop:
 /// `thread_times` in the debug server's `/api/win32`.
@@ -308,12 +454,15 @@ fn save(cpu: &mut Cpu, ctx: Context) {
     let Some(process) = win32.processes.get_mut(win32.running) else {
         return;
     };
-    if let Some(thread) = process.current_thread_mut() {
-        thread.ctx = ctx;
-        thread.fpu = fpu;
-        thread.sse = sse;
-        thread.dr = dr;
-    }
+    let Some(thread) = process.current_thread_mut() else {
+        return;
+    };
+    thread.ctx = ctx;
+    thread.fpu = fpu;
+    thread.sse = sse;
+    thread.dr = dr;
+    let tid = thread.id;
+    crate::win16::task::share_debug_registers(win32, tid, &dr);
 }
 
 /// Run the thread `at`, from its saved state, with a new turn.
@@ -358,6 +507,7 @@ fn run(cpu: &mut Cpu, (p, t): At, used: u64) {
     seh::set_debug_registers(cpu, &dr);
     super::directories::switch(cpu, owner);
     super::system::enter_user(cpu, &ctx);
+    crate::win16::interrupt_calls16(cpu);
     arm_turn(cpu);
 }
 
@@ -457,6 +607,11 @@ fn next_turn(cpu: &mut Cpu, running: At, ctx: Context) -> bool {
     false
 }
 
+/// Whether a thread of a program can run (`next_ready`).
+pub fn any_ready(win32: &Win32) -> bool {
+    next_ready(win32, None).is_some()
+}
+
 /// The next thread after `after` in turn that can run, if one can: the
 /// threads of all processes, in order.
 fn next_ready(win32: &Win32, after: Option<At>) -> Option<At> {
@@ -519,6 +674,18 @@ pub fn reschedule(cpu: &mut Cpu) {
 /// while the main thread waits for the retrace in SwapBuffers, and the
 /// host ran the spin several times slower than the emulated time it
 /// covered (#1007).
+///
+/// Where another thread of the same process takes the turn, a proof
+/// follows the switch too (`idle::thread_switched`): threads that all
+/// wait in Sleep(0) loops hand the processor round in the same order,
+/// and the passes of that round are a busy-wait loop like one thread's,
+/// as Star Trek: Generations' three threads wait for a film's next frame
+/// (#3939). The proof compares what the switches keep outside RAM
+/// (`Rotation`), counts the threads keep in their registers included,
+/// and a skip charges each thread its share of the passes skipped
+/// (`charge_switch`). A switch to another process's thread, or
+/// to or from a Win16 task, which loads more than the thread's context,
+/// ends the proof.
 pub fn yield_turn(cpu: &mut Cpu) -> bool {
     let win32 = &mut cpu.bus.win32;
     let Some(running) = current(win32) else {
@@ -539,8 +706,16 @@ pub fn yield_turn(cpu: &mut Cpu) -> bool {
     });
     match next {
         Some(at) => {
+            let from = win32.processes[running.0].threads[running.1].id;
+            let to = win32.processes[at.0].threads[at.1].id;
+            let follows = at.0 == running.0
+                && !crate::win16::is_task(win32, from)
+                && !crate::win16::is_task(win32, to);
             save(cpu, Context::of(cpu));
             enter(cpu, at);
+            if follows {
+                crate::idle::thread_switched(cpu, from, to);
+            }
             true
         }
         None => {
@@ -622,12 +797,15 @@ fn idle(cpu: &mut Cpu) {
     cpu.bus.win32.turn_due = None;
 }
 
-/// The idle loop's trap: a thread that can run does, or time passes to
-/// the next interrupt.
+/// The idle loop's trap: a thread that can run does, or else a DOS
+/// program that waits for that starts (dosvm.rs), or time passes to the
+/// next interrupt.
 pub fn idle_trap(cpu: &mut Cpu) {
     wake(cpu);
     match next_ready(&cpu.bus.win32, None) {
         Some(at) => enter(cpu, at),
+        None if super::dosvm::resume_idle(cpu) => {}
+        None if super::dosvm::start_idle(cpu) => {}
         None => cpu.idle = true,
     }
 }
@@ -664,6 +842,7 @@ pub fn after_interrupt(cpu: &mut Cpu, ctx: Context) {
                 arm_turn(cpu);
             }
             super::system::enter_user(cpu, &ctx);
+            crate::win16::interrupt_calls16(cpu);
         }
     }
 }
@@ -756,6 +935,7 @@ fn signaled(objects: &Objects, id: u32, tid: u32) -> bool {
             exit_code.is_some()
         }
         Some(Kind::Dos { .. } | Kind::File { .. }) => true,
+        Some(Kind::PipeRead { .. } | Kind::PipeWrite { .. } | Kind::Console { .. }) => false,
         Some(Kind::Change { signaled, .. }) => *signaled,
         Some(
             Kind::Mapping { .. } | Kind::Find { .. } | Kind::Snapshot { .. } | Kind::Vxd { .. },
@@ -849,9 +1029,120 @@ pub fn poll_objects(cpu: &mut Cpu, ids: &[u32], all: bool) -> Option<u32> {
     try_take(&mut cpu.bus.win32.objects, tid, ids, all)
 }
 
+/// The thread that runs as a service is called (`hold_for_cd`), if one
+/// does.
+pub fn caller(win32: &Win32) -> Option<(usize, usize)> {
+    current(win32)
+}
+
+/// A call of the thread `caller` (`caller`, taken before the call) read
+/// from a CD, which the drive takes the time the service charged to read
+/// with `cd_speed` (`Bus::cd_read`): the call has returned, and the thread
+/// goes on once that time has passed, with what the call returned in EAX.
+/// Other threads run meanwhile; a Win16 task keeps the turn, so the other
+/// tasks wait too, but it makes the calls queued for it at interrupt time
+/// (`cd_hold_makes_calls`). With no caller, the call started a program
+/// from DOS, and its first thread, which runs now, waits for the files
+/// its start read. A thread that the call left waiting already (it
+/// blocked) or that no longer runs (the call switched to another), or
+/// that a DOS program the call started is about to run in, isn't held,
+/// and nor is the thread that runs instead: the time is dropped
+/// (`Bus::drop_cd_time`).
+pub fn hold_for_cd(cpu: &mut Cpu, caller: Option<(usize, usize)>) {
+    if cpu.bus.disk_io.cd_pending() == 0 {
+        return;
+    }
+    let running = current(&cpu.bus.win32);
+    let held = caller.map_or(running.is_some(), |caller| running == Some(caller))
+        && !super::dosvm::starts_now(cpu)
+        && process(cpu).current_thread().is_some_and(|t| t.wait.is_none());
+    if !held {
+        cpu.bus.drop_cd_time();
+        return;
+    }
+    let ns = cpu.bus.disk_io.take_cd_pending();
+    let deadline = cpu.bus.clock.now_micros() + ns.div_ceil(1000);
+    let tid = process(cpu).current_thread().map_or(0, |t| t.id);
+    if crate::win16::current_task(cpu).is_some() {
+        let now = cpu.bus.clock.now_micros();
+        let holds = &mut cpu.bus.mscdex.cd_holds;
+        holds.retain(|&(t, until)| t != tid && until > now);
+        holds.push((tid, deadline));
+    }
+    let result = cpu.eax();
+    block(
+        cpu,
+        Wait {
+            deadline: Some(deadline),
+            timeout_result: result,
+            ..Wait::default()
+        },
+    );
+}
+
+/// The Win16 task of the thread `tid` has a call to make at interrupt
+/// time (`win16::queue_call16`): if it is held for the CD (`hold_for_cd`),
+/// its wait ends, so it makes the call while the drive reads, as Windows
+/// 3.1 makes them at interrupt time during a read, and the hold goes on
+/// once the calls are made (`hold_after_calls`). Whether it was held.
+pub fn cd_hold_makes_calls(cpu: &mut Cpu, tid: u32) -> bool {
+    let now = cpu.bus.clock.now_micros();
+    let Some(&(_, until)) = cpu
+        .bus
+        .mscdex
+        .cd_holds
+        .iter()
+        .find(|&&(t, until)| t == tid && until > now)
+    else {
+        return false;
+    };
+    let Some((p, t)) = find(&cpu.bus.win32, tid) else {
+        return false;
+    };
+    let result = match &cpu.bus.win32.processes[p].threads[t].wait {
+        Some(wait) if wait.deadline == Some(until) && wait.objects.is_empty() => {
+            wait.timeout_result
+        }
+        _ => return false,
+    };
+    end_wait(&mut cpu.bus.win32, (p, t), result);
+    true
+}
+
+/// The running Win16 task made the calls queued for it, and goes on: if
+/// they ended its hold for the CD early (`cd_hold_makes_calls`), it waits
+/// for the rest of the drive's time, with EAX as it is.
+pub fn hold_after_calls(cpu: &mut Cpu) {
+    let now = cpu.bus.clock.now_micros();
+    let Some(thread) = process(cpu).current_thread() else {
+        return;
+    };
+    let (tid, waits) = (thread.id, thread.wait.is_some());
+    let holds = &mut cpu.bus.mscdex.cd_holds;
+    holds.retain(|&(_, until)| until > now);
+    let Some(&(_, until)) = holds.iter().find(|&&(t, _)| t == tid) else {
+        return;
+    };
+    if waits {
+        return;
+    }
+    let result = cpu.eax();
+    block(
+        cpu,
+        Wait {
+            deadline: Some(until),
+            timeout_result: result,
+            ..Wait::default()
+        },
+    );
+}
+
 /// The running thread waits for `wait`, and another runs meanwhile. What
 /// the wait returns is in EAX when it goes on.
 pub fn block(cpu: &mut Cpu, wait: Wait) {
+    if wait.queue.is_none() {
+        super::user32::group::before_wait(cpu);
+    }
     for &id in &wait.objects {
         cpu.bus.win32.objects.hold(id);
     }
@@ -886,29 +1177,57 @@ pub(crate) fn schedule_waits(bus: &mut Bus) {
     bus.reschedule_timers();
 }
 
-/// Queue the APC `function(argument)` for the thread `at`. A thread that
-/// waits alertably stops waiting and calls the function it waits in
-/// again, which runs the APC and returns WAIT_IO_COMPLETION: its context
-/// is still just past that function's trap, which it goes back to. It
-/// doesn't wait again, as the APCs it finds are run first. A thread whose
-/// context SetThreadContext replaced while it waited goes on where that
-/// context says, with WAIT_IO_COMPLETION in EAX, and its APCs stay queued
-/// for its next alertable wait.
-pub fn queue_apc(win32: &mut Win32, at: At, function: u32, argument: u32) {
+/// Queue the APC `function(argument)` for the thread `at`. An alertable
+/// wait stops for it and calls the function it waits in again, which runs
+/// the APC and returns WAIT_IO_COMPLETION. A message WAITALL needs both
+/// its queue condition and objects. If the queue is already ready, it
+/// lets a ready object win before a later wake delivers the APC. A thread
+/// whose context SetThreadContext replaced while it waited goes on where
+/// that context says, with WAIT_IO_COMPLETION in EAX, and its APCs stay
+/// queued for its next wait.
+pub fn queue_apc(win32: &mut Win32, at: At, function: u32, argument: u32, now: u64) {
     let (p, t) = at;
     let running = current(win32) == Some(at);
     let thread = &mut win32.processes[p].threads[t];
     thread.apcs.push((function, argument));
-    let Some(past_trap) = thread.wait.as_ref().map(|w| *w.alertable).filter(|&a| a != 0) else {
+    let (tid, wait) = (thread.id, thread.wait.clone());
+    let Some(wait) = wait.filter(|w| *w.alertable != 0) else {
         return;
     };
     if running {
         return;
     }
+    // A message wait with WAITALL needs both its queue condition and its
+    // objects. If the queue is already ready, let the next wake choose
+    // between an object signal and the pending APC. If it is not ready,
+    // the APC ends the wait as usual.
+    if wait.all && wait.queue.is_some() && !wait.objects.is_empty() {
+        let queue = queue_result(win32, tid, &wait, now);
+        if queue.is_some() {
+            if let Some(result) = try_wake(&mut win32.objects, tid, &wait, queue) {
+                end_wait(win32, at, result);
+            }
+            return;
+        }
+    }
+    let past_trap = *wait.alertable;
+    let thread = &mut win32.processes[p].threads[t];
     if thread.ctx.eip == past_trap {
         thread.ctx.eip = past_trap.wrapping_sub(super::TRAP_LEN);
+        thread.apc_reentry = Since(true);
     }
     end_wait(win32, at, WAIT_IO_COMPLETION);
+}
+
+/// Whether the running thread is re-entering an alertable wait to run its
+/// APCs before checking the conditions that woke it.
+pub fn take_apc_reentry(cpu: &mut Cpu) -> bool {
+    let Some(thread) = process(cpu).current_thread_mut() else {
+        return false;
+    };
+    let reentry = *thread.apc_reentry;
+    thread.apc_reentry = Since(false);
+    reentry
 }
 
 /// End the wait of the thread `at`, which returns `result`.
@@ -936,7 +1255,7 @@ pub fn end_wait(win32: &mut Win32, (p, t): At, result: u32) {
 /// every thread's wait at each SetEvent and ReleaseMutex, which made
 /// ReleaseMutex cost the host as much as two other calls (#1222).
 /// Whether it ended a wait.
-pub fn object_changed(win32: &mut Win32, id: u32) -> bool {
+pub fn object_changed(win32: &mut Win32, id: u32, now: u64) -> bool {
     let running = current(win32);
     let mut ended = false;
     for p in 0..win32.processes.len() {
@@ -948,13 +1267,29 @@ pub fn object_changed(win32: &mut Win32, id: u32) -> bool {
             let Some(wait) = thread.wait.as_ref().filter(|w| w.objects.contains(&id)) else {
                 continue;
             };
-            if let Some(result) = try_wait(&mut win32.objects, thread.id, wait) {
+            let queue = queue_result(win32, thread.id, wait, now);
+            if let Some(result) = try_wake(&mut win32.objects, thread.id, wait, queue) {
                 end_wait(win32, (p, t), result);
                 ended = true;
             }
         }
     }
     ended
+}
+
+fn queue_result(win32: &Win32, tid: u32, wait: &Wait, now: u64) -> Option<u32> {
+    let queue = wait.queue.as_ref()?;
+    super::user32::message::wait_ready(win32, tid, queue, now)
+        .then(|| queue.wake_result.unwrap_or(wait.objects.len() as u32))
+}
+
+fn try_wake(objects: &mut Objects, tid: u32, wait: &Wait, queue: Option<u32>) -> Option<u32> {
+    if wait.all && wait.queue.is_some() && !wait.objects.is_empty() {
+        queue?;
+        try_wait(objects, tid, wait)
+    } else {
+        queue.or_else(|| try_wait(objects, tid, wait))
+    }
 }
 
 /// End the waits that can end now. The threads whose waits timed out.
@@ -965,6 +1300,7 @@ pub fn wake(cpu: &mut Cpu) -> Vec<At> {
     super::dsound::tick(cpu);
     super::wnaspi32::tick(cpu);
     super::dplayx::poll(cpu);
+    super::wsock32::udp::poll(cpu);
     // The change notifications the waiting threads wait for look at
     // their directories again.
     super::kernel32::change::poll_blocked(cpu);
@@ -972,6 +1308,7 @@ pub fn wake(cpu: &mut Cpu) -> Vec<At> {
     let win32 = &mut cpu.bus.win32;
     let running = current(win32);
     let mut timed_out = Vec::new();
+    let mut reschedule = false;
     for p in 0..win32.processes.len() {
         for t in 0..win32.processes[p].threads.len() {
             let thread = &win32.processes[p].threads[t];
@@ -982,21 +1319,62 @@ pub fn wake(cpu: &mut Cpu) -> Vec<At> {
                 continue;
             }
             let tid = thread.id;
-            let result = try_wait(&mut win32.objects, tid, &wait)
+            let pending_apc = !thread.apcs.is_empty();
+            let queue = queue_result(win32, tid, &wait, now);
+            let result = try_wake(&mut win32.objects, tid, &wait, queue)
                 .or_else(|| {
-                    let queue = wait.queue.as_ref()?;
-                    super::user32::message::wait_ready(win32, tid, queue, now)
-                        .then_some(wait.objects.len() as u32)
-                })
-                .or_else(|| {
+                    // An alertable message WAITALL that didn't end runs
+                    // its APC now. `queue_apc` left it waiting only so a
+                    // ready object could win first: once the queue isn't
+                    // ready, nothing else would end it for the APC.
+                    if wait.all
+                        && wait.queue.is_some()
+                        && !wait.objects.is_empty()
+                        && *wait.alertable != 0
+                        && pending_apc
+                    {
+                        let past_trap = *wait.alertable;
+                        let thread = &mut win32.processes[p].threads[t];
+                        if thread.ctx.eip == past_trap {
+                            thread.ctx.eip = past_trap.wrapping_sub(super::TRAP_LEN);
+                            thread.apc_reentry = Since(true);
+                        }
+                        return Some(WAIT_IO_COMPLETION);
+                    }
                     wait.deadline.filter(|&d| now >= d)?;
-                    timed_out.push((p, t));
-                    Some(wait.timeout_result)
+                    if wait.queue.as_ref().is_some_and(|q| q.wake_result.is_some()) {
+                        // WaitMessage has no timeout. A timer may have
+                        // been canceled or moved since it blocked.
+                        let due = super::user32::message::next_unseen_timer(&win32.user, tid);
+                        if let Some(wait) = &mut win32.processes[p].threads[t].wait {
+                            wait.deadline = due;
+                        }
+                        reschedule = true;
+                        return None;
+                    }
+                    if *wait.alertable != 0 && pending_apc {
+                        let past_trap = *wait.alertable;
+                        let thread = &mut win32.processes[p].threads[t];
+                        // A thread that SetThreadContext moved goes on
+                        // where its context says, and its next alertable
+                        // wait looks at its input first.
+                        if thread.ctx.eip == past_trap {
+                            thread.ctx.eip = past_trap.wrapping_sub(super::TRAP_LEN);
+                            thread.apc_reentry = Since(true);
+                        }
+                        Some(WAIT_IO_COMPLETION)
+                    } else {
+                        timed_out.push((p, t));
+                        Some(wait.timeout_result)
+                    }
                 });
             if let Some(result) = result {
                 end_wait(win32, (p, t), result);
             }
         }
+    }
+    if reschedule {
+        schedule_waits(&mut cpu.bus);
     }
     timed_out
 }
@@ -1079,6 +1457,13 @@ pub fn exit_current(cpu: &mut Cpu, code: u32) {
     let Some((p, t)) = current(&cpu.bus.win32) else {
         return;
     };
+    // A Win16 task that shares its debug registers leaves them to the
+    // others.
+    let (tid, dr) = (
+        cpu.bus.win32.processes[p].threads[t].id,
+        seh::debug_registers(cpu),
+    );
+    crate::win16::task::share_debug_registers(&mut cpu.bus.win32, tid, &dr);
     let others = cpu.bus.win32.processes[p]
         .threads
         .iter()
@@ -1088,14 +1473,16 @@ pub fn exit_current(cpu: &mut Cpu, code: u32) {
         super::exit(cpu, code);
         return;
     }
-    end(&mut cpu.bus.win32, p, t, code);
+    end_alone(cpu, p, t, code);
     wake(cpu);
     reschedule(cpu);
 }
 
 /// The thread `t` of the process `p` ends with `code`: its object is
 /// signaled, its mutexes are abandoned, and it lets go of its object.
-pub fn end(win32: &mut Win32, p: usize, t: usize, code: u32) {
+/// A Win16 thread that owned the raw VGA gives the screen back.
+pub fn end(cpu: &mut Cpu, p: usize, t: usize, code: u32) {
+    let win32 = &mut cpu.bus.win32;
     let thread = &mut win32.processes[p].threads[t];
     if thread.exit_code.is_some() {
         return;
@@ -1105,6 +1492,8 @@ pub fn end(win32: &mut Win32, p: usize, t: usize, code: u32) {
     thread.apcs.clear();
     let (tid, own) = (thread.id, thread.object);
     let wait = thread.wait.take();
+    let winsock_blocks = [thread.winsock_block.0.take(), thread.winsock_database.0.take()];
+    win32.user.input.forget_cursor_count(tid);
     super::user32::message::thread_ended(win32, tid);
     crate::win16::flat::thread_ended(win32, tid);
     let objects = &mut win32.objects;
@@ -1131,6 +1520,30 @@ pub fn end(win32: &mut Win32, p: usize, t: usize, code: u32) {
         *exit_code = Some(code);
     }
     objects.release(own);
+    if winsock_blocks.iter().any(Option::is_some) {
+        let mut process = std::mem::take(&mut cpu.bus.win32.processes[p]);
+        for block in winsock_blocks.into_iter().flatten() {
+            process.heap.free(&process.memory, &mut cpu.bus, block);
+        }
+        cpu.bus.win32.processes[p] = process;
+    }
+    super::end_win16_vga(cpu, tid);
+}
+
+/// The thread `t` of the process `p` ends with `code` (`end`) while the
+/// process goes on, and its windows go with it, without the messages
+/// DestroyWindow sends, however it ended: by returning, ExitThread or
+/// TerminateThread (fixtures/probe-thread-exit-windows). The windows of
+/// a process that ends, ExitProcess's other threads' included, go with
+/// it in `user32::process_ended`, after the VGA a DISPDIB window has is
+/// given back and before DirectDraw gives back the mode the process set.
+pub fn end_alone(cpu: &mut Cpu, p: usize, t: usize, code: u32) {
+    end(cpu, p, t, code);
+    let process = &cpu.bus.win32.processes[p];
+    if !process.exiting {
+        let tid = process.threads[t].id;
+        super::user32::destroy_thread_windows(cpu, tid);
+    }
 }
 
 crate::state_fields!(Wait {
@@ -1202,7 +1615,10 @@ crate::state_fields!(Thread {
     apcs,
     execution_state,
     run_micros,
-    vxd_call
+    vxd_call,
+    winsock_block,
+    winsock_database,
+    apc_reentry
 });
 
 #[cfg(test)]
@@ -1211,6 +1627,31 @@ mod tests {
     use crate::savestate::Lost;
     use crate::win32::loader::{TIB_LAST_ERROR, TIB_TLS_ARRAY, TLS_ARRAY, TLS_SLOTS};
     use crate::win32::memory::{PAGE, Pool, SYSTEM};
+
+    #[test]
+    fn ending_the_vdd_owner_gives_the_screen_back() {
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        let owner = 42;
+        cpu.bus.win32.processes.push(super::super::Process {
+            threads: vec![
+                Thread {
+                    id: owner,
+                    ..Thread::default()
+                },
+                Thread {
+                    id: 43,
+                    ..Thread::default()
+                },
+            ],
+            ..Default::default()
+        });
+        super::super::take_win16_vga(&mut cpu, owner);
+        assert!(cpu.bus.win32.raw_vga_shown());
+        end(&mut cpu, 0, 1, 0);
+        assert!(cpu.bus.win32.raw_vga_shown());
+        end(&mut cpu, 0, 0, 0);
+        assert!(!cpu.bus.win32.raw_vga_shown());
+    }
 
     /// What an older state has in slot `slot` of the TIB at `tib`.
     fn value(tib: u32, slot: u32) -> u32 {

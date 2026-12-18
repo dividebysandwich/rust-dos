@@ -25,18 +25,18 @@
 //!   and BAR 1 its linear frame buffer, so reading and writing it is
 //!   the first kind's.
 //!
-//! The desktop is 32 bits a pixel on the first and third kinds (24 on
-//! an S3 ViRGE), and 16 (5-6-5) on the second, as Windows 95 with a
-//! Voodoo3 was usually set up; it is at the start of video memory. With
-//! `win32_depth=8` it is 8 bits a pixel on all, its colours GDI's system
-//! palette, which the DAC (or the card's lookup table) holds, with
-//! `win32_depth=16` 16 bits a pixel (5-6-5) on all, and with `24` or
-//! `32` that depth where the adapter has it, else the adapter's True
-//! Color depth (`true_color`). Its own size is 640x480, or the one of
-//! `DESKTOP_SIZES` the `win32_desktop` setting names, as Display
-//! Properties set it on Windows. ChangeDisplaySettings can make it one
-//! of the adapter's other sizes (`desktop_sizes`), at 8 or 16 bits a
-//! pixel or the adapter's True Color depth, until it gives the
+//! The desktop is 32 bits a pixel on the first and third kinds (24 on an S3
+//! ViRGE), and 16 (5-6-5) on the second, as Windows 95 with a Voodoo3 was
+//! usually set up; it is at the start of video memory. With `win32_depth=8`
+//! it is 8 bits a pixel on all, its colours GDI's system palette, which the
+//! DAC (or the card's lookup table) holds, with `win32_depth=16` 16 bits a
+//! pixel (5-6-5) on all, and with `24` or `32` that depth where the adapter
+//! has it, else the adapter's True Color depth (`true_color`). Its own size
+//! is the one of `DESKTOP_SIZES` the `win32_desktop` setting names, as
+//! Display Properties set it on Windows, or without the setting the
+//! version's: 800x600 under Windows 95, 98 and 98 SE
+//! (`DesktopSize::for_version`). ChangeDisplaySettings can make it one of
+//! the adapter's other modes (`modes_at_sizes`) until it gives the
 //! desktop's own mode back or the process that set it ends.
 
 use crate::config::DesktopSize;
@@ -60,10 +60,10 @@ pub struct Mode {
     pub pitch: u32,
 }
 
-/// The sizes the desktop can have on every adapter: those
-/// `win32_desktop` gives its own, which EnumDisplaySettings lists and
-/// ChangeDisplaySettings sets, with more on a ToadForce
-/// (`desktop_sizes`).
+/// The desktop sizes common to every adapter, also available at
+/// startup through `win32_desktop`. EnumDisplaySettings and
+/// ChangeDisplaySettings also use the adapter's extensions
+/// (`modes_at_sizes`).
 pub const DESKTOP_SIZES: [(u32, u32); DesktopSize::ALL.len()] = {
     let mut sizes = [(0, 0); DesktopSize::ALL.len()];
     let mut i = 0;
@@ -88,31 +88,27 @@ pub const SIZES: [(u32, u32); 6] = [
 /// The sizes DirectDraw offers on a ToadForce beyond `SIZES`.
 pub const TOADFORCE_SIZES: [(u32, u32); 3] = [(1152, 864), (1280, 1024), (1600, 1200)];
 
-/// The sizes past 1024x768 that this adapter's DirectDraw offers and
-/// its desktop can take: `TOADFORCE_SIZES` on a ToadForce, none on the
-/// others. DirectDraw's list (`ddraw::display::modes`) and the
-/// desktop's (`desktop_sizes`) both take them from here, so the two
-/// stay in step.
-pub fn larger_sizes(cpu: &Cpu) -> &'static [(u32, u32)] {
-    if is_toadforce(cpu) {
-        &TOADFORCE_SIZES
+/// The display driver's modes at the given base sizes, followed by
+/// the adapter's larger modes. DirectDraw and USER32 use the same
+/// extensions to their base lists, in the same order.
+pub(super) fn modes_at_sizes(cpu: &Cpu, sizes: &[(u32, u32)]) -> Vec<(u32, u32, u32)> {
+    let extra_sizes = if is_toadforce(cpu) {
+        TOADFORCE_SIZES.as_slice()
     } else {
         &[]
-    }
-}
-
-/// The sizes the desktop can take on this adapter, which
-/// EnumDisplaySettings lists and ChangeDisplaySettings sets:
-/// `DESKTOP_SIZES`, and the larger ones its DirectDraw offers
-/// (`larger_sizes`). Windows takes the larger sizes for both lists from
-/// the display driver's one, so one that DirectDraw sets, the desktop
-/// can have too.
-pub fn desktop_sizes(cpu: &Cpu) -> Vec<(u32, u32)> {
-    DESKTOP_SIZES
+    };
+    let depths = [8, 16, true_color(cpu)];
+    let mut modes: Vec<_> = sizes
         .iter()
-        .chain(larger_sizes(cpu))
-        .copied()
-        .collect()
+        .chain(extra_sizes)
+        .flat_map(|&(w, h)| depths.map(|bpp| (w, h, bpp)))
+        .collect();
+    if cpu.bus.banshee().is_some_and(|b| b.kind == card::Kind::Voodoo3) {
+        // The Windows 95 Voodoo3 driver has this paletted mode, which
+        // Age of Kings offers when DirectDraw lists it.
+        modes.push((1280, 1024, 8));
+    }
+    modes
 }
 
 /// Whether the display adapter is a Banshee or Voodoo3, whose own memory
@@ -197,16 +193,12 @@ pub fn depth_bpp(cpu: &Cpu, depth: crate::config::DesktopDepth) -> u32 {
     }
 }
 
-/// The adapter's True Color depth: 24 bits a pixel (packed) on an S3
-/// ViRGE, whose VESA BIOS has that instead of 32, and 32 on the others.
-/// 3dfx's Banshee and Voodoo3 driver lists desktops of 8, 16 and 32 bits
-/// a pixel, and no 24, though the card can show one; the ToadForce has
-/// no 24-bit format.
+/// The adapter's True Color depth (`Adapter::true_color_bits`).
 pub fn true_color(cpu: &Cpu) -> u32 {
-    if !is_card(cpu) && cpu.bus.vga.adapter.is_virge() {
-        24
-    } else {
+    if is_card(cpu) {
         32
+    } else {
+        cpu.bus.vga.adapter.true_color_bits()
     }
 }
 
@@ -269,6 +261,9 @@ pub fn set_mode(cpu: &mut Cpu, width: u32, height: u32, bpp: u32) -> Option<Mode
 /// `set_mode`, the card's modes at `hz` (`card_timing`), as Glide sets
 /// them; the other adapters' at their own rate.
 pub fn set_mode_at(cpu: &mut Cpu, width: u32, height: u32, bpp: u32, hz: u32) -> Option<Mode> {
+    if held_by_dos(cpu) {
+        return None;
+    }
     if is_card(cpu) {
         card_set_mode(cpu, width, height, bpp, hz)?;
         let len = width * bpp / 8 * height;
@@ -285,6 +280,9 @@ pub fn set_mode_at(cpu: &mut Cpu, width: u32, height: u32, bpp: u32, hz: u32) ->
 /// Set the desktop's mode. At 8 bits a pixel the DAC gets the system
 /// palette.
 pub fn set_desktop_mode(cpu: &mut Cpu) {
+    if held_by_dos(cpu) {
+        return;
+    }
     let d = desktop(cpu);
     set_mode(cpu, d.width, d.height, d.bpp);
     if super::version::palette_desktop(cpu) {
@@ -358,8 +356,26 @@ pub fn desktop_size_owner(cpu: &Cpu) -> Option<u32> {
 /// Put the adapter back in text mode (mode 3), as the BIOS sets it: the
 /// card's own modes end.
 pub fn set_text_mode(cpu: &mut Cpu) {
+    if held_by_dos(cpu) {
+        return;
+    }
     // The BIOS's data it writes is reached by its physical address.
     super::dos(cpu, |cpu| crate::interrupts::int10::set_mode(cpu, 3));
+}
+
+/// Whether a DOS program has the screen while the Windows threads have
+/// their turn (`dosvm::windows_turn`): the adapter is left as it is, and
+/// a Windows program's mode set fails. A desktop's mode set is left out,
+/// and the program's end sets the desktop's mode again, or the mode a
+/// DirectDraw or Glide program had when the DOS program started
+/// (`dosvm::ended`).
+fn held_by_dos(cpu: &mut Cpu) -> bool {
+    if !super::dosvm::windows_turn(&cpu.bus.win32) {
+        return false;
+    }
+    cpu.bus
+        .log_string("[W32] A DOS program has the screen: the Windows program's mode set fails");
+    true
 }
 
 /// The format of a ToadForce's surfaces at `bpp` bits a pixel.
@@ -587,6 +603,9 @@ pub fn will_read(cpu: &mut Cpu, offset: u32, len: usize) {
 /// for a debugger's look, which changes nothing, and so can't have
 /// the card bring its memory up to date.
 pub fn peek(cpu: &Cpu, offset: u32, data: &mut [u8]) {
+    if super::dosvm::read_screen(&cpu.bus.win32, offset, data) {
+        return;
+    }
     let size = memory_size(cpu) as usize;
     let start = (offset as usize).min(size);
     let end = (start + data.len()).min(size);
@@ -597,7 +616,7 @@ pub fn peek(cpu: &Cpu, offset: u32, data: &mut [u8]) {
     }
     match &cpu.bus.voodoo {
         Some(v) if v.banshee().is_some() => v.banshee_memory_read(start as u32, data),
-        _ => data.copy_from_slice(&cpu.bus.vbe.vram[start..end]),
+        _ => cpu.bus.vbe.host_read(start, data),
     }
 }
 
@@ -745,6 +764,10 @@ pub fn write_taken(cpu: &mut Cpu, offset: u32, data: &[u8]) {
 }
 
 fn write_at(cpu: &mut Cpu, offset: u32, data: &[u8], taken: bool) {
+    if let Some(copy) = super::dosvm::screen_copy(&mut cpu.bus.win32) {
+        write_copy(copy, offset, data);
+        return;
+    }
     let size = memory_size(cpu) as usize;
     let start = (offset as usize).min(size);
     let end = (start + data.len()).min(size);
@@ -771,12 +794,21 @@ fn write_at(cpu: &mut Cpu, offset: u32, data: &[u8], taken: bool) {
         v.banshee_memory_write(start as u32, data);
         return;
     }
-    cpu.bus.vbe.vram[start..end].copy_from_slice(data);
+    cpu.bus.vbe.host_write(start, data);
     if cpu.bus.vbe.mode.is_some()
         && let Some((first, last)) = cpu.bus.vbe.frame_rows(start, end - start)
     {
         cpu.bus.vga.mark_dirty_rows(first, last);
     }
+}
+
+/// `write` into the copy of the desktop's memory that GDI draws into
+/// while a DOS program shows a VESA mode (`dosvm::screen_copy`): what is
+/// past its end goes nowhere.
+fn write_copy(copy: &mut [u8], offset: u32, data: &[u8]) {
+    let start = (offset as usize).min(copy.len());
+    let end = (start + data.len()).min(copy.len());
+    copy[start..end].copy_from_slice(&data[..end - start]);
 }
 
 /// Runs of bytes written into video memory, each as `write` writes it:
@@ -786,7 +818,7 @@ fn write_at(cpu: &mut Cpu, offset: u32, data: &[u8], taken: bool) {
 /// and queues them behind its 3D drawing, as its 2D engine would, where
 /// a `write` of each would wait for that drawing to be done.
 pub fn write_runs(cpu: &mut Cpu, runs: &[(u32, usize)], data: &[u8]) {
-    if cpu.bus.banshee().is_none() {
+    if cpu.bus.banshee().is_none() || super::dosvm::screen_copy(&mut cpu.bus.win32).is_some() {
         let mut from = 0;
         for &(offset, len) in runs {
             write(cpu, offset, &data[from..from + len]);
@@ -883,7 +915,7 @@ fn drew(cpu: &mut Cpu, low: u32, high: u32, bytes: u64, drawn: Drawn) {
             let (start, len) = (from as usize, (to - from) as usize);
             let at = (from - low) as usize;
             cpu.bus.toadforce_ahead_over(start, len)
-                || cpu.bus.vbe.vram.get(start..start + len) != data.get(at..at + len)
+                || !cpu.bus.vbe.host_holds(start, &data[at..at + len])
         }
         Drawn::Changed => true,
         Drawn::Same => false,
@@ -983,12 +1015,13 @@ pub fn colors(cpu: &Cpu) -> Vec<u32> {
 /// through the card's dacAddr and dacData into its lookup table, or in
 /// a ToadForce's `PALETTE`. Where that changes them, the picture shown
 /// changes with them, whatever bytes the next blit to it writes there
-/// (`Activity::recolored`). While DISPDIB has the VGA, the DAC holds
-/// its colors and Windows' display driver is off, so GDI's and
-/// DirectDraw's palettes don't reach it: GDI's goes back in the DAC
-/// with the desktop's mode (`set_desktop_mode`).
+/// (`Activity::recolored`). While a program owns the raw VGA, or a DOS
+/// program has the screen in the Windows threads' turn
+/// (`dosvm::windows_turn`), the DAC holds that program's colors and
+/// Windows' display driver is off. GDI's palette goes back in the DAC with
+/// the desktop's mode (`set_desktop_mode`).
 pub fn set_colors(cpu: &mut Cpu, first: usize, colors: &[u32]) {
-    if super::ddraw::display::vga_taken(cpu) {
+    if cpu.bus.win32.raw_vga_shown() || super::dosvm::windows_turn(&cpu.bus.win32) {
         return;
     }
     let before = self::colors(cpu);
@@ -1475,6 +1508,55 @@ mod tests {
         assert!(!has_gamma_ramp(&cpu));
         assert_eq!(gamma_ramp(&mut cpu), None);
         assert!(!set_gamma_ramp(&mut cpu, &ramp));
+    }
+
+    /// The low-level Vérité keeps the bytes of 8-bit and 16-bit pixels
+    /// swapped in its memory: what the driver writes has to be what the
+    /// picture shows and what the program reads there, and the other way
+    /// round. Written to the memory as it is, the pixels came out swapped
+    /// in pairs.
+    #[test]
+    fn a_verites_swapped_memory_holds_what_the_driver_writes() {
+        use crate::video::adapter::{Adapter, VideoSetup};
+        use crate::video::{Frame, frame_size, render_screen};
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        let setup = VideoSetup {
+            adapter: Adapter::Verite,
+            ..Default::default()
+        };
+        crate::video::bios::install(&mut cpu.bus, setup);
+        let settings = crate::verite::VeriteSettings {
+            risc: crate::verite::Risc::Lle,
+            ..Default::default()
+        };
+        cpu.bus.configure_verite(&settings);
+        for (bpp, swap) in [(8, 3), (16, 2), (32, 0)] {
+            set_mode(&mut cpu, 640, 480, bpp).unwrap();
+            assert_eq!(cpu.bus.vbe.host_xor, swap, "{bpp} bits");
+            // Red, then green, at 16 bits a pixel.
+            let data = [0x00, 0xF8, 0xE0, 0x07, 0x1F, 0x00, 0x55];
+            write(&mut cpu, 0, &data);
+            let lfb = cpu.bus.vbe.lfb_base.unwrap() as usize;
+            for (i, &byte) in data.iter().enumerate() {
+                assert_eq!(cpu.bus.read_8(lfb + i), byte, "{bpp} bits, byte {i}");
+            }
+            if bpp == 16 {
+                let (width, height) = frame_size(&cpu.bus);
+                let mut frame = Frame::new(width, height);
+                render_screen(&mut frame, &cpu.bus);
+                let shown = [&frame.rgba[..3], &frame.rgba[4..7]];
+                assert_eq!(shown, [[0xFF, 0, 0], [0, 0xFF, 0]]);
+            }
+            for i in 0..8 {
+                cpu.bus.write_8(lfb + 101 + i, 0x10 + i as u8);
+            }
+            let mut back = [0; 8];
+            read(&mut cpu, 101, &mut back);
+            let program = [0x10, 0x11, 0x12, 0x13, 0x14, 0x15, 0x16, 0x17];
+            assert_eq!(back, program, "{bpp} bits");
+            assert!(cpu.bus.vbe.host_holds(101, &program), "{bpp} bits");
+            assert!(!cpu.bus.vbe.host_holds(100, &program), "{bpp} bits");
+        }
     }
 
     #[test]

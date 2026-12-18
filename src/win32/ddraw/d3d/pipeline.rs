@@ -383,6 +383,15 @@ impl ViewMap {
         let (y0, y1) = (y(band[3]), y(band[1]));
         [x0.min(x1), x0.max(x1), y0.min(y1), y0.max(y1)]
     }
+
+    /// Use a reported guard band for the side-plane clip codes. Four
+    /// zeros mean no guard band, so the viewport remains the limit.
+    pub(crate) fn set_clip_band(&mut self, band: [f32; 4]) {
+        if band != [0.0; 4] {
+            let sides = self.guard(band);
+            self.bounds[..4].copy_from_slice(&sides);
+        }
+    }
 }
 
 // D3DCLIP_ flags.

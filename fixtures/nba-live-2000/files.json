@@ -1,0 +1,19 @@
+{
+  "args": {
+    "installed": {
+      "Program Files/EA SPORTS/NBA Live 2000/nbawin.exe": "8a9bd03a6a8e69a07487dffb65cfda7a",
+      "Program Files/EA SPORTS/NBA Live 2000/nbawin.icd": "ceddb8c9c8c60101310ab80d6f7b5580",
+      "Program Files/EA SPORTS/NBA Live 2000/3rash/voodoo2z.dll": "33af37bd86e11786b46ca9075d01efc7",
+      "Program Files/EA SPORTS/NBA Live 2000/3rash/voodooz.dll": "f3983b5d6f7fa8c173d700ecd21836b2",
+      "Program Files/EA SPORTS/NBA Live 2000/controls.dll": "801c0bdc6e1cd1ac525f4317426feeb4",
+      "Program Files/EA SPORTS/NBA Live 2000/devcfgs.ini": "e1ddd0f241ca961ffa0a8237736b1135",
+      "Program Files/EA SPORTS/NBA Live 2000/fontres.dll": "e14019536b16113ebc8b29d9923c28c5",
+      "Program Files/EA SPORTS/NBA Live 2000/inpdevs.ini": "b5ee337b1644eb77b65aeda46875d181",
+      "Program Files/EA SPORTS/NBA Live 2000/nba2000.ini": "750afc6780be63c79f2fb18e80f5cf5a"
+    },
+    "disc": {
+      ".": "38baf5bd6fb04d7e8c1af491c6bd8d27",
+      "EA-NBALive2000.B6I": "2bc63f6106cb3159696be741397be930"
+    }
+  }
+}

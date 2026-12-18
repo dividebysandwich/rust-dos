@@ -43,6 +43,9 @@ pub struct GameDialog {
     pub publisher: TextField,
     pub notes: TextField,
     pub focus: GameField,
+    /// Opened to map the buttons of the game playing, which has no
+    /// profile: the mapping's editor opens on the new one.
+    pub for_pad: bool,
 }
 
 impl GameDialog {
@@ -55,6 +58,7 @@ impl GameDialog {
             publisher: TextField::default(),
             notes: TextField::default(),
             focus: GameField::Name,
+            for_pad: false,
         }
     }
 
@@ -89,9 +93,32 @@ impl GameDialog {
 
 impl ConfigUi {
     /// The profiles and the running game as the frontend has them now.
+    /// Read the programs Windows setups installed (`Host::
+    /// refresh_installed`), once a time the window opens, when the Games
+    /// page shows: reading them can mean reading programs whole for
+    /// their icons, which the other pages don't need.
+    pub fn read_installed(&mut self, host: &mut dyn Host) {
+        if self.open && self.page == super::Page::Games && !self.installed_read {
+            self.installed_read = true;
+            host.refresh_installed();
+            self.installed = host.installed_programs();
+            self.row = self.row.min(self.row_count().saturating_sub(1));
+        }
+    }
+
     pub(super) fn refresh_games(&mut self, host: &dyn Host) {
         self.games = host.games();
         self.active_game = host.active_game();
+        self.config_sources = host.config_sources();
+        let layer = host.profile_layer();
+        // What R did and F2 didn't save went with the run it was done in.
+        let run = |l: &Option<crate::games::ProfileLayer>| l.as_ref().map(|l| l.run.clone());
+        if run(&layer) != run(&self.profile_layer) {
+            self.inherit.clear();
+        }
+        self.profile_layer = layer;
+        self.known_good = host.known_good();
+        self.installed = host.installed_programs();
         self.row = self.row.min(self.row_count().saturating_sub(1));
     }
 
@@ -120,6 +147,27 @@ impl ConfigUi {
             } else {
                 self.status = None;
             }
+            return;
+        }
+        if matches!(key, UiKey::Char('c' | 'C'))
+            && let Some(text) = &self.config_sources
+        {
+            self.help = Some(super::help::HelpView::of_text(
+                "Active configuration".into(),
+                text.clone(),
+            ));
+            return;
+        }
+        if self.restore_row() == Some(self.row) {
+            if key == UiKey::Enter {
+                self.confirm_known_good = true;
+                self.status = None;
+            }
+            return;
+        }
+        if self.row >= self.installed_base() {
+            let row = self.row - self.installed_base();
+            self.installed_key(key, row, host);
             return;
         }
         let selected = self.games.get(self.row).cloned();
@@ -152,13 +200,7 @@ impl ConfigUi {
             }
             (UiKey::Char('m' | 'M'), Some(game)) => self.open_manuals(&game.id, &game.name, host, false),
             (UiKey::Char('p' | 'P'), Some(game)) => {
-                let labels = host.game_pad(&game.id);
-                if labels.is_empty() {
-                    self.error(format!("{} has no gamepad mapping", game.name));
-                } else {
-                    let body: String = labels.iter().map(|(input, text)| format!("- {}: {}\n", input, text)).collect();
-                    self.help = Some(super::help::HelpView::of_text(format!("{}'s gamepad", game.name), body));
-                }
+                self.open_pad_editor(&game.id, &game.name, host)
             }
             (UiKey::Char('r' | 'R'), Some(game)) => {
                 if self.active_game.as_deref() == Some(game.id.as_str()) {
@@ -193,10 +235,22 @@ impl ConfigUi {
             }
             UiKey::Enter if dialog.focus == GameField::Create || dialog.focus == GameField::Command => {
                 let game = dialog.game();
+                let for_pad = dialog.for_pad;
                 match host.create_game(&game, &self.settings) {
                     Ok(id) => {
                         self.game_dialog = None;
                         self.refresh_games(host);
+                        // Opened from the Emulator page, whose row stays.
+                        if for_pad {
+                            self.open_pad_editor(&id, game.name.trim(), host);
+                            if self.pad_editor.is_some() {
+                                self.info(format!(
+                                    "{} has its profile: its mapping works once Games launches it",
+                                    game.name.trim()
+                                ));
+                            }
+                            return;
+                        }
                         if let Some(i) = self.games.iter().position(|g| g.id == id) {
                             self.row = i;
                         }
@@ -212,13 +266,63 @@ impl ConfigUi {
 
     pub(super) fn draw_games(&mut self, g: &mut Grid, content: std::ops::Range<usize>) {
         let cols = g.cols;
-        Self::keep_visible(&mut self.scroll, self.row, content.len());
+        // Under a heading, with a blank row before the new and import rows
+        // and before *Installed in Windows*: three rows the list doesn't
+        // have.
+        Self::keep_visible(&mut self.scroll, self.row, content.len().saturating_sub(3));
         let command_col = 30.min(cols / 2);
-        for (i, row) in (self.scroll..self.row_count()).zip(content.clone()) {
+        let base = self.installed_base();
+        let gaps = [self.games.len(), base];
+        let mut screen = content.start + 1;
+        let mut placed = Vec::new();
+        for i in self.scroll..self.row_count() {
+            // A blank row before a part, unless it is the first shown.
+            if gaps.contains(&i) && i > self.scroll && i > 0 {
+                screen += 1;
+            }
+            if screen >= content.end {
+                break;
+            }
+            placed.push((i, screen));
+            screen += 1;
+        }
+        // The heading is the profiles' while any of their rows shows.
+        if placed.first().is_some_and(|&(i, _)| i < base) {
+            g.text(2, content.start, "Game profiles", draw::NOTE);
+        }
+        if self.config_sources.is_some() {
+            let label = if self.active_game.is_some() {
+                "[C] Merged config"
+            } else if self.config_file.is_some() {
+                "[C] Single config"
+            } else {
+                "[C] No config"
+            };
+            let col = cols.saturating_sub(label.len() + 2);
+            if col > 15 {
+                g.text(col, content.start, label, draw::KEY);
+                self.hits.push(Hit {
+                    row: content.start,
+                    col,
+                    width: label.len(),
+                    target: Target::Key(UiKey::Char('c')),
+                });
+            }
+        }
+        let mut installed = Vec::new();
+        for (i, row) in placed {
+            if i >= base {
+                installed.push((i, row));
+                continue;
+            }
             if i == self.row {
                 self.select_row(g, row);
             }
             self.hits.push(Hit { row, col: 1, width: cols - 2, target: Target::Row(i) });
+            if self.restore_row() == Some(i) {
+                g.text(2, row, &self.restore_label(), draw::ERROR);
+                continue;
+            }
             let Some(game) = self.games.get(i) else {
                 let text = if i == self.games.len() { "+ New game from the current settings..." } else { "+ Import a game's package, a GOG game or DOSBox .conf..." };
                 g.text(2, row, text, draw::KEY);
@@ -232,6 +336,7 @@ impl ConfigUi {
                 g.text(cols - 10, row, "running", draw::GOOD);
             }
         }
+        self.draw_installed(g, &installed);
         self.draw_scrollbar(g, content, self.scroll, self.row_count());
     }
 
@@ -299,7 +404,9 @@ impl ConfigUi {
         }
         let notes = [
             "It keeps the settings that differ from the configuration file's,",
-            "and the drives mounted since. While the game plays, F2 saves to it.",
+            "the drives changed since, and C:, the game's drive and the CDs.",
+            "Every other setting still comes from the configuration file.",
+            "While the game plays, F2 saves to it.",
             "Year, publisher and notes go with its reports to the almanac.",
         ];
         for (i, line) in notes.into_iter().enumerate() {
