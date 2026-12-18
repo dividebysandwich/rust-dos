@@ -320,7 +320,17 @@ pub fn pump_audio(bus: &mut Bus, idle: bool) -> Vec<i16> {
         let feed = &mut bus.audio_feed;
         let queued = device.queued_frames();
         let rate = crate::opl::RATE as usize;
-        let frames = samples.len() / 2;
+        // While the machine waits on the settings window's Mixer page,
+        // the device gets the preview of the sources' last seconds, up to
+        // its target, in place of the silence: recordings don't.
+        let preview = if idle && bus.mixer.play_preview {
+            let want = (device.target_frames() + feed.extra).saturating_sub(queued);
+            bus.mixer.preview(want)
+        } else {
+            None
+        };
+        let played = preview.as_deref().unwrap_or(&samples);
+        let frames = played.len() / 2;
         feed.looked(queued, frames, idle, rate);
         let target = device.target_frames() + feed.extra;
         // Run dry: silence up to the target. A queue that is low but still
@@ -328,7 +338,7 @@ pub fn pump_audio(bus: &mut Bus, idle: bool) -> Vec<i16> {
         // coming now keeps it going, and the sound of a slow frame comes
         // with the frame after it, when emulated time catches up.
         let mut pad = 0;
-        if queued == 0 {
+        if queued == 0 && preview.is_none() {
             pad = target - queued;
             if !idle {
                 bus.audio_underruns += 1;
@@ -350,7 +360,7 @@ pub fn pump_audio(bus: &mut Bus, idle: bool) -> Vec<i16> {
             feed.steer(queued, target, rate);
         }
         let mut out = vec![0; pad * 2];
-        feed.resample(&samples[drop * 2..], &mut out);
+        feed.resample(&played[drop * 2..], &mut out);
         if bus.mixer.muted || bus.mixer.fast_forward || bus.mixer.unpaced {
             out.fill(0);
         }

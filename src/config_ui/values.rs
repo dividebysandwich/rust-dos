@@ -425,7 +425,9 @@ impl Item {
             MouseMenuHold => on_off(|s, on| s.mouse_menu_hold = on),
             PadMenuHold => on_off(|s, on| s.pad_menu_hold = on),
             PadKeyboardHold => on_off(|s, on| s.pad_keyboard_hold = on),
-            PauseInSettings => on_off(|s, on| s.pause_in_settings = on),
+            PauseInSettings => {
+                each(s, crate::config::PauseInSettings::ALL, |s, pause| s.pause_in_settings = pause)
+            }
             ShellSuggestions => on_off(|s, on| s.shell.autosuggest = on),
             ShellColors => on_off(|s, on| s.shell.colors = on),
             SaveShellHistory => on_off(|s, on| s.shell.save_history = on),

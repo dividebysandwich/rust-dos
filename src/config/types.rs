@@ -60,6 +60,45 @@ impl AspectRatio {
     }
 }
 
+/// Where the settings window pauses the running program
+/// (`pause_in_settings`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum PauseInSettings {
+    /// On every page (`all`, the default, or `true`).
+    #[default]
+    All,
+    /// On every page but Mixer and Stats, where the program plays on to
+    /// be heard and measured (`not_mixer_stats`), as `true` did before
+    /// `all`.
+    NotMixerOrStats,
+    /// Never (`false`).
+    Never,
+}
+
+impl PauseInSettings {
+    pub const ALL: [Self; 3] = [Self::All, Self::NotMixerOrStats, Self::Never];
+
+    /// `all`, `not_mixer_stats`, or `true` (every page, as `all`: the
+    /// files saved before `all` say `true`) or `false` and the other ways
+    /// of writing them.
+    pub fn parse(s: &str) -> Option<Self> {
+        match s.trim().to_ascii_lowercase().as_str() {
+            "all" => Some(Self::All),
+            "not_mixer_stats" => Some(Self::NotMixerOrStats),
+            other => parse_bool(other).map(|on| if on { Self::All } else { Self::Never }),
+        }
+    }
+
+    /// The value written in the configuration file.
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::All => "all",
+            Self::NotMixerOrStats => "not_mixer_stats",
+            Self::Never => "false",
+        }
+    }
+}
+
 /// How the picture is scaled up to the window (`filter`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum Filter {

@@ -49,8 +49,8 @@ pub use settings::{Settings, parse_mouse_sensitivity};
 pub(crate) use types::parse_bool;
 pub use types::{
     AspectRatio, DesktopDepth, DesktopSize, DosVersion, Filter, GlApi, Indeo3Dither, MidiSynth,
-    Mt32Model, Renderer, SoundConfig, Win32Fonts, Win32Locale, Win32Mode, Win32Trace,
-    WindowsVersion,
+    Mt32Model, PauseInSettings, Renderer, SoundConfig, Win32Fonts, Win32Locale, Win32Mode,
+    Win32Trace, WindowsVersion,
 };
 
 /// Emulator settings for a generated built-in Windows game profile.
@@ -331,7 +331,7 @@ pub struct Config {
     pub pad_keyboard_hold: Option<bool>,
     /// The machine pausing while the settings window is open
     /// (`pause_in_settings`).
-    pub pause_in_settings: Option<bool>,
+    pub pause_in_settings: Option<PauseInSettings>,
     /// Whether the settings window opens at what a setup typed at the
     /// prompt installed in the built-in Windows (`win32_setup_list`).
     pub win32_setup_list: Option<bool>,
