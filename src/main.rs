@@ -72,7 +72,7 @@ use rust_dos::win32::installed::Request;
 use crate::args::{Args, Command};
 use crate::config_file::{Saved, config_warning, games_dir, load_config, mounted_drives};
 use crate::input::{
-    CAPTURED, apply_keyboard_layout, chord_key, pad_snapshot, pad_state, play_remote_pad, release_input, sdl_button_to_index, step_autoinput,
+    CAPTURED, apply_keyboard_layout, chord_key, match_host_input, pad_snapshot, pad_state, play_remote_pad, release_hotkey_mods, release_input, sdl_button_to_index, step_autoinput,
     sync_locks, ui_key,
 };
 use crate::main_host::MainHost;
@@ -430,6 +430,8 @@ fn main() -> Result<ExitCode, String> {
     // Keys pressed on the machine and not released yet: their scan codes
     // and whether they have the E0 prefix.
     let mut held: HashMap<Scancode, (u8, bool)> = HashMap::new();
+    // The keys the debug server's host keyboard holds (`/api/host/keys`).
+    let mut host_keys_held: Vec<Scancode> = Vec::new();
     // What the hotkeys did, over the picture, and whether the machine is
     // paused (Alt+Pause).
     let mut osd = Osd::new();
@@ -800,7 +802,14 @@ fn main() -> Result<ExitCode, String> {
         // the first frame of the program steering again would be armed
         // again as the frame ends.
         auto_capture.steering(cpu.bus.mouse.moves_by_motion(cpu.bus.clock.now_ns()));
-        for mut event in event_pump.poll_iter() {
+        // The debug server's host keyboard (`/api/host/keys`): its key
+        // events come before the host's, as if typed on its keyboard.
+        let mut host_key_events = Vec::new();
+        while let Some(request) = dbg.next_host_keys_request() {
+            let result = input::host_key_events(&request.held, &mut host_keys_held, display.window().id());
+            dbg.host_keys_done(request, result.map(|events| host_key_events.extend(events)));
+        }
+        for mut event in host_key_events.into_iter().chain(event_pump.poll_iter()) {
             // The sdl3 crate's Keycode is an enum of SDL's named keys, and
             // a key whose character has no name there (ü, ß, ù, ², a dead
             // key) comes with none. The key still goes to the machine by
@@ -892,6 +901,8 @@ fn main() -> Result<ExitCode, String> {
                     release_input(&mut cpu, &mut held, &mut dbg, &mut padmap, &mut osk);
                     ctrl_alt.reset();
                     focused = false;
+                    // The debug server's host keys went up with the rest.
+                    host_keys_held.clear();
                     capture_mouse!(false);
                     if pacer.fast_forward() {
                         pacer.set_fast_forward(false, &cpu.bus.clock, std::time::Instant::now());
@@ -1065,6 +1076,9 @@ fn main() -> Result<ExitCode, String> {
                                 osd.show(format!("Slot {} can't be saved: {}", current, e));
                             }
                         } else if state == Action::LoadState {
+                            // The hotkey's modifiers are the emulator's: the
+                            // loaded machine doesn't get them pressed again.
+                            release_hotkey_mods(&mut cpu, &mut held, &mut dbg, (ctrl, alt, shift));
                             match host!().load_slot(current) {
                                 Ok(header) => osd.show(format!("Loaded slot {}: {}", current, describe_state(&header))),
                                 Err(e) => osd.show(format!("Slot {} can't be loaded: {}", current, e)),
@@ -1139,7 +1153,11 @@ fn main() -> Result<ExitCode, String> {
                             if achievements.hardcore_active() {
                                 osd.show("Hardcore mode: no rewind while RetroAchievements plays");
                             } else if settings.rewind {
-                                release_input(&mut cpu, &mut held, &mut dbg, &mut padmap, &mut osk);
+                                // The keys held stay in `held`: rewinding's
+                                // end gives the machine those the host
+                                // holds then (`match_host_input`), but for
+                                // the hotkey's own modifiers.
+                                release_hotkey_mods(&mut cpu, &mut held, &mut dbg, (ctrl, alt, shift));
                                 let now = cpu.bus.clock.now_ns();
                                 rewinder.push(now, savestate::machine::save(&cpu));
                                 rewinding = Some((now, 0));
@@ -1355,6 +1373,9 @@ fn main() -> Result<ExitCode, String> {
                     // The machine goes on from where rewinding got to.
                     if ends(Action::Rewind) && rewinding.take().is_some() {
                         dbg.state_loaded_elsewhere(&cpu, "rewind");
+                        // The state holds the keys held when it was
+                        // saved, which the player may have let go since.
+                        match_host_input(&mut cpu, &mut held, &mut dbg, &mut padmap, &mut osk);
                         // The game's achievements wait for their conditions
                         // to be false again.
                         achievements.reset();
@@ -1829,8 +1850,9 @@ fn main() -> Result<ExitCode, String> {
             dbg.host_pad_done(request, result);
         }
 
-        // A save state loaded: the keys held go up, and a video recording
-        // stops, as its time would jump. A strict-match load keeps the keys
+        // A save state loaded: the machine holds the keys the host holds
+        // (`match_host_input`), and a video recording stops, as its time
+        // would jump. A strict-match load keeps the keys
         // and mouse buttons the state was saved with: the keys held before it are
         // forgotten without a key-up reaching the restored machine.
         if std::mem::take(&mut state_loaded) {
@@ -1860,7 +1882,7 @@ fn main() -> Result<ExitCode, String> {
                 // The on-screen keyboard's key likewise.
                 osk.forget_held();
             } else {
-                release_input(&mut cpu, &mut held, &mut dbg, &mut padmap, &mut osk);
+                match_host_input(&mut cpu, &mut held, &mut dbg, &mut padmap, &mut osk);
                 dbg.release_keys(&mut cpu);
             }
             clipboard.stop_paste(&mut cpu);

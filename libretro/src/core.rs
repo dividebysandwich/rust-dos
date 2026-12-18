@@ -760,7 +760,7 @@ impl Core {
         self.m.pacer.rebase(&mut self.m.cpu.bus, Instant::now());
         self.m.cpu.bus.vga.mark_dirty_full();
         self.memmap.forget();
-        self.release_input();
+        self.match_held_keys();
     }
 
     // ------------------------------------------------------------------
@@ -882,6 +882,30 @@ impl Core {
             }
         }
         self.m.cpu.bus.joystick.set_pad(0, None);
+    }
+
+    /// After a state was loaded (RetroArch's rewind loads one each frame):
+    /// the machine holds the keys it was saved with, whose key-ups the
+    /// frontend may never send, as a key let go while rewinding came up
+    /// for an older machine. So it holds what the frontend's keyboard
+    /// holds: the keys the frontend doesn't hold go up, those it holds
+    /// stay down or go down again. The buttons go up as in
+    /// `release_input`; the pads' mappings press what the pads still
+    /// hold at the next frame. No PC has an equivalent: this is the
+    /// core's choice, so that a player who let go of a direction while
+    /// rewinding stops, and one who still holds it goes on.
+    fn match_held_keys(&mut self) {
+        let held: Vec<(u32, (u8, bool))> = self.held.drain().collect();
+        self.release_input();
+        let keys: Vec<(u8, bool)> = held.iter().map(|&(_, key)| key).collect();
+        let bus = &mut self.m.cpu.bus;
+        keyboard::release_all_but(bus, &keys);
+        // A key the machine holds already stays down without a second
+        // make code (`keyboard::key_event`).
+        for (keycode, (scan, extended)) in held {
+            keyboard::key_event(bus, scan, extended, true, None);
+            self.held.insert(keycode, (scan, extended));
+        }
     }
 
     /// Let go of every key and button, so no game is left with Ctrl or a
