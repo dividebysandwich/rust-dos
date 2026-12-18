@@ -2335,10 +2335,12 @@ pub(super) fn message_box_ended(cpu: &mut Cpu, owner: u32) {
 /// unowned windows so, whether they are made visible or shown with
 /// ShowWindow, once it has ended a message box owned by a window of
 /// another thread of its process (`message_box_ended`). Before that,
-/// they come in front, as do owned windows, a newly started program's
-/// windows, and any window while the foreground queue has no active
-/// window and none on its way, which `may_take_foreground` lets any
-/// thread take (fixtures/probe-thread-msgbox).
+/// they come in front (fixtures/probe-thread-msgbox). Owned windows that
+/// the foreground window doesn't own weren't probed, and keep main's
+/// rule. A newly started program's windows come in front all the same.
+/// So, as on main, does any window while the foreground queue has no
+/// active window and none on its way, which `may_take_foreground` lets
+/// any thread take; the probe didn't try that case.
 pub(super) fn shown_behind(cpu: &Cpu, hwnd: u32) -> bool {
     let state = &cpu.bus.win32.user;
     let foreground = state.input.foreground;
@@ -4363,6 +4365,7 @@ mod tests {
             let mut newer = Writer::new();
             input.cursor_counts.save(&mut newer);
             input.attached.save(&mut newer);
+            input.boxed.save(&mut newer);
             w.buf.truncate(w.buf.len() - newer.buf.len());
             BTreeMap::from([(10u32, -2i16), (20, 3)]).save(w);
             42u32.save(w);
