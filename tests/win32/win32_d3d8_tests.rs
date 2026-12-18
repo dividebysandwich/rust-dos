@@ -1998,6 +1998,10 @@ const DOS_WNDCLASS: u32 = 0xB00;
 const DOS_NAME: u32 = 0xB40;
 /// How many WM_ACTIVATEAPP with wParam FALSE the window's procedure got.
 const DOS_DEACTIVATIONS: u32 = 0xB50;
+/// The lParam of the last WM_DISPLAYCHANGE since the last
+/// WM_ACTIVATEAPP(FALSE), and its value at the last WM_ACTIVATEAPP(TRUE).
+const DOS_DISPLAYED: u32 = 0xB54;
+const DOS_DISPLAYED_AT_RETURN: u32 = 0xB58;
 
 /// The data of a program that starts C:\D.COM, with a window class.
 fn dos_data() -> Vec<u8> {
@@ -2022,18 +2026,32 @@ fn dos_window(a: &mut CodeAssembler, l: &Layout, c: &mut Calls) -> Result<(), Ic
 }
 
 /// A popup the screen's size of a class whose procedure counts the
-/// WM_ACTIVATEAPP messages with wParam FALSE at DOS_DEACTIVATIONS, its
-/// handle at HWND.
+/// WM_ACTIVATEAPP messages with wParam FALSE at DOS_DEACTIVATIONS, and
+/// keeps the WM_DISPLAYCHANGE that came before WM_ACTIVATEAPP(TRUE)
+/// (`DOS_DISPLAYED`), its handle at HWND.
 fn dos_counting_window(a: &mut CodeAssembler, l: &Layout, c: &mut Calls) -> Result<(), IcedError> {
     const WM_ACTIVATEAPP: u32 = 0x1C;
+    const WM_DISPLAYCHANGE: u32 = 0x7E;
     // The window procedure, whose address the call pushes.
     let (mut start, mut def) = (a.create_label(), a.create_label());
+    let (mut activate, mut active) = (a.create_label(), a.create_label());
     a.call(start)?;
+    a.cmp(dword_ptr(esp + 8), WM_DISPLAYCHANGE)?;
+    a.jne(activate)?;
+    a.mov(eax, dword_ptr(esp + 16))?;
+    a.mov(dword_ptr(l.at(DOS_DISPLAYED)), eax)?;
+    a.jmp(def)?;
+    a.set_label(&mut activate)?;
     a.cmp(dword_ptr(esp + 8), WM_ACTIVATEAPP)?;
     a.jne(def)?;
     a.cmp(dword_ptr(esp + 12), 0)?;
-    a.jne(def)?;
+    a.jne(active)?;
     a.inc(dword_ptr(l.at(DOS_DEACTIVATIONS)))?;
+    a.mov(dword_ptr(l.at(DOS_DISPLAYED)), 0)?;
+    a.jmp(def)?;
+    a.set_label(&mut active)?;
+    a.mov(eax, dword_ptr(l.at(DOS_DISPLAYED)))?;
+    a.mov(dword_ptr(l.at(DOS_DISPLAYED_AT_RETURN)), eax)?;
     a.set_label(&mut def)?;
     a.jmp(l.import(DOS_DEF_WINDOW_PROC))?;
     a.set_label(&mut start)?;
@@ -2411,7 +2429,8 @@ fn directdraw_across_a_dos_program(test: &str, wait: bool) {
 /// starts, as a game that a disc menu starts beside a batch file does.
 /// The DOS program takes the foreground from it as it starts, and when it
 /// ends the program's window is restored and its mode, 800x600 here, set
-/// again. Before, the DOS program took the foreground only at
+/// again, with WM_DISPLAYCHANGE before WM_ACTIVATEAPP(TRUE), as in
+/// `dosscr.c`'s logs. Before, the DOS program took the foreground only at
 /// CreateProcessA: the program that took it later wasn't deactivated, and
 /// its mode was lost to the desktop's.
 #[test]
@@ -2464,4 +2483,6 @@ fn a_program_that_takes_the_foreground_before_the_dos_program_starts_loses_it() 
     assert_eq!(deactivations, 2, "WM_ACTIVATEAPP(FALSE): {r:X?}");
     assert_eq!(r[24..26], [0; 2], "restored, and Restore: {r:X?}");
     assert_eq!(size, (800, 600), "the program's mode");
+    let displayed = peek(&cpu, data + DOS_DISPLAYED_AT_RETURN);
+    assert_eq!(displayed, 600 << 16 | 800, "WM_DISPLAYCHANGE before WM_ACTIVATEAPP(TRUE)");
 }

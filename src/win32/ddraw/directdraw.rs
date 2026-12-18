@@ -850,8 +850,26 @@ fn app_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
             ));
             if crate::win32::dosvm::deactivated_by_dos(&cpu.bus.win32, queue) {
                 crate::win32::dosvm::window_back(&mut cpu.bus.win32, queue);
-                super::display::primary_mode_again(cpu, id);
+                // The windows get WM_DISPLAYCHANGE before this one gets
+                // WM_ACTIVATEAPP, as in `dosscr.c`'s logs.
+                let (_, notice) = user32::sysparams::holding_notice(cpu, |cpu| {
+                    super::display::primary_mode_again(cpu, id)
+                });
+                if let Some((wparam, lparam)) = notice {
+                    let message = [
+                        user32::message::HWND_BROADCAST,
+                        user32::sysparams::WM_DISPLAYCHANGE,
+                        wparam,
+                        lparam,
+                    ];
+                    let notify = user32::address_of(cpu, "SendNotifyMessageA");
+                    return Next::call(notify, &message, 9);
+                }
             }
+            t.step = 10;
+            app_step(cpu, t, value)
+        }
+        (9 | 10, WINDOW_REACTIVATE) => {
             show_primary_palette(cpu, id);
             if !moves {
                 return deliver(cpu, t, 3);
