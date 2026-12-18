@@ -246,9 +246,11 @@ impl Machine {
 /// real-mode vector table, DOS's current PSP and directories, the rest
 /// of the machine (`Machine`), and the memory of the Windows programs'
 /// pool lent to the DOS program. `park` takes the Windows programs' as a
-/// DOS program starts, and `resume` gives it back as it ends. A session
-/// keeps it in its own fields (`Session::park`), which its saved states
-/// hold as before.
+/// DOS program starts, in two parts: the vector table and the lent
+/// memory first, before the screen's text mode changes INT 43h, and the
+/// rest (`park_rest`) once the screen and the foreground are handed
+/// over. `resume` gives it back as it ends. A session keeps it in its
+/// own fields (`Session::park`), which its saved states hold as before.
 #[derive(Debug, Default)]
 struct Instance {
     vectors: Vec<u8>,
@@ -261,9 +263,9 @@ struct Instance {
 }
 
 impl Instance {
-    /// The Windows programs' instance data, kept as a DOS program is
-    /// about to start: the memory they can do without is lent to its
-    /// DPMI and XMS memory.
+    /// The first part of the Windows programs' instance data, kept as a
+    /// DOS program is about to start: the vector table, and the memory
+    /// they can do without, which is lent to its DPMI and XMS memory.
     fn park(cpu: &mut Cpu) -> Instance {
         let mut vectors = vec![0u8; VECTORS];
         super::dos(cpu, |cpu| cpu.bus.guest_read_bytes(0, &mut vectors));
@@ -275,11 +277,16 @@ impl Instance {
         }
         Instance {
             vectors,
-            psp: cpu.current_psp,
-            directories: Directories::now(cpu),
-            machine: Machine::now(cpu),
             lent,
+            ..Instance::default()
         }
+    }
+
+    /// The rest of the Windows programs' instance data (`park`).
+    fn park_rest(&mut self, cpu: &Cpu) {
+        self.psp = cpu.current_psp;
+        self.directories = Directories::now(cpu);
+        self.machine = Machine::now(cpu);
     }
 
     /// The Windows programs' instance data back, as the DOS program
@@ -961,6 +968,7 @@ pub fn start_after_last_process(cpu: &mut Cpu) -> bool {
 /// the session's end follows (`start_after_last_process`).
 fn start(cpu: &mut Cpu, mut session: Session) {
     let ctx = Context::of(cpu);
+    let mut parked = Instance::park(cpu);
     // A program that took the foreground since `spawn`, as a game that a
     // disc menu starts beside a batch file, loses it now, and has it back
     // at the end.
@@ -984,7 +992,8 @@ fn start(cpu: &mut Cpu, mut session: Session) {
     // another program, whose thread ran last. A session from a state
     // saved before they were kept has none.
     let creator = std::mem::take(&mut session.directories);
-    session.park(Instance::park(cpu));
+    parked.park_rest(cpu);
+    session.park(parked);
     if creator != Directories::default() {
         directories::put_back(cpu, creator);
     }
