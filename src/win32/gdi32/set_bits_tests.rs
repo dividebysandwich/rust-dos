@@ -1088,6 +1088,24 @@ const GAPS: [(DesktopDepth, &str); 2] = [
     ),
 ];
 
+/// gaps.c's MORE_TABLES (GAPST32.EXE) on the Pentium II 350's ViRGE:
+/// its colors and blits into 1-bit sections of white then black, two
+/// random colours, c0c0c0 then 404040 and back, and ffffff then 000080.
+const GAPST: [(DesktopDepth, &str); 3] = [
+    (
+        DesktopDepth::Palette,
+        include_str!("../../../fixtures/probe-gdi-upload/results/gapst-pii350-virge-w32-8.txt"),
+    ),
+    (
+        DesktopDepth::HighColor,
+        include_str!("../../../fixtures/probe-gdi-upload/results/gapst-pii350-virge-w32-16.txt"),
+    ),
+    (
+        DesktopDepth::TrueColor24,
+        include_str!("../../../fixtures/probe-gdi-upload/results/gapst-pii350-virge-w32-24.txt"),
+    ),
+];
+
 /// Where the process's TIB is, for its last error.
 const TIB: u32 = 0x0007_0000;
 
@@ -1227,12 +1245,18 @@ fn set_di_bits_errors_and_marks_are_windows() {
 #[test]
 fn one_bit_sections_take_windows_entries() {
     let mut misses = Vec::new();
-    for (depth, log) in GAPS {
+    for (depth, log) in GAPS.into_iter().chain(GAPST) {
         let (mut cpu, screen) = gaps_machine(depth);
         let memory = dc::create_compatible_dc(&mut cpu, &[screen]).unwrap();
         let other = dc::create_compatible_dc(&mut cpu, &[screen]).unwrap();
         let mut lines = log.lines().peekable();
         let mut ran = 0;
+        // Each section table's two colors (RGB), by name, from the
+        // colors: lines, which come before the blits.
+        let mut tables: Vec<(String, [u32; 2])> = Vec::new();
+        // The table of the last blits, which the offsets lines after them
+        // went into.
+        let mut current = [0, 0xFF_FFFF];
         while let Some(line) = lines.next() {
             let mut pairs = |first: &str| {
                 let mut all = first.to_string();
@@ -1255,6 +1279,11 @@ fn one_bit_sections_take_windows_entries() {
                     c >> 16 | c & 0xFF00 | (c & 0xFF) << 16
                 };
                 let table = [color("entry0="), color("entry1=")];
+                let name = line.split(" section1 ").nth(1).unwrap();
+                let name = name.split(" returned=").next().unwrap().trim();
+                if !tables.iter().any(|t| t.0 == name) {
+                    tables.push((name.to_string(), table));
+                }
                 let want = pairs("");
                 let four = want.len() == 16;
                 let mut codes: Vec<u8> = (0..want.len())
@@ -1278,10 +1307,49 @@ fn one_bit_sections_take_windows_entries() {
                     }
                 }
                 ran += 1;
-            } else if let Some(rest) = line.strip_prefix("offsets: BitBlt (16 bits) from ") {
+            } else if let Some(rest) = line.strip_prefix("blits: ")
+                && let Some((format, name)) = rest.split_once(", SetDIBits, section1 ")
+            {
+                // SetDIBits' entries for the first 64 pixels, of 16, 24
+                // or 32 bits, from x 0 on.
+                let name = name.trim_end_matches(':');
+                let table = tables.iter().find(|t| t.0 == name).unwrap().1;
+                current = table;
+                let want = pairs("");
+                let (bpp, compression) = match format {
+                    "rgb16 5:5:5" => (16, 0),
+                    "rgb16 5:6:5" => (16, 3),
+                    "rgb24" => (24, 0),
+                    _ => (32, 0),
+                };
+                let header = [40, 64, 1, 1 | bpp << 16, compression, 0, 0, 0, 0, 0];
+                for (i, word) in header.into_iter().chain(MASKS_565).enumerate() {
+                    cpu.bus.guest_write_32(INFO + 4 * i as u32, word);
+                }
+                let bytes: Vec<u8> = want
+                    .iter()
+                    .flat_map(|&(v, _)| v.to_le_bytes().into_iter().take(bpp as usize / 8))
+                    .collect();
+                cpu.bus.guest_write_bytes(BITS, &bytes);
+                let image = section_of(&mut cpu, 1, &table, 64, 1, BITS + 0x10_0000);
+                bitmap::set_di_bits(&mut cpu, &[screen, image, 0, 1, BITS, INFO, 0]);
+                for (i, &(v, e)) in want.iter().enumerate() {
+                    if entry(&mut cpu, i as u32) != e {
+                        let got = 1 - e;
+                        misses.push(format!("{depth:?} {line} pixel {i}: {v:06x} went to {got}"));
+                    }
+                }
+                ran += 1;
+            } else if let Some(rest) = line.strip_prefix("offsets: ")
+                && let Some((way, rest)) = rest.split_once(" bits) from ")
+                // A display bitmap of 16 bits holds the 5:6:5 colors as
+                // they are; of 24 bits, they are converted first.
+                && (!way.contains("display") || way.ends_with("(16"))
+            {
                 let digit = |at: usize| u32::from(rest.as_bytes()[at] - b'0');
                 let (sx, dx) = (digit(0), digit(5));
                 let want = pairs(rest);
+                let image = section_of(&mut cpu, 1, &current, 128, 1, BITS + 0x10_0000);
                 let header = [40, 128, 1, 1 | 16 << 16, 3, 256, 0, 0, 0, 0];
                 for (i, word) in header.into_iter().chain(MASKS_565).enumerate() {
                     cpu.bus.guest_write_32(INFO + 4 * i as u32, word);
@@ -1293,13 +1361,25 @@ fn one_bit_sections_take_windows_entries() {
                 for (i, &(v, _)) in want.iter().enumerate() {
                     cpu.bus.guest_write_16(at + 2 * (i as u32 + sx), v as u16);
                 }
-                let image = section_of(&mut cpu, 1, &[0, 0xFF_FFFF], 128, 1, BITS + 0x10_0000);
                 dc::select_object(&mut cpu, &[memory, image]);
-                dc::select_object(&mut cpu, &[other, from]);
-                draw::bit_blt(&mut cpu, &[memory, dx, 0, 126, 1, other, sx, 0, 0x00CC_0020]);
+                if way.starts_with("StretchDIBits") {
+                    let args = [memory, dx, 0, 126, 1, sx, 0, 126, 1, at, INFO, 0, 0x00CC_0020];
+                    bitmap::stretch_di_bits(&mut cpu, &args);
+                } else if way.contains("display") {
+                    // gaps.c made it before RLE codes marked the DC.
+                    *gdi(&mut cpu).dc_mut(screen).unwrap().one_bit = false;
+                    let ddb = bitmap::create_compatible_bitmap(&mut cpu, &[screen, 128, 1]);
+                    let ddb = ddb.unwrap();
+                    bitmap::set_di_bits(&mut cpu, &[screen, ddb, 0, 1, at, INFO, 0]);
+                    dc::select_object(&mut cpu, &[other, ddb]);
+                    draw::bit_blt(&mut cpu, &[memory, dx, 0, 126, 1, other, sx, 0, 0x00CC_0020]);
+                } else {
+                    dc::select_object(&mut cpu, &[other, from]);
+                    draw::bit_blt(&mut cpu, &[memory, dx, 0, 126, 1, other, sx, 0, 0x00CC_0020]);
+                }
                 for (i, &(v, e)) in want.iter().enumerate() {
                     if entry(&mut cpu, i as u32 + dx) != e {
-                        misses.push(format!("{depth:?} from {sx} to {dx}: {i} {v:04x}"));
+                        misses.push(format!("{depth:?} {way} from {sx} to {dx}: {i} {v:04x}"));
                     }
                 }
                 ran += 1;

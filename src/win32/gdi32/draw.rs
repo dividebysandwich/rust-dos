@@ -2016,14 +2016,15 @@ pub fn convert(
     }
     let color = src.color_of(v);
     if src.bpp > 8 && dst.bpp == 1 {
-        // Into a 1-bit DIB section deeper colors go to entry 0 or 1 as
-        // into a monochrome bitmap by SetDIBits, whatever its two
-        // colors: Windows 98 SE did so by BitBlt, StretchBlt,
-        // StretchDIBits and SetDIBitsToDevice from 16, 24 and 32 bits,
-        // and those of 5:6:5 masks by their column in the source
-        // (inv-*.txt, gaps-*.txt).
+        // Into a 1-bit DIB section deeper colors go as into a
+        // monochrome bitmap by SetDIBits, white to the entry nearer white
+        // (`bitmap::white_entry`): Windows 98 SE did so by BitBlt,
+        // StretchBlt, StretchDIBits and SetDIBitsToDevice from 16, 24
+        // and 32 bits, and those of 5:6:5 masks by their column in the
+        // source (inv-*.txt, gaps-*.txt, gapst-*.txt).
         let rule = super::bitmap::MonoRule::of_bits(src.bpp, src.masks);
-        return u32::from(rule.white(color, v, x));
+        let white = super::bitmap::white_entry(&dst.colors);
+        return if rule.white(color, v, x) { white } else { 1 - white };
     }
     if src.bpp > 8 && dst.bpp <= 8 {
         // Deeper colors go into a color table through Windows' inverse
