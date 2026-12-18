@@ -1512,15 +1512,21 @@ fn a_crt_look_over_the_upscaler_draws_its_picture() {
                 composed.rgba[(y * 16 + 3) * 4..(y * 16 + 7) * 4].fill(255);
             }
         }
-        // The upscaler alone at exactly 2x is its picture.
+        // The upscaler alone shows its 2x picture at a whole scale, six
+        // screen pixels a texel, so one pixel of each block is the picture.
+        // A window can't be resized for it: some systems resize it later.
         screen.select(Upscaler::Xbrz, Shader::None, Filter::Sharp).unwrap();
-        screen.window_mut().set_size(16, 12).unwrap();
-        let mut upscaled =
-            screen.capture(&composed, &base, Monochrome::Off, (16, 12), false).unwrap();
-        assert_eq!((upscaled.width, upscaled.height), (16, 12));
+        let shown = screen.capture(&composed, &base, Monochrome::Off, (16, 12), false).unwrap();
+        assert_eq!((shown.width, shown.height), (96, 72));
+        let mut upscaled = Frame::new(16, 12);
+        for y in 0..12 {
+            for x in 0..16 {
+                let from = ((y * 6 + 3) * 96 + x * 6 + 3) * 4;
+                let to = (y * 16 + x) * 4;
+                upscaled.rgba[to..to + 4].copy_from_slice(&shown.rgba[from..from + 4]);
+            }
+        }
         assert_ne!(upscaled.rgba, composed.rgba);
-        upscaled.track_overlays(false);
-        screen.window_mut().set_size(96, 72).unwrap();
         for look in [Shader::Scanlines, Shader::Aperture, Shader::Crt] {
             screen.select(Upscaler::None, look, Filter::Sharp).unwrap();
             let expected =
