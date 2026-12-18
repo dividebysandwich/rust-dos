@@ -671,6 +671,77 @@ crate::state_fields!(Heap {
     hints
 });
 
+/// A heap of thousands of small blocks with holes among them, as a
+/// program that calls malloc and free tens of thousands of times a second
+/// leaves its heap (Luftwaffe Commander in flight), for the
+/// instruction-count benchmark of allocating and freeing in it
+/// (`benches/icount.rs`).
+#[doc(hidden)]
+pub struct ChurnBench {
+    cpu: Box<crate::cpu::Cpu>,
+    memory: Memory,
+    heap: Heap,
+    live: Vec<u32>,
+    seed: u32,
+}
+
+/// The lengths `ChurnBench` asks for, picked by a random number.
+fn churn_size(r: u32) -> u32 {
+    [12, 16, 24, 24, 32, 40, 48, 64, 96, 128, 200, 320][r as usize % 12]
+}
+
+impl ChurnBench {
+    fn next(&mut self) -> u32 {
+        self.seed = self.seed.wrapping_mul(1_103_515_245).wrapping_add(12_345);
+        self.seed >> 8
+    }
+}
+
+/// A `ChurnBench` on a machine with `root` as its C:: 8,000 blocks given
+/// out in one range of 4 MB, its pages taken as committed, and a third
+/// of them freed again at random.
+#[doc(hidden)]
+pub fn churn_bench(root: std::path::PathBuf) -> ChurnBench {
+    let len = 0x40_0000;
+    let mut heap = Heap::new(0x100_0000, len, false);
+    heap.segments[0].committed = len;
+    let mut b = ChurnBench {
+        cpu: crate::cpu::Cpu::new(root),
+        memory: Memory::default(),
+        heap,
+        live: Vec::new(),
+        seed: 0x1234_5678,
+    };
+    for _ in 0..8_000 {
+        let size = churn_size(b.next());
+        let at = b.heap.alloc(&mut b.memory, &mut b.cpu.bus, size);
+        b.live.extend(at);
+    }
+    for _ in 0..8_000 / 3 {
+        let i = b.next() as usize % b.live.len();
+        let at = b.live.swap_remove(i);
+        b.heap.free(&b.memory, &mut b.cpu.bus, at);
+    }
+    b
+}
+
+/// 4,000 rounds of a block of a random length allocated and a random one
+/// freed: the sum of the addresses given out.
+#[doc(hidden)]
+pub fn churn_bench_run(b: &mut ChurnBench) -> u64 {
+    let mut sum = 0;
+    for _ in 0..4_000 {
+        let size = churn_size(b.next());
+        let at = b.heap.alloc(&mut b.memory, &mut b.cpu.bus, size);
+        sum += at.unwrap_or(0) as u64;
+        b.live.extend(at);
+        let i = b.next() as usize % b.live.len();
+        let at = b.live.swap_remove(i);
+        b.heap.free(&b.memory, &mut b.cpu.bus, at);
+    }
+    sum
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
