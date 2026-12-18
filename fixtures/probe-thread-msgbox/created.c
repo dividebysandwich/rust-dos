@@ -4,8 +4,8 @@
  * main thread waits in WaitForSingleObject, or runs its messages, while
  * the second thread creates the window, and then logs which window has
  * the foreground. The cases run in this process before it has taken any
- * input, again after it has taken a key, and in a child process that it
- * starts. */
+ * input, again after it has taken a key, in a child process that it
+ * starts, and 210 s after the last key. */
 #include <windows.h>
 
 static const char file[] = "C:\\PRB\\CREATED.TXT";

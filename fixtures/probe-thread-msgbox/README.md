@@ -17,8 +17,9 @@ The cases are, in order:
 
 - before the thread's first message box, an unowned window of its own
   made visible with WS_VISIBLE: first, after a window that the main
-  window owns, made visible and then activated with SetActiveWindow,
-  and after a key that an unowned window of its own took;
+  window owns made visible, after another one hidden and then
+  activated with SetActiveWindow, and after a key that an unowned
+  window of its own took;
 - a box owned by the main window (`plain`), and the unowned window
   made visible again after it;
 - the box after SetForegroundWindow on the main window;
@@ -49,13 +50,24 @@ gives. In some cases the thread first shows and destroys a popup of
 its own, the main thread takes a key after the thread starts, or the
 thread's window is an overlapped one, as `msgbox.c`'s is. Its log
 names `main` and `main2` (the main thread's windows), `thread` (the
-second thread's), `other` and `none`.
+second thread's window the case is about), `other` (any other window,
+such as the shell's at the start or the thread's first popup) and
+`none`.
+
+`first.c` finds what makes the thread's unowned windows stay behind.
+In each case a new second thread does one thing first, then makes an
+unowned popup visible: nothing, GetMessage, a thread timer, a box owned
+by the main window closed by a message (EndDialog) or by Enter, a box
+with no owner closed by a message or by Enter, or the main window
+disabled and enabled again. Two more cases show a hidden popup with
+ShowWindow or with SetWindowPos(SWP_SHOWWINDOW). Its log names `main`,
+`own` (the popup), `box`, `other` and `none`.
 
 ## What Windows 98 SE does
 
-`results-win98se-86box.txt` and `created-win98se-86box.txt` are the
-logs from Windows 98 SE in 86Box, on the standard machine of
-`docs/guest-probes.md`.
+`results-win98se-86box.txt`, `created-win98se-86box.txt` and
+`first-win98se-86box.txt` are the logs from Windows 98 SE in 86Box, on
+the standard machine of `docs/guest-probes.md`.
 
 - **A box or window that the main window owns comes in front.** The
   box takes the foreground and Enter closes it, in every case with the
@@ -68,13 +80,18 @@ logs from Windows 98 SE in 86Box, on the standard machine of
   waits or runs its messages, and whatever input came before. In
   `msgbox.c` it does so too before the thread's first message box,
   also after an owned window of the thread's and after a key the
-  thread took.
-- **After the thread's first message box, its unowned windows stay
-  behind.** Once a box owned by the main window has opened and closed,
-  an unowned window made visible, activated or shown is the active
-  window of the second thread's queue, while the main window keeps the
-  foreground. A box with no owner stays behind too, and Enter, pressed
-  at it, goes to the main window.
+  thread took. In `first.c` it does so after GetMessage, a thread
+  timer, a box with no owner and the main window disabled and enabled
+  again, and when ShowWindow or SetWindowPos shows it.
+- **After a message box owned by the main window, the thread's unowned
+  windows stay behind.** Once such a box has opened and closed, whether
+  a message or Enter closed it, an unowned window made visible,
+  activated or shown is the active window of the second thread's
+  queue, while the main window keeps the foreground. A box with no
+  owner stays behind too then, and Enter, pressed at it, goes to the
+  main window.
+- **A box with no owner, as the thread's first window, comes in
+  front** (`first.c`).
 - When the box closes, the main window has the foreground again.
 - **With another program in front, the box came in front**, and
   Enter closed it.
@@ -88,22 +105,25 @@ going to that window, and an owned window that SetActiveWindow
 activated did too. An unowned window made visible or shown took the
 foreground, before and after a box.
 
-`results-rust-dos-branch.txt` and `created-rust-dos-branch.txt` are
-from the built-in Windows with the owned windows' rule. They are
-Windows 98 SE's logs but for two cases of `msgbox.c` and the first two
-lines of `created.c`. An unowned window made visible or shown after
-the thread's first box takes the foreground, as on 5a8e47949, where
-Windows 98 SE leaves it behind (#4539). The box with another program
-in front stays behind that program, for which there is no evidence
-yet (#4524). SPI_GETFOREGROUNDLOCKTIMEOUT gives 0, where Windows 98 SE
-gives 15000 (#4542), and at the start no window is in front, where
-Windows 98 SE has one of its own there.
+`results-rust-dos-branch.txt`, `created-rust-dos-branch.txt` and
+`first-rust-dos-branch.txt` are from the built-in Windows with the
+owned windows' rule, and with the thread's unowned windows kept behind
+once it has ended a message box owned by a window of another thread of
+its process. They are Windows 98 SE's logs but for these cases:
+
+- the box with another program in front stays behind that program,
+  for which there is no evidence yet (#4524);
+- a box with no owner, as the thread's first window, stays behind the
+  main window, where Windows 98 SE brings it in front (#4539);
+- in `created.c`, SPI_GETFOREGROUNDLOCKTIMEOUT gives 0, where Windows
+  98 SE gives 15000 (#4542), and at the start no window is in front,
+  where Windows 98 SE has a window of its shell there.
 
 Build from this directory in an x86 Visual Studio tools prompt with
 `build.cmd`. Run them with `tools/guest_probe.py` as in
 `docs/guest-probes.md`: put the executable at `C:\PRB\MSGBOX.EXE`, run
 it, read `C:\PRB\MSGBOX.TXT` and wait for `done`, and the same with
-`CREATED.EXE` and `CREATED.TXT`.
+`CREATED.EXE` and `CREATED.TXT`, and `FIRST.EXE` and `FIRST.TXT`.
 
 ```
 python tools/guest_probe.py --kind windows --image w98se.img \

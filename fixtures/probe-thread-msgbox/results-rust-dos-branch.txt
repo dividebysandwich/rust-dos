@@ -28,7 +28,7 @@ box shown fg=box active=box focus=other
 result=ok
 after fg=main active=none focus=none
 unowned window created visible
-own fg=own active=own focus=own
+own fg=main active=own focus=own
 after fg=main active=none focus=none
 SetForegroundWindow
 before fg=main active=none focus=none
@@ -55,13 +55,13 @@ no enter fg=main active=box focus=other
 result=cancel
 after fg=main active=none focus=none
 unowned window created visible
-own fg=own active=own focus=own
+own fg=main active=own focus=own
 after fg=main active=none focus=none
 unowned window SetActiveWindow
 own fg=main active=own focus=own
 after fg=main active=none focus=none
 unowned window ShowWindow
-own fg=own active=own focus=own
+own fg=main active=own focus=own
 after fg=main active=none focus=none
 owned window created visible
 own fg=own active=own focus=own

@@ -1400,7 +1400,7 @@ fn create_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
             let (xb, yb) = unpack(t.var(C_UNITS));
             let (font, proc) = (t.var(C_FONT), t.var(C_PROC));
             let mut flags = t.var(C_FLAGS) as u16;
-            if msgbox {
+            if t.var(C_MODE) & M_MSGBOX != 0 {
                 flags |= DF_MSGBOX;
             }
             let mb_style = t.var(C_MB) as u16;
@@ -1538,7 +1538,7 @@ fn create_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
             let hwnd = t.var(V_HWND);
             let style = t.var(C_STYLE);
             let state = user(cpu);
-            if msgbox {
+            if t.var(C_MODE) & M_MSGBOX != 0 {
                 // The default button has the focus.
                 let def = dlg_item(state, hwnd, t.var(C_MB_DEF));
                 if t.var(C_MB_DEF) != 0 && def != 0 {
@@ -1675,6 +1675,9 @@ fn modal_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
             goto(201)
         }
         220 => {
+            if t.var(C_MODE) & M_MSGBOX != 0 {
+                super::input::message_box_ended(cpu, t.var(C_OWNER));
+            }
             let i = info(user(cpu), hwnd).unwrap_or_default();
             t.set(C_RESULT, i.result);
             if i.flags & DF_TASK_ENABLED != 0 {
