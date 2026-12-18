@@ -1113,6 +1113,48 @@ fn a_win16_programs_uploads_take_its_own_time() {
     assert!(refused.abs_diff(3_700) < 400, "Win16's refused call: {refused} ns");
 }
 
+/// A Win16 program's 8-bit bits of 416x158, past 64 KB, took longer into
+/// 24- and 32-bit DIB sections than a Win32 one's on the probe's Pentium
+/// II 350: 1382 against 839 us and 1123 against 578
+/// (y-pii350-virge-w16-8.txt, y-pii350-virge-8.txt).
+#[test]
+fn a_win16_programs_wide_8_bit_bits_into_deep_sections_take_longer() {
+    let cases: [(u16, u64, u64); 2] = [(24, 838_926, 1_381_868), (32, 577_188, 1_122_767)];
+    for (bpp, win32_ns, win16_ns) in cases {
+        let (mut cpu, screen) = machine(DesktopDepth::Palette, &game_colors());
+        cpu.model = crate::cpu::CpuModel::PentiumII;
+        cpu.bus.set_cycles_per_ms(102_494);
+        let bitmap = Bitmap {
+            width: 416,
+            height: 158,
+            bpp,
+            planes: 1,
+            stride: 416 * u32::from(bpp) / 8,
+            dib: Some(Dib {
+                bits: BITS + 0x4_0000,
+                header: vec![0; 40],
+                colors: Vec::new(),
+                masks: [0; 3],
+                top_down: false,
+                compression: 0,
+                section: 0,
+                offset: 0,
+            }),
+            ..Bitmap::default()
+        };
+        let section = add(&mut cpu, Kind::Bitmap { bitmap });
+        let info = SCRATCH + 0x1000;
+        put_dib(&mut cpu, info, 416, 158, 8, 0, 0, &vec![7u8; 416 * 158]);
+        upload_ns(&mut cpu, screen, section, info, 158);
+        let win32 = upload_ns(&mut cpu, screen, section, info, 158);
+        run_as_win16(&mut cpu);
+        let win16 = upload_ns(&mut cpu, screen, section, info, 158);
+        let name = format!("{bpp} bits: Win32 {win32} ns, Win16 {win16} ns");
+        assert!(win32.abs_diff(win32_ns) < win32_ns / 10, "{name}");
+        assert!(win16.abs_diff(win16_ns) < win16_ns / 10, "{name}");
+    }
+}
+
 /// CreateDIBitmap(CBM_INIT) of a monochrome bitmap, from 1-bit bits of a
 /// black and white table, takes longer than a SetDIBits into one: on the
 /// probe's Pentium II 350 at an 8-bit desktop, 374 us for 416x158

@@ -256,8 +256,21 @@ pub fn instructions(
     } else {
         0.0
     };
+    // A Win16 program's 8-bit bits of more than 64 KB took longer into a
+    // 24- or 32-bit DIB section than Win32's, 1.15 to 2.04 times in each
+    // family (`y-*-w16-8.txt` in fixtures/probe-gdi-upload). Only one
+    // size was timed, so whether that is a cost a pixel or one past 64
+    // KB is open: it is charged a pixel past 64 KB alone.
+    let wide = match into {
+        Dest::Section(d @ (24 | 32)) if win16 && info.bpp == 8 && size > 0x1_0000 && !rle => {
+            costs.win16_wide[usize::from(d == 32)]
+                * f64::from(lines)
+                * info.width.max(0) as f64
+        }
+        _ => 0.0,
+    };
     let call = win32_instructions(costs, screen_bpp, into, info, &work, lines, table);
-    (call + segments - none - saved).max(0.0)
+    (call + segments + wide - none - saved).max(0.0)
 }
 
 /// `instructions` of a Win32 program's call, of the RLE codes' `work`.

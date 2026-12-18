@@ -204,11 +204,17 @@ their end. The
 - Win16 (`w16`, `f16-`): the Win32 time less a saving of a fixed part,
   one for an image up to 64 KB and one past it, and a part each RLE
   run, fitted per family on the relative error. Every case into
-  GDI's bitmaps is within 5% in every family, most within 2%. Of 96
-  cases into DIB sections (`y-`, `w16`) 2 to 5 miss by over 10%; the
-  worst, 8-bit bits into a 32-bit section, take up to twice the model.
-  Its failing calls are measured on their own: 2.8 µs on the Pentium II, where Win32's take 7.7 to 26
-  µs. CBM_INIT's extra is Win32's.
+  GDI's bitmaps is within 5% in every family, most within 2%. Into DIB
+  sections (`y-`, `w16`) the saving holds but for 8-bit bits of
+  416x158, 65,728 bytes, into 24- and 32-bit sections, which took 1.15
+  to 2.04 times Win32's time in every family, where their 1x1 cases
+  saved as the others did. rust-dos charges that difference as a cost
+  a pixel of 8-bit bits past 64 KB into those sections (`win16_wide`).
+  Only that size was timed, so a cost a pixel can't be told from one
+  that begins past 64 KB, nor whether 8-bit bits of under 64 KB pay
+  it (#4599). Its failing calls are measured on their own: 2.8 µs on the
+  Pentium II, where Win32's take 7.7 to 26 µs. CBM_INIT's extra is
+  Win32's.
 
 It writes the fits as instructions: the time by the family's `bench`
 rate, in passes a ms, times the instructions rust-dos runs for a pass

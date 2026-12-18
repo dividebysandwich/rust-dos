@@ -359,6 +359,27 @@ def win16(fam, card, checks):
     return saved
 
 
+def win16_wide(fam, card, saved, checks):
+    """What a Win16 program's SetDIBits of 8-bit bits of more than 64 KB
+    into a 24- and a 32-bit DIB section takes more than Win32's less the
+    Win16 saving, a pixel (`y-*-w16-8` against `y-*-8`, CALY16.EXE and
+    CALY32.EXE). Only 416x158 was timed, 65,728 bytes of bits; its 1x1
+    case saves as the others do, and 8-bit bits into other targets, and
+    bits of 16, 24 and 32 bits into these sections, save too. So one
+    size can't tell a cost a pixel from one past 64 KB alone: upload.rs
+    charges it a pixel past 64 KB."""
+    w16, _ = read(OUT / f"y-{fam}-{card}-w16-8.txt")
+    w32, _ = read(OUT / f"y-{fam}-{card}-8.txt")
+    out = []
+    for depth in (24, 32):
+        k = f"to_section{depth}_rgb8_{W}x{H}"
+        px = W * H
+        extra = max(0.0, (w16[k] - (w32[k] - saved[1])) / px)
+        checks[f"win16 {k}"] = (w16[k], w32[k] - saved[1] + extra * px)
+        out.append(extra)
+    return out
+
+
 def colors(n):
     """The first `n` colors of the probe's DIB."""
     return [(0, 0, 0), (255, 255, 255)][:n] + [(i, i ^ 0x31, 255 - i) for i in range(2, n)]
@@ -479,8 +500,10 @@ def main():
             continue
         oth, refused = other(fam, part["segments"], checks)
         oth.update(part)
+        saved16 = win16(fam, cards[8], checks)
         families.append((title, fam, cards, bench8, disp, oth, refused, failed(fam),
-                         win16(fam, cards[8], checks), failed16(fam), refused16(fam)))
+                         saved16, win16_wide(fam, cards[8], saved16, checks), failed16(fam),
+                         refused16(fam)))
         if check:
             print(f"== {title}: bench {bench8:.2f} passes/ms = "
                   f"{bench8 * pass_ins:,.0f} instructions/ms")
@@ -559,6 +582,9 @@ def write_rust(path, families):
            "    /// What a Win16 program's call takes less: for an image of up to",
            "    /// 64 KB, of more, and an RLE run or delta.",
            "    pub win16: [f64; 3],",
+           "    /// What a Win16 program's call of 8-bit bits of more than 64 KB",
+           "    /// into a 24- and a 32-bit DIB section takes more, a pixel.",
+           "    pub win16_wide: [f64; 2],",
            "    /// `failed` for a Win16 program, whose 0xFFFF lines of bits end it.",
            "    pub failed16: [[f64; 3]; 2],",
            "    /// `refused` for a Win16 program: from bits of up to 8 bits a",
@@ -568,7 +594,7 @@ def write_rust(path, families):
            "",
            "/// I486, Pentium, PentiumMmx, K6_2, PentiumPro, PentiumII.",
            "pub const COSTS: [Costs; 6] = ["]
-    for (title, fam, cards, bench, disp, oth, refused, fail, saved16, fail16,
+    for (title, fam, cards, bench, disp, oth, refused, fail, saved16, wide16, fail16,
          refuse16) in families:
         k = bench * pass_ins / 1e6  # instructions a ns
         out.append(f"    // {title}: {bench * pass_ins:,.0f} instructions a ms.")
@@ -604,6 +630,7 @@ def write_rust(path, families):
         out.append("        failed: [" + ", ".join(
             "[" + ", ".join(fmt(v * k) for v in row) + "]" for row in fail) + "],")
         out.append(f"        win16: [{', '.join(fmt(v * k) for v in saved16)}],")
+        out.append(f"        win16_wide: [{', '.join(fmt(v * k) for v in wide16)}],")
         out.append("        failed16: [" + ", ".join(
             "[" + ", ".join(fmt(v * k) for v in row) + "]" for row in fail16) + "],")
         out.append(f"        refused16: [{', '.join(fmt(v * k) for v in refuse16)}],")
