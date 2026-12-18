@@ -361,11 +361,14 @@ to the end of the `repeats`.
   grey and black brushes, the white and null pens and the default
   palette (0, 2, 4, 6, 8 and 15), and error 87 for the others.
   `GetStockObject(9)` gives a pen.
-- **`DrawDibDraw` of a top-down DIB** returns 1 and draws nothing at
-  the DIB's size; at another size it fills the destination with black on
-  the 16-bit desktop, and on the 8- and 24-bit ones draws a few pixels
-  that aren't the DIB's, then leaves the rest. The emulator draws the
-  DIB (#4635).
+- **`DrawDibDraw` of a top-down DIB** returns 1 but doesn't draw the
+  DIB. On the 16-bit desktop it draws nothing at the DIB's size and
+  fills the destination with black at any other. On the 8- and 24-bit
+  ones it draws pixels that don't follow the DIB, at the DIB's size too
+  on 8 bits: from a DIB 13 high, values it doesn't have (20 to 28 for
+  its 0 to 12 at 24 bits, greys at 8) over most or all of the
+  destination; from one 5 high, a few pixels and white below them. The
+  emulator draws the DIB (#4635).
 - **`DrawDibDraw` doesn't mirror:** a destination of a negative width
   or height is drawn at the source's, and a source of a negative width
   or height is the whole DIB ("DrawDibDraw of 5 by 1 at 20,40").
