@@ -1757,6 +1757,8 @@ impl Host for PageHost<'_> {
 /// layout.
 fn ui_key(key: &str, ctrl: bool, shift: bool) -> Option<UiKey> {
     Some(match key {
+        "ArrowLeft" | "PageUp" if ctrl => UiKey::PrevPage,
+        "ArrowRight" | "PageDown" if ctrl => UiKey::NextPage,
         "ArrowUp" => UiKey::Up,
         "ArrowDown" => UiKey::Down,
         "ArrowLeft" => UiKey::Left,

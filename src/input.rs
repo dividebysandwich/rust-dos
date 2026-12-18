@@ -61,10 +61,31 @@ pub(crate) fn play_remote_pad(
 
 /// The settings window's key for a key press, if it takes it. Characters
 /// come from text input, which follows the keyboard layout.
+///
+/// The keypad's keys come as its own (`Kp0` and on) whatever Num Lock
+/// says: with Num Lock off they are the keys printed under the digits,
+/// Ins, Del, the arrows, Home, End, Page Up and Down; with it on they
+/// type digits through text input and are none of the window's keys here.
 pub(crate) fn ui_key(keycode: Keycode, keymod: Mod) -> Option<UiKey> {
     let shift = keymod.intersects(Mod::LSHIFTMOD | Mod::RSHIFTMOD);
     let ctrl = keymod.intersects(Mod::LCTRLMOD | Mod::RCTRLMOD) && !keymod.intersects(Mod::LALTMOD | Mod::RALTMOD);
+    let keycode = match keycode {
+        _ if keymod.contains(Mod::NUMMOD) => keycode,
+        Keycode::Kp0 => Keycode::Insert,
+        Keycode::KpPeriod => Keycode::Delete,
+        Keycode::Kp1 => Keycode::End,
+        Keycode::Kp2 => Keycode::Down,
+        Keycode::Kp3 => Keycode::PageDown,
+        Keycode::Kp4 => Keycode::Left,
+        Keycode::Kp6 => Keycode::Right,
+        Keycode::Kp7 => Keycode::Home,
+        Keycode::Kp8 => Keycode::Up,
+        Keycode::Kp9 => Keycode::PageUp,
+        _ => keycode,
+    };
     Some(match keycode {
+        Keycode::Left | Keycode::PageUp if ctrl => UiKey::PrevPage,
+        Keycode::Right | Keycode::PageDown if ctrl => UiKey::NextPage,
         Keycode::Up => UiKey::Up,
         Keycode::Down => UiKey::Down,
         Keycode::Left => UiKey::Left,
@@ -465,6 +486,56 @@ mod tests {
     fn holds(cpu: &Cpu, scan: u8, extended: bool) -> bool {
         let id = scan as usize | (extended as usize) << 8;
         cpu.bus.kbd.held_keys()[id / 64] & 1 << (id % 64) != 0
+    }
+
+    /// With Num Lock off, the keypad's 0 is Ins, which saves a state on
+    /// the States page, and the rest are the keys printed under the
+    /// digits; with it on, they type digits through text input, so they
+    /// are none of the window's keys. A player found the keypad's Ins
+    /// did nothing in the window when ui_key knew only the Insert key.
+    #[test]
+    fn the_keypad_without_num_lock_is_the_window_s_editing_keys() {
+        let off = Mod::NOMOD;
+        let pairs = [
+            (Keycode::Kp0, UiKey::Insert),
+            (Keycode::KpPeriod, UiKey::Delete),
+            (Keycode::Kp1, UiKey::End),
+            (Keycode::Kp2, UiKey::Down),
+            (Keycode::Kp3, UiKey::PageDown),
+            (Keycode::Kp4, UiKey::Left),
+            (Keycode::Kp6, UiKey::Right),
+            (Keycode::Kp7, UiKey::Home),
+            (Keycode::Kp8, UiKey::Up),
+            (Keycode::Kp9, UiKey::PageUp),
+            (Keycode::KpEnter, UiKey::Enter),
+        ];
+        for (key, ui) in pairs {
+            assert_eq!(ui_key(key, off), Some(ui), "{key:?} with Num Lock off");
+        }
+        for (key, _) in pairs.iter().filter(|(k, _)| *k != Keycode::KpEnter) {
+            assert_eq!(ui_key(*key, Mod::NUMMOD), None, "{key:?} types a digit with Num Lock on");
+        }
+        assert_eq!(ui_key(Keycode::Kp5, off), None);
+        assert_eq!(ui_key(Keycode::Insert, Mod::NUMMOD), Some(UiKey::Insert));
+    }
+
+    /// Ctrl with Left and Right, or with Page Up and Down, changes the
+    /// page, from the keypad too; without Ctrl, Left and Right change the
+    /// value selected and Page Up and Down scroll, as before.
+    #[test]
+    fn ctrl_with_the_arrows_or_page_keys_changes_the_page() {
+        let ctrl = Mod::LCTRLMOD;
+        assert_eq!(ui_key(Keycode::Left, ctrl), Some(UiKey::PrevPage));
+        assert_eq!(ui_key(Keycode::PageUp, Mod::RCTRLMOD), Some(UiKey::PrevPage));
+        assert_eq!(ui_key(Keycode::Right, ctrl), Some(UiKey::NextPage));
+        assert_eq!(ui_key(Keycode::PageDown, ctrl), Some(UiKey::NextPage));
+        assert_eq!(ui_key(Keycode::Kp4, ctrl), Some(UiKey::PrevPage));
+        assert_eq!(ui_key(Keycode::Kp3, ctrl), Some(UiKey::NextPage));
+        assert_eq!(ui_key(Keycode::Left, Mod::NOMOD), Some(UiKey::Left));
+        assert_eq!(ui_key(Keycode::PageDown, Mod::NOMOD), Some(UiKey::PageDown));
+        // Ctrl+Alt+Page Up is the fullscreen hotkey's.
+        assert_eq!(ui_key(Keycode::PageUp, ctrl | Mod::LALTMOD), Some(UiKey::PageUp));
+        assert_eq!(ui_key(Keycode::Tab, Mod::LSHIFTMOD), Some(UiKey::BackTab));
     }
 
     /// Rewinding loads a state saved while the player held Right, after

@@ -254,11 +254,19 @@ pub struct HelpView {
     /// The lines the text took and how many showed, in the last frame.
     pub lines: usize,
     pub visible: usize,
+    /// The window's own keys after the topic: on a page's help, where
+    /// they change the page (`window-keys`).
+    pub window_keys: bool,
 }
 
 impl HelpView {
     pub fn new(topic: Topic) -> Self {
-        Self { topic, text: None, scroll: 0, lines: 0, visible: 0 }
+        Self { topic, text: None, scroll: 0, lines: 0, visible: 0, window_keys: false }
+    }
+
+    /// The help on a page's `topic`, with the window's keys after it.
+    pub fn on_page(topic: Topic) -> Self {
+        Self { window_keys: true, ..Self::new(topic) }
     }
 
     /// Help made of `body`, under `title`, rather than a topic's.
@@ -270,8 +278,15 @@ impl HelpView {
         self.text.as_ref().map_or(self.topic.title, |(t, _)| t)
     }
 
-    pub fn body(&self) -> &str {
-        self.text.as_ref().map_or(self.topic.body, |(_, b)| b)
+    pub fn body(&self) -> std::borrow::Cow<'_, str> {
+        match (&self.text, topic("window-keys")) {
+            (Some((_, body)), _) => body.as_str().into(),
+            (None, Some(keys)) if self.window_keys => {
+                let (body, title) = (self.topic.body.trim_end(), keys.title);
+                format!("{body}\n## {title}\n\n{}", keys.body.trim_start()).into()
+            }
+            (None, _) => self.topic.body.into(),
+        }
     }
 
     /// The furthest it scrolls.

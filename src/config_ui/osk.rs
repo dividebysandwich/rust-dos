@@ -755,6 +755,8 @@ fn ui_key(cap: Cap, mods: u8, layout: &keylayout::Layout) -> Option<UiKey> {
         (0x3C, false) => UiKey::Save,
         (0x44, false) => UiKey::F10,
         (0x1F, false) if ctrl => UiKey::Save,
+        (0x4B | 0x49, true) if ctrl => UiKey::PrevPage,
+        (0x4D | 0x51, true) if ctrl => UiKey::NextPage,
         (0x48, true) => UiKey::Up,
         (0x50, true) => UiKey::Down,
         (0x4B, true) => UiKey::Left,

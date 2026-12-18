@@ -167,6 +167,15 @@ hear the volumes as you set them, and the Stats page, which shows it
 running; with `pause_in_settings` off, or in a LAN room, it never
 pauses. Ctrl+F12, Esc or the pad's hold again closes it.
 
+Tab and Shift+Tab go to the next page and the one before, as do
+Ctrl+Right and Ctrl+Left, and Ctrl+Page Down and Ctrl+Page Up; a click
+on a page's name goes to it. Up and Down select a setting, Left and
+Right change it, Enter lists its values or types one, F1 shows the help
+on it, and F2 saves the settings to the configuration file. With Num
+Lock off, the keypad's keys work as the keys printed under its digits:
+0 is Ins, the point Del, 8, 2, 4 and 6 the arrows, 7 Home, 1 End, 9
+Page Up and 3 Page Down. With Num Lock on, they type digits.
+
 With the gamepad, the D-pad or the left stick moves through the window,
 L and R change the page, and L2 and R2 scroll a page. The face buttons
 go by where they are, whatever their labels: the right one chooses (A
