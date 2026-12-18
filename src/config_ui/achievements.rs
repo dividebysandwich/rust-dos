@@ -4,7 +4,7 @@
 
 use super::dialog::TextField;
 use super::draw::{self, Grid};
-use super::{ConfigUi, Hit, Host, Pick, Target, UiKey};
+use super::{ConfigUi, Hit, Host, PAGE_KEYS, Pick, Target, UiKey};
 use crate::achievements::AchievementsView;
 
 /// A row of the page.
@@ -367,7 +367,7 @@ impl ConfigUi {
             _ => Vec::new(),
         };
         hints.extend([
-            ("Tab", "Page", Tab),
+            (PAGE_KEYS, "Page", Tab),
             ("F2", "Save", Save),
             ("Esc", "Close", Esc),
         ]);

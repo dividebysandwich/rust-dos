@@ -85,6 +85,11 @@ pub enum UiKey {
     Esc,
     Tab,
     BackTab,
+    /// The page before or after, from any field of a page: Ctrl+Left and
+    /// Right, Ctrl+Page Up and Down. Dialogs take Tab and Shift+Tab as
+    /// their next and previous field and leave these alone.
+    PrevPage,
+    NextPage,
     Backspace,
     Delete,
     Insert,
@@ -976,11 +981,20 @@ fn hints_width(hints: &[(&str, &str, UiKey)], gap: usize) -> usize {
     words + gap * hints.len().saturating_sub(1)
 }
 
+/// The keys of the hint that changes the page.
+const PAGE_KEYS: &str = "Tab/Shift+Tab";
+
 /// Drops hints, rightmost first, until they fit in `width` columns at the
 /// narrow gap, keeping the first one and the ones every page shares (Tab,
 /// F2, F1 and above all Esc), so a crowded page still shows how to leave.
+/// The page's hint gives up its Shift+Tab first, before any hint goes.
 fn fit_hints(hints: &mut Vec<(&str, &str, UiKey)>, width: usize) {
     use UiKey::*;
+    if hints_width(hints, 1) > width
+        && let Some(hint) = hints.iter_mut().find(|h| h.0 == PAGE_KEYS)
+    {
+        hint.0 = "Tab";
+    }
     while hints_width(hints, 1) > width {
         let Some(at) = (1..hints.len()).rev().find(|&i| !matches!(hints[i].2, Esc | Help | Tab | Save)) else {
             break;

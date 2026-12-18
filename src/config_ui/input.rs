@@ -296,8 +296,10 @@ impl ConfigUi {
         let at = PAGES.iter().position(|&p| p == self.page).unwrap_or(0);
         match key {
             UiKey::Esc => self.close(),
-            UiKey::Tab => self.show_page(PAGES[(at + 1) % PAGES.len()]),
-            UiKey::BackTab => self.show_page(PAGES[(at + PAGES.len() - 1) % PAGES.len()]),
+            UiKey::Tab | UiKey::NextPage => self.show_page(PAGES[(at + 1) % PAGES.len()]),
+            UiKey::BackTab | UiKey::PrevPage => {
+                self.show_page(PAGES[(at + PAGES.len() - 1) % PAGES.len()])
+            }
             UiKey::Save => self.save(host),
             UiKey::Char(' ') | UiKey::RunGame if self.page_can_run() => {
                 self.run_toggled = !self.run_toggled

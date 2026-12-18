@@ -10,7 +10,7 @@
 use super::dialog::TextField;
 use super::draw::{self, Grid};
 use super::item::Item;
-use super::{ConfigUi, Hit, Host, Popup, Target, UiKey, fit};
+use super::{ConfigUi, Hit, Host, PAGE_KEYS, Popup, Target, UiKey, fit};
 use crate::hotkeys::{self, Action, Combo, CustomProfile, HotkeySettings, Profile};
 use std::path::PathBuf;
 
@@ -684,7 +684,7 @@ impl ConfigUi {
             None => Vec::new(),
         };
         hints.extend([
-            ("Tab", "Page", Tab),
+            (PAGE_KEYS, "Page", Tab),
             ("F2", "Save", Save),
             ("Esc", "Close", Esc),
         ]);

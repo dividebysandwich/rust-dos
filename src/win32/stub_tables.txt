@@ -6493,6 +6493,28 @@ Frame_NotImpl4
 Frame_NotImpl5
 Frame_NotImpl6
 
+DLL SETUPAPI.DLL
+SetupOpenInfFileA
+SetupOpenAppendInfFileA
+SetupCloseInfFile
+SetupFindFirstLineA
+SetupFindNextLine
+SetupFindNextMatchLineA
+SetupGetLineByIndexA
+SetupGetFieldCount
+SetupGetStringFieldA
+SetupGetLineTextA
+SetupSetDirectoryIdA
+SetupOpenFileQueue
+SetupCloseFileQueue
+SetupQueueCopyA
+SetupCommitFileQueueA
+SetupInitDefaultQueueCallback
+SetupInitDefaultQueueCallbackEx
+SetupTermDefaultQueueCallback
+SetupDefaultQueueCallbackA
+SetupInstallFromInfSectionA
+
 MODULE KERNEL
 CallReturn16
 Thunk16
