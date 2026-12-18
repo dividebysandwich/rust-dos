@@ -94,13 +94,19 @@
           "dx": 0,
           "dy": 0,
           "hold_ms": 300
+        },
+        {
+          "type": "wait_frame",
+          "hash": "3211fef884abcd05d62da72d",
+          "label": "loading",
+          "timeout_ms": 60000
         }
       ]
     },
     {
       "after": {
-        "wait": "menu",
-        "ms": 12000,
+        "wait": "loading",
+        "ms": 3000,
         "limit_ms": 410000
       },
       "shot": "team",
