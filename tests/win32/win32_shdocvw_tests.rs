@@ -94,6 +94,9 @@ const NEWWIN_NAV: u32 = 0x800;
 const NEWWIN_TARGET: u32 = 0x810;
 const NEWWIN_URL: u32 = 0x820;
 const NEWWIN_NAME: u32 = 0x880;
+/// Set, the sink's next PropertyChange navigates the frame that the
+/// VARIANT `NEWWIN_TARGET` names to the BSTR at `NEWWIN_URL`.
+const PROP_NAV: u32 = 0x8C0;
 /// Invoke's arguments, last first, with names.
 const ARGS2: u32 = 0x700;
 const NAMED2: u32 = 0x720;
@@ -165,6 +168,7 @@ const WHITE: u32 = 0xFFFFFF;
 
 const BEFORE_NAVIGATE2: u32 = 250;
 const NEW_WINDOW2: u32 = 251;
+const PROPERTY_CHANGE: u32 = 112;
 /// DWebBrowserEvents' NewWindow.
 const NEW_WINDOW_V1: u32 = 107;
 /// IWebBrowser2's Navigate, which the sink gets when it is the object
@@ -256,7 +260,8 @@ fn keep(
 
 /// The code of the sink's methods, and its vtable set up for it. Its
 /// Invoke logs each event, and does what `UNADVISE`, `GIVE_WINDOW`,
-/// `CANCEL_AT` and `REPLACE` ask; its Release counts.
+/// `CANCEL_AT`, `REPLACE`, `HANDLER_NAV`, `NEWWIN_NAV` and `PROP_NAV`
+/// ask; its Release counts.
 fn sink(a: &mut CodeAssembler, l: &super::win32_d3d_tests::Layout) -> Result<(), IcedError> {
     let mut start = a.create_label();
     let mut query = a.create_label();
@@ -312,6 +317,25 @@ fn sink(a: &mut CodeAssembler, l: &super::win32_d3d_tests::Layout) -> Result<(),
 
     a.mov(eax, dword_ptr(esp + 20))?;
     a.mov(esi, dword_ptr(ebx))?; // rgvarg, last argument first
+
+    // PropertyChange: a navigation of a frame, when PROP_NAV asks.
+    let mut not_property = a.create_label();
+    a.cmp(eax, PROPERTY_CHANGE as i32)?;
+    a.jne(not_property)?;
+    a.cmp(dword_ptr(l.at(PROP_NAV)), 0)?;
+    a.je(done)?;
+    a.mov(dword_ptr(l.at(PROP_NAV)), 0)?;
+    a.push(0)?;
+    a.push(0)?;
+    a.push(l.at(NEWWIN_TARGET) as i32)?;
+    a.push(0)?;
+    a.push(l.at(NEWWIN_URL + 4) as i32)?;
+    a.mov(eax, dword_ptr(l.at(BROWSER)))?;
+    a.push(eax)?;
+    a.mov(eax, dword_ptr(eax))?;
+    a.call(dword_ptr(eax + 4 * NAVIGATE))?;
+    a.jmp(done)?;
+    a.set_label(&mut not_property)?;
 
     // NewWindow2: the sink in ppDisp, the second from the last.
     let mut not_window = a.create_label();
@@ -1596,8 +1620,10 @@ fn go_home_gives_the_start_page_a_root_path() {
 /// navOpenInNewWindow (`events-win98se-86box.txt`, 1p) gets NewWindow2 and
 /// NewWindow inside that call. A NewWindow sink that sets Processed and
 /// navigates a frame of the page that is shown there starts that frame's
-/// navigation after the cancelled one: its events come, and the control
-/// ends complete.
+/// navigation, which the control takes after the cancelled one: its
+/// events come, and the control ends complete. The probes don't cover a
+/// frame navigated from inside a cancelled navigation, so the order of
+/// these events is the control's, not one seen on Windows.
 #[test]
 fn a_frame_navigated_inside_a_nested_new_window_goes_on() {
     const POINT1: u32 = KEPT + 48;
@@ -1671,4 +1697,144 @@ fn a_frame_navigated_inside_a_nested_new_window_goes_on() {
     assert_eq!(peek(&cpu, data + KEPT + 4), 4, "ReadyState");
     let url = peek_wide(&cpu, peek(&cpu, data + URL));
     assert_eq!(url, "file:///C:/index.htm");
+}
+
+const PUT_PROPERTY: u32 = 34;
+const GET_PROPERTY: u32 = 35;
+
+/// GetProperty gives a copy of what PutProperty stored under the name, as
+/// exdisp.idl's IWebBrowserApp says: a new BSTR for a string, a number as
+/// it was put, the last value put, and VT_EMPTY for a name with none.
+/// Windows wasn't probed for GetProperty; before, the control dropped
+/// the value and GetProperty gave VT_EMPTY for every name.
+#[test]
+fn get_property_gives_what_put_property_stored() {
+    const NAME_S: u32 = 0x900;
+    const NAME_N: u32 = 0x920;
+    const NAME_NONE: u32 = 0x940;
+    const VALUE: u32 = 0x960;
+    const OUT_S: u32 = 0x9A0;
+    const OUT_N: u32 = 0x9B0;
+    const OUT_NONE: u32 = 0x9C0;
+    const OUT_INVOKE: u32 = 0x9D0;
+    let mut d = data("C:\\x.htm");
+    bstr_variant(&mut d, VARIANT1, NAME_S, "text");
+    bstr_variant(&mut d, VARIANT2, NAME_N, "n");
+    put32(&mut d, NAME_NONE, 2 * "none".len() as u32);
+    put(&mut d, NAME_NONE + 4, &wide("none"));
+    put32(&mut d, VALUE, 2 * "hello".len() as u32);
+    put(&mut d, VALUE + 4, &wide("hello"));
+    for out in [OUT_S, OUT_N, OUT_NONE, OUT_INVOKE] {
+        put32(&mut d, out, 0x0003); // VT_I4, which GetProperty replaces
+        put32(&mut d, out + 8, 0xCCCC_CCCC);
+    }
+    // GetProperty("n") through Invoke: its one argument.
+    put32(&mut d, PARAMS2 + 8, 1);
+    let program = host_program(&d, |c, a, l| {
+        set_bstr(a, l, VARIANT2, NAME_N)?;
+        a.mov(dword_ptr(l.at(PARAMS2)), l.at(VARIANT2) as i32)?;
+        let put_string = [
+            Arg::At(NAME_S + 4),
+            Arg::I(8), // VT_BSTR
+            Arg::I(0),
+            Arg::At(VALUE + 4),
+            Arg::I(0),
+        ];
+        c.com(a, l, BROWSER, PUT_PROPERTY, &put_string)?;
+        keep(a, l, 0)?;
+        for n in [42, 7] {
+            let put_number = [Arg::At(NAME_N + 4), Arg::I(3), Arg::I(0), Arg::I(n), Arg::I(0)];
+            c.com(a, l, BROWSER, PUT_PROPERTY, &put_number)?;
+        }
+        for (name, out) in [(NAME_S, OUT_S), (NAME_N, OUT_N), (NAME_NONE, OUT_NONE)] {
+            c.com(a, l, BROWSER, GET_PROPERTY, &[Arg::At(name + 4), Arg::At(out)])?;
+        }
+        keep(a, l, 1)?;
+        let get = [
+            Arg::I(303),
+            Arg::At(IID_NULL),
+            Arg::I(0),
+            Arg::I(1), // DISPATCH_METHOD
+            Arg::At(PARAMS2),
+            Arg::At(OUT_INVOKE),
+            Arg::I(0),
+            Arg::I(0),
+        ];
+        c.com(a, l, BROWSER, INVOKE, &get)?;
+        keep(a, l, 2)
+    });
+    let (cpu, data) = run("get_property", Win32Locale::EnUs, &[], program);
+    let kept = |n: u32| peek(&cpu, data + KEPT + 4 * n);
+    assert_eq!([kept(0), kept(1), kept(2)], [0, 0, 0], "HRESULTs");
+    let vt = |out: u32| peek(&cpu, data + out) & 0xFFFF;
+    assert_eq!(vt(OUT_S), 8, "VT_BSTR");
+    let copy = peek(&cpu, data + OUT_S + 8);
+    assert_ne!(copy, data + VALUE + 4, "a copy of the BSTR");
+    assert_eq!(peek_wide(&cpu, copy), "hello");
+    assert_eq!(peek(&cpu, copy - 4), 10, "its length");
+    assert_eq!((vt(OUT_N), peek(&cpu, data + OUT_N + 8)), (3, 7), "the last I4");
+    assert_eq!(vt(OUT_NONE), 0, "VT_EMPTY");
+    let invoked = (vt(OUT_INVOKE), peek(&cpu, data + OUT_INVOKE + 8));
+    assert_eq!(invoked, (3, 7), "through Invoke");
+}
+
+/// A PropertyChange sink that navigates a frame, inside a PutProperty
+/// that the program calls from outside any event: the frame's
+/// navigation goes on, and its events come. Before, its steps were left
+/// in the control's list after PutProperty's end, with nothing to take
+/// them, so they never came. Windows wasn't probed for this; the control
+/// takes the frame's first steps before PutProperty returns, as a sink's
+/// navigation inside an event of its own navigation does.
+#[test]
+fn a_frame_navigated_inside_put_property_goes_on() {
+    let index = "<html><head><title>Frameset</title></head><frameset cols=\"50%,50%\">\
+                 <frame name=left src=\"l.htm\"><frame name=right src=\"r.htm\"></frameset></html>";
+    let files = [
+        ("index.htm", index),
+        ("l.htm", "<html><body>L</body></html>"),
+        ("r.htm", "<html><body>R</body></html>"),
+        ("page.htm", "<html><body>P</body></html>"),
+    ];
+    let mut d = data("C:\\index.htm");
+    put32(&mut d, NEWWIN_URL, 2 * "C:\\page.htm".len() as u32);
+    put(&mut d, NEWWIN_URL + 4, &wide("C:\\page.htm"));
+    bstr_variant(&mut d, NEWWIN_TARGET, NEWWIN_NAME, "right");
+    put32(&mut d, TEXT, 2 * "p".len() as u32);
+    put(&mut d, TEXT + 4, &wide("p"));
+    let program = host_program(&d, |c, a, l| {
+        set_bstr(a, l, NEWWIN_TARGET, NEWWIN_NAME)?;
+        c.com(a, l, BROWSER, NAVIGATE, &NAVIGATE_TO(Arg::At(PATH + 4)))?;
+        pump(c, a, l)?;
+        pump(c, a, l)?;
+        a.mov(eax, dword_ptr(l.at(EVENTS)))?;
+        keep(a, l, 0)?;
+        a.mov(dword_ptr(l.at(PROP_NAV)), 1)?;
+        let put_number = [Arg::At(TEXT + 4), Arg::I(3), Arg::I(0), Arg::I(1), Arg::I(0)];
+        c.com(a, l, BROWSER, PUT_PROPERTY, &put_number)?;
+        keep(a, l, 1)?;
+        pump(c, a, l)?;
+        pump(c, a, l)?;
+        c.com(a, l, BROWSER, GET_READY_STATE, &[Arg::At(KEPT + 8)])
+    });
+    let (cpu, data) = run("put_property_frame", Win32Locale::EnUs, &files, program);
+    let kept = |n: u32| peek(&cpu, data + KEPT + 4 * n);
+    assert_eq!(kept(1), 0, "PutProperty");
+    let events = events(&cpu, data);
+    let later = &events[kept(0) as usize..];
+    let ids: Vec<u32> = later.iter().map(|e| e.0).collect();
+    assert_eq!(ids.first(), Some(&PROPERTY_CHANGE), "{ids:?}");
+    let got: Vec<_> = addresses(later)
+        .iter()
+        .map(|e| (e.0, e.1.as_str()))
+        .collect();
+    assert_eq!(
+        got,
+        [
+            (BEFORE_NAVIGATE2, "C:\\page.htm"),
+            (NAVIGATE_COMPLETE2, "C:\\page.htm"),
+            (DOCUMENT_COMPLETE, "C:\\page.htm"),
+        ],
+        "{ids:?}"
+    );
+    assert_eq!(kept(2), 4, "ReadyState");
 }

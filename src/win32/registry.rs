@@ -374,6 +374,21 @@ const IE_PAGES_SEED: &str = r#"REGEDIT4
 "Search Page"="http://www.microsoft.com/isapi/redir.dll?prd=ie&ar=iesearch"
 "#;
 
+/// The machine's start and search pages, which GoHome and GoSearch go to
+/// when the user has none: the values that
+/// `fixtures/probe-webbrowser/fail-win98se-86box.txt` lists for this key
+/// in 8f and 8g, whose lengths and hashes these addresses match. The
+/// start page is a template whose `{SUB_*}` parts the control fills in
+/// (shdocvw/mod.rs, `fill_page_template`).
+const IE_MACHINE_PAGES_SEED: &str = r#"REGEDIT4
+
+[HKEY_LOCAL_MACHINE\Software\Microsoft\Internet Explorer\Main]
+"Start Page"="http://www.microsoft.com/isapi/redir.dll?prd={SUB_PRD}&clcid={SUB_CLSID}&pver={SUB_PVER}&ar=home"
+"Search Page"="http://www.microsoft.com/isapi/redir.dll?prd=ie&ar=iesearch"
+"Default_Page_URL"="http://www.msn.com"
+"Default_Search_URL"="http://www.microsoft.com/isapi/redir.dll?prd=ie&ar=iesearch"
+"#;
+
 /// The registrations of SHDOCVW.DLL's WebBrowser ActiveX control
 /// (shdocvw/mod.rs), as Windows 98 SE ships it with Internet Explorer 5:
 /// the keys and values that
@@ -620,6 +635,7 @@ impl Registry {
         if version.is_98() {
             registry.import(MSXML_SEED);
             registry.import(SHDOCVW_SEED);
+            registry.import(IE_MACHINE_PAGES_SEED);
             if text.is_none() {
                 registry.import(IE_PAGES_SEED);
             }

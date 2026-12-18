@@ -101,7 +101,10 @@ pub(super) const LATER: u32 = 29;
 pub(super) const READ: u32 = 30;
 /// The end of the steps that a sink's call started inside an event
 /// (`run_now`): the task that took them ends there, returning `b` to the
-/// call, and the one that sent the event goes on with its next sink.
+/// call, and the one that sent the event goes on with its next sink. `a`
+/// is 1 for such a call, 0 for one from outside any event, and
+/// `RETURN_GO_ON` for one from outside whose sinks started steps that
+/// follow it.
 pub(super) const RETURN: u32 = 31;
 
 /// `READ`'s flags: the control's first navigation, GoBack or GoForward,
@@ -308,7 +311,10 @@ fn head(first: bool) -> Vec<Ev> {
 /// whose first part runs in Navigate (1a).
 pub(super) fn load_plan(t: &Target, first: bool) -> Vec<Ev> {
     // about:blank (10a and 10b of `fail-win98se-86box.txt`) has no status
-    // of a found server and ends with other progress.
+    // of a found server and ends with other progress. Those navigate the
+    // control itself; about:blank through GoBack or GoForward
+    // (`history_plan`) or in a frame (`frame_plan`) wasn't probed, and
+    // the control sends a file's steps there.
     let blank = t.event_url.eq_ignore_ascii_case(BLANK);
     let mut v = head(first);
     v.push(text(PROPERTY, C1));
@@ -427,7 +433,11 @@ pub(super) fn load_plan(t: &Target, first: bool) -> Vec<Ev> {
 /// A mailto: address (10c of `fail-win98se-86box.txt`): Windows hands it
 /// to the mail program. The control keeps its page and address, its
 /// ReadyState stays at 1, and no NavigateComplete2 or DocumentComplete
-/// comes.
+/// comes. Two status texts "Done" end it, the first sent to the control
+/// from another thread and the second from its message loop. On Windows
+/// they came once the probe had closed the mail program's window, some
+/// 18 seconds later; with no mail program here, they come from the
+/// message loop once the rest is sent.
 pub(super) fn mail_plan(url: &str, first: bool) -> Vec<Ev> {
     let mut v = head(first);
     v.push(text(PROPERTY, C1));
@@ -442,6 +452,7 @@ pub(super) fn mail_plan(url: &str, first: bool) -> Vec<Ev> {
     pair(&mut v);
     v.push(command(-1));
     v.push(command(-1));
+    v.extend([ev(YIELD), status(DONE), ev(YIELD), status(DONE)]);
     v
 }
 
@@ -956,6 +967,10 @@ const IID_NULL: u32 = 240;
 /// The BSTR of the frame's name that BeforeNavigate2, FrameBeforeNavigate
 /// and NewWindow pass, or 0 for none.
 const NAME: u32 = 256;
+/// What the call returns once the steps after its `RETURN_GO_ON` are
+/// taken, and whether there is one (`finish`).
+const RESULT: u32 = 260;
+const KEPT: u32 = 264;
 
 /// The VARIANTs that a sink gets by reference, which it can change: VB's
 /// `URL = LCase(URL)` frees the BSTR that was there.
@@ -1084,7 +1099,7 @@ pub(super) fn insert(cpu: &mut Cpu, slot: usize, plan: Vec<Ev>) -> Option<u32> {
             return Some(S_OK);
         }
     }
-    let at = insert_at(&b.events, firing);
+    let at = insert_at(&mut b.events, firing);
     for (i, e) in plan.into_iter().enumerate() {
         b.events.insert(at + i, e);
     }
@@ -1101,12 +1116,35 @@ pub(super) fn insert(cpu: &mut Cpu, slot: usize, plan: Vec<Ev>) -> Option<u32> {
 /// that one of their sinks gets is being sent then: the steps go after
 /// the event whose sink made the first such call, so that each `RETURN`
 /// still ends the task that took its steps.
-fn insert_at(events: &std::collections::VecDeque<Ev>, firing: bool) -> usize {
+///
+/// When that first call came from outside any event (PutProperty, or
+/// GoBack with nowhere to go, called by the program), its `RETURN` ends
+/// the only task there is: the steps go right after it, and it is marked
+/// `RETURN_GO_ON`, so that the task takes them before the call returns.
+fn insert_at(events: &mut std::collections::VecDeque<Ev>, firing: bool) -> usize {
     if !firing {
         return 0;
     }
-    let last_return = events.iter().rposition(|e| e.kind == RETURN);
-    last_return.map_or(1, |at| at + 2).min(events.len())
+    match events.iter().rposition(|e| e.kind == RETURN) {
+        Some(at) if events[at].a != 1 => {
+            events[at].a = RETURN_GO_ON;
+            at + 1
+        }
+        last_return => last_return.map_or(1, |at| at + 2).min(events.len()),
+    }
+}
+
+/// A `RETURN`'s `a` for the end of a call from outside any event whose
+/// sinks started steps that come after it (`insert_at`).
+const RETURN_GO_ON: i32 = 2;
+
+/// The task's end: the result that a `RETURN_GO_ON` kept, or S_OK.
+fn finish(cpu: &mut Cpu, t: &mut Task) -> Next {
+    free_temps(cpu, t);
+    if cpu.bus.guest_read_32(t.scratch + KEPT) != 0 {
+        return Next::Done(cpu.bus.guest_read_32(t.scratch + RESULT));
+    }
+    Next::Done(S_OK)
 }
 
 fn free_temps(cpu: &mut Cpu, t: &mut Task) {
@@ -1150,8 +1188,7 @@ pub(super) fn step(cpu: &mut Cpu, t: &mut Task) -> Next {
         }
         if !browser(cpu, slot).is_some_and(|b| b.event_gen == list) {
             // Gone, or another navigation took the list.
-            free_temps(cpu, t);
-            return Next::Done(S_OK);
+            return finish(cpu, t);
         }
         if t.var(V_CANCELLED) != 0 {
             t.set(V_CANCELLED, 0);
@@ -1164,19 +1201,25 @@ pub(super) fn step(cpu: &mut Cpu, t: &mut Task) -> Next {
             continue;
         }
         let Some(b) = browser(cpu, slot) else {
-            return Next::Done(S_OK);
+            return finish(cpu, t);
         };
         b.firing_gen = list;
         let Some(e) = b.events.front().cloned() else {
             b.firing_gen = 0;
-            free_temps(cpu, t);
-            return Next::Done(S_OK);
+            return finish(cpu, t);
         };
         if e.kind >= YIELD {
             b.events.pop_front();
             if e.kind == RETURN {
-                if e.a == 0 {
+                if e.a != 1 {
                     b.firing_gen = 0;
+                }
+                if e.a == RETURN_GO_ON && !b.events.is_empty() {
+                    // The steps that a sink started come before the call
+                    // returns, as they would from a call of its own.
+                    cpu.bus.guest_write_32(t.scratch + RESULT, e.b as u32);
+                    cpu.bus.guest_write_32(t.scratch + KEPT, 1);
+                    continue;
                 }
                 free_temps(cpu, t);
                 return Next::Done(e.b as u32);
@@ -1185,14 +1228,13 @@ pub(super) fn step(cpu: &mut Cpu, t: &mut Task) -> Next {
                 let hwnd = b.hwnd;
                 if hwnd != 0 {
                     b.firing_gen = 0;
-                    free_temps(cpu, t);
                     if e.kind == YIELD {
                         user32::message::post_message(cpu, &[hwnd, WM_EVENTS, 0, 0]);
                     } else {
                         let ms = e.a as u32;
                         user32::message::set_timer(cpu, &[hwnd, EVENTS_TIMER_ID, ms, 0]);
                     }
-                    return Next::Done(S_OK);
+                    return finish(cpu, t);
                 }
                 continue;
             }
@@ -1235,8 +1277,9 @@ pub(super) fn step(cpu: &mut Cpu, t: &mut Task) -> Next {
         if !browser(cpu, slot).is_some_and(|b| still_advised(b, code, sink)) {
             continue;
         }
-        // NewWindow comes only when no sink of NewWindow2 cancelled it or
-        // gave an object (1l).
+        // NewWindow comes only when no sink of NewWindow2 cancelled it
+        // (1l) or gave an object. Windows wasn't probed with an object
+        // given: the control leaves NewWindow out then too.
         if e.kind == NEW_WINDOW
             && Who::of(code) == Who::V1
             && (cpu.bus.guest_read_16(t.scratch + CANCEL) != 0
@@ -1641,7 +1684,7 @@ mod tests {
     }
 
     /// 10c: mailto: leaves the control where it was: no page, address or
-    /// history of its own.
+    /// history of its own. Two status texts "Done" end it.
     #[test]
     fn mailto_leaves_the_page() {
         let plan = mail_plan("mailto:a@b.c", false);
@@ -1650,7 +1693,8 @@ mod tests {
             assert!(!kinds.contains(&kind), "{kinds:?}");
         }
         let all = shown(&plan);
-        assert_eq!(all[all.len() - 4..], ["105 2", "105 1", "105 -1", "105 -1"]);
+        let tail = ["105 2", "105 1", "105 -1", "105 -1", "102 Done", "102 Done"];
+        assert_eq!(all[all.len() - 6..], tail);
     }
 
     /// 10e: ftp: has no status texts or progress, and is not busy when

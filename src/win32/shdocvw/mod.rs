@@ -28,6 +28,10 @@ use std::collections::{HashMap, HashSet, VecDeque};
 /// The W32 save-state version that first saves `Process::shdocvw`.
 pub(super) const SAVED: u16 = 202;
 
+/// The W32 save-state version that first saves the values PutProperty
+/// stored (`WebBrowser::properties`).
+pub(super) const PROPERTIES_SAVED: u16 = 205;
+
 pub(super) static DLL: Dll = Dll {
     name: "SHDOCVW.DLL",
     base: 0xBF34_0000,
@@ -409,6 +413,8 @@ struct WebBrowser {
     /// The objects that the events of frames carry, one for each frame
     /// by its key.
     frame_objs: Vec<(String, u32)>,
+    /// The values that PutProperty stored, by name.
+    properties: crate::savestate::Since<PROPERTIES_SAVED, Vec<Property>>,
     // Non-saved caches rebuilt lazily from saved_html/saved_resources.
     doc: Option<html::Document>,
     frame_docs: HashMap<String, html::Document>,
@@ -485,7 +491,8 @@ crate::state_fields!(WebBrowser {
     pending_post,
     kept_post,
     pending_nav_replace,
-    frame_objs
+    frame_objs,
+    properties
 } skip {
     doc,
     frame_docs,
@@ -1235,7 +1242,10 @@ fn dispatch_invoke(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         cpu.bus.guest_write_32(arg_err, 0);
     }
     // A method that fails: DISP_E_EXCEPTION, with its error in the
-    // EXCEPINFO's scode and the rest of it zero (14).
+    // EXCEPINFO's scode and the rest of it zero (14). 14 shows that for
+    // GoBack, GoForward, ClientToWindow, ExecWB and Quit with an EXCEPINFO;
+    // the control does the same for every failing method, and with no
+    // EXCEPINFO, which weren't probed.
     if is_method(dispid)
         && let Some(code) = hr
         && code & 0x8000_0000 != 0
@@ -1384,12 +1394,22 @@ fn invoke_member(
             let name = method_arg(cpu, p_disp_params, 0)
                 .and_then(|v| read_variant_string(cpu, v))
                 .unwrap_or_default();
-            put_property_named(cpu, slot, &name)
+            let value = method_arg(cpu, p_disp_params, 1).map(|at| {
+                let mut v = [0u8; 16];
+                cpu.bus.guest_read_bytes(at, &mut v);
+                v
+            });
+            put_property_named(cpu, slot, &name, value)
         }
         502 => wb_exec_wb(cpu, &[this]),
         303 => {
-            write_var_result_empty(cpu, p_var_result);
-            Some(S_OK)
+            if !writable(cpu, p_var_result, 16) {
+                return Some(S_OK);
+            }
+            let name = method_arg(cpu, p_disp_params, 0)
+                .and_then(|v| read_variant_string(cpu, v))
+                .unwrap_or_default();
+            Some(get_property_named(cpu, slot, &name, p_var_result))
         }
         400 => {
             let path = host_path(cpu);
@@ -1545,7 +1565,9 @@ fn wb_go_forward(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 
 /// GoBack or GoForward that can't go: once the control has navigated,
 /// the Back and Forward states come before the call returns `result`
-/// (14 of `props-win98se-86box.txt`).
+/// (14 of `props-win98se-86box.txt`). 14 calls them through Invoke only;
+/// the control does the same for a call through the vtable, which
+/// wasn't probed.
 fn cannot_go(cpu: &mut Cpu, slot: usize, result: u32) -> Option<u32> {
     if !browser(cpu, slot).is_some_and(|b| b.navigated) {
         return Some(result);
@@ -1553,21 +1575,46 @@ fn cannot_go(cpu: &mut Cpu, slot: usize, result: u32) -> Option<u32> {
     events::run_now(cpu, slot, events::cannot_go(result))
 }
 
-/// The key of the user's Internet Explorer settings, whose `Start Page`
-/// and `Search Page` GoHome and GoSearch go to (`fail-win98se-86box.txt`,
-/// 8f).
+/// The key of Internet Explorer's settings, the user's and the machine's,
+/// whose `Start Page` and `Search Page` GoHome and GoSearch go to
+/// (`fail-win98se-86box.txt`, 8f and 8g).
 const IE_MAIN: &str = "Software\\Microsoft\\Internet Explorer\\Main";
 
-/// Where GoHome and GoSearch go without the user's value (8g).
+/// Where GoHome and GoSearch go with neither the user's value nor the
+/// machine's: what the machine's values of a fresh Windows 98 SE give in
+/// English (United States), as 8g shows. Windows wasn't probed without
+/// the machine's values.
 const HOME_FALLBACK: &str =
     "http://www.microsoft.com/isapi/redir.dll?prd=ie&clcid=0x0409&pver=5.0&ar=home";
 const SEARCH_FALLBACK: &str = "http://www.microsoft.com/isapi/redir.dll?prd=ie&ar=iesearch";
 
-/// The user's value `name` of `IE_MAIN`, or `fallback` without one.
+/// The page `name` of `IE_MAIN`: the user's value, or without one the
+/// machine's, with its `{SUB_*}` parts filled in, or `fallback` without
+/// either. 8g shows Windows 98 SE going to the machine's start page,
+/// filled in, once the user's values are deleted.
 fn ie_page(cpu: &mut Cpu, name: &str, fallback: &str) -> String {
-    super::registry::string_value(cpu, super::registry::HKEY_CURRENT_USER, IE_MAIN, name)
+    use super::registry::{HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE, string_value};
+    if let Some(url) = string_value(cpu, HKEY_CURRENT_USER, IE_MAIN, name)
         .filter(|url| !url.is_empty())
+    {
+        return url;
+    }
+    let lcid = super::nls::current(cpu).lcid;
+    string_value(cpu, HKEY_LOCAL_MACHINE, IE_MAIN, name)
+        .filter(|url| !url.is_empty())
+        .map(|url| fill_page_template(&url, lcid))
         .unwrap_or_else(|| fallback.to_string())
+}
+
+/// The machine's start page `url` with its parts filled in: the product
+/// ("ie"), the locale id `lcid` and the version ("5.0"), as 8g shows them
+/// for English (United States), 0x0409. Only that locale was probed, so
+/// how Windows writes an id with letters in it (upper or lower case) is
+/// a guess.
+fn fill_page_template(url: &str, lcid: u32) -> String {
+    url.replace("{SUB_PRD}", "ie")
+        .replace("{SUB_CLSID}", &format!("0x{lcid:04x}"))
+        .replace("{SUB_PVER}", "5.0")
 }
 
 fn wb_go_home(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
@@ -1664,6 +1711,9 @@ fn navigate_with(
     let base = browser(cpu, slot).map(|b| b.url.clone()).unwrap_or_default();
     let resolved = resolve_url(&base, url, super::nls::ansi(cpu));
     if flags & 1 != 0 || t == "_blank" {
+        // NewWindow's frame name is "" (1k, 1m). 1m has no TargetFrameName;
+        // with navOpenInNewWindow and one, the control gives "" too, which
+        // wasn't probed.
         return navigate_new_window(cpu, slot, &resolved, "", false, &nav);
     }
     if !t.is_empty() && !matches!(t.as_str(), "_self" | "_top" | "_parent") {
@@ -2038,6 +2088,9 @@ fn wb_get_busy(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     Some(S_OK)
 }
 
+/// ClientToWindow: E_FAIL, its arguments left alone, as Invoke's
+/// DISP_E_EXCEPTION with E_FAIL in 14 shows. The vtable's call wasn't
+/// probed.
 fn wb_client_to_window(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
     cpu.bus
         .log_string("shdocvw: IWebBrowser2::ClientToWindow not implemented");
@@ -2045,7 +2098,9 @@ fn wb_client_to_window(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
 }
 
 /// OLECMDERR_E_NOTSUPPORTED: what ExecWB gives for a command the control
-/// doesn't have (14). QueryStatusWB gives none as supported.
+/// doesn't have (14, through Invoke, for the command 9999). The control
+/// gives it for every command and through the vtable too; Windows wasn't
+/// probed with a command it has. QueryStatusWB gives none as supported.
 const OLECMDERR_E_NOTSUPPORTED: u32 = 0x8004_0100;
 
 fn wb_exec_wb(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
@@ -2059,13 +2114,168 @@ fn wb_put_property(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         return Some(E_INVALIDARG);
     };
     let name = read_bstr(cpu, args[1]);
-    put_property_named(cpu, slot, &name)
+    // The VARIANT comes by value: its 16 bytes are the last 4 arguments.
+    let mut value = [0u8; 16];
+    for (i, word) in args[2..6].iter().enumerate() {
+        value[4 * i..4 * i + 4].copy_from_slice(&word.to_le_bytes());
+    }
+    put_property_named(cpu, slot, &name, Some(value))
 }
 
-/// PutProperty sends PropertyChange with the property's name before it
-/// returns (`props-win98se-86box.txt`, 14). Its value isn't kept, so
-/// GetProperty still gives VT_EMPTY.
-fn put_property_named(cpu: &mut Cpu, slot: usize, name: &str) -> Option<u32> {
+/// A value that PutProperty stored: the property's name, the value's
+/// VARIANT type, and its bytes: a BSTR's characters, a DECIMAL's 16
+/// bytes, or the bytes of any other type's value.
+type Property = (String, u16, Vec<u8>);
+
+const VT_DECIMAL: u16 = 14;
+
+/// How many bytes a value of the VARIANT type `vt` has, of the types
+/// that PutProperty keeps besides VT_BSTR and VT_DECIMAL: numbers, dates,
+/// VT_BOOL, VT_ERROR, VT_EMPTY and VT_NULL.
+fn kept_size(vt: u16) -> Option<usize> {
+    Some(match vt {
+        0 | 1 => 0,                      // VT_EMPTY, VT_NULL
+        16 | 17 => 1,                    // VT_I1, VT_UI1
+        2 | 11 | 18 => 2,                // VT_I2, VT_BOOL, VT_UI2
+        3 | 4 | 10 | 19 | 22 | 23 => 4, // VT_I4, VT_R4, VT_ERROR, VT_UI4, VT_INT, VT_UINT
+        5..=7 | 20 | 21 => 8,            // VT_R8, VT_CY, VT_DATE, VT_I8, VT_UI8
+        _ => return None,
+    })
+}
+
+/// The characters of the BSTR `s`, as many bytes as its length gives,
+/// none for NULL or one that can't be read.
+fn bstr_bytes(cpu: &mut Cpu, s: u32) -> Vec<u8> {
+    if s < 4 || !cpu.bus.guest_probe(s - 4, 4, false) {
+        return Vec::new();
+    }
+    let len = cpu.bus.guest_read_32(s - 4) as usize;
+    if len > 1 << 20 || !cpu.bus.guest_probe(s, len, false) {
+        return Vec::new();
+    }
+    let mut bytes = vec![0; len];
+    cpu.bus.guest_read_bytes(s, &mut bytes);
+    bytes
+}
+
+/// The value of the VARIANT whose 16 bytes are `v`, as PutProperty keeps
+/// it: a copy, with that of a VT_BYREF one read from where it points, as
+/// VariantCopyInd takes it. None for a value it doesn't keep: an
+/// interface, an array, a record, or a pointer that can't be read.
+fn property_value(cpu: &mut Cpu, mut v: [u8; 16]) -> Option<(u16, Vec<u8>)> {
+    for _ in 0..4 {
+        let vt = u16::from_le_bytes([v[0], v[1]]);
+        let ptr = u32::from_le_bytes([v[8], v[9], v[10], v[11]]);
+        let byref = vt & VT_BYREF != 0;
+        let base = vt & !VT_BYREF;
+        if byref && base == VT_VARIANT {
+            if !cpu.bus.guest_probe(ptr, 16, false) {
+                return None;
+            }
+            cpu.bus.guest_read_bytes(ptr, &mut v);
+            continue;
+        }
+        if byref && !cpu.bus.guest_probe(ptr, 4, false) {
+            return None;
+        }
+        return match base {
+            VT_BSTR => {
+                let s = if byref { cpu.bus.guest_read_32(ptr) } else { ptr };
+                Some((VT_BSTR, bstr_bytes(cpu, s)))
+            }
+            VT_DECIMAL => {
+                let mut d = v;
+                if byref {
+                    if !cpu.bus.guest_probe(ptr, 16, false) {
+                        return None;
+                    }
+                    cpu.bus.guest_read_bytes(ptr, &mut d);
+                }
+                Some((VT_DECIMAL, d.to_vec()))
+            }
+            _ => {
+                let size = kept_size(base)?;
+                if byref && size == 0 {
+                    return None;
+                }
+                let mut bytes = vec![0; size];
+                if byref {
+                    if !cpu.bus.guest_probe(ptr, size, false) {
+                        return None;
+                    }
+                    cpu.bus.guest_read_bytes(ptr, &mut bytes);
+                } else {
+                    bytes.copy_from_slice(&v[8..8 + size]);
+                }
+                Some((base, bytes))
+            }
+        };
+    }
+    None
+}
+
+/// Put a copy of the stored value `vt` and `bytes` in the VARIANT at
+/// `at`, a new BSTR for a string, which the caller frees.
+fn write_property(cpu: &mut Cpu, at: u32, vt: u16, bytes: &[u8]) -> u32 {
+    cpu.bus.guest_fill(at, 16, 0);
+    match vt {
+        VT_BSTR => {
+            let s = oleaut32::bstr_of_bytes(cpu, bytes);
+            if s == 0 {
+                return E_OUTOFMEMORY;
+            }
+            cpu.bus.guest_write_32(at + 8, s);
+        }
+        // The DECIMAL fills the VARIANT but for the type.
+        VT_DECIMAL => cpu.bus.guest_write_bytes(at, bytes),
+        _ => cpu.bus.guest_write_bytes(at + 8, bytes),
+    }
+    cpu.bus.guest_write_16(at, vt);
+    S_OK
+}
+
+/// GetProperty's value of the property `name` in the VARIANT at `at`: a
+/// copy of what PutProperty stored, or VT_EMPTY for none.
+fn get_property_named(cpu: &mut Cpu, slot: usize, name: &str, at: u32) -> u32 {
+    let stored = browser(cpu, slot)
+        .and_then(|b| b.properties.iter().find(|p| p.0 == name).cloned());
+    match stored {
+        Some((_, vt, bytes)) => write_property(cpu, at, vt, &bytes),
+        None => {
+            cpu.bus.guest_fill(at, 16, 0);
+            S_OK
+        }
+    }
+}
+
+/// PutProperty keeps the value `value` (the VARIANT's 16 bytes, None for
+/// no value) under the property's name `name`, in place of the one it
+/// had, for GetProperty to give, as exdisp.idl's IWebBrowserApp says. A
+/// value of a type it doesn't keep (`property_value`) leaves the
+/// property without one, so GetProperty gives VT_EMPTY. Windows wasn't
+/// probed for what GetProperty gives; whether names match letter for
+/// letter, as here, is a guess.
+///
+/// It then sends PropertyChange with the property's name before it
+/// returns (`props-win98se-86box.txt`, 14, a call through Invoke; the
+/// control does the same through the vtable, which wasn't probed).
+fn put_property_named(
+    cpu: &mut Cpu,
+    slot: usize,
+    name: &str,
+    value: Option<[u8; 16]>,
+) -> Option<u32> {
+    let kept = value.and_then(|v| property_value(cpu, v));
+    if kept.is_none() && value.is_some() {
+        cpu.bus
+            .log_string("shdocvw: PutProperty: a value of this type isn't kept");
+    }
+    if let Some(b) = browser(cpu, slot) {
+        b.properties.retain(|p| p.0 != name);
+        if let Some((vt, bytes)) = kept {
+            b.properties.push((name.to_string(), vt, bytes));
+        }
+    }
     let steps = vec![
         events::Ev {
             kind: events::PROPERTY,
@@ -2086,11 +2296,14 @@ fn wb_quit(_: &mut Cpu, _: &[u32]) -> Option<u32> {
 }
 
 fn wb_get_property(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let Some(slot) = lookup(cpu, args[0]) else {
+        return Some(E_INVALIDARG);
+    };
     if !writable(cpu, args[2], 16) {
         return Some(E_POINTER);
     }
-    cpu.bus.guest_fill(args[2], 16, 0);
-    Some(S_OK)
+    let name = read_bstr(cpu, args[1]);
+    Some(get_property_named(cpu, slot, &name, args[2]))
 }
 
 fn wb_get_hwnd(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
@@ -3264,10 +3477,13 @@ fn stored_url(url: &str, cp: super::nls::CodePage) -> String {
 }
 
 /// `url` with "/" after its host when it is an http, https or ftp address
-/// with an empty path: GoHome to the start page "http://www.msn.com" sends
-/// BeforeNavigate2, NavigateComplete2 and LocationURL with
-/// "http://www.msn.com/" (8d of `fail-win98se-86box.txt`), as RFC 3986
-/// (6.2.3) makes an empty path of these schemes "/".
+/// with nothing after the host: GoHome to the start page
+/// "http://www.msn.com" sends BeforeNavigate2, NavigateComplete2 and
+/// LocationURL with "http://www.msn.com/" (8d of
+/// `fail-win98se-86box.txt`). That is the only form probed, so an address
+/// with a path, query or fragment, or a backslash anywhere after the
+/// scheme, stays as it is. RFC 3986 (6.2.3), which makes an empty path of
+/// these schemes "/", is where to look for what other forms might do.
 fn with_root_path(url: &str) -> String {
     let lower = url.to_ascii_lowercase();
     let Some(scheme) = ["http://", "https://", "ftp://"]
@@ -3277,12 +3493,10 @@ fn with_root_path(url: &str) -> String {
         return url.to_string();
     };
     let rest = &url[scheme.len()..];
-    match rest.find(['/', '?', '#']) {
-        Some(at) if rest.as_bytes()[at] == b'/' => url.to_string(),
-        Some(at) => format!("{}{}/{}", &url[..scheme.len()], &rest[..at], &rest[at..]),
-        None if rest.is_empty() => url.to_string(),
-        None => format!("{url}/"),
+    if rest.is_empty() || rest.contains(['/', '?', '#', '\\']) {
+        return url.to_string();
     }
+    format!("{url}/")
 }
 
 /// The address the events carry for the stored address `url`: a path as
@@ -3624,8 +3838,10 @@ fn cancel_navigation(cpu: &mut Cpu, slot: usize) -> Option<u32> {
 
 /// The steps of the navigations of frames alone (`FRAME_GO`) in the list
 /// after its front, such as one that a sink of the cancelled
-/// BeforeNavigate2 started: they go on after the cancelled navigation's,
-/// from the message loop.
+/// BeforeNavigate2 started: the control takes them after the cancelled
+/// navigation's, from the message loop. Windows wasn't probed for this:
+/// in 1p the sink that cancels opens a new window, and in 1q the sink
+/// that navigates a frame doesn't cancel.
 fn kept_frame_steps(b: &WebBrowser) -> Vec<events::Ev> {
     let alone: HashSet<&str> = b
         .events
@@ -3691,8 +3907,10 @@ fn cancel_frame(b: &mut WebBrowser, frame: &str, cp: super::nls::CodePage) -> Op
 
 /// A frame navigation that a sink of another frame's BeforeNavigate2
 /// started shares that frame's status texts and downloads
-/// (`events::merge_frames`). With that frame's steps gone, it gets all of
-/// its own again, as when it is taken alone.
+/// (`events::merge_frames`, 1q). With that frame's steps gone, when its
+/// BeforeNavigate2 is cancelled, the control gives it all of its own
+/// again, as when it is taken alone. 1q doesn't cancel, so what Windows
+/// does then wasn't probed.
 fn unmerge_frames(b: &mut WebBrowser, cp: super::nls::CodePage) {
     let goes: Vec<(String, String)> = b
         .events
@@ -3828,7 +4046,8 @@ fn record_history(b: &mut WebBrowser, url: &str, push: bool, target: Option<usiz
     }
     // about:blank as the control's first page is left out of the history
     // when the next page comes: Back stays off then (10b of
-    // `fail-win98se-86box.txt`).
+    // `fail-win98se-86box.txt`). A navNoHistory navigation takes its
+    // place in the entry above, which Windows wasn't probed for.
     if b.history.len() == 1 && b.history[0].eq_ignore_ascii_case(events::BLANK) {
         b.history.clear();
     }
@@ -6676,9 +6895,27 @@ mod tests {
         assert_eq!(events::can_go(&b), (true, false));
     }
 
+    /// 8d: a bare host gets "/". Forms that weren't probed stay as they
+    /// are: a backslash isn't taken for the start of a path, so
+    /// `http://host\page.htm` doesn't get a "/" at its end.
+    #[test]
+    fn only_a_bare_host_gets_a_slash() {
+        assert_eq!(with_root_path("http://www.msn.com"), "http://www.msn.com/");
+        for url in [
+            "http://host\\page.htm",
+            "http://host/page.htm",
+            "http://host?q=1",
+            "http://host#top",
+            "http://",
+            "file:///C:/a.htm",
+        ] {
+            assert_eq!(with_root_path(url), url);
+        }
+    }
+
     /// 8f and 8g of `fail-win98se-86box.txt`: GoHome and GoSearch go to
     /// the user's start and search pages, a fresh Windows 98 SE's at
-    /// first, and to fixed addresses once the values are deleted.
+    /// first, and to the machine's once the user's are deleted.
     #[test]
     fn home_and_search_pages_come_from_the_registry() {
         let dir = crate::test_dir::path("shdocvw-ie-pages");
@@ -6700,10 +6937,43 @@ mod tests {
         assert_eq!(search(&mut cpu), SEARCH_FALLBACK);
     }
 
-    /// 1q: a sink of the left frame's BeforeNavigate2 navigates the right
-    /// frame, whose steps go along with the left's, and cancels the left
-    /// one. The right frame then gets all of its own steps, its Done and
-    /// DownloadComplete among them, as when it is taken alone.
+    /// 8g of `fail-win98se-86box.txt`: without the user's values, GoHome
+    /// and GoSearch go to the machine's, whose start page is a template
+    /// with the locale's id in it. What a machine's page that differs
+    /// from the fresh one, or another locale, gives isn't probed: these
+    /// check that the control reads the machine's value and fills it.
+    #[test]
+    fn without_the_users_pages_the_machines_are_used() {
+        let dir = crate::test_dir::path("shdocvw-ie-machine-pages");
+        std::fs::create_dir_all(&dir).unwrap();
+        let mut cpu = Cpu::new(dir);
+        cpu.bus.win32.os = super::super::version::WindowsVersion::Win98Se;
+        let (user, machine) = (
+            super::super::registry::HKEY_CURRENT_USER,
+            super::super::registry::HKEY_LOCAL_MACHINE,
+        );
+        for name in ["Start Page", "Search Page"] {
+            super::super::registry::delete_value_now(&mut cpu, user, IE_MAIN, name);
+        }
+        // A fresh machine's, filled in: 8g's addresses.
+        assert_eq!(ie_page(&mut cpu, "Start Page", ""), HOME_FALLBACK);
+        assert_eq!(ie_page(&mut cpu, "Search Page", ""), SEARCH_FALLBACK);
+        let set = |cpu: &mut Cpu, name: &str, page: &str| {
+            super::super::registry::set_string_now(cpu, machine, IE_MAIN, name, page);
+        };
+        set(&mut cpu, "Start Page", "http://h/?c={SUB_CLSID}&p={SUB_PRD}&v={SUB_PVER}");
+        set(&mut cpu, "Search Page", "file:///C:/find.htm");
+        let home = ie_page(&mut cpu, "Start Page", HOME_FALLBACK);
+        assert_eq!(home, "http://h/?c=0x0409&p=ie&v=5.0");
+        let search = ie_page(&mut cpu, "Search Page", SEARCH_FALLBACK);
+        assert_eq!(search, "file:///C:/find.htm");
+    }
+
+    /// A sink of the left frame's BeforeNavigate2 navigates the right
+    /// frame, whose steps go along with the left's (1q), and cancels the
+    /// left one, which 1q doesn't. The control then gives the right frame
+    /// all of its own steps, its Done and DownloadComplete among them, as
+    /// when it is taken alone; Windows wasn't probed for the cancel.
     #[test]
     fn a_frame_merged_with_a_cancelled_one_gets_its_own_steps() {
         let cp = super::super::nls::CodePage::WESTERN;
