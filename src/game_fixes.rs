@@ -1647,6 +1647,70 @@ const JUNGLE_JACK_OPL_DELAY: CodePatch = CodePatch {
     data: &[],
 };
 
+/// Fur Fighters' effects, in FURFIGHTERS.EXE. The game keeps its live
+/// effects (the front end's sparkles among them) on a list of 84h-byte
+/// nodes, in an array that it takes from its own memory pool when a screen
+/// starts (564340). A new screen first sets the pool back to an earlier
+/// mark (53EF49), which frees everything taken since, the array included.
+/// Quitting a level empties the effect list first (449748, through
+/// 564630), but going from the front end to a level doesn't: the
+/// character select's effect is still on the list when the level's load
+/// sets the pool back, and the load then copies a sound bank over the old
+/// array. The next walk of the list (564706) reads the bank as nodes and
+/// faults, and the game's exception filter quits to the desktop. Windows
+/// 98 SE in 86Box, with a Sound Blaster 16, does the same at four level
+/// starts of four; without a sound card the bank isn't loaded and the
+/// level starts.
+///
+/// The fix empties the list in the pool's reset itself, through the
+/// game's own call that does it (564630), which removes each node with
+/// its own clean-up (the node's function at +68h) while its memory is
+/// still the game's. The reset's frame is dropped to make room: its two
+/// calls stay, the second as a jump, whose return goes to the caller as
+/// the reset's did. Where the game emptied the list itself the list is
+/// already empty, and the call does nothing.
+///
+/// Offsets are RVAs: the program loads at 400000h. Version 1.2, the one
+/// on the CD and in Acclaim's patch FFPCPatch_12.exe: FURFIGHTERS.EXE of
+/// 1810432 bytes, SHA-256
+/// 1d7c1102c98c4d01f90435fe67f2ff911617091cb7e0e1cf5e6571980a6ab8c8.
+const FUR_FIGHTERS_LEVEL_EFFECTS: CodePatch = CodePatch {
+    checks: &[
+        // The call that empties the list (564630): while the head
+        // (62296Ch) isn't 0, remove it with 564595 and go on to its next.
+        Bytes {
+            at: 0x164630,
+            bytes: &[
+                0x55, 0x8B, 0xEC, 0x83, 0xEC, 0x08, 0xA1, 0x6C, 0x29, 0x62, 0x00, 0x89, 0x45,
+                0xFC, 0x83, 0x7D, 0xFC, 0x00, 0x74, 0x1D, 0x8B, 0x4D, 0xFC, 0x8B, 0x51, 0x7C,
+                0x89, 0x55, 0xF8, 0x8B, 0x45, 0xFC, 0x50, 0xE8, 0x3F, 0xFF, 0xFF, 0xFF, 0x83,
+                0xC4, 0x04, 0x8B, 0x4D, 0xF8, 0x89, 0x4D, 0xFC, 0xEB, 0xDD, 0x8B, 0xE5, 0x5D,
+                0xC3,
+            ],
+        },
+    ],
+    irq_handler: None,
+    patches: &[
+        // The pool's reset: push ebp / mov ebp,esp / call 56279F /
+        // call 562836 / pop ebp / ret becomes call 564630 / call 56279F /
+        // jmp 562836.
+        (
+            Bytes {
+                at: 0x13EF49,
+                bytes: &[
+                    0x55, 0x8B, 0xEC, 0xE8, 0x4E, 0x38, 0x02, 0x00, 0xE8, 0xE0, 0x38, 0x02, 0x00,
+                    0x5D, 0xC3,
+                ],
+            },
+            &[
+                0xE8, 0xE2, 0x56, 0x02, 0x00, 0xE8, 0x4C, 0x38, 0x02, 0x00, 0xE9, 0xDE, 0x38,
+                0x02, 0x00,
+            ],
+        ),
+    ],
+    data: &[],
+};
+
 /// The fixes rust-dos knows.
 pub const FIXES: &[Fix] = &[
     Fix {
@@ -1760,6 +1824,18 @@ pub const FIXES: &[Fix] = &[
             program: "STRAT.EXE",
             size: 2_009_088,
             code: &STRATOSPHERE_KEY_PRESSES,
+        },
+    },
+    Fix {
+        name: "fur-fighters-level-effects",
+        game: "Fur Fighters 1.2",
+        reason: "a level started from the front end quits to the desktop at the end of its \
+                 load: the front end's effects are walked after the level's sound is loaded \
+                 over them",
+        kind: Kind::Win32 {
+            program: "FURFIGHTERS.EXE",
+            size: 1_810_432,
+            code: &FUR_FIGHTERS_LEVEL_EFFECTS,
         },
     },
     Fix {
