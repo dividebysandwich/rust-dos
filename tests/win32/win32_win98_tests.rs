@@ -83,7 +83,9 @@ fn scratch(name: &str, files: &[(&str, Vec<u8>)]) -> PathBuf {
     let _ = fs::remove_dir_all(&base);
     fs::create_dir_all(&base).unwrap();
     for (file, bytes) in files {
-        fs::write(base.join(file), bytes).unwrap();
+        let path = base.join(file);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(path, bytes).unwrap();
     }
     base
 }
@@ -2416,6 +2418,95 @@ fn shfolder_gives_the_folders_paths() {
     for &(test, csidl, token, expected, code) in cases {
         let program = folder_path(csidl, token, expected);
         assert_eq!(run(Win98Se, test, program).0, code, "{test}");
+    }
+}
+
+/// A DLL named SHFOLDER.DLL whose version resource says `ms`.`ls`, for
+/// the system folder: only its version is read.
+fn shfolder_file(ms: u32, ls: u32) -> Vec<u8> {
+    let mut b = Builder::dll(0x7000_0000, "SHFOLDER.DLL");
+    // mov eax, 1; ret 12
+    let text = b.section(
+        ".text",
+        &[0xB8, 1, 0, 0, 0, 0xC2, 0x0C, 0x00],
+        pe::SCN_CODE | pe::SCN_EXECUTE | pe::SCN_READ,
+    );
+    b.entry(text);
+    // VS_VERSIONINFO: its header and key, padded to 4 bytes, and a
+    // VS_FIXEDFILEINFO of 13 dwords.
+    let mut version = Vec::new();
+    version.extend_from_slice(&[92, 0, 52, 0, 0, 0]);
+    for unit in "VS_VERSION_INFO\0".encode_utf16() {
+        version.extend_from_slice(&unit.to_le_bytes());
+    }
+    version.extend_from_slice(&[0, 0]);
+    let fixed = [
+        0xFEEF_04BD,
+        0x0001_0000,
+        ms,
+        ls,
+        ms,
+        ls,
+        0x3F,
+        0,
+        0x4_0004,
+        2,
+        0,
+        0,
+        0,
+    ];
+    for dword in fixed {
+        version.extend_from_slice(&u32::to_le_bytes(dword));
+    }
+    b.resource(16, 1, 0x409, &version);
+    b.build()
+}
+
+/// SHGetFolderPathA with Windows Installer 1.2's SHFOLDER.DLL
+/// (5.0.2919.200) in the system folder, as its setup leaves it: the
+/// built-in DLL answers as that version does on Windows 98 SE
+/// (`fixtures/probe-shfolder-versions`), with Common Files (2Bh) from the
+/// registry, and Common Administrative Tools (2Fh) and Administrative
+/// Tools (30h) as S_FALSE with no path until CSIDL_FLAG_CREATE makes them.
+/// Windows Installer stopped Fur Fighters' install with Internal Error
+/// 2103 when 30h failed. With Windows 98 SE's own DLL in the system
+/// folder, the shown one, the three are E_INVALIDARG
+/// (`shfolder_gives_the_folders_paths`).
+#[test]
+fn a_newer_shfolder_dll_gives_the_administrative_tools() {
+    const S_OK_SAME: u8 = 0x80;
+    const S_FALSE_EMPTY: u8 = 0x81;
+    const E_INVALIDARG_EMPTY: u8 = 0xD7;
+    let common = "C:\\WINDOWS\\All Users\\Start Menu\\Programs\\Administrative Tools";
+    let own = "C:\\WINDOWS\\Start Menu\\Programs\\Administrative Tools";
+    let installer = shfolder_file(0x0005_0000, 0x0B67_00C8);
+    // Windows 98 SE's own version, 5.00.2614.3500, as a file.
+    let windows = shfolder_file(0x0005_0000, 0x0A36_0DAC);
+    let cases: &[(&str, &[u8], i32, &str, u8)] = &[
+        (
+            "shfn_common_files",
+            &installer,
+            0x2B,
+            "C:\\Program Files\\Common Files",
+            S_OK_SAME,
+        ),
+        ("shfn_common_tools", &installer, 0x2F, "", S_FALSE_EMPTY),
+        (
+            "shfn_common_tools_make",
+            &installer,
+            0x802F,
+            common,
+            S_OK_SAME,
+        ),
+        ("shfn_tools", &installer, 0x30, "", S_FALSE_EMPTY),
+        ("shfn_tools_make", &installer, 0x8030, own, S_OK_SAME),
+        ("shfn_other", &installer, 0x31, "", E_INVALIDARG_EMPTY),
+        ("shfn_98se_tools", &windows, 0x8030, "", E_INVALIDARG_EMPTY),
+    ];
+    for &(test, dll, csidl, expected, code) in cases {
+        let program = folder_path(csidl, 0, expected);
+        let more = [("WINDOWS/SYSTEM/SHFOLDER.DLL", dll.to_vec())];
+        assert_eq!(run_with(Win98Se, test, program, &more).0, code, "{test}");
     }
 }
 

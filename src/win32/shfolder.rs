@@ -19,6 +19,14 @@
 //! DLL reads no "Shell Folders" value, and writes the path it found
 //! there. Windows (24h), System (25h) and Program Files (26h) come from
 //! the system. Any other folder fails with E_INVALIDARG.
+//!
+//! Windows Installer 1.2 installs a newer SHFOLDER.DLL (5.0.2919.200) in
+//! the system folder, and Windows Installer then asks it for the
+//! Administrative Tools folders. The built-in DLL is the one that runs,
+//! so with a newer file in the system folder it answers as that version
+//! does (`fixtures/probe-shfolder-versions`): Common Files (2Bh) from the
+//! system, and Common Administrative Tools (2Fh) and Administrative Tools
+//! (30h) from its table.
 
 use super::registry::{self, HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE, Open, REG_EXPAND_SZ, REG_SZ};
 use super::stubs::{Api, Conv, Dll};
@@ -83,6 +91,8 @@ struct Entry {
     root: u32,
     value: &'static str,
     default: Default,
+    /// Whether only a newer DLL than Windows 98 SE's has it (`newer`).
+    newer: bool,
 }
 
 enum Default {
@@ -98,26 +108,56 @@ static TABLE: &[Entry] = &[
         root: HKEY_CURRENT_USER,
         value: "Local AppData",
         default: Default::Path("C:\\WINDOWS\\Local Settings\\Application Data"),
+        newer: false,
     },
     Entry {
         csidl: 0x23,
         root: HKEY_LOCAL_MACHINE,
         value: "Common AppData",
         default: Default::Path("C:\\WINDOWS\\All Users\\Application Data"),
+        newer: false,
     },
     Entry {
         csidl: 0x27,
         root: HKEY_CURRENT_USER,
         value: "My Pictures",
         default: Default::InPersonal("My Pictures"),
+        newer: false,
     },
     Entry {
         csidl: 0x2E,
         root: HKEY_LOCAL_MACHINE,
         value: "Common Documents",
         default: Default::Path("C:\\WINDOWS\\All Users\\Documents"),
+        newer: false,
+    },
+    Entry {
+        csidl: 0x2F,
+        root: HKEY_LOCAL_MACHINE,
+        value: "Common Administrative Tools",
+        default: Default::Path(
+            "C:\\WINDOWS\\All Users\\Start Menu\\Programs\\Administrative Tools",
+        ),
+        newer: true,
+    },
+    Entry {
+        csidl: 0x30,
+        root: HKEY_CURRENT_USER,
+        value: "Administrative Tools",
+        default: Default::Path("C:\\WINDOWS\\Start Menu\\Programs\\Administrative Tools"),
+        newer: true,
     },
 ];
+
+/// Windows 98 SE's SHFOLDER.DLL's version, 5.00.2614.3500 (MS, LS).
+const WINDOWS_98_SE: u64 = (5 << 48) | (2614 << 16) | 3500;
+
+/// Whether the system folder's SHFOLDER.DLL is newer than Windows 98
+/// SE's, as Windows Installer 1.2 installs one.
+fn newer(cpu: &mut Cpu) -> bool {
+    let path = format!("{}\\SHFOLDER.DLL", super::loader::SYSTEM_DIR);
+    super::verdll::file_version(cpu, &path).is_some_and(|v| v > WINDOWS_98_SE)
+}
 
 /// SHGetFolderPathA(hwnd, csidl, token, flags, path): the path of the
 /// special folder `csidl` in `path`, MAX_PATH bytes. S_OK with the path;
@@ -193,11 +233,19 @@ fn folder_path(cpu: &mut Cpu, csidl: u32, token: u32, flags: u32) -> (u32, Strin
         },
         0x24 => (S_OK, super::loader::WINDOWS_DIR.to_string()),
         0x25 => (S_OK, super::loader::SYSTEM_DIR.to_string()),
-        0x26 => match program_files(cpu) {
+        0x26 => match program_files(cpu, "ProgramFilesDir") {
             Some(path) => (S_OK, path),
             None => (S_FALSE, String::new()),
         },
-        _ => match TABLE.iter().find(|e| e.csidl == csidl) {
+        0x2B if newer(cpu) => match program_files(cpu, "CommonFilesDir") {
+            Some(path) => (S_OK, path),
+            None => (S_FALSE, String::new()),
+        },
+        _ => match TABLE
+            .iter()
+            .find(|e| e.csidl == csidl)
+            .filter(|e| !e.newer || newer(cpu))
+        {
             Some(entry) => table_folder(cpu, entry, create),
             None => (E_INVALIDARG, String::new()),
         },
@@ -273,14 +321,15 @@ fn registered(cpu: &mut Cpu, root: u32, value: &str) -> Option<String> {
     })
 }
 
-/// ProgramFilesDir under HKEY_LOCAL_MACHINE's CurrentVersion key.
-fn program_files(cpu: &mut Cpu) -> Option<String> {
+/// ProgramFilesDir or CommonFilesDir (`value`) under
+/// HKEY_LOCAL_MACHINE's CurrentVersion key.
+fn program_files(cpu: &mut Cpu, value: &str) -> Option<String> {
     let registry = registry::get(cpu);
     let Open::Key(root) = registry.open(HKEY_LOCAL_MACHINE, 0) else {
         return None;
     };
     let key = registry.find(root, "SOFTWARE\\Microsoft\\Windows\\CurrentVersion")?;
-    let v = registry.value(key, "ProgramFilesDir")?;
+    let v = registry.value(key, value)?;
     let text = v.text();
     (v.kind == REG_SZ && !text.is_empty()).then_some(text)
 }
