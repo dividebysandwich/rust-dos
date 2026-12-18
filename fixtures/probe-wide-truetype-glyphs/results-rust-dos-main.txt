@@ -1,0 +1,17 @@
+Arial 192 'W': ink x 0 to 59 (60 wide), y 16 to 95; ABC 1: 0 60 121
+Arial 192 'M': ink x 0 to 59 (60 wide), y 16 to 95; ABC 1: 0 60 100
+Arial 192 'A': ink x 0 to 59 (60 wide), y 16 to 95; ABC 1: 0 60 68
+Arial 192 '%': ink x 0 to 59 (60 wide), y 32 to 95; ABC 1: 0 60 111
+Arial 100 'W': ink x 0 to 59 (60 wide), y 14 to 83; ABC 1: 0 60 39
+Arial 100 'M': ink x 0 to 59 (60 wide), y 14 to 83; ABC 1: 0 60 23
+Arial 100 'A': ink x 0 to 59 (60 wide), y 14 to 83; ABC 1: 0 60 7
+Arial 100 '%': ink x 0 to 59 (60 wide), y 28 to 83; ABC 1: 0 60 29
+Times New Roman 192 'W': ink x 0 to 59 (60 wide), y 16 to 95; ABC 1: 0 60 121
+Times New Roman 192 'M': ink x 0 to 59 (60 wide), y 16 to 95; ABC 1: 0 60 111
+Times New Roman 192 'A': ink x 0 to 59 (60 wide), y 16 to 95; ABC 1: 0 60 79
+Times New Roman 192 '%': ink x 0 to 59 (60 wide), y 32 to 95; ABC 1: 0 60 100
+Times New Roman 100 'W': ink x 0 to 59 (60 wide), y 15 to 85; ABC 1: 0 60 35
+Times New Roman 100 'M': ink x 0 to 59 (60 wide), y 15 to 85; ABC 1: 0 60 29
+Times New Roman 100 'A': ink x 0 to 59 (60 wide), y 15 to 85; ABC 1: 0 60 12
+Times New Roman 100 '%': ink x 0 to 59 (60 wide), y 29 to 85; ABC 1: 0 60 23
+done
