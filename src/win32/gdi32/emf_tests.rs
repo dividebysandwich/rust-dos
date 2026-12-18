@@ -1736,3 +1736,18 @@ fn a_stretched_monochrome_bitmap_is_black_and_white_in_a_dib_section() {
     assert_eq!(m.call("StretchBlt", &args), 1);
     assert_eq!([m.pixel(10, 12), m.pixel(12, 12)], [0xFF_FFFF, 0]);
 }
+
+/// GetEnhMetaFileA reads no further than the first bytes of a file that
+/// isn't a metafile, and fails without an error, as before.
+#[test]
+fn a_file_that_isnt_a_metafile_fails() {
+    let dir = crate::test_dir::path("emf-not");
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("BIG.BIN"), vec![0x55u8; 0x20000]).unwrap();
+    let mut m = Machine::new("not");
+    let name = "C:\\BIG.BIN";
+    let at = m.at + 0x800;
+    m.cpu.bus.guest_write_bytes(at, name.as_bytes());
+    m.cpu.bus.guest_write_8(at + name.len() as u32, 0);
+    assert_eq!(m.call("GetEnhMetaFileA", &[at]), 0);
+}

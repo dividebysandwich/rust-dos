@@ -1413,6 +1413,17 @@ pub mod files {
         path::read_whole(cpu, &full).map(|(data, _, _)| data)
     }
 
+    /// `read_whole`, stopping where `keep` is no longer true of the bytes
+    /// read so far (`path::read_while`).
+    pub fn read_while(
+        cpu: &mut Cpu,
+        name: &str,
+        keep: impl Fn(&[u8]) -> bool,
+    ) -> Result<Vec<u8>, u32> {
+        let full = full_path(cpu, name);
+        path::read_while(cpu, &full, keep).map(|(data, _, _)| data)
+    }
+
     /// Whether `name` is a file.
     pub fn is_file(cpu: &mut Cpu, name: &str) -> bool {
         let full = full_path(cpu, name);

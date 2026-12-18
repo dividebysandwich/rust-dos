@@ -110,8 +110,13 @@ pub fn get_enh_meta_file(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     // Opened as Windows opens it, so that one another program writes
     // fails.
     let opened = kernel32::open_handle(cpu, &name, GENERIC_READ, FILE_SHARE_READ, OPEN_EXISTING);
+    // A file whose first bytes aren't a metafile's header is read no
+    // further.
+    let header = |d: &[u8]| {
+        d.len() < HEADER || (dword(d, 0) == Some(EMR_HEADER) && dword(d, 40) == Some(SIGNATURE))
+    };
     let read = opened.and_then(|handle| {
-        let data = files::read_whole(cpu, &name);
+        let data = files::read_while(cpu, &name, header);
         files::close(cpu, handle);
         data
     });
@@ -808,8 +813,8 @@ impl Player {
             // regions have 16 bits, and a record whose values don't fit
             // in them fails and changes nothing (fixtures/
             // probe-enh-metafile, "viewport extent 1000000", "viewport
-            // origin -2000000000", "OFFSETCLIPRGN 40000"). The window's
-            // records weren't probed.
+            // origin -2000000000", "window extent 1000000", "window
+            // origin -2000000000", "OFFSETCLIPRGN 40000").
             9..=12 | 26
                 if [u(8)?, u(12)?]
                     .iter()
