@@ -52,9 +52,9 @@ use crate::win32::task::{Next, Task};
 /// The W32 version whose sections have a bitmap's `masks` and `display`.
 pub const DDB_FORMAT_SAVED: u16 = 104;
 /// The W32 version that added `State::upload_colors`.
-pub const UPLOAD_COLORS_SAVED: u16 = 206;
+pub const UPLOAD_COLORS_SAVED: u16 = 207;
 /// The W32 version whose sections have a bitmap's `fresh`.
-pub const FRESH_SAVED: u16 = 206;
+pub const FRESH_SAVED: u16 = 207;
 
 pub static DLL: Dll = Dll {
     name: "GDI32.DLL",
@@ -225,7 +225,7 @@ pub struct Bitmap {
     /// without pixels: Windows 98's first SetDIBits into those of one of
     /// the display's format takes longer
     /// (`upload::first_write_instructions`). SetDIBits takes its rows
-    /// off, any other drawing all. 0 in a state saved before W32 206.
+    /// off, any other drawing all. 0 in a state saved before W32 207.
     pub fresh: Since<{ FRESH_SAVED }, u32>,
 }
 
