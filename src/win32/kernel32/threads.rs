@@ -299,11 +299,14 @@ pub(super) fn terminate_process(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         return Some(TRUE);
     }
     let Some(p) = process_of(cpu, args[0]) else {
-        // A process that ended already ends again without fuss.
-        if exit_code_of(cpu, args[0], true).is_some() {
-            set_error(cpu, ERROR_ACCESS_DENIED);
-        } else {
-            set_error(cpu, ERROR_INVALID_HANDLE);
+        // A process that ended, a Win32 program or a DOS program, gives
+        // TRUE, with its exit code and the last error as they were, on
+        // Windows 98 SE (fixtures/probe-dos-child-suspended, `dosend.c`,
+        // cases AA to AH).
+        match exit_code_of(cpu, args[0], true) {
+            Some(Some(_)) => return Some(TRUE),
+            Some(None) => set_error(cpu, ERROR_ACCESS_DENIED),
+            None => set_error(cpu, ERROR_INVALID_HANDLE),
         }
         return Some(FALSE);
     };

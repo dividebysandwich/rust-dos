@@ -7255,19 +7255,21 @@ fn a_batch_file_deletes_the_program_that_started_it() {
 }
 
 /// TerminateProcess of a DOS program that runs: on Windows 98 SE it gives
-/// TRUE, the process is signaled with the code given, whole, and the
-/// program stops, with the file it kept open closed
-/// (fixtures/probe-dos-child-suspended, `dosend.c`, cases AE to AG). TO.COM
-/// makes A.TXT, opens C.TXT and keeps it open, waits 18 timer ticks and
-/// makes B.TXT. The parent waits for A.TXT without blocking, calls
-/// TerminateProcess with 12345h and ends with a bit for each of: a wait
-/// of 0 ms signaled (bit 0), the exit code 12345h (bit 1), no B.TXT 2 s
-/// later (bit 2), C.TXT opened with no sharing (bit 3), and TRUE from
-/// TerminateProcess (bit 4); then a second batch file, TWO.BAT, runs and
-/// makes D.TXT (bit 5). The batch file TO.BAT runs TO.COM in COMMAND.COM,
+/// TRUE, the process's exit code is the code given, whole, at once, and
+/// the program stops, with the file it kept open closed; a second call
+/// gives TRUE and keeps the code (fixtures/probe-dos-child-suspended,
+/// `dosend.c`, cases AB, AE to AG). Here the process is signaled at once.
+/// TO.COM makes A.TXT, opens C.TXT and keeps it open, waits 18 timer
+/// ticks and makes B.TXT. The parent waits for A.TXT without blocking,
+/// calls TerminateProcess with 12345h and ends with a bit for each of: a
+/// wait of 0 ms signaled (bit 0), the exit code 12345h (bit 1), no B.TXT
+/// 2 s later (bit 2), C.TXT opened with no sharing (bit 3), TRUE from
+/// TerminateProcess (bit 4), D.TXT from a second batch file, TWO.BAT,
+/// started after (bit 5), and TRUE from a second TerminateProcess, with
+/// 777h, which leaves the code (bit 6). TO.BAT runs TO.COM in COMMAND.COM,
 /// which stops with it, and TWO.BAT's COMMAND.COM, at the same place,
-/// starts afresh. Where TerminateProcess found only programs that
-/// wait to start, it gave FALSE and TO.COM ran to its end.
+/// starts afresh. Where TerminateProcess found only programs that wait to
+/// start, it failed and TO.COM ran to its end.
 #[test]
 fn terminateprocess_stops_a_dos_program_that_runs() {
     let child = vec![
@@ -7371,6 +7373,21 @@ fn terminateprocess_stops_a_dos_program_that_runs() {
             a.sete(cl)?;
             a.shl(ecx, 4)?;
             a.or(edi, ecx)?;
+            // A second TerminateProcess gives TRUE and keeps the exit code
+            // (bit 6).
+            a.push(0x777)?;
+            a.push(dword_ptr(l.at(0x90)))?;
+            a.call(f("TerminateProcess"))?;
+            a.mov(ebx, eax)?;
+            a.push(l.at(0xA0) as i32)?;
+            a.push(dword_ptr(l.at(0x90)))?;
+            a.call(f("GetExitCodeProcess"))?;
+            a.xor(ecx, ecx)?;
+            a.cmp(dword_ptr(l.at(0xA0)), 0x12345)?;
+            a.sete(cl)?;
+            a.and(ecx, ebx)?;
+            a.shl(ecx, 6)?;
+            a.or(edi, ecx)?;
             // A batch file started next runs from its start (bit 5).
             let two = l.at(0x100) as i32;
             push_args(a, &[0, two, 0, 0, 0, 0x20, 0, 0, startup, info])?;
@@ -7401,7 +7418,7 @@ fn terminateprocess_stops_a_dos_program_that_runs() {
         cpu.load_shell();
         assert!(cpu.load_executable("T.EXE", None));
         assert!(run_to_exit(&mut cpu, 5000), "{test}: {}", printed(&cpu));
-        assert_eq!(cpu.errorlevel, 0x3F, "{test}: {:X}", cpu.errorlevel);
+        assert_eq!(cpu.errorlevel, 0x7F, "{test}: {:X}", cpu.errorlevel);
         assert!(!base.join("B.TXT").exists(), "{test}");
     }
 }

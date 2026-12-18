@@ -976,16 +976,16 @@ pub fn terminate_waiting(cpu: &mut Cpu, pid: u32, code: u32) -> bool {
 
 /// TerminateProcess of the DOS program `pid` that runs, from a Windows
 /// thread in its turn: the program stops where its turn ended, and its
-/// process ends with `code`, whole, which a wait and GetExitCodeProcess
-/// see at once, as on Windows 98 SE (fixtures/probe-dos-child-suspended,
-/// `dosend.c`, cases AB and AE to AG; there the wait sometimes came up to
-/// some seconds later, and in case AA the program ran on, #4218). The
-/// DOS machine goes with it, as at the program's end (`ended`): DOS ends
-/// its processes, the program's and those it started, as for INT 21h
-/// AH=4Ch, with their files closed and their memory and DPMI clients
-/// freed, and the Windows programs get the screen and the foreground
-/// back. The calling thread goes on. False if it isn't a DOS program that
-/// runs.
+/// process ends with `code`, whole, which GetExitCodeProcess gives at
+/// once, as on Windows 98 SE (fixtures/probe-dos-child-suspended,
+/// `dosend.c`, cases AB and AE to AG). There the process was signaled at
+/// once or up to some seconds later, here at once; in case AA the program
+/// ran on (#4218). The DOS machine goes with it, as at the program's end
+/// (`ended`): DOS ends its processes, the program's and those it started
+/// (`end_processes`), with their files closed and their memory and DPMI
+/// clients freed, and the Windows programs get the screen and the
+/// foreground back. The calling thread goes on. False if it isn't a DOS
+/// program that runs.
 pub fn terminate_running(cpu: &mut Cpu, pid: u32, code: u32) -> bool {
     let win32 = &mut cpu.bus.win32;
     let Some(object) = win32.dosvm.running.as_ref().map(|s| s.process) else {
