@@ -181,6 +181,8 @@ pub(super) enum Item {
     Win32,
     /// The built-in Windows' version (`win32_version`).
     Win32Version,
+    /// The built-in Windows' system locale (`win32_locale`).
+    Win32Locale,
     /// The built-in Windows' desktop size (`win32_desktop`).
     Win32Desktop,
     /// The built-in Windows' desktop depth (`win32_depth`).
@@ -439,6 +441,7 @@ impl Item {
             Dpmi => "DPMI host",
             Win32 => "Built-in Windows",
             Win32Version => "Windows version",
+            Win32Locale => "Windows language",
             Win32Desktop => "Windows desktop size",
             Win32Depth => "Windows color depth",
             Win32SetupList => "Show what a setup installed",
@@ -687,8 +690,10 @@ impl Item {
             Item::ReverbMix => s.mixer.reverb != ReverbPreset::Off,
             Item::ChorusMix => s.mixer.chorus != ChorusPreset::Off,
             Item::RewindMemory => s.rewind,
-            // The version and the desktop are the built-in Windows'.
-            Item::Win32Version | Item::Win32Desktop | Item::Win32Depth => s.win32.runs_programs(),
+            // The version, language and desktop are the built-in Windows'.
+            Item::Win32Version | Item::Win32Locale | Item::Win32Desktop | Item::Win32Depth => {
+                s.win32.runs_programs()
+            }
             Item::AutoFps | Item::AutoBusyOs => matches!(s.cycles, CpuSpeed::Auto(_)),
             // The add-on card's own: a Voodoo3 or Banshee as the display
             // adapter leaves no room for it, and has its 16 MB whatever
@@ -990,6 +995,7 @@ impl Item {
                 crate::config::WindowsVersion::Win98Se => "98 SE",
             }
             .to_string(),
+            Win32Locale => s.win32_locale.describe(),
             // Unset, it follows the version (`DesktopSize::for_version`).
             Win32Desktop => match s.win32_desktop {
                 Some(size) => size.name().to_string(),

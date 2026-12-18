@@ -475,6 +475,12 @@ impl Win32Locale {
             .into_iter()
             .find(|l| l.name().eq_ignore_ascii_case(&s))
     }
+
+    /// The locale as the settings window and the libretro core options
+    /// show it: its name and its language, "ru-RU Russian".
+    pub fn describe(self) -> String {
+        format!("{} {}", self.name(), crate::win32::nls::of(self).info.full_language)
+    }
 }
 
 /// Which calls of the built-in Windows' functions the log gets a line

@@ -89,8 +89,9 @@ pub fn take_depth_pick(cpu: &mut Cpu, settings: &mut Settings) -> bool {
 /// almanac program ends, or the libretro core options change), `new`,
 /// or those a game's profile is laid over as it starts: Display
 /// Properties' pick stays in them, so only a depth line of the
-/// profile's own replaces it. Not for the settings window's changes,
-/// where the player sets the depth. The pick, if it was put in.
+/// profile's own replaces it. Not for the settings window's changes or
+/// a change of the libretro core's Windows color depth option, where
+/// the player sets the depth. The pick, if it was put in.
 pub fn keep_depth_pick(cpu: &Cpu, new: &mut Settings, old: &Settings) -> Option<DesktopDepth> {
     if !cpu.bus.win32.depth_picked {
         return None;

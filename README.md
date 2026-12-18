@@ -94,7 +94,7 @@ same core runs in RetroArch on Windows, macOS and Linux. It starts games
 from folders, zips, CD and floppy images and game profiles, and its settings
 are RetroArch's core options. With RetroArch's `gl` or `glcore` video driver
 (`gl` is OpenGL ES 3 on Android), it draws the 3dfx card with OpenGL, unless
-the core option *3dfx renderer* is set to Software.
+the core option *3D renderer* is set to Software.
 [libretro/README.md](libretro/README.md) has the details: which content it
 takes, its options, the keyboard and gamepad, and save states.
 
