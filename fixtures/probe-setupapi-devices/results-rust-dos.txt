@@ -1,0 +1,158 @@
+SADEV: SETUPAPI's SetupCopyOEMInfA and SetupDi functions
+[CopyOEMInf]
+ C:\WINDOWS\INF\OTHER\*.*:
+ C:\WINDOWS\INF\OEM*.INF:
+dxupdate's call: 1, error 0, name "C:\WINDOWS\INF\oem0.inf"
+  file C:\WINDOWS\INF\oem0.inf: 97 bytes, same as its source
+first: 1, error 0, name "C:\WINDOWS\INF\oem0.inf", required 24, component (unchanged)
+  file C:\WINDOWS\INF\oem0.inf: 97 bytes, same as its source
+again: 1, error 0, name "C:\WINDOWS\INF\oem0.inf", required 24, component (unchanged)
+  file C:\WINDOWS\INF\oem0.inf: 97 bytes, same as its source
+NOOVERWRITE: 0, error 50, name "C:\WINDOWS\INF\oem0.inf", required 24, component (unchanged)
+other file, same name: 1, error 0, name "C:\WINDOWS\INF\oem1.inf", required 24, component (unchanged)
+  file C:\WINDOWS\INF\oem1.inf: 132 bytes, same as its source
+no provider: 1, error 0, name "C:\WINDOWS\INF\oem2.inf", required 24, component (unchanged)
+  file C:\WINDOWS\INF\oem2.inf: 47 bytes, same as its source
+SPOST_NONE: 1, error 0, name "C:\WINDOWS\INF\oem0.inf", required 24, component (unchanged)
+  file C:\WINDOWS\INF\oem0.inf: 97 bytes, same as its source
+SPOST_URL: 1, error 0, name "C:\WINDOWS\INF\oem0.inf", required 24, component (unchanged)
+  file C:\WINDOWS\INF\oem0.inf: 97 bytes, same as its source
+media type 7: 0, error 57, name "(unchanged)", required 57005, component (unchanged)
+NULL buffer: 1, error 0, name "(unchanged)", required 24, component (unchanged)
+buffer of 5: 0, error 7a, name "(unchanged)", required 24, component (unchanged)
+missing file: 0, error 2, name "(unchanged)", required 57005, component (unchanged)
+missing folder: 0, error 3, name "(unchanged)", required 57005, component (unchanged)
+relative name: 0, error 2, name "(unchanged)", required 57005, component (unchanged)
+in INF already: 0, error 2, name "(unchanged)", required 57005, component (unchanged)
+the probe's own in INF: 1, error 0, name "C:\WINDOWS\INF\SADEVIN.INF", required 27, component (unchanged)
+  file C:\WINDOWS\INF\SADEVIN.INF: 47 bytes, same as its source
+the same, NOOVERWRITE: 0, error 50, name "C:\WINDOWS\INF\SADEVIN.INF", required 27, component (unchanged)
+ C:\WINDOWS\INF\OTHER\*.*:
+ C:\WINDOWS\INF\OEM*.INF: oem0.inf (97) oem1.inf (132) oem2.inf (47)
+[GetClassDevs]
+all classes: a handle, error 0
+all classes, present: a handle, error 0
+no class, no flags: INVALID, error 57
+System class: a handle, error 0, 0 devices, first , last 
+System class, present: a handle, error 0, 0 devices, first , last 
+System class with ALLCLASSES: a handle, error 0, 2 devices, first Root\*PNPB003\0000, last PCI\VEN_5333&DEV_8811&SUBSYS_00000000&REV_00\BUS_00&DEV_01&FUNC_00
+enumerator BIOS, all classes: a handle, error 0, 0 devices, first , last 
+enumerator bios, all classes: a handle, error 0, 0 devices, first , last 
+enumerator NONE, all classes: a handle, error 0, 0 devices, first , last 
+enumerator BIOS, System class: a handle, error 0, 0 devices, first , last 
+all classes, flag 40h: a handle, error 0, 2 devices, first Root\*PNPB003\0000, last PCI\VEN_5333&DEV_8811&SUBSYS_00000000&REV_00\BUS_00&DEV_01&FUNC_00
+all classes, DEVICEINTERFACE: a handle, error 0, 0 devices, first , last 
+all classes, PROFILE: a handle, error 0, 2 devices, first Root\*PNPB003\0000, last PCI\VEN_5333&DEV_8811&SUBSYS_00000000&REV_00\BUS_00&DEV_01&FUNC_00
+all classes, DEFAULT: INVALID, error 57
+[EnumDeviceInfo present]
+ 0 Root\*PNPB003\0000
+ 1 PCI\VEN_5333&DEV_8811&SUBSYS_00000000&REV_00\BUS_00&DEV_01&FUNC_00
+present: 2, error 103
+[EnumDeviceInfo all]
+0: 1, error 0, class {4d36e96c-e325-11ce-...}, devinst set, reserved set: Root\*PNPB003\0000
+  HARDWAREID size: 1, error 0, type 1, required a
+  HARDWAREID: 1, error 0, type 1, required 400: "*PNPB003||" (10 bytes written)
+  CONFIGFLAGS size: 1, error 0, type 3, required 4
+  CONFIGFLAGS: 1, error 0, type 3, required 4: 00 00 00 00 (4 bytes written)
+  HKLM\Enum\Root\*PNPB003\0000 HardwareID: 0, type 1, 9 bytes: 2a 50 4e 50 42 30 30 33 00
+  HKLM\Enum\Root\*PNPB003\0000 ConfigFlags: 0, type 3, 4 bytes: 00 00 00 00
+  COMPATIBLEIDS size: 0, error d, type 0, required dead
+  COMPATIBLEIDS: 0, error d, type 0, required dead:
+  DEVICEDESC size: 1, error 0, type 1, required 29
+  DEVICEDESC: 1, error 0, type 1, required 29: "Sound Blaster 16 or AWE-32 or compatible|" (41 bytes written)
+  CLASS size: 1, error 0, type 1, required 6
+  CLASS: 1, error 0, type 1, required 6: "MEDIA|" (6 bytes written)
+  CLASSGUID size: 1, error 0, type 1, required 27
+  CLASSGUID: 1, error 0, type 1, required 27: "{4d36e96c-e325-11ce-bfc1-08002be10318}|" (39 bytes written)
+  DRIVER size: 1, error 0, type 1, required b
+  DRIVER: 1, error 0, type 1, required b: "MEDIA\0000|" (11 bytes written)
+  MFG size: 1, error 0, type 1, required 9
+  MFG: 1, error 0, type 1, required 9: "Creative|" (9 bytes written)
+  HKLM\Enum\Root\*PNPB003\0000 CompatibleIDs: 2, type 0, 512 bytes:
+1: 1, error 0, class {4d36e968-e325-11ce-...}, devinst set, reserved set: PCI\VEN_5333&DEV_8811&SUBSYS_00000000&REV_00\BUS_00&DEV_01&FUNC_00
+  HARDWAREID size: 1, error 0, type 1, required ea
+  HARDWAREID: 1, error 0, type 1, required 400: "PCI\VEN_5333&DEV_8811&SUBSYS_00000000&REV_00|PCI\VEN_5333&DEV_8811&SUBSYS_00000000|PCI\VEN_5333&DEV_8811&REV_00|PCI\VEN_5333&DEV_8811|PCI\VEN_5333&DEV_8811&REV_00&CC_0300|PCI\VEN_5333&DEV_8811&CC_030000|PCI\VEN_5333&DEV_8811&CC_0300||" (234 bytes written)
+  CONFIGFLAGS size: 1, error 0, type 3, required 4
+  CONFIGFLAGS: 1, error 0, type 3, required 4: 00 00 00 00 (4 bytes written)
+  HKLM\Enum\PCI\VEN_5333&DEV_8811&SUBSYS_00000000&REV_00\BUS_00&DEV_01&FUNC_00 HardwareID: 0, type 1, 233 bytes: 50 43 49 5c 56 45 4e 5f 35 33 33 33 26 44 45 56 5f 38 38 31 31 26 53 55 42 53 59 53 5f 30 30 30 30 30 30 30 30 26 52 45 56 5f 30 30 2c 50 43 49 5c 56 45 4e 5f 35 33 33 33 26 44 45 56 5f 38 38
+  HKLM\Enum\PCI\VEN_5333&DEV_8811&SUBSYS_00000000&REV_00\BUS_00&DEV_01&FUNC_00 ConfigFlags: 0, type 3, 4 bytes: 00 00 00 00
+  COMPATIBLEIDS size: 0, error d, type 0, required dead
+  COMPATIBLEIDS: 0, error d, type 0, required dead:
+  DEVICEDESC size: 1, error 0, type 1, required a
+  DEVICEDESC: 1, error 0, type 1, required a: "S3 Trio64|" (10 bytes written)
+  CLASS size: 1, error 0, type 1, required 8
+  CLASS: 1, error 0, type 1, required 8: "Display|" (8 bytes written)
+  CLASSGUID size: 1, error 0, type 1, required 27
+  CLASSGUID: 1, error 0, type 1, required 27: "{4d36e968-e325-11ce-bfc1-08002be10318}|" (39 bytes written)
+  DRIVER size: 1, error 0, type 1, required d
+  DRIVER: 1, error 0, type 1, required d: "Display\0000|" (13 bytes written)
+  MFG size: 1, error 0, type 1, required 19
+  MFG: 1, error 0, type 1, required 19: "(Standard display types)|" (25 bytes written)
+  HKLM\Enum\PCI\VEN_5333&DEV_8811&SUBSYS_00000000&REV_00\BUS_00&DEV_01&FUNC_00 CompatibleIDs: 2, type 0, 512 bytes:
+end at 2: 0, error 103
+[EnumDeviceInfo arguments]
+cbSize 0: 0, error 6f8
+cbSize 32: 0, error 6f8
+index past the end: 0, error 103
+bad handle: 0, error 6
+INVALID_HANDLE_VALUE: 0, error 6
+[GetDeviceRegistryProperty arguments]
+buffer of 2: 0, error 7a, required 2
+device 0, property 1, buffer of 7 (query 10): 0, error 7a, type 1, required 7, ""
+device 0, property 1, buffer of 9 (query 10): 0, error 7a, type 1, required b, "*PNPB00||"
+device 0, property 1, buffer of 10 (query 10): 0, error 7a, type 1, required b, "*PNPB003||"
+device 0, property 1, buffer of 11 (query 10): 1, error 0, type 1, required b, "*PNPB003||"
+device 0, property 1, buffer of 12 (query 10): 1, error 0, type 1, required c, "*PNPB003||"
+device 16, property 1, buffer of 5 (query 10): 0, error 7a, type 1, required 5, ""
+device 16, property 1, buffer of 9 (query 10): 0, error 7a, type 1, required b, "*PNPB00||"
+device 16, property 1, buffer of 10 (query 10): 0, error 7a, type 1, required b, "*PNPB003||"
+device 16, property 1, buffer of 11 (query 10): 1, error 0, type 1, required b, "*PNPB003||"
+device 16, property 1, buffer of 12 (query 10): 1, error 0, type 1, required c, "*PNPB003||"
+device 0, property 0, buffer of 38 (query 41): 0, error 7a, type 1, required 29, ""
+device 0, property 0, buffer of 40 (query 41): 0, error 7a, type 1, required 29, ""
+device 0, property 0, buffer of 41 (query 41): 1, error 0, type 1, required 29, "Sound Blaster 16 or AWE-32 or compatible|"
+device 0, property 0, buffer of 42 (query 41): 1, error 0, type 1, required 29, "Sound Blaster 16 or AWE-32 or compatible|"
+device 0, property 10, buffer of 3 (query 4): 0, error 7a, type 3, required 4, ""
+device 0, property 10, buffer of 4 (query 4): 1, error 0, type 3, required 4, "||||"
+NULL buffer, size 100: 0, error d, required dead
+no type, no required: 1, error 0
+property 1000h: 0, error e0000209
+UI_NUMBER: 0, error d
+cbSize 0: 0, error 57
+[SetDeviceRegistryProperty]
+device Root\*PNPB003\0000, CONFIGFLAGS 0
+set CONFIGFLAGS | 20h: 1, error 0
+  CONFIGFLAGS size: 1, error 0, type 3, required 4
+  CONFIGFLAGS: 1, error 0, type 3, required 4: 20 00 00 00 (4 bytes written)
+  HKLM\Enum\Root\*PNPB003\0000 ConfigFlags: 0, type 3, 4 bytes: 20 00 00 00
+set CONFIGFLAGS, 2 bytes: 1, error 0
+  HKLM\Enum\Root\*PNPB003\0000 ConfigFlags: 0, type 3, 2 bytes: 20 00
+set CONFIGFLAGS, NULL: 0, error d
+  HKLM\Enum\Root\*PNPB003\0000 ConfigFlags: 0, type 3, 2 bytes: 20 00
+set HARDWAREID, 4 bytes: 1, error 0
+  HKLM\Enum\Root\*PNPB003\0000 HardwareID: 0, type 7, 2 bytes: 20 2c
+set HARDWAREID, two IDs: 1, error 0
+  HKLM\Enum\Root\*PNPB003\0000 HardwareID: 0, type 7, 6 bytes: 2a 50 4e 50 41 2c
+  HARDWAREID size: 1, error 0, type 7, required 7
+  HARDWAREID: 1, error 0, type 7, required 400: "*PNPA|||" (8 bytes written)
+set DEVICEDESC: 1, error 0
+  HKLM\Enum\Root\*PNPB003\0000 DeviceDesc: 0, type 1, 13 bytes: 50 72 6f 62 65 20 64 65 76 69 63 65 00
+set FRIENDLYNAME: 1, error 0
+  HKLM\Enum\Root\*PNPB003\0000 FriendlyName: 0, type 1, 6 bytes: 50 72 6f 62 65 00
+set MFG: 1, error 0
+set property 1000h: 0, error e0000209
+set, cbSize 0: 0, error 57
+set CLASS: 0, error e0000209
+set CONFIGFLAGS back: 1, error 0
+  HKLM\Enum\Root\*PNPB003\0000 ConfigFlags: 0, type 3, 4 bytes: 00 00 00 00
+[GetDeviceInstanceId]
+NULL buffer: 0, error 7a, required 13
+buffer of 512: 1, error 0, required 13, "Root\*PNPB003\0000"
+buffer of 8: 0, error 7a, required 13, "(unch)"
+cbSize 0: 0, error 57
+[DestroyDeviceInfoList]
+the set: 1, error 0
+present: 1, error 0
+the set again: 0, error 6
+INVALID_HANDLE_VALUE: 0, error 6
+done
