@@ -50,8 +50,10 @@ NAME.conf. It has:
                 with OpenGL in a deterministic run. The value at PATH in
                 /api/status ("video.toadforce.renderer") has to be VALUE
                 at every stop. "answers" are GET requests such as
-                "/api/status", made at every stop. All of each answer is
-                saved, and compare.py compares the values at the paths.
+                "/api/status", made at every stop, in lower case:
+                "/api/memory?addr=lin:006e80f0&len=12&format=json" reads
+                a program's own counters. All of each answer is saved,
+                and compare.py compares the values at the paths.
                 Each setup has its own, with the counters of its card:
                 a value that isn't there counts as a difference.
                 Optional "audio_peak": true saves the loudest sample of
@@ -457,7 +459,7 @@ def check_plan(plan, setup):
         )
         need(isinstance(value["answers"], dict), f"setup {name}'s answers isn't an object")
         for request, paths in value["answers"].items():
-            need(is_text(request, r"/api/[a-z0-9_/?=&]+"), f"{request!r} isn't a request")
+            need(is_text(request, r"/api/[a-z0-9_/?=&:]+"), f"{request!r} isn't a request")
             # It would end each stop's peak window before run.py's own
             # read does, so every saved peak would be 0.
             need("reset_peak" not in request, f"{request}: an answer can't reset the audio peak")
