@@ -1945,7 +1945,7 @@ fn draw_dib_draw(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let y_src = (height as i32)
         .wrapping_sub(ys as i32)
         .wrapping_sub(dys as i32) as u32;
-    let drawn = bitmap::stretch_dib(
+    let drawn = bitmap::stretch_dib_done(
         cpu,
         &[
             hdc,
@@ -1964,7 +1964,7 @@ fn draw_dib_draw(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         ],
         halftone,
     )?;
-    Some((drawn != 0) as u32)
+    Some(drawn as u32)
 }
 
 /// On a display of 256 colours, draws the picture of a Cinepak source as

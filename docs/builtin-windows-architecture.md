@@ -827,7 +827,11 @@ checked with a probe program there:
   Windows has them from its install on and a game's C: drive starts
   without them. GetTempPathA makes its folder again when it isn't there.
 - GDI32 keeps metafiles (SetMetaFileBitsEx) and plays them
-  (PlayMetaFile): Wise's dialogs draw their pictures from them.
+  (PlayMetaFile): Wise's dialogs draw their pictures from them. It
+  plays enhanced metafiles too (`gdi32/emf.rs`: GetEnhMetaFileA,
+  SetEnhMetaFileBits, PlayEnhMetaFile), as Windows 98 SE does
+  (`fixtures/probe-enh-metafile`): Skipper & Skito: 1,2,3 prints its
+  worksheets from them. It doesn't record them yet (#4197).
 
 What an install by these setups differs in from one on Windows 98 is in
 [builtin-windows.md](builtin-windows.md#how-an-install-differs).

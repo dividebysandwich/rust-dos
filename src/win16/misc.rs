@@ -2752,10 +2752,11 @@ fn wing_halftone_brush(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 /// SRCCOPY.
 const SRCCOPY: u32 = 0x00CC_0020;
 
+/// WinGStretchBlt: as WING32's, dropping rows and columns whatever the
+/// destination's stretch mode, where GDI's StretchBlt merges a shrink's
+/// pixels in BLACKONWHITE (`wing32::stretch_blt`).
 fn wing_stretch_blt(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let mut all = args[..10].to_vec();
-    all.push(SRCCOPY);
-    go(cpu, G, "StretchBlt", &all, Vec::new())
+    crate::win32::wing_stretch_blt(cpu, args)
 }
 
 fn wing_bit_blt(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {

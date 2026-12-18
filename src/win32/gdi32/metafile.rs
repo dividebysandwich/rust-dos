@@ -102,7 +102,15 @@ pub fn get_meta_file_bits_ex(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 /// DeleteMetaFile(metafile).
 pub fn delete_meta_file(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if metafile(cpu, args[0]).is_none() {
-        set_error(cpu, ERROR_INVALID_HANDLE);
+        // Windows 98 SE for 0 and for an enhanced metafile's handle, which
+        // it leaves (fixtures/probe-enh-metafile).
+        let enhanced = super::emf::frame(cpu, args[0]).is_some();
+        let code = if args[0] == 0 || enhanced {
+            super::ERROR_INVALID_PARAMETER
+        } else {
+            ERROR_INVALID_HANDLE
+        };
+        set_error(cpu, code);
         return Some(0);
     }
     super::delete_object_now(cpu, args[0]);

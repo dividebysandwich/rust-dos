@@ -72,6 +72,8 @@ pub const MM_ANISOTROPIC: u32 = 8;
 pub const GM_COMPATIBLE: u32 = 1;
 pub const AD_COUNTERCLOCKWISE: u32 = 1;
 pub const BLACKONWHITE: u32 = 1;
+pub const WHITEONBLACK: u32 = 2;
+pub const COLORONCOLOR: u32 = 3;
 
 /// The attributes of a DC that SaveDC keeps.
 #[derive(Clone, Debug, Default)]
@@ -110,6 +112,111 @@ pub struct Attrs {
     /// changes only in Windows 3.1's GDI heap, when the program changes
     /// its device BITMAP, and the DC keeps the size it had (#1900).
     pub bitmap_size: crate::savestate::Since<{ BITMAP_SIZE_SAVED }, Option<(i32, i32)>>,
+    /// While an enhanced metafile is played into the DC (emf.rs): how
+    /// its coordinates become the DC's. A state is never saved then.
+    pub playback: Option<Playback>,
+}
+
+/// How an enhanced metafile's coordinates become those of the DC it is
+/// played into. Its own window and viewport lead from its logical units
+/// to pixels of the device it was recorded for, and these to the DC's.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Playback {
+    /// From the recording device's pixels to the DC's, across and down.
+    pub scale: (f64, f64),
+    pub offset: (f64, f64),
+    /// The metafile's world transform before its window and viewport:
+    /// the scale across and down, then the offset.
+    pub world: [f64; 4],
+}
+
+/// The world transform that changes nothing.
+pub const IDENTITY: [f64; 4] = [1.0, 1.0, 0.0, 0.0];
+
+impl Default for Playback {
+    fn default() -> Playback {
+        Playback {
+            scale: (1.0, 1.0),
+            offset: (0.0, 0.0),
+            world: IDENTITY,
+        }
+    }
+}
+
+impl Playback {
+    /// `v` on the DC, of `units` pixels of the DC's a unit of the
+    /// metafile's: to the nearest pixel, and half way down where the
+    /// metafile is drawn smaller, as Windows 98 SE rounds (its 25.5 is
+    /// 25 at half size, its 76.5 is 77 at one and a half times;
+    /// fixtures/probe-enh-metafile).
+    fn round(v: f64, units: f64) -> i32 {
+        // A scale such as 30 / 100 isn't exact.
+        let v = (v * 65536.0).round() / 65536.0;
+        if units.abs() < 1.0 {
+            (v - 0.5).ceil() as i32
+        } else {
+            (v + 0.5).floor() as i32
+        }
+    }
+
+    /// The scale and offset from the metafile's logical units to the
+    /// DC's pixels, across and down, with the mapping `a`.
+    fn axes(&self, a: &Attrs) -> [(f64, f64); 2] {
+        let axis = |world: (f64, f64), wo: i32, we: i32, vo: i32, ve: i32, page: (f64, f64)| {
+            let map = if we == 0 { 0.0 } else { ve as f64 / we as f64 };
+            let scale = world.0 * map * page.0;
+            let offset = ((world.1 - wo as f64) * map + vo as f64) * page.0 + page.1;
+            (scale, offset)
+        };
+        [
+            axis(
+                (self.world[0], self.world[2]),
+                a.window_org.0,
+                a.window_ext.0,
+                a.viewport_org.0,
+                a.viewport_ext.0,
+                (self.scale.0, self.offset.0),
+            ),
+            axis(
+                (self.world[1], self.world[3]),
+                a.window_org.1,
+                a.window_ext.1,
+                a.viewport_org.1,
+                a.viewport_ext.1,
+                (self.scale.1, self.offset.1),
+            ),
+        ]
+    }
+
+    fn to_device(self, a: &Attrs, x: i32, y: i32) -> (i32, i32) {
+        let [(sx, ox), (sy, oy)] = self.axes(a);
+        (
+            Self::round(x as f64 * sx + ox, sx),
+            Self::round(y as f64 * sy + oy, sy),
+        )
+    }
+
+    fn to_logical(self, a: &Attrs, x: i32, y: i32) -> (i32, i32) {
+        let back = |v: i32, (scale, offset): (f64, f64)| {
+            if scale == 0.0 {
+                return 0;
+            }
+            let v = (v as f64 - offset) / scale;
+            // As in `round`: what is meant as half way is.
+            let v = (v * 65536.0).round() / 65536.0;
+            (v + 0.5).floor() as i32
+        };
+        let [across, down] = self.axes(a);
+        (back(x, across), back(y, down))
+    }
+
+    /// A rectangle of the recording device's pixels on the DC.
+    pub fn rect(&self, r: &Rect) -> Rect {
+        let (scale, offset) = (self.scale, self.offset);
+        let x = |v: i32| Self::round(v as f64 * scale.0 + offset.0, scale.0);
+        let y = |v: i32| Self::round(v as f64 * scale.1 + offset.1, scale.1);
+        Rect::new(x(r.left), y(r.top), x(r.right), y(r.bottom)).ordered()
+    }
 }
 
 /// The W32 section's version that added `Attrs::bitmap_size`.
@@ -163,6 +270,9 @@ impl Dc {
     /// The device point of the logical point (`x`, `y`).
     pub fn to_device(&self, x: i32, y: i32) -> (i32, i32) {
         let a = &self.attrs;
+        if let Some(playback) = a.playback {
+            return playback.to_device(a, x, y);
+        }
         let map = |v: i32, wo: i32, we: i32, vo: i32, ve: i32| -> i32 {
             if we == ve {
                 return v - wo + vo;
@@ -198,6 +308,9 @@ impl Dc {
     /// The logical point of the device point (`x`, `y`).
     pub fn to_logical(&self, x: i32, y: i32) -> (i32, i32) {
         let a = &self.attrs;
+        if let Some(playback) = a.playback {
+            return playback.to_logical(a, x, y);
+        }
         let map = |v: i32, wo: i32, we: i32, vo: i32, ve: i32| -> i32 {
             if we == ve {
                 return v - vo + wo;
@@ -241,6 +354,10 @@ impl Dc {
     /// A length along x in device units (pen widths).
     pub fn width_to_device(&self, w: i32) -> i32 {
         let a = &self.attrs;
+        if let Some(playback) = a.playback {
+            let [(scale, _), _] = playback.axes(a);
+            return ((w as f64 * scale).abs() + 0.5).floor() as i32;
+        }
         if a.window_ext.0 == a.viewport_ext.0 || a.window_ext.0 == 0 {
             return w;
         }
@@ -286,6 +403,7 @@ pub fn default_attrs() -> Attrs {
         mapper: 0,
         graphics_mode: GM_COMPATIBLE,
         bitmap_size: Default::default(),
+        playback: None,
     }
 }
 
@@ -430,7 +548,7 @@ pub fn new_dc(cpu: &mut Cpu, kind: u32) -> u32 {
     if kind == MEMORY {
         dc.attrs.bitmap = super::handle(super::DEFAULT_BITMAP as usize);
     }
-    add(cpu, Kind::Dc { dc })
+    add(cpu, Kind::Dc { dc: Box::new(dc) })
 }
 
 /// A DC of USER's for `hwnd`, with GetDCEx's flags and region (on the
@@ -906,11 +1024,15 @@ pub fn get_bk_color(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 }
 
 pub fn set_bk_mode(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let mode = args[1];
-    if !(TRANSPARENT..=OPAQUE).contains(&mode) {
-        set_error(cpu, ERROR_INVALID_PARAMETER);
-        return Some(0);
-    }
+    // Windows 98 takes the low word: 2 is OPAQUE, and any other mode,
+    // 0 included, is TRANSPARENT, without an error
+    // (fixtures/probe-enh-metafile). Skipper & Skito's worksheets have
+    // SETBKMODE 0 records.
+    let mode = if args[1] as u16 == OPAQUE as u16 {
+        OPAQUE
+    } else {
+        TRANSPARENT
+    };
     set_attr(cpu, args[0], 0, |a| std::mem::replace(&mut a.bk_mode, mode))
 }
 
@@ -1326,11 +1448,14 @@ pub fn offset_clip_rgn(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let Some(dc) = get(cpu, args[0]) else {
         return Some(ERROR);
     };
+    // In 16 bits, as Windows 98 SE's regions are (`Region::offset_16`):
+    // an offset of 0x7FFF0000 moves the clip by 0.
     let (x0, y0) = dc.to_device(0, 0);
-    let (x1, y1) = dc.to_device(args[1] as i32, args[2] as i32);
+    let (x1, y1) = dc.to_device(args[1] as i16 as i32, args[2] as i16 as i32);
+    let (dx, dy) = (x1.wrapping_sub(x0), y1.wrapping_sub(y0));
     with(cpu, args[0], |d| {
         if let Some(clip) = &mut d.attrs.clip {
-            clip.offset(x1 - x0, y1 - y0);
+            clip.offset_16(dx, dy);
         }
     });
     Some(clip_kind(cpu, args[0]))
@@ -1574,6 +1699,37 @@ fn change_point(
     };
     write_point(cpu, out, old);
     Some(TRUE)
+}
+
+/// The point or extent of a program's SetWindowOrgEx, SetViewportOrgEx,
+/// SetWindowExtEx or SetViewportExtEx call, (hdc, x, y, old), as Windows
+/// 9x's 16-bit GDI keeps it: each value cut to 16 bits, so that 1000000
+/// is 16960 and -2000000000 is 27648, and the call succeeds
+/// (fixtures/probe-enh-metafile, "SetViewportExtEx 1000000" and the
+/// three after it). The emulator's own callers keep 32 bits.
+fn cut_to_16(args: &[u32]) -> [u32; 4] {
+    let cut = |v: u32| v as i16 as i32 as u32;
+    [args[0], cut(args[1]), cut(args[2]), args[3]]
+}
+
+/// SetWindowOrgEx as a program calls it (`cut_to_16`).
+pub fn set_window_org_16(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    set_window_org_ex(cpu, &cut_to_16(args))
+}
+
+/// SetViewportOrgEx as a program calls it (`cut_to_16`).
+pub fn set_viewport_org_16(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    set_viewport_org_ex(cpu, &cut_to_16(args))
+}
+
+/// SetWindowExtEx as a program calls it (`cut_to_16`).
+pub fn set_window_ext_16(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    set_window_ext_ex(cpu, &cut_to_16(args))
+}
+
+/// SetViewportExtEx as a program calls it (`cut_to_16`).
+pub fn set_viewport_ext_16(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    set_viewport_ext_ex(cpu, &cut_to_16(args))
 }
 
 pub fn set_window_org_ex(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
@@ -1824,6 +1980,8 @@ crate::state_fields!(Attrs {
     mapper,
     graphics_mode,
     bitmap_size
+} skip {
+    playback
 });
 crate::state_fields!(Dc {
     kind,

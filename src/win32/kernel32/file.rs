@@ -270,6 +270,9 @@ pub(super) fn sharing_violation(cpu: &mut Cpu, name: &str, access: u32, share: u
 /// for writing (fixtures/probe-delete-running-program). The built-in
 /// DLLs aren't loaded from their files.
 ///
+/// The same goes for the file of a metafile GetEnhMetaFileA opened, until
+/// its handle is deleted (fixtures/probe-enh-metafile).
+///
 /// `name` is found as the call running now finds it, and a module's path,
 /// which has long names as GetModuleFileNameA gives it, as a long-name
 /// call finds it: a DOS call's "C:\PROGRA~1\GAME\GAME.EXE" is the file
@@ -280,20 +283,39 @@ pub(super) fn sharing_violation(cpu: &mut Cpu, name: &str, access: u32, share: u
 /// runs alone, the name isn't looked up on the disk at all.
 pub(crate) fn loaded_module(cpu: &mut Cpu, name: &str) -> bool {
     let bus = &mut cpu.bus;
-    let mut paths = bus
+    let paths = bus
         .win32
         .processes
         .iter()
         .flat_map(|p| &p.modules)
         .filter(|m| m.flags & crate::win32::loader::BUILTIN == 0)
         .map(|m| &m.path)
-        .peekable();
+        .chain(crate::win32::gdi32::emf::files(&bus.win32.gdi));
+    one_of(&mut bus.disk, name, paths)
+}
+
+/// Whether `name` is the file of a metafile GetEnhMetaFileA has open
+/// (`loaded_module`).
+fn metafiles_file(cpu: &mut Cpu, name: &str) -> bool {
+    let bus = &mut cpu.bus;
+    let paths = crate::win32::gdi32::emf::files(&bus.win32.gdi);
+    one_of(&mut bus.disk, name, paths)
+}
+
+/// Whether `name`, found as the call running now finds it, is one of the
+/// files `paths`, found as a long-name call finds them
+/// (`loaded_module`): not looked up at all without any.
+fn one_of<'a>(
+    disk: &mut crate::disk::DiskController,
+    name: &str,
+    paths: impl Iterator<Item = &'a String>,
+) -> bool {
+    let mut paths = paths.peekable();
     if paths.peek().is_none() {
         return false;
     }
-    let key = bus.disk.file_key(name);
-    bus.disk
-        .long_name_call(|disk| paths.any(|path| disk.file_key(path) == key))
+    let key = disk.file_key(name);
+    disk.long_name_call(|disk| paths.any(|path| disk.file_key(path) == key))
 }
 
 /// CreateFileA(name, access, share, security, disposition, flags,
@@ -1174,9 +1196,17 @@ pub(super) fn open_file_16(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         Ok(0)
     } else if style & OF_DELETE != 0 {
         let path = path::dos_path(&full);
+        // The file of a metafile GetEnhMetaFileA has open stays, and
+        // Windows 98 SE returns 16 with error 5 for it
+        // (fixtures/probe-enh-metafile, "OpenFile OF_DELETE while a
+        // handle has it"). What it puts in the OFSTRUCT then wasn't
+        // probed: the emulator puts what it does for a deleted file.
+        if metafiles_file(cpu, &path) {
+            set_error(cpu, ERROR_ACCESS_DENIED);
+            Ok(16)
         // A running program's or loaded DLL's file stays, as it does for
         // DeleteFileA and DOS (`loaded_module`).
-        if loaded_module(cpu, &path) {
+        } else if loaded_module(cpu, &path) {
             Err(ERROR_ACCESS_DENIED)
         } else {
             cpu.bus

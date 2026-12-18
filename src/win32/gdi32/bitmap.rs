@@ -14,11 +14,11 @@ use crate::win32::shims::win31::gdi_heap;
 use crate::win32::user32::{read_words, write_words};
 
 const BI_RGB: u32 = 0;
-const BI_RLE8: u32 = 1;
-const BI_RLE4: u32 = 2;
-const BI_BITFIELDS: u32 = 3;
+pub(super) const BI_RLE8: u32 = 1;
+pub(super) const BI_RLE4: u32 = 2;
+pub(super) const BI_BITFIELDS: u32 = 3;
 const DIB_RGB_COLORS: u32 = 0;
-const DIB_PAL_COLORS: u32 = 1;
+pub(super) const DIB_PAL_COLORS: u32 = 1;
 const CBM_INIT: u32 = 4;
 /// The most bytes a bitmap's pixels take.
 pub const MAX_BITS: usize = 64 << 20;
@@ -1278,18 +1278,23 @@ pub fn set_di_bits_to_device(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     };
     let (w, h) = (w as i32, h as i32);
     let (xs, ys) = (xs as i32, ys as i32);
-    // The source rectangle in the rows of `src`: a bottom-up DIB's
-    // coordinates start at its bottom, and `src` has the scan lines from
-    // `start` on, the last first.
-    let (top, rows) = if info.top_down() {
-        (ys - start as i32, src.height)
+    // The source rectangle in the rows of `src`. The coordinates start
+    // at the DIB's bottom even where its rows run top down: Windows 98
+    // SE draws rows 2 and 3 of a top-down DIB of 4 for a ys of 0 and a
+    // height of 2 (the probe, fixtures/probe-enh-metafile). `src` has
+    // the scan lines from `start` on, the last first.
+    // A program's values can be anything: they wrap, as the
+    // coordinates after them do.
+    let top = if info.top_down() {
+        src.height
+            .wrapping_sub(ys.wrapping_sub(start as i32))
+            .wrapping_sub(h)
     } else {
         // Scan line s is row (start + n - 1 - s) of `src`.
-        let n = src.height;
-        let top_scan = ys + h - 1;
-        (start as i32 + n - 1 - top_scan, n)
+        (start as i32)
+            .wrapping_add(src.height)
+            .wrapping_sub(ys.wrapping_add(h))
     };
-    let _ = (height, rows);
     let (x0, y0) = dc.to_device(xd as i32, yd as i32);
     let source = Source {
         surface: src,
@@ -1300,52 +1305,123 @@ pub fn set_di_bits_to_device(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     draw::blit_from(
         cpu,
         hdc,
-        (x0, y0, x0 + w, y0 + h),
-        Some((source, (xs, top, xs + w, top + h))),
+        (x0, y0, x0.wrapping_add(w), y0.wrapping_add(h)),
+        Some((source, (xs, top, xs.wrapping_add(w), top.wrapping_add(h)))),
         0x00CC_0020,
     );
-    Some(lines.min(height as u32))
+    // The scan lines it was asked for that the band and the DIB have:
+    // what Windows 98 SE gives back for whole DIBs, parts and bands.
+    let first = (ys as i64).max(start as i64);
+    let end = (ys as i64 + h as i64)
+        .min(start as i64 + lines as i64)
+        .min(height as i64);
+    Some((end - first).max(0) as u32)
 }
 
 /// StretchDIBits(hdc, xdst, ydst, wdst, hdst, xsrc, ysrc, wsrc, hsrc,
-/// bits, info, usage, rop): the scan lines of the DIB.
+/// bits, info, usage, rop): the source's height, as Windows 98 SE gives
+/// it back, past the DIB's rows too.
 pub fn stretch_di_bits(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    stretch_dib(cpu, args, false)
+    // A program's destination keeps 16 bits of each value, as Windows 9x's
+    // 16-bit GDI has it: at x 0x7FFFFFF0, 32 wide, Windows 98 SE draws
+    // the 16 columns from -16 to 16 that are on the surface
+    // (fixtures/probe-enh-metafile, "StretchDIBits at x 0x7FFFFFF0").
+    let mut args: [u32; 13] = args.try_into().ok()?;
+    for v in &mut args[1..5] {
+        *v = *v as i16 as i32 as u32;
+    }
+    let (reports, stretched) = stretch_report(cpu, &args);
+    let done = stretch(cpu, &args, false)?;
+    // Drawn at another size, it leaves error 87 where Windows 98 SE does
+    // ("StretchDIBits at x 10, 32 wide").
+    if done.is_ok() && reports && stretched {
+        set_error(cpu, ERROR_INVALID_PARAMETER);
+    }
+    Some(match done {
+        Ok(()) => (args[8] as i32).unsigned_abs(),
+        Err(code) => code,
+    })
+}
+
+/// Of StretchDIBits' `args`: whether its DC is one that Windows 98 SE
+/// leaves error 87 on after a DIB drawn at another size, the screen and
+/// a top-down DIB section, not a bottom-up section or a bitmap of GDI's
+/// (fixtures/probe-enh-metafile; printers weren't probed and leave
+/// none), and whether the DIB is drawn at another size, one the mapping
+/// turns included ("STRETCHDIBITS under a mapping upside down").
+pub fn stretch_report(cpu: &mut Cpu, args: &[u32; 13]) -> (bool, bool) {
+    let [hdc, x, y, w, h, _, _, ws, hs, ..] = args.map(|v| v as i32);
+    let Some(dc) = gdi(cpu).dc(hdc as u32) else {
+        return (false, false);
+    };
+    let (x0, y0) = dc.to_device(x, y);
+    let (x1, y1) = dc.to_device(x.wrapping_add(w), y.wrapping_add(h));
+    let (kind, target) = (dc.kind, dc.attrs.bitmap);
+    let reports = match kind {
+        super::dc::DISPLAY | super::dc::WINDOW => true,
+        super::dc::MEMORY => gdi(cpu)
+            .bitmap(target)
+            .and_then(|b| b.dib.as_ref())
+            .is_some_and(|d| d.top_down),
+        _ => false,
+    };
+    let across = x1 as i64 - x0 as i64 != ws as i64;
+    let down = y1 as i64 - y0 as i64 != hs as i64;
+    (reports, across || down)
 }
 
 /// StretchDIBits, with a DIB of more than 8 bits a pixel stretched and
 /// dithered to the halftone palette when `halftone` is set, as DrawDib
 /// draws one on a display of 256 colours (`dither`).
 pub fn stretch_dib(cpu: &mut Cpu, args: &[u32], halftone: bool) -> Option<u32> {
+    Some(match stretch(cpu, args, halftone)? {
+        Ok(()) => (args[8] as i32).unsigned_abs(),
+        Err(code) => code,
+    })
+}
+
+/// `stretch_dib`: whether it did its work, for the callers whose success
+/// isn't the source's height it gives back, which is 0 for a source of
+/// no rows: the players' blits and DrawDibDraw.
+pub fn stretch_dib_done(cpu: &mut Cpu, args: &[u32], halftone: bool) -> Option<bool> {
+    Some(stretch(cpu, args, halftone)?.is_ok())
+}
+
+/// `stretch_dib`'s work: what StretchDIBits gives back where it fails.
+fn stretch(cpu: &mut Cpu, args: &[u32], halftone: bool) -> Option<Result<(), u32>> {
     let [hdc, xd, yd, wd, hd, xs, ys, ws, hs, bits, at, usage, rop] = args.try_into().unwrap();
     let Some(dc) = gdi(cpu).dc(hdc).cloned() else {
         set_error(cpu, ERROR_INVALID_HANDLE);
-        return Some(0);
+        return Some(Err(0));
     };
     let Some(info) = read_info(cpu, at, usage, hdc) else {
         set_error(cpu, ERROR_INVALID_PARAMETER);
-        return Some(0);
+        return Some(Err(0));
     };
     if info.rle_without_size() {
-        return Some(GDI_ERROR);
+        return Some(Err(GDI_ERROR));
     }
     let height = info.abs_height();
     let (x0, y0) = dc.to_device(xd as i32, yd as i32);
-    let (x1, y1) = dc.to_device(xd as i32 + wd as i32, yd as i32 + hd as i32);
+    // A program's values wrap, as SetDIBitsToDevice's do.
+    let (x1, y1) = dc.to_device(
+        (xd as i32).wrapping_add(wd as i32),
+        (yd as i32).wrapping_add(hd as i32),
+    );
     let source = if draw::uses_source((rop >> 16) as u8) {
         let Some((mut src, drawn)) = read_dib_drawn(cpu, &info, bits, 0, height as u32) else {
-            return Some(0);
+            return Some(Err(0));
         };
         let (xs, ys, ws, hs) = (xs as i32, ys as i32, ws as i32, hs as i32);
         // The source's coordinates start at the DIB's bottom, even for a
         // DIB whose rows run top down.
         let top = height.wrapping_sub(ys).wrapping_sub(hs);
-        let mut rect = (xs, top, xs + ws, top + hs);
+        let mut rect = (xs, top, xs.wrapping_add(ws), top.wrapping_add(hs));
         // DrawDib stretches the picture to the destination and dithers
         // that, which is then drawn 1:1. A mirrored one (which DrawDib's
         // callers don't ask for) is dithered at its own size.
         if halftone && src.bpp > 8 {
-            let (w, h) = (x1 - x0, y1 - y0);
+            let (w, h) = (x1.wrapping_sub(x0), y1.wrapping_sub(y0));
             if w > 0 && h > 0 && ws > 0 && hs > 0 {
                 src = super::dither::to_halftone(&src, rect, w, h);
                 rect = (0, 0, w, h);
@@ -1366,8 +1442,14 @@ pub fn stretch_dib(cpu: &mut Cpu, args: &[u32], halftone: bool) -> Option<u32> {
     } else {
         None
     };
-    draw::blit_from(cpu, hdc, (x0, y0, x1, y1), source, rop);
-    Some(height as u32)
+    // DrawDib's dithered picture is drawn at its size.
+    let how = if halftone {
+        draw::Stretch::Plain
+    } else {
+        draw::Stretch::Gdi
+    };
+    draw::blit_with(cpu, hdc, (x0, y0, x1, y1), source, rop, how);
+    Some(Ok(()))
 }
 
 /// GetDIBColorTable(hdc, start, count, colors): the color table of the

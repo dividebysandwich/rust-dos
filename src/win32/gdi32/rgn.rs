@@ -35,13 +35,25 @@ pub fn create_rect_rgn(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     Some(new_region(cpu, r))
 }
 
-/// CreateRectRgnIndirect(rect).
+/// CreateRectRgn as a program calls it: Windows 9x's regions have 16-bit
+/// coordinates, and one with a corner past them is empty
+/// (fixtures/probe-enh-metafile, "CreateRectRgn 0 to 40000" and "-40000
+/// to 40000"). The emulator's own callers keep 32 bits.
+pub fn create_rect_rgn_16(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    if args[..4].iter().any(|&v| i16::try_from(v as i32).is_err()) {
+        return Some(new_region(cpu, Region::new()));
+    }
+    create_rect_rgn(cpu, args)
+}
+
+/// CreateRectRgnIndirect(rect), as CreateRectRgn (`create_rect_rgn_16`).
 pub fn create_rect_rgn_indirect(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let r = Rect::read(cpu, args[0]);
     if cpu.bus.guest_faulted() {
         return None;
     }
-    Some(new_region(cpu, Region::from_rect(r)))
+    let corners = [r.left, r.top, r.right, r.bottom].map(|v| v as u32);
+    create_rect_rgn_16(cpu, &corners)
 }
 
 /// The region of a rectangle with corners rounded to quarters of an
@@ -255,7 +267,7 @@ pub fn offset_rgn(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         set_error(cpu, ERROR_INVALID_HANDLE);
         return Some(ERROR);
     };
-    r.offset(args[1] as i32, args[2] as i32);
+    r.offset_16(args[1] as i32, args[2] as i32);
     Some(r.kind())
 }
 

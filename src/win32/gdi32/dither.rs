@@ -159,7 +159,7 @@ pub fn to_halftone(src: &Surface, from: (i32, i32, i32, i32), width: i32, height
         default_masks(8),
     );
     let (left, top, right, bottom) = from;
-    let (sw, sh) = ((right - left) as i64, (bottom - top) as i64);
+    let (sw, sh) = (right as i64 - left as i64, bottom as i64 - top as i64);
     if width <= 0 || height <= 0 || sw <= 0 || sh <= 0 || src.width <= 0 || src.height <= 0 {
         return out;
     }
@@ -168,15 +168,18 @@ pub fn to_halftone(src: &Surface, from: (i32, i32, i32, i32), width: i32, height
     let plain = matches!(src.bpp, 24 | 32) && src.masks == default_masks(32);
     let five = src.bpp == 16 && src.masks == default_masks(16);
     let columns: Vec<usize> = (0..width as i64)
-        .map(|x| (left + (x * sw / width as i64) as i32).clamp(0, src.width - 1) as usize)
+        .map(|x| {
+            let sx = left as i64 + x * sw / width as i64;
+            sx.clamp(0, src.width as i64 - 1) as usize
+        })
         .collect();
     let mut line = vec![0; src.width as usize];
     let mut values = vec![0; width as usize];
     let mut loaded = None;
     for y in 0..height {
         let up = height - 1 - y;
-        let sy = bottom - 1 - (up as i64 * sh / height as i64) as i32;
-        let sy = sy.clamp(0, src.height - 1);
+        let sy = bottom as i64 - 1 - up as i64 * sh / height as i64;
+        let sy = sy.clamp(0, src.height as i64 - 1) as i32;
         if loaded != Some(sy) {
             src.get_row(0, sy, &mut line);
             loaded = Some(sy);
