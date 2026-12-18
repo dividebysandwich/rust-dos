@@ -28,9 +28,11 @@ pub const DT_WORD_ELLIPSIS: u32 = 0x4_0000;
 /// Japanese Windows (code page 932) treats two control bytes as prefixes
 /// in prefix-processed text, beside '&': 1Eh underlines the character
 /// after it, as '&' does, and 1Fh hides itself and the byte after it,
-/// such as a kana mnemonic in "(\x1eX\x1fｼ)". Other code pages draw them
-/// as characters. The probe in fixtures/probe-jp-mnemonic-prefix shows
-/// what Windows 98 SE does with them.
+/// such as a kana mnemonic in "(\x1eX\x1fｼ)". English Windows (code
+/// page 1252) draws them as characters. The probe in
+/// fixtures/probe-jp-mnemonic-prefix shows what Japanese and English
+/// Windows 98 SE do with them; the other code pages are unprobed (#4471)
+/// and are treated as 1252.
 const CH_ENGLISHPREFIX: u8 = 0x1E;
 const CH_KANJIPREFIX: u8 = 0x1F;
 
@@ -45,7 +47,9 @@ fn kanji_prefixes(page: CodePage) -> bool {
 /// '&': "&&" is an ampersand, and a later prefix doesn't count. A
 /// double-byte character's lead byte is matched alone. Windows 98 SE
 /// matches no mnemonic for 1Fh, which only hides the kana mnemonic it
-/// comes before, and a prefix with an '&' after it gives none.
+/// comes before. A 1Eh with an '&' after it is passed over with the '&',
+/// and a prefix with another prefix after it gives that prefix, which no
+/// key matches.
 pub(super) fn matches_mnemonic(page: CodePage, text: &[u8], key: u32) -> bool {
     let up = |c: u32| {
         if c < 0x80 {
@@ -240,7 +244,7 @@ fn scan_line(page: CodePage, text: &[u8], start: usize, flags: u32) -> Scan {
     end_run(&mut chars, &mut from, &mut underlines, run, prefix);
     // What DT_CALCRECT takes off. Windows 98 SE measures the line as it
     // is, then takes off the width of each '&' that isn't one of "&&"
-    // (in code page 932) or of one of each "&&" (in others), of each
+    // (in code page 932) or of one of each "&&" (in 1252), of each
     // 1Eh, and of each 1Fh and the byte after it, a NUL at the text's
     // end. Unlike the drawing, it counts a 1Fh or '&' that a 1Fh hides
     // too.
@@ -1883,7 +1887,7 @@ mod tests {
             scanned(sjis, text, DT_SINGLELINE | DT_NOPREFIX),
             (text.to_vec(), None)
         );
-        // Other code pages draw 1Eh and 1Fh as characters.
+        // Code page 1252 draws 1Eh and 1Fh as characters.
         assert_eq!(
             scanned(CodePage::WESTERN, text, DT_SINGLELINE),
             (text.to_vec(), None)
@@ -1996,6 +2000,15 @@ mod tests {
         assert!(!matches_mnemonic(sjis, b"(\x1e&X)", b'x' as u32));
         assert!(!matches_mnemonic(sjis, b"(\x1e&X)", b'&' as u32));
         assert!(matches_mnemonic(w, b"(\x1e&X)", b'x' as u32));
+        // The search goes on after a 1Eh and its '&'.
+        assert!(matches_mnemonic(sjis, b"(\x1e&X&Y)", b'y' as u32));
+        assert!(!matches_mnemonic(sjis, b"(\x1e&X&Y)", b'x' as u32));
+        assert!(matches_mnemonic(w, b"(\x1e&X&Y)", b'x' as u32));
+        assert!(matches_mnemonic(sjis, b"(\x1e&&X)", b'x' as u32));
+        assert!(!matches_mnemonic(w, b"(\x1e&&X)", b'x' as u32));
+        // A prefix before another prefix: no key matches.
+        assert!(!matches_mnemonic(sjis, b"(&\x1eX)", b'x' as u32));
+        assert!(!matches_mnemonic(sjis, b"(\x1e\x1eX)", b'x' as u32));
         // A double-byte character's lead byte matches alone.
         assert!(matches_mnemonic(sjis, b"(\x1e\x83\x65)", 0x83));
         assert!(!matches_mnemonic(sjis, b"(\x1e\x83\x65)", 0x65));
