@@ -241,6 +241,87 @@ impl Machine {
     }
 }
 
+/// What a DOS program's machine and the Windows programs' keep apart, as
+/// Windows 98 keeps "instance data" for each virtual machine: the
+/// real-mode vector table, DOS's current PSP and directories, the rest
+/// of the machine (`Machine`), and the memory of the Windows programs'
+/// pool lent to the DOS program. `park` takes the Windows programs' as a
+/// DOS program starts, in two parts: the vector table and the lent
+/// memory first, before the screen's text mode changes INT 43h, and the
+/// rest (`park_rest`) once the screen and the foreground are handed
+/// over. `resume` gives it back as it ends. A session keeps it in its
+/// own fields (`Session::park`), which its saved states hold as before.
+#[derive(Debug, Default)]
+struct Instance {
+    vectors: Vec<u8>,
+    psp: u16,
+    directories: Directories,
+    machine: Machine,
+    /// The bytes of the Windows programs' memory pool lent to the XMS
+    /// pool (`memory::Pool::lend`).
+    lent: u32,
+}
+
+impl Instance {
+    /// The first part of the Windows programs' instance data, kept as a
+    /// DOS program is about to start: the vector table, and the memory
+    /// they can do without, which is lent to its DPMI and XMS memory.
+    fn park(cpu: &mut Cpu) -> Instance {
+        let mut vectors = vec![0u8; VECTORS];
+        super::dos(cpu, |cpu| cpu.bus.guest_read_bytes(0, &mut vectors));
+        // Pages of theirs moved for the lent memory, so the translations
+        // the TLB has of them are stale.
+        let lent = super::memory::Pool::lend(&mut cpu.bus);
+        if std::mem::take(&mut cpu.bus.win32.tlb_stale) {
+            cpu.tlb.flush();
+        }
+        Instance {
+            vectors,
+            lent,
+            ..Instance::default()
+        }
+    }
+
+    /// The rest of the Windows programs' instance data (`park`).
+    fn park_rest(&mut self, cpu: &Cpu) {
+        self.psp = cpu.current_psp;
+        self.directories = Directories::now(cpu);
+        self.machine = Machine::now(cpu);
+    }
+
+    /// The Windows programs' instance data back, as the DOS program
+    /// ended: whether the lent memory came back whole.
+    fn resume(self, cpu: &mut Cpu) -> bool {
+        super::dos(cpu, |cpu| cpu.bus.guest_write_bytes(0, &self.vectors));
+        cpu.current_psp = self.psp;
+        directories::put_back(cpu, self.directories);
+        self.machine.put_back(cpu);
+        super::memory::Pool::take_back(&mut cpu.bus, self.lent)
+    }
+}
+
+impl Session {
+    /// Keep the Windows programs' instance data in the session.
+    fn park(&mut self, instance: Instance) {
+        self.vectors = instance.vectors;
+        self.psp = instance.psp;
+        self.directories = instance.directories;
+        self.machine = instance.machine;
+        *self.lent = instance.lent;
+    }
+
+    /// The Windows programs' instance data the session kept.
+    fn parked(&mut self) -> Instance {
+        Instance {
+            vectors: std::mem::take(&mut self.vectors),
+            psp: self.psp,
+            directories: std::mem::take(&mut self.directories),
+            machine: std::mem::take(&mut self.machine),
+            lent: *self.lent,
+        }
+    }
+}
+
 /// The W32 section's version that added the DOS programs that wait for
 /// the Windows programs to block (`State::waiting`).
 pub const DOSVM_WAITING: u16 = 198;
@@ -887,16 +968,7 @@ pub fn start_after_last_process(cpu: &mut Cpu) -> bool {
 /// the session's end follows (`start_after_last_process`).
 fn start(cpu: &mut Cpu, mut session: Session) {
     let ctx = Context::of(cpu);
-    let mut vectors = vec![0u8; VECTORS];
-    super::dos(cpu, |cpu| cpu.bus.guest_read_bytes(0, &mut vectors));
-    session.vectors = vectors;
-    // The memory the Windows programs can do without goes to the DOS
-    // program's DPMI and XMS memory while it runs. Pages of theirs moved
-    // for it, so the translations the TLB has of them are stale.
-    *session.lent = super::memory::Pool::lend(&mut cpu.bus);
-    if std::mem::take(&mut cpu.bus.win32.tlb_stale) {
-        cpu.tlb.flush();
-    }
+    let mut parked = Instance::park(cpu);
     // A program that took the foreground since `spawn`, as a game that a
     // disc menu starts beside a batch file, loses it now, and has it back
     // at the end.
@@ -915,12 +987,13 @@ fn start(cpu: &mut Cpu, mut session: Session) {
         // (`ddraw::after_dos_program`).
         super::screen::set_text_mode(cpu);
     }
-    session.psp = cpu.current_psp;
     // The program starts with the directories of the program that
     // started it (`spawn`). From the idle loop, DOS may have those of
     // another program, whose thread ran last. A session from a state
     // saved before they were kept has none.
-    let creator = std::mem::replace(&mut session.directories, Directories::now(cpu));
+    let creator = std::mem::take(&mut session.directories);
+    parked.park_rest(cpu);
+    session.park(parked);
     if creator != Directories::default() {
         directories::put_back(cpu, creator);
     }
@@ -935,7 +1008,6 @@ fn start(cpu: &mut Cpu, mut session: Session) {
             session.path, *session.directory
         ));
     }
-    session.machine = Machine::now(cpu);
     cpu.current_psp = cpu.bus.win32.psp;
     let (ss, sp) = realmode::host_stack(cpu);
     let block = session.block;
@@ -1013,14 +1085,9 @@ pub fn ended(cpu: &mut Cpu, frame: Frame, rm: &Context) {
         ));
         code
     };
-    super::dos(cpu, |cpu| {
-        cpu.bus.guest_write_bytes(0, &session.vectors);
-        let _ = crate::mcb::free(&mut cpu.bus, session.block);
-    });
-    cpu.current_psp = session.psp;
-    directories::put_back(cpu, session.directories);
-    session.machine.put_back(cpu);
-    if !super::memory::Pool::take_back(&mut cpu.bus, *session.lent) {
+    let mut session = session;
+    let _ = super::dos(cpu, |cpu| crate::mcb::free(&mut cpu.bus, session.block));
+    if !session.parked().resume(cpu) {
         cpu.bus.log_string(&format!(
             "[W32] {} left extended memory taken: the Windows programs have {} KB less",
             session.path,
