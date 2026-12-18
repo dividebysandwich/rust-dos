@@ -80,10 +80,10 @@ impl Rect {
 
     pub fn offset(&self, dx: i32, dy: i32) -> Rect {
         Rect::new(
-            self.left + dx,
-            self.top + dy,
-            self.right + dx,
-            self.bottom + dy,
+            self.left.saturating_add(dx),
+            self.top.saturating_add(dy),
+            self.right.saturating_add(dx),
+            self.bottom.saturating_add(dy),
         )
     }
 
@@ -220,10 +220,13 @@ impl Region {
         self.rects.iter().any(|x| !x.intersect(r).is_empty())
     }
 
+    /// Moved by (`dx`, `dy`). Coordinates stop at i32's ends, so a
+    /// rectangle pushed past them shrinks, and goes if nothing is left.
     pub fn offset(&mut self, dx: i32, dy: i32) {
         for r in &mut self.rects {
             *r = r.offset(dx, dy);
         }
+        self.rects.retain(|r| !r.is_empty());
     }
 
     pub fn offset_by(&self, dx: i32, dy: i32) -> Region {
