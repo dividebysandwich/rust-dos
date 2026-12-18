@@ -1,0 +1,558 @@
+//! A configuration's known-good settings: the settings it had when
+//! someone validated that the game runs well with it, kept in the
+//! metadata file beside it (metadata.rs) to tell, as the game starts,
+//! whether the configuration still has them, and to put them back.
+//!
+//! ```ini
+//! [configuration]
+//! known_good=true
+//! config_hash=sha256:<hex>
+//!
+//! [known_good]
+//! emulator.cpu=pentium_ii
+//! emulator.machine=svga_voodoo3
+//! ```
+//!
+//! `[known_good]` lists the configuration's canonical settings, one
+//! `section.key=value` a line, sorted, and `config_hash` is the SHA-256
+//! of that list. A setting counts if changing it can change what the
+//! emulated machine or the game does; the front end's preferences
+//! (window, picture filters, volumes, hotkeys, mouse and gamepad
+//! handling, the VR view), host paths and `[gamepad]` don't. The list
+//! comes from the parsed settings, so comments, order, whitespace, line
+//! endings and whether a default is written out don't change it: it has
+//! the settings that differ from rust-dos's defaults, the drives by
+//! letter, type and options (not their host paths), `[game]`'s
+//! `windows`, and the `[autoexec]` and `[launch]` lines.
+
+use std::collections::BTreeMap;
+use std::path::Path;
+
+use crate::config::{self, Settings};
+use crate::metadata::Metadata;
+
+/// The metadata section of the known-good settings.
+pub const SECTION: &str = "known_good";
+
+/// Sections whose settings are all the player's preferences.
+const PREFERENCE_SECTIONS: [&str; 5] = ["mixer", "achievements", "shell", "vr", "hotkeys"];
+
+/// Settings that are the front end's or the player's, or name host files
+/// and devices, which differ from one computer to the next.
+const PREFERENCES: &[(&str, &str)] = &[
+    // The window and how the picture is shown.
+    ("emulator", "scale"),
+    ("emulator", "fullscreen"),
+    ("emulator", "aspect"),
+    ("emulator", "vrr"),
+    ("emulator", "ui_scale"),
+    ("emulator", "filter"),
+    ("emulator", "gl_api"),
+    ("emulator", "upscaler"),
+    ("emulator", "shader"),
+    ("emulator", "crt_curvature"),
+    ("emulator", "crt_glow"),
+    ("emulator", "monochrome"),
+    ("emulator", "monitor_effects"),
+    ("emulator", "composite"),
+    ("emulator", "composite_era"),
+    ("emulator", "voodoo_scale"),
+    ("emulator", "voodoo_scale_shader"),
+    ("emulator", "voodoo_dither"),
+    ("emulator", "voodoo_msaa"),
+    ("emulator", "voodoo_anisotropy"),
+    ("emulator", "voodoo_texture_sampling"),
+    ("emulator", "voodoo_gamma"),
+    ("emulator", "powervr_filter"),
+    ("emulator", "toadforce_gamma"),
+    // Recordings, logs and the front end's own.
+    ("emulator", "capture_dir"),
+    ("emulator", "record_ui"),
+    ("emulator", "record_shader"),
+    ("emulator", "win32_trace"),
+    ("emulator", "pause_in_settings"),
+    ("emulator", "version_check"),
+    ("emulator", "almanac_auto"),
+    ("emulator", "rewind"),
+    ("emulator", "rewind_memory"),
+    ("emulator", "known_good_notice"),
+    // Input.
+    ("emulator", "keyboard_layout"),
+    ("emulator", "mouse_autocapture"),
+    ("emulator", "mouse_sensitivity"),
+    ("emulator", "mouse_capture_messages"),
+    ("emulator", "mouse_menu_hold"),
+    ("emulator", "pad_menu_hold"),
+    ("emulator", "pad_keyboard_hold"),
+    ("joystick", "deadzone"),
+    ("joystick", "pad"),
+    ("joystick", "padmouse"),
+    // Sound levels and the host's sound.
+    ("sound", "hard_disk_noise"),
+    ("sound", "floppy_disk_noise"),
+    ("sound", "midiport"),
+    // Host files and folders.
+    ("emulator", "verite_rom"),
+    ("emulator", "win32_dlls"),
+    ("emulator", "win32_fonts"),
+    ("sound", "awe32rom"),
+    ("sound", "soundfont"),
+    ("sound", "ultradir"),
+    ("sound", "mt32roms"),
+    ("sound", "mt32lib"),
+    ("sound", "sc55roms"),
+    ("printer", "docpath"),
+    ("printer", "fontpath"),
+    ("printer", "device"),
+    ("printer", "print_command"),
+    ("printer", "open_with"),
+    // Who plays online, and where.
+    ("network", "online"),
+    ("network", "relay"),
+    ("network", "player"),
+    ("network", "lanhost"),
+    ("network", "room"),
+    ("network", "password"),
+];
+
+/// Whether the setting `section`.`key` counts.
+fn counts(section: &str, key: &str) -> bool {
+    !PREFERENCE_SECTIONS.contains(&section) && !PREFERENCES.contains(&(section, key))
+}
+
+/// The settings that count, as `settings` has them.
+fn setting_values(settings: &Settings) -> Vec<(String, String)> {
+    config::setting_entries(settings, None)
+        .into_iter()
+        .filter(|(section, key, _)| counts(section, key))
+        .map(|(section, key, value)| (format!("{section}.{key}"), value.unwrap_or_default()))
+        .collect()
+}
+
+/// The defaults of the settings that count, which a setting left out
+/// falls back to.
+pub fn defaults() -> BTreeMap<String, String> {
+    setting_values(&Settings::default()).into_iter().collect()
+}
+
+/// The `key=value` lines of the section `name` of `text`, as written.
+fn section_lines(text: &str, name: &str) -> Vec<String> {
+    let mut lines = Vec::new();
+    let mut inside = false;
+    for line in text.lines() {
+        let line = line.trim();
+        if let Some(section) = line.strip_prefix('[').and_then(|l| l.strip_suffix(']')) {
+            inside = section.trim().eq_ignore_ascii_case(name);
+            continue;
+        }
+        if inside && !line.is_empty() && !line.starts_with(['#', ';']) {
+            lines.push(line.to_string());
+        }
+    }
+    lines
+}
+
+/// A drive's type and options, without the host path, as its
+/// `[drives]` line has them.
+fn drive_value(spec: &crate::mount::MountSpec) -> String {
+    let mut spec = spec.clone();
+    spec.path = Default::default();
+    let images = spec.opts.more_images.len();
+    spec.opts.more_images.clear();
+    spec.opts.overlay = None;
+    let value = crate::mount::mount_spec_value(&spec, None);
+    let mut value = value.trim_start_matches("\"\"").trim().to_string();
+    if images > 0 {
+        value = format!("{value} +{images} images").trim().to_string();
+    }
+    if value.is_empty() {
+        "hdd".to_string()
+    } else {
+        value
+    }
+}
+
+/// The canonical settings of the configuration `text` (in the folder
+/// `dir`), sorted: those that count and differ from the defaults, the
+/// drives, `[game]`'s `windows`, and the `[autoexec]` and `[launch]`
+/// lines, numbered in order.
+pub fn canonical(text: &str, dir: &Path) -> Vec<(String, String)> {
+    let parsed = config::parse(text, dir, None);
+    let settings = Settings::from_config(&parsed);
+    let defaults = defaults();
+    let mut list: Vec<(String, String)> = setting_values(&settings)
+        .into_iter()
+        .filter(|(key, value)| defaults.get(key) != Some(value))
+        .collect();
+    for spec in &parsed.drives {
+        let letter = crate::disk::drive_name(spec.drive)
+            .trim_end_matches(':')
+            .to_string();
+        list.push((format!("drives.{letter}"), drive_value(spec)));
+    }
+    if let Some(windows) = &parsed.game_windows {
+        list.push(("game.windows".to_string(), windows.clone()));
+    }
+    for (i, line) in config::autoexec_lines(text).iter().enumerate() {
+        list.push((format!("autoexec.{:03}", i + 1), line.trim().to_string()));
+    }
+    for (i, line) in section_lines(text, "launch").iter().enumerate() {
+        list.push((format!("launch.{:03}", i + 1), line.clone()));
+    }
+    list.sort();
+    list
+}
+
+/// The SHA-256 of canonical settings, as `config_hash` has it.
+pub fn hash(list: &[(String, String)]) -> String {
+    use sha2::{Digest, Sha256};
+    let mut hasher = Sha256::new();
+    for (key, value) in list {
+        hasher.update(format!("{key}={value}\n").as_bytes());
+    }
+    let digest = hasher.finalize();
+    let hex: String = digest.iter().map(|b| format!("{b:02x}")).collect();
+    format!("sha256:{hex}")
+}
+
+/// Whether the canonical `key` is a setting, which has a default, and not
+/// a drive, `[game]`'s `windows` or a line.
+fn is_setting(key: &str) -> bool {
+    !["drives.", "game.", "autoexec.", "launch."].iter().any(|p| key.starts_with(p))
+}
+
+/// How a configuration's settings differ from its known-good ones.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Difference {
+    /// It has another value now.
+    Changed {
+        key: String,
+        was: String,
+        now: String,
+    },
+    /// It is set now, and wasn't.
+    Added { key: String, now: String },
+    /// It was set, and now falls back to `default` ("" for a setting
+    /// whose default has no value, or for a drive or a line, which then
+    /// isn't there).
+    Removed {
+        key: String,
+        was: String,
+        default: String,
+    },
+}
+
+impl Difference {
+    pub fn key(&self) -> &str {
+        match self {
+            Difference::Changed { key, .. }
+            | Difference::Added { key, .. }
+            | Difference::Removed { key, .. } => key,
+        }
+    }
+
+    /// On one line, for the notice, the log and `known-good --check`.
+    pub fn describe(&self) -> String {
+        match self {
+            Difference::Changed { key, was, now } => format!("{key}: {was} -> {now}"),
+            Difference::Added { key, now } => format!("{key}: added ({now})"),
+            Difference::Removed { key, was, .. } if !is_setting(key) => {
+                format!("{key}: removed (was {was})")
+            }
+            Difference::Removed { key, was, default } if default.is_empty() => {
+                format!("{key}: removed (was {was}, now the default)")
+            }
+            Difference::Removed { key, was, default } => {
+                format!("{key}: removed (was {was}, now the default {default})")
+            }
+        }
+    }
+}
+
+/// What the check of a configuration against its known-good settings
+/// found.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Check {
+    /// The metadata has no known-good settings.
+    Unrecorded,
+    /// `[known_good]` doesn't hash to `config_hash`: someone edited it.
+    Edited,
+    /// The configuration has its known-good settings.
+    Matches,
+    /// It doesn't, in these.
+    Differs(Vec<Difference>),
+}
+
+/// The differences between the known-good settings `was` and the
+/// settings `now`, both sorted.
+pub fn differences(was: &[(String, String)], now: &[(String, String)]) -> Vec<Difference> {
+    let was: BTreeMap<&str, &str> = was.iter().map(|(k, v)| (k.as_str(), v.as_str())).collect();
+    let now: BTreeMap<&str, &str> = now.iter().map(|(k, v)| (k.as_str(), v.as_str())).collect();
+    let defaults = defaults();
+    let mut keys: Vec<&str> = was.keys().chain(now.keys()).copied().collect();
+    keys.sort();
+    keys.dedup();
+    keys.into_iter()
+        .filter_map(|key| match (was.get(key), now.get(key)) {
+            (Some(a), Some(b)) if a == b => None,
+            (Some(a), Some(b)) => Some(Difference::Changed {
+                key: key.to_string(),
+                was: a.to_string(),
+                now: b.to_string(),
+            }),
+            (None, Some(b)) => Some(Difference::Added {
+                key: key.to_string(),
+                now: b.to_string(),
+            }),
+            (Some(a), None) => Some(Difference::Removed {
+                key: key.to_string(),
+                was: a.to_string(),
+                default: defaults.get(key).cloned().unwrap_or_default(),
+            }),
+            (None, None) => None,
+        })
+        .collect()
+}
+
+/// Check the configuration `text` (in `dir`) against the known-good
+/// settings of its metadata. A copy an import made beside a game's
+/// profile has the settings of the package's configuration, which the
+/// profile translates, so it has none to check the profile against.
+pub fn check(meta: &Metadata, text: &str, dir: &Path) -> Check {
+    let (Some(recorded), Some(settings)) = (&meta.config_hash, &meta.known_good_settings) else {
+        return Check::Unrecorded;
+    };
+    if meta.copied {
+        return Check::Unrecorded;
+    }
+    let mut sorted = settings.clone();
+    sorted.sort();
+    if hash(&sorted) != *recorded || sorted != *settings {
+        return Check::Edited;
+    }
+    let now = canonical(text, dir);
+    if hash(&now) == *recorded {
+        return Check::Matches;
+    }
+    Check::Differs(differences(settings, &now))
+}
+
+/// Check the configuration file `conf` against the metadata beside it;
+/// None without metadata, or when `conf` can't be read.
+pub fn check_file(conf: &Path) -> Option<(Metadata, Check)> {
+    let (meta, _) = crate::metadata::beside(conf);
+    let meta = meta?;
+    let text = read_text(conf).ok()?;
+    let check = check(&meta, &text, conf.parent().unwrap_or(Path::new(".")));
+    Some((meta, check))
+}
+
+fn read_text(path: &Path) -> Result<String, String> {
+    crate::hostfs::read(path)
+        .map(|data| crate::dosstr::decode_cp437(&data))
+        .map_err(|e| format!("cannot read {}: {}", path.display(), e))
+}
+
+/// The metadata text `old` with `list` as its known-good settings:
+/// `known_good=true` and `config_hash` in `[configuration]`, and the
+/// `[known_good]` section, the other lines as they were.
+pub fn recorded_text(old: &str, list: &[(String, String)]) -> String {
+    let mut out: Vec<String> = Vec::new();
+    let mut section = String::new();
+    let mut configuration_at = None;
+    for line in old.trim_start_matches('\u{feff}').lines() {
+        // A copy an import made becomes the player's own.
+        if out.is_empty() && line.starts_with("# Copied from the game's package") {
+            continue;
+        }
+        let trimmed = line.trim();
+        if let Some(name) = trimmed.strip_prefix('[').and_then(|l| l.strip_suffix(']')) {
+            section = name.trim().to_ascii_lowercase();
+            if section == SECTION {
+                continue;
+            }
+            out.push(line.to_string());
+            if section == "configuration" {
+                configuration_at = Some(out.len());
+            }
+            continue;
+        }
+        if section == SECTION {
+            continue;
+        }
+        let key = trimmed
+            .split_once('=')
+            .map(|(k, _)| k.trim().to_ascii_lowercase());
+        if section == "configuration"
+            && matches!(key.as_deref(), Some("known_good" | "config_hash"))
+        {
+            continue;
+        }
+        out.push(line.to_string());
+    }
+    while out.last().is_some_and(|l| l.trim().is_empty()) {
+        out.pop();
+    }
+    let ours = [
+        "known_good=true".to_string(),
+        format!("config_hash={}", hash(list)),
+    ];
+    match configuration_at {
+        Some(at) => {
+            for (i, line) in ours.into_iter().enumerate() {
+                out.insert(at + i, line);
+            }
+        }
+        None => {
+            if !out.is_empty() {
+                out.push(String::new());
+            }
+            out.push("[configuration]".to_string());
+            out.extend(ours);
+        }
+    }
+    out.push(String::new());
+    out.push(format!("[{SECTION}]"));
+    out.extend(list.iter().map(|(key, value)| format!("{key}={value}")));
+    out.join("\n") + "\n"
+}
+
+/// Record the settings of the configuration file `conf` as its
+/// known-good ones, in the metadata file beside it. Returns the hash.
+pub fn record(conf: &Path) -> Result<String, String> {
+    let text = read_text(conf)?;
+    let list = canonical(&text, conf.parent().unwrap_or(Path::new(".")));
+    let file = crate::metadata::path_of(conf);
+    let old = match crate::hostfs::read(&file) {
+        Ok(data) => crate::dosstr::decode_cp437(&data),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => String::new(),
+        Err(e) => return Err(format!("cannot read {}: {}", file.display(), e)),
+    };
+    crate::hostfs::write(&file, recorded_text(&old, &list))
+        .map_err(|e| format!("cannot write {}: {}", file.display(), e))?;
+    Ok(hash(&list))
+}
+
+/// The settings `current` with those that count as the known-good
+/// `list` has them, the others (preferences, host paths) as they are.
+pub fn restored_settings(current: &Settings, list: &[(String, String)]) -> Settings {
+    let mut text = String::new();
+    for (key, value) in list {
+        let Some((section, key)) = key.split_once('.') else {
+            continue;
+        };
+        if !matches!(section, "drives" | "game" | "autoexec" | "launch") {
+            text.push_str(&format!("[{section}]\n{key}={value}\n"));
+        }
+    }
+    let good = Settings::from_config(&config::parse(&text, Path::new(""), None));
+    let keys: Vec<config::SettingKey> = config::setting_entries(&Settings::default(), None)
+        .into_iter()
+        .filter(|(section, key, _)| counts(section, key))
+        .map(|(section, key, _)| (section, key))
+        .collect();
+    config::with_keys_of(current, &good, &keys, None)
+}
+
+/// The `[autoexec]` lines of the known-good `list`.
+pub fn autoexec_of(list: &[(String, String)]) -> Vec<String> {
+    list.iter()
+        .filter(|(key, _)| key.starts_with("autoexec."))
+        .map(|(_, value)| value.clone())
+        .collect()
+}
+
+/// The differences that restoring can't undo: a drive, `[game]`'s
+/// `windows` and `[launch]`, which name host paths or are the game's
+/// own, are changed by hand.
+pub fn by_hand(differences: &[Difference]) -> Vec<&Difference> {
+    differences
+        .iter()
+        .filter(|d| {
+            ["drives.", "game.", "launch."]
+                .iter()
+                .any(|p| d.key().starts_with(p))
+        })
+        .collect()
+}
+
+/// The configuration text `text` with its known-good settings `list`
+/// put back: the settings that count and the `[autoexec]` lines, through
+/// the code the settings window saves with, so comments and the other
+/// lines stay.
+pub fn restored_text(text: &str, dir: &Path, list: &[(String, String)]) -> String {
+    let current = Settings::from_config(&config::parse(text, dir, None));
+    let target = restored_settings(&current, list);
+    let text = config::update_text(text, &current, &target, &[], None);
+    let autoexec = autoexec_of(list);
+    if config::autoexec_lines(&text) == autoexec {
+        text
+    } else {
+        config::with_autoexec(&text, &autoexec)
+    }
+}
+
+/// What `restore` did.
+pub struct Restored {
+    /// The differences the file had, those restoring left to be changed
+    /// by hand among them.
+    pub differences: Vec<Difference>,
+    /// The settings the file had before, and has now.
+    pub before: Settings,
+    pub after: Settings,
+}
+
+impl Restored {
+    /// The settings `current`, which the file is laid under or over (a
+    /// game's profile over the main file), with what restoring changed
+    /// in the file.
+    pub fn applied_to(&self, current: &Settings) -> Settings {
+        let changed = config::changed_keys(&self.before, &self.after, None);
+        config::with_keys_of(current, &self.after, &changed, None)
+    }
+}
+
+/// Put the known-good settings of the configuration file `conf` back.
+pub fn restore(conf: &Path) -> Result<Restored, String> {
+    let (meta, check) = check_file(conf).ok_or_else(|| {
+        format!(
+            "{} has no metadata with known-good settings",
+            conf.display()
+        )
+    })?;
+    let differences = match check {
+        Check::Unrecorded => {
+            return Err(format!("{} has no known-good settings", conf.display()));
+        }
+        Check::Edited => {
+            return Err(
+                "the known-good settings were edited: they don't match their hash".to_string(),
+            );
+        }
+        Check::Matches => Vec::new(),
+        Check::Differs(differences) => differences,
+    };
+    let text = read_text(conf)?;
+    let dir = conf.parent().unwrap_or(Path::new("."));
+    let before = Settings::from_config(&config::parse(&text, dir, None));
+    if differences.is_empty() {
+        return Ok(Restored {
+            differences,
+            after: before.clone(),
+            before,
+        });
+    }
+    let list = meta.known_good_settings.unwrap_or_default();
+    let new = restored_text(&text, dir, &list);
+    crate::hostfs::write(conf, &new)
+        .map_err(|e| format!("cannot write {}: {}", conf.display(), e))?;
+    let after = Settings::from_config(&config::parse(&new, dir, None));
+    Ok(Restored {
+        differences,
+        before,
+        after,
+    })
+}
+
+#[cfg(test)]
+mod tests;

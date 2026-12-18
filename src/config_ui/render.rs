@@ -90,6 +90,8 @@ impl ConfigUi {
             self.draw_sc55_question(&mut g, content.clone());
         } else if self.confirm_glide.is_some() {
             self.draw_glide_question(&mut g, content.clone());
+        } else if self.confirm_known_good {
+            self.draw_known_good_question(&mut g, content.clone());
         } else if self.confirm_launch.is_some() {
             if let Some(pending) = &self.confirm_launch {
                 let name = self.games.iter().find(|game| game.id == pending.id).map_or(pending.id.as_str(), |game| game.name.as_str());
@@ -861,6 +863,8 @@ impl ConfigUi {
             vec![("Enter", if self.confirm_reset { "Reset" } else { "Delete" }, Enter), ("Esc", "Keep", Esc)]
         } else if self.confirm_sc55.is_some() || self.confirm_glide.is_some() {
             vec![("Enter", "Download", Enter), ("Esc", "Cancel", Esc)]
+        } else if self.confirm_known_good {
+            vec![("Enter", "Restore", Enter), ("Esc", "Keep", Esc)]
         } else if self.page == Page::States {
             vec![
                 ("Enter", "Load", Enter),

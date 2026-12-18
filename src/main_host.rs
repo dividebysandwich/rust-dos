@@ -200,7 +200,8 @@ impl MainHost<'_, '_> {
             prepared.own_win32_depth,
         );
         self.saved.launcher = prepared.launcher;
-        let meta = rust_dos::metadata::started(self.cpu, &file);
+        let meta =
+            rust_dos::metadata::started(self.cpu, &file, prepared.settings.known_good_notice);
         self.saved.show_metadata(meta, prepared.settings.known_good_notice);
         self.saved.report_sources(self.cpu, Some(id));
         *self.game = Some(ActiveGame {
@@ -899,6 +900,32 @@ impl Host for MainHost<'_, '_> {
         let game = self.game.as_ref()?;
         let bytes = std::fs::read(self.config_path().ok()?).ok()?;
         Some(game.layer(&String::from_utf8_lossy(&bytes)))
+    }
+
+    fn known_good(&self) -> Option<(String, rust_dos::known_good::Check)> {
+        let (meta, check) = rust_dos::known_good::check_file(&self.config_path().ok()?)?;
+        meta.known_good.then_some((meta.revision, check))
+    }
+
+    fn restore_known_good(&mut self, current: &Settings) -> Result<(Settings, String), String> {
+        let path = self.config_path()?;
+        let restored = rust_dos::known_good::restore(&path)?;
+        let settings = restored.applied_to(current);
+        // What the file has now is what F2 compares with.
+        match self.game.as_mut() {
+            Some(game) => game.saved = restored.applied_to(&game.saved),
+            None => self.saved.settings = restored.applied_to(&self.saved.settings),
+        }
+        self.cpu.bus.log_string(&format!(
+            "[CONFIG] Restored the known-good settings of {}",
+            path.display()
+        ));
+        let by_hand = rust_dos::known_good::by_hand(&restored.differences).len();
+        let mut note = String::from("Restored the known-good settings; some apply at next start");
+        if by_hand > 0 {
+            note = format!("Restored; {by_hand} drive or launch lines are changed by hand");
+        }
+        Ok((settings, note))
     }
 
     fn config_sources(&self) -> Option<String> {

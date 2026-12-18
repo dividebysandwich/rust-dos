@@ -17,9 +17,16 @@
 //! known_good=true
 //! author=Jane Doe
 //! revision=1.2.0
+//! config_hash=sha256:<hex>
+//!
+//! [known_good]
+//! emulator.cpu=486
 //! ```
 //!
-//! Every line is optional. A package's file is copied beside the profile
+//! `config_hash` and `[known_good]` are the settings the configuration
+//! was validated with, which `rust-dos known-good` writes and a start
+//! checks the configuration against (known_good.rs). Every line is
+//! optional. A package's file is copied beside the profile
 //! made from it (`bring`), where a launch finds it.
 
 use std::io::ErrorKind;
@@ -58,6 +65,17 @@ pub struct Metadata {
     pub author: Option<String>,
     /// The revision of the configuration.
     pub revision: String,
+    /// The hash of the known-good settings (`config_hash`).
+    pub config_hash: Option<String>,
+    /// The `[known_good]` settings, in file order.
+    pub known_good_settings: Option<Vec<(String, String)>>,
+    /// How the configuration compares with them, once `started` has
+    /// checked it.
+    pub check: Option<crate::known_good::Check>,
+    /// The file is the copy an import put beside a game's profile
+    /// (`bring`), whose known-good settings are the package's
+    /// configuration's, not the profile's.
+    pub copied: bool,
 }
 
 impl Default for Metadata {
@@ -71,6 +89,10 @@ impl Default for Metadata {
             known_good: false,
             author: None,
             revision: DEFAULT_REVISION.to_string(),
+            config_hash: None,
+            known_good_settings: None,
+            check: None,
+            copied: false,
         }
     }
 }
@@ -103,7 +125,9 @@ pub fn parse(text: &str) -> (Metadata, Vec<String>) {
         let mut warn = |message: String| warnings.push(format!("line {}: {}", i + 1, message));
         if let Some(name) = line.strip_prefix('[').and_then(|l| l.strip_suffix(']')) {
             section = name.trim().to_ascii_lowercase();
-            if !["game", "patch", "configuration"].contains(&section.as_str()) {
+            if section == crate::known_good::SECTION {
+                meta.known_good_settings.get_or_insert_with(Vec::new);
+            } else if !["game", "patch", "configuration"].contains(&section.as_str()) {
                 warn(format!("unknown section [{}]", name.trim()));
             }
             continue;
@@ -112,6 +136,11 @@ pub fn parse(text: &str) -> (Metadata, Vec<String>) {
             warn(format!("'{line}' is not a key=value line"));
             continue;
         };
+        if section == crate::known_good::SECTION {
+            let list = meta.known_good_settings.get_or_insert_with(Vec::new);
+            list.push((key.trim().to_string(), value.trim().to_string()));
+            continue;
+        }
         let key = key.trim().to_ascii_lowercase();
         // What is shown on one line can't hold control characters.
         let value: String = value.trim().chars().filter(|c| !c.is_control()).collect();
@@ -136,6 +165,7 @@ pub fn parse(text: &str) -> (Metadata, Vec<String>) {
             }
             ("configuration", "author") => meta.author = Some(value),
             ("configuration", "revision") => meta.revision = value,
+            ("configuration", "config_hash") => meta.config_hash = Some(value),
             // The unknown section has its warning already.
             ("game" | "patch" | "configuration" | "", _) => {
                 warn(format!("unknown setting '{key}'"));
@@ -158,7 +188,9 @@ pub fn beside(conf: &Path) -> (Option<Metadata>, Vec<String>) {
     let file = path_of(conf);
     match hostfs::read(&file) {
         Ok(data) => {
-            let (meta, warnings) = parse(&crate::dosstr::decode_cp437(&data));
+            let text = crate::dosstr::decode_cp437(&data);
+            let (mut meta, warnings) = parse(&text);
+            meta.copied = text.starts_with(COPIED);
             let named = |w| format!("{}: {}", file.display(), w);
             (Some(meta), warnings.into_iter().map(named).collect())
         }
@@ -212,12 +244,43 @@ impl Metadata {
             .author
             .as_ref()
             .map_or(String::new(), |a| format!(" by {a}"));
-        self.known_good.then(|| {
+        let drifted = matches!(
+            self.check,
+            Some(crate::known_good::Check::Differs(_) | crate::known_good::Check::Edited)
+        );
+        (self.known_good && !drifted).then(|| {
             (
                 KNOWN_GOOD.to_string(),
                 format!("Revision {}{}", self.revision, by),
             )
         })
+    }
+
+    /// The warning that a known-good configuration no longer has the
+    /// settings it was validated with: the first difference, how many
+    /// more there are, and how to put them back.
+    pub fn warning(&self) -> Option<(String, String)> {
+        use crate::known_good::Check;
+        if !self.known_good {
+            return None;
+        }
+        let title = format!(
+            "Configuration changed since it was validated (revision {})",
+            self.revision
+        );
+        let detail = match self.check.as_ref()? {
+            Check::Edited => "The known-good settings were edited".to_string(),
+            Check::Differs(list) => {
+                let first = list.first().map(|d| d.describe()).unwrap_or_default();
+                let more = match list.len() {
+                    0 | 1 => String::new(),
+                    n => format!(" and {} more", n - 1),
+                };
+                format!("{first}{more}. Ctrl+F12 to restore")
+            }
+            Check::Unrecorded | Check::Matches => return None,
+        };
+        Some((title, detail))
     }
 
     /// All of it on one line, for the log.
@@ -243,16 +306,45 @@ impl Metadata {
     }
 }
 
-/// As a game starts with the configuration file `conf`: log its metadata
-/// and return it, for the front end to show.
-pub fn started(cpu: &mut Cpu, conf: &Path) -> Option<Metadata> {
+/// As a game starts with the configuration file `conf`: log its metadata,
+/// check the configuration against its known-good settings and log how
+/// it differs, warn of that with `notice`, and return the metadata, for
+/// the front end to show.
+pub fn started(cpu: &mut Cpu, conf: &Path, notice: bool) -> Option<Metadata> {
+    use crate::known_good::Check;
     let (meta, warnings) = beside(conf);
     for warning in warnings {
         cpu.bus.log_string(&format!("[CONFIG] Warning: {warning}"));
     }
-    let meta = meta?;
+    let mut meta = meta?;
     cpu.bus
         .log_string(&format!("[CONFIG] Game metadata: {}", meta.summary()));
+    if meta.config_hash.is_some() || meta.known_good_settings.is_some() {
+        let text = hostfs::read(conf).map(|d| crate::dosstr::decode_cp437(&d));
+        let dir = conf.parent().unwrap_or(Path::new("."));
+        meta.check = text.ok().map(|text| crate::known_good::check(&meta, &text, dir));
+    }
+    match &meta.check {
+        Some(Check::Edited) => cpu.bus.log_string(
+            "[CONFIG] The known-good settings were edited: they don't match config_hash",
+        ),
+        Some(Check::Differs(list)) => {
+            cpu.bus.log_string(&format!(
+                "[CONFIG] The configuration differs from its known-good settings in {}:",
+                list.len()
+            ));
+            for difference in list {
+                cpu.bus.log_string(&format!("[CONFIG]   {}", difference.describe()));
+            }
+        }
+        Some(Check::Matches) => {
+            cpu.bus.log_string("[CONFIG] The configuration has its known-good settings")
+        }
+        _ => {}
+    }
+    if notice {
+        cpu.bus.notices.extend(meta.warning());
+    }
     Some(meta)
 }
 

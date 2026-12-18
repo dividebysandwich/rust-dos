@@ -213,7 +213,7 @@ impl Machine {
     /// metadata, and with `notice` have the frontend say that it is
     /// known-good.
     pub fn show_metadata(&mut self, conf: &Path, notice: bool) {
-        let meta = rust_dos::metadata::started(&mut self.cpu, conf);
+        let meta = rust_dos::metadata::started(&mut self.cpu, conf, notice);
         let notice = meta.filter(|_| notice).and_then(|m| m.notice());
         self.notices.extend(notice.map(|(title, detail)| format!("{title}: {detail}")));
     }
