@@ -648,7 +648,9 @@ fn main() -> Result<ExitCode, String> {
                         dbg.window_input(&mut cpu, key);
                         dbg.host_input(&cpu);
                     }
-                    rust_dos::config_ui::osk::Out::Ui(key) => ui.key(key, &mut host!()),
+                    // The pad plays the keyboard: its keys are the pad's
+                    // (`ConfigUi::pad_key`).
+                    rust_dos::config_ui::osk::Out::Ui(key) => ui.pad_key(key, &mut host!()),
                 }
             }
         };

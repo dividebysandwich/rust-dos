@@ -11,10 +11,10 @@
 //! picked from a list of them all, for a player with a pad alone. While
 //! it finds (`finding`), a button pressed on the pad selects its row, and
 //! the pad moves nothing else in the window: it finds when opened by the
-//! keyboard or the mouse, and not when opened with the pad, which then
-//! moves through it as through the rest of the window. F2 writes the
-//! lines into the profile (`config::save_gamepad`), and the game playing
-//! takes them at once.
+//! keyboard or the mouse, and not when opened with the pad or the
+//! on-screen keyboard it plays, which then moves through it as through
+//! the rest of the window. F2 writes the lines into the profile
+//! (`config::save_gamepad`), and the game playing takes them at once.
 
 use super::dialog::TextField;
 use super::draw::{self, Grid};
@@ -442,9 +442,11 @@ impl ConfigUi {
         }
     }
 
-    /// A key the pad's buttons press in the window (`pad::PadNav`): as
-    /// `key`, but Enter on a row of the editor lists the actions instead
-    /// of waiting for the keyboard's keys.
+    /// A key the pad presses in the window, by its buttons (`pad::PadNav`)
+    /// or by the on-screen keyboard it plays (osk.rs), the only way a pad
+    /// alone reaches the Games page's P: as `key`, but the editor opens
+    /// without finding rows by pad, and Enter on a row lists the actions
+    /// instead of waiting for the keyboard's keys.
     pub fn pad_key(&mut self, key: UiKey, host: &mut dyn Host) {
         self.from_pad = true;
         self.key(key, host);

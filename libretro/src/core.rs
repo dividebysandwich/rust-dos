@@ -1074,7 +1074,9 @@ impl Core {
                     keyboard::key_event(&mut self.m.cpu.bus, scan, extended, down, None);
                 }
                 osk::Out::Ui(key) => {
-                    self.ui.key(key, &mut self.m);
+                    // The pad plays the keyboard: its keys are the pad's
+                    // (`ConfigUi::pad_key`).
+                    self.ui.pad_key(key, &mut self.m);
                     self.finish_program_close();
                 }
             }
