@@ -6468,6 +6468,20 @@ CP_EnumConnections
 DllRegisterServer
 DllUnregisterServer
 DllInstall
+Frame_QueryInterface
+Frame_AddRef
+Frame_Release
+Frame_GetTypeInfoCount
+Frame_GetTypeInfo
+Frame_GetIDsOfNames
+Frame_Invoke
+EnumCP_QueryInterface
+EnumCP_AddRef
+EnumCP_Release
+EnumCP_Next
+EnumCP_Skip
+EnumCP_Reset
+EnumCP_Clone
 
 MODULE KERNEL
 CallReturn16

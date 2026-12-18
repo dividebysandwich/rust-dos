@@ -2,7 +2,7 @@
 //! hosts it in a window, as Das Geheimnis der Ringe's Lexikon does, with a
 //! sink for DWebBrowserEvents2, navigates it to pages on its drive and
 //! clicks their links. What Windows 98 SE gives for `LocationURL`, the
-//! events' addresses and their order is the probe's
+//! events' addresses, their order and when they come is the probe's
 //! (fixtures/probe-webbrowser). The program is made as in
 //! win32_d3d_tests.rs, whose helpers it uses.
 
@@ -35,6 +35,12 @@ const PIXEL_AFTER: u32 = 0x3C;
 const RECT: u32 = 0x40;
 const CALLS: u32 = 0x50;
 const SINK_VTABLE: u32 = 0x60;
+const MSG: u32 = 0x80;
+const IDS: u32 = 0xA0;
+const NAMES: u32 = 0xA8;
+const COOKIE2: u32 = 0xB0;
+/// Results a test keeps: HRESULTs, counts and values.
+const KEPT: u32 = 0xB4;
 const CLSID_BROWSER: u32 = 0x100;
 const IID_BROWSER2: u32 = 0x110;
 const IID_OLE_OBJECT: u32 = 0x120;
@@ -45,19 +51,31 @@ const CLASS: u32 = 0x150;
 const PATH: u32 = 0x200;
 const PATH_ANSI: u32 = 0x300;
 const PAGE: u32 = 0x400;
+/// Invoke's DISPPARAMS, its argument, the name of that and IID_NULL.
+const PARAMS: u32 = 0x600;
+const ARG: u32 = 0x610;
+const NAMED: u32 = 0x620;
+const IID_NULL: u32 = 0x630;
+const NAME_NAVIGATE: u32 = 0x640;
+const NAME_URL: u32 = 0x660;
 /// The events the sink got: each has its dispid, then its address. Of
 /// BeforeNavigate2, `FLAGS` has the type of the Flags argument, and of the
 /// VARIANT that it points to, and that one's value.
 const LOG: u32 = 0x2000;
 const LOG_ENTRY: u32 = 0x100;
 const FLAGS: u32 = 0xF4;
-const DATA_SIZE: usize = 0x6000;
+/// Room for 1024 events: a navigation sends some 30 (PropertyChange,
+/// StatusTextChange and ProgressChange among them).
+const DATA_SIZE: usize = 0x2000 + 0x400 * 0x100;
 
 // Methods' places in their vtables.
 const QUERY_INTERFACE: u32 = 0;
+const GET_IDS_OF_NAMES: u32 = 5;
+const INVOKE: u32 = 6;
 const NAVIGATE: u32 = 11;
 const GET_LOCATION_NAME: u32 = 29;
 const GET_LOCATION_URL: u32 = 30;
+const GET_READY_STATE: u32 = 56;
 const DO_VERB: u32 = 11;
 const FIND_CONNECTION_POINT: u32 = 4;
 const ADVISE: u32 = 5;
@@ -72,6 +90,8 @@ const IMPORTS: [(&str, &[&str]); 4] = [
             "SendMessageA",
             "UpdateWindow",
             "GetDC",
+            "PeekMessageA",
+            "DispatchMessageA",
         ],
     ),
     ("GDI32.DLL", &["GetPixel"]),
@@ -84,10 +104,12 @@ const GET_WINDOW: usize = 3;
 const SEND_MESSAGE: usize = 4;
 const UPDATE_WINDOW: usize = 5;
 const GET_DC: usize = 6;
-const GET_PIXEL: usize = 7;
-const CREATE_FILE: usize = 8;
-const WRITE_FILE: usize = 9;
-const CLOSE_HANDLE: usize = 10;
+const PEEK_MESSAGE: usize = 7;
+const DISPATCH_MESSAGE: usize = 8;
+const GET_PIXEL: usize = 9;
+const CREATE_FILE: usize = 10;
+const WRITE_FILE: usize = 11;
+const CLOSE_HANDLE: usize = 12;
 
 const WM_LBUTTONDOWN: u32 = 0x201;
 const RED: u32 = 0x0000FF;
@@ -129,7 +151,41 @@ fn data(path: &str) -> Vec<u8> {
     put(&mut d, PATH + 4, &wide(path));
     put32(&mut d, RECT + 8, 600);
     put32(&mut d, RECT + 12, 400);
+    put(&mut d, NAME_NAVIGATE, &wide("Navigate"));
+    put(&mut d, NAME_URL, &wide("URL"));
     d
+}
+
+/// Dispatch the messages that wait, as a program's message loop does:
+/// the control sends most of a navigation's events from there.
+fn pump(
+    c: &mut Calls,
+    a: &mut CodeAssembler,
+    l: &super::win32_d3d_tests::Layout,
+) -> Result<(), IcedError> {
+    let mut again = a.create_label();
+    let mut none = a.create_label();
+    a.push(ebx)?;
+    a.mov(ebx, 64)?;
+    a.set_label(&mut again)?;
+    let peek = [Arg::At(MSG), Arg::I(0), Arg::I(0), Arg::I(0), Arg::I(1)];
+    c.api(a, l, PEEK_MESSAGE, &peek)?;
+    a.test(eax, eax)?;
+    a.je(none)?;
+    c.api(a, l, DISPATCH_MESSAGE, &[Arg::At(MSG)])?;
+    a.set_label(&mut none)?;
+    a.dec(ebx)?;
+    a.jne(again)?;
+    a.pop(ebx)
+}
+
+/// Keep EAX in the `n`th place of `KEPT`.
+fn keep(
+    a: &mut CodeAssembler,
+    l: &super::win32_d3d_tests::Layout,
+    n: u32,
+) -> Result<(), IcedError> {
+    a.mov(dword_ptr(l.at(KEPT + 4 * n)), eax)
 }
 
 /// The code of the sink's methods, and its vtable set up for it.
@@ -345,13 +401,14 @@ fn events(cpu: &Cpu, data: u32) -> Vec<(u32, String)> {
 /// and is read back in it: in 1252 it would name another file.
 #[test]
 fn a_program_goes_back_to_the_address_the_control_gave() {
-    for (test, locale, path, ansi, url) in [
+    for (test, locale, path, ansi, url, name) in [
         (
             "address_western",
             Win32Locale::DeDe,
             "C:\\Stra\u{df}e.htm",
             &b"C:\\Stra\xDFe.htm\0"[..],
             "file:///C:/Stra%DFe.htm",
+            "Stra\u{df}e",
         ),
         (
             "address_russian",
@@ -359,6 +416,7 @@ fn a_program_goes_back_to_the_address_the_control_gave() {
             "C:\\\u{418}\u{433}\u{440}\u{430}.htm",
             &b"C:\\\xC8\xE3\xF0\xE0.htm\0"[..],
             "file:///C:/%C8%E3%F0%E0.htm",
+            "\u{418}\u{433}\u{440}\u{430}",
         ),
     ] {
         let page = b"<html><head><title>Found</title></head><body>x</body></html>";
@@ -388,16 +446,20 @@ fn a_program_goes_back_to_the_address_the_control_gave() {
             c.api(a, l, WRITE_FILE, &write)?;
             c.api(a, l, CLOSE_HANDLE, &[Arg::Val(FILE)])?;
             c.com(a, l, BROWSER, NAVIGATE, &NAVIGATE_TO(Arg::At(PATH + 4)))?;
+            pump(c, a, l)?;
             c.com(a, l, BROWSER, GET_LOCATION_URL, &[Arg::At(URL)])?;
             c.com(a, l, BROWSER, NAVIGATE, &NAVIGATE_TO(Arg::Val(URL)))?;
+            pump(c, a, l)?;
             c.com(a, l, BROWSER, GET_LOCATION_NAME, &[Arg::At(TITLE)])
         });
         let (cpu, data) = run(test, locale, &[], program);
         let r = results(&cpu, data, peek(&cpu, data + CALLS));
         assert_ne!(peek(&cpu, data + CHILD), 0, "{test}: no window: {r:X?}");
         assert_eq!(peek_wide(&cpu, peek(&cpu, data + URL)), url, "{test}");
+        // LocationName is the file's name without its extension
+        // (`events-win98se-86box.txt`, 1a): the page's title isn't it.
         let title = peek_wide(&cpu, peek(&cpu, data + TITLE));
-        assert_eq!(title, "Found", "{test}: the page wasn't opened again");
+        assert_eq!(title, name, "{test}: the page wasn't opened again");
 
         // The probe's first navigation: the events have the path as the
         // program gave it, in this order.
@@ -449,6 +511,7 @@ fn a_link_opens_in_a_frame_that_has_no_page_yet() {
         ];
         let program = host_program(&data("C:\\index.htm"), |c, a, l| {
             c.com(a, l, BROWSER, NAVIGATE, &NAVIGATE_TO(Arg::At(PATH + 4)))?;
+            pump(c, a, l)?;
             c.api(a, l, GET_DC, &[Arg::Val(CHILD)])?;
             a.mov(dword_ptr(l.at(HDC)), eax)?;
             let pixel = [Arg::Val(HDC), Arg::I(400), Arg::I(200)];
@@ -463,6 +526,7 @@ fn a_link_opens_in_a_frame_that_has_no_page_yet() {
                 Arg::I(22 << 16 | 20),
             ];
             c.api(a, l, SEND_MESSAGE, &click)?;
+            pump(c, a, l)?;
             c.api(a, l, UPDATE_WINDOW, &[Arg::Val(CHILD)])?;
             c.api(a, l, GET_PIXEL, &pixel)?;
             a.mov(dword_ptr(l.at(PIXEL_AFTER)), eax)?;
@@ -472,8 +536,119 @@ fn a_link_opens_in_a_frame_that_has_no_page_yet() {
         let before = peek(&cpu, data + PIXEL_BEFORE);
         assert_eq!(before, WHITE, "{test}: the frame before the click");
         let title = peek_wide(&cpu, peek(&cpu, data + TITLE));
-        assert_eq!(title, "Frameset", "{test}: the link replaced the frameset");
+        // The file's name, not the frameset's title: LocationName is
+        // that (`events-win98se-86box.txt`, 1h).
+        assert_eq!(title, "index", "{test}: the link replaced the frameset");
         let after = peek(&cpu, data + PIXEL_AFTER);
         assert_eq!(after, RED, "{test}: the page isn't in the frame");
     }
+}
+
+/// The control's second navigation sends its events from the message
+/// loop: Navigate returns first, with ReadyState READYSTATE_LOADING and
+/// the old LocationURL (`events-win98se-86box.txt`, 1b). Each event goes
+/// to every sink before the next (5): the same sink advised twice gets
+/// each event twice in a row.
+#[test]
+fn a_later_navigation_sends_its_events_from_the_message_loop() {
+    let files = [
+        ("one.htm", "<html><body>1</body></html>"),
+        ("two.htm", "<html><body>2</body></html>"),
+    ];
+    let mut d = data("C:\\one.htm");
+    put32(&mut d, PATH + 0x80, 2 * 10);
+    put(&mut d, PATH + 0x84, &wide("C:\\two.htm"));
+    let program = host_program(&d, |c, a, l| {
+        let advise = [Arg::At(SINK), Arg::At(COOKIE2)];
+        c.com(a, l, POINT, ADVISE, &advise)?;
+        c.com(a, l, BROWSER, NAVIGATE, &NAVIGATE_TO(Arg::At(PATH + 4)))?;
+        pump(c, a, l)?;
+        a.mov(eax, dword_ptr(l.at(EVENTS)))?;
+        keep(a, l, 0)?;
+        c.com(a, l, BROWSER, NAVIGATE, &NAVIGATE_TO(Arg::At(PATH + 0x84)))?;
+        a.mov(eax, dword_ptr(l.at(EVENTS)))?;
+        keep(a, l, 1)?;
+        c.com(a, l, BROWSER, GET_READY_STATE, &[Arg::At(KEPT + 8)])?;
+        c.com(a, l, BROWSER, GET_LOCATION_URL, &[Arg::At(URL)])?;
+        pump(c, a, l)
+    });
+    let (cpu, data) = run("later_navigation", Win32Locale::EnUs, &files, program);
+    let kept = |n: u32| peek(&cpu, data + KEPT + 4 * n);
+    let events = events(&cpu, data);
+    assert!(kept(0) > 0, "no events of the first navigation: {events:?}");
+    assert_eq!(kept(1), kept(0), "events inside Navigate: {events:?}");
+    assert_eq!(kept(2), 1, "ReadyState when Navigate returns");
+    let url = peek_wide(&cpu, peek(&cpu, data + URL));
+    assert_eq!(
+        url, "file:///C:/one.htm",
+        "LocationURL when Navigate returns"
+    );
+    let later = &events[kept(1) as usize..];
+    let before = later.iter().position(|e| e.0 == BEFORE_NAVIGATE2);
+    let before = before.unwrap_or_else(|| panic!("no BeforeNavigate2: {later:?}"));
+    assert_eq!(later[before].1, "C:\\two.htm");
+    // Each event twice in a row, once for each advise.
+    for pair in events.chunks(2) {
+        assert!(
+            pair.len() == 2 && pair[0] == pair[1],
+            "an event to one sink only before the next: {events:?}"
+        );
+    }
+}
+
+/// IDispatch as Windows 98 SE gives it (`props-win98se-86box.txt`, 10):
+/// a parameter's name has its place, a put without DISPID_PROPERTYPUT
+/// named is DISP_E_PARAMNOTFOUND, and a put of LocationURL, which can
+/// only be read, DISP_E_BADPARAMCOUNT.
+#[test]
+fn invoke_answers_as_windows_does() {
+    let program = host_program(&data("C:\\x.htm"), |c, a, l| {
+        a.mov(dword_ptr(l.at(NAMES)), l.at(NAME_NAVIGATE) as i32)?;
+        a.mov(dword_ptr(l.at(NAMES + 4)), l.at(NAME_URL) as i32)?;
+        let names = [
+            Arg::At(IID_NULL),
+            Arg::At(NAMES),
+            Arg::I(2),
+            Arg::I(0),
+            Arg::At(IDS),
+        ];
+        c.com(a, l, BROWSER, GET_IDS_OF_NAMES, &names)?;
+        keep(a, l, 0)?;
+        // A VARIANT_BOOL of TRUE, and no named argument.
+        a.mov(word_ptr(l.at(ARG)), 11)?;
+        a.mov(word_ptr(l.at(ARG + 8)), -1)?;
+        a.mov(dword_ptr(l.at(PARAMS)), l.at(ARG) as i32)?;
+        a.mov(dword_ptr(l.at(PARAMS + 8)), 1)?;
+        let invoke = |dispid: u32| {
+            [
+                Arg::I(dispid),
+                Arg::At(IID_NULL),
+                Arg::I(0),
+                Arg::I(4),
+                Arg::At(PARAMS),
+                Arg::I(0),
+                Arg::I(0),
+                Arg::I(0),
+            ]
+        };
+        c.com(a, l, BROWSER, INVOKE, &invoke(551))?; // Silent
+        keep(a, l, 1)?;
+        a.mov(dword_ptr(l.at(NAMED)), -3)?;
+        a.mov(dword_ptr(l.at(PARAMS + 4)), l.at(NAMED) as i32)?;
+        a.mov(dword_ptr(l.at(PARAMS + 12)), 1)?;
+        c.com(a, l, BROWSER, INVOKE, &invoke(211))?; // LocationURL
+        keep(a, l, 2)?;
+        c.com(a, l, BROWSER, INVOKE, &invoke(551))?;
+        keep(a, l, 3)
+    });
+    let (cpu, data) = run("invoke", Win32Locale::EnUs, &[], program);
+    let kept = |n: u32| peek(&cpu, data + KEPT + 4 * n);
+    assert_eq!(kept(0), 0, "GetIDsOfNames(Navigate, URL)");
+    assert_eq!(
+        [peek(&cpu, data + IDS), peek(&cpu, data + IDS + 4)],
+        [104, 0]
+    );
+    assert_eq!(kept(1), 0x8002_0004, "a put without DISPID_PROPERTYPUT");
+    assert_eq!(kept(2), 0x8002_000E, "a put of LocationURL");
+    assert_eq!(kept(3), 0, "a put of Silent");
 }

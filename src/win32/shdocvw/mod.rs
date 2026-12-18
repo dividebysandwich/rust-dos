@@ -7,6 +7,7 @@
 //! Used by Delphi (`TWebBrowser`), VB, and MFC apps such as Das Geheimnis
 //! der Ringe's Lexikon, Links and Grußkarten modules.
 
+mod events;
 mod html;
 mod render;
 mod script;
@@ -151,6 +152,10 @@ const V_VIEWOBJECT2: usize = 8;
 const V_PROVIDECLASSINFO2: usize = 9;
 const V_CPC: usize = 10;
 const V_CP: usize = 11;
+/// The IDispatch of a frame, which the events of a frame's page carry.
+const V_FRAME: usize = 12;
+/// IEnumConnectionPoints.
+const V_ENUMCP: usize = 13;
 
 // Connection point kinds.
 const CP_EVENTS2: u32 = 0;
@@ -164,6 +169,9 @@ const E_FAIL: u32 = 0x8000_4005;
 const DISP_E_UNKNOWNNAME: u32 = 0x8002_0006;
 const DISP_E_MEMBERNOTFOUND: u32 = 0x8002_0003;
 const DISP_E_BADPARAMCOUNT: u32 = 0x8002_000E;
+const DISP_E_PARAMNOTFOUND: u32 = 0x8002_0004;
+const DISP_E_EXCEPTION: u32 = 0x8002_0009;
+const DISPID_PROPERTYPUT: i32 = -3;
 
 const OLEMISC_RECOMPOSEONRESIZE: u32 = 0x0000_0001;
 const OLEMISC_CANTLINKINSIDE: u32 = 0x0000_0010;
@@ -203,8 +211,9 @@ const K_DEACTIVATE: u32 = 3;
 const K_PAINT: u32 = 4;
 const K_SCROLL_UPDATE: u32 = 5;
 const K_RELEASE_LIST: u32 = 6;
-const K_NAV_EVENTS: u32 = 7;
 const K_ADVISE: u32 = 8;
+const K_EVENTS: u32 = 9;
+const K_ONESHOT: u32 = 10;
 
 const MAX_HISTORY: usize = 64;
 /// The most frames whose pages are read.
@@ -346,6 +355,24 @@ struct WebBrowser {
     pending_nav_history_pos: Option<usize>,
     refresh_url: Option<String>,
     refresh_delay_ms: u32,
+    /// Busy, as a navigation sets it.
+    busy: bool,
+    /// The steps of the navigation under way that are still to come
+    /// (`events`), and the number of the list, which each new navigation
+    /// changes.
+    events: VecDeque<events::Ev>,
+    event_gen: u32,
+    /// The list that a task is sending, or 0.
+    firing_gen: u32,
+    /// Whether the control has started a navigation.
+    navigated: bool,
+    /// The program's post data for the navigation under way.
+    pending_post: Option<Vec<u8>>,
+    /// navNoHistory: the new address takes the place of the current one
+    /// in the history.
+    pending_nav_replace: bool,
+    /// The IDispatch that the events of frames carry.
+    frame_disp: u32,
     // Non-saved caches rebuilt lazily from saved_html/saved_resources.
     doc: Option<html::Document>,
     frame_docs: HashMap<String, html::Document>,
@@ -355,6 +382,8 @@ struct WebBrowser {
     fonts: HashMap<render::FontSpec, u32>,
     last_vscroll: Option<(i32, i32, i32)>,
     last_hscroll: Option<(i32, i32, i32)>,
+    /// The page that the navigation under way read, until it shows it.
+    pending_page: Option<Box<Page>>,
 }
 
 crate::state_fields!(WebBrowser {
@@ -410,7 +439,15 @@ crate::state_fields!(WebBrowser {
     pending_nav_push_history,
     pending_nav_history_pos,
     refresh_url,
-    refresh_delay_ms
+    refresh_delay_ms,
+    busy,
+    events,
+    event_gen,
+    firing_gen,
+    navigated,
+    pending_post,
+    pending_nav_replace,
+    frame_disp
 } skip {
     doc,
     frame_docs,
@@ -419,7 +456,8 @@ crate::state_fields!(WebBrowser {
     images,
     fonts,
     last_vscroll,
-    last_hscroll
+    last_hscroll,
+    pending_page
 });
 
 fn dll() -> usize {
@@ -579,6 +617,7 @@ fn create_browser(cpu: &mut Cpu, iid: &Guid, out: u32, v1: bool) -> u32 {
         status_bar: true,
         tool_bar: -1,
         resizable: true,
+        register_as_drop_target: true,
         extent_cx: 1323,
         extent_cy: 529,
         ..WebBrowser::default()
@@ -611,7 +650,8 @@ fn dll_can_unload_now(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
 
 fn dll_get_version(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let at = args[0];
-    if !writable(cpu, at, 20) || cpu.bus.guest_read_32(at) < 20 {
+    // Only DLLVERSIONINFO's own size (`props-win98se-86box.txt`, 11).
+    if !writable(cpu, at, 20) || cpu.bus.guest_read_32(at) != 20 {
         return Some(E_INVALIDARG);
     }
     // IE 5.00.2614.3500 (Windows 98 SE).
@@ -684,7 +724,7 @@ fn release_slot(cpu: &mut Cpu, slot: usize) -> Option<u32> {
             com::free_interface(cpu, p);
         }
     }
-    for &p in &b.cp_ifaces {
+    for &p in b.cp_ifaces.iter().chain([&b.frame_disp]) {
         if p != 0 {
             com::free_interface(cpu, p);
         }
@@ -821,6 +861,34 @@ fn wb_dispid_by_name(name: &str) -> Option<i32> {
     })
 }
 
+/// The names of a member's parameters, as ExDisp.Idl gives them: a
+/// property's put has the one of its value.
+fn param_names(dispid: i32) -> &'static [&'static str] {
+    match dispid {
+        104 | 500 => &["URL", "Flags", "TargetFrameName", "PostData", "Headers"],
+        105 => &["Level"],
+        206 => &["Left"],
+        207 => &["Top"],
+        208 => &["Width"],
+        209 => &["Height"],
+        301 => &["pcx", "pcy"],
+        302 => &["Property", "vtValue"],
+        303 => &["Property"],
+        402 | 403 | 405 | 406 | 555 | 556 => &["Value"],
+        404 => &["StatusText"],
+        407 => &["bFullScreen"],
+        501 => &["cmdID"],
+        502 => &["cmdID", "cmdexecopt", "pvaIn", "pvaOut"],
+        503 => &["pvaClsid", "pvarShow", "pvarSize"],
+        550 => &["bOffline"],
+        551 => &["bSilent"],
+        552..=554 => &["bRegister"],
+        _ => &[],
+    }
+}
+
+/// GetIDsOfNames: the member's dispid, then its parameters' places, -1
+/// for each name that isn't one (`props-win98se-86box.txt`, 10).
 fn dispatch_get_ids_of_names(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let rgsz_names = args[2];
     let c_names = args[3];
@@ -832,6 +900,7 @@ fn dispatch_get_ids_of_names(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         return Some(E_POINTER);
     }
     let mut all_known = true;
+    let mut member = None;
     for i in 0..c_names {
         let name_ptr = if cpu
             .bus
@@ -841,12 +910,19 @@ fn dispatch_get_ids_of_names(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         } else {
             0
         };
+        let name = read_wide_z(cpu, name_ptr);
         let dispid = if i == 0 {
-            let name = read_wide_z(cpu, name_ptr);
-            wb_dispid_by_name(&name).map_or(DISPID_UNKNOWN, |id| id as u32)
+            member = wb_dispid_by_name(&name);
+            member.map(|id| id as u32)
         } else {
-            DISPID_UNKNOWN
+            member.and_then(|m| {
+                param_names(m)
+                    .iter()
+                    .position(|p| p.eq_ignore_ascii_case(&name))
+                    .map(|at| at as u32)
+            })
         };
+        let dispid = dispid.unwrap_or(DISPID_UNKNOWN);
         if dispid == DISPID_UNKNOWN {
             all_known = false;
         }
@@ -947,16 +1023,102 @@ fn write_var_result_bool(cpu: &mut Cpu, p_var_result: u32, v: bool) -> u32 {
     S_OK
 }
 
+/// The members that can only be read: Invoke's put of one gives
+/// DISP_E_BADPARAMCOUNT (`props-win98se-86box.txt`, 10: LocationURL).
+const READ_ONLY: [i32; 14] = [
+    0, 200, 201, 202, 203, 204, 205, 210, 211, 212, 400, 401, -515, -525,
+];
+
+/// The methods, whose Invoke leaves VT_EMPTY in pVarResult
+/// (`props-win98se-86box.txt`, 10: Refresh, Refresh2 and Stop).
+fn is_method(dispid: i32) -> bool {
+    matches!(
+        dispid,
+        100..=106 | DISPID_REFRESH | 300 | 301 | 302 | 500 | 502 | 503
+    )
+}
+
+/// Whether the DISPPARAMS of a put name their argument
+/// DISPID_PROPERTYPUT, as Invoke asks.
+fn names_put(cpu: &mut Cpu, p_disp_params: u32) -> bool {
+    if p_disp_params == 0 || !cpu.bus.guest_probe(p_disp_params, 16, false) {
+        return false;
+    }
+    let named = cpu.bus.guest_read_32(p_disp_params + 4);
+    let count = cpu.bus.guest_read_32(p_disp_params + 12);
+    count >= 1
+        && cpu.bus.guest_probe(named, 4, false)
+        && cpu.bus.guest_read_32(named) as i32 == DISPID_PROPERTYPUT
+}
+
+fn write_var_result_empty(cpu: &mut Cpu, p_var_result: u32) {
+    if writable(cpu, p_var_result, 16) {
+        cpu.bus.guest_fill(p_var_result, 16, 0);
+    }
+}
+
+fn write_var_result_disp(cpu: &mut Cpu, p_var_result: u32, disp: u32) -> u32 {
+    if p_var_result == 0 {
+        return S_OK;
+    }
+    if !writable(cpu, p_var_result, 16) {
+        return E_POINTER;
+    }
+    cpu.bus.guest_fill(p_var_result, 16, 0);
+    cpu.bus.guest_write_16(p_var_result, VT_DISPATCH);
+    cpu.bus.guest_write_32(p_var_result + 8, disp);
+    S_OK
+}
+
 fn dispatch_invoke(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let this = args[0];
     let dispid = args[1] as i32;
     let flags = args[4];
     let p_disp_params = args[5];
     let p_var_result = args[6];
+    let arg_err = args[8];
     let Some(slot) = lookup(cpu, this) else {
         return Some(E_INVALIDARG);
     };
-    let is_put = (flags & DISPATCH_PROPERTYPUT) != 0 && (flags & DISPATCH_PROPERTYGET) == 0;
+    let is_put = (flags & (DISPATCH_PROPERTYPUT | 8)) != 0 && (flags & DISPATCH_PROPERTYGET) == 0;
+    if is_put {
+        if READ_ONLY.contains(&dispid) {
+            return Some(DISP_E_BADPARAMCOUNT);
+        }
+        if !is_method(dispid) && !names_put(cpu, p_disp_params) {
+            return Some(DISP_E_PARAMNOTFOUND);
+        }
+    }
+    if is_method(dispid) {
+        write_var_result_empty(cpu, p_var_result);
+    }
+    let hr = invoke_member(cpu, slot, this, dispid, is_put, p_disp_params, p_var_result);
+    // The argument that couldn't be changed to the property's type: the
+    // first (`props-win98se-86box.txt`, 10).
+    if hr == Some(variant::DISP_E_TYPEMISMATCH) && writable(cpu, arg_err, 4) {
+        cpu.bus.guest_write_32(arg_err, 0);
+    }
+    hr
+}
+
+fn invoke_member(
+    cpu: &mut Cpu,
+    slot: usize,
+    this: u32,
+    dispid: i32,
+    is_put: bool,
+    p_disp_params: u32,
+    p_var_result: u32,
+) -> Option<u32> {
+    let flag =
+        |put: fn(&mut Cpu, &[u32]) -> Option<u32>, get: fn(&WebBrowser) -> bool, cpu: &mut Cpu| {
+            if is_put {
+                dispatch_put(cpu, this, p_disp_params, VT_BOOL, put)
+            } else {
+                let v = browser(cpu, slot).is_some_and(|b| get(b));
+                Some(write_var_result_bool(cpu, p_var_result, v))
+            }
+        };
     match dispid {
         0 => Some(write_var_result_bstr(
             cpu,
@@ -971,41 +1133,30 @@ fn dispatch_invoke(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             let url = disp_arg_addr(cpu, p_disp_params, 0)
                 .and_then(|v| read_variant_string(cpu, v))
                 .unwrap_or_default();
-            navigate_to(cpu, slot, &url, true)
+            let mut rest = [0; 3];
+            for (i, at) in rest.iter_mut().enumerate() {
+                *at = disp_arg_addr(cpu, p_disp_params, i as u32 + 1).unwrap_or(0);
+            }
+            navigate_with(cpu, slot, &url, rest)
         }
         DISPID_REFRESH | 105 => wb_refresh(cpu, &[this]),
         106 => wb_stop(cpu, &[this]),
-        200 | 201 => {
-            if p_var_result != 0 {
-                if !writable(cpu, p_var_result, 16) {
-                    return Some(E_POINTER);
-                }
-                let Some(ptr) = iface_for(cpu, slot, V_WEBBROWSER2) else {
-                    return Some(E_OUTOFMEMORY);
-                };
-                if let Some(b) = browser(cpu, slot) {
-                    b.refs += 1;
-                }
-                cpu.bus.guest_fill(p_var_result, 16, 0);
-                cpu.bus.guest_write_16(p_var_result, VT_DISPATCH);
-                cpu.bus.guest_write_32(p_var_result + 8, ptr);
+        200 => {
+            let Some(ptr) = iface_for(cpu, slot, V_WEBBROWSER2) else {
+                return Some(E_OUTOFMEMORY);
+            };
+            if p_var_result != 0
+                && let Some(b) = browser(cpu, slot)
+            {
+                b.refs += 1;
             }
-            Some(S_OK)
+            Some(write_var_result_disp(cpu, p_var_result, ptr))
         }
-        202 => {
-            if p_var_result != 0 && writable(cpu, p_var_result, 16) {
-                cpu.bus.guest_fill(p_var_result, 16, 0);
-                cpu.bus.guest_write_16(p_var_result, VT_DISPATCH);
-            }
-            Some(S_OK)
-        }
+        // Parent and Container: none (`props-win98se-86box.txt`, 10).
+        201 | 202 => Some(write_var_result_disp(cpu, p_var_result, 0)),
         203 => {
             if browser(cpu, slot).is_some_and(|b| b.ready_state == 0) {
-                if p_var_result != 0 && writable(cpu, p_var_result, 16) {
-                    cpu.bus.guest_fill(p_var_result, 16, 0);
-                    cpu.bus.guest_write_16(p_var_result, VT_DISPATCH);
-                }
-                Some(S_OK)
+                Some(write_var_result_disp(cpu, p_var_result, 0))
             } else {
                 cpu.bus
                     .log_string("shdocvw: IDispatch::Invoke(Document) not implemented");
@@ -1013,12 +1164,13 @@ fn dispatch_invoke(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             }
         }
         204 => Some(write_var_result_bool(cpu, p_var_result, false)),
-        205 => {
-            if browser(cpu, slot).is_none_or(|b| b.ready_state == 0) {
-                return Some(E_FAIL);
+        205 => match document_type(cpu, slot) {
+            Some(kind) => Some(write_var_result_bstr(cpu, p_var_result, kind)),
+            None => {
+                write_var_result_empty(cpu, p_var_result);
+                Some(DISP_E_EXCEPTION)
             }
-            Some(write_var_result_bstr(cpu, p_var_result, "HTML Document"))
-        }
+        },
         206 => {
             if is_put {
                 dispatch_put(cpu, this, p_disp_params, VT_I4, wb_put_left)
@@ -1062,43 +1214,39 @@ fn dispatch_invoke(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
                 .unwrap_or_default();
             Some(write_var_result_bstr(cpu, p_var_result, &url))
         }
-        212 => {
-            if browser(cpu, slot).is_none_or(|b| b.ready_state == 0) {
-                return Some(E_FAIL);
+        212 => match browser(cpu, slot).filter(|b| b.hwnd != 0).map(|b| b.busy) {
+            Some(busy) => Some(write_var_result_bool(cpu, p_var_result, busy)),
+            None => {
+                write_var_result_empty(cpu, p_var_result);
+                Some(DISP_E_EXCEPTION)
             }
-            Some(write_var_result_bool(cpu, p_var_result, false))
-        }
+        },
         300 => Some(E_FAIL),
         301 | 302 | 502 => wb_notimpl_logged(cpu, &[this]),
         303 => {
-            if p_var_result != 0 && writable(cpu, p_var_result, 16) {
-                cpu.bus.guest_fill(p_var_result, 16, 0);
-            }
+            write_var_result_empty(cpu, p_var_result);
             Some(S_OK)
         }
-        400 | 401 => Some(write_var_result_bstr(cpu, p_var_result, "")),
-        402 => {
-            if is_put {
-                dispatch_put(cpu, this, p_disp_params, VT_BOOL, wb_put_visible)
-            } else {
-                let v = browser(cpu, slot).is_some_and(|b| b.visible);
-                Some(write_var_result_bool(cpu, p_var_result, v))
-            }
+        400 => {
+            let path = host_path(cpu);
+            Some(write_var_result_bstr(cpu, p_var_result, &path))
         }
-        403 => dispatch_bool_prop(cpu, slot, is_put, p_disp_params, p_var_result, |b| {
-            &mut b.status_bar
-        }),
-        404 => {
-            if is_put {
-                Some(S_OK)
-            } else {
-                Some(write_var_result_bstr(cpu, p_var_result, ""))
+        401 => {
+            let folder = host_folder(cpu);
+            Some(write_var_result_bstr(cpu, p_var_result, &folder))
+        }
+        402 => flag(wb_put_visible, |b| b.visible, cpu),
+        403 => flag(wb_put_status_bar, |b| b.status_bar, cpu),
+        // StatusText, Resizable and HWND: DISP_E_EXCEPTION, with VT_EMPTY
+        // left in pVarResult (`props-win98se-86box.txt`, 10).
+        404 | 556 | -515 => {
+            if !is_put {
+                write_var_result_empty(cpu, p_var_result);
             }
+            Some(DISP_E_EXCEPTION)
         }
         501 => Some(write_var_result_i4(cpu, p_var_result, 0)),
         503 => Some(S_OK),
-        // As `wb_get_hwnd`.
-        -515 => Some(E_FAIL),
         -525 => {
             let rs = browser(cpu, slot).map_or(0, |b| b.ready_state as i32);
             Some(write_var_result_i4(cpu, p_var_result, rs))
@@ -1111,12 +1259,8 @@ fn dispatch_invoke(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
                 Some(write_var_result_i4(cpu, p_var_result, v))
             }
         }
-        406 => dispatch_bool_prop(cpu, slot, is_put, p_disp_params, p_var_result, |b| {
-            &mut b.menu_bar
-        }),
-        407 => dispatch_bool_prop(cpu, slot, is_put, p_disp_params, p_var_result, |b| {
-            &mut b.full_screen
-        }),
+        406 => flag(wb_put_menu_bar, |b| b.menu_bar, cpu),
+        407 => flag(wb_put_full_screen, |b| b.full_screen, cpu),
         550 => dispatch_bool_prop(cpu, slot, is_put, p_disp_params, p_var_result, |b| {
             &mut b.offline
         }),
@@ -1129,18 +1273,11 @@ fn dispatch_invoke(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         553 => dispatch_bool_prop(cpu, slot, is_put, p_disp_params, p_var_result, |b| {
             &mut b.register_as_drop_target
         }),
-        554 => dispatch_bool_prop(cpu, slot, is_put, p_disp_params, p_var_result, |b| {
-            &mut b.theater_mode
-        }),
-        555 => dispatch_bool_prop(cpu, slot, is_put, p_disp_params, p_var_result, |b| {
-            &mut b.address_bar
-        }),
-        556 => dispatch_bool_prop(cpu, slot, is_put, p_disp_params, p_var_result, |b| {
-            &mut b.resizable
-        }),
+        554 => flag(wb_put_theater_mode, |b| b.theater_mode, cpu),
+        555 => flag(wb_put_address_bar, |b| b.address_bar, cpu),
         _ => {
             cpu.bus.log_string(&format!(
-                "shdocvw: IDispatch::Invoke unknown dispid {dispid} flags={flags:#x}"
+                "shdocvw: IDispatch::Invoke unknown dispid {dispid} put={is_put}"
             ));
             Some(DISP_E_MEMBERNOTFOUND)
         }
@@ -1246,14 +1383,17 @@ fn wb_go_home(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let Some(slot) = lookup(cpu, args[0]) else {
         return Some(E_INVALIDARG);
     };
-    navigate_to(cpu, slot, "about:blank", true)
+    // Windows 98 SE's start page (`fail-win98se-86box.txt`, 8d).
+    navigate_to(cpu, slot, "http://www.msn.com/", true)
 }
 
 fn wb_go_search(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let Some(slot) = lookup(cpu, args[0]) else {
         return Some(E_INVALIDARG);
     };
-    navigate_to(cpu, slot, "about:blank", true)
+    // Windows 98 SE's search page (`fail-win98se-86box.txt`, 8e).
+    let url = "http://www.microsoft.com/isapi/redir.dll?prd=ie&ar=iesearch";
+    navigate_to(cpu, slot, url, true)
 }
 
 fn wb_navigate(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
@@ -1261,7 +1401,88 @@ fn wb_navigate(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         return Some(E_INVALIDARG);
     };
     let url = read_bstr(cpu, args[1]);
-    navigate_to(cpu, slot, &url, true)
+    navigate_with(cpu, slot, &url, [args[2], args[3], args[4]])
+}
+
+/// The VARIANT that `at` points to, past VT_BYREF | VT_VARIANT.
+fn deref_variant(cpu: &mut Cpu, mut at: u32) -> Option<u32> {
+    for _ in 0..4 {
+        if at == 0 || !cpu.bus.guest_probe(at, 16, false) {
+            return None;
+        }
+        if cpu.bus.guest_read_16(at) != (VT_BYREF | VT_VARIANT) {
+            return Some(at);
+        }
+        at = cpu.bus.guest_read_32(at + 8);
+    }
+    None
+}
+
+/// The number in the VARIANT at `at`, if it holds one.
+fn read_variant_i32(cpu: &mut Cpu, at: u32) -> Option<i32> {
+    let at = deref_variant(cpu, at)?;
+    let value = variant::value(cpu, at).ok()?;
+    match variant::change(&value, VT_I4, 0).ok()? {
+        variant::Out::Bits(_, bits) => Some(bits as i32),
+        _ => None,
+    }
+}
+
+/// The bytes of PostData: a VT_ARRAY | VT_UI1, maybe by reference.
+fn read_post_data(cpu: &mut Cpu, at: u32) -> Option<Vec<u8>> {
+    let at = deref_variant(cpu, at)?;
+    let vt = cpu.bus.guest_read_16(at);
+    let mut array = cpu.bus.guest_read_32(at + 8);
+    if vt == (VT_BYREF | 0x2011) {
+        if !cpu.bus.guest_probe(array, 4, false) {
+            return None;
+        }
+        array = cpu.bus.guest_read_32(array);
+    } else if vt != 0x2011 {
+        return None;
+    }
+    let a = oleaut32::safearray::describe(cpu, array)?;
+    let len = a.bounds.first()?.0.saturating_mul(a.element.max(1)) as usize;
+    if len > 1 << 20 || !cpu.bus.guest_probe(a.data, len, false) {
+        return None;
+    }
+    let mut bytes = vec![0; len];
+    cpu.bus.guest_read_bytes(a.data, &mut bytes);
+    Some(bytes)
+}
+
+/// Navigate and Navigate2 with their Flags, TargetFrameName and PostData
+/// VARIANTs. navOpenInNewWindow (1), `_blank` and a target that names no
+/// frame open a new window; a frame's name navigates that frame alone
+/// (`events-win98se-86box.txt`, 1i to 1m); navNoHistory (2) takes the
+/// current address's place in the history (1d).
+fn navigate_with(
+    cpu: &mut Cpu,
+    slot: usize,
+    url: &str,
+    [flags, target, post]: [u32; 3],
+) -> Option<u32> {
+    let flags = read_variant_i32(cpu, flags).unwrap_or(0);
+    let target = read_variant_string(cpu, target).unwrap_or_default();
+    let nav = Nav {
+        push: true,
+        replace: flags & 2 != 0,
+        post: read_post_data(cpu, post),
+        ..Nav::default()
+    };
+    let t = target.trim().to_ascii_lowercase();
+    if flags & 1 != 0 || t == "_blank" {
+        return navigate_new_window(cpu, slot, &nav);
+    }
+    if !t.is_empty() && !matches!(t.as_str(), "_self" | "_top" | "_parent") {
+        let base = browser(cpu, slot).filter(|b| b.frame_docs.contains_key(&t));
+        let Some(base) = base.map(|b| b.url.clone()) else {
+            return navigate_new_window(cpu, slot, &nav);
+        };
+        let resolved = resolve_url(&base, url, super::nls::ansi(cpu));
+        return navigate_in_frame(cpu, slot, target.trim(), &resolved, &nav);
+    }
+    navigate(cpu, slot, url, nav)
 }
 
 fn wb_navigate2(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
@@ -1269,28 +1490,51 @@ fn wb_navigate2(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         return Some(E_INVALIDARG);
     };
     let url = read_variant_string(cpu, args[1]).unwrap_or_default();
-    navigate_to(cpu, slot, &url, true)
+    navigate_with(cpu, slot, &url, [args[2], args[3], args[4]])
 }
 
 fn wb_refresh(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let Some(slot) = lookup(cpu, args[0]) else {
         return Some(E_INVALIDARG);
     };
-    let url = browser(cpu, slot)
-        .map(|b| b.url.clone())
-        .unwrap_or_default();
+    let cp = super::nls::ansi(cpu);
+    let Some((url, title)) = browser(cpu, slot).map(|b| (b.url.clone(), b.title.clone())) else {
+        return Some(S_OK);
+    };
     if url.is_empty() {
         return Some(S_OK);
     }
-    navigate_to(cpu, slot, &url, false)
+    // The page is read again with no BeforeNavigate2, NavigateComplete2
+    // or DocumentComplete (`props-win98se-86box.txt`, 10).
+    let title = if title.is_empty() {
+        event_url(&url, cp)
+    } else {
+        title
+    };
+    let plan = events::refresh_plan(&status_url(&url), &title);
+    events::start(cpu, slot, plan)
 }
 
 fn wb_refresh2(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     wb_refresh(cpu, args)
 }
 
-fn wb_stop(_: &mut Cpu, _: &[u32]) -> Option<u32> {
-    Some(S_OK)
+fn wb_stop(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let Some(slot) = lookup(cpu, args[0]) else {
+        return Some(E_INVALIDARG);
+    };
+    // A CommandStateChange from the message loop
+    // (`props-win98se-86box.txt`, 10); a navigation under way stops.
+    let mut plan = Vec::new();
+    if let Some(b) = browser(cpu, slot)
+        && !b.events.is_empty()
+    {
+        let ready = if b.saved_html.is_some() { 4 } else { 0 };
+        plan.push(events::state(ready, false));
+        b.pending_page = None;
+    }
+    plan.extend(events::stop_plan());
+    events::start(cpu, slot, plan)
 }
 
 fn wb_get_self(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
@@ -1333,16 +1577,80 @@ fn wb_get_type(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if !writable(cpu, args[1], 4) {
         return Some(E_POINTER);
     }
-    if browser(cpu, slot).is_none_or(|b| b.ready_state == 0) {
+    let Some(kind) = document_type(cpu, slot) else {
         cpu.bus.guest_write_32(args[1], 0);
         return Some(E_FAIL);
-    }
-    let s = alloc_bstr(cpu, "HTML Document");
+    };
+    let s = alloc_bstr(cpu, kind);
     if s == 0 {
         return Some(E_OUTOFMEMORY);
     }
     cpu.bus.guest_write_32(args[1], s);
     Some(S_OK)
+}
+
+/// The Type of the page that is shown: none before a navigation
+/// (`props-win98se-86box.txt`, 10).
+fn document_type(cpu: &mut Cpu, slot: usize) -> Option<&'static str> {
+    browser(cpu, slot)?
+        .saved_html
+        .is_some()
+        .then_some("Microsoft HTML Document 5.0")
+}
+
+/// FullName: the path of the program's file (`props-win98se-86box.txt`,
+/// 10).
+fn host_path(cpu: &mut Cpu) -> String {
+    let p = super::process(cpu);
+    p.modules
+        .iter()
+        .find(|m| m.base == p.image_base)
+        .map(|m| m.path.clone())
+        .unwrap_or_default()
+}
+
+/// Path: the folder of the program's file, with its backslash.
+fn host_folder(cpu: &mut Cpu) -> String {
+    let path = host_path(cpu);
+    match path.rfind('\\') {
+        Some(at) => path[..=at].to_string(),
+        None => String::new(),
+    }
+}
+
+fn write_bstr_out(cpu: &mut Cpu, at: u32, text: &str) -> Option<u32> {
+    if !writable(cpu, at, 4) {
+        return Some(E_POINTER);
+    }
+    let s = alloc_bstr(cpu, text);
+    if s == 0 {
+        return Some(E_OUTOFMEMORY);
+    }
+    cpu.bus.guest_write_32(at, s);
+    Some(S_OK)
+}
+
+fn wb_get_full_name(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let path = host_path(cpu);
+    write_bstr_out(cpu, args[1], &path)
+}
+
+fn wb_get_path(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let folder = host_folder(cpu);
+    write_bstr_out(cpu, args[1], &folder)
+}
+
+/// get_StatusText: E_FAIL, with NULL written (`props-win98se-86box.txt`).
+fn wb_get_status_text(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    if !writable(cpu, args[1], 4) {
+        return Some(E_POINTER);
+    }
+    cpu.bus.guest_write_32(args[1], 0);
+    Some(E_FAIL)
+}
+
+fn wb_fail(_: &mut Cpu, _: &[u32]) -> Option<u32> {
+    Some(E_FAIL)
 }
 
 fn wb_get_name(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
@@ -1350,18 +1658,6 @@ fn wb_get_name(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         return Some(E_POINTER);
     }
     let s = alloc_bstr(cpu, "Microsoft Web Browser Control");
-    if s == 0 {
-        return Some(E_OUTOFMEMORY);
-    }
-    cpu.bus.guest_write_32(args[1], s);
-    Some(S_OK)
-}
-
-fn wb_get_empty_bstr(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    if !writable(cpu, args[1], 4) {
-        return Some(E_POINTER);
-    }
-    let s = alloc_bstr(cpu, "");
     if s == 0 {
         return Some(E_OUTOFMEMORY);
     }
@@ -1382,28 +1678,13 @@ fn wb_get_left(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 }
 
 fn wb_put_left(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let Some(slot) = lookup(cpu, args[0]) else {
-        return Some(E_INVALIDARG);
-    };
-    let move_args = browser(cpu, slot).and_then(|b| {
-        let w = (b.rect_right - b.rect_left).max(0);
-        let h = (b.rect_bottom - b.rect_top).max(0);
-        b.rect_left = args[1] as i32;
-        b.rect_right = b.rect_left + w;
-        (b.hwnd != 0).then_some((b.hwnd, b.visible, b.rect_left, b.rect_top, w, h))
-    });
-    if let Some((hwnd, vis, l, top, w, h)) = move_args {
-        let show = if vis { SW_SHOW } else { SW_HIDE };
-        return task::start(
-            cpu,
-            task::SHDOCVW,
-            vec![
-                K_MOVE, hwnd, show, 1, l as u32, top as u32, w as u32, h as u32,
-            ],
-            0,
-        );
-    }
-    Some(S_OK)
+    // Windows 98 SE keeps the size and place the container gave
+    // (`props-win98se-86box.txt`, 10).
+    Some(if lookup(cpu, args[0]).is_some() {
+        S_OK
+    } else {
+        E_INVALIDARG
+    })
 }
 
 fn wb_get_top(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
@@ -1419,28 +1700,13 @@ fn wb_get_top(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 }
 
 fn wb_put_top(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let Some(slot) = lookup(cpu, args[0]) else {
-        return Some(E_INVALIDARG);
-    };
-    let move_args = browser(cpu, slot).and_then(|b| {
-        let w = (b.rect_right - b.rect_left).max(0);
-        let h = (b.rect_bottom - b.rect_top).max(0);
-        b.rect_top = args[1] as i32;
-        b.rect_bottom = b.rect_top + h;
-        (b.hwnd != 0).then_some((b.hwnd, b.visible, b.rect_left, b.rect_top, w, h))
-    });
-    if let Some((hwnd, vis, l, top, w, h)) = move_args {
-        let show = if vis { SW_SHOW } else { SW_HIDE };
-        return task::start(
-            cpu,
-            task::SHDOCVW,
-            vec![
-                K_MOVE, hwnd, show, 1, l as u32, top as u32, w as u32, h as u32,
-            ],
-            0,
-        );
-    }
-    Some(S_OK)
+    // Windows 98 SE keeps the size and place the container gave
+    // (`props-win98se-86box.txt`, 10).
+    Some(if lookup(cpu, args[0]).is_some() {
+        S_OK
+    } else {
+        E_INVALIDARG
+    })
 }
 
 fn wb_get_width(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
@@ -1456,27 +1722,13 @@ fn wb_get_width(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 }
 
 fn wb_put_width(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let Some(slot) = lookup(cpu, args[0]) else {
-        return Some(E_INVALIDARG);
-    };
-    let move_args = browser(cpu, slot).and_then(|b| {
-        let w = (args[1] as i32).max(0);
-        let h = (b.rect_bottom - b.rect_top).max(0);
-        b.rect_right = b.rect_left + w;
-        (b.hwnd != 0).then_some((b.hwnd, b.visible, b.rect_left, b.rect_top, w, h))
-    });
-    if let Some((hwnd, vis, l, top, w, h)) = move_args {
-        let show = if vis { SW_SHOW } else { SW_HIDE };
-        return task::start(
-            cpu,
-            task::SHDOCVW,
-            vec![
-                K_MOVE, hwnd, show, 1, l as u32, top as u32, w as u32, h as u32,
-            ],
-            0,
-        );
-    }
-    Some(S_OK)
+    // Windows 98 SE keeps the size and place the container gave
+    // (`props-win98se-86box.txt`, 10).
+    Some(if lookup(cpu, args[0]).is_some() {
+        S_OK
+    } else {
+        E_INVALIDARG
+    })
 }
 
 fn wb_get_height(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
@@ -1492,35 +1744,32 @@ fn wb_get_height(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 }
 
 fn wb_put_height(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let Some(slot) = lookup(cpu, args[0]) else {
-        return Some(E_INVALIDARG);
-    };
-    let move_args = browser(cpu, slot).and_then(|b| {
-        let w = (b.rect_right - b.rect_left).max(0);
-        let h = (args[1] as i32).max(0);
-        b.rect_bottom = b.rect_top + h;
-        (b.hwnd != 0).then_some((b.hwnd, b.visible, b.rect_left, b.rect_top, w, h))
-    });
-    if let Some((hwnd, vis, l, top, w, h)) = move_args {
-        let show = if vis { SW_SHOW } else { SW_HIDE };
-        return task::start(
-            cpu,
-            task::SHDOCVW,
-            vec![
-                K_MOVE, hwnd, show, 1, l as u32, top as u32, w as u32, h as u32,
-            ],
-            0,
-        );
-    }
-    Some(S_OK)
+    // Windows 98 SE keeps the size and place the container gave
+    // (`props-win98se-86box.txt`, 10).
+    Some(if lookup(cpu, args[0]).is_some() {
+        S_OK
+    } else {
+        E_INVALIDARG
+    })
 }
 
 /// The title of the page that is open, or its address without one.
 fn location_name(cpu: &mut Cpu, slot: usize) -> String {
     browser(cpu, slot)
-        .map(|b| match b.title.as_str() {
-            "" => b.url.clone(),
-            title => title.to_string(),
+        .map(|b| {
+            let (doc, _) = doc_part(&b.url);
+            if b.url.is_empty() {
+                String::new()
+            } else if is_local_path(doc) {
+                // The file's name (`events-win98se-86box.txt`, 1a).
+                file_stem(doc)
+            } else if doc.to_ascii_lowercase().starts_with("res:") {
+                // The error page's title (`fail-win98se-86box.txt`, 8c).
+                b.title.clone()
+            } else {
+                // A network address (8a).
+                b.url.clone()
+            }
         })
         .unwrap_or_default()
 }
@@ -1538,7 +1787,9 @@ fn wb_get_location_name(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         return Some(E_OUTOFMEMORY);
     }
     cpu.bus.guest_write_32(args[1], s);
-    Some(S_OK)
+    // S_FALSE before a navigation, as LocationURL
+    // (`props-win98se-86box.txt`, 10).
+    Some(if title.is_empty() { S_FALSE } else { S_OK })
 }
 
 fn wb_get_location_url(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
@@ -1568,10 +1819,13 @@ fn wb_get_busy(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if !writable(cpu, args[1], 2) {
         return Some(E_POINTER);
     }
-    cpu.bus.guest_write_16(args[1], VARIANT_FALSE);
-    if browser(cpu, slot).is_none_or(|b| b.ready_state == 0) {
+    // E_FAIL, with nothing written, before the control is activated
+    // (`props-win98se-86box.txt`, 10).
+    let Some(busy) = browser(cpu, slot).filter(|b| b.hwnd != 0).map(|b| b.busy) else {
         return Some(E_FAIL);
-    }
+    };
+    cpu.bus
+        .guest_write_16(args[1], if busy { VARIANT_TRUE } else { VARIANT_FALSE });
     Some(S_OK)
 }
 
@@ -1620,29 +1874,36 @@ fn put_vbool(cpu: &mut Cpu, args: &[u32], f: impl FnOnce(&mut WebBrowser, bool))
     Some(S_OK)
 }
 
+/// A put that fires the property's event, OnVisible (254) and the like,
+/// with the value as the program gave it (`props-win98se-86box.txt`, 10).
+fn put_vbool_event(
+    cpu: &mut Cpu,
+    args: &[u32],
+    dispid: i32,
+    f: impl FnOnce(&mut WebBrowser, bool),
+) -> Option<u32> {
+    let Some(slot) = lookup(cpu, args[0]) else {
+        return Some(E_INVALIDARG);
+    };
+    if let Some(b) = browser(cpu, slot) {
+        f(b, (args[1] as u16) != 0);
+    }
+    events::fire_property(cpu, slot, dispid, args[1] as u16)
+}
+
 fn wb_get_visible(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     get_vbool(cpu, args, |b| b.visible)
 }
 fn wb_put_visible(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let Some(slot) = lookup(cpu, args[0]) else {
-        return Some(E_INVALIDARG);
-    };
-    let vis = (args[1] as u16) != 0;
-    let hwnd = browser(cpu, slot).map_or(0, |b| {
-        b.visible = vis;
-        b.hwnd
-    });
-    if hwnd != 0 {
-        let show = if vis { SW_SHOW } else { SW_HIDE };
-        return task::start(cpu, task::SHDOCVW, vec![K_MOVE, hwnd, show, 0], 0);
-    }
-    Some(S_OK)
+    // The value is kept, and the window stays as it is
+    // (`props-win98se-86box.txt`, 10).
+    put_vbool_event(cpu, args, 254, |b, v| b.visible = v)
 }
 fn wb_get_status_bar(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     get_vbool(cpu, args, |b| b.status_bar)
 }
 fn wb_put_status_bar(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    put_vbool(cpu, args, |b, v| b.status_bar = v)
+    put_vbool_event(cpu, args, 257, |b, v| b.status_bar = v)
 }
 fn wb_get_tool_bar(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let Some(slot) = lookup(cpu, args[0]) else {
@@ -1656,25 +1917,20 @@ fn wb_get_tool_bar(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     Some(S_OK)
 }
 fn wb_put_tool_bar(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let Some(slot) = lookup(cpu, args[0]) else {
-        return Some(E_INVALIDARG);
-    };
-    if let Some(b) = browser(cpu, slot) {
-        b.tool_bar = args[1] as i32;
-    }
-    Some(S_OK)
+    // Any value but 0 reads back as -1 (`props-win98se-86box.txt`, 10).
+    put_vbool_event(cpu, args, 255, |b, v| b.tool_bar = -(v as i32))
 }
 fn wb_get_menu_bar(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     get_vbool(cpu, args, |b| b.menu_bar)
 }
 fn wb_put_menu_bar(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    put_vbool(cpu, args, |b, v| b.menu_bar = v)
+    put_vbool_event(cpu, args, 256, |b, v| b.menu_bar = v)
 }
 fn wb_get_full_screen(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     get_vbool(cpu, args, |b| b.full_screen)
 }
 fn wb_put_full_screen(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    put_vbool(cpu, args, |b, v| b.full_screen = v)
+    put_vbool_event(cpu, args, 258, |b, v| b.full_screen = v)
 }
 fn wb_get_offline(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     get_vbool(cpu, args, |b| b.offline)
@@ -1695,6 +1951,14 @@ fn wb_put_register_as_browser(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     put_vbool(cpu, args, |b, v| b.register_as_browser = v)
 }
 fn wb_get_register_as_drop_target(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    // E_FAIL, with nothing written, before the control is activated
+    // (`props-win98se-86box.txt`, 10).
+    let active = lookup(cpu, args[0])
+        .and_then(|slot| browser(cpu, slot))
+        .is_some_and(|b| b.hwnd != 0);
+    if !active {
+        return Some(E_FAIL);
+    }
     get_vbool(cpu, args, |b| b.register_as_drop_target)
 }
 fn wb_put_register_as_drop_target(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
@@ -1704,19 +1968,20 @@ fn wb_get_theater_mode(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     get_vbool(cpu, args, |b| b.theater_mode)
 }
 fn wb_put_theater_mode(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    put_vbool(cpu, args, |b, v| b.theater_mode = v)
+    put_vbool_event(cpu, args, 260, |b, v| b.theater_mode = v)
 }
 fn wb_get_address_bar(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     get_vbool(cpu, args, |b| b.address_bar)
 }
 fn wb_put_address_bar(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    put_vbool(cpu, args, |b, v| b.address_bar = v)
+    put_vbool_event(cpu, args, 261, |b, v| b.address_bar = v)
 }
-fn wb_get_resizable(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    get_vbool(cpu, args, |b| b.resizable)
+fn wb_get_resizable(_: &mut Cpu, _: &[u32]) -> Option<u32> {
+    // `props-win98se-86box.txt`, 10: E_NOTIMPL, with nothing written.
+    Some(E_NOTIMPL)
 }
-fn wb_put_resizable(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    put_vbool(cpu, args, |b, v| b.resizable = v)
+fn wb_put_resizable(_: &mut Cpu, _: &[u32]) -> Option<u32> {
+    Some(E_NOTIMPL)
 }
 
 fn wb_get_ready_state(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
@@ -2043,15 +2308,22 @@ fn persist_get_class_id(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     Some(S_OK)
 }
 
-fn persist_is_dirty(_: &mut Cpu, _: &[u32]) -> Option<u32> {
-    Some(S_FALSE)
+/// IsDirty: S_OK once a navigation has shown a page, S_FALSE before
+/// (`props-win98se-86box.txt`, 11: s3 and s4).
+fn persist_is_dirty(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let dirty = lookup(cpu, args[0])
+        .and_then(|slot| browser(cpu, slot))
+        .is_some_and(|b| b.saved_html.is_some());
+    Some(if dirty { S_OK } else { S_FALSE })
 }
 
+/// GetSizeMax: 8224 bytes, before and after a navigation
+/// (`props-win98se-86box.txt`, 11).
 fn persist_get_size_max(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if !writable(cpu, args[1], 8) {
         return Some(E_POINTER);
     }
-    cpu.bus.guest_write_32(args[1], 0);
+    cpu.bus.guest_write_32(args[1], 8224);
     cpu.bus.guest_write_32(args[1] + 4, 0);
     Some(S_OK)
 }
@@ -2131,9 +2403,13 @@ fn view_get_extent(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 // --- IProvideClassInfo2 ---
 
 fn provide_ci_get_guid(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    // GUIDKIND_DEFAULT_SOURCE_DISP_IID == 1.
+    // GUIDKIND_DEFAULT_SOURCE_DISP_IID == 1. Other kinds give E_FAIL,
+    // with a zero GUID written (`props-win98se-86box.txt`, 11).
     if args[1] != 1 {
-        return Some(E_INVALIDARG);
+        if !Guid::new(0, 0, 0, [0; 8]).write(cpu, args[2]) {
+            return Some(E_POINTER);
+        }
+        return Some(E_FAIL);
     }
     let guid =
         lookup(cpu, args[0])
@@ -2175,23 +2451,262 @@ fn cpc_find_connection_point(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         // Windows 98 SE returns E_NOINTERFACE (fixtures/probe-webbrowser).
         return Some(E_NOINTERFACE);
     };
-    let existing = browser(cpu, slot).map_or(0, |b| b.cp_ifaces[kind as usize]);
+    let Some(cp) = connection_point(cpu, slot, kind) else {
+        return Some(E_OUTOFMEMORY);
+    };
+    cpu.bus.guest_write_32(out, cp);
+    Some(S_OK)
+}
+
+/// The connection point of the kind `kind`, with a reference for the
+/// caller.
+fn connection_point(cpu: &mut Cpu, slot: usize, kind: u32) -> Option<u32> {
+    let existing = browser(cpu, slot)?.cp_ifaces[kind as usize];
     let cp = if existing != 0 {
         existing
     } else {
-        let Some(p) = com::new_interface(cpu, dll(), V_CP, (slot + 1) as u32, 4) else {
-            return Some(E_OUTOFMEMORY);
-        };
+        let p = com::new_interface(cpu, dll(), V_CP, (slot + 1) as u32, 4)?;
         cpu.bus.guest_write_32(p + com::HEADER, kind);
         if let Some(b) = browser(cpu, slot) {
             b.cp_ifaces[kind as usize] = p;
         }
         p
     };
-    if let Some(b) = browser(cpu, slot) {
-        b.refs += 1;
+    browser(cpu, slot)?.refs += 1;
+    Some(cp)
+}
+
+// --- IEnumConnectionPoints ---
+
+const IID_IENUMCONNECTIONPOINTS: Guid = Guid::new(
+    0xB196_B285,
+    0xBAB4,
+    0x101A,
+    [0xB6, 0x9C, 0x00, 0xAA, 0x00, 0x34, 0x1D, 0x07],
+);
+
+/// The connection points that EnumConnectionPoints gives, in its order
+/// (`props-win98se-86box.txt`, 11).
+const ENUM_ORDER: [u32; 3] = [CP_EVENTS2, CP_EVENTS, CP_PROP];
+
+/// A new enumerator at `pos`, which holds a reference to the control.
+/// Its data: the place, then its own references.
+fn new_enum(cpu: &mut Cpu, slot: usize, pos: u32) -> Option<u32> {
+    let p = com::new_interface(cpu, dll(), V_ENUMCP, (slot + 1) as u32, 8)?;
+    cpu.bus.guest_write_32(p + com::HEADER, pos);
+    cpu.bus.guest_write_32(p + com::HEADER + 4, 1);
+    browser(cpu, slot)?.refs += 1;
+    Some(p)
+}
+
+fn enum_lookup(cpu: &mut Cpu, this: u32) -> Option<usize> {
+    let (v, id) = com::interface_of(cpu, dll(), this)?;
+    if v != V_ENUMCP {
+        return None;
     }
-    cpu.bus.guest_write_32(out, cp);
+    let slot = (id as usize).checked_sub(1)?;
+    state(cpu).browsers.get(slot)?.as_ref()?;
+    Some(slot)
+}
+
+fn cpc_enum_connection_points(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let Some(slot) = lookup(cpu, args[0]) else {
+        return Some(E_INVALIDARG);
+    };
+    if !writable(cpu, args[1], 4) {
+        return Some(E_POINTER);
+    }
+    let Some(e) = new_enum(cpu, slot, 0) else {
+        return Some(E_OUTOFMEMORY);
+    };
+    cpu.bus.guest_write_32(args[1], e);
+    Some(S_OK)
+}
+
+fn enum_query_interface(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    if enum_lookup(cpu, args[0]).is_none() {
+        return Some(E_INVALIDARG);
+    }
+    let out = args[2];
+    if !writable(cpu, out, 4) {
+        return Some(E_POINTER);
+    }
+    cpu.bus.guest_write_32(out, 0);
+    let Some(iid) = Guid::read(cpu, args[1]) else {
+        return Some(E_INVALIDARG);
+    };
+    if iid != com::IID_IUNKNOWN && iid != IID_IENUMCONNECTIONPOINTS {
+        return Some(E_NOINTERFACE);
+    }
+    enum_add_ref(cpu, args);
+    cpu.bus.guest_write_32(out, args[0]);
+    Some(S_OK)
+}
+
+fn enum_add_ref(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    enum_lookup(cpu, args[0])?;
+    let at = args[0] + com::HEADER + 4;
+    let refs = cpu.bus.guest_read_32(at) + 1;
+    cpu.bus.guest_write_32(at, refs);
+    Some(refs)
+}
+
+fn enum_release(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let Some(slot) = enum_lookup(cpu, args[0]) else {
+        return Some(0);
+    };
+    let at = args[0] + com::HEADER + 4;
+    let refs = cpu.bus.guest_read_32(at).saturating_sub(1);
+    cpu.bus.guest_write_32(at, refs);
+    if refs > 0 {
+        return Some(refs);
+    }
+    com::free_interface(cpu, args[0]);
+    release_slot(cpu, slot).map(|_| 0)
+}
+
+fn enum_next(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let Some(slot) = enum_lookup(cpu, args[0]) else {
+        return Some(E_INVALIDARG);
+    };
+    let (count, out, fetched_at) = (args[1], args[2], args[3]);
+    if count == 0 || !writable(cpu, out, 4 * count.min(3) as usize) {
+        return Some(E_POINTER);
+    }
+    let at = args[0] + com::HEADER;
+    let mut pos = cpu.bus.guest_read_32(at);
+    let mut fetched = 0;
+    while fetched < count && (pos as usize) < ENUM_ORDER.len() {
+        let Some(cp) = connection_point(cpu, slot, ENUM_ORDER[pos as usize]) else {
+            return Some(E_OUTOFMEMORY);
+        };
+        cpu.bus.guest_write_32(out + 4 * fetched, cp);
+        fetched += 1;
+        pos += 1;
+    }
+    cpu.bus.guest_write_32(at, pos);
+    if writable(cpu, fetched_at, 4) {
+        cpu.bus.guest_write_32(fetched_at, fetched);
+    }
+    Some(if fetched == count { S_OK } else { S_FALSE })
+}
+
+fn enum_skip(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    if enum_lookup(cpu, args[0]).is_none() {
+        return Some(E_INVALIDARG);
+    }
+    let at = args[0] + com::HEADER;
+    let pos = cpu.bus.guest_read_32(at).saturating_add(args[1]);
+    let end = ENUM_ORDER.len() as u32;
+    cpu.bus.guest_write_32(at, pos.min(end));
+    Some(if pos <= end { S_OK } else { S_FALSE })
+}
+
+fn enum_reset(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    if enum_lookup(cpu, args[0]).is_none() {
+        return Some(E_INVALIDARG);
+    }
+    cpu.bus.guest_write_32(args[0] + com::HEADER, 0);
+    Some(S_OK)
+}
+
+fn enum_clone(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let Some(slot) = enum_lookup(cpu, args[0]) else {
+        return Some(E_INVALIDARG);
+    };
+    if !writable(cpu, args[1], 4) {
+        return Some(E_POINTER);
+    }
+    let pos = cpu.bus.guest_read_32(args[0] + com::HEADER);
+    let Some(e) = new_enum(cpu, slot, pos) else {
+        return Some(E_OUTOFMEMORY);
+    };
+    cpu.bus.guest_write_32(args[1], e);
+    Some(S_OK)
+}
+
+// --- The IDispatch of a frame ---
+
+fn frame_lookup(cpu: &mut Cpu, this: u32) -> Option<usize> {
+    let (v, id) = com::interface_of(cpu, dll(), this)?;
+    if v != V_FRAME {
+        return None;
+    }
+    let slot = (id as usize).checked_sub(1)?;
+    state(cpu).browsers.get(slot)?.as_ref()?;
+    Some(slot)
+}
+
+fn frame_query_interface(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let Some(slot) = frame_lookup(cpu, args[0]) else {
+        return Some(E_INVALIDARG);
+    };
+    let out = args[2];
+    if !writable(cpu, out, 4) {
+        return Some(E_POINTER);
+    }
+    cpu.bus.guest_write_32(out, 0);
+    let Some(iid) = Guid::read(cpu, args[1]) else {
+        return Some(E_INVALIDARG);
+    };
+    if iid != com::IID_IUNKNOWN && iid != IID_IDISPATCH {
+        return Some(E_NOINTERFACE);
+    }
+    browser(cpu, slot)?.refs += 1;
+    cpu.bus.guest_write_32(out, args[0]);
+    Some(S_OK)
+}
+
+fn frame_add_ref(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let Some(slot) = frame_lookup(cpu, args[0]) else {
+        return Some(0);
+    };
+    let b = browser(cpu, slot)?;
+    b.refs += 1;
+    Some(b.refs)
+}
+
+fn frame_release(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let Some(slot) = frame_lookup(cpu, args[0]) else {
+        return Some(0);
+    };
+    release_slot(cpu, slot)
+}
+
+/// A frame's members aren't there: its document is #4462's.
+fn frame_get_ids_of_names(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let (count, out) = (args[3], args[5]);
+    if writable(cpu, out, 4 * count.min(64) as usize) {
+        for i in 0..count.min(64) {
+            cpu.bus.guest_write_32(out + 4 * i, DISPID_UNKNOWN);
+        }
+    }
+    Some(DISP_E_UNKNOWNNAME)
+}
+
+fn frame_invoke(_: &mut Cpu, _: &[u32]) -> Option<u32> {
+    Some(DISP_E_MEMBERNOTFOUND)
+}
+
+// --- IOleObject::GetUserType ---
+
+/// "Microsoft Web Browser" for each form (`props-win98se-86box.txt`, 11),
+/// in memory from CoTaskMemAlloc.
+fn ole_get_user_type(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let out = args[2];
+    if !writable(cpu, out, 4) {
+        return Some(E_POINTER);
+    }
+    let text: Vec<u16> = "Microsoft Web Browser".encode_utf16().chain([0]).collect();
+    let at = ole32::task_alloc(cpu, 2 * text.len() as u32);
+    if at == 0 {
+        cpu.bus.guest_write_32(out, 0);
+        return Some(E_OUTOFMEMORY);
+    }
+    for (i, unit) in text.iter().enumerate() {
+        cpu.bus.guest_write_16(at + 2 * i as u32, *unit);
+    }
+    cpu.bus.guest_write_32(out, at);
     Some(S_OK)
 }
 
@@ -2348,8 +2863,29 @@ fn clock_from_epoch_ms(ms: i64) -> script::Clock {
     script::Clock::from_epoch_ms(ms).unwrap_or_default()
 }
 
+/// What a navigation asks for besides its address.
+#[derive(Clone, Debug, Default)]
+struct Nav {
+    /// The new address goes in the history after the current one.
+    push: bool,
+    /// The control's window gets the focus first (a click).
+    focus: bool,
+    /// GoBack and GoForward: the place in the history it goes to.
+    target: Option<usize>,
+    /// navNoHistory (2): the new address takes the current one's place.
+    replace: bool,
+    /// The program's post data.
+    post: Option<Vec<u8>>,
+    /// A click on a link: the address that the status text shows first.
+    hover: Option<String>,
+}
+
 fn navigate_to(cpu: &mut Cpu, slot: usize, raw_url: &str, push_history: bool) -> Option<u32> {
-    navigate_to_inner(cpu, slot, raw_url, push_history, false, None)
+    let nav = Nav {
+        push: push_history,
+        ..Nav::default()
+    };
+    navigate(cpu, slot, raw_url, nav)
 }
 
 fn navigate_to_inner(
@@ -2360,124 +2896,377 @@ fn navigate_to_inner(
     focus_hwnd: bool,
     target_history_pos: Option<usize>,
 ) -> Option<u32> {
+    let nav = Nav {
+        push: push_history,
+        focus: focus_hwnd,
+        target: target_history_pos,
+        ..Nav::default()
+    };
+    navigate(cpu, slot, raw_url, nav)
+}
+
+/// Whether `url` is a network address, which can't be reached.
+fn is_network(url: &str) -> bool {
+    let lower = url.to_ascii_lowercase();
+    ["http:", "https:", "ftp:", "mailto:"]
+        .iter()
+        .any(|s| lower.starts_with(s))
+}
+
+/// Whether `url` is a path on a drive.
+fn is_local_path(url: &str) -> bool {
+    url.len() >= 2 && url.as_bytes()[1] == b':' && url.as_bytes()[0].is_ascii_alphabetic()
+}
+
+/// `url` up to its `#`, and what follows it (empty after a bare `#`).
+fn doc_part(url: &str) -> (&str, Option<&str>) {
+    match url.find('#') {
+        Some(at) => (&url[..at], Some(&url[at + 1..])),
+        None => (url, None),
+    }
+}
+
+/// The address the control keeps for `url`: a `file:` URL becomes its
+/// path, with the fragment kept.
+fn stored_url(url: &str, cp: super::nls::CodePage) -> String {
+    let is_file = url
+        .as_bytes()
+        .get(..5)
+        .is_some_and(|b| b.eq_ignore_ascii_case(b"file:"));
+    if !is_file {
+        return url.to_string();
+    }
+    let path = url_to_win_path(url, cp);
+    match url.find('#') {
+        Some(at) => format!("{path}{}", &url[at..]),
+        None => path,
+    }
+}
+
+/// The address the events carry for the stored address `url`: a path as
+/// the program gave it, or its `file:///` form with a fragment, as
+/// `click-win98se-86box.txt` (7b) shows.
+fn event_url(url: &str, cp: super::nls::CodePage) -> String {
+    if url.contains('#') && is_local_path(url) {
+        format_location_url(url, cp)
+    } else {
+        url.to_string()
+    }
+}
+
+/// The address in the status texts: `file://` and the path for a file.
+fn status_url(url: &str) -> String {
+    let (doc, _) = doc_part(url);
+    if is_local_path(doc) {
+        format!("file://{doc}")
+    } else {
+        doc.to_string()
+    }
+}
+
+/// A file's name without its extension, which the first TitleChange and
+/// LocationName give (`events-win98se-86box.txt`, 1a).
+fn file_stem(path: &str) -> String {
+    let (doc, _) = doc_part(path);
+    let name = doc.rsplit(['\\', '/']).next().unwrap_or(doc);
+    match name.rfind('.') {
+        Some(at) if at > 0 => name[..at].to_string(),
+        _ => name.to_string(),
+    }
+}
+
+/// The host part of a network address.
+fn host_of(url: &str) -> String {
+    let rest = url.split_once("://").map_or(url, |(_, r)| r);
+    rest.split(['/', '?', '#'])
+        .next()
+        .unwrap_or(rest)
+        .to_string()
+}
+
+/// The page that Windows shows for an address it can't reach, titled as
+/// its own is (`fail-win98se-86box.txt`, 8a to 8c), in our own words.
+fn error_page() -> Page {
+    let html = concat!(
+        "<html><head><title>Cannot find server</title></head>",
+        "<body bgcolor=\"#ffffff\" text=\"#000000\">",
+        "<font face=\"Arial\" size=\"3\"><b>The page cannot be shown</b></font><br><br>",
+        "<font face=\"Arial\" size=\"2\">The address could not be reached.</font>",
+        "</body></html>",
+    );
+    Page {
+        raw_html: html.as_bytes().to_vec(),
+        ..Page::default()
+    }
+}
+
+/// The address of the error page for the missing file `path`
+/// (`fail-win98se-86box.txt`, 8c).
+fn missing_file_url(path: &str) -> String {
+    format!("{}#file://{path}", events::ERROR_PAGE)
+}
+
+fn navigate(cpu: &mut Cpu, slot: usize, raw_url: &str, nav: Nav) -> Option<u32> {
     let base_url = browser(cpu, slot)
         .map(|b| b.url.clone())
         .unwrap_or_default();
     let cp = super::nls::ansi(cpu);
     let resolved = resolve_url(&base_url, raw_url, cp);
     if resolved.to_ascii_lowercase().starts_with("javascript:") {
-        if focus_hwnd && let Some(hwnd) = browser(cpu, slot).map(|b| b.hwnd).filter(|&h| h != 0) {
+        if nav.focus
+            && let Some(hwnd) = browser(cpu, slot).map(|b| b.hwnd).filter(|&h| h != 0)
+        {
             return task::start(cpu, task::SHDOCVW, vec![K_MOVE, hwnd, SW_SHOW, 2], 0);
         }
         return Some(S_OK);
     }
-
-    // Same-document fragment navigation: scroll directly without reloading.
-    // Refresh, which neither adds to the history nor moves in it, reloads.
-    let (new_doc, new_frag) = split_fragment(&resolved);
-    let (cur_doc, _) = split_fragment(&base_url);
-    let jump = resolved.contains('#')
-        && (push_history || target_history_pos.is_some())
+    let stored = stored_url(&resolved, cp);
+    let ev = event_url(&stored, cp);
+    let (new_doc, _) = doc_part(&stored);
+    let (cur_doc, _) = doc_part(&base_url);
+    let shown = browser(cpu, slot).is_some_and(|b| b.doc.is_some() || b.saved_html.is_some());
+    let jump = stored.contains('#')
+        && (nav.push || nav.target.is_some())
         && !cur_doc.is_empty()
         && new_doc.eq_ignore_ascii_case(cur_doc)
-        && browser(cpu, slot).is_some_and(|b| b.doc.is_some() || b.saved_html.is_some());
-    if jump {
-        let hwnd = browser(cpu, slot).map_or(0, |b| b.hwnd);
-        if let Some(b) = browser(cpu, slot) {
-            if new_frag.is_none() {
-                b.scroll_x = 0;
-                b.scroll_y = 0;
-            }
-            b.pending_anchor = new_frag.map(String::from);
-            b.url = match new_frag {
-                Some(_) => resolved.clone(),
-                None => new_doc.to_string(),
-            };
-            record_history(b, push_history, target_history_pos);
-        }
-        if hwnd != 0 {
-            ensure_layout(cpu, slot, hwnd);
-            return task::start(
-                cpu,
-                task::SHDOCVW,
-                vec![K_SCROLL_UPDATE, slot as u32, hwnd, 1, focus_hwnd as u32],
-                128,
-            );
-        }
-        return Some(S_OK);
-    }
-
-    let (hwnd, v2_count, sinks) = {
+        && shown;
+    let (first, offline, ready, shown_url) = {
         let Some(b) = browser(cpu, slot) else {
             return Some(S_OK);
         };
-        b.pending_nav_url = resolved;
-        b.pending_nav_push_history = push_history;
-        b.pending_nav_history_pos = target_history_pos;
-        let v2: Vec<u32> = b
-            .sinks_events2
-            .iter()
-            .copied()
-            .filter(|&s| s != 0)
-            .collect();
-        let v1: Vec<u32> = b.sinks_events.iter().copied().filter(|&s| s != 0).collect();
-        let v2_count = v2.len();
-        let mut all = v2;
-        all.extend(v1);
-        (b.hwnd, v2_count, all)
+        let first = !b.navigated;
+        b.navigated = true;
+        b.pending_nav_url = stored.clone();
+        b.pending_nav_push_history = nav.push;
+        b.pending_nav_history_pos = nav.target;
+        b.pending_nav_replace = nav.replace;
+        b.pending_post = nav.post.clone();
+        b.pending_page = None;
+        let shown_url = b.saved_html.is_some().then(|| event_url(&b.url, cp));
+        (first, b.offline, b.ready_state as i32, shown_url)
     };
-
-    if sinks.is_empty() {
-        finish_navigate(cpu, slot);
-        if hwnd == 0 {
-            return Some(S_OK);
+    let mut target = events::Target {
+        event_url: ev.clone(),
+        status_url: status_url(&stored),
+        name: if is_local_path(new_doc) {
+            file_stem(new_doc)
+        } else {
+            ev.clone()
+        },
+        title: String::new(),
+        frames: Vec::new(),
+    };
+    let plan = if jump {
+        events::fragment_plan(&target)
+    } else if is_network(&stored) {
+        if let Some(b) = browser(cpu, slot) {
+            b.pending_page = Some(Box::new(error_page()));
         }
-        let vars = vec![
-            K_NAV_EVENTS,
-            slot as u32,
-            hwnd,
-            0,
-            0,
-            0,
-            1,
-            focus_hwnd as u32,
-        ];
-        return task::start(cpu, task::SHDOCVW, vars, 320);
-    }
-
-    // K_NAV_EVENTS layout:
-    // var(1)=slot, var(2)=hwnd, var(3)=phase, var(4)=prev_bstr,
-    // var(5)=v2_count, var(6)=loaded_flag (0=before_nav, 1=post_nav),
-    // var(7)=focus_first, var(8..)=sinks (v2 then v1).
-    let mut vars = vec![
-        K_NAV_EVENTS,
-        slot as u32,
-        hwnd,
-        0,
-        0,
-        v2_count as u32,
-        0,
-        focus_hwnd as u32,
-    ];
-    vars.extend(sinks);
-    task::start(cpu, task::SHDOCVW, vars, 320)
+        events::network_plan(&ev, &host_of(&stored), !offline, first)
+    } else {
+        match fetch_page(cpu, new_doc) {
+            Ok(page) => {
+                target.title = match page.doc.title.as_str() {
+                    "" => ev.clone(),
+                    title => title.to_string(),
+                };
+                target.frames = page
+                    .frames
+                    .urls
+                    .iter()
+                    .map(|(key, url)| (key.clone(), event_url(url, cp)))
+                    .collect();
+                if let Some(b) = browser(cpu, slot) {
+                    b.pending_page = Some(Box::new(page));
+                }
+                if nav.target.is_some() {
+                    events::history_plan(&target)
+                } else {
+                    events::load_plan(&target, first)
+                }
+            }
+            Err(()) => {
+                let error_url = missing_file_url(new_doc);
+                events::missing_plan(&ev, shown_url.as_deref(), ready, &error_url, first)
+            }
+        }
+    };
+    start_plan(cpu, slot, plan, &nav)
 }
 
-/// Bring `b`'s history in line with its new address: at `target`, where
-/// GoBack and GoForward go, or in an entry after the current one if `push`.
-fn record_history(b: &mut WebBrowser, push: bool, target: Option<usize>) {
+/// Start `plan`, after the status texts of a click and the focus.
+fn start_plan(cpu: &mut Cpu, slot: usize, plan: Vec<events::Ev>, nav: &Nav) -> Option<u32> {
+    let mut steps = Vec::new();
+    if nav.focus {
+        steps.push(events::Ev {
+            kind: events::FOCUS,
+            ..events::Ev::default()
+        });
+    }
+    if let Some(hover) = &nav.hover {
+        // `click-win98se-86box.txt` (7a): the mouse over the link.
+        for text in ["", hover, hover] {
+            steps.push(events::Ev {
+                kind: events::STATUS,
+                text: text.to_string(),
+                ..events::Ev::default()
+            });
+        }
+    }
+    steps.extend(plan);
+    events::start(cpu, slot, steps)
+}
+
+/// A navigation of the frame `frame` of the frameset that is shown
+/// (`events-win98se-86box.txt`, 1i).
+fn navigate_in_frame(
+    cpu: &mut Cpu,
+    slot: usize,
+    frame: &str,
+    resolved: &str,
+    nav: &Nav,
+) -> Option<u32> {
+    let cp = super::nls::ansi(cpu);
+    let stored = stored_url(resolved, cp);
+    let target = events::Target {
+        event_url: event_url(&stored, cp),
+        status_url: status_url(&stored),
+        ..events::Target::default()
+    };
+    let plan = events::frame_plan(frame, &target, &stored);
+    start_plan(cpu, slot, plan, nav)
+}
+
+/// A navigation to a new window: NewWindow2, and no navigation (1j to 1m
+/// and `click-win98se-86box.txt`, 7c). Opening the window is #4461's.
+fn navigate_new_window(cpu: &mut Cpu, slot: usize, nav: &Nav) -> Option<u32> {
+    start_plan(cpu, slot, events::new_window_plan(), nav)
+}
+
+/// A sink cancelled BeforeNavigate2: the page that is shown stays, as 1n
+/// of `events-win98se-86box.txt` shows.
+fn cancel_navigation(cpu: &mut Cpu, slot: usize) {
+    let cp = super::nls::ansi(cpu);
+    let Some(b) = browser(cpu, slot) else {
+        return;
+    };
+    let shown = b.saved_html.is_some().then(|| event_url(&b.url, cp));
+    let ready = if shown.is_some() { 4 } else { 0 };
+    let mut plan = vec![events::state(ready, false)];
+    plan.extend(events::cancelled_plan(shown.as_deref()));
+    b.events = plan.into();
+    b.pending_page = None;
+    b.pending_post = None;
+    b.pending_nav_url.clear();
+}
+
+/// The IDispatch that the events of a frame's page carry. Windows gives
+/// another object of its own there (`events-win98se-86box.txt`, 1h); ours
+/// is one for all of a control's frames.
+fn frame_disp(cpu: &mut Cpu, slot: usize) -> Option<u32> {
+    let existing = browser(cpu, slot)?.frame_disp;
+    if existing != 0 {
+        return Some(existing);
+    }
+    let ptr = com::new_interface(cpu, dll(), V_FRAME, (slot + 1) as u32, 0)?;
+    if let Some(b) = browser(cpu, slot) {
+        b.frame_disp = ptr;
+    }
+    Some(ptr)
+}
+
+/// Take the step `e` of a navigation, one that isn't an event. The window
+/// to call InvalidateRect on, or SetFocus for `FOCUS`, if any.
+fn act(cpu: &mut Cpu, slot: usize, e: &events::Ev) -> Option<u32> {
+    let hwnd = browser(cpu, slot)?.hwnd;
+    let window = (hwnd != 0).then_some(hwnd);
+    match e.kind {
+        events::HISTORY => {
+            let b = browser(cpu, slot)?;
+            let url = b.pending_nav_url.clone();
+            let (push, target, replace) = (
+                b.pending_nav_push_history,
+                b.pending_nav_history_pos,
+                b.pending_nav_replace,
+            );
+            record_history(b, &url, push, target, replace);
+            None
+        }
+        events::STATE => {
+            let b = browser(cpu, slot)?;
+            b.ready_state = e.a as u32;
+            b.busy = e.b != 0;
+            None
+        }
+        events::COMMIT => {
+            commit(cpu, slot);
+            window
+        }
+        events::JUMP => {
+            let b = browser(cpu, slot)?;
+            b.url = b.pending_nav_url.clone();
+            let (_, frag) = doc_part(&b.url);
+            match frag.filter(|f| !f.is_empty()) {
+                Some(f) => b.pending_anchor = Some(f.to_string()),
+                None => {
+                    b.pending_anchor = None;
+                    b.scroll_x = 0;
+                    b.scroll_y = 0;
+                }
+            }
+            window
+        }
+        events::FRAME_GO => {
+            let key = e.frame.to_ascii_lowercase();
+            navigate_frame(cpu, slot, &key, &e.text);
+            let b = browser(cpu, slot)?;
+            b.scroll_x = 0;
+            b.scroll_y = 0;
+            let (_, frag) = doc_part(&e.text);
+            b.pending_anchor = frag.filter(|f| !f.is_empty()).map(String::from);
+            window
+        }
+        events::RELOAD => {
+            let url = browser(cpu, slot)?.url.clone();
+            let (doc, _) = doc_part(&url);
+            let doc = doc.to_string();
+            load_document(cpu, slot, &doc);
+            window
+        }
+        events::PENDING => {
+            let b = browser(cpu, slot)?;
+            b.pending_nav_url = e.text.clone();
+            b.pending_page = Some(Box::new(error_page()));
+            None
+        }
+        events::FOCUS => window,
+        _ => None,
+    }
+}
+
+/// Bring `b`'s history in line with its new address `url`: at `target`,
+/// where GoBack and GoForward go, in place of the current entry if
+/// `replace`, or in an entry after the current one if `push`.
+fn record_history(b: &mut WebBrowser, url: &str, push: bool, target: Option<usize>, replace: bool) {
     if let Some(pos) = target {
         if pos < b.history.len() {
             b.history_pos = pos;
         }
         return;
     }
+    if replace && !b.history.is_empty() {
+        b.history.truncate(b.history_pos + 1);
+        b.history[b.history_pos] = url.to_string();
+        return;
+    }
     if !push {
         return;
     }
-    b.history.truncate(b.history_pos + 1);
-    if b.history.last() != Some(&b.url) {
-        b.history.push(b.url.clone());
+    if !b.history.is_empty() {
+        b.history.truncate(b.history_pos + 1);
+    }
+    if b.history.last().map(String::as_str) != Some(url) {
+        b.history.push(url.to_string());
         if b.history.len() > MAX_HISTORY {
             let drop = b.history.len() - MAX_HISTORY;
             b.history.drain(0..drop);
@@ -2486,33 +3275,32 @@ fn record_history(b: &mut WebBrowser, push: bool, target: Option<usize>) {
     b.history_pos = b.history.len() - 1;
 }
 
-fn finish_navigate(cpu: &mut Cpu, slot: usize) {
-    let (resolved, push_history, target_pos, hwnd) = match browser(cpu, slot) {
-        Some(b) => (
-            b.pending_nav_url.clone(),
-            b.pending_nav_push_history,
-            b.pending_nav_history_pos.take(),
-            b.hwnd,
-        ),
+/// Show the page that the navigation under way read, and make its address
+/// the control's.
+fn commit(cpu: &mut Cpu, slot: usize) {
+    let (stored, hwnd, page) = match browser(cpu, slot) {
+        Some(b) => (b.pending_nav_url.clone(), b.hwnd, b.pending_page.take()),
         None => return,
     };
     if hwnd != 0 {
         user32::message::kill_timer(cpu, &[hwnd, REFRESH_TIMER_ID]);
     }
-    let (doc_url, frag) = split_fragment(&resolved);
+    let (doc_url, frag) = doc_part(&stored);
     let doc_url = doc_url.to_string();
-    let frag = frag.map(String::from);
-
-    load_document(cpu, slot, &doc_url);
+    let frag = frag.filter(|f| !f.is_empty()).map(String::from);
+    let page = match page {
+        Some(page) => *page,
+        None => fetch_page(cpu, &doc_url).unwrap_or_else(|()| error_page()),
+    };
+    install_page(cpu, slot, page);
 
     let refresh_info = {
         let Some(b) = browser(cpu, slot) else {
             return;
         };
-        b.url = resolved;
-        record_history(b, push_history, target_pos);
+        b.url = stored;
+        b.pending_post = None;
         b.pending_anchor = frag;
-        b.ready_state = 4; // READYSTATE_COMPLETE
         b.scroll_x = 0;
         b.scroll_y = 0;
         b.layout = None;
@@ -2539,7 +3327,22 @@ fn finish_navigate(cpu: &mut Cpu, slot: usize) {
     }
 }
 
-fn load_document(cpu: &mut Cpu, slot: usize, url: &str) {
+/// A page read with its scripts, pictures and frames, not yet shown.
+#[derive(Clone, Debug, Default)]
+struct Page {
+    raw_html: Vec<u8>,
+    base_dir: String,
+    code_page: u32,
+    clock_ms: i64,
+    files: Vec<Resource>,
+    doc: html::Document,
+    frames: Frames,
+    images: HashMap<String, render::DecodedImage>,
+}
+
+/// Read the page at `url`: Err for a file that can't be read. A network
+/// address gives the error page.
+fn fetch_page(cpu: &mut Cpu, url: &str) -> Result<Page, ()> {
     let lower = url.to_ascii_lowercase();
     let default_cp = super::nls::ansi(cpu);
     let (raw_html, base_dir): (Vec<u8>, String) = if url.is_empty() || lower == "about:blank" {
@@ -2547,40 +3350,20 @@ fn load_document(cpu: &mut Cpu, slot: usize, url: &str) {
             b"<html><body bgcolor=\"#ffffff\"></body></html>".to_vec(),
             String::new(),
         )
-    } else if lower.starts_with("javascript:") {
-        return;
-    } else if lower.starts_with("http:")
-        || lower.starts_with("https:")
-        || lower.starts_with("ftp:")
-        || lower.starts_with("mailto:")
-    {
-        let page = format!(
-            concat!(
-                "<html><head><title>Offline</title></head>",
-                "<body bgcolor=\"#ffffff\" text=\"#000000\">",
-                "<font face=\"Arial\" size=\"3\"><b>Page unavailable offline</b></font><br><br>",
-                "<font face=\"Arial\" size=\"2\">The requested network address is not reachable ",
-                "in offline mode:<br><br>{}</font></body></html>",
-            ),
-            escape_html(url)
-        );
-        (page.into_bytes(), String::new())
+    } else if is_network(url) || lower.starts_with("res:") {
+        (error_page().raw_html, String::new())
     } else {
         let win_path = url_to_win_path(url, default_cp);
         let dir = parent_dir(&win_path);
-        match read_local_file(cpu, &win_path) {
-            Ok(bytes) => (bytes, dir),
-            Err(_) => {
-                let page = format!(
-                    "<html><body bgcolor=\"#ffffff\"><font face=\"Arial\" size=\"2\">\
-                     Cannot open: {}</font></body></html>",
-                    escape_html(&win_path)
-                );
-                (page.into_bytes(), String::new())
-            }
-        }
+        let bytes = read_local_file(cpu, &win_path).map_err(|_| ())?;
+        (bytes, dir)
     };
+    Ok(parse_fetched(cpu, raw_html, base_dir, url))
+}
 
+/// The page of `raw_html`, at `url`, with its files read.
+fn parse_fetched(cpu: &mut Cpu, raw_html: Vec<u8>, base_dir: String, url: &str) -> Page {
+    let default_cp = super::nls::ansi(cpu);
     let clock = emulated_clock(cpu);
     let mut files = Vec::new();
     let doc = read_page(cpu, &raw_html, &base_dir, default_cp, clock, &mut files);
@@ -2588,23 +3371,50 @@ fn load_document(cpu: &mut Cpu, slot: usize, url: &str) {
     let targets = frames_of(&doc, url, default_cp);
     load_frames(cpu, targets, default_cp, clock, &mut files, &mut frames);
     let images = decode_images(&files);
+    Page {
+        raw_html,
+        base_dir,
+        code_page: default_cp.number(),
+        clock_ms: clock.epoch_ms,
+        files,
+        doc,
+        frames,
+        images,
+    }
+}
 
+/// Show `page` in the control.
+fn install_page(cpu: &mut Cpu, slot: usize, page: Page) {
+    // The error page, made without reading anything, is parsed here.
+    let page = if page.code_page == 0 {
+        parse_fetched(cpu, page.raw_html, page.base_dir, "")
+    } else {
+        page
+    };
     clear_owned_fonts(cpu, slot);
-
     if let Some(b) = browser(cpu, slot) {
-        b.title = doc.title.clone();
-        b.saved_html = Some(raw_html);
-        b.saved_base_dir = base_dir;
-        b.saved_code_page = default_cp.number();
-        b.saved_clock_ms = clock.epoch_ms;
-        b.saved_resources = files;
-        b.frame_urls = frames.urls;
-        b.doc = Some(doc);
-        b.frame_docs = frames.docs;
-        b.images = images;
+        b.title = page.doc.title.clone();
+        b.saved_html = Some(page.raw_html);
+        b.saved_base_dir = page.base_dir;
+        b.saved_code_page = page.code_page;
+        b.saved_clock_ms = page.clock_ms;
+        b.saved_resources = page.files;
+        b.frame_urls = page.frames.urls;
+        b.doc = Some(page.doc);
+        b.frame_docs = page.frames.docs;
+        b.images = page.images;
         b.layout = None;
         b.layout_width = 0;
     }
+}
+
+/// Read the page at `url` again and show it, or the error page.
+fn load_document(cpu: &mut Cpu, slot: usize, url: &str) {
+    if url.to_ascii_lowercase().starts_with("javascript:") {
+        return;
+    }
+    let page = fetch_page(cpu, url).unwrap_or_else(|()| error_page());
+    install_page(cpu, slot, page);
 }
 
 /// A file that a page was made of: its key (`resource_key`) and its bytes.
@@ -2709,7 +3519,7 @@ fn decode_images(resources: &[Resource]) -> HashMap<String, render::DecodedImage
 }
 
 /// The pages that frames show, by the frame's key, and their addresses.
-#[derive(Default)]
+#[derive(Clone, Debug, Default)]
 struct Frames {
     docs: HashMap<String, html::Document>,
     urls: Vec<(String, String)>,
@@ -3233,6 +4043,7 @@ pub(crate) fn resolve_url(base_url: &str, href: &str, cp: super::nls::CodePage) 
         || lower.starts_with("ftp:")
         || lower.starts_with("about:")
         || lower.starts_with("file:")
+        || lower.starts_with("res:")
         || lower.starts_with("mailto:")
         || lower.starts_with("javascript:")
         || (trimmed.len() >= 2 && trimmed.as_bytes()[1] == b':')
@@ -3255,52 +4066,48 @@ pub(crate) fn resolve_url(base_url: &str, href: &str, cp: super::nls::CodePage) 
     }
 }
 
-/// Format a stored URL or Windows local path as an Internet Explorer 5
-/// `LocationURL` (`file:///C:/...` with space/special/non-ASCII bytes
-/// percent-encoded in the system ANSI code page `cp`, matching Windows 98 SE
-/// `probe-webbrowser` where `Straße.htm` -> `file:///C:/WBPROBE/Stra%DFe.htm`).
+/// Format a stored URL or Windows local path as Windows 98 SE's
+/// `LocationURL` gives it: `file:///C:/...`, each character in the system
+/// ANSI code page `cp`, with bytes from 0xA0 up written as `%XX` and a
+/// character whose byte is 0x80 to 0x9F (such as the euro sign in 1252)
+/// kept as it is, a space as `%20` and the fragment kept, a bare `#`
+/// too (`fail-win98se-86box.txt`, 9a to 9f).
 pub(crate) fn format_location_url(url: &str, cp: super::nls::CodePage) -> String {
     if url.is_empty() {
         return String::new();
     }
-    let lower = url.to_ascii_lowercase();
-    if lower.starts_with("http:")
-        || lower.starts_with("https:")
-        || lower.starts_with("ftp:")
-        || lower.starts_with("about:")
-        || lower.starts_with("file:")
-        || lower.starts_with("mailto:")
-        || lower.starts_with("javascript:")
-    {
+    if !is_local_path(url) {
         return url.to_string();
     }
-    if url.len() >= 2 && url.as_bytes()[1] == b':' {
-        let (path_part, frag) = split_fragment(url);
-        let mut out = String::from("file:///");
-        for (i, ch) in path_part.chars().enumerate() {
-            if ch == '\\' {
-                out.push('/');
-            } else if i == 1 && ch == ':' {
-                out.push(':');
-            } else if ch == ' ' || ch == '%' || ch == '#' || ch == '?' || (ch as u32) < 0x20 {
-                out.push_str(&format!("%{:02X}", ch as u32));
-            } else if !ch.is_ascii() {
-                let mut u16_buf = [0u16; 2];
-                let units = ch.encode_utf16(&mut u16_buf);
-                for b in cp.encode(units) {
+    let (path_part, frag) = doc_part(url);
+    let mut out = String::from("file:///");
+    for (i, ch) in path_part.chars().enumerate() {
+        if ch == '\\' {
+            out.push('/');
+        } else if i == 1 && ch == ':' {
+            out.push(':');
+        } else if ch == ' ' || ch == '%' || ch == '#' || ch == '?' || (ch as u32) < 0x20 {
+            out.push_str(&format!("%{:02X}", ch as u32));
+        } else if !ch.is_ascii() {
+            let mut u16_buf = [0u16; 2];
+            let units = ch.encode_utf16(&mut u16_buf);
+            let bytes = cp.encode(units);
+            if bytes.iter().any(|b| (0x80..0xA0).contains(b)) {
+                out.push(ch);
+            } else {
+                for b in bytes {
                     out.push_str(&format!("%{b:02X}"));
                 }
-            } else {
-                out.push(ch);
             }
+        } else {
+            out.push(ch);
         }
-        if let Some(f) = frag {
-            out.push('#');
-            out.push_str(f);
-        }
-        return out;
     }
-    url.to_string()
+    if let Some(f) = frag {
+        out.push('#');
+        out.push_str(f);
+    }
+    out
 }
 
 fn url_to_win_path(url: &str, cp: super::nls::CodePage) -> String {
@@ -3324,9 +4131,10 @@ fn url_to_win_path(url: &str, cp: super::nls::CodePage) -> String {
     percent_decode(stripped, cp).replace('/', "\\")
 }
 
-/// `s` with its `%XX` escapes replaced by the characters they stand for:
-/// UTF-8 where a run of escapes is that, else the system ANSI code page `cp`,
-/// in which `format_location_url` writes them.
+/// `s` with its `%XX` escapes replaced by the characters they stand for
+/// in the system ANSI code page `cp`, in which `format_location_url`
+/// writes them. Windows 98 SE reads them so: no run of escapes is UTF-8
+/// there (`fail-win98se-86box.txt`, 9g and 9h).
 fn percent_decode(s: &str, cp: super::nls::CodePage) -> String {
     let mut out = String::with_capacity(s.len());
     let mut rest = s;
@@ -3345,10 +4153,7 @@ fn percent_decode(s: &str, cp: super::nls::CodePage) -> String {
             rest = &rest[1..];
             continue;
         }
-        match std::str::from_utf8(&run) {
-            Ok(text) => out.push_str(text),
-            Err(_) => out.push_str(&String::from_utf16_lossy(&cp.decode(&run))),
-        }
+        out.push_str(&String::from_utf16_lossy(&cp.decode(&run)));
     }
     out.push_str(rest);
     out
@@ -3438,6 +4243,15 @@ fn wnd_proc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     match msg {
         WM_CREATE => Some(0),
         WM_ERASEBKGND => Some(1),
+        events::WM_EVENTS => {
+            let slot = browser_by_hwnd(cpu, hwnd)?;
+            let waiting = browser(cpu, slot)
+                .is_some_and(|b| !b.events.is_empty() && b.firing_gen != b.event_gen);
+            if waiting {
+                return events::run(cpu, slot);
+            }
+            Some(0)
+        }
         WM_DESTROY => {
             user32::message::kill_timer(cpu, &[hwnd, REFRESH_TIMER_ID]);
             if let Some(slot) = browser_by_hwnd(cpu, hwnd)
@@ -3640,72 +4454,95 @@ fn wnd_proc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
                     .map(|l| (l.href.clone(), l.target.clone(), l.source_frame.clone()))
             });
             if let Some((href, target, source_frame)) = clicked {
-                if !source_frame.is_empty() {
-                    let t_lower = target.trim().to_ascii_lowercase();
-                    let frame_base = browser(cpu, slot)
-                        .and_then(|b| {
-                            b.frame_urls
-                                .iter()
-                                .find(|(k, _)| *k == source_frame)
-                                .map(|(_, u)| u.clone())
-                        })
-                        .unwrap_or_else(|| {
-                            browser(cpu, slot)
-                                .map(|b| b.url.clone())
-                                .unwrap_or_default()
-                        });
-                    let cp = super::nls::ansi(cpu);
-                    let resolved = resolve_url(&frame_base, &href, cp);
-                    if resolved.to_ascii_lowercase().starts_with("javascript:") {
-                        return task::start(cpu, task::SHDOCVW, vec![K_MOVE, hwnd, SW_SHOW, 2], 0);
-                    }
-                    if !matches!(t_lower.as_str(), "_top" | "_parent" | "_blank") {
-                        let dest_key = if !t_lower.is_empty() && t_lower != "_self" {
-                            t_lower
-                        } else {
-                            source_frame.clone()
-                        };
-                        let has_dest = browser(cpu, slot)
-                            .is_some_and(|b| b.frame_docs.contains_key(&dest_key));
-                        if has_dest {
-                            let (new_doc, new_frag) = split_fragment(&resolved);
-                            let (cur_doc, _) = split_fragment(&frame_base);
-                            let jump = dest_key == source_frame
-                                && resolved.contains('#')
-                                && new_doc.eq_ignore_ascii_case(cur_doc);
-                            let anchor = new_frag.map(String::from);
-                            if !jump {
-                                navigate_frame(cpu, slot, &dest_key, &resolved);
-                            }
-                            if let Some(b) = browser(cpu, slot) {
-                                // A new page starts at its top, and so does
-                                // a jump to `#`.
-                                if !jump || anchor.is_none() {
-                                    b.scroll_x = 0;
-                                    b.scroll_y = 0;
-                                }
-                                b.pending_anchor = anchor;
-                            }
-                            ensure_layout(cpu, slot, hwnd);
-                            return task::start(
-                                cpu,
-                                task::SHDOCVW,
-                                vec![K_SCROLL_UPDATE, slot as u32, hwnd, 1, 1],
-                                128,
-                            );
-                        }
-                    }
-                    return navigate_to_inner(cpu, slot, &resolved, true, true, None);
-                }
-                // Focus the browser child window before navigating so the
-                // mouse wheel and arrow keys scroll the new page immediately.
-                return navigate_to_inner(cpu, slot, &href, true, true, None);
+                return click_link(cpu, slot, hwnd, &href, &target, &source_frame);
             }
             // Focus the browser child window so arrow/PageUp/PageDown keys work.
             task::start(cpu, task::SHDOCVW, vec![K_MOVE, hwnd, SW_SHOW, 2], 0)
         }
         _ => defwnd::def_window_proc(cpu, args),
     }
+}
+
+/// A click on the link to `href` with the target `target`, in the frame
+/// `source_frame` or in the page itself (empty).
+fn click_link(
+    cpu: &mut Cpu,
+    slot: usize,
+    hwnd: u32,
+    href: &str,
+    target: &str,
+    source_frame: &str,
+) -> Option<u32> {
+    let cp = super::nls::ansi(cpu);
+    let (url, frame_docs): (String, HashSet<String>) = browser(cpu, slot)
+        .map(|b| (b.url.clone(), b.frame_docs.keys().cloned().collect()))
+        .unwrap_or_default();
+    let frame_base = if source_frame.is_empty() {
+        url.clone()
+    } else {
+        browser(cpu, slot)
+            .and_then(|b| {
+                b.frame_urls
+                    .iter()
+                    .find(|(k, _)| k == source_frame)
+                    .map(|(_, u)| u.clone())
+            })
+            .unwrap_or_else(|| url.clone())
+    };
+    let resolved = resolve_url(&frame_base, href, cp);
+    if resolved.to_ascii_lowercase().starts_with("javascript:") {
+        return task::start(cpu, task::SHDOCVW, vec![K_MOVE, hwnd, SW_SHOW, 2], 0);
+    }
+    let nav = Nav {
+        push: true,
+        focus: true,
+        hover: Some(format_location_url(&stored_url(&resolved, cp), cp)),
+        ..Nav::default()
+    };
+    let t_lower = target.trim().to_ascii_lowercase();
+    let dest_key = match t_lower.as_str() {
+        "" | "_self" => source_frame.to_string(),
+        "_top" | "_parent" => String::new(),
+        other => other.to_string(),
+    };
+    if dest_key.is_empty() {
+        if !t_lower.is_empty() && !matches!(t_lower.as_str(), "_self" | "_top" | "_parent") {
+            return navigate_new_window(cpu, slot, &nav);
+        }
+        return navigate(cpu, slot, &resolved, nav);
+    }
+    if !frame_docs.contains(&dest_key) {
+        // A target that names no frame opens a new window
+        // (`click-win98se-86box.txt`, 7c).
+        return navigate_new_window(cpu, slot, &nav);
+    }
+    let (new_doc, new_frag) = split_fragment(&resolved);
+    let (cur_doc, _) = split_fragment(&frame_base);
+    let jump =
+        dest_key == source_frame && resolved.contains('#') && new_doc.eq_ignore_ascii_case(cur_doc);
+    if !jump {
+        let name = if matches!(t_lower.as_str(), "" | "_self") {
+            source_frame
+        } else {
+            target.trim()
+        };
+        return navigate_in_frame(cpu, slot, name, &resolved, &nav);
+    }
+    if let Some(b) = browser(cpu, slot) {
+        // A jump to `#` goes to the top.
+        if new_frag.is_none() {
+            b.scroll_x = 0;
+            b.scroll_y = 0;
+        }
+        b.pending_anchor = new_frag.map(String::from);
+    }
+    ensure_layout(cpu, slot, hwnd);
+    task::start(
+        cpu,
+        task::SHDOCVW,
+        vec![K_SCROLL_UPDATE, slot as u32, hwnd, 1, 1],
+        128,
+    )
 }
 
 // --- Task state machine (`task::SHDOCVW`) ---
@@ -3718,7 +4555,8 @@ pub(super) fn step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
         K_PAINT => paint_step(cpu, t, value),
         K_SCROLL_UPDATE => scroll_update_step(cpu, t),
         K_RELEASE_LIST => release_list_step(cpu, t),
-        K_NAV_EVENTS => nav_events_step(cpu, t),
+        K_EVENTS => events::step(cpu, t),
+        K_ONESHOT => events::oneshot_step(cpu, t),
         K_ADVISE => advise_step(cpu, t, value),
         _ => Next::Done(S_OK),
     }
@@ -4369,305 +5207,6 @@ fn release_list_step(cpu: &mut Cpu, t: &mut Task) -> Next {
     release_list_step(cpu, t)
 }
 
-fn nav_events_step(cpu: &mut Cpu, t: &mut Task) -> Next {
-    let slot = t.var(1) as usize;
-    let hwnd = t.var(2);
-    let v2_count = t.var(5) as usize;
-    // Free the BSTR allocated for the previous Invoke call.
-    let prev_bstr = t.var(4);
-    if prev_bstr != 0 {
-        oleaut32::free_bstr(cpu, prev_bstr);
-        t.set(4, 0);
-    }
-
-    // Focus first if requested (e.g. clicking a link in WM_LBUTTONDOWN).
-    if t.var(7) != 0 && hwnd != 0 {
-        t.set(7, 0);
-        return Next::call(user32_fn(cpu, "SetFocus"), &[hwnd], t.step);
-    }
-
-    let total_sinks = t.vars.len().saturating_sub(8);
-    let v1_count = total_sinks.saturating_sub(v2_count);
-
-    // Stage 0: BeforeNavigate2 (V2) / BeforeNavigate (V1), honouring Cancel.
-    if t.var(6) == 0 {
-        if t.step == 1 {
-            let cancel = cpu.bus.guest_read_16(t.scratch + S_BUF + 200);
-            if cancel != 0 {
-                return Next::Done(S_OK);
-            }
-        }
-        loop {
-            let idx = t.var(3) as usize;
-            if idx >= total_sinks {
-                // Not cancelled: perform the navigation and switch to stage 1.
-                finish_navigate(cpu, slot);
-                t.set(6, 1);
-                t.set(3, 0);
-                break;
-            }
-            t.set(3, (idx + 1) as u32);
-            let sink = t.var(8 + idx);
-            let is_v2 = idx < v2_count;
-            let still_advised = browser(cpu, slot).is_some_and(|b| {
-                if is_v2 {
-                    b.sinks_events2.contains(&sink)
-                } else {
-                    b.sinks_events.contains(&sink)
-                }
-            });
-            if !still_advised {
-                continue;
-            }
-            let Some(invoke) = ole32::method(cpu, sink, 6) else {
-                continue;
-            };
-            let url = browser(cpu, slot)
-                .map(|b| b.pending_nav_url.clone())
-                .unwrap_or_default();
-            let bstr = alloc_bstr(cpu, &url);
-            t.set(4, bstr);
-            let base = t.scratch + S_BUF;
-            cpu.bus.guest_fill(base, 224, 0);
-            let cancel_ptr = base + 200;
-            let dp_at = base + 160;
-            let iid_null = base + 176;
-            if is_v2 {
-                let Some(wb_disp) = iface_for(cpu, slot, V_WEBBROWSER2) else {
-                    return Next::Done(S_OK);
-                };
-                // url_var at base+112, empty_var at base+128, flags_var at
-                // base+144. Windows 98 SE passes Flags as VT_I4 0
-                // (fixtures/probe-webbrowser/results-win98se-86box.txt).
-                let url_var = base + 112;
-                let empty_var = base + 128;
-                let flags_var = base + 144;
-                cpu.bus.guest_write_16(url_var, VT_BSTR);
-                cpu.bus.guest_write_32(url_var + 8, bstr);
-                cpu.bus.guest_write_16(empty_var, VT_EMPTY);
-                cpu.bus.guest_write_16(flags_var, VT_I4);
-                // 7 args in reverse order:
-                // [0]=Cancel, [1]=Headers, [2]=PostData, [3]=TargetFrameName,
-                // [4]=Flags, [5]=URL, [6]=pDisp.
-                cpu.bus.guest_write_16(base, VT_BYREF | VT_BOOL);
-                cpu.bus.guest_write_32(base + 8, cancel_ptr);
-                for slot_i in 1..=4u32 {
-                    let value = if slot_i == 4 { flags_var } else { empty_var };
-                    cpu.bus
-                        .guest_write_16(base + slot_i * 16, VT_BYREF | VT_VARIANT);
-                    cpu.bus.guest_write_32(base + slot_i * 16 + 8, value);
-                }
-                cpu.bus.guest_write_16(base + 5 * 16, VT_BYREF | VT_VARIANT);
-                cpu.bus.guest_write_32(base + 5 * 16 + 8, url_var);
-                cpu.bus.guest_write_16(base + 6 * 16, VT_DISPATCH);
-                cpu.bus.guest_write_32(base + 6 * 16 + 8, wb_disp);
-                cpu.bus.guest_write_32(dp_at, base);
-                cpu.bus.guest_write_32(dp_at + 8, 7);
-                return Next::call(
-                    invoke,
-                    &[sink, 250, iid_null, 0, DISPATCH_METHOD, dp_at, 0, 0, 0],
-                    1,
-                );
-            } else {
-                // V1 BeforeNavigate (100): 6 args in reverse order:
-                // [0]=Cancel, [1]=Headers(BSTR), [2]=PostData(VARIANT*),
-                // [3]=TargetFrameName(BSTR), [4]=Flags(I4), [5]=URL(BSTR).
-                let empty_var = base + 128;
-                cpu.bus.guest_write_16(empty_var, VT_EMPTY);
-                cpu.bus.guest_write_16(base, VT_BYREF | VT_BOOL);
-                cpu.bus.guest_write_32(base + 8, cancel_ptr);
-                cpu.bus.guest_write_16(base + 16, VT_BSTR);
-                cpu.bus.guest_write_16(base + 32, VT_BYREF | VT_VARIANT);
-                cpu.bus.guest_write_32(base + 32 + 8, empty_var);
-                cpu.bus.guest_write_16(base + 48, VT_BSTR);
-                cpu.bus.guest_write_16(base + 64, VT_I4);
-                cpu.bus.guest_write_16(base + 80, VT_BSTR);
-                cpu.bus.guest_write_32(base + 80 + 8, bstr);
-                cpu.bus.guest_write_32(dp_at, base);
-                cpu.bus.guest_write_32(dp_at + 8, 6);
-                return Next::call(
-                    invoke,
-                    &[sink, 100, iid_null, 0, DISPATCH_METHOD, dp_at, 0, 0, 0],
-                    1,
-                );
-            }
-        }
-    }
-
-    // Stage 1: invalidate window once, then fire post-navigation events.
-    if t.step < 2 && hwnd != 0 {
-        return Next::call(user32_fn(cpu, "InvalidateRect"), &[hwnd, 0, 1], 2);
-    }
-
-    // 7 events per V2 sink, 6 events per V1 sink.
-    let v2_total_phases = v2_count * 7;
-    let total_phases = v2_total_phases + v1_count * 6;
-    loop {
-        let phase = t.var(3) as usize;
-        if total_sinks == 0 || phase >= total_phases {
-            return Next::Done(S_OK);
-        }
-        t.set(3, (phase + 1) as u32);
-        let (is_v2, sink_idx, sub) = if phase < v2_total_phases {
-            (true, phase / 7, phase % 7)
-        } else {
-            let p = phase - v2_total_phases;
-            (false, v2_count + p / 6, p % 6)
-        };
-        let sink = t.var(8 + sink_idx);
-        let still_advised = browser(cpu, slot).is_some_and(|b| {
-            if is_v2 {
-                b.sinks_events2.contains(&sink)
-            } else {
-                b.sinks_events.contains(&sink)
-            }
-        });
-        if !still_advised {
-            continue;
-        }
-        let Some(invoke) = ole32::method(cpu, sink, 6) else {
-            continue;
-        };
-        let cp = super::nls::ansi(cpu);
-        let (url, title, can_back, can_fwd) = browser(cpu, slot)
-            .map(|b| {
-                let u = b.url.clone();
-                let ti = if !b.title.is_empty() {
-                    b.title.clone()
-                } else {
-                    format_location_url(&b.url, cp)
-                };
-                (
-                    u,
-                    ti,
-                    b.history_pos > 0,
-                    b.history_pos + 1 < b.history.len(),
-                )
-            })
-            .unwrap_or_default();
-        let args_at = t.scratch + S_BUF;
-        let url_var = args_at + 32;
-        let dp_at = args_at + 48;
-        let iid_null = args_at + 64;
-        cpu.bus.guest_fill(args_at, 80, 0);
-
-        match sub {
-            // DownloadBegin (106): 0 args
-            0 => {
-                cpu.bus.guest_write_32(dp_at, args_at);
-                cpu.bus.guest_write_32(dp_at + 8, 0);
-                return Next::call(
-                    invoke,
-                    &[sink, 106, iid_null, 0, DISPATCH_METHOD, dp_at, 0, 0, 0],
-                    2,
-                );
-            }
-            // CommandStateChange (105): CSC_NAVIGATEBACK (2) / CSC_NAVIGATEFORWARD (1)
-            1 | 2 => {
-                let (cmd, enabled) = if sub == 1 {
-                    (2u32, can_back)
-                } else {
-                    (1u32, can_fwd)
-                };
-                // Reverse order: [0]=Enable (VT_BOOL), [1]=Command (VT_I4)
-                cpu.bus.guest_write_16(args_at, VT_BOOL);
-                cpu.bus.guest_write_16(
-                    args_at + 8,
-                    if enabled { VARIANT_TRUE } else { VARIANT_FALSE },
-                );
-                cpu.bus.guest_write_16(args_at + 16, VT_I4);
-                cpu.bus.guest_write_32(args_at + 24, cmd);
-                cpu.bus.guest_write_32(dp_at, args_at);
-                cpu.bus.guest_write_32(dp_at + 8, 2);
-                return Next::call(
-                    invoke,
-                    &[sink, 105, iid_null, 0, DISPATCH_METHOD, dp_at, 0, 0, 0],
-                    2,
-                );
-            }
-            // NavigateComplete2 (252) for V2, or NavigateComplete (101) for V1.
-            3 => {
-                let bstr = alloc_bstr(cpu, &url);
-                t.set(4, bstr);
-                if is_v2 {
-                    let Some(wb_disp) = iface_for(cpu, slot, V_WEBBROWSER2) else {
-                        return Next::Done(S_OK);
-                    };
-                    cpu.bus.guest_write_16(url_var, VT_BSTR);
-                    cpu.bus.guest_write_32(url_var + 8, bstr);
-                    cpu.bus.guest_write_16(args_at, VT_BYREF | VT_VARIANT);
-                    cpu.bus.guest_write_32(args_at + 8, url_var);
-                    cpu.bus.guest_write_16(args_at + 16, VT_DISPATCH);
-                    cpu.bus.guest_write_32(args_at + 24, wb_disp);
-                    cpu.bus.guest_write_32(dp_at, args_at);
-                    cpu.bus.guest_write_32(dp_at + 8, 2);
-                    return Next::call(
-                        invoke,
-                        &[sink, 252, iid_null, 0, DISPATCH_METHOD, dp_at, 0, 0, 0],
-                        2,
-                    );
-                } else {
-                    cpu.bus.guest_write_16(args_at, VT_BSTR);
-                    cpu.bus.guest_write_32(args_at + 8, bstr);
-                    cpu.bus.guest_write_32(dp_at, args_at);
-                    cpu.bus.guest_write_32(dp_at + 8, 1);
-                    return Next::call(
-                        invoke,
-                        &[sink, 101, iid_null, 0, DISPATCH_METHOD, dp_at, 0, 0, 0],
-                        2,
-                    );
-                }
-            }
-            // DownloadComplete (104): 0 args
-            4 => {
-                cpu.bus.guest_write_32(dp_at, args_at);
-                cpu.bus.guest_write_32(dp_at + 8, 0);
-                return Next::call(
-                    invoke,
-                    &[sink, 104, iid_null, 0, DISPATCH_METHOD, dp_at, 0, 0, 0],
-                    2,
-                );
-            }
-            // TitleChange (113): 1 arg: Text (VT_BSTR)
-            5 => {
-                let bstr = alloc_bstr(cpu, &title);
-                t.set(4, bstr);
-                cpu.bus.guest_write_16(args_at, VT_BSTR);
-                cpu.bus.guest_write_32(args_at + 8, bstr);
-                cpu.bus.guest_write_32(dp_at, args_at);
-                cpu.bus.guest_write_32(dp_at + 8, 1);
-                return Next::call(
-                    invoke,
-                    &[sink, 113, iid_null, 0, DISPATCH_METHOD, dp_at, 0, 0, 0],
-                    2,
-                );
-            }
-            // DocumentComplete (259) for V2 only.
-            6 => {
-                let bstr = alloc_bstr(cpu, &url);
-                t.set(4, bstr);
-                let Some(wb_disp) = iface_for(cpu, slot, V_WEBBROWSER2) else {
-                    return Next::Done(S_OK);
-                };
-                cpu.bus.guest_write_16(url_var, VT_BSTR);
-                cpu.bus.guest_write_32(url_var + 8, bstr);
-                cpu.bus.guest_write_16(args_at, VT_BYREF | VT_VARIANT);
-                cpu.bus.guest_write_32(args_at + 8, url_var);
-                cpu.bus.guest_write_16(args_at + 16, VT_DISPATCH);
-                cpu.bus.guest_write_32(args_at + 24, wb_disp);
-                cpu.bus.guest_write_32(dp_at, args_at);
-                cpu.bus.guest_write_32(dp_at + 8, 2);
-                return Next::call(
-                    invoke,
-                    &[sink, 259, iid_null, 0, DISPATCH_METHOD, dp_at, 0, 0, 0],
-                    2,
-                );
-            }
-            _ => unreachable!(),
-        }
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -4821,10 +5360,33 @@ mod tests {
             url_to_win_path("file:///C:/\u{e4}/Gru%C3%9F%DF%zz%.htm", CodePage::WESTERN),
             "C:\\\u{e4}\\Gru\u{c3}\u{178}\u{df}%zz%.htm"
         );
+        // Windows 98 SE reads a UTF-8 run as the code page's bytes too
+        // (`fail-win98se-86box.txt`, 9g: `%C3%A9` names `\u{c3}\u{a9}`).
         assert_eq!(
             url_to_win_path("file:///C:/Gru%C3%9F.htm", CodePage::WESTERN),
-            "C:\\Gru\u{df}.htm"
+            "C:\\Gru\u{c3}\u{178}.htm"
         );
+    }
+
+    /// LocationURL escapes as 9a to 9f of `fail-win98se-86box.txt` show:
+    /// a byte from 0xA0 up as `%XX`, a character whose byte is 0x80 to
+    /// 0x9F as it is, a space as `%20`, and a fragment kept, a bare `#`
+    /// too (`events-win98se-86box.txt`, 6c).
+    #[test]
+    fn location_url_escapes_as_windows_does() {
+        use crate::win32::nls::CodePage;
+        let cp = CodePage::WESTERN;
+        for (path, url) in [
+            ("C:\\WBFAIL\\a b.htm", "file:///C:/WBFAIL/a%20b.htm"),
+            ("C:\\WBFAIL\\\u{20ac}.htm", "file:///C:/WBFAIL/\u{20ac}.htm"),
+            ("C:\\WBFAIL\\\u{152}.htm", "file:///C:/WBFAIL/\u{152}.htm"),
+            ("C:\\WBFAIL\\\u{178}.htm", "file:///C:/WBFAIL/\u{178}.htm"),
+            ("C:\\WBFAIL\\\u{e9}.htm", "file:///C:/WBFAIL/%E9.htm"),
+            ("C:\\WBFAIL\\x.htm#frag", "file:///C:/WBFAIL/x.htm#frag"),
+            ("C:\\WBEV\\long.htm#", "file:///C:/WBEV/long.htm#"),
+        ] {
+            assert_eq!(format_location_url(path, cp), url, "{path}");
+        }
     }
 
     #[test]
@@ -5255,16 +5817,19 @@ mod tests {
         );
         let mut b = WebBrowser::default();
         for url in ["C:\\p.htm", "C:\\a.htm", "C:\\a.htm#x"] {
-            b.url = url.to_string();
-            record_history(&mut b, true, None);
+            record_history(&mut b, url, true, None, false);
         }
         assert_eq!((b.history.len(), b.history_pos), (3, 2));
-        record_history(&mut b, false, Some(1));
+        record_history(&mut b, "", false, Some(1), false);
         assert_eq!(b.history_pos, 1);
         // A new page takes the place of what GoForward would go to.
-        b.url = "C:\\b.htm".to_string();
-        record_history(&mut b, true, None);
+        record_history(&mut b, "C:\\b.htm", true, None, false);
         assert_eq!(b.history, ["C:\\p.htm", "C:\\a.htm", "C:\\b.htm"]);
+        assert_eq!(b.history_pos, 2);
+        // navNoHistory: the next page takes the current one's place
+        // (`events-win98se-86box.txt`, 1d: GoBack from C goes to B).
+        record_history(&mut b, "C:\\c.htm", true, None, true);
+        assert_eq!(b.history, ["C:\\p.htm", "C:\\a.htm", "C:\\c.htm"]);
         assert_eq!(b.history_pos, 2);
     }
 }

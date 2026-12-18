@@ -45,7 +45,7 @@ pub(super) static APIS: &[Api] = &[
     method("WB_Refresh2", 2, wb_refresh2),
     method("WB_Stop", 1, wb_stop),
     method("WB_get_Application", 2, wb_get_self),
-    method("WB_get_Parent", 2, wb_get_self),
+    method("WB_get_Parent", 2, wb_get_null_disp),
     method("WB_get_Container", 2, wb_get_null_disp),
     method("WB_get_Document", 2, wb_get_document),
     method("WB_get_TopLevelContainer", 2, wb_get_false),
@@ -68,14 +68,14 @@ pub(super) static APIS: &[Api] = &[
     method("WB_GetProperty", 3, wb_get_property),
     method("WB_get_Name", 2, wb_get_name),
     method("WB_get_HWND", 2, wb_get_hwnd),
-    method("WB_get_FullName", 2, wb_get_empty_bstr),
-    method("WB_get_Path", 2, wb_get_empty_bstr),
+    method("WB_get_FullName", 2, wb_get_full_name),
+    method("WB_get_Path", 2, wb_get_path),
     method("WB_get_Visible", 2, wb_get_visible),
     method("WB_put_Visible", 2, wb_put_visible),
     method("WB_get_StatusBar", 2, wb_get_status_bar),
     method("WB_put_StatusBar", 2, wb_put_status_bar),
-    method("WB_get_StatusText", 2, wb_get_empty_bstr),
-    method("WB_put_StatusText", 2, wb_noop_ok),
+    method("WB_get_StatusText", 2, wb_get_status_text),
+    method("WB_put_StatusText", 2, wb_fail),
     method("WB_get_ToolBar", 2, wb_get_tool_bar),
     method("WB_put_ToolBar", 2, wb_put_tool_bar),
     method("WB_get_MenuBar", 2, wb_get_menu_bar),
@@ -124,7 +124,7 @@ pub(super) static APIS: &[Api] = &[
     method("OleObj_Update", 1, wb_noop_ok),
     method("OleObj_IsUpToDate", 1, wb_noop_ok),
     method("OleObj_GetUserClassID", 2, persist_get_class_id),
-    method("OleObj_GetUserType", 3, wb_notimpl),
+    method("OleObj_GetUserType", 3, ole_get_user_type),
     method("OleObj_SetExtent", 3, ole_set_extent),
     method("OleObj_GetExtent", 3, ole_get_extent),
     method("OleObj_Advise", 3, ole_advise),
@@ -177,7 +177,7 @@ pub(super) static APIS: &[Api] = &[
     method("ProvideCI_GetClassInfo", 2, wb_notimpl),
     method("ProvideCI_GetGUID", 3, provide_ci_get_guid),
     // IConnectionPointContainer.
-    method("CPC_EnumConnectionPoints", 2, wb_notimpl),
+    method("CPC_EnumConnectionPoints", 2, cpc_enum_connection_points),
     method("CPC_FindConnectionPoint", 3, cpc_find_connection_point),
     // IConnectionPoint.
     method("CP_QueryInterface", 3, cp_query_interface),
@@ -192,6 +192,22 @@ pub(super) static APIS: &[Api] = &[
     stdcall("DllRegisterServer", 124, 0, dll_register_server),
     stdcall("DllUnregisterServer", 127, 0, dll_unregister_server),
     stdcall("DllInstall", 114, 2, dll_install),
+    // The IDispatch of a frame.
+    method("Frame_QueryInterface", 3, frame_query_interface),
+    method("Frame_AddRef", 1, frame_add_ref),
+    method("Frame_Release", 1, frame_release),
+    method("Frame_GetTypeInfoCount", 2, dispatch_get_type_info_count),
+    method("Frame_GetTypeInfo", 4, dispatch_get_type_info),
+    method("Frame_GetIDsOfNames", 6, frame_get_ids_of_names),
+    method("Frame_Invoke", 9, frame_invoke),
+    // IEnumConnectionPoints.
+    method("EnumCP_QueryInterface", 3, enum_query_interface),
+    method("EnumCP_AddRef", 1, enum_add_ref),
+    method("EnumCP_Release", 1, enum_release),
+    method("EnumCP_Next", 4, enum_next),
+    method("EnumCP_Skip", 2, enum_skip),
+    method("EnumCP_Reset", 1, enum_reset),
+    method("EnumCP_Clone", 2, enum_clone),
 ];
 
 const IWEBBROWSER2: &[&str] = &[
@@ -405,6 +421,26 @@ const ICONNECTIONPOINT: &[&str] = &[
     "CP_EnumConnections",
 ];
 
+const FRAME_DISPATCH: &[&str] = &[
+    "Frame_QueryInterface",
+    "Frame_AddRef",
+    "Frame_Release",
+    "Frame_GetTypeInfoCount",
+    "Frame_GetTypeInfo",
+    "Frame_GetIDsOfNames",
+    "Frame_Invoke",
+];
+
+const IENUMCONNECTIONPOINTS: &[&str] = &[
+    "EnumCP_QueryInterface",
+    "EnumCP_AddRef",
+    "EnumCP_Release",
+    "EnumCP_Next",
+    "EnumCP_Skip",
+    "EnumCP_Reset",
+    "EnumCP_Clone",
+];
+
 pub(super) static VTABLES: &[Vtable] = &[
     Vtable {
         name: "IWebBrowser2",
@@ -453,5 +489,13 @@ pub(super) static VTABLES: &[Vtable] = &[
     Vtable {
         name: "IConnectionPoint",
         methods: ICONNECTIONPOINT,
+    },
+    Vtable {
+        name: "FrameDispatch",
+        methods: FRAME_DISPATCH,
+    },
+    Vtable {
+        name: "IEnumConnectionPoints",
+        methods: IENUMCONNECTIONPOINTS,
     },
 ];
