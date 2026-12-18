@@ -4950,6 +4950,186 @@ fn msvcrt_gives_the_filter_back_and_crtdll_leaves_it() {
     assert_eq!(code, 0, "{text}");
 }
 
+/// A program that loads QUARTZ.DLL with LoadLibraryExA's `flags` and
+/// frees it again, and ends with a bit for each time MSVCRT.DLL is in the
+/// process: before (1), while QUARTZ.DLL is loaded (2), after (4); and 8
+/// if the load failed.
+fn msvcrt_with_quartz(flags: i32) -> Vec<u8> {
+    let names: &[&str] = &["LoadLibraryExA", "GetModuleHandleA", "FreeLibrary"];
+    let imports: &[(&str, &[&str])] = &[("KERNEL32.DLL", names)];
+    let mut data = b"QUARTZ.DLL\0\0MSVCRT.DLL\0".to_vec();
+    data.resize(32, 0);
+    program(imports, &data, |a, l| {
+        let (quartz, msvcrt) = (l.at(0) as i32, l.at(12) as i32);
+        let here = |a: &mut CodeAssembler, bit: u32| -> Result<(), IcedError> {
+            let mut skip = a.create_label();
+            a.push(msvcrt)?;
+            a.call(l.import(1))?;
+            a.test(eax, eax)?;
+            a.jz(skip)?;
+            a.or(ebx, bit)?;
+            a.set_label(&mut skip)?;
+            a.nop()
+        };
+        a.push(ebx)?;
+        a.xor(ebx, ebx)?;
+        here(a, 1)?;
+        a.push(flags)?;
+        a.push(0)?;
+        a.push(quartz)?;
+        a.call(l.import(0))?;
+        a.mov(esi, eax)?;
+        let mut loaded = a.create_label();
+        a.test(eax, eax)?;
+        a.jnz(loaded)?;
+        a.or(ebx, 8)?;
+        a.set_label(&mut loaded)?;
+        here(a, 2)?;
+        a.push(esi)?;
+        a.call(l.import(2))?;
+        here(a, 4)?;
+        a.mov(eax, ebx)?;
+        a.pop(ebx)?;
+        a.ret()
+    })
+}
+
+/// Windows 98 SE's QUARTZ.DLL (DirectX 9.0c's) imports MSVCRT.DLL, so
+/// loading it loads MSVCRT.DLL, and freeing it frees MSVCRT.DLL again;
+/// the built-in QUARTZ.DLL does the same (`system_imports`). Loaded as
+/// data (2) it loads no imports. Windows 98 SE loads them with
+/// DONT_RESOLVE_DLL_REFERENCES (1) as without it
+/// (fixtures/probe-system-imports). Windows 95's imports haven't been
+/// read yet (#4102), so there it loads nothing more.
+#[test]
+fn quartz_brings_msvcrt_under_windows_98() {
+    let quartz = |version, test, flags| run(version, test, msvcrt_with_quartz(flags)).0;
+    assert_eq!(quartz(Win98Se, "quartz_msvcrt", 0), 2);
+    assert_eq!(quartz(Win98Se, "quartz_msvcrt_data", 2), 0);
+    assert_eq!(quartz(Win98Se, "quartz_msvcrt_unresolved", 1), 2);
+    assert_eq!(quartz(Win95, "quartz_msvcrt", 0), 0);
+}
+
+/// A program that loads QUARTZ.DLL as data, then with LoadLibraryA, and
+/// ends with a bit for each time MSVCRT.DLL is in the process: after the
+/// data load (1), after the plain one (2); and 8 if a load failed.
+fn msvcrt_with_quartz_after_data() -> Vec<u8> {
+    let names: &[&str] = &["LoadLibraryExA", "GetModuleHandleA", "LoadLibraryA"];
+    let imports: &[(&str, &[&str])] = &[("KERNEL32.DLL", names)];
+    let mut data = b"QUARTZ.DLL\0\0MSVCRT.DLL\0".to_vec();
+    data.resize(32, 0);
+    program(imports, &data, |a, l| {
+        let (quartz, msvcrt) = (l.at(0) as i32, l.at(12) as i32);
+        let here = |a: &mut CodeAssembler, bit: u32| -> Result<(), IcedError> {
+            let mut skip = a.create_label();
+            a.push(msvcrt)?;
+            a.call(l.import(1))?;
+            a.test(eax, eax)?;
+            a.jz(skip)?;
+            a.or(ebx, bit)?;
+            a.set_label(&mut skip)?;
+            a.nop()
+        };
+        let failed = |a: &mut CodeAssembler| -> Result<(), IcedError> {
+            let mut loaded = a.create_label();
+            a.test(eax, eax)?;
+            a.jnz(loaded)?;
+            a.or(ebx, 8)?;
+            a.set_label(&mut loaded)?;
+            a.nop()
+        };
+        a.push(ebx)?;
+        a.xor(ebx, ebx)?;
+        // LOAD_LIBRARY_AS_DATAFILE.
+        a.push(2)?;
+        a.push(0)?;
+        a.push(quartz)?;
+        a.call(l.import(0))?;
+        failed(a)?;
+        here(a, 1)?;
+        a.push(quartz)?;
+        a.call(l.import(2))?;
+        failed(a)?;
+        here(a, 2)?;
+        a.mov(eax, ebx)?;
+        a.pop(ebx)?;
+        a.ret()
+    })
+}
+
+/// On Windows 98 SE a data load maps QUARTZ.DLL without its imports, and
+/// a LoadLibrary after it loads the DLL with them
+/// (fixtures/probe-system-imports). The built-in QUARTZ.DLL that a data
+/// load attached brings them at the plain load (`loader::NO_IMPORTS`).
+#[test]
+fn quartz_loaded_as_data_first_brings_msvcrt_later() {
+    let exe = msvcrt_with_quartz_after_data();
+    assert_eq!(run(Win98Se, "quartz_data_then_plain", exe).0, 2);
+}
+
+/// A program that makes DirectShow's filter graph with CoCreateInstance,
+/// and ends with a bit for each time MSVCRT.DLL is in the process: before
+/// (1) and after (2); and 4 if CoCreateInstance failed.
+fn msvcrt_with_filter_graph() -> Vec<u8> {
+    let imports: &[(&str, &[&str])] = &[
+        ("KERNEL32.DLL", &["GetModuleHandleA"]),
+        ("OLE32.DLL", &["CoInitialize", "CoCreateInstance"]),
+    ];
+    // CLSID_FilterGraph and IID_IGraphBuilder as they are in memory, the
+    // module's name, and the place for the graph.
+    let mut data: Vec<u8> = vec![
+        0xB3, 0xEB, 0x36, 0xE4, 0x4F, 0x52, 0xCE, 0x11, 0x9F, 0x53, 0x00, 0x20, 0xAF, 0x0B, 0xA7,
+        0x70, 0xA9, 0x68, 0xA8, 0x56, 0xD4, 0x0A, 0xCE, 0x11, 0xB0, 0x3A, 0x00, 0x20, 0xAF, 0x0B,
+        0xA7, 0x70,
+    ];
+    data.extend_from_slice(b"MSVCRT.DLL\0");
+    data.resize(64, 0);
+    program(imports, &data, |a, l| {
+        let msvcrt = l.at(32) as i32;
+        let here = |a: &mut CodeAssembler, bit: u32| -> Result<(), IcedError> {
+            let mut skip = a.create_label();
+            a.push(msvcrt)?;
+            a.call(l.import(0))?;
+            a.test(eax, eax)?;
+            a.jz(skip)?;
+            a.or(ebx, bit)?;
+            a.set_label(&mut skip)?;
+            a.nop()
+        };
+        a.push(ebx)?;
+        a.xor(ebx, ebx)?;
+        here(a, 1)?;
+        a.push(0)?;
+        a.call(l.import(1))?;
+        // CoCreateInstance(clsid, NULL, CLSCTX_INPROC_SERVER, iid, out).
+        a.push(l.at(48) as i32)?;
+        a.push(l.at(16) as i32)?;
+        a.push(1)?;
+        a.push(0)?;
+        a.push(l.at(0) as i32)?;
+        a.call(l.import(2))?;
+        let mut made = a.create_label();
+        a.test(eax, eax)?;
+        a.jz(made)?;
+        a.or(ebx, 4)?;
+        a.set_label(&mut made)?;
+        here(a, 2)?;
+        a.mov(eax, ebx)?;
+        a.pop(ebx)?;
+        a.ret()
+    })
+}
+
+/// COM loads a class's DLL as LoadLibrary does, its imports with it, so
+/// on Windows 98 SE the filter graph's QUARTZ.DLL brings MSVCRT.DLL; the
+/// built-in COM does the same (`loader::map_builtin_named`).
+#[test]
+fn a_filter_graph_brings_msvcrt_under_windows_98() {
+    let exe = msvcrt_with_filter_graph;
+    assert_eq!(run(Win98Se, "graph_msvcrt", exe()).0, 2);
+    assert_eq!(run(Win95, "graph_msvcrt", exe()).0, 0);
+}
+
 #[test]
 fn console_title_a_reads_the_title_set_by_the_guest() {
     let names = [
