@@ -1,0 +1,169 @@
+{
+ "cycles": 150000,
+ "start_time": "1999-06-01 12:00:00",
+ "click_settle_ms": 50,
+ "drives": {
+  "C": {
+   "arg": "game",
+   "how": "overlay"
+  },
+  "D": {
+   "arg": "disc",
+   "how": "read-only",
+   "options": "cdrom"
+  }
+ },
+ "setups": {
+  "voodoo3": {
+   "window": "hidden",
+   "toadforce_gl": false,
+   "renderer": [
+    "video.adapter",
+    "svga_voodoo3"
+   ],
+   "audio_peak": true,
+   "answers": {
+    "/api/status": [
+     "activity.flips"
+    ]
+   }
+  },
+  "toadforce": {
+   "window": "hidden",
+   "toadforce_gl": true,
+   "renderer": [
+    "video.adapter",
+    "svga_toadforce"
+   ],
+   "audio_peak": true,
+   "answers": {
+    "/api/status": [
+     "activity.flips",
+     "video.toadforce.commands"
+    ]
+   }
+  }
+ },
+ "stops": [
+  {
+   "ms": 20000,
+   "shot": "intro"
+  },
+  {
+   "ms": 100000,
+   "shot": "main-menu",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "move",
+     "dx": -1500,
+     "dy": -1500
+    },
+    {
+     "type": "wait",
+     "ms": 200
+    },
+    {
+     "type": "mouse",
+     "action": "move",
+     "dx": 483,
+     "dy": 249
+    },
+    {
+     "type": "wait",
+     "ms": 200
+    },
+    {
+     "type": "mouse",
+     "action": "click"
+    }
+   ]
+  },
+  {
+   "ms": 106000,
+   "shot": "single-player",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "move",
+     "dx": -1500,
+     "dy": -1500
+    },
+    {
+     "type": "wait",
+     "ms": 200
+    },
+    {
+     "type": "mouse",
+     "action": "move",
+     "dx": 483,
+     "dy": 381
+    },
+    {
+     "type": "wait",
+     "ms": 200
+    },
+    {
+     "type": "mouse",
+     "action": "click"
+    }
+   ]
+  },
+  {
+   "ms": 112000,
+   "shot": "instant-action",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "move",
+     "dx": -1500,
+     "dy": -1500
+    },
+    {
+     "type": "wait",
+     "ms": 200
+    },
+    {
+     "type": "mouse",
+     "action": "move",
+     "dx": 518,
+     "dy": 445
+    },
+    {
+     "type": "wait",
+     "ms": 200
+    },
+    {
+     "type": "mouse",
+     "action": "click"
+    }
+   ]
+  },
+  {
+   "ms": 165000,
+   "shot": "mission",
+   "input": [
+    {
+     "type": "key",
+     "key": "kp8",
+     "hold_ms": 3000
+    }
+   ]
+  },
+  {
+   "ms": 170000,
+   "shot": "forward",
+   "input": [
+    {
+     "type": "key",
+     "key": "esc",
+     "hold_ms": 150
+    }
+   ]
+  },
+  {
+   "ms": 174000,
+   "shot": "mission-menu"
+  }
+ ]
+}
