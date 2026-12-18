@@ -699,7 +699,7 @@ impl Host for MainHost<'_, '_> {
             _ => new,
         };
         let old = std::mem::replace(self.settings, new.clone());
-        let shown = |s: &Settings| (s.scale, s.fullscreen, s.aspect, s.filter, s.shader, s.crt, s.monochrome, s.voodoo.scale_shader);
+        let shown = |s: &Settings| (s.scale, s.fullscreen, s.aspect, s.filter, (s.upscaler, s.shader), s.crt, s.monochrome, s.voodoo.scale_shader);
         if shown(new) != shown(&old) {
             self.display.apply(new)?;
         }

@@ -45,7 +45,7 @@ fits what you want to play.
 | [run-lock.md](run-lock.md) | For agents that share a machine: installing the run lock's program, which runs take the lock exclusive, where the lock is, how holds are inherited, how poll loops keep out of timings, and the reasons for the rules about ports and the dummy audio driver |
 | [benchmarks.md](benchmarks.md) | The microbenchmarks of the emulator's hot paths |
 | [game-suite.md](game-suite.md) | The game regression suite, and blessing its screenshots |
-| [download-guide.md](download-guide.md) | "Which file to download", the text that goes on top of every release's notes. Its paragraphs stay on one line each, since GitHub shows a release's line breaks |
+| [download-guide.md](download-guide.md) | "Which file to download", the text that ends every release's notes. Its paragraphs stay on one line each, since GitHub shows a release's line breaks |
 | [test-resources.md](test-resources.md) | What to commit so that a check can be repeated, what never to commit, which screenshots may illustrate the documentation, and how save states are cached |
 | [regression-programs.md](regression-programs.md) | Which programs and fixture scenes reach each area of the emulator, for a pull request's regression check |
 | [comparing-builds.md](comparing-builds.md) | How to compare two builds' pictures and speed, when a lower count of work is enough, and how to choose a regression check's tier and programs |

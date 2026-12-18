@@ -1368,23 +1368,29 @@ jobs:
       # Publishing the draft that the release-notes skill saved makes the
       # tag that starts this run, so there the release exists already.
       # `gh release view` finds a draft too, for a tag pushed by hand. Only
-      # a tag without either gets a release made here, with the guide above
-      # the notes GitHub generates.
+      # a tag without either gets a release made here, with the guide below
+      # the notes GitHub generates. `gh release create --generate-notes`
+      # puts a text above them only, so they are fetched first. The guide is
+      # there from the start, as the release is public once it is created.
       - name: Create release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           if ! gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+            gh api "repos/$GITHUB_REPOSITORY/releases/generate-notes" \
+              -f tag_name="$GITHUB_REF_NAME" --jq .body > generated.md
+            { cat generated.md; echo; cat docs/download-guide.md; } > new-notes.md
             gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" \
-              --title "rust-dos $GITHUB_REF_NAME" --notes-file docs/download-guide.md --generate-notes
+              --title "rust-dos $GITHUB_REF_NAME" --notes-file new-notes.md
           fi
           gh release upload "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --clobber dist/*
 
       # The README sends players to the notes to find their file. Notes
       # without the guide's heading, such as those written by hand, get the
-      # guide above their text, which stays as it is. Notes that have the
-      # heading aren't touched, whatever the text below it says. After the
-      # upload, so that the packages are there even if this fails.
+      # guide below their text, next to the files. Their text stays as it
+      # is. Notes that have the heading aren't touched, wherever it is and
+      # whatever the text below it says. After the upload, so that the
+      # packages are there even if this fails.
       - name: Add the download guide where the notes lack it
         env:
           GH_TOKEN: ${{ github.token }}
@@ -1395,7 +1401,7 @@ jobs:
           if grep -qi "^##* *$title" notes.md; then
             echo "The notes have the guide."
           else
-            { cat "$guide"; echo; cat notes.md; } > notes-with-guide.md
+            { cat notes.md; echo; cat "$guide"; } > notes-with-guide.md
             gh release edit "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --notes-file notes-with-guide.md
-            echo "::notice::The release notes had no download guide: added docs/download-guide.md above them"
+            echo "::notice::The release notes had no download guide: added docs/download-guide.md below them"
           fi

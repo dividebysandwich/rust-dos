@@ -7,7 +7,7 @@ use crate::games::{GameEntry, NewGame};
 use crate::mount::MountSpec;
 use crate::sb::SbModel;
 use crate::timer::CpuSpeed;
-use crate::video::shader::Shader;
+use crate::video::shader::{Shader, Upscaler};
 use std::path::Path;
 
 fn drive_info(spec: &MountSpec) -> DriveInfo {
@@ -202,7 +202,8 @@ impl Host for FakeHost {
 
     fn apply(&mut self, settings: &Settings) -> Result<Option<String>, String> {
         self.applied.push(settings.clone());
-        if self.no_shaders && settings.shader != Shader::None {
+        let shades = settings.shader != Shader::None || settings.upscaler != Upscaler::None;
+        if self.no_shaders && shades {
             return Err("CRT shaders need OpenGL 3".to_string());
         }
         Ok(self.note.clone())
@@ -1345,12 +1346,9 @@ fn the_crt_shader_steps_through_the_looks() {
     use UiKey::*;
     ui.show_page(Page::Display);
     ui.row = ui.items().iter().position(|&i| i == Item::Shader).unwrap();
-    keys(&mut ui, &mut host, &[Right, Right, Right, Right, Right]);
+    keys(&mut ui, &mut host, &[Right, Right, Right, Right]);
     let looks: Vec<Shader> = host.applied.iter().map(|s| s.shader).collect();
-    assert_eq!(
-        looks,
-        [Shader::Scanlines, Shader::Aperture, Shader::Crt, Shader::Xbrz, Shader::None]
-    );
+    assert_eq!(looks, [Shader::Scanlines, Shader::Aperture, Shader::Crt, Shader::None]);
     assert_eq!(listed(&mut ui, &mut host), Shader::ALL.map(Shader::describe));
     pick(&mut ui, &mut host, "CRT");
     assert_eq!(host.applied.last().unwrap().shader, Shader::Crt);
@@ -1399,6 +1397,22 @@ fn the_crt_shader_steps_through_the_looks() {
     assert_eq!(ui.settings.shader, Shader::Scanlines);
     keys(&mut ui, &mut host, &[Save]);
     assert_eq!(host.saved.last().unwrap().shader, Shader::Scanlines);
+}
+
+#[test]
+fn the_upscaler_is_chosen_beside_the_crt_shader() {
+    let mut host = FakeHost::new();
+    let mut ui = opened(&host);
+    ui.show_page(Page::Display);
+    ui.row = ui.items().iter().position(|&i| i == Item::Upscaler).unwrap();
+    assert_eq!(ui.items()[ui.row + 1], Item::Shader);
+    assert_eq!(listed(&mut ui, &mut host), Upscaler::ALL.map(Upscaler::describe));
+    pick(&mut ui, &mut host, "xBRZ 2x");
+    ui.row += 1;
+    pick(&mut ui, &mut host, "CRT");
+    let applied = host.applied.last().unwrap();
+    assert_eq!((applied.upscaler, applied.shader), (Upscaler::Xbrz, Shader::Crt));
+    assert_eq!(Item::Upscaler.applies(), Applies::Now);
 }
 
 #[test]
@@ -2257,6 +2271,7 @@ fn a_browser_gets_what_it_has() {
             Item::UiScale,
             Item::FpsCap,
             Item::Filter,
+            Item::Upscaler,
             Item::Shader,
             Item::Monochrome,
             Item::Composite,

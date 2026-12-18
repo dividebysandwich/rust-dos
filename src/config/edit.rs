@@ -191,6 +191,16 @@ fn set_key(lines: &mut Vec<String>, section: Section, key: &str, value: Option<&
     }
 }
 
+/// Write a `shader=xbrz` line, if it is what sets the upscaler, as the two
+/// settings it stands for, so that either can change without the other.
+fn split_xbrz_shader(lines: &mut Vec<String>) {
+    let config = parse(&lines.join("\n"), Path::new("."), None);
+    if let Some(upscaler) = config.shader_upscaler {
+        set_key(lines, Section::Emulator, "shader", Some("none"));
+        set_key(lines, Section::Emulator, "upscaler", Some(upscaler.name()));
+    }
+}
+
 /// Set the `[drives]` line of `drive` to `spec`: the last line for the
 /// drive gets the new value, or a line is added after the other drives.
 /// With None, the drive's lines are removed.
@@ -237,7 +247,8 @@ pub type SettingKey = (&'static str, &'static str);
 /// names.
 pub fn set_keys(text: &str) -> Vec<SettingKey> {
     let text = text.strip_prefix('\u{FEFF}').unwrap_or(text);
-    let lines: Vec<String> = text.lines().map(str::to_string).collect();
+    let mut lines: Vec<String> = text.lines().map(str::to_string).collect();
+    split_xbrz_shader(&mut lines);
     let layout = classify(&lines);
     let sets = |section: Section, key: &str| {
         layout.iter().any(|(s, line)| {
@@ -317,6 +328,7 @@ fn edit_text(
     let final_newline = text.is_empty() || text.ends_with('\n');
     let mut lines: Vec<String> = text.lines().map(str::to_string).collect();
 
+    split_xbrz_shader(&mut lines);
     write(&mut lines);
     for (drive, spec) in drives {
         set_drive(&mut lines, *drive, spec.as_ref(), home);

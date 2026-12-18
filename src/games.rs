@@ -1930,6 +1930,28 @@ mod tests {
         assert!(prepare("empty", &base, "[game]\nname=Empty\n", Path::new("/"), None).is_err());
     }
 
+    /// The upscaler is a setting of its own, however the configuration
+    /// spells it: a profile's look goes with it, before and after the
+    /// settings window has rewritten an old `shader=xbrz` line.
+    #[test]
+    fn a_profile_s_crt_look_goes_with_the_base_s_upscaler() {
+        use crate::video::shader::{Shader, Upscaler};
+        let looks = |base: &str, own: &str| {
+            let base = format!("[emulator]\n{base}\n");
+            let base = Settings::from_config(&config::parse(&base, Path::new("/cfg"), None));
+            let text = format!("[game]\nname=Game\n[emulator]\n{own}\n[autoexec]\nGAME\n");
+            let prepared = prepare("game", &base, &text, Path::new("/cfg/games"), None).unwrap();
+            (prepared.settings.upscaler, prepared.settings.shader)
+        };
+        for base in ["shader=xbrz", "upscaler=xbrz"] {
+            assert_eq!(looks(base, "shader=crt"), (Upscaler::Xbrz, Shader::Crt), "{base}");
+            let off = looks(base, "shader=crt\nupscaler=none");
+            assert_eq!(off, (Upscaler::None, Shader::Crt), "{base}");
+        }
+        // The old spelling in a profile is xBRZ without a look, as ever.
+        assert_eq!(looks("shader=crt", "shader=xbrz"), (Upscaler::Xbrz, Shader::None));
+    }
+
     /// A launch that took the profile's `[phonebook]` alone would leave
     /// the modem without the configuration file's numbers while the game
     /// plays.
