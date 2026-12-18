@@ -185,6 +185,13 @@ impl Cabinet {
             let size = u16_at(b, at + 6).map_err(|_| Error::Data)? as usize;
             let start = at + 8 + self.data_reserve;
             let data = b.get(start..start + packed).ok_or(Error::Data)?;
+            // A block's checksum, if it has one, is over its data, then
+            // its two sizes; Windows 98 SE refused a block whose
+            // checksum was wrong.
+            let stored = u32_at(b, at).map_err(|_| Error::Data)?;
+            if stored != 0 && checksum(&b[at + 4..at + 8], checksum(data, 0)) != stored {
+                return Err(Error::Data);
+            }
             at = start + packed;
             // The first part of a block that the next cabinet ends.
             if size == 0 {
@@ -201,6 +208,15 @@ impl Cabinet {
         }
         Ok(out)
     }
+}
+
+/// MS-CAB's checksum of `bytes`, from `seed`: the XOR of their
+/// little-endian 32-bit words, and of the last one to three bytes taken
+/// as a number with the first of them highest.
+fn checksum(bytes: &[u8], seed: u32) -> u32 {
+    let (words, rest) = bytes.as_chunks::<4>();
+    let sum = words.iter().fold(seed, |a, w| a ^ u32::from_le_bytes(*w));
+    sum ^ rest.iter().fold(0u32, |a, &b| a << 8 | b as u32)
 }
 
 /// The window of earlier data a block of MSZIP can refer back to.
@@ -302,9 +318,18 @@ mod tests {
         // The first block's stream, past its `CK`.
         bytes[first + 8 + 2] ^= 0xFF;
         assert!(cab.folder_data(&bytes, 0).is_err());
+        // A block's checksum changed, as the probe's CHECK.CAB.
+        let mut check = probe_cabinet("zip_cab");
+        check[first] ^= 0x5A;
+        assert_eq!(cab.folder_data(&check, 0).unwrap_err(), Error::Data);
         let mut lzx = probe_cabinet("zip_cab");
         let folder_at = 36;
         lzx[folder_at + 6] = 3;
+        let cab = Cabinet::parse(&lzx).unwrap();
+        assert_eq!(cab.folder_data(&lzx, 0).unwrap_err(), Error::Method);
+        // The probe's LZX cabinet, which Windows 98 SE didn't expand
+        // either.
+        let lzx = probe_cabinet("lzx_cab");
         let cab = Cabinet::parse(&lzx).unwrap();
         assert_eq!(cab.folder_data(&lzx, 0).unwrap_err(), Error::Method);
     }

@@ -1569,7 +1569,10 @@ const C_NAME: usize = 0;
 const C_CALLBACK: usize = 1;
 const C_CONTEXT: usize = 2;
 const C_INDEX: usize = 3;
-const C_COUNT: usize = 4;
+/// The error of a file that couldn't be expanded, which ends the
+/// iteration once the callback has heard of it.
+const C_ERROR: usize = 4;
+const C_COUNT: usize = 5;
 
 /// Its scratch space: a CABINET_INFO_A, a FILE_IN_CABINET_INFO_A (whose
 /// FullTargetName is at 18), a FILEPATHS_A, and the strings they point
@@ -1655,13 +1658,21 @@ fn extract(cpu: &mut Cpu, t: &mut Task) -> Next {
         return cabinet_end(cpu, 0, ERROR_INVALID_DATA);
     };
     let target = read_text(cpu, t.scratch + C_TARGET).unwrap_or_default();
+    // Windows 98 SE ended with this when the callback gave no target.
+    if target.is_empty() {
+        return cabinet_end(cpu, 0, ERROR_FILE_NOT_FOUND);
+    }
     let bytes = match cabinet_file(cpu, i) {
         Ok(bytes) => bytes,
         Err(e) => {
+            // Windows 98 SE tells the callback, with the error in
+            // Win32Error, and then ends with it: for an LZX folder and
+            // for a block whose checksum is wrong.
             cpu.bus.log_string(&format!(
                 "[W32] SETUPAPI: a file of the cabinet can't be expanded ({e:?})"
             ));
-            return cabinet_end(cpu, 0, ERROR_INVALID_DATA);
+            t.set(C_ERROR, ERROR_INVALID_DATA);
+            return extracted(t, cpu, ERROR_INVALID_DATA);
         }
     };
     let dir = folder_of(&target).to_string();
@@ -1681,10 +1692,15 @@ fn extract(cpu: &mut Cpu, t: &mut Task) -> Next {
         "[W32] SETUPAPI: extracted {} to {target}",
         member.name
     ));
+    extracted(t, cpu, 0)
+}
+
+/// FILEEXTRACTED, with `error` in FILEPATHS_A's Win32Error.
+fn extracted(t: &Task, cpu: &mut Cpu, error: u32) -> Next {
     let at = t.scratch;
     cpu.bus.guest_write_32(at + C_PATHS, at + C_TARGET);
     cpu.bus.guest_write_32(at + C_PATHS + 4, at + C_PATH);
-    cpu.bus.guest_write_32(at + C_PATHS + 8, 0);
+    cpu.bus.guest_write_32(at + C_PATHS + 8, error);
     cpu.bus.guest_write_32(at + C_PATHS + 12, EXTRACTED_FLAGS);
     cabinet_notify(
         t,
@@ -1723,15 +1739,23 @@ pub fn cabinet_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
         cab_step::INFO => at_member(cpu, t, 0),
         cab_step::FILE => match value {
             FILEOP_DOIT => extract(cpu, t),
-            FILEOP_SKIP => at_member(cpu, t, t.var(C_INDEX) as usize + 1),
-            _ => {
+            // FILEOP_ABORT ends the iteration with the callback's
+            // Win32Error, and with TRUE when that is 0, as on Windows 98
+            // SE.
+            FILEOP_ABORT => {
                 let error = cpu.bus.guest_read_32(t.scratch + C_FILE + 8);
-                cabinet_end(cpu, 0, error)
+                cabinet_end(cpu, (error == 0) as u32, error)
             }
+            // Windows 98 SE extracted nothing for another value, and the
+            // iteration returned TRUE; the probe's cabinet had one file,
+            // so whether it goes on to the next isn't known.
+            _ => at_member(cpu, t, t.var(C_INDEX) as usize + 1),
         },
         // Windows 98 SE's didn't return in the probe when the callback
-        // answered this with an error; the SDK says the iteration ends.
+        // answered this with an error, which helps no program; the SDK
+        // says the iteration ends.
         cab_step::EXTRACTED if value != 0 => cabinet_end(cpu, 0, value),
+        cab_step::EXTRACTED if t.var(C_ERROR) != 0 => cabinet_end(cpu, 0, t.var(C_ERROR)),
         cab_step::EXTRACTED => at_member(cpu, t, t.var(C_INDEX) as usize + 1),
         _ => cabinet_end(cpu, 0, ERROR_INVALID_PARAMETER),
     }
@@ -1754,7 +1778,7 @@ const INF_STYLE_WIN4: u32 = 2;
 /// time as a FILETIME, the number of lines of its [Version] section,
 /// the size of its path with its zero, the size of the lines' text, the
 /// entry's size, the path, and each line's key and value, each with a
-/// zero, with the INF's strings put in.
+/// zero, with the INF's strings put in (fixtures/probe-setupapi-cabinet).
 fn inf_information(cpu: &mut Cpu, files: &[InfFile]) -> Vec<u8> {
     let mut entries: Vec<Vec<u8>> = Vec::new();
     for file in files {
@@ -1763,18 +1787,22 @@ fn inf_information(cpu: &mut Cpu, files: &[InfFile]) -> Vec<u8> {
             Err(_) => 0,
         };
         let inf = Inf::parse(&file.text);
-        let lines = inf.lines("Version");
+        // Windows 98 SE gives each line with a key, and of its value only
+        // the first field, with the file's own strings and the folders'
+        // numbers put in.
+        let lines: Vec<&Line> = inf
+            .lines("Version")
+            .iter()
+            .filter(|l| l.key.is_some())
+            .collect();
         let mut text = Vec::new();
-        for line in lines {
+        for line in &lines {
             let key = line.key.clone().unwrap_or_default();
-            let value: Vec<String> = line
-                .fields
-                .iter()
-                .map(|f| inf.expand(f, &inf::standard_dir))
-                .collect();
+            let first = line.fields.first().map(String::as_str).unwrap_or("");
+            let value = inf.expand(first, &inf::standard_dir);
             text.extend(crate::dosstr::to_bytes(&key));
             text.push(0);
-            text.extend(crate::dosstr::to_bytes(&value.join(",")));
+            text.extend(crate::dosstr::to_bytes(&value));
             text.push(0);
         }
         let mut name = crate::dosstr::to_bytes(&file.path);
@@ -1821,15 +1849,22 @@ fn get_inf_information(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             let Some(name) = read_text(cpu, spec) else {
                 return fail(cpu, ERROR_INVALID_PARAMETER);
             };
-            // Windows 98 SE's search didn't find a file in another folder
-            // by its full path, nor by its name.
+            // Windows 98 SE's searches found an INF by its name alone, in
+            // Windows' INF folder or (but for INFINFO_INF_PATH_LIST_SEARCH)
+            // the system folder, and not by a path, even one into those.
             let searched = search != INFINFO_INF_NAME_IS_ABSOLUTE;
-            if searched && name.contains('\\') {
+            if searched && name.contains(['\\', '/', ':']) {
                 return fail(cpu, ERROR_FILE_NOT_FOUND);
             }
             let file = match search {
                 INFINFO_INF_NAME_IS_ABSOLUTE => {
                     let path = kernel32::files::full_path(cpu, &name);
+                    kernel32::read_path(cpu, &path)
+                        .map(|(text, _, _)| InfFile { path, text })
+                        .map_err(|_| ERROR_FILE_NOT_FOUND)
+                }
+                INFINFO_INF_PATH_LIST_SEARCH => {
+                    let path = join(&format!("{}\\INF", super::loader::WINDOWS_DIR), &name);
                     kernel32::read_path(cpu, &path)
                         .map(|(text, _, _)| InfFile { path, text })
                         .map_err(|_| ERROR_FILE_NOT_FOUND)

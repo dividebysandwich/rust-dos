@@ -9,11 +9,11 @@ SetupIterateCabinetA it gives up SETUPAPI and ends the install with
 it, and asks for the information of the INF files it opens. The probe
 asks Windows 98 SE what the two functions do.
 
-`setupcab.c` writes two cabinets of its own (`cabs.h`, made by
-`mkcab.py` with makecab.exe from the probe's own text: `ZIP.CAB`, MSZIP,
-with SMALL.TXT of 28 bytes and BIG.TXT of 103982, which takes four
-blocks, and `STORED.CAB`, SMALL.TXT not compressed) and two INF files
-to `C:\SACAB`, and logs to `C:\SACAB\SACAB.TXT`:
+`setupcab.c` writes cabinets of its own (`cabs.h`, made by `mkcab.py`
+with makecab.exe from the probe's own text: `ZIP.CAB`, MSZIP, with
+SMALL.TXT of 28 bytes and BIG.TXT of 103982, which takes four blocks,
+`STORED.CAB`, SMALL.TXT not compressed, and `LZX.CAB`, both files in
+LZX) and INF files to `C:\SACAB`, and logs to `C:\SACAB\SACAB.TXT`:
 
 1. SetupIterateCabinetA of `ZIP.CAB` with a callback that logs each
    notification, its structure and its second parameter, and answers
@@ -33,11 +33,27 @@ to `C:\SACAB`, and logs to `C:\SACAB\SACAB.TXT`:
    its name, and with a search that isn't one (9); of a second INF with
    another [Version], and of the first with the second appended. It logs
    the style, the count and the bytes after them, a byte that is a
-   letter as the letter.
-
-A callback that answered FILEEXTRACTED with ERROR_ACCESS_DENIED left
-SetupIterateCabinetA running for the probe's 10 minutes in an earlier
-run, so the probe doesn't do that.
+   letter as the letter;
+4. a copy of `ZIP.CAB` whose SMALL.TXT has the attributes 21h
+   (read-only); `STORED.CAB` extracted over a file of step 1, then over
+   it once it is read-only; a callback that gives no target (and logs
+   the first bytes of the name buffer as Windows gave it), one that
+   answers FILEINCABINET with 5, which is no FILEOP_ value, and one
+   that aborts with Win32Error left at 0;
+5. `LZX.CAB`, a copy of `ZIP.CAB` with its first block's checksum
+   changed, one cut to 20 bytes, and `ZIP.CAB` in a folder that isn't
+   there;
+6. SetupGetInfInformationA of `VER.INF`, whose [Version] has a line of
+   several fields, one without a key, a folder's number, a string no
+   [Strings] gives and one only `INFO.INF` gives, alone and with
+   `INFO.INF` appended; and searches 3 (INFINFO_DEFAULT_SEARCH), 4
+   (INFINFO_REVERSE_DEFAULT_SEARCH) and 5 (INFINFO_INF_PATH_LIST_SEARCH)
+   for an INF in `C:\WINDOWS\INF` and one in `C:\WINDOWS\SYSTEM`, by
+   name and (for search 3) by the full path;
+7. last, `ZIP.CAB` with a callback that answers the first
+   FILEEXTRACTED with ERROR_ACCESS_DENIED and the others with
+   NO_ERROR, while a thread waits 60 seconds and then logs how far the
+   iteration got and ends the probe.
 
 The probe logs paths, numbers and its own text: Windows' own text stays
 out of the log. `build.cmd` builds `SACAB.EXE` with Visual Studio
@@ -110,9 +126,57 @@ The built-in Windows differs where a callback answers FILEEXTRACTED
 with an error: it ends the iteration with that error, as the SDK's
 SetupIterateCabinet page says, where Windows 98 SE didn't return.
 
-The two logs differ in three places, none of them SETUPAPI's: the
-extracted files' times (above); the INF files' FILETIME, which is when
-the probe wrote them; and the cabinet named without its folder. That one
-is found in the current directory on both, but a program started from
-`WIN.INI`'s `run=` line gets its own folder as the current directory on
-Windows 98 SE and `C:\` on the built-in Windows (#4591).
+The second round of the probe (steps 4 to 7) shows:
+
+- A file comes out with the attributes 20h whatever the cabinet gives
+  it, read-only included. A file that is there is replaced; a read-only
+  one ends the iteration with ERROR_ACCESS_DENIED, unchanged and
+  without FILEEXTRACTED.
+- Windows 98 SE doesn't clear the name buffer before FILEINCABINET, and
+  a callback that leaves it as it was (here no name) ends the iteration
+  with ERROR_FILE_NOT_FOUND. The built-in one clears it, and ends the
+  same way when it holds no name.
+- An answer to FILEINCABINET that is no FILEOP_ value extracts nothing,
+  and the iteration returns TRUE with the last error 0. FILEOP_ABORT
+  with Win32Error left at 0 also returns TRUE with the last error 0.
+  The cabinet had one file, so whether either goes on to the next isn't
+  shown; the built-in one goes on after the first and ends after the
+  second.
+- A file of the LZX cabinet, and one in a block whose checksum is
+  wrong, isn't written: the callback hears FILEEXTRACTED with
+  ERROR_INVALID_DATA in Win32Error (and Flags that look like what was
+  on the stack), and the iteration then ends with ERROR_INVALID_DATA. A
+  cabinet cut short fails with ERROR_INVALID_DATA before any
+  notification, and one in a folder that isn't there with
+  ERROR_FILE_NOT_FOUND.
+- SP_INF_INFORMATION's [Version] text has the lines with a key only,
+  and of each value its first field: `DriverVer = 07/01/2001, 5.1.0`
+  gives `07/01/2001`. A folder's number is put in (`%10%\X` gives
+  `C:\WINDOWS\X`), and a string that the INF file itself doesn't give
+  stays as it is, even one that an appended INF gives.
+- Searches 3 and 4 find an INF by its name in Windows' INF folder and
+  in the system folder; search 5 in the INF folder only. None finds one
+  by its full path, even into the INF folder.
+- The callback that answered FILEEXTRACTED with an error didn't get
+  another notification, and SetupIterateCabinetA hadn't returned 60
+  seconds later. Its Flags were 34h there, where every other
+  FILEEXTRACTED gave 30h.
+
+The two logs differ in these places:
+
+- the extracted files' times (above), and the INF files' FILETIME, which
+  is when the probe wrote them;
+- the cabinet named without its folder, which is found in the current
+  directory on both, but a program started from `WIN.INI`'s `run=` line
+  gets its own folder as the current directory on Windows 98 SE and `C:\`
+  on the built-in Windows (#4591);
+- the name buffer, which the built-in Windows clears, and the Flags of a
+  FILEEXTRACTED that reports an error, which are 30h there;
+- the attributes of the file the probe made read-only, which keep the
+  archive bit on the built-in Windows (SetFileAttributesA, #4603);
+- the searches for the INF in `C:\WINDOWS\INF`, which the built-in Windows
+  doesn't find, it seems because the file the probe writes there
+  doesn't stay; the probe doesn't check its writes (#4604);
+- the callback that answers FILEEXTRACTED with an error: the built-in
+  iteration ends with that error, as the SDK's SetupIterateCabinet page
+  says, where Windows 98 SE's didn't return.
