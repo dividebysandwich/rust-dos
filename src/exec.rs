@@ -1897,8 +1897,9 @@ fn win32_trap(cpu: &mut Cpu, phys_ip: usize, id: u32) -> bool {
     cpu.bus.guest_paging = None;
     // The thread waits while the CD drive reads what the call read.
     crate::win32::thread::hold_for_cd(cpu, caller);
-    // A DOS program the service started runs now, and the caller goes on
-    // after it once it ends (win32/dosvm.rs).
+    // A DOS program a Win16 task's service started runs now, and the task
+    // goes on after it ends; a Win32 program's starts later
+    // (win32/dosvm.rs).
     crate::win32::dosvm::start_pending(cpu);
     if reads_clock {
         crate::idle::clock_read(cpu, trap.0, trap.1);

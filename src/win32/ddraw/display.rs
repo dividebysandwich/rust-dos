@@ -259,6 +259,24 @@ fn set(cpu: &mut Cpu, owner: u32, w: u32, h: u32, bpp: u32, hz: u32) -> Option<M
     Some(mode)
 }
 
+/// A DOS program that had the screen ended (dosvm.rs). A mode that
+/// DirectDraw set and that is still the display's, as its program
+/// hasn't taken the deactivation that the DOS program's start gave it
+/// yet (`user32::input::dos_program_starts`), gives way to the desktop's,
+/// with its surfaces in video memory lost (`restore`): on Windows 98 SE
+/// the DOS program's window took the screen from it in the desktop's mode
+/// (fixtures/probe-dos-child-suspended, `dosscr.c`). The VGA's own modes
+/// (`raw_vga_has_display`) stay as they are. Glide's mode is set again,
+/// as what Windows 98 SE does with it hasn't been probed (#4218).
+pub fn after_dos_program(cpu: &mut Cpu) {
+    let owner = state(cpu).display.mode_owner;
+    if owner == GLIDE {
+        crate::win32::glide::hw::display_again(cpu);
+    } else if owns_display(cpu) && !raw_vga_has_display(owner) {
+        restore(cpu);
+    }
+}
+
 /// The desktop's mode changed (ChangeDisplaySettings): unless
 /// DirectDraw has the display, the surfaces in video memory are lost,
 /// as the desktop's picture may now cover them.
@@ -447,6 +465,19 @@ fn primary_of(cpu: &mut Cpu, id: u32) -> Option<((u32, u32, u32), u32)> {
         state.ids(|o| o.owner == id && o.surface.as_ref().is_some_and(|s| s.is_primary()));
     let s = state.surface(*primary.first()?)?;
     Some(((s.width, s.height, s.format.bits), s.palette))
+}
+
+/// The DirectDraw object `id` has the screen again after a DOS program
+/// took it: the mode of its primary surface is set again, with its
+/// palette, as Windows 98 SE's DirectDraw does when the window is
+/// restored (fixtures/probe-dos-child-suspended, `dosscr.c`).
+pub fn primary_mode_again(cpu: &mut Cpu, id: u32) {
+    let Some(((w, h, bpp), palette)) = primary_of(cpu, id) else {
+        return;
+    };
+    if set(cpu, id, w, h, bpp, 60).is_some() && palette != 0 {
+        super::palette::show(cpu, palette);
+    }
 }
 
 /// After Glide had the display (`take`), the display's DirectDraw object

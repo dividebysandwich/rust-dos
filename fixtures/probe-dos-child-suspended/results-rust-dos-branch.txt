@@ -1,0 +1,47 @@
+GetVersion C0000A04
+case A: flags 0000002C, "Z:\COMMAND.COM /C C:\DSP\DSPW.COM A"
+  CreateProcessA returned after 0 ms
+  at once: file 1 absent, file 2 absent
+  file 1 appeared after 1976 ms
+  file 2 appeared after 1976 ms
+  before ResumeThread: exit code 00000000, wait 00000000
+  ResumeThread gave FFFFFFFF (error 6)
+  at once: file 1 there, file 2 there
+  the process: wait 00000000 after 0 ms, exit code 00000000
+case B: flags 0000002C, "C:\DSP\DSPW.COM B"
+  CreateProcessA returned after 0 ms
+  at once: file 1 absent, file 2 absent
+  file 1 appeared after 1977 ms
+  file 2 appeared after 1977 ms
+  before ResumeThread: exit code 00000000, wait 00000000
+  ResumeThread gave FFFFFFFF (error 6)
+  at once: file 1 there, file 2 there
+  the process: wait 00000000 after 0 ms, exit code 00000000
+case C: flags 00000024, "C:\DSP\DSPW.COM C"
+  CreateProcessA returned after 0 ms
+  at once: file 1 absent, file 2 absent
+  file 1 appeared after 1977 ms
+  file 2 appeared after 1977 ms
+  before ResumeThread: exit code 00000000, wait 00000000
+  ResumeThread gave FFFFFFFF (error 6)
+  at once: file 1 there, file 2 there
+  the process: wait 00000000 after 0 ms, exit code 00000000
+case D: flags 00000028, "C:\DSP\DSPW.COM D"
+  CreateProcessA returned after 0 ms
+  at once: file 1 absent, file 2 absent
+  file 1 appeared after 1977 ms
+  file 2 appeared after 1977 ms
+  the process: wait 00000000 after 1977 ms, exit code 00000000
+case E: flags 00000020, "C:\DSP\DSPW.COM E"
+  CreateProcessA returned after 0 ms
+  at once: file 1 absent, file 2 absent
+  file 1 appeared after 1977 ms
+  file 2 appeared after 1977 ms
+  the process: wait 00000000 after 1977 ms, exit code 00000000
+case F: flags 00000030, "C:\DSP\DSPW.COM F"
+  CreateProcessA returned after 0 ms
+  at once: file 1 absent, file 2 absent
+  file 1 appeared after 1977 ms
+  file 2 appeared after 1977 ms
+  the process: wait 00000000 after 1977 ms, exit code 00000000
+done

@@ -1512,6 +1512,17 @@ const EV_ACTIVATE: u32 = 1;
 const EV_SELECT: u32 = 2;
 const EV_DEACTIVATE: u32 = 3;
 const EV_RESTORE: u32 = 4;
+/// The foreground came back to the queue after a DOS program that took
+/// it (`dos_program_ended`): its window is activated, and then restored
+/// if it is minimized (`EV_TASKBAR_RESTORE`).
+const EV_RETURN: u32 = 5;
+const EV_TASKBAR_RESTORE: u32 = 6;
+/// The DOS program ended before the queue took its deactivation, as its
+/// thread didn't look for messages meanwhile: the queue is deactivated
+/// first (`EV_LATE_DEACTIVATE`), and then has the foreground back
+/// (`EV_LATE_RETURN`, as `EV_RETURN`).
+const EV_LATE_DEACTIVATE: u32 = 7;
+const EV_LATE_RETURN: u32 = 8;
 
 /// The input queue the tasks of the Win16 process share.
 const WIN16_QUEUE: u32 = u32::MAX;
@@ -1829,6 +1840,95 @@ fn post_activation(cpu: &mut Cpu, queue: u32, kind: u32, hwnd: u32, other: u32) 
     crate::win32::thread::wake(cpu);
 }
 
+/// A Windows program started a DOS program, which takes the foreground,
+/// as its window does on Windows 98 SE: the queue in the foreground
+/// loses it (`EV_DEACTIVATE`), and a full-screen DirectDraw or Direct3D
+/// 8 program there gives the screen back to the desktop's mode and is
+/// minimized (`ddraw::directdraw::app_step`;
+/// fixtures/probe-dos-child-suspended, `dosscr.c`). WM_ACTIVATEAPP's
+/// lParam is 0 here, where Windows 98 SE gives the DOS program's thread.
+/// The queue and its active window, which `dos_program_ended` gives the
+/// foreground back to, or zeros if no queue had it.
+pub fn dos_program_starts(cpu: &mut Cpu) -> (u32, u32) {
+    let state = user(cpu);
+    let from = state.input.foreground;
+    if from == 0 {
+        return (0, 0);
+    }
+    let active = state.activation(from).active;
+    state.input.foreground = 0;
+    post_activation(cpu, from, EV_DEACTIVATE, 0, 0);
+    (from, active)
+}
+
+/// The DOS program that took the foreground from the queue `queue`
+/// (`dos_program_starts`) ended: unless another took the foreground
+/// meanwhile, the queue has it again and `hwnd` is activated, minimized
+/// if it was. The activation sends WM_ACTIVATEAPP, as Windows 98 SE does
+/// to a window that isn't minimized; DirectDraw keeps it from a
+/// minimized program that gave up the screen (`ddraw::directdraw`), which
+/// on Windows 98 SE gets none. If the queue's thread hasn't taken its
+/// deactivation yet, as it didn't look for messages while the program
+/// ran, it takes it first: a program that waits for the DOS program
+/// gets the messages of both when it looks again, in their order.
+pub fn dos_program_ended(cpu: &mut Cpu, (queue, hwnd): (u32, u32)) {
+    let state = user(cpu);
+    if queue == 0 || state.input.foreground != 0 || !state.is_window(hwnd) {
+        return;
+    }
+    let untaken = state
+        .queues
+        .iter()
+        .any(|q| q.activation[0] == EV_DEACTIVATE && q.activation[3] == queue);
+    if untaken {
+        post_activation(cpu, queue, EV_LATE_DEACTIVATE, hwnd, 0);
+        return;
+    }
+    state.input.foreground = queue;
+    post_activation(cpu, queue, EV_RETURN, hwnd, 0);
+}
+
+/// `dos_program_starts` is undone, as the service that started the DOS
+/// program runs again: a deactivation that the queue `queue` hasn't taken
+/// yet goes, and the queue has the foreground again without a message.
+/// One it took is answered as at the program's end.
+pub fn dos_program_undone(cpu: &mut Cpu, (queue, hwnd): (u32, u32)) {
+    let state = user(cpu);
+    if queue == 0 || state.input.foreground != 0 {
+        return;
+    }
+    let untaken = state
+        .queues
+        .iter()
+        .any(|q| q.activation[0] == EV_DEACTIVATE && q.activation[3] == queue);
+    if !untaken {
+        return dos_program_ended(cpu, (queue, hwnd));
+    }
+    cancel_activation(state, queue);
+    state.input.foreground = queue;
+    crate::win32::dosvm::window_back(&mut cpu.bus.win32, queue);
+}
+
+/// The one step after a DOS program that Windows 98 SE leaves to the
+/// player: a window that the DOS program had minimized
+/// (`dos_program_starts`) stays minimized there when the program ends,
+/// until the player restores it from the taskbar. The built-in Windows
+/// has no taskbar, so it restores the window itself, with
+/// ShowWindow(SW_RESTORE). A taskbar would take the place of this.
+/// DirectDraw then sets the program's mode again, as on Windows 98 SE
+/// (`ddraw::directdraw::app_step`).
+fn taskbar_restore(cpu: &mut Cpu, hwnd: u32, step: u16) -> Option<Next> {
+    let state = user(cpu);
+    let minimized = state.window(hwnd).is_some_and(|w| w.style & WS_MINIMIZE != 0);
+    if !minimized {
+        let queue = state.window_queue(hwnd);
+        crate::win32::dosvm::window_back(&mut cpu.bus.win32, queue);
+        return None;
+    }
+    let args = [hwnd, window::SW_RESTORE];
+    Some(Next::call(address_of(cpu, "ShowWindow"), &args, step))
+}
+
 /// What the queue `queue` was still to do about the foreground isn't
 /// done: its thread does it now, or it has gone stale.
 fn cancel_activation(state: &mut State, queue: u32) {
@@ -1852,6 +1952,26 @@ pub fn take_activation(cpu: &mut Cpu, step: u16) -> Option<Next> {
         EV_ACTIVATE | EV_SELECT if foreground && state.is_window(hwnd) => {
             let flags = if kind == EV_ACTIVATE { F_SWITCHED } else { 0 };
             let args = [hwnd, flags, other];
+            Some(Next::call(address_of(cpu, "ActivateInQueue"), &args, step))
+        }
+        EV_RETURN if foreground && state.is_window(hwnd) => {
+            // The restore comes when the thread next looks for messages,
+            // once the activation is done.
+            state.queue_mut(tid).activation = [EV_TASKBAR_RESTORE, hwnd, 0, queue];
+            let args = [hwnd, F_SWITCHED, other];
+            Some(Next::call(address_of(cpu, "ActivateInQueue"), &args, step))
+        }
+        EV_TASKBAR_RESTORE if foreground => taskbar_restore(cpu, hwnd, step),
+        // Another queue may have taken the foreground meanwhile; the
+        // deactivation comes all the same, and the return only if none did.
+        EV_LATE_DEACTIVATE if state.input.foreground != queue => {
+            state.queue_mut(tid).activation = [EV_LATE_RETURN, hwnd, 0, queue];
+            Some(Next::call(address_of(cpu, "DeactivateQueue"), &[0], step))
+        }
+        EV_LATE_RETURN if state.input.foreground == 0 && state.is_window(hwnd) => {
+            state.input.foreground = queue;
+            state.queue_mut(tid).activation = [EV_TASKBAR_RESTORE, hwnd, 0, queue];
+            let args = [hwnd, F_SWITCHED, other];
             Some(Next::call(address_of(cpu, "ActivateInQueue"), &args, step))
         }
         EV_DEACTIVATE if !foreground => Some(Next::call(
