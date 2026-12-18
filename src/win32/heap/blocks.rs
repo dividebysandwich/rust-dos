@@ -38,6 +38,22 @@ pub struct Blocks {
     /// The nodes in `nodes` that no block uses, to be used again.
     spare: Vec<u32>,
     root: u32,
+    /// Ranges of the heap that first fit found no room in: none of their
+    /// free pieces, the gaps between their blocks and the room at their
+    /// ends, holds `len` bytes or more. A block that goes or changes size
+    /// in a range takes its entry out; one that comes only fills a piece,
+    /// so the entries hold. A program with several full ranges in front
+    /// of the one with room then has each allocation skip them without a
+    /// search. Not saved, nor kept when a state loads.
+    full: Vec<Full>,
+}
+
+/// A range of the heap with no free piece of `len` bytes or more.
+#[derive(Clone, Copy, Debug)]
+pub struct Full {
+    pub base: u32,
+    pub end: u64,
+    pub len: u32,
 }
 
 impl Default for Blocks {
@@ -47,6 +63,7 @@ impl Default for Blocks {
             nodes: Vec::new(),
             spare: Vec::new(),
             root: NIL,
+            full: Vec::new(),
         }
     }
 }
@@ -105,6 +122,8 @@ impl Blocks {
             let node = self.node(at, gap);
             let left = self.merge(left, node);
             self.root = self.merge(left, right);
+        } else {
+            self.widened(at);
         }
         self.refresh_after(at);
         old
@@ -115,7 +134,36 @@ impl Blocks {
         let size = self.map.remove(&at)?;
         self.root = self.unlink(self.root, at);
         self.refresh_after(at);
+        self.widened(at);
         Some(size)
+    }
+
+    /// Whether the range that starts at `base` is known to have no free
+    /// piece of `len` bytes or more.
+    pub fn is_full(&self, base: u32, len: u32) -> bool {
+        self.full.iter().any(|f| f.base == base && len >= f.len)
+    }
+
+    /// Remember that the range `base..end` has no free piece of `len`
+    /// bytes or more.
+    pub fn set_full(&mut self, base: u32, end: u64, len: u32) {
+        match self.full.iter_mut().find(|f| f.base == base) {
+            Some(f) => f.len = f.len.min(len),
+            None => self.full.push(Full { base, end, len }),
+        }
+    }
+
+    /// The ranges it is known to have no room in.
+    #[cfg(test)]
+    pub fn full(&self) -> &[Full] {
+        &self.full
+    }
+
+    /// A piece of the range that holds `at` may have grown: forget what
+    /// was known of it.
+    fn widened(&mut self, at: u32) {
+        let at = at as u64;
+        self.full.retain(|f| !(f.base as u64..f.end).contains(&at));
     }
 
     pub fn clear(&mut self) {
@@ -155,6 +203,7 @@ impl Blocks {
     fn rebuild(&mut self) {
         self.nodes.clear();
         self.spare.clear();
+        self.full.clear();
         self.root = NIL;
         let gaps: Vec<(u32, u32)> = self
             .map

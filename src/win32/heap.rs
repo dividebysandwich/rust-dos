@@ -246,7 +246,23 @@ impl Heap {
     /// bytes on pages a block in use shares have what was there before.
     pub fn alloc(&mut self, memory: &mut Memory, bus: &mut Bus, size: u32) -> Option<u32> {
         let len = extent(size)?;
-        let found = (0..self.segments.len()).find_map(|s| Some((s, self.fit(s, len)?)));
+        let mut found = None;
+        for s in 0..self.segments.len() {
+            let base = self.segments[s].base;
+            if self.blocks.is_full(base, len) {
+                continue;
+            }
+            match self.fit(s, len) {
+                Some(at) => {
+                    found = Some((s, at));
+                    break;
+                }
+                None => {
+                    let end = base as u64 + self.segments[s].reserved as u64;
+                    self.blocks.set_full(base, end, len);
+                }
+            }
+        }
         let (s, at) = match found {
             Some(found) => found,
             None if self.growable => {
@@ -704,23 +720,43 @@ mod tests {
     /// without the index: each range in turn, walking its blocks from its
     /// start to the first gap that holds the block, or to the range's end.
     fn plain_alloc(heap: &Heap, size: u32) -> Option<u32> {
-        let len = extent(size)? as u64;
-        heap.segments.iter().find_map(|segment| {
-            let base = segment.base as u64;
-            let end = base + segment.reserved as u64;
-            let mut at = base;
-            for (&start, &size) in heap.blocks.iter() {
-                let start = start as u64;
-                if start < base || start >= end {
-                    continue;
-                }
-                if start - at >= len {
-                    return Some(at as u32);
-                }
-                at = start + extent(size)? as u64;
+        let len = extent(size)?;
+        heap.segments
+            .iter()
+            .find_map(|segment| plain_fit(heap, segment, len))
+    }
+
+    /// Where first fit puts `len` bytes in `segment`, found by walking its
+    /// blocks from its start.
+    fn plain_fit(heap: &Heap, segment: &Segment, len: u32) -> Option<u32> {
+        let len = len as u64;
+        let base = segment.base as u64;
+        let end = base + segment.reserved as u64;
+        let mut at = base;
+        for (&start, &size) in heap.blocks.iter() {
+            let start = start as u64;
+            if start < base || start >= end {
+                continue;
             }
-            (at + len <= end - TAIL as u64).then_some(at as u32)
-        })
+            if start - at >= len {
+                return Some(at as u32);
+            }
+            at = start + extent(size)? as u64;
+        }
+        (at + len <= end - TAIL as u64).then_some(at as u32)
+    }
+
+    /// Panic unless the index agrees with the blocks, and each range the
+    /// heap notes as full has no room for the length noted.
+    fn check(heap: &Heap) {
+        heap.blocks.check();
+        for full in heap.blocks.full() {
+            let segment = heap.segments.iter().find(|s| s.base == full.base);
+            let segment = segment.expect("a range of the heap");
+            assert_eq!(full.end, segment.base as u64 + segment.reserved as u64);
+            let fit = plain_fit(heap, segment, full.len);
+            assert_eq!(fit, None, "{:X} is noted full for {}", full.base, full.len);
+        }
     }
 
     /// Allocations, frees and resizes picked by a fixed generator give
@@ -767,7 +803,7 @@ mod tests {
                 }
                 _ => {}
             }
-            heap.blocks.check();
+            check(&heap);
         }
     }
 
@@ -1139,7 +1175,7 @@ mod tests {
                 }
                 _ => {}
             }
-            heap.blocks.check();
+            check(&heap);
         }
     }
 
