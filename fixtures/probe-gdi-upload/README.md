@@ -214,19 +214,26 @@ Win32's `clear-`.
   CreateBitmap's monochrome bitmap takes what later ones do, within 3
   µs on the Pentium II and 0.3% on the 486 (`first-`).
 - Win16 (`w16`, `f16-`): the Win32 time less a saving of a fixed part,
-  one for an image up to 64 KB and one past it, and a part each RLE
-  run, fitted per family on the relative error. Every case into
-  GDI's bitmaps is within 5% in every family, most within 2%. Into DIB
-  sections (`y-`, `w16`) the saving holds but for 8-bit bits of
-  416x158, 65,728 bytes, into 24- and 32-bit sections, which took 1.15
-  to 2.04 times Win32's time in every family, where their 1x1 cases
-  saved as the others did. rust-dos charges that difference as a cost
-  a pixel of 8-bit bits past 64 KB into those sections (`win16_wide`).
-  Only that size was timed, so a cost a pixel can't be told from one
-  that begins past 64 KB, nor whether 8-bit bits of under 64 KB pay
-  it (#4599). Its failing calls are measured on their own: 2.8 µs on the
-  Pentium II, where Win32's take 7.7 to 26 µs. CBM_INIT's extra is
-  Win32's.
+  one for an image up to 64 KB and one past it, and a part each RLE run,
+  fitted per family on the relative error. Every case into GDI's bitmaps
+  is within 5% in every family, most within 2%. Into DIB sections (`y-`,
+  `w16`) the saving holds but for 8-bit bits of 416x158, 65,728 bytes,
+  into 24- and 32-bit sections, which took 1.15 to 2.04 times Win32's
+  time in every family, where their 1x1 cases saved as the others did.
+  rust-dos charges that difference as a cost a pixel of 8-bit bits past
+  64 KB into those sections (`win16_wide`). Only that size was timed, so
+  a cost a pixel can't be told from one that begins past 64 KB, nor
+  whether 8-bit bits of under 64 KB pay it (#4599). RLE codes of 416x158
+  and 28 runs a row into those sections took longer than Win32's less
+  the saving too: RLE4 into 24 bits 1.01 to 1.08 times Win32's time,
+  RLE8 into 24 bits 1.00 to 1.06 and into 32 bits 1.02 to 1.04, in every
+  family, while RLE4 into 32 bits took 0.88 to 0.98 times it; their 1x1
+  cases saved as the others did. rust-dos charges the difference as a
+  cost a pixel the codes draw, below 0 for RLE4 into 32 bits
+  (`win16_rle`). One size and run count can't tell a cost a pixel from
+  one a run (#4599). Its failing calls are measured on their own: 2.8
+  µs on the Pentium II, where Win32's take 7.7 to 26 µs. CBM_INIT's
+  extra is Win32's.
 
 It writes the fits as instructions: the time by the family's `bench`
 rate, in passes a ms, times the instructions rust-dos runs for a pass

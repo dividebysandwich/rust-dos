@@ -38,6 +38,9 @@ instructions the family ran meanwhile on the probe's game-like loop:
   win16           what a Win16 program's SetDIBits takes less than a
                   Win32 one's (CAL16.EXE against CAL32.EXE): for an image
                   of up to 64 KB, of more, and an RLE run
+  win16_rle       what a Win16 program's RLE4 and RLE8 codes into a 24-
+                  and a 32-bit DIB section take more, a pixel
+                  (CALY16.EXE against CALY32.EXE)
   failed16        `failed` for a Win16 program (CALF16.EXE)
   refused16       `refused` for a Win16 program, of 8-bit bits, 24-bit
                   bits and RLE8 (CALF16.EXE)
@@ -381,6 +384,35 @@ def win16_wide(fam, card, saved, checks):
     return out
 
 
+def win16_rle(fam, card, saved, checks):
+    """What a Win16 program's RLE4 and RLE8 codes into a 24- and a
+    32-bit DIB section take more than Win32's less the Win16 saving, a
+    pixel they draw (`y-*-w16-8` against `y-*-8`). Their 1x1 cases save
+    as the others do, but 416x158 of 28 runs a row took longer than that
+    in every family into 24 bits (RLE4 1.01 to 1.08 times Win32's time,
+    RLE8 1.00 to 1.06) and RLE8 into 32 bits (1.02 to 1.04), and RLE4
+    into 32 bits less (0.88 to 0.98 times), so the amount can be below
+    0. One size and run count can't tell a cost a pixel from one a run:
+    upload.rs charges it a pixel."""
+    w16, _ = read(OUT / f"y-{fam}-{card}-w16-8.txt")
+    w32, _ = read(OUT / f"y-{fam}-{card}-8.txt")
+    out = []
+    for kind in ("rle4", "rle8"):
+        row = []
+        for depth in (24, 32):
+            k = f"to_section{depth}_{kind}_{W}x{H}"
+            codes = model.rle4(W, H, 28) if kind == "rle4" else model.rle8(
+                W, H, model.ENCODED, 28, 256)
+            work = model.walk(codes, kind == "rle4", 0, H)
+            # The codes are under 64 KB.
+            base = w32[k] - saved[0] - saved[2] * work["run"]
+            extra = (w16[k] - base) / work["pixel"]
+            checks[f"win16 {k}"] = (w16[k], base + extra * work["pixel"])
+            row.append(extra)
+        out.append(row)
+    return out
+
+
 def colors(n):
     """The first `n` colors of the probe's DIB."""
     return [(0, 0, 0), (255, 255, 255)][:n] + [(i, i ^ 0x31, 255 - i) for i in range(2, n)]
@@ -503,7 +535,8 @@ def main():
         oth.update(part)
         saved16 = win16(fam, cards[8], checks)
         families.append((title, fam, cards, bench8, disp, oth, refused, failed(fam),
-                         saved16, win16_wide(fam, cards[8], saved16, checks), failed16(fam),
+                         saved16, win16_wide(fam, cards[8], saved16, checks),
+                         win16_rle(fam, cards[8], saved16, checks), failed16(fam),
                          refused16(fam)))
         if check:
             print(f"== {title}: bench {bench8:.2f} passes/ms = "
@@ -588,6 +621,9 @@ def write_rust(path, families):
            "    /// What a Win16 program's call of 8-bit bits of more than 64 KB",
            "    /// into a 24- and a 32-bit DIB section takes more, a pixel.",
            "    pub win16_wide: [f64; 2],",
+           "    /// What a Win16 program's RLE4, then RLE8, codes into a 24- and a",
+           "    /// 32-bit DIB section take more, a pixel they draw; below 0 for less.",
+           "    pub win16_rle: [[f64; 2]; 2],",
            "    /// `failed` for a Win16 program, whose 0xFFFF lines of bits end it.",
            "    pub failed16: [[f64; 3]; 2],",
            "    /// `refused` for a Win16 program: from bits of up to 8 bits a",
@@ -597,8 +633,8 @@ def write_rust(path, families):
            "",
            "/// I486, Pentium, PentiumMmx, K6_2, PentiumPro, PentiumII.",
            "pub const COSTS: [Costs; 6] = ["]
-    for (title, fam, cards, bench, disp, oth, refused, fail, saved16, wide16, fail16,
-         refuse16) in families:
+    for (title, fam, cards, bench, disp, oth, refused, fail, saved16, wide16, rle16,
+         fail16, refuse16) in families:
         k = bench * pass_ins / 1e6  # instructions a ns
         out.append(f"    // {title}: {bench * pass_ins:,.0f} instructions a ms.")
         out.append("    Costs {")
@@ -635,6 +671,8 @@ def write_rust(path, families):
             "[" + ", ".join(fmt(v * k) for v in row) + "]" for row in fail) + "],")
         out.append(f"        win16: [{', '.join(fmt(v * k) for v in saved16)}],")
         out.append(f"        win16_wide: [{', '.join(fmt(v * k) for v in wide16)}],")
+        out.append("        win16_rle: [" + ", ".join(
+            "[" + ", ".join(fmt(v * k) for v in row) + "]" for row in rle16) + "],")
         out.append("        failed16: [" + ", ".join(
             "[" + ", ".join(fmt(v * k) for v in row) + "]" for row in fail16) + "],")
         out.append(f"        refused16: [{', '.join(fmt(v * k) for v in refuse16)}],")

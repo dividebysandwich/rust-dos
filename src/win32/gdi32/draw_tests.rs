@@ -1157,6 +1157,72 @@ fn a_win16_programs_wide_8_bit_bits_into_deep_sections_take_longer() {
     }
 }
 
+/// A Win16 program's RLE codes of 416x158 and 28 runs a row into 24- and
+/// 32-bit DIB sections took Win32's time and more on the probe's Pentium
+/// II 350, but for RLE4 into 32 bits, which took less: RLE4 into 24 bits
+/// 1223 against 1133 us, into 32 bits 982 against 1066, RLE8 868
+/// against 822 and 951 against 919 (y-pii350-virge-w16-8.txt,
+/// y-pii350-virge-8.txt).
+#[test]
+fn a_win16_programs_rle_codes_into_deep_sections_take_windows_time() {
+    // RLE4 or RLE8, the section's depth, and Win16's time less Win32's.
+    let cases: [(bool, u16, i64); 4] = [
+        (true, 24, 90_399),
+        (true, 32, -83_330),
+        (false, 24, 45_689),
+        (false, 32, 31_656),
+    ];
+    for (four, bpp, more) in cases {
+        let (mut cpu, screen) = machine(DesktopDepth::Palette, &game_colors());
+        cpu.model = crate::cpu::CpuModel::PentiumII;
+        cpu.bus.set_cycles_per_ms(102_494);
+        let bitmap = Bitmap {
+            width: 416,
+            height: 158,
+            bpp,
+            planes: 1,
+            stride: 416 * u32::from(bpp) / 8,
+            dib: Some(Dib {
+                bits: BITS + 0x4_0000,
+                header: vec![0; 40],
+                colors: Vec::new(),
+                masks: [0; 3],
+                top_down: false,
+                compression: 0,
+                section: 0,
+                offset: 0,
+            }),
+            ..Bitmap::default()
+        };
+        let section = add(&mut cpu, Kind::Bitmap { bitmap });
+        // The probe's codes: 28 runs a row, as model.py's rle8 and rle4.
+        let mut codes = Vec::new();
+        for row in 0..158u32 {
+            for part in 0..28u32 {
+                let n = 416 / 28 + u32::from(part < 416 % 28);
+                let v = if four {
+                    ((row + part) & 15) << 4 | ((row + part + 3) & 15)
+                } else {
+                    (row + part * 7) % 256
+                };
+                codes.extend([n as u8, v as u8]);
+            }
+            codes.extend([0, 0]);
+        }
+        codes.extend([0, 1]);
+        let info = SCRATCH + 0x1000;
+        let (depth, compression, colors) = if four { (4, 2, 16) } else { (8, 1, 256) };
+        put_dib(&mut cpu, info, 416, 158, depth, compression, colors, &codes);
+        upload_ns(&mut cpu, screen, section, info, 158);
+        let win32 = upload_ns(&mut cpu, screen, section, info, 158);
+        run_as_win16(&mut cpu);
+        let win16 = upload_ns(&mut cpu, screen, section, info, 158);
+        let name = format!("rle4={four} {bpp} bits: Win32 {win32} ns, Win16 {win16} ns");
+        let got = win16 as i64 - win32 as i64;
+        assert!(got.abs_diff(more) < 10_000, "{name}");
+    }
+}
+
 /// CreateDIBitmap(CBM_INIT) of a monochrome bitmap, from 1-bit bits of a
 /// black and white table, takes longer than a SetDIBits into one: on the
 /// probe's Pentium II 350 at an 8-bit desktop, 374 us for 416x158

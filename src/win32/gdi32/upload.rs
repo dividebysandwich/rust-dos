@@ -272,6 +272,16 @@ pub fn instructions(
                 * f64::from(lines)
                 * info.width.max(0) as f64
         }
+        // RLE codes there took longer than Win32's less the saving too:
+        // RLE4 into 24 bits 1.01 to 1.08 times Win32's time in each
+        // family, RLE8 into 24 bits 1.00 to 1.06 and into 32 bits 1.02 to
+        // 1.04, where RLE4 into 32 bits took 0.88 to 0.98 times it. Their
+        // 1x1 cases saved as the others did. Only 416x158 of 28 runs a row
+        // was timed: it is charged a pixel drawn (#4599).
+        Dest::Section(d @ (24 | 32)) if win16 && rle => {
+            let four = info.compression == BI_RLE4;
+            costs.win16_rle[usize::from(!four)][usize::from(d == 32)] * work.drawn() as f64
+        }
         _ => 0.0,
     };
     let call = win32_instructions(costs, screen_bpp, into, info, &work, lines, table);
