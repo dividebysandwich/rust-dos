@@ -30,16 +30,18 @@ reproduction steps, evidence gathered and checks already run.
 
 ## Reviews and decisions
 
-A review and a decision are different work, and take different models.
+A code review and a decision are different work, and take different
+models.
 
-**A review** checks a change that already exists: whether it does what
-its description says, breaks nothing and follows the rules, against the
-code and the evidence. Run it on a coding model, such as ChatGPT Sol,
-Claude Opus or Claude Sonnet, never on a top reasoning model, to limit
-token spend. Follow [the pull request rules](pull-requests.md),
-including the review command's reasoning setting and the requirement
-for a fresh reviewer without authoring context. The evidence pass in
-[real-behaviour.md](real-behaviour.md) is a review too.
+**A code review** checks a change line by line: whether it does what
+its description says, breaks nothing and follows the rules, against
+the code and the evidence. Run the full review of a pull request or a
+branch on a coding model, such as ChatGPT Sol, Claude Opus or Claude
+Sonnet, never on a top reasoning model, to limit token spend. Follow
+[the pull request rules](pull-requests.md), including the review
+command's reasoning setting and the requirement for a fresh reviewer
+without authoring context. The evidence pass in
+[real-behaviour.md](real-behaviour.md) is a code review too.
 
 **A decision or a design** chooses what to build or how, where a wrong
 choice is costly to undo:
@@ -50,7 +52,11 @@ choice is costly to undo:
 - whether a draft's design still fits after main has moved, or whether
   to finish, rewrite or drop it;
 - the next step when an investigation stalls;
-- a call a coordinator would otherwise take to the maintainer.
+- a call a coordinator would otherwise take to the maintainer;
+- a review of a solution's approach, before or after it is written,
+  where it is complex, tricky or risky: what it changes, the
+  alternatives and what could go wrong, at the level of the design
+  rather than the lines.
 
 Give these to a top reasoning model: Claude Fable, ChatGPT Astra,
 Carbon or Muse Wonder. That is what those models are for, and using
