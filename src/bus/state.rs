@@ -1509,7 +1509,7 @@ mod tests {
         (194, 0x6B1C_DCF2_D369_0BE8), // MCI AVI child call style
         (195, 0x89B9_FE84_B257_00F0), // DrawDib replay rectangles
         (196, 0xFCFC_240F_3EAD_AC8D), // DirectShow graph IMediaSeeking frame time format
-        (197, 0x80DB_2093_8E0B_5709), // SHDOCVW WebBrowser ActiveX control
+        (197, 0x8246_EA22_D43B_A427), // SHDOCVW WebBrowser ActiveX control
     ];
 
     /// The text between the parentheses of `macro_name!(...)` at `from`.

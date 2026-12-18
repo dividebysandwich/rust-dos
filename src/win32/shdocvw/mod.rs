@@ -291,17 +291,43 @@ pub(super) struct State {
     /// An address was looked up online, after "Detecting proxy
     /// settings..." (`fail-win98se-86box.txt`, 8a).
     proxy_detected: bool,
+    /// The last number given to a control or to a list of its steps
+    /// (`WebBrowser::serial`, `WebBrowser::event_gen`).
+    last_serial: u32,
 }
 
 crate::state_fields!(State {
     browsers,
     class_registered,
-    proxy_detected
+    proxy_detected,
+    last_serial
 });
+
+impl State {
+    /// A number that no control or list of steps of the process has had.
+    fn next_serial(&mut self) -> u32 {
+        self.last_serial = self.last_serial.wrapping_add(1).max(1);
+        self.last_serial
+    }
+
+    /// Give the control in `slot` a new number for its list of steps,
+    /// which no list of the process has had: a task left from an earlier
+    /// list, of this control or of one released in its place, stops.
+    fn renumber(&mut self, slot: usize) {
+        let serial = self.next_serial();
+        if let Some(Some(b)) = self.browsers.get_mut(slot) {
+            b.event_gen = serial;
+        }
+    }
+}
 
 /// One WebBrowser ActiveX control instance.
 #[derive(Clone, Debug, Default)]
 struct WebBrowser {
+    /// The control's number, which no other control of the process has
+    /// had: a task left from a released control doesn't drive the one
+    /// made in its place.
+    serial: u32,
     v1: bool,
     refs: u32,
     ifaces: [u32; 11],
@@ -363,23 +389,26 @@ struct WebBrowser {
     busy: bool,
     /// The steps of the navigation under way that are still to come
     /// (`events`), and the number of the list, which each new navigation
-    /// changes.
+    /// changes to one no list of the process has had.
     events: VecDeque<events::Ev>,
     event_gen: u32,
     /// The list that a task is sending, or 0.
     firing_gen: u32,
     /// Whether the control has started a navigation.
     navigated: bool,
-    /// The program's post data for the navigation under way. A
-    /// navigation that BeforeNavigate2 cancels keeps it, and the next one
-    /// without post data of its own sends it: Windows 98 SE does that
-    /// (1n, then 6a, in `events-win98se-86box.txt`).
+    /// The program's post data for the navigation under way.
     pending_post: Option<Vec<u8>>,
+    /// The post data of a navigation whose BeforeNavigate2 a sink
+    /// cancelled, which the next navigation without post data of its own
+    /// sends: Windows 98 SE does that (1n, then 6a, in
+    /// `events-win98se-86box.txt`).
+    kept_post: Option<Vec<u8>>,
     /// navNoHistory: the new address takes the place of the current one
     /// in the history.
     pending_nav_replace: bool,
-    /// The IDispatch that the events of frames carry.
-    frame_disp: u32,
+    /// The objects that the events of frames carry, one for each frame
+    /// by its key.
+    frame_objs: Vec<(String, u32)>,
     // Non-saved caches rebuilt lazily from saved_html/saved_resources.
     doc: Option<html::Document>,
     frame_docs: HashMap<String, html::Document>,
@@ -394,6 +423,7 @@ struct WebBrowser {
 }
 
 crate::state_fields!(WebBrowser {
+    serial,
     v1,
     refs,
     ifaces,
@@ -453,8 +483,9 @@ crate::state_fields!(WebBrowser {
     firing_gen,
     navigated,
     pending_post,
+    kept_post,
     pending_nav_replace,
-    frame_disp
+    frame_objs
 } skip {
     doc,
     frame_docs,
@@ -615,7 +646,9 @@ fn create_browser(cpu: &mut Cpu, iid: &Guid, out: u32, v1: bool) -> u32 {
         return E_NOINTERFACE;
     };
     // Initial properties match Windows 98 SE (fixtures/probe-webbrowser).
+    let serial = state(cpu).next_serial();
     let b = WebBrowser {
+        serial,
         v1,
         refs: 1,
         visible: true,
@@ -731,7 +764,8 @@ fn release_slot(cpu: &mut Cpu, slot: usize) -> Option<u32> {
             com::free_interface(cpu, p);
         }
     }
-    for &p in b.cp_ifaces.iter().chain([&b.frame_disp]) {
+    let frames = b.frame_objs.iter().map(|(_, p)| p);
+    for &p in b.cp_ifaces.iter().chain(frames) {
         if p != 0 {
             com::free_interface(cpu, p);
         }
@@ -868,6 +902,63 @@ fn wb_dispid_by_name(name: &str) -> Option<i32> {
     })
 }
 
+/// The members of IWebBrowser2, by name.
+const MEMBERS: [&str; 46] = [
+    "Name",
+    "GoBack",
+    "GoForward",
+    "GoHome",
+    "GoSearch",
+    "Navigate",
+    "Refresh",
+    "Refresh2",
+    "Stop",
+    "Application",
+    "Parent",
+    "Container",
+    "Document",
+    "TopLevelContainer",
+    "Type",
+    "Left",
+    "Top",
+    "Width",
+    "Height",
+    "LocationName",
+    "LocationURL",
+    "Busy",
+    "Quit",
+    "ClientToWindow",
+    "PutProperty",
+    "GetProperty",
+    "FullName",
+    "Path",
+    "Visible",
+    "StatusBar",
+    "StatusText",
+    "ToolBar",
+    "MenuBar",
+    "FullScreen",
+    "Navigate2",
+    "QueryStatusWB",
+    "ExecWB",
+    "ShowBrowserBar",
+    "Offline",
+    "Silent",
+    "RegisterAsBrowser",
+    "RegisterAsDropTarget",
+    "TheaterMode",
+    "AddressBar",
+    "Resizable",
+    "HWND",
+];
+
+/// The name of the IWebBrowser2 member `dispid`, if it is one.
+fn wb_dispid_by_name_of(dispid: i32) -> Option<&'static str> {
+    std::iter::once("ReadyState")
+        .chain(MEMBERS)
+        .find(|n| wb_dispid_by_name(n) == Some(dispid))
+}
+
 /// The names of a member's parameters, as ExDisp.Idl gives them: a
 /// property's put has the one of its value.
 fn param_names(dispid: i32) -> &'static [&'static str] {
@@ -956,6 +1047,34 @@ fn disp_arg_addr(cpu: &mut Cpu, p_disp_params: u32, index_from_left: u32) -> Opt
     } else {
         None
     }
+}
+
+/// The argument of a method's parameter `param` (its place, as
+/// GetIDsOfNames gives it) in the DISPPARAMS at `p_disp_params`: the one
+/// named so, or the one at that place among those not named, which come
+/// after the named ones in rgvarg, last first.
+fn method_arg(cpu: &mut Cpu, p_disp_params: u32, param: u32) -> Option<u32> {
+    if p_disp_params == 0 || !cpu.bus.guest_probe(p_disp_params, 16, false) {
+        return None;
+    }
+    let rgvarg = cpu.bus.guest_read_32(p_disp_params);
+    let named = cpu.bus.guest_read_32(p_disp_params + 4);
+    let c_args = cpu.bus.guest_read_32(p_disp_params + 8).min(64);
+    let c_named = cpu.bus.guest_read_32(p_disp_params + 12).min(c_args);
+    if rgvarg == 0 {
+        return None;
+    }
+    let names_readable = c_named == 0 || cpu.bus.guest_probe(named, 4 * c_named as usize, false);
+    let mut index = None;
+    if names_readable {
+        index = (0..c_named).find(|&i| cpu.bus.guest_read_32(named + 4 * i) == param);
+    }
+    let index = index.or_else(|| {
+        let positional = c_args - c_named;
+        (param < positional).then(|| c_args - 1 - param)
+    })?;
+    let addr = rgvarg.wrapping_add(index * 16);
+    cpu.bus.guest_probe(addr, 16, false).then_some(addr)
 }
 
 /// The value that Invoke sets a property to, changed to the property's type
@@ -1137,12 +1256,13 @@ fn invoke_member(
         102 => wb_go_home(cpu, &[this]),
         103 => wb_go_search(cpu, &[this]),
         104 | 500 => {
-            let url = disp_arg_addr(cpu, p_disp_params, 0)
+            // URL, Flags, TargetFrameName and PostData, by name or place.
+            let url = method_arg(cpu, p_disp_params, 0)
                 .and_then(|v| read_variant_string(cpu, v))
                 .unwrap_or_default();
             let mut rest = [0; 3];
             for (i, at) in rest.iter_mut().enumerate() {
-                *at = disp_arg_addr(cpu, p_disp_params, i as u32 + 1).unwrap_or(0);
+                *at = method_arg(cpu, p_disp_params, i as u32 + 1).unwrap_or(0);
             }
             navigate_with(cpu, slot, &url, rest)
         }
@@ -1478,15 +1598,15 @@ fn navigate_with(
         ..Nav::default()
     };
     let t = target.trim().to_ascii_lowercase();
+    let base = browser(cpu, slot).map(|b| b.url.clone()).unwrap_or_default();
+    let resolved = resolve_url(&base, url, super::nls::ansi(cpu));
     if flags & 1 != 0 || t == "_blank" {
-        return navigate_new_window(cpu, slot, &nav);
+        return navigate_new_window(cpu, slot, &resolved, &nav);
     }
     if !t.is_empty() && !matches!(t.as_str(), "_self" | "_top" | "_parent") {
-        let base = browser(cpu, slot).filter(|b| b.frame_docs.contains_key(&t));
-        let Some(base) = base.map(|b| b.url.clone()) else {
-            return navigate_new_window(cpu, slot, &nav);
-        };
-        let resolved = resolve_url(&base, url, super::nls::ansi(cpu));
+        if !browser(cpu, slot).is_some_and(|b| b.frame_docs.contains_key(&t)) {
+            return navigate_new_window(cpu, slot, &resolved, &nav);
+        }
         return navigate_in_frame(cpu, slot, target.trim(), &resolved, &nav);
     }
     navigate(cpu, slot, url, nav)
@@ -1518,8 +1638,25 @@ fn wb_refresh(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     } else {
         title
     };
-    let plan = events::refresh_plan(&status_url(&url), &title);
+    let mut plan = abandon(cpu, slot);
+    plan.extend(events::refresh_plan(&status_url(&url), &title));
     events::start(cpu, slot, plan)
+}
+
+/// What a step that stops the navigation under way, Stop or Refresh,
+/// does first: the page that was being read goes, with its post data, and
+/// ReadyState and Busy become those of the page that is shown.
+fn abandon(cpu: &mut Cpu, slot: usize) -> Vec<events::Ev> {
+    let mut plan = Vec::new();
+    if let Some(b) = browser(cpu, slot) {
+        if !b.events.is_empty() {
+            let ready = if b.saved_html.is_some() { 4 } else { 0 };
+            plan.push(events::state(ready, false));
+            b.pending_page = None;
+        }
+        b.pending_post = None;
+    }
+    plan
 }
 
 fn wb_refresh2(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
@@ -1532,17 +1669,7 @@ fn wb_stop(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     };
     // A CommandStateChange from the message loop
     // (`props-win98se-86box.txt`, 10); a navigation under way stops.
-    let mut plan = Vec::new();
-    if let Some(b) = browser(cpu, slot)
-        && !b.events.is_empty()
-    {
-        let ready = if b.saved_html.is_some() { 4 } else { 0 };
-        plan.push(events::state(ready, false));
-        b.pending_page = None;
-    }
-    if let Some(b) = browser(cpu, slot) {
-        b.pending_post = None;
-    }
+    let mut plan = abandon(cpu, slot);
     plan.extend(events::stop_plan());
     events::start(cpu, slot, plan)
 }
@@ -2635,20 +2762,22 @@ fn enum_clone(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     Some(S_OK)
 }
 
-// --- The IDispatch of a frame ---
+// --- A frame's WebBrowser object ---
 
-fn frame_lookup(cpu: &mut Cpu, this: u32) -> Option<usize> {
+/// The control and the key of the frame whose object `this` is.
+fn frame_lookup(cpu: &mut Cpu, this: u32) -> Option<(usize, String)> {
     let (v, id) = com::interface_of(cpu, dll(), this)?;
     if v != V_FRAME {
         return None;
     }
     let slot = (id as usize).checked_sub(1)?;
-    state(cpu).browsers.get(slot)?.as_ref()?;
-    Some(slot)
+    let b = state(cpu).browsers.get(slot)?.as_ref()?;
+    let key = b.frame_objs.iter().find(|(_, p)| *p == this)?.0.clone();
+    Some((slot, key))
 }
 
 fn frame_query_interface(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let Some(slot) = frame_lookup(cpu, args[0]) else {
+    let Some((slot, _)) = frame_lookup(cpu, args[0]) else {
         return Some(E_INVALIDARG);
     };
     let out = args[2];
@@ -2659,7 +2788,8 @@ fn frame_query_interface(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let Some(iid) = Guid::read(cpu, args[1]) else {
         return Some(E_INVALIDARG);
     };
-    if iid != com::IID_IUNKNOWN && iid != IID_IDISPATCH {
+    // The interfaces of a WebBrowser that its IWebBrowser2 is.
+    if iid_to_vtable(&iid) != Some(V_WEBBROWSER2) {
         return Some(E_NOINTERFACE);
     }
     browser(cpu, slot)?.refs += 1;
@@ -2668,7 +2798,7 @@ fn frame_query_interface(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 }
 
 fn frame_add_ref(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let Some(slot) = frame_lookup(cpu, args[0]) else {
+    let Some((slot, _)) = frame_lookup(cpu, args[0]) else {
         return Some(0);
     };
     let b = browser(cpu, slot)?;
@@ -2677,25 +2807,90 @@ fn frame_add_ref(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 }
 
 fn frame_release(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let Some(slot) = frame_lookup(cpu, args[0]) else {
+    let Some((slot, _)) = frame_lookup(cpu, args[0]) else {
         return Some(0);
     };
     release_slot(cpu, slot)
 }
 
-/// A frame's members aren't there: its document is #4462's.
-fn frame_get_ids_of_names(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let (count, out) = (args[3], args[5]);
-    if writable(cpu, out, 4 * count.min(64) as usize) {
-        for i in 0..count.min(64) {
-            cpu.bus.guest_write_32(out + 4 * i, DISPID_UNKNOWN);
-        }
-    }
-    Some(DISP_E_UNKNOWNNAME)
+/// The address that the frame `key` shows, or the one it is going to
+/// show while the page of its frameset is read.
+fn frame_url(b: &WebBrowser, key: &str) -> String {
+    let find = |urls: &[(String, String)]| {
+        urls.iter()
+            .find(|(k, _)| k.eq_ignore_ascii_case(key))
+            .map(|(_, u)| u.clone())
+    };
+    find(&b.frame_urls)
+        .or_else(|| b.pending_page.as_ref().and_then(|p| find(&p.frames.urls)))
+        .unwrap_or_default()
 }
 
-fn frame_invoke(_: &mut Cpu, _: &[u32]) -> Option<u32> {
-    Some(DISP_E_MEMBERNOTFOUND)
+/// A frame's LocationURL and LocationName: those that the control gives
+/// for its own page at that address.
+fn frame_location(cpu: &mut Cpu, this: u32) -> Option<(String, String)> {
+    let (slot, key) = frame_lookup(cpu, this)?;
+    let cp = super::nls::ansi(cpu);
+    let url = frame_url(browser(cpu, slot)?, &key);
+    let (doc, _) = doc_part(&url);
+    let name = if is_local_path(doc) {
+        file_stem(doc)
+    } else {
+        url.clone()
+    };
+    Some((format_location_url(&url, cp), name))
+}
+
+/// A string member of a frame: S_FALSE when it is empty, as the
+/// control's own (`props-win98se-86box.txt`, 10).
+fn frame_get_string(cpu: &mut Cpu, args: &[u32], name: bool) -> Option<u32> {
+    let Some((url, title)) = frame_location(cpu, args[0]) else {
+        return Some(E_INVALIDARG);
+    };
+    if !writable(cpu, args[1], 4) {
+        return Some(E_POINTER);
+    }
+    let text = if name { title } else { url };
+    let s = alloc_bstr(cpu, &text);
+    if s == 0 {
+        return Some(E_OUTOFMEMORY);
+    }
+    cpu.bus.guest_write_32(args[1], s);
+    Some(if text.is_empty() { S_FALSE } else { S_OK })
+}
+
+fn frame_get_location_name(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    frame_get_string(cpu, args, true)
+}
+
+fn frame_get_location_url(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    frame_get_string(cpu, args, false)
+}
+
+/// The members of IWebBrowser2 have their dispids, and their parameters
+/// their places, as the control's own.
+fn frame_get_ids_of_names(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    dispatch_get_ids_of_names(cpu, args)
+}
+
+/// LocationName, LocationURL and Document (none: a frame's document is
+/// #4462's) can be read; the other members are E_NOTIMPL.
+fn frame_invoke(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let (this, dispid, flags, result) = (args[0], args[1] as i32, args[4], args[6]);
+    let Some((url, name)) = frame_location(cpu, this) else {
+        return Some(E_INVALIDARG);
+    };
+    if wb_dispid_by_name_of(dispid).is_none() {
+        return Some(DISP_E_MEMBERNOTFOUND);
+    }
+    if flags & DISPATCH_PROPERTYGET == 0 || !matches!(dispid, 203 | 210 | 211) {
+        return Some(E_NOTIMPL);
+    }
+    Some(match dispid {
+        203 => write_var_result_disp(cpu, result, 0),
+        210 => write_var_result_bstr(cpu, result, &name),
+        _ => write_var_result_bstr(cpu, result, &url),
+    })
 }
 
 // --- IOleObject::GetUserType ---
@@ -2994,14 +3189,15 @@ fn host_of(url: &str) -> String {
         .to_string()
 }
 
-/// The page that Windows shows for an address it can't reach, titled as
-/// its own is (`fail-win98se-86box.txt`, 8a to 8c), in our own words.
+/// The page shown for an address that can't be reached, titled as
+/// Windows' own is (`fail-win98se-86box.txt`, 8a to 8c), which programs
+/// read through LocationName. Its text is ours.
 fn error_page() -> Page {
     let html = concat!(
         "<html><head><title>Cannot find server</title></head>",
         "<body bgcolor=\"#ffffff\" text=\"#000000\">",
-        "<font face=\"Arial\" size=\"3\"><b>The page cannot be shown</b></font><br><br>",
-        "<font face=\"Arial\" size=\"2\">The address could not be reached.</font>",
+        "<font face=\"Arial\" size=\"3\"><b>Nothing to show here</b></font><br><br>",
+        "<font face=\"Arial\" size=\"2\">The page at this address could not be read.</font>",
         "</body></html>",
     );
     Page {
@@ -3031,7 +3227,6 @@ fn navigate(cpu: &mut Cpu, slot: usize, raw_url: &str, nav: Nav) -> Option<u32> 
         return Some(S_OK);
     }
     let stored = stored_url(&resolved, cp);
-    let ev = event_url(&stored, cp);
     let (new_doc, _) = doc_part(&stored);
     let (cur_doc, _) = doc_part(&base_url);
     let shown = browser(cpu, slot).is_some_and(|b| b.doc.is_some() || b.saved_html.is_some());
@@ -3050,22 +3245,12 @@ fn navigate(cpu: &mut Cpu, slot: usize, raw_url: &str, nav: Nav) -> Option<u32> 
         b.pending_nav_push_history = nav.push;
         b.pending_nav_history_pos = nav.target;
         b.pending_nav_replace = nav.replace;
-        b.pending_post = nav.post.clone().or_else(|| b.pending_post.take());
+        b.pending_post = post_for(b, nav.post.clone());
         b.pending_page = None;
         let shown_url = b.saved_html.is_some().then(|| event_url(&b.url, cp));
         (first, b.offline, b.ready_state as i32, shown_url)
     };
-    let mut target = events::Target {
-        event_url: ev.clone(),
-        status_url: status_url(&stored),
-        name: if is_local_path(new_doc) {
-            file_stem(new_doc)
-        } else {
-            ev.clone()
-        },
-        title: String::new(),
-        frames: Vec::new(),
-    };
+    let target = file_target(&stored, cp);
     let plan = if jump {
         events::fragment_plan(&target)
     } else if is_network(&stored) {
@@ -3073,40 +3258,115 @@ fn navigate(cpu: &mut Cpu, slot: usize, raw_url: &str, nav: Nav) -> Option<u32> 
             b.pending_page = Some(Box::new(error_page()));
         }
         let detect = !offline && !std::mem::replace(&mut state(cpu).proxy_detected, true);
-        events::network_plan(&ev, &host_of(&stored), !offline, detect, first)
+        let ev = &target.event_url;
+        events::network_plan(ev, &host_of(&stored), !offline, detect, first)
     } else {
-        match fetch_page(cpu, new_doc) {
-            Ok(page) => {
-                target.title = match page.doc.title.as_str() {
-                    "" => ev.clone(),
-                    title => title.to_string(),
-                };
-                target.frames = page
-                    .frames
-                    .urls
-                    .iter()
-                    .map(|(key, url)| (key.clone(), event_url(url, cp)))
-                    .collect();
-                if let Some(b) = browser(cpu, slot) {
-                    b.pending_page = Some(Box::new(page));
-                }
-                if nav.target.is_some() {
-                    events::history_plan(&target)
-                } else {
-                    events::load_plan(&target, first)
-                }
-            }
-            Err(()) => {
-                let error_url = missing_file_url(new_doc);
-                events::missing_plan(&ev, shown_url.as_deref(), ready, &error_url, first)
-            }
-        }
+        // The file is read once BeforeNavigate2 has returned, from the
+        // message loop for all but the first navigation
+        // (`events-win98se-86box.txt`, 1b): `READ` plans the rest from
+        // what it holds.
+        let history = nav.target.is_some();
+        let plan = if history {
+            events::history_plan(&target)
+        } else {
+            events::load_plan(&target, first)
+        };
+        let flags = [
+            (first, events::READ_FIRST),
+            (history, events::READ_HISTORY),
+            (shown_url.is_some(), events::READ_SHOWN),
+        ]
+        .iter()
+        .filter(|(on, _)| *on)
+        .fold(0, |all, (_, flag)| all | flag);
+        let read = events::Ev {
+            kind: events::READ,
+            a: ready,
+            b: flags,
+            text: shown_url.unwrap_or_default(),
+            ..events::Ev::default()
+        };
+        events::read_first(plan, read)
     };
-    start_plan(cpu, slot, plan, &nav)
+    let steps = with_click(plan, &nav);
+    events::start(cpu, slot, steps)
 }
 
-/// Start `plan`, after the status texts of a click and the focus.
-fn start_plan(cpu: &mut Cpu, slot: usize, plan: Vec<events::Ev>, nav: &Nav) -> Option<u32> {
+/// The post data that a navigation sends: its own, or with none that of
+/// the last navigation if its BeforeNavigate2 was cancelled. Any other
+/// navigation's is gone.
+fn post_for(b: &mut WebBrowser, own: Option<Vec<u8>>) -> Option<Vec<u8>> {
+    let kept = b.kept_post.take();
+    own.or(kept)
+}
+
+/// What the events of a navigation to `stored` name, before its page is
+/// read.
+fn file_target(stored: &str, cp: super::nls::CodePage) -> events::Target {
+    let ev = event_url(stored, cp);
+    let (doc, _) = doc_part(stored);
+    events::Target {
+        status_url: status_url(stored),
+        name: if is_local_path(doc) {
+            file_stem(doc)
+        } else {
+            ev.clone()
+        },
+        event_url: ev,
+        title: String::new(),
+        frames: Vec::new(),
+    }
+}
+
+/// `READ`: read the file that the navigation under way goes to, and put
+/// the steps that follow its BeforeNavigate2 first in the list: those of
+/// its page, or of the error page if it can't be read (8c of
+/// `fail-win98se-86box.txt`).
+fn read_rest(cpu: &mut Cpu, slot: usize, e: &events::Ev) {
+    let cp = super::nls::ansi(cpu);
+    let Some(stored) = browser(cpu, slot).map(|b| b.pending_nav_url.clone()) else {
+        return;
+    };
+    let (doc, _) = doc_part(&stored);
+    let doc = doc.to_string();
+    let mut target = file_target(&stored, cp);
+    let first = e.b & events::READ_FIRST != 0;
+    let plan = match fetch_page(cpu, &doc) {
+        Ok(page) => {
+            target.title = match page.doc.title.as_str() {
+                "" => target.event_url.clone(),
+                title => title.to_string(),
+            };
+            target.frames = page
+                .frames
+                .urls
+                .iter()
+                .map(|(key, url)| (key.clone(), event_url(url, cp)))
+                .collect();
+            if let Some(b) = browser(cpu, slot) {
+                b.pending_page = Some(Box::new(page));
+            }
+            if e.b & events::READ_HISTORY != 0 {
+                events::history_plan(&target)
+            } else {
+                events::load_plan(&target, first)
+            }
+        }
+        Err(()) => {
+            let shown = (e.b & events::READ_SHOWN != 0).then_some(e.text.as_str());
+            let error_url = missing_file_url(&doc);
+            events::missing_plan(&target.event_url, shown, e.a, &error_url, first)
+        }
+    };
+    if let Some(b) = browser(cpu, slot) {
+        for (i, step) in events::rest_of(plan).into_iter().enumerate() {
+            b.events.insert(i, step);
+        }
+    }
+}
+
+/// `plan`, after the status texts of a click and the focus.
+fn with_click(plan: Vec<events::Ev>, nav: &Nav) -> Vec<events::Ev> {
     let mut steps = Vec::new();
     if nav.focus {
         steps.push(events::Ev {
@@ -3138,7 +3398,7 @@ fn start_plan(cpu: &mut Cpu, slot: usize, plan: Vec<events::Ev>, nav: &Nav) -> O
             });
         }
     }
-    events::start(cpu, slot, steps)
+    steps
 }
 
 /// A navigation of the frame `frame` of the frameset that is shown
@@ -3158,22 +3418,31 @@ fn navigate_in_frame(
         ..events::Target::default()
     };
     let plan = events::frame_plan(frame, &target, &stored);
-    start_plan(cpu, slot, plan, nav)
+    // The navigation of the page, if one is under way, goes on after it.
+    events::insert(cpu, slot, with_click(plan, nav))
 }
 
-/// A navigation to a new window: NewWindow2, and no navigation (1j to 1m
-/// and `click-win98se-86box.txt`, 7c). Opening the window is #4461's.
-fn navigate_new_window(cpu: &mut Cpu, slot: usize, nav: &Nav) -> Option<u32> {
-    start_plan(cpu, slot, events::new_window_plan(), nav)
-}
-
-/// A sink cancelled BeforeNavigate2: the page that is shown stays, as 1n
-/// of `events-win98se-86box.txt` shows.
-fn cancel_navigation(cpu: &mut Cpu, slot: usize) {
+/// A navigation to a new window: NewWindow2, which gives the object that
+/// a sink returns the address `url`, and no navigation of the control (1j
+/// to 1m and `click-win98se-86box.txt`, 7c). A window of its own is
+/// #4461's.
+fn navigate_new_window(cpu: &mut Cpu, slot: usize, url: &str, nav: &Nav) -> Option<u32> {
     let cp = super::nls::ansi(cpu);
-    let Some(b) = browser(cpu, slot) else {
-        return;
-    };
+    let plan = events::new_window_plan(&stored_url(url, cp));
+    events::insert(cpu, slot, with_click(plan, nav))
+}
+
+/// A sink cancelled the BeforeNavigate2 at the front of the list. Of the
+/// control's page, the page that is shown stays, as 1n of
+/// `events-win98se-86box.txt` shows; of a frame, only that frame stops.
+/// The window to draw again, if any.
+fn cancel_navigation(cpu: &mut Cpu, slot: usize) -> Option<u32> {
+    let cp = super::nls::ansi(cpu);
+    let b = browser(cpu, slot)?;
+    let front = b.events.front().cloned()?;
+    if front.a == events::FRAME {
+        return cancel_frame(b, &front.frame);
+    }
     let shown = b.saved_html.is_some().then(|| event_url(&b.url, cp));
     let ready = if shown.is_some() { 4 } else { 0 };
     let mut plan = vec![events::state(ready, false)];
@@ -3181,20 +3450,58 @@ fn cancel_navigation(cpu: &mut Cpu, slot: usize) {
     b.events = plan.into();
     b.pending_page = None;
     b.pending_nav_url.clear();
+    b.kept_post = b.pending_post.take();
+    None
 }
 
-/// The IDispatch that the events of a frame's page carry. Windows gives
-/// another object of its own there (`events-win98se-86box.txt`, 1h); ours
-/// is one for all of a control's frames.
-fn frame_disp(cpu: &mut Cpu, slot: usize) -> Option<u32> {
-    let existing = browser(cpu, slot)?.frame_disp;
-    if existing != 0 {
-        return Some(existing);
+/// The page of a frameset in a frame, as one that is never read.
+const BLANK_FRAME: &str = "<html><body bgcolor=\"#ffffff\"></body></html>";
+
+/// The frame `frame`'s BeforeNavigate2 was cancelled: the steps of that
+/// frame go. A page for it that came with its frameset isn't shown: the
+/// frame is left blank. A navigation of the frame alone (`FRAME_GO`)
+/// leaves it the page it shows.
+fn cancel_frame(b: &mut WebBrowser, frame: &str) -> Option<u32> {
+    b.events.pop_front();
+    let mine = |e: &events::Ev| e.frame.eq_ignore_ascii_case(frame);
+    let alone = b.events.iter().any(|e| mine(e) && e.kind == events::FRAME_GO);
+    b.events.retain(|e| !mine(e));
+    if alone {
+        return None;
+    }
+    let key = frame.to_ascii_lowercase();
+    let blank = || html::parse_with_clock(BLANK_FRAME, script::Clock::default(), |_| None);
+    let blank_bytes = || (resource_key("frame", &key), BLANK_FRAME.as_bytes().to_vec());
+    if let Some(page) = b.pending_page.as_deref_mut()
+        && page.frames.docs.contains_key(&key)
+    {
+        page.frames.docs.insert(key.clone(), blank());
+        page.files.retain(|(k, _)| *k != blank_bytes().0);
+        page.files.push(blank_bytes());
+        return None;
+    }
+    if !b.frame_docs.contains_key(&key) {
+        return None;
+    }
+    b.frame_docs.insert(key.clone(), blank());
+    b.saved_resources.retain(|(k, _)| *k != blank_bytes().0);
+    b.saved_resources.push(blank_bytes());
+    b.layout = None;
+    b.layout_width = 0;
+    (b.hwnd != 0).then_some(b.hwnd)
+}
+
+/// The object that the events of the frame `frame`'s page carry: another
+/// than the control (`events-win98se-86box.txt`, 1h), the frame's own
+/// WebBrowser, as on Windows, one for each frame.
+fn frame_disp(cpu: &mut Cpu, slot: usize, frame: &str) -> Option<u32> {
+    let key = frame.to_ascii_lowercase();
+    let b = browser(cpu, slot)?;
+    if let Some((_, p)) = b.frame_objs.iter().find(|(k, _)| *k == key) {
+        return Some(*p);
     }
     let ptr = com::new_interface(cpu, dll(), V_FRAME, (slot + 1) as u32, 0)?;
-    if let Some(b) = browser(cpu, slot) {
-        b.frame_disp = ptr;
-    }
+    browser(cpu, slot)?.frame_objs.push((key, ptr));
     Some(ptr)
 }
 
@@ -3228,6 +3535,7 @@ fn act(cpu: &mut Cpu, slot: usize, e: &events::Ev) -> Option<u32> {
         events::JUMP => {
             let b = browser(cpu, slot)?;
             b.url = b.pending_nav_url.clone();
+            b.pending_post = None;
             let (_, frag) = doc_part(&b.url);
             match frag.filter(|f| !f.is_empty()) {
                 Some(f) => b.pending_anchor = Some(f.to_string()),
@@ -3263,6 +3571,10 @@ fn act(cpu: &mut Cpu, slot: usize, e: &events::Ev) -> Option<u32> {
             None
         }
         events::FOCUS => window,
+        events::READ => {
+            read_rest(cpu, slot, e);
+            None
+        }
         _ => None,
     }
 }
@@ -4541,14 +4853,14 @@ fn click_link(
     };
     if dest_key.is_empty() {
         if !t_lower.is_empty() && !matches!(t_lower.as_str(), "_self" | "_top" | "_parent") {
-            return navigate_new_window(cpu, slot, &nav);
+            return navigate_new_window(cpu, slot, &resolved, &nav);
         }
         return navigate(cpu, slot, &resolved, nav);
     }
     if !frame_docs.contains(&dest_key) {
         // A target that names no frame opens a new window
         // (`click-win98se-86box.txt`, 7c).
-        return navigate_new_window(cpu, slot, &nav);
+        return navigate_new_window(cpu, slot, &resolved, &nav);
     }
     let (new_doc, new_frag) = split_fragment(&resolved);
     let (cur_doc, _) = split_fragment(&frame_base);
@@ -4873,6 +5185,12 @@ fn activate_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
             };
             if hwnd == 0 {
                 return fail_activate(cpu, slot, in_place);
+            }
+            // A navigation whose next steps waited for a message or a
+            // timer of a window that has gone since goes on from the
+            // message loop of this one.
+            if browser(cpu, slot).is_some_and(|b| !b.events.is_empty() && b.firing_gen != b.event_gen) {
+                user32::message::post_message(cpu, &[hwnd, events::WM_EVENTS, 0, 0]);
             }
             // If Navigate loaded a `<meta http-equiv="refresh">` page before
             // the window existed, start its timer now.
@@ -5839,6 +6157,105 @@ mod tests {
         let shown = frames_shown(&outer, &docs);
         let want = ["menu", "main", "low"].map(String::from);
         assert_eq!(shown, HashSet::from(want));
+    }
+
+    /// Post data goes on to the next navigation only after a
+    /// BeforeNavigate2 was cancelled (1n, then 6a, of
+    /// `events-win98se-86box.txt`): a navigation that another one takes
+    /// the place of doesn't hand its own on, nor does a jump in the page.
+    #[test]
+    fn post_data_outlives_only_a_cancelled_navigation() {
+        let post = Some(b"a=1".to_vec());
+        let mut b = WebBrowser::default();
+        b.pending_post = post_for(&mut b, post.clone());
+        assert_eq!(b.pending_post, post);
+        // Another navigation, before the first was shown or cancelled.
+        b.pending_post = post_for(&mut b, None);
+        assert_eq!(b.pending_post, None, "the replaced one's post data");
+        // Cancelled: the next one sends it, and the one after doesn't.
+        b.pending_post = post_for(&mut b, post.clone());
+        b.kept_post = b.pending_post.take();
+        b.pending_post = post_for(&mut b, None);
+        assert_eq!(b.pending_post, post, "after a cancel");
+        b.pending_post = post_for(&mut b, None);
+        assert_eq!(b.pending_post, None, "twice after a cancel");
+    }
+
+    /// Cancelling a frame's BeforeNavigate2 drops that frame's steps,
+    /// and leaves it blank in the frameset that is read; the frameset's
+    /// own steps and the other frame's stay.
+    #[test]
+    fn a_cancelled_frame_drops_its_steps_alone() {
+        let page = |source: &str| html::parse(source, |_| None);
+        let target = events::Target {
+            event_url: "C:\\index.htm".into(),
+            status_url: "file://C:\\index.htm".into(),
+            name: "index".into(),
+            title: "Frameset".into(),
+            frames: vec![
+                ("left".into(), "C:\\l.htm".into()),
+                ("right".into(), "C:\\r.htm".into()),
+            ],
+        };
+        let plan = events::load_plan(&target, false);
+        let at = plan
+            .iter()
+            .position(|e| e.kind == events::BEFORE && e.frame == "left")
+            .unwrap();
+        let mut b = WebBrowser {
+            events: plan[at..].to_vec().into(),
+            pending_page: Some(Box::new(Page {
+                frames: Frames {
+                    docs: HashMap::from([
+                        ("left".to_string(), page("<body>L</body>")),
+                        ("right".to_string(), page("<body>R</body>")),
+                    ]),
+                    urls: Vec::new(),
+                },
+                ..Page::default()
+            })),
+            ..WebBrowser::default()
+        };
+        let before = b.events.len();
+        assert_eq!(cancel_frame(&mut b, "left"), None);
+        assert!(b.events.iter().all(|e| e.frame != "left"), "{:?}", b.events);
+        // The BeforeNavigate2, NavigateComplete2 and DocumentComplete.
+        assert_eq!(before - b.events.len(), 3);
+        let selves = b.events.iter().filter(|e| e.a == events::SELF);
+        assert!(selves.filter(|e| e.kind == events::DOC_DONE).count() == 1);
+        assert!(b.events.iter().any(|e| e.frame == "right"));
+        let docs = &b.pending_page.as_ref().unwrap().frames.docs;
+        let text = |key: &str| format!("{:?}", docs[key].nodes);
+        assert!(!text("left").contains("Text(\"L\")"), "{}", text("left"));
+        assert!(text("right").contains("Text(\"R\")"), "{}", text("right"));
+    }
+
+    /// Every member of IWebBrowser2 has its dispid, which names it back,
+    /// for a frame's Invoke.
+    #[test]
+    fn every_member_has_a_dispid() {
+        for name in MEMBERS {
+            let id = wb_dispid_by_name(name).unwrap_or_else(|| panic!("{name}"));
+            assert_eq!(wb_dispid_by_name_of(id), Some(name));
+        }
+        assert_eq!(wb_dispid_by_name_of(-525), Some("ReadyState"));
+        assert_eq!(wb_dispid_by_name_of(9999), None);
+    }
+
+    /// A control made in the place of a released one takes list numbers
+    /// that none of the old one's lists had, so that a task left from
+    /// one of those doesn't send the new control's events.
+    #[test]
+    fn a_new_control_takes_new_list_numbers() {
+        let mut st = State::default();
+        st.browsers.push(Some(WebBrowser::default()));
+        st.renumber(0);
+        let old = st.browsers[0].as_ref().unwrap().event_gen;
+        st.browsers[0] = Some(WebBrowser::default());
+        st.renumber(0);
+        let new = st.browsers[0].as_ref().unwrap().event_gen;
+        assert_ne!(new, 0);
+        assert_ne!(new, old);
     }
 
     #[test]

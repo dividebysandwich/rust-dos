@@ -6482,6 +6482,15 @@ EnumCP_Next
 EnumCP_Skip
 EnumCP_Reset
 EnumCP_Clone
+Frame_get_LocationName
+Frame_get_LocationURL
+Frame_get_Document
+Frame_NotImpl1
+Frame_NotImpl2
+Frame_NotImpl3
+Frame_NotImpl4
+Frame_NotImpl5
+Frame_NotImpl6
 
 MODULE KERNEL
 CallReturn16

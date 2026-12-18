@@ -70,7 +70,7 @@ pub(super) const NAV_DONE: u32 = 9;
 pub(super) const DOC_DONE: u32 = 10;
 /// IPropertyNotifySink::OnChanged of DISPID_READYSTATE.
 pub(super) const CHANGED: u32 = 11;
-/// NewWindow2 (251), with no window given and Cancel FALSE.
+/// NewWindow2 (251) for the address `text`.
 pub(super) const NEW_WINDOW: u32 = 12;
 
 // What the control does between the events.
@@ -94,6 +94,17 @@ pub(super) const PENDING: u32 = 27;
 pub(super) const FOCUS: u32 = 28;
 /// The rest comes `a` milliseconds later, from a timer.
 pub(super) const LATER: u32 = 29;
+/// The file is read, after BeforeNavigate2 (1b), and the steps that
+/// follow are planned from what it holds: `a` is the ReadyState before
+/// the navigation, `b` the `READ_*` flags and `text` the address of the
+/// page that is shown.
+pub(super) const READ: u32 = 30;
+
+/// `READ`'s flags: the control's first navigation, GoBack or GoForward,
+/// and a page that is shown.
+pub(super) const READ_FIRST: i32 = 1;
+pub(super) const READ_HISTORY: i32 = 2;
+pub(super) const READ_SHOWN: i32 = 4;
 
 /// The id of the timer that `LATER` sets on the control's window.
 pub(super) const EVENTS_TIMER_ID: u32 = 0x5742_0002;
@@ -191,6 +202,23 @@ fn done(kind: u32, url: &str, who: i32) -> Ev {
         a: who,
         text: url.to_string(),
         ..Ev::default()
+    }
+}
+
+/// NavigateComplete2 or DocumentComplete of the frame `frame`.
+fn frame_done(kind: u32, url: &str, frame: &str) -> Ev {
+    Ev {
+        frame: frame.to_string(),
+        ..done(kind, url, FRAME)
+    }
+}
+
+/// `e`, as a step of the frame `frame`: a frame's BeforeNavigate2 that a
+/// sink cancels drops the steps of its frame that follow.
+fn of_frame(frame: &str, e: Ev) -> Ev {
+    Ev {
+        frame: frame.to_string(),
+        ..e
     }
 }
 
@@ -305,7 +333,7 @@ pub(super) fn load_plan(t: &Target, first: bool) -> Vec<Ev> {
     v.push(progress(part, 1_000_000));
     pair(&mut v);
     pair(&mut v);
-    v.push(done(NAV_DONE, first_url, FRAME));
+    v.push(frame_done(NAV_DONE, first_url, first_name));
     pair(&mut v);
     v.push(status(""));
     v.push(opening(&t.status_url));
@@ -319,16 +347,16 @@ pub(super) fn load_plan(t: &Target, first: bool) -> Vec<Ev> {
     for (name, url) in rest {
         v.push(before(url, name, FRAME));
         pair(&mut v);
-        v.push(opening(&status_url_of(url)));
+        v.push(of_frame(name, opening(&status_url_of(url))));
     }
-    v.push(done(DOC_DONE, first_url, FRAME));
+    v.push(frame_done(DOC_DONE, first_url, first_name));
     pair(&mut v);
     v.push(status(""));
     pair(&mut v);
-    for (_, url) in rest {
-        v.push(done(NAV_DONE, url, FRAME));
-        v.push(opening(&t.status_url));
-        v.push(done(DOC_DONE, url, FRAME));
+    for (name, url) in rest {
+        v.push(frame_done(NAV_DONE, url, name));
+        v.push(of_frame(name, opening(&t.status_url)));
+        v.push(frame_done(DOC_DONE, url, name));
     }
     v.push(status(DONE));
     v.push(progress(1_000_000, 1_000_000));
@@ -608,7 +636,14 @@ pub(super) fn frame_plan(frame: &str, t: &Target, go: &str) -> Vec<Ev> {
     v.push(ev(DL_DONE));
     v.push(done(DOC_DONE, &t.event_url, FRAME));
     v.push(command(-1));
-    v
+    // All of it is the frame's: its BeforeNavigate2 cancelled, the frame
+    // keeps its page and nothing more comes.
+    v.into_iter()
+        .map(|e| match e.kind {
+            YIELD => e,
+            _ => of_frame(frame, e),
+        })
+        .collect()
 }
 
 /// Refresh and Refresh2 (6d and 6e): the page is read again, with no
@@ -631,8 +666,25 @@ pub(super) fn refresh_plan(status_url: &str, title: &str) -> Vec<Ev> {
 /// A navigation to a new window (1j to 1m): NewWindow2 while Navigate
 /// runs, then a CommandStateChange from the message loop. Opening the
 /// window is #4461's.
-pub(super) fn new_window_plan() -> Vec<Ev> {
-    vec![ev(NEW_WINDOW), ev(YIELD), command(-1)]
+pub(super) fn new_window_plan(url: &str) -> Vec<Ev> {
+    vec![text(NEW_WINDOW, url), ev(YIELD), command(-1)]
+}
+
+/// The steps of a navigation to a file up to its BeforeNavigate2, then
+/// `READ`, which reads the file and plans the rest with `rest_of`.
+pub(super) fn read_first(plan: Vec<Ev>, read: Ev) -> Vec<Ev> {
+    let mut v = plan;
+    let at = v.iter().position(|e| e.kind == BEFORE).map_or(v.len(), |at| at + 1);
+    v.truncate(at);
+    v.push(read);
+    v
+}
+
+/// The steps of `plan` that follow its first BeforeNavigate2: what comes
+/// after `READ`.
+pub(super) fn rest_of(plan: Vec<Ev>) -> Vec<Ev> {
+    let at = plan.iter().position(|e| e.kind == BEFORE).map_or(0, |at| at + 1);
+    plan.into_iter().skip(at).collect()
 }
 
 /// Stop (props test 10): a CommandStateChange from the message loop.
@@ -661,38 +713,71 @@ enum Who {
     Notify,
 }
 
+impl Who {
+    fn of(code: u32) -> Who {
+        match code >> 16 {
+            0 => Who::V2,
+            1 => Who::V1,
+            _ => Who::Notify,
+        }
+    }
+
+    fn code(self) -> u32 {
+        match self {
+            Who::V2 => 0,
+            Who::V1 => 1,
+            Who::Notify => 2,
+        }
+    }
+}
+
+/// The sinks advised as `who`'s, by cookie: 0 where one was unadvised.
+fn sink_list(b: &WebBrowser, who: Who) -> &[u32] {
+    match who {
+        Who::V2 => &b.sinks_events2,
+        Who::V1 => &b.sinks_events,
+        Who::Notify => &b.sinks_prop,
+    }
+}
+
 /// The sinks that get `e`, in the order they get it: DWebBrowserEvents2's
 /// before DWebBrowserEvents', except for CommandStateChange (2a of
 /// `events-win98se-86box.txt`), each in the order it was advised (5).
 /// DWebBrowserEvents has no DocumentComplete, NewWindow2 or events of
-/// frames.
-fn sinks_for(b: &WebBrowser, e: &Ev) -> Vec<(u32, Who)> {
-    let live = |list: &[u32], who: Who| {
-        list.iter()
-            .copied()
-            .filter(|&s| s != 0)
-            .map(move |s| (s, who))
+/// frames. Each is given as its list and place there (`who << 16 |
+/// place`), and the sink.
+fn sinks_for(b: &WebBrowser, e: &Ev) -> Vec<(u32, u32)> {
+    let live = |who: Who| {
+        sink_list(b, who)
+            .iter()
+            .enumerate()
+            .filter(|&(_, &s)| s != 0)
+            .map(|(at, &s)| (who.code() << 16 | at as u32, s))
             .collect::<Vec<_>>()
     };
     if e.kind == CHANGED {
-        return live(&b.sinks_prop, Who::Notify);
+        return live(Who::Notify);
     }
-    let v2 = live(&b.sinks_events2, Who::V2);
+    let v2 = live(Who::V2);
     let v1_gets = match e.kind {
         DOC_DONE | NEW_WINDOW => false,
         BEFORE | NAV_DONE => e.a == SELF,
         _ => true,
     };
-    let v1 = if v1_gets {
-        live(&b.sinks_events, Who::V1)
-    } else {
-        Vec::new()
-    };
+    let v1 = if v1_gets { live(Who::V1) } else { Vec::new() };
     if e.kind == COMMAND {
         [v1, v2].concat()
     } else {
         [v2, v1].concat()
     }
+}
+
+/// Whether `sink` is still advised at the place `code` names. A sink that
+/// an earlier one unadvised in the same event doesn't get it, and one
+/// advised in it doesn't either.
+fn still_advised(b: &WebBrowser, code: u32, sink: u32) -> bool {
+    let place = (code & 0xFFFF) as usize;
+    sink_list(b, Who::of(code)).get(place) == Some(&sink)
 }
 
 /// Whether going back and forward can be done, as the history has it
@@ -707,20 +792,35 @@ pub(super) fn can_go(b: &WebBrowser) -> (bool, bool) {
 // The task's variables.
 const V_SLOT: usize = 1;
 const V_GEN: usize = 2;
-/// The next sink of the event at the list's front.
+/// The next of the event's sinks.
 const V_SINK: usize = 3;
-/// The event's text as a BSTR, its frame's name, the post data's
-/// SAFEARRAY, its flag and an empty BSTR.
+/// The event's text as a BSTR and an empty BSTR, for the arguments
+/// passed by value.
 const V_TEXT: usize = 4;
-const V_FRAME: usize = 5;
-const V_POST: usize = 6;
-const V_FLAG: usize = 7;
-const V_EMPTY: usize = 8;
+const V_EMPTY: usize = 5;
+/// Whether a command can be done.
+const V_FLAG: usize = 6;
+/// The VARIANTs of `CLEARED` that the last sink could change, one bit
+/// each: they are cleared before the next sink gets fresh ones.
+const V_CLEAR: usize = 7;
+/// The last sink cancelled BeforeNavigate2.
+const V_CANCELLED: usize = 8;
+/// The object that NewWindow2 gave, until it is released, and whether
+/// that was done.
+const V_OBJ: usize = 9;
+const V_NEW_WINDOW_DONE: usize = 10;
+/// The sinks of the event, as `sinks_for` gives them when it starts: their
+/// number, then a pair of variables for each.
+const V_COUNT: usize = 11;
+const V_LIST: usize = 12;
 
 // The steps it goes on at.
 const STEP_BEFORE: u16 = 1;
 const STEP_ACT: u16 = 2;
 const STEP_SINK: u16 = 3;
+const STEP_CLEARED: u16 = 4;
+const STEP_NAVIGATED: u16 = 5;
+const STEP_RELEASED: u16 = 6;
 
 // Its scratch space: DISPPARAMS, the arguments, and what they point to.
 const SCRATCH: u32 = 320;
@@ -736,6 +836,20 @@ const CANCEL: u32 = 224;
 const PPDISP: u32 = 228;
 const IID_NULL: u32 = 240;
 
+/// The VARIANTs that a sink gets by reference, which it can change: VB's
+/// `URL = LCase(URL)` frees the BSTR that was there.
+const CLEARED: [u32; 6] = [
+    URL_VAR,
+    FLAGS_VAR,
+    FRAME_VAR,
+    POST_OUTER,
+    POST_INNER,
+    HEADERS_VAR,
+];
+const CLEAR_URL: u32 = 1;
+const CLEAR_POST: u32 = 1 << 4;
+const CLEAR_ALL: u32 = (1 << CLEARED.len()) - 1;
+
 /// The private message that the control's window gets to go on with
 /// the list.
 pub(super) const WM_EVENTS: u32 = 0x0400 + 0x5744;
@@ -747,16 +861,16 @@ pub(super) fn run(cpu: &mut Cpu, slot: usize) -> Option<u32> {
     let Some(list) = browser(cpu, slot).map(|b| b.event_gen) else {
         return Some(S_OK);
     };
-    let vars = vec![K_EVENTS, slot as u32, list, 0, 0, 0, 0, 0, 0];
+    let vars = vec![K_EVENTS, slot as u32, list];
     task::start(cpu, task::SHDOCVW, vars, SCRATCH)
 }
 
 /// Give the control the steps `plan` in place of those it hasn't taken,
 /// and take them.
 pub(super) fn start(cpu: &mut Cpu, slot: usize, plan: Vec<Ev>) -> Option<u32> {
+    super::state(cpu).renumber(slot);
     if let Some(b) = browser(cpu, slot) {
         b.events = plan.into();
-        b.event_gen = b.event_gen.wrapping_add(1).max(1);
         // The last navigation's `LATER` timer would run these early.
         let hwnd = b.hwnd;
         if hwnd != 0 {
@@ -766,18 +880,35 @@ pub(super) fn start(cpu: &mut Cpu, slot: usize, plan: Vec<Ev>) -> Option<u32> {
     run(cpu, slot)
 }
 
+/// Take the steps `plan` before those that the control hasn't taken,
+/// which stay: a navigation of a frame or to a new window doesn't stop
+/// the one of the page. Inside an event, they come after it.
+pub(super) fn insert(cpu: &mut Cpu, slot: usize, plan: Vec<Ev>) -> Option<u32> {
+    let Some(b) = browser(cpu, slot) else {
+        return Some(S_OK);
+    };
+    if b.events.is_empty() {
+        return start(cpu, slot, plan);
+    }
+    let firing = b.firing_gen == b.event_gen;
+    let at = usize::from(firing);
+    for (i, e) in plan.into_iter().enumerate() {
+        b.events.insert(at + i, e);
+    }
+    if firing {
+        // The task that sends the event goes on with these.
+        return Some(S_OK);
+    }
+    run(cpu, slot)
+}
+
 fn free_temps(cpu: &mut Cpu, t: &mut Task) {
-    for i in [V_TEXT, V_FRAME, V_EMPTY] {
+    for i in [V_TEXT, V_EMPTY] {
         let s = t.var(i);
         if s != 0 {
             oleaut32::free_bstr(cpu, s);
             t.set(i, 0);
         }
-    }
-    let array = t.var(V_POST);
-    if array != 0 {
-        safearray::free(cpu, array);
-        t.set(V_POST, 0);
     }
 }
 
@@ -785,16 +916,39 @@ pub(super) fn step(cpu: &mut Cpu, t: &mut Task) -> Next {
     let slot = t.var(V_SLOT) as usize;
     let list = t.var(V_GEN);
     loop {
+        let back_from = std::mem::replace(&mut t.step, 0);
+        if back_from == STEP_BEFORE && cpu.bus.guest_read_16(t.scratch + CANCEL) != 0 {
+            t.set(V_CANCELLED, 1);
+        }
+        if back_from == STEP_NAVIGATED {
+            let obj = t.var(V_OBJ);
+            t.set(V_OBJ, 0);
+            if let Some(release) = ole32::method(cpu, obj, 2) {
+                return Next::call(release, &[obj], STEP_RELEASED);
+            }
+        }
+        // What the last sink left in the arguments it got by reference
+        // is cleared: ours, or what it put there.
+        let mask = t.var(V_CLEAR);
+        if mask != 0 {
+            let bit = mask.trailing_zeros();
+            t.set(V_CLEAR, mask & !(1 << bit));
+            let at = t.scratch + CLEARED[bit as usize];
+            return Next::call(oleaut32::address_of("VariantClear"), &[at], STEP_CLEARED);
+        }
         if !browser(cpu, slot).is_some_and(|b| b.event_gen == list) {
             // Gone, or another navigation took the list.
             free_temps(cpu, t);
             return Next::Done(S_OK);
         }
-        let back_from = std::mem::replace(&mut t.step, 0);
-        if back_from == STEP_BEFORE && cpu.bus.guest_read_16(t.scratch + CANCEL) != 0 {
+        if t.var(V_CANCELLED) != 0 {
+            t.set(V_CANCELLED, 0);
             free_temps(cpu, t);
             t.set(V_SINK, 0);
-            super::cancel_navigation(cpu, slot);
+            if let Some(hwnd) = super::cancel_navigation(cpu, slot) {
+                let invalidate = super::user32_fn(cpu, "InvalidateRect");
+                return Next::call(invalidate, &[hwnd, 0, 1], STEP_ACT);
+            }
             continue;
         }
         let Some(b) = browser(cpu, slot) else {
@@ -838,53 +992,49 @@ pub(super) fn step(cpu: &mut Cpu, t: &mut Task) -> Next {
             }
             continue;
         }
-        let sinks = sinks_for(b, &e);
         let idx = t.var(V_SINK) as usize;
-        if idx >= sinks.len() {
+        if idx == 0 {
+            prepare(cpu, slot, t, &e);
+        }
+        if idx >= t.var(V_COUNT) as usize {
+            if e.kind == NEW_WINDOW && t.var(V_NEW_WINDOW_DONE) == 0 {
+                t.set(V_NEW_WINDOW_DONE, 1);
+                if let Some(next) = new_window(cpu, t) {
+                    return next;
+                }
+            }
             if let Some(b) = browser(cpu, slot) {
                 b.events.pop_front();
             }
             free_temps(cpu, t);
             t.set(V_SINK, 0);
+            t.set(V_NEW_WINDOW_DONE, 0);
             continue;
         }
-        if idx == 0 {
-            prepare(cpu, slot, t, &e);
-        }
         t.set(V_SINK, (idx + 1) as u32);
-        let (sink, who) = sinks[idx];
-        if let Some(next) = call(cpu, slot, t, &e, sink, who) {
+        let (code, sink) = (t.var(V_LIST + 2 * idx), t.var(V_LIST + 2 * idx + 1));
+        if !browser(cpu, slot).is_some_and(|b| still_advised(b, code, sink)) {
+            continue;
+        }
+        if let Some(next) = call(cpu, slot, t, &e, sink, Who::of(code)) {
             return next;
         }
     }
 }
 
-/// What the sinks of `e` share: its strings, the post data's array and
-/// whether a command can be done.
+/// What the sinks of `e` share: its strings, whether a command can be
+/// done, and the sinks that get it, as they are when it starts.
 fn prepare(cpu: &mut Cpu, slot: usize, t: &mut Task, e: &Ev) {
     if matches!(
         e.kind,
-        PROPERTY | BEFORE | STATUS | TITLE | NAV_DONE | DOC_DONE
+        PROPERTY | BEFORE | STATUS | TITLE | NAV_DONE | DOC_DONE | NEW_WINDOW
     ) {
         let s = alloc_bstr(cpu, &e.text);
         t.set(V_TEXT, s);
     }
     if e.kind == BEFORE {
-        if !e.frame.is_empty() {
-            let s = alloc_bstr(cpu, &e.frame);
-            t.set(V_FRAME, s);
-        }
         let s = alloc_bstr(cpu, "");
         t.set(V_EMPTY, s);
-        let post = browser(cpu, slot)
-            .filter(|_| e.a == SELF)
-            .and_then(|b| b.pending_post.clone());
-        if let Some(bytes) = post.filter(|p| !p.is_empty())
-            && let Some(array) = safearray::create(cpu, 17, 0, &[(bytes.len() as u32, 0)])
-        {
-            cpu.bus.guest_write_bytes(array.data, &bytes);
-            t.set(V_POST, array.at);
-        }
     }
     if e.kind == COMMAND {
         let (back, forward) = browser(cpu, slot).map_or((false, false), |b| can_go(b));
@@ -895,8 +1045,40 @@ fn prepare(cpu: &mut Cpu, slot: usize, t: &mut Task, e: &Ev) {
         };
         t.set(V_FLAG, on as u32);
     }
+    let sinks = browser(cpu, slot).map(|b| sinks_for(b, e)).unwrap_or_default();
+    t.vars.truncate(V_LIST);
+    t.set(V_COUNT, sinks.len() as u32);
+    for (code, sink) in sinks {
+        t.vars.extend([code, sink]);
+    }
     cpu.bus.guest_write_16(t.scratch + CANCEL, 0);
     cpu.bus.guest_write_32(t.scratch + PPDISP, 0);
+}
+
+/// After NewWindow2's sinks: the object that one gave in ppDisp, with
+/// Cancel FALSE, goes to the address, as Windows sends a browser that a
+/// host gives there, and is released. With no object nothing opens: a
+/// window of the control's own is #4461's.
+fn new_window(cpu: &mut Cpu, t: &mut Task) -> Option<Next> {
+    let s = t.scratch;
+    let obj = cpu.bus.guest_read_32(s + PPDISP);
+    if obj == 0 {
+        return None;
+    }
+    let cancel = cpu.bus.guest_read_16(s + CANCEL) != 0;
+    if !cancel && let Some(invoke) = ole32::method(cpu, obj, 6) {
+        t.set(V_OBJ, obj);
+        // Navigate (104) with the address, its only argument.
+        variant(cpu, s + ARGS, VT_BSTR, t.var(V_TEXT));
+        cpu.bus.guest_fill(s + DP, 16, 0);
+        cpu.bus.guest_write_32(s + DP, s + ARGS);
+        cpu.bus.guest_write_32(s + DP + 8, 1);
+        cpu.bus.guest_fill(s + IID_NULL, 16, 0);
+        let args = [obj, 104, s + IID_NULL, 0, DISPATCH_METHOD, s + DP, 0, 0, 0];
+        return Some(Next::call(invoke, &args, STEP_NAVIGATED));
+    }
+    let release = ole32::method(cpu, obj, 2)?;
+    Some(Next::call(release, &[obj], STEP_RELEASED))
 }
 
 /// Write a VARIANT of the type `vt` that holds `value` at `at`.
@@ -906,8 +1088,24 @@ fn variant(cpu: &mut Cpu, at: u32, vt: u16, value: u32) {
     cpu.bus.guest_write_32(at + 8, value);
 }
 
+/// A new SAFEARRAY of the program's post data for BeforeNavigate2, or 0.
+fn post_array(cpu: &mut Cpu, slot: usize, e: &Ev) -> u32 {
+    let post = browser(cpu, slot)
+        .filter(|_| e.a == SELF)
+        .and_then(|b| b.pending_post.clone());
+    let Some(bytes) = post.filter(|p| !p.is_empty()) else {
+        return 0;
+    };
+    let Some(array) = safearray::create(cpu, 17, 0, &[(bytes.len() as u32, 0)]) else {
+        return 0;
+    };
+    cpu.bus.guest_write_bytes(array.data, &bytes);
+    array.at
+}
+
 /// Call `sink` with `e`: Invoke, or OnChanged for an IPropertyNotifySink.
-/// None when the sink has no such method.
+/// None when the sink has no such method. What it gets by reference is
+/// its own: new BSTRs and arrays, cleared after it returns.
 fn call(cpu: &mut Cpu, slot: usize, t: &mut Task, e: &Ev, sink: u32, who: Who) -> Option<Next> {
     if who == Who::Notify {
         let m = ole32::method(cpu, sink, 3)?;
@@ -919,7 +1117,7 @@ fn call(cpu: &mut Cpu, slot: usize, t: &mut Task, e: &Ev, sink: u32, who: Who) -
     let v2 = who == Who::V2;
     let disp = |cpu: &mut Cpu| {
         if e.a == FRAME {
-            super::frame_disp(cpu, slot)
+            super::frame_disp(cpu, slot, &e.frame)
         } else {
             iface_for(cpu, slot, V_WEBBROWSER2)
         }
@@ -927,6 +1125,7 @@ fn call(cpu: &mut Cpu, slot: usize, t: &mut Task, e: &Ev, sink: u32, who: Who) -
     let text = t.var(V_TEXT);
     // The arguments, first to last: rgvarg has them last first.
     let mut args: Vec<(u16, u32)> = Vec::new();
+    let mut clear = 0;
     let (dispid, step) = match e.kind {
         PROPERTY => {
             args.push((VT_BSTR, text));
@@ -959,11 +1158,18 @@ fn call(cpu: &mut Cpu, slot: usize, t: &mut Task, e: &Ev, sink: u32, who: Who) -
         }
         BEFORE if v2 => {
             let d = disp(cpu)?;
-            variant(cpu, s + URL_VAR, VT_BSTR, text);
+            let url = alloc_bstr(cpu, &e.text);
+            let frame = if e.frame.is_empty() {
+                0
+            } else {
+                alloc_bstr(cpu, &e.frame)
+            };
+            let post = post_array(cpu, slot, e);
+            variant(cpu, s + URL_VAR, VT_BSTR, url);
             variant(cpu, s + FLAGS_VAR, VT_I4, 0);
-            variant(cpu, s + FRAME_VAR, VT_BSTR, t.var(V_FRAME));
+            variant(cpu, s + FRAME_VAR, VT_BSTR, frame);
             variant(cpu, s + POST_OUTER, VT_BYREF | VT_VARIANT, s + POST_INNER);
-            post_data(cpu, s + POST_INNER, t.var(V_POST));
+            post_data(cpu, s + POST_INNER, post);
             variant(cpu, s + HEADERS_VAR, VT_BSTR, 0);
             args.push((VT_DISPATCH, d));
             args.push((VT_BYREF | VT_VARIANT, s + URL_VAR));
@@ -972,26 +1178,31 @@ fn call(cpu: &mut Cpu, slot: usize, t: &mut Task, e: &Ev, sink: u32, who: Who) -
             args.push((VT_BYREF | VT_VARIANT, s + POST_OUTER));
             args.push((VT_BYREF | VT_VARIANT, s + HEADERS_VAR));
             args.push((VT_BYREF | VT_BOOL, s + CANCEL));
+            clear = CLEAR_ALL;
             (250, STEP_BEFORE)
         }
         BEFORE => {
             // DWebBrowserEvents' BeforeNavigate (2a): BSTRs, empty ones
             // for the frame and headers.
             let empty = t.var(V_EMPTY);
-            post_data(cpu, s + POST_INNER, t.var(V_POST));
+            let post = post_array(cpu, slot, e);
+            post_data(cpu, s + POST_INNER, post);
             args.push((VT_BSTR, text));
             args.push((VT_I4, 0));
             args.push((VT_BSTR, empty));
             args.push((VT_BYREF | VT_VARIANT, s + POST_INNER));
             args.push((VT_BSTR, empty));
             args.push((VT_BYREF | VT_BOOL, s + CANCEL));
+            clear = CLEAR_POST;
             (100, STEP_BEFORE)
         }
         NAV_DONE | DOC_DONE if v2 => {
             let d = disp(cpu)?;
-            variant(cpu, s + URL_VAR, VT_BSTR, text);
+            let url = alloc_bstr(cpu, &e.text);
+            variant(cpu, s + URL_VAR, VT_BSTR, url);
             args.push((VT_DISPATCH, d));
             args.push((VT_BYREF | VT_VARIANT, s + URL_VAR));
+            clear = CLEAR_URL;
             (if e.kind == NAV_DONE { 252 } else { 259 }, STEP_SINK)
         }
         NAV_DONE => {
@@ -1005,6 +1216,7 @@ fn call(cpu: &mut Cpu, slot: usize, t: &mut Task, e: &Ev, sink: u32, who: Who) -
         }
         _ => return None,
     };
+    t.set(V_CLEAR, clear);
     let n = args.len() as u32;
     for (i, &(vt, value)) in args.iter().enumerate() {
         variant(cpu, s + ARGS + 16 * (n - 1 - i as u32), vt, value);
@@ -1041,41 +1253,67 @@ fn post_data(cpu: &mut Cpu, at: u32, array: u32) {
     }
 }
 
+// The variables of a property event's task.
+const P_SLOT: usize = 1;
+const P_DISPID: usize = 2;
+const P_VALUE: usize = 3;
+const P_NEXT: usize = 4;
+const P_SERIAL: usize = 5;
+const P_LIST: usize = 6;
+
 /// Fire the property event `dispid` (OnVisible, OnToolBar and the like)
 /// with the VARIANT_BOOL `value` to the DWebBrowserEvents2 sinks, as the
 /// property's put does on Windows 98 SE (props test 10). What the put
 /// returns.
 pub(super) fn fire_property(cpu: &mut Cpu, slot: usize, dispid: i32, value: u16) -> Option<u32> {
-    let any = browser(cpu, slot).is_some_and(|b| b.sinks_events2.iter().any(|&s| s != 0));
-    if !any {
+    let Some(b) = browser(cpu, slot) else {
+        return Some(S_OK);
+    };
+    let sinks: Vec<u32> = b
+        .sinks_events2
+        .iter()
+        .enumerate()
+        .filter(|&(_, &s)| s != 0)
+        .flat_map(|(at, &s)| [at as u32, s])
+        .collect();
+    if sinks.is_empty() {
         return Some(S_OK);
     }
-    let vars = vec![K_ONESHOT, slot as u32, dispid as u32, value as u32, 0];
+    let mut vars = vec![K_ONESHOT, slot as u32, dispid as u32, value as u32, 0, b.serial];
+    vars.extend(sinks);
     task::start(cpu, task::SHDOCVW, vars, 64)
 }
 
 pub(super) fn oneshot_step(cpu: &mut Cpu, t: &mut Task) -> Next {
-    let slot = t.var(1) as usize;
+    let slot = t.var(P_SLOT) as usize;
     loop {
-        let idx = t.var(4) as usize;
-        let Some(sink) = browser(cpu, slot)
-            .and_then(|b| b.sinks_events2.iter().copied().filter(|&s| s != 0).nth(idx))
-        else {
+        let idx = t.var(P_NEXT) as usize;
+        let at = P_LIST + 2 * idx;
+        if at + 1 >= t.vars.len() {
             return Next::Done(S_OK);
-        };
-        t.set(4, (idx + 1) as u32);
+        }
+        t.set(P_NEXT, (idx + 1) as u32);
+        let (place, sink) = (t.var(at), t.var(at + 1));
+        // The control is still the one that fired it, and the sink is
+        // still advised.
+        let live = browser(cpu, slot).is_some_and(|b| {
+            b.serial == t.var(P_SERIAL) && still_advised(b, Who::V2.code() << 16 | place, sink)
+        });
+        if !live {
+            continue;
+        }
         let Some(invoke) = ole32::method(cpu, sink, 6) else {
             continue;
         };
         let s = t.scratch;
-        variant(cpu, s + 16, VT_BOOL, t.var(3));
+        variant(cpu, s + 16, VT_BOOL, t.var(P_VALUE));
         cpu.bus.guest_fill(s, 16, 0);
         cpu.bus.guest_write_32(s, s + 16);
         cpu.bus.guest_write_32(s + 8, 1);
         cpu.bus.guest_fill(s + 32, 16, 0);
         return Next::call(
             invoke,
-            &[sink, t.var(2), s + 32, 0, DISPATCH_METHOD, s, 0, 0, 0],
+            &[sink, t.var(P_DISPID), s + 32, 0, DISPATCH_METHOD, s, 0, 0, 0],
             1,
         );
     }
@@ -1228,6 +1466,53 @@ mod tests {
             shown(&plan[..yield_at]),
             ["PN", "105 2", "105 1", "105 2", "105 1"]
         );
+    }
+
+    /// 1b: the file is read after BeforeNavigate2. The steps up to it
+    /// come first, then `READ`; what `READ` puts after it are the rest of
+    /// the plan, none lost or doubled.
+    #[test]
+    fn the_file_is_read_after_before_navigate2() {
+        for first in [true, false] {
+            let plan = load_plan(&target(), first);
+            let read = Ev {
+                kind: READ,
+                ..Ev::default()
+            };
+            let head = read_first(plan.clone(), read.clone());
+            let n = head.len();
+            assert_eq!(head[n - 1], read, "first={first}");
+            assert_eq!(head[n - 2].kind, BEFORE, "first={first}");
+            let mut again = head[..n - 1].to_vec();
+            again.extend(rest_of(plan.clone()));
+            assert_eq!(again, plan, "first={first}");
+        }
+    }
+
+    /// The steps of a frameset's frames name their frame: those a
+    /// cancelled BeforeNavigate2 of that frame drops. The control's own
+    /// stay, and so do the other frame's.
+    #[test]
+    fn a_frames_steps_name_it() {
+        let mut t = target();
+        t.frames = vec![
+            ("left".into(), "C:\\l.htm".into()),
+            ("right".into(), "C:\\r.htm".into()),
+        ];
+        let plan = load_plan(&t, false);
+        let of = |frame: &str| -> Vec<String> {
+            let steps = plan.iter().filter(|e| e.frame == frame);
+            shown(&steps.cloned().collect::<Vec<_>>())
+        };
+        assert_eq!(
+            of("left"),
+            ["250 C:\\l.htm left", "252 C:\\l.htm", "259 C:\\l.htm"]
+        );
+        let right = of("right");
+        assert_eq!(right[0], "250 C:\\r.htm right");
+        assert_eq!(&right[2..], ["252 C:\\r.htm", "102 Opening page file://C:\\WBEV\\page2.htm...", "259 C:\\r.htm"]);
+        let own = plan.iter().filter(|e| matches!(e.kind, NAV_DONE | DOC_DONE) && e.a == SELF);
+        assert_eq!(own.count(), 2, "the frameset's own events name no frame");
     }
 
     /// 8a and 8d: "Detecting proxy settings..." comes only the first time
