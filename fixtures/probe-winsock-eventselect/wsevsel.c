@@ -958,6 +958,94 @@ static void t11(void)
     CloseHandle(e);
 }
 
+/* ---- 12: follow-ups of the fourth evidence pass ---- */
+
+static void t12(void)
+{
+    u_short p;
+    SOCKET s = udp(), k;
+    HANDLE e = CreateEventA(0, TRUE, FALSE, 0);
+    HWND w = CreateWindowExA(0, "STATIC", "wsevsel12", 0, 0, 0, 10, 10, 0, 0, 0, 0);
+
+    /* a: FD_READ recorded, events 0, the same select, one datagram. */
+    k = bound(&p);
+    T(WSAEventSelect(k, e, FD_READ));
+    send_to(s, p, 4);
+    Sleep(200);
+    T(WSAEventSelect(k, e, 0));
+    ResetEvent(e);
+    T(WSAEventSelect(k, e, FD_READ));
+    P("12a read after events 0, one datagram: %s", state(e, 0));
+    show_enum("12a enum", k, e);
+    closesocket(k);
+
+    /* b: FD_WRITE recorded, hidden by a select of FD_READ, then asked
+       for again. */
+    k = bound(&p);
+    T(WSAEventSelect(k, e, FD_READ | FD_WRITE));
+    T(WSAEventSelect(k, e, FD_READ));
+    ResetEvent(e);
+    T(WSAEventSelect(k, e, FD_WRITE));
+    P("12b write after a select of read: %s", state(e, 0));
+    show_enum("12b enum", k, e);
+    closesocket(k);
+
+    /* c: FD_WRITE recorded, events 0, then FD_WRITE again. */
+    k = bound(&p);
+    T(WSAEventSelect(k, e, FD_WRITE));
+    T(WSAEventSelect(k, e, 0));
+    ResetEvent(e);
+    T(WSAEventSelect(k, e, FD_WRITE));
+    P("12c write after events 0: %s", state(e, 0));
+    show_enum("12c enum", k, e);
+    closesocket(k);
+
+    /* d: FD_READ recorded, unselected at the enum, then asked for. */
+    k = bound(&p);
+    T(WSAEventSelect(k, e, FD_READ));
+    send_to(s, p, 4);
+    Sleep(200);
+    T(WSAEventSelect(k, e, 0));
+    show_enum("12d enum under events 0", k, e);
+    ResetEvent(e);
+    T(WSAEventSelect(k, e, FD_READ));
+    P("12d read after it: %s", state(e, 0));
+    show_enum("12d enum after", k, e);
+    closesocket(k);
+    k = bound(&p);
+    T(WSAEventSelect(k, e, FD_READ));
+    send_to(s, p, 4);
+    Sleep(200);
+    T(WSAEventSelect(k, e, FD_WRITE));
+    show_enum("12d enum under write", k, e);
+    ResetEvent(e);
+    T(WSAEventSelect(k, e, FD_READ));
+    P("12d read after the enum under write: %s", state(e, 0));
+    show_enum("12d enum after it", k, e);
+    closesocket(k);
+
+    /* e: async FD_READ, two datagrams, events 0, a recv that leaves
+       one, async FD_READ. */
+    k = bound(&p);
+    T(WSAAsyncSelect(k, w, WM_USER + 40, FD_READ));
+    send_to(s, p, 4);
+    Sleep(200);
+    send_to(s, p, 5);
+    Sleep(200);
+    P("12e %d messages", pumped(w, WM_USER + 40));
+    T(WSAEventSelect(k, e, 0));
+    recv1(k);
+    R("12e recv, one left");
+    T(WSAAsyncSelect(k, w, WM_USER + 40, FD_READ));
+    Sleep(200);
+    P("12e async select read again: %d messages", pumped(w, WM_USER + 40));
+    closesocket(k);
+
+    closesocket(s);
+    DestroyWindow(w);
+    CloseHandle(e);
+}
+
 /* ---- running the sections ---- */
 
 typedef void (*section_t)(void);
@@ -1017,6 +1105,7 @@ void start(void)
     run("9 follow-ups", t9, 30000);
     run("10 follow-ups of the second pass", t10, 30000);
     run("11 follow-ups of the third pass", t11, 30000);
+    run("12 follow-ups of the fourth pass", t12, 30000);
     P("done");
     CloseHandle(logf);
     ExitProcess(0);

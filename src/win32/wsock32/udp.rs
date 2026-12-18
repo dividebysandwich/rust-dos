@@ -1255,7 +1255,8 @@ pub(in crate::win32) fn event_select(cpu: &mut Cpu, args: &[u32]) -> Option<u32>
 /// set, or a message posted for each (8f, 9c, 9i, 10b, 10h, 11a, 11c,
 /// 11f), but not once WSAEnumNetworkEvents cleared them (4e, 8b, 9b,
 /// 9f, 10a, 10f, 11a, 11b). Recorded events it doesn't ask for stay in
-/// the record, out of the enum's sight (11a, 11f).
+/// the record, out of the enum's sight, for a later select that asks
+/// for them (11f, 12a to 12d).
 /// A datagram that came while FD_READ wasn't selected gets its FD_READ
 /// once it is (7d, 8a, 9a, 10k). Then come the events not given yet
 /// (`signal_events`).
@@ -1268,6 +1269,9 @@ fn reselect(cpu: &mut Cpu, id: u32) {
         socket.select.armed |= FD_READ;
     }
     let again = socket.events.record & mask;
+    // What it gives again counts as given: no second message for it
+    // from `signal_events` (12e).
+    socket.select.armed &= !again;
     notify(cpu, id, again);
     signal_events(cpu);
 }
@@ -2451,7 +2455,7 @@ mod tests {
         assert_eq!(posted(&mut cpu), vec![FD_READ]);
 
         // 11a: a second datagram while FD_READ is recorded gets nothing
-        // after the enum, but events 0 only hides the record.
+        // after the enum, but events 0 only hides the record (12a).
         let a = bound(&mut cpu, lo, 3307);
         assert_eq!(event_select(&mut cpu, &[a, handle, FD_READ]), Some(0));
         send_to(&mut cpu, s, lo, 3307, b"a");
@@ -2477,6 +2481,28 @@ mod tests {
         assert_eq!(enumerate(&mut cpu, w, handle).0, FD_WRITE);
         assert_eq!(event_select(&mut cpu, &[w, handle, FD_WRITE]), Some(0));
         assert!(!take(&mut cpu, id));
+
+        // 12c: FD_WRITE hidden by events 0 is given again.
+        let c = bound(&mut cpu, lo, 3311);
+        assert_eq!(event_select(&mut cpu, &[c, handle, FD_WRITE]), Some(0));
+        assert!(take(&mut cpu, id));
+        assert_eq!(event_select(&mut cpu, &[c, handle, 0]), Some(0));
+        assert_eq!(event_select(&mut cpu, &[c, handle, FD_WRITE]), Some(0));
+        assert!(take(&mut cpu, id));
+        assert_eq!(enumerate(&mut cpu, c, handle).0, FD_WRITE);
+
+        // 12e: a select gives a hidden FD_READ once, though a recv
+        // reenabled it.
+        let r = bound(&mut cpu, lo, 3312);
+        let args = [r, window, 0x418, FD_READ];
+        assert_eq!(async_select(&mut cpu, &args), Some(0));
+        send_to(&mut cpu, s, lo, 3312, b"r");
+        send_to(&mut cpu, s, lo, 3312, b"rr");
+        assert_eq!(posted(&mut cpu), vec![FD_READ]);
+        assert_eq!(event_select(&mut cpu, &[r, handle, 0]), Some(0));
+        assert_eq!(recv(&mut cpu, &[r, DATA, 16, 0]), Some(1));
+        assert_eq!(async_select(&mut cpu, &args), Some(0));
+        assert_eq!(posted(&mut cpu), vec![FD_READ]);
 
         // 11f: what the enum doesn't give stays for a later select.
         let f = bound(&mut cpu, lo, 3310);

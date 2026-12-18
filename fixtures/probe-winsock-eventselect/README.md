@@ -40,10 +40,10 @@ rust-dos-lock shared --name guest-probe-wsevsel -- \
 ```
 
 The log is `results-win98se-86box.txt`, with CRLF turned into LF.
-Sections 1 to 6 ran seven times, section 7 six times, section 8 five
-times (its part 8f four times), section 9 three times, section 10
-twice and section 11 once, as they were added; each section gave the
-same lines in every run.
+Sections 1 to 6 ran eight times, section 7 seven times, section 8 six
+times (its part 8f five times), section 9 four times, section 10 three
+times, section 11 twice and section 12 once, as they were added; each
+section gave the same lines in every run.
 
 ## Results
 
@@ -89,18 +89,19 @@ same lines in every run.
   the event select, a datagram sets the event and posts no message,
   and after the async select it posts one message and sets nothing
   (6).
-- The record, and what a select gives again (8 to 11): each
-  `WSAEventSelect` and `WSAAsyncSelect` gives again at once the
-  recorded events its mask asks for: the event is set, or a message
-  posted for each (8f, 9c, 9i, 10b, 10h, 11c, 11f), even with no new
-  datagram and the event reset (11c). Once `WSAEnumNetworkEvents`
-  cleared them, a select gives them no more (4e, 8b, 9b, 9f, 10a, 10f,
-  11a, 11b). The enum gives and clears only the recorded events the
-  selection asks for (8d, 9g, 10e): the others stay, and a later select
-  that asks for them gives them (11f), as a select of FD_READ after
-  events 0 does (11a). What an async select posts is recorded, FD_WRITE
-  too (9d, 10j), and the enum doesn't post again (10i). A recv that
-  empties the queue takes FD_READ out of the record (10c).
+- The record, and what a select gives again (8 to 12): each
+  `WSAEventSelect` and `WSAAsyncSelect` gives again at once the recorded
+  events its mask asks for: the event is set, or a message posted for each
+  (8f, 9c, 9i, 10b, 10h, 11c, 11f), even with no new datagram and the
+  event reset (11c). Once `WSAEnumNetworkEvents` cleared them, a select
+  gives them no more (4e, 8b, 9b, 9f, 10a, 10f, 11a, 11b). The enum gives
+  and clears only the recorded events the selection asks for (8d, 9g,
+  10e): the others stay, hidden by events 0 or a narrower mask, and a
+  later select that asks for them gives them (11f, 12a to 12d), once,
+  though a recv reenabled FD_READ meanwhile (12e). What an async select
+  posts is recorded, FD_WRITE too (9d, 10j), and the enum doesn't post
+  again (10i). A recv that empties the queue takes FD_READ out of the
+  record (10c).
 - FD_WRITE is given once in a socket's life, at the first select of
   either kind that asks for it; after that only the record gives it
   again (2, 8b, 9f, 10h, 11b).

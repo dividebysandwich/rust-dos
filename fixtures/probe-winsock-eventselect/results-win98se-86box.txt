@@ -280,4 +280,26 @@ main WSAStartup(0202): ret 0 err 0
 11f enum: ret 0 events 00000001
 11f enum: iErrorCode[0] 0
 11f event select write after: set
+== 12 follow-ups of the fourth pass
+12a read after events 0, one datagram: set
+12a enum: ret 0 events 00000001
+12a enum: iErrorCode[0] 0
+12b write after a select of read: set
+12b enum: ret 0 events 00000002
+12b enum: iErrorCode[1] 0
+12c write after events 0: set
+12c enum: ret 0 events 00000002
+12c enum: iErrorCode[1] 0
+12d enum under events 0: ret 0 events 00000000
+12d read after it: set
+12d enum after: ret 0 events 00000001
+12d enum after: iErrorCode[0] 0
+12d enum under write: ret 0 events 00000002
+12d enum under write: iErrorCode[1] 0
+12d read after the enum under write: set
+12d enum after it: ret 0 events 00000001
+12d enum after it: iErrorCode[0] 0
+12e 1 messages
+12e recv, one left: ret 4 err 0
+12e async select read again: 1 messages
 done
