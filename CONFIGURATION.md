@@ -162,10 +162,25 @@ Press **Ctrl+F12**, type `DOSCONFIG` at the DOS prompt, hold the right
 mouse button still for 1.5 seconds (`mouse_menu_hold`), or hold a
 gamepad's Select and Start together for a second (`pad_menu_hold`) to
 open the settings window over the running program. The program pauses
-while it is open, except on the Mixer page, where it plays on so you
-hear the volumes as you set them, and the Stats page, which shows it
-running; with `pause_in_settings` off, or in a LAN room, it never
-pauses. Ctrl+F12, Esc or the pad's hold again closes it.
+while it is open, on every page. On the Mixer page, the last seconds of
+each sound source play over again meanwhile, at the volumes you set, so
+you hear them change. Space on the Mixer and Stats pages (a gamepad's
+Start, or the RetroPad's Y in RetroArch) runs the program behind the
+page, to hear it or measure it, and pauses it again; a line at the
+bottom of the window says while it runs. With
+`pause_in_settings=not_mixer_stats` those two pages run it from the
+start, and with `false`, or in a LAN room, it never pauses. Ctrl+F12, Esc or the
+pad's hold again closes it.
+
+Tab and Shift+Tab go to the next page and the one before, as do
+Ctrl+Right and Ctrl+Left, and Ctrl+Page Down and Ctrl+Page Up; a click
+on a page's name goes to it. Up and Down select a setting, Left and
+Right change it, Enter lists its values or types one, F1 shows the help
+on it, and F2 saves the settings to the configuration file. With Num
+Lock off, the keypad's keys work as the keys printed under its digits:
+0 is Ins, the point Del, 8, 2, 4 and 6 the arrows, 7 Home, 1 End, 9
+Page Up and 3 Page Down. With Num Lock on, they type digits, as a
+Mac's keypad, which has no Num Lock, always does.
 
 With the gamepad, the D-pad or the left stick moves through the window,
 L and R change the page, and L2 and R2 scroll a page. The face buttons
@@ -2637,9 +2652,12 @@ order.
   machine. **Esc** skips the memory test. A booted disk image has no POST
   of rust-dos's.
 * `pause_in_settings` pauses the program while the settings window is
-  open (but for the Mixer and Stats pages): `true` (the default) or
-  `false`, to let it run on behind the window. In a LAN room it always
-  runs on.
+  open: `all` (the default) or `true` on every page, `not_mixer_stats`
+  on all but the Mixer and Stats pages, where it plays on (what `true`
+  did before rust-dos had `all`), or `false`, to let it run on behind
+  the window. Space on the Mixer and Stats pages runs a paused
+  program there, and pauses a running one. In a LAN room it always runs
+  on.
 * `version_check` asks rust-dos.com at startup whether a newer version
   is out (`https://rust-dos.com/version.json`); one that is shows in a
   notification over the picture and in a line under the box above the
@@ -4266,6 +4284,7 @@ as Win32s's; its file and other programs don't change.
 | `cyberswine-texture-leak` | Cyberswine (on the built-in Windows) | At the display setting QUALITY=4 the film stops for good in scene 95, about an hour in, on its last picture with the music still playing; a real PC does the same | Patches PROJECTOR.EXE as it loads so that its search for a free texture descriptor also takes the ones it has lost, which hold nothing and belong to no texture |
 | `hardcore-4x4-quit-fade` | Hardcore 4x4 (the European CD, on the built-in Windows) | Quitting a race from the pause menu can stop the game with a divide error, more often the faster the machine; a real PC does the same | Patches 4X4.EXE as it loads so that the quit's palette fade divides by 1 where it would divide by 0 |
 | `stratosphere-key-presses` | Stratosphere: Conquest of the Skies (the English CD, on the built-in Windows) | In a mission about half of the key presses, such as B for build mode, do nothing while the game draws faster than its logic's 31 steps a second; it does the same on Windows 98 | Patches STRAT.EXE as it loads so that a frame without a logic step keeps the keys pressed in it for the next step, which reads them; keys read once a frame, such as M for the map, are taken as before |
+| `fur-fighters-level-effects` | Fur Fighters 1.2 (the CD, which has Acclaim's 1.2 patch in it, on the built-in Windows) | Starting a level from the front end quits to the desktop, without a message, at the end of the level's load: the character select's sparkle is still on the game's effect list when the load frees the list's memory and copies the level's sound over it, and the next walk of the list faults. Windows 98 SE on an emulated PC with a Sound Blaster 16 does the same; without a sound card the level starts | Patches FURFIGHTERS.EXE as it loads so that each reset of the game's memory pool first empties the effect list through the game's own call, as quitting a level already does. The effects of the screen being left end there, as they do when the pool's reset frees them |
 | `carma2-hw-watch-toggle` | Carmageddon II, the retail release with SCi's Super Patch V2.0 installed ("Carmageddon II Carpocalypse Now - Patch 2.0 (English blood)"; the menu shows V1.02R), 3dfx version, on the built-in Windows | In a race, T, which shows an opponent's view, stops the game with a page fault when no car is near, such as at the start of Boulder Dash, which has no opponents, once an opponent has been shown, in that race or an earlier one, or picked with Y: the key checks one pointer, to the opponent shown last, which stays set after that car is out of range and from race to race, and then reads the car through another, which is 0; a real PC does the same | Patches CARMA2_HW.ICD in memory, once SafeDisc has decrypted its code, so that T, as it turns watching on, also checks the pointer it reads: with no car near it gives the game's message that there is no car to watch, and watching stays off. Everything else T does is unchanged. The fix needs the Super Patch V2.0: without it the game's programs differ, the fix doesn't apply, and no `[game fix]` line appears in the log |
 | `carma2-sw-watch-toggle` | Carmageddon II, the retail release with SCi's Super Patch V2.0 installed ("Carmageddon II Carpocalypse Now - Patch 2.0 (English blood)"; the menu shows V1.02R), software (Direct Draw) version, on the built-in Windows | In a race, T, which shows an opponent's view, stops the game with a page fault when no car is near, such as at the start of Boulder Dash, which has no opponents, once an opponent has been shown, in that race or an earlier one, or picked with Y: the key checks one pointer, to the opponent shown last, which stays set after that car is out of range and from race to race, and then reads the car through another, which is 0; a real PC does the same | Patches CARMA2_SW.ICD in memory, once SafeDisc has decrypted its code, so that T, as it turns watching on, also checks the pointer it reads: with no car near it gives the game's message that there is no car to watch, and watching stays off. Everything else T does is unchanged. The fix needs the Super Patch V2.0: without it the game's programs differ, the fix doesn't apply, and no `[game fix]` line appears in the log |
 | `janes-fa18-hat-without-joystick` | Jane's F/A-18 Simulator, the CD release updated to 1.01F with Jane's official patch (F18UPD01.EXE), on the built-in Windows | Without a joystick, the virtual cockpit (F1) turns its view up by itself as soon as it shows, until it looks up through the canopy: the screen is a blue haze, with only a faint reflection of the panels, and the chase view (F8) shows only sky. The game reads a joystick it hasn't found as having its hat pushed forward, which the default keymap binds to turning the view up; a real PC without a joystick does the same | Patches F18.ICD in memory, once SafeDisc has decrypted its code, so that the hat counts as centred while no joystick was found. With a joystick the hat works as before. The fix needs version 1.01F: without the patch the game's program differs, the fix doesn't apply, and no `[game fix]` line appears in the log |

@@ -24,7 +24,7 @@ const RT_ACCELERATOR: u16 = 9;
 const DS_SETFONT: u32 = 0x40;
 /// A resource that stays cached after the final FreeResource.
 const RN_DISCARDABLE: u16 = 0x1000;
-pub const REFS_SAVED: u16 = 205;
+pub const REFS_SAVED: u16 = 206;
 
 #[derive(Clone, Copy, Debug)]
 pub enum Block {

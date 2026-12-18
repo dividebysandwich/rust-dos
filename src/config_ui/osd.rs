@@ -22,6 +22,9 @@ const NOTIFIED_BIG: Duration = Duration::from_millis(6000);
 
 #[derive(Default)]
 pub struct Osd {
+    /// What the emulator is busy with, over the other messages, until
+    /// `set_busy` takes it away.
+    busy: Option<String>,
     /// A message that shows until `clear_lasting`.
     lasting: Option<String>,
     /// A message that shows until the time.
@@ -45,7 +48,8 @@ impl Osd {
 
     /// Whether nothing shows (or is about to).
     pub fn is_empty(&self) -> bool {
-        self.lasting.is_none()
+        self.busy.is_none()
+            && self.lasting.is_none()
             && self.passing.is_none()
             && self.next.is_empty()
             && self.queued.is_empty()
@@ -92,6 +96,15 @@ impl Osd {
         self.lasting = None;
     }
 
+    /// Show `text` over every other message until the next call, which
+    /// takes it away with None: what the emulator is busy with, such as
+    /// "Saving, please wait". A passing message doesn't hide it, and the
+    /// lasting one ("Paused"), which may be set or cleared meanwhile,
+    /// shows again after it.
+    pub fn set_busy(&mut self, text: Option<String>) {
+        self.busy = text;
+    }
+
     /// A notification: `title` over `detail`, shown longer if `big`.
     pub fn notify(&mut self, title: impl Into<String>, detail: impl Into<String>, big: bool) {
         self.queued.push_back((title.into(), detail.into(), big));
@@ -129,6 +142,10 @@ impl Osd {
 
     /// The message to show at `now`, if any.
     fn text_at(&mut self, now: Instant) -> Option<&str> {
+        // The messages to pass wait their turn under it.
+        if self.busy.is_some() {
+            return self.busy.as_deref();
+        }
         if self.passing.as_ref().is_some_and(|(_, until)| now >= *until) {
             self.passing = None;
         }
@@ -234,6 +251,32 @@ mod tests {
         assert!(row(10) && !row(100));
         // Even on a tiny picture.
         osd.draw_at(&mut Frame::new(16, 8), start);
+    }
+
+    #[test]
+    fn a_busy_message_shows_over_a_passing_one_and_keeps_the_lasting_one() {
+        // A save's "please wait" right after a slot hotkey's message, which
+        // would hide it in the frame before the save; and a pause taken
+        // off while the file is written isn't put back after it.
+        let mut osd = Osd::new();
+        let start = Instant::now();
+        osd.show_lasting("Paused");
+        osd.show_at("Slot 2: empty", start);
+        osd.set_busy(Some("Saving, please wait".into()));
+        assert_eq!(osd.text_at(start), Some("Saving, please wait"));
+        osd.clear_lasting();
+        osd.set_busy(None);
+        assert_eq!(osd.text_at(start), Some("Slot 2: empty"));
+        assert_eq!(osd.text_at(start + SHOWN), None);
+        // A pause taken meanwhile shows after it.
+        osd.set_busy(Some("Saving, please wait".into()));
+        osd.show_lasting("Paused");
+        osd.set_busy(None);
+        assert_eq!(osd.text_at(start + SHOWN), Some("Paused"));
+        // Alone, it is drawn over a picture that stands still.
+        let mut busy = Osd::new();
+        busy.set_busy(Some("Loading, please wait".into()));
+        assert!(!busy.is_empty());
     }
 
     #[test]

@@ -99,6 +99,9 @@ struct FakeHost {
     /// each.
     pad: Vec<(String, String)>,
     pad_saves: Vec<(String, Vec<(String, String)>)>,
+    /// Saves and loads say "please wait" in a frame first, as the
+    /// desktop's do.
+    states_take_time: bool,
 }
 
 impl FakeHost {
@@ -154,6 +157,7 @@ impl FakeHost {
             refreshed: 0,
             pad: vec![],
             pad_saves: vec![],
+            states_take_time: false,
         }
     }
 }
@@ -383,6 +387,10 @@ impl Host for FakeHost {
 
     fn states_available(&self) -> bool {
         true
+    }
+
+    fn states_take_time(&self) -> bool {
+        self.states_take_time
     }
 
     fn states(&self) -> Vec<SlotView> {
@@ -1565,29 +1573,97 @@ fn the_mixer_page_switches_filters_and_effects() {
     assert_eq!(ui.item(), Some(Item::Chorus));
 }
 
+/// By default (`pause_in_settings=all`) the window pauses the program on
+/// every page, Mixer and Stats included, where a player felt exposed with
+/// it running; Space there runs it, and the page changing pauses it again.
 #[test]
-fn the_machine_plays_on_while_the_mixer_page_shows() {
-    let host = FakeHost::new();
+fn the_machine_waits_on_every_page_and_space_runs_it_on_mixer_and_stats() {
+    let mut host = FakeHost::new();
     let mut ui = ConfigUi::new();
     assert!(!ui.pauses_machine());
     ui.open(&Settings::default(), None, &host);
+    for page in PAGES {
+        ui.show_page(page);
+        assert!(ui.pauses_machine(), "{page:?}");
+    }
+    ui.show_page(Page::Mixer);
+    assert!(ui.previews_mixer(), "the Mixer page previews the sound while paused");
+    ui.key(UiKey::Char(' '), &mut host);
+    assert!(!ui.pauses_machine() && !ui.previews_mixer(), "Space runs it");
+    ui.key(UiKey::Char(' '), &mut host);
+    assert!(ui.pauses_machine(), "and pauses it again");
+    ui.key(UiKey::Char(' '), &mut host);
+    ui.show_page(Page::Stats);
+    assert!(ui.pauses_machine(), "another page starts paused");
+    ui.key(UiKey::Char(' '), &mut host);
+    assert!(!ui.pauses_machine());
+    ui.show_page(Page::Sound);
+    ui.key(UiKey::Char(' '), &mut host);
+    assert!(ui.pauses_machine(), "Space runs nothing on other pages");
+    ui.show_page(Page::Stats);
+    ui.key(UiKey::Char(' '), &mut host);
+    ui.close();
+    ui.open(&Settings::default(), None, &host);
+    ui.show_page(Page::Stats);
+    assert!(ui.pauses_machine(), "the window opening again starts paused");
+}
+
+/// `pause_in_settings=not_mixer_stats`, as `true` was before `all`: the
+/// Mixer and Stats pages run the program, and Space, or a gamepad's
+/// button for it, pauses it there.
+#[test]
+fn the_machine_plays_on_the_mixer_and_stats_pages_with_not_mixer_stats() {
+    let mut host = FakeHost::new();
+    let mut ui = ConfigUi::new();
+    let pause_in_settings = PauseInSettings::NotMixerOrStats;
+    let settings = Settings { pause_in_settings, ..Settings::default() };
+    ui.open(&settings, None, &host);
     assert!(ui.pauses_machine());
     ui.show_page(Page::Mixer);
-    assert!(!ui.pauses_machine());
+    assert!(!ui.pauses_machine() && !ui.previews_mixer());
+    ui.key(UiKey::Char(' '), &mut host);
+    assert!(ui.pauses_machine() && ui.previews_mixer(), "Space pauses it");
     ui.show_page(Page::Sound);
     assert!(ui.pauses_machine());
     ui.show_page(Page::Stats);
     assert!(!ui.pauses_machine(), "the Stats page shows it running");
+    ui.key(UiKey::RunGame, &mut host);
+    assert!(ui.pauses_machine(), "the pad's Space pauses it too");
 }
 
 #[test]
 fn the_machine_runs_on_with_pause_in_settings_off() {
-    let host = FakeHost::new();
+    let mut host = FakeHost::new();
     let mut ui = ConfigUi::new();
-    let settings = Settings { pause_in_settings: false, ..Settings::default() };
+    let settings = Settings { pause_in_settings: PauseInSettings::Never, ..Settings::default() };
     ui.open(&settings, None, &host);
+    for page in [Page::Sound, Page::Mixer, Page::Stats] {
+        ui.show_page(page);
+        ui.key(UiKey::Char(' '), &mut host);
+        assert!(!ui.pauses_machine() && !ui.previews_mixer(), "{page:?}");
+    }
+}
+
+/// The hint names what Space does, and the status line says so while the
+/// program runs behind the page.
+#[test]
+fn space_s_hint_and_the_running_banner_show_on_mixer_and_stats() {
+    let mut host = FakeHost::new();
+    let mut ui = opened(&host);
+    let mut frame = Frame::new(640, 400);
+    let space_hint = |ui: &mut ConfigUi, frame: &mut Frame| {
+        ui.draw(frame);
+        ui.hits.iter().rfind(|h| matches!(h.target, Target::Key(UiKey::Char(' ')))).map(|h| h.width)
+    };
+    for page in [Page::Mixer, Page::Stats] {
+        ui.show_page(page);
+        assert_eq!(space_hint(&mut ui, &mut frame), Some("Space Run game".len()), "{page:?}");
+        ui.key(UiKey::Char(' '), &mut host);
+        assert_eq!(space_hint(&mut ui, &mut frame), Some("Space Pause game".len()), "{page:?}");
+        assert!(ui.runs_on_page());
+    }
     ui.show_page(Page::Sound);
-    assert!(!ui.pauses_machine());
+    assert_eq!(space_hint(&mut ui, &mut frame), None);
 }
 
 #[test]
@@ -2791,6 +2867,47 @@ fn the_states_page_saves_loads_and_empties_slots() {
     assert_eq!(ui.take_notice().as_deref(), Some("Loaded slot 4"));
 }
 
+/// A large state takes a while to save or load, which blocks: the page
+/// says "please wait" in a frame drawn before it starts, and the result
+/// after, so a player doesn't take the still picture for a hang.
+#[test]
+fn the_states_page_says_please_wait_in_a_frame_before_a_save_or_load() {
+    let mut host = FakeHost::new();
+    host.states_take_time = true;
+    let mut ui = opened(&host);
+    use UiKey::*;
+    ui.show_states(&host);
+    let mut frame = Frame::new(640, 400);
+    ui.key(Insert, &mut host);
+    assert_eq!(status(&ui), ("Saving, please wait", false));
+    ui.poll(&mut host);
+    assert!(host.states.is_empty(), "nothing saved before a frame shows the message");
+    ui.key(Down, &mut host);
+    assert_eq!(ui.row, 0, "keys wait too");
+    ui.draw(&mut frame);
+    assert!(host.states.is_empty());
+    ui.poll(&mut host);
+    assert_eq!(status(&ui), ("Saved to slot 1", false));
+    assert!(ui.states[0].header.is_some());
+    ui.key(Enter, &mut host);
+    assert_eq!(status(&ui), ("Loading, please wait", false));
+    ui.draw(&mut frame);
+    assert!(host.loaded.is_empty() && ui.is_open());
+    ui.poll(&mut host);
+    assert_eq!(host.loaded, [1]);
+    assert!(!ui.is_open());
+    assert_eq!(ui.take_notice().as_deref(), Some("Loaded slot 1"));
+    // Closed while it waits, the window drops it.
+    ui.open(&Settings::default(), None, &host);
+    ui.show_states(&host);
+    ui.key(Insert, &mut host);
+    ui.draw(&mut frame);
+    ui.close();
+    ui.open(&Settings::default(), None, &host);
+    ui.poll(&mut host);
+    assert_eq!(host.states.len(), 1, "no second save");
+}
+
 #[test]
 fn the_emulator_page_edits_the_autoexec_commands() {
     let mut host = FakeHost::new();
@@ -3101,7 +3218,17 @@ fn the_room_this_instance_hosts_shows_who_is_in_it() {
 
 #[test]
 fn every_setting_page_and_dialog_has_help() {
-    let mut used = vec!["mount", "new-image", "new-game", "autoexec", "rooms", "vr-scenes", "manuals"];
+    // The window's keys follow every page's help.
+    let mut used = vec![
+        "mount",
+        "new-image",
+        "new-game",
+        "autoexec",
+        "rooms",
+        "vr-scenes",
+        "manuals",
+        "window-keys",
+    ];
     for page in PAGES {
         used.extend(page.help());
         for &item in page.items() {
@@ -3181,7 +3308,17 @@ fn f1_shows_help_on_pages_and_dialogs() {
     };
     ui.show_page(Page::Drives);
     assert_eq!(topic(&mut ui, &mut host), Some("drives"));
+    // A page's help ends with the window's keys; a dialog's, whose Tab
+    // goes to its next field, doesn't.
+    let keys_shown = |ui: &mut ConfigUi, host: &mut FakeHost| {
+        ui.key(UiKey::Help, host);
+        let shown = ui.help.as_ref().unwrap().body().contains("**Ctrl+Left**");
+        ui.key(UiKey::Esc, host);
+        shown
+    };
+    assert!(keys_shown(&mut ui, &mut host), "the Drives page's help");
     ui.key(UiKey::Insert, &mut host);
+    assert!(!keys_shown(&mut ui, &mut host), "the mount dialog's help");
     assert!(ui.dialog.is_some());
     assert_eq!(topic(&mut ui, &mut host), Some("mount"));
     assert!(ui.dialog.is_some(), "Esc closed the help, not the dialog");
@@ -4697,4 +4834,47 @@ fn the_editor_names_keys_as_a_mapping_writes_them() {
     for (name, _) in crate::padmap::OTHER_ACTIONS {
         assert!(crate::padmap::is_action(name), "{}", name);
     }
+}
+
+/// Ctrl+Left and Right (or Ctrl+Page Up and Down) change the page from
+/// any row of it, while Left and Right go on changing the value; a
+/// dialog's fields leave them alone.
+#[test]
+fn ctrl_left_and_right_change_the_page_and_left_and_right_the_value() {
+    let mut host = FakeHost::new();
+    let mut ui = opened(&host);
+    ui.show_page(Page::Sound);
+    let at = PAGES.iter().position(|&p| p == Page::Sound).unwrap();
+    ui.key(UiKey::NextPage, &mut host);
+    assert_eq!(ui.page, PAGES[at + 1]);
+    ui.key(UiKey::PrevPage, &mut host);
+    ui.key(UiKey::PrevPage, &mut host);
+    assert_eq!(ui.page, PAGES[at - 1]);
+    ui.show_page(PAGES[0]);
+    ui.key(UiKey::PrevPage, &mut host);
+    assert_eq!(ui.page, PAGES[PAGES.len() - 1], "round from the first page to the last");
+
+    ui.show_page(Page::Drives);
+    ui.key(UiKey::Insert, &mut host);
+    assert!(ui.dialog.is_some());
+    ui.key(UiKey::NextPage, &mut host);
+    assert_eq!((ui.page, ui.dialog.is_some()), (Page::Drives, true), "a dialog keeps its page");
+}
+
+/// The hint says Shift+Tab goes back where there is room for it, and
+/// gives it up first, before any other hint, on a crowded page.
+#[test]
+fn the_page_hint_names_shift_tab_where_it_fits() {
+    let host = FakeHost::new();
+    let mut ui = opened(&host);
+    let mut frame = Frame::new(640, 400);
+    let tab_hint = |ui: &mut ConfigUi, frame: &mut Frame| {
+        ui.draw(frame);
+        // The last: the tabs' row may have a ► for Tab too.
+        ui.hits.iter().rfind(|h| matches!(h.target, Target::Key(UiKey::Tab))).map(|h| h.width)
+    };
+    ui.show_page(Page::Sound);
+    assert_eq!(tab_hint(&mut ui, &mut frame), Some("Tab/Shift+Tab Page".len()));
+    ui.show_page(Page::Games);
+    assert_eq!(tab_hint(&mut ui, &mut frame), Some("Tab Page".len()));
 }

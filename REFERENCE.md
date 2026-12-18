@@ -262,7 +262,9 @@ got to. **Ctrl+F1** saves to the current slot, **Ctrl+F2** loads it, and
 window's **States** page (Ctrl+F9) shows when each was saved, and a picture.
 A [game profile](CONFIGURATION.md#game-profiles) has slots of its own, in
 `states/<game>` beside the configuration file; otherwise they are in
-`states/dos`.
+`states/dos`. A large state takes a moment to save or load, and the
+picture stops meanwhile: *Saving, please wait* or *Loading, please wait*
+shows over it until it is done, and then the result.
 
 * Loading a state puts its hardware settings back first, the memory size
   (`memsize`) and network card among them. (The libretro core loads only

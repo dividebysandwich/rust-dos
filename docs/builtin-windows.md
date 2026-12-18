@@ -102,7 +102,13 @@ brings what the built-in Windows lacks:
   The setup of an older DirectX that checks the version, as the DirectX
   6.1 on Prince of Persia 3D's CD does, ends at once and copies nothing.
   DirectX Media's DirectAnimation isn't built in, and Media Player
-  6.4's package (below) doesn't bring it.
+  6.4's package (below) doesn't bring it. A DirectX Media package that
+  installs its INF files through SETUPAPI.DLL, as the runtime patch
+  `DXM6PTCH.EXE` does, finds the built-in one under `98` and `98se`
+  and copies its files. It registers them, but for `datime.dll`, which
+  needs a URLMON.DLL the built-in Windows doesn't have (#4556). Where
+  a file would be missing or a copy fails, Windows' SETUPAPI asks what
+  to do; the built-in one skips the file and says so in the log.
 - **QuickTime:** install it when the game has QuickTime movies (`.mov`
   files). It isn't part of Windows, and Prince of Persia 3D, for one,
   skips its movies without it. QuickTime 4's and 5's installers run.
@@ -270,8 +276,9 @@ With `win32=auto`, the built-in programs below, Explorer, Notepad,
 `C:\WINDOWS\SYSTEM\REGSVR32.EXE`, aren't in a directory listing until the
 built-in Windows starts, but the DOS prompt, a batch file and DOS's EXEC
 find them by their paths, and starting one starts the built-in Windows.
-`C:\Program Files\Accessories\WORDPAD.EXE` is there only once it has
-started.
+`C:\Program Files\Accessories\WORDPAD.EXE` and
+`C:\Program Files\Internet Explorer\IEXPLORE.EXE` are there only once
+it has started.
 
 ### Explorer
 
@@ -285,6 +292,19 @@ the folder stays open after it.
 Setups that send Program Manager commands instead open a group
 window. It shows the shortcuts in the group as large icons. Double-click
 a shortcut to open it. The group window closes when the setup exits.
+
+### Internet Explorer
+
+Under `win32_version=98` and `98se`,
+`C:\Program Files\Internet Explorer\IEXPLORE.EXE` is there with Windows
+98 SE's version, 5.00.2614.3500, with its `PLUGINS` folder beside it,
+and the registry's App Paths key for `IEXPLORE.EXE` names it, as on
+Windows 98 SE. Setups that look for the browser there find it: the Intel
+Indeo 5.11 setup on F1 World Grand Prix's CD then installs its browser
+plugin and its DirectShow filter. Started, it ends at once with exit
+code 0 and opens no window. On Windows 98 SE, Internet Explorer opens a
+window and ends with exit code 0 once it is closed. Under `95` neither
+the file nor the key is there.
 
 ### Notepad
 

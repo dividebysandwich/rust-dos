@@ -46,6 +46,7 @@ mod dpnet;
 mod dshow;
 mod dsound;
 mod explorer;
+mod iexplore;
 pub mod gdi32;
 mod glu32;
 mod glide;
@@ -89,6 +90,7 @@ mod rpcrt4;
 mod rundll32;
 mod screen;
 pub(crate) mod seh;
+mod setupapi;
 mod shdocvw;
 mod shell32;
 pub use shell32::installed;
@@ -520,6 +522,8 @@ pub struct Process {
     msxml: crate::savestate::Since<{ msxml::SAVED }, msxml::State>,
     /// The process's WebBrowser ActiveX controls (shdocvw/mod.rs).
     shdocvw: crate::savestate::Since<{ shdocvw::SAVED }, shdocvw::State>,
+    /// Its open INF files and file queues (setupapi.rs).
+    setupapi: crate::savestate::Since<{ setupapi::SAVED }, setupapi::State>,
     /// The game fix whose code a copy protection decrypts after the
     /// program starts (`game_fixes::Kind::Win32Decrypted`), until it is
     /// applied or given up (`decrypted_fix_call`): None for every other
@@ -3152,6 +3156,7 @@ crate::state_fields!(Process {
     d3dxof,
     msxml,
     shdocvw,
+    setupapi,
     console,
     console_initialized,
     console_startup_title,

@@ -1847,6 +1847,178 @@ fn cyberswine_s_player_takes_the_first_of_a_free_and_a_lost_descriptor() {
     assert_eq!(cyberswine_texture_search(false, &[Lost, Free]), Some(0x22));
 }
 
+/// Run Fur Fighters' pool reset (53EF49) once, in a program made of the
+/// `fur-fighters-level-effects` fix's pieces at their RVAs in a file of
+/// the size the fix wants, with `game_fixes` at `fixes`. The effect list
+/// holds one node, whose clean-up function marks that it ran, or, without
+/// `node`, nothing. The reset's own work (56279F) marks that it ran, and
+/// the node's removal (564595) is ours: it runs the node's clean-up, takes
+/// the node off the list's head and counts it off. The program ends with
+/// bits for what happened: 1 the list's head is 0, 2 the clean-up ran,
+/// 4 the reset ran, 8 the clean-up ran before the reset (or not at all),
+/// 16 the list's count is 0.
+fn fur_fighters_pool_reset(fixes: bool, node: bool) -> u8 {
+    use rust_dos::game_fixes::{Kind, by_name};
+    let Kind::Win32 {
+        program,
+        size,
+        code,
+    } = by_name("fur-fighters-level-effects").unwrap().kind
+    else {
+        panic!("fur-fighters-level-effects patches a Win32 program");
+    };
+    const TEXT: u32 = 0x1000;
+    // The node's clean-up, the reset's work, the call it makes after it,
+    // and the node's removal, as the fix's code calls them.
+    const CLEAN_UP: u32 = 0x2000;
+    const RESET: u32 = 0x16279F;
+    const AFTER: u32 = 0x162836;
+    const REMOVE: u32 = 0x164595;
+    const POOL_RESET: u32 = 0x13EF49;
+    // The list's count, head and free list, where the game keeps them,
+    // and our node and marks after them, all in the section's zeros.
+    const COUNT: u32 = 0x222960;
+    const FREE: u32 = 0x222968;
+    const HEAD: u32 = 0x22296C;
+    const NODE: u32 = 0x223000;
+    const CLEANED: u32 = 0x223100;
+    const WAS_RESET: u32 = 0x223104;
+    const LATE: u32 = 0x223108;
+    let va = |rva: u32| BASE + rva;
+    let at = |rva: u32| u64::from(va(rva));
+
+    let mut a = CodeAssembler::new(32).unwrap();
+    if node {
+        a.mov(word_ptr(at(COUNT)), 1u32).unwrap();
+        a.mov(dword_ptr(at(NODE + 0x68)), va(CLEAN_UP)).unwrap();
+        a.mov(dword_ptr(at(HEAD)), va(NODE)).unwrap();
+    }
+    a.call(at(POOL_RESET)).unwrap();
+    let mut b = a.create_label();
+    let mut c = a.create_label();
+    let mut d = a.create_label();
+    let mut e = a.create_label();
+    let mut f = a.create_label();
+    a.xor(eax, eax).unwrap();
+    a.cmp(dword_ptr(at(HEAD)), 0).unwrap();
+    a.jne(b).unwrap();
+    a.or(eax, 1).unwrap();
+    a.set_label(&mut b).unwrap();
+    a.cmp(dword_ptr(at(CLEANED)), 0).unwrap();
+    a.je(c).unwrap();
+    a.or(eax, 2).unwrap();
+    a.set_label(&mut c).unwrap();
+    a.cmp(dword_ptr(at(WAS_RESET)), 0).unwrap();
+    a.je(d).unwrap();
+    a.or(eax, 4).unwrap();
+    a.set_label(&mut d).unwrap();
+    a.cmp(dword_ptr(at(LATE)), 0).unwrap();
+    a.jne(e).unwrap();
+    a.or(eax, 8).unwrap();
+    a.set_label(&mut e).unwrap();
+    a.cmp(word_ptr(at(COUNT)), 0).unwrap();
+    a.jne(f).unwrap();
+    a.or(eax, 16).unwrap();
+    a.set_label(&mut f).unwrap();
+    a.ret().unwrap();
+    let entry = a.assemble(u64::from(va(TEXT))).unwrap();
+
+    // The clean-up: mark that it ran, and whether the reset came first.
+    let mut s = CodeAssembler::new(32).unwrap();
+    let mut early = s.create_label();
+    s.mov(dword_ptr(at(CLEANED)), 1).unwrap();
+    s.cmp(dword_ptr(at(WAS_RESET)), 0).unwrap();
+    s.je(early).unwrap();
+    s.mov(dword_ptr(at(LATE)), 1).unwrap();
+    s.set_label(&mut early).unwrap();
+    s.ret().unwrap();
+    let clean_up = s.assemble(u64::from(va(CLEAN_UP))).unwrap();
+
+    let mut r = CodeAssembler::new(32).unwrap();
+    r.mov(dword_ptr(at(WAS_RESET)), 1).unwrap();
+    r.ret().unwrap();
+    let reset = r.assemble(u64::from(va(RESET))).unwrap();
+
+    // The removal of the node at [esp+4]: its clean-up with the node,
+    // then the head takes its next (+7Ch) and the count goes down.
+    let mut m = CodeAssembler::new(32).unwrap();
+    let mut none = m.create_label();
+    m.mov(ecx, dword_ptr(esp + 4)).unwrap();
+    m.mov(eax, dword_ptr(ecx + 0x68)).unwrap();
+    m.test(eax, eax).unwrap();
+    m.je(none).unwrap();
+    m.push(ecx).unwrap();
+    m.call(eax).unwrap();
+    m.pop(ecx).unwrap();
+    m.set_label(&mut none).unwrap();
+    m.mov(eax, dword_ptr(ecx + 0x7C)).unwrap();
+    m.mov(dword_ptr(at(HEAD)), eax).unwrap();
+    m.dec(word_ptr(at(COUNT))).unwrap();
+    m.mov(dword_ptr(at(FREE)), ecx).unwrap();
+    m.ret().unwrap();
+    let remove = m.assemble(u64::from(va(REMOVE))).unwrap();
+
+    let end = code
+        .checks
+        .iter()
+        .chain(code.patches.iter().map(|(old, _)| old))
+        .map(|b| b.at + b.bytes.len())
+        .max()
+        .unwrap() as u32;
+    let mut text = vec![0u8; (end - TEXT) as usize];
+    let put = |text: &mut Vec<u8>, rva: u32, bytes: &[u8]| {
+        text[(rva - TEXT) as usize..][..bytes.len()].copy_from_slice(bytes);
+    };
+    put(&mut text, TEXT, &entry);
+    put(&mut text, CLEAN_UP, &clean_up);
+    put(&mut text, RESET, &reset);
+    put(&mut text, AFTER, &[0xC3]);
+    put(&mut text, REMOVE, &remove);
+    let pieces = code
+        .checks
+        .iter()
+        .chain(code.patches.iter().map(|(old, _)| old));
+    for p in pieces {
+        put(&mut text, p.at as u32, p.bytes);
+    }
+
+    let mut b = Builder::exe(BASE);
+    b.subsystem(pe::SUBSYSTEM_CONSOLE);
+    let code_rva = b.section_sized(
+        ".text",
+        &text,
+        LATE + 0x100 - TEXT,
+        pe::SCN_CODE | pe::SCN_EXECUTE | pe::SCN_READ | pe::SCN_WRITE,
+    );
+    assert_eq!(code_rva, TEXT);
+    b.entry(code_rva);
+    let mut file = b.build();
+    assert!(file.len() <= size);
+    file.resize(size, 0);
+
+    let test = format!("fur_fighters_pool_reset_{fixes}_{node}");
+    let mut cpu = Cpu::new(scratch(&test, &[(program, file)]));
+    cpu.bus.win32.enabled = true;
+    cpu.bus.game_fixes = fixes;
+    cpu.host_console = Some(HostConsole::default());
+    cpu.load_shell();
+    assert!(cpu.load_executable(program, None));
+    assert!(run_to_exit(&mut cpu, 100), "the program didn't end");
+    cpu.errorlevel
+}
+
+#[test]
+fn fur_fighters_pool_reset_empties_the_effect_list_first() {
+    // The game's reset leaves the front end's node on the list, over
+    // memory it has just freed; the fix removes it, with its clean-up,
+    // before the reset.
+    assert_eq!(fur_fighters_pool_reset(false, true), 4 | 8);
+    assert_eq!(fur_fighters_pool_reset(true, true), 1 | 2 | 4 | 8 | 16);
+    // An empty list, as after a level the game quit itself, stays so.
+    assert_eq!(fur_fighters_pool_reset(false, false), 1 | 4 | 8 | 16);
+    assert_eq!(fur_fighters_pool_reset(true, false), 1 | 4 | 8 | 16);
+}
+
 /// Call Hardcore 4x4's palette fade with `count` in ECX (the frame's
 /// length times 4) and 200 time units left, in a program made of the
 /// `hardcore-4x4-quit-fade` fix's pieces at their RVAs in a file of the

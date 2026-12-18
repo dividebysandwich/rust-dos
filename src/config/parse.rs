@@ -546,9 +546,12 @@ pub fn parse(text: &str, base_dir: &Path, home: Option<&Path>) -> Config {
                                 value
                             )),
                         },
-                        "pause_in_settings" => match parse_bool(value) {
-                            Some(on) => config.pause_in_settings = Some(on),
-                            None => warn(format!("invalid pause_in_settings '{}' (true or false)", value)),
+                        "pause_in_settings" => match crate::config::PauseInSettings::parse(value) {
+                            Some(pause) => config.pause_in_settings = Some(pause),
+                            None => warn(format!(
+                                "invalid pause_in_settings '{}' (all, not_mixer_stats, true or false)",
+                                value
+                            )),
                         },
                         "version_check" => match parse_version_check(value) {
                             Some(setting) => config.version_check = Some(setting),

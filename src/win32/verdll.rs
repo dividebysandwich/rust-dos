@@ -570,8 +570,12 @@ fn builtin_node(
         "GLIDE3X" => [3, 3, 0, 667],
         // Windows 98 SE's.
         "MSIMG32" => [5, 0, 1693, 1],
+        // Windows 98 SE's SETUPAPI.DLL (setupapi.rs).
+        "SETUPAPI" => [5, 0, 1671, 1],
         // Windows 98 SE's, from Internet Explorer 5.
         "SHLWAPI" | "WININET" | "SHFOLDER" | "MSXML" | "SHDOCVW" => [5, 0, 2614, 3500],
+        // Its IEXPLORE.EXE (iexplore.rs, fixtures/probe-iexplore-exe).
+        "IEXPLORE" => [5, 0, 2614, 3500],
         "MSACM32" | "DCIMAN32" if windows.is_98() => [4, 3, 0, 1998],
         // Its two ADPCM codecs (msacm32/codec_files.rs), as Windows 98
         // SE has them in its system directory.
@@ -593,6 +597,7 @@ fn builtin_node(
     let text = match version {
         [4, 0, 0, 950] => "4.00.950".to_string(),
         [5, 0, 1693, 1] => "5.00.1693.1".to_string(),
+        [5, 0, 1671, 1] => "5.00.1671.1".to_string(),
         [5, 0, 1586, 1] => "5.00.1586.1".to_string(),
         [4, 3, 0, 1998] => "4.03.1998".to_string(),
         [4, 10, 0, 1998] => "4.10.1998".to_string(),
@@ -628,8 +633,15 @@ fn builtin_node(
         children: Vec::new(),
     };
     let file = name.to_ascii_uppercase();
+    // US English in code page 1252, or in Unicode (1200) for the files
+    // whose real version resource has it: Windows 98 SE's IEXPLORE.EXE
+    // (fixtures/probe-iexplore-exe).
+    let code_page: u16 = match base.to_ascii_uppercase().as_str() {
+        "IEXPLORE" => 1200,
+        _ => 1252,
+    };
     let strings = Node {
-        key: b"040904E4".to_vec(),
+        key: format!("0409{code_page:04X}").into_bytes(),
         text: true,
         children: vec![
             string(
@@ -659,7 +671,10 @@ fn builtin_node(
                 text: true,
                 children: vec![Node {
                     key: b"Translation".to_vec(),
-                    value: vec![0x09, 0x04, 0xE4, 0x04],
+                    value: [0x0409u16, code_page]
+                        .iter()
+                        .flat_map(|w| w.to_le_bytes())
+                        .collect(),
                     ..Node::default()
                 }],
                 ..Node::default()

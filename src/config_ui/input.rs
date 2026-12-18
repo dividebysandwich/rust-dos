@@ -24,7 +24,9 @@ impl ConfigUi {
     }
 
     fn key_here(&mut self, key: UiKey, host: &mut dyn Host) {
-        if !self.open {
+        // Nothing else while a save or load waits to start: its frame
+        // is up.
+        if !self.open || self.state_job.is_some() {
             return;
         }
         // A key between a rebind's key and its text: that key typed none.
@@ -247,6 +249,7 @@ impl ConfigUi {
             self.confirm_delete = None;
             self.confirm_sc55 = None;
             self.confirm_glide = None;
+            self.run_toggled = false;
             self.hotkeys_page.cancel();
             self.selected_another();
         }
@@ -295,9 +298,14 @@ impl ConfigUi {
         let at = PAGES.iter().position(|&p| p == self.page).unwrap_or(0);
         match key {
             UiKey::Esc => self.close(),
-            UiKey::Tab => self.show_page(PAGES[(at + 1) % PAGES.len()]),
-            UiKey::BackTab => self.show_page(PAGES[(at + PAGES.len() - 1) % PAGES.len()]),
+            UiKey::Tab | UiKey::NextPage => self.show_page(PAGES[(at + 1) % PAGES.len()]),
+            UiKey::BackTab | UiKey::PrevPage => {
+                self.show_page(PAGES[(at + PAGES.len() - 1) % PAGES.len()])
+            }
             UiKey::Save => self.save(host),
+            UiKey::Char(' ') | UiKey::RunGame if self.page_can_run() => {
+                self.run_toggled = !self.run_toggled
+            }
             _ if self.page == Page::Drives => self.drives_key(key, host),
             _ if self.page == Page::Games => self.games_key(key, host),
             _ if self.page == Page::States => self.states_key(key, host),

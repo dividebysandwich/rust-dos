@@ -35,7 +35,7 @@ const POWERVR_VERSION: u16 = 1;
 const IDE_VERSION: u16 = 3;
 const FDC_VERSION: u16 = 1;
 const DPMI_VERSION: u16 = 4;
-const WIN32_VERSION: u16 = 205;
+const WIN32_VERSION: u16 = 206;
 /// The W32 versions this rust-dos loads: 136 to 184 and 189 through its
 /// own (138's
 /// have no Direct3D 9, `d3d8::D3D9_SAVED`, 139's no vertex shader of
@@ -108,15 +108,16 @@ const WIN32_VERSION: u16 = 205;
 /// no WebBrowser controls, `shdocvw::SAVED`. DirectInput's keyboards
 /// from versions through 202 keep their 104 keys
 /// (`dinput::objects::OLD_KEYS`), which their shape says. 203 has no
-/// threads whose unowned windows open behind, `input::BOXED_SAVED`, and
-/// 204 has no counts of loaded Win16 resources,
+/// threads whose unowned windows open behind, `input::BOXED_SAVED`,
+/// 204 has no SETUPAPI INF files or queues, `setupapi::SAVED`, and 205
+/// has no counts of loaded Win16 resources,
 /// `win16::resource::REFS_SAVED`.
 /// A state saved before 136 holds the built-in Windows' stubs in RAM
 /// with traps of 16-bit ids (`FE 3E lo hi`), which this one reads as
 /// 24-bit ones (`win32::trap`): the program would call other functions
 /// than its own, so the state doesn't load. States without a Windows
 /// program running have no W32 section and load as they did.
-const WIN32_LOADS: [u16; 66] = [
+const WIN32_LOADS: [u16; 67] = [
     136,
     137,
     138,
@@ -182,6 +183,7 @@ const WIN32_LOADS: [u16; 66] = [
     202,
     203,
     204,
+    205,
     WIN32_VERSION,
 ];
 const NET_VERSION: u16 = 2;
@@ -1541,7 +1543,8 @@ mod tests {
         (202, 0x8FF0_C595_B56E_0B3E), // SHDOCVW WebBrowser ActiveX control
         (203, 0x8FF0_C595_B56E_0B3E), // DirectInput's keyboards of 128 keys
         (204, 0x72C8_8C90_42E8_D146), // threads whose unowned windows open behind
-        (205, 0x049D_FE80_381C_B33D), // Win16 resource references
+        (205, 0xD8B7_EA03_6FC0_D49C), // SETUPAPI INF files and queues
+        (206, 0xFE16_D04A_0305_5A71), // Win16 resource references
     ];
 
     /// The text between the parentheses of `macro_name!(...)` at `from`.
