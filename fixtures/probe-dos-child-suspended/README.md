@@ -448,3 +448,11 @@ On Windows 98 SE:
   stopped (#4218).
 - A DOS program whose creator has ended goes on to its end (AD), and
   INT 2Fh AX=1600h gives it 0A04h, as it does to the others.
+
+On rust-dos's built-in Windows 98 SE, `results-end-rust-dos-branch.txt`
+(the branch of #4519 at 8abcbf159, `--no-86box`), every case gives what
+Windows 98 SE gives in AB and AE to AG: TRUE twice, the exit code
+12345h at once, the program stopped with its open file closed, the
+COMMAND.COM case included, and the process signaled at once. AA stops
+too. AC, AD and AH match. There is no window of the class `tty`, since
+the built-in Windows shows a DOS program full screen without one.
