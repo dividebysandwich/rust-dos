@@ -405,10 +405,10 @@ Color) and the screen's size. OK or Apply changes the desktop's depth
 at once, as Windows 98 does, for the programs that run and for those
 started later, as the `win32_depth` setting, which the settings window
 shows as *Windows color depth* and can save. It lasts for the rest of
-the run, until the depth is set again: in the window, with
-`CONFIG -SET`, or by a game's profile or the almanac's settings with a
-`win32_depth` line. The other applets aren't there: their names go to
-the log.
+the run, until the depth is set again: in the window, with the libretro
+core's *Windows color depth* option, with `CONFIG -SET`, or by a game's
+profile or the almanac's settings with a `win32_depth` line. The other
+applets aren't there: their names go to the log.
 
 ### Text and dialogs
 

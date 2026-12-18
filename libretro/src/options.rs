@@ -90,7 +90,9 @@ fn definitions() -> Vec<Definition> {
         (gamma.clone(), gamma)
     }));
     let mut toadforce_identities = configured(&[]);
-    toadforce_identities.extend(ToadForceIdentity::ALL.map(|i| (i.name().to_string(), i.describe().to_string())));
+    toadforce_identities.extend(
+        ToadForceIdentity::ALL.map(|i| (i.name().to_string(), i.describe().to_string())),
+    );
     vec![
         Definition {
             key: "machine",
@@ -198,7 +200,8 @@ fn definitions() -> Vec<Definition> {
         Definition {
             key: "toadforce_memory",
             desc: "ToadForce memory",
-            info: "The megabytes of video memory the ToadForce has (Display adapter set to ToadForce). Changes when no program runs.",
+            info: "The megabytes of video memory the ToadForce has (Display adapter set to \
+                   ToadForce). Changes when no program runs.",
             category: "video",
             target: config("emulator", "toadforce_memory"),
             values: configured(&[("32", "32 MB"), ("64", "64 MB"), ("128", "128 MB")]),
@@ -206,7 +209,8 @@ fn definitions() -> Vec<Definition> {
         Definition {
             key: "toadforce_gamma",
             desc: "ToadForce gamma",
-            info: "A gamma the ToadForce's 16- and 32-bit pictures are shown with, after the game's own. Off shows the game's own.",
+            info: "A gamma the ToadForce's 16- and 32-bit pictures are shown with, after the \
+                   game's own. Off shows the game's own.",
             category: "video",
             target: config("emulator", "toadforce_gamma"),
             values: toadforce_gammas,
@@ -214,7 +218,10 @@ fn definitions() -> Vec<Definition> {
         Definition {
             key: "toadforce_identity",
             desc: "ToadForce identity",
-            info: "The card Windows programs are told the ToadForce is. Some games give a card they don't know a slow renderer or none, so by default it says it is a GeForce4 MX 440; its features stay the ToadForce's. Changes when no program runs.",
+            info: "The card Windows programs are told the ToadForce is. Some games give a card \
+                   they don't know a slow renderer or none, so by default it says it is a \
+                   GeForce4 MX 440; its features stay the ToadForce's. Changes when no \
+                   program runs.",
             category: "video",
             target: config("emulator", "toadforce_identity"),
             values: toadforce_identities,
@@ -300,15 +307,24 @@ fn definitions() -> Vec<Definition> {
         Definition {
             key: "win32",
             desc: "Built-in Windows",
-            info: "Rust-DOS's own Windows, which runs Windows 95, 98 and 3.1 programs started at the DOS prompt. Auto starts it when a Windows program runs; Off runs a Windows program's DOS stub instead. A game whose profile says windows=builtin has it on while it plays. Changes when no program runs.",
+            info: "Rust-DOS's own Windows, which runs Windows 95, 98 and 3.1 programs started at \
+                   the DOS prompt. Auto starts it when a Windows program runs; Off runs a Windows \
+                   program's DOS stub instead. A game whose profile says windows=builtin has it \
+                   on while it plays. Changes when no program runs.",
             category: "system",
             target: config("emulator", "win32"),
-            values: configured(&[("auto", "Auto (for Windows programs)"), ("true", "On"), ("false", "Off")]),
+            values: configured(&[
+                ("auto", "Auto (for Windows programs)"),
+                ("true", "On"),
+                ("false", "Off"),
+            ]),
         },
         Definition {
             key: "win32_version",
             desc: "Windows version",
-            info: "The version the built-in Windows says it is. Under 95 a program that needs a function Windows 98 added doesn't start. Most games were tested under 98 SE. Takes effect for the next Windows program that starts when none runs.",
+            info: "The version the built-in Windows says it is. Under 95 a program that needs a \
+                   function Windows 98 added doesn't start. Most games were tested under 98 SE. \
+                   Takes effect for the next Windows program that starts when none runs.",
             category: "system",
             target: config("emulator", "win32_version"),
             values: configured(&[("95", "95"), ("98", "98"), ("98se", "98 SE")]),
@@ -316,7 +332,9 @@ fn definitions() -> Vec<Definition> {
         Definition {
             key: "win32_locale",
             desc: "Windows language",
-            info: "The language edition of Windows 98 the built-in Windows is. A program made for another language's Windows needs it to show its text. Takes effect for the next Windows program that starts when none runs.",
+            info: "The language edition of Windows 98 the built-in Windows is. A program made \
+                   for another language's Windows needs it to show its text. Takes effect for \
+                   the next Windows program that starts when none runs.",
             category: "system",
             target: config("emulator", "win32_locale"),
             values: locales,
@@ -324,15 +342,24 @@ fn definitions() -> Vec<Definition> {
         Definition {
             key: "win32_desktop",
             desc: "Windows desktop size",
-            info: "The size of the built-in Windows' desktop; auto is 800x600. A game that fills the screen only in a 640x480 window needs 640x480. Takes effect for the next Windows program that starts when none runs.",
+            info: "The size of the built-in Windows' desktop; auto is 800x600. A game that fills \
+                   the screen only in a 640x480 window needs 640x480. Takes effect for the next \
+                   Windows program that starts when none runs.",
             category: "system",
             target: config("emulator", "win32_desktop"),
-            values: configured(&[("auto", "Auto (800x600)"), ("640x480", "640x480"), ("800x600", "800x600"), ("1024x768", "1024x768")]),
+            values: configured(&[
+                ("auto", "Auto (800x600)"),
+                ("640x480", "640x480"),
+                ("800x600", "800x600"),
+                ("1024x768", "1024x768"),
+            ]),
         },
         Definition {
             key: "win32_depth",
             desc: "Windows color depth",
-            info: "The depth of the built-in Windows' desktop; auto is the display adapter's own, True Color on most. A game that needs 256 colors needs 8-bit. Takes effect for the next Windows program that starts when none runs.",
+            info: "The depth of the built-in Windows' desktop; auto is the display adapter's own, \
+                   True Color on most. A game that needs 256 colors needs 8-bit. Takes effect for \
+                   the next Windows program that starts when none runs.",
             category: "system",
             target: config("emulator", "win32_depth"),
             values: configured(&[
@@ -371,7 +398,8 @@ fn definitions() -> Vec<Definition> {
         Definition {
             key: "sbbase",
             desc: "Sound Blaster port",
-            info: "The Sound Blaster's I/O port, as its BLASTER variable gives it to programs. Changes when no program runs.",
+            info: "The Sound Blaster's I/O port, as its BLASTER variable gives it to programs. \
+                   Changes when no program runs.",
             category: "audio",
             target: config("sound", "sbbase"),
             values: sb_bases,
@@ -405,7 +433,8 @@ fn definitions() -> Vec<Definition> {
         Definition {
             key: "sbhdma",
             desc: "Sound Blaster high DMA",
-            info: "The 16-bit DMA channel of the Sound Blaster 16 and AWE32. Changes when no program runs.",
+            info: "The 16-bit DMA channel of the Sound Blaster 16 and AWE32. Changes when no \
+                   program runs.",
             category: "audio",
             target: config("sound", "hdma"),
             values: configured(&[("5", "5"), ("6", "6"), ("7", "7")]),
@@ -434,10 +463,17 @@ fn definitions() -> Vec<Definition> {
         Definition {
             key: "gusbase",
             desc: "Gravis Ultrasound port",
-            info: "The Ultrasound's I/O port, as its ULTRASND variable gives it to programs. Changes when no program runs.",
+            info: "The Ultrasound's I/O port, as its ULTRASND variable gives it to programs. \
+                   Changes when no program runs.",
             category: "audio",
             target: config("sound", "gusbase"),
-            values: configured(&[("210", "210h"), ("220", "220h"), ("240", "240h"), ("250", "250h"), ("260", "260h")]),
+            values: configured(&[
+                ("210", "210h"),
+                ("220", "220h"),
+                ("240", "240h"),
+                ("250", "250h"),
+                ("260", "260h"),
+            ]),
         },
         Definition {
             key: "gusirq",
@@ -445,7 +481,15 @@ fn definitions() -> Vec<Definition> {
             info: "The Ultrasound's interrupt. Changes when no program runs.",
             category: "audio",
             target: config("sound", "gusirq"),
-            values: configured(&[("2", "2"), ("3", "3"), ("5", "5"), ("7", "7"), ("11", "11"), ("12", "12"), ("15", "15")]),
+            values: configured(&[
+                ("2", "2"),
+                ("3", "3"),
+                ("5", "5"),
+                ("7", "7"),
+                ("11", "11"),
+                ("12", "12"),
+                ("15", "15"),
+            ]),
         },
         Definition {
             key: "gusdma",

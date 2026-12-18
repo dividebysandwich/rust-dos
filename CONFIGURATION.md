@@ -2418,9 +2418,10 @@ order.
   it if asked to (into the game's profile while a game from the Games
   page runs). It lasts for the rest of the run, also where settings
   from before it come back (the end of a game or of a program the
-  almanac set up, a change of the libretro core's options), until the
-  depth is set again: in the settings window, with `CONFIG -SET`, or by
-  a `win32_depth` line in the profile of a game that starts or in the
+  almanac set up, a change of the libretro core's other options), until
+  the depth is set again: in the settings window, with the libretro
+  core's *Windows color depth* option, with `CONFIG -SET`, or by a
+  `win32_depth` line in the profile of a game that starts or in the
   almanac's settings for a program.
 * `win32_desktop` is the size of the built-in Windows' desktop: `640x480`,
   `800x600` or `1024x768`, as Display Properties set it on Windows. Without
