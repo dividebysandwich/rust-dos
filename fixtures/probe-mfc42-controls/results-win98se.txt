@@ -27,6 +27,11 @@ abc.txt splash=1 embedded=0 automated=0 action=2 [abc.txt|||]
 /p splash=1 embedded=0 automated=0 action=3 [f|b||]
 - splash=1 embedded=0 automated=0 action=1 [abc|||]
 /embedding splash=0 embedded=1 automated=1 action=1 [file|||]
+order 6377 handle=1 table=1 success=1 size=280x150
+order 6378 handle=-2 table=1 success=1 size=280x150
+order 6379 handle=0 table=1 success=1 size=280x150
+order 6380 handle=-1 table=1 success=1 size=280x150
+named=0
 handle=1 reuse=1 missing=1
 disable=0 enabled=0
 enable=8 enabled=1

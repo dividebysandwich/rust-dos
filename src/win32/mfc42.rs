@@ -16,16 +16,52 @@ pub static DLL: Dll = Dll {
     name: "MFC42.DLL",
     base: 0xBF2E_0000,
     apis: APIS,
-    vars: &[Var {
-        name: "state",
-        ordinal: 0,
-        size: 8192,
-    }],
-    init: None,
+    vars: &[
+        Var {
+            name: "state",
+            ordinal: 0,
+            size: 8192,
+        },
+        window_var("CWnd_wndBottom", 6377),
+        window_var("CWnd_wndNoTopMost", 6378),
+        window_var("CWnd_wndTop", 6379),
+        window_var("CWnd_wndTopMost", 6380),
+    ],
+    init: Some(init),
     term: None,
     vtables: &[],
     resources: None,
 };
+
+const fn window_var(name: &'static str, ordinal: u16) -> Var {
+    Var {
+        name,
+        ordinal,
+        size: 64,
+    }
+}
+
+// CWnd::SetWindowPos takes another CWnd, even when the caller
+// selects a special z-order handle. These are objects exported by
+// ordinal, available before any CWnd constructor is called. See
+// fixtures/probe-mfc42-controls.
+fn init(bus: &mut crate::bus::Bus, process: &mut super::Process) -> Option<()> {
+    use super::user32::window::{HWND_BOTTOM, HWND_NOTOPMOST, HWND_TOP, HWND_TOPMOST};
+
+    let table = state() + 0x1000;
+    for (slot, name) in [(38, "CWnd_PreTranslateMessage"), (40, "CWnd_WindowProc")] {
+        let api = APIS.iter().position(|a| a.name == name)?;
+        let handler = super::stub_tables::address_for_new(bus, index(), api);
+        process.memory.write_32(bus, table + slot * 4, handler)?;
+    }
+    let order = [HWND_BOTTOM, HWND_NOTOPMOST, HWND_TOP, HWND_TOPMOST];
+    for (i, handle) in order.into_iter().enumerate() {
+        let object = stubs::var_address(index(), 1 + i);
+        process.memory.write_32(bus, object, table)?;
+        process.memory.write_32(bus, object + 32, handle)?;
+    }
+    Some(())
+}
 
 const fn api(name: &'static str, ordinal: u16, args: u8, handler: Handler) -> Api {
     Api {

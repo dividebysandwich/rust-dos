@@ -123,11 +123,33 @@ static DWORD entries[][6] = {
 static DWORD WINAPI base(void) { return original_map; }
 static DWORD __fastcall get_map(DWORD *self) { return (DWORD)map; }
 
+static void check_order(DWORD *self) {
+  typedef BOOL (__fastcall *Position)(DWORD *, DWORD, DWORD *, int, int,
+                                      int, int, UINT);
+  Position position = (Position)fn(6197);
+  DWORD ord;
+  RECT r;
+  for (ord = 6377; ord <= 6380; ++ord) {
+    DWORD *wrapper = (DWORD *)fn((WORD)ord);
+    int ok;
+    if (!wrapper) {
+      line("missing order %u", ord);
+      continue;
+    }
+    ok = position(self, 0, wrapper, 0, 0, 280, 150, SWP_NOMOVE);
+    GetWindowRect((HWND)self[8], &r);
+    line("order %u handle=%d table=%d success=%d size=%dx%d", ord,
+         wrapper[8], !!wrapper[0], !!ok, r.right - r.left, r.bottom - r.top);
+  }
+  line("named=%d", !!GetProcAddress(mfc, "CWnd_wndTop"));
+}
+
 static DWORD __fastcall init_dialog(DWORD *self) {
   HWND window = (HWND)self[8], button = GetDlgItem(window, 101);
   DWORD *control, a, b;
   char text[32];
   invoke(fn(4710), self, 0, 0, 0);
+  check_order(self);
   control = (DWORD *)invoke(fn(3092), self, 101, 0, 0);
   line("handle=%d reuse=%d missing=%d", control[8] == (DWORD)button,
        (DWORD)control == invoke(fn(3092), self, 101, 0, 0),

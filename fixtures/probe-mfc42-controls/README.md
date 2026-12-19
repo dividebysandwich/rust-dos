@@ -7,6 +7,11 @@ the four strings at offsets 20 through 32 of a fresh CCommandLineInfo.
 The first row records the constructor defaults. The program checks
 for a table pointer but does not exercise a derived parser.
 
+The modal dialog calls SetWindowPos with each of the four standard
+CWnd z-order objects. The probe checks the wrapper handle at offset
+32, presence of the table pointer, success and the resulting size.
+It checks that ordinal 6379 has no export named CWnd_wndTop.
+
 The modal dialog looks up a child twice and checks its window handle,
 then looks up a missing ID. The helper disables and enables the button
 through MFC42, then repeats both operations twice through USER32 and

@@ -466,6 +466,18 @@ against that DLL's results in `undname_vc6.txt`).
   the configured `win32_dlls` folder takes precedence so a setup can supply
   a fuller runtime.
 
+  CWinApp copies an explicit name. Otherwise AfxWinMain uses the
+  title resource or executable stem before InitApplication. The
+  application and module share the string. The ANSI command parser
+  handles the standard CCommandLineInfo fields. Overrides of its
+  argument parser are outside this subset. See the name and controls
+  probes in `fixtures/probe-mfc42-*`.
+
+  The dialog procedure looks up button clicks in the derived message
+  map. The CWnd control methods delegate to USER32. SetWindowPos
+  accepts the four z-order objects exported by ordinal, including
+  the one LEGO Island uses to size its configuration dialog.
+
   The modal loop handles posted OK and Cancel commands and the selector's
   clicks. DDX_Control subclasses the dialog's control until it goes away.
   A direct call to CDataExchange::Fail from DoDataExchange without a
