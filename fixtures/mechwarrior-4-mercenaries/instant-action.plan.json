@@ -1,0 +1,333 @@
+{
+ "cycles": 200000,
+ "start_time": "2002-11-01 12:00:00",
+ "drives": {
+  "C": {
+   "arg": "game",
+   "how": "overlay"
+  },
+  "D": {
+   "arg": "disc",
+   "how": "read-only",
+   "options": "cdrom"
+  }
+ },
+ "setups": {
+  "voodoo3": {
+   "window": "hidden",
+   "toadforce_gl": false,
+   "renderer": [
+    "video.voodoo.opengl",
+    false
+   ],
+   "audio_peak": true,
+   "answers": {
+    "/api/status": [
+     "program",
+     "video.mode",
+     "icount",
+     "activity.flips",
+     "video.voodoo.triangles"
+    ]
+   }
+  }
+ },
+ "click_settle_ms": 50,
+ "stops": [
+  {
+   "ms": 5000,
+   "input": [
+    {
+     "type": "wait_frame",
+     "hash": "67c13774229bea5956ff34ba",
+     "label": "config",
+     "timeout_ms": 60000
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "config",
+    "ms": 1000,
+    "limit_ms": 65000
+   },
+   "shot": "config",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "button": "left",
+     "x": 538,
+     "y": 287,
+     "hold_ms": 150
+    },
+    {
+     "type": "wait_frame",
+     "hash": "978d60a14f483fd7d358d2f0",
+     "label": "eula",
+     "timeout_ms": 30000
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "eula",
+    "ms": 1000,
+    "limit_ms": 95000
+   },
+   "shot": "eula",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "button": "left",
+     "x": 244,
+     "y": 492,
+     "hold_ms": 150
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "eula",
+    "ms": 10000,
+    "limit_ms": 110000
+   },
+   "shot": "intro",
+   "input": [
+    {
+     "type": "key",
+     "key": "escape",
+     "hold_ms": 150
+    },
+    {
+     "type": "wait_frame",
+     "hash": "3db9c7cd3009a7a0c9fd5954",
+     "label": "roster",
+     "timeout_ms": 60000
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "roster",
+    "ms": 1000,
+    "limit_ms": 170000
+   },
+   "shot": "roster",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "button": "left",
+     "x": 160,
+     "y": 358,
+     "hold_ms": 200
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "roster",
+    "ms": 4000,
+    "limit_ms": 175000
+   },
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "button": "left",
+     "x": 688,
+     "y": 385,
+     "hold_ms": 200
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "roster",
+    "ms": 7000,
+    "limit_ms": 180000
+   },
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "button": "left",
+     "x": 688,
+     "y": 385,
+     "hold_ms": 200
+    },
+    {
+     "type": "wait_frame",
+     "hash": "44be9b7cd400aaf0b20f2c4f",
+     "label": "join",
+     "timeout_ms": 30000
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "join",
+    "ms": 1000,
+    "limit_ms": 210000
+   },
+   "shot": "join-dialog",
+   "input": [
+    {
+     "type": "type",
+     "text": "Test"
+    },
+    {
+     "type": "wait",
+     "ms": 300
+    },
+    {
+     "type": "mouse",
+     "action": "click",
+     "button": "left",
+     "x": 265,
+     "y": 312,
+     "hold_ms": 150
+    },
+    {
+     "type": "wait",
+     "ms": 300
+    },
+    {
+     "type": "type",
+     "text": "RustLance"
+    },
+    {
+     "type": "wait",
+     "ms": 300
+    },
+    {
+     "type": "mouse",
+     "action": "click",
+     "button": "left",
+     "x": 242,
+     "y": 405,
+     "hold_ms": 200
+    },
+    {
+     "type": "wait_frame",
+     "hash": "5eb05716f23fd43accea5702",
+     "label": "profile",
+     "timeout_ms": 30000
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "profile",
+    "ms": 1000,
+    "limit_ms": 240000
+   },
+   "shot": "profile-ready",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "button": "left",
+     "x": 677,
+     "y": 563,
+     "hold_ms": 200
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "profile",
+    "ms": 8000,
+    "limit_ms": 250000
+   },
+   "shot": "main-menu",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "button": "left",
+     "x": 395,
+     "y": 225,
+     "hold_ms": 250
+    },
+    {
+     "type": "wait_frame",
+     "hash": "dccb15d75c3006db6a12a439",
+     "label": "ia",
+     "timeout_ms": 30000
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "ia",
+    "ms": 1000,
+    "limit_ms": 280000
+   },
+   "shot": "instant-action",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "button": "left",
+     "x": 395,
+     "y": 332,
+     "hold_ms": 200
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "ia",
+    "ms": 18000,
+    "limit_ms": 300000
+   },
+   "shot": "drop"
+  },
+  {
+   "after": {
+    "wait": "ia",
+    "ms": 33000,
+    "limit_ms": 320000
+   },
+   "shot": "cockpit",
+   "input": [
+    {
+     "type": "key",
+     "key": "9",
+     "hold_ms": 150
+    },
+    {
+     "type": "key",
+     "key": "r",
+     "hold_ms": 150
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "ia",
+    "ms": 40000,
+    "limit_ms": 330000
+   },
+   "shot": "moving",
+   "input": [
+    {
+     "type": "key",
+     "key": "space",
+     "hold_ms": 400
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "ia",
+    "ms": 42000,
+    "limit_ms": 340000
+   },
+   "shot": "combat"
+  }
+ ]
+}
