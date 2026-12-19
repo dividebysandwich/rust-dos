@@ -1069,8 +1069,10 @@ pub fn combobox_proc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
                     c.c.edit_height = lp as i32 + 2;
                     c.relayout(cpu);
                     // Windows 98 returns 0
-                    // (fixtures/probe-win16-listbox-index).
-                    0
+                    // (fixtures/probe-win16-listbox-index). A negative
+                    // height isn't probed (#4704): it gets the answer it
+                    // had before.
+                    if (lp as i32) < 0 { lp as i32 } else { 0 }
                 } else {
                     CB_ERR
                 }

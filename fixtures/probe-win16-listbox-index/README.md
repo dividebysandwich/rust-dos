@@ -67,11 +67,12 @@ two lines that only the Win16 build writes. A Win16 program's FFFFh is
   nothing. In an `LBS_EXTENDEDSEL` and an `LBS_MULTIPLESEL` list, -1
   (FFFFh in lParam's low word, or -1 in all of lParam) selects or
   unselects every item and returns 0, also in an empty list. With TRUE
-  and an item's index it moves the caret and the anchor to the item,
-  even one already selected, and scrolls it into view. With -1, and
-  with FALSE, it leaves the caret. The probe doesn't show what they do
-  with the anchor (#4704). A Win16 program's index is
-  lParam's low word: `MAKELPARAM(1, 1)` selects item 1.
+  and an item's index it moves the caret and the anchor to the item, and
+  scrolls it into view from a caret elsewhere; it moves the caret to an
+  item already selected too. With -1, and with FALSE, it leaves the
+  caret. The probe doesn't show what they do with the anchor (#4704). A
+  Win16 program's index is lParam's low word: `MAKELPARAM(1, 1)` selects
+  item 1.
 - LB_SETITEMDATA and CB_SETITEMDATA with -1 give every item the data
   and return 1, also in an empty list. With -2, LB_SETITEMDATA returns
   LB_ERR.

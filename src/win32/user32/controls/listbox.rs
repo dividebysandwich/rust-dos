@@ -473,9 +473,9 @@ impl ListBox {
 
     /// LB_GETCURSEL's answer.
     fn cur_sel(&self) -> i32 {
-        // A multiple-selection list answers with its caret even when it
-        // has no items, as on Windows 98 (fixtures/probe-win16-listbox-index).
-        if self.items.is_empty() && !self.multi_select() {
+        // An LBS_EXTENDEDSEL list answers with its caret even when it has
+        // no items, as on Windows 98 (fixtures/probe-win16-listbox-index).
+        if self.items.is_empty() && (!self.multi_select() || self.style & LBS_EXTENDEDSEL == 0) {
             LB_ERR
         } else if !self.multi_select() || self.selected != -1 {
             self.selected
@@ -1721,10 +1721,10 @@ pub fn listbox_proc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             }
         }
         LB_GETCARETINDEX => c.l.focus,
-        // Windows 98 refuses a negative index, and in a list with items one
+        // In a list with items, Windows 98 refuses a negative index and one
         // at or past the end, and keeps the top item
         // (fixtures/probe-win16-listbox-index). An empty list isn't probed.
-        LB_SETTOPINDEX if (wp as i32) < 0 || (c.l.count() > 0 && wp as i32 >= c.l.count()) => {
+        LB_SETTOPINDEX if c.l.count() > 0 && ((wp as i32) < 0 || wp as i32 >= c.l.count()) => {
             LB_ERR
         }
         LB_SETTOPINDEX => c.set_top_item(wp as i32),
@@ -1762,9 +1762,9 @@ pub fn listbox_proc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             None => LB_ERR,
         },
         // Windows 98 refuses LB_SETSEL in a single-selection list. It moves
-        // the caret and the anchor to an item that LB_SETSEL selects, even
-        // one already selected, and leaves the caret for -1 and for an
-        // item it unselects (fixtures/probe-win16-listbox-index). What it
+        // the caret and the anchor to an item that LB_SETSEL selects (the
+        // caret even to one already selected), and leaves the caret for -1
+        // and for an item it unselects (fixtures/probe-win16-listbox-index). What it
         // does with the anchor there, and with LBS_NOSEL, isn't probed
         // (#4704): those keep what the built-in Windows did before.
         LB_SETSEL if !c.l.multi_select() && c.l.style & LBS_NOSEL == 0 => LB_ERR,
