@@ -1084,8 +1084,9 @@ pub fn combobox_proc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         }
         CB_GETITEMHEIGHT => {
             // A negative index other than -1 gives the items' height on
-            // Windows 98 in a fixed-height combo box; a variable-height one
-            // isn't probed (#4704) and keeps the field's height, as before.
+            // Windows 98 in a fixed-height combo box. A variable-height one
+            // isn't probed (#4704) and gives the field's height, as it did
+            // for Win32 programs before.
             let variable = c.c.style & CBS_OWNERDRAWVARIABLE != 0;
             if (wp as i32) >= 0 || (wp as i32 != -1 && !variable) {
                 forward(cpu, &mut c, LB_GETITEMHEIGHT, wp, 0)

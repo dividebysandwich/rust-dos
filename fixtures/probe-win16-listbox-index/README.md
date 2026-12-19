@@ -58,11 +58,12 @@ Both were built with Open Watcom C 2.0 beta (December 2026):
 
 The Win16 and the Win32 results are the same, line for line, but for the
 two lines that only the Win16 build writes. A Win16 program's FFFFh is
--1 for every message here, as a Win32 program's -1 is:
+-1, as a Win32 program's -1 is, for every message here but
+LB_SETANCHORINDEX, where both give LB_ERR in a list with items:
 
 - LB_SETCURSEL and CB_SETCURSEL with -1 return LB_ERR (-1) and leave no
-  item selected; the combo box's field empties, with an edit too. One
-  past the end, or 8000h, returns LB_ERR and keeps the selection.
+  item selected; a drop-down list combo box's field empties. One past
+  the end, or 8000h, returns LB_ERR and keeps the selection.
 - LB_SETSEL returns LB_ERR in a single-selection list and changes
   nothing. In an `LBS_EXTENDEDSEL` and an `LBS_MULTIPLESEL` list, -1
   (FFFFh in lParam's low word, or -1 in all of lParam) selects or
@@ -70,19 +71,21 @@ two lines that only the Win16 build writes. A Win16 program's FFFFh is
   and an item's index it moves the caret and the anchor to an item that
   wasn't selected, and scrolls it into view from a caret elsewhere; it
   moves the caret to an item already selected too, where the anchor was
-  on that item already. With -1, and with FALSE, it leaves the caret.
-  The probe doesn't show the anchor in the other cases (#4704). A Win16
-  program's index is lParam's low word: `MAKELPARAM(1, 1)` selects item
-  1.
+  on that item already. With -1 it leaves the caret, and in an
+  `LBS_MULTIPLESEL` list so does FALSE with a selected item. The probe
+  doesn't show the anchor in the other cases (#4704). A Win16 program's
+  index is lParam's low word: `MAKELPARAM(1, 1)` selects item 1.
 - LB_SETITEMDATA and CB_SETITEMDATA with -1 give every item the data
   and return 1, also in an empty list. With -2, LB_SETITEMDATA returns
   LB_ERR.
-- In a list with items, LB_SETTOPINDEX with a negative index, or one at
-  or past the end, returns LB_ERR and keeps the top item.
-- LB_SETCARETINDEX with -1, in a list with nothing selected or a
-  multiple-selection list, returns 0, takes the caret off every item
-  (LB_GETCARETINDEX then returns -1) and scrolls the first item into
-  view, also from a caret further down. With -2 it returns LB_ERR.
+- In a list with items, LB_SETTOPINDEX with a negative index returns
+  LB_ERR and keeps the top item, and with one at or past the end returns
+  LB_ERR.
+- LB_SETCARETINDEX with -1, in a single-selection list with nothing
+  selected or a multiple-selection list, returns 0, takes the caret off
+  every item (LB_GETCARETINDEX then returns -1) and scrolls the first
+  item into view, also from a caret further down. With -2 it returns
+  LB_ERR.
 - In a list with items, LB_SETANCHORINDEX with -1 returns LB_ERR. With
   an item above the top one, the list scrolls up to it.
 - LB_GETCURSEL of a new, empty `LBS_EXTENDEDSEL` list gives its caret,

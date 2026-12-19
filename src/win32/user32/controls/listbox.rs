@@ -473,8 +473,9 @@ impl ListBox {
 
     /// LB_GETCURSEL's answer.
     fn cur_sel(&self) -> i32 {
-        // An LBS_EXTENDEDSEL list answers with its caret even when it has
-        // no items, as on Windows 98 (fixtures/probe-win16-listbox-index).
+        // A new, empty LBS_EXTENDEDSEL list answers with its caret on
+        // Windows 98 (fixtures/probe-win16-listbox-index). One emptied
+        // after use isn't probed (#4704) and answers the same here.
         if self.items.is_empty() && (!self.multi_select() || self.style & LBS_EXTENDEDSEL == 0) {
             LB_ERR
         } else if !self.multi_select() || self.selected != -1 {
@@ -1721,9 +1722,10 @@ pub fn listbox_proc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             }
         }
         LB_GETCARETINDEX => c.l.focus,
-        // In a list with items, Windows 98 refuses a negative index and one
-        // at or past the end, and keeps the top item
-        // (fixtures/probe-win16-listbox-index). An empty list isn't probed.
+        // In a list with items, Windows 98 refuses a negative index, and
+        // keeps the top item, and refuses one at or past the end
+        // (fixtures/probe-win16-listbox-index). Where the top item goes
+        // then, and an empty list, aren't probed (#4704).
         LB_SETTOPINDEX if c.l.count() > 0 && ((wp as i32) < 0 || wp as i32 >= c.l.count()) => {
             LB_ERR
         }
@@ -1764,7 +1766,7 @@ pub fn listbox_proc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         // Windows 98 refuses LB_SETSEL in a single-selection list. It moves
         // the caret to an item that LB_SETSEL selects, even one already
         // selected, and the anchor to one it wasn't; it leaves the caret
-        // for -1 and for an item it unselects
+        // for -1, and in an LBS_MULTIPLESEL list for an item it unselects
         // (fixtures/probe-win16-listbox-index). What it does with the
         // anchor in the other cases, and with LBS_NOSEL, isn't probed
         // (#4704): those keep what the built-in Windows did before.
