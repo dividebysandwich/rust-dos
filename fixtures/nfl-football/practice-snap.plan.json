@@ -1,0 +1,252 @@
+{
+ "cycles": 100000,
+ "start_time": "1995-11-01 12:00:00",
+ "click_settle_ms": 50,
+ "drives": {
+  "C": {
+   "arg": "installed",
+   "how": "overlay"
+  }
+ },
+ "setups": {
+  "depth8": {
+   "window": "none",
+   "toadforce_gl": false,
+   "renderer": [
+    "video.voodoo.opengl",
+    false
+   ],
+   "audio_peak": true,
+   "answers": {
+    "/api/stats": [
+     "instructions",
+     "idle_skip.skipped"
+    ],
+    "/api/status": [
+     "video.width",
+     "video.height",
+     "video.scanout.bpp",
+     "activity.presents"
+    ]
+   }
+  }
+ },
+ "stops": [
+  {
+   "ms": 20000,
+   "shot": "title",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 13,
+     "y": 29
+    }
+   ]
+  },
+  {
+   "ms": 21000,
+   "shot": "file",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 40,
+     "y": 48
+    }
+   ]
+  },
+  {
+   "ms": 23000,
+   "shot": "newgame",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 425,
+     "y": 205
+    }
+   ]
+  },
+  {
+   "ms": 25000,
+   "shot": "team",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 427,
+     "y": 142
+    }
+   ]
+  },
+  {
+   "ms": 28000,
+   "shot": "camp",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 77,
+     "y": 29
+    }
+   ]
+  },
+  {
+   "ms": 29000,
+   "shot": "gamemenu",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 110,
+     "y": 83
+    }
+   ]
+  },
+  {
+   "ms": 33000,
+   "shot": "offense",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 128,
+     "y": 128
+    }
+   ]
+  },
+  {
+   "ms": 35000,
+   "shot": "defense",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 128,
+     "y": 128
+    }
+   ]
+  },
+  {
+   "ms": 38000,
+   "shot": "presnap",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 320,
+     "y": 200
+    }
+   ]
+  },
+  {
+   "ms": 39000,
+   "shot": "play39"
+  },
+  {
+   "ms": 40000,
+   "shot": "play40"
+  },
+  {
+   "ms": 41000,
+   "shot": "play41"
+  },
+  {
+   "ms": 42000,
+   "shot": "play42"
+  },
+  {
+   "ms": 43000,
+   "shot": "play43"
+  },
+  {
+   "ms": 44000,
+   "shot": "play44"
+  },
+  {
+   "ms": 45000,
+   "shot": "play45"
+  },
+  {
+   "ms": 46000,
+   "shot": "play46"
+  },
+  {
+   "ms": 48000,
+   "shot": "commentary",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 428,
+     "y": 228
+    }
+   ]
+  },
+  {
+   "ms": 51000,
+   "shot": "offense2",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 128,
+     "y": 128
+    }
+   ]
+  },
+  {
+   "ms": 53000,
+   "shot": "defense2",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 128,
+     "y": 128
+    }
+   ]
+  },
+  {
+   "ms": 56000,
+   "shot": "presnap2",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 320,
+     "y": 200
+    }
+   ]
+  },
+  {
+   "ms": 57000,
+   "shot": "play2-57"
+  },
+  {
+   "ms": 58000,
+   "shot": "play2-58"
+  },
+  {
+   "ms": 59000,
+   "shot": "play2-59"
+  },
+  {
+   "ms": 60000,
+   "shot": "play2-60"
+  },
+  {
+   "ms": 61000,
+   "shot": "play2-61"
+  },
+  {
+   "ms": 62000,
+   "shot": "play2-62"
+  },
+  {
+   "ms": 64000,
+   "shot": "end"
+  }
+ ]
+}
