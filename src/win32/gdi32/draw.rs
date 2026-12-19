@@ -1524,9 +1524,9 @@ struct BlitCosts {
     /// pixel, or None.
     mono: Option<(u64, u64)>,
     /// What a blit to a window that stretches its source takes more, ps
-    /// a byte of the window's, at 8 and 16 bits a pixel. At 32 it took
+    /// a byte of the window's, at 8 and at 16 bits a pixel. At 32 it took
     /// no longer than a copy.
-    stretch: u64,
+    stretch: [u64; 2],
     /// A fill of the window with a pattern, and a copy within it: the
     /// card's blitter's work, the call's time only.
     fill: u64,
@@ -1556,7 +1556,7 @@ const PENTIUM_II: BlitCosts = BlitCosts {
     read: (10_700, 2_200, 0),
     mixed: None,
     mono: None,
-    stretch: 0,
+    stretch: [0, 0],
     fill: 12_500,
     copy: 12_500,
     fill_memory: (10_700, 2_200),
@@ -1568,20 +1568,22 @@ const PENTIUM_II: BlitCosts = BlitCosts {
 /// and 8 bits a pixel (fixtures/probe-gdi-blit), less the probe's own loop.
 /// Its driver keeps a bitmap in memory, so a blit of one to a window is the
 /// CPU's copy over the PCI bus: 49.8 us a call, 42.6 ns a byte (23 MB a
-/// second) and 0.25 us a line. Within memory, 43.3 us, 11.5 ns a byte and
-/// 0.32 us a line. From the window to a bitmap, 49.2 us, 321 ns a byte (3
-/// MB a second) and 0.23 us a line. SRCINVERT to the window, which reads it
-/// as well, 84.5 us and 416 ns a byte; from a monochrome bitmap, 60.6 us
-/// and 34.7 ns a pixel. StretchBlt at 1:1 takes as long as BitBlt, and to
-/// twice the size 27 to 32 ns a byte more at 8 and 16 bits a pixel and no
-/// more at 32. At 16 and 32 bits the costs a byte are the same, and a
-/// line's 0.3 to 0.9 us. A fill of the window and a copy within it are the
-/// card's: 86Box doesn't time its engine by the work's size, so their 17.6
-/// and 31 us are the calls' own time (#4712). A fill of a bitmap takes 28.6
-/// us and 16 ns a byte. A blit that the clip hides takes 20.9 us, a PatBlt
-/// 9.2 us, and an empty blit 10.3 us. A Win32 program's call takes 6.4 us
-/// more than a Win16 one's, in each of these. The rate is #4248's for the
-/// 486 (fixtures/probe-gdi-upload), whose loop ran as fast on this machine.
+/// second in 86Box's model of the card) and 0.25 us a line. Within memory,
+/// 43.3 us, 11.5 ns a byte and 0.32 us a line. From the window to a bitmap,
+/// 49.2 us, 321 ns a byte of the window's (3 MB a second) and 0.23 us a
+/// line. SRCINVERT to the window, which reads it as well, 84.5 us and 416
+/// ns a byte. From a monochrome bitmap, 60.6 us and 34.7 ns a pixel, the
+/// card's engine expanding it, which 86Box doesn't time (#4712).
+/// StretchBlt at 1:1 takes as long as BitBlt, and to twice the size 27.2
+/// ns a byte more at 8 bits a pixel, 32 at 16 and no more at 32. At 16 and
+/// 32 bits the costs a byte are about the same, and a line's 0.3 to 0.9
+/// us; the 8-bit costs stand for them (#4712). A fill of the window and a
+/// copy within it are the card's too, so their 17.6 and 31 us are the
+/// calls' own time. A fill of a bitmap takes 28.6 us and 16 ns a byte. A
+/// blit that the clip hides takes 20.9 us, a PatBlt 9.2 us, and an empty
+/// blit 10.3 us. A Win32 program's call took 3.7 to 7.1 us more than a
+/// Win16 one's, about 6.4 in most cases. The rate is #4248's for the 486
+/// (fixtures/probe-gdi-upload), whose loop ran as fast on this machine.
 const I486: BlitCosts = BlitCosts {
     rate: 13_569,
     screen: (49_800, 42_570, 245_000),
@@ -1589,7 +1591,7 @@ const I486: BlitCosts = BlitCosts {
     read: (49_200, 321_150, 227_000),
     mixed: Some((84_500, 415_600)),
     mono: Some((60_600, 34_660)),
-    stretch: 29_600,
+    stretch: [27_200, 32_000],
     fill: 17_600,
     copy: 31_000,
     fill_memory: (28_600, 16_010),
@@ -1723,9 +1725,10 @@ pub fn take_blit_time(cpu: &mut Cpu, surface: &Surface, blit: Blit) {
     let target = surface.target;
     // The screen's surface is 32 bits a pixel whatever the mode's depth
     // is: the bytes moved are the mode's.
-    let bpp = match target {
-        Target::Screen => super::surface::screen_mode(cpu).bpp,
-        Target::Bitmap(_) | Target::Memory => surface.bpp,
+    // A copy from the window reads the screen's bytes.
+    let bpp = match (target, blit.work) {
+        (Target::Screen, _) | (_, Work::Within) => super::surface::screen_mode(cpu).bpp,
+        (Target::Bitmap(_) | Target::Memory, _) => surface.bpp,
     };
     let bytes = (blit.pixels * bpp as u64).div_ceil(8);
     let lines = blit.lines;
@@ -1739,8 +1742,13 @@ pub fn take_blit_time(cpu: &mut Cpu, surface: &Surface, blit: Blit) {
                 (_, Some((call, pixel))) if blit.mono => call + blit.pixels * pixel / 1000,
                 _ => of(c.screen),
             };
-            let stretch = blit.stretched && bpp <= 16;
-            copy + if stretch { bytes * c.stretch / 1000 } else { 0 }
+            let stretch = match bpp {
+                _ if !blit.stretched => 0,
+                0..=8 => c.stretch[0],
+                9..=16 => c.stretch[1],
+                _ => 0,
+            };
+            copy + bytes * stretch / 1000
         }
         (Target::Bitmap(_) | Target::Memory, Work::Fill) => {
             c.fill_memory.0 + bytes * c.fill_memory.1 / 1000
@@ -1964,7 +1972,10 @@ pub fn blit_from(
         lines,
         mixed: uses_destination(rop3),
         mono: source.as_ref().is_some_and(|(src, _)| src.surface.bpp == 1),
-        stretched: shift.is_none() && source.is_some(),
+        // A mirrored copy of the same size isn't stretched.
+        stretched: source.as_ref().is_some_and(|(_, (sx0, sy0, sx1, sy1))| {
+            (sx1 - sx0).abs() != (x1 - x0).abs() || (sy1 - sy0).abs() != (y1 - y0).abs()
+        }),
     };
     take_blit_time(cpu, &c.surface, blit);
     c.drawn = dst_rect;

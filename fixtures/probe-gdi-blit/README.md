@@ -86,8 +86,9 @@ python3 fit.py results/*.txt
 
 `results/`: BLT16 and BLT32 on the 486 at 8, 16 and 32 bits a pixel
 (`blt16-486-trio64-8.txt` and so on), and on the Pentium II at 8
-(`blt16-pii350-virge-8.txt`, `blt32-pii350-virge-8.txt`). Every call
-returned TRUE, and the pixels show the fills' gray and the monochrome
+(`blt16-pii350-virge-8.txt`, `blt32-pii350-virge-8.txt`). The last
+call of each case's runs returned TRUE (`returned=`; the probe keeps
+only the last), and the pixels show the fills' gray and the monochrome
 bitmap's black where they drew.
 
 On the 486 with the Trio64, less the loop's own 18.2 us (40.1 us in
@@ -101,14 +102,21 @@ Win16 program at 8 bits a pixel:
 | between bitmaps | 43.3 us | 11.5 ns | 0.32 us |
 | from the window to a bitmap | 49.2 us | 321 ns | 0.23 us |
 | SRCINVERT to the window | 84.5 us | 416 ns | |
-| from a monochrome bitmap | 60.6 us | 34.7 ns a pixel | |
+| from a monochrome bitmap (the card's) | 60.6 us | 34.7 ns a pixel | |
 | PatBlt of a bitmap | 28.6 us | 16 ns | |
 
-The costs a byte are the same at 16 and 32 bits a pixel; a line's are
-0.3 to 0.9 us there. Each depth's fits miss each size by 1% or less; the
-monochrome copy's cost a pixel is 12 to 14% more at 16 and 32 bits.
-StretchBlt at 1:1 takes as long as BitBlt; to twice the size it took 27
-ns a byte more at 8 bits, 32 at 16 and none at 32.
+The costs a byte are about the same at 16 and 32 bits a pixel; a line's
+are 0.3 to 0.9 us there. The emulator uses the 8-bit costs at every
+depth, which miss some of the deeper cases by up to 13% (#4712). Each
+depth's fits of the cases `fit.py` fits miss each size by 1% or less;
+SRCINVERT, the monochrome copy, a PatBlt of a bitmap and the stretch
+were run at too few sizes to test their lines' shape (#4712). The
+monochrome copy's cost a pixel is 39.8 ns from the Win16 program at 16
+and 32 bits and 34.4 ns from the Win32 one. Its pixels reached the
+screen faster than the CPU's copy writes them: the card's engine
+expands the bitmap, and 86Box doesn't time it (below). StretchBlt at
+1:1 takes as long as BitBlt; to twice the size it took 27 ns a byte
+more at 8 bits, 32 at 16 and none at 32.
 
 A PatBlt of the window took 17.6 us and a copy within it 31 us, at
 every size: 86Box doesn't time the S3 engine by the size of its work
@@ -117,7 +125,13 @@ are the calls' own time and the card's work isn't in them (#4712).
 
 A blit that the clip hides takes 20.9 us, to the window or to a
 bitmap, a PatBlt that it hides 9.2 us, and an empty BitBlt 10.3 us.
-Each of a Win32 program's calls takes about 6.4 us more.
+A Win32 program's calls took about 6.4 us more in most cases: 6.8 to
+7.1 us at 16 bits, 3.7 to 4.3 us for the PatBlts at 32 bits, and about
+none for the monochrome copy at 8 bits. The emulator adds 6.4 us to
+each.
+
+The costs a byte across the bus are 86Box's model of the Trio64 on
+PCI, which no real card has been checked against (#4712).
 
 On the Pentium II with the ViRGE, less the loop's own 5.0 us (7.3 us
 in the Win32 build), the driver keeps compatible bitmaps in the card's

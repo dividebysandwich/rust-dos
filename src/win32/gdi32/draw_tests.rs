@@ -1514,7 +1514,7 @@ fn msimg32_blits_take_their_pixels_time_on_the_screen() {
 /// The emulated time, in ns, of each of a 486's blits of 344x209 that
 /// `a_486s_blits_take_the_time_a_486_took` checks, at `cycles` on an
 /// 8-bit desktop, by a Win16 program or a Win32 one.
-fn blit_times_486(cycles: u32, win16: bool) -> [u64; 12] {
+fn blit_times_486(cycles: u32, win16: bool) -> [u64; 14] {
     let colors = game_colors();
     let (mut cpu, screen) = machine(DesktopDepth::Palette, &colors);
     cpu.model = crate::cpu::CpuModel::I486;
@@ -1556,6 +1556,13 @@ fn blit_times_486(cycles: u32, win16: bool) -> [u64; 12] {
             let args = [screen, 0, 0, 0, 0, mem, 0, 0, SRCCOPY];
             assert_eq!(draw::bit_blt(cpu, &args), Some(TRUE));
         }),
+        // Mirrored at 1:1, and from the screen into a monochrome bitmap.
+        emulated_ns(&mut cpu, |cpu| {
+            let left = (-344i32) as u32;
+            let args = [screen, 0, 0, 344, 209, mem, 343, 0, left, 209, SRCCOPY];
+            assert_eq!(draw::stretch_blt(cpu, &args), Some(TRUE));
+        }),
+        emulated_ns(&mut cpu, |cpu| blt(cpu, mono_dc, 0, screen, SRCCOPY)),
     ]
 }
 
@@ -1566,11 +1573,13 @@ fn blit_times_486(cycles: u32, win16: bool) -> [u64; 12] {
 /// a line; from the screen to a bitmap 49.2 us, 321 ns a byte and 0.23
 /// us a line; SRCINVERT to the screen 84.5 us and 416 ns a byte; from a
 /// monochrome bitmap 60.6 us and 34.7 ns a pixel; a stretch to twice
-/// the size 29.6 ns a byte more than a copy; the card's copy and fill
-/// 31 and 17.6 us; a fill of a bitmap 28.6 us and 16 ns a byte; a blit
-/// the clip hides 20.9 us, a PatBlt 9.2 us, an empty blit 10.3 us. A
-/// Win32 program's take 6.4 us more. The model keeps these times on a
-/// slower 486 too (#4712).
+/// the size 27.2 ns a byte more than a copy at 8 bits a pixel, and a
+/// mirrored copy of the same size no more; the card's copy and fill 31
+/// and 17.6 us; a fill of a bitmap 28.6 us and 16 ns a byte; a blit the
+/// clip hides 20.9 us, a PatBlt 9.2 us, an empty blit 10.3 us. A copy
+/// from the screen into a monochrome bitmap reads the screen's bytes. A
+/// Win32 program's took about 6.4 us more. The model keeps these times
+/// on a slower 486 too (#4712).
 #[test]
 fn a_486s_blits_take_the_time_a_486_took() {
     let (bytes, lines) = (344 * 209, 209);
@@ -1581,12 +1590,14 @@ fn a_486s_blits_take_the_time_a_486_took() {
         31_000,
         84_500 + bytes * 415_600 / 1000,
         60_600 + bytes * 34_660 / 1000,
-        49_800 + bytes * 42_570 / 1000 + lines * 245 + bytes * 29_600 / 1000,
+        49_800 + bytes * 42_570 / 1000 + lines * 245 + bytes * 27_200 / 1000,
         17_600,
         28_600 + bytes * 16_010 / 1000,
         20_900,
         9_200,
         10_300,
+        49_800 + bytes * 42_570 / 1000 + lines * 245,
+        49_200 + bytes * 321_150 / 1000 + lines * 227,
     ];
     for cycles in [3_000, 13_569] {
         for (program, extra) in [(true, 0), (false, 6_400)] {
