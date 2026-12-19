@@ -1192,26 +1192,44 @@ fn set_bits(
     // Row `r` of `src` goes on the bitmap's row height - first - n + r,
     // for either row order: `src` has its rows top first.
     let top = height - first as i32 - src.height;
-    for r in 0..src.height {
-        let row = top + r;
-        for x in 0..info.width.min(dst.width) {
-            if let Some(d) = &drawn
-                && !d[r as usize * width + x as usize]
-            {
-                continue;
+    let columns = info.width.min(dst.width);
+    // The loop, with `$nv` pixel `$v`'s value in the bitmap at column
+    // `$x`: the conversion is chosen once, outside it, and only RLE
+    // codes test which pixels they set.
+    macro_rules! rows {
+        ($v:ident, $x:ident, $nv:expr) => {
+            for r in 0..src.height {
+                let row = top + r;
+                match &drawn {
+                    Some(d) => {
+                        let set = &d[r as usize * width..];
+                        for $x in 0..columns {
+                            if set[$x as usize] {
+                                let $v = src.get($x, r);
+                                let nv = $nv;
+                                dst.put($x, row, nv);
+                            }
+                        }
+                    }
+                    None => {
+                        for $x in 0..columns {
+                            let $v = src.get($x, r);
+                            let nv = $nv;
+                            dst.put($x, row, nv);
+                        }
+                    }
+                }
             }
-            let v = src.get(x, r);
-            let nv = if dst.mono && src.bpp == 1 && src.colors == [0, 0xFFFFFF] {
-                v
-            } else if dst.mono || (dst.bpp == 1 && (src.bpp > 8 || rle)) {
-                (mono.white(src.color_of(v), v, x) != inverted) as u32
-            } else if rare {
-                xlat.get_rare(&src, v, x, &dst)
-            } else {
-                xlat.get(&src, v, &dst)
-            };
-            dst.put(x, row, nv);
-        }
+        };
+    }
+    if dst.mono && src.bpp == 1 && src.colors == [0, 0xFFFFFF] {
+        rows!(v, x, v);
+    } else if dst.mono || (dst.bpp == 1 && (src.bpp > 8 || rle)) {
+        rows!(v, x, (mono.white(src.color_of(v), v, x) != inverted) as u32);
+    } else if rare {
+        rows!(v, x, xlat.get_rare(&src, v, x, &dst));
+    } else {
+        rows!(v, x, xlat.get(&src, v, &dst));
     }
     dst.store(cpu);
     // The new rows this call set, which it takes off the bitmap's. A
