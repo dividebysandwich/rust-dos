@@ -6410,6 +6410,15 @@ fn iphlpapi_releases_its_own_module_but_keeps_network_modules_and_the_crt_filter
                 } else {
                     a.je(wrong)?;
                 }
+                if offset == offsets[1] {
+                    // The filter must lie in MSVCRT's image. Read
+                    // SizeOfImage from its PE32 optional header.
+                    a.mov(ecx, dword_ptr(eax + 0x3c))?;
+                    a.mov(edx, ebx)?;
+                    a.sub(edx, eax)?;
+                    a.cmp(edx, dword_ptr(eax + ecx + 0x50))?;
+                    a.jae(wrong)?;
+                }
             }
             a.push(ebx)?;
             a.call(l.import(3))?;

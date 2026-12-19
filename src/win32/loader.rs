@@ -1318,8 +1318,8 @@ fn load_system_imports(l: &mut Loader, index: usize) -> Vec<u32> {
     }
     if dll.name == super::iphlpapi::DLL.name {
         // The extra built-ins that the probe found at run time.
-        // WININET brings SHLWAPI. Do not start a supplied replacement
-        // just to model these indirect loads.
+        // Only load built-ins directly here. Their own imports use
+        // normal lookup, so WININET can load a supplied SHLWAPI.
         for name in ["WININET.DLL", "WSOCK32.DLL"] {
             if let Some(i) = builtin_for(l.bus, name)
                 && !l.importing.contains(&i)
@@ -2050,8 +2050,9 @@ pub(super) fn release(process: &mut Process, base: u32, freed: &mut Vec<u32>) {
     for dep in deps {
         // On the last FreeLibrary of IPHLPAPI, the network modules
         // stay and the CRT still owns the filter. Keep one process
-        // lifetime hold, even over reloads. A supplied DLL keeps its
-        // own lifetime. See tests/win32/data/getadaptersinfo/load.txt.
+        // lifetime hold, even over reloads. This also keeps their
+        // imports loaded. Only built-ins get the hold directly.
+        // See tests/win32/data/getadaptersinfo/load.txt.
         if ip_helper
             && let Some(m) = process.modules.iter_mut().find(|m| m.base == dep)
             && m.flags & BUILTIN != 0
