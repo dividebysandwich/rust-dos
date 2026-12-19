@@ -75,8 +75,8 @@ committed with LF.
   error 87 for fewer bytes than `nBytes`, only the header or none.
   With 1, 8, 50 or 87 bytes, less than a header, it fails too: with
   error 87 for 87 bytes, and for 1, 8 and 50 with 87 in this log's
-  `repeats`, but in 48 of the 105 such calls of `EMFPRBD.EXE`'s seven
-  runs on the S3 ViRGE and 40 of the 90 of its six on the S3 Trio64,
+  `repeats`, but in 66 of the 135 such calls of `EMFPRBD.EXE`'s nine
+  runs on the S3 ViRGE and 61 of the 120 of its eight on the S3 Trio64,
   with none in the others (the `results-depth` logs below, "set run").
   The emulator leaves 87.
 - **`GetEnhMetaFileA`** reads a whole file and keeps it open until
@@ -215,13 +215,13 @@ committed with LF.
   aren't drawn. Whether the record itself is drawn varies, within a run
   too: in this log sizes 4 and 10 are drawn in the first case and not in
   the five `repeats`, and past the end in all six (once with error 87).
-  `EMFPRBD.EXE` ran the `repeats` again, 35 times on the ViRGE (the
-  six full `results-depth` logs of the ViRGE and the boot2 one): sizes
-  4 and 10 were drawn in none, 3 of these 70 records with error 87 and
-  the rest with 1064, and past the end in 33, 7 times with error 87.
-  On the S3 Trio64 (its six `results-depth-trio64` logs), sizes 4 and
-  10 were drawn in none of 30 runs, once with error 87, and past the
-  end in 25, 12 times with error 87. The emulator draws the record past the end, with error 1064,
+  `EMFPRBD.EXE` ran the `repeats` again, 45 times on the ViRGE (the
+  eight full `results-depth` logs of the ViRGE and the boot2 one):
+  sizes 4 and 10 were drawn in none, 5 of these 90 records with error
+  87 and the rest with 1064, and past the end in 43, 9 times with
+  error 87. On the S3 Trio64 (its eight `results-depth-trio64` logs),
+  sizes 4 and 10 were drawn in none of 40 runs, once with error 87,
+  and past the end in 35, 19 times with error 87. The emulator draws the record past the end, with error 1064,
   and not the others, as most runs did.
 - **The header's device:** a width or height of 0 fails with error 13;
   a negative one draws nothing and returns 1.
@@ -330,9 +330,9 @@ sizes, the first calls into new DCs after each kind of drawing,
 DIB, and at 8 bits what
 `DrawDibDraw` does to the palettes. `results-depth-boot2-win98se-
 86box.txt` is the start of an earlier version's log on another boot,
-up to the end of the `repeats`. The `-run2` to `-run6` logs of each
-card are those of five earlier versions of the probe, newest first
-(`-run6` without `first_more`'s cases, the others without its last
+up to the end of the `repeats`. The `-run2` to `-run8` logs of each
+card are those of seven earlier versions of the probe, newest first
+(`-run8` without `first_more`'s cases, the others without its last
 ones), kept for the
 answers that vary from run to run, counted where they come up.
 
@@ -378,13 +378,13 @@ answers that vary from run to run, counted where they come up.
   mirrored leaves no error, whatever the DIB, the size and the bitmap
   or section, monochrome bitmaps included; the DC's later ones leave
   error 87 as above ("first StretchDIBits into", on both cards and
-  every desktop). Now and then a first call left 87 too, in the six
+  every desktop). Now and then a first call left 87 too, in the eight
   full runs of each card: into a new bottom-up section on the 8-bit
   desktop, a DIB of 4 bits on the ViRGE once
-  (`results-depth-run6-win98se-86box.txt`) and one of 16 there twice
-  (`results-depth-run2-win98se-86box.txt` and
-  `results-depth-run4-win98se-86box.txt`) and on the Trio64 once
-  (`results-depth-trio64-run6-win98se-86box.txt`), and in that run the
+  (`results-depth-run8-win98se-86box.txt`) and one of 16 there twice
+  (`results-depth-run4-win98se-86box.txt` and
+  `results-depth-run6-win98se-86box.txt`) and on the Trio64 once
+  (`results-depth-trio64-run8-win98se-86box.txt`), and in that run the
   first `SetDIBitsToDevice` above the band into the Trio64's "DC made
   as the probe's after nothing played"; the probe's own DC always left
   87 the first time (below). A
@@ -419,8 +419,11 @@ answers that vary from run to run, counted where they come up.
       desktop; into a monochrome bitmap it doesn't. (A bitmap of 24 or
       32 bits from `CreateBitmap` selects only where it is the screen's
       format, and is that bitmap.)
-      Mirrored it counts into every target. `BitBlt` from them at its
-      size doesn't count.
+      Mirrored it counts into every target. At its size, as `BitBlt`
+      or `StretchBlt`, it doesn't count; shrinking or stretched across
+      only, it counts as growing does ("first StretchBlt from the screen
+      at its size", "shrinking", "across only"). A display DC that
+      `CreateDC` makes counts as the screen does ("from a display DC").
     - From a printer's DC (`EMFPRBP.EXE`, "first BitBlt from a printer"
       in `results-printer-win98se-86box.txt`, on the 16-bit desktop the
       probe starts on), of the HP LaserJet Series II (1 bit, 1 plane)
@@ -429,17 +432,23 @@ answers that vary from run to run, counted where they come up.
       any depth, at its size too, and mirrored into any target, and at
       its size not into a bitmap or a monochrome one. Stretched into a
       bitmap they differ: the LaserJet's doesn't count, the Canon's
-      does; into a monochrome bitmap neither does. Most blits from the
-      Canon fail with error 2306 and count all the same. The emulator's
-      printer has 24 bits, like neither: it follows the LaserJet.
+      does; into a monochrome bitmap neither does. All of these blits
+      fail (return 0, the Canon's mostly with error 2306) but the
+      `StretchBlt`s that don't count, stretched into a bitmap from the
+      LaserJet and into a monochrome bitmap from either. The emulator's
+      printer has 24 bits, like neither: its blits fail and count as
+      the LaserJet's do.
+    - A `BitBlt` from a DC that was deleted returns 0, leaves no error
+      and counts, into every target ("first BitBlt from a deleted DC").
     - `DrawDibDraw` of a Cinepak frame (ffmpeg's encoder's, of 32 by
       32, "first DrawDibDraw of a Cinepak frame") returned 0 with error
       6 on both cards, so whether a Cinepak picture counts wasn't seen
       (#4654).
-    - `StretchBlt` from the DC itself at another size, growing or
-      shrinking, counts, but for into a monochrome bitmap, where only a
-      mirrored one does; a section of 1 bit counts as the others do.
-      `BitBlt` from the DC itself doesn't count.
+    - `StretchBlt` from the DC itself at another size, growing,
+      shrinking or across only, counts, but for into a monochrome
+      bitmap, where only a mirrored one does; a section of 1 bit counts
+      as the others do. `BitBlt` or `StretchBlt` from the DC itself at
+      its size doesn't count.
     - `DrawDibDraw` at another size counts, and at its size a DIB of 24
       bits on the 8-bit desktop, where it dithers it, and on the 16-bit
       desktop into a bottom-up section of 24 bits. A DIB of 8, 16 or 32
@@ -594,11 +603,14 @@ shrinks. The emulator has no 24-bit desktop, so that pass doesn't
 compare. `EMFPRBP.EXE` runs on the emulator's own printer, which
 has no `AddPrinterDriverA` and prints in colour to a PDF rather than
 to the file `StartDoc` names; on it the DIB calls and records leave
-the same errors as on Windows 98 SE's, and blits from it count as a
-memory DC's first stretch as they do there. Apart from that printer's caps
-and `EndPage`'s value (1237 there, 1 here, both success), it differs in
-`GetPixel` on the printer, which gives white where Windows 98 SE gives
-`CLR_INVALID` (#4625), and in `RealizePalette`'s
-counts (#4619).
+the same errors as on Windows 98 SE's LaserJet, and its blits return
+and count as the LaserJet's do, line for line. Without
+`AddPrinterDriverA` the probe can't install the Canon there, so its
+48 lines read "its DC 0" and a blit with no DC leaves error 6. Apart
+from that, the printer's caps and `EndPage`'s value (1237 there, 1
+here, both success), it differs in `GetPixel` on the printer, which
+gives white where Windows 98 SE gives `CLR_INVALID` (#4625), in
+`RealizePalette`'s counts (#4619), and in which desktops
+`ChangeDisplaySettings` gives (the emulator has 32 bits, not 24).
 
 None of the game's metafiles has turned text.

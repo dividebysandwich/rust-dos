@@ -3763,8 +3763,11 @@ static void printer_first(const char *name)
 {
     static const char *targets[4] = {"a bottom-up section", "a top-down section", "a bitmap",
                                      "a monochrome bitmap"};
-    static const char *what[3] = {"BitBlt from a printer", "StretchBlt from a printer at another size",
-                                  "StretchBlt from a printer mirrored"};
+    static const char *what[6] = {"BitBlt from a printer", "StretchBlt from a printer at another size",
+                                  "StretchBlt from a printer mirrored",
+                                  "StretchBlt from a printer at its size",
+                                  "StretchBlt from a printer shrinking",
+                                  "StretchBlt from a printer across only"};
     int t, k;
     {
         HDC p = CreateDCA(0, name, 0, 0);
@@ -3774,30 +3777,37 @@ static void printer_first(const char *name)
             DeleteDC(p);
     }
     for (t = 0; t < 8; t++)
-        for (k = 0; k < 3; k++) {
+        for (k = 0; k < 6; k++) {
             static const int bpp[4] = {1, 8, 16, 32};
             HDC from = CreateDCA(0, name, 0, 0), to;
             HBITMAP made = 0;
             DWORD a, b;
+            BOOL r;
             to = t < 4 ? first_target(t) : section_dc(bpp[t - 4], &made);
             SetLastError(0);
             if (k == 0)
-                BitBlt(to, 0, 0, 4, 4, from, 0, 0, SRCCOPY);
+                r = BitBlt(to, 0, 0, 4, 4, from, 0, 0, SRCCOPY);
             else if (k == 1)
-                StretchBlt(to, 0, 0, 8, 8, from, 0, 0, 4, 4, SRCCOPY);
+                r = StretchBlt(to, 0, 0, 8, 8, from, 0, 0, 4, 4, SRCCOPY);
+            else if (k == 2)
+                r = StretchBlt(to, 4, 0, -4, 4, from, 0, 0, 4, 4, SRCCOPY);
+            else if (k == 3)
+                r = StretchBlt(to, 0, 0, 4, 4, from, 0, 0, 4, 4, SRCCOPY);
+            else if (k == 4)
+                r = StretchBlt(to, 0, 0, 2, 2, from, 0, 0, 4, 4, SRCCOPY);
             else
-                StretchBlt(to, 4, 0, -4, 4, from, 0, 0, 4, 4, SRCCOPY);
+                r = StretchBlt(to, 0, 0, 8, 4, from, 0, 0, 4, 4, SRCCOPY);
             a = GetLastError();
             if (from)
                 DeleteDC(from);
             b = first_call(to, 24, 5, 2);
             if (t < 4)
-                put("first %s into %s (its DC %d): err %lu, then StretchDIBits 5 by 2 %lu", what[k],
-                    targets[t], from != 0, a, b);
+                put("first %s into %s (its DC %d): %d err %lu, then StretchDIBits 5 by 2 %lu",
+                    what[k], targets[t], from != 0, r, a, b);
             else
-                put("first %s into a section of %d bits (its DC %d): err %lu, then StretchDIBits 5 "
-                    "by 2 %lu",
-                    what[k], bpp[t - 4], from != 0, a, b);
+                put("first %s into a section of %d bits (its DC %d): %d err %lu, then StretchDIBits "
+                    "5 by 2 %lu",
+                    what[k], bpp[t - 4], from != 0, r, a, b);
             if (t < 4)
                 first_done(to);
             else {
@@ -3816,6 +3826,13 @@ static void colour_printer(void)
     PRINTER_INFO_2A pi;
     HANDLE added;
     int k;
+    {
+        HMODULE w = LoadLibraryA("WINSPOOL.DRV");
+        if (!w || !GetProcAddress(w, "AddPrinterDriverA")) {
+            put("colour printer: no AddPrinterDriverA");
+            return;
+        }
+    }
     memset(&info, 0, sizeof info);
     info.pName = "Canon Bubble-Jet BJC-4000";
     info.pDriverPath = "CANON800.DRV";
@@ -4805,6 +4822,74 @@ static void first_more(void)
                 a, b);
             DeleteDC(to);
             DeleteObject(made);
+        }
+    /* BitBlt and StretchBlt from a display DC that CreateDC makes,
+     * into each target. */
+    for (t = 0; t < 4; t++)
+        for (k = 0; k < 2; k++) {
+            HDC from = CreateDCA("DISPLAY", 0, 0, 0);
+            BOOL r;
+            to = first_target(t);
+            SetLastError(0);
+            if (k == 0)
+                r = BitBlt(to, 0, 0, 4, 4, from, 20, 20, SRCCOPY);
+            else
+                r = StretchBlt(to, 0, 0, 8, 8, from, 20, 20, 4, 4, SRCCOPY);
+            a = GetLastError();
+            DeleteDC(from);
+            b = first_call(to, 24, 5, 2);
+            put("first %s from a display DC into %s: %d err %lu, then StretchDIBits 5 by 2 %lu",
+                k ? "StretchBlt at another size" : "BitBlt", targets[t], r, a, b);
+            first_done(to);
+        }
+    /* StretchBlt from the screen, a window and the DC itself at its
+     * size, shrinking and stretched across only, and a BitBlt that fails
+     * (from a DC already deleted), into each target. */
+    for (t = 0; t < 4; t++)
+        for (k = 0; k < 10; k++) {
+            static const char *src[3] = {"the screen", "a window", "itself"};
+            static const char *how[3] = {"at its size", "shrinking", "across only"};
+            HDC from = 0;
+            BOOL r;
+            int w = k % 3;
+            to = first_target(t);
+            window = 0;
+            if (k < 3)
+                from = GetDC(0);
+            else if (k < 6) {
+                window = CreateWindowExA(0, "STATIC", "", WS_POPUP | WS_VISIBLE, 0, 0, 100, 100, 0,
+                                         0, GetModuleHandleA(0), 0);
+                from = GetDC(window);
+            } else if (k < 9)
+                from = to;
+            else {
+                from = CreateCompatibleDC(0);
+                DeleteDC(from);
+            }
+            SetLastError(0);
+            if (k == 9)
+                r = BitBlt(to, 0, 0, 4, 4, from, 0, 0, SRCCOPY);
+            else if (w == 0)
+                r = StretchBlt(to, 0, 0, 4, 4, from, 20, 20, 4, 4, SRCCOPY);
+            else if (w == 1)
+                r = StretchBlt(to, 0, 0, 2, 2, from, 20, 20, 4, 4, SRCCOPY);
+            else
+                r = StretchBlt(to, 0, 0, 8, 4, from, 20, 20, 4, 4, SRCCOPY);
+            a = GetLastError();
+            if (k < 3)
+                ReleaseDC(0, from);
+            else if (k < 6) {
+                ReleaseDC(window, from);
+                DestroyWindow(window);
+            }
+            b = first_call(to, 24, 5, 2);
+            if (k == 9)
+                put("first BitBlt from a deleted DC into %s: %d err %lu, then StretchDIBits 5 by 2 %lu",
+                    targets[t], r, a, b);
+            else
+                put("first StretchBlt from %s %s into %s: %d err %lu, then StretchDIBits 5 by 2 %lu",
+                    src[k / 3], how[w], targets[t], r, a, b);
+            first_done(to);
         }
     /* StretchBlt from the DC itself at another size into a section of
      * 1 bit. */

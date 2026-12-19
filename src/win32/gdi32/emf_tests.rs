@@ -2262,9 +2262,10 @@ fn stretch_di_bits_leaves_no_error_the_first_time_into_a_dc() {
         m.call("StretchBlt", &[to, x, y, w, h, to, 20, 20, 4, 4, SRCCOPY]);
         assert_eq!(stretch(&mut m, to, 5), error, "{dst:?}");
     }
-    // StretchBlt from the screen at another size counts into a DIB
-    // section, not into a bitmap of the 16-bit desktop, nor at its size
-    // ("first StretchBlt from the screen at another size into").
+    // StretchBlt from a display DC at another size counts into a DIB
+    // section, not into a bitmap of the 16-bit desktop, and BitBlt from
+    // it doesn't ("first StretchBlt at another size from a display DC
+    // into", "first BitBlt from a display DC into").
     let display = [u32::from_le_bytes(*b"DISP"), u32::from_le_bytes(*b"LAY\0")];
     let name = m.words(0x200, &display);
     let screen = m.call("CreateDCA", &[name, 0, 0, 0]);
