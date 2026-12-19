@@ -700,10 +700,13 @@ use initialized;
 /// client and server; an unwritable non-null `connection` returns
 /// DPNERR_INVALIDPOINTER before flags and ALREADYINITIALIZED; bad flags
 /// return DPNERR_INVALIDFLAGS before ALREADYINITIALIZED; and
-/// DISABLEPARAMVAL (1) does not skip these checks. On Win98 SE, an
-/// unmapped low address such as 0x1000 bypasses DPNET's pointer check
-/// and faults on write when fresh, while `probe_writable` rejects both
-/// PAGE_READONLY and unmapped addresses with DPNERR_INVALIDPOINTER.
+/// DISABLEPARAMVAL (1) does not skip these checks (neither on the call
+/// nor on subsequent calls after initializing with it). On Win98 SE,
+/// `IsBadWritePtr(0x1000, 4)` returns 0 due to the first-MB quirk
+/// (`tests/win32/data/win98-first-megabyte.txt`), so `0x1000` bypasses
+/// DPNET's pointer check and faults on write when fresh; outside the
+/// first MB (`0x00200000`, `MEM_RESERVE`), DX8a returns
+/// DPNERR_INVALIDPOINTER like `probe_writable`.
 fn initialize(
     cpu: &mut Cpu,
     this: u32,

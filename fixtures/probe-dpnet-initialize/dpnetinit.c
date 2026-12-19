@@ -168,6 +168,51 @@ static void log_hr(const char *label, HRESULT hr, int faulted, DWORD exc) {
     }
 }
 
+static void log_probe_ptr(const char *name, void *ptr) {
+    puts_log("ptr ");
+    puts_log(name);
+    puts_log(" badW=");
+    puts_log(IsBadWritePtr(ptr, 4) ? "1" : "0");
+    puts_log(" badC=");
+    puts_log(IsBadCodePtr((FARPROC)ptr) ? "1" : "0");
+    puts_log("\r\n");
+}
+
+static void test_lobbied_stays_uninit(
+    CoCreateFn co_create,
+    const char *name,
+    void *pfn,
+    DWORD *ph,
+    DWORD flags)
+{
+    void *obj = NULL;
+    void **vt;
+    HRESULT hr1, hr2;
+    int faulted = 0;
+    DWORD exc = 0;
+    DWORD h = 0x5A5A5A5A;
+    hr1 = co_create(&CLSID_LOBBIED, NULL, CLSCTX_INPROC_SERVER, &IID_LOBBIED, &obj);
+    if (hr1 != 0 || !obj) {
+        log_hr(name, hr1, 0, 0);
+        puts_log(" (create failed)\r\n");
+        return;
+    }
+    vt = *(void ***)obj;
+    hr1 = call_lobbied_init((LobbiedInitFn)vt[3], obj, NULL, pfn, ph, flags, &faulted, &exc);
+    log_hr(name, hr1, faulted, exc);
+    if (!faulted) {
+        hr2 = call_lobbied_init((LobbiedInitFn)vt[3], obj, NULL, msg_handler, &h, 0, &faulted, &exc);
+        log_hr(" then", hr2, faulted, exc);
+        puts_log(" h=");
+        puthex(h);
+        if (!faulted && hr2 == 0) {
+            ((CloseFn)vt[9])(obj, 0);
+        }
+    }
+    puts_log("\r\n");
+    ((ReleaseFn)vt[2])(obj);
+}
+
 static void test_lobbied_case(
     CoCreateFn co_create,
     const char *name,
@@ -175,17 +220,14 @@ static void test_lobbied_case(
     DWORD *ph,
     int check_ph,
     DWORD flags,
-    int pre_init)
+    int pre_init,
+    DWORD pre_init_flags)
 {
     void *obj = NULL;
     void **vt;
     HRESULT hr;
     int faulted = 0;
     DWORD exc = 0;
-    DWORD dummy = 0x5A5A5A5A;
-    if (check_ph && ph == &dummy) {
-        dummy = 0x5A5A5A5A;
-    }
     hr = co_create(&CLSID_LOBBIED, NULL, CLSCTX_INPROC_SERVER, &IID_LOBBIED, &obj);
     if (hr != 0 || !obj) {
         log_hr(name, hr, 0, 0);
@@ -195,7 +237,7 @@ static void test_lobbied_case(
     vt = *(void ***)obj;
     if (pre_init) {
         DWORD tmp = 0x11111111;
-        call_lobbied_init((LobbiedInitFn)vt[3], obj, NULL, msg_handler, &tmp, 0, &faulted, &exc);
+        call_lobbied_init((LobbiedInitFn)vt[3], obj, NULL, msg_handler, &tmp, pre_init_flags, &faulted, &exc);
         if (faulted) {
             puts_log(name);
             puts_log(" (pre-init faulted)\r\n");
@@ -224,34 +266,49 @@ static void test_session_iface(
     const char *prefix,
     const G *clsid,
     const G *iid,
-    int close_slot)
+    int close_slot,
+    void *res_page)
 {
     static const struct {
         const char *label;
-        int pfn_kind; /* 0=valid, 1=null, 2=0x1000 */
+        int pfn_kind; /* 0=valid, 1=null, 2=0x1000, 3=res_page, 4=0x200000 */
         DWORD flags;
         int pre_init;
+        DWORD pre_init_flags;
     } cases[] = {
-        {"pfn=NULL flags=0", 1, 0, 0},
-        {"pfn=NULL flags=1", 1, 1, 0},
-        {"pfn=0x1000 flags=0", 2, 0, 0},
-        {"pfn=0x1000 flags=1", 2, 1, 0},
-        {"pfn=ok flags=2", 0, 2, 0},
-        {"pfn=NULL flags=2", 1, 2, 0},
-        {"pfn=ok flags=0", 0, 0, 0},
-        {"pfn=ok flags=1", 0, 1, 0},
-        {"init2 pfn=ok flags=0", 0, 0, 1},
-        {"init2 pfn=ok flags=1", 0, 1, 1},
-        {"init2 pfn=ok flags=2", 0, 2, 1},
-        {"init2 pfn=NULL flags=0", 1, 0, 1},
-        {"init2 pfn=0x1000 flags=0", 2, 0, 1},
+        {"pfn=NULL flags=0", 1, 0, 0, 0},
+        {"pfn=NULL flags=1", 1, 1, 0, 0},
+        {"pfn=0x1000 flags=0", 2, 0, 0, 0},
+        {"pfn=0x1000 flags=1", 2, 1, 0, 0},
+        {"pfn=res flags=0", 3, 0, 0, 0},
+        {"pfn=res flags=1", 3, 1, 0, 0},
+        {"pfn=0x200000 flags=0", 4, 0, 0, 0},
+        {"pfn=ok flags=2", 0, 2, 0, 0},
+        {"pfn=ok flags=3", 0, 3, 0, 0},
+        {"pfn=NULL flags=2", 1, 2, 0, 0},
+        {"pfn=ok flags=0", 0, 0, 0, 0},
+        {"pfn=ok flags=1", 0, 1, 0, 0},
+        {"init2 pfn=ok flags=0", 0, 0, 1, 0},
+        {"init2 pfn=ok flags=1", 0, 1, 1, 0},
+        {"init2 pfn=ok flags=2", 0, 2, 1, 0},
+        {"init2 pfn=NULL flags=0", 1, 0, 1, 0},
+        {"init2 pfn=0x1000 flags=0", 2, 0, 1, 0},
+        {"init2 pfn=res flags=0", 3, 0, 1, 0},
+        {"init2f1 pfn=ok flags=0", 0, 0, 1, 1},
+        {"init2f1 pfn=ok flags=1", 0, 1, 1, 1},
+        {"init2f1 pfn=ok flags=2", 0, 2, 1, 1},
+        {"init2f1 pfn=NULL flags=0", 1, 0, 1, 1},
+        {"init2f1 pfn=res flags=0", 3, 0, 1, 1},
     };
     int i;
     for (i = 0; i < (int)(sizeof(cases) / sizeof(cases[0])); i++) {
         void *obj = NULL;
         void **vt;
         void *pfn = (cases[i].pfn_kind == 0) ? (void *)msg_handler
-                  : (cases[i].pfn_kind == 1) ? NULL : (void *)0x1000;
+                  : (cases[i].pfn_kind == 1) ? NULL
+                  : (cases[i].pfn_kind == 2) ? (void *)0x1000
+                  : (cases[i].pfn_kind == 3) ? res_page
+                  : (void *)0x00200000;
         int faulted = 0;
         DWORD exc = 0;
         HRESULT hr = co_create(clsid, NULL, CLSCTX_INPROC_SERVER, iid, &obj);
@@ -264,7 +321,7 @@ static void test_session_iface(
         }
         vt = *(void ***)obj;
         if (cases[i].pre_init) {
-            call_peer_init((PeerInitFn)vt[3], obj, NULL, msg_handler, 0, &faulted, &exc);
+            call_peer_init((PeerInitFn)vt[3], obj, NULL, msg_handler, cases[i].pre_init_flags, &faulted, &exc);
         }
         hr = call_peer_init((PeerInitFn)vt[3], obj, NULL, pfn, cases[i].flags, &faulted, &exc);
         puts_log(prefix);
@@ -283,8 +340,8 @@ void start(void) {
     CoInitFn co_init;
     CoUninitFn co_uninit;
     CoCreateFn co_create;
-    DWORD *rw_page;
     DWORD *ro_page;
+    DWORD *res_page;
     DWORD old_prot = 0;
     DWORD h = 0;
     HRESULT hr;
@@ -300,6 +357,7 @@ void start(void) {
     ole = LoadLibraryA("OLE32.DLL");
     if (!ole) {
         puts_log("LoadLibrary(OLE32.DLL) failed\r\n");
+        puts_log("done\r\n");
         flush_log();
         ExitProcess(1);
     }
@@ -312,48 +370,78 @@ void start(void) {
     puthex((DWORD)hr);
     puts_log("\r\n");
 
-    rw_page = (DWORD *)VirtualAlloc(NULL, 4096, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE);
     ro_page = (DWORD *)VirtualAlloc(NULL, 4096, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE);
     if (ro_page) {
         ro_page[0] = 0x5A5A5A5A;
         VirtualProtect(ro_page, 4096, PAGE_READONLY, &old_prot);
     }
-    (void)rw_page;
+    res_page = (DWORD *)VirtualAlloc(NULL, 4096, MEM_RESERVE, PAGE_NOACCESS);
+
+    log_probe_ptr("0x1000", (void *)0x1000);
+    log_probe_ptr("0x200000", (void *)0x00200000);
+    log_probe_ptr("ro", ro_page);
+    log_probe_ptr("res", res_page);
 
     /* Fresh Lobbied cases */
-    test_lobbied_case(co_create, "lobbied pfn=ok ph=rw flags=0", msg_handler, &h, 1, 0, 0);
-    test_lobbied_case(co_create, "lobbied pfn=ok ph=rw flags=1", msg_handler, &h, 1, 1, 0);
-    test_lobbied_case(co_create, "lobbied pfn=ok ph=NULL flags=0", msg_handler, NULL, 0, 0, 0);
-    test_lobbied_case(co_create, "lobbied pfn=ok ph=NULL flags=1", msg_handler, NULL, 0, 1, 0);
-    test_lobbied_case(co_create, "lobbied pfn=ok ph=0x1000 flags=0", msg_handler, (DWORD *)0x1000, 0, 0, 0);
-    test_lobbied_case(co_create, "lobbied pfn=ok ph=0x1000 flags=1", msg_handler, (DWORD *)0x1000, 0, 1, 0);
-    test_lobbied_case(co_create, "lobbied pfn=ok ph=ro flags=0", msg_handler, ro_page, 0, 0, 0);
-    test_lobbied_case(co_create, "lobbied pfn=ok ph=ro flags=1", msg_handler, ro_page, 0, 1, 0);
-    test_lobbied_case(co_create, "lobbied pfn=NULL ph=rw flags=0", NULL, &h, 1, 0, 0);
-    test_lobbied_case(co_create, "lobbied pfn=NULL ph=rw flags=1", NULL, &h, 1, 1, 0);
-    test_lobbied_case(co_create, "lobbied pfn=0x1000 ph=rw flags=0", (void *)0x1000, &h, 1, 0, 0);
-    test_lobbied_case(co_create, "lobbied pfn=0x1000 ph=rw flags=1", (void *)0x1000, &h, 1, 1, 0);
-    test_lobbied_case(co_create, "lobbied pfn=ok ph=rw flags=2", msg_handler, &h, 1, 2, 0);
-    test_lobbied_case(co_create, "lobbied pfn=NULL ph=rw flags=2", NULL, &h, 1, 2, 0);
-    test_lobbied_case(co_create, "lobbied pfn=ok ph=0x1000 flags=2", msg_handler, (DWORD *)0x1000, 0, 2, 0);
-    test_lobbied_case(co_create, "lobbied pfn=NULL ph=0x1000 flags=0", NULL, (DWORD *)0x1000, 0, 0, 0);
-    test_lobbied_case(co_create, "lobbied pfn=ok ph=ro flags=2", msg_handler, ro_page, 0, 2, 0);
+    test_lobbied_case(co_create, "lobbied pfn=ok ph=rw flags=0", msg_handler, &h, 1, 0, 0, 0);
+    test_lobbied_case(co_create, "lobbied pfn=ok ph=rw flags=1", msg_handler, &h, 1, 1, 0, 0);
+    test_lobbied_case(co_create, "lobbied pfn=ok ph=NULL flags=0", msg_handler, NULL, 0, 0, 0, 0);
+    test_lobbied_case(co_create, "lobbied pfn=ok ph=NULL flags=1", msg_handler, NULL, 0, 1, 0, 0);
+    test_lobbied_case(co_create, "lobbied pfn=ok ph=0x1000 flags=0", msg_handler, (DWORD *)0x1000, 0, 0, 0, 0);
+    test_lobbied_case(co_create, "lobbied pfn=ok ph=0x1000 flags=1", msg_handler, (DWORD *)0x1000, 0, 1, 0, 0);
+    test_lobbied_case(co_create, "lobbied pfn=ok ph=res flags=0", msg_handler, res_page, 0, 0, 0, 0);
+    test_lobbied_case(co_create, "lobbied pfn=ok ph=res flags=1", msg_handler, res_page, 0, 1, 0, 0);
+    test_lobbied_case(co_create, "lobbied pfn=ok ph=res flags=2", msg_handler, res_page, 0, 2, 0, 0);
+    test_lobbied_case(co_create, "lobbied pfn=ok ph=0x200000 flags=0", msg_handler, (DWORD *)0x00200000, 0, 0, 0, 0);
+    test_lobbied_case(co_create, "lobbied pfn=ok ph=0x200000 flags=1", msg_handler, (DWORD *)0x00200000, 0, 1, 0, 0);
+    test_lobbied_case(co_create, "lobbied pfn=ok ph=0x200000 flags=2", msg_handler, (DWORD *)0x00200000, 0, 2, 0, 0);
+    test_lobbied_case(co_create, "lobbied pfn=ok ph=ro flags=0", msg_handler, ro_page, 0, 0, 0, 0);
+    test_lobbied_case(co_create, "lobbied pfn=ok ph=ro flags=1", msg_handler, ro_page, 0, 1, 0, 0);
+    test_lobbied_case(co_create, "lobbied pfn=NULL ph=rw flags=0", NULL, &h, 1, 0, 0, 0);
+    test_lobbied_case(co_create, "lobbied pfn=NULL ph=rw flags=1", NULL, &h, 1, 1, 0, 0);
+    test_lobbied_case(co_create, "lobbied pfn=0x1000 ph=rw flags=0", (void *)0x1000, &h, 1, 0, 0, 0);
+    test_lobbied_case(co_create, "lobbied pfn=0x1000 ph=rw flags=1", (void *)0x1000, &h, 1, 1, 0, 0);
+    test_lobbied_case(co_create, "lobbied pfn=res ph=rw flags=0", res_page, &h, 1, 0, 0, 0);
+    test_lobbied_case(co_create, "lobbied pfn=res ph=rw flags=1", res_page, &h, 1, 1, 0, 0);
+    test_lobbied_case(co_create, "lobbied pfn=0x200000 ph=rw flags=0", (void *)0x00200000, &h, 1, 0, 0, 0);
+    test_lobbied_case(co_create, "lobbied pfn=ok ph=rw flags=2", msg_handler, &h, 1, 2, 0, 0);
+    test_lobbied_case(co_create, "lobbied pfn=ok ph=rw flags=3", msg_handler, &h, 1, 3, 0, 0);
+    test_lobbied_case(co_create, "lobbied pfn=NULL ph=rw flags=2", NULL, &h, 1, 2, 0, 0);
+    test_lobbied_case(co_create, "lobbied pfn=ok ph=0x1000 flags=2", msg_handler, (DWORD *)0x1000, 0, 2, 0, 0);
+    test_lobbied_case(co_create, "lobbied pfn=NULL ph=0x1000 flags=0", NULL, (DWORD *)0x1000, 0, 0, 0, 0);
+    test_lobbied_case(co_create, "lobbied pfn=ok ph=ro flags=2", msg_handler, ro_page, 0, 2, 0, 0);
 
-    /* Already-initialized Lobbied cases */
-    test_lobbied_case(co_create, "lobbied2 pfn=ok ph=rw flags=0", msg_handler, &h, 1, 0, 1);
-    test_lobbied_case(co_create, "lobbied2 pfn=ok ph=rw flags=1", msg_handler, &h, 1, 1, 1);
-    test_lobbied_case(co_create, "lobbied2 pfn=ok ph=rw flags=2", msg_handler, &h, 1, 2, 1);
-    test_lobbied_case(co_create, "lobbied2 pfn=NULL ph=rw flags=0", NULL, &h, 1, 0, 1);
-    test_lobbied_case(co_create, "lobbied2 pfn=0x1000 ph=rw flags=0", (void *)0x1000, &h, 1, 0, 1);
-    test_lobbied_case(co_create, "lobbied2 pfn=ok ph=0x1000 flags=0", msg_handler, (DWORD *)0x1000, 0, 0, 1);
-    test_lobbied_case(co_create, "lobbied2 pfn=ok ph=ro flags=0", msg_handler, ro_page, 0, 0, 1);
-    test_lobbied_case(co_create, "lobbied2 pfn=ok ph=NULL flags=0", msg_handler, NULL, 0, 0, 1);
+    /* Confirm failing Initialize leaves the object uninitialized */
+    test_lobbied_stays_uninit(co_create, "lobbied_after pfn=ok ph=ro flags=0", msg_handler, ro_page, 0);
+    test_lobbied_stays_uninit(co_create, "lobbied_after pfn=ok ph=res flags=0", msg_handler, res_page, 0);
+
+    /* Already-initialized Lobbied cases (first init flags=0) */
+    test_lobbied_case(co_create, "lobbied2 pfn=ok ph=rw flags=0", msg_handler, &h, 1, 0, 1, 0);
+    test_lobbied_case(co_create, "lobbied2 pfn=ok ph=rw flags=1", msg_handler, &h, 1, 1, 1, 0);
+    test_lobbied_case(co_create, "lobbied2 pfn=ok ph=rw flags=2", msg_handler, &h, 1, 2, 1, 0);
+    test_lobbied_case(co_create, "lobbied2 pfn=NULL ph=rw flags=0", NULL, &h, 1, 0, 1, 0);
+    test_lobbied_case(co_create, "lobbied2 pfn=0x1000 ph=rw flags=0", (void *)0x1000, &h, 1, 0, 1, 0);
+    test_lobbied_case(co_create, "lobbied2 pfn=res ph=rw flags=0", res_page, &h, 1, 0, 1, 0);
+    test_lobbied_case(co_create, "lobbied2 pfn=ok ph=0x1000 flags=0", msg_handler, (DWORD *)0x1000, 0, 0, 1, 0);
+    test_lobbied_case(co_create, "lobbied2 pfn=ok ph=res flags=0", msg_handler, res_page, 0, 0, 1, 0);
+    test_lobbied_case(co_create, "lobbied2 pfn=ok ph=0x200000 flags=0", msg_handler, (DWORD *)0x00200000, 0, 0, 1, 0);
+    test_lobbied_case(co_create, "lobbied2 pfn=ok ph=ro flags=0", msg_handler, ro_page, 0, 0, 1, 0);
+    test_lobbied_case(co_create, "lobbied2 pfn=ok ph=NULL flags=0", msg_handler, NULL, 0, 0, 1, 0);
+
+    /* Already-initialized Lobbied cases (first init flags=1) */
+    test_lobbied_case(co_create, "lobbied2f1 pfn=ok ph=rw flags=0", msg_handler, &h, 1, 0, 1, 1);
+    test_lobbied_case(co_create, "lobbied2f1 pfn=ok ph=rw flags=1", msg_handler, &h, 1, 1, 1, 1);
+    test_lobbied_case(co_create, "lobbied2f1 pfn=ok ph=rw flags=2", msg_handler, &h, 1, 2, 1, 1);
+    test_lobbied_case(co_create, "lobbied2f1 pfn=NULL ph=rw flags=0", NULL, &h, 1, 0, 1, 1);
+    test_lobbied_case(co_create, "lobbied2f1 pfn=ok ph=ro flags=0", msg_handler, ro_page, 0, 0, 1, 1);
+    test_lobbied_case(co_create, "lobbied2f1 pfn=ok ph=res flags=0", msg_handler, res_page, 0, 0, 1, 1);
 
     /* Peer, Client, Server cases */
-    test_session_iface(co_create, "peer", &CLSID_PEER, &IID_PEER, 24);
-    test_session_iface(co_create, "client", &CLSID_CLIENT, &IID_CLIENT, 14);
-    test_session_iface(co_create, "server", &CLSID_SERVER, &IID_SERVER, 23);
+    test_session_iface(co_create, "peer", &CLSID_PEER, &IID_PEER, 24, res_page);
+    test_session_iface(co_create, "client", &CLSID_CLIENT, &IID_CLIENT, 14, res_page);
+    test_session_iface(co_create, "server", &CLSID_SERVER, &IID_SERVER, 23, res_page);
 
+    puts_log("done\r\n");
     flush_log();
     if (g_log != INVALID_HANDLE_VALUE) {
         CloseHandle(g_log);

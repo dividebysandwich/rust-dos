@@ -807,7 +807,9 @@ fn a_lobbied_application_registers_a_program() {
         method(a, l, fail, 3, register, &args, DPNERR_UNINITIALIZED)?;
         a.mov(eax, dword_ptr(l.at(HANDLER)))?;
         a.mov(dword_ptr(l.at(VALUE)), eax)?;
-        let bad_init = [Imm(0), Val(VALUE), Imm(0x1000), Imm(0)];
+        // 0x00200000 is outside Windows 98 SE's first MB (where
+        // IsBadWritePtr returns 1 and DX8a returns E_POINTER).
+        let bad_init = [Imm(0), Val(VALUE), Imm(0x0020_0000), Imm(0)];
         let lobbied_init = (LOBBIED, LOBBIED_INITIALIZE);
         method(a, l, fail, 4, lobbied_init, &bad_init, E_POINTER)?;
         a.mov(dword_ptr(l.at(CONNECTION)), 0x5A5A_5A5A)?;
@@ -931,7 +933,7 @@ fn initialize_matches_windows_98_se_dx8a() {
         create(a, l, fail, 3, (G_CLSID_LOBBIED, G_IID_LOBBIED), LOBBIED)?;
         let lobbied_init = (LOBBIED, LOBBIED_INITIALIZE);
 
-        // Fresh Lobbied precedence: pfn == NULL beats bad flags and bad ph.
+        // Fresh Lobbied precedence: pfn == NULL beats bad flags (2).
         a.mov(dword_ptr(l.at(CONNECTION)), SENTINEL)?;
         let args = [Imm(0), Imm(0), Ptr(CONNECTION), Imm(2)];
         method(a, l, fail, 5, lobbied_init, &args, E_POINTER)?;
