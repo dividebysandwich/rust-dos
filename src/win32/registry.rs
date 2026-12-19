@@ -114,6 +114,10 @@ const SEED: &str = r#"REGEDIT4
 
 [HKEY_LOCAL_MACHINE\Software\Microsoft\Windows\CurrentVersion\App Paths]
 
+; Present on Windows 98 SE (fixtures/probe-registry-fonts-key); left empty
+; here so pre-installed font names don't interfere with outline loading.
+[HKEY_LOCAL_MACHINE\Software\Microsoft\Windows\CurrentVersion\Fonts]
+
 [HKEY_LOCAL_MACHINE\Software\Microsoft\Windows\CurrentVersion\Run]
 
 [HKEY_LOCAL_MACHINE\Software\Microsoft\Windows\CurrentVersion\RunOnce]
@@ -2171,6 +2175,28 @@ mod tests {
         assert_eq!(value("WinDir"), b"C:\\WINDOWS\0");
         assert_eq!(value("SysDir"), b"C:\\WINDOWS\\SYSTEM\0");
         assert_eq!(value("BootDir"), b"C:\\\0");
+    }
+
+    #[test]
+    fn the_seed_has_the_fonts_key() {
+        let path = "SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Fonts";
+        for version in [Win95, Win98, Win98Se] {
+            let registry = Registry::seeded(None, version);
+            assert!(registry.find(LOCAL_MACHINE, path).is_some(), "{version:?}");
+
+            // An existing REGISTRY.REG without the key still inherits it.
+            let old = "REGEDIT4\r\n\r\n[HKEY_LOCAL_MACHINE\\Software\\Other]\r\n\"A\"=\"1\"\r\n";
+            let registry = Registry::seeded(Some(old), version);
+            assert!(registry.find(LOCAL_MACHINE, path).is_some(), "{version:?} old");
+
+            // An existing font value in REGISTRY.REG is preserved.
+            let with_font = "REGEDIT4\r\n\r\n[HKEY_LOCAL_MACHINE\\Software\\Microsoft\\Windows\\CurrentVersion\\Fonts]\r\n\"Test (TrueType)\"=\"TEST.TTF\"\r\n";
+            let registry = Registry::seeded(Some(with_font), version);
+            let key = registry.find(LOCAL_MACHINE, path).unwrap();
+            let val = registry.value(key, "Test (TrueType)").unwrap();
+            assert_eq!(val.kind, REG_SZ);
+            assert_eq!(val.data, b"TEST.TTF\0");
+        }
     }
 
     #[test]

@@ -758,4 +758,5 @@ pub static APIS: &[Api] = &[
         conv: Conv::Code(startup::CHKESP),
         handler: stubs::never_a_trap,
     },
+    cdecl("isleadbyte", 630, 1, string::isleadbyte),
 ];

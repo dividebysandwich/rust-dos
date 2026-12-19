@@ -38,13 +38,13 @@ const STRINGS: [(u32, &str); 8] = [
 ];
 
 /// Initialize(this, context, handler, connection out, flags): no lobby
-/// launched the program, so there is no connection to give it, and its
-/// handle is left as it was.
+/// launched the program, so there is no connection to give it; when
+/// `connection` is non-null it receives 0.
 pub(super) fn initialize(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let [this, _, handler, _, flags] = args[..] else {
+    let [this, _, handler, connection, flags] = args[..] else {
         return Some(DPNERR_INVALIDPARAM);
     };
-    Some(super::initialize(cpu, this, handler, flags))
+    super::initialize(cpu, this, handler, Some(connection), flags)
 }
 
 /// Close(this, flags).
