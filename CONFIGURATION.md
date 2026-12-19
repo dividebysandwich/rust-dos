@@ -4065,7 +4065,7 @@ last. Go through these in order:
    `[W32]` lines of the log. For a DLL such as `MFC42.DLL`, see
    [runtime setup](docs/builtin-windows.md#runtimes-a-setup-offers).
 
-For anything else, and for the last case,
+If the game still does not run after these checks,
 [open an issue](https://github.com/dividebysandwich/rust-dos/issues)
 with the game's name, its profile and the last lines of the log, and
 run the game in a [Windows image](docs/win9x-howto.md) until it is
