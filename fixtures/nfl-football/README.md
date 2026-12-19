@@ -2,9 +2,10 @@
 
 ## Release and setup
 
-The scene starts NFL Football for Windows (Konami, 1995), installed
-from its two floppies with its own setup under the built-in Windows
-98 SE, to `C:\NFL`. The game's version is unknown. No patch was found
+The scene starts NFL Football for Windows (Konami), installed from its
+two floppies with its own setup under the built-in Windows 98 SE, to
+`C:\NFL`. Its `NFL.EXE` is 295,040 bytes, the size the game fix
+`nfl-football-win31-ticks` matches. No patch or later version was found
 or installed.
 
 - `--arg installed=DIR` is the folder that setup installed to C:, with
@@ -149,19 +150,18 @@ doesn't reach a speed above it. a7d56de1f:
 
 ### With the game fix for the play clock
 
-The game fix `nfl-football-win31-ticks` (#4685) gives `NFL.EXE`
-Windows 3.1's 54.925 ms GetTickCount. The title's choice of helmets
-and of the clip in the middle depends on the tick count, so from about
-1.5 s the title shows other helmets and another clip than the tables
-above, and every picture's hash differs. The helmet
-animations' timing doesn't move: sampled every 25 ms on `trio486`, the
-first runs from about 1505 to 1607 ms with and without the fix, the
-second from 2034 to 2076 ms without it and from 2050 to 2127 ms with
-it, within a tick or two. Build: #4685 at 3f7dadb32, whose cargo `-v`
-output shows rust-dos compiled from a checkout of that commit. Run on
-`trio486` with `game_fixes_off=nfl-football-win31-ticks` in the
-setup's `[emulator]`, the same build gives the a7d56de1f table above,
-at every stop.
+The game fix `nfl-football-win31-ticks` (#4685) gives `NFL.EXE` Windows
+3.1's 54.925 ms GetTickCount. The title's choice of helmets and of the
+clip in the middle depends on the tick count, so from about 1.5 s the
+title shows other helmets and another clip than the tables above, and
+every picture's hash differs. The helmet animations' timing doesn't
+move: sampled every 25 ms on `trio486`, the first runs from about 1505
+to 1607 ms with and without the fix, the second from 2034 to 2076 ms
+without it and from 2050 to 2127 ms with it, within a tick or two.
+Build: #4685 at 3f7dadb32, whose cargo `-v` output shows rust-dos
+compiled from a checkout of that commit. Run on `trio486` with
+`game_fixes_off=nfl-football-win31-ticks` in the setup's `[emulator]`,
+the same build gives the a7d56de1f table above, at every stop.
 
 title, depth8, 3f7dadb32:
 
@@ -198,37 +198,45 @@ title-486, trio486, 3f7dadb32:
         --arg installed=DIR
 
 - **What it runs:** the title scene's `NFL.EXE` and `depth8` setup
-  (100000 cycles), then the mouse: File, New, OK, OK for Denver, Game,
-  Practice Field, an offensive and a defensive play, and a click on
-  the field to snap the ball. A shot each second follows the play.
-  At 48 s it clicks Continue in the commentary, picks the next two
-  plays and snaps again.
+  (100000 cycles), then the mouse: File, New, OK and OK for Denver at
+  fixed times on the title, then Game and Practice Field once the
+  training camp is up, an offensive and a defensive play once each
+  dialog is up, and a click on the field to snap the ball once the
+  teams are on the line. Ten shots, a second apart, follow the snap.
 - **What it shows:** #4016. The game's play clock gains each frame's
   GetTickCount milliseconds divided by 10, the remainder dropped. With
   1 ms ticks and frames under 10 ms, the clock stands still, and the
   ball is never snapped: the players stay on the line. With Windows
   3.1's 54.925 ms ticks (the game fix `nfl-football-win31-ticks`),
   each frame adds 5, and the play runs.
-- **Setup:** `depth8.conf`. To see the bug, add
+- **Setup:** `depth8.conf`. To see the bug on a build with the fix, add
   `game_fixes_off=nfl-football-win31-ticks` under `[emulator]`.
-- **Limits:** the clicks go at fixed times, not after waits, so that a
-  build that stalls plays the same stops. A build much slower than
-  these may click before a dialog is up.
+- **Waits:** `camp` (the training camp's screen), `offense` and
+  `defense` (the play dialogs) and `presnap` (the teams on the line)
+  are pictures that stay until the next click, and are the same with
+  and without the fix. The shots after the snap count from `presnap`,
+  so a build that stalls plays the same stops. The clicks on the title
+  are at fixed times: the title takes them whenever it is up.
+- **Limits:** one play. The commentary after it waits for a click,
+  which a build that stalls never gets to.
 
 ### Results
 
-Build: #4685 at 3f7dadb32, whose cargo `-v` output shows rust-dos
-compiled from a checkout of that commit. With the fix, the ball is
-snapped at 38 s, the play runs until the commentary at 45 s (`play45`
-to `commentary` show the same picture), and the second play runs from
-56 s. With `game_fixes_off=nfl-football-win31-ticks`, `presnap` is the
-same picture as with the fix. After the click the view moves to the
-ball, and from 39 s to 48 s every shot is one picture: both teams
-stand in formation on the line. No commentary comes, so the later
-clicks land on the field, and to the end of the run the players stay
-on the line.
+Builds: #4685 at 3f7dadb32, whose cargo `-v` output shows rust-dos
+compiled from a checkout of that commit, with the fix and with
+`game_fixes_off=nfl-football-win31-ticks`, and a release build of main
+at fa02a7e75. Every wait is met in all three runs, within 2 ms of the
+same emulated time.
 
-With the fix:
+With the fix the ball is snapped, the play runs in `play01` to
+`play05`, and from `play06` the commentary is up. Without it, on both
+builds, `presnap` is the same picture as with the fix, and from
+`play01` to `play10` every shot is one picture: the view has moved to
+the ball and both teams stand in formation on the line. The two runs
+without the fix give the same pictures at every stop; the title's
+helmets differ from the run with it, as in the title scenes.
+
+3f7dadb32, with the fix:
 
 | Stop (ms) | Emulated time (ns) | Instructions | Picture | Named answers | Audio peak |
 |---|---|---|---|---|---|
@@ -236,32 +244,30 @@ With the fix:
 | 21000 | 21000000010 | 1935394777 | `5114c54d58e6c6c1f30fbfeaa91f4a21` | `5e3415e0659009a1bb2a5307642a1150` | 0 |
 | 23000 | 23000000010 | 1935419101 | `4e9dc63f3ff1db970791dc2eed3dd768` | `eb53838805002d62381fa2237a14cecd` | 0 |
 | 25000 | 25000000010 | 1935466102 | `a091d0578c2b20d90cc3a38f406a3886` | `4f9efcddc668fdf92c682540d09123ed` | 0 |
-| 28000 | 28000000000 | 2211633925 | `3cbc62fec7f8df9546a1301063204d52` | `dc30765aca730b471484a3d73d64f28a` | 0 |
-| 29000 | 29000000010 | 2217440349 | `47251dc56723e5bce4c144dc5a730855` | `9cda3287ca06c3694e7e8913de06aafe` | 0 |
-| 33000 | 33000000010 | 2253675247 | `d54cdb8753c269c0f8d9a12dfcc92a1e` | `7020ee4c463c2630d6f0ba800a3d12ad` | 0 |
-| 35000 | 35000000010 | 2254308996 | `8a85b2516e18d5224731dc6e273c7757` | `9e9d7946b9ba5d6e79ab6cbb932b1e4f` | 0 |
-| 38000 | 38000483590 | 2275328854 | `97eea86f07a74e540c02ac7cfccae62c` | `9f0ff8a790c9df35b03a7cc5baaf3e77` | 32512 |
-| 39000 | 39000012140 | 2282868276 | `5b8df672bcbb7029627317b64e1c8493` | `94524393ab585181347cbd23176074d2` | 32768 |
-| 40000 | 40001012650 | 2289591793 | `0b9d812e1366ffdb53cfce1648540b42` | `15f861d1e43df30344539ea46d62dc6a` | 32768 |
-| 41000 | 41000000450 | 2296128611 | `b932c7a5d6e4fac2fd477990e528b0b2` | `e34c68af0a19561fb6a9642173c4fbed` | 32768 |
-| 42000 | 42003086840 | 2302872084 | `849b1b864efc4078791b3093b31a8799` | `60817601714913b71e4da05f22e74f45` | 32768 |
-| 43000 | 43000738450 | 2309690575 | `b14373452b0fde7b87e1275e749dd92b` | `ca8e92e48d259112ecdc67f6834c5309` | 32768 |
-| 44000 | 44000000000 | 2316045909 | `019876297f6df03014d5c9452f2296e9` | `7d9f120fdc01e788e165f0210ee6e220` | 23808 |
-| 45000 | 45000000010 | 2321933436 | `f3002eff50a1ed21b4e72e2c2f7a7ac1` | `872b83b9bb024d23e47c366d0217dda9` | 0 |
-| 46000 | 46000000010 | 2321935742 | `f3002eff50a1ed21b4e72e2c2f7a7ac1` | `6f334d5634b332b92b79ae92ebd9f8ca` | 0 |
-| 48000 | 48000000010 | 2321940354 | `f3002eff50a1ed21b4e72e2c2f7a7ac1` | `feef015290cce09088c964ab909058a5` | 0 |
-| 51000 | 51000000010 | 2326242034 | `c7823afffa116058b375ff863186a5f0` | `2e1c28858a8cfe8fff4111382137f5e6` | 0 |
-| 53000 | 53000000010 | 2326875772 | `8a85b2516e18d5224731dc6e273c7757` | `f6fc35e35abc47e03b080133e394cde4` | 0 |
-| 56000 | 56001943950 | 2348024923 | `97eea86f07a74e540c02ac7cfccae62c` | `69de41f0f4f8b748243a60ac2f6cad7a` | 32512 |
-| 57000 | 57000000000 | 2355474226 | `5bccc7722044c630094faf30cb62d392` | `7b32f79d95765611e5c6706f9fd2bad5` | 32512 |
-| 58000 | 58000011800 | 2362382433 | `cac578c593aa5f4781e875ec511f547b` | `556e2f927e4c659fb4bfb8de01cdb41d` | 32768 |
-| 59000 | 59001497830 | 2368850694 | `6d77a87ceb2e29bae3b84b68b1096538` | `8f1321df9b4e97110d082756bb6b9966` | 32768 |
-| 60000 | 60001078320 | 2375382221 | `02f397a2db05fb0b58068ee288d4a648` | `84eb36bba96c594b3d9e8173e56a48f3` | 0 |
-| 61000 | 61000000000 | 2382135440 | `b4de6c47fbc6353ba5d0bce48b53d9f9` | `a85c788a9194612240f7e46f98b34720` | 32768 |
-| 62000 | 62000453050 | 2389027054 | `c46cf3e31c6b556d5f3650922eef81d9` | `dad608f3f3bd02e9733ce4bf14096859` | 19200 |
-| 64000 | 64000000010 | 2391164907 | `1140efac105c9e937bf36303a7ee35bb` | `2130747084510c6df3f01034c1e5e4d5` | 0 |
+| camp+500 | 26050000000 | 2023510631 | `ceb54bffeece1b976f374cd7f03ee96b` | `daacff72e0adafcdfb02dd31598c1d3f` | 0 |
+| camp+1500 | 27050000010 | 2029317811 | `250928d44105beff50d69d380cce1f35` | `1df5b1ef424a34e9b585434a597cac18` | 0 |
+| offense+500 | 28330000010 | 2065493447 | `d54cdb8753c269c0f8d9a12dfcc92a1e` | `bdddb4390e94b07890784704db0a0b19` | 0 |
+| defense+500 | 28950000010 | 2066123079 | `8a85b2516e18d5224731dc6e273c7757` | `ef93ef920ded6321d5b80cc2a72c51f2` | 0 |
+| presnap+500 | 29752078770 | 2073477832 | `97eea86f07a74e540c02ac7cfccae62c` | `557eebead6b2fb7fb8c78510fdf2bfff` | 32512 |
+| presnap+1500 | 30750617770 | 2080735694 | `6c1d137961bf3a430182852d3004d005` | `77cc053e3da47a4a387d12046e3cd6a7` | 32512 |
+| presnap+2500 | 31752812230 | 2087506799 | `be464c26c00e3d4a28601decb6543c93` | `a4723cd5a94db8bca909b02bdb54881c` | 32768 |
+| presnap+3500 | 32752157920 | 2094064300 | `f33dbf10d1333ca241ff5776a86e85fe` | `98ebe0cfdfddda708e6809d081a280a7` | 32768 |
+| presnap+4500 | 33752697790 | 2100581501 | `735e811c768ac1eccfdcabd215eebee3` | `17c33ec4aadc931d12e1d9b2f78bdb5c` | 32768 |
+| presnap+5500 | 34751220760 | 2106879340 | `1227b398da3a8ceae651f125052c44b4` | `6c960970cf875c418b399cfdfc1400f2` | 23808 |
+| presnap+6500 | 35750000010 | 2109954919 | `c6f8b6e15ff289d7b94592e4d60f52d7` | `b9fd666e4fe9a2e3486d702645a60b6d` | 0 |
+| presnap+7500 | 36750000010 | 2109957242 | `c6f8b6e15ff289d7b94592e4d60f52d7` | `9d6e5f2417906598cdc19915961cd5b5` | 0 |
+| presnap+8500 | 37750000010 | 2109959548 | `c6f8b6e15ff289d7b94592e4d60f52d7` | `c9a0864eff8359f5ee1376329fa6b607` | 0 |
+| presnap+9500 | 38750000010 | 2109961854 | `c6f8b6e15ff289d7b94592e4d60f52d7` | `f93a694f2aad92fb5d53e20dff8f4425` | 0 |
+| presnap+10500 | 39750000010 | 2109964160 | `c6f8b6e15ff289d7b94592e4d60f52d7` | `452e219c8d5be9c02341e4b271ae8019` | 0 |
 
-With `game_fixes_off=nfl-football-win31-ticks`:
+| Wait | Event | Emulated time (ns) | Instructions | Waited (ms) |
+|---|---|---|---|---|
+| camp | wait_frame | 25550000000 | 1975276753 | 439 |
+| offense | wait_frame | 27830000010 | 2065492294 | 670 |
+| defense | wait_frame | 28450000010 | 2066121909 | 10 |
+| presnap | wait_frame | 29250727810 | 2070357011 | 190 |
+
+3f7dadb32, with `game_fixes_off=nfl-football-win31-ticks`:
 
 | Stop (ms) | Emulated time (ns) | Instructions | Picture | Named answers | Audio peak |
 |---|---|---|---|---|---|
@@ -269,27 +275,56 @@ With `game_fixes_off=nfl-football-win31-ticks`:
 | 21000 | 21000000010 | 1930970707 | `a747d8bfb55b6508b088ab26c539da79` | `202629d189f23bbd99649ef9019fb04d` | 0 |
 | 23000 | 23000000010 | 1930995031 | `db783d3613cb6aaf902a8c65a98114ce` | `784f463313b98829addd5904c19986ae` | 0 |
 | 25000 | 25000000010 | 1931042032 | `6dfd2495bc0808dd6ed1fc0aee570974` | `feadd55962c25f241410544ae0451336` | 0 |
-| 28000 | 28000000000 | 2206425447 | `3cbc62fec7f8df9546a1301063204d52` | `3bcfce793324ad4aa079eb0dcd994185` | 0 |
-| 29000 | 29000000010 | 2212231539 | `6dc5878e18b0c0df7cdca695267f97b1` | `25ddef472b6880285e50b12242007200` | 0 |
-| 33000 | 33000000010 | 2248474096 | `d54cdb8753c269c0f8d9a12dfcc92a1e` | `7016e5d8a8d452cf6bde78a08a57c714` | 0 |
-| 35000 | 35000000010 | 2249107845 | `8a85b2516e18d5224731dc6e273c7757` | `d4a33a83d667fc24691d83aab07a2e91` | 0 |
-| 38000 | 38002620770 | 2267883062 | `97eea86f07a74e540c02ac7cfccae62c` | `5ba39051ce6dd924f93fb217b1b23a8e` | 32512 |
-| 39000 | 39001491750 | 2273251810 | `5f425e5c608bce8b44c1263b7bf17ff7` | `0a150f215ca7a0cd0abfeb7b6bb561ee` | 32512 |
-| 40000 | 40000357720 | 2278620132 | `5f425e5c608bce8b44c1263b7bf17ff7` | `4bdde5fd3c81b095d3bbe7a77070d29b` | 32512 |
-| 41000 | 41000002920 | 2284008289 | `5f425e5c608bce8b44c1263b7bf17ff7` | `1136b85500cadf989d6bd1a4f2c94e50` | 32512 |
-| 42000 | 42003266310 | 2289384716 | `5f425e5c608bce8b44c1263b7bf17ff7` | `a3142d05b3cb261afc3fb2e4b4845d7e` | 32256 |
-| 43000 | 43002128000 | 2294752610 | `5f425e5c608bce8b44c1263b7bf17ff7` | `078c513e2ee516fc3df5a90ec6335dfc` | 32512 |
-| 44000 | 44000990710 | 2300120531 | `5f425e5c608bce8b44c1263b7bf17ff7` | `1c3771da382e8f0a64d522bb598a3e0e` | 32512 |
-| 45000 | 45000332010 | 2305490260 | `5f425e5c608bce8b44c1263b7bf17ff7` | `1fbb3d604b69c37fc09fa780618481a0` | 32512 |
-| 46000 | 46000001200 | 2310882214 | `5f425e5c608bce8b44c1263b7bf17ff7` | `fb44dab1a86cddd8b3fd49a0fce49cb8` | 32512 |
-| 48000 | 48001623980 | 2321621033 | `5f425e5c608bce8b44c1263b7bf17ff7` | `5c01ab7dcff87af54ad418b74873eca8` | 32512 |
-| 51000 | 51003401430 | 2337754153 | `839155ab28f541eec7638e57b7ef585f` | `744b95db3191278319f8c2366c2f762a` | 32512 |
-| 53000 | 53001135670 | 2348491027 | `97eea86f07a74e540c02ac7cfccae62c` | `760f686bfa34cfc448be4969f57eda30` | 32512 |
-| 56000 | 56002913670 | 2364624202 | `97eea86f07a74e540c02ac7cfccae62c` | `05dd6a6b59e6fdd6a96516b2ed247dc0` | 32512 |
-| 57000 | 57001792170 | 2369993777 | `5f425e5c608bce8b44c1263b7bf17ff7` | `1bd1d78d9eb55768e1520636a839ff7e` | 32512 |
-| 58000 | 58000653980 | 2375361683 | `5f425e5c608bce8b44c1263b7bf17ff7` | `f388213b2e664121ab49acc0d59317db` | 32512 |
-| 59000 | 59000000000 | 2380731809 | `5f425e5c608bce8b44c1263b7bf17ff7` | `151ad271c5e8ad005702c417b1b14b28` | 32512 |
-| 60000 | 60003555170 | 2386125452 | `5f425e5c608bce8b44c1263b7bf17ff7` | `3eb7220bfb8c419374a79651294d760e` | 32512 |
-| 61000 | 61002423500 | 2391494010 | `5f425e5c608bce8b44c1263b7bf17ff7` | `d0dfb366d10cdc73878f2ad58194abb6` | 32512 |
-| 62000 | 62001282070 | 2396861592 | `5f425e5c608bce8b44c1263b7bf17ff7` | `3184cdb36db6be35adac48b13d5e1b63` | 32512 |
-| 64000 | 64000011180 | 2407619735 | `5f425e5c608bce8b44c1263b7bf17ff7` | `5860e0da9d2c239fbd706685dddc1361` | 32512 |
+| camp+500 | 26050000000 | 2019086561 | `ceb54bffeece1b976f374cd7f03ee96b` | `13de37e28e9e47492ce95924a02d06c7` | 0 |
+| camp+1500 | 27050000010 | 2024697556 | `ecd7896248bfa4f28be30d32da3e27c7` | `aa55fd82961c972e92294ada7c2d190c` | 0 |
+| offense+500 | 28330000010 | 2060931029 | `d54cdb8753c269c0f8d9a12dfcc92a1e` | `aacd360c215aa2b75e7357a9f5e3adc6` | 0 |
+| defense+500 | 28950000010 | 2061560661 | `8a85b2516e18d5224731dc6e273c7757` | `3f3bc053a1b9d0ca5d64b4b74d98f5da` | 0 |
+| presnap+500 | 29753051940 | 2068515120 | `97eea86f07a74e540c02ac7cfccae62c` | `9eca2a40b567661d45185df772455250` | 32512 |
+| presnap+1500 | 30751926220 | 2073884273 | `5f425e5c608bce8b44c1263b7bf17ff7` | `9cacc7b473a989ff016e66f9157d824b` | 32512 |
+| presnap+2500 | 31751265680 | 2079253743 | `5f425e5c608bce8b44c1263b7bf17ff7` | `4b044883351a6fb90851dc2dc6e8211a` | 32512 |
+| presnap+3500 | 32751012570 | 2084646703 | `5f425e5c608bce8b44c1263b7bf17ff7` | `5c64a4559c9d416e1ab48840f96b981b` | 32512 |
+| presnap+4500 | 33753691940 | 2090016220 | `5f425e5c608bce8b44c1263b7bf17ff7` | `e241698ace9c313c03d7f1baea2adc6e` | 32512 |
+| presnap+5500 | 34752557730 | 2095384524 | `5f425e5c608bce8b44c1263b7bf17ff7` | `7ed858f14e6f3bca3fd83b5787756ef5` | 32512 |
+| presnap+6500 | 35751425320 | 2100753008 | `5f425e5c608bce8b44c1263b7bf17ff7` | `268b127a598a20761e625cba6dffd000` | 32256 |
+| presnap+7500 | 36751008470 | 2106139783 | `5f425e5c608bce8b44c1263b7bf17ff7` | `7e2ffe4cda2b9bb964045e4107456b0e` | 32512 |
+| presnap+8500 | 37754321150 | 2111516241 | `5f425e5c608bce8b44c1263b7bf17ff7` | `bb54d2266e6fe7735a1122db2861de9e` | 32512 |
+| presnap+9500 | 38753189500 | 2116884801 | `5f425e5c608bce8b44c1263b7bf17ff7` | `762e751d7d07008c69cd6a215e7b8fc8` | 32512 |
+| presnap+10500 | 39752051430 | 2122252719 | `5f425e5c608bce8b44c1263b7bf17ff7` | `963f1dfe558e1e322a20aab8a54b2953` | 32512 |
+
+| Wait | Event | Emulated time (ns) | Instructions | Waited (ms) |
+|---|---|---|---|---|
+| camp | wait_frame | 25550000000 | 1970852683 | 439 |
+| offense | wait_frame | 27830000010 | 2060929876 | 670 |
+| defense | wait_frame | 28450000010 | 2061559491 | 10 |
+| presnap | wait_frame | 29251016880 | 2065815614 | 191 |
+
+Main at fa02a7e75:
+
+| Stop (ms) | Emulated time (ns) | Instructions | Picture | Named answers | Audio peak |
+|---|---|---|---|---|---|
+| 20000 | 20000000000 | 1925305327 | `cf4971225481ce837f20a7635f323e96` | `8204853c903ad867e3561696cc24a401` | 2669 |
+| 21000 | 21000000010 | 1930970707 | `a747d8bfb55b6508b088ab26c539da79` | `202629d189f23bbd99649ef9019fb04d` | 0 |
+| 23000 | 23000000010 | 1930995031 | `db783d3613cb6aaf902a8c65a98114ce` | `784f463313b98829addd5904c19986ae` | 0 |
+| 25000 | 25000000010 | 1931042032 | `6dfd2495bc0808dd6ed1fc0aee570974` | `feadd55962c25f241410544ae0451336` | 0 |
+| camp+500 | 26050000000 | 2019086561 | `ceb54bffeece1b976f374cd7f03ee96b` | `13de37e28e9e47492ce95924a02d06c7` | 0 |
+| camp+1500 | 27050000010 | 2024697556 | `ecd7896248bfa4f28be30d32da3e27c7` | `aa55fd82961c972e92294ada7c2d190c` | 0 |
+| offense+500 | 28330000010 | 2060931029 | `d54cdb8753c269c0f8d9a12dfcc92a1e` | `aacd360c215aa2b75e7357a9f5e3adc6` | 0 |
+| defense+500 | 28950000010 | 2061560661 | `8a85b2516e18d5224731dc6e273c7757` | `3f3bc053a1b9d0ca5d64b4b74d98f5da` | 0 |
+| presnap+500 | 29753051940 | 2068515120 | `97eea86f07a74e540c02ac7cfccae62c` | `9eca2a40b567661d45185df772455250` | 32512 |
+| presnap+1500 | 30751926220 | 2073884273 | `5f425e5c608bce8b44c1263b7bf17ff7` | `9cacc7b473a989ff016e66f9157d824b` | 32512 |
+| presnap+2500 | 31751265680 | 2079253743 | `5f425e5c608bce8b44c1263b7bf17ff7` | `4b044883351a6fb90851dc2dc6e8211a` | 32512 |
+| presnap+3500 | 32751012570 | 2084646703 | `5f425e5c608bce8b44c1263b7bf17ff7` | `5c64a4559c9d416e1ab48840f96b981b` | 32512 |
+| presnap+4500 | 33753691940 | 2090016220 | `5f425e5c608bce8b44c1263b7bf17ff7` | `e241698ace9c313c03d7f1baea2adc6e` | 32512 |
+| presnap+5500 | 34752557730 | 2095384524 | `5f425e5c608bce8b44c1263b7bf17ff7` | `7ed858f14e6f3bca3fd83b5787756ef5` | 32512 |
+| presnap+6500 | 35751425320 | 2100753008 | `5f425e5c608bce8b44c1263b7bf17ff7` | `268b127a598a20761e625cba6dffd000` | 32256 |
+| presnap+7500 | 36751008470 | 2106139783 | `5f425e5c608bce8b44c1263b7bf17ff7` | `7e2ffe4cda2b9bb964045e4107456b0e` | 32512 |
+| presnap+8500 | 37754321150 | 2111516241 | `5f425e5c608bce8b44c1263b7bf17ff7` | `bb54d2266e6fe7735a1122db2861de9e` | 32512 |
+| presnap+9500 | 38753189500 | 2116884801 | `5f425e5c608bce8b44c1263b7bf17ff7` | `762e751d7d07008c69cd6a215e7b8fc8` | 32512 |
+| presnap+10500 | 39752051430 | 2122252719 | `5f425e5c608bce8b44c1263b7bf17ff7` | `963f1dfe558e1e322a20aab8a54b2953` | 32512 |
+
+| Wait | Event | Emulated time (ns) | Instructions | Waited (ms) |
+|---|---|---|---|---|
+| camp | wait_frame | 25550000000 | 1970852683 | 439 |
+| offense | wait_frame | 27830000010 | 2060929876 | 670 |
+| defense | wait_frame | 28450000010 | 2061559491 | 10 |
+| presnap | wait_frame | 29251016880 | 2065815614 | 191 |
