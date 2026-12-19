@@ -4061,9 +4061,9 @@ last. Go through these in order:
 5. **It can't find its CD or its files:** check its
    [registry keys](#registry-keys) and
    [the CD's drive letter and label](#the-cds-drive-letter-and-label).
-6. **It ends with a message naming a function, or a DLL it can't
-   find:** the built-in Windows doesn't have that yet. The last `[W32]`
-   lines of the log name it.
+6. **It names a missing function or DLL:** look for its name in the last
+   `[W32]` lines of the log. For a DLL such as `MFC42.DLL`, see
+   [runtime setup](docs/builtin-windows.md#runtimes-a-setup-offers).
 
 For anything else, and for the last case,
 [open an issue](https://github.com/dividebysandwich/rust-dos/issues)

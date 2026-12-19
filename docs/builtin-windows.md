@@ -150,6 +150,14 @@ brings what the built-in Windows lacks:
   server of that class, and COM then makes the class from it, as
   Windows does, along with the classes only MSXML 3 has, such as
   `Msxml2.DOMDocument`.
+- **Microsoft Foundation Classes (MFC):** if a program says it needs
+  `MFC42.DLL`, look for the 32-bit runtime on the game's disc. If you have
+  a Windows 98 SE CD, you can also extract it with 7-Zip. On the English
+  CD, open `WIN98_62.CAB` in the `WIN98` folder, keeping the other cabinets
+  alongside it. Copy `MFC42.DLL` next to the program that needs it, or to
+  `C:\WINDOWS\SYSTEM` on the emulated drive to share it with other
+  programs there. Infestation's Select Display (`SelDisp.exe`) works with
+  version 6.00.8447.0 in either location.
 - **Visual Basic runtimes:** install one when a program says it needs
   `MSVBVM50.DLL` or `MSVBVM60.DLL`, which the built-in Windows doesn't
   have. If the package's setup doesn't run, open it with 7-Zip and copy
