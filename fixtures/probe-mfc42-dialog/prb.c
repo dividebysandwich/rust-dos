@@ -2,7 +2,9 @@
 static HANDLE file;
 static HMODULE mfc;
 static int cancel, attempts, imbalance, failing, invoked;
-static DWORD lv[48];
+static DWORD lv[48], spare[64];
+static HWND spare_window;
+static WNDPROC original;
 static DWORD app[256], dlg[64], list[64], av[41], dv[55];
 static void line(char *fmt, ...) {
   char text[512];
@@ -55,6 +57,8 @@ static DWORD __fastcall exchange(DWORD *self, DWORD unused, DWORD *dx) {
   line("DDX owner=%d save=%u", dx[1] == (DWORD)self, dx[0]);
   invoke(fn(2302), NULL, (DWORD)dx, 1000, (DWORD)list);
   line("control attached=%d", !!IsWindow((HWND)list[8]));
+  if (!cancel && !dx[0])
+    invoke(fn(2302), NULL, (DWORD)dx, 1002, (DWORD)spare);
   if (dx[0]) {
     BOOL valid;
     ++attempts;
@@ -66,11 +70,20 @@ static DWORD __fastcall exchange(DWORD *self, DWORD unused, DWORD *dx) {
   }
   return 0;
 }
+static LRESULT CALLBACK saved_proc(HWND window, UINT msg, WPARAM w, LPARAM l) {
+  if (msg == WM_NCDESTROY)
+    line("saved proc attached=%d", list[8] == (DWORD)window);
+  return CallWindowProcA(original, window, msg, w, l);
+}
 static DWORD __fastcall list_proc(DWORD *self, DWORD unused, DWORD msg,
                                   DWORD w, DWORD l) {
   if (msg == WM_APP + 3) return self == list ? 77 : 0;
   if (msg == WM_NCDESTROY) {
     DWORD result;
+    if (self == spare) {
+      line("consume attached=%d", self[8] == (DWORD)spare_window);
+      return 0;
+    }
     line("before base attached=%d", !!self[8]);
     result = invoke(fn(6374), self, msg, w, l);
     line("after base detached=%d", !self[8]);
@@ -108,10 +121,21 @@ static DWORD __fastcall click_cancel(DWORD *self) {
   return invoke(fn(4376), self, 0, 0, 0);
 }
 static DWORD __fastcall init_dialog(DWORD *self) {
-  DWORD r, text = 0, menu, wrapper;
+  DWORD i, r, text = 0, menu, wrapper;
   line("init has hwnd=%d", !!IsWindow((HWND)self[8]));
   GetWindowRect((HWND)self[8], &before);
+  if (!cancel)
+    original = (WNDPROC)SetWindowLongA(GetDlgItem((HWND)self[8], 1000),
+                                      GWL_WNDPROC, (LONG)saved_proc);
   r = invoke(fn(4710), self, 0, 0, 0);
+  for (i = 0; i < 16; ++i)
+    if (list[i] == (DWORD)saved_proc)
+      line("saved procedure offset=%d", i * 4);
+  if (!cancel) {
+    spare_window = (HWND)spare[8];
+    DestroyWindow(spare_window);
+    line("consumed retained=%d", spare[8] == (DWORD)spare_window);
+  }
   line("base init=%u", r);
   line("derived=%d", SendMessage((HWND)list[8], WM_APP + 3, 0, 0));
   menu = (DWORD)GetSystemMenu((HWND)self[8], 0);
@@ -178,6 +202,8 @@ static DWORD __fastcall init_instance(DWORD *self) {
   line("window slot=%d", lv[40] == fn(6374));
   lv[40] = (DWORD)list_proc;
   list[0] = (DWORD)lv;
+  invoke(fn(567), spare, 0, 0, 0);
+  spare[0] = (DWORD)lv;
   for (i = 0; i < 24; i++)
     if (dlg[i] == 102)
       line("template=%u", i * 4);
@@ -192,6 +218,10 @@ static DWORD __fastcall init_instance(DWORD *self) {
   app[8] = (DWORD)dlg;
   r = invoke(fn(2514), dlg, 0, 0, 0);
   line("modal=%u detached=%d list detached=%d", r, dlg[8] == 0, list[8] == 0);
+  line("after modal retained=%d", spare[8] == (DWORD)spare_window);
+  for (i = 0; i < 16; ++i)
+    if (list[i] == (DWORD)saved_proc)
+      line("after modal procedure offset=%d", i * 4);
   cancel = 1;
   invoke(fn(641), dlg, 0, 0, 0);
   other = LoadLibraryA("OTHER.DLL");

@@ -28,8 +28,17 @@ returning FALSE. Its exit code records which callbacks ran (1 for
 InitApplication, 2 for InitInstance and 4 for ExitInstance) and whether
 AfxWinMain returned -1 (8). During normal modal teardown the derived
 control reads its window handle before and after the base WindowProc
-handles WM_NCDESTROY. During live CWnd destruction the derived method
-does not receive that message.
+handles WM_NCDESTROY. A procedure installed before DDX_Control checks
+the handle inside that call. The same list wrapper is reused in the
+second dialog without installing the procedure again. The probe checks
+where the object holds that procedure during and between the dialogs.
+During live CWnd destruction the derived method does not receive
+WM_NCDESTROY.
+
+A second control consumes WM_NCDESTROY without calling its base. Its
+wrapper stays in static storage for the rest of the run. The probe
+checks the numeric handle field after DestroyWindow and after DoModal.
+It never uses that value as a window again.
 
 The main process runs a modal application that returns FALSE from
 InitInstance. It checks the default exit value after a posted Cancel

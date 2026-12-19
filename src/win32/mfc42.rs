@@ -197,8 +197,8 @@ fn window_dtor(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
     let this = cpu.ecx();
     let window = hwnd(cpu, this);
     if window != 0 && user32::user(cpu).is_window(window) {
-        // The derived WindowProc no longer receives messages during
-        // base destruction (fixtures/probe-mfc42-dialog).
+        // WM_NCDESTROY skips the derived WindowProc during base
+        // destruction (fixtures/probe-mfc42-dialog).
         put(cpu, this, state() + 0x1000);
         return task::start(cpu, task::MFC42, vec![DESTROY, this, window], 0);
     }
@@ -266,10 +266,15 @@ fn control(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         // Track attachments on the modal call. Applications can
         // inspect all the fields of the CWnd and CDialog objects.
         let head = task::current_scratch(cpu, task::MFC42, |_, v| v == [MODAL, dlg])?;
-        let node = msvcrt::heap_alloc(cpu, 16)?;
+        let node = msvcrt::heap_alloc(cpu, 12)?;
         let handler = address(cpu, "ControlProc");
         let old = user32::window::set_window_long(cpu, &[item, (-4i32) as u32, handler])?;
-        put(cpu, node + 12, old);
+        // The saved procedure belongs to the CWnd. It survives the
+        // first dialog and is used again when the object is reused.
+        let saved = obj.wrapping_add(44);
+        if get(cpu, saved) == 0 {
+            put(cpu, saved, old);
+        }
         let next = get(cpu, head);
         put(cpu, node, next);
         put(cpu, node + 4, obj);
@@ -280,7 +285,6 @@ fn control(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     Some(0)
 }
 // A control belongs to the modal dialog whose DDX attached it.
-// Keep the original procedure in the attachment, outside the CWnd.
 fn attachment(cpu: &mut Cpu, window: u32) -> Option<u32> {
     let parent = user32::user(cpu).window(window)?.parent;
     let head = task::current_scratch(cpu, task::MFC42, |_, v| {
@@ -313,7 +317,7 @@ fn window_proc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let Some(node) = attachment(cpu, window) else {
         return Some(0);
     };
-    let old = get(cpu, node.wrapping_add(12));
+    let old = get(cpu, cpu.ecx().wrapping_add(44));
     if args[0] == user32::message::WM_NCDESTROY {
         let vars = vec![NC_DESTROY, cpu.ecx(), node, old, window, args[1], args[2]];
         return task::start(cpu, task::MFC42, vars, 0);
@@ -515,10 +519,8 @@ pub fn step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
             let mut node = get(cpu, t.scratch);
             let mut visited = std::collections::HashSet::new();
             while node != 0 && visited.insert(node) {
-                let item = get(cpu, node.wrapping_add(4));
-                if hwnd(cpu, item) == get(cpu, node.wrapping_add(8)) {
-                    put(cpu, item.wrapping_add(32), 0);
-                }
+                // Only the base WM_NCDESTROY handler detaches the
+                // object. An override may have consumed the message.
                 let next = get(cpu, node);
                 msvcrt::heap_free(cpu, node);
                 node = next;

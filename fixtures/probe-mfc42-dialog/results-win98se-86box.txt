@@ -18,6 +18,9 @@ dialog slots modal=1 init=1 ok=1 cancel=1
 init has hwnd=1
 DDX owner=1 save=0
 control attached=1
+saved procedure offset=44
+consume attached=1
+consumed retained=1
 base init=1
 derived=77
 menu=1 attached=1 same=1
@@ -34,18 +37,23 @@ ok callback
 DDX owner=1 save=1
 control attached=1
 before base attached=1
+saved proc attached=1
 after base detached=1
 modal=1 detached=1 list detached=1
+after modal retained=1
+after modal procedure offset=44
 resource DLL=1
 init has hwnd=1
 DDX owner=1 save=0
 control attached=1
+saved procedure offset=44
 base init=1
 derived=77
 menu=1 attached=1 same=1
 binary item=1 len=3
 full item=1 len=4
 invalid len=4
+saved proc attached=1
 live dtor destroyed=1
 init origin=0 unchanged=1 work center=0
 cancel callback
