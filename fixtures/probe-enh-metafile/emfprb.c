@@ -4465,6 +4465,107 @@ static void first_more(void)
             a, b);
         DeleteDC(to);
     }
+    /* Other drawing at 0,0 into a DC of its own 1 by 1 bitmap, then
+     * StretchDIBits there: records played so that they draw at 0,0, a
+     * mirrored StretchDIBits and SetDIBitsToDevice of rows above its
+     * band. */
+    for (k = 0; k < 5; k++) {
+        static const char *what[5] = {"a STRETCHDIBITS record", "a BITBLT record",
+                                      "a STRETCHBLT record", "a mirrored StretchDIBits",
+                                      "SetDIBitsToDevice above the band"};
+        static DWORD header[10] = {40, 4, 2, 24 << 16 | 1, 0, 0, 0, 0, 0, 0};
+        static BYTE px[64];
+        RECT at0 = {-10, -10, 90, 90};
+        to = CreateCompatibleDC(0);
+        SetLastError(0);
+        if (k < 3) {
+            h = depth_record(kinds3[k], 24);
+            PlayEnhMetaFile(to, h, &at0);
+            DeleteEnhMetaFile(h);
+        } else if (k == 3)
+            StretchDIBits(to, 5, 0, -5, 2, 0, 0, 4, 2, px, (BITMAPINFO *)header, DIB_RGB_COLORS,
+                          SRCCOPY);
+        else
+            SetDIBitsToDevice(to, 0, 0, 1, 2, 0, 6, 0, 4, rows, (BITMAPINFO *)eight,
+                              DIB_RGB_COLORS);
+        a = GetLastError();
+        SetLastError(0);
+        StretchDIBits(to, 0, 0, 5, 2, 0, 0, 4, 2, px, (BITMAPINFO *)header, DIB_RGB_COLORS,
+                      SRCCOPY);
+        b = GetLastError();
+        put("first %s at 0,0 into a DC of its own 1 by 1 bitmap: err %lu, then StretchDIBits "
+            "%lu",
+            what[k], a, b);
+        DeleteDC(to);
+    }
+    /* StretchBlt from the screen and from a window at another size, BitBlt
+     * from a memory DC of a bitmap of the screen's format and of a DIB
+     * section, and StretchBlt from the DC itself shrinking and mirrored. */
+    for (t = 0; t < 4; t++)
+        for (k = 0; k < 6; k++) {
+            static const char *what[6] = {"StretchBlt from the screen at another size",
+                                          "StretchBlt from a window at another size",
+                                          "BitBlt from a bitmap of the screen's format",
+                                          "BitBlt from a section",
+                                          "StretchBlt from itself shrinking",
+                                          "StretchBlt from itself mirrored"};
+            HDC from = 0;
+            HBITMAP fb = 0;
+            to = first_target(t);
+            window = 0;
+            if (k == 0)
+                from = GetDC(0);
+            else if (k == 1) {
+                window = CreateWindowExA(0, "STATIC", "", WS_POPUP | WS_VISIBLE, 0, 0, 100, 100, 0,
+                                         0, GetModuleHandleA(0), 0);
+                from = GetDC(window);
+            } else if (k == 2) {
+                HDC screen = GetDC(0);
+                from = CreateCompatibleDC(screen);
+                fb = CreateCompatibleBitmap(screen, 4, 4);
+                ReleaseDC(0, screen);
+                SelectObject(from, fb);
+            } else if (k == 3)
+                from = section_dc(24, &fb);
+            SetLastError(0);
+            if (k < 2)
+                StretchBlt(to, 0, 0, 8, 8, from, 0, 0, 4, 4, SRCCOPY);
+            else if (k < 4)
+                BitBlt(to, 0, 0, 4, 4, from, 0, 0, SRCCOPY);
+            else if (k == 4)
+                StretchBlt(to, 0, 0, 4, 4, to, 20, 20, 8, 8, SRCCOPY);
+            else
+                StretchBlt(to, 4, 0, -4, 4, to, 20, 20, 4, 4, SRCCOPY);
+            a = GetLastError();
+            if (k == 0)
+                ReleaseDC(0, from);
+            else if (k == 1) {
+                ReleaseDC(window, from);
+                DestroyWindow(window);
+            } else if (k < 4) {
+                DeleteDC(from);
+                DeleteObject(fb);
+            }
+            b = first_call(to, 24, 5, 2);
+            put("first %s into %s: err %lu, then StretchDIBits 5 by 2 %lu", what[k], targets[t], a,
+                b);
+            first_done(to);
+        }
+    /* StretchBlt from the DC itself at another size into a section of
+     * 1 bit. */
+    {
+        HBITMAP made;
+        to = section_dc(1, &made);
+        SetLastError(0);
+        StretchBlt(to, 0, 0, 8, 8, to, 20, 20, 4, 4, SRCCOPY);
+        a = GetLastError();
+        b = first_call(to, 24, 5, 2);
+        put("first StretchBlt from itself at another size into a section of 1 bit: err %lu, "
+            "then StretchDIBits 5 by 2 %lu",
+            a, b);
+        DeleteDC(to);
+        DeleteObject(made);
+    }
 }
 
 /* A DC made as the probe's own: SetDIBitsToDevice of rows above its

@@ -75,8 +75,8 @@ committed with LF.
   error 87 for fewer bytes than `nBytes`, only the header or none.
   With 1, 8, 50 or 87 bytes, less than a header, it fails too: with
   error 87 for 87 bytes, and for 1, 8 and 50 with 87 in this log's
-  `repeats`, but in 39 of the 60 such calls of `EMFPRBD.EXE`'s four
-  runs on the S3 ViRGE and 13 of the 45 of its three on the S3 Trio64,
+  `repeats`, but in 36 of the 60 such calls of `EMFPRBD.EXE`'s four
+  runs on the S3 ViRGE and 19 of the 45 of its three on the S3 Trio64,
   with none in the others (the `results-depth` logs below, "set run").
   The emulator leaves 87.
 - **`GetEnhMetaFileA`** reads a whole file and keeps it open until
@@ -218,12 +218,10 @@ committed with LF.
   `EMFPRBD.EXE` ran the `repeats` again, 20 times on the ViRGE (the
   three `results-depth` logs of the ViRGE and the boot2 one): sizes 4
   and 10 were drawn in none, 3 of these 40 records with error 87 and
-  the rest with 1064, and past the end in 18, twice with error 87. On
-  the S3 Trio64 (its three `results-depth-trio64` logs), sizes 4 and
-  10 were drawn in none of 15 runs, once with error 87, and past the
-  end in all 15, with error 87 in all five runs of one log
-  (`results-depth-trio64-run2-win98se-86box.txt`) and 1064 in the
-  others. The emulator draws the record past the end, with error 1064,
+  the rest with 1064, and past the end in 18, 4 times with error 87.
+  On the S3 Trio64 (its three `results-depth-trio64` logs), sizes 4
+  and 10 were drawn in none of 15 runs, once with error 87, and past
+  the end in 14, twice with error 87. The emulator draws the record past the end, with error 1064,
   and not the others, as most runs did.
 - **The header's device:** a width or height of 0 fails with error 13;
   a negative one draws nothing and returns 1.
@@ -323,7 +321,7 @@ on every target and the sweeps. The S3 ViRGE has no 32-bit mode
 `results-depth-trio64-win98se-86box.txt` is the same probe on the same
 Windows with the S3 Trio64, which has a 32-bit mode and no 24-bit one.
 Before them, and
-again at 8 and 24 bits, it runs cases the evidence pass of #4509
+again at 8 and 24 bits (32 on the Trio64), it runs cases the evidence pass of #4509
 asked for: the first probe's `repeats`, `SetDIBitsToDevice` of rows
 the band doesn't have, `DeleteMetaFile` of every stock object,
 `StretchDIBits` into a monochrome bitmap, DIBs of every depth at more
@@ -331,10 +329,10 @@ sizes, the first calls into new DCs after each kind of drawing,
 `DrawDibDraw` of a top-down
 DIB, and at 8 bits what
 `DrawDibDraw` does to the palettes. `results-depth-boot2-win98se-
-86box.txt` is the start of the same probe's log on another boot, up
-to the end of the `repeats`. The `-run2` and `-run3` logs of each
+86box.txt` is the start of an earlier version's log on another boot,
+up to the end of the `repeats`. The `-run2` and `-run3` logs of each
 card are those of two earlier versions of the probe (`-run3` without
-`first_more`'s cases, `-run2` without its last few), kept for the
+`first_more`'s cases, `-run2` without its last ones), kept for the
 answers that vary from run to run, counted where they come up.
 
 - **Bitmaps of the 16-bit desktop** keep 5 bits of each channel, green
@@ -380,10 +378,10 @@ answers that vary from run to run, counted where they come up.
   or section, monochrome bitmaps included; the DC's later ones leave
   error 87 as above ("first StretchDIBits into", on both cards and
   every desktop). Now and then a first call left 87 too, each in one
-  of the three runs of its card: into a new bottom-up section on the
+  of the three full runs of its card: into a new bottom-up section on the
   8-bit desktop, a DIB of 4 bits on the ViRGE
-  (`results-depth-run3-win98se-86box.txt`) and one of 16 there in the
-  last run (`results-depth-win98se-86box.txt`) and on the Trio64
+  (`results-depth-run3-win98se-86box.txt`) and one of 16 there in
+  another (`results-depth-run2-win98se-86box.txt`) and on the Trio64
   (`results-depth-trio64-run3-win98se-86box.txt`), and in that run the
   first `SetDIBitsToDevice` above the band into the Trio64's "DC made
   as the probe's after nothing played"; the probe's own DC always left
@@ -394,7 +392,7 @@ answers that vary from run to run, counted where they come up.
   Trio64's 32-bit one): the next is still the first. Sections of 8 and
   16 bits follow the rule as those of 24 do, and a DC with only its own
   1 by 1 bitmap left no error at all, drawn at 10,10, where nothing
-  shows, and at 0,0. A new
+  shows, and at 0,0 (below). A new
   DC with the same bitmap starts again; a new bitmap in the same DC
   doesn't.
   - The records of a metafile played into the DC count as the calls
@@ -409,20 +407,33 @@ answers that vary from run to run, counted where they come up.
     into", "... record of 32 bits into", on every desktop, the Trio64's
     32-bit one included).
   - Other drawing first ("first ... into ..., then StretchDIBits 5 by
-    2"): a `BitBlt` or `StretchBlt` from another DC, at its size too,
-    counts as the first, and so does `DrawDibDraw` at another size,
-    and at its size of a DIB of 24 bits on the 8-bit desktop, where it
-    dithers it, and on the 16-bit desktop into a bottom-up section of
-    24 bits, and `SetDIBitsToDevice` of rows all above its band (below),
-    which leaves no error itself the first time, and `StretchBlt` from
-    the DC itself at another size but for into a monochrome bitmap. A
-    `BitBlt` from the DC itself, from the screen or from a window,
-    `DrawDibDraw` of 8, 16 or 32 bits at its size, into a bitmap or a
-    section, of 24 bits into a section of 8, 16 or 32 bits on the
-    16-bit desktop, or on the 24- and 32-bit desktops, `SetDIBitsToDevice` of rows in its band, or
-    above it to a height of 0 (which leaves error 87), `PatBlt`,
-    `Rectangle` and a metafile without a DIB, its bad record sizes
-    included, don't count.
+    2"), on both cards and every desktop:
+    - `BitBlt` or `StretchBlt` from another memory DC, of a monochrome
+      bitmap, a bitmap of the screen's format or a section, at its size
+      too, counts as the first.
+    - `StretchBlt` from the screen or a window at another size counts
+      into a section, and into a bitmap of the screen's format only on
+      the ViRGE's 24-bit desktop; into a monochrome bitmap it doesn't.
+      `BitBlt` from them at its size doesn't count.
+    - `StretchBlt` from the DC itself at another size, growing or
+      shrinking, counts, but for into a monochrome bitmap, where only a
+      mirrored one does; a section of 1 bit counts as the others do.
+      `BitBlt` from the DC itself doesn't count.
+    - `DrawDibDraw` at another size counts, and at its size a DIB of 24
+      bits on the 8-bit desktop, where it dithers it, and on the 16-bit
+      desktop into a bottom-up section of 24 bits. A DIB of 8, 16 or 32
+      bits at its size, into a bitmap or a section, doesn't, nor one of
+      24 bits into a section of 8, 16 or 32 bits on the 16-bit desktop,
+      or on the 24- and 32-bit desktops.
+    - `SetDIBitsToDevice` of rows all above its band (below) counts,
+      and leaves no error itself the first time; of rows in its band, or
+      above it to a height of 0 (which leaves error 87), it doesn't.
+    - `PatBlt`, `Rectangle` and a metafile without a DIB, its bad
+      record sizes included, don't count.
+    - Into a DC with only its own 1 by 1 bitmap, nothing counts and
+      `StretchDIBits` leaves no error: after a record, a mirrored
+      `StretchDIBits` or `SetDIBitsToDevice` above its band, all drawn
+      at 0,0 ("... at 0,0 into a DC of its own 1 by 1 bitmap").
   - So the probe's own DC, the top-down section, which
     `SetDIBitsToDevice` drew into above its band first, leaves 87 in the
     lines above from the first call, and the new bottom-up sections and
