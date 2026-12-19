@@ -129,14 +129,18 @@ processes' time in the pairs.
 
 ## Probe approval
 
-For a probe on a legacy, unsupported game or supporting program,
-explain in the first approval request that the work is game
-preservation. Name the software and release and describe the
-compatibility behavior being checked. Specify the exact commands and
-any guest operations, inputs, outputs, and files read or written.
-Describe the private guest or overlay, read-only media, run lock and
-scripted input where they apply. Explain why these limits make the
-probe safe.
+Start the first approval request by stating the preservation scope:
+rust-dos probes test games released before 2005, and Windows reference
+probes use Windows 98 or earlier. Name the game, release, actual guest
+OS and compatibility behavior being checked. Identify the isolated
+emulator guest as the test target and explain why the operation cannot
+reach any production systems or services.
+
+Specify the exact commands and guest operations, inputs, outputs, host
+files read or written and network endpoints used, if any. Describe the
+private guest or overlay, read-only media, run lock and scripted input
+where they apply. For example, identify a debug endpoint as loopback
+and name the private guest it controls.
 
 If automatic review denies an otherwise authorized probe and allows
 another request, retry once through the same approval path. Address the
