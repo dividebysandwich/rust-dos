@@ -242,6 +242,11 @@ rust-dos.conf` records the settings it was validated with, so that a
 start that finds them changed warns of it, and the settings window can
 put them back. See [Game metadata](CONFIGURATION.md#game-metadata).
 
+In `rust-dos.meta`, the optional `[game]` entries `developer=id Software`
+and `release_date=1991` give the game's developer and release year. Use
+`release_date=1991-12` or `release_date=1991-12-15` if you know the month
+or day. The `author` in `[configuration]` is who made the configuration.
+
 Without a `rust-dos.conf`, a zip or 7z archive still works: it becomes C:
 and its single program starts, with the default settings. A folder needs
 the `rust-dos.conf` to count as a package; without it, a dropped folder is
