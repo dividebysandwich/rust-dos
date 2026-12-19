@@ -2059,7 +2059,10 @@ mod tests {
         assert_eq!(gdi32::gdi(&mut cpu).bitmap(made).unwrap().bpp, 32);
         let again = super::super::paint::window_dc(&mut cpu, super::super::DESKTOP, 0, None);
         assert_eq!(again, screen);
-        assert!(*gdi32::gdi(&mut cpu).dc(again).unwrap().one_bit, "the DC stays marked");
+        assert!(
+            *gdi32::gdi(&mut cpu).dc(again).unwrap().one_bit,
+            "the DC stays marked"
+        );
     }
 
     /// LoadBitmap as a program's first call to USER still has the
@@ -2079,7 +2082,10 @@ mod tests {
         let made = bitmap_from_dib(&mut cpu, at, at + 48 + 64, None, 0, (0, 0)).unwrap();
         assert_ne!(made, 0);
         let depth = gdi32::dc::device_depth(&cpu);
-        assert_eq!(u32::from(gdi32::gdi(&mut cpu).bitmap(made).unwrap().bpp), depth);
+        assert_eq!(
+            u32::from(gdi32::gdi(&mut cpu).bitmap(made).unwrap().bpp),
+            depth
+        );
     }
 
     /// The count of a directory's entries is its third word: entries

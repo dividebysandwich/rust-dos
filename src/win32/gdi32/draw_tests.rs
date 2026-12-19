@@ -819,7 +819,10 @@ fn uploads_take_the_same_instructions_at_any_speed_from_the_period_rate() {
     // Below the rate, the period PC's time.
     assert!(times[0].abs_diff(times[2]) <= times[2] / 1000, "{times:?}");
     assert!(times[1].abs_diff(times[2]) <= times[2] / 1000, "{times:?}");
-    assert!(instructions[2].abs_diff(instructions[3]) <= 2, "{instructions:?}");
+    assert!(
+        instructions[2].abs_diff(instructions[3]) <= 2,
+        "{instructions:?}"
+    );
     assert!(instructions[2].abs_diff(65_800) < 3_300, "{instructions:?}");
 }
 
@@ -996,7 +999,10 @@ fn the_first_set_di_bits_into_a_new_bitmap_takes_cbm_inits_time() {
     let first = upload_ns(&mut cpu, screen, made, info, 158);
     let again = upload_ns(&mut cpu, screen, made, info, 158);
     // Equal but for the clock's rounding.
-    assert!(first.abs_diff(init) < 1_000, "first {first} ns, CBM_INIT {init} ns");
+    assert!(
+        first.abs_diff(init) < 1_000,
+        "first {first} ns, CBM_INIT {init} ns"
+    );
     assert!(first > again + 50_000, "first {first} ns, again {again} ns");
 }
 
@@ -1019,7 +1025,10 @@ fn the_first_set_di_bits_extra_is_the_displays_formats() {
     let mono = bitmap::create_bitmap(&mut cpu, &[416, 158, 1, 1, 0]).unwrap();
     let first = upload_ns(&mut cpu, screen, mono, info, 158);
     let again = upload_ns(&mut cpu, screen, mono, info, 158);
-    assert!(first.abs_diff(again) < 1_000, "first {first} ns, again {again} ns");
+    assert!(
+        first.abs_diff(again) < 1_000,
+        "first {first} ns, again {again} ns"
+    );
 
     let made = bitmap::create_compatible_bitmap(&mut cpu, &[screen, 416, 158]).unwrap();
     let none = emulated_ns(&mut cpu, |cpu| {
@@ -1038,8 +1047,14 @@ fn the_first_set_di_bits_extra_is_the_displays_formats() {
         })
     };
     let (low, high, again) = (half(&mut cpu, 0), half(&mut cpu, 79), half(&mut cpu, 0));
-    assert!((low - again).abs_diff(31_400) < 5_000, "first half {low} ns, again {again} ns");
-    assert!((high - again).abs_diff(31_400) < 5_000, "second half {high} ns, again {again} ns");
+    assert!(
+        (low - again).abs_diff(31_400) < 5_000,
+        "first half {low} ns, again {again} ns"
+    );
+    assert!(
+        (high - again).abs_diff(31_400) < 5_000,
+        "second half {high} ns, again {again} ns"
+    );
     // The same half twice: the extra once (same_half_twice).
     let twice = bitmap::create_compatible_bitmap(&mut cpu, &[screen, 416, 158]).unwrap();
     let half_of = |cpu: &mut Cpu| {
@@ -1048,8 +1063,14 @@ fn the_first_set_di_bits_extra_is_the_displays_formats() {
         })
     };
     let (once, second) = (half_of(&mut cpu), half_of(&mut cpu));
-    assert!((once - second).abs_diff(31_400) < 5_000, "first {once} ns, second {second} ns");
-    assert!(second.abs_diff(again) < 1_000, "second {second} ns, drawn half {again} ns");
+    assert!(
+        (once - second).abs_diff(31_400) < 5_000,
+        "first {once} ns, second {second} ns"
+    );
+    assert!(
+        second.abs_diff(again) < 1_000,
+        "second {second} ns, drawn half {again} ns"
+    );
     assert_eq!(fresh(&mut cpu, twice), 79);
 
     let drawn = bitmap::create_compatible_bitmap(&mut cpu, &[screen, 416, 158]).unwrap();
@@ -1058,7 +1079,10 @@ fn the_first_set_di_bits_extra_is_the_displays_formats() {
     draw::pat_blt(&mut cpu, &[mem, 0, 0, 416, 158, 0x00FF_0062]);
     let first = upload_ns(&mut cpu, screen, drawn, info, 158);
     let again = upload_ns(&mut cpu, screen, drawn, info, 158);
-    assert!(first.abs_diff(again) < 1_000, "drawn {first} ns, again {again} ns");
+    assert!(
+        first.abs_diff(again) < 1_000,
+        "drawn {first} ns, again {again} ns"
+    );
 }
 
 /// Make the running process the Win16 one: a Win16 program's calls come
@@ -1097,10 +1121,16 @@ fn a_win16_programs_uploads_take_its_own_time() {
         })
     };
     let failed32 = failed(&mut cpu);
-    assert!(failed32.abs_diff(7_700) < 500, "Win32's failing call: {failed32} ns");
+    assert!(
+        failed32.abs_diff(7_700) < 500,
+        "Win32's failing call: {failed32} ns"
+    );
 
     run_as_win16(&mut cpu);
-    assert!(failed(&mut cpu).abs_diff(2_800) < 300, "Win16's failing call");
+    assert!(
+        failed(&mut cpu).abs_diff(2_800) < 300,
+        "Win16's failing call"
+    );
     put_dib(&mut cpu, info, 416, 158, 8, 0, 0, &raw);
     let win16 = upload_ns(&mut cpu, screen, bitmap, info, 158);
     assert!(
@@ -1112,7 +1142,10 @@ fn a_win16_programs_uploads_take_its_own_time() {
         let set = bitmap::set_di_bits(cpu, &[screen, deep, 0, 158, BITS, info, 0]);
         assert_eq!(set, Some(0));
     });
-    assert!(refused.abs_diff(3_700) < 400, "Win16's refused call: {refused} ns");
+    assert!(
+        refused.abs_diff(3_700) < 400,
+        "Win16's refused call: {refused} ns"
+    );
 }
 
 /// A Win16 program's 8-bit bits of 416x158, past 64 KB, took longer into
@@ -1409,7 +1442,16 @@ fn an_uploads_time_is_charged_not_the_hosts_work() {
     let (width, height) = (416, 158);
     let info = SCRATCH + 0x1000;
     let bitmap = bitmap::create_compatible_bitmap(&mut cpu, &[screen, width, height]).unwrap();
-    put_dib(&mut cpu, info, width, height, 8, 1, 0, &probe_rle8(width, height, 28));
+    put_dib(
+        &mut cpu,
+        info,
+        width,
+        height,
+        8,
+        1,
+        0,
+        &probe_rle8(width, height, 28),
+    );
     let clock = &cpu.bus.clock;
     let (stalled, offloaded, charged) = (clock.stalled, clock.offloaded, cpu.bus.charged);
     upload_ns(&mut cpu, screen, bitmap, info, height);

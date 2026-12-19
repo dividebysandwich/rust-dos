@@ -2367,7 +2367,10 @@ mod tests {
         let plain = estimate_with(0, Bus::stall_charged);
         let charged = estimate_with(100_000, Bus::stall_charged);
         let offloaded = estimate_with(100_000, |bus, ns| bus.clock.stall_offloaded(ns));
-        assert!((charged / plain - 1.0).abs() < 0.01, "{charged} against {plain}");
+        assert!(
+            (charged / plain - 1.0).abs() < 0.01,
+            "{charged} against {plain}"
+        );
         assert!(offloaded / plain > 1.5, "{offloaded} against {plain}");
     }
 

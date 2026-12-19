@@ -1235,7 +1235,9 @@ fn set_bits(
     // call that faults is made again, and takes its time then.
     let mut fresh: Vec<bool> = header.fresh.to_vec();
     let set = top.max(0) as usize..((top + src.height).max(0) as usize).min(fresh.len());
-    let new_rows = fresh.get(set.clone()).map_or(0, |r| r.iter().filter(|&&f| f).count());
+    let new_rows = fresh
+        .get(set.clone())
+        .map_or(0, |r| r.iter().filter(|&&f| f).count());
     if !cpu.bus.guest_faulted() {
         if let Some(rows) = fresh.get_mut(set) {
             rows.fill(false);
@@ -1682,10 +1684,7 @@ pub fn set_di_bits(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let (hdc, handle, start, lines, bits, at, usage) = (
         args[0], args[1], args[2], args[3], args[4], args[5], args[6],
     );
-    if gdi(cpu).bitmap(handle).is_none()
-        || gdi(cpu).dc(hdc).is_none()
-        || usage > DIB_PAL_COLORS
-    {
+    if gdi(cpu).bitmap(handle).is_none() || gdi(cpu).dc(hdc).is_none() || usage > DIB_PAL_COLORS {
         set_error(cpu, ERROR_INVALID_PARAMETER);
         return Some(0);
     }
