@@ -135,6 +135,7 @@ using the repository's existing labels and applicable priority. A
 gap without an affected program gets `low-priority` where available
 and waits for an affected program. Queue unresolved player-visible
 findings as follow-up fix tasks, with the evidence needed to resume.
+With `--no-issues`, keep those follow-ups in the private report.
 
 Include game and version, baseline commit, configuration, reproducible
 steps and frequency, actual and expected behavior, sanitized evidence
@@ -160,7 +161,10 @@ repository's required review in a fresh Codex agent with no inherited
 author context. Pass the pull request, worktree and applicable approval
 rules. Use a second fresh agent for the required real-behavior evidence
 pass. If required tooling or review is unavailable, keep the draft and
-record the blocker. Verify review findings before keeping fixes.
+record the blocker. Verify review findings before keeping fixes. With
+`--no-issues`, address confirmed findings within the authorized repair.
+If the lifecycle requires a separate issue, keep the pull request in
+draft and report the publication blocker privately.
 
 Reproduce the original failure on the matching baseline and replay the
 same scene on the reviewed branch head. Use the original private state
