@@ -2370,6 +2370,7 @@ impl Cpu {
     /// The program file `bytes`, read from `filename`, as a game fix
     /// patches it before it loads, or None when no fix applies.
     fn patch_at_load(&mut self, filename: &str, bytes: &[u8]) -> Option<Vec<u8>> {
+        self.bus.log_listed_misses(crate::game_fixes::Start::Dos, filename, bytes);
         if !self.bus.game_fixes {
             return None;
         }

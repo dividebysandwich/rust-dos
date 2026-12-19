@@ -62,6 +62,21 @@ pub fn parse_memsize(value: &str) -> Result<usize, String> {
     }
 }
 
+/// An error for each of `names`, the value of `key` on the line at
+/// `index`, that no game fix is called: a configuration made for a newer
+/// build, with a fix this one doesn't have, or a mistyped name, would
+/// run without what it means to change.
+fn unknown_fixes<'a>(
+    index: usize,
+    key: &'a str,
+    names: &'a [String],
+) -> impl Iterator<Item = String> + 'a {
+    names
+        .iter()
+        .filter(|name| crate::game_fixes::by_name(name).is_none())
+        .map(move |name| format!("line {}: {key}: no game fix is called '{name}'", index + 1))
+}
+
 /// Parse config text. Relative drive paths resolve against `base_dir`.
 pub fn parse(text: &str, base_dir: &Path, home: Option<&Path>) -> Config {
     let host_path = |value: &str| {
@@ -76,6 +91,8 @@ pub fn parse(text: &str, base_dir: &Path, home: Option<&Path>) -> Config {
     let text = text.strip_prefix('\u{FEFF}').unwrap_or(text);
     let mut config = Config::default();
     let mut warnings = Vec::new();
+    // The errors of lines.
+    let mut errors = Vec::new();
     let mut section = Section::None;
     // A [vr] section of the settings before `auto` (without `msaa`).
     let mut vr_before_auto = true;
@@ -586,17 +603,25 @@ pub fn parse(text: &str, base_dir: &Path, home: Option<&Path>) -> Config {
                             Some(on) => config.idle_skip = Some(on),
                             None => warn(format!("invalid idle_skip '{}' (true or false)", value)),
                         },
-                        "game_fixes" => match parse_bool(value) {
-                            Some(on) => config.game_fixes = Some(on),
-                            None => warn(format!("invalid game_fixes '{}' (true or false)", value)),
-                        },
+                        // `true`, `false`, or the only fixes allowed.
+                        "game_fixes" => {
+                            config.game_fixes = Some(true);
+                            config.game_fixes_only = match parse_bool(value) {
+                                Some(on) => {
+                                    config.game_fixes = Some(on);
+                                    None
+                                }
+                                None if value.eq_ignore_ascii_case("none") => Some(Vec::new()),
+                                None => {
+                                    let names = super::settings::fix_names(value);
+                                    errors.extend(unknown_fixes(index, "game_fixes", &names));
+                                    Some(names)
+                                }
+                            };
+                        }
                         "game_fixes_off" => {
                             let names = super::settings::fix_names(value);
-                            for name in &names {
-                                if crate::game_fixes::by_name(name).is_none() {
-                                    warn(format!("game_fixes_off: no game fix is called '{name}'"));
-                                }
-                            }
+                            errors.extend(unknown_fixes(index, "game_fixes_off", &names));
                             config.game_fixes_off = Some(names);
                         }
                         "known_good_notice" => match parse_bool(value) {
@@ -928,6 +953,7 @@ pub fn parse(text: &str, base_dir: &Path, home: Option<&Path>) -> Config {
     let (launch, launch_warnings, launch_errors) = crate::launch::parse(&launch_lines);
     warnings.extend(launch_warnings);
     config.errors.extend(launch_errors);
+    config.errors.extend(errors);
     if launch_seen && launch_lines.is_empty() {
         config.errors.push("[launch] has no game= (the program that starts the game)".to_string());
     }

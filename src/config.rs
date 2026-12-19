@@ -363,9 +363,12 @@ pub struct Config {
     /// waiting for the next event (`idle_hint`).
     pub idle_skip: Option<bool>,
     pub idle_hint: Option<bool>,
-    /// Fixes for particular games (`game_fixes`), and the ones left out
-    /// by name (`game_fixes_off`).
+    /// Fixes for particular games (`game_fixes`), the only ones allowed
+    /// when its value is a list of names (`none`: an empty one), and the
+    /// ones left out by name (`game_fixes_off`). A `game_fixes` line sets
+    /// both of the first two, so the last one wins whole.
     pub game_fixes: Option<bool>,
+    pub game_fixes_only: Option<Vec<String>>,
     pub game_fixes_off: Option<Vec<String>>,
     /// The notice of a known-good configuration as a game starts
     /// (`known_good_notice`, metadata.rs).

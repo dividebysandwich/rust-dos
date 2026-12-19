@@ -435,6 +435,8 @@ pub struct Bus {
     /// The `game_fixes` setting: apply the fixes `game_fixes` knows to the
     /// games they recognise, but for those `game_fixes_off` names.
     pub game_fixes: bool,
+    /// The only fixes a `game_fixes` list allows, or None for all.
+    pub game_fixes_only: Option<Vec<String>>,
     pub game_fixes_off: Vec<String>,
     /// The fix of `game_fixes::Kind::Read` for each file DOS has read
     /// that could have one (`game_fixes::read_candidate`), by the file's
