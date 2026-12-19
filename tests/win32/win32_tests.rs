@@ -10202,6 +10202,69 @@ fn a_program_reads_and_writes_the_registry() {
     assert!(saved.contains(pre), "{}", saved);
 }
 
+/// On a fresh drive with no `REGISTRY.REG`, a guest can open
+/// `HKLM\Software\Microsoft\Windows\CurrentVersion\Fonts` with
+/// `RegOpenKeyExA(..., KEY_SET_VALUE)` (not `RegCreateKeyExA`), write a
+/// `REG_SZ` font value, and have it persist to `REGISTRY.REG`.
+#[test]
+fn a_program_opens_and_writes_the_seeded_fonts_key() {
+    const HKEY_LOCAL_MACHINE: i32 = 0x8000_0002u32 as i32;
+    const KEY_SET_VALUE: i32 = 0x0002;
+    const REG_SZ: i32 = 1;
+    let names: &[&str] = &["RegOpenKeyExA", "RegSetValueExA", "RegCloseKey"];
+    let imports: &[(&str, &[&str])] = &[("ADVAPI32.DLL", names)];
+    let mut data = b"Software\\Microsoft\\Windows\\CurrentVersion\\Fonts\0".to_vec();
+    data.resize(0x40, 0);
+    data.extend(b"Test Font (TrueType)\0");
+    data.resize(0x60, 0);
+    data.extend(b"TESTFONT.TTF\0");
+    data.resize(0x80, 0);
+    let exe = program(BASE, false, imports, &data, |a, l| {
+        let f = |name: &str| l.import(names.iter().position(|n| *n == name).unwrap());
+        let bit = |a: &mut CodeAssembler, n: u32| -> Result<(), IcedError> {
+            a.sete(al)?;
+            a.movzx(eax, al)?;
+            a.shl(eax, n)?;
+            a.or(ebx, eax)
+        };
+        a.xor(ebx, ebx)?;
+        a.push(l.at(0x78) as i32)?;
+        a.push(KEY_SET_VALUE)?;
+        a.push(0)?;
+        a.push(l.at(0) as i32)?;
+        a.push(HKEY_LOCAL_MACHINE)?;
+        a.call(f("RegOpenKeyExA"))?;
+        a.test(eax, eax)?;
+        bit(a, 0)?;
+        a.push(13)?; // "TESTFONT.TTF\0"
+        a.push(l.at(0x60) as i32)?;
+        a.push(REG_SZ)?;
+        a.push(0)?;
+        a.push(l.at(0x40) as i32)?;
+        a.push(dword_ptr(l.at(0x78)))?;
+        a.call(f("RegSetValueExA"))?;
+        a.test(eax, eax)?;
+        bit(a, 1)?;
+        a.push(dword_ptr(l.at(0x78)))?;
+        a.call(f("RegCloseKey"))?;
+        a.test(eax, eax)?;
+        bit(a, 2)?;
+        a.mov(eax, ebx)?;
+        a.ret()
+    });
+    let dir = scratch("registry_fonts_key", &[("T.EXE", exe)]);
+    let mut cpu = Cpu::new(dir.clone());
+    cpu.bus.win32.enabled = true;
+    cpu.host_console = Some(HostConsole::default());
+    cpu.load_shell();
+    assert!(cpu.load_executable("T.EXE", None));
+    assert!(run_to_exit(&mut cpu, 200), "{:?}", printed(&cpu));
+    assert_eq!(cpu.errorlevel, 0x07, "failed bits: {:03b}", !cpu.errorlevel);
+    let saved = fs::read_to_string(dir.join("REGISTRY.REG")).unwrap();
+    let expected = "[HKEY_LOCAL_MACHINE\\Software\\Microsoft\\Windows\\CurrentVersion\\Fonts]\r\n\"Test Font (TrueType)\"=\"TESTFONT.TTF\"\r\n";
+    assert!(saved.contains(expected), "{}", saved);
+}
+
 /// Push the arguments `args` of a stdcall function, the last first.
 fn push_args(a: &mut CodeAssembler, args: &[i32]) -> Result<(), IcedError> {
     for &arg in args.iter().rev() {
