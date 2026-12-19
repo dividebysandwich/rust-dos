@@ -28,7 +28,9 @@ autodetect scene also has `nodpmi.conf`, the same with `dpmi=false`, so
 that the game runs under its own DOS/4GW in place of the built-in DPMI
 host, and `fixoff.conf`, the same with `game_fixes=none` in place of
 `game_fixes=rebel2-gus-port`, so that it runs the launcher as the disc
-has it.
+has it. It keeps `game_fixes_off=rebel2-gus-port` too, as a build
+before #4713 doesn't read `none`: it warns of the line and applies
+every fix.
 
 ## Scene: pause
 

@@ -603,21 +603,31 @@ pub fn parse(text: &str, base_dir: &Path, home: Option<&Path>) -> Config {
                             Some(on) => config.idle_skip = Some(on),
                             None => warn(format!("invalid idle_skip '{}' (true or false)", value)),
                         },
-                        // `true`, `false`, or the only fixes allowed.
+                        // `true`, `false`, or the only fixes allowed
+                        // (`none`: no fix). A value that names no fix,
+                        // such as an empty one, is no list, and leaves
+                        // the setting as it was.
                         "game_fixes" => {
-                            config.game_fixes = Some(true);
-                            config.game_fixes_only = match parse_bool(value) {
+                            let names = super::settings::fix_names(value);
+                            match parse_bool(value) {
                                 Some(on) => {
                                     config.game_fixes = Some(on);
-                                    None
+                                    config.game_fixes_only = None;
                                 }
-                                None if value.eq_ignore_ascii_case("none") => Some(Vec::new()),
+                                None if value.eq_ignore_ascii_case("none") => {
+                                    config.game_fixes = Some(true);
+                                    config.game_fixes_only = Some(Vec::new());
+                                }
+                                None if names.is_empty() => warn(format!(
+                                    "invalid game_fixes '{}' (true, false, none or fix names)",
+                                    value
+                                )),
                                 None => {
-                                    let names = super::settings::fix_names(value);
                                     errors.extend(unknown_fixes(index, "game_fixes", &names));
-                                    Some(names)
+                                    config.game_fixes = Some(true);
+                                    config.game_fixes_only = Some(names);
                                 }
-                            };
+                            }
                         }
                         "game_fixes_off" => {
                             let names = super::settings::fix_names(value);

@@ -1046,6 +1046,17 @@ fn a_game_fixes_list_allows_only_its_fixes() {
     // The last line wins whole: `true` after a list allows every fix.
     let text = "[emulator]\ngame_fixes=none\ngame_fixes=true\n";
     assert_eq!(Settings::from_config(&parse(text, Path::new("/cfg"), None)).game_fixes_only, None);
+    // A value that names no fix is no list: a warning, and every fix, as
+    // without the line. Only `none` allows no fix.
+    for value in ["", ",", "\"\""] {
+        let text = format!("[emulator]\ngame_fixes={value}\n");
+        let config = parse(&text, Path::new("/cfg"), None);
+        assert!(config.errors.is_empty(), "{value}: {:?}", config.errors);
+        assert_eq!(config.warnings.len(), 1, "{:?}", config.warnings);
+        let settings = Settings::from_config(&config);
+        assert!(settings.game_fixes);
+        assert_eq!(settings.game_fixes_only, None, "{value}");
+    }
     // An unknown name is an error that names the setting and the fix.
     let config = parse(
         "[emulator]\ngame_fixes=whales-voyage-vesa-intro,nfl-football-ticks\n",

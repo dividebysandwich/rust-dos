@@ -1110,7 +1110,12 @@ impl Item {
             SaveShellHistory => on_off(s.shell.save_history),
             VersionCheck => on_off(s.version_check.is_on()),
             AlmanacAuto => on_off(s.almanac_auto),
-            GameFixes => on_off(s.game_fixes),
+            // A `game_fixes` list of the only fixes allowed, or `none`.
+            GameFixes => match &s.game_fixes_only {
+                Some(only) if s.game_fixes && only.is_empty() => "none".to_string(),
+                Some(_) if s.game_fixes => "only listed".to_string(),
+                _ => on_off(s.game_fixes),
+            },
             KnownGoodNotice => on_off(s.known_good_notice),
             PortableMode | AlmanacFetch | AlmanacReport => String::new(),
             Rewind => on_off(s.rewind),

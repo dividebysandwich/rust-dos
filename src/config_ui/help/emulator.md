@@ -662,6 +662,11 @@ programs don't change. **off** runs them all as a real PC would. To
 leave out one fix, name it in `game_fixes_off` in the configuration
 file; CONFIGURATION.md lists them.
 
+A configuration can also list the only fixes it allows, as
+`game_fixes=name,name`, or allow none with `game_fixes=none`. This then
+shows **only listed** or **none**, until you pick **on** or **off**,
+which replaces the list.
+
 # Known-good notice {#known-good-notice}
 
 A game can come with a metadata file that says someone validated that
