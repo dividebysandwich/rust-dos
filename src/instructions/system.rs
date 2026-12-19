@@ -16,7 +16,7 @@ use crate::cpu::seg::{
 };
 use crate::cpu::{
     Access, CR0_AM, CR0_CD, CR0_EM, CR0_ET, CR0_MP, CR0_NE, CR0_NW, CR0_PE, CR0_PG, CR0_TS, CR0_WP, CR4_OSFXSR,
-    CR4_OSXMMEXCPT, CR4_PSE, CR4_TSD, Cpu, CpuFlags, CpuModel, CpuResult, CpuState, DescTable, Descriptor, Fault,
+    CR4_OSXMMEXCPT, CR4_PCE, CR4_PSE, CR4_TSD, Cpu, CpuFlags, CpuModel, CpuResult, CpuState, DescTable, Descriptor, Fault,
     Seg, SegCache,
 };
 
@@ -170,13 +170,16 @@ fn set_cr0(cpu: &mut Cpu, value: u32) -> CpuResult {
     Ok(())
 }
 
-/// Write CR4 (Pentium). This Pentium has its TSD and PSE bits, and a
-/// Pentium III OSFXSR and OSXMMEXCPT too; the others, among them the
-/// virtual-8086 mode extensions, debugging extensions and machine checks
-/// CPUID doesn't report, are reserved: #GP(0).
+/// Write CR4 (Pentium). This Pentium has its TSD and PSE bits, a Pentium
+/// MMX or P6 PCE too (Intel SDM Vol. 2B `RDPMC`, Vol. 3A §2.5; reserved on
+/// original Pentium and AMD K6-2 per pub. 21850), and a Pentium III OSFXSR
+/// and OSXMMEXCPT too; the others, among them the virtual-8086 mode
+/// extensions, debugging extensions and machine checks CPUID doesn't report,
+/// are reserved: #GP(0).
 fn set_cr4(cpu: &mut Cpu, value: u32) -> CpuResult {
+    let pce = if cpu.model.has_rdpmc() { CR4_PCE } else { 0 };
     let sse = if cpu.model.has_sse() { CR4_OSFXSR | CR4_OSXMMEXCPT } else { 0 };
-    if value & !(CR4_TSD | CR4_PSE | sse) != 0 {
+    if value & !(CR4_TSD | CR4_PSE | pce | sse) != 0 {
         return Err(Fault::gp(0));
     }
     // The translations change with the page size.
