@@ -44,20 +44,7 @@ pub(super) fn initialize(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let [this, _, handler, connection, flags] = args[..] else {
         return Some(DPNERR_INVALIDPARAM);
     };
-    if let Err(e) = super::object_of(cpu, this) {
-        return Some(e);
-    }
-    if connection != 0 && !super::writable(cpu, connection, 4) {
-        if cpu.bus.take_access_violation() {
-            return Some(DPNERR_INVALIDPOINTER);
-        }
-        return None;
-    }
-    let result = super::initialize(cpu, this, handler, flags);
-    if result == DPN_OK && connection != 0 {
-        cpu.bus.guest_write_32(connection, 0);
-    }
-    Some(result)
+    super::initialize(cpu, this, handler, Some(connection), flags)
 }
 
 /// Close(this, flags).

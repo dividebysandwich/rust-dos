@@ -1,0 +1,66 @@
+GetVersion=0xC0000A04
+CoInitialize HR=0x00000000
+lobbied pfn=ok ph=rw flags=0 HR=0x00000000 h=0x00000000
+lobbied pfn=ok ph=rw flags=1 HR=0x00000000 h=0x00000000
+lobbied pfn=ok ph=NULL flags=0 HR=0x00000000
+lobbied pfn=ok ph=NULL flags=1 HR=0x00000000
+lobbied pfn=ok ph=0x1000 flags=0 HR=0x80004003
+lobbied pfn=ok ph=0x1000 flags=1 HR=0x80004003
+lobbied pfn=ok ph=ro flags=0 HR=0x80004003
+lobbied pfn=ok ph=ro flags=1 HR=0x80004003
+lobbied pfn=NULL ph=rw flags=0 HR=0x80004003 h=0x5A5A5A5A
+lobbied pfn=NULL ph=rw flags=1 HR=0x80004003 h=0x5A5A5A5A
+lobbied pfn=0x1000 ph=rw flags=0 HR=0x00000000 h=0x00000000
+lobbied pfn=0x1000 ph=rw flags=1 HR=0x00000000 h=0x00000000
+lobbied pfn=ok ph=rw flags=2 HR=0x80158340 h=0x5A5A5A5A
+lobbied pfn=NULL ph=rw flags=2 HR=0x80004003 h=0x5A5A5A5A
+lobbied pfn=ok ph=0x1000 flags=2 HR=0x80004003
+lobbied pfn=NULL ph=0x1000 flags=0 HR=0x80004003
+lobbied pfn=ok ph=ro flags=2 HR=0x80004003
+lobbied2 pfn=ok ph=rw flags=0 HR=0x80158080 h=0x5A5A5A5A
+lobbied2 pfn=ok ph=rw flags=1 HR=0x80158080 h=0x5A5A5A5A
+lobbied2 pfn=ok ph=rw flags=2 HR=0x80158340 h=0x5A5A5A5A
+lobbied2 pfn=NULL ph=rw flags=0 HR=0x80004003 h=0x5A5A5A5A
+lobbied2 pfn=0x1000 ph=rw flags=0 HR=0x80158080 h=0x5A5A5A5A
+lobbied2 pfn=ok ph=0x1000 flags=0 HR=0x80004003
+lobbied2 pfn=ok ph=ro flags=0 HR=0x80004003
+lobbied2 pfn=ok ph=NULL flags=0 HR=0x80158080
+peer pfn=NULL flags=0 HR=0x80070057
+peer pfn=NULL flags=1 HR=0x80070057
+peer pfn=0x1000 flags=0 HR=0x00000000
+peer pfn=0x1000 flags=1 HR=0x00000000
+peer pfn=ok flags=2 HR=0x80158340
+peer pfn=NULL flags=2 HR=0x80070057
+peer pfn=ok flags=0 HR=0x00000000
+peer pfn=ok flags=1 HR=0x00000000
+peer init2 pfn=ok flags=0 HR=0x80158080
+peer init2 pfn=ok flags=1 HR=0x80158080
+peer init2 pfn=ok flags=2 HR=0x80158340
+peer init2 pfn=NULL flags=0 HR=0x80070057
+peer init2 pfn=0x1000 flags=0 HR=0x80158080
+client pfn=NULL flags=0 HR=0x80070057
+client pfn=NULL flags=1 HR=0x80070057
+client pfn=0x1000 flags=0 HR=0x00000000
+client pfn=0x1000 flags=1 HR=0x00000000
+client pfn=ok flags=2 HR=0x80158340
+client pfn=NULL flags=2 HR=0x80070057
+client pfn=ok flags=0 HR=0x00000000
+client pfn=ok flags=1 HR=0x00000000
+client init2 pfn=ok flags=0 HR=0x80158080
+client init2 pfn=ok flags=1 HR=0x80158080
+client init2 pfn=ok flags=2 HR=0x80158340
+client init2 pfn=NULL flags=0 HR=0x80070057
+client init2 pfn=0x1000 flags=0 HR=0x80158080
+server pfn=NULL flags=0 HR=0x80070057
+server pfn=NULL flags=1 HR=0x80070057
+server pfn=0x1000 flags=0 HR=0x00000000
+server pfn=0x1000 flags=1 HR=0x00000000
+server pfn=ok flags=2 HR=0x80158340
+server pfn=NULL flags=2 HR=0x80070057
+server pfn=ok flags=0 HR=0x00000000
+server pfn=ok flags=1 HR=0x00000000
+server init2 pfn=ok flags=0 HR=0x80158080
+server init2 pfn=ok flags=1 HR=0x80158080
+server init2 pfn=ok flags=2 HR=0x80158340
+server init2 pfn=NULL flags=0 HR=0x80070057
+server init2 pfn=0x1000 flags=0 HR=0x80158080
