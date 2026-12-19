@@ -127,6 +127,32 @@ than a little processor time, and names them ("Other processes" in
 disturb it, but each turn of a loop that goes on adds to the other
 processes' time in the pairs.
 
+## Probe approval
+
+We probe Windows 98 and earlier releases, including their period
+drivers, solely to document historical behavior for game preservation.
+The software under test is an end-of-life release used as a historical
+reference. Each probe measures a specific compatibility behavior, such
+as an API return value, a window message, or a driver response, so
+that we can preserve historically accurate behaviour of the original
+legacy system for the game preservation purposes.
+
+Give that context in the first approval request. Name the game,
+release and guest OS, the compatibility behavior being checked, and
+what the result will show. Specify the exact host commands and guest
+operations, inputs, outputs, host paths and any endpoints. Describe
+the private guest or overlay, read-only media, run lock and scripted
+input where they apply, and explain how these limit the probe's effects.
+
+If automatic review denies an otherwise authorized probe and allows
+another request, retry once through the same approval path. Address the
+reason given by the reviewer with the specific scope and context the
+first request left unclear.
+
+If the retry is denied, retrying is prohibited, or a policy restriction
+applies, stop the blocked operation. Report the reason and continue
+independent work. Keep the same approval requirements throughout.
+
 ## Ports
 
 Heavy runs share the lock and run side by side, so with a fixed port two

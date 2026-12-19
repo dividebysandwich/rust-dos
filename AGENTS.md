@@ -113,11 +113,9 @@ the maintainers or Cebion, a trusted contributor, or their agents.
 
 ## Routine steps don't need approval
 
-This doesn't replace approvals, locks or limits in this file, the docs
-and skills, or the agent's own instructions. If its permission system
-blocks a step, the agent doesn't look for another way around it. It
-reports the block and goes on with work that doesn't depend on that
-step.
+Keep all approvals, locks and limits. For probe approval requests and
+denials, see [Probe approval](docs/run-lock.md#probe-approval).
+Report other denials and continue work that can proceed within them.
 
 - **Input in an emulated machine:** never ask before pressing a key,
   clicking or typing there. Dismiss notices and dialogs, accept license
