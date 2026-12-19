@@ -2,7 +2,10 @@
  "args": {
   "game": {
    "Program Files/Microsoft Games/MechCommander2/Mc2Rel.exe": "e4198185b1274fa237fe392b795f9da2",
+   "Program Files/Microsoft Games/MechCommander2/binkw32.dll": "7bc1d69030778d67233990161fadd1f6",
    "Program Files/Microsoft Games/MechCommander2/options.cfg": "8cd06e6818893a29d9c144c6323450ae",
+   "Program Files/Microsoft Games/MechCommander2/orgprefs.cfg": "511b36d80085ff954cb565937083d862",
+   "Program Files/Microsoft Games/MechCommander2/sniff.dat": "338ee982b1cbb1a5e200ac2c17ff5115",
    "REGISTRY.REG": "89ac2dbfd8c416e489d2ad31520f7f37"
   },
   "disc": {

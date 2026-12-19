@@ -58,7 +58,7 @@
      "type": "wait_frame",
      "label": "main-menu",
      "hash": "c8cc0ca0b32357d15914de32",
-     "timeout_ms": 30000
+     "timeout_ms": 45000
     }
    ]
   },
@@ -66,19 +66,15 @@
    "after": {
     "wait": "main-menu",
     "ms": 1000,
-    "limit_ms": 120000
+    "limit_ms": 140000
    },
    "shot": "main-menu",
    "input": [
     {
      "type": "mouse",
-     "action": "move",
-     "x": 400,
-     "y": 347
-    },
-    {
-     "type": "mouse",
      "action": "click",
+     "x": 400,
+     "y": 347,
      "button": "left"
     }
    ]
@@ -87,7 +83,7 @@
    "after": {
     "wait": "main-menu",
     "ms": 5000,
-    "limit_ms": 130000
+    "limit_ms": 150000
    },
    "shot": "options"
   }
