@@ -64,7 +64,7 @@ CPU's rate (#4248's), it gives them in instructions too:
 
 ```sh
 python3 fit.py results/res16-486-trio64-8.txt 13569 \
-    results/res16-pii350-virge-8.txt 141537
+    results/res16-pii350-virge-8.txt 102494
 ```
 
 ## Results
@@ -96,6 +96,7 @@ start; the discardable one's first load came from the disk, which
 rust-dos doesn't time (#4700).
 
 In instructions of each CPU (its time by #4248's rates, 13,569 and
-141,537 a ms), the two CPUs are close: FindResource 1,003 and 895, a
-read 5,810 and 6,459 and 0.79 and 1.12 a byte, a load in memory 534
-and 427, a lock 87 and 89.
+102,494 a ms), a byte of a read costs the two CPUs about the same, and
+the Pentium II takes fewer for the rest: FindResource 1,003 and 648, a
+read 5,810 and 4,677 and 0.79 and 0.81 a byte, a load in memory 534
+and 309, a lock 87 and 64.

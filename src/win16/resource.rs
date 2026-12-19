@@ -59,15 +59,16 @@ const I486: Costs = Costs {
     lock: 87.0,
 };
 
-/// A Pentium II 350 (141,537 instructions a ms): FindResource 6.3 us,
-/// a read 45.6 us and 7.9 ns a byte, a load of a resource in memory
-/// 3 us, LockResource 0.6 us. The families between the two weren't
-/// measured, and take these instructions at their own speed (#4699).
+/// A Pentium II 350 (102,494 instructions a ms, #4248): FindResource
+/// 6.3 us, a read 45.6 us and 7.9 ns a byte, a load of a resource in
+/// memory 3 us, LockResource 0.6 us. The families between the two
+/// weren't measured, and take these instructions at their own speed
+/// (#4699).
 const PENTIUM_II: Costs = Costs {
-    find: 895.0,
-    read: [6_459.0, 1.123],
-    cached: 427.0,
-    lock: 89.0,
+    find: 648.0,
+    read: [4_677.0, 0.813],
+    cached: 309.0,
+    lock: 64.0,
 };
 
 /// Let the time of `of` the emulated CPU's family's costs pass.

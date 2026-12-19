@@ -6,6 +6,7 @@
 
 use crate::win16;
 
+use rust_dos::cpu::CpuModel;
 use rust_dos_ne as ne;
 use win16::{CODE, Code, program, program_with_resources, run_in_memory};
 
@@ -410,12 +411,13 @@ const GET_TICK_COUNT: u16 = 13;
 const LEFT: u8 = 0x30;
 
 /// A program that finds, loads, locks and frees its RCDATA resource 1
-/// ten times and ends with the milliseconds that took (GetTickCount).
-fn timed_loads(data: &[u8], flags: u16) -> Vec<u8> {
+/// `times` times and ends with the milliseconds that took
+/// (GetTickCount).
+fn timed_loads(data: &[u8], flags: u16, times: u8) -> Vec<u8> {
     let mut code = Code::new();
     code.call("USER", GET_TICK_COUNT)
         .emit(&[0x50]) // push ax
-        .emit(&[0xC7, 0x06, LEFT, 0, 10, 0]); // mov word [LEFT],10
+        .emit(&[0xC7, 0x06, LEFT, 0, times, 0]); // mov word [LEFT],times
     let top = code.here();
     code.emit(&[0x57]) // push di: instance
         .push(0)
@@ -447,12 +449,12 @@ fn timed_loads(data: &[u8], flags: u16) -> Vec<u8> {
     exe
 }
 
-/// The milliseconds `timed_loads` of 32 KB with `flags` took on a 486
-/// at `cycles`.
-fn loads_ms(test: &str, flags: u16, cycles: u32) -> u8 {
-    let exe = timed_loads(&[0x5A; 0x8000], flags);
+/// The milliseconds `timed_loads` of 32 KB `times` times with `flags`
+/// took on a `model` at `cycles`.
+fn loads_ms(test: &str, model: CpuModel, flags: u16, cycles: u32, times: u8) -> u8 {
+    let exe = timed_loads(&[0x5A; 0x8000], flags, times);
     let (ms, log) = crate::win16::run_with(test, exe, |cpu, _| {
-        cpu.model = rust_dos::cpu::CpuModel::I486;
+        cpu.model = model;
         cpu.bus.set_cycles_per_ms(cycles);
     });
     assert_ne!(ms, 0, "the loads took no time:\n{log}");
@@ -467,14 +469,26 @@ fn loads_ms(test: &str, flags: u16, cycles: u32) -> u8 {
 /// only its first lock reads it: ten take about 3.5 ms.
 #[test]
 fn a_486s_resource_loads_take_the_time_a_486_took() {
-    let read = loads_ms("resource_time_read", 0x0C30, 13_569);
+    let read = loads_ms("resource_time_read", CpuModel::I486, 0x0C30, 13_569, 10);
     assert!((23..=26).contains(&read), "{read} ms for ten reads");
-    let cached = loads_ms("resource_time_cached", 0x1030, 13_569);
+    let cached = loads_ms("resource_time_cached", CpuModel::I486, 0x1030, 13_569, 10);
     assert!(
         (2..=5).contains(&cached),
         "{cached} ms for ten cached loads"
     );
     // At twice the speed, the instructions take half the time.
-    let fast = loads_ms("resource_time_fast", 0x0C30, 2 * 13_569);
+    let fast = loads_ms("resource_time_fast", CpuModel::I486, 0x0C30, 2 * 13_569, 10);
     assert!((11..=13).contains(&fast), "{fast} ms at twice the speed");
+}
+
+/// On Windows 98 SE a Pentium II 350 took 6.3 us to find a resource,
+/// 45.6 us and 7.9 ns a byte to load a non-discardable one and 0.6 us
+/// to lock it (fixtures/probe-win16-resource-time): forty loads of
+/// 32 KB take about 12.5 ms at its speed, #4248's 102,494 instructions
+/// a ms. Costs turned into instructions at another family's rate, such
+/// as the K6-2's 141,537, make them take about 17 ms.
+#[test]
+fn a_pentium_iis_resource_loads_take_the_time_a_pentium_ii_took() {
+    let read = loads_ms("resource_time_p2", CpuModel::PentiumII, 0x0C30, 102_494, 40);
+    assert!((11..=14).contains(&read), "{read} ms for forty reads");
 }
