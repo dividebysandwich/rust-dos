@@ -1,0 +1,37 @@
+# MFC42 startup operations on Windows 98 SE
+
+The guest helper builds an empty pointer list and an unbound
+synchronization base. Both are destroyed while still empty. Their
+derived classes in a program replace the first word on construction.
+The probe checks that it was set, the remaining fields and a sentinel
+just beyond each object. This does not establish virtual dispatch
+through the base tables or destruction with allocated nodes or live
+handles.
+
+The string tests cover sharing, self-assignment, detaching before
+changing case, substring search and slicing, concatenation and null
+construction. Negative and past-end indexes check the boundary cases.
+The string result occupies the hidden first argument. The helper
+checks the return pointer and stack balance for ordinary calls. It
+also reads the time into a four-byte result and formats a fixed
+timestamp at noon UTC on January 1, 2000.
+
+Use an x86 Visual Studio 2019 developer command prompt with PowerShell.
+Set `$src` to this folder, `$build` to an empty private folder,
+`$root` to the checkout, `$image` to the Windows 98 SE image, `$box` to
+86Box and `$work` to a new run directory. The first run uses the
+system's own ANSI runtime 6.00.8447.0. For the second, set `$mfc` to
+the MFC42.DLL installed by the English CD of Sorry! (4.21.7160) and
+set `$otherWork` to a different new run directory.
+
+```powershell
+Push-Location $build
+rust-dos-lock shared --name mfc-startup-build -- cmd.exe /c "$src/build.cmd"
+Pop-Location
+rust-dos-lock shared --name mfc-startup -- python "$root/tools/guest_probe.py" --kind windows --image $image --86box $box --put "$build/prb.exe=C:\PRB.EXE" --run 'C:\PRB.EXE' --log 'C:\PRB.TXT' --done done --work $work --out "$build/results-win98se.txt"
+rust-dos-lock shared --name mfc-startup -- python "$root/tools/guest_probe.py" --kind windows --image $image --86box $box --put "$build/prb.exe=C:\PRB.EXE" --put "$mfc=C:\MFC42.DLL" --run 'C:\PRB.EXE' --log 'C:\PRB.TXT' --done done --work $otherWork --out "$build/results-421.txt"
+```
+
+The built-in runtime targets the first result. Version 4.21 gave the
+same visible strings but used the exact lengths as capacities and
+copied whole slices where 6.00 shared the source allocation.

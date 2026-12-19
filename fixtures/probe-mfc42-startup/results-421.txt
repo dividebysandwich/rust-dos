@@ -1,0 +1,24 @@
+list self=1 table=1 fields=0,0,0,0,0,13 next=77
+sync self=1 table=1 handle=0 next=77
+initial self=1 refs=1 len=5 cap=5 <aBcDe>
+copy self=1 refs=2 len=5 cap=5 <aBcDe>
+shares=1
+case self=1 refs=1 len=5 cap=5 <abcde>
+original self=1 refs=1 len=5 cap=5 <aBcDe>
+find hit=1 miss=-1 empty=0
+assign self=1 refs=2 len=5 cap=5 <abcde>
+shared=1
+self assign self=1 refs=2 len=5 cap=5 <abcde>
+left self=1 refs=-1 len=0 cap=0 <>
+mid self=1 refs=1 len=5 cap=5 <abcde>
+left self=1 refs=-1 len=0 cap=0 <>
+mid self=1 refs=1 len=5 cap=5 <abcde>
+left self=1 refs=1 len=2 cap=2 <ab>
+mid self=1 refs=1 len=3 cap=3 <cde>
+left self=1 refs=1 len=5 cap=5 <abcde>
+mid self=1 refs=-1 len=0 cap=0 <>
+concat self=1 refs=1 len=9 cap=9 <abcde.txt>
+null self=1 refs=-1 len=0 cap=0 <>
+time self=1 clock=1
+format self=1 refs=1 len=21 cap=21 <2000 January Saturday>
+done
