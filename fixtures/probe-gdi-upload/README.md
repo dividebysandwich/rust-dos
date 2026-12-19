@@ -364,14 +364,20 @@ same at each depth but where it says:
   `gapst-` and `gapsw-` at 16 bits). rust-dos's bitmaps of the display's
   format are 5:6:5 at 16 bits on every card, as the Trio64's driver made
   them, so on the ViRGE its results depart from Windows' there (#4610).
-  SetDIBits of 5:5:5 bits into the Trio64's bitmap gave green a 0 as its
-  sixth bit: BitBlt from it then gave 1150 of 4096 pixels other than
-  SetDIBits straight into the section, and the 48 listed, as rust-dos
-  does. Green's top bit repeated, as the conversions between other
-  formats do, gives 1119 and misses x=95's 003363. CreateDIBitmap's
-  CBM_INIT goes the same way in rust-dos; blits, StretchDIBits and
-  SetDIBitsToDevice of 5:5:5 into such a bitmap weren't logged and keep
-  the top bit repeated.
+  SetDIBits of 5:5:5 bits into the Trio64's bitmap, then BitBlt from it,
+  gave 1150 of 4096 pixels other than SetDIBits straight into the section.
+  rust-dos widens 5:5:5 green into such a bitmap as the conversions
+  between other formats do, its top bit repeated as the sixth, and gives
+  1119 and misses x=95's 003363 of the 48 listed. A 0 as green's sixth bit
+  gives 1150 and the 48, but the Trio64's stored values were never read
+  back: the count rests on rust-dos's own rule from 5:6:5 into 1 bit, and
+  GetPixel's 008400 after 5:5:5 0x0200 in the timings
+  (`pii350-trio64-w32-16bpp.txt`, `486-trio64-w32-16bpp.txt`,
+  `x-486-trio64-16.txt`) fits both readings. With that 0, 5:5:5 white
+  would be stored as 0xFFDF through LoadBitmap, LoadImage and
+  OleLoadPicture too, so rust-dos keeps the top bit repeated until a probe
+  reads the stored values back (#4643). CreateDIBitmap's CBM_INIT goes the
+  same way.
   At 24 bits the ViRGE's bitmap of 5:6:5 bits set by SetDIBits went into
   1 bit otherwise than rust-dos's for 3 of the 127 values listed, in
   every line. No widening of 5:6:5 to 8 bits a channel that was tried

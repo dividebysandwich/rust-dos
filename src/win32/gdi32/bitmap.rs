@@ -1188,19 +1188,6 @@ fn set_bits(
     // RLE codes and deeper colours go into a 1-bit section by the rule
     // into a monochrome bitmap, white to its entry nearer white (gaps.c).
     let inverted = !dst.mono && dst.bpp == 1 && white_entry(&dst.colors) == 0;
-    // 16-bit 5:5:5 bits into a bitmap of the display's format of 5:6:5
-    // take a 0 as green's sixth bit: on the Trio64 at 16 bits, BitBlt
-    // from such a bitmap into a 1-bit section gave 1150 pixels other
-    // than SetDIBits straight into it, as the low bit 0 does and the top
-    // bit repeated doesn't (gaps-pii350-trio64-w32-16.txt). That is the
-    // display driver's conversion. Other paths into 5:6:5, a DIB section
-    // of those masks among them, aren't logged and widen as
-    // `draw::convert` does.
-    let widen = dest == upload::Dest::Display
-        && src.bpp == 16
-        && dst.bpp == 16
-        && src.masks == surface::default_masks(16)
-        && dst.masks == [0xF800, 0x07E0, 0x001F];
     let width = info.width.max(0) as usize;
     // Row `r` of `src` goes on the bitmap's row height - first - n + r,
     // for either row order: `src` has its rows top first.
@@ -1218,14 +1205,10 @@ fn set_bits(
                 v
             } else if dst.mono || (dst.bpp == 1 && (src.bpp > 8 || rle)) {
                 (mono.white(src.color_of(v), v, x) != inverted) as u32
-            } else if widen {
-                (v & 0x7FE0) << 1 | v & 0x1F
+            } else if rare {
+                xlat.get_rare(&src, v, x, &dst)
             } else {
-                if rare {
-                    xlat.get_rare(&src, v, x, &dst)
-                } else {
-                    xlat.get(&src, v, &dst)
-                }
+                xlat.get(&src, v, &dst)
             };
             dst.put(x, row, nv);
         }
