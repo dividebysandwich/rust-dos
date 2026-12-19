@@ -5058,3 +5058,688 @@ fn console_titles_follow_child_console_attachment() {
     let (code, text) = run_with(Win98Se, "console_title_child", exe, &children);
     assert_eq!(code, 0, "console title child check {code} failed: {text}");
 }
+
+/// Push `args` (the first pushed last, as C does) and call `target`.
+fn call_args(
+    a: &mut CodeAssembler,
+    target: AsmMemoryOperand,
+    args: &[i32],
+) -> Result<(), IcedError> {
+    for &arg in args.iter().rev() {
+        a.push(arg)?;
+    }
+    a.call(target)
+}
+
+/// The INF the SETUPAPI test reads: a string, a quoted field, a line
+/// without a key, two lines of one key, and an install section whose
+/// file goes to a folder id the program sets.
+const SETUPAPI_INF: &[u8] = b"[Version]\r\n\
+Signature=\"$Chicago$\"\r\n\
+[Strings]\r\n\
+NAME=\"Probe\"\r\n\
+[First]\r\n\
+key1 = one, \"two, three\", %NAME%\r\n\
+nokey, field2\r\n\
+Key1 = second\r\n\
+[Install]\r\n\
+CopyFiles=Files.Copy\r\n\
+[DestinationDirs]\r\n\
+Files.Copy=49000\r\n\
+[Files.Copy]\r\n\
+INST.TXT,SRC.TXT,,0\r\n";
+
+/// Windows 98 has a SETUPAPI.DLL that reads INF files and copies files
+/// through queues, as the ADVPACK.DLL of DirectX Media 6.0's
+/// DXM6PTCH.EXE does (fixtures/probe-setupapi has what Windows 98 SE
+/// does). The program finds lines by key, case aside, reads fields with
+/// the strings put in, gets ERROR_INSUFFICIENT_BUFFER with the size for
+/// a buffer too small, ERROR_LINE_NOT_FOUND for a section that isn't
+/// there, and ERROR_INVALID_PARAMETER for a folder id below 0x8000. A
+/// queue's copy and an install's file go through its callback, which
+/// hears 7 notifications for each one file, and an install with flags
+/// past SPINST_FILES fails with ERROR_INVALID_FLAGS. It ends with the
+/// number of the first check that failed, or 0. Without the DLL, it
+/// doesn't start.
+#[test]
+fn setupapi_reads_infs_and_copies_through_queues() {
+    let names: &[&str] = &[
+        "SetupOpenInfFileA",
+        "SetupFindFirstLineA",
+        "SetupGetStringFieldA",
+        "SetupGetLineTextA",
+        "SetupFindNextMatchLineA",
+        "SetupSetDirectoryIdA",
+        "SetupOpenFileQueue",
+        "SetupInitDefaultQueueCallbackEx",
+        "SetupQueueCopyA",
+        "SetupCommitFileQueueA",
+        "SetupDefaultQueueCallbackA",
+        "SetupInstallFromInfSectionA",
+    ];
+    let kernel32: &[&str] = &["GetLastError", "GetFileAttributesA"];
+    let imports: &[(&str, &[&str])] = &[("SETUPAPI.DLL", names), ("KERNEL32.DLL", kernel32)];
+    let mut data = vec![0u8; 0x300];
+    let mut put = |at: usize, text: &[u8]| data[at..at + text.len()].copy_from_slice(text);
+    put(0x000, b"C:\\TEST.INF\0");
+    put(0x020, b"First\0");
+    put(0x028, b"KEY1\0");
+    put(0x030, b"Missing\0");
+    put(0x040, b"C:\\DEST\0");
+    put(0x050, b"C:\\\0");
+    put(0x058, b"SRC.TXT\0");
+    put(0x060, b"COPY.TXT\0");
+    put(0x070, b"Disk\0");
+    put(0x078, b"Install\0");
+    put(0x080, b"C:\\DEST\\COPY.TXT\0");
+    put(0x0A0, b"C:\\DEST\\INST.TXT\0");
+    put(0x0C0, b"key1\0");
+    // Two INFCONTEXTs at 100h and 110h; the size at 120h, the INF at
+    // 124h, the queue at 128h, the default callback's context at 12Ch,
+    // the notifications counted at 130h, the callback's address at 134h;
+    // the buffer at 200h.
+    let exe = program(imports, &data, |a, l| {
+        let f = |name: &str| l.import(names.iter().position(|n| *n == name).unwrap());
+        let k =
+            |name: &str| l.import(names.len() + kernel32.iter().position(|n| *n == name).unwrap());
+        let at = |offset: u32| l.at(offset) as i32;
+        let var = |offset: u32| dword_ptr(l.at(offset));
+        let mut fail = a.create_label();
+        // The callback: count, then the default callback's answer.
+        let mut over = a.create_label();
+        a.call(over)?;
+        a.inc(dword_ptr(l.at(0x130)))?;
+        a.jmp(f("SetupDefaultQueueCallbackA"))?;
+        a.set_label(&mut over)?;
+        a.pop(eax)?;
+        a.mov(var(0x134), eax)?;
+
+        a.mov(ebx, 1)?;
+        call_args(a, f("SetupOpenInfFileA"), &[at(0), 0, 2, 0])?;
+        a.cmp(eax, -1)?;
+        a.je(fail)?;
+        a.mov(var(0x124), eax)?;
+
+        a.mov(ebx, 2)?;
+        for arg in [at(0x100), at(0x28), at(0x20)] {
+            a.push(arg)?;
+        }
+        a.push(var(0x124))?;
+        a.call(f("SetupFindFirstLineA"))?;
+        a.cmp(eax, 1)?;
+        a.jne(fail)?;
+
+        a.mov(ebx, 3)?;
+        let field = |n: i32| [at(0x100), n, at(0x200), 64, at(0x120)];
+        call_args(a, f("SetupGetStringFieldA"), &field(2))?;
+        a.cmp(eax, 1)?;
+        a.jne(fail)?;
+        a.cmp(var(0x120), 11)?;
+        a.jne(fail)?;
+
+        a.mov(ebx, 4)?;
+        call_args(a, f("SetupGetStringFieldA"), &field(3))?;
+        a.cmp(eax, 1)?;
+        a.jne(fail)?;
+        a.cmp(var(0x200), i32::from_le_bytes(*b"Prob"))?;
+        a.jne(fail)?;
+
+        a.mov(ebx, 5)?;
+        let text = [at(0x100), 0, 0, 0, at(0x200), 3, at(0x120)];
+        call_args(a, f("SetupGetLineTextA"), &text)?;
+        a.test(eax, eax)?;
+        a.jne(fail)?;
+        a.call(k("GetLastError"))?;
+        a.cmp(eax, 0x7A)?;
+        a.jne(fail)?;
+        a.cmp(var(0x120), 21)?;
+        a.jne(fail)?;
+
+        a.mov(ebx, 6)?;
+        call_args(
+            a,
+            f("SetupFindNextMatchLineA"),
+            &[at(0x100), at(0xC0), at(0x110)],
+        )?;
+        a.cmp(eax, 1)?;
+        a.jne(fail)?;
+        let second = [at(0x110), 1, at(0x200), 64, at(0x120)];
+        call_args(a, f("SetupGetStringFieldA"), &second)?;
+        a.cmp(var(0x200), i32::from_le_bytes(*b"seco"))?;
+        a.jne(fail)?;
+
+        a.mov(ebx, 7)?;
+        for arg in [at(0x100), 0, at(0x30)] {
+            a.push(arg)?;
+        }
+        a.push(var(0x124))?;
+        a.call(f("SetupFindFirstLineA"))?;
+        a.test(eax, eax)?;
+        a.jne(fail)?;
+        a.call(k("GetLastError"))?;
+        a.cmp(eax, 0xE000_0102u32 as i32)?;
+        a.jne(fail)?;
+
+        a.mov(ebx, 8)?;
+        a.push(at(0x40))?;
+        a.push(5)?;
+        a.push(var(0x124))?;
+        a.call(f("SetupSetDirectoryIdA"))?;
+        a.test(eax, eax)?;
+        a.jne(fail)?;
+        a.call(k("GetLastError"))?;
+        a.cmp(eax, 0x57)?;
+        a.jne(fail)?;
+
+        a.mov(ebx, 9)?;
+        a.push(at(0x40))?;
+        a.push(49000)?;
+        a.push(var(0x124))?;
+        a.call(f("SetupSetDirectoryIdA"))?;
+        a.cmp(eax, 1)?;
+        a.jne(fail)?;
+
+        a.mov(ebx, 10)?;
+        a.call(f("SetupOpenFileQueue"))?;
+        a.mov(var(0x128), eax)?;
+        call_args(a, f("SetupInitDefaultQueueCallbackEx"), &[-1, 0, 0, 0, 0])?;
+        a.mov(var(0x12C), eax)?;
+        for arg in [0, at(0x60), at(0x40), 0, at(0x70), at(0x58), 0, at(0x50)] {
+            a.push(arg)?;
+        }
+        a.push(var(0x128))?;
+        a.call(f("SetupQueueCopyA"))?;
+        a.cmp(eax, 1)?;
+        a.jne(fail)?;
+        a.push(var(0x12C))?;
+        a.push(var(0x134))?;
+        a.push(var(0x128))?;
+        a.push(0)?;
+        a.call(f("SetupCommitFileQueueA"))?;
+        a.cmp(eax, 1)?;
+        a.jne(fail)?;
+        a.cmp(var(0x130), 7)?;
+        a.jne(fail)?;
+
+        a.mov(ebx, 11)?;
+        call_args(a, k("GetFileAttributesA"), &[at(0x80)])?;
+        a.cmp(eax, -1)?;
+        a.je(fail)?;
+
+        // SetupInstallFromInfSectionA(owner, inf, section, flags, key,
+        // source, copy flags, callback, context, device set, device).
+        for (check, flags) in [(12, 0x7F), (13, 0x10)] {
+            a.mov(ebx, check)?;
+            a.push(0)?;
+            a.push(0)?;
+            a.push(var(0x12C))?;
+            a.push(var(0x134))?;
+            a.push(0)?;
+            a.push(0)?;
+            a.push(0)?;
+            a.push(flags)?;
+            a.push(at(0x78))?;
+            a.push(var(0x124))?;
+            a.push(0)?;
+            a.call(f("SetupInstallFromInfSectionA"))?;
+            if flags == 0x7F {
+                a.test(eax, eax)?;
+                a.jne(fail)?;
+                a.call(k("GetLastError"))?;
+                a.cmp(eax, 0x3EC)?;
+                a.jne(fail)?;
+            } else {
+                a.cmp(eax, 1)?;
+                a.jne(fail)?;
+                a.cmp(var(0x130), 14)?;
+                a.jne(fail)?;
+            }
+        }
+
+        a.mov(ebx, 14)?;
+        call_args(a, k("GetFileAttributesA"), &[at(0xA0)])?;
+        a.cmp(eax, -1)?;
+        a.je(fail)?;
+
+        a.xor(ebx, ebx)?;
+        a.set_label(&mut fail)?;
+        a.mov(eax, ebx)?;
+        a.ret()
+    });
+    let more = [
+        ("TEST.INF", SETUPAPI_INF.to_vec()),
+        ("SRC.TXT", b"source".to_vec()),
+    ];
+    let (code, text) = run_with(Win98Se, "setupapi", exe, &more);
+    assert_eq!(code, 0, "SETUPAPI check {code} failed: {text}");
+}
+
+/// A cabinet of a few bytes with a header's reserved area of 20 bytes,
+/// laid out as DirectX 9.0c's signed cabinets are, and at its end a
+/// PKCS #7 blob that holds the digest of the signed parts and no
+/// signer. The built-in WINTRUST.DLL checks the digest alone, where
+/// Windows also checks the signer (#4585).
+fn signed_cabinet() -> Vec<u8> {
+    use sha1::{Digest, Sha1};
+    fn der(tag: u8, inner: &[u8]) -> Vec<u8> {
+        let mut out = vec![tag, inner.len() as u8];
+        out.extend_from_slice(inner);
+        out
+    }
+    let mut cab = vec![0u8; 60];
+    cab[..4].copy_from_slice(b"MSCF");
+    cab[30] = 4;
+    cab[36] = 20;
+    cab.extend_from_slice(b"folders, files and data");
+    let end = cab.len();
+    let mut sha = Sha1::new();
+    for part in [&cab[..4], &cab[8..36], &cab[38..40], &cab[60..end]] {
+        sha.update(part);
+    }
+    let digest = sha.finalize();
+    // ContentInfo { oid, [0] SignedData { version, algorithms,
+    // contentInfo { oid, [0] SpcIndirectDataContent { data, DigestInfo
+    // } } } }.
+    let mut algorithm = der(0x06, &[0x2B, 0x0E, 0x03, 0x02, 0x1A]);
+    algorithm.extend(der(0x05, &[]));
+    let mut digest_info = der(0x30, &algorithm);
+    digest_info.extend(der(0x04, &digest));
+    let mut indirect = der(0x30, &der(0x06, &[1]));
+    indirect.extend(der(0x30, &digest_info));
+    let mut content = der(0x06, &[2]);
+    content.extend(der(0xA0, &der(0x30, &indirect)));
+    let mut signed = der(0x02, &[1]);
+    signed.extend(der(0x31, &[]));
+    signed.extend(der(0x30, &content));
+    let mut info = der(0x06, &[3]);
+    info.extend(der(0xA0, &der(0x30, &signed)));
+    let signature = der(0x30, &info);
+    cab[44..48].copy_from_slice(&(end as u32).to_le_bytes());
+    cab[48..52].copy_from_slice(&(signature.len() as u32).to_le_bytes());
+    cab.extend_from_slice(&signature);
+    cab
+}
+
+/// Windows 98 SE has a WINTRUST.DLL whose WinVerifyTrust checks a signed
+/// cabinet, as DirectX 9.0c's DSETUP32.DLL asks it to before it opens
+/// each of its cabinets (#2830; fixtures/probe-wintrust has what Windows
+/// 98 SE answers). The program asks, with WINTRUST_ACTION_GENERIC_VERIFY_V2
+/// and the file's path: 0 for the signed cabinet, TRUST_E_BAD_DIGEST for
+/// the same with a byte changed, TRUST_E_NOSIGNATURE for one without a
+/// signature, CRYPT_E_FILE_ERROR with error 2 for one that isn't there,
+/// and TRUST_E_PROVIDER_UNKNOWN for another action. It ends with the
+/// number of the first check that failed, or 0. Without the DLL, it
+/// doesn't start.
+#[test]
+fn wintrust_checks_signed_cabinets() {
+    let wintrust: &[&str] = &["WinVerifyTrust"];
+    let kernel32: &[&str] = &["GetLastError"];
+    let imports: &[(&str, &[&str])] = &[("WINTRUST.DLL", wintrust), ("KERNEL32.DLL", kernel32)];
+    let mut data = vec![0u8; 0x200];
+    let mut put = |at: usize, bytes: &[u8]| data[at..at + bytes.len()].copy_from_slice(bytes);
+    // WINTRUST_ACTION_GENERIC_VERIFY_V2 at 0, another GUID at 10h.
+    put(
+        0x00,
+        &[
+            0x6B, 0xC5, 0xAA, 0x00, 0x44, 0xCD, 0xD0, 0x11, 0x8C, 0xC2, 0x00, 0xC0, 0x4F, 0xC2,
+            0x95, 0xEE,
+        ],
+    );
+    put(0x10, &[7; 16]);
+    // The paths, in UTF-16, at 100h, 120h, 140h and 160h.
+    let wide = |s: &str| -> Vec<u8> {
+        s.encode_utf16()
+            .chain([0])
+            .flat_map(|u| u.to_le_bytes())
+            .collect()
+    };
+    put(0x100, &wide("C:\\S.CAB"));
+    put(0x120, &wide("C:\\B.CAB"));
+    put(0x140, &wide("C:\\P.CAB"));
+    put(0x160, &wide("C:\\M.CAB"));
+    // WINTRUST_FILE_INFO at 40h, WINTRUST_DATA at 60h: no UI, a file.
+    put(0x40, &0x10u32.to_le_bytes());
+    put(0x60, &0x30u32.to_le_bytes());
+    put(0x6C, &2u32.to_le_bytes());
+    put(0x74, &1u32.to_le_bytes());
+    let exe = program(imports, &data, |a, l| {
+        let verify = l.import(0);
+        let last_error = l.import(1);
+        let at = |offset: u32| l.at(offset) as i32;
+        let mut fail = a.create_label();
+        a.mov(dword_ptr(l.at(0x78)), at(0x40))?;
+        let checks = [
+            (1, 0x100, 0, 0),
+            (2, 0x120, 0, 0x8009_6010u32),
+            (3, 0x140, 0, 0x800B_0100),
+            (4, 0x160, 0, 0x8009_2003),
+            (6, 0x100, 0x10, 0x800B_0001),
+        ];
+        for (check, path, action, want) in checks {
+            a.mov(ebx, check)?;
+            a.mov(dword_ptr(l.at(0x44)), at(path))?;
+            a.push(at(0x60))?;
+            a.push(at(action))?;
+            a.push(-1)?;
+            a.call(verify)?;
+            a.cmp(eax, want as i32)?;
+            a.jne(fail)?;
+            if check == 4 {
+                a.mov(ebx, 5)?;
+                a.call(last_error)?;
+                a.cmp(eax, 2)?;
+                a.jne(fail)?;
+            }
+        }
+        a.xor(ebx, ebx)?;
+        a.set_label(&mut fail)?;
+        a.mov(eax, ebx)?;
+        a.ret()
+    });
+    let signed = signed_cabinet();
+    let mut changed = signed.clone();
+    changed[62] ^= 0x5A;
+    let mut plain = signed[..60].to_vec();
+    plain[30] = 0;
+    let more = [("S.CAB", signed), ("B.CAB", changed), ("P.CAB", plain)];
+    let (code, text) = run_with(Win98Se, "wintrust", exe, &more);
+    assert_eq!(code, 0, "WINTRUST check {code} failed: {text}");
+}
+
+/// The MSZIP cabinet of fixtures/probe-setupapi-cabinet's cabs.h:
+/// SMALL.TXT (28 bytes) and BIG.TXT (103982 bytes, four blocks).
+fn probe_zip_cabinet() -> Vec<u8> {
+    let header = include_str!("../../fixtures/probe-setupapi-cabinet/cabs.h");
+    let body = &header[header.find("zip_cab[").unwrap()..];
+    let body = &body[body.find('{').unwrap() + 1..body.find("};").unwrap()];
+    body.split(',')
+        .map(str::trim)
+        .filter(|b| !b.is_empty())
+        .map(|b| u8::from_str_radix(b.trim_start_matches("0x"), 16).unwrap())
+        .collect()
+}
+
+/// Windows 98 SE's SETUPAPI.DLL extracts cabinets for a callback, as
+/// DirectX 9.0c's DSETUP32.DLL has it extract its own (#2830;
+/// fixtures/probe-setupapi-cabinet has what Windows 98 SE does), and
+/// gives an INF's SP_INF_INFORMATION. The program iterates over the
+/// probe's MSZIP cabinet with a callback that puts SMALL.TXT at
+/// C:\S.TXT and the other file at C:\B.TXT: the iteration succeeds, the
+/// callback hears five notifications (the cabinet, and each file and its
+/// extraction), and both files are there at their sizes. An INF's
+/// information needs 64 bytes: the header, one entry of 24, its path and
+/// its [Version] line. It ends with the number of the first check that
+/// failed, or 0. Without these functions, it doesn't start.
+#[test]
+fn setupapi_extracts_cabinets() {
+    let names: &[&str] = &[
+        "SetupIterateCabinetA",
+        "SetupOpenInfFileA",
+        "SetupGetInfInformationA",
+    ];
+    let kernel32: &[&str] = &["GetFileSize", "CreateFileA"];
+    let imports: &[(&str, &[&str])] = &[("SETUPAPI.DLL", names), ("KERNEL32.DLL", kernel32)];
+    let mut data = vec![0u8; 0x100];
+    let mut put = |at: usize, text: &[u8]| data[at..at + text.len()].copy_from_slice(text);
+    put(0x00, b"C:\\Z.CAB\0");
+    put(0x10, b"C:\\S.TXT\0");
+    put(0x20, b"C:\\B.TXT\0");
+    put(0x30, b"C:\\TEST.INF\0");
+    // The notifications counted at 80h, the callback's address at 84h,
+    // the size at 88h.
+    let exe = program(imports, &data, |a, l| {
+        let f = |name: &str| l.import(names.iter().position(|n| *n == name).unwrap());
+        let k =
+            |name: &str| l.import(names.len() + kernel32.iter().position(|n| *n == name).unwrap());
+        let at = |offset: u32| l.at(offset) as i32;
+        let var = |offset: u32| dword_ptr(l.at(offset));
+        let mut fail = a.create_label();
+        // The callback(context, notification, param1, param2): for
+        // FILEINCABINET, the target by the file's size, and FILEOP_DOIT;
+        // else NO_ERROR.
+        let mut over = a.create_label();
+        let mut other = a.create_label();
+        let mut copy = a.create_label();
+        a.call(over)?;
+        a.inc(var(0x80))?;
+        a.cmp(dword_ptr(esp + 8), 0x11)?;
+        a.jne(other)?;
+        a.push(esi)?;
+        a.push(edi)?;
+        a.mov(edi, dword_ptr(esp + 20))?;
+        a.mov(esi, at(0x20))?;
+        a.cmp(dword_ptr(edi + 4), 28)?;
+        a.jne(copy)?;
+        a.mov(esi, at(0x10))?;
+        a.set_label(&mut copy)?;
+        a.add(edi, 18)?;
+        a.mov(ecx, 9)?;
+        a.rep().movsb()?;
+        a.pop(edi)?;
+        a.pop(esi)?;
+        a.mov(eax, 1)?;
+        a.ret_1(16)?;
+        a.set_label(&mut other)?;
+        a.xor(eax, eax)?;
+        a.ret_1(16)?;
+        a.set_label(&mut over)?;
+        a.pop(eax)?;
+        a.mov(var(0x84), eax)?;
+
+        a.mov(ebx, 1)?;
+        a.push(0)?;
+        a.push(var(0x84))?;
+        a.push(0)?;
+        a.push(at(0))?;
+        a.call(f("SetupIterateCabinetA"))?;
+        a.cmp(eax, 1)?;
+        a.jne(fail)?;
+        a.mov(ebx, 2)?;
+        a.cmp(var(0x80), 5)?;
+        a.jne(fail)?;
+        for (check, path, size) in [(3, 0x10, 28), (4, 0x20, 103_982)] {
+            a.mov(ebx, check)?;
+            // CreateFileA(path, GENERIC_READ, share read, 0, OPEN_EXISTING,
+            // 0, 0).
+            call_args(
+                a,
+                k("CreateFileA"),
+                &[at(path), 0x8000_0000u32 as i32, 1, 0, 3, 0, 0],
+            )?;
+            a.cmp(eax, -1)?;
+            a.je(fail)?;
+            a.push(0)?;
+            a.push(eax)?;
+            a.call(k("GetFileSize"))?;
+            a.cmp(eax, size)?;
+            a.jne(fail)?;
+        }
+
+        a.mov(ebx, 5)?;
+        call_args(a, f("SetupOpenInfFileA"), &[at(0x30), 0, 2, 0])?;
+        a.cmp(eax, -1)?;
+        a.je(fail)?;
+        // SetupGetInfInformationA(inf, INFINFO_INF_SPEC_IS_HINF, no
+        // buffer, 0, the size).
+        a.push(at(0x88))?;
+        a.push(0)?;
+        a.push(0)?;
+        a.push(1)?;
+        a.push(eax)?;
+        a.call(f("SetupGetInfInformationA"))?;
+        a.cmp(eax, 1)?;
+        a.jne(fail)?;
+        a.mov(ebx, 6)?;
+        a.cmp(var(0x88), 64)?;
+        a.jne(fail)?;
+
+        a.xor(ebx, ebx)?;
+        a.set_label(&mut fail)?;
+        a.mov(eax, ebx)?;
+        a.ret()
+    });
+    let more = [
+        ("Z.CAB", probe_zip_cabinet()),
+        (
+            "TEST.INF",
+            b"[Version]\r\nSignature=\"$Chicago$\"\r\n".to_vec(),
+        ),
+    ];
+    let (code, text) = run_with(Win98Se, "setupapi_cabinets", exe, &more);
+    assert_eq!(code, 0, "SETUPAPI cabinet check {code} failed: {text}");
+}
+
+/// Windows 98 SE's SETUPAPI.DLL copies an INF into C:\WINDOWS\INF as
+/// oemN.inf and gives its name, and lists the machine's devices with
+/// their registry properties, as DirectX 9.0c's DXUPDATE.DLL needs to
+/// start (#4590; fixtures/probe-setupapi-devices has what Windows 98 SE
+/// does). The program copies C:\T.INF, which becomes
+/// C:\WINDOWS\INF\oem0.inf (24 bytes with its zero), lists every class's
+/// devices, reads the first one's HardwareID size, sets its ConfigFlags
+/// to 20h and reads them back as REG_BINARY, walks the list to its end
+/// (ERROR_NO_MORE_ITEMS) and destroys it. It ends with the number of the
+/// first check that failed, or 0. Without these functions, it doesn't
+/// start.
+#[test]
+fn setupapi_copies_infs_and_lists_devices() {
+    let names: &[&str] = &[
+        "SetupCopyOEMInfA",
+        "SetupDiGetClassDevsA",
+        "SetupDiEnumDeviceInfo",
+        "SetupDiGetDeviceRegistryPropertyA",
+        "SetupDiSetDeviceRegistryPropertyA",
+        "SetupDiDestroyDeviceInfoList",
+    ];
+    let kernel32: &[&str] = &["GetLastError"];
+    let imports: &[(&str, &[&str])] = &[("SETUPAPI.DLL", names), ("KERNEL32.DLL", kernel32)];
+    let mut data = vec![0u8; 0x200];
+    let mut put = |at: usize, text: &[u8]| data[at..at + text.len()].copy_from_slice(text);
+    put(0x00, b"C:\\T.INF\0");
+    put(0x190, b"C:\\WINDOWS\\INF\\oem0.inf\0");
+    // The name at 40h, its size at 150h, the set at 154h, the device's
+    // SP_DEVINFO_DATA at 158h, a property's type at 178h and size at 17Ch,
+    // its value at 180h, the index at 184h. The set's handle is pushed
+    // from memory, so the calls that take it push their arguments one by
+    // one.
+    let exe = program(imports, &data, |a, l| {
+        let f = |name: &str| l.import(names.iter().position(|n| *n == name).unwrap());
+        let k =
+            |name: &str| l.import(names.len() + kernel32.iter().position(|n| *n == name).unwrap());
+        let at = |offset: u32| l.at(offset) as i32;
+        let var = |offset: u32| dword_ptr(l.at(offset));
+        let mut fail = a.create_label();
+
+        // SetupCopyOEMInfA(path, no media, SPOST_PATH, 0, the name,
+        // MAX_PATH, its size, no component).
+        a.mov(ebx, 1)?;
+        call_args(
+            a,
+            f("SetupCopyOEMInfA"),
+            &[at(0), 0, 1, 0, at(0x40), 0x104, at(0x150), 0],
+        )?;
+        a.cmp(eax, 1)?;
+        a.jne(fail)?;
+        a.mov(ebx, 2)?;
+        a.cmp(var(0x150), 24)?;
+        a.jne(fail)?;
+        a.mov(ebx, 3)?;
+        a.mov(esi, at(0x40))?;
+        a.mov(edi, at(0x190))?;
+        a.mov(ecx, 24)?;
+        a.repe().cmpsb()?;
+        a.jne(fail)?;
+
+        // SetupDiGetClassDevsA(no class, no enumerator, no window,
+        // DIGCF_ALLCLASSES).
+        a.mov(ebx, 4)?;
+        call_args(a, f("SetupDiGetClassDevsA"), &[0, 0, 0, 4])?;
+        a.cmp(eax, -1)?;
+        a.je(fail)?;
+        a.mov(var(0x154), eax)?;
+        a.mov(ebx, 5)?;
+        a.mov(var(0x158), 28)?;
+        a.push(at(0x158))?;
+        a.push(0)?;
+        a.push(var(0x154))?;
+        a.call(f("SetupDiEnumDeviceInfo"))?;
+        a.cmp(eax, 0)?;
+        a.je(fail)?;
+        // SPDRP_HARDWAREID's size: TRUE on Windows 98 SE.
+        a.mov(ebx, 6)?;
+        a.mov(var(0x17C), 0)?;
+        a.push(at(0x17C))?;
+        a.push(0)?;
+        a.push(0)?;
+        a.push(at(0x178))?;
+        a.push(1)?;
+        a.push(at(0x158))?;
+        a.push(var(0x154))?;
+        a.call(f("SetupDiGetDeviceRegistryPropertyA"))?;
+        a.cmp(eax, 1)?;
+        a.jne(fail)?;
+        a.cmp(var(0x17C), 0)?;
+        a.je(fail)?;
+        // SPDRP_CONFIGFLAGS set to 20h, then read back.
+        a.mov(ebx, 7)?;
+        a.mov(var(0x180), 0x20)?;
+        a.push(4)?;
+        a.push(at(0x180))?;
+        a.push(0xA)?;
+        a.push(at(0x158))?;
+        a.push(var(0x154))?;
+        a.call(f("SetupDiSetDeviceRegistryPropertyA"))?;
+        a.cmp(eax, 1)?;
+        a.jne(fail)?;
+        a.mov(ebx, 8)?;
+        a.mov(var(0x180), 0)?;
+        a.push(at(0x17C))?;
+        a.push(4)?;
+        a.push(at(0x180))?;
+        a.push(at(0x178))?;
+        a.push(0xA)?;
+        a.push(at(0x158))?;
+        a.push(var(0x154))?;
+        a.call(f("SetupDiGetDeviceRegistryPropertyA"))?;
+        a.cmp(eax, 1)?;
+        a.jne(fail)?;
+        a.cmp(var(0x180), 0x20)?;
+        a.jne(fail)?;
+        a.cmp(var(0x178), 3)?;
+        a.jne(fail)?;
+
+        // The devices to the end of the list.
+        a.mov(ebx, 9)?;
+        let mut next = a.create_label();
+        a.mov(var(0x184), 0)?;
+        a.set_label(&mut next)?;
+        a.inc(var(0x184))?;
+        a.cmp(var(0x184), 1000)?;
+        a.je(fail)?;
+        a.push(at(0x158))?;
+        a.push(var(0x184))?;
+        a.push(var(0x154))?;
+        a.call(f("SetupDiEnumDeviceInfo"))?;
+        a.cmp(eax, 0)?;
+        a.jne(next)?;
+        a.call(k("GetLastError"))?;
+        a.cmp(eax, 0x103)?;
+        a.jne(fail)?;
+
+        a.mov(ebx, 10)?;
+        a.push(var(0x154))?;
+        a.call(f("SetupDiDestroyDeviceInfoList"))?;
+        a.cmp(eax, 1)?;
+        a.jne(fail)?;
+
+        a.xor(ebx, ebx)?;
+        a.set_label(&mut fail)?;
+        a.mov(eax, ebx)?;
+        a.ret()
+    });
+    let more = [(
+        "T.INF",
+        b"[Version]\r\nSignature=\"$Chicago$\"\r\nClass=Media\r\n".to_vec(),
+    )];
+    let (code, text) = run_with(Win98Se, "setupapi_devices", exe, &more);
+    assert_eq!(code, 0, "SETUPAPI device check {code} failed: {text}");
+}

@@ -245,6 +245,9 @@ impl Machine {
         }
         let sound = Rc::new(RefCell::new(Sound::default()));
         cpu.bus.audio_device = Some(Box::new(PageAudio(sound.clone())));
+        // The sources' last seconds, which the settings window's Mixer
+        // page plays over again while the program waits.
+        cpu.bus.mixer.keep_history(true);
         cpu.bus.set_cycles_per_ms(settings.cycles.initial_cycles());
         let blank = Frame::new(video::SCREEN_WIDTH, video::SCREEN_HEIGHT);
         Machine {
@@ -467,6 +470,7 @@ impl Machine {
             }
         }
 
+        self.cpu.bus.mixer.set_play_preview(self.ui.previews_mixer());
         audio::pump_audio(&mut self.cpu.bus, waiting);
         self.cpu.bus.flush_log();
         let render_start = Instant::now();
@@ -1478,11 +1482,12 @@ impl Host for PageHost<'_> {
             self.cpu.core = new.core;
         }
         rust_dos::hardware::apply_win32_depth(self.cpu, new, &old);
-        // The version and desktop size the settings window's rows pick,
-        // which the built-in Windows takes when the next program starts
-        // and none runs (`win32::version::start`), as `apply_running` sets
-        // them for the other hosts.
+        // The version, language and desktop size the settings window's
+        // rows pick, which the built-in Windows takes when the next
+        // program starts and none runs (`win32::version::start`,
+        // `nls::start`), as `apply_running` sets them for the other hosts.
         self.cpu.bus.win32.version = new.win32_version;
+        self.cpu.bus.win32.locale = new.win32_locale;
         self.cpu.bus.win32.desktop = new.win32_desktop();
         // Programs look for the host as they start. The built-in Windows
         // is the machine's (`Hardware::apply`), which waits for the program
@@ -1757,6 +1762,8 @@ impl Host for PageHost<'_> {
 /// layout.
 fn ui_key(key: &str, ctrl: bool, shift: bool) -> Option<UiKey> {
     Some(match key {
+        "ArrowLeft" | "PageUp" if ctrl => UiKey::PrevPage,
+        "ArrowRight" | "PageDown" if ctrl => UiKey::NextPage,
         "ArrowUp" => UiKey::Up,
         "ArrowDown" => UiKey::Down,
         "ArrowLeft" => UiKey::Left,

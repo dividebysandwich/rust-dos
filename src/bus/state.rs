@@ -35,7 +35,7 @@ const POWERVR_VERSION: u16 = 1;
 const IDE_VERSION: u16 = 3;
 const FDC_VERSION: u16 = 1;
 const DPMI_VERSION: u16 = 4;
-const WIN32_VERSION: u16 = 205;
+const WIN32_VERSION: u16 = 210;
 /// The W32 versions this rust-dos loads: 136 to 184 and 189 through its
 /// own (138's
 /// have no Direct3D 9, `d3d8::D3D9_SAVED`, 139's no vertex shader of
@@ -109,13 +109,19 @@ const WIN32_VERSION: u16 = 205;
 /// from versions through 202 keep their 104 keys
 /// (`dinput::objects::OLD_KEYS`), which their shape says. 203 has no
 /// threads whose unowned windows open behind, `input::BOXED_SAVED`,
-/// and 204 no enhanced metafiles (`gdi32::Kind::EnhMetaFile`).
+/// 204 has no SETUPAPI INF files or queues, `setupapi::SAVED`, 205 has
+/// no counts of loaded Win16 resources, `win16::resource::REFS_SAVED`,
+/// 206 no values that a WebBrowser control's PutProperty stored,
+/// `shdocvw::PROPERTIES_SAVED`, 207 has no sockets' WSAEventSelect,
+/// `udp::EVENT_SELECT_SAVED`, 208 has no SETUPAPI device information
+/// sets, `setupapi::DEVICES_SAVED`, and 209 has no enhanced metafiles
+/// (`gdi32::Kind::EnhMetaFile`).
 /// A state saved before 136 holds the built-in Windows' stubs in RAM
 /// with traps of 16-bit ids (`FE 3E lo hi`), which this one reads as
 /// 24-bit ones (`win32::trap`): the program would call other functions
 /// than its own, so the state doesn't load. States without a Windows
 /// program running have no W32 section and load as they did.
-const WIN32_LOADS: [u16; 66] = [
+const WIN32_LOADS: [u16; 71] = [
     136,
     137,
     138,
@@ -181,6 +187,11 @@ const WIN32_LOADS: [u16; 66] = [
     202,
     203,
     204,
+    205,
+    206,
+    207,
+    208,
+    209,
     WIN32_VERSION,
 ];
 const NET_VERSION: u16 = 2;
@@ -1218,6 +1229,9 @@ impl Bus {
         // The processes' stubs from older tables call what their programs
         // were bound to.
         crate::win32::stub_tables::mend(self, w32_version)?;
+        if w32_version.is_some_and(|version| version < crate::win16::resource::REFS_SAVED) {
+            crate::win16::resource::restore_legacy(&mut self.win32.win16);
+        }
         crate::win32::user32::input::mend_cursor_count(&mut self.win32);
         crate::win32::user32::controls::button::mend_extra_state(&mut self.win32);
         // Their TIBs from before the TIB had the last error, with the TLS
@@ -1537,7 +1551,12 @@ mod tests {
         (202, 0x8FF0_C595_B56E_0B3E), // SHDOCVW WebBrowser ActiveX control
         (203, 0x8FF0_C595_B56E_0B3E), // DirectInput's keyboards of 128 keys
         (204, 0x72C8_8C90_42E8_D146), // threads whose unowned windows open behind
-        (205, 0x7029_F3A7_4436_CDB8), // GDI's enhanced metafiles
+        (205, 0xD8B7_EA03_6FC0_D49C), // SETUPAPI INF files and queues
+        (206, 0xFE16_D04A_0305_5A71), // Win16 resource references
+        (207, 0x047B_4F9E_13C6_4228), // the values WebBrowser's PutProperty stored
+        (208, 0x48CA_6C51_B9F8_E1BA), // sockets' WSAEventSelect
+        (209, 0x7CBB_5E19_7624_C4F1), // SETUPAPI's device information sets
+        (210, 0x93D8_6216_E5A8_8789), // GDI's enhanced metafiles
     ];
 
     /// The text between the parentheses of `macro_name!(...)` at `from`.

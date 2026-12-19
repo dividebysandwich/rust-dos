@@ -95,10 +95,17 @@ struct FakeHost {
     remembered: usize,
     /// Started with --no-config: no profiles can be made.
     no_config: bool,
+    /// The configuration's known-good settings as `known_good` gives
+    /// them, and the settings restoring them gives.
+    known_good: Option<(String, crate::known_good::Check)>,
+    restored: Option<Settings>,
     /// The `[gamepad]` lines of every profile, and the lines saved to
     /// each.
     pad: Vec<(String, String)>,
     pad_saves: Vec<(String, Vec<(String, String)>)>,
+    /// Saves and loads say "please wait" in a frame first, as the
+    /// desktop's do.
+    states_take_time: bool,
 }
 
 impl FakeHost {
@@ -151,9 +158,12 @@ impl FakeHost {
             added: vec![],
             remembered: 0,
             no_config: false,
+            known_good: None,
+            restored: None,
             refreshed: 0,
             pad: vec![],
             pad_saves: vec![],
+            states_take_time: false,
         }
     }
 }
@@ -287,6 +297,20 @@ impl Host for FakeHost {
         self.games.clone()
     }
 
+    fn known_good(&self) -> Option<(String, crate::known_good::Check)> {
+        self.known_good.clone()
+    }
+
+    fn restore_known_good(&mut self, current: &Settings) -> Result<(Settings, String), String> {
+        let mut settings = current.clone();
+        settings.cycles = self.restored.take().ok_or("nothing to restore")?.cycles;
+        self.known_good = self
+            .known_good
+            .take()
+            .map(|(revision, _)| (revision, crate::known_good::Check::Matches));
+        Ok((settings, "Restored".to_string()))
+    }
+
     fn active_game(&self) -> Option<String> {
         self.launched.last().cloned()
     }
@@ -383,6 +407,10 @@ impl Host for FakeHost {
 
     fn states_available(&self) -> bool {
         true
+    }
+
+    fn states_take_time(&self) -> bool {
+        self.states_take_time
     }
 
     fn states(&self) -> Vec<SlotView> {
@@ -773,6 +801,8 @@ fn settings_change_live() {
 fn sound_conflicts_are_reported() {
     let mut host = FakeHost::new();
     let mut ui = opened(&host);
+    // Its rows are rare ones, under "More settings".
+    ui.unfolded.extend(PAGES);
     ui.show_page(Page::Sound);
     // The Ultrasound's base port onto the Sound Blaster's 220h.
     ui.row = ui.items().iter().position(|&i| i == Item::GusPorts).unwrap();
@@ -792,6 +822,8 @@ fn sound_conflicts_are_reported() {
 fn a_cards_port_irq_and_dma_share_a_row() {
     let mut host = FakeHost::new();
     let mut ui = opened(&host);
+    // Its rows are rare ones, under "More settings".
+    ui.unfolded.extend(PAGES);
     use UiKey::*;
     ui.show_page(Page::Sound);
     ui.row = ui.items().iter().position(|&i| i == Item::SbPorts).unwrap();
@@ -1565,29 +1597,97 @@ fn the_mixer_page_switches_filters_and_effects() {
     assert_eq!(ui.item(), Some(Item::Chorus));
 }
 
+/// By default (`pause_in_settings=all`) the window pauses the program on
+/// every page, Mixer and Stats included, where a player felt exposed with
+/// it running; Space there runs it, and the page changing pauses it again.
 #[test]
-fn the_machine_plays_on_while_the_mixer_page_shows() {
-    let host = FakeHost::new();
+fn the_machine_waits_on_every_page_and_space_runs_it_on_mixer_and_stats() {
+    let mut host = FakeHost::new();
     let mut ui = ConfigUi::new();
     assert!(!ui.pauses_machine());
     ui.open(&Settings::default(), None, &host);
+    for page in PAGES {
+        ui.show_page(page);
+        assert!(ui.pauses_machine(), "{page:?}");
+    }
+    ui.show_page(Page::Mixer);
+    assert!(ui.previews_mixer(), "the Mixer page previews the sound while paused");
+    ui.key(UiKey::Char(' '), &mut host);
+    assert!(!ui.pauses_machine() && !ui.previews_mixer(), "Space runs it");
+    ui.key(UiKey::Char(' '), &mut host);
+    assert!(ui.pauses_machine(), "and pauses it again");
+    ui.key(UiKey::Char(' '), &mut host);
+    ui.show_page(Page::Stats);
+    assert!(ui.pauses_machine(), "another page starts paused");
+    ui.key(UiKey::Char(' '), &mut host);
+    assert!(!ui.pauses_machine());
+    ui.show_page(Page::Sound);
+    ui.key(UiKey::Char(' '), &mut host);
+    assert!(ui.pauses_machine(), "Space runs nothing on other pages");
+    ui.show_page(Page::Stats);
+    ui.key(UiKey::Char(' '), &mut host);
+    ui.close();
+    ui.open(&Settings::default(), None, &host);
+    ui.show_page(Page::Stats);
+    assert!(ui.pauses_machine(), "the window opening again starts paused");
+}
+
+/// `pause_in_settings=not_mixer_stats`, as `true` was before `all`: the
+/// Mixer and Stats pages run the program, and Space, or a gamepad's
+/// button for it, pauses it there.
+#[test]
+fn the_machine_plays_on_the_mixer_and_stats_pages_with_not_mixer_stats() {
+    let mut host = FakeHost::new();
+    let mut ui = ConfigUi::new();
+    let pause_in_settings = PauseInSettings::NotMixerOrStats;
+    let settings = Settings { pause_in_settings, ..Settings::default() };
+    ui.open(&settings, None, &host);
     assert!(ui.pauses_machine());
     ui.show_page(Page::Mixer);
-    assert!(!ui.pauses_machine());
+    assert!(!ui.pauses_machine() && !ui.previews_mixer());
+    ui.key(UiKey::Char(' '), &mut host);
+    assert!(ui.pauses_machine() && ui.previews_mixer(), "Space pauses it");
     ui.show_page(Page::Sound);
     assert!(ui.pauses_machine());
     ui.show_page(Page::Stats);
     assert!(!ui.pauses_machine(), "the Stats page shows it running");
+    ui.key(UiKey::RunGame, &mut host);
+    assert!(ui.pauses_machine(), "the pad's Space pauses it too");
 }
 
 #[test]
 fn the_machine_runs_on_with_pause_in_settings_off() {
-    let host = FakeHost::new();
+    let mut host = FakeHost::new();
     let mut ui = ConfigUi::new();
-    let settings = Settings { pause_in_settings: false, ..Settings::default() };
+    let settings = Settings { pause_in_settings: PauseInSettings::Never, ..Settings::default() };
     ui.open(&settings, None, &host);
+    for page in [Page::Sound, Page::Mixer, Page::Stats] {
+        ui.show_page(page);
+        ui.key(UiKey::Char(' '), &mut host);
+        assert!(!ui.pauses_machine() && !ui.previews_mixer(), "{page:?}");
+    }
+}
+
+/// The hint names what Space does, and the status line says so while the
+/// program runs behind the page.
+#[test]
+fn space_s_hint_and_the_running_banner_show_on_mixer_and_stats() {
+    let mut host = FakeHost::new();
+    let mut ui = opened(&host);
+    let mut frame = Frame::new(640, 400);
+    let space_hint = |ui: &mut ConfigUi, frame: &mut Frame| {
+        ui.draw(frame);
+        ui.hits.iter().rfind(|h| matches!(h.target, Target::Key(UiKey::Char(' ')))).map(|h| h.width)
+    };
+    for page in [Page::Mixer, Page::Stats] {
+        ui.show_page(page);
+        assert_eq!(space_hint(&mut ui, &mut frame), Some("Space Run game".len()), "{page:?}");
+        ui.key(UiKey::Char(' '), &mut host);
+        assert_eq!(space_hint(&mut ui, &mut frame), Some("Space Pause game".len()), "{page:?}");
+        assert!(ui.runs_on_page());
+    }
     ui.show_page(Page::Sound);
-    assert!(!ui.pauses_machine());
+    assert_eq!(space_hint(&mut ui, &mut frame), None);
 }
 
 #[test]
@@ -2017,6 +2117,8 @@ fn the_windows_color_depth_follows_the_built_in_windows() {
     use crate::config::DesktopDepth;
     let mut host = FakeHost::new();
     let mut ui = opened(&host);
+    // Its rows are rare ones, under "More settings".
+    ui.unfolded.extend(PAGES);
     ui.show_page(Page::Emulator);
     assert!(
         ui.items().contains(&Item::Win32Depth),
@@ -2085,8 +2187,9 @@ fn the_windows_version_and_desktop_size_are_rows() {
     let at = |ui: &ConfigUi, item| ui.items().iter().position(|&i| i == item);
     let win32 = at(&ui, Item::Win32).unwrap();
     assert_eq!(at(&ui, Item::Win32Version), Some(win32 + 1), "after the built-in Windows");
-    assert_eq!(at(&ui, Item::Win32Desktop), Some(win32 + 2));
-    assert_eq!(at(&ui, Item::Win32Depth), Some(win32 + 3));
+    assert_eq!(at(&ui, Item::Win32Locale), Some(win32 + 2));
+    assert_eq!(at(&ui, Item::Win32Desktop), Some(win32 + 3));
+    assert!(Item::Win32Depth.rare(), "the depth is under More settings");
     for (item, label) in [
         (Item::Win32Version, "Windows version"),
         (Item::Win32Desktop, "Windows desktop size"),
@@ -2130,6 +2233,76 @@ fn the_windows_version_and_desktop_size_are_rows() {
     assert_eq!(at(&ui, Item::Win32Desktop), None);
 }
 
+/// The built-in Windows' language is a row after its version, listing
+/// every locale it has by name and language, and the pick is the
+/// `win32_locale` the host applies and F2 saves. While a game plays, a
+/// profile's own `win32_locale` marks the row as the game's.
+#[test]
+fn the_windows_language_is_a_row() {
+    use crate::config::Win32Locale;
+    let mut host = FakeHost::new();
+    let mut ui = opened(&host);
+    ui.show_page(Page::Emulator);
+    let at = |ui: &ConfigUi, item| ui.items().iter().position(|&i| i == item);
+    let version = at(&ui, Item::Win32Version).unwrap();
+    assert_eq!(at(&ui, Item::Win32Locale), Some(version + 1));
+    assert_eq!(Item::Win32Locale.label(), "Windows language");
+    assert_eq!(Item::Win32Locale.applies(), Applies::AtPrompt);
+    assert_eq!(Item::Win32Locale.help(), "win32-locale");
+    assert!(super::help::topic("win32-locale").is_some(), "F1 finds its topic");
+
+    ui.row = at(&ui, Item::Win32Locale).unwrap();
+    assert_eq!(
+        Item::Win32Locale.value(&ui.settings, None),
+        "en-US English (United States)"
+    );
+    let values = listed(&mut ui, &mut host);
+    // The 35 locales of the setting, the Western, Central European,
+    // Cyrillic, Greek, Turkish, Baltic and East Asian ones.
+    assert_eq!(values.len(), 35, "{values:?}");
+    for value in [
+        "en-US English (United States)",
+        "ru-RU Russian",
+        "pl-PL Polish",
+        "el-GR Greek",
+        "tr-TR Turkish",
+        "lt-LT Lithuanian",
+        "de-DE German (Standard)",
+        "ja-JP Japanese",
+        "zh-TW Chinese (Taiwan)",
+    ] {
+        assert!(values.iter().any(|v| v == value), "{value} isn't in {values:?}");
+    }
+    pick(&mut ui, &mut host, "ru-RU Russian");
+    assert_eq!(host.applied.last().unwrap().win32_locale, Win32Locale::RuRu);
+    // The list selects the locale the row shows.
+    ui.key(UiKey::Enter, &mut host);
+    let popup = ui.popup.as_ref().unwrap();
+    assert_eq!(popup.item.value(&popup.choices[popup.selected], None), "ru-RU Russian");
+    ui.key(UiKey::Esc, &mut host);
+    ui.key(UiKey::Save, &mut host);
+    assert_eq!(host.saved.last().unwrap().win32_locale, Win32Locale::RuRu);
+    let saved = crate::config::update_text(
+        "",
+        &Settings::default(),
+        host.saved.last().unwrap(),
+        &[],
+        None,
+    );
+    assert!(saved.contains("win32_locale=ru-RU\n"), "{saved}");
+
+    ui.row = at(&ui, Item::Win32).unwrap();
+    pick(&mut ui, &mut host, "off");
+    assert_eq!(at(&ui, Item::Win32Locale), None, "hidden with the built-in Windows off");
+
+    let mut host = FakeHost::new();
+    let ui = playing(&mut host, "", "[emulator]\nwin32=true\nwin32_locale=ja-JP\n");
+    assert_eq!(ui.settings.win32_locale, Win32Locale::JaJp);
+    assert_eq!(Item::Win32Locale.value(&ui.settings, None), "ja-JP Japanese");
+    let origins = ui.origins(&[Item::Win32Locale, Item::Win32Version]);
+    assert_eq!(origins, [super::origin::Origin::Game, super::origin::Origin::Main]);
+}
+
 /// An S3 ViRGE's True Color desktop is 24 bits a pixel, and the window
 /// lists that one, as Display Properties does; 32 shows as the 24 the
 /// card has.
@@ -2146,6 +2319,8 @@ fn the_windows_color_depth_lists_the_card_s_true_color() {
     };
     let mut ui = ConfigUi::new();
     ui.open(&settings, Some("/cfg/rust-dos.conf".into()), &host);
+    // Its rows are rare ones, under "More settings".
+    ui.unfolded.extend(PAGES);
     ui.show_page(Page::Emulator);
     ui.row = ui
         .items()
@@ -2185,6 +2360,8 @@ fn the_windows_color_depth_steps_from_the_other_true_color() {
     };
     let mut ui = ConfigUi::new();
     ui.open(&settings, Some("/cfg/rust-dos.conf".into()), &host);
+    // Its rows are rare ones, under "More settings".
+    ui.unfolded.extend(PAGES);
     ui.show_page(Page::Emulator);
     ui.row = ui
         .items()
@@ -2791,6 +2968,47 @@ fn the_states_page_saves_loads_and_empties_slots() {
     assert_eq!(ui.take_notice().as_deref(), Some("Loaded slot 4"));
 }
 
+/// A large state takes a while to save or load, which blocks: the page
+/// says "please wait" in a frame drawn before it starts, and the result
+/// after, so a player doesn't take the still picture for a hang.
+#[test]
+fn the_states_page_says_please_wait_in_a_frame_before_a_save_or_load() {
+    let mut host = FakeHost::new();
+    host.states_take_time = true;
+    let mut ui = opened(&host);
+    use UiKey::*;
+    ui.show_states(&host);
+    let mut frame = Frame::new(640, 400);
+    ui.key(Insert, &mut host);
+    assert_eq!(status(&ui), ("Saving, please wait", false));
+    ui.poll(&mut host);
+    assert!(host.states.is_empty(), "nothing saved before a frame shows the message");
+    ui.key(Down, &mut host);
+    assert_eq!(ui.row, 0, "keys wait too");
+    ui.draw(&mut frame);
+    assert!(host.states.is_empty());
+    ui.poll(&mut host);
+    assert_eq!(status(&ui), ("Saved to slot 1", false));
+    assert!(ui.states[0].header.is_some());
+    ui.key(Enter, &mut host);
+    assert_eq!(status(&ui), ("Loading, please wait", false));
+    ui.draw(&mut frame);
+    assert!(host.loaded.is_empty() && ui.is_open());
+    ui.poll(&mut host);
+    assert_eq!(host.loaded, [1]);
+    assert!(!ui.is_open());
+    assert_eq!(ui.take_notice().as_deref(), Some("Loaded slot 1"));
+    // Closed while it waits, the window drops it.
+    ui.open(&Settings::default(), None, &host);
+    ui.show_states(&host);
+    ui.key(Insert, &mut host);
+    ui.draw(&mut frame);
+    ui.close();
+    ui.open(&Settings::default(), None, &host);
+    ui.poll(&mut host);
+    assert_eq!(host.states.len(), 1, "no second save");
+}
+
 #[test]
 fn the_emulator_page_edits_the_autoexec_commands() {
     let mut host = FakeHost::new();
@@ -3101,7 +3319,17 @@ fn the_room_this_instance_hosts_shows_who_is_in_it() {
 
 #[test]
 fn every_setting_page_and_dialog_has_help() {
-    let mut used = vec!["mount", "new-image", "new-game", "autoexec", "rooms", "vr-scenes", "manuals"];
+    // The window's keys follow every page's help.
+    let mut used = vec![
+        "mount",
+        "new-image",
+        "new-game",
+        "autoexec",
+        "rooms",
+        "vr-scenes",
+        "manuals",
+        "window-keys",
+    ];
     for page in PAGES {
         used.extend(page.help());
         for &item in page.items() {
@@ -3109,6 +3337,7 @@ fn every_setting_page_and_dialog_has_help() {
             used.extend(item.fields(&Settings::default()).into_iter().map(Item::help));
         }
     }
+    used.push(Item::MoreSettings.help());
     for pick in [Pick::MountPath, Pick::SoundFont, Pick::Mt32Roms, Pick::Sc55Roms, Pick::ImportGame, Pick::ImagePath, Pick::AchievementsArchive, Pick::Manual, Pick::OverlayPath] {
         used.push(pick.help());
     }
@@ -3181,7 +3410,17 @@ fn f1_shows_help_on_pages_and_dialogs() {
     };
     ui.show_page(Page::Drives);
     assert_eq!(topic(&mut ui, &mut host), Some("drives"));
+    // A page's help ends with the window's keys; a dialog's, whose Tab
+    // goes to its next field, doesn't.
+    let keys_shown = |ui: &mut ConfigUi, host: &mut FakeHost| {
+        ui.key(UiKey::Help, host);
+        let shown = ui.help.as_ref().unwrap().body().contains("**Ctrl+Left**");
+        ui.key(UiKey::Esc, host);
+        shown
+    };
+    assert!(keys_shown(&mut ui, &mut host), "the Drives page's help");
     ui.key(UiKey::Insert, &mut host);
+    assert!(!keys_shown(&mut ui, &mut host), "the mount dialog's help");
     assert!(ui.dialog.is_some());
     assert_eq!(topic(&mut ui, &mut host), Some("mount"));
     assert!(ui.dialog.is_some(), "Esc closed the help, not the dialog");
@@ -4337,6 +4576,8 @@ fn r_keeps_the_windows_that_the_profile_asks_for() {
 fn r_leaves_a_row_of_several_to_the_configuration() {
     let mut host = FakeHost::new();
     let mut ui = playing(&mut host, "[sound]\nirq=5\n", "[sound]\nirq=7\n");
+    // Its rows are rare ones, under "More settings".
+    ui.unfolded.extend(PAGES);
     ui.show_page(Page::Sound);
     ui.row = ui.items().iter().position(|&i| i == Item::SbPorts).unwrap();
     assert!(ui.can_follow(Item::SbPorts), "the key hints offer R");
@@ -4696,5 +4937,201 @@ fn the_editor_names_keys_as_a_mapping_writes_them() {
     }
     for (name, _) in crate::padmap::OTHER_ACTIONS {
         assert!(crate::padmap::is_action(name), "{}", name);
+    }
+}
+
+/// Ctrl+Left and Right (or Ctrl+Page Up and Down) change the page from
+/// any row of it, while Left and Right go on changing the value; a
+/// dialog's fields leave them alone.
+#[test]
+fn ctrl_left_and_right_change_the_page_and_left_and_right_the_value() {
+    let mut host = FakeHost::new();
+    let mut ui = opened(&host);
+    ui.show_page(Page::Sound);
+    let at = PAGES.iter().position(|&p| p == Page::Sound).unwrap();
+    ui.key(UiKey::NextPage, &mut host);
+    assert_eq!(ui.page, PAGES[at + 1]);
+    ui.key(UiKey::PrevPage, &mut host);
+    ui.key(UiKey::PrevPage, &mut host);
+    assert_eq!(ui.page, PAGES[at - 1]);
+    ui.show_page(PAGES[0]);
+    ui.key(UiKey::PrevPage, &mut host);
+    assert_eq!(ui.page, PAGES[PAGES.len() - 1], "round from the first page to the last");
+
+    ui.show_page(Page::Drives);
+    ui.key(UiKey::Insert, &mut host);
+    assert!(ui.dialog.is_some());
+    ui.key(UiKey::NextPage, &mut host);
+    assert_eq!((ui.page, ui.dialog.is_some()), (Page::Drives, true), "a dialog keeps its page");
+}
+
+/// The hint says Shift+Tab goes back where there is room for it, and
+/// gives it up first, before any other hint, on a crowded page.
+#[test]
+fn the_page_hint_names_shift_tab_where_it_fits() {
+    let host = FakeHost::new();
+    let mut ui = opened(&host);
+    let mut frame = Frame::new(640, 400);
+    let tab_hint = |ui: &mut ConfigUi, frame: &mut Frame| {
+        ui.draw(frame);
+        // The last: the tabs' row may have a ► for Tab too.
+        ui.hits.iter().rfind(|h| matches!(h.target, Target::Key(UiKey::Tab))).map(|h| h.width)
+    };
+    ui.show_page(Page::Sound);
+    assert_eq!(tab_hint(&mut ui, &mut frame), Some("Tab/Shift+Tab Page".len()));
+    ui.show_page(Page::Games);
+    assert_eq!(tab_hint(&mut ui, &mut frame), Some("Tab Page".len()));
+}
+
+#[test]
+fn a_changed_known_good_configuration_can_be_restored_from_the_games_page() {
+    use crate::known_good::{Check, Difference};
+    use UiKey::*;
+    let mut host = FakeHost::new();
+    host.games.push(GameEntry { id: "keen".into(), name: "Keen".into(), command: "KEEN".into() });
+    let mut ui = opened(&host);
+    ui.show_page(Page::Games);
+    // Without a difference, no row: the games, + New game and the import.
+    let rows = ui.row_count();
+    host.known_good = Some(("1.2.0".into(), Check::Matches));
+    ui.refresh_games(&host);
+    assert_eq!(ui.row_count(), rows);
+    assert_eq!(ui.restore_row(), None);
+
+    let cycles = Difference::Changed {
+        key: "emulator.cycles".into(),
+        was: "20000".into(),
+        now: "30000".into(),
+    };
+    let drive = Difference::Added { key: "drives.D".into(), now: "cdrom".into() };
+    host.known_good = Some(("1.2.0".into(), Check::Differs(vec![cycles, drive])));
+    ui.refresh_games(&host);
+    assert_eq!(ui.row_count(), rows + 1);
+    let at = ui.restore_row().expect("the row");
+    assert_eq!(ui.restore_label(), "Restore known-good settings (2 changed)...");
+    let mut frame = Frame::new(640, 400);
+    ui.draw(&mut frame);
+
+    // Enter asks first; Esc keeps the settings.
+    ui.select(at);
+    keys(&mut ui, &mut host, &[Enter]);
+    assert!(ui.confirm_known_good);
+    ui.draw(&mut frame);
+    keys(&mut ui, &mut host, &[Esc]);
+    assert!(!ui.confirm_known_good && ui.is_open());
+    assert!(host.applied.is_empty());
+
+    // Enter, Enter restores them, into the machine too.
+    let good = Settings {
+        cycles: crate::timer::CpuSpeed::parse("20000").unwrap(),
+        ..Settings::default()
+    };
+    host.restored = Some(good.clone());
+    keys(&mut ui, &mut host, &[Enter, Enter]);
+    assert_eq!(ui.settings.cycles, good.cycles);
+    assert_eq!(host.applied.last().map(|s| s.cycles), Some(good.cycles));
+    assert_eq!(status(&ui), ("Restored", false));
+    // The row goes once the configuration has them.
+    assert_eq!(ui.restore_row(), None);
+    assert_eq!(ui.row_count(), rows);
+}
+
+/// The Sound page's rare rows fold under its last row, "More settings":
+/// Enter, Right and a click on the selected row show them, Enter and
+/// Left fold them again, and each page keeps its own state, also when
+/// the window closes and opens again.
+#[test]
+fn rare_rows_fold_under_more_settings() {
+    let mut host = FakeHost::new();
+    let mut ui = opened(&host);
+    ui.show_page(Page::Sound);
+    let at = |ui: &ConfigUi, item| ui.items().iter().position(|&i| i == item);
+    let fold = at(&ui, Item::MoreSettings).expect("the Sound page has rare rows");
+    assert_eq!(fold, ui.items().len() - 1, "the last row");
+    assert_eq!(at(&ui, Item::SbPorts), None, "folded at first");
+    assert!(at(&ui, Item::SbType).is_some(), "common rows stay");
+    assert_eq!(Item::MoreSettings.help(), "more-settings");
+    assert!(super::help::topic("more-settings").is_some());
+
+    ui.row = fold;
+    ui.key(UiKey::Enter, &mut host);
+    let sb_ports = at(&ui, Item::SbPorts).expect("shown under the fold row");
+    assert!(sb_ports > fold);
+    assert_eq!(ui.item(), Some(Item::MoreSettings), "the cursor stays");
+    // Its rows work as anywhere: the Sound Blaster's IRQ is listed.
+    ui.row = sb_ports;
+    ui.field = 1;
+    ui.key(UiKey::Enter, &mut host);
+    assert_eq!(ui.popup.as_ref().map(|p| p.item), Some(Item::SbIrq));
+    ui.key(UiKey::Esc, &mut host);
+
+    // Another page has its own fold, folded.
+    ui.show_page(Page::Emulator);
+    assert!(at(&ui, Item::MoreSettings).is_some());
+    assert_eq!(at(&ui, Item::FloppyController), None);
+    // Closed and opened again, the Sound page still shows its rows.
+    ui.close();
+    ui.open(&Settings::default(), Some("/cfg/rust-dos.conf".into()), &host);
+    ui.show_page(Page::Sound);
+    assert!(at(&ui, Item::SbPorts).is_some());
+    ui.row = at(&ui, Item::MoreSettings).unwrap();
+    ui.key(UiKey::Left, &mut host);
+    assert_eq!(at(&ui, Item::SbPorts), None);
+    ui.key(UiKey::Right, &mut host);
+    assert!(at(&ui, Item::SbPorts).is_some());
+    ui.key(UiKey::Enter, &mut host);
+    assert_eq!(at(&ui, Item::SbPorts), None);
+
+    // A click on the selected fold row is Enter, as for any row.
+    let mut frame = Frame::new(640, 400);
+    ui.draw(&mut frame);
+    let layout = ui.layout.unwrap();
+    let fold = at(&ui, Item::MoreSettings).unwrap();
+    let hit = ui.hits.iter().find(|h| matches!(h.target, Target::Row(r) if r == fold)).unwrap();
+    let (x, y) = ((layout.x + hit.col * 8 + 4) as i32, (layout.y + hit.row * layout.cell_h + 4) as i32);
+    ui.click(x, y, &mut host);
+    assert!(at(&ui, Item::SbPorts).is_some());
+}
+
+/// The fold row counts the page's rare rows and those that differ from
+/// the defaults, so a changed one never hides without a word, and a rare
+/// row away from the row it is indented under says whose it is.
+#[test]
+fn the_fold_row_says_how_many_rare_rows_changed() {
+    let host = FakeHost::new();
+    let mut ui = opened(&host);
+    ui.show_page(Page::Sound);
+    let fold = ui.items().iter().position(|&i| i == Item::MoreSettings).unwrap();
+    let text = |ui: &mut ConfigUi| {
+        let mut g = Grid::new(76, 40);
+        ui.row = 0;
+        ui.scroll = 0;
+        ui.draw_settings(&mut g, 0..40);
+        (0..g.cols).map(|c| g.cell(c, fold) as char).collect::<String>()
+    };
+    let (rows, changed) = ui.folded_rows();
+    assert_eq!(changed, 0);
+    let line = text(&mut ui);
+    assert!(line.contains(&format!("More settings ({rows})")), "{line}");
+    assert!(!line.contains("changed"), "{line}");
+
+    ui.settings.sound.sb.irq = 5;
+    ui.settings.sound.pit2_gate_at_start = !Settings::default().sound.pit2_gate_at_start;
+    assert_eq!(ui.folded_rows(), (rows, 2));
+    let line = text(&mut ui);
+    assert!(line.contains("2 changed"), "{line}");
+
+    // Shown, the network card's IRQ isn't "IRQ" alone, as under its card.
+    let labels: Vec<&str> = [Item::IpxIrq, Item::NicIrq, Item::NicBase, Item::SerialIrq(1)]
+        .map(Item::folded_label)
+        .to_vec();
+    assert_eq!(labels, ["IPX IRQ", "Network card IRQ", "Network card port", "COM2 IRQ"]);
+    for page in PAGES {
+        let rare: Vec<&str> =
+            page.items().iter().filter(|i| i.rare()).map(|i| i.folded_label()).collect();
+        for label in &rare {
+            assert!(!label.starts_with(' '), "{page:?}: {label:?}");
+            assert_eq!(rare.iter().filter(|l| *l == label).count(), 1, "{page:?}: {label:?}");
+        }
     }
 }

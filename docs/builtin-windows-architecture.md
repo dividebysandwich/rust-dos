@@ -449,8 +449,10 @@ against that DLL's results in `undname_vc6.txt`).
   follow the loader's rules: `GLIDE2X.DLL` and `GLIDE3X.DLL` with a
   3dfx card alone (`voodoo=true`, or a Banshee or Voodoo3 as the
   display adapter), `MSIMG32.DLL`, `SHLWAPI.DLL`, `RICHED20.DLL`,
-  `WININET.DLL` and `SHFOLDER.DLL` from Windows 98 on, and a DLL that
-  `win32_dlls_replace` replaces with one of the folder's not at all.
+  `WININET.DLL`, `SHFOLDER.DLL`, `MSXML.DLL`, `SHDOCVW.DLL`,
+  `SETUPAPI.DLL` and `WINTRUST.DLL` from Windows 98 on
+  (`loader::from_windows_98`), and a DLL that `win32_dlls_replace`
+  replaces with one of the folder's not at all.
   `CRTDLL.DLL`, `MSVCRT20.DLL` and `MSVCRT40.DLL` are files of another
   kind (`forwarders.rs`): no stubs, only an export directory whose
   every entry forwards to `MSVCRT.DLL`'s function of the same name, but
@@ -486,6 +488,10 @@ against that DLL's results in `undname_vc6.txt`).
   `WRITE.EXE`, and `WORDPAD.EXE` in C:\Program Files\Accessories, are the
   same program with WordPad's window and an RTF reader; the boot makes
   that folder on C: (`boot.rs`).
+  From Windows 98 on, `IEXPLORE.EXE` in C:\Program Files\Internet
+  Explorer has Windows 98 SE's version resource and ends at once
+  (`iexplore.rs`), for setups that find the browser through its App
+  Paths key; the boot makes the folder and its PLUGINS folder.
   `WINHELP.EXE` and `WINHLP32.EXE` are the same message loop around
   WinHelpMain (`user32/winhelp/program.rs`), which opens the help file
   the command line names in WinHelpA's viewer; closing the viewer ends

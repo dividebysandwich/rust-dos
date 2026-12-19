@@ -213,7 +213,9 @@ impl Machine {
     /// metadata, and with `notice` have the frontend say that it is
     /// known-good.
     pub fn show_metadata(&mut self, conf: &Path, notice: bool) {
-        let meta = rust_dos::metadata::started(&mut self.cpu, conf);
+        // No hint to restore: the core's settings window has no restore
+        // row (`Host::restore_known_good`).
+        let meta = rust_dos::metadata::started(&mut self.cpu, conf, notice, None);
         let notice = meta.filter(|_| notice).and_then(|m| m.notice());
         self.notices.extend(notice.map(|(title, detail)| format!("{title}: {detail}")));
     }
@@ -248,6 +250,13 @@ impl Machine {
     /// The core options changed: the settings they make, under the game's.
     pub fn options_changed(&mut self, options: Values) {
         let memsize_before = self.options.get("memsize").map(str::to_string);
+        // A change of the Windows color depth option sets the depth, which
+        // ends Display Properties' pick, as the settings window's row does.
+        let depth_set = options.get("win32_depth") != self.options.get("win32_depth");
+        // The warnings of the settings before the change: those it brings,
+        // such as an Ultrasound left out for a port the Sound Blaster has,
+        // are shown, as the frontend's log is out of the player's sight.
+        let warned = self.base_settings().map_or(Vec::new(), |(_, w)| w);
         self.options = options;
         // Each file's renderer replaces the one below it, so the options
         // can't make an error, but a file can have one of its own: one
@@ -257,6 +266,9 @@ impl Machine {
         let new = match self.base_settings() {
             Ok((base, warnings)) => {
                 for warning in warnings {
+                    if !warned.contains(&warning) {
+                        self.notices.push(warning.clone());
+                    }
                     self.warn(&warning);
                 }
                 match self.game.as_ref().map(|g| g.id.clone()) {
@@ -281,9 +293,12 @@ impl Machine {
             }
             Err(e) => Err(e),
         };
-        // Display Properties' pick stays (`hardware::keep_depth_pick`).
+        // Display Properties' pick stays (`hardware::keep_depth_pick`),
+        // unless the Windows color depth option changed.
         let new = new.map(|mut new| {
-            rust_dos::hardware::keep_depth_pick(&self.cpu, &mut new, &self.settings);
+            if !depth_set {
+                rust_dos::hardware::keep_depth_pick(&self.cpu, &mut new, &self.settings);
+            }
             new
         });
         match new {
@@ -307,6 +322,8 @@ impl Host for Machine {
     fn apply(&mut self, new: &Settings) -> Result<Option<String>, String> {
         let new = content::frontend_settings(new.clone());
         let old = std::mem::replace(&mut self.settings, new.clone());
+        // The menu shows the options of the cards the machine has.
+        crate::options::machine_changed(&new, &self.options);
         if new.cycles != old.cycles {
             self.pacer.set_speed(new.cycles);
             self.cpu.set_tsc_speed(new.cycles);

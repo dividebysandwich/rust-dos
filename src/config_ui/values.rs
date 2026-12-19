@@ -384,6 +384,10 @@ impl Item {
                     [WindowsVersion::Win95, WindowsVersion::Win98, WindowsVersion::Win98Se];
                 each(s, versions, |s, version| s.win32_version = version)
             }
+            Win32Locale => {
+                use crate::config::Win32Locale;
+                each(s, Win32Locale::ALL, |s, locale| s.win32_locale = locale)
+            }
             Win32Desktop => {
                 use crate::config::DesktopSize;
                 let sizes =
@@ -425,7 +429,9 @@ impl Item {
             MouseMenuHold => on_off(|s, on| s.mouse_menu_hold = on),
             PadMenuHold => on_off(|s, on| s.pad_menu_hold = on),
             PadKeyboardHold => on_off(|s, on| s.pad_keyboard_hold = on),
-            PauseInSettings => on_off(|s, on| s.pause_in_settings = on),
+            PauseInSettings => {
+                each(s, crate::config::PauseInSettings::ALL, |s, pause| s.pause_in_settings = pause)
+            }
             ShellSuggestions => on_off(|s, on| s.shell.autosuggest = on),
             ShellColors => on_off(|s, on| s.shell.colors = on),
             SaveShellHistory => on_off(|s, on| s.shell.save_history = on),
@@ -577,7 +583,7 @@ impl Item {
             | Rooms | Relay | Player | VrScene | VrScreenGlow | VrCenter | VrMarkKeyboard | VrSceneScale | VrSeat(_) | VrSeatTurn | VrResolution
             | VrLatitude | VrWeatherSound | Vfx1ViewSize
             | Lan | LanHost | Room | Password | ModemListen | Phonebook => Vec::new(),
-            PortableMode | AlmanacFetch | AlmanacReport => Vec::new(),
+            PortableMode | AlmanacFetch | AlmanacReport | MoreSettings => Vec::new(),
         }
     }
 

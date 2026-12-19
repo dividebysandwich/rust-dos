@@ -25,6 +25,7 @@ mod image;
 mod installed;
 mod input;
 mod item;
+mod known_good;
 mod launch;
 mod manual;
 mod origin;
@@ -63,7 +64,7 @@ use values::cycle;
 
 use crate::games::{GameEntry, ProfileLayer};
 
-use crate::config::{SettingKey, Settings};
+use crate::config::{PauseInSettings, SettingKey, Settings};
 use crate::disk::{DriveInfo, DriveKind};
 use crate::mixer::{CHANNELS, Channel};
 use crate::mount::contract_home;
@@ -85,6 +86,11 @@ pub enum UiKey {
     Esc,
     Tab,
     BackTab,
+    /// The page before or after, from any field of a page: Ctrl+Left and
+    /// Right, Ctrl+Page Up and Down. Dialogs take Tab and Shift+Tab as
+    /// their next and previous field and leave these alone.
+    PrevPage,
+    NextPage,
     Backspace,
     Delete,
     Insert,
@@ -96,6 +102,9 @@ pub enum UiKey {
     Help,
     /// Save and exit the BIOS setup (F10).
     F10,
+    /// Run the program behind the Mixer or Stats page, or pause it: a
+    /// gamepad's Space there (Start, or the RetroPad's Y).
+    RunGame,
     Char(char),
 }
 
@@ -213,8 +222,8 @@ impl Page {
                 VoodooAnisotropy, VoodooTextureSampling, VoodooGamma, VoodooOverlay, PowerVr, PowerVrFilter,
                 VeriteRisc, VeriteMhz, VeriteRom, VeriteIrq, ToadForceMemory, ToadForceGamma,
                 ToadForceIdentity,
-                Memsize, Ems, Umb, DosHigh, Dpmi, Win32, Win32Version, Win32Desktop, Win32Depth,
-                Win32SetupList,
+                Memsize, Ems, Umb, DosHigh, Dpmi, Win32, Win32Version, Win32Locale, Win32Desktop,
+                Win32Depth, Win32SetupList,
                 DosVersion, AnsiSys, IdeHardDisks, BootCdrom, FloppyController, HardDiskSpeed,
                 FloppyDiskSpeed, CdSpeed, Joystick,
                 Deadzone, PadMode, PadMouse, PadButtons, MouseSensitivity, MouseAutocapture, MouseCaptureMessages, MouseMenuHold, PadMenuHold, PadKeyboardHold, PauseInSettings, KeyboardLayout, Rewind, RewindMemory, CaptureDir, RecordUi, RecordShader, Autoexec,
@@ -423,6 +432,11 @@ pub struct ConfigUi {
     /// The question before a board's Glide DOS overlay is downloaded,
     /// and the download going on.
     confirm_glide: Option<&'static crate::voodoo::overlay::Overlay>,
+    /// The known-good settings' revision and how the configuration in
+    /// use compares with them (`Host::known_good`), and the question
+    /// before they are restored.
+    known_good: Option<(String, crate::known_good::Check)>,
+    confirm_known_good: bool,
     glide_download: Option<std::sync::mpsc::Receiver<Result<PathBuf, String>>>,
     /// The selected setting's value being typed, or picked from a list.
     edit: Option<TextField>,
@@ -485,6 +499,13 @@ pub struct ConfigUi {
     /// Whether the performance overlay shows over the picture while the
     /// window is closed.
     overlay: bool,
+    /// Space on the Mixer or Stats page turned the program's running
+    /// there the other way from `pause_in_settings`'s, until the page
+    /// changes or the window closes.
+    run_toggled: bool,
+    /// The States page's save or load, waiting for its "please wait" to
+    /// show.
+    state_job: Option<states::StateJob>,
     /// Whether the sound overlay shows (Ctrl+Shift+A), and what it shows
     /// (`set_sound_view`).
     sound_overlay: bool,
@@ -502,6 +523,9 @@ pub struct ConfigUi {
     /// `installed` was read since the window opened (`read_installed`).
     installed_read: bool,
     installed_open: Vec<String>,
+    /// The pages whose rare rows show under their "More settings" row,
+    /// kept until the program quits.
+    unfolded: Vec<Page>,
     suggest: Option<installed::Suggest>,
     icons: Vec<((usize, usize), Vec<u8>)>,
     /// The `[autoexec]` commands being edited.
@@ -629,6 +653,7 @@ impl ConfigUi {
             installed: Vec::new(),
             installed_read: false,
             installed_open: Vec::new(),
+            unfolded: Vec::new(),
             suggest: None,
             icons: Vec::new(),
             autoexec: None,
@@ -650,7 +675,11 @@ impl ConfigUi {
             confirm_sc55: None,
             sc55_download: None,
             confirm_glide: None,
+            known_good: None,
+            confirm_known_good: false,
             glide_download: None,
+            run_toggled: false,
+            state_job: None,
         }
     }
 
@@ -658,17 +687,58 @@ impl ConfigUi {
         self.open
     }
 
-    /// Whether the machine waits while the window is open: it does,
-    /// except on the Mixer page, where it plays on to be heard, and the
-    /// Stats page, which shows it running, unless a manual is open over
-    /// them; never with `pause_in_settings` off.
+    /// Whether the machine waits while the window is open: on every
+    /// page with `pause_in_settings=all` (or `true`), and with
+    /// `not_mixer_stats` but for the Mixer and Stats pages, where it
+    /// plays on to be heard and measured. Space there runs or stops it
+    /// (`runs_on_page`). A manual or a launch's question over the page
+    /// pauses it all the same; nothing does with `false`.
     pub fn pauses_machine(&self) -> bool {
-        self.open && self.settings.pause_in_settings && (self.manual.is_some() || self.chooser.is_some() || self.confirm_launch.is_some() || !matches!(self.page, Page::Mixer | Page::Stats))
+        let over = self.manual.is_some() || self.chooser.is_some() || self.confirm_launch.is_some();
+        self.open
+            && self.settings.pause_in_settings != PauseInSettings::Never
+            && (over || !self.runs_on_page())
+    }
+
+    /// Whether the page is one that Space runs the program behind (Mixer
+    /// and Stats), as `pause_in_settings` allows.
+    fn page_can_run(&self) -> bool {
+        matches!(self.page, Page::Mixer | Page::Stats)
+            && self.settings.pause_in_settings != PauseInSettings::Never
+    }
+
+    /// Whether the program runs behind the Mixer or Stats page: there by
+    /// default with `pause_in_settings=not_mixer_stats`, and the other way after
+    /// Space.
+    pub(super) fn runs_on_page(&self) -> bool {
+        self.page_can_run()
+            && (self.settings.pause_in_settings == PauseInSettings::NotMixerOrStats)
+                != self.run_toggled
+    }
+
+    /// Whether the Mixer page plays the sources' last seconds over again
+    /// (`Mixer::preview`): while it pauses the program, with nothing over
+    /// it, so that a volume being set is heard.
+    pub fn previews_mixer(&self) -> bool {
+        self.open
+            && self.page == Page::Mixer
+            && self.pauses_machine()
+            && self.manual.is_none()
+            && self.chooser.is_none()
+            && self.confirm_launch.is_none()
     }
 
     /// What the window keeps up to date while it is open, for the frontend
     /// to call every frame: the room browser and the Achievements page.
     pub fn poll(&mut self, host: &mut dyn Host) {
+        let open = self.open;
+        self.poll_state_job(host);
+        // A load closed the window: the rest waits for the next frame, as
+        // a download done now would apply the settings from before the
+        // load over the machine's.
+        if open && !self.open {
+            return;
+        }
         self.poll_rooms(host);
         self.poll_achievements(host);
         self.poll_awe32_download(host);
@@ -812,6 +882,7 @@ impl ConfigUi {
         self.confirm_delete = None;
         self.confirm_sc55 = None;
         self.confirm_glide = None;
+        self.confirm_known_good = false;
         self.cheats.edit = None;
         self.achievements.edit = None;
         self.hotkeys_page.cancel();
@@ -832,6 +903,8 @@ impl ConfigUi {
 
     pub fn close(&mut self) {
         self.open = false;
+        self.run_toggled = false;
+        self.state_job = None;
         self.hotkeys_page.cancel();
         self.setup = None;
         self.layout = None;
@@ -908,10 +981,44 @@ impl ConfigUi {
     }
 
     /// The page's settings that the frontend has and that mean something
-    /// as the settings are.
+    /// as the settings are: the common ones, then the "More settings"
+    /// row with the rare ones under it while the page has them unfolded.
     fn items(&self) -> Vec<Item> {
         let shown = |item: &Item| item.available(self.frontend) && item.shown(&self.settings);
-        self.page.items().iter().copied().filter(shown).collect()
+        let (rare, mut items): (Vec<Item>, Vec<Item>) =
+            self.page.items().iter().copied().filter(shown).partition(|item| item.rare());
+        if !rare.is_empty() {
+            items.push(Item::MoreSettings);
+            if self.unfolded.contains(&self.page) {
+                items.extend(rare);
+            }
+        }
+        items
+    }
+
+    /// The rare rows of the page, shown or not, and those of them whose
+    /// settings differ from the defaults.
+    fn folded_rows(&self) -> (usize, usize) {
+        let shown = |item: &&Item| {
+            item.rare() && item.available(self.frontend) && item.shown(&self.settings)
+        };
+        let rows: Vec<Item> = self.page.items().iter().filter(shown).copied().collect();
+        let default = Settings::default();
+        let changed = crate::config::changed_keys(&self.settings, &default, self.home.as_deref());
+        let differs = |item: &Item| item.keys().iter().any(|key| changed.contains(key));
+        (rows.len(), rows.iter().filter(|item| differs(item)).count())
+    }
+
+    /// Show the page's rare rows under its "More settings" row, or fold
+    /// them away, the cursor staying on that row.
+    fn set_unfolded(&mut self, unfolded: bool) {
+        self.unfolded.retain(|&page| page != self.page);
+        if unfolded {
+            self.unfolded.push(self.page);
+        }
+        if let Some(row) = self.items().iter().position(|&i| i == Item::MoreSettings) {
+            self.row = row;
+        }
     }
 
     fn item(&self) -> Option<Item> {
@@ -934,11 +1041,20 @@ fn hints_width(hints: &[(&str, &str, UiKey)], gap: usize) -> usize {
     words + gap * hints.len().saturating_sub(1)
 }
 
+/// The keys of the hint that changes the page.
+const PAGE_KEYS: &str = "Tab/Shift+Tab";
+
 /// Drops hints, rightmost first, until they fit in `width` columns at the
 /// narrow gap, keeping the first one and the ones every page shares (Tab,
 /// F2, F1 and above all Esc), so a crowded page still shows how to leave.
+/// The page's hint gives up its Shift+Tab first, before any hint goes.
 fn fit_hints(hints: &mut Vec<(&str, &str, UiKey)>, width: usize) {
     use UiKey::*;
+    if hints_width(hints, 1) > width
+        && let Some(hint) = hints.iter_mut().find(|h| h.0 == PAGE_KEYS)
+    {
+        hint.0 = "Tab";
+    }
     while hints_width(hints, 1) > width {
         let Some(at) = (1..hints.len()).rev().find(|&i| !matches!(hints[i].2, Esc | Help | Tab | Save)) else {
             break;

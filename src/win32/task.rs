@@ -169,6 +169,8 @@ pub static TASKS: &[Step] = &[
     super::advpack::step,
     super::shell32::desk::step,
     super::shdocvw::step,
+    super::setupapi::step,
+    super::setupapi::cabinet_step,
 ];
 
 /// The `TASKS` places of the tasks other DLLs than USER32 start.
@@ -206,6 +208,8 @@ pub const DMUSIC_STREAM: u16 = 51;
 pub const ADVPACK: u16 = 52;
 pub const DESK: u16 = 53;
 pub const SHDOCVW: u16 = 54;
+pub const SETUPAPI: u16 = 55;
+pub const SETUPAPI_CABINET: u16 = 56;
 
 /// Start the task `kind` with the variables `vars` and, if `scratch` is
 /// more than 0, that many bytes of scratch space: for a function's

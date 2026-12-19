@@ -44,13 +44,19 @@
 //!
 //! C:\Program Files\Accessories has WORDPAD.EXE, the same program as
 //! WRITE.EXE, which the registry opens .rtf, .doc and .wri files with
-//! (`show_wordpad`).
+//! (`show_wordpad`). From Windows 98 on, C:\Program Files\Internet
+//! Explorer has IEXPLORE.EXE (iexplore.rs), which setups find through its
+//! App Paths key (`show_iexplore`).
 //!
 //! C:\WINDOWS\FONTS shows too: every Windows has it, and setups copy
 //! their fonts into it without making it. From the start of a program,
 //! it has the files of Arial, Times New Roman and Courier New that
 //! Windows 98 has there, which programs with a rasterizer of their own
 //! read (`show_fonts`).
+//!
+//! C:\WINDOWS\INF shows as well, empty: Windows keeps its INF files
+//! there, and SETUPAPI copies a setup's into it (SetupCopyOEMInfA) and
+//! looks for them there.
 //!
 //! So do WIN.INI and SYSTEM.INI, which every Windows has in its
 //! directory (`INI_FILES`). Rally Challenge's setup copies WIN.INI to
@@ -62,7 +68,7 @@
 //! does.
 
 use super::forwarders;
-use super::loader::{self, FONTS_DIR, SYSTEM_DIR, WINDOWS_DIR};
+use super::loader::{self, FONTS_DIR, INF_DIR, SYSTEM_DIR, WINDOWS_DIR};
 use super::stubs::{self, DLLS};
 use super::version::WindowsVersion;
 use crate::bus::Bus;
@@ -122,6 +128,7 @@ pub fn sync(bus: &mut Bus) {
     // the files are the same: a save state's C: can be another one, or
     // have other DOS names.
     show_wordpad(bus);
+    show_iexplore(bus);
     let version = super::version::shown(&bus.win32);
     let waits = bus.win32.enabled && !bus.win32.shown();
     let wanted = (version, present(bus), codecs(bus), waits);
@@ -184,6 +191,7 @@ pub fn sync(bus: &mut Bus) {
     }
     bus.disk.set_system_files(WINDOWS_DIR, windows);
     bus.disk.show_system_dir(FONTS_DIR, shown);
+    bus.disk.show_system_dir(INF_DIR, shown);
     if !shown {
         hide_fonts(bus);
     }
@@ -207,6 +215,23 @@ pub(super) fn show_wordpad(bus: &mut Bus) {
 /// Take WORDPAD.EXE away, until `show_wordpad`.
 pub(super) fn hide_wordpad(bus: &mut Bus) {
     bus.disk.set_long_system_files(ACCESSORIES_DIR, Vec::new());
+}
+
+/// Show IEXPLORE.EXE in its folder where C: has that, which the boot makes
+/// (`boot::internet_explorer`): from Windows 98 on, while the built-in
+/// Windows shows.
+pub(super) fn show_iexplore(bus: &mut Bus) {
+    let mut files = Vec::new();
+    if bus.win32.shown() && super::version::shown(&bus.win32).is_98() {
+        let file = super::iexplore::file(bus).into();
+        files.push(("IEXPLORE.EXE".to_string(), file));
+    }
+    bus.disk.set_long_system_files(super::iexplore::DIR, files);
+}
+
+/// Take IEXPLORE.EXE away, until `show_iexplore`.
+pub(super) fn hide_iexplore(bus: &mut Bus) {
+    bus.disk.set_long_system_files(super::iexplore::DIR, Vec::new());
 }
 
 /// Take the font files `show_fonts` shows away from C:\WINDOWS\FONTS,

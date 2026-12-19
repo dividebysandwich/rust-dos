@@ -205,6 +205,9 @@ impl Core {
             log.log(level, line);
         }));
         memory.tell(&mut cpu.bus);
+        // The sources' last seconds, which the settings window's Mixer
+        // page plays over again while the game waits.
+        cpu.bus.mixer.keep_history(true);
         // Printouts go in the core's folder in the save directory.
         cpu.bus.printer_dir = Some(dirs.data.join("printouts"));
         warnings.extend(hardware::configure(&mut cpu, &settings, Layout::us()));
@@ -248,6 +251,7 @@ impl Core {
         cpu.bus.set_cycles_per_ms(settings.cycles.initial_cycles());
 
         let saved_drives = host::mounted_drives(&cpu);
+        options::machine_changed(&settings, &options);
         let blank = Frame::new(video::SCREEN_WIDTH, video::SCREEN_HEIGHT);
         let mut core = Box::new(Core {
             ui: ConfigUi::for_frontend(LIBRETRO),
@@ -402,13 +406,18 @@ impl Core {
 
         self.after_batch(cb);
 
-        // The sound of the frame; silence while the machine waits, for the
-        // frontend to go on at its pace.
+        // The sound of the frame; while the machine waits, silence for the
+        // frontend to go on at its pace, or on the settings window's Mixer
+        // page the sources' last seconds played over again.
         let m = &mut self.m;
+        m.cpu.bus.mixer.set_play_preview(self.ui.previews_mixer());
         let mut samples = audio::pump_audio(&mut m.cpu.bus, waiting);
+        let frames = (rust_dos::opl::RATE as f64 / FPS) as usize;
         if waiting || fast {
-            samples = vec![0; (rust_dos::opl::RATE as f64 / FPS) as usize * 2];
-        } else if m.cpu.bus.mixer.muted {
+            let preview = if waiting { m.cpu.bus.mixer.preview(frames) } else { None };
+            samples = preview.unwrap_or_else(|| vec![0; frames * 2]);
+        }
+        if m.cpu.bus.mixer.muted {
             samples.fill(0);
         }
         let audio_start = Instant::now();
@@ -1121,6 +1130,9 @@ impl Core {
             (RETRO_DEVICE_ID_JOYPAD_L, UiKey::BackTab),
             (RETRO_DEVICE_ID_JOYPAD_R, UiKey::Tab),
             (RETRO_DEVICE_ID_JOYPAD_X, UiKey::Save),
+            // Space on the Mixer and Stats pages: runs the game behind
+            // them, or pauses it.
+            (RETRO_DEVICE_ID_JOYPAD_Y, UiKey::RunGame),
         ];
         for (id, key) in map {
             if pressed & (1 << id) != 0 && self.ui.is_open() {

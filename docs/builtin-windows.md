@@ -44,8 +44,10 @@ The built-in Windows is Windows 95 unless `win32_version` says `98` or
 added doesn't start, and its message names the setting. Most games and
 setups were tested with `win32_version=98se`. The desktop is 800x600
 under every version unless [`win32_desktop`](../CONFIGURATION.md#emulator)
-sets another size. The settings window's *Windows version* and *Windows
-desktop size* rows set both.
+sets another size. It is the US English edition unless
+[`win32_locale`](../CONFIGURATION.md#emulator) names another language.
+The settings window's *Windows version*, *Windows language* and
+*Windows desktop size* rows set all three.
 
 When a game doesn't run, the [log file](../REFERENCE.md#log-file) says what
 the built-in Windows did last: its `[W32]` lines name each call, and the
@@ -102,7 +104,13 @@ brings what the built-in Windows lacks:
   The setup of an older DirectX that checks the version, as the DirectX
   6.1 on Prince of Persia 3D's CD does, ends at once and copies nothing.
   DirectX Media's DirectAnimation isn't built in, and Media Player
-  6.4's package (below) doesn't bring it.
+  6.4's package (below) doesn't bring it. A DirectX Media package that
+  installs its INF files through SETUPAPI.DLL, as the runtime patch
+  `DXM6PTCH.EXE` does, finds the built-in one under `98` and `98se`
+  and copies its files. It registers them, but for `datime.dll`, which
+  needs a URLMON.DLL the built-in Windows doesn't have (#4556). Where
+  a file would be missing or a copy fails, Windows' SETUPAPI asks what
+  to do; the built-in one skips the file and says so in the log.
 - **QuickTime:** install it when the game has QuickTime movies (`.mov`
   files). It isn't part of Windows, and Prince of Persia 3D, for one,
   skips its movies without it. QuickTime 4's and 5's installers run.
@@ -248,6 +256,10 @@ minimal NE stubs for Windows 98's standard 96-DPI `.FON` files
 `AddFontResource` succeeds on them. A file of that name that the drive
 has takes its place.
 
+`C:\WINDOWS\INF` is there as well, empty, and made on the drive in the
+same way. Setups copy their INF files into it, as DirectX's do, and
+SETUPAPI looks for INF files there.
+
 ### DOS programs started from Windows
 
 A Windows program can start a DOS program, as setups do to run a DOS
@@ -270,8 +282,9 @@ With `win32=auto`, the built-in programs below, Explorer, Notepad,
 `C:\WINDOWS\SYSTEM\REGSVR32.EXE`, aren't in a directory listing until the
 built-in Windows starts, but the DOS prompt, a batch file and DOS's EXEC
 find them by their paths, and starting one starts the built-in Windows.
-`C:\Program Files\Accessories\WORDPAD.EXE` is there only once it has
-started.
+`C:\Program Files\Accessories\WORDPAD.EXE` and
+`C:\Program Files\Internet Explorer\IEXPLORE.EXE` are there only once
+it has started.
 
 ### Explorer
 
@@ -285,6 +298,19 @@ the folder stays open after it.
 Setups that send Program Manager commands instead open a group
 window. It shows the shortcuts in the group as large icons. Double-click
 a shortcut to open it. The group window closes when the setup exits.
+
+### Internet Explorer
+
+Under `win32_version=98` and `98se`,
+`C:\Program Files\Internet Explorer\IEXPLORE.EXE` is there with Windows
+98 SE's version, 5.00.2614.3500, with its `PLUGINS` folder beside it,
+and the registry's App Paths key for `IEXPLORE.EXE` names it, as on
+Windows 98 SE. Setups that look for the browser there find it: the Intel
+Indeo 5.11 setup on F1 World Grand Prix's CD then installs its browser
+plugin and its DirectShow filter. Started, it ends at once with exit
+code 0 and opens no window. On Windows 98 SE, Internet Explorer opens a
+window and ends with exit code 0 once it is closed. Under `95` neither
+the file nor the key is there.
 
 ### Notepad
 
@@ -383,10 +409,10 @@ Color) and the screen's size. OK or Apply changes the desktop's depth
 at once, as Windows 98 does, for the programs that run and for those
 started later, as the `win32_depth` setting, which the settings window
 shows as *Windows color depth* and can save. It lasts for the rest of
-the run, until the depth is set again: in the window, with
-`CONFIG -SET`, or by a game's profile or the almanac's settings with a
-`win32_depth` line. The other applets aren't there: their names go to
-the log.
+the run, until the depth is set again: in the window, with the libretro
+core's *Windows color depth* option, with `CONFIG -SET`, or by a game's
+profile or the almanac's settings with a `win32_depth` line. The other
+applets aren't there: their names go to the log.
 
 ### Text and dialogs
 
@@ -544,6 +570,12 @@ which image each protection needs and how to make it.
   Explorer's time, such as the Windows Media Audio runtime: its files,
   registry values and INI lines. Its device installer and GenInstallEx,
   which DirectX's own setups call, aren't there.
+- **DirectX 9.0c's restart.** The built-in Windows has its own
+  DirectX, so a game needs nothing that DXSETUP.EXE installs, but many
+  games' installers run it. Under `98se` the October 2006 setup
+  finishes and asks for a restart. After it, the RunOnce entries it
+  left show six "Error loading streamci" boxes, as the built-in Windows
+  has no STREAMCI.DLL (#4151); OK closes each.
 - **Functions not written yet.** A program that calls one stops with a
   message naming it. Please
   [open an issue](https://github.com/dividebysandwich/rust-dos/issues)

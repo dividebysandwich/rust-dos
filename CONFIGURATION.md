@@ -162,10 +162,25 @@ Press **Ctrl+F12**, type `DOSCONFIG` at the DOS prompt, hold the right
 mouse button still for 1.5 seconds (`mouse_menu_hold`), or hold a
 gamepad's Select and Start together for a second (`pad_menu_hold`) to
 open the settings window over the running program. The program pauses
-while it is open, except on the Mixer page, where it plays on so you
-hear the volumes as you set them, and the Stats page, which shows it
-running; with `pause_in_settings` off, or in a LAN room, it never
-pauses. Ctrl+F12, Esc or the pad's hold again closes it.
+while it is open, on every page. On the Mixer page, the last seconds of
+each sound source play over again meanwhile, at the volumes you set, so
+you hear them change. Space on the Mixer and Stats pages (a gamepad's
+Start, or the RetroPad's Y in RetroArch) runs the program behind the
+page, to hear it or measure it, and pauses it again; a line at the
+bottom of the window says while it runs. With
+`pause_in_settings=not_mixer_stats` those two pages run it from the
+start, and with `false`, or in a LAN room, it never pauses. Ctrl+F12, Esc or the
+pad's hold again closes it.
+
+Tab and Shift+Tab go to the next page and the one before, as do
+Ctrl+Right and Ctrl+Left, and Ctrl+Page Down and Ctrl+Page Up; a click
+on a page's name goes to it. Up and Down select a setting, Left and
+Right change it, Enter lists its values or types one, F1 shows the help
+on it, and F2 saves the settings to the configuration file. With Num
+Lock off, the keypad's keys work as the keys printed under its digits:
+0 is Ins, the point Del, 8, 2, 4 and 6 the arrows, 7 Home, 1 End, 9
+Page Up and 3 Page Down. With Num Lock on, they type digits, as a
+Mac's keypad, which has no Num Lock, always does.
 
 With the gamepad, the D-pad or the left stick moves through the window,
 L and R change the page, and L2 and R2 scroll a page. The face buttons
@@ -174,6 +189,17 @@ on a Nintendo-style pad, B on an Xbox one), the bottom one goes back or
 closes, the left one shows the help on what is selected, and the top
 one saves (F2). The [on-screen keyboard](#on-screen-keyboard) types
 into the window's text fields.
+
+The settings few games need are at the end of a page, under
+**More settings**: the sound cards' and the network card's ports, IRQs
+and DMA channels, the AWE32's RAM, the 3D cards' identity, memory,
+gamma and anisotropic filtering, the Vérité's details, the floppy
+controller, the IDE hard disks, Timer 2's gate, the VFX1's port and 3D
+BIOS, the built-in Windows' color depth and setup list, the IPX and
+Ethernet details, and the serial ports' IRQs and chip. Enter, Right or
+a click shows them under that row, and Enter or Left folds them again.
+The row counts them and says how many differ from the defaults. Each
+page keeps them shown or folded until Rust-DOS quits.
 
 * **Drives:** mount a host directory, a zip or 7z archive, or a disk or
   CD image (Ins), change or
@@ -2315,6 +2341,10 @@ order.
   * 1254 (Turkish): `tr-TR`.
   * 1257 (Baltic): `et-EE` Estonian, `lt-LT` Lithuanian, `lv-LV`
     Latvian.
+  * 932 (Japanese): `ja-JP`.
+  * 936 (Simplified Chinese): `zh-CN` Chinese (PRC).
+  * 949 (Korean): `ko-KR`.
+  * 950 (Traditional Chinese): `zh-TW` Chinese (Taiwan).
 
   A program made for that language's Windows needs it to show its
   text: its ANSI bytes are read in the locale's code page, and the
@@ -2330,7 +2360,8 @@ order.
   keyboard types the US layout's characters under every locale. Like
   `win32_version`, a change takes effect for the next program that
   starts when none runs, and a saved state goes on under the locale it
-  was saved with.
+  was saved with. The settings window has it on its Emulator page, as
+  *Windows language*.
 * `win32_trace` picks which calls of the built-in Windows' functions
   get a `[W32]` line in the [log file](REFERENCE.md#log-file) (and `[W16]`
   for the 16-bit modules), with the caller's address, the arguments and
@@ -2398,9 +2429,10 @@ order.
   it if asked to (into the game's profile while a game from the Games
   page runs). It lasts for the rest of the run, also where settings
   from before it come back (the end of a game or of a program the
-  almanac set up, a change of the libretro core's options), until the
-  depth is set again: in the settings window, with `CONFIG -SET`, or by
-  a `win32_depth` line in the profile of a game that starts or in the
+  almanac set up, a change of the libretro core's other options), until
+  the depth is set again: in the settings window, with the libretro
+  core's *Windows color depth* option, with `CONFIG -SET`, or by a
+  `win32_depth` line in the profile of a game that starts or in the
   almanac's settings for a program.
 * `win32_desktop` is the size of the built-in Windows' desktop: `640x480`,
   `800x600` or `1024x768`, as Display Properties set it on Windows. Without
@@ -2534,8 +2566,8 @@ order.
   lists them. A change takes effect at the DOS prompt.
 * `known_good_notice` shows a notice as a game starts with a
   configuration that its [metadata file](#game-metadata) calls
-  known-good: `true` (the default) or `false`. In a game's profile, it
-  applies to that game.
+  known-good, or a warning if it has changed since: `true` (the
+  default) or `false`. In a game's profile, it applies to that game.
 
 #### Disks
 
@@ -2637,9 +2669,12 @@ order.
   machine. **Esc** skips the memory test. A booted disk image has no POST
   of rust-dos's.
 * `pause_in_settings` pauses the program while the settings window is
-  open (but for the Mixer and Stats pages): `true` (the default) or
-  `false`, to let it run on behind the window. In a LAN room it always
-  runs on.
+  open: `all` (the default) or `true` on every page, `not_mixer_stats`
+  on all but the Mixer and Stats pages, where it plays on (what `true`
+  did before rust-dos had `all`), or `false`, to let it run on behind
+  the window. Space on the Mixer and Stats pages runs a paused
+  program there, and pauses a running one. In a LAN room it always runs
+  on.
 * `version_check` asks rust-dos.com at startup whether a newer version
   is out (`https://rust-dos.com/version.json`); one that is shows in a
   notification over the picture and in a line under the box above the
@@ -4157,6 +4192,12 @@ latest=true
 known_good=true
 author=Jane Doe
 revision=1.2.0
+config_hash=sha256:...
+
+[known_good]
+emulator.cpu=486
+emulator.cycles=20000
+sound.sbtype=sb16
 ```
 
 | Section | Setting | Meaning |
@@ -4169,6 +4210,8 @@ revision=1.2.0
 | `[configuration]` | `known_good` | `true` if someone validated that the game runs well with this configuration |
 | `[configuration]` | `author` | Who made the configuration and this file |
 | `[configuration]` | `revision` | The configuration's revision, `1.0.0` without this line |
+| `[configuration]` | `config_hash` | The hash of the `[known_good]` section, written by `rust-dos known-good` |
+| `[known_good]` | `section.key` | The settings the configuration was validated with, written by `rust-dos known-good` |
 
 With `known_good=true`, the notice "Known-good configuration" shows at
 the top of the picture for four seconds as the game starts, with the
@@ -4186,9 +4229,65 @@ game's title in the window's title.*
 
 *The switch for the notice on the settings window's Emulator page.*
 
-Rust-DOS takes the file's word for it: it doesn't check whether the
-configuration was changed since. After changing one, raise its
-`revision` and set `known_good` once the game has been tried with it.
+#### Known-good settings
+
+Once a game runs well with a configuration, record its settings:
+
+```
+rust-dos known-good games/keen4.conf
+```
+
+This writes `known_good=true`, `config_hash` and a `[known_good]`
+section into the metadata file beside it, keeping its other lines. The
+section lists the settings that make the emulated machine and the game
+what they are, one `section.key=value` a line: those that differ from
+Rust-DOS's defaults, the drives by letter and type (not where the host
+keeps them), `[game]`'s `windows`, and the `[autoexec]` and `[launch]`
+lines. It leaves out what is the player's: the window and how the
+picture is shown, volumes and the mixer, hotkeys, the mouse and
+gamepad (`[gamepad]` too), the VR view, the notice itself, and settings
+that name host files or the online room. Comments, the order of lines
+and settings written out at their defaults don't count.
+
+As the game starts, Rust-DOS compares the configuration with them. If it
+has them, the notice "Known-good configuration" shows as before. If not,
+a warning shows instead: "Configuration changed since it was validated
+(revision 1.2.0)", with the first setting that differs, how many more
+do, and the key of the settings window, as "Ctrl+F12 to restore". The
+log lists every difference: a setting changed (`emulator.cycles: 20000
+-> 30000`), added, or removed, with the default it now falls back to. If
+the `[known_good]` section no longer matches `config_hash`, or the
+metadata has a `config_hash` without the section, the warning says the
+known-good settings were edited. In the libretro core, the warning is
+the frontend's message, without the key: restore the settings there
+with `rust-dos known-good --restore`. `known_good_notice=false` turns
+the warning off with the notice.
+
+While the configuration in use differs, the settings window's Games
+page has the row **Restore known-good settings**. Enter lists the
+differences and asks; Enter again writes the recorded values back into
+the file, through the code F2 saves with, so comments and the player's
+own settings stay, and applies them to the machine. A setting added
+since loses its line, so that in a game's profile the configuration
+below gives it again. Drives and `[launch]` lines are left to change by
+hand.
+
+From the command line:
+
+* `rust-dos known-good CONFIG --check` lists the differences and writes
+  nothing. It exits with 0 if the configuration has its known-good
+  settings, 1 if it doesn't, and 2 if there are none or they were
+  edited.
+* `rust-dos known-good CONFIG --restore` puts them back. It exits with
+  0, with 1 if drives or `[launch]` lines still differ and are listed
+  to change by hand, and with 2 if there are none or they were edited.
+
+The metadata file an import copies beside a game's profile has the
+package's own known-good settings, which the profile translates, so a
+start doesn't check the profile against them. Recording the profile's
+settings makes the copy your own file, which a later import leaves
+alone. After changing a configuration on purpose, raise its `revision`
+and record it again once the game has been tried with it.
 
 A [package](GAME-PACKAGES.md) has its `rust-dos.meta` at its root. So
 has a folder that is imported as a whole, such as a GOG install or one
@@ -4266,6 +4365,7 @@ as Win32s's; its file and other programs don't change.
 | `cyberswine-texture-leak` | Cyberswine (on the built-in Windows) | At the display setting QUALITY=4 the film stops for good in scene 95, about an hour in, on its last picture with the music still playing; a real PC does the same | Patches PROJECTOR.EXE as it loads so that its search for a free texture descriptor also takes the ones it has lost, which hold nothing and belong to no texture |
 | `hardcore-4x4-quit-fade` | Hardcore 4x4 (the European CD, on the built-in Windows) | Quitting a race from the pause menu can stop the game with a divide error, more often the faster the machine; a real PC does the same | Patches 4X4.EXE as it loads so that the quit's palette fade divides by 1 where it would divide by 0 |
 | `stratosphere-key-presses` | Stratosphere: Conquest of the Skies (the English CD, on the built-in Windows) | In a mission about half of the key presses, such as B for build mode, do nothing while the game draws faster than its logic's 31 steps a second; it does the same on Windows 98 | Patches STRAT.EXE as it loads so that a frame without a logic step keeps the keys pressed in it for the next step, which reads them; keys read once a frame, such as M for the map, are taken as before |
+| `fur-fighters-level-effects` | Fur Fighters 1.2 (the CD, which has Acclaim's 1.2 patch in it, on the built-in Windows) | Starting a level from the front end quits to the desktop, without a message, at the end of the level's load: the character select's sparkle is still on the game's effect list when the load frees the list's memory and copies the level's sound over it, and the next walk of the list faults. Windows 98 SE on an emulated PC with a Sound Blaster 16 does the same; without a sound card the level starts | Patches FURFIGHTERS.EXE as it loads so that each reset of the game's memory pool first empties the effect list through the game's own call, as quitting a level already does. The effects of the screen being left end there, as they do when the pool's reset frees them |
 | `carma2-hw-watch-toggle` | Carmageddon II, the retail release with SCi's Super Patch V2.0 installed ("Carmageddon II Carpocalypse Now - Patch 2.0 (English blood)"; the menu shows V1.02R), 3dfx version, on the built-in Windows | In a race, T, which shows an opponent's view, stops the game with a page fault when no car is near, such as at the start of Boulder Dash, which has no opponents, once an opponent has been shown, in that race or an earlier one, or picked with Y: the key checks one pointer, to the opponent shown last, which stays set after that car is out of range and from race to race, and then reads the car through another, which is 0; a real PC does the same | Patches CARMA2_HW.ICD in memory, once SafeDisc has decrypted its code, so that T, as it turns watching on, also checks the pointer it reads: with no car near it gives the game's message that there is no car to watch, and watching stays off. Everything else T does is unchanged. The fix needs the Super Patch V2.0: without it the game's programs differ, the fix doesn't apply, and no `[game fix]` line appears in the log |
 | `carma2-sw-watch-toggle` | Carmageddon II, the retail release with SCi's Super Patch V2.0 installed ("Carmageddon II Carpocalypse Now - Patch 2.0 (English blood)"; the menu shows V1.02R), software (Direct Draw) version, on the built-in Windows | In a race, T, which shows an opponent's view, stops the game with a page fault when no car is near, such as at the start of Boulder Dash, which has no opponents, once an opponent has been shown, in that race or an earlier one, or picked with Y: the key checks one pointer, to the opponent shown last, which stays set after that car is out of range and from race to race, and then reads the car through another, which is 0; a real PC does the same | Patches CARMA2_SW.ICD in memory, once SafeDisc has decrypted its code, so that T, as it turns watching on, also checks the pointer it reads: with no car near it gives the game's message that there is no car to watch, and watching stays off. Everything else T does is unchanged. The fix needs the Super Patch V2.0: without it the game's programs differ, the fix doesn't apply, and no `[game fix]` line appears in the log |
 | `janes-fa18-hat-without-joystick` | Jane's F/A-18 Simulator, the CD release updated to 1.01F with Jane's official patch (F18UPD01.EXE), on the built-in Windows | Without a joystick, the virtual cockpit (F1) turns its view up by itself as soon as it shows, until it looks up through the canopy: the screen is a blue haze, with only a faint reflection of the panels, and the chase view (F8) shows only sky. The game reads a joystick it hasn't found as having its hat pushed forward, which the default keymap binds to turning the view up; a real PC without a joystick does the same | Patches F18.ICD in memory, once SafeDisc has decrypted its code, so that the hat counts as centred while no joystick was found. With a joystick the hat works as before. The fix needs version 1.01F: without the patch the game's program differs, the fix doesn't apply, and no `[game fix]` line appears in the log |
@@ -5899,9 +5999,9 @@ exits instead, since the run asked for the lock.
 * `rust-dos run` takes it as the emulator does, but reads no
   configuration file, so `run_lock` doesn't apply to it: give it
   `--no-run-lock` or `--run-lock DIR` instead (`rust-dos --no-run-lock
-  run ...`). `rust-dos unpack`, `rust-dos commit` and `rust-dos report`
-  take no lock. The libretro core and `rust-dos-relay` take no lock
-  either.
+  run ...`). `rust-dos unpack`, `rust-dos commit`, `rust-dos report`
+  and `rust-dos known-good` take no lock. The libretro core and
+  `rust-dos-relay` take no lock either.
 
 `rust-dos-lock` holds the lock around any command, so that builds and
 scripts count too, and lists who holds it. `rust-dos lock` does the same

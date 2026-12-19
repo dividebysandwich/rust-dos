@@ -519,6 +519,8 @@ fn ui_key(key: PcKey, ascii: u8, mods: u8) -> Option<UiKey> {
     let ctrl = mods & keys::MOD_CTRL != 0;
     Some(match key.scan {
         _ if key.modifier != 0 => return None,
+        0x4B | 0x49 if ctrl => PrevPage,
+        0x4D | 0x51 if ctrl => NextPage,
         0x48 => Up,
         0x50 => Down,
         0x4B => Left,

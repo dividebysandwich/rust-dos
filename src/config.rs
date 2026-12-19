@@ -46,11 +46,24 @@ pub use edit::{
 pub use parse::{MAX_MEMSIZE, MIN_MEMSIZE, parse, parse_memsize};
 pub use settings::{Memory, default_cpu, default_memsize};
 pub use settings::{Settings, parse_mouse_sensitivity};
+
+/// A setting's section, key and value (None for one without a line).
+pub type SettingEntry = (&'static str, &'static str, Option<String>);
+
+/// Every setting a configuration file can write, as `settings` has it:
+/// the list saving goes through, which known_good.rs takes its settings
+/// from too.
+pub fn setting_entries(settings: &Settings, home: Option<&Path>) -> Vec<SettingEntry> {
+    settings::entries(settings, home)
+        .into_iter()
+        .map(|(section, key, value)| (section.name(), key, value))
+        .collect()
+}
 pub(crate) use types::parse_bool;
 pub use types::{
     AspectRatio, DesktopDepth, DesktopSize, DosVersion, Filter, GlApi, Indeo3Dither, MidiSynth,
-    Mt32Model, Renderer, SoundConfig, Win32Fonts, Win32Locale, Win32Mode, Win32Trace,
-    WindowsVersion,
+    Mt32Model, PauseInSettings, Renderer, SoundConfig, Win32Fonts, Win32Locale, Win32Mode,
+    Win32Trace, WindowsVersion,
 };
 
 /// Emulator settings for a generated built-in Windows game profile.
@@ -331,7 +344,7 @@ pub struct Config {
     pub pad_keyboard_hold: Option<bool>,
     /// The machine pausing while the settings window is open
     /// (`pause_in_settings`).
-    pub pause_in_settings: Option<bool>,
+    pub pause_in_settings: Option<PauseInSettings>,
     /// Whether the settings window opens at what a setup typed at the
     /// prompt installed in the built-in Windows (`win32_setup_list`).
     pub win32_setup_list: Option<bool>,

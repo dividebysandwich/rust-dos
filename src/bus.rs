@@ -2224,6 +2224,7 @@ impl Bus {
                 sb.out.clear();
             }
             self.audio_out.extend(std::iter::repeat_n(0, 2 * frames));
+            self.mixer.skip_history(frames);
             self.trim_audio();
             // The speaker held its level through the frames.
             self.speaker_high = 0.0;

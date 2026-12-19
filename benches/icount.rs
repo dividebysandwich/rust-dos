@@ -7,7 +7,8 @@
 //! scanlines through the Voodoo software rasterizer, a skinned mesh run
 //! through a vertex shader on the processor, the 3D cards' raster threads
 //! handing out a frame's rows, the band of rows the window draws over
-//! their picture, and the lookup of a COM interface's vtable.
+//! their picture, the lookup of a COM interface's vtable, and the Win32
+//! heap's allocations and frees among thousands of blocks.
 //!
 //! Gungraun runs each benchmark once under Valgrind's Callgrind and counts
 //! the instructions the host executes in it, without its setup. The count
@@ -302,14 +303,29 @@ mod counted {
         name = direct3d;
         benchmarks = vertex_shader, pipeline_draw, pipeline_execute, com_lookup, texture_levels
     );
+
+    // 4,000 blocks allocated and 4,000 freed, one of each in turn, in a
+    // heap of thousands of small blocks with holes among them, as
+    // MSVCRT's malloc and free use the process heap
+    // (`win32::heap::Heap::alloc`): in a heap of one range, and in one
+    // with five full ranges in front of the one with room.
+    #[library_benchmark]
+    #[bench::one_range(rust_dos::win32::heap_churn_bench(scratch("icount_heap_churn"), 0))]
+    #[bench::full_ranges_5(rust_dos::win32::heap_churn_bench(scratch("icount_heap_churn5"), 5))]
+    fn heap_churn(mut b: rust_dos::win32::HeapChurnBench) -> rust_dos::win32::HeapChurnBench {
+        black_box(rust_dos::win32::heap_churn_bench_run(&mut b));
+        b
+    }
+
+    library_benchmark_group!(name = win32; benchmarks = heap_churn);
 }
 
 #[cfg(target_os = "linux")]
-use counted::{audio, cpu, direct3d, memory, render, video, voodoo};
+use counted::{audio, cpu, direct3d, memory, render, video, voodoo, win32};
 
 #[cfg(target_os = "linux")]
 gungraun::main!(
-    library_benchmark_groups = cpu, memory, audio, video, voodoo, direct3d, render
+    library_benchmark_groups = cpu, memory, audio, video, voodoo, direct3d, render, win32
 );
 
 #[cfg(not(target_os = "linux"))]

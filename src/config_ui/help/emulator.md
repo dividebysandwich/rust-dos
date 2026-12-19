@@ -400,6 +400,17 @@ doesn't start, and its message names this setting. Set it in the
 game's profile to keep it for that game. A change takes effect for the
 next Windows program that starts when none runs.
 
+# Windows language {#win32-locale}
+
+The language edition of Windows 98 the built-in Windows is, by its
+locale: **en-US English (United States)** is the default. A program
+made for another language's Windows, such as a Russian or a Japanese
+game, needs that language here to show its text: its letters are read
+in that language's code page, and the dates, numbers and sorting
+follow it. The keyboard still types the US layout's characters. Set it
+in the game's profile to keep it for that game. A change takes effect
+for the next Windows program that starts when none runs.
+
 # Windows desktop size {#win32-desktop}
 
 The size of the built-in Windows' desktop, as Display Properties sets
@@ -656,15 +667,20 @@ file; CONFIGURATION.md lists them.
 A game can come with a metadata file that says someone validated that
 it runs well with the configuration it comes with. When this is **on**
 (the default), a notice says so for a moment as such a game starts,
-with the configuration's revision and author. Turn it **off** to start
-games without the notice.
+with the configuration's revision and author. If the configuration
+was changed since, a warning names the first setting that differs
+instead, and the Games page can restore them. Turn it **off** to start
+games without the notice or the warning.
 
 # Pause in settings window {#pause-in-settings}
 
-When **on** (the default), the program pauses while this settings
-window is open, except on the Mixer and Stats pages. Turn it **off** to
-let the program run on behind the window. In a LAN room it always runs
-on, whatever this says, as the other players' games would wait for it.
+**On every page** (the default) pauses the program while this
+settings window is open. **Not on Mixer and Stats** lets it run on
+those two pages, to be heard and measured; **off** lets it run on behind
+the window. On the Mixer and Stats pages, **Space** (a gamepad's
+Start, or the RetroPad's Y) runs a paused program, and pauses a running
+one. In a LAN room it always runs on,
+whatever this says, as the other players' games would wait for it.
 
 # Rewind {#rewind}
 

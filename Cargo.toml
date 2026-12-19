@@ -144,6 +144,9 @@ ab_glyph_rasterizer = "0.1"
 skrifa = { version = "0.46", default-features = false, features = ["std"] }
 # zlib for the ZMBV video codec of the AVI recordings.
 flate2 = "1"
+# MSZIP blocks of cabinets, each of which can refer back to the one
+# before (src/win32/cabinet.rs).
+miniz_oxide = "0.9"
 # Checksums of BPS patches (src/archive/patch.rs).
 crc32fast = "1"
 base64 = "0.23.1"
@@ -155,6 +158,9 @@ sha2 = "0.11"
 # The hashes RetroAchievements knows games by, and signs unlocks with
 # (src/achievements).
 md-5 = "0.11"
+# Authenticode digests of signed programs and cabinets that the built-in
+# WINTRUST.DLL checks (src/win32/wintrust.rs).
+sha1 = "0.10"
 # Compressed audio tracks of CD images (Ogg Vorbis, FLAC, MP3).
 symphonia = { version = "0.6", default-features = false, features = ["ogg", "vorbis", "flac", "mp3", "wav", "pcm"], optional = true }
 # CD images in MAME's compressed CHD files (src/cdrom/chd.rs).

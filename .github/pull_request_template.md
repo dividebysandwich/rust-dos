@@ -65,7 +65,8 @@ that ran it shows, with its effort setting if you like, and say what it
 did, such as "claude-opus-5-5: the fix, its tests and this description"
 or "Gemini 4 Neon (Medium): the fix". The name has to say which model and
 which version: "Claude", "GPT", "Copilot", "Claude Opus" or an alias such
-as `opus` isn't enough. Name the reviewing model too. If no model was
+as `opus` isn't enough. Name the reviewing model too, and any model
+that gave a decision or a design (docs/choosing-a-model.md). If no model was
 used, write "None".
 -->
 

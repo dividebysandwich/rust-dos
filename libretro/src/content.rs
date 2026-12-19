@@ -561,6 +561,53 @@ mod tests {
         assert!(!settings.rewind, "the frontend rewinds");
     }
 
+    /// The core options of the built-in Windows, the ToadForce and the
+    /// sound cards' ports reach the machine's settings, over
+    /// rust-dos.conf's, and `default` leaves each to rust-dos.conf.
+    #[test]
+    fn the_windows_toadforce_and_port_options_set_the_machine() {
+        use rust_dos::config::{DesktopDepth, DesktopSize, Win32Locale, Win32Mode, WindowsVersion};
+        use rust_dos::win32::identity::ToadForceIdentity;
+        let dir = scratch("windows_options");
+        let dirs = Dirs::new(dir.join("system"), dir.join("saves"));
+        fs::create_dir_all(&dirs.sys).unwrap();
+        let conf = "[emulator]\nwin32_locale=pl-PL\nwin32_version=98\n[sound]\nirq=5\n";
+        fs::write(dirs.sys.join("rust-dos.conf"), conf).unwrap();
+        let mut options = Values::default();
+        for (key, value) in [
+            ("win32", "false"),
+            ("win32_locale", "ru-RU"),
+            ("win32_desktop", "1024x768"),
+            ("win32_depth", "16"),
+            ("toadforce_memory", "128"),
+            ("toadforce_gamma", "1.5"),
+            ("toadforce_identity", "toadforce"),
+            ("sbbase", "240"),
+            ("sbirq", "7"),
+            ("sbdma", "3"),
+            ("sbhdma", "6"),
+            ("gusbase", "260"),
+            ("gusirq", "11"),
+            ("gusdma", "5"),
+        ] {
+            options.set(key, value);
+        }
+        options.set("win32_version", "default");
+        let (s, _) = settings(&Base::load(&dirs), &options, None).unwrap();
+        assert_eq!(s.win32, Win32Mode::Off);
+        assert_eq!(s.win32_locale, Win32Locale::RuRu);
+        assert_eq!(s.win32_version, WindowsVersion::Win98, "rust-dos.conf's");
+        assert_eq!(s.win32_desktop, Some(DesktopSize::Xga));
+        assert_eq!(s.win32_depth, DesktopDepth::HighColor);
+        assert_eq!(s.toadforce_memory, 128);
+        assert_eq!(s.toadforce_gamma, Some(1.5));
+        assert_eq!(s.toadforce_identity, ToadForceIdentity::Own);
+        let sb = &s.sound.sb;
+        assert_eq!((sb.base, sb.irq, sb.dma8, sb.dma16), (0x240, 7, 3, 6));
+        let gus = &s.sound.gus;
+        assert_eq!((gus.base, gus.irq, gus.dma), (0x260, 11, 5));
+    }
+
     #[test]
     fn a_rust_dos_conf_that_asks_for_two_renderers_is_an_error() {
         let dir = scratch("two_renderers");

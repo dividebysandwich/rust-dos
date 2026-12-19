@@ -4311,6 +4311,8 @@ __WSAFDIsSet
 WSAAsyncGetHostByName
 WSAAsyncGetServByName
 WSACancelAsyncRequest
+WSAEventSelect
+WSAEnumNetworkEvents
 
 DLL MSIMG32.DLL
 vSetDdrawflag
@@ -6498,6 +6500,40 @@ Frame_NotImpl3
 Frame_NotImpl4
 Frame_NotImpl5
 Frame_NotImpl6
+
+DLL SETUPAPI.DLL
+SetupOpenInfFileA
+SetupOpenAppendInfFileA
+SetupCloseInfFile
+SetupFindFirstLineA
+SetupFindNextLine
+SetupFindNextMatchLineA
+SetupGetLineByIndexA
+SetupGetFieldCount
+SetupGetStringFieldA
+SetupGetLineTextA
+SetupSetDirectoryIdA
+SetupOpenFileQueue
+SetupCloseFileQueue
+SetupQueueCopyA
+SetupCommitFileQueueA
+SetupInitDefaultQueueCallback
+SetupInitDefaultQueueCallbackEx
+SetupTermDefaultQueueCallback
+SetupDefaultQueueCallbackA
+SetupInstallFromInfSectionA
+SetupIterateCabinetA
+SetupGetInfInformationA
+SetupCopyOEMInfA
+SetupDiGetClassDevsA
+SetupDiEnumDeviceInfo
+SetupDiGetDeviceRegistryPropertyA
+SetupDiSetDeviceRegistryPropertyA
+SetupDiDestroyDeviceInfoList
+SetupDiGetDeviceInstanceIdA
+
+DLL WINTRUST.DLL
+WinVerifyTrust
 
 MODULE KERNEL
 CallReturn16

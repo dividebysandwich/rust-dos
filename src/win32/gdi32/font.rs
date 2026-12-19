@@ -775,37 +775,33 @@ enum Widths {
     TrueType(usize, i32, i32, u64),
 }
 
-/// A glyph: its rows' lit pixels as bit masks (bit 0 the leftmost), how
-/// far it moves on and where its pixels start.
+/// A glyph: its rows' lit pixels as bit masks, `stride` words a row (bit
+/// 0 of a row's first word the leftmost), how far it moves on and where
+/// its pixels start. A glyph drawn from outlines can be wider than a
+/// word; the others are a word a row.
 #[derive(Default)]
 pub(super) struct Glyph {
     rows: Vec<u64>,
-    /// The columns past the 64 of `rows`, as `ttf::Drawn` has them.
-    right: Vec<u64>,
+    stride: usize,
     advance: i32,
     offset: i32,
 }
 
 impl Glyph {
-    /// The lit pixels, as (row, column).
-    fn lit(&self) -> impl Iterator<Item = (i32, i32)> {
-        let height = self.rows.len().max(1);
-        std::iter::once(&self.rows[..])
-            .chain(self.right.chunks(height))
-            .enumerate()
-            .flat_map(|(block, rows)| {
-                rows.iter().enumerate().flat_map(move |(row, &bits)| {
-                    let mut m = bits;
-                    std::iter::from_fn(move || {
-                        if m == 0 {
-                            return None;
-                        }
-                        let bit = m.trailing_zeros() as usize;
-                        m &= m - 1;
-                        Some((row as i32, (64 * block + bit) as i32))
-                    })
+    /// The lit pixels, as (column from `offset`, row from the top).
+    fn lit(&self) -> impl Iterator<Item = (i32, i32)> + '_ {
+        let stride = self.stride.max(1);
+        self.rows.iter().enumerate().flat_map(move |(i, &bits)| {
+            let (row, base) = ((i / stride) as i32, (i % stride) as i32 * 64);
+            let mut m = bits;
+            std::iter::from_fn(move || {
+                (m != 0).then(|| {
+                    let bit = m.trailing_zeros() as i32;
+                    m &= m - 1;
+                    (base + bit, row)
                 })
             })
+        })
     }
 }
 
@@ -1035,6 +1031,7 @@ fn raster_glyphs(key: Key, r: &Raster) -> Glyphs {
             if let Some(rows) = drawn_rows(&key, r, page, b as u8, w) {
                 return Glyph {
                     rows,
+                    stride: 1,
                     advance: w + made_bold as i32,
                     offset: 0,
                     ..Glyph::default()
@@ -1043,6 +1040,7 @@ fn raster_glyphs(key: Key, r: &Raster) -> Glyphs {
             let body = w - 1 - native_bold as i32;
             Glyph {
                 rows: fitted_rows(&key, byte_source(page, b as u8), body),
+                stride: 1,
                 advance: w + made_bold as i32,
                 offset: 0,
                 ..Glyph::default()
@@ -1115,9 +1113,10 @@ fn truetype_char(page: CodePage, b: u8) -> Option<u16> {
 
 /// The glyphs of a TrueType font of the size `s`: each byte's character
 /// drawn from the outlines `outline` (`outlines::of`), hinted, and moving
-/// on by the width Windows 98 gives it. A size lower than 4 rows, or one
-/// without outlines, has the ROM glyphs fitted to those widths instead,
-/// in the key's cell of 4 to 128 rows, less a column between characters.
+/// on by the width Windows 98 gives it. A size lower than 4 rows, one
+/// with a glyph wider than the rasterizer draws (`ttf::Drawn::clipped`),
+/// or one without outlines, has the ROM glyphs fitted to those widths
+/// instead, in the key's cell, less a column between characters.
 fn truetype_glyphs(key: Key, s: &truetype::Size, outline: Option<&Ttf>) -> Glyphs {
     let page = CodePage::by_number(key.page as u32).unwrap_or(CodePage::WESTERN);
     let advances: Vec<i32> = (0..=255u8)
@@ -1125,13 +1124,14 @@ fn truetype_glyphs(key: Key, s: &truetype::Size, outline: Option<&Ttf>) -> Glyph
         .collect();
     if s.height >= 4
         && let Some(t) = outline
+        && let Some(drawn) = outline_glyphs(t, s, page)
     {
-        let glyphs = outline_glyphs(t, s, page)
+        let glyphs = drawn
             .into_iter()
             .zip(advances)
             .map(|(d, advance)| Glyph {
                 rows: d.rows,
-                right: d.right,
+                stride: d.stride,
                 advance,
                 offset: d.offset,
             })
@@ -1147,6 +1147,7 @@ fn truetype_glyphs(key: Key, s: &truetype::Size, outline: Option<&Ttf>) -> Glyph
             let body = w - 1 - key.bold as i32;
             Glyph {
                 rows: fitted_rows(&key, byte_source(page, b), body),
+                stride: 1,
                 advance: w,
                 offset: 0,
                 ..Glyph::default()
@@ -1160,8 +1161,9 @@ fn truetype_glyphs(key: Key, s: &truetype::Size, outline: Option<&Ttf>) -> Glyph
 }
 
 /// The bytes of the code page `page` drawn from the outlines `t` at the
-/// size `s`.
-fn outline_glyphs(t: &Ttf, s: &truetype::Size, page: CodePage) -> Vec<ttf::Drawn> {
+/// size `s`, if none of them is wider than the rasterizer draws: one that
+/// is would lose its right side.
+fn outline_glyphs(t: &Ttf, s: &truetype::Size, page: CodePage) -> Option<Vec<ttf::Drawn>> {
     let m = ttf::Metrics {
         // The bold and italic fonts are their own files: nothing is
         // made bold.
@@ -1177,7 +1179,8 @@ fn outline_glyphs(t: &Ttf, s: &truetype::Size, page: CodePage) -> Vec<ttf::Drawn
         average: s.average,
         max: s.max,
     };
-    t.draw(&m, |b| truetype_char(page, b).map(u32::from))
+    let drawn = t.draw(&m, |b| truetype_char(page, b).map(u32::from));
+    (!drawn.iter().any(|d| d.clipped)).then_some(drawn)
 }
 
 /// The glyphs of the key `key`, a TrueType font's drawn from `outline`.
@@ -1213,6 +1216,7 @@ fn make_glyphs(key: Key, outline: Option<&Ttf>) -> Glyphs {
         };
         glyphs.push(Glyph {
             rows,
+            stride: 1,
             advance,
             offset,
             ..Glyph::default()
@@ -1277,7 +1281,7 @@ impl Glyphs {
     fn bytes(&self) -> usize {
         self.glyphs
             .iter()
-            .map(|g| 8 * (g.rows.len() + g.right.len()))
+            .map(|g| 8 * g.rows.len())
             .sum()
     }
 }
@@ -1538,8 +1542,9 @@ fn realize_truetype(
         device_width,
     );
     // The ROM glyphs are drawn over the cell, of which the 16-row ones
-    // fill the most.
-    let cell = size.height.clamp(4, 128);
+    // fill the most. A cell as high as the size lets the outlines draw
+    // every size the rasterizer takes: no face is twice its em high.
+    let cell = size.height.clamp(4, 2 * ttf::MOST_PPEM);
     let base = if cell <= 9 {
         8
     } else if cell <= 14 {
@@ -1725,6 +1730,7 @@ fn file_glyphs(f: &Fnt, x_scale: i32, y_scale: i32, bold: bool) -> Rc<Glyphs> {
                     .collect();
                 Glyph {
                     rows,
+                    stride: 1,
                     advance: g.width * x_scale + bold as i32,
                     offset: 0,
                     ..Glyph::default()
@@ -1871,7 +1877,7 @@ fn truetype_file_glyphs(t: &Ttf, m: &ttf::Metrics, page: CodePage, symbol: bool)
             .into_iter()
             .map(|d| Glyph {
                 rows: d.rows,
-                right: d.right,
+                stride: d.stride,
                 advance: d.advance,
                 offset: d.offset,
             })
@@ -2137,6 +2143,7 @@ fn unifont_cjk(size: CjkSize, c: u16) -> Option<Glyph> {
     }
     Some(Glyph {
         rows,
+        stride: 1,
         advance: width + size.bold as i32,
         offset: 0,
         ..Glyph::default()
@@ -2152,20 +2159,20 @@ fn outline_cjk(t: &Ttf, size: CjkSize, c: u16) -> Option<Glyph> {
     let m = t.metrics(-size.em, 0, size.bold && t.weight < 600);
     let d = t.draw_chars(&m, vec![Some(c as u32)]).pop()?;
     let shift = size.ascent - m.ascent;
-    let shifted = |block: &[u64]| {
-        let mut rows = vec![0u64; size.height.max(0) as usize];
-        for (y, &bits) in block.iter().enumerate() {
-            let row = shift + y as i32;
-            if let Some(r) = usize::try_from(row).ok().and_then(|r| rows.get_mut(r)) {
-                *r = bits;
-            }
+    let stride = d.stride.max(1);
+    let mut rows = vec![0u64; size.height.max(0) as usize * stride];
+    for (y, bits) in d.rows.chunks(stride).enumerate() {
+        let row = shift + y as i32;
+        if let Some(r) = usize::try_from(row)
+            .ok()
+            .and_then(|r| rows.get_mut(r * stride..(r + 1) * stride))
+        {
+            r.copy_from_slice(bits);
         }
-        rows
-    };
-    let right = d.right.chunks(d.rows.len().max(1));
+    }
     Some(Glyph {
-        rows: shifted(&d.rows),
-        right: right.flat_map(shifted).collect(),
+        rows,
+        stride,
         advance: d.advance,
         offset: d.offset,
     })
@@ -2603,11 +2610,11 @@ pub fn draw_text(
                 continue;
             }
         };
-        for (row, column) in g.lit() {
+        for (col, row) in g.lit() {
             let sy = gy + row;
             // Italic leans the glyph right above its baseline.
             let lean = if f.lean { (f.ascent - row) / 3 } else { 0 };
-            let sx = gx + g.offset + column + lean;
+            let sx = gx + g.offset + col + lean;
             if allowed(sx, sy) {
                 c.plot(sx, sy, fg, dc::R2_COPYPEN);
             }
@@ -3086,7 +3093,7 @@ fn glyph_bitmap(f: &Realized, b: u8) -> GlyphBitmap {
     // The lit pixels' columns from the pen, by row from the top.
     let pixels: Vec<(i32, i32)> = g
         .lit()
-        .map(|(row, column)| (g.offset + column + lean(row), row))
+        .map(|(col, row)| (g.offset + col + lean(row), row))
         .collect();
     let advance = g.advance;
     let Some(left) = pixels.iter().map(|p| p.0).min() else {
@@ -4296,9 +4303,10 @@ mod tests {
     }
 
     /// Italic Arial is drawn from Liberation Sans Italic, whose outlines
-    /// lean already: drawing doesn't lean them again. At a size at which
-    /// glyphs are wider than 64 columns, and higher than 128 rows, they
-    /// are whole too.
+    /// lean already: drawing doesn't lean them again. At 100 pixels its
+    /// "W" is wider than a word of a row, and is drawn from the outlines
+    /// all the same, in rows of two words; at 200 too, higher than 128
+    /// rows.
     #[test]
     fn arial_outlines_lean_once_and_fit_a_row() {
         let mut log = logfont(-13, 0, 400, 0, 0, "Arial");
@@ -4312,7 +4320,7 @@ mod tests {
             assert!(f.glyphs.outlined && !f.lean);
             // W is 0.94 em wide and its strokes reach across it, in every
             // row from the cap height to the baseline.
-            let w = f.glyph_bitmap(b'W' as u32, false);
+            let w = glyph_bitmap(&f, b'W');
             assert!(w.width as i32 > size * 9 / 10, "{} at {size}", w.width);
             assert!(w.height as i32 > size * 6 / 10, "{} at {size}", w.height);
         }
@@ -4348,6 +4356,20 @@ mod tests {
         };
         assert!(kept(&small) && kept(&arial(1100).glyphs));
         assert!(!kept(&first));
+    }
+
+    /// Arial at 192 pixels to the em, as Earthworm Jim 3D draws its
+    /// text, is 215 rows high and drawn from its outlines: its "W" is
+    /// 178 pixels wide on Windows 98 SE
+    /// (fixtures/probe-wide-truetype-glyphs). Cells were at most 128
+    /// rows, so it had the ROM glyphs, 60 wide.
+    #[test]
+    fn arial_at_192_pixels_is_drawn_from_its_outlines() {
+        let log = Log::of(&logfont(-192, 0, 400, 0, 0, "Arial"));
+        let f = realize(&log, -192, 0);
+        assert!(f.height > 128 && f.glyphs.outlined, "{}", f.height);
+        let w = glyph_bitmap(&f, b'W');
+        assert!((170..=186).contains(&w.width), "{}", w.width);
     }
 
     const RUSSIAN: System = System {
