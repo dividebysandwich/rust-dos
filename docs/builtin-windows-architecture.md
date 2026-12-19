@@ -454,9 +454,9 @@ against that DLL's results in `undname_vc6.txt`).
   (`loader::from_windows_98`), and a DLL that `win32_dlls_replace`
   replaces with one of the folder's not at all.
   The MFC42 fallback (`mfc42.rs`) implements a subset of the ANSI
-  runtime for programs that run a modal dialog in InitInstance and
-  return FALSE. Its methods take the object in ECX and use the stdcall
-  return sequence for explicit arguments on the stack. Callbacks set
+  runtime for modal dialogs and applications with a main window.
+  Its methods take the object in ECX and use the stdcall return
+  sequence for explicit arguments on the stack. Callbacks set
   ECX before calling through the program's vtable. Dispatch names stay
   internal for these ordinal-only exports. Objects and CString headers
   live in guest memory. Sharing allocations requires the built-in
@@ -473,8 +473,21 @@ against that DLL's results in `undname_vc6.txt`).
   application destroys its CDialog only after DoModal returns. Destroying
   a still-attached dialog, restoring focus to a prepared edit, validation
   across guest exception handlers, allocation failure through
-  CMemoryException, extension DLL resource chains and the nonmodal
-  application loop are unsupported.
+  CMemoryException and extension DLL resource chains are unsupported.
+
+  When InitInstance succeeds, Run invokes the application's idle and
+  message handlers until PumpMessage sees WM_QUIT. The application and
+  its windows can inspect messages before USER32 dispatches them. A
+  creation hook attaches a CWnd before WM_NCCREATE. Its WindowProc
+  looks up handlers in the derived class's message map. The supported
+  signatures are the ones in `fixtures/probe-mfc42-pump`. Base map
+  chains, accelerator tables and tooltips are outside this subset.
+
+  The remaining `fixtures/probe-mfc42-*` probes check field offsets,
+  handle ownership and lookup, string buffers, lists, registry-backed
+  integer settings and class registration. The fallback follows the
+  Windows 98 SE runtime's CString capacities and sharing. The older
+  4.21 runtime uses exact capacities and copies some whole strings.
 
   `CRTDLL.DLL`, `MSVCRT20.DLL` and `MSVCRT40.DLL` are files of another
   kind (`forwarders.rs`): no stubs, only an export directory whose
