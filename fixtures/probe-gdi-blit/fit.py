@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Fit a blit's time to a fixed cost and a cost a byte, from the logs of
 BLT16.EXE and BLT32.EXE in results/, and print each case's measured and
-modelled time. The fixed cost is the 1x1 blit's; the cost a byte is the
+modelled time, less the loop's own time (`timer`) where the log has
+it. The fixed cost is the 1x1 blit's; the cost a byte is the
 least-squares fit, through the origin, of the larger blits' time past
 it, the bytes being those of the desktop's depth. Each case's time is
 the faster of its two runs.
@@ -42,7 +43,10 @@ def fit(bpp, cases, kind):
 def main(paths):
     for path in paths:
         bpp, cases = parse(path)
-        print(f"{path} ({bpp} bits a pixel)")
+        # The loop's own time, with its timeGetTime, where the log has it.
+        timer = cases.pop(("timer", 0, 0), 0)
+        cases = {k: ns - timer for k, ns in cases.items()}
+        print(f"{path} ({bpp} bits a pixel, the loop {timer / 1000:.1f} us taken off)")
         for kind in ("window", "memory"):
             got = fit(bpp, cases, kind)
             if not got:

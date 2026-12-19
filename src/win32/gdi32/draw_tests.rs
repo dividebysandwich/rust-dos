@@ -1547,27 +1547,30 @@ fn blit_times_486(cycles: u32, win16: bool) -> [u64; 5] {
 
 /// At a 486DX2-66's speed, a 486's blits take the time Windows 98 SE
 /// took on one with a Trio64 (fixtures/probe-gdi-blit): a copy to the
-/// screen 98.6 us and 43.7 ns a byte, about 2.5 times the Pentium II's,
-/// one within memory 89.4 us and 12.4 ns a byte, the card's copy and
-/// fill 70.2 and 48.6 us, a blit the clip hides 56.2 us. A Win32
-/// program's take 37 us more. So does a 486 run slower than that.
+/// screen 50 us and 42.9 ns a byte, about 2.4 times the Pentium II's,
+/// one within memory 43.3 us and 12.1 ns a byte, the card's copy and
+/// fill 31 and 17.6 us, a blit the clip hides 21 us. A Win32 program's
+/// take 6.3 us more. So does a 486 run slower than that.
 #[test]
 fn a_486s_blits_take_the_time_a_486_took() {
     let bytes = 344 * 209;
     let win16 = [
-        98_600 + bytes * 43_700 / 1000,
-        89_400 + bytes * 12_440 / 1000,
-        70_200,
-        48_600,
-        56_200,
+        50_000 + bytes * 42_900 / 1000,
+        43_300 + bytes * 12_050 / 1000,
+        31_000,
+        17_600,
+        21_000,
     ];
     for cycles in [3_000, 13_569] {
-        for (program, extra) in [(true, 0), (false, 37_000)] {
+        for (program, extra) in [(true, 0), (false, 6_300)] {
             let got = blit_times_486(cycles, program);
             for (i, (&ns, &want)) in got.iter().zip(&win16).enumerate() {
                 let want = want + extra;
+                // Time is charged in whole instructions: at 3,000 a ms,
+                // one is 333 ns.
+                let slack = want / 100 + 1_000_000 / u64::from(cycles);
                 assert!(
-                    ns.abs_diff(want) < want / 100,
+                    ns.abs_diff(want) < slack,
                     "case {i} at {cycles}, win16 {program}: {ns} ns, {want} wanted"
                 );
             }
@@ -1578,10 +1581,10 @@ fn a_486s_blits_take_the_time_a_486_took() {
 /// Above a 486DX2-66's speed, a 486's blit takes as many instructions'
 /// time as it did there, but no less than the Pentium II's at that
 /// speed: at twice the speed a copy to the screen takes half, and from
-/// about 2.5 times on the Pentium II's, as on main.
+/// about 2.4 times on the Pentium II's, as on main.
 #[test]
 fn a_486s_blit_on_a_faster_cpu_takes_no_less_than_a_pentium_iis() {
-    let on_486 = 98_600 + 37_000 + 344 * 209 * 43_700 / 1000;
+    let on_486 = 50_000 + 6_300 + 344 * 209 * 42_900 / 1000;
     let [ns, ..] = blit_times_486(2 * 13_569, false);
     let want = on_486 / 2;
     assert!(ns.abs_diff(want) < want / 100, "{ns} ns, {want} wanted");

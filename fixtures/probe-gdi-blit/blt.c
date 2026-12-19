@@ -4,8 +4,10 @@
    format in a memory DC to a window, from one such bitmap to another,
    from the window to itself, a blit to the window that its clip hides
    all of, and PatBlt to the window, at several sizes. The first case
-   runs again at the end, as a check that the machine's state didn't
-   drift, and the game-like loop of fixtures/probe-gdi-upload's cal.c
+   (`timer`) makes no call: the time of the loop itself, with its
+   timeGetTime, which fit.py takes off the others. The first blit runs
+   again at the end, as a check that the machine's state didn't drift,
+   and the game-like loop of fixtures/probe-gdi-upload's cal.c
    (`bench`) gives the CPU's speed. Logs C:\BLT.LOG. */
 #include <windows.h>
 #include <mmsystem.h>
@@ -17,13 +19,14 @@
 
 static HFILE log_file;
 
-enum kind { TO_WINDOW, TO_MEMORY, WITHIN_WINDOW, HIDDEN, HIDDEN_MEMORY, PAT_FILL };
-static const char *kinds[] = {"window", "memory", "within", "hidden", "hidden_memory", "pattern"};
+enum kind { TIMER, TO_WINDOW, TO_MEMORY, WITHIN_WINDOW, HIDDEN, HIDDEN_MEMORY, PAT_FILL };
+static const char *kinds[] = {"timer", "window", "memory", "within", "hidden", "hidden_memory", "pattern"};
 
 static const struct {
     enum kind kind;
     int w, h;
 } cases[] = {
+    {TIMER, 0, 0},
     {TO_WINDOW, 1, 1},       {TO_WINDOW, 64, 64},     {TO_WINDOW, 416, 158},
     {TO_WINDOW, 208, 316},   {TO_WINDOW, 640, 480},   {TO_MEMORY, 1, 1},
     {TO_MEMORY, 64, 64},     {TO_MEMORY, 416, 158},   {TO_MEMORY, 640, 480},
@@ -109,6 +112,8 @@ static void one(unsigned c)
 {
     int w = cases[c].w, h = cases[c].h;
     switch (cases[c].kind) {
+    case TIMER:
+        break;
     case TO_WINDOW:
         BitBlt(wdc, 0, 0, w, h, src, 0, 0, SRCCOPY);
         break;

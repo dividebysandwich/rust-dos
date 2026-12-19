@@ -1543,23 +1543,24 @@ const PENTIUM_II: BlitCosts = BlitCosts {
 };
 
 /// A 486DX2-66 with an S3 Trio64 under Windows 98 SE, in 86Box, at
-/// 640x480 and 8 bits a pixel (fixtures/probe-gdi-blit). Its driver
-/// keeps a bitmap in memory, so a blit of one to a window is the CPU's
-/// copy over the PCI bus: 98.6 us a call and 43.7 ns a byte, 23 MB a
-/// second. Within memory, 89.4 us and 12.4 ns a byte. At 16 bits a
-/// pixel the costs a byte are the same. A fill and a copy within the
-/// screen are the card's: 48.6 and 70.2 us whatever the size. A blit
-/// that the clip hides takes 56.2 us. A Win32 program's call takes 37
-/// us more than a Win16 one's, in each of these. The rate is #4248's
-/// for the 486 (fixtures/probe-gdi-upload).
+/// 640x480 and 8 bits a pixel (fixtures/probe-gdi-blit), less the
+/// probe's own loop. Its driver keeps a bitmap in memory, so a blit of
+/// one to a window is the CPU's copy over the PCI bus: 50 us a call and
+/// 42.9 ns a byte, 23 MB a second. Within memory, 43.3 us and 12.1 ns a
+/// byte. At 16 bits a pixel the costs a byte are the same. A fill and a
+/// copy within the screen are the card's: 17.6 and 31 us whatever the
+/// size. A blit that the clip hides takes 21 us. A Win32 program's call
+/// takes 6.3 us more than a Win16 one's, in each of these. The rate is
+/// #4248's for the 486 (fixtures/probe-gdi-upload), whose loop ran as
+/// fast on this machine.
 const I486: BlitCosts = BlitCosts {
     rate: 13_569,
-    screen: (98_600, 43_700),
-    memory: (89_400, 12_440),
-    fill: 48_600,
-    copy: 70_200,
-    nothing: (56_200, 56_200),
-    win32: 37_000,
+    screen: (50_000, 42_900),
+    memory: (43_300, 12_050),
+    fill: 17_600,
+    copy: 31_000,
+    nothing: (21_000, 21_000),
+    win32: 6_300,
 };
 
 /// The costs measured on the emulated CPU's family, where they were.
