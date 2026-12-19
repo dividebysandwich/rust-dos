@@ -5,8 +5,7 @@
 // Inputs are the resource, capacity and null flags (1 buffer, 2 size).
 // Outputs are the return value, last error, size, bytes touched, empty
 // string and whether the result is a terminated prefix of GetUserNameA.
-// The reference Mprexe faults for a named resource with no size pointer,
-// so test that invalid pointer only on local lookups.
+// Only local lookups were measured with a null size pointer.
 #include <windows.h>
 #include <stdio.h>
 #include <string.h>

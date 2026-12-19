@@ -86,6 +86,11 @@ fn wnet_get_user_a(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         unreachable!()
     };
     let code = get_user(cpu, resource, buffer, length);
+    // A bad pointer fails the call. A page the system can bring in
+    // must keep its pending fault so the dispatcher retries the call.
+    if cpu.bus.guest_faulted() && !cpu.bus.take_access_violation() {
+        return None;
+    }
     super::set_last_error(cpu, code);
     Some(code)
 }
@@ -104,6 +109,15 @@ fn get_user(cpu: &mut Cpu, resource: u32, buffer: u32, length: u32) -> u32 {
         return ERROR_INVALID_ADDRESS;
     }
     let room = cpu.bus.guest_read_32(length);
+    // Windows checks the entire declared capacity, even if the name
+    // fits in the first page. See tests/win32/data/wnetptr.c.
+    if room != 0
+        && (buffer == 0
+            || buffer.checked_add(room - 1).is_none()
+            || !cpu.bus.guest_probe(buffer, room as usize, true))
+    {
+        return ERROR_INVALID_ADDRESS;
+    }
     let local = resource == 0 || cpu.bus.guest_read_8(resource) == 0;
     let name = if local {
         match super::advapi32::logon_name(cpu) {
@@ -116,9 +130,6 @@ fn get_user(cpu: &mut Cpu, resource: u32, buffer: u32, length: u32) -> u32 {
     let need = name.len() as u32 + 1;
     let count = room.min(need);
     if count > 0 {
-        if buffer == 0 || !cpu.bus.guest_probe(buffer, count as usize, true) {
-            return ERROR_INVALID_ADDRESS;
-        }
         let bytes = count - 1;
         cpu.bus.guest_write_bytes(buffer, &name[..bytes as usize]);
         cpu.bus.guest_write_8(buffer.wrapping_add(bytes), 0);
@@ -180,4 +191,103 @@ fn wnet_get_user_preserves_size_on_success_and_terminates_short_buffers() {
         let result = format!("{rc} {error} {size} {used} {empty} {prefix}");
         assert_eq!(result, output, "{input}");
     }
+}
+
+#[test]
+fn wnet_get_user_follows_the_logon_and_reports_its_actual_size() {
+    const BUFFER: u32 = 0x80000;
+    const SIZE: u32 = BUFFER + 256;
+    let mut cpu = Cpu::new(".".into());
+    cpu.bus.win32.processes.push(Default::default());
+    super::registry::get(&mut cpu).import(
+        r#"[HKEY_LOCAL_MACHINE\Network\Logon]
+"username"="TestAccount""#,
+    );
+    let api = super::advapi32::DLL
+        .apis
+        .iter()
+        .find(|api| api.name == "GetUserNameA")
+        .unwrap();
+    cpu.bus.guest_write_32(SIZE, 128);
+    assert_eq!((api.handler)(&mut cpu, &[BUFFER, SIZE]), Some(1));
+    let needed = cpu.bus.guest_read_32(SIZE);
+    assert_eq!(needed, 12);
+    let mut expected = [0; 12];
+    cpu.bus.guest_read_bytes(BUFFER, &mut expected);
+    assert_eq!(&expected, b"TestAccount\0");
+
+    cpu.bus.guest_write_32(SIZE, 5);
+    let args = [0, BUFFER + 128, SIZE];
+    assert_eq!(wnet_get_user_a(&mut cpu, &args), Some(234));
+    assert_eq!(cpu.bus.guest_read_32(SIZE), needed);
+    assert_eq!(wnet_get_user_a(&mut cpu, &args), Some(0));
+    let mut actual = [0; 12];
+    cpu.bus.guest_read_bytes(BUFFER + 128, &mut actual);
+    assert_eq!(actual, expected);
+}
+
+#[test]
+fn wnet_get_user_reports_inaccessible_pointers_without_faulting_the_caller() {
+    use super::memory::{Memory, Pool, USER};
+    use crate::cpu::paging::GuestPaging;
+
+    const BUFFER: u32 = 0x80000;
+    const SIZE: u32 = 0x81000;
+    const RESOURCE: u32 = 0x82000;
+    const READ_ONLY: u32 = 0x83000;
+    const BAD: u32 = 0x85000;
+    let mut cpu = Cpu::new(".".into());
+    cpu.bus.win32.pool = Pool::take(&mut cpu.bus, 0x40_0000);
+    let mut memory = Memory::new(&mut cpu.bus).unwrap();
+    memory.map(&mut cpu.bus, READ_ONLY, READ_ONLY, USER).unwrap();
+    memory.map(&mut cpu.bus, BAD, BAD, 0).unwrap();
+    // Windows keeps A20 enabled to reach the page tables above 1 MB.
+    cpu.bus.set_a20(true);
+    cpu.bus.guest_paging = Some(GuestPaging {
+        cr3: memory.cr3,
+        user: true,
+        write_protect: false,
+        pse: false,
+    });
+    cpu.bus.win32.processes.push(Default::default());
+    super::process(&mut cpu).memory = memory;
+    super::process(&mut cpu).tib = 0x70000;
+    cpu.bus.guest_write_bytes(RESOURCE, b"C:\0");
+    let mut results = String::new();
+    for (tag, resource, buffer, size, room) in [
+        ("local-ro-size", 0, BUFFER, READ_ONLY, 128),
+        ("named-ro-size", RESOURCE, BUFFER, READ_ONLY, 128),
+        ("local-ro-buffer", 0, READ_ONLY, SIZE, 128),
+        ("named-ro-buffer", RESOURCE, READ_ONLY, SIZE, 128),
+        ("short-ro-size", 0, BUFFER, READ_ONLY, 2),
+        ("unreadable-resource", BAD, BUFFER, SIZE, 128),
+        ("local-edge", 0, BAD - 8, SIZE, 128),
+        ("named-edge", RESOURCE, BAD - 8, SIZE, 128),
+        ("split-buffer", 0, BAD - 2, SIZE, 128),
+    ] {
+        // The first megabyte is identity mapped, including the page
+        // made read-only above. Seed its physical bytes directly.
+        cpu.bus.write_32(size as usize, room);
+        cpu.bus.write_8(buffer as usize, b'#');
+        super::set_last_error(&mut cpu, 4242);
+        let rc = wnet_get_user_a(&mut cpu, &[resource, buffer, size]).unwrap();
+        assert!(!cpu.bus.guest_faulted(), "{tag}");
+        let error = super::last_error(&mut cpu);
+        let len = cpu.bus.guest_read_32(size);
+        let first = match cpu.bus.guest_read_8(buffer) {
+            0 => 0,
+            b'#' => 1,
+            _ => 2,
+        };
+        use std::fmt::Write;
+        writeln!(results, "{tag} {rc} {error} {len} {first}").unwrap();
+    }
+    results.push_str("done\n");
+    let reference = include_str!("../../tests/win32/data/wnetptr.txt");
+    assert_eq!(results, reference.replace("\r\n", "\n"));
+
+    cpu.bus.guest_fault = Some((SIZE, 0));
+    cpu.bus.guest_fault_waits = true;
+    assert_eq!(wnet_get_user_a(&mut cpu, &[0, BUFFER, SIZE]), None);
+    assert_eq!(cpu.bus.guest_fault, Some((SIZE, 0)));
 }
