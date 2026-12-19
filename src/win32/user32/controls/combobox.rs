@@ -1063,9 +1063,9 @@ pub fn combobox_proc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         CB_FINDSTRINGEXACT => forward(cpu, &mut c, LB_FINDSTRINGEXACT, wp, lp),
         CB_SETITEMHEIGHT => {
             if wp as i32 == -1 {
-                // Windows 98 takes up to 255 for the selection field
-                // (fixtures/probe-win16-listbox-index).
-                if lp <= 255 {
+                // Windows 98 takes up to 255 for the selection field and
+                // refuses 256 (fixtures/probe-win16-listbox-index).
+                if (lp as i32) <= 255 {
                     c.c.edit_height = lp as i32 + 2;
                     c.relayout(cpu);
                     // Windows 98 returns 0

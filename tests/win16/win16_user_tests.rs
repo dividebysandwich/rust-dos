@@ -2484,7 +2484,7 @@ fn a_combo_box_takes_an_index_of_ffff_as_windows_98_does() {
 fn lb_setsel_moves_the_caret_to_the_item_it_selects() {
     // Windows 98 SE (fixtures/probe-win16-listbox-index): LB_SETSEL with
     // TRUE moves the caret and the anchor to the item, and with FALSE, or
-    // for every item, leaves them. Exit code 1, or which check failed.
+    // for every item, leaves the caret. Exit code 1, or which check failed.
     const LB_GETANCHORINDEX16: u16 = 0x041E;
     let mut p = Program::default();
     list_of_three(&mut p, b"LISTBOX\0", LBS_EXTENDEDSEL, LB_ADDSTRING16);
