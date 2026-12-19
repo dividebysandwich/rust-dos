@@ -142,9 +142,21 @@ fn run_machine_on(
     files: &[(&str, &[u8])],
     program: Vec<u8>,
 ) -> (Box<Cpu>, Vec<String>) {
+    run_configured(test, version, board, files, program, |_| {})
+}
+
+fn run_configured(
+    test: &str,
+    version: Option<WindowsVersion>,
+    board: Option<Board>,
+    files: &[(&str, &[u8])],
+    program: Vec<u8>,
+    configure: impl FnOnce(&mut Cpu),
+) -> (Box<Cpu>, Vec<String>) {
     let mut all = files.to_vec();
     all.push(("T.EXE", &program));
     let mut cpu = Cpu::new(scratch(test, &all));
+    configure(&mut cpu);
     if let Some(version) = version {
         cpu.bus.win32.version = version;
     }
@@ -2363,7 +2375,7 @@ fn mfc42_without_a_disk_copy_constructs_and_reuses_a_cstring() {
             "KERNEL32.DLL",
             &["LoadLibraryA", "GetProcAddress", "ExitProcess"],
         )],
-        b"MFC42.DLL\0alpha\0\0",
+        b"MFC42.DLL\0alpha\0\0AfxGetModuleState\0",
         |a, l| {
             a.xor(ebx, ebx)?;
             call(a, l.import("LoadLibraryA"), &[l.at(0)])?;
@@ -2380,6 +2392,11 @@ fn mfc42_without_a_disk_copy_constructs_and_reuses_a_cstring() {
                 a.mov(ecx, esi)?;
                 a.call(eax)
             };
+            a.push(l.at(17) as i32)?;
+            a.push(edi)?;
+            a.call(l.import("GetProcAddress"))?;
+            a.test(eax, eax)?;
+            check(a, false, 5)?;
             method(a, 540, None)?;
             a.mov(edx, dword_ptr(esi))?;
             a.cmp(dword_ptr(edx - 12), -1)?;
@@ -2400,7 +2417,7 @@ fn mfc42_without_a_disk_copy_constructs_and_reuses_a_cstring() {
             a.call(l.import("ExitProcess"))
         },
     );
-    assert_eq!(run("mfc42_cstring", None, &[], exe), 31);
+    assert_eq!(run("mfc42_cstring", None, &[], exe), 63);
 }
 
 /// An installed runtime can have more exports than the fallback.
@@ -2414,7 +2431,9 @@ fn mfc42_keeps_the_applications_own_runtime() {
     );
     dll.export(None, 1168, rva);
     let bytes = dll.build();
+    let configured = scratch("mfc42_folder", &[("MFC42.DLL", &bytes)]);
     for (name, path) in [
+        ("mfc42_config", ""),
         ("mfc42_local", "MFC42.DLL"),
         ("mfc42_system", "WINDOWS/SYSTEM/MFC42.DLL"),
         ("mfc42_windows", "WINDOWS/MFC42.DLL"),
@@ -2439,6 +2458,38 @@ fn mfc42_keeps_the_applications_own_runtime() {
                 a.call(l.import("ExitProcess"))
             },
         );
-        assert_eq!(run(name, None, &[(path, &bytes)], exe), 41);
+        if path.is_empty() {
+            let (cpu, _) = run_configured(name, None, None, &[], exe, |cpu| {
+                cpu.bus.win32.guest_dlls = Some(configured.clone());
+            });
+            assert_eq!(cpu.errorlevel, 41);
+        } else {
+            assert_eq!(run(name, None, &[(path, &bytes)], exe), 41);
+        }
     }
+}
+
+/// A deliberately replaced CRT must not share allocations with the
+/// fallback's built-in CRT heap.
+#[test]
+fn mfc42_fallback_requires_the_builtin_crt() {
+    let crt = Builder::dll(0x1000_0000, "MSVCRT.DLL").build();
+    let folder = scratch("mfc42_crt", &[("MSVCRT.DLL", &crt)]);
+    let exe = program(
+        &[("KERNEL32.DLL", &["LoadLibraryA", "ExitProcess"])],
+        b"MFC42.DLL\0",
+        |a, l| {
+            call(a, l.import("LoadLibraryA"), &[l.at(0)])?;
+            a.test(eax, eax)?;
+            a.sete(al)?;
+            a.movzx(eax, al)?;
+            a.push(eax)?;
+            a.call(l.import("ExitProcess"))
+        },
+    );
+    let (cpu, _) = run_configured("mfc42_replaced", None, None, &[], exe, |cpu| {
+        cpu.bus.win32.guest_dlls = Some(folder);
+        cpu.bus.win32.guest_replace = vec!["msvcrt".into()];
+    });
+    assert_eq!(cpu.errorlevel, 1);
 }

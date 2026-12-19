@@ -1611,6 +1611,11 @@ pub(super) fn builtin_for(bus: &Bus, file: &str) -> Option<usize> {
         let replaced = |stem: &str| win32.guest_replace.iter().any(|s| s == stem);
         let on_guest_gl =
             stem == "glu32" && replaced("opengl32") && guest_file(bus, "OPENGL32.DLL").is_some();
+        // The fallback shares the built-in CRT heap. Do not mix it
+        // with a separately configured allocator.
+        if stem == "mfc42" && replaced("msvcrt") && guest_file(bus, "MSVCRT.DLL").is_some() {
+            return None;
+        }
         // Keep loading a configured MFC runtime as before the fallback.
         // This also keeps its virtual file out of the system directory.
         if (replaced(&stem) || on_guest_gl || stem == "mfc42") && guest_file(bus, file).is_some() {
@@ -2119,20 +2124,6 @@ mod tests {
         assert_eq!(directory_of("D:/METAL.EXE"), "D:");
         assert_eq!(directory_of(r"C:/WINDOWS\SYSTEM/X.DLL"), r"C:\WINDOWS\SYSTEM");
         assert_eq!(directory_of("X.DLL"), "");
-    }
-
-    #[test]
-    fn mfc42_fills_only_an_empty_slot_in_the_configured_dll_folder() {
-        let dir = std::env::temp_dir().join(format!("rust-dos-mfc42-{}", std::process::id()));
-        std::fs::create_dir(&dir).unwrap();
-        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
-        cpu.bus.win32.guest_dlls = Some(dir.clone());
-        assert!(builtin_for(&cpu.bus, "MFC42.DLL").is_some());
-        let file = dir.join("mfc42.dll");
-        std::fs::write(&file, b"MZ").unwrap();
-        assert_eq!(builtin_for(&cpu.bus, "MFC42.DLL"), None);
-        std::fs::remove_file(file).unwrap();
-        std::fs::remove_dir(dir).unwrap();
     }
 
     /// The built-in GLU32 draws through the built-in OPENGL32, so an

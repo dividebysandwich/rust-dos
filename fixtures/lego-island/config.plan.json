@@ -34,7 +34,17 @@
  },
  "stops": [
   {
-   "ms": 3000,
+   "ms": 1,
+   "input": [
+    {
+     "type": "wait_frame",
+     "label": "opened",
+     "hash": "0b928c637acc0863bf6beb0f",
+     "timeout_ms": 20000
+    }
+   ]
+  },
+  {
    "shot": "dialog",
    "input": [
     {
@@ -43,11 +53,21 @@
      "x": 570,
      "y": 325
     }
-   ]
+   ],
+   "after": {
+    "wait": "opened",
+    "ms": 300,
+    "limit_ms": 22000
+   }
   },
   {
-   "ms": 4000,
-   "shot": "closed"
+   "shot": "closed",
+   "after": {
+    "wait": "opened",
+    "ms": 1300,
+    "limit_ms": 43000
+   }
   }
- ]
+ ],
+ "click_settle_ms": 50
 }

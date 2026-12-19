@@ -9,6 +9,9 @@ Use copies you have, starting with the installed executable under
 - `display` has only the selector. It needs the built-in MFC42 fallback.
   On main before that change the shell reports the missing DLL and the
   selector exits with code 1.
+- `missing` observes that failure on main without sending input. Use
+  the same single-file drive as for `display`. Check the emulator log
+  for the missing MFC42 message and code 1.
 - `local` adds the ANSI MFC42.DLL version 6.00.8447.0 beside the program.
 - `system` adds that DLL in `WINDOWS/SYSTEM` instead.
 
@@ -20,19 +23,19 @@ run name each time. From the repository root in PowerShell, run
 rust-dos-lock shared --name display -- python fixtures/run.py "fixtures/infestation/$scene.plan.json" --setup voodoo3 --arg "portable=$drive" --exe $exe --work $runs --name $scene --no-state-cache
 ```
 
-All three plans use the same clicks on the built-in Windows 98 SE
-desktop at 800 by 600, Voodoo3, 30000 cycles. The dialog opens at the
-center. Select the primary display at 2000 ms and confirm at 2500 ms.
-The selector should close with code 0 and save the current display to
-the registry in the overlay. At the first two stops, check MFC42's
-`builtin` flag in the saved `/api/win32` answers. It should be true
-only in the first scene.
+All three interactive plans use the same clicks on the built-in Windows
+98 SE desktop at 800 by 600, Voodoo3, 30000 cycles. They wait for the
+centered dialog, select the primary display and wait for the highlighted
+row before confirming. The selector should close with code 0 and save
+the current display to the registry in the overlay. At both dialog
+stops, check MFC42's `builtin` flag in the saved `/api/win32` answers.
+It should be true only in `display`.
 
 The fallback should match these frame hashes from the supplied DLL on
 main a0fb2a6972, measured with `fixtures/compare.py --table`.
 
-| ms | Picture |
+| Stop (ms) | Picture |
 |---|---|
-| 2000 | `250deab000ae1b280136def82e452d62` |
-| 2500 | `dc833c3821feb1f981a1d82ab0a081c7` |
-| 3500 | `5bcb34faf009e0f4d84ea9d15103d925` |
+| opened+300 | `250deab000ae1b280136def82e452d62` |
+| chosen+300 | `dc833c3821feb1f981a1d82ab0a081c7` |
+| chosen+1300 | `5bcb34faf009e0f4d84ea9d15103d925` |

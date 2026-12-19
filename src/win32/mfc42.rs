@@ -1,6 +1,7 @@
-//! MFC42's ANSI dialog applications. The application supplies its own
-//! derived objects and vtables. Thiscall uses ECX and callee cleanup,
-//! so the ordinary stdcall stub counts only explicit arguments.
+//! MFC42's ANSI modal applications returning FALSE from InitInstance.
+//! The application supplies its own derived objects and vtables.
+//! Thiscall uses ECX and callee cleanup, so the ordinary stdcall stub
+//! counts only explicit arguments.
 //! See fixtures/probe-mfc42-dialog for the callback and layout probes.
 
 use super::stubs::{self, Api, Conv, Dll, Handler, Var};
@@ -130,6 +131,7 @@ fn win_main(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if app == 0 {
         return Some(u32::MAX);
     }
+    put(cpu, state() + 0x1110, 0);
     put(cpu, state() + 12, args[0]);
     put(cpu, state() + 8, args[0]);
     task::start(cpu, task::MFC42, vec![MAIN, app], 0)
@@ -199,9 +201,8 @@ fn dialog_proc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 
     // The main thread exits with the wParam of the message it
     // pumped. A posted command and a button click differ here.
-    if let Some(last) = user32::dialog::pumped_wparam(cpu, window) {
-        put(cpu, state() + 0x1110, last);
-    }
+    let last = user32::dialog::pumped_wparam(cpu, window).unwrap_or(0);
+    put(cpu, state() + 0x1110, last);
     match if msg == 0x10 { 2 } else { wp & 0xffff } {
         1 => task::start(cpu, task::MFC42, vec![COMMAND, dlg, 51], 0),
         2 => task::start(cpu, task::MFC42, vec![COMMAND, dlg, 52], 0),
@@ -226,7 +227,7 @@ fn control(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if item != 0 && hwnd(cpu, obj) == 0 {
         // Track attachments on the modal call. Applications can
         // inspect all the fields of the CWnd and CDialog objects.
-        let head = task::current_scratch(cpu, task::MFC42, |v| v == [MODAL, dlg])?;
+        let head = task::current_scratch(cpu, task::MFC42, |_, v| v == [MODAL, dlg])?;
         let node = msvcrt::heap_alloc(cpu, 12)?;
         let next = get(cpu, head);
         put(cpu, node, next);
@@ -359,7 +360,7 @@ pub fn step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
         (MAIN, 1) => Next::Done(get(cpu, state() + 0x1110)),
         (MODAL, 0) => {
             put(cpu, t.scratch, 0);
-            let module = get(cpu, state() + 8);
+            let module = get(cpu, state() + 12);
             let name = get(cpu, obj.wrapping_add(64));
             let parent = get(cpu, obj.wrapping_add(84));
             let owner = hwnd(cpu, parent);
@@ -449,6 +450,7 @@ pub fn step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                 return Next::Done(u32::MAX);
             };
             t.set(4, p);
+            t.set(5, value);
             let window = hwnd(cpu, obj);
             Next::call(
                 user32::address_of(cpu, "SendMessageA"),
@@ -457,8 +459,10 @@ pub fn step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
             )
         }
         (LIST, 2) => {
-            if value != u32::MAX
-                && let Some(text) = msvcrt::cstr(cpu, t.var(4))
+            // An owner-drawn list without strings returns a DWORD.
+            // Stop at an embedded NUL or the end of the returned item.
+            if value <= t.var(5)
+                && let Some(text) = msvcrt::cstr_n(cpu, t.var(4), value as usize)
             {
                 assign(cpu, t.var(3), &text);
             }

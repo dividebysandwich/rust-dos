@@ -2262,7 +2262,9 @@ order.
   directory or in the `win32_dlls` folder. Without one it supplies
   part of the ANSI runtime for modal dialogs, including list boxes
   and strings. Programs that call other MFC functions can still stop
-  at a missing function.
+  at a missing function. Replacing MSVCRT through `win32_dlls_replace`
+  with a DLL in that folder also disables the MFC42 fallback, which
+  uses the built-in MSVCRT heap.
 * `win32_dlls` names a host folder of Win32 DLLs that programs under the
   built-in Windows may load as their own code, such as Wine's 32-bit
   `lib/wine/i386-windows` folder. A DLL a program needs that is neither

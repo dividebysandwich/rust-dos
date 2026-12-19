@@ -645,7 +645,9 @@ fn builder(index: usize, version: super::version::WindowsVersion) -> pe::Builder
     debug_assert_eq!(rva, CODE_RVA);
     for (i, api) in dll.apis.iter().enumerate() {
         if api.ordinal != 0 && super::version::exports(version, dll.name, api.name) {
-            b.export(Some(api.name), api.ordinal, entries[i]);
+            // MFC42's internal dispatch labels are not PE exports.
+            let name = (dll.name != "MFC42.DLL").then_some(api.name);
+            b.export(name, api.ordinal, entries[i]);
         }
     }
     if !dll.vars.is_empty() {

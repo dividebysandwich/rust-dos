@@ -11,6 +11,12 @@ before and after an invalid index. Offsets in the log are bytes. Slots
 are zero based. This probe records the return value of AfxWinMain after
 a posted command. A mouse click can produce a different value.
 
+The second template lives only in a resource DLL. The probe changes
+the module state's resource handle while leaving the app instance
+alone. In this dialog the list is owner drawn without LBS_HASSTRINGS.
+Its four-byte item has a NUL in byte four. The probe also checks that
+GetProcAddress finds ordinal 1168 but not the internal dispatch name.
+
 Use an x86 Visual Studio 2019 developer command prompt to build the
 probe in an empty private folder. For PowerShell, set `$root` to the
 checkout, `$build` to that folder, `$work` to a new run directory, `$box`
@@ -30,5 +36,5 @@ $src = "$root/fixtures/probe-mfc42-dialog"
 Push-Location $build
 rust-dos-lock shared --name mfc-dialog-build -- cmd.exe /c "$src/build.cmd"
 Pop-Location
-rust-dos-lock shared --name mfc-dialog -- python "$root/tools/guest_probe.py" --kind windows --image $image --86box $box --put "$build/prb.exe=C:\PRB.EXE" --run 'C:\PRB.EXE' --log 'C:\PRB.TXT' --done done --work $work --out "$build/results.txt"
+rust-dos-lock shared --name mfc-dialog -- python "$root/tools/guest_probe.py" --kind windows --image $image --86box $box --put "$build/prb.exe=C:\PRB.EXE" --put "$build/other.dll=C:\OTHER.DLL" --run 'C:\PRB.EXE' --log 'C:\PRB.TXT' --done done --work $work --out "$build/results.txt"
 ```

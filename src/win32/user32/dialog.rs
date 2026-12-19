@@ -1611,8 +1611,12 @@ fn style_of_root_enabled(state: &State, root: u32) -> bool {
 /// The queued message behind a command handled in MFC's modal loop.
 /// Dispatch can synchronously send a different message to the dialog.
 pub(crate) fn pumped_wparam(cpu: &Cpu, hwnd: u32) -> Option<u32> {
-    let ptr = task::current_scratch(cpu, TASK_DIALOG, |v| {
-        v.first() == Some(&K_CREATE) && v.get(V_HWND) == Some(&hwnd)
+    let ptr = task::current_scratch(cpu, TASK_DIALOG, |step, v| {
+        // Only IsDialogMessage, TranslateMessage and DispatchMessage
+        // have a current MSG. Initialization can send commands too.
+        matches!(step, 207..=209)
+            && v.first() == Some(&K_CREATE)
+            && v.get(V_HWND) == Some(&hwnd)
     })?;
     crate::win32::peek_32(cpu, ptr.wrapping_add(MSG_AT + 8))
 }

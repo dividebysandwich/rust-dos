@@ -306,12 +306,15 @@ fn run(cpu: &mut Cpu, mut task: Task, resume: (u32, u32), mut value: u32) -> Opt
 
 /// Scratch space of the innermost matching call on this thread.
 /// A nested callback can inspect the message that dispatched it.
-pub fn current_scratch(cpu: &Cpu, kind: u16, test: impl Fn(&[u32]) -> bool) -> Option<u32> {
+pub fn current_scratch(cpu: &Cpu, kind: u16, test: impl Fn(u16, &[u32]) -> bool) -> Option<u32> {
     let thread = super::running(cpu)?.current_thread()?;
     thread.calls.iter().rev().find_map(|call| {
         let data = &call.data;
-        (call.then == call::TASK && data.len() >= 2 && data[0] as u16 == kind && test(&data[2..]))
-            .then(|| data[1])
+        (call.then == call::TASK
+            && data.len() >= 2
+            && data[0] as u16 == kind
+            && test((data[0] >> 16) as u16, &data[2..]))
+        .then(|| data[1])
     })
 }
 

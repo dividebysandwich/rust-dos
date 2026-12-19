@@ -1,4 +1,4 @@
-module=1
+module=1 ordinal only=1
 app self=1
 instance self=1
 app=4
@@ -22,13 +22,14 @@ ok callback
 DDX owner=1 save=1
 control attached=1
 modal=1 detached=1 list detached=1
+resource DLL=1
 init has hwnd=1
 DDX owner=1 save=0
 control attached=1
 base init=1
 menu=1 attached=1 same=1
-list match=1 len=5
-invalid len=5
+binary item=1 len=3
+invalid len=3
 init origin=0 unchanged=1 work center=0
 cancel callback
 cancel result=2

@@ -16,7 +16,9 @@
     false
    ],
    "answers": {
-    "/api/win32": ["active"],
+    "/api/win32": [
+     "active"
+    ],
     "/api/status": [
      "program",
      "process_depth",
@@ -27,7 +29,17 @@
  },
  "stops": [
   {
-   "ms": 2000,
+   "ms": 1,
+   "input": [
+    {
+     "type": "wait_frame",
+     "label": "opened",
+     "hash": "347210eff66c94260192fc13",
+     "timeout_ms": 20000
+    }
+   ]
+  },
+  {
    "shot": "selector",
    "input": [
     {
@@ -35,11 +47,21 @@
      "action": "click",
      "x": 311,
      "y": 270
+    },
+    {
+     "type": "wait_frame",
+     "label": "chosen",
+     "hash": "656bf275b9c8728bb91d8eea",
+     "timeout_ms": 20000
     }
-   ]
+   ],
+   "after": {
+    "wait": "opened",
+    "ms": 300,
+    "limit_ms": 22000
+   }
   },
   {
-   "ms": 2500,
    "shot": "selected",
    "input": [
     {
@@ -48,11 +70,21 @@
      "x": 506,
      "y": 368
     }
-   ]
+   ],
+   "after": {
+    "wait": "chosen",
+    "ms": 300,
+    "limit_ms": 43000
+   }
   },
   {
-   "ms": 3500,
-   "shot": "closed"
+   "shot": "closed",
+   "after": {
+    "wait": "chosen",
+    "ms": 1300,
+    "limit_ms": 46000
+   }
   }
- ]
+ ],
+ "click_settle_ms": 50
 }

@@ -77,11 +77,18 @@ static DWORD __fastcall init_dialog(DWORD *self) {
   line("menu=%d attached=%d same=%d", !!menu,
        wrapper && *(DWORD *)(wrapper + 4) == menu,
        wrapper == invoke(fn(2863), NULL, menu, 0, 0));
-  SendMessage((HWND)list[8], LB_ADDSTRING, 0, (LPARAM) "alpha");
+  if (cancel)
+    SendMessage((HWND)list[8], LB_ADDSTRING, 0, 0x00434241);
+  else
+    SendMessage((HWND)list[8], LB_ADDSTRING, 0, (LPARAM) "alpha");
   invoke(fn(540), &text, 0, 0, 0);
   invoke(fn(3803), list, 0, (DWORD)&text, 0);
-  line("list match=%d len=%d", !lstrcmpA((char *)text, "alpha"),
-       *((int *)text - 2));
+  if (cancel)
+    line("binary item=%d len=%d", *(DWORD *)text == 0x00434241,
+         *((int *)text - 2));
+  else
+    line("list match=%d len=%d", !lstrcmpA((char *)text, "alpha"),
+         *((int *)text - 2));
   invoke(fn(3803), list, 99, (DWORD)&text, 0);
   line("invalid len=%d", *((int *)text - 2));
   invoke(fn(800), &text, 0, 0, 0);
@@ -89,6 +96,7 @@ static DWORD __fastcall init_dialog(DWORD *self) {
   return TRUE;
 }
 static DWORD __fastcall init_instance(DWORD *self) {
+  HMODULE other;
   DWORD r, i, *s = (DWORD *)invoke(fn(1168), 0, 0, 0, 0);
   line("instance self=%d", self == app);
   for (i = 0; i < 32; i++) {
@@ -124,11 +132,17 @@ static DWORD __fastcall init_instance(DWORD *self) {
   line("modal=%u detached=%d list detached=%d", r, dlg[8] == 0, list[8] == 0);
   cancel = 1;
   invoke(fn(641), dlg, 0, 0, 0);
+  other = LoadLibraryA("OTHER.DLL");
+  if (!other) ExitProcess(3);
+  s[3] = (DWORD)other;
+  line("resource DLL=%d", invoke(fn(1146), 0, 103, 5, 0) == (DWORD)other);
   invoke(fn(324), dlg, 103, 0, 0);
   dlg[0] = (DWORD)dv;
   app[8] = (DWORD)dlg;
   r = invoke(fn(2514), dlg, 0, 0, 0);
   line("cancel result=%u", r);
+  s[3] = (DWORD)GetModuleHandleA(NULL);
+  FreeLibrary(other);
   invoke(fn(692), list, 0, 0, 0);
   invoke(fn(641), dlg, 0, 0, 0);
   return FALSE;
@@ -143,7 +157,8 @@ void start(void) {
     line("missing");
     ExitProcess(1);
   }
-  line("module=%d", fn(1168) != 0);
+  line("module=%d ordinal only=%d", fn(1168) != 0,
+       !GetProcAddress(mfc, "AfxGetModuleState"));
   r = invoke(fn(561), app, 0, 0, 0);
   line("app self=%d", r == (DWORD)app);
   copy_words(av, (void *)app[0], sizeof av);

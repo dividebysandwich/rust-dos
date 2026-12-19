@@ -371,7 +371,7 @@ pub(super) fn cstr(cpu: &mut Cpu, at: u32) -> Option<Vec<u8>> {
 }
 
 /// The string at `at`, at most `max` bytes of it.
-fn cstr_n(cpu: &mut Cpu, at: u32, max: usize) -> Option<Vec<u8>> {
+pub(super) fn cstr_n(cpu: &mut Cpu, at: u32, max: usize) -> Option<Vec<u8>> {
     let mut bytes = Vec::new();
     let mut chunk = [0u8; 0x1000];
     let mut lin = at;
