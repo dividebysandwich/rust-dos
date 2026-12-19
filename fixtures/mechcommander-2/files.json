@@ -1,0 +1,13 @@
+{
+ "args": {
+  "game": {
+   "Program Files/Microsoft Games/MechCommander2/Mc2Rel.exe": "e4198185b1274fa237fe392b795f9da2",
+   "Program Files/Microsoft Games/MechCommander2/options.cfg": "8cd06e6818893a29d9c144c6323450ae",
+   "REGISTRY.REG": "89ac2dbfd8c416e489d2ad31520f7f37"
+  },
+  "disc": {
+   ".": "8355e2eef03e0e030502ff5a7ba8ce66",
+   "MechCommander 2 (USA).bin": "6acff7f58d1f4a3c45165e35350bd609"
+  }
+ }
+}
