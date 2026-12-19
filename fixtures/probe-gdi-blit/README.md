@@ -107,7 +107,7 @@ Win16 program at 8 bits a pixel:
 
 The costs a byte are about the same at 16 and 32 bits a pixel; a line's
 are 0.3 to 0.9 us there. The emulator uses the 8-bit costs at every
-depth, which miss some of the deeper cases by up to 13% (#4712). Each
+depth, apart from the stretch's, which miss some of the deeper cases by up to 13% (#4712). Each
 depth's fits of the cases `fit.py` fits miss each size by 1% or less;
 SRCINVERT, the monochrome copy, a PatBlt of a bitmap and the stretch
 were run at too few sizes to test their lines' shape (#4712). The
@@ -125,10 +125,11 @@ are the calls' own time and the card's work isn't in them (#4712).
 
 A blit that the clip hides takes 20.9 us, to the window or to a
 bitmap, a PatBlt that it hides 9.2 us, and an empty BitBlt 10.3 us.
-A Win32 program's calls took about 6.4 us more in most cases: 6.8 to
-7.1 us at 16 bits, 3.7 to 4.3 us for the PatBlts at 32 bits, and about
-none for the monochrome copy at 8 bits. The emulator adds 6.4 us to
-each.
+A Win32 program's calls took about 6.4 us more in most cases: 6.5 to
+7.1 us at 16 bits, 3.7 to 4.3 us for the PatBlts at 32 bits. The
+monochrome copy's differ more: 1.4 and 23 us more at 8 bits, and at
+416x158 at 16 and 32 bits about 300 us less. The emulator adds 6.4 us
+to each.
 
 The costs a byte across the bus are 86Box's model of the Trio64 on
 PCI, which no real card has been checked against (#4712).

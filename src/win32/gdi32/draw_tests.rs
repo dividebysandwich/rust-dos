@@ -1573,13 +1573,14 @@ fn blit_times_486(cycles: u32, win16: bool) -> [u64; 14] {
 /// a line; from the screen to a bitmap 49.2 us, 321 ns a byte and 0.23
 /// us a line; SRCINVERT to the screen 84.5 us and 416 ns a byte; from a
 /// monochrome bitmap 60.6 us and 34.7 ns a pixel; a stretch to twice
-/// the size 27.2 ns a byte more than a copy at 8 bits a pixel, and a
-/// mirrored copy of the same size no more; the card's copy and fill 31
-/// and 17.6 us; a fill of a bitmap 28.6 us and 16 ns a byte; a blit the
-/// clip hides 20.9 us, a PatBlt 9.2 us, an empty blit 10.3 us. A copy
-/// from the screen into a monochrome bitmap reads the screen's bytes. A
-/// Win32 program's took about 6.4 us more. The model keeps these times
-/// on a slower 486 too (#4712).
+/// the size 27.2 ns a byte more than a copy at 8 bits a pixel; the
+/// card's copy and fill 31 and 17.6 us; a fill of a bitmap 28.6 us and
+/// 16 ns a byte; a blit the clip hides 20.9 us, a PatBlt 9.2 us, an
+/// empty blit 10.3 us. A Win32 program's took about 6.4 us more. The
+/// model keeps these times on a slower 486 too, charges a mirrored copy
+/// of the same size a copy's time, and a copy from the screen into a
+/// monochrome bitmap the screen's bytes, which no probe measured
+/// (#4712).
 #[test]
 fn a_486s_blits_take_the_time_a_486_took() {
     let (bytes, lines) = (344 * 209, 209);

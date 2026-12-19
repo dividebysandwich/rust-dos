@@ -1577,12 +1577,13 @@ const PENTIUM_II: BlitCosts = BlitCosts {
 /// StretchBlt at 1:1 takes as long as BitBlt, and to twice the size 27.2
 /// ns a byte more at 8 bits a pixel, 32 at 16 and no more at 32. At 16 and
 /// 32 bits the costs a byte are about the same, and a line's 0.3 to 0.9
-/// us; the 8-bit costs stand for them (#4712). A fill of the window and a
+/// us; the 8-bit costs, apart from the stretch's, stand for them (#4712). A fill of the window and a
 /// copy within it are the card's too, so their 17.6 and 31 us are the
 /// calls' own time. A fill of a bitmap takes 28.6 us and 16 ns a byte. A
 /// blit that the clip hides takes 20.9 us, a PatBlt 9.2 us, and an empty
-/// blit 10.3 us. A Win32 program's call took 3.7 to 7.1 us more than a
-/// Win16 one's, about 6.4 in most cases. The rate is #4248's for the 486
+/// blit 10.3 us. A Win32 program's call took about 6.4 us more than a
+/// Win16 one's in most cases, the monochrome copy's from 300 us less to
+/// 23 us more (#4712). The rate is #4248's for the 486
 /// (fixtures/probe-gdi-upload), whose loop ran as fast on this machine.
 const I486: BlitCosts = BlitCosts {
     rate: 13_569,
@@ -1725,7 +1726,8 @@ pub fn take_blit_time(cpu: &mut Cpu, surface: &Surface, blit: Blit) {
     let target = surface.target;
     // The screen's surface is 32 bits a pixel whatever the mode's depth
     // is: the bytes moved are the mode's.
-    // A copy from the window reads the screen's bytes.
+    // A copy from the window reads the screen's bytes, the model's
+    // choice where the bitmap's depth differs (#4712).
     let bpp = match (target, blit.work) {
         (Target::Screen, _) | (_, Work::Within) => super::surface::screen_mode(cpu).bpp,
         (Target::Bitmap(_) | Target::Memory, _) => surface.bpp,
@@ -1972,7 +1974,8 @@ pub fn blit_from(
         lines,
         mixed: uses_destination(rop3),
         mono: source.as_ref().is_some_and(|(src, _)| src.surface.bpp == 1),
-        // A mirrored copy of the same size isn't stretched.
+        // A mirrored copy of the same size takes a copy's time, the
+        // model's choice (#4712).
         stretched: source.as_ref().is_some_and(|(_, (sx0, sy0, sx1, sy1))| {
             (sx1 - sx0).abs() != (x1 - x0).abs() || (sy1 - sy0).abs() != (y1 - y0).abs()
         }),
