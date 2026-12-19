@@ -1587,7 +1587,7 @@ fn mount(cpu: &mut Cpu, spec: MountSpec) {
             if spec.drive == DRIVE_C && !replace && crate::hostfs::is_dir(&spec.path) {
                 print_string(
                     cpu,
-                    "To change folders, run MOUNT -u C first, then retry and type C:\r\n",
+                    "Run MOUNT -u C, then MOUNT C with the full host path, then C:\r\n",
                 );
             }
         }

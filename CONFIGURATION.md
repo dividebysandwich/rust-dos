@@ -4510,7 +4510,8 @@ path there starts at the folder containing the configuration file.
 
 At the DOS prompt, C: already has a folder. To change it as in DOSBox,
 unmount it first. If C: is current, the prompt switches to Z:. Mount the
-new folder and switch back to C:.
+new folder and switch back to C:. Use a host path, since a path on the
+old C: no longer works after you unmount it.
 
 ```dos
 MOUNT -u C
@@ -4521,7 +4522,12 @@ C:
 Unmounting closes open files on C: and leaves the drive empty and
 read-only until you mount the new folder. The old folder stays on your
 computer. To keep it available in DOS too, use `REMOUNT C D` instead of
-`MOUNT -u C` if D: is free.
+`MOUNT -u C` if D: is free. For a folder on that drive, you can then use
+`SUBST C: D:\GAME` and switch back with `C:`.
+
+A save made while C: is empty restores it empty. Older builds reject
+that mapping. In older saves an empty C: looks like an image held in
+memory, so loading one keeps the current C: as before.
 
 Dropping something onto the window uses it: a GOG game's folder or a DOSBox
 configuration file is [imported](#game-profiles) as a game and launched, a
