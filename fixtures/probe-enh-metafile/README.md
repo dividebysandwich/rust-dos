@@ -75,8 +75,8 @@ committed with LF.
   error 87 for fewer bytes than `nBytes`, only the header or none.
   With 1, 8, 50 or 87 bytes, less than a header, it fails too: with
   error 87 for 87 bytes, and for 1, 8 and 50 with 87 in this log's
-  `repeats`, but in 75 of the 165 such calls of `EMFPRBD.EXE`'s eleven
-  runs on the S3 ViRGE and 73 of the 150 of its ten on the S3 Trio64,
+  `repeats`, but in 87 of the 180 such calls of `EMFPRBD.EXE`'s twelve
+  runs on the S3 ViRGE and 76 of the 165 of its eleven on the S3 Trio64,
   with none in the others (the `results-depth` logs below, "set run").
   The emulator leaves 87.
 - **`GetEnhMetaFileA`** reads a whole file and keeps it open until
@@ -140,7 +140,8 @@ committed with LF.
   of the screen's 16-bit format). Pixel i of d shows source pixel
   min((i * s + a) div d, s - 1) of s, where a is 0 at the same size;
   s - 1 for one pixel more and 0 for one less, when the source and the
-  target are both DIBs or both bitmaps; s / 2, less 1 across, when
+  target are both DIBs or both bitmaps and the stretch is within one
+  pixel of the source's size the other way too; s / 2, less 1 across, when
   stretching; and s - d / 2, less 1 down the page, when shrinking. In
   `BLACKONWHITE` a shrink ANDs the source pixels each target pixel
   leaves out with the one it shows, unless both are bitmaps of the
@@ -160,6 +161,19 @@ committed with LF.
   bitmap stretched into a DIB section, larger or smaller, is black and
   white whatever the DC's text and background colors; `BitBlt` at its
   size takes those colors ("mono 1001").
+  Stretched both ways at once (`pick_matrix` and `pick_more` in
+  `results-printer-win98se-86box.txt`, sources of up to 8 pixels, on
+  the 16-, 8- and 24-bit desktops), a stretch by one pixel picks as
+  any other where the other way stretches by more: 4 by 2 to 2 by 1
+  shows the second row ("COLORONCOLOR 4x2 to 2x1: 5 7") and in
+  `BLACKONWHITE` merges both, 2 by 2 to 4 by 1 the second row too,
+  and 2 by 4 to 3 by 2 picks across as growing does ("2 2 3 6 6 7"),
+  where 4 by 2 to 4 by 1 shows the first row ("0 1 2 3"). It is the
+  same with `StretchBlt` and `StretchDIBits`, from a bottom-up or a
+  top-down DIB, into a DIB section of 24 or 8 bits and between bitmaps
+  of the 24-bit desktop's format; from a DIB to such a bitmap or back
+  no stretch takes the one-pixel rule ("pick more section to
+  bitmap").
 - **`DrawDibDraw`** (`draw_dib_tests`, sources of 4, 5, 8 and 13
   pixels into the DIB section, sizes up to twice theirs) stretches with
   code of its own, in either stretch mode: pixel i from the near end
@@ -215,13 +229,13 @@ committed with LF.
   aren't drawn. Whether the record itself is drawn varies, within a run
   too: in this log sizes 4 and 10 are drawn in the first case and not in
   the five `repeats`, and past the end in all six (once with error 87).
-  `EMFPRBD.EXE` ran the `repeats` again, 55 times on the ViRGE (the
-  ten full `results-depth` logs of the ViRGE and the boot2 one):
-  sizes 4 and 10 were drawn in none, 7 of these 110 records with error
-  87 and the rest with 1064, and past the end in 53, 14 times with
-  error 87. On the S3 Trio64 (its ten `results-depth-trio64` logs),
-  sizes 4 and 10 were drawn in none of 50 runs, 3 of the 100 records
-  with error 87, and past the end in 43, 22 times with error 87. The emulator draws the record past the end, with error 1064,
+  `EMFPRBD.EXE` ran the `repeats` again, 60 times on the ViRGE (the
+  eleven full `results-depth` logs of the ViRGE and the boot2 one):
+  sizes 4 and 10 were drawn in none, 8 of these 120 records with error
+  87 and the rest with 1064, and past the end in 55, 15 times with
+  error 87. On the S3 Trio64 (its eleven `results-depth-trio64` logs),
+  sizes 4 and 10 were drawn in none of 55 runs, 4 of the 110 records
+  with error 87, and past the end in 45, 23 times with error 87. The emulator draws the record past the end, with error 1064,
   and not the others, as most runs did.
 - **The header's device:** a width or height of 0 fails with error 13;
   a negative one draws nothing and returns 1.
@@ -330,9 +344,9 @@ sizes, the first calls into new DCs after each kind of drawing,
 DIB, and at 8 bits what
 `DrawDibDraw` does to the palettes. `results-depth-boot2-win98se-
 86box.txt` is the start of an earlier version's log on another boot,
-up to the end of the `repeats`. The `-run2` to `-run10` logs of each
-card are those of nine earlier versions of the probe, newest first
-(`-run10` with only an earlier form of one of `first_more`'s cases,
+up to the end of the `repeats`. The `-run2` to `-run11` logs of each
+card are those of ten earlier versions of the probe, newest first
+(`-run11` with only an earlier form of one of `first_more`'s cases,
 the others without its last ones), kept for the
 answers that vary from run to run, counted where they come up.
 
@@ -378,17 +392,18 @@ answers that vary from run to run, counted where they come up.
   mirrored leaves no error, whatever the DIB, the size and the bitmap
   or section, monochrome bitmaps included; the DC's later ones leave
   error 87 as above ("first StretchDIBits into", on both cards and
-  every desktop). Now and then a first call left 87 too, in the ten
+  every desktop). Now and then a first call left 87 too, in the eleven
   full runs of each card (#4669): into a new bottom-up section on the
-  8-bit desktop, a DIB of 4 bits on the ViRGE once
-  (`results-depth-run10-win98se-86box.txt`) and one of 16 there twice
-  (`results-depth-run6-win98se-86box.txt` and
-  `results-depth-run8-win98se-86box.txt`) and on the Trio64 once
-  (`results-depth-trio64-run10-win98se-86box.txt`); the first
+  8-bit desktop, a DIB of 4 bits on the ViRGE twice
+  (`results-depth-win98se-86box.txt` and
+  `results-depth-run11-win98se-86box.txt`) and one of 16 there twice
+  (`results-depth-run7-win98se-86box.txt` and
+  `results-depth-run9-win98se-86box.txt`) and on the Trio64 once
+  (`results-depth-trio64-run11-win98se-86box.txt`); the first
   `SetDIBitsToDevice` above the band into a "DC made as the probe's"
-  twice in 340 such DCs, on the 16-bit desktop, after nothing played
+  twice in 374 such DCs, on the 16-bit desktop, after nothing played
   in that Trio64 run and after sizes 4, 10, 4096 and 0 played on the
-  ViRGE (`results-depth-run2-win98se-86box.txt`); the probe's own DC always
+  ViRGE (`results-depth-run3-win98se-86box.txt`); the probe's own DC always
   left 87 the first time (below). A
   call at the DIB's size doesn't count, nor one that leaves none for
   its DIB's depth (a DIB of 8 bits into a bitmap on the 8- and 16-bit
@@ -443,14 +458,33 @@ answers that vary from run to run, counted where they come up.
       DC's text color: black by default, white through `NOTSRCCOPY`,
       the target kept through `SRCINVERT` and `SRCPAINT`, red with a
       red text color ("pixels after", on targets made black and white
-      first). Into a window's or a display DC they fail too; into the
-      printer's own DC or another DC of it they return 1 and draw
-      nothing: a page whose black square they copy prints the same file
-      as one without the copy ("from a printer into a window", "into a
-      display DC", "into its own DC", "into another DC of it", "printer
-      page with"; after "into a display DC" and "into another DC of it"
-      the probe prints an unused 0 after the error, which reads "err 00"
-      for error 0). Into a memory DC
+      first). On the 8-bit desktop the raster operation works on the
+      palette's indices, the printer's pixels index 0 ("printer rops",
+      eleven raster operations on four colors with three text and
+      background colors, twice, on each desktop): `NOTSRCERASE` turns
+      red into teal and grey 808080 into silver. Twice in three runs
+      the lines on targets that `PatBlt` made black and white gave
+      these answers too (`results-printer-win98se-86box.txt`,
+      `results-printer-run2-win98se-86box.txt`); in the first
+      (`results-printer-run3-win98se-86box.txt`), `NOTSRCCOPY` left
+      white black and `SRCPAINT` and red with a red text color on white
+      gave white and green, which the emulator doesn't follow. Into a
+      window's or a display DC they fail too, and into a DC of the
+      other printer ("BitBlt from Probe printer into Colour probe
+      printer: 0 err 0"; the emulator has one printer). Into the
+      printer's own DC or another DC of it they return 1. Into its own
+      DC the printer reads as blank white paper: copied onto a black
+      square it erases it, mirrored all but the column the mirrored
+      rectangle leaves out, and `NOTSRCCOPY` leaves it, and a black
+      square copied elsewhere prints the same file as a page without the
+      copy ("printer Probe printer page with", and the pages' bytes,
+      "page 4 bytes"). From another DC of it, the page keeps the black
+      square but for a few stray bits in three rows ("page 6 bytes"):
+      memory that DC never drew, which the emulator doesn't draw ("from
+      a printer into a window", "into a display DC", "into its own DC",
+      "into another DC of it"; after "into a display DC" and "into
+      another DC of it" the probe prints an unused 0 after the error,
+      which reads "err 00" for error 0). Into a memory DC
       made compatible with the printer
       they return 1 and don't count, at its size and mirrored too
       ("into a memory DC compatible with it"). The emulator's printer
@@ -462,8 +496,10 @@ answers that vary from run to run, counted where they come up.
       from a deleted DC"). One from a deleted printer DC, a deleted
       display DC, a destroyed window's own DC, a window's handle, a
       bitmap's or a made-up value returns 0 with no error and doesn't
-      count ("from a deleted printer DC", "a deleted display DC", "a
-      destroyed window's own DC"); one from a window
+      count, a deleted information context too, at any size and
+      mirrored ("from a deleted printer DC", "a deleted display DC", "a
+      destroyed window's own DC", "a deleted information context");
+      one from a window
       DC that `ReleaseDC` gave back, its window destroyed, works as any
       other ("first blit from a window handle", "a bitmap handle", "the
       value 1234", "a released window DC").
@@ -542,7 +578,8 @@ answers that vary from run to run, counted where they come up.
   changes none and the window gets one message. The DC's palette is the
   default one again after it.
 
-`EMFPRBP.EXE` (`-DPRINTER_ONLY`, `results-printer-win98se-86box.txt`)
+`EMFPRBP.EXE` (`-DPRINTER_ONLY`, `results-printer-win98se-86box.txt`;
+`-run2` to `-run4` are three earlier versions' logs, newest first)
 installs the HP LaserJet Series II driver from Windows 98 SE's own
 cabinets, which aren't part of this folder (`HPPCL.DRV`, `UNIDRV.DLL`,
 `UNIDRV.HLP`, `ICONLIB.DLL`, `FINSTALL.DLL`, `FINSTALL.HLP`), and later

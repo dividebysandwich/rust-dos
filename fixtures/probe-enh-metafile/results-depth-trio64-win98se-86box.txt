@@ -29,8 +29,8 @@ set run 2, 8 bytes: 0 err 0 size 0
 set run 2, 50 bytes: 0 err 0 size 0
 set run 2, 87 bytes: 0 err 87 size 0
 run 2, a RECTANGLE record of size 4: 0 err 1064 nothing
-run 2, a RECTANGLE record of size 10: 0 err 1064 nothing
-run 2, a RECTANGLE record of size 4096: 0 err 1064 box 10,10-50,50 n 1681 hash 433D7C9D at30 000000 mid 000000
+run 2, a RECTANGLE record of size 10: 0 err 87 nothing
+run 2, a RECTANGLE record of size 4096: 0 err 1064 nothing
 run 2, a RECTANGLE record of size 0: 0 err 87 nothing
 run 3, header no buffer: 0 err 0
 run 3, header of size 0, no buffer: 88 err 0
@@ -40,7 +40,7 @@ set run 3, 50 bytes: 0 err 0 size 0
 set run 3, 87 bytes: 0 err 87 size 0
 run 3, a RECTANGLE record of size 4: 0 err 1064 nothing
 run 3, a RECTANGLE record of size 10: 0 err 1064 nothing
-run 3, a RECTANGLE record of size 4096: 0 err 1064 box 10,10-50,50 n 1681 hash 433D7C9D at30 000000 mid 000000
+run 3, a RECTANGLE record of size 4096: 0 err 1064 nothing
 run 3, a RECTANGLE record of size 0: 0 err 87 nothing
 run 4, header no buffer: 0 err 0
 run 4, header of size 0, no buffer: 88 err 0
@@ -50,17 +50,17 @@ set run 4, 50 bytes: 0 err 87 size 0
 set run 4, 87 bytes: 0 err 87 size 0
 run 4, a RECTANGLE record of size 4: 0 err 1064 nothing
 run 4, a RECTANGLE record of size 10: 0 err 1064 nothing
-run 4, a RECTANGLE record of size 4096: 0 err 1064 box 10,10-50,50 n 1681 hash 433D7C9D at30 000000 mid 000000
+run 4, a RECTANGLE record of size 4096: 0 err 1064 nothing
 run 4, a RECTANGLE record of size 0: 0 err 87 nothing
 run 5, header no buffer: 0 err 0
 run 5, header of size 0, no buffer: 88 err 0
-set run 5, 1 bytes: 0 err 87 size 0
-set run 5, 8 bytes: 0 err 87 size 0
-set run 5, 50 bytes: 0 err 87 size 0
+set run 5, 1 bytes: 0 err 0 size 0
+set run 5, 8 bytes: 0 err 0 size 0
+set run 5, 50 bytes: 0 err 0 size 0
 set run 5, 87 bytes: 0 err 87 size 0
 run 5, a RECTANGLE record of size 4: 0 err 1064 nothing
 run 5, a RECTANGLE record of size 10: 0 err 1064 nothing
-run 5, a RECTANGLE record of size 4096: 0 err 1064 box 10,10-50,50 n 1681 hash 433D7C9D at30 000000 mid 000000
+run 5, a RECTANGLE record of size 4096: 0 err 87 box 10,10-50,50 n 1681 hash 433D7C9D at30 000000 mid 000000
 run 5, a RECTANGLE record of size 0: 0 err 87 nothing
 API SetDIBitsToDevice bottom-up, ys 6 cy 2 start 0 lines 4: -2 err 87, rows 16-31 FFFFFF FFFFFF FFFFFF FF00FF FFFF00 FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF
 API SetDIBitsToDevice bottom-up, ys 4 cy 4 start 0 lines 4: 0 err 87, rows 16-31 FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF FFFFFF
@@ -423,6 +423,12 @@ first blit from a deleted DC mirrored into a bottom-up section: 0 err 0, then St
 first blit from a deleted DC at its size into a bottom-up section: 0 err 0, then StretchDIBits 5 by 2 87
 first blit from a deleted display DC at another size into a bottom-up section: 0 err 0, then StretchDIBits 5 by 2 0
 first blit from a destroyed window's own DC at another size into a bottom-up section: 0 err 0, then StretchDIBits 5 by 2 0
+first blit from a deleted display DC mirrored into a bottom-up section: 0 err 0, then StretchDIBits 5 by 2 0
+first blit from a deleted display DC at its size into a bottom-up section: 0 err 0, then StretchDIBits 5 by 2 0
+first blit from a destroyed window's own DC mirrored into a bottom-up section: 0 err 0, then StretchDIBits 5 by 2 0
+first blit from a destroyed window's own DC at its size into a bottom-up section: 0 err 0, then StretchDIBits 5 by 2 0
+first blit from a deleted information context at another size into a bottom-up section: 0 err 0, then StretchDIBits 5 by 2 0
+first blit from a deleted information context mirrored into a bottom-up section: 0 err 0, then StretchDIBits 5 by 2 0
 first blit from a window handle into a top-down section: 0 err 0, then StretchDIBits 5 by 2 0
 first blit from a bitmap handle into a top-down section: 0 err 0, then StretchDIBits 5 by 2 0
 first blit from the value 1234 into a top-down section: 0 err 0, then StretchDIBits 5 by 2 0
@@ -432,6 +438,12 @@ first blit from a deleted DC mirrored into a top-down section: 0 err 0, then Str
 first blit from a deleted DC at its size into a top-down section: 0 err 0, then StretchDIBits 5 by 2 87
 first blit from a deleted display DC at another size into a top-down section: 0 err 0, then StretchDIBits 5 by 2 0
 first blit from a destroyed window's own DC at another size into a top-down section: 0 err 0, then StretchDIBits 5 by 2 0
+first blit from a deleted display DC mirrored into a top-down section: 0 err 0, then StretchDIBits 5 by 2 0
+first blit from a deleted display DC at its size into a top-down section: 0 err 0, then StretchDIBits 5 by 2 0
+first blit from a destroyed window's own DC mirrored into a top-down section: 0 err 0, then StretchDIBits 5 by 2 0
+first blit from a destroyed window's own DC at its size into a top-down section: 0 err 0, then StretchDIBits 5 by 2 0
+first blit from a deleted information context at another size into a top-down section: 0 err 0, then StretchDIBits 5 by 2 0
+first blit from a deleted information context mirrored into a top-down section: 0 err 0, then StretchDIBits 5 by 2 0
 first blit from a window handle into a bitmap: 0 err 0, then StretchDIBits 5 by 2 0
 first blit from a bitmap handle into a bitmap: 0 err 0, then StretchDIBits 5 by 2 0
 first blit from the value 1234 into a bitmap: 0 err 0, then StretchDIBits 5 by 2 0
@@ -441,6 +453,12 @@ first blit from a deleted DC mirrored into a bitmap: 0 err 0, then StretchDIBits
 first blit from a deleted DC at its size into a bitmap: 0 err 0, then StretchDIBits 5 by 2 87
 first blit from a deleted display DC at another size into a bitmap: 0 err 0, then StretchDIBits 5 by 2 0
 first blit from a destroyed window's own DC at another size into a bitmap: 0 err 0, then StretchDIBits 5 by 2 0
+first blit from a deleted display DC mirrored into a bitmap: 0 err 0, then StretchDIBits 5 by 2 0
+first blit from a deleted display DC at its size into a bitmap: 0 err 0, then StretchDIBits 5 by 2 0
+first blit from a destroyed window's own DC mirrored into a bitmap: 0 err 0, then StretchDIBits 5 by 2 0
+first blit from a destroyed window's own DC at its size into a bitmap: 0 err 0, then StretchDIBits 5 by 2 0
+first blit from a deleted information context at another size into a bitmap: 0 err 0, then StretchDIBits 5 by 2 0
+first blit from a deleted information context mirrored into a bitmap: 0 err 0, then StretchDIBits 5 by 2 0
 first blit from a window handle into a monochrome bitmap: 0 err 0, then StretchDIBits 5 by 2 0
 first blit from a bitmap handle into a monochrome bitmap: 0 err 0, then StretchDIBits 5 by 2 0
 first blit from the value 1234 into a monochrome bitmap: 0 err 0, then StretchDIBits 5 by 2 0
@@ -450,6 +468,12 @@ first blit from a deleted DC mirrored into a monochrome bitmap: 0 err 0, then St
 first blit from a deleted DC at its size into a monochrome bitmap: 0 err 0, then StretchDIBits 5 by 2 87
 first blit from a deleted display DC at another size into a monochrome bitmap: 0 err 0, then StretchDIBits 5 by 2 0
 first blit from a destroyed window's own DC at another size into a monochrome bitmap: 0 err 0, then StretchDIBits 5 by 2 0
+first blit from a deleted display DC mirrored into a monochrome bitmap: 0 err 0, then StretchDIBits 5 by 2 0
+first blit from a deleted display DC at its size into a monochrome bitmap: 0 err 0, then StretchDIBits 5 by 2 0
+first blit from a destroyed window's own DC mirrored into a monochrome bitmap: 0 err 0, then StretchDIBits 5 by 2 0
+first blit from a destroyed window's own DC at its size into a monochrome bitmap: 0 err 0, then StretchDIBits 5 by 2 0
+first blit from a deleted information context at another size into a monochrome bitmap: 0 err 0, then StretchDIBits 5 by 2 0
+first blit from a deleted information context mirrored into a monochrome bitmap: 0 err 0, then StretchDIBits 5 by 2 0
 first BitBlt from a display DC into a bottom-up section: 1 err 0, then StretchDIBits 5 by 2 0
 first StretchBlt at another size from a display DC into a bottom-up section: 1 err 0, then StretchDIBits 5 by 2 87
 first BitBlt from a display DC into a top-down section: 1 err 0, then StretchDIBits 5 by 2 0
@@ -1673,6 +1697,12 @@ first blit from a deleted DC mirrored into a bottom-up section: 0 err 0, then St
 first blit from a deleted DC at its size into a bottom-up section: 0 err 0, then StretchDIBits 5 by 2 87
 first blit from a deleted display DC at another size into a bottom-up section: 0 err 0, then StretchDIBits 5 by 2 0
 first blit from a destroyed window's own DC at another size into a bottom-up section: 0 err 0, then StretchDIBits 5 by 2 0
+first blit from a deleted display DC mirrored into a bottom-up section: 0 err 0, then StretchDIBits 5 by 2 0
+first blit from a deleted display DC at its size into a bottom-up section: 0 err 0, then StretchDIBits 5 by 2 0
+first blit from a destroyed window's own DC mirrored into a bottom-up section: 0 err 0, then StretchDIBits 5 by 2 0
+first blit from a destroyed window's own DC at its size into a bottom-up section: 0 err 0, then StretchDIBits 5 by 2 0
+first blit from a deleted information context at another size into a bottom-up section: 0 err 0, then StretchDIBits 5 by 2 0
+first blit from a deleted information context mirrored into a bottom-up section: 0 err 0, then StretchDIBits 5 by 2 0
 first blit from a window handle into a top-down section: 0 err 0, then StretchDIBits 5 by 2 0
 first blit from a bitmap handle into a top-down section: 0 err 0, then StretchDIBits 5 by 2 0
 first blit from the value 1234 into a top-down section: 0 err 0, then StretchDIBits 5 by 2 0
@@ -1682,6 +1712,12 @@ first blit from a deleted DC mirrored into a top-down section: 0 err 0, then Str
 first blit from a deleted DC at its size into a top-down section: 0 err 0, then StretchDIBits 5 by 2 87
 first blit from a deleted display DC at another size into a top-down section: 0 err 0, then StretchDIBits 5 by 2 0
 first blit from a destroyed window's own DC at another size into a top-down section: 0 err 0, then StretchDIBits 5 by 2 0
+first blit from a deleted display DC mirrored into a top-down section: 0 err 0, then StretchDIBits 5 by 2 0
+first blit from a deleted display DC at its size into a top-down section: 0 err 0, then StretchDIBits 5 by 2 0
+first blit from a destroyed window's own DC mirrored into a top-down section: 0 err 0, then StretchDIBits 5 by 2 0
+first blit from a destroyed window's own DC at its size into a top-down section: 0 err 0, then StretchDIBits 5 by 2 0
+first blit from a deleted information context at another size into a top-down section: 0 err 0, then StretchDIBits 5 by 2 0
+first blit from a deleted information context mirrored into a top-down section: 0 err 0, then StretchDIBits 5 by 2 0
 first blit from a window handle into a bitmap: 0 err 0, then StretchDIBits 5 by 2 0
 first blit from a bitmap handle into a bitmap: 0 err 0, then StretchDIBits 5 by 2 0
 first blit from the value 1234 into a bitmap: 0 err 0, then StretchDIBits 5 by 2 0
@@ -1691,6 +1727,12 @@ first blit from a deleted DC mirrored into a bitmap: 0 err 0, then StretchDIBits
 first blit from a deleted DC at its size into a bitmap: 0 err 0, then StretchDIBits 5 by 2 87
 first blit from a deleted display DC at another size into a bitmap: 0 err 0, then StretchDIBits 5 by 2 0
 first blit from a destroyed window's own DC at another size into a bitmap: 0 err 0, then StretchDIBits 5 by 2 0
+first blit from a deleted display DC mirrored into a bitmap: 0 err 0, then StretchDIBits 5 by 2 0
+first blit from a deleted display DC at its size into a bitmap: 0 err 0, then StretchDIBits 5 by 2 0
+first blit from a destroyed window's own DC mirrored into a bitmap: 0 err 0, then StretchDIBits 5 by 2 0
+first blit from a destroyed window's own DC at its size into a bitmap: 0 err 0, then StretchDIBits 5 by 2 0
+first blit from a deleted information context at another size into a bitmap: 0 err 0, then StretchDIBits 5 by 2 0
+first blit from a deleted information context mirrored into a bitmap: 0 err 0, then StretchDIBits 5 by 2 0
 first blit from a window handle into a monochrome bitmap: 0 err 0, then StretchDIBits 5 by 2 0
 first blit from a bitmap handle into a monochrome bitmap: 0 err 0, then StretchDIBits 5 by 2 0
 first blit from the value 1234 into a monochrome bitmap: 0 err 0, then StretchDIBits 5 by 2 0
@@ -1700,6 +1742,12 @@ first blit from a deleted DC mirrored into a monochrome bitmap: 0 err 0, then St
 first blit from a deleted DC at its size into a monochrome bitmap: 0 err 0, then StretchDIBits 5 by 2 87
 first blit from a deleted display DC at another size into a monochrome bitmap: 0 err 0, then StretchDIBits 5 by 2 0
 first blit from a destroyed window's own DC at another size into a monochrome bitmap: 0 err 0, then StretchDIBits 5 by 2 0
+first blit from a deleted display DC mirrored into a monochrome bitmap: 0 err 0, then StretchDIBits 5 by 2 0
+first blit from a deleted display DC at its size into a monochrome bitmap: 0 err 0, then StretchDIBits 5 by 2 0
+first blit from a destroyed window's own DC mirrored into a monochrome bitmap: 0 err 0, then StretchDIBits 5 by 2 0
+first blit from a destroyed window's own DC at its size into a monochrome bitmap: 0 err 0, then StretchDIBits 5 by 2 0
+first blit from a deleted information context at another size into a monochrome bitmap: 0 err 0, then StretchDIBits 5 by 2 0
+first blit from a deleted information context mirrored into a monochrome bitmap: 0 err 0, then StretchDIBits 5 by 2 0
 first BitBlt from a display DC into a bottom-up section: 1 err 0, then StretchDIBits 5 by 2 0
 first StretchBlt at another size from a display DC into a bottom-up section: 1 err 0, then StretchDIBits 5 by 2 87
 first BitBlt from a display DC into a top-down section: 1 err 0, then StretchDIBits 5 by 2 0
@@ -1749,6 +1797,42 @@ first StretchBlt from itself shrinking into a monochrome bitmap: 1 err 0, then S
 first StretchBlt from itself across only into a monochrome bitmap: 1 err 0, then StretchDIBits 5 by 2 0
 first BitBlt from a deleted DC into a monochrome bitmap: 0 err 0, then StretchDIBits 5 by 2 87
 first StretchBlt from itself at another size into a section of 1 bit: err 0, then StretchDIBits 5 by 2 87
+merge BLACKONWHITE from 16 bits 8 by 2 to 4 by 1 into a 1-bit section: 1, 00 00 00 00
+merge BLACKONWHITE from 16 bits 8 by 2 to 3 by 1 into a 1-bit section: 1, 00 00 00
+merge WHITEONBLACK from 16 bits 8 by 2 to 4 by 1 into a 1-bit section: 1, 01 01 01 01
+merge WHITEONBLACK from 16 bits 8 by 2 to 3 by 1 into a 1-bit section: 1, 01 01 01
+merge COLORONCOLOR from 16 bits 8 by 2 to 4 by 1 into a 1-bit section: 1, 01 00 00 01
+merge COLORONCOLOR from 16 bits 8 by 2 to 3 by 1 into a 1-bit section: 1, 01 00 01
+merge BLACKONWHITE from 16 bits 8 by 2 to 4 by 1 into a 4-bit section: 1, 01 01 01 01
+merge BLACKONWHITE from 16 bits 8 by 2 to 3 by 1 into a 4-bit section: 1, 01 01 01
+merge WHITEONBLACK from 16 bits 8 by 2 to 4 by 1 into a 4-bit section: 1, 00 00 00 00
+merge WHITEONBLACK from 16 bits 8 by 2 to 3 by 1 into a 4-bit section: 1, 00 00 00
+merge COLORONCOLOR from 16 bits 8 by 2 to 4 by 1 into a 4-bit section: 1, 06 04 02 00
+merge COLORONCOLOR from 16 bits 8 by 2 to 3 by 1 into a 4-bit section: 1, 05 02 00
+merge BLACKONWHITE from 16 bits 8 by 2 to 4 by 1 into a 8-bit section: 1, 00 00 00 00
+merge BLACKONWHITE from 16 bits 8 by 2 to 3 by 1 into a 8-bit section: 1, 00 00 00
+merge WHITEONBLACK from 16 bits 8 by 2 to 4 by 1 into a 8-bit section: 1, FF FF FF FF
+merge WHITEONBLACK from 16 bits 8 by 2 to 3 by 1 into a 8-bit section: 1, FF FF FF
+merge COLORONCOLOR from 16 bits 8 by 2 to 4 by 1 into a 8-bit section: 1, B6 03 E0 FF
+merge COLORONCOLOR from 16 bits 8 by 2 to 3 by 1 into a 8-bit section: 1, 92 E0 FF
+merge BLACKONWHITE from 24 bits 8 by 2 to 4 by 1 into a 1-bit section: 1, 00 00 00 00
+merge BLACKONWHITE from 24 bits 8 by 2 to 3 by 1 into a 1-bit section: 1, 00 00 00
+merge WHITEONBLACK from 24 bits 8 by 2 to 4 by 1 into a 1-bit section: 1, 01 01 01 01
+merge WHITEONBLACK from 24 bits 8 by 2 to 3 by 1 into a 1-bit section: 1, 01 01 01
+merge COLORONCOLOR from 24 bits 8 by 2 to 4 by 1 into a 1-bit section: 1, 01 00 00 01
+merge COLORONCOLOR from 24 bits 8 by 2 to 3 by 1 into a 1-bit section: 1, 01 00 01
+merge BLACKONWHITE from 24 bits 8 by 2 to 4 by 1 into a 4-bit section: 1, 01 01 01 01
+merge BLACKONWHITE from 24 bits 8 by 2 to 3 by 1 into a 4-bit section: 1, 01 01 01
+merge WHITEONBLACK from 24 bits 8 by 2 to 4 by 1 into a 4-bit section: 1, 00 00 00 00
+merge WHITEONBLACK from 24 bits 8 by 2 to 3 by 1 into a 4-bit section: 1, 00 00 00
+merge COLORONCOLOR from 24 bits 8 by 2 to 4 by 1 into a 4-bit section: 1, 06 04 02 00
+merge COLORONCOLOR from 24 bits 8 by 2 to 3 by 1 into a 4-bit section: 1, 05 02 00
+merge BLACKONWHITE from 24 bits 8 by 2 to 4 by 1 into a 8-bit section: 1, 00 00 00 00
+merge BLACKONWHITE from 24 bits 8 by 2 to 3 by 1 into a 8-bit section: 1, 00 00 00
+merge WHITEONBLACK from 24 bits 8 by 2 to 4 by 1 into a 8-bit section: 1, FF FF FF FF
+merge WHITEONBLACK from 24 bits 8 by 2 to 3 by 1 into a 8-bit section: 1, FF FF FF
+merge COLORONCOLOR from 24 bits 8 by 2 to 4 by 1 into a 8-bit section: 1, B6 03 E0 FF
+merge COLORONCOLOR from 24 bits 8 by 2 to 3 by 1 into a 8-bit section: 1, 92 E0 FF
 API StretchDIBits into a top-down section, 1 bits, 4 by 2 to 4 by 2: 2 err 0
 API StretchDIBits into a top-down section, 1 bits, 4 by 2 to 8 by 4: 2 err 87
 API StretchDIBits into a top-down section, 1 bits, 4 by 2 to 2 by 1: 2 err 87
@@ -4433,6 +4517,12 @@ first blit from a deleted DC mirrored into a bottom-up section: 0 err 0, then St
 first blit from a deleted DC at its size into a bottom-up section: 0 err 0, then StretchDIBits 5 by 2 87
 first blit from a deleted display DC at another size into a bottom-up section: 0 err 0, then StretchDIBits 5 by 2 0
 first blit from a destroyed window's own DC at another size into a bottom-up section: 0 err 0, then StretchDIBits 5 by 2 0
+first blit from a deleted display DC mirrored into a bottom-up section: 0 err 0, then StretchDIBits 5 by 2 0
+first blit from a deleted display DC at its size into a bottom-up section: 0 err 0, then StretchDIBits 5 by 2 0
+first blit from a destroyed window's own DC mirrored into a bottom-up section: 0 err 0, then StretchDIBits 5 by 2 0
+first blit from a destroyed window's own DC at its size into a bottom-up section: 0 err 0, then StretchDIBits 5 by 2 0
+first blit from a deleted information context at another size into a bottom-up section: 0 err 0, then StretchDIBits 5 by 2 0
+first blit from a deleted information context mirrored into a bottom-up section: 0 err 0, then StretchDIBits 5 by 2 0
 first blit from a window handle into a top-down section: 0 err 0, then StretchDIBits 5 by 2 0
 first blit from a bitmap handle into a top-down section: 0 err 0, then StretchDIBits 5 by 2 0
 first blit from the value 1234 into a top-down section: 0 err 0, then StretchDIBits 5 by 2 0
@@ -4442,6 +4532,12 @@ first blit from a deleted DC mirrored into a top-down section: 0 err 0, then Str
 first blit from a deleted DC at its size into a top-down section: 0 err 0, then StretchDIBits 5 by 2 87
 first blit from a deleted display DC at another size into a top-down section: 0 err 0, then StretchDIBits 5 by 2 0
 first blit from a destroyed window's own DC at another size into a top-down section: 0 err 0, then StretchDIBits 5 by 2 0
+first blit from a deleted display DC mirrored into a top-down section: 0 err 0, then StretchDIBits 5 by 2 0
+first blit from a deleted display DC at its size into a top-down section: 0 err 0, then StretchDIBits 5 by 2 0
+first blit from a destroyed window's own DC mirrored into a top-down section: 0 err 0, then StretchDIBits 5 by 2 0
+first blit from a destroyed window's own DC at its size into a top-down section: 0 err 0, then StretchDIBits 5 by 2 0
+first blit from a deleted information context at another size into a top-down section: 0 err 0, then StretchDIBits 5 by 2 0
+first blit from a deleted information context mirrored into a top-down section: 0 err 0, then StretchDIBits 5 by 2 0
 first blit from a window handle into a bitmap: 0 err 0, then StretchDIBits 5 by 2 0
 first blit from a bitmap handle into a bitmap: 0 err 0, then StretchDIBits 5 by 2 0
 first blit from the value 1234 into a bitmap: 0 err 0, then StretchDIBits 5 by 2 0
@@ -4451,6 +4547,12 @@ first blit from a deleted DC mirrored into a bitmap: 0 err 0, then StretchDIBits
 first blit from a deleted DC at its size into a bitmap: 0 err 0, then StretchDIBits 5 by 2 87
 first blit from a deleted display DC at another size into a bitmap: 0 err 0, then StretchDIBits 5 by 2 0
 first blit from a destroyed window's own DC at another size into a bitmap: 0 err 0, then StretchDIBits 5 by 2 0
+first blit from a deleted display DC mirrored into a bitmap: 0 err 0, then StretchDIBits 5 by 2 0
+first blit from a deleted display DC at its size into a bitmap: 0 err 0, then StretchDIBits 5 by 2 0
+first blit from a destroyed window's own DC mirrored into a bitmap: 0 err 0, then StretchDIBits 5 by 2 0
+first blit from a destroyed window's own DC at its size into a bitmap: 0 err 0, then StretchDIBits 5 by 2 0
+first blit from a deleted information context at another size into a bitmap: 0 err 0, then StretchDIBits 5 by 2 0
+first blit from a deleted information context mirrored into a bitmap: 0 err 0, then StretchDIBits 5 by 2 0
 first blit from a window handle into a monochrome bitmap: 0 err 0, then StretchDIBits 5 by 2 0
 first blit from a bitmap handle into a monochrome bitmap: 0 err 0, then StretchDIBits 5 by 2 0
 first blit from the value 1234 into a monochrome bitmap: 0 err 0, then StretchDIBits 5 by 2 0
@@ -4460,6 +4562,12 @@ first blit from a deleted DC mirrored into a monochrome bitmap: 0 err 0, then St
 first blit from a deleted DC at its size into a monochrome bitmap: 0 err 0, then StretchDIBits 5 by 2 87
 first blit from a deleted display DC at another size into a monochrome bitmap: 0 err 0, then StretchDIBits 5 by 2 0
 first blit from a destroyed window's own DC at another size into a monochrome bitmap: 0 err 0, then StretchDIBits 5 by 2 0
+first blit from a deleted display DC mirrored into a monochrome bitmap: 0 err 0, then StretchDIBits 5 by 2 0
+first blit from a deleted display DC at its size into a monochrome bitmap: 0 err 0, then StretchDIBits 5 by 2 0
+first blit from a destroyed window's own DC mirrored into a monochrome bitmap: 0 err 0, then StretchDIBits 5 by 2 0
+first blit from a destroyed window's own DC at its size into a monochrome bitmap: 0 err 0, then StretchDIBits 5 by 2 0
+first blit from a deleted information context at another size into a monochrome bitmap: 0 err 0, then StretchDIBits 5 by 2 0
+first blit from a deleted information context mirrored into a monochrome bitmap: 0 err 0, then StretchDIBits 5 by 2 0
 first BitBlt from a display DC into a bottom-up section: 1 err 0, then StretchDIBits 5 by 2 0
 first StretchBlt at another size from a display DC into a bottom-up section: 1 err 0, then StretchDIBits 5 by 2 87
 first BitBlt from a display DC into a top-down section: 1 err 0, then StretchDIBits 5 by 2 0
@@ -4509,6 +4617,42 @@ first StretchBlt from itself shrinking into a monochrome bitmap: 1 err 0, then S
 first StretchBlt from itself across only into a monochrome bitmap: 1 err 0, then StretchDIBits 5 by 2 0
 first BitBlt from a deleted DC into a monochrome bitmap: 0 err 0, then StretchDIBits 5 by 2 87
 first StretchBlt from itself at another size into a section of 1 bit: err 0, then StretchDIBits 5 by 2 87
+merge BLACKONWHITE from 16 bits 8 by 2 to 4 by 1 into a 1-bit section: 1, 00 00 00 00
+merge BLACKONWHITE from 16 bits 8 by 2 to 3 by 1 into a 1-bit section: 1, 00 00 00
+merge WHITEONBLACK from 16 bits 8 by 2 to 4 by 1 into a 1-bit section: 1, 01 01 01 01
+merge WHITEONBLACK from 16 bits 8 by 2 to 3 by 1 into a 1-bit section: 1, 01 01 01
+merge COLORONCOLOR from 16 bits 8 by 2 to 4 by 1 into a 1-bit section: 1, 01 00 00 01
+merge COLORONCOLOR from 16 bits 8 by 2 to 3 by 1 into a 1-bit section: 1, 01 00 01
+merge BLACKONWHITE from 16 bits 8 by 2 to 4 by 1 into a 4-bit section: 1, 01 01 01 01
+merge BLACKONWHITE from 16 bits 8 by 2 to 3 by 1 into a 4-bit section: 1, 01 01 01
+merge WHITEONBLACK from 16 bits 8 by 2 to 4 by 1 into a 4-bit section: 1, 00 00 00 00
+merge WHITEONBLACK from 16 bits 8 by 2 to 3 by 1 into a 4-bit section: 1, 00 00 00
+merge COLORONCOLOR from 16 bits 8 by 2 to 4 by 1 into a 4-bit section: 1, 06 04 02 00
+merge COLORONCOLOR from 16 bits 8 by 2 to 3 by 1 into a 4-bit section: 1, 05 02 00
+merge BLACKONWHITE from 16 bits 8 by 2 to 4 by 1 into a 8-bit section: 1, 00 00 00 00
+merge BLACKONWHITE from 16 bits 8 by 2 to 3 by 1 into a 8-bit section: 1, 00 00 00
+merge WHITEONBLACK from 16 bits 8 by 2 to 4 by 1 into a 8-bit section: 1, FF FF FF FF
+merge WHITEONBLACK from 16 bits 8 by 2 to 3 by 1 into a 8-bit section: 1, FF FF FF
+merge COLORONCOLOR from 16 bits 8 by 2 to 4 by 1 into a 8-bit section: 1, B6 03 E0 FF
+merge COLORONCOLOR from 16 bits 8 by 2 to 3 by 1 into a 8-bit section: 1, 92 E0 FF
+merge BLACKONWHITE from 24 bits 8 by 2 to 4 by 1 into a 1-bit section: 1, 00 00 00 00
+merge BLACKONWHITE from 24 bits 8 by 2 to 3 by 1 into a 1-bit section: 1, 00 00 00
+merge WHITEONBLACK from 24 bits 8 by 2 to 4 by 1 into a 1-bit section: 1, 01 01 01 01
+merge WHITEONBLACK from 24 bits 8 by 2 to 3 by 1 into a 1-bit section: 1, 01 01 01
+merge COLORONCOLOR from 24 bits 8 by 2 to 4 by 1 into a 1-bit section: 1, 01 00 00 01
+merge COLORONCOLOR from 24 bits 8 by 2 to 3 by 1 into a 1-bit section: 1, 01 00 01
+merge BLACKONWHITE from 24 bits 8 by 2 to 4 by 1 into a 4-bit section: 1, 01 01 01 01
+merge BLACKONWHITE from 24 bits 8 by 2 to 3 by 1 into a 4-bit section: 1, 01 01 01
+merge WHITEONBLACK from 24 bits 8 by 2 to 4 by 1 into a 4-bit section: 1, 00 00 00 00
+merge WHITEONBLACK from 24 bits 8 by 2 to 3 by 1 into a 4-bit section: 1, 00 00 00
+merge COLORONCOLOR from 24 bits 8 by 2 to 4 by 1 into a 4-bit section: 1, 06 04 02 00
+merge COLORONCOLOR from 24 bits 8 by 2 to 3 by 1 into a 4-bit section: 1, 05 02 00
+merge BLACKONWHITE from 24 bits 8 by 2 to 4 by 1 into a 8-bit section: 1, 00 00 00 00
+merge BLACKONWHITE from 24 bits 8 by 2 to 3 by 1 into a 8-bit section: 1, 00 00 00
+merge WHITEONBLACK from 24 bits 8 by 2 to 4 by 1 into a 8-bit section: 1, FF FF FF FF
+merge WHITEONBLACK from 24 bits 8 by 2 to 3 by 1 into a 8-bit section: 1, FF FF FF
+merge COLORONCOLOR from 24 bits 8 by 2 to 4 by 1 into a 8-bit section: 1, B6 03 E0 FF
+merge COLORONCOLOR from 24 bits 8 by 2 to 3 by 1 into a 8-bit section: 1, 92 E0 FF
 API StretchDIBits into a top-down section, 1 bits, 4 by 2 to 4 by 2: 2 err 0
 API StretchDIBits into a top-down section, 1 bits, 4 by 2 to 8 by 4: 2 err 87
 API StretchDIBits into a top-down section, 1 bits, 4 by 2 to 2 by 1: 2 err 87

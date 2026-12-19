@@ -16,7 +16,7 @@
 //! ones.
 
 use super::dc::{self, Dc, OPAQUE};
-use super::surface::{Surface, Target};
+use super::surface::{Surface, Target, default_masks};
 use super::{
     BS_HATCHED, BS_NULL, BS_SOLID, ERROR_INVALID_HANDLE, ERROR_INVALID_PARAMETER, FALSE,
     PS_ALTERNATE, PS_DASH, PS_DASHDOT, PS_DASHDOTDOT, PS_DOT, PS_INSIDEFRAME, PS_NULL,
@@ -1500,7 +1500,10 @@ pub fn stretch_blt(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 ///   bitmap or a monochrome one (from the Canon only into a monochrome
 ///   one), which draws the printer's pixels as 1-bit zeros; those that
 ///   fail count as above all the same. Into a window's or a display DC
-///   they fail, and into a printer's they return 1 and draw nothing.
+///   they fail, and into a printer's they return 1: into its own DC the
+///   printer reads as blank white paper, and into another DC of it
+///   Windows 98 SE draws stray bits of memory, which the emulator
+///   doesn't, drawing nothing.
 ///   Into a memory DC made compatible with the printer they return 1
 ///   and don't count, which the emulator, not knowing that DC's
 ///   device, doesn't follow (#4674);
@@ -1532,7 +1535,7 @@ fn blit_marked(
     });
     // What counts, and what Windows does with it (`Blit`): draws it,
     // fails it, returns 1 drawing nothing, or draws a printer's pixels as
-    // 1-bit zeros.
+    // 1-bit zeros or as white paper.
     let mut how = Blit::Draw;
     let counts = match src {
         Some((hsrc, s)) => {
@@ -1555,13 +1558,21 @@ fn blit_marked(
                 // text red", in results-printer-win98se-86box.txt). Into
                 // a window's or a display DC it fails ("from a printer
                 // into a window: 0", "into a display DC: 0"); into a
-                // printer's, its own or another, it returns 1 and draws
-                // nothing ("into its own DC: 1", "into another DC of it:
-                // 1", and "printer page with it copied with BitBlt", whose
-                // file is the page's without the copy).
+                // printer's it returns 1 ("into its own DC: 1", "into
+                // another DC of it: 1"). Into its own DC the printer reads
+                // as white paper: "printer Probe printer page with it
+                // copied with BitBlt" is the page without the copy, "white
+                // paper copied onto the second with BitBlt" erases the
+                // second square, "with StretchBlt mirrored" all but its
+                // first column, and "with BitBlt NOTSRCCOPY" leaves it.
+                // From another DC of it, the page ("another DC of the
+                // printer copied onto the second") keeps the square but
+                // for a few stray bits, memory the second DC never drew:
+                // here nothing.
                 Some(dc::PRINTER) => {
                     how = match into {
                         Some(dc::MEMORY) if stretched && !mirrored && !section => Blit::Zeros,
+                        Some(dc::PRINTER) if hsrc == hdst => Blit::Paper,
                         Some(dc::PRINTER) => Blit::Nothing,
                         _ => Blit::Fail,
                     };
@@ -1579,9 +1590,9 @@ fn blit_marked(
         Blit::Draw => blit(cpu, hdst, dst, src, rop),
         Blit::Fail => false,
         Blit::Nothing => dc_of(cpu, hdst).is_some(),
-        Blit::Zeros => {
+        Blit::Zeros | Blit::Paper => {
             let size = src.map_or((1, 1), |(_, s)| (s[2], s[3]));
-            blit_zeros(cpu, hdst, dst, size, rop)
+            blit_blank(cpu, hdst, dst, size, rop, how == Blit::Paper)
         }
     };
     let deleted = src.is_some_and(|(hsrc, _)| was_dc(cpu, hsrc));
@@ -1608,21 +1619,41 @@ enum Blit {
     /// Returns TRUE and draws nothing.
     Nothing,
     /// Draws from a source of 1-bit zeros of the source's size, which
-    /// a color target takes as its DC's text color (`blit_zeros`).
+    /// a color target takes as its DC's text color (`blit_blank`).
     Zeros,
+    /// Draws from a source of white of the source's size (`blit_blank`).
+    Paper,
 }
 
-/// A blit into `hdst` at `dst` from a monochrome source of `size` whose
-/// pixels are all 0, through the raster operation `rop`.
-fn blit_zeros(cpu: &mut Cpu, hdst: u32, dst: [i32; 4], size: (i32, i32), rop: u32) -> bool {
+/// A blit into `hdst` at `dst` from a source of `size` whose pixels are
+/// all white if `white`, else a monochrome one whose pixels are all 0,
+/// through the raster operation `rop`.
+fn blit_blank(
+    cpu: &mut Cpu,
+    hdst: u32,
+    dst: [i32; 4],
+    size: (i32, i32),
+    rop: u32,
+    white: bool,
+) -> bool {
     let Some(ddc) = dc_of(cpu, hdst) else {
         return false;
     };
     let (x0, y0) = ddc.to_device(dst[0], dst[1]);
     let (x1, y1) = ddc.to_device(dst[0] + dst[2], dst[1] + dst[3]);
     let (w, h) = (size.0.abs().max(1), size.1.abs().max(1));
-    let mut surface = Surface::memory(w, h, 1, vec![0, 0xFF_FFFF], [0; 3]);
-    surface.mono = true;
+    let mut surface = if white {
+        let mut s = Surface::memory(w, h, 24, Vec::new(), default_masks(24));
+        for y in 0..h {
+            for x in 0..w {
+                s.put(x, y, 0xFF_FFFF);
+            }
+        }
+        s
+    } else {
+        Surface::memory(w, h, 1, vec![0, 0xFF_FFFF], [0; 3])
+    };
+    surface.mono = !white;
     let source = Source {
         surface,
         bk_color: 0xFF_FFFF,
@@ -1751,7 +1782,12 @@ fn scale(p: i32, d0: i32, d1: i32, s0: i32, s1: i32) -> i32 {
 #[derive(Clone, Copy)]
 struct Picking {
     /// A stretch by one pixel repeats or leaves out the last: from a DIB
-    /// to a DIB, or from a bitmap of the screen's format to another.
+    /// to a DIB, or from a bitmap of the screen's format to another, if
+    /// it stretches neither way by more than one pixel. Another way
+    /// stretched more makes this way's pick as any other's ("pick more
+    /// section to section COLORONCOLOR 4x2 to 2x1: 5 7", "2x2 to 4x1: 2
+    /// 2 3 3", "2x4 to 3x2: 2 2 3 6 6 7", against "4x2 to 4x1: 0 1 2 3"
+    /// and "2x2 to 3x1: 0 1 1", in results-printer-win98se-86box.txt).
     ends: bool,
     /// Shrinks in BLACKONWHITE or WHITEONBLACK mode merge pixels: all but
     /// those between bitmaps of the screen's format, where the sweeps'
@@ -2205,8 +2241,12 @@ pub fn blit_with(
             !drivers(cpu, &src.surface, depth),
             !drivers(cpu, &c.surface, depth),
         );
+        // Within one pixel of the source's size both ways.
+        let near = |d: i32, s: i32| (i64::from(d).abs() - i64::from(s).abs()).abs() <= 1;
         let picking = Picking {
-            ends: from == to,
+            ends: from == to
+                && near(x1.wrapping_sub(x0), sx1.wrapping_sub(*sx0))
+                && near(y1.wrapping_sub(y0), sy1.wrapping_sub(*sy0)),
             merge: combine && (from || to),
             plain: src.surface.mono && c.surface.mono,
         };

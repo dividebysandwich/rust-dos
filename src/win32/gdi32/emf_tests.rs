@@ -1310,6 +1310,76 @@ fn stretches_show_the_pixels_windows_98_does() {
     }
 }
 
+/// StretchBlt from a DIB section of `ws` by `hs` pixels, pixel k (across,
+/// then down) grey but for bit k, into another at `wd` by `hd`, in
+/// stretch mode `mode`: the source pixels each pixel shows, as bits.
+fn pick_more(m: &mut Machine, (ws, hs): (u32, u32), (wd, hd): (u32, u32), mode: u32) -> Vec<u32> {
+    let make = |m: &mut Machine, w: u32, h: u32| {
+        let dc = m.call("CreateCompatibleDC", &[0]);
+        let header = [40, w, h.wrapping_neg(), 24 << 16 | 1, 0, 0, 0, 0, 0, 0];
+        let info = m.words(0x300, &header);
+        let bitmap = m.call("CreateDIBSection", &[dc, info, 0, m.at + 0x380, 0, 0]);
+        m.call("SelectObject", &[dc, bitmap]);
+        (dc, info)
+    };
+    let (from, info) = make(m, ws, hs);
+    let stride = (ws * 3).next_multiple_of(4) as usize;
+    let mut bytes = vec![0u8; stride * hs as usize];
+    for k in 0..ws * hs {
+        let at = (k / ws) as usize * stride + (k % ws) as usize * 3;
+        bytes[at..at + 3].fill(!(1u8 << k));
+    }
+    let words: Vec<u32> = bytes
+        .chunks(4)
+        .map(|c| u32::from_le_bytes(c.try_into().unwrap()))
+        .collect();
+    let bits = m.words(0x400, &words);
+    let args = [from, 0, 0, ws, hs, 0, 0, 0, hs, bits, info, 0];
+    m.call("SetDIBitsToDevice", &args);
+    let (to, _) = make(m, 16, 16);
+    m.call("PatBlt", &[to, 0, 0, 16, 16, 0x00FF_0062]);
+    m.call("SetStretchBltMode", &[to, mode]);
+    let args = [to, 0, 0, wd, hd, from, 0, 0, ws, hs, SRCCOPY];
+    m.call("StretchBlt", &args);
+    let shown = (0..wd * hd)
+        .map(|i| !m.call("GetPixel", &[to, i % wd, i / wd]) & 0xFF)
+        .collect();
+    m.call("DeleteDC", &[from]);
+    m.call("DeleteDC", &[to]);
+    shown
+}
+
+/// Between DIB sections, a stretch by one pixel leaves the last pixel
+/// out and merges none only if it stretches neither way by more: shrunk
+/// 2 to 1 down while 4 to 2 across, it shows the second row and, in
+/// BLACKONWHITE, merges both ("pick more section to section", in
+/// results-printer-win98se-86box.txt).
+#[test]
+fn a_shrink_by_one_pixel_picks_as_others_do_if_the_other_way_stretches_more() {
+    let mut m = Machine::new("stretch-both-ways");
+    let b = |groups: &[&[u32]]| -> Vec<u32> {
+        groups
+            .iter()
+            .map(|g| g.iter().map(|k| 1 << k).sum())
+            .collect()
+    };
+    for (s, d, mode, shown) in [
+        ((4, 2), (2, 1), 3, b(&[&[5], &[7]])),
+        ((4, 2), (4, 1), 3, b(&[&[0], &[1], &[2], &[3]])),
+        ((2, 4), (1, 2), 3, b(&[&[3], &[7]])),
+        ((2, 2), (4, 1), 3, b(&[&[2], &[2], &[3], &[3]])),
+        ((2, 2), (3, 1), 3, b(&[&[0], &[1], &[1]])),
+        ((2, 4), (3, 2), 3, b(&[&[2], &[2], &[3], &[6], &[6], &[7]])),
+        ((2, 3), (1, 1), 3, b(&[&[5]])),
+        ((4, 2), (2, 1), 1, b(&[&[0, 1, 4, 5], &[2, 3, 6, 7]])),
+        ((2, 2), (4, 1), 1, b(&[&[0, 2], &[0, 2], &[1, 3], &[1, 3]])),
+        ((4, 2), (3, 1), 1, b(&[&[0], &[1], &[2]])),
+    ] {
+        let what = format!("{s:?} to {d:?}, mode {mode}");
+        assert_eq!(pick_more(&mut m, s, d, mode), shown, "{what}");
+    }
+}
+
 /// A shrink in BLACKONWHITE mode ANDs the pixels it leaves out into
 /// those it keeps, as Windows 98 SE does: 8 pixels to 3 and 5 across,
 /// 13 to 4 down. A shrink by one pixel leaves the last out.
@@ -2348,6 +2418,34 @@ fn stretch_di_bits_leaves_no_error_the_first_time_into_a_dc() {
     // green, into a bitmap: on black 1 0000FF").
     let blit = m.result("BitBlt", &[printer, 10, 10, 4, 4, printer, 0, 0, SRCCOPY]);
     assert_eq!(blit, (1, 0));
+    // There the printer reads as white paper: a copy erases a square,
+    // mirrored all but its first column, and NOTSRCCOPY leaves it
+    // ("printer Probe printer page with both squares, white paper copied
+    // onto the second with BitBlt", "with StretchBlt mirrored", "with
+    // BitBlt NOTSRCCOPY"). From another DC of the printer nothing is
+    // drawn (Windows 98 SE draws stray bits of memory there).
+    let other = m.call("CreateDCA", &[0, name, 0, 0]);
+    for (rop, mirrored, from, kept) in [
+        (SRCCOPY, false, printer, [false, false]),
+        (SRCCOPY, true, printer, [true, false]),
+        (0x0033_0008, false, printer, [true, true]),
+        (SRCCOPY, false, other, [true, true]),
+    ] {
+        m.call("PatBlt", &[printer, 200, 200, 40, 40, 0x0000_0042]);
+        let blit = if mirrored {
+            let w = -40i32 as u32;
+            let args = [printer, 240, 200, w, 40, from, 500, 500, 40, 40, rop];
+            m.call("StretchBlt", &args)
+        } else {
+            m.call("BitBlt", &[printer, 200, 200, 40, 40, from, 500, 500, rop])
+        };
+        assert_eq!(blit, 1);
+        let left = m.call("GetPixel", &[printer, 200, 210]) == 0;
+        let right = m.call("GetPixel", &[printer, 230, 210]) == 0;
+        let what = format!("{rop:X}, mirrored {mirrored}, from {from:X}");
+        assert_eq!([left, right], kept, "{what}");
+    }
+    m.call("DeleteDC", &[other]);
     let to = m.call("CreateCompatibleDC", &[0]);
     let bitmap = m.call("CreateBitmap", &[64, 64, 1, 16, 0]);
     m.call("SelectObject", &[to, bitmap]);
