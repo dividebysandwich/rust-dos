@@ -1,6 +1,7 @@
 {
  "cycles": 3000,
  "start_time": "1992-06-01 12:00:00",
+ "click_settle_ms": 50,
  "drives": {
   "C": {
    "arg": "installed",
@@ -44,11 +45,21 @@
     {
      "type": "key",
      "key": "enter"
+    },
+    {
+     "type": "wait_frame",
+     "hash": "367372c5585cfe1fa733a297",
+     "label": "lang",
+     "timeout_ms": 25000
     }
    ]
   },
   {
-   "ms": 54000,
+   "after": {
+    "wait": "lang",
+    "ms": 500,
+    "limit_ms": 75000
+   },
    "shot": "lang",
    "input": [
     {
@@ -58,7 +69,11 @@
    ]
   },
   {
-   "ms": 72000,
+   "after": {
+    "wait": "lang",
+    "ms": 18500,
+    "limit_ms": 95000
+   },
    "shot": "game"
   }
  ]

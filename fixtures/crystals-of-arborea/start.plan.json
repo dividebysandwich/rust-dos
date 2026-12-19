@@ -1,6 +1,7 @@
 {
  "cycles": 3000,
  "start_time": "1990-06-01 12:00:00",
+ "click_settle_ms": 50,
  "drives": {
   "C": {
    "arg": "installed",
@@ -28,7 +29,22 @@
  },
  "stops": [
   {
-   "ms": 6000,
+   "ms": 2000,
+   "input": [
+    {
+     "type": "wait_text",
+     "text": "VGA",
+     "label": "setup",
+     "timeout_ms": 15000
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "setup",
+    "ms": 1000,
+    "limit_ms": 20000
+   },
    "shot": "setup",
    "input": [
     {
@@ -38,7 +54,11 @@
    ]
   },
   {
-   "ms": 14000,
+   "after": {
+    "wait": "setup",
+    "ms": 9000,
+    "limit_ms": 28000
+   },
    "shot": "logo",
    "input": [
     {
@@ -48,17 +68,31 @@
    ]
   },
   {
-   "ms": 20000,
+   "after": {
+    "wait": "setup",
+    "ms": 15000,
+    "limit_ms": 34000
+   },
    "shot": "title",
    "input": [
     {
      "type": "key",
      "key": "space"
+    },
+    {
+     "type": "wait_frame",
+     "hash": "635e0dc545104695f61cbad5",
+     "label": "credits",
+     "timeout_ms": 30000
     }
    ]
   },
   {
-   "ms": 34000,
+   "after": {
+    "wait": "credits",
+    "ms": 500,
+    "limit_ms": 55000
+   },
    "shot": "credits",
    "input": [
     {
@@ -76,11 +110,21 @@
      "type": "mouse",
      "action": "up",
      "button": "left"
+    },
+    {
+     "type": "wait_frame",
+     "hash": "3ef16d7ac139455efa930318",
+     "label": "party",
+     "timeout_ms": 15000
     }
    ]
   },
   {
-   "ms": 38000,
+   "after": {
+    "wait": "party",
+    "ms": 500,
+    "limit_ms": 60000
+   },
    "shot": "party",
    "input": [
     {
@@ -102,7 +146,11 @@
    ]
   },
   {
-   "ms": 43000,
+   "after": {
+    "wait": "party",
+    "ms": 5500,
+    "limit_ms": 65000
+   },
    "shot": "view3d"
   }
  ]

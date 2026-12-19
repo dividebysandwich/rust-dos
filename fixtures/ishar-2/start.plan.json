@@ -1,6 +1,7 @@
 {
  "cycles": 3000,
  "start_time": "1993-06-01 12:00:00",
+ "click_settle_ms": 50,
  "drives": {
   "C": {
    "arg": "installed",
@@ -28,7 +29,22 @@
  },
  "stops": [
   {
-   "ms": 14000,
+   "ms": 2000,
+   "input": [
+    {
+     "type": "wait_frame",
+     "hash": "6f45722759c9b582fa7e83aa",
+     "label": "lang",
+     "timeout_ms": 25000
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "lang",
+    "ms": 500,
+    "limit_ms": 30000
+   },
    "shot": "lang",
    "input": [
     {
@@ -38,17 +54,31 @@
    ]
   },
   {
-   "ms": 22000,
+   "after": {
+    "wait": "lang",
+    "ms": 8500,
+    "limit_ms": 40000
+   },
    "shot": "logo",
    "input": [
     {
      "type": "key",
      "key": "enter"
+    },
+    {
+     "type": "wait_frame",
+     "hash": "aadaf49917272a60e32ad376",
+     "label": "music",
+     "timeout_ms": 25000
     }
    ]
   },
   {
-   "ms": 28000,
+   "after": {
+    "wait": "music",
+    "ms": 500,
+    "limit_ms": 55000
+   },
    "shot": "music",
    "input": [
     {
@@ -58,7 +88,11 @@
    ]
   },
   {
-   "ms": 40000,
+   "after": {
+    "wait": "music",
+    "ms": 12500,
+    "limit_ms": 70000
+   },
    "shot": "game"
   }
  ]

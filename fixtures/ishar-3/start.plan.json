@@ -1,6 +1,7 @@
 {
  "cycles": 20000,
  "start_time": "1994-06-01 12:00:00",
+ "click_settle_ms": 50,
  "drives": {
   "C": {
    "arg": "installed",
@@ -94,11 +95,21 @@
      "type": "mouse",
      "action": "up",
      "button": "left"
+    },
+    {
+     "type": "wait_frame",
+     "hash": "c0b567dfc8ba37da4e00c58c",
+     "label": "menu",
+     "timeout_ms": 30000
     }
    ]
   },
   {
-   "ms": 46000,
+   "after": {
+    "wait": "menu",
+    "ms": 500,
+    "limit_ms": 70000
+   },
    "shot": "menu",
    "input": [
     {
@@ -120,7 +131,11 @@
    ]
   },
   {
-   "ms": 54000,
+   "after": {
+    "wait": "menu",
+    "ms": 8500,
+    "limit_ms": 80000
+   },
    "shot": "game"
   }
  ]
