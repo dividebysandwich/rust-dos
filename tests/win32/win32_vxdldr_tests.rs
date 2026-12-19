@@ -51,11 +51,13 @@ const DATA_SIZE: usize = 0x100;
 /// The test VxD's W32_DEVICEIOCONTROL codes: 1 gives the counts of its
 /// messages (opens, closes, initializations, exits), 2 the running
 /// thread's level 0 handle and run time, 3 fails with error 1234h, 4
-/// runs an INT 3 and then gives the code back.
+/// runs an INT 3 and then gives the code back, and 5 calls VMM's
+/// Out_Debug_String (0001:00C2h) with a string in the VxD's data.
 const CODE_COUNTS: u32 = 1;
 const CODE_THREAD: u32 = 2;
 const CODE_FAILS: u32 = 3;
 const CODE_INT3: u32 = 4;
+const CODE_DEBUG_STRING: u32 = 5;
 const ERROR_OF_CODE_3: u32 = 0x1234;
 
 struct Layout {
@@ -203,6 +205,7 @@ fn control_procedure() -> Vec<u8> {
     let mut thread = a.create_label();
     let mut fails = a.create_label();
     let mut int3 = a.create_label();
+    let mut debug_str = a.create_label();
     a.cmp(eax, 0x1B).unwrap();
     a.je(init).unwrap();
     a.cmp(eax, 0x1C).unwrap();
@@ -240,6 +243,8 @@ fn control_procedure() -> Vec<u8> {
     a.je(fails).unwrap();
     a.cmp(ecx, CODE_INT3 as i32).unwrap();
     a.je(int3).unwrap();
+    a.cmp(ecx, CODE_DEBUG_STRING as i32).unwrap();
+    a.je(debug_str).unwrap();
     a.mov(eax, ERROR_NOT_SUPPORTED as i32).unwrap();
     a.ret().unwrap();
 
@@ -292,6 +297,25 @@ fn control_procedure() -> Vec<u8> {
     a.mov(dword_ptr(edi), ecx).unwrap();
     a.mov(edi, dword_ptr(esi + 0x20)).unwrap();
     a.mov(dword_ptr(edi), 4).unwrap();
+    a.xor(eax, eax).unwrap();
+    a.ret().unwrap();
+
+    // VMMCall Out_Debug_String (0001:00C2h): ESI points to a NUL-terminated
+    // ASCII string in the VxD's data object (edx + 0x10).
+    a.set_label(&mut debug_str).unwrap();
+    a.push(esi).unwrap();
+    a.lea(esi, dword_ptr(edx + 0x10)).unwrap();
+    a.mov(dword_ptr(esi), 0x7473_6574u32 as i32).unwrap(); // "test"
+    a.mov(byte_ptr(esi + 4), 0).unwrap();
+    a.mov(eax, 0x1122_3344i32).unwrap();
+    a.mov(ebx, 0x5566_7788i32).unwrap();
+    a.db(&[0xCD, 0x20, 0xC2, 0x00, 0x01, 0x00]).unwrap();
+    a.pop(esi).unwrap();
+    a.mov(edi, dword_ptr(esi + 0x18)).unwrap();
+    a.mov(dword_ptr(edi), eax).unwrap();
+    a.mov(dword_ptr(edi + 4), ebx).unwrap();
+    a.mov(edi, dword_ptr(esi + 0x20)).unwrap();
+    a.mov(dword_ptr(edi), 8).unwrap();
     a.xor(eax, eax).unwrap();
     a.ret().unwrap();
     a.assemble(CONTROL as u64).unwrap()
@@ -580,6 +604,30 @@ fn an_int_3_in_a_vxd_s_control_procedure_goes_on() {
         call(a, l, "ExitProcess", &[PASSED as u32])
     });
     let (code, text) = run("vxdldr_int3", exe);
+    assert_eq!(code, PASSED, "{text}");
+}
+
+/// VMMCall Out_Debug_String (0001:00C2h) from a VxD's control procedure
+/// returns without ending the program and preserves registers, as
+/// GameOS.vxd (MechCommander 2) calls it during load.
+#[test]
+fn a_vxd_can_call_vmm_out_debug_string() {
+    let exe = program(&data(), |a, l| {
+        open(a, l, FILE_NAME, HANDLE)?;
+        a.cmp(eax, INVALID_HANDLE_VALUE as i32)?;
+        let mut opened = a.create_label();
+        a.jne(opened)?;
+        call(a, l, "ExitProcess", &[1])?;
+        a.set_label(&mut opened)?;
+        request(a, l, HANDLE, CODE_DEBUG_STRING)?;
+        expect_eax(a, l, 1, 2)?;
+        expect_dword(a, l, RETURNED, 8, 3)?;
+        expect_dword(a, l, OUT, 0x1122_3344, 4)?;
+        expect_dword(a, l, OUT + 4, 0x5566_7788, 5)?;
+        close(a, l, HANDLE, 6)?;
+        call(a, l, "ExitProcess", &[PASSED as u32])
+    });
+    let (code, text) = run("vxdldr_out_debug_string", exe);
     assert_eq!(code, PASSED, "{text}");
 }
 

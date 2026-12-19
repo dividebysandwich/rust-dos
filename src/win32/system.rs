@@ -26,7 +26,7 @@
 //! through INT 20h run in Rust here (`vxd_service`) or as that code.
 
 use super::memory::{Memory, PAGE, SYSTEM, USER, WRITABLE};
-use super::{Context, EAX, ECX, EDI, EDX, ESP, ID_IDT, IDT_TRAPS, ROM_BASE, realmode, vmm, vmmheap};
+use super::{Context, EAX, ECX, EDI, EDX, ESI, ESP, ID_IDT, IDT_TRAPS, ROM_BASE, realmode, vmm, vmmheap};
 use crate::bus::Bus;
 use crate::cpu::{CR0_PE, CR0_PG, CR4_OSFXSR, Cpu, CpuFlags, DescTable, Seg, SegCache, alu};
 use crate::dpmi::descriptor;
@@ -550,6 +550,7 @@ const LIST_DEALLOCATE: u32 = 0x0001_00A2;
 const LIST_GET_FIRST: u32 = 0x0001_00A3;
 const LIST_GET_NEXT: u32 = 0x0001_00A4;
 const LIST_REMOVE_FIRST: u32 = 0x0001_00A5;
+const OUT_DEBUG_STRING: u32 = 0x0001_00C2;
 const VWIN32_GET_CURRENT_PROCESS_HANDLE: u32 = 0x002A_000D;
 
 /// What VWIN32_GetCurrentProcessHandle's handle is XORed with to give
@@ -567,7 +568,7 @@ const PROCESS_OBFUSCATOR: u32 = 0x7E8F_0000;
 /// The VMM services of those `vxd_service` runs, which VMM's service
 /// table has a stub for in VMM's code (`vmm`). A VMM service added to
 /// `vxd_service` goes here too.
-const RUST_VMM_SERVICES: [u32; 20] = [
+const RUST_VMM_SERVICES: [u32; 21] = [
     VMM_GET_VXD_LOCATION_LIST,
     VMM_GET_DDB_LIST,
     GET_DDB,
@@ -588,6 +589,7 @@ const RUST_VMM_SERVICES: [u32; 20] = [
     LIST_GET_FIRST,
     LIST_GET_NEXT,
     LIST_REMOVE_FIRST,
+    OUT_DEBUG_STRING,
 ];
 
 /// The most DDBs Get_DDB looks at, so that a list a program has made
@@ -749,6 +751,29 @@ fn vxd_service(cpu: &mut Cpu, service: u32, ctx: &mut Context) -> bool {
         }
         LIST_REMOVE_FIRST => {
             vmmheap::list_remove_first(cpu, ctx);
+            true
+        }
+        OUT_DEBUG_STRING => {
+            // Out_Debug_String: ESI points to a NUL-terminated ASCII string.
+            // Without a kernel debugger, log it (bounded) and leave registers
+            // and flags as they were.
+            let mut msg = Vec::new();
+            for i in 0..512u32 {
+                let at = ctx.gpr[ESI].wrapping_add(i);
+                if !cpu.bus.guest_probe(at, 1, false) {
+                    break;
+                }
+                let b = cpu.bus.guest_read_8(at);
+                if b == 0 {
+                    break;
+                }
+                msg.push(b);
+            }
+            if !msg.is_empty() {
+                let text = String::from_utf8_lossy(&msg);
+                let text = text.trim_end_matches(['\r', '\n']);
+                cpu.bus.log_string(&format!("[W32] VMM debug: {text}"));
+            }
             true
         }
         _ => false,
