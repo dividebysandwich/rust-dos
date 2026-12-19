@@ -1839,6 +1839,91 @@ fn ilc_color_partial_and_oneshot_palette_adoption() {
     );
     assert_eq!(peek(&cpu, at + BMI_OUT4 + 40), 0x000A_1B2C);
     assert_eq!(peek(&cpu, at + BMI_OUT4 + 40 + 4), 0x00DE_ADBE);
+
+    // Test L1: ILC_COLOR4 + 8-bit DIB copies the leading 16 entries.
+    let c4 = [
+        call("CreateCompatibleDC", &[I(0)]),
+        call(
+            "CreateDIBSection",
+            &[Res(0), At(BMI8_A), I(DIB_RGB_COLORS), I(0), I(0), I(0)],
+        ),
+        call("ImageList_Create", &[I(2), I(2), I(ILC_COLOR4), I(1), I(4)]),
+        call("ImageList_Add", &[Res(2), Res(1), I(0)]),
+        call("ImageList_GetImageInfo", &[Res(2), I(0), At(II_BUF)]),
+        call(
+            "GetDIBits",
+            &[
+                Res(0),
+                Mem(II_BUF),
+                I(0),
+                I(2),
+                I(0),
+                At(BMI_OUT4),
+                I(DIB_RGB_COLORS),
+            ],
+        ),
+        call("ImageList_Destroy", &[Res(2)]),
+        call("DeleteObject", &[Res(1)]),
+        call("DeleteDC", &[Res(0)]),
+    ];
+    let (cpu, at) = run("ilc4_adopts_dib8_leading_16", &d, &c4);
+    assert_eq!(peek(&cpu, at + BMI_OUT4 + 40), 0x0001_0203);
+
+    // Test M1: adding a default-palette 4-bit DIB sets the one-shot flag,
+    // so emptying the list and adding a custom 4-bit DIB keeps the default.
+    const BMI4_DEF: u32 = FREE + 0xE90;
+    let mut bd = [0u8; 40 + 64];
+    bd[0..4].copy_from_slice(&40u32.to_le_bytes());
+    bd[4..8].copy_from_slice(&2i32.to_le_bytes());
+    bd[8..12].copy_from_slice(&2i32.to_le_bytes());
+    bd[12..14].copy_from_slice(&1u16.to_le_bytes());
+    bd[14..16].copy_from_slice(&4u16.to_le_bytes());
+    let s = rust_dos::win32::gdi32::static_colors();
+    for i in 0..16 {
+        let c = s[if i < 8 { i } else { i + 4 }];
+        let q = (c & 0xFF) << 16 | (c & 0xFF00) | (c >> 16) & 0xFF;
+        bd[40 + i * 4..44 + i * 4].copy_from_slice(&q.to_le_bytes());
+    }
+    put(&mut d, BMI4_DEF, &bd);
+    let c5 = [
+        call("CreateCompatibleDC", &[I(0)]),
+        call(
+            "CreateDIBSection",
+            &[Res(0), At(BMI4_DEF), I(DIB_RGB_COLORS), I(0), I(0), I(0)],
+        ),
+        call(
+            "CreateDIBSection",
+            &[Res(0), At(BMI4_A), I(DIB_RGB_COLORS), I(0), I(0), I(0)],
+        ),
+        call("ImageList_Create", &[I(2), I(2), I(ILC_COLOR4), I(1), I(4)]),
+        call("ImageList_Add", &[Res(3), Res(1), I(0)]),
+        call("ImageList_Remove", &[Res(3), I(0)]),
+        call("ImageList_Add", &[Res(3), Res(2), I(0)]),
+        call("ImageList_GetImageInfo", &[Res(3), I(0), At(II_BUF)]),
+        call(
+            "GetDIBits",
+            &[
+                Res(0),
+                Mem(II_BUF),
+                I(0),
+                I(2),
+                I(0),
+                At(BMI_OUT4),
+                I(DIB_RGB_COLORS),
+            ],
+        ),
+        call("ImageList_Destroy", &[Res(3)]),
+        call("DeleteObject", &[Res(1)]),
+        call("DeleteObject", &[Res(2)]),
+        call("DeleteDC", &[Res(0)]),
+    ];
+    let (cpu, at) = run("ilc4_def_then_custom_oneshot", &d, &c5);
+    assert_eq!(
+        peek(&cpu, at + BMI_OUT4 + 40),
+        0x0000_0000,
+        "default-palette DIB must still consume the one-shot adoption flag"
+    );
+    assert_eq!(peek(&cpu, at + BMI_OUT4 + 40 + 4), 0x0080_0000);
 }
 
 #[test]

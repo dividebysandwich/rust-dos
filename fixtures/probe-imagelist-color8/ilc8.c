@@ -441,6 +441,11 @@ static void probe_all_even_flags(HDC memdc, HBITMAP seed24) {
 
 static void probe_create_tables(HDC memdc, HBITMAP seed24) {
     HIMAGELIST himl;
+    himl = ImageList_Create(4, 4, ILC_COLOR, 2, 4);
+    ImageList_Add(himl, seed24, NULL);
+    dump_il_all("CREATE_ILC_COLOR", himl, memdc);
+    ImageList_Destroy(himl);
+
     himl = ImageList_Create(4, 4, ILC_COLOR4, 2, 4);
     ImageList_Add(himl, seed24, NULL);
     dump_il_all("CREATE_ILC_COLOR4", himl, memdc);
@@ -696,6 +701,84 @@ static void probe_lifecycle(HDC screen, HDC memdc) {
         put_str("K.drag_il failed"); put_nl();
     }
     ImageList_Destroy(il);
+
+    /* Test L: src8 (256 colors) and src1 (2 colors) added to empty ILC_COLOR4 */
+    put_str("=== TEST L: ILC_COLOR4 + src8/src1 ==="); put_nl();
+    il = ImageList_Create(4, 4, ILC_COLOR4, 2, 4);
+    ImageList_Add(il, src8, NULL);
+    dump_il("L1.ilc4_add_dib8", il, memdc, 16);
+    ImageList_Destroy(il);
+
+    il = ImageList_Create(4, 4, ILC_COLOR4, 2, 4);
+    ImageList_Add(il, src1, NULL);
+    dump_il("L2.ilc4_add_dib1", il, memdc, 4);
+    ImageList_Destroy(il);
+
+    /* Test M: default-table DIB added, emptied, then custom DIB (one-shot vs table compare) */
+    put_str("=== TEST M: default-table DIB then custom ==="); put_nl();
+    {
+        HIMAGELIST ref4 = ImageList_Create(4, 4, ILC_COLOR4, 2, 4);
+        HIMAGELIST ref8 = ImageList_Create(4, 4, ILC_COLOR8, 2, 4);
+        IMAGEINFO ii4, ii8;
+        struct { BITMAPINFOHEADER h; RGBQUAD c[16]; } bmi4d;
+        struct { BITMAPINFOHEADER h; RGBQUAD c[256]; } bmi8d;
+        HBITMAP d4_def, d8_def;
+        BYTE *bp = NULL;
+        ImageList_Add(ref4, src24, NULL);
+        ImageList_Add(ref8, src24, NULL);
+        ImageList_GetImageInfo(ref4, 0, &ii4);
+        ImageList_GetImageInfo(ref8, 0, &ii8);
+        zmem(&bmi4d, sizeof(bmi4d));
+        bmi4d.h.biSize = sizeof(BITMAPINFOHEADER);
+        bmi4d.h.biWidth = 4; bmi4d.h.biHeight = -4; bmi4d.h.biPlanes = 1; bmi4d.h.biBitCount = 4;
+        {
+            RGBQUAD tmp[256];
+            read_dib_ct(memdc, ii4.hbmImage, tmp);
+            for (i = 0; i < 16; i++) bmi4d.c[i] = tmp[i];
+        }
+        zmem(&bmi8d, sizeof(bmi8d));
+        bmi8d.h.biSize = sizeof(BITMAPINFOHEADER);
+        bmi8d.h.biWidth = 4; bmi8d.h.biHeight = -4; bmi8d.h.biPlanes = 1; bmi8d.h.biBitCount = 8;
+        read_dib_ct(memdc, ii8.hbmImage, bmi8d.c);
+        ImageList_Destroy(ref4);
+        ImageList_Destroy(ref8);
+
+        d4_def = CreateDIBSection(screen, (BITMAPINFO *)&bmi4d, DIB_RGB_COLORS, (void **)&bp, NULL, 0);
+        if (bp) zmem(bp, 16);
+        d8_def = CreateDIBSection(screen, (BITMAPINFO *)&bmi8d, DIB_RGB_COLORS, (void **)&bp, NULL, 0);
+        if (bp) zmem(bp, 16);
+
+        il = ImageList_Create(4, 4, ILC_COLOR4, 2, 4);
+        ImageList_Add(il, d4_def, NULL);
+        ImageList_Remove(il, 0);
+        ImageList_Add(il, src4, NULL);
+        dump_il("M1.ilc4_def_rm0_add4", il, memdc, 4);
+        ImageList_Destroy(il);
+
+        il = ImageList_Create(4, 4, ILC_COLOR4, 2, 4);
+        ImageList_Add(il, d4_def, NULL);
+        ImageList_Remove(il, -1);
+        ImageList_Add(il, src4, NULL);
+        dump_il("M2.ilc4_def_rmall_add4", il, memdc, 4);
+        ImageList_Destroy(il);
+
+        il = ImageList_Create(4, 4, ILC_COLOR8, 2, 4);
+        ImageList_Add(il, d8_def, NULL);
+        ImageList_Remove(il, 0);
+        ImageList_Add(il, src8, NULL);
+        dump_il("M3.ilc8_def_rm0_add8", il, memdc, 4);
+        ImageList_Destroy(il);
+
+        il = ImageList_Create(4, 4, ILC_COLOR8, 2, 4);
+        ImageList_Add(il, d8_def, NULL);
+        ImageList_Remove(il, -1);
+        ImageList_Add(il, src8, NULL);
+        dump_il("M4.ilc8_def_rmall_add8", il, memdc, 4);
+        ImageList_Destroy(il);
+
+        DeleteObject(d8_def);
+        DeleteObject(d4_def);
+    }
 
     DeleteObject(m1);
     DeleteObject(m0);

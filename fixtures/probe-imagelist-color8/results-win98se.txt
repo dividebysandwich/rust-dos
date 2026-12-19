@@ -43,6 +43,9 @@ GETDIBITS_MONO_8 ret=1 clrUsed=0
   FLAG 0x18 obj=84 bmBpp=24 biBpp=24
   FLAG 0x20 obj=84 bmBpp=32 biBpp=32
   FLAG 0xFE obj=84 bmBpp=8 biBpp=0
+CREATE_ILC_COLOR ct_got=16
+  00: 000000 800000 008000 808000 000080 800080 008080 C0C0C0
+  08: 808080 FF0000 00FF00 FFFF00 0000FF FF00FF 00FFFF FFFFFF
 CREATE_ILC_COLOR4 ct_got=16
   00: 000000 800000 008000 808000 000080 800080 008080 C0C0C0
   08: 808080 FF0000 00FF00 FFFF00 0000FF FF00FF 00FFFF FFFFFF
@@ -152,5 +155,19 @@ J5.ilc0_add_dib4 himl!=0 obj=84 bmBpp=4 biBpp=4 w=16 h=4
    ct_got=16 [0A1B2C DEADBE 425292 5165A9]
 === TEST K: BeginDrag ===
 K.drag_il himl!=0 obj=84 bmBpp=8 biBpp=8 w=16 h=4
+   ct_got=256 [000000 800000 008000 808000]
+=== TEST L: ILC_COLOR4 + src8/src1 ===
+L1.ilc4_add_dib8 himl!=0 obj=84 bmBpp=4 biBpp=4 w=16 h=4
+   ct_got=16 [010203 123456 FEDCBA 415BA5 4866B2 4F71BF 567CCC 5D87D9 6492E6 6B9DF3 72A800 79B30D 80BE1A 87C927 8ED434 95DF41]
+L2.ilc4_add_dib1 himl!=0 obj=84 bmBpp=4 biBpp=4 w=16 h=4
+   ct_got=16 [123456 FEDCBA 008000 808000]
+=== TEST M: default-table DIB then custom ===
+M1.ilc4_def_rm0_add4 himl!=0 obj=84 bmBpp=4 biBpp=4 w=16 h=4
+   ct_got=16 [000000 800000 008000 808000]
+M2.ilc4_def_rmall_add4 himl!=0 obj=84 bmBpp=4 biBpp=4 w=16 h=4
+   ct_got=16 [000000 800000 008000 808000]
+M3.ilc8_def_rm0_add8 himl!=0 obj=84 bmBpp=8 biBpp=8 w=16 h=4
+   ct_got=256 [000000 800000 008000 808000]
+M4.ilc8_def_rmall_add8 himl!=0 obj=84 bmBpp=8 biBpp=8 w=16 h=4
    ct_got=256 [000000 800000 008000 808000]
 done
