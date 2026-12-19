@@ -6625,6 +6625,17 @@ CString_GetBuffer
 CString_ReleaseBuffer
 CString_append_char
 CString_prefix
+CCommandLineInfo_ctor
+CCommandLineInfo_dtor
+CWinApp_ParseCommandLine
+CWnd_GetDlgItem
+CWnd_EnableWindow
+CWnd_SetWindowText
+CWnd_CheckDlgButton
+CWnd_CheckRadioButton
+CWnd_IsDlgButtonChecked
+DialogMap
+DialogExchange
 
 MODULE KERNEL
 CallReturn16
@@ -8366,3 +8377,7 @@ seed 4
 
 VARS MFC42.DLL
 state 8192
+CWnd_wndBottom 64
+CWnd_wndNoTopMost 64
+CWnd_wndTop 64
+CWnd_wndTopMost 64
