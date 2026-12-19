@@ -22,7 +22,7 @@ use super::{
     PS_ALTERNATE, PS_DASH, PS_DASHDOT, PS_DASHDOTDOT, PS_DOT, PS_INSIDEFRAME, PS_NULL,
     PS_STYLE_MASK, PS_USERSTYLE, Pattern, Rect, Region, TRUE, gdi, set_error,
 };
-use crate::cpu::Cpu;
+use crate::cpu::{Cpu, CpuModel};
 use crate::win32::user32::{read_words, write_words};
 
 /// What a drawing function draws on: the rows of the surface it loaded
@@ -1501,19 +1501,75 @@ impl Rop {
     }
 }
 
-/// How long a blit takes on a period PC: a Pentium II 350 with a
-/// Voodoo3 under Windows 95, in 86Box, at 640x480 and 16 bits a pixel.
-/// Blits of a memory DC to a window: 1x1 79720 a second, 64x64 5660,
-/// 344x209 339, 640x480 90; that is about 12.5 us a call and 18 ns a
-/// byte written, 55 MB a second over the bus. Blits of a memory DC to
-/// another: 1x1 93287 a second, 344x209 3065, 640x480 744; about
-/// 10.7 us a call and 2.2 ns a byte. Programs that count their blits
-/// for a while to size their work (Chaos Overlords' start) count about
-/// what that PC did.
-const SCREEN_BLIT_NS: u64 = 12_500;
-const SCREEN_BYTE_PS: u64 = 18_000;
-const MEMORY_BLIT_NS: u64 = 10_700;
-const MEMORY_BYTE_PS: u64 = 2_200;
+/// How long a blit took on one period PC, in ns, at the speed of the
+/// probe's game-like loop `rate` (in instructions a ms, as
+/// `upload::Costs::rate`). `win32` is what a Win32 program's call took
+/// more than a Win16 one's.
+struct BlitCosts {
+    rate: u64,
+    /// A blit from a memory DC to a window: a call, and ps a byte the
+    /// screen's depth gives the pixels.
+    screen: (u64, u64),
+    /// A blit from one memory DC to another: a call, and ps a byte.
+    memory: (u64, u64),
+    /// A fill of the window with a pattern, and a copy within it: the
+    /// card's blitter's work, whatever the size.
+    fill: u64,
+    copy: u64,
+    /// A blit to a window, and to a memory DC, that the clip hides all
+    /// of.
+    nothing: (u64, u64),
+    win32: u64,
+}
+
+/// A Pentium II 350 with a Voodoo3 under Windows 95, in 86Box, at
+/// 640x480 and 16 bits a pixel. Blits of a memory DC to a window: 1x1
+/// 79720 a second, 64x64 5660, 344x209 339, 640x480 90; that is about
+/// 12.5 us a call and 18 ns a byte written, 55 MB a second over the
+/// bus. Blits of a memory DC to another: 1x1 93287 a second, 344x209
+/// 3065, 640x480 744; about 10.7 us a call and 2.2 ns a byte. Programs
+/// that count their blits for a while to size their work (Chaos
+/// Overlords' start) count about what that PC did. The probe timed only
+/// Win32's calls, and the card's work and a blit that draws nothing as
+/// a 1x1 blit's call.
+const PENTIUM_II: BlitCosts = BlitCosts {
+    rate: PERIOD_CYCLES,
+    screen: (12_500, 18_000),
+    memory: (10_700, 2_200),
+    fill: 12_500,
+    copy: 12_500,
+    nothing: (12_500, 10_700),
+    win32: 0,
+};
+
+/// A 486DX2-66 with an S3 Trio64 under Windows 98 SE, in 86Box, at
+/// 640x480 and 8 bits a pixel (fixtures/probe-gdi-blit). Its driver
+/// keeps a bitmap in memory, so a blit of one to a window is the CPU's
+/// copy over the PCI bus: 98.6 us a call and 43.7 ns a byte, 23 MB a
+/// second. Within memory, 89.4 us and 12.4 ns a byte. At 16 bits a
+/// pixel the costs a byte are the same. A fill and a copy within the
+/// screen are the card's: 48.6 and 70.2 us whatever the size. A blit
+/// that the clip hides takes 56.2 us. A Win32 program's call takes 37
+/// us more than a Win16 one's, in each of these. The rate is #4248's
+/// for the 486 (fixtures/probe-gdi-upload).
+const I486: BlitCosts = BlitCosts {
+    rate: 13_569,
+    screen: (98_600, 43_700),
+    memory: (89_400, 12_440),
+    fill: 48_600,
+    copy: 70_200,
+    nothing: (56_200, 56_200),
+    win32: 37_000,
+};
+
+/// The costs measured on the emulated CPU's family, where they were.
+fn family_costs(cpu: &Cpu) -> Option<&'static BlitCosts> {
+    match cpu.model {
+        CpuModel::I386 | CpuModel::I486 => Some(&I486),
+        // Not measured yet (#4699): these take the Pentium II's.
+        _ => None,
+    }
+}
 
 /// The `cycles` (instructions a millisecond) at which the emulated CPU
 /// runs a game's code as fast as that Pentium II 350. A probe of a
@@ -1540,15 +1596,49 @@ pub const PERIOD_CYCLES: u64 = 141_500;
 ///
 /// DirectDraw's blits (`ddraw::blt`) take their time through this too.
 pub fn stall_period(cpu: &mut Cpu, ns: u64) {
-    let cycles = cpu.bus.clock.cycles_per_ms() as u64;
-    let ns = if cycles > PERIOD_CYCLES {
-        ns * PERIOD_CYCLES / cycles
-    } else {
-        ns
-    };
+    let ns = at_speed(cpu, ns, PERIOD_CYCLES);
     // The host does the blit in its own code meanwhile: its time is the
     // host's work, as an instruction's is.
     cpu.bus.clock.stall_offloaded(ns);
+}
+
+/// `ns` of a PC whose CPU ran `rate` instructions a ms, at the emulated
+/// speed: as many instructions' time above `rate`, `ns` at or below.
+fn at_speed(cpu: &Cpu, ns: u64, rate: u64) -> u64 {
+    let cycles = cpu.bus.clock.cycles_per_ms() as u64;
+    if cycles > rate {
+        ns * rate / cycles
+    } else {
+        ns
+    }
+}
+
+/// Let a GDI blit's time pass: `ns` of the costs of the Pentium II
+/// (`stall_period`), or of the emulated CPU's family where it was
+/// measured and that takes longer. A family's time holds at its own
+/// speed and below, and above it shrinks as the Pentium II's does above
+/// its own; but no less than the Pentium II's at that speed, whose
+/// bytes over the bus are what a fast CPU waits for (#832), and which
+/// was the time of every family before the others were measured.
+fn take_family_time(cpu: &mut Cpu, ns: impl Fn(&BlitCosts) -> u64) {
+    let win16 = crate::win16::in_win16(cpu);
+    let of = |c: &BlitCosts| ns(c) + if win16 { 0 } else { c.win32 };
+    let mut charged = at_speed(cpu, of(&PENTIUM_II), PENTIUM_II.rate);
+    if let Some(family) = family_costs(cpu) {
+        charged = charged.max(at_speed(cpu, of(family), family.rate));
+    }
+    cpu.bus.clock.stall_offloaded(charged);
+}
+
+/// What a blit does, for its time (`take_blit_time`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Work {
+    /// A copy from a bitmap, or a fill of one: the CPU's work.
+    Copy,
+    /// A fill of the screen with a pattern or a color: the card's.
+    Fill,
+    /// A copy within the screen: the card's.
+    Within,
 }
 
 /// Let the emulated time pass that a blit of `pixels` pixels to
@@ -1556,37 +1646,33 @@ pub fn stall_period(cpu: &mut Cpu, ns: u64) {
 /// CPU, so without this they take no time at all, and a loop that blits
 /// until a second has passed runs as many as the host can do. `by_card`
 /// is a blit on the screen that the card's blitter does, at hundreds of
-/// megabytes a second (a fill, or a copy within the screen): it takes
-/// the call's time only.
-pub fn take_blit_time(cpu: &mut Cpu, surface: &Surface, pixels: u64, by_card: bool) {
-    let (call_ns, byte_ps, bpp) = match surface.target {
-        Target::Screen if by_card => (SCREEN_BLIT_NS, 0, 0),
-        // The screen's surface is 32 bits a pixel whatever the mode's
-        // depth is: the bytes moved are the mode's.
-        Target::Screen => (
-            SCREEN_BLIT_NS,
-            SCREEN_BYTE_PS,
-            super::surface::screen_mode(cpu).bpp,
-        ),
-        Target::Bitmap(_) | Target::Memory => (MEMORY_BLIT_NS, MEMORY_BYTE_PS, surface.bpp),
+/// megabytes a second (`Work::Fill`, `Work::Within`): it takes the
+/// call's time only.
+pub fn take_blit_time(cpu: &mut Cpu, surface: &Surface, pixels: u64, work: Work) {
+    let target = surface.target;
+    // The screen's surface is 32 bits a pixel whatever the mode's depth
+    // is: the bytes moved are the mode's.
+    let bpp = match target {
+        Target::Screen => super::surface::screen_mode(cpu).bpp,
+        Target::Bitmap(_) | Target::Memory => surface.bpp,
     };
     let bytes = (pixels * bpp as u64).div_ceil(8);
-    stall_period(cpu, call_ns + bytes * byte_ps / 1000);
+    take_family_time(cpu, |c| match (target, work) {
+        (Target::Screen, Work::Fill) => c.fill,
+        (Target::Screen, Work::Within) => c.copy,
+        (Target::Screen, Work::Copy) => c.screen.0 + bytes * c.screen.1 / 1000,
+        (Target::Bitmap(_) | Target::Memory, _) => c.memory.0 + bytes * c.memory.1 / 1000,
+    });
 }
 
 /// Let the emulated time pass that a blit to `dc` takes when it draws
 /// nothing: its rectangle is empty, or the clip region hides all of it
-/// (a window not shown yet, or covered). The call's time is the 1x1
-/// blit's, which is almost all GDI's checks and thunks; Windows goes
-/// through those before it finds nothing to draw, so a loop of such
-/// blits doesn't run as many as the host can do either.
+/// (a window not shown yet, or covered). Windows goes through its checks
+/// and thunks before it finds nothing to draw, so a loop of such blits
+/// doesn't run as many as the host can do either.
 pub fn take_call_time(cpu: &mut Cpu, dc: &Dc) {
-    let call_ns = if dc.kind == dc::MEMORY {
-        MEMORY_BLIT_NS
-    } else {
-        SCREEN_BLIT_NS
-    };
-    stall_period(cpu, call_ns);
+    let memory = dc.kind == dc::MEMORY;
+    take_family_time(cpu, |c| if memory { c.nothing.1 } else { c.nothing.0 });
 }
 
 /// A blit to the device rectangle from (`x0`, `y0`) to (`x1`, `y1`) of
@@ -1753,10 +1839,12 @@ pub fn blit_from(
     }
     // On the screen, a fill and a copy within it are the card's
     // blitter's work.
-    let by_card = source
-        .as_ref()
-        .is_none_or(|(src, _)| src.surface.target == Target::Screen);
-    take_blit_time(cpu, &c.surface, pixels, by_card);
+    let work = match &source {
+        None => Work::Fill,
+        Some((src, _)) if src.surface.target == Target::Screen => Work::Within,
+        Some(_) => Work::Copy,
+    };
+    take_blit_time(cpu, &c.surface, pixels, work);
     c.drawn = dst_rect;
     c.close(cpu);
     true

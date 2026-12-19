@@ -22,6 +22,14 @@ fn machine(depth: DesktopDepth, colors: &[u32]) -> (Box<Cpu>, u32) {
     machine_on(Adapter::Voodoo3, depth, colors)
 }
 
+/// `machine` with a Pentium II, the CPU whose blit times rust-dos
+/// had first (`draw::PENTIUM_II`).
+fn pii_machine(depth: DesktopDepth, colors: &[u32]) -> (Box<Cpu>, u32) {
+    let (mut cpu, screen) = machine(depth, colors);
+    cpu.model = crate::cpu::CpuModel::PentiumII;
+    (cpu, screen)
+}
+
 /// `machine` with the display adapter `adapter`.
 fn machine_on(adapter: Adapter, depth: DesktopDepth, colors: &[u32]) -> (Box<Cpu>, u32) {
     let mut cpu = Cpu::new(std::path::PathBuf::from("."));
@@ -632,7 +640,7 @@ fn emulated_ns(cpu: &mut Cpu, f: impl FnOnce(&mut Cpu)) -> u64 {
 #[test]
 fn blits_take_the_time_a_period_pc_took() {
     let colors = game_colors();
-    let (mut cpu, screen) = machine(DesktopDepth::Palette, &colors);
+    let (mut cpu, screen) = pii_machine(DesktopDepth::Palette, &colors);
     let mem = dib_dc(&mut cpu, BITS, &colors, false, tile_pixel);
     let to_screen = emulated_ns(&mut cpu, |cpu| {
         bit_blt(cpu, screen, (0, 0, 344, 209), mem, 0, 0)
@@ -1285,7 +1293,7 @@ fn cbm_init_of_a_monochrome_bitmap_takes_its_own_time() {
 #[test]
 fn a_blit_to_a_high_color_screen_takes_the_modes_bytes() {
     let colors = game_colors();
-    let (mut cpu, screen) = machine(DesktopDepth::HighColor, &colors);
+    let (mut cpu, screen) = pii_machine(DesktopDepth::HighColor, &colors);
     let mem = dib_dc(&mut cpu, BITS, &colors, false, tile_pixel);
     let to_screen = emulated_ns(&mut cpu, |cpu| {
         bit_blt(cpu, screen, (0, 0, 344, 209), mem, 0, 0)
@@ -1302,7 +1310,7 @@ fn a_blit_to_a_high_color_screen_takes_the_modes_bytes() {
 #[test]
 fn a_blit_that_draws_nothing_takes_the_calls_time() {
     let colors = game_colors();
-    let (mut cpu, screen) = machine(DesktopDepth::Palette, &colors);
+    let (mut cpu, screen) = pii_machine(DesktopDepth::Palette, &colors);
     let mem = dib_dc(&mut cpu, BITS, &colors, false, tile_pixel);
     let off = emulated_ns(&mut cpu, |cpu| {
         bit_blt(cpu, screen, (2000, 2000, 344, 209), mem, 0, 0)
@@ -1319,7 +1327,7 @@ fn a_blit_that_draws_nothing_takes_the_calls_time() {
 #[test]
 fn a_band_of_scan_lines_takes_the_bands_time() {
     let colors = game_colors();
-    let (mut cpu, screen) = machine(DesktopDepth::Palette, &colors);
+    let (mut cpu, screen) = pii_machine(DesktopDepth::Palette, &colors);
     // A 64x64 bottom-up DIB of 24 bits a pixel.
     let info = SCRATCH + 0x1000;
     let header = [40, 64, 64, 1 | 24 << 16, 0, 0, 0, 0, 0, 0];
@@ -1340,7 +1348,7 @@ fn a_band_of_scan_lines_takes_the_bands_time() {
 /// the emulated time it takes.
 fn screen_blit_ns_at(cycles: u32) -> u64 {
     let colors = game_colors();
-    let (mut cpu, screen) = machine(DesktopDepth::Palette, &colors);
+    let (mut cpu, screen) = pii_machine(DesktopDepth::Palette, &colors);
     cpu.bus.clock.set_cycles_per_ms(cycles);
     let mem = dib_dc(&mut cpu, BITS, &colors, false, tile_pixel);
     emulated_ns(&mut cpu, |cpu| {
@@ -1384,7 +1392,7 @@ fn a_blit_is_faster_on_a_faster_cpu() {
 fn blits_in_a_while_count_the_same_at_a_fixed_speed() {
     let count = |cycles: u32| {
         let colors = game_colors();
-        let (mut cpu, screen) = machine(DesktopDepth::Palette, &colors);
+        let (mut cpu, screen) = pii_machine(DesktopDepth::Palette, &colors);
         cpu.bus.clock.set_cycles_per_ms(cycles);
         let mem = dib_dc(&mut cpu, BITS, &colors, false, tile_pixel);
         let end = cpu.bus.clock.now_ns() + 100_000_000;
@@ -1485,7 +1493,7 @@ fn an_upload_takes_no_longer_than_the_period_pc_took() {
 fn msimg32_blits_take_their_pixels_time_on_the_screen() {
     use crate::win32::msimg32;
     let colors = game_colors();
-    let (mut cpu, screen) = machine(DesktopDepth::Palette, &colors);
+    let (mut cpu, screen) = pii_machine(DesktopDepth::Palette, &colors);
     let within = emulated_ns(&mut cpu, |cpu| {
         let args = [screen, 0, 0, 64, 64, screen, 100, 100, 64, 64, 0x0100_0000];
         assert_eq!(msimg32::transparent_blt(cpu, &args), Some(TRUE));
@@ -1501,6 +1509,90 @@ fn msimg32_blits_take_their_pixels_time_on_the_screen() {
         assert_eq!(msimg32::alpha_blend(cpu, &args), Some(TRUE));
     });
     assert!(nothing.abs_diff(12_500) < 200, "{nothing} ns");
+}
+
+/// The emulated times of a 486's blits at `cycles`, by a Win16 program
+/// with `win16`: a copy of 344x209 from memory to a 256-colour screen,
+/// one from memory to memory, a copy within the screen, a PatBlt of the
+/// screen and a blit that the clip hides.
+fn blit_times_486(cycles: u32, win16: bool) -> [u64; 5] {
+    let colors = game_colors();
+    let (mut cpu, screen) = machine(DesktopDepth::Palette, &colors);
+    cpu.model = crate::cpu::CpuModel::I486;
+    cpu.bus.clock.set_cycles_per_ms(cycles);
+    let mem = dib_dc(&mut cpu, BITS, &colors, false, tile_pixel);
+    let other = dib_dc(&mut cpu, BITS + 0x5_0000, &colors, false, tile_pixel);
+    if win16 {
+        run_as_win16(&mut cpu);
+    }
+    let fill = [screen, 0, 0, 344, 209, 0x00F0_0021];
+    [
+        emulated_ns(&mut cpu, |cpu| {
+            bit_blt(cpu, screen, (0, 0, 344, 209), mem, 0, 0)
+        }),
+        emulated_ns(&mut cpu, |cpu| {
+            bit_blt(cpu, other, (0, 0, 344, 209), mem, 0, 0)
+        }),
+        emulated_ns(&mut cpu, |cpu| {
+            bit_blt(cpu, screen, (0, 0, 344, 209), screen, 10, 10)
+        }),
+        emulated_ns(&mut cpu, |cpu| {
+            assert_eq!(draw::pat_blt(cpu, &fill), Some(TRUE));
+        }),
+        emulated_ns(&mut cpu, |cpu| {
+            bit_blt(cpu, screen, (2000, 2000, 344, 209), mem, 0, 0)
+        }),
+    ]
+}
+
+/// At a 486DX2-66's speed, a 486's blits take the time Windows 98 SE
+/// took on one with a Trio64 (fixtures/probe-gdi-blit): a copy to the
+/// screen 98.6 us and 43.7 ns a byte, about 2.5 times the Pentium II's,
+/// one within memory 89.4 us and 12.4 ns a byte, the card's copy and
+/// fill 70.2 and 48.6 us, a blit the clip hides 56.2 us. A Win32
+/// program's take 37 us more. So does a 486 run slower than that.
+#[test]
+fn a_486s_blits_take_the_time_a_486_took() {
+    let bytes = 344 * 209;
+    let win16 = [
+        98_600 + bytes * 43_700 / 1000,
+        89_400 + bytes * 12_440 / 1000,
+        70_200,
+        48_600,
+        56_200,
+    ];
+    for cycles in [3_000, 13_569] {
+        for (program, extra) in [(true, 0), (false, 37_000)] {
+            let got = blit_times_486(cycles, program);
+            for (i, (&ns, &want)) in got.iter().zip(&win16).enumerate() {
+                let want = want + extra;
+                assert!(
+                    ns.abs_diff(want) < want / 100,
+                    "case {i} at {cycles}, win16 {program}: {ns} ns, {want} wanted"
+                );
+            }
+        }
+    }
+}
+
+/// Above a 486DX2-66's speed, a 486's blit takes as many instructions'
+/// time as it did there, but no less than the Pentium II's at that
+/// speed: at twice the speed a copy to the screen takes half, and from
+/// about 2.5 times on the Pentium II's, as on main.
+#[test]
+fn a_486s_blit_on_a_faster_cpu_takes_no_less_than_a_pentium_iis() {
+    let on_486 = 98_600 + 37_000 + 344 * 209 * 43_700 / 1000;
+    let [ns, ..] = blit_times_486(2 * 13_569, false);
+    let want = on_486 / 2;
+    assert!(ns.abs_diff(want) < want / 100, "{ns} ns, {want} wanted");
+    let pii = 12_500 + 344 * 209 * 18;
+    for cycles in [50_000, 141_500] {
+        let [ns, ..] = blit_times_486(cycles, false);
+        assert!(
+            ns.abs_diff(pii) < pii / 100,
+            "{ns} ns at {cycles}, {pii} wanted"
+        );
+    }
 }
 
 /// A 16-bit (5-6-5) DIB section of `width` by `height` pixels at `bits`,

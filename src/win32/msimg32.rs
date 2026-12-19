@@ -287,7 +287,7 @@ pub(crate) fn alpha_blend(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     // takes longer, but there is no measurement of how much. Within the
     // screen too: Windows 98 SE's msimg32.dll blends on DIBs in user
     // mode, as for TransparentBlt below.
-    draw::take_blit_time(cpu, &c.surface, pixels, false);
+    draw::take_blit_time(cpu, &c.surface, pixels, draw::Work::Copy);
     c.close(cpu);
     Some(TRUE)
 }
@@ -393,7 +393,7 @@ pub(crate) fn transparent_blt(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     // SetDIBitsToDevice), so it does the work on DIBs in user mode and
     // the card's blitter doesn't. Reading the screen back takes longer
     // still: this is a lower bound.
-    draw::take_blit_time(cpu, &c.surface, pixels, false);
+    draw::take_blit_time(cpu, &c.surface, pixels, draw::Work::Copy);
     c.close(cpu);
     Some(TRUE)
 }
