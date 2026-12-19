@@ -1,0 +1,58 @@
+{
+ "cycles": 30000,
+ "start_time": "1999-06-01 12:00:00",
+ "drives": {
+  "C": {
+   "arg": "portable",
+   "how": "overlay"
+  }
+ },
+ "setups": {
+  "voodoo3": {
+   "window": "none",
+   "toadforce_gl": false,
+   "renderer": [
+    "video.voodoo.opengl",
+    false
+   ],
+   "answers": {
+    "/api/win32": ["active"],
+    "/api/status": [
+     "program",
+     "process_depth",
+     "video.voodoo.gpu_2d.direct_grants"
+    ]
+   }
+  }
+ },
+ "stops": [
+  {
+   "ms": 2000,
+   "shot": "selector",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 311,
+     "y": 270
+    }
+   ]
+  },
+  {
+   "ms": 2500,
+   "shot": "selected",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 506,
+     "y": 368
+    }
+   ]
+  },
+  {
+   "ms": 3500,
+   "shot": "closed"
+  }
+ ]
+}

@@ -65,6 +65,7 @@ pub(crate) mod memory;
 mod mpr;
 mod msacm32;
 mod msimg32;
+mod mfc42;
 mod msvcrt;
 mod msxml;
 mod netapi32;

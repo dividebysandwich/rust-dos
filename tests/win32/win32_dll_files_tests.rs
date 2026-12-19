@@ -2353,3 +2353,87 @@ fn internet_explorer_is_there_from_windows_98_on() {
     let (cpu, _) = run_machine_on("iexplore-95", None, None, &[], program);
     assert_eq!(cpu.errorlevel, 0, "the checks that passed: {:07b}", cpu.errorlevel);
 }
+
+/// A selector unpacked without its installer calls MFC by ordinal. The
+/// CString belongs to the caller, which reads its header directly.
+#[test]
+fn mfc42_without_a_disk_copy_constructs_and_reuses_a_cstring() {
+    let exe = program(
+        &[(
+            "KERNEL32.DLL",
+            &["LoadLibraryA", "GetProcAddress", "ExitProcess"],
+        )],
+        b"MFC42.DLL\0alpha\0\0",
+        |a, l| {
+            a.xor(ebx, ebx)?;
+            call(a, l.import("LoadLibraryA"), &[l.at(0)])?;
+            a.mov(edi, eax)?;
+            a.sub(esp, 4)?;
+            a.mov(esi, esp)?;
+            let method = |a: &mut CodeAssembler, ordinal: i32, arg: Option<u32>| {
+                a.push(ordinal)?;
+                a.push(edi)?;
+                a.call(l.import("GetProcAddress"))?;
+                if let Some(at) = arg {
+                    a.push(at as i32)?;
+                }
+                a.mov(ecx, esi)?;
+                a.call(eax)
+            };
+            method(a, 540, None)?;
+            a.mov(edx, dword_ptr(esi))?;
+            a.cmp(dword_ptr(edx - 12), -1)?;
+            check(a, false, 0)?;
+            method(a, 860, Some(l.at(10)))?;
+            a.mov(ebp, dword_ptr(esi))?;
+            a.cmp(dword_ptr(ebp - 8), 5)?;
+            check(a, false, 1)?;
+            a.cmp(dword_ptr(ebp - 4), 64)?;
+            check(a, false, 2)?;
+            method(a, 860, Some(l.at(16)))?;
+            a.cmp(dword_ptr(esi), ebp)?;
+            check(a, false, 3)?;
+            a.cmp(dword_ptr(ebp - 8), 0)?;
+            check(a, false, 4)?;
+            method(a, 800, None)?;
+            a.push(ebx)?;
+            a.call(l.import("ExitProcess"))
+        },
+    );
+    assert_eq!(run("mfc42_cstring", None, &[], exe), 31);
+}
+
+/// An installed runtime can have more exports than the fallback.
+#[test]
+fn mfc42_keeps_the_applications_own_runtime() {
+    let mut dll = Builder::dll(0x1000_0000, "MFC42.DLL");
+    let rva = dll.section(
+        ".text",
+        &[0xb8, 41, 0, 0, 0, 0xc3],
+        pe::SCN_CODE | pe::SCN_EXECUTE | pe::SCN_READ,
+    );
+    dll.export(None, 1168, rva);
+    let bytes = dll.build();
+    for (name, path) in [
+        ("mfc42_local", "MFC42.DLL"),
+        ("mfc42_system", "WINDOWS/SYSTEM/MFC42.DLL"),
+    ] {
+        let exe = program(
+            &[(
+                "KERNEL32.DLL",
+                &["LoadLibraryA", "GetProcAddress", "ExitProcess"],
+            )],
+            b"MFC42.DLL\0",
+            |a, l| {
+                call(a, l.import("LoadLibraryA"), &[l.at(0)])?;
+                a.push(1168i32)?;
+                a.push(eax)?;
+                a.call(l.import("GetProcAddress"))?;
+                a.call(eax)?;
+                a.push(eax)?;
+                a.call(l.import("ExitProcess"))
+            },
+        );
+        assert_eq!(run(name, None, &[(path, &bytes)], exe), 41);
+    }
+}

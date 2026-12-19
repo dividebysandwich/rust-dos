@@ -24,7 +24,7 @@ mod io;
 mod iostream;
 mod math;
 mod mbcs;
-mod startup;
+pub(super) mod startup;
 mod stdio;
 mod strftime;
 mod string;
@@ -366,7 +366,7 @@ fn kernel32(cpu: &mut Cpu, name: &str, args: &[u32]) -> Option<u32> {
 }
 
 /// The string at `at`, without its 0. None if a page of it isn't there.
-fn cstr(cpu: &mut Cpu, at: u32) -> Option<Vec<u8>> {
+pub(super) fn cstr(cpu: &mut Cpu, at: u32) -> Option<Vec<u8>> {
     cstr_n(cpu, at, usize::MAX)
 }
 
@@ -602,11 +602,11 @@ fn with_heap<T>(
 }
 
 /// A block of `size` bytes from the runtime's heap, as malloc gives them.
-fn heap_alloc(cpu: &mut Cpu, size: u32) -> Option<u32> {
+pub(super) fn heap_alloc(cpu: &mut Cpu, size: u32) -> Option<u32> {
     with_heap(cpu, |heap, memory, bus| heap.alloc(memory, bus, size)).flatten()
 }
 
-fn heap_free(cpu: &mut Cpu, at: u32) -> bool {
+pub(super) fn heap_free(cpu: &mut Cpu, at: u32) -> bool {
     with_heap(cpu, |heap, memory, bus| heap.free(memory, bus, at)).unwrap_or(false)
 }
 

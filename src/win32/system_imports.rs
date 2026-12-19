@@ -10,14 +10,17 @@
 //!
 //! The names are those the probe in `fixtures/probe-system-imports`
 //! read from the DLLs of a Windows 98 SE installation, with DirectX 9.0c
-//! installed from its redistributable, in import table order. Delay-load
+//! installed from its redistributable, in import table order. MFC42
+//! comes from the same directory on the Windows 98 SE reference
+//! machine, read as fixtures/probe-mfc42-dialog describes. Delay-load
 //! imports, which Windows loads only when they are first called, are
 //! left out. A DLL that imports nothing (KERNEL32.DLL, IMM32.DLL), or
 //! that Windows 98 SE doesn't have (GLIDE2X.DLL, GLIDE3X.DLL,
 //! WING32.DLL), has no entry. The table applies to Windows 98 SE alone:
 //! Windows 95's DLLs (#4102) and the first edition of Windows 98's,
 //! whose shell DLLs came with an older Internet Explorer, haven't been
-//! read, so under those the built-in DLLs load nothing more.
+//! read, so under those only the MFC42 redistributable brings its
+//! imports with it.
 
 /// Whether the table applies under `version`: Windows 98 SE's.
 pub(super) fn applies(version: crate::config::WindowsVersion) -> bool {
@@ -236,6 +239,10 @@ static IMPORTS: &[(&str, &[&str])] = &[
     ),
     ("IMAGEHLP.DLL", &["KERNEL32.DLL"]),
     ("LZ32.DLL", &["KERNEL32.DLL"]),
+    (
+        "MFC42.DLL",
+        &["MSVCRT.DLL", "KERNEL32.DLL", "GDI32.DLL", "USER32.DLL"],
+    ),
     ("MPR.DLL", &["KERNEL32.DLL", "USER32.DLL", "ADVAPI32.DLL"]),
     (
         "MSACM32.DLL",

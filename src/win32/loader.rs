@@ -1006,6 +1006,10 @@ pub(super) fn load_module(
     // its file (`builtin_as_data`).
     if let Some(index) = builtin_for(l.bus, &file)
         && (!has_path || in_system)
+        // MFC comes in several releases. Keep the one the application
+        // installed, falling back only when the drive has none.
+        && !(file == "MFC42.DLL"
+            && find_file(l, name, &file).is_some_and(|p| !l.bus.disk.is_system_entry(&p)))
     {
         let attached = l
             .process
@@ -1284,13 +1288,16 @@ fn load_builtin(l: &mut Loader, index: usize, flags: u32) -> Option<u32> {
 /// there. One found nowhere (NETBIOS.DLL, WS2HELP.DLL), or that fails
 /// to load, is left out (`load_or_undo`), where Windows would have it.
 /// Under Windows 95 and the first edition of Windows 98, whose DLLs'
-/// imports haven't been read yet (#4102), none. The bases of those it
-/// loaded.
+/// imports haven't been read yet (#4102), only the dependencies of
+/// MFC42. The fallback models the same redistributable on all three
+/// versions and shares MSVCRT's heap. Returns the bases it loaded.
 fn load_system_imports(l: &mut Loader, index: usize) -> Vec<u32> {
-    if !super::system_imports::applies(super::version::shown(&l.bus.win32)) {
+    let dll = stubs::DLLS[index];
+    if dll.name != "MFC42.DLL"
+        && !super::system_imports::applies(super::version::shown(&l.bus.win32))
+    {
         return Vec::new();
     }
-    let dll = stubs::DLLS[index];
     l.importing.push(index);
     let mut deps = Vec::new();
     for &name in super::system_imports::of(dll.name) {
@@ -1588,7 +1595,9 @@ pub(super) fn builtin_for(bus: &Bus, file: &str) -> Option<usize> {
         let replaced = |stem: &str| win32.guest_replace.iter().any(|s| s == stem);
         let on_guest_gl =
             stem == "glu32" && replaced("opengl32") && guest_file(bus, "OPENGL32.DLL").is_some();
-        if (replaced(&stem) || on_guest_gl) && guest_file(bus, file).is_some() {
+        // Keep loading a configured MFC runtime as before the fallback.
+        // This also keeps its virtual file out of the system directory.
+        if (replaced(&stem) || on_guest_gl || stem == "mfc42") && guest_file(bus, file).is_some() {
             return None;
         }
         match stem.as_str() {
@@ -2094,6 +2103,20 @@ mod tests {
         assert_eq!(directory_of("D:/METAL.EXE"), "D:");
         assert_eq!(directory_of(r"C:/WINDOWS\SYSTEM/X.DLL"), r"C:\WINDOWS\SYSTEM");
         assert_eq!(directory_of("X.DLL"), "");
+    }
+
+    #[test]
+    fn mfc42_fills_only_an_empty_slot_in_the_configured_dll_folder() {
+        let dir = std::env::temp_dir().join(format!("rust-dos-mfc42-{}", std::process::id()));
+        std::fs::create_dir(&dir).unwrap();
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        cpu.bus.win32.guest_dlls = Some(dir.clone());
+        assert!(builtin_for(&cpu.bus, "MFC42.DLL").is_some());
+        let file = dir.join("mfc42.dll");
+        std::fs::write(&file, b"MZ").unwrap();
+        assert_eq!(builtin_for(&cpu.bus, "MFC42.DLL"), None);
+        std::fs::remove_file(file).unwrap();
+        std::fs::remove_dir(dir).unwrap();
     }
 
     /// The built-in GLU32 draws through the built-in OPENGL32, so an
