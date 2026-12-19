@@ -115,7 +115,8 @@ const WIN32_VERSION: u16 = 210;
 /// `shdocvw::PROPERTIES_SAVED`, 207 has no sockets' WSAEventSelect,
 /// `udp::EVENT_SELECT_SAVED`, 208 has no SETUPAPI device information
 /// sets, `setupapi::DEVICES_SAVED`, and 209 has no enhanced metafiles
-/// (`gdi32::Kind::EnhMetaFile`).
+/// (`gdi32::Kind::EnhMetaFile`) or DCs that StretchDIBits stretched
+/// into (`gdi32::dc::STRETCHED_SAVED`).
 /// A state saved before 136 holds the built-in Windows' stubs in RAM
 /// with traps of 16-bit ids (`FE 3E lo hi`), which this one reads as
 /// 24-bit ones (`win32::trap`): the program would call other functions
@@ -1556,7 +1557,7 @@ mod tests {
         (207, 0x047B_4F9E_13C6_4228), // the values WebBrowser's PutProperty stored
         (208, 0x48CA_6C51_B9F8_E1BA), // sockets' WSAEventSelect
         (209, 0x7CBB_5E19_7624_C4F1), // SETUPAPI's device information sets
-        (210, 0x93D8_6216_E5A8_8789), // GDI's enhanced metafiles
+        (210, 0x66DE_6E27_4E98_9335), // enhanced metafiles, DCs StretchDIBits stretched
     ];
 
     /// The text between the parentheses of `macro_name!(...)` at `from`.

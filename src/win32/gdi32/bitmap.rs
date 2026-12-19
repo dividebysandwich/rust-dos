@@ -1290,12 +1290,15 @@ pub fn set_di_bits_to_device(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     // asked for, once cut, are from the DIB's top ("ys 0 cy 2 start 4
     // lines 4": 2 rows at 22, "ys 2 cy 1 start 5 lines 2": 1 at 22).
     // Rows that all lie
-    // above it cut the height to 0 or less: it fails with error 87 and
-    // gives that height back, and a height under 0 draws as many rows
-    // up from the destination's, the row there taking row r0 and those
-    // above it the rows past the band ("ys 6 cy 2 start 0 lines 4": -2,
-    // and "ys 7 cy 1 start 0 lines 2": -5, in results-depth-win98se-
-    // 86box.txt).
+    // above it cut the height to 0 or less: it gives that height back, and
+    // a height under 0 draws as many rows up from the destination's, the
+    // row there taking row r0 and those above it the rows past the band
+    // ("ys 6 cy 2 start 0 lines 4": -2, and "ys 7 cy 1 start 0 lines 2":
+    // -5, in results-depth-win98se-86box.txt). Drawn so, it leaves error
+    // 87 as a mirrored StretchDIBits does, but for the first into a
+    // memory DC, and it counts as that DC's first ("first
+    // SetDIBitsToDevice ys 7 cy 1 start 0 lines 2 into"; rows in the band
+    // don't count). A height of 0 fails with error 87.
     let (start, lines) = (start as i64, lines as i64);
     let (mut ys, mut cy) = (ys as i32 as i64, h as i32 as i64);
     let below = ys < start;
@@ -1307,9 +1310,12 @@ pub fn set_di_bits_to_device(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         above = cy <= 0;
     }
     if above {
-        set_error(cpu, super::ERROR_INVALID_PARAMETER);
         if cy == 0 {
+            set_error(cpu, super::ERROR_INVALID_PARAMETER);
             return Some(0);
+        }
+        if !super::dc::first_stretch(cpu, hdc) {
+            set_error(cpu, super::ERROR_INVALID_PARAMETER);
         }
     } else if ys + cy > height {
         cy = height - ys;
@@ -1384,7 +1390,7 @@ pub fn stretch_di_bits(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     for v in &mut args[1..5] {
         *v = *v as i16 as i32 as u32;
     }
-    let (_, _, leaves) = stretch_report(cpu, &args, true);
+    let leaves = stretch_report(cpu, &args, true, false);
     let done = stretch(cpu, &args, false, draw::Stretch::Gdi)?;
     // Drawn at another size, it leaves error 87 where Windows 98 SE does
     // ("StretchDIBits at x 10, 32 wide").
@@ -1397,35 +1403,42 @@ pub fn stretch_di_bits(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     })
 }
 
-/// Of StretchDIBits' `args`, the call's if `api` is set, else a
-/// STRETCHDIBITS record's: whether its DC is one that Windows 98 SE
-/// leaves error 87 on after a blit with a source, the screen, a window
-/// and a top-down DIB section, not a bottom-up section or a bitmap of
-/// GDI's, as an enhanced metafile's DIB records do there after one drawn
-/// at another size; whether the DIB is drawn at another size; and
-/// whether StretchDIBits itself leaves error 87. A printer leaves none
+/// Whether StretchDIBits with `args`, the call's if `api` is set, else a
+/// DIB record's that copies with a source (a BITBLT or STRETCHBLT, `blit`)
+/// or draws its bits (a STRETCHDIBITS or SETDIBITSTODEVICE), leaves
+/// error 87 on Windows 98 SE, given that it draws. A printer leaves none
 /// (fixtures/probe-enh-metafile, results-printer-win98se-86box.txt,
-/// "printer API StretchDIBits" and the printer's records).
+/// "printer API StretchDIBits" and the printer's records), and neither
+/// does one that draws where none of it shows.
 ///
-/// The call does after a DIB drawn at another size or mirrored, the
+/// The rest leave it after a DIB drawn at another size or mirrored, the
 /// mapping's turns included ("STRETCHDIBITS under a mapping upside
-/// down"), into any of those and into a bottom-up section or a bitmap.
-/// On the S3 ViRGE's desktops of 8, 16 and 24 bits and the S3 Trio64's
-/// of 32 it doesn't after these ("API StretchDIBits" in
-/// results-win98se-86box.txt at 16 bits, results-depth-win98se-86box.txt
-/// at 8, 16 and 24 and results-depth-trio64-win98se-86box.txt at 32):
-/// a DIB of 8 bits on a desktop of 8 or 16, one of 16 bits on a desktop
-/// of 16 and one of 32 on a desktop of 32, not mirrored, into a bitmap
-/// of the screen's format, the screen or a window, not a monochrome
-/// bitmap; and a bottom-up DIB of 1 bit drawn at twice or three times
-/// its size into a bottom-up section or a bitmap of the screen's
-/// format, and at twice its size into a monochrome bitmap, but not at
-/// four times or at twice one way only. The Trio64's 8- and 16-bit
-/// desktops answer as the ViRGE's.
-pub fn stretch_report(cpu: &mut Cpu, args: &[u32; 13], api: bool) -> (bool, bool, bool) {
+/// down"), and the BITBLT and STRETCHBLT records at the DIB's size too,
+/// on every target ("API StretchDIBits" and "first ... record" in
+/// results-win98se-86box.txt, results-depth-win98se-86box.txt and
+/// results-depth-trio64-win98se-86box.txt), but for two cases:
+/// - On the S3 ViRGE's desktops of 8, 16 and 24 bits and the S3
+///   Trio64's of 32, a DIB of 8 bits on a desktop of 8 or 16, one of 16
+///   bits on a desktop of 16 and one of 32 on a desktop of 32, not
+///   mirrored, into a bitmap of the screen's format, the screen or a
+///   window, not a monochrome bitmap. The Trio64's 16-bit desktop
+///   leaves error 87 for a DIB of 16 bits too, as its bitmaps keep 6
+///   bits of green (#4615); this follows the ViRGE, as the rest of the
+///   emulator's GDI does.
+/// - The first of the others into a memory DC, a call's or a record's,
+///   of any DIB, size, mirror or bitmap ("first StretchDIBits into" and
+///   "first ... record into", on both cards and every desktop), unless a
+///   BitBlt or StretchBlt from another DC (`draw::blit_marked`),
+///   DrawDibDraw that stretched or dithered (`msvfw32::draw_dib_draw`) or
+///   SetDIBitsToDevice of rows above its band (`set_di_bits_to_device`)
+///   drew into it before. PatBlt, Rectangle, SetDIBitsToDevice of rows in
+///   its band and records without a DIB don't count. A new DC with the
+///   same bitmap starts again; a new bitmap in the same DC doesn't. The screen's and windows' DCs, which Windows 98 SE keeps
+///   in a cache of its own, left error 87 every time.
+pub fn stretch_report(cpu: &mut Cpu, args: &[u32; 13], api: bool, blit: bool) -> bool {
     let [hdc, x, y, w, h, _, _, ws, hs, ..] = args.map(|v| v as i32);
     let Some(dc) = gdi(cpu).dc(hdc as u32) else {
-        return (false, false, false);
+        return false;
     };
     // The call's far edge in 16 bits, as Windows 98 SE's GDI has it:
     // drawn at y 32767, 4 high, it reaches past -32768 and over the
@@ -1450,43 +1463,31 @@ pub fn stretch_report(cpu: &mut Cpu, args: &[u32; 13], api: bool) -> (bool, bool
     let span = |a: i32, b: i32| (a.min(b), a.max(b));
     let ((l, r), (t, b)) = (span(x0, x1), span(y0, y1));
     if !clip.overlaps(&super::Rect::new(l, t, r, b)) {
-        return (false, false, false);
+        return false;
     }
-    // The target: whether it is GDI's own (a bitmap of the screen's
-    // format, the screen or a window), whether it runs bottom up (a
-    // bitmap or a bottom-up section), and whether it is a monochrome
-    // bitmap. Other DCs, printers among them, leave no error.
-    let section = |cpu: &mut Cpu| {
-        gdi(cpu)
+    // Whether the target is GDI's own (a bitmap of the screen's format,
+    // the screen or a window). Other DCs, printers among them, leave no
+    // error.
+    let own = match kind {
+        super::dc::DISPLAY | super::dc::WINDOW => true,
+        super::dc::MEMORY => gdi(cpu)
             .bitmap(target)
-            .map(|b| (b.dib.as_ref().map(|d| d.top_down), b.bpp == 1))
+            .is_some_and(|b| b.dib.is_none() && b.bpp != 1),
+        _ => return false,
     };
-    let (own, bottom_up, mono) = match kind {
-        super::dc::DISPLAY | super::dc::WINDOW => (true, false, false),
-        super::dc::MEMORY => match section(cpu) {
-            Some((Some(top_down), _)) => (false, !top_down, false),
-            Some((None, false)) => (true, true, false),
-            // A memory DC's own bitmap is monochrome too.
-            _ => (false, true, true),
-        },
-        _ => return (false, false, false),
-    };
-    let reports = !bottom_up;
     let (dx, dy) = (x1 as i64 - x0 as i64, y1 as i64 - y0 as i64);
     let (ws, hs) = (ws as i64, hs as i64);
-    if dx == ws && dy == hs {
-        return (reports, false, false);
+    if dx == ws && dy == hs && !blit {
+        return false;
     }
     let mirrored = (dx < 0) != (ws < 0) || (dy < 0) != (hs < 0);
-    let Some(info) = read_info(cpu, args[10], args[11], hdc as u32) else {
-        return (reports, true, true);
-    };
-    let desktop = super::dc::device_depth(cpu);
-    let gdis = own && !mirrored && matches!((info.bpp, desktop), (8, 8 | 16) | (16, 16) | (32, 32));
-    let times: &[i64] = if mono { &[2] } else { &[2, 3] };
-    let grown = times.iter().any(|&k| (dx, dy) == (k * ws, k * hs));
-    let doubled = bottom_up && info.bpp == 1 && !info.top_down() && grown && ws > 0 && hs > 0;
-    (reports, true, !gdis && !doubled)
+    if let Some(info) = read_info(cpu, args[10], args[11], hdc as u32) {
+        let desktop = super::dc::device_depth(cpu);
+        if own && !mirrored && matches!((info.bpp, desktop), (8, 8 | 16) | (16, 16) | (32, 32)) {
+            return false;
+        }
+    }
+    !super::dc::first_stretch(cpu, hdc as u32)
 }
 
 /// StretchDIBits, with a DIB of more than 8 bits a pixel stretched and

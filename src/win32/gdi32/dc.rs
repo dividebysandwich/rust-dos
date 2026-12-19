@@ -221,6 +221,24 @@ impl Playback {
 
 /// The W32 section's version that added `Attrs::bitmap_size`.
 pub const BITMAP_SIZE_SAVED: u16 = 107;
+/// The W32 version whose DCs first hold `Dc::stretched`.
+pub const STRETCHED_SAVED: u16 = 210;
+
+/// Counts a drawing into the memory DC `hdc` as its first stretch, after
+/// which StretchDIBits at another size leaves error 87 there
+/// (`bitmap::stretch_report`).
+pub fn mark_stretched(cpu: &mut Cpu, hdc: u32) {
+    first_stretch(cpu, hdc);
+}
+
+/// Whether a stretch into `hdc` is the first into a memory DC, which
+/// leaves no error where later ones leave 87 (`bitmap::stretch_report`),
+/// and counts it.
+pub fn first_stretch(cpu: &mut Cpu, hdc: u32) -> bool {
+    gdi(cpu)
+        .dc_mut(hdc)
+        .is_some_and(|dc| dc.kind == MEMORY && !std::mem::replace(&mut *dc.stretched, true))
+}
 
 #[derive(Clone, Debug, Default)]
 pub struct Dc {
@@ -247,6 +265,9 @@ pub struct Dc {
     pub path_state: u32,
     /// A printer DC's printer, None for any other DC.
     pub print: Since<{ super::print::PRINT_SAVED }, Option<super::print::Printing>>,
+    /// Whether StretchDIBits drew into the DC at another size or mirrored
+    /// (`bitmap::stretch_report`).
+    pub stretched: Since<STRETCHED_SAVED, bool>,
 }
 
 impl Dc {
@@ -2058,7 +2079,8 @@ crate::state_fields!(Dc {
     bounds_on,
     path,
     path_state,
-    print
+    print,
+    stretched
 });
 
 #[cfg(test)]

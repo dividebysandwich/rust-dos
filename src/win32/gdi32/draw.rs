@@ -1455,7 +1455,7 @@ pub fn bit_blt(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         set_error(cpu, ERROR_INVALID_HANDLE);
         return Some(FALSE);
     }
-    Some(blit(cpu, args[0], dst, src, rop) as u32)
+    Some(blit_marked(cpu, args[0], dst, src, rop) as u32)
 }
 
 /// StretchBlt(dst, x, y, width, height, src, xsrc, ysrc, wsrc, hsrc,
@@ -1475,7 +1475,27 @@ pub fn stretch_blt(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         set_error(cpu, ERROR_INVALID_HANDLE);
         return Some(FALSE);
     }
-    Some(blit(cpu, args[0], dst, src, rop) as u32)
+    Some(blit_marked(cpu, args[0], dst, src, rop) as u32)
+}
+
+/// BitBlt's and StretchBlt's work, `blit`: one with a source that draws
+/// into a memory DC also counts as the DC's first stretch, after which
+/// StretchDIBits at another size leaves error 87 (Windows 98 SE,
+/// "first BitBlt from a bitmap into" and "first StretchBlt from a
+/// bitmap" in fixtures/probe-enh-metafile/results-depth-win98se-86box.txt;
+/// `bitmap::stretch_report`).
+fn blit_marked(
+    cpu: &mut Cpu,
+    hdst: u32,
+    dst: [i32; 4],
+    src: Option<(u32, [i32; 4])>,
+    rop: u32,
+) -> bool {
+    let done = blit(cpu, hdst, dst, src, rop);
+    if done && src.is_some() {
+        dc::mark_stretched(cpu, hdst);
+    }
+    done
 }
 
 /// A source of pixels for a blit: a surface and how its values become

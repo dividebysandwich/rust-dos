@@ -1714,7 +1714,7 @@ fn profile_display(_: &mut Cpu, _: &[u32]) -> Option<u32> {
 }
 
 /// DrawDibOpen(): a new handle.
-fn draw_dib_open(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
+pub(crate) fn draw_dib_open(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
     let list = drawdibs(cpu);
     let slot = super::free_slot(list);
     list[slot] = Some(DrawDib::default());
@@ -1837,7 +1837,7 @@ fn begin(cpu: &mut Cpu, slot: usize, hdc: u32, at: u32) -> bool {
 /// DrawDibDraw(hdd, hdc, xdst, ydst, dxdst, dydst, info, bits, xsrc,
 /// ysrc, dxsrc, dysrc, flags). With no `bits` the DIB is a packed one, as
 /// in Wine: what AVIStreamGetFrame gives can be drawn so.
-fn draw_dib_draw(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+pub(crate) fn draw_dib_draw(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let [
         hdd,
         hdc,
@@ -1941,7 +1941,15 @@ fn draw_dib_draw(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let src_rect = (xs as i32, ys as i32, dxs as i32, dys as i32);
     let dst_rect = (xd as i32, yd as i32, dxd as i32, dyd as i32);
     let background = flags & DDF_BACKGROUNDPAL != 0;
+    // Drawn at another size it counts as the DC's first stretch, after
+    // which StretchDIBits at another size leaves error 87
+    // (`gdi32::bitmap::stretch_report`; "first DrawDibDraw at another
+    // size" in fixtures/probe-enh-metafile/results-depth-win98se-86box.txt).
+    let stretched = dxd != dxs || dyd != dys;
     if draw_cinepak_8(cpu, slot, hdc, dst_rect, src_rect, background) {
+        if stretched {
+            crate::win32::gdi32::dc::mark_stretched(cpu, hdc);
+        }
         return Some(1);
     }
     // On a display of 256 colours, a picture of more bits is dithered to
@@ -1997,7 +2005,34 @@ fn draw_dib_draw(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if let Some(old) = old {
         crate::win32::gdi32::palette::select_palette(cpu, &[hdc, old, 1]);
     }
-    Some(drawn? as u32)
+    let drawn = drawn?;
+    if drawn && (stretched || halftone || bottom_up_24(cpu, hdc, src_info)) {
+        crate::win32::gdi32::dc::mark_stretched(cpu, hdc);
+    }
+    Some(drawn as u32)
+}
+
+/// Whether DrawDibDraw at its size of the DIB `info` into `hdc` counts as
+/// the DC's first stretch without stretching or dithering (`draw_dib_draw`
+/// counts those): on Windows 98 SE a DIB of 24 bits does on the 16-bit
+/// desktop into a bottom-up DIB section, and not into a top-down one or
+/// a bitmap, nor on a desktop of 24 or 32 bits; one of 8 bits never does
+/// ("first DrawDibDraw at its size into" and "first DrawDibDraw of 8 bits
+/// at its size into" in
+/// fixtures/probe-enh-metafile/results-depth-win98se-86box.txt, on the
+/// S3 ViRGE and Trio64). DIBs of 16 and 32 bits weren't probed.
+fn bottom_up_24(cpu: &mut Cpu, hdc: u32, info: u32) -> bool {
+    use crate::win32::gdi32::{dc, gdi};
+    if dc::device_depth(cpu) != 16 || read_info(cpu, info).is_none_or(|i| i.bit_count != 24) {
+        return false;
+    }
+    let Some(target) = gdi(cpu).dc(hdc).map(|d| d.attrs.bitmap) else {
+        return false;
+    };
+    gdi(cpu)
+        .bitmap(target)
+        .and_then(|b| b.dib.as_ref())
+        .is_some_and(|d| !d.top_down)
 }
 
 /// On a display of 256 colours, draws the picture of a Cinepak source as

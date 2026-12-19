@@ -696,19 +696,17 @@ impl Player {
 
     /// StretchDIBits with `args` (the DC, the destination, the source,
     /// the bits, the BITMAPINFO, the usage and the raster operation): a
-    /// DIB's record. Windows 98 SE plays it, and leaves error 87 after it
-    /// on the screen, a window and a top-down section, where the call
-    /// leaves it on more targets (`bitmap::stretch_report`): after any
-    /// BITBLT or STRETCHBLT with a source (`blit`), and after a
-    /// SETDIBITSTODEVICE or STRETCHDIBITS whose bits it stretched, at
-    /// 1.04, 1.5, twice and half the size (fixtures/probe-enh-metafile).
+    /// DIB's record, a BITBLT or STRETCHBLT with a source if `blit` is
+    /// set. Windows 98 SE plays it, and leaves error 87 after it as the
+    /// call does, a BITBLT or STRETCHBLT at the DIB's size too
+    /// (`bitmap::stretch_report`).
     fn dib_blit(&self, cpu: &mut Cpu, args: [u32; 13], blit: bool) -> Option<bool> {
         gdi(cpu).dc(self.hdc)?;
-        let (reports, stretched, _) = bitmap::stretch_report(cpu, &args, false);
+        let leaves = bitmap::stretch_report(cpu, &args, false, blit);
         // Whether it drew, not the rows StretchDIBits gives back, which
         // are none for a record of no height.
         let drawn = bitmap::stretch_dib_done(cpu, &args, false, draw::Stretch::Gdi)?;
-        if drawn && reports && (blit || stretched) {
+        if drawn && leaves {
             set_error(cpu, ERROR_INVALID_PARAMETER);
         }
         Some(drawn)
