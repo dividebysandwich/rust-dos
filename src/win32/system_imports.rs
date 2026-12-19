@@ -8,9 +8,12 @@
 //! (`loader::load_builtin`). Which entry point runs first hasn't been
 //! probed.
 //!
-//! The names are those the probe in `fixtures/probe-system-imports`
-//! read (for IPHLPAPI, tests/win32/data/getadaptersinfo instead)
-//! from the DLLs of a Windows 98 SE installation, with DirectX 9.0c
+//! For IPHLPAPI, tests/win32/data/getadaptersinfo records the import
+//! table on the Windows 98 SE reference installation. It did not check
+//! the runtime module list. The loader skips unavailable dependencies.
+//!
+//! The other names are those the probe in `fixtures/probe-system-imports`
+//! read from the DLLs of a Windows 98 SE installation, with DirectX 9.0c
 //! installed from its redistributable, in import table order. Delay-load
 //! imports, which Windows loads only when they are first called, are
 //! left out. A DLL that imports nothing (KERNEL32.DLL, IMM32.DLL), or

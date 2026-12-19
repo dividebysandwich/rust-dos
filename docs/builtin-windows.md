@@ -521,11 +521,12 @@ queued datagrams, and they stay open when the room changes. A state
 made before the sockets were saved has none, so restart the program
 after loading one.
 
-On the Windows 98 settings, a program can supply IPHLPAPI.DLL on its
-DLL search path or through `win32_dlls`. Otherwise GetAdaptersInfo
-reports the single disconnected dial-up adapter seen on our Windows
-98 SE reference installation with Dial-Up Networking. It doesn't list
-host interfaces or the virtual LAN room.
+Both Windows 98 settings offer a fallback IPHLPAPI.DLL with only
+GetAdaptersInfo (ordinal 17). A program can supply its own DLL by path,
+on the DLL search path or through `win32_dlls`. The fallback reports the
+single disconnected dial-up adapter seen on our Windows 98 SE reference
+installation with Dial-Up Networking. It doesn't list host interfaces or
+the virtual LAN room.
 
 DirectPlay 8 (DPNET.DLL), which DirectX 8 games use, has no network:
 none of its connections can start, so such a game finds no connection

@@ -36485,3 +36485,47 @@ fn iphlpapi_defers_to_the_programs_dll_and_the_configured_dll_folder() {
         assert_eq!(cpu.errorlevel, 7, "{folder}: {}", printed(&cpu));
     }
 }
+
+/// A bare name must reuse a supplied IPHLPAPI even when its folder
+/// isn't on the DLL search path. Both loads hold a reference.
+#[test]
+fn iphlpapi_loaded_by_path_stays_the_one_loaded_by_name() {
+    let names = &["LoadLibraryA", "FreeLibrary", "GetProcAddress", "ExitProcess"];
+    let data = b"C:\\OTHER\\IPHLPAPI.DLL\0Seven\0";
+    let exe = program(BASE, false, &[("KERNEL32.DLL", names)], data, |a, l| {
+        let mut wrong = a.create_label();
+        a.push(l.at(0) as i32)?;
+        a.call(l.import(0))?;
+        a.test(eax, eax)?;
+        a.je(wrong)?;
+        a.mov(ebx, eax)?;
+        a.push(l.at(b"C:\\OTHER\\".len() as u32) as i32)?;
+        a.call(l.import(0))?;
+        a.cmp(eax, ebx)?;
+        a.jne(wrong)?;
+        a.push(ebx)?;
+        a.call(l.import(1))?;
+        a.push(l.at((data.len() - 6) as u32) as i32)?;
+        a.push(ebx)?;
+        a.call(l.import(2))?;
+        a.test(eax, eax)?;
+        a.je(wrong)?;
+        a.call(eax)?;
+        a.push(eax)?;
+        a.call(l.import(3))?;
+        a.set_label(&mut wrong)?;
+        a.push(99)?;
+        a.call(l.import(3))
+    });
+    let dir = scratch("iphlpapi_path", &[("T.EXE", exe)]);
+    fs::create_dir(dir.join("OTHER")).unwrap();
+    fs::write(dir.join("OTHER/IPHLPAPI.DLL"), seven_dll()).unwrap();
+    let mut cpu = Cpu::new(dir);
+    cpu.bus.win32.enabled = true;
+    cpu.bus.win32.version = rust_dos::config::WindowsVersion::Win98Se;
+    cpu.host_console = Some(HostConsole::default());
+    cpu.load_shell();
+    assert!(cpu.load_executable("T.EXE", None));
+    assert!(run_to_exit(&mut cpu, 200), "{}", printed(&cpu));
+    assert_eq!(cpu.errorlevel, 7, "{}", printed(&cpu));
+}

@@ -25,6 +25,9 @@ pub static DLL: Dll = Dll {
 fn get_adapters_info(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     const SIZE: u32 = 640;
     let (out, len) = (args[0], args[1]);
+    // The probe covers a null length pointer. For inaccessible guest
+    // memory, reject the request before writing through that pointer.
+    // The error for bad non-null pointers is a defensive choice.
     if len == 0 || !allows(cpu, len, 4, true) {
         return Some(87); // ERROR_INVALID_PARAMETER
     }

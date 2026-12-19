@@ -1008,11 +1008,17 @@ pub(super) fn load_module(
     // A built-in DLL, by its name alone or in the system directory. Under
     // Windows 98 SE one that isn't in the process is mapped as data from
     // its file (`builtin_as_data`).
-    // Keep using a supplied IPHLPAPI. The built-in one only knows
-    // GetAdaptersInfo, and programs may need the other exports.
+    // A supplied IPHLPAPI can have other exports. For a bare name,
+    // let the normal lookup below reuse a copy loaded by full path,
+    // even from outside the search path.
     let builtin = builtin_for(l.bus, &file).filter(|_| {
-        file != super::iphlpapi::DLL.name
-            || find_file(l, name, &file).is_none_or(|p| l.bus.disk.is_system_entry(&p))
+        if file != super::iphlpapi::DLL.name {
+            return true;
+        }
+        if !has_path && l.process.module(&file).is_some() {
+            return false;
+        }
+        find_file(l, name, &file).is_none_or(|p| l.bus.disk.is_system_entry(&p))
     });
     if let Some(index) = builtin.filter(|_| !has_path || in_system) {
         let attached = l
