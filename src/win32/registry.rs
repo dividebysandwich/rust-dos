@@ -114,6 +114,8 @@ const SEED: &str = r#"REGEDIT4
 
 [HKEY_LOCAL_MACHINE\Software\Microsoft\Windows\CurrentVersion\App Paths]
 
+[HKEY_LOCAL_MACHINE\Software\Microsoft\Windows\CurrentVersion\Fonts]
+
 [HKEY_LOCAL_MACHINE\Software\Microsoft\Windows\CurrentVersion\Run]
 
 [HKEY_LOCAL_MACHINE\Software\Microsoft\Windows\CurrentVersion\RunOnce]
@@ -2171,6 +2173,22 @@ mod tests {
         assert_eq!(value("WinDir"), b"C:\\WINDOWS\0");
         assert_eq!(value("SysDir"), b"C:\\WINDOWS\\SYSTEM\0");
         assert_eq!(value("BootDir"), b"C:\\\0");
+    }
+
+    #[test]
+    fn the_seed_has_the_fonts_key() {
+        for version in [Win95, Win98Se] {
+            let registry = Registry::seeded(None, version);
+            assert!(
+                registry
+                    .find(
+                        LOCAL_MACHINE,
+                        "SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Fonts",
+                    )
+                    .is_some(),
+                "{version:?}"
+            );
+        }
     }
 
     #[test]
