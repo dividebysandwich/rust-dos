@@ -54,6 +54,7 @@ mod glide;
 pub(crate) mod heap;
 pub mod identity;
 mod imagehlp;
+mod iphlpapi;
 mod imm32;
 pub(crate) mod inf;
 pub(crate) mod kernel32;

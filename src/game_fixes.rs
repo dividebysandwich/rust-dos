@@ -2012,6 +2012,19 @@ pub const FIXES: &[Fix] = &[
         },
     },
     Fix {
+        name: "nfl-football-win31-ticks",
+        game: "NFL Football (Konami, for Windows)",
+        reason: "its play clock gains each frame's GetTickCount milliseconds divided by 10, \
+                 the remainder dropped, so it stands still and the ball is never snapped \
+                 when frames take less than 10 ms: Windows 3.1's GetTickCount moves on in \
+                 steps of 54.925 ms, and every millisecond here",
+        kind: Kind::Win32Shims {
+            program: "NFL.EXE",
+            size: 295_040,
+            shims: Shims::of(&[Shim::Win31Ticks]),
+        },
+    },
+    Fix {
         name: "rebel2-gus-port",
         game: "Star Wars: Rebel Assault II",
         reason: "accepting the first start's hardware detection drops to the DOS prompt: the \

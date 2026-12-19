@@ -4367,6 +4367,7 @@ as Win32s's; its file and other programs don't change.
 | `jungle-jack-opl-delay` | Jungle Jack (with Sound Blaster music) | The scrolling stutters a few times a second, in DOSBox too, and by the same timing on a real PC: the music driver's waits after each FM register write hide the screen's retrace from the game, which then shows a frame twice | Takes the waits out of the driver, `SOUND\SBLASTER.MDI`, which rust-dos's FM chip doesn't need; it writes the same registers and values. Another game with this build of the driver loses the same waits |
 | `lol2-virtual-size` | Lands of Lore: Guardians of Destiny | In Huline's cantina, after Baccata speaks, the game stops with "Memory allocation of 1309694 bytes failed!!" | Patches its launchers, LOLG.EXE and SETUPG.EXE, when LOLG.DAT is beside them, to give DOS/4GW 32 MB of virtual memory instead of 24 MB |
 | `ishar3-disk-speed-div-zero` | Ishar 3: The Seven Gates of Infinity (GOG `1.00 GOG v2`) | On startup the game exits to DOS with code 1 after switching to graphics mode: its `s.tst` read-speed benchmark divides 9,000,000 by the elapsed 60 Hz ticks without checking for zero, and reads faster than ~9 MB/s (the default `hard_disk_speed=maximum`, `fast` at ~15 MB/s, or a cached drive) take 0 ticks | Patches `START.EXE` as its DOS extender reads it to clamp the elapsed tick count to at least 1, keeping the handle close and fallback path intact |
+| `nfl-football-win31-ticks` | NFL Football (Konami, for Windows, the two-floppy release of 1994, on the built-in Windows) | Before a snap or a kickoff the play clock stands still and a click doesn't snap the ball, at `cycles=auto` and at any speed from about 10000 cycles up. The game adds the milliseconds of each frame's GetTickCount divided by 10 to its clock and drops the remainder, so a frame shorter than 10 ms adds nothing. Its clock moves on every millisecond here, and in steps of about 5 ms on Windows 98 SE, so a fast PC stops it there too; on Windows 3.1, which the game was made for, it moves on in steps of 54.925 ms, and the clock runs at any speed | Gives NFL.EXE's task Windows 3.1's GetTickCount, GetCurrentTime and GetSystemMSecCount, with its messages' times and its timers at the same ticks (as the `win32_shims` setting's `win31` does). Other programs keep Windows 98's |
 | `rebel2-gus-port` | Star Wars: Rebel Assault II (the US rerelease of January 1996) | On the first start the game offers to detect the hardware. With the emulator's default sound cards, answering Yes drops back to the DOS prompt and the game doesn't start (answering No and choosing the card by hand avoids it). A real PC with a Gravis UltraSound at 240h has the same bug: the detection sets the card's mixer through the wrong port, the system timer's, and the timer then runs so fast that the launcher crashes | Patches the launcher, `LAUNCH\RA2.EXE`, as DOS/4GW reads it, so the detection sets the mixer on the card. Detection then finishes and the game plays with UltraSound sound |
 | `microprose-dswap` | F-117A, F-19, Gunship 2000, Covert Action | DSWAP.EXE wants the original install disk and waits for it | Skips DSWAP.EXE with exit code 1, as if the disk was there |
 | `microprose-player` | The same games | Their PLAYER.EXE, the title and cutscene player, loops forever without the copy protection's data | Skips PLAYER.EXE, when DSWAP.EXE is beside it, with exit code 0 |
@@ -4509,6 +4510,33 @@ Loading a state or rewinding in softcore mode starts the achievements'
 logic over, as they wait for their conditions to be false again.
 
 ## Mounting drives
+
+If a program looks for `C:\GAME\PLAY.EXE`, make the folder that contains
+`GAME` drive C:. For example, if the file is in `DOS Files\GAME`, start
+Rust-DOS with `rust-dos --dir "DOS Files"`. To keep that choice, put
+`C = "DOS Files"` under `[drives]` in the configuration file. A relative
+path there starts at the folder containing the configuration file.
+
+At the DOS prompt, C: already has a folder. To change it as in DOSBox,
+unmount it first. If C: is current, the prompt switches to Z:. Mount the
+new folder and switch back to C:. Use a host path, since a path on the
+old C: no longer works after you unmount it.
+
+```dos
+MOUNT -u C
+MOUNT C "DOS Files"
+C:
+```
+
+Unmounting closes open files on C: and leaves the drive empty and
+read-only until you mount the new folder. The old folder stays on your
+computer. To keep it available in DOS too, use `REMOUNT C D` instead of
+`MOUNT -u C` if D: is free. For a folder on that drive, you can then use
+`SUBST C: D:\GAME` and switch back with `C:`.
+
+A save made while C: is empty restores it empty. Older builds reject
+that mapping. In older saves an empty C: looks like an image held in
+memory, so loading one keeps the current C: as before.
 
 Dropping something onto the window uses it: a GOG game's folder or a DOSBox
 configuration file is [imported](#game-profiles) as a game and launched, a
@@ -5095,14 +5123,25 @@ package's `os=win311` puts the system on C: and the game on D:. An image
 of the same name comes before it. It can't be booted or mounted by
 number.
 
-`REMOUNT C D` moves a drive to another letter: the game on C: becomes D:, the shared disk of a system booted from an
-image then mounted on C: (see below). C: is left empty in its place.
+`REMOUNT C D` moves C: to D: and leaves C: empty. A system booted from an
+image then mounted on C: can use D: as its shared disk (see below). Run
+`MOUNT` first to find a free letter. If D: is taken, use a free letter
+in its place in the REMOUNT and SUBST commands below.
 
-`SUBST E: C:\GAMES\KEEN` makes a folder a drive of its own, with what is
-written there going where the folder's drive puts it (a game's changes
-folder, for an archive). `SUBST C: X:\GAME` after `REMOUNT C X` makes a
-game's folder C:, for a game packed in a folder. `SUBST E: /D` takes the drive away again (C: is left empty).
-When a game ends, the drives it changed this way are as they were.
+To make a game's folder the root of C:, run these commands at the DOS
+prompt or in `[autoexec]`:
+
+```dos
+REMOUNT C D
+SUBST C: D:\GAME
+C:
+```
+
+`SUBST E: C:\GAMES\KEEN` makes a folder a drive of its own. Writes go
+where the folder's drive puts them (a game's changes folder for an
+archive). `SUBST E: /D` takes the drive away again. Removing C: this way
+leaves it empty. When a game ends, the drives it changed this way are as
+they were.
 
 ### Host folders in a booted system
 

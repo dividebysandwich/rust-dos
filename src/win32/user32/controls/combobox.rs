@@ -1063,10 +1063,16 @@ pub fn combobox_proc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         CB_FINDSTRINGEXACT => forward(cpu, &mut c, LB_FINDSTRINGEXACT, wp, lp),
         CB_SETITEMHEIGHT => {
             if wp as i32 == -1 {
-                if (lp as i32) < 32768 {
+                // Windows 98 takes up to 255 for the selection field and
+                // refuses 256 (fixtures/probe-win16-listbox-index).
+                if (lp as i32) <= 255 {
                     c.c.edit_height = lp as i32 + 2;
                     c.relayout(cpu);
-                    lp as i32
+                    // Windows 98 returns 0
+                    // (fixtures/probe-win16-listbox-index). A negative
+                    // height isn't probed (#4704): it gets the answer it
+                    // had before.
+                    if (lp as i32) < 0 { lp as i32 } else { 0 }
                 } else {
                     CB_ERR
                 }
@@ -1077,10 +1083,21 @@ pub fn combobox_proc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             }
         }
         CB_GETITEMHEIGHT => {
-            if wp as i32 >= 0 {
+            // A negative index other than -1 gives the items' height on
+            // Windows 98 in a fixed-height combo box. A variable-height one
+            // isn't probed (#4704) and gives the field's height, as it did
+            // for Win32 programs before.
+            let variable = c.c.style & CBS_OWNERDRAWVARIABLE != 0;
+            if (wp as i32) >= 0 || (wp as i32 != -1 && !variable) {
                 forward(cpu, &mut c, LB_GETITEMHEIGHT, wp, 0)
-            } else {
+            } else if wp as i32 != -1 {
                 c.text_area_height(cpu)
+            } else {
+                // -1, and only -1, is the selection field: 18 for the
+                // system font on Windows 98, and what CB_SETITEMHEIGHT set
+                // (fixtures/probe-win16-listbox-index). The field's text
+                // area is 2 pixels higher.
+                c.text_area_height(cpu) - 2
             }
         }
         CB_RESETCONTENT => {

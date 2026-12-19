@@ -51,8 +51,8 @@ Usage: MOUNT drive directory|archive [-t floppy|hdd|cdrom] [-label NAME] [-ro]\r
        MOUNT drive image [image ...] [-t floppy|hdd|cdrom] [-label NAME] [-ro]\r
                          [-chs C,H,S] [-size 512,S,H,C] [-overlay DIR|-inplace]\r
        MOUNT number image [image ...] [-chs C,H,S] [-ro] [-overlay DIR]\r
-       MOUNT -u drive\r
-       MOUNT             lists the drives\r
+       MOUNT -u drive    unmount a drive (MOUNT alone lists drives)\r
+To change C:, run MOUNT -u C, then MOUNT C \"DOS Files\", then C:\r
 An image can be on a mounted drive (C:\\GAME\\CD.CUE), and a wildcard\r
 (disk*.img) mounts the images that match. Ctrl+F4 puts the next image of a\r
 list in. -pr takes relative paths from the configuration file's folder.\r

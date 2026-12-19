@@ -221,6 +221,7 @@ pub static DLLS: &[&Dll] = &[
     &super::shdocvw::DLL,
     &super::setupapi::DLL,
     &super::wintrust::DLL,
+    &super::iphlpapi::DLL,
     &super::mfc42::DLL,
 ];
 
@@ -910,6 +911,7 @@ mod tests {
         "SHDOCVW.DLL",
         "SETUPAPI.DLL",
         "WINTRUST.DLL",
+        "IPHLPAPI.DLL",
         "MFC42.DLL",
     ];
 

@@ -4098,6 +4098,7 @@ DocumentPropertiesA
 
 DLL MPR.DLL
 WNetGetConnectionA
+WNetGetUserA
 
 DLL D3D8.DLL
 D3D8GetSWInfo
@@ -6530,6 +6531,9 @@ SetupDiGetDeviceInstanceIdA
 
 DLL WINTRUST.DLL
 WinVerifyTrust
+
+DLL IPHLPAPI.DLL
+GetAdaptersInfo
 
 DLL MFC42.DLL
 AfxGetModuleState

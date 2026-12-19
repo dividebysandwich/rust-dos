@@ -725,6 +725,144 @@ fn a_subclassed_combo_box_gives_back_the_selected_items_text() {
     assert_eq!(exit, 1, "{log}");
 }
 
+/// SendMessage(SI, msg, wParam, lParam).
+fn send(p: &mut Program, msg: u16, wp: u16, lp: u32) {
+    p.code
+        .emit(&[0x56])
+        .push(msg)
+        .push(wp)
+        .push((lp >> 16) as u16)
+        .push(lp as u16)
+        .call("USER", SEND_MESSAGE);
+}
+
+/// Windows 3.1's numbers of the list box's and combo box's messages.
+const LB_ADDSTRING16: u16 = 0x0401;
+const LB_SETSEL16: u16 = 0x0406;
+const LB_SETCURSEL16: u16 = 0x0407;
+const LB_GETCURSEL16: u16 = 0x0409;
+const LB_GETSELCOUNT16: u16 = 0x0411;
+const LB_SETTOPINDEX16: u16 = 0x0418;
+const LB_GETTOPINDEX16: u16 = 0x040F;
+const LB_GETITEMDATA16: u16 = 0x041A;
+const LB_SETITEMDATA16: u16 = 0x041B;
+const LB_SETCARETINDEX16: u16 = 0x041F;
+const LB_GETCARETINDEX16: u16 = 0x0420;
+const CB_ADDSTRING16: u16 = 0x0403;
+const CB_GETCURSEL16: u16 = 0x0407;
+const CB_SETCURSEL16: u16 = 0x040E;
+const LBS_EXTENDEDSEL: u32 = 0x0800;
+
+/// A list box (`style`) with the items "a", "b" and "c", its window in SI.
+fn list_of_three(p: &mut Program, class: &'static [u8], style: u32, add: u16) {
+    p.create_window(class, POPUP | style, [0, 0, 100, 40], false, 0);
+    p.code.emit(&[0x8B, 0xF0]); // mov si,ax
+    send_string(p, add, 0, b"a\0");
+    send_string(p, add, 0, b"b\0");
+    send_string(p, add, 0, b"c\0");
+}
+
+#[test]
+fn lb_setcursel_ffff_from_win16_clears_the_selection() {
+    // NFL Football for Windows (#4017) clears the other list of its Open
+    // dialog with LB_SETCURSEL FFFFh. On Windows 98 SE a Win16 program's
+    // FFFFh is -1: the list box returns LB_ERR and has no selection
+    // (fixtures/probe-win16-listbox-index). Exit code 1, or which check
+    // failed.
+    let mut p = Program::default();
+    list_of_three(&mut p, b"LISTBOX\0", 0, LB_ADDSTRING16);
+    send(&mut p, LB_SETCURSEL16, 1, 0);
+    expect_ax(&mut p.code, 1, 2);
+    send(&mut p, LB_SETCURSEL16, 0xFFFF, 0);
+    expect_ax(&mut p.code, 0xFFFF, 3);
+    send(&mut p, LB_GETCURSEL16, 0, 0);
+    expect_ax(&mut p.code, 0xFFFF, 4);
+    p.code.emit(&[0xB0, 0x01]).exit_al();
+    let (exit, log) = run("lb_setcursel_ffff", p.build());
+    assert_eq!(exit, 1, "{log}");
+}
+
+#[test]
+fn cb_setcursel_ffff_from_win16_clears_the_selection() {
+    // As LB_SETCURSEL: CB_SETCURSEL FFFFh empties a drop-down list's
+    // selection on Windows 98 SE (fixtures/probe-win16-listbox-index).
+    // Exit code 1, or which check failed.
+    const CBS_DROPDOWNLIST: u32 = 0x0003;
+    let mut p = Program::default();
+    p.create_window(
+        b"COMBOBOX\0",
+        POPUP | CBS_DROPDOWNLIST,
+        [0, 0, 100, 100],
+        false,
+        0,
+    );
+    p.code.emit(&[0x8B, 0xF0]); // mov si,ax
+    send_string(&mut p, CB_ADDSTRING16, 0, b"a\0");
+    send_string(&mut p, CB_ADDSTRING16, 0, b"b\0");
+    send(&mut p, CB_SETCURSEL16, 1, 0);
+    expect_ax(&mut p.code, 1, 2);
+    send(&mut p, CB_SETCURSEL16, 0xFFFF, 0);
+    expect_ax(&mut p.code, 0xFFFF, 3);
+    send(&mut p, CB_GETCURSEL16, 0, 0);
+    expect_ax(&mut p.code, 0xFFFF, 4);
+    p.code.emit(&[0xB0, 0x01]).exit_al();
+    let (exit, log) = run("cb_setcursel_ffff", p.build());
+    assert_eq!(exit, 1, "{log}");
+}
+
+#[test]
+fn lb_setsel_with_ffff_in_lparam_selects_every_item() {
+    // Windows 3.1's LB_SETSEL takes the index in lParam's low word, and
+    // FFFFh there is every item, on Windows 98 SE
+    // (fixtures/probe-win16-listbox-index). Exit code 1, or which check
+    // failed.
+    let mut p = Program::default();
+    list_of_three(&mut p, b"LISTBOX\0", LBS_EXTENDEDSEL, LB_ADDSTRING16);
+    send(&mut p, LB_SETSEL16, 1, 0xFFFF);
+    expect_ax(&mut p.code, 0, 2);
+    send(&mut p, LB_GETSELCOUNT16, 0, 0);
+    expect_ax(&mut p.code, 3, 3);
+    send(&mut p, LB_SETSEL16, 0, 0xFFFF);
+    expect_ax(&mut p.code, 0, 4);
+    send(&mut p, LB_GETSELCOUNT16, 0, 0);
+    expect_ax(&mut p.code, 0, 5);
+    p.code.emit(&[0xB0, 0x01]).exit_al();
+    let (exit, log) = run("lb_setsel_ffff", p.build());
+    assert_eq!(exit, 1, "{log}");
+}
+
+#[test]
+fn a_list_box_takes_an_index_of_ffff_as_windows_98_does() {
+    // Windows 98 SE, for a Win16 program's FFFFh and a Win32 one's -1
+    // alike (fixtures/probe-win16-listbox-index): LB_SETITEMDATA gives
+    // every item the data and returns 1, LB_SETTOPINDEX returns LB_ERR
+    // and keeps the top item, and LB_SETCARETINDEX returns 0, takes the
+    // caret off every item and scrolls back to the first. Exit code 1, or
+    // which check failed.
+    let mut p = Program::default();
+    list_of_three(&mut p, b"LISTBOX\0", 0, LB_ADDSTRING16);
+    send(&mut p, LB_SETITEMDATA16, 0xFFFF, 0x77);
+    expect_ax(&mut p.code, 1, 2);
+    send(&mut p, LB_GETITEMDATA16, 2, 0);
+    expect_ax(&mut p.code, 0x77, 3);
+    send(&mut p, LB_SETTOPINDEX16, 0xFFFF, 0);
+    expect_ax(&mut p.code, 0xFFFF, 4);
+    send(&mut p, LB_GETTOPINDEX16, 0, 0);
+    expect_ax(&mut p.code, 0, 5);
+    send(&mut p, LB_SETCARETINDEX16, 2, 0);
+    expect_ax(&mut p.code, 0, 6);
+    send(&mut p, LB_SETCARETINDEX16, 0xFFFF, 0);
+    expect_ax(&mut p.code, 0, 7);
+    send(&mut p, LB_GETCARETINDEX16, 0, 0);
+    expect_ax(&mut p.code, 0xFFFF, 8);
+    // The caret at the last item scrolled the list; -1 scrolls it back.
+    send(&mut p, LB_GETTOPINDEX16, 0, 0);
+    expect_ax(&mut p.code, 0, 9);
+    p.code.emit(&[0xB0, 0x01]).exit_al();
+    let (exit, log) = run("lb_index_ffff", p.build());
+    assert_eq!(exit, 1, "{log}");
+}
+
 #[test]
 fn a_subclassed_edit_control_replaces_and_gives_back_a_line() {
     // EM_REPLACESEL's string and EM_GETLINE's buffer, whose first word
@@ -2300,5 +2438,88 @@ fn win16_wm_getdlgcode_thunks_msg_pointer() {
         ]);
     p.code.patch(proc_at, proc);
     let (exit, log) = run("wm_getdlgcode_msg16", p.build());
+    assert_eq!(exit, 1, "{log}");
+}
+
+#[test]
+fn a_combo_box_takes_an_index_of_ffff_as_windows_98_does() {
+    // Windows 98 SE (fixtures/probe-win16-listbox-index): CB_SETITEMDATA
+    // FFFFh gives every item the data and returns 1, CB_GETITEMHEIGHT
+    // FFFFh gives the selection field's height, and CB_SETITEMHEIGHT
+    // FFFFh sets it and returns 0. Exit code 1, or which check failed.
+    const CB_GETITEMDATA16: u16 = 0x0410;
+    const CB_SETITEMDATA16: u16 = 0x0411;
+    const CB_SETITEMHEIGHT16: u16 = 0x0413;
+    const CB_GETITEMHEIGHT16: u16 = 0x0414;
+    const CBS_DROPDOWNLIST: u32 = 0x0003;
+    let mut p = Program::default();
+    p.create_window(
+        b"COMBOBOX\0",
+        POPUP | CBS_DROPDOWNLIST,
+        [0, 0, 100, 100],
+        false,
+        0,
+    );
+    p.code.emit(&[0x8B, 0xF0]); // mov si,ax
+    send_string(&mut p, CB_ADDSTRING16, 0, b"a\0");
+    send_string(&mut p, CB_ADDSTRING16, 0, b"b\0");
+    send(&mut p, CB_SETITEMDATA16, 0xFFFF, 0x77);
+    expect_ax(&mut p.code, 1, 2);
+    send(&mut p, CB_GETITEMDATA16, 1, 0);
+    expect_ax(&mut p.code, 0x77, 3);
+    send(&mut p, CB_SETITEMHEIGHT16, 0xFFFF, 30);
+    expect_ax(&mut p.code, 0, 4);
+    send(&mut p, CB_GETITEMHEIGHT16, 0xFFFF, 0);
+    expect_ax(&mut p.code, 30, 5);
+    send(&mut p, CB_SETITEMHEIGHT16, 0xFFFF, 256);
+    expect_ax(&mut p.code, 0xFFFF, 6);
+    send(&mut p, CB_GETITEMHEIGHT16, 0xFFFE, 0);
+    expect_ax(&mut p.code, 16, 7);
+    p.code.emit(&[0xB0, 0x01]).exit_al();
+    let (exit, log) = run("cb_index_ffff", p.build());
+    assert_eq!(exit, 1, "{log}");
+}
+
+#[test]
+fn lb_setsel_moves_the_caret_to_the_item_it_selects() {
+    // Windows 98 SE (fixtures/probe-win16-listbox-index): LB_SETSEL with
+    // TRUE moves the caret and the anchor to the item, and with FALSE, or
+    // for every item, leaves the caret. Exit code 1, or which check failed.
+    const LB_GETANCHORINDEX16: u16 = 0x041E;
+    let mut p = Program::default();
+    list_of_three(&mut p, b"LISTBOX\0", LBS_EXTENDEDSEL, LB_ADDSTRING16);
+    send(&mut p, LB_SETSEL16, 1, 2);
+    send(&mut p, LB_GETCARETINDEX16, 0, 0);
+    expect_ax(&mut p.code, 2, 2);
+    send(&mut p, LB_GETANCHORINDEX16, 0, 0);
+    expect_ax(&mut p.code, 2, 5);
+    send(&mut p, LB_SETSEL16, 0, 1);
+    send(&mut p, LB_GETCARETINDEX16, 0, 0);
+    expect_ax(&mut p.code, 2, 3);
+    send(&mut p, LB_SETSEL16, 1, 0xFFFF);
+    send(&mut p, LB_GETCARETINDEX16, 0, 0);
+    expect_ax(&mut p.code, 2, 4);
+    p.code.emit(&[0xB0, 0x01]).exit_al();
+    let (exit, log) = run("lb_setsel_caret", p.build());
+    assert_eq!(exit, 1, "{log}");
+}
+
+#[test]
+fn a_single_selection_list_refuses_lb_setsel_and_a_top_index_past_the_end() {
+    // Windows 98 SE (fixtures/probe-win16-listbox-index): LB_SETSEL
+    // returns LB_ERR in a single-selection list and keeps the selection,
+    // and so does LB_SETTOPINDEX with the count. Exit code 1, or which
+    // check failed.
+    let mut p = Program::default();
+    list_of_three(&mut p, b"LISTBOX\0", 0, LB_ADDSTRING16);
+    send(&mut p, LB_SETCURSEL16, 0, 0);
+    send(&mut p, LB_SETSEL16, 1, 1);
+    expect_ax(&mut p.code, 0xFFFF, 2);
+    send(&mut p, LB_GETCURSEL16, 0, 0);
+    expect_ax(&mut p.code, 0, 3);
+    send(&mut p, LB_SETTOPINDEX16, 3, 0);
+    expect_ax(&mut p.code, 0xFFFF, 4);
+    p.code.emit(&[0xB0, 0x01]).exit_al();
+    let (exit, log) = run("lb_single_setsel", p.build());
     assert_eq!(exit, 1, "{log}");
 }

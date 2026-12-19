@@ -8,7 +8,11 @@
 //! (`loader::load_builtin`). Which entry point runs first hasn't been
 //! probed.
 //!
-//! The names are those the probe in `fixtures/probe-system-imports`
+//! For IPHLPAPI, tests/win32/data/getadaptersinfo records the import
+//! table separately from the modules present at run time. The loader
+//! skips unavailable dependencies.
+//!
+//! The other names are those the probe in `fixtures/probe-system-imports`
 //! read from the DLLs of a Windows 98 SE installation, with DirectX 9.0c
 //! installed from its redistributable, in import table order. MFC42
 //! comes from the same directory on the Windows 98 SE reference
@@ -238,6 +242,17 @@ static IMPORTS: &[(&str, &[&str])] = &[
         &["CRTDLL.DLL", "OPENGL32.DLL", "KERNEL32.DLL", "USER32.DLL"],
     ),
     ("IMAGEHLP.DLL", &["KERNEL32.DLL"]),
+    (
+        "IPHLPAPI.DLL",
+        &[
+            "MSVCRT.DLL",
+            "KERNEL32.DLL",
+            "WS2_32.DLL",
+            "ICMP.DLL",
+            "DHCPCSVC.DLL",
+            "IPCFGDLL.DLL",
+        ],
+    ),
     ("LZ32.DLL", &["KERNEL32.DLL"]),
     (
         "MFC42.DLL",

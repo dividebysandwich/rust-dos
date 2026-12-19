@@ -403,14 +403,38 @@ impl Bus {
         }
     }
 
+    /// MOUNT -u C leaves the same empty drive as REMOUNT C. Only the
+    /// shell allows this, and it switches away from C: if it was current.
+    pub(crate) fn shell_unmount(&mut self, drive: u8) -> Result<(), String> {
+        use crate::disk::{DRIVE_C, DRIVE_Z, DriveKind};
+
+        if drive != DRIVE_C {
+            return self.unmount_drive(drive);
+        }
+        self.shared_in_use(drive)?;
+        if self.disk.drive_kind(drive) == Some(DriveKind::Virtual) {
+            return Err("Drive C: is already empty".to_string());
+        }
+        self.disk.empty_drive_c();
+        if self.disk.get_current_drive() == DRIVE_C {
+            self.disk.set_current_drive(DRIVE_Z);
+        }
+        self.drive_unmounted(drive);
+        Ok(())
+    }
+
     /// Unmount a DOS drive and refresh the BIOS view of the drive set.
     pub fn unmount_drive(&mut self, drive: u8) -> Result<(), String> {
         self.shared_in_use(drive)?;
         let result = self.disk.unmount(drive);
+        self.drive_unmounted(drive);
+        result
+    }
+
+    fn drive_unmounted(&mut self, drive: u8) {
         self.cdaudio.stop_drive(drive);
         self.booted_media_changed(drive);
         self.sync_drive_bda();
-        result
     }
 
     /// The drive `from` as `to` (REMOUNT): the same
