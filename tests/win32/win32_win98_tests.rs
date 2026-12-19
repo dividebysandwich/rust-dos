@@ -4887,6 +4887,10 @@ fn filter_under_msvcrt() -> Vec<u8> {
 fn msvcrt_takes_the_filter_and_calls_the_one_before() {
     let (code, text) = run(Win98Se, "msvcrt_filter", filter_under_msvcrt());
     assert_eq!(code, 42, "{text}");
+    // Under Windows 95, which no probe ran on, the runtime's filter goes
+    // in place only of none, as before.
+    let (code, text) = run(Win95, "msvcrt_filter_95", filter_under_msvcrt());
+    assert_eq!(code, 1, "{text}");
 }
 
 /// A program that sets filter A, loads MSVCRT.DLL, sets filter B and
@@ -5135,10 +5139,10 @@ fn filter_after_a_failed_load() -> Vec<u8> {
     })
 }
 
-/// On Windows 98 SE no entry point of a load that fails runs, so
-/// MSVCRT.DLL, there for CRTDLL.DLL's forwarders, doesn't take the
-/// filter for a DLL that imports it when the DLL's load fails. The
-/// built-in Windows puts back the filter that taking it changed.
+/// MSVCRT.DLL, there for CRTDLL.DLL's forwarders, doesn't keep the filter
+/// it took for a DLL that imports it when that DLL's load fails: the
+/// load is taken back, the filter with it. No probe shows what Windows
+/// 98 SE does there (#4641).
 #[test]
 fn a_failed_load_leaves_the_filter() {
     let more = [
