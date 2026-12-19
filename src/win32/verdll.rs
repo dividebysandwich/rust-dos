@@ -574,6 +574,7 @@ fn builtin_node(
         "SETUPAPI" => [5, 0, 1671, 1],
         // And its WINTRUST.DLL (wintrust.rs).
         "WINTRUST" => [5, 131, 1877, 3],
+        "IPHLPAPI" => [5, 0, 1717, 2],
         // Windows 98 SE's, from Internet Explorer 5.
         "SHLWAPI" | "WININET" | "SHFOLDER" | "MSXML" | "SHDOCVW" => [5, 0, 2614, 3500],
         // Its IEXPLORE.EXE (iexplore.rs, fixtures/probe-iexplore-exe).

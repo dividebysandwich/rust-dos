@@ -1630,6 +1630,7 @@ fn from_windows_98(file: &str) -> bool {
         super::shdocvw::DLL.name,
         super::setupapi::DLL.name,
         super::wintrust::DLL.name,
+        super::iphlpapi::DLL.name,
     ]
     .contains(&file)
 }

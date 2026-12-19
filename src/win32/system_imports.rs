@@ -9,7 +9,8 @@
 //! probed.
 //!
 //! The names are those the probe in `fixtures/probe-system-imports`
-//! read from the DLLs of a Windows 98 SE installation, with DirectX 9.0c
+//! read (for IPHLPAPI, tests/win32/data/getadaptersinfo instead)
+//! from the DLLs of a Windows 98 SE installation, with DirectX 9.0c
 //! installed from its redistributable, in import table order. Delay-load
 //! imports, which Windows loads only when they are first called, are
 //! left out. A DLL that imports nothing (KERNEL32.DLL, IMM32.DLL), or
@@ -235,6 +236,17 @@ static IMPORTS: &[(&str, &[&str])] = &[
         &["CRTDLL.DLL", "OPENGL32.DLL", "KERNEL32.DLL", "USER32.DLL"],
     ),
     ("IMAGEHLP.DLL", &["KERNEL32.DLL"]),
+    (
+        "IPHLPAPI.DLL",
+        &[
+            "MSVCRT.DLL",
+            "KERNEL32.DLL",
+            "WS2_32.DLL",
+            "ICMP.DLL",
+            "DHCPCSVC.DLL",
+            "IPCFGDLL.DLL",
+        ],
+    ),
     ("LZ32.DLL", &["KERNEL32.DLL"]),
     ("MPR.DLL", &["KERNEL32.DLL", "USER32.DLL", "ADVAPI32.DLL"]),
     (

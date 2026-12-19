@@ -521,6 +521,11 @@ queued datagrams, and they stay open when the room changes. A state
 made before the sockets were saved has none, so restart the program
 after loading one.
 
+On the Windows 98 settings, IPHLPAPI's GetAdaptersInfo reports one
+disconnected dial-up adapter, as on Windows 98 SE without an active
+connection. It reports neither the host's network adapters nor the
+address of the virtual LAN room.
+
 DirectPlay 8 (DPNET.DLL), which DirectX 8 games use, has no network:
 none of its connections can start, so such a game finds no connection
 for network play and plays alone. TAPI32 is there as on a machine with

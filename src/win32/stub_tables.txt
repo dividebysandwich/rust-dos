@@ -6531,6 +6531,9 @@ SetupDiGetDeviceInstanceIdA
 DLL WINTRUST.DLL
 WinVerifyTrust
 
+DLL IPHLPAPI.DLL
+GetAdaptersInfo
+
 MODULE KERNEL
 CallReturn16
 Thunk16

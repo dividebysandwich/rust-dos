@@ -1,0 +1,142 @@
+imports MSVCRT.dll
+imports KERNEL32.dll
+imports WS2_32.dll
+imports ICMP.dll
+imports dhcpcsvc.dll
+imports ipcfgdll.dll
+case 0 result 111 length 640 last 0 ordinal17 1
+case 1 result 111 length 640 last 0 ordinal17 1
+case 2 result 111 length 640 last 0 ordinal17 1
+case 3 result 111 length 640 last 0 ordinal17 1
+case 4 result 0 length 640 last 0 ordinal17 1
+offset 268 byte 80
+offset 269 byte 80
+offset 270 byte 80
+offset 271 byte 32
+offset 272 byte 65
+offset 273 byte 100
+offset 274 byte 97
+offset 275 byte 112
+offset 276 byte 116
+offset 277 byte 101
+offset 278 byte 114
+offset 279 byte 46
+offset 400 byte 6
+offset 404 byte 68
+offset 405 byte 69
+offset 406 byte 83
+offset 407 byte 84
+offset 412 byte 2
+offset 415 byte 1
+offset 416 byte 6
+offset 420 byte 1
+offset 432 byte 48
+offset 433 byte 46
+offset 434 byte 48
+offset 435 byte 46
+offset 436 byte 48
+offset 437 byte 46
+offset 438 byte 48
+offset 448 byte 48
+offset 449 byte 46
+offset 450 byte 48
+offset 451 byte 46
+offset 452 byte 48
+offset 453 byte 46
+offset 454 byte 48
+offset 464 byte 1
+offset 512 byte 50
+offset 513 byte 53
+offset 514 byte 53
+offset 515 byte 46
+offset 516 byte 50
+offset 517 byte 53
+offset 518 byte 53
+offset 519 byte 46
+offset 520 byte 50
+offset 521 byte 53
+offset 522 byte 53
+offset 523 byte 46
+offset 524 byte 50
+offset 525 byte 53
+offset 526 byte 53
+offset 528 byte 48
+offset 529 byte 46
+offset 530 byte 48
+offset 531 byte 46
+offset 532 byte 48
+offset 533 byte 46
+offset 534 byte 48
+offset 633 byte 166
+offset 634 byte 206
+offset 635 byte 18
+offset 637 byte 166
+offset 638 byte 206
+offset 639 byte 18
+case 5 result 0 length 8192 last 0 ordinal17 1
+offset 268 byte 80
+offset 269 byte 80
+offset 270 byte 80
+offset 271 byte 32
+offset 272 byte 65
+offset 273 byte 100
+offset 274 byte 97
+offset 275 byte 112
+offset 276 byte 116
+offset 277 byte 101
+offset 278 byte 114
+offset 279 byte 46
+offset 400 byte 6
+offset 404 byte 68
+offset 405 byte 69
+offset 406 byte 83
+offset 407 byte 84
+offset 412 byte 2
+offset 415 byte 1
+offset 416 byte 6
+offset 420 byte 1
+offset 432 byte 48
+offset 433 byte 46
+offset 434 byte 48
+offset 435 byte 46
+offset 436 byte 48
+offset 437 byte 46
+offset 438 byte 48
+offset 448 byte 48
+offset 449 byte 46
+offset 450 byte 48
+offset 451 byte 46
+offset 452 byte 48
+offset 453 byte 46
+offset 454 byte 48
+offset 464 byte 1
+offset 512 byte 50
+offset 513 byte 53
+offset 514 byte 53
+offset 515 byte 46
+offset 516 byte 50
+offset 517 byte 53
+offset 518 byte 53
+offset 519 byte 46
+offset 520 byte 50
+offset 521 byte 53
+offset 522 byte 53
+offset 523 byte 46
+offset 524 byte 50
+offset 525 byte 53
+offset 526 byte 53
+offset 528 byte 48
+offset 529 byte 46
+offset 530 byte 48
+offset 531 byte 46
+offset 532 byte 48
+offset 533 byte 46
+offset 534 byte 48
+offset 633 byte 166
+offset 634 byte 206
+offset 635 byte 18
+offset 637 byte 166
+offset 638 byte 206
+offset 639 byte 18
+case 6 result 87 length 0 last 12345 ordinal17 1
+done
