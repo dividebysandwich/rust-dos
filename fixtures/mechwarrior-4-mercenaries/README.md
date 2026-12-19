@@ -13,9 +13,13 @@ four bundled TrueType fonts (`ABAEXBC.TTF`, `ARLRDBD.TTF`, `MICROSBE.TTF`,
 `MW4Stats.dll`, `autoconfig_MERCS.exe`, `MissionLang_MERCS.dll`,
 `ScriptStrings_MERCS.dll`, the standalone DLLs in the game folder
 (`drvmgt.dll`, `Cdac14ba.dll`, `dplayerx.dll`, `clcd16.dll`, `clcd32.dll`),
+`REGISTRY.REG`, the four installed TrueType fonts under `WINDOWS/FONTS/`,
 and Disc 1's `.cue`/`.bin`.
 
-- `--arg game=DIR` is that C: drive. The run puts an overlay on it.
+- `--arg game=DIR` is the installed C: drive folder containing Windows'
+  files (`REGISTRY.REG`, `WINDOWS/FONTS/*.ttf`) and the game under
+  `Program Files/Microsoft Games/Mechwarrior Mercenaries`. The run mounts
+  it with an overlay so the install stays unchanged.
 - `--arg disc=FILE` is Disc 1's `.cue` sheet (with its `.bin` beside it),
   mounted read-only as D:.
 
@@ -42,19 +46,24 @@ and Disc 1's `.cue`/`.bin`.
 - **What it reaches:** SafeDisc startup (`MW4MERCS.ICD`), Direct3D 7 on
   Voodoo 3 HAL, GameOS audio/input/UI, TrueType HUD rendering, desert
   terrain, fog, skybox, mech movement and weapon firing. Up to the final
-  stop (`combat`, 91.98 s emulated time): 11,235,060,217 instructions,
-  4,153 flips, 4,582,408 triangles, and audio peak 32767.
-- **Limits:** software Voodoo 3 only; requires PR #4661 (`MSVCRT.isleadbyte`,
-  VMM `Out_Debug_String`, P6 `CR4.PCE`) and PR #4668 (seeded
-  `HKLM\Software\Microsoft\Windows\CurrentVersion\Fonts` at install time).
-  Campaign mode, MechLab, Training, multiplayer and ToadForce are not
-  covered by this plan.
+  stop (`combat`, `ia+42000`, 90.57 s emulated time): 11,192,173,624
+  instructions, 4,065 flips, 4,539,371 triangles, and audio peak 32767.
+- **Limits:** software Voodoo 3 only; Campaign mode, MechLab, Training,
+  multiplayer and ToadForce are not covered by this plan. The Roster
+  emblem animation after selecting Wolf's Dragoons (between `roster-new`
+  and `join`: frame hashes differed across `roster+5500` and `roster+7000`)
+  and the Main Menu's live 3D mech background (between `profile` and `ia`)
+  are continuously animated, so those clicks use `after` offsets rather
+  than static `wait_frame` hashes.
 
 ### Results
 
-Build: local release build `4c4bad1bb` (`origin/main` `c7c61d1b4` + PR #4661
-`4487090de` + PR #4668 `cb4667f68`), setup `voodoo3`, run from power-on
-with `--no-state-cache`.
+Build: `origin/main` release build `fa02a7e75`
+(`fa02a7e756a7a97d2b935b6bdcee453fc96c77a9`), built with
+`cargo build --release --bin rust-dos` (XXH3-128
+`19b91f1dfe37a18b8840da610bddb362`), setup `voodoo3`, run from power-on
+with `--no-state-cache`. Picture and Named answers are XXH3-128 hashes
+from `fixtures/compare.py --table`.
 
 | Stop (ms) | Emulated time (ns) | Instructions | Picture | Named answers | Audio peak |
 |---|---|---|---|---|---|
@@ -63,22 +72,23 @@ with `--no-state-cache`.
 | eula+1000 | 12590000005 | 1638454584 | `17a4b18affa84da9500d9506c60cc905` | `cbb5bedb78bc504a7c65098e806f0fa2` | 0 |
 | eula+10000 | 21600120095 | 1792498278 | `432b0bf2308c489d321ced4e3e6f9922` | `f1a5a2ed3380da1f74b87b4244a53277` | 22128 |
 | roster+1000 | 23540000005 | 1993295831 | `3800dc629c4d239d4cb436a53af9ff92` | `6adda4fa7dcf424a8022db2d7cb1da05` | 20079 |
-| roster+4000 | 26540000005 | 2074173549 | none | `7f6ca56f147f926cd1bff10eadbff26e` | 27818 |
-| roster+7000 | 29540000005 | 2326203175 | none | `7b4c5c31ff16359a44f5727ec2d79943` | 18492 |
-| join+1000 | 33530000005 | 2610508082 | `405fbb9b5b222993e9efcd869183f258` | `628d6874c0d6e71a4ca627ffd3e61f10` | 0 |
-| profile+1000 | 41490000005 | 3096940470 | `ed1f872bfc14e9f26501179c2cbce212` | `ca63e54268f29cdc20949d638cc8787f` | 18735 |
-| profile+8000 | 48490000005 | 3368553050 | `b027163b7a27b429b7fae6c60d862497` | `90dd32cf58e97a9813d4ec06d4160da7` | 19402 |
-| ia+1000 | 50980000005 | 3669728546 | `18c0b343f24be466ed9303d126768d57` | `f119d5aebb8bb57d5bf67045f8a642dc` | 23590 |
-| ia+18000 | 67980000000 | 6760657315 | `56a6474428ec47a236fc51a5e1b7312a` | `8dfa6a059690eefb338331d9c8128c72` | 32768 |
-| ia+33000 | 82980000000 | 9501079742 | `9ff0f6504c1435c85adf82a71b8403e5` | `6a28d823b3df7ef637e6197e0da7b60a` | 32767 |
-| ia+40000 | 89980000000 | 10848978641 | `dec432cdbaab89afa500323431642364` | `5fcc96db7c7b91c870d41016d081176c` | 32768 |
-| ia+42000 | 91980000000 | 11235060217 | `d8fa3b87dc70ecf1773510169eb31830` | `6a51230a169ef89429499a84288ca088` | 32767 |
+| roster-new+1000 | 25140000005 | 2037100364 | none | `14794cd4859ba7d25c66dec67ddabe65` | 27818 |
+| roster-new+4000 | 28140000005 | 2289130521 | none | `1ab5d26fa41bebd925dc5bdfdd12745c` | 18685 |
+| join+1000 | 32120000005 | 2572621347 | `405fbb9b5b222993e9efcd869183f258` | `18e945be25f83e9fb8ea849ff4dfaa77` | 0 |
+| profile+1000 | 40080000005 | 3059396941 | `ed1f872bfc14e9f26501179c2cbce212` | `be6ffc5d70291cfd3e4c3836649a9070` | 26815 |
+| profile+8000 | 47080000005 | 3331007199 | `b027163b7a27b429b7fae6c60d862497` | `2de612ec03cab45f968cec8b19952dff` | 24097 |
+| ia+1000 | 49570000005 | 3632187031 | `18c0b343f24be466ed9303d126768d57` | `a1292bc240dfb78a47406820549c4e2c` | 16961 |
+| ia+18000 | 66570000000 | 6722944973 | `a8ac235fc88f99401a9877fed464b121` | `235739a3ce9a6a719620b8620baba37c` | 32768 |
+| ia+33000 | 81570000000 | 9463370509 | `1d0b8a3dd7c76061e01899ab0703ec33` | `534042f6430263ce9d256504629f2096` | 32767 |
+| ia+40000 | 88570000000 | 10808779917 | `f649dd985c44f05450415166f16315fe` | `13de6a9b0a54a06915d9061d4f456dca` | 32767 |
+| ia+42000 | 90570000000 | 11192173624 | `a8ae5b07237e2b69ce8740e7251189eb` | `19f1baa0c5bfe6258dd4bd63b1176df9` | 32767 |
 
 | Wait | Event | Emulated time (ns) | Instructions | Waited (ms) |
 |---|---|---|---|---|
 | config | wait_frame | 10230000000 | 1367918072 | 5220 |
 | eula | wait_frame | 11590000005 | 1638410318 | 150 |
 | roster | wait_frame | 22540000005 | 1967383357 | 760 |
-| join | wait_frame | 32530000000 | 2539022094 | 2720 |
-| profile | wait_frame | 40490000005 | 3035121267 | 5280 |
-| ia | wait_frame | 49980000000 | 3595831940 | 1163 |
+| roster-new | wait_frame | 24140000000 | 2010248236 | 339 |
+| join | wait_frame | 31120000000 | 2501039146 | 2719 |
+| profile | wait_frame | 39080000005 | 2997509434 | 5280 |
+| ia | wait_frame | 48570000000 | 3558135093 | 1170 |

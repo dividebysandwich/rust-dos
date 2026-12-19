@@ -123,14 +123,20 @@
      "x": 160,
      "y": 358,
      "hold_ms": 200
+    },
+    {
+     "type": "wait_frame",
+     "hash": "74f78b9fa69bc5fcc2e12156",
+     "label": "roster-new",
+     "timeout_ms": 30000
     }
    ]
   },
   {
    "after": {
-    "wait": "roster",
-    "ms": 4000,
-    "limit_ms": 175000
+    "wait": "roster-new",
+    "ms": 1000,
+    "limit_ms": 202000
    },
    "input": [
     {
@@ -145,9 +151,9 @@
   },
   {
    "after": {
-    "wait": "roster",
-    "ms": 7000,
-    "limit_ms": 180000
+    "wait": "roster-new",
+    "ms": 4000,
+    "limit_ms": 210000
    },
    "input": [
     {
@@ -170,7 +176,7 @@
    "after": {
     "wait": "join",
     "ms": 1000,
-    "limit_ms": 210000
+    "limit_ms": 240000
    },
    "shot": "join-dialog",
    "input": [
@@ -222,7 +228,7 @@
    "after": {
     "wait": "profile",
     "ms": 1000,
-    "limit_ms": 240000
+    "limit_ms": 270000
    },
    "shot": "profile-ready",
    "input": [
@@ -240,7 +246,7 @@
    "after": {
     "wait": "profile",
     "ms": 8000,
-    "limit_ms": 250000
+    "limit_ms": 280000
    },
    "shot": "main-menu",
    "input": [
@@ -264,7 +270,7 @@
    "after": {
     "wait": "ia",
     "ms": 1000,
-    "limit_ms": 280000
+    "limit_ms": 310000
    },
    "shot": "instant-action",
    "input": [
@@ -282,7 +288,7 @@
    "after": {
     "wait": "ia",
     "ms": 18000,
-    "limit_ms": 300000
+    "limit_ms": 330000
    },
    "shot": "drop"
   },
@@ -290,7 +296,7 @@
    "after": {
     "wait": "ia",
     "ms": 33000,
-    "limit_ms": 320000
+    "limit_ms": 350000
    },
    "shot": "cockpit",
    "input": [
@@ -310,7 +316,7 @@
    "after": {
     "wait": "ia",
     "ms": 40000,
-    "limit_ms": 330000
+    "limit_ms": 360000
    },
    "shot": "moving",
    "input": [
@@ -325,7 +331,7 @@
    "after": {
     "wait": "ia",
     "ms": 42000,
-    "limit_ms": 340000
+    "limit_ms": 370000
    },
    "shot": "combat"
   }
