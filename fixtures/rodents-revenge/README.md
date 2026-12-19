@@ -20,15 +20,16 @@ built-in Windows 98 SE on a 640x480 desktop, `cpu=pentium`, 32 MB.
 
 - **What it runs:** `RODENT.EXE`, from `[autoexec]`, with #3288's menu
   steps: a click on Game at 11 s, Right at 14 and 17 s, Escape at 20
-  and 21 s. Then Up three times, Left twice and Down at 24 s.
+  and 21 s. Then F2 (New Game) at 24 s, and Up three times, Left
+  twice and Down at 25 s.
 - **What it shows:** the board at 10 s, the Game, Options and Help
-  menus open at 13, 16 and 19 s, and the board again at 23, 27 and
-  35 s. The board shows no mouse or cats, and the arrow keys change
-  nothing the shots show; whether the game waits for something else
-  there wasn't looked into.
+  menus open at 13, 16 and 19 s, the board again at 23 s, the new
+  game's mouse and cat at 25 s, and the mouse moved, with the blocks
+  it pushed, at 28 and 35 s. Until New Game the board has no mouse or
+  cat, and Pause in the Game menu is greyed.
 - **What it reaches:** the 16-bit `LoadBitmap` (8 calls),
   `CreateDIBitmap` (5), `StretchDIBits` (2), `CreateBitmap` (1),
-  `CreateCompatibleBitmap` (4) and 896 `BitBlt` calls by 35 s.
+  `CreateCompatibleBitmap` (16) and 1,323 `BitBlt` calls by 35 s.
 
 ## Results
 
@@ -47,5 +48,6 @@ On Windows with `d6bc4bae339354a426f13062d2b89395383a298f`:
 | 21000 | 21000000016 | 1426493 | none | `97e81c130ae1a5c9ab04fac1577def93` |
 | 23000 | 23000000016 | 1453456 | `c2fdab2cb974d4499ca6c024ca243346` | `97e81c130ae1a5c9ab04fac1577def93` |
 | 24000 | 24000000016 | 1465922 | none | `97e81c130ae1a5c9ab04fac1577def93` |
-| 27000 | 27000000016 | 1532333 | `c2fdab2cb974d4499ca6c024ca243346` | `97e81c130ae1a5c9ab04fac1577def93` |
-| 35000 | 35000000016 | 1632091 | `c2fdab2cb974d4499ca6c024ca243346` | `97e81c130ae1a5c9ab04fac1577def93` |
+| 25000 | 25000000016 | 1791604 | `e532941abf3696824195cb20445a2cf0` | `97e81c130ae1a5c9ab04fac1577def93` |
+| 28000 | 28000000016 | 2067073 | `9ed639a9a25a7445a1ad6b64fa36e9cd` | `97e81c130ae1a5c9ab04fac1577def93` |
+| 35000 | 35000000016 | 2589881 | `3afb308a33ae5bdda05f5302ab8afe15` | `97e81c130ae1a5c9ab04fac1577def93` |
