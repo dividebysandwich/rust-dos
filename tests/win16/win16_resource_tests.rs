@@ -402,3 +402,79 @@ fn sizeof_resource_gives_the_table_length_past_the_end_of_the_file() {
     let (code, log) = win16::run("sizeof_resource_past_end", exe);
     assert_eq!(code, length as u8, "SizeofResource's low byte:\n{log}");
 }
+
+/// USER's GetTickCount.
+const GET_TICK_COUNT: u16 = 13;
+
+/// Where `timed_loads` keeps its count of loads left: an offset in DS.
+const LEFT: u8 = 0x30;
+
+/// A program that finds, loads, locks and frees its RCDATA resource 1
+/// ten times and ends with the milliseconds that took (GetTickCount).
+fn timed_loads(data: &[u8], flags: u16) -> Vec<u8> {
+    let mut code = Code::new();
+    code.call("USER", GET_TICK_COUNT)
+        .emit(&[0x50]) // push ax
+        .emit(&[0xC7, 0x06, LEFT, 0, 10, 0]); // mov word [LEFT],10
+    let top = code.here();
+    code.emit(&[0x57]) // push di: instance
+        .push(0)
+        .push(1)
+        .push(0)
+        .push(RT_RCDATA)
+        .call("KERNEL", FIND_RESOURCE)
+        .emit(&[0x8B, 0xF0]) // mov si,ax: HRSRC
+        .emit(&[0x57, 0x56]) // push di; push si
+        .call("KERNEL", LOAD_RESOURCE)
+        .emit(&[0x8B, 0xD8, 0x53]) // mov bx,ax; push bx: HGLOBAL
+        .call("KERNEL", LOCK_RESOURCE)
+        .emit(&[0x53]) // push bx
+        .call("KERNEL", FREE_RESOURCE)
+        .emit(&[0xFF, 0x0E, LEFT, 0]); // dec word [LEFT]
+    let back = i8::try_from(i32::from(top) - i32::from(code.here()) - 2).unwrap();
+    code.emit(&[0x75, back as u8]) // jnz top
+        .call("USER", GET_TICK_COUNT)
+        .emit(&[0x59, 0x2B, 0xC1]) // pop cx; sub ax,cx
+        .exit_al();
+    let mut exe = program_with_resources(
+        &code,
+        CODE,
+        &[(ne::ResId::Int(RT_RCDATA), ne::ResId::Int(1), data)],
+    );
+    let parsed = ne::Module::parse(&exe).unwrap();
+    let at = parsed.ne + parsed.table_offsets[1] as usize + 2 + 8 + 4;
+    exe[at..at + 2].copy_from_slice(&flags.to_le_bytes());
+    exe
+}
+
+/// The milliseconds `timed_loads` of 32 KB with `flags` took on a 486
+/// at `cycles`.
+fn loads_ms(test: &str, flags: u16, cycles: u32) -> u8 {
+    let exe = timed_loads(&[0x5A; 0x8000], flags);
+    let (ms, log) = crate::win16::run_with(test, exe, |cpu, _| {
+        cpu.model = rust_dos::cpu::CpuModel::I486;
+        cpu.bus.set_cycles_per_ms(cycles);
+    });
+    assert_ne!(ms, 0, "the loads took no time:\n{log}");
+    ms
+}
+
+/// On Windows 98 SE a 486DX2-66 took 74 us to find a resource, and
+/// 428 us and 58.5 ns a byte to load a non-discardable one, whose
+/// FreeResource frees it, so that each load reads it from the module's
+/// file again (fixtures/probe-win16-resource-time): ten loads of 32 KB
+/// take about 24 ms at its speed. A discardable one stays in memory, and
+/// only its first lock reads it: ten take about 3.5 ms.
+#[test]
+fn a_486s_resource_loads_take_the_time_a_486_took() {
+    let read = loads_ms("resource_time_read", 0x0C30, 13_569);
+    assert!((23..=26).contains(&read), "{read} ms for ten reads");
+    let cached = loads_ms("resource_time_cached", 0x1030, 13_569);
+    assert!(
+        (2..=5).contains(&cached),
+        "{cached} ms for ten cached loads"
+    );
+    // At twice the speed, the instructions take half the time.
+    let fast = loads_ms("resource_time_fast", 0x0C30, 2 * 13_569);
+    assert!((11..=13).contains(&fast), "{fast} ms at twice the speed");
+}

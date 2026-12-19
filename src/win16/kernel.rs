@@ -1950,6 +1950,7 @@ fn find_resource(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let name = resource::res_id(cpu, args[1]);
     let kind = resource::res_id(cpu, args[2]);
     let found = resource::find(cpu, args[0] as u16, &name, &kind);
+    resource::take_find_time(cpu);
     if found == 0 {
         cpu.bus.log_string(&format!(
             "[W16] FindResource: no resource {:?} of type {:?} in {:04X}",

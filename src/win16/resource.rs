@@ -8,7 +8,7 @@
 //! 16-bit program passes them stands for that image's base.
 
 use super::{Module16, State, global};
-use crate::cpu::Cpu;
+use crate::cpu::{Cpu, CpuModel};
 use crate::win32::Module;
 use crate::win32::memory::{PAGE, PRIVATE, SHARED, USER};
 use crate::win32::nls::CodePage;
@@ -25,6 +25,64 @@ const DS_SETFONT: u32 = 0x40;
 /// A resource that stays cached after the final FreeResource.
 const RN_DISCARDABLE: u16 = 0x1000;
 pub const REFS_SAVED: u16 = 206;
+
+/// What a Win16 program's FindResource, LoadResource and LockResource
+/// took on Windows 98 SE, in instructions of the period CPU, which
+/// `gdi32::upload::take` turns into time as it does an upload's
+/// (fixtures/probe-win16-resource-time). LoadResource reads a resource
+/// from the module's file when the module has no block for it: a
+/// non-discardable one's FreeResource frees its block, so each load
+/// reads it again; a discardable one's stays in memory until Windows
+/// discards it.
+struct Costs {
+    /// FindResource.
+    find: f64,
+    /// A LoadResource, and its FreeResource, that read the bytes: fixed,
+    /// and a byte.
+    read: [f64; 2],
+    /// A LoadResource, and its FreeResource, of a resource that has its
+    /// block.
+    cached: f64,
+    /// LockResource of a resource in memory.
+    lock: f64,
+}
+
+/// A 486DX2-66 (13,569 instructions a ms, #4248): FindResource 74 us,
+/// a read 428 us and 58.5 ns a byte (1.02 ms for 10 KB, 4.39 ms for
+/// 65 KB), a load of a resource in memory 39 us, LockResource 6 us.
+/// The files' bytes came from Windows' disk cache: the first read of a
+/// resource from the disk took longer (#4700).
+const I486: Costs = Costs {
+    find: 1_003.0,
+    read: [5_810.0, 0.793],
+    cached: 534.0,
+    lock: 87.0,
+};
+
+/// A Pentium II 350 (141,537 instructions a ms): FindResource 6.3 us,
+/// a read 45.6 us and 7.9 ns a byte, a load of a resource in memory
+/// 3 us, LockResource 0.6 us. The families between the two weren't
+/// measured, and take these instructions at their own speed (#4699).
+const PENTIUM_II: Costs = Costs {
+    find: 895.0,
+    read: [6_459.0, 1.123],
+    cached: 427.0,
+    lock: 89.0,
+};
+
+/// Let the time of `of` the emulated CPU's family's costs pass.
+fn take(cpu: &mut Cpu, of: impl Fn(&Costs) -> f64) {
+    let costs = match cpu.model {
+        CpuModel::I386 | CpuModel::I486 => &I486,
+        _ => &PENTIUM_II,
+    };
+    crate::win32::gdi32::upload::take(cpu, of(costs));
+}
+
+/// Let FindResource's time pass, found or not.
+pub fn take_find_time(cpu: &mut Cpu) {
+    take(cpu, |c| c.find);
+}
 
 #[derive(Clone, Copy, Debug)]
 pub enum Block {
@@ -717,6 +775,7 @@ pub fn load(cpu: &mut Cpu, module: u16, hrsrc: u16) -> u16 {
         });
     if let Some(a) = cached {
         acquire(&mut cpu.bus.win32.win16, a.handle, owner, hrsrc);
+        take(cpu, |c| c.cached);
         return a.handle;
     }
     let Some((bytes, flags)) = data(cpu, index, hrsrc) else {
@@ -739,7 +798,10 @@ pub fn load(cpu: &mut Cpu, module: u16, hrsrc: u16) -> u16 {
             false,
             false,
         ) {
-            Some(handle) => handle,
+            Some(handle) => {
+                take(cpu, |c| c.cached);
+                handle
+            }
             None => return 0,
         }
     } else {
@@ -751,6 +813,7 @@ pub fn load(cpu: &mut Cpu, module: u16, hrsrc: u16) -> u16 {
             global::free(cpu, handle);
             return 0;
         }
+        take(cpu, |c| c.read[0] + c.read[1] * bytes.len() as f64);
         handle
     };
     acquire(&mut cpu.bus.win32.win16, handle, owner, hrsrc);
@@ -796,6 +859,7 @@ pub(super) fn materialize(cpu: &mut Cpu, handle: u16) -> bool {
         global::realloc(cpu, restored, 0, global::GMEM_MOVEABLE);
         return false;
     }
+    take(cpu, |c| c.read[0] + c.read[1] * bytes.len() as f64);
     true
 }
 
@@ -805,6 +869,7 @@ pub fn lock(cpu: &mut Cpu, handle: u16) -> u16 {
     if !materialize(cpu, handle) {
         return 0;
     }
+    take(cpu, |c| c.lock);
     lock_global(cpu, handle)
 }
 
