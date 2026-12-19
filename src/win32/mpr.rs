@@ -78,9 +78,10 @@ fn wnet_get_connection_a(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     Some(code)
 }
 
-/// Windows 98 SE without networking returns the local logon for a null
-/// or empty resource. Only a short buffer changes the size, even though
-/// it still gets a terminated prefix. See tests/win32/data/wnetuser.c.
+/// On the offline Windows 98 SE image, null and empty resource names
+/// gave the same name as GetUserNameA. We share its registry lookup.
+/// The short buffers got a terminated prefix when space allowed and
+/// the required size. See tests/win32/data/wnetuser.c.
 fn wnet_get_user_a(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let &[resource, buffer, length] = args else {
         unreachable!()
@@ -109,8 +110,10 @@ fn get_user(cpu: &mut Cpu, resource: u32, buffer: u32, length: u32) -> u32 {
         return ERROR_INVALID_ADDRESS;
     }
     let room = cpu.bus.guest_read_32(length);
-    // Windows checks the entire declared capacity, even if the name
-    // fits in the first page. See tests/win32/data/wnetptr.c.
+    // In tests/win32/data/wnetptr.c, Windows rejected a 128-byte
+    // buffer crossing into an inaccessible page even with eight bytes
+    // available for a five-byte result. We check the whole range as a
+    // precaution for other layouts.
     if room != 0
         && (buffer == 0
             || buffer.checked_add(room - 1).is_none()
