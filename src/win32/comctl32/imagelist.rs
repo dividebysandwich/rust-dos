@@ -285,19 +285,26 @@ fn create_image(cpu: &mut Cpu, il: &ImageList, count: i32) -> u32 {
     info.extend_from_slice(&(il.bpp as u16).to_le_bytes());
     info.resize(40, 0);
     if il.bpp <= 8 {
-        // The system's static colors: the sixteen of the VGA for four
-        // bits, the first ten and the last ten of 256 for eight.
-        let s = gdi32::static_colors();
+        // The system's static colors for 1-bit and 4-bit lists, and Windows
+        // 98 SE's 256-color halftone palette (static colors at 0..10 and
+        // 246..256, grays and the 6x6x6 cube between them) for 8-bit lists.
         let colors = 1usize << il.bpp;
         let mut table = vec![0u32; colors];
-        let mut set = |at: usize, from: usize| {
-            let c = s[from];
-            table[at] = (c & 0xFF) << 16 | (c & 0xFF00) | (c >> 16) & 0xFF;
-        };
+        let bgr = |c: u32| (c & 0xFF) << 16 | (c & 0xFF00) | (c >> 16) & 0xFF;
         match colors {
-            2 => set(1, 19),
-            16 => (0..16).for_each(|i| set(i, if i < 8 { i } else { i + 4 })),
-            _ => (0..20).for_each(|i| set(if i < 10 { i } else { colors - 20 + i }, i)),
+            2 => table[1] = bgr(gdi32::static_colors()[19]),
+            16 => {
+                let s = gdi32::static_colors();
+                for (i, slot) in table.iter_mut().enumerate() {
+                    *slot = bgr(s[if i < 8 { i } else { i + 4 }]);
+                }
+            }
+            _ => {
+                let h = gdi32::palette::halftone_colors();
+                for (slot, &c) in table.iter_mut().zip(h.iter()) {
+                    *slot = bgr(c);
+                }
+            }
         }
         for q in table {
             info.extend_from_slice(&q.to_le_bytes());
