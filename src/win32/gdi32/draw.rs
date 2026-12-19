@@ -1691,9 +1691,7 @@ pub fn blit_from(
                         *v = t.get_rare(&src.surface, *v, x, &c.surface);
                     }
                 } else {
-                    for v in values.iter_mut() {
-                        *v = t.get(&src.surface, *v, &c.surface);
-                    }
+                    t.row(&src.surface, &mut values, &c.surface);
                 }
                 if src.drawn.is_some() {
                     for (x, &s) in (area.left..area.right).zip(&values) {
@@ -1939,6 +1937,54 @@ impl Translate {
             return t;
         }
         self.one(src, v, dst)
+    }
+
+    /// `values`, a row of the source's, as the destination's, for a
+    /// translation that isn't `is_rare`. The values already in the
+    /// table are looked up through a slice held for the run, which the
+    /// loop doesn't write and no call sees, so it stays in registers
+    /// although `self` goes to `get_rare` elsewhere; a value not yet
+    /// there goes through `miss`.
+    #[inline(always)]
+    pub fn row(&mut self, src: &Surface, values: &mut [u32], dst: &Surface) {
+        if self.table.is_empty() {
+            // Nothing to remember either: each value is converted
+            // through a shared borrow, which leaves the loop's pointers in
+            // registers.
+            if self.cache.is_none() {
+                let this: &Translate = self;
+                for v in values.iter_mut() {
+                    *v = this.one(src, *v, dst);
+                }
+                return;
+            }
+            for v in values.iter_mut() {
+                *v = self.get(src, *v, dst);
+            }
+            return;
+        }
+        let mut i = 0;
+        while i < values.len() {
+            let table: &[Option<u32>] = &self.table;
+            while let Some(v) = values.get_mut(i) {
+                let Some(&Some(t)) = table.get(*v as usize) else {
+                    break;
+                };
+                *v = t;
+                i += 1;
+            }
+            if let Some(v) = values.get_mut(i) {
+                *v = self.miss(src, *v, dst);
+                i += 1;
+            }
+        }
+    }
+
+    /// `get` for a value `row` didn't find in the table.
+    #[cold]
+    #[inline(never)]
+    fn miss(&mut self, src: &Surface, v: u32, dst: &Surface) -> u32 {
+        self.get(src, v, dst)
     }
 
     /// Whether this is a deeper source's translation into a color table
