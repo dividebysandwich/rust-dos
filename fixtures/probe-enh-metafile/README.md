@@ -75,8 +75,8 @@ committed with LF.
   error 87 for fewer bytes than `nBytes`, only the header or none.
   With 1, 8, 50 or 87 bytes, less than a header, it fails too: with
   error 87 for 87 bytes, and for 1, 8 and 50 with 87 in this log's
-  `repeats`, but in 87 of the 180 such calls of `EMFPRBD.EXE`'s twelve
-  runs on the S3 ViRGE and 76 of the 165 of its eleven on the S3 Trio64,
+  `repeats`, but in 102 of the 195 such calls of `EMFPRBD.EXE`'s thirteen
+  runs on the S3 ViRGE and 88 of the 180 of its twelve on the S3 Trio64,
   with none in the others (the `results-depth` logs below, "set run").
   The emulator leaves 87.
 - **`GetEnhMetaFileA`** reads a whole file and keeps it open until
@@ -145,7 +145,11 @@ committed with LF.
   stretching; and s - d / 2, less 1 down the page, when shrinking. In
   `BLACKONWHITE` a shrink ANDs the source pixels each target pixel
   leaves out with the one it shows, unless both are bitmaps of the
-  screen's format. This fits every line but eight, `StretchBlt` shrinks
+  screen's format on the 8- and 16-bit desktops or the S3 Trio64's
+  32-bit one; on the S3 ViRGE's 24-bit desktop those merge too ("pick
+  more bitmap to bitmap BLACKONWHITE 4x2 to 2x1: 0145 2367" in
+  `results-depth-win98se-86box.txt`, ": 5 7" in
+  `results-depth-trio64-win98se-86box.txt`). This fits every line but eight, `StretchBlt` shrinks
   across from one such bitmap to another, which the S3 ViRGE's display
   driver picks its own way. The probe reads a 16-bit bitmap's source
   pixel k as k + 1 (k > 0), so those lines are 1 higher: the S3
@@ -163,12 +167,15 @@ committed with LF.
   size takes those colors ("mono 1001").
   Stretched both ways at once (`pick_matrix` and `pick_more` in
   `results-printer-win98se-86box.txt`, sources of up to 8 pixels, on
-  the 16-, 8- and 24-bit desktops), a stretch by one pixel picks as
+  the 16-, 8- and 24-bit desktops, and `pick_more` in the
+  `results-depth` logs of both cards), a stretch by one pixel picks as
   any other where the other way stretches by more: 4 by 2 to 2 by 1
   shows the second row ("COLORONCOLOR 4x2 to 2x1: 5 7") and in
   `BLACKONWHITE` merges both, 2 by 2 to 4 by 1 the second row too,
   and 2 by 4 to 3 by 2 picks across as growing does ("2 2 3 6 6 7"),
-  where 4 by 2 to 4 by 1 shows the first row ("0 1 2 3"). It is the
+  where 4 by 2 to 4 by 1 shows the first row ("0 1 2 3"); between
+  bitmaps of the ViRGE's 24-bit desktop `BLACKONWHITE` merges all it
+  shrinks (above). It is the
   same with `StretchBlt` and `StretchDIBits`, from a bottom-up or a
   top-down DIB, into a DIB section of 24 or 8 bits and between bitmaps
   of the 24-bit desktop's format; from a DIB to such a bitmap or back
@@ -229,14 +236,15 @@ committed with LF.
   aren't drawn. Whether the record itself is drawn varies, within a run
   too: in this log sizes 4 and 10 are drawn in the first case and not in
   the five `repeats`, and past the end in all six (once with error 87).
-  `EMFPRBD.EXE` ran the `repeats` again, 60 times on the ViRGE (the
-  eleven full `results-depth` logs of the ViRGE and the boot2 one):
-  sizes 4 and 10 were drawn in none, 8 of these 120 records with error
-  87 and the rest with 1064, and past the end in 55, 15 times with
-  error 87. On the S3 Trio64 (its eleven `results-depth-trio64` logs),
-  sizes 4 and 10 were drawn in none of 55 runs, 4 of the 110 records
-  with error 87, and past the end in 45, 23 times with error 87. The emulator draws the record past the end, with error 1064,
-  and not the others, as most runs did.
+  `EMFPRBD.EXE` ran the `repeats` again, 65 times on the ViRGE (the
+  twelve full `results-depth` logs of the ViRGE and the boot2 one):
+  sizes 4 and 10 were drawn in 5, all in the newest log, 8 of these 130
+  records with error 87 and the rest with 1064, and past the end in 60,
+  18 times with error 87. On the S3 Trio64 (its twelve
+  `results-depth-trio64` logs), sizes 4 and 10 were drawn in none of
+  60 runs, 4 of the 120 records with error 87, and past the end in 48,
+  26 times with error 87. The emulator draws the record past the end,
+  with error 1064, and not the others, as most runs did.
 - **The header's device:** a width or height of 0 fails with error 13;
   a negative one draws nothing and returns 1.
 - **`GetEnhMetaFileA`** gives `GetEnhMetaFileBits` its header's
@@ -344,9 +352,9 @@ sizes, the first calls into new DCs after each kind of drawing,
 DIB, and at 8 bits what
 `DrawDibDraw` does to the palettes. `results-depth-boot2-win98se-
 86box.txt` is the start of an earlier version's log on another boot,
-up to the end of the `repeats`. The `-run2` to `-run11` logs of each
-card are those of ten earlier versions of the probe, newest first
-(`-run11` with only an earlier form of one of `first_more`'s cases,
+up to the end of the `repeats`. The `-run2` to `-run12` logs of each
+card are those of eleven earlier versions of the probe, newest first
+(`-run12` with only an earlier form of one of `first_more`'s cases,
 the others without its last ones), kept for the
 answers that vary from run to run, counted where they come up.
 
@@ -392,18 +400,19 @@ answers that vary from run to run, counted where they come up.
   mirrored leaves no error, whatever the DIB, the size and the bitmap
   or section, monochrome bitmaps included; the DC's later ones leave
   error 87 as above ("first StretchDIBits into", on both cards and
-  every desktop). Now and then a first call left 87 too, in the eleven
+  every desktop). Now and then a first call left 87 too, in the twelve
   full runs of each card (#4669): into a new bottom-up section on the
   8-bit desktop, a DIB of 4 bits on the ViRGE twice
-  (`results-depth-win98se-86box.txt` and
-  `results-depth-run11-win98se-86box.txt`) and one of 16 there twice
-  (`results-depth-run7-win98se-86box.txt` and
-  `results-depth-run9-win98se-86box.txt`) and on the Trio64 once
-  (`results-depth-trio64-run11-win98se-86box.txt`); the first
+  (`results-depth-run2-win98se-86box.txt` and
+  `results-depth-run12-win98se-86box.txt`) and one of 16 there twice
+  (`results-depth-run8-win98se-86box.txt` and
+  `results-depth-run10-win98se-86box.txt`) and on the Trio64 once
+  (`results-depth-trio64-run12-win98se-86box.txt`); the first
   `SetDIBitsToDevice` above the band into a "DC made as the probe's"
-  twice in 374 such DCs, on the 16-bit desktop, after nothing played
-  in that Trio64 run and after sizes 4, 10, 4096 and 0 played on the
-  ViRGE (`results-depth-run3-win98se-86box.txt`); the probe's own DC always
+  three times in 408 such DCs, on the 16-bit desktop, after nothing
+  played in that Trio64 run and after sizes 4, 10, 4096 and 0 played
+  on the ViRGE (`results-depth-run4-win98se-86box.txt` and the newest
+  log); the probe's own DC always
   left 87 the first time (below). A
   call at the DIB's size doesn't count, nor one that leaves none for
   its DIB's depth (a DIB of 8 bits into a bitmap on the 8- and 16-bit
@@ -454,7 +463,8 @@ answers that vary from run to run, counted where they come up.
       `StretchBlt`s that don't count, stretched into a bitmap from the
       LaserJet and into a monochrome bitmap from either. Those that
       fail leave the target as it was, and those that don't draw the
-      printer's pixels as 1-bit zeros, which a color bitmap takes as its
+      LaserJet's pixels as 1-bit zeros (the Canon's into a monochrome
+      bitmap as ones, "on black 1 FFFFFF"), which a color bitmap takes as its
       DC's text color: black by default, white through `NOTSRCCOPY`,
       the target kept through `SRCINVERT` and `SRCPAINT`, red with a
       red text color ("pixels after", on targets made black and white
@@ -462,25 +472,39 @@ answers that vary from run to run, counted where they come up.
       palette's indices, the printer's pixels index 0 ("printer rops",
       eleven raster operations on four colors with three text and
       background colors, twice, on each desktop): `NOTSRCERASE` turns
-      red into teal and grey 808080 into silver. Twice in three runs
-      the lines on targets that `PatBlt` made black and white gave
-      these answers too (`results-printer-win98se-86box.txt`,
-      `results-printer-run2-win98se-86box.txt`); in the first
-      (`results-printer-run3-win98se-86box.txt`), `NOTSRCCOPY` left
-      white black and `SRCPAINT` and red with a red text color on white
-      gave white and green, which the emulator doesn't follow. Into a
+      red into teal and grey 808080 into silver. In two of the six
+      runs some of these lines read the printer's pixels as ones, the
+      DC's background color, on one desktop each: in
+      `results-printer-run5-win98se-86box.txt` on 8 bits `NOTSRCCOPY`
+      left white black, `SRCPAINT` made black white, and red with a red
+      text color on white gave green; in
+      `results-printer-win98se-86box.txt` on 24 bits `SRCINVERT` and
+      `SRCPAINT` made black white and red on black gave green. The other
+      runs, on every desktop, read zeros there, and so does the
+      emulator. Into a
       window's or a display DC they fail too, and into a DC of the
       other printer ("BitBlt from Probe printer into Colour probe
-      printer: 0 err 0"; the emulator has one printer). Into the
+      printer (DCs 1 1): 0 err 0"; the emulator has one printer). Into the
       printer's own DC or another DC of it they return 1. Into its own
-      DC the printer reads as blank white paper: copied onto a black
+      DC the LaserJet reads as blank white paper: copied onto a black
       square it erases it, mirrored all but the column the mirrored
-      rectangle leaves out, and `NOTSRCCOPY` leaves it, and a black
-      square copied elsewhere prints the same file as a page without the
-      copy ("printer Probe printer page with", and the pages' bytes,
-      "page 4 bytes"). From another DC of it, the page keeps the black
-      square but for a few stray bits in three rows ("page 6 bytes"):
-      memory that DC never drew, which the emulator doesn't draw ("from
+      rectangle leaves out, stretched from half its size too,
+      `NOTSRCCOPY` and `SRCAND` leave it, and a black square copied
+      elsewhere, in its own rows too, prints the same file as a page
+      without the copy ("printer Probe printer page 0 with", and the
+      pages' bytes, "page 0.4 bytes"; three times in each of the two
+      newest logs and once in `-run3`, `-run5` and `-run6`). In
+      `results-printer-run4-win98se-86box.txt` the copies from the
+      square and from blank paper printed the same file, as long as a
+      page with a second black square (1300 bytes) but not the same,
+      and `NOTSRCCOPY` one of 1016 bytes: there its own DC read as
+      something else on the paper, as another DC does (that run didn't
+      print the pages' bytes), which the emulator doesn't follow. From another DC of it the LaserJet reads
+      as black, drawn or not, copied or stretched, but for a few stray
+      bits that change from run to run ("a square, another DC of the
+      printer copied onto blank paper with BitBlt", "page 0.13 bytes"):
+      the emulator draws black, without the stray bits. These are the
+      LaserJet's pages; the Canon's weren't read byte by byte ("from
       a printer into a window", "into a display DC", "into its own DC",
       "into another DC of it"; after "into a display DC" and "into
       another DC of it" the probe prints an unused 0 after the error,
@@ -496,9 +520,10 @@ answers that vary from run to run, counted where they come up.
       from a deleted DC"). One from a deleted printer DC, a deleted
       display DC, a destroyed window's own DC, a window's handle, a
       bitmap's or a made-up value returns 0 with no error and doesn't
-      count, a deleted information context too, at any size and
-      mirrored ("from a deleted printer DC", "a deleted display DC", "a
-      destroyed window's own DC", "a deleted information context");
+      count, a deleted information context of the display too, at its
+      size, another and mirrored ("from a deleted printer DC", "a
+      deleted display DC", "a destroyed window's own DC", "a deleted
+      information context"; a printer's wasn't tried);
       one from a window
       DC that `ReleaseDC` gave back, its window destroyed, works as any
       other ("first blit from a window handle", "a bitmap handle", "the
@@ -579,7 +604,7 @@ answers that vary from run to run, counted where they come up.
   default one again after it.
 
 `EMFPRBP.EXE` (`-DPRINTER_ONLY`, `results-printer-win98se-86box.txt`;
-`-run2` to `-run4` are three earlier versions' logs, newest first)
+`-run2` to `-run6` are five earlier versions' logs, newest first)
 installs the HP LaserJet Series II driver from Windows 98 SE's own
 cabinets, which aren't part of this folder (`HPPCL.DRV`, `UNIDRV.DLL`,
 `UNIDRV.HLP`, `ICONLIB.DLL`, `FINSTALL.DLL`, `FINSTALL.HLP`), and later
@@ -671,8 +696,11 @@ the band into the probe's own DC, the Trio64's DIBs of 16 bits on its
 where Windows 98 SE's DrawDibDraw returned 0 (#4654), and the answers that vary from run to run, and on the 32-bit desktop of the S3 Trio64 but for
 the icons and bitmaps `LoadImage` and `CopyImage` make at another size
 (#4574), `DrawDibDraw` of a top-down DIB and the eight `StretchBlt`
-shrinks. The emulator has no 24-bit desktop, so that pass doesn't
-compare. `EMFPRBP.EXE` runs on the emulator's own printer, which
+shrinks. With the S3 ViRGE as its card (`machine=svga_s3virge`), the
+emulator's 24-bit desktop matches but for those icons and bitmaps,
+`DrawDibDraw` of a top-down DIB and the Cinepak frame (all 52 lines
+between bitmaps of the screen's format there, and the Trio64's on 32
+bits, are a test, `a_shrink_between_bitmaps_merges_on_the_24_bit_desktop`). `EMFPRBP.EXE` runs on the emulator's own printer, which
 has no `AddPrinterDriverA` and prints in colour to a PDF rather than
 to the file `StartDoc` names; on it the DIB calls and records leave
 the same errors as on Windows 98 SE's LaserJet, and its blits return,
@@ -686,6 +714,8 @@ from that, the printer's caps and `EndPage`'s value (1237 there, 1
 here, both success), it differs in `GetPixel` on the printer, which
 gives white where Windows 98 SE gives `CLR_INVALID` (#4625), in
 `RealizePalette`'s counts (#4619), and in which desktops
-`ChangeDisplaySettings` gives (the emulator has 32 bits, not 24).
+`ChangeDisplaySettings` gives: on its default card 32 bits, not 24;
+on the S3 ViRGE 24, where the probe's 24-bit pass matches but for the
+compatible DC and the run that read ones (above).
 
 None of the game's metafiles has turned text.

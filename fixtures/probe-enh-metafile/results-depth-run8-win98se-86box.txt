@@ -20,17 +20,17 @@ set run 1, 50 bytes: 0 err 0 size 0
 set run 1, 87 bytes: 0 err 87 size 0
 run 1, a RECTANGLE record of size 4: 0 err 1064 nothing
 run 1, a RECTANGLE record of size 10: 0 err 1064 nothing
-run 1, a RECTANGLE record of size 4096: 0 err 87 box 10,10-50,50 n 1681 hash 433D7C9D at30 000000 mid 000000
+run 1, a RECTANGLE record of size 4096: 0 err 1064 box 10,10-50,50 n 1681 hash 433D7C9D at30 000000 mid 000000
 run 1, a RECTANGLE record of size 0: 0 err 87 nothing
 run 2, header no buffer: 0 err 0
 run 2, header of size 0, no buffer: 88 err 0
-set run 2, 1 bytes: 0 err 87 size 0
-set run 2, 8 bytes: 0 err 87 size 0
-set run 2, 50 bytes: 0 err 87 size 0
+set run 2, 1 bytes: 0 err 0 size 0
+set run 2, 8 bytes: 0 err 0 size 0
+set run 2, 50 bytes: 0 err 0 size 0
 set run 2, 87 bytes: 0 err 87 size 0
 run 2, a RECTANGLE record of size 4: 0 err 1064 nothing
 run 2, a RECTANGLE record of size 10: 0 err 1064 nothing
-run 2, a RECTANGLE record of size 4096: 0 err 87 box 10,10-50,50 n 1681 hash 433D7C9D at30 000000 mid 000000
+run 2, a RECTANGLE record of size 4096: 0 err 1064 box 10,10-50,50 n 1681 hash 433D7C9D at30 000000 mid 000000
 run 2, a RECTANGLE record of size 0: 0 err 87 nothing
 run 3, header no buffer: 0 err 0
 run 3, header of size 0, no buffer: 88 err 0
@@ -44,9 +44,9 @@ run 3, a RECTANGLE record of size 4096: 0 err 1064 box 10,10-50,50 n 1681 hash 4
 run 3, a RECTANGLE record of size 0: 0 err 87 nothing
 run 4, header no buffer: 0 err 0
 run 4, header of size 0, no buffer: 88 err 0
-set run 4, 1 bytes: 0 err 87 size 0
-set run 4, 8 bytes: 0 err 87 size 0
-set run 4, 50 bytes: 0 err 87 size 0
+set run 4, 1 bytes: 0 err 0 size 0
+set run 4, 8 bytes: 0 err 0 size 0
+set run 4, 50 bytes: 0 err 0 size 0
 set run 4, 87 bytes: 0 err 87 size 0
 run 4, a RECTANGLE record of size 4: 0 err 1064 nothing
 run 4, a RECTANGLE record of size 10: 0 err 1064 nothing
@@ -54,9 +54,9 @@ run 4, a RECTANGLE record of size 4096: 0 err 1064 box 10,10-50,50 n 1681 hash 4
 run 4, a RECTANGLE record of size 0: 0 err 87 nothing
 run 5, header no buffer: 0 err 0
 run 5, header of size 0, no buffer: 88 err 0
-set run 5, 1 bytes: 0 err 87 size 0
-set run 5, 8 bytes: 0 err 87 size 0
-set run 5, 50 bytes: 0 err 87 size 0
+set run 5, 1 bytes: 0 err 0 size 0
+set run 5, 8 bytes: 0 err 0 size 0
+set run 5, 50 bytes: 0 err 0 size 0
 set run 5, 87 bytes: 0 err 87 size 0
 run 5, a RECTANGLE record of size 4: 0 err 1064 nothing
 run 5, a RECTANGLE record of size 10: 0 err 1064 nothing
@@ -146,7 +146,7 @@ first DrawDibDraw at its size into a bottom-up section: err 0, then StretchDIBit
 first DrawDibDraw at another size into a bottom-up section: err 0, then StretchDIBits 5 by 2 87
 first StretchBlt from a bitmap at its size into a bottom-up section: err 0, then StretchDIBits 5 by 2 87
 first DrawDibDraw of 8 bits at its size into a bottom-up section: err 0, then StretchDIBits 5 by 2 0
-first a RECTANGLE record of size 4096 into a bottom-up section: err 1064, then StretchDIBits 5 by 2 0
+first a RECTANGLE record of size 4096 into a bottom-up section: err 87, then StretchDIBits 5 by 2 0
 first a RECTANGLE record of size 0 into a bottom-up section: err 87, then StretchDIBits 5 by 2 0
 first SetDIBitsToDevice ys 7 cy 1 start 0 lines 2 into a bottom-up section: err 0, then StretchDIBits 5 by 2 87
 first SetDIBitsToDevice ys 6 cy 2 start 0 lines 4 into a bottom-up section: err 0, then StretchDIBits 5 by 2 87
@@ -185,7 +185,7 @@ first DrawDibDraw at its size into a top-down section: err 0, then StretchDIBits
 first DrawDibDraw at another size into a top-down section: err 0, then StretchDIBits 5 by 2 87
 first StretchBlt from a bitmap at its size into a top-down section: err 0, then StretchDIBits 5 by 2 87
 first DrawDibDraw of 8 bits at its size into a top-down section: err 0, then StretchDIBits 5 by 2 0
-first a RECTANGLE record of size 4096 into a top-down section: err 1064, then StretchDIBits 5 by 2 0
+first a RECTANGLE record of size 4096 into a top-down section: err 87, then StretchDIBits 5 by 2 0
 first a RECTANGLE record of size 0 into a top-down section: err 87, then StretchDIBits 5 by 2 0
 first SetDIBitsToDevice ys 7 cy 1 start 0 lines 2 into a top-down section: err 0, then StretchDIBits 5 by 2 87
 first SetDIBitsToDevice ys 6 cy 2 start 0 lines 4 into a top-down section: err 0, then StretchDIBits 5 by 2 87
@@ -360,24 +360,48 @@ first BitBlt from a bitmap of the screen's format into a bottom-up section: err 
 first BitBlt from a section into a bottom-up section: err 0, then StretchDIBits 5 by 2 87
 first StretchBlt from itself shrinking into a bottom-up section: err 0, then StretchDIBits 5 by 2 87
 first StretchBlt from itself mirrored into a bottom-up section: err 0, then StretchDIBits 5 by 2 87
+first StretchBlt from the screen mirrored into a bottom-up section: err 0, then StretchDIBits 5 by 2 87
+first StretchBlt from a window mirrored into a bottom-up section: err 0, then StretchDIBits 5 by 2 87
 first StretchBlt from the screen at another size into a top-down section: err 0, then StretchDIBits 5 by 2 87
 first StretchBlt from a window at another size into a top-down section: err 0, then StretchDIBits 5 by 2 87
 first BitBlt from a bitmap of the screen's format into a top-down section: err 0, then StretchDIBits 5 by 2 87
 first BitBlt from a section into a top-down section: err 0, then StretchDIBits 5 by 2 87
 first StretchBlt from itself shrinking into a top-down section: err 0, then StretchDIBits 5 by 2 87
 first StretchBlt from itself mirrored into a top-down section: err 0, then StretchDIBits 5 by 2 87
+first StretchBlt from the screen mirrored into a top-down section: err 0, then StretchDIBits 5 by 2 87
+first StretchBlt from a window mirrored into a top-down section: err 0, then StretchDIBits 5 by 2 87
 first StretchBlt from the screen at another size into a bitmap: err 0, then StretchDIBits 5 by 2 0
 first StretchBlt from a window at another size into a bitmap: err 0, then StretchDIBits 5 by 2 0
 first BitBlt from a bitmap of the screen's format into a bitmap: err 0, then StretchDIBits 5 by 2 87
 first BitBlt from a section into a bitmap: err 0, then StretchDIBits 5 by 2 87
 first StretchBlt from itself shrinking into a bitmap: err 0, then StretchDIBits 5 by 2 87
 first StretchBlt from itself mirrored into a bitmap: err 0, then StretchDIBits 5 by 2 87
+first StretchBlt from the screen mirrored into a bitmap: err 0, then StretchDIBits 5 by 2 87
+first StretchBlt from a window mirrored into a bitmap: err 0, then StretchDIBits 5 by 2 87
 first StretchBlt from the screen at another size into a monochrome bitmap: err 0, then StretchDIBits 5 by 2 0
 first StretchBlt from a window at another size into a monochrome bitmap: err 0, then StretchDIBits 5 by 2 0
 first BitBlt from a bitmap of the screen's format into a monochrome bitmap: err 0, then StretchDIBits 5 by 2 87
 first BitBlt from a section into a monochrome bitmap: err 0, then StretchDIBits 5 by 2 87
 first StretchBlt from itself shrinking into a monochrome bitmap: err 0, then StretchDIBits 5 by 2 0
 first StretchBlt from itself mirrored into a monochrome bitmap: err 0, then StretchDIBits 5 by 2 87
+first StretchBlt from the screen mirrored into a monochrome bitmap: err 0, then StretchDIBits 5 by 2 87
+first StretchBlt from a window mirrored into a monochrome bitmap: err 0, then StretchDIBits 5 by 2 87
+first DrawDibDraw of a Cinepak frame (cvid) at its size into a bottom-up section: 0 err 6, then StretchDIBits 5 by 2 0
+first DrawDibDraw of a Cinepak frame (cvid) at another size into a bottom-up section: 0 err 6, then StretchDIBits 5 by 2 0
+first DrawDibDraw of a Cinepak frame (CVID) at its size into a bottom-up section: 0 err 6, then StretchDIBits 5 by 2 0
+first DrawDibDraw of a Cinepak frame (CVID) at another size into a bottom-up section: 0 err 6, then StretchDIBits 5 by 2 0
+first DrawDibDraw of a Cinepak frame (cvid) at its size into a top-down section: 0 err 6, then StretchDIBits 5 by 2 0
+first DrawDibDraw of a Cinepak frame (cvid) at another size into a top-down section: 0 err 6, then StretchDIBits 5 by 2 0
+first DrawDibDraw of a Cinepak frame (CVID) at its size into a top-down section: 0 err 6, then StretchDIBits 5 by 2 0
+first DrawDibDraw of a Cinepak frame (CVID) at another size into a top-down section: 0 err 6, then StretchDIBits 5 by 2 0
+first DrawDibDraw of a Cinepak frame (cvid) at its size into a bitmap: 0 err 6, then StretchDIBits 5 by 2 0
+first DrawDibDraw of a Cinepak frame (cvid) at another size into a bitmap: 0 err 6, then StretchDIBits 5 by 2 0
+first DrawDibDraw of a Cinepak frame (CVID) at its size into a bitmap: 0 err 6, then StretchDIBits 5 by 2 0
+first DrawDibDraw of a Cinepak frame (CVID) at another size into a bitmap: 0 err 6, then StretchDIBits 5 by 2 0
+first DrawDibDraw of a Cinepak frame (cvid) at its size into a monochrome bitmap: 0 err 6, then StretchDIBits 5 by 2 0
+first DrawDibDraw of a Cinepak frame (cvid) at another size into a monochrome bitmap: 0 err 6, then StretchDIBits 5 by 2 0
+first DrawDibDraw of a Cinepak frame (CVID) at its size into a monochrome bitmap: 0 err 6, then StretchDIBits 5 by 2 0
+first DrawDibDraw of a Cinepak frame (CVID) at another size into a monochrome bitmap: 0 err 6, then StretchDIBits 5 by 2 0
 first StretchBlt from itself at another size into a section of 1 bit: err 0, then StretchDIBits 5 by 2 87
 first SetDIBitsToDevice ys 6 cy 2 start 0 lines 4 into a DC made as the probe's after nothing played: err 0, then StretchDIBits 5 by 2 87
 first SetDIBitsToDevice ys 6 cy 2 start 0 lines 4 into a DC made as the probe's after sizes 4, 10, 4096 and 0 played: err 0, then StretchDIBits 5 by 2 87
@@ -1250,7 +1274,7 @@ bitmap values, SetPixel, GetDIBits 24 bits: 000000 000000 000000 000000 000000 0
 first StretchDIBits into a bottom-up section, 1 bits, to 5 by 2: err 0, again 87, then 12 by 6 87
 first StretchDIBits into a bottom-up section, 4 bits, to 5 by 2: err 0, again 87, then 12 by 6 87
 first StretchDIBits into a bottom-up section, 8 bits, to 5 by 2: err 0, again 87, then 12 by 6 87
-first StretchDIBits into a bottom-up section, 16 bits, to 5 by 2: err 0, again 87, then 12 by 6 87
+first StretchDIBits into a bottom-up section, 16 bits, to 5 by 2: err 87, again 87, then 12 by 6 87
 first StretchDIBits into a bottom-up section, 24 bits, to 5 by 2: err 0, again 87, then 12 by 6 87
 first StretchDIBits into a bottom-up section, 32 bits, to 5 by 2: err 0, again 87, then 12 by 6 87
 first StretchDIBits into a bottom-up section at its size: err 0, then 5 by 2 0
@@ -1490,24 +1514,48 @@ first BitBlt from a bitmap of the screen's format into a bottom-up section: err 
 first BitBlt from a section into a bottom-up section: err 0, then StretchDIBits 5 by 2 87
 first StretchBlt from itself shrinking into a bottom-up section: err 0, then StretchDIBits 5 by 2 87
 first StretchBlt from itself mirrored into a bottom-up section: err 0, then StretchDIBits 5 by 2 87
+first StretchBlt from the screen mirrored into a bottom-up section: err 0, then StretchDIBits 5 by 2 87
+first StretchBlt from a window mirrored into a bottom-up section: err 0, then StretchDIBits 5 by 2 87
 first StretchBlt from the screen at another size into a top-down section: err 0, then StretchDIBits 5 by 2 87
 first StretchBlt from a window at another size into a top-down section: err 0, then StretchDIBits 5 by 2 87
 first BitBlt from a bitmap of the screen's format into a top-down section: err 0, then StretchDIBits 5 by 2 87
 first BitBlt from a section into a top-down section: err 0, then StretchDIBits 5 by 2 87
 first StretchBlt from itself shrinking into a top-down section: err 0, then StretchDIBits 5 by 2 87
 first StretchBlt from itself mirrored into a top-down section: err 0, then StretchDIBits 5 by 2 87
+first StretchBlt from the screen mirrored into a top-down section: err 0, then StretchDIBits 5 by 2 87
+first StretchBlt from a window mirrored into a top-down section: err 0, then StretchDIBits 5 by 2 87
 first StretchBlt from the screen at another size into a bitmap: err 0, then StretchDIBits 5 by 2 0
 first StretchBlt from a window at another size into a bitmap: err 0, then StretchDIBits 5 by 2 0
 first BitBlt from a bitmap of the screen's format into a bitmap: err 0, then StretchDIBits 5 by 2 87
 first BitBlt from a section into a bitmap: err 0, then StretchDIBits 5 by 2 87
 first StretchBlt from itself shrinking into a bitmap: err 0, then StretchDIBits 5 by 2 87
 first StretchBlt from itself mirrored into a bitmap: err 0, then StretchDIBits 5 by 2 87
+first StretchBlt from the screen mirrored into a bitmap: err 0, then StretchDIBits 5 by 2 87
+first StretchBlt from a window mirrored into a bitmap: err 0, then StretchDIBits 5 by 2 87
 first StretchBlt from the screen at another size into a monochrome bitmap: err 0, then StretchDIBits 5 by 2 0
 first StretchBlt from a window at another size into a monochrome bitmap: err 0, then StretchDIBits 5 by 2 0
 first BitBlt from a bitmap of the screen's format into a monochrome bitmap: err 0, then StretchDIBits 5 by 2 87
 first BitBlt from a section into a monochrome bitmap: err 0, then StretchDIBits 5 by 2 87
 first StretchBlt from itself shrinking into a monochrome bitmap: err 0, then StretchDIBits 5 by 2 0
 first StretchBlt from itself mirrored into a monochrome bitmap: err 0, then StretchDIBits 5 by 2 87
+first StretchBlt from the screen mirrored into a monochrome bitmap: err 0, then StretchDIBits 5 by 2 87
+first StretchBlt from a window mirrored into a monochrome bitmap: err 0, then StretchDIBits 5 by 2 87
+first DrawDibDraw of a Cinepak frame (cvid) at its size into a bottom-up section: 0 err 6, then StretchDIBits 5 by 2 0
+first DrawDibDraw of a Cinepak frame (cvid) at another size into a bottom-up section: 0 err 6, then StretchDIBits 5 by 2 0
+first DrawDibDraw of a Cinepak frame (CVID) at its size into a bottom-up section: 0 err 6, then StretchDIBits 5 by 2 0
+first DrawDibDraw of a Cinepak frame (CVID) at another size into a bottom-up section: 0 err 6, then StretchDIBits 5 by 2 0
+first DrawDibDraw of a Cinepak frame (cvid) at its size into a top-down section: 0 err 6, then StretchDIBits 5 by 2 0
+first DrawDibDraw of a Cinepak frame (cvid) at another size into a top-down section: 0 err 6, then StretchDIBits 5 by 2 0
+first DrawDibDraw of a Cinepak frame (CVID) at its size into a top-down section: 0 err 6, then StretchDIBits 5 by 2 0
+first DrawDibDraw of a Cinepak frame (CVID) at another size into a top-down section: 0 err 6, then StretchDIBits 5 by 2 0
+first DrawDibDraw of a Cinepak frame (cvid) at its size into a bitmap: 0 err 6, then StretchDIBits 5 by 2 0
+first DrawDibDraw of a Cinepak frame (cvid) at another size into a bitmap: 0 err 6, then StretchDIBits 5 by 2 0
+first DrawDibDraw of a Cinepak frame (CVID) at its size into a bitmap: 0 err 6, then StretchDIBits 5 by 2 0
+first DrawDibDraw of a Cinepak frame (CVID) at another size into a bitmap: 0 err 6, then StretchDIBits 5 by 2 0
+first DrawDibDraw of a Cinepak frame (cvid) at its size into a monochrome bitmap: 0 err 6, then StretchDIBits 5 by 2 0
+first DrawDibDraw of a Cinepak frame (cvid) at another size into a monochrome bitmap: 0 err 6, then StretchDIBits 5 by 2 0
+first DrawDibDraw of a Cinepak frame (CVID) at its size into a monochrome bitmap: 0 err 6, then StretchDIBits 5 by 2 0
+first DrawDibDraw of a Cinepak frame (CVID) at another size into a monochrome bitmap: 0 err 6, then StretchDIBits 5 by 2 0
 first StretchBlt from itself at another size into a section of 1 bit: err 0, then StretchDIBits 5 by 2 87
 API StretchDIBits into a top-down section, 1 bits, 4 by 2 to 4 by 2: 2 err 0
 API StretchDIBits into a top-down section, 1 bits, 4 by 2 to 8 by 4: 2 err 87
@@ -4129,24 +4177,48 @@ first BitBlt from a bitmap of the screen's format into a bottom-up section: err 
 first BitBlt from a section into a bottom-up section: err 0, then StretchDIBits 5 by 2 87
 first StretchBlt from itself shrinking into a bottom-up section: err 0, then StretchDIBits 5 by 2 87
 first StretchBlt from itself mirrored into a bottom-up section: err 0, then StretchDIBits 5 by 2 87
+first StretchBlt from the screen mirrored into a bottom-up section: err 0, then StretchDIBits 5 by 2 87
+first StretchBlt from a window mirrored into a bottom-up section: err 0, then StretchDIBits 5 by 2 87
 first StretchBlt from the screen at another size into a top-down section: err 0, then StretchDIBits 5 by 2 87
 first StretchBlt from a window at another size into a top-down section: err 0, then StretchDIBits 5 by 2 87
 first BitBlt from a bitmap of the screen's format into a top-down section: err 0, then StretchDIBits 5 by 2 87
 first BitBlt from a section into a top-down section: err 0, then StretchDIBits 5 by 2 87
 first StretchBlt from itself shrinking into a top-down section: err 0, then StretchDIBits 5 by 2 87
 first StretchBlt from itself mirrored into a top-down section: err 0, then StretchDIBits 5 by 2 87
+first StretchBlt from the screen mirrored into a top-down section: err 0, then StretchDIBits 5 by 2 87
+first StretchBlt from a window mirrored into a top-down section: err 0, then StretchDIBits 5 by 2 87
 first StretchBlt from the screen at another size into a bitmap: err 0, then StretchDIBits 5 by 2 87
 first StretchBlt from a window at another size into a bitmap: err 0, then StretchDIBits 5 by 2 87
 first BitBlt from a bitmap of the screen's format into a bitmap: err 0, then StretchDIBits 5 by 2 87
 first BitBlt from a section into a bitmap: err 0, then StretchDIBits 5 by 2 87
 first StretchBlt from itself shrinking into a bitmap: err 0, then StretchDIBits 5 by 2 87
 first StretchBlt from itself mirrored into a bitmap: err 0, then StretchDIBits 5 by 2 87
+first StretchBlt from the screen mirrored into a bitmap: err 0, then StretchDIBits 5 by 2 87
+first StretchBlt from a window mirrored into a bitmap: err 0, then StretchDIBits 5 by 2 87
 first StretchBlt from the screen at another size into a monochrome bitmap: err 0, then StretchDIBits 5 by 2 0
 first StretchBlt from a window at another size into a monochrome bitmap: err 0, then StretchDIBits 5 by 2 0
 first BitBlt from a bitmap of the screen's format into a monochrome bitmap: err 0, then StretchDIBits 5 by 2 87
 first BitBlt from a section into a monochrome bitmap: err 0, then StretchDIBits 5 by 2 87
 first StretchBlt from itself shrinking into a monochrome bitmap: err 0, then StretchDIBits 5 by 2 0
 first StretchBlt from itself mirrored into a monochrome bitmap: err 0, then StretchDIBits 5 by 2 87
+first StretchBlt from the screen mirrored into a monochrome bitmap: err 0, then StretchDIBits 5 by 2 87
+first StretchBlt from a window mirrored into a monochrome bitmap: err 0, then StretchDIBits 5 by 2 87
+first DrawDibDraw of a Cinepak frame (cvid) at its size into a bottom-up section: 0 err 6, then StretchDIBits 5 by 2 0
+first DrawDibDraw of a Cinepak frame (cvid) at another size into a bottom-up section: 0 err 6, then StretchDIBits 5 by 2 0
+first DrawDibDraw of a Cinepak frame (CVID) at its size into a bottom-up section: 0 err 6, then StretchDIBits 5 by 2 0
+first DrawDibDraw of a Cinepak frame (CVID) at another size into a bottom-up section: 0 err 6, then StretchDIBits 5 by 2 0
+first DrawDibDraw of a Cinepak frame (cvid) at its size into a top-down section: 0 err 6, then StretchDIBits 5 by 2 0
+first DrawDibDraw of a Cinepak frame (cvid) at another size into a top-down section: 0 err 6, then StretchDIBits 5 by 2 0
+first DrawDibDraw of a Cinepak frame (CVID) at its size into a top-down section: 0 err 6, then StretchDIBits 5 by 2 0
+first DrawDibDraw of a Cinepak frame (CVID) at another size into a top-down section: 0 err 6, then StretchDIBits 5 by 2 0
+first DrawDibDraw of a Cinepak frame (cvid) at its size into a bitmap: 0 err 6, then StretchDIBits 5 by 2 0
+first DrawDibDraw of a Cinepak frame (cvid) at another size into a bitmap: 0 err 6, then StretchDIBits 5 by 2 0
+first DrawDibDraw of a Cinepak frame (CVID) at its size into a bitmap: 0 err 6, then StretchDIBits 5 by 2 0
+first DrawDibDraw of a Cinepak frame (CVID) at another size into a bitmap: 0 err 6, then StretchDIBits 5 by 2 0
+first DrawDibDraw of a Cinepak frame (cvid) at its size into a monochrome bitmap: 0 err 6, then StretchDIBits 5 by 2 0
+first DrawDibDraw of a Cinepak frame (cvid) at another size into a monochrome bitmap: 0 err 6, then StretchDIBits 5 by 2 0
+first DrawDibDraw of a Cinepak frame (CVID) at its size into a monochrome bitmap: 0 err 6, then StretchDIBits 5 by 2 0
+first DrawDibDraw of a Cinepak frame (CVID) at another size into a monochrome bitmap: 0 err 6, then StretchDIBits 5 by 2 0
 first StretchBlt from itself at another size into a section of 1 bit: err 0, then StretchDIBits 5 by 2 87
 API StretchDIBits into a top-down section, 1 bits, 4 by 2 to 4 by 2: 2 err 0
 API StretchDIBits into a top-down section, 1 bits, 4 by 2 to 8 by 4: 2 err 87

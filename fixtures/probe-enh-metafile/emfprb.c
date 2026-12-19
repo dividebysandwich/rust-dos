@@ -3743,81 +3743,111 @@ make:
  * square only, one that then copies it with BitBlt or StretchBlt, and one
  * with a second square drawn where the copy goes; each file's size and
  * a sum of its bytes. */
+/* Pages of the printer `name` with black squares and a blit from the
+ * printer into its own DC or another DC of it: the file's size and sum,
+ * and the LaserJet's small pages byte for byte. Three times over. */
 static void printer_self_pages(const char *name)
 {
-    int k;
-    for (k = 0; k < 8; k++) {
-        static const char *page[8] = {
-            "a black square", "it copied with BitBlt", "it copied with StretchBlt at twice its size",
-            "a second square drawn where the copy goes",
-            "both squares, white paper copied onto the second with BitBlt",
-            "both squares, white paper copied onto the second with StretchBlt mirrored",
-            "both squares, another DC of the printer copied onto the second with BitBlt",
-            "both squares, white paper copied onto the second with BitBlt NOTSRCCOPY"};
-        HDC p = CreateDCA(0, name, 0, 0), other = 0;
-        DOCINFOA di;
-        HANDLE f;
-        DWORD size = 0, sum = 0, got;
-        unsigned char buf[512];
-        memset(&di, 0, sizeof di);
-        di.cbSize = sizeof di;
-        di.lpszDocName = "probe";
-        di.lpszOutput = "C:\\EMFPRB\\P.PRN";
-        if (!p || StartDoc(p, &di) <= 0 || StartPage(p) <= 0) {
-            put("printer %s page with %s: no printer", name, page[k]);
-            if (p)
-                DeleteDC(p);
-            continue;
-        }
-        PatBlt(p, 0, 0, 40, 40, BLACKNESS);
-        if (k >= 3)
-            PatBlt(p, 200, 200, 40, 40, BLACKNESS);
-        if (k == 1)
-            BitBlt(p, 200, 200, 40, 40, p, 0, 0, SRCCOPY);
-        else if (k == 2)
-            StretchBlt(p, 200, 200, 80, 80, p, 0, 0, 40, 40, SRCCOPY);
-        else if (k == 4)
-            BitBlt(p, 200, 200, 40, 40, p, 500, 500, SRCCOPY);
-        else if (k == 5)
-            StretchBlt(p, 240, 200, -40, 40, p, 500, 500, 40, 40, SRCCOPY);
-        else if (k == 6) {
-            other = CreateDCA(0, name, 0, 0);
-            BitBlt(p, 200, 200, 40, 40, other, 0, 0, SRCCOPY);
-            if (other)
-                DeleteDC(other);
-        } else if (k == 7)
-            BitBlt(p, 200, 200, 40, 40, p, 500, 500, NOTSRCCOPY);
-        EndPage(p);
-        EndDoc(p);
-        DeleteDC(p);
-        f = CreateFileA("C:\\EMFPRB\\P.PRN", GENERIC_READ, FILE_SHARE_READ, 0, OPEN_EXISTING, 0, 0);
-        if (f != INVALID_HANDLE_VALUE) {
-            static BYTE page_bytes[2048];
-            while (ReadFile(f, buf, sizeof buf, &got, 0) && got) {
-                DWORD n;
-                for (n = 0; n < got; n++) {
-                    sum = sum * 31 + buf[n];
-                    if (size + n < sizeof page_bytes)
-                        page_bytes[size + n] = buf[n];
-                }
-                size += got;
+    int k, rep;
+    for (rep = 0; rep < 3; rep++)
+        for (k = 0; k < 16; k++) {
+            static const char *page[16] = {
+                "a black square", "it copied with BitBlt",
+                "it copied with StretchBlt at twice its size",
+                "a second square drawn where the copy goes",
+                "both squares, white paper copied onto the second with BitBlt",
+                "both squares, white paper copied onto the second with StretchBlt mirrored",
+                "both squares, another DC of the printer copied onto the second with BitBlt",
+                "both squares, white paper copied onto the second with BitBlt NOTSRCCOPY",
+                "a square at 0,200 copied to 100,200 in its rows with BitBlt",
+                "both squares, white paper stretched onto the second from half its size",
+                "both squares, white paper copied onto the second with BitBlt SRCAND",
+                "both squares, another DC of the printer stretched onto the second",
+                "a square at 0,200, white paper of its rows copied onto it with BitBlt",
+                "a square, another DC of the printer copied onto blank paper with BitBlt",
+                "a square, another DC of the printer stretched onto blank paper",
+                "a square, another DC that drew a square copied onto blank paper"};
+            HDC p = CreateDCA(0, name, 0, 0), other = 0;
+            DOCINFOA di;
+            HANDLE f;
+            DWORD size = 0, sum = 0, got;
+            unsigned char buf[512];
+            memset(&di, 0, sizeof di);
+            di.cbSize = sizeof di;
+            di.lpszDocName = "probe";
+            di.lpszOutput = "C:\\EMFPRB\\P.PRN";
+            if (!p || StartDoc(p, &di) <= 0 || StartPage(p) <= 0) {
+                put("printer %s page %d with %s: no printer", name, rep, page[k]);
+                if (p)
+                    DeleteDC(p);
+                continue;
             }
-            CloseHandle(f);
-            /* The LaserJet's small pages byte for byte. */
-            if (size <= sizeof page_bytes && lstrcmpA(name, "Colour probe printer")) {
-                DWORD o, n;
-                for (o = 0; o < size; o += 48) {
-                    char hex[120];
-                    int h = 0;
-                    for (n = o; n < size && n < o + 48; n++)
-                        h += wsprintfA(hex + h, "%02X", page_bytes[n]);
-                    put("page %d bytes %04lX: %s", k, o, hex);
+            if (k == 8 || k == 12)
+                PatBlt(p, 0, 200, 40, 40, BLACKNESS);
+            else
+                PatBlt(p, 0, 0, 40, 40, BLACKNESS);
+            if ((k >= 3 && k <= 7) || (k >= 9 && k <= 11))
+                PatBlt(p, 200, 200, 40, 40, BLACKNESS);
+            if (k == 1)
+                BitBlt(p, 200, 200, 40, 40, p, 0, 0, SRCCOPY);
+            else if (k == 2)
+                StretchBlt(p, 200, 200, 80, 80, p, 0, 0, 40, 40, SRCCOPY);
+            else if (k == 4)
+                BitBlt(p, 200, 200, 40, 40, p, 500, 500, SRCCOPY);
+            else if (k == 5)
+                StretchBlt(p, 240, 200, -40, 40, p, 500, 500, 40, 40, SRCCOPY);
+            else if (k == 6 || k == 11 || k == 13 || k == 14 || k == 15) {
+                other = CreateDCA(0, name, 0, 0);
+                if (k == 15 && other)
+                    PatBlt(other, 0, 0, 40, 40, BLACKNESS);
+                if (k == 6 || k == 13 || k == 15)
+                    BitBlt(p, 200, 200, 40, 40, other, 0, 0, SRCCOPY);
+                else
+                    StretchBlt(p, 200, 200, 40, 40, other, 0, 0, 20, 20, SRCCOPY);
+                if (other)
+                    DeleteDC(other);
+            } else if (k == 7)
+                BitBlt(p, 200, 200, 40, 40, p, 500, 500, NOTSRCCOPY);
+            else if (k == 8)
+                BitBlt(p, 100, 200, 40, 40, p, 0, 200, SRCCOPY);
+            else if (k == 9)
+                StretchBlt(p, 200, 200, 40, 40, p, 500, 500, 20, 20, SRCCOPY);
+            else if (k == 10)
+                BitBlt(p, 200, 200, 40, 40, p, 500, 500, SRCAND);
+            else if (k == 12)
+                BitBlt(p, 0, 200, 40, 40, p, 300, 200, SRCCOPY);
+            EndPage(p);
+            EndDoc(p);
+            DeleteDC(p);
+            f = CreateFileA("C:\\EMFPRB\\P.PRN", GENERIC_READ, FILE_SHARE_READ, 0, OPEN_EXISTING, 0,
+                            0);
+            if (f != INVALID_HANDLE_VALUE) {
+                static BYTE page_bytes[4096];
+                while (ReadFile(f, buf, sizeof buf, &got, 0) && got) {
+                    DWORD n;
+                    for (n = 0; n < got; n++) {
+                        sum = sum * 31 + buf[n];
+                        if (size + n < sizeof page_bytes)
+                            page_bytes[size + n] = buf[n];
+                    }
+                    size += got;
+                }
+                CloseHandle(f);
+                /* The LaserJet's small pages byte for byte. */
+                if (size <= sizeof page_bytes && lstrcmpA(name, "Colour probe printer")) {
+                    DWORD o, n;
+                    for (o = 0; o < size; o += 48) {
+                        char hex[120];
+                        int h = 0;
+                        for (n = o; n < size && n < o + 48; n++)
+                            h += wsprintfA(hex + h, "%02X", page_bytes[n]);
+                        put("page %d.%d bytes %04lX: %s", rep, k, o, hex);
+                    }
                 }
             }
+            put("printer %s page %d with %s: file %d bytes %lu sum %08lX", name, rep, page[k],
+                f != INVALID_HANDLE_VALUE, size, sum);
         }
-        put("printer %s page with %s: file %d bytes %lu sum %08lX", name, page[k],
-            f != INVALID_HANDLE_VALUE, size, sum);
-    }
 }
 
 /* Blits from each printer into the other's DC. */
@@ -5394,8 +5424,8 @@ static void first_more(void)
      * made-up value, a window DC released with its window destroyed, and
      * a DC deleted, stretched and mirrored. */
     for (t = 0; t < 4; t++)
-        for (k = 0; k < 15; k++) {
-            static const char *src[15] = {"a window handle", "a bitmap handle", "the value 1234",
+        for (k = 0; k < 16; k++) {
+            static const char *src[16] = {"a window handle", "a bitmap handle", "the value 1234",
                                           "a released window DC", "a deleted DC at another size",
                                           "a deleted DC mirrored", "a deleted DC at its size",
                                           "a deleted display DC at another size",
@@ -5405,7 +5435,8 @@ static void first_more(void)
                                           "a destroyed window's own DC mirrored",
                                           "a destroyed window's own DC at its size",
                                           "a deleted information context at another size",
-                                          "a deleted information context mirrored"};
+                                          "a deleted information context mirrored",
+                                          "a deleted information context at its size"};
             HDC from;
             HWND w = 0;
             HBITMAP bm = 0;
@@ -5430,7 +5461,7 @@ static void first_more(void)
             } else if (k == 7 || k == 9 || k == 10) {
                 from = CreateDCA("DISPLAY", 0, 0, 0);
                 DeleteDC(from);
-            } else if (k == 13 || k == 14) {
+            } else if (k == 13 || k == 14 || k == 15) {
                 from = CreateICA("DISPLAY", 0, 0, 0);
                 DeleteDC(from);
             } else if (k == 8 || k == 11 || k == 12) {
@@ -5458,7 +5489,7 @@ static void first_more(void)
                 r = StretchBlt(to, 0, 0, 8, 8, from, 0, 0, 4, 4, SRCCOPY);
             else if (k == 5 || k == 9 || k == 11 || k == 14)
                 r = StretchBlt(to, 4, 0, -4, 4, from, 0, 0, 4, 4, SRCCOPY);
-            else if (k == 6 || k == 10 || k == 12)
+            else if (k == 6 || k == 10 || k == 12 || k == 15)
                 r = StretchBlt(to, 0, 0, 4, 4, from, 0, 0, 4, 4, SRCCOPY);
             else
                 r = BitBlt(to, 0, 0, 4, 4, from, 0, 0, SRCCOPY);
@@ -5947,6 +5978,14 @@ static void depth_tests(void)
         stretch_first();
         first_more();
         merge_deep();
+        {
+            HDC screen = GetDC(0);
+            int bits = GetDeviceCaps(screen, BITSPIXEL);
+            ReleaseDC(0, screen);
+            /* Bitmaps of the screen's format keep the probe's codes only
+             * at 24 and 32 bits a pixel. */
+            pick_more(bits >= 24 ? 2 : 1);
+        }
         stretch_calls();
         stretch_more();
         draw_dib_top_down();

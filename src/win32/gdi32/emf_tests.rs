@@ -1313,12 +1313,38 @@ fn stretches_show_the_pixels_windows_98_does() {
 /// StretchBlt from a DIB section of `ws` by `hs` pixels, pixel k (across,
 /// then down) grey but for bit k, into another at `wd` by `hd`, in
 /// stretch mode `mode`: the source pixels each pixel shows, as bits.
-fn pick_more(m: &mut Machine, (ws, hs): (u32, u32), (wd, hd): (u32, u32), mode: u32) -> Vec<u32> {
+fn pick_more(m: &mut Machine, s: (u32, u32), d: (u32, u32), mode: u32) -> Vec<u32> {
+    pick_between(m, s, d, mode, false)
+}
+
+/// A display DC that CreateDCA makes.
+fn display_dc(m: &mut Machine) -> u32 {
+    let display = [u32::from_le_bytes(*b"DISP"), u32::from_le_bytes(*b"LAY\0")];
+    let name = m.words(0x280, &display);
+    m.call("CreateDCA", &[name, 0, 0, 0])
+}
+
+/// `pick_more` between DIB sections, or if `bitmaps` between bitmaps of
+/// the screen's format.
+fn pick_between(
+    m: &mut Machine,
+    (ws, hs): (u32, u32),
+    (wd, hd): (u32, u32),
+    mode: u32,
+    bitmaps: bool,
+) -> Vec<u32> {
     let make = |m: &mut Machine, w: u32, h: u32| {
         let dc = m.call("CreateCompatibleDC", &[0]);
         let header = [40, w, h.wrapping_neg(), 24 << 16 | 1, 0, 0, 0, 0, 0, 0];
         let info = m.words(0x300, &header);
-        let bitmap = m.call("CreateDIBSection", &[dc, info, 0, m.at + 0x380, 0, 0]);
+        let bitmap = if bitmaps {
+            let screen = display_dc(m);
+            let bitmap = m.call("CreateCompatibleBitmap", &[screen, w, h]);
+            m.call("DeleteDC", &[screen]);
+            bitmap
+        } else {
+            m.call("CreateDIBSection", &[dc, info, 0, m.at + 0x380, 0, 0])
+        };
         m.call("SelectObject", &[dc, bitmap]);
         (dc, info)
     };
@@ -1380,9 +1406,77 @@ fn a_shrink_by_one_pixel_picks_as_others_do_if_the_other_way_stretches_more() {
     }
 }
 
+/// Between bitmaps of the screen's format a BLACKONWHITE shrink merges
+/// on the S3 ViRGE's 24-bit desktop and not on the S3 Trio64's 32-bit
+/// one ("pick more bitmap to bitmap BLACKONWHITE 4x2 to 2x1: 0145 2367"
+/// in results-depth-win98se-86box.txt, ": 5 7" in
+/// results-depth-trio64-win98se-86box.txt): every such line of those
+/// desktops, in COLORONCOLOR too, each target pixel's source pixels.
+#[test]
+fn a_shrink_between_bitmaps_merges_on_the_24_bit_desktop() {
+    let logs = [
+        (
+            32,
+            include_str!(
+                "../../../fixtures/probe-enh-metafile/results-depth-trio64-win98se-86box.txt"
+            ),
+        ),
+        (
+            24,
+            include_str!("../../../fixtures/probe-enh-metafile/results-depth-win98se-86box.txt"),
+        ),
+    ];
+    let mut m = Machine::new("stretch-bitmaps-merge");
+    let mut lines = 0;
+    for (bits, log) in logs {
+        if bits == 24 {
+            // The ViRGE's True Color is 24 bits.
+            *m.cpu.bus.vga.adapter = crate::video::adapter::Adapter::S3Virge;
+            m.cpu.bus.win32.desktop_depth = crate::config::DesktopDepth::TrueColor24;
+            crate::win32::user32::paint::ensure_desktop(&mut m.cpu);
+        } else {
+            set_depth(&mut m, bits);
+        }
+        let screen = display_dc(&mut m);
+        assert_eq!(m.call("GetDeviceCaps", &[screen, 12]), bits);
+        m.call("DeleteDC", &[screen]);
+        let at = format!("ChangeDisplaySettings to {bits} bits: 0");
+        let section = log.split(at.as_str()).nth(1).unwrap();
+        let section = section.split("ChangeDisplaySettings").next().unwrap();
+        let prefix = "pick more bitmap to bitmap ";
+        for line in section
+            .lines()
+            .filter_map(|l| l.trim_end().strip_prefix(prefix))
+        {
+            let (case, shown) = line.split_once(": ").unwrap();
+            let mut words = case.split(' ');
+            let mode = match words.next().unwrap() {
+                "BLACKONWHITE" => 1,
+                "COLORONCOLOR" => 3,
+                other => panic!("{other}"),
+            };
+            let size = |w: &str| {
+                let (x, y) = w.split_once('x').unwrap();
+                (x.parse().unwrap(), y.parse().unwrap())
+            };
+            let from = size(words.next().unwrap());
+            let to = size(words.nth(1).unwrap());
+            let want: Vec<u32> = shown
+                .split(' ')
+                .map(|g| g.bytes().fold(0, |b, d| b | 1 << (d - b'0')))
+                .collect();
+            let got = pick_between(&mut m, from, to, mode, true);
+            assert_eq!(got, want, "{bits} bits: {line}");
+            lines += 1;
+        }
+    }
+    assert_eq!(lines, 104);
+}
+
 /// A shrink in BLACKONWHITE mode ANDs the pixels it leaves out into
 /// those it keeps, as Windows 98 SE does: 8 pixels to 3 and 5 across,
-/// 13 to 4 down. A shrink by one pixel leaves the last out.
+/// 13 to 4 down. A shrink by one pixel, the other way at its size,
+/// leaves the last out.
 #[test]
 fn a_black_on_white_shrink_ands_the_pixels_it_leaves_out() {
     let mut m = Machine::new("stretch-and");
@@ -2422,16 +2516,19 @@ fn stretch_di_bits_leaves_no_error_the_first_time_into_a_dc() {
     // mirrored all but its first column, and NOTSRCCOPY leaves it
     // ("printer Probe printer page with both squares, white paper copied
     // onto the second with BitBlt", "with StretchBlt mirrored", "with
-    // BitBlt NOTSRCCOPY"). From another DC of the printer nothing is
-    // drawn (Windows 98 SE draws stray bits of memory there).
+    // BitBlt NOTSRCCOPY"). From another DC of the printer it reads as
+    // black: on blank paper the copy is a black square ("a square,
+    // another DC of the printer copied onto blank paper with BitBlt",
+    // but for a few stray bits that change from run to run).
     let other = m.call("CreateDCA", &[0, name, 0, 0]);
-    for (rop, mirrored, from, kept) in [
-        (SRCCOPY, false, printer, [false, false]),
-        (SRCCOPY, true, printer, [true, false]),
-        (0x0033_0008, false, printer, [true, true]),
-        (SRCCOPY, false, other, [true, true]),
+    let (black, white) = (0x0000_0042, 0x00FF_0062);
+    for (fill, rop, mirrored, from, kept) in [
+        (black, SRCCOPY, false, printer, [false, false]),
+        (black, SRCCOPY, true, printer, [true, false]),
+        (black, 0x0033_0008, false, printer, [true, true]),
+        (white, SRCCOPY, false, other, [true, true]),
     ] {
-        m.call("PatBlt", &[printer, 200, 200, 40, 40, 0x0000_0042]);
+        m.call("PatBlt", &[printer, 200, 200, 40, 40, fill]);
         let blit = if mirrored {
             let w = -40i32 as u32;
             let args = [printer, 240, 200, w, 40, from, 500, 500, 40, 40, rop];
