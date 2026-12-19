@@ -3926,6 +3926,114 @@ static int set_depth(int bits)
 /* StretchDIBits into a monochrome bitmap, and a bottom-up DIB of 1 bit
  * at sizes other than twice its own, into each kind of target: where
  * error 87 is left. From the evidence pass of #4509. */
+/* Whether StretchDIBits' error 87 depends on what was drawn into the
+ * target before: each case makes its targets anew. */
+static HGDIOBJ first_made;
+static HDC first_target(int t)
+{
+    BITMAPINFO bi;
+    HDC screen = GetDC(0), to = CreateCompatibleDC(screen);
+    void *b;
+    if (t <= 1) {
+        memset(&bi, 0, sizeof bi);
+        bi.bmiHeader.biSize = sizeof bi.bmiHeader;
+        bi.bmiHeader.biWidth = 100;
+        bi.bmiHeader.biHeight = t == 0 ? 100 : -100;
+        bi.bmiHeader.biPlanes = 1;
+        bi.bmiHeader.biBitCount = 24;
+        first_made = CreateDIBSection(to, &bi, DIB_RGB_COLORS, &b, 0, 0);
+    } else
+        first_made = t == 2 ? CreateCompatibleBitmap(screen, 100, 100)
+                            : CreateBitmap(100, 100, 1, 1, 0);
+    ReleaseDC(0, screen);
+    SelectObject(to, first_made);
+    return to;
+}
+
+static DWORD first_call(HDC to, int bits, int w, int h)
+{
+    static DWORD header[10 + 256] = {40, 4, 2, 0, 0, 0, 0, 0, 0, 0};
+    static BYTE pixels[64];
+    int i;
+    for (i = 0; i < 256; i++)
+        header[10 + i] = i * 0x010101;
+    header[3] = bits << 16 | 1;
+    header[8] = bits <= 8 ? 1 << bits : 0;
+    SetLastError(0);
+    StretchDIBits(to, 10, 10, w, h, 0, 0, 4, 2, pixels, (BITMAPINFO *)header, DIB_RGB_COLORS,
+                  SRCCOPY);
+    return GetLastError();
+}
+
+static void first_done(HDC to)
+{
+    DeleteDC(to);
+    DeleteObject(first_made);
+}
+
+static void stretch_first(void)
+{
+    static const char *targets[4] = {"a bottom-up section", "a top-down section", "a bitmap",
+                                     "a monochrome bitmap"};
+    static const int depths[6] = {1, 4, 8, 16, 24, 32};
+    HDC to, again;
+    HGDIOBJ kept, spare;
+    DWORD a, b, c;
+    int t, d;
+    for (t = 0; t < 4; t++) {
+        for (d = 0; d < 6; d++) {
+            to = first_target(t);
+            a = first_call(to, depths[d], 5, 2);
+            b = first_call(to, depths[d], 5, 2);
+            c = first_call(to, depths[d], 12, 6);
+            put("first StretchDIBits into %s, %d bits, to 5 by 2: err %lu, again %lu, "
+                "then 12 by 6 %lu", targets[t], depths[d], a, b, c);
+            first_done(to);
+        }
+        to = first_target(t);
+        a = first_call(to, 24, 4, 2);
+        b = first_call(to, 24, 5, 2);
+        put("first StretchDIBits into %s at its size: err %lu, then 5 by 2 %lu", targets[t], a,
+            b);
+        first_done(to);
+        to = first_target(t);
+        a = first_call(to, 24, -5, 2);
+        b = first_call(to, 24, 5, 2);
+        put("first StretchDIBits into %s mirrored: err %lu, then 5 by 2 %lu", targets[t], a, b);
+        first_done(to);
+        /* The same bitmap or section in a new DC. */
+        to = first_target(t);
+        a = first_call(to, 24, 5, 2);
+        kept = first_made;
+        spare = CreateBitmap(1, 1, 1, 1, 0);
+        SelectObject(to, spare);
+        again = CreateCompatibleDC(0);
+        SelectObject(again, kept);
+        b = first_call(again, 24, 5, 2);
+        put("first StretchDIBits into %s, then into it in another DC: err %lu, then %lu",
+            targets[t], a, b);
+        DeleteDC(again);
+        DeleteDC(to);
+        DeleteObject(kept);
+        DeleteObject(spare);
+        /* A new bitmap or section of the same kind in the same DC. */
+        to = first_target(t);
+        a = first_call(to, 24, 5, 2);
+        kept = first_made;
+        spare = CreateBitmap(1, 1, 1, 1, 0);
+        again = first_target(t);
+        SelectObject(again, spare);
+        DeleteDC(again);
+        SelectObject(to, first_made);
+        DeleteObject(kept);
+        b = first_call(to, 24, 5, 2);
+        put("first StretchDIBits into %s, then into another in the same DC: err %lu, then %lu",
+            targets[t], a, b);
+        DeleteObject(spare);
+        first_done(to);
+    }
+}
+
 static void stretch_more(void)
 {
     static const char *targets[5] = {"a top-down section", "a bottom-up section", "a bitmap",
@@ -3982,6 +4090,20 @@ static void stretch_more(void)
                         targets[t], depths[d], sizes[i][0], sizes[i][1], k, err);
                 }
             }
+        /* The deeper DIBs at three and four times their size too. */
+        for (d = 1; d < 6; d++) {
+            static const int depths[6] = {1, 4, 8, 16, 24, 32};
+            header[3] = depths[d] << 16 | 1;
+            header[8] = depths[d] <= 8 ? 1 << depths[d] : 0;
+            for (i = 0; i < 4; i += 3) {
+                SetLastError(0);
+                k = StretchDIBits(target, 10, 10, ones[i][0], ones[i][1], 0, 0, 4, 2, pixels,
+                                  (BITMAPINFO *)header, DIB_RGB_COLORS, SRCCOPY);
+                err = GetLastError();
+                put("API StretchDIBits into %s, %d bits, 4 by 2 to %d by %d: %d err %lu",
+                    targets[t], depths[d], ones[i][0], ones[i][1], k, err);
+            }
+        }
         header[3] = 1 << 16 | 1;
         header[8] = 2;
         for (i = 0; i < (int)(sizeof ones / sizeof *ones); i++) {
@@ -4202,6 +4324,7 @@ static void depth_tests(void)
         if (depths[i] != 8)
             icon_tests();
         bitmap_values();
+        stretch_first();
         stretch_calls();
         stretch_more();
         draw_dib_top_down();
@@ -4254,6 +4377,7 @@ void start(void)
     load_draw_dib();
     repeats();
     band_more();
+    stretch_first();
     stretch_more();
     draw_dib_top_down();
     draw_dib_top_down_colours();

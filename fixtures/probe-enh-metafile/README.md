@@ -75,9 +75,11 @@ committed with LF.
   error 87 for fewer bytes than `nBytes`, only the header or none.
   With 1, 8, 50 or 87 bytes, less than a header, it fails too: with
   error 87 for 87 bytes, and for 1, 8 and 50 with 87 in this log's
-  `repeats` but in 3 of the 10 runs of `EMFPRBD.EXE`'s two boots with
-  none (`results-depth-win98se-86box.txt` and
-  `results-depth-boot2-win98se-86box.txt`, "set run"). The emulator
+  `repeats` but in 3 of the 10 runs of `EMFPRBD.EXE`'s two boots, and
+  2 of the 5 on the S3 Trio64, with none
+  (`results-depth-win98se-86box.txt`,
+  `results-depth-boot2-win98se-86box.txt` and
+  `results-depth-trio64-win98se-86box.txt`, "set run"). The emulator
   leaves 87.
 - **`GetEnhMetaFileA`** reads a whole file and keeps it open until
   `DeleteEnhMetaFile`: until then it can't be written (error 32) or
@@ -334,7 +336,8 @@ to the end of the `repeats`.
   ("bitmap values"). The emulator's bitmaps keep 6 bits of green and
   give back L * 8 + L / 4 (#4615). The S3 Trio64's keep 6 bits of
   green as the emulator's do, though not its values; on its 8- and
-  16-bit desktops everything else answers as on the S3 ViRGE's.
+  16-bit desktops everything else answers as on the S3 ViRGE's, but
+  for the answers that vary from run to run.
 - **`StretchDIBits` on the 32-bit desktop** leaves no error after a
   DIB of 32 bits drawn at another size, not mirrored, into a bitmap of
   the screen's format, the screen or a window, as one of 16 bits does
@@ -373,14 +376,16 @@ to the end of the `repeats`.
   grey and black brushes, the white and null pens and the default
   palette (0, 2, 4, 6, 8 and 15), and error 87 for the others.
   `GetStockObject(9)` gives a pen.
-- **`DrawDibDraw` of a top-down DIB** returns 1 but doesn't draw the
-  DIB. On the 16-bit desktop it draws nothing at the DIB's size and
-  fills the destination with black at any other. On the 8- and 24-bit
-  ones it draws pixels that don't follow the DIB, at the DIB's size too
-  on 8 bits: from a DIB 13 high, values it doesn't have (20 to 28 for
-  its 0 to 12 at 24 bits, greys at 8) over most or all of the
-  destination; from one 5 high, a few pixels and white below them. The
-  emulator draws the DIB (#4635).
+- **`DrawDibDraw` of a top-down DIB** doesn't draw the DIB. On the
+  16-bit desktop it returns 1 ("DrawDibDraw of a top-down DIB"; the
+  sweeps don't log what it returns), draws nothing at the DIB's size
+  and fills the destination with black at any other. On the 8- and
+  24-bit ones it draws pixels that don't follow the DIB, at the DIB's
+  size too on 8 bits: from a DIB 13 high, values it doesn't have (20
+  to 28 for its 0 to 12 at 24 bits, pale colours such as #CCCCCC and
+  #CCCC99 at 8) over most or all of the destination; from one 5 high,
+  a few pixels and white below them. The emulator draws the DIB
+  (#4635).
 - **`DrawDibDraw` doesn't mirror:** a destination of a negative width
   or height is drawn at the source's, and a source of a negative width
   or height is the whole DIB ("DrawDibDraw of 5 by 1 at 20,40").
@@ -430,14 +435,14 @@ answer to go by:
   stretched unevenly or made wider, about a pixel off (#4572);
 - the right edge of a rectangle under `MM_ANISOTROPIC` without extents
   on a reference device 600 mm wide, a pixel further right (#4573);
-- the eight `StretchBlt` shrinks across between bitmaps of the screen's
-  format, which the S3 ViRGE's and S3 Trio64's display drivers pick
-  their own way, and the values the ViRGE's 16-bit bitmaps give back, the "gradient icon" line's
-  too (#4615, #4626);
+- the eight `StretchBlt` shrinks across between bitmaps of the
+  screen's format, which the S3 ViRGE's and S3 Trio64's display
+  drivers pick their own way, and the values the ViRGE's 16-bit
+  bitmaps give back, the "gradient icon" line's too (#4615, #4626);
 - icons and bitmaps that `LoadImage`, `CopyImage` and `DrawIconEx` make
   at another size, which the emulator makes by dropping rows and
-  columns where Windows 98 SE averages them, on the 32-bit desktop
-  blending the neighbours (#4574);
+  columns where Windows 98 SE averages them, on the 24- and 32-bit
+  desktops blending the neighbours (#4574);
 - elliptic and round-rectangle regions, and `OffsetRgn` of them
   (#4616), and a rectangle `OffsetRgn` wraps inside out,
   which the emulator's region drops (#4623);
