@@ -707,6 +707,27 @@ const HEX: u16 = 0x80;
 const ALPHA: u16 = 0x100;
 const LEADBYTE: u16 = 0x8000;
 
+/// Update the process's `_ctype` table (`V_CTYPE`, pointed to by `_pctype`)
+/// and `__mb_cur_max` (`V_MB_CUR_MAX`) to match the active `LC_CTYPE` code
+/// page (`None` for the `"C"` locale).
+fn update_ctype_for_locale(cpu: &mut Cpu, page: Option<super::nls::CodePage>) -> Option<()> {
+    let ctype: Vec<u8> = std::iter::once(0)
+        .chain((0..=255u8).map(|b| {
+            let lead = if page.is_some_and(|p| p.is_lead(b)) {
+                LEADBYTE
+            } else {
+                0
+            };
+            ctype_of(b) | lead
+        }))
+        .flat_map(u16::to_le_bytes)
+        .collect();
+    put(cpu, var_at(V_CTYPE), &ctype)?;
+    let max_bytes = page.map_or(1, super::nls::CodePage::max_char_size);
+    write32(cpu, var_at(V_MB_CUR_MAX), max_bytes)?;
+    Some(())
+}
+
 fn ctype_of(c: u8) -> u16 {
     match c {
         b'\t' => SPACE | CONTROL | BLANK,

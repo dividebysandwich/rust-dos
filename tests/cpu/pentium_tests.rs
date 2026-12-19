@@ -227,27 +227,57 @@ fn cr4_has_the_bits_this_pentium_has() {
 
 #[test]
 fn cr4_pce_is_writable_on_p6_and_reserved_on_pentium() {
-    // A Pentium rejects CR4.PCE (bit 8) with #GP(0).
-    let mut rig = pentium_rig();
-    rig.record(GP);
-    rig.run(|a| {
-        a.mov(eax, 0x100u32)?;
-        a.mov(cr4, eax)?;
-        a.hlt()
-    });
-    assert_eq!(rig.recorded().0, GP as u32);
-    assert_eq!(rig.cpu.cr4, 0);
+    // Original Pentium and K6-2 reject CR4.PCE (bit 8) with #GP(0).
+    for model in [CpuModel::Pentium, CpuModel::K6_2] {
+        let mut rig = Rig::new();
+        rig.cpu.model = model;
+        rig.record(GP);
+        rig.run(|a| {
+            a.mov(eax, 0x100u32)?;
+            a.mov(cr4, eax)?;
+            a.hlt()
+        });
+        assert_eq!(rig.recorded().0, GP as u32, "{model:?}");
+        assert_eq!(rig.cpu.cr4, 0, "{model:?}");
+    }
 
-    // A Pentium II (P6) accepts CR4.PCE and reads it back.
+    // Pentium MMX and P6 models accept CR4.PCE, combine it with TSD/PSE, and clear it.
+    for model in [
+        CpuModel::PentiumMmx,
+        CpuModel::PentiumPro,
+        CpuModel::PentiumII,
+        CpuModel::PentiumIII,
+    ] {
+        let mut rig = Rig::new();
+        rig.cpu.model = model;
+        rig.run(|a| {
+            a.mov(eax, 0x114u32)?; // CR4_PCE | CR4_PSE | CR4_TSD
+            a.mov(cr4, eax)?;
+            a.mov(ebx, cr4)?;
+            a.mov(eax, 0x14u32)?; // clear CR4_PCE
+            a.mov(cr4, eax)?;
+            a.mov(ecx, cr4)?;
+            a.hlt()
+        });
+        assert_eq!(
+            (rig.cpu.ebx(), rig.cpu.ecx(), rig.cpu.cr4),
+            (0x114, 0x14, 0x14),
+            "{model:?}"
+        );
+    }
+
+    // MOV CR4 from CPL 3 faults with #GP(0) even on a P6.
     let mut rig = Rig::new();
     rig.cpu.model = CpuModel::PentiumII;
-    rig.run(|a| {
+    rig.record(GP);
+    rig.ring3(|a| {
         a.mov(eax, 0x100u32)?;
         a.mov(cr4, eax)?;
-        a.mov(ebx, cr4)?;
         a.hlt()
     });
-    assert_eq!((rig.cpu.ebx(), rig.cpu.cr4), (0x100, 0x100));
+    rig.run(to_ring3);
+    assert_eq!(rig.recorded().0, GP as u32);
+    assert_eq!(rig.cpu.cr4, 0);
 }
 
 #[test]

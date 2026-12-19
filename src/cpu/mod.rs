@@ -291,6 +291,11 @@ impl CpuModel {
     pub fn is_p6(self) -> bool {
         self >= CpuModel::PentiumPro
     }
+
+    /// Whether it has CR4.PCE and RDPMC: a Pentium MMX or a P6.
+    pub fn has_rdpmc(self) -> bool {
+        self.is_p6() || self == CpuModel::PentiumMmx
+    }
 }
 
 /// Which core runs the instructions (the `core` setting).
@@ -419,7 +424,7 @@ pub const CR0_PG: u32 = 0x8000_0000;
 /// CR4 bits (Pentium): RDTSC only at level 0 (TSD), and 4 MB pages (PSE).
 pub const CR4_TSD: u32 = 0x0000_0004;
 pub const CR4_PSE: u32 = 0x0000_0010;
-/// CR4 bit (P6): RDPMC allowed at any privilege level (PCE).
+/// CR4 bit (Pentium MMX, P6): RDPMC allowed at any privilege level (PCE).
 pub const CR4_PCE: u32 = 0x0000_0100;
 /// CR4 bits (Pentium III): the system saves the SSE state with FXSAVE, so
 /// SSE instructions run (OSFXSR), and handles #XM, so unmasked SSE

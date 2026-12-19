@@ -755,6 +755,8 @@ pub struct Win32 {
     /// The A20 gate and CR4 before the first program started.
     a20: bool,
     cr4: u32,
+    /// The protected-mode CR4 saved across real-mode calls (`enter_real` / `enter_user`).
+    pm_cr4: crate::savestate::Since<{ system::PM_CR4_SAVED }, u32>,
     /// The real-mode code the system called for the program and waits
     /// for, the innermost last (realmode.rs).
     real_mode: Vec<realmode::Frame>,
@@ -1769,6 +1771,7 @@ fn start(cpu: &mut Cpu) {
     win32.rm_stack = rm_stack;
     win32.a20 = a20;
     win32.cr4 = cr4;
+    *win32.pm_cr4 = cr4;
     version::start(win32);
     nls::start(win32);
     if first {
@@ -3189,6 +3192,7 @@ crate::state_fields!(Win32 {
     rm_stack,
     a20,
     cr4,
+    pm_cr4,
     real_mode,
     exit_code,
     slice_start,

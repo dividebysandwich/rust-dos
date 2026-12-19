@@ -2525,11 +2525,13 @@ pub fn setlocale(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         // and setlocale(LC_NUMERIC, "C").
         if args[0] == LC_ALL || args[0] == LC_CTYPE {
             set_state(cpu, S_CTYPE, locale);
-            let page = match locale {
-                0 => 0,
-                _ => crate::win32::nls::ansi(cpu).number(),
+            let cp = match locale {
+                0 => None,
+                _ => Some(crate::win32::nls::ansi(cpu)),
             };
+            let page = cp.map_or(0, crate::win32::nls::CodePage::number);
             write32(cpu, var_at(V_LC_CODEPAGE), page)?;
+            super::update_ctype_for_locale(cpu, cp)?;
         }
     }
     Some(if state(cpu, S_LOCALE) == 0 {

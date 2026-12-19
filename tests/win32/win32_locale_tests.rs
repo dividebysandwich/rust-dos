@@ -973,23 +973,28 @@ fn enum_calendar_info_a_enumerates_and_validates() {
     assert_eq!(text, "January|Dec|1|M/d/yy|M/d/yyyy|Gregorian Calendar|");
 }
 
-/// MSVCRT's `isleadbyte` returns `_LEADBYTE` (0x8000) for lead bytes of
-/// the `LC_CTYPE` locale's code page and 0 in the "C" locale or in a
-/// single-byte locale, using the argument's low byte (as VC6's CRT casts
-/// it to `unsigned char`).
+/// MSVCRT's `isleadbyte`, `_isctype(c, _LEADBYTE)`, `_pctype`, and
+/// `__mb_cur_max` follow `LC_CTYPE` (and are unaffected by `_setmbcp`).
 #[test]
 fn msvcrt_isleadbyte_follows_lc_ctype() {
-    fn run_probe(test: &str, locale: Win32Locale) -> [u32; 18] {
+    fn run_probe(test: &str, locale: Win32Locale) -> [u32; 34] {
         let mut data = vec![0u8; 0x200];
-        // "C\0" at offset 0, "\0" at offset 2, results at offset 0x40, done at 0x100.
+        // "C\0" at offset 0, "\0" at offset 2, results at offset 0x40, done at 0x180.
         data[0] = b'C';
         const C_STR: u32 = 0;
         const EMPTY_STR: u32 = 2;
         const RES: u32 = 0x40;
-        const DONE: u32 = 0x100;
+        const DONE: u32 = 0x180;
 
         let mut b = Builder::exe(BASE);
-        let msvcrt = [Imp::Name("setlocale"), Imp::Name("isleadbyte")];
+        let msvcrt = [
+            Imp::Name("setlocale"),
+            Imp::Name("isleadbyte"),
+            Imp::Name("_isctype"),
+            Imp::Name("__p___mb_cur_max"),
+            Imp::Name("_pctype"),
+            Imp::Name("_setmbcp"),
+        ];
         let iat = b.imports(&[("MSVCRT.DLL", &msvcrt)]).concat();
         let data_rva = b.section(
             ".data",
@@ -1008,6 +1013,31 @@ fn msvcrt_isleadbyte_follows_lc_ctype() {
                 .unwrap();
             *slot += 1;
         };
+        let check_isctype = |a: &mut CodeAssembler, slot: &mut u32, val: i32| {
+            a.push(0x8000i32).unwrap();
+            a.push(val).unwrap();
+            a.call(dword_ptr(iat[2] as u64)).unwrap();
+            a.add(esp, 8).unwrap();
+            a.mov(dword_ptr((at + RES + *slot * 4) as u64), eax)
+                .unwrap();
+            *slot += 1;
+        };
+        let check_mb_cur_max = |a: &mut CodeAssembler, slot: &mut u32| {
+            a.call(dword_ptr(iat[3] as u64)).unwrap();
+            a.mov(eax, dword_ptr(eax)).unwrap();
+            a.mov(dword_ptr((at + RES + *slot * 4) as u64), eax)
+                .unwrap();
+            *slot += 1;
+        };
+        let check_pctype = |a: &mut CodeAssembler, slot: &mut u32, val: u32| {
+            a.mov(eax, dword_ptr(iat[4] as u64)).unwrap();
+            a.mov(eax, dword_ptr(eax)).unwrap();
+            a.movzx(eax, word_ptr(eax + val * 2)).unwrap();
+            a.and(eax, 0x8000u32).unwrap();
+            a.mov(dword_ptr((at + RES + *slot * 4) as u64), eax)
+                .unwrap();
+            *slot += 1;
+        };
         let set_loc = |a: &mut CodeAssembler, slot: &mut u32, cat: i32, name_off: u32| {
             a.push((at + name_off) as i32).unwrap();
             a.push(cat).unwrap();
@@ -1018,29 +1048,51 @@ fn msvcrt_isleadbyte_follows_lc_ctype() {
             *slot += 1;
         };
 
-        // 0..2: initial "C" locale
+        // 0..3: initial "C" locale
         check(&mut a, &mut slot, 0x81);
         check(&mut a, &mut slot, 0xE0);
         check(&mut a, &mut slot, b'A' as i32);
-        // 3..4: LC_NUMERIC (4) does not change LC_CTYPE
+        check_mb_cur_max(&mut a, &mut slot);
+        // 4..5: LC_NUMERIC (4) does not change LC_CTYPE
         set_loc(&mut a, &mut slot, 4, EMPTY_STR);
         check(&mut a, &mut slot, 0x81);
-        // 5..15: LC_CTYPE (2) enables native code page lead bytes
+        // 6..20: LC_CTYPE (2) enables native code page lead bytes
         set_loc(&mut a, &mut slot, 2, EMPTY_STR);
+        check(&mut a, &mut slot, 0x00);
+        check(&mut a, &mut slot, b'A' as i32);
+        check(&mut a, &mut slot, 0x80);
         check(&mut a, &mut slot, 0x81);
         check(&mut a, &mut slot, 0x9F);
         check(&mut a, &mut slot, 0xA0);
+        check(&mut a, &mut slot, 0xDF);
         check(&mut a, &mut slot, 0xE0);
         check(&mut a, &mut slot, 0xFC);
         check(&mut a, &mut slot, 0xFD);
         check(&mut a, &mut slot, 0xFF);
         check(&mut a, &mut slot, -1);
         check(&mut a, &mut slot, -127);
-        check(&mut a, &mut slot, b'A' as i32);
-        // 16..17: LC_ALL (0) back to "C" clears lead bytes
+        check(&mut a, &mut slot, 0x181);
+        // 21..26: _isctype, _pctype, and __mb_cur_max in LC_CTYPE
+        check_isctype(&mut a, &mut slot, 0x81);
+        check_isctype(&mut a, &mut slot, 0x80);
+        check_isctype(&mut a, &mut slot, 0x181);
+        check_pctype(&mut a, &mut slot, 0x81);
+        check_pctype(&mut a, &mut slot, 0x80);
+        check_mb_cur_max(&mut a, &mut slot);
+        // 27..30: LC_ALL (0) back to "C" clears lead bytes and restores __mb_cur_max
         set_loc(&mut a, &mut slot, 0, C_STR);
         check(&mut a, &mut slot, 0x81);
-        assert_eq!(slot, 18);
+        check_pctype(&mut a, &mut slot, 0x81);
+        check_mb_cur_max(&mut a, &mut slot);
+        // 31..33: _setmbcp(932) leaves isleadbyte and __mb_cur_max untouched
+        a.push(932i32).unwrap();
+        a.call(dword_ptr(iat[5] as u64)).unwrap();
+        a.add(esp, 4).unwrap();
+        a.mov(dword_ptr((at + RES + slot * 4) as u64), eax).unwrap();
+        slot += 1;
+        check(&mut a, &mut slot, 0x81);
+        check_mb_cur_max(&mut a, &mut slot);
+        assert_eq!(slot, 34);
         a.mov(dword_ptr((at + DONE) as u64), 1u32).unwrap();
         let mut done = a.create_label();
         a.set_label(&mut done).unwrap();
@@ -1083,19 +1135,24 @@ fn msvcrt_isleadbyte_follows_lc_ctype() {
     }
 
     let jp = run_probe("isleadbyte_jp", Win32Locale::JaJp);
-    assert_eq!(&jp[0..3], &[0, 0, 0]);
-    assert_ne!(jp[3], 0);
-    assert_eq!(jp[4], 0);
-    assert_ne!(jp[5], 0);
+    assert_eq!(&jp[0..4], &[0, 0, 0, 1]);
+    assert_ne!(jp[4], 0);
+    assert_eq!(jp[5], 0);
+    assert_ne!(jp[6], 0);
+    // 0x00, 'A', 0x80, 0x81, 0x9F, 0xA0, 0xDF, 0xE0, 0xFC, 0xFD, 0xFF, -1, -127, 0x181
     assert_eq!(
-        &jp[6..16],
-        &[0x8000, 0x8000, 0, 0x8000, 0x8000, 0, 0, 0, 0x8000, 0]
+        &jp[7..21],
+        &[0, 0, 0, 0x8000, 0x8000, 0, 0, 0x8000, 0x8000, 0, 0, 0, 0x8000, 0x8000]
     );
-    assert_ne!(jp[16], 0);
-    assert_eq!(jp[17], 0);
+    assert_eq!(&jp[21..27], &[0x8000, 0, 0, 0x8000, 0, 2]);
+    assert_ne!(jp[27], 0);
+    assert_eq!(&jp[28..31], &[0, 0, 1]);
+    assert_eq!(&jp[31..34], &[0, 0, 1]);
 
     let us = run_probe("isleadbyte_us", Win32Locale::EnUs);
-    assert_ne!(us[5], 0);
-    assert_eq!(&us[6..16], &[0; 10]);
-    assert_eq!(us[17], 0);
+    assert_ne!(us[6], 0);
+    assert_eq!(&us[7..21], &[0; 14]);
+    assert_eq!(&us[21..27], &[0, 0, 0, 0, 0, 1]);
+    assert_eq!(&us[28..31], &[0, 0, 1]);
+    assert_eq!(&us[31..34], &[0, 0, 1]);
 }

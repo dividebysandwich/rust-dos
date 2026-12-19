@@ -170,14 +170,15 @@ fn set_cr0(cpu: &mut Cpu, value: u32) -> CpuResult {
     Ok(())
 }
 
-/// Write CR4 (Pentium). This Pentium has its TSD and PSE bits, and a
-/// Pentium III OSFXSR and OSXMMEXCPT too; the others, among them the
-/// virtual-8086 mode extensions, debugging extensions and machine checks
-/// CPUID doesn't report, are reserved: #GP(0).
+/// Write CR4 (Pentium). This Pentium has its TSD and PSE bits, a Pentium
+/// MMX or P6 PCE too, and a Pentium III OSFXSR and OSXMMEXCPT too; the
+/// others, among them the virtual-8086 mode extensions, debugging
+/// extensions and machine checks CPUID doesn't report, are reserved:
+/// #GP(0).
 fn set_cr4(cpu: &mut Cpu, value: u32) -> CpuResult {
-    let p6 = if cpu.model.is_p6() { CR4_PCE } else { 0 };
+    let pce = if cpu.model.has_rdpmc() { CR4_PCE } else { 0 };
     let sse = if cpu.model.has_sse() { CR4_OSFXSR | CR4_OSXMMEXCPT } else { 0 };
-    if value & !(CR4_TSD | CR4_PSE | p6 | sse) != 0 {
+    if value & !(CR4_TSD | CR4_PSE | pce | sse) != 0 {
         return Err(Fault::gp(0));
     }
     // The translations change with the page size.

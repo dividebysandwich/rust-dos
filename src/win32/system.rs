@@ -26,7 +26,7 @@
 //! through INT 20h run in Rust here (`vxd_service`) or as that code.
 
 use super::memory::{Memory, PAGE, SYSTEM, USER, WRITABLE};
-use super::{Context, EAX, ECX, EDI, EDX, ESP, ID_IDT, IDT_TRAPS, ROM_BASE, realmode, vmm, vmmheap};
+use super::{Context, EAX, ECX, EDI, EDX, ESI, ESP, ID_IDT, IDT_TRAPS, ROM_BASE, realmode, vmm, vmmheap};
 use crate::bus::Bus;
 use crate::cpu::{CR0_PE, CR0_PG, CR4_OSFXSR, Cpu, CpuFlags, DescTable, Seg, SegCache, alu};
 use crate::dpmi::descriptor;
@@ -592,6 +592,10 @@ const RUST_VMM_SERVICES: [u32; 21] = [
     OUT_DEBUG_STRING,
 ];
 
+/// The W32 section version that saves the protected-mode CR4 across
+/// real-mode calls (`Win32::pm_cr4`).
+pub(super) const PM_CR4_SAVED: u16 = 212;
+
 /// The most DDBs Get_DDB looks at, so that a list a program has made
 /// circular can't keep it going.
 const DDB_LIST_LIMIT: usize = 1024;
@@ -638,6 +642,10 @@ const DDB_LIST_LIMIT: usize = 1024;
 /// 98 SE's VXDLDR loads the head of the list, as this does from
 /// `DEVICE_LIST`. The built-in Windows has those of `DYNAMIC_VXDS` that
 /// the machine has.
+///
+/// VMM Out_Debug_String (0001_00C2h): logs up to 512 bytes of the
+/// NUL-terminated string at ESI (stopping early at an unmapped page
+/// without faulting) and preserves every register and flag.
 ///
 /// The VMM services here (`RUST_VMM_SERVICES`) are reached through VMM's
 /// service table, whose entries for them are stubs in VMM's code that
@@ -754,7 +762,17 @@ fn vxd_service(cpu: &mut Cpu, service: u32, ctx: &mut Context) -> bool {
             true
         }
         OUT_DEBUG_STRING => {
-            // Retail Windows 98 SE without a kernel debugger returns immediately.
+            // Retail Windows 98 SE without a kernel debugger returns immediately,
+            // preserving every register and flag. Log up to 512 bytes from ESI
+            // without faulting or paging in.
+            let bytes = read_debug_string(cpu, ctx.gpr[ESI]);
+            if !bytes.is_empty() {
+                let text = crate::dosstr::from_bytes(&bytes);
+                let trimmed = text.trim_end_matches(['\r', '\n']);
+                if !trimmed.is_empty() {
+                    cpu.bus.log_string(&format!("[VMM] Out_Debug_String: {trimmed}"));
+                }
+            }
             true
         }
         _ => false,
@@ -842,6 +860,29 @@ pub fn set_tib(cpu: &mut Cpu, phys: u32, selector: u16, tib: u32) {
 /// Put the processor in the program's context `ctx`, from wherever it is:
 /// protected mode with paging, the process's tables, level 3, or level 0
 /// for a context in the system's code segment (`is_system`).
+/// Read up to 512 bytes of a NUL-terminated string at linear address `addr`
+/// without paging in or recording a guest fault.
+fn read_debug_string(cpu: &mut Cpu, addr: u32) -> Vec<u8> {
+    let mut out = Vec::new();
+    let mask = cpu.bus.a20_mask();
+    for i in 0..512u32 {
+        let lin = addr.wrapping_add(i);
+        let phys = match cpu.bus.guest_paging {
+            Some(paging) => match crate::cpu::paging::walk_tables(&mut cpu.bus, paging, lin, false) {
+                Ok(walked) => ((walked.page | (lin & 0xFFF)) & mask) as usize,
+                Err(_) => break,
+            },
+            None => (lin & mask) as usize,
+        };
+        let b = cpu.bus.read_8(phys);
+        if b == 0 {
+            break;
+        }
+        out.push(b);
+    }
+    out
+}
+
 pub fn enter_user(cpu: &mut Cpu, ctx: &Context) {
     let process = super::running(cpu).expect("a Win32 process");
     let cr3 = process.memory.cr3;
@@ -858,7 +899,11 @@ pub fn enter_user(cpu: &mut Cpu, ctx: &Context) {
     // From virtual-8086 mode under the built-in monitor too.
     cpu.set_cpu_flag(CpuFlags::VM, false);
     cpu.cr3 = cr3;
+    let from_real = !cpu.pe();
     cpu.cr0 |= CR0_PE | CR0_PG;
+    if from_real {
+        cpu.cr4 = *cpu.bus.win32.pm_cr4;
+    }
     if cpu.model.has_sse() {
         cpu.cr4 |= CR4_OSFXSR;
     }
@@ -1015,6 +1060,7 @@ pub fn enter_real(cpu: &mut Cpu, (cs, ip): (u16, u16), (ss, sp): (u16, u16), fla
         cpu.cr4
     };
     if cpu.pe() {
+        *cpu.bus.win32.pm_cr4 = cpu.cr4;
         cpu.note_mode_switch(false);
     }
     cpu.cr0 &= !(CR0_PE | CR0_PG);
@@ -1507,6 +1553,7 @@ mod tests {
     /// system block built as a process's is.
     fn vmm_object() -> Vec<u8> {
         let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        cpu.bus.set_a20(true);
         cpu.bus.win32.pool = Pool::take(&mut cpu.bus, 0x40_0000);
         let mut memory = Memory::new(&mut cpu.bus).expect("a page directory");
         let phys = memory
@@ -1575,35 +1622,138 @@ mod tests {
         }
     }
 
-    /// Out_Debug_String (VMM service 00C2h) is listed in VMM's service
-    /// table and leaves registers and flags unchanged when called.
+    /// Out_Debug_String (VMM service 0001_00C2h) handles both INT 20h call
+    /// (0001_00C2h) and VxDJmp (0001_80C2h), logs without faulting on an
+    /// unmapped ESI, and leaves registers and flags unchanged.
     #[test]
-    fn out_debug_string_is_a_vmm_service_that_preserves_state() {
+    fn out_debug_string_via_int20_preserves_state_and_handles_unmapped_esi() {
+        use super::super::Process;
         let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        cpu.bus.set_a20(true);
         cpu.bus.win32.pool = Pool::take(&mut cpu.bus, 0x40_0000);
         let mut memory = Memory::new(&mut cpu.bus).expect("a page directory");
-        let phys = memory
+        let sys_phys = memory
             .pages(&mut cpu.bus, SYSTEM_BLOCK_PAGES)
             .expect("the system block's pages");
-        build_tables(&mut cpu, &mut memory, phys, 0).expect("the system block");
-        let ddb = (phys + VMM_DDB) as usize;
-        let table_lin = cpu.bus.read_32(ddb + DDB_SERVICE_TABLE as usize);
-        let table_len = cpu.bus.read_32(ddb + DDB_SERVICE_TABLE_SIZE as usize);
-        let number = OUT_DEBUG_STRING & 0xFFFF;
-        assert!(number < table_len);
-        let entry = cpu
-            .bus
-            .read_32((phys + (table_lin - SYSTEM) + 4 * number) as usize);
-        assert_ne!(entry, 0);
-        assert!(RUST_VMM_SERVICES.contains(&OUT_DEBUG_STRING));
+        build_tables(&mut cpu, &mut memory, sys_phys, 0).expect("the system block");
+        let code_lin = 0x0010_0000u32;
+        let code_phys = memory.page(&mut cpu.bus).expect("a code page");
+        memory.map(&mut cpu.bus, code_lin, code_phys, USER | WRITABLE);
+        // Write `INT 20h; dd 0x000100C2; INT 20h; dd 0x000180C2`.
+        let mut bytes = vec![0xCD, 0x20];
+        bytes.extend_from_slice(&OUT_DEBUG_STRING.to_le_bytes());
+        bytes.extend_from_slice(&[0xCD, 0x20]);
+        bytes.extend_from_slice(&(OUT_DEBUG_STRING | 0x8000).to_le_bytes());
+        for (i, b) in bytes.iter().enumerate() {
+            cpu.bus.write_8(code_phys as usize + i, *b);
+        }
+        // Stack page for ring-0 VxD call.
+        let stack_lin = 0x0020_0000u32;
+        let stack_phys = memory.page(&mut cpu.bus).expect("a stack page");
+        memory.map(&mut cpu.bus, stack_lin, stack_phys, USER | WRITABLE);
+        let mut proc = Process::default();
+        proc.memory = memory;
+        proc.system = sys_phys;
+        cpu.bus.win32.processes.push(proc);
+        cpu.bus.win32.running = 0;
+
+        let push_ring0_frame = |cpu: &mut Cpu, eip: u32, esp: u32, eflags: u32| {
+            // In ring-0 trap entry (`gate_entry`), CPU pushes EIP, CS, EFLAGS on ring-0 stack.
+            let sp = esp.wrapping_sub(12);
+            cpu.bus.guest_write_32(sp, eip);
+            cpu.bus.guest_write_32(sp + 4, CODE0 as u32);
+            cpu.bus.guest_write_32(sp + 8, eflags);
+            cpu.set_esp(sp);
+            cpu.cpl = 0;
+        };
 
         let mut ctx = Context::default();
-        ctx.gpr = [0x11, 0x22, 0x33, 0x44, 0x55, 0x66, 0x77, 0x88];
+        ctx.seg = [DATA0, CODE0, DATA0, DATA0, DATA0, DATA0];
+        ctx.gpr = [0x11, 0x22, 0x33, 0x44, stack_lin + 0x800, 0x66, 0xDEAD_BEEF, 0x88];
+        ctx.eip = code_lin;
         ctx.eflags = 0x0246;
-        let before_gpr = ctx.gpr;
-        let before_flags = ctx.eflags;
-        assert!(vxd_service(&mut cpu, OUT_DEBUG_STRING, &mut ctx));
-        assert_eq!(ctx.gpr, before_gpr);
-        assert_eq!(ctx.eflags, before_flags);
+        enter_user(&mut cpu, &ctx);
+        cpu.bus.guest_paging = Some(crate::cpu::paging::GuestPaging {
+            cr3: cpu.cr3,
+            user: false,
+            write_protect: false,
+            pse: false,
+        });
+
+        // Call form (0001_00C2h): dispatches through VMM's service table stub.
+        let saved_gpr = [0x11, 0x22, 0x33, 0x44, stack_lin + 0x800, 0x66, 0xDEAD_BEEF, 0x88];
+        push_ring0_frame(&mut cpu, code_lin + 2, stack_lin + 0x800, 0x0246);
+        idt(&mut cpu, 0x20);
+        assert!(!cpu.bus.guest_faulted());
+        // Enter the stub's own INT 20h (2 bytes into the stub).
+        let stub_eip = cpu.eip();
+        assert_ne!(stub_eip, code_lin + 6, "should dispatch via VMM service table");
+        let (sp, fl) = (cpu.esp(), Context::of(&cpu).eflags);
+        push_ring0_frame(&mut cpu, stub_eip + 2, sp, fl);
+        idt(&mut cpu, 0x20);
+        assert!(!cpu.bus.guest_faulted());
+        // The VMM stub ends in `ret` (0xC3), popping the caller's return address.
+        assert_eq!(cpu.eip(), stub_eip + 6);
+        assert_eq!(cpu.bus.guest_read_8(stub_eip + 6), 0xC3);
+        let ret_addr = cpu.bus.guest_read_32(cpu.esp());
+        assert_eq!(ret_addr, code_lin + 6);
+        let after_sp = cpu.esp().wrapping_add(4);
+        assert_eq!(after_sp, saved_gpr[ESP]);
+        assert_eq!(&Context::of(&cpu).gpr[0..4], &saved_gpr[0..4]);
+        assert_eq!(&Context::of(&cpu).gpr[5..8], &saved_gpr[5..8]);
+        assert_eq!(Context::of(&cpu).eflags, 0x0246);
+
+        // VxDJmp form (0001_80C2h): returns to address popped from stack.
+        let ret_target = code_lin + 0x100;
+        let jmp_sp = after_sp.wrapping_sub(4);
+        cpu.bus.guest_write_32(jmp_sp, ret_target);
+        push_ring0_frame(&mut cpu, code_lin + 8, jmp_sp, 0x0246);
+        idt(&mut cpu, 0x20);
+        assert!(!cpu.bus.guest_faulted());
+        let stub_eip = cpu.eip();
+        let (sp, fl) = (cpu.esp(), Context::of(&cpu).eflags);
+        push_ring0_frame(&mut cpu, stub_eip + 2, sp, fl);
+        idt(&mut cpu, 0x20);
+        assert!(!cpu.bus.guest_faulted());
+        assert_eq!(cpu.eip(), stub_eip + 6);
+        assert_eq!(cpu.bus.guest_read_8(stub_eip + 6), 0xC3);
+        assert_eq!(cpu.bus.guest_read_32(cpu.esp()), ret_target);
+        let after = Context::of(&cpu).gpr;
+        assert_eq!(&after[0..4], &saved_gpr[0..4]);
+        assert_eq!(&after[5..8], &saved_gpr[5..8]);
+        assert_eq!(Context::of(&cpu).eflags, 0x0246);
+    }
+
+    #[test]
+    fn cr4_pce_survives_enter_real_and_enter_user_round_trip() {
+        use super::super::Process;
+        use crate::cpu::{CR4_PCE, CpuModel};
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        cpu.model = CpuModel::PentiumII;
+        cpu.bus.win32.psp = 0x1000;
+        cpu.bus.win32.cr4 = 0;
+        *cpu.bus.win32.pm_cr4 = 0;
+        cpu.bus.win32.pool = Pool::take(&mut cpu.bus, 0x40_0000);
+        let mut memory = Memory::new(&mut cpu.bus).expect("a page directory");
+        let sys_phys = memory
+            .pages(&mut cpu.bus, SYSTEM_BLOCK_PAGES)
+            .expect("the system block's pages");
+        build_tables(&mut cpu, &mut memory, sys_phys, 0).expect("the system block");
+        let mut proc = Process::default();
+        proc.memory = memory;
+        proc.system = sys_phys;
+        cpu.bus.win32.processes.push(proc);
+        cpu.bus.win32.running = 0;
+
+        let mut ctx = Context::default();
+        ctx.seg = [DATA0, CODE0, DATA0, DATA0, DATA0, DATA0];
+        ctx.eflags = 0x0246;
+        enter_user(&mut cpu, &ctx);
+        cpu.cr4 = CR4_PCE;
+
+        enter_real(&mut cpu, (0x1000, 0), (0x1000, 0x100), 0x0202);
+        assert_eq!(cpu.cr4, 0, "real mode sees the saved real-mode CR4");
+        enter_user(&mut cpu, &ctx);
+        assert_eq!(cpu.cr4, CR4_PCE, "protected-mode CR4.PCE must survive");
     }
 }
