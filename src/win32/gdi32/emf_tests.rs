@@ -1473,6 +1473,42 @@ fn a_shrink_between_bitmaps_merges_on_the_24_bit_desktop() {
     assert_eq!(lines, 104);
 }
 
+/// Between DCs of the screen a BLACKONWHITE or WHITEONBLACK shrink
+/// merges on every desktop, where between a window and a bitmap it
+/// merges only on the S3 ViRGE's 24-bit one: a display DC into itself
+/// ("merge more 32 bits display to display BLACKONWHITE 4x2 to 2x1:
+/// 0145 2367", "bitmap to window BLACKONWHITE 4x2 to 2x1: 5 7" in
+/// results-depth-trio64-win98se-86box.txt).
+#[test]
+fn a_shrink_from_the_screen_to_the_screen_merges() {
+    let mut m = Machine::new("stretch-screen-merge");
+    set_depth(&mut m, 32);
+    let screen = display_dc(&mut m);
+    // Source pixel k at k, 0 and k - 4, 1, grey but for bit k.
+    let header = [40, 4, -2i32 as u32, 24 << 16 | 1, 0, 0, 0, 0, 0, 0];
+    let info = m.words(0x300, &header);
+    let mut bytes = [0u8; 24];
+    for k in 0..8 {
+        let at = (k / 4) * 12 + (k % 4) * 3;
+        bytes[at..at + 3].fill(!(1u8 << k));
+    }
+    let words: Vec<u32> = bytes
+        .chunks(4)
+        .map(|c| u32::from_le_bytes(c.try_into().unwrap()))
+        .collect();
+    let bits = m.words(0x400, &words);
+    let set = [screen, 0, 0, 4, 2, 0, 0, 0, 2, bits, info, 0];
+    m.call("SetDIBitsToDevice", &set);
+    for (mode, shown) in [(3, [1 << 5, 1 << 7]), (1, [0x33, 0xCC])] {
+        m.call("SetStretchBltMode", &[screen, mode]);
+        let args = [screen, 100, 0, 2, 1, screen, 0, 0, 4, 2, SRCCOPY];
+        assert_eq!(m.call("StretchBlt", &args), 1);
+        let got = [0, 1].map(|x| !m.call("GetPixel", &[screen, 100 + x, 0]) & 0xFF);
+        assert_eq!(got, shown, "mode {mode}");
+    }
+    m.call("DeleteDC", &[screen]);
+}
+
 /// A shrink in BLACKONWHITE mode ANDs the pixels it leaves out into
 /// those it keeps, as Windows 98 SE does: 8 pixels to 3 and 5 across,
 /// 13 to 4 down. A shrink by one pixel, the other way at its size,
@@ -2512,11 +2548,12 @@ fn stretch_di_bits_leaves_no_error_the_first_time_into_a_dc() {
     // green, into a bitmap: on black 1 0000FF").
     let blit = m.result("BitBlt", &[printer, 10, 10, 4, 4, printer, 0, 0, SRCCOPY]);
     assert_eq!(blit, (1, 0));
-    // There the printer reads as white paper: a copy erases a square,
+    // There the LaserJet reads as white paper: a copy erases a square,
     // mirrored all but its first column, and NOTSRCCOPY leaves it
-    // ("printer Probe printer page with both squares, white paper copied
-    // onto the second with BitBlt", "with StretchBlt mirrored", "with
-    // BitBlt NOTSRCCOPY"). From another DC of the printer it reads as
+    // ("printer Probe printer page 0 with both squares, white paper
+    // copied onto the second with BitBlt", "with StretchBlt mirrored",
+    // "with BitBlt NOTSRCCOPY", in results-printer-win98se-86box.txt;
+    // not every time, README.md). From another DC of the printer it reads as
     // black: on blank paper the copy is a black square ("a square,
     // another DC of the printer copied onto blank paper with BitBlt",
     // but for a few stray bits that change from run to run).

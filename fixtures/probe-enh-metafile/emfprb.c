@@ -3739,19 +3739,15 @@ make:
     return 0;
 }
 
-/* What a blit inside the printer's page prints: a page with a black
- * square only, one that then copies it with BitBlt or StretchBlt, and one
- * with a second square drawn where the copy goes; each file's size and
- * a sum of its bytes. */
 /* Pages of the printer `name` with black squares and a blit from the
  * printer into its own DC or another DC of it: the file's size and sum,
- * and the LaserJet's small pages byte for byte. Three times over. */
+ * and each page byte for byte (the Canon's lines "page C"). Three times over. */
 static void printer_self_pages(const char *name)
 {
     int k, rep;
     for (rep = 0; rep < 3; rep++)
-        for (k = 0; k < 16; k++) {
-            static const char *page[16] = {
+        for (k = 0; k < 20; k++) {
+            static const char *page[20] = {
                 "a black square", "it copied with BitBlt",
                 "it copied with StretchBlt at twice its size",
                 "a second square drawn where the copy goes",
@@ -3766,7 +3762,11 @@ static void printer_self_pages(const char *name)
                 "a square at 0,200, white paper of its rows copied onto it with BitBlt",
                 "a square, another DC of the printer copied onto blank paper with BitBlt",
                 "a square, another DC of the printer stretched onto blank paper",
-                "a square, another DC that drew a square copied onto blank paper"};
+                "a square, another DC that drew a square copied onto blank paper",
+                "a square, another DC of the printer copied onto blank paper with NOTSRCCOPY",
+                "both squares, another DC of the printer copied onto the second with SRCPAINT",
+                "a square, another DC of the printer copied onto blank paper with SRCPAINT",
+                "a square, another DC of the printer copied onto blank paper mirrored"};
             HDC p = CreateDCA(0, name, 0, 0), other = 0;
             DOCINFOA di;
             HANDLE f;
@@ -3786,7 +3786,7 @@ static void printer_self_pages(const char *name)
                 PatBlt(p, 0, 200, 40, 40, BLACKNESS);
             else
                 PatBlt(p, 0, 0, 40, 40, BLACKNESS);
-            if ((k >= 3 && k <= 7) || (k >= 9 && k <= 11))
+            if ((k >= 3 && k <= 7) || (k >= 9 && k <= 11) || k == 17)
                 PatBlt(p, 200, 200, 40, 40, BLACKNESS);
             if (k == 1)
                 BitBlt(p, 200, 200, 40, 40, p, 0, 0, SRCCOPY);
@@ -3796,12 +3796,18 @@ static void printer_self_pages(const char *name)
                 BitBlt(p, 200, 200, 40, 40, p, 500, 500, SRCCOPY);
             else if (k == 5)
                 StretchBlt(p, 240, 200, -40, 40, p, 500, 500, 40, 40, SRCCOPY);
-            else if (k == 6 || k == 11 || k == 13 || k == 14 || k == 15) {
+            else if (k == 6 || k == 11 || (k >= 13 && k <= 19)) {
                 other = CreateDCA(0, name, 0, 0);
                 if (k == 15 && other)
                     PatBlt(other, 0, 0, 40, 40, BLACKNESS);
                 if (k == 6 || k == 13 || k == 15)
                     BitBlt(p, 200, 200, 40, 40, other, 0, 0, SRCCOPY);
+                else if (k == 16)
+                    BitBlt(p, 200, 200, 40, 40, other, 0, 0, NOTSRCCOPY);
+                else if (k == 17 || k == 18)
+                    BitBlt(p, 200, 200, 40, 40, other, 0, 0, SRCPAINT);
+                else if (k == 19)
+                    StretchBlt(p, 240, 200, -40, 40, other, 0, 0, 40, 40, SRCCOPY);
                 else
                     StretchBlt(p, 200, 200, 40, 40, other, 0, 0, 20, 20, SRCCOPY);
                 if (other)
@@ -3822,7 +3828,7 @@ static void printer_self_pages(const char *name)
             f = CreateFileA("C:\\EMFPRB\\P.PRN", GENERIC_READ, FILE_SHARE_READ, 0, OPEN_EXISTING, 0,
                             0);
             if (f != INVALID_HANDLE_VALUE) {
-                static BYTE page_bytes[4096];
+                static BYTE page_bytes[16384];
                 while (ReadFile(f, buf, sizeof buf, &got, 0) && got) {
                     DWORD n;
                     for (n = 0; n < got; n++) {
@@ -3833,15 +3839,16 @@ static void printer_self_pages(const char *name)
                     size += got;
                 }
                 CloseHandle(f);
-                /* The LaserJet's small pages byte for byte. */
-                if (size <= sizeof page_bytes && lstrcmpA(name, "Colour probe printer")) {
+                /* Each page byte for byte. */
+                if (size <= sizeof page_bytes) {
                     DWORD o, n;
                     for (o = 0; o < size; o += 48) {
                         char hex[120];
                         int h = 0;
                         for (n = o; n < size && n < o + 48; n++)
                             h += wsprintfA(hex + h, "%02X", page_bytes[n]);
-                        put("page %d.%d bytes %04lX: %s", rep, k, o, hex);
+                        put("page %s%d.%d bytes %04lX: %s",
+                            lstrcmpA(name, "Colour probe printer") ? "" : "C", rep, k, o, hex);
                     }
                 }
             }
@@ -4868,6 +4875,177 @@ static void pick_more(int kinds)
     ReleaseDC(0, screen);
 }
 
+/* Shrinks between kinds of target at the desktop's depth `bits`: a DIB
+ * section, a bitmap of the screen's format and the screen itself, in
+ * COLORONCOLOR, BLACKONWHITE and WHITEONBLACK. Source pixel k is grey
+ * with only bit k + base set (WHITEONBLACK) or clear (the others); on
+ * 16 bits base is 3, so five pixels at most. Each target pixel lists
+ * the source pixels it shows. */
+static void merge_more(int bits)
+{
+    static const int lay[][4] = {{4, 1, 2, 1}, {2, 2, 1, 1}, {4, 1, 1, 1}, {1, 4, 1, 2},
+                                 {5, 1, 2, 1}, {4, 2, 2, 1}, {2, 4, 1, 2}, {8, 1, 4, 1},
+                                 {4, 2, 1, 1}, {4, 2, 3, 1}};
+    static const int modes[3] = {COLORONCOLOR, BLACKONWHITE, WHITEONBLACK};
+    static const char *mode_names[3] = {"COLORONCOLOR", "BLACKONWHITE", "WHITEONBLACK"};
+    static const char *kind_names[5] = {"section", "bitmap", "screen", "window", "display"};
+    static const int pairs[][2] = {{0, 0}, {1, 1}, {2, 2}, {2, 1}, {1, 2}, {3, 3}, {1, 3},
+                                   {3, 1}, {2, 3}, {3, 2}, {4, 4}, {3, 4}, {4, 3}};
+    HWND window = CreateWindowExA(WS_EX_TOPMOST, "STATIC", "", WS_POPUP | WS_VISIBLE, 0, 0, 300,
+                                  300, 0, 0, GetModuleHandleA(0), 0);
+    HDC wdc = GetDC(window), ddc = CreateDCA("DISPLAY", 0, 0, 0);
+    int base = bits == 16 ? 3 : 0, most = bits == 16 ? 5 : 8;
+    int l, m, pr, x, y;
+    HDC screen = GetDC(0);
+    put("merge more %d bits: screen %d by %d", bits, GetSystemMetrics(SM_CXSCREEN),
+        GetSystemMetrics(SM_CYSCREEN));
+    for (pr = 0; pr < (int)(sizeof pairs / sizeof pairs[0]); pr++)
+        for (m = 0; m < 3; m++)
+            for (l = 0; l < (int)(sizeof lay / sizeof lay[0]); l++) {
+                int ws = lay[l][0], hs = lay[l][1], wd = lay[l][2], hd = lay[l][3];
+                int sk = pairs[pr][0], dk = pairs[pr][1];
+                DWORD info[10];
+                BYTE pix[8 * 4 * 3 + 64], *sb, *db;
+                HDC from = screen, to = screen;
+                HBITMAP sbm = 0, dbm = 0;
+                int sx = 0, sy = 0, dx = 0, dy = 0;
+                char line[300];
+                int n, stride = (ws * 3 + 3) & ~3;
+                /* On 8 bits the palette hides the codes: black pixels
+                 * and one white, the one COLORONCOLOR shows (the last),
+                 * white ones and one black in WHITEONBLACK, so a merge
+                 * shows as the other color. */
+                if (bits == 8 ? !(hd == 1 && wd == 1 && ws * hs <= 4) : ws * hs > most)
+                    continue;
+                memset(info, 0, sizeof info);
+                info[0] = 40;
+                info[1] = ws;
+                info[2] = (DWORD)-hs;
+                info[3] = 24 << 16 | 1;
+                memset(pix, 0, sizeof pix);
+                for (y = 0; y < hs; y++)
+                    for (x = 0; x < ws; x++) {
+                        BYTE *at = pix + y * stride + x * 3;
+                        BYTE v = (BYTE)(1 << (y * ws + x + base));
+                        if (bits == 8)
+                            v = y * ws + x == ws * hs - 1 ? 0xFF : 0;
+                        /* On 8 bits the white pixel is the code. */
+                        if (bits == 8)
+                            at[0] = at[1] = at[2] = m == 2 ? (BYTE)~v : v;
+                        else
+                            at[0] = at[1] = at[2] = m == 2 ? v : (BYTE)~v;
+                    }
+                if (sk == 2) {
+                    sx = 600;
+                    sy = 400;
+                    SetDIBitsToDevice(screen, sx, sy, ws, hs, 0, 0, 0, hs, pix, (BITMAPINFO *)info,
+                                      DIB_RGB_COLORS);
+                } else if (sk == 4) {
+                    from = ddc;
+                    sx = 600;
+                    sy = 440;
+                    SetDIBitsToDevice(ddc, sx, sy, ws, hs, 0, 0, 0, hs, pix, (BITMAPINFO *)info,
+                                      DIB_RGB_COLORS);
+                } else if (sk == 3) {
+                    from = wdc;
+                    sx = 100;
+                    sy = 10;
+                    SetDIBitsToDevice(wdc, sx, sy, ws, hs, 0, 0, 0, hs, pix, (BITMAPINFO *)info,
+                                      DIB_RGB_COLORS);
+                } else {
+                    from = CreateCompatibleDC(screen);
+                    if (sk == 1) {
+                        sbm = CreateCompatibleBitmap(screen, ws, hs);
+                        SelectObject(from, sbm);
+                        SetDIBitsToDevice(from, 0, 0, ws, hs, 0, 0, 0, hs, pix,
+                                          (BITMAPINFO *)info, DIB_RGB_COLORS);
+                    } else {
+                        sbm = CreateDIBSection(from, (BITMAPINFO *)info, DIB_RGB_COLORS,
+                                               (void **)&sb, 0, 0);
+                        memcpy(sb, pix, stride * hs);
+                        SelectObject(from, sbm);
+                    }
+                }
+                if (dk == 2) {
+                    dx = 500;
+                    dy = 400;
+                } else if (dk == 4) {
+                    to = ddc;
+                    dx = 500;
+                    dy = 440;
+                } else if (dk == 3) {
+                    to = wdc;
+                    dx = 10;
+                    dy = 10;
+                } else {
+                    to = CreateCompatibleDC(screen);
+                    if (dk == 1)
+                        dbm = CreateCompatibleBitmap(screen, 16, 16);
+                    else {
+                        info[1] = 16;
+                        info[2] = (DWORD)-16;
+                        dbm = CreateDIBSection(to, (BITMAPINFO *)info, DIB_RGB_COLORS,
+                                               (void **)&db, 0, 0);
+                    }
+                    SelectObject(to, dbm);
+                }
+                PatBlt(to, dx, dy, 16, 16, m == 2 ? BLACKNESS : WHITENESS);
+                SetStretchBltMode(to, modes[m]);
+                GdiFlush();
+                StretchBlt(to, dx, dy, wd, hd, from, sx, sy, ws, hs, SRCCOPY);
+                GdiFlush();
+                n = wsprintfA(line, "merge more %d bits %s to %s %s %dx%d to %dx%d:", bits,
+                              kind_names[sk], kind_names[dk], mode_names[m], ws, hs, wd, hd);
+                if (dk == 2 || dk == 4) {
+                    /* The screen read back through a copy into a section. */
+                    HDC back = CreateCompatibleDC(screen);
+                    HBITMAP bb;
+                    info[1] = 16;
+                    info[2] = (DWORD)-16;
+                    bb = CreateDIBSection(back, (BITMAPINFO *)info, DIB_RGB_COLORS, (void **)&db,
+                                          0, 0);
+                    SelectObject(back, bb);
+                    BitBlt(back, 0, 0, 16, 16, to, dx, dy, SRCCOPY);
+                    GdiFlush();
+                    to = back;
+                    dbm = bb;
+                    dx = dy = 0;
+                }
+                if (bits == 8) {
+                    n += wsprintfA(line + n, " %06lX", GetPixel(to, dx, dy) & 0xFFFFFF);
+                    put("%s", line);
+                    goto done;
+                }
+                for (y = 0; y < hd; y++)
+                    for (x = 0; x < wd; x++) {
+                        BYTE v = GetBValue(GetPixel(to, dx + x, dy + y));
+                        int k, any = 0;
+                        n += wsprintfA(line + n, " ");
+                        for (k = 0; k < most; k++)
+                            if ((v >> (k + base) & 1) == (m == 2)) {
+                                n += wsprintfA(line + n, "%d", k);
+                                any = 1;
+                            }
+                        if (!any)
+                            n += wsprintfA(line + n, "-");
+                    }
+                put("%s", line);
+            done:
+                if (from != screen && from != wdc && from != ddc)
+                    DeleteDC(from);
+                if (to != screen && to != wdc && to != ddc)
+                    DeleteDC(to);
+                if (sbm)
+                    DeleteObject(sbm);
+                if (dbm)
+                    DeleteObject(dbm);
+            }
+    DeleteDC(ddc);
+    ReleaseDC(window, wdc);
+    DestroyWindow(window);
+    ReleaseDC(0, screen);
+}
+
 /* A printer's StretchBlt at another size into a bitmap of the screen's
  * format, in each raster operation of source and destination, the
  * target filled black, white, red and grey 808080 first, with three
@@ -5421,8 +5599,9 @@ static void first_more(void)
             DeleteObject(made);
         }
     /* Blits from handles that aren't a DC: a window's, a bitmap's, a
-     * made-up value, a window DC released with its window destroyed, and
-     * a DC deleted, stretched and mirrored. */
+     * made-up value, a window DC released with its window destroyed, a
+     * DC deleted, stretched and mirrored, and a deleted information
+     * context, at its size too. */
     for (t = 0; t < 4; t++)
         for (k = 0; k < 16; k++) {
             static const char *src[16] = {"a window handle", "a bitmap handle", "the value 1234",
@@ -5985,6 +6164,7 @@ static void depth_tests(void)
             /* Bitmaps of the screen's format keep the probe's codes only
              * at 24 and 32 bits a pixel. */
             pick_more(bits >= 24 ? 2 : 1);
+            merge_more(bits);
         }
         stretch_calls();
         stretch_more();
@@ -5992,7 +6172,8 @@ static void depth_tests(void)
         sweep_targets();
     }
     target_ways = 2;
-    set_depth(16);
+    if (set_depth(16))
+        merge_more(16);
 }
 
 static void third_tests(void)

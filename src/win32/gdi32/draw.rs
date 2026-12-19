@@ -1501,9 +1501,9 @@ pub fn stretch_blt(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 ///   one), which draws the LaserJet's pixels as 1-bit zeros; those that
 ///   fail count as above all the same. Into a window's or a display DC
 ///   they fail, and into a printer's they return 1: into its own DC the
-///   LaserJet reads as blank white paper, and from another DC of it as
-///   black, but for a few stray bits that change from run to run, which
-///   the emulator doesn't draw.
+///   LaserJet mostly reads as blank white paper, and from another DC of
+///   it as black, but for a few stray bits that change from run to run,
+///   which the emulator doesn't draw; the Canon follows neither.
 ///   Into a memory DC made compatible with the printer they return 1
 ///   and don't count, which the emulator, not knowing that DC's
 ///   device, doesn't follow (#4674);
@@ -1556,27 +1556,32 @@ fn blit_marked(
                 // a bitmap (its DC 1): 1", and "pixels after StretchBlt
                 // from a printer at another size, NOTSRCCOPY", "SRCCOPY,
                 // text red", in results-printer-win98se-86box.txt; in two
-                // runs of six as ones on some targets, on one desktop). Into
+                // runs of seven as ones on some targets, on one desktop). Into
                 // a window's or a display DC it fails ("from a printer
                 // into a window: 0", "into a display DC: 0"); into a
                 // printer's it returns 1 ("into its own DC: 1", "into
                 // another DC of it: 1"). Into its own DC the printer reads
                 // as white paper: "printer Probe printer page 0 with it
-                // copied with BitBlt" is the page without the copy, in its
-                // own rows too ("a square at 0,200 copied to 100,200"),
+                // copied with BitBlt" is the page without the copy,
                 // "white paper copied onto the second with BitBlt" erases
                 // the second square, "with StretchBlt mirrored" all but
                 // its first column, and "with BitBlt NOTSRCCOPY" and
-                // "SRCAND" leave it; in one run of six
-                // (results-printer-run4-win98se-86box.txt) not.
+                // "SRCAND" leave it. Not every time: in the third pass of
+                // two logs a copy within its own rows ("a square at 0,200
+                // copied to 100,200") copied all or part of the square, and in
+                // results-printer-run5-win98se-86box.txt every copy
+                // printed something else; here always paper.
                 // From another DC of it the printer reads as black, drawn
                 // or not, but for a few stray bits that change from run
                 // to run ("a square, another DC of the printer copied onto
                 // blank paper with BitBlt", "stretched onto blank paper",
                 // "another DC that drew a square copied onto blank paper",
-                // whose pages' bytes, "page 0.13 bytes", print a black
-                // square): here all black. The LaserJet's pages; the
-                // Canon's weren't read.
+                // "with NOTSRCCOPY", "with SRCPAINT", "mirrored", whose
+                // pages' bytes, "page 0.13 bytes", print a black square):
+                // here all black. These are the LaserJet's pages; the
+                // Canon's own DC isn't paper nor its other DC black
+                // ("page C0.4 bytes", "page C0.13 bytes"), and the
+                // emulator's printer follows the LaserJet.
                 Some(dc::PRINTER) => {
                     how = match into {
                         Some(dc::MEMORY) if stretched && !mirrored && !section => Blit::Zeros,
@@ -1809,6 +1814,11 @@ struct Picking {
     /// to bitmap BLACKONWHITE 4x2 to 2x1: 5 7" in
     /// results-depth-trio64-win98se-86box.txt). On the S3 ViRGE's 24-bit
     /// desktop they merge there too ("4x2 to 2x1: 0145 2367" in
+    /// results-depth-win98se-86box.txt), and on every desktop (8, 16, 24
+    /// and 32 bits) between the screen, display DCs and windows ("merge
+    /// more 32 bits window to window BLACKONWHITE 4x2 to 2x1: 0145 2367",
+    /// "screen to screen", "display to display", "window to screen" in
+    /// results-depth-trio64-win98se-86box.txt and
     /// results-depth-win98se-86box.txt).
     merge: bool,
     /// Between monochrome bitmaps a shrink shows source pixel i * s / d
@@ -1822,8 +1832,9 @@ struct Picking {
 /// `d` above 0), across or `down`: the source pixel at (i * s + a) / d,
 /// with an `a` of its own for growing and shrinking that differs by one
 /// between the two ways. It fits every line of the sweeps but those of
-/// shrinks across between bitmaps of the screen's format, where the
-/// display driver picks its own way in places.
+/// a few shrinks across between bitmaps of the screen's format, or
+/// between such a bitmap and the screen or a window, where the display
+/// driver picks its own way (#4681).
 fn picked(i: i64, s: i64, d: i64, down: bool, ends: bool) -> i64 {
     let a = if d == s || (ends && d + 1 == s) {
         0
@@ -2265,7 +2276,11 @@ pub fn blit_with(
             ends: from == to
                 && near(x1.wrapping_sub(x0), sx1.wrapping_sub(*sx0))
                 && near(y1.wrapping_sub(y0), sy1.wrapping_sub(*sy0)),
-            merge: combine && (from || to || depth == 24),
+            merge: combine
+                && (from
+                    || to
+                    || depth == 24
+                    || src.surface.target == Target::Screen && c.surface.target == Target::Screen),
             plain: src.surface.mono && c.surface.mono,
         };
         let pick = |p: i32, d: (i32, i32), s: (i32, i32), down: bool, (lo, hi): (i32, i32)| {
