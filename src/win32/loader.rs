@@ -400,6 +400,7 @@ fn build(
         mapped: Vec::new(),
         raised: Vec::new(),
         importing: Vec::new(),
+        forwarding: false,
     };
     loader.first_dir = directory_of(&loader.process.path);
     let descriptors = image.import_descriptors();
@@ -662,6 +663,9 @@ pub(super) struct Loader<'a> {
     /// (`load_builtin`), by their places in `stubs::DLLS`: OPENGL32.DLL
     /// and GLU32.DLL import each other.
     pub importing: Vec<usize>,
+    /// Whether it is loading a DLL that a forwarder file's export leads
+    /// to (`resolve_export`), which settles MSVCRT.DLL's filter itself.
+    pub forwarding: bool,
 }
 
 /// A function a module exports, as it is asked for.
@@ -1012,7 +1016,7 @@ pub(super) fn load_module(
         if datafile && !attached && applies {
             return builtin_as_data(l, index, &file, importer);
         }
-        return load_builtin(l, index).ok_or_else(|| out_of_memory(importer));
+        return load_builtin(l, index, flags).ok_or_else(|| out_of_memory(importer));
     }
 
     // One loaded already. A bare name is known by its file name, and
@@ -1239,7 +1243,7 @@ fn builtin_as_data(
 /// the unhandled exception filter. It holds a reference on each, which
 /// FreeLibrary gives back. Loaded as data (LOAD_LIBRARY_AS_DATAFILE)
 /// while it is in the process, it only gets a reference more.
-fn load_builtin(l: &mut Loader, index: usize) -> Option<u32> {
+fn load_builtin(l: &mut Loader, index: usize, flags: u32) -> Option<u32> {
     let dll_base = stubs::DLLS[index].base;
     let there = l.process.modules.iter().any(|m| m.base == dll_base);
     let deps = if there {
@@ -1259,6 +1263,15 @@ fn load_builtin(l: &mut Loader, index: usize) -> Option<u32> {
         } else {
             module.deps = deps;
         }
+    }
+    // MSVCRT.DLL's filter: a load after one that didn't take the filter
+    // does take it. A data load runs no entry point; one of MSVCRT.DLL
+    // while it isn't in the process doesn't come here
+    // (`builtin_as_data`).
+    let data = flags & LOAD_LIBRARY_AS_DATAFILE != 0;
+    let crt = Some(index) == stubs::find_dll("MSVCRT.DLL");
+    if crt && there && !data && !l.forwarding {
+        super::msvcrt::take_filter(l.bus, l.memory, l.process);
     }
     Some(base)
 }
@@ -1304,12 +1317,14 @@ fn load_or_undo(l: &mut Loader, name: &str, importer: &str) -> Option<u32> {
     let before: Vec<(u32, u32)> = l.process.modules.iter().map(|m| (m.base, m.refs)).collect();
     let (mapped, raised) = (l.mapped.len(), l.raised.len());
     let (tls_used, dll_tls) = (l.process.tls_used, l.process.dll_tls.len());
+    let filter = super::msvcrt::save_filter(l.bus, l.memory, l.process);
     let error = match load_module(l, name, 0, importer) {
         Ok(base) => return Some(base),
         Err(error) => error,
     };
     let bases: Vec<u32> = before.iter().map(|&(base, _)| base).collect();
     roll_back(l.bus, l.memory, l.process, &bases, &[]);
+    super::msvcrt::restore_filter(l.bus, l.memory, l.process, &filter);
     for m in l.process.modules.iter_mut() {
         if let Some(&(_, refs)) = before.iter().find(|&&(base, _)| base == m.base) {
             m.refs = refs;
@@ -1688,8 +1703,15 @@ fn resolve_export(
             let Some((dll, function)) = forward.rsplit_once('.').filter(|_| depth < 8) else {
                 return Ok(None);
             };
-            let dep = load_module(l, dll, 0, importer)?;
+            let crt_there = crt_there(l.process);
+            let forwarding = std::mem::replace(&mut l.forwarding, true);
+            let dep = load_module(l, dll, 0, importer);
+            l.forwarding = forwarding;
+            let dep = dep?;
             deps.push(dep);
+            if !l.static_load {
+                crt_for_forwarder(l.bus, l.memory, l.process, base, dep, crt_there);
+            }
             resolve_export(l, dep, &forwarded(function), importer, deps, depth + 1)
         }
     }
@@ -1722,16 +1744,24 @@ pub(super) fn find_export(
             Target::Address(address) => return Some(address),
             Target::Forward(forward) => {
                 let (dll, function) = forward.rsplit_once('.')?;
+                let forwarder = base;
+                let crt_there = crt_there(process);
+                let mut memory = std::mem::take(&mut process.memory);
                 base = match process.module(dll) {
                     Some(base) => base,
                     None => {
-                        let index = stubs::find_dll(&module_file_name(dll))?;
-                        let mut memory = std::mem::take(&mut process.memory);
-                        let mapped = map_builtin_with_imports(bus, &mut memory, process, index);
-                        process.memory = memory;
-                        mapped?
+                        let index = stubs::find_dll(&module_file_name(dll));
+                        let mapped = index
+                            .and_then(|i| map_builtin_with_imports(bus, &mut memory, process, i));
+                        let Some(base) = mapped else {
+                            process.memory = memory;
+                            return None;
+                        };
+                        base
                     }
                 };
+                crt_for_forwarder(bus, &memory, process, forwarder, base, crt_there);
+                process.memory = memory;
                 wanted = forwarded(function);
             }
         }
@@ -1797,10 +1827,54 @@ fn map_system_imports(
         let Some(dep) = builtin_for(bus, name).filter(|i| !importing.contains(i)) else {
             continue;
         };
+        let dep_there = process.modules.iter().any(|m| m.base == stubs::DLLS[dep].base);
         map_system_imports(bus, memory, process, dep, importing);
         map_builtin(bus, memory, process, dep);
+        if dep_there && Some(dep) == stubs::find_dll("MSVCRT.DLL") {
+            super::msvcrt::take_filter(bus, memory, process);
+        }
     }
     importing.pop();
+}
+
+/// Whether MSVCRT.DLL is in `process`.
+fn crt_there(process: &Process) -> bool {
+    let crt = stubs::find_dll("MSVCRT.DLL").map(|i| stubs::DLLS[i].base);
+    process.modules.iter().any(|m| Some(m.base) == crt)
+}
+
+/// A forwarder file's export at `forwarder` led to the module at `dep`,
+/// MSVCRT.DLL's built-in runtime among them, which was in `process`
+/// before if `crt_there`. CRTDLL.DLL is a runtime of its own on Windows
+/// 98 SE, which never touches the filter, so MSVCRT.DLL loaded for it
+/// leaves the filter (`msvcrt::leave_filter`). MSVCRT20.DLL and
+/// MSVCRT40.DLL are runtimes of their own there too, which take the
+/// filter when they load (fixtures/probe-msvcrt-filter, `crtuef3.c`), so
+/// MSVCRT.DLL loaded for their forwarders takes it
+/// (`msvcrt::take_filter`). Loading one of those forwarder files alone
+/// changes no filter, unlike on Windows 98 SE (#4641).
+fn crt_for_forwarder(
+    bus: &mut Bus,
+    memory: &Memory,
+    process: &mut Process,
+    forwarder: u32,
+    dep: u32,
+    crt_there: bool,
+) {
+    let crt = stubs::find_dll("MSVCRT.DLL").map(|i| stubs::DLLS[i].base);
+    if Some(dep) != crt {
+        return;
+    }
+    let crtdll = process.modules.iter().any(|m| {
+        m.base == forwarder
+            && m.name.eq_ignore_ascii_case("CRTDLL.DLL")
+            && forwarders::is_shown(bus, &m.path)
+    });
+    if crtdll && !crt_there {
+        super::msvcrt::leave_filter(bus, memory, process);
+    } else if !crtdll {
+        super::msvcrt::take_filter(bus, memory, process);
+    }
 }
 
 /// `len` bytes at `lin` in `memory`, read through its page tables

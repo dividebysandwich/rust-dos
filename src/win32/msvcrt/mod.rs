@@ -245,6 +245,17 @@ const S_NEW_HANDLER: u32 = 0x40;
 /// LC_CTYPE's locale (0 "C", 1 the system's), which the multibyte and
 /// wide characters convert by, whatever the other categories are.
 const S_CTYPE: u32 = 0x44;
+/// The process's unhandled exception filter before `init` put the
+/// runtime's in its place, which the runtime's calls.
+const S_PREV_FILTER: u32 = 0x48;
+/// Whether the runtime took the process's filter: `TAKEN` (`init`,
+/// `take_filter`), or `LEFT` while it was loaded for CRTDLL.DLL's
+/// forwarders only (`leave_filter`), when the last FreeLibrary leaves the
+/// filter as it is. 0 in a save state of a build before these, where
+/// `term` does what those builds did.
+const S_FILTER_KEPT: u32 = 0x4C;
+const LEFT: u32 = 1;
+const TAKEN: u32 = 2;
 const S_SIGNALS: u32 = 0x80;
 /// The locale's names and `lconv`, and the texts it points to
 /// (`startup.rs`).
@@ -637,6 +648,7 @@ static CONTS: &[call::Then] = &[
     startup::cxx_returned,
     cxx::undname_allocated,
     startup::longjmp_unwound,
+    startup::previous_filter_returned,
 ];
 
 const C_INITTERM: u32 = 0;
@@ -652,6 +664,7 @@ const C_SPAWNED: u32 = 9;
 const C_CXX: u32 = 10;
 const C_UNDNAME: u32 = 11;
 const C_LONGJMP: u32 = 12;
+const C_PREV_FILTER: u32 = 13;
 
 /// Call the program's function at `target` with `args`; when it returns,
 /// `CONTS[cont]` runs with the call, whose data is `data` after the
@@ -782,14 +795,30 @@ fn error_text(errno: u32) -> &'static str {
 /// standard streams and descriptors, the character tables, the version,
 /// the command line split into arguments and the environment.
 fn init(bus: &mut Bus, process: &mut super::Process) -> Option<()> {
+    // The filter in place, first, so that a failure below, which `term`
+    // follows, leaves it in place. Outside Windows 98 SE, whose runtime
+    // the probes ran on, the record is 0 and the earlier rule holds: the
+    // runtime's filter goes in place only of none.
+    let current = process.exception_filter;
+    let probed = probed(bus);
+    let (previous, kept) = if probed { (current, TAKEN) } else { (0, 0) };
+    process.memory.write_32(bus, state_at(S_PREV_FILTER), previous)?;
+    process.memory.write_32(bus, state_at(S_FILTER_KEPT), kept)?;
     let created = Heap::create(&mut process.memory, bus, PAGE, 0)?;
     let heap = created.base;
     process.heaps.push(created);
-    if process.exception_filter == 0 {
-        process.exception_filter = startup::cxx_unhandled_filter_address();
-    }
     let mut w = Writer { bus, process, heap };
     w.u32(state_at(S_HEAP), heap)?;
+    // MSVCRT.DLL's entry point puts its filter in place of the process's,
+    // whatever was there, and keeps that one, which its filter calls
+    // (fixtures/probe-msvcrt-filter).
+    let own = startup::cxx_unhandled_filter_address();
+    if probed {
+        w.u32(state_at(S_PREV_FILTER), if current == own { 0 } else { current })?;
+        w.process.exception_filter = own;
+    } else if current == 0 {
+        w.process.exception_filter = own;
+    }
     // The standard streams: stdin reads, stdout and stderr write.
     for (i, flag) in [stdio::IOREAD, stdio::IOWRT, stdio::IOWRT]
         .into_iter()
@@ -954,17 +983,116 @@ fn init(bus: &mut Bus, process: &mut super::Process) -> Option<()> {
 
 /// The last FreeLibrary: the runtime's heap goes, with what it held. The
 /// blocks `init` took and those the program left go with it. Streams
-/// aren't flushed and their files stay open, as on Windows 98. The filter
-/// `init` set goes too, as MSVCRT.DLL's detach restores the one before it.
+/// aren't flushed and their files stay open, as on Windows 98. The
+/// filter there was before `init` goes back in place, whatever filter
+/// is in place now, as Windows 98 SE's MSVCRT.DLL does at its detach
+/// (fixtures/probe-msvcrt-filter, `crtuef2.c`'s steps 2 and 3). A
+/// runtime that never took the filter (`leave_filter`) leaves it. One
+/// from a save state of an earlier build, one outside Windows 98 SE, and
+/// one that replaced no filter clear its own filter alone: no probe shows
+/// what Windows 98 SE's does with a filter the program set after it
+/// loaded when there was none before (#4641).
 fn term(bus: &mut Bus, process: &mut super::Process) {
-    if process.exception_filter == startup::cxx_unhandled_filter_address() {
-        process.exception_filter = 0;
+    let kept = process.memory.read_32(bus, state_at(S_FILTER_KEPT));
+    let previous = process.memory.read_32(bus, state_at(S_PREV_FILTER));
+    let own = startup::cxx_unhandled_filter_address();
+    match (kept, previous) {
+        (Some(TAKEN), Some(previous)) if previous != 0 => {
+            process.exception_filter = previous
+        }
+        (Some(LEFT), _) => {}
+        _ if process.exception_filter == own => process.exception_filter = 0,
+        _ => {}
     }
     let handle = process.memory.read_32(bus, state_at(S_HEAP));
     if let Some(i) = process.heaps.iter().position(|h| Some(h.base) == handle) {
         let mut heap = process.heaps.remove(i);
         heap.destroy(&mut process.memory, bus);
     }
+}
+
+/// Put back the filter `init` replaced, for MSVCRT.DLL that has just
+/// been loaded into `process` (whose memory is `memory`) only to follow
+/// CRTDLL.DLL's forwarders, or as data. On Windows 98 SE CRTDLL.DLL is
+/// a runtime of its own, which doesn't bring MSVCRT.DLL and never
+/// touches the filter, with one set or none (fixtures/probe-msvcrt-filter,
+/// `crtuef2.c`'s step 1 and `crtuef3.c`'s step 5), and a data load runs
+/// no entry point (step 9). Until `take_filter`, the runtime's last
+/// FreeLibrary leaves the filter as it is.
+pub(crate) fn leave_filter(bus: &mut Bus, memory: &Memory, process: &mut super::Process) {
+    if !probed(bus) {
+        return;
+    }
+    let Some(previous) = memory.read_32(bus, state_at(S_PREV_FILTER)) else {
+        return;
+    };
+    if process.exception_filter == startup::cxx_unhandled_filter_address() {
+        process.exception_filter = previous;
+    }
+    memory.write_32(bus, state_at(S_PREV_FILTER), 0);
+    memory.write_32(bus, state_at(S_FILTER_KEPT), LEFT);
+}
+
+/// MSVCRT.DLL, which `leave_filter` kept from the filter, is loaded in
+/// `process` (whose memory is `memory`) for a module that uses it as
+/// MSVCRT.DLL: it takes the filter, as its entry point does on Windows
+/// 98 SE when it loads after CRTDLL.DLL (fixtures/probe-msvcrt-filter,
+/// `crtuef3.c`'s step 6). It takes it too for MSVCRT20.DLL's and
+/// MSVCRT40.DLL's forwarders, since those runtimes take the filter on
+/// Windows 98 SE (steps 7 and 8); what differs there is in #4641.
+pub(crate) fn take_filter(bus: &mut Bus, memory: &Memory, process: &mut super::Process) {
+    if memory.read_32(bus, state_at(S_FILTER_KEPT)) != Some(LEFT) {
+        return;
+    }
+    let own = startup::cxx_unhandled_filter_address();
+    let current = std::mem::replace(&mut process.exception_filter, own);
+    let previous = if current == own { 0 } else { current };
+    memory.write_32(bus, state_at(S_PREV_FILTER), previous);
+    memory.write_32(bus, state_at(S_FILTER_KEPT), TAKEN);
+}
+
+/// The process's filter and MSVCRT.DLL's record of it, before a load
+/// that may change them (`take_filter`) and fail (`restore_filter`).
+pub(crate) struct SavedFilter {
+    filter: u32,
+    previous: Option<u32>,
+    kept: Option<u32>,
+}
+
+/// The filter of `process` (whose memory is `memory`) and MSVCRT.DLL's
+/// record of it, if MSVCRT.DLL is there.
+pub(crate) fn save_filter(bus: &mut Bus, memory: &Memory, process: &super::Process) -> SavedFilter {
+    SavedFilter {
+        filter: process.exception_filter,
+        previous: memory.read_32(bus, state_at(S_PREV_FILTER)),
+        kept: memory.read_32(bus, state_at(S_FILTER_KEPT)),
+    }
+}
+
+/// Put back `saved` in `process`, after a load that failed, which takes
+/// back what it did, as the filter was before it. No probe shows what
+/// Windows 98 SE leaves in place then (#4641).
+pub(crate) fn restore_filter(
+    bus: &mut Bus,
+    memory: &Memory,
+    process: &mut super::Process,
+    saved: &SavedFilter,
+) {
+    process.exception_filter = saved.filter;
+    if let (Some(previous), Some(kept)) = (saved.previous, saved.kept) {
+        memory.write_32(bus, state_at(S_PREV_FILTER), previous);
+        memory.write_32(bus, state_at(S_FILTER_KEPT), kept);
+    }
+}
+
+/// Whether the built-in MSVCRT.DLL follows Windows 98 SE's with the
+/// unhandled exception filter: the probes (fixtures/probe-msvcrt-filter)
+/// ran on it alone.
+fn probed(bus: &Bus) -> bool {
+    matches!(
+        crate::win32::version::shown(&bus.win32),
+        crate::config::WindowsVersion::Win98Se
+    )
 }
 
 /// Writes into a process that isn't the running one, through its own

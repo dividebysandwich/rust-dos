@@ -4842,6 +4842,381 @@ fn a_directory_in_a_buffer_the_program_cant_reach_fails_the_call() {
     assert_eq!(code, 0, "check {} failed: {}", code, text);
 }
 
+/// A program that sets its own unhandled exception filter, loads
+/// MSVCRT.DLL, and ends with 1 if its filter is still in place after
+/// that. Otherwise it puts back the one in place and writes to address
+/// 0; its filter ends the process with 42.
+fn filter_under_msvcrt() -> Vec<u8> {
+    let names: &[&str] = &["SetUnhandledExceptionFilter", "LoadLibraryA", "ExitProcess"];
+    let imports: &[(&str, &[&str])] = &[("KERNEL32.DLL", names)];
+    program(imports, b"MSVCRT.DLL\0\0", |a, l| {
+        let mut filter = a.create_label();
+        let mut over = a.create_label();
+        let mut kept = a.create_label();
+        // The address of a jump to the filter, in EDI.
+        a.call(over)?;
+        a.jmp(filter)?;
+        a.set_label(&mut over)?;
+        a.pop(edi)?;
+        a.push(edi)?;
+        a.call(l.import(0))?;
+        a.push(l.at(0) as i32)?;
+        a.call(l.import(1))?;
+        a.push(0)?;
+        a.call(l.import(0))?;
+        a.cmp(eax, edi)?;
+        a.je(kept)?;
+        a.push(eax)?;
+        a.call(l.import(0))?;
+        a.mov(dword_ptr(0), 0)?;
+        a.set_label(&mut kept)?;
+        a.mov(eax, 1)?;
+        a.ret()?;
+        a.set_label(&mut filter)?;
+        a.push(42)?;
+        a.call(l.import(2))?;
+        a.ret_1(4)
+    })
+}
+
+/// MSVCRT.DLL's entry point puts its unhandled exception filter in place
+/// of the program's, and for an exception that isn't C++'s its filter
+/// calls the program's, as Windows 98 SE's MSVCRT.DLL does
+/// (fixtures/probe-msvcrt-filter).
+#[test]
+fn msvcrt_takes_the_filter_and_calls_the_one_before() {
+    let (code, text) = run(Win98Se, "msvcrt_filter", filter_under_msvcrt());
+    assert_eq!(code, 42, "{text}");
+    // Under Windows 95, which no probe ran on, the runtime's filter goes
+    // in place only of none, as before.
+    let (code, text) = run(Win95, "msvcrt_filter_95", filter_under_msvcrt());
+    assert_eq!(code, 1, "{text}");
+}
+
+/// A program that sets filter A, loads MSVCRT.DLL, sets filter B and
+/// frees MSVCRT.DLL, and ends with 2 unless A is back in place; then
+/// sets A, loads CRTDLL.DLL, and ends with 3 unless A is still in place,
+/// or with 0.
+fn filter_after_msvcrt_and_crtdll() -> Vec<u8> {
+    let names: &[&str] = &[
+        "SetUnhandledExceptionFilter",
+        "LoadLibraryA",
+        "FreeLibrary",
+        "ExitProcess",
+    ];
+    let imports: &[(&str, &[&str])] = &[("KERNEL32.DLL", names)];
+    program(imports, b"MSVCRT.DLL\0\0CRTDLL.DLL\0\0", |a, l| {
+        let mut over = a.create_label();
+        let mut fail = a.create_label();
+        // Filter A's address, which is never called, in EDI.
+        a.call(over)?;
+        a.ret_1(4)?;
+        a.set_label(&mut over)?;
+        a.pop(edi)?;
+        a.push(edi)?;
+        a.call(l.import(0))?;
+        a.push(l.at(0) as i32)?;
+        a.call(l.import(1))?;
+        a.mov(esi, eax)?;
+        a.push(0x1234)?;
+        a.call(l.import(0))?;
+        a.push(esi)?;
+        a.call(l.import(2))?;
+        a.mov(ebx, 2)?;
+        a.push(0)?;
+        a.call(l.import(0))?;
+        a.cmp(eax, edi)?;
+        a.jne(fail)?;
+        a.push(edi)?;
+        a.call(l.import(0))?;
+        a.push(l.at(12) as i32)?;
+        a.call(l.import(1))?;
+        a.mov(ebx, 3)?;
+        a.push(0)?;
+        a.call(l.import(0))?;
+        a.cmp(eax, edi)?;
+        a.jne(fail)?;
+        a.xor(ebx, ebx)?;
+        a.set_label(&mut fail)?;
+        a.push(ebx)?;
+        a.call(l.import(3))?;
+        a.ret()
+    })
+}
+
+/// MSVCRT.DLL's last FreeLibrary puts back the filter there was before
+/// it loaded, whatever filter is in place then, and CRTDLL.DLL leaves
+/// the program's filter as it is, as on Windows 98 SE
+/// (fixtures/probe-msvcrt-filter, `crtuef2.c`).
+#[test]
+fn msvcrt_gives_the_filter_back_and_crtdll_leaves_it() {
+    let (code, text) = run(Win98Se, "msvcrt_filter_back", filter_after_msvcrt_and_crtdll());
+    assert_eq!(code, 0, "{text}");
+}
+
+/// A DLL, PLUGIN.DLL, that imports malloc from CRTDLL.DLL and whose
+/// DllMain returns TRUE.
+fn crtdll_plugin_dll() -> Vec<u8> {
+    const DLL_BASE: u32 = 0x1000_0000;
+    let mut b = Builder::dll(DLL_BASE, "PLUGIN.DLL");
+    let malloc = [Imp::Name("malloc")];
+    b.imports(&[("CRTDLL.DLL", &malloc[..])]);
+    let rva = b.next_rva();
+    let code = [0xB8, 1, 0, 0, 0, 0xC2, 12, 0];
+    let flags = pe::SCN_CODE | pe::SCN_EXECUTE | pe::SCN_READ;
+    assert_eq!(b.section(".text", &code, flags), rva);
+    b.entry(rva);
+    b.build()
+}
+
+/// A program that ends with 0, or with the number of the first check
+/// that fails. With no filter set it loads PLUGIN.DLL, whose import
+/// from CRTDLL.DLL brings the built-in MSVCRT.DLL (2), finds no filter
+/// in place (3), sets filter B and frees PLUGIN.DLL, and finds B still
+/// in place (4). It sets filter A, looks up CRTDLL.DLL's malloc with
+/// GetProcAddress (5), which brings MSVCRT.DLL (6), and finds A still in
+/// place (7). It loads MSVCRT.DLL itself, and finds another filter in
+/// place (8). A load that fails ends it with 1.
+fn filter_under_crtdll() -> Vec<u8> {
+    let names: &[&str] = &[
+        "SetUnhandledExceptionFilter",
+        "LoadLibraryA",
+        "FreeLibrary",
+        "ExitProcess",
+        "GetProcAddress",
+        "GetModuleHandleA",
+    ];
+    let imports: &[(&str, &[&str])] = &[("KERNEL32.DLL", names)];
+    let mut data = b"CRTDLL.DLL\0\0MSVCRT.DLL\0\0malloc\0\0PLUGIN.DLL\0".to_vec();
+    data.resize(48, 0);
+    program(imports, &data, |a, l| {
+        let (crtdll, msvcrt, malloc, plugin) = (l.at(0), l.at(12), l.at(24), l.at(32));
+        let mut over = a.create_label();
+        let mut fail = a.create_label();
+        // The filters' address, which is never called, in EDI.
+        a.call(over)?;
+        a.ret_1(4)?;
+        a.set_label(&mut over)?;
+        a.pop(edi)?;
+        // EAX is the filter in place, which goes back in place.
+        let filter = |a: &mut CodeAssembler| -> Result<(), IcedError> {
+            a.push(0)?;
+            a.call(l.import(0))?;
+            a.mov(esi, eax)?;
+            a.push(eax)?;
+            a.call(l.import(0))?;
+            a.mov(eax, esi)
+        };
+        let msvcrt_there = |a: &mut CodeAssembler, check: u32| -> Result<(), IcedError> {
+            a.mov(ebx, check)?;
+            a.push(msvcrt as i32)?;
+            a.call(l.import(5))?;
+            a.test(eax, eax)
+        };
+        a.mov(ebx, 1)?;
+        a.push(plugin as i32)?;
+        a.call(l.import(1))?;
+        a.test(eax, eax)?;
+        a.jz(fail)?;
+        a.mov(ebp, eax)?;
+        msvcrt_there(a, 2)?;
+        a.jz(fail)?;
+        a.mov(ebx, 3)?;
+        filter(a)?;
+        a.test(eax, eax)?;
+        a.jnz(fail)?;
+        a.push(edi)?;
+        a.call(l.import(0))?;
+        a.push(ebp)?;
+        a.call(l.import(2))?;
+        a.mov(ebx, 4)?;
+        filter(a)?;
+        a.cmp(eax, edi)?;
+        a.jne(fail)?;
+        a.mov(ebx, 1)?;
+        a.push(crtdll as i32)?;
+        a.call(l.import(1))?;
+        a.test(eax, eax)?;
+        a.jz(fail)?;
+        a.mov(ebx, 5)?;
+        a.push(malloc as i32)?;
+        a.push(eax)?;
+        a.call(l.import(4))?;
+        a.test(eax, eax)?;
+        a.jz(fail)?;
+        msvcrt_there(a, 6)?;
+        a.jz(fail)?;
+        a.mov(ebx, 7)?;
+        filter(a)?;
+        a.cmp(eax, edi)?;
+        a.jne(fail)?;
+        a.mov(ebx, 1)?;
+        a.push(msvcrt as i32)?;
+        a.call(l.import(1))?;
+        a.test(eax, eax)?;
+        a.jz(fail)?;
+        a.mov(ebx, 8)?;
+        filter(a)?;
+        a.cmp(eax, edi)?;
+        a.je(fail)?;
+        a.xor(ebx, ebx)?;
+        a.set_label(&mut fail)?;
+        a.push(ebx)?;
+        a.call(l.import(3))?;
+        a.ret()
+    })
+}
+
+/// On Windows 98 SE, CRTDLL.DLL is a runtime of its own that never
+/// touches the filter, whether a DLL imports from it or GetProcAddress
+/// looks up its export, and MSVCRT.DLL loaded after it takes the filter
+/// (fixtures/probe-msvcrt-filter, `crtuef3.c`'s steps 5 and 6). The
+/// built-in CRTDLL.DLL forwards to MSVCRT.DLL, which leaves the filter
+/// until a load of MSVCRT.DLL itself.
+#[test]
+fn crtdll_leaves_the_filter_until_msvcrt_loads() {
+    let more = [("PLUGIN.DLL", crtdll_plugin_dll())];
+    let (code, text) = run_with(Win98Se, "crtdll_filter", filter_under_crtdll(), &more);
+    assert_eq!(code, 0, "{text}");
+}
+
+/// BROKEN.DLL, which imports MSVCRT.DLL's malloc and then a function of
+/// NOWHERE.DLL, a file there is none of.
+fn broken_dll_after_msvcrt() -> Vec<u8> {
+    const DLL_BASE: u32 = 0x1100_0000;
+    let mut b = Builder::dll(DLL_BASE, "BROKEN.DLL");
+    let malloc = [Imp::Name("malloc")];
+    let missing = [Imp::Name("Missing")];
+    b.imports(&[("MSVCRT.DLL", &malloc[..]), ("NOWHERE.DLL", &missing[..])]);
+    let rva = b.next_rva();
+    let code = [0xB8, 1, 0, 0, 0, 0xC2, 12, 0];
+    let flags = pe::SCN_CODE | pe::SCN_EXECUTE | pe::SCN_READ;
+    assert_eq!(b.section(".text", &code, flags), rva);
+    b.entry(rva);
+    b.build()
+}
+
+/// A program that ends with 0, or with the number of the first check
+/// that fails. It loads PLUGIN.DLL, which brings MSVCRT.DLL for
+/// CRTDLL.DLL's forwarders without the filter (1), sets filter A, and
+/// loads BROKEN.DLL, which fails (2), and finds A still in place (3).
+fn filter_after_a_failed_load() -> Vec<u8> {
+    let names: &[&str] = &["SetUnhandledExceptionFilter", "LoadLibraryA", "ExitProcess"];
+    let imports: &[(&str, &[&str])] = &[("KERNEL32.DLL", names)];
+    let mut data = b"PLUGIN.DLL\0\0BROKEN.DLL\0".to_vec();
+    data.resize(32, 0);
+    program(imports, &data, |a, l| {
+        let (plugin, broken) = (l.at(0) as i32, l.at(12) as i32);
+        let mut over = a.create_label();
+        let mut fail = a.create_label();
+        // The filter's address, which is never called, in EDI.
+        a.call(over)?;
+        a.ret_1(4)?;
+        a.set_label(&mut over)?;
+        a.pop(edi)?;
+        a.mov(ebx, 1)?;
+        a.push(plugin)?;
+        a.call(l.import(1))?;
+        a.test(eax, eax)?;
+        a.jz(fail)?;
+        a.push(edi)?;
+        a.call(l.import(0))?;
+        a.mov(ebx, 2)?;
+        a.push(broken)?;
+        a.call(l.import(1))?;
+        a.test(eax, eax)?;
+        a.jnz(fail)?;
+        a.mov(ebx, 3)?;
+        a.push(0)?;
+        a.call(l.import(0))?;
+        a.cmp(eax, edi)?;
+        a.jne(fail)?;
+        a.xor(ebx, ebx)?;
+        a.set_label(&mut fail)?;
+        a.push(ebx)?;
+        a.call(l.import(2))?;
+        a.ret()
+    })
+}
+
+/// MSVCRT.DLL, there for CRTDLL.DLL's forwarders, doesn't keep the filter
+/// it took for a DLL that imports it when that DLL's load fails: the
+/// load is taken back, the filter with it. No probe shows what Windows
+/// 98 SE does there (#4641).
+#[test]
+fn a_failed_load_leaves_the_filter() {
+    let more = [
+        ("PLUGIN.DLL", crtdll_plugin_dll()),
+        ("BROKEN.DLL", broken_dll_after_msvcrt()),
+    ];
+    let (code, text) = run_with(Win98Se, "failed_load_filter", filter_after_a_failed_load(), &more);
+    assert_eq!(code, 0, "{text}");
+}
+
+/// A program that sets filter A, loads MSVCRT.DLL as data, and ends
+/// with 2 unless A is still in place; then loads it with LoadLibraryA,
+/// and ends with 3 if A is still in place, or with 0. A load that fails
+/// ends it with 1.
+fn filter_after_msvcrt_as_data() -> Vec<u8> {
+    let names: &[&str] = &[
+        "SetUnhandledExceptionFilter",
+        "LoadLibraryExA",
+        "LoadLibraryA",
+        "ExitProcess",
+    ];
+    let imports: &[(&str, &[&str])] = &[("KERNEL32.DLL", names)];
+    program(imports, b"MSVCRT.DLL\0\0", |a, l| {
+        let msvcrt = l.at(0) as i32;
+        let mut over = a.create_label();
+        let mut fail = a.create_label();
+        a.call(over)?;
+        a.ret_1(4)?;
+        a.set_label(&mut over)?;
+        a.pop(edi)?;
+        a.push(edi)?;
+        a.call(l.import(0))?;
+        a.mov(ebx, 1)?;
+        // LOAD_LIBRARY_AS_DATAFILE.
+        a.push(2)?;
+        a.push(0)?;
+        a.push(msvcrt)?;
+        a.call(l.import(1))?;
+        a.test(eax, eax)?;
+        a.jz(fail)?;
+        a.mov(ebx, 2)?;
+        a.push(edi)?;
+        a.call(l.import(0))?;
+        a.cmp(eax, edi)?;
+        a.jne(fail)?;
+        a.mov(ebx, 1)?;
+        a.push(msvcrt)?;
+        a.call(l.import(2))?;
+        a.test(eax, eax)?;
+        a.jz(fail)?;
+        a.mov(ebx, 3)?;
+        a.push(edi)?;
+        a.call(l.import(0))?;
+        a.cmp(eax, edi)?;
+        a.je(fail)?;
+        a.xor(ebx, ebx)?;
+        a.set_label(&mut fail)?;
+        a.push(ebx)?;
+        a.call(l.import(3))?;
+        a.ret()
+    })
+}
+
+/// A data load runs no entry point, so on Windows 98 SE MSVCRT.DLL
+/// loaded as data leaves the program's filter in place
+/// (fixtures/probe-msvcrt-filter, `crtuef3.c`'s step 9); the built-in
+/// one, which a data load attaches (#4202), puts it back, and takes it at
+/// the plain load after.
+#[test]
+fn msvcrt_as_data_leaves_the_filter() {
+    let (code, text) = run(Win98Se, "msvcrt_data_filter", filter_after_msvcrt_as_data());
+    assert_eq!(code, 0, "{text}");
+}
+
 /// A program that loads QUARTZ.DLL with LoadLibraryExA's `flags` and
 /// frees it again, and ends with a bit for each time MSVCRT.DLL is in the
 /// process: before (1), while QUARTZ.DLL is loaded (2), after (4); and 8
