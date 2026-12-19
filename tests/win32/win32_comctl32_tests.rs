@@ -204,6 +204,11 @@ const IMPORTS: &[(&str, &[&str])] = &[
     ),
     ("USER32.DLL", &["GetDlgItemTextA"]),
     ("GDI32.DLL", &["GetObjectA"]),
+    ("COMCTL32.DLL", &["ImageList_Add", "ImageList_Draw"]),
+    (
+        "GDI32.DLL",
+        &["CreateDIBSection", "SetPixel", "DeleteDC"],
+    ),
 ];
 
 /// The import slot of `name`.
@@ -1236,6 +1241,67 @@ fn image_lists_grow_and_shrink() {
     assert_eq!((peek(&cpu, at + FREE), peek(&cpu, at + FREE + 4)), (16, 16));
     assert_eq!(r[7], 0, "there is no image 5 to remove");
     assert_eq!((r[8], r[9]), (1, 0), "a list is destroyed once");
+}
+
+#[test]
+fn ilc_color8_image_list_keeps_halftone_colors() {
+    use Arg::*;
+    const ILC_COLOR8: u32 = 0x08;
+    const ILD_NORMAL: u32 = 0x00;
+    const DIB_RGB_COLORS: u32 = 0;
+    // RGB(0x66, 0x99, 0x33) is in Windows 98 SE's halftone cube and is not
+    // one of the 20 static system colors.
+    const HALFTONE_SAMPLE: u32 = 0x0033_9966;
+    let mut d = data();
+    let mut bmi = [0u8; 40];
+    bmi[0..4].copy_from_slice(&40u32.to_le_bytes());
+    bmi[4..8].copy_from_slice(&2i32.to_le_bytes());
+    bmi[8..12].copy_from_slice(&2i32.to_le_bytes());
+    bmi[12..14].copy_from_slice(&1u16.to_le_bytes());
+    bmi[14..16].copy_from_slice(&24u16.to_le_bytes());
+    put(&mut d, FREE, &bmi);
+    let calls = [
+        call("CreateCompatibleDC", &[I(0)]),
+        call("CreateCompatibleDC", &[I(0)]),
+        call(
+            "CreateDIBSection",
+            &[Res(0), At(FREE), I(DIB_RGB_COLORS), I(0), I(0), I(0)],
+        ),
+        call(
+            "CreateDIBSection",
+            &[Res(1), At(FREE), I(DIB_RGB_COLORS), I(0), I(0), I(0)],
+        ),
+        call("SelectObject", &[Res(0), Res(2)]),
+        call("SelectObject", &[Res(1), Res(3)]),
+        call("SetPixel", &[Res(0), I(0), I(0), I(HALFTONE_SAMPLE)]),
+        call(
+            "ImageList_Create",
+            &[I(2), I(2), I(ILC_COLOR8), I(1), I(4)],
+        ),
+        call("ImageList_Add", &[Res(7), Res(2), I(0)]),
+        call(
+            "ImageList_Draw",
+            &[Res(7), I(0), Res(1), I(0), I(0), I(ILD_NORMAL)],
+        ),
+        call("GetPixel", &[Res(1), I(0), I(0)]),
+        call("ImageList_Destroy", &[Res(7)]),
+        call("SelectObject", &[Res(0), Res(4)]),
+        call("SelectObject", &[Res(1), Res(5)]),
+        call("DeleteObject", &[Res(2)]),
+        call("DeleteObject", &[Res(3)]),
+        call("DeleteDC", &[Res(0)]),
+        call("DeleteDC", &[Res(1)]),
+    ];
+    let (cpu, at) = run("imagelist_color8_halftone", &d, &calls);
+    let r = results(&cpu, at, calls.len());
+    assert_ne!(r[7], 0, "ImageList_Create(ILC_COLOR8) failed");
+    assert_eq!(r[8], 0, "ImageList_Add returned unexpected index");
+    assert_eq!(r[9], 1, "ImageList_Draw failed");
+    assert_eq!(
+        r[10], HALFTONE_SAMPLE,
+        "ILC_COLOR8 image list did not preserve halftone color {HALFTONE_SAMPLE:#08X}, got {:#08X}",
+        r[10]
+    );
 }
 
 #[test]
