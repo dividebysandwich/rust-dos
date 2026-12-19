@@ -2560,10 +2560,14 @@ order.
   `KEYB` at the prompt changes it too.
 * `game_fixes` fixes a few games that go wrong on real PCs too, or that
   can't work without their original disks, once Rust-DOS recognises
-  them: `true` (the default) or `false`, which runs them as a real PC
-  would. `game_fixes_off` leaves out the fixes it names, separated by
-  commas (`game_fixes_off=jukebox-mod-hang`). [Game fixes](#game-fixes)
-  lists them. A change takes effect at the DOS prompt.
+  them: `true` (the default), `false`, which runs them as a real PC
+  would, or a list of the only fixes allowed, separated by commas
+  (`game_fixes=nfl-football-win31-ticks`, or `game_fixes=none` for no
+  fix). `game_fixes_off` leaves out the fixes it names
+  (`game_fixes_off=jukebox-mod-hang`). A name that no fix has, in either
+  setting, is an error, and Rust-DOS doesn't start with the
+  configuration. [Game fixes](#game-fixes) lists them. A change takes
+  effect at the DOS prompt.
 * `known_good_notice` shows a notice as a game starts with a
   configuration that its [metadata file](#game-metadata) calls
   known-good, or a warning if it has changed since: `true` (the
@@ -4308,6 +4312,19 @@ Nothing changes for a program it doesn't recognise. `game_fixes=false`
 in `[emulator]` turns them all off, and `game_fixes_off` leaves out the
 ones it names. The log has a `[game fix]` line, with the fix's name,
 each time one applies.
+
+A game's configuration can list the fixes it takes, such as
+`game_fixes=nfl-football-win31-ticks`, so that a fix added to Rust-DOS
+later for the same game changes nothing until you add it to the list;
+`game_fixes=none` allows none. Only the fixes in the list apply, and
+`game_fixes_off` still leaves out the ones it names. A name in either
+list that no fix has stops the configuration from loading, with an error
+that names the setting and the name: a configuration written for a newer
+Rust-DOS fails on an older one that lacks the fix, in place of running
+without it. When a program that a listed fix is for starts, by its file
+name, and the fix doesn't apply to it (another size or version of the
+file), the log has a `[game fix]` line that says so. A fix that patches
+a sound driver's code in memory names no program, and gets no such line.
 
 A fix is written for the game's files as its last patched version has
 them, with the last official patch installed (as the game shipped, if

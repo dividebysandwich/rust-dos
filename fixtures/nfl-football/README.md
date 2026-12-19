@@ -163,6 +163,10 @@ compiled from a checkout of that commit. Run on `trio486` with
 `game_fixes_off=nfl-football-win31-ticks` in the setup's `[emulator]`,
 the same build gives the a7d56de1f table above, at every stop.
 
+The setups list the fixes they take, `game_fixes=nfl-football-win31-ticks`
+in `[emulator]`, so a later fix for the game leaves their results as they
+are until it is added to the list (#4691).
+
 title, depth8, 3f7dadb32:
 
 | Stop (ms) | Emulated time (ns) | Instructions | Picture | Named answers | Audio peak |

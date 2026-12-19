@@ -401,3 +401,46 @@ fn another_size_of_nfl_exe_keeps_milliseconds() {
     let (step, log) = run_nfl("ticks_nfl_size", as_nfl(true), true);
     assert_eq!(step, 1, "{log}");
 }
+
+/// Run `file` as NFL.EXE with a `game_fixes` list of `only`.
+fn run_nfl_listed(test: &str, file: Vec<u8>, only: &[&str]) -> (u8, String) {
+    run_command(test, file.clone(), "NFL.EXE", "", |cpu, base| {
+        cpu.bus.game_fixes_only = Some(only.iter().map(|name| name.to_string()).collect());
+        fs::write(base.join("NFL.EXE"), file).unwrap();
+    })
+}
+
+#[test]
+fn a_game_fixes_list_that_names_nfl_football_s_fix_applies_it() {
+    let only = ["nfl-football-win31-ticks"];
+    let (step, log) = run_nfl_listed("ticks_nfl_listed", as_nfl(false), &only);
+    assert!(is_tick(step), "{step}\n{log}");
+    assert!(
+        log.contains("[game fix] nfl-football-win31-ticks: NFL"),
+        "{log}"
+    );
+    assert!(!log.contains("game_fixes lists it"), "{log}");
+}
+
+#[test]
+fn a_game_fixes_list_without_nfl_football_s_fix_keeps_milliseconds() {
+    for (test, only) in [
+        ("ticks_nfl_other", &["vampires-coffin-win31-ticks"][..]),
+        ("ticks_nfl_none", &[][..]),
+    ] {
+        let (step, log) = run_nfl_listed(test, as_nfl(false), only);
+        assert_eq!(step, 1, "{only:?}\n{log}");
+        assert!(!log.contains("[game fix]"), "{only:?}\n{log}");
+    }
+}
+
+#[test]
+fn a_listed_fix_says_when_nfl_exe_isn_t_its_file() {
+    let only = ["nfl-football-win31-ticks"];
+    let (step, log) = run_nfl_listed("ticks_nfl_listed_size", as_nfl(true), &only);
+    assert_eq!(step, 1, "{log}");
+    assert!(
+        log.contains("[game fix] nfl-football-win31-ticks: game_fixes lists it, but "),
+        "{log}"
+    );
+}

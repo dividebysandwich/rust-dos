@@ -440,7 +440,18 @@ impl Item {
                 s.version_check = if on { Setting::On } else { Setting::Off };
             }),
             AlmanacAuto => on_off(|s, on| s.almanac_auto = on),
-            GameFixes => on_off(|s, on| s.game_fixes = on),
+            // On or off replaces a `game_fixes` list, which stays among the
+            // values while the settings have it.
+            GameFixes => {
+                let mut choices = on_off(|s, on| {
+                    s.game_fixes = on;
+                    s.game_fixes_only = None;
+                });
+                if s.game_fixes && s.game_fixes_only.is_some() {
+                    choices.push(s.clone());
+                }
+                choices
+            }
             KnownGoodNotice => on_off(|s, on| s.known_good_notice = on),
             Rewind => on_off(|s, on| s.rewind = on),
             RecordUi => on_off(|s, on| s.record_ui = on),

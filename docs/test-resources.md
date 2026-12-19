@@ -61,7 +61,13 @@ A program's folder holds:
   the expected results again. A scene on the built-in Windows sets
   `win32_desktop` to the size it was recorded at, since the default can
   change: those recorded while the desktop started at 640x480 (98 and 98 SE
-  before #4081, 95 until after 1.10.2) set `640x480`.
+  before #4081, 95 until after 1.10.2) set `640x480`. A configuration for
+  a game that has a game fix (`src/game_fixes.rs`) lists the fixes the
+  scene takes in `[emulator]` (`game_fixes=name,name`, or
+  `game_fixes=none`), so that a new fix for the game changes its results
+  only once someone adds the fix to the list. The run then stops at an
+  unknown name, and the log has a line for a listed fix whose program
+  starts without being the file the fix is for.
 - `<scene>.plan.json`: the input from power-on, for a `--deterministic` run
   with a fixed `--cycles` and `--start-time`. Its stops are at fixed
   emulated times, at breakpoints, or a time after a wait for the machine
