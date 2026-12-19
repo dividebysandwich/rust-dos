@@ -1945,8 +1945,11 @@ pub(crate) fn draw_dib_draw(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     // which StretchDIBits at another size leaves error 87
     // (`gdi32::bitmap::stretch_report`; "first DrawDibDraw at another
     // size" in fixtures/probe-enh-metafile/results-depth-win98se-86box.txt),
-    // and at its size as `at_its_size_counts` says. A Cinepak picture
-    // counts only at another size: at its size wasn't probed.
+    // and at its size as `at_its_size_counts` says. A Cinepak picture,
+    // drawn here from 8 bits on the 8-bit desktop, counts there only at
+    // another size, as a DIB of 8 bits does, and on the others as the
+    // DIB of 24 bits it is decoded to: the probe's Cinepak frame didn't
+    // draw on Windows 98 SE (#4654).
     let stretched = dxd != dxs || dyd != dys;
     if draw_cinepak_8(cpu, slot, hdc, dst_rect, src_rect, background) {
         if stretched {

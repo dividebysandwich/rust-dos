@@ -1485,15 +1485,15 @@ pub fn stretch_blt(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 /// fixtures/probe-enh-metafile/results-depth-win98se-86box.txt and
 /// results-depth-trio64-win98se-86box.txt):
 /// - from another memory DC, of any bitmap, at its size too;
+/// - mirrored, from any DC;
 /// - from the screen or a window at another size into a DIB section, and
 ///   on the 24-bit desktop into a bitmap of its format, but not into a
 ///   monochrome bitmap, nor at its size;
-/// - from the DC itself at another size or mirrored, but for into a
-///   monochrome bitmap unless mirrored, and not at its size.
-///
-/// A mirror from the screen or a window, and a printer's DC as the
-/// source, weren't probed: they are taken as a stretch and as the
-/// screen's.
+/// - from a printer's DC into a DIB section, at its size too ("first
+///   BitBlt from a printer" in results-printer-win98se-86box.txt, on the
+///   16-bit desktop);
+/// - from the DC itself at another size, but for into a monochrome
+///   bitmap, and not at its size.
 fn blit_marked(
     cpu: &mut Cpu,
     hdst: u32,
@@ -1513,8 +1513,10 @@ fn blit_marked(
             let stretched = (s[2], s[3]) != (dst[2], dst[3]);
             let mirrored = (s[2] < 0) != (dst[2] < 0) || (s[3] < 0) != (dst[3] < 0);
             match gdi(cpu).dc(hsrc).map(|d| d.kind) {
-                _ if hsrc == hdst => stretched && (mirrored || !mono),
+                _ if mirrored => true,
+                _ if hsrc == hdst => stretched && !mono,
                 Some(dc::MEMORY) => true,
+                Some(dc::PRINTER) => section,
                 _ => stretched && (section || !mono && dc::device_depth(cpu) == 24),
             }
         }

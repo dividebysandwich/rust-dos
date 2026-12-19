@@ -2281,6 +2281,48 @@ fn stretch_di_bits_leaves_no_error_the_first_time_into_a_dc() {
         m.call("StretchBlt", &[to, 0, 0, n, n, screen, 0, 0, 4, 4, SRCCOPY]);
         assert_eq!(stretch(&mut m, to, 5), error, "{section} {n}");
     }
+    // Mirrored from any DC it counts, into a monochrome bitmap too
+    // ("first StretchBlt from the screen mirrored into"); from a
+    // printer's DC into a section it counts at its size too, and into a
+    // bitmap only mirrored ("first BitBlt from a printer into" in
+    // results-printer-win98se-86box.txt).
+    let mut name = b"rust-dos Printer".to_vec();
+    name.resize(20, 0);
+    let words: Vec<u32> = name
+        .chunks(4)
+        .map(|c| u32::from_le_bytes(c.try_into().unwrap()))
+        .collect();
+    let name = m.words(0xB40, &words);
+    let dir = crate::test_dir::path("gdi-first-stretch-printer");
+    let settings = crate::printer::PrinterSettings {
+        output: crate::printer::PrinterOutput::Png,
+        docpath: dir.clone(),
+        ..Default::default()
+    };
+    m.cpu.bus.configure_printer(&settings, &dir);
+    let printer = m.call("CreateDCA", &[0, name, 0, 0]);
+    assert_ne!(printer, 0);
+    for (from, target, dst, error) in [
+        (screen, 1, [4, 0, -4, 4], 87),
+        (screen, 16, [4, 0, -4, 4], 87),
+        (printer, 24, [0, 0, 4, 4], 87),
+        (printer, 16, [0, 0, 4, 4], 0),
+        (printer, 16, [0, 0, 8, 8], 0),
+        (printer, 1, [4, 0, -4, 4], 87),
+    ] {
+        let to = m.call("CreateCompatibleDC", &[0]);
+        let bitmap = if target == 24 {
+            m.call("CreateDIBSection", &[to, info, 0, m.at + 0x380, 0, 0])
+        } else {
+            m.call("CreateBitmap", &[64, 64, 1, target, 0])
+        };
+        m.call("SelectObject", &[to, bitmap]);
+        let [x, y, w, h] = dst.map(|v: i32| v as u32);
+        m.call("StretchBlt", &[to, x, y, w, h, from, 0, 0, 4, 4, SRCCOPY]);
+        let what = format!("{from:X} into {target} bits, {dst:?}");
+        assert_eq!(stretch(&mut m, to, 5), error, "{what}");
+    }
+    m.call("DeleteDC", &[printer]);
     m.call("DeleteDC", &[screen]);
     // Into a DC's own 1 by 1 bitmap it leaves none ("first StretchDIBits
     // at 0,0 into a DC of its own 1 by 1 bitmap").
