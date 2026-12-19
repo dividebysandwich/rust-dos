@@ -1,0 +1,51 @@
+initial splash=1 embedded=0 automated=0 action=0 [|||]
+has table=1
+none splash=1 embedded=0 automated=0 action=0 [|||]
+abc.txt splash=1 embedded=0 automated=0 action=1 [abc.txt|||]
+/p splash=1 embedded=0 automated=0 action=2 [abc.txt|||]
+-pt splash=1 embedded=0 automated=0 action=3 [abc.txt|prn|drv|port]
+/dde splash=1 embedded=0 automated=0 action=4 [|||]
+/Embedding splash=0 embedded=1 automated=0 action=1 [abc.txt|||]
+/AUTOMATION splash=0 embedded=0 automated=1 action=0 [|||]
+/P splash=1 embedded=0 automated=0 action=1 [abc.txt|||]
+/other splash=1 embedded=0 automated=0 action=1 [abc.txt|||]
+/UnregServer splash=1 embedded=0 automated=0 action=5 [|||]
+/pt splash=1 embedded=0 automated=0 action=3 [abc.txt|prn|drv|port]
+/embedding splash=0 embedded=1 automated=1 action=0 [|||]
+/PT splash=1 embedded=0 automated=0 action=1 [abc.txt|||]
+-DDE splash=1 embedded=0 automated=0 action=0 [|||]
+-embedded splash=1 embedded=0 automated=0 action=0 [|||]
+abc.txt splash=1 embedded=0 automated=0 action=2 [abc.txt|||]
+/unregserver splash=1 embedded=0 automated=0 action=5 [|||]
+-Unregister splash=1 embedded=0 automated=0 action=5 [|||]
+-regserver splash=1 embedded=0 automated=0 action=0 [|||]
+/Register splash=1 embedded=0 automated=0 action=0 [|||]
+/nologo splash=1 embedded=0 automated=0 action=0 [|||]
+/Dde splash=1 embedded=0 automated=0 action=0 [|||]
+/dde splash=1 embedded=0 automated=0 action=4 [a|||]
+-P splash=1 embedded=0 automated=0 action=1 [b|||]
+/p splash=1 embedded=0 automated=0 action=3 [f|b||]
+- splash=1 embedded=0 automated=0 action=1 [abc|||]
+/embedding splash=0 embedded=1 automated=1 action=1 [file|||]
+handle=1 reuse=1 missing=1
+disable=0 enabled=0
+enable=8 enabled=1
+direct disable=0
+direct disable again=8
+direct enable=8
+direct enable again=0
+MFC disable=0
+MFC disable again=8
+MFC enable=8
+MFC enable again=0
+text=1
+check=1
+clear=0
+radio=0,1
+getter radio=0,1 missing=0
+clicked self=1 checked=1
+clicked self=1 checked=0
+click count=2
+modal=2
+unbalanced=0
+done

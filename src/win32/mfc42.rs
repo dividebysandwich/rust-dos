@@ -132,6 +132,17 @@ static APIS: &[Api] = &[
     api("CString_ReleaseBuffer", 5572, 1, release_buffer),
     api("CString_append_char", 940, 1, append_char),
     api("CString_prefix", 926, 3, string_prefix),
+    api("CCommandLineInfo_ctor", 296, 0, command_ctor),
+    api("CCommandLineInfo_dtor", 617, 0, command_dtor),
+    api("CWinApp_ParseCommandLine", 5214, 1, parse_command),
+    api("CWnd_GetDlgItem", 3092, 1, dialog_item),
+    api("CWnd_EnableWindow", 2642, 1, enable_window),
+    api("CWnd_SetWindowText", 6199, 1, set_window_text),
+    api("CWnd_CheckDlgButton", 1779, 2, check_button),
+    api("CWnd_CheckRadioButton", 1783, 3, check_radio),
+    api("CWnd_IsDlgButtonChecked", 4055, 1, button_checked),
+    api("DialogMap", 0, 0, dialog_map),
+    api("DialogExchange", 0, 1, dialog_exchange),
 ];
 
 // The ANSI runtime shares allocations with MSVCRT. A caller can
@@ -292,6 +303,8 @@ fn dialog_ctor(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     cpu.bus.guest_fill(this.wrapping_add(64), 32, 0);
     let table = state() + 0x1400;
     for (slot, name) in [
+        (12, "DialogMap"),
+        (35, "DialogExchange"),
         (48, "CDialog_DoModal"),
         (49, "CDialog_OnInitDialog"),
         (51, "CDialog_OnOK"),
@@ -365,6 +378,9 @@ fn dialog_proc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     match if msg == 0x10 { 2 } else { wp & 0xffff } {
         1 => task::start(cpu, task::MFC42, vec![COMMAND, dlg, 51], 0),
         2 => task::start(cpu, task::MFC42, vec![COMMAND, dlg, 52], 0),
+        id if lp != 0 && wp >> 16 == 0 => {
+            task::start(cpu, task::MFC42, vec![BUTTON, dlg, id], 0)
+        }
         _ => Some(0),
     }
 }
@@ -495,6 +511,154 @@ fn menu(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 }
 fn list_text(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     task::start(cpu, task::MFC42, vec![LIST, cpu.ecx(), args[0], args[1]], 0)
+}
+
+// CCommandLineInfo's ANSI fields and CWinApp::ParseCommandLine are
+// exercised together in fixtures/probe-mfc42-controls. The four
+// strings hold the file, printer, driver and port, in that order.
+fn command_ctor(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
+    let info = cpu.ecx();
+    put(cpu, info, state() + 0x800);
+    put(cpu, info.wrapping_add(4), 1);
+    for offset in [8, 12, 16] {
+        put(cpu, info.wrapping_add(offset), 0);
+    }
+    let nil = empty(cpu);
+    for offset in [20, 24, 28, 32] {
+        put(cpu, info.wrapping_add(offset), nil);
+    }
+    Some(info)
+}
+
+fn command_dtor(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
+    let info = cpu.ecx();
+    for offset in [32, 28, 24, 20] {
+        release(cpu, info.wrapping_add(offset));
+    }
+    Some(0)
+}
+
+fn parse_command(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let info = args[0];
+    let argc = msvcrt::startup::p_argc(cpu, &[])?;
+    let argv = msvcrt::startup::p_argv(cpu, &[])?;
+    let count = get(cpu, argc) as i32;
+    let vector = get(cpu, argv);
+    let action = info.wrapping_add(16);
+    for index in 1..count {
+        let arg = get(cpu, vector.wrapping_add((index as u32).wrapping_mul(4)));
+        let text = msvcrt::cstr(cpu, arg)?;
+        if let [b'/' | b'-', flag @ ..] = &text[..] {
+            match flag {
+                b"p" => put(cpu, action, 2),
+                b"pt" => put(cpu, action, 3),
+                b"dde" => put(cpu, action, 4),
+                f if f.eq_ignore_ascii_case(b"unregserver")
+                    || f.eq_ignore_ascii_case(b"unregister") =>
+                {
+                    put(cpu, action, 5);
+                }
+                f if f.eq_ignore_ascii_case(b"embedding") => {
+                    put(cpu, info.wrapping_add(4), 0);
+                    put(cpu, info.wrapping_add(8), 1);
+                }
+                f if f.eq_ignore_ascii_case(b"automation") => {
+                    put(cpu, info.wrapping_add(4), 0);
+                    put(cpu, info.wrapping_add(12), 1);
+                }
+                _ => {}
+            }
+        } else {
+            let last = if get(cpu, action) == 3 { 32 } else { 20 };
+            for offset in (20..=last).step_by(4) {
+                let field = info.wrapping_add(offset);
+                let data = get(cpu, field);
+                if get(cpu, data.wrapping_sub(8)) == 0 {
+                    assign(cpu, field, &text)?;
+                    break;
+                }
+            }
+        }
+    }
+    let file = get(cpu, info.wrapping_add(20));
+    if count > 1 && get(cpu, action) == 0 && get(cpu, file.wrapping_sub(8)) != 0 {
+        put(cpu, action, 1);
+    }
+    Some(0)
+}
+
+// The CWnd methods delegate to USER32. GetDlgItem returns an
+// existing wrapper if possible, otherwise a temporary one.
+fn dialog_item(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let dlg = hwnd(cpu, cpu.ecx());
+    let control = user32::dialog::get_dlg_item(cpu, &[dlg, args[0]])?;
+    from_handle(cpu, control, WINDOWS)
+}
+
+fn enable_window(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let window = hwnd(cpu, cpu.ecx());
+    user32::window::enable_window(cpu, &[window, args[0]])
+}
+
+fn set_window_text(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let window = hwnd(cpu, cpu.ecx());
+    user32::window::set_window_text(cpu, &[window, args[0]])
+}
+
+fn check_button(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let dlg = hwnd(cpu, cpu.ecx());
+    user32::dialog::check_dlg_button(cpu, &[dlg, args[0], args[1]])
+}
+
+fn check_radio(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let dlg = hwnd(cpu, cpu.ecx());
+    user32::dialog::check_radio_button(cpu, &[dlg, args[0], args[1], args[2]])
+}
+
+fn button_checked(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let dlg = hwnd(cpu, cpu.ecx());
+    user32::dialog::is_dlg_button_checked(cpu, &[dlg, args[0]])
+}
+
+// The default dialog has no additional control bindings. Its OK
+// and Cancel commands are dispatched by the dialog procedure.
+fn dialog_map(_: &mut Cpu, _: &[u32]) -> Option<u32> {
+    Some(state() + 0x808)
+}
+
+fn dialog_exchange(_: &mut Cpu, _: &[u32]) -> Option<u32> {
+    Some(0)
+}
+
+// A derived message map can handle a button by its control ID.
+// BN_CLICKED calls a void member with no arguments, after the
+// checkbox has changed state (fixtures/probe-mfc42-controls).
+fn button_command(cpu: &mut Cpu, dlg: u32, map: u32, id: u32) -> Next {
+    if map == 0 {
+        return Next::Done(0);
+    }
+    let mut entry = get(cpu, map.wrapping_add(4));
+    for _ in 0..4096 {
+        if entry == 0 || cpu.bus.guest_faulted() {
+            break;
+        }
+        let signature = get(cpu, entry.wrapping_add(16));
+        if signature == 0 {
+            break;
+        }
+        if signature == 12
+            && get(cpu, entry) == 0x111
+            && get(cpu, entry.wrapping_add(4)) == 0
+            && get(cpu, entry.wrapping_add(8)) == id
+            && get(cpu, entry.wrapping_add(12)) == id
+        {
+            let handler = get(cpu, entry.wrapping_add(20));
+            cpu.set_ecx(dlg);
+            return Next::call(handler, &[], 2);
+        }
+        entry = entry.wrapping_add(24);
+    }
+    Next::Done(0)
 }
 
 // An empty CString points just past a shared, locked CStringData.
@@ -1273,6 +1437,7 @@ const RUN: u32 = 14;
 const PUMP: u32 = 15;
 const PRE_TRANSLATE: u32 = 16;
 const MAP_MESSAGE: u32 = 17;
+const BUTTON: u32 = 18;
 
 fn run(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
     task::start(cpu, task::MFC42, vec![RUN, cpu.ecx()], 0)
@@ -1590,6 +1755,9 @@ pub fn step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
         (INIT, 2) => Next::Done(t.var(2)),
         (COMMAND, 0) => member(cpu, obj, t.var(2), &[], 1),
         (COMMAND, 1) => Next::Done(1),
+        (BUTTON, 0) => member(cpu, obj, 12, &[], 1),
+        (BUTTON, 1) => button_command(cpu, obj, value, t.var(2)),
+        (BUTTON, 2) => Next::Done(1),
         (EXCHANGE, 0) => {
             let tib = process(cpu).current_thread().unwrap().tib;
             t.set(3, cpu.ebx());

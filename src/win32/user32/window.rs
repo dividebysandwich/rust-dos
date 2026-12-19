@@ -3133,8 +3133,11 @@ pub fn enable_window(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         return Some(FALSE);
     };
     let was_disabled = w.style & WS_DISABLED != 0;
-    if enable == !was_disabled {
-        return Some(was_disabled as u32);
+    // Windows 98 SE returns 8 for an already disabled window,
+    // even on a repeated disable (fixtures/probe-mfc42-controls).
+    let previous = if was_disabled { 8 } else { 0 };
+    if enable != was_disabled {
+        return Some(previous);
     }
     let focus = super::input::focus(cpu);
     let state = user(cpu);
@@ -3150,14 +3153,14 @@ pub fn enable_window(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         task::start(
             cpu,
             TASK_MISC,
-            vec![MISC_ENABLE, hwnd, enable as u32, was_disabled as u32, 1],
+            vec![MISC_ENABLE, hwnd, enable as u32, previous, 1],
             0,
         )
     } else {
         task::start(
             cpu,
             TASK_MISC,
-            vec![MISC_ENABLE, hwnd, enable as u32, was_disabled as u32, 0],
+            vec![MISC_ENABLE, hwnd, enable as u32, previous, 0],
             0,
         )
     }
