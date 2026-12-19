@@ -430,6 +430,7 @@ pub(in crate::win32) fn map_name(cpu: &mut Cpu, name: &str, flags: u32) -> (u32,
     let result = with_process(cpu, |p, bus| {
         let mut memory = std::mem::take(&mut p.memory);
         let before: Vec<u32> = p.modules.iter().map(|m| m.base).collect();
+        let filter = crate::win32::msvcrt::save_filter(bus, &memory, p);
         let mut l = Loader {
             bus: &mut *bus,
             memory: &mut memory,
@@ -439,11 +440,13 @@ pub(in crate::win32) fn map_name(cpu: &mut Cpu, name: &str, flags: u32) -> (u32,
             mapped: Vec::new(),
             raised: Vec::new(),
             importing: Vec::new(),
+            forwarding: false,
         };
         let result = loader::load_module(&mut l, name, flags, &importer);
         let (mapped, raised) = (l.mapped, l.raised);
         if result.is_err() {
             loader::roll_back(bus, &mut memory, p, &before, &raised);
+            crate::win32::msvcrt::restore_filter(bus, &memory, p, &filter);
         }
         p.memory = memory;
         result.map(|base| (base, mapped))
