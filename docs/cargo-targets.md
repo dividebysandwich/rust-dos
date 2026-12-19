@@ -22,6 +22,18 @@ new directory gets no hits.
 
 ## Target slots
 
+On Windows, check free space on C: immediately before each build. If
+less than 20 GB is free, first look for and clean up disposable output
+from finished tasks whose removal is authorized. Verify each removal
+target before deleting it. Keep active build output, reusable slots,
+and files still needed by other work. Recheck C: after cleanup and use
+D: for build output only if C: still has less than 20 GB.
+
+Use a reusable C: slot when possible. If C: has room and all its slots
+are held, build in a per-task directory on C: and remove that directory
+when the task ends. Game data and disc images keep their designated
+locations.
+
 `tools/cargo-slot.sh` keeps a fixed set of reused target directories
 (slots) and gives each to one task at a time:
 
