@@ -523,8 +523,10 @@ fn rebase_open(cpu: &mut Cpu, handle: u32, request: &Request) -> Option<Result<(
     Some(written)
 }
 
-/// Windows 98 SE uses the argument as a process id. Even a process
-/// handle from OpenProcess gives TRUE with error 87 and no callbacks.
+/// Windows 98 SE accepts zero and the current process ID. Its
+/// OpenProcess handle gives TRUE with error 87 and no callbacks.
+/// Use the same ID lookup for other processes and OS versions as
+/// an emulator choice. Only this process on 98 SE was measured.
 /// See tests/win32/data/enumerate-loaded-modules.
 fn enumerate_loaded_modules(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let pid = if args[0] == 0 {

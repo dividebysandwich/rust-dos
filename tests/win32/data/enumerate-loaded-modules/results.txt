@@ -1,4 +1,7 @@
 ordinal4 1
+shell present 0
+data loaded 1
+opened 1
 case 0 result 1 count 0 last 87
 case 1 result 1 count 0 last 87
 module WINMM.DLL base 1 size 1 ctx 0

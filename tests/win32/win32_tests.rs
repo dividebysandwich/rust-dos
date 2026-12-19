@@ -36381,60 +36381,97 @@ fn alloc_console_gives_a_gui_program_the_console_s_standard_handles() {
     assert!(text.contains('x'), "{text}");
 }
 
-/// Windows 98 SE uses the process id and ignores a false callback
-/// result. See tests/win32/data/enumerate-loaded-modules.
+/// Windows 98 SE accepts the current process ID and ignores a false
+/// callback result. See tests/win32/data/enumerate-loaded-modules.
 #[test]
 fn enumerate_loaded_modules_visits_the_program_even_after_a_false_return() {
     let imports: &[(&str, &[&str])] = &[
         ("IMAGEHLP.DLL", &["EnumerateLoadedModules"]),
         (
             "KERNEL32.DLL",
-            &["ExitProcess", "GetLastError", "GetCurrentProcessId"],
+            &[
+                "ExitProcess",
+                "GetLastError",
+                "GetCurrentProcessId",
+                "GetCurrentProcess",
+                "SetLastError",
+                "GetModuleHandleA",
+                "GetProcAddress",
+            ],
         ),
     ];
-    let exe = program(BASE, false, imports, &[0; 32], |a, l| {
+    let mut data = vec![0; 8];
+    data.extend_from_slice(b"IMAGEHLP.DLL\0");
+    let exe = program(BASE, false, imports, &data, |a, l| {
         let mut after = a.create_label();
         let mut wrong = a.create_label();
         a.call(after)?;
         // The callback checks its context and records the executable.
         a.cmp(dword_ptr(esp + 16), 42)?;
         a.jne(wrong)?;
+        // Match every reported base and PE SizeOfImage.
+        a.push(dword_ptr(esp + 4))?;
+        a.call(l.import(6))?;
+        a.test(eax, eax)?;
+        a.je(wrong)?;
+        a.cmp(eax, dword_ptr(esp + 8))?;
+        a.jne(wrong)?;
+        a.mov(ecx, dword_ptr(eax + 0x3c))?;
+        a.mov(edx, dword_ptr(eax + ecx + 0x50))?;
+        a.cmp(edx, dword_ptr(esp + 12))?;
+        a.jne(wrong)?;
         a.inc(dword_ptr(l.at(0)))?;
         a.cmp(dword_ptr(esp + 8), BASE as i32)?;
         let mut done = a.create_label();
         a.jne(done)?;
+        // No dynamic modules here. The executable precedes imports.
+        a.cmp(dword_ptr(l.at(0)), 1)?;
+        a.jne(wrong)?;
         a.mov(eax, dword_ptr(esp + 4))?;
         a.cmp(dword_ptr(eax), i32::from_le_bytes(*b"T.EX"))?;
         a.jne(wrong)?;
-        a.cmp(dword_ptr(esp + 12), 0)?;
-        a.je(wrong)?;
+        a.cmp(word_ptr(eax + 4), b'E' as i32)?;
+        a.jne(wrong)?;
         a.inc(dword_ptr(l.at(4)))?;
         a.set_label(&mut done)?;
+        a.push(54321)?;
+        a.call(l.import(5))?;
         a.xor(eax, eax)?;
         a.ret_1(16)?;
         a.set_label(&mut after)?;
         a.pop(esi)?;
-        for pid in [-1, 0, 1] {
+        // The name and ordinal 4 must resolve to the same entry.
+        a.push(l.at(8) as i32)?;
+        a.call(l.import(6))?;
+        a.push(4)?;
+        a.push(eax)?;
+        a.call(l.import(7))?;
+        a.cmp(eax, l.import(0))?;
+        a.jne(wrong)?;
+        for source in [Some(4), None, Some(3)] {
+            let pseudo = source == Some(4);
+            a.push(12345)?;
+            a.call(l.import(5))?;
             a.mov(dword_ptr(l.at(0)), 0)?;
             a.mov(dword_ptr(l.at(4)), 0)?;
             a.push(42)?;
             a.push(esi)?;
-            if pid == 1 {
-                a.call(l.import(3))?;
+            if let Some(index) = source {
+                a.call(l.import(index))?;
                 a.push(eax)?;
             } else {
-                a.push(pid)?;
+                a.push(0)?;
             }
             a.call(l.import(0))?;
             a.cmp(eax, 1)?;
             a.jne(wrong)?;
             a.call(l.import(2))?;
-            a.cmp(eax, if pid == -1 { 87 } else { 0 })?;
+            a.cmp(eax, if pseudo { 87 } else { 0 })?;
             a.jne(wrong)?;
-            a.cmp(dword_ptr(l.at(4)), if pid == -1 { 0 } else { 1 })?;
+            a.cmp(dword_ptr(l.at(4)), if pseudo { 0 } else { 1 })?;
             a.jne(wrong)?;
             a.cmp(dword_ptr(l.at(0)), 0)?;
-            if pid == -1 {
+            if pseudo {
                 a.jne(wrong)?;
             } else {
                 a.cmp(dword_ptr(l.at(0)), 3)?;

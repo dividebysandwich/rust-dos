@@ -18,9 +18,11 @@ last error zero. Case 2 passed a null context and returned FALSE from
 each callback. The other cases passed 42 and returned TRUE from each
 callback. The callback set last error to 54321 and loaded VERSION.DLL
 on the first visit. VERSION appeared only in subsequent walks.
-SHELL32, requested as a data file, never appeared. The results show
-the visit order for this program. They do not establish an order for
-arbitrary import graphs or behavior across processes.
+SHELL32 had no prior mapping visible to GetModuleHandleA. Its data
+file load succeeded and no callback listed it. OpenProcess returned
+a non-null handle. The results show the visit order for this program.
+They do not establish an order for arbitrary import graphs, behavior
+across processes or results on earlier Windows versions.
 
 Copy probe.c to a private folder. Use an x86 MSVC 2019 shell and set
 repo to the checkout root. Follow docs/guest-probes.md for the guest

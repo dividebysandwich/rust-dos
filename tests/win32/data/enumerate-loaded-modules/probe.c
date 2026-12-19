@@ -26,19 +26,29 @@ static BOOL CALLBACK visit(char *name, DWORD base, DWORD size, void *ctx) {
 void start(void) {
     DWORD i, r, e;
     HANDLE handles[6];
+    HMODULE data;
     HMODULE h = LoadLibraryA("imagehlp.dll");
     Enum enumerate = (Enum)GetProcAddress(h,"EnumerateLoadedModules");
     log = CreateFileA("C:\\PRB.TXT", GENERIC_WRITE, 0, NULL,
                       CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
-    line("ordinal4 %u\r\n", (FARPROC)enumerate == GetProcAddress(h, (LPCSTR)4));
+    line("ordinal4 %u\r\n", enumerate &&
+         (FARPROC)enumerate == GetProcAddress(h, (LPCSTR)4));
     LoadLibraryA("winmm.dll");
-    LoadLibraryExA("shell32.dll", NULL, LOAD_LIBRARY_AS_DATAFILE);
+    line("shell present %u\r\n", GetModuleHandleA("shell32.dll") != NULL);
+    data = LoadLibraryExA("shell32.dll", NULL, LOAD_LIBRARY_AS_DATAFILE);
+    line("data loaded %u\r\n", data != NULL);
     handles[0] = GetCurrentProcess();
     handles[1] = (HANDLE)77;
     handles[2] = NULL;
     handles[3] = NULL;
     handles[4] = (HANDLE)GetCurrentProcessId();
     handles[5] = OpenProcess(PROCESS_ALL_ACCESS, FALSE, GetCurrentProcessId());
+    line("opened %u\r\n", handles[5] != NULL);
+    if (!enumerate) {
+        line("missing\r\ndone\r\n");
+        CloseHandle(log);
+        ExitProcess(1);
+    }
     for (i = 0; i < 6; ++i) {
         count = 0;
         SetLastError(12345);
