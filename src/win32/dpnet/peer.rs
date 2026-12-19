@@ -78,7 +78,7 @@ pub(super) fn initialize(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let [this, _, handler, flags] = args[..] else {
         return Some(DPNERR_INVALIDPARAM);
     };
-    Some(super::initialize(cpu, this, handler, flags))
+    super::initialize(cpu, this, handler, None, flags)
 }
 
 /// Close(this, flags): the peer is as before its Initialize.

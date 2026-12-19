@@ -687,29 +687,69 @@ macro_rules! initialized {
 }
 use initialized;
 
-/// The Initialize of a peer and of a lobbied application, whose one
-/// flag is the same: the object `this` takes the handler `handler`,
-/// which the messages of a session or a lobby would go to. There are
-/// none, so it isn't kept.
-fn initialize(cpu: &mut Cpu, this: u32, handler: u32, flags: u32) -> u32 {
+/// The Initialize of a peer, client, server or lobbied application,
+/// whose one flag is the same: the object `this` takes the handler
+/// `handler`, which the messages of a session or a lobby would go to.
+/// There are none, so it isn't kept. A lobbied application passes
+/// `connection = Some(at)`, and when `at` is non-null it receives 0 on
+/// success.
+///
+/// Order and error codes match Windows 98 SE / DirectX 8.0a
+/// (`fixtures/probe-dpnet-initialize`): a null handler returns
+/// DPNERR_INVALIDPOINTER for lobbied and DPNERR_INVALIDPARAM for peer,
+/// client and server; an unwritable non-null `connection` returns
+/// DPNERR_INVALIDPOINTER before flags and ALREADYINITIALIZED; bad flags
+/// return DPNERR_INVALIDFLAGS before ALREADYINITIALIZED; and
+/// DISABLEPARAMVAL (1) does not skip these checks (neither on the call
+/// nor on subsequent calls after initializing with it). On Win98 SE,
+/// `IsBadWritePtr(0x1000, 4)` returns 0 due to the first-MB quirk
+/// (`tests/win32/data/win98-first-megabyte.txt`), so `0x1000` bypasses
+/// DPNET's pointer check and faults on write when fresh; outside the
+/// first MB (`0x00200000`, `MEM_RESERVE`), DX8a returns
+/// DPNERR_INVALIDPOINTER like `probe_writable`.
+fn initialize(
+    cpu: &mut Cpu,
+    this: u32,
+    handler: u32,
+    connection: Option<u32>,
+    flags: u32,
+) -> Option<u32> {
     /// DPNINITIALIZE_DISABLEPARAMVAL and DPLINITIALIZE_DISABLEPARAMVAL.
     const DISABLEPARAMVAL: u32 = 1;
     let id = match object_of(cpu, this) {
         Ok((id, _)) => id,
-        Err(e) => return e,
+        Err(e) => return Some(e),
     };
     if handler == 0 {
-        return DPNERR_INVALIDPOINTER;
+        return Some(if connection.is_some() {
+            DPNERR_INVALIDPOINTER
+        } else {
+            DPNERR_INVALIDPARAM
+        });
+    }
+    if let Some(at) = connection
+        && at != 0
+    {
+        match probe_writable(cpu, at, 4) {
+            Probe::Ok => {}
+            Probe::Invalid => return Some(DPNERR_INVALIDPOINTER),
+            Probe::Retry => return None,
+        }
     }
     if flags & !DISABLEPARAMVAL != 0 {
-        return DPNERR_INVALIDFLAGS;
+        return Some(DPNERR_INVALIDFLAGS);
     }
     let o = object(cpu, id);
     if o.initialized {
-        return DPNERR_ALREADYINITIALIZED;
+        return Some(DPNERR_ALREADYINITIALIZED);
     }
     o.initialized = true;
-    DPN_OK
+    if let Some(at) = connection
+        && at != 0
+    {
+        cpu.bus.guest_write_32(at, 0);
+    }
+    Some(DPN_OK)
 }
 
 /// The process `pid` ended: its objects go with its heap.
@@ -842,6 +882,32 @@ fn release(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         com::free_interface(cpu, this);
     }
     Some(refs)
+}
+
+/// Result of probing guest memory before reading or writing it.
+pub(super) enum Probe {
+    Ok,
+    /// The probe raised an access violation (already consumed).
+    Invalid,
+    /// The probe deferred for a page fault the guest handler may resolve.
+    Retry,
+}
+
+/// Probe whether `size` bytes at `at` can be written, consuming any
+/// access violation so callers returning an HRESULT don't leak
+/// `cpu.bus.guest_fault`.
+pub(super) fn probe_writable(cpu: &mut Cpu, at: u32, size: u32) -> Probe {
+    if at == 0 {
+        return Probe::Invalid;
+    }
+    if cpu.bus.guest_probe(at, size as usize, true) {
+        return Probe::Ok;
+    }
+    if cpu.bus.take_access_violation() {
+        Probe::Invalid
+    } else {
+        Probe::Retry
+    }
 }
 
 /// Whether `size` bytes at `at` can be written.
