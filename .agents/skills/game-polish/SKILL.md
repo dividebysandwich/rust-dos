@@ -38,10 +38,12 @@ trusted and `docs/writing-tests.md` before running a suite test.
    findings, emulator logs, screenshots, profiles and states there.
 2. Resolve the game. For a suite entry, follow `docs/game-suite.md`
    to fetch it and copy its installed tree. Copy a local game directory
-   or mount it with a private overlay if large. For a package, use
-   `GAME-PACKAGES.md` and inspect the supplied machine settings. For a
-   disc image, mount it read-only as a CD-ROM with a private writable C:
-   drive. Preserve the source media throughout.
+   or mount it with a private overlay if large. For a package, see
+   `GAME-PACKAGES.md`, unpack or copy the game into the private session
+   directory, and use the supplied machine settings with private mounts
+   and save locations. For a disc image, mount it read-only as a CD-ROM
+   with a private writable C: drive. Preserve the source media
+   throughout.
 3. Use built-in DOS or built-in Windows as appropriate throughout
    installation, play, reproduction, comparisons and fixture replay.
    For Windows, read `docs/builtin-windows.md` and “Windows games” in
@@ -67,7 +69,10 @@ trusted and `docs/writing-tests.md` before running a suite test.
 
 ## Play and record findings
 
-Launch headless on `--debug-server 127.0.0.1:0` with private stdout,
+Launch plain DOS directory runs with `--no-config -d <private C>`.
+Use an explicit private `--config` for other configured runs or launch
+the selected game profile. Launch headless on
+`--debug-server 127.0.0.1:0` with private stdout,
 stderr and `--log` files. Read the bound address from stdout and wait
 for it to answer `/api/status` before using it. Use dummy video for
 software rendering or `--hidden` with a real video driver when testing
@@ -119,9 +124,11 @@ in `docs/real-behaviour.md`. Apply the “Game fixes” rules in
 ## Triage and publish
 
 Group symptoms by cause and rank crashes and play blockers first, then
-other player-visible defects and performance, then latent gaps. Search
-open and closed issues in the origin repository by symptom, game and
-affected call or component. Add new evidence to a matching open issue
+other player-visible defects and performance, then latent gaps. With
+`--no-issues`, keep triage in the report and skip issue creation and
+comments. Otherwise, search open and closed issues in the origin
+repository by symptom, game and affected call or component. Add new
+evidence to a matching open issue
 under the repository's comment rules. Link a closed issue when a
 reproduction confirms a regression. File one issue per remaining cause,
 using the repository's existing labels and applicable priority. A
@@ -137,8 +144,10 @@ data, host paths and secrets private. Record finding-to-issue mappings.
 
 ## Fix and validate
 
-Fix player-visible findings in rank order, one branch and worktree per
-cause. Reuse an existing in-scope pull request after checking authorship
+Skip this section with `--no-fix`, or with `--no-issues` unless the
+user specifically requests repairs. Fix player-visible findings in
+rank order, one branch and worktree per cause. Reuse an existing
+in-scope pull request after checking authorship
 and approval requirements. Independent fixes can use separate workers
 and target slots. Keep an issue or report entry for every unresolved
 finding with a concrete next step or blocker.
@@ -179,13 +188,15 @@ power-on with fixed cycles and start time. Follow
 `docs/test-resources.md` for the plan, configuration and media
 manifest. Read the fixture runner and comparison tools' help before
 use. Report counts over a stated stretch of emulated time, using
-exclusive-lock runs for any published host frame rate. Put useful new
-rows and the replayable fixture in their own draft pull request, subject
-to the session flags and normal review requirements.
+exclusive-lock runs for any published host frame rate. With
+`--no-issues`, keep proposed rows in the report and the fixture in the
+private session directory. Otherwise, put useful new rows and the
+replayable fixture in their own draft pull request under the normal
+review requirements.
 
 Report the game, settings, baseline and play duration, coverage,
 findings with issue and pull request status, validation, follow-ups and
 approval blockers, any regression-list contribution, and the private
-artifact directory. Identify the slowest observed scenes with
-`emulated_speed`, `fps`, and `cpu_use` from the watcher, as diagnostic
-observations from shared play.
+artifact directory. Identify candidate slow scenes using the watcher's
+`speed`, `fps`, and `cpu_use` fields as diagnostic leads. Quote host
+performance figures only from the required exclusive-lock measurements.
