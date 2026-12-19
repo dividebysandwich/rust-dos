@@ -268,9 +268,7 @@ pub fn instructions(
     // KB is open: it is charged a pixel past 64 KB alone.
     let wide = match into {
         Dest::Section(d @ (24 | 32)) if win16 && info.bpp == 8 && size > 0x1_0000 && !rle => {
-            costs.win16_wide[usize::from(d == 32)]
-                * f64::from(lines)
-                * info.width.max(0) as f64
+            costs.win16_wide[usize::from(d == 32)] * f64::from(lines) * info.width.max(0) as f64
         }
         // RLE codes there took longer than Win32's less the saving too:
         // RLE4 into 24 bits 1.01 to 1.08 times Win32's time in each
@@ -356,9 +354,7 @@ fn win32_instructions(
                 Dest::Section(4 | 8) => {
                     fixed + costs.entry[row] * entries + costs.compare * table.compares as f64
                 }
-                Dest::Mono if table.new => {
-                    fixed + (costs.entry[row] + costs.mono_table) * entries
-                }
+                Dest::Mono if table.new => fixed + (costs.entry[row] + costs.mono_table) * entries,
                 _ => fixed + costs.entry[row] * entries,
             };
             let pixel = if table.same && !rle {

@@ -470,7 +470,10 @@ fn rle_into_one_bit_returns_one_and_the_section_marks_the_dc() {
         assert_eq!(again, screen, "the cache's DC again");
         let compatible = bitmap::create_compatible_bitmap(&mut cpu, &[again, 8, 8]).unwrap();
         let bpp = gdi(&mut cpu).bitmap(compatible).unwrap().bpp;
-        assert_eq!(bpp, want, "after ReleaseDC: section={into_section} rle8={rle8}");
+        assert_eq!(
+            bpp, want,
+            "after ReleaseDC: section={into_section} rle8={rle8}"
+        );
     }
 }
 
@@ -482,7 +485,13 @@ fn rle_into_one_bit_returns_one_and_the_section_marks_the_dc() {
 fn rle_into_one_bit_past_0x7fff_lines_sets_nothing() {
     const WHITENESS: u32 = 0x00FF_0062;
     for into_section in [false, true] {
-        for (lines, want) in [(0x7FFF, 1), (0x8000, 0), (0x8001, 0), (0xFFFE, 0), (0xFFFF, 0)] {
+        for (lines, want) in [
+            (0x7FFF, 1),
+            (0x8000, 0),
+            (0x8001, 0),
+            (0xFFFE, 0),
+            (0xFFFF, 0),
+        ] {
             let (mut cpu, screen) = machine();
             let bitmap = if into_section {
                 one_bit_section(&mut cpu)
@@ -581,9 +590,8 @@ fn mono_whites(depth: DesktopDepth, colors: &[u32], bpp: u32, rle8: bool) -> Vec
 /// six bits from bit 10, and green with six bits in an even pixel.
 #[test]
 fn bits_of_565_masks_go_white_as_windows_makes_them() {
-    let log = include_str!(
-        "../../../fixtures/probe-gdi-upload/results/monom-pii350-virge-w32-8.txt"
-    );
+    let log =
+        include_str!("../../../fixtures/probe-gdi-upload/results/monom-pii350-virge-w32-8.txt");
     // A section's colours and whether each went white.
     let section = |title: &str| -> Vec<(u32, bool)> {
         log.lines()
@@ -685,7 +693,13 @@ fn edge_dib(cpu: &mut Cpu, kind: &str) {
     let mut bits = Vec::new();
     if compression != 0 {
         for row in 0..40u8 {
-            let c = if row & 1 == 0 { 0 } else if bpp == 8 { 1 } else { 0x11 };
+            let c = if row & 1 == 0 {
+                0
+            } else if bpp == 8 {
+                1
+            } else {
+                0x11
+            };
             bits.extend_from_slice(&[64, c, 0, 0]);
         }
         bits.extend_from_slice(&[0, 1]);
@@ -718,7 +732,8 @@ fn edge_dib(cpu: &mut Cpu, kind: &str) {
             1 => (255, 255, 255),
             _ => (i, i / 2, i / 4),
         };
-        cpu.bus.guest_write_32(INFO + 40 + 4 * i, b | g << 8 | r << 16);
+        cpu.bus
+            .guest_write_32(INFO + 40 + 4 * i, b | g << 8 | r << 16);
     }
     cpu.bus.guest_write_bytes(BITS, &bits);
 }
@@ -735,7 +750,8 @@ fn edge_target(cpu: &mut Cpu, target: &str, w: u32, h: u32) -> u32 {
     let stride = (w * bpp).div_ceil(32) * 4;
     // Its bits, cleared, past the DIB's.
     let bits = BITS + 0x10_0000;
-    cpu.bus.guest_write_bytes(bits, &vec![0; (stride * h) as usize]);
+    cpu.bus
+        .guest_write_bytes(bits, &vec![0; (stride * h) as usize]);
     let colors = match bpp {
         24 => Vec::new(),
         _ => (0..1u32 << bpp)
@@ -816,7 +832,9 @@ fn set_di_bits_does_edge_cs_cases_as_windows_does() {
                 }
                 continue;
             }
-            let Some((kind, rest)) = line.split_once(" into ") else { continue };
+            let Some((kind, rest)) = line.split_once(" into ") else {
+                continue;
+            };
             if !rest.contains(" returned=") || !rest.contains(" bitmap=") {
                 continue;
             }
@@ -831,7 +849,13 @@ fn set_di_bits_does_edge_cs_cases_as_windows_does() {
             let want = (
                 field("returned=").parse::<i32>().unwrap(),
                 field("dc_compat_bits=").parse::<u16>().unwrap(),
-                lines.next().unwrap().trim().strip_prefix("rows:").unwrap().to_string(),
+                lines
+                    .next()
+                    .unwrap()
+                    .trim()
+                    .strip_prefix("rows:")
+                    .unwrap()
+                    .to_string(),
             );
             let dc = get_dc(&mut cpu, &[0]).unwrap();
             let other_dc = marked && want.1 != 1;
@@ -848,11 +872,13 @@ fn set_di_bits_does_edge_cs_cases_as_windows_does() {
             let compat = gdi(&mut cpu).bitmap(probe).unwrap().bpp;
             let old = dc::select_object(&mut cpu, &[memory, image]).unwrap();
             let rows: String = (0..h)
-                .map(|y| match draw::get_pixel(&mut cpu, &[memory, 1, y]).unwrap() & 0xFF_FFFF {
-                    0xFF_FFFF => 'w',
-                    0 => 'b',
-                    _ => 'x',
-                })
+                .map(
+                    |y| match draw::get_pixel(&mut cpu, &[memory, 1, y]).unwrap() & 0xFF_FFFF {
+                        0xFF_FFFF => 'w',
+                        0 => 'b',
+                        _ => 'x',
+                    },
+                )
                 .collect();
             dc::select_object(&mut cpu, &[memory, old]);
             crate::win32::user32::paint::release_dc(&mut cpu, &[0, dc]);
@@ -869,14 +895,20 @@ fn set_di_bits_does_edge_cs_cases_as_windows_does() {
             }
         }
     }
-    assert!(misses.is_empty(), "{} cases differ:\n{}", misses.len(), misses.join("\n"));
+    assert!(
+        misses.is_empty(),
+        "{} cases differ:\n{}",
+        misses.len(),
+        misses.join("\n")
+    );
 }
 
 /// A DIB section of `w` x `h` and `bpp` bits with `colors` (0xRRGGBB),
 /// its bits at `bits`.
 fn section_of(cpu: &mut Cpu, bpp: u32, colors: &[u32], w: u32, h: u32, bits: u32) -> u32 {
     let stride = (w * bpp).div_ceil(32) * 4;
-    cpu.bus.guest_write_bytes(bits, &vec![0; (stride * h) as usize]);
+    cpu.bus
+        .guest_write_bytes(bits, &vec![0; (stride * h) as usize]);
     // COLORREF: 0x00BBGGRR.
     let colorref = |c: u32| (c >> 16) & 0xFF | c & 0xFF00 | (c & 0xFF) << 16;
     let bitmap = Bitmap {
@@ -934,7 +966,9 @@ fn deep_colors_take_the_entries_of_windows_inverse_table() {
         let screen = get_dc(&mut cpu, &[0]).unwrap();
         let mut lines = log.lines();
         while let Some(line) = lines.next() {
-            let Some(rest) = line.strip_prefix("table ") else { continue };
+            let Some(rest) = line.strip_prefix("table ") else {
+                continue;
+            };
             let (name, colors) = rest.split_once(':').unwrap();
             let colors: Vec<u32> = colors
                 .split_whitespace()
@@ -989,7 +1023,9 @@ fn deep_colors_take_the_entries_of_windows_inverse_table() {
                 bitmap::set_di_bits(&mut cpu, &[screen, image, 0, H, BITS, INFO, 0]);
                 let stride = W * bpp / 8;
                 for i in 0..W * H {
-                    let byte = cpu.bus.guest_read_8(SECTION + i / W * stride + i % W * bpp / 8);
+                    let byte = cpu
+                        .bus
+                        .guest_read_8(SECTION + i / W * stride + i % W * bpp / 8);
                     let got = match (bpp, i % 2) {
                         (8, _) => byte,
                         (1, _) => byte >> (7 - i % 8) & 1,
@@ -1017,7 +1053,12 @@ fn deep_colors_take_the_entries_of_windows_inverse_table() {
     // and from each source depth.
     let known = |m: &String| m.contains("random,") && (m.contains("2d4b") || m.contains("2d6b"));
     let (known, others): (Vec<_>, Vec<_>) = misses.into_iter().partition(known);
-    assert!(others.is_empty(), "{} cells differ:\n{}", others.len(), others.join("\n"));
+    assert!(
+        others.is_empty(),
+        "{} cells differ:\n{}",
+        others.len(),
+        others.join("\n")
+    );
     assert_eq!(known.len(), 2 * 4 * 2, "{known:?}");
 }
 
@@ -1065,7 +1106,18 @@ fn gaps_dib(cpu: &mut Cpu, kind: &str) {
     };
     let size = bits.len() as u32;
     let planes = 1 | bpp << 16;
-    let header = [40, 64, height as u32, planes, compression, size, 0, 0, used, 0];
+    let header = [
+        40,
+        64,
+        height as u32,
+        planes,
+        compression,
+        size,
+        0,
+        0,
+        used,
+        0,
+    ];
     for (i, &word) in header.iter().enumerate() {
         cpu.bus.guest_write_32(INFO + 4 * i as u32, word);
     }
@@ -1139,7 +1191,9 @@ fn gaps_machine(depth: DesktopDepth) -> (Box<Cpu>, u32) {
 /// one Windows can't convert into), size, first scan and lines.
 fn gaps_case(name: &str) -> (&'static str, i32, u32, u32, u32, u32) {
     let name = name.to_lowercase();
-    let kind = ["rle8", "rle4", "rgb24"].into_iter().find(|k| name.contains(k));
+    let kind = ["rle8", "rle4", "rgb24"]
+        .into_iter()
+        .find(|k| name.contains(k));
     let kind = kind.unwrap_or(match () {
         _ if name.contains("top-down") => "rgb8td",
         _ if name.contains("section24") => "rgb24",
@@ -1154,7 +1208,13 @@ fn gaps_case(name: &str) -> (&'static str, i32, u32, u32, u32, u32) {
         _ if name.contains("section24") => 24,
         _ => -1,
     };
-    let w = if name.contains("narrower") { 56 } else if name.contains("wider") { 72 } else { 64 };
+    let w = if name.contains("narrower") {
+        56
+    } else if name.contains("wider") {
+        72
+    } else {
+        64
+    };
     let h = if name.contains("shorter") { 32 } else { 40 };
     let start = match () {
         _ if name.contains("start past") => 40,
@@ -1218,7 +1278,9 @@ fn set_di_bits_errors_and_marks_are_windows() {
                 let rest = &line[line.find(key)? + key.len()..];
                 rest.split(' ').next()?.trim().parse().ok()
             };
-            let Some(returned) = number("returned=") else { continue };
+            let Some(returned) = number("returned=") else {
+                continue;
+            };
             let name = line.split(": ").nth(1).unwrap();
             if line.starts_with("errors: no ") {
                 let dc = if name == "no DC" { 0 } else { screen };
@@ -1291,7 +1353,9 @@ fn rle_of_fewer_lines_into_one_bit_is_windows() {
     let mut ran = 0;
     for (depth, log) in GAPS {
         for line in log.lines() {
-            let Some(rest) = line.strip_prefix("few: ") else { continue };
+            let Some(rest) = line.strip_prefix("few: ") else {
+                continue;
+            };
             let field = |key: &str| {
                 let at = rest.find(key).unwrap() + key.len();
                 rest[at..].split(' ').next().unwrap().to_string()
@@ -1305,7 +1369,14 @@ fn rle_of_fewer_lines_into_one_bit_is_windows() {
             *gdi(&mut cpu).dc_mut(dc).unwrap().one_bit = false;
             let section = rest.contains("into section1");
             let image = white_one_bit(&mut cpu, screen, section, 64, 40);
-            gaps_dib(&mut cpu, if rest.starts_with("rle4") { "rle4" } else { "rle8" });
+            gaps_dib(
+                &mut cpu,
+                if rest.starts_with("rle4") {
+                    "rle4"
+                } else {
+                    "rle8"
+                },
+            );
             // Every row black: the codes' rows are of color 9.
             for i in 8..16 {
                 cpu.bus.guest_write_32(INFO + 40 + 4 * i, 0);
@@ -1364,7 +1435,9 @@ fn rle_of_fewer_lines_into_mono_set_them_from_where_windows_did() {
     let mut ran = 0;
     for (depth, log) in ONEBIT {
         for line in log.lines() {
-            let Some(rest) = line.strip_prefix("lines: ") else { continue };
+            let Some(rest) = line.strip_prefix("lines: ") else {
+                continue;
+            };
             let (head, changes) = rest.split_once(": ").unwrap();
             let words: Vec<&str> = head.split([' ', ',']).filter(|w| !w.is_empty()).collect();
             let rle4 = words[0] == "rle4";
@@ -1385,7 +1458,11 @@ fn rle_of_fewer_lines_into_mono_set_them_from_where_windows_did() {
                 .map(|c| {
                     let (n, r) = c.split_once(':').unwrap();
                     let (r, rows) = r.split_once('/').unwrap();
-                    [n.parse().unwrap(), r.parse().unwrap(), rows.parse().unwrap()]
+                    [
+                        n.parse().unwrap(),
+                        r.parse().unwrap(),
+                        rows.parse().unwrap(),
+                    ]
                 })
                 .collect();
             let last = *changes.last().unwrap();
@@ -1446,8 +1523,12 @@ fn rle_of_fewer_lines_into_mono_set_them_from_where_windows_did() {
 fn blits_take_deep_colors_into_sections_as_set_di_bits_does() {
     const W: u32 = 64;
     let tables: [Vec<u32>; 3] = [
-        (0..256u32).map(|k| (k * 37 % 256) << 16 | (k * 91 % 256) << 8 | (k * 173 % 256)).collect(),
-        (0..16u32).map(|k| (k * 79 % 256) << 16 | (k * 23 % 256) << 8 | (k * 151 % 256)).collect(),
+        (0..256u32)
+            .map(|k| (k * 37 % 256) << 16 | (k * 91 % 256) << 8 | (k * 173 % 256))
+            .collect(),
+        (0..16u32)
+            .map(|k| (k * 79 % 256) << 16 | (k * 23 % 256) << 8 | (k * 151 % 256))
+            .collect(),
         vec![0, 0xFF_FFFF],
     ];
     for depth in [DesktopDepth::Palette, DesktopDepth::TrueColor24] {
@@ -1512,7 +1593,11 @@ fn blits_take_deep_colors_into_sections_as_set_di_bits_does() {
             let args = [memory, 0, 0, 2 * W, 1, other, 0, 0, W, 1, 0x00CC_0020];
             draw::stretch_blt(&mut cpu, &args);
             let doubled: Vec<u32> = want.iter().flat_map(|&e| [e, e]).collect();
-            assert_eq!(entries(&mut cpu, 2 * W), doubled, "{depth:?} {bpp} bits by StretchBlt");
+            assert_eq!(
+                entries(&mut cpu, 2 * W),
+                doubled,
+                "{depth:?} {bpp} bits by StretchBlt"
+            );
         }
     }
 }
@@ -1541,11 +1626,18 @@ fn more_set_di_bits_errors_are_windows() {
         let (mut cpu, screen) = gaps_machine(depth);
         let mut ran = 0;
         for line in log.lines() {
-            let Some(rest) = line.strip_prefix("more: ") else { continue };
+            let Some(rest) = line.strip_prefix("more: ") else {
+                continue;
+            };
             let (name, values) = rest.split_once(": ").unwrap();
             let number = |key: &str| -> Option<u32> {
                 let rest = &values[values.find(key)? + key.len()..];
-                rest.split(' ').next()?.trim().parse::<i32>().ok().map(|v| v as u32)
+                rest.split(' ')
+                    .next()?
+                    .trim()
+                    .parse::<i32>()
+                    .ok()
+                    .map(|v| v as u32)
             };
             let kind = if name.contains("RLE4") {
                 "rle4"
@@ -1563,7 +1655,11 @@ fn more_set_di_bits_errors_are_windows() {
             }
             set_error(&mut cpu, 0);
             let got = if let Some(what) = name.strip_prefix("CreateDIBitmap, ") {
-                let header = if what.starts_with("no header") { 0 } else { INFO };
+                let header = if what.starts_with("no header") {
+                    0
+                } else {
+                    INFO
+                };
                 if what.contains("0x8000 wide") {
                     cpu.bus.guest_write_32(INFO + 4, 0x8000);
                 }
@@ -1761,11 +1857,28 @@ fn one_bit_sections_take_windows_entries() {
                 displays += usize::from(way.contains("display"));
                 dc::select_object(&mut cpu, &[memory, image]);
                 if way.starts_with("StretchDIBits") {
-                    let args = [memory, dx, 0, 126, 1, sx, 0, 126, 1, at, INFO, 0, 0x00CC_0020];
+                    let args = [
+                        memory,
+                        dx,
+                        0,
+                        126,
+                        1,
+                        sx,
+                        0,
+                        126,
+                        1,
+                        at,
+                        INFO,
+                        0,
+                        0x00CC_0020,
+                    ];
                     bitmap::stretch_di_bits(&mut cpu, &args);
                 } else {
                     dc::select_object(&mut cpu, &[other, from]);
-                    draw::bit_blt(&mut cpu, &[memory, dx, 0, 126, 1, other, sx, 0, 0x00CC_0020]);
+                    draw::bit_blt(
+                        &mut cpu,
+                        &[memory, dx, 0, 126, 1, other, sx, 0, 0x00CC_0020],
+                    );
                 }
                 for (i, &(v, e)) in want.iter().enumerate() {
                     if entry(&mut cpu, i as u32 + dx) != e {
@@ -1777,7 +1890,12 @@ fn one_bit_sections_take_windows_entries() {
         }
         assert!(ran >= 10, "{ran} cases");
     }
-    assert!(misses.is_empty(), "{} differ:\n{}", misses.len(), misses.join("\n"));
+    assert!(
+        misses.is_empty(),
+        "{} differ:\n{}",
+        misses.len(),
+        misses.join("\n")
+    );
     assert_eq!(displays, 8, "the Trio64's display bitmap lines");
 }
 
@@ -1800,7 +1918,9 @@ fn trio64_display_bitmaps_take_windows_bits() {
     let entries = |cpu: &mut Cpu| -> Vec<u32> {
         (0..BW * BH)
             .map(|i| {
-                let byte = cpu.bus.guest_read_8(section_at + i / BW * BW / 8 + i % BW / 8);
+                let byte = cpu
+                    .bus
+                    .guest_read_8(section_at + i / BW * BW / 8 + i % BW / 8);
                 u32::from(byte >> (7 - i % 8) & 1)
             })
             .collect()
@@ -1864,7 +1984,8 @@ fn trio64_display_bitmaps_take_windows_bits() {
         let reference = entries(&mut cpu);
         let ddb = bitmap::create_compatible_bitmap(&mut cpu, &[screen, BW, BH]).unwrap();
         bitmap::set_di_bits(&mut cpu, &[screen, ddb, 0, BH, BITS, INFO, 0]);
-        cpu.bus.guest_write_bytes(section_at, &[0; (BW * BH / 8) as usize]);
+        cpu.bus
+            .guest_write_bytes(section_at, &[0; (BW * BH / 8) as usize]);
         dc::select_object(&mut cpu, &[memory, image]);
         dc::select_object(&mut cpu, &[other, ddb]);
         draw::bit_blt(&mut cpu, &[memory, 0, 0, BW, BH, other, 0, 0, 0x00CC_0020]);
@@ -1879,7 +2000,10 @@ fn trio64_display_bitmaps_take_windows_bits() {
             .take(48)
             .map(|&i| {
                 let (x, v) = (i as u32 % BW, values[i]);
-                format!("  x={x} value {v:06x} got {}, SetDIBits {}", got[i], reference[i])
+                format!(
+                    "  x={x} value {v:06x} got {}, SetDIBits {}",
+                    got[i], reference[i]
+                )
             })
             .collect();
         let logged: Vec<&str> = lines[at + 1..]
@@ -1928,7 +2052,9 @@ fn dib_sections_have_windows_size_limit() {
     let (mut cpu, screen) = gaps_machine(DesktopDepth::Palette);
     let mut ran = 0;
     for line in GAPS[0].1.lines() {
-        let Some(rest) = line.strip_prefix("sizes: CreateDIBSection ") else { continue };
+        let Some(rest) = line.strip_prefix("sizes: CreateDIBSection ") else {
+            continue;
+        };
         let size = |s: &str| {
             let (w, h) = s.split_once('x').unwrap();
             (w.parse::<i32>().unwrap(), h.parse::<i32>().unwrap())
