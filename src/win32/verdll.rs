@@ -601,6 +601,7 @@ fn builtin_node(
         [4, 0, 0, 950] => "4.00.950".to_string(),
         [5, 0, 1693, 1] => "5.00.1693.1".to_string(),
         [5, 0, 1671, 1] => "5.00.1671.1".to_string(),
+        [5, 0, 1717, 2] => "5.00.1717.2".to_string(),
         [5, 131, 1877, 3] => "5.131.1877.3".to_string(),
         [5, 0, 1586, 1] => "5.00.1586.1".to_string(),
         [4, 3, 0, 1998] => "4.03.1998".to_string(),
@@ -639,9 +640,10 @@ fn builtin_node(
     let file = name.to_ascii_uppercase();
     // US English in code page 1252, or in Unicode (1200) for the files
     // whose real version resource has it: Windows 98 SE's IEXPLORE.EXE
-    // (fixtures/probe-iexplore-exe).
+    // (fixtures/probe-iexplore-exe) and IPHLPAPI.DLL
+    // (tests/win32/data/getadaptersinfo).
     let code_page: u16 = match base.to_ascii_uppercase().as_str() {
-        "IEXPLORE" => 1200,
+        "IEXPLORE" | "IPHLPAPI" => 1200,
         _ => 1252,
     };
     let strings = Node {
@@ -1499,6 +1501,21 @@ mod tests {
         let found = query(b, b"\\StringFileInfo\\040904E4\\InternalName", true).unwrap();
         assert_eq!(found.text.as_deref(), Some(&b"KERNEL32\0"[..]));
         assert!(query(&ansi, b"\\StringFileInfo\\040904E4\\FileVers", false).is_none());
+    }
+
+    #[test]
+    fn iphlpapi_reports_the_98_se_versions_without_zero_padding_the_revision() {
+        let resource = builtin_resource("IPHLPAPI.DLL", WindowsVersion::Win98Se);
+        let node = parse(&resource).unwrap();
+        for offset in [8, 16] {
+            assert_eq!(u32_at(&node.value, offset), Some(5 << 16));
+            assert_eq!(u32_at(&node.value, offset + 4), Some((1717 << 16) | 2));
+        }
+        for field in ["FileVersion", "ProductVersion"] {
+            let key = format!("\\StringFileInfo\\040904B0\\{field}");
+            let value = query(resource.bytes(), key.as_bytes(), true).unwrap();
+            assert_eq!(value.text.unwrap(), b"5.00.1717.2\0");
+        }
     }
 
     #[test]

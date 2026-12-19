@@ -794,7 +794,11 @@ fn search_path(l: &Loader, relative: &str) -> Option<String> {
     dirs.into_iter()
         .filter(|d| !d.is_empty())
         .map(|d| join(&d, relative))
-        .find(|p| disk.is_file(p))
+        // The fallback must not hide a DLL later in the search path.
+        .find(|p| {
+            disk.is_file(p)
+                && (relative != super::iphlpapi::DLL.name || !disk.is_system_entry(p))
+        })
         .and_then(|p| disk.qualify_path(&p))
 }
 
@@ -1004,9 +1008,13 @@ pub(super) fn load_module(
     // A built-in DLL, by its name alone or in the system directory. Under
     // Windows 98 SE one that isn't in the process is mapped as data from
     // its file (`builtin_as_data`).
-    if let Some(index) = builtin_for(l.bus, &file)
-        && (!has_path || in_system)
-    {
+    // Keep using a supplied IPHLPAPI. The built-in one only knows
+    // GetAdaptersInfo, and programs may need the other exports.
+    let builtin = builtin_for(l.bus, &file).filter(|_| {
+        file != super::iphlpapi::DLL.name
+            || find_file(l, name, &file).is_none_or(|p| l.bus.disk.is_system_entry(&p))
+    });
+    if let Some(index) = builtin.filter(|_| !has_path || in_system) {
         let attached = l
             .process
             .modules
@@ -1588,7 +1596,8 @@ pub(super) fn builtin_for(bus: &Bus, file: &str) -> Option<usize> {
         let replaced = |stem: &str| win32.guest_replace.iter().any(|s| s == stem);
         let on_guest_gl =
             stem == "glu32" && replaced("opengl32") && guest_file(bus, "OPENGL32.DLL").is_some();
-        if (replaced(&stem) || on_guest_gl) && guest_file(bus, file).is_some() {
+        let fallback = file == super::iphlpapi::DLL.name;
+        if (fallback || replaced(&stem) || on_guest_gl) && guest_file(bus, file).is_some() {
             return None;
         }
         match stem.as_str() {

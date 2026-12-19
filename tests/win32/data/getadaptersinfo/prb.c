@@ -8,7 +8,7 @@ void start(void) {
                              CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
     HMODULE h = LoadLibraryA("iphlpapi.dll");
     Adapters get = (Adapters)GetProcAddress(h, "GetAdaptersInfo");
-    DWORD sizes[] = {0, 8192, 1, 639, 640, 8192, 0};
+    DWORD sizes[] = {0, 8192, 1, 639, 640, 8192, 0, 800};
     DWORD i, j, n, r, e, wrote;
     char line[512];
     BYTE *base = (BYTE *)h;
@@ -20,7 +20,7 @@ void start(void) {
         wsprintfA(line, "imports %s\r\n", base + imp->Name);
         WriteFile(out, line, lstrlenA(line), &wrote, NULL);
     }
-    for (i = 0; i < 7; ++i) {
+    for (i = 0; i < 8; ++i) {
         n = sizes[i];
         for (j = 0; j < sizeof buf; ++j) buf[j] = 0xcc;
         SetLastError(12345);
@@ -33,6 +33,26 @@ void start(void) {
             if (buf[j] == (r || j >= n ? 0xcc : 0)) continue;
             wsprintfA(line, "offset %u byte %u\r\n", j, buf[j]);
             WriteFile(out, line, lstrlenA(line), &wrote, NULL);
+        }
+    }
+    if (GetFileVersionInfoA("iphlpapi.dll", 0, sizeof buf, buf)) {
+        VS_FIXEDFILEINFO *v;
+        UINT len;
+        char *str;
+        if (VerQueryValueA(buf, "\\", (void **)&v, &len)) {
+            wsprintfA(line, "file %08x %08x product %08x %08x\r\n",
+                      v->dwFileVersionMS, v->dwFileVersionLS,
+                      v->dwProductVersionMS, v->dwProductVersionLS);
+            WriteFile(out, line, lstrlenA(line), &wrote, NULL);
+        }
+        for (i = 0; i < 2; ++i) {
+            char key[64];
+            wsprintfA(key, "\\StringFileInfo\\040904B0\\%sVersion",
+                      i ? "Product" : "File");
+            if (VerQueryValueA(buf, key, (void **)&str, &len)) {
+                wsprintfA(line, "%s %s\r\n", key, str);
+                WriteFile(out, line, lstrlenA(line), &wrote, NULL);
+            }
         }
     }
     WriteFile(out, "done\r\n", 6, &wrote, NULL);
