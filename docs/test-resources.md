@@ -65,9 +65,10 @@ A program's folder holds:
 - `<scene>.plan.json`: the input from power-on, for a `--deterministic` run
   with a fixed `--cycles` and `--start-time`. Its stops are at fixed
   emulated times, at breakpoints, or a time after a wait for the machine
-  ("Waits in a plan", below). It neither loads nor saves a state. Each of
-  its setups has its own list of the answers to compare (`answers`), with
-  the counters of its own card, because `compare.py` counts a value that
+  ("Waits in a plan", below). It neither loads nor saves a state: the
+  runner's cache does that ("Save states", below). Each of its setups
+  has its own list of the answers to compare (`answers`), with the
+  counters of its own card, because `compare.py` counts a value that
   isn't there as a difference. A setup with `audio_peak` also saves, at each
   stop, the loudest sample since the stop before, or at the first stop,
   since the startup pause. That shows whether there was sound, and no more:
@@ -242,38 +243,57 @@ it. A scene goes in `fixtures/` only with a plan that reaches it without
 a state. Until there is one, describe the place in the program and say
 that it has no plan yet.
 
-The runner works like this, once it has the cache:
+The runner's cache works like this (`--state-at`, `--state-cache` and
+`--no-state-cache` in `python fixtures/run.py --help`):
 
-- **Made when needed:** where the caller gives a cache folder, the
-  runner looks for the state it needs. If there's none that it can use,
-  it plays the plan from power-on, saves the state, and keeps it for
-  later runs on that machine. Without a cache folder, it plays the plan.
-- **Saved at a stop of the plan:** the save is at one of the plan's own
-  `until_ms` stops, which every run of the plan makes, from power-on or
-  from a state. Deterministic mode guarantees the same run only with the
-  same stops. It can't be the last stop, because the check of a new
-  state (below) needs a later one. The save comes before the plan sends
-  that stop's input, which a run from the state then sends. No input is
-  queued there, and no key is held down: an emulator that loads the
-  state ignores the release of a key it didn't press itself, so the key
-  would stay down. The save uses `"strict_match"` and `"check_files"`,
-  and the runner copies the writable drives while the machine is still
-  paused there.
-- **When one is reused:** only when all of these are the same as when
-  the state was made: the emulator's program and the libraries it loads,
-  the settings of the deterministic run that makes the state (its
-  command line, and the environment variables that can change the run,
-  such as `RUST_DOS_*` and `SDL_*`), the plan, the committed
-  configuration, the runner, the hashes of every other input, the
-  emulated time of the save, and, where OpenGL draws, the GPU and its
-  driver. It also needs its unchanged copy of each writable drive as it
-  was at the save. What every run has of its own doesn't count: its
-  folders, log and port, and the run lock's variables. Folder drives are
-  compared by what they hold. Disc images are compared by their paths
-  too, because a load mounts them from the paths in the state. If
-  anything differs or can't be checked, the runner makes a new state,
-  and neither overwrites nor deletes the old one. Loading without an
-  error doesn't show that a state fits.
+- **Made when needed:** where the caller gives a cache folder and the
+  stop to save at, the runner looks for the state it needs. The folder
+  is `--state-cache`, or the environment variable
+  `RUST_DOS_STATE_CACHE` when that option isn't given, and the stop is
+  `--state-at`. If there's no state that it can use, it plays the plan
+  from power-on, saves the state, and keeps it for later runs on that
+  machine. Without a cache folder or a stop, or with
+  `--no-state-cache`, it plays the plan.
+- **Saved at a stop of the plan:** the save is at one of the plan's stops,
+  timed (`ms`) or after a wait (`after`), which every run of the plan
+  makes, from power-on or from a state. Deterministic mode guarantees the
+  same run only with the same stops. Both kinds qualify because the
+  emulator pauses for either at the boundary of an emulated millisecond,
+  the same pause point. `--state-at` names the stop by its number, counted
+  from 0 as `result.json` and `compare.py` count them. A plan that gains
+  or loses a stop gets new states, since the plan's hash is in the key. It
+  can't be the last stop, because the check of a new state (below) needs a
+  later one, which can be of any kind. A breakpoint's stop (`break`) isn't
+  a save point yet: a breakpoint stops the machine within a millisecond,
+  and no test shows that a save and load there give the run from power-on.
+  Every input sent before the stop has to be delivered there and every
+  wait met, or no state is made. A run from the state keeps what the stop
+  counts from: for a stop after a wait, the wait's time and the stop's
+  `after` and `target_ms`, from the record of the run that made the state.
+  The save comes before the plan sends that stop's input, which a run from
+  the state then sends. No input is queued there, and no key is held down:
+  an emulator that loads the state ignores the release of a key it didn't
+  press itself, so the key would stay down. The runner refuses a stop
+  where the input before it leaves a key, a mouse button or a pad input
+  down. The save uses `"strict_match"` and `"check_files"`, and the runner
+  copies the writable drives while the machine is still paused there.
+- **When one is reused:** only when all of these are the same as when the
+  state was made: the emulator's program and the libraries it loads, the
+  settings of the deterministic run that makes the state (its command
+  line, and the environment variables that can change the run, such as
+  `RUST_DOS_*` and `SDL_*`), the plan, the committed configuration, the
+  runner, the hashes of every other input, the stop of the save and its
+  emulated time, and, where OpenGL draws, the GPU and its driver. It also
+  needs its unchanged copy of each writable drive as it was at the save.
+  What every run has of its own doesn't count: its folders, log and port,
+  and the run lock's variables. Folder drives are compared by what they
+  hold. Disc images are compared by their paths too, because a load mounts
+  them from the paths in the state, and so are the ROMs' folders, which a
+  strict-match load compares. If anything differs, the runner makes a new
+  state beside the old one. If a state that fits is refused at the load,
+  or the host can't be checked, the runner plays the plan from power-on
+  and makes none. It never overwrites or deletes a state. Loading without
+  an error doesn't show that a state fits.
 - **Each build has its own:** a check that compares main with a branch
   never loads one build's state in the other. A state made by main can
   hold main's version of what the branch changes.
@@ -304,13 +324,29 @@ The runner works like this, once it has the cache:
   run's for it, and the cache keeps the copy with the state. A writable
   drive mounted from a disk image can't be cached this way. Where the
   runner can't copy or check a writable drive, it plays the plan.
-- **Loaded with the checks on:** each load uses `"check_files"`, and in
-  a deterministic run `"strict_match"` too. If the load is refused, or
-  its reply has `unchecked`, the runner doesn't use the state, and
-  starts again with new copies of the installed files. "Checks that
-  can't be deterministic", below, has the load for those runs.
-- **Private:** the cache folder is outside the repository, and is always
-  given by the caller. Nothing from it is committed or published.
+- **Loaded with the checks on:** each load uses `"check_files"`, and in a
+  deterministic run `"strict_match"` too. If the load is refused, or its
+  reply has `unchecked`, or its `"debugger_reset"` says it cleared
+  anything (breakpoints, queued input, held keys, a stop under way: a run
+  loads at the startup pause, before it sets any), the runner doesn't use
+  the state, and starts again with new copies of the installed files.
+  "Checks that can't be deterministic", below, has the load for those
+  runs.
+- **Private:** the cache folder is outside the repository, the work
+  folder and the arguments' folders, and is always given by the caller,
+  by the option or the environment variable. No committed file names
+  one. Nothing from it is committed or published.
+
+A run's `result.json` says how it started: `same.start` is `power-on`, or
+the number of the stop of the state it loaded (`{"state_at": N}`). `cache`
+says whether the run used or made a state, and why it didn't. `compare.py`
+compares only runs that started in the same way. It doesn't compare a run
+with a cache and one without either, even when both played from power-on:
+the first gives the ROMs that no argument names the cache's empty
+`no-roms` folder, so their `run.conf` differs. A run from a state has only
+the stops from the save on, and takes the inputs and waits before the save
+from the record of the run that made it. Its first stop's audio peak is 0,
+since no sound has played since the load.
 
 A check whose claim needs a run from power-on doesn't use a cached
 state. Logs, traces and the counters that a state doesn't hold, such as
@@ -334,9 +370,9 @@ One runner, `fixtures/run.py`, plays the plans of every program, and
 results for a README. `python fixtures/run.py --help` describes the
 plans, `files.json`, the arguments and what isn't checked, and
 `python fixtures/test_tools.py` tests both tools and `glquake/prep.py`.
-The runner only does deterministic runs. It doesn't do other runs yet,
-and has neither the cache of states nor the optional argument for a
-state yet. When a plan needs something it doesn't have, extend it, and
+The runner only does deterministic runs. It doesn't do other runs yet.
+It has the cache of states ("Save states"), and no argument for a state
+from elsewhere. When a plan needs something it doesn't have, extend it, and
 keep the older plans playing as they did. When two pull requests change
 it, the second to land merges main in and keeps one runner that plays
 the plans of both. A program's folder gets a script of its own only for

@@ -102,6 +102,7 @@ pub mod snapshot;
 pub(crate) mod stub_tables;
 pub(crate) mod stubs;
 pub(crate) mod system;
+mod system_imports;
 mod tapi32;
 mod task;
 pub(crate) mod thread;
