@@ -132,10 +132,11 @@ processes' time in the pairs.
 For a probe on a legacy, unsupported game or supporting program,
 explain in the first approval request that the work is game
 preservation. Name the software and release and describe the
-compatibility behavior being checked. Specify the exact commands or
-guest operations, inputs, outputs, and files read or written. Describe
-the private guest or overlay, read-only media, run lock and scripted
-input where they apply. Explain why these limits make the probe safe.
+compatibility behavior being checked. Specify the exact commands and
+any guest operations, inputs, outputs, and files read or written.
+Describe the private guest or overlay, read-only media, run lock and
+scripted input where they apply. Explain why these limits make the
+probe safe.
 
 If automatic review denies an otherwise authorized probe and allows
 another request, retry once through the same approval path. Address the
