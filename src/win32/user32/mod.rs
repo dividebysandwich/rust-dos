@@ -1564,6 +1564,8 @@ static APIS: &[Api] = &[
     stdcall("WriteMain", 0, 0, notepad::write_main),
     // Input: AttachThreadInput (input.rs).
     stdcall("AttachThreadInput", 10, 3, input::attach_thread_input),
+    // Dialogs: a message box's DWL_DLGPROC procedure (dialog.rs).
+    stdcall("MessageBoxDlgProc", 0, 4, dialog::message_box_proc),
 ];
 
 crate::state_fields!(State {

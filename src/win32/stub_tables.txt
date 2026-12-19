@@ -1917,6 +1917,7 @@ Rundll32Main
 DisplayDibWndProc
 WriteMain
 AttachThreadInput
+MessageBoxDlgProc
 
 DLL GDI32.DLL
 GetStockObject
