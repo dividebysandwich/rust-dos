@@ -2,18 +2,21 @@
 
 `res.c` (`RES16.EXE`) times a Win16 program's FindResource,
 SizeofResource, LoadResource and LockResource on Windows 98 SE. Its
-resources (`genres.py`, `res.rc`, in this order in the file):
+resources (`genres.py`, `res.rc`):
 
-- `D10F`: a DISCARDABLE 8-bit bitmap of 10,280 bytes, first;
 - `R65K` to `R1K`: 8-bit bitmaps of 66,792, 33,832, 16,424, 10,280,
   4,136 and 1,320 bytes, MOVEABLE and PURE but not DISCARDABLE, as
   Konami's NFL Football's are (#4236);
-- `P10K`: the 10 KB one, PRELOAD; `D10K`: DISCARDABLE; `N10L`: plain,
-  the last bitmap;
+- `P10K`: the 10 KB one, PRELOAD; `N10L`: plain; `D10F` and `D10K`:
+  DISCARDABLE;
 - `C200` to `C8300`: RCDATA of 200, 1,000, 4,000, 4,200, 8,100 and
   8,300 bytes, around 4 and 8 KB;
 - RCDATA's table: 60 entries numbered 100 to 159 and 60 named `T00`
   to `T59`, of 16 bytes each.
+
+The linker put the bitmaps in the file and in the resource table in
+this order, with the two DISCARDABLE ones last (after the RCDATA in the
+file), whatever their order in `res.rc`; the `offset_` lines show it.
 
 It first logs where each resource is in the file (`offset_`, from
 AccessResource) and the time of its first load and lock, in whole
@@ -107,19 +110,24 @@ Pentium II):
 A non-discardable resource's FreeResource frees its block, so each
 LoadResource reads it from the module's file again, from Windows' disk
 cache. The straight line misses the sizes from 200 bytes to 65 KB by
-up to 11% on both CPUs, with no step at 4 KB: 4,000 and 4,200 bytes
+up to 11% on the 486 and 9% on the Pentium II, with no step at 4 KB: 4,000 and 4,200 bytes
 took 743 and 774 us on the 486, 8,100 and 8,300 bytes 1,028 and 989.
 A discardable one stays in memory after its FreeResource; after
 GlobalDiscard its next lock reads it again, in a read's time.
 
 FindResource scans its type's entries: by number about 0.28 us each on
 the 486, the 126th (a number the table doesn't have) 61 us; by name
-3.7 us for each named entry it passes. The model, a fixed cost, one
-for each named entry and the number's cost for each numbered entry,
-misses the named lookups past the 60 numbered entries by 12 to 31%
-(the table's first named one, `T00`, 127 us against 87; a name it
-doesn't have, 268 us against 308). SizeofResource takes 17 us on its
-own.
+3.7 us for each named entry it passes, where these have the length and
+first letter of the name it looks for (`T00` to `T59`). The model, a
+fixed cost, one for each named entry and the number's cost for each
+numbered entry, misses the named lookups past the 60 numbered entries
+by 12 to 31% (the table's first named one, `T00`, 127 us against 87; a
+name it doesn't have, 268 us against 308), and charges the bitmaps'
+lookups, whose names differ more, 11 to 14% more than they took (the
+last, `D10K`, 81.7 us against 72.9). All three lookups by number had
+six named entries before them, so the fixed cost of one with none
+rests on a named entry costing a number's lookup what a numbered one
+does (#4716). SizeofResource takes 17 us on its own.
 
 Loading the six bitmaps in turn took 1.87 ms a load on the 486, 2.8%
 more than the same loads one resource at a time on average (1.82 ms);

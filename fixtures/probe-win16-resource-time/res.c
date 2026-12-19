@@ -1,10 +1,10 @@
 /* RES16.EXE: how long a Win16 program's FindResource, LoadResource and
    LockResource take. Its resources (genres.py, res.rc) are 8-bit
    bitmaps of several sizes, MOVEABLE and PURE as Konami's NFL
-   Football's are; copies of the 10 KB one that are DISCARDABLE (one
-   first in the file and one after the others), PRELOAD, and plain but
-   last; RCDATA blobs of 200 bytes to 8.3 KB, around 4 and 8 KB; and a
-   table of 60 numbered and 60 named RCDATA entries.
+   Football's are; copies of the 10 KB one that are DISCARDABLE (two,
+   which the linker puts last), PRELOAD, and plain; RCDATA blobs of 200
+   bytes to 8.3 KB, around 4 and 8 KB; and a table of 60 numbered and 60
+   named RCDATA entries.
 
    First it logs where each resource is in the file (AccessResource)
    and the time of its first load, in whole milliseconds. Then it runs
@@ -116,7 +116,7 @@ struct res {
 #define BMP(n) {n, RT_BITMAP}
 #define RC(n) {n, RT_RCDATA}
 
-/* The bitmaps, in the file's order (res.rc), and the RCDATA blobs. */
+/* The bitmaps, in res.rc's order, and the RCDATA blobs. */
 static const struct res all[] = {
     BMP("D10F"), BMP("R65K"),  BMP("R32K"),  BMP("R16K"),  BMP("R10K"),
     BMP("R4K"),  BMP("R1K"),   BMP("P10K"),  BMP("D10K"),  BMP("N10L"),

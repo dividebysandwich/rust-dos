@@ -58,7 +58,8 @@ struct Costs {
 
 /// A 486DX2-66 (13,569 instructions a ms, #4248): FindResource of a
 /// number 26.2 us and 0.28 us an entry before it, of a name 48.6 us and
-/// 3.7 us a named entry before it; SizeofResource 17 us; a read 468 us
+/// 3.7 us a named entry before it (names like the one looked for; others
+/// took less, #4716); SizeofResource 17 us; a read 468 us
 /// and 57.9 ns a byte (1.06 ms for 10 KB, 4.40 ms for 65 KB, the line
 /// missing sizes from 200 bytes to 65 KB by up to 11%); a load of a
 /// resource in memory 40.7 us, of one whose handle is held 31 us;
