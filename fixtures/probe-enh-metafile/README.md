@@ -75,8 +75,8 @@ committed with LF.
   error 87 for fewer bytes than `nBytes`, only the header or none.
   With 1, 8, 50 or 87 bytes, less than a header, it fails too: with
   error 87 for 87 bytes, and for 1, 8 and 50 with 87 in this log's
-  `repeats` but in 3 of the 10 runs of `EMFPRBD.EXE`'s two boots, and
-  2 of the 5 on the S3 Trio64, with none
+  `repeats`, but in 16 of the 30 such calls of `EMFPRBD.EXE`'s two
+  boots and 4 of the 15 on the S3 Trio64, with none in the others
   (`results-depth-win98se-86box.txt`,
   `results-depth-boot2-win98se-86box.txt` and
   `results-depth-trio64-win98se-86box.txt`, "set run"). The emulator
@@ -105,12 +105,15 @@ committed with LF.
   MM_HIMETRIC where the extents need more than 16 bits (a reference
   device over 327 mm wide).
 - **A DIB in a record** is played, and the call returns 1. Error 87 is
-  left after it on the screen and on a top-down DIB section, as this
+  left after it on the screen and on the top-down DIB section this
   probe draws into: after any `BITBLT` or `STRETCHBLT` with a DIB, at
   its size too, and after a `STRETCHDIBITS` or `SETDIBITSTODEVICE`
   drawn at another size, at 1.04, 1.5, twice and half the size. On a
-  bottom-up section or a bitmap of GDI's none is left, whatever the
-  metafile's mapping or palette. Printers weren't probed.
+  bottom-up section or a bitmap of GDI's, each made for its case, none
+  is left, whatever the metafile's mapping or palette: such a record is
+  the first into its DC, which leaves none, as `EMFPRBD.EXE` found
+  later ("The first `StretchDIBits` into a memory DC", below). Printers
+  are in `EMFPRBP.EXE`.
 - **A top-down DIB in a record:** `SETDIBITSTODEVICE` plays its rows as
   a bottom-up DIB's, its first row at the bottom, banded or not, where
   the call itself turns them over. `STRETCHDIBITS` turns them as the
@@ -215,12 +218,12 @@ committed with LF.
   too: in this log sizes 4 and 10 are drawn in the first case and not in
   the five `repeats`, and past the end in all six (once with error 87).
   `EMFPRBD.EXE`'s two boots ran the `repeats` again: sizes 4 and 10
-  drawn in none of the 10 runs, past the end in 8 of them, five times
-  with error 87. The emulator draws the record past the end, with error
-  1064, and not the others, as 14 and 15 of these 16 runs did; 10 of
-  them left 1064. On the S3 Trio64 (`results-depth-trio64-win98se-
-  86box.txt`) sizes 4 and 10 were drawn in none of 5 runs, once with
-  error 87 rather than 1064, and past the end in 4, once with 87.
+  drawn in none of the 10 runs (size 10 once with error 87), past the
+  end in 8 of them, twice with error 87. The emulator draws the record
+  past the end, with error 1064, and not the others, as 14 and 15 of
+  these 16 runs did; 13 of them left 1064. On the S3 Trio64
+  (`results-depth-trio64-win98se-86box.txt`) sizes 4 and 10 were drawn
+  in none of 5 runs, and past the end in all 5, with error 1064.
 - **The header's device:** a width or height of 0 fails with error 13;
   a negative one draws nothing and returns 1.
 - **`GetEnhMetaFileA`** gives `GetEnhMetaFileBits` its header's
@@ -322,8 +325,10 @@ Before them, and
 again at 8 and 24 bits, it runs cases the evidence pass of #4509
 asked for: the first probe's `repeats`, `SetDIBitsToDevice` of rows
 the band doesn't have, `DeleteMetaFile` of every stock object,
-`StretchDIBits` into a monochrome bitmap and a DIB of 1 bit at more
-sizes, `DrawDibDraw` of a top-down DIB, and at 8 bits what
+`StretchDIBits` into a monochrome bitmap, DIBs of every depth at more
+sizes, the first calls into new DCs after each kind of drawing,
+`DrawDibDraw` of a top-down
+DIB, and at 8 bits what
 `DrawDibDraw` does to the palettes. `results-depth-boot2-win98se-
 86box.txt` is the start of the same probe's log on another boot, up
 to the end of the `repeats`.
@@ -335,9 +340,13 @@ to the end of the `repeats`.
   `GetDIBits` give L * 8 with its low 3 bits all set when L is odd
   ("bitmap values"). The emulator's bitmaps keep 6 bits of green and
   give back L * 8 + L / 4 (#4615). The S3 Trio64's keep 6 bits of
-  green as the emulator's do, though not its values; on its 8- and
+  green as the emulator's do, though not its values. On its 8- and
   16-bit desktops everything else answers as on the S3 ViRGE's, but
-  for the answers that vary from run to run.
+  for the answers that vary from run to run and `StretchDIBits` of a
+  DIB of 16 bits at another size into a bitmap or the screen of the
+  16-bit desktop, which leaves error 87 on the Trio64 and none on the
+  ViRGE ("16 bits, 4 by 2 to 12 by 6"). The emulator follows the
+  ViRGE.
 - **`StretchDIBits` on the 32-bit desktop** leaves no error after a
   DIB of 32 bits drawn at another size, not mirrored, into a bitmap of
   the screen's format, the screen or a window, as one of 16 bits does
@@ -354,24 +363,54 @@ to the end of the `repeats`.
 - **`StretchDIBits` called at another size or mirrored** ("API
   StretchDIBits", a DIB of 4 by 2 of each depth drawn at 8 by 4, 2 by
   1, 5 by 2, 4 by -2 and -4 by 2) leaves error 87 on every target,
-  except: a DIB of 8 bits on the 8- and 16-bit desktops, and one of 16
+  except a DIB of 8 bits on the 8- and 16-bit desktops, and one of 16
   bits on the 16-bit desktop, not mirrored, into a bitmap, the screen
-  or a window; and a bottom-up DIB of 1 bit drawn at twice its size
-  into a bottom-up section or a bitmap. At its size it leaves none.
+  or a window, and a memory DC's first such call (below). At its size
+  it leaves none.
 - **`StretchBlt` shrinks across between bitmaps** of the 8-bit desktop
   pick their own way in the same eight cases as on the 16-bit one.
-- **`StretchDIBits` into a monochrome bitmap** leaves error 87 for a DIB
-  of any depth drawn at another size, but for a bottom-up DIB of 1 bit
-  drawn at twice its size; into a bottom-up section or a bitmap of the
-  screen's format, such a DIB leaves none at twice or three times its
-  size, and 87 at four times, at twice one way only or mirrored.
+- **The first `StretchDIBits` into a memory DC** at another size or
+  mirrored leaves no error, whatever the DIB, the size and the bitmap
+  or section, monochrome bitmaps included; the DC's later ones leave
+  error 87 as above ("first StretchDIBits into", on both cards and
+  every desktop; on the 8-bit desktop a first call into a new bottom-up
+  section left 87 once in five runs on each card, a DIB of 8 bits on
+  the ViRGE and one of 16 on the Trio64, in logs not kept here). A
+  call at the DIB's size doesn't count, nor one that leaves none for
+  its DIB's depth (a DIB of 8 bits into a bitmap on the 8- and 16-bit
+  desktops): the next is still the first. A new DC with the same
+  bitmap starts again; a new bitmap in the same DC doesn't.
+  - The records of a metafile played into the DC count as the calls
+    do: a `STRETCHDIBITS` drawn at another size, and a `BITBLT` or
+    `STRETCHBLT` at its size too, leaves none the first time and 87
+    after, and the calls after it leave 87 ("first ... record into").
+  - Other drawing first ("first ... into ..., then StretchDIBits 5 by
+    2"): a `BitBlt` or `StretchBlt` from another DC, at its size too,
+    counts as the first, and so does `DrawDibDraw` at another size,
+    and at its size on the 8-bit desktop, where it dithers a picture of
+    24 bits, and on the 16-bit desktop into a bottom-up section, and
+    `SetDIBitsToDevice` of rows all above its band (below), which leaves
+    no error itself the first time. A `DrawDibDraw` of 8 bits at its
+    size, `SetDIBitsToDevice` of rows in its band, `PatBlt`,
+    `Rectangle` and a metafile without a DIB, its bad record sizes
+    included, don't count.
+  - So the probe's own DC, the top-down section, which
+    `SetDIBitsToDevice` drew into above its band first, leaves 87 in the
+    lines above from the first call, and the new bottom-up sections and
+    bitmaps don't, on their first call (a DIB of 4 bits at 12 by 6, and
+    in an earlier version of this probe one of 1 bit at 12 by 6 or 8 by
+    4).
+  - The screen's and windows' DCs, from Windows 98 SE's own cache, left
+    error 87 in every call.
 - **`SetDIBitsToDevice` of rows the band doesn't have:** rows asked
   for below the band start at it, drawn as far down from the
   destination as they are from the DIB's top. Rows all above it cut the
-  height to 0 or less: the call fails with error 87 and returns that
-  height, and a height under 0 draws as many rows up from the
-  destination's row, reading the DIB past the band ("ys 7 cy 1 start 0
-  lines 2": -5, five rows).
+  height to 0 or less: the call returns that height, and a height under
+  0 draws as many rows up from the destination's row, reading the DIB
+  past the band ("ys 7 cy 1 start 0 lines 2": -5, five rows). It leaves
+  error 87 there as a mirrored `StretchDIBits` does, which is not the
+  first time into a new memory DC ("first SetDIBitsToDevice ys 7 cy 1
+  start 0 lines 2 into", above).
 - **`DeleteMetaFile` of a stock object** leaves no error for the white,
   grey and black brushes, the white and null pens and the default
   palette (0, 2, 4, 6, 8 and 15), and error 87 for the others.
@@ -460,13 +499,22 @@ answer to go by:
   (#4636);
 - the `SETDIBITSTODEVICE` record of 600 by 32000 pixels, which Windows
   98 SE didn't come back from: the emulator draws nothing and plays on,
-  as for a smaller one.
+  as for a smaller one;
+- the first `SetDIBitsToDevice` of rows above the band into the probe's
+  own DC ("API SetDIBitsToDevice bottom-up, ys 6 cy 2 start 0 lines
+  4"), which leaves error 87 on Windows 98 SE as though the DC had
+  stretched before, where the emulator leaves none. A DC made the same
+  way leaves none on Windows too: made first or second in the process,
+  after the same bad metafiles played into it once or five times, after
+  `GdiFlush` or with its bits written ("first SetDIBitsToDevice ys 6 cy
+  2 start 0 lines 4 into"). What else counts there wasn't found.
 
 `EMFPRBD.EXE` matches on the 16- and 8-bit desktops but for the 16-bit
 bitmaps' values, `SetPixel`'s colours on the 8-bit desktop
 (#4624), the eight `StretchBlt` shrinks, `DrawDibDraw` of a top-down
-DIB (#4635), `GetStockObject(9)` and the answers that vary
-from run to run, and on the 32-bit desktop of the S3 Trio64 but for
+DIB (#4635), `GetStockObject(9)`, the first `SetDIBitsToDevice` above
+the band into the probe's own DC, the Trio64's DIBs of 16 bits on its
+16-bit desktop (above) and the answers that vary from run to run, and on the 32-bit desktop of the S3 Trio64 but for
 the icons and bitmaps `LoadImage` and `CopyImage` make at another size
 (#4574), `DrawDibDraw` of a top-down DIB and the eight `StretchBlt`
 shrinks. The emulator has no 24-bit desktop, so that pass doesn't

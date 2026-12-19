@@ -3971,6 +3971,35 @@ static void first_done(HDC to)
     DeleteObject(first_made);
 }
 
+/* A metafile of one record of a DIB of 4 by 2 at 10,10, made by hand as
+ * the others here are (the emulator has no CreateEnhMetaFile yet): `kind`
+ * 0 a STRETCHDIBITS of 24 bits drawn at 5 by 2, 1 one of 8 bits, 2 a
+ * BITBLT at its size and 3 a STRETCHBLT at 5 by 2. Played into 0,0 to
+ * 100,100, it draws at its own size. */
+static HENHMETAFILE first_record(int kind)
+{
+    DWORD colours = kind == 1 ? 256 : 0, bits = kind == 1 ? 2 : 6;
+    DWORD table = 40 + 4 * colours, *start, i;
+    begin(0, 0, 100, 100);
+    start = emf + at;
+    if (kind <= 1)
+        rec(81, 23, 10, 10, 14, 11, 10, 10, 0, 0, 4, 2, 80, table, 80 + table, 4 * bits, 0,
+            SRCCOPY, 5, 2, 40, 4, 2, (kind == 1 ? 8 : 24) << 16 | 1, 0);
+    else if (kind == 2)
+        rec(76, 28, 10, 10, 13, 11, 10, 10, 4, 2, SRCCOPY, 0, 0, F1, 0, 0, F1, 0, 0, 0, 0, 100,
+            40, 140, 4 * bits, 40, 4, 2, 24 << 16 | 1, 0);
+    else
+        rec(77, 30, 10, 10, 14, 11, 10, 10, 5, 2, SRCCOPY, 0, 0, F1, 0, 0, F1, 0, 0, 0, 0, 108,
+            40, 148, 4 * bits, 4, 2, 40, 4, 2, 24 << 16 | 1, 0);
+    /* The rest of the header, the colours and the bits, all 0. */
+    start[1] += 4 * (5 + colours + bits);
+    for (i = 0; i < 5 + colours + bits; i++)
+        emf[at++] = 0;
+    if (kind == 1)
+        emf[at - bits - colours - 5 + 3] = 256;
+    return made();
+}
+
 static void stretch_first(void)
 {
     static const char *targets[4] = {"a bottom-up section", "a top-down section", "a bitmap",
@@ -3996,6 +4025,37 @@ static void stretch_first(void)
         put("first StretchDIBits into %s at its size: err %lu, then 5 by 2 %lu", targets[t], a,
             b);
         first_done(to);
+        to = first_target(t);
+        a = first_call(to, 8, 5, 2);
+        b = first_call(to, 24, 5, 2);
+        put("first StretchDIBits into %s of 8 bits: err %lu, then 24 bits %lu", targets[t], a, b);
+        first_done(to);
+        for (d = 0; d < 4; d++) {
+            static const char *kinds[4] = {"STRETCHDIBITS", "STRETCHDIBITS of 8 bits", "BITBLT",
+                                           "STRETCHBLT"};
+            HENHMETAFILE emf = first_record(d);
+            RECT r = {0, 0, 100, 100};
+            to = first_target(t);
+            SetLastError(0);
+            PlayEnhMetaFile(to, emf, &r);
+            a = GetLastError();
+            SetLastError(0);
+            PlayEnhMetaFile(to, emf, &r);
+            b = GetLastError();
+            c = first_call(to, 24, 5, 2);
+            put("first %s record into %s: err %lu, again %lu, then the call %lu", kinds[d],
+                targets[t], a, b, c);
+            first_done(to);
+            to = first_target(t);
+            a = first_call(to, 24, 5, 2);
+            SetLastError(0);
+            PlayEnhMetaFile(to, emf, &r);
+            b = GetLastError();
+            put("first StretchDIBits into %s, then the %s record: err %lu, then %lu", targets[t],
+                kinds[d], a, b);
+            first_done(to);
+            DeleteEnhMetaFile(emf);
+        }
         to = first_target(t);
         a = first_call(to, 24, -5, 2);
         b = first_call(to, 24, 5, 2);
@@ -4031,6 +4091,202 @@ static void stretch_first(void)
             targets[t], a, b);
         DeleteObject(spare);
         first_done(to);
+        /* Other drawing first, then a StretchDIBits at another size. */
+        for (d = 0; d < 20; d++) {
+            static const char *kinds[20] = {"SetDIBitsToDevice at its size",
+                                           "a RECTANGLE record", "PatBlt", "Rectangle",
+                                           "BitBlt from a bitmap",
+                                           "StretchBlt from a bitmap at another size",
+                                           "DrawDibDraw at its size",
+                                           "DrawDibDraw at another size",
+                                           "StretchBlt from a bitmap at its size",
+                                           "DrawDibDraw of 8 bits at its size",
+                                           "a RECTANGLE record of size 4096",
+                                           "a RECTANGLE record of size 0",
+                                           "SetDIBitsToDevice ys 7 cy 1 start 0 lines 2",
+                                           "SetDIBitsToDevice ys 6 cy 2 start 0 lines 4",
+                                           "SetDIBitsToDevice ys 0 cy 8 start 0 lines 8",
+                                           "SetDIBitsToDevice ys 0 cy 2 start 0 lines 4",
+                                           "SetDIBitsToDevice ys 2 cy 2 start 2 lines 2",
+                                           "SetDIBitsToDevice ys 0 cy 4 start 0 lines 8",
+                                           "a RECTANGLE record of size 4",
+                                           "a RECTANGLE record of size 10"};
+            static const DWORD one[10] = {40, 1, 1, 24 << 16 | 1, 0, 0, 0, 0, 0, 0};
+            static const DWORD white = 0xFFFFFF;
+            HDC from;
+            HBITMAP fb;
+            to = first_target(t);
+            SetLastError(0);
+            if (d == 0) {
+                SetDIBitsToDevice(to, 1, 1, 1, 1, 0, 0, 0, 1, &white, (BITMAPINFO *)one,
+                                  DIB_RGB_COLORS);
+            } else if (d == 1) {
+                HENHMETAFILE emf;
+                RECT r = {0, 0, 100, 100};
+                begin(0, 0, 100, 100);
+                square();
+                emf = made();
+                PlayEnhMetaFile(to, emf, &r);
+                DeleteEnhMetaFile(emf);
+            } else if (d == 10 || d == 11 || d >= 18) {
+                HENHMETAFILE h;
+                RECT r = {0, 0, 100, 100};
+                begin(0, 0, 100, 100);
+                NULLPEN;
+                BLACKBRUSH;
+                rec(43, 4, 10, 10, 51, 51);
+                emf[at - 5] = d == 10 ? 0x1000 : d == 11 ? 0 : d == 18 ? 4 : 10;
+                BRUSH(1, RED);
+                SELECT(1);
+                RECTANGLE(60, 60, 91, 91);
+                h = made();
+                PlayEnhMetaFile(to, h, &r);
+                DeleteEnhMetaFile(h);
+            } else if (d >= 12 && d < 18) {
+                static const DWORD rows[8] = {0x0000FF, 0x00FF00, 0xFF0000, 0x00FFFF,
+                                              0xFF00FF, 0xFFFF00, 0x000080, 0x008000};
+                static const DWORD eight[10] = {40, 1, 8, 24 << 16 | 1, 0, 0, 0, 0, 0, 0};
+                static const DWORD bands[6][4] = {{7, 1, 0, 2}, {6, 2, 0, 4}, {0, 8, 0, 8},
+                                                  {0, 2, 0, 4}, {2, 2, 2, 2}, {0, 4, 0, 8}};
+                const DWORD *c = bands[d - 12];
+                SetDIBitsToDevice(to, 10, 20, 1, c[1], 0, c[0], c[2], c[3], rows + c[2],
+                                  (BITMAPINFO *)eight, DIB_RGB_COLORS);
+            } else if (d == 2) {
+                PatBlt(to, 0, 0, 4, 4, WHITENESS);
+            } else if (d == 3) {
+                Rectangle(to, 1, 1, 5, 5);
+            } else if (d == 6 || d == 7 || d == 9) {
+                static DWORD pixels4[4];
+                static DWORD four[10 + 256] = {40, 2, 2, 24 << 16 | 1, 0, 0, 0, 0, 0, 0};
+                HANDLE dd;
+                int k;
+                if (!draw_dib_draw)
+                    continue;
+                four[3] = (d == 9 ? 8 : 24) << 16 | 1;
+                four[8] = d == 9 ? 256 : 0;
+                for (k = 0; k < 256; k++)
+                    four[10 + k] = k * 0x010101;
+                dd = draw_dib_open();
+                draw_dib_draw(dd, to, 0, 0, d == 7 ? 5 : 2, d == 7 ? 3 : 2,
+                              (BITMAPINFOHEADER *)four, pixels4, 0, 0, 2, 2, 0);
+                draw_dib_close(dd);
+            } else {
+                from = CreateCompatibleDC(0);
+                fb = CreateBitmap(4, 4, 1, 1, 0);
+                kept = SelectObject(from, fb);
+                if (d == 4)
+                    BitBlt(to, 0, 0, 4, 4, from, 0, 0, SRCCOPY);
+                else if (d == 5)
+                    StretchBlt(to, 0, 0, 8, 8, from, 0, 0, 4, 4, SRCCOPY);
+                else
+                    StretchBlt(to, 0, 0, 4, 4, from, 0, 0, 4, 4, SRCCOPY);
+                SelectObject(from, kept);
+                DeleteObject(fb);
+                DeleteDC(from);
+            }
+            a = GetLastError();
+            b = first_call(to, 24, 5, 2);
+            put("first %s into %s: err %lu, then StretchDIBits 5 by 2 %lu", kinds[d],
+                targets[t], a, b);
+            first_done(to);
+        }
+    }
+}
+
+/* A DC made as the probe's own: SetDIBitsToDevice of rows above its
+ * band into it, then StretchDIBits at another size. */
+static void early_dc(const char *what, int touch)
+{
+    static const DWORD rows[8] = {0x0000FF, 0x00FF00, 0xFF0000, 0x00FFFF,
+                                  0xFF00FF, 0xFFFF00, 0x000080, 0x008000};
+    static const DWORD eight[10] = {40, 1, 8, 24 << 16 | 1, 0, 0, 0, 0, 0, 0};
+    BITMAPINFO bi;
+    HDC to = CreateCompatibleDC(0);
+    HBITMAP made;
+    void *b;
+    DWORD a, c;
+    memset(&bi, 0, sizeof bi);
+    bi.bmiHeader.biSize = sizeof bi.bmiHeader;
+    bi.bmiHeader.biWidth = SIDE;
+    bi.bmiHeader.biHeight = -SIDE;
+    bi.bmiHeader.biPlanes = 1;
+    bi.bmiHeader.biBitCount = 24;
+    made = CreateDIBSection(to, &bi, DIB_RGB_COLORS, &b, 0, 0);
+    SelectObject(to, made);
+    if (touch & 1)
+        GdiFlush();
+    if (touch & 2)
+        memset(b, 0xFF, SIDE * SIDE * 3);
+    SetLastError(0);
+    SetDIBitsToDevice(to, 10, 20, 1, 2, 0, 6, 0, 4, rows, (BITMAPINFO *)eight, DIB_RGB_COLORS);
+    a = GetLastError();
+    c = first_call(to, 24, 5, 2);
+    put("first SetDIBitsToDevice ys 6 cy 2 start 0 lines 4 into %s%s%s: err %lu, "
+        "then StretchDIBits 5 by 2 %lu", what, touch & 1 ? ", after GdiFlush" : "",
+        touch & 2 ? ", its bits written" : "", a, c);
+    DeleteDC(to);
+    DeleteObject(made);
+}
+
+/* Play into `to` a metafile of `repeats` with its first RECTANGLE
+ * record of `size`. */
+static void play_sized(HDC to, DWORD size)
+{
+    HENHMETAFILE h;
+    RECT r = {0, 0, 100, 100};
+    begin(0, 0, 100, 100);
+    NULLPEN;
+    BLACKBRUSH;
+    rec(43, 4, 10, 10, 51, 51);
+    emf[at - 5] = size;
+    BRUSH(1, RED);
+    SELECT(1);
+    RECTANGLE(60, 60, 91, 91);
+    h = made();
+    PlayEnhMetaFile(to, h, &r);
+    DeleteEnhMetaFile(h);
+}
+
+/* A DC made as the probe's own, `dc`: CreateCompatibleDC(0) and a
+ * top-down section of 256 by 256 made with it. */
+static void own_dc_first(void)
+{
+    BITMAPINFO bi;
+    HDC to = CreateCompatibleDC(0);
+    HBITMAP made;
+    void *b;
+    DWORD a, c;
+    static const DWORD rows[8] = {0x0000FF, 0x00FF00, 0xFF0000, 0x00FFFF,
+                                  0xFF00FF, 0xFFFF00, 0x000080, 0x008000};
+    static const DWORD eight[10] = {40, 1, 8, 24 << 16 | 1, 0, 0, 0, 0, 0, 0};
+    memset(&bi, 0, sizeof bi);
+    bi.bmiHeader.biSize = sizeof bi.bmiHeader;
+    bi.bmiHeader.biWidth = SIDE;
+    bi.bmiHeader.biHeight = -SIDE;
+    bi.bmiHeader.biPlanes = 1;
+    bi.bmiHeader.biBitCount = 24;
+    static const char *names[7] = {"nothing", "sizes 4, 10, 4096 and 0",
+                                   "five times sizes 4, 10, 4096 and 0", "sizes 4096 and 0",
+                                   "sizes 4 and 10", "size 4096 twice", "size 0 twice"};
+    static const DWORD plays[7][20] = {{0}, {4, 10, 0x1000, 0}, {0}, {0x1000, 0}, {4, 10},
+                                       {0x1000, 0x1000}, {0, 0}};
+    static const int counts[7] = {0, 4, 20, 2, 2, 2, 2};
+    int v, i;
+    for (v = 0; v < 7; v++) {
+        to = CreateCompatibleDC(0);
+        made = CreateDIBSection(to, &bi, DIB_RGB_COLORS, &b, 0, 0);
+        SelectObject(to, made);
+        for (i = 0; i < counts[v]; i++)
+            play_sized(to, v == 2 ? plays[1][i % 4] : plays[v][i]);
+        SetLastError(0);
+        SetDIBitsToDevice(to, 10, 20, 1, 2, 0, 6, 0, 4, rows, (BITMAPINFO *)eight,
+                          DIB_RGB_COLORS);
+        a = GetLastError();
+        c = first_call(to, 24, 5, 2);
+        put("first SetDIBitsToDevice ys 6 cy 2 start 0 lines 4 into a DC made as the probe's "
+            "after %s played: err %lu, then StretchDIBits 5 by 2 %lu", names[v], a, c);
+        DeleteDC(to);
+        DeleteObject(made);
     }
 }
 
@@ -4353,6 +4609,15 @@ void start(void)
     BITMAPINFO bi;
     file = CreateFileA(LOG, GENERIC_WRITE, FILE_SHARE_READ, 0, CREATE_ALWAYS, 0, 0);
     put("GetVersion %08lX", GetVersion());
+#ifdef DEPTH_ONLY
+    /* Two DCs made as the probe's own before it, the process's first and
+     * second: whether the first is drawn into as if it had stretched. */
+    early_dc("the process's first DC", 0);
+    early_dc("the process's second DC", 0);
+    early_dc("a DC made as the probe's", 1);
+    early_dc("a DC made as the probe's", 2);
+    early_dc("a DC made as the probe's", 3);
+#endif
     memset(&bi, 0, sizeof bi);
     bi.bmiHeader.biSize = sizeof bi.bmiHeader;
     bi.bmiHeader.biWidth = SIDE;
@@ -4374,10 +4639,13 @@ void start(void)
     ExitProcess(0);
 #endif
 #ifdef DEPTH_ONLY
+    /* First of all, as `band_more` is the first to draw into `dc`. */
+    own_dc_first();
     load_draw_dib();
     repeats();
     band_more();
     stretch_first();
+    own_dc_first();
     stretch_more();
     draw_dib_top_down();
     draw_dib_top_down_colours();
