@@ -195,7 +195,6 @@ fn mount_lists_mounts_and_unmounts() {
     assert_eq!(run(&mut cpu, "MOUNT -u a"), "Drive A: has been unmounted");
     assert!(!cpu.bus.disk.is_mounted(0));
     assert_eq!(cpu.bus.read_16(0x0410) & 1, 0);
-    assert_eq!(run(&mut cpu, "MOUNT -u c"), "Drive C: cannot be unmounted");
     assert_eq!(run(&mut cpu, "MOUNT -u z"), "Drive Z: cannot be unmounted");
 
     let out = run(&mut cpu, "MOUNT e");
@@ -211,6 +210,27 @@ fn mount_lists_mounts_and_unmounts() {
         "{}",
         out
     );
+}
+
+#[test]
+fn unmount_c_releases_the_old_folder_before_mounting_another() {
+    let base = scratch("replace_c", &["old", "DOS Files"]);
+    fs::write(base.join("old/MARK.TXT"), "original").unwrap();
+    fs::write(base.join("DOS Files/MARK.TXT"), "replacement").unwrap();
+    let mut cpu = Cpu::new(base.join("old"));
+    let mount = format!("MOUNT C \"{}\"", base.join("DOS Files").display());
+
+    assert!(run(&mut cpu, &mount).contains("MOUNT -u C"));
+    assert_eq!(run(&mut cpu, "TYPE C:\\MARK.TXT"), "original");
+    let handle = cpu.bus.disk.open_file("C:\\MARK.TXT", 0, 0).unwrap();
+    assert_eq!(run(&mut cpu, "MOUNT -u C"), "Drive C: has been unmounted");
+    assert_eq!(run(&mut cpu, "CD"), "Z:\\");
+    assert!(cpu.bus.disk.read_file(handle, 1).is_err());
+    assert_eq!(run(&mut cpu, "TYPE C:\\MARK.TXT"), "File not found");
+    assert!(run(&mut cpu, &mount).starts_with("Drive C: is mounted"));
+    run(&mut cpu, "C:");
+    assert_eq!(run(&mut cpu, "TYPE MARK.TXT"), "replacement");
+    assert_eq!(fs::read_to_string(base.join("old/MARK.TXT")).unwrap(), "original");
 }
 
 #[test]

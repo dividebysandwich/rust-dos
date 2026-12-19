@@ -4503,6 +4503,33 @@ logic over, as they wait for their conditions to be false again.
 
 ## Mounting drives
 
+If a program looks for `C:\GAME\PLAY.EXE`, make the folder that contains
+`GAME` drive C:. For example, if the file is in `DOS Files\GAME`, start
+Rust-DOS with `rust-dos --dir "DOS Files"`. To keep that choice, put
+`C = "DOS Files"` under `[drives]` in the configuration file. A relative
+path there starts at the folder containing the configuration file.
+
+At the DOS prompt, C: already has a folder. To change it as in DOSBox,
+unmount it first. If C: is current, the prompt switches to Z:. Mount the
+new folder and switch back to C:. Use a host path, since a path on the
+old C: no longer works after you unmount it.
+
+```dos
+MOUNT -u C
+MOUNT C "DOS Files"
+C:
+```
+
+Unmounting closes open files on C: and leaves the drive empty and
+read-only until you mount the new folder. The old folder stays on your
+computer. To keep it available in DOS too, use `REMOUNT C D` instead of
+`MOUNT -u C` if D: is free. For a folder on that drive, you can then use
+`SUBST C: D:\GAME` and switch back with `C:`.
+
+A save made while C: is empty restores it empty. Older builds reject
+that mapping. In older saves an empty C: looks like an image held in
+memory, so loading one keeps the current C: as before.
+
 Dropping something onto the window uses it: a GOG game's folder or a DOSBox
 configuration file is [imported](#game-profiles) as a game and launched, a
 folder or hard disk image is mounted on the first free drive from D:, a CD
@@ -5088,14 +5115,25 @@ package's `os=win311` puts the system on C: and the game on D:. An image
 of the same name comes before it. It can't be booted or mounted by
 number.
 
-`REMOUNT C D` moves a drive to another letter: the game on C: becomes D:, the shared disk of a system booted from an
-image then mounted on C: (see below). C: is left empty in its place.
+`REMOUNT C D` moves C: to D: and leaves C: empty. A system booted from an
+image then mounted on C: can use D: as its shared disk (see below). Run
+`MOUNT` first to find a free letter. If D: is taken, use a free letter
+in its place in the REMOUNT and SUBST commands below.
 
-`SUBST E: C:\GAMES\KEEN` makes a folder a drive of its own, with what is
-written there going where the folder's drive puts it (a game's changes
-folder, for an archive). `SUBST C: X:\GAME` after `REMOUNT C X` makes a
-game's folder C:, for a game packed in a folder. `SUBST E: /D` takes the drive away again (C: is left empty).
-When a game ends, the drives it changed this way are as they were.
+To make a game's folder the root of C:, run these commands at the DOS
+prompt or in `[autoexec]`:
+
+```dos
+REMOUNT C D
+SUBST C: D:\GAME
+C:
+```
+
+`SUBST E: C:\GAMES\KEEN` makes a folder a drive of its own. Writes go
+where the folder's drive puts them (a game's changes folder for an
+archive). `SUBST E: /D` takes the drive away again. Removing C: this way
+leaves it empty. When a game ends, the drives it changed this way are as
+they were.
 
 ### Host folders in a booted system
 

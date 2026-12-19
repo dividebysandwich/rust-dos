@@ -1491,8 +1491,11 @@ pub const SUBST_USAGE: &str = concat!(
     "SUBST drive: /D\r\n",
     "\r\n",
     "  SUBST E: C:\\GAMES\\KEEN   E:\\ is C:\\GAMES\\KEEN\r\n",
-    "  REMOUNT C X\r\n",
-    "  SUBST C: X:\\GAME       C:\\ is the game's folder\r\n",
+    "\r\n",
+    "If D: is free, make C:\\GAME the root of C: with these commands:\r\n",
+    "  REMOUNT C D\r\n",
+    "  SUBST C: D:\\GAME\r\n",
+    "  C:\r\n",
 );
 
 /// SUBST drive: path, or SUBST drive: /D
@@ -1579,7 +1582,15 @@ fn mount(cpu: &mut Cpu, spec: MountSpec) {
             );
             print_host_text(cpu, &msg);
         }
-        Err(e) => print_host_text(cpu, &format!("{}\r\n", e)),
+        Err(e) => {
+            print_host_text(cpu, &format!("{}\r\n", e));
+            if spec.drive == DRIVE_C && !replace && crate::hostfs::is_dir(&spec.path) {
+                print_string(
+                    cpu,
+                    "Run MOUNT -u C, then MOUNT C with the full host path, then C:\r\n",
+                );
+            }
+        }
     }
 }
 
@@ -1601,7 +1612,7 @@ fn overlay(cpu: &mut Cpu, drive: u8, dir: std::path::PathBuf) {
 }
 
 fn unmount(cpu: &mut Cpu, drive: u8) {
-    match cpu.bus.unmount_drive(drive) {
+    match cpu.bus.shell_unmount(drive) {
         Ok(()) => print_string(cpu, &format!("Drive {} has been unmounted\r\n", drive_name(drive))),
         Err(e) => print_string(cpu, &format!("{}\r\n", e)),
     }
