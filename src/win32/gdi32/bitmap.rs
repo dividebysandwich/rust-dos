@@ -1432,7 +1432,7 @@ pub fn stretch_di_bits(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 ///   DrawDibDraw at another size, or at its size as
 ///   `msvfw32::at_its_size_counts` says, or
 ///   SetDIBitsToDevice of rows above its band (`set_di_bits_to_device`)
-///   drew into it before. PatBlt, Rectangle, SetDIBitsToDevice of rows in
+///   came before, drawn or, for the blits that fail, not. PatBlt, Rectangle, SetDIBitsToDevice of rows in
 ///   its band and records without a DIB don't count. A new DC with the
 ///   same bitmap starts again; a new bitmap in the same DC doesn't. The
 ///   screen's and windows' DCs left error 87 every time the rule above

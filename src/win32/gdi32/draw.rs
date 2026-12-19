@@ -1495,13 +1495,17 @@ pub fn stretch_blt(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 ///   into a bitmap, the HP LaserJet's (1 bit, 1 plane) doesn't count and
 ///   the Canon BJC-4000's (1 bit, 3 planes) does; the emulator's printer
 ///   has 24 bits, like neither, and follows the LaserJet. Blits from
-///   either printer fail, returning 0, but for a StretchBlt at another
-///   size, not mirrored, into a bitmap or a monochrome one (from the
-///   Canon only into a monochrome one), and count all the same;
+///   either printer into a memory DC or a window's fail, returning 0 and
+///   drawing nothing, but for a StretchBlt at another size, not
+///   mirrored, into a bitmap or a monochrome one (from the Canon only
+///   into a monochrome one), which draws black; those that fail count as
+///   above all the same. Into the printer's own DC they draw;
 /// - from the DC itself at another size, but for into a monochrome
 ///   bitmap, and not at its size;
-/// - from a DC that was deleted, which fails, into any target ("first
-///   BitBlt from a deleted DC").
+/// - from a DC that was deleted, which fails with no error, into any
+///   target, at any size ("first BitBlt from a deleted DC", "first blit
+///   from a deleted DC"); a handle that never was a DC fails the same
+///   way and doesn't count ("first blit from a window handle").
 ///
 /// A StretchBlt at the source's size counts as a BitBlt does, shrinking
 /// or stretched one way only as one growing does ("first StretchBlt from
@@ -1513,46 +1517,83 @@ fn blit_marked(
     src: Option<(u32, [i32; 4])>,
     rop: u32,
 ) -> bool {
-    let target = gdi(cpu).dc(hdst).map(|d| d.attrs.bitmap);
-    let (section, mono) = target
-        .and_then(|t| gdi(cpu).bitmap(t))
-        .map_or((false, false), |b| {
-            (b.dib.is_some(), b.dib.is_none() && b.bpp == 1)
-        });
-    // What counts, and whether Windows fails the blit while counting it.
-    let (counts, fails) = match src {
+    let (target, into) = gdi(cpu)
+        .dc(hdst)
+        .map_or((0, None), |d| (d.attrs.bitmap, Some(d.kind)));
+    let (section, mono) = gdi(cpu).bitmap(target).map_or((false, false), |b| {
+        (b.dib.is_some(), b.dib.is_none() && b.bpp == 1)
+    });
+    // What counts, what Windows does with it: draws it, fails it, or
+    // draws black where a printer's pixels would go.
+    let mut how = Blit::Draw;
+    let counts = match src {
         Some((hsrc, s)) => {
             let stretched = (s[2], s[3]) != (dst[2], dst[3]);
             let mirrored = (s[2] < 0) != (dst[2] < 0) || (s[3] < 0) != (dst[3] < 0);
             match gdi(cpu).dc(hsrc).map(|d| d.kind) {
-                // A source DC that was deleted: `blit` fails it.
-                None => (true, false),
-                // A printer's: only a StretchBlt at another size, not
-                // mirrored, into a bitmap is done, as from the LaserJet
-                // ("first StretchBlt from a printer at another size into
-                // a bitmap (its DC 1): 1" in
-                // results-printer-win98se-86box.txt; the rest give 0).
+                // A source DC that was deleted counts, at any size; a
+                // handle that never was a DC doesn't. `blit` fails both,
+                // with no error ("first blit from a deleted DC", "from a
+                // window handle", "a bitmap handle", "the value 1234").
+                None => was_dc(cpu, hsrc),
+                // A printer's into a memory or a window's DC fails but
+                // for a StretchBlt at another size, not mirrored, into a
+                // bitmap, as from the LaserJet, which draws black ("first
+                // StretchBlt from a printer at another size into a bitmap
+                // (its DC 1): 1", "pixels after StretchBlt from a printer
+                // at another size into a bitmap: on black 1 000000, on
+                // white 1 000000" and "from a printer into a window: 0"
+                // in results-printer-win98se-86box.txt). Into its own DC
+                // it draws ("into its own DC: 1").
                 Some(dc::PRINTER) => {
-                    let done = stretched && !mirrored && !section;
-                    (mirrored || section, !done)
+                    if matches!(into, Some(dc::MEMORY | dc::WINDOW)) {
+                        how = if stretched && !mirrored && !section && into == Some(dc::MEMORY) {
+                            Blit::Black
+                        } else {
+                            Blit::Fail
+                        };
+                    }
+                    into == Some(dc::MEMORY) && (mirrored || section)
                 }
-                _ if mirrored => (true, false),
-                _ if hsrc == hdst => (stretched && !mono, false),
-                Some(dc::MEMORY) => (true, false),
-                _ => (
-                    stretched && (section || !mono && dc::device_depth(cpu) == 24),
-                    false,
-                ),
+                _ if mirrored => true,
+                _ if hsrc == hdst => stretched && !mono,
+                Some(dc::MEMORY) => true,
+                _ => stretched && (section || !mono && dc::device_depth(cpu) == 24),
             }
         }
-        None => (false, false),
+        None => false,
     };
-    let done = !fails && blit(cpu, hdst, dst, src, rop);
-    let deleted = src.is_some_and(|(hsrc, _)| gdi(cpu).dc(hsrc).is_none());
-    if counts && (done || fails || deleted) {
+    let done = match how {
+        Blit::Draw => blit(cpu, hdst, dst, src, rop),
+        Blit::Fail => false,
+        // The source's pixels all black: the raster operation's results
+        // where the source is 0.
+        Blit::Black => {
+            let low = (rop >> 16) as u8 & 0x33;
+            blit(cpu, hdst, dst, None, u32::from(low | low << 2) << 16)
+        }
+    };
+    let deleted = src.is_some_and(|(hsrc, _)| was_dc(cpu, hsrc));
+    if counts && (done || how == Blit::Fail || deleted) {
         dc::mark_stretched(cpu, hdst);
     }
     done
+}
+
+/// Whether `handle` is a DC's that DeleteDC deleted. Windows' and GDI's
+/// handles share numbers here, so a live window's isn't, as on Windows,
+/// where a blit from a window handle doesn't count ("first blit from a
+/// window handle").
+fn was_dc(cpu: &mut Cpu, handle: u32) -> bool {
+    gdi(cpu).deleted_dcs.contains(&handle) && !cpu.bus.win32.user.is_window(handle)
+}
+
+/// What `blit_marked` does with a blit.
+#[derive(Clone, Copy, PartialEq)]
+enum Blit {
+    Draw,
+    Fail,
+    Black,
 }
 
 /// A source of pixels for a blit: a surface and how its values become
@@ -1600,9 +1641,10 @@ pub fn blit(
     let (x1, y1) = ddc.to_device(dst[0] + dst[2], dst[1] + dst[3]);
     let source = match src {
         Some((hsrc, s)) => {
-            // A source DC that was deleted fails the blit and leaves no
-            // error ("first BitBlt from a deleted DC into ...: 0 err 0"
-            // in results-depth-win98se-86box.txt).
+            // A source that isn't a DC, deleted or never one, fails the
+            // blit and leaves no error ("first blit from a deleted DC",
+            // "from a window handle", "the value 1234" in
+            // results-depth-win98se-86box.txt).
             let Some(sdc) = gdi(cpu).dc(hsrc).cloned() else {
                 return false;
             };

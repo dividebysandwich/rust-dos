@@ -327,6 +327,11 @@ pub struct State {
     /// and the one realized last.
     pub primary_palette: u32,
     pub last_realized: u32,
+    /// The handles of the DCs DeleteDC deleted, until their place holds
+    /// an object again: a blit from one fails and counts as its memory
+    /// DC's first stretch, where one from a handle that never was a DC
+    /// doesn't (`draw::blit_marked`).
+    pub deleted_dcs: Since<{ dc::STRETCHED_SAVED }, Vec<u32>>,
     /// The installed font files GDI loaded as it started, then those
     /// AddFontResourceA added, and their fonts.
     pub font_files: Vec<fnt::AddedFile>,
@@ -384,6 +389,7 @@ impl State {
         };
         self.next = i + 1;
         self.objects[i] = Some(object);
+        self.deleted_dcs.retain(|&h| h != handle(i));
         Some(handle(i))
     }
 
@@ -1923,7 +1929,8 @@ crate::state_fields!(State {
     system_owner,
     static_use,
     primary_palette,
-    last_realized
+    last_realized,
+    deleted_dcs
 } skip {
     kept_table
 });

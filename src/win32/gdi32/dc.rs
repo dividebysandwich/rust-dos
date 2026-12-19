@@ -221,7 +221,8 @@ impl Playback {
 
 /// The W32 section's version that added `Attrs::bitmap_size`.
 pub const BITMAP_SIZE_SAVED: u16 = 107;
-/// The W32 version whose DCs first hold `Dc::stretched`.
+/// The W32 version whose DCs first hold `Dc::stretched`, and GDI's state
+/// `State::deleted_dcs`.
 pub const STRETCHED_SAVED: u16 = 210;
 
 /// Counts a drawing into the memory DC `hdc` as its first stretch, after
@@ -823,6 +824,7 @@ pub fn delete(cpu: &mut Cpu, hdc: u32, call: &str) -> u32 {
     }
     release_objects(cpu, hdc);
     super::free(cpu, hdc);
+    gdi(cpu).deleted_dcs.push(hdc);
     TRUE
 }
 

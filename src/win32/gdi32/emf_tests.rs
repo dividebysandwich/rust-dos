@@ -2339,20 +2339,99 @@ fn stretch_di_bits_leaves_no_error_the_first_time_into_a_dc() {
         assert_eq!(blit, (done, 0), "{what}");
         assert_eq!(stretch(&mut m, to, 5), error, "{what}");
     }
+    // From the printer into its own DC a blit draws ("BitBlt from a
+    // printer into its own DC: 1 err 0"), and the one it does into a
+    // bitmap draws black ("pixels after StretchBlt from a printer at
+    // another size into a bitmap: on black 1 000000, on white 1
+    // 000000").
+    let blit = m.result("BitBlt", &[printer, 10, 10, 4, 4, printer, 0, 0, SRCCOPY]);
+    assert_eq!(blit, (1, 0));
+    let to = m.call("CreateCompatibleDC", &[0]);
+    let bitmap = m.call("CreateBitmap", &[64, 64, 1, 16, 0]);
+    m.call("SelectObject", &[to, bitmap]);
+    m.call("PatBlt", &[to, 0, 0, 8, 8, 0x00FF_0062]);
+    assert_eq!(m.call("GetPixel", &[to, 1, 1]), 0xFF_FFFF);
+    let blit = m.result(
+        "StretchBlt",
+        &[to, 0, 0, 8, 8, printer, 0, 0, 4, 4, SRCCOPY],
+    );
+    assert_eq!(blit, (1, 0));
+    assert_eq!(m.call("GetPixel", &[to, 1, 1]), 0);
+    // One that fails leaves the target as it was ("pixels after BitBlt
+    // from a printer into a bitmap: on black 0 000000, on white 0
+    // FFFFFF").
+    m.call("PatBlt", &[to, 0, 0, 8, 8, 0x00FF_0062]);
+    m.call("BitBlt", &[to, 0, 0, 4, 4, printer, 0, 0, SRCCOPY]);
+    assert_eq!(m.call("GetPixel", &[to, 1, 1]), 0xFF_FFFF);
     m.call("DeleteDC", &[printer]);
     m.call("DeleteDC", &[screen]);
-    // A BitBlt from a DC that was deleted fails and counts, into a
-    // monochrome bitmap too ("first BitBlt from a deleted DC into").
-    for bits in [16, 1] {
+    // A blit from a DC that was deleted fails with no error and counts,
+    // into a monochrome bitmap too, at any size ("first BitBlt from a
+    // deleted DC into", "first blit from a deleted DC"); one from a
+    // handle that never was a DC fails the same way and doesn't ("first
+    // blit from a bitmap handle", "the value 1234").
+    for (bits, size, deleted) in [
+        (16, 4i32, true),
+        (1, 4, true),
+        (16, 8, true),
+        (16, -4, true),
+        (16, 4, false),
+        (16, 8, false),
+    ] {
         let to = m.call("CreateCompatibleDC", &[0]);
         let bitmap = m.call("CreateBitmap", &[64, 64, 1, bits, 0]);
         m.call("SelectObject", &[to, bitmap]);
-        let gone = m.call("CreateCompatibleDC", &[0]);
-        m.call("DeleteDC", &[gone]);
-        let blit = m.result("BitBlt", &[to, 0, 0, 4, 4, gone, 0, 0, SRCCOPY]);
-        assert_eq!(blit, (0, 0), "{bits}");
-        assert_eq!(stretch(&mut m, to, 5), 87, "{bits}");
+        let from = if deleted {
+            let gone = m.call("CreateCompatibleDC", &[0]);
+            m.call("DeleteDC", &[gone]);
+            gone
+        } else {
+            m.call("CreateBitmap", &[8, 8, 1, 1, 0])
+        };
+        let x = if size < 0 { 4 } else { 0 };
+        let (w, h) = (size as u32, size.unsigned_abs());
+        let blit = m.result("StretchBlt", &[to, x, 0, w, h, from, 0, 0, 4, 4, SRCCOPY]);
+        let what = format!("{bits} bits, {size}, deleted {deleted}");
+        assert_eq!(blit, (0, 0), "{what}");
+        let error = if deleted { 87 } else { 0 };
+        assert_eq!(stretch(&mut m, to, 5), error, "{what}");
     }
+    // A window whose handle has a deleted DC's number is a window's: a
+    // blit from it doesn't count ("first blit from a window handle").
+    let mut dcs = Vec::new();
+    let gone = loop {
+        let dc = m.call("CreateCompatibleDC", &[0]);
+        dcs.push(dc);
+        if dc >= 0x500 {
+            break dc;
+        }
+    };
+    for dc in dcs {
+        m.call("DeleteDC", &[dc]);
+    }
+    let user = &mut m.cpu.bus.win32.user;
+    let mut window = 0;
+    while window != gone {
+        window = user.new_window(Default::default()).expect("a window");
+    }
+    assert!(user.is_window(gone));
+    let to = m.call("CreateCompatibleDC", &[0]);
+    let bitmap = m.call("CreateBitmap", &[64, 64, 1, 16, 0]);
+    m.call("SelectObject", &[to, bitmap]);
+    let blit = m.result("BitBlt", &[to, 0, 0, 4, 4, gone, 0, 0, SRCCOPY]);
+    assert_eq!(blit, (0, 0));
+    assert_eq!(stretch(&mut m, to, 5), 0);
+    // A deleted DC's handle that holds another object again is that
+    // object's: GDI forgets the DC.
+    let gone = m.call("CreateCompatibleDC", &[0]);
+    m.call("DeleteDC", &[gone]);
+    assert!(m.cpu.bus.win32.gdi.deleted_dcs.contains(&gone));
+    let mut made = Vec::new();
+    while !made.contains(&gone) && made.len() < 20_000 {
+        made.push(m.call("CreatePen", &[0, 1, 0]));
+    }
+    assert!(made.contains(&gone));
+    assert!(!m.cpu.bus.win32.gdi.deleted_dcs.contains(&gone));
     // Into a DC's own 1 by 1 bitmap it leaves none ("first StretchDIBits
     // at 0,0 into a DC of its own 1 by 1 bitmap").
     let own = m.call("CreateCompatibleDC", &[0]);
