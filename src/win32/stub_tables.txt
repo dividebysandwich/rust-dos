@@ -1347,6 +1347,7 @@ iostream: pbackfail
 iostream: doallocate
 _getdiskfree
 _chkesp
+isleadbyte
 
 DLL USER32.DLL
 RegisterClassA
@@ -1916,6 +1917,7 @@ Rundll32Main
 DisplayDibWndProc
 WriteMain
 AttachThreadInput
+MessageBoxDlgProc
 
 DLL GDI32.DLL
 GetStockObject
@@ -4102,6 +4104,7 @@ DocumentPropertiesA
 
 DLL MPR.DLL
 WNetGetConnectionA
+WNetGetUserA
 
 DLL D3D8.DLL
 D3D8GetSWInfo
@@ -4268,6 +4271,7 @@ SymUnloadModule
 UnDecorateSymbolName
 ImageNtHeader
 ReBaseImage
+EnumerateLoadedModules
 
 DLL WS2_32.DLL
 accept
@@ -6535,6 +6539,9 @@ SetupDiGetDeviceInstanceIdA
 DLL WINTRUST.DLL
 WinVerifyTrust
 
+DLL IPHLPAPI.DLL
+GetAdaptersInfo
+
 MODULE KERNEL
 CallReturn16
 Thunk16
@@ -8254,6 +8261,7 @@ __non_rtti_object locator 8
 __badioinfo 36
 lc_time_c 512
 iostream 176
+ctype_locale 514
 
 VARS DDRAW.DLL
 IsLostCache 4096

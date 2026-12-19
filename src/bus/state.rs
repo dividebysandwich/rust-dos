@@ -35,7 +35,7 @@ const POWERVR_VERSION: u16 = 1;
 const IDE_VERSION: u16 = 3;
 const FDC_VERSION: u16 = 1;
 const DPMI_VERSION: u16 = 4;
-const WIN32_VERSION: u16 = 212;
+const WIN32_VERSION: u16 = 213;
 /// The W32 versions this rust-dos loads: 136 to 184 and 189 through its
 /// own (138's
 /// have no Direct3D 9, `d3d8::D3D9_SAVED`, 139's no vertex shader of
@@ -119,15 +119,17 @@ const WIN32_VERSION: u16 = 212;
 /// Versions through 210 lack DCs that make monochrome compatible
 /// bitmaps, `gdi32::dc::ONE_BIT_SAVED`, the colour table of the last
 /// upload, `gdi32::UPLOAD_COLORS_SAVED`, and which bitmaps nothing has
-/// drawn into, `gdi32::FRESH_SAVED`. Versions through 211 lack enhanced
-/// metafiles (`gdi32::Kind::EnhMetaFile`), DCs that something stretched
-/// into and GDI's list of deleted DCs (`gdi32::dc::STRETCHED_SAVED`).
+/// drawn into, `gdi32::FRESH_SAVED`. Versions through 211 lack the
+/// protected-mode CR4 saved across real-mode calls,
+/// `system::PM_CR4_SAVED`, and through 212 enhanced metafiles
+/// (`gdi32::Kind::EnhMetaFile`), DCs that something stretched into and
+/// GDI's list of deleted DCs (`gdi32::dc::STRETCHED_SAVED`).
 /// A state saved before 136 holds the built-in Windows' stubs in RAM
 /// with traps of 16-bit ids (`FE 3E lo hi`), which this one reads as
 /// 24-bit ones (`win32::trap`): the program would call other functions
 /// than its own, so the state doesn't load. States without a Windows
 /// program running have no W32 section and load as they did.
-const WIN32_LOADS: [u16; 73] = [
+const WIN32_LOADS: [u16; 74] = [
     136,
     137,
     138,
@@ -200,6 +202,7 @@ const WIN32_LOADS: [u16; 73] = [
     209,
     210,
     211,
+    212,
     WIN32_VERSION,
 ];
 const NET_VERSION: u16 = 2;
@@ -326,6 +329,7 @@ impl Bus {
             opl,
             sb,
             game_fixes: _,
+            game_fixes_only: _,
             game_fixes_off: _,
             read_fixes: _,
             isapnp,
@@ -771,6 +775,7 @@ impl Bus {
             opl,
             sb,
             game_fixes: _,
+            game_fixes_only: _,
             game_fixes_off: _,
             read_fixes: _,
             isapnp,
@@ -1568,7 +1573,8 @@ mod tests {
         (209, 0x7CBB_5E19_7624_C4F1), // SETUPAPI's device information sets
         (210, 0x9BC1_15EC_BA59_F796), // image lists' adopted-palette flag
         (211, 0x3D4E_D180_2113_8B64), // 1-bit DCs, the last upload's colors, fresh bitmaps
-        (212, 0x0318_77AA_F8AC_01D6), // enhanced metafiles, DCs stretched into, deleted DCs
+        (212, 0x9F73_3CB3_A8BD_9427), // protected-mode CR4 saved across real-mode calls
+        (213, 0x47B2_1473_0285_7D69), // enhanced metafiles, DCs stretched into, deleted DCs
     ];
 
     /// The text between the parentheses of `macro_name!(...)` at `from`.

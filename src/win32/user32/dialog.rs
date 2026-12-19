@@ -979,6 +979,7 @@ const K_SETINT: u32 = 4;
 const K_GETINT: u32 = 5;
 const K_SEND: u32 = 6;
 const K_RADIO: u32 = 7;
+const K_BOXPROC: u32 = 8;
 
 /// The dialog the task works on.
 const V_HWND: usize = 1;
@@ -1137,7 +1138,7 @@ pub fn step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
     match t.step {
         0 => match t.var(0) {
             K_CREATE => goto(80),
-            K_DEFDLG => goto(300),
+            K_DEFDLG | K_BOXPROC => goto(300),
             K_END => goto(400),
             K_ISDLG => goto(500),
             K_SETINT => goto(700),
@@ -1419,7 +1420,15 @@ fn create_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
             {
                 w.help_id = help;
             }
-            set_dlg_long(state, hwnd, DWL_DLGPROC, proc);
+            // CTL3D calls the message box's procedure directly to ask for
+            // a button colour (fixtures/probe-msgbox-proc). Older saved
+            // USER32 images lack the stub and use the inline path below.
+            let callback = if msgbox {
+                address_of(cpu, "MessageBoxDlgProc")
+            } else {
+                proc
+            };
+            set_dlg_long(user(cpu), hwnd, DWL_DLGPROC, callback);
             let h = header(cpu, t.var(C_TEMPLATE));
             t.set(C_ITEM, 0);
             t.set(C_PTR, h.map_or(0, |h| h.items));
@@ -1814,7 +1823,7 @@ fn def_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
         300 => {
             let state = user(cpu);
             let proc = dlg_long(state, hwnd, DWL_DLGPROC);
-            if proc != 0 {
+            if t.var(0) == K_DEFDLG && proc != 0 {
                 return Next::call(proc, &[hwnd, msg, wp, lp], 301);
             }
             if let Some(i) = info(state, hwnd)
@@ -1824,8 +1833,12 @@ fn def_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
             {
                 return call_api(cpu, "EndDialog", &[hwnd, code], BUTTON_END);
             }
+            if t.var(0) == K_BOXPROC {
+                return Next::Done(FALSE);
+            }
             goto(301)
         }
+        BUTTON_END if t.var(0) == K_BOXPROC => Next::Done(value),
         BUTTON_END => goto(301),
         301 => {
             t.set(D_RESULT, value);
@@ -2632,7 +2645,7 @@ pub fn end_dialog(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let mut list = Vec::new();
     let button = i.flags & DF_MSGBOX != 0
         && task::any_running_at(cpu, TASK_DIALOG, BUTTON_END, |v| {
-            v.first() == Some(&K_DEFDLG)
+            matches!(v.first().copied(), Some(K_DEFDLG | K_BOXPROC))
                 && v.get(V_HWND) == Some(&hwnd)
                 && v.get(D_MSG) == Some(&WM_COMMAND)
         });
@@ -2661,6 +2674,16 @@ pub fn end_dialog(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let owner = state.window(hwnd).map_or(0, super::window::hwnd_parent_of);
     let mut vars = vec![K_END, hwnd, 0, owner, 0, list.len() as u32];
     vars.extend_from_slice(&list);
+    task::start(cpu, TASK_DIALOG, vars, 0)
+}
+
+/// The procedure a message box exposes at DWL_DLGPROC. DefDlgProc
+/// handles the messages it leaves to the dialog's default processing.
+pub fn message_box_proc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    if args[1] != WM_COMMAND {
+        return Some(FALSE);
+    }
+    let vars = vec![K_BOXPROC, args[0], args[1], args[2], args[3]];
     task::start(cpu, TASK_DIALOG, vars, 0)
 }
 

@@ -6,6 +6,7 @@
 
 use crate::win16;
 
+use rust_dos::cpu::CpuModel;
 use rust_dos_ne as ne;
 use win16::{CODE, Code, program, program_with_resources, run_in_memory};
 
@@ -401,4 +402,97 @@ fn sizeof_resource_gives_the_table_length_past_the_end_of_the_file() {
     exe.truncate(res.offset as usize + 16);
     let (code, log) = win16::run("sizeof_resource_past_end", exe);
     assert_eq!(code, length as u8, "SizeofResource's low byte:\n{log}");
+}
+
+/// USER's GetTickCount.
+const GET_TICK_COUNT: u16 = 13;
+
+/// Where `timed_loads` keeps its count of loads left: an offset in DS.
+const LEFT: u8 = 0x30;
+
+/// A program that finds, loads, locks and frees its RCDATA resource 1
+/// `times` times and ends with the milliseconds that took
+/// (GetTickCount).
+fn timed_loads(data: &[u8], flags: u16, times: u8) -> Vec<u8> {
+    let mut code = Code::new();
+    code.call("USER", GET_TICK_COUNT)
+        .emit(&[0x50]) // push ax
+        .emit(&[0xC7, 0x06, LEFT, 0, times, 0]); // mov word [LEFT],times
+    let top = code.here();
+    code.emit(&[0x57]) // push di: instance
+        .push(0)
+        .push(1)
+        .push(0)
+        .push(RT_RCDATA)
+        .call("KERNEL", FIND_RESOURCE)
+        .emit(&[0x8B, 0xF0]) // mov si,ax: HRSRC
+        .emit(&[0x57, 0x56]) // push di; push si
+        .call("KERNEL", LOAD_RESOURCE)
+        .emit(&[0x8B, 0xD8, 0x53]) // mov bx,ax; push bx: HGLOBAL
+        .call("KERNEL", LOCK_RESOURCE)
+        .emit(&[0x53]) // push bx
+        .call("KERNEL", FREE_RESOURCE)
+        .emit(&[0xFF, 0x0E, LEFT, 0]); // dec word [LEFT]
+    let back = i8::try_from(i32::from(top) - i32::from(code.here()) - 2).unwrap();
+    code.emit(&[0x75, back as u8]) // jnz top
+        .call("USER", GET_TICK_COUNT)
+        .emit(&[0x59, 0x2B, 0xC1]) // pop cx; sub ax,cx
+        .exit_al();
+    let mut exe = program_with_resources(
+        &code,
+        CODE,
+        &[(ne::ResId::Int(RT_RCDATA), ne::ResId::Int(1), data)],
+    );
+    let parsed = ne::Module::parse(&exe).unwrap();
+    let at = parsed.ne + parsed.table_offsets[1] as usize + 2 + 8 + 4;
+    exe[at..at + 2].copy_from_slice(&flags.to_le_bytes());
+    exe
+}
+
+/// The milliseconds `timed_loads` of 32 KB `times` times with `flags`
+/// took on a `model` at `cycles`.
+fn loads_ms(test: &str, model: CpuModel, flags: u16, cycles: u32, times: u8) -> u8 {
+    let exe = timed_loads(&[0x5A; 0x8000], flags, times);
+    let (ms, log) = crate::win16::run_with(test, exe, |cpu, _| {
+        cpu.model = model;
+        cpu.bus.set_cycles_per_ms(cycles);
+    });
+    assert_ne!(ms, 0, "the loads took no time:\n{log}");
+    ms
+}
+
+/// On Windows 98 SE a 486DX2-66 took 26 us to find the first resource
+/// of a type by number, 468 us and 57.9 ns a byte to load a
+/// non-discardable one, whose FreeResource frees it, so that each load
+/// reads it from the module's file again, and 9.8 us to lock it
+/// (fixtures/probe-win16-resource-time): ten loads of 32 KB take about
+/// 24 ms at its speed. A discardable one stays in memory, where a load
+/// took 40.7 us, and only the first lock reads it: rust-dos charges ten
+/// about 3.1 ms (the probe's program's first discardable loads took
+/// longer, #4716).
+#[test]
+fn a_486s_resource_loads_take_the_time_a_486_took() {
+    let read = loads_ms("resource_time_read", CpuModel::I486, 0x0C30, 13_569, 10);
+    assert!((23..=26).contains(&read), "{read} ms for ten reads");
+    let cached = loads_ms("resource_time_cached", CpuModel::I486, 0x1030, 13_569, 10);
+    assert!(
+        (2..=5).contains(&cached),
+        "{cached} ms for ten cached loads"
+    );
+    // At twice the speed, the instructions take half the time.
+    let fast = loads_ms("resource_time_fast", CpuModel::I486, 0x0C30, 2 * 13_569, 10);
+    assert!((11..=13).contains(&fast), "{fast} ms at twice the speed");
+}
+
+/// On Windows 98 SE a Pentium II 350 took 2.5 us to find the first
+/// resource of a type by number, 48.8 us and 7.9 ns a byte to load a
+/// non-discardable one and 1.1 us to lock it
+/// (fixtures/probe-win16-resource-time): forty loads of 32 KB take
+/// about 12.4 ms at its speed, #4248's 102,494 instructions a ms. Costs
+/// turned into instructions at another family's rate, such as the
+/// K6-2's 141,537, make them take about 17 ms.
+#[test]
+fn a_pentium_iis_resource_loads_take_the_time_a_pentium_ii_took() {
+    let read = loads_ms("resource_time_p2", CpuModel::PentiumII, 0x0C30, 102_494, 40);
+    assert!((11..=14).contains(&read), "{read} ms for forty reads");
 }

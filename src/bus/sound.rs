@@ -165,7 +165,37 @@ impl Bus {
 
     /// Whether the `game_fixes` settings let `fix` apply.
     pub fn game_fix_enabled(&self, fix: &crate::game_fixes::Fix) -> bool {
-        crate::game_fixes::enabled(fix, self.game_fixes, &self.game_fixes_off)
+        crate::game_fixes::enabled(
+            fix,
+            self.game_fixes,
+            self.game_fixes_only.as_deref(),
+            &self.game_fixes_off,
+        )
+    }
+
+    /// Log each fix that a `game_fixes` list allows, and that is for the
+    /// program file `file` by its name, that doesn't apply to it as it
+    /// starts at `start` from `path` (`game_fixes::listed_misses`).
+    pub fn log_listed_misses(
+        &mut self,
+        start: crate::game_fixes::Start,
+        path: &str,
+        file: &[u8],
+    ) {
+        let Some(only) = self.game_fixes_only.as_deref().filter(|_| self.game_fixes) else {
+            return;
+        };
+        let is_file = |p: &str| self.disk.is_file(p);
+        let mut misses = crate::game_fixes::listed_misses(start, path, file, is_file, only);
+        misses.retain(|fix| self.game_fix_enabled(fix));
+        for fix in misses {
+            self.log_string(&format!(
+                "[game fix] {}: game_fixes lists it, but {} isn't the file of {} it is for",
+                fix.name,
+                path,
+                fix.game
+            ));
+        }
     }
 
     /// The Sound Blaster's resources now, as a BLASTER string: the base,

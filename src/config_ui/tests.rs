@@ -2037,6 +2037,30 @@ fn version_check_never_leaves_the_window_and_the_switch_toggles_on_and_off() {
     assert!(!ui.items().contains(&item));
 }
 
+/// A `game_fixes` list, or `none`, shows as what it allows, and on or off
+/// replaces it, so the window can go back to every fix.
+#[test]
+fn a_game_fixes_list_shows_and_on_or_off_replaces_it() {
+    let item = Item::GameFixes;
+    let listed = vec!["nfl-football-win31-ticks".to_string()];
+    for (only, shown) in [(listed, "only listed"), (Vec::new(), "none")] {
+        let list = Settings {
+            game_fixes_only: Some(only),
+            ..Settings::default()
+        };
+        assert_eq!(item.value(&list, None), shown);
+        let mut s = list.clone();
+        item.step(&mut s, 1, &[], Frontend::DESKTOP);
+        assert_eq!((s.game_fixes, s.game_fixes_only.clone()), (false, None));
+        item.step(&mut s, 1, &[], Frontend::DESKTOP);
+        assert_eq!((s.game_fixes, s.game_fixes_only.clone()), (true, None));
+        assert_eq!(item.value(&s, None), "on");
+        let mut s = list.clone();
+        item.step(&mut s, -1, &[], Frontend::DESKTOP);
+        assert_eq!((s.game_fixes, s.game_fixes_only.clone()), (true, None));
+    }
+}
+
 #[test]
 fn mouse_sensitivity_steps_through_tenths_from_one_tenth_to_ten() {
     let item = Item::MouseSensitivity;

@@ -2,7 +2,10 @@
 //! (`game_fixes`). Each is an entry in [`FIXES`]: the game, what goes
 //! wrong, how rust-dos recognises it, and what it does about it. Nothing
 //! changes for a program that isn't recognised, and `game_fixes = false`
-//! or `game_fixes_off = <names>` turns them off.
+//! or `game_fixes_off = <names>` turns them off. `game_fixes = <names>`
+//! allows only the fixes it lists (`none`: no fix), and logs a line when
+//! a program that a listed fix names starts and the fix doesn't apply to
+//! it (`listed_misses`).
 //!
 //! There are seven kinds:
 //!
@@ -209,7 +212,7 @@ pub const DECRYPTED_CHECKS: u32 = 16;
 
 /// A fix for one game.
 pub struct Fix {
-    /// The name `game_fixes_off` and the log use.
+    /// The name `game_fixes`, `game_fixes_off` and the log use.
     pub name: &'static str,
     pub game: &'static str,
     /// What goes wrong, in a few words, for the log.
@@ -2012,6 +2015,19 @@ pub const FIXES: &[Fix] = &[
         },
     },
     Fix {
+        name: "nfl-football-win31-ticks",
+        game: "NFL Football (Konami, for Windows)",
+        reason: "its play clock gains each frame's GetTickCount milliseconds divided by 10, \
+                 the remainder dropped, so it stands still and the ball is never snapped \
+                 when frames take less than 10 ms: Windows 3.1's GetTickCount moves on in \
+                 steps of 54.925 ms, and every millisecond here",
+        kind: Kind::Win32Shims {
+            program: "NFL.EXE",
+            size: 295_040,
+            shims: Shims::of(&[Shim::Win31Ticks]),
+        },
+    },
+    Fix {
         name: "rebel2-gus-port",
         game: "Star Wars: Rebel Assault II",
         reason: "accepting the first start's hardware detection drops to the DOS prompt: the \
@@ -2049,10 +2065,70 @@ pub fn by_name(name: &str) -> Option<&'static Fix> {
     FIXES.iter().find(|fix| fix.name == name)
 }
 
-/// Whether `fix` applies, with `game_fixes` at `on` and `off` the names
-/// `game_fixes_off` leaves out.
-pub fn enabled(fix: &Fix, on: bool, off: &[String]) -> bool {
-    on && !off.iter().any(|name| name == fix.name)
+/// Whether `fix` applies, with `game_fixes` at `on`, `only` the names a
+/// `game_fixes` list allows (None without a list: every fix), and `off`
+/// the names `game_fixes_off` leaves out.
+pub fn enabled(fix: &Fix, on: bool, only: Option<&[String]>, off: &[String]) -> bool {
+    let named = |names: &[String]| names.iter().any(|name| name == fix.name);
+    on && only.is_none_or(named) && !named(off)
+}
+
+/// Where a program starts, for [`listed_misses`]: DOS loads it (by EXEC
+/// or from the shell), the built-in Windows loads a Win32 program, or it
+/// starts a Win16 task.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Start {
+    Dos,
+    Win32,
+    Win16,
+}
+
+/// The fixes in `only`, a `game_fixes` list, that are for the program
+/// file `file` by its name but don't apply to it as it starts at `start`
+/// from `path`: its size or code isn't the game's, or, for a program
+/// that EXEC skips or DOS patches as it loads, the file it needs beside
+/// it is missing. `is_file` says whether a path names a file. A code
+/// fix, which looks for its code in memory and names no program, is
+/// never one of them.
+pub fn listed_misses(
+    start: Start,
+    path: &str,
+    file: &[u8],
+    is_file: impl Fn(&str) -> bool,
+    only: &[String],
+) -> Vec<&'static Fix> {
+    let named = |program: &str| is_program(path, program, None, &is_file);
+    let misses = |fix: &'static Fix| match (start, &fix.kind) {
+        // EXEC answers it without loading it when the fix applies.
+        (Start::Dos, Kind::SkipAtExec { program, .. }) => named(program),
+        (Start::Dos, Kind::AtLoad { programs, beside }) => {
+            programs.iter().any(|(program, _)| named(program))
+                && !programs.iter().any(|(program, code)| {
+                    is_program(path, program, *beside, &is_file) && matches(file, 0, code)
+                })
+        }
+        // A DOS extender reads it from the file that DOS loads.
+        (
+            Start::Dos,
+            Kind::Read {
+                program,
+                size,
+                code,
+            },
+        ) => named(program) && !(file.len() == *size && matches(file, 0, code)),
+        (Start::Win32, Kind::Win32 { program, .. }) => {
+            named(program) && patch_win32(path, file, |other| std::ptr::eq(other, fix)).is_none()
+        }
+        (Start::Win32, Kind::Win32Decrypted { program, size, .. })
+        | (Start::Win32 | Start::Win16, Kind::Win32Shims { program, size, .. }) => {
+            named(program) && file.len() != *size
+        }
+        _ => false,
+    };
+    FIXES
+        .iter()
+        .filter(|fix| only.iter().any(|name| name == fix.name) && misses(fix))
+        .collect()
 }
 
 /// Whether `ram` holds `b` at `base`.
@@ -2070,7 +2146,8 @@ fn matches(ram: &[u8], base: usize, code: &CodePatch) -> bool {
 /// The code fixes that `enabled` lets through whose code is in `ram`
 /// (conventional memory), unpatched and, where it matters, not yet set
 /// up: each with its code and the linear address of its code segment,
-/// once for every copy.
+/// once for every copy. Only the fixes `enabled` lets through are
+/// searched for, so a `game_fixes` list keeps the search to its fixes.
 pub fn find_code(
     ram: &[u8],
     enabled: impl Fn(&Fix) -> bool,
@@ -2546,10 +2623,88 @@ mod tests {
             let ram = memory(code, base);
             assert!(find_code(&ram, |_| false).is_empty());
             let off = vec![fix.name.to_string()];
-            assert!(find_code(&ram, |f| enabled(f, true, &off)).is_empty());
+            assert!(find_code(&ram, |f| enabled(f, true, None, &off)).is_empty());
             let others = vec!["no-such-fix".to_string()];
-            assert_eq!(find_code(&ram, |f| enabled(f, true, &others)).len(), 1);
+            assert_eq!(
+                find_code(&ram, |f| enabled(f, true, None, &others)).len(),
+                1
+            );
         }
+    }
+
+    /// A `game_fixes` list: a code fix it doesn't name isn't searched for
+    /// or applied where its code is, one it names is, and `game_fixes_off`
+    /// still leaves one out.
+    #[test]
+    fn a_list_allows_only_its_fixes() {
+        let base = 0x3_0000;
+        for (fix, code) in codes() {
+            let ram = memory(code, base);
+            let own = [fix.name.to_string()];
+            let other = FIXES.iter().find(|other| other.name != fix.name).unwrap();
+            let others = [other.name.to_string()];
+            let none: [String; 0] = [];
+            for (only, off, found) in [
+                (&own[..], &none[..], 1),
+                (&others[..], &none[..], 0),
+                (&none[..], &none[..], 0),
+                (&own[..], &own[..], 0),
+            ] {
+                let found_now = find_code(&ram, |f| enabled(f, true, Some(only), off)).len();
+                assert_eq!(found_now, found, "{}: only {only:?}, off {off:?}", fix.name);
+            }
+            // `game_fixes=false` turns a listed fix off too.
+            assert!(find_code(&ram, |f| enabled(f, false, Some(&own), &none)).is_empty());
+        }
+    }
+
+    /// The fixes of a list that name a program are logged when it starts
+    /// and doesn't match: by its size, or its code.
+    #[test]
+    fn listed_fixes_that_miss_their_program() {
+        let only = |names: &[&str]| names.iter().map(|n| n.to_string()).collect::<Vec<_>>();
+        let names = |misses: Vec<&Fix>| misses.iter().map(|f| f.name).collect::<Vec<_>>();
+        let nfl = by_name("nfl-football-win31-ticks").unwrap();
+        let Kind::Win32Shims { program, size, .. } = nfl.kind else {
+            panic!("{} isn't a fix of shims", nfl.name);
+        };
+        let list = only(&[nfl.name]);
+        let path = format!("C:\\NFL\\{program}");
+        let no_file = |_: &str| false;
+        // Its own size: it applies, so nothing to say.
+        let file = vec![0u8; size];
+        assert!(listed_misses(Start::Win16, &path, &file, no_file, &list).is_empty());
+        // Another size: the line.
+        let other = vec![0u8; size + 1];
+        assert_eq!(
+            names(listed_misses(Start::Win16, &path, &other, no_file, &list)),
+            [nfl.name]
+        );
+        // Another program, or no list naming it: nothing.
+        let elsewhere = listed_misses(Start::Win16, "C:\\OTHER.EXE", &other, no_file, &list);
+        assert!(elsewhere.is_empty());
+        let unlisted = only(&["whales-voyage-vesa-intro"]);
+        assert!(listed_misses(Start::Win16, &path, &other, no_file, &unlisted).is_empty());
+        // A Win16 program's fixes are its task's, not the DOS loader's.
+        assert!(listed_misses(Start::Dos, &path, &other, no_file, &list).is_empty());
+
+        // A program DOS patches as it loads: its name with the code the fix
+        // looks for, and the file beside it, applies; zeros don't.
+        let whales = by_name("whales-voyage-vesa-intro").unwrap();
+        let Kind::AtLoad { programs, beside } = whales.kind else {
+            panic!("{} isn't a fix at load", whales.name);
+        };
+        let (program, code) = programs[0];
+        let list = only(&[whales.name]);
+        let path = format!("C:\\WV\\{program}");
+        let shipped = placed(code, 0, code_span(code).end + 16);
+        let beside_it = |p: &str| p.ends_with(beside.unwrap());
+        let missed = |file: &[u8], is_file: &dyn Fn(&str) -> bool| {
+            names(listed_misses(Start::Dos, &path, file, is_file, &list))
+        };
+        assert!(missed(&shipped, &beside_it).is_empty());
+        assert_eq!(missed(&shipped, &no_file), [whales.name]);
+        assert_eq!(missed(&vec![0u8; shipped.len()], &beside_it), [whales.name]);
     }
 
     #[test]
@@ -2657,8 +2812,8 @@ mod tests {
         assert_eq!(skip("C:\\MILL\\PLAYER.EXE", &["C:\\F117\\DSWAP.EXE"]), None);
         assert_eq!(skip("C:\\F117\\F117.COM", &["C:\\F117\\DSWAP.EXE"]), None);
         let off = vec!["microprose-dswap".to_string()];
-        assert!(skip_at_exec("DSWAP.EXE", |_| false, |f| enabled(f, true, &off)).is_none());
-        assert!(skip_at_exec("DSWAP.EXE", |_| false, |f| enabled(f, false, &[])).is_none());
+        assert!(skip_at_exec("DSWAP.EXE", |_| false, |f| enabled(f, true, None, &off)).is_none());
+        assert!(skip_at_exec("DSWAP.EXE", |_| false, |f| enabled(f, false, None, &[])).is_none());
     }
 
     /// A program file of zeros, a little longer than the code's last
@@ -2703,7 +2858,9 @@ mod tests {
                 assert!(patch_at_load(&path, &bytes, |_| false, |_| true).is_none());
             }
             let off = vec![fix.name.to_string()];
-            assert!(patch_at_load(&path, &bytes, is_file, |f| enabled(f, true, &off)).is_none());
+            assert!(
+                patch_at_load(&path, &bytes, is_file, |f| enabled(f, true, None, &off)).is_none()
+            );
             let renamed = format!("{dir}OTHER.EXE");
             assert!(patch_at_load(&renamed, &bytes, is_file, |_| true).is_none());
             // Not when any piece differs, or the file is too short for it.
@@ -2788,7 +2945,7 @@ mod tests {
             // Not with the fix off, under another name, or of another
             // size.
             let off = vec![fix.name.to_string()];
-            assert!(patch_win32(&path, &bytes, |f| enabled(f, true, &off)).is_none());
+            assert!(patch_win32(&path, &bytes, |f| enabled(f, true, None, &off)).is_none());
             assert!(patch_win32("C:\\GAME\\OTHER.EXE", &bytes, |_| true).is_none());
             let mut longer = bytes.clone();
             longer.push(0);
@@ -2898,7 +3055,7 @@ mod tests {
             // Not with the fix off, under another name, or of another
             // size.
             let off = vec![fix.name.to_string()];
-            assert!(decrypted_fix(&path, size, |f| enabled(f, true, &off)).is_none());
+            assert!(decrypted_fix(&path, size, |f| enabled(f, true, None, &off)).is_none());
             assert!(decrypted_fix("C:\\GAME\\OTHER.EXE", size, |_| true).is_none());
             assert!(decrypted_fix(&path, size + 1, |_| true).is_none());
             // The code as it shipped, by RVA, over the span of its pieces.
@@ -2949,7 +3106,7 @@ mod tests {
             // Not with the fix off, under another name, or of another
             // size.
             let off = vec![fix.name.to_string()];
-            assert!(win32_shims(&path, size, |f| enabled(f, true, &off)).is_empty());
+            assert!(win32_shims(&path, size, |f| enabled(f, true, None, &off)).is_empty());
             assert!(win32_shims("C:\\GAME\\OTHER.EXE", size, |_| true).is_empty());
             assert!(win32_shims(&path, size + 1, |_| true).is_empty());
         }

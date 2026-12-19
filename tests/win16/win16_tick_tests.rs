@@ -5,14 +5,14 @@
 //! others every millisecond. MMSYSTEM's timeGetTime moves on every
 //! millisecond either way, as on Windows for Workgroups 3.11
 //! (fixtures/probe-win16-ticks/). The `win32_shims=win31` setting gives
-//! the shim to every program, the game fix `vampires-coffin-win31-ticks`
-//! to The Vampire's Coffin (VAMPIRE.EXE, by name and size) alone. The
-//! programs are made byte by byte (tests/common/win16) and end with the
-//! clock's step. TOOLHELP's TimerCount stays accurate to the millisecond,
-//! and the time of a message the task gets, and GetMessageTime, are
-//! Windows 3.1's milliseconds, which never run ahead of its GetTickCount.
-//! A timer comes at the tick at which GetTickCount has moved on its
-//! period.
+//! the shim to every program, the game fixes `vampires-coffin-win31-ticks`
+//! and `nfl-football-win31-ticks` to The Vampire's Coffin (VAMPIRE.EXE)
+//! and NFL Football (NFL.EXE) alone, by name and size. The programs are
+//! made byte by byte (tests/common/win16) and end with the clock's step.
+//! TOOLHELP's TimerCount stays accurate to the millisecond, and the time
+//! of a message the task gets, and GetMessageTime, are Windows 3.1's
+//! milliseconds, which never run ahead of its GetTickCount. A timer
+//! comes at the tick at which GetTickCount has moved on its period.
 
 use crate::win16;
 
@@ -357,4 +357,90 @@ fn the_vampire_s_coffin_keeps_milliseconds_without_game_fixes() {
 fn another_size_keeps_milliseconds() {
     let (step, log) = run_vampire("ticks_vampire_size", as_vampire(true), true);
     assert_eq!(step, 1, "{log}");
+}
+
+/// The size of NFL Football's NFL.EXE (the two-floppy release of 1994),
+/// which the game fix `nfl-football-win31-ticks` matches.
+const NFL_SIZE: usize = 295_040;
+
+/// `step_of(GET_TICK_COUNT)` as the file NFL.EXE, padded to the game's
+/// size, or a byte past it when `wrong_size`.
+fn as_nfl(wrong_size: bool) -> Vec<u8> {
+    let mut file = program_named("NFL", &step_of(GET_TICK_COUNT), CODE);
+    assert!(file.len() <= NFL_SIZE);
+    file.resize(NFL_SIZE + wrong_size as usize, 0);
+    file
+}
+
+/// Run `file` as NFL.EXE, with game fixes when `fixes`.
+fn run_nfl(test: &str, file: Vec<u8>, fixes: bool) -> (u8, String) {
+    run_command(test, file.clone(), "NFL.EXE", "", |cpu, base| {
+        cpu.bus.game_fixes = fixes;
+        fs::write(base.join("NFL.EXE"), file).unwrap();
+    })
+}
+
+#[test]
+fn nfl_football_gets_windows_3_1_s_get_tick_count() {
+    // The game's play clock gains each frame's milliseconds divided by
+    // 10: steps of 1 ms in frames of a few ms give it nothing, Windows
+    // 3.1's steps of 54 or 55 give it 5 a tick.
+    let (step, log) = run_nfl("ticks_nfl", as_nfl(false), true);
+    assert!(is_tick(step), "{step}\n{log}");
+    assert!(log.contains("[game fix] nfl-football-win31-ticks"), "{log}");
+}
+
+#[test]
+fn nfl_football_keeps_milliseconds_without_game_fixes() {
+    let (step, log) = run_nfl("ticks_nfl_off", as_nfl(false), false);
+    assert_eq!(step, 1, "{log}");
+}
+
+#[test]
+fn another_size_of_nfl_exe_keeps_milliseconds() {
+    let (step, log) = run_nfl("ticks_nfl_size", as_nfl(true), true);
+    assert_eq!(step, 1, "{log}");
+}
+
+/// Run `file` as NFL.EXE with a `game_fixes` list of `only`.
+fn run_nfl_listed(test: &str, file: Vec<u8>, only: &[&str]) -> (u8, String) {
+    run_command(test, file.clone(), "NFL.EXE", "", |cpu, base| {
+        cpu.bus.game_fixes_only = Some(only.iter().map(|name| name.to_string()).collect());
+        fs::write(base.join("NFL.EXE"), file).unwrap();
+    })
+}
+
+#[test]
+fn a_game_fixes_list_that_names_nfl_football_s_fix_applies_it() {
+    let only = ["nfl-football-win31-ticks"];
+    let (step, log) = run_nfl_listed("ticks_nfl_listed", as_nfl(false), &only);
+    assert!(is_tick(step), "{step}\n{log}");
+    assert!(
+        log.contains("[game fix] nfl-football-win31-ticks: NFL"),
+        "{log}"
+    );
+    assert!(!log.contains("game_fixes lists it"), "{log}");
+}
+
+#[test]
+fn a_game_fixes_list_without_nfl_football_s_fix_keeps_milliseconds() {
+    for (test, only) in [
+        ("ticks_nfl_other", &["vampires-coffin-win31-ticks"][..]),
+        ("ticks_nfl_none", &[][..]),
+    ] {
+        let (step, log) = run_nfl_listed(test, as_nfl(false), only);
+        assert_eq!(step, 1, "{only:?}\n{log}");
+        assert!(!log.contains("[game fix]"), "{only:?}\n{log}");
+    }
+}
+
+#[test]
+fn a_listed_fix_says_when_nfl_exe_isn_t_its_file() {
+    let only = ["nfl-football-win31-ticks"];
+    let (step, log) = run_nfl_listed("ticks_nfl_listed_size", as_nfl(true), &only);
+    assert_eq!(step, 1, "{log}");
+    assert!(
+        log.contains("[game fix] nfl-football-win31-ticks: game_fixes lists it, but "),
+        "{log}"
+    );
 }

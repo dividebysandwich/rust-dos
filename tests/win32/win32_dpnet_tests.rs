@@ -189,16 +189,22 @@ fn exit(a: &mut CodeAssembler, l: &Layout, fail: &mut CodeLabel) -> Result<(), I
 }
 
 const IMPORTS: &[(&str, &[&str])] = &[
-    ("KERNEL32.dll", &["ExitProcess", "lstrcmpA"]),
+    (
+        "KERNEL32.dll",
+        &["ExitProcess", "lstrcmpA", "VirtualAlloc", "VirtualProtect"],
+    ),
     ("OLE32.dll", &["CoInitialize", "CoCreateInstance"]),
 ];
 const EXIT: usize = 0;
 const LSTRCMP: usize = 1;
-const CO_INITIALIZE: usize = 2;
-const CO_CREATE: usize = 3;
+const VIRTUAL_ALLOC: usize = 2;
+const VIRTUAL_PROTECT: usize = 3;
+const CO_INITIALIZE: usize = 4;
+const CO_CREATE: usize = 5;
 
 const S_OK: u32 = 0;
 const E_POINTER: u32 = 0x8000_4003;
+const E_INVALIDARG: u32 = 0x8007_0057;
 const CLSCTX_INPROC_SERVER: u32 = 1;
 
 const fn dpnerr(code: u32) -> u32 {
@@ -210,6 +216,7 @@ const DPNERR_ALREADYINITIALIZED: u32 = dpnerr(0x80);
 const DPNERR_BUFFERTOOSMALL: u32 = dpnerr(0x100);
 const DPNERR_DOESNOTEXIST: u32 = dpnerr(0x180);
 const DPNERR_INVALIDDEVICEADDRESS: u32 = dpnerr(0x320);
+const DPNERR_INVALIDFLAGS: u32 = dpnerr(0x340);
 const DPNERR_INVALIDHANDLE: u32 = dpnerr(0x360);
 const DPNERR_INVALIDURL: u32 = dpnerr(0x450);
 const DPNERR_NOCONNECTION: u32 = dpnerr(0x480);
@@ -308,6 +315,7 @@ const PEER_GET_CAPS: i32 = 30;
 const LOBBIED_INITIALIZE: i32 = 3;
 const LOBBIED_REGISTER_PROGRAM: i32 = 4;
 const LOBBIED_UNREGISTER_PROGRAM: i32 = 5;
+const LOBBIED_CLOSE: i32 = 9;
 const LOBBIED_GET_CONNECTION_SETTINGS: i32 = 10;
 const ADDRESS_BUILD_FROM_URL_A: i32 = 4;
 const ADDRESS_IS_EQUAL: i32 = 7;
@@ -359,6 +367,8 @@ const SIZE: u32 = 0x110;
 const COUNT: u32 = 0x114;
 const CONNECTION: u32 = 0x118;
 const VALUE: u32 = 0x11C;
+const RO_PAGE: u32 = 0x160;
+const OLD_PROT: u32 = 0x164;
 const CAPS: u32 = 0x120;
 const HANDLER: u32 = 0x13C;
 const SP_GUID: u32 = 0x140;
@@ -772,8 +782,9 @@ fn a_client_and_a_server_cant_start_a_session_without_a_network() {
 }
 
 /// The lobbied application of a program no lobby launched: Initialize
-/// leaves the connection handle as it was, RegisterProgram writes the
-/// program's key, and a connection handle is none there is.
+/// clears a non-null connection handle to 0 and rejects an unwritable
+/// one, RegisterProgram writes the program's key, and a connection
+/// handle is none there is.
 #[test]
 fn a_lobbied_application_registers_a_program() {
     let mut d = data();
@@ -796,19 +807,24 @@ fn a_lobbied_application_registers_a_program() {
         method(a, l, fail, 3, register, &args, DPNERR_UNINITIALIZED)?;
         a.mov(eax, dword_ptr(l.at(HANDLER)))?;
         a.mov(dword_ptr(l.at(VALUE)), eax)?;
+        // 0x00200000 is outside Windows 98 SE's first MB (where
+        // IsBadWritePtr returns 1 and DX8a returns E_POINTER).
+        let bad_init = [Imm(0), Val(VALUE), Imm(0x0020_0000), Imm(0)];
+        let lobbied_init = (LOBBIED, LOBBIED_INITIALIZE);
+        method(a, l, fail, 4, lobbied_init, &bad_init, E_POINTER)?;
         a.mov(dword_ptr(l.at(CONNECTION)), 0x5A5A_5A5A)?;
         let init = [Imm(0), Val(VALUE), Ptr(CONNECTION), Imm(0)];
-        method(a, l, fail, 4, (LOBBIED, LOBBIED_INITIALIZE), &init, S_OK)?;
-        expect_at(a, l, fail, 5, CONNECTION, 0x5A5A_5A5A)?;
+        method(a, l, fail, 5, lobbied_init, &init, S_OK)?;
+        expect_at(a, l, fail, 6, CONNECTION, 0)?;
         // Registered twice, as the game does on every start: one key.
-        method(a, l, fail, 6, register, &args, S_OK)?;
         method(a, l, fail, 7, register, &args, S_OK)?;
+        method(a, l, fail, 8, register, &args, S_OK)?;
         let args = [Imm(1), Ptr(BUFFER), Ptr(SIZE), Imm(0)];
         method(
             a,
             l,
             fail,
-            8,
+            9,
             (LOBBIED, LOBBIED_GET_CONNECTION_SETTINGS),
             &args,
             DPNERR_INVALIDHANDLE,
@@ -868,6 +884,177 @@ fn a_lobbied_application_unregisters_a_program() {
     assert_eq!(run(&mut cpu), 0);
     let registry = fs::read_to_string(folder("unregister").join("REGISTRY.REG")).unwrap();
     assert!(!registry.contains("Test Game"), "{registry}");
+}
+
+/// Initialize matches Windows 98 SE / DirectX 8.0a
+/// (`fixtures/probe-dpnet-initialize`): DISABLEPARAMVAL (1) clears
+/// `pdphConnection` and does not bypass validation; mapped PAGE_READONLY
+/// `pdphConnection` returns E_POINTER before invalid flags and
+/// ALREADYINITIALIZED; bad flags beat ALREADYINITIALIZED; a failing call
+/// leaves `*pdphConnection` untouched; and a null handler returns
+/// E_POINTER on LobbiedApplication and E_INVALIDARG on Peer, Client and
+/// Server.
+#[test]
+fn initialize_matches_windows_98_se_dx8a() {
+    const MEM_COMMIT_RESERVE: u32 = 0x3000;
+    const PAGE_READONLY: u32 = 0x02;
+    const PAGE_READWRITE: u32 = 0x04;
+    const SENTINEL: u32 = 0x5A5A_5A5A;
+
+    let exe = program(&data().data, |a, l| {
+        let mut fail = a.create_label();
+        handler(a, l)?;
+        a.mov(eax, dword_ptr(l.at(HANDLER)))?;
+        a.mov(dword_ptr(l.at(VALUE)), eax)?;
+
+        // Allocate a page and protect it PAGE_READONLY.
+        push(
+            a,
+            l,
+            &[
+                Imm(0),
+                Imm(0x1000),
+                Imm(MEM_COMMIT_RESERVE),
+                Imm(PAGE_READWRITE),
+            ],
+        )?;
+        a.call(l.import(VIRTUAL_ALLOC))?;
+        a.mov(dword_ptr(l.at(RO_PAGE)), eax)?;
+        a.mov(ebx, 1)?;
+        a.test(eax, eax)?;
+        a.jz(fail)?;
+        let args = [Val(RO_PAGE), Imm(0x1000), Imm(PAGE_READONLY), Ptr(OLD_PROT)];
+        push(a, l, &args)?;
+        a.call(l.import(VIRTUAL_PROTECT))?;
+        a.mov(ebx, 2)?;
+        a.test(eax, eax)?;
+        a.jz(fail)?;
+
+        create(a, l, fail, 3, (G_CLSID_LOBBIED, G_IID_LOBBIED), LOBBIED)?;
+        let lobbied_init = (LOBBIED, LOBBIED_INITIALIZE);
+
+        // Fresh Lobbied precedence: pfn == NULL beats bad flags (2).
+        a.mov(dword_ptr(l.at(CONNECTION)), SENTINEL)?;
+        let args = [Imm(0), Imm(0), Ptr(CONNECTION), Imm(2)];
+        method(a, l, fail, 5, lobbied_init, &args, E_POINTER)?;
+        expect_at(a, l, fail, 6, CONNECTION, SENTINEL)?;
+
+        // Mapped PAGE_READONLY ph beats bad flags (2) and valid flags (0, 1).
+        let args = [Imm(0), Val(VALUE), Val(RO_PAGE), Imm(0)];
+        method(a, l, fail, 7, lobbied_init, &args, E_POINTER)?;
+        let args = [Imm(0), Val(VALUE), Val(RO_PAGE), Imm(1)];
+        method(a, l, fail, 8, lobbied_init, &args, E_POINTER)?;
+        let args = [Imm(0), Val(VALUE), Val(RO_PAGE), Imm(2)];
+        method(a, l, fail, 9, lobbied_init, &args, E_POINTER)?;
+
+        // Bad flags return DPNERR_INVALIDFLAGS and leave sentinel untouched.
+        a.mov(dword_ptr(l.at(CONNECTION)), SENTINEL)?;
+        let args = [Imm(0), Val(VALUE), Ptr(CONNECTION), Imm(2)];
+        method(a, l, fail, 10, lobbied_init, &args, DPNERR_INVALIDFLAGS)?;
+        expect_at(a, l, fail, 11, CONNECTION, SENTINEL)?;
+
+        // DPLINITIALIZE_DISABLEPARAMVAL (flags = 1) succeeds and clears handle.
+        a.mov(dword_ptr(l.at(CONNECTION)), SENTINEL)?;
+        let args = [Imm(0), Val(VALUE), Ptr(CONNECTION), Imm(1)];
+        method(a, l, fail, 12, lobbied_init, &args, S_OK)?;
+        expect_at(a, l, fail, 13, CONNECTION, 0)?;
+
+        // Already-initialized Lobbied: sentinel untouched; pfn == NULL,
+        // ph == ro, and flags == 2 each beat ALREADYINITIALIZED.
+        a.mov(dword_ptr(l.at(CONNECTION)), SENTINEL)?;
+        let args = [Imm(0), Val(VALUE), Ptr(CONNECTION), Imm(0)];
+        method(
+            a,
+            l,
+            fail,
+            14,
+            lobbied_init,
+            &args,
+            DPNERR_ALREADYINITIALIZED,
+        )?;
+        expect_at(a, l, fail, 15, CONNECTION, SENTINEL)?;
+        let args = [Imm(0), Val(VALUE), Ptr(CONNECTION), Imm(1)];
+        method(
+            a,
+            l,
+            fail,
+            16,
+            lobbied_init,
+            &args,
+            DPNERR_ALREADYINITIALIZED,
+        )?;
+        expect_at(a, l, fail, 17, CONNECTION, SENTINEL)?;
+        let args = [Imm(0), Val(VALUE), Ptr(CONNECTION), Imm(2)];
+        method(a, l, fail, 18, lobbied_init, &args, DPNERR_INVALIDFLAGS)?;
+        expect_at(a, l, fail, 19, CONNECTION, SENTINEL)?;
+        let args = [Imm(0), Imm(0), Ptr(CONNECTION), Imm(0)];
+        method(a, l, fail, 20, lobbied_init, &args, E_POINTER)?;
+        expect_at(a, l, fail, 21, CONNECTION, SENTINEL)?;
+        let args = [Imm(0), Val(VALUE), Val(RO_PAGE), Imm(0)];
+        method(a, l, fail, 22, lobbied_init, &args, E_POINTER)?;
+        method(a, l, fail, 23, (LOBBIED, LOBBIED_CLOSE), &[Imm(0)], S_OK)?;
+        method(a, l, fail, 24, (LOBBIED, RELEASE), &[], 0)?;
+
+        // Peer, Client, Server: null handler returns E_INVALIDARG (0x80070057)
+        // and beats bad flags and ALREADYINITIALIZED.
+        let mut step = 25;
+        for (clsid, iid, slot, init_idx, close_idx) in [
+            (G_CLSID_PEER, G_IID_PEER, PEER, PEER_INITIALIZE, PEER_CLOSE),
+            (
+                G_CLSID_CLIENT,
+                G_IID_CLIENT,
+                CLIENT,
+                CLIENT_INITIALIZE,
+                CLIENT_CLOSE,
+            ),
+            (
+                G_CLSID_SERVER,
+                G_IID_SERVER,
+                SERVER,
+                SERVER_INITIALIZE,
+                SERVER_CLOSE,
+            ),
+        ] {
+            let args = [
+                Ptr(clsid),
+                Imm(0),
+                Imm(CLSCTX_INPROC_SERVER),
+                Ptr(iid),
+                Ptr(slot),
+            ];
+            call(a, l, fail, step, CO_CREATE, &args, S_OK)?;
+            step += 1;
+            let init = (slot, init_idx);
+            let args = [Imm(0), Imm(0), Imm(0)];
+            method(a, l, fail, step, init, &args, E_INVALIDARG)?;
+            step += 1;
+            let args = [Imm(0), Imm(0), Imm(2)];
+            method(a, l, fail, step, init, &args, E_INVALIDARG)?;
+            step += 1;
+            let args = [Imm(0), Val(VALUE), Imm(2)];
+            method(a, l, fail, step, init, &args, DPNERR_INVALIDFLAGS)?;
+            step += 1;
+            let args = [Imm(0), Val(VALUE), Imm(1)];
+            method(a, l, fail, step, init, &args, S_OK)?;
+            step += 1;
+            let args = [Imm(0), Val(VALUE), Imm(2)];
+            method(a, l, fail, step, init, &args, DPNERR_INVALIDFLAGS)?;
+            step += 1;
+            let args = [Imm(0), Imm(0), Imm(0)];
+            method(a, l, fail, step, init, &args, E_INVALIDARG)?;
+            step += 1;
+            let args = [Imm(0), Val(VALUE), Imm(0)];
+            method(a, l, fail, step, init, &args, DPNERR_ALREADYINITIALIZED)?;
+            step += 1;
+            method(a, l, fail, step, (slot, close_idx), &[Imm(0)], S_OK)?;
+            step += 1;
+            method(a, l, fail, step, (slot, RELEASE), &[], 0)?;
+            step += 1;
+        }
+        exit(a, l, &mut fail)
+    });
+    let mut cpu = machine("init_win98se", exe);
+    assert_eq!(run(&mut cpu), 0);
 }
 
 /// The URL of the address the test makes.

@@ -54,6 +54,7 @@ mod glide;
 pub(crate) mod heap;
 pub mod identity;
 mod imagehlp;
+mod iphlpapi;
 mod imm32;
 pub(crate) mod inf;
 pub(crate) mod kernel32;
@@ -756,6 +757,8 @@ pub struct Win32 {
     /// The A20 gate and CR4 before the first program started.
     a20: bool,
     cr4: u32,
+    /// The protected-mode CR4 saved across real-mode calls (`enter_real` / `enter_user`).
+    pm_cr4: crate::savestate::Since<{ system::PM_CR4_SAVED }, u32>,
     /// The real-mode code the system called for the program and waits
     /// for, the innermost last (realmode.rs).
     real_mode: Vec<realmode::Frame>,
@@ -1770,6 +1773,7 @@ fn start(cpu: &mut Cpu) {
     win32.rm_stack = rm_stack;
     win32.a20 = a20;
     win32.cr4 = cr4;
+    *win32.pm_cr4 = cr4;
     version::start(win32);
     nls::start(win32);
     if first {
@@ -2280,7 +2284,11 @@ pub(crate) fn create_process_from(
         cpu.bus.win32.pool = memory::Pool::take(&mut cpu.bus, loader::MIN_MEMORY);
     }
     // A program whose file a game fix patches as it loads (`game_fixes`:
-    // Test Drive 4's race camera).
+    // Test Drive 4's race camera). A Win16 program's fixes are its task's
+    // (`win16::task`).
+    if !win16 {
+        cpu.bus.log_listed_misses(crate::game_fixes::Start::Win32, path, file);
+    }
     let patched = patch_at_load(cpu, path, file);
     let file = patched.as_deref().unwrap_or(file);
     let console = rust_dos_pe::Headers::parse(file)
@@ -3190,6 +3198,7 @@ crate::state_fields!(Win32 {
     rm_stack,
     a20,
     cr4,
+    pm_cr4,
     real_mode,
     exit_code,
     slice_start,

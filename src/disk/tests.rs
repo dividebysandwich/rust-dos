@@ -1611,6 +1611,40 @@ fn a_file_on_an_image_is_found_by_its_long_name() {
 }
 
 #[test]
+fn loading_an_empty_c_hides_the_current_host_folder() {
+    let base = scratch("empty_c");
+    fs::write(base.join("MARK.TXT"), b"original").unwrap();
+    let mut disk = DiskController::new(base.clone());
+    disk.empty_drive_c();
+    disk.set_current_drive(DRIVE_Z);
+    let mut w = crate::savestate::Writer::new();
+    disk.save_state(&mut w);
+
+    let mut loaded = DiskController::new(base.clone());
+    assert!(loaded.is_file("C:\\MARK.TXT"));
+    loaded.load_state(&mut crate::savestate::Reader::new(&w.buf)).unwrap();
+    assert_eq!(loaded.get_current_drive(), DRIVE_Z);
+    assert_eq!(loaded.drive_kind(DRIVE_C), Some(DriveKind::Virtual));
+    assert!(!loaded.is_file("C:\\MARK.TXT"));
+    assert!(loaded.create_file("C:\\NEW.TXT", PSP).is_err());
+    assert_eq!(fs::read(base.join("MARK.TXT")).unwrap(), b"original");
+}
+
+#[test]
+fn loading_c_without_a_host_path_keeps_an_image_in_memory() {
+    let mut disk = DiskController::new(scratch("memory_c"));
+    let image = DiskImage::blank_hard_disk("C.IMG", 8 << 20, None).unwrap();
+    disk.mount_disk_image(DRIVE_C, image, MountOptions::default()).unwrap();
+    let handle = disk.create_file("C:\\MARK.TXT", PSP).unwrap();
+    disk.close_file(handle);
+    let mut w = crate::savestate::Writer::new();
+    disk.save_state(&mut w);
+
+    disk.load_state(&mut crate::savestate::Reader::new(&w.buf)).unwrap();
+    assert!(disk.is_file("C:\\MARK.TXT"));
+}
+
+#[test]
 fn images_held_in_memory() {
     let mut disk = DiskController::new(scratch("memimage"));
     // A hard disk made for C:, and files put on it.

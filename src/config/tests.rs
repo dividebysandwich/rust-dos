@@ -1017,8 +1017,72 @@ fn game_fixes_are_on_unless_turned_off() {
     let settings = Settings::from_config(&config);
     assert!(!settings.game_fixes);
     assert_eq!(settings.game_fixes_off, ["jukebox-sb-mix", "microprose-player"]);
+    // A name no fix has stops the configuration from loading, with the
+    // setting and the name in the error.
     let config = parse("[emulator]\ngame_fixes_off=no-such-fix\n", Path::new("/cfg"), None);
-    assert_eq!(config.warnings.len(), 1, "{:?}", config.warnings);
+    assert_eq!(config.errors, ["line 2: game_fixes_off: no game fix is called 'no-such-fix'"]);
+}
+
+#[test]
+fn a_game_fixes_list_allows_only_its_fixes() {
+    let settings = Settings::from_config(&parse("[emulator]\n", Path::new("/cfg"), None));
+    assert_eq!(settings.game_fixes_only, None);
+    let config = parse(
+        "[emulator]\ngame_fixes=NFL-Football-Win31-Ticks, whales-voyage-vesa-intro\n",
+        Path::new("/cfg"),
+        None,
+    );
+    assert!(config.errors.is_empty() && config.warnings.is_empty(), "{:?}", config.errors);
+    let settings = Settings::from_config(&config);
+    assert!(settings.game_fixes);
+    let listed = ["nfl-football-win31-ticks", "whales-voyage-vesa-intro"];
+    assert_eq!(settings.game_fixes_only.as_deref(), Some(&listed.map(String::from)[..]));
+    // `none`: a list without a fix.
+    let config = parse("[emulator]\ngame_fixes=None\n", Path::new("/cfg"), None);
+    assert!(config.errors.is_empty() && config.warnings.is_empty(), "{:?}", config.errors);
+    let settings = Settings::from_config(&config);
+    assert!(settings.game_fixes);
+    assert_eq!(settings.game_fixes_only, Some(Vec::new()));
+    // The last line wins whole: `true` after a list allows every fix.
+    let text = "[emulator]\ngame_fixes=none\ngame_fixes=true\n";
+    assert_eq!(Settings::from_config(&parse(text, Path::new("/cfg"), None)).game_fixes_only, None);
+    // A value that names no fix is no list: a warning, and every fix, as
+    // without the line. Only `none` allows no fix.
+    for value in ["", ",", "\"\""] {
+        let text = format!("[emulator]\ngame_fixes={value}\n");
+        let config = parse(&text, Path::new("/cfg"), None);
+        assert!(config.errors.is_empty(), "{value}: {:?}", config.errors);
+        assert_eq!(config.warnings.len(), 1, "{:?}", config.warnings);
+        let settings = Settings::from_config(&config);
+        assert!(settings.game_fixes);
+        assert_eq!(settings.game_fixes_only, None, "{value}");
+    }
+    // An unknown name is an error that names the setting and the fix.
+    let config = parse(
+        "[emulator]\ngame_fixes=whales-voyage-vesa-intro,nfl-football-ticks\n",
+        Path::new("/cfg"),
+        None,
+    );
+    assert_eq!(config.errors, ["line 2: game_fixes: no game fix is called 'nfl-football-ticks'"]);
+}
+
+#[test]
+fn a_game_fixes_list_is_saved_as_a_list() {
+    for (only, line) in [
+        (Some(vec!["nfl-football-win31-ticks".to_string()]), "game_fixes=nfl-football-win31-ticks"),
+        (Some(Vec::new()), "game_fixes=none"),
+        (None, ""),
+    ] {
+        let settings = Settings { game_fixes_only: only.clone(), ..Settings::default() };
+        let text = crate::config::update_text("", &Settings::default(), &settings, &[], None);
+        let lines = || text.lines().map(|l| l.replace(' ', ""));
+        match line {
+            "" => assert!(!lines().any(|l| l.starts_with("game_fixes=")), "{text}"),
+            _ => assert!(lines().any(|l| l == line), "{line}\n{text}"),
+        }
+        let again = Settings::from_config(&parse(&text, Path::new("/cfg"), None));
+        assert_eq!(again.game_fixes_only, only);
+    }
 }
 
 #[test]
@@ -1779,6 +1843,7 @@ fn changed_settings() -> Settings {
         idle_skip: false,
         idle_hint: true,
         game_fixes: false,
+        game_fixes_only: None,
         game_fixes_off: vec!["jukebox-sb-mix".to_string(), "microprose-dswap".to_string()],
         known_good_notice: false,
         sound,

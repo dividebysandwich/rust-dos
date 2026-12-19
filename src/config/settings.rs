@@ -175,9 +175,11 @@ pub struct Settings {
     pub idle_skip: bool,
     /// Let Windows' idle calls wait for the next event (not exact).
     pub idle_hint: bool,
-    /// Apply the fixes for particular games (`game_fixes`), but for the
-    /// ones named in `game_fixes_off`.
+    /// Apply the fixes for particular games (`game_fixes`): only those of
+    /// `game_fixes_only` when it is a list (from a `game_fixes` list, or
+    /// `none`), and none of those named in `game_fixes_off`.
     pub game_fixes: bool,
+    pub game_fixes_only: Option<Vec<String>>,
     pub game_fixes_off: Vec<String>,
     /// Show a notice as a game starts with a configuration that its
     /// metadata calls known-good (`known_good_notice`, metadata.rs).
@@ -283,6 +285,7 @@ impl Default for Settings {
             idle_skip: true,
             idle_hint: false,
             game_fixes: true,
+            game_fixes_only: None,
             game_fixes_off: Vec::new(),
             known_good_notice: true,
             sound: SoundConfig::default(),
@@ -463,6 +466,7 @@ impl Settings {
             idle_skip: config.idle_skip.unwrap_or(default.idle_skip),
             idle_hint: config.idle_hint.unwrap_or(default.idle_hint),
             game_fixes: config.game_fixes.unwrap_or(default.game_fixes),
+            game_fixes_only: config.game_fixes_only.clone(),
             game_fixes_off: config.game_fixes_off.clone().unwrap_or(default.game_fixes_off),
             known_good_notice: config.known_good_notice.unwrap_or(default.known_good_notice),
             keyboard_layout: config.keyboard_layout.unwrap_or(default.keyboard_layout),
@@ -748,7 +752,15 @@ pub(super) fn entries(settings: &Settings, home: Option<&Path>) -> Vec<(Section,
         (Emulator, "idle_skip", yes_no(settings.idle_skip)),
         (Emulator, "idle_hint", yes_no(settings.idle_hint)),
         (Emulator, "known_good_notice", yes_no(settings.known_good_notice)),
-        (Emulator, "game_fixes", yes_no(settings.game_fixes)),
+        (
+            Emulator,
+            "game_fixes",
+            match &settings.game_fixes_only {
+                Some(only) if settings.game_fixes && only.is_empty() => Some("none".to_string()),
+                Some(only) if settings.game_fixes => Some(only.join(",")),
+                _ => yes_no(settings.game_fixes),
+            },
+        ),
         (
             Emulator,
             "game_fixes_off",

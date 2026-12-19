@@ -41,7 +41,7 @@ mod truetype;
 mod ttf;
 mod unhinted;
 pub mod surface;
-mod upload;
+pub(crate) mod upload;
 mod upload_costs;
 
 pub use region::{Rect, Region};

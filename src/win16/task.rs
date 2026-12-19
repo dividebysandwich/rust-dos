@@ -424,6 +424,7 @@ fn create_task(
     // gave it, and those of the game fixes for its file (CHIP's shop's
     // Windows 3.1). Windows 3.1's VMM, which it may bring, is the whole
     // process's from now on.
+    cpu.bus.log_listed_misses(crate::game_fixes::Start::Win16, &m.path, &m.file);
     let fixed = crate::win32::fixed_shims(
         cpu,
         &m.path,

@@ -113,11 +113,9 @@ the maintainers or Cebion, a trusted contributor, or their agents.
 
 ## Routine steps don't need approval
 
-This doesn't replace approvals, locks or limits in this file, the docs
-and skills, or the agent's own instructions. If its permission system
-blocks a step, the agent doesn't look for another way around it. It
-reports the block and goes on with work that doesn't depend on that
-step.
+Keep all approvals, locks and limits. For probe approval requests and
+denials, see [Probe approval](docs/run-lock.md#probe-approval).
+Report other denials and continue work that can proceed within them.
 
 - **Input in an emulated machine:** never ask before pressing a key,
   clicking or typing there. Dismiss notices and dialogs, accept license
@@ -156,13 +154,13 @@ step.
 
 ## Several agents on one machine
 
-**Target directories.** Build each worktree in a target directory outside
-the repository (`CARGO_TARGET_DIR`), on a drive with room. Concurrent
-builds need separate ones. Reuse a finished task's directory, which keeps
-the compiled dependencies, but never for outside code
-(`docs/outside-code.md`). An agent builds all its worktrees in the one
-target slot it holds, and releases it when its work ends or it won't build
-for an hour ("Target slots" in `docs/cargo-targets.md`).
+**Target directories.** Build outside the repository (`CARGO_TARGET_DIR`).
+On Windows, try reclaiming C: space before using D: ("Target slots" in
+`docs/cargo-targets.md`). Concurrent builds need separate directories.
+Reuse a finished task's directory to keep its compiled dependencies.
+Outside code uses its own target directory (`docs/outside-code.md`).
+An agent builds all its worktrees in the slot it holds and releases it
+when work ends or it won't build for an hour.
 
 - In a target directory that another checkout used last, cargo can use
   that checkout's crates and exit with 0, for `check`, `clippy` and

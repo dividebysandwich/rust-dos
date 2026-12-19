@@ -258,9 +258,11 @@ equivalent for (CPU speed, memory, video card, sound cards, MIDI,
 joystick, network), the drives its `[autoexec]` mounts, with paths taken
 from the package's root, and its commands. A configuration beside the
 package can be only an `[autoexec]` section. The package is C: before
-the commands run, so they can move it (`REMOUNT C D`), make one of its folders C: (`REMOUNT C X`,
-then `SUBST C: X:\GAME`) or mount another C:. What doesn't come across
-goes to the log. A folder with a `dosbox.conf` is imported the same way.
+the commands run. If D: is free, `REMOUNT C D` moves the package there.
+Then `SUBST C: D:\GAME` makes its `GAME` folder C:, or you can mount
+another C:. Use `C:` to switch back to that drive. What doesn't come
+across goes to the log. A folder with a `dosbox.conf` is imported the
+same way.
 
 **CONFIG -SET in a batch file.** A launcher that sets up the machine for
 the choice made in its menu with DOSBox's `CONFIG -set "section
