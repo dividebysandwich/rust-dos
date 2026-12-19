@@ -233,6 +233,14 @@ pub struct Bus {
     /// more speed runs through (`Pacer::end_cpu_frame`). Only differences
     /// between two points count, so a save state leaves it out.
     pub yielded: u64,
+    /// Of `Clock::stalled`, the counts charged for time a period PC's own
+    /// code took that the emulator stands in for (`stall_charged`). The
+    /// host's speed counts them neither as instructions it ran nor as
+    /// waits, and the halted share counts them as run
+    /// (`Pacer::end_cpu_frame`). Only differences between two points
+    /// count, so a save state leaves it out. On the bus, as the clock
+    /// keeps to two cache lines (`cpu::layout`).
+    pub charged: u64,
     /// What the user should hear of the host folders shared with a booted
     /// system (`shared_disk`): copies back and failures, for the screen.
     pub disk_notices: Vec<String>,
@@ -2887,6 +2895,24 @@ impl Bus {
         let before = self.clock.stalled;
         self.clock.stall_to(ticks);
         self.yielded += self.clock.stalled - before;
+    }
+
+    /// `Clock::stall` for `ns` nanoseconds that a period PC's own code
+    /// took and the emulator stands in for at almost no cost, such as
+    /// Windows 98's conversion of a DIB into a bitmap (`gdi32::upload`).
+    /// Auto's estimate of the host's speed leaves these counts out
+    /// (`charged`). Counted as `Clock::stall_offloaded` counts, they would
+    /// be instructions the host ran in no time, and a program that loads
+    /// its pictures as it starts would make the host look two or three
+    /// times as fast as it is: Deadlock II's loads as it starts took
+    /// `Auto` from about 180,000 to 545,000 to 611,000 cycles/ms. As plain
+    /// `Clock::stall` counts, they would be a device holding the
+    /// processor (`waited`), which made `Auto` start at its top speed and
+    /// then scatter.
+    pub fn stall_charged(&mut self, ns: u64) {
+        let before = self.clock.stalled;
+        self.clock.stall(ns);
+        self.charged += self.clock.stalled - before;
     }
 
     /// Start or stop the clock's periodic interrupt and the look for its

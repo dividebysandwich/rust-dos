@@ -105,3 +105,44 @@ depth16, 51c729591:
 | 30000 | 30000000000 | 2866061111 | `c3f2ac68ebc9704421ad02040a626aa1` | `68e01f39139b5cce6441fe386f958452` | 0 |
 | 45000 | 45000000000 | 4306351732 | `3ace926acff112933db2107ef8983a51` | `137a23a8d4d562750d3cee67e9537f57` | 0 |
 | 60000 | 60000000000 | 5746848889 | `3ace926acff112933db2107ef8983a51` | `d1f58b879a01de6726f76e3e650767c7` | 0 |
+
+## Scene: title on a 486
+
+    python fixtures/run.py fixtures/nfl-football/title-486.plan.json \
+        --setup trio486 --exe RUST-DOS --work WORK --name NAME \
+        --arg installed=DIR
+
+- **What it runs:** the title scene's `NFL.EXE` with no input, on
+  the machine the game's uploads are charged for: `cpu=486`, an S3
+  Trio (`svga_s3`, checked at every stop), the built-in Windows 98 SE
+  at 8 bits. 20000 cycles, from 1995-11-01 12:00:00. The stops are at
+  4 to 10 s each second, then 12, 15, 20 and 30 s, while the helmet
+  animation runs. The named answers and audio peaks are the title
+  scene's.
+- **What it shows:** the animation's frames as they come at the
+  charged speed of its SetDIBits calls. At 20000 the speed is above
+  the 486's rate (13,569 instructions a ms), so the charges are those
+  instructions' time.
+- **Limits:** no input; nothing past the title.
+
+### Results
+
+Builds: the branch at 0b1a928d3 and at a7d56de1f, whose cargo `-v`
+output shows rust-dos compiled from a checkout of that commit. The two
+runs are identical at every stop (`compare.py`: pictures, named
+answers, audio peaks), as the rule for uploads below the period rate
+doesn't reach a speed above it. a7d56de1f:
+
+| Stop (ms) | Emulated time (ns) | Instructions | Picture | Named answers | Audio peak |
+|---|---|---|---|---|---|
+| 4000 | 4000000000 | 65701901 | `585dd34502b5d51547bb42d4bd3ac50d` | `50ae78563ade6eea6c36e5695d2b6b05` | 2790 |
+| 5000 | 5000000000 | 82426221 | `db16176aaaeae36d8cbe6baf2f7bafcb` | `eeab820de89ae01f1f1a40c8bffdbb58` | 117 |
+| 6000 | 6000000000 | 99149750 | `ede23cf4c565b024795a0bc3b20da665` | `3323ae27ab1edf1127a4d28e6c0f28a2` | 21 |
+| 7000 | 7000000000 | 115875376 | `db16176aaaeae36d8cbe6baf2f7bafcb` | `759014a91ff9b642c11c53060bec68ca` | 2 |
+| 8000 | 8000000000 | 132598905 | `585dd34502b5d51547bb42d4bd3ac50d` | `e08fc5a2102a87d2f5f7662088d556d5` | 0 |
+| 9000 | 9000000000 | 149323240 | `db16176aaaeae36d8cbe6baf2f7bafcb` | `079626543ff5d781b733e8647b4de348` | 0 |
+| 10000 | 10000000000 | 166046754 | `ede23cf4c565b024795a0bc3b20da665` | `f2646124e78d304d71929ce40f2c7c31` | 0 |
+| 12000 | 12000000000 | 199495909 | `585dd34502b5d51547bb42d4bd3ac50d` | `8aca9321088c677d61f0349ba9181d7b` | 0 |
+| 15000 | 15004552600 | 249781214 | `cc14675032ffc2260d25f5b11360e5a9` | `71c9c5231a7ee56cdf224d3b6d0c8ddb` | 0 |
+| 20000 | 20000000000 | 333496778 | `db16176aaaeae36d8cbe6baf2f7bafcb` | `e19fb63b48d406f9e87adbfed98786a3` | 0 |
+| 30000 | 30000000000 | 500738650 | `db16176aaaeae36d8cbe6baf2f7bafcb` | `93275eab09fdcd9faf97ca84fcd01df2` | 0 |

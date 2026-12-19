@@ -578,6 +578,16 @@ const IDLES: f64 = 0.5;
 /// share of a measurement keeps it busy (the timer and disk interrupts
 /// still halt it a little).
 const BUSY: f64 = 0.05;
+/// The share of a measurement's counts charged for the work of Windows'
+/// code that the emulator stands in for (`Bus::stall_charged`), at or
+/// above which a measurement without frames says nothing of the program:
+/// its time went by in the charges, with few instructions run. Deadlock
+/// II's 33 bitmaps at start take over a second at the starting 3000, a
+/// window all charged, which looked like a program keeping an idling
+/// system busy and went to all the host has before any measurement of
+/// the host was taken: 2,000,000. Chosen: half, as a window with more of
+/// its time in instructions is the program's.
+const CHARGED: f64 = 0.5;
 /// Bytes a second written to video memory and moved on drives above which
 /// a program without frames is at work; a real-mode program's on drives
 /// only. Wolf moves 52 KB a second while it loads.
@@ -1526,6 +1536,8 @@ struct Mark {
     spread: f64,
     output: u64,
     io: u64,
+    /// `Bus::charged`.
+    charged: u64,
     /// The emulated time dropped behind the wall clock, and the emulated
     /// time that was at. A measurement that isn't settled leaves these for
     /// the next, whose pace covers both.
@@ -1564,6 +1576,7 @@ impl Mark {
             spread: a.spread,
             output: a.video_bytes + a.io_bytes,
             io: a.io_bytes,
+            charged: bus.charged,
         }
     }
 
@@ -2105,6 +2118,9 @@ pub struct AutoSpeed {
     /// The windows the measurement being decided spans (`WINDOW_NS`),
     /// at least one.
     windows: u32,
+    /// The share of the measurement's counts that were charged
+    /// (`CHARGED`).
+    charged: f64,
     /// Limits set after none was, trials that ended a limit whole, and
     /// trials that failed, for `/api/stats`.
     limits: u64,
@@ -2316,6 +2332,7 @@ impl AutoSpeed {
             calm: 0,
             kept_at: None,
             windows: 1,
+            charged: 0.0,
             limits: 0,
             limit_lifts: 0,
             limit_fails: 0,
@@ -2959,6 +2976,8 @@ impl AutoSpeed {
         let from = self.unsettled_from.take().unwrap_or(mark.ns);
         let spans = now.ns.saturating_sub(from) as f64 / WINDOW_NS as f64;
         self.windows = (spans.round() as u32).max(1);
+        let counts = now.icount.saturating_sub(mark.icount).max(1);
+        self.charged = now.charged.saturating_sub(mark.charged) as f64 / counts as f64;
         let paced = now.ns.saturating_sub(mark.lost_at);
         let lost = now.lost_ns.saturating_sub(mark.lost_ns);
         // Only well under what the host has (`STALLED`): Omikron's dialogue,
@@ -3696,6 +3715,10 @@ impl AutoSpeed {
             } else if !protected && !self.runs_386() {
                 base
             } else if m.halted >= IDLES {
+                clamp(judged)
+            } else if self.charged >= CHARGED {
+                // Mostly charged: Windows' own work for the program, not
+                // the program at work (`CHARGED`).
                 clamp(judged)
             } else if self.busy_os && self.idles && !self.dpmi_client && m.halted < BUSY {
                 self.flat_out = true;
@@ -6637,6 +6660,50 @@ mod tests {
     }
 
     #[test]
+    fn a_window_charged_for_windows_work_is_not_a_busy_program() {
+        use crate::timer::MAX_CYCLES;
+        // Deadlock II at the starting 3000 under the built-in Windows: its
+        // bitmaps' charges fill the first window, with no frames and few
+        // instructions run. Busy-looking, it went to all the host has
+        // while the host wasn't measured yet: 2,000,000.
+        let measure = Measurement {
+            refresh: 60.0,
+            ..STILL
+        };
+        let new = |charged| {
+            let mut auto = AutoSpeed::new(3000, None);
+            auto.set_protected_least(crate::cpu::CpuModel::PentiumII.auto_least());
+            auto.set_idles(true);
+            auto.charged = charged;
+            auto
+        };
+        let mut charged = new(1.0);
+        let least = charged.least(true, MAX_CYCLES);
+        assert_eq!(charged.decide(3000, &measure, true, MAX_CYCLES), least);
+        assert!(!charged.flat_out());
+        // Without charges, the same window is a program keeping an idling
+        // system busy, as before.
+        let mut busy = new(0.0);
+        assert_eq!(busy.decide(3000, &measure, true, MAX_CYCLES), MAX_CYCLES);
+        assert!(busy.flat_out());
+    }
+
+    #[test]
+    fn charges_leave_a_measurement_with_frames_as_it_was() {
+        // Frames say what the program needs, charged or not.
+        let measure = game(0.0005, 60.0);
+        let mut plain = AutoSpeed::new(3000, None);
+        let mut charged = AutoSpeed::new(3000, None);
+        let (mut a, mut b) = (20_000, 20_000);
+        for _ in 0..8 {
+            charged.charged = 0.8;
+            a = plain.decide(a, &measure(a), true, HOST);
+            b = charged.decide(b, &measure(b), true, HOST);
+            assert_eq!(a, b);
+        }
+    }
+
+    #[test]
     fn a_dos_extender_program_that_waited_is_not_a_system_that_idles() {
         let measure = |halted| Measurement {
             halted,
@@ -7252,6 +7319,30 @@ mod tests {
             }
             (cut, next)
         }
+    }
+
+    #[test]
+    fn a_start_spent_in_charges_does_not_go_to_all_the_host_has() {
+        use crate::timer::MAX_CYCLES;
+        // Frames of nothing but charges at the starting 3000, under a
+        // system seen idling, before any measurement of the host
+        // (`host_max` at `MAX_CYCLES`).
+        let mut cpu = crate::cpu::Cpu::new(std::path::PathBuf::from("."));
+        let bus = &mut cpu.bus;
+        let mut auto = AutoSpeed::new(3000, None);
+        auto.set_protected_least(crate::cpu::CpuModel::PentiumII.auto_least());
+        auto.set_idles(true);
+        bus.set_cycles_per_ms(3000);
+        let mut speeds = Vec::new();
+        for _ in 0..120 {
+            bus.stall_charged(16_666_667);
+            if let Some(speed) = auto.update(bus, true, MAX_CYCLES, 0) {
+                speeds.push(speed);
+                bus.set_cycles_per_ms(speed);
+            }
+        }
+        assert!(!speeds.is_empty());
+        assert!(speeds.iter().all(|&s| s < MAX_CYCLES), "{speeds:?}");
     }
 
     #[test]
