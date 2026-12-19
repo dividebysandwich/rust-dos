@@ -1,0 +1,17 @@
+{
+ "args": {
+  "game": {
+   "REGISTRY.REG": "bc0a5360b7019a3abe65256881966638",
+   "Program Files/Microsoft Games/MechWarrior Vengeance/mw4.exe": "613cf7781ad0ba3157f4c857dd8992b8",
+   "Program Files/Microsoft Games/MechWarrior Vengeance/MW4.ICD": "601ca0dd2171850f7162b35218764e24",
+   "WINDOWS/Fonts/ABAEXBC.TTF": "72b7b80a3cc1f88448c63cbadbc3b9b6",
+   "WINDOWS/Fonts/ARLRDBD.TTF": "b127ac4f613daedfd08210cad1a7014b",
+   "WINDOWS/Fonts/MICROSBE.TTF": "849cdd1d24ebd3112f7104dea8288f24",
+   "WINDOWS/Fonts/VERDREF.ttf": "717ffac1e1cec15597f0d94026c569ef"
+  },
+  "disc": {
+   ".": "300467cb87257afd6576c4d66bd6cd1b",
+   "MechWarrior 4 - Vengeance (USA) (Disc 1).bin": "39d178db1e61480029cab47d6134ed7b"
+  }
+ }
+}
