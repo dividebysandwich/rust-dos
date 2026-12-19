@@ -817,8 +817,9 @@ fn icon_bitmap(cpu: &mut Cpu, child: u32) -> u32 {
     // In the display's format whatever the screen's DC of the cache
     // makes: a program's SetDIBits of RLE codes into a 1-bit section
     // through that DC leaves it making 1-bit bitmaps
-    // (`gdi32::dc::Dc::one_bit`), which LoadBitmap keeps off its
-    // bitmaps too.
+    // (`gdi32::dc::Dc::one_bit`). The probes show LoadBitmap's bitmaps
+    // keeping the display's format on such a DC; USER's MDI icon wasn't
+    // probed, and is made as LoadBitmap's are, as on main.
     let depth = gdi32::dc::device_depth(cpu) as u16;
     let bitmap = gdi32::bitmap::new_ddb(cpu, cx, cy, depth);
     let mem = gdi32::dc::create_compatible_dc(cpu, &[screen]).unwrap_or(0);

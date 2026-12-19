@@ -1905,9 +1905,11 @@ fn one_bit_sections_take_windows_entries() {
 /// section. As many pixels differ from SetDIBits straight into the
 /// section as in the log, and the first 48 that differ are those it
 /// lists. The lines from 5:5:5 bits are left out: rust-dos repeats
-/// green's top bit as its sixth there, so x=95's 003363 goes to 1 and
-/// 1119 pixels differ where the log has 1150, which a 0 as the sixth bit
-/// gives. What the Trio64 stored wasn't read back (#4643).
+/// green's top bit as its sixth there, as the Trio64's GetPixel in the
+/// timing logs bears out, and then x=95's 003363 goes to 1 and 1119
+/// pixels differ where the log has 1150. The Trio64's rule from 5:6:5
+/// into 1 bit is the likelier cause, and no probe has isolated it
+/// (#4643).
 #[test]
 fn trio64_display_bitmaps_take_windows_bits() {
     const BW: u32 = 128;

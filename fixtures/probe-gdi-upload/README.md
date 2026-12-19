@@ -372,15 +372,16 @@ same at each depth but where it says:
   rust-dos widens 5:5:5 green into such a bitmap as the conversions
   between other formats do, its top bit repeated as the sixth, and gives
   1119 and misses x=95's 003363 of the 48 listed. A 0 as green's sixth bit
-  gives 1150 and the 48, but the Trio64's stored values were never read
-  back: the count rests on rust-dos's own rule from 5:6:5 into 1 bit, and
-  GetPixel's 008400 after 5:5:5 0x0200 in the timings
+  would give 1150 and the 48 under rust-dos's own rule from 5:6:5 into 1
+  bit, but the stored values point the other way. In the timings
   (`pii350-trio64-w32-16bpp.txt`, `486-trio64-w32-16bpp.txt`,
-  `x-486-trio64-16.txt`) fits both readings. With that 0, 5:5:5 white
-  would be stored as 0xFFDF through LoadBitmap, LoadImage and
-  OleLoadPicture too, so rust-dos keeps the top bit repeated until a probe
-  reads the stored values back (#4643). CreateDIBitmap's CBM_INIT goes the
-  same way.
+  `x-486-trio64-16.txt`) the Trio64's GetPixel at 16 bits shifts each
+  channel and leaves its low bits 0 (00985468, 00a86458, 00e82818), so
+  its 008400 after 5:5:5 0x0200 is a stored green of 33: the top bit
+  repeated, as rust-dos widens. That reading assumes GetPixel converts
+  every stored value the same way. So the 1150 more likely comes from the
+  Trio64's rule from 5:6:5 into 1 bit, which no probe has isolated
+  (#4643). CreateDIBitmap's CBM_INIT goes the same way.
   At 24 bits the ViRGE's bitmap of 5:6:5 bits set by SetDIBits went into
   1 bit otherwise than rust-dos's for 3 of the 127 values listed, in
   every line. No widening of 5:6:5 to 8 bits a channel that was tried

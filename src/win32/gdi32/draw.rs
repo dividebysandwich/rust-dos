@@ -1825,9 +1825,10 @@ impl Translate {
         // bits on every card (`surface::ddb_masks`), as the Trio64's driver
         // made its bitmaps, which went into a 1-bit section as 5:6:5 bits
         // do (gaps-pii350-trio64-w32-16.txt). SetDIBits widens 5:5:5 bits
-        // into them as `convert` does, green's top bit repeated, so the
-        // log's 1150 pixels from those isn't reproduced (1119 differ):
-        // what the Trio64 stored wasn't read back (#4643). The ViRGE's
+        // into them as `convert` does, green's top bit repeated, which the
+        // Trio64's GetPixel in the timing logs bears out; the log's 1150
+        // pixels from those aren't reproduced (1119 differ), most likely
+        // through its rule from 5:6:5 into 1 bit (#4643). The ViRGE's
         // went as 5:5:5 bits do, and at 24 bits 3 of 127 values went
         // otherwise than here, so rust-dos departs from it there (#4610).
         let rare = (map.is_none() && src.bpp > 8 && !dst.mono && dst.bpp <= 8).then(|| {
