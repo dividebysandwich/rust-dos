@@ -73,9 +73,12 @@ impl Machine {
                 let bitmap = m.call("CreateDIBSection", &[m.hdc, at, 0, at + 64, 0, 0]);
                 assert_ne!(bitmap, 0);
                 m.call("SelectObject", &[m.hdc, bitmap]);
-                // The probe's DC had StretchDIBits draw into it before the
-                // cases these tests follow, so their first one leaves
-                // error 87 too (`bitmap::stretch_report`).
+                // Windows 98 SE left error 87 from the first DIB drawn at
+                // another size into the probe's DC ("StretchDIBits: 1 err
+                // 87" in results-win98se-86box.txt), which a new DC
+                // doesn't usually do (`bitmap::stretch_report`): these
+                // tests follow that DC, so theirs starts as one that has
+                // stretched.
                 *crate::win32::gdi32::gdi(&mut m.cpu)
                     .dc_mut(m.hdc)
                     .unwrap()
@@ -1178,6 +1181,44 @@ fn a_blit_records_dib_leaves_error_87_on_a_top_down_section() {
     }
 }
 
+/// A BITBLT record of an 8-bit DIB into a bitmap of the 16-bit desktop
+/// gets no exemption for its depth, as a STRETCHDIBITS record of it does:
+/// it leaves no error the first time and 87 after, as on Windows 98 SE
+/// ("BITBLT record of 8 bits into a bitmap: err 0, again 87" and
+/// "STRETCHDIBITS record of 8 bits into a bitmap: err 0, again 0" in
+/// fixtures/probe-enh-metafile/results-depth-win98se-86box.txt).
+#[test]
+fn a_blit_record_of_8_bits_gets_no_exemption_for_its_depth() {
+    let mut m = Machine::new("blit-8");
+    set_depth(&mut m, 16);
+    let mut header = vec![40, 4, 2, 8 << 16 | 1, 0, 0, 0, 0, 256, 0];
+    header.extend((0..256u32).map(|i| i * 0x01_0101));
+    let mut bitblt = vec![10, 10, 13, 11, 10, 10, 4, 2, SRCCOPY, 0, 0];
+    bitblt.extend([F1, 0, 0, F1, 0, 0, 0, 0, 100, 1064, 1164, 8]);
+    bitblt.extend(&header);
+    bitblt.extend([0, 0]);
+    let mut stretch = vec![10, 10, 14, 11, 10, 10, 0, 0, 4, 2, 80, 1064, 1144, 8, 0];
+    stretch.extend([SRCCOPY, 5, 2]);
+    stretch.extend(&header);
+    stretch.extend([0, 0]);
+    for (what, record, errors) in [
+        ("BITBLT", (76, &bitblt[..]), [0, 87]),
+        ("STRETCHDIBITS", (81, &stretch[..]), [0, 0]),
+    ] {
+        let data = metafile(&[record]);
+        let hdc = m.call("CreateCompatibleDC", &[0]);
+        let bitmap = m.call("CreateBitmap", &[64, 64, 1, 16, 0]);
+        m.call("SelectObject", &[hdc, bitmap]);
+        let h = m.load(&data);
+        let rect = m.words(0x200, &FULL.map(|v| v as u32));
+        for error in errors {
+            let played = m.result("PlayEnhMetaFile", &[hdc, h, rect]);
+            assert_eq!(played, (1, error), "{what}");
+        }
+        m.call("DeleteEnhMetaFile", &[h]);
+    }
+}
+
 /// A row of `n` 24-bit pixels, pixel k white but for bit k, as the
 /// probe's sweep has them: the words of its bits.
 fn bit_pixels(n: usize) -> Vec<u32> {
@@ -2160,14 +2201,17 @@ fn stretch_di_bits_leaves_no_error_the_first_time_into_a_dc() {
     m.call("SelectObject", &[again, bitmap]);
     assert_eq!(stretch(&mut m, again, 5), 0);
     // After a BitBlt from another DC the first leaves 87, after a PatBlt
-    // none ("first BitBlt from a bitmap into", "first PatBlt into").
-    for (blit, error) in [("BitBlt", 87), ("PatBlt", 0)] {
+    // or a BitBlt from the DC itself none ("first BitBlt from a bitmap
+    // into", "first PatBlt into", "first BitBlt from itself into").
+    for (blit, error) in [("BitBlt", 87), ("PatBlt", 0), ("itself", 0)] {
         let (to, _) = new_dc(&mut m);
         let from = m.call("CreateCompatibleDC", &[0]);
         let mono = m.call("CreateBitmap", &[4, 4, 1, 1, 0]);
         m.call("SelectObject", &[from, mono]);
         if blit == "BitBlt" {
             m.call("BitBlt", &[to, 0, 0, 4, 4, from, 0, 0, SRCCOPY]);
+        } else if blit == "itself" {
+            m.call("BitBlt", &[to, 0, 0, 4, 4, to, 20, 20, SRCCOPY]);
         } else {
             m.call("PatBlt", &[to, 0, 0, 4, 4, 0x00FF_0062]);
         }
@@ -2198,9 +2242,10 @@ fn stretch_di_bits_leaves_no_error_the_first_time_into_a_dc() {
 
 /// DrawDibDraw at another size into a memory DC counts as its first
 /// stretch, so StretchDIBits at another size after it leaves error 87,
-/// and a 24-bit DIB at its size on the 16-bit desktop counts into a
-/// bottom-up DIB section only, as on Windows 98 SE ("first DrawDibDraw at
-/// another size into" and "at its size into" in
+/// and a 24-bit DIB at its size counts on the 8-bit desktop, and on the
+/// 16-bit desktop into a bottom-up DIB section of 24 bits only, as on Windows 98 SE ("first
+/// DrawDibDraw at another size into", "at its size into" and "of 24 bits
+/// at its size into a bottom-up section of 16 bits" in
 /// results-depth-win98se-86box.txt).
 #[test]
 fn drawdib_counts_as_the_dcs_first_stretch() {
@@ -2210,14 +2255,20 @@ fn drawdib_counts_as_the_dcs_first_stretch() {
     let info = m.words(0x500, &[40, 2, 2, 24 << 16 | 1, 0, 0, 0, 0, 0, 0]);
     let bits = m.words(0x400, &[0; 4]);
     let hdd = draw_dib_open(&mut m.cpu, &[]).unwrap();
-    for (dxd, height, error) in [(2, 0, 0), (5, 0, 87), (2, 64, 87), (2, -64, 0)] {
+    for (dxd, height, depth, error) in [
+        (2, 0, 0, 0),
+        (5, 0, 0, 87),
+        (2, 64, 24, 87),
+        (2, -64, 24, 0),
+        (2, 64, 16, 0),
+    ] {
         let hdc = m.call("CreateCompatibleDC", &[0]);
         let made = if height == 0 {
             m.call("CreateBitmap", &[64, 64, 1, 16, 0])
         } else {
             let section = m.words(
                 0x600,
-                &[40, 64, height as u32, 24 << 16 | 1, 0, 0, 0, 0, 0, 0],
+                &[40, 64, height as u32, depth << 16 | 1, 0, 0, 0, 0, 0, 0],
             );
             m.call("CreateDIBSection", &[hdc, section, 0, m.at + 0x700, 0, 0])
         };
@@ -2227,7 +2278,22 @@ fn drawdib_counts_as_the_dcs_first_stretch() {
         assert_eq!(draw_dib_draw(&mut m.cpu, &args), Some(1));
         let stretch = [hdc, 10, 10, 5, 2, 0, 0, 2, 2, bits, info, 0, SRCCOPY];
         let got = m.result("StretchDIBits", &stretch).1;
-        assert_eq!(got, error, "DrawDibDraw {dxd} wide, section {height}");
+        assert_eq!(got, error, "DrawDibDraw {dxd} wide into {height}, {depth}");
+    }
+    // On the 8-bit desktop DrawDib dithers a DIB of 24 bits, which counts
+    // at its size, and one of 32 bits doesn't ("first DrawDibDraw at its
+    // size into a bitmap" and "of 32 bits at its size into").
+    set_depth(&mut m, 8);
+    let deep = m.words(0x580, &[40, 2, 2, 32 << 16 | 1, 0, 0, 0, 0, 0, 0]);
+    for (dib, error) in [(info, 87), (deep, 0)] {
+        let hdc = m.call("CreateCompatibleDC", &[0]);
+        let made = m.call("CreateBitmap", &[64, 64, 1, 8, 0]);
+        assert_ne!(made, 0);
+        m.call("SelectObject", &[hdc, made]);
+        let args = [hdd, hdc, 0, 0, 2, 2, dib, bits, 0, 0, 2, 2, 0];
+        assert_eq!(draw_dib_draw(&mut m.cpu, &args), Some(1));
+        let stretch = [hdc, 10, 10, 5, 2, 0, 0, 2, 2, bits, info, 0, SRCCOPY];
+        assert_eq!(m.result("StretchDIBits", &stretch).1, error, "{dib:X}");
     }
 }
 

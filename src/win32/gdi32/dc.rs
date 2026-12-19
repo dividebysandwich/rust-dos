@@ -265,8 +265,8 @@ pub struct Dc {
     pub path_state: u32,
     /// A printer DC's printer, None for any other DC.
     pub print: Since<{ super::print::PRINT_SAVED }, Option<super::print::Printing>>,
-    /// Whether StretchDIBits drew into the DC at another size or mirrored
-    /// (`bitmap::stretch_report`).
+    /// Whether something stretched into the DC, after which StretchDIBits
+    /// at another size leaves error 87 (`first_stretch`).
     pub stretched: Since<STRETCHED_SAVED, bool>,
 }
 

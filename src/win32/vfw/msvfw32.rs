@@ -1944,7 +1944,9 @@ pub(crate) fn draw_dib_draw(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     // Drawn at another size it counts as the DC's first stretch, after
     // which StretchDIBits at another size leaves error 87
     // (`gdi32::bitmap::stretch_report`; "first DrawDibDraw at another
-    // size" in fixtures/probe-enh-metafile/results-depth-win98se-86box.txt).
+    // size" in fixtures/probe-enh-metafile/results-depth-win98se-86box.txt),
+    // and at its size as `at_its_size_counts` says. A Cinepak picture is
+    // drawn from 8 bits, as a DIB of 8 bits at its size, which doesn't.
     let stretched = dxd != dxs || dyd != dys;
     if draw_cinepak_8(cpu, slot, hdc, dst_rect, src_rect, background) {
         if stretched {
@@ -2006,24 +2008,32 @@ pub(crate) fn draw_dib_draw(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         crate::win32::gdi32::palette::select_palette(cpu, &[hdc, old, 1]);
     }
     let drawn = drawn?;
-    if drawn && (stretched || halftone || bottom_up_24(cpu, hdc, src_info)) {
+    if drawn && (stretched || at_its_size_counts(cpu, hdc, src_info, halftone)) {
         crate::win32::gdi32::dc::mark_stretched(cpu, hdc);
     }
     Some(drawn as u32)
 }
 
-/// Whether DrawDibDraw at its size of the DIB `info` into `hdc` counts as
-/// the DC's first stretch without stretching or dithering (`draw_dib_draw`
-/// counts those): on Windows 98 SE a DIB of 24 bits does on the 16-bit
-/// desktop into a bottom-up DIB section, and not into a top-down one or
-/// a bitmap, nor on a desktop of 24 or 32 bits; one of 8 bits never does
-/// ("first DrawDibDraw at its size into" and "first DrawDibDraw of 8 bits
-/// at its size into" in
-/// fixtures/probe-enh-metafile/results-depth-win98se-86box.txt, on the
-/// S3 ViRGE and Trio64). DIBs of 16 and 32 bits weren't probed.
-fn bottom_up_24(cpu: &mut Cpu, hdc: u32, info: u32) -> bool {
+/// Whether DrawDibDraw at its size of the DIB `info` into `hdc`, dithered
+/// to the halftone palette if `halftone`, counts as the DC's first
+/// stretch (`draw_dib_draw` counts one at another size). On Windows 98 SE
+/// only a DIB of 24 bits does: on the 8-bit desktop, where it is
+/// dithered, into any target, and on the 16-bit desktop into a bottom-up
+/// DIB section of 24 bits, not one of 8 or 16 bits, a top-down one or a
+/// bitmap; not on a desktop of 24 or 32 bits. DIBs of 8, 16 and 32 bits
+/// don't ("first DrawDibDraw at its size into" and "first DrawDibDraw of
+/// ... bits at its size into" in
+/// fixtures/probe-enh-metafile/results-depth-win98se-86box.txt and
+/// results-depth-trio64-win98se-86box.txt).
+fn at_its_size_counts(cpu: &mut Cpu, hdc: u32, info: u32, halftone: bool) -> bool {
     use crate::win32::gdi32::{dc, gdi};
-    if dc::device_depth(cpu) != 16 || read_info(cpu, info).is_none_or(|i| i.bit_count != 24) {
+    if read_info(cpu, info).is_none_or(|i| i.bit_count != 24) {
+        return false;
+    }
+    if halftone {
+        return true;
+    }
+    if dc::device_depth(cpu) != 16 {
         return false;
     }
     let Some(target) = gdi(cpu).dc(hdc).map(|d| d.attrs.bitmap) else {
@@ -2031,8 +2041,7 @@ fn bottom_up_24(cpu: &mut Cpu, hdc: u32, info: u32) -> bool {
     };
     gdi(cpu)
         .bitmap(target)
-        .and_then(|b| b.dib.as_ref())
-        .is_some_and(|d| !d.top_down)
+        .is_some_and(|b| b.bpp == 24 && b.dib.as_ref().is_some_and(|d| !d.top_down))
 }
 
 /// On a display of 256 colours, draws the picture of a Cinepak source as

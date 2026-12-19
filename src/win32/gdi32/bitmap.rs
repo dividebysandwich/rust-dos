@@ -1421,10 +1421,10 @@ pub fn stretch_di_bits(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 ///   Trio64's of 32, a DIB of 8 bits on a desktop of 8 or 16, one of 16
 ///   bits on a desktop of 16 and one of 32 on a desktop of 32, not
 ///   mirrored, into a bitmap of the screen's format, the screen or a
-///   window, not a monochrome bitmap. The Trio64's 16-bit desktop
-///   leaves error 87 for a DIB of 16 bits too, as its bitmaps keep 6
-///   bits of green (#4615); this follows the ViRGE, as the rest of the
-///   emulator's GDI does.
+///   window, not a monochrome bitmap, and not a BITBLT or STRETCHBLT
+///   record ("BITBLT record of 8 bits into"). The Trio64's 16-bit desktop
+///   leaves error 87 for a DIB of 16 bits too; this follows the ViRGE,
+///   as the rest of the emulator's GDI does (#4615).
 /// - The first of the others into a memory DC, a call's or a record's,
 ///   of any DIB, size, mirror or bitmap ("first StretchDIBits into" and
 ///   "first ... record into", on both cards and every desktop), unless a
@@ -1433,8 +1433,11 @@ pub fn stretch_di_bits(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 ///   SetDIBitsToDevice of rows above its band (`set_di_bits_to_device`)
 ///   drew into it before. PatBlt, Rectangle, SetDIBitsToDevice of rows in
 ///   its band and records without a DIB don't count. A new DC with the
-///   same bitmap starts again; a new bitmap in the same DC doesn't. The screen's and windows' DCs, which Windows 98 SE keeps
-///   in a cache of its own, left error 87 every time.
+///   same bitmap starts again; a new bitmap in the same DC doesn't. The
+///   screen's and windows' DCs left error 87 every time. Now and then
+///   Windows 98 SE left 87 the first time too, in the probe's own DC
+///   always: what decides that wasn't found, and this follows the usual
+///   answer (fixtures/probe-enh-metafile/README.md).
 pub fn stretch_report(cpu: &mut Cpu, args: &[u32; 13], api: bool, blit: bool) -> bool {
     let [hdc, x, y, w, h, _, _, ws, hs, ..] = args.map(|v| v as i32);
     let Some(dc) = gdi(cpu).dc(hdc as u32) else {
@@ -1483,7 +1486,10 @@ pub fn stretch_report(cpu: &mut Cpu, args: &[u32; 13], api: bool, blit: bool) ->
     let mirrored = (dx < 0) != (ws < 0) || (dy < 0) != (hs < 0);
     if let Some(info) = read_info(cpu, args[10], args[11], hdc as u32) {
         let desktop = super::dc::device_depth(cpu);
-        if own && !mirrored && matches!((info.bpp, desktop), (8, 8 | 16) | (16, 16) | (32, 32)) {
+        // Not a BITBLT's or STRETCHBLT's: one of 8 or 16 bits left 87 on
+        // the 16-bit desktop ("BITBLT record of 8 bits into").
+        let depth = matches!((info.bpp, desktop), (8, 8 | 16) | (16, 16) | (32, 32));
+        if own && !mirrored && !blit && depth {
             return false;
         }
     }
