@@ -279,6 +279,15 @@ pub fn prompt(cpu: &mut Cpu) {
     let reads_line =
         cpu.shell_wait.is_none() && cpu.pending_command.is_none() && !cpu.batch.is_active();
     if reads_line {
+        // The prompt runs in the text mode: what `load_shell` left alone
+        // for a batch file's next command, because DOS keeps the mode a
+        // program ended in, comes back to it here, with a blank screen.
+        if !cpu.prompt_text_mode() {
+            video::bios::reset_for_shell(&mut cpu.bus);
+            cpu.bus.vga.vram_text.fill(0);
+            cpu.bus.text_mem_mut().as_chunks_mut::<2>().0.fill([0x20, 0x07]);
+            cpu.bus.vga.mark_dirty_full();
+        }
         prompt_break(cpu);
     }
     // RC left to run a command line, which has run: RC comes back, its
