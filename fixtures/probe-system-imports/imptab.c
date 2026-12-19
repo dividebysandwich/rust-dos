@@ -202,6 +202,34 @@ static void child(const char *mode)
         gained("gained", names, count);
         return;
     }
+    else if (lstrcmpA(mode, "dataproc") == 0) {
+        HMODULE d = LoadLibraryExA("QUARTZ.DLL", NULL, LOAD_LIBRARY_AS_DATAFILE);
+        HMODULE base = (HMODULE)((DWORD)d & ~1UL);
+        FARPROC f;
+        HRSRC r;
+        BOOL freed;
+        out += wsprintfA(out, "QUARTZ.DLL loaded as data: %08lx\r\n", (DWORD)d);
+        SetLastError(0);
+        f = GetProcAddress(d, "DllGetClassObject");
+        out += wsprintfA(out, "GetProcAddress(handle) %08lx, error %lu\r\n", (DWORD)f,
+                         GetLastError());
+        SetLastError(0);
+        f = GetProcAddress(base, "DllGetClassObject");
+        out += wsprintfA(out, "GetProcAddress(handle & ~1) %08lx, error %lu\r\n", (DWORD)f,
+                         GetLastError());
+        SetLastError(0);
+        r = FindResourceA(d, MAKEINTRESOURCEA(1), MAKEINTRESOURCEA(16));
+        out += wsprintfA(out, "FindResource(handle, VS_VERSION_INFO) %08lx, error %lu\r\n",
+                         (DWORD)r, GetLastError());
+        if (r != NULL)
+            out += wsprintfA(out, "SizeofResource %lu, LoadResource %08lx\r\n",
+                             SizeofResource(d, r), (DWORD)LoadResource(d, r));
+        SetLastError(0);
+        freed = FreeLibrary(d);
+        out += wsprintfA(out, "FreeLibrary(handle) %d, error %lu\r\n", freed, GetLastError());
+        gained("after FreeLibrary, still there", names, count);
+        return;
+    }
     else if (lstrcmpA(mode, "crtnoresolve") == 0) {
         LPTOP_LEVEL_EXCEPTION_FILTER f;
         SetUnhandledExceptionFilter(mine);
@@ -281,6 +309,7 @@ void entry(void)
     run("dataplain");
     run("exeplain");
     run("exenoresolve");
+    run("dataproc");
     out += wsprintfA(out, "done\r\n");
     flush();
     ExitWindowsEx(EWX_SHUTDOWN | EWX_FORCE, 0);
