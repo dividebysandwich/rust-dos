@@ -18,12 +18,14 @@
    "window": "hidden",
    "toadforce_gl": false,
    "renderer": [
-    "video.adapter",
-    "svga_voodoo3"
+    "video.voodoo.opengl",
+    false
    ],
    "answers": {
     "/api/status": [
-     "video.name"
+     "video.name",
+     "activity.flips",
+     "video.voodoo.triangles"
     ]
    }
   }
@@ -37,7 +39,7 @@
      "type": "wait_frame",
      "hash": "cfbda40f789884352b218d71",
      "label": "config-util",
-     "timeout_ms": 25000
+     "timeout_ms": 35000
     }
    ]
   },
@@ -45,7 +47,7 @@
    "after": {
     "wait": "config-util",
     "ms": 200,
-    "limit_ms": 30000
+    "limit_ms": 40000
    },
    "shot": "config-util",
    "input": [
@@ -67,7 +69,7 @@
    "after": {
     "wait": "eula",
     "ms": 200,
-    "limit_ms": 40000
+    "limit_ms": 50000
    },
    "shot": "eula",
    "input": [
@@ -83,7 +85,7 @@
    "after": {
     "wait": "eula",
     "ms": 10000,
-    "limit_ms": 50000
+    "limit_ms": 60000
    },
    "shot": "intro-fmv",
    "input": [
@@ -99,7 +101,7 @@
    "after": {
     "wait": "eula",
     "ms": 16000,
-    "limit_ms": 60000
+    "limit_ms": 70000
    },
    "shot": "create-pilot",
    "input": [
@@ -115,7 +117,7 @@
    "after": {
     "wait": "eula",
     "ms": 18000,
-    "limit_ms": 65000
+    "limit_ms": 75000
    },
    "shot": "roster"
   }
