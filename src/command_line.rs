@@ -737,6 +737,7 @@ mod tests {
                 "dir",
                 "import",
                 "input_script",
+                "known-good config",
                 "log",
                 "make-config config_dir",
                 "make-config dir",
