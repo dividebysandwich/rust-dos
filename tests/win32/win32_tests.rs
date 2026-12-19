@@ -36380,3 +36380,79 @@ fn alloc_console_gives_a_gui_program_the_console_s_standard_handles() {
     assert_eq!(code, 0xFF, "{text}");
     assert!(text.contains('x'), "{text}");
 }
+
+/// Windows 98 SE uses the process id and ignores a false callback
+/// result. See tests/win32/data/enumerate-loaded-modules.
+#[test]
+fn enumerate_loaded_modules_visits_the_program_even_after_a_false_return() {
+    let imports: &[(&str, &[&str])] = &[
+        ("IMAGEHLP.DLL", &["EnumerateLoadedModules"]),
+        (
+            "KERNEL32.DLL",
+            &["ExitProcess", "GetLastError", "GetCurrentProcessId"],
+        ),
+    ];
+    let exe = program(BASE, false, imports, &[0; 32], |a, l| {
+        let mut after = a.create_label();
+        let mut wrong = a.create_label();
+        a.call(after)?;
+        // The callback checks its context and records the executable.
+        a.cmp(dword_ptr(esp + 16), 42)?;
+        a.jne(wrong)?;
+        a.inc(dword_ptr(l.at(0)))?;
+        a.cmp(dword_ptr(esp + 8), BASE as i32)?;
+        let mut done = a.create_label();
+        a.jne(done)?;
+        a.mov(eax, dword_ptr(esp + 4))?;
+        a.cmp(dword_ptr(eax), i32::from_le_bytes(*b"T.EX"))?;
+        a.jne(wrong)?;
+        a.cmp(dword_ptr(esp + 12), 0)?;
+        a.je(wrong)?;
+        a.inc(dword_ptr(l.at(4)))?;
+        a.set_label(&mut done)?;
+        a.xor(eax, eax)?;
+        a.ret_1(16)?;
+        a.set_label(&mut after)?;
+        a.pop(esi)?;
+        for pid in [-1, 0, 1] {
+            a.mov(dword_ptr(l.at(0)), 0)?;
+            a.mov(dword_ptr(l.at(4)), 0)?;
+            a.push(42)?;
+            a.push(esi)?;
+            if pid == 1 {
+                a.call(l.import(3))?;
+                a.push(eax)?;
+            } else {
+                a.push(pid)?;
+            }
+            a.call(l.import(0))?;
+            a.cmp(eax, 1)?;
+            a.jne(wrong)?;
+            a.call(l.import(2))?;
+            a.cmp(eax, if pid == -1 { 87 } else { 0 })?;
+            a.jne(wrong)?;
+            a.cmp(dword_ptr(l.at(4)), if pid == -1 { 0 } else { 1 })?;
+            a.jne(wrong)?;
+            a.cmp(dword_ptr(l.at(0)), 0)?;
+            if pid == -1 {
+                a.jne(wrong)?;
+            } else {
+                a.cmp(dword_ptr(l.at(0)), 3)?;
+                a.jb(wrong)?;
+            }
+        }
+        a.push(42)?;
+        a.call(l.import(1))?;
+        a.set_label(&mut wrong)?;
+        a.push(99)?;
+        a.call(l.import(1))
+    });
+    let mut cpu = Cpu::new(scratch("enumloaded", &[("T.EXE", exe)]));
+    cpu.bus.win32.enabled = true;
+    cpu.bus.win32.version = rust_dos::config::WindowsVersion::Win98Se;
+    cpu.host_console = Some(HostConsole::default());
+    cpu.load_shell();
+    assert!(cpu.load_executable("T.EXE", None));
+    assert!(run_to_exit(&mut cpu, 200), "{}", printed(&cpu));
+    assert_eq!(cpu.errorlevel, 42, "{}", printed(&cpu));
+}

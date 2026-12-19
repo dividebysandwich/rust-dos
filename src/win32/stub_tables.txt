@@ -4264,6 +4264,7 @@ SymUnloadModule
 UnDecorateSymbolName
 ImageNtHeader
 ReBaseImage
+EnumerateLoadedModules
 
 DLL WS2_32.DLL
 accept
