@@ -332,8 +332,8 @@ DIB, and at 8 bits what
 86box.txt` is the start of an earlier version's log on another boot,
 up to the end of the `repeats`. The `-run2` to `-run10` logs of each
 card are those of nine earlier versions of the probe, newest first
-(`-run10` with only `first_more`'s first cases, the others without
-its last ones), kept for the
+(`-run10` with only an earlier form of one of `first_more`'s cases,
+the others without its last ones), kept for the
 answers that vary from run to run, counted where they come up.
 
 - **Bitmaps of the 16-bit desktop** keep 5 bits of each channel, green
@@ -448,8 +448,9 @@ answers that vary from run to run, counted where they come up.
       nothing: a page whose black square they copy prints the same file
       as one without the copy ("from a printer into a window", "into a
       display DC", "into its own DC", "into another DC of it", "printer
-      page with"; in the first two the probe prints an unused 0 after
-      the error, which reads "err 00" for error 0). Into a memory DC
+      page with"; after "into a display DC" and "into another DC of it"
+      the probe prints an unused 0 after the error, which reads "err 00"
+      for error 0). Into a memory DC
       made compatible with the printer
       they return 1 and don't count, at its size and mirrored too
       ("into a memory DC compatible with it"). The emulator's printer
@@ -617,11 +618,12 @@ answer to go by:
   leaves none ("The first `StretchDIBits` into a memory DC", above;
   #4669);
 - a blit from a deleted DC whose number a live window holds, which the
-  emulator takes as the window's and doesn't count; Windows never gives
-  the two the same number (#4673);
+  emulator takes as the window's and doesn't count; what Windows 98 SE
+  does when the two share a number wasn't probed (#4673);
 - a blit from a printer DC into a memory DC made compatible with the
-  printer, which returns 0 in the emulator, and counts mirrored, where
-  Windows 98 SE returns 1 and doesn't count (#4674).
+  printer: the `BitBlt` and the mirrored `StretchBlt` return 0 in the
+  emulator, and the mirrored one counts, where Windows 98 SE returns 1
+  and doesn't count (#4674).
 
 `EMFPRBD.EXE` matches on the 16- and 8-bit desktops but for the 16-bit
 bitmaps' values, `SetPixel`'s colours on the 8-bit desktop

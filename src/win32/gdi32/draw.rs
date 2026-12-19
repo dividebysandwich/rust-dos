@@ -1495,12 +1495,15 @@ pub fn stretch_blt(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 ///   into a bitmap, the HP LaserJet's (1 bit, 1 plane) doesn't count and
 ///   the Canon BJC-4000's (1 bit, 3 planes) does; the emulator's printer
 ///   has 24 bits, like neither, and follows the LaserJet. Blits from
-///   either printer into a memory DC fail, returning 0 and drawing
-///   nothing, but for a StretchBlt at another size, not mirrored, into a
+///   either printer into a memory DC of the screen's fail, returning 0
+///   and drawing nothing, but for a StretchBlt at another size, not mirrored, into a
 ///   bitmap or a monochrome one (from the Canon only into a monochrome
 ///   one), which draws the printer's pixels as 1-bit zeros; those that
 ///   fail count as above all the same. Into a window's or a display DC
-///   they fail, and into a printer's they return 1 and draw nothing;
+///   they fail, and into a printer's they return 1 and draw nothing.
+///   Into a memory DC made compatible with the printer they return 1
+///   and don't count, which the emulator, not knowing that DC's
+///   device, doesn't follow (#4674);
 /// - from the DC itself at another size, but for into a monochrome
 ///   bitmap, and not at its size;
 /// - from a memory DC that was deleted, which fails with no error, into
@@ -1527,18 +1530,21 @@ fn blit_marked(
     let (section, mono) = gdi(cpu).bitmap(target).map_or((false, false), |b| {
         (b.dib.is_some(), b.dib.is_none() && b.bpp == 1)
     });
-    // What counts, what Windows does with it: draws it, fails it, or
-    // draws black where a printer's pixels would go.
+    // What counts, and what Windows does with it (`Blit`): draws it,
+    // fails it, returns 1 drawing nothing, or draws a printer's pixels as
+    // 1-bit zeros.
     let mut how = Blit::Draw;
     let counts = match src {
         Some((hsrc, s)) => {
             let stretched = (s[2], s[3]) != (dst[2], dst[3]);
             let mirrored = (s[2] < 0) != (dst[2] < 0) || (s[3] < 0) != (dst[3] < 0);
             match gdi(cpu).dc(hsrc).map(|d| d.kind) {
-                // A source DC that was deleted counts, at any size; a
-                // handle that never was a DC doesn't. `blit` fails both,
-                // with no error ("first blit from a deleted DC", "from a
-                // window handle", "a bitmap handle", "the value 1234").
+                // A memory DC that was deleted counts, at any size; a
+                // deleted printer or display DC, or a handle that never
+                // was a DC, doesn't. `blit` fails them all, with no error
+                // ("first blit from a deleted DC", "from a deleted
+                // printer DC", "a deleted display DC", "from a window
+                // handle", "a bitmap handle", "the value 1234").
                 None => was_dc(cpu, hsrc),
                 // A printer's into a memory DC fails but for a
                 // StretchBlt at another size, not mirrored, into a bitmap,
@@ -1585,12 +1591,11 @@ fn blit_marked(
     done
 }
 
-/// Whether `handle` is a DC's that DeleteDC deleted. Windows' and GDI's
-/// handles share numbers here, so one a live window holds is taken as the
-/// window's, whose blit doesn't count ("first blit from a window
-/// handle"). On Windows the two never share a number; for a deleted DC
-/// whose number a window holds here, Windows would count the blit
-/// (#4673).
+/// Whether `handle` is a memory DC's that DeleteDC deleted. Windows' and
+/// GDI's handles share numbers here, so one a live window holds is taken
+/// as the window's, whose blit doesn't count ("first blit from a window
+/// handle"). Whether Windows 98 SE counts a blit from a deleted DC's
+/// number that a live window also holds wasn't probed (#4673).
 fn was_dc(cpu: &mut Cpu, handle: u32) -> bool {
     gdi(cpu).deleted_dcs.contains(&handle) && !cpu.bus.win32.user.is_window(handle)
 }
