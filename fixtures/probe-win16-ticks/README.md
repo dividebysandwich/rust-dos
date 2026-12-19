@@ -54,6 +54,16 @@ which Windows 98 needs.
   as `win a:\ticks.exe` from a floppy: `results-wfw311-86box.txt`;
   `msgtime.c` and `timers.c` the same way:
   `results-msgtime-wfw311-86box.txt`, `results-timers-wfw311-86box.txt`.
+- **Windows for Workgroups 3.11** (English OEM) on MS-DOS 6.22, on 86Box
+  6.0: the same LS-486E and 486DX2-66 with an S3 Trio64 and S3's own
+  driver at 640x480 in 256 colours, enhanced mode, no sound card (the
+  machine of `fixtures/probe-gdi-blit`'s and
+  `fixtures/probe-win16-resource-time`'s Windows 3.1 results). Each
+  program ran from WIN.INI's `run=` on a fresh copy of the machine, by
+  `fixtures/probe-gdi-upload/run_board.py` with the depth 0:
+  `results-wfw311-486-trio64.txt`,
+  `results-msgtime-wfw311-486-trio64.txt` and
+  `results-timers-wfw311-486-trio64.txt`.
 - **Windows 98 SE** (English), a new install on 86Box 6.0, on the
   standard machine of `tools/guest_probe.py`: `ticks32.c` started from
   WIN.INI's `run=` line by the script: `results-win98se-86box.txt`.
@@ -123,3 +133,17 @@ On main, rust-dos sends a timer at its period, and one of 1 ms every
 10 ms. With this change and `win32_shims=win31` the timers come at the
 same ticks as on Windows 3.11, and the messages' times, the callbacks'
 and TimerCount match its results too.
+
+The English machine with the Trio64 gave the same results as the German
+one with the Stealth64: steps of 55 ms and three of 54 ms in each
+call's 40, all 120 values ticks times 54.925 rounded down, 1977 ms of
+GetTickCount over 2000 ms of timeGetTime, messages' and timers' times
+in the same ticks, TimerCount in steps of 1 ms, and each timer at the
+same ticks (the 1000 ms timer every 1043 or 1044 ms). Its first timer
+came on time, so the German machine's late first call (275 ms) isn't
+Windows 3.1's rule. Two things differ with the machine: timeGetTime
+was 1554 ms ahead of GetTickCount here, where it was 4390 ms ahead on
+the German machine, which `Win31Ticks` copies; and GetTickCount read
+768 ms when the program started from `run=`, against 3844 to 3954 ms
+there, where the program was started by hand from a floppy. Neither
+probe shows which events the two clocks count from (#4006).

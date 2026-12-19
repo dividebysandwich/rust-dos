@@ -439,9 +439,14 @@ static void encoded(HDC dc, const char *name, unsigned width, unsigned height, u
 /* A game-like loop, to compare machines in the terms of rust-dos's
    cycles (instructions a ms): 16.16 fixed-point vertices turned by a
    sine table, a perspective divide, a store, and a float multiply every
-   8 vertices. Passes a ms, each of 64 vertices. */
+   8 vertices (Win32 only: Open Watcom 2.0's beta makes a Win16 program
+   that uses floating point import WIN87EM, and neither Windows 98 SE
+   nor Windows for Workgroups 3.11 starts it). Passes a ms, each of 64
+   vertices. */
 static volatile long sink;
+#ifdef _WIN32
 static volatile float fsink;
+#endif
 static long sines[256];
 static long out_xy[128];
 static void bench(void)
@@ -449,7 +454,9 @@ static void bench(void)
     long x, y, z, rx, rz, sx;
     unsigned k, a = 0;
     unsigned long passes = 0;
+#ifdef _WIN32
     float f = 1.0f;
+#endif
     DWORD start, elapsed;
     char line[100];
     for (k = 0; k < 256; ++k)
@@ -465,15 +472,19 @@ static void bench(void)
             sx = rx / ((rz >> 8) | 1);
             out_xy[(k * 2) & 127] = sx;
             out_xy[(k * 2 + 1) & 127] = y / ((rz >> 8) | 1);
+#ifdef _WIN32
             if ((k & 7) == 0)
                 f *= 1.0001f;
+#endif
         }
         ++a;
         ++passes;
         elapsed = timeGetTime() - start;
     } while (elapsed < 2000);
     sink = out_xy[a & 127];
+#ifdef _WIN32
     fsink = f;
+#endif
     sprintf(line, "bench passes=%lu ms=%lu\r\n", passes, elapsed);
     say(line);
 }

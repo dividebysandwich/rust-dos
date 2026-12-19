@@ -9,8 +9,10 @@ DEPTH<BPP>.EXE as C:\\DEPTH.EXE on the copy's image, sets WIN.INI's
 run= to C:\\DEPTH.EXE, starts 86Box (RUST_DOS_86BOX) on the copy, waits
 for the log's "done" and writes it to results/NAME.txt. The machine
 folder isn't changed. PROBE_LOG names the log (BLT.LOG unless set) and
-TIMEOUT the seconds it may take. As fixtures/probe-gdi-upload's
-run_board.py, which runs on Linux only.
+TIMEOUT the seconds it may take. With BPP 0, for Windows 3.1, which
+has no ChangeDisplaySettings, run= starts the probe itself, at the
+driver's depth. As fixtures/probe-gdi-upload's run_board.py, which
+runs on Linux only.
 """
 import configparser
 import os
@@ -42,11 +44,13 @@ with open(work / "86box.cfg", "w") as f:
     cfg.write(f)
 shutil.copytree(machine / "nvr", work / "nvr")
 shutil.copyfile(machine / image_name, image)
+puts = [(here / f"{exe}.EXE", "\\CAL.EXE")]
+if bpp != "0":
+    puts.append((here / f"DEPTH{bpp}.EXE", "\\DEPTH.EXE"))
 with fat_image.Volume(str(image), write=True) as v:
     guest_probe.install(
-        v, "windows",
-        [(here / f"{exe}.EXE", "\\CAL.EXE"), (here / f"DEPTH{bpp}.EXE", "\\DEPTH.EXE")],
-        [], "C:\\DEPTH.EXE", log_name, "C:\\WINDOWS")
+        v, "windows", puts, [], "C:\\CAL.EXE" if bpp == "0" else "C:\\DEPTH.EXE",
+        log_name, "C:\\WINDOWS")
     v.delete("\\DEPTH.LOG")
 
 posix = os.name == "posix"

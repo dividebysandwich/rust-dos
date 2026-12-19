@@ -464,3 +464,82 @@ depends on the memory there:
 
 rust-dos does there what "Behaviour" above gives, and never faults
 (#4365).
+
+## Windows for Workgroups 3.11
+
+`CAL16.EXE` and `LOAD16.EXE` also ran on the 486DX2-66 board with
+English Windows for Workgroups 3.11 on MS-DOS 6.22 and S3's Windows 3.1
+driver for the Trio64 (S3TRIO.DRV 1.70.04) at 640x480 and 8 bits a
+pixel, installed with Setup's defaults on the 86Box machine of the
+Windows 98 SE results: `486-trio64-w16-wfw311.txt` and
+`load-486-trio64-w16-8-wfw311.txt`. `run_board.py` runs on Windows as
+well as Linux, and with the depth 0 starts the probe itself, as Windows
+3.1 has no ChangeDisplaySettings:
+
+```sh
+./run_board.py 486-trio64-w16-wfw311 MACHINE CAL16 0
+PROBE_LOG=LOAD.LOG ./run_board.py load-486-trio64-w16-8-wfw311 MACHINE LOAD16 0
+```
+
+Open Watcom 2.0's beta makes a Win16 program that uses floating point
+import WIN87EM, and neither system started one: WfW said "Insufficient
+memory to run this application", Windows 98 SE "Access to the specified
+device, path, or file is denied", for a program of a few lines that
+only multiplies floats. One that only calls `sprintf`, which imports
+KEYBOARD, started on both. So the Win16 builds of `cal.c` leave out the
+`bench`'s float multiply, and `load.c` works out the time a call in
+integers. Built that way, both ran on the Windows 98 SE 486 again
+(`486-trio64-w16-98se-rerun.txt`,
+`load-486-trio64-w16-8-98se-rerun.txt`): every case of `cal.c` took
+within 0.8% of `486-trio64-w16.txt`'s time, but the two of 25 us
+(3.5%), and its `bench` the same 1,552 and 1,564 passes; `load.c`'s
+within 8%.
+
+Times a call, from the Win16 program at 8 bits a pixel, into a 416x158
+bitmap compatible with the screen unless the case says otherwise:
+
+| Case | Windows 98 SE | WfW 3.11 |
+|---|---|---|
+| SetDIBits, RLE8 of 2 runs a line, 1x1 | 0.25 ms | 7.47 ms |
+| the same, 416x158 | 3.59 ms | 25.95 ms |
+| the same, 416x316 | 6.92 ms | 44.83 ms |
+| RLE8, 416 runs a line | 69.3 ms | 52.8 ms |
+| RLE8 of 28 runs a line, a table of 2 / 16 / 256 colours | 6.74 / 6.72 / 6.86 ms | 20.11 / 20.50 / 27.50 ms |
+| the same at 1x1 | 0.13 / 0.14 / 0.25 ms | 0.09 / 0.50 / 7.49 ms |
+| the same, a table of 256 that changes each call | 15.1 ms | 27.6 ms |
+| the same through the window's DC with a palette like the table / another | 6.84 / 6.84 ms | 63.9 / 107.4 ms |
+| the same, DIB_PAL_COLORS | 6.79 ms | 20.39 ms |
+| uncompressed bits of 1 / 4 / 8 bits | 8.35 / 6.66 / 7.68 ms | 23.6 / 26.3 / 33.8 ms |
+| uncompressed bits of 24 / 32 bits | 37.1 / 32.8 ms | 1045 / 1045 ms |
+| CreateDIBitmap with CBM_INIT / without | 8.03 / 0.49 ms | 35.06 / 7.07 ms |
+| StretchDIBits to the bitmap / to the window, 1:1 | 9.57 / 6.93 ms | 43.6 / 44.8 ms |
+| SetDIBitsToDevice of RLE8 to the window | 6.93 ms | 37.6 ms |
+| LoadBitmap of the RLE8 / the 8-bit picture | 9.47 / 14.29 ms | 35.86 / 53.80 ms |
+| of which Find-, Load- and LockResource | 1.22 / 5.12 ms | 0.81 / 12.46 ms |
+
+On Windows for Workgroups each conversion of a DIB with 256 colours
+(DIB_RGB_COLORS) costs about 7.4 ms before its first pixel: GDI matches
+each of its colours to the system palette on every call, about 29 us a
+colour (a table of 2 took 0.09 ms at 1x1, of 16 0.50 ms, of 256 7.49
+ms), where Windows 98 SE's call took 0.25 ms. CreateDIBitmap without
+bits pays it too. DIB_PAL_COLORS, which needs no matching, took 7.1 ms
+less than DIB_RGB_COLORS. A logical palette selected in the DC makes it
+dearer still: with the window's DC and a palette of the table's
+colours selected in it, 63.9 ms, with another palette 107 ms, where
+Windows 98 SE took the same 6.84 ms. Bits of 24 and 32 bits,
+which GDI matches pixel by pixel, took a second a call.
+
+Past the colour table, RLE8 bits of 2 runs a line cost 7.5 ms, 279 ns
+a pixel and 1.8 us a line (a fit that misses the eight sizes by 1.7%
+or less), against Windows 98 SE's 3.59 ms in all at 416x158, and each
+run 65 us against Windows 98's 160 us, so at 416 runs a line WfW is the
+faster. Uncompressed 8-bit bits took 4.4 times Windows 98's time.
+
+Some calls end otherwise on WfW than on Windows 98 SE, which returned
+the lines it set for these: SetDIBitsToDevice into a memory DC returned
+-1 after 18 us, and SetDIBits of 16-bit bits or of a top-down DIB (a
+negative height) returned 0 after 15 to 230 us. And where Windows 98 SE
+returned 0, WfW returned lines: SetDIBits into a bitmap smaller or
+larger than the DIB returned 158 after 27 ms where Windows 98 SE
+returned 0 in 25 us, and SetDIBits of 0xFFFF lines returned 1 after 94
+ms where Windows 98 SE returned 0.
