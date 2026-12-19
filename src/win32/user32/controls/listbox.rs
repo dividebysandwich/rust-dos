@@ -900,6 +900,17 @@ impl Ctx {
         LB_OKAY
     }
 
+    /// LB_SETCARETINDEX: an index of -1 takes the caret off every item,
+    /// as Windows 98 does (fixtures/probe-win16-listbox-index).
+    fn set_caret_index_or_none(&mut self, index: i32, fully: bool) -> i32 {
+        if index != -1 || self.l.style & LBS_NOSEL != 0 {
+            return self.set_caret_index(index, fully);
+        }
+        self.draw_focus_rect();
+        self.l.focus = -1;
+        LB_OKAY
+    }
+
     fn select_item_range(&mut self, first: i32, last: i32, on: bool) -> i32 {
         let l = &self.l;
         if l.style & LBS_NOSEL != 0 || l.style & LBS_MULTIPLESEL == 0 {
@@ -1436,7 +1447,7 @@ impl Ctx {
                 VK_SPACE => {
                     if l.style & LBS_EXTENDEDSEL != 0 {
                         caret = l.focus;
-                    } else if l.style & LBS_MULTIPLESEL != 0 && l.focus < l.count() {
+                    } else if l.style & LBS_MULTIPLESEL != 0 && (0..l.count()).contains(&l.focus) {
                         let (focus, notify) = (l.focus, l.style & LBS_NOTIFY != 0);
                         let on = !l.items[focus as usize].selected;
                         self.set_selection(cpu, focus, on, notify);
@@ -1623,6 +1634,14 @@ pub fn listbox_proc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             Some(i) => i.data as i32,
             None => LB_ERR,
         },
+        // Windows 98 gives every item the data for an index of -1
+        // (fixtures/probe-win16-listbox-index).
+        LB_SETITEMDATA if wp as i32 == -1 => {
+            for i in &mut c.l.items {
+                i.data = lp;
+            }
+            1
+        }
         LB_SETITEMDATA => match c.l.items.get_mut(wp as usize) {
             Some(i) => {
                 i.data = lp;
@@ -1688,7 +1707,7 @@ pub fn listbox_proc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         }
         LB_SETCARETINDEX => {
             if !c.l.multi_select() && c.l.selected != -1
-                || c.set_caret_index(wp as i32, lp == 0) == LB_ERR
+                || c.set_caret_index_or_none(wp as i32, lp == 0) == LB_ERR
             {
                 LB_ERR
             } else {
@@ -1696,6 +1715,9 @@ pub fn listbox_proc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             }
         }
         LB_GETCARETINDEX => c.l.focus,
+        // Windows 98 refuses a negative index and keeps the top item
+        // (fixtures/probe-win16-listbox-index).
+        LB_SETTOPINDEX if (wp as i32) < 0 => LB_ERR,
         LB_SETTOPINDEX => c.set_top_item(wp as i32),
         LB_SETCOLUMNWIDTH => c.set_column_width(wp as i32),
         LB_GETITEMRECT => {
