@@ -4097,6 +4097,7 @@ DocumentPropertiesA
 
 DLL MPR.DLL
 WNetGetConnectionA
+WNetGetUserA
 
 DLL D3D8.DLL
 D3D8GetSWInfo

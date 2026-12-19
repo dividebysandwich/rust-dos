@@ -909,6 +909,18 @@ fn reg_connect_registry(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     Some(ERROR_SUCCESS)
 }
 
+/// The local logon name shared by ADVAPI32 and MPR.
+pub(super) fn logon_name(cpu: &mut Cpu) -> Result<Vec<u8>, u32> {
+    let root = open(cpu, HKEY_LOCAL_MACHINE)?;
+    let registry = registry::get(cpu);
+    Ok(registry
+        .find(root, "Network\\Logon")
+        .and_then(|k| registry.value(k, "username"))
+        .filter(|v| v.kind == REG_SZ)
+        .map(|v| v.data.split(|&b| b == 0).next().unwrap_or(&[]).to_vec())
+        .unwrap_or_else(|| b"User".to_vec()))
+}
+
 /// GetUserNameA: the name of the user who logged on, which Windows 95
 /// keeps in HKLM\Network\Logon, into the buffer at `args[0]` whose size
 /// is at `args[1]`, where the size it took or needs goes, with the zero.
@@ -917,14 +929,10 @@ fn get_user_name(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         unreachable!()
     };
     let room = read_32(cpu, size)?;
-    let root = key!(cpu, HKEY_LOCAL_MACHINE);
-    let registry = registry::get(cpu);
-    let name = registry
-        .find(root, "Network\\Logon")
-        .and_then(|k| registry.value(k, "username"))
-        .filter(|v| v.kind == REG_SZ)
-        .map(|v| v.data.split(|&b| b == 0).next().unwrap_or(&[]).to_vec())
-        .unwrap_or_else(|| b"User".to_vec());
+    let name = match logon_name(cpu) {
+        Ok(name) => name,
+        Err(code) => return Some(code),
+    };
     let need = name.len() as u32 + 1;
     if room < need {
         write_32(cpu, size, need);
