@@ -661,6 +661,19 @@ pub fn isctype(_: &mut Cpu, args: &[u32]) -> Option<u32> {
     is(args[0], args[1] as u16)
 }
 
+/// `_LEADBYTE` in MSVCRT's ctype table.
+const LEADBYTE: u32 = 0x8000;
+
+/// isleadbyte(c): `_LEADBYTE` (0x8000) when `c`'s low byte leads a
+/// double-byte character in the `LC_CTYPE` locale's code page, else 0.
+/// In the "C" locale (`__lc_codepage` 0) and single-byte locales, 0.
+pub fn isleadbyte(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let page = read32(cpu, var_at(V_LC_CODEPAGE))?;
+    let lead = crate::win32::nls::CodePage::by_number(page)
+        .is_some_and(|cp| cp.is_lead(args[0] as u8));
+    Some(if lead { LEADBYTE } else { 0 })
+}
+
 pub fn isascii(_: &mut Cpu, args: &[u32]) -> Option<u32> {
     Some((args[0] < 0x80) as u32)
 }

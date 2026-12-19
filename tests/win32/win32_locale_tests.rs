@@ -972,3 +972,106 @@ fn enum_calendar_info_a_enumerates_and_validates() {
     let text = std::str::from_utf8(&raw[..end]).unwrap();
     assert_eq!(text, "January|Dec|1|M/d/yy|M/d/yyyy|Gregorian Calendar|");
 }
+
+/// Runs MSVCRT's `isleadbyte` before and after `setlocale(LC_ALL, ...)`:
+/// catches a missing export, wrong return bit (0x8000), ignoring the locale's
+/// code page, or failing to mask to the low byte.
+#[test]
+fn isleadbyte_follows_the_locale_code_page() {
+    fn probe(locale: Win32Locale, dir_name: &str) -> Vec<u32> {
+        let mut data = vec![0u8; DATA_SIZE];
+        data[0x10..0x12].copy_from_slice(b"C\0");
+        let mut b = Builder::exe(BASE);
+        let iat = b
+            .imports(&[("MSVCRT.DLL", &[Imp::Name("isleadbyte"), Imp::Name("setlocale")])])
+            .concat();
+        let data_rva = b.section(
+            ".data",
+            &data,
+            pe::SCN_INITIALIZED_DATA | pe::SCN_READ | pe::SCN_WRITE,
+        );
+        let data_at = BASE + data_rva;
+        let islead = dword_ptr(iat[0] as u64);
+        let setloc = dword_ptr(iat[1] as u64);
+        let main = BASE + b.next_rva();
+        let mut m = CodeAssembler::new(32).unwrap();
+        let mut slot = 0u32;
+        let mut test_lead = |m: &mut CodeAssembler, byte_val: i32| {
+            m.push(byte_val).unwrap();
+            m.call(islead).unwrap();
+            m.add(esp, 4).unwrap();
+            m.mov(dword_ptr((data_at + RESULTS + 4 * slot) as u64), eax)
+                .unwrap();
+            slot += 1;
+        };
+        let test_setloc = |m: &mut CodeAssembler, name_at: u32| {
+            m.push(name_at as i32).unwrap();
+            m.push(0i32).unwrap(); // LC_ALL
+            m.call(setloc).unwrap();
+            m.add(esp, 8).unwrap();
+        };
+
+        // Initial "C" locale.
+        test_lead(&mut m, 0x81);
+        test_lead(&mut m, b'A' as i32);
+        // Native locale via "".
+        test_setloc(&mut m, data_at + 0x11);
+        test_lead(&mut m, -1);
+        test_lead(&mut m, 0);
+        test_lead(&mut m, b'A' as i32);
+        test_lead(&mut m, 0x81);
+        test_lead(&mut m, 0x181);
+        test_lead(&mut m, 0xFF);
+        // Back to "C".
+        test_setloc(&mut m, data_at + 0x10);
+        test_lead(&mut m, 0x81);
+
+        m.mov(dword_ptr((data_at + DONE) as u64), 1).unwrap();
+        let mut spin = m.create_label();
+        m.set_label(&mut spin).unwrap();
+        m.jmp(spin).unwrap();
+
+        let code = m.assemble(main as u64).unwrap();
+        b.section(
+            ".text",
+            &code,
+            pe::SCN_CODE | pe::SCN_READ | pe::SCN_EXECUTE,
+        );
+        b.entry(main - BASE);
+        let image = b.build();
+
+        let dir = PathBuf::from(format!("target/test_win32_locale/{dir_name}"));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        fs::write(dir.join("T.EXE"), &image).unwrap();
+
+        let mut cpu = Cpu::new(dir);
+        cpu.bus.win32.enabled = true;
+        cpu.bus.win32.locale = locale;
+        cpu.host_console = Some(HostConsole::default());
+        cpu.load_shell();
+        assert!(cpu.load_executable("T.EXE", None));
+        let mut finished = false;
+        for _ in 0..2000 {
+            cpu.bus.start_batch(cpu.bus.clock.icount + 100_000);
+            run_batch(&mut cpu, &mut NoHook, false);
+            let paged = cpu.cr0 & 0x8000_0001 == 0x8000_0001;
+            if paged && peek(&cpu, data_at + DONE) == 1 {
+                finished = true;
+                break;
+            }
+        }
+        assert!(finished, "the program didn't finish, at {:X}", cpu.eip());
+        (0..slot)
+            .map(|i| peek(&cpu, data_at + RESULTS + 4 * i))
+            .collect()
+    }
+
+    // English (CP1252): single-byte, always 0.
+    assert_eq!(probe(Win32Locale::EnUs, "isleadbyte_en"), vec![0; 9]);
+    // Japanese (CP932): 0x81 and 0x181 (masked to 0x81) return _LEADBYTE (0x8000).
+    assert_eq!(
+        probe(Win32Locale::JaJp, "isleadbyte_ja"),
+        vec![0, 0, 0, 0, 0, 0x8000, 0x8000, 0, 0]
+    );
+}

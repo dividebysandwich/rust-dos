@@ -758,4 +758,6 @@ pub static APIS: &[Api] = &[
         conv: Conv::Code(startup::CHKESP),
         handler: stubs::never_a_trap,
     },
+    // Locale-aware lead byte check (string.rs).
+    cdecl("isleadbyte", 630, 1, string::isleadbyte),
 ];
