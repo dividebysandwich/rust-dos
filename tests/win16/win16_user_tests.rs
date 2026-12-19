@@ -836,8 +836,9 @@ fn a_list_box_takes_an_index_of_ffff_as_windows_98_does() {
     // Windows 98 SE, for a Win16 program's FFFFh and a Win32 one's -1
     // alike (fixtures/probe-win16-listbox-index): LB_SETITEMDATA gives
     // every item the data and returns 1, LB_SETTOPINDEX returns LB_ERR
-    // and keeps the top item, and LB_SETCARETINDEX returns 0 and takes
-    // the caret off every item. Exit code 1, or which check failed.
+    // and keeps the top item, and LB_SETCARETINDEX returns 0, takes the
+    // caret off every item and scrolls back to the first. Exit code 1, or
+    // which check failed.
     let mut p = Program::default();
     list_of_three(&mut p, b"LISTBOX\0", 0, LB_ADDSTRING16);
     send(&mut p, LB_SETITEMDATA16, 0xFFFF, 0x77);
@@ -854,6 +855,9 @@ fn a_list_box_takes_an_index_of_ffff_as_windows_98_does() {
     expect_ax(&mut p.code, 0, 7);
     send(&mut p, LB_GETCARETINDEX16, 0, 0);
     expect_ax(&mut p.code, 0xFFFF, 8);
+    // The caret at the last item scrolled the list; -1 scrolls it back.
+    send(&mut p, LB_GETTOPINDEX16, 0, 0);
+    expect_ax(&mut p.code, 0, 9);
     p.code.emit(&[0xB0, 0x01]).exit_al();
     let (exit, log) = run("lb_index_ffff", p.build());
     assert_eq!(exit, 1, "{log}");

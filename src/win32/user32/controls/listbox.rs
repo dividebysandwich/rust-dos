@@ -900,14 +900,18 @@ impl Ctx {
         LB_OKAY
     }
 
-    /// LB_SETCARETINDEX: an index of -1 takes the caret off every item,
-    /// as Windows 98 does (fixtures/probe-win16-listbox-index).
+    /// LB_SETCARETINDEX: an index of -1 takes the caret off every item
+    /// and scrolls the first item into view, as Windows 98 does
+    /// (fixtures/probe-win16-listbox-index).
     fn set_caret_index_or_none(&mut self, index: i32, fully: bool) -> i32 {
         if index != -1 || self.l.style & LBS_NOSEL != 0 {
             return self.set_caret_index(index, fully);
         }
         self.draw_focus_rect();
         self.l.focus = -1;
+        if self.l.count() > 0 {
+            self.make_item_visible(0, fully);
+        }
         LB_OKAY
     }
 

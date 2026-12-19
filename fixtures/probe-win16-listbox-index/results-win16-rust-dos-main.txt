@@ -1,0 +1,39 @@
+start ret=0 cursel=-1 count=3 top=0 caret=0 data=100,101,102
+LB_SETCURSEL 1 ret=1 cursel=1 count=3 top=0 caret=1 data=100,101,102
+LB_SETCURSEL 0xFFFF ret=-1 cursel=1 count=3 top=0 caret=1 data=100,101,102
+LB_SETCURSEL 3 ret=-1 cursel=1 count=3 top=0 caret=1 data=100,101,102
+LB_SETCURSEL 0x8000 ret=-1 cursel=1 count=3 top=0 caret=1 data=100,101,102
+LB_GETSEL 0xFFFF ret=-1 cursel=1 count=3 top=0 caret=1 data=100,101,102
+LB_GETTEXTLEN 0xFFFF ret=-1 cursel=1 count=3 top=0 caret=1 data=100,101,102
+LB_GETTEXT 0xFFFF ret=-1 buf=unchanged
+LB_GETITEMDATA 0xFFFF ret=-1 cursel=1 count=3 top=0 caret=1 data=100,101,102
+LB_SETITEMDATA 0xFFFF ret=-1 cursel=1 count=3 top=0 caret=1 data=100,101,102
+LB_SETTOPINDEX 0xFFFF ret=0 cursel=-1 count=3 top=1 caret=0 data=100,101,102
+LB_SETTOPINDEX 2 ret=0 cursel=-1 count=3 top=1 caret=0 data=100,101,102
+LB_SETCARETINDEX 0xFFFF ret=-1 cursel=-1 count=3 top=1 caret=0 data=100,101,102
+LB_SETCARETINDEX 2 ret=0 cursel=-1 count=3 top=1 caret=2 data=100,101,102
+LB_DELETESTRING 0xFFFF ret=-1 cursel=-1 count=3 top=1 caret=2 data=100,101,102
+LB_INSERTSTRING 0xFFFF ret=3 cursel=-1 count=4 top=1 caret=2 data=100,101,102
+LB_GETTEXT 3 ret=1 buf=z
+start ret=0 selcount=0 sel=0,0,0 caret=0
+LB_SETSEL 1,0xFFFF ret=-1 selcount=0 sel=0,0,0 caret=0
+LB_SETSEL 0,0xFFFF ret=-1 selcount=0 sel=0,0,0 caret=0
+LB_SETSEL 1,1 ret=0 selcount=1 sel=0,1,0 caret=0
+LB_SETSEL 1,0xFFFFFFFF ret=0 selcount=3 sel=1,1,1 caret=0
+LB_SETSEL 0,0xFFFFFFFF ret=0 selcount=0 sel=0,0,0 caret=0
+LB_SELITEMRANGE 1,0..2 ret=0 selcount=3 sel=1,1,1 caret=0
+LB_SETCURSEL 0xFFFF ret=-1 selcount=3 sel=1,1,1 caret=0
+LB_GETSEL 0xFFFF ret=-1 selcount=3 sel=1,1,1 caret=0
+LB_SETCARETINDEX 0xFFFF ret=-1 selcount=3 sel=1,1,1 caret=0
+start ret=0 cursel=-1 count=3 textlen=0 data=100,101,102
+CB_SETCURSEL 1 ret=1 cursel=1 count=3 textlen=1 data=100,101,102
+CB_SETCURSEL 0xFFFF ret=-1 cursel=1 count=3 textlen=1 data=100,101,102
+CB_SETCURSEL 3 ret=-1 cursel=1 count=3 textlen=1 data=100,101,102
+CB_GETLBTEXTLEN 0xFFFF ret=-1 cursel=1 count=3 textlen=1 data=100,101,102
+CB_GETITEMDATA 0xFFFF ret=-1 cursel=1 count=3 textlen=1 data=100,101,102
+CB_SETITEMDATA 0xFFFF ret=-1 cursel=1 count=3 textlen=1 data=100,101,102
+CB_DELETESTRING 0xFFFF ret=-1 cursel=-1 count=3 textlen=0 data=100,101,102
+CB_GETITEMHEIGHT 0xFFFF ret=16
+CB_GETITEMHEIGHT 0 ret=16
+CB_SETITEMHEIGHT 0xFFFF,30 ret=-1 field=16 items=16
+done
