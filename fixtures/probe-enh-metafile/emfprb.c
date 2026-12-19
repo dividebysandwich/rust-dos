@@ -3971,15 +3971,15 @@ static void first_done(HDC to)
     DeleteObject(first_made);
 }
 
-/* A metafile of one record of a DIB of 4 by 2 of `bpp` bits (8, 16 or
- * 24) at 10,10, made by hand as the others here are (the emulator has
+/* A metafile of one record of a DIB of 4 by 2 of `bpp` bits (8, 16, 24
+ * or 32) at 10,10, made by hand as the others here are (the emulator has
  * no CreateEnhMetaFile yet): `kind` 0 a STRETCHDIBITS drawn at 5 by 2,
  * 2 a BITBLT at its size, 3 a STRETCHBLT at 5 by 2 and 4 a
  * SETDIBITSTODEVICE. Played into 0,0 to 100,100, it draws at its own
  * size. */
 static HENHMETAFILE depth_record(int kind, int bpp)
 {
-    DWORD colours = bpp == 8 ? 256 : 0, bits = bpp == 8 ? 2 : bpp == 16 ? 4 : 6;
+    DWORD colours = bpp == 8 ? 256 : 0, bits = bpp == 8 ? 2 : bpp == 16 ? 4 : bpp == 24 ? 6 : 8;
     DWORD table = 40 + 4 * colours, *start, i, b = (DWORD)bpp << 16 | 1;
     begin(0, 0, 100, 100);
     start = emf + at;
@@ -4358,6 +4358,113 @@ static void first_more(void)
             DeleteDC(to);
             DeleteObject(made);
         }
+    /* More records into a bitmap, the screen and a window: BITBLT and
+     * STRETCHBLT of 32 bits, SETDIBITSTODEVICE of 8, 16 and 32 bits at
+     * twice its size. */
+    for (k = 0; k < 5; k++) {
+        static const int kind[5] = {2, 3, 4, 4, 4}, depth[5] = {32, 32, 8, 16, 32};
+        for (w = 0; w < 3; w++) {
+            static const char *where[3] = {"a bitmap", "the screen", "a window"};
+            RECT *r = kind[k] == 4 ? &two : &one;
+            h = depth_record(kind[k], depth[k]);
+            window = 0;
+            screen = 0;
+            if (w == 0)
+                to = first_target(2);
+            else if (w == 1)
+                to = screen = GetDC(0);
+            else {
+                window = CreateWindowExA(0, "STATIC", "", WS_POPUP | WS_VISIBLE, 0, 0, 300, 300, 0,
+                                         0, GetModuleHandleA(0), 0);
+                to = GetDC(window);
+            }
+            SetLastError(0);
+            PlayEnhMetaFile(to, h, r);
+            a = GetLastError();
+            SetLastError(0);
+            PlayEnhMetaFile(to, h, r);
+            b = GetLastError();
+            put("%s record of %d bits%s into %s: err %lu, again %lu", kinds[kind[k]], depth[k],
+                kind[k] == 4 ? " at twice its size" : "", where[w], a, b);
+            if (w == 0)
+                first_done(to);
+            else if (w == 1)
+                ReleaseDC(0, screen);
+            else {
+                ReleaseDC(window, to);
+                DestroyWindow(window);
+            }
+            DeleteEnhMetaFile(h);
+        }
+    }
+    /* StretchBlt from the DC itself at another size, and BitBlt from the
+     * screen and from a window. */
+    for (t = 0; t < 4; t++)
+        for (k = 0; k < 3; k++) {
+            to = first_target(t);
+            SetLastError(0);
+            if (k == 0)
+                StretchBlt(to, 0, 0, 8, 8, to, 20, 20, 4, 4, SRCCOPY);
+            else if (k == 1) {
+                screen = GetDC(0);
+                BitBlt(to, 0, 0, 4, 4, screen, 0, 0, SRCCOPY);
+                ReleaseDC(0, screen);
+            } else {
+                HDC from;
+                window = CreateWindowExA(0, "STATIC", "", WS_POPUP | WS_VISIBLE, 0, 0, 100, 100, 0,
+                                         0, GetModuleHandleA(0), 0);
+                from = GetDC(window);
+                SetLastError(0);
+                BitBlt(to, 0, 0, 4, 4, from, 0, 0, SRCCOPY);
+                ReleaseDC(window, from);
+                DestroyWindow(window);
+            }
+            a = GetLastError();
+            b = first_call(to, 24, 5, 2);
+            put("first %s into %s: err %lu, then StretchDIBits 5 by 2 %lu",
+                k == 2   ? "BitBlt from a window"
+                : k == 1 ? "BitBlt from the screen"
+                         : "StretchBlt from itself at another size",
+                targets[t], a, b);
+            first_done(to);
+        }
+    /* DrawDibDraw at its size of 16 and 32 bits into a bitmap, and of 16,
+     * 24 and 32 into a bottom-up section of 32 bits. */
+    if (draw_dib_draw)
+        for (k = 0; k < 5; k++) {
+            static const int dib[5] = {16, 32, 16, 24, 32};
+            HANDLE dd = draw_dib_open();
+            four[3] = (DWORD)dib[k] << 16 | 1;
+            to = k < 2 ? first_target(2) : section_dc(32, &made);
+            draw_dib_draw(dd, to, 0, 0, 2, 2, (BITMAPINFOHEADER *)four, pixels4, 0, 0, 2, 2, 0);
+            draw_dib_close(dd);
+            a = first_call(to, 24, 5, 2);
+            put("first DrawDibDraw of %d bits at its size into %s: then StretchDIBits 5 by 2 %lu",
+                dib[k], k < 2 ? "a bitmap" : "a bottom-up section of 32 bits", a);
+            if (k < 2)
+                first_done(to);
+            else {
+                DeleteDC(to);
+                DeleteObject(made);
+            }
+        }
+    /* A DC of its own 1 by 1 bitmap, drawn at 0,0. */
+    {
+        static DWORD header[10] = {40, 4, 2, 24 << 16 | 1, 0, 0, 0, 0, 0, 0};
+        static BYTE px[64];
+        to = CreateCompatibleDC(0);
+        SetLastError(0);
+        StretchDIBits(to, 0, 0, 5, 2, 0, 0, 4, 2, px, (BITMAPINFO *)header, DIB_RGB_COLORS,
+                      SRCCOPY);
+        a = GetLastError();
+        SetLastError(0);
+        StretchDIBits(to, 0, 0, 5, 2, 0, 0, 4, 2, px, (BITMAPINFO *)header, DIB_RGB_COLORS,
+                      SRCCOPY);
+        b = GetLastError();
+        put("first StretchDIBits at 0,0 into a DC of its own 1 by 1 bitmap: err %lu, again %lu",
+            a, b);
+        DeleteDC(to);
+    }
 }
 
 /* A DC made as the probe's own: SetDIBitsToDevice of rows above its
