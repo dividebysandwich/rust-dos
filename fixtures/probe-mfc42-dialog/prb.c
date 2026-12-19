@@ -1,7 +1,8 @@
 #include <windows.h>
 static HANDLE file;
 static HMODULE mfc;
-static int cancel;
+static int cancel, attempts, imbalance;
+static DWORD lv[48];
 static DWORD app[256], dlg[64], list[64], av[41], dv[55];
 static void line(char *fmt, ...) {
   char text[512];
@@ -24,24 +25,50 @@ static DWORD fn(WORD ord) {
   return (DWORD)GetProcAddress(mfc, (LPCSTR)(DWORD)ord);
 }
 static DWORD invoke(DWORD target, void *self, DWORD a, DWORD b, DWORD c) {
-  DWORD saved, result;
+  DWORD saved, result, after;
+  int argc = target == fn(2302) || target == fn(6374) ? 3 :
+             target == fn(1146) || target == fn(324) || target == fn(3803) ? 2 :
+             target == fn(561) || target == fn(2863) ? 1 : 0;
   __asm {
         mov saved, esp
+        cmp argc, 3
+        jne two
         push c
+  two:  cmp argc, 2
+        jl one
         push b
+  one:  cmp argc, 1
+        jl go
         push a
+  go:
         mov ecx, self
         call target
         mov result, eax
+        mov after, esp
         mov esp, saved
   }
+  if (after != saved) imbalance++;
   return result;
 }
 static DWORD __fastcall exchange(DWORD *self, DWORD unused, DWORD *dx) {
   line("DDX owner=%d save=%u", dx[1] == (DWORD)self, dx[0]);
   invoke(fn(2302), NULL, (DWORD)dx, 1000, (DWORD)list);
   line("control attached=%d", !!IsWindow((HWND)list[8]));
+  if (dx[0]) {
+    BOOL valid;
+    ++attempts;
+    GetDlgItemInt((HWND)self[8], 1001, &valid, FALSE);
+    if (valid) return 0;
+    line("reject");
+    invoke(fn(2737), dx, 0, 0, 0);
+    line("unexpected return");
+  }
   return 0;
+}
+static DWORD __fastcall list_proc(DWORD *self, DWORD unused, DWORD msg,
+                                  DWORD w, DWORD l) {
+  if (msg == WM_APP + 3) return self == list ? 77 : 0;
+  return invoke(fn(6374), self, msg, w, l);
 }
 static RECT before;
 static void check_position(DWORD *self) {
@@ -59,7 +86,13 @@ static void check_position(DWORD *self) {
 static DWORD __fastcall click_ok(DWORD *self) {
   check_position(self);
   line("ok callback");
-  return invoke(fn(4853), self, 0, 0, 0);
+  invoke(fn(4853), self, 0, 0, 0);
+  if (attempts == 1) {
+    line("still open=%d", !!IsWindow((HWND)self[8]));
+    SetDlgItemText((HWND)self[8], 1001, "7");
+    PostMessage((HWND)self[8], WM_COMMAND, IDOK, 0);
+  }
+  return 0;
 }
 static DWORD __fastcall click_cancel(DWORD *self) {
   check_position(self);
@@ -72,6 +105,7 @@ static DWORD __fastcall init_dialog(DWORD *self) {
   GetWindowRect((HWND)self[8], &before);
   r = invoke(fn(4710), self, 0, 0, 0);
   line("base init=%u", r);
+  line("derived=%d", SendMessage((HWND)list[8], WM_APP + 3, 0, 0));
   menu = (DWORD)GetSystemMenu((HWND)self[8], 0);
   wrapper = invoke(fn(2863), NULL, menu, 0, 0);
   line("menu=%d attached=%d same=%d", !!menu,
@@ -89,9 +123,21 @@ static DWORD __fastcall init_dialog(DWORD *self) {
   else
     line("list match=%d len=%d", !lstrcmpA((char *)text, "alpha"),
          *((int *)text - 2));
+  if (cancel) {
+    SendMessage((HWND)list[8], LB_ADDSTRING, 0, 0x44434241);
+    invoke(fn(3803), list, 1, (DWORD)&text, 0);
+    line("full item=%d len=%d", *(DWORD *)text == 0x44434241,
+         *((int *)text - 2));
+  }
   invoke(fn(3803), list, 99, (DWORD)&text, 0);
   line("invalid len=%d", *((int *)text - 2));
   invoke(fn(800), &text, 0, 0, 0);
+  if (cancel) {
+    HWND h = (HWND)list[8];
+    invoke(fn(692), list, 0, 0, 0);
+    line("live dtor destroyed=%d", !IsWindow(h));
+  }
+  if (!cancel) SetDlgItemText((HWND)self[8], 1001, "no");
   PostMessage((HWND)self[8], WM_COMMAND, cancel ? IDCANCEL : IDOK, 0);
   return TRUE;
 }
@@ -116,6 +162,10 @@ static DWORD __fastcall init_instance(DWORD *self) {
   invoke(fn(641), dlg, 0, 0, 0);
   invoke(fn(324), dlg, 102, 0, 0);
   invoke(fn(567), list, 0, 0, 0);
+  copy_words(lv, (void *)list[0], sizeof lv);
+  line("window slot=%d", lv[40] == fn(6374));
+  lv[40] = (DWORD)list_proc;
+  list[0] = (DWORD)lv;
   for (i = 0; i < 24; i++)
     if (dlg[i] == 102)
       line("template=%u", i * 4);
@@ -143,9 +193,17 @@ static DWORD __fastcall init_instance(DWORD *self) {
   line("cancel result=%u", r);
   s[3] = (DWORD)GetModuleHandleA(NULL);
   FreeLibrary(other);
-  invoke(fn(692), list, 0, 0, 0);
   invoke(fn(641), dlg, 0, 0, 0);
   return FALSE;
+}
+static DWORD __fastcall init_app(DWORD *self) {
+  line("init app=%d", self == app);
+  line("init default=%u", invoke(fn(3922), self, 0, 0, 0));
+  return TRUE;
+}
+static DWORD __fastcall exit_app(DWORD *self) {
+  line("exit app=%d base=%d", self == app, invoke(fn(2725), self, 0, 0, 0));
+  return 73;
 }
 void start(void) {
   DWORD r;
@@ -162,11 +220,15 @@ void start(void) {
   r = invoke(fn(561), app, 0, 0, 0);
   line("app self=%d", r == (DWORD)app);
   copy_words(av, (void *)app[0], sizeof av);
+  line("app slots init=%d exit=%d", av[35] == fn(3922), av[28] == fn(2725));
+  av[35] = (DWORD)init_app;
+  av[28] = (DWORD)exit_app;
   av[22] = (DWORD)init_instance;
   app[0] = (DWORD)av;
   r = ((DWORD(WINAPI *)(HMODULE, DWORD, char *, DWORD))fn(1576))(exe, 0, "", 1);
   line("winmain=%u", r);
   invoke(fn(815), app, 0, 0, 0);
+  line("unbalanced=%d", imbalance);
   line("done");
   CloseHandle(file);
   ExitProcess(0);

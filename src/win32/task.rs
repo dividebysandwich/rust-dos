@@ -304,6 +304,14 @@ fn run(cpu: &mut Cpu, mut task: Task, resume: (u32, u32), mut value: u32) -> Opt
     }
 }
 
+/// The current task when its immediate callback calls back into
+/// the system. Used for validation failure in DoDataExchange.
+pub fn callback_task(cpu: &Cpu, kind: u16) -> Option<Task> {
+    let call = super::running(cpu)?.current_thread()?.calls.last()?;
+    (call.then == call::TASK && *call.data.first()? as u16 == kind)
+        .then(|| Task::decode(&call.data, call.resume))
+}
+
 /// Scratch space of the innermost matching call on this thread.
 /// A nested callback can inspect the message that dispatched it.
 pub fn current_scratch(cpu: &Cpu, kind: u16, test: impl Fn(u16, &[u32]) -> bool) -> Option<u32> {

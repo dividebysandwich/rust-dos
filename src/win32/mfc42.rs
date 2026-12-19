@@ -7,7 +7,7 @@
 use super::stubs::{self, Api, Conv, Dll, Handler, Var};
 use super::task::{self, Next, Task};
 use super::user32::window::{SWP_NOACTIVATE, SWP_NOSIZE, SWP_NOZORDER, WS_CHILD, WS_VISIBLE};
-use super::{msvcrt, process, user32};
+use super::{call, msvcrt, process, user32};
 use crate::cpu::Cpu;
 
 pub static DLL: Dll = Dll {
@@ -66,6 +66,11 @@ static APIS: &[Api] = &[
     },
     api("CWinApp_Enable3dControls", 2621, 0, enable_controls),
     api("DialogProc", 0, 4, dialog_proc),
+    api("CWinApp_InitApplication", 3922, 0, init_application),
+    api("CWinApp_ExitInstance", 2725, 0, exit_instance),
+    api("CWnd_WindowProc", 6374, 3, window_proc),
+    api("ControlProc", 0, 4, control_proc),
+    api("CDataExchange_Fail", 2737, 0, fail),
 ];
 
 // The ANSI runtime shares allocations with MSVCRT. A caller can
@@ -115,7 +120,15 @@ fn app_ctor(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
     let this = cpu.ecx();
     let s = module_state(cpu, &[])?;
     // The executable may replace the vtable with its derived one.
-    put(cpu, this, state() + 0x1300);
+    let table = state() + 0x1300;
+    for (slot, name) in [
+        (35, "CWinApp_InitApplication"),
+        (28, "CWinApp_ExitInstance"),
+    ] {
+        let handler = address(cpu, name);
+        put(cpu, table + slot * 4, handler);
+    }
+    put(cpu, this, table);
     put(cpu, s + 4, this);
     put(cpu, this.wrapping_add(32), 0);
     Some(this)
@@ -136,9 +149,19 @@ fn win_main(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     put(cpu, state() + 8, args[0]);
     task::start(cpu, task::MFC42, vec![MAIN, app], 0)
 }
+fn init_application(_: &mut Cpu, _: &[u32]) -> Option<u32> {
+    Some(1)
+}
+fn exit_instance(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
+    Some(get(cpu, state() + 0x1110))
+}
 fn window_ctor(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
     let this = cpu.ecx();
     cpu.bus.guest_fill(this, 64, 0);
+    let table = state() + 0x1000;
+    let proc = address(cpu, "CWnd_WindowProc");
+    put(cpu, table + 40 * 4, proc);
+    put(cpu, this, table);
     Some(this)
 }
 // Both the resource identifier and template-name field are visible
@@ -164,6 +187,10 @@ fn dialog_ctor(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 }
 fn detach(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
     let this = cpu.ecx();
+    let window = hwnd(cpu, this);
+    if window != 0 && user32::user(cpu).is_window(window) {
+        return task::start(cpu, task::MFC42, vec![DESTROY, this, window], 0);
+    }
     put(cpu, this.wrapping_add(32), 0);
     Some(0)
 }
@@ -228,7 +255,10 @@ fn control(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         // Track attachments on the modal call. Applications can
         // inspect all the fields of the CWnd and CDialog objects.
         let head = task::current_scratch(cpu, task::MFC42, |_, v| v == [MODAL, dlg])?;
-        let node = msvcrt::heap_alloc(cpu, 12)?;
+        let node = msvcrt::heap_alloc(cpu, 16)?;
+        let handler = address(cpu, "ControlProc");
+        let old = user32::window::set_window_long(cpu, &[item, (-4i32) as u32, handler])?;
+        put(cpu, node + 12, old);
         let next = get(cpu, head);
         put(cpu, node, next);
         put(cpu, node + 4, obj);
@@ -238,6 +268,67 @@ fn control(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     }
     Some(0)
 }
+// A control belongs to the modal dialog whose DDX attached it.
+// Keep the original procedure in the attachment, outside the CWnd.
+fn attachment(cpu: &mut Cpu, window: u32) -> Option<u32> {
+    let parent = user32::user(cpu).window(window)?.parent;
+    let head = task::current_scratch(cpu, task::MFC42, |_, v| {
+        v.first() == Some(&MODAL)
+            && v.get(1)
+                .is_some_and(|obj| super::peek_32(cpu, obj.wrapping_add(32)) == Some(parent))
+    })?;
+    let mut node = get(cpu, head);
+    let mut seen = std::collections::HashSet::new();
+    while node != 0 && seen.insert(node) {
+        if get(cpu, node.wrapping_add(8)) == window {
+            return Some(node);
+        }
+        node = get(cpu, node);
+    }
+    None
+}
+
+fn control_proc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let Some(node) = attachment(cpu, args[0]) else {
+        return Some(0);
+    };
+    let obj = get(cpu, node.wrapping_add(4));
+    let vars = vec![CONTROL, obj, args[1], args[2], args[3], node];
+    task::start(cpu, task::MFC42, vars, 0)
+}
+
+fn window_proc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let window = hwnd(cpu, cpu.ecx());
+    let Some(node) = attachment(cpu, window) else {
+        return Some(0);
+    };
+    let old = get(cpu, node.wrapping_add(12));
+    user32::message::call_window_proc(cpu, &[old, window, args[0], args[1], args[2]])
+}
+
+// UpdateData catches a validation failure before OnOK can EndDialog.
+// The direct callback has no guest frame to unwind in this case.
+// Do not skip a guest exception handler or another system callback.
+fn fail(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
+    if let Some(t) = task::callback_task(cpu, task::MFC42)
+        && t.var(0) == EXCHANGE
+        && t.step == 1
+        && t.scratch == cpu.ecx()
+        && let Some(tib) = process(cpu).current_thread().map(|t| t.tib)
+        && get(cpu, tib) == t.var(7)
+    {
+        cpu.set_ebx(t.var(3));
+        cpu.set_esi(t.var(4));
+        cpu.set_edi(t.var(5));
+        cpu.set_ebp(t.var(6));
+        call::unwound_to(cpu, t.resume.1);
+        call::finish(cpu, t.resume, 0);
+    } else {
+        super::fatal(cpu, "MFC42 validation with a guest exception handler", None);
+    }
+    None
+}
+
 fn menu(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if args[0] == 0 {
         return Some(0);
@@ -345,6 +436,8 @@ const INIT: u32 = 3;
 const COMMAND: u32 = 4;
 const EXCHANGE: u32 = 5;
 const LIST: u32 = 6;
+const CONTROL: u32 = 7;
+const DESTROY: u32 = 8;
 
 // Derived classes put their own entry points in these vtable slots.
 fn member(cpu: &mut Cpu, obj: u32, slot: u32, args: &[u32], step: u16) -> Next {
@@ -356,8 +449,27 @@ fn member(cpu: &mut Cpu, obj: u32, slot: u32, args: &[u32], step: u16) -> Next {
 pub fn step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
     let obj = t.var(1);
     match (t.var(0), t.step) {
-        (MAIN, 0) => member(cpu, obj, 22, &[], 1),
-        (MAIN, 1) => Next::Done(get(cpu, state() + 0x1110)),
+        (MAIN, 0) => member(cpu, obj, 35, &[], 1),
+        (MAIN, 1) if value != 0 => member(cpu, obj, 22, &[], 2),
+        (MAIN, 1) => Next::Done(u32::MAX),
+        (MAIN, 2) if value == 0 => member(cpu, obj, 28, &[], 3),
+        (MAIN, 2) => {
+            super::fatal(cpu, "MFC42 application message loop", None);
+            Next::Stop
+        }
+        (CONTROL, 0) => member(cpu, obj, 40, &[t.var(2), t.var(3), t.var(4)], 1),
+        (CONTROL, 1) => {
+            if t.var(2) == 0x82 {
+                put(cpu, obj.wrapping_add(32), 0);
+                put(cpu, t.var(5).wrapping_add(8), 0);
+            }
+            Next::Done(value)
+        }
+        (DESTROY, 0) => Next::call(user32::address_of(cpu, "DestroyWindow"), &[t.var(2)], 1),
+        (DESTROY, 1) => {
+            put(cpu, obj.wrapping_add(32), 0);
+            Next::Done(0)
+        }
         (MODAL, 0) => {
             put(cpu, t.scratch, 0);
             let module = get(cpu, state() + 12);
@@ -425,6 +537,12 @@ pub fn step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
         (COMMAND, 0) => member(cpu, obj, t.var(2), &[], 1),
         (COMMAND, 1) => Next::Done(1),
         (EXCHANGE, 0) => {
+            let tib = process(cpu).current_thread().unwrap().tib;
+            t.set(3, cpu.ebx());
+            t.set(4, cpu.esi());
+            t.set(5, cpu.edi());
+            t.set(6, cpu.ebp());
+            t.set(7, get(cpu, tib));
             put(cpu, t.scratch, t.var(2));
             put(cpu, t.scratch + 4, obj);
             member(cpu, obj, 35, &[t.scratch], 1)

@@ -466,6 +466,13 @@ against that DLL's results in `undname_vc6.txt`).
   the configured `win32_dlls` folder takes precedence so a setup can supply
   a fuller runtime.
 
+  The modal loop handles posted OK and Cancel commands and the selector's
+  clicks. DDX_Control subclasses the dialog's control until it goes away.
+  A direct call to CDataExchange::Fail from DoDataExchange rejects the
+  edit without closing the dialog. Validation across guest exception
+  handlers, allocation failure through CMemoryException, extension DLL
+  resource chains and the nonmodal application loop are unsupported.
+
   `CRTDLL.DLL`, `MSVCRT20.DLL` and `MSVCRT40.DLL` are files of another
   kind (`forwarders.rs`): no stubs, only an export directory whose
   every entry forwards to `MSVCRT.DLL`'s function of the same name, but

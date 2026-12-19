@@ -1,5 +1,8 @@
 module=1 ordinal only=1
 app self=1
+app slots init=1 exit=1
+init app=1
+init default=1
 instance self=1
 app=4
 exe=8
@@ -7,6 +10,7 @@ exe=12
 enable=1
 resource=1 missing=1
 parent=84
+window slot=1
 template=64
 template=68
 dialog slots modal=1 init=1 ok=1 cancel=1
@@ -14,9 +18,16 @@ init has hwnd=1
 DDX owner=1 save=0
 control attached=1
 base init=1
+derived=77
 menu=1 attached=1 same=1
 list match=1 len=5
 invalid len=5
+init origin=1 unchanged=0 work center=1
+ok callback
+DDX owner=1 save=1
+control attached=1
+reject
+still open=1
 init origin=1 unchanged=0 work center=1
 ok callback
 DDX owner=1 save=1
@@ -27,11 +38,16 @@ init has hwnd=1
 DDX owner=1 save=0
 control attached=1
 base init=1
+derived=77
 menu=1 attached=1 same=1
 binary item=1 len=3
-invalid len=3
+full item=1 len=4
+invalid len=4
+live dtor destroyed=1
 init origin=0 unchanged=1 work center=0
 cancel callback
 cancel result=2
-winmain=2
+exit app=1 base=2
+winmain=73
+unbalanced=0
 done

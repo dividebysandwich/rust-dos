@@ -6556,6 +6556,11 @@ operator_new
 operator_delete
 CWinApp_Enable3dControls
 DialogProc
+CWinApp_InitApplication
+CWinApp_ExitInstance
+CWnd_WindowProc
+ControlProc
+CDataExchange_Fail
 
 MODULE KERNEL
 CallReturn16
