@@ -292,7 +292,9 @@ impl CpuModel {
         self >= CpuModel::PentiumPro
     }
 
-    /// Whether it has CR4.PCE and RDPMC: a Pentium MMX or a P6.
+    /// Whether it has CR4.PCE and RDPMC: a Pentium MMX or a P6 (Intel SDM
+    /// Vol. 2B `RDPMC`, Vol. 3A §2.5). Original Pentium and AMD K6-2 leave
+    /// CR4 bit 8 reserved (AMD-K6-2 Processor Data Sheet, pub. 21850).
     pub fn has_rdpmc(self) -> bool {
         self.is_p6() || self == CpuModel::PentiumMmx
     }

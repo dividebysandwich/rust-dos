@@ -762,9 +762,11 @@ fn vxd_service(cpu: &mut Cpu, service: u32, ctx: &mut Context) -> bool {
             true
         }
         OUT_DEBUG_STRING => {
-            // Retail Windows 98 SE without a kernel debugger returns immediately,
-            // preserving every register and flag. Log up to 512 bytes from ESI
-            // without faulting or paging in.
+            // Windows 95/98 DDK `vmm.h` (`VMM__Out_Debug_String`, 0001_00C2h).
+            // Confirmed on retail Windows 98 SE in 86Box without a kernel debugger
+            // (`fixtures/probe-vmm-out-debug-string/results-win98se-86box.txt`):
+            // returns immediately preserving all GPRs and EFLAGS, even when ESI
+            // is unmapped. Log up to 512 bytes safely without faulting/paging in.
             let bytes = read_debug_string(cpu, ctx.gpr[ESI]);
             if !bytes.is_empty() {
                 let text = crate::dosstr::from_bytes(&bytes);
@@ -857,9 +859,6 @@ pub fn set_tib(cpu: &mut Cpu, phys: u32, selector: u16, tib: u32) {
     crate::win16::flat::replace_shared_selector(cpu, phys, selector);
 }
 
-/// Put the processor in the program's context `ctx`, from wherever it is:
-/// protected mode with paging, the process's tables, level 3, or level 0
-/// for a context in the system's code segment (`is_system`).
 /// Read up to 512 bytes of a NUL-terminated string at linear address `addr`
 /// without paging in or recording a guest fault.
 fn read_debug_string(cpu: &mut Cpu, addr: u32) -> Vec<u8> {
@@ -883,6 +882,9 @@ fn read_debug_string(cpu: &mut Cpu, addr: u32) -> Vec<u8> {
     out
 }
 
+/// Put the processor in the program's context `ctx`, from wherever it is:
+/// protected mode with paging, the process's tables, level 3, or level 0
+/// for a context in the system's code segment (`is_system`).
 pub fn enter_user(cpu: &mut Cpu, ctx: &Context) {
     let process = super::running(cpu).expect("a Win32 process");
     let cr3 = process.memory.cr3;
@@ -893,13 +895,15 @@ pub fn enter_user(cpu: &mut Cpu, ctx: &Context) {
         .map(|t| (t.selector, t.tib))
         .collect();
     let system = process.system;
-    if !cpu.pm() {
+    // Check `pm()` before clearing VM: under `v86mon`, CR0.PE is already 1
+    // while EFLAGS.VM is 1, so `!cpu.pe()` would miss the return to PM.
+    let from_real = !cpu.pm();
+    if from_real {
         cpu.note_mode_switch(true);
     }
     // From virtual-8086 mode under the built-in monitor too.
     cpu.set_cpu_flag(CpuFlags::VM, false);
     cpu.cr3 = cr3;
-    let from_real = !cpu.pe();
     cpu.cr0 |= CR0_PE | CR0_PG;
     if from_real {
         cpu.cr4 = *cpu.bus.win32.pm_cr4;
@@ -1059,7 +1063,7 @@ pub fn enter_real(cpu: &mut Cpu, (cs, ip): (u16, u16), (ss, sp): (u16, u16), fla
     } else {
         cpu.cr4
     };
-    if cpu.pe() {
+    if cpu.pm() {
         *cpu.bus.win32.pm_cr4 = cpu.cr4;
         cpu.note_mode_switch(false);
     }
@@ -1751,9 +1755,22 @@ mod tests {
         enter_user(&mut cpu, &ctx);
         cpu.cr4 = CR4_PCE;
 
+        // Plain real mode round-trip.
         enter_real(&mut cpu, (0x1000, 0), (0x1000, 0x100), 0x0202);
         assert_eq!(cpu.cr4, 0, "real mode sees the saved real-mode CR4");
         enter_user(&mut cpu, &ctx);
-        assert_eq!(cpu.cr4, CR4_PCE, "protected-mode CR4.PCE must survive");
+        assert_eq!(cpu.cr4, CR4_PCE, "protected-mode CR4.PCE must survive real mode");
+
+        // Virtual-8086 monitor (`v86mon`, ems=true) round-trip: CR0.PE stays 1
+        // while EFLAGS.VM is 1, so enter_real/enter_user must check `cpu.pm()`.
+        cpu.bus.ems = Some(crate::ems::Ems::new());
+        crate::v86mon::install_rom(&mut cpu.bus);
+        enter_real(&mut cpu, (0x1000, 0), (0x1000, 0x100), 0x0202);
+        assert!(cpu.v86() && !cpu.pm(), "v86mon must be active");
+        assert_eq!(cpu.cr4, 0, "v86mon sees the saved real-mode CR4");
+        // A nested enter_real while in v86mon must not clobber pm_cr4 with 0.
+        enter_real(&mut cpu, (0x1000, 0), (0x1000, 0x100), 0x0202);
+        enter_user(&mut cpu, &ctx);
+        assert_eq!(cpu.cr4, CR4_PCE, "protected-mode CR4.PCE must survive v86mon");
     }
 }

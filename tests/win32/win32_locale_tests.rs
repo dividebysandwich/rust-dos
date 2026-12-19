@@ -973,11 +973,12 @@ fn enum_calendar_info_a_enumerates_and_validates() {
     assert_eq!(text, "January|Dec|1|M/d/yy|M/d/yyyy|Gregorian Calendar|");
 }
 
-/// MSVCRT's `isleadbyte`, `_isctype(c, _LEADBYTE)`, `_pctype`, and
-/// `__mb_cur_max` follow `LC_CTYPE` (and are unaffected by `_setmbcp`).
+/// MSVCRT's `isleadbyte`, `_isctype(c, _LEADBYTE)`, `_pctype`, `_ctype`, and
+/// `__mb_cur_max` match Windows 98 SE (US and Japanese 86Box probes in
+/// `fixtures/probe-msvcrt-isleadbyte/`).
 #[test]
 fn msvcrt_isleadbyte_follows_lc_ctype() {
-    fn run_probe(test: &str, locale: Win32Locale) -> [u32; 34] {
+    fn run_probe(test: &str, locale: Win32Locale) -> [u32; 42] {
         let mut data = vec![0u8; 0x200];
         // "C\0" at offset 0, "\0" at offset 2, results at offset 0x40, done at 0x180.
         data[0] = b'C';
@@ -994,6 +995,7 @@ fn msvcrt_isleadbyte_follows_lc_ctype() {
             Imp::Name("__p___mb_cur_max"),
             Imp::Name("_pctype"),
             Imp::Name("_setmbcp"),
+            Imp::Name("_ctype"),
         ];
         let iat = b.imports(&[("MSVCRT.DLL", &msvcrt)]).concat();
         let data_rva = b.section(
@@ -1034,6 +1036,26 @@ fn msvcrt_isleadbyte_follows_lc_ctype() {
             a.mov(eax, dword_ptr(eax)).unwrap();
             a.movzx(eax, word_ptr(eax + val * 2)).unwrap();
             a.and(eax, 0x8000u32).unwrap();
+            a.mov(dword_ptr((at + RES + *slot * 4) as u64), eax)
+                .unwrap();
+            *slot += 1;
+        };
+        let check_ctype = |a: &mut CodeAssembler, slot: &mut u32, val: u32| {
+            a.mov(eax, dword_ptr(iat[6] as u64)).unwrap();
+            a.movzx(eax, word_ptr(eax + (val + 1) * 2)).unwrap();
+            a.and(eax, 0x8000u32).unwrap();
+            a.mov(dword_ptr((at + RES + *slot * 4) as u64), eax)
+                .unwrap();
+            *slot += 1;
+        };
+        let check_pctype_is_ctype = |a: &mut CodeAssembler, slot: &mut u32| {
+            a.mov(eax, dword_ptr(iat[4] as u64)).unwrap();
+            a.mov(eax, dword_ptr(eax)).unwrap();
+            a.mov(ecx, dword_ptr(iat[6] as u64)).unwrap();
+            a.add(ecx, 2).unwrap();
+            a.cmp(eax, ecx).unwrap();
+            a.sete(al).unwrap();
+            a.movzx(eax, al).unwrap();
             a.mov(dword_ptr((at + RES + *slot * 4) as u64), eax)
                 .unwrap();
             *slot += 1;
@@ -1079,7 +1101,7 @@ fn msvcrt_isleadbyte_follows_lc_ctype() {
         check_pctype(&mut a, &mut slot, 0x81);
         check_pctype(&mut a, &mut slot, 0x80);
         check_mb_cur_max(&mut a, &mut slot);
-        // 27..30: LC_ALL (0) back to "C" clears lead bytes and restores __mb_cur_max
+        // 27..30: LC_ALL (0) back to "C" clears lead bytes (Win98 SE keeps __mb_cur_max)
         set_loc(&mut a, &mut slot, 0, C_STR);
         check(&mut a, &mut slot, 0x81);
         check_pctype(&mut a, &mut slot, 0x81);
@@ -1092,7 +1114,17 @@ fn msvcrt_isleadbyte_follows_lc_ctype() {
         slot += 1;
         check(&mut a, &mut slot, 0x81);
         check_mb_cur_max(&mut a, &mut slot);
-        assert_eq!(slot, 34);
+        // 34..36: *_pctype == _ctype + 1 in "C", extra out-of-range checks
+        check_pctype_is_ctype(&mut a, &mut slot);
+        check(&mut a, &mut slot, 0x141);
+        check(&mut a, &mut slot, -191);
+        // 37..41: LC_ALL "" keeps _ctype clean while *_pctype points elsewhere
+        set_loc(&mut a, &mut slot, 0, EMPTY_STR);
+        check_pctype_is_ctype(&mut a, &mut slot);
+        check_ctype(&mut a, &mut slot, 0x81);
+        check_isctype(&mut a, &mut slot, -127);
+        check(&mut a, &mut slot, 0x181);
+        assert_eq!(slot, 42);
         a.mov(dword_ptr((at + DONE) as u64), 1u32).unwrap();
         let mut done = a.create_label();
         a.set_label(&mut done).unwrap();
@@ -1146,8 +1178,11 @@ fn msvcrt_isleadbyte_follows_lc_ctype() {
     );
     assert_eq!(&jp[21..27], &[0x8000, 0, 0, 0x8000, 0, 2]);
     assert_ne!(jp[27], 0);
-    assert_eq!(&jp[28..31], &[0, 0, 1]);
-    assert_eq!(&jp[31..34], &[0, 0, 1]);
+    assert_eq!(&jp[28..31], &[0, 0, 2]);
+    assert_eq!(&jp[31..34], &[0, 0, 2]);
+    assert_eq!(&jp[34..37], &[1, 0, 0]);
+    assert_ne!(jp[37], 0);
+    assert_eq!(&jp[38..42], &[0, 0, 0, 0x8000]);
 
     let us = run_probe("isleadbyte_us", Win32Locale::EnUs);
     assert_ne!(us[6], 0);
@@ -1155,4 +1190,7 @@ fn msvcrt_isleadbyte_follows_lc_ctype() {
     assert_eq!(&us[21..27], &[0, 0, 0, 0, 0, 1]);
     assert_eq!(&us[28..31], &[0, 0, 1]);
     assert_eq!(&us[31..34], &[0, 0, 1]);
+    assert_eq!(&us[34..37], &[1, 0, 0]);
+    assert_ne!(us[37], 0);
+    assert_eq!(&us[38..42], &[0, 0, 0, 0]);
 }

@@ -673,9 +673,12 @@ pub fn isctype(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 }
 
 /// isleadbyte(c): `_LEADBYTE` (0x8000) when c's low byte is a lead byte of
-/// the LC_CTYPE locale's code page, else 0. Matches MSVC's `_pctype`
-/// lookup; `_setmbcp` does not change it (confirmed on Windows 98 SE,
-/// `fixtures/probe-msvcrt-isleadbyte/results-win98se-86box.txt`).
+/// the LC_CTYPE locale's code page, else 0. Matches Windows 98 SE's
+/// `MSVCRT.DLL` (US and Japanese probes in
+/// `fixtures/probe-msvcrt-isleadbyte/`): `isleadbyte` masks to `c as u8`
+/// (returning `0x8000` for `-127` and `0x181` in CP932), while `_isctype`
+/// returns `0` for values outside `-1..=255`, and `_setmbcp` leaves both
+/// unchanged.
 pub fn isleadbyte(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let lead = conv(cpu)
         .0
