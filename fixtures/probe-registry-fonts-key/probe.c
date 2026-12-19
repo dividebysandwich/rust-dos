@@ -1,7 +1,8 @@
 /* Probes HKLM\Software\Microsoft\Windows\CurrentVersion\Fonts on real
-   Windows 98 SE: records whether RegOpenKeyExA(..., KEY_SET_VALUE)
-   succeeds, the key's values (name = data), and whether the key exists
-   with exact casing. */
+   Windows 98 SE: records the exact stored subkey casing under
+   CurrentVersion via RegEnumKeyExA, whether
+   RegOpenKeyExA(..., KEY_READ | KEY_SET_VALUE) succeeds, and the key's
+   values (name = data). */
 #include <windows.h>
 #include <stdio.h>
 
@@ -11,6 +12,7 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show)
     FILE *log = fopen(path, "w");
     OSVERSIONINFO version;
     HKEY hk = NULL;
+    HKEY cv = NULL;
     LONG rc;
     DWORD i;
     DWORD num_values = 0, max_name = 0, max_data = 0;
@@ -25,6 +27,31 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show)
     fprintf(log, "Windows %lu.%02lu build %lu platform %lu\n",
             version.dwMajorVersion, version.dwMinorVersion,
             version.dwBuildNumber & 0xFFFF, version.dwPlatformId);
+
+    rc = RegOpenKeyExA(
+        HKEY_LOCAL_MACHINE,
+        "Software\\Microsoft\\Windows\\CurrentVersion",
+        0,
+        KEY_ENUMERATE_SUB_KEYS,
+        &cv
+    );
+    fprintf(log, "RegOpenKeyExA(CurrentVersion, KEY_ENUMERATE_SUB_KEYS) = %ld\n", rc);
+    if (rc == ERROR_SUCCESS) {
+        for (i = 0; ; i++) {
+            DWORD nlen = sizeof(name);
+            LONG erc = RegEnumKeyExA(cv, i, name, &nlen, NULL, NULL, NULL, NULL);
+            if (erc == ERROR_NO_MORE_ITEMS)
+                break;
+            if (erc == ERROR_SUCCESS) {
+                if (lstrcmpiA(name, "Fonts") == 0)
+                    fprintf(log, "  exact subkey [%lu]: %s\n", i, name);
+            } else {
+                fprintf(log, "  RegEnumKeyExA[%lu] = %ld\n", i, erc);
+                break;
+            }
+        }
+        RegCloseKey(cv);
+    }
 
     rc = RegOpenKeyExA(
         HKEY_LOCAL_MACHINE,

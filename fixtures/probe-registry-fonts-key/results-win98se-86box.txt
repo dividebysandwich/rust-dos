@@ -1,4 +1,6 @@
 Windows 4.10 build 2222 platform 1
+RegOpenKeyExA(CurrentVersion, KEY_ENUMERATE_SUB_KEYS) = 0
+  exact subkey [31]: Fonts
 RegOpenKeyExA(HKLM\Software\Microsoft\Windows\CurrentVersion\Fonts, KEY_READ|KEY_SET_VALUE) = 0
 RegQueryInfoKeyA = 0 num_values=27 max_name=38 max_data=13
   [0] type=1 Lucida Console (TrueType) = LUCON.TTF
