@@ -1,0 +1,37 @@
+interface=win16
+desktop=640x480 bpp=8 rastercaps=efb9
+bench passes=1086 ms=2019
+window_1x1 rep=0 calls=5062 ms=500 ns_per_call=98775
+window_1x1 rep=1 calls=5065 ms=500 ns_per_call=98716
+window_64x64 rep=0 calls=1645 ms=500 ns_per_call=303951
+window_64x64 rep=1 calls=1645 ms=500 ns_per_call=303951
+window_416x158 rep=0 calls=168 ms=502 ns_per_call=2988095
+window_416x158 rep=1 calls=168 ms=502 ns_per_call=2988095
+window_208x316 rep=0 calls=164 ms=502 ns_per_call=3060975
+window_208x316 rep=1 calls=164 ms=501 ns_per_call=3054878
+window_640x480 rep=0 calls=38 ms=513 ns_per_call=13500000
+window_640x480 rep=1 calls=38 ms=513 ns_per_call=13500000
+memory_1x1 rep=0 calls=5592 ms=500 ns_per_call=89413
+memory_1x1 rep=1 calls=5580 ms=500 ns_per_call=89605
+memory_64x64 rep=0 calls=2968 ms=500 ns_per_call=168463
+memory_64x64 rep=1 calls=2968 ms=500 ns_per_call=168463
+memory_416x158 rep=0 calls=535 ms=500 ns_per_call=934579
+memory_416x158 rep=1 calls=535 ms=500 ns_per_call=934579
+memory_640x480 rep=0 calls=128 ms=500 ns_per_call=3906250
+memory_640x480 rep=1 calls=128 ms=500 ns_per_call=3906250
+within_1x1 rep=0 calls=7148 ms=500 ns_per_call=69949
+within_1x1 rep=1 calls=7114 ms=500 ns_per_call=70283
+within_416x158 rep=0 calls=7097 ms=500 ns_per_call=70452
+within_416x158 rep=1 calls=7095 ms=500 ns_per_call=70472
+hidden_64x64 rep=0 calls=8907 ms=500 ns_per_call=56135
+hidden_64x64 rep=1 calls=8907 ms=500 ns_per_call=56135
+hidden_memory_64x64 rep=0 calls=8894 ms=500 ns_per_call=56217
+hidden_memory_64x64 rep=1 calls=8894 ms=500 ns_per_call=56217
+pattern_1x1 rep=0 calls=10281 ms=500 ns_per_call=48633
+pattern_1x1 rep=1 calls=10305 ms=500 ns_per_call=48520
+pattern_416x158 rep=0 calls=10275 ms=500 ns_per_call=48661
+pattern_416x158 rep=1 calls=10283 ms=500 ns_per_call=48623
+window_1x1 rep=0 calls=5073 ms=500 ns_per_call=98561
+window_1x1 rep=1 calls=5063 ms=500 ns_per_call=98755
+bench passes=1086 ms=2000
+done
