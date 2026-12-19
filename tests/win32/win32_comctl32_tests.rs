@@ -1274,18 +1274,19 @@ fn ilc_color8_image_list_keeps_halftone_colors() {
         call("SelectObject", &[Res(0), Res(2)]),
         call("SelectObject", &[Res(1), Res(3)]),
         call("SetPixel", &[Res(0), I(0), I(0), I(HALFTONE_SAMPLE)]),
+        // Unselect the source bitmap so ImageList_Add can select it into a DC.
+        call("SelectObject", &[Res(0), Res(4)]),
         call(
             "ImageList_Create",
             &[I(2), I(2), I(ILC_COLOR8), I(1), I(4)],
         ),
-        call("ImageList_Add", &[Res(7), Res(2), I(0)]),
+        call("ImageList_Add", &[Res(8), Res(2), I(0)]),
         call(
             "ImageList_Draw",
-            &[Res(7), I(0), Res(1), I(0), I(0), I(ILD_NORMAL)],
+            &[Res(8), I(0), Res(1), I(0), I(0), I(ILD_NORMAL)],
         ),
         call("GetPixel", &[Res(1), I(0), I(0)]),
-        call("ImageList_Destroy", &[Res(7)]),
-        call("SelectObject", &[Res(0), Res(4)]),
+        call("ImageList_Destroy", &[Res(8)]),
         call("SelectObject", &[Res(1), Res(5)]),
         call("DeleteObject", &[Res(2)]),
         call("DeleteObject", &[Res(3)]),
@@ -1294,13 +1295,14 @@ fn ilc_color8_image_list_keeps_halftone_colors() {
     ];
     let (cpu, at) = run("imagelist_color8_halftone", &d, &calls);
     let r = results(&cpu, at, calls.len());
-    assert_ne!(r[7], 0, "ImageList_Create(ILC_COLOR8) failed");
-    assert_eq!(r[8], 0, "ImageList_Add returned unexpected index");
-    assert_eq!(r[9], 1, "ImageList_Draw failed");
+    assert_eq!(r[7], r[2], "SelectObject did not release source bitmap");
+    assert_ne!(r[8], 0, "ImageList_Create(ILC_COLOR8) failed");
+    assert_eq!(r[9], 0, "ImageList_Add returned unexpected index");
+    assert_eq!(r[10], 1, "ImageList_Draw failed");
     assert_eq!(
-        r[10], HALFTONE_SAMPLE,
+        r[11], HALFTONE_SAMPLE,
         "ILC_COLOR8 image list did not preserve halftone color {HALFTONE_SAMPLE:#08X}, got {:#08X}",
-        r[10]
+        r[11]
     );
 }
 
