@@ -21,11 +21,12 @@ and logs `n/a` for out-of-range test values (`-127`, `0x181`, `0x141`, `-191`).
   `__mb_cur_max = 1`, pointing `*_pctype` at a separate heap table
   (`00760C96`) while leaving `_ctype` (`780371AC`) unchanged; all tested
   values return `0`.
-- `setlocale(0, "C")` and `setlocale(2, "C")` point `*_pctype` back to
-  `_ctype + 1` (`780371AE`).
+- `setlocale(0, "C")` points `*_pctype` back to `_ctype + 1` (`780371AE`).
 - `setlocale(2, ".932")` returns `NULL` on US Windows 98 SE (CP932 locale
-  data is not installed).
-- `setlocale(4, "C")` (`LC_NUMERIC`) leaves `LC_CTYPE` unchanged.
+  data is not installed); the subsequent `setlocale(4, "C")` (`LC_NUMERIC`)
+  and `setlocale(2, "C")` (`LC_CTYPE`) calls leave `"C"` / `780371AE` in
+  place (non-`"C"` isolation of `LC_NUMERIC` and reset by `setlocale(2, "C")`
+  are shown by the Japanese run below).
 - `_setmbcp(932)` returns `0` and updates `_getmbcp()` to `932`, while leaving
   `__mb_cur_max = 1`, `isleadbyte`, `_isctype`, `*_pctype`, and `_ctype`
   unchanged (`0`).
