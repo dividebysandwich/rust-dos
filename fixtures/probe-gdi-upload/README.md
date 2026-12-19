@@ -296,28 +296,31 @@ same at each depth but where it says:
   to in 16 bits. RLE codes set their first row on scan `start` and
   SetDIBits returns `lines` as a negative number: 0x9000 returns
   -28672, 0xFFFE -2, and 0xFFFF 0; 0x8000 sets nothing and returns 0.
-- RLE codes into a monochrome bitmap or a 1-bit DIB section set all
-  their rows and return 1. From 0x8000 lines, or from a scan line past
-  0, they set nothing and return 0, but from scan 1 at an 8-bit desktop
-  it returned 1, and from scan 2 it faulted (below). Of fewer lines than
-  the picture has, they set those lines and return 1 where the DIB's
-  rows left out take less than 24 bytes as a monochrome bitmap's rows of
-  16-bit words, so 22 at most: that fits every `lines:` listing of
-  `onebit-`, `onem-` and `onemt-` where the whole picture still worked,
-  14 sizes from 1x1 to 416x158, 16x16 and 40 rows of 8, 12, 16, 20, 24
-  and 40 pixels, and `few` of `gaps-` (64x40: 39 lines). Sections follow
-  the same rows of words, and a bitmap taller than the DIB (80 rows)
-  the DIB's rows left out: 16x16 set from 5 lines (11 rows of 2 bytes
-  left out), 20 and 24 wide from 35 (5 rows of 4) and 40 wide from 37
-  (3 rows of 6) into each. Rows of bytes, of pixels or of a section's
-  DWORDs would set from other counts. Below it, `few` set nothing and
+- RLE codes into a monochrome bitmap or a 1-bit DIB section set all their
+  rows and return 1. From 0x8000 lines, or from a scan line past 0, they
+  set nothing and return 0, but from scan 1 at an 8-bit desktop it
+  returned 1, and from scan 2 it faulted (below). Of fewer lines than the
+  picture has, they set those lines and return 1 where the DIB's rows left
+  out take less than 24 bytes as a monochrome bitmap's rows of 16-bit
+  words, so 22 at most: that fits every `lines:` listing of `onebit-`,
+  `onem-` and `onemt-` where the whole picture still worked, 14 sizes from
+  1x1 to 416x158, 16x16 and 40 rows of 8, 12, 16, 20, 24 and 40 pixels,
+  and `few` of `gaps-` (64x40: 39 lines). Sections follow the same rows of
+  words: 16x16 set from 5 lines (11 rows of 2 bytes left out), 20 and 24
+  wide from 35 (5 rows of 4) and 40 wide from 37 (3 rows of 6) into each,
+  as tall as the DIB. Rows of bytes, of pixels or of a section's DWORDs
+  would set from other counts. Into a bitmap taller than the DIB (80 rows)
+  the rows left out are the DIB's: 16x16 set from 5 lines, 24 wide from 35
+  and 40 wide from 37 into each, and 12 wide from 29 (11 rows of 2) in the
+  first lines into each, before Windows' memory spoilt (below). 8, 16 and
+  20 wide never ran into one. Below the limit, `few` set nothing and
   returned 0 for 1, 2, 3 and 20 lines at every depth on both cards, and
-  rust-dos does so, with the last error 87, which wasn't logged there.
-  The listings mostly returned 1 there and set fewer rows than asked,
-  or returned 0 and set one row, and `p-`'s `part_bitmap1_rle8`
-  returned 1: Windows reads memory it shouldn't there (#4632). Each run
-  of `onem-` and `onemt-` spoilt that memory at a 12x40 picture into a
-  bitmap 80 rows tall, after which nothing was set for any count.
+  rust-dos does so, with the last error 87, which wasn't logged there. The
+  listings mostly returned 1 there and set fewer rows than asked, or
+  returned 0 and set one row, and `p-`'s `part_bitmap1_rle8` returned 1:
+  Windows reads memory it shouldn't there (#4632). Each run of `onem-` and
+  `onemt-` spoilt that memory at a 12x40 picture into a bitmap 80 rows
+  tall, after which nothing was set for any count.
 - A bitmap narrower, wider or shorter than the DIB gets nothing, of
   every format into every target.
 - CreateDIBitmap without a DC makes nothing, in Win32 and Win16.

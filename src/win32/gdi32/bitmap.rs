@@ -1282,9 +1282,12 @@ fn set_bits(
 /// DIB and 80 rows tall) where the whole picture still worked, and
 /// `gaps-*.txt`'s `few` (64x40, 39 lines, also into a section). 16x16
 /// set from 5 lines, 11 rows of 2 bytes left out, 20 and 24 wide from
-/// 35, 5 rows of 4, and 40 wide from 37, 3 rows of 6: rows of bytes,
-/// of pixels and of DWORDs, a section's own, would set more or fewer.
-/// Into a bitmap taller than the DIB the rows left out are the DIB's.
+/// 35, 5 rows of 4, and 40 wide from 37, 3 rows of 6, as tall as the
+/// DIB: rows of bytes, of pixels and of DWORDs, a section's own, would
+/// set more or fewer. Into a bitmap taller than the DIB (80 rows) the
+/// rows left out are the DIB's: 16x16 set from 5 lines, 24 wide from
+/// 35, 40 wide from 37 and, in the first lines, 12 wide from 29, before
+/// Windows' memory spoilt; 8, 16 and 20 wide never ran into one.
 /// Below that, `few` set nothing and returned 0 for 1, 2, 3 and 20
 /// lines, at each depth on both cards. The listings mostly returned 1
 /// there and set fewer rows than asked, or returned 0 and set one:
