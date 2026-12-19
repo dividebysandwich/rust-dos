@@ -1741,8 +1741,9 @@ pub fn blit(
                 return false;
             };
             let into = (ddc.kind == dc::MEMORY).then_some(ddc.attrs.bitmap);
-            // Sizes compared unwrapped: a copy past the ends of i32
-            // doesn't turn round.
+            // Sizes compared unwrapped, so a copy whose ends wrapped
+            // past i32 isn't taken for one mirrored both ways (no probe
+            // reaches such a copy).
             let size = |a: i32, b: i32| i64::from(b) - i64::from(a);
             if size(sx0, sx1) == size(x0, x1)
                 && size(sy0, sy1) == size(y0, y1)
@@ -1753,6 +1754,96 @@ pub fn blit(
                 }
                 if y1 < y0 {
                     (y0, y1, sy0, sy1) = (y1, y0, sy1, sy0);
+                }
+            }
+            // From a bitmap of GDI's (not a DIB section), a stretch or a
+            // copy mirrored one way whose source reaches past the
+            // bitmap's pixels fails and draws nothing; a copy at its
+            // size, mirrored both ways or not, is cut to them ("rule5
+            // past mono 0,0,16,1 from 0,0,8,1: 0 0000000000000000",
+            // "7,0,-8,1 from 0,0,8,1: 0", "0,0,8,1 from -2,0,8,1: 1
+            // 0011110000000000", the same from a bitmap of the screen's
+            // format, "rule8 mono StretchBlt 7,-8 from 5,-8: 1
+            // 11101011111111111111111111111111", "rule4 stock from it
+            // 0,0,8,1 from 0,0,4,1: 0 00000000" from a memory DC's own 1
+            // by 1 bitmap, against "rule6 past 8-bit section filled 00: 8
+            // to 16 1 1111111100000000"; in results-kept-win98se-86box.txt
+            // and results-kept-trio64-win98se-86box.txt).
+            let own = (sdc.kind == dc::MEMORY)
+                .then(|| gdi(cpu).bitmap(sdc.attrs.bitmap))
+                .flatten()
+                .filter(|b| b.dib.is_none())
+                .map(|b| (b.width, b.height));
+            if let Some((bw, bh)) = own
+                && (size(sx0, sx1) != size(x0, x1) || size(sy0, sy1) != size(y0, y1))
+            {
+                let (ox, oy) = place.origin;
+                // The pixels it covers, as `span` gives them.
+                let inside = |a: i32, b: i32, o: i32, w: i32| {
+                    let (a, b) = (i64::from(a) + i64::from(o), i64::from(b) + i64::from(o));
+                    let (first, end) = if b >= a { (a, b) } else { (b + 1, a + 1) };
+                    first >= 0 && end <= i64::from(w)
+                };
+                if !inside(sx0, sx1, ox, bw) || !inside(sy0, sy1, oy, bh) {
+                    return false;
+                }
+            }
+            // Within one 1-bit bitmap, monochrome of GDI's or a DIB
+            // section, a copy at its size not mirrored (after it turns
+            // round) onto pixels of its own after it (lower, or to the
+            // right in the same rows) leaves the bitmap as it was, and
+            // succeeds ("rule within mono StretchBlt 2,5 from 0,5:
+            // 1,1011000000000000", "BitBlt 2,5 from 0,5", "rule2 within
+            // mono 0,1,5,2 from 0,0,5,2" and "1,1,5,2 from 0,0,5,2",
+            // "rule within 1-bit section StretchBlt 2,5 from 0,5:
+            // 1,1011000000000000" unchanged; up or left it copies,
+            // "0,0,5,2 from 0,1,5,2", "1,0,5,2 from 0,1,5,2", "0,0,5,1
+            // from 2,0,5,1", "rule within 1-bit section StretchBlt 0,5
+            // from 2,5: 1,1100000000000000", and so do stretches,
+            // "1,0,3,1 from 0,0,5,1", a copy that turned round from
+            // pixel -1 cut clear of its source, "rule within mono
+            // StretchBlt 8,-5 from 4,-5: 1,1011101100000000", and
+            // bitmaps of more bits, "rule within screen-format
+            // StretchBlt 2,5 from 0,5: 1,1010110000000000", "rule within
+            // 24-bit section StretchBlt 2,5 from 0,5"; in
+            // results-kept-win98se-86box.txt and
+            // results-kept-trio64-win98se-86box.txt).
+            let one_bit = gdi(cpu)
+                .bitmap(sdc.attrs.bitmap)
+                .filter(|b| b.bpp == 1)
+                .map(|b| (b.width, b.height));
+            if let Some((bw, bh)) = one_bit
+                && size(sx0, sx1) == size(x0, x1)
+                && size(sy0, sy1) == size(y0, y1)
+                && x1 > x0
+                && y1 > y0
+                && into == Some(sdc.attrs.bitmap)
+                && sdc.kind == dc::MEMORY
+            {
+                // Cut to the source's pixels first, the target with it.
+                let (ox, oy) = place.origin;
+                let cut = |s0: i32, s1: i32, d0: i32, o: i32, w: i32| {
+                    let lead = (-(i64::from(s0) + i64::from(o))).max(0);
+                    let s0 = i64::from(s0) + lead;
+                    let s1 = i64::from(s1).min(i64::from(w) - i64::from(o));
+                    (
+                        s0,
+                        s1,
+                        i64::from(d0) + lead,
+                        i64::from(d0) + lead + (s1 - s0),
+                    )
+                };
+                let (a0, a1, b0, b1) = cut(sx0, sx1, x0, ox, bw);
+                let (c0, c1, d0, d1) = cut(sy0, sy1, y0, oy, bh);
+                if a0 < a1
+                    && c0 < c1
+                    && b0 < a1
+                    && a0 < b1
+                    && d0 < c1
+                    && c0 < d1
+                    && (d0 > c0 || d0 == c0 && b0 > a0)
+                {
+                    return true;
                 }
             }
             let (ox, oy) = place.origin;
@@ -1884,14 +1975,108 @@ fn picked(i: i64, s: i64, d: i64, down: bool, ends: bool) -> i64 {
     ((i as i128 * s as i128 + a as i128).div_euclid(d as i128)).clamp(0, s as i128 - 1) as i64
 }
 
+/// The columns `nudge` shows black in, and leaves as they are.
+const BLACK: (i32, i32) = (i32::MAX, i32::MIN);
+const SKIP: (i32, i32) = (i32::MIN, i32::MIN);
+
+/// A copy `nudge` shifts: the offset, the target's first device pixel
+/// and the source's, the target's width and the width past which it
+/// shows black.
+#[derive(Clone, Copy)]
+struct Nudge {
+    o: i32,
+    at: i32,
+    from: i32,
+    width: i32,
+    limit: i32,
+}
+
+/// From 24-bit pixels into a 1-bit surface, a copy whose sizes are within
+/// one pixel of each other both ways (where Windows takes its exception
+/// for such sizes, `Picking::ends`) and whose target pixels all lie in
+/// one byte of a row past its first bit: target pixel i shows source
+/// pixel p(i) + o, p(i) the one it would show and o the first target
+/// pixel's bit in its byte, and black where p(i) + o reaches the smaller
+/// of the two widths. A copy at its size is first cut to the source's
+/// pixels. That is what Windows 98 SE does on the S3 ViRGE and S3 Trio64
+/// ("rule2 24 to 1 width 5 at 3: - - - 30 40", "width 3 at 9: - 90 A0",
+/// against "width 8 at 1: 10 20 30 40 50 60 70 80" and "width 4 at 5: 50
+/// 60 70 80"; "rule3 24 to 1 5 to 4 at 2: - - 20 30 -", "rule2 24 to 1 5
+/// to 6 at 1: - 10 20 30 40", "rule4 24 to 1 5x2 to 5x4 at 1"). Into a
+/// 1-bit DIB section (`section`) it does so not mirrored on x, or
+/// mirrored both ways there at another size ("rule4 24 to 1 5 to 4 both
+/// back at 5: - - 20 30 -"); at its size, mirrored both ways, the copy
+/// first turns round (`turns_round`) and then shifts as one not mirrored
+/// ("sections 24 to 1 bits 5 to 5 both back: - 10 20 30 -", from pixel
+/// -1 cut to 0). Into a monochrome
+/// bitmap of GDI's it does so only not mirrored, at its size ("gaps
+/// 24-bit section to mono 5 to 5 at 1", against "rule9 24-bit section to
+/// mono 5 to 4 at 1: 10 - 20 30 40", "rule6 24-bit section to mono 5 to 4
+/// both back at 5: 20 - 30 40 50" and "pair 24-bit section to mono 5 to 5
+/// both back: 10 20 30 40 50"). Mirrored one way there is no such shift
+/// ("sections 24 to 1 bits 5 to 5 target back: 50 40 30 20 10"), nor
+/// from 32, 16, 8 and 4 bits ("rule 32-bit to 1-bit section source 5 copy
+/// 5 at 1"). All in results-kept-win98se-86box.txt and
+/// results-kept-trio64-win98se-86box.txt.
+fn nudge(
+    src: &Source,
+    dst: &Surface,
+    section: bool,
+    ox: i32,
+    (x0, y0, x1, y1): (i32, i32, i32, i32),
+    (sx0, sy0, sx1, sy1): (i32, i32, i32, i32),
+) -> Option<Nudge> {
+    let size = |a: i32, b: i32| i64::from(b) - i64::from(a);
+    let (tw, th, sw, sh) = (size(x0, x1), size(y0, y1), size(sx0, sx1), size(sy0, sy1));
+    let near = |d: i64, s: i64| (d.abs() - s.abs()).abs() <= 1;
+    if src.surface.bpp != 24
+        || dst.bpp != 1
+        || tw == 0
+        || (tw > 0) != (sw > 0)
+        || tw < 0 && (tw == sw || !section)
+        || tw != sw && !section
+        || !near(tw, sw)
+        || !near(th, sh)
+    {
+        return None;
+    }
+    let first = |a: i32, b: i32| {
+        if b >= a {
+            i64::from(a)
+        } else {
+            i64::from(b) + 1
+        }
+    };
+    let (mut at, mut from) = (first(x0, x1), first(sx0, sx1));
+    let (mut tw, mut sw) = (tw.abs(), sw.abs());
+    if tw == sw {
+        let left = i64::from(src.origin.0) + from;
+        let lead = (-left).max(0);
+        let tail = (left + sw - i64::from(src.surface.width)).max(0);
+        at += lead;
+        from += lead;
+        tw -= lead + tail;
+        sw = tw;
+    }
+    let o = (at + i64::from(ox)).rem_euclid(8);
+    (tw > 0 && o != 0 && o + tw <= 8).then(|| Nudge {
+        o: o as i32,
+        at: at as i32,
+        from: from as i32,
+        width: tw as i32,
+        limit: tw.min(sw) as i32,
+    })
+}
+
 /// Whether a copy from `source` into the bitmap `target` (None for the
 /// screen or a window) at its size both ways, mirrored both ways on an
 /// axis, turns round into a plain copy of the pixels at the rectangles'
 /// other ends, from (x1, sx1) up to (x0, sx0), as Windows 98 SE does on
-/// the S3 ViRGE and S3 Trio64 at every depth between two bitmaps of
-/// GDI's (monochrome, of the screen's format or of a printer's) and
-/// between two DIB sections of any depths, in any DCs, but not from one
-/// kind to the other. Where the pixel past the source's other end is
+/// the S3 ViRGE and S3 Trio64 at every depth each has, between two
+/// bitmaps of GDI's (monochrome, of the screen's format or of the 1-bit
+/// LaserJet's) and between two DIB sections of any depths, in memory DCs
+/// compatible with the screen or a printer, but not from one kind to
+/// the other. Where the pixel past the source's other end is
 /// outside it, that reads as leaving the pixel the copy starts from as
 /// it was ("mono gen pair mono to screen-format 5 to 5 both back: 10 20
 /// 30 40 -", "sections 4 to 32 bits 5 to 5 both back: 10 20 30 40 -",
@@ -1902,8 +2087,8 @@ fn picked(i: i64, s: i64, d: i64, down: bool, ends: bool) -> i64 {
 /// by the mapping at twice the size: - 90 A0 B0 C0 D0 E0 -", device
 /// pixels 15 to 10 of the target and 7 to 2 of the source of 8; "kept
 /// within wide 16 mono 5 both back: 06 17 28 39 4", within one bitmap;
-/// all in results-kept-win98se-86box.txt and
-/// results-kept-trio64-win98se-86box.txt). Copies to or from the
+/// each in results-kept-win98se-86box.txt or
+/// results-kept-trio64-win98se-86box.txt or both). Copies to or from the
 /// screen, a window or a printer's page weren't probed and go mirrored,
 /// as the rest.
 fn turns_round(cpu: &Cpu, source: Target, target: Option<u32>) -> bool {
@@ -2303,7 +2488,20 @@ pub fn blit_with(
     // A program's coordinates can be anything: they wrap, as the sums
     // that made them did. A shift of i32::MIN, which can't be turned
     // round, goes the stretch's way, which reads only loaded pixels.
+    let nudge = match (&source, how) {
+        (Some((src, from)), Stretch::Gdi) => {
+            let section = match c.surface.target {
+                Target::Bitmap(h) => gdi(cpu).bitmap(h).is_some_and(|b| b.dib.is_some()),
+                _ => false,
+            };
+            nudge(src, &c.surface, section, ox, (x0, y0, x1, y1), *from)
+        }
+        _ => None,
+    };
     let shift = source.as_ref().and_then(|(src, (sx0, sy0, sx1, sy1))| {
+        if nudge.is_some() {
+            return None;
+        }
         let by = |s: i32, o: i32, d: i32, od: i32| {
             let v = s.wrapping_add(o).wrapping_sub(d).wrapping_sub(od);
             (v != i32::MIN).then_some(v)
@@ -2311,6 +2509,16 @@ pub fn blit_with(
         if sx1.wrapping_sub(*sx0) != x1.wrapping_sub(x0)
             || sy1.wrapping_sub(*sy0) != y1.wrapping_sub(y0)
         {
+            return None;
+        }
+        // From a DIB section, a copy at its size mirrored both ways goes
+        // as a stretch, which draws past the section's edges (`pad`):
+        // "rule8 8-bit section StretchBlt 7,-8 from 7,-8: 1
+        // 10100000111111111111111111111111", against "rule8 8-bit section
+        // StretchBlt 0,8 from 0,8: 1 10101111111111111111111111111111" in
+        // results-kept-win98se-86box.txt and
+        // results-kept-trio64-win98se-86box.txt.
+        if matches!(how, Stretch::Gdi) && src.surface.is_dib_section() && (x1 < x0 || y1 < y0) {
             return None;
         }
         Some((
@@ -2327,7 +2535,7 @@ pub fn blit_with(
     let mode = ddc.attrs.stretch;
     let combine = matches!(mode, super::dc::BLACKONWHITE | super::dc::WHITEONBLACK);
     // The source pixels each column of a clip rectangle shows.
-    let mut columns: Vec<(i32, i32)> = Vec::new();
+    let mut columns: Vec<((i32, i32), bool)> = Vec::new();
     for clip in &rects {
         let area = clip.intersect(&dst_rect);
         if let (Some((src, _)), Some((dx, dy)), Some(t)) = (&source, shift, &mut xlat) {
@@ -2396,8 +2604,24 @@ pub fn blit_with(
         );
         // Within one pixel of the source's size both ways.
         let near = |d: i32, s: i32| (i64::from(d).abs() - i64::from(s).abs()).abs() <= 1;
+        // For `ends`, a monochrome bitmap of GDI's goes with the display
+        // driver's, not with DIB sections: a 5 to 4 shrink leaves out the
+        // last pixel from one into a bitmap of the screen's format and
+        // back, and the second into or from a DIB section of any depth
+        // ("rule9 mono to screen-format 5 to 4 at 1: 10 20 30 40 -",
+        // "rule9 mono to 24-bit section 5 to 4 at 1: 10 - 20 30 40",
+        // "rule9 1-bit section to mono 5 to 4 at 1: 10 - 20 30 40",
+        // against "rule9 1-bit section to 1-bit section 5 to 4 at 1: 10 20
+        // 30 40 -", in results-kept-win98se-86box.txt and
+        // results-kept-trio64-win98se-86box.txt).
+        let gdi_mono = |surface: &Surface| match surface.target {
+            Target::Bitmap(h) => cpu.bus.win32.gdi.bitmap(h).is_some_and(|b| {
+                b.bpp == 1 && b.dib.is_none() && !super::print::is_printer_dc(cpu, b.dc)
+            }),
+            _ => false,
+        };
         let picking = Picking {
-            ends: from == to
+            ends: (from && !gdi_mono(&src.surface)) == (to && !gdi_mono(&c.surface))
                 && near(x1.wrapping_sub(x0), sx1.wrapping_sub(*sx0))
                 && near(y1.wrapping_sub(y0), sy1.wrapping_sub(*sy0)),
             merge: combine
@@ -2417,6 +2641,17 @@ pub fn blit_with(
                 && (x1 < x0) == (sx1 < sx0)
                 && (y1 < y0) == (sy1 < sy0),
         };
+        // A stretch from a DIB section draws its whole target: pixels past
+        // the section's edges show value 0, black in the probe ("rule7
+        // 8-bit width 4 pattern 5 on white 0,16 from 0,8: 1
+        // 11001100000000001111111111111111", "0,16 from -2,8: 1
+        // 00001100110000001111111111111111", "0,32 from 0,16"; at other
+        // depths it shows what lies past the section's pixels in memory,
+        // which differs from run to run: "rule7 down 1-bit height 4
+        // pattern 5 0,16 from 0,8" in results-kept-win98se-86box.txt and
+        // results-kept-trio64-win98se-86box.txt). The pick is cut to the
+        // pixels there, and marked if it reached past them.
+        let pad = matches!(how, Stretch::Gdi) && src.surface.is_dib_section();
         let pick = |p: i32, d: (i32, i32), s: (i32, i32), down: bool, (lo, hi): (i32, i32)| {
             let (a, b) = match how {
                 Stretch::Gdi => picks(p, d, s, down, picking),
@@ -2429,24 +2664,39 @@ pub fn blit_with(
                     (v, v)
                 }
             };
-            (a.min(b).max(lo), a.max(b).min(hi - 1))
+            let (a, b) = (a.min(b), a.max(b));
+            ((a.max(lo), b.min(hi - 1)), pad && (a < lo || b >= hi))
         };
         let across = (loaded.left - src.origin.0, loaded.right - src.origin.0);
         columns.clear();
-        columns.extend(
-            (area.left..area.right).map(|x| pick(x - ox, (x0, x1), (*sx0, *sx1), false, across)),
-        );
+        columns.extend((area.left..area.right).map(|x| {
+            let ((left, right), past) = pick(x - ox, (x0, x1), (*sx0, *sx1), false, across);
+            match nudge {
+                Some(n) if !(n.at..n.at + n.width).contains(&(x - ox)) => (SKIP, false),
+                Some(n) if left - n.from + n.o >= n.limit => (BLACK, false),
+                Some(n) => ((left + n.o, right + n.o), past),
+                None => ((left, right), past),
+            }
+        }));
         let down = (loaded.top - src.origin.1, loaded.bottom - src.origin.1);
         let rare = xlat.as_ref().is_some_and(Translate::is_rare);
         for y in area.top..area.bottom {
-            let (top, bottom) = pick(y - oy, (y0, y1), (*sy0, *sy1), true, down);
+            let ((top, bottom), past_y) = pick(y - oy, (y0, y1), (*sy0, *sy1), true, down);
             let (top, bottom) = (top + src.origin.1, bottom + src.origin.1);
-            for (x, &(left, right)) in (area.left..area.right).zip(&columns) {
-                let (left, right) = (left + src.origin.0, right + src.origin.0);
+            for (x, &((left, right), past_x)) in (area.left..area.right).zip(&columns) {
+                if (left, right) == SKIP {
+                    continue;
+                }
+                let black = (left, right) == BLACK;
+                let (left, right) = if black {
+                    (1, 0)
+                } else {
+                    (left + src.origin.0, right + src.origin.0)
+                };
                 // The source values merged, and the column of the first:
                 // a translation that `is_rare` goes by the column, which
                 // for a shrink that merges is the first pixel's.
-                let mut got = None;
+                let mut got = (black || past_x || past_y).then_some(0);
                 let mut at = left;
                 for sy in top..=bottom {
                     for sx in left..=right {

@@ -3203,3 +3203,216 @@ fn a_copy_mirrored_at_its_size_turns_round_between_bitmaps_of_one_kind() {
     let lit: Vec<u32> = (0..16).filter(|&x| white(&mut m, to, x)).collect();
     assert_eq!(lit, [9], "at twice the size through the mapping");
 }
+
+/// 24-bit pixels into a 1-bit target, the copy within one byte of its row
+/// and past its first bit, the widths within one pixel: each target pixel
+/// shows the source pixel its bit in the byte further on, and black past
+/// the smaller width ("rule2 24 to 1 width 5 at 3: - - - 30 40", "width
+/// 8 at 1: 10 20 30 40 50 60 70 80", "rule3 24 to 1 5 to 4 at 2: - - 20
+/// 30 -" in results-kept-win98se-86box.txt).
+#[test]
+fn twenty_four_bits_into_one_within_a_byte_shift_by_its_bit() {
+    let mut m = Machine::new("nudge");
+    let section = |m: &mut Machine, bits: u32, w: u32| {
+        let info = m.words(
+            0x300,
+            &[40, w, 1, bits << 16 | 1, 0, 0, 0, 0, 2, 0, 0, 0xFF_FFFF],
+        );
+        let dc = m.call("CreateCompatibleDC", &[0]);
+        let bm = m.call("CreateDIBSection", &[dc, info, 0, m.at + 0x380, 0, 0]);
+        m.call("SelectObject", &[dc, bm]);
+        m.call("PatBlt", &[dc, 0, 0, w, 1, 0x0000_0042]);
+        dc
+    };
+    // The target pixels source pixel k lights, copying `sw` pixels to
+    // `tw` at `at`.
+    let lit = |m: &mut Machine, sw: u32, tw: u32, at: u32, k: u32| -> Vec<u32> {
+        let from = section(m, 24, sw);
+        let to = section(m, 1, 16);
+        m.call("SetPixel", &[from, k, 0, 0xFF_FFFF]);
+        m.call(
+            "StretchBlt",
+            &[to, at, 0, tw, 1, from, 0, 0, sw, 1, SRCCOPY],
+        );
+        (0..16)
+            .filter(|&x| m.call("GetPixel", &[to, x, 0]) & 0xFF_FFFF != 0)
+            .collect()
+    };
+    let width_5_at_3: Vec<Vec<u32>> = (0..5).map(|k| lit(&mut m, 5, 5, 3, k)).collect();
+    assert_eq!(width_5_at_3, [vec![], vec![], vec![], vec![3], vec![4]]);
+    let width_8_at_1: Vec<Vec<u32>> = (0..8).map(|k| lit(&mut m, 8, 8, 1, k)).collect();
+    assert_eq!(width_8_at_1, (1..9).map(|x| vec![x]).collect::<Vec<_>>());
+    let five_to_four_at_2: Vec<Vec<u32>> = (0..5).map(|k| lit(&mut m, 5, 4, 2, k)).collect();
+    assert_eq!(
+        five_to_four_at_2,
+        [vec![], vec![], vec![2], vec![3], vec![]]
+    );
+}
+
+/// Within one monochrome bitmap, a copy at its size onto pixels of its
+/// own after it leaves the bitmap as it was, and succeeds; one onto
+/// pixels before it copies ("rule within mono StretchBlt 2,5 from 0,5:
+/// 1,1011000000000000", "rule2 within mono 0,0,5,1 from 2,0,5,1: 1,
+/// 11000000" in results-kept-win98se-86box.txt).
+#[test]
+fn a_copy_within_a_monochrome_bitmap_onto_pixels_after_it_does_nothing() {
+    let mut m = Machine::new("within");
+    let row = |m: &mut Machine, dx: u32, sx: u32| -> (u32, Vec<u32>) {
+        let dc = m.call("CreateCompatibleDC", &[0]);
+        let bm = m.call("CreateBitmap", &[16, 1, 1, 1, 0]);
+        m.call("SelectObject", &[dc, bm]);
+        m.call("PatBlt", &[dc, 0, 0, 16, 1, 0x0000_0042]);
+        for x in [0, 2, 3] {
+            m.call("SetPixel", &[dc, x, 0, 0xFF_FFFF]);
+        }
+        let r = m.call("StretchBlt", &[dc, dx, 0, 5, 1, dc, sx, 0, 5, 1, SRCCOPY]);
+        let bits = (0..8)
+            .map(|x| u32::from(m.call("GetPixel", &[dc, x, 0]) & 0xFF_FFFF != 0))
+            .collect();
+        (r, bits)
+    };
+    assert_eq!(row(&mut m, 2, 0), (1, vec![1, 0, 1, 1, 0, 0, 0, 0]));
+    assert_eq!(row(&mut m, 0, 2), (1, vec![1, 1, 0, 0, 0, 0, 0, 0]));
+    assert_eq!(row(&mut m, 5, 0), (1, vec![1, 0, 1, 1, 0, 1, 0, 1]));
+}
+
+/// A memory DC holding a DIB section of `bits` bits (two colours, black
+/// and white), `w` by `h`, all black.
+fn two_colour_section(m: &mut Machine, bits: u32, w: u32, h: u32) -> u32 {
+    let info = m.words(
+        0x300,
+        &[40, w, h, bits << 16 | 1, 0, 0, 0, 0, 2, 0, 0, 0xFF_FFFF],
+    );
+    let dc = m.call("CreateCompatibleDC", &[0]);
+    let bm = m.call("CreateDIBSection", &[dc, info, 0, m.at + 0x380, 0, 0]);
+    m.call("SelectObject", &[dc, bm]);
+    m.call("PatBlt", &[dc, 0, 0, w, h, 0x0000_0042]);
+    dc
+}
+
+/// A memory DC holding a monochrome bitmap of GDI's, `w` by `h`, all
+/// black.
+fn mono_bitmap(m: &mut Machine, w: u32, h: u32) -> u32 {
+    let dc = m.call("CreateCompatibleDC", &[0]);
+    let bm = m.call("CreateBitmap", &[w, h, 1, 1, 0]);
+    m.call("SelectObject", &[dc, bm]);
+    m.call("PatBlt", &[dc, 0, 0, w, h, 0x0000_0042]);
+    dc
+}
+
+/// Row 0 of `dc`'s first `n` pixels, 1 where white.
+fn row_bits(m: &mut Machine, dc: u32, n: u32) -> Vec<u32> {
+    (0..n)
+        .map(|x| u32::from(m.call("GetPixel", &[dc, x, 0]) & 0xFF_FFFF != 0))
+        .collect()
+}
+
+/// A stretch from a DIB section past its edges draws its whole target,
+/// the pixels past them black, and so does a copy at its size mirrored
+/// both ways; one at its size not mirrored is cut to the section's
+/// pixels ("rule7 8-bit width 4 pattern 5 on white 0,16 from 0,8: 1
+/// 11001100000000001111111111111111", "rule8 8-bit section StretchBlt
+/// 7,-8 from 7,-8: 1 10100000111111111111111111111111", "rule8 8-bit
+/// section BitBlt 0,8 from 0,8: 1 10101111111111111111111111111111" in
+/// results-kept-win98se-86box.txt).
+#[test]
+fn a_stretch_from_a_dib_section_past_its_edge_shows_black_there() {
+    let mut m = Machine::new("past");
+    let copy = |m: &mut Machine, dx: u32, dw: i32, sx: u32, sw: i32, bitblt: bool| {
+        let from = two_colour_section(m, 8, 4, 2);
+        m.call("SetPixel", &[from, 0, 0, 0xFF_FFFF]);
+        m.call("SetPixel", &[from, 2, 0, 0xFF_FFFF]);
+        let to = mono_bitmap(m, 16, 1);
+        m.call("SetStretchBltMode", &[to, 3]);
+        m.call("PatBlt", &[to, 0, 0, 16, 1, 0x00FF_0062]);
+        let r = if bitblt {
+            m.call("BitBlt", &[to, dx, 0, dw as u32, 1, from, sx, 0, SRCCOPY])
+        } else {
+            m.call(
+                "StretchBlt",
+                &[to, dx, 0, dw as u32, 1, from, sx, 0, sw as u32, 1, SRCCOPY],
+            )
+        };
+        (r, row_bits(m, to, 16))
+    };
+    assert_eq!(
+        copy(&mut m, 0, 16, 0, 8, false),
+        (1, vec![1, 1, 0, 0, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0])
+    );
+    assert_eq!(
+        copy(&mut m, 7, -8, 7, -8, false),
+        (1, vec![1, 0, 1, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1])
+    );
+    assert_eq!(
+        copy(&mut m, 0, 8, 0, 8, true),
+        (1, vec![1, 0, 1, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1])
+    );
+}
+
+/// From a bitmap of GDI's a stretch whose source reaches past its pixels
+/// fails and draws nothing; a copy at its size is cut to them ("rule5
+/// past mono 0,0,16,1 from 0,0,8,1: 0 0000000000000000", "rule5 past mono
+/// 0,0,8,1 from -2,0,8,1: 1 0011110000000000" in
+/// results-kept-win98se-86box.txt).
+#[test]
+fn a_stretch_from_a_bitmap_of_gdis_past_its_edge_fails() {
+    let mut m = Machine::new("past gdi");
+    let copy = |m: &mut Machine, dw: u32, sx: i32| {
+        let from = mono_bitmap(m, 4, 1);
+        m.call("PatBlt", &[from, 0, 0, 4, 1, 0x00FF_0062]);
+        let to = mono_bitmap(m, 16, 1);
+        let r = m.call(
+            "StretchBlt",
+            &[to, 0, 0, dw, 1, from, sx as u32, 0, 8, 1, SRCCOPY],
+        );
+        (r, row_bits(m, to, 16))
+    };
+    assert_eq!(copy(&mut m, 16, 0), (0, vec![0; 16]));
+    assert_eq!(
+        copy(&mut m, 8, -2),
+        (1, vec![0, 0, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0])
+    );
+}
+
+/// A 5 to 4 shrink leaves out the last pixel between two monochrome
+/// bitmaps of GDI's or two DIB sections, and the second between one of
+/// each; from 24 bits into a monochrome bitmap of GDI's it doesn't shift
+/// as into a 1-bit section. In results-kept-win98se-86box.txt: "rule9
+/// mono to 24-bit section 5 to 4 at 1: 10 - 20 30 40", "rule9 1-bit
+/// section to mono 5 to 4 at 1: 10 - 20 30 40", "rule9 1-bit section to
+/// 1-bit section 5 to 4 at 1: 10 20 30 40 -", "rule9 24-bit section to
+/// mono 5 to 4 at 1: 10 - 20 30 40".
+#[test]
+fn a_shrink_by_one_leaves_out_the_second_pixel_between_kinds() {
+    let mut m = Machine::new("kinds");
+    // 0 a monochrome bitmap of GDI's, else a section of that many bits.
+    let make = |m: &mut Machine, kind: u32, w: u32| {
+        if kind == 0 {
+            mono_bitmap(m, w, 1)
+        } else {
+            two_colour_section(m, kind, w, 1)
+        }
+    };
+    let lit = |m: &mut Machine, from: u32, to: u32| -> Vec<Vec<u32>> {
+        (0..5)
+            .map(|k| {
+                let s = make(m, from, 5);
+                let t = make(m, to, 16);
+                m.call("SetPixel", &[s, k, 0, 0xFF_FFFF]);
+                // COLORONCOLOR, as the probe's lines.
+                m.call("SetStretchBltMode", &[t, 3]);
+                m.call("StretchBlt", &[t, 1, 0, 4, 1, s, 0, 0, 5, 1, SRCCOPY]);
+                (0..16)
+                    .filter(|&x| m.call("GetPixel", &[t, x, 0]) & 0xFF_FFFF != 0)
+                    .collect()
+            })
+            .collect()
+    };
+    let second = [vec![1], vec![], vec![2], vec![3], vec![4]];
+    let last = [vec![1], vec![2], vec![3], vec![4], vec![]];
+    assert_eq!(lit(&mut m, 0, 24), second, "mono to a 24-bit section");
+    assert_eq!(lit(&mut m, 1, 0), second, "a 1-bit section to mono");
+    assert_eq!(lit(&mut m, 24, 0), second, "a 24-bit section to mono");
+    assert_eq!(lit(&mut m, 1, 1), last, "between 1-bit sections");
+    assert_eq!(lit(&mut m, 0, 0), last, "between monochrome bitmaps");
+}

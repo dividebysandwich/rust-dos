@@ -200,9 +200,18 @@ committed with LF.
   from a 24-bit section to a 1-bit one; `kept_wide` ("wide", "kept
   within") the same between kinds of bitmap across and down, through
   ROPs and modes, through the mapping at twice the size and within one
-  bitmap, on every desktop, and `kept_printer` between bitmaps and
-  sections in DCs compatible with the probe's printer, the LaserJet
-  (all of it in `results-kept-win98se-86box.txt` and
+  bitmap, on every desktop; `kept_gaps` ("gaps") the kinds it left out,
+  `CreateBitmap` bitmaps of 8 and 32 bits among them; `kept_rules` to
+  `kept_rules4` ("rule" to "rule4") the 24-bit shift into 1 bit at
+  every width, place, size, mode and ROP, copies within one bitmap
+  (`within_rule`, `within_rows`) and the 1 by 1 bitmap a memory DC
+  holds of its own (`stock_rule` to `stock_rule4`); `past_rule`,
+  `pad_rule`, `edge_rule`, `edge_rule_down`, `same_edge` and
+  `down_edge` ("rule5" to "rule8") copies whose source reaches past
+  its bitmap's edges; the "rule9" lines a 5 to 4 shrink between every
+  pair of kinds; and `kept_printer` between bitmaps and sections in
+  memory DCs compatible with the probe's printer, the LaserJet (all of
+  it in `results-kept-win98se-86box.txt` and
   `results-kept-trio64-win98se-86box.txt`, from `EMFPRBK.EXE`, which
   records its desktop's depth; the depth logs have its first lines,
   with the mapping cases in an earlier form, "flipped").
@@ -233,8 +242,9 @@ committed with LF.
   the rectangles' other ends, from the target's x1 and the source's
   sx1 up to x0 and sx0, on both cards at every depth, between two
   bitmaps of GDI's (monochrome, of the screen's format or of the
-  printer's) and between two DIB sections of any depths, a printer's
-  DCs included, but not from one kind to the other. Where the pixel
+  printer's) and between two DIB sections of any depths, in memory DCs
+  compatible with the screen or with the LaserJet alike, but not from
+  one kind to the other. Where the pixel
   past the source's other end is outside it, that reads as leaving the
   pixel the copy starts from as it was ("mono more COLORONCOLOR 5 to 5
   target back source back: 010000 001000 000100 000010 000000", "mono
@@ -248,18 +258,60 @@ committed with LF.
   16 mono 5 both back: 06 17 28 39 4", within one bitmap). Stretched
   or mirrored one way on the other axis, it doesn't turn round ("5x3
   to 5x5 both back across", "5x3 to 5x3 both back across, target back
-  down"). From 24-bit pixels into a 1-bit target, a source 5 pixels
-  wide not mirrored shows each source pixel one to the left and loses
-  the first ("sections 24 to 1 bits 5 to 5: - 10 20 30 40"); mirrored
-  both ways it shows source pixels 1 to 3 at 1 to 3 and loses both
-  ends ("sections 24 to 1 bits 5 to 5 both back: - 10 20 30 -", the
-  same from a bitmap of the screen's format on the ViRGE's 24-bit
-  desktop into a monochrome one, "wide 24 screen-format to mono 5x3
-  both back both ways"); mirrored one way, shrunk, grown, down, and
-  from a source 8 pixels wide it copies as the emulator does
-  ("sections 24 to 1 bits 5 to 5 target back: 50 40 30 20 10", "wide
-  16 sections 24 to 1 bits 8 to 8 at 3 from 0: 30 40 50 60 70 80 90
-  A0"). The emulator doesn't do that shift. 1-bit DIB sections
+  down"). From 24-bit pixels into a 1-bit target, a copy whose sizes
+  are within one pixel of each other both ways and whose target pixels
+  all lie in one byte of a row, past its first bit, shifts: target
+  pixel i shows source pixel p(i) + o, p(i) the one the rule picks and
+  o the first target pixel's bit in its byte, and black where that
+  reaches the smaller width; a copy at its size is cut to the source's
+  pixels first ("rule2 24 to 1 width 5 at 3: - - - 30 40", "width 3
+  at 9: - 90 A0", against "width 8 at 1: 10 20 30 40 50 60 70 80" and
+  "width 4 at 5: 50 60 70 80"; "rule3 24 to 1 5 to 4 at 2: - - 20 30
+  -", "rule2 24 to 1 5 to 6 at 1: - 10 20 30 40"). Into a 1-bit DIB
+  section it shifts so not mirrored and mirrored both ways ("rule4 24
+  to 1 5 to 4 both back at 5: - - 20 30 -", and at its size after it
+  turns round, "sections 24 to 1 bits 5 to 5 both back: - 10 20 30
+  -"); into a monochrome bitmap of GDI's only not mirrored, at its size
+  ("gaps 24-bit section to mono 5 to 5 at 1", against "rule9 24-bit
+  section to mono 5 to 4 at 1: 10 - 20 30 40"). Mirrored one way it
+  doesn't ("sections 24 to 1 bits 5 to 5 target back: 50 40 30 20
+  10"), nor from other depths ("rule 32-bit to 1-bit section source 5
+  copy 5 at 1"). A 5 to 4 shrink leaves out the last pixel between two
+  bitmaps of GDI's, monochrome ones included, or two DIB sections, and
+  the second from one kind to the other ("rule9 mono to screen-format
+  5 to 4 at 1: 10 20 30 40 -", "rule9 mono to 24-bit section 5 to 4 at
+  1: 10 - 20 30 40", "rule9 1-bit section to mono 5 to 4 at 1: 10 - 20
+  30 40", "rule9 1-bit section to 1-bit section 5 to 4 at 1: 10 20 30
+  40 -"); from an 8-bit section into a bitmap of the screen's format it
+  shows source pixels 0 0 2 3 ("rule9 8-bit section to screen-format 5
+  to 4 at 1: 1020 - 30 40 -"), the display driver's own pick (#4681).
+  Within one 1-bit bitmap, monochrome or a DIB section, a copy at its
+  size onto pixels of its own after it, lower or to the right, does
+  nothing and succeeds ("rule within mono StretchBlt 2,5 from 0,5:
+  1,1011000000000000", "rule within 1-bit section BitBlt 2,5 from 0,5:
+  1,1011000000000000"); up or left, stretched, or within a bitmap of
+  more bits it copies ("rule within 1-bit section StretchBlt 0,5 from
+  2,5: 1,1100000000000000", "rule within screen-format StretchBlt 2,5
+  from 0,5: 1,1010110000000000"). From a bitmap of GDI's a stretch, or
+  a copy mirrored one way, whose source reaches past the bitmap fails
+  and draws nothing ("rule5 past mono 0,0,16,1 from 0,0,8,1: 0
+  0000000000000000", from a memory DC's own 1 by 1 bitmap "rule4 stock
+  from it 0,0,8,1 from 0,0,4,1: 0 00000000"); a copy at its size is cut
+  to the bitmap's pixels ("rule8 mono StretchBlt 7,-8 from 5,-8: 1
+  11101011111111111111111111111111"). From a DIB section a stretch, and
+  a copy at its size mirrored both ways, draws its whole target ("rule8
+  8-bit section StretchBlt 7,-8 from 7,-8: 1
+  10100000111111111111111111111111", against "rule8 8-bit section
+  BitBlt 0,8 from 0,8: 1 10101111111111111111111111111111"), black past
+  the section's edges from 8 bits ("rule7 8-bit width 4 pattern 5 on
+  white 0,16 from 0,8: 1 11001100000000001111111111111111"), as the
+  emulator draws it at every depth. At 1, 4, 24 and 32 bits Windows
+  shows some pixels there that aren't the section's: at 24 and 32 bits
+  and down a column they differ between the cards and between runs
+  ("rule7 down 1-bit height 4 pattern 5 0,16 from 0,8" on the two
+  cards), and across a 1-bit row they don't follow what the row's
+  padding holds ("rule6 past 1-bit section filled 00" and "filled FF"
+  alike). 1-bit DIB sections
   stretch as other DIBs, not as monochrome bitmaps ("mono dib"). This fits every line
   but a few on every desktop but the ViRGE's 24-bit one: `StretchBlt`
   shrinks across from one bitmap of the screen's format to another,
@@ -469,10 +521,14 @@ their own.
 
 `EMFPRBK.EXE` (`-DKEPT_ONLY`, `results-kept-win98se-86box.txt` on the
 S3 ViRGE, `results-kept-trio64-win98se-86box.txt` on the S3 Trio64)
-records its desktop's depth and runs `kept_more`, then `kept_wide` on
-the 16-bit desktop and again on 8, 24 and 32 bits where the card has
-them, then installs the probe's printer as `EMFPRBP.EXE` does (its
-lines are those of `printer_tests`) and runs `kept_printer`.
+records its desktop's depth and runs `kept_rules4`, `kept_rules3`,
+`kept_rules2` (the "rule5" to "rule9" cases at its end), `kept_more`,
+`kept_rules` and `kept_gaps`, then `kept_wide` on the 16-bit desktop
+and again on 8, 24 and 32 bits where the card has them, then installs
+the probe's printer as `EMFPRBP.EXE` does (its lines are those of
+`printer_tests`) and runs `kept_printer`. A stretch from 4 to 8
+pixels of a source starting 2 pixels before its bitmap stopped Windows
+98 SE's guest, so `past_rule` leaves it out.
 
 `EMFPRBD.EXE` (`-DDEPTH_ONLY`, `results-depth-win98se-86box.txt`)
 starts on the 16-bit desktop, reads back 64 greys set in a bitmap of

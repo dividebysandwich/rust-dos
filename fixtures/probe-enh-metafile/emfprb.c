@@ -5454,8 +5454,15 @@ static void mono_more(void)
     }
 }
 
-/* The printer `kept_wide` makes DCs compatible with, or 0. */
+/* The printer `kept_printer` makes DCs compatible with, or 0. */
 static HDC gen_printer;
+/* For `mono_gen2`: a clip region on the target, x 0 to 3. */
+static int gen_clip;
+/* Set where `gen_bitmap`'s SelectObject failed. */
+static int gen_unselected;
+/* For `mono_gen2`: the target white, and the pixels listed those not
+ * white. */
+static int gen_white;
 
 /* A memory DC for a bitmap of `kind` (`gen_bitmap`). */
 static HDC gen_dc(int kind)
@@ -5466,14 +5473,19 @@ static HDC gen_dc(int kind)
 /* A bitmap for `mono_gen` in `dc`, black: monochrome (`kind` 0), of
  * the screen's format (1), a DIB section of 1, 24, 4, 8, 16 or 32 bits
  * (2 to 7), black and white in its table where it has one, one
- * compatible with `gen_printer` (8) or a 24-bit DIB section in a DC
- * compatible with it (9). */
+ * compatible with `gen_printer` (8), a 24-bit DIB section in a DC
+ * compatible with it (9), one of `CreateBitmap` at 8 or 32 bits (10,
+ * 11), or a top-down 24-bit DIB section (12). */
 static HBITMAP gen_bitmap(int kind, int w, int h, HDC dc)
 {
     HBITMAP bm;
     if (kind == 9)
         kind = 3;
-    if (kind == 8) {
+    if (kind == 12)
+        kind = 3, h = -h;
+    if (kind == 10 || kind == 11) {
+        bm = CreateBitmap(w, h, 1, kind == 10 ? 8 : 32, 0);
+    } else if (kind == 8) {
         bm = CreateCompatibleBitmap(gen_printer, w, h);
     } else if (kind == 1) {
         HDC screen = GetDC(0);
@@ -5494,7 +5506,10 @@ static HBITMAP gen_bitmap(int kind, int w, int h, HDC dc)
     } else {
         bm = CreateBitmap(w, h, 1, 1, 0);
     }
-    SelectObject(dc, bm);
+    if (h < 0)
+        h = -h;
+    if (!SelectObject(dc, bm))
+        gen_unselected = 1;
     PatBlt(dc, 0, 0, w, h, BLACKNESS);
     return bm;
 }
@@ -5504,9 +5519,11 @@ static HBITMAP gen_bitmap(int kind, int w, int h, HDC dc)
  * by BitBlt where `bitblt` (its size dw by dh), through `rop`, with both
  * DCs mirrored across by their mapping where `flip`, a logical pixel
  * `flip` device ones (logical x to ws - 1 - flip * x in the source and
- * 15 - flip * x in the target): for each source pixel set alone, white
+ * 15 - flip * x in the target), the target's alone where `flip` is -1,
+ * clipped to x 0 to 3 where `gen_clip`: for each source pixel set alone, white
  * on black, the device pixels of the target it lights, as x and y in
- * hex, "-" for none. The depth logs' "flipped" lines come from an
+ * hex, "-" for none ("not selected" where a bitmap couldn't be
+ * selected; a pixel `GetPixel` can't read isn't lit). The depth logs' "flipped" lines come from an
  * earlier form of the mapping cases. */
 static void mono_gen2(const char *label, int md, DWORD rop, int sk, int tk, int ws, int hs,
                       int dx, int dy, int dw, int dh, int sx, int sy, int sw, int sh, int bitblt,
@@ -5515,14 +5532,27 @@ static void mono_gen2(const char *label, int md, DWORD rop, int sk, int tk, int 
     static const int mode_ids[4] = {COLORONCOLOR, BLACKONWHITE, WHITEONBLACK, HALFTONE};
     char line[2000];
     int kx, ky, x, y, n = wsprintfA(line, "mono gen %s:", label);
+    gen_unselected = 0;
     for (ky = 0; ky < hs; ky++)
         for (kx = 0; kx < ws; kx++) {
             HDC from = gen_dc(sk), to = gen_dc(tk);
             HBITMAP sbm = gen_bitmap(sk, ws, hs, from), dbm = gen_bitmap(tk, 16, 16, to);
             int lit = 0;
             SetPixel(from, kx, ky, 0xFFFFFF);
+            if (gen_white)
+                PatBlt(to, 0, 0, 16, 16, WHITENESS);
             SetStretchBltMode(to, mode_ids[md]);
-            if (flip) {
+            if (gen_clip) {
+                HRGN r = CreateRectRgn(0, 0, 3, 16);
+                SelectClipRgn(to, r);
+                DeleteObject(r);
+            }
+            if (flip == -1) {
+                SetMapMode(to, MM_ANISOTROPIC);
+                SetWindowExtEx(to, 1, 1, 0);
+                SetViewportExtEx(to, -1, 1, 0);
+                SetViewportOrgEx(to, 15, 0, 0);
+            } else if (flip) {
                 SetMapMode(from, MM_ANISOTROPIC);
                 SetMapMode(to, MM_ANISOTROPIC);
                 SetWindowExtEx(from, 1, 1, 0);
@@ -5542,11 +5572,14 @@ static void mono_gen2(const char *label, int md, DWORD rop, int sk, int tk, int 
             }
             n += wsprintfA(line + n, " ");
             for (y = 0; y < 16; y++)
-                for (x = 0; x < 16; x++)
-                    if (GetPixel(to, x, y) & 0xFFFFFF) {
+                for (x = 0; x < 16; x++) {
+                    COLORREF c = GetPixel(to, x, y);
+                    if (c != CLR_INVALID && !(c & 0xFFFFFF) == gen_white &&
+                        n < (int)sizeof line - 40) {
                         n += wsprintfA(line + n, "%X%X", x, y);
                         lit = 1;
                     }
+                }
             if (!lit)
                 n += wsprintfA(line + n, "-");
             DeleteDC(from);
@@ -5554,6 +5587,8 @@ static void mono_gen2(const char *label, int md, DWORD rop, int sk, int tk, int 
             DeleteObject(sbm);
             DeleteObject(dbm);
         }
+    if (gen_unselected)
+        wsprintfA(line + n, " not selected");
     put("%s", line);
 }
 
@@ -5642,31 +5677,40 @@ static void kept_more(void)
 }
 
 /* Within one bitmap of `kind` (`gen_bitmap`), 16 by 1: source pixel k of
- * 4 back to 0 set alone, copied at its size mirrored both ways into 10
- * back to 6; the pixels lit. */
-static void kept_within(const char *label, int kind)
+ * 4 back to 0 set alone, copied at its size mirrored both ways with the
+ * target given from `at` back to at - 4 (10 apart from the source, 6 on
+ * top of it); the pixels lit. */
+static void kept_within_at(const char *label, int kind, int at)
 {
     char line[600];
     int k, x, n = wsprintfA(line, "kept within %s 5 both back:", label);
+    gen_unselected = 0;
     for (k = 0; k < 5; k++) {
         HDC dc = gen_dc(kind);
         HBITMAP bm = gen_bitmap(kind, 16, 1, dc);
         SetPixel(dc, k, 0, 0xFFFFFF);
-        StretchBlt(dc, 10, 0, -5, 1, dc, 4, 0, -5, 1, SRCCOPY);
+        StretchBlt(dc, at, 0, -5, 1, dc, 4, 0, -5, 1, SRCCOPY);
         n += wsprintfA(line + n, " ");
         for (x = 0; x < 16; x++)
-            if (GetPixel(dc, x, 0) & 0xFFFFFF)
+            if (GetPixel(dc, x, 0) != CLR_INVALID && GetPixel(dc, x, 0) & 0xFFFFFF)
                 n += wsprintfA(line + n, "%X", x);
         DeleteDC(dc);
         DeleteObject(bm);
     }
+    if (gen_unselected)
+        wsprintfA(line + n, " not selected");
     put("%s", line);
+}
+
+static void kept_within(const char *label, int kind)
+{
+    kept_within_at(label, kind, 10);
 }
 
 /* `kept_more`'s turning round on the desktop as it is: between kinds of
  * bitmap across and down, through ROPs and modes, through a mapping at
- * twice the size, within one bitmap; and a 24-bit section into a 1-bit
- * one at other places and sizes. */
+ * twice the size, within one bitmap; a 24-bit section into a 1-bit one
+ * at other places and sizes, and a 32-bit one into a 1-bit one. */
 static void kept_wide(void)
 {
     static const int kinds[5] = {0, 1, 2, 3, 5};
@@ -5676,7 +5720,9 @@ static void kept_wide(void)
     static const DWORD rops[3] = {SRCINVERT, NOTSRCCOPY, SRCAND};
     static const char *rop_names[3] = {"SRCINVERT", "NOTSRCCOPY", "SRCAND"};
     char label[120];
-    int a, b, r, d = GetDeviceCaps(GetDC(0), BITSPIXEL);
+    HDC screen = GetDC(0);
+    int a, b, r, d = GetDeviceCaps(screen, BITSPIXEL);
+    ReleaseDC(0, screen);
     for (a = 0; a < 5; a++)
         for (b = 0; b < 5; b++) {
             int ka = kinds[a], kb = kinds[b];
@@ -5712,6 +5758,875 @@ static void kept_wide(void)
     mono_gen2(label, 0, SRCCOPY, 3, 2, 5, 1, 0, 0, 10, 1, 0, 0, 5, 1, 0, 0);
     wsprintfA(label, "wide %d sections 32 to 1 bits 5 to 5", d);
     mono_gen2(label, 0, SRCCOPY, 7, 2, 5, 1, 1, 0, 5, 1, 0, 0, 5, 1, 0, 0);
+}
+
+/* More of `kept_wide`'s cases on the 16-bit desktop: bitmaps of
+ * `CreateBitmap` at 8 and 32 bits, a copy within one bitmap on top of
+ * itself, the target mirrored by its mapping and the source by its
+ * size, the target clipped by the bitmap's edge and by a region, and
+ * 24-bit sources 1 to 9 pixels wide into a 1-bit section. */
+static void kept_gaps(void)
+{
+    static const int kinds[5] = {0, 1, 10, 11, 3};
+    static const char *names[5] = {"mono", "screen-format", "8-bit CreateBitmap",
+                                   "32-bit CreateBitmap", "24-bit section"};
+    char label[120];
+    int a, b, w;
+    for (a = 0; a < 5; a++)
+        for (b = 0; b < 5; b++) {
+            wsprintfA(label, "gaps %s to %s 5 to 5 both back", names[a], names[b]);
+            mono_gen2(label, 0, SRCCOPY, kinds[a], kinds[b], 5, 1, 5, 0, -5, 1, 4, 0, -5, 1, 0,
+                      0);
+        }
+    for (a = 0; a < 5; a++) {
+        wsprintfA(label, "gaps %s on top", names[a]);
+        kept_within_at(label, kinds[a], 6);
+    }
+    for (a = 0; a < 2; a++) {
+        wsprintfA(label, "gaps %s 5 to 5 target mirrored by the mapping, source back", names[a]);
+        mono_gen2(label, 0, SRCCOPY, kinds[a], kinds[a], 5, 1, 0, 0, 5, 1, 4, 0, -5, 1, 0, -1);
+        wsprintfA(label, "gaps %s 5 to 5 both back past the target's edge", names[a]);
+        mono_gen2(label, 0, SRCCOPY, kinds[a], kinds[a], 5, 1, 2, 0, -5, 1, 4, 0, -5, 1, 0, 0);
+        gen_clip = 1;
+        wsprintfA(label, "gaps %s 5 to 5 both back clipped to 0 to 3", names[a]);
+        mono_gen2(label, 0, SRCCOPY, kinds[a], kinds[a], 5, 1, 5, 0, -5, 1, 4, 0, -5, 1, 0, 0);
+        gen_clip = 0;
+    }
+    for (w = 1; w <= 9; w++) {
+        wsprintfA(label, "gaps sections 24 to 1 bits %d to %d at 1", w, w);
+        mono_gen2(label, 0, SRCCOPY, 3, 2, w, 1, 1, 0, w, 1, 0, 0, w, 1, 0, 0);
+    }
+    for (w = 1; w <= 9; w++) {
+        wsprintfA(label, "gaps 24-bit section to mono %d to %d at 1", w, w);
+        mono_gen2(label, 0, SRCCOPY, 3, 0, w, 1, 1, 0, w, 1, 0, 0, w, 1, 0, 0);
+    }
+}
+
+/* Within one bitmap of `kind`, 16 by 1, pixels 0 to 4 set to 1 0 1 1 0
+ * (white black white white black): StretchBlt (or BitBlt where `bitblt`)
+ * from (sx, sw) to (dx, dw); its result and the pixels then white. */
+static void within_rule(int kind, int dx, int dw, int sx, int sw, int bitblt)
+{
+    static const char *names[4] = {"mono", "screen-format", "24-bit section", "1-bit section"};
+    static const int kinds[4] = {0, 1, 3, 2};
+    char line[300];
+    HDC dc = gen_dc(kinds[kind]);
+    HBITMAP bm = gen_bitmap(kinds[kind], 16, 1, dc);
+    int x, r, n;
+    SetPixel(dc, 0, 0, 0xFFFFFF);
+    SetPixel(dc, 2, 0, 0xFFFFFF);
+    SetPixel(dc, 3, 0, 0xFFFFFF);
+    if (bitblt)
+        r = BitBlt(dc, dx, 0, dw, 1, dc, sx, 0, SRCCOPY);
+    else
+        r = StretchBlt(dc, dx, 0, dw, 1, dc, sx, 0, sw, 1, SRCCOPY);
+    n = wsprintfA(line, "rule within %s %s %d,%d from %d,%d: %d,", names[kind],
+                  bitblt ? "BitBlt" : "StretchBlt", dx, dw, sx, sw, r);
+    for (x = 0; x < 16; x++)
+        n += wsprintfA(line + n, "%d", (GetPixel(dc, x, 0) & 0xFFFFFF) != 0);
+    put("%s", line);
+    DeleteDC(dc);
+    DeleteObject(bm);
+}
+
+/* A memory DC with no bitmap of the probe's, its stock one: GetPixel and
+ * SetPixel on it, and copies from it and into it with bitmaps 16 by 1 of
+ * `kind`, white or black, plain and mirrored both ways. */
+static void stock_rule(int kind)
+{
+    static const char *names[3] = {"mono", "screen-format", "24-bit section"};
+    static const int kinds[3] = {0, 1, 3};
+    char line[300];
+    int x, n, r, white, mirrored;
+    for (white = 0; white < 2; white++)
+        for (mirrored = 0; mirrored < 2; mirrored++) {
+            HDC stock = CreateCompatibleDC(0), other = gen_dc(kinds[kind]);
+            HBITMAP bm = gen_bitmap(kinds[kind], 16, 1, other);
+            COLORREF g0 = GetPixel(stock, 0, 0), g1 = GetPixel(stock, 1, 0);
+            int set = SetPixel(stock, 0, 0, white ? 0xFFFFFF : 0) != CLR_INVALID;
+            if (mirrored)
+                r = StretchBlt(other, 5, 0, -5, 1, stock, 4, 0, -5, 1, SRCCOPY);
+            else
+                r = BitBlt(other, 1, 0, 14, 1, stock, 0, 0, SRCCOPY);
+            n = wsprintfA(line, "rule stock %s %s %s: get %lX %lX set %d from it %d,", names[kind],
+                          white ? "white" : "black", mirrored ? "mirrored" : "plain",
+                          (unsigned long)g0, (unsigned long)g1, set, r);
+            for (x = 0; x < 16; x++)
+                n += wsprintfA(line + n, "%d", (GetPixel(other, x, 0) & 0xFFFFFF) != 0);
+            PatBlt(other, 0, 0, 16, 1, white ? WHITENESS : BLACKNESS);
+            SetPixel(stock, 0, 0, white ? 0 : 0xFFFFFF);
+            if (mirrored)
+                r = StretchBlt(stock, 5, 0, -5, 1, other, 4, 0, -5, 1, SRCCOPY);
+            else
+                r = BitBlt(stock, 0, 0, 14, 1, other, 1, 0, SRCCOPY);
+            n += wsprintfA(line + n, " into it %d,", r);
+            for (x = 0; x < 3; x++)
+                n += wsprintfA(line + n, " %lX", (unsigned long)GetPixel(stock, x, 0));
+            put("%s", line);
+            DeleteDC(stock);
+            DeleteDC(other);
+            DeleteObject(bm);
+        }
+}
+
+/* Within one monochrome bitmap 16 by 4, rows 0 and 1 set to 1 0 1 1 0
+ * and 0 1 1 0 1: StretchBlt from (sx, sy, sw, sh) to (dx, dy, dw, dh);
+ * its result and the rows after. */
+static void within_rows(int dx, int dy, int dw, int dh, int sx, int sy, int sw, int sh)
+{
+    char line[300];
+    HDC dc = gen_dc(0);
+    HBITMAP bm = gen_bitmap(0, 16, 4, dc);
+    int x, y, r, n;
+    SetPixel(dc, 0, 0, 0xFFFFFF);
+    SetPixel(dc, 2, 0, 0xFFFFFF);
+    SetPixel(dc, 3, 0, 0xFFFFFF);
+    SetPixel(dc, 1, 1, 0xFFFFFF);
+    SetPixel(dc, 2, 1, 0xFFFFFF);
+    SetPixel(dc, 4, 1, 0xFFFFFF);
+    r = StretchBlt(dc, dx, dy, dw, dh, dc, sx, sy, sw, sh, SRCCOPY);
+    n = wsprintfA(line, "rule2 within mono %d,%d,%d,%d from %d,%d,%d,%d: %d,", dx, dy, dw, dh,
+                  sx, sy, sw, sh, r);
+    for (y = 0; y < 4; y++) {
+        n += wsprintfA(line + n, " ");
+        for (x = 0; x < 8; x++)
+            n += wsprintfA(line + n, "%d", (GetPixel(dc, x, y) & 0xFFFFFF) != 0);
+    }
+    put("%s", line);
+    DeleteDC(dc);
+    DeleteObject(bm);
+}
+
+/* The pixels 0 to 7 of `dc`'s row 0 as 0 and 1, "?" where GetPixel
+ * can't read one. */
+static int row_bits(char *out, HDC dc)
+{
+    int x, n = 0;
+    for (x = 0; x < 8; x++) {
+        COLORREF c = GetPixel(dc, x, 0);
+        out[n++] = c == CLR_INVALID ? '?' : (c & 0xFFFFFF) ? '1' : '0';
+    }
+    out[n] = 0;
+    return n;
+}
+
+/* A memory DC's stock bitmap: whether DCs share it, and what copies read
+ * from it and write into it past its one pixel. */
+static void stock_rule2(void)
+{
+    char line[400], bits[16];
+    HDC a = CreateCompatibleDC(0), b = CreateCompatibleDC(0), c, w, k;
+    HBITMAP wb, kb;
+    int n, r;
+    n = wsprintfA(line, "rule2 stock shared: same object %d,",
+                  GetCurrentObject(a, OBJ_BITMAP) == GetCurrentObject(b, OBJ_BITMAP));
+    SetPixel(a, 0, 0, 0xFFFFFF);
+    n += wsprintfA(line + n, " b after a set white %lX,", (unsigned long)GetPixel(b, 0, 0));
+    SetPixel(b, 0, 0, 0);
+    n += wsprintfA(line + n, " a after b set black %lX,", (unsigned long)GetPixel(a, 0, 0));
+    SetPixel(a, 0, 0, 0xFFFFFF);
+    DeleteDC(a);
+    c = CreateCompatibleDC(0);
+    n += wsprintfA(line + n, " new DC after %lX", (unsigned long)GetPixel(c, 0, 0));
+    put("%s", line);
+    /* White and black bitmaps 16 by 1 of each kind to copy from. */
+    w = gen_dc(0);
+    wb = gen_bitmap(0, 16, 1, w);
+    PatBlt(w, 0, 0, 16, 1, WHITENESS);
+    k = gen_dc(0);
+    kb = gen_bitmap(0, 16, 1, k);
+    /* Into it, 8 wide from white, then read through copies. */
+    SetPixel(c, 0, 0, 0);
+    r = BitBlt(c, 0, 0, 8, 1, w, 0, 0, SRCCOPY);
+    row_bits(bits, c);
+    n = wsprintfA(line, "rule2 stock into it 8 wide from white mono: %d, get %s,", r, bits);
+    PatBlt(k, 0, 0, 16, 1, BLACKNESS);
+    r = BitBlt(k, 0, 0, 8, 1, c, 0, 0, SRCCOPY);
+    row_bits(bits, k);
+    n += wsprintfA(line + n, " BitBlt 8 from it %d %s,", r, bits);
+    PatBlt(k, 0, 0, 16, 1, BLACKNESS);
+    r = StretchBlt(k, 0, 0, 8, 1, c, 0, 0, 8, 1, SRCCOPY);
+    row_bits(bits, k);
+    n += wsprintfA(line + n, " StretchBlt 8 %d %s,", r, bits);
+    PatBlt(k, 0, 0, 16, 1, BLACKNESS);
+    r = StretchBlt(k, 8, 0, -8, 1, c, 7, 0, -8, 1, SRCCOPY);
+    row_bits(bits, k);
+    n += wsprintfA(line + n, " both back 8 %d %s,", r, bits);
+    PatBlt(k, 0, 0, 16, 1, BLACKNESS);
+    r = StretchBlt(k, 0, 0, 8, 1, c, 0, 0, 4, 1, SRCCOPY);
+    row_bits(bits, k);
+    n += wsprintfA(line + n, " 4 to 8 %d %s,", r, bits);
+    PatBlt(k, 0, 0, 16, 1, BLACKNESS);
+    r = StretchBlt(k, 7, 0, -8, 1, c, 0, 0, 8, 1, SRCCOPY);
+    row_bits(bits, k);
+    n += wsprintfA(line + n, " target back 8 %d %s", r, bits);
+    put("%s", line);
+    /* The same after a black copy into it. */
+    SetPixel(c, 0, 0, 0xFFFFFF);
+    r = BitBlt(c, 0, 0, 8, 1, k, 8, 0, SRCCOPY);
+    row_bits(bits, c);
+    n = wsprintfA(line, "rule2 stock into it 8 wide from black mono: %d, get %s,", r, bits);
+    PatBlt(k, 0, 0, 16, 1, BLACKNESS);
+    r = StretchBlt(k, 8, 0, -8, 1, c, 7, 0, -8, 1, SRCCOPY);
+    row_bits(bits, k);
+    n += wsprintfA(line + n, " both back 8 %d %s", r, bits);
+    put("%s", line);
+    /* From colour bitmaps into it, white, black and the source's
+     * background colour. */
+    {
+        static const int kinds[3] = {1, 3, 0};
+        static const char *names[3] = {"screen-format", "24-bit section", "mono"};
+        static const COLORREF colours[3] = {0xFFFFFF, 0, 0x0000FF};
+        int t, q;
+        for (t = 0; t < 3; t++)
+            for (q = 0; q < 3; q++) {
+                HDC s = gen_dc(kinds[t]);
+                HBITMAP sb = gen_bitmap(kinds[t], 16, 1, s);
+                SetPixel(s, 1, 0, colours[q]);
+                SetBkColor(s, colours[q] == 0x0000FF ? 0x0000FF : 0xFFFFFF);
+                SetPixel(c, 0, 0, colours[q] ? 0 : 0xFFFFFF);
+                r = BitBlt(c, 0, 0, 1, 1, s, 1, 0, SRCCOPY);
+                put("rule2 stock from %s %06lX bk %06lX: %d, get %lX", names[t],
+                    (unsigned long)colours[q], (unsigned long)GetBkColor(s), r,
+                    (unsigned long)GetPixel(c, 0, 0));
+                DeleteDC(s);
+                DeleteObject(sb);
+            }
+    }
+    DeleteDC(b);
+    DeleteDC(c);
+    DeleteDC(w);
+    DeleteDC(k);
+    DeleteObject(wb);
+    DeleteObject(kb);
+}
+
+/* The stock bitmap's DCs in turn: which reads and writes work, by the
+ * order the DCs were made and used in. */
+static void stock_rule3(void)
+{
+    HDC a, b, c, s, m;
+    HBITMAP sb, mb;
+    COLORREF g1, g2, g3, g4, r1, r2;
+    a = CreateCompatibleDC(0);
+    b = CreateCompatibleDC(0);
+    g1 = GetPixel(b, 0, 0);
+    r1 = SetPixel(a, 0, 0, 0xFFFFFF);
+    g2 = GetPixel(b, 0, 0);
+    g3 = GetPixel(a, 0, 0);
+    put("rule3 stock two DCs, b read first: b %lX, a set %lX, b %lX, a %lX", (unsigned long)g1,
+        (unsigned long)r1, (unsigned long)g2, (unsigned long)g3);
+    DeleteDC(a);
+    DeleteDC(b);
+    a = CreateCompatibleDC(0);
+    b = CreateCompatibleDC(0);
+    r1 = SetPixel(a, 0, 0, 0);
+    g1 = GetPixel(b, 0, 0);
+    r2 = SetPixel(b, 0, 0, 0xFFFFFF);
+    g2 = GetPixel(b, 0, 0);
+    g3 = GetPixel(a, 0, 0);
+    c = CreateCompatibleDC(0);
+    g4 = GetPixel(c, 0, 0);
+    put("rule3 stock a set black, then b: a set %lX, b %lX, b set %lX, b %lX, a %lX, new %lX",
+        (unsigned long)r1, (unsigned long)g1, (unsigned long)r2, (unsigned long)g2,
+        (unsigned long)g3, (unsigned long)g4);
+    DeleteDC(a);
+    DeleteDC(b);
+    DeleteDC(c);
+    a = CreateCompatibleDC(0);
+    b = CreateCompatibleDC(0);
+    r1 = SetPixel(b, 0, 0, 0);
+    g1 = GetPixel(b, 0, 0);
+    g2 = GetPixel(a, 0, 0);
+    r2 = SetPixel(a, 0, 0, 0xFFFFFF);
+    g3 = GetPixel(a, 0, 0);
+    g4 = GetPixel(b, 0, 0);
+    put("rule3 stock b set black first: b set %lX, b %lX, a %lX, a set %lX, a %lX, b %lX",
+        (unsigned long)r1, (unsigned long)g1, (unsigned long)g2, (unsigned long)r2,
+        (unsigned long)g3, (unsigned long)g4);
+    DeleteDC(a);
+    DeleteDC(b);
+    /* From a bitmap of the screen's format, white, into the stock bitmap,
+     * a 1 by 1 monochrome bitmap and a 16 by 1 one. */
+    s = gen_dc(1);
+    sb = gen_bitmap(1, 16, 1, s);
+    PatBlt(s, 0, 0, 16, 1, WHITENESS);
+    a = CreateCompatibleDC(0);
+    SetPixel(a, 0, 0, 0);
+    r1 = BitBlt(a, 0, 0, 1, 1, s, 0, 0, SRCCOPY);
+    g1 = GetPixel(a, 0, 0);
+    m = CreateCompatibleDC(0);
+    mb = CreateBitmap(1, 1, 1, 1, 0);
+    SelectObject(m, mb);
+    PatBlt(m, 0, 0, 1, 1, BLACKNESS);
+    r2 = BitBlt(m, 0, 0, 1, 1, s, 0, 0, SRCCOPY);
+    g2 = GetPixel(m, 0, 0);
+    put("rule3 stock from white screen-format: stock %lu %lX, 1 by 1 mono %lu %lX",
+        (unsigned long)r1, (unsigned long)g1, (unsigned long)r2, (unsigned long)g2);
+    DeleteDC(m);
+    DeleteObject(mb);
+    /* Into the stock bitmap at other sizes and mirrored. */
+    SetPixel(a, 0, 0, 0);
+    r1 = StretchBlt(a, 0, 0, 1, 1, s, 0, 0, 4, 1, SRCCOPY);
+    g1 = GetPixel(a, 0, 0);
+    SetPixel(a, 0, 0, 0);
+    r2 = StretchBlt(a, 0, 0, 4, 1, s, 0, 0, 1, 1, SRCCOPY);
+    g2 = GetPixel(a, 0, 0);
+    SetPixel(a, 0, 0, 0);
+    g4 = StretchBlt(a, 0, 0, 1, 1, s, 0, 0, 1, 1, SRCCOPY);
+    g3 = GetPixel(a, 0, 0);
+    put("rule3 stock into it from white screen-format: 4 to 1 %lu %lX, 1 to 4 %lu %lX, 1 to 1 "
+        "%lu %lX",
+        (unsigned long)r1, (unsigned long)g1, (unsigned long)r2, (unsigned long)g2,
+        (unsigned long)g4, (unsigned long)g3);
+    DeleteDC(a);
+    DeleteDC(s);
+    DeleteObject(sb);
+}
+
+/* Pixel 0 of the stock bitmap of `dc`, read by copying it into a
+ * monochrome bitmap: 0 or 1, "?" where the copy failed. */
+static char stock_read(HDC dc)
+{
+    HDC k = gen_dc(0);
+    HBITMAP kb = gen_bitmap(0, 16, 1, k);
+    char r = '?';
+    if (BitBlt(k, 0, 0, 1, 1, dc, 0, 0, SRCCOPY))
+        r = (GetPixel(k, 0, 0) & 0xFFFFFF) ? '1' : '0';
+    DeleteDC(k);
+    DeleteObject(kb);
+    return r;
+}
+
+/* Sets pixel 0 of the stock bitmap of `dc` by copying a monochrome
+ * pixel into it: the copy's result. */
+static int stock_write(HDC dc, int white)
+{
+    HDC k = gen_dc(0);
+    HBITMAP kb = gen_bitmap(0, 16, 1, k);
+    int r;
+    PatBlt(k, 0, 0, 16, 1, white ? WHITENESS : BLACKNESS);
+    r = BitBlt(dc, 0, 0, 1, 1, k, 0, 0, SRCCOPY);
+    DeleteDC(k);
+    DeleteObject(kb);
+    return r;
+}
+
+/* The stock bitmap again, read and written only by copies. */
+static void stock_rule4(void)
+{
+    static const int kinds[3] = {1, 3, 0};
+    static const char *names[3] = {"screen-format", "24-bit section", "mono"};
+    char line[400], bits[16];
+    HDC a = CreateCompatibleDC(0), b, k, s;
+    HBITMAP kb, sb;
+    int n, r, t, white;
+    n = wsprintfA(line, "rule4 stock: fresh %c,", stock_read(a));
+    r = stock_write(a, 1);
+    n += wsprintfA(line + n, " write white %d %c,", r, stock_read(a));
+    b = CreateCompatibleDC(0);
+    n += wsprintfA(line + n, " another DC %c,", stock_read(b));
+    r = stock_write(b, 0);
+    n += wsprintfA(line + n, " it writes black %d, first %c", r, stock_read(a));
+    put("%s", line);
+    DeleteDC(b);
+    for (t = 0; t < 3; t++)
+        for (white = 0; white < 2; white++) {
+            s = gen_dc(kinds[t]);
+            sb = gen_bitmap(kinds[t], 16, 1, s);
+            PatBlt(s, 0, 0, 16, 1, white ? WHITENESS : BLACKNESS);
+            stock_write(a, !white);
+            r = BitBlt(a, 0, 0, 1, 1, s, 0, 0, SRCCOPY);
+            put("rule4 stock from %s %s: %d %c", names[t], white ? "white" : "black", r,
+                stock_read(a));
+            stock_write(a, !white);
+            r = StretchBlt(a, 0, 0, 1, 1, s, 0, 0, 4, 1, SRCCOPY);
+            n = wsprintfA(line, "rule4 stock into it from %s %s: 4 to 1 %d %c,", names[t],
+                          white ? "white" : "black", r, stock_read(a));
+            stock_write(a, !white);
+            r = StretchBlt(a, 0, 0, 4, 1, s, 0, 0, 1, 1, SRCCOPY);
+            n += wsprintfA(line + n, " 1 to 4 %d %c,", r, stock_read(a));
+            stock_write(a, !white);
+            r = StretchBlt(a, 1, 0, -1, 1, s, 0, 0, 1, 1, SRCCOPY);
+            n += wsprintfA(line + n, " target back %d %c,", r, stock_read(a));
+            stock_write(a, !white);
+            r = StretchBlt(a, 1, 0, -1, 1, s, 1, 0, -1, 1, SRCCOPY);
+            n += wsprintfA(line + n, " both back %d %c", r, stock_read(a));
+            put("%s", line);
+            DeleteDC(s);
+            DeleteObject(sb);
+        }
+    /* From it, white, into a black monochrome bitmap 16 by 1. */
+    stock_write(a, 1);
+    k = gen_dc(0);
+    kb = gen_bitmap(0, 16, 1, k);
+    {
+        static const int args[7][8] = {{0, 0, 4, 1, 0, 0, 1, 1}, {0, 0, 2, 1, 0, 0, 2, 1},
+                                       {0, 0, 8, 1, 0, 0, 4, 1}, {1, 0, -1, 1, 0, 0, 1, 1},
+                                       {1, 0, -1, 1, 1, 0, -1, 1}, {0, 0, 1, 1, 0, 0, 1, 1},
+                                       {2, 0, 1, 1, 0, 0, 1, 1}};
+        int i;
+        for (i = 0; i < 7; i++) {
+            PatBlt(k, 0, 0, 16, 1, BLACKNESS);
+            r = StretchBlt(k, args[i][0], args[i][1], args[i][2], args[i][3], a, args[i][4],
+                           args[i][5], args[i][6], args[i][7], SRCCOPY);
+            row_bits(bits, k);
+            put("rule4 stock from it %d,%d,%d,%d from %d,%d,%d,%d: %d %s", args[i][0], args[i][1],
+                args[i][2], args[i][3], args[i][4], args[i][5], args[i][6], args[i][7], r, bits);
+        }
+    }
+    DeleteDC(k);
+    DeleteObject(kb);
+    DeleteDC(a);
+}
+
+/* From a white bitmap of `kind`, 4 by 1, with a source rectangle past
+ * its pixels, into a black monochrome bitmap 16 by 1: the result and the
+ * pixels lit. A stretch from a source starting before the bitmap, 4 to 8
+ * from -2, stopped Windows 98 SE's guest, so it isn't here. */
+static void past_rule(int kind)
+{
+    static const char *names[4] = {"mono", "screen-format", "24-bit section", "1-bit section"};
+    static const int kinds[4] = {0, 1, 3, 2};
+    static const int args[7][8] = {
+        {0, 0, 8, 1, 0, 0, 8, 1}, {0, 0, 16, 1, 0, 0, 8, 1}, {0, 0, 4, 1, 0, 0, 8, 1},
+        {0, 0, 8, 1, -2, 0, 8, 1}, {7, 0, -8, 1, 0, 0, 8, 1}, {0, 0, 2, 1, 2, 0, 4, 1},
+        {0, 0, 8, 2, 0, 0, 4, 2}};
+    char line[200];
+    int i, x, n, r;
+    for (i = 0; i < 7; i++) {
+        HDC s = gen_dc(kinds[kind]), k = gen_dc(0);
+        HBITMAP sb = gen_bitmap(kinds[kind], 4, 1, s), kb = gen_bitmap(0, 16, 1, k);
+        PatBlt(s, 0, 0, 4, 1, WHITENESS);
+        r = StretchBlt(k, args[i][0], args[i][1], args[i][2], args[i][3], s, args[i][4],
+                       args[i][5], args[i][6], args[i][7], SRCCOPY);
+        n = wsprintfA(line, "rule5 past %s %d,%d,%d,%d from %d,%d,%d,%d: %d ", names[kind],
+                      args[i][0], args[i][1], args[i][2], args[i][3], args[i][4], args[i][5],
+                      args[i][6], args[i][7], r);
+        for (x = 0; x < 16; x++)
+            n += wsprintfA(line + n, "%d", (GetPixel(k, x, 0) & 0xFFFFFF) != 0);
+        put("%s", line);
+        DeleteDC(s);
+        DeleteDC(k);
+        DeleteObject(sb);
+        DeleteObject(kb);
+    }
+}
+
+/* A DIB section of `bpp` bits, 4 by 2 (bottom-up), its memory filled
+ * with `fill` and then its top row's 4 pixels white: stretched from 8 of
+ * its pixels across into 16 of a black monochrome bitmap, and from 8 to
+ * 4; the result and the pixels lit. */
+static void pad_rule(int bpp, int fill)
+{
+    DWORD info[12];
+    unsigned char *bits;
+    HDC s = CreateCompatibleDC(0), k = gen_dc(0);
+    HBITMAP sb, kb = gen_bitmap(0, 16, 1, k);
+    char line[200];
+    int x, n, r, stride = ((4 * bpp + 31) / 32) * 4;
+    memset(info, 0, sizeof info);
+    info[0] = 40;
+    info[1] = 4;
+    info[2] = 2;
+    info[3] = bpp << 16 | 1;
+    info[8] = bpp <= 8 ? 2 : 0;
+    info[11] = 0xFFFFFF;
+    sb = CreateDIBSection(s, (BITMAPINFO *)info, DIB_RGB_COLORS, (void **)&bits, 0, 0);
+    SelectObject(s, sb);
+    memset(bits, fill, stride * 2);
+    GdiFlush();
+    for (x = 0; x < 4; x++)
+        SetPixel(s, x, 0, 0xFFFFFF);
+    r = StretchBlt(k, 0, 0, 16, 1, s, 0, 0, 8, 1, SRCCOPY);
+    n = wsprintfA(line, "rule6 past %d-bit section filled %02X: 8 to 16 %d ", bpp, fill, r);
+    for (x = 0; x < 16; x++)
+        n += wsprintfA(line + n, "%d", (GetPixel(k, x, 0) & 0xFFFFFF) != 0);
+    PatBlt(k, 0, 0, 16, 1, BLACKNESS);
+    r = StretchBlt(k, 0, 0, 4, 1, s, 0, 0, 8, 1, SRCCOPY);
+    n += wsprintfA(line + n, ", 8 to 4 %d ", r);
+    for (x = 0; x < 16; x++)
+        n += wsprintfA(line + n, "%d", (GetPixel(k, x, 0) & 0xFFFFFF) != 0);
+    put("%s", line);
+    DeleteDC(s);
+    DeleteDC(k);
+    DeleteObject(sb);
+    DeleteObject(kb);
+}
+
+/* Whether `edge_rule` copies onto a white target. */
+static int edge_white;
+
+/* A DIB section of `bpp` bits (2 colours, black and white), `w` by 2,
+ * bottom-up, its row 0 set to the bits of `pat` from pixel 0 (white where
+ * set): StretchBlt from it into a black monochrome bitmap 32 by 1, the
+ * source rectangle reaching past its right edge; the result and the
+ * pixels lit. */
+static void edge_rule(int bpp, int w, int pat)
+{
+    static const int args[10][4] = {{0, 16, 0, 8}, {7, -8, 0, 8}, {0, 12, 0, 6}, {0, 4, 0, 8},
+                                    {0, 24, 0, 8}, {0, 16, 2, 8}, {0, 16, -2, 8}, {15, -16, 0, 8},
+                                    {0, 32, 0, 16}, {0, 10, 0, 5}};
+    DWORD info[12];
+    void *bits;
+    char line[200];
+    int i, x, n, r;
+    memset(info, 0, sizeof info);
+    info[0] = 40;
+    info[1] = w;
+    info[2] = 2;
+    info[3] = bpp << 16 | 1;
+    info[8] = 2;
+    info[11] = 0xFFFFFF;
+    for (i = 0; i < 10; i++) {
+        HDC s = CreateCompatibleDC(0), k = gen_dc(0);
+        HBITMAP sb = CreateDIBSection(s, (BITMAPINFO *)info, DIB_RGB_COLORS, &bits, 0, 0);
+        HBITMAP kb = gen_bitmap(0, 32, 1, k);
+        SelectObject(s, sb);
+        if (edge_white)
+            PatBlt(k, 0, 0, 32, 1, WHITENESS);
+        PatBlt(s, 0, 0, w, 2, BLACKNESS);
+        for (x = 0; x < w; x++)
+            if (pat >> x & 1)
+                SetPixel(s, x, 0, 0xFFFFFF);
+        r = StretchBlt(k, args[i][0], 0, args[i][1], 1, s, args[i][2], 0, args[i][3], 1, SRCCOPY);
+        n = wsprintfA(line, "rule7 %d-bit width %d pattern %X%s %d,%d from %d,%d: %d ", bpp, w, pat,
+                      edge_white ? " on white" : "",
+                      args[i][0], args[i][1], args[i][2], args[i][3], r);
+        for (x = 0; x < 32; x++)
+            n += wsprintfA(line + n, "%d", (GetPixel(k, x, 0) & 0xFFFFFF) != 0);
+        put("%s", line);
+        DeleteDC(s);
+        DeleteDC(k);
+        DeleteObject(sb);
+        DeleteObject(kb);
+    }
+}
+
+/* As `edge_rule` down a column: a 1-bit section 1 by `h`, its pixels
+ * the bits of `pat` from row 0 (the top), into a black monochrome bitmap
+ * 1 by 32. */
+static void edge_rule_down(int h, int pat)
+{
+    static const int args[4][4] = {{0, 16, 0, 8}, {7, -8, 0, 8}, {0, 4, 0, 8}, {0, 16, -2, 8}};
+    DWORD info[12];
+    void *bits;
+    char line[200];
+    int i, y, n, r;
+    memset(info, 0, sizeof info);
+    info[0] = 40;
+    info[1] = 1;
+    info[2] = h;
+    info[3] = 1 << 16 | 1;
+    info[8] = 2;
+    info[11] = 0xFFFFFF;
+    for (i = 0; i < 4; i++) {
+        HDC s = CreateCompatibleDC(0), k = gen_dc(0);
+        HBITMAP sb = CreateDIBSection(s, (BITMAPINFO *)info, DIB_RGB_COLORS, &bits, 0, 0);
+        HBITMAP kb = gen_bitmap(0, 1, 32, k);
+        SelectObject(s, sb);
+        PatBlt(s, 0, 0, 1, h, BLACKNESS);
+        for (y = 0; y < h; y++)
+            if (pat >> y & 1)
+                SetPixel(s, 0, y, 0xFFFFFF);
+        r = StretchBlt(k, 0, args[i][0], 1, args[i][1], s, 0, args[i][2], 1, args[i][3], SRCCOPY);
+        n = wsprintfA(line, "rule7 down 1-bit height %d pattern %X %d,%d from %d,%d: %d ", h, pat,
+                      args[i][0], args[i][1], args[i][2], args[i][3], r);
+        for (y = 0; y < 32; y++)
+            n += wsprintfA(line + n, "%d", (GetPixel(k, 0, y) & 0xFFFFFF) != 0);
+        put("%s", line);
+        DeleteDC(s);
+        DeleteDC(k);
+        DeleteObject(sb);
+        DeleteObject(kb);
+    }
+}
+
+/* From a bitmap of `kind` (`gen_bitmap`), 4 by 2, black but its row 0's
+ * pixels 0 and 2, into a white monochrome bitmap 32 by 1, copies at
+ * their size reaching past the source's edges; the result and the
+ * pixels lit. */
+static void same_edge(int kind, const char *name)
+{
+    /* dx, dw, sx, sw, by BitBlt where bitblt */
+    static const int args[7][5] = {{0, 8, 0, 8, 1}, {0, 8, -2, 8, 1}, {0, 8, 0, 8, 0},
+                                   {0, 8, -2, 8, 0}, {7, -8, 7, -8, 0}, {0, 8, 2, 8, 1},
+                                   {7, -8, 5, -8, 0}};
+    char line[200];
+    int i, x, n, r;
+    for (i = 0; i < 7; i++) {
+        HDC s = gen_dc(kind), k = gen_dc(0);
+        HBITMAP sb = gen_bitmap(kind, 4, 2, s), kb = gen_bitmap(0, 32, 1, k);
+        PatBlt(s, 0, 0, 4, 2, BLACKNESS);
+        SetPixel(s, 0, 0, 0xFFFFFF);
+        SetPixel(s, 2, 0, 0xFFFFFF);
+        PatBlt(k, 0, 0, 32, 1, WHITENESS);
+        if (args[i][4])
+            r = BitBlt(k, args[i][0], 0, args[i][1], 1, s, args[i][2], 0, SRCCOPY);
+        else
+            r = StretchBlt(k, args[i][0], 0, args[i][1], 1, s, args[i][2], 0, args[i][3], 1,
+                           SRCCOPY);
+        n = wsprintfA(line, "rule8 %s %s %d,%d from %d,%d: %d ", name,
+                      args[i][4] ? "BitBlt" : "StretchBlt", args[i][0], args[i][1], args[i][2],
+                      args[i][3], r);
+        for (x = 0; x < 32; x++)
+            n += wsprintfA(line + n, "%d", (GetPixel(k, x, 0) & 0xFFFFFF) != 0);
+        put("%s", line);
+        DeleteDC(s);
+        DeleteDC(k);
+        DeleteObject(sb);
+        DeleteObject(kb);
+    }
+}
+
+/* An 8-bit section 1 by 4 (2 colours), rows 0 and 2 white, stretched
+ * down past its edges into a white monochrome bitmap 1 by 32. */
+static void down_edge(void)
+{
+    static const int args[4][4] = {{0, 16, 0, 8}, {7, -8, 0, 8}, {0, 16, -2, 8}, {0, 4, 0, 8}};
+    char line[200];
+    int i, y, n, r;
+    for (i = 0; i < 4; i++) {
+        HDC s = gen_dc(5), k = gen_dc(0);
+        HBITMAP sb = gen_bitmap(5, 1, 4, s), kb = gen_bitmap(0, 1, 32, k);
+        PatBlt(s, 0, 0, 1, 4, BLACKNESS);
+        SetPixel(s, 0, 0, 0xFFFFFF);
+        SetPixel(s, 0, 2, 0xFFFFFF);
+        PatBlt(k, 0, 0, 1, 32, WHITENESS);
+        r = StretchBlt(k, 0, args[i][0], 1, args[i][1], s, 0, args[i][2], 1, args[i][3], SRCCOPY);
+        n = wsprintfA(line, "rule8 down 8-bit section %d,%d from %d,%d: %d ", args[i][0],
+                      args[i][1], args[i][2], args[i][3], r);
+        for (y = 0; y < 32; y++)
+            n += wsprintfA(line + n, "%d", (GetPixel(k, 0, y) & 0xFFFFFF) != 0);
+        put("%s", line);
+        DeleteDC(s);
+        DeleteDC(k);
+        DeleteObject(sb);
+        DeleteObject(kb);
+    }
+}
+
+/* The 24-bit shift into a 1-bit section in other modes, through other
+ * ROPs, stretched down, mirrored both ways at another size, by BitBlt;
+ * and copies within 1-bit sections. */
+static void kept_rules4(void)
+{
+    mono_gen2("rule4 24 to 1 5 to 5 at 1 BLACKONWHITE", 1, SRCCOPY, 3, 2, 5, 1, 1, 0, 5, 1, 0, 0,
+              5, 1, 0, 0);
+    mono_gen2("rule4 24 to 1 5 to 5 at 1 WHITEONBLACK", 2, SRCCOPY, 3, 2, 5, 1, 1, 0, 5, 1, 0, 0,
+              5, 1, 0, 0);
+    mono_gen2("rule4 24 to 1 5 to 5 at 1 HALFTONE", 3, SRCCOPY, 3, 2, 5, 1, 1, 0, 5, 1, 0, 0, 5,
+              1, 0, 0);
+    mono_gen2("rule4 24 to 1 5 to 4 at 1 BLACKONWHITE", 1, SRCCOPY, 3, 2, 5, 1, 1, 0, 4, 1, 0, 0,
+              5, 1, 0, 0);
+    mono_gen2("rule4 24 to 1 5 to 5 at 1 SRCINVERT", 0, SRCINVERT, 3, 2, 5, 1, 1, 0, 5, 1, 0, 0, 5,
+              1, 0, 0);
+    mono_gen2("rule4 24 to 1 5 to 5 at 1 SRCAND", 0, SRCAND, 3, 2, 5, 1, 1, 0, 5, 1, 0, 0, 5, 1,
+              0, 0);
+    mono_gen2("rule4 24 to 1 5x2 to 5x4 at 1", 0, SRCCOPY, 3, 2, 5, 2, 1, 0, 5, 4, 0, 0, 5, 2, 0,
+              0);
+    mono_gen2("rule4 24 to 1 5x4 to 5x2 at 1", 0, SRCCOPY, 3, 2, 5, 4, 1, 0, 5, 2, 0, 0, 5, 4, 0,
+              0);
+    mono_gen2("rule4 24 to 1 5 to 4 both back at 5", 0, SRCCOPY, 3, 2, 5, 1, 5, 0, -4, 1, 4, 0, -5,
+              1, 0, 0);
+    mono_gen2("rule4 24 to 1 4 to 4 at 3 BitBlt", 0, SRCCOPY, 3, 2, 4, 1, 3, 0, 4, 1, 0, 0, 0, 0,
+              1, 0);
+    mono_gen2("rule4 24 to 1 3 to 3 at 1 from 1", 0, SRCCOPY, 3, 2, 5, 1, 1, 0, 3, 1, 1, 0, 3, 1,
+              0, 0);
+    within_rule(3, 2, 5, 0, 5, 0);
+    within_rule(3, 2, 5, 0, 5, 1);
+    within_rule(3, 0, 5, 2, 5, 0);
+    within_rule(0, 2, 5, 0, 5, 1);
+    stock_rule4();
+    past_rule(0);
+    past_rule(1);
+    past_rule(2);
+    past_rule(3);
+    within_rule(0, 8, -5, 4, -5, 0);
+    within_rule(3, 8, -5, 4, -5, 0);
+    edge_rule(1, 4, 0x5);
+    edge_rule(1, 4, 0x9);
+    edge_rule(1, 5, 0xB);
+    edge_rule(1, 7, 0x2D);
+    edge_rule(1, 8, 0xA5);
+    edge_rule(1, 9, 0x135);
+    edge_rule(1, 12, 0x9A5);
+    edge_rule(4, 4, 0x5);
+    edge_rule(4, 5, 0xB);
+    edge_rule(8, 4, 0x5);
+    edge_rule_down(4, 0x5);
+    edge_rule_down(5, 0xB);
+    edge_white = 1;
+    edge_rule(1, 4, 0x5);
+    edge_rule(4, 4, 0x5);
+    edge_rule(8, 4, 0x5);
+    edge_rule(24, 4, 0x5);
+    edge_rule(32, 4, 0x5);
+    edge_white = 0;
+    same_edge(0, "mono");
+    same_edge(1, "screen-format");
+    same_edge(5, "8-bit section");
+    same_edge(3, "24-bit section");
+    same_edge(2, "1-bit section");
+    down_edge();
+    {
+        static const int kinds[6] = {0, 1, 3, 2, 5, 7};
+        static const char *names[6] = {"mono", "screen-format", "24-bit section",
+                                       "1-bit section", "8-bit section", "32-bit section"};
+        char label[120];
+        int a, b;
+        for (a = 0; a < 6; a++)
+            for (b = 0; b < 4; b++) {
+                wsprintfA(label, "rule9 %s to %s 5 to 4 both back at 5", names[a], names[b]);
+                mono_gen2(label, 0, SRCCOPY, kinds[a], kinds[b], 5, 1, 5, 0, -4, 1, 4, 0, -5, 1,
+                          0, 0);
+                wsprintfA(label, "rule9 %s to %s 5 to 4 at 1", names[a], names[b]);
+                mono_gen2(label, 0, SRCCOPY, kinds[a], kinds[b], 5, 1, 1, 0, 4, 1, 0, 0, 5, 1, 0,
+                          0);
+            }
+    }
+    pad_rule(1, 0);
+    pad_rule(1, 0xFF);
+    pad_rule(1, 0x0F);
+    pad_rule(8, 0);
+    pad_rule(8, 1);
+    pad_rule(24, 0);
+    pad_rule(24, 0xFF);
+    pad_rule(32, 0);
+    pad_rule(32, 0xFF);
+    mono_gen2("rule6 24-bit section to mono 5 to 4 both back at 5", 0, SRCCOPY, 3, 0, 5, 1, 5, 0,
+              -4, 1, 4, 0, -5, 1, 0, 0);
+    mono_gen2("rule6 24-bit section to 1-bit section 4 to 4 both back at 5", 0, SRCCOPY, 3, 2, 5,
+              1, 5, 0, -4, 1, 4, 0, -4, 1, 0, 0);
+}
+
+/* 24-bit pixels into a 1-bit section within one byte, at offsets 1 to 3,
+ * from every source width up to 7 to every target width there, and the
+ * diagonal copies within a monochrome bitmap. */
+static void kept_rules3(void)
+{
+    char label[160];
+    int o, sw, tw;
+    stock_rule3();
+    for (o = 1; o <= 3; o++)
+        for (sw = 1; sw <= 7; sw++)
+            for (tw = 1; o + tw <= 8; tw++) {
+                wsprintfA(label, "rule3 24 to 1 %d to %d at %d", sw, tw, o);
+                mono_gen2(label, 0, SRCCOPY, 3, 2, sw, 1, o, 0, tw, 1, 0, 0, sw, 1, 0, 0);
+            }
+    within_rows(0, 1, 5, 2, 1, 0, 5, 2);
+    within_rows(1, 0, 5, 2, 0, 1, 5, 2);
+    within_rows(0, 0, 5, 1, 2, 0, 5, 1);
+    within_rows(0, 1, 5, 1, 0, 0, 5, 1);
+}
+
+/* The rules again, pinned down: 24-bit pixels into a 1-bit section at
+ * every place in its first two bytes and at widths 1 to 9, stretched
+ * there; copies within one monochrome bitmap stretched and down; and
+ * the stock bitmap. */
+static void kept_rules2(void)
+{
+    static const int ws[8] = {1, 2, 3, 4, 5, 7, 8, 9};
+    char label[160];
+    int dx, i;
+    for (dx = 0; dx < 16; dx++)
+        for (i = 0; i < 8; i++) {
+            int w = ws[i];
+            if (dx + w > 16)
+                continue;
+            wsprintfA(label, "rule2 24 to 1 width %d at %d", w, dx);
+            mono_gen2(label, 0, SRCCOPY, 3, 2, w, 1, dx, 0, w, 1, 0, 0, w, 1, 0, 0);
+        }
+    mono_gen2("rule2 24 to 1 5 to 6 at 1", 0, SRCCOPY, 3, 2, 5, 1, 1, 0, 6, 1, 0, 0, 5, 1, 0, 0);
+    mono_gen2("rule2 24 to 1 3 to 5 at 2", 0, SRCCOPY, 3, 2, 3, 1, 2, 0, 5, 1, 0, 0, 3, 1, 0, 0);
+    mono_gen2("rule2 24 to 1 5 to 3 at 9", 0, SRCCOPY, 3, 2, 5, 1, 9, 0, 3, 1, 0, 0, 5, 1, 0, 0);
+    mono_gen2("rule2 24 to 1 5 to 5 at 1 target back", 0, SRCCOPY, 3, 2, 5, 1, 5, 0, -5, 1, 0, 0,
+              5, 1, 0, 0);
+    mono_gen2("rule2 24 to 1 5x2 to 5x2 at 1,1", 0, SRCCOPY, 3, 2, 5, 2, 1, 1, 5, 2, 0, 0, 5, 2,
+              0, 0);
+    within_rows(1, 0, 3, 1, 0, 0, 5, 1);
+    within_rows(0, 0, 5, 1, 1, 0, 3, 1);
+    within_rows(2, 0, 5, 1, 0, 0, 5, 1);
+    within_rows(0, 1, 5, 2, 0, 0, 5, 2);
+    within_rows(0, 0, 5, 2, 0, 1, 5, 2);
+    within_rows(1, 1, 5, 2, 0, 0, 5, 2);
+    within_rows(5, 1, 5, 1, 0, 0, 5, 1);
+    within_rows(6, 0, 5, 1, 0, 0, 5, 1);
+    within_rows(0, 2, 5, 2, 0, 0, 5, 2);
+    within_rows(4, 0, 5, 1, 0, 0, 5, 1);
+    within_rows(5, 0, 5, 1, 0, 0, 5, 1);
+    stock_rule2();
+}
+
+/* The rules of what `kept_gaps` showed: 24-bit pixels from narrow
+ * sources into a 1-bit target, copies within one bitmap on top of
+ * themselves, and a DC's stock bitmap. */
+static void kept_rules(void)
+{
+    static const int widths[22] = {1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17,
+                                   24, 31, 32, 33, 40};
+    static const int srcs[6] = {3, 12, 7, 6, 5, 4};
+    static const char *src_names[6] = {"24-bit", "24-bit top-down", "32-bit", "16-bit",
+                                       "8-bit", "4-bit"};
+    static const int dsts[5] = {2, 0, 4, 5, 3};
+    static const char *dst_names[5] = {"1-bit section", "mono", "4-bit section",
+                                       "8-bit section", "24-bit section"};
+    char label[160];
+    int i, a, b, k;
+    for (i = 0; i < 22; i++) {
+        int w = widths[i];
+        wsprintfA(label, "rule 24 to 1 source %d copy %d at 1", w, w < 12 ? w : 12);
+        mono_gen2(label, 0, SRCCOPY, 3, 2, w, 1, 1, 0, w < 12 ? w : 12, 1, 0, 0, w < 12 ? w : 12,
+                  1, 0, 0);
+    }
+    for (a = 0; a < 6; a++)
+        for (b = 0; b < 5; b++) {
+            wsprintfA(label, "rule %s to %s source 5 copy 5 at 1", src_names[a], dst_names[b]);
+            mono_gen2(label, 0, SRCCOPY, srcs[a], dsts[b], 5, 1, 1, 0, 5, 1, 0, 0, 5, 1, 0, 0);
+        }
+    mono_gen2("rule 24 to 1 source 12 copy 5 from 0 at 1", 0, SRCCOPY, 3, 2, 12, 1, 1, 0, 5, 1, 0,
+              0, 5, 1, 0, 0);
+    mono_gen2("rule 24 to 1 source 12 copy 5 from 6 at 1", 0, SRCCOPY, 3, 2, 12, 1, 1, 0, 5, 1, 6,
+              0, 5, 1, 0, 0);
+    mono_gen2("rule 24 to 1 source 5 copy 3 from 1 at 1", 0, SRCCOPY, 3, 2, 5, 1, 1, 0, 3, 1, 1,
+              0, 3, 1, 0, 0);
+    mono_gen2("rule 24 to 1 source 5 copy 3 from 1 at 0", 0, SRCCOPY, 3, 2, 5, 1, 0, 0, 3, 1, 1,
+              0, 3, 1, 0, 0);
+    mono_gen2("rule 24 to 1 source 5 copy 5 at 0", 0, SRCCOPY, 3, 2, 5, 1, 0, 0, 5, 1, 0, 0, 5,
+              1, 0, 0);
+    mono_gen2("rule 24 to 1 source 5 copy 5 at 1 BitBlt", 0, SRCCOPY, 3, 2, 5, 1, 1, 0, 5, 1, 0,
+              0, 0, 0, 1, 0);
+    mono_gen2("rule 24 to 1 source 5x3 copy 5x3 at 1,1", 0, SRCCOPY, 3, 2, 5, 3, 1, 1, 5, 3, 0, 0,
+              5, 3, 0, 0);
+    mono_gen2("rule 24 to 1 source 5 copy 5 to 10", 0, SRCCOPY, 3, 2, 5, 1, 0, 0, 10, 1, 0, 0, 5,
+              1, 0, 0);
+    mono_gen2("rule 24 to 1 source 5 copy 5 to 4", 0, SRCCOPY, 3, 2, 5, 1, 1, 0, 4, 1, 0, 0, 5,
+              1, 0, 0);
+    mono_gen2("rule 24 to 1 source 5 copy 5 at 1 NOTSRCCOPY", 0, NOTSRCCOPY, 3, 2, 5, 1, 1, 0, 5,
+              1, 0, 0, 5, 1, 0, 0);
+    gen_white = 1;
+    mono_gen2("rule 24 to 1 source 5 copy 5 at 1 on white, not white", 0, SRCCOPY, 3, 2, 5, 1, 1,
+              0, 5, 1, 0, 0, 5, 1, 0, 0);
+    mono_gen2("rule 24 to 1 source 5 copy 5 both back on white, not white", 0, SRCCOPY, 3, 2, 5, 1,
+              5, 0, -5, 1, 4, 0, -5, 1, 0, 0);
+    mono_gen2("rule 24 to 1 source 3 copy 3 at 1 on white, not white", 0, SRCCOPY, 3, 2, 3, 1, 1,
+              0, 3, 1, 0, 0, 3, 1, 0, 0);
+    gen_white = 0;
+    for (k = 0; k < 3; k++) {
+        int at;
+        for (at = 0; at <= 12; at++) {
+            within_rule(k, at, -5, 4, -5, 0);
+            within_rule(k, at, 5, 0, 5, 0);
+        }
+        within_rule(k, 6, -5, 4, -5, 1);
+        within_rule(k, 2, -5, 4, -5, 1);
+        within_rule(k, 2, 5, 0, 5, 1);
+        within_rule(k, 6, -5, 0, 5, 0);
+        within_rule(k, 2, -5, 0, 5, 0);
+        within_rule(k, 2, 5, 4, -5, 0);
+        within_rule(k, 4, -5, 4, -5, 0);
+        stock_rule(k);
+    }
 }
 
 /* `kept_wide` between bitmaps compatible with the probe's printer and
@@ -7033,7 +7948,12 @@ void start(void)
         put("desktop %d bits", GetDeviceCaps(screen, BITSPIXEL));
         ReleaseDC(0, screen);
     }
+    kept_rules4();
+    kept_rules3();
+    kept_rules2();
     kept_more();
+    kept_rules();
+    kept_gaps();
     kept_wide();
     if (set_depth(8))
         kept_wide();
