@@ -70,6 +70,24 @@ first StretchBlt from a printer mirrored into a section of 32 bits (its DC 1): 0
 first StretchBlt from a printer at its size into a section of 32 bits (its DC 1): 0 err 0, then StretchDIBits 5 by 2 87
 first StretchBlt from a printer shrinking into a section of 32 bits (its DC 1): 0 err 0, then StretchDIBits 5 by 2 87
 first StretchBlt from a printer across only into a section of 32 bits (its DC 1): 0 err 0, then StretchDIBits 5 by 2 87
+pixels after BitBlt from a printer into a bottom-up section: on black 0 000000, on white 0 FFFFFF
+pixels after StretchBlt from a printer at another size into a bottom-up section: on black 0 000000, on white 0 FFFFFF
+pixels after StretchBlt from a printer mirrored into a bottom-up section: on black 0 000000, on white 0 FFFFFF
+pixels after BitBlt from a printer into a top-down section: on black 0 000000, on white 0 FFFFFF
+pixels after StretchBlt from a printer at another size into a top-down section: on black 0 000000, on white 0 FFFFFF
+pixels after StretchBlt from a printer mirrored into a top-down section: on black 0 000000, on white 0 FFFFFF
+pixels after BitBlt from a printer into a bitmap: on black 0 000000, on white 0 FFFFFF
+pixels after StretchBlt from a printer at another size into a bitmap: on black 1 000000, on white 1 000000
+pixels after StretchBlt from a printer mirrored into a bitmap: on black 0 000000, on white 0 FFFFFF
+pixels after BitBlt from a printer into a monochrome bitmap: on black 0 000000, on white 0 FFFFFF
+pixels after StretchBlt from a printer at another size into a monochrome bitmap: on black 1 000000, on white 1 000000
+pixels after StretchBlt from a printer mirrored into a monochrome bitmap: on black 0 000000, on white 0 FFFFFF
+BitBlt from a printer into its own DC: 1 err 0
+StretchBlt at another size from a printer into its own DC: 1 err 0
+StretchBlt mirrored from a printer into its own DC: 1 err 0
+BitBlt from a printer into a window: 0 err 0
+StretchBlt at another size from a printer into a window: 0 err 0
+StretchBlt mirrored from a printer into a window: 0 err 0
 colour printer AddPrinterDriver: 1 err 0
 colour printer AddPrinter: 1 err 0
 printer Colour probe printer: DC 1 bits 1 planes 3
@@ -121,6 +139,24 @@ first StretchBlt from a printer mirrored into a section of 32 bits (its DC 1): 0
 first StretchBlt from a printer at its size into a section of 32 bits (its DC 1): 0 err 2306, then StretchDIBits 5 by 2 87
 first StretchBlt from a printer shrinking into a section of 32 bits (its DC 1): 0 err 2306, then StretchDIBits 5 by 2 87
 first StretchBlt from a printer across only into a section of 32 bits (its DC 1): 0 err 2306, then StretchDIBits 5 by 2 87
+pixels after BitBlt from a printer into a bottom-up section: on black 0 000000, on white 0 FFFFFF
+pixels after StretchBlt from a printer at another size into a bottom-up section: on black 0 000000, on white 0 FFFFFF
+pixels after StretchBlt from a printer mirrored into a bottom-up section: on black 0 000000, on white 0 FFFFFF
+pixels after BitBlt from a printer into a top-down section: on black 0 000000, on white 0 FFFFFF
+pixels after StretchBlt from a printer at another size into a top-down section: on black 0 000000, on white 0 FFFFFF
+pixels after StretchBlt from a printer mirrored into a top-down section: on black 0 000000, on white 0 FFFFFF
+pixels after BitBlt from a printer into a bitmap: on black 0 000000, on white 0 FFFFFF
+pixels after StretchBlt from a printer at another size into a bitmap: on black 0 000000, on white 0 FFFFFF
+pixels after StretchBlt from a printer mirrored into a bitmap: on black 0 000000, on white 0 FFFFFF
+pixels after BitBlt from a printer into a monochrome bitmap: on black 0 000000, on white 0 FFFFFF
+pixels after StretchBlt from a printer at another size into a monochrome bitmap: on black 1 000000, on white 1 000000
+pixels after StretchBlt from a printer mirrored into a monochrome bitmap: on black 0 000000, on white 0 FFFFFF
+BitBlt from a printer into its own DC: 1 err 0
+StretchBlt at another size from a printer into its own DC: 1 err 0
+StretchBlt mirrored from a printer into its own DC: 1 err 0
+BitBlt from a printer into a window: 0 err 0
+StretchBlt at another size from a printer into a window: 0 err 0
+StretchBlt mirrored from a printer into a window: 0 err 0
 ChangeDisplaySettings to 8 bits: 0, now 8
 fill palette realized: fill colours kept 236, ours at -1 -1 -1 -1, messages 1
 palette metafile into the window: 1 err 0 pixel 808080

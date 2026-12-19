@@ -3815,6 +3815,60 @@ static void printer_first(const char *name)
                 DeleteObject(made);
             }
         }
+    /* What a blit from the printer leaves in the target: its pixel 1,1
+     * after the target was made black and white. */
+    for (t = 0; t < 4; t++)
+        for (k = 0; k < 3; k++) {
+            COLORREF px[2];
+            BOOL r[2];
+            int w;
+            for (w = 0; w < 2; w++) {
+                HDC from = CreateDCA(0, name, 0, 0), to = first_target(t);
+                PatBlt(to, 0, 0, 8, 8, w ? WHITENESS : BLACKNESS);
+                if (k == 0)
+                    r[w] = BitBlt(to, 0, 0, 4, 4, from, 0, 0, SRCCOPY);
+                else if (k == 1)
+                    r[w] = StretchBlt(to, 0, 0, 8, 8, from, 0, 0, 4, 4, SRCCOPY);
+                else
+                    r[w] = StretchBlt(to, 4, 0, -4, 4, from, 0, 0, 4, 4, SRCCOPY);
+                px[w] = GetPixel(to, 1, 1);
+                if (from)
+                    DeleteDC(from);
+                first_done(to);
+            }
+            put("pixels after %s into %s: on black %d %06lX, on white %d %06lX", what[k], targets[t],
+                r[0], (unsigned long)px[0], r[1], (unsigned long)px[1]);
+        }
+    /* A blit from the printer into the printer's own DC and into a
+     * window's. */
+    for (k = 0; k < 6; k++) {
+        HDC from = CreateDCA(0, name, 0, 0), to = from;
+        HWND window = 0;
+        BOOL r;
+        DWORD a;
+        if (k >= 3) {
+            window = CreateWindowExA(0, "STATIC", "", WS_POPUP | WS_VISIBLE, 0, 0, 100, 100, 0, 0,
+                                     GetModuleHandleA(0), 0);
+            to = GetDC(window);
+        }
+        SetLastError(0);
+        if (k % 3 == 0)
+            r = BitBlt(to, 10, 10, 4, 4, from, 0, 0, SRCCOPY);
+        else if (k % 3 == 1)
+            r = StretchBlt(to, 10, 10, 8, 8, from, 0, 0, 4, 4, SRCCOPY);
+        else
+            r = StretchBlt(to, 14, 10, -4, 4, from, 0, 0, 4, 4, SRCCOPY);
+        a = GetLastError();
+        put("%s from a printer into %s: %d err %lu",
+            k % 3 == 0 ? "BitBlt" : k % 3 == 1 ? "StretchBlt at another size" : "StretchBlt mirrored",
+            k < 3 ? "its own DC" : "a window", r, a);
+        if (window) {
+            ReleaseDC(window, to);
+            DestroyWindow(window);
+        }
+        if (from)
+            DeleteDC(from);
+    }
 }
 
 /* A colour printer, the Canon Bubble-Jet BJC-4000 of Windows 98 SE's
@@ -4822,6 +4876,58 @@ static void first_more(void)
                 a, b);
             DeleteDC(to);
             DeleteObject(made);
+        }
+    /* Blits from handles that aren't a DC: a window's, a bitmap's, a
+     * made-up value, a window DC released with its window destroyed, and
+     * a DC deleted, stretched and mirrored. */
+    for (t = 0; t < 4; t++)
+        for (k = 0; k < 7; k++) {
+            static const char *src[7] = {"a window handle", "a bitmap handle", "the value 1234",
+                                         "a released window DC", "a deleted DC at another size",
+                                         "a deleted DC mirrored", "a deleted DC at its size"};
+            HDC from;
+            HWND w = 0;
+            HBITMAP bm = 0;
+            BOOL r;
+            to = first_target(t);
+            if (k == 0) {
+                w = CreateWindowExA(0, "STATIC", "", WS_POPUP, 0, 0, 10, 10, 0, 0,
+                                    GetModuleHandleA(0), 0);
+                from = (HDC)w;
+            } else if (k == 1) {
+                bm = CreateBitmap(8, 8, 1, 1, 0);
+                from = (HDC)bm;
+            } else if (k == 2)
+                from = (HDC)0x1234;
+            else if (k == 3) {
+                w = CreateWindowExA(0, "STATIC", "", WS_POPUP, 0, 0, 10, 10, 0, 0,
+                                    GetModuleHandleA(0), 0);
+                from = GetDC(w);
+                ReleaseDC(w, from);
+                DestroyWindow(w);
+                w = 0;
+            } else {
+                from = CreateCompatibleDC(0);
+                DeleteDC(from);
+            }
+            SetLastError(0);
+            if (k == 4)
+                r = StretchBlt(to, 0, 0, 8, 8, from, 0, 0, 4, 4, SRCCOPY);
+            else if (k == 5)
+                r = StretchBlt(to, 4, 0, -4, 4, from, 0, 0, 4, 4, SRCCOPY);
+            else if (k == 6)
+                r = StretchBlt(to, 0, 0, 4, 4, from, 0, 0, 4, 4, SRCCOPY);
+            else
+                r = BitBlt(to, 0, 0, 4, 4, from, 0, 0, SRCCOPY);
+            a = GetLastError();
+            if (w)
+                DestroyWindow(w);
+            if (bm)
+                DeleteObject(bm);
+            b = first_call(to, 24, 5, 2);
+            put("first blit from %s into %s: %d err %lu, then StretchDIBits 5 by 2 %lu", src[k],
+                targets[t], r, a, b);
+            first_done(to);
         }
     /* BitBlt and StretchBlt from a display DC that CreateDC makes,
      * into each target. */
