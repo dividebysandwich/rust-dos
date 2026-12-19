@@ -1186,7 +1186,10 @@ fn a_blit_records_dib_leaves_error_87_on_a_top_down_section() {
 /// it leaves no error the first time and 87 after, as on Windows 98 SE
 /// ("BITBLT record of 8 bits into a bitmap: err 0, again 87" and
 /// "STRETCHDIBITS record of 8 bits into a bitmap: err 0, again 0" in
-/// fixtures/probe-enh-metafile/results-depth-win98se-86box.txt).
+/// fixtures/probe-enh-metafile/results-depth-win98se-86box.txt), and a
+/// SETDIBITSTODEVICE record at twice its size follows the STRETCHDIBITS
+/// record's rule ("SETDIBITSTODEVICE record of 8 bits at twice its
+/// size into").
 #[test]
 fn a_blit_record_of_8_bits_gets_no_exemption_for_its_depth() {
     let mut m = Machine::new("blit-8");
@@ -1201,16 +1204,28 @@ fn a_blit_record_of_8_bits_gets_no_exemption_for_its_depth() {
     stretch.extend([SRCCOPY, 5, 2]);
     stretch.extend(&header);
     stretch.extend([0, 0]);
-    for (what, record, errors) in [
-        ("BITBLT", (76, &bitblt[..]), [0, 87]),
-        ("STRETCHDIBITS", (81, &stretch[..]), [0, 0]),
+    // A SETDIBITSTODEVICE record played at twice its size follows the
+    // call's rule for its depth ("SETDIBITSTODEVICE record of 8 bits at
+    // twice its size into").
+    let mut set = vec![10, 10, 13, 11, 10, 10, 0, 0, 4, 2, 76];
+    set.extend([1064, 1140, 8, 0, 0, 2]);
+    set.extend(&header);
+    set.extend([0, 0]);
+    let mut deep = vec![10, 10, 13, 11, 10, 10, 0, 0, 4, 2, 76, 40, 116, 32, 0, 0, 2];
+    deep.extend([40, 4, 2, 32 << 16 | 1, 0, 0, 0, 0, 0, 0]);
+    deep.extend([0; 8]);
+    for (what, record, errors, frame) in [
+        ("BITBLT", (76, &bitblt[..]), [0, 87], FULL),
+        ("STRETCHDIBITS", (81, &stretch[..]), [0, 0], FULL),
+        ("SETDIBITSTODEVICE", (80, &set[..]), [0, 0], TWICE),
+        ("SETDIBITSTODEVICE 32", (80, &deep[..]), [0, 87], TWICE),
     ] {
         let data = metafile(&[record]);
         let hdc = m.call("CreateCompatibleDC", &[0]);
         let bitmap = m.call("CreateBitmap", &[64, 64, 1, 16, 0]);
         m.call("SelectObject", &[hdc, bitmap]);
         let h = m.load(&data);
-        let rect = m.words(0x200, &FULL.map(|v| v as u32));
+        let rect = m.words(0x200, &frame.map(|v| v as u32));
         for error in errors {
             let played = m.result("PlayEnhMetaFile", &[hdc, h, rect]);
             assert_eq!(played, (1, error), "{what}");
@@ -2200,22 +2215,55 @@ fn stretch_di_bits_leaves_no_error_the_first_time_into_a_dc() {
     let again = m.call("CreateCompatibleDC", &[0]);
     m.call("SelectObject", &[again, bitmap]);
     assert_eq!(stretch(&mut m, again, 5), 0);
-    // After a BitBlt from another DC the first leaves 87, after a PatBlt
-    // or a BitBlt from the DC itself none ("first BitBlt from a bitmap
-    // into", "first PatBlt into", "first BitBlt from itself into").
-    for (blit, error) in [("BitBlt", 87), ("PatBlt", 0), ("itself", 0)] {
+    // After a BitBlt from another memory DC or a StretchBlt from the DC
+    // itself at another size the first leaves 87, after a PatBlt, a
+    // BitBlt from the DC itself or from the screen none ("first BitBlt
+    // from a bitmap into", "first StretchBlt from itself at another size
+    // into", "first PatBlt into", "first BitBlt from itself into", "first
+    // BitBlt from the screen into").
+    for (blit, error) in [
+        ("BitBlt", 87),
+        ("StretchBlt itself", 87),
+        ("PatBlt", 0),
+        ("itself", 0),
+        ("screen", 0),
+    ] {
         let (to, _) = new_dc(&mut m);
         let from = m.call("CreateCompatibleDC", &[0]);
         let mono = m.call("CreateBitmap", &[4, 4, 1, 1, 0]);
         m.call("SelectObject", &[from, mono]);
         if blit == "BitBlt" {
             m.call("BitBlt", &[to, 0, 0, 4, 4, from, 0, 0, SRCCOPY]);
+        } else if blit == "StretchBlt itself" {
+            m.call("StretchBlt", &[to, 0, 0, 8, 8, to, 20, 20, 4, 4, SRCCOPY]);
         } else if blit == "itself" {
             m.call("BitBlt", &[to, 0, 0, 4, 4, to, 20, 20, SRCCOPY]);
+        } else if blit == "screen" {
+            let display = [u32::from_le_bytes(*b"DISP"), u32::from_le_bytes(*b"LAY\0")];
+            let name = m.words(0x200, &display);
+            let screen = m.call("CreateDCA", &[name, 0, 0, 0]);
+            m.call("BitBlt", &[to, 0, 0, 4, 4, screen, 0, 0, SRCCOPY]);
+            m.call("DeleteDC", &[screen]);
         } else {
             m.call("PatBlt", &[to, 0, 0, 4, 4, 0x00FF_0062]);
         }
         assert_eq!(stretch(&mut m, to, 5), error, "after {blit}");
+    }
+    // Into a monochrome bitmap a StretchBlt from the DC itself doesn't
+    // count ("first StretchBlt from itself at another size into a
+    // monochrome bitmap").
+    let to = m.call("CreateCompatibleDC", &[0]);
+    let mono = m.call("CreateBitmap", &[64, 64, 1, 1, 0]);
+    m.call("SelectObject", &[to, mono]);
+    m.call("StretchBlt", &[to, 0, 0, 8, 8, to, 20, 20, 4, 4, SRCCOPY]);
+    assert_eq!(stretch(&mut m, to, 5), 0);
+    assert_eq!(stretch(&mut m, to, 5), 87);
+    // Into a DC's own 1 by 1 bitmap it leaves none ("first StretchDIBits
+    // at 0,0 into a DC of its own 1 by 1 bitmap").
+    let own = m.call("CreateCompatibleDC", &[0]);
+    for _ in 0..2 {
+        let args = [own, 0, 0, 5, 2, 0, 0, 4, 2, bits, header, 0, SRCCOPY];
+        assert_eq!(m.result("StretchDIBits", &args).1, 0);
     }
     // SetDIBitsToDevice of rows above its band is the first, with no
     // error, and the next leaves 87; rows in its band don't count ("first

@@ -1429,12 +1429,14 @@ pub fn stretch_di_bits(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 ///   of any DIB, size, mirror or bitmap ("first StretchDIBits into" and
 ///   "first ... record into", on both cards and every desktop), unless a
 ///   BitBlt or StretchBlt from another DC (`draw::blit_marked`),
-///   DrawDibDraw that stretched or dithered (`msvfw32::draw_dib_draw`) or
+///   DrawDibDraw at another size, or at its size as
+///   `msvfw32::at_its_size_counts` says, or
 ///   SetDIBitsToDevice of rows above its band (`set_di_bits_to_device`)
 ///   drew into it before. PatBlt, Rectangle, SetDIBitsToDevice of rows in
 ///   its band and records without a DIB don't count. A new DC with the
 ///   same bitmap starts again; a new bitmap in the same DC doesn't. The
-///   screen's and windows' DCs left error 87 every time. Now and then
+///   screen's and windows' DCs left error 87 every time the rule above
+///   for a DIB's depth doesn't leave none. Now and then
 ///   Windows 98 SE left 87 the first time too, in the probe's own DC
 ///   always: what decides that wasn't found, and this follows the usual
 ///   answer (fixtures/probe-enh-metafile/README.md).
@@ -1468,6 +1470,12 @@ pub fn stretch_report(cpu: &mut Cpu, args: &[u32; 13], api: bool, blit: bool) ->
     if !clip.overlaps(&super::Rect::new(l, t, r, b)) {
         return false;
     }
+    // Into a memory DC's own 1 by 1 bitmap, which it has before one is
+    // selected, it leaves none ("first StretchDIBits at 0,0 into a DC of
+    // its own 1 by 1 bitmap: err 0, again 0").
+    if kind == super::dc::MEMORY && target == super::handle(super::DEFAULT_BITMAP as usize) {
+        return false;
+    }
     // Whether the target is GDI's own (a bitmap of the screen's format,
     // the screen or a window). Other DCs, printers among them, leave no
     // error.
@@ -1487,7 +1495,7 @@ pub fn stretch_report(cpu: &mut Cpu, args: &[u32; 13], api: bool, blit: bool) ->
     if let Some(info) = read_info(cpu, args[10], args[11], hdc as u32) {
         let desktop = super::dc::device_depth(cpu);
         // Not a BITBLT's or STRETCHBLT's: one of 8 or 16 bits left 87 on
-        // the 16-bit desktop ("BITBLT record of 8 bits into").
+        // every desktop ("BITBLT record of 8 bits into").
         let depth = matches!((info.bpp, desktop), (8, 8 | 16) | (16, 16) | (32, 32));
         if own && !mirrored && !blit && depth {
             return false;

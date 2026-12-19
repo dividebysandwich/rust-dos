@@ -1478,13 +1478,17 @@ pub fn stretch_blt(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     Some(blit_marked(cpu, args[0], dst, src, rop) as u32)
 }
 
-/// BitBlt's and StretchBlt's work, `blit`: one from another DC that draws
-/// into a memory DC also counts as the DC's first stretch, after which
-/// StretchDIBits at another size leaves error 87, and one from the DC
-/// itself doesn't (Windows 98 SE, "first BitBlt from a bitmap into",
-/// "first StretchBlt from a bitmap" and "first BitBlt from itself into"
-/// in fixtures/probe-enh-metafile/results-depth-win98se-86box.txt;
-/// `bitmap::stretch_report`).
+/// BitBlt's and StretchBlt's work, `blit`. One that draws into a memory DC
+/// also counts as the DC's first stretch, after which StretchDIBits at
+/// another size leaves error 87 (`bitmap::stretch_report`), as on Windows
+/// 98 SE: from another memory DC, at its size too, and from the DC itself
+/// at another size unless into a monochrome bitmap; not from the DC
+/// itself at its size, nor from the screen or a window ("first BitBlt
+/// from a bitmap into", "first StretchBlt from a bitmap", "first BitBlt
+/// from itself into", "first StretchBlt from itself at another size
+/// into", "first BitBlt from the screen into" and "first BitBlt from a
+/// window into" in
+/// fixtures/probe-enh-metafile/results-depth-win98se-86box.txt).
 fn blit_marked(
     cpu: &mut Cpu,
     hdst: u32,
@@ -1493,7 +1497,18 @@ fn blit_marked(
     rop: u32,
 ) -> bool {
     let done = blit(cpu, hdst, dst, src, rop);
-    if done && src.is_some_and(|(hsrc, _)| hsrc != hdst) {
+    let counts = match src {
+        Some((hsrc, _)) if hsrc != hdst => gdi(cpu).dc(hsrc).is_some_and(|d| d.kind == dc::MEMORY),
+        Some((_, s)) => {
+            let target = gdi(cpu).dc(hdst).map(|d| d.attrs.bitmap);
+            let mono = target
+                .and_then(|t| gdi(cpu).bitmap(t))
+                .is_some_and(|b| b.dib.is_none() && b.bpp == 1);
+            (s[2], s[3]) != (dst[2], dst[3]) && !mono
+        }
+        None => false,
+    };
+    if done && counts {
         dc::mark_stretched(cpu, hdst);
     }
     done
