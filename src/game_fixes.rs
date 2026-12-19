@@ -1710,6 +1710,93 @@ const FUR_FIGHTERS_LEVEL_EFFECTS: CodePatch = CodePatch {
     data: &[],
 };
 
+/// Ishar 3: The Seven Gates of Infinity's disk-speed benchmark in
+/// `START.EXE` (GOG `1.00 GOG v2`, 110,467 bytes, SHA-256
+/// `640db4e99841b7786c34e611193bca4327881218103667876f3274b3e1d7f393`).
+/// Its DOS extender reads the 32-bit body past the MZ stub (`0x527`)
+/// through DOS. After opening `s.tst` (214,852 bytes) and warming up
+/// with four 5,000-byte reads, it records the 60 Hz tick counter at
+/// `ds:[0FF62h]`, reads 30 x 5,000 = 150,000 bytes via INT 21h/3Fh,
+/// computes `ecx = end - start`, and divides `150,000 * ds:[15C16h]`
+/// (9,000,000) by `ecx` with no zero check. When those reads finish in
+/// under one 60 Hz tick (16.67 ms, faster than ~9 MB/s: rust-dos's
+/// default `hard_disk_speed=maximum`, `fast` at ~15 MB/s, or a fast
+/// cached drive), `ecx` is 0 and `div ecx` raises `#DE`, aborting
+/// startup with exit code 1.
+///
+/// The patch sits at file offset `0x798E` (46 bytes,
+/// `002B:00003167..00003195`). It clamps `ecx` to at least 1 (`jne +1;
+/// inc ecx`), keeping `ds:[15C16h]` and the rest of the calculation
+/// unchanged, so a sub-tick read reports 9,000,000 bytes/s (above the
+/// 200,000 bytes/s threshold that sets the fast-disk flag at
+/// `ds:[0FF6Ch]`). It makes room for those three bytes by dropping the
+/// redundant `mov bx, ds:[0FE5Eh]` before closing the handle: the loop
+/// right before always runs 30 times, loads `bx` from `ds:[0FE5Eh]`,
+/// and calls INT 21h/3Fh, which preserves `bx`. Four trailing NOPs keep
+/// the fallback at `002B:00003195` and the comparison at `002B:0000319F`
+/// at their original addresses.
+const ISHAR3_DISK_SPEED_DIV_ZERO: CodePatch = CodePatch {
+    checks: &[
+        // mov bx,ds:[0FE5Eh] / mov ah,3Fh / int 21h / pop ecx / loop
+        // 314Dh: the loop exit leaves the file handle in bx.
+        Bytes {
+            at: 0x7980,
+            bytes: &[
+                0x66, 0x8B, 0x1D, 0x5E, 0xFE, 0x00, 0x00, 0xB4, 0x3F, 0xCD, 0x21, 0x59, 0xE2, 0xE6,
+            ],
+        },
+        // mov dword ptr ds:[129BCh],493E0h / cmp dword ptr
+        // ds:[129BCh],30D40h: the open-failed fallback and threshold.
+        Bytes {
+            at: 0x79BC,
+            bytes: &[
+                0xC7, 0x05, 0xBC, 0x29, 0x01, 0x00, 0xE0, 0x93, 0x04, 0x00, 0x81, 0x3D, 0xBC, 0x29,
+                0x01, 0x00, 0x40, 0x0D, 0x03, 0x00,
+            ],
+        },
+        // "s.tst\0"
+        Bytes {
+            at: 0x17587,
+            bytes: b"s.tst\0",
+        },
+    ],
+    irq_handler: None,
+    patches: &[(
+        Bytes {
+            at: 0x798E,
+            bytes: &[
+                0x8B, 0x0D, 0x62, 0xFF, 0x00, 0x00, // mov ecx,ds:[0FF62h]
+                0x2B, 0x0D, 0x68, 0x2D, 0x01, 0x00, // sub ecx,ds:[12D68h]
+                0xB8, 0xF0, 0x49, 0x02, 0x00, // mov eax,249F0h
+                0x0F, 0xB7, 0x15, 0x16, 0x5C, 0x01, 0x00, // movzx edx,word ptr ds:[15C16h]
+                0xF7, 0xE2, // mul edx
+                0xF7, 0xF1, // div ecx
+                0xA3, 0xBC, 0x29, 0x01, 0x00, // mov ds:[129BCh],eax
+                0x66, 0x8B, 0x1D, 0x5E, 0xFE, 0x00, 0x00, // mov bx,ds:[0FE5Eh]
+                0xB4, 0x3E, // mov ah,3Eh
+                0xCD, 0x21, // int 21h
+                0xEB, 0x0A, // jmp short +0Ah
+            ],
+        },
+        &[
+            0x8B, 0x0D, 0x62, 0xFF, 0x00, 0x00, // mov ecx,ds:[0FF62h]
+            0x2B, 0x0D, 0x68, 0x2D, 0x01, 0x00, // sub ecx,ds:[12D68h]
+            0x75, 0x01, // jne +1
+            0x41, // inc ecx
+            0xB8, 0xF0, 0x49, 0x02, 0x00, // mov eax,249F0h
+            0x0F, 0xB7, 0x15, 0x16, 0x5C, 0x01, 0x00, // movzx edx,word ptr ds:[15C16h]
+            0xF7, 0xE2, // mul edx
+            0xF7, 0xF1, // div ecx
+            0xA3, 0xBC, 0x29, 0x01, 0x00, // mov ds:[129BCh],eax
+            0xB4, 0x3E, // mov ah,3Eh
+            0xCD, 0x21, // int 21h
+            0xEB, 0x0E, // jmp short +0Eh
+            0x90, 0x90, 0x90, 0x90, // nop x4
+        ],
+    )],
+    data: &[],
+};
+
 /// The fixes rust-dos knows.
 pub const FIXES: &[Fix] = &[
     Fix {
@@ -1913,6 +2000,17 @@ pub const FIXES: &[Fix] = &[
             program: "ESD.EXE",
             size: 2_422_544,
             shims: Shims::of(&[Shim::Win31Version, Shim::Win31Vmm]),
+        },
+    },
+    Fix {
+        name: "ishar3-disk-speed-div-zero",
+        game: "Ishar 3: The Seven Gates of Infinity",
+        reason: "its startup disk-speed benchmark divides by zero and exits with code 1 \
+                 when reading s.tst takes less than one 60 Hz tick",
+        kind: Kind::Read {
+            program: "START.EXE",
+            size: 110_467,
+            code: &ISHAR3_DISK_SPEED_DIV_ZERO,
         },
     },
     Fix {

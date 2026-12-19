@@ -862,3 +862,188 @@ fn rebel_assault_2s_launcher_rewrites_the_timer_without_the_fix() {
     // changed: channel 0 gets a count made of what it held.
     assert_ne!(run_rebel2_calls(unpatched), 0x0F89);
 }
+
+/// The code `ishar3-disk-speed-div-zero` patches START.EXE with as DOS
+/// reads it.
+fn ishar3_code() -> (&'static str, usize, &'static CodePatch) {
+    let Kind::Read {
+        program,
+        size,
+        code,
+    } = by_name("ishar3-disk-speed-div-zero").unwrap().kind
+    else {
+        panic!("ishar3-disk-speed-div-zero patches START.EXE as DOS reads it");
+    };
+    (program, size, code)
+}
+
+/// The part of START.EXE read and executed by the Ishar 3 tests.
+const ISHAR3_PART: (usize, usize) = (0x7980, 0x79D0);
+/// Offset of the 46-byte patched routine inside START.EXE.
+const ISHAR3_PATCH_AT: usize = 0x798E;
+
+/// Synthetic START.EXE of Ishar 3's exact size with the fix's checks and
+/// original patch bytes at their offsets.
+fn ishar3_exe() -> Vec<u8> {
+    let (_, size, code) = ishar3_code();
+    let mut file = vec![0u8; size];
+    for b in code
+        .checks
+        .iter()
+        .chain(code.patches.iter().map(|(old, _)| old))
+    {
+        file[b.at..b.at + b.bytes.len()].copy_from_slice(b.bytes);
+    }
+    file
+}
+
+/// A program that opens START.EXE, reads `ISHAR3_PART` in two reads that
+/// split inside the patch, and halts.
+fn ishar3_reader() -> Vec<u8> {
+    use iced_x86::code_asm::*;
+    let name = 0x0F00u16;
+    let first = (ISHAR3_PATCH_AT + 12 - ISHAR3_PART.0) as u32;
+    let rest = (ISHAR3_PART.1 - ISHAR3_PART.0) as u32 - first;
+    let mut code = pmrig::asm16(0x100, |a| {
+        a.mov(ax, 0x3D00)?;
+        a.mov(dx, name as u32)?;
+        a.int(0x21)?;
+        a.mov(bx, ax)?;
+        a.mov(ax, 0x4200)?;
+        a.mov(cx, (ISHAR3_PART.0 >> 16) as u32)?;
+        a.mov(dx, (ISHAR3_PART.0 & 0xFFFF) as u32)?;
+        a.int(0x21)?;
+        a.mov(ah, 0x3F)?;
+        a.mov(cx, first)?;
+        a.mov(dx, RA2_BUFFER as u32)?;
+        a.int(0x21)?;
+        a.mov(ah, 0x3F)?;
+        a.mov(cx, rest)?;
+        a.mov(dx, RA2_BUFFER as u32 + first)?;
+        a.int(0x21)?;
+        a.hlt()
+    });
+    code.resize((name - 0x100) as usize, 0);
+    code.extend(b"START.EXE\0");
+    code
+}
+
+/// Run `ishar3_reader` beside a synthetic `START.EXE` (`file`) and return
+/// the bytes read from `ISHAR3_PART`.
+fn read_ishar3_exe(name: &str, file: &[u8], setup: impl Fn(&mut Cpu)) -> Vec<u8> {
+    let dir = PathBuf::from("target/test_game_fixes").join(name);
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("START.EXE"), file).unwrap();
+    std::fs::write(dir.join("READ.COM"), ishar3_reader()).unwrap();
+    let mut cpu = Cpu::new(dir);
+    setup(&mut cpu);
+    assert!(cpu.load_executable("READ.COM", None));
+    let mut steps = 0;
+    while cpu.bus.read_8(cpu.get_physical_addr(cpu.cs(), cpu.ip())) != 0xF4 {
+        cpu.step();
+        steps += 1;
+        assert!(steps < 10_000, "stuck at {:04X}:{:04X}", cpu.cs(), cpu.ip());
+    }
+    let at = ((cpu.cs() as usize) << 4) + RA2_BUFFER as usize;
+    read(&mut cpu, at, ISHAR3_PART.1 - ISHAR3_PART.0)
+}
+
+/// Execute the Ishar 3 benchmark tail (`part`, starting at `ISHAR3_PATCH_AT`)
+/// in protected mode with `start_tick`, `end_tick`, `hz` and open file
+/// handle `bx = 5`. Returns `(fault_vector, speed, close_ax, close_bx)`.
+fn run_ishar3_bench(part: &[u8], start_tick: u32, end_tick: u32, hz: u16) -> (u32, u32, u16, u16) {
+    use iced_x86::code_asm::*;
+    const LOADED: u32 = 0x30000;
+    const DS_BASE: u32 = 0x100000;
+    let ds_sel = pmrig::FREE;
+    let mut rig = pmrig::Rig::new();
+    rig.set_gdt(
+        ds_sel,
+        pmrig::seg_desc(DS_BASE, 0xFFFFF, pmrig::DATA_R0, pmrig::G32),
+    );
+    let routine = &part[ISHAR3_PATCH_AT - ISHAR3_PART.0..];
+    rig.load(LOADED, routine);
+    // Landing at 002B:0000319Fh (0x79C6) halts after the close call.
+    rig.load(LOADED + (0x79C6 - ISHAR3_PATCH_AT) as u32, &[0xF4]);
+    rig.record(0x00);
+    // Record AX and BX on INT 21h close call, then return to the jmp.
+    rig.handler(0x21, 0, |a| {
+        a.push(eax)?;
+        a.push(ds)?;
+        a.mov(cx, ax)?;
+        a.mov(ax, pmrig::DATA32 as u32)?;
+        a.mov(ds, ax)?;
+        a.mov(dword_ptr(pmrig::RESULT), 0x21u32)?;
+        a.mov(word_ptr(pmrig::RESULT + 4), cx)?;
+        a.mov(word_ptr(pmrig::RESULT + 6), bx)?;
+        a.pop(ds)?;
+        a.pop(eax)?;
+        a.iretd()
+    });
+    rig.write32(DS_BASE + 0x0FF62, end_tick);
+    rig.write32(DS_BASE + 0x12D68, start_tick);
+    rig.write16(DS_BASE + 0x15C16, hz);
+    rig.write16(DS_BASE + 0x0FE5E, 5);
+    rig.write32(DS_BASE + 0x129BC, 0);
+    rig.write32(pmrig::RESULT, 0xFFFF);
+    rig.run(|a| {
+        a.mov(ax, ds_sel as u32)?;
+        a.mov(ds, ax)?;
+        a.mov(bx, 5u32)?;
+        a.mov(eax, LOADED)?;
+        a.jmp(eax)
+    });
+    let vec = rig.read32(pmrig::RESULT);
+    let speed = rig.read32(DS_BASE + 0x129BC);
+    let close_ax = rig.cpu.bus.read_16((pmrig::RESULT + 4) as usize);
+    let close_bx = rig.cpu.bus.read_16((pmrig::RESULT + 6) as usize);
+    (vec, speed, close_ax, close_bx)
+}
+
+#[test]
+fn ishar3_disk_speed_benchmark_clamps_zero_ticks_and_closes_handle() {
+    let (_, _, code) = ishar3_code();
+    let file = ishar3_exe();
+    let part = read_ishar3_exe("ishar3", &file, |_| {});
+    for (old, new) in code.patches {
+        let at = old.at - ISHAR3_PART.0;
+        assert_eq!(&part[at..at + new.len()], *new);
+    }
+    // Zero elapsed ticks: no #DE, reports 150,000 * 60 = 9,000,000 bytes/s,
+    // and closes handle 5 via INT 21h/3Eh.
+    let (vec, speed, close_ax, close_bx) = run_ishar3_bench(&part, 3, 3, 60);
+    assert_eq!(vec, 0x21);
+    assert_eq!(speed, 9_000_000);
+    assert_eq!(close_ax >> 8, 0x3E);
+    assert_eq!(close_bx, 5);
+    // Non-zero elapsed ticks keep the original division result.
+    let (vec, speed, close_ax, close_bx) = run_ishar3_bench(&part, 3, 6, 60);
+    assert_eq!(vec, 0x21);
+    assert_eq!(speed, 3_000_000);
+    assert_eq!(close_ax >> 8, 0x3E);
+    assert_eq!(close_bx, 5);
+}
+
+#[test]
+fn ishar3_disk_speed_benchmark_divides_by_zero_without_the_fix() {
+    let file = ishar3_exe();
+    let unpatched = &file[ISHAR3_PART.0..ISHAR3_PART.1];
+    for (name, setup) in [
+        (
+            "ishar3_fixes_off",
+            (|cpu: &mut Cpu| cpu.bus.game_fixes = false) as fn(&mut Cpu),
+        ),
+        ("ishar3_fix_left_out", |cpu: &mut Cpu| {
+            cpu.bus.game_fixes_off = vec!["ishar3-disk-speed-div-zero".to_string()];
+        }),
+    ] {
+        assert_eq!(read_ishar3_exe(name, &file, setup), unpatched, "{name}");
+    }
+    let mut longer = file.clone();
+    longer.push(0);
+    assert_eq!(read_ishar3_exe("ishar3_other", &longer, |_| {}), unpatched);
+    // Unpatched code faults with #DE (vector 0) when elapsed ticks is 0.
+    let (vec, _, _, _) = run_ishar3_bench(unpatched, 3, 3, 60);
+    assert_eq!(vec, 0x00);
+}
