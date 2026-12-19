@@ -1428,8 +1428,7 @@ pub fn stretch_di_bits(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 /// - The first of the others into a memory DC, a call's or a record's,
 ///   of any DIB, size, mirror or bitmap ("first StretchDIBits into" and
 ///   "first ... record into", on both cards and every desktop), unless a
-///   BitBlt or StretchBlt from another memory DC, or a StretchBlt from
-///   the DC itself at another size (`draw::blit_marked`),
+///   BitBlt or StretchBlt that `draw::blit_marked` counts,
 ///   DrawDibDraw at another size, or at its size as
 ///   `msvfw32::at_its_size_counts` says, or
 ///   SetDIBitsToDevice of rows above its band (`set_di_bits_to_device`)

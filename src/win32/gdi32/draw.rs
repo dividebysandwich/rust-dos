@@ -1486,12 +1486,15 @@ pub fn stretch_blt(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 /// results-depth-trio64-win98se-86box.txt):
 /// - from another memory DC, of any bitmap, at its size too;
 /// - mirrored, from any DC;
-/// - from the screen or a window at another size into a DIB section, and
-///   on the 24-bit desktop into a bitmap of its format, but not into a
-///   monochrome bitmap, nor at its size;
-/// - from a printer's DC into a DIB section, at its size too ("first
-///   BitBlt from a printer" in results-printer-win98se-86box.txt, on the
-///   16-bit desktop);
+/// - from the screen or a window at another size into a DIB section of
+///   any depth, and on the 24-bit desktop into a bitmap of its format,
+///   but not into a monochrome bitmap, nor at its size;
+/// - from a printer's DC into a DIB section of any depth, at its size
+///   too ("first BitBlt from a printer" in
+///   results-printer-win98se-86box.txt, on the 16-bit desktop). Stretched
+///   into a bitmap, the HP LaserJet's (1 bit, 1 plane) doesn't count and
+///   the Canon BJC-4000's (1 bit, 3 planes) does; the emulator's printer
+///   has 24 bits, like neither, and follows the LaserJet;
 /// - from the DC itself at another size, but for into a monochrome
 ///   bitmap, and not at its size.
 fn blit_marked(

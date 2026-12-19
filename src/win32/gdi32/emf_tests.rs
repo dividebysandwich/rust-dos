@@ -2278,7 +2278,11 @@ fn stretch_di_bits_leaves_no_error_the_first_time_into_a_dc() {
         };
         assert_ne!(bitmap, 0);
         m.call("SelectObject", &[to, bitmap]);
-        m.call("StretchBlt", &[to, 0, 0, n, n, screen, 0, 0, 4, 4, SRCCOPY]);
+        if n == 4 {
+            m.call("BitBlt", &[to, 0, 0, 4, 4, screen, 0, 0, SRCCOPY]);
+        } else {
+            m.call("StretchBlt", &[to, 0, 0, n, n, screen, 0, 0, 4, 4, SRCCOPY]);
+        }
         assert_eq!(stretch(&mut m, to, 5), error, "{section} {n}");
     }
     // Mirrored from any DC it counts, into a monochrome bitmap too
@@ -2318,7 +2322,11 @@ fn stretch_di_bits_leaves_no_error_the_first_time_into_a_dc() {
         };
         m.call("SelectObject", &[to, bitmap]);
         let [x, y, w, h] = dst.map(|v: i32| v as u32);
-        m.call("StretchBlt", &[to, x, y, w, h, from, 0, 0, 4, 4, SRCCOPY]);
+        if w == 4 && h == 4 {
+            m.call("BitBlt", &[to, x, y, 4, 4, from, 0, 0, SRCCOPY]);
+        } else {
+            m.call("StretchBlt", &[to, x, y, w, h, from, 0, 0, 4, 4, SRCCOPY]);
+        }
         let what = format!("{from:X} into {target} bits, {dst:?}");
         assert_eq!(stretch(&mut m, to, 5), error, "{what}");
     }

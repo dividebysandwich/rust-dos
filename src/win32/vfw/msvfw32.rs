@@ -1948,8 +1948,8 @@ pub(crate) fn draw_dib_draw(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     // and at its size as `at_its_size_counts` says. A Cinepak picture,
     // drawn here from 8 bits on the 8-bit desktop, counts there only at
     // another size, as a DIB of 8 bits does, and on the others as the
-    // DIB of 24 bits it is decoded to: the probe's Cinepak frame didn't
-    // draw on Windows 98 SE (#4654).
+    // DIB of 24 bits it is decoded to: on Windows 98 SE DrawDibDraw of
+    // the probe's Cinepak frame returned 0 with error 6 (#4654).
     let stretched = dxd != dxs || dyd != dys;
     if draw_cinepak_8(cpu, slot, hdc, dst_rect, src_rect, background) {
         if stretched {
