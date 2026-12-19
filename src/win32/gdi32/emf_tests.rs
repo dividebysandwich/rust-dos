@@ -2288,8 +2288,10 @@ fn stretch_di_bits_leaves_no_error_the_first_time_into_a_dc() {
     // Mirrored from any DC it counts, into a monochrome bitmap too
     // ("first StretchBlt from the screen mirrored into"); from a
     // printer's DC into a section it counts at its size too, and into a
-    // bitmap only mirrored ("first BitBlt from a printer into" in
-    // results-printer-win98se-86box.txt).
+    // bitmap, as from the HP LaserJet, only mirrored ("first BitBlt from
+    // a printer into" in results-printer-win98se-86box.txt; the Canon's
+    // counts stretched into a bitmap too, which the emulator's printer
+    // doesn't follow).
     let mut name = b"rust-dos Printer".to_vec();
     name.resize(20, 0);
     let words: Vec<u32> = name
@@ -2306,13 +2308,18 @@ fn stretch_di_bits_leaves_no_error_the_first_time_into_a_dc() {
     m.cpu.bus.configure_printer(&settings, &dir);
     let printer = m.call("CreateDCA", &[0, name, 0, 0]);
     assert_ne!(printer, 0);
-    for (from, target, dst, error) in [
-        (screen, 1, [4, 0, -4, 4], 87),
-        (screen, 16, [4, 0, -4, 4], 87),
-        (printer, 24, [0, 0, 4, 4], 87),
-        (printer, 16, [0, 0, 4, 4], 0),
-        (printer, 16, [0, 0, 8, 8], 0),
-        (printer, 1, [4, 0, -4, 4], 87),
+    // Blits from the LaserJet return 0 but for a StretchBlt at another
+    // size, not mirrored, into a bitmap ("(its DC 1): 1 err 0").
+    for (from, target, dst, done, error) in [
+        (screen, 1, [4, 0, -4, 4], 1, 87),
+        (screen, 16, [4, 0, -4, 4], 1, 87),
+        (printer, 24, [0, 0, 4, 4], 0, 87),
+        (printer, 24, [0, 0, 8, 8], 0, 87),
+        (printer, 16, [0, 0, 4, 4], 0, 0),
+        (printer, 16, [0, 0, 8, 8], 1, 0),
+        (printer, 16, [0, 0, 2, 2], 1, 0),
+        (printer, 1, [0, 0, 8, 4], 1, 0),
+        (printer, 1, [4, 0, -4, 4], 0, 87),
     ] {
         let to = m.call("CreateCompatibleDC", &[0]);
         let bitmap = if target == 24 {
@@ -2322,16 +2329,29 @@ fn stretch_di_bits_leaves_no_error_the_first_time_into_a_dc() {
         };
         m.call("SelectObject", &[to, bitmap]);
         let [x, y, w, h] = dst.map(|v: i32| v as u32);
-        if w == 4 && h == 4 {
-            m.call("BitBlt", &[to, x, y, 4, 4, from, 0, 0, SRCCOPY]);
+        let blit = if w == 4 && h == 4 {
+            m.result("BitBlt", &[to, x, y, 4, 4, from, 0, 0, SRCCOPY])
         } else {
-            m.call("StretchBlt", &[to, x, y, w, h, from, 0, 0, 4, 4, SRCCOPY]);
-        }
+            m.result("StretchBlt", &[to, x, y, w, h, from, 0, 0, 4, 4, SRCCOPY])
+        };
         let what = format!("{from:X} into {target} bits, {dst:?}");
+        assert_eq!(blit, (done, 0), "{what}");
         assert_eq!(stretch(&mut m, to, 5), error, "{what}");
     }
     m.call("DeleteDC", &[printer]);
     m.call("DeleteDC", &[screen]);
+    // A BitBlt from a DC that was deleted fails and counts, into a
+    // monochrome bitmap too ("first BitBlt from a deleted DC into").
+    for bits in [16, 1] {
+        let to = m.call("CreateCompatibleDC", &[0]);
+        let bitmap = m.call("CreateBitmap", &[64, 64, 1, bits, 0]);
+        m.call("SelectObject", &[to, bitmap]);
+        let gone = m.call("CreateCompatibleDC", &[0]);
+        m.call("DeleteDC", &[gone]);
+        let blit = m.result("BitBlt", &[to, 0, 0, 4, 4, gone, 0, 0, SRCCOPY]);
+        assert_eq!(blit, (0, 0), "{bits}");
+        assert_eq!(stretch(&mut m, to, 5), 87, "{bits}");
+    }
     // Into a DC's own 1 by 1 bitmap it leaves none ("first StretchDIBits
     // at 0,0 into a DC of its own 1 by 1 bitmap").
     let own = m.call("CreateCompatibleDC", &[0]);
