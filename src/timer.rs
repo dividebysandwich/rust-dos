@@ -805,9 +805,11 @@ pub struct Pacer {
     /// they ran, the time those took and the rest of their work.
     sample: HostSample,
     /// `Clock::offloaded`, `Clock::idle`, `Clock::handed_over`,
-    /// `Clock::icount`, `Clock::stalled` and `Bus::yielded` as the last
-    /// frame or a jump of the clock left them (`sync_counts`).
+    /// `Clock::icount`, `Clock::stalled`, `Bus::charged` and
+    /// `Bus::yielded` as the last frame or a jump of the clock left them
+    /// (`sync_counts`).
     offloaded: u64,
+    charged: u64,
     idle: u64,
     handed_over: u64,
     icount: u64,
@@ -875,6 +877,7 @@ impl Pacer {
             boost_short: false,
             sample: HostSample::default(),
             offloaded: 0,
+            charged: 0,
             idle: 0,
             handed_over: 0,
             icount: 0,
@@ -943,6 +946,7 @@ impl Pacer {
         let clock = &bus.clock;
         (self.offloaded, self.idle, self.handed_over) =
             (clock.offloaded, clock.idle, clock.handed_over);
+        self.charged = bus.charged;
         (self.icount, self.stalled, self.yielded) = (clock.icount, clock.stalled, bus.yielded);
     }
 
@@ -1071,6 +1075,11 @@ impl Pacer {
         // movie decoder whose main thread spins meanwhile follow the speed.
         let clock = &cpu.bus.clock;
         let offloaded = clock.offloaded.saturating_sub(self.offloaded);
+        // Time charged for a period PC's own work (`Bus::stall_charged`):
+        // its processor was busy then, so the counts are run, as
+        // `autospeed`'s busy share has them, but the host ran none of them,
+        // so they are neither a wait nor `executed`.
+        let charged = cpu.bus.charged.saturating_sub(self.charged);
         let ran = clock.icount.saturating_sub(self.icount);
         let idle = clock.idle.saturating_sub(self.idle).min(ran);
         let handed = clock.handed_over.saturating_sub(self.handed_over).min(idle);
@@ -1088,6 +1097,7 @@ impl Pacer {
         self.waited = stalled
             .saturating_sub(offloaded)
             .saturating_sub(yielded)
+            .saturating_sub(charged)
             .min(ran - idle);
         self.sync_counts(&cpu.bus);
         self.recent_ran = self.recent_ran * BUSY_DECAY + ran as f64;
@@ -2330,6 +2340,60 @@ mod tests {
             (blitting / all - 1.0).abs() < 0.01,
             "{blitting} against {all}"
         );
+    }
+
+    /// The host estimate after four frames of 100,000 instructions in
+    /// 8 ms of the host's time, each with `counts` more of emulated time
+    /// passed by `stall`.
+    fn estimate_with(counts: u64, stall: fn(&mut Bus, u64)) -> f64 {
+        let mut cpu = crate::cpu::Cpu::new(std::path::PathBuf::from("."));
+        let mut pacer = Pacer::new(CpuSpeed::Auto(3000), None, Instant::now());
+        for _ in 0..4 {
+            let cycles = cpu.bus.clock.cycles_per_ms() as u64;
+            stall(&mut cpu.bus, counts * 1_000_000 / cycles);
+            cpu.bus.clock.icount += 100_000;
+            pacer.end_cpu_frame(&mut cpu, 100_000, Duration::from_millis(8), Duration::ZERO);
+        }
+        pacer.host.max.unwrap()
+    }
+
+    /// Time charged for a period PC's own work (`Bus::stall_charged`)
+    /// leaves the host's speed where the frame's instructions put it.
+    /// The same counts as a blit's (`offloaded`) say the host ran them
+    /// too, which took `Auto` to three times its speed as Deadlock II
+    /// loaded its pictures.
+    #[test]
+    fn charged_time_leaves_the_hosts_speed_alone() {
+        let plain = estimate_with(0, Bus::stall_charged);
+        let charged = estimate_with(100_000, Bus::stall_charged);
+        let offloaded = estimate_with(100_000, |bus, ns| bus.clock.stall_offloaded(ns));
+        assert!(
+            (charged / plain - 1.0).abs() < 0.01,
+            "{charged} against {plain}"
+        );
+        assert!(offloaded / plain > 1.5, "{offloaded} against {plain}");
+    }
+
+    /// A program that uploads a picture each frame is busy for the
+    /// upload's charged time, as a period PC's processor was, and its
+    /// halted share counts it as run: 5,000 instructions, 5,000 halted and
+    /// 40,000 charged a frame is a tenth halted. Left out, the frames
+    /// would read half halted, and the blits it makes would count for
+    /// less than its work.
+    #[test]
+    fn charged_time_counts_as_busy_in_the_halted_share() {
+        let mut cpu = crate::cpu::Cpu::new(std::path::PathBuf::from("."));
+        let mut pacer = Pacer::new(CpuSpeed::Auto(3000), None, Instant::now());
+        for _ in 0..8 {
+            let cycles = cpu.bus.clock.cycles_per_ms() as u64;
+            cpu.bus.stall_charged(40_000 * 1_000_000 / cycles);
+            cpu.bus.clock.icount += 10_000;
+            cpu.bus.clock.idle += 5_000;
+            pacer.end_cpu_frame(&mut cpu, 5_000, Duration::from_millis(8), Duration::ZERO);
+        }
+        let (ran, idle, handed) = (pacer.recent_ran, pacer.recent_idle, pacer.recent_handed);
+        let halted = waited(ran, idle, handed) / ran;
+        assert!((halted - 0.1).abs() < 0.01, "{halted}");
     }
 
     /// A program that waits between its frames blits as often at any

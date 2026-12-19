@@ -1657,7 +1657,9 @@ pub fn blit_from(
     };
     let mut xlat = source
         .as_ref()
-        .map(|(src, _)| Translate::kept(cpu, &src.surface, map, src.bk_color, text, bk));
+        .map(|(src, _)| {
+            Translate::kept(cpu, &src.surface, &c.surface, map, src.bk_color, text, bk)
+        });
     let (ox, oy) = c.origin;
     let rects = std::mem::take(&mut c.rects);
     let dst_rect = r.offset(ox, oy);
@@ -1684,8 +1686,12 @@ pub fn blit_from(
             values.resize((area.right - area.left) as usize, 0);
             for y in area.top..area.bottom {
                 src.surface.get_row(area.left + dx, y + dy, &mut values);
-                for v in values.iter_mut() {
-                    *v = t.get(&src.surface, *v, &c.surface);
+                if t.is_rare() {
+                    for (v, x) in values.iter_mut().zip(area.left + dx..) {
+                        *v = t.get_rare(&src.surface, *v, x, &c.surface);
+                    }
+                } else {
+                    t.row(&src.surface, &mut values, &c.surface);
                 }
                 if src.drawn.is_some() {
                     for (x, &s) in (area.left..area.right).zip(&values) {
@@ -1715,6 +1721,7 @@ pub fn blit_from(
             continue;
         }
         pixels += area.pixels();
+        let rare = xlat.as_ref().is_some_and(Translate::is_rare);
         for y in area.top..area.bottom {
             let sy = source.as_ref().map_or(0, |(src, (_, sy0, _, sy1))| {
                 scale(y - oy, y0, y1, *sy0, *sy1) + src.origin.1
@@ -1728,6 +1735,7 @@ pub fn blit_from(
                         }
                         let v = src.surface.get(sx, sy);
                         match &mut xlat {
+                            Some(t) if rare => t.get_rare(&src.surface, v, sx, &c.surface),
                             Some(t) => t.get(&src.surface, v, &c.surface),
                             None => 0,
                         }
@@ -1761,6 +1769,11 @@ pub fn blit_from(
 pub struct Translate {
     table: Vec<Option<u32>>,
     cache: Option<std::collections::HashMap<u32, u32>>,
+    /// How a deeper source's colors go into a destination with a color
+    /// table, without a palette device (`Rare`), the only translation
+    /// whose result can depend on the pixel's column. Decided when the
+    /// translation is made, so the blits choose their loop once.
+    rare: Option<Rare>,
     map: Option<super::palette::DeviceMap>,
     /// The source DC's background color as the source's value
     /// (`bk_value`).
@@ -1772,23 +1785,25 @@ pub struct Translate {
 }
 
 impl Translate {
-    /// The translation from `src`, `map` the destination DC's if the
-    /// destination is a palette device: `src_bk` the source DC's
+    /// The translation from `src` into `dst`, `map` the destination DC's
+    /// if the destination is a palette device: `src_bk` the source DC's
     /// background color (a COLORREF), `text` and `bk` the destination
     /// DC's colors as its values.
     pub fn new(
         src: &Surface,
+        dst: &Surface,
         map: Option<super::palette::DeviceMap>,
         src_bk: u32,
         text: u32,
         bk: u32,
     ) -> Translate {
-        Translate::with_table(src, map, src_bk, text, bk, None)
+        Translate::with_table(src, dst, map, src_bk, text, bk, None)
     }
 
     /// `new`, with `table` as the translation table when one is given.
     fn with_table(
         src: &Surface,
+        dst: &Surface,
         map: Option<super::palette::DeviceMap>,
         src_bk: u32,
         text: u32,
@@ -1803,9 +1818,29 @@ impl Translate {
             }
         });
         let cache = (src.bpp > 8 && map.is_some()).then(std::collections::HashMap::new);
+        // As `convert` would take a deeper color into a color table. A
+        // source of the display's format goes by its masks too: 5:6:5 at 16
+        // bits on every card (`surface::ddb_masks`), as the Trio64's driver
+        // made its bitmaps, which went into a 1-bit section as 5:6:5 bits
+        // do (gaps-pii350-trio64-w32-16.txt). SetDIBits widens 5:5:5 bits
+        // into them as `convert` does, green's top bit repeated, which the
+        // Trio64's GetPixel in the timing logs bears out; the log's 1150
+        // pixels from those aren't reproduced (1119 differ), most likely
+        // through its rule from 5:6:5 into 1 bit (#4643). The ViRGE's
+        // went as 5:5:5 bits do, and at 24 bits 3 of 127 values went
+        // otherwise than here, so rust-dos departs from it there (#4610).
+        let rare = (map.is_none() && src.bpp > 8 && !dst.mono && dst.bpp <= 8).then(|| {
+            if dst.bpp == 1 {
+                let rule = super::bitmap::MonoRule::of_bits(src.bpp, src.masks);
+                Rare::Bits(rule, super::bitmap::white_entry(&dst.colors))
+            } else {
+                Rare::Cells(vec![u16::MAX; 1 << 15])
+            }
+        });
         Translate {
             table,
             cache,
+            rare,
             map,
             src_bk: bk_value(src, src_bk),
             text,
@@ -1821,6 +1856,7 @@ impl Translate {
     pub fn kept(
         cpu: &mut Cpu,
         src: &Surface,
+        dst: &Surface,
         map: Option<super::palette::DeviceMap>,
         src_bk: u32,
         text: u32,
@@ -1834,7 +1870,7 @@ impl Translate {
             Some(k) => (Some(k.key), Some(k.table)),
             None => (keyed.and_then(|m| table_key(src, Some(m))), None),
         };
-        let mut t = Translate::with_table(src, map, src_bk, text, bk, table);
+        let mut t = Translate::with_table(src, dst, map, src_bk, text, bk, table);
         t.key = key;
         t
     }
@@ -1877,9 +1913,11 @@ impl Translate {
         convert(src, v, dst, self.src_bk, self.text, self.bk)
     }
 
-    /// The destination's value of the source's value `v`.
-    #[inline]
+    /// The destination's value of the source's value `v`, for a
+    /// translation that isn't `is_rare`; those take `get_rare`.
+    #[inline(always)]
     pub fn get(&mut self, src: &Surface, v: u32, dst: &Surface) -> u32 {
+        debug_assert!(self.rare.is_none());
         if let Some(&slot) = self.table.get(v as usize) {
             if let Some(t) = slot {
                 return t;
@@ -1900,6 +1938,116 @@ impl Translate {
         }
         self.one(src, v, dst)
     }
+
+    /// `values`, a row of the source's, as the destination's, for a
+    /// translation that isn't `is_rare`. The values already in the
+    /// table are looked up through a slice held for the run, which the
+    /// loop doesn't write and no call sees, so it stays in registers
+    /// although `self` goes to `get_rare` elsewhere; a value not yet
+    /// there goes through `miss`.
+    #[inline(always)]
+    pub fn row(&mut self, src: &Surface, values: &mut [u32], dst: &Surface) {
+        if self.table.is_empty() {
+            // Nothing to remember either: each value is converted
+            // through a shared borrow, which leaves the loop's pointers in
+            // registers.
+            if self.cache.is_none() {
+                let this: &Translate = self;
+                for v in values.iter_mut() {
+                    *v = this.one(src, *v, dst);
+                }
+                return;
+            }
+            for v in values.iter_mut() {
+                *v = self.get(src, *v, dst);
+            }
+            return;
+        }
+        let mut i = 0;
+        while i < values.len() {
+            let table: &[Option<u32>] = &self.table;
+            while let Some(v) = values.get_mut(i) {
+                let Some(&Some(t)) = table.get(*v as usize) else {
+                    break;
+                };
+                *v = t;
+                i += 1;
+            }
+            if let Some(v) = values.get_mut(i) {
+                *v = self.miss(src, *v, dst);
+                i += 1;
+            }
+        }
+    }
+
+    /// `get` for a value `row` didn't find in the table.
+    #[cold]
+    #[inline(never)]
+    fn miss(&mut self, src: &Surface, v: u32, dst: &Surface) -> u32 {
+        self.get(src, v, dst)
+    }
+
+    /// Whether this is a deeper source's translation into a color table
+    /// without a palette device (`Rare`), whose values `get_rare` gives.
+    pub fn is_rare(&self) -> bool {
+        self.rare.is_some()
+    }
+
+    /// The destination's value of the source's value `v` in column `x` of
+    /// the source, for a translation that `is_rare`. Out of line, so that
+    /// `get` stays as small in the blits' loops as for any other.
+    #[inline(never)]
+    pub fn get_rare(&mut self, src: &Surface, v: u32, x: i32, dst: &Surface) -> u32 {
+        let Some(rare) = &mut self.rare else {
+            return self.get(src, v, dst);
+        };
+        let color = src.color_of(v);
+        match rare {
+            // Into a 1-bit DIB section deeper colors go as into a
+            // monochrome bitmap by SetDIBits, white to the entry nearer
+            // white (`bitmap::white_entry`): Windows 98 SE did so by
+            // BitBlt, StretchBlt, StretchDIBits and SetDIBitsToDevice
+            // from 16, 24 and 32 bits, and those of 5:6:5 masks by their
+            // column in the source (inv-*.txt, gaps-*.txt, gapst-*.txt).
+            Rare::Bits(rule, white) => {
+                if rule.white(color, v, x) {
+                    *white
+                } else {
+                    1 - *white
+                }
+            }
+            // Deeper colors go into a color table through Windows'
+            // inverse table: the color counts as its 5-bit cell, which
+            // takes the entry nearest its middle, 8 c + 4 a channel, the
+            // first of those equally near. Windows 98 SE did so for every
+            // cell into 8- and 4-bit DIB sections of six tables, from
+            // 16-, 24- and 32-bit bits, by SetDIBits, BitBlt and
+            // StretchDIBits, but for 2 of a random table's 32768 cells,
+            // which took an entry a little farther
+            // (fixtures/probe-gdi-upload, inv-*.txt). As
+            // `DeviceMap::deep_color` on a palette device.
+            Rare::Cells(cells) => {
+                let cell = |shift: u32| (color >> shift) & 0x1F;
+                let k = cell(3) << 10 | cell(11) << 5 | cell(19);
+                if cells[k as usize] == u16::MAX {
+                    cells[k as usize] = dst.value_of((color & 0xF8_F8F8) + 0x04_0404) as u16;
+                }
+                u32::from(cells[k as usize])
+            }
+        }
+    }
+}
+
+/// How a `Translate` takes a deeper source's colors into a destination
+/// with a color table when there is no palette device, where Windows
+/// doesn't take the nearest color.
+enum Rare {
+    /// Into 1 bit, by the source's rule for monochrome (`MonoRule`), and
+    /// the entry white goes to.
+    Bits(super::bitmap::MonoRule, u32),
+    /// Into 4 or 8 bits, by each color's 5-bit cell: the entry each
+    /// cell takes, `u16::MAX` until it comes up.
+    Cells(Vec<u16>),
 }
 
 /// What a table of translations from `src` through `map` is of when it
@@ -1966,8 +2114,9 @@ pub fn bk_value(src: &Surface, color: u32) -> u32 {
 /// A source pixel's value `v` as the destination's: a monochrome
 /// bitmap's 0 and 1 are the destination DC's text and background
 /// colors; a color becomes 1 on a monochrome bitmap when its value is
-/// `src_bk`, the source DC's background color (`bk_value`).
-#[inline]
+/// `src_bk`, the source DC's background color (`bk_value`). A deeper
+/// color into a color table goes as `Translate::get_rare` has it.
+#[inline(always)]
 pub fn convert(src: &Surface, v: u32, dst: &Surface, src_bk: u32, text: u32, bk: u32) -> u32 {
     if src.mono && dst.mono {
         return v;

@@ -352,27 +352,39 @@ pub(crate) fn transparent_blt(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         Some(map) if ddc.kind != dc::MEMORY => Some(map.on_screen(cpu)),
         map => map,
     };
-    let mut xlat = Translate::kept(cpu, &src.surface, map, src.bk_color, text, bk);
+    let mut xlat = Translate::kept(cpu, &src.surface, &c.surface, map, src.bk_color, text, bk);
     let (ox, oy) = c.origin;
     let (sx0, sy0, sx1, sy1) = src.rect;
     let area = Rect::new(r.0, r.1, r.2, r.3).offset(ox, oy);
     let mut pixels = 0;
-    for clip in c.rects.clone() {
-        let a = clip.intersect(&area);
-        pixels += a.pixels();
-        for py in a.top..a.bottom {
-            let sy = stretch(py - oy, (r.1, r.3), (sy0, sy1));
-            for px in a.left..a.right {
-                let sx = stretch(px - ox, (r.0, r.2), (sx0, sx1));
-                let v = src.surface.get(sx, sy);
-                if src.surface.color_of(v) & 0xFF_FFFF == transparent {
-                    continue;
+    // The loop, with `$out` the source value `$v` of column `$sx` as the
+    // destination's. A rare translation takes a copy of its own, so the
+    // common loop tests nothing for it.
+    macro_rules! copy {
+        ($v:ident, $sx:ident, $out:expr) => {
+            for clip in c.rects.clone() {
+                let a = clip.intersect(&area);
+                pixels += a.pixels();
+                for py in a.top..a.bottom {
+                    let sy = stretch(py - oy, (r.1, r.3), (sy0, sy1));
+                    for px in a.left..a.right {
+                        let $sx = stretch(px - ox, (r.0, r.2), (sx0, sx1));
+                        let $v = src.surface.get($sx, sy);
+                        if src.surface.color_of($v) & 0xFF_FFFF == transparent {
+                            continue;
+                        }
+                        let out = $out;
+                        c.surface.put(px, py, out);
+                    }
                 }
-                let out = xlat.get(&src.surface, v, &c.surface);
-                c.surface.put(px, py, out);
+                c.drew(a);
             }
-        }
-        c.drew(a);
+        };
+    }
+    if xlat.is_rare() {
+        copy!(v, sx, xlat.get_rare(&src.surface, v, sx, &c.surface));
+    } else {
+        copy!(v, sx, xlat.get(&src.surface, v, &c.surface));
     }
     xlat.keep(cpu);
     // A copy's time from memory, within the screen too. Windows 98 SE's

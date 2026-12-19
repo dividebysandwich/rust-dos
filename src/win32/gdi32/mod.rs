@@ -20,6 +20,8 @@ pub mod draw;
 mod draw_tests;
 #[cfg(test)]
 mod print_tests;
+#[cfg(test)]
+mod set_bits_tests;
 pub mod fnt;
 pub mod font;
 mod fot;
@@ -36,6 +38,8 @@ mod truetype;
 mod ttf;
 mod unhinted;
 pub mod surface;
+mod upload;
+mod upload_costs;
 
 pub use region::{Rect, Region};
 
@@ -47,6 +51,10 @@ use crate::win32::task::{Next, Task};
 
 /// The W32 version whose sections have a bitmap's `masks` and `display`.
 pub const DDB_FORMAT_SAVED: u16 = 104;
+/// The W32 version that added `State::upload_colors`.
+pub const UPLOAD_COLORS_SAVED: u16 = 211;
+/// The W32 version whose sections have a bitmap's `fresh`.
+pub const FRESH_SAVED: u16 = 211;
 
 pub static DLL: Dll = Dll {
     name: "GDI32.DLL",
@@ -202,9 +210,10 @@ pub struct Bitmap {
     /// in one from a state saved before bitmaps kept them
     /// (`Bitmap::pixel_masks`).
     pub masks: Since<{ DDB_FORMAT_SAVED }, [u32; 3]>,
-    /// A bitmap of GDI's made at the display's depth: memory DCs take it
-    /// in any mode, as one made before a mode DirectDraw set, or in it,
-    /// is the program's drawing on either side of the change.
+    /// A bitmap of GDI's made at the display's depth, or used while the
+    /// display had its depth (`bitmap::in_display_format`): memory DCs
+    /// take it in any mode, as one made before a mode DirectDraw set, or
+    /// in it, is the program's drawing on either side of the change.
     pub display: Since<{ DDB_FORMAT_SAVED }, bool>,
     pub dib: Option<Dib>,
     /// The DC it is selected into, or 0. Always 0 for the stock 1x1
@@ -212,6 +221,13 @@ pub struct Bitmap {
     pub dc: u32,
     /// SetBitmapDimensionEx's size.
     pub dimension: (i32, i32),
+    /// Which rows, top first, nothing has drawn into yet of a bitmap of
+    /// GDI's made without pixels: Windows 98's first SetDIBits into those
+    /// of one of the display's format takes longer, and a second into
+    /// the same rows doesn't (`upload::first_write_instructions`).
+    /// SetDIBits clears the rows it sets, any other drawing all. Empty
+    /// once none is left, and in a state saved before W32 211.
+    pub fresh: Since<{ FRESH_SAVED }, Vec<bool>>,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -325,6 +341,11 @@ pub struct State {
     /// palette device (`draw::Translate::kept`). Not saved: a blit
     /// uses it only when it is of the same colors through the same map.
     pub kept_table: Option<Box<draw::KeptTable>>,
+    /// The color table of the last DIB SetDIBits or CreateDIBitmap
+    /// converted (`upload::new_table`). Saved, as it decides the time of
+    /// the next upload: a load, as libretro's run-ahead makes each frame,
+    /// would otherwise charge that a new table's.
+    pub upload_colors: Since<{ UPLOAD_COLORS_SAVED }, Option<Vec<u32>>>,
 }
 
 /// The stock objects, by GetStockObject's index; the default bitmap
@@ -1869,7 +1890,8 @@ crate::state_fields!(Bitmap {
     display,
     dib,
     dc,
-    dimension
+    dimension,
+    fresh
 });
 crate::state_fields!(Palette {
     entries,
@@ -1891,7 +1913,8 @@ crate::state_fields!(State {
     system_owner,
     static_use,
     primary_palette,
-    last_realized
+    last_realized,
+    upload_colors
 } skip {
     kept_table
 });
