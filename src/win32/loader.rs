@@ -1314,12 +1314,14 @@ fn load_or_undo(l: &mut Loader, name: &str, importer: &str) -> Option<u32> {
     let before: Vec<(u32, u32)> = l.process.modules.iter().map(|m| (m.base, m.refs)).collect();
     let (mapped, raised) = (l.mapped.len(), l.raised.len());
     let (tls_used, dll_tls) = (l.process.tls_used, l.process.dll_tls.len());
+    let filter = super::msvcrt::save_filter(l.bus, l.memory, l.process);
     let error = match load_module(l, name, 0, importer) {
         Ok(base) => return Some(base),
         Err(error) => error,
     };
     let bases: Vec<u32> = before.iter().map(|&(base, _)| base).collect();
     roll_back(l.bus, l.memory, l.process, &bases, &[]);
+    super::msvcrt::restore_filter(l.bus, l.memory, l.process, &filter);
     for m in l.process.modules.iter_mut() {
         if let Some(&(_, refs)) = before.iter().find(|&&(base, _)| base == m.base) {
             m.refs = refs;
@@ -1845,7 +1847,9 @@ fn crt_there(process: &Process) -> bool {
 /// leaves the filter (`msvcrt::leave_filter`). MSVCRT20.DLL and
 /// MSVCRT40.DLL are runtimes of their own there too, which take the
 /// filter when they load (fixtures/probe-msvcrt-filter, `crtuef3.c`), so
-/// MSVCRT.DLL loaded for them takes it (`msvcrt::take_filter`).
+/// MSVCRT.DLL loaded for their forwarders takes it
+/// (`msvcrt::take_filter`). Loading one of those forwarder files alone
+/// changes no filter, unlike on Windows 98 SE (#4641).
 fn crt_for_forwarder(
     bus: &mut Bus,
     memory: &Memory,
