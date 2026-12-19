@@ -1347,6 +1347,7 @@ iostream: pbackfail
 iostream: doallocate
 _getdiskfree
 _chkesp
+isleadbyte
 
 DLL USER32.DLL
 RegisterClassA

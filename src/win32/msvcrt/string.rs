@@ -661,6 +661,15 @@ pub fn isctype(_: &mut Cpu, args: &[u32]) -> Option<u32> {
     is(args[0], args[1] as u16)
 }
 
+/// isleadbyte(c): `_LEADBYTE` (0x8000) when c's low byte is a lead byte of
+/// the LC_CTYPE locale's code page, else 0.
+pub fn isleadbyte(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let lead = conv(cpu)
+        .0
+        .is_some_and(|page| page.is_lead(args[0] as u8));
+    Some(if lead { LEADBYTE as u32 } else { 0 })
+}
+
 pub fn isascii(_: &mut Cpu, args: &[u32]) -> Option<u32> {
     Some((args[0] < 0x80) as u32)
 }

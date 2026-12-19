@@ -972,3 +972,130 @@ fn enum_calendar_info_a_enumerates_and_validates() {
     let text = std::str::from_utf8(&raw[..end]).unwrap();
     assert_eq!(text, "January|Dec|1|M/d/yy|M/d/yyyy|Gregorian Calendar|");
 }
+
+/// MSVCRT's `isleadbyte` returns `_LEADBYTE` (0x8000) for lead bytes of
+/// the `LC_CTYPE` locale's code page and 0 in the "C" locale or in a
+/// single-byte locale, using the argument's low byte (as VC6's CRT casts
+/// it to `unsigned char`).
+#[test]
+fn msvcrt_isleadbyte_follows_lc_ctype() {
+    fn run_probe(test: &str, locale: Win32Locale) -> [u32; 18] {
+        let mut data = vec![0u8; 0x200];
+        // "C\0" at offset 0, "\0" at offset 2, results at offset 0x40, done at 0x100.
+        data[0] = b'C';
+        const C_STR: u32 = 0;
+        const EMPTY_STR: u32 = 2;
+        const RES: u32 = 0x40;
+        const DONE: u32 = 0x100;
+
+        let mut b = Builder::exe(BASE);
+        let msvcrt = [Imp::Name("setlocale"), Imp::Name("isleadbyte")];
+        let iat = b.imports(&[("MSVCRT.DLL", &msvcrt)]).concat();
+        let data_rva = b.section(
+            ".data",
+            &data,
+            pe::SCN_INITIALIZED_DATA | pe::SCN_READ | pe::SCN_WRITE,
+        );
+        let at = BASE + data_rva;
+        let code_rva = b.next_rva();
+        let mut a = CodeAssembler::new(32).unwrap();
+        let mut slot = 0u32;
+        let check = |a: &mut CodeAssembler, slot: &mut u32, val: i32| {
+            a.push(val).unwrap();
+            a.call(dword_ptr(iat[1] as u64)).unwrap();
+            a.add(esp, 4).unwrap();
+            a.mov(dword_ptr((at + RES + *slot * 4) as u64), eax)
+                .unwrap();
+            *slot += 1;
+        };
+        let set_loc = |a: &mut CodeAssembler, slot: &mut u32, cat: i32, name_off: u32| {
+            a.push((at + name_off) as i32).unwrap();
+            a.push(cat).unwrap();
+            a.call(dword_ptr(iat[0] as u64)).unwrap();
+            a.add(esp, 8).unwrap();
+            a.mov(dword_ptr((at + RES + *slot * 4) as u64), eax)
+                .unwrap();
+            *slot += 1;
+        };
+
+        // 0..2: initial "C" locale
+        check(&mut a, &mut slot, 0x81);
+        check(&mut a, &mut slot, 0xE0);
+        check(&mut a, &mut slot, b'A' as i32);
+        // 3..4: LC_NUMERIC (4) does not change LC_CTYPE
+        set_loc(&mut a, &mut slot, 4, EMPTY_STR);
+        check(&mut a, &mut slot, 0x81);
+        // 5..15: LC_CTYPE (2) enables native code page lead bytes
+        set_loc(&mut a, &mut slot, 2, EMPTY_STR);
+        check(&mut a, &mut slot, 0x81);
+        check(&mut a, &mut slot, 0x9F);
+        check(&mut a, &mut slot, 0xA0);
+        check(&mut a, &mut slot, 0xE0);
+        check(&mut a, &mut slot, 0xFC);
+        check(&mut a, &mut slot, 0xFD);
+        check(&mut a, &mut slot, 0xFF);
+        check(&mut a, &mut slot, -1);
+        check(&mut a, &mut slot, -127);
+        check(&mut a, &mut slot, b'A' as i32);
+        // 16..17: LC_ALL (0) back to "C" clears lead bytes
+        set_loc(&mut a, &mut slot, 0, C_STR);
+        check(&mut a, &mut slot, 0x81);
+        assert_eq!(slot, 18);
+        a.mov(dword_ptr((at + DONE) as u64), 1u32).unwrap();
+        let mut done = a.create_label();
+        a.set_label(&mut done).unwrap();
+        a.jmp(done).unwrap();
+
+        let code = a.assemble((BASE + code_rva) as u64).unwrap();
+        assert_eq!(
+            b.section(
+                ".text",
+                &code,
+                pe::SCN_CODE | pe::SCN_READ | pe::SCN_EXECUTE
+            ),
+            code_rva
+        );
+        b.entry(code_rva);
+
+        let dir = PathBuf::from("target/test_win32_locale").join(test);
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        fs::write(dir.join("T.EXE"), b.build()).unwrap();
+
+        let mut cpu = Cpu::new(dir);
+        cpu.bus.win32.enabled = true;
+        cpu.bus.win32.locale = locale;
+        cpu.host_console = Some(HostConsole::default());
+        cpu.load_shell();
+        assert!(cpu.load_executable("T.EXE", None));
+        let mut finished = false;
+        for _ in 0..2000 {
+            cpu.bus.start_batch(cpu.bus.clock.icount + 100_000);
+            run_batch(&mut cpu, &mut NoHook, false);
+            let paged = cpu.cr0 & 0x8000_0001 == 0x8000_0001;
+            if paged && peek(&cpu, at + DONE) == 1 {
+                finished = true;
+                break;
+            }
+        }
+        assert!(finished, "the program didn't finish, at {:X}", cpu.eip());
+        std::array::from_fn(|i| peek(&cpu, at + RES + (i as u32) * 4))
+    }
+
+    let jp = run_probe("isleadbyte_jp", Win32Locale::JaJp);
+    assert_eq!(&jp[0..3], &[0, 0, 0]);
+    assert_ne!(jp[3], 0);
+    assert_eq!(jp[4], 0);
+    assert_ne!(jp[5], 0);
+    assert_eq!(
+        &jp[6..16],
+        &[0x8000, 0x8000, 0, 0x8000, 0x8000, 0, 0, 0, 0x8000, 0]
+    );
+    assert_ne!(jp[16], 0);
+    assert_eq!(jp[17], 0);
+
+    let us = run_probe("isleadbyte_us", Win32Locale::EnUs);
+    assert_ne!(us[5], 0);
+    assert_eq!(&us[6..16], &[0; 10]);
+    assert_eq!(us[17], 0);
+}

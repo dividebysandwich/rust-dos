@@ -705,6 +705,7 @@ const CONTROL: u16 = 0x20;
 const BLANK: u16 = 0x40;
 const HEX: u16 = 0x80;
 const ALPHA: u16 = 0x100;
+const LEADBYTE: u16 = 0x8000;
 
 fn ctype_of(c: u8) -> u16 {
     match c {

@@ -16,7 +16,7 @@ use crate::cpu::seg::{
 };
 use crate::cpu::{
     Access, CR0_AM, CR0_CD, CR0_EM, CR0_ET, CR0_MP, CR0_NE, CR0_NW, CR0_PE, CR0_PG, CR0_TS, CR0_WP, CR4_OSFXSR,
-    CR4_OSXMMEXCPT, CR4_PSE, CR4_TSD, Cpu, CpuFlags, CpuModel, CpuResult, CpuState, DescTable, Descriptor, Fault,
+    CR4_OSXMMEXCPT, CR4_PCE, CR4_PSE, CR4_TSD, Cpu, CpuFlags, CpuModel, CpuResult, CpuState, DescTable, Descriptor, Fault,
     Seg, SegCache,
 };
 
@@ -175,8 +175,9 @@ fn set_cr0(cpu: &mut Cpu, value: u32) -> CpuResult {
 /// virtual-8086 mode extensions, debugging extensions and machine checks
 /// CPUID doesn't report, are reserved: #GP(0).
 fn set_cr4(cpu: &mut Cpu, value: u32) -> CpuResult {
+    let p6 = if cpu.model.is_p6() { CR4_PCE } else { 0 };
     let sse = if cpu.model.has_sse() { CR4_OSFXSR | CR4_OSXMMEXCPT } else { 0 };
-    if value & !(CR4_TSD | CR4_PSE | sse) != 0 {
+    if value & !(CR4_TSD | CR4_PSE | p6 | sse) != 0 {
         return Err(Fault::gp(0));
     }
     // The translations change with the page size.

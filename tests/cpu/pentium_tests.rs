@@ -226,6 +226,31 @@ fn cr4_has_the_bits_this_pentium_has() {
 }
 
 #[test]
+fn cr4_pce_is_writable_on_p6_and_reserved_on_pentium() {
+    // A Pentium rejects CR4.PCE (bit 8) with #GP(0).
+    let mut rig = pentium_rig();
+    rig.record(GP);
+    rig.run(|a| {
+        a.mov(eax, 0x100u32)?;
+        a.mov(cr4, eax)?;
+        a.hlt()
+    });
+    assert_eq!(rig.recorded().0, GP as u32);
+    assert_eq!(rig.cpu.cr4, 0);
+
+    // A Pentium II (P6) accepts CR4.PCE and reads it back.
+    let mut rig = Rig::new();
+    rig.cpu.model = CpuModel::PentiumII;
+    rig.run(|a| {
+        a.mov(eax, 0x100u32)?;
+        a.mov(cr4, eax)?;
+        a.mov(ebx, cr4)?;
+        a.hlt()
+    });
+    assert_eq!((rig.cpu.ebx(), rig.cpu.cr4), (0x100, 0x100));
+}
+
+#[test]
 fn cmpxchg8b_exchanges_quadwords() {
     let mut rig = pentium_rig();
     rig.write32(DATA, 0x1111_1111);

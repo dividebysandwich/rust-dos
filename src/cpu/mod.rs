@@ -419,6 +419,8 @@ pub const CR0_PG: u32 = 0x8000_0000;
 /// CR4 bits (Pentium): RDTSC only at level 0 (TSD), and 4 MB pages (PSE).
 pub const CR4_TSD: u32 = 0x0000_0004;
 pub const CR4_PSE: u32 = 0x0000_0010;
+/// CR4 bit (P6): RDPMC allowed at any privilege level (PCE).
+pub const CR4_PCE: u32 = 0x0000_0100;
 /// CR4 bits (Pentium III): the system saves the SSE state with FXSAVE, so
 /// SSE instructions run (OSFXSR), and handles #XM, so unmasked SSE
 /// exceptions raise it rather than #UD (OSXMMEXCPT).

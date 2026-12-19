@@ -550,6 +550,7 @@ const LIST_DEALLOCATE: u32 = 0x0001_00A2;
 const LIST_GET_FIRST: u32 = 0x0001_00A3;
 const LIST_GET_NEXT: u32 = 0x0001_00A4;
 const LIST_REMOVE_FIRST: u32 = 0x0001_00A5;
+const OUT_DEBUG_STRING: u32 = 0x0001_00C2;
 const VWIN32_GET_CURRENT_PROCESS_HANDLE: u32 = 0x002A_000D;
 
 /// What VWIN32_GetCurrentProcessHandle's handle is XORed with to give
@@ -567,7 +568,7 @@ const PROCESS_OBFUSCATOR: u32 = 0x7E8F_0000;
 /// The VMM services of those `vxd_service` runs, which VMM's service
 /// table has a stub for in VMM's code (`vmm`). A VMM service added to
 /// `vxd_service` goes here too.
-const RUST_VMM_SERVICES: [u32; 20] = [
+const RUST_VMM_SERVICES: [u32; 21] = [
     VMM_GET_VXD_LOCATION_LIST,
     VMM_GET_DDB_LIST,
     GET_DDB,
@@ -588,6 +589,7 @@ const RUST_VMM_SERVICES: [u32; 20] = [
     LIST_GET_FIRST,
     LIST_GET_NEXT,
     LIST_REMOVE_FIRST,
+    OUT_DEBUG_STRING,
 ];
 
 /// The most DDBs Get_DDB looks at, so that a list a program has made
@@ -749,6 +751,10 @@ fn vxd_service(cpu: &mut Cpu, service: u32, ctx: &mut Context) -> bool {
         }
         LIST_REMOVE_FIRST => {
             vmmheap::list_remove_first(cpu, ctx);
+            true
+        }
+        OUT_DEBUG_STRING => {
+            // Retail Windows 98 SE without a kernel debugger returns immediately.
             true
         }
         _ => false,
@@ -1567,5 +1573,37 @@ mod tests {
                 .position(|bytes| Sha256::digest(bytes)[..] == digest);
             assert_eq!(at, None, "a string of {len} bytes that must be absent");
         }
+    }
+
+    /// Out_Debug_String (VMM service 00C2h) is listed in VMM's service
+    /// table and leaves registers and flags unchanged when called.
+    #[test]
+    fn out_debug_string_is_a_vmm_service_that_preserves_state() {
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        cpu.bus.win32.pool = Pool::take(&mut cpu.bus, 0x40_0000);
+        let mut memory = Memory::new(&mut cpu.bus).expect("a page directory");
+        let phys = memory
+            .pages(&mut cpu.bus, SYSTEM_BLOCK_PAGES)
+            .expect("the system block's pages");
+        build_tables(&mut cpu, &mut memory, phys, 0).expect("the system block");
+        let ddb = (phys + VMM_DDB) as usize;
+        let table_lin = cpu.bus.read_32(ddb + DDB_SERVICE_TABLE as usize);
+        let table_len = cpu.bus.read_32(ddb + DDB_SERVICE_TABLE_SIZE as usize);
+        let number = OUT_DEBUG_STRING & 0xFFFF;
+        assert!(number < table_len);
+        let entry = cpu
+            .bus
+            .read_32((phys + (table_lin - SYSTEM) + 4 * number) as usize);
+        assert_ne!(entry, 0);
+        assert!(RUST_VMM_SERVICES.contains(&OUT_DEBUG_STRING));
+
+        let mut ctx = Context::default();
+        ctx.gpr = [0x11, 0x22, 0x33, 0x44, 0x55, 0x66, 0x77, 0x88];
+        ctx.eflags = 0x0246;
+        let before_gpr = ctx.gpr;
+        let before_flags = ctx.eflags;
+        assert!(vxd_service(&mut cpu, OUT_DEBUG_STRING, &mut ctx));
+        assert_eq!(ctx.gpr, before_gpr);
+        assert_eq!(ctx.eflags, before_flags);
     }
 }
