@@ -249,12 +249,12 @@ pub(crate) fn alpha_blend(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     }
     if sca == 0 {
         // Nothing to draw, but the call goes through GDI all the same.
-        draw::take_call_time(cpu, &ddc);
+        draw::take_call_time(cpu, &ddc, draw::Nothing::Empty);
         return Some(TRUE);
     }
     let r = device_rect(&ddc, x, y, w, h);
     let Some(mut c) = Canvas::open(cpu, hdst, Rect::new(r.0, r.1, r.2, r.3)) else {
-        draw::take_call_time(cpu, &ddc);
+        draw::take_call_time(cpu, &ddc, draw::Nothing::Hidden);
         return Some(TRUE);
     };
     let (ox, oy) = c.origin;
@@ -262,10 +262,13 @@ pub(crate) fn alpha_blend(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let area = Rect::new(r.0, r.1, r.2, r.3).offset(ox, oy);
     // A palette's nearest colors, which are a search.
     let mut nearest = std::collections::HashMap::new();
-    let mut pixels = 0;
+    let (mut pixels, mut lines) = (0, 0);
     for clip in c.rects.clone() {
         let a = clip.intersect(&area);
         pixels += a.pixels();
+        if !a.is_empty() {
+            lines += (a.bottom - a.top) as u64;
+        }
         for py in a.top..a.bottom {
             let sy = stretch(py - oy, (r.1, r.3), (sy0, sy1));
             for px in a.left..a.right {
@@ -287,7 +290,7 @@ pub(crate) fn alpha_blend(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     // takes longer, but there is no measurement of how much. Within the
     // screen too: Windows 98 SE's msimg32.dll blends on DIBs in user
     // mode, as for TransparentBlt below.
-    draw::take_blit_time(cpu, &c.surface, pixels, draw::Work::Copy);
+    draw::take_blit_time(cpu, &c.surface, draw::Blit::copy(pixels, lines));
     c.close(cpu);
     Some(TRUE)
 }
@@ -335,7 +338,7 @@ pub(crate) fn transparent_blt(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     };
     let r = device_rect(&ddc, x, y, w, h);
     let Some(mut c) = Canvas::open(cpu, hdst, Rect::new(r.0, r.1, r.2, r.3)) else {
-        draw::take_call_time(cpu, &ddc);
+        draw::take_call_time(cpu, &ddc, draw::Nothing::Hidden);
         return Some(TRUE);
     };
     // The DC's palette map, built once, and the translation table kept
@@ -356,7 +359,7 @@ pub(crate) fn transparent_blt(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let (ox, oy) = c.origin;
     let (sx0, sy0, sx1, sy1) = src.rect;
     let area = Rect::new(r.0, r.1, r.2, r.3).offset(ox, oy);
-    let mut pixels = 0;
+    let (mut pixels, mut lines) = (0, 0);
     // The loop, with `$out` the source value `$v` of column `$sx` as the
     // destination's. A rare translation takes a copy of its own, so the
     // common loop tests nothing for it.
@@ -365,6 +368,9 @@ pub(crate) fn transparent_blt(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             for clip in c.rects.clone() {
                 let a = clip.intersect(&area);
                 pixels += a.pixels();
+                if !a.is_empty() {
+                    lines += (a.bottom - a.top) as u64;
+                }
                 for py in a.top..a.bottom {
                     let sy = stretch(py - oy, (r.1, r.3), (sy0, sy1));
                     for px in a.left..a.right {
@@ -393,7 +399,7 @@ pub(crate) fn transparent_blt(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     // SetDIBitsToDevice), so it does the work on DIBs in user mode and
     // the card's blitter doesn't. Reading the screen back takes longer
     // still: this is a lower bound.
-    draw::take_blit_time(cpu, &c.surface, pixels, draw::Work::Copy);
+    draw::take_blit_time(cpu, &c.surface, draw::Blit::copy(pixels, lines));
     c.close(cpu);
     Some(TRUE)
 }

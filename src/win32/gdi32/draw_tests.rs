@@ -1511,58 +1511,85 @@ fn msimg32_blits_take_their_pixels_time_on_the_screen() {
     assert!(nothing.abs_diff(12_500) < 200, "{nothing} ns");
 }
 
-/// The emulated times of a 486's blits at `cycles`, by a Win16 program
-/// with `win16`: a copy of 344x209 from memory to a 256-colour screen,
-/// one from memory to memory, a copy within the screen, a PatBlt of the
-/// screen and a blit that the clip hides.
-fn blit_times_486(cycles: u32, win16: bool) -> [u64; 5] {
+/// The emulated time, in ns, of each of a 486's blits of 344x209 that
+/// `a_486s_blits_take_the_time_a_486_took` checks, at `cycles` on an
+/// 8-bit desktop, by a Win16 program or a Win32 one.
+fn blit_times_486(cycles: u32, win16: bool) -> [u64; 12] {
     let colors = game_colors();
     let (mut cpu, screen) = machine(DesktopDepth::Palette, &colors);
     cpu.model = crate::cpu::CpuModel::I486;
     cpu.bus.clock.set_cycles_per_ms(cycles);
     let mem = dib_dc(&mut cpu, BITS, &colors, false, tile_pixel);
     let other = dib_dc(&mut cpu, BITS + 0x5_0000, &colors, false, tile_pixel);
+    let mono = bitmap::create_bitmap(&mut cpu, &[344, 209, 1, 1, 0]).unwrap();
+    let mono_dc = dc::create_compatible_dc(&mut cpu, &[screen]).unwrap();
+    dc::select_object(&mut cpu, &[mono_dc, mono]);
     if win16 {
         run_as_win16(&mut cpu);
     }
-    let fill = [screen, 0, 0, 344, 209, 0x00F0_0021];
+    let blt = |cpu: &mut Cpu, dst: u32, at: u32, src: u32, rop: u32| {
+        let args = [dst, at, at, 344, 209, src, 0, 0, rop];
+        assert_eq!(draw::bit_blt(cpu, &args), Some(TRUE));
+    };
+    let pat = |cpu: &mut Cpu, dst: u32, at: u32| {
+        assert_eq!(
+            draw::pat_blt(cpu, &[dst, at, at, 344, 209, 0x00F0_0021]),
+            Some(TRUE)
+        );
+    };
     [
+        emulated_ns(&mut cpu, |cpu| blt(cpu, screen, 0, mem, SRCCOPY)),
+        emulated_ns(&mut cpu, |cpu| blt(cpu, other, 0, mem, SRCCOPY)),
+        emulated_ns(&mut cpu, |cpu| blt(cpu, other, 0, screen, SRCCOPY)),
+        emulated_ns(&mut cpu, |cpu| blt(cpu, screen, 0, screen, SRCCOPY)),
+        emulated_ns(&mut cpu, |cpu| blt(cpu, screen, 0, mem, 0x0066_0046)),
+        emulated_ns(&mut cpu, |cpu| blt(cpu, screen, 0, mono_dc, SRCCOPY)),
         emulated_ns(&mut cpu, |cpu| {
-            bit_blt(cpu, screen, (0, 0, 344, 209), mem, 0, 0)
+            let args = [screen, 0, 0, 344, 209, mem, 0, 0, 172, 104, SRCCOPY];
+            assert_eq!(draw::stretch_blt(cpu, &args), Some(TRUE));
         }),
+        emulated_ns(&mut cpu, |cpu| pat(cpu, screen, 0)),
+        emulated_ns(&mut cpu, |cpu| pat(cpu, other, 0)),
+        emulated_ns(&mut cpu, |cpu| blt(cpu, screen, 2000, mem, SRCCOPY)),
+        emulated_ns(&mut cpu, |cpu| pat(cpu, screen, 2000)),
         emulated_ns(&mut cpu, |cpu| {
-            bit_blt(cpu, other, (0, 0, 344, 209), mem, 0, 0)
-        }),
-        emulated_ns(&mut cpu, |cpu| {
-            bit_blt(cpu, screen, (0, 0, 344, 209), screen, 10, 10)
-        }),
-        emulated_ns(&mut cpu, |cpu| {
-            assert_eq!(draw::pat_blt(cpu, &fill), Some(TRUE));
-        }),
-        emulated_ns(&mut cpu, |cpu| {
-            bit_blt(cpu, screen, (2000, 2000, 344, 209), mem, 0, 0)
+            let args = [screen, 0, 0, 0, 0, mem, 0, 0, SRCCOPY];
+            assert_eq!(draw::bit_blt(cpu, &args), Some(TRUE));
         }),
     ]
 }
 
 /// At a 486DX2-66's speed, a 486's blits take the time Windows 98 SE
 /// took on one with a Trio64 (fixtures/probe-gdi-blit): a copy to the
-/// screen 50 us and 42.9 ns a byte, about 2.4 times the Pentium II's,
-/// one within memory 43.3 us and 12.1 ns a byte, the card's copy and
-/// fill 31 and 17.6 us, a blit the clip hides 21 us. A Win32 program's
-/// take 6.3 us more. So does a 486 run slower than that.
+/// screen 49.8 us, 42.6 ns a byte and 0.25 us a line, about 2.4 times
+/// the Pentium II's; within memory 43.3 us, 11.5 ns a byte and 0.32 us
+/// a line; from the screen to a bitmap 49.2 us, 321 ns a byte and 0.23
+/// us a line; SRCINVERT to the screen 84.5 us and 416 ns a byte; from a
+/// monochrome bitmap 60.6 us and 34.7 ns a pixel; a stretch to twice
+/// the size 29.6 ns a byte more than a copy; the card's copy and fill
+/// 31 and 17.6 us; a fill of a bitmap 28.6 us and 16 ns a byte; a blit
+/// the clip hides 20.9 us, a PatBlt 9.2 us, an empty blit 10.3 us. A
+/// Win32 program's take 6.4 us more. The model keeps these times on a
+/// slower 486 too (#4712).
 #[test]
 fn a_486s_blits_take_the_time_a_486_took() {
-    let bytes = 344 * 209;
+    let (bytes, lines) = (344 * 209, 209);
     let win16 = [
-        50_000 + bytes * 42_900 / 1000,
-        43_300 + bytes * 12_050 / 1000,
+        49_800 + bytes * 42_570 / 1000 + lines * 245,
+        43_300 + bytes * 11_540 / 1000 + lines * 318,
+        49_200 + bytes * 321_150 / 1000 + lines * 227,
         31_000,
+        84_500 + bytes * 415_600 / 1000,
+        60_600 + bytes * 34_660 / 1000,
+        49_800 + bytes * 42_570 / 1000 + lines * 245 + bytes * 29_600 / 1000,
         17_600,
-        21_000,
+        28_600 + bytes * 16_010 / 1000,
+        20_900,
+        9_200,
+        10_300,
     ];
     for cycles in [3_000, 13_569] {
-        for (program, extra) in [(true, 0), (false, 6_300)] {
+        for (program, extra) in [(true, 0), (false, 6_400)] {
             let got = blit_times_486(cycles, program);
             for (i, (&ns, &want)) in got.iter().zip(&win16).enumerate() {
                 let want = want + extra;
@@ -1578,13 +1605,14 @@ fn a_486s_blits_take_the_time_a_486_took() {
     }
 }
 
-/// Above a 486DX2-66's speed, a 486's blit takes as many instructions'
-/// time as it did there, but no less than the Pentium II's at that
-/// speed: at twice the speed a copy to the screen takes half, and from
-/// about 2.4 times on the Pentium II's, as on main.
+/// Above a 486DX2-66's speed, the model gives a 486's blit as many
+/// instructions' time as it took there (no faster 486 was measured,
+/// #4712), but no less than the Pentium II's at that speed: at twice the
+/// speed a copy to the screen takes half, and from about 2.4 times on
+/// the Pentium II's, as on main.
 #[test]
 fn a_486s_blit_on_a_faster_cpu_takes_no_less_than_a_pentium_iis() {
-    let on_486 = 50_000 + 6_300 + 344 * 209 * 42_900 / 1000;
+    let on_486 = 49_800 + 6_400 + 344 * 209 * 42_570 / 1000 + 209 * 245;
     let [ns, ..] = blit_times_486(2 * 13_569, false);
     let want = on_486 / 2;
     assert!(ns.abs_diff(want) < want / 100, "{ns} ns, {want} wanted");
