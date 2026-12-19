@@ -430,6 +430,7 @@ pub(in crate::win32) fn map_name(cpu: &mut Cpu, name: &str, flags: u32) -> (u32,
     let result = with_process(cpu, |p, bus| {
         let mut memory = std::mem::take(&mut p.memory);
         let before: Vec<u32> = p.modules.iter().map(|m| m.base).collect();
+        let filter = crate::win32::msvcrt::save_filter(bus, &memory, p);
         let mut l = Loader {
             bus: &mut *bus,
             memory: &mut memory,
@@ -438,11 +439,14 @@ pub(in crate::win32) fn map_name(cpu: &mut Cpu, name: &str, flags: u32) -> (u32,
             first_dir,
             mapped: Vec::new(),
             raised: Vec::new(),
+            importing: Vec::new(),
+            forwarding: false,
         };
         let result = loader::load_module(&mut l, name, flags, &importer);
         let (mapped, raised) = (l.mapped, l.raised);
         if result.is_err() {
             loader::roll_back(bus, &mut memory, p, &before, &raised);
+            crate::win32::msvcrt::restore_filter(bus, &memory, p, &filter);
         }
         p.memory = memory;
         result.map(|base| (base, mapped))
@@ -566,12 +570,23 @@ pub(super) fn disable_thread_library_calls(cpu: &mut Cpu, args: &[u32]) -> Optio
 /// The address of the function `args[1]` (a name, or an ordinal below
 /// 10000h) that the module at `args[0]` exports, read from its export
 /// directory in memory as Windows reads it. A forwarded export leads to
-/// the other DLL's, if the process has that DLL.
+/// the other DLL's, if the process has that DLL. Under Windows 98 SE a
+/// DLL mapped as data (LOAD_LIBRARY_AS_DATAFILE) has none to give, and
+/// the call fails with ERROR_INVALID_HANDLE (fixtures/probe-system-imports,
+/// the `dataproc` step).
 pub(super) fn get_proc_address(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let &[module, name] = args else {
         unreachable!()
     };
-    if !is_module(cpu, module) {
+    let refused = match crate::win32::version::shown(&cpu.bus.win32) {
+        crate::config::WindowsVersion::Win98Se => loader::DATAFILE,
+        _ => 0,
+    };
+    let code = process(cpu)
+        .modules
+        .iter()
+        .any(|m| m.base == module && m.flags & refused == 0);
+    if !code {
         set_error(cpu, ERROR_INVALID_HANDLE);
         return Some(0);
     }

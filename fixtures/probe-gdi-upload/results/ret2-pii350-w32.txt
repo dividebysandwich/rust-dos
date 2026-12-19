@@ -1,0 +1,202 @@
+interface=win32
+rle8 bitmap=64x40 start=0 lines=39 returned=39 top=ffffff bottom=00ff00
+rle8 bitmap=64x40 start=0 lines=40 returned=40 top=808000 bottom=00ff00
+rle8 bitmap=64x40 start=0 lines=41 returned=40 top=808000 bottom=00ff00
+rle8 bitmap=64x40 start=0 lines=80 returned=40 top=808000 bottom=00ff00
+rle8 bitmap=64x40 start=0 lines=1000 returned=40 top=808000 bottom=00ff00
+rle8 bitmap=64x40 start=0 lines=32767 returned=40 top=808000 bottom=00ff00
+rle8 bitmap=64x40 start=0 lines=32768 returned=0 top=ffffff bottom=ffffff
+rle8 bitmap=64x40 start=0 lines=65535 returned=0 top=ffffff bottom=00ff00
+rle8 bitmap=64x40 start=1 lines=40 returned=39 top=808000 bottom=ffffff
+rle8 bitmap=64x40 start=39 lines=40 returned=1 top=00ff00 bottom=ffffff
+rle8 bitmap=64x40 start=40 lines=40 returned=0 top=ffffff bottom=ffffff
+rle8 bitmap=64x40 start=41 lines=40 returned=0 top=ffffff bottom=ffffff
+rle8 bitmap=64x40 start=80 lines=40 returned=0 top=ffffff bottom=ffffff
+rle8 bitmap=56x40 start=0 lines=40 returned=0 top=ffffff bottom=ffffff
+rle8 bitmap=72x40 start=0 lines=40 returned=0 top=ffffff bottom=ffffff
+rle8 bitmap=64x32 start=0 lines=40 returned=0 top=ffffff bottom=ffffff
+rle8 bitmap=64x48 start=0 lines=40 returned=40 top=808000 bottom=ffffff
+rle8 bitmap=32x20 start=0 lines=40 returned=0 top=ffffff bottom=ffffff
+rle8 bitmap=128x80 start=0 lines=40 returned=0 top=ffffff bottom=ffffff
+rle4 bitmap=64x40 start=0 lines=39 returned=39 top=ffffff bottom=00ff00
+rle4 bitmap=64x40 start=0 lines=40 returned=40 top=00ff00 bottom=00ff00
+rle4 bitmap=64x40 start=0 lines=41 returned=40 top=00ff00 bottom=00ff00
+rle4 bitmap=64x40 start=0 lines=80 returned=40 top=00ff00 bottom=00ff00
+rle4 bitmap=64x40 start=0 lines=1000 returned=40 top=00ff00 bottom=00ff00
+rle4 bitmap=64x40 start=0 lines=32767 returned=40 top=00ff00 bottom=00ff00
+rle4 bitmap=64x40 start=0 lines=32768 returned=0 top=ffffff bottom=ffffff
+rle4 bitmap=64x40 start=0 lines=65535 returned=0 top=ffffff bottom=00ff00
+rle4 bitmap=64x40 start=1 lines=40 returned=39 top=00ff00 bottom=ffffff
+rle4 bitmap=64x40 start=39 lines=40 returned=1 top=00ff00 bottom=ffffff
+rle4 bitmap=64x40 start=40 lines=40 returned=0 top=ffffff bottom=ffffff
+rle4 bitmap=64x40 start=41 lines=40 returned=0 top=ffffff bottom=ffffff
+rle4 bitmap=64x40 start=80 lines=40 returned=0 top=ffffff bottom=ffffff
+rle4 bitmap=56x40 start=0 lines=40 returned=0 top=ffffff bottom=ffffff
+rle4 bitmap=72x40 start=0 lines=40 returned=0 top=ffffff bottom=ffffff
+rle4 bitmap=64x32 start=0 lines=40 returned=0 top=ffffff bottom=ffffff
+rle4 bitmap=64x48 start=0 lines=40 returned=40 top=00ff00 bottom=ffffff
+rle4 bitmap=32x20 start=0 lines=40 returned=0 top=ffffff bottom=ffffff
+rle4 bitmap=128x80 start=0 lines=40 returned=0 top=ffffff bottom=ffffff
+rgb8 bitmap=64x40 start=0 lines=39 returned=39 top=ffffff bottom=00ff00
+rgb8 bitmap=64x40 start=0 lines=40 returned=40 top=f0caa6 bottom=00ff00
+rgb8 bitmap=64x40 start=0 lines=41 returned=40 top=f0caa6 bottom=00ff00
+rgb8 bitmap=64x40 start=0 lines=80 returned=40 top=f0caa6 bottom=00ff00
+rgb8 bitmap=64x40 start=0 lines=1000 returned=40 top=f0caa6 bottom=00ff00
+rgb8 bitmap=64x40 start=0 lines=32767 returned=40 top=f0caa6 bottom=00ff00
+rgb8 bitmap=64x40 start=0 lines=32768 returned=0 top=ffffff bottom=ffffff
+rgb8 bitmap=64x40 start=0 lines=65535 returned=0 top=ffffff bottom=ffffff
+rgb8 bitmap=64x40 start=1 lines=40 returned=39 top=808080 bottom=ffffff
+rgb8 bitmap=64x40 start=39 lines=40 returned=1 top=00ff00 bottom=ffffff
+rgb8 bitmap=64x40 start=40 lines=40 returned=0 top=ffffff bottom=ffffff
+rgb8 bitmap=64x40 start=41 lines=40 returned=0 top=ffffff bottom=ffffff
+rgb8 bitmap=64x40 start=80 lines=40 returned=0 top=ffffff bottom=ffffff
+rgb8 bitmap=56x40 start=0 lines=40 returned=0 top=ffffff bottom=ffffff
+rgb8 bitmap=72x40 start=0 lines=40 returned=0 top=ffffff bottom=ffffff
+rgb8 bitmap=64x32 start=0 lines=40 returned=0 top=ffffff bottom=ffffff
+rgb8 bitmap=64x48 start=0 lines=40 returned=40 top=f0caa6 bottom=ffffff
+rgb8 bitmap=32x20 start=0 lines=40 returned=0 top=ffffff bottom=ffffff
+rgb8 bitmap=128x80 start=0 lines=40 returned=0 top=ffffff bottom=ffffff
+rgb24 bitmap=64x40 start=0 lines=39 returned=39 top=ffffff bottom=000000
+rgb24 bitmap=64x40 start=0 lines=40 returned=40 top=c0c0c0 bottom=000000
+rgb24 bitmap=64x40 start=0 lines=41 returned=40 top=c0c0c0 bottom=000000
+rgb24 bitmap=64x40 start=0 lines=80 returned=40 top=c0c0c0 bottom=000000
+rgb24 bitmap=64x40 start=0 lines=1000 returned=40 top=c0c0c0 bottom=000000
+rgb24 bitmap=64x40 start=0 lines=32767 returned=40 top=c0c0c0 bottom=000000
+rgb24 bitmap=64x40 start=0 lines=32768 returned=0 top=ffffff bottom=ffffff
+rgb24 bitmap=64x40 start=0 lines=65535 returned=0 top=ffffff bottom=ffffff
+rgb24 bitmap=64x40 start=1 lines=40 returned=39 top=808080 bottom=ffffff
+rgb24 bitmap=64x40 start=39 lines=40 returned=1 top=000000 bottom=ffffff
+rgb24 bitmap=64x40 start=40 lines=40 returned=0 top=ffffff bottom=ffffff
+rgb24 bitmap=64x40 start=41 lines=40 returned=0 top=ffffff bottom=ffffff
+rgb24 bitmap=64x40 start=80 lines=40 returned=0 top=ffffff bottom=ffffff
+rgb24 bitmap=56x40 start=0 lines=40 returned=0 top=ffffff bottom=ffffff
+rgb24 bitmap=72x40 start=0 lines=40 returned=0 top=ffffff bottom=ffffff
+rgb24 bitmap=64x32 start=0 lines=40 returned=0 top=ffffff bottom=ffffff
+rgb24 bitmap=64x48 start=0 lines=40 returned=40 top=c0c0c0 bottom=ffffff
+rgb24 bitmap=32x20 start=0 lines=40 returned=0 top=ffffff bottom=ffffff
+rgb24 bitmap=128x80 start=0 lines=40 returned=0 top=ffffff bottom=ffffff
+rgb8td bitmap=64x40 start=0 lines=39 returned=39 top=ffffff bottom=808080
+rgb8td bitmap=64x40 start=0 lines=40 returned=40 top=00ff00 bottom=f0caa6
+rgb8td bitmap=64x40 start=0 lines=41 returned=40 top=00ff00 bottom=f0caa6
+rgb8td bitmap=64x40 start=0 lines=80 returned=40 top=00ff00 bottom=f0caa6
+rgb8td bitmap=64x40 start=0 lines=1000 returned=40 top=00ff00 bottom=f0caa6
+rgb8td bitmap=64x40 start=0 lines=32767 returned=40 top=00ff00 bottom=f0caa6
+rgb8td bitmap=64x40 start=0 lines=32768 returned=0 top=ffffff bottom=ffffff
+rgb8td bitmap=64x40 start=0 lines=65535 returned=0 top=ffffff bottom=ffffff
+rgb8td bitmap=64x40 start=1 lines=40 returned=39 top=00ff00 bottom=ffffff
+rgb8td bitmap=64x40 start=39 lines=40 returned=1 top=00ff00 bottom=ffffff
+rgb8td bitmap=64x40 start=40 lines=40 returned=0 top=ffffff bottom=ffffff
+rgb8td bitmap=64x40 start=41 lines=40 returned=0 top=ffffff bottom=ffffff
+rgb8td bitmap=64x40 start=80 lines=40 returned=0 top=ffffff bottom=ffffff
+rgb8td bitmap=56x40 start=0 lines=40 returned=0 top=ffffff bottom=ffffff
+rgb8td bitmap=72x40 start=0 lines=40 returned=0 top=ffffff bottom=ffffff
+rgb8td bitmap=64x32 start=0 lines=40 returned=0 top=ffffff bottom=ffffff
+rgb8td bitmap=64x48 start=0 lines=40 returned=40 top=00ff00 bottom=ffffff
+rgb8td bitmap=32x20 start=0 lines=40 returned=0 top=ffffff bottom=ffffff
+rgb8td bitmap=128x80 start=0 lines=40 returned=0 top=ffffff bottom=ffffff
+rle8 rows start=0 lines=32767 returned=40
+  left x=1: 808000 808000 808000 808000 808000 808000 808000 808000 00ff00 00ff00 00ff00 00ff00 00ff00 00ff00 00ff00 00ff00 00ff00 00ff00 00ff00 00ff00 00ff00 00ff00 00ff00 00ff00 00ff00 00ff00 00ff00 00ff00 00ff00 00ff00 00ff00 00ff00 00ff00 00ff00 00ff00 00ff00 00ff00 00ff00 00ff00 00ff00
+  right x=62: 808080 808080 808080 808080 808080 808080 808080 808080 808080 808080 808080 808080 808080 808080 808080 808080 808080 808080 808080 808080 808080 808080 808080 808080 808080 808080 808080 808080 808080 808080 808080 808080 808080 008080 008080 008080 008080 008080 008080 008080
+rle8 rows start=0 lines=32768 returned=0
+  left x=1: ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff
+  right x=62: ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff
+rle8 rows start=0 lines=36864 returned=-28672
+  left x=1: ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff 00ff00
+  right x=62: ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff 008080
+rle8 rows start=0 lines=49152 returned=-16384
+  left x=1: ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff 00ff00
+  right x=62: ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff 008080
+rle8 rows start=0 lines=65520 returned=-16
+  left x=1: ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff 00ff00
+  right x=62: ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff 008080
+rle8 rows start=0 lines=65534 returned=-2
+  left x=1: ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff 00ff00
+  right x=62: ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff 008080
+rle8 rows start=0 lines=65535 returned=0
+  left x=1: ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff 00ff00
+  right x=62: ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff 008080
+rle8 rows start=1 lines=65535 returned=0
+  left x=1: ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff 00ff00 ffffff
+  right x=62: ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff 008080 ffffff
+rle8 rows start=20 lines=65535 returned=0
+  left x=1: ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff 00ff00 ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff
+  right x=62: ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff 008080 ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff
+rle4 rows start=0 lines=32767 returned=40
+  left x=1: 00ff00 00ff00 00ff00 00ff00 00ff00 00ff00 00ff00 00ff00 00ff00 00ff00 00ff00 00ff00 00ff00 00ff00 00ff00 00ff00 00ff00 00ff00 00ff00 00ff00 00ff00 00ff00 00ff00 00ff00 00ff00 00ff00 00ff00 00ff00 00ff00 00ff00 00ff00 00ff00 00ff00 00ff00 00ff00 00ff00 00ff00 00ff00 00ff00 00ff00
+  right x=62: 00ff00 00ff00 00ff00 00ff00 00ff00 00ff00 00ff00 00ff00 00ff00 00ff00 00ff00 00ff00 00ff00 00ff00 00ff00 00ff00 00ff00 00ff00 00ff00 00ff00 00ff00 00ff00 00ff00 00ff00 00ff00 00ff00 00ff00 00ff00 00ff00 00ff00 00ff00 00ff00 00ff00 00ff00 00ff00 00ff00 00ff00 00ff00 00ff00 00ff00
+rle4 rows start=0 lines=32768 returned=0
+  left x=1: ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff
+  right x=62: ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff
+rle4 rows start=0 lines=36864 returned=-28672
+  left x=1: ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff 00ff00
+  right x=62: ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff 00ff00
+rle4 rows start=0 lines=49152 returned=-16384
+  left x=1: ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff 00ff00
+  right x=62: ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff 00ff00
+rle4 rows start=0 lines=65520 returned=-16
+  left x=1: ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff 00ff00
+  right x=62: ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff 00ff00
+rle4 rows start=0 lines=65534 returned=-2
+  left x=1: ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff 00ff00
+  right x=62: ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff 00ff00
+rle4 rows start=0 lines=65535 returned=0
+  left x=1: ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff 00ff00
+  right x=62: ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff 00ff00
+rle4 rows start=1 lines=65535 returned=0
+  left x=1: ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff 00ff00 ffffff
+  right x=62: ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff 00ff00 ffffff
+rle4 rows start=20 lines=65535 returned=0
+  left x=1: ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff 00ff00 ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff
+  right x=62: ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff 00ff00 ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff
+rgb8 rows start=0 lines=32767 returned=40
+  left x=1: f0caa6 808080 800080 00ff00 f0caa6 808080 800080 00ff00 f0caa6 808080 800080 00ff00 f0caa6 808080 800080 00ff00 f0caa6 808080 800080 00ff00 f0caa6 808080 800080 00ff00 f0caa6 808080 800080 00ff00 f0caa6 808080 800080 00ff00 f0caa6 808080 800080 00ff00 f0caa6 808080 800080 00ff00
+  right x=62: ff00ff 808000 808080 008080 ff00ff 808000 808080 008080 ff00ff 808000 808080 008080 ff00ff 808000 808080 008080 ff00ff 808000 808080 008080 ff00ff 808000 808080 008080 ff00ff 808000 808080 008080 ff00ff 808000 808080 008080 ff00ff 808000 808080 008080 ff00ff 808000 808080 008080
+rgb8 rows start=0 lines=32768 returned=0
+  left x=1: ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff
+  right x=62: ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff
+rgb8 rows start=0 lines=36864 returned=0
+  left x=1: ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff
+  right x=62: ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff
+rgb8 rows start=0 lines=49152 returned=0
+  left x=1: ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff
+  right x=62: ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff
+rgb8 rows start=0 lines=65520 returned=0
+  left x=1: ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff
+  right x=62: ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff
+rgb8 rows start=0 lines=65534 returned=0
+  left x=1: ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff
+  right x=62: ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff
+rgb8 rows start=0 lines=65535 returned=0
+  left x=1: ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff
+  right x=62: ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff
+rgb8 rows start=1 lines=65535 returned=0
+  left x=1: ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff
+  right x=62: ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff
+rgb8 rows start=20 lines=65535 returned=0
+  left x=1: ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff
+  right x=62: ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff
+rle8 into mono returned=1 dc_compat_bits=8 dc_holds_target=0 dc_bits=8
+  left x=1: ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff
+  right x=62: 000000 000000 000000 000000 000000 000000 000000 000000 000000 000000 000000 000000 000000 000000 000000 000000 000000 000000 000000 000000 000000 000000 000000 000000 000000 000000 000000 000000 000000 000000 000000 000000 000000 000000 000000 000000 000000 000000 000000 000000
+  after ReleaseDC, GetDC(NULL) gave the same DC: dc_compat_bits=8
+rle8 into section1 returned=1 dc_compat_bits=1 dc_holds_target=0 dc_bits=8
+  left x=1: ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff
+  right x=62: 000000 000000 000000 000000 000000 000000 000000 000000 000000 000000 000000 000000 000000 000000 000000 000000 000000 000000 000000 000000 000000 000000 000000 000000 000000 000000 000000 000000 000000 000000 000000 000000 000000 000000 000000 000000 000000 000000 000000 000000
+  after ReleaseDC, GetDC(NULL) gave the same DC: dc_compat_bits=1
+rle4 into mono returned=1 dc_compat_bits=1 dc_holds_target=0 dc_bits=8
+  left x=1: ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff
+  right x=62: ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff
+  after ReleaseDC, GetDC(NULL) gave the same DC: dc_compat_bits=1
+rle4 into section1 returned=1 dc_compat_bits=1 dc_holds_target=0 dc_bits=8
+  left x=1: ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff
+  right x=62: ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff
+  after ReleaseDC, GetDC(NULL) gave the same DC: dc_compat_bits=1
+rgb8 into mono returned=40 dc_compat_bits=1 dc_holds_target=0 dc_bits=8
+  left x=1: ffffff 000000 000000 ffffff ffffff 000000 000000 ffffff ffffff 000000 000000 ffffff ffffff 000000 000000 ffffff ffffff 000000 000000 ffffff ffffff 000000 000000 ffffff ffffff 000000 000000 ffffff ffffff 000000 000000 ffffff ffffff 000000 000000 ffffff ffffff 000000 000000 ffffff
+  right x=62: 000000 ffffff 000000 000000 000000 ffffff 000000 000000 000000 ffffff 000000 000000 000000 ffffff 000000 000000 000000 ffffff 000000 000000 000000 ffffff 000000 000000 000000 ffffff 000000 000000 000000 ffffff 000000 000000 000000 ffffff 000000 000000 000000 ffffff 000000 000000
+  after ReleaseDC, GetDC(NULL) gave the same DC: dc_compat_bits=1
+rgb8 into section1 returned=40 dc_compat_bits=1 dc_holds_target=0 dc_bits=8
+  left x=1: ffffff ffffff 000000 000000 ffffff ffffff 000000 000000 ffffff ffffff 000000 000000 ffffff ffffff 000000 000000 ffffff ffffff 000000 000000 ffffff ffffff 000000 000000 ffffff ffffff 000000 000000 ffffff ffffff 000000 000000 ffffff ffffff 000000 000000 ffffff ffffff 000000 000000
+  right x=62: ffffff ffffff 000000 000000 ffffff ffffff 000000 000000 ffffff ffffff 000000 000000 ffffff ffffff 000000 000000 ffffff ffffff 000000 000000 ffffff ffffff 000000 000000 ffffff ffffff 000000 000000 ffffff ffffff 000000 000000 ffffff ffffff 000000 000000 ffffff ffffff 000000 000000
+  after ReleaseDC, GetDC(NULL) gave the same DC: dc_compat_bits=1
+done

@@ -814,8 +814,14 @@ fn icon_bitmap(cpu: &mut Cpu, child: u32) -> u32 {
     let Some(screen) = paint::get_dc(cpu, &[0]).filter(|&h| h != 0) else {
         return 0;
     };
-    let args = [screen, cx as u32, cy as u32];
-    let bitmap = gdi32::bitmap::create_compatible_bitmap(cpu, &args).unwrap_or(0);
+    // In the display's format whatever the screen's DC of the cache
+    // makes: a program's SetDIBits of RLE codes into a 1-bit section
+    // through that DC leaves it making 1-bit bitmaps
+    // (`gdi32::dc::Dc::one_bit`). The probes show LoadBitmap's bitmaps
+    // keeping the display's format on such a DC; USER's MDI icon wasn't
+    // probed, and is made as LoadBitmap's are, as on main.
+    let depth = gdi32::dc::device_depth(cpu) as u16;
+    let bitmap = gdi32::bitmap::new_ddb(cpu, cx, cy, depth);
     let mem = gdi32::dc::create_compatible_dc(cpu, &[screen]).unwrap_or(0);
     if bitmap != 0 && mem != 0 {
         let old = gdi32::dc::select_object(cpu, &[mem, bitmap]).unwrap_or(0);
@@ -1659,3 +1665,32 @@ crate::state_fields!(Mdi {
     flags,
     recalc
 });
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The child's icon on the menu bar has the display's depth though a
+    /// program's SetDIBits of RLE codes into a 1-bit section left the
+    /// screen's DC of the cache making 1-bit bitmaps: made on that DC,
+    /// it would be monochrome.
+    #[test]
+    fn the_icon_bitmap_keeps_the_displays_depth_on_a_marked_dc() {
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        cpu.bus.win32.desktop_depth = crate::config::DesktopDepth::TrueColor32;
+        paint::ensure_desktop(&mut cpu);
+        let screen = paint::get_dc(&mut cpu, &[0]).unwrap();
+        *gdi32::gdi(&mut cpu).dc_mut(screen).unwrap().one_bit = true;
+        paint::release_dc(&mut cpu, &[0, screen]);
+        let bitmap = icon_bitmap(&mut cpu, crate::win32::user32::DESKTOP);
+        assert_ne!(bitmap, 0);
+        let bpp = gdi32::gdi(&mut cpu).bitmap(bitmap).unwrap().bpp;
+        assert_eq!(u32::from(bpp), gdi32::dc::device_depth(&cpu));
+        let again = paint::get_dc(&mut cpu, &[0]).unwrap();
+        assert_eq!(again, screen);
+        assert!(
+            *gdi32::gdi(&mut cpu).dc(again).unwrap().one_bit,
+            "the DC stays marked"
+        );
+    }
+}

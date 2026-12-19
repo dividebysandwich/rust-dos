@@ -1,0 +1,113 @@
+{
+ "cycles": 150000,
+ "start_time": "1999-06-01 12:00:00",
+ "click_settle_ms": 50,
+ "drives": {
+  "C": {
+   "arg": "game",
+   "how": "overlay"
+  },
+  "D": {
+   "arg": "disc",
+   "how": "read-only",
+   "options": "cdrom"
+  }
+ },
+ "setups": {
+  "voodoo3": {
+   "window": "hidden",
+   "toadforce_gl": false,
+   "renderer": [
+    "video.adapter",
+    "svga_voodoo3"
+   ],
+   "answers": {
+    "/api/status": [
+     "video.name"
+    ]
+   }
+  }
+ },
+ "stops": [
+  {
+   "ms": 1000,
+   "shot": "boot",
+   "input": [
+    {
+     "type": "wait_frame",
+     "hash": "49fe8a0eb0427c8856f2ff6b",
+     "label": "editor-start",
+     "timeout_ms": 15000
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "editor-start",
+    "ms": 200,
+    "limit_ms": 20000
+   },
+   "shot": "editor-start",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 400,
+     "y": 350
+    },
+    {
+     "type": "wait_frame",
+     "hash": "54ed43bc6ea827f6b400e959",
+     "label": "solo-menu",
+     "timeout_ms": 15000
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "solo-menu",
+    "ms": 200,
+    "limit_ms": 35000
+   },
+   "shot": "solo-menu",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 400,
+     "y": 250
+    },
+    {
+     "type": "wait_frame",
+     "hash": "a4d047196b4933801b40b514",
+     "label": "new-mission-dialog",
+     "timeout_ms": 15000
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "new-mission-dialog",
+    "ms": 200,
+    "limit_ms": 50000
+   },
+   "shot": "new-mission-dialog",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 350,
+     "y": 422
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "new-mission-dialog",
+    "ms": 12000,
+    "limit_ms": 85000
+   },
+   "shot": "terrains-map"
+  }
+ ]
+}
