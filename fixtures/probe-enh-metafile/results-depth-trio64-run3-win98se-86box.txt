@@ -4,7 +4,7 @@ first SetDIBitsToDevice ys 6 cy 2 start 0 lines 4 into the process's second DC: 
 first SetDIBitsToDevice ys 6 cy 2 start 0 lines 4 into a DC made as the probe's, after GdiFlush: err 0, then StretchDIBits 5 by 2 87
 first SetDIBitsToDevice ys 6 cy 2 start 0 lines 4 into a DC made as the probe's, its bits written: err 0, then StretchDIBits 5 by 2 87
 first SetDIBitsToDevice ys 6 cy 2 start 0 lines 4 into a DC made as the probe's, after GdiFlush, its bits written: err 0, then StretchDIBits 5 by 2 87
-first SetDIBitsToDevice ys 6 cy 2 start 0 lines 4 into a DC made as the probe's after nothing played: err 87, then StretchDIBits 5 by 2 87
+first SetDIBitsToDevice ys 6 cy 2 start 0 lines 4 into a DC made as the probe's after nothing played: err 0, then StretchDIBits 5 by 2 87
 first SetDIBitsToDevice ys 6 cy 2 start 0 lines 4 into a DC made as the probe's after sizes 4, 10, 4096 and 0 played: err 0, then StretchDIBits 5 by 2 87
 first SetDIBitsToDevice ys 6 cy 2 start 0 lines 4 into a DC made as the probe's after five times sizes 4, 10, 4096 and 0 played: err 0, then StretchDIBits 5 by 2 87
 first SetDIBitsToDevice ys 6 cy 2 start 0 lines 4 into a DC made as the probe's after sizes 4096 and 0 played: err 0, then StretchDIBits 5 by 2 87
@@ -19,7 +19,7 @@ set run 1, 8 bytes: 0 err 0 size 0
 set run 1, 50 bytes: 0 err 0 size 0
 set run 1, 87 bytes: 0 err 87 size 0
 run 1, a RECTANGLE record of size 4: 0 err 1064 nothing
-run 1, a RECTANGLE record of size 10: 0 err 1064 nothing
+run 1, a RECTANGLE record of size 10: 0 err 87 nothing
 run 1, a RECTANGLE record of size 4096: 0 err 1064 box 10,10-50,50 n 1681 hash 433D7C9D at30 000000 mid 000000
 run 1, a RECTANGLE record of size 0: 0 err 87 nothing
 run 2, header no buffer: 0 err 0
@@ -34,9 +34,9 @@ run 2, a RECTANGLE record of size 4096: 0 err 1064 box 10,10-50,50 n 1681 hash 4
 run 2, a RECTANGLE record of size 0: 0 err 87 nothing
 run 3, header no buffer: 0 err 0
 run 3, header of size 0, no buffer: 88 err 0
-set run 3, 1 bytes: 0 err 0 size 0
-set run 3, 8 bytes: 0 err 0 size 0
-set run 3, 50 bytes: 0 err 0 size 0
+set run 3, 1 bytes: 0 err 87 size 0
+set run 3, 8 bytes: 0 err 87 size 0
+set run 3, 50 bytes: 0 err 87 size 0
 set run 3, 87 bytes: 0 err 87 size 0
 run 3, a RECTANGLE record of size 4: 0 err 1064 nothing
 run 3, a RECTANGLE record of size 10: 0 err 1064 nothing
@@ -44,7 +44,7 @@ run 3, a RECTANGLE record of size 4096: 0 err 1064 box 10,10-50,50 n 1681 hash 4
 run 3, a RECTANGLE record of size 0: 0 err 87 nothing
 run 4, header no buffer: 0 err 0
 run 4, header of size 0, no buffer: 88 err 0
-set run 4, 1 bytes: 0 err 87 size 0
+set run 4, 1 bytes: 0 err 0 size 0
 set run 4, 8 bytes: 0 err 0 size 0
 set run 4, 50 bytes: 0 err 0 size 0
 set run 4, 87 bytes: 0 err 87 size 0
@@ -273,6 +273,82 @@ first SetDIBitsToDevice ys 2 cy 2 start 2 lines 2 into a monochrome bitmap: err 
 first SetDIBitsToDevice ys 0 cy 4 start 0 lines 8 into a monochrome bitmap: err 0, then StretchDIBits 5 by 2 0
 first a RECTANGLE record of size 4 into a monochrome bitmap: err 1064, then StretchDIBits 5 by 2 0
 first a RECTANGLE record of size 10 into a monochrome bitmap: err 1064, then StretchDIBits 5 by 2 0
+first SetDIBitsToDevice ys 4 cy 4 start 0 lines 4 into a bottom-up section: err 87, then StretchDIBits 5 by 2 0
+first SetDIBitsToDevice ys 4 cy 4 start 0 lines 4 into a top-down section: err 87, then StretchDIBits 5 by 2 0
+first SetDIBitsToDevice ys 4 cy 4 start 0 lines 4 into a bitmap: err 87, then StretchDIBits 5 by 2 0
+first SetDIBitsToDevice ys 4 cy 4 start 0 lines 4 into a monochrome bitmap: err 87, then StretchDIBits 5 by 2 0
+first StretchDIBits into a bitmap of 16 bits: err 0, then 24 bits 87
+first StretchDIBits into a bitmap of 32 bits: err 0, then 24 bits 87
+first BitBlt from itself into a bottom-up section: err 0, then StretchDIBits 5 by 2 0
+first BitBlt from itself into a top-down section: err 0, then StretchDIBits 5 by 2 0
+first BitBlt from itself into a bitmap: err 0, then StretchDIBits 5 by 2 0
+first BitBlt from itself into a monochrome bitmap: err 0, then StretchDIBits 5 by 2 0
+first SETDIBITSTODEVICE record at twice its size into a bottom-up section: err 0, again 87, then the call 87
+first SETDIBITSTODEVICE record at twice its size into a top-down section: err 0, again 87, then the call 87
+first SETDIBITSTODEVICE record at twice its size into a bitmap: err 0, again 87, then the call 87
+first SETDIBITSTODEVICE record at twice its size into a monochrome bitmap: err 0, again 87, then the call 87
+first SETDIBITSTODEVICE record at its size into a bottom-up section: err 0, again 0, then the call 0
+first SETDIBITSTODEVICE record at its size into a top-down section: err 0, again 0, then the call 0
+first SETDIBITSTODEVICE record at its size into a bitmap: err 0, again 0, then the call 0
+first SETDIBITSTODEVICE record at its size into a monochrome bitmap: err 0, again 0, then the call 0
+first StretchDIBits into a bottom-up section of 8 bits: err 0, again 87
+first StretchDIBits into a bottom-up section of 16 bits: err 0, again 87
+first StretchDIBits into a DC of its own 1 by 1 bitmap: err 0, again 0
+STRETCHDIBITS record of 8 bits into a bitmap: err 0, again 0
+STRETCHDIBITS record of 8 bits into the screen: err 0, again 0
+STRETCHDIBITS record of 8 bits into a window: err 0, again 0
+STRETCHDIBITS record of 16 bits into a bitmap: err 0, again 87
+STRETCHDIBITS record of 16 bits into the screen: err 87, again 87
+STRETCHDIBITS record of 16 bits into a window: err 87, again 87
+BITBLT record of 8 bits into a bitmap: err 0, again 87
+BITBLT record of 8 bits into the screen: err 87, again 87
+BITBLT record of 8 bits into a window: err 87, again 87
+BITBLT record of 16 bits into a bitmap: err 0, again 87
+BITBLT record of 16 bits into the screen: err 87, again 87
+BITBLT record of 16 bits into a window: err 87, again 87
+STRETCHBLT record of 8 bits into a bitmap: err 0, again 87
+STRETCHBLT record of 8 bits into the screen: err 87, again 87
+STRETCHBLT record of 8 bits into a window: err 87, again 87
+STRETCHBLT record of 16 bits into a bitmap: err 0, again 87
+STRETCHBLT record of 16 bits into the screen: err 87, again 87
+STRETCHBLT record of 16 bits into a window: err 87, again 87
+first DrawDibDraw of 16 bits at its size into a bottom-up section of 24 bits: then StretchDIBits 5 by 2 0
+first DrawDibDraw of 32 bits at its size into a bottom-up section of 24 bits: then StretchDIBits 5 by 2 0
+first DrawDibDraw of 24 bits at its size into a bottom-up section of 8 bits: then StretchDIBits 5 by 2 0
+first DrawDibDraw of 24 bits at its size into a bottom-up section of 16 bits: then StretchDIBits 5 by 2 0
+BITBLT record of 32 bits into a bitmap: err 0, again 87
+BITBLT record of 32 bits into the screen: err 87, again 87
+BITBLT record of 32 bits into a window: err 87, again 87
+STRETCHBLT record of 32 bits into a bitmap: err 0, again 87
+STRETCHBLT record of 32 bits into the screen: err 87, again 87
+STRETCHBLT record of 32 bits into a window: err 87, again 87
+SETDIBITSTODEVICE record of 8 bits at twice its size into a bitmap: err 0, again 0
+SETDIBITSTODEVICE record of 8 bits at twice its size into the screen: err 0, again 0
+SETDIBITSTODEVICE record of 8 bits at twice its size into a window: err 0, again 0
+SETDIBITSTODEVICE record of 16 bits at twice its size into a bitmap: err 0, again 87
+SETDIBITSTODEVICE record of 16 bits at twice its size into the screen: err 87, again 87
+SETDIBITSTODEVICE record of 16 bits at twice its size into a window: err 87, again 87
+SETDIBITSTODEVICE record of 32 bits at twice its size into a bitmap: err 0, again 87
+SETDIBITSTODEVICE record of 32 bits at twice its size into the screen: err 87, again 87
+SETDIBITSTODEVICE record of 32 bits at twice its size into a window: err 87, again 87
+first StretchBlt from itself at another size into a bottom-up section: err 0, then StretchDIBits 5 by 2 87
+first BitBlt from the screen into a bottom-up section: err 0, then StretchDIBits 5 by 2 0
+first BitBlt from a window into a bottom-up section: err 0, then StretchDIBits 5 by 2 0
+first StretchBlt from itself at another size into a top-down section: err 0, then StretchDIBits 5 by 2 87
+first BitBlt from the screen into a top-down section: err 0, then StretchDIBits 5 by 2 0
+first BitBlt from a window into a top-down section: err 0, then StretchDIBits 5 by 2 0
+first StretchBlt from itself at another size into a bitmap: err 0, then StretchDIBits 5 by 2 87
+first BitBlt from the screen into a bitmap: err 0, then StretchDIBits 5 by 2 0
+first BitBlt from a window into a bitmap: err 0, then StretchDIBits 5 by 2 0
+first StretchBlt from itself at another size into a monochrome bitmap: err 0, then StretchDIBits 5 by 2 0
+first BitBlt from the screen into a monochrome bitmap: err 0, then StretchDIBits 5 by 2 0
+first BitBlt from a window into a monochrome bitmap: err 0, then StretchDIBits 5 by 2 0
+first DrawDibDraw of 16 bits at its size into a bitmap: then StretchDIBits 5 by 2 0
+first DrawDibDraw of 32 bits at its size into a bitmap: then StretchDIBits 5 by 2 0
+first DrawDibDraw of 16 bits at its size into a bottom-up section of 32 bits: then StretchDIBits 5 by 2 0
+first DrawDibDraw of 24 bits at its size into a bottom-up section of 32 bits: then StretchDIBits 5 by 2 0
+first DrawDibDraw of 32 bits at its size into a bottom-up section of 32 bits: then StretchDIBits 5 by 2 0
+first StretchDIBits at 0,0 into a DC of its own 1 by 1 bitmap: err 0, again 0
 first SetDIBitsToDevice ys 6 cy 2 start 0 lines 4 into a DC made as the probe's after nothing played: err 0, then StretchDIBits 5 by 2 87
 first SetDIBitsToDevice ys 6 cy 2 start 0 lines 4 into a DC made as the probe's after sizes 4, 10, 4096 and 0 played: err 0, then StretchDIBits 5 by 2 87
 first SetDIBitsToDevice ys 6 cy 2 start 0 lines 4 into a DC made as the probe's after five times sizes 4, 10, 4096 and 0 played: err 0, then StretchDIBits 5 by 2 87
@@ -1144,7 +1220,7 @@ bitmap values, SetPixel, GetDIBits 24 bits: 000000 000000 000000 000000 000000 0
 first StretchDIBits into a bottom-up section, 1 bits, to 5 by 2: err 0, again 87, then 12 by 6 87
 first StretchDIBits into a bottom-up section, 4 bits, to 5 by 2: err 0, again 87, then 12 by 6 87
 first StretchDIBits into a bottom-up section, 8 bits, to 5 by 2: err 0, again 87, then 12 by 6 87
-first StretchDIBits into a bottom-up section, 16 bits, to 5 by 2: err 87, again 87, then 12 by 6 87
+first StretchDIBits into a bottom-up section, 16 bits, to 5 by 2: err 0, again 87, then 12 by 6 87
 first StretchDIBits into a bottom-up section, 24 bits, to 5 by 2: err 0, again 87, then 12 by 6 87
 first StretchDIBits into a bottom-up section, 32 bits, to 5 by 2: err 0, again 87, then 12 by 6 87
 first StretchDIBits into a bottom-up section at its size: err 0, then 5 by 2 0
@@ -1297,6 +1373,82 @@ first SetDIBitsToDevice ys 2 cy 2 start 2 lines 2 into a monochrome bitmap: err 
 first SetDIBitsToDevice ys 0 cy 4 start 0 lines 8 into a monochrome bitmap: err 0, then StretchDIBits 5 by 2 0
 first a RECTANGLE record of size 4 into a monochrome bitmap: err 1064, then StretchDIBits 5 by 2 0
 first a RECTANGLE record of size 10 into a monochrome bitmap: err 1064, then StretchDIBits 5 by 2 0
+first SetDIBitsToDevice ys 4 cy 4 start 0 lines 4 into a bottom-up section: err 87, then StretchDIBits 5 by 2 0
+first SetDIBitsToDevice ys 4 cy 4 start 0 lines 4 into a top-down section: err 87, then StretchDIBits 5 by 2 0
+first SetDIBitsToDevice ys 4 cy 4 start 0 lines 4 into a bitmap: err 87, then StretchDIBits 5 by 2 0
+first SetDIBitsToDevice ys 4 cy 4 start 0 lines 4 into a monochrome bitmap: err 87, then StretchDIBits 5 by 2 0
+first StretchDIBits into a bitmap of 16 bits: err 0, then 24 bits 87
+first StretchDIBits into a bitmap of 32 bits: err 0, then 24 bits 87
+first BitBlt from itself into a bottom-up section: err 0, then StretchDIBits 5 by 2 0
+first BitBlt from itself into a top-down section: err 0, then StretchDIBits 5 by 2 0
+first BitBlt from itself into a bitmap: err 0, then StretchDIBits 5 by 2 0
+first BitBlt from itself into a monochrome bitmap: err 0, then StretchDIBits 5 by 2 0
+first SETDIBITSTODEVICE record at twice its size into a bottom-up section: err 0, again 87, then the call 87
+first SETDIBITSTODEVICE record at twice its size into a top-down section: err 0, again 87, then the call 87
+first SETDIBITSTODEVICE record at twice its size into a bitmap: err 0, again 87, then the call 87
+first SETDIBITSTODEVICE record at twice its size into a monochrome bitmap: err 0, again 87, then the call 87
+first SETDIBITSTODEVICE record at its size into a bottom-up section: err 0, again 0, then the call 0
+first SETDIBITSTODEVICE record at its size into a top-down section: err 0, again 0, then the call 0
+first SETDIBITSTODEVICE record at its size into a bitmap: err 0, again 0, then the call 0
+first SETDIBITSTODEVICE record at its size into a monochrome bitmap: err 0, again 0, then the call 0
+first StretchDIBits into a bottom-up section of 8 bits: err 0, again 87
+first StretchDIBits into a bottom-up section of 16 bits: err 0, again 87
+first StretchDIBits into a DC of its own 1 by 1 bitmap: err 0, again 0
+STRETCHDIBITS record of 8 bits into a bitmap: err 0, again 0
+STRETCHDIBITS record of 8 bits into the screen: err 0, again 0
+STRETCHDIBITS record of 8 bits into a window: err 0, again 0
+STRETCHDIBITS record of 16 bits into a bitmap: err 0, again 87
+STRETCHDIBITS record of 16 bits into the screen: err 87, again 87
+STRETCHDIBITS record of 16 bits into a window: err 87, again 87
+BITBLT record of 8 bits into a bitmap: err 0, again 87
+BITBLT record of 8 bits into the screen: err 87, again 87
+BITBLT record of 8 bits into a window: err 87, again 87
+BITBLT record of 16 bits into a bitmap: err 0, again 87
+BITBLT record of 16 bits into the screen: err 87, again 87
+BITBLT record of 16 bits into a window: err 87, again 87
+STRETCHBLT record of 8 bits into a bitmap: err 0, again 87
+STRETCHBLT record of 8 bits into the screen: err 87, again 87
+STRETCHBLT record of 8 bits into a window: err 87, again 87
+STRETCHBLT record of 16 bits into a bitmap: err 0, again 87
+STRETCHBLT record of 16 bits into the screen: err 87, again 87
+STRETCHBLT record of 16 bits into a window: err 87, again 87
+first DrawDibDraw of 16 bits at its size into a bottom-up section of 24 bits: then StretchDIBits 5 by 2 0
+first DrawDibDraw of 32 bits at its size into a bottom-up section of 24 bits: then StretchDIBits 5 by 2 0
+first DrawDibDraw of 24 bits at its size into a bottom-up section of 8 bits: then StretchDIBits 5 by 2 87
+first DrawDibDraw of 24 bits at its size into a bottom-up section of 16 bits: then StretchDIBits 5 by 2 87
+BITBLT record of 32 bits into a bitmap: err 0, again 87
+BITBLT record of 32 bits into the screen: err 87, again 87
+BITBLT record of 32 bits into a window: err 87, again 87
+STRETCHBLT record of 32 bits into a bitmap: err 0, again 87
+STRETCHBLT record of 32 bits into the screen: err 87, again 87
+STRETCHBLT record of 32 bits into a window: err 87, again 87
+SETDIBITSTODEVICE record of 8 bits at twice its size into a bitmap: err 0, again 0
+SETDIBITSTODEVICE record of 8 bits at twice its size into the screen: err 0, again 0
+SETDIBITSTODEVICE record of 8 bits at twice its size into a window: err 0, again 0
+SETDIBITSTODEVICE record of 16 bits at twice its size into a bitmap: err 0, again 87
+SETDIBITSTODEVICE record of 16 bits at twice its size into the screen: err 87, again 87
+SETDIBITSTODEVICE record of 16 bits at twice its size into a window: err 87, again 87
+SETDIBITSTODEVICE record of 32 bits at twice its size into a bitmap: err 0, again 87
+SETDIBITSTODEVICE record of 32 bits at twice its size into the screen: err 87, again 87
+SETDIBITSTODEVICE record of 32 bits at twice its size into a window: err 87, again 87
+first StretchBlt from itself at another size into a bottom-up section: err 0, then StretchDIBits 5 by 2 87
+first BitBlt from the screen into a bottom-up section: err 0, then StretchDIBits 5 by 2 0
+first BitBlt from a window into a bottom-up section: err 0, then StretchDIBits 5 by 2 0
+first StretchBlt from itself at another size into a top-down section: err 0, then StretchDIBits 5 by 2 87
+first BitBlt from the screen into a top-down section: err 0, then StretchDIBits 5 by 2 0
+first BitBlt from a window into a top-down section: err 0, then StretchDIBits 5 by 2 0
+first StretchBlt from itself at another size into a bitmap: err 0, then StretchDIBits 5 by 2 87
+first BitBlt from the screen into a bitmap: err 0, then StretchDIBits 5 by 2 0
+first BitBlt from a window into a bitmap: err 0, then StretchDIBits 5 by 2 0
+first StretchBlt from itself at another size into a monochrome bitmap: err 0, then StretchDIBits 5 by 2 0
+first BitBlt from the screen into a monochrome bitmap: err 0, then StretchDIBits 5 by 2 0
+first BitBlt from a window into a monochrome bitmap: err 0, then StretchDIBits 5 by 2 0
+first DrawDibDraw of 16 bits at its size into a bitmap: then StretchDIBits 5 by 2 0
+first DrawDibDraw of 32 bits at its size into a bitmap: then StretchDIBits 5 by 2 0
+first DrawDibDraw of 16 bits at its size into a bottom-up section of 32 bits: then StretchDIBits 5 by 2 0
+first DrawDibDraw of 24 bits at its size into a bottom-up section of 32 bits: then StretchDIBits 5 by 2 87
+first DrawDibDraw of 32 bits at its size into a bottom-up section of 32 bits: then StretchDIBits 5 by 2 0
+first StretchDIBits at 0,0 into a DC of its own 1 by 1 bitmap: err 0, again 0
 API StretchDIBits into a top-down section, 1 bits, 4 by 2 to 4 by 2: 2 err 0
 API StretchDIBits into a top-down section, 1 bits, 4 by 2 to 8 by 4: 2 err 87
 API StretchDIBits into a top-down section, 1 bits, 4 by 2 to 2 by 1: 2 err 87
@@ -3831,6 +3983,82 @@ first SetDIBitsToDevice ys 2 cy 2 start 2 lines 2 into a monochrome bitmap: err 
 first SetDIBitsToDevice ys 0 cy 4 start 0 lines 8 into a monochrome bitmap: err 0, then StretchDIBits 5 by 2 0
 first a RECTANGLE record of size 4 into a monochrome bitmap: err 1064, then StretchDIBits 5 by 2 0
 first a RECTANGLE record of size 10 into a monochrome bitmap: err 1064, then StretchDIBits 5 by 2 0
+first SetDIBitsToDevice ys 4 cy 4 start 0 lines 4 into a bottom-up section: err 87, then StretchDIBits 5 by 2 0
+first SetDIBitsToDevice ys 4 cy 4 start 0 lines 4 into a top-down section: err 87, then StretchDIBits 5 by 2 0
+first SetDIBitsToDevice ys 4 cy 4 start 0 lines 4 into a bitmap: err 87, then StretchDIBits 5 by 2 0
+first SetDIBitsToDevice ys 4 cy 4 start 0 lines 4 into a monochrome bitmap: err 87, then StretchDIBits 5 by 2 0
+first StretchDIBits into a bitmap of 16 bits: err 0, then 24 bits 87
+first StretchDIBits into a bitmap of 32 bits: err 0, then 24 bits 0
+first BitBlt from itself into a bottom-up section: err 0, then StretchDIBits 5 by 2 0
+first BitBlt from itself into a top-down section: err 0, then StretchDIBits 5 by 2 0
+first BitBlt from itself into a bitmap: err 0, then StretchDIBits 5 by 2 0
+first BitBlt from itself into a monochrome bitmap: err 0, then StretchDIBits 5 by 2 0
+first SETDIBITSTODEVICE record at twice its size into a bottom-up section: err 0, again 87, then the call 87
+first SETDIBITSTODEVICE record at twice its size into a top-down section: err 0, again 87, then the call 87
+first SETDIBITSTODEVICE record at twice its size into a bitmap: err 0, again 87, then the call 87
+first SETDIBITSTODEVICE record at twice its size into a monochrome bitmap: err 0, again 87, then the call 87
+first SETDIBITSTODEVICE record at its size into a bottom-up section: err 0, again 0, then the call 0
+first SETDIBITSTODEVICE record at its size into a top-down section: err 0, again 0, then the call 0
+first SETDIBITSTODEVICE record at its size into a bitmap: err 0, again 0, then the call 0
+first SETDIBITSTODEVICE record at its size into a monochrome bitmap: err 0, again 0, then the call 0
+first StretchDIBits into a bottom-up section of 8 bits: err 0, again 87
+first StretchDIBits into a bottom-up section of 16 bits: err 0, again 87
+first StretchDIBits into a DC of its own 1 by 1 bitmap: err 0, again 0
+STRETCHDIBITS record of 8 bits into a bitmap: err 0, again 87
+STRETCHDIBITS record of 8 bits into the screen: err 87, again 87
+STRETCHDIBITS record of 8 bits into a window: err 87, again 87
+STRETCHDIBITS record of 16 bits into a bitmap: err 0, again 87
+STRETCHDIBITS record of 16 bits into the screen: err 87, again 87
+STRETCHDIBITS record of 16 bits into a window: err 87, again 87
+BITBLT record of 8 bits into a bitmap: err 0, again 87
+BITBLT record of 8 bits into the screen: err 87, again 87
+BITBLT record of 8 bits into a window: err 87, again 87
+BITBLT record of 16 bits into a bitmap: err 0, again 87
+BITBLT record of 16 bits into the screen: err 87, again 87
+BITBLT record of 16 bits into a window: err 87, again 87
+STRETCHBLT record of 8 bits into a bitmap: err 0, again 87
+STRETCHBLT record of 8 bits into the screen: err 87, again 87
+STRETCHBLT record of 8 bits into a window: err 87, again 87
+STRETCHBLT record of 16 bits into a bitmap: err 0, again 87
+STRETCHBLT record of 16 bits into the screen: err 87, again 87
+STRETCHBLT record of 16 bits into a window: err 87, again 87
+first DrawDibDraw of 16 bits at its size into a bottom-up section of 24 bits: then StretchDIBits 5 by 2 0
+first DrawDibDraw of 32 bits at its size into a bottom-up section of 24 bits: then StretchDIBits 5 by 2 0
+first DrawDibDraw of 24 bits at its size into a bottom-up section of 8 bits: then StretchDIBits 5 by 2 0
+first DrawDibDraw of 24 bits at its size into a bottom-up section of 16 bits: then StretchDIBits 5 by 2 0
+BITBLT record of 32 bits into a bitmap: err 0, again 87
+BITBLT record of 32 bits into the screen: err 87, again 87
+BITBLT record of 32 bits into a window: err 87, again 87
+STRETCHBLT record of 32 bits into a bitmap: err 0, again 87
+STRETCHBLT record of 32 bits into the screen: err 87, again 87
+STRETCHBLT record of 32 bits into a window: err 87, again 87
+SETDIBITSTODEVICE record of 8 bits at twice its size into a bitmap: err 0, again 87
+SETDIBITSTODEVICE record of 8 bits at twice its size into the screen: err 87, again 87
+SETDIBITSTODEVICE record of 8 bits at twice its size into a window: err 87, again 87
+SETDIBITSTODEVICE record of 16 bits at twice its size into a bitmap: err 0, again 87
+SETDIBITSTODEVICE record of 16 bits at twice its size into the screen: err 87, again 87
+SETDIBITSTODEVICE record of 16 bits at twice its size into a window: err 87, again 87
+SETDIBITSTODEVICE record of 32 bits at twice its size into a bitmap: err 0, again 0
+SETDIBITSTODEVICE record of 32 bits at twice its size into the screen: err 0, again 0
+SETDIBITSTODEVICE record of 32 bits at twice its size into a window: err 0, again 0
+first StretchBlt from itself at another size into a bottom-up section: err 0, then StretchDIBits 5 by 2 87
+first BitBlt from the screen into a bottom-up section: err 0, then StretchDIBits 5 by 2 0
+first BitBlt from a window into a bottom-up section: err 0, then StretchDIBits 5 by 2 0
+first StretchBlt from itself at another size into a top-down section: err 0, then StretchDIBits 5 by 2 87
+first BitBlt from the screen into a top-down section: err 0, then StretchDIBits 5 by 2 0
+first BitBlt from a window into a top-down section: err 0, then StretchDIBits 5 by 2 0
+first StretchBlt from itself at another size into a bitmap: err 0, then StretchDIBits 5 by 2 87
+first BitBlt from the screen into a bitmap: err 0, then StretchDIBits 5 by 2 0
+first BitBlt from a window into a bitmap: err 0, then StretchDIBits 5 by 2 0
+first StretchBlt from itself at another size into a monochrome bitmap: err 0, then StretchDIBits 5 by 2 0
+first BitBlt from the screen into a monochrome bitmap: err 0, then StretchDIBits 5 by 2 0
+first BitBlt from a window into a monochrome bitmap: err 0, then StretchDIBits 5 by 2 0
+first DrawDibDraw of 16 bits at its size into a bitmap: then StretchDIBits 5 by 2 0
+first DrawDibDraw of 32 bits at its size into a bitmap: then StretchDIBits 5 by 2 0
+first DrawDibDraw of 16 bits at its size into a bottom-up section of 32 bits: then StretchDIBits 5 by 2 0
+first DrawDibDraw of 24 bits at its size into a bottom-up section of 32 bits: then StretchDIBits 5 by 2 0
+first DrawDibDraw of 32 bits at its size into a bottom-up section of 32 bits: then StretchDIBits 5 by 2 0
+first StretchDIBits at 0,0 into a DC of its own 1 by 1 bitmap: err 0, again 0
 API StretchDIBits into a top-down section, 1 bits, 4 by 2 to 4 by 2: 2 err 0
 API StretchDIBits into a top-down section, 1 bits, 4 by 2 to 8 by 4: 2 err 87
 API StretchDIBits into a top-down section, 1 bits, 4 by 2 to 2 by 1: 2 err 87
