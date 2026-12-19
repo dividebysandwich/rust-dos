@@ -42,9 +42,9 @@ static APIS: &[Api] = &[
     api("CWinApp_dtor", 815, 0, app_dtor),
     api("AfxWinMain", 1576, 4, win_main),
     api("CDialog_ctor", 324, 2, dialog_ctor),
-    api("CDialog_dtor", 641, 0, detach),
+    api("CDialog_dtor", 641, 0, dialog_dtor),
     api("CWnd_ctor", 567, 0, window_ctor),
-    api("CWnd_dtor", 692, 0, detach),
+    api("CWnd_dtor", 692, 0, window_dtor),
     api("CDialog_DoModal", 2514, 0, modal),
     api("CDialog_OnInitDialog", 4710, 0, on_init),
     api("CDialog_OnOK", 4853, 0, on_ok),
@@ -185,10 +185,21 @@ fn dialog_ctor(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     put(cpu, this.wrapping_add(84), args[1]);
     Some(this)
 }
-fn detach(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
+fn dialog_dtor(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
+    // The modal application destroys the object after DoModal returns.
+    if hwnd(cpu, cpu.ecx()) != 0 {
+        super::fatal(cpu, "MFC42 destruction of an attached CDialog", None);
+        return None;
+    }
+    Some(0)
+}
+fn window_dtor(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
     let this = cpu.ecx();
     let window = hwnd(cpu, this);
     if window != 0 && user32::user(cpu).is_window(window) {
+        // The derived WindowProc no longer receives messages during
+        // base destruction (fixtures/probe-mfc42-dialog).
+        put(cpu, this, state() + 0x1000);
         return task::start(cpu, task::MFC42, vec![DESTROY, this, window], 0);
     }
     put(cpu, this.wrapping_add(32), 0);
@@ -293,7 +304,7 @@ fn control_proc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         return Some(0);
     };
     let obj = get(cpu, node.wrapping_add(4));
-    let vars = vec![CONTROL, obj, args[1], args[2], args[3], node];
+    let vars = vec![CONTROL, obj, args[1], args[2], args[3]];
     task::start(cpu, task::MFC42, vars, 0)
 }
 
@@ -303,6 +314,10 @@ fn window_proc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         return Some(0);
     };
     let old = get(cpu, node.wrapping_add(12));
+    if args[0] == user32::message::WM_NCDESTROY {
+        let vars = vec![NC_DESTROY, cpu.ecx(), node, old, window, args[1], args[2]];
+        return task::start(cpu, task::MFC42, vars, 0);
+    }
     user32::message::call_window_proc(cpu, &[old, window, args[0], args[1], args[2]])
 }
 
@@ -438,6 +453,7 @@ const EXCHANGE: u32 = 5;
 const LIST: u32 = 6;
 const CONTROL: u32 = 7;
 const DESTROY: u32 = 8;
+const NC_DESTROY: u32 = 9;
 
 // Derived classes put their own entry points in these vtable slots.
 fn member(cpu: &mut Cpu, obj: u32, slot: u32, args: &[u32], step: u16) -> Next {
@@ -458,11 +474,22 @@ pub fn step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
             Next::Stop
         }
         (CONTROL, 0) => member(cpu, obj, 40, &[t.var(2), t.var(3), t.var(4)], 1),
-        (CONTROL, 1) => {
-            if t.var(2) == 0x82 {
-                put(cpu, obj.wrapping_add(32), 0);
-                put(cpu, t.var(5).wrapping_add(8), 0);
-            }
+        (NC_DESTROY, 0) => Next::call(
+            user32::address_of(cpu, "CallWindowProcA"),
+            &[
+                t.var(3),
+                t.var(4),
+                user32::message::WM_NCDESTROY,
+                t.var(5),
+                t.var(6),
+            ],
+            1,
+        ),
+        (NC_DESTROY, 1) => {
+            // The override sees a detached CWnd as soon as its base
+            // call returns, before the override itself returns.
+            put(cpu, obj.wrapping_add(32), 0);
+            put(cpu, t.var(2).wrapping_add(8), 0);
             Next::Done(value)
         }
         (DESTROY, 0) => Next::call(user32::address_of(cpu, "DestroyWindow"), &[t.var(2)], 1),

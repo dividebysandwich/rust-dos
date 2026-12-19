@@ -1,13 +1,14 @@
 #include <windows.h>
 static HANDLE file;
 static HMODULE mfc;
-static int cancel, attempts, imbalance;
+static int cancel, attempts, imbalance, failing, invoked;
 static DWORD lv[48];
 static DWORD app[256], dlg[64], list[64], av[41], dv[55];
 static void line(char *fmt, ...) {
   char text[512];
   DWORD wrote;
   va_list ap;
+  if (failing) return;
   va_start(ap, fmt);
   wvsprintfA(text, fmt, ap);
   va_end(ap);
@@ -68,6 +69,13 @@ static DWORD __fastcall exchange(DWORD *self, DWORD unused, DWORD *dx) {
 static DWORD __fastcall list_proc(DWORD *self, DWORD unused, DWORD msg,
                                   DWORD w, DWORD l) {
   if (msg == WM_APP + 3) return self == list ? 77 : 0;
+  if (msg == WM_NCDESTROY) {
+    DWORD result;
+    line("before base attached=%d", !!self[8]);
+    result = invoke(fn(6374), self, msg, w, l);
+    line("after base detached=%d", !self[8]);
+    return result;
+  }
   return invoke(fn(6374), self, msg, w, l);
 }
 static RECT before;
@@ -144,6 +152,10 @@ static DWORD __fastcall init_dialog(DWORD *self) {
 static DWORD __fastcall init_instance(DWORD *self) {
   HMODULE other;
   DWORD r, i, *s = (DWORD *)invoke(fn(1168), 0, 0, 0, 0);
+  if (failing) {
+    invoked |= 2;
+    return FALSE;
+  }
   line("instance self=%d", self == app);
   for (i = 0; i < 32; i++) {
     if (s[i] == (DWORD)app)
@@ -197,24 +209,53 @@ static DWORD __fastcall init_instance(DWORD *self) {
   return FALSE;
 }
 static DWORD __fastcall init_app(DWORD *self) {
+  if (failing) {
+    invoked |= 1;
+    return FALSE;
+  }
   line("init app=%d", self == app);
   line("init default=%u", invoke(fn(3922), self, 0, 0, 0));
   return TRUE;
 }
 static DWORD __fastcall exit_app(DWORD *self) {
+  if (failing) {
+    invoked |= 4;
+    return 39;
+  }
   line("exit app=%d base=%d", self == app, invoke(fn(2725), self, 0, 0, 0));
   return 73;
+}
+static void check_failure(void) {
+  static STARTUPINFOA si;
+  PROCESS_INFORMATION pi;
+  DWORD result;
+  char cmd[] = "PRB.EXE fail";
+  si.cb = sizeof si;
+  if (!CreateProcessA(NULL, cmd, NULL, NULL, FALSE, 0, NULL, NULL, &si, &pi))
+    ExitProcess(4);
+  if (WaitForSingleObject(pi.hProcess, 30000) != WAIT_OBJECT_0)
+    ExitProcess(5);
+  GetExitCodeProcess(pi.hProcess, &result);
+  line("failed init callbacks=%d minus one=%d", result & 7, !!(result & 8));
+  CloseHandle(pi.hProcess);
+  CloseHandle(pi.hThread);
 }
 void start(void) {
   DWORD r;
   HMODULE exe = GetModuleHandleA(NULL);
-  file = CreateFileA("C:\\PRB.TXT", GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, 0,
-                     NULL);
+  char *cmd = GetCommandLineA();
+  while (*cmd && *cmd != ' ') ++cmd;
+  failing = *cmd && !lstrcmpA(cmd, " fail");
+  if (!failing) {
+    file = CreateFileA("C:\\PRB.TXT", GENERIC_WRITE, 0, NULL, CREATE_NEW, 0, NULL);
+    if (file == INVALID_HANDLE_VALUE) ExitProcess(6);
+  }
   mfc = LoadLibraryA("MFC42.DLL");
   if (!mfc) {
     line("missing");
     ExitProcess(1);
   }
+  if (!failing) check_failure();
   line("module=%d ordinal only=%d", fn(1168) != 0,
        !GetProcAddress(mfc, "AfxGetModuleState"));
   r = invoke(fn(561), app, 0, 0, 0);
@@ -226,6 +267,7 @@ void start(void) {
   av[22] = (DWORD)init_instance;
   app[0] = (DWORD)av;
   r = ((DWORD(WINAPI *)(HMODULE, DWORD, char *, DWORD))fn(1576))(exe, 0, "", 1);
+  if (failing) ExitProcess(invoked | (r == (DWORD)-1 ? 8 : 0));
   line("winmain=%u", r);
   invoke(fn(815), app, 0, 0, 0);
   line("unbalanced=%d", imbalance);

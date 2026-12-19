@@ -468,10 +468,13 @@ against that DLL's results in `undname_vc6.txt`).
 
   The modal loop handles posted OK and Cancel commands and the selector's
   clicks. DDX_Control subclasses the dialog's control until it goes away.
-  A direct call to CDataExchange::Fail from DoDataExchange rejects the
-  edit without closing the dialog. Validation across guest exception
-  handlers, allocation failure through CMemoryException, extension DLL
-  resource chains and the nonmodal application loop are unsupported.
+  A direct call to CDataExchange::Fail from DoDataExchange without a
+  prepared control rejects the edit without closing the dialog. The
+  application destroys its CDialog only after DoModal returns. Destroying
+  a still-attached dialog, restoring focus to a prepared edit, validation
+  across guest exception handlers, allocation failure through
+  CMemoryException, extension DLL resource chains and the nonmodal
+  application loop are unsupported.
 
   `CRTDLL.DLL`, `MSVCRT20.DLL` and `MSVCRT40.DLL` are files of another
   kind (`forwarders.rs`): no stubs, only an export directory whose

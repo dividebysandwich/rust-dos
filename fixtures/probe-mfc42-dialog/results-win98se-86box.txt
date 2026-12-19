@@ -1,3 +1,4 @@
+failed init callbacks=1 minus one=1
 module=1 ordinal only=1
 app self=1
 app slots init=1 exit=1
@@ -32,6 +33,8 @@ init origin=1 unchanged=0 work center=1
 ok callback
 DDX owner=1 save=1
 control attached=1
+before base attached=1
+after base detached=1
 modal=1 detached=1 list detached=1
 resource DLL=1
 init has hwnd=1

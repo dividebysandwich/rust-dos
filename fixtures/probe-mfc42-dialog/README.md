@@ -23,13 +23,22 @@ probe also checks that GetProcAddress finds ordinal 1168 but not the
 internal dispatch name. The invoke helper pushes the explicit arguments
 for each call and checks that ESP returns to the starting value.
 
-The probe covers a modal application that returns FALSE from
+The helper first runs itself in a separate process with InitApplication
+returning FALSE. Its exit code records which callbacks ran (1 for
+InitApplication, 2 for InitInstance and 4 for ExitInstance) and whether
+AfxWinMain returned -1 (8). During normal modal teardown the derived
+control reads its window handle before and after the base WindowProc
+handles WM_NCDESTROY. During live CWnd destruction the derived method
+does not receive that message.
+
+The main process runs a modal application that returns FALSE from
 InitInstance. It checks the default exit value after a posted Cancel
-and overrides it with 73. The validation callback has no intervening
-exception handlers. The resource test selects an existing template,
-and the menu test repeats a lookup during the same dialog. These cases
-do not establish extension DLL search, modeless message processing,
-general object layouts or menu lifetime beyond that lookup.
+and overrides it with 73. The validation callback calls Fail directly
+without preparing a control or installing exception handlers. The
+resource test selects an existing template, and the menu test repeats
+a lookup during the same dialog. These cases do not establish extension
+DLL search, modeless message processing, general object layouts or menu
+lifetime beyond that lookup.
 
 Use an x86 Visual Studio 2019 developer command prompt to build the
 probe in an empty private folder. For PowerShell, set `$root` to the
