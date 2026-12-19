@@ -8249,6 +8249,7 @@ __non_rtti_object locator 8
 __badioinfo 36
 lc_time_c 512
 iostream 176
+ctype_locale 514
 
 VARS DDRAW.DLL
 IsLostCache 4096

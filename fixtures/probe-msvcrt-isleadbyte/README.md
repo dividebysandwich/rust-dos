@@ -15,14 +15,22 @@ and logs `n/a` for out-of-range test values (`-127`, `0x181`, `0x141`, `-191`).
 
 `results-win98se-86box.txt`:
 
+- Initially (`"C"`), `__mb_cur_max = 1` and `*_pctype == _ctype + 1`
+  (`780371AE` == `780371AC + 2`), all lead-byte bits `0`.
 - `setlocale(LC_ALL, "")` selects `English_United States.1252` with
-  `__mb_cur_max = 1` and all tested values returning `0`.
-- `setlocale(LC_ALL, ".932")` returns `NULL` on US Windows 98 SE (CP932 locale
+  `__mb_cur_max = 1`, pointing `*_pctype` at a separate heap table
+  (`00760C96`) while leaving `_ctype` (`780371AC`) unchanged; all tested
+  values return `0`.
+- `setlocale(0, "C")` and `setlocale(2, "C")` point `*_pctype` back to
+  `_ctype + 1` (`780371AE`).
+- `setlocale(2, ".932")` returns `NULL` on US Windows 98 SE (CP932 locale
   data is not installed).
+- `setlocale(4, "C")` (`LC_NUMERIC`) leaves `LC_CTYPE` unchanged.
 - `_setmbcp(932)` returns `0` and updates `_getmbcp()` to `932`, while leaving
-  `__mb_cur_max = 1`, `isleadbyte`, `_isctype`, and `_pctype` unchanged (`0`).
-- `isleadbyte(-127)`, `isleadbyte(0x181)`, and `_isctype(0x181, 0x8000)` all
-  return `0`.
+  `__mb_cur_max = 1`, `isleadbyte`, `_isctype`, `*_pctype`, and `_ctype`
+  unchanged (`0`).
+- `isleadbyte(-127)`, `isleadbyte(0x181)`, `isleadbyte(0x141)`,
+  `isleadbyte(-191)`, and `_isctype(0x181, 0x8000)` all return `0`.
 
 ## Key results on Windows 98 SE (86Box, Japanese, ACP 932)
 
