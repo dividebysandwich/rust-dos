@@ -36380,3 +36380,152 @@ fn alloc_console_gives_a_gui_program_the_console_s_standard_handles() {
     assert_eq!(code, 0xFF, "{text}");
     assert!(text.contains('x'), "{text}");
 }
+
+/// See the Windows 98 SE run in tests/win32/data/getadaptersinfo/prb.txt.
+#[test]
+fn get_adapters_info_sizes_then_fills_the_disconnected_adapter() {
+    let imports: &[(&str, &[&str])] = &[
+        ("IPHLPAPI.DLL", &["GetAdaptersInfo"]),
+        ("KERNEL32.DLL", &["ExitProcess", "SetLastError", "GetLastError"]),
+    ];
+    let exe = program(BASE, false, imports, &[0xcc; 1024], |a, l| {
+        let mut wrong = a.create_label();
+        let size = l.at(0);
+        let buf = l.at(4);
+        for (i, room) in [0, 639, 640, 800].into_iter().enumerate() {
+            a.mov(edi, buf as u32)?;
+            a.mov(ecx, 201)?;
+            a.mov(eax, 0xcccc_ccccu32)?;
+            a.rep().stosd()?;
+            a.mov(dword_ptr(size), room)?;
+            a.push(12345)?;
+            a.call(l.import(2))?;
+            a.push(size as i32)?;
+            a.push(if i == 0 { 0 } else { buf as i32 })?;
+            a.call(l.import(0))?;
+            a.cmp(eax, if room < 640 { 111 } else { 0 })?;
+            a.jne(wrong)?;
+            a.call(l.import(3))?;
+            a.test(eax, eax)?;
+            a.jne(wrong)?;
+            a.cmp(dword_ptr(size), room.max(640))?;
+            a.jne(wrong)?;
+            if room < 640 {
+                a.cmp(dword_ptr(buf), 0xcccc_ccccu32 as i32)?;
+                a.jne(wrong)?;
+            } else {
+                for (offset, value) in [
+                    (0, 0),
+                    (268, i32::from_le_bytes(*b"PPP ")),
+                    (412, 0x0100_0002),
+                    (512, i32::from_le_bytes(*b"255.")),
+                    (636, 0x12ce_a600),
+                    (796, if room == 800 { 0 } else { 0xcccc_ccccu32 as i32 }),
+                    (room as u64, 0xcccc_ccccu32 as i32),
+                ] {
+                    a.cmp(dword_ptr(buf + offset), value)?;
+                    a.jne(wrong)?;
+                }
+            }
+        }
+        a.push(12345)?;
+        a.call(l.import(2))?;
+        a.push(0)?;
+        a.push(buf as i32)?;
+        a.call(l.import(0))?;
+        a.cmp(eax, 87)?;
+        a.jne(wrong)?;
+        a.call(l.import(3))?;
+        a.cmp(eax, 12345)?;
+        a.jne(wrong)?;
+        a.push(42)?;
+        a.call(l.import(1))?;
+        a.set_label(&mut wrong)?;
+        a.push(99)?;
+        a.call(l.import(1))
+    });
+    let mut cpu = Cpu::new(scratch("adapters", &[("T.EXE", exe)]));
+    cpu.bus.win32.enabled = true;
+    cpu.bus.win32.version = rust_dos::config::WindowsVersion::Win98Se;
+    cpu.host_console = Some(HostConsole::default());
+    cpu.load_shell();
+    assert!(cpu.load_executable("T.EXE", None));
+    assert!(run_to_exit(&mut cpu, 200), "{}", printed(&cpu));
+    assert_eq!(cpu.errorlevel, 42, "{}", printed(&cpu));
+}
+
+/// A caller that used a supplied DLL on main must still reach exports
+/// that the built-in IPHLPAPI does not have.
+#[test]
+fn iphlpapi_defers_to_the_programs_dll_and_the_configured_dll_folder() {
+    let imports: &[(&str, &[&str])] = &[
+        ("IPHLPAPI.DLL", &["Seven"]),
+        ("KERNEL32.DLL", &["ExitProcess"]),
+    ];
+    let exe = program(BASE, false, imports, &[0; 4], |a, l| {
+        a.call(l.import(0))?;
+        a.push(eax)?;
+        a.call(l.import(1))
+    });
+    for folder in ["", "WINDOWS/SYSTEM", "WINDOWS", "DLLS"] {
+        let dir = scratch("iphlpapi_copy", &[("T.EXE", exe.clone())]);
+        let dlls = dir.join(folder);
+        fs::create_dir_all(&dlls).unwrap();
+        fs::write(dlls.join("IPHLPAPI.DLL"), seven_dll()).unwrap();
+        let mut cpu = Cpu::new(dir);
+        cpu.bus.win32.enabled = true;
+        cpu.bus.win32.version = rust_dos::config::WindowsVersion::Win98Se;
+        if folder == "DLLS" {
+            cpu.bus.win32.guest_dlls = Some(dlls);
+        }
+        cpu.host_console = Some(HostConsole::default());
+        cpu.load_shell();
+        assert!(cpu.load_executable("T.EXE", None));
+        assert!(run_to_exit(&mut cpu, 200), "{folder}: {}", printed(&cpu));
+        assert_eq!(cpu.errorlevel, 7, "{folder}: {}", printed(&cpu));
+    }
+}
+
+/// A bare name must reuse a supplied IPHLPAPI even when its folder
+/// isn't on the DLL search path. Both loads hold a reference.
+#[test]
+fn iphlpapi_loaded_by_path_stays_the_one_loaded_by_name() {
+    let names = &["LoadLibraryA", "FreeLibrary", "GetProcAddress", "ExitProcess"];
+    let data = b"C:\\OTHER\\IPHLPAPI.DLL\0Seven\0";
+    let exe = program(BASE, false, &[("KERNEL32.DLL", names)], data, |a, l| {
+        let mut wrong = a.create_label();
+        a.push(l.at(0) as i32)?;
+        a.call(l.import(0))?;
+        a.test(eax, eax)?;
+        a.je(wrong)?;
+        a.mov(ebx, eax)?;
+        a.push(l.at(b"C:\\OTHER\\".len() as u32) as i32)?;
+        a.call(l.import(0))?;
+        a.cmp(eax, ebx)?;
+        a.jne(wrong)?;
+        a.push(ebx)?;
+        a.call(l.import(1))?;
+        a.push(l.at((data.len() - 6) as u32) as i32)?;
+        a.push(ebx)?;
+        a.call(l.import(2))?;
+        a.test(eax, eax)?;
+        a.je(wrong)?;
+        a.call(eax)?;
+        a.push(eax)?;
+        a.call(l.import(3))?;
+        a.set_label(&mut wrong)?;
+        a.push(99)?;
+        a.call(l.import(3))
+    });
+    let dir = scratch("iphlpapi_path", &[("T.EXE", exe)]);
+    fs::create_dir(dir.join("OTHER")).unwrap();
+    fs::write(dir.join("OTHER/IPHLPAPI.DLL"), seven_dll()).unwrap();
+    let mut cpu = Cpu::new(dir);
+    cpu.bus.win32.enabled = true;
+    cpu.bus.win32.version = rust_dos::config::WindowsVersion::Win98Se;
+    cpu.host_console = Some(HostConsole::default());
+    cpu.load_shell();
+    assert!(cpu.load_executable("T.EXE", None));
+    assert!(run_to_exit(&mut cpu, 200), "{}", printed(&cpu));
+    assert_eq!(cpu.errorlevel, 7, "{}", printed(&cpu));
+}
