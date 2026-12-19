@@ -1100,7 +1100,8 @@ fn set_bits(
     let rle = matches!(info.compression, BI_RLE8 | BI_RLE4);
     let lines = lines as u16;
     let one_bit = matches!(dest, upload::Dest::Mono | upload::Dest::Section(1));
-    // RLE codes of too few lines into 1 bit set nothing and return 0.
+    // RLE codes of too few lines into 1 bit, a monochrome bitmap's or a
+    // section's alike, set nothing and return 0.
     let short = rle && one_bit && short_of_one_bit(info.width, height, lines);
     // The scan line the rows set begin on, how many, and what it returns.
     let placed = if dest == upload::Dest::Other
@@ -1187,6 +1188,17 @@ fn set_bits(
     // RLE codes and deeper colours go into a 1-bit section by the rule
     // into a monochrome bitmap, white to its entry nearer white (gaps.c).
     let inverted = !dst.mono && dst.bpp == 1 && white_entry(&dst.colors) == 0;
+    // 16-bit 5:5:5 bits into a bitmap of 5:6:5 take a 0 as green's
+    // sixth bit: on the Trio64 at 16 bits, BitBlt from such a bitmap
+    // into a 1-bit section gave 1150 pixels other than SetDIBits
+    // straight into it, as the low bit 0 does and the top bit repeated
+    // doesn't (gaps-pii350-trio64-w32-16.txt). Other paths into 5:6:5
+    // aren't logged and widen as `draw::convert` does.
+    let widen = src.bpp == 16
+        && dst.bpp == 16
+        && !dst.mono
+        && src.masks == surface::default_masks(16)
+        && dst.masks == [0xF800, 0x07E0, 0x001F];
     let width = info.width.max(0) as usize;
     // Row `r` of `src` goes on the bitmap's row height - first - n + r,
     // for either row order: `src` has its rows top first.
@@ -1204,6 +1216,8 @@ fn set_bits(
                 v
             } else if dst.mono || (dst.bpp == 1 && (src.bpp > 8 || rle)) {
                 (mono.white(src.color_of(v), v, x) != inverted) as u32
+            } else if widen {
+                (v & 0x7FE0) << 1 | v & 0x1F
             } else {
                 if rare {
                     xlat.get_rare(&src, v, x, &dst)
@@ -1273,15 +1287,21 @@ fn set_bits(
 /// Whether SetDIBits of `lines` (from 0x8000 aside) of a `width` x
 /// `height` picture's RLE codes from scan 0 into a monochrome bitmap or
 /// a 1-bit DIB section sets nothing and returns 0. On Windows 98 SE it
-/// set those lines and returned 1 where the rows left out took at most
-/// 20 bytes as a monochrome bitmap's rows, of 16-bit words: in every
-/// listing of `onebit-*.txt` (14 sizes, monochrome bitmaps) where the
-/// whole picture still worked, and `gaps-*.txt`'s `few` (64x40, 39
-/// lines, also into a section). Below that, `few` set nothing and
-/// returned 0 for 1, 2, 3 and 20 lines, at each depth on both cards.
-/// `onebit-` mostly returned 1 there and set fewer rows than asked, or
-/// returned 0 and set one: Windows reads memory it shouldn't there
-/// (#4632). A limit of 21 to 23 bytes would fit too. Win16 returned 1
+/// set those lines and returned 1 where the DIB's rows left out took
+/// less than 24 bytes as a monochrome bitmap's rows, of 16-bit words, 22
+/// at most: in every listing of `onebit-*.txt` (14 sizes, monochrome
+/// bitmaps), `onem-*.txt` and `onemt-*.txt` (16x16 and widths of 8, 12,
+/// 16, 20, 24 and 40, monochrome bitmaps and sections, as tall as the
+/// DIB and 80 rows tall) where the whole picture still worked, and
+/// `gaps-*.txt`'s `few` (64x40, 39 lines, also into a section). 16x16
+/// set from 5 lines, 11 rows of 2 bytes left out, 20 and 24 wide from
+/// 35, 5 rows of 4, and 40 wide from 37, 3 rows of 6: rows of bytes,
+/// of pixels and of DWORDs, a section's own, would set more or fewer.
+/// Into a bitmap taller than the DIB the rows left out are the DIB's.
+/// Below that, `few` set nothing and returned 0 for 1, 2, 3 and 20
+/// lines, at each depth on both cards. The listings mostly returned 1
+/// there and set fewer rows than asked, or returned 0 and set one:
+/// Windows reads memory it shouldn't there (#4632). Win16 returned 1
 /// for one line in `few` and set nothing, just before a call of two
 /// lines that never came back, so Win16 programs get Win32's results,
 /// which were the same at each depth on both cards (#4598). The last
@@ -1290,7 +1310,7 @@ fn set_bits(
 fn short_of_one_bit(width: i32, height: i32, lines: u16) -> bool {
     let row_bytes = (width.max(0) as u32).div_ceil(16) * 2;
     let left_out = (height.max(0) as u32).saturating_sub(u32::from(lines));
-    lines > 0 && lines < 0x8000 && left_out * row_bytes > 20
+    lines > 0 && lines < 0x8000 && left_out * row_bytes >= 24
 }
 
 /// The entry of a 1-bit DIB section's two `colors` (COLORREFs) that

@@ -33,21 +33,24 @@ numbers. No game's data is in them.
   sections.
 - `gaps.c` (`GAPS16.EXE`, `GAPS32.EXE`, log `GAPS.LOG`) logs the last
   error, RLE codes into 1-bit sections, blits of deep colors into
-  sections, what marks a DC, the largest bitmaps and top-down line
-  counts from 0x8000; `ONE_BIT` (`ONEBIT32.EXE`) RLE pictures of 14
-  sizes into a monochrome bitmap. `MORE_TABLES` (`GAPST32.EXE`) has the
-  colors and blits alone, into 1-bit sections of white and black, the
-  random pair the other way round, ffffff and 000080, and c0c0c0 and
-  404040, 003c00 and 0000c8, ff0000 and 006600, and c80000 and 006400,
-  each either way round, and `SPLIT_TABLES` (`GAPSW32.EXE`) the same of
-  ff0000 and 787878, 0000ff and 00fa00, and ff0000 and 0000ff, each
-  either way round. `MORE_ERRORS` (`GAPSE32.EXE`) logs the last error,
-  and whether the DC was marked, for RLE codes of no size, 1-bit
-  sections wider, shorter and taller than the DIB, no BITMAPINFO, and
-  CreateDIBitmap's other failures. Its Win16 build has no blits or
-  errors, and lists SetDIBits of deeper bits into 1-bit sections read
-  back by GetPixel instead; with `MORE_TABLES` (`GAPST16.EXE`) it stops
-  after those. Its full run stops in `few` (below).
+  sections, what marks a DC, the largest bitmaps and top-down line counts
+  from 0x8000; `ONE_BIT` (`ONEBIT32.EXE`) RLE pictures of 14 sizes into a
+  monochrome bitmap, `ONE_MORE` (`ONEM32.EXE`) the line counts of 7 more
+  sizes into monochrome bitmaps and 1-bit sections, as tall as the DIB and
+  80 rows tall, and `ONE_TALL` (`ONEMT32.EXE`) the taller ones alone,
+  sections first. `MORE_TABLES` (`GAPST32.EXE`) has the colors and blits
+  alone, into 1-bit sections of white and black, the random pair the other
+  way round, ffffff and 000080, and c0c0c0 and 404040, 003c00 and 0000c8,
+  ff0000 and 006600, and c80000 and 006400, each either way round, and
+  `SPLIT_TABLES` (`GAPSW32.EXE`) the same of ff0000 and 787878, 0000ff and
+  00fa00, and ff0000 and 0000ff, each either way round. `MORE_ERRORS`
+  (`GAPSE32.EXE`) logs the last error, and whether the DC was marked, for
+  RLE codes of no size, 1-bit sections wider, shorter and taller than the
+  DIB, no BITMAPINFO, and CreateDIBitmap's other failures. Its Win16 build
+  has no blits or errors, and lists SetDIBits of deeper bits into 1-bit
+  sections read back by GetPixel instead; with `MORE_TABLES`
+  (`GAPST16.EXE`) it stops after those. Its full run stops in `few`
+  (below).
 - `depth.c` (`DEPTH8.EXE` to `DEPTH32.EXE`) sets the desktop's depth,
   then starts `C:\CAL.EXE`, the probe.
 - `ret.c` logs SetDIBits' return values and the bitmap's first and
@@ -88,8 +91,9 @@ numbers. No game's data is in them.
 
 `build.sh` builds them all with Open Watcom (`WATCOM` set to it).
 `build-mingw.sh` builds `GAPST32.EXE`, `GAPSW32.EXE`, `INVM32.EXE`,
-`GAPSE32.EXE` and the depth changers with MinGW-w64's i686 compiler
-instead, with `start.c` for their entry point.
+`GAPSE32.EXE`, `ONEM32.EXE`, `ONEMT32.EXE` and the depth changers with
+MinGW-w64's i686 compiler instead, with `start.c` for their entry
+point.
 
 ## Running them
 
@@ -143,10 +147,11 @@ machine; `f16-` is `CALF16.EXE` and `m-` `CALM16.EXE` or `CALM32.EXE`;
 `first-`, `huge2-`, `edge-`, `clear-`, `inv-` and `modes-` the other
 probes', `gaps-` and `onebit-` `gaps.c`'s, `p-` `CALP16.EXE`'s or
 `CALP32.EXE`'s and `t-` `CALT32.EXE`'s, `gapst-` `GAPST32.EXE`'s,
-`gapsw-` `GAPSW32.EXE`'s, `gapse-` `GAPSE32.EXE`'s and `invm-`
-`INVM32.EXE`'s, at the depth at their end. The `-partial` logs are runs
-that ended in a crash (below): Win16's `ret3-`, `rows-` and `edge-`, and
-Win32's `clear-`.
+`gapsw-` `GAPSW32.EXE`'s, `gapse-` `GAPSE32.EXE`'s, `onem-`
+`ONEM32.EXE`'s, `onemt-` `ONEMT32.EXE`'s and `invm-` `INVM32.EXE`'s, at
+the depth at their end. The `-partial` logs are runs that ended in a
+crash (below): Win16's `ret3-`, `rows-` and `edge-`, and Win32's
+`clear-`.
 
 ### Time
 
@@ -295,17 +300,24 @@ same at each depth but where it says:
   their rows and return 1. From 0x8000 lines, or from a scan line past
   0, they set nothing and return 0, but from scan 1 at an 8-bit desktop
   it returned 1, and from scan 2 it faulted (below). Of fewer lines than
-  the picture has, they set those lines and return 1 where the rows left
-  out take at most 20 bytes as a monochrome bitmap's rows of 16-bit
-  words: that fits every `lines:` listing of `onebit-` where the whole
-  picture still worked, 14 sizes from 1x1 to 416x158, and `few` of
-  `gaps-` (64x40: 39 lines, into a section too). A limit of 21 to 23
-  bytes would fit too. Below it, `few` set nothing and returned 0 for 1,
-  2, 3 and 20 lines at every depth on both cards, and rust-dos does so,
-  with the last error 87, which wasn't logged there. `onebit-` mostly
-  returned 1 there and set fewer rows than asked, or returned 0 and set
-  one row, and `p-`'s `part_bitmap1_rle8` returned 1: Windows reads
-  memory it shouldn't there (#4632).
+  the picture has, they set those lines and return 1 where the DIB's
+  rows left out take less than 24 bytes as a monochrome bitmap's rows of
+  16-bit words, so 22 at most: that fits every `lines:` listing of
+  `onebit-`, `onem-` and `onemt-` where the whole picture still worked,
+  14 sizes from 1x1 to 416x158, 16x16 and 40 rows of 8, 12, 16, 20, 24
+  and 40 pixels, and `few` of `gaps-` (64x40: 39 lines). Sections follow
+  the same rows of words, and a bitmap taller than the DIB (80 rows)
+  the DIB's rows left out: 16x16 set from 5 lines (11 rows of 2 bytes
+  left out), 20 and 24 wide from 35 (5 rows of 4) and 40 wide from 37
+  (3 rows of 6) into each. Rows of bytes, of pixels or of a section's
+  DWORDs would set from other counts. Below it, `few` set nothing and
+  returned 0 for 1, 2, 3 and 20 lines at every depth on both cards, and
+  rust-dos does so, with the last error 87, which wasn't logged there.
+  The listings mostly returned 1 there and set fewer rows than asked,
+  or returned 0 and set one row, and `p-`'s `part_bitmap1_rle8`
+  returned 1: Windows reads memory it shouldn't there (#4632). Each run
+  of `onem-` and `onemt-` spoilt that memory at a 12x40 picture into a
+  bitmap 80 rows tall, after which nothing was set for any count.
 - A bitmap narrower, wider or shorter than the DIB gets nothing, of
   every format into every target.
 - CreateDIBitmap without a DC makes nothing, in Win32 and Win16.
@@ -352,6 +364,14 @@ same at each depth but where it says:
   `gapst-` and `gapsw-` at 16 bits). rust-dos's bitmaps of the display's
   format are 5:6:5 at 16 bits on every card, as the Trio64's driver made
   them, so on the ViRGE its results depart from Windows' there (#4610).
+  SetDIBits of 5:5:5 bits into the Trio64's bitmap gave green a 0 as its
+  sixth bit: BitBlt from it then gave 1150 of 4096 pixels other than
+  SetDIBits straight into the section, and the 48 listed, as rust-dos
+  does. Green's top bit repeated, as the conversions between other
+  formats do, gives 1119 and misses x=95's 003363. CreateDIBitmap's
+  CBM_INIT goes the same way in rust-dos; blits, StretchDIBits and
+  SetDIBitsToDevice of 5:5:5 into such a bitmap weren't logged and keep
+  the top bit repeated.
   At 24 bits the ViRGE's bitmap of 5:6:5 bits set by SetDIBits went into
   1 bit otherwise than rust-dos's for 3 of the 127 values listed, in
   every line. No widening of 5:6:5 to 8 bits a channel that was tried

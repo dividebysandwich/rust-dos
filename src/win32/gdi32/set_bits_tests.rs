@@ -1325,8 +1325,10 @@ fn rle_of_fewer_lines_into_one_bit_is_windows() {
 }
 
 /// gaps.c's ONEBIT32.EXE: RLE codes of 14 sizes into a monochrome bitmap
-/// and their line counts, at 8 and 24 bits.
-const ONEBIT: [(DesktopDepth, &str); 2] = [
+/// and their line counts, at 8 and 24 bits; and ONEM32.EXE and
+/// ONEMT32.EXE: those of 7 more into monochrome bitmaps and 1-bit
+/// sections, as tall as the DIB and taller, at 8 bits.
+const ONEBIT: [(DesktopDepth, &str); 4] = [
     (
         DesktopDepth::Palette,
         include_str!("../../../fixtures/probe-gdi-upload/results/onebit-pii350-virge-w32-8.txt"),
@@ -1335,17 +1337,28 @@ const ONEBIT: [(DesktopDepth, &str); 2] = [
         DesktopDepth::TrueColor24,
         include_str!("../../../fixtures/probe-gdi-upload/results/onebit-pii350-virge-w32-24.txt"),
     ),
+    (
+        DesktopDepth::Palette,
+        include_str!("../../../fixtures/probe-gdi-upload/results/onem-pii350-virge-w32-8.txt"),
+    ),
+    (
+        DesktopDepth::Palette,
+        include_str!("../../../fixtures/probe-gdi-upload/results/onemt-pii350-virge-w32-8.txt"),
+    ),
 ];
 
-/// RLE codes into a monochrome bitmap set the lines asked for and
-/// return 1 from the count where the rows left out take 20 bytes or
-/// less, as Windows 98 SE did in every `lines:` listing of
-/// ONEBIT32.EXE where the whole picture still worked. Each listing
-/// gives the counts where what Windows did changed: the last is that
-/// count. Below it rust-dos sets nothing and returns 0, as `few` logged
+/// RLE codes into a monochrome bitmap or a 1-bit section set the lines
+/// asked for and return 1 from the count where the DIB's rows left out
+/// take less than 24 bytes as rows of 16-bit words, as Windows 98 SE
+/// did in every `lines:` listing of ONEBIT32.EXE, ONEM32.EXE and
+/// ONEMT32.EXE where the whole picture still worked. Each listing gives
+/// the counts where what Windows did changed: the last is that count.
+/// Below it rust-dos sets nothing and returns 0, as `few` logged
 /// (above), where these listings mostly returned 1 and set fewer rows
 /// (#4632). Listings where Windows set nothing for any count, the whole
-/// picture too, follow memory that its earlier calls spoilt.
+/// picture too, follow memory that its earlier calls spoilt: each run
+/// of ONEM32.EXE and ONEMT32.EXE spoilt it at a 12x40 picture into a
+/// bitmap 80 rows tall.
 #[test]
 fn rle_of_fewer_lines_into_mono_set_them_from_where_windows_did() {
     let mut ran = 0;
@@ -1357,7 +1370,15 @@ fn rle_of_fewer_lines_into_mono_set_them_from_where_windows_did() {
             let rle4 = words[0] == "rle4";
             let (w, h) = words[1].split_once('x').unwrap();
             let (w, h): (u32, u32) = (w.parse().unwrap(), h.parse().unwrap());
-            let size: u32 = words[2].parse().unwrap();
+            // ONEM32.EXE's: "into mono 24x80" or "into section1 24x40".
+            let (section, tall) = if words[2] == "into" {
+                let tall = words[4].split_once('x').unwrap().1.parse().unwrap();
+                (words[3] == "section1", tall)
+            } else {
+                (false, h)
+            };
+            let at = words.iter().position(|&w| w == "bytes").unwrap() - 1;
+            let size: u32 = words[at].parse().unwrap();
             let tail: u8 = words[words.len() - 1].parse().unwrap();
             let changes: Vec<[u32; 3]> = changes
                 .split_whitespace()
@@ -1394,12 +1415,12 @@ fn rle_of_fewer_lines_into_mono_set_them_from_where_windows_did() {
                     cpu.bus.guest_write_32(INFO + 4 * i as u32, word);
                 }
                 cpu.bus.guest_write_bytes(BITS, &codes);
-                let image = white_one_bit(&mut cpu, screen, false, w, h);
+                let image = white_one_bit(&mut cpu, screen, section, w, tall);
                 let args = [screen, image, 0, n, BITS, INFO, 0];
                 let got = bitmap::set_di_bits(&mut cpu, &args).unwrap();
                 let mem = dc::create_compatible_dc(&mut cpu, &[screen]).unwrap();
                 dc::select_object(&mut cpu, &[mem, image]);
-                let rows = (0..h)
+                let rows = (0..tall)
                     .filter(|&y| draw::get_pixel(&mut cpu, &[mem, 0, y]).unwrap() & 0xFF_FFFF == 0)
                     .count() as u32;
                 [n, got, rows]
@@ -1758,6 +1779,122 @@ fn one_bit_sections_take_windows_entries() {
     }
     assert!(misses.is_empty(), "{} differ:\n{}", misses.len(), misses.join("\n"));
     assert_eq!(displays, 8, "the Trio64's display bitmap lines");
+}
+
+/// gaps.c's blits through a bitmap of the display's format on the
+/// Trio64 at 16 bits: SetDIBits filled the 5:6:5 bitmap from 16-bit
+/// 5:5:5, 5:6:5, 24- and 32-bit bits, then BitBlt took it into a 1-bit
+/// section. As many pixels differ from SetDIBits straight into the
+/// section as in the log, and the first 48 that differ are those it
+/// lists. 5:5:5 green got a 0 as its sixth bit there: with the top bit
+/// repeated instead, x=95's 003363 goes to 1 and 1119 pixels differ.
+#[test]
+fn trio64_display_bitmaps_take_windows_bits() {
+    const BW: u32 = 128;
+    const BH: u32 = 32;
+    let log = GAPS[1].1;
+    let (mut cpu, screen) = gaps_machine(GAPS[1].0);
+    let memory = dc::create_compatible_dc(&mut cpu, &[screen]).unwrap();
+    let other = dc::create_compatible_dc(&mut cpu, &[screen]).unwrap();
+    let section_at = BITS + 0x10_0000;
+    let entries = |cpu: &mut Cpu| -> Vec<u32> {
+        (0..BW * BH)
+            .map(|i| {
+                let byte = cpu.bus.guest_read_8(section_at + i / BW * BW / 8 + i % BW / 8);
+                u32::from(byte >> (7 - i % 8) & 1)
+            })
+            .collect()
+    };
+    let mut misses = Vec::new();
+    let mut ran = 0;
+    let lines: Vec<&str> = log.lines().collect();
+    for (at, line) in lines.iter().enumerate() {
+        let Some(rest) = line.strip_prefix("blits: ") else {
+            continue;
+        };
+        let Some((format, rest)) = rest.split_once(", BitBlt from a display bitmap (16 bits), ")
+        else {
+            continue;
+        };
+        let Some(name) = rest.strip_prefix("section1 ") else {
+            continue;
+        };
+        let (name, count) = name.split_once(": ").unwrap();
+        let want: usize = count.split(' ').next().unwrap().parse().unwrap();
+        // The section's table from its colors: line, COLORREFs.
+        let key = format!("colors: rle8 into section1 {name} returned=");
+        let colors = lines.iter().find(|l| l.starts_with(&key)).unwrap();
+        let color = |key: &str| {
+            let at = colors.find(key).unwrap() + key.len();
+            let c = u32::from_str_radix(&colors[at..at + 6], 16).unwrap();
+            c >> 16 | c & 0xFF00 | (c & 0xFF) << 16
+        };
+        let table = [color("entry0="), color("entry1=")];
+        // blit_source: pixels of three random bytes each, seed 4711.
+        let mut seed: u32 = 4711;
+        let mut rnd = || {
+            seed = seed.wrapping_mul(1_103_515_245).wrapping_add(12345);
+            (seed >> 16) & 0x7FFF
+        };
+        let (bpp, compression) = match format {
+            "rgb16 5:5:5" => (16, 0),
+            "rgb16 5:6:5" => (16, 3),
+            "rgb24" => (24, 0),
+            _ => (32, 0),
+        };
+        let mut values = Vec::new();
+        let mut bytes = Vec::new();
+        for _ in 0..BW * BH {
+            let (r, g, b) = (rnd() & 255, rnd() & 255, rnd() & 255);
+            let v = match format {
+                "rgb16 5:5:5" => (r >> 3) << 10 | (g >> 3) << 5 | b >> 3,
+                "rgb16 5:6:5" => (r >> 3) << 11 | (g >> 2) << 5 | b >> 3,
+                _ => r << 16 | g << 8 | b,
+            };
+            values.push(v);
+            bytes.extend(v.to_le_bytes().into_iter().take(bpp as usize / 8));
+        }
+        let header = [40, BW, BH, 1 | bpp << 16, compression, 0, 0, 0, 0, 0];
+        for (i, word) in header.into_iter().chain(MASKS_565).enumerate() {
+            cpu.bus.guest_write_32(INFO + 4 * i as u32, word);
+        }
+        cpu.bus.guest_write_bytes(BITS, &bytes);
+        let image = section_of(&mut cpu, 1, &table, BW, BH, section_at);
+        bitmap::set_di_bits(&mut cpu, &[screen, image, 0, BH, BITS, INFO, 0]);
+        let reference = entries(&mut cpu);
+        let ddb = bitmap::create_compatible_bitmap(&mut cpu, &[screen, BW, BH]).unwrap();
+        bitmap::set_di_bits(&mut cpu, &[screen, ddb, 0, BH, BITS, INFO, 0]);
+        cpu.bus.guest_write_bytes(section_at, &[0; (BW * BH / 8) as usize]);
+        dc::select_object(&mut cpu, &[memory, image]);
+        dc::select_object(&mut cpu, &[other, ddb]);
+        draw::bit_blt(&mut cpu, &[memory, 0, 0, BW, BH, other, 0, 0, 0x00CC_0020]);
+        let got = entries(&mut cpu);
+        let wrong: Vec<usize> = (0..got.len()).filter(|&i| got[i] != reference[i]).collect();
+        if wrong.len() != want {
+            misses.push(format!("{line}: {} differ", wrong.len()));
+        }
+        // The listing of the first 48 that differ.
+        let listed: Vec<String> = wrong
+            .iter()
+            .take(48)
+            .map(|&i| {
+                let (x, v) = (i as u32 % BW, values[i]);
+                format!("  x={x} value {v:06x} got {}, SetDIBits {}", got[i], reference[i])
+            })
+            .collect();
+        let logged: Vec<&str> = lines[at + 1..]
+            .iter()
+            .take_while(|l| l.starts_with("  x="))
+            .copied()
+            .collect();
+        if listed != logged {
+            let first = listed.iter().zip(&logged).find(|(a, b)| a != b);
+            misses.push(format!("{line}: listing differs, first {first:?}"));
+        }
+        ran += 1;
+    }
+    assert_eq!(ran, 8, "the display bitmap lines into 1-bit sections");
+    assert!(misses.is_empty(), "{}", misses.join("\n"));
 }
 
 /// CreateDIBSection makes nothing over 0xFFFF pixels wide or high, with no

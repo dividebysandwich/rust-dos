@@ -46,6 +46,11 @@
    ONEBIT32.EXE (-dONE_BIT) has RLE codes into monochrome bitmaps alone:
    whole pictures of several sizes and all their line counts.
 
+   ONEM32.EXE (-dONE_MORE) has only the line counts, of widths that
+   tell the rows' units apart, into monochrome bitmaps and into 1-bit
+   sections, as tall as the DIB and taller. ONEMT32.EXE (-dONE_TALL)
+   has only the taller ones, sections first.
+
    CreateDIBSection is taken from GDI by name in Win16, whose import
    library for Windows 3.1 lacks it. */
 #include <windows.h>
@@ -1062,6 +1067,14 @@ static void few(void)
             }
 }
 
+#ifdef ONE_TALL
+#define ONE_MORE
+#endif
+
+#ifdef ONE_MORE
+#define ONE_BIT
+#endif
+
 #ifdef ONE_BIT
 /* ---- ONEBIT32.EXE ---- */
 /* RLE codes of a `w` x `h` DIB, every row of `runs` runs of black, at
@@ -1092,21 +1105,60 @@ static DWORD black_codes(int rle4, int w, int h, int runs, int tail)
     return dib.header.biSizeImage;
 }
 
-static int try_codes(int w, int h, UINT start, UINT lines, int sectioned, int *set_rows)
+/* The DIB's codes into a bitmap `w` x `th`, monochrome or a 1-bit
+   section with `sectioned`: what SetDIBits returned, and in `set_rows`
+   the bitmap's rows it made black. */
+static int try_codes(int w, int th, UINT start, UINT lines, int sectioned, int *set_rows)
 {
     HDC dc = CreateDC("DISPLAY", NULL, NULL, NULL);
-    HBITMAP image = target(dc, sectioned, BLACK_WHITE, w, h), old;
+    HBITMAP image = target(dc, sectioned, BLACK_WHITE, w, th), old;
     int r, x;
-    fill(image, w, h);
+    fill(image, w, th);
     r = set(dc, image, start, lines);
     old = SelectObject(memory, image);
-    for (x = 0, *set_rows = 0; x < h; ++x)
+    for (x = 0, *set_rows = 0; x < th; ++x)
         *set_rows += !(GetPixel(memory, 0, x) & 0xFFFFFFL);
     SelectObject(memory, old);
     DeleteObject(image);
     DeleteDC(dc);
     return r;
 }
+
+#ifdef ONE_MORE
+/* Each picture's line counts from 1 into bitmaps `th` rows tall (the
+   DIB's height for 0): what it returned and the rows set, at each
+   change, as one_bit's lines: listings. */
+static void more_lines(int sectioned, int th)
+{
+    /* Widths of 12, 20, 24 and 40 have rows of 16-bit words, of bytes
+       and of pixels in other ratios; 16 and 40 have DWORD rows other
+       than word rows. */
+    static const int sizes[7][2] = {{16, 16}, {24, 40}, {40, 40}, {12, 40},
+                                    {20, 40}, {16, 40}, {8, 40}};
+    char line[400];
+    int i, k, r, rows_set;
+    for (i = 0; i < 7; ++i)
+        for (k = 0; k < 8; ++k) {
+            const int *z = sizes[i];
+            int runs = k & 2 ? (z[0] + 15) / 16 : (z[0] + 254) / 255;
+            int tall = th ? th : z[1], lines, last = -2, n;
+            DWORD size = black_codes(k & 1, z[0], z[1], runs, k & 4 ? 3 : 0);
+            n = sprintf(line, "lines: %s %dx%d into %s %dx%d, %lu bytes, tail %d:",
+                        k & 1 ? "rle4" : "rle8", z[0], z[1], sectioned ? "section1" : "mono",
+                        z[0], tall, size, k & 4 ? 3 : 0);
+            for (lines = 1; lines <= z[1] + 1; ++lines) {
+                int want = lines > z[1] ? z[1] : lines, state;
+                r = try_codes(z[0], tall, 0, lines, sectioned, &rows_set);
+                state = r * 4 + (rows_set == 0 ? 0 : rows_set == want ? 1 : 2);
+                if (state != last && n < 360)
+                    n += sprintf(line + n, " %d:%d/%d", lines, r, rows_set);
+                last = state;
+            }
+            strcpy(line + n, "\r\n");
+            say(line);
+        }
+}
+#endif
 
 /* Whole pictures of each size, forward and then backward, then each
    size's line counts from 1: which set something, as first count,
@@ -1241,7 +1293,19 @@ int PASCAL WinMain(HINSTANCE instance, HINSTANCE previous, LPSTR cmd, int show)
     sprintf(line, "version=%08lx desktop bits=%d\r\n", GetVersion(),
             GetDeviceCaps(screen, BITSPIXEL) * GetDeviceCaps(screen, PLANES));
     say(line);
-#ifdef ONE_BIT
+#ifdef ONE_TALL
+    more_lines(1, 80);
+    more_lines(0, 80);
+    say("done\r\n");
+    return 0;
+#elif defined(ONE_MORE)
+    more_lines(0, 0);
+    more_lines(1, 0);
+    more_lines(0, 80);
+    more_lines(1, 80);
+    say("done\r\n");
+    return 0;
+#elif defined(ONE_BIT)
     one_bit();
     say("done\r\n");
     return 0;
