@@ -1762,17 +1762,22 @@ pub fn listbox_proc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             None => LB_ERR,
         },
         // Windows 98 refuses LB_SETSEL in a single-selection list. It moves
-        // the caret and the anchor to an item that LB_SETSEL selects (the
-        // caret even to one already selected), and leaves the caret for -1
-        // and for an item it unselects (fixtures/probe-win16-listbox-index). What it
-        // does with the anchor there, and with LBS_NOSEL, isn't probed
+        // the caret to an item that LB_SETSEL selects, even one already
+        // selected, and the anchor to one it wasn't; it leaves the caret
+        // for -1 and for an item it unselects
+        // (fixtures/probe-win16-listbox-index). What it does with the
+        // anchor in the other cases, and with LBS_NOSEL, isn't probed
         // (#4704): those keep what the built-in Windows did before.
         LB_SETSEL if !c.l.multi_select() && c.l.style & LBS_NOSEL == 0 => LB_ERR,
         LB_SETSEL => {
-            let r = c.set_selection(cpu, lp as i32, wp != 0, false);
-            if r != LB_ERR && wp != 0 && (0..c.l.count()).contains(&(lp as i32)) {
-                c.set_caret_index(lp as i32, false);
-                c.l.anchor = lp as i32;
+            let index = lp as i32;
+            let was = c.l.items.get(index as usize).is_some_and(|i| i.selected);
+            let r = c.set_selection(cpu, index, wp != 0, false);
+            if r != LB_ERR && wp != 0 && (0..c.l.count()).contains(&index) {
+                c.set_caret_index(index, false);
+                if !was {
+                    c.l.anchor = index;
+                }
             }
             r
         }
@@ -1813,14 +1818,20 @@ pub fn listbox_proc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         LB_GETHORIZONTALEXTENT => c.l.horz_extent,
         LB_SETHORIZONTALEXTENT => c.set_horizontal_extent(wp as i32),
         LB_GETANCHORINDEX => c.l.anchor,
-        // Windows 98 refuses -1 and scrolls the anchor into view
-        // (fixtures/probe-win16-listbox-index).
+        // In a list with items, Windows 98 refuses -1, and scrolls an
+        // anchor above the top item up to it
+        // (fixtures/probe-win16-listbox-index). An empty list, and an
+        // anchor below, aren't probed (#4704) and keep what the built-in
+        // Windows did before.
         LB_SETANCHORINDEX => {
-            if (wp as i32) < 0 || wp as i32 >= c.l.count() {
+            let index = wp as i32;
+            if index < -1 || index >= c.l.count() || (index == -1 && c.l.count() > 0) {
                 LB_ERR
             } else {
-                c.l.anchor = wp as i32;
-                c.make_item_visible(wp as i32, false);
+                c.l.anchor = index;
+                if index >= 0 && index < c.l.top {
+                    c.make_item_visible(index, false);
+                }
                 LB_OKAY
             }
         }

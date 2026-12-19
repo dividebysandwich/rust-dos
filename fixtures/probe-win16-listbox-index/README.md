@@ -67,25 +67,26 @@ two lines that only the Win16 build writes. A Win16 program's FFFFh is
   nothing. In an `LBS_EXTENDEDSEL` and an `LBS_MULTIPLESEL` list, -1
   (FFFFh in lParam's low word, or -1 in all of lParam) selects or
   unselects every item and returns 0, also in an empty list. With TRUE
-  and an item's index it moves the caret and the anchor to the item, and
-  scrolls it into view from a caret elsewhere; it moves the caret to an
-  item already selected too. With -1, and with FALSE, it leaves the
-  caret. The probe doesn't show what they do with the anchor (#4704). A
-  Win16 program's index is lParam's low word: `MAKELPARAM(1, 1)` selects
-  item 1.
+  and an item's index it moves the caret and the anchor to an item that
+  wasn't selected, and scrolls it into view from a caret elsewhere; it
+  moves the caret to an item already selected too, where the anchor was
+  on that item already. With -1, and with FALSE, it leaves the caret.
+  The probe doesn't show the anchor in the other cases (#4704). A Win16
+  program's index is lParam's low word: `MAKELPARAM(1, 1)` selects item
+  1.
 - LB_SETITEMDATA and CB_SETITEMDATA with -1 give every item the data
   and return 1, also in an empty list. With -2, LB_SETITEMDATA returns
   LB_ERR.
-- LB_SETTOPINDEX with a negative index, or in a list with items one at
+- In a list with items, LB_SETTOPINDEX with a negative index, or one at
   or past the end, returns LB_ERR and keeps the top item.
 - LB_SETCARETINDEX with -1, in a list with nothing selected or a
   multiple-selection list, returns 0, takes the caret off every item
   (LB_GETCARETINDEX then returns -1) and scrolls the first item into
   view, also from a caret further down. With -2 it returns LB_ERR.
-- LB_SETANCHORINDEX with -1 returns LB_ERR. With an item, it scrolls
-  the item into view.
-- LB_GETCURSEL of an `LBS_EXTENDEDSEL` list gives its caret, also when
-  it has no items.
+- In a list with items, LB_SETANCHORINDEX with -1 returns LB_ERR. With
+  an item above the top one, the list scrolls up to it.
+- LB_GETCURSEL of a new, empty `LBS_EXTENDEDSEL` list gives its caret,
+  0.
 - LB_GETSEL, LB_GETTEXTLEN, LB_GETTEXT, LB_GETITEMDATA, LB_DELETESTRING,
   CB_GETLBTEXTLEN, CB_GETITEMDATA and CB_DELETESTRING with -1 return
   LB_ERR and change nothing. LB_INSERTSTRING with -1 adds the string at
