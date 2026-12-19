@@ -115,6 +115,28 @@ const CB_SELECTSTRING: u32 = 0x014D;
 const CB_GETDROPPEDCONTROLRECT: u32 = 0x0152;
 const CB_FINDSTRINGEXACT: u32 = 0x0158;
 
+/// The controls' messages that take an item's index in wParam, which a
+/// Win16 program passes as 16 bits: FFFFh is -1, as for those above.
+/// NFL Football for Windows clears one list's selection with
+/// LB_SETCURSEL FFFFh.
+const LB_DELETESTRING: u32 = 0x0182;
+const LB_SETCURSEL: u32 = 0x0186;
+const LB_GETSEL: u32 = 0x0187;
+const LB_GETTEXTLEN: u32 = 0x018A;
+const LB_SETTOPINDEX: u32 = 0x0197;
+const LB_GETITEMDATA: u32 = 0x0199;
+const LB_SETITEMDATA: u32 = 0x019A;
+const LB_SETCARETINDEX: u32 = 0x019E;
+const CB_DELETESTRING: u32 = 0x0144;
+const CB_GETLBTEXTLEN: u32 = 0x0149;
+const CB_SETCURSEL: u32 = 0x014E;
+const CB_GETITEMDATA: u32 = 0x0150;
+const CB_SETITEMDATA: u32 = 0x0151;
+const CB_SETITEMHEIGHT: u32 = 0x0153;
+const CB_GETITEMHEIGHT: u32 = 0x0154;
+/// LB_SETSEL takes the index in lParam's low word, FFFFh for every item.
+const LB_SETSEL: u32 = 0x0185;
+
 /// What is written back when a call returns, and how what it returned
 /// is converted: `Fix` values in `data` after the message's number.
 const FIX_NONE: u32 = 0;
@@ -815,6 +837,10 @@ fn to32(
             data.push(FIX_NONE);
             (msg, wp, flat(cpu, lp))
         }
+        LB_SETSEL => {
+            data.push(FIX_NONE);
+            (msg, wp & 0xFFFF, sx(lo(lp)))
+        }
         _ => {
             data.push(FIX_NONE);
             (msg, sx_wparam(msg, wp), lp)
@@ -827,7 +853,10 @@ fn sx_wparam(msg: u32, wp: u32) -> u32 {
     match msg {
         LB_GETTEXT | LB_INSERTSTRING | LB_FINDSTRING | LB_FINDSTRINGEXACT | LB_SELECTSTRING
         | CB_GETLBTEXT | CB_INSERTSTRING | CB_FINDSTRING | CB_FINDSTRINGEXACT | CB_SELECTSTRING
-        | LB_GETITEMRECT | SBM_SETPOS => sx(wp),
+        | LB_GETITEMRECT | SBM_SETPOS | LB_DELETESTRING | LB_SETCURSEL | LB_GETSEL
+        | LB_GETTEXTLEN | LB_SETTOPINDEX | LB_GETITEMDATA | LB_SETITEMDATA | LB_SETCARETINDEX
+        | CB_DELETESTRING | CB_GETLBTEXTLEN | CB_SETCURSEL | CB_GETITEMDATA | CB_SETITEMDATA
+        | CB_SETITEMHEIGHT | CB_GETITEMHEIGHT => sx(wp),
         _ => wp & 0xFFFF,
     }
 }
