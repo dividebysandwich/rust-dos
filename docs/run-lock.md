@@ -134,7 +134,8 @@ drivers, solely to document historical behavior for game preservation.
 The software under test is an end-of-life release used as a historical
 reference. Each probe measures a specific compatibility behavior, such
 as an API return value, a window message, or a driver response, so
-Rust-DOS can reproduce what the game observed on the original system.
+that we can preserve historically accurate behaviour of the original
+legacy system for the game preservation purposes.
 
 Give that context in the first approval request. Name the game,
 release and guest OS, the compatibility behavior being checked, and
