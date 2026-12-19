@@ -1724,8 +1724,8 @@ const FUR_FIGHTERS_LEVEL_EFFECTS: CodePatch = CodePatch {
 /// cached drive), `ecx` is 0 and `div ecx` raises `#DE`, aborting
 /// startup with exit code 1.
 ///
-/// The patch sits at file offset `0x798E` (46 bytes,
-/// `002B:00003167..00003195`). It clamps `ecx` to at least 1 (`jne +1;
+/// The patch sits at file offset `0x799A` (34 bytes,
+/// `002B:00003173..00003195`). It clamps `ecx` to at least 1 (`jne +1;
 /// inc ecx`), keeping `ds:[15C16h]` and the rest of the calculation
 /// unchanged, so a sub-tick read reports 9,000,000 bytes/s (above the
 /// 200,000 bytes/s threshold that sets the fast-disk flag at
@@ -1738,11 +1738,13 @@ const FUR_FIGHTERS_LEVEL_EFFECTS: CodePatch = CodePatch {
 const ISHAR3_DISK_SPEED_DIV_ZERO: CodePatch = CodePatch {
     checks: &[
         // mov bx,ds:[0FE5Eh] / mov ah,3Fh / int 21h / pop ecx / loop
-        // 314Dh: the loop exit leaves the file handle in bx.
+        // 314Dh / mov ecx,ds:[0FF62h] / sub ecx,ds:[12D68h]: the loop
+        // exit leaves the file handle in bx and elapsed ticks in ecx.
         Bytes {
             at: 0x7980,
             bytes: &[
                 0x66, 0x8B, 0x1D, 0x5E, 0xFE, 0x00, 0x00, 0xB4, 0x3F, 0xCD, 0x21, 0x59, 0xE2, 0xE6,
+                0x8B, 0x0D, 0x62, 0xFF, 0x00, 0x00, 0x2B, 0x0D, 0x68, 0x2D, 0x01, 0x00,
             ],
         },
         // mov dword ptr ds:[129BCh],493E0h / cmp dword ptr
@@ -1763,10 +1765,8 @@ const ISHAR3_DISK_SPEED_DIV_ZERO: CodePatch = CodePatch {
     irq_handler: None,
     patches: &[(
         Bytes {
-            at: 0x798E,
+            at: 0x799A,
             bytes: &[
-                0x8B, 0x0D, 0x62, 0xFF, 0x00, 0x00, // mov ecx,ds:[0FF62h]
-                0x2B, 0x0D, 0x68, 0x2D, 0x01, 0x00, // sub ecx,ds:[12D68h]
                 0xB8, 0xF0, 0x49, 0x02, 0x00, // mov eax,249F0h
                 0x0F, 0xB7, 0x15, 0x16, 0x5C, 0x01, 0x00, // movzx edx,word ptr ds:[15C16h]
                 0xF7, 0xE2, // mul edx
@@ -1779,8 +1779,6 @@ const ISHAR3_DISK_SPEED_DIV_ZERO: CodePatch = CodePatch {
             ],
         },
         &[
-            0x8B, 0x0D, 0x62, 0xFF, 0x00, 0x00, // mov ecx,ds:[0FF62h]
-            0x2B, 0x0D, 0x68, 0x2D, 0x01, 0x00, // sub ecx,ds:[12D68h]
             0x75, 0x01, // jne +1
             0x41, // inc ecx
             0xB8, 0xF0, 0x49, 0x02, 0x00, // mov eax,249F0h

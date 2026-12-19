@@ -733,7 +733,7 @@ fn rebel2_launcher() -> Vec<u8> {
 }
 
 /// Where the reading program puts what it reads, in its segment.
-const RA2_BUFFER: u16 = 0x1000;
+const READ_BUFFER: u16 = 0x1000;
 
 /// A program that opens LAUNCH\RA2.EXE, reads `RA2_PART` of it in two
 /// reads, the first ending inside the first call's patch, and halts.
@@ -753,11 +753,11 @@ fn rebel2_reader() -> Vec<u8> {
         a.int(0x21)?;
         a.mov(ah, 0x3F)?;
         a.mov(cx, first)?;
-        a.mov(dx, RA2_BUFFER as u32)?;
+        a.mov(dx, READ_BUFFER as u32)?;
         a.int(0x21)?;
         a.mov(ah, 0x3F)?;
         a.mov(cx, rest)?;
-        a.mov(dx, RA2_BUFFER as u32 + first)?;
+        a.mov(dx, READ_BUFFER as u32 + first)?;
         a.int(0x21)?;
         a.hlt()
     });
@@ -783,7 +783,7 @@ fn read_rebel2_launcher(name: &str, file: &[u8], setup: impl Fn(&mut Cpu)) -> Ve
         steps += 1;
         assert!(steps < 10_000, "stuck at {:04X}:{:04X}", cpu.cs(), cpu.ip());
     }
-    let at = ((cpu.cs() as usize) << 4) + RA2_BUFFER as usize;
+    let at = ((cpu.cs() as usize) << 4) + READ_BUFFER as usize;
     read(&mut cpu, at, RA2_PART.1 - RA2_PART.0)
 }
 
@@ -879,7 +879,8 @@ fn ishar3_code() -> (&'static str, usize, &'static CodePatch) {
 
 /// The part of START.EXE read and executed by the Ishar 3 tests.
 const ISHAR3_PART: (usize, usize) = (0x7980, 0x79D0);
-/// Offset of the 46-byte patched routine inside START.EXE.
+/// Offset of the benchmark tail (`mov ecx,ds:[0FF62h]`..`jmp short +0Ah`)
+/// executed by the Ishar 3 tests inside START.EXE.
 const ISHAR3_PATCH_AT: usize = 0x798E;
 
 /// Synthetic START.EXE of Ishar 3's exact size with the fix's checks and
@@ -898,11 +899,11 @@ fn ishar3_exe() -> Vec<u8> {
 }
 
 /// A program that opens START.EXE, reads `ISHAR3_PART` in two reads that
-/// split inside the patch, and halts.
+/// split inside the modified bytes (`0x799A..0x79BC`), and halts.
 fn ishar3_reader() -> Vec<u8> {
     use iced_x86::code_asm::*;
     let name = 0x0F00u16;
-    let first = (ISHAR3_PATCH_AT + 12 - ISHAR3_PART.0) as u32;
+    let first = (0x79A2 - ISHAR3_PART.0) as u32;
     let rest = (ISHAR3_PART.1 - ISHAR3_PART.0) as u32 - first;
     let mut code = pmrig::asm16(0x100, |a| {
         a.mov(ax, 0x3D00)?;
@@ -915,11 +916,11 @@ fn ishar3_reader() -> Vec<u8> {
         a.int(0x21)?;
         a.mov(ah, 0x3F)?;
         a.mov(cx, first)?;
-        a.mov(dx, RA2_BUFFER as u32)?;
+        a.mov(dx, READ_BUFFER as u32)?;
         a.int(0x21)?;
         a.mov(ah, 0x3F)?;
         a.mov(cx, rest)?;
-        a.mov(dx, RA2_BUFFER as u32 + first)?;
+        a.mov(dx, READ_BUFFER as u32 + first)?;
         a.int(0x21)?;
         a.hlt()
     });
@@ -945,7 +946,7 @@ fn read_ishar3_exe(name: &str, file: &[u8], setup: impl Fn(&mut Cpu)) -> Vec<u8>
         steps += 1;
         assert!(steps < 10_000, "stuck at {:04X}:{:04X}", cpu.cs(), cpu.ip());
     }
-    let at = ((cpu.cs() as usize) << 4) + RA2_BUFFER as usize;
+    let at = ((cpu.cs() as usize) << 4) + READ_BUFFER as usize;
     read(&mut cpu, at, ISHAR3_PART.1 - ISHAR3_PART.0)
 }
 

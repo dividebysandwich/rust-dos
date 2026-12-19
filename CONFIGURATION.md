@@ -4344,7 +4344,7 @@ code calls the built-in Windows: its first calls show whether the code
 is there as the game shipped it, and a program whose code differs is
 left as it is. That patch is in the game's memory too, so a save state
 taken after it keeps it. A Windows booted from a disk image loads its
-programs itself, so the Win32 fixes don't reach it. One patches a
+programs itself, so the Win32 fixes don't reach it. Some patch a
 32-bit program's file, which EXEC never loads, as its DOS extender
 reads it through DOS. Others skip a program the game starts, with the
 exit code it would have given, or run a Win32 program on the built-in
