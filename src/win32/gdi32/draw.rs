@@ -1581,9 +1581,11 @@ fn blit_marked(
 }
 
 /// Whether `handle` is a DC's that DeleteDC deleted. Windows' and GDI's
-/// handles share numbers here, so a live window's isn't, as on Windows,
-/// where a blit from a window handle doesn't count ("first blit from a
-/// window handle").
+/// handles share numbers here, so one a live window holds is taken as the
+/// window's, whose blit doesn't count ("first blit from a window
+/// handle"). On Windows the two never share a number; for a deleted DC
+/// whose number a window holds here, Windows would count the blit
+/// (#4673).
 fn was_dc(cpu: &mut Cpu, handle: u32) -> bool {
     gdi(cpu).deleted_dcs.contains(&handle) && !cpu.bus.win32.user.is_window(handle)
 }

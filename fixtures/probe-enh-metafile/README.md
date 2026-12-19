@@ -332,8 +332,8 @@ DIB, and at 8 bits what
 86box.txt` is the start of an earlier version's log on another boot,
 up to the end of the `repeats`. The `-run2` to `-run9` logs of each
 card are those of eight earlier versions of the probe, newest first
-(`-run9` without `first_more`'s cases, the others without its last
-ones), kept for the
+(`-run9` with only `first_more`'s first cases, the others without
+its last ones), kept for the
 answers that vary from run to run, counted where they come up.
 
 - **Bitmaps of the 16-bit desktop** keep 5 bits of each channel, green
@@ -386,7 +386,7 @@ answers that vary from run to run, counted where they come up.
   `results-depth-run7-win98se-86box.txt`) and on the Trio64 once
   (`results-depth-trio64-run9-win98se-86box.txt`); the first
   `SetDIBitsToDevice` above the band into a "DC made as the probe's"
-  twice in 252 such DCs, on the 16-bit desktop, after nothing played
+  twice in 306 such DCs, on the 16-bit desktop, after nothing played
   in that Trio64 run and after sizes 4, 10, 4096 and 0 played on the
   ViRGE (`results-depth-win98se-86box.txt`); the probe's own DC always
   left 87 the first time (below). A
@@ -601,7 +601,10 @@ answer to go by:
   bottom-up, ys 6 cy 2 start 0 lines 4"), and the few new DCs whose
   first stretch left error 87 on Windows 98 SE where the emulator
   leaves none ("The first `StretchDIBits` into a memory DC", above;
-  #4669).
+  #4669);
+- a blit from a deleted DC whose number a live window holds, which the
+  emulator takes as the window's and doesn't count; Windows never gives
+  the two the same number (#4673).
 
 `EMFPRBD.EXE` matches on the 16- and 8-bit desktops but for the 16-bit
 bitmaps' values, `SetPixel`'s colours on the 8-bit desktop

@@ -115,8 +115,8 @@ const WIN32_VERSION: u16 = 210;
 /// `shdocvw::PROPERTIES_SAVED`, 207 has no sockets' WSAEventSelect,
 /// `udp::EVENT_SELECT_SAVED`, 208 has no SETUPAPI device information
 /// sets, `setupapi::DEVICES_SAVED`, and 209 has no enhanced metafiles
-/// (`gdi32::Kind::EnhMetaFile`) or DCs that something stretched into
-/// (`gdi32::dc::STRETCHED_SAVED`).
+/// (`gdi32::Kind::EnhMetaFile`), DCs that something stretched into or
+/// GDI's list of deleted DCs (`gdi32::dc::STRETCHED_SAVED`).
 /// A state saved before 136 holds the built-in Windows' stubs in RAM
 /// with traps of 16-bit ids (`FE 3E lo hi`), which this one reads as
 /// 24-bit ones (`win32::trap`): the program would call other functions
