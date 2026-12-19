@@ -1,16 +1,27 @@
 /* RES16.EXE: how long a Win16 program's FindResource, LoadResource and
-   LockResource take. Its resources (genres.py) are 8-bit bitmaps of
-   several sizes, MOVEABLE and PURE but not DISCARDABLE, as Konami's NFL
-   Football's are, and one the size of the third that is DISCARDABLE.
-   First, one load of each, the largest first, whose time in whole
-   milliseconds is that of a resource not read before (`first_`). Then,
-   for each resource, half a second twice of each step: FindResource
-   alone; FindResource, LoadResource and FreeResource; and FindResource,
-   LoadResource, LockResource, GlobalUnlock and FreeResource, as a game
-   that loads a picture a frame does; and the loop with no call
-   (`timer`), whose time is in each of theirs. The game-like loop of
-   fixtures/probe-gdi-upload's cal.c (`bench`) gives the CPU's speed.
-   Logs C:\RES.LOG. */
+   LockResource take. Its resources (genres.py, res.rc) are 8-bit
+   bitmaps of several sizes, MOVEABLE and PURE as Konami's NFL
+   Football's are; copies of the 10 KB one that are DISCARDABLE (one
+   first in the file and one after the others), PRELOAD, and plain but
+   last; RCDATA blobs of 200 bytes to 8.3 KB, around 4 and 8 KB; and a
+   table of 60 numbered and 60 named RCDATA entries.
+
+   First it logs where each resource is in the file (AccessResource)
+   and the time of its first load, in whole milliseconds. Then it runs
+   each step for half a second, twice, and logs the calls made and the
+   time a call took: for each resource, FindResource with
+   SizeofResource (`find`), FindResource alone (`find_only`), those
+   with LoadResource and FreeResource (`load_free`), and with
+   LockResource and GlobalUnlock too (`load_lock_free`), as a game that
+   loads a picture a frame does; LoadResource and FreeResource of a
+   resource whose handle is held (`load_held`); a load and lock of a
+   discardable resource that GlobalDiscard dropped (`discarded`);
+   loads of six bitmaps in turn (`cycle`); FindResource of the table's
+   first, middle and last entries and of a missing one (`lookup`);
+   LoadBitmap and DeleteObject (`load_bitmap`); and the loop with no
+   call (`timer`), whose time is in each of theirs. The game-like loop
+   of fixtures/probe-gdi-upload's cal.c (`bench`) gives the CPU's
+   speed. Logs C:\RES.LOG. */
 #include <windows.h>
 #include <mmsystem.h>
 #include <string.h>
@@ -21,11 +32,6 @@
 
 static HFILE log_file;
 static HINSTANCE self;
-
-enum step { FIND, LOAD, LOCK };
-static const char *steps[] = {"find", "load_free", "load_lock_free"};
-static const char *names[] = {"R65K", "R32K", "R16K", "R10K", "R4K", "R1K", "D10K"};
-#define NAMES (sizeof(names) / sizeof(names[0]))
 
 static void say(const char *text)
 {
@@ -101,34 +107,158 @@ static void bench(void)
 
 static volatile BYTE first_byte;
 
-/* One step on the resource `name`; returns its size, or 0 if a call
-   failed. */
-static DWORD one(enum step s, const char *name)
+/* A resource: its name (or, with `id`, its number) and type. */
+struct res {
+    const char *name;
+    LPCSTR type;
+};
+
+#define BMP(n) {n, RT_BITMAP}
+#define RC(n) {n, RT_RCDATA}
+
+/* The bitmaps, in the file's order (res.rc), and the RCDATA blobs. */
+static const struct res all[] = {
+    BMP("D10F"), BMP("R65K"),  BMP("R32K"),  BMP("R16K"),  BMP("R10K"),
+    BMP("R4K"),  BMP("R1K"),   BMP("P10K"),  BMP("D10K"),  BMP("N10L"),
+    RC("C200"),  RC("C1000"),  RC("C4000"),  RC("C4200"),  RC("C8100"),
+    RC("C8300"),
+};
+#define ALL (sizeof(all) / sizeof(all[0]))
+
+enum step { FIND, FIND_ONLY, LOAD, LOCK, HELD, DISCARDED, CYCLE, LOOKUP, LOAD_BITMAP };
+static const char *steps[] = {"find",     "find_only", "load_free", "load_lock_free", "load_held",
+                              "discarded", "cycle",     "lookup",    "load_bitmap"};
+
+/* The resources `cycle` loads in turn, as an animation does. */
+static const char *frames[] = {"R1K", "R4K", "R10K", "R16K", "R32K", "R65K"};
+#define FRAMES (sizeof(frames) / sizeof(frames[0]))
+
+/* What `lookup` finds in RCDATA's table of 60 numbered entries (100 to
+   159) and 60 named ones (T00 to T59): the first, a middle one, the
+   last, and one that isn't there. */
+static const struct {
+    const char *label;
+    LPCSTR name;
+} lookups[] = {
+    {"id100", MAKEINTRESOURCE(100)}, {"id130", MAKEINTRESOURCE(130)},
+    {"id159", MAKEINTRESOURCE(159)}, {"id999", MAKEINTRESOURCE(999)},
+    {"T00", "T00"},                  {"T30", "T30"},
+    {"T59", "T59"},                  {"NOPE", "NOPE"},
+};
+#define LOOKUPS (sizeof(lookups) / sizeof(lookups[0]))
+
+static unsigned frame;
+
+/* Load, lock and free `r`; returns its size, or 0 if a call failed. */
+static DWORD load_lock_free(const struct res *r)
 {
-    HRSRC found;
-    HGLOBAL res;
+    HRSRC found = FindResource(self, r->name, r->type);
+    HGLOBAL h;
     const BYTE FAR *p;
     DWORD size;
-    found = FindResource(self, name, RT_BITMAP);
+    if (!found)
+        return 0;
+    size = SizeofResource(self, found);
+    h = LoadResource(self, found);
+    if (!h)
+        return 0;
+    p = (const BYTE FAR *)LockResource(h);
+    if (!p) {
+        FreeResource(h);
+        return 0;
+    }
+    first_byte = p[0];
+    GlobalUnlock(h);
+    FreeResource(h);
+    return size;
+}
+
+/* One step on `r` (or, for `lookup`, on lookups[`which`]); returns a
+   size, 1 where there is none, or 0 if a call failed. */
+static DWORD one(enum step s, const struct res *r, unsigned which)
+{
+    HRSRC found;
+    HGLOBAL h;
+    HBITMAP b;
+    DWORD size;
+    const BYTE FAR *p;
+    switch (s) {
+    case FIND_ONLY:
+        return FindResource(self, r->name, r->type) ? 1 : 0;
+    case LOOKUP:
+        /* A missing entry's step succeeds when it isn't found. */
+        found = FindResource(self, lookups[which].name, RT_RCDATA);
+        return (found != 0) == (which != 3 && which != 7);
+    case CYCLE:
+        frame = (frame + 1) % FRAMES;
+        {
+            struct res f;
+            f.name = frames[frame];
+            f.type = RT_BITMAP;
+            return load_lock_free(&f);
+        }
+    case LOAD_BITMAP:
+        b = LoadBitmap(self, r->name);
+        if (!b)
+            return 0;
+        DeleteObject(b);
+        return 1;
+    case DISCARDED:
+        found = FindResource(self, r->name, r->type);
+        if (!found)
+            return 0;
+        h = LoadResource(self, found);
+        if (!h)
+            return 0;
+        p = (const BYTE FAR *)LockResource(h);
+        if (!p)
+            return 0;
+        first_byte = p[0];
+        GlobalUnlock(h);
+        GlobalDiscard(h);
+        FreeResource(h);
+        return 1;
+    case LOCK:
+        return load_lock_free(r);
+    default:
+        break;
+    }
+    found = FindResource(self, r->name, r->type);
     if (!found)
         return 0;
     size = SizeofResource(self, found);
     if (s == FIND)
         return size;
-    res = LoadResource(self, found);
-    if (!res)
+    /* LOAD and HELD: HELD runs with a handle to `r` already held. */
+    h = LoadResource(self, found);
+    if (!h)
         return 0;
-    if (s == LOCK) {
-        p = (const BYTE FAR *)LockResource(res);
-        if (!p) {
-            FreeResource(res);
-            return 0;
-        }
-        first_byte = p[0];
-        GlobalUnlock(res);
-    }
-    FreeResource(res);
+    FreeResource(h);
     return size;
+}
+
+/* Run step `s` for half a second, twice, and log it as `label`. */
+static void timed(enum step s, const struct res *r, unsigned which, const char *label)
+{
+    char line[160];
+    DWORD start, elapsed, size = 0;
+    unsigned long calls;
+    unsigned rep;
+    for (rep = 0; rep < 2; ++rep) {
+        one(s, r, which);
+        pump();
+        calls = 0;
+        start = timeGetTime();
+        do {
+            size = one(s, r, which);
+            ++calls;
+            elapsed = timeGetTime() - start;
+        } while (elapsed < TARGET_MS && calls < MAX_CALLS);
+        wsprintf(line, "%s_%s size=%lu rep=%u calls=%lu ms=%lu ns_per_call=%lu\r\n",
+                (LPSTR)steps[s], (LPSTR)label, size, rep, calls, elapsed,
+                elapsed * 1000000UL / calls);
+        say(line);
+    }
 }
 
 int PASCAL WinMain(HINSTANCE instance, HINSTANCE previous, LPSTR cmd, int show)
@@ -138,7 +268,10 @@ int PASCAL WinMain(HINSTANCE instance, HINSTANCE previous, LPSTR cmd, int show)
     char line[160];
     DWORD start, elapsed, size;
     unsigned long calls;
-    unsigned n, s, rep;
+    unsigned n, rep;
+    HRSRC found;
+    HFILE file;
+    HGLOBAL held;
     (void)previous;
     (void)cmd;
     (void)show;
@@ -163,11 +296,22 @@ int PASCAL WinMain(HINSTANCE instance, HINSTANCE previous, LPSTR cmd, int show)
 
     say("interface=win16\r\n");
     bench();
-    for (n = 0; n < NAMES; ++n) {
+    /* Where each resource is in the file, and its first load, in
+       whole milliseconds. */
+    for (n = 0; n < ALL; ++n) {
+        found = FindResource(self, all[n].name, all[n].type);
+        file = found ? AccessResource(self, found) : HFILE_ERROR;
+        wsprintf(line, "offset_%s at=%ld\r\n", (LPSTR)all[n].name,
+                file == HFILE_ERROR ? -1L : _llseek(file, 0L, 1));
+        say(line);
+        if (file != HFILE_ERROR)
+            _lclose(file);
+    }
+    for (n = 0; n < ALL; ++n) {
         start = timeGetTime();
-        size = one(LOCK, names[n]);
+        size = load_lock_free(&all[n]);
         elapsed = timeGetTime() - start;
-        wsprintf(line, "first_%s size=%lu ms=%lu\r\n", (LPSTR)names[n], size, elapsed);
+        wsprintf(line, "first_%s size=%lu ms=%lu\r\n", (LPSTR)all[n].name, size, elapsed);
         say(line);
     }
     /* The loop's own time, with its timeGetTime, which is in each step's
@@ -183,25 +327,23 @@ int PASCAL WinMain(HINSTANCE instance, HINSTANCE previous, LPSTR cmd, int show)
                 elapsed, elapsed * 1000000UL / calls);
         say(line);
     }
-    for (n = 0; n < NAMES; ++n) {
-        for (s = FIND; s <= LOCK; ++s) {
-            for (rep = 0; rep < 2; ++rep) {
-                one((enum step)s, names[n]);
-                pump();
-                calls = 0;
-                start = timeGetTime();
-                do {
-                    size = one((enum step)s, names[n]);
-                    ++calls;
-                    elapsed = timeGetTime() - start;
-                } while (elapsed < TARGET_MS && calls < MAX_CALLS);
-                wsprintf(line, "%s_%s size=%lu rep=%u calls=%lu ms=%lu ns_per_call=%lu\r\n",
-                        (LPSTR)steps[s], (LPSTR)names[n], size, rep, calls, elapsed,
-                        elapsed * 1000000UL / calls);
-                say(line);
-            }
-        }
+    for (n = 0; n < ALL; ++n) {
+        timed(FIND, &all[n], 0, all[n].name);
+        timed(FIND_ONLY, &all[n], 0, all[n].name);
+        timed(LOAD, &all[n], 0, all[n].name);
+        timed(LOCK, &all[n], 0, all[n].name);
     }
+    /* A second handle to a non-discardable resource that is loaded. */
+    found = FindResource(self, "R10K", RT_BITMAP);
+    held = found ? LoadResource(self, found) : 0;
+    timed(HELD, &all[4], 0, all[4].name);
+    if (held)
+        FreeResource(held);
+    timed(DISCARDED, &all[8], 0, all[8].name);
+    timed(CYCLE, &all[0], 0, "frames");
+    for (n = 0; n < LOOKUPS; ++n)
+        timed(LOOKUP, &all[0], n, lookups[n].label);
+    timed(LOAD_BITMAP, &all[4], 0, all[4].name);
     bench();
     say("done\r\n");
     _lclose(log_file);

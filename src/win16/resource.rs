@@ -26,49 +26,69 @@ const DS_SETFONT: u32 = 0x40;
 const RN_DISCARDABLE: u16 = 0x1000;
 pub const REFS_SAVED: u16 = 206;
 
-/// What a Win16 program's FindResource, LoadResource and LockResource
-/// took on Windows 98 SE, in instructions of the period CPU, which
-/// `gdi32::upload::take` turns into time as it does an upload's
-/// (fixtures/probe-win16-resource-time). LoadResource reads a resource
-/// from the module's file when the module has no block for it: a
-/// non-discardable one's FreeResource frees its block, so each load
-/// reads it again; a discardable one's stays in memory until Windows
-/// discards it.
+/// What a Win16 program's FindResource, SizeofResource, LoadResource
+/// and LockResource took on Windows 98 SE, in instructions of the period
+/// CPU, which `gdi32::upload::take` turns into time as it does an
+/// upload's (fixtures/probe-win16-resource-time). LoadResource reads a
+/// resource from the module's file when the module has no block for
+/// it: a non-discardable one's FreeResource frees its block, so each
+/// load reads it again; a discardable one's stays in memory until
+/// Windows discards it. The probe timed FreeResource with LoadResource
+/// and GlobalUnlock with LockResource, which take their time.
 struct Costs {
-    /// FindResource.
-    find: f64,
-    /// A LoadResource, and its FreeResource, that read the bytes: fixed,
-    /// and a byte.
+    /// FindResource of a number: fixed, and an entry of its type before
+    /// it (or, where it isn't there, each entry).
+    find_number: [f64; 2],
+    /// FindResource of a name: fixed, and a named entry before it; a
+    /// numbered one takes `find_number`'s.
+    find_name: [f64; 2],
+    /// SizeofResource.
+    size: f64,
+    /// A LoadResource that reads the bytes: fixed, and a byte.
     read: [f64; 2],
-    /// A LoadResource, and its FreeResource, of a resource that has its
-    /// block.
+    /// A LoadResource of a resource whose block is in memory with no
+    /// handle out (a discardable one, or a discarded one, whose bytes
+    /// LockResource then reads).
     cached: f64,
+    /// A LoadResource of a resource whose handle is held.
+    held: f64,
     /// LockResource of a resource in memory.
     lock: f64,
 }
 
-/// A 486DX2-66 (13,569 instructions a ms, #4248): FindResource 74 us,
-/// a read 428 us and 58.5 ns a byte (1.02 ms for 10 KB, 4.39 ms for
-/// 65 KB), a load of a resource in memory 39 us, LockResource 6 us.
-/// The files' bytes came from Windows' disk cache: the first read of a
-/// resource from the disk took longer (#4700).
+/// A 486DX2-66 (13,569 instructions a ms, #4248): FindResource of a
+/// number 26.2 us and 0.28 us an entry before it, of a name 48.6 us and
+/// 3.7 us a named entry before it; SizeofResource 17 us; a read 468 us
+/// and 57.9 ns a byte (1.06 ms for 10 KB, 4.40 ms for 65 KB, the line
+/// missing sizes from 200 bytes to 65 KB by up to 11%); a load of a
+/// resource in memory 40.7 us, of one whose handle is held 31 us;
+/// LockResource 9.8 us. The files' bytes came from Windows' disk cache:
+/// the first read from the disk took longer (#4700), and so did the
+/// program's first loads of discardable resources (#4716).
 const I486: Costs = Costs {
-    find: 1_003.0,
-    read: [5_810.0, 0.793],
-    cached: 534.0,
-    lock: 87.0,
+    find_number: [356.0, 3.8],
+    find_name: [659.0, 50.0],
+    size: 231.0,
+    read: [6_352.0, 0.786],
+    cached: 553.0,
+    held: 420.0,
+    lock: 134.0,
 };
 
-/// A Pentium II 350 (102,494 instructions a ms, #4248): FindResource
-/// 6.3 us, a read 45.6 us and 7.9 ns a byte, a load of a resource in
-/// memory 3 us, LockResource 0.6 us. The families between the two
-/// weren't measured, and take these instructions at their own speed
-/// (#4699).
+/// A Pentium II 350 (102,494 instructions a ms, #4248): FindResource of
+/// a number 2.5 us and 0.03 us an entry, of a name 4.2 us and 0.26 us a
+/// named entry; SizeofResource 1.4 us; a read 48.8 us and 7.9 ns a
+/// byte; a load of a resource in memory 3.2 us, of a held one 2.4 us;
+/// LockResource 1.1 us. The families between the two weren't measured,
+/// and take these instructions at their own speed (#4699, #4716).
 const PENTIUM_II: Costs = Costs {
-    find: 648.0,
-    read: [4_677.0, 0.813],
-    cached: 309.0,
-    lock: 64.0,
+    find_number: [258.0, 3.2],
+    find_name: [433.0, 26.9],
+    size: 139.0,
+    read: [5_004.0, 0.807],
+    cached: 326.0,
+    held: 250.0,
+    lock: 116.0,
 };
 
 /// Let the time of `of` the emulated CPU's family's costs pass.
@@ -80,9 +100,44 @@ fn take(cpu: &mut Cpu, of: impl Fn(&Costs) -> f64) {
     crate::win32::gdi32::upload::take(cpu, of(costs));
 }
 
-/// Let FindResource's time pass, found or not.
-pub fn take_find_time(cpu: &mut Cpu) {
-    take(cpu, |c| c.find);
+/// Let FindResource's time pass, found or not: the entries of the
+/// types of `kind` it passes before `name`, or all of them where it
+/// isn't there.
+pub fn take_find_time(cpu: &mut Cpu, module: u16, name: &ne::ResId, kind: &ne::ResId) {
+    let (mut named, mut numbered) = (0u32, 0u32);
+    if let Some(index) = super::module_index(cpu, module)
+        && let Ok(parsed) = ne::Module::parse(&cpu.bus.win32.win16.modules[index].file)
+    {
+        'types: for rt in parsed
+            .resources
+            .iter()
+            .filter(|rt| rt.type_id.matches(kind))
+        {
+            for r in &rt.resources {
+                if r.id.matches(name) {
+                    break 'types;
+                }
+                match r.id {
+                    ne::ResId::Name(_) => named += 1,
+                    ne::ResId::Int(_) => numbered += 1,
+                }
+            }
+        }
+    }
+    let by_name = matches!(name, ne::ResId::Name(_));
+    take(cpu, |c| {
+        let numbers = c.find_number[1] * f64::from(numbered);
+        if by_name {
+            c.find_name[0] + c.find_name[1] * f64::from(named) + numbers
+        } else {
+            c.find_number[0] + c.find_number[1] * f64::from(named) + numbers
+        }
+    });
+}
+
+/// Let SizeofResource's time pass.
+pub fn take_size_time(cpu: &mut Cpu) {
+    take(cpu, |c| c.size);
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -775,8 +830,9 @@ pub fn load(cpu: &mut Cpu, module: u16, hrsrc: u16) -> u16 {
             None => false,
         });
     if let Some(a) = cached {
+        let held = matches!(a.resource.0, Some(Block::Loaded { refs, .. }) if refs > 0);
         acquire(&mut cpu.bus.win32.win16, a.handle, owner, hrsrc);
-        take(cpu, |c| c.cached);
+        take(cpu, |c| if held { c.held } else { c.cached });
         return a.handle;
     }
     let Some((bytes, flags)) = data(cpu, index, hrsrc) else {

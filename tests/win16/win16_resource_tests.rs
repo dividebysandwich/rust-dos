@@ -461,12 +461,15 @@ fn loads_ms(test: &str, model: CpuModel, flags: u16, cycles: u32, times: u8) -> 
     ms
 }
 
-/// On Windows 98 SE a 486DX2-66 took 74 us to find a resource, and
-/// 428 us and 58.5 ns a byte to load a non-discardable one, whose
-/// FreeResource frees it, so that each load reads it from the module's
-/// file again (fixtures/probe-win16-resource-time): ten loads of 32 KB
-/// take about 24 ms at its speed. A discardable one stays in memory, and
-/// only its first lock reads it: ten take about 3.5 ms.
+/// On Windows 98 SE a 486DX2-66 took 26 us to find the first resource
+/// of a type by number, 468 us and 57.9 ns a byte to load a
+/// non-discardable one, whose FreeResource frees it, so that each load
+/// reads it from the module's file again, and 9.8 us to lock it
+/// (fixtures/probe-win16-resource-time): ten loads of 32 KB take about
+/// 24 ms at its speed. A discardable one stays in memory, where a load
+/// took 40.7 us, and only the first lock reads it: rust-dos charges ten
+/// about 3.1 ms (the probe's program's first discardable loads took
+/// longer, #4716).
 #[test]
 fn a_486s_resource_loads_take_the_time_a_486_took() {
     let read = loads_ms("resource_time_read", CpuModel::I486, 0x0C30, 13_569, 10);
@@ -481,12 +484,13 @@ fn a_486s_resource_loads_take_the_time_a_486_took() {
     assert!((11..=13).contains(&fast), "{fast} ms at twice the speed");
 }
 
-/// On Windows 98 SE a Pentium II 350 took 6.3 us to find a resource,
-/// 45.6 us and 7.9 ns a byte to load a non-discardable one and 0.6 us
-/// to lock it (fixtures/probe-win16-resource-time): forty loads of
-/// 32 KB take about 12.5 ms at its speed, #4248's 102,494 instructions
-/// a ms. Costs turned into instructions at another family's rate, such
-/// as the K6-2's 141,537, make them take about 17 ms.
+/// On Windows 98 SE a Pentium II 350 took 2.5 us to find the first
+/// resource of a type by number, 48.8 us and 7.9 ns a byte to load a
+/// non-discardable one and 1.1 us to lock it
+/// (fixtures/probe-win16-resource-time): forty loads of 32 KB take
+/// about 12.4 ms at its speed, #4248's 102,494 instructions a ms. Costs
+/// turned into instructions at another family's rate, such as the
+/// K6-2's 141,537, make them take about 17 ms.
 #[test]
 fn a_pentium_iis_resource_loads_take_the_time_a_pentium_ii_took() {
     let read = loads_ms("resource_time_p2", CpuModel::PentiumII, 0x0C30, 102_494, 40);

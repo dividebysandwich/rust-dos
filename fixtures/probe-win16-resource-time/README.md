@@ -1,25 +1,41 @@
 # How long Win16's resource functions take
 
 `res.c` (`RES16.EXE`) times a Win16 program's FindResource,
-LoadResource and LockResource on Windows 98 SE. Its resources
-(`genres.py`, `res.rc`) are 8-bit bitmaps of 1,320, 4,136, 10,280,
-16,424, 33,832 and 66,792 bytes, MOVEABLE and PURE but not
-DISCARDABLE, as Konami's NFL Football's are (#4236), and a DISCARDABLE
-copy of the 10 KB one (`D10K`).
+SizeofResource, LoadResource and LockResource on Windows 98 SE. Its
+resources (`genres.py`, `res.rc`, in this order in the file):
 
-It first loads each once, the largest first, and logs the time in
-whole milliseconds (`first_`). Then, for each resource, it runs each
-step for half a second, twice, and logs the calls made and the time a
-call took (`ns_per_call`):
+- `D10F`: a DISCARDABLE 8-bit bitmap of 10,280 bytes, first;
+- `R65K` to `R1K`: 8-bit bitmaps of 66,792, 33,832, 16,424, 10,280,
+  4,136 and 1,320 bytes, MOVEABLE and PURE but not DISCARDABLE, as
+  Konami's NFL Football's are (#4236);
+- `P10K`: the 10 KB one, PRELOAD; `D10K`: DISCARDABLE; `N10L`: plain,
+  the last bitmap;
+- `C200` to `C8300`: RCDATA of 200, 1,000, 4,000, 4,200, 8,100 and
+  8,300 bytes, around 4 and 8 KB;
+- RCDATA's table: 60 entries numbered 100 to 159 and 60 named `T00`
+  to `T59`, of 16 bytes each.
 
-- `find`: FindResource;
-- `load_free`: FindResource, LoadResource and FreeResource;
-- `load_lock_free`: those with LockResource and GlobalUnlock, as a game
-  that loads a picture a frame does;
+It first logs where each resource is in the file (`offset_`, from
+AccessResource) and the time of its first load and lock, in whole
+milliseconds (`first_`). Then it runs each step for half a second,
+twice, and logs the calls made and the time a call took
+(`ns_per_call`):
+
 - `timer`: the loop with no call, its `timeGetTime` and count, whose
-  time is in each step's.
-
-`find` calls SizeofResource too, as the steps after it use the size.
+  time is in each step's and which `fit.py` takes off;
+- for each resource, `find`: FindResource and SizeofResource;
+  `find_only`: FindResource; `load_free`: those with LoadResource and
+  FreeResource; `load_lock_free`: and LockResource and GlobalUnlock,
+  as a game that loads a picture a frame does;
+- `load_held`: LoadResource and FreeResource of `R10K` while the
+  program holds a handle to it;
+- `discarded`: a load and lock of `D10K`, then GlobalDiscard and
+  FreeResource;
+- `cycle`: loads of the six `R` bitmaps in turn, as an animation does;
+- `lookup`: FindResource of the table's first, middle and last
+  numbered and named entries, and of a number and a name it doesn't
+  have;
+- `load_bitmap`: LoadBitmap of `R10K` and DeleteObject.
 
 `bench` is the game-like loop of `fixtures/probe-gdi-upload/cal.c`,
 without its float multiply, for the CPU's speed. The results drive the
@@ -31,11 +47,12 @@ costs in `src/win16/resource.rs` (#4369).
 WATCOM=/path/to/openwatcom sh build.sh
 ```
 
-`build.sh` makes the bitmaps, builds `RES16.EXE` and binds them to it,
-and builds `DEPTH8.EXE` from `fixtures/probe-gdi-upload/depth.c`.
-Win16 programs built with Open Watcom 2.0's beta of October 2026 that
-use floating point or `sprintf` didn't start on Windows 98 SE, so
-`res.c` uses `wsprintf` and integer arithmetic only.
+`build.sh` makes the resources' files, builds `RES16.EXE` and binds
+them to it, and builds `DEPTH8.EXE` from
+`fixtures/probe-gdi-upload/depth.c`. Win16 programs built with Open
+Watcom 2.0's beta of October 2026 that use floating point or `sprintf`
+didn't start on Windows 98 SE, so `res.c` uses `wsprintf` and integer
+arithmetic only.
 
 On `tools/guest_probe.py`'s standard machine, a Pentium II 350:
 
@@ -55,12 +72,13 @@ RUST_DOS_86BOX=/path/to/86Box ./run_board.py res16-486-trio64-8 MACHINE RES16 8
 
 The 486 run was on a 486DX2-66 (Lucky Star LS-486E, 32 MB) with an S3
 Trio64, the board of `fixtures/probe-gdi-upload`'s 486, with the
-BIOS's optimal settings (both caches on); its `bench` ran 1,566 passes
-in 2 s.
+BIOS's optimal settings (both caches on); its `bench` ran 1,551 and
+1,565 passes in 2 s.
 
 `fit.py` splits the steps into the calls' costs, less the loop's own
-time, and fits a read to a fixed cost and a cost a byte. Given each
-CPU's rate (#4248's), it gives them in instructions too:
+time, fits them as `src/win16/resource.rs` charges them and prints the
+misses. Given each CPU's rate (#4248's), it gives them in instructions
+too:
 
 ```sh
 python3 fit.py results/res16-486-trio64-8.txt 13569 \
@@ -70,33 +88,52 @@ python3 fit.py results/res16-486-trio64-8.txt 13569 \
 ## Results
 
 `results/res16-486-trio64-8.txt` and `results/res16-pii350-virge-8.txt`.
-Each call's time, less the loop's (16.8 us on the 486, 4.9 us on the
+Each call's time, less the loop's (17.0 us on the 486, 4.9 us on the
 Pentium II):
 
 | | 486DX2-66 | Pentium II 350 |
 |---|---|---|
-| FindResource (and SizeofResource) | 74 us | 6.3 us |
-| LoadResource and FreeResource, 1,320 bytes | 487 us | 54 us |
-| the same, 10,280 bytes | 1.02 ms | 126 us |
-| the same, 66,792 bytes | 4.39 ms | 582 us |
-| fitted: fixed, a byte | 428 us, 58.5 ns | 45.6 us, 7.9 ns |
-| LoadResource and FreeResource, discardable, in memory | 39 us | 3 us |
-| LockResource and GlobalUnlock | 6 us | 0.6 us |
-| first load of the discardable one, whole ms | 15 ms | 9 ms |
+| FindResource by number: fixed, an entry before it | 26.2 us, 0.28 us | 2.5 us, 0.03 us |
+| FindResource by name: fixed, a named entry before it | 48.6 us, 3.7 us | 4.2 us, 0.26 us |
+| SizeofResource | 17.0 us | 1.4 us |
+| LoadResource and FreeResource, read: fixed, a byte | 468 us, 57.9 ns | 48.8 us, 7.9 ns |
+| the same, 10 KB / 67 KB | 1.06 ms / 4.40 ms | 129 us / 581 us |
+| LoadResource and FreeResource, discardable, in memory | 40.7 us | 3.2 us |
+| the same, of a resource whose handle is held | 31.0 us | 2.4 us |
+| LockResource and GlobalUnlock | 9.8 us | 1.1 us |
+| a discarded one's load and lock | 1.20 ms | 141 us |
+| LoadBitmap of 10 KB and DeleteObject | 3.14 ms | 303 us |
 
-FindResource takes longer the further down the table its resource is
-(64 to 83 us on the 486). A non-discardable resource's FreeResource
-frees its block, so each LoadResource reads it from the module's file
-again, from Windows' disk cache: the straight-line fit misses the 4 KB
-read by 13% on both CPUs (about 100 us on the 486) and the others by
-up to 5%. A discardable one stays in memory after its FreeResource.
-The first loads of the non-discardable resources took little longer
-than the later ones, as the file was in the cache from the program's
-start; the discardable one's first load came from the disk, which
-rust-dos doesn't time (#4700).
+A non-discardable resource's FreeResource frees its block, so each
+LoadResource reads it from the module's file again, from Windows' disk
+cache. The straight line misses the sizes from 200 bytes to 65 KB by
+up to 11% on both CPUs, with no step at 4 KB: 4,000 and 4,200 bytes
+took 743 and 774 us on the 486, 8,100 and 8,300 bytes 1,028 and 989.
+A discardable one stays in memory after its FreeResource; after
+GlobalDiscard its next lock reads it again, in a read's time.
 
-In instructions of each CPU (its time by #4248's rates, 13,569 and
-102,494 a ms), a byte of a read costs the two CPUs about the same, and
-the Pentium II takes fewer for the rest: FindResource 1,003 and 648, a
-read 5,810 and 4,677 and 0.79 and 0.81 a byte, a load in memory 534
-and 309, a lock 87 and 64.
+FindResource scans its type's entries: by number about 0.28 us each on
+the 486, the 126th (a number the table doesn't have) 61 us; by name
+3.7 us for each named entry it passes. The model, a fixed cost, one
+for each named entry and the number's cost for each numbered entry,
+misses the named lookups past the 60 numbered entries by 12 to 31%
+(the table's first named one, `T00`, 127 us against 87; a name it
+doesn't have, 268 us against 308). SizeofResource takes 17 us on its
+own.
+
+Loading the six bitmaps in turn took 1.87 ms a load on the 486, 2.8%
+more than the same loads one resource at a time on average (1.82 ms);
+on the Pentium II 234 us against 229.
+
+The first loads, in whole milliseconds, show what the steps don't: the
+non-discardable resources' first loads took about a read's time (4 ms
+for 67 KB on the 486), as the file was in the cache from the program's
+start; `P10K`, PRELOAD, 0 ms,
+as Windows loaded it with the module; and the discardable ones 19 ms
+(`D10F`, the program's first) and 5 ms (`D10K`), 9 and 1 ms on the
+Pentium II. rust-dos charges neither of these first loads as they took
+(#4716, #4700).
+
+In instructions of each CPU (#4248's rates, 13,569 and 102,494 a ms),
+a byte of a read costs the two about the same (0.79 and 0.81), and the
+Pentium II fewer for the rest.

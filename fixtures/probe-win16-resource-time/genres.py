@@ -1,5 +1,7 @@
-"""genres.py: the bitmap files res.rc builds into RES16.EXE: 8-bit
-pictures of about 1, 4, 10, 16, 32 and 65 KB, made of numbers."""
+"""genres.py: the files res.rc builds into RES16.EXE: 8-bit pictures of
+about 1, 4, 10, 16, 32 and 65 KB, made of numbers, RCDATA blobs of 200
+to 8,300 bytes (C<size>.BIN) and the 16-byte blob of RCDATA's table
+(T16.BIN)."""
 import struct
 
 SIZES = {
@@ -22,9 +24,17 @@ def bmp(path, w, h):
         f.write(head + info + table + bits)
 
 
+BLOBS = (200, 1000, 4000, 4200, 8100, 8300)
+
+
 def main():
     for name, (w, h) in SIZES.items():
         bmp(f"{name}.BMP", w, h)
+    for size in BLOBS:
+        with open(f"C{size}.BIN", "wb") as f:
+            f.write(bytes((i * 7) & 0xFF for i in range(size)))
+    with open("T16.BIN", "wb") as f:
+        f.write(bytes(range(16)))
 
 
 if __name__ == "__main__":
