@@ -54,6 +54,10 @@
 //! Windows 98 has there, which programs with a rasterizer of their own
 //! read (`show_fonts`).
 //!
+//! C:\WINDOWS\INF shows as well, empty: Windows keeps its INF files
+//! there, and SETUPAPI copies a setup's into it (SetupCopyOEMInfA) and
+//! looks for them there.
+//!
 //! So do WIN.INI and SYSTEM.INI, which every Windows has in its
 //! directory (`INI_FILES`). Rally Challenge's setup copies WIN.INI to
 //! start its own INI file, and tries again forever while it isn't there.
@@ -64,7 +68,7 @@
 //! does.
 
 use super::forwarders;
-use super::loader::{self, FONTS_DIR, SYSTEM_DIR, WINDOWS_DIR};
+use super::loader::{self, FONTS_DIR, INF_DIR, SYSTEM_DIR, WINDOWS_DIR};
 use super::stubs::{self, DLLS};
 use super::version::WindowsVersion;
 use crate::bus::Bus;
@@ -187,6 +191,7 @@ pub fn sync(bus: &mut Bus) {
     }
     bus.disk.set_system_files(WINDOWS_DIR, windows);
     bus.disk.show_system_dir(FONTS_DIR, shown);
+    bus.disk.show_system_dir(INF_DIR, shown);
     if !shown {
         hide_fonts(bus);
     }

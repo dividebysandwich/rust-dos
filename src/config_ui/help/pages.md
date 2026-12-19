@@ -88,6 +88,12 @@ doesn't switch profiles. Press **Enter** to start one.
 - *+ Import a game's package, a GOG game or DOSBox .conf*: turns a
   game's package, a game bought on GOG or one set up for DOSBox into a
   profile with its settings, CD and manuals.
+- *Restore known-good settings*: shown while the configuration in use
+  no longer has the settings its metadata says the game was validated
+  with. **Enter** lists what differs and asks; **Enter** again writes
+  the validated values back into the file, keeping its comments and
+  your own settings, such as the window, volumes and hotkeys. Drives
+  and `[launch]` lines are changed by hand.
 
 While a profile runs, **F2** saves changed settings to that profile.
 The pages of settings mark the values it sets with *this game*, and
@@ -244,3 +250,14 @@ setting, **Left** and **Right** change it, **Enter** lists its values
 or types one, **F2** saves and **Esc** closes the window. With Num Lock
 off, the keypad's keys are the ones printed under the digits: its **0**
 is **Ins** and its **.** is **Del**.
+
+# More settings {#more-settings}
+
+The settings few games need, such as a card's ports, IRQ and DMA
+channels, its memory and identity, the floppy controller or the
+network card's details, are under *More settings* at the end of a page.
+**Enter** (the gamepad's choose button) or **Right** shows them under
+it, and **Enter** or **Left** folds them away again. The row counts them,
+and says how many differ from Rust-DOS's defaults, so a changed one is
+never out of sight without a word. Each page keeps its rows shown or
+folded until Rust-DOS quits.
