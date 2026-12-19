@@ -216,6 +216,7 @@ const IMPORTS: &[(&str, &[&str])] = &[
             "ImageList_AddMasked",
             "ImageList_SetImageCount",
             "ImageList_Duplicate",
+            "ImageList_SetIconSize",
         ],
     ),
 ];
@@ -1624,6 +1625,220 @@ fn ilc_color8_adopts_and_preserves_custom_dib_palette() {
         0x00AB_CDEF,
         "ImageList_AddMasked did not adopt source 8-bit DIB color table"
     );
+}
+
+/// On Windows 98 SE, an adopted color table is kept across Remove(0),
+/// SetImageCount(0), and SetIconSize, while a list that has not adopted one
+/// (e.g. Add of a 24-bit DIB) still adopts when emptied; partial color tables
+/// (biClrUsed < 256, 4-bit DIBs) overwrite only the leading entries and
+/// ILC_COLOR4 adopts and preserves 16-entry tables across expand
+/// (fixtures/probe-imagelist-color8/results-win98se.txt, Tests H/I/J).
+#[test]
+fn ilc_color_partial_and_oneshot_palette_adoption() {
+    use Arg::*;
+    const ILC_COLOR4: u32 = 0x04;
+    const ILC_COLOR8: u32 = 0x08;
+    const DIB_RGB_COLORS: u32 = 0;
+    const BMI8_A: u32 = FREE;
+    const BMI8_B: u32 = FREE + 0x440;
+    const BMI8_16: u32 = FREE + 0x880;
+    const BMI4_A: u32 = FREE + 0x900;
+    const BMI24: u32 = FREE + 0x980;
+    const II_BUF: u32 = FREE + 0x9C0;
+    const BMI_OUT8: u32 = FREE + 0xA00;
+    const BMI_OUT4: u32 = FREE + 0xE40;
+
+    let mut d = data();
+    let make_bmi8 = |seed: u32, clr_used: u32| {
+        let mut buf = [0u8; 40 + 1024];
+        buf[0..4].copy_from_slice(&40u32.to_le_bytes());
+        buf[4..8].copy_from_slice(&2i32.to_le_bytes());
+        buf[8..12].copy_from_slice(&2i32.to_le_bytes());
+        buf[12..14].copy_from_slice(&1u16.to_le_bytes());
+        buf[14..16].copy_from_slice(&8u16.to_le_bytes());
+        buf[32..36].copy_from_slice(&clr_used.to_le_bytes());
+        let n = if clr_used == 0 { 256 } else { clr_used as usize };
+        for i in 0..n {
+            let q = (((i as u32 * 7 + seed * 31 + 13) & 0xFF) << 16)
+                | (((i as u32 * 11 + seed * 17 + 41) & 0xFF) << 8)
+                | ((i as u32 * 13 + seed * 53 + 73) & 0xFF);
+            buf[40 + i * 4..44 + i * 4].copy_from_slice(&q.to_le_bytes());
+        }
+        buf[40..44].copy_from_slice(
+            &(if seed == 1 {
+                0x0001_0203u32
+            } else {
+                0x00F1_E2D3u32
+            })
+            .to_le_bytes(),
+        );
+        buf
+    };
+    put(&mut d, BMI8_A, &make_bmi8(1, 0));
+    put(&mut d, BMI8_B, &make_bmi8(2, 0));
+    put(&mut d, BMI8_16, &make_bmi8(1, 16)[..40 + 64]);
+
+    let mut b4 = [0u8; 40 + 64];
+    b4[0..4].copy_from_slice(&40u32.to_le_bytes());
+    b4[4..8].copy_from_slice(&2i32.to_le_bytes());
+    b4[8..12].copy_from_slice(&2i32.to_le_bytes());
+    b4[12..14].copy_from_slice(&1u16.to_le_bytes());
+    b4[14..16].copy_from_slice(&4u16.to_le_bytes());
+    b4[40..44].copy_from_slice(&0x000A_1B2Cu32.to_le_bytes());
+    b4[44..48].copy_from_slice(&0x00DE_ADBEu32.to_le_bytes());
+    put(&mut d, BMI4_A, &b4);
+
+    let mut h24 = [0u8; 40];
+    h24[0..4].copy_from_slice(&40u32.to_le_bytes());
+    h24[4..8].copy_from_slice(&2i32.to_le_bytes());
+    h24[8..12].copy_from_slice(&2i32.to_le_bytes());
+    h24[12..14].copy_from_slice(&1u16.to_le_bytes());
+    h24[14..16].copy_from_slice(&24u16.to_le_bytes());
+    put(&mut d, BMI24, &h24);
+
+    let mut hout = [0u8; 40];
+    hout[0..4].copy_from_slice(&40u32.to_le_bytes());
+    hout[4..8].copy_from_slice(&16i32.to_le_bytes());
+    hout[8..12].copy_from_slice(&2i32.to_le_bytes());
+    hout[12..14].copy_from_slice(&1u16.to_le_bytes());
+    hout[14..16].copy_from_slice(&8u16.to_le_bytes());
+    put(&mut d, BMI_OUT8, &hout);
+    hout[14..16].copy_from_slice(&4u16.to_le_bytes());
+    put(&mut d, BMI_OUT4, &hout);
+
+    // Test I2 + H2: Add(src8_a) -> Remove(0) -> SetIconSize -> Add(src8_b) keeps src8_a.
+    let c1 = [
+        call("CreateCompatibleDC", &[I(0)]),
+        call(
+            "CreateDIBSection",
+            &[Res(0), At(BMI8_A), I(DIB_RGB_COLORS), I(0), I(0), I(0)],
+        ),
+        call(
+            "CreateDIBSection",
+            &[Res(0), At(BMI8_B), I(DIB_RGB_COLORS), I(0), I(0), I(0)],
+        ),
+        call("ImageList_Create", &[I(2), I(2), I(ILC_COLOR8), I(1), I(4)]),
+        call("ImageList_Add", &[Res(3), Res(1), I(0)]),
+        call("ImageList_Remove", &[Res(3), I(0)]),
+        call("ImageList_SetIconSize", &[Res(3), I(2), I(2)]),
+        call("ImageList_Add", &[Res(3), Res(2), I(0)]),
+        call("ImageList_GetImageInfo", &[Res(3), I(0), At(II_BUF)]),
+        call(
+            "GetDIBits",
+            &[
+                Res(0),
+                Mem(II_BUF),
+                I(0),
+                I(2),
+                I(0),
+                At(BMI_OUT8),
+                I(DIB_RGB_COLORS),
+            ],
+        ),
+        call("ImageList_Destroy", &[Res(3)]),
+        call("DeleteObject", &[Res(1)]),
+        call("DeleteObject", &[Res(2)]),
+        call("DeleteDC", &[Res(0)]),
+    ];
+    let (cpu, at) = run("ilc8_oneshot_keep", &d, &c1);
+    assert_eq!(peek(&cpu, at + BMI_OUT8 + 40), 0x0001_0203);
+
+    // Test I4: Add(src24) -> Remove(0) -> Add(src8_a) adopts src8_a.
+    let c2 = [
+        call("CreateCompatibleDC", &[I(0)]),
+        call(
+            "CreateDIBSection",
+            &[Res(0), At(BMI24), I(DIB_RGB_COLORS), I(0), I(0), I(0)],
+        ),
+        call(
+            "CreateDIBSection",
+            &[Res(0), At(BMI8_A), I(DIB_RGB_COLORS), I(0), I(0), I(0)],
+        ),
+        call("ImageList_Create", &[I(2), I(2), I(ILC_COLOR8), I(1), I(4)]),
+        call("ImageList_Add", &[Res(3), Res(1), I(0)]),
+        call("ImageList_Remove", &[Res(3), I(0)]),
+        call("ImageList_Add", &[Res(3), Res(2), I(0)]),
+        call("ImageList_GetImageInfo", &[Res(3), I(0), At(II_BUF)]),
+        call(
+            "GetDIBits",
+            &[
+                Res(0),
+                Mem(II_BUF),
+                I(0),
+                I(2),
+                I(0),
+                At(BMI_OUT8),
+                I(DIB_RGB_COLORS),
+            ],
+        ),
+        call("ImageList_Destroy", &[Res(3)]),
+        call("DeleteObject", &[Res(1)]),
+        call("DeleteObject", &[Res(2)]),
+        call("DeleteDC", &[Res(0)]),
+    ];
+    let (cpu, at) = run("ilc8_adopt_after_24_rm0", &d, &c2);
+    assert_eq!(peek(&cpu, at + BMI_OUT8 + 40), 0x0001_0203);
+
+    // Test J1 + J4: biClrUsed=16 leaves entry 16 as halftone; ILC_COLOR4 adopts and survives expand.
+    let c3 = [
+        call("CreateCompatibleDC", &[I(0)]),
+        call(
+            "CreateDIBSection",
+            &[Res(0), At(BMI8_16), I(DIB_RGB_COLORS), I(0), I(0), I(0)],
+        ),
+        call(
+            "CreateDIBSection",
+            &[Res(0), At(BMI4_A), I(DIB_RGB_COLORS), I(0), I(0), I(0)],
+        ),
+        call("ImageList_Create", &[I(2), I(2), I(ILC_COLOR8), I(1), I(4)]),
+        call("ImageList_Add", &[Res(3), Res(1), I(0)]),
+        call("ImageList_GetImageInfo", &[Res(3), I(0), At(II_BUF)]),
+        call(
+            "GetDIBits",
+            &[
+                Res(0),
+                Mem(II_BUF),
+                I(0),
+                I(2),
+                I(0),
+                At(BMI_OUT8),
+                I(DIB_RGB_COLORS),
+            ],
+        ),
+        call("ImageList_Destroy", &[Res(3)]),
+        call("ImageList_Create", &[I(2), I(2), I(ILC_COLOR4), I(1), I(4)]),
+        call("ImageList_Add", &[Res(8), Res(2), I(0)]),
+        call("ImageList_Add", &[Res(8), Res(2), I(0)]),
+        call("ImageList_Add", &[Res(8), Res(2), I(0)]),
+        call("ImageList_GetImageInfo", &[Res(8), I(0), At(II_BUF)]),
+        call(
+            "GetDIBits",
+            &[
+                Res(0),
+                Mem(II_BUF),
+                I(0),
+                I(2),
+                I(0),
+                At(BMI_OUT4),
+                I(DIB_RGB_COLORS),
+            ],
+        ),
+        call("ImageList_Destroy", &[Res(8)]),
+        call("DeleteObject", &[Res(1)]),
+        call("DeleteObject", &[Res(2)]),
+        call("DeleteDC", &[Res(0)]),
+    ];
+    let (cpu, at) = run("ilc_partial_and_4bpp", &d, &c3);
+    assert_eq!(peek(&cpu, at + BMI_OUT8 + 40), 0x0001_0203);
+    let h16 = rust_dos::win32::gdi32::palette::HALFTONE[16];
+    let q16 = (h16 & 0xFF) << 16 | (h16 & 0xFF00) | (h16 >> 16) & 0xFF;
+    assert_eq!(
+        peek(&cpu, at + BMI_OUT8 + 40 + 16 * 4),
+        q16,
+        "biClrUsed=16 must leave halftone entry 16 unchanged"
+    );
+    assert_eq!(peek(&cpu, at + BMI_OUT4 + 40), 0x000A_1B2C);
+    assert_eq!(peek(&cpu, at + BMI_OUT4 + 40 + 4), 0x00DE_ADBE);
 }
 
 #[test]
