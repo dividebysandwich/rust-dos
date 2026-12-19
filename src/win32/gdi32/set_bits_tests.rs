@@ -1897,6 +1897,29 @@ fn trio64_display_bitmaps_take_windows_bits() {
     assert!(misses.is_empty(), "{}", misses.join("\n"));
 }
 
+/// 16-bit 5:5:5 bits into a DIB section of 5:6:5 masks go as a blit
+/// takes them, green's top bit repeated as its sixth: the probe logged
+/// a 0 there only for the Trio64 driver's bitmaps of the display's
+/// format (above). With that 0, white would be 0xFFDF in the section.
+#[test]
+fn bits_of_555_into_a_565_section_keep_greens_top_bit() {
+    let (mut cpu, screen) = gaps_machine(DesktopDepth::HighColor);
+    let header = [40, 2, 1, 1 | 16 << 16, 3, 0, 0, 0, 0, 0];
+    for (i, word) in header.into_iter().chain(MASKS_565).enumerate() {
+        cpu.bus.guest_write_32(INFO + 4 * i as u32, word);
+    }
+    let out = INFO - 4;
+    let section = bitmap::create_dib_section(&mut cpu, &[screen, INFO, 0, out, 0, 0]).unwrap();
+    let at = cpu.bus.guest_read_32(out);
+    // The bits: BI_RGB, white and green 16 of 31.
+    cpu.bus.guest_write_32(INFO + 16, 0);
+    cpu.bus.guest_write_bytes(BITS, &[0xFF, 0x7F, 0x00, 0x02]);
+    let set = bitmap::set_di_bits(&mut cpu, &[screen, section, 0, 1, BITS, INFO, 0]);
+    assert_eq!(set, Some(1));
+    assert_eq!(cpu.bus.guest_read_16(at), 0xFFFF);
+    assert_eq!(cpu.bus.guest_read_16(at + 2), 0x0420);
+}
+
 /// CreateDIBSection makes nothing over 0xFFFF pixels wide or high, with no
 /// error, and GetObject gives the sizes as signed 16-bit numbers, as on
 /// Windows 98 SE.
