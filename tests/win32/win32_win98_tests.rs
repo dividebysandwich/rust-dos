@@ -5202,16 +5202,27 @@ fn quartz_brings_msvcrt_under_windows_98() {
     assert_eq!(quartz(Win95, "quartz_msvcrt", 0), 0);
 }
 
-/// A program that loads QUARTZ.DLL as data, then with LoadLibraryA, and
-/// ends with a bit for each time MSVCRT.DLL is in the process: after the
-/// data load (1), after the plain one (2); and 8 if a load failed.
+/// A program that loads QUARTZ.DLL as data, then with LoadLibraryA, then
+/// frees the second, and ends with a bit for each time MSVCRT.DLL is in
+/// the process: after the data load (1), after the plain one (2), after
+/// the FreeLibrary (4); 8 if a load failed, 16 if GetModuleHandle finds
+/// QUARTZ.DLL after the data load, 32 if GetProcAddress finds
+/// DllGetClassObject in the data load, and 64 if it doesn't in the plain
+/// one.
 fn msvcrt_with_quartz_after_data() -> Vec<u8> {
-    let names: &[&str] = &["LoadLibraryExA", "GetModuleHandleA", "LoadLibraryA"];
+    let names: &[&str] = &[
+        "LoadLibraryExA",
+        "GetModuleHandleA",
+        "LoadLibraryA",
+        "FreeLibrary",
+        "GetProcAddress",
+    ];
     let imports: &[(&str, &[&str])] = &[("KERNEL32.DLL", names)];
-    let mut data = b"QUARTZ.DLL\0\0MSVCRT.DLL\0".to_vec();
-    data.resize(32, 0);
+    let mut data = b"QUARTZ.DLL\0\0MSVCRT.DLL\0\0DllGetClassObject\0".to_vec();
+    data.resize(48, 0);
     program(imports, &data, |a, l| {
         let (quartz, msvcrt) = (l.at(0) as i32, l.at(12) as i32);
+        let export = l.at(24) as i32;
         let here = |a: &mut CodeAssembler, bit: u32| -> Result<(), IcedError> {
             let mut skip = a.create_label();
             a.push(msvcrt)?;
@@ -5238,21 +5249,52 @@ fn msvcrt_with_quartz_after_data() -> Vec<u8> {
         a.push(quartz)?;
         a.call(l.import(0))?;
         failed(a)?;
+        a.mov(edi, eax)?;
         here(a, 1)?;
+        let mut no_code = a.create_label();
+        a.push(export)?;
+        a.push(edi)?;
+        a.call(l.import(4))?;
+        a.test(eax, eax)?;
+        a.jz(no_code)?;
+        a.or(ebx, 32)?;
+        a.set_label(&mut no_code)?;
+        let mut hidden = a.create_label();
+        a.push(quartz)?;
+        a.call(l.import(1))?;
+        a.test(eax, eax)?;
+        a.jz(hidden)?;
+        a.or(ebx, 16)?;
+        a.set_label(&mut hidden)?;
         a.push(quartz)?;
         a.call(l.import(2))?;
         failed(a)?;
+        a.mov(esi, eax)?;
         here(a, 2)?;
+        let mut code = a.create_label();
+        a.push(export)?;
+        a.push(esi)?;
+        a.call(l.import(4))?;
+        a.test(eax, eax)?;
+        a.jnz(code)?;
+        a.or(ebx, 64)?;
+        a.set_label(&mut code)?;
+        a.push(esi)?;
+        a.call(l.import(3))?;
+        here(a, 4)?;
         a.mov(eax, ebx)?;
         a.pop(ebx)?;
         a.ret()
     })
 }
 
-/// On Windows 98 SE a data load maps QUARTZ.DLL without its imports, and
-/// a LoadLibrary after it loads the DLL with them
-/// (fixtures/probe-system-imports). The built-in QUARTZ.DLL that a data
-/// load attached brings them at the plain load (`loader::NO_IMPORTS`).
+/// On Windows 98 SE a data load maps QUARTZ.DLL without its imports, where
+/// GetModuleHandle doesn't find it, and a LoadLibrary after it loads the
+/// DLL with them, which its FreeLibrary takes away again
+/// (fixtures/probe-system-imports, the `data` and `dataplain` steps).
+/// The built-in QUARTZ.DLL is mapped as data from its file
+/// (`loader::builtin_as_data`), where GetProcAddress finds no code to
+/// run.
 #[test]
 fn quartz_loaded_as_data_first_brings_msvcrt_later() {
     let exe = msvcrt_with_quartz_after_data();

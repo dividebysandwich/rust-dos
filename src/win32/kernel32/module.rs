@@ -440,13 +440,11 @@ pub(in crate::win32) fn map_name(cpu: &mut Cpu, name: &str, flags: u32) -> (u32,
             raised: Vec::new(),
             importing: Vec::new(),
             forwarding: false,
-            imported: Vec::new(),
         };
         let result = loader::load_module(&mut l, name, flags, &importer);
-        let (mapped, raised, imported) = (l.mapped, l.raised, l.imported);
+        let (mapped, raised) = (l.mapped, l.raised);
         if result.is_err() {
             loader::roll_back(bus, &mut memory, p, &before, &raised);
-            loader::restore_imported(p, &imported);
         }
         p.memory = memory;
         result.map(|base| (base, mapped))
@@ -570,12 +568,18 @@ pub(super) fn disable_thread_library_calls(cpu: &mut Cpu, args: &[u32]) -> Optio
 /// The address of the function `args[1]` (a name, or an ordinal below
 /// 10000h) that the module at `args[0]` exports, read from its export
 /// directory in memory as Windows reads it. A forwarded export leads to
-/// the other DLL's, if the process has that DLL.
+/// the other DLL's, if the process has that DLL. A DLL mapped as data
+/// (LOAD_LIBRARY_AS_DATAFILE) has none to give: its code isn't set up to
+/// run.
 pub(super) fn get_proc_address(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let &[module, name] = args else {
         unreachable!()
     };
-    if !is_module(cpu, module) {
+    let code = process(cpu)
+        .modules
+        .iter()
+        .any(|m| m.base == module && m.flags & loader::DATAFILE == 0);
+    if !code {
         set_error(cpu, ERROR_INVALID_HANDLE);
         return Some(0);
     }
