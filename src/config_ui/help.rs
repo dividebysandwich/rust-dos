@@ -472,6 +472,7 @@ impl Item {
             PrinterDpi => "printer-dpi",
             PrinterMultipage => "printer-multipage",
             PrinterTimeout => "printer-timeout",
+            MoreSettings => "more-settings",
         }
     }
 }

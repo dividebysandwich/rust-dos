@@ -165,10 +165,15 @@ The second round of the probe (steps 4 to 7) shows:
   INF file itself doesn't give stays as it is, even one that an appended
   INF gives.
 - Searches 3 and 4 find an INF by its name in Windows' INF folder and in
-  the system folder; search 5 in the INF folder only. Search 3 doesn't
-  find one by its full path, even into the INF folder; searches 4 and 5
-  with a path, and names with `/` or `:`, weren't probed, and the built-in
-  one fails them all with ERROR_FILE_NOT_FOUND.
+  the system folder; search 5 in the INF folder. No name was in both
+  folders here; [probe-setupapi-devices](../probe-setupapi-devices)
+  shows DevicePath, `C:\WINDOWS\INF`, and that with one name in both,
+  search 3 gives the INF folder's file and search 4 the system folder's.
+  Search 3 doesn't find one by its full path, even into the INF folder;
+  searches 4 and 5 with a path, and names with `/` or `:`, weren't
+  probed, and the built-in one fails them all with ERROR_FILE_NOT_FOUND.
+  Whether search 5 follows a DevicePath changed to other folders wasn't
+  probed (#4605); the built-in one looks in the INF folder alone.
 - The callback that answered FILEEXTRACTED with an error didn't get
   another notification, and SetupIterateCabinetA hadn't returned 60
   seconds later. Its Flags were 34h there, where every other
@@ -186,9 +191,6 @@ The two logs differ in these places:
   Flags, which are always 30h there;
 - the attributes of the file the probe made read-only, which keep the
   archive bit on the built-in Windows (SetFileAttributesA, #4603);
-- the searches for the INF in `C:\WINDOWS\INF`, which the built-in Windows
-  doesn't find, it seems because the file the probe writes there
-  doesn't stay; the probe doesn't check its writes (#4604);
 - the callback that answers FILEEXTRACTED with an error: the built-in
   iteration ends with that error, as the SDK's SetupIterateCabinet page
   says, where Windows 98 SE's didn't return.

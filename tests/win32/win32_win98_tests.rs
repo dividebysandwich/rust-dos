@@ -5588,3 +5588,158 @@ fn setupapi_extracts_cabinets() {
     let (code, text) = run_with(Win98Se, "setupapi_cabinets", exe, &more);
     assert_eq!(code, 0, "SETUPAPI cabinet check {code} failed: {text}");
 }
+
+/// Windows 98 SE's SETUPAPI.DLL copies an INF into C:\WINDOWS\INF as
+/// oemN.inf and gives its name, and lists the machine's devices with
+/// their registry properties, as DirectX 9.0c's DXUPDATE.DLL needs to
+/// start (#4590; fixtures/probe-setupapi-devices has what Windows 98 SE
+/// does). The program copies C:\T.INF, which becomes
+/// C:\WINDOWS\INF\oem0.inf (24 bytes with its zero), lists every class's
+/// devices, reads the first one's HardwareID size, sets its ConfigFlags
+/// to 20h and reads them back as REG_BINARY, walks the list to its end
+/// (ERROR_NO_MORE_ITEMS) and destroys it. It ends with the number of the
+/// first check that failed, or 0. Without these functions, it doesn't
+/// start.
+#[test]
+fn setupapi_copies_infs_and_lists_devices() {
+    let names: &[&str] = &[
+        "SetupCopyOEMInfA",
+        "SetupDiGetClassDevsA",
+        "SetupDiEnumDeviceInfo",
+        "SetupDiGetDeviceRegistryPropertyA",
+        "SetupDiSetDeviceRegistryPropertyA",
+        "SetupDiDestroyDeviceInfoList",
+    ];
+    let kernel32: &[&str] = &["GetLastError"];
+    let imports: &[(&str, &[&str])] = &[("SETUPAPI.DLL", names), ("KERNEL32.DLL", kernel32)];
+    let mut data = vec![0u8; 0x200];
+    let mut put = |at: usize, text: &[u8]| data[at..at + text.len()].copy_from_slice(text);
+    put(0x00, b"C:\\T.INF\0");
+    put(0x190, b"C:\\WINDOWS\\INF\\oem0.inf\0");
+    // The name at 40h, its size at 150h, the set at 154h, the device's
+    // SP_DEVINFO_DATA at 158h, a property's type at 178h and size at 17Ch,
+    // its value at 180h, the index at 184h. The set's handle is pushed
+    // from memory, so the calls that take it push their arguments one by
+    // one.
+    let exe = program(imports, &data, |a, l| {
+        let f = |name: &str| l.import(names.iter().position(|n| *n == name).unwrap());
+        let k =
+            |name: &str| l.import(names.len() + kernel32.iter().position(|n| *n == name).unwrap());
+        let at = |offset: u32| l.at(offset) as i32;
+        let var = |offset: u32| dword_ptr(l.at(offset));
+        let mut fail = a.create_label();
+
+        // SetupCopyOEMInfA(path, no media, SPOST_PATH, 0, the name,
+        // MAX_PATH, its size, no component).
+        a.mov(ebx, 1)?;
+        call_args(
+            a,
+            f("SetupCopyOEMInfA"),
+            &[at(0), 0, 1, 0, at(0x40), 0x104, at(0x150), 0],
+        )?;
+        a.cmp(eax, 1)?;
+        a.jne(fail)?;
+        a.mov(ebx, 2)?;
+        a.cmp(var(0x150), 24)?;
+        a.jne(fail)?;
+        a.mov(ebx, 3)?;
+        a.mov(esi, at(0x40))?;
+        a.mov(edi, at(0x190))?;
+        a.mov(ecx, 24)?;
+        a.repe().cmpsb()?;
+        a.jne(fail)?;
+
+        // SetupDiGetClassDevsA(no class, no enumerator, no window,
+        // DIGCF_ALLCLASSES).
+        a.mov(ebx, 4)?;
+        call_args(a, f("SetupDiGetClassDevsA"), &[0, 0, 0, 4])?;
+        a.cmp(eax, -1)?;
+        a.je(fail)?;
+        a.mov(var(0x154), eax)?;
+        a.mov(ebx, 5)?;
+        a.mov(var(0x158), 28)?;
+        a.push(at(0x158))?;
+        a.push(0)?;
+        a.push(var(0x154))?;
+        a.call(f("SetupDiEnumDeviceInfo"))?;
+        a.cmp(eax, 0)?;
+        a.je(fail)?;
+        // SPDRP_HARDWAREID's size: TRUE on Windows 98 SE.
+        a.mov(ebx, 6)?;
+        a.mov(var(0x17C), 0)?;
+        a.push(at(0x17C))?;
+        a.push(0)?;
+        a.push(0)?;
+        a.push(at(0x178))?;
+        a.push(1)?;
+        a.push(at(0x158))?;
+        a.push(var(0x154))?;
+        a.call(f("SetupDiGetDeviceRegistryPropertyA"))?;
+        a.cmp(eax, 1)?;
+        a.jne(fail)?;
+        a.cmp(var(0x17C), 0)?;
+        a.je(fail)?;
+        // SPDRP_CONFIGFLAGS set to 20h, then read back.
+        a.mov(ebx, 7)?;
+        a.mov(var(0x180), 0x20)?;
+        a.push(4)?;
+        a.push(at(0x180))?;
+        a.push(0xA)?;
+        a.push(at(0x158))?;
+        a.push(var(0x154))?;
+        a.call(f("SetupDiSetDeviceRegistryPropertyA"))?;
+        a.cmp(eax, 1)?;
+        a.jne(fail)?;
+        a.mov(ebx, 8)?;
+        a.mov(var(0x180), 0)?;
+        a.push(at(0x17C))?;
+        a.push(4)?;
+        a.push(at(0x180))?;
+        a.push(at(0x178))?;
+        a.push(0xA)?;
+        a.push(at(0x158))?;
+        a.push(var(0x154))?;
+        a.call(f("SetupDiGetDeviceRegistryPropertyA"))?;
+        a.cmp(eax, 1)?;
+        a.jne(fail)?;
+        a.cmp(var(0x180), 0x20)?;
+        a.jne(fail)?;
+        a.cmp(var(0x178), 3)?;
+        a.jne(fail)?;
+
+        // The devices to the end of the list.
+        a.mov(ebx, 9)?;
+        let mut next = a.create_label();
+        a.mov(var(0x184), 0)?;
+        a.set_label(&mut next)?;
+        a.inc(var(0x184))?;
+        a.cmp(var(0x184), 1000)?;
+        a.je(fail)?;
+        a.push(at(0x158))?;
+        a.push(var(0x184))?;
+        a.push(var(0x154))?;
+        a.call(f("SetupDiEnumDeviceInfo"))?;
+        a.cmp(eax, 0)?;
+        a.jne(next)?;
+        a.call(k("GetLastError"))?;
+        a.cmp(eax, 0x103)?;
+        a.jne(fail)?;
+
+        a.mov(ebx, 10)?;
+        a.push(var(0x154))?;
+        a.call(f("SetupDiDestroyDeviceInfoList"))?;
+        a.cmp(eax, 1)?;
+        a.jne(fail)?;
+
+        a.xor(ebx, ebx)?;
+        a.set_label(&mut fail)?;
+        a.mov(eax, ebx)?;
+        a.ret()
+    });
+    let more = [(
+        "T.INF",
+        b"[Version]\r\nSignature=\"$Chicago$\"\r\nClass=Media\r\n".to_vec(),
+    )];
+    let (code, text) = run_with(Win98Se, "setupapi_devices", exe, &more);
+    assert_eq!(code, 0, "SETUPAPI device check {code} failed: {text}");
+}

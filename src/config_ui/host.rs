@@ -83,6 +83,18 @@ pub trait Host {
     fn profile_layer(&self) -> Option<ProfileLayer> {
         None
     }
+    /// The known-good settings of the configuration in use, the game's
+    /// profile while one plays (known_good.rs): their revision, and how
+    /// the file compares with them. None without them.
+    fn known_good(&self) -> Option<(String, crate::known_good::Check)> {
+        None
+    }
+    /// Put the known-good settings back into that file. Returns
+    /// `current` with what that changed, and what to tell the user.
+    fn restore_known_good(&mut self, current: &Settings) -> Result<(Settings, String), String> {
+        let _ = current;
+        Err("There are no known-good settings here".to_string())
+    }
     /// The files supplying the current settings, in precedence order.
     fn config_sources(&self) -> Option<String> {
         None

@@ -90,6 +90,8 @@ impl ConfigUi {
             self.draw_sc55_question(&mut g, content.clone());
         } else if self.confirm_glide.is_some() {
             self.draw_glide_question(&mut g, content.clone());
+        } else if self.confirm_known_good {
+            self.draw_known_good_question(&mut g, content.clone());
         } else if self.confirm_launch.is_some() {
             if let Some(pending) = &self.confirm_launch {
                 let name = self.games.iter().find(|game| game.id == pending.id).map_or(pending.id.as_str(), |game| game.name.as_str());
@@ -275,7 +277,7 @@ impl ConfigUi {
         self.draw_scrollbar(g, content, self.scroll, self.row_count());
     }
 
-    fn draw_settings(&mut self, g: &mut Grid, content: std::ops::Range<usize>) {
+    pub(super) fn draw_settings(&mut self, g: &mut Grid, content: std::ops::Range<usize>) {
         let cols = g.cols;
         let items = self.items();
         Self::keep_visible(&mut self.scroll, self.row, content.len());
@@ -290,10 +292,16 @@ impl ConfigUi {
                 self.select_row(g, row);
             }
             self.hits.push(Hit { row, col: 1, width: cols - 2, target: Target::Row(i) });
+            if item == Item::MoreSettings {
+                self.draw_fold_row(g, row, (value_col, note_col));
+                continue;
+            }
+            // Under "More settings", away from the row it is indented under.
+            let label = if item.rare() { item.folded_label() } else { item.label() };
             if item.input() == Input::Link {
-                g.text_to(2, row, item.label(), draw::KEY, note_col - 1);
+                g.text_to(2, row, label, draw::KEY, note_col - 1);
             } else {
-                g.text_to(2, row, item.label(), if selected { draw::BRIGHT } else { draw::TEXT }, value_col - 1);
+                g.text_to(2, row, label, if selected { draw::BRIGHT } else { draw::TEXT }, value_col - 1);
             }
             let note = match item.applies() {
                 Applies::Now => "",
@@ -370,6 +378,20 @@ impl ConfigUi {
         self.draw_scrollbar(g, content.clone(), self.scroll, items.len());
         if let Some(anchor) = anchor {
             self.draw_popup(g, content, anchor);
+        }
+    }
+
+    /// The "More settings" row: how many rare rows the page has, whether
+    /// they show, and how many of them differ from the defaults, in the
+    /// warning colour, so that a changed setting never hides unsaid.
+    fn draw_fold_row(&mut self, g: &mut Grid, row: usize, (value_col, note_col): (usize, usize)) {
+        let (rows, changed) = self.folded_rows();
+        let unfolded = self.unfolded.contains(&self.page);
+        // A right-pointing triangle while folded, a down-pointing one open.
+        g.char(2, row, if unfolded { 0x1F } else { 0x10 }, draw::KEY);
+        g.text_to(4, row, &format!("More settings ({rows})"), draw::KEY, value_col - 1);
+        if changed > 0 {
+            g.text_to(value_col, row, &format!("{changed} changed"), draw::ERROR, note_col - 1);
         }
     }
 
@@ -861,6 +883,8 @@ impl ConfigUi {
             vec![("Enter", if self.confirm_reset { "Reset" } else { "Delete" }, Enter), ("Esc", "Keep", Esc)]
         } else if self.confirm_sc55.is_some() || self.confirm_glide.is_some() {
             vec![("Enter", "Download", Enter), ("Esc", "Cancel", Esc)]
+        } else if self.confirm_known_good {
+            vec![("Enter", "Restore", Enter), ("Esc", "Keep", Esc)]
         } else if self.page == Page::States {
             vec![
                 ("Enter", "Load", Enter),
@@ -947,6 +971,10 @@ impl ConfigUi {
                 }
                 Some(Input::Link) if self.item() == Some(Item::PadButtons) => {
                     vec![("Enter", "Open", Enter)]
+                }
+                Some(Input::Link) if self.item() == Some(Item::MoreSettings) => {
+                    let action = if self.unfolded.contains(&self.page) { "Fold" } else { "Show" };
+                    vec![("Enter", action, Enter)]
                 }
                 Some(Input::Link) => vec![("Enter", "Edit", Enter)],
                 None => Vec::new(),

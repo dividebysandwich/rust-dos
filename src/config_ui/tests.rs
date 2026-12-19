@@ -95,6 +95,10 @@ struct FakeHost {
     remembered: usize,
     /// Started with --no-config: no profiles can be made.
     no_config: bool,
+    /// The configuration's known-good settings as `known_good` gives
+    /// them, and the settings restoring them gives.
+    known_good: Option<(String, crate::known_good::Check)>,
+    restored: Option<Settings>,
     /// The `[gamepad]` lines of every profile, and the lines saved to
     /// each.
     pad: Vec<(String, String)>,
@@ -154,6 +158,8 @@ impl FakeHost {
             added: vec![],
             remembered: 0,
             no_config: false,
+            known_good: None,
+            restored: None,
             refreshed: 0,
             pad: vec![],
             pad_saves: vec![],
@@ -289,6 +295,20 @@ impl Host for FakeHost {
 
     fn games(&self) -> Vec<GameEntry> {
         self.games.clone()
+    }
+
+    fn known_good(&self) -> Option<(String, crate::known_good::Check)> {
+        self.known_good.clone()
+    }
+
+    fn restore_known_good(&mut self, current: &Settings) -> Result<(Settings, String), String> {
+        let mut settings = current.clone();
+        settings.cycles = self.restored.take().ok_or("nothing to restore")?.cycles;
+        self.known_good = self
+            .known_good
+            .take()
+            .map(|(revision, _)| (revision, crate::known_good::Check::Matches));
+        Ok((settings, "Restored".to_string()))
     }
 
     fn active_game(&self) -> Option<String> {
@@ -781,6 +801,8 @@ fn settings_change_live() {
 fn sound_conflicts_are_reported() {
     let mut host = FakeHost::new();
     let mut ui = opened(&host);
+    // Its rows are rare ones, under "More settings".
+    ui.unfolded.extend(PAGES);
     ui.show_page(Page::Sound);
     // The Ultrasound's base port onto the Sound Blaster's 220h.
     ui.row = ui.items().iter().position(|&i| i == Item::GusPorts).unwrap();
@@ -800,6 +822,8 @@ fn sound_conflicts_are_reported() {
 fn a_cards_port_irq_and_dma_share_a_row() {
     let mut host = FakeHost::new();
     let mut ui = opened(&host);
+    // Its rows are rare ones, under "More settings".
+    ui.unfolded.extend(PAGES);
     use UiKey::*;
     ui.show_page(Page::Sound);
     ui.row = ui.items().iter().position(|&i| i == Item::SbPorts).unwrap();
@@ -2093,6 +2117,8 @@ fn the_windows_color_depth_follows_the_built_in_windows() {
     use crate::config::DesktopDepth;
     let mut host = FakeHost::new();
     let mut ui = opened(&host);
+    // Its rows are rare ones, under "More settings".
+    ui.unfolded.extend(PAGES);
     ui.show_page(Page::Emulator);
     assert!(
         ui.items().contains(&Item::Win32Depth),
@@ -2163,7 +2189,7 @@ fn the_windows_version_and_desktop_size_are_rows() {
     assert_eq!(at(&ui, Item::Win32Version), Some(win32 + 1), "after the built-in Windows");
     assert_eq!(at(&ui, Item::Win32Locale), Some(win32 + 2));
     assert_eq!(at(&ui, Item::Win32Desktop), Some(win32 + 3));
-    assert_eq!(at(&ui, Item::Win32Depth), Some(win32 + 4));
+    assert!(Item::Win32Depth.rare(), "the depth is under More settings");
     for (item, label) in [
         (Item::Win32Version, "Windows version"),
         (Item::Win32Desktop, "Windows desktop size"),
@@ -2293,6 +2319,8 @@ fn the_windows_color_depth_lists_the_card_s_true_color() {
     };
     let mut ui = ConfigUi::new();
     ui.open(&settings, Some("/cfg/rust-dos.conf".into()), &host);
+    // Its rows are rare ones, under "More settings".
+    ui.unfolded.extend(PAGES);
     ui.show_page(Page::Emulator);
     ui.row = ui
         .items()
@@ -2332,6 +2360,8 @@ fn the_windows_color_depth_steps_from_the_other_true_color() {
     };
     let mut ui = ConfigUi::new();
     ui.open(&settings, Some("/cfg/rust-dos.conf".into()), &host);
+    // Its rows are rare ones, under "More settings".
+    ui.unfolded.extend(PAGES);
     ui.show_page(Page::Emulator);
     ui.row = ui
         .items()
@@ -3307,6 +3337,7 @@ fn every_setting_page_and_dialog_has_help() {
             used.extend(item.fields(&Settings::default()).into_iter().map(Item::help));
         }
     }
+    used.push(Item::MoreSettings.help());
     for pick in [Pick::MountPath, Pick::SoundFont, Pick::Mt32Roms, Pick::Sc55Roms, Pick::ImportGame, Pick::ImagePath, Pick::AchievementsArchive, Pick::Manual, Pick::OverlayPath] {
         used.push(pick.help());
     }
@@ -4545,6 +4576,8 @@ fn r_keeps_the_windows_that_the_profile_asks_for() {
 fn r_leaves_a_row_of_several_to_the_configuration() {
     let mut host = FakeHost::new();
     let mut ui = playing(&mut host, "[sound]\nirq=5\n", "[sound]\nirq=7\n");
+    // Its rows are rare ones, under "More settings".
+    ui.unfolded.extend(PAGES);
     ui.show_page(Page::Sound);
     ui.row = ui.items().iter().position(|&i| i == Item::SbPorts).unwrap();
     assert!(ui.can_follow(Item::SbPorts), "the key hints offer R");
@@ -4948,4 +4981,157 @@ fn the_page_hint_names_shift_tab_where_it_fits() {
     assert_eq!(tab_hint(&mut ui, &mut frame), Some("Tab/Shift+Tab Page".len()));
     ui.show_page(Page::Games);
     assert_eq!(tab_hint(&mut ui, &mut frame), Some("Tab Page".len()));
+}
+
+#[test]
+fn a_changed_known_good_configuration_can_be_restored_from_the_games_page() {
+    use crate::known_good::{Check, Difference};
+    use UiKey::*;
+    let mut host = FakeHost::new();
+    host.games.push(GameEntry { id: "keen".into(), name: "Keen".into(), command: "KEEN".into() });
+    let mut ui = opened(&host);
+    ui.show_page(Page::Games);
+    // Without a difference, no row: the games, + New game and the import.
+    let rows = ui.row_count();
+    host.known_good = Some(("1.2.0".into(), Check::Matches));
+    ui.refresh_games(&host);
+    assert_eq!(ui.row_count(), rows);
+    assert_eq!(ui.restore_row(), None);
+
+    let cycles = Difference::Changed {
+        key: "emulator.cycles".into(),
+        was: "20000".into(),
+        now: "30000".into(),
+    };
+    let drive = Difference::Added { key: "drives.D".into(), now: "cdrom".into() };
+    host.known_good = Some(("1.2.0".into(), Check::Differs(vec![cycles, drive])));
+    ui.refresh_games(&host);
+    assert_eq!(ui.row_count(), rows + 1);
+    let at = ui.restore_row().expect("the row");
+    assert_eq!(ui.restore_label(), "Restore known-good settings (2 changed)...");
+    let mut frame = Frame::new(640, 400);
+    ui.draw(&mut frame);
+
+    // Enter asks first; Esc keeps the settings.
+    ui.select(at);
+    keys(&mut ui, &mut host, &[Enter]);
+    assert!(ui.confirm_known_good);
+    ui.draw(&mut frame);
+    keys(&mut ui, &mut host, &[Esc]);
+    assert!(!ui.confirm_known_good && ui.is_open());
+    assert!(host.applied.is_empty());
+
+    // Enter, Enter restores them, into the machine too.
+    let good = Settings {
+        cycles: crate::timer::CpuSpeed::parse("20000").unwrap(),
+        ..Settings::default()
+    };
+    host.restored = Some(good.clone());
+    keys(&mut ui, &mut host, &[Enter, Enter]);
+    assert_eq!(ui.settings.cycles, good.cycles);
+    assert_eq!(host.applied.last().map(|s| s.cycles), Some(good.cycles));
+    assert_eq!(status(&ui), ("Restored", false));
+    // The row goes once the configuration has them.
+    assert_eq!(ui.restore_row(), None);
+    assert_eq!(ui.row_count(), rows);
+}
+
+/// The Sound page's rare rows fold under its last row, "More settings":
+/// Enter, Right and a click on the selected row show them, Enter and
+/// Left fold them again, and each page keeps its own state, also when
+/// the window closes and opens again.
+#[test]
+fn rare_rows_fold_under_more_settings() {
+    let mut host = FakeHost::new();
+    let mut ui = opened(&host);
+    ui.show_page(Page::Sound);
+    let at = |ui: &ConfigUi, item| ui.items().iter().position(|&i| i == item);
+    let fold = at(&ui, Item::MoreSettings).expect("the Sound page has rare rows");
+    assert_eq!(fold, ui.items().len() - 1, "the last row");
+    assert_eq!(at(&ui, Item::SbPorts), None, "folded at first");
+    assert!(at(&ui, Item::SbType).is_some(), "common rows stay");
+    assert_eq!(Item::MoreSettings.help(), "more-settings");
+    assert!(super::help::topic("more-settings").is_some());
+
+    ui.row = fold;
+    ui.key(UiKey::Enter, &mut host);
+    let sb_ports = at(&ui, Item::SbPorts).expect("shown under the fold row");
+    assert!(sb_ports > fold);
+    assert_eq!(ui.item(), Some(Item::MoreSettings), "the cursor stays");
+    // Its rows work as anywhere: the Sound Blaster's IRQ is listed.
+    ui.row = sb_ports;
+    ui.field = 1;
+    ui.key(UiKey::Enter, &mut host);
+    assert_eq!(ui.popup.as_ref().map(|p| p.item), Some(Item::SbIrq));
+    ui.key(UiKey::Esc, &mut host);
+
+    // Another page has its own fold, folded.
+    ui.show_page(Page::Emulator);
+    assert!(at(&ui, Item::MoreSettings).is_some());
+    assert_eq!(at(&ui, Item::FloppyController), None);
+    // Closed and opened again, the Sound page still shows its rows.
+    ui.close();
+    ui.open(&Settings::default(), Some("/cfg/rust-dos.conf".into()), &host);
+    ui.show_page(Page::Sound);
+    assert!(at(&ui, Item::SbPorts).is_some());
+    ui.row = at(&ui, Item::MoreSettings).unwrap();
+    ui.key(UiKey::Left, &mut host);
+    assert_eq!(at(&ui, Item::SbPorts), None);
+    ui.key(UiKey::Right, &mut host);
+    assert!(at(&ui, Item::SbPorts).is_some());
+    ui.key(UiKey::Enter, &mut host);
+    assert_eq!(at(&ui, Item::SbPorts), None);
+
+    // A click on the selected fold row is Enter, as for any row.
+    let mut frame = Frame::new(640, 400);
+    ui.draw(&mut frame);
+    let layout = ui.layout.unwrap();
+    let fold = at(&ui, Item::MoreSettings).unwrap();
+    let hit = ui.hits.iter().find(|h| matches!(h.target, Target::Row(r) if r == fold)).unwrap();
+    let (x, y) = ((layout.x + hit.col * 8 + 4) as i32, (layout.y + hit.row * layout.cell_h + 4) as i32);
+    ui.click(x, y, &mut host);
+    assert!(at(&ui, Item::SbPorts).is_some());
+}
+
+/// The fold row counts the page's rare rows and those that differ from
+/// the defaults, so a changed one never hides without a word, and a rare
+/// row away from the row it is indented under says whose it is.
+#[test]
+fn the_fold_row_says_how_many_rare_rows_changed() {
+    let host = FakeHost::new();
+    let mut ui = opened(&host);
+    ui.show_page(Page::Sound);
+    let fold = ui.items().iter().position(|&i| i == Item::MoreSettings).unwrap();
+    let text = |ui: &mut ConfigUi| {
+        let mut g = Grid::new(76, 40);
+        ui.row = 0;
+        ui.scroll = 0;
+        ui.draw_settings(&mut g, 0..40);
+        (0..g.cols).map(|c| g.cell(c, fold) as char).collect::<String>()
+    };
+    let (rows, changed) = ui.folded_rows();
+    assert_eq!(changed, 0);
+    let line = text(&mut ui);
+    assert!(line.contains(&format!("More settings ({rows})")), "{line}");
+    assert!(!line.contains("changed"), "{line}");
+
+    ui.settings.sound.sb.irq = 5;
+    ui.settings.sound.pit2_gate_at_start = !Settings::default().sound.pit2_gate_at_start;
+    assert_eq!(ui.folded_rows(), (rows, 2));
+    let line = text(&mut ui);
+    assert!(line.contains("2 changed"), "{line}");
+
+    // Shown, the network card's IRQ isn't "IRQ" alone, as under its card.
+    let labels: Vec<&str> = [Item::IpxIrq, Item::NicIrq, Item::NicBase, Item::SerialIrq(1)]
+        .map(Item::folded_label)
+        .to_vec();
+    assert_eq!(labels, ["IPX IRQ", "Network card IRQ", "Network card port", "COM2 IRQ"]);
+    for page in PAGES {
+        let rare: Vec<&str> =
+            page.items().iter().filter(|i| i.rare()).map(|i| i.folded_label()).collect();
+        for label in &rare {
+            assert!(!label.starts_with(' '), "{page:?}: {label:?}");
+            assert_eq!(rare.iter().filter(|l| *l == label).count(), 1, "{page:?}: {label:?}");
+        }
+    }
 }

@@ -237,8 +237,10 @@ START
 `rust-dos.meta`, beside it at the package's root, says which edition and
 version of the game the package has, who made its configuration, and
 whether someone validated that the game runs well with it, which
-Rust-DOS then says as the game starts. See [Game
-metadata](CONFIGURATION.md#game-metadata).
+Rust-DOS then says as the game starts. `rust-dos known-good
+rust-dos.conf` records the settings it was validated with, so that a
+start that finds them changed warns of it, and the settings window can
+put them back. See [Game metadata](CONFIGURATION.md#game-metadata).
 
 Without a `rust-dos.conf`, a zip or 7z archive still works: it becomes C:
 and its single program starts, with the default settings. A folder needs

@@ -111,6 +111,77 @@ impl Drop for FreshOverlays {
 /// The window's title, after the game's where its metadata gives one.
 const WINDOW_TITLE: &str = "Rust DOS Emulator";
 
+/// `rust-dos known-good CONFIG [--check | --restore]`: the exit code.
+fn known_good_command(args: args::KnownGoodArgs) -> i32 {
+    use rust_dos::known_good::{self, Check};
+    let conf = &args.config;
+    if args.check || args.restore {
+        let Some((_, check)) = known_good::check_file(conf) else {
+            eprintln!("{}: no metadata beside it, or it can't be read", conf.display());
+            return 2;
+        };
+        match check {
+            Check::Unrecorded => {
+                eprintln!("{}: no known-good settings recorded", conf.display());
+                return 2;
+            }
+            Check::Edited => {
+                eprintln!(
+                    "{}: the known-good settings were edited: they don't match config_hash",
+                    conf.display()
+                );
+                return 2;
+            }
+            Check::Matches => {
+                println!("{}: has its known-good settings", conf.display());
+                return 0;
+            }
+            Check::Differs(list) if args.check => {
+                println!(
+                    "{}: differs from its known-good settings in {}:",
+                    conf.display(),
+                    list.len()
+                );
+                for difference in &list {
+                    println!("  {}", difference.describe());
+                }
+                return 1;
+            }
+            Check::Differs(_) => {}
+        }
+        return match known_good::restore(conf) {
+            Ok(restored) => {
+                let list = &restored.differences;
+                println!("{}: restored {} settings", conf.display(), list.len());
+                let by_hand = known_good::by_hand(list);
+                if !by_hand.is_empty() {
+                    println!("Change these by hand:");
+                    for difference in by_hand {
+                        println!("  {}", difference.describe());
+                    }
+                    return 1;
+                }
+                0
+            }
+            Err(e) => {
+                eprintln!("{}", e);
+                2
+            }
+        };
+    }
+    match known_good::record(conf) {
+        Ok(hash) => {
+            let meta = rust_dos::metadata::path_of(conf);
+            println!("{}: known-good settings recorded ({})", meta.display(), hash);
+            0
+        }
+        Err(e) => {
+            eprintln!("{}", e);
+            2
+        }
+    }
+}
+
 fn main() -> Result<ExitCode, String> {
     let mut args = startup::parse_args(command_line::args());
     rust_dos::hostdirs::init_portable(args.portable)?;
@@ -165,6 +236,7 @@ fn main() -> Result<ExitCode, String> {
         Some(Command::MakeConfig(make)) => {
             std::process::exit(main_make_config::make_config(&args, make))
         }
+        Some(Command::KnownGood(known)) => std::process::exit(known_good_command(known)),
         None => {}
     }
     if let Some(port) = args.relay {
@@ -375,7 +447,8 @@ fn main() -> Result<ExitCode, String> {
     if let Some(source) = &config.source {
         // A game started with --game has metadata of its own.
         let show = settings.known_good_notice && startup_game.is_none();
-        let meta = rust_dos::metadata::started(&mut cpu, source);
+        let key = settings.hotkeys.table().key_text(rust_dos::hotkeys::Action::SettingsWindow);
+        let meta = rust_dos::metadata::started(&mut cpu, source, show, key.as_deref());
         saved.show_metadata(meta, show);
         saved.own_title = saved.title.clone();
     }
