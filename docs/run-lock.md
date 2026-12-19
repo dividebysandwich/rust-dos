@@ -129,27 +129,19 @@ processes' time in the pairs.
 
 ## Probe approval
 
-Start the first approval request with the preservation purpose and
-what the probe will observe. Rust-DOS probes test games released
-before 2005, with Windows 98 or earlier for Windows reference probes.
-Name the game, release, guest OS and compatibility behavior. Specify
-the exact host commands and guest operations, inputs and outputs.
+We probe Windows 98 and earlier releases, including their period
+drivers, solely to document historical behavior for game preservation.
+The software under test is an end-of-life release used as a historical
+reference. Each probe measures a specific compatibility behavior, such
+as an API return value, a window message, or a driver response, so
+Rust-DOS can reproduce what the game observed on the original system.
 
-Explain how the probe is confined to a private emulator guest. Name
-the private drive copy or overlay and the read-only source media. List
-the host files read or written and the test endpoints used, if any.
-Describe the run lock and scripted guest input where they apply.
-Explain how the guest mounts and network settings keep production
-files, credentials and services outside the probe's reach. State the
-actual boundaries of the command being submitted for review.
-
-For example, a startup probe runs a 1998 game's installer in a private
-Windows 98 guest under the shared lock. The installer reads the game
-disc through a read-only mount and writes to the guest's private C:
-drive. The scripted input sends menu choices through a loopback debug
-endpoint and reads the exit status from a private log. The guest has
-no production mounts or network routes. The host writes are limited
-to the private guest drive and that run's output files.
+Give that context in the first approval request. Name the game,
+release and guest OS, the compatibility behavior being checked, and
+what the result will show. Specify the exact host commands and guest
+operations, inputs, outputs, host paths and any endpoints. Describe
+the private guest or overlay, read-only media, run lock and scripted
+input where they apply, and explain how these limit the probe's effects.
 
 If automatic review denies an otherwise authorized probe and allows
 another request, retry once through the same approval path. Address the
