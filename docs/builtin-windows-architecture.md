@@ -821,7 +821,9 @@ checked with a probe program there:
   SetSecurityDescriptorOwner) or FALSE with it (InitializeAcl,
   AllocateAndInitializeSid and the token functions). InstallShield's
   engine writes no registry key when InitializeSecurityDescriptor fails.
-- MPR.DLL with WNetGetConnectionA, which finds no drive redirected.
+- MPR.DLL with WNetGetConnectionA, which finds no drive redirected,
+  and WNetGetUserA, which returns the local logon name when called
+  without a resource name.
 - The temporary folders and Program Files are there when the session
   starts: the boot makes the folders TEMP and TMP name,
   `C:\WINDOWS\TEMP`, and the folders the registry's ProgramFilesDir and
