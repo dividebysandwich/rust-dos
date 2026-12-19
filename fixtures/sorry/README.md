@@ -79,3 +79,32 @@ The sound: 10,098,899 frames, all those mixed,
 Main at 77c2c456 (`dab30d27f5372f14d078c795b1a19029`), which builds the
 same program as main at b46a109d, gives the same results and the same
 sound.
+
+## Scene: intro
+
+This scene uses the same English CD and installed game, with
+`SORRY.EXE` marked Retail 1.3. No patch was applied. Use a private
+copy of the installation without MFC42 in the application folder or
+Windows search directories. The scene's own `intro.files.json` pins
+the programs, data, fonts, registry and disc and checks the absent DLL.
+
+```powershell
+rust-dos-lock shared --name mfc42-intro -- python fixtures/run.py fixtures/sorry/intro.plan.json --setup portable --arg "installed=$drive" --arg "disc=$disc" --exe $exe --work $runs --name intro --no-state-cache
+```
+
+Set `$drive` to that private copy, `$disc` to the ISO, `$exe` to the
+emulator and `$runs` to an existing work folder. Use a new name for
+each run. The portable setup uses the built-in Windows 98 SE desktop
+at 800x600 with a Voodoo3, 64 MB and 60000 cycles. It launches
+PLAY.EXE and samples the opening film without input. The first MFC42
+implementation at 98f47a5d6 ends SORRY.EXE at ordinal 501 and returns
+to the DOS prompt. With the window implementation at 5789cedb9,
+the game stays active and displays the intro at 640x480. This check
+ends before the menu.
+
+| Stop (ms) | Picture |
+|---|---|
+| 1000 | `cce3dfc2cf6a50d79ddfe8facef8a30d` |
+| 2500 | `c9869aaf8e68b2af6cfbb93919bb687b` |
+| 5000 | `189d3d3d57f00741a234fd603fb76372` |
+| 7500 | `88f2b4f8b3ef3c0f104f2d7b9c077563` |

@@ -2,7 +2,7 @@
 //! The application supplies its own derived objects and vtables.
 //! Thiscall uses ECX and callee cleanup, so the ordinary stdcall stub
 //! counts only explicit arguments.
-//! See fixtures/probe-mfc42-dialog for the callback and layout probes.
+//! See fixtures/probe-mfc42-* for the callback and layout probes.
 
 use super::stubs::{self, Api, Conv, Dll, Handler, Var};
 use super::task::{self, Next, Task};
@@ -482,8 +482,7 @@ fn string_dtor(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
     Some(0)
 }
 fn assign(cpu: &mut Cpu, obj: u32, text: &[u8]) -> Option<u32> {
-    let n = u32::try_from(text.len()).ok()?;
-    write_string(cpu, obj, text, n)
+    write_string(cpu, obj, text, 0)
 }
 fn write_string(cpu: &mut Cpu, obj: u32, text: &[u8], minimum: u32) -> Option<u32> {
     let n = u32::try_from(text.len()).ok()?;
@@ -536,7 +535,7 @@ fn load_string(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 }
 
 // The ANSI startup probe uses derived objects with their own vtables.
-// Only the empty list and the unbound sync base are supported here.
+// The list stores its node block size just after the chain head.
 fn ptr_list(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let obj = cpu.ecx();
     put(cpu, obj, state() + 0x1240);
@@ -936,12 +935,10 @@ fn modify_style_ex(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if old == new {
         return Some(0);
     }
-    user32::window::set_window_long(cpu, &[window, index, new])?;
-    if args[2] != 0 {
-        let flags = args[2] | SWP_NOACTIVATE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOMOVE;
-        user32::window::set_window_pos(cpu, &[window, 0, 0, 0, 0, 0, flags])?;
-    }
-    Some(1)
+    // SetWindowLong sends style notifications before returning its old
+    // value. Resume here to report the change, even for an old zero.
+    let vars = vec![STYLE, window, index, new, args[2]];
+    task::start(cpu, task::MFC42, vars, 0)
 }
 fn show_window(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let window = hwnd(cpu, cpu.ecx());
@@ -1227,6 +1224,7 @@ const RUN: u32 = 14;
 const PUMP: u32 = 15;
 const PRE_TRANSLATE: u32 = 16;
 const MAP_MESSAGE: u32 = 17;
+const STYLE: u32 = 31;
 
 fn run(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
     task::start(cpu, task::MFC42, vec![RUN, cpu.ecx()], 0)
@@ -1329,6 +1327,16 @@ fn member(cpu: &mut Cpu, obj: u32, slot: u32, args: &[u32], step: u16) -> Next {
 pub fn step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
     let obj = t.var(1);
     match (t.var(0), t.step) {
+        (STYLE, 0) => Next::call(user32::address_of(cpu, "SetWindowLongA"), &t.vars[1..4], 1),
+        (STYLE, 1) if t.var(4) != 0 => {
+            let flags = t.var(4) | SWP_NOACTIVATE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOMOVE;
+            Next::call(
+                user32::address_of(cpu, "SetWindowPos"),
+                &[obj, 0, 0, 0, 0, 0, flags],
+                2,
+            )
+        }
+        (STYLE, _) => Next::Done(1),
         (RUN, 0) => {
             t.set(2, 0);
             Next::call(
