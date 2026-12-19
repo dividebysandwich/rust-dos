@@ -1106,6 +1106,20 @@ const GAPST: [(DesktopDepth, &str); 3] = [
     ),
 ];
 
+/// gaps.c's SPLIT_TABLES (GAPSW32.EXE) on the Pentium II 350's ViRGE:
+/// its colors and blits into 1-bit sections of ff0000 then 787878,
+/// 0000ff then 00fa00 and ff0000 then 0000ff, each also the other way.
+const GAPSW: [(DesktopDepth, &str); 2] = [
+    (
+        DesktopDepth::Palette,
+        include_str!("../../../fixtures/probe-gdi-upload/results/gapsw-pii350-virge-w32-8.txt"),
+    ),
+    (
+        DesktopDepth::HighColor,
+        include_str!("../../../fixtures/probe-gdi-upload/results/gapsw-pii350-virge-w32-16.txt"),
+    ),
+];
+
 /// Where the process's TIB is, for its last error.
 const TIB: u32 = 0x0007_0000;
 
@@ -1221,8 +1235,6 @@ fn set_di_bits_errors_and_marks_are_windows() {
                 // what it should (#4365).
                 let one_bit = matches!(gaps_case(name).1, 0 | 1);
                 let stray = one_bit && name.contains("start 1") && returned == 1;
-                // As for fewer of their lines, which return 0 or 1.
-                let stray = stray || (one_bit && name.contains("1 line") && returned == 0);
                 let ok = (stray || got.0 == returned)
                     && number("error=").is_none_or(|e| got.1 == e as u32)
                     && number("after=").is_none_or(|d| got.2 == d as u16);
@@ -1237,6 +1249,170 @@ fn set_di_bits_errors_and_marks_are_windows() {
         assert!(ran > 50, "{ran} cases");
     }
     assert!(misses.is_empty(), "{}", misses.join("\n"));
+}
+
+/// The rows of a 1-bit `image` of 64x40 at column 5, top first: 'b' for
+/// black, '.' for white, as gaps.c's `few` lists them.
+fn rows_at_5(cpu: &mut Cpu, screen: u32, image: u32, h: u32) -> String {
+    let mem = dc::create_compatible_dc(cpu, &[screen]).unwrap();
+    let old = dc::select_object(cpu, &[mem, image]).unwrap();
+    let rows = (0..h)
+        .map(|y| {
+            let c = draw::get_pixel(cpu, &[mem, 5, y]).unwrap();
+            if c & 0xFF_FFFF != 0 { '.' } else { 'b' }
+        })
+        .collect();
+    dc::select_object(cpu, &[mem, old]);
+    rows
+}
+
+/// A white 1-bit target of `w` x `h`: a monochrome bitmap, or a DIB
+/// section of black then white with its bits at BITS + 0x10_0000.
+fn white_one_bit(cpu: &mut Cpu, screen: u32, section: bool, w: u32, h: u32) -> u32 {
+    const WHITENESS: u32 = 0x00FF_0062;
+    let image = if section {
+        section_of(cpu, 1, &[0, 0xFF_FFFF], w, h, BITS + 0x10_0000)
+    } else {
+        bitmap::create_bitmap(cpu, &[w, h, 1, 1, 0]).unwrap()
+    };
+    let mem = dc::create_compatible_dc(cpu, &[screen]).unwrap();
+    let old = dc::select_object(cpu, &[mem, image]).unwrap();
+    draw::pat_blt(cpu, &[mem, 0, 0, w, h, WHITENESS]);
+    dc::select_object(cpu, &[mem, old]);
+    image
+}
+
+/// RLE codes of fewer lines than the picture into a monochrome bitmap or
+/// a 1-bit DIB section: of 1, 2, 3 and 20 of 40 lines they set nothing
+/// and return 0, and of 39 set those lines and return 1, as gaps.c's
+/// `few` logged on Windows 98 SE, with the DC marked as there.
+#[test]
+fn rle_of_fewer_lines_into_one_bit_is_windows() {
+    let mut ran = 0;
+    for (depth, log) in GAPS {
+        for line in log.lines() {
+            let Some(rest) = line.strip_prefix("few: ") else { continue };
+            let field = |key: &str| {
+                let at = rest.find(key).unwrap() + key.len();
+                rest[at..].split(' ').next().unwrap().to_string()
+            };
+            let lines: u32 = field("lines=").parse().unwrap();
+            let returned: u32 = field("returned=").parse().unwrap();
+            let marked = field("compat=") == "1";
+            let rows = rest.rsplit("rows:").next().unwrap().trim();
+            let (mut cpu, screen) = gaps_machine(depth);
+            let dc = get_dc(&mut cpu, &[0]).unwrap();
+            *gdi(&mut cpu).dc_mut(dc).unwrap().one_bit = false;
+            let section = rest.contains("into section1");
+            let image = white_one_bit(&mut cpu, screen, section, 64, 40);
+            gaps_dib(&mut cpu, if rest.starts_with("rle4") { "rle4" } else { "rle8" });
+            // Every row black: the codes' rows are of color 9.
+            for i in 8..16 {
+                cpu.bus.guest_write_32(INFO + 40 + 4 * i, 0);
+            }
+            let args = [dc, image, 0, lines, BITS, INFO, 0];
+            let got = bitmap::set_di_bits(&mut cpu, &args).unwrap();
+            let made = bitmap::create_compatible_bitmap(&mut cpu, &[dc, 8, 8]).unwrap();
+            let one_bit = gdi(&mut cpu).bitmap(made).unwrap().bpp == 1;
+            let got_rows = rows_at_5(&mut cpu, screen, image, 40);
+            assert_eq!(got, returned, "{depth:?} {line}");
+            assert_eq!(got_rows, rows, "{depth:?} {line}");
+            assert_eq!(one_bit, marked, "{depth:?} {line}: the DC's mark");
+            ran += 1;
+        }
+    }
+    assert_eq!(ran, 56, "cases");
+}
+
+/// gaps.c's ONEBIT32.EXE: RLE codes of 14 sizes into a monochrome bitmap
+/// and their line counts, at 8 and 24 bits.
+const ONEBIT: [(DesktopDepth, &str); 2] = [
+    (
+        DesktopDepth::Palette,
+        include_str!("../../../fixtures/probe-gdi-upload/results/onebit-pii350-virge-w32-8.txt"),
+    ),
+    (
+        DesktopDepth::TrueColor24,
+        include_str!("../../../fixtures/probe-gdi-upload/results/onebit-pii350-virge-w32-24.txt"),
+    ),
+];
+
+/// RLE codes into a monochrome bitmap set the lines asked for and
+/// return 1 from the count where the rows left out take 20 bytes or
+/// less, as Windows 98 SE did in every `lines:` listing of
+/// ONEBIT32.EXE where the whole picture still worked. Each listing
+/// gives the counts where what Windows did changed: the last is that
+/// count. Below it rust-dos sets nothing and returns 0, as `few` logged
+/// (above), where these listings mostly returned 1 and set fewer rows
+/// (#4632). Listings where Windows set nothing for any count, the whole
+/// picture too, follow memory that its earlier calls spoilt.
+#[test]
+fn rle_of_fewer_lines_into_mono_set_them_from_where_windows_did() {
+    let mut ran = 0;
+    for (depth, log) in ONEBIT {
+        for line in log.lines() {
+            let Some(rest) = line.strip_prefix("lines: ") else { continue };
+            let (head, changes) = rest.split_once(": ").unwrap();
+            let words: Vec<&str> = head.split([' ', ',']).filter(|w| !w.is_empty()).collect();
+            let rle4 = words[0] == "rle4";
+            let (w, h) = words[1].split_once('x').unwrap();
+            let (w, h): (u32, u32) = (w.parse().unwrap(), h.parse().unwrap());
+            let size: u32 = words[2].parse().unwrap();
+            let tail: u8 = words[words.len() - 1].parse().unwrap();
+            let changes: Vec<[u32; 3]> = changes
+                .split_whitespace()
+                .map(|c| {
+                    let (n, r) = c.split_once(':').unwrap();
+                    let (r, rows) = r.split_once('/').unwrap();
+                    [n.parse().unwrap(), r.parse().unwrap(), rows.parse().unwrap()]
+                })
+                .collect();
+            let last = *changes.last().unwrap();
+            if last[1] == 0 {
+                continue;
+            }
+            // black_codes: each row `runs` runs of color 0, then the end.
+            let runs = ((size - 2) / h - 2) / 2;
+            let mut codes = Vec::new();
+            for _ in 0..h {
+                let mut left = w;
+                for x in 0..runs {
+                    let take = (left / (runs - x)).min(255);
+                    codes.extend([take as u8, 0]);
+                    left -= take;
+                }
+                codes.extend([0, 0]);
+            }
+            codes.extend([0, 1]);
+            assert_eq!(codes.len() as u32, size, "{line}");
+            codes.extend(std::iter::repeat_n(tail, 64));
+            let (bpp, compression) = if rle4 { (4, 2) } else { (8, BI_RLE8) };
+            let header = [40, w, h, 1 | bpp << 16, compression, size, 0, 0, 0, 0];
+            let check = |n: u32| {
+                let (mut cpu, screen) = gaps_machine(depth);
+                for (i, word) in header.into_iter().chain([0; 256]).enumerate() {
+                    cpu.bus.guest_write_32(INFO + 4 * i as u32, word);
+                }
+                cpu.bus.guest_write_bytes(BITS, &codes);
+                let image = white_one_bit(&mut cpu, screen, false, w, h);
+                let args = [screen, image, 0, n, BITS, INFO, 0];
+                let got = bitmap::set_di_bits(&mut cpu, &args).unwrap();
+                let mem = dc::create_compatible_dc(&mut cpu, &[screen]).unwrap();
+                dc::select_object(&mut cpu, &[mem, image]);
+                let rows = (0..h)
+                    .filter(|&y| draw::get_pixel(&mut cpu, &[mem, 0, y]).unwrap() & 0xFF_FFFF == 0)
+                    .count() as u32;
+                [n, got, rows]
+            };
+            let from = last[0];
+            assert_eq!(check(from), [from, 1, from], "{depth:?} {line}");
+            if from > 1 {
+                assert_eq!(check(from - 1), [from - 1, 0, 0], "{depth:?} {line}");
+            }
+            ran += 1;
+        }
+    }
+    assert!(ran > 150, "{ran} listings");
 }
 
 /// BitBlt, StretchBlt and TransparentBlt take 5:6:5 bits into 8-, 4- and
@@ -1419,11 +1595,14 @@ fn more_set_di_bits_errors_are_windows() {
 /// RLE codes and bits of 16, 24 and 32 bits go into 1-bit DIB sections
 /// as Windows 98 SE put them: by the rule of a monochrome bitmap, white
 /// to the section's color nearer white, and 5:6:5 bits by their
-/// column in the source in a BitBlt and a StretchDIBits.
+/// column in the source in a BitBlt and a StretchDIBits, also from a
+/// 16-bit bitmap of the display's format as the Trio64's driver did.
 #[test]
 fn one_bit_sections_take_windows_entries() {
     let mut misses = Vec::new();
-    for (depth, log) in GAPS.into_iter().chain(GAPST) {
+    let mut displays = 0;
+    for (depth, log) in GAPS.into_iter().chain(GAPST).chain(GAPSW) {
+        let trio64 = log == GAPS[1].1;
         let (mut cpu, screen) = gaps_machine(depth);
         let memory = dc::create_compatible_dc(&mut cpu, &[screen]).unwrap();
         let other = dc::create_compatible_dc(&mut cpu, &[screen]).unwrap();
@@ -1520,11 +1699,11 @@ fn one_bit_sections_take_windows_entries() {
                 ran += 1;
             } else if let Some(rest) = line.strip_prefix("offsets: ")
                 && let Some((way, rest)) = rest.split_once(" bits) from ")
-                // BitBlt from a bitmap of the display's format doesn't
-                // match the ViRGE's listings yet: its 16-bit bitmaps went
-                // into 1 bit as 5:5:5 bits do, where rust-dos makes them
-                // 5:6:5 (#4610).
-                && !way.contains("display")
+                // rust-dos's bitmaps of the display's format are 5:6:5 at
+                // 16 bits, as the Trio64's driver made them. The ViRGE's
+                // went into 1 bit as 5:5:5 bits do, and at 24 bits in a
+                // way no rule tried fits (#4610).
+                && (trio64 || !way.contains("display"))
             {
                 let digit = |at: usize| u32::from(rest.as_bytes()[at] - b'0');
                 let (sx, dx) = (digit(0), digit(5));
@@ -1541,6 +1720,24 @@ fn one_bit_sections_take_windows_entries() {
                 for (i, &(v, _)) in want.iter().enumerate() {
                     cpu.bus.guest_write_16(at + 2 * (i as u32 + sx), v as u16);
                 }
+                // A bitmap of the display's format, set from the bits as
+                // gaps.c did.
+                let from = if way.contains("display") {
+                    // The RLE codes above marked `screen`, which gaps.c's
+                    // colors kept off it with DCs of their own.
+                    *gdi(&mut cpu).dc_mut(screen).unwrap().one_bit = false;
+                    let ddb = bitmap::create_compatible_bitmap(&mut cpu, &[screen, 128, 1]);
+                    let ddb = ddb.unwrap();
+                    cpu.bus.guest_write_bytes(BITS, &[0; 256]);
+                    for (i, &(v, _)) in want.iter().enumerate() {
+                        cpu.bus.guest_write_16(BITS + 2 * (i as u32 + sx), v as u16);
+                    }
+                    bitmap::set_di_bits(&mut cpu, &[screen, ddb, 0, 1, BITS, INFO, 0]);
+                    ddb
+                } else {
+                    from
+                };
+                displays += usize::from(way.contains("display"));
                 dc::select_object(&mut cpu, &[memory, image]);
                 if way.starts_with("StretchDIBits") {
                     let args = [memory, dx, 0, 126, 1, sx, 0, 126, 1, at, INFO, 0, 0x00CC_0020];
@@ -1560,6 +1757,7 @@ fn one_bit_sections_take_windows_entries() {
         assert!(ran >= 10, "{ran} cases");
     }
     assert!(misses.is_empty(), "{} differ:\n{}", misses.len(), misses.join("\n"));
+    assert_eq!(displays, 8, "the Trio64's display bitmap lines");
 }
 
 /// CreateDIBSection makes nothing over 0xFFFF pixels wide or high, with no

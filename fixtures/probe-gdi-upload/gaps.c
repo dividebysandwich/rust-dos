@@ -30,6 +30,14 @@
    then 0000c8 and back, ff0000 then 006600 and back, and c80000 then
    006400 and back.
 
+   GAPSW32.EXE (-dSPLIT_TABLES) is GAPST32.EXE with tables that the
+   rules for the entry nearer white tell apart: ff0000 then 787878,
+   which the squared distance from white orders one way and HSL
+   lightness the other; 0000ff then 00fa00, which the squared distance
+   orders one way and a 3:4:2 weighted one, or one of 5-bit channels,
+   the other; and ff0000 then 0000ff, equally near white by the
+   squared distance and by lightness. Each also the other way round.
+
    GAPSE32.EXE (-dMORE_ERRORS) logs the last error, and whether a DC
    was marked, of cases errors and marks leave out: RLE codes of no
    size, sections wider, shorter and taller than the DIB, no
@@ -43,6 +51,10 @@
 #include <windows.h>
 #include <stdio.h>
 #include <string.h>
+
+#ifdef SPLIT_TABLES
+#define MORE_TABLES
+#endif
 
 #ifdef _WIN32
 #define HUGEP
@@ -128,15 +140,17 @@ static HBITMAP section(HDC dc, void FAR *FAR *p)
    R+2G+B and the distance from white the other; RED_GREEN ff0000 then
    006600, equal by 2R+5G+B; BLUE_GREEN and GREEN_RED the reverse.
    DIM_RED_GREEN is c80000 then 006400, equal by R+2G+B, where the red
-   is nearer white; GREEN_DIM_RED the reverse. */
+   is nearer white; GREEN_DIM_RED the reverse. RED_GREY to BLUE_RED are
+   SPLIT_TABLES' (above). */
 enum { GREY, BLACK_WHITE, RANDOM, WHITE_BLACK, RANDOM_SWAPPED, SILVER_DARK, DARK_SILVER,
        WHITE_NAVY, GREEN_BLUE, BLUE_GREEN, RED_GREEN, GREEN_RED, DIM_RED_GREEN,
-       GREEN_DIM_RED };
-static const char *const table_names[14] = {
+       GREEN_DIM_RED, RED_GREY, GREY_RED, BLUE_LIME, LIME_BLUE, RED_BLUE, BLUE_RED };
+static const char *const table_names[20] = {
     "grey",           "black and white",  "random",           "white and black",
     "random swapped", "silver then dark", "dark then silver", "white then navy",
     "green then blue", "blue then green", "red then green",   "green then red",
-    "dim red then green", "green then dim red"};
+    "dim red then green", "green then dim red", "red then grey", "grey then red",
+    "blue then lime", "lime then blue", "red then blue", "blue then red"};
 
 static HBITMAP target(HDC dc, int section_bpp, int which, int w, int h)
 {
@@ -154,12 +168,15 @@ static HBITMAP target(HDC dc, int section_bpp, int which, int w, int h)
             unsigned at = which == RANDOM_SWAPPED && k < 2 ? 1 - k : k;
             color(&table.colors[at], r, g, b);
         } else if (which >= SILVER_DARK) {
-            static const BYTE pairs[9][2][3] = {
+            static const BYTE pairs[15][2][3] = {
                 {{192, 192, 192}, {64, 64, 64}}, {{64, 64, 64}, {192, 192, 192}},
                 {{255, 255, 255}, {0, 0, 128}},  {{0, 60, 0}, {0, 0, 200}},
                 {{0, 0, 200}, {0, 60, 0}},       {{255, 0, 0}, {0, 102, 0}},
                 {{0, 102, 0}, {255, 0, 0}},     {{200, 0, 0}, {0, 100, 0}},
-                {{0, 100, 0}, {200, 0, 0}}};
+                {{0, 100, 0}, {200, 0, 0}},   {{255, 0, 0}, {120, 120, 120}},
+                {{120, 120, 120}, {255, 0, 0}}, {{0, 0, 255}, {0, 250, 0}},
+                {{0, 250, 0}, {0, 0, 255}},   {{255, 0, 0}, {0, 0, 255}},
+                {{0, 0, 255}, {255, 0, 0}}};
             const BYTE *c = pairs[which - SILVER_DARK][k & 1];
             color(&table.colors[k], c[0], c[1], c[2]);
         } else if (which == GREY) {
@@ -200,7 +217,9 @@ static void colors(void)
 {
     static const char *const kinds[5] = {"rle8", "rle4", "rgb8", "rgb4", "rgb1"};
     static const unsigned used[5] = {256, 16, 256, 16, 2};
-#ifdef MORE_TABLES
+#ifdef SPLIT_TABLES
+    static const int tables[] = {RED_GREY, GREY_RED, BLUE_LIME, LIME_BLUE, RED_BLUE, BLUE_RED};
+#elif defined(MORE_TABLES)
     static const int tables[] = {WHITE_BLACK, RANDOM_SWAPPED, SILVER_DARK, DARK_SILVER,
                                  WHITE_NAVY,  GREEN_BLUE,     BLUE_GREEN,  RED_GREEN,
                                  GREEN_RED,   DIM_RED_GREEN,  GREEN_DIM_RED};
@@ -333,7 +352,9 @@ static void blit_source(int format)
    back by GetPixel, as blits' SetDIBits listings. */
 static void deep(void)
 {
-#ifdef MORE_TABLES
+#ifdef SPLIT_TABLES
+    static const int tables[] = {RED_GREY, GREY_RED, BLUE_LIME, LIME_BLUE, RED_BLUE, BLUE_RED};
+#elif defined(MORE_TABLES)
     static const int tables[] = {WHITE_BLACK, RANDOM_SWAPPED, SILVER_DARK, DARK_SILVER,
                                  WHITE_NAVY,  GREEN_BLUE,     BLUE_GREEN,  RED_GREEN,
                                  GREEN_RED,   DIM_RED_GREEN,  GREEN_DIM_RED};
@@ -384,7 +405,11 @@ static int got(const BYTE *p, unsigned bpp, int i)
 
 static void blits(void)
 {
-#ifdef MORE_TABLES
+#ifdef SPLIT_TABLES
+    static const struct { unsigned bpp; int which; } targets[] = {
+        {1, RED_GREY},  {1, GREY_RED}, {1, BLUE_LIME},
+        {1, LIME_BLUE}, {1, RED_BLUE}, {1, BLUE_RED}};
+#elif defined(MORE_TABLES)
     static const struct { unsigned bpp; int which; } targets[] = {
         {1, WHITE_BLACK}, {1, RANDOM_SWAPPED}, {1, SILVER_DARK}, {1, DARK_SILVER},
         {1, WHITE_NAVY},  {1, GREEN_BLUE},     {1, BLUE_GREEN},  {1, RED_GREEN},

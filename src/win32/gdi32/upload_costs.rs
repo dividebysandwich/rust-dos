@@ -62,6 +62,9 @@ pub struct Costs {
     /// What a Win16 program's call of 8-bit bits of more than 64 KB
     /// into a 24- and a 32-bit DIB section takes more, a pixel.
     pub win16_wide: [f64; 2],
+    /// What a Win16 program's RLE4, then RLE8, codes into a 24- and a
+    /// 32-bit DIB section take more, a pixel they draw; below 0 for less.
+    pub win16_rle: [[f64; 2]; 2],
     /// `failed` for a Win16 program, whose 0xFFFF lines of bits end it.
     pub failed16: [[f64; 3]; 2],
     /// `refused` for a Win16 program: from bits of up to 8 bits a
@@ -237,6 +240,7 @@ pub const COSTS: [Costs; 6] = [
         ],
         win16: [836.5, 2513.0, 0.0278],
         win16_wide: [0.633, 0.629],
+        win16_rle: [[0.08685, -0.08862], [0.049, 0.04325]],
         failed16: [[329.5, 323.6, 317.8], [2554.0, 931.4, 2494.0]],
         refused16: [470.9, 464.9, 458.6],
     },
@@ -404,6 +408,7 @@ pub const COSTS: [Costs; 6] = [
         ],
         win16: [589.7, 2175.0, 0.4009],
         win16_wide: [0.7929, 0.7912],
+        win16_rle: [[0.1128, -0.08208], [0.03595, 0.07626]],
         failed16: [[253.7, 249.7, 246.8], [2441.0, 672.5, 2403.0]],
         refused16: [351.0, 347.6, 345.8],
     },
@@ -571,6 +576,7 @@ pub const COSTS: [Costs; 6] = [
         ],
         win16: [612.4, 1989.0, 0.02355],
         win16_wide: [0.7711, 0.7806],
+        win16_rle: [[0.1226, -0.09009], [0.06334, 0.06614]],
         failed16: [[268.8, 264.9, 261.9], [2441.0, 713.9, 2397.0]],
         refused16: [361.4, 355.5, 355.5],
     },
@@ -740,6 +746,7 @@ pub const COSTS: [Costs; 6] = [
         ],
         win16: [763.0, 3237.0, 0.01534],
         win16_wide: [1.424, 1.424],
+        win16_rle: [[0.1886, -0.2245], [0.0924, 0.09163]],
         failed16: [[427.0, 424.6, 427.0], [3397.0, 955.4, 3376.0]],
         refused16: [587.4, 580.3, 587.4],
     },
@@ -907,6 +914,7 @@ pub const COSTS: [Costs; 6] = [
         ],
         win16: [549.1, 2599.0, 0.1501],
         win16_wide: [0.9349, 0.9351],
+        win16_rle: [[0.1457, -0.16], [0.04846, 0.06802]],
         failed16: [[263.1, 262.1, 265.1], [1736.0, 616.6, 1727.0]],
         refused16: [363.8, 363.8, 366.9],
     },
@@ -1074,6 +1082,7 @@ pub const COSTS: [Costs; 6] = [
         ],
         win16: [519.6, 2393.0, 0.005819],
         win16_wide: [0.8831, 0.8872],
+        win16_rle: [[0.1493, -0.1215], [0.07954, 0.05764]],
         failed16: [[281.9, 281.9, 283.6], [1676.0, 615.0, 1666.0]],
         refused16: [379.2, 374.1, 379.2],
     },

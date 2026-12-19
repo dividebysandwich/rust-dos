@@ -1070,7 +1070,9 @@ pub fn get_di_bits(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 ///   scan line past 0, they set nothing, and it returns 0 (edge.c).
 ///   Windows reads past what it should there: from scan 2 it faulted,
 ///   and from scan 1 it returned 1 at an 8-bit desktop and in Win16
-///   (#4365).
+///   (#4365). Of fewer lines than the picture has (`short_of_one_bit`),
+///   they set those lines and it returns 1 where the rows left out
+///   are few, and else set nothing and it returns 0.
 /// - Where it returns 0 the last error is ERROR_INVALID_PARAMETER, but
 ///   for the rows of a top-down DIB set below, which leave it. It is too
 ///   where RLE codes return 1, but for those into a 1-bit DIB section at
@@ -1098,6 +1100,8 @@ fn set_bits(
     let rle = matches!(info.compression, BI_RLE8 | BI_RLE4);
     let lines = lines as u16;
     let one_bit = matches!(dest, upload::Dest::Mono | upload::Dest::Section(1));
+    // RLE codes of too few lines into 1 bit set nothing and return 0.
+    let short = rle && one_bit && short_of_one_bit(info.width, height, lines);
     // The scan line the rows set begin on, how many, and what it returns.
     let placed = if dest == upload::Dest::Other
         || info.width != header.width
@@ -1106,6 +1110,8 @@ fn set_bits(
         || (rle && one_bit && start > 0)
     {
         None
+    } else if short {
+        Some((start, 0, 0))
     } else if lines < 0x8000 {
         let n = u32::from(lines).min(height as u32 - start);
         Some((start, n, n))
@@ -1241,8 +1247,9 @@ fn set_bits(
             set_error(cpu, ERROR_INVALID_PARAMETER);
         }
         // RLE codes into 1 bit take the whole picture's time for any
-        // number of lines.
-        let timed = if whole { height as u32 } else { n };
+        // number of lines (`p-`'s part_bitmap1_rle8, which returned 1
+        // for each).
+        let timed = if whole || short { height as u32 } else { n };
         take_upload_time(cpu, &header, &info, &codes, 0, timed);
         if rle && lines == 0xFFFF {
             upload::take(cpu, upload::past_end_instructions(cpu.model, dest));
@@ -1263,18 +1270,45 @@ fn set_bits(
     Some(returned)
 }
 
+/// Whether SetDIBits of `lines` (from 0x8000 aside) of a `width` x
+/// `height` picture's RLE codes from scan 0 into a monochrome bitmap or
+/// a 1-bit DIB section sets nothing and returns 0. On Windows 98 SE it
+/// set those lines and returned 1 where the rows left out took at most
+/// 20 bytes as a monochrome bitmap's rows, of 16-bit words: in every
+/// listing of `onebit-*.txt` (14 sizes, monochrome bitmaps) where the
+/// whole picture still worked, and `gaps-*.txt`'s `few` (64x40, 39
+/// lines, also into a section). Below that, `few` set nothing and
+/// returned 0 for 1, 2, 3 and 20 lines, at each depth on both cards.
+/// `onebit-` mostly returned 1 there and set fewer rows than asked, or
+/// returned 0 and set one: Windows reads memory it shouldn't there
+/// (#4632). A limit of 21 to 23 bytes would fit too. Win16 returned 1
+/// for one line in `few` and set nothing, just before a call of two
+/// lines that never came back, so Win16 programs get Win32's results,
+/// which were the same at each depth on both cards (#4598). The last
+/// error of the calls that returned 0 wasn't logged: it is 87, as
+/// where SetDIBits returns 0 otherwise.
+fn short_of_one_bit(width: i32, height: i32, lines: u16) -> bool {
+    let row_bytes = (width.max(0) as u32).div_ceil(16) * 2;
+    let left_out = (height.max(0) as u32).saturating_sub(u32::from(lines));
+    lines > 0 && lines < 0x8000 && left_out * row_bytes > 20
+}
+
 /// The entry of a 1-bit DIB section's two `colors` (COLORREFs) that
 /// RLE codes and colours of more than 8 bits go to where they would be
 /// white in a monochrome bitmap: the one nearer white, by the sum of the
-/// channels' squared distances, and the other gets the rest. Windows 98
-/// SE did so by SetDIBits, BitBlt, StretchBlt, StretchDIBits and
-/// SetDIBitsToDevice into sections of black then white, white then
-/// black, ffffff then 000080, two random colours, and c0c0c0 and 404040,
-/// 003c00 and 0000c8, ff0000 and 006600, and c80000 and 006400, each
-/// either way round (gaps.c's MORE_TABLES, gapst-*.txt, inv.c's MORE,
-/// invm-*.txt). 003c00 and 0000c8 rule out 2R+5G+B, the random pair
-/// R+G+B, and c80000 and 006400, equal by R+2G+B, R+2G+B. Two entries
-/// equally near white weren't probed: entry 1 takes white then.
+/// channels' squared distances, entry 0 where both are as near, and the
+/// other gets the rest. Windows 98 SE did so by SetDIBits, BitBlt,
+/// StretchBlt, StretchDIBits and SetDIBitsToDevice into sections of
+/// black then white, white then black, ffffff then 000080, two random
+/// colours, c0c0c0 and 404040, 003c00 and 0000c8, ff0000 and 006600,
+/// c80000 and 006400, ff0000 and 787878, 0000ff and 00fa00, and ff0000
+/// and 0000ff, each either way round (gaps.c's MORE_TABLES and
+/// SPLIT_TABLES, gapst-*.txt and gapsw-*.txt, inv.c's MORE, invm-*.txt).
+/// 003c00 and 0000c8 rule out 2R+5G+B and the lumas of 299:587:114 and
+/// Rec. 709, the random pair R+G+B, c80000 and 006400 R+2G+B, ff0000
+/// and 787878 HSL lightness (max + min), and 0000ff and 00fa00 a
+/// distance weighted 3:4:2 or one of 5-bit channels. ff0000 and 0000ff
+/// are as near either way round.
 pub fn white_entry(colors: &[u32]) -> u32 {
     let distance = |c: u32| {
         [0, 8, 16]
@@ -1283,7 +1317,7 @@ pub fn white_entry(colors: &[u32]) -> u32 {
             .sum::<u32>()
     };
     match colors {
-        [zero, one, ..] if distance(*zero) < distance(*one) => 0,
+        [zero, one, ..] if distance(*zero) <= distance(*one) => 0,
         _ => 1,
     }
 }
