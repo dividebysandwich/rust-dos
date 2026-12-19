@@ -6354,3 +6354,74 @@ fn setupapi_copies_infs_and_lists_devices() {
     let (code, text) = run_with(Win98Se, "setupapi_devices", exe, &more);
     assert_eq!(code, 0, "SETUPAPI device check {code} failed: {text}");
 }
+
+/// The supported modules left after the last FreeLibrary, and the
+/// filter still installed then. See data/getadaptersinfo/load.txt.
+#[test]
+fn iphlpapi_releases_its_own_module_but_keeps_network_modules_and_the_crt_filter() {
+    let names = &[
+        "LoadLibraryA",
+        "FreeLibrary",
+        "GetModuleHandleA",
+        "SetUnhandledExceptionFilter",
+    ];
+    let mut data = Vec::new();
+    let mut offsets = Vec::new();
+    for dll in ["IPHLPAPI", "MSVCRT", "WS2_32", "WININET", "SHLWAPI", "WSOCK32"] {
+        offsets.push(data.len() as u32);
+        data.extend_from_slice(dll.as_bytes());
+        data.push(0);
+    }
+    let exe = program(&[("KERNEL32.DLL", names)], &data, |a, l| {
+        let mut wrong = a.create_label();
+        let mut after = a.create_label();
+        a.call(after)?;
+        a.xor(eax, eax)?;
+        a.ret_1(4)?;
+        a.set_label(&mut after)?;
+        a.pop(edi)?;
+        a.push(edi)?;
+        a.call(l.import(3))?;
+        for round in 0..2 {
+            a.push(l.at(0) as i32)?;
+            a.call(l.import(0))?;
+            a.test(eax, eax)?;
+            a.je(wrong)?;
+            a.mov(esi, eax)?;
+            if round == 0 {
+                a.push(0)?;
+                a.call(l.import(3))?;
+                a.test(eax, eax)?;
+                a.je(wrong)?;
+                a.cmp(eax, edi)?;
+                a.je(wrong)?;
+                a.mov(ebx, eax)?;
+                a.push(ebx)?;
+                a.call(l.import(3))?;
+            }
+            a.push(esi)?;
+            a.call(l.import(1))?;
+            for &offset in &offsets {
+                a.push(l.at(offset) as i32)?;
+                a.call(l.import(2))?;
+                a.test(eax, eax)?;
+                if offset == 0 {
+                    a.jne(wrong)?;
+                } else {
+                    a.je(wrong)?;
+                }
+            }
+            a.push(ebx)?;
+            a.call(l.import(3))?;
+            a.cmp(eax, ebx)?;
+            a.jne(wrong)?;
+        }
+        a.mov(eax, 42)?;
+        a.ret()?;
+        a.set_label(&mut wrong)?;
+        a.mov(eax, 99)?;
+        a.ret()
+    });
+    let (code, text) = run(Win98Se, "iphlpapi_release", exe);
+    assert_eq!(code, 42, "{text}");
+}

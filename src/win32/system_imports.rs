@@ -9,8 +9,8 @@
 //! probed.
 //!
 //! For IPHLPAPI, tests/win32/data/getadaptersinfo records the import
-//! table on the Windows 98 SE reference installation. It did not check
-//! the runtime module list. The loader skips unavailable dependencies.
+//! table separately from the modules present at run time. The loader
+//! skips unavailable dependencies.
 //!
 //! The other names are those the probe in `fixtures/probe-system-imports`
 //! read from the DLLs of a Windows 98 SE installation, with DirectX 9.0c
