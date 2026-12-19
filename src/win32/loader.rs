@@ -763,6 +763,20 @@ fn find_file(l: &Loader, name: &str, file: &str) -> Option<String> {
     search_path(l, file)
 }
 
+/// A bare name reuses the most recently loaded module, even when it
+/// came from a folder outside the search path. Otherwise keep a copy
+/// installed by the application ahead of the partial built-in runtime.
+fn use_mfc42_fallback(l: &Loader, name: &str, has_path: bool, datafile: bool) -> bool {
+    if !has_path
+        && let Some(m) = l.process.modules.iter().rev().find(|m| {
+            m.name.eq_ignore_ascii_case("MFC42.DLL") && (datafile || m.flags & DATAFILE == 0)
+        })
+    {
+        return m.flags & BUILTIN != 0;
+    }
+    find_file(l, name, "MFC42.DLL").is_none_or(|p| l.bus.disk.is_system_entry(&p))
+}
+
 /// Whether `name` is a relative path with a folder in it, such as
 /// `mPlugins\Basic.x32`, which Windows 98 searches for: no drive, no
 /// root, a separator, and a first folder other than `.` or `..`. A path
@@ -794,7 +808,12 @@ fn search_path(l: &Loader, relative: &str) -> Option<String> {
     dirs.into_iter()
         .filter(|d| !d.is_empty())
         .map(|d| join(&d, relative))
-        .find(|p| disk.is_file(p))
+        // The fallback's virtual file must not mask a real MFC42
+        // farther along the search path.
+        .find(|p| {
+            disk.is_file(p)
+                && !(relative.eq_ignore_ascii_case("MFC42.DLL") && disk.is_system_entry(p))
+        })
         .and_then(|p| disk.qualify_path(&p))
 }
 
@@ -1006,10 +1025,7 @@ pub(super) fn load_module(
     // its file (`builtin_as_data`).
     if let Some(index) = builtin_for(l.bus, &file)
         && (!has_path || in_system)
-        // MFC comes in several releases. Keep the one the application
-        // installed, falling back only when the drive has none.
-        && !(file == "MFC42.DLL"
-            && find_file(l, name, &file).is_some_and(|p| !l.bus.disk.is_system_entry(&p)))
+        && (file != "MFC42.DLL" || use_mfc42_fallback(l, name, has_path, datafile))
     {
         let attached = l
             .process

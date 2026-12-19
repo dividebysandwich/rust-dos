@@ -2417,14 +2417,19 @@ fn mfc42_keeps_the_applications_own_runtime() {
     for (name, path) in [
         ("mfc42_local", "MFC42.DLL"),
         ("mfc42_system", "WINDOWS/SYSTEM/MFC42.DLL"),
+        ("mfc42_windows", "WINDOWS/MFC42.DLL"),
+        ("mfc42_loaded", "LIB/MFC42.DLL"),
     ] {
         let exe = program(
             &[(
                 "KERNEL32.DLL",
                 &["LoadLibraryA", "GetProcAddress", "ExitProcess"],
             )],
-            b"MFC42.DLL\0",
+            b"MFC42.DLL\0C:\\LIB\\MFC42.DLL\0",
             |a, l| {
+                if path == "LIB/MFC42.DLL" {
+                    call(a, l.import("LoadLibraryA"), &[l.at(10)])?;
+                }
                 call(a, l.import("LoadLibraryA"), &[l.at(0)])?;
                 a.push(1168i32)?;
                 a.push(eax)?;
