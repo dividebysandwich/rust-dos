@@ -1,0 +1,55 @@
+interface=win16
+bench passes=1566 ms=2000
+first_R65K size=66792 ms=5
+first_R32K size=33832 ms=3
+first_R16K size=16424 ms=1
+first_R10K size=10280 ms=1
+first_R4K size=4136 ms=0
+first_R1K size=1320 ms=0
+first_D10K size=10280 ms=15
+timer rep=0 calls=29809 ms=500 ns_per_call=16773
+timer rep=1 calls=29816 ms=500 ns_per_call=16769
+find_R65K size=66792 rep=0 calls=6175 ms=500 ns_per_call=80971
+find_R65K size=66792 rep=1 calls=6175 ms=500 ns_per_call=80971
+load_free_R65K size=66792 rep=0 calls=112 ms=501 ns_per_call=4473214
+load_free_R65K size=66792 rep=1 calls=112 ms=501 ns_per_call=4473214
+load_lock_free_R65K size=66792 rep=0 calls=112 ms=502 ns_per_call=4482142
+load_lock_free_R65K size=66792 rep=1 calls=112 ms=501 ns_per_call=4473214
+find_R32K size=33832 rep=0 calls=5906 ms=500 ns_per_call=84659
+find_R32K size=33832 rep=1 calls=5924 ms=500 ns_per_call=84402
+load_free_R32K size=33832 rep=0 calls=211 ms=500 ns_per_call=2369668
+load_free_R32K size=33832 rep=1 calls=211 ms=501 ns_per_call=2374407
+load_lock_free_R32K size=33832 rep=0 calls=211 ms=502 ns_per_call=2379146
+load_lock_free_R32K size=33832 rep=1 calls=210 ms=500 ns_per_call=2380952
+find_R16K size=16424 rep=0 calls=5678 ms=500 ns_per_call=88059
+find_R16K size=16424 rep=1 calls=5680 ms=500 ns_per_call=88028
+load_free_R16K size=16424 rep=0 calls=342 ms=500 ns_per_call=1461988
+load_free_R16K size=16424 rep=1 calls=343 ms=500 ns_per_call=1457725
+load_lock_free_R16K size=16424 rep=0 calls=342 ms=501 ns_per_call=1464912
+load_lock_free_R16K size=16424 rep=1 calls=342 ms=501 ns_per_call=1464912
+find_R10K size=10280 rep=0 calls=5399 ms=500 ns_per_call=92609
+find_R10K size=10280 rep=1 calls=5398 ms=500 ns_per_call=92626
+load_free_R10K size=10280 rep=0 calls=448 ms=500 ns_per_call=1116071
+load_free_R10K size=10280 rep=1 calls=447 ms=500 ns_per_call=1118568
+load_lock_free_R10K size=10280 rep=0 calls=445 ms=500 ns_per_call=1123595
+load_lock_free_R10K size=10280 rep=1 calls=445 ms=500 ns_per_call=1123595
+find_R4K size=4136 rep=0 calls=5321 ms=500 ns_per_call=93967
+find_R4K size=4136 rep=1 calls=5325 ms=500 ns_per_call=93896
+load_free_R4K size=4136 rep=0 calls=577 ms=500 ns_per_call=866551
+load_free_R4K size=4136 rep=1 calls=576 ms=500 ns_per_call=868055
+load_lock_free_R4K size=4136 rep=0 calls=571 ms=500 ns_per_call=875656
+load_lock_free_R4K size=4136 rep=1 calls=573 ms=500 ns_per_call=872600
+find_R1K size=1320 rep=0 calls=5022 ms=500 ns_per_call=99561
+find_R1K size=1320 rep=1 calls=5017 ms=500 ns_per_call=99661
+load_free_R1K size=1320 rep=0 calls=853 ms=500 ns_per_call=586166
+load_free_R1K size=1320 rep=1 calls=853 ms=500 ns_per_call=586166
+load_lock_free_R1K size=1320 rep=0 calls=845 ms=500 ns_per_call=591715
+load_lock_free_R1K size=1320 rep=1 calls=844 ms=500 ns_per_call=592417
+find_D10K size=10280 rep=0 calls=5223 ms=500 ns_per_call=95730
+find_D10K size=10280 rep=1 calls=5232 ms=500 ns_per_call=95565
+load_free_D10K size=10280 rep=0 calls=3705 ms=500 ns_per_call=134952
+load_free_D10K size=10280 rep=1 calls=3705 ms=500 ns_per_call=134952
+load_lock_free_D10K size=10280 rep=0 calls=3469 ms=500 ns_per_call=144133
+load_lock_free_D10K size=10280 rep=1 calls=3469 ms=500 ns_per_call=144133
+bench passes=1565 ms=2000
+done
