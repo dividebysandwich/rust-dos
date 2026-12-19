@@ -213,7 +213,9 @@ impl Machine {
     /// metadata, and with `notice` have the frontend say that it is
     /// known-good.
     pub fn show_metadata(&mut self, conf: &Path, notice: bool) {
-        let meta = rust_dos::metadata::started(&mut self.cpu, conf);
+        // No hint to restore: the core's settings window has no restore
+        // row (`Host::restore_known_good`).
+        let meta = rust_dos::metadata::started(&mut self.cpu, conf, notice, None);
         let notice = meta.filter(|_| notice).and_then(|m| m.notice());
         self.notices.extend(notice.map(|(title, detail)| format!("{title}: {detail}")));
     }
@@ -320,6 +322,8 @@ impl Host for Machine {
     fn apply(&mut self, new: &Settings) -> Result<Option<String>, String> {
         let new = content::frontend_settings(new.clone());
         let old = std::mem::replace(&mut self.settings, new.clone());
+        // The menu shows the options of the cards the machine has.
+        crate::options::machine_changed(&new, &self.options);
         if new.cycles != old.cycles {
             self.pacer.set_speed(new.cycles);
             self.cpu.set_tsc_speed(new.cycles);

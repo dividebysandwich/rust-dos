@@ -46,6 +46,19 @@ pub use edit::{
 pub use parse::{MAX_MEMSIZE, MIN_MEMSIZE, parse, parse_memsize};
 pub use settings::{Memory, default_cpu, default_memsize};
 pub use settings::{Settings, parse_mouse_sensitivity};
+
+/// A setting's section, key and value (None for one without a line).
+pub type SettingEntry = (&'static str, &'static str, Option<String>);
+
+/// Every setting a configuration file can write, as `settings` has it:
+/// the list saving goes through, which known_good.rs takes its settings
+/// from too.
+pub fn setting_entries(settings: &Settings, home: Option<&Path>) -> Vec<SettingEntry> {
+    settings::entries(settings, home)
+        .into_iter()
+        .map(|(section, key, value)| (section.name(), key, value))
+        .collect()
+}
 pub(crate) use types::parse_bool;
 pub use types::{
     AspectRatio, DesktopDepth, DesktopSize, DosVersion, Filter, GlApi, Indeo3Dither, MidiSynth,

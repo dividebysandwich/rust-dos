@@ -29,6 +29,10 @@ Exit codes are run.py's, 22 when the frame counts don't match, and for
 --compare 0 when the sound is the same, 22 when it differs and 20 when a
 run has no sound.json that can be read.
 
+It doesn't take run.py's --state-at: the sound it keeps starts at the
+startup pause, and a run from a state starts with the mixer's count of
+the run that saved it.
+
 sound.raw is the program's sound: don't commit or publish it.
 """
 
@@ -162,6 +166,9 @@ def summary(path, first, mixed):
 
 
 def play(argv):
+    if any(arg == "--state-at" or arg.startswith("--state-at=") for arg in argv):
+        print("refused: a run from a cached state has no sound from power-on", file=sys.stderr)
+        return 20
     options = runner.Arguments(add_help=False, allow_abbrev=False)
     options.add_argument("--work", type=pathlib.Path, required=True)
     options.add_argument("--name", required=True)
