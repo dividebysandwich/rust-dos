@@ -772,8 +772,9 @@ fn a_client_and_a_server_cant_start_a_session_without_a_network() {
 }
 
 /// The lobbied application of a program no lobby launched: Initialize
-/// leaves the connection handle as it was, RegisterProgram writes the
-/// program's key, and a connection handle is none there is.
+/// clears a non-null connection handle to 0 and rejects an unwritable
+/// one, RegisterProgram writes the program's key, and a connection
+/// handle is none there is.
 #[test]
 fn a_lobbied_application_registers_a_program() {
     let mut d = data();
@@ -796,10 +797,13 @@ fn a_lobbied_application_registers_a_program() {
         method(a, l, fail, 3, register, &args, DPNERR_UNINITIALIZED)?;
         a.mov(eax, dword_ptr(l.at(HANDLER)))?;
         a.mov(dword_ptr(l.at(VALUE)), eax)?;
+        let bad_init = [Imm(0), Val(VALUE), Imm(0x1000), Imm(0)];
+        let lobbied_init = (LOBBIED, LOBBIED_INITIALIZE);
+        method(a, l, fail, 9, lobbied_init, &bad_init, E_POINTER)?;
         a.mov(dword_ptr(l.at(CONNECTION)), 0x5A5A_5A5A)?;
         let init = [Imm(0), Val(VALUE), Ptr(CONNECTION), Imm(0)];
-        method(a, l, fail, 4, (LOBBIED, LOBBIED_INITIALIZE), &init, S_OK)?;
-        expect_at(a, l, fail, 5, CONNECTION, 0x5A5A_5A5A)?;
+        method(a, l, fail, 4, lobbied_init, &init, S_OK)?;
+        expect_at(a, l, fail, 5, CONNECTION, 0)?;
         // Registered twice, as the game does on every start: one key.
         method(a, l, fail, 6, register, &args, S_OK)?;
         method(a, l, fail, 7, register, &args, S_OK)?;

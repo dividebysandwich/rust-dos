@@ -38,13 +38,26 @@ const STRINGS: [(u32, &str); 8] = [
 ];
 
 /// Initialize(this, context, handler, connection out, flags): no lobby
-/// launched the program, so there is no connection to give it, and its
-/// handle is left as it was.
+/// launched the program, so there is no connection to give it; when
+/// `connection` is non-null it receives 0.
 pub(super) fn initialize(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let [this, _, handler, _, flags] = args[..] else {
+    let [this, _, handler, connection, flags] = args[..] else {
         return Some(DPNERR_INVALIDPARAM);
     };
-    Some(super::initialize(cpu, this, handler, flags))
+    if let Err(e) = super::object_of(cpu, this) {
+        return Some(e);
+    }
+    if connection != 0 && !super::writable(cpu, connection, 4) {
+        if cpu.bus.take_access_violation() {
+            return Some(DPNERR_INVALIDPOINTER);
+        }
+        return None;
+    }
+    let result = super::initialize(cpu, this, handler, flags);
+    if result == DPN_OK && connection != 0 {
+        cpu.bus.guest_write_32(connection, 0);
+    }
+    Some(result)
 }
 
 /// Close(this, flags).
