@@ -177,9 +177,43 @@ fn enable_controls(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
     put(cpu, state() + 0x1114, 1);
     Some(1)
 }
-fn app_ctor(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
+// fixtures/probe-mfc42-name: an explicit name is copied by the
+// constructor. Otherwise AfxWinMain supplies the resource title
+// or the executable stem before calling InitApplication.
+const APP_NAME: u32 = 124;
+const MODULE_NAME: u32 = 16;
+
+fn copy_name(cpu: &mut Cpu, text: &[u8]) -> Option<u32> {
+    let len = u32::try_from(text.len()).ok()?;
+    let at = msvcrt::heap_alloc(cpu, len.checked_add(1)?)?;
+    cpu.bus.guest_write_bytes(at, text);
+    cpu.bus.guest_write_8(at + len, 0);
+    Some(at)
+}
+
+fn default_name(cpu: &mut Cpu, instance: u32) -> Option<u32> {
+    let title = user32::resource::string_units(cpu, instance, 0xe000)?.unwrap_or_default();
+    let text = if title.is_empty() {
+        let module = process(cpu).modules.iter().find(|m| m.base == instance)?;
+        let file = module.path.rsplit('\\').next().unwrap_or_default();
+        let stem = file.rsplit_once('.').map_or(file, |(stem, _)| stem);
+        crate::dosstr::to_bytes(stem)
+    } else {
+        super::nls::ansi(cpu).encode(&title)
+    };
+    copy_name(cpu, &text)
+}
+
+fn app_ctor(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let this = cpu.ecx();
     let s = module_state(cpu, &[])?;
+    let name = if args[0] == 0 {
+        0
+    } else {
+        let text = msvcrt::cstr(cpu, args[0])?;
+        copy_name(cpu, &text)?
+    };
+    put(cpu, this.wrapping_add(APP_NAME), name);
     // The executable may replace the vtable with its derived one.
     let table = state() + 0x1300;
     for (slot, name) in [
@@ -200,6 +234,11 @@ fn app_ctor(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
 }
 fn app_dtor(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
     if get(cpu, state() + 4) == cpu.ecx() {
+        let name = get(cpu, cpu.ecx().wrapping_add(APP_NAME));
+        if name != 0 {
+            msvcrt::heap_free(cpu, name);
+        }
+        put(cpu, state() + MODULE_NAME, 0);
         clear_temporaries(cpu);
         let key = state() + 0x1118;
         release(cpu, key);
@@ -213,6 +252,13 @@ fn win_main(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if app == 0 {
         return Some(u32::MAX);
     }
+    let field = app.wrapping_add(APP_NAME);
+    let mut name = get(cpu, field);
+    if name == 0 {
+        name = default_name(cpu, args[0])?;
+        put(cpu, field, name);
+    }
+    put(cpu, state() + MODULE_NAME, name);
     // CWinApp exposes these fields before InitInstance.
     for (offset, value) in [(108, args[0]), (116, args[2]), (120, args[3])] {
         put(cpu, app.wrapping_add(offset), value);

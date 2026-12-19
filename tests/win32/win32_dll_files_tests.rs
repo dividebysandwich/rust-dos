@@ -2493,3 +2493,78 @@ fn mfc42_fallback_requires_the_builtin_crt() {
     });
     assert_eq!(cpu.errorlevel, 1);
 }
+
+// The ANSI runtime publishes the same name through the module and
+// the application. See fixtures/probe-mfc42-name.
+#[test]
+fn mfc42_win_main_supplies_the_missing_application_name() {
+    for (name, initial) in [(0, b'T'), (10, b'Q')] {
+        let exe = program(
+            &[(
+                "KERNEL32.DLL",
+                &["LoadLibraryA", "GetProcAddress", "ExitProcess"],
+            )],
+            b"MFC42.DLL\0Q\0",
+            |a, l| {
+                call(a, l.import("LoadLibraryA"), &[l.at(0)])?;
+                a.mov(edi, eax)?;
+                let resolve = |a: &mut CodeAssembler, ordinal: i32| {
+                    a.push(ordinal)?;
+                    a.push(edi)?;
+                    a.call(l.import("GetProcAddress"))
+                };
+                a.sub(esp, 1024)?;
+                a.mov(esi, esp)?;
+                a.xor(ebx, ebx)?;
+                resolve(a, 561)?;
+                a.push(if name == 0 { 0 } else { l.at(name) as i32 })?;
+                a.mov(ecx, esi)?;
+                a.call(eax)?;
+                resolve(a, 1168)?;
+                a.call(eax)?;
+                a.mov(ebp, eax)?;
+                a.cmp(dword_ptr(ebp + 16), 0)?;
+                check(a, false, 0)?;
+
+                // Supply a derived InitInstance returning FALSE. Copy
+                // the base class's InitApplication and ExitInstance.
+                a.mov(edx, dword_ptr(esi))?;
+                for slot in [35i32, 28] {
+                    a.mov(eax, dword_ptr(edx + 4 * slot))?;
+                    a.mov(dword_ptr(esi + 512 + 4 * slot), eax)?;
+                }
+                let mut install = a.create_label();
+                a.call(install)?;
+                a.xor(eax, eax)?;
+                a.ret()?;
+                a.set_label(&mut install)?;
+                a.lea(edx, ptr(esi + 512))?;
+                a.pop(dword_ptr(edx + 4 * 22))?;
+                a.mov(dword_ptr(esi), edx)?;
+                resolve(a, 1576)?;
+                a.push(1)?;
+                a.push(l.at(11) as i32)?;
+                a.push(0)?;
+                a.push(BASE as i32)?;
+                a.call(eax)?;
+                a.mov(edx, dword_ptr(ebp + 16))?;
+                a.cmp(edx, dword_ptr(esi + 124))?;
+                check(a, false, 1)?;
+                let mut end = a.create_label();
+                a.test(edx, edx)?;
+                a.jz(end)?;
+                a.cmp(word_ptr(edx), i32::from(initial))?;
+                check(a, false, 2)?;
+                a.set_label(&mut end)?;
+                resolve(a, 815)?;
+                a.mov(ecx, esi)?;
+                a.call(eax)?;
+                a.cmp(dword_ptr(ebp + 16), 0)?;
+                check(a, false, 3)?;
+                a.push(ebx)?;
+                a.call(l.import("ExitProcess"))
+            },
+        );
+        assert_eq!(run("mfc42_name", None, &[], exe), 15, "name={name}");
+    }
+}
