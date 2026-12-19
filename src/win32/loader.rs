@@ -1001,9 +1001,9 @@ pub(super) fn load_module(
         return Err(not_found());
     }
 
-    // A built-in DLL, by its name alone or in the system directory. One
-    // that isn't in the process is mapped as data from its file
-    // (`builtin_as_data`).
+    // A built-in DLL, by its name alone or in the system directory. Under
+    // Windows 98 SE one that isn't in the process is mapped as data from
+    // its file (`builtin_as_data`).
     if let Some(index) = builtin_for(l.bus, &file)
         && (!has_path || in_system)
     {
@@ -1012,7 +1012,8 @@ pub(super) fn load_module(
             .modules
             .iter()
             .any(|m| m.base == stubs::DLLS[index].base);
-        if datafile && !attached {
+        let applies = super::system_imports::applies(super::version::shown(&l.bus.win32));
+        if datafile && !attached && applies {
             return builtin_as_data(l, index, &file, importer);
         }
         return load_builtin(l, index, flags).ok_or_else(|| out_of_memory(importer));

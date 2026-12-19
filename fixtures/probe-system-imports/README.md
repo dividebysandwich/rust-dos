@@ -24,7 +24,11 @@ gained:
 - `dataplain`: LoadLibraryExA("QUARTZ.DLL") with
   LOAD_LIBRARY_AS_DATAFILE, then LoadLibraryA("QUARTZ.DLL");
 - `exeplain` and `exenoresolve`: LoadLibraryExA of the Windows
-  folder's NOTEPAD.EXE, without and with DONT_RESOLVE_DLL_REFERENCES.
+  folder's NOTEPAD.EXE, without and with DONT_RESOLVE_DLL_REFERENCES;
+- `dataproc`: LoadLibraryExA("QUARTZ.DLL") with
+  LOAD_LIBRARY_AS_DATAFILE, then GetProcAddress on the handle and on
+  the handle without its low bit, FindResource of its version resource,
+  and FreeLibrary.
 
 It appends to `C:\IMPTAB\IMPTAB.TXT` as it goes.
 
@@ -56,8 +60,8 @@ python tools/guest_probe.py --kind windows --image w98se-dx9c.img \
 - LoadLibrary("QUARTZ.DLL") brings RPCRT4.DLL, WINMM.DLL, OLEAUT32.DLL,
   OLE32.DLL and MSVCRT.DLL, and FreeLibrary takes them all away again.
 - Loaded as data, QUARTZ.DLL brings nothing, and GetModuleHandle
-  doesn't find it: LoadLibraryExA returns 82B8E001, an address with its
-  low bit set.
+  doesn't find it: LoadLibraryExA returns an address with its low bit
+  set (82B8E001 in one run, 82B8F001 in another).
 - With DONT_RESOLVE_DLL_REFERENCES, Windows 98 SE loads QUARTZ.DLL as
   without it: the same DLLs come with it. MSVCRT.DLL loaded with the
   flag runs its entry point, which puts MSVCRT's filter (7800B322) in
@@ -70,3 +74,7 @@ python tools/guest_probe.py --kind windows --image w98se-dx9c.img \
 - NOTEPAD.EXE brings COMDLG32.DLL, SHELL32.DLL, COMCTL32.DLL and
   SHLWAPI.DLL with DONT_RESOLVE_DLL_REFERENCES as without it, so
   Windows 98 SE ignores the flag for a program file too.
+- GetProcAddress on a data load's handle fails with
+  ERROR_INVALID_HANDLE (6), also with the handle's low bit cleared.
+  FindResource on the handle finds the version resource, and
+  FreeLibrary of it succeeds and leaves nothing behind.
