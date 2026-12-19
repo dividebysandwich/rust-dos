@@ -2339,11 +2339,13 @@ fn stretch_di_bits_leaves_no_error_the_first_time_into_a_dc() {
         assert_eq!(blit, (done, 0), "{what}");
         assert_eq!(stretch(&mut m, to, 5), error, "{what}");
     }
-    // From the printer into its own DC a blit draws ("BitBlt from a
+    // From the printer into its own DC a blit returns 1 ("BitBlt from a
     // printer into its own DC: 1 err 0"), and the one it does into a
-    // bitmap draws black ("pixels after StretchBlt from a printer at
-    // another size into a bitmap: on black 1 000000, on white 1
-    // 000000").
+    // bitmap draws 1-bit zeros, which a color bitmap takes as its DC's
+    // text color ("pixels after StretchBlt from a printer at another size
+    // into a bitmap: on black 1 000000, on white 1 000000", "NOTSRCCOPY,
+    // into a bitmap: on black 1 FFFFFF", "SRCCOPY, text red, background
+    // green, into a bitmap: on black 1 0000FF").
     let blit = m.result("BitBlt", &[printer, 10, 10, 4, 4, printer, 0, 0, SRCCOPY]);
     assert_eq!(blit, (1, 0));
     let to = m.call("CreateCompatibleDC", &[0]);
@@ -2357,12 +2359,35 @@ fn stretch_di_bits_leaves_no_error_the_first_time_into_a_dc() {
     );
     assert_eq!(blit, (1, 0));
     assert_eq!(m.call("GetPixel", &[to, 1, 1]), 0);
+    let not = 0x0033_0008;
+    m.call("StretchBlt", &[to, 0, 0, 8, 8, printer, 0, 0, 4, 4, not]);
+    assert_eq!(m.call("GetPixel", &[to, 1, 1]), 0xFF_FFFF);
+    m.call("SetTextColor", &[to, 0x00_00FF]);
+    let copy = SRCCOPY;
+    m.call("StretchBlt", &[to, 0, 0, 8, 8, printer, 0, 0, 4, 4, copy]);
+    assert_eq!(m.call("GetPixel", &[to, 1, 1]), 0x00_00FF);
+    m.call("SetTextColor", &[to, 0]);
     // One that fails leaves the target as it was ("pixels after BitBlt
     // from a printer into a bitmap: on black 0 000000, on white 0
     // FFFFFF").
     m.call("PatBlt", &[to, 0, 0, 8, 8, 0x00FF_0062]);
     m.call("BitBlt", &[to, 0, 0, 4, 4, printer, 0, 0, SRCCOPY]);
     assert_eq!(m.call("GetPixel", &[to, 1, 1]), 0xFF_FFFF);
+    // Into a display DC it fails ("BitBlt from a printer into a display
+    // DC: 0").
+    let blit = m.result("BitBlt", &[screen, 10, 10, 4, 4, printer, 0, 0, SRCCOPY]);
+    assert_eq!(blit, (0, 0));
+    // A deleted printer DC's blit fails and doesn't count ("first BitBlt
+    // from a deleted printer DC into a bitmap: 0 err 0, then StretchDIBits
+    // 5 by 2 0").
+    let gone = m.call("CreateDCA", &[0, name, 0, 0]);
+    m.call("DeleteDC", &[gone]);
+    let to = m.call("CreateCompatibleDC", &[0]);
+    let bitmap = m.call("CreateBitmap", &[64, 64, 1, 16, 0]);
+    m.call("SelectObject", &[to, bitmap]);
+    let blit = m.result("StretchBlt", &[to, 0, 0, 8, 8, gone, 0, 0, 4, 4, SRCCOPY]);
+    assert_eq!(blit, (0, 0));
+    assert_eq!(stretch(&mut m, to, 5), 0);
     m.call("DeleteDC", &[printer]);
     m.call("DeleteDC", &[screen]);
     // A blit from a DC that was deleted fails with no error and counts,

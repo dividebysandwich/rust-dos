@@ -82,12 +82,41 @@ pixels after StretchBlt from a printer mirrored into a bitmap: on black 0 000000
 pixels after BitBlt from a printer into a monochrome bitmap: on black 0 000000, on white 0 FFFFFF
 pixels after StretchBlt from a printer at another size into a monochrome bitmap: on black 1 000000, on white 1 000000
 pixels after StretchBlt from a printer mirrored into a monochrome bitmap: on black 0 000000, on white 0 FFFFFF
+pixels after StretchBlt from a printer at another size, NOTSRCCOPY, into a bitmap: on black 1 FFFFFF, on white 1 FFFFFF
+pixels after StretchBlt from a printer at another size, SRCINVERT, into a bitmap: on black 1 000000, on white 1 FFFFFF
+pixels after StretchBlt from a printer at another size, SRCPAINT, into a bitmap: on black 1 000000, on white 1 FFFFFF
+pixels after StretchBlt from a printer at another size, SRCCOPY, text red, background green, into a bitmap: on black 1 0000FF, on white 1 0000FF
+pixels after StretchBlt from a printer at another size, NOTSRCCOPY, into a monochrome bitmap: on black 1 FFFFFF, on white 1 FFFFFF
+pixels after StretchBlt from a printer at another size, SRCINVERT, into a monochrome bitmap: on black 1 000000, on white 1 FFFFFF
+pixels after StretchBlt from a printer at another size, SRCPAINT, into a monochrome bitmap: on black 1 000000, on white 1 FFFFFF
+pixels after StretchBlt from a printer at another size, SRCCOPY, text red, background green, into a monochrome bitmap: on black 1 000000, on white 1 000000
+BitBlt from a printer into a display DC: 0 err 00
+StretchBlt at another size from a printer into a display DC: 0 err 00
+StretchBlt mirrored from a printer into a display DC: 0 err 00
+BitBlt from a printer into another DC of it: 1 err 00
+StretchBlt at another size from a printer into another DC of it: 1 err 00
+StretchBlt mirrored from a printer into another DC of it: 1 err 00
+BitBlt from a printer into a memory DC compatible with it: 1 err 0, then StretchDIBits 5 by 2 0
+StretchBlt at another size from a printer into a memory DC compatible with it: 1 err 0, then StretchDIBits 5 by 2 0
+StretchBlt mirrored from a printer into a memory DC compatible with it: 1 err 0, then StretchDIBits 5 by 2 0
+first BitBlt from a deleted printer DC into a bottom-up section: 0 err 0, then StretchDIBits 5 by 2 0
+first StretchBlt at another size from a deleted printer DC into a bottom-up section: 0 err 0, then StretchDIBits 5 by 2 0
+first BitBlt from a deleted printer DC into a top-down section: 0 err 0, then StretchDIBits 5 by 2 0
+first StretchBlt at another size from a deleted printer DC into a top-down section: 0 err 0, then StretchDIBits 5 by 2 0
+first BitBlt from a deleted printer DC into a bitmap: 0 err 0, then StretchDIBits 5 by 2 0
+first StretchBlt at another size from a deleted printer DC into a bitmap: 0 err 0, then StretchDIBits 5 by 2 0
+first BitBlt from a deleted printer DC into a monochrome bitmap: 0 err 0, then StretchDIBits 5 by 2 0
+first StretchBlt at another size from a deleted printer DC into a monochrome bitmap: 0 err 0, then StretchDIBits 5 by 2 0
 BitBlt from a printer into its own DC: 1 err 0
 StretchBlt at another size from a printer into its own DC: 1 err 0
 StretchBlt mirrored from a printer into its own DC: 1 err 0
 BitBlt from a printer into a window: 0 err 0
 StretchBlt at another size from a printer into a window: 0 err 0
 StretchBlt mirrored from a printer into a window: 0 err 0
+printer page with a black square: file 1 bytes 461 sum 8FE89ED0
+printer page with it copied with BitBlt: file 1 bytes 461 sum 8FE89ED0
+printer page with it copied with StretchBlt at twice its size: file 1 bytes 461 sum 8FE89ED0
+printer page with a second square drawn where the copy goes: file 1 bytes 1300 sum DF373B5B
 colour printer AddPrinterDriver: 1 err 0
 colour printer AddPrinter: 1 err 0
 printer Colour probe printer: DC 1 bits 1 planes 3
@@ -151,6 +180,31 @@ pixels after StretchBlt from a printer mirrored into a bitmap: on black 0 000000
 pixels after BitBlt from a printer into a monochrome bitmap: on black 0 000000, on white 0 FFFFFF
 pixels after StretchBlt from a printer at another size into a monochrome bitmap: on black 1 000000, on white 1 000000
 pixels after StretchBlt from a printer mirrored into a monochrome bitmap: on black 0 000000, on white 0 FFFFFF
+pixels after StretchBlt from a printer at another size, NOTSRCCOPY, into a bitmap: on black 0 000000, on white 0 FFFFFF
+pixels after StretchBlt from a printer at another size, SRCINVERT, into a bitmap: on black 0 000000, on white 0 FFFFFF
+pixels after StretchBlt from a printer at another size, SRCPAINT, into a bitmap: on black 0 000000, on white 0 FFFFFF
+pixels after StretchBlt from a printer at another size, SRCCOPY, text red, background green, into a bitmap: on black 0 000000, on white 0 FFFFFF
+pixels after StretchBlt from a printer at another size, NOTSRCCOPY, into a monochrome bitmap: on black 1 FFFFFF, on white 1 FFFFFF
+pixels after StretchBlt from a printer at another size, SRCINVERT, into a monochrome bitmap: on black 1 000000, on white 1 FFFFFF
+pixels after StretchBlt from a printer at another size, SRCPAINT, into a monochrome bitmap: on black 1 000000, on white 1 FFFFFF
+pixels after StretchBlt from a printer at another size, SRCCOPY, text red, background green, into a monochrome bitmap: on black 1 000000, on white 1 000000
+BitBlt from a printer into a display DC: 0 err 00
+StretchBlt at another size from a printer into a display DC: 0 err 00
+StretchBlt mirrored from a printer into a display DC: 0 err 00
+BitBlt from a printer into another DC of it: 1 err 00
+StretchBlt at another size from a printer into another DC of it: 1 err 00
+StretchBlt mirrored from a printer into another DC of it: 1 err 00
+BitBlt from a printer into a memory DC compatible with it: 1 err 0, then StretchDIBits 5 by 2 0
+StretchBlt at another size from a printer into a memory DC compatible with it: 1 err 0, then StretchDIBits 5 by 2 0
+StretchBlt mirrored from a printer into a memory DC compatible with it: 1 err 0, then StretchDIBits 5 by 2 0
+first BitBlt from a deleted printer DC into a bottom-up section: 0 err 0, then StretchDIBits 5 by 2 0
+first StretchBlt at another size from a deleted printer DC into a bottom-up section: 0 err 0, then StretchDIBits 5 by 2 0
+first BitBlt from a deleted printer DC into a top-down section: 0 err 0, then StretchDIBits 5 by 2 0
+first StretchBlt at another size from a deleted printer DC into a top-down section: 0 err 0, then StretchDIBits 5 by 2 0
+first BitBlt from a deleted printer DC into a bitmap: 0 err 0, then StretchDIBits 5 by 2 0
+first StretchBlt at another size from a deleted printer DC into a bitmap: 0 err 0, then StretchDIBits 5 by 2 0
+first BitBlt from a deleted printer DC into a monochrome bitmap: 0 err 0, then StretchDIBits 5 by 2 0
+first StretchBlt at another size from a deleted printer DC into a monochrome bitmap: 0 err 0, then StretchDIBits 5 by 2 0
 BitBlt from a printer into its own DC: 1 err 0
 StretchBlt at another size from a printer into its own DC: 1 err 0
 StretchBlt mirrored from a printer into its own DC: 1 err 0

@@ -343,10 +343,11 @@ pub struct State {
     /// and the one realized last.
     pub primary_palette: u32,
     pub last_realized: u32,
-    /// The handles of the DCs DeleteDC deleted, until their place holds
-    /// an object again: a blit from one fails and counts as its memory
-    /// DC's first stretch, where one from a handle that never was a DC
-    /// doesn't (`draw::blit_marked`).
+    /// The handles of the memory DCs DeleteDC deleted, until their place
+    /// holds an object again: a blit from one fails and counts as its
+    /// memory DC's first stretch, where one from a deleted printer or
+    /// display DC, or a handle that never was a DC, doesn't
+    /// (`draw::blit_marked`).
     pub deleted_dcs: Since<{ dc::STRETCHED_SAVED }, Vec<u32>>,
     /// The installed font files GDI loaded as it started, then those
     /// AddFontResourceA added, and their fonts.

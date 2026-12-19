@@ -834,7 +834,9 @@ pub fn delete(cpu: &mut Cpu, hdc: u32, call: &str) -> u32 {
     }
     release_objects(cpu, hdc);
     super::free(cpu, hdc);
-    gdi(cpu).deleted_dcs.push(hdc);
+    if kind == MEMORY {
+        gdi(cpu).deleted_dcs.push(hdc);
+    }
     TRUE
 }
 

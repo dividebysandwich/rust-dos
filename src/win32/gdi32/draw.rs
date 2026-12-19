@@ -1495,17 +1495,21 @@ pub fn stretch_blt(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 ///   into a bitmap, the HP LaserJet's (1 bit, 1 plane) doesn't count and
 ///   the Canon BJC-4000's (1 bit, 3 planes) does; the emulator's printer
 ///   has 24 bits, like neither, and follows the LaserJet. Blits from
-///   either printer into a memory DC or a window's fail, returning 0 and
-///   drawing nothing, but for a StretchBlt at another size, not
-///   mirrored, into a bitmap or a monochrome one (from the Canon only
-///   into a monochrome one), which draws black; those that fail count as
-///   above all the same. Into the printer's own DC they draw;
+///   either printer into a memory DC fail, returning 0 and drawing
+///   nothing, but for a StretchBlt at another size, not mirrored, into a
+///   bitmap or a monochrome one (from the Canon only into a monochrome
+///   one), which draws the printer's pixels as 1-bit zeros; those that
+///   fail count as above all the same. Into a window's or a display DC
+///   they fail, and into a printer's they return 1 and draw nothing;
 /// - from the DC itself at another size, but for into a monochrome
 ///   bitmap, and not at its size;
-/// - from a DC that was deleted, which fails with no error, into any
-///   target, at any size ("first BitBlt from a deleted DC", "first blit
-///   from a deleted DC"); a handle that never was a DC fails the same
-///   way and doesn't count ("first blit from a window handle").
+/// - from a memory DC that was deleted, which fails with no error, into
+///   any target, at any size ("first BitBlt from a deleted DC", "first
+///   blit from a deleted DC"); a deleted printer or display DC, a
+///   destroyed window's own DC, or a handle that never was a DC fails
+///   the same way and doesn't count ("from a deleted printer DC", "a
+///   deleted display DC", "a destroyed window's own DC", "a window
+///   handle").
 ///
 /// A StretchBlt at the source's size counts as a BitBlt does, shrinking
 /// or stretched one way only as one growing does ("first StretchBlt from
@@ -1536,23 +1540,25 @@ fn blit_marked(
                 // with no error ("first blit from a deleted DC", "from a
                 // window handle", "a bitmap handle", "the value 1234").
                 None => was_dc(cpu, hsrc),
-                // A printer's into a memory or a window's DC fails but
-                // for a StretchBlt at another size, not mirrored, into a
-                // bitmap, as from the LaserJet, which draws black ("first
-                // StretchBlt from a printer at another size into a bitmap
-                // (its DC 1): 1", "pixels after StretchBlt from a printer
-                // at another size into a bitmap: on black 1 000000, on
-                // white 1 000000" and "from a printer into a window: 0"
-                // in results-printer-win98se-86box.txt). Into its own DC
-                // it draws ("into its own DC: 1").
+                // A printer's into a memory DC fails but for a
+                // StretchBlt at another size, not mirrored, into a bitmap,
+                // as from the LaserJet, whose pixels read as 1-bit zeros
+                // ("first StretchBlt from a printer at another size into
+                // a bitmap (its DC 1): 1", and "pixels after StretchBlt
+                // from a printer at another size, NOTSRCCOPY", "SRCCOPY,
+                // text red", in results-printer-win98se-86box.txt). Into
+                // a window's or a display DC it fails ("from a printer
+                // into a window: 0", "into a display DC: 0"); into a
+                // printer's, its own or another, it returns 1 and draws
+                // nothing ("into its own DC: 1", "into another DC of it:
+                // 1", and "printer page with it copied with BitBlt", whose
+                // file is the page's without the copy).
                 Some(dc::PRINTER) => {
-                    if matches!(into, Some(dc::MEMORY | dc::WINDOW)) {
-                        how = if stretched && !mirrored && !section && into == Some(dc::MEMORY) {
-                            Blit::Black
-                        } else {
-                            Blit::Fail
-                        };
-                    }
+                    how = match into {
+                        Some(dc::MEMORY) if stretched && !mirrored && !section => Blit::Zeros,
+                        Some(dc::PRINTER) => Blit::Nothing,
+                        _ => Blit::Fail,
+                    };
                     into == Some(dc::MEMORY) && (mirrored || section)
                 }
                 _ if mirrored => true,
@@ -1566,11 +1572,10 @@ fn blit_marked(
     let done = match how {
         Blit::Draw => blit(cpu, hdst, dst, src, rop),
         Blit::Fail => false,
-        // The source's pixels all black: the raster operation's results
-        // where the source is 0.
-        Blit::Black => {
-            let low = (rop >> 16) as u8 & 0x33;
-            blit(cpu, hdst, dst, None, u32::from(low | low << 2) << 16)
+        Blit::Nothing => dc_of(cpu, hdst).is_some(),
+        Blit::Zeros => {
+            let size = src.map_or((1, 1), |(_, s)| (s[2], s[3]));
+            blit_zeros(cpu, hdst, dst, size, rop)
         }
     };
     let deleted = src.is_some_and(|(hsrc, _)| was_dc(cpu, hsrc));
@@ -1595,7 +1600,32 @@ fn was_dc(cpu: &mut Cpu, handle: u32) -> bool {
 enum Blit {
     Draw,
     Fail,
-    Black,
+    /// Returns TRUE and draws nothing.
+    Nothing,
+    /// Draws from a source of 1-bit zeros of the source's size, which
+    /// a color target takes as its DC's text color (`blit_zeros`).
+    Zeros,
+}
+
+/// A blit into `hdst` at `dst` from a monochrome source of `size` whose
+/// pixels are all 0, through the raster operation `rop`.
+fn blit_zeros(cpu: &mut Cpu, hdst: u32, dst: [i32; 4], size: (i32, i32), rop: u32) -> bool {
+    let Some(ddc) = dc_of(cpu, hdst) else {
+        return false;
+    };
+    let (x0, y0) = ddc.to_device(dst[0], dst[1]);
+    let (x1, y1) = ddc.to_device(dst[0] + dst[2], dst[1] + dst[3]);
+    let (w, h) = (size.0.abs().max(1), size.1.abs().max(1));
+    let mut surface = Surface::memory(w, h, 1, vec![0, 0xFF_FFFF], [0; 3]);
+    surface.mono = true;
+    let source = Source {
+        surface,
+        bk_color: 0xFF_FFFF,
+        origin: (0, 0),
+        drawn: None,
+    };
+    let from = Some((source, (0, 0, w, h)));
+    blit_with(cpu, hdst, (x0, y0, x1, y1), from, rop, Stretch::Gdi)
 }
 
 /// A source of pixels for a blit: a surface and how its values become

@@ -75,8 +75,8 @@ committed with LF.
   error 87 for fewer bytes than `nBytes`, only the header or none.
   With 1, 8, 50 or 87 bytes, less than a header, it fails too: with
   error 87 for 87 bytes, and for 1, 8 and 50 with 87 in this log's
-  `repeats`, but in 72 of the 150 such calls of `EMFPRBD.EXE`'s ten
-  runs on the S3 ViRGE and 67 of the 135 of its nine on the S3 Trio64,
+  `repeats`, but in 75 of the 165 such calls of `EMFPRBD.EXE`'s eleven
+  runs on the S3 ViRGE and 73 of the 150 of its ten on the S3 Trio64,
   with none in the others (the `results-depth` logs below, "set run").
   The emulator leaves 87.
 - **`GetEnhMetaFileA`** reads a whole file and keeps it open until
@@ -215,13 +215,13 @@ committed with LF.
   aren't drawn. Whether the record itself is drawn varies, within a run
   too: in this log sizes 4 and 10 are drawn in the first case and not in
   the five `repeats`, and past the end in all six (once with error 87).
-  `EMFPRBD.EXE` ran the `repeats` again, 50 times on the ViRGE (the
-  nine full `results-depth` logs of the ViRGE and the boot2 one):
-  sizes 4 and 10 were drawn in none, 7 of these 100 records with error
-  87 and the rest with 1064, and past the end in 48, 10 times with
-  error 87. On the S3 Trio64 (its nine `results-depth-trio64` logs),
-  sizes 4 and 10 were drawn in none of 45 runs, 3 of the 90 records
-  with error 87, and past the end in 38, 22 times with error 87. The emulator draws the record past the end, with error 1064,
+  `EMFPRBD.EXE` ran the `repeats` again, 55 times on the ViRGE (the
+  ten full `results-depth` logs of the ViRGE and the boot2 one):
+  sizes 4 and 10 were drawn in none, 7 of these 110 records with error
+  87 and the rest with 1064, and past the end in 53, 14 times with
+  error 87. On the S3 Trio64 (its ten `results-depth-trio64` logs),
+  sizes 4 and 10 were drawn in none of 50 runs, 3 of the 100 records
+  with error 87, and past the end in 43, 22 times with error 87. The emulator draws the record past the end, with error 1064,
   and not the others, as most runs did.
 - **The header's device:** a width or height of 0 fails with error 13;
   a negative one draws nothing and returns 1.
@@ -330,9 +330,9 @@ sizes, the first calls into new DCs after each kind of drawing,
 DIB, and at 8 bits what
 `DrawDibDraw` does to the palettes. `results-depth-boot2-win98se-
 86box.txt` is the start of an earlier version's log on another boot,
-up to the end of the `repeats`. The `-run2` to `-run9` logs of each
-card are those of eight earlier versions of the probe, newest first
-(`-run9` with only `first_more`'s first cases, the others without
+up to the end of the `repeats`. The `-run2` to `-run10` logs of each
+card are those of nine earlier versions of the probe, newest first
+(`-run10` with only `first_more`'s first cases, the others without
 its last ones), kept for the
 answers that vary from run to run, counted where they come up.
 
@@ -378,17 +378,17 @@ answers that vary from run to run, counted where they come up.
   mirrored leaves no error, whatever the DIB, the size and the bitmap
   or section, monochrome bitmaps included; the DC's later ones leave
   error 87 as above ("first StretchDIBits into", on both cards and
-  every desktop). Now and then a first call left 87 too, in the nine
+  every desktop). Now and then a first call left 87 too, in the ten
   full runs of each card (#4669): into a new bottom-up section on the
   8-bit desktop, a DIB of 4 bits on the ViRGE once
-  (`results-depth-run9-win98se-86box.txt`) and one of 16 there twice
-  (`results-depth-run5-win98se-86box.txt` and
-  `results-depth-run7-win98se-86box.txt`) and on the Trio64 once
-  (`results-depth-trio64-run9-win98se-86box.txt`); the first
+  (`results-depth-run10-win98se-86box.txt`) and one of 16 there twice
+  (`results-depth-run6-win98se-86box.txt` and
+  `results-depth-run8-win98se-86box.txt`) and on the Trio64 once
+  (`results-depth-trio64-run10-win98se-86box.txt`); the first
   `SetDIBitsToDevice` above the band into a "DC made as the probe's"
-  twice in 306 such DCs, on the 16-bit desktop, after nothing played
+  twice in 340 such DCs, on the 16-bit desktop, after nothing played
   in that Trio64 run and after sizes 4, 10, 4096 and 0 played on the
-  ViRGE (`results-depth-win98se-86box.txt`); the probe's own DC always
+  ViRGE (`results-depth-run2-win98se-86box.txt`); the probe's own DC always
   left 87 the first time (below). A
   call at the DIB's size doesn't count, nor one that leaves none for
   its DIB's depth (a DIB of 8 bits into a bitmap on the 8- and 16-bit
@@ -438,17 +438,31 @@ answers that vary from run to run, counted where they come up.
       fail (return 0, the Canon's mostly with error 2306) but the
       `StretchBlt`s that don't count, stretched into a bitmap from the
       LaserJet and into a monochrome bitmap from either. Those that
-      fail leave the target as it was, and those that don't draw black
-      ("pixels after", on targets made black and white first). Into a
-      window's DC they fail too, and into the printer's own DC they
-      draw ("from a printer into a window", "into its own DC"). The
-      emulator's printer has 24 bits, like neither: its blits fail,
-      draw and count as the LaserJet's do.
-    - A `BitBlt` or `StretchBlt` from a DC that was deleted returns 0,
-      leaves no error and counts, into every target, at any size and
-      mirrored ("first BitBlt from a deleted DC", "first blit from a
-      deleted DC"). One from a window's handle, a bitmap's or a made-up
-      value returns 0 with no error and doesn't count; one from a window
+      fail leave the target as it was, and those that don't draw the
+      printer's pixels as 1-bit zeros, which a color bitmap takes as its
+      DC's text color: black by default, white through `NOTSRCCOPY`,
+      the target kept through `SRCINVERT` and `SRCPAINT`, red with a
+      red text color ("pixels after", on targets made black and white
+      first). Into a window's or a display DC they fail too; into the
+      printer's own DC or another DC of it they return 1 and draw
+      nothing: a page whose black square they copy prints the same file
+      as one without the copy ("from a printer into a window", "into a
+      display DC", "into its own DC", "into another DC of it", "printer
+      page with"; in the first two the probe prints an unused 0 after
+      the error, which reads "err 00" for error 0). Into a memory DC
+      made compatible with the printer
+      they return 1 and don't count, at its size and mirrored too
+      ("into a memory DC compatible with it"). The emulator's printer
+      has 24 bits, like neither: its blits fail, draw and count as the
+      LaserJet's do, but for that compatible DC (#4674).
+    - A `BitBlt` or `StretchBlt` from a memory DC that was deleted
+      returns 0, leaves no error and counts, into every target, at any
+      size and mirrored ("first BitBlt from a deleted DC", "first blit
+      from a deleted DC"). One from a deleted printer DC, a deleted
+      display DC, a destroyed window's own DC, a window's handle, a
+      bitmap's or a made-up value returns 0 with no error and doesn't
+      count ("from a deleted printer DC", "a deleted display DC", "a
+      destroyed window's own DC"); one from a window
       DC that `ReleaseDC` gave back, its window destroyed, works as any
       other ("first blit from a window handle", "a bitmap handle", "the
       value 1234", "a released window DC").
@@ -604,7 +618,10 @@ answer to go by:
   #4669);
 - a blit from a deleted DC whose number a live window holds, which the
   emulator takes as the window's and doesn't count; Windows never gives
-  the two the same number (#4673).
+  the two the same number (#4673);
+- a blit from a printer DC into a memory DC made compatible with the
+  printer, which returns 0 in the emulator, and counts mirrored, where
+  Windows 98 SE returns 1 and doesn't count (#4674).
 
 `EMFPRBD.EXE` matches on the 16- and 8-bit desktops but for the 16-bit
 bitmaps' values, `SetPixel`'s colours on the 8-bit desktop
@@ -620,7 +637,9 @@ compare. `EMFPRBP.EXE` runs on the emulator's own printer, which
 has no `AddPrinterDriverA` and prints in colour to a PDF rather than
 to the file `StartDoc` names; on it the DIB calls and records leave
 the same errors as on Windows 98 SE's LaserJet, and its blits return,
-draw and count as the LaserJet's do, line for line. Without
+draw and count as the LaserJet's do, line for line but for the memory
+DC compatible with the printer (#4674); its pages go to the PDF, so the
+"printer page with" lines find no file. Without
 `AddPrinterDriverA` the probe can't install the Canon there, so its
 part blits from no DC: those lines read "its DC 0", or 0 with error
 6, and its pixels are the targets' own. Apart

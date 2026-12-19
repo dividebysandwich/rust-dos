@@ -3739,6 +3739,48 @@ make:
     return 0;
 }
 
+/* What a blit inside the printer's page prints: a page with a black
+ * square only, one that then copies it with BitBlt or StretchBlt, and one
+ * with a second square drawn where the copy goes; each file's size and
+ * a sum of its bytes. */
+static void printer_self_pages(void)
+{
+    int k;
+    for (k = 0; k < 4; k++) {
+        static const char *page[4] = {"a black square", "it copied with BitBlt",
+                                      "it copied with StretchBlt at twice its size",
+                                      "a second square drawn where the copy goes"};
+        HDC p = open_printer();
+        HANDLE f;
+        DWORD size = 0, sum = 0, got;
+        unsigned char buf[512];
+        if (!p) {
+            put("printer page with %s: no printer", page[k]);
+            continue;
+        }
+        PatBlt(p, 0, 0, 40, 40, BLACKNESS);
+        if (k == 1)
+            BitBlt(p, 200, 200, 40, 40, p, 0, 0, SRCCOPY);
+        else if (k == 2)
+            StretchBlt(p, 200, 200, 80, 80, p, 0, 0, 40, 40, SRCCOPY);
+        else if (k == 3)
+            PatBlt(p, 200, 200, 40, 40, BLACKNESS);
+        close_printer(p);
+        f = CreateFileA("C:\\EMFPRB\\P.PRN", GENERIC_READ, FILE_SHARE_READ, 0, OPEN_EXISTING, 0, 0);
+        if (f != INVALID_HANDLE_VALUE) {
+            while (ReadFile(f, buf, sizeof buf, &got, 0) && got) {
+                DWORD i;
+                for (i = 0; i < got; i++)
+                    sum = sum * 31 + buf[i];
+                size += got;
+            }
+            CloseHandle(f);
+        }
+        put("printer page with %s: file %d bytes %lu sum %08lX", page[k], f != INVALID_HANDLE_VALUE,
+            size, sum);
+    }
+}
+
 static void printer_tests(void)
 {
     DWORD id;
@@ -3838,6 +3880,92 @@ static void printer_first(const char *name)
             }
             put("pixels after %s into %s: on black %d %06lX, on white %d %06lX", what[k], targets[t],
                 r[0], (unsigned long)px[0], r[1], (unsigned long)px[1]);
+        }
+    /* The one that draws, with other raster operations, and with SRCCOPY
+     * after the target's text and background colours were set. */
+    for (t = 2; t < 4; t++)
+        for (k = 0; k < 4; k++) {
+            static const DWORD rops[4] = {NOTSRCCOPY, SRCINVERT, SRCPAINT, SRCCOPY};
+            static const char *names[4] = {"NOTSRCCOPY", "SRCINVERT", "SRCPAINT",
+                                           "SRCCOPY, text red, background green"};
+            COLORREF px[2];
+            BOOL r[2];
+            int w;
+            for (w = 0; w < 2; w++) {
+                HDC from = CreateDCA(0, name, 0, 0), to = first_target(t);
+                PatBlt(to, 0, 0, 8, 8, w ? WHITENESS : BLACKNESS);
+                if (k == 3) {
+                    SetTextColor(to, RGB(255, 0, 0));
+                    SetBkColor(to, RGB(0, 255, 0));
+                }
+                r[w] = StretchBlt(to, 0, 0, 8, 8, from, 0, 0, 4, 4, rops[k]);
+                px[w] = GetPixel(to, 1, 1);
+                if (from)
+                    DeleteDC(from);
+                first_done(to);
+            }
+            put("pixels after StretchBlt from a printer at another size, %s, into %s: on black %d "
+                "%06lX, on white %d %06lX",
+                names[k], targets[t], r[0], (unsigned long)px[0], r[1], (unsigned long)px[1]);
+        }
+    /* A blit from the printer into a display DC CreateDC makes, another
+     * DC of the same printer, and a memory DC made compatible with the
+     * printer, its bitmap too. */
+    for (t = 0; t < 3; t++)
+        for (k = 0; k < 3; k++) {
+            static const char *into[3] = {"a display DC", "another DC of it",
+                                          "a memory DC compatible with it"};
+            HDC from = CreateDCA(0, name, 0, 0), to;
+            HBITMAP bm = 0, old = 0;
+            BOOL r;
+            DWORD a, b = 0;
+            if (t == 0)
+                to = CreateDCA("DISPLAY", 0, 0, 0);
+            else if (t == 1)
+                to = CreateDCA(0, name, 0, 0);
+            else {
+                to = CreateCompatibleDC(from);
+                bm = CreateCompatibleBitmap(from, 64, 64);
+                old = SelectObject(to, bm);
+            }
+            SetLastError(0);
+            if (k == 0)
+                r = BitBlt(to, 10, 10, 4, 4, from, 0, 0, SRCCOPY);
+            else if (k == 1)
+                r = StretchBlt(to, 10, 10, 8, 8, from, 0, 0, 4, 4, SRCCOPY);
+            else
+                r = StretchBlt(to, 14, 10, -4, 4, from, 0, 0, 4, 4, SRCCOPY);
+            a = GetLastError();
+            if (t == 2)
+                b = first_call(to, 24, 5, 2);
+            put("%s from a printer into %s: %d err %lu%s%lu",
+                k == 0 ? "BitBlt" : k == 1 ? "StretchBlt at another size" : "StretchBlt mirrored",
+                into[t], r, a, t == 2 ? ", then StretchDIBits 5 by 2 " : "", b);
+            if (bm) {
+                SelectObject(to, old);
+                DeleteObject(bm);
+            }
+            if (to)
+                DeleteDC(to);
+            if (from)
+                DeleteDC(from);
+        }
+    /* A blit from a printer DC that was deleted. */
+    for (t = 0; t < 4; t++)
+        for (k = 0; k < 2; k++) {
+            HDC from = CreateDCA(0, name, 0, 0), to = first_target(t);
+            BOOL r;
+            DWORD a, b;
+            DeleteDC(from);
+            SetLastError(0);
+            r = k ? StretchBlt(to, 0, 0, 8, 8, from, 0, 0, 4, 4, SRCCOPY)
+                  : BitBlt(to, 0, 0, 4, 4, from, 0, 0, SRCCOPY);
+            a = GetLastError();
+            b = first_call(to, 24, 5, 2);
+            put("first %s from a deleted printer DC into %s: %d err %lu, then StretchDIBits 5 by 2 "
+                "%lu",
+                k ? "StretchBlt at another size" : "BitBlt", targets[t], r, a, b);
+            first_done(to);
         }
     /* A blit from the printer into the printer's own DC and into a
      * window's. */
@@ -4881,10 +5009,12 @@ static void first_more(void)
      * made-up value, a window DC released with its window destroyed, and
      * a DC deleted, stretched and mirrored. */
     for (t = 0; t < 4; t++)
-        for (k = 0; k < 7; k++) {
-            static const char *src[7] = {"a window handle", "a bitmap handle", "the value 1234",
+        for (k = 0; k < 9; k++) {
+            static const char *src[9] = {"a window handle", "a bitmap handle", "the value 1234",
                                          "a released window DC", "a deleted DC at another size",
-                                         "a deleted DC mirrored", "a deleted DC at its size"};
+                                         "a deleted DC mirrored", "a deleted DC at its size",
+                                         "a deleted display DC at another size",
+                                         "a destroyed window's own DC at another size"};
             HDC from;
             HWND w = 0;
             HBITMAP bm = 0;
@@ -4906,12 +5036,31 @@ static void first_more(void)
                 ReleaseDC(w, from);
                 DestroyWindow(w);
                 w = 0;
+            } else if (k == 7) {
+                from = CreateDCA("DISPLAY", 0, 0, 0);
+                DeleteDC(from);
+            } else if (k == 8) {
+                static ATOM own;
+                if (!own) {
+                    WNDCLASSA wc;
+                    memset(&wc, 0, sizeof wc);
+                    wc.style = CS_OWNDC;
+                    wc.lpfnWndProc = DefWindowProcA;
+                    wc.hInstance = GetModuleHandleA(0);
+                    wc.lpszClassName = "EMFPRBOWN";
+                    own = RegisterClassA(&wc);
+                }
+                w = CreateWindowExA(0, "EMFPRBOWN", "", WS_POPUP, 0, 0, 10, 10, 0, 0,
+                                    GetModuleHandleA(0), 0);
+                from = GetDC(w);
+                DestroyWindow(w);
+                w = 0;
             } else {
                 from = CreateCompatibleDC(0);
                 DeleteDC(from);
             }
             SetLastError(0);
-            if (k == 4)
+            if (k == 4 || k == 7 || k == 8)
                 r = StretchBlt(to, 0, 0, 8, 8, from, 0, 0, 4, 4, SRCCOPY);
             else if (k == 5)
                 r = StretchBlt(to, 4, 0, -4, 4, from, 0, 0, 4, 4, SRCCOPY);
@@ -5452,6 +5601,7 @@ void start(void)
 #ifdef PRINTER_ONLY
     printer_tests();
     printer_first(printer_name);
+    printer_self_pages();
     colour_printer();
     printer_first("Colour probe printer");
     if (set_depth(8))
