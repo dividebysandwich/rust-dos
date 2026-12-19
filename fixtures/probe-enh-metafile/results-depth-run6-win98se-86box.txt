@@ -20,7 +20,7 @@ set run 1, 50 bytes: 0 err 0 size 0
 set run 1, 87 bytes: 0 err 87 size 0
 run 1, a RECTANGLE record of size 4: 0 err 1064 nothing
 run 1, a RECTANGLE record of size 10: 0 err 1064 nothing
-run 1, a RECTANGLE record of size 4096: 0 err 1064 box 10,10-50,50 n 1681 hash 433D7C9D at30 000000 mid 000000
+run 1, a RECTANGLE record of size 4096: 0 err 87 box 10,10-50,50 n 1681 hash 433D7C9D at30 000000 mid 000000
 run 1, a RECTANGLE record of size 0: 0 err 87 nothing
 run 2, header no buffer: 0 err 0
 run 2, header of size 0, no buffer: 88 err 0
@@ -29,24 +29,24 @@ set run 2, 8 bytes: 0 err 87 size 0
 set run 2, 50 bytes: 0 err 87 size 0
 set run 2, 87 bytes: 0 err 87 size 0
 run 2, a RECTANGLE record of size 4: 0 err 1064 nothing
-run 2, a RECTANGLE record of size 10: 0 err 1064 nothing
-run 2, a RECTANGLE record of size 4096: 0 err 87 box 10,10-50,50 n 1681 hash 433D7C9D at30 000000 mid 000000
+run 2, a RECTANGLE record of size 10: 0 err 87 nothing
+run 2, a RECTANGLE record of size 4096: 0 err 1064 box 10,10-50,50 n 1681 hash 433D7C9D at30 000000 mid 000000
 run 2, a RECTANGLE record of size 0: 0 err 87 nothing
 run 3, header no buffer: 0 err 0
 run 3, header of size 0, no buffer: 88 err 0
-set run 3, 1 bytes: 0 err 0 size 0
-set run 3, 8 bytes: 0 err 0 size 0
-set run 3, 50 bytes: 0 err 0 size 0
+set run 3, 1 bytes: 0 err 87 size 0
+set run 3, 8 bytes: 0 err 87 size 0
+set run 3, 50 bytes: 0 err 87 size 0
 set run 3, 87 bytes: 0 err 87 size 0
 run 3, a RECTANGLE record of size 4: 0 err 1064 nothing
 run 3, a RECTANGLE record of size 10: 0 err 1064 nothing
-run 3, a RECTANGLE record of size 4096: 0 err 87 box 10,10-50,50 n 1681 hash 433D7C9D at30 000000 mid 000000
+run 3, a RECTANGLE record of size 4096: 0 err 1064 box 10,10-50,50 n 1681 hash 433D7C9D at30 000000 mid 000000
 run 3, a RECTANGLE record of size 0: 0 err 87 nothing
 run 4, header no buffer: 0 err 0
 run 4, header of size 0, no buffer: 88 err 0
-set run 4, 1 bytes: 0 err 0 size 0
-set run 4, 8 bytes: 0 err 0 size 0
-set run 4, 50 bytes: 0 err 0 size 0
+set run 4, 1 bytes: 0 err 87 size 0
+set run 4, 8 bytes: 0 err 87 size 0
+set run 4, 50 bytes: 0 err 87 size 0
 set run 4, 87 bytes: 0 err 87 size 0
 run 4, a RECTANGLE record of size 4: 0 err 1064 nothing
 run 4, a RECTANGLE record of size 10: 0 err 1064 nothing
@@ -54,9 +54,9 @@ run 4, a RECTANGLE record of size 4096: 0 err 87 box 10,10-50,50 n 1681 hash 433
 run 4, a RECTANGLE record of size 0: 0 err 87 nothing
 run 5, header no buffer: 0 err 0
 run 5, header of size 0, no buffer: 88 err 0
-set run 5, 1 bytes: 0 err 0 size 0
-set run 5, 8 bytes: 0 err 0 size 0
-set run 5, 50 bytes: 0 err 0 size 0
+set run 5, 1 bytes: 0 err 87 size 0
+set run 5, 8 bytes: 0 err 87 size 0
+set run 5, 50 bytes: 0 err 87 size 0
 set run 5, 87 bytes: 0 err 87 size 0
 run 5, a RECTANGLE record of size 4: 0 err 1064 nothing
 run 5, a RECTANGLE record of size 10: 0 err 1064 nothing
@@ -146,7 +146,7 @@ first DrawDibDraw at its size into a bottom-up section: err 0, then StretchDIBit
 first DrawDibDraw at another size into a bottom-up section: err 0, then StretchDIBits 5 by 2 87
 first StretchBlt from a bitmap at its size into a bottom-up section: err 0, then StretchDIBits 5 by 2 87
 first DrawDibDraw of 8 bits at its size into a bottom-up section: err 0, then StretchDIBits 5 by 2 0
-first a RECTANGLE record of size 4096 into a bottom-up section: err 87, then StretchDIBits 5 by 2 0
+first a RECTANGLE record of size 4096 into a bottom-up section: err 1064, then StretchDIBits 5 by 2 0
 first a RECTANGLE record of size 0 into a bottom-up section: err 87, then StretchDIBits 5 by 2 0
 first SetDIBitsToDevice ys 7 cy 1 start 0 lines 2 into a bottom-up section: err 0, then StretchDIBits 5 by 2 87
 first SetDIBitsToDevice ys 6 cy 2 start 0 lines 4 into a bottom-up section: err 0, then StretchDIBits 5 by 2 87
@@ -185,7 +185,7 @@ first DrawDibDraw at its size into a top-down section: err 0, then StretchDIBits
 first DrawDibDraw at another size into a top-down section: err 0, then StretchDIBits 5 by 2 87
 first StretchBlt from a bitmap at its size into a top-down section: err 0, then StretchDIBits 5 by 2 87
 first DrawDibDraw of 8 bits at its size into a top-down section: err 0, then StretchDIBits 5 by 2 0
-first a RECTANGLE record of size 4096 into a top-down section: err 87, then StretchDIBits 5 by 2 0
+first a RECTANGLE record of size 4096 into a top-down section: err 1064, then StretchDIBits 5 by 2 0
 first a RECTANGLE record of size 0 into a top-down section: err 87, then StretchDIBits 5 by 2 0
 first SetDIBitsToDevice ys 7 cy 1 start 0 lines 2 into a top-down section: err 0, then StretchDIBits 5 by 2 87
 first SetDIBitsToDevice ys 6 cy 2 start 0 lines 4 into a top-down section: err 0, then StretchDIBits 5 by 2 87
@@ -423,6 +423,13 @@ first blit from a deleted DC mirrored into a bottom-up section: 0 err 0, then St
 first blit from a deleted DC at its size into a bottom-up section: 0 err 0, then StretchDIBits 5 by 2 87
 first blit from a deleted display DC at another size into a bottom-up section: 0 err 0, then StretchDIBits 5 by 2 0
 first blit from a destroyed window's own DC at another size into a bottom-up section: 0 err 0, then StretchDIBits 5 by 2 0
+first blit from a deleted display DC mirrored into a bottom-up section: 0 err 0, then StretchDIBits 5 by 2 0
+first blit from a deleted display DC at its size into a bottom-up section: 0 err 0, then StretchDIBits 5 by 2 0
+first blit from a destroyed window's own DC mirrored into a bottom-up section: 0 err 0, then StretchDIBits 5 by 2 0
+first blit from a destroyed window's own DC at its size into a bottom-up section: 0 err 0, then StretchDIBits 5 by 2 0
+first blit from a deleted information context at another size into a bottom-up section: 0 err 0, then StretchDIBits 5 by 2 0
+first blit from a deleted information context mirrored into a bottom-up section: 0 err 0, then StretchDIBits 5 by 2 0
+first blit from a deleted information context at its size into a bottom-up section: 0 err 0, then StretchDIBits 5 by 2 0
 first blit from a window handle into a top-down section: 0 err 0, then StretchDIBits 5 by 2 0
 first blit from a bitmap handle into a top-down section: 0 err 0, then StretchDIBits 5 by 2 0
 first blit from the value 1234 into a top-down section: 0 err 0, then StretchDIBits 5 by 2 0
@@ -432,6 +439,13 @@ first blit from a deleted DC mirrored into a top-down section: 0 err 0, then Str
 first blit from a deleted DC at its size into a top-down section: 0 err 0, then StretchDIBits 5 by 2 87
 first blit from a deleted display DC at another size into a top-down section: 0 err 0, then StretchDIBits 5 by 2 0
 first blit from a destroyed window's own DC at another size into a top-down section: 0 err 0, then StretchDIBits 5 by 2 0
+first blit from a deleted display DC mirrored into a top-down section: 0 err 0, then StretchDIBits 5 by 2 0
+first blit from a deleted display DC at its size into a top-down section: 0 err 0, then StretchDIBits 5 by 2 0
+first blit from a destroyed window's own DC mirrored into a top-down section: 0 err 0, then StretchDIBits 5 by 2 0
+first blit from a destroyed window's own DC at its size into a top-down section: 0 err 0, then StretchDIBits 5 by 2 0
+first blit from a deleted information context at another size into a top-down section: 0 err 0, then StretchDIBits 5 by 2 0
+first blit from a deleted information context mirrored into a top-down section: 0 err 0, then StretchDIBits 5 by 2 0
+first blit from a deleted information context at its size into a top-down section: 0 err 0, then StretchDIBits 5 by 2 0
 first blit from a window handle into a bitmap: 0 err 0, then StretchDIBits 5 by 2 0
 first blit from a bitmap handle into a bitmap: 0 err 0, then StretchDIBits 5 by 2 0
 first blit from the value 1234 into a bitmap: 0 err 0, then StretchDIBits 5 by 2 0
@@ -441,6 +455,13 @@ first blit from a deleted DC mirrored into a bitmap: 0 err 0, then StretchDIBits
 first blit from a deleted DC at its size into a bitmap: 0 err 0, then StretchDIBits 5 by 2 87
 first blit from a deleted display DC at another size into a bitmap: 0 err 0, then StretchDIBits 5 by 2 0
 first blit from a destroyed window's own DC at another size into a bitmap: 0 err 0, then StretchDIBits 5 by 2 0
+first blit from a deleted display DC mirrored into a bitmap: 0 err 0, then StretchDIBits 5 by 2 0
+first blit from a deleted display DC at its size into a bitmap: 0 err 0, then StretchDIBits 5 by 2 0
+first blit from a destroyed window's own DC mirrored into a bitmap: 0 err 0, then StretchDIBits 5 by 2 0
+first blit from a destroyed window's own DC at its size into a bitmap: 0 err 0, then StretchDIBits 5 by 2 0
+first blit from a deleted information context at another size into a bitmap: 0 err 0, then StretchDIBits 5 by 2 0
+first blit from a deleted information context mirrored into a bitmap: 0 err 0, then StretchDIBits 5 by 2 0
+first blit from a deleted information context at its size into a bitmap: 0 err 0, then StretchDIBits 5 by 2 0
 first blit from a window handle into a monochrome bitmap: 0 err 0, then StretchDIBits 5 by 2 0
 first blit from a bitmap handle into a monochrome bitmap: 0 err 0, then StretchDIBits 5 by 2 0
 first blit from the value 1234 into a monochrome bitmap: 0 err 0, then StretchDIBits 5 by 2 0
@@ -450,6 +471,13 @@ first blit from a deleted DC mirrored into a monochrome bitmap: 0 err 0, then St
 first blit from a deleted DC at its size into a monochrome bitmap: 0 err 0, then StretchDIBits 5 by 2 87
 first blit from a deleted display DC at another size into a monochrome bitmap: 0 err 0, then StretchDIBits 5 by 2 0
 first blit from a destroyed window's own DC at another size into a monochrome bitmap: 0 err 0, then StretchDIBits 5 by 2 0
+first blit from a deleted display DC mirrored into a monochrome bitmap: 0 err 0, then StretchDIBits 5 by 2 0
+first blit from a deleted display DC at its size into a monochrome bitmap: 0 err 0, then StretchDIBits 5 by 2 0
+first blit from a destroyed window's own DC mirrored into a monochrome bitmap: 0 err 0, then StretchDIBits 5 by 2 0
+first blit from a destroyed window's own DC at its size into a monochrome bitmap: 0 err 0, then StretchDIBits 5 by 2 0
+first blit from a deleted information context at another size into a monochrome bitmap: 0 err 0, then StretchDIBits 5 by 2 0
+first blit from a deleted information context mirrored into a monochrome bitmap: 0 err 0, then StretchDIBits 5 by 2 0
+first blit from a deleted information context at its size into a monochrome bitmap: 0 err 0, then StretchDIBits 5 by 2 0
 first BitBlt from a display DC into a bottom-up section: 1 err 0, then StretchDIBits 5 by 2 0
 first StretchBlt at another size from a display DC into a bottom-up section: 1 err 0, then StretchDIBits 5 by 2 87
 first BitBlt from a display DC into a top-down section: 1 err 0, then StretchDIBits 5 by 2 0
@@ -1673,6 +1701,13 @@ first blit from a deleted DC mirrored into a bottom-up section: 0 err 0, then St
 first blit from a deleted DC at its size into a bottom-up section: 0 err 0, then StretchDIBits 5 by 2 87
 first blit from a deleted display DC at another size into a bottom-up section: 0 err 0, then StretchDIBits 5 by 2 0
 first blit from a destroyed window's own DC at another size into a bottom-up section: 0 err 0, then StretchDIBits 5 by 2 0
+first blit from a deleted display DC mirrored into a bottom-up section: 0 err 0, then StretchDIBits 5 by 2 0
+first blit from a deleted display DC at its size into a bottom-up section: 0 err 0, then StretchDIBits 5 by 2 0
+first blit from a destroyed window's own DC mirrored into a bottom-up section: 0 err 0, then StretchDIBits 5 by 2 0
+first blit from a destroyed window's own DC at its size into a bottom-up section: 0 err 0, then StretchDIBits 5 by 2 0
+first blit from a deleted information context at another size into a bottom-up section: 0 err 0, then StretchDIBits 5 by 2 0
+first blit from a deleted information context mirrored into a bottom-up section: 0 err 0, then StretchDIBits 5 by 2 0
+first blit from a deleted information context at its size into a bottom-up section: 0 err 0, then StretchDIBits 5 by 2 0
 first blit from a window handle into a top-down section: 0 err 0, then StretchDIBits 5 by 2 0
 first blit from a bitmap handle into a top-down section: 0 err 0, then StretchDIBits 5 by 2 0
 first blit from the value 1234 into a top-down section: 0 err 0, then StretchDIBits 5 by 2 0
@@ -1682,6 +1717,13 @@ first blit from a deleted DC mirrored into a top-down section: 0 err 0, then Str
 first blit from a deleted DC at its size into a top-down section: 0 err 0, then StretchDIBits 5 by 2 87
 first blit from a deleted display DC at another size into a top-down section: 0 err 0, then StretchDIBits 5 by 2 0
 first blit from a destroyed window's own DC at another size into a top-down section: 0 err 0, then StretchDIBits 5 by 2 0
+first blit from a deleted display DC mirrored into a top-down section: 0 err 0, then StretchDIBits 5 by 2 0
+first blit from a deleted display DC at its size into a top-down section: 0 err 0, then StretchDIBits 5 by 2 0
+first blit from a destroyed window's own DC mirrored into a top-down section: 0 err 0, then StretchDIBits 5 by 2 0
+first blit from a destroyed window's own DC at its size into a top-down section: 0 err 0, then StretchDIBits 5 by 2 0
+first blit from a deleted information context at another size into a top-down section: 0 err 0, then StretchDIBits 5 by 2 0
+first blit from a deleted information context mirrored into a top-down section: 0 err 0, then StretchDIBits 5 by 2 0
+first blit from a deleted information context at its size into a top-down section: 0 err 0, then StretchDIBits 5 by 2 0
 first blit from a window handle into a bitmap: 0 err 0, then StretchDIBits 5 by 2 0
 first blit from a bitmap handle into a bitmap: 0 err 0, then StretchDIBits 5 by 2 0
 first blit from the value 1234 into a bitmap: 0 err 0, then StretchDIBits 5 by 2 0
@@ -1691,6 +1733,13 @@ first blit from a deleted DC mirrored into a bitmap: 0 err 0, then StretchDIBits
 first blit from a deleted DC at its size into a bitmap: 0 err 0, then StretchDIBits 5 by 2 87
 first blit from a deleted display DC at another size into a bitmap: 0 err 0, then StretchDIBits 5 by 2 0
 first blit from a destroyed window's own DC at another size into a bitmap: 0 err 0, then StretchDIBits 5 by 2 0
+first blit from a deleted display DC mirrored into a bitmap: 0 err 0, then StretchDIBits 5 by 2 0
+first blit from a deleted display DC at its size into a bitmap: 0 err 0, then StretchDIBits 5 by 2 0
+first blit from a destroyed window's own DC mirrored into a bitmap: 0 err 0, then StretchDIBits 5 by 2 0
+first blit from a destroyed window's own DC at its size into a bitmap: 0 err 0, then StretchDIBits 5 by 2 0
+first blit from a deleted information context at another size into a bitmap: 0 err 0, then StretchDIBits 5 by 2 0
+first blit from a deleted information context mirrored into a bitmap: 0 err 0, then StretchDIBits 5 by 2 0
+first blit from a deleted information context at its size into a bitmap: 0 err 0, then StretchDIBits 5 by 2 0
 first blit from a window handle into a monochrome bitmap: 0 err 0, then StretchDIBits 5 by 2 0
 first blit from a bitmap handle into a monochrome bitmap: 0 err 0, then StretchDIBits 5 by 2 0
 first blit from the value 1234 into a monochrome bitmap: 0 err 0, then StretchDIBits 5 by 2 0
@@ -1700,6 +1749,13 @@ first blit from a deleted DC mirrored into a monochrome bitmap: 0 err 0, then St
 first blit from a deleted DC at its size into a monochrome bitmap: 0 err 0, then StretchDIBits 5 by 2 87
 first blit from a deleted display DC at another size into a monochrome bitmap: 0 err 0, then StretchDIBits 5 by 2 0
 first blit from a destroyed window's own DC at another size into a monochrome bitmap: 0 err 0, then StretchDIBits 5 by 2 0
+first blit from a deleted display DC mirrored into a monochrome bitmap: 0 err 0, then StretchDIBits 5 by 2 0
+first blit from a deleted display DC at its size into a monochrome bitmap: 0 err 0, then StretchDIBits 5 by 2 0
+first blit from a destroyed window's own DC mirrored into a monochrome bitmap: 0 err 0, then StretchDIBits 5 by 2 0
+first blit from a destroyed window's own DC at its size into a monochrome bitmap: 0 err 0, then StretchDIBits 5 by 2 0
+first blit from a deleted information context at another size into a monochrome bitmap: 0 err 0, then StretchDIBits 5 by 2 0
+first blit from a deleted information context mirrored into a monochrome bitmap: 0 err 0, then StretchDIBits 5 by 2 0
+first blit from a deleted information context at its size into a monochrome bitmap: 0 err 0, then StretchDIBits 5 by 2 0
 first BitBlt from a display DC into a bottom-up section: 1 err 0, then StretchDIBits 5 by 2 0
 first StretchBlt at another size from a display DC into a bottom-up section: 1 err 0, then StretchDIBits 5 by 2 87
 first BitBlt from a display DC into a top-down section: 1 err 0, then StretchDIBits 5 by 2 0
@@ -1749,6 +1805,173 @@ first StretchBlt from itself shrinking into a monochrome bitmap: 1 err 0, then S
 first StretchBlt from itself across only into a monochrome bitmap: 1 err 0, then StretchDIBits 5 by 2 0
 first BitBlt from a deleted DC into a monochrome bitmap: 0 err 0, then StretchDIBits 5 by 2 87
 first StretchBlt from itself at another size into a section of 1 bit: err 0, then StretchDIBits 5 by 2 87
+merge BLACKONWHITE from 16 bits 8 by 2 to 4 by 1 into a 1-bit section: 1, 00 00 00 00
+merge BLACKONWHITE from 16 bits 8 by 2 to 3 by 1 into a 1-bit section: 1, 00 00 00
+merge WHITEONBLACK from 16 bits 8 by 2 to 4 by 1 into a 1-bit section: 1, 01 01 01 01
+merge WHITEONBLACK from 16 bits 8 by 2 to 3 by 1 into a 1-bit section: 1, 01 01 01
+merge COLORONCOLOR from 16 bits 8 by 2 to 4 by 1 into a 1-bit section: 1, 01 00 00 01
+merge COLORONCOLOR from 16 bits 8 by 2 to 3 by 1 into a 1-bit section: 1, 01 00 01
+merge BLACKONWHITE from 16 bits 8 by 2 to 4 by 1 into a 4-bit section: 1, 01 01 01 01
+merge BLACKONWHITE from 16 bits 8 by 2 to 3 by 1 into a 4-bit section: 1, 01 01 01
+merge WHITEONBLACK from 16 bits 8 by 2 to 4 by 1 into a 4-bit section: 1, 00 00 00 00
+merge WHITEONBLACK from 16 bits 8 by 2 to 3 by 1 into a 4-bit section: 1, 00 00 00
+merge COLORONCOLOR from 16 bits 8 by 2 to 4 by 1 into a 4-bit section: 1, 06 04 02 00
+merge COLORONCOLOR from 16 bits 8 by 2 to 3 by 1 into a 4-bit section: 1, 05 02 00
+merge BLACKONWHITE from 16 bits 8 by 2 to 4 by 1 into a 8-bit section: 1, 00 00 00 00
+merge BLACKONWHITE from 16 bits 8 by 2 to 3 by 1 into a 8-bit section: 1, 00 00 00
+merge WHITEONBLACK from 16 bits 8 by 2 to 4 by 1 into a 8-bit section: 1, FF FF FF FF
+merge WHITEONBLACK from 16 bits 8 by 2 to 3 by 1 into a 8-bit section: 1, FF FF FF
+merge COLORONCOLOR from 16 bits 8 by 2 to 4 by 1 into a 8-bit section: 1, B6 03 E0 FF
+merge COLORONCOLOR from 16 bits 8 by 2 to 3 by 1 into a 8-bit section: 1, 92 E0 FF
+merge BLACKONWHITE from 24 bits 8 by 2 to 4 by 1 into a 1-bit section: 1, 00 00 00 00
+merge BLACKONWHITE from 24 bits 8 by 2 to 3 by 1 into a 1-bit section: 1, 00 00 00
+merge WHITEONBLACK from 24 bits 8 by 2 to 4 by 1 into a 1-bit section: 1, 01 01 01 01
+merge WHITEONBLACK from 24 bits 8 by 2 to 3 by 1 into a 1-bit section: 1, 01 01 01
+merge COLORONCOLOR from 24 bits 8 by 2 to 4 by 1 into a 1-bit section: 1, 01 00 00 01
+merge COLORONCOLOR from 24 bits 8 by 2 to 3 by 1 into a 1-bit section: 1, 01 00 01
+merge BLACKONWHITE from 24 bits 8 by 2 to 4 by 1 into a 4-bit section: 1, 01 01 01 01
+merge BLACKONWHITE from 24 bits 8 by 2 to 3 by 1 into a 4-bit section: 1, 01 01 01
+merge WHITEONBLACK from 24 bits 8 by 2 to 4 by 1 into a 4-bit section: 1, 00 00 00 00
+merge WHITEONBLACK from 24 bits 8 by 2 to 3 by 1 into a 4-bit section: 1, 00 00 00
+merge COLORONCOLOR from 24 bits 8 by 2 to 4 by 1 into a 4-bit section: 1, 06 04 02 00
+merge COLORONCOLOR from 24 bits 8 by 2 to 3 by 1 into a 4-bit section: 1, 05 02 00
+merge BLACKONWHITE from 24 bits 8 by 2 to 4 by 1 into a 8-bit section: 1, 00 00 00 00
+merge BLACKONWHITE from 24 bits 8 by 2 to 3 by 1 into a 8-bit section: 1, 00 00 00
+merge WHITEONBLACK from 24 bits 8 by 2 to 4 by 1 into a 8-bit section: 1, FF FF FF FF
+merge WHITEONBLACK from 24 bits 8 by 2 to 3 by 1 into a 8-bit section: 1, FF FF FF
+merge COLORONCOLOR from 24 bits 8 by 2 to 4 by 1 into a 8-bit section: 1, B6 03 E0 FF
+merge COLORONCOLOR from 24 bits 8 by 2 to 3 by 1 into a 8-bit section: 1, 92 E0 FF
+pick more section to section COLORONCOLOR 1x2 to 1x1: 0
+pick more section to section COLORONCOLOR 2x1 to 1x1: 0
+pick more section to section COLORONCOLOR 4x2 to 2x1: 5 7
+pick more section to section COLORONCOLOR 2x2 to 1x1: 0
+pick more section to section COLORONCOLOR 1x3 to 1x2: 0 1
+pick more section to section COLORONCOLOR 2x3 to 1x2: 0 2
+pick more section to section COLORONCOLOR 4x2 to 2x2: 1 3 5 7
+pick more section to section COLORONCOLOR 4x2 to 4x1: 0 1 2 3
+pick more section to section COLORONCOLOR 1x4 to 1x2: 1 3
+pick more section to section COLORONCOLOR 2x4 to 1x2: 3 7
+pick more section to section COLORONCOLOR 8x1 to 4x1: 1 3 5 7
+pick more section to section COLORONCOLOR 2x2 to 4x1: 2 2 3 3
+pick more section to section COLORONCOLOR 2x2 to 3x1: 0 1 1
+pick more section to section COLORONCOLOR 4x2 to 2x3: 1 3 5 7 5 7
+pick more section to section COLORONCOLOR 2x2 to 1x3: 0 2 2
+pick more section to section COLORONCOLOR 3x2 to 2x1: 0 1
+pick more section to section COLORONCOLOR 4x2 to 3x1: 0 1 2
+pick more section to section COLORONCOLOR 4x2 to 1x1: 7
+pick more section to section COLORONCOLOR 2x3 to 1x1: 5
+pick more section to section COLORONCOLOR 2x2 to 1x2: 0 2
+pick more section to section COLORONCOLOR 4x2 to 2x4: 1 3 1 3 5 7 5 7
+pick more section to section COLORONCOLOR 2x4 to 4x2: 2 2 3 3 6 6 7 7
+pick more section to section COLORONCOLOR 2x4 to 3x2: 2 2 3 6 6 7
+pick more section to section COLORONCOLOR 2x3 to 3x2: 0 1 1 2 3 3
+pick more section to section COLORONCOLOR 1x2 to 2x1: 0 0
+pick more section to section COLORONCOLOR 2x1 to 1x2: 0 0
+pick more section to section BLACKONWHITE 1x2 to 1x1: 0
+pick more section to section BLACKONWHITE 2x1 to 1x1: 0
+pick more section to section BLACKONWHITE 4x2 to 2x1: 0145 2367
+pick more section to section BLACKONWHITE 2x2 to 1x1: 0
+pick more section to section BLACKONWHITE 1x3 to 1x2: 0 1
+pick more section to section BLACKONWHITE 2x3 to 1x2: 0 2
+pick more section to section BLACKONWHITE 4x2 to 2x2: 01 23 45 67
+pick more section to section BLACKONWHITE 4x2 to 4x1: 0 1 2 3
+pick more section to section BLACKONWHITE 1x4 to 1x2: 01 23
+pick more section to section BLACKONWHITE 2x4 to 1x2: 0123 4567
+pick more section to section BLACKONWHITE 8x1 to 4x1: 01 23 45 67
+pick more section to section BLACKONWHITE 2x2 to 4x1: 02 02 13 13
+pick more section to section BLACKONWHITE 2x2 to 3x1: 0 1 1
+pick more section to section BLACKONWHITE 4x2 to 2x3: 01 23 45 67 45 67
+pick more section to section BLACKONWHITE 2x2 to 1x3: 0 2 2
+pick more section to section BLACKONWHITE 3x2 to 2x1: 0 1
+pick more section to section BLACKONWHITE 4x2 to 3x1: 0 1 2
+pick more section to section BLACKONWHITE 4x2 to 1x1: 01234567
+pick more section to section BLACKONWHITE 2x3 to 1x1: 012345
+pick more section to section BLACKONWHITE 2x2 to 1x2: 0 2
+pick more section to section BLACKONWHITE 4x2 to 2x4: 01 23 01 23 45 67 45 67
+pick more section to section BLACKONWHITE 2x4 to 4x2: 02 02 13 13 46 46 57 57
+pick more section to section BLACKONWHITE 2x4 to 3x2: 02 02 13 46 46 57
+pick more section to section BLACKONWHITE 2x3 to 3x2: 0 1 1 2 3 3
+pick more section to section BLACKONWHITE 1x2 to 2x1: 0 0
+pick more section to section BLACKONWHITE 2x1 to 1x2: 0 0
+merge more 8 bits: screen 640 by 480
+merge more 8 bits section to section COLORONCOLOR 2x2 to 1x1: 000000
+merge more 8 bits section to section COLORONCOLOR 4x1 to 1x1: FFFFFF
+merge more 8 bits section to section BLACKONWHITE 2x2 to 1x1: 000000
+merge more 8 bits section to section BLACKONWHITE 4x1 to 1x1: 000000
+merge more 8 bits section to section WHITEONBLACK 2x2 to 1x1: FFFFFF
+merge more 8 bits section to section WHITEONBLACK 4x1 to 1x1: FFFFFF
+merge more 8 bits bitmap to bitmap COLORONCOLOR 2x2 to 1x1: 000000
+merge more 8 bits bitmap to bitmap COLORONCOLOR 4x1 to 1x1: FFFFFF
+merge more 8 bits bitmap to bitmap BLACKONWHITE 2x2 to 1x1: 000000
+merge more 8 bits bitmap to bitmap BLACKONWHITE 4x1 to 1x1: FFFFFF
+merge more 8 bits bitmap to bitmap WHITEONBLACK 2x2 to 1x1: FFFFFF
+merge more 8 bits bitmap to bitmap WHITEONBLACK 4x1 to 1x1: 000000
+merge more 8 bits screen to screen COLORONCOLOR 2x2 to 1x1: 000000
+merge more 8 bits screen to screen COLORONCOLOR 4x1 to 1x1: FFFFFF
+merge more 8 bits screen to screen BLACKONWHITE 2x2 to 1x1: 000000
+merge more 8 bits screen to screen BLACKONWHITE 4x1 to 1x1: 000000
+merge more 8 bits screen to screen WHITEONBLACK 2x2 to 1x1: FFFFFF
+merge more 8 bits screen to screen WHITEONBLACK 4x1 to 1x1: FFFFFF
+merge more 8 bits screen to bitmap COLORONCOLOR 2x2 to 1x1: 000000
+merge more 8 bits screen to bitmap COLORONCOLOR 4x1 to 1x1: FFFFFF
+merge more 8 bits screen to bitmap BLACKONWHITE 2x2 to 1x1: 000000
+merge more 8 bits screen to bitmap BLACKONWHITE 4x1 to 1x1: FFFFFF
+merge more 8 bits screen to bitmap WHITEONBLACK 2x2 to 1x1: FFFFFF
+merge more 8 bits screen to bitmap WHITEONBLACK 4x1 to 1x1: 080808
+merge more 8 bits bitmap to screen COLORONCOLOR 2x2 to 1x1: 000000
+merge more 8 bits bitmap to screen COLORONCOLOR 4x1 to 1x1: FFFFFF
+merge more 8 bits bitmap to screen BLACKONWHITE 2x2 to 1x1: 000000
+merge more 8 bits bitmap to screen BLACKONWHITE 4x1 to 1x1: FFFFFF
+merge more 8 bits bitmap to screen WHITEONBLACK 2x2 to 1x1: FFFFFF
+merge more 8 bits bitmap to screen WHITEONBLACK 4x1 to 1x1: 000000
+merge more 8 bits window to window COLORONCOLOR 2x2 to 1x1: 000000
+merge more 8 bits window to window COLORONCOLOR 4x1 to 1x1: FFFFFF
+merge more 8 bits window to window BLACKONWHITE 2x2 to 1x1: 000000
+merge more 8 bits window to window BLACKONWHITE 4x1 to 1x1: 000000
+merge more 8 bits window to window WHITEONBLACK 2x2 to 1x1: FFFFFF
+merge more 8 bits window to window WHITEONBLACK 4x1 to 1x1: FFFFFF
+merge more 8 bits bitmap to window COLORONCOLOR 2x2 to 1x1: 000000
+merge more 8 bits bitmap to window COLORONCOLOR 4x1 to 1x1: FFFFFF
+merge more 8 bits bitmap to window BLACKONWHITE 2x2 to 1x1: 000000
+merge more 8 bits bitmap to window BLACKONWHITE 4x1 to 1x1: FFFFFF
+merge more 8 bits bitmap to window WHITEONBLACK 2x2 to 1x1: FFFFFF
+merge more 8 bits bitmap to window WHITEONBLACK 4x1 to 1x1: 000000
+merge more 8 bits window to bitmap COLORONCOLOR 2x2 to 1x1: 000000
+merge more 8 bits window to bitmap COLORONCOLOR 4x1 to 1x1: FFFFFF
+merge more 8 bits window to bitmap BLACKONWHITE 2x2 to 1x1: 000000
+merge more 8 bits window to bitmap BLACKONWHITE 4x1 to 1x1: FFFFFF
+merge more 8 bits window to bitmap WHITEONBLACK 2x2 to 1x1: FFFFFF
+merge more 8 bits window to bitmap WHITEONBLACK 4x1 to 1x1: 080808
+merge more 8 bits screen to window COLORONCOLOR 2x2 to 1x1: 000000
+merge more 8 bits screen to window COLORONCOLOR 4x1 to 1x1: FFFFFF
+merge more 8 bits screen to window BLACKONWHITE 2x2 to 1x1: 000000
+merge more 8 bits screen to window BLACKONWHITE 4x1 to 1x1: 000000
+merge more 8 bits screen to window WHITEONBLACK 2x2 to 1x1: FFFFFF
+merge more 8 bits screen to window WHITEONBLACK 4x1 to 1x1: FFFFFF
+merge more 8 bits window to screen COLORONCOLOR 2x2 to 1x1: 000000
+merge more 8 bits window to screen COLORONCOLOR 4x1 to 1x1: FFFFFF
+merge more 8 bits window to screen BLACKONWHITE 2x2 to 1x1: 000000
+merge more 8 bits window to screen BLACKONWHITE 4x1 to 1x1: 000000
+merge more 8 bits window to screen WHITEONBLACK 2x2 to 1x1: FFFFFF
+merge more 8 bits window to screen WHITEONBLACK 4x1 to 1x1: FFFFFF
+merge more 8 bits display to display COLORONCOLOR 2x2 to 1x1: 000000
+merge more 8 bits display to display COLORONCOLOR 4x1 to 1x1: FFFFFF
+merge more 8 bits display to display BLACKONWHITE 2x2 to 1x1: 000000
+merge more 8 bits display to display BLACKONWHITE 4x1 to 1x1: 000000
+merge more 8 bits display to display WHITEONBLACK 2x2 to 1x1: FFFFFF
+merge more 8 bits display to display WHITEONBLACK 4x1 to 1x1: FFFFFF
+merge more 8 bits window to display COLORONCOLOR 2x2 to 1x1: 000000
+merge more 8 bits window to display COLORONCOLOR 4x1 to 1x1: FFFFFF
+merge more 8 bits window to display BLACKONWHITE 2x2 to 1x1: 000000
+merge more 8 bits window to display BLACKONWHITE 4x1 to 1x1: 000000
+merge more 8 bits window to display WHITEONBLACK 2x2 to 1x1: FFFFFF
+merge more 8 bits window to display WHITEONBLACK 4x1 to 1x1: FFFFFF
+merge more 8 bits display to window COLORONCOLOR 2x2 to 1x1: 000000
+merge more 8 bits display to window COLORONCOLOR 4x1 to 1x1: FFFFFF
+merge more 8 bits display to window BLACKONWHITE 2x2 to 1x1: 000000
+merge more 8 bits display to window BLACKONWHITE 4x1 to 1x1: 000000
+merge more 8 bits display to window WHITEONBLACK 2x2 to 1x1: FFFFFF
+merge more 8 bits display to window WHITEONBLACK 4x1 to 1x1: FFFFFF
 API StretchDIBits into a top-down section, 1 bits, 4 by 2 to 4 by 2: 2 err 0
 API StretchDIBits into a top-down section, 1 bits, 4 by 2 to 8 by 4: 2 err 87
 API StretchDIBits into a top-down section, 1 bits, 4 by 2 to 2 by 1: 2 err 87
@@ -4432,6 +4655,13 @@ first blit from a deleted DC mirrored into a bottom-up section: 0 err 0, then St
 first blit from a deleted DC at its size into a bottom-up section: 0 err 0, then StretchDIBits 5 by 2 87
 first blit from a deleted display DC at another size into a bottom-up section: 0 err 0, then StretchDIBits 5 by 2 0
 first blit from a destroyed window's own DC at another size into a bottom-up section: 0 err 0, then StretchDIBits 5 by 2 0
+first blit from a deleted display DC mirrored into a bottom-up section: 0 err 0, then StretchDIBits 5 by 2 0
+first blit from a deleted display DC at its size into a bottom-up section: 0 err 0, then StretchDIBits 5 by 2 0
+first blit from a destroyed window's own DC mirrored into a bottom-up section: 0 err 0, then StretchDIBits 5 by 2 0
+first blit from a destroyed window's own DC at its size into a bottom-up section: 0 err 0, then StretchDIBits 5 by 2 0
+first blit from a deleted information context at another size into a bottom-up section: 0 err 0, then StretchDIBits 5 by 2 0
+first blit from a deleted information context mirrored into a bottom-up section: 0 err 0, then StretchDIBits 5 by 2 0
+first blit from a deleted information context at its size into a bottom-up section: 0 err 0, then StretchDIBits 5 by 2 0
 first blit from a window handle into a top-down section: 0 err 0, then StretchDIBits 5 by 2 0
 first blit from a bitmap handle into a top-down section: 0 err 0, then StretchDIBits 5 by 2 0
 first blit from the value 1234 into a top-down section: 0 err 0, then StretchDIBits 5 by 2 0
@@ -4441,6 +4671,13 @@ first blit from a deleted DC mirrored into a top-down section: 0 err 0, then Str
 first blit from a deleted DC at its size into a top-down section: 0 err 0, then StretchDIBits 5 by 2 87
 first blit from a deleted display DC at another size into a top-down section: 0 err 0, then StretchDIBits 5 by 2 0
 first blit from a destroyed window's own DC at another size into a top-down section: 0 err 0, then StretchDIBits 5 by 2 0
+first blit from a deleted display DC mirrored into a top-down section: 0 err 0, then StretchDIBits 5 by 2 0
+first blit from a deleted display DC at its size into a top-down section: 0 err 0, then StretchDIBits 5 by 2 0
+first blit from a destroyed window's own DC mirrored into a top-down section: 0 err 0, then StretchDIBits 5 by 2 0
+first blit from a destroyed window's own DC at its size into a top-down section: 0 err 0, then StretchDIBits 5 by 2 0
+first blit from a deleted information context at another size into a top-down section: 0 err 0, then StretchDIBits 5 by 2 0
+first blit from a deleted information context mirrored into a top-down section: 0 err 0, then StretchDIBits 5 by 2 0
+first blit from a deleted information context at its size into a top-down section: 0 err 0, then StretchDIBits 5 by 2 0
 first blit from a window handle into a bitmap: 0 err 0, then StretchDIBits 5 by 2 0
 first blit from a bitmap handle into a bitmap: 0 err 0, then StretchDIBits 5 by 2 0
 first blit from the value 1234 into a bitmap: 0 err 0, then StretchDIBits 5 by 2 0
@@ -4450,6 +4687,13 @@ first blit from a deleted DC mirrored into a bitmap: 0 err 0, then StretchDIBits
 first blit from a deleted DC at its size into a bitmap: 0 err 0, then StretchDIBits 5 by 2 87
 first blit from a deleted display DC at another size into a bitmap: 0 err 0, then StretchDIBits 5 by 2 0
 first blit from a destroyed window's own DC at another size into a bitmap: 0 err 0, then StretchDIBits 5 by 2 0
+first blit from a deleted display DC mirrored into a bitmap: 0 err 0, then StretchDIBits 5 by 2 0
+first blit from a deleted display DC at its size into a bitmap: 0 err 0, then StretchDIBits 5 by 2 0
+first blit from a destroyed window's own DC mirrored into a bitmap: 0 err 0, then StretchDIBits 5 by 2 0
+first blit from a destroyed window's own DC at its size into a bitmap: 0 err 0, then StretchDIBits 5 by 2 0
+first blit from a deleted information context at another size into a bitmap: 0 err 0, then StretchDIBits 5 by 2 0
+first blit from a deleted information context mirrored into a bitmap: 0 err 0, then StretchDIBits 5 by 2 0
+first blit from a deleted information context at its size into a bitmap: 0 err 0, then StretchDIBits 5 by 2 0
 first blit from a window handle into a monochrome bitmap: 0 err 0, then StretchDIBits 5 by 2 0
 first blit from a bitmap handle into a monochrome bitmap: 0 err 0, then StretchDIBits 5 by 2 0
 first blit from the value 1234 into a monochrome bitmap: 0 err 0, then StretchDIBits 5 by 2 0
@@ -4459,6 +4703,13 @@ first blit from a deleted DC mirrored into a monochrome bitmap: 0 err 0, then St
 first blit from a deleted DC at its size into a monochrome bitmap: 0 err 0, then StretchDIBits 5 by 2 87
 first blit from a deleted display DC at another size into a monochrome bitmap: 0 err 0, then StretchDIBits 5 by 2 0
 first blit from a destroyed window's own DC at another size into a monochrome bitmap: 0 err 0, then StretchDIBits 5 by 2 0
+first blit from a deleted display DC mirrored into a monochrome bitmap: 0 err 0, then StretchDIBits 5 by 2 0
+first blit from a deleted display DC at its size into a monochrome bitmap: 0 err 0, then StretchDIBits 5 by 2 0
+first blit from a destroyed window's own DC mirrored into a monochrome bitmap: 0 err 0, then StretchDIBits 5 by 2 0
+first blit from a destroyed window's own DC at its size into a monochrome bitmap: 0 err 0, then StretchDIBits 5 by 2 0
+first blit from a deleted information context at another size into a monochrome bitmap: 0 err 0, then StretchDIBits 5 by 2 0
+first blit from a deleted information context mirrored into a monochrome bitmap: 0 err 0, then StretchDIBits 5 by 2 0
+first blit from a deleted information context at its size into a monochrome bitmap: 0 err 0, then StretchDIBits 5 by 2 0
 first BitBlt from a display DC into a bottom-up section: 1 err 0, then StretchDIBits 5 by 2 0
 first StretchBlt at another size from a display DC into a bottom-up section: 1 err 0, then StretchDIBits 5 by 2 87
 first BitBlt from a display DC into a top-down section: 1 err 0, then StretchDIBits 5 by 2 0
@@ -4508,6 +4759,641 @@ first StretchBlt from itself shrinking into a monochrome bitmap: 1 err 0, then S
 first StretchBlt from itself across only into a monochrome bitmap: 1 err 0, then StretchDIBits 5 by 2 0
 first BitBlt from a deleted DC into a monochrome bitmap: 0 err 0, then StretchDIBits 5 by 2 87
 first StretchBlt from itself at another size into a section of 1 bit: err 0, then StretchDIBits 5 by 2 87
+merge BLACKONWHITE from 16 bits 8 by 2 to 4 by 1 into a 1-bit section: 1, 00 00 00 00
+merge BLACKONWHITE from 16 bits 8 by 2 to 3 by 1 into a 1-bit section: 1, 00 00 00
+merge WHITEONBLACK from 16 bits 8 by 2 to 4 by 1 into a 1-bit section: 1, 01 01 01 01
+merge WHITEONBLACK from 16 bits 8 by 2 to 3 by 1 into a 1-bit section: 1, 01 01 01
+merge COLORONCOLOR from 16 bits 8 by 2 to 4 by 1 into a 1-bit section: 1, 01 00 00 01
+merge COLORONCOLOR from 16 bits 8 by 2 to 3 by 1 into a 1-bit section: 1, 01 00 01
+merge BLACKONWHITE from 16 bits 8 by 2 to 4 by 1 into a 4-bit section: 1, 01 01 01 01
+merge BLACKONWHITE from 16 bits 8 by 2 to 3 by 1 into a 4-bit section: 1, 01 01 01
+merge WHITEONBLACK from 16 bits 8 by 2 to 4 by 1 into a 4-bit section: 1, 00 00 00 00
+merge WHITEONBLACK from 16 bits 8 by 2 to 3 by 1 into a 4-bit section: 1, 00 00 00
+merge COLORONCOLOR from 16 bits 8 by 2 to 4 by 1 into a 4-bit section: 1, 06 04 02 00
+merge COLORONCOLOR from 16 bits 8 by 2 to 3 by 1 into a 4-bit section: 1, 05 02 00
+merge BLACKONWHITE from 16 bits 8 by 2 to 4 by 1 into a 8-bit section: 1, 00 00 00 00
+merge BLACKONWHITE from 16 bits 8 by 2 to 3 by 1 into a 8-bit section: 1, 00 00 00
+merge WHITEONBLACK from 16 bits 8 by 2 to 4 by 1 into a 8-bit section: 1, FF FF FF FF
+merge WHITEONBLACK from 16 bits 8 by 2 to 3 by 1 into a 8-bit section: 1, FF FF FF
+merge COLORONCOLOR from 16 bits 8 by 2 to 4 by 1 into a 8-bit section: 1, B6 03 E0 FF
+merge COLORONCOLOR from 16 bits 8 by 2 to 3 by 1 into a 8-bit section: 1, 92 E0 FF
+merge BLACKONWHITE from 24 bits 8 by 2 to 4 by 1 into a 1-bit section: 1, 00 00 00 00
+merge BLACKONWHITE from 24 bits 8 by 2 to 3 by 1 into a 1-bit section: 1, 00 00 00
+merge WHITEONBLACK from 24 bits 8 by 2 to 4 by 1 into a 1-bit section: 1, 01 01 01 01
+merge WHITEONBLACK from 24 bits 8 by 2 to 3 by 1 into a 1-bit section: 1, 01 01 01
+merge COLORONCOLOR from 24 bits 8 by 2 to 4 by 1 into a 1-bit section: 1, 01 00 00 01
+merge COLORONCOLOR from 24 bits 8 by 2 to 3 by 1 into a 1-bit section: 1, 01 00 01
+merge BLACKONWHITE from 24 bits 8 by 2 to 4 by 1 into a 4-bit section: 1, 01 01 01 01
+merge BLACKONWHITE from 24 bits 8 by 2 to 3 by 1 into a 4-bit section: 1, 01 01 01
+merge WHITEONBLACK from 24 bits 8 by 2 to 4 by 1 into a 4-bit section: 1, 00 00 00 00
+merge WHITEONBLACK from 24 bits 8 by 2 to 3 by 1 into a 4-bit section: 1, 00 00 00
+merge COLORONCOLOR from 24 bits 8 by 2 to 4 by 1 into a 4-bit section: 1, 06 04 02 00
+merge COLORONCOLOR from 24 bits 8 by 2 to 3 by 1 into a 4-bit section: 1, 05 02 00
+merge BLACKONWHITE from 24 bits 8 by 2 to 4 by 1 into a 8-bit section: 1, 00 00 00 00
+merge BLACKONWHITE from 24 bits 8 by 2 to 3 by 1 into a 8-bit section: 1, 00 00 00
+merge WHITEONBLACK from 24 bits 8 by 2 to 4 by 1 into a 8-bit section: 1, FF FF FF FF
+merge WHITEONBLACK from 24 bits 8 by 2 to 3 by 1 into a 8-bit section: 1, FF FF FF
+merge COLORONCOLOR from 24 bits 8 by 2 to 4 by 1 into a 8-bit section: 1, B6 03 E0 FF
+merge COLORONCOLOR from 24 bits 8 by 2 to 3 by 1 into a 8-bit section: 1, 92 E0 FF
+pick more section to section COLORONCOLOR 1x2 to 1x1: 0
+pick more section to section COLORONCOLOR 2x1 to 1x1: 0
+pick more section to section COLORONCOLOR 4x2 to 2x1: 5 7
+pick more section to section COLORONCOLOR 2x2 to 1x1: 0
+pick more section to section COLORONCOLOR 1x3 to 1x2: 0 1
+pick more section to section COLORONCOLOR 2x3 to 1x2: 0 2
+pick more section to section COLORONCOLOR 4x2 to 2x2: 1 3 5 7
+pick more section to section COLORONCOLOR 4x2 to 4x1: 0 1 2 3
+pick more section to section COLORONCOLOR 1x4 to 1x2: 1 3
+pick more section to section COLORONCOLOR 2x4 to 1x2: 3 7
+pick more section to section COLORONCOLOR 8x1 to 4x1: 1 3 5 7
+pick more section to section COLORONCOLOR 2x2 to 4x1: 2 2 3 3
+pick more section to section COLORONCOLOR 2x2 to 3x1: 0 1 1
+pick more section to section COLORONCOLOR 4x2 to 2x3: 1 3 5 7 5 7
+pick more section to section COLORONCOLOR 2x2 to 1x3: 0 2 2
+pick more section to section COLORONCOLOR 3x2 to 2x1: 0 1
+pick more section to section COLORONCOLOR 4x2 to 3x1: 0 1 2
+pick more section to section COLORONCOLOR 4x2 to 1x1: 7
+pick more section to section COLORONCOLOR 2x3 to 1x1: 5
+pick more section to section COLORONCOLOR 2x2 to 1x2: 0 2
+pick more section to section COLORONCOLOR 4x2 to 2x4: 1 3 1 3 5 7 5 7
+pick more section to section COLORONCOLOR 2x4 to 4x2: 2 2 3 3 6 6 7 7
+pick more section to section COLORONCOLOR 2x4 to 3x2: 2 2 3 6 6 7
+pick more section to section COLORONCOLOR 2x3 to 3x2: 0 1 1 2 3 3
+pick more section to section COLORONCOLOR 1x2 to 2x1: 0 0
+pick more section to section COLORONCOLOR 2x1 to 1x2: 0 0
+pick more section to section BLACKONWHITE 1x2 to 1x1: 0
+pick more section to section BLACKONWHITE 2x1 to 1x1: 0
+pick more section to section BLACKONWHITE 4x2 to 2x1: 0145 2367
+pick more section to section BLACKONWHITE 2x2 to 1x1: 0
+pick more section to section BLACKONWHITE 1x3 to 1x2: 0 1
+pick more section to section BLACKONWHITE 2x3 to 1x2: 0 2
+pick more section to section BLACKONWHITE 4x2 to 2x2: 01 23 45 67
+pick more section to section BLACKONWHITE 4x2 to 4x1: 0 1 2 3
+pick more section to section BLACKONWHITE 1x4 to 1x2: 01 23
+pick more section to section BLACKONWHITE 2x4 to 1x2: 0123 4567
+pick more section to section BLACKONWHITE 8x1 to 4x1: 01 23 45 67
+pick more section to section BLACKONWHITE 2x2 to 4x1: 02 02 13 13
+pick more section to section BLACKONWHITE 2x2 to 3x1: 0 1 1
+pick more section to section BLACKONWHITE 4x2 to 2x3: 01 23 45 67 45 67
+pick more section to section BLACKONWHITE 2x2 to 1x3: 0 2 2
+pick more section to section BLACKONWHITE 3x2 to 2x1: 0 1
+pick more section to section BLACKONWHITE 4x2 to 3x1: 0 1 2
+pick more section to section BLACKONWHITE 4x2 to 1x1: 01234567
+pick more section to section BLACKONWHITE 2x3 to 1x1: 012345
+pick more section to section BLACKONWHITE 2x2 to 1x2: 0 2
+pick more section to section BLACKONWHITE 4x2 to 2x4: 01 23 01 23 45 67 45 67
+pick more section to section BLACKONWHITE 2x4 to 4x2: 02 02 13 13 46 46 57 57
+pick more section to section BLACKONWHITE 2x4 to 3x2: 02 02 13 46 46 57
+pick more section to section BLACKONWHITE 2x3 to 3x2: 0 1 1 2 3 3
+pick more section to section BLACKONWHITE 1x2 to 2x1: 0 0
+pick more section to section BLACKONWHITE 2x1 to 1x2: 0 0
+pick more section to bitmap COLORONCOLOR 1x2 to 1x1: 1
+pick more section to bitmap COLORONCOLOR 2x1 to 1x1: 1
+pick more section to bitmap COLORONCOLOR 4x2 to 2x1: 5 7
+pick more section to bitmap COLORONCOLOR 2x2 to 1x1: 3
+pick more section to bitmap COLORONCOLOR 1x3 to 1x2: 0 2
+pick more section to bitmap COLORONCOLOR 2x3 to 1x2: 1 5
+pick more section to bitmap COLORONCOLOR 4x2 to 2x2: 1 3 5 7
+pick more section to bitmap COLORONCOLOR 4x2 to 4x1: 4 5 6 7
+pick more section to bitmap COLORONCOLOR 1x4 to 1x2: 1 3
+pick more section to bitmap COLORONCOLOR 2x4 to 1x2: 3 7
+pick more section to bitmap COLORONCOLOR 8x1 to 4x1: 1 3 5 7
+pick more section to bitmap COLORONCOLOR 2x2 to 4x1: 2 2 3 3
+pick more section to bitmap COLORONCOLOR 2x2 to 3x1: 2 2 3
+pick more section to bitmap COLORONCOLOR 4x2 to 2x3: 1 3 5 7 5 7
+pick more section to bitmap COLORONCOLOR 2x2 to 1x3: 1 3 3
+pick more section to bitmap COLORONCOLOR 3x2 to 2x1: 4 5
+pick more section to bitmap COLORONCOLOR 4x2 to 3x1: 5 6 7
+pick more section to bitmap COLORONCOLOR 4x2 to 1x1: 7
+pick more section to bitmap COLORONCOLOR 2x3 to 1x1: 5
+pick more section to bitmap COLORONCOLOR 2x2 to 1x2: 1 3
+pick more section to bitmap COLORONCOLOR 4x2 to 2x4: 1 3 1 3 5 7 5 7
+pick more section to bitmap COLORONCOLOR 2x4 to 4x2: 2 2 3 3 6 6 7 7
+pick more section to bitmap COLORONCOLOR 2x4 to 3x2: 2 2 3 6 6 7
+pick more section to bitmap COLORONCOLOR 2x3 to 3x2: 0 0 1 4 4 5
+pick more section to bitmap COLORONCOLOR 1x2 to 2x1: 1 1
+pick more section to bitmap COLORONCOLOR 2x1 to 1x2: 1 1
+pick more section to bitmap BLACKONWHITE 1x2 to 1x1: 01
+pick more section to bitmap BLACKONWHITE 2x1 to 1x1: 01
+pick more section to bitmap BLACKONWHITE 4x2 to 2x1: 0145 2367
+pick more section to bitmap BLACKONWHITE 2x2 to 1x1: 0123
+pick more section to bitmap BLACKONWHITE 1x3 to 1x2: 0 12
+pick more section to bitmap BLACKONWHITE 2x3 to 1x2: 01 2345
+pick more section to bitmap BLACKONWHITE 4x2 to 2x2: 01 23 45 67
+pick more section to bitmap BLACKONWHITE 4x2 to 4x1: 04 15 26 37
+pick more section to bitmap BLACKONWHITE 1x4 to 1x2: 01 23
+pick more section to bitmap BLACKONWHITE 2x4 to 1x2: 0123 4567
+pick more section to bitmap BLACKONWHITE 8x1 to 4x1: 01 23 45 67
+pick more section to bitmap BLACKONWHITE 2x2 to 4x1: 02 02 13 13
+pick more section to bitmap BLACKONWHITE 2x2 to 3x1: 02 02 13
+pick more section to bitmap BLACKONWHITE 4x2 to 2x3: 01 23 45 67 45 67
+pick more section to bitmap BLACKONWHITE 2x2 to 1x3: 01 23 23
+pick more section to bitmap BLACKONWHITE 3x2 to 2x1: 0134 25
+pick more section to bitmap BLACKONWHITE 4x2 to 3x1: 0145 26 37
+pick more section to bitmap BLACKONWHITE 4x2 to 1x1: 01234567
+pick more section to bitmap BLACKONWHITE 2x3 to 1x1: 012345
+pick more section to bitmap BLACKONWHITE 2x2 to 1x2: 01 23
+pick more section to bitmap BLACKONWHITE 4x2 to 2x4: 01 23 01 23 45 67 45 67
+pick more section to bitmap BLACKONWHITE 2x4 to 4x2: 02 02 13 13 46 46 57 57
+pick more section to bitmap BLACKONWHITE 2x4 to 3x2: 02 02 13 46 46 57
+pick more section to bitmap BLACKONWHITE 2x3 to 3x2: 0 0 1 24 24 35
+pick more section to bitmap BLACKONWHITE 1x2 to 2x1: 01 01
+pick more section to bitmap BLACKONWHITE 2x1 to 1x2: 01 01
+pick more bitmap to section COLORONCOLOR 1x2 to 1x1: 1
+pick more bitmap to section COLORONCOLOR 2x1 to 1x1: 1
+pick more bitmap to section COLORONCOLOR 4x2 to 2x1: 5 7
+pick more bitmap to section COLORONCOLOR 2x2 to 1x1: 3
+pick more bitmap to section COLORONCOLOR 1x3 to 1x2: 0 2
+pick more bitmap to section COLORONCOLOR 2x3 to 1x2: 1 5
+pick more bitmap to section COLORONCOLOR 4x2 to 2x2: 1 3 5 7
+pick more bitmap to section COLORONCOLOR 4x2 to 4x1: 4 5 6 7
+pick more bitmap to section COLORONCOLOR 1x4 to 1x2: 1 3
+pick more bitmap to section COLORONCOLOR 2x4 to 1x2: 3 7
+pick more bitmap to section COLORONCOLOR 8x1 to 4x1: 1 3 5 7
+pick more bitmap to section COLORONCOLOR 2x2 to 4x1: 2 2 3 3
+pick more bitmap to section COLORONCOLOR 2x2 to 3x1: 2 2 3
+pick more bitmap to section COLORONCOLOR 4x2 to 2x3: 1 3 5 7 5 7
+pick more bitmap to section COLORONCOLOR 2x2 to 1x3: 1 3 3
+pick more bitmap to section COLORONCOLOR 3x2 to 2x1: 4 5
+pick more bitmap to section COLORONCOLOR 4x2 to 3x1: 5 6 7
+pick more bitmap to section COLORONCOLOR 4x2 to 1x1: 7
+pick more bitmap to section COLORONCOLOR 2x3 to 1x1: 5
+pick more bitmap to section COLORONCOLOR 2x2 to 1x2: 1 3
+pick more bitmap to section COLORONCOLOR 4x2 to 2x4: 1 3 1 3 5 7 5 7
+pick more bitmap to section COLORONCOLOR 2x4 to 4x2: 2 2 3 3 6 6 7 7
+pick more bitmap to section COLORONCOLOR 2x4 to 3x2: 2 2 3 6 6 7
+pick more bitmap to section COLORONCOLOR 2x3 to 3x2: 0 0 1 4 4 5
+pick more bitmap to section COLORONCOLOR 1x2 to 2x1: 1 1
+pick more bitmap to section COLORONCOLOR 2x1 to 1x2: 1 1
+pick more bitmap to section BLACKONWHITE 1x2 to 1x1: 01
+pick more bitmap to section BLACKONWHITE 2x1 to 1x1: 01
+pick more bitmap to section BLACKONWHITE 4x2 to 2x1: 0145 2367
+pick more bitmap to section BLACKONWHITE 2x2 to 1x1: 0123
+pick more bitmap to section BLACKONWHITE 1x3 to 1x2: 0 12
+pick more bitmap to section BLACKONWHITE 2x3 to 1x2: 01 2345
+pick more bitmap to section BLACKONWHITE 4x2 to 2x2: 01 23 45 67
+pick more bitmap to section BLACKONWHITE 4x2 to 4x1: 04 15 26 37
+pick more bitmap to section BLACKONWHITE 1x4 to 1x2: 01 23
+pick more bitmap to section BLACKONWHITE 2x4 to 1x2: 0123 4567
+pick more bitmap to section BLACKONWHITE 8x1 to 4x1: 01 23 45 67
+pick more bitmap to section BLACKONWHITE 2x2 to 4x1: 02 02 13 13
+pick more bitmap to section BLACKONWHITE 2x2 to 3x1: 02 02 13
+pick more bitmap to section BLACKONWHITE 4x2 to 2x3: 01 23 45 67 45 67
+pick more bitmap to section BLACKONWHITE 2x2 to 1x3: 01 23 23
+pick more bitmap to section BLACKONWHITE 3x2 to 2x1: 0134 25
+pick more bitmap to section BLACKONWHITE 4x2 to 3x1: 0145 26 37
+pick more bitmap to section BLACKONWHITE 4x2 to 1x1: 01234567
+pick more bitmap to section BLACKONWHITE 2x3 to 1x1: 012345
+pick more bitmap to section BLACKONWHITE 2x2 to 1x2: 01 23
+pick more bitmap to section BLACKONWHITE 4x2 to 2x4: 01 23 01 23 45 67 45 67
+pick more bitmap to section BLACKONWHITE 2x4 to 4x2: 02 02 13 13 46 46 57 57
+pick more bitmap to section BLACKONWHITE 2x4 to 3x2: 02 02 13 46 46 57
+pick more bitmap to section BLACKONWHITE 2x3 to 3x2: 0 0 1 24 24 35
+pick more bitmap to section BLACKONWHITE 1x2 to 2x1: 01 01
+pick more bitmap to section BLACKONWHITE 2x1 to 1x2: 01 01
+pick more bitmap to bitmap COLORONCOLOR 1x2 to 1x1: 0
+pick more bitmap to bitmap COLORONCOLOR 2x1 to 1x1: 0
+pick more bitmap to bitmap COLORONCOLOR 4x2 to 2x1: 5 7
+pick more bitmap to bitmap COLORONCOLOR 2x2 to 1x1: 0
+pick more bitmap to bitmap COLORONCOLOR 1x3 to 1x2: 0 1
+pick more bitmap to bitmap COLORONCOLOR 2x3 to 1x2: 0 2
+pick more bitmap to bitmap COLORONCOLOR 4x2 to 2x2: 1 3 5 7
+pick more bitmap to bitmap COLORONCOLOR 4x2 to 4x1: 0 1 2 3
+pick more bitmap to bitmap COLORONCOLOR 1x4 to 1x2: 1 3
+pick more bitmap to bitmap COLORONCOLOR 2x4 to 1x2: 3 7
+pick more bitmap to bitmap COLORONCOLOR 8x1 to 4x1: 1 3 5 7
+pick more bitmap to bitmap COLORONCOLOR 2x2 to 4x1: 2 2 3 3
+pick more bitmap to bitmap COLORONCOLOR 2x2 to 3x1: 0 1 1
+pick more bitmap to bitmap COLORONCOLOR 4x2 to 2x3: 1 3 5 7 5 7
+pick more bitmap to bitmap COLORONCOLOR 2x2 to 1x3: 0 2 2
+pick more bitmap to bitmap COLORONCOLOR 3x2 to 2x1: 0 1
+pick more bitmap to bitmap COLORONCOLOR 4x2 to 3x1: 0 1 2
+pick more bitmap to bitmap COLORONCOLOR 4x2 to 1x1: 7
+pick more bitmap to bitmap COLORONCOLOR 2x3 to 1x1: 5
+pick more bitmap to bitmap COLORONCOLOR 2x2 to 1x2: 0 2
+pick more bitmap to bitmap COLORONCOLOR 4x2 to 2x4: 1 3 1 3 5 7 5 7
+pick more bitmap to bitmap COLORONCOLOR 2x4 to 4x2: 2 2 3 3 6 6 7 7
+pick more bitmap to bitmap COLORONCOLOR 2x4 to 3x2: 2 2 3 6 6 7
+pick more bitmap to bitmap COLORONCOLOR 2x3 to 3x2: 0 1 1 2 3 3
+pick more bitmap to bitmap COLORONCOLOR 1x2 to 2x1: 0 0
+pick more bitmap to bitmap COLORONCOLOR 2x1 to 1x2: 0 0
+pick more bitmap to bitmap BLACKONWHITE 1x2 to 1x1: 0
+pick more bitmap to bitmap BLACKONWHITE 2x1 to 1x1: 0
+pick more bitmap to bitmap BLACKONWHITE 4x2 to 2x1: 0145 2367
+pick more bitmap to bitmap BLACKONWHITE 2x2 to 1x1: 0
+pick more bitmap to bitmap BLACKONWHITE 1x3 to 1x2: 0 1
+pick more bitmap to bitmap BLACKONWHITE 2x3 to 1x2: 0 2
+pick more bitmap to bitmap BLACKONWHITE 4x2 to 2x2: 01 23 45 67
+pick more bitmap to bitmap BLACKONWHITE 4x2 to 4x1: 0 1 2 3
+pick more bitmap to bitmap BLACKONWHITE 1x4 to 1x2: 01 23
+pick more bitmap to bitmap BLACKONWHITE 2x4 to 1x2: 0123 4567
+pick more bitmap to bitmap BLACKONWHITE 8x1 to 4x1: 01 23 45 67
+pick more bitmap to bitmap BLACKONWHITE 2x2 to 4x1: 02 02 13 13
+pick more bitmap to bitmap BLACKONWHITE 2x2 to 3x1: 0 1 1
+pick more bitmap to bitmap BLACKONWHITE 4x2 to 2x3: 01 23 45 67 45 67
+pick more bitmap to bitmap BLACKONWHITE 2x2 to 1x3: 0 2 2
+pick more bitmap to bitmap BLACKONWHITE 3x2 to 2x1: 0 1
+pick more bitmap to bitmap BLACKONWHITE 4x2 to 3x1: 0 1 2
+pick more bitmap to bitmap BLACKONWHITE 4x2 to 1x1: 01234567
+pick more bitmap to bitmap BLACKONWHITE 2x3 to 1x1: 012345
+pick more bitmap to bitmap BLACKONWHITE 2x2 to 1x2: 0 2
+pick more bitmap to bitmap BLACKONWHITE 4x2 to 2x4: 01 23 01 23 45 67 45 67
+pick more bitmap to bitmap BLACKONWHITE 2x4 to 4x2: 02 02 13 13 46 46 57 57
+pick more bitmap to bitmap BLACKONWHITE 2x4 to 3x2: 02 02 13 46 46 57
+pick more bitmap to bitmap BLACKONWHITE 2x3 to 3x2: 0 1 1 2 3 3
+pick more bitmap to bitmap BLACKONWHITE 1x2 to 2x1: 0 0
+pick more bitmap to bitmap BLACKONWHITE 2x1 to 1x2: 0 0
+merge more 24 bits: screen 640 by 480
+merge more 24 bits section to section COLORONCOLOR 4x1 to 2x1: 1 3
+merge more 24 bits section to section COLORONCOLOR 2x2 to 1x1: 0
+merge more 24 bits section to section COLORONCOLOR 4x1 to 1x1: 3
+merge more 24 bits section to section COLORONCOLOR 1x4 to 1x2: 1 3
+merge more 24 bits section to section COLORONCOLOR 5x1 to 2x1: 2 4
+merge more 24 bits section to section COLORONCOLOR 4x2 to 2x1: 5 7
+merge more 24 bits section to section COLORONCOLOR 2x4 to 1x2: 3 7
+merge more 24 bits section to section COLORONCOLOR 8x1 to 4x1: 1 3 5 7
+merge more 24 bits section to section COLORONCOLOR 4x2 to 1x1: 7
+merge more 24 bits section to section COLORONCOLOR 4x2 to 3x1: 0 1 2
+merge more 24 bits section to section BLACKONWHITE 4x1 to 2x1: 01 23
+merge more 24 bits section to section BLACKONWHITE 2x2 to 1x1: 0
+merge more 24 bits section to section BLACKONWHITE 4x1 to 1x1: 0123
+merge more 24 bits section to section BLACKONWHITE 1x4 to 1x2: 01 23
+merge more 24 bits section to section BLACKONWHITE 5x1 to 2x1: 012 34
+merge more 24 bits section to section BLACKONWHITE 4x2 to 2x1: 0145 2367
+merge more 24 bits section to section BLACKONWHITE 2x4 to 1x2: 0123 4567
+merge more 24 bits section to section BLACKONWHITE 8x1 to 4x1: 01 23 45 67
+merge more 24 bits section to section BLACKONWHITE 4x2 to 1x1: 01234567
+merge more 24 bits section to section BLACKONWHITE 4x2 to 3x1: 0 1 2
+merge more 24 bits section to section WHITEONBLACK 4x1 to 2x1: 01 23
+merge more 24 bits section to section WHITEONBLACK 2x2 to 1x1: 0
+merge more 24 bits section to section WHITEONBLACK 4x1 to 1x1: 0123
+merge more 24 bits section to section WHITEONBLACK 1x4 to 1x2: 01 23
+merge more 24 bits section to section WHITEONBLACK 5x1 to 2x1: 012 34
+merge more 24 bits section to section WHITEONBLACK 4x2 to 2x1: 0145 2367
+merge more 24 bits section to section WHITEONBLACK 2x4 to 1x2: 0123 4567
+merge more 24 bits section to section WHITEONBLACK 8x1 to 4x1: 01 23 45 67
+merge more 24 bits section to section WHITEONBLACK 4x2 to 1x1: 01234567
+merge more 24 bits section to section WHITEONBLACK 4x2 to 3x1: 0 1 2
+merge more 24 bits bitmap to bitmap COLORONCOLOR 4x1 to 2x1: 1 3
+merge more 24 bits bitmap to bitmap COLORONCOLOR 2x2 to 1x1: 0
+merge more 24 bits bitmap to bitmap COLORONCOLOR 4x1 to 1x1: 3
+merge more 24 bits bitmap to bitmap COLORONCOLOR 1x4 to 1x2: 1 3
+merge more 24 bits bitmap to bitmap COLORONCOLOR 5x1 to 2x1: 2 4
+merge more 24 bits bitmap to bitmap COLORONCOLOR 4x2 to 2x1: 5 7
+merge more 24 bits bitmap to bitmap COLORONCOLOR 2x4 to 1x2: 3 7
+merge more 24 bits bitmap to bitmap COLORONCOLOR 8x1 to 4x1: 1 3 5 7
+merge more 24 bits bitmap to bitmap COLORONCOLOR 4x2 to 1x1: 7
+merge more 24 bits bitmap to bitmap COLORONCOLOR 4x2 to 3x1: 0 1 2
+merge more 24 bits bitmap to bitmap BLACKONWHITE 4x1 to 2x1: 01 23
+merge more 24 bits bitmap to bitmap BLACKONWHITE 2x2 to 1x1: 0
+merge more 24 bits bitmap to bitmap BLACKONWHITE 4x1 to 1x1: 0123
+merge more 24 bits bitmap to bitmap BLACKONWHITE 1x4 to 1x2: 01 23
+merge more 24 bits bitmap to bitmap BLACKONWHITE 5x1 to 2x1: 012 34
+merge more 24 bits bitmap to bitmap BLACKONWHITE 4x2 to 2x1: 0145 2367
+merge more 24 bits bitmap to bitmap BLACKONWHITE 2x4 to 1x2: 0123 4567
+merge more 24 bits bitmap to bitmap BLACKONWHITE 8x1 to 4x1: 01 23 45 67
+merge more 24 bits bitmap to bitmap BLACKONWHITE 4x2 to 1x1: 01234567
+merge more 24 bits bitmap to bitmap BLACKONWHITE 4x2 to 3x1: 0 1 2
+merge more 24 bits bitmap to bitmap WHITEONBLACK 4x1 to 2x1: 01 23
+merge more 24 bits bitmap to bitmap WHITEONBLACK 2x2 to 1x1: 0
+merge more 24 bits bitmap to bitmap WHITEONBLACK 4x1 to 1x1: 0123
+merge more 24 bits bitmap to bitmap WHITEONBLACK 1x4 to 1x2: 01 23
+merge more 24 bits bitmap to bitmap WHITEONBLACK 5x1 to 2x1: 012 34
+merge more 24 bits bitmap to bitmap WHITEONBLACK 4x2 to 2x1: 0145 2367
+merge more 24 bits bitmap to bitmap WHITEONBLACK 2x4 to 1x2: 0123 4567
+merge more 24 bits bitmap to bitmap WHITEONBLACK 8x1 to 4x1: 01 23 45 67
+merge more 24 bits bitmap to bitmap WHITEONBLACK 4x2 to 1x1: 01234567
+merge more 24 bits bitmap to bitmap WHITEONBLACK 4x2 to 3x1: 0 1 2
+merge more 24 bits screen to screen COLORONCOLOR 4x1 to 2x1: 1 3
+merge more 24 bits screen to screen COLORONCOLOR 2x2 to 1x1: 0
+merge more 24 bits screen to screen COLORONCOLOR 4x1 to 1x1: 3
+merge more 24 bits screen to screen COLORONCOLOR 1x4 to 1x2: 1 3
+merge more 24 bits screen to screen COLORONCOLOR 5x1 to 2x1: 2 4
+merge more 24 bits screen to screen COLORONCOLOR 4x2 to 2x1: 5 7
+merge more 24 bits screen to screen COLORONCOLOR 2x4 to 1x2: 3 7
+merge more 24 bits screen to screen COLORONCOLOR 8x1 to 4x1: 1 3 5 7
+merge more 24 bits screen to screen COLORONCOLOR 4x2 to 1x1: 7
+merge more 24 bits screen to screen COLORONCOLOR 4x2 to 3x1: 0 1 2
+merge more 24 bits screen to screen BLACKONWHITE 4x1 to 2x1: 01 23
+merge more 24 bits screen to screen BLACKONWHITE 2x2 to 1x1: 0
+merge more 24 bits screen to screen BLACKONWHITE 4x1 to 1x1: 0123
+merge more 24 bits screen to screen BLACKONWHITE 1x4 to 1x2: 01 23
+merge more 24 bits screen to screen BLACKONWHITE 5x1 to 2x1: 012 34
+merge more 24 bits screen to screen BLACKONWHITE 4x2 to 2x1: 0145 2367
+merge more 24 bits screen to screen BLACKONWHITE 2x4 to 1x2: 0123 4567
+merge more 24 bits screen to screen BLACKONWHITE 8x1 to 4x1: 01 23 45 67
+merge more 24 bits screen to screen BLACKONWHITE 4x2 to 1x1: 01234567
+merge more 24 bits screen to screen BLACKONWHITE 4x2 to 3x1: 0 1 2
+merge more 24 bits screen to screen WHITEONBLACK 4x1 to 2x1: 01 23
+merge more 24 bits screen to screen WHITEONBLACK 2x2 to 1x1: 0
+merge more 24 bits screen to screen WHITEONBLACK 4x1 to 1x1: 0123
+merge more 24 bits screen to screen WHITEONBLACK 1x4 to 1x2: 01 23
+merge more 24 bits screen to screen WHITEONBLACK 5x1 to 2x1: 012 34
+merge more 24 bits screen to screen WHITEONBLACK 4x2 to 2x1: 0145 2367
+merge more 24 bits screen to screen WHITEONBLACK 2x4 to 1x2: 0123 4567
+merge more 24 bits screen to screen WHITEONBLACK 8x1 to 4x1: 01 23 45 67
+merge more 24 bits screen to screen WHITEONBLACK 4x2 to 1x1: 01234567
+merge more 24 bits screen to screen WHITEONBLACK 4x2 to 3x1: 0 1 2
+merge more 24 bits screen to bitmap COLORONCOLOR 4x1 to 2x1: 1 3
+merge more 24 bits screen to bitmap COLORONCOLOR 2x2 to 1x1: 0
+merge more 24 bits screen to bitmap COLORONCOLOR 4x1 to 1x1: 3
+merge more 24 bits screen to bitmap COLORONCOLOR 1x4 to 1x2: 1 3
+merge more 24 bits screen to bitmap COLORONCOLOR 5x1 to 2x1: 2 4
+merge more 24 bits screen to bitmap COLORONCOLOR 4x2 to 2x1: 5 7
+merge more 24 bits screen to bitmap COLORONCOLOR 2x4 to 1x2: 3 7
+merge more 24 bits screen to bitmap COLORONCOLOR 8x1 to 4x1: 1 3 5 7
+merge more 24 bits screen to bitmap COLORONCOLOR 4x2 to 1x1: 7
+merge more 24 bits screen to bitmap COLORONCOLOR 4x2 to 3x1: 0 1 2
+merge more 24 bits screen to bitmap BLACKONWHITE 4x1 to 2x1: 01 23
+merge more 24 bits screen to bitmap BLACKONWHITE 2x2 to 1x1: 0
+merge more 24 bits screen to bitmap BLACKONWHITE 4x1 to 1x1: 0123
+merge more 24 bits screen to bitmap BLACKONWHITE 1x4 to 1x2: 01 23
+merge more 24 bits screen to bitmap BLACKONWHITE 5x1 to 2x1: 012 34
+merge more 24 bits screen to bitmap BLACKONWHITE 4x2 to 2x1: 0145 2367
+merge more 24 bits screen to bitmap BLACKONWHITE 2x4 to 1x2: 0123 4567
+merge more 24 bits screen to bitmap BLACKONWHITE 8x1 to 4x1: 01 23 45 67
+merge more 24 bits screen to bitmap BLACKONWHITE 4x2 to 1x1: 01234567
+merge more 24 bits screen to bitmap BLACKONWHITE 4x2 to 3x1: 0 1 2
+merge more 24 bits screen to bitmap WHITEONBLACK 4x1 to 2x1: 01 23
+merge more 24 bits screen to bitmap WHITEONBLACK 2x2 to 1x1: 0
+merge more 24 bits screen to bitmap WHITEONBLACK 4x1 to 1x1: 0123
+merge more 24 bits screen to bitmap WHITEONBLACK 1x4 to 1x2: 01 23
+merge more 24 bits screen to bitmap WHITEONBLACK 5x1 to 2x1: 012 34
+merge more 24 bits screen to bitmap WHITEONBLACK 4x2 to 2x1: 0145 2367
+merge more 24 bits screen to bitmap WHITEONBLACK 2x4 to 1x2: 0123 4567
+merge more 24 bits screen to bitmap WHITEONBLACK 8x1 to 4x1: 01 23 45 67
+merge more 24 bits screen to bitmap WHITEONBLACK 4x2 to 1x1: 01234567
+merge more 24 bits screen to bitmap WHITEONBLACK 4x2 to 3x1: 0 1 2
+merge more 24 bits bitmap to screen COLORONCOLOR 4x1 to 2x1: 1 3
+merge more 24 bits bitmap to screen COLORONCOLOR 2x2 to 1x1: 0
+merge more 24 bits bitmap to screen COLORONCOLOR 4x1 to 1x1: 3
+merge more 24 bits bitmap to screen COLORONCOLOR 1x4 to 1x2: 1 3
+merge more 24 bits bitmap to screen COLORONCOLOR 5x1 to 2x1: 2 4
+merge more 24 bits bitmap to screen COLORONCOLOR 4x2 to 2x1: 5 7
+merge more 24 bits bitmap to screen COLORONCOLOR 2x4 to 1x2: 3 7
+merge more 24 bits bitmap to screen COLORONCOLOR 8x1 to 4x1: 1 3 5 7
+merge more 24 bits bitmap to screen COLORONCOLOR 4x2 to 1x1: 7
+merge more 24 bits bitmap to screen COLORONCOLOR 4x2 to 3x1: 0 1 2
+merge more 24 bits bitmap to screen BLACKONWHITE 4x1 to 2x1: 01 23
+merge more 24 bits bitmap to screen BLACKONWHITE 2x2 to 1x1: 0
+merge more 24 bits bitmap to screen BLACKONWHITE 4x1 to 1x1: 0123
+merge more 24 bits bitmap to screen BLACKONWHITE 1x4 to 1x2: 01 23
+merge more 24 bits bitmap to screen BLACKONWHITE 5x1 to 2x1: 012 34
+merge more 24 bits bitmap to screen BLACKONWHITE 4x2 to 2x1: 0145 2367
+merge more 24 bits bitmap to screen BLACKONWHITE 2x4 to 1x2: 0123 4567
+merge more 24 bits bitmap to screen BLACKONWHITE 8x1 to 4x1: 01 23 45 67
+merge more 24 bits bitmap to screen BLACKONWHITE 4x2 to 1x1: 01234567
+merge more 24 bits bitmap to screen BLACKONWHITE 4x2 to 3x1: 0 1 2
+merge more 24 bits bitmap to screen WHITEONBLACK 4x1 to 2x1: 01 23
+merge more 24 bits bitmap to screen WHITEONBLACK 2x2 to 1x1: 0
+merge more 24 bits bitmap to screen WHITEONBLACK 4x1 to 1x1: 0123
+merge more 24 bits bitmap to screen WHITEONBLACK 1x4 to 1x2: 01 23
+merge more 24 bits bitmap to screen WHITEONBLACK 5x1 to 2x1: 012 34
+merge more 24 bits bitmap to screen WHITEONBLACK 4x2 to 2x1: 0145 2367
+merge more 24 bits bitmap to screen WHITEONBLACK 2x4 to 1x2: 0123 4567
+merge more 24 bits bitmap to screen WHITEONBLACK 8x1 to 4x1: 01 23 45 67
+merge more 24 bits bitmap to screen WHITEONBLACK 4x2 to 1x1: 01234567
+merge more 24 bits bitmap to screen WHITEONBLACK 4x2 to 3x1: 0 1 2
+merge more 24 bits window to window COLORONCOLOR 4x1 to 2x1: 1 3
+merge more 24 bits window to window COLORONCOLOR 2x2 to 1x1: 0
+merge more 24 bits window to window COLORONCOLOR 4x1 to 1x1: 3
+merge more 24 bits window to window COLORONCOLOR 1x4 to 1x2: 1 3
+merge more 24 bits window to window COLORONCOLOR 5x1 to 2x1: 2 4
+merge more 24 bits window to window COLORONCOLOR 4x2 to 2x1: 5 7
+merge more 24 bits window to window COLORONCOLOR 2x4 to 1x2: 3 7
+merge more 24 bits window to window COLORONCOLOR 8x1 to 4x1: 1 3 5 7
+merge more 24 bits window to window COLORONCOLOR 4x2 to 1x1: 7
+merge more 24 bits window to window COLORONCOLOR 4x2 to 3x1: 0 1 2
+merge more 24 bits window to window BLACKONWHITE 4x1 to 2x1: 01 23
+merge more 24 bits window to window BLACKONWHITE 2x2 to 1x1: 0
+merge more 24 bits window to window BLACKONWHITE 4x1 to 1x1: 0123
+merge more 24 bits window to window BLACKONWHITE 1x4 to 1x2: 01 23
+merge more 24 bits window to window BLACKONWHITE 5x1 to 2x1: 012 34
+merge more 24 bits window to window BLACKONWHITE 4x2 to 2x1: 0145 2367
+merge more 24 bits window to window BLACKONWHITE 2x4 to 1x2: 0123 4567
+merge more 24 bits window to window BLACKONWHITE 8x1 to 4x1: 01 23 45 67
+merge more 24 bits window to window BLACKONWHITE 4x2 to 1x1: 01234567
+merge more 24 bits window to window BLACKONWHITE 4x2 to 3x1: 0 1 2
+merge more 24 bits window to window WHITEONBLACK 4x1 to 2x1: 01 23
+merge more 24 bits window to window WHITEONBLACK 2x2 to 1x1: 0
+merge more 24 bits window to window WHITEONBLACK 4x1 to 1x1: 0123
+merge more 24 bits window to window WHITEONBLACK 1x4 to 1x2: 01 23
+merge more 24 bits window to window WHITEONBLACK 5x1 to 2x1: 012 34
+merge more 24 bits window to window WHITEONBLACK 4x2 to 2x1: 0145 2367
+merge more 24 bits window to window WHITEONBLACK 2x4 to 1x2: 0123 4567
+merge more 24 bits window to window WHITEONBLACK 8x1 to 4x1: 01 23 45 67
+merge more 24 bits window to window WHITEONBLACK 4x2 to 1x1: 01234567
+merge more 24 bits window to window WHITEONBLACK 4x2 to 3x1: 0 1 2
+merge more 24 bits bitmap to window COLORONCOLOR 4x1 to 2x1: 1 3
+merge more 24 bits bitmap to window COLORONCOLOR 2x2 to 1x1: 0
+merge more 24 bits bitmap to window COLORONCOLOR 4x1 to 1x1: 3
+merge more 24 bits bitmap to window COLORONCOLOR 1x4 to 1x2: 1 3
+merge more 24 bits bitmap to window COLORONCOLOR 5x1 to 2x1: 2 4
+merge more 24 bits bitmap to window COLORONCOLOR 4x2 to 2x1: 5 7
+merge more 24 bits bitmap to window COLORONCOLOR 2x4 to 1x2: 3 7
+merge more 24 bits bitmap to window COLORONCOLOR 8x1 to 4x1: 1 3 5 7
+merge more 24 bits bitmap to window COLORONCOLOR 4x2 to 1x1: 7
+merge more 24 bits bitmap to window COLORONCOLOR 4x2 to 3x1: 0 1 2
+merge more 24 bits bitmap to window BLACKONWHITE 4x1 to 2x1: 01 23
+merge more 24 bits bitmap to window BLACKONWHITE 2x2 to 1x1: 0
+merge more 24 bits bitmap to window BLACKONWHITE 4x1 to 1x1: 0123
+merge more 24 bits bitmap to window BLACKONWHITE 1x4 to 1x2: 01 23
+merge more 24 bits bitmap to window BLACKONWHITE 5x1 to 2x1: 012 34
+merge more 24 bits bitmap to window BLACKONWHITE 4x2 to 2x1: 0145 2367
+merge more 24 bits bitmap to window BLACKONWHITE 2x4 to 1x2: 0123 4567
+merge more 24 bits bitmap to window BLACKONWHITE 8x1 to 4x1: 01 23 45 67
+merge more 24 bits bitmap to window BLACKONWHITE 4x2 to 1x1: 01234567
+merge more 24 bits bitmap to window BLACKONWHITE 4x2 to 3x1: 0 1 2
+merge more 24 bits bitmap to window WHITEONBLACK 4x1 to 2x1: 01 23
+merge more 24 bits bitmap to window WHITEONBLACK 2x2 to 1x1: 0
+merge more 24 bits bitmap to window WHITEONBLACK 4x1 to 1x1: 0123
+merge more 24 bits bitmap to window WHITEONBLACK 1x4 to 1x2: 01 23
+merge more 24 bits bitmap to window WHITEONBLACK 5x1 to 2x1: 012 34
+merge more 24 bits bitmap to window WHITEONBLACK 4x2 to 2x1: 0145 2367
+merge more 24 bits bitmap to window WHITEONBLACK 2x4 to 1x2: 0123 4567
+merge more 24 bits bitmap to window WHITEONBLACK 8x1 to 4x1: 01 23 45 67
+merge more 24 bits bitmap to window WHITEONBLACK 4x2 to 1x1: 01234567
+merge more 24 bits bitmap to window WHITEONBLACK 4x2 to 3x1: 0 1 2
+merge more 24 bits window to bitmap COLORONCOLOR 4x1 to 2x1: 1 3
+merge more 24 bits window to bitmap COLORONCOLOR 2x2 to 1x1: 0
+merge more 24 bits window to bitmap COLORONCOLOR 4x1 to 1x1: 3
+merge more 24 bits window to bitmap COLORONCOLOR 1x4 to 1x2: 1 3
+merge more 24 bits window to bitmap COLORONCOLOR 5x1 to 2x1: 2 4
+merge more 24 bits window to bitmap COLORONCOLOR 4x2 to 2x1: 5 7
+merge more 24 bits window to bitmap COLORONCOLOR 2x4 to 1x2: 3 7
+merge more 24 bits window to bitmap COLORONCOLOR 8x1 to 4x1: 1 3 5 7
+merge more 24 bits window to bitmap COLORONCOLOR 4x2 to 1x1: 7
+merge more 24 bits window to bitmap COLORONCOLOR 4x2 to 3x1: 0 1 2
+merge more 24 bits window to bitmap BLACKONWHITE 4x1 to 2x1: 01 23
+merge more 24 bits window to bitmap BLACKONWHITE 2x2 to 1x1: 0
+merge more 24 bits window to bitmap BLACKONWHITE 4x1 to 1x1: 0123
+merge more 24 bits window to bitmap BLACKONWHITE 1x4 to 1x2: 01 23
+merge more 24 bits window to bitmap BLACKONWHITE 5x1 to 2x1: 012 34
+merge more 24 bits window to bitmap BLACKONWHITE 4x2 to 2x1: 0145 2367
+merge more 24 bits window to bitmap BLACKONWHITE 2x4 to 1x2: 0123 4567
+merge more 24 bits window to bitmap BLACKONWHITE 8x1 to 4x1: 01 23 45 67
+merge more 24 bits window to bitmap BLACKONWHITE 4x2 to 1x1: 01234567
+merge more 24 bits window to bitmap BLACKONWHITE 4x2 to 3x1: 0 1 2
+merge more 24 bits window to bitmap WHITEONBLACK 4x1 to 2x1: 01 23
+merge more 24 bits window to bitmap WHITEONBLACK 2x2 to 1x1: 0
+merge more 24 bits window to bitmap WHITEONBLACK 4x1 to 1x1: 0123
+merge more 24 bits window to bitmap WHITEONBLACK 1x4 to 1x2: 01 23
+merge more 24 bits window to bitmap WHITEONBLACK 5x1 to 2x1: 012 34
+merge more 24 bits window to bitmap WHITEONBLACK 4x2 to 2x1: 0145 2367
+merge more 24 bits window to bitmap WHITEONBLACK 2x4 to 1x2: 0123 4567
+merge more 24 bits window to bitmap WHITEONBLACK 8x1 to 4x1: 01 23 45 67
+merge more 24 bits window to bitmap WHITEONBLACK 4x2 to 1x1: 01234567
+merge more 24 bits window to bitmap WHITEONBLACK 4x2 to 3x1: 0 1 2
+merge more 24 bits screen to window COLORONCOLOR 4x1 to 2x1: 1 3
+merge more 24 bits screen to window COLORONCOLOR 2x2 to 1x1: 0
+merge more 24 bits screen to window COLORONCOLOR 4x1 to 1x1: 3
+merge more 24 bits screen to window COLORONCOLOR 1x4 to 1x2: 1 3
+merge more 24 bits screen to window COLORONCOLOR 5x1 to 2x1: 2 4
+merge more 24 bits screen to window COLORONCOLOR 4x2 to 2x1: 5 7
+merge more 24 bits screen to window COLORONCOLOR 2x4 to 1x2: 3 7
+merge more 24 bits screen to window COLORONCOLOR 8x1 to 4x1: 1 3 5 7
+merge more 24 bits screen to window COLORONCOLOR 4x2 to 1x1: 7
+merge more 24 bits screen to window COLORONCOLOR 4x2 to 3x1: 0 1 2
+merge more 24 bits screen to window BLACKONWHITE 4x1 to 2x1: 01 23
+merge more 24 bits screen to window BLACKONWHITE 2x2 to 1x1: 0
+merge more 24 bits screen to window BLACKONWHITE 4x1 to 1x1: 0123
+merge more 24 bits screen to window BLACKONWHITE 1x4 to 1x2: 01 23
+merge more 24 bits screen to window BLACKONWHITE 5x1 to 2x1: 012 34
+merge more 24 bits screen to window BLACKONWHITE 4x2 to 2x1: 0145 2367
+merge more 24 bits screen to window BLACKONWHITE 2x4 to 1x2: 0123 4567
+merge more 24 bits screen to window BLACKONWHITE 8x1 to 4x1: 01 23 45 67
+merge more 24 bits screen to window BLACKONWHITE 4x2 to 1x1: 01234567
+merge more 24 bits screen to window BLACKONWHITE 4x2 to 3x1: 0 1 2
+merge more 24 bits screen to window WHITEONBLACK 4x1 to 2x1: 01 23
+merge more 24 bits screen to window WHITEONBLACK 2x2 to 1x1: 0
+merge more 24 bits screen to window WHITEONBLACK 4x1 to 1x1: 0123
+merge more 24 bits screen to window WHITEONBLACK 1x4 to 1x2: 01 23
+merge more 24 bits screen to window WHITEONBLACK 5x1 to 2x1: 012 34
+merge more 24 bits screen to window WHITEONBLACK 4x2 to 2x1: 0145 2367
+merge more 24 bits screen to window WHITEONBLACK 2x4 to 1x2: 0123 4567
+merge more 24 bits screen to window WHITEONBLACK 8x1 to 4x1: 01 23 45 67
+merge more 24 bits screen to window WHITEONBLACK 4x2 to 1x1: 01234567
+merge more 24 bits screen to window WHITEONBLACK 4x2 to 3x1: 0 1 2
+merge more 24 bits window to screen COLORONCOLOR 4x1 to 2x1: 1 3
+merge more 24 bits window to screen COLORONCOLOR 2x2 to 1x1: 0
+merge more 24 bits window to screen COLORONCOLOR 4x1 to 1x1: 3
+merge more 24 bits window to screen COLORONCOLOR 1x4 to 1x2: 1 3
+merge more 24 bits window to screen COLORONCOLOR 5x1 to 2x1: 2 4
+merge more 24 bits window to screen COLORONCOLOR 4x2 to 2x1: 5 7
+merge more 24 bits window to screen COLORONCOLOR 2x4 to 1x2: 3 7
+merge more 24 bits window to screen COLORONCOLOR 8x1 to 4x1: 1 3 5 7
+merge more 24 bits window to screen COLORONCOLOR 4x2 to 1x1: 7
+merge more 24 bits window to screen COLORONCOLOR 4x2 to 3x1: 0 1 2
+merge more 24 bits window to screen BLACKONWHITE 4x1 to 2x1: 01 23
+merge more 24 bits window to screen BLACKONWHITE 2x2 to 1x1: 0
+merge more 24 bits window to screen BLACKONWHITE 4x1 to 1x1: 0123
+merge more 24 bits window to screen BLACKONWHITE 1x4 to 1x2: 01 23
+merge more 24 bits window to screen BLACKONWHITE 5x1 to 2x1: 012 34
+merge more 24 bits window to screen BLACKONWHITE 4x2 to 2x1: 0145 2367
+merge more 24 bits window to screen BLACKONWHITE 2x4 to 1x2: 0123 4567
+merge more 24 bits window to screen BLACKONWHITE 8x1 to 4x1: 01 23 45 67
+merge more 24 bits window to screen BLACKONWHITE 4x2 to 1x1: 01234567
+merge more 24 bits window to screen BLACKONWHITE 4x2 to 3x1: 0 1 2
+merge more 24 bits window to screen WHITEONBLACK 4x1 to 2x1: 01 23
+merge more 24 bits window to screen WHITEONBLACK 2x2 to 1x1: 0
+merge more 24 bits window to screen WHITEONBLACK 4x1 to 1x1: 0123
+merge more 24 bits window to screen WHITEONBLACK 1x4 to 1x2: 01 23
+merge more 24 bits window to screen WHITEONBLACK 5x1 to 2x1: 012 34
+merge more 24 bits window to screen WHITEONBLACK 4x2 to 2x1: 0145 2367
+merge more 24 bits window to screen WHITEONBLACK 2x4 to 1x2: 0123 4567
+merge more 24 bits window to screen WHITEONBLACK 8x1 to 4x1: 01 23 45 67
+merge more 24 bits window to screen WHITEONBLACK 4x2 to 1x1: 01234567
+merge more 24 bits window to screen WHITEONBLACK 4x2 to 3x1: 0 1 2
+merge more 24 bits display to display COLORONCOLOR 4x1 to 2x1: 1 3
+merge more 24 bits display to display COLORONCOLOR 2x2 to 1x1: 0
+merge more 24 bits display to display COLORONCOLOR 4x1 to 1x1: 3
+merge more 24 bits display to display COLORONCOLOR 1x4 to 1x2: 1 3
+merge more 24 bits display to display COLORONCOLOR 5x1 to 2x1: 2 4
+merge more 24 bits display to display COLORONCOLOR 4x2 to 2x1: 5 7
+merge more 24 bits display to display COLORONCOLOR 2x4 to 1x2: 3 7
+merge more 24 bits display to display COLORONCOLOR 8x1 to 4x1: 1 3 5 7
+merge more 24 bits display to display COLORONCOLOR 4x2 to 1x1: 7
+merge more 24 bits display to display COLORONCOLOR 4x2 to 3x1: 0 1 2
+merge more 24 bits display to display BLACKONWHITE 4x1 to 2x1: 01 23
+merge more 24 bits display to display BLACKONWHITE 2x2 to 1x1: 0
+merge more 24 bits display to display BLACKONWHITE 4x1 to 1x1: 0123
+merge more 24 bits display to display BLACKONWHITE 1x4 to 1x2: 01 23
+merge more 24 bits display to display BLACKONWHITE 5x1 to 2x1: 012 34
+merge more 24 bits display to display BLACKONWHITE 4x2 to 2x1: 0145 2367
+merge more 24 bits display to display BLACKONWHITE 2x4 to 1x2: 0123 4567
+merge more 24 bits display to display BLACKONWHITE 8x1 to 4x1: 01 23 45 67
+merge more 24 bits display to display BLACKONWHITE 4x2 to 1x1: 01234567
+merge more 24 bits display to display BLACKONWHITE 4x2 to 3x1: 0 1 2
+merge more 24 bits display to display WHITEONBLACK 4x1 to 2x1: 01 23
+merge more 24 bits display to display WHITEONBLACK 2x2 to 1x1: 0
+merge more 24 bits display to display WHITEONBLACK 4x1 to 1x1: 0123
+merge more 24 bits display to display WHITEONBLACK 1x4 to 1x2: 01 23
+merge more 24 bits display to display WHITEONBLACK 5x1 to 2x1: 012 34
+merge more 24 bits display to display WHITEONBLACK 4x2 to 2x1: 0145 2367
+merge more 24 bits display to display WHITEONBLACK 2x4 to 1x2: 0123 4567
+merge more 24 bits display to display WHITEONBLACK 8x1 to 4x1: 01 23 45 67
+merge more 24 bits display to display WHITEONBLACK 4x2 to 1x1: 01234567
+merge more 24 bits display to display WHITEONBLACK 4x2 to 3x1: 0 1 2
+merge more 24 bits window to display COLORONCOLOR 4x1 to 2x1: 1 3
+merge more 24 bits window to display COLORONCOLOR 2x2 to 1x1: 0
+merge more 24 bits window to display COLORONCOLOR 4x1 to 1x1: 3
+merge more 24 bits window to display COLORONCOLOR 1x4 to 1x2: 1 3
+merge more 24 bits window to display COLORONCOLOR 5x1 to 2x1: 2 4
+merge more 24 bits window to display COLORONCOLOR 4x2 to 2x1: 5 7
+merge more 24 bits window to display COLORONCOLOR 2x4 to 1x2: 3 7
+merge more 24 bits window to display COLORONCOLOR 8x1 to 4x1: 1 3 5 7
+merge more 24 bits window to display COLORONCOLOR 4x2 to 1x1: 7
+merge more 24 bits window to display COLORONCOLOR 4x2 to 3x1: 0 1 2
+merge more 24 bits window to display BLACKONWHITE 4x1 to 2x1: 01 23
+merge more 24 bits window to display BLACKONWHITE 2x2 to 1x1: 0
+merge more 24 bits window to display BLACKONWHITE 4x1 to 1x1: 0123
+merge more 24 bits window to display BLACKONWHITE 1x4 to 1x2: 01 23
+merge more 24 bits window to display BLACKONWHITE 5x1 to 2x1: 012 34
+merge more 24 bits window to display BLACKONWHITE 4x2 to 2x1: 0145 2367
+merge more 24 bits window to display BLACKONWHITE 2x4 to 1x2: 0123 4567
+merge more 24 bits window to display BLACKONWHITE 8x1 to 4x1: 01 23 45 67
+merge more 24 bits window to display BLACKONWHITE 4x2 to 1x1: 01234567
+merge more 24 bits window to display BLACKONWHITE 4x2 to 3x1: 0 1 2
+merge more 24 bits window to display WHITEONBLACK 4x1 to 2x1: 01 23
+merge more 24 bits window to display WHITEONBLACK 2x2 to 1x1: 0
+merge more 24 bits window to display WHITEONBLACK 4x1 to 1x1: 0123
+merge more 24 bits window to display WHITEONBLACK 1x4 to 1x2: 01 23
+merge more 24 bits window to display WHITEONBLACK 5x1 to 2x1: 012 34
+merge more 24 bits window to display WHITEONBLACK 4x2 to 2x1: 0145 2367
+merge more 24 bits window to display WHITEONBLACK 2x4 to 1x2: 0123 4567
+merge more 24 bits window to display WHITEONBLACK 8x1 to 4x1: 01 23 45 67
+merge more 24 bits window to display WHITEONBLACK 4x2 to 1x1: 01234567
+merge more 24 bits window to display WHITEONBLACK 4x2 to 3x1: 0 1 2
+merge more 24 bits display to window COLORONCOLOR 4x1 to 2x1: 1 3
+merge more 24 bits display to window COLORONCOLOR 2x2 to 1x1: 0
+merge more 24 bits display to window COLORONCOLOR 4x1 to 1x1: 3
+merge more 24 bits display to window COLORONCOLOR 1x4 to 1x2: 1 3
+merge more 24 bits display to window COLORONCOLOR 5x1 to 2x1: 2 4
+merge more 24 bits display to window COLORONCOLOR 4x2 to 2x1: 5 7
+merge more 24 bits display to window COLORONCOLOR 2x4 to 1x2: 3 7
+merge more 24 bits display to window COLORONCOLOR 8x1 to 4x1: 1 3 5 7
+merge more 24 bits display to window COLORONCOLOR 4x2 to 1x1: 7
+merge more 24 bits display to window COLORONCOLOR 4x2 to 3x1: 0 1 2
+merge more 24 bits display to window BLACKONWHITE 4x1 to 2x1: 01 23
+merge more 24 bits display to window BLACKONWHITE 2x2 to 1x1: 0
+merge more 24 bits display to window BLACKONWHITE 4x1 to 1x1: 0123
+merge more 24 bits display to window BLACKONWHITE 1x4 to 1x2: 01 23
+merge more 24 bits display to window BLACKONWHITE 5x1 to 2x1: 012 34
+merge more 24 bits display to window BLACKONWHITE 4x2 to 2x1: 0145 2367
+merge more 24 bits display to window BLACKONWHITE 2x4 to 1x2: 0123 4567
+merge more 24 bits display to window BLACKONWHITE 8x1 to 4x1: 01 23 45 67
+merge more 24 bits display to window BLACKONWHITE 4x2 to 1x1: 01234567
+merge more 24 bits display to window BLACKONWHITE 4x2 to 3x1: 0 1 2
+merge more 24 bits display to window WHITEONBLACK 4x1 to 2x1: 01 23
+merge more 24 bits display to window WHITEONBLACK 2x2 to 1x1: 0
+merge more 24 bits display to window WHITEONBLACK 4x1 to 1x1: 0123
+merge more 24 bits display to window WHITEONBLACK 1x4 to 1x2: 01 23
+merge more 24 bits display to window WHITEONBLACK 5x1 to 2x1: 012 34
+merge more 24 bits display to window WHITEONBLACK 4x2 to 2x1: 0145 2367
+merge more 24 bits display to window WHITEONBLACK 2x4 to 1x2: 0123 4567
+merge more 24 bits display to window WHITEONBLACK 8x1 to 4x1: 01 23 45 67
+merge more 24 bits display to window WHITEONBLACK 4x2 to 1x1: 01234567
+merge more 24 bits display to window WHITEONBLACK 4x2 to 3x1: 0 1 2
 API StretchDIBits into a top-down section, 1 bits, 4 by 2 to 4 by 2: 2 err 0
 API StretchDIBits into a top-down section, 1 bits, 4 by 2 to 8 by 4: 2 err 87
 API StretchDIBits into a top-down section, 1 bits, 4 by 2 to 2 by 1: 2 err 87
@@ -6826,4 +7712,200 @@ sweep bitmap DrawDibDraw BLACKONWHITE across 13 to 39: 0 0 0 1 1 1 2 2 2 3 3 3 4
 sweep bitmap DrawDibDraw BLACKONWHITE down 13 to 39: 0 0 0 1 1 1 2 2 2 3 3 3 4 4 4 5 5 5 6 6 6 7 7 7 8 8 8 9 9 9 10 10 10 11 11 11 12 12 12
 ChangeDisplaySettings to 32 bits: -2, now 24
 ChangeDisplaySettings to 16 bits: 0, now 16
+merge more 16 bits: screen 640 by 480
+merge more 16 bits section to section COLORONCOLOR 4x1 to 2x1: 1 3
+merge more 16 bits section to section COLORONCOLOR 2x2 to 1x1: 0
+merge more 16 bits section to section COLORONCOLOR 4x1 to 1x1: 3
+merge more 16 bits section to section COLORONCOLOR 1x4 to 1x2: 1 3
+merge more 16 bits section to section COLORONCOLOR 5x1 to 2x1: 2 4
+merge more 16 bits section to section BLACKONWHITE 4x1 to 2x1: 01 23
+merge more 16 bits section to section BLACKONWHITE 2x2 to 1x1: 0
+merge more 16 bits section to section BLACKONWHITE 4x1 to 1x1: 0123
+merge more 16 bits section to section BLACKONWHITE 1x4 to 1x2: 01 23
+merge more 16 bits section to section BLACKONWHITE 5x1 to 2x1: 012 34
+merge more 16 bits section to section WHITEONBLACK 4x1 to 2x1: 01 23
+merge more 16 bits section to section WHITEONBLACK 2x2 to 1x1: 0
+merge more 16 bits section to section WHITEONBLACK 4x1 to 1x1: 0123
+merge more 16 bits section to section WHITEONBLACK 1x4 to 1x2: 01 23
+merge more 16 bits section to section WHITEONBLACK 5x1 to 2x1: 012 34
+merge more 16 bits bitmap to bitmap COLORONCOLOR 4x1 to 2x1: 0 012
+merge more 16 bits bitmap to bitmap COLORONCOLOR 2x2 to 1x1: -
+merge more 16 bits bitmap to bitmap COLORONCOLOR 4x1 to 1x1: 012
+merge more 16 bits bitmap to bitmap COLORONCOLOR 1x4 to 1x2: 0 012
+merge more 16 bits bitmap to bitmap COLORONCOLOR 5x1 to 2x1: 0 0123
+merge more 16 bits bitmap to bitmap BLACKONWHITE 4x1 to 2x1: 0 012
+merge more 16 bits bitmap to bitmap BLACKONWHITE 2x2 to 1x1: -
+merge more 16 bits bitmap to bitmap BLACKONWHITE 4x1 to 1x1: 012
+merge more 16 bits bitmap to bitmap BLACKONWHITE 1x4 to 1x2: 0 012
+merge more 16 bits bitmap to bitmap BLACKONWHITE 5x1 to 2x1: 0 0123
+merge more 16 bits bitmap to bitmap WHITEONBLACK 4x1 to 2x1: 01 03
+merge more 16 bits bitmap to bitmap WHITEONBLACK 2x2 to 1x1: 1
+merge more 16 bits bitmap to bitmap WHITEONBLACK 4x1 to 1x1: 03
+merge more 16 bits bitmap to bitmap WHITEONBLACK 1x4 to 1x2: 01 03
+merge more 16 bits bitmap to bitmap WHITEONBLACK 5x1 to 2x1: 01 04
+merge more 16 bits screen to screen COLORONCOLOR 4x1 to 2x1: 1 3
+merge more 16 bits screen to screen COLORONCOLOR 2x2 to 1x1: 0
+merge more 16 bits screen to screen COLORONCOLOR 4x1 to 1x1: 3
+merge more 16 bits screen to screen COLORONCOLOR 1x4 to 1x2: 1 3
+merge more 16 bits screen to screen COLORONCOLOR 5x1 to 2x1: 2 4
+merge more 16 bits screen to screen BLACKONWHITE 4x1 to 2x1: 01 23
+merge more 16 bits screen to screen BLACKONWHITE 2x2 to 1x1: 0
+merge more 16 bits screen to screen BLACKONWHITE 4x1 to 1x1: 0123
+merge more 16 bits screen to screen BLACKONWHITE 1x4 to 1x2: 01 23
+merge more 16 bits screen to screen BLACKONWHITE 5x1 to 2x1: 012 34
+merge more 16 bits screen to screen WHITEONBLACK 4x1 to 2x1: 01 23
+merge more 16 bits screen to screen WHITEONBLACK 2x2 to 1x1: 0
+merge more 16 bits screen to screen WHITEONBLACK 4x1 to 1x1: 0123
+merge more 16 bits screen to screen WHITEONBLACK 1x4 to 1x2: 01 23
+merge more 16 bits screen to screen WHITEONBLACK 5x1 to 2x1: 012 34
+merge more 16 bits screen to bitmap COLORONCOLOR 4x1 to 2x1: 0 012
+merge more 16 bits screen to bitmap COLORONCOLOR 2x2 to 1x1: -
+merge more 16 bits screen to bitmap COLORONCOLOR 4x1 to 1x1: 012
+merge more 16 bits screen to bitmap COLORONCOLOR 1x4 to 1x2: 0 012
+merge more 16 bits screen to bitmap COLORONCOLOR 5x1 to 2x1: 0 0123
+merge more 16 bits screen to bitmap BLACKONWHITE 4x1 to 2x1: 0 012
+merge more 16 bits screen to bitmap BLACKONWHITE 2x2 to 1x1: -
+merge more 16 bits screen to bitmap BLACKONWHITE 4x1 to 1x1: 012
+merge more 16 bits screen to bitmap BLACKONWHITE 1x4 to 1x2: 0 012
+merge more 16 bits screen to bitmap BLACKONWHITE 5x1 to 2x1: 0 0123
+merge more 16 bits screen to bitmap WHITEONBLACK 4x1 to 2x1: 01 03
+merge more 16 bits screen to bitmap WHITEONBLACK 2x2 to 1x1: 1
+merge more 16 bits screen to bitmap WHITEONBLACK 4x1 to 1x1: 03
+merge more 16 bits screen to bitmap WHITEONBLACK 1x4 to 1x2: 01 03
+merge more 16 bits screen to bitmap WHITEONBLACK 5x1 to 2x1: 01 04
+merge more 16 bits bitmap to screen COLORONCOLOR 4x1 to 2x1: 1 3
+merge more 16 bits bitmap to screen COLORONCOLOR 2x2 to 1x1: 0
+merge more 16 bits bitmap to screen COLORONCOLOR 4x1 to 1x1: 3
+merge more 16 bits bitmap to screen COLORONCOLOR 1x4 to 1x2: 1 3
+merge more 16 bits bitmap to screen COLORONCOLOR 5x1 to 2x1: 1 4
+merge more 16 bits bitmap to screen BLACKONWHITE 4x1 to 2x1: 1 3
+merge more 16 bits bitmap to screen BLACKONWHITE 2x2 to 1x1: 0
+merge more 16 bits bitmap to screen BLACKONWHITE 4x1 to 1x1: 3
+merge more 16 bits bitmap to screen BLACKONWHITE 1x4 to 1x2: 1 3
+merge more 16 bits bitmap to screen BLACKONWHITE 5x1 to 2x1: 1 4
+merge more 16 bits bitmap to screen WHITEONBLACK 4x1 to 2x1: 1 3
+merge more 16 bits bitmap to screen WHITEONBLACK 2x2 to 1x1: 0
+merge more 16 bits bitmap to screen WHITEONBLACK 4x1 to 1x1: 3
+merge more 16 bits bitmap to screen WHITEONBLACK 1x4 to 1x2: 1 3
+merge more 16 bits bitmap to screen WHITEONBLACK 5x1 to 2x1: 1 4
+merge more 16 bits window to window COLORONCOLOR 4x1 to 2x1: 0 012
+merge more 16 bits window to window COLORONCOLOR 2x2 to 1x1: -
+merge more 16 bits window to window COLORONCOLOR 4x1 to 1x1: 012
+merge more 16 bits window to window COLORONCOLOR 1x4 to 1x2: 0 012
+merge more 16 bits window to window COLORONCOLOR 5x1 to 2x1: 01 0123
+merge more 16 bits window to window BLACKONWHITE 4x1 to 2x1: 1 013
+merge more 16 bits window to window BLACKONWHITE 2x2 to 1x1: -
+merge more 16 bits window to window BLACKONWHITE 4x1 to 1x1: 123
+merge more 16 bits window to window BLACKONWHITE 1x4 to 1x2: 1 013
+merge more 16 bits window to window BLACKONWHITE 5x1 to 2x1: 12 0124
+merge more 16 bits window to window WHITEONBLACK 4x1 to 2x1: 2 023
+merge more 16 bits window to window WHITEONBLACK 2x2 to 1x1: 1
+merge more 16 bits window to window WHITEONBLACK 4x1 to 1x1: 4
+merge more 16 bits window to window WHITEONBLACK 1x4 to 1x2: 2 023
+merge more 16 bits window to window WHITEONBLACK 5x1 to 2x1: 3 034
+merge more 16 bits bitmap to window COLORONCOLOR 4x1 to 2x1: 0 012
+merge more 16 bits bitmap to window COLORONCOLOR 2x2 to 1x1: -
+merge more 16 bits bitmap to window COLORONCOLOR 4x1 to 1x1: 012
+merge more 16 bits bitmap to window COLORONCOLOR 1x4 to 1x2: 0 012
+merge more 16 bits bitmap to window COLORONCOLOR 5x1 to 2x1: 0 0123
+merge more 16 bits bitmap to window BLACKONWHITE 4x1 to 2x1: 0 012
+merge more 16 bits bitmap to window BLACKONWHITE 2x2 to 1x1: -
+merge more 16 bits bitmap to window BLACKONWHITE 4x1 to 1x1: 012
+merge more 16 bits bitmap to window BLACKONWHITE 1x4 to 1x2: 0 012
+merge more 16 bits bitmap to window BLACKONWHITE 5x1 to 2x1: 0 0123
+merge more 16 bits bitmap to window WHITEONBLACK 4x1 to 2x1: 01 03
+merge more 16 bits bitmap to window WHITEONBLACK 2x2 to 1x1: 1
+merge more 16 bits bitmap to window WHITEONBLACK 4x1 to 1x1: 03
+merge more 16 bits bitmap to window WHITEONBLACK 1x4 to 1x2: 01 03
+merge more 16 bits bitmap to window WHITEONBLACK 5x1 to 2x1: 01 04
+merge more 16 bits window to bitmap COLORONCOLOR 4x1 to 2x1: 0 012
+merge more 16 bits window to bitmap COLORONCOLOR 2x2 to 1x1: -
+merge more 16 bits window to bitmap COLORONCOLOR 4x1 to 1x1: 012
+merge more 16 bits window to bitmap COLORONCOLOR 1x4 to 1x2: 0 012
+merge more 16 bits window to bitmap COLORONCOLOR 5x1 to 2x1: 0 0123
+merge more 16 bits window to bitmap BLACKONWHITE 4x1 to 2x1: 0 012
+merge more 16 bits window to bitmap BLACKONWHITE 2x2 to 1x1: -
+merge more 16 bits window to bitmap BLACKONWHITE 4x1 to 1x1: 012
+merge more 16 bits window to bitmap BLACKONWHITE 1x4 to 1x2: 0 012
+merge more 16 bits window to bitmap BLACKONWHITE 5x1 to 2x1: 0 0123
+merge more 16 bits window to bitmap WHITEONBLACK 4x1 to 2x1: 01 03
+merge more 16 bits window to bitmap WHITEONBLACK 2x2 to 1x1: 1
+merge more 16 bits window to bitmap WHITEONBLACK 4x1 to 1x1: 03
+merge more 16 bits window to bitmap WHITEONBLACK 1x4 to 1x2: 01 03
+merge more 16 bits window to bitmap WHITEONBLACK 5x1 to 2x1: 01 04
+merge more 16 bits screen to window COLORONCOLOR 4x1 to 2x1: 0 012
+merge more 16 bits screen to window COLORONCOLOR 2x2 to 1x1: -
+merge more 16 bits screen to window COLORONCOLOR 4x1 to 1x1: 012
+merge more 16 bits screen to window COLORONCOLOR 1x4 to 1x2: 0 012
+merge more 16 bits screen to window COLORONCOLOR 5x1 to 2x1: 01 0123
+merge more 16 bits screen to window BLACKONWHITE 4x1 to 2x1: 1 013
+merge more 16 bits screen to window BLACKONWHITE 2x2 to 1x1: -
+merge more 16 bits screen to window BLACKONWHITE 4x1 to 1x1: 123
+merge more 16 bits screen to window BLACKONWHITE 1x4 to 1x2: 1 013
+merge more 16 bits screen to window BLACKONWHITE 5x1 to 2x1: 12 0124
+merge more 16 bits screen to window WHITEONBLACK 4x1 to 2x1: 2 023
+merge more 16 bits screen to window WHITEONBLACK 2x2 to 1x1: 1
+merge more 16 bits screen to window WHITEONBLACK 4x1 to 1x1: 4
+merge more 16 bits screen to window WHITEONBLACK 1x4 to 1x2: 2 023
+merge more 16 bits screen to window WHITEONBLACK 5x1 to 2x1: 3 034
+merge more 16 bits window to screen COLORONCOLOR 4x1 to 2x1: 1 3
+merge more 16 bits window to screen COLORONCOLOR 2x2 to 1x1: 0
+merge more 16 bits window to screen COLORONCOLOR 4x1 to 1x1: 3
+merge more 16 bits window to screen COLORONCOLOR 1x4 to 1x2: 1 3
+merge more 16 bits window to screen COLORONCOLOR 5x1 to 2x1: 2 4
+merge more 16 bits window to screen BLACKONWHITE 4x1 to 2x1: 01 23
+merge more 16 bits window to screen BLACKONWHITE 2x2 to 1x1: 0
+merge more 16 bits window to screen BLACKONWHITE 4x1 to 1x1: 0123
+merge more 16 bits window to screen BLACKONWHITE 1x4 to 1x2: 01 23
+merge more 16 bits window to screen BLACKONWHITE 5x1 to 2x1: 012 34
+merge more 16 bits window to screen WHITEONBLACK 4x1 to 2x1: 01 23
+merge more 16 bits window to screen WHITEONBLACK 2x2 to 1x1: 0
+merge more 16 bits window to screen WHITEONBLACK 4x1 to 1x1: 0123
+merge more 16 bits window to screen WHITEONBLACK 1x4 to 1x2: 01 23
+merge more 16 bits window to screen WHITEONBLACK 5x1 to 2x1: 012 34
+merge more 16 bits display to display COLORONCOLOR 4x1 to 2x1: 1 3
+merge more 16 bits display to display COLORONCOLOR 2x2 to 1x1: 0
+merge more 16 bits display to display COLORONCOLOR 4x1 to 1x1: 3
+merge more 16 bits display to display COLORONCOLOR 1x4 to 1x2: 1 3
+merge more 16 bits display to display COLORONCOLOR 5x1 to 2x1: 2 4
+merge more 16 bits display to display BLACKONWHITE 4x1 to 2x1: 01 23
+merge more 16 bits display to display BLACKONWHITE 2x2 to 1x1: 0
+merge more 16 bits display to display BLACKONWHITE 4x1 to 1x1: 0123
+merge more 16 bits display to display BLACKONWHITE 1x4 to 1x2: 01 23
+merge more 16 bits display to display BLACKONWHITE 5x1 to 2x1: 012 34
+merge more 16 bits display to display WHITEONBLACK 4x1 to 2x1: 01 23
+merge more 16 bits display to display WHITEONBLACK 2x2 to 1x1: 0
+merge more 16 bits display to display WHITEONBLACK 4x1 to 1x1: 0123
+merge more 16 bits display to display WHITEONBLACK 1x4 to 1x2: 01 23
+merge more 16 bits display to display WHITEONBLACK 5x1 to 2x1: 012 34
+merge more 16 bits window to display COLORONCOLOR 4x1 to 2x1: 1 3
+merge more 16 bits window to display COLORONCOLOR 2x2 to 1x1: 0
+merge more 16 bits window to display COLORONCOLOR 4x1 to 1x1: 3
+merge more 16 bits window to display COLORONCOLOR 1x4 to 1x2: 1 3
+merge more 16 bits window to display COLORONCOLOR 5x1 to 2x1: 2 4
+merge more 16 bits window to display BLACKONWHITE 4x1 to 2x1: 01 23
+merge more 16 bits window to display BLACKONWHITE 2x2 to 1x1: 0
+merge more 16 bits window to display BLACKONWHITE 4x1 to 1x1: 0123
+merge more 16 bits window to display BLACKONWHITE 1x4 to 1x2: 01 23
+merge more 16 bits window to display BLACKONWHITE 5x1 to 2x1: 012 34
+merge more 16 bits window to display WHITEONBLACK 4x1 to 2x1: 01 23
+merge more 16 bits window to display WHITEONBLACK 2x2 to 1x1: 0
+merge more 16 bits window to display WHITEONBLACK 4x1 to 1x1: 0123
+merge more 16 bits window to display WHITEONBLACK 1x4 to 1x2: 01 23
+merge more 16 bits window to display WHITEONBLACK 5x1 to 2x1: 012 34
+merge more 16 bits display to window COLORONCOLOR 4x1 to 2x1: 0 012
+merge more 16 bits display to window COLORONCOLOR 2x2 to 1x1: -
+merge more 16 bits display to window COLORONCOLOR 4x1 to 1x1: 012
+merge more 16 bits display to window COLORONCOLOR 1x4 to 1x2: 0 012
+merge more 16 bits display to window COLORONCOLOR 5x1 to 2x1: 01 0123
+merge more 16 bits display to window BLACKONWHITE 4x1 to 2x1: 1 013
+merge more 16 bits display to window BLACKONWHITE 2x2 to 1x1: -
+merge more 16 bits display to window BLACKONWHITE 4x1 to 1x1: 123
+merge more 16 bits display to window BLACKONWHITE 1x4 to 1x2: 1 013
+merge more 16 bits display to window BLACKONWHITE 5x1 to 2x1: 12 0124
+merge more 16 bits display to window WHITEONBLACK 4x1 to 2x1: 2 023
+merge more 16 bits display to window WHITEONBLACK 2x2 to 1x1: 1
+merge more 16 bits display to window WHITEONBLACK 4x1 to 1x1: 4
+merge more 16 bits display to window WHITEONBLACK 1x4 to 1x2: 2 023
+merge more 16 bits display to window WHITEONBLACK 5x1 to 2x1: 3 034
 done

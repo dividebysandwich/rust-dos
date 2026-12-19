@@ -1,0 +1,275 @@
+GetVersion C0000A04
+desktop 16 bits
+mono gen 3 to 3 both back: 10 20 -
+mono gen 8 to 8 both back: 10 20 30 40 50 60 70 -
+mono gen 5x3 to 5x3 both back across: 10 20 30 40 - 11 21 31 41 - 12 22 32 42 -
+mono gen 5x3 to 5x3 both back both ways: 11 21 31 41 - 12 22 32 42 - - - - - -
+mono gen 5x3 to 5x5 both back across: 1011 2021 3031 4041 5051 12 22 32 42 52 1314 2324 3334 4344 5354
+mono gen 5x3 to 5x3 both back across, target back down: 13 23 33 43 53 12 22 32 42 52 11 21 31 41 51
+mono gen 5 to 5 both back NOTSRCCOPY: 203040 103040 102040 102030 10203040
+mono gen 5 to 5 both back HALFTONE: 10 20 30 40 -
+mono gen 5 to 5 both back BLACKONWHITE: 10 20 30 40 -
+mono gen BitBlt 5 back: 10 20 30 40 -
+mono gen BitBlt 5x3 back down: 01 11 21 31 41 02 12 22 32 42 - - - - -
+mono gen BitBlt 5 mirrored by the mapping: B0 C0 D0 E0 -
+mono gen StretchBlt 5 to 5 mirrored by the mapping: B0 C0 D0 E0 -
+mono gen StretchBlt 5 to 3 mirrored by the mapping: D0 E0 - F0 -
+mono gen 5 to 5 both back SRCINVERT: 10 20 30 40 -
+mono gen 5 to 5 both back SRCPAINT: 10 20 30 40 -
+mono gen 5 to 5 both back MERGECOPY: 10 20 30 40 -
+mono gen BitBlt 3 mirrored by the mapping at twice the size: - 90 A0 B0 C0 D0 E0 -
+mono gen 5 to 5 both back mono to colour: 10 20 30 40 -
+mono gen 5 to 5 both back colour to mono: 10 20 30 40 -
+mono gen 5 to 5 both back 1-bit DIB sections: 10 20 30 40 -
+mono gen 5 to 5 both back mono to 1-bit DIB section: 10 20 30 40 50
+mono gen pair mono to mono 5 to 5 both back: 10 20 30 40 -
+mono gen pair mono to mono BitBlt 5 back: 10 20 30 40 -
+mono gen pair mono to screen-format 5 to 5 both back: 10 20 30 40 -
+mono gen pair mono to screen-format BitBlt 5 back: 10 20 30 40 -
+mono gen pair mono to 1-bit section 5 to 5 both back: 10 20 30 40 50
+mono gen pair mono to 1-bit section BitBlt 5 back: 10 20 30 40 50
+mono gen pair mono to 24-bit section 5 to 5 both back: 10 20 30 40 50
+mono gen pair mono to 24-bit section BitBlt 5 back: 10 20 30 40 50
+mono gen pair screen-format to mono 5 to 5 both back: 10 20 30 40 -
+mono gen pair screen-format to mono BitBlt 5 back: 10 20 30 40 -
+mono gen pair screen-format to screen-format 5 to 5 both back: 10 20 30 40 -
+mono gen pair screen-format to screen-format BitBlt 5 back: 10 20 30 40 -
+mono gen pair screen-format to 1-bit section 5 to 5 both back: 10 20 30 40 50
+mono gen pair screen-format to 1-bit section BitBlt 5 back: 10 20 30 40 50
+mono gen pair screen-format to 24-bit section 5 to 5 both back: 10 20 30 40 50
+mono gen pair screen-format to 24-bit section BitBlt 5 back: 10 20 30 40 50
+mono gen pair 1-bit section to mono 5 to 5 both back: 10 20 30 40 50
+mono gen pair 1-bit section to mono BitBlt 5 back: 10 20 30 40 50
+mono gen pair 1-bit section to screen-format 5 to 5 both back: 10 20 30 40 50
+mono gen pair 1-bit section to screen-format BitBlt 5 back: 10 20 30 40 50
+mono gen pair 1-bit section to 1-bit section 5 to 5 both back: 10 20 30 40 -
+mono gen pair 1-bit section to 1-bit section BitBlt 5 back: 10 20 30 40 -
+mono gen pair 1-bit section to 24-bit section 5 to 5 both back: 10 20 30 40 -
+mono gen pair 1-bit section to 24-bit section BitBlt 5 back: 10 20 30 40 -
+mono gen pair 24-bit section to mono 5 to 5 both back: 10 20 30 40 50
+mono gen pair 24-bit section to mono BitBlt 5 back: 10 20 30 40 50
+mono gen pair 24-bit section to screen-format 5 to 5 both back: 10 20 30 40 50
+mono gen pair 24-bit section to screen-format BitBlt 5 back: 10 20 30 40 50
+mono gen pair 24-bit section to 1-bit section 5 to 5 both back: - 10 20 30 -
+mono gen pair 24-bit section to 1-bit section BitBlt 5 back: - 10 20 30 -
+mono gen pair 24-bit section to 24-bit section 5 to 5 both back: 10 20 30 40 -
+mono gen pair 24-bit section to 24-bit section BitBlt 5 back: 10 20 30 40 -
+mono gen sections 1 to 1 bits 5 to 5 both back: 10 20 30 40 -
+mono gen sections 1 to 24 bits 5 to 5 both back: 10 20 30 40 -
+mono gen sections 1 to 4 bits 5 to 5 both back: 10 20 30 40 -
+mono gen sections 1 to 8 bits 5 to 5 both back: 10 20 30 40 -
+mono gen sections 1 to 16 bits 5 to 5 both back: 10 20 30 40 -
+mono gen sections 1 to 32 bits 5 to 5 both back: 10 20 30 40 -
+mono gen sections 24 to 1 bits 5 to 5 both back: - 10 20 30 -
+mono gen sections 24 to 24 bits 5 to 5 both back: 10 20 30 40 -
+mono gen sections 24 to 4 bits 5 to 5 both back: 10 20 30 40 -
+mono gen sections 24 to 8 bits 5 to 5 both back: 10 20 30 40 -
+mono gen sections 24 to 16 bits 5 to 5 both back: 10 20 30 40 -
+mono gen sections 24 to 32 bits 5 to 5 both back: 10 20 30 40 -
+mono gen sections 4 to 1 bits 5 to 5 both back: 10 20 30 40 -
+mono gen sections 4 to 24 bits 5 to 5 both back: 10 20 30 40 -
+mono gen sections 4 to 4 bits 5 to 5 both back: 10 20 30 40 -
+mono gen sections 4 to 8 bits 5 to 5 both back: 10 20 30 40 -
+mono gen sections 4 to 16 bits 5 to 5 both back: 10 20 30 40 -
+mono gen sections 4 to 32 bits 5 to 5 both back: 10 20 30 40 -
+mono gen sections 8 to 1 bits 5 to 5 both back: 10 20 30 40 -
+mono gen sections 8 to 24 bits 5 to 5 both back: 10 20 30 40 -
+mono gen sections 8 to 4 bits 5 to 5 both back: 10 20 30 40 -
+mono gen sections 8 to 8 bits 5 to 5 both back: 10 20 30 40 -
+mono gen sections 8 to 16 bits 5 to 5 both back: 10 20 30 40 -
+mono gen sections 8 to 32 bits 5 to 5 both back: 10 20 30 40 -
+mono gen sections 16 to 1 bits 5 to 5 both back: 10 20 30 40 -
+mono gen sections 16 to 24 bits 5 to 5 both back: 10 20 30 40 -
+mono gen sections 16 to 4 bits 5 to 5 both back: 10 20 30 40 -
+mono gen sections 16 to 8 bits 5 to 5 both back: 10 20 30 40 -
+mono gen sections 16 to 16 bits 5 to 5 both back: 10 20 30 40 -
+mono gen sections 16 to 32 bits 5 to 5 both back: 10 20 30 40 -
+mono gen sections 32 to 1 bits 5 to 5 both back: 10 20 30 40 -
+mono gen sections 32 to 24 bits 5 to 5 both back: 10 20 30 40 -
+mono gen sections 32 to 4 bits 5 to 5 both back: 10 20 30 40 -
+mono gen sections 32 to 8 bits 5 to 5 both back: 10 20 30 40 -
+mono gen sections 32 to 16 bits 5 to 5 both back: 10 20 30 40 -
+mono gen sections 32 to 32 bits 5 to 5 both back: 10 20 30 40 -
+mono gen sections 24 to 1 bits 5 to 5: - 10 20 30 40
+mono gen sections 24 to 1 bits 5 to 5 target back: 50 40 30 20 10
+mono gen sections 24 to 1 bits 5 to 5 source back: 50 40 30 20 10
+mono gen sections 24 to 1 bits 5x3 to 5x3 both back both ways: - 11 21 31 - - 12 22 32 - - - - - -
+mono gen sections 24 to 1 bits 5 to 3 both back: - 10 - 20 30
+mono gen wide 16 mono to mono 5x3 both back both ways: 11 21 31 41 - 12 22 32 42 - - - - - -
+mono gen wide 16 mono to screen-format 5x3 both back both ways: 11 21 31 41 - 12 22 32 42 - - - - - -
+mono gen wide 16 mono to 1-bit section 5x3 both back both ways: 11 21 31 41 51 12 22 32 42 52 13 23 33 43 53
+mono gen wide 16 mono to 24-bit section 5x3 both back both ways: 11 21 31 41 51 12 22 32 42 52 13 23 33 43 53
+mono gen wide 16 mono to 8-bit section 5x3 both back both ways: 11 21 31 41 51 12 22 32 42 52 13 23 33 43 53
+mono gen wide 16 screen-format to mono 5x3 both back both ways: 11 21 31 41 - 12 22 32 42 - - - - - -
+mono gen wide 16 screen-format to screen-format 5x3 both back both ways: 11 21 31 41 - 12 22 32 42 - - - - - -
+mono gen wide 16 screen-format to 1-bit section 5x3 both back both ways: 11 21 31 41 51 12 22 32 42 52 13 23 33 43 53
+mono gen wide 16 screen-format to 24-bit section 5x3 both back both ways: 11 21 31 41 51 12 22 32 42 52 13 23 33 43 53
+mono gen wide 16 screen-format to 8-bit section 5x3 both back both ways: 11 21 31 41 51 12 22 32 42 52 13 23 33 43 53
+mono gen wide 16 1-bit section to mono 5x3 both back both ways: 11 21 31 41 51 12 22 32 42 52 13 23 33 43 53
+mono gen wide 16 1-bit section to screen-format 5x3 both back both ways: 11 21 31 41 51 12 22 32 42 52 13 23 33 43 53
+mono gen wide 16 1-bit section to 1-bit section 5x3 both back both ways: 11 21 31 41 - 12 22 32 42 - - - - - -
+mono gen wide 16 1-bit section to 24-bit section 5x3 both back both ways: 11 21 31 41 - 12 22 32 42 - - - - - -
+mono gen wide 16 1-bit section to 8-bit section 5x3 both back both ways: 11 21 31 41 - 12 22 32 42 - - - - - -
+mono gen wide 16 24-bit section to mono 5x3 both back both ways: 11 21 31 41 51 12 22 32 42 52 13 23 33 43 53
+mono gen wide 16 24-bit section to screen-format 5x3 both back both ways: 11 21 31 41 51 12 22 32 42 52 13 23 33 43 53
+mono gen wide 16 24-bit section to 1-bit section 5x3 both back both ways: - 11 21 31 - - 12 22 32 - - - - - -
+mono gen wide 16 24-bit section to 24-bit section 5x3 both back both ways: 11 21 31 41 - 12 22 32 42 - - - - - -
+mono gen wide 16 24-bit section to 8-bit section 5x3 both back both ways: 11 21 31 41 - 12 22 32 42 - - - - - -
+mono gen wide 16 8-bit section to mono 5x3 both back both ways: 11 21 31 41 51 12 22 32 42 52 13 23 33 43 53
+mono gen wide 16 8-bit section to screen-format 5x3 both back both ways: 11 21 31 41 51 12 22 32 42 52 13 23 33 43 53
+mono gen wide 16 8-bit section to 1-bit section 5x3 both back both ways: 11 21 31 41 - 12 22 32 42 - - - - - -
+mono gen wide 16 8-bit section to 24-bit section 5x3 both back both ways: 11 21 31 41 - 12 22 32 42 - - - - - -
+mono gen wide 16 8-bit section to 8-bit section 5x3 both back both ways: 11 21 31 41 - 12 22 32 42 - - - - - -
+mono gen wide 16 screen-format 5 to 5 both back SRCINVERT: 10 20 30 40 -
+mono gen wide 16 screen-format 5 to 5 both back NOTSRCCOPY: 203040 103040 102040 102030 10203040
+mono gen wide 16 screen-format 5 to 5 both back SRCAND: - - - - -
+mono gen wide 16 screen-format 5 to 5 both back BLACKONWHITE: 10 20 30 40 -
+mono gen wide 16 screen-format 5 to 5 both back HALFTONE: 10 20 30 40 -
+mono gen wide 16 screen-format BitBlt 3 mirrored by the mapping at twice the size: - 90 A0 B0 C0 D0 E0 -
+kept within wide 16 screen-format 5 both back: 06 17 28 39 4
+mono gen wide 16 24-bit section 5 to 5 both back SRCINVERT: 10 20 30 40 -
+mono gen wide 16 24-bit section 5 to 5 both back NOTSRCCOPY: 203040 103040 102040 102030 10203040
+mono gen wide 16 24-bit section 5 to 5 both back SRCAND: - - - - -
+mono gen wide 16 24-bit section 5 to 5 both back BLACKONWHITE: 10 20 30 40 -
+mono gen wide 16 24-bit section 5 to 5 both back HALFTONE: 10 20 30 40 -
+mono gen wide 16 24-bit section BitBlt 3 mirrored by the mapping at twice the size: - 90 A0 B0 C0 D0 E0 -
+kept within wide 16 24-bit section 5 both back: 06 17 28 39 4
+kept within wide 16 mono 5 both back: 06 17 28 39 4
+mono gen wide 16 sections 24 to 1 bits 8 to 8 at 3 from 0: 30 40 50 60 70 80 90 A0
+mono gen wide 16 sections 24 to 1 bits 8 to 8 at 3 from 0 BitBlt: 30 40 50 60 70 80 90 A0
+mono gen wide 16 sections 24 to 1 bits 4 to 4 at 0 from 2: - - 00 10 20 30 - -
+mono gen wide 16 sections 24 to 1 bits 5 to 5 down: 01 02 03 04 05
+mono gen wide 16 sections 24 to 1 bits 5 to 10: 0010 2030 4050 6070 8090
+mono gen wide 16 sections 32 to 1 bits 5 to 5: 10 20 30 40 50
+ChangeDisplaySettings to 8 bits: 0, now 8
+mono gen wide 8 mono to mono 5x3 both back both ways: 11 21 31 41 - 12 22 32 42 - - - - - -
+mono gen wide 8 mono to screen-format 5x3 both back both ways: 11 21 31 41 - 12 22 32 42 - - - - - -
+mono gen wide 8 mono to 1-bit section 5x3 both back both ways: 11 21 31 41 51 12 22 32 42 52 13 23 33 43 53
+mono gen wide 8 mono to 24-bit section 5x3 both back both ways: 11 21 31 41 51 12 22 32 42 52 13 23 33 43 53
+mono gen wide 8 mono to 8-bit section 5x3 both back both ways: 11 21 31 41 51 12 22 32 42 52 13 23 33 43 53
+mono gen wide 8 screen-format to mono 5x3 both back both ways: 11 21 31 41 - 12 22 32 42 - - - - - -
+mono gen wide 8 screen-format to screen-format 5x3 both back both ways: 11 21 31 41 - 12 22 32 42 - - - - - -
+mono gen wide 8 screen-format to 1-bit section 5x3 both back both ways: 11 21 31 41 51 12 22 32 42 52 13 23 33 43 53
+mono gen wide 8 screen-format to 24-bit section 5x3 both back both ways: 11 21 31 41 51 12 22 32 42 52 13 23 33 43 53
+mono gen wide 8 screen-format to 8-bit section 5x3 both back both ways: 11 21 31 41 51 12 22 32 42 52 13 23 33 43 53
+mono gen wide 8 1-bit section to mono 5x3 both back both ways: 11 21 31 41 51 12 22 32 42 52 13 23 33 43 53
+mono gen wide 8 1-bit section to screen-format 5x3 both back both ways: 11 21 31 41 51 12 22 32 42 52 13 23 33 43 53
+mono gen wide 8 1-bit section to 1-bit section 5x3 both back both ways: 11 21 31 41 - 12 22 32 42 - - - - - -
+mono gen wide 8 1-bit section to 24-bit section 5x3 both back both ways: 11 21 31 41 - 12 22 32 42 - - - - - -
+mono gen wide 8 1-bit section to 8-bit section 5x3 both back both ways: 11 21 31 41 - 12 22 32 42 - - - - - -
+mono gen wide 8 24-bit section to mono 5x3 both back both ways: 11 21 31 41 51 12 22 32 42 52 13 23 33 43 53
+mono gen wide 8 24-bit section to screen-format 5x3 both back both ways: 11 21 31 41 51 12 22 32 42 52 13 23 33 43 53
+mono gen wide 8 24-bit section to 1-bit section 5x3 both back both ways: - 11 21 31 - - 12 22 32 - - - - - -
+mono gen wide 8 24-bit section to 24-bit section 5x3 both back both ways: 11 21 31 41 - 12 22 32 42 - - - - - -
+mono gen wide 8 24-bit section to 8-bit section 5x3 both back both ways: 11 21 31 41 - 12 22 32 42 - - - - - -
+mono gen wide 8 8-bit section to mono 5x3 both back both ways: 11 21 31 41 51 12 22 32 42 52 13 23 33 43 53
+mono gen wide 8 8-bit section to screen-format 5x3 both back both ways: 11 21 31 41 51 12 22 32 42 52 13 23 33 43 53
+mono gen wide 8 8-bit section to 1-bit section 5x3 both back both ways: 11 21 31 41 - 12 22 32 42 - - - - - -
+mono gen wide 8 8-bit section to 24-bit section 5x3 both back both ways: 11 21 31 41 - 12 22 32 42 - - - - - -
+mono gen wide 8 8-bit section to 8-bit section 5x3 both back both ways: 11 21 31 41 - 12 22 32 42 - - - - - -
+mono gen wide 8 screen-format 5 to 5 both back SRCINVERT: 10 20 30 40 -
+mono gen wide 8 screen-format 5 to 5 both back NOTSRCCOPY: 203040 103040 102040 102030 10203040
+mono gen wide 8 screen-format 5 to 5 both back SRCAND: - - - - -
+mono gen wide 8 screen-format 5 to 5 both back BLACKONWHITE: 10 20 30 40 -
+mono gen wide 8 screen-format 5 to 5 both back HALFTONE: 10 20 30 40 -
+mono gen wide 8 screen-format BitBlt 3 mirrored by the mapping at twice the size: - 90 A0 B0 C0 D0 E0 -
+kept within wide 8 screen-format 5 both back: 06 17 28 39 4
+mono gen wide 8 24-bit section 5 to 5 both back SRCINVERT: 10 20 30 40 -
+mono gen wide 8 24-bit section 5 to 5 both back NOTSRCCOPY: 203040 103040 102040 102030 10203040
+mono gen wide 8 24-bit section 5 to 5 both back SRCAND: - - - - -
+mono gen wide 8 24-bit section 5 to 5 both back BLACKONWHITE: 10 20 30 40 -
+mono gen wide 8 24-bit section 5 to 5 both back HALFTONE: 10 20 30 40 -
+mono gen wide 8 24-bit section BitBlt 3 mirrored by the mapping at twice the size: - 90 A0 B0 C0 D0 E0 -
+kept within wide 8 24-bit section 5 both back: 06 17 28 39 4
+kept within wide 8 mono 5 both back: 06 17 28 39 4
+mono gen wide 8 sections 24 to 1 bits 8 to 8 at 3 from 0: 30 40 50 60 70 80 90 A0
+mono gen wide 8 sections 24 to 1 bits 8 to 8 at 3 from 0 BitBlt: 30 40 50 60 70 80 90 A0
+mono gen wide 8 sections 24 to 1 bits 4 to 4 at 0 from 2: - - 00 10 20 30 - -
+mono gen wide 8 sections 24 to 1 bits 5 to 5 down: 01 02 03 04 05
+mono gen wide 8 sections 24 to 1 bits 5 to 10: 0010 2030 4050 6070 8090
+mono gen wide 8 sections 32 to 1 bits 5 to 5: 10 20 30 40 50
+ChangeDisplaySettings to 24 bits: -2, now 8
+ChangeDisplaySettings to 32 bits: 0, now 32
+mono gen wide 32 mono to mono 5x3 both back both ways: 11 21 31 41 - 12 22 32 42 - - - - - -
+mono gen wide 32 mono to screen-format 5x3 both back both ways: 11 21 31 41 - 12 22 32 42 - - - - - -
+mono gen wide 32 mono to 1-bit section 5x3 both back both ways: 11 21 31 41 51 12 22 32 42 52 13 23 33 43 53
+mono gen wide 32 mono to 24-bit section 5x3 both back both ways: 11 21 31 41 51 12 22 32 42 52 13 23 33 43 53
+mono gen wide 32 mono to 8-bit section 5x3 both back both ways: 11 21 31 41 51 12 22 32 42 52 13 23 33 43 53
+mono gen wide 32 screen-format to mono 5x3 both back both ways: 11 21 31 41 - 12 22 32 42 - - - - - -
+mono gen wide 32 screen-format to screen-format 5x3 both back both ways: 11 21 31 41 - 12 22 32 42 - - - - - -
+mono gen wide 32 screen-format to 1-bit section 5x3 both back both ways: 11 21 31 41 51 12 22 32 42 52 13 23 33 43 53
+mono gen wide 32 screen-format to 24-bit section 5x3 both back both ways: 11 21 31 41 51 12 22 32 42 52 13 23 33 43 53
+mono gen wide 32 screen-format to 8-bit section 5x3 both back both ways: 11 21 31 41 51 12 22 32 42 52 13 23 33 43 53
+mono gen wide 32 1-bit section to mono 5x3 both back both ways: 11 21 31 41 51 12 22 32 42 52 13 23 33 43 53
+mono gen wide 32 1-bit section to screen-format 5x3 both back both ways: 11 21 31 41 51 12 22 32 42 52 13 23 33 43 53
+mono gen wide 32 1-bit section to 1-bit section 5x3 both back both ways: 11 21 31 41 - 12 22 32 42 - - - - - -
+mono gen wide 32 1-bit section to 24-bit section 5x3 both back both ways: 11 21 31 41 - 12 22 32 42 - - - - - -
+mono gen wide 32 1-bit section to 8-bit section 5x3 both back both ways: 11 21 31 41 - 12 22 32 42 - - - - - -
+mono gen wide 32 24-bit section to mono 5x3 both back both ways: 11 21 31 41 51 12 22 32 42 52 13 23 33 43 53
+mono gen wide 32 24-bit section to screen-format 5x3 both back both ways: 11 21 31 41 51 12 22 32 42 52 13 23 33 43 53
+mono gen wide 32 24-bit section to 1-bit section 5x3 both back both ways: - 11 21 31 - - 12 22 32 - - - - - -
+mono gen wide 32 24-bit section to 24-bit section 5x3 both back both ways: 11 21 31 41 - 12 22 32 42 - - - - - -
+mono gen wide 32 24-bit section to 8-bit section 5x3 both back both ways: 11 21 31 41 - 12 22 32 42 - - - - - -
+mono gen wide 32 8-bit section to mono 5x3 both back both ways: 11 21 31 41 51 12 22 32 42 52 13 23 33 43 53
+mono gen wide 32 8-bit section to screen-format 5x3 both back both ways: 11 21 31 41 51 12 22 32 42 52 13 23 33 43 53
+mono gen wide 32 8-bit section to 1-bit section 5x3 both back both ways: 11 21 31 41 - 12 22 32 42 - - - - - -
+mono gen wide 32 8-bit section to 24-bit section 5x3 both back both ways: 11 21 31 41 - 12 22 32 42 - - - - - -
+mono gen wide 32 8-bit section to 8-bit section 5x3 both back both ways: 11 21 31 41 - 12 22 32 42 - - - - - -
+mono gen wide 32 screen-format 5 to 5 both back SRCINVERT: 10 20 30 40 -
+mono gen wide 32 screen-format 5 to 5 both back NOTSRCCOPY: 203040 103040 102040 102030 10203040
+mono gen wide 32 screen-format 5 to 5 both back SRCAND: - - - - -
+mono gen wide 32 screen-format 5 to 5 both back BLACKONWHITE: 10 20 30 40 -
+mono gen wide 32 screen-format 5 to 5 both back HALFTONE: 10 20 30 40 -
+mono gen wide 32 screen-format BitBlt 3 mirrored by the mapping at twice the size: - 90 A0 B0 C0 D0 E0 -
+kept within wide 32 screen-format 5 both back: 06 17 28 39 4
+mono gen wide 32 24-bit section 5 to 5 both back SRCINVERT: 10 20 30 40 -
+mono gen wide 32 24-bit section 5 to 5 both back NOTSRCCOPY: 203040 103040 102040 102030 10203040
+mono gen wide 32 24-bit section 5 to 5 both back SRCAND: - - - - -
+mono gen wide 32 24-bit section 5 to 5 both back BLACKONWHITE: 10 20 30 40 -
+mono gen wide 32 24-bit section 5 to 5 both back HALFTONE: 10 20 30 40 -
+mono gen wide 32 24-bit section BitBlt 3 mirrored by the mapping at twice the size: - 90 A0 B0 C0 D0 E0 -
+kept within wide 32 24-bit section 5 both back: 06 17 28 39 4
+kept within wide 32 mono 5 both back: 06 17 28 39 4
+mono gen wide 32 sections 24 to 1 bits 8 to 8 at 3 from 0: 30 40 50 60 70 80 90 A0
+mono gen wide 32 sections 24 to 1 bits 8 to 8 at 3 from 0 BitBlt: 30 40 50 60 70 80 90 A0
+mono gen wide 32 sections 24 to 1 bits 4 to 4 at 0 from 2: - - 00 10 20 30 - -
+mono gen wide 32 sections 24 to 1 bits 5 to 5 down: 01 02 03 04 05
+mono gen wide 32 sections 24 to 1 bits 5 to 10: 0010 2030 4050 6070 8090
+mono gen wide 32 sections 32 to 1 bits 5 to 5: 10 20 30 40 50
+ChangeDisplaySettings to 16 bits: 0, now 16
+printer: adding the driver
+printer AddPrinterDriver: 1 err 0
+printer AddPrinter: 1 err 0
+printer: making its DC
+printer CreateDC: 1 err 0
+printer caps: technology 2 bits 1 planes 1 raster 6E9B size 2400,3175
+printer StartDoc: 1 err 0
+printer StartPage: 1 err 0
+printer GetPixel: FFFFFFFF err 0
+printer stretch mode: 1
+printer API StretchDIBits at its size: 2 err 0
+printer API StretchDIBits 10 times: 2 err 0
+printer BITBLT at its size: 1 err 0
+printer BITBLT 1.04: 1 err 0
+printer STRETCHBLT 1.04: 1 err 0
+printer SETDIBITSTODEVICE at its size: 1 err 0
+printer STRETCHDIBITS at its size: 1 err 0
+printer STRETCHDIBITS 1.04: 1 err 0
+printer STRETCHDIBITS 1.04, mapping and palette: 1 err 0
+printer EndPage: 1237
+printer EndDoc: 1
+printer file: 1 bytes 1239
+printer DC for kept: 1, 1 bits
+mono gen printer printer-format to printer-format 5 to 5 both back: 10 20 30 40 -
+mono gen printer printer-format to printer-dc section 5 to 5 both back: 10 20 30 40 50
+mono gen printer printer-format to mono 5 to 5 both back: 10 20 30 40 -
+mono gen printer printer-format to 24-bit section 5 to 5 both back: 10 20 30 40 50
+mono gen printer printer-dc section to printer-format 5 to 5 both back: 10 20 30 40 50
+mono gen printer printer-dc section to printer-dc section 5 to 5 both back: 10 20 30 40 -
+mono gen printer printer-dc section to mono 5 to 5 both back: 10 20 30 40 50
+mono gen printer printer-dc section to 24-bit section 5 to 5 both back: 10 20 30 40 -
+mono gen printer mono to printer-format 5 to 5 both back: 10 20 30 40 -
+mono gen printer mono to printer-dc section 5 to 5 both back: 10 20 30 40 50
+mono gen printer 24-bit section to printer-format 5 to 5 both back: 10 20 30 40 50
+mono gen printer 24-bit section to printer-dc section 5 to 5 both back: 10 20 30 40 -
+done

@@ -11,6 +11,7 @@ const BASE: u32 = 0x40_0000;
 /// The last error before a call that mustn't set one.
 const NO_ERROR: u32 = 0;
 const SRCCOPY: u32 = 0x00CC_0020;
+const NOTSRCCOPY: u32 = 0x0033_0008;
 const PATCOPY: u32 = 0x00F0_0021;
 const RED: u32 = 0xFF;
 /// 1.0, as a record has it.
@@ -1314,7 +1315,20 @@ fn stretches_show_the_pixels_windows_98_does() {
 /// then down) grey but for bit k, into another at `wd` by `hd`, in
 /// stretch mode `mode`: the source pixels each pixel shows, as bits.
 fn pick_more(m: &mut Machine, s: (u32, u32), d: (u32, u32), mode: u32) -> Vec<u32> {
-    pick_between(m, s, d, mode, false)
+    pick_between(m, s, d, mode, false, Blt::Plain)
+}
+
+/// How `pick_between` stretches: plainly, the target running back across
+/// (into the columns 1 to `wd`, as Windows draws a target running from
+/// `wd` to 0) or down (the rows 1 to `hd`), the source running back
+/// across, or through NOTSRCCOPY.
+#[derive(Clone, Copy, PartialEq)]
+enum Blt {
+    Plain,
+    Mirrored,
+    MirroredDown,
+    SourceMirrored,
+    NotSrc,
 }
 
 /// A display DC that CreateDCA makes.
@@ -1332,6 +1346,7 @@ fn pick_between(
     (wd, hd): (u32, u32),
     mode: u32,
     bitmaps: bool,
+    how: Blt,
 ) -> Vec<u32> {
     let make = |m: &mut Machine, w: u32, h: u32| {
         let dc = m.call("CreateCompatibleDC", &[0]);
@@ -1365,10 +1380,23 @@ fn pick_between(
     let (to, _) = make(m, 16, 16);
     m.call("PatBlt", &[to, 0, 0, 16, 16, 0x00FF_0062]);
     m.call("SetStretchBltMode", &[to, mode]);
-    let args = [to, 0, 0, wd, hd, from, 0, 0, ws, hs, SRCCOPY];
+    let back = |n: u32| n.wrapping_neg();
+    let (x, y, w, h, sx, sw, rop) = match how {
+        Blt::Plain => (0, 0, wd, hd, 0, ws, SRCCOPY),
+        Blt::Mirrored => (wd, 0, back(wd), hd, 0, ws, SRCCOPY),
+        Blt::MirroredDown => (0, hd, wd, back(hd), 0, ws, SRCCOPY),
+        Blt::SourceMirrored => (0, 0, wd, hd, ws - 1, back(ws), SRCCOPY),
+        Blt::NotSrc => (0, 0, wd, hd, 0, ws, NOTSRCCOPY),
+    };
+    let args = [to, x, y, w, h, from, sx, 0, sw, hs, rop];
     m.call("StretchBlt", &args);
+    let (left, top) = match how {
+        Blt::Mirrored => (1, 0),
+        Blt::MirroredDown => (0, 1),
+        _ => (0, 0),
+    };
     let shown = (0..wd * hd)
-        .map(|i| !m.call("GetPixel", &[to, i % wd, i / wd]) & 0xFF)
+        .map(|i| !m.call("GetPixel", &[to, left + i % wd, top + i / wd]) & 0xFF)
         .collect();
     m.call("DeleteDC", &[from]);
     m.call("DeleteDC", &[to]);
@@ -1465,7 +1493,7 @@ fn a_shrink_between_bitmaps_merges_on_the_24_bit_desktop() {
                 .split(' ')
                 .map(|g| g.bytes().fold(0, |b, d| b | 1 << (d - b'0')))
                 .collect();
-            let got = pick_between(&mut m, from, to, mode, true);
+            let got = pick_between(&mut m, from, to, mode, true, Blt::Plain);
             assert_eq!(got, want, "{bits} bits: {line}");
             lines += 1;
         }
@@ -1473,8 +1501,53 @@ fn a_shrink_between_bitmaps_merges_on_the_24_bit_desktop() {
     assert_eq!(lines, 104);
 }
 
+/// Between bitmaps of the screen's format on the 32-bit desktop, a
+/// shrink mirrored or through NOTSRCCOPY merges in BLACKONWHITE, where
+/// one through SRCCOPY not mirrored picks; mirrored, it turns the source
+/// round before it picks, so the first pixel shows source pixel 2 of 4,
+/// not 3 ("merge more 32 bits bitmap to bitmap COLORONCOLOR 4x1 to 2x1
+/// mirrored: - 2 0", "BLACKONWHITE 4x2 to 2x1 mirrored: - 2367 0145",
+/// "BLACKONWHITE 4x2 to 2x1 NOTSRCCOPY: 2367 0145" in
+/// results-depth-trio64-win98se-86box.txt).
+#[test]
+fn a_shrink_mirrored_or_not_through_srccopy_merges_between_bitmaps() {
+    let mut m = Machine::new("stretch-mirrored-merge");
+    set_depth(&mut m, 32);
+    let got = pick_between(&mut m, (4, 1), (2, 1), 3, true, Blt::Mirrored);
+    assert_eq!(got, [1 << 2, 1 << 0], "COLORONCOLOR mirrored");
+    let got = pick_between(&mut m, (4, 2), (2, 1), 1, true, Blt::Mirrored);
+    assert_eq!(got, [0xCC, 0x33], "BLACKONWHITE mirrored");
+    // NOTSRCCOPY turns the merged pixel's bits round.
+    let got = pick_between(&mut m, (4, 2), (2, 1), 1, true, Blt::NotSrc);
+    assert_eq!(got, [0xCC, 0x33], "BLACKONWHITE NOTSRCCOPY");
+    let got = pick_between(&mut m, (4, 2), (2, 1), 1, true, Blt::Plain);
+    assert_eq!(got, [1 << 5, 1 << 7], "BLACKONWHITE");
+}
+
+/// Mirrored one way, a stretch by one pixel picks as other sizes do, not
+/// leaving the last pixel out: across from the source turned round,
+/// down turned round after ("mirror sweep 24 bits section COLORONCOLOR
+/// SRCCOPY 5x1 to 4x1 target -x+y source +x+y: FFFFFF 800080 008080
+/// 008000 000080", "target +x+y source -x+y", "1x5 to 1x4 target +x-y
+/// source +x+y: FFFFFF 800080 800000 008000 000080" in
+/// results-depth-win98se-86box.txt: source pixels 4 2 1 0 across, 4 3 1
+/// 0 down, where not mirrored shows 0 1 2 3).
+#[test]
+fn a_stretch_by_one_pixel_mirrored_one_way_picks_as_others() {
+    let mut m = Machine::new("stretch-mirrored-by-one");
+    let b = |ks: &[u32]| ks.iter().map(|k| 1 << k).collect::<Vec<u32>>();
+    let got = pick_between(&mut m, (5, 1), (4, 1), 3, false, Blt::Plain);
+    assert_eq!(got, b(&[0, 1, 2, 3]), "not mirrored");
+    let got = pick_between(&mut m, (5, 1), (4, 1), 3, false, Blt::Mirrored);
+    assert_eq!(got, b(&[4, 2, 1, 0]), "target across");
+    let got = pick_between(&mut m, (5, 1), (4, 1), 3, false, Blt::SourceMirrored);
+    assert_eq!(got, b(&[4, 2, 1, 0]), "source across");
+    let got = pick_between(&mut m, (1, 5), (1, 4), 3, false, Blt::MirroredDown);
+    assert_eq!(got, b(&[4, 3, 1, 0]), "target down");
+}
+
 /// Between DCs of the screen a BLACKONWHITE or WHITEONBLACK shrink
-/// merges on every desktop, where between a window and a bitmap it
+/// merges on every desktop probed, where between a window and a bitmap it
 /// merges only on the S3 ViRGE's 24-bit one: a display DC into itself
 /// ("merge more 32 bits display to display BLACKONWHITE 4x2 to 2x1:
 /// 0145 2367", "bitmap to window BLACKONWHITE 4x2 to 2x1: 5 7" in
@@ -1484,26 +1557,41 @@ fn a_shrink_from_the_screen_to_the_screen_merges() {
     let mut m = Machine::new("stretch-screen-merge");
     set_depth(&mut m, 32);
     let screen = display_dc(&mut m);
-    // Source pixel k at k, 0 and k - 4, 1, grey but for bit k.
     let header = [40, 4, -2i32 as u32, 24 << 16 | 1, 0, 0, 0, 0, 0, 0];
     let info = m.words(0x300, &header);
-    let mut bytes = [0u8; 24];
-    for k in 0..8 {
-        let at = (k / 4) * 12 + (k % 4) * 3;
-        bytes[at..at + 3].fill(!(1u8 << k));
-    }
-    let words: Vec<u32> = bytes
-        .chunks(4)
-        .map(|c| u32::from_le_bytes(c.try_into().unwrap()))
-        .collect();
-    let bits = m.words(0x400, &words);
-    let set = [screen, 0, 0, 4, 2, 0, 0, 0, 2, bits, info, 0];
-    m.call("SetDIBitsToDevice", &set);
-    for (mode, shown) in [(3, [1 << 5, 1 << 7]), (1, [0x33, 0xCC])] {
+    // COLORONCOLOR, BLACKONWHITE and WHITEONBLACK: the codes are the
+    // pixels' clear bits, but WHITEONBLACK's set ones.
+    let modes = [
+        (3, false, [1 << 5, 1 << 7]),
+        (1, false, [0x33, 0xCC]),
+        (2, true, [0x33, 0xCC]),
+    ];
+    for (mode, set_bits, shown) in modes {
+        // Source pixel k at k, 0 and k - 4, 1, its code bit k.
+        let mut bytes = [0u8; 24];
+        for k in 0..8 {
+            let at = (k / 4) * 12 + (k % 4) * 3;
+            let code = 1u8 << k;
+            bytes[at..at + 3].fill(if set_bits { code } else { !code });
+        }
+        let words: Vec<u32> = bytes
+            .chunks(4)
+            .map(|c| u32::from_le_bytes(c.try_into().unwrap()))
+            .collect();
+        let bits = m.words(0x400, &words);
+        let set = [screen, 0, 0, 4, 2, 0, 0, 0, 2, bits, info, 0];
+        m.call("SetDIBitsToDevice", &set);
         m.call("SetStretchBltMode", &[screen, mode]);
         let args = [screen, 100, 0, 2, 1, screen, 0, 0, 4, 2, SRCCOPY];
         assert_eq!(m.call("StretchBlt", &args), 1);
-        let got = [0, 1].map(|x| !m.call("GetPixel", &[screen, 100 + x, 0]) & 0xFF);
+        let got = [0, 1].map(|x| {
+            let pixel = m.call("GetPixel", &[screen, 100 + x, 0]);
+            if set_bits {
+                pixel & 0xFF
+            } else {
+                !pixel & 0xFF
+            }
+        });
         assert_eq!(got, shown, "mode {mode}");
     }
     m.call("DeleteDC", &[screen]);
@@ -2134,12 +2222,12 @@ fn a_merging_shrink_merges_a_palettes_indices() {
     }
 }
 
-/// A shrink between monochrome bitmaps shows source pixel i * s / d: rows
+/// A shrink down between monochrome bitmaps picks as one across: rows
 /// 1, 0, 1, 1 to 2 show rows 0 and 2, and in BLACKONWHITE AND rows 0 and
 /// 1, and 2 and 3, as on Windows 98 SE ("mono COLORONCOLOR 1011 to 2
-/// down" and "mono BLACKONWHITE ...").
+/// down" and "mono BLACKONWHITE ..." in results-win98se-86box.txt).
 #[test]
-fn a_monochrome_shrink_down_shows_i_times_s_over_d() {
+fn a_monochrome_shrink_down_picks_as_one_across() {
     let mut m = Machine::new("mono-down");
     let bits = m.words(0x300, &[0x0000_0080, 0x0080_0080]);
     let src = m.call("CreateBitmap", &[1, 4, 1, 1, bits]);
@@ -2487,7 +2575,8 @@ fn stretch_di_bits_leaves_no_error_the_first_time_into_a_dc() {
         assert_eq!(stretch(&mut m, to, 5), error, "{section} {n}");
     }
     // Mirrored from any DC it counts, into a monochrome bitmap too
-    // ("first StretchBlt from the screen mirrored into"); from a
+    // ("first StretchBlt from the screen mirrored into" in
+    // results-depth-win98se-86box.txt); from a
     // printer's DC into a section it counts at its size too, and into a
     // bitmap, as from the HP LaserJet, only mirrored ("first BitBlt from
     // a printer into" in results-printer-win98se-86box.txt; the Canon's
@@ -2842,4 +2931,275 @@ fn a_file_that_isnt_a_metafile_fails() {
     m.cpu.bus.guest_write_bytes(at, name.as_bytes());
     m.cpu.bus.guest_write_8(at + name.len() as u32, 0);
     assert_eq!(m.call("GetEnhMetaFileA", &[at]), 0);
+}
+
+/// Between two monochrome bitmaps, `ws` pixels stretched to `wd` across
+/// or `down` in `mode`, one white source pixel on black at a time: for
+/// each, the target pixels it lights, as the probe's "mono more" lines
+/// print them.
+fn mono_lines(m: &mut Machine, mode: u32, ws: u32, wd: u32, down: bool) -> String {
+    (0..ws)
+        .map(|k| {
+            // A row is a word: across pixel k of the first, down pixel 0
+            // of row k.
+            let words: Vec<u32> = if down {
+                (0..8)
+                    .map(|r| (0x80 * (2 * r == k) as u32) | (0x80_0000 * (2 * r + 1 == k) as u32))
+                    .collect()
+            } else {
+                vec![(0x80u32 >> (k % 8)) << (8 * (k / 8))]
+            };
+            let bits = m.words(0x400, &words);
+            let from = m.call("CreateCompatibleDC", &[0]);
+            let to = m.call("CreateCompatibleDC", &[0]);
+            let (sw, sh) = if down { (1, ws) } else { (ws, 1) };
+            let (tw, th) = if down { (1, 32) } else { (32, 1) };
+            let sbm = m.call("CreateBitmap", &[sw, sh, 1, 1, bits]);
+            let dbm = m.call("CreateBitmap", &[tw, th, 1, 1, 0]);
+            m.call("SelectObject", &[from, sbm]);
+            m.call("SelectObject", &[to, dbm]);
+            m.call("PatBlt", &[to, 0, 0, tw, th, 0x0000_0042]);
+            m.call("SetStretchBltMode", &[to, mode]);
+            let (dw, dh) = if down { (1, wd) } else { (wd, 1) };
+            let args = [to, 0, 0, dw, dh, from, 0, 0, sw, sh, SRCCOPY];
+            m.call("StretchBlt", &args);
+            let got = (0..wd)
+                .map(|x| {
+                    let (px, py) = if down { (0, x) } else { (x, 0) };
+                    if m.call("GetPixel", &[to, px, py]) & 0xFF_FFFF != 0 {
+                        '1'
+                    } else {
+                        '0'
+                    }
+                })
+                .collect::<String>();
+            for h in [from, to] {
+                m.call("DeleteDC", &[h]);
+            }
+            for h in [sbm, dbm] {
+                m.call("DeleteObject", &[h]);
+            }
+            got
+        })
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+/// Between monochrome bitmaps a shrink in BLACKONWHITE merges every
+/// target pixel's source pixels, the last one's too: one white source
+/// pixel among black ones leaves the target black but where a target
+/// pixel shows it alone ("mono mirror BLACKONWHITE 4 to 2: 00 00 00 00",
+/// "5 to 3: 100 000 000 000 000", "8 to 5: 10000 00000 00000 00000
+/// 00000 00010 00000 00000" in results-depth-win98se-86box.txt).
+#[test]
+fn a_monochrome_shrink_merges_into_its_last_pixel_too() {
+    let mut m = Machine::new("mono-shrink-merge");
+    assert_eq!(mono_lines(&mut m, 1, 4, 2, false), "00 00 00 00");
+    assert_eq!(mono_lines(&mut m, 1, 5, 3, false), "100 000 000 000 000");
+    assert_eq!(
+        mono_lines(&mut m, 1, 8, 5, false),
+        "10000 00000 00000 00000 00000 00010 00000 00000"
+    );
+}
+
+/// Between monochrome bitmaps a stretch picks across otherwise than
+/// down: 9 to 7 leaves out source pixels 2 and 6 across and 2 and 7
+/// down, and 2 to 5 grows pixel 0 to two pixels across and to three
+/// down ("mono more COLORONCOLOR 9 to 7", "9 to 7 down", "2 to 5", "2
+/// to 5 down" in results-depth-win98se-86box.txt).
+#[test]
+fn a_monochrome_stretch_picks_across_otherwise_than_down() {
+    let mut m = Machine::new("mono-across-down");
+    // COLORONCOLOR
+    let c = 3;
+    assert_eq!(
+        mono_lines(&mut m, c, 9, 7, false),
+        "1000000 0100000 0000000 0010000 0001000 0000100 0000000 0000010 0000001"
+    );
+    assert_eq!(
+        mono_lines(&mut m, c, 9, 7, true),
+        "1000000 0100000 0000000 0010000 0001000 0000100 0000010 0000000 0000001"
+    );
+    assert_eq!(mono_lines(&mut m, c, 2, 5, false), "11000 00111");
+    assert_eq!(mono_lines(&mut m, c, 2, 5, true), "11100 00011");
+    assert_eq!(
+        mono_lines(&mut m, c, 5, 21, false),
+        "111100000000000000000 000011111000000000000 000000000111100000000 \
+         000000000000011110000 000000000000000001111"
+    );
+}
+
+/// A stretch between monochrome bitmaps, black, from `src` (left, top,
+/// width, height) of a `size` bitmap with only `white` (a row, or a
+/// column where `column`) white, to `dst` of a 16 by 16 one: where the
+/// target is white.
+fn mono_blit(
+    m: &mut Machine,
+    size: (u32, u32),
+    white: u32,
+    column: bool,
+    dst: [u32; 4],
+    src: [u32; 4],
+) -> Vec<(u32, u32)> {
+    let (w, h) = size;
+    // Rows of a word each, two to a u32.
+    let row = |y: u32| -> u32 {
+        match (column, y == white) {
+            (true, _) => 0x80 >> white,
+            (false, true) => 0xFFFF,
+            (false, false) => 0,
+        }
+    };
+    let words: Vec<u32> = (0..h.div_ceil(2))
+        .map(|i| row(2 * i) | (row(2 * i + 1) << 16))
+        .collect();
+    let bits = m.words(0x400, &words);
+    let from = m.call("CreateCompatibleDC", &[0]);
+    let to = m.call("CreateCompatibleDC", &[0]);
+    let sbm = m.call("CreateBitmap", &[w, h, 1, 1, bits]);
+    let dbm = m.call("CreateBitmap", &[16, 16, 1, 1, 0]);
+    m.call("SelectObject", &[from, sbm]);
+    m.call("SelectObject", &[to, dbm]);
+    m.call("PatBlt", &[to, 0, 0, 16, 16, 0x0000_0042]);
+    // COLORONCOLOR
+    m.call("SetStretchBltMode", &[to, 3]);
+    let [dx, dy, dw, dh] = dst;
+    let [sx, sy, sw, sh] = src;
+    let args = [to, dx, dy, dw, dh, from, sx, sy, sw, sh, SRCCOPY];
+    m.call("StretchBlt", &args);
+    let mut lit = Vec::new();
+    for y in 0..16 {
+        for x in 0..16 {
+            if m.call("GetPixel", &[to, x, y]) & 0xFF_FFFF != 0 {
+                lit.push((x, y));
+            }
+        }
+    }
+    for h in [from, to] {
+        m.call("DeleteDC", &[h]);
+    }
+    for h in [sbm, dbm] {
+        m.call("DeleteObject", &[h]);
+    }
+    lit
+}
+
+/// Between monochrome bitmaps a stretch mirrored one way across picks
+/// down as other bitmaps do: 9 by 5 to 7 by 3, the target running back
+/// across, shows source rows 1, 2 and 4, where not mirrored it shows 0,
+/// 2 and 3 ("mono two COLORONCOLOR 9x5 to 7x3 target back across" and
+/// "9x5 to 7x3" in results-depth-win98se-86box.txt). And 5 pixels to 5,
+/// mirrored both ways, turns round, which leaves the pixel it starts
+/// from as it was ("mono
+/// more COLORONCOLOR 5 to 5 target back source back: 010000 001000
+/// 000100 000010 000000"), but not stretched on the other axis.
+#[test]
+fn a_monochrome_stretch_mirrored_one_way_picks_as_other_bitmaps() {
+    let mut m = Machine::new("mono-mirrored");
+    let back = 7u32.wrapping_neg();
+    // The source row each target row shows, at a column both cover.
+    let rows = |m: &mut Machine, dst: [u32; 4]| -> Vec<u32> {
+        let mut shown = vec![u32::MAX; 3];
+        for k in 0..5 {
+            for (x, y) in mono_blit(m, (9, 5), k, false, dst, [0, 0, 9, 5]) {
+                if x == 3 {
+                    shown[y as usize] = k;
+                }
+            }
+        }
+        shown
+    };
+    assert_eq!(rows(&mut m, [0, 0, 7, 3]), [0, 2, 3], "not mirrored");
+    let mirrored = rows(&mut m, [7, 0, back, 3]);
+    assert_eq!(mirrored, [1, 2, 4], "target back across");
+    // Each source pixel's target columns, 5 to 5 both running back.
+    let back = 5u32.wrapping_neg();
+    let cols: Vec<Vec<(u32, u32)>> = (0..5)
+        .map(|k| mono_blit(&mut m, (5, 1), k, true, [5, 0, back, 1], [4, 0, back, 1]))
+        .collect();
+    let want: Vec<Vec<(u32, u32)>> = (1..5).map(|x| vec![(x, 0)]).chain([vec![]]).collect();
+    assert_eq!(cols, want);
+    // Stretched down, 3 rows to 5, it leaves none: source column 4 lights
+    // column 5 ("mono gen 5x3 to 5x5 both back across").
+    let lit = mono_blit(&mut m, (5, 3), 4, true, [5, 0, back, 5], [4, 0, back, 3]);
+    let column: Vec<(u32, u32)> = (0..5).map(|y| (5, y)).collect();
+    assert_eq!(lit, column, "stretched down");
+}
+
+/// A copy at its size mirrored both ways turns round into a plain copy of
+/// the pixels at the rectangles' other ends between two bitmaps of the
+/// screen's format and between two DIB sections, but not from one kind to
+/// the other ("mono gen pair screen-format to screen-format BitBlt 5 back:
+/// 10 20 30 40 -", "pair 24-bit section to 24-bit section 5 to 5 both
+/// back: 10 20 30 40 -", "pair screen-format to 24-bit section 5 to 5 both
+/// back: 10 20 30 40 50", and between monochrome bitmaps at twice the
+/// size through the mapping "BitBlt 3 mirrored by the mapping at twice
+/// the size: - 90 A0 B0 C0 D0 E0 -" in results-kept-win98se-86box.txt).
+#[test]
+fn a_copy_mirrored_at_its_size_turns_round_between_bitmaps_of_one_kind() {
+    let mut m = Machine::new("turns-round");
+    let name = m.words(
+        0x200,
+        &[u32::from_le_bytes(*b"DISP"), u32::from_le_bytes(*b"LAY\0")],
+    );
+    let screen = m.call("CreateDCA", &[name, 0, 0, 0]);
+    let info = m.words(0x300, &[40, 16, 1, 24 << 16 | 1, 0, 0, 0, 0, 0, 0]);
+    let bitmap = |m: &mut Machine, section: bool| {
+        let dc = m.call("CreateCompatibleDC", &[0]);
+        let bm = if section {
+            m.call("CreateDIBSection", &[dc, info, 0, m.at + 0x380, 0, 0])
+        } else {
+            m.call("CreateCompatibleBitmap", &[screen, 16, 1])
+        };
+        m.call("SelectObject", &[dc, bm]);
+        m.call("PatBlt", &[dc, 0, 0, 16, 1, 0x0000_0042]);
+        dc
+    };
+    let white = |m: &mut Machine, dc: u32, x: u32| m.call("GetPixel", &[dc, x, 0]) & 0xFF_FFFF != 0;
+    // Source pixel 4 white, copied from 4 back to 0 into 5 back to 1:
+    // whether column 5 shows it.
+    let start_shown = |m: &mut Machine, from_section: bool, to_section: bool, bitblt: bool| {
+        let from = bitmap(m, from_section);
+        let to = bitmap(m, to_section);
+        m.call("SetPixel", &[from, 4, 0, 0xFF_FFFF]);
+        let back = 5u32.wrapping_neg();
+        if bitblt {
+            m.call("BitBlt", &[to, 5, 0, back, 1, from, 4, 0, SRCCOPY]);
+        } else {
+            let args = [to, 5, 0, back, 1, from, 4, 0, back, 1, SRCCOPY];
+            m.call("StretchBlt", &args);
+        }
+        white(m, to, 5)
+    };
+    assert!(!start_shown(&mut m, false, false, true), "bitmaps, BitBlt");
+    let shown = start_shown(&mut m, false, false, false);
+    assert!(!shown, "bitmaps, StretchBlt");
+    assert!(!start_shown(&mut m, true, true, false), "sections");
+    assert!(start_shown(&mut m, false, true, false), "bitmap to section");
+    assert!(start_shown(&mut m, true, false, true), "section to bitmap");
+    // Between monochrome bitmaps, both DCs mirrored by their mapping at
+    // two device pixels a logical one: the copy of 3 logical pixels runs
+    // over device pixels 9 to 14 of the target from 1 to 6 of the
+    // source, so source pixel 1 lights 9.
+    let mono = |m: &mut Machine| {
+        let dc = m.call("CreateCompatibleDC", &[0]);
+        let bm = m.call("CreateBitmap", &[16, 1, 1, 1, 0]);
+        m.call("SelectObject", &[dc, bm]);
+        m.call("PatBlt", &[dc, 0, 0, 16, 1, 0x0000_0042]);
+        dc
+    };
+    let from = mono(&mut m);
+    let to = mono(&mut m);
+    m.call("SetPixel", &[from, 1, 0, 0xFF_FFFF]);
+    for (dc, org) in [(from, 7), (to, 15)] {
+        m.call("SetMapMode", &[dc, 8]);
+        m.call("SetWindowExtEx", &[dc, 1, 1, 0]);
+        m.call("SetViewportExtEx", &[dc, 2u32.wrapping_neg(), 2, 0]);
+        m.call("SetViewportOrgEx", &[dc, org, 0, 0]);
+    }
+    m.call("BitBlt", &[to, 0, 0, 3, 1, from, 0, 0, SRCCOPY]);
+    m.call("SetMapMode", &[to, 1]);
+    m.call("SetViewportOrgEx", &[to, 0, 0, 0]);
+    let lit: Vec<u32> = (0..16).filter(|&x| white(&mut m, to, x)).collect();
+    assert_eq!(lit, [9], "at twice the size through the mapping");
 }

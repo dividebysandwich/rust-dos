@@ -30,3 +30,9 @@ i686-w64-mingw32-gcc-win32 -O1 -fno-builtin -nostdlib -mwindows -e _start \
     -Wl,--major-subsystem-version,4,--minor-subsystem-version,0 \
     -Wl,--major-os-version,4,--minor-os-version,0 \
     -o EMFPRBD.EXE emfprb.c -lkernel32 -luser32 -lgdi32 -loleaut32 -lwinspool
+# EMFPRBK.EXE, `kept_more` alone (README, "EMFPRBK.EXE"):
+i686-w64-mingw32-gcc-win32 -O1 -fno-builtin -nostdlib -mwindows -e _start \
+    -DKEPT_ONLY \
+    -Wl,--major-subsystem-version,4,--minor-subsystem-version,0 \
+    -Wl,--major-os-version,4,--minor-os-version,0 \
+    -o EMFPRBK.EXE emfprb.c -lkernel32 -luser32 -lgdi32 -loleaut32 -lwinspool

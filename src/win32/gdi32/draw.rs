@@ -1555,8 +1555,9 @@ fn blit_marked(
                 // ("first StretchBlt from a printer at another size into
                 // a bitmap (its DC 1): 1", and "pixels after StretchBlt
                 // from a printer at another size, NOTSRCCOPY", "SRCCOPY,
-                // text red", in results-printer-win98se-86box.txt; in two
-                // runs of seven as ones on some targets, on one desktop). Into
+                // text red", in results-printer-win98se-86box.txt; in some
+                // runs as ones on some targets, for no reason the logs
+                // settle, README.md). Into
                 // a window's or a display DC it fails ("from a printer
                 // into a window: 0", "into a display DC: 0"); into a
                 // printer's it returns 1 ("into its own DC: 1", "into
@@ -1567,9 +1568,9 @@ fn blit_marked(
                 // the second square, "with StretchBlt mirrored" all but
                 // its first column, and "with BitBlt NOTSRCCOPY" and
                 // "SRCAND" leave it. Not every time: in the third pass of
-                // two logs a copy within its own rows ("a square at 0,200
-                // copied to 100,200") copied all or part of the square, and in
-                // results-printer-run5-win98se-86box.txt every copy
+                // three logs one copy read what was drawn ("a square at
+                // 0,200 copied to 100,200", "with BitBlt NOTSRCCOPY"), and
+                // in results-printer-run6-win98se-86box.txt every copy
                 // printed something else; here always paper.
                 // From another DC of it the printer reads as black, drawn
                 // or not, but for a few stray bits that change from run
@@ -1723,8 +1724,8 @@ pub fn blit(
     let Some(ddc) = dc_of(cpu, hdst) else {
         return false;
     };
-    let (x0, y0) = ddc.to_device(dst[0], dst[1]);
-    let (x1, y1) = ddc.to_device(dst[0] + dst[2], dst[1] + dst[3]);
+    let (mut x0, mut y0) = ddc.to_device(dst[0], dst[1]);
+    let (mut x1, mut y1) = ddc.to_device(dst[0] + dst[2], dst[1] + dst[3]);
     let source = match src {
         Some((hsrc, s)) => {
             // A source that isn't a DC, deleted or never one, fails the
@@ -1734,11 +1735,26 @@ pub fn blit(
             let Some(sdc) = gdi(cpu).dc(hsrc).cloned() else {
                 return false;
             };
-            let (sx0, sy0) = sdc.to_device(s[0], s[1]);
-            let (sx1, sy1) = sdc.to_device(s[0] + s[2], s[1] + s[3]);
+            let (mut sx0, mut sy0) = sdc.to_device(s[0], s[1]);
+            let (mut sx1, mut sy1) = sdc.to_device(s[0] + s[2], s[1] + s[3]);
             let Some(place) = dc::place(cpu, hsrc) else {
                 return false;
             };
+            let into = (ddc.kind == dc::MEMORY).then_some(ddc.attrs.bitmap);
+            // Sizes compared unwrapped: a copy past the ends of i32
+            // doesn't turn round.
+            let size = |a: i32, b: i32| i64::from(b) - i64::from(a);
+            if size(sx0, sx1) == size(x0, x1)
+                && size(sy0, sy1) == size(y0, y1)
+                && turns_round(cpu, place.target, into)
+            {
+                if x1 < x0 {
+                    (x0, x1, sx0, sx1) = (x1, x0, sx1, sx0);
+                }
+                if y1 < y0 {
+                    (y0, y1, sy0, sy1) = (y1, y0, sy1, sy0);
+                }
+            }
             let (ox, oy) = place.origin;
             // The pixels it reads: a rectangle that runs backwards covers
             // its start pixel and those before it, and one of no width
@@ -1808,33 +1824,52 @@ struct Picking {
     /// and "2x2 to 3x1: 0 1 1", in results-printer-win98se-86box.txt).
     ends: bool,
     /// Shrinks in BLACKONWHITE or WHITEONBLACK mode merge pixels: all but
-    /// those between bitmaps of the screen's format, where the sweeps'
-    /// BLACKONWHITE lines are their COLORONCOLOR lines, on the 8- and
-    /// 16-bit desktops and the S3 Trio64's 32-bit one ("pick more bitmap
-    /// to bitmap BLACKONWHITE 4x2 to 2x1: 5 7" in
-    /// results-depth-trio64-win98se-86box.txt). On the S3 ViRGE's 24-bit
-    /// desktop they merge there too ("4x2 to 2x1: 0145 2367" in
-    /// results-depth-win98se-86box.txt), and on every desktop (8, 16, 24
-    /// and 32 bits) between the screen, display DCs and windows ("merge
-    /// more 32 bits window to window BLACKONWHITE 4x2 to 2x1: 0145 2367",
-    /// "screen to screen", "display to display", "window to screen" in
-    /// results-depth-trio64-win98se-86box.txt and
-    /// results-depth-win98se-86box.txt).
+    /// those between a bitmap of the screen's format and another or the
+    /// screen, a display DC or a window, where the BLACKONWHITE lines are
+    /// their COLORONCOLOR lines, on the 8- and 16-bit desktops and the S3
+    /// Trio64's 32-bit one ("pick more bitmap to bitmap BLACKONWHITE 4x2
+    /// to 2x1: 5 7", "merge more 32 bits bitmap to window BLACKONWHITE 4x2
+    /// to 2x1: 5 7" in results-depth-trio64-win98se-86box.txt). On the S3
+    /// ViRGE's 24-bit desktop they merge there too ("4x2 to 2x1: 0145
+    /// 2367" in results-depth-win98se-86box.txt). Between the screen,
+    /// display DCs and windows they merge on every desktop ("merge more
+    /// 32 bits window to window BLACKONWHITE 4x2 to 2x1: 0145 2367" in
+    /// results-depth-trio64-win98se-86box.txt, "merge more 24 bits
+    /// display to display" in results-depth-win98se-86box.txt).
+    /// The display driver keeps from merging only a plain copy: through
+    /// another ROP but on the 8-bit desktop ("mirror sweep 8 bits bitmap
+    /// BLACKONWHITE SRCAND 4x2 to 2x1 target +x+y source +x+y: 808000
+    /// 808080" in results-depth-win98se-86box.txt), or mirrored one way
+    /// (the target or the source, across or down, but not both), a shrink
+    /// merges between those bitmaps, and between one and the screen, a
+    /// display DC or a window, too
+    /// ("merge more 32 bits bitmap to bitmap BLACKONWHITE 4x2 to 2x1
+    /// NOTSRCCOPY: 2367 0145", "4x2 to 2x1 SRCINVERT: 2367 0145", "4x1
+    /// to 2x1 mirrored: - 23 01", "1x4 to 1x2 mirrored down: - 23 01",
+    /// "bitmap to window BLACKONWHITE 4x1 to 2x1 mirrored: - 23 01",
+    /// against "4x1 to 2x1 both mirrored: - 1 3", in
+    /// results-depth-trio64-win98se-86box.txt).
     merge: bool,
-    /// Between monochrome bitmaps a shrink shows source pixel i * s / d
-    /// and merges those up to the next one's: "mono COLORONCOLOR 1011 to
-    /// 2 down" and the BLACKONWHITE lines before it. Growing between
-    /// them wasn't probed.
+    /// Between monochrome bitmaps a stretch not mirrored one way picks
+    /// its own way, across otherwise than down (`picks`): "mono
+    /// COLORONCOLOR 1011 to 2 down" and the BLACKONWHITE lines before it
+    /// in results-win98se-86box.txt, "mono mirror" and "mono more" in
+    /// results-depth-win98se-86box.txt. Mirrored one way on either axis,
+    /// it picks on both as other bitmaps do ("mono mirror COLORONCOLOR 5
+    /// to 4 target back", "mono more COLORONCOLOR 9 to 7 down target
+    /// back", "mono two").
     plain: bool,
 }
 
 /// The pixel of `s` that the stretch shows in pixel `i` of `d` (`s` and
 /// `d` above 0), across or `down`: the source pixel at (i * s + a) / d,
 /// with an `a` of its own for growing and shrinking that differs by one
-/// between the two ways. It fits every line of the sweeps but those of
-/// a few shrinks across between bitmaps of the screen's format, or
-/// between such a bitmap and the screen or a window, where the display
-/// driver picks its own way (#4681).
+/// between the two ways. It fits every line of the sweeps and of the
+/// probe's `merge_more` and `mirror_sweep` but those of a few shrinks
+/// across between bitmaps of the screen's format, or between such a
+/// bitmap and the screen, a display DC or a window, and on the 16-bit
+/// desktop of stretches across there mirrored both ways, growing too,
+/// where the display driver picks its own way (#4681).
 fn picked(i: i64, s: i64, d: i64, down: bool, ends: bool) -> i64 {
     let a = if d == s || (ends && d + 1 == s) {
         0
@@ -1847,6 +1882,43 @@ fn picked(i: i64, s: i64, d: i64, down: bool, ends: bool) -> i64 {
     };
     // Sizes past 32 bits multiply past 64.
     ((i as i128 * s as i128 + a as i128).div_euclid(d as i128)).clamp(0, s as i128 - 1) as i64
+}
+
+/// Whether a copy from `source` into the bitmap `target` (None for the
+/// screen or a window) at its size both ways, mirrored both ways on an
+/// axis, turns round into a plain copy of the pixels at the rectangles'
+/// other ends, from (x1, sx1) up to (x0, sx0), as Windows 98 SE does on
+/// the S3 ViRGE and S3 Trio64 at every depth between two bitmaps of
+/// GDI's (monochrome, of the screen's format or of a printer's) and
+/// between two DIB sections of any depths, in any DCs, but not from one
+/// kind to the other. Where the pixel past the source's other end is
+/// outside it, that reads as leaving the pixel the copy starts from as
+/// it was ("mono gen pair mono to screen-format 5 to 5 both back: 10 20
+/// 30 40 -", "sections 4 to 32 bits 5 to 5 both back: 10 20 30 40 -",
+/// "printer printer-format to mono 5 to 5 both back: 10 20 30 40 -",
+/// against "pair mono to 24-bit section 5 to 5 both back: 10 20 30 40
+/// 50", "wide 32 screen-format to 24-bit section 5x3 both back both
+/// ways"); where a source pixel is there, it shows ("BitBlt 3 mirrored
+/// by the mapping at twice the size: - 90 A0 B0 C0 D0 E0 -", device
+/// pixels 15 to 10 of the target and 7 to 2 of the source of 8; "kept
+/// within wide 16 mono 5 both back: 06 17 28 39 4", within one bitmap;
+/// all in results-kept-win98se-86box.txt and
+/// results-kept-trio64-win98se-86box.txt). Copies to or from the
+/// screen, a window or a printer's page weren't probed and go mirrored,
+/// as the rest.
+fn turns_round(cpu: &Cpu, source: Target, target: Option<u32>) -> bool {
+    let kind = |handle: u32| {
+        cpu.bus
+            .win32
+            .gdi
+            .bitmap(handle)
+            .filter(|b| !super::print::is_printer_dc(cpu, b.dc))
+            .map(|b| b.dib.is_none())
+    };
+    let Target::Bitmap(from) = source else {
+        return false;
+    };
+    matches!((kind(from), target.and_then(kind)), (Some(a), Some(b)) if a == b)
 }
 
 /// Whether a stretch picks `surface`'s pixels as the display driver's
@@ -1887,24 +1959,76 @@ fn picks(
     let i = (p as i64 - d0 as i64) * d.signum();
     let (n, m) = (s.abs(), d.abs());
     let at = |k: i64| (s0 as i64 + k * s.signum()) as i32;
-    if how.plain && m < n {
-        let one =
-            |i: i64| ((i as i128 * n as i128).div_euclid(m as i128)).clamp(0, n as i128 - 1) as i64;
-        let first = one(i);
-        let last = if how.merge {
-            (one(i + 1) - 1).clamp(first, n - 1)
+    let (dm, sm) = (d < 0, s < 0);
+    let one = dm != sm;
+    let l = if dm { m - 1 - i } else { i };
+    let low = |k: i64| if sm { at(n - 1 - k) } else { at(k) };
+    if how.plain && m != n && !one {
+        // Between monochrome bitmaps, not mirrored one way, a shrink puts
+        // source pixel k in target pixel (k * d + e) / s, with e the
+        // source's size modulo the target's across and (d - 1) / 2 down,
+        // shows the first of those and merges them all; by one pixel it
+        // shows pixel i and leaves the last out. A stretch growing shows
+        // source pixel (i * s + e) / d, with e the target's size modulo
+        // the source's across and (s - 1) / 2 down ("mono more COLORONCOLOR
+        // 5 to 21: 111100000000000000000 000011111000000000000 ...";
+        // "mono more" and "mono mirror" in
+        // results-depth-win98se-86box.txt and
+        // results-depth-trio64-win98se-86box.txt: "mono more COLORONCOLOR
+        // 9 to 7: 1000000 0100000 0000000 0010000 ...", "9 to 7 down:
+        // 1000000 0100000 0000000 0010000 0001000 0000100 0000010 0000000
+        // 0000001").
+        let (first, last) = if m > n {
+            let e = if down { (n - 1) / 2 } else { m % n };
+            // Sizes past 32 bits multiply past 64, as in `picked`.
+            let k = ((l as i128 * n as i128 + e as i128) / m as i128) as i64;
+            (k, k)
+        } else if m + 1 == n {
+            (l, l)
         } else {
-            first
+            let e = if down { (m - 1) / 2 } else { n % m };
+            // The first source pixel whose (k * d + e) / s reaches j.
+            let start = |j: i64| {
+                let at = j as i128 * n as i128 - e as i128 + m as i128 - 1;
+                at.div_euclid(m as i128).clamp(0, n as i128) as i64
+            };
+            let first = start(l).min(n - 1);
+            let last = if how.merge {
+                (start(l + 1) - 1).clamp(first, n - 1)
+            } else {
+                first
+            };
+            (first, last)
         };
-        return (at(first), at(last));
+        return (low(first), low(last));
     }
-    let last = picked(i, n, m, down, how.ends);
-    let first = match i {
-        _ if !how.merge || m >= n || (how.ends && m + 1 == n) => last,
+    // Mirrored one way, the target or the source running back but not
+    // both, Windows picks without the exception for a size within one
+    // pixel of the other (`ends`): across from the source turned round,
+    // so the target's left pixel shows the source's far end as a
+    // stretch not mirrored shows its near end, and down as a stretch not
+    // mirrored, the target turned round after. Mirrored both ways it
+    // picks as not mirrored ("mirror sweep 24 bits section COLORONCOLOR
+    // SRCCOPY 5x1 to 4x1 target -x+y source +x+y", "target +x+y source
+    // -x+y", "1x5 to 1x4 target +x-y source +x+y", "target +x+y source
+    // +x-y", "target -x+y source -x+y", "target +x-y source +x-y", in
+    // results-depth-win98se-86box.txt). Counted from the low side `l`
+    // of each rectangle; one running back from x covers x down to
+    // x - size + 1.
+    let ends = how.ends && !one;
+    let q = if one && down { m - 1 - l } else { l };
+    let last = picked(q, n, m, down, ends);
+    let first = match q {
+        _ if !how.merge || m >= n || (ends && m + 1 == n) => last,
         0 => 0,
-        _ => picked(i - 1, n, m, down, how.ends) + 1,
+        _ => picked(q - 1, n, m, down, ends) + 1,
     };
-    (at(first), at(last))
+    let (a, b) = if one && !down {
+        (n - 1 - last, n - 1 - first)
+    } else {
+        (first, last)
+    };
+    (low(a), low(b))
 }
 
 /// How a stretched blit picks its source pixels.
@@ -2280,8 +2404,18 @@ pub fn blit_with(
                 && (from
                     || to
                     || depth == 24
-                    || src.surface.target == Target::Screen && c.surface.target == Target::Screen),
-            plain: src.surface.mono && c.surface.mono,
+                    || src.surface.target == Target::Screen && c.surface.target == Target::Screen
+                    || rop3 != 0xCC && depth != 8
+                    || (x1 < x0) != (sx1 < sx0)
+                    || (y1 < y0) != (sy1 < sy0)),
+            // Mirrored one way on either axis, monochrome bitmaps pick
+            // as others on both ("mono two COLORONCOLOR 9x5 to 7x3 target
+            // back across" in results-depth-win98se-86box.txt: rows 1, 2
+            // and 4 of 5, where "9x5 to 7x3" shows rows 0, 2 and 3).
+            plain: src.surface.mono
+                && c.surface.mono
+                && (x1 < x0) == (sx1 < sx0)
+                && (y1 < y0) == (sy1 < sy0),
         };
         let pick = |p: i32, d: (i32, i32), s: (i32, i32), down: bool, (lo, hi): (i32, i32)| {
             let (a, b) = match how {
