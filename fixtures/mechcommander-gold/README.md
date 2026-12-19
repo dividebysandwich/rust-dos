@@ -39,14 +39,14 @@ including the Mission Editor (`MCEditor.exe`) to
   `ImageList_Add` for the Mission Editor's top toolbar icons and 13 terrain
   thumbnails (#4645, fix PR #4646). On `main` at `45658eb32`, the 13 terrain
   thumbnails collapse to 7 of the 20 static Windows system colors. With PR #4646
-  (`d94d44ff6`), the image lists adopt the source 8-bit DIB sections' color
+  (`601870014`), the image lists adopt the source 8-bit DIB sections' color
   tables as Windows 98 SE does.
 
 ### Results
 
 From power-on with `--no-state-cache` and `RUST_DOS_VOODOO_THREADS=0`:
 
-| Stop (ms) | Emulated time (ns) | Instructions | `main` (`45658eb32`) picture | PR #4646 (`d94d44ff6`) picture |
+| Stop (ms) | Emulated time (ns) | Instructions | `main` (`45658eb32`) picture | PR #4646 (`601870014`) picture |
 |---|---|---|---|---|
 | 12000 | 12000000010 | 2394793 | `3f948a8012a3cd8574bd4203310355c2` | `3f948a8012a3cd8574bd4203310355c2` |
 | 15000 | 15000000010 | 2472491 | `c1928bf22c05892a4f68a85eddf32c4a` | `c1928bf22c05892a4f68a85eddf32c4a` |
@@ -54,7 +54,7 @@ From power-on with `--no-state-cache` and `RUST_DOS_VOODOO_THREADS=0`:
 | 30000 | 30000000010 | 685151901 | `636f641bee7fca7e6b52d38a93768354` | `91bb9a22aad9be7565ac5b53a4d94400` |
 
 Executable XXH3-128 hashes: `main` (`45658eb32`): `26b87a5ec98c731a9f90f30960054891`;
-PR #4646 (`d94d44ff6`, quick build): `8eba2281f487a8b12663cfbeb3ccf8f1`.
+PR #4646 (`601870014`, quick build): `37a234661372a830a80ac268322c7698`.
 
 `fixtures/compare.py`: stops 0-2 are identical; stop 3 differs in 36814 pixels
 by up to 90 per channel (29815 in **Map Features -> Terrains** and 6999 in the
