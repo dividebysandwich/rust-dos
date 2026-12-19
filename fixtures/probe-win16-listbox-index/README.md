@@ -18,6 +18,16 @@ for Win32 it sends -1. It writes to `C:\PRB\LBINDEX.TXT` (Win16) or
 `C:\PRB\LBIDX32.TXT` (Win32), and with the command line `stay` stays in
 Windows.
 
+After the line `-- more` it makes more controls, 40 pixels high, and
+writes the selection, the count of selected items, the top item, the
+caret and the anchor after each message: list boxes of six items with
+`LBS_EXTENDEDSEL` and `LBS_MULTIPLESEL`, an empty list box, a combo box
+of each kind, one with `ANSI_VAR_FONT` and an owner-drawn one, whose
+owner leaves WM_MEASUREITEM's answer as it is. For a combo box it writes
+its window's height and CB_GETITEMHEIGHT of -1 and of 0. Only the Win16
+build sends LB_SETSEL with lParam `MAKELPARAM(1, 1)` and
+`MAKELPARAM(2, 0xFFFF)`.
+
 Both were built with Open Watcom C 2.0 beta (December 2026):
 
     wcl -bt=windows -l=windows -zW lbindex.c
@@ -46,29 +56,46 @@ Both were built with Open Watcom C 2.0 beta (December 2026):
 
 ## What Windows 98 SE does
 
-A Win16 program's FFFFh is -1 for every message here, as a Win32
-program's -1 is:
+The Win16 and the Win32 results are the same, line for line, but for the
+two lines that only the Win16 build writes. A Win16 program's FFFFh is
+-1 for every message here, as a Win32 program's -1 is:
 
 - LB_SETCURSEL and CB_SETCURSEL with -1 return LB_ERR (-1) and leave no
-  item selected; the combo box's field empties. One past the end, or
-  8000h, returns LB_ERR and keeps the selection.
-- LB_SETSEL with -1 (FFFFh in lParam's low word, or -1 in all of
-  lParam) selects or unselects every item and returns 0. With TRUE and
-  an item's index it moves the caret to the item, in an
-  `LBS_EXTENDEDSEL` and an `LBS_MULTIPLESEL` list alike; with FALSE, or
-  with -1, it leaves the caret.
+  item selected; the combo box's field empties, with an edit too. One
+  past the end, or 8000h, returns LB_ERR and keeps the selection.
+- LB_SETSEL returns LB_ERR in a single-selection list and changes
+  nothing. In an `LBS_EXTENDEDSEL` and an `LBS_MULTIPLESEL` list, -1
+  (FFFFh in lParam's low word, or -1 in all of lParam) selects or
+  unselects every item and returns 0, also in an empty list. With TRUE
+  and an item's index it moves the caret and the anchor to the item,
+  even one already selected, and scrolls it into view. With -1 it
+  leaves both, and with FALSE the caret (where it unselected an item,
+  the anchor was on that item already). A Win16 program's index is
+  lParam's low word: `MAKELPARAM(1, 1)` selects item 1.
 - LB_SETITEMDATA and CB_SETITEMDATA with -1 give every item the data
-  and return 1.
-- LB_SETTOPINDEX with -1 or -2 returns LB_ERR and keeps the top item.
-- LB_SETCARETINDEX with -1 returns 0 and takes the caret off every
-  item: LB_GETCARETINDEX then returns -1.
+  and return 1, also in an empty list. With -2, LB_SETITEMDATA returns
+  LB_ERR.
+- LB_SETTOPINDEX with a negative index, or one at or past the end,
+  returns LB_ERR and keeps the top item.
+- LB_SETCARETINDEX with -1 returns 0, takes the caret off every item
+  (LB_GETCARETINDEX then returns -1) and scrolls the first item into
+  view, also from a caret further down. With -2 it returns LB_ERR.
+- LB_SETANCHORINDEX with -1 returns LB_ERR. With an item, it scrolls
+  the item into view.
+- LB_GETCURSEL of a multiple-selection list gives its caret, also when
+  it has no items.
 - LB_GETSEL, LB_GETTEXTLEN, LB_GETTEXT, LB_GETITEMDATA, LB_DELETESTRING,
   CB_GETLBTEXTLEN, CB_GETITEMDATA and CB_DELETESTRING with -1 return
   LB_ERR and change nothing. LB_INSERTSTRING with -1 adds the string at
   the end.
-- CB_GETITEMHEIGHT with -1 gives the selection field's height (18 here,
-  with list items of 16), and CB_SETITEMHEIGHT with -1 sets it and
-  returns 0.
+- CB_GETITEMHEIGHT with -1, and only -1, gives the selection field's
+  height: 18 in the system font, with list items of 16, and 15 in
+  `ANSI_VAR_FONT`, with items of 13. With -2 it gives the items'
+  height. CB_SETITEMHEIGHT with -1 sets the field's height and returns
+  0, for heights up to 255; 256 returns CB_ERR. A drop-down or
+  drop-down list combo box's window is 6 pixels higher than the field.
+- In the owner-drawn combo box, whose owner doesn't answer
+  WM_MEASUREITEM, the field is 18 and the items 16, as in the others.
 
 On main, a Win16 program's FFFFh reached the controls as 65535 for every
 message here but LB_GETTEXT and LB_INSERTSTRING, an index past the end:
@@ -77,6 +104,7 @@ LB_SETCURSEL FFFFh kept the selection, which is #4017.
 ## What the branch does
 
 The Win16 and the Win32 results of the branch are the same as Windows
-98 SE's, line for line. The probe reads the combo box's selection field
-height only through CB_GETITEMHEIGHT, so it doesn't show whether the
-field's window is as high as on Windows 98 SE (#4696).
+98 SE's, line for line, but for the owner-drawn combo box's items: 20
+on the branch, where Windows 98 SE gives 16. That is the height that
+the built-in Windows offers in WM_MEASUREITEM, which this change
+doesn't touch (#4701).

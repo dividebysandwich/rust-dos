@@ -1063,7 +1063,9 @@ pub fn combobox_proc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         CB_FINDSTRINGEXACT => forward(cpu, &mut c, LB_FINDSTRINGEXACT, wp, lp),
         CB_SETITEMHEIGHT => {
             if wp as i32 == -1 {
-                if (lp as i32) < 32768 {
+                // Windows 98 takes up to 255 for the selection field
+                // (fixtures/probe-win16-listbox-index).
+                if lp <= 255 {
                     c.c.edit_height = lp as i32 + 2;
                     c.relayout(cpu);
                     // Windows 98 returns 0
@@ -1079,13 +1081,13 @@ pub fn combobox_proc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             }
         }
         CB_GETITEMHEIGHT => {
-            if wp as i32 >= 0 {
+            if wp as i32 != -1 {
                 forward(cpu, &mut c, LB_GETITEMHEIGHT, wp, 0)
             } else {
-                // The selection field's height, without the 2 pixels that
-                // CB_SETITEMHEIGHT adds: 18 for the system font on Windows
-                // 98, and what CB_SETITEMHEIGHT set
-                // (fixtures/probe-win16-listbox-index).
+                // -1, and only -1, is the selection field: 18 for the
+                // system font on Windows 98, and what CB_SETITEMHEIGHT set
+                // (fixtures/probe-win16-listbox-index). The field's text
+                // area is 2 pixels higher.
                 c.text_area_height(cpu) - 2
             }
         }

@@ -19,11 +19,17 @@
 #define NEG2 0xFFFE
 #define NEG1L MAKELPARAM(0xFFFF, 0)
 #define LOG "C:\\PRB\\LBINDEX.TXT"
+#ifndef LB_SETANCHORINDEX
+#define LB_SETANCHORINDEX (WM_USER + 29)
+#define LB_GETANCHORINDEX (WM_USER + 30)
+#endif
 #endif
 
 static char line[200];
 static HFILE out;
 static HWND lb, multi, multi2, cb;
+static HWND top;
+static HINSTANCE hinst;
 
 static void put(const char *s) { _lwrite(out, s, lstrlen(s)); }
 
@@ -63,6 +69,13 @@ static void mstate(const char *what, LONG r) { mstate_of(multi, what, r); }
 
 static void mstate2(const char *what, LONG r) { mstate_of(multi2, what, r); }
 
+static void r_line(HWND h, const char *what, LONG r)
+{
+    wsprintf(line, "%s ret=%ld cursel=%ld textlen=%ld\r\n", (LPSTR)what, r,
+             snd(h, CB_GETCURSEL, 0, 0), (LONG)GetWindowTextLength(h));
+    put(line);
+}
+
 static void cbstate(const char *what, LONG r)
 {
     wsprintf(line, "%s ret=%ld cursel=%ld count=%ld textlen=%ld data=%lx,%lx,%lx\r\n",
@@ -72,13 +85,146 @@ static void cbstate(const char *what, LONG r)
     put(line);
 }
 
+/* A list box's selection, caret, top item and anchor. */
+static void xstate(HWND h, const char *what, LONG r)
+{
+    wsprintf(line, "%s ret=%ld cursel=%ld selcount=%ld top=%ld caret=%ld anchor=%ld\r\n",
+             (LPSTR)what, r, snd(h, LB_GETCURSEL, 0, 0), snd(h, LB_GETSELCOUNT, 0, 0),
+             snd(h, LB_GETTOPINDEX, 0, 0), snd(h, LB_GETCARETINDEX, 0, 0),
+             snd(h, LB_GETANCHORINDEX, 0, 0));
+    put(line);
+}
+
+static void fill6(HWND h)
+{
+    snd(h, LB_RESETCONTENT, 0, 0);
+    snd(h, LB_ADDSTRING, 0, (LPARAM)(LPSTR) "a");
+    snd(h, LB_ADDSTRING, 0, (LPARAM)(LPSTR) "b");
+    snd(h, LB_ADDSTRING, 0, (LPARAM)(LPSTR) "c");
+    snd(h, LB_ADDSTRING, 0, (LPARAM)(LPSTR) "d");
+    snd(h, LB_ADDSTRING, 0, (LPARAM)(LPSTR) "e");
+    snd(h, LB_ADDSTRING, 0, (LPARAM)(LPSTR) "f");
+}
+
+static HWND child(const char *cls, DWORD style, int y, int h, int id)
+{
+    return CreateWindow(cls, "", WS_CHILD | WS_VISIBLE | style, 0, y, 100, h, top,
+                        (HMENU)id, hinst, NULL);
+}
+
+/* A combo box's height (its window's) and CB_GETITEMHEIGHT -1 and 0. */
+static void hstate(HWND h, const char *what, LONG r)
+{
+    RECT rc;
+    GetWindowRect(h, &rc);
+    wsprintf(line, "%s ret=%ld window=%d field=%ld items=%ld\r\n", (LPSTR)what, r,
+             rc.bottom - rc.top, snd(h, CB_GETITEMHEIGHT, NEG1, 0),
+             snd(h, CB_GETITEMHEIGHT, 0, 0));
+    put(line);
+}
+
+static void more(void)
+{
+    HWND h;
+
+    put("-- more\r\n");
+    /* LB_SETSEL on a single-selection list box */
+    fill(lb, 0);
+    snd(lb, LB_SETCURSEL, 0, 0);
+    xstate(lb, "single LB_SETSEL 1,1", snd(lb, LB_SETSEL, 1, 1));
+    xstate(lb, "single LB_SETSEL 1,0xFFFF", snd(lb, LB_SETSEL, 1, NEG1L));
+    xstate(lb, "single LB_SETSEL 0,0xFFFF", snd(lb, LB_SETSEL, 0, NEG1L));
+    /* LB_SETTOPINDEX past the end */
+    fill(lb, 0);
+    xstate(lb, "LB_SETTOPINDEX 3", snd(lb, LB_SETTOPINDEX, 3, 0));
+    xstate(lb, "LB_SETTOPINDEX 5", snd(lb, LB_SETTOPINDEX, 5, 0));
+    xstate(lb, "LB_SETTOPINDEX 0x8000", snd(lb, LB_SETTOPINDEX, 0x8000, 0));
+    /* LB_SETCARETINDEX -1 with the caret on a scrolled-to item */
+    snd(lb, LB_SETTOPINDEX, 0, 0);
+    xstate(lb, "LB_SETCARETINDEX 2", snd(lb, LB_SETCARETINDEX, 2, 0));
+    xstate(lb, "LB_SETCARETINDEX 0xFFFF", snd(lb, LB_SETCARETINDEX, NEG1, 0));
+    xstate(lb, "LB_SETCARETINDEX 0xFFFE", snd(lb, LB_SETCARETINDEX, NEG2, 0));
+    xstate(lb, "LB_SETITEMDATA 0xFFFE", snd(lb, LB_SETITEMDATA, NEG2, 0x55));
+    wsprintf(line, "data %lx,%lx,%lx\r\n", snd(lb, LB_GETITEMDATA, 0, 0),
+             snd(lb, LB_GETITEMDATA, 1, 0), snd(lb, LB_GETITEMDATA, 2, 0));
+    put(line);
+
+    /* an extended-selection list box of six items, 40 high */
+    h = child("LISTBOX", LBS_EXTENDEDSEL, 150, 40, 10);
+    fill6(h);
+    xstate(h, "x start", 0);
+    xstate(h, "x LB_SETSEL 1,5", snd(h, LB_SETSEL, 1, 5));
+    xstate(h, "x LB_SETCARETINDEX 0", snd(h, LB_SETCARETINDEX, 0, 0));
+    xstate(h, "x LB_SETSEL 1,5 again", snd(h, LB_SETSEL, 1, 5));
+    xstate(h, "x LB_SETSEL 0,5", snd(h, LB_SETSEL, 0, 5));
+    xstate(h, "x LB_SETANCHORINDEX 2", snd(h, LB_SETANCHORINDEX, 2, 0));
+    xstate(h, "x LB_SETANCHORINDEX 0xFFFF", snd(h, LB_SETANCHORINDEX, NEG1, 0));
+    xstate(h, "x LB_SETCARETINDEX 0xFFFF", snd(h, LB_SETCARETINDEX, NEG1, 0));
+    xstate(h, "x LB_SETSEL 0,0xFFFF", snd(h, LB_SETSEL, 0, NEG1L));
+    xstate(h, "x LB_SETCARETINDEX 0xFFFF none", snd(h, LB_SETCARETINDEX, NEG1, 0));
+#ifndef __NT__
+    xstate(h, "x LB_SETSEL 1,(1,1)", snd(h, LB_SETSEL, 1, MAKELPARAM(1, 1)));
+    xstate(h, "x LB_SETSEL 1,(2,0xFFFF)", snd(h, LB_SETSEL, 1, MAKELPARAM(2, 0xFFFF)));
+#endif
+    DestroyWindow(h);
+
+    /* a multiple-selection list box of six items, 40 high */
+    h = child("LISTBOX", LBS_MULTIPLESEL, 150, 40, 11);
+    fill6(h);
+    xstate(h, "m LB_SETSEL 1,1", snd(h, LB_SETSEL, 1, 1));
+    xstate(h, "m LB_SETCARETINDEX 0", snd(h, LB_SETCARETINDEX, 0, 0));
+    xstate(h, "m LB_SETSEL 1,1 again", snd(h, LB_SETSEL, 1, 1));
+    xstate(h, "m LB_SETSEL 1,5", snd(h, LB_SETSEL, 1, 5));
+    xstate(h, "m LB_SETCARETINDEX 0xFFFF", snd(h, LB_SETCARETINDEX, NEG1, 0));
+    DestroyWindow(h);
+
+    /* an empty list box */
+    h = child("LISTBOX", LBS_EXTENDEDSEL, 150, 40, 12);
+    xstate(h, "e LB_SETITEMDATA 0xFFFF", snd(h, LB_SETITEMDATA, NEG1, 0x55));
+    xstate(h, "e LB_SETCARETINDEX 0xFFFF", snd(h, LB_SETCARETINDEX, NEG1, 0));
+    xstate(h, "e LB_SETSEL 1,0xFFFF", snd(h, LB_SETSEL, 1, NEG1L));
+    DestroyWindow(h);
+
+    /* a drop-down combo box, with an edit */
+    h = child("COMBOBOX", CBS_DROPDOWN, 150, 100, 13);
+    fill(h, 1);
+    snd(h, CB_SETCURSEL, 1, 0);
+    r_line(h, "d CB_SETCURSEL 0xFFFF", snd(h, CB_SETCURSEL, NEG1, 0));
+    hstate(h, "d heights", 0);
+    DestroyWindow(h);
+    h = child("COMBOBOX", CBS_SIMPLE, 150, 100, 14);
+    fill(h, 1);
+    hstate(h, "s heights", 0);
+    DestroyWindow(h);
+
+    /* drop-down list combo boxes: heights */
+    h = child("COMBOBOX", CBS_DROPDOWNLIST, 150, 100, 15);
+    fill(h, 1);
+    hstate(h, "l heights", 0);
+    hstate(h, "l CB_SETITEMHEIGHT 0xFFFF,30", snd(h, CB_SETITEMHEIGHT, NEG1, 30));
+    hstate(h, "l CB_SETITEMHEIGHT 0xFFFF,0", snd(h, CB_SETITEMHEIGHT, NEG1, 0));
+    hstate(h, "l CB_SETITEMHEIGHT 0xFFFF,255", snd(h, CB_SETITEMHEIGHT, NEG1, 255));
+    hstate(h, "l CB_SETITEMHEIGHT 0xFFFF,256", snd(h, CB_SETITEMHEIGHT, NEG1, 256));
+    hstate(h, "l CB_GETITEMHEIGHT 0xFFFE", snd(h, CB_GETITEMHEIGHT, NEG2, 0));
+    DestroyWindow(h);
+    h = child("COMBOBOX", CBS_DROPDOWNLIST, 150, 100, 16);
+    snd(h, WM_SETFONT, (WPARAM)GetStockObject(ANSI_VAR_FONT), 0);
+    fill(h, 1);
+    hstate(h, "f heights (ANSI_VAR_FONT)", 0);
+    DestroyWindow(h);
+    h = child("COMBOBOX", CBS_DROPDOWNLIST | CBS_OWNERDRAWFIXED | CBS_HASSTRINGS, 150, 100, 17);
+    fill(h, 1);
+    hstate(h, "o heights (owner-drawn)", 0);
+    DestroyWindow(h);
+}
+
 int PASCAL WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show)
 {
     OFSTRUCT of;
-    HWND top;
     char buf[32];
     LONG r;
 
+    hinst = inst;
     out = OpenFile(LOG, &of, OF_CREATE | OF_WRITE);
     top = CreateWindow("STATIC", "lbindex", WS_OVERLAPPEDWINDOW, 0, 0, 300, 300, NULL, NULL,
                        inst, NULL);
@@ -168,6 +314,7 @@ int PASCAL WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show)
              snd(cb, CB_GETITEMHEIGHT, NEG1, 0), snd(cb, CB_GETITEMHEIGHT, 0, 0));
     put(line);
 
+    more();
     put("done\r\n");
     _lclose(out);
     DestroyWindow(top);

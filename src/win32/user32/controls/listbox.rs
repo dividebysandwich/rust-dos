@@ -473,7 +473,9 @@ impl ListBox {
 
     /// LB_GETCURSEL's answer.
     fn cur_sel(&self) -> i32 {
-        if self.items.is_empty() {
+        // A multiple-selection list answers with its caret even when it
+        // has no items, as on Windows 98 (fixtures/probe-win16-listbox-index).
+        if self.items.is_empty() && !self.multi_select() {
             LB_ERR
         } else if !self.multi_select() || self.selected != -1 {
             self.selected
@@ -1719,9 +1721,11 @@ pub fn listbox_proc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             }
         }
         LB_GETCARETINDEX => c.l.focus,
-        // Windows 98 refuses a negative index and keeps the top item
-        // (fixtures/probe-win16-listbox-index).
-        LB_SETTOPINDEX if (wp as i32) < 0 => LB_ERR,
+        // Windows 98 refuses a negative index and one at or past the end,
+        // and keeps the top item (fixtures/probe-win16-listbox-index).
+        LB_SETTOPINDEX if (wp as i32) < 0 || (c.l.count() > 0 && wp as i32 >= c.l.count()) => {
+            LB_ERR
+        }
         LB_SETTOPINDEX => c.set_top_item(wp as i32),
         LB_SETCOLUMNWIDTH => c.set_column_width(wp as i32),
         LB_GETITEMRECT => {
@@ -1756,13 +1760,16 @@ pub fn listbox_proc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             Some(i) => i.selected as i32,
             None => LB_ERR,
         },
+        // Windows 98 refuses LB_SETSEL in a single-selection list. It moves
+        // the caret and the anchor to an item that LB_SETSEL selects, even
+        // one already selected, leaves both for -1, and leaves the caret
+        // for an item it unselects (fixtures/probe-win16-listbox-index).
+        LB_SETSEL if !c.l.multi_select() => LB_ERR,
         LB_SETSEL => {
             let r = c.set_selection(cpu, lp as i32, wp != 0, false);
-            // Windows 98 moves the caret to an item that LB_SETSEL selects,
-            // and leaves it for -1 and for an item it unselects
-            // (fixtures/probe-win16-listbox-index).
             if r != LB_ERR && wp != 0 && (0..c.l.count()).contains(&(lp as i32)) {
                 c.set_caret_index(lp as i32, false);
+                c.l.anchor = lp as i32;
             }
             r
         }
@@ -1803,11 +1810,14 @@ pub fn listbox_proc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         LB_GETHORIZONTALEXTENT => c.l.horz_extent,
         LB_SETHORIZONTALEXTENT => c.set_horizontal_extent(wp as i32),
         LB_GETANCHORINDEX => c.l.anchor,
+        // Windows 98 refuses -1 and scrolls the anchor into view
+        // (fixtures/probe-win16-listbox-index).
         LB_SETANCHORINDEX => {
-            if (wp as i32) < -1 || wp as i32 >= c.l.count() {
+            if (wp as i32) < 0 || wp as i32 >= c.l.count() {
                 LB_ERR
             } else {
                 c.l.anchor = wp as i32;
+                c.make_item_visible(wp as i32, false);
                 LB_OKAY
             }
         }

@@ -2471,6 +2471,10 @@ fn a_combo_box_takes_an_index_of_ffff_as_windows_98_does() {
     expect_ax(&mut p.code, 0, 4);
     send(&mut p, CB_GETITEMHEIGHT16, 0xFFFF, 0);
     expect_ax(&mut p.code, 30, 5);
+    send(&mut p, CB_SETITEMHEIGHT16, 0xFFFF, 256);
+    expect_ax(&mut p.code, 0xFFFF, 6);
+    send(&mut p, CB_GETITEMHEIGHT16, 0xFFFE, 0);
+    expect_ax(&mut p.code, 16, 7);
     p.code.emit(&[0xB0, 0x01]).exit_al();
     let (exit, log) = run("cb_index_ffff", p.build());
     assert_eq!(exit, 1, "{log}");
@@ -2479,13 +2483,16 @@ fn a_combo_box_takes_an_index_of_ffff_as_windows_98_does() {
 #[test]
 fn lb_setsel_moves_the_caret_to_the_item_it_selects() {
     // Windows 98 SE (fixtures/probe-win16-listbox-index): LB_SETSEL with
-    // TRUE moves the caret to the item, and with FALSE, or for every
-    // item, leaves it. Exit code 1, or which check failed.
+    // TRUE moves the caret and the anchor to the item, and with FALSE, or
+    // for every item, leaves them. Exit code 1, or which check failed.
+    const LB_GETANCHORINDEX16: u16 = 0x041E;
     let mut p = Program::default();
     list_of_three(&mut p, b"LISTBOX\0", LBS_EXTENDEDSEL, LB_ADDSTRING16);
     send(&mut p, LB_SETSEL16, 1, 2);
     send(&mut p, LB_GETCARETINDEX16, 0, 0);
     expect_ax(&mut p.code, 2, 2);
+    send(&mut p, LB_GETANCHORINDEX16, 0, 0);
+    expect_ax(&mut p.code, 2, 5);
     send(&mut p, LB_SETSEL16, 0, 1);
     send(&mut p, LB_GETCARETINDEX16, 0, 0);
     expect_ax(&mut p.code, 2, 3);
@@ -2494,5 +2501,25 @@ fn lb_setsel_moves_the_caret_to_the_item_it_selects() {
     expect_ax(&mut p.code, 2, 4);
     p.code.emit(&[0xB0, 0x01]).exit_al();
     let (exit, log) = run("lb_setsel_caret", p.build());
+    assert_eq!(exit, 1, "{log}");
+}
+
+#[test]
+fn a_single_selection_list_refuses_lb_setsel_and_a_top_index_past_the_end() {
+    // Windows 98 SE (fixtures/probe-win16-listbox-index): LB_SETSEL
+    // returns LB_ERR in a single-selection list and keeps the selection,
+    // and so does LB_SETTOPINDEX with the count. Exit code 1, or which
+    // check failed.
+    let mut p = Program::default();
+    list_of_three(&mut p, b"LISTBOX\0", 0, LB_ADDSTRING16);
+    send(&mut p, LB_SETCURSEL16, 0, 0);
+    send(&mut p, LB_SETSEL16, 1, 1);
+    expect_ax(&mut p.code, 0xFFFF, 2);
+    send(&mut p, LB_GETCURSEL16, 0, 0);
+    expect_ax(&mut p.code, 0, 3);
+    send(&mut p, LB_SETTOPINDEX16, 3, 0);
+    expect_ax(&mut p.code, 0xFFFF, 4);
+    p.code.emit(&[0xB0, 0x01]).exit_al();
+    let (exit, log) = run("lb_single_setsel", p.build());
     assert_eq!(exit, 1, "{log}");
 }
