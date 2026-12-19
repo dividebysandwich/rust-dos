@@ -1,0 +1,109 @@
+{
+ "cycles": 3000,
+ "start_time": "1990-06-01 12:00:00",
+ "drives": {
+  "C": {
+   "arg": "installed",
+   "how": "overlay"
+  }
+ },
+ "setups": {
+  "dos": {
+   "window": "none",
+   "toadforce_gl": false,
+   "renderer": [
+    "video.adapter",
+    "svga"
+   ],
+   "audio_peak": true,
+   "answers": {
+    "/api/status": [
+     "video.mode",
+     "video.width",
+     "video.height",
+     "activity.frames_drawn"
+    ]
+   }
+  }
+ },
+ "stops": [
+  {
+   "ms": 6000,
+   "shot": "setup",
+   "input": [
+    {
+     "type": "key",
+     "key": "f2"
+    }
+   ]
+  },
+  {
+   "ms": 14000,
+   "shot": "logo",
+   "input": [
+    {
+     "type": "key",
+     "key": "space"
+    }
+   ]
+  },
+  {
+   "ms": 20000,
+   "shot": "title",
+   "input": [
+    {
+     "type": "key",
+     "key": "space"
+    }
+   ]
+  },
+  {
+   "ms": 34000,
+   "shot": "credits",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "down",
+     "button": "left",
+     "x": 320,
+     "y": 200
+    },
+    {
+     "type": "wait",
+     "ms": 140
+    },
+    {
+     "type": "mouse",
+     "action": "up",
+     "button": "left"
+    }
+   ]
+  },
+  {
+   "ms": 38000,
+   "shot": "party",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "down",
+     "button": "left",
+     "x": 345,
+     "y": 165
+    },
+    {
+     "type": "wait",
+     "ms": 140
+    },
+    {
+     "type": "mouse",
+     "action": "up",
+     "button": "left"
+    }
+   ]
+  },
+  {
+   "ms": 43000,
+   "shot": "view3d"
+  }
+ ]
+}

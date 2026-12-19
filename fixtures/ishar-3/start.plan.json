@@ -1,0 +1,127 @@
+{
+ "cycles": 20000,
+ "start_time": "1994-06-01 12:00:00",
+ "drives": {
+  "C": {
+   "arg": "installed",
+   "how": "overlay"
+  }
+ },
+ "setups": {
+  "dos": {
+   "window": "none",
+   "toadforce_gl": false,
+   "renderer": [
+    "video.adapter",
+    "svga"
+   ],
+   "audio_peak": true,
+   "answers": {
+    "/api/status": [
+     "video.mode",
+     "video.width",
+     "video.height",
+     "activity.frames_drawn"
+    ]
+   }
+  }
+ },
+ "stops": [
+  {
+   "ms": 14000,
+   "shot": "flags",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "down",
+     "button": "left",
+     "x": 210,
+     "y": 275
+    },
+    {
+     "type": "wait",
+     "ms": 150
+    },
+    {
+     "type": "mouse",
+     "action": "up",
+     "button": "left"
+    }
+   ]
+  },
+  {
+   "ms": 22000,
+   "shot": "logo"
+  },
+  {
+   "ms": 29000,
+   "shot": "intro",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "down",
+     "button": "left",
+     "x": 320,
+     "y": 200
+    },
+    {
+     "type": "wait",
+     "ms": 150
+    },
+    {
+     "type": "mouse",
+     "action": "up",
+     "button": "left"
+    }
+   ]
+  },
+  {
+   "ms": 38000,
+   "shot": "intro2",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "down",
+     "button": "left",
+     "x": 320,
+     "y": 200
+    },
+    {
+     "type": "wait",
+     "ms": 150
+    },
+    {
+     "type": "mouse",
+     "action": "up",
+     "button": "left"
+    }
+   ]
+  },
+  {
+   "ms": 46000,
+   "shot": "menu",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "down",
+     "button": "left",
+     "x": 320,
+     "y": 332
+    },
+    {
+     "type": "wait",
+     "ms": 150
+    },
+    {
+     "type": "mouse",
+     "action": "up",
+     "button": "left"
+    }
+   ]
+  },
+  {
+   "ms": 54000,
+   "shot": "game"
+  }
+ ]
+}

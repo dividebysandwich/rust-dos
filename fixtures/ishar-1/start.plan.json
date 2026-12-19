@@ -1,0 +1,65 @@
+{
+ "cycles": 3000,
+ "start_time": "1992-06-01 12:00:00",
+ "drives": {
+  "C": {
+   "arg": "installed",
+   "how": "overlay"
+  }
+ },
+ "setups": {
+  "dos": {
+   "window": "none",
+   "toadforce_gl": false,
+   "renderer": [
+    "video.adapter",
+    "svga"
+   ],
+   "audio_peak": true,
+   "answers": {
+    "/api/status": [
+     "video.mode",
+     "video.width",
+     "video.height",
+     "activity.frames_drawn"
+    ]
+   }
+  }
+ },
+ "stops": [
+  {
+   "ms": 20000,
+   "shot": "logo",
+   "input": [
+    {
+     "type": "key",
+     "key": "enter"
+    }
+   ]
+  },
+  {
+   "ms": 48000,
+   "shot": "title",
+   "input": [
+    {
+     "type": "key",
+     "key": "enter"
+    }
+   ]
+  },
+  {
+   "ms": 54000,
+   "shot": "lang",
+   "input": [
+    {
+     "type": "key",
+     "key": "kp1"
+    }
+   ]
+  },
+  {
+   "ms": 72000,
+   "shot": "game"
+  }
+ ]
+}
