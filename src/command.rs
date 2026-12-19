@@ -1582,7 +1582,15 @@ fn mount(cpu: &mut Cpu, spec: MountSpec) {
             );
             print_host_text(cpu, &msg);
         }
-        Err(e) => print_host_text(cpu, &format!("{}\r\n", e)),
+        Err(e) => {
+            print_host_text(cpu, &format!("{}\r\n", e));
+            if spec.drive == DRIVE_C && !replace && crate::hostfs::is_dir(&spec.path) {
+                print_string(
+                    cpu,
+                    "To change folders, run MOUNT -u C first, then retry and type C:\r\n",
+                );
+            }
+        }
     }
 }
 
@@ -1604,7 +1612,7 @@ fn overlay(cpu: &mut Cpu, drive: u8, dir: std::path::PathBuf) {
 }
 
 fn unmount(cpu: &mut Cpu, drive: u8) {
-    match cpu.bus.unmount_drive(drive) {
+    match cpu.bus.shell_unmount(drive) {
         Ok(()) => print_string(cpu, &format!("Drive {} has been unmounted\r\n", drive_name(drive))),
         Err(e) => print_string(cpu, &format!("{}\r\n", e)),
     }

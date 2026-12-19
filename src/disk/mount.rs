@@ -645,10 +645,9 @@ impl DiskController {
         Ok(())
     }
 
-    /// C: empty and read-only in place of what was there, which is mounted
-    /// elsewhere now (REMOUNT): C: is always there.
+    /// Leave C: empty and read-only. DOS always has a C: drive.
     pub fn empty_drive_c(&mut self) {
-        self.close_drive_files(DRIVE_C);
+        self.release_drive_files(DRIVE_C);
         self.drives[DRIVE_C as usize] = Some(Self::memory_drive(MemFs::new(), ""));
     }
 
@@ -664,15 +663,19 @@ impl DiskController {
                 drive_letter(drive)
             ));
         }
-        self.close_drive_files(drive);
-        if let Some(root) = self.drive(drive).and_then(|d| d.host_root()) {
-            self.host_dirs.closed.drop_under(root);
-        }
+        self.release_drive_files(drive);
         self.drives[drive as usize] = None;
         if self.current_drive == drive {
             self.current_drive = DRIVE_C;
         }
         Ok(())
+    }
+
+    fn release_drive_files(&mut self, drive: u8) {
+        self.close_drive_files(drive);
+        if let Some(root) = self.drive(drive).and_then(|d| d.host_root()) {
+            self.host_dirs.closed.drop_under(root);
+        }
     }
 
     fn close_drive_files(&mut self, drive: u8) {

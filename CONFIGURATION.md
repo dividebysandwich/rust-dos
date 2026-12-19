@@ -4508,6 +4508,21 @@ Rust-DOS with `rust-dos --dir "DOS Files"`. To keep that choice, put
 `C = "DOS Files"` under `[drives]` in the configuration file. A relative
 path there starts at the folder containing the configuration file.
 
+At the DOS prompt, C: already has a folder. To change it as in DOSBox,
+unmount it first. If C: is current, the prompt switches to Z:. Mount the
+new folder and switch back to C:.
+
+```dos
+MOUNT -u C
+MOUNT C "DOS Files"
+C:
+```
+
+Unmounting closes open files on C: and leaves the drive empty and
+read-only until you mount the new folder. The old folder stays on your
+computer. To keep it available in DOS too, use `REMOUNT C D` instead of
+`MOUNT -u C` if D: is free.
+
 Dropping something onto the window uses it: a GOG game's folder or a DOSBox
 configuration file is [imported](#game-profiles) as a game and launched, a
 folder or hard disk image is mounted on the first free drive from D:, a CD
