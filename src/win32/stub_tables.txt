@@ -6536,6 +6536,37 @@ WinVerifyTrust
 DLL IPHLPAPI.DLL
 GetAdaptersInfo
 
+DLL MFC42.DLL
+AfxGetModuleState
+AfxFindResourceHandle
+CWinApp_ctor
+CWinApp_dtor
+AfxWinMain
+CDialog_ctor
+CDialog_dtor
+CWnd_ctor
+CWnd_dtor
+CDialog_DoModal
+CDialog_OnInitDialog
+CDialog_OnOK
+CDialog_OnCancel
+DDX_Control
+CMenu_FromHandle
+CListBox_GetText
+CString_ctor
+CString_dtor
+CString_assign
+CString_LoadString
+operator_new
+operator_delete
+CWinApp_Enable3dControls
+DialogProc
+CWinApp_InitApplication
+CWinApp_ExitInstance
+CWnd_WindowProc
+ControlProc
+CDataExchange_Fail
+
 MODULE KERNEL
 CallReturn16
 Thunk16
@@ -8273,3 +8304,6 @@ wide 7168
 
 VARS D3DRM.DLL
 seed 4
+
+VARS MFC42.DLL
+state 8192

@@ -2257,6 +2257,14 @@ order.
   [docs/builtin-windows-architecture.md](docs/builtin-windows-architecture.md).
   The settings window sets it too, as "Built-in Windows" (auto, on or off)
   on its Emulator page; a change there takes effect at the DOS prompt.
+  For an application that uses MFC42, the built-in Windows first looks
+  for a copy of `MFC42.DLL` beside the program, in the guest system
+  directory or in the `win32_dlls` folder. Without one it supplies
+  part of the ANSI runtime for modal dialogs, including list boxes
+  and strings. Programs that call other MFC functions can still stop
+  at a missing function. Replacing MSVCRT through `win32_dlls_replace`
+  with a DLL in that folder also disables the MFC42 fallback, which
+  uses the built-in MSVCRT heap.
 * `win32_dlls` names a host folder of Win32 DLLs that programs under the
   built-in Windows may load as their own code, such as Wine's 32-bit
   `lib/wine/i386-windows` folder. A DLL a program needs that is neither

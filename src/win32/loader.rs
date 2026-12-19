@@ -763,6 +763,20 @@ fn find_file(l: &Loader, name: &str, file: &str) -> Option<String> {
     search_path(l, file)
 }
 
+/// A bare name reuses the most recently loaded module, even when it
+/// came from a folder outside the search path. Otherwise keep a copy
+/// installed by the application ahead of the partial built-in runtime.
+fn use_mfc42_fallback(l: &Loader, name: &str, has_path: bool, datafile: bool) -> bool {
+    if !has_path
+        && let Some(m) = l.process.modules.iter().rev().find(|m| {
+            m.name.eq_ignore_ascii_case("MFC42.DLL") && (datafile || m.flags & DATAFILE == 0)
+        })
+    {
+        return m.flags & BUILTIN != 0;
+    }
+    find_file(l, name, "MFC42.DLL").is_none_or(|p| l.bus.disk.is_system_entry(&p))
+}
+
 /// Whether `name` is a relative path with a folder in it, such as
 /// `mPlugins\Basic.x32`, which Windows 98 searches for: no drive, no
 /// root, a separator, and a first folder other than `.` or `..`. A path
@@ -796,8 +810,9 @@ fn search_path(l: &Loader, relative: &str) -> Option<String> {
         .map(|d| join(&d, relative))
         // The fallback must not hide a DLL later in the search path.
         .find(|p| {
-            disk.is_file(p)
-                && (relative != super::iphlpapi::DLL.name || !disk.is_system_entry(p))
+            let fallback = relative == super::iphlpapi::DLL.name
+                || relative.eq_ignore_ascii_case(super::mfc42::DLL.name);
+            disk.is_file(p) && (!fallback || !disk.is_system_entry(p))
         })
         .and_then(|p| disk.qualify_path(&p))
 }
@@ -1012,6 +1027,9 @@ pub(super) fn load_module(
     // let the normal lookup below reuse a copy loaded by full path,
     // even from outside the search path.
     let builtin = builtin_for(l.bus, &file).filter(|_| {
+        if file == super::mfc42::DLL.name {
+            return use_mfc42_fallback(l, name, has_path, datafile);
+        }
         if file != super::iphlpapi::DLL.name {
             return true;
         }
@@ -1298,13 +1316,16 @@ fn load_builtin(l: &mut Loader, index: usize, flags: u32) -> Option<u32> {
 /// there. One found nowhere (NETBIOS.DLL, WS2HELP.DLL), or that fails
 /// to load, is left out (`load_or_undo`), where Windows would have it.
 /// Under Windows 95 and the first edition of Windows 98, whose DLLs'
-/// imports haven't been read yet (#4102), none. The bases of those it
-/// loaded.
+/// imports haven't been read yet (#4102), only the dependencies of
+/// MFC42. The fallback models the same redistributable on all three
+/// versions and shares MSVCRT's heap. Returns the bases it loaded.
 fn load_system_imports(l: &mut Loader, index: usize) -> Vec<u32> {
-    if !super::system_imports::applies(super::version::shown(&l.bus.win32)) {
+    let dll = stubs::DLLS[index];
+    if dll.name != "MFC42.DLL"
+        && !super::system_imports::applies(super::version::shown(&l.bus.win32))
+    {
         return Vec::new();
     }
-    let dll = stubs::DLLS[index];
     l.importing.push(index);
     let mut deps = Vec::new();
     for &name in super::system_imports::of(dll.name) {
@@ -1615,7 +1636,12 @@ pub(super) fn builtin_for(bus: &Bus, file: &str) -> Option<usize> {
         let replaced = |stem: &str| win32.guest_replace.iter().any(|s| s == stem);
         let on_guest_gl =
             stem == "glu32" && replaced("opengl32") && guest_file(bus, "OPENGL32.DLL").is_some();
-        let fallback = file == super::iphlpapi::DLL.name;
+        // The fallback shares the built-in CRT heap. Do not mix it
+        // with a separately configured allocator.
+        if stem == "mfc42" && replaced("msvcrt") && guest_file(bus, "MSVCRT.DLL").is_some() {
+            return None;
+        }
+        let fallback = file == super::iphlpapi::DLL.name || stem == "mfc42";
         if (fallback || replaced(&stem) || on_guest_gl) && guest_file(bus, file).is_some() {
             return None;
         }

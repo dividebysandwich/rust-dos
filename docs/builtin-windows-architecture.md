@@ -453,6 +453,29 @@ against that DLL's results in `undname_vc6.txt`).
   `SETUPAPI.DLL` and `WINTRUST.DLL` from Windows 98 on
   (`loader::from_windows_98`), and a DLL that `win32_dlls_replace`
   replaces with one of the folder's not at all.
+  The MFC42 fallback (`mfc42.rs`) implements a subset of the ANSI
+  runtime for programs that run a modal dialog in InitInstance and
+  return FALSE. Its methods take the object in ECX and use the stdcall
+  return sequence for explicit arguments on the stack. Callbacks set
+  ECX before calling through the program's vtable. Dispatch names stay
+  internal for these ordinal-only exports. Objects and CString headers
+  live in guest memory. Sharing allocations requires the built-in
+  MSVCRT heap, so a configured replacement CRT disables this fallback.
+  The same redistributable's imports apply under all versions. A physical
+  MFC42 DLL beside the application, in the guest system directory or in
+  the configured `win32_dlls` folder takes precedence so a setup can supply
+  a fuller runtime.
+
+  The modal loop handles posted OK and Cancel commands and the selector's
+  clicks. DDX_Control subclasses the dialog's control until it goes away.
+  A direct call to CDataExchange::Fail from DoDataExchange without a
+  prepared control rejects the edit without closing the dialog. The
+  application destroys its CDialog only after DoModal returns. Destroying
+  a still-attached dialog, restoring focus to a prepared edit, validation
+  across guest exception handlers, allocation failure through
+  CMemoryException, extension DLL resource chains and the nonmodal
+  application loop are unsupported.
+
   `CRTDLL.DLL`, `MSVCRT20.DLL` and `MSVCRT40.DLL` are files of another
   kind (`forwarders.rs`): no stubs, only an export directory whose
   every entry forwards to `MSVCRT.DLL`'s function of the same name, but
