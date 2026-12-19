@@ -127,6 +127,24 @@ than a little processor time, and names them ("Other processes" in
 disturb it, but each turn of a loop that goes on adds to the other
 processes' time in the pairs.
 
+## Probe approval
+
+In the first approval request for a game-preservation probe, name the
+game or guest behavior being tested, the exact command or guest
+operations, and what the results will show. Describe the inputs and
+side effects within that scope, including the private guest or overlay,
+read-only media, run lock and scripted input where they apply. Explain
+why those limits make the operation safe.
+
+If automatic review denies an otherwise authorized probe and allows
+another request, retry once through the same approval path. Address the
+reason given by the reviewer with the specific scope and context the
+first request left unclear.
+
+If the retry is denied, retrying is prohibited, or a policy restriction
+applies, stop the blocked operation. Report the reason and continue
+independent work. Keep the same approval requirements throughout.
+
 ## Ports
 
 Heavy runs share the lock and run side by side, so with a fixed port two
