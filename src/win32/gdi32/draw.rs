@@ -1481,14 +1481,19 @@ pub fn stretch_blt(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 /// BitBlt's and StretchBlt's work, `blit`. One that draws into a memory DC
 /// also counts as the DC's first stretch, after which StretchDIBits at
 /// another size leaves error 87 (`bitmap::stretch_report`), as on Windows
-/// 98 SE: from another memory DC, at its size too, and from the DC itself
-/// at another size unless into a monochrome bitmap; not from the DC
-/// itself at its size, nor from the screen or a window ("first BitBlt
-/// from a bitmap into", "first StretchBlt from a bitmap", "first BitBlt
-/// from itself into", "first StretchBlt from itself at another size
-/// into", "first BitBlt from the screen into" and "first BitBlt from a
-/// window into" in
-/// fixtures/probe-enh-metafile/results-depth-win98se-86box.txt).
+/// 98 SE ("first BitBlt from ...", "first StretchBlt from ..." in
+/// fixtures/probe-enh-metafile/results-depth-win98se-86box.txt and
+/// results-depth-trio64-win98se-86box.txt):
+/// - from another memory DC, of any bitmap, at its size too;
+/// - from the screen or a window at another size into a DIB section, and
+///   on the 24-bit desktop into a bitmap of its format, but not into a
+///   monochrome bitmap, nor at its size;
+/// - from the DC itself at another size or mirrored, but for into a
+///   monochrome bitmap unless mirrored, and not at its size.
+///
+/// A mirror from the screen or a window, and a printer's DC as the
+/// source, weren't probed: they are taken as a stretch and as the
+/// screen's.
 fn blit_marked(
     cpu: &mut Cpu,
     hdst: u32,
@@ -1497,14 +1502,21 @@ fn blit_marked(
     rop: u32,
 ) -> bool {
     let done = blit(cpu, hdst, dst, src, rop);
+    let target = gdi(cpu).dc(hdst).map(|d| d.attrs.bitmap);
+    let (section, mono) = target
+        .and_then(|t| gdi(cpu).bitmap(t))
+        .map_or((false, false), |b| {
+            (b.dib.is_some(), b.dib.is_none() && b.bpp == 1)
+        });
     let counts = match src {
-        Some((hsrc, _)) if hsrc != hdst => gdi(cpu).dc(hsrc).is_some_and(|d| d.kind == dc::MEMORY),
-        Some((_, s)) => {
-            let target = gdi(cpu).dc(hdst).map(|d| d.attrs.bitmap);
-            let mono = target
-                .and_then(|t| gdi(cpu).bitmap(t))
-                .is_some_and(|b| b.dib.is_none() && b.bpp == 1);
-            (s[2], s[3]) != (dst[2], dst[3]) && !mono
+        Some((hsrc, s)) => {
+            let stretched = (s[2], s[3]) != (dst[2], dst[3]);
+            let mirrored = (s[2] < 0) != (dst[2] < 0) || (s[3] < 0) != (dst[3] < 0);
+            match gdi(cpu).dc(hsrc).map(|d| d.kind) {
+                _ if hsrc == hdst => stretched && (mirrored || !mono),
+                Some(dc::MEMORY) => true,
+                _ => stretched && (section || !mono && dc::device_depth(cpu) == 24),
+            }
         }
         None => false,
     };

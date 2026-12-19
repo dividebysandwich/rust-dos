@@ -1428,7 +1428,8 @@ pub fn stretch_di_bits(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 /// - The first of the others into a memory DC, a call's or a record's,
 ///   of any DIB, size, mirror or bitmap ("first StretchDIBits into" and
 ///   "first ... record into", on both cards and every desktop), unless a
-///   BitBlt or StretchBlt from another DC (`draw::blit_marked`),
+///   BitBlt or StretchBlt from another memory DC, or a StretchBlt from
+///   the DC itself at another size (`draw::blit_marked`),
 ///   DrawDibDraw at another size, or at its size as
 ///   `msvfw32::at_its_size_counts` says, or
 ///   SetDIBitsToDevice of rows above its band (`set_di_bits_to_device`)
@@ -1494,8 +1495,9 @@ pub fn stretch_report(cpu: &mut Cpu, args: &[u32; 13], api: bool, blit: bool) ->
     let mirrored = (dx < 0) != (ws < 0) || (dy < 0) != (hs < 0);
     if let Some(info) = read_info(cpu, args[10], args[11], hdc as u32) {
         let desktop = super::dc::device_depth(cpu);
-        // Not a BITBLT's or STRETCHBLT's: one of 8 or 16 bits left 87 on
-        // every desktop ("BITBLT record of 8 bits into").
+        // Not a BITBLT's or STRETCHBLT's: one of 8, 16 or 32 bits left 87
+        // on every desktop ("BITBLT record of 8 bits into", "BITBLT
+        // record of 32 bits into").
         let depth = matches!((info.bpp, desktop), (8, 8 | 16) | (16, 16) | (32, 32));
         if own && !mirrored && !blit && depth {
             return false;
