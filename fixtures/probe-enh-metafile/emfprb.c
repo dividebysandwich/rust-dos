@@ -3754,21 +3754,32 @@ static void printer_tests(void)
 /* BitBlt from a printer's DC at its size and StretchBlt from it at
  * another size and mirrored into new memory DCs, then StretchDIBits at
  * another size: whether that counts as the DC's first stretch. From the
- * evidence pass of #4509. */
+ * evidence pass of #4509. `name` is the printer's. */
 static HDC first_target(int t);
 static DWORD first_call(HDC to, int bits, int w, int h);
 static void first_done(HDC to);
-static void printer_first(void)
+static HDC section_dc(int bpp, HBITMAP *made);
+static void printer_first(const char *name)
 {
     static const char *targets[4] = {"a bottom-up section", "a top-down section", "a bitmap",
                                      "a monochrome bitmap"};
     static const char *what[3] = {"BitBlt from a printer", "StretchBlt from a printer at another size",
                                   "StretchBlt from a printer mirrored"};
     int t, k;
-    for (t = 0; t < 4; t++)
+    {
+        HDC p = CreateDCA(0, name, 0, 0);
+        put("printer %s: DC %d bits %d planes %d", name, p != 0, p ? GetDeviceCaps(p, BITSPIXEL) : 0,
+            p ? GetDeviceCaps(p, PLANES) : 0);
+        if (p)
+            DeleteDC(p);
+    }
+    for (t = 0; t < 8; t++)
         for (k = 0; k < 3; k++) {
-            HDC from = CreateDCA(0, printer_name, 0, 0), to = first_target(t);
+            static const int bpp[4] = {1, 8, 16, 32};
+            HDC from = CreateDCA(0, name, 0, 0), to;
+            HBITMAP made = 0;
             DWORD a, b;
+            to = t < 4 ? first_target(t) : section_dc(bpp[t - 4], &made);
             SetLastError(0);
             if (k == 0)
                 BitBlt(to, 0, 0, 4, 4, from, 0, 0, SRCCOPY);
@@ -3780,10 +3791,53 @@ static void printer_first(void)
             if (from)
                 DeleteDC(from);
             b = first_call(to, 24, 5, 2);
-            put("first %s into %s (its DC %d): err %lu, then StretchDIBits 5 by 2 %lu", what[k],
-                targets[t], from != 0, a, b);
-            first_done(to);
+            if (t < 4)
+                put("first %s into %s (its DC %d): err %lu, then StretchDIBits 5 by 2 %lu", what[k],
+                    targets[t], from != 0, a, b);
+            else
+                put("first %s into a section of %d bits (its DC %d): err %lu, then StretchDIBits 5 "
+                    "by 2 %lu",
+                    what[k], bpp[t - 4], from != 0, a, b);
+            if (t < 4)
+                first_done(to);
+            else {
+                DeleteDC(to);
+                DeleteObject(made);
+            }
         }
+}
+
+/* A colour printer, the Canon Bubble-Jet BJC-4000 of Windows 98 SE's
+ * own cabinets (CANON800.DRV and the UNIDRV files, README, "The
+ * printer"), added as the LaserJet is. */
+static void colour_printer(void)
+{
+    DRIVER_INFO_3A info;
+    PRINTER_INFO_2A pi;
+    HANDLE added;
+    int k;
+    memset(&info, 0, sizeof info);
+    info.pName = "Canon Bubble-Jet BJC-4000";
+    info.pDriverPath = "CANON800.DRV";
+    info.pDataFile = "CANON800.DRV";
+    info.pConfigFile = "CANON800.DRV";
+    info.pHelpFile = "UNIDRV.HLP";
+    info.pDependentFiles = "UNIDRV.DLL\0DMCOLOR.DLL\0ICONLIB.DLL\0";
+    info.pDefaultDataType = "RAW";
+    SetLastError(0);
+    k = AddPrinterDriverA(0, 3, (BYTE *)&info);
+    put("colour printer AddPrinterDriver: %d err %lu", k, GetLastError());
+    memset(&pi, 0, sizeof pi);
+    pi.pPrinterName = "Colour probe printer";
+    pi.pPortName = "FILE:";
+    pi.pDriverName = "Canon Bubble-Jet BJC-4000";
+    pi.pPrintProcessor = "WINPRINT";
+    pi.pDatatype = "RAW";
+    SetLastError(0);
+    added = AddPrinterA(0, 2, (BYTE *)&pi);
+    put("colour printer AddPrinter: %d err %lu", added != 0, GetLastError());
+    if (added)
+        ClosePrinter(added);
 }
 
 static int palette_changed;
@@ -4711,6 +4765,47 @@ static void first_more(void)
                     b, e, a);
                 first_done(to);
             }
+    /* StretchBlt from the screen and from a window at another size into
+     * sections of 1, 8, 16 and 32 bits and into bitmaps CreateBitmap
+     * makes of 24 and 32 bits. */
+    for (t = 0; t < 6; t++)
+        for (k = 0; k < 2; k++) {
+            static const int bpp[6] = {1, 8, 16, 32, 24, 32};
+            HDC from;
+            HBITMAP made = 0;
+            int selected = 1;
+            if (t < 4)
+                to = section_dc(bpp[t], &made);
+            else {
+                to = CreateCompatibleDC(0);
+                made = CreateBitmap(100, 100, 1, bpp[t], 0);
+                selected = SelectObject(to, made) != 0;
+            }
+            window = 0;
+            if (k == 0)
+                from = GetDC(0);
+            else {
+                window = CreateWindowExA(0, "STATIC", "", WS_POPUP | WS_VISIBLE, 0, 0, 100, 100, 0,
+                                         0, GetModuleHandleA(0), 0);
+                from = GetDC(window);
+            }
+            SetLastError(0);
+            StretchBlt(to, 0, 0, 8, 8, from, 0, 0, 4, 4, SRCCOPY);
+            a = GetLastError();
+            if (k == 0)
+                ReleaseDC(0, from);
+            else {
+                ReleaseDC(window, from);
+                DestroyWindow(window);
+            }
+            b = first_call(to, 24, 5, 2);
+            put("first StretchBlt from %s at another size into %s of %d bits (selected %d): err %lu, "
+                "then StretchDIBits 5 by 2 %lu",
+                k ? "a window" : "the screen", t < 4 ? "a section" : "a bitmap", bpp[t], selected,
+                a, b);
+            DeleteDC(to);
+            DeleteObject(made);
+        }
     /* StretchBlt from the DC itself at another size into a section of
      * 1 bit. */
     {
@@ -5165,7 +5260,9 @@ void start(void)
     SelectObject(dc, bitmap);
 #ifdef PRINTER_ONLY
     printer_tests();
-    printer_first();
+    printer_first(printer_name);
+    colour_printer();
+    printer_first("Colour probe printer");
     if (set_depth(8))
         palette_tests();
     set_depth(24);
