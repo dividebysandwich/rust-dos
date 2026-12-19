@@ -1491,8 +1491,11 @@ pub const SUBST_USAGE: &str = concat!(
     "SUBST drive: /D\r\n",
     "\r\n",
     "  SUBST E: C:\\GAMES\\KEEN   E:\\ is C:\\GAMES\\KEEN\r\n",
-    "  REMOUNT C X\r\n",
-    "  SUBST C: X:\\GAME       C:\\ is the game's folder\r\n",
+    "\r\n",
+    "If D: is free, make C:\\GAME the root of C: with these commands:\r\n",
+    "  REMOUNT C D\r\n",
+    "  SUBST C: D:\\GAME\r\n",
+    "  C:\r\n",
 );
 
 /// SUBST drive: path, or SUBST drive: /D
