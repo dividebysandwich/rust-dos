@@ -2440,3 +2440,59 @@ fn win16_wm_getdlgcode_thunks_msg_pointer() {
     let (exit, log) = run("wm_getdlgcode_msg16", p.build());
     assert_eq!(exit, 1, "{log}");
 }
+
+#[test]
+fn a_combo_box_takes_an_index_of_ffff_as_windows_98_does() {
+    // Windows 98 SE (fixtures/probe-win16-listbox-index): CB_SETITEMDATA
+    // FFFFh gives every item the data and returns 1, CB_GETITEMHEIGHT
+    // FFFFh gives the selection field's height, and CB_SETITEMHEIGHT
+    // FFFFh sets it and returns 0. Exit code 1, or which check failed.
+    const CB_GETITEMDATA16: u16 = 0x0410;
+    const CB_SETITEMDATA16: u16 = 0x0411;
+    const CB_SETITEMHEIGHT16: u16 = 0x0413;
+    const CB_GETITEMHEIGHT16: u16 = 0x0414;
+    const CBS_DROPDOWNLIST: u32 = 0x0003;
+    let mut p = Program::default();
+    p.create_window(
+        b"COMBOBOX\0",
+        POPUP | CBS_DROPDOWNLIST,
+        [0, 0, 100, 100],
+        false,
+        0,
+    );
+    p.code.emit(&[0x8B, 0xF0]); // mov si,ax
+    send_string(&mut p, CB_ADDSTRING16, 0, b"a\0");
+    send_string(&mut p, CB_ADDSTRING16, 0, b"b\0");
+    send(&mut p, CB_SETITEMDATA16, 0xFFFF, 0x77);
+    expect_ax(&mut p.code, 1, 2);
+    send(&mut p, CB_GETITEMDATA16, 1, 0);
+    expect_ax(&mut p.code, 0x77, 3);
+    send(&mut p, CB_SETITEMHEIGHT16, 0xFFFF, 30);
+    expect_ax(&mut p.code, 0, 4);
+    send(&mut p, CB_GETITEMHEIGHT16, 0xFFFF, 0);
+    expect_ax(&mut p.code, 30, 5);
+    p.code.emit(&[0xB0, 0x01]).exit_al();
+    let (exit, log) = run("cb_index_ffff", p.build());
+    assert_eq!(exit, 1, "{log}");
+}
+
+#[test]
+fn lb_setsel_moves_the_caret_to_the_item_it_selects() {
+    // Windows 98 SE (fixtures/probe-win16-listbox-index): LB_SETSEL with
+    // TRUE moves the caret to the item, and with FALSE, or for every
+    // item, leaves it. Exit code 1, or which check failed.
+    let mut p = Program::default();
+    list_of_three(&mut p, b"LISTBOX\0", LBS_EXTENDEDSEL, LB_ADDSTRING16);
+    send(&mut p, LB_SETSEL16, 1, 2);
+    send(&mut p, LB_GETCARETINDEX16, 0, 0);
+    expect_ax(&mut p.code, 2, 2);
+    send(&mut p, LB_SETSEL16, 0, 1);
+    send(&mut p, LB_GETCARETINDEX16, 0, 0);
+    expect_ax(&mut p.code, 2, 3);
+    send(&mut p, LB_SETSEL16, 1, 0xFFFF);
+    send(&mut p, LB_GETCARETINDEX16, 0, 0);
+    expect_ax(&mut p.code, 2, 4);
+    p.code.emit(&[0xB0, 0x01]).exit_al();
+    let (exit, log) = run("lb_setsel_caret", p.build());
+    assert_eq!(exit, 1, "{log}");
+}

@@ -11,17 +11,19 @@
 
 #ifdef __NT__
 #define NEG1 ((WPARAM)-1)
+#define NEG2 ((WPARAM)-2)
 #define NEG1L ((LPARAM)-1)
 #define LOG "C:\\PRB\\LBIDX32.TXT"
 #else
 #define NEG1 0xFFFF
+#define NEG2 0xFFFE
 #define NEG1L MAKELPARAM(0xFFFF, 0)
 #define LOG "C:\\PRB\\LBINDEX.TXT"
 #endif
 
 static char line[200];
 static HFILE out;
-static HWND lb, multi, cb;
+static HWND lb, multi, multi2, cb;
 
 static void put(const char *s) { _lwrite(out, s, lstrlen(s)); }
 
@@ -48,7 +50,7 @@ static void lbstate(const char *what, LONG r)
     put(line);
 }
 
-static void mstate(const char *what, LONG r)
+static void mstate_of(HWND multi, const char *what, LONG r)
 {
     wsprintf(line, "%s ret=%ld selcount=%ld sel=%ld,%ld,%ld caret=%ld\r\n", (LPSTR)what, r,
              snd(multi, LB_GETSELCOUNT, 0, 0), snd(multi, LB_GETSEL, 0, 0),
@@ -56,6 +58,10 @@ static void mstate(const char *what, LONG r)
              snd(multi, LB_GETCARETINDEX, 0, 0));
     put(line);
 }
+
+static void mstate(const char *what, LONG r) { mstate_of(multi, what, r); }
+
+static void mstate2(const char *what, LONG r) { mstate_of(multi2, what, r); }
 
 static void cbstate(const char *what, LONG r)
 {
@@ -80,6 +86,8 @@ int PASCAL WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show)
                       40, top, (HMENU)1, inst, NULL);
     multi = CreateWindow("LISTBOX", "", WS_CHILD | WS_VISIBLE | LBS_EXTENDEDSEL, 100, 0, 100, 60,
                          top, (HMENU)2, inst, NULL);
+    multi2 = CreateWindow("LISTBOX", "", WS_CHILD | WS_VISIBLE | LBS_MULTIPLESEL, 200, 0, 100,
+                          60, top, (HMENU)4, inst, NULL);
     cb = CreateWindow("COMBOBOX", "", WS_CHILD | WS_VISIBLE | CBS_DROPDOWNLIST, 0, 100, 100, 100,
                       top, (HMENU)3, inst, NULL);
 
@@ -102,6 +110,7 @@ int PASCAL WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show)
     fill(lb, 0);
     lbstate("LB_SETTOPINDEX 0xFFFF", snd(lb, LB_SETTOPINDEX, NEG1, 0));
     lbstate("LB_SETTOPINDEX 2", snd(lb, LB_SETTOPINDEX, 2, 0));
+    lbstate("LB_SETTOPINDEX 0xFFFE", snd(lb, LB_SETTOPINDEX, NEG2, 0));
     lbstate("LB_SETCARETINDEX 0xFFFF", snd(lb, LB_SETCARETINDEX, NEG1, 0));
     lbstate("LB_SETCARETINDEX 2", snd(lb, LB_SETCARETINDEX, 2, 0));
     lbstate("LB_DELETESTRING 0xFFFF", snd(lb, LB_DELETESTRING, NEG1, 0));
@@ -123,6 +132,20 @@ int PASCAL WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show)
     mstate("LB_SETCURSEL 0xFFFF", snd(multi, LB_SETCURSEL, NEG1, 0));
     mstate("LB_GETSEL 0xFFFF", snd(multi, LB_GETSEL, NEG1, 0));
     mstate("LB_SETCARETINDEX 0xFFFF", snd(multi, LB_SETCARETINDEX, NEG1, 0));
+    mstate("LB_SETSEL 0,0xFFFF", snd(multi, LB_SETSEL, 0, NEG1L));
+    mstate("LB_SETSEL 1,2", snd(multi, LB_SETSEL, 1, 2));
+    mstate("LB_SETSEL 0,1", snd(multi, LB_SETSEL, 0, 1));
+    mstate("LB_SETSEL 0,2", snd(multi, LB_SETSEL, 0, 2));
+
+    /* multiple-selection list box */
+    fill(multi2, 0);
+    mstate2("start", 0);
+    mstate2("LB_SETSEL 1,1", snd(multi2, LB_SETSEL, 1, 1));
+    mstate2("LB_SETSEL 1,2", snd(multi2, LB_SETSEL, 1, 2));
+    mstate2("LB_SETSEL 0,1", snd(multi2, LB_SETSEL, 0, 1));
+    mstate2("LB_SETSEL 1,0xFFFF", snd(multi2, LB_SETSEL, 1, NEG1L));
+    mstate2("LB_SETSEL 0,0xFFFF", snd(multi2, LB_SETSEL, 0, NEG1L));
+    mstate2("LB_SETCARETINDEX 0xFFFF", snd(multi2, LB_SETCARETINDEX, NEG1, 0));
 
     /* drop-down list combo box */
     fill(cb, 1);

@@ -8,14 +8,15 @@ FFFFh in a Win16 program's 16-bit wParam, and with one past the end.
 ## The program
 
 `lbindex.c` makes a list box (`LBS_NOTIFY`), a list box with
-`LBS_EXTENDEDSEL` and a drop-down list combo box, each with the items
-"a", "b" and "c" and the item data 100h, 101h and 102h. It sends each
-message and writes a line with what it returned and the state after it:
-the selection, the count, the top item, the caret, the item data, the
-selected items or the text's length. Built for Win16 it sends FFFFh,
-and for LB_SETSEL `MAKELPARAM(0xFFFF, 0)`; built for Win32 it sends -1.
-It writes to `C:\PRB\LBINDEX.TXT` (Win16) or `C:\PRB\LBIDX32.TXT`
-(Win32), and with the command line `stay` stays in Windows.
+`LBS_EXTENDEDSEL`, one with `LBS_MULTIPLESEL` and a drop-down list combo
+box, each with the items "a", "b" and "c" and the item data 100h, 101h
+and 102h. It sends each message and writes a line with what it returned
+and the state after it: the selection, the count, the top item, the
+caret, the item data, the selected items or the text's length. Built for
+Win16 it sends FFFFh, and for LB_SETSEL `MAKELPARAM(0xFFFF, 0)`; built
+for Win32 it sends -1. It writes to `C:\PRB\LBINDEX.TXT` (Win16) or
+`C:\PRB\LBIDX32.TXT` (Win32), and with the command line `stay` stays in
+Windows.
 
 Both were built with Open Watcom C 2.0 beta (December 2026):
 
@@ -52,10 +53,13 @@ program's -1 is:
   item selected; the combo box's field empties. One past the end, or
   8000h, returns LB_ERR and keeps the selection.
 - LB_SETSEL with -1 (FFFFh in lParam's low word, or -1 in all of
-  lParam) selects or unselects every item and returns 0.
+  lParam) selects or unselects every item and returns 0. With TRUE and
+  an item's index it moves the caret to the item, in an
+  `LBS_EXTENDEDSEL` and an `LBS_MULTIPLESEL` list alike; with FALSE, or
+  with -1, it leaves the caret.
 - LB_SETITEMDATA and CB_SETITEMDATA with -1 give every item the data
   and return 1.
-- LB_SETTOPINDEX with -1 returns LB_ERR and keeps the top item.
+- LB_SETTOPINDEX with -1 or -2 returns LB_ERR and keeps the top item.
 - LB_SETCARETINDEX with -1 returns 0 and takes the caret off every
   item: LB_GETCARETINDEX then returns -1.
 - LB_GETSEL, LB_GETTEXTLEN, LB_GETTEXT, LB_GETITEMDATA, LB_DELETESTRING,
@@ -72,11 +76,7 @@ LB_SETCURSEL FFFFh kept the selection, which is #4017.
 
 ## What the branch does
 
-The Win16 and the Win32 results are the same. They match Windows 98 SE
-but for two lines of behaviour that this change doesn't touch:
-
-- LB_SETSEL with TRUE and an item's index moves the caret to that item
-  on Windows 98 SE, and keeps it on the branch.
-- The combo box's selection field is 20 pixels high on the branch,
-  where Windows 98 SE gives 18, and CB_SETITEMHEIGHT with -1 returns the
-  height it was given and makes the field 2 pixels higher than that.
+The Win16 and the Win32 results of the branch are the same as Windows
+98 SE's, line for line. The probe reads the combo box's selection field
+height only through CB_GETITEMHEIGHT, so it doesn't show whether the
+field's window is as high as on Windows 98 SE (#4696).

@@ -1756,7 +1756,16 @@ pub fn listbox_proc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             Some(i) => i.selected as i32,
             None => LB_ERR,
         },
-        LB_SETSEL => c.set_selection(cpu, lp as i32, wp != 0, false),
+        LB_SETSEL => {
+            let r = c.set_selection(cpu, lp as i32, wp != 0, false);
+            // Windows 98 moves the caret to an item that LB_SETSEL selects,
+            // and leaves it for -1 and for an item it unselects
+            // (fixtures/probe-win16-listbox-index).
+            if r != LB_ERR && wp != 0 && (0..c.l.count()).contains(&(lp as i32)) {
+                c.set_caret_index(lp as i32, false);
+            }
+            r
+        }
         LB_SETCURSEL => {
             if c.l.multi_select() {
                 LB_ERR
