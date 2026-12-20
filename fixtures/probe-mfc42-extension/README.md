@@ -9,8 +9,11 @@ Both call ordinal 1182 twice on their own static extension record.
 Neither runtime names this export. The call removes both arguments,
 returns true and sets the initialization flag and both handles. The
 extension gets the module's class list with the newest class first.
-The module head becomes null. A second call with the same arguments
-retains the extension's list. Both examples have no OLE factories.
+The module head becomes null. The second DLL then registers a third
+class before calling ordinal 1182 again. The module still points to
+that third class after the repeat. The extension still points to the
+second class, whose next link points to the first. The first class's
+next link is null after both calls. Both examples have no OLE factories.
 The probe uses only the default module state. It does not construct
 a CDynLinkLibrary or test extension unloading.
 

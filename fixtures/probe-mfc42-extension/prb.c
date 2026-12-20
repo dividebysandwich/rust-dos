@@ -35,7 +35,8 @@ static DWORD base(void) {
 }
 static DWORD first[]={ (DWORD)"First",4,0xffff,0,(DWORD)base,0 };
 static DWORD second[]={ (DWORD)"Second",4,0xffff,0,(DWORD)base,0 };
-static DWORD a[4],b[4];
+static DWORD third[]={ (DWORD)"Third",4,0xffff,0,(DWORD)base,0 };
+static DWORD a[4],b[4],c[4];
 static struct {
   BOOL initialized;
   HMODULE module, resource;
@@ -70,6 +71,7 @@ static void attach(HMODULE self, int populated) {
     with_arg(fn(266),a,(DWORD)first);
     with_arg(fn(266),b,(DWORD)second);
   }
+  line("before third=%d",state[8]==(DWORD)third);
   line("before empty=%d second=%d",!state[8],state[8]==(DWORD)second);
   __asm {
     mov saved,esp
@@ -87,6 +89,7 @@ static void attach(HMODULE self, int populated) {
        ext.module==self,ext.resource==self,!ext.factories);
   line("classes null=%d second=%d next first=%d",
        !ext.classes,ext.classes==second,second[5]==(DWORD)first);
+  line("first tail null=%d after third=%d",!first[5],state[8]==(DWORD)third);
   line("after empty=%d second=%d",!state[8],state[8]==(DWORD)second);
 }
 
@@ -96,6 +99,8 @@ BOOL WINAPI entry(HINSTANCE self,DWORD why,LPVOID unused) {
     if (file==INVALID_HANDLE_VALUE) ExitProcess(6);
     SetFilePointer(file,0,NULL,FILE_END);
     attach(self,GetModuleHandleA("CLASS.DLL")!=NULL);
+    if (GetModuleHandleA("CLASS.DLL"))
+        with_arg(fn(266),c,(DWORD)third);
     line("again");
     attach(self,0);
     CloseHandle(file);

@@ -1,35 +1,43 @@
 loaded=C:\WINDOWS\SYSTEM\MFC42.DLL
 names=0
 start empty=1
+before third=0
 before empty=1 second=0
 result=1 cleaned=1 initialized=1
 module=self 1 resource=self 1 factories=null 1
 classes null=1 second=0 next first=0
+first tail null=1 after third=0
 after empty=1 second=0
 again
 loaded=C:\WINDOWS\SYSTEM\MFC42.DLL
 names=0
 start empty=1
+before third=0
 before empty=1 second=0
 result=1 cleaned=1 initialized=1
 module=self 1 resource=self 1 factories=null 1
 classes null=1 second=0 next first=0
+first tail null=1 after third=0
 after empty=1 second=0
 loaded=C:\WINDOWS\SYSTEM\MFC42.DLL
 names=0
 start empty=1
+before third=0
 before empty=0 second=1
 result=1 cleaned=1 initialized=1
 module=self 1 resource=self 1 factories=null 1
 classes null=0 second=1 next first=1
+first tail null=1 after third=0
 after empty=1 second=0
 again
 loaded=C:\WINDOWS\SYSTEM\MFC42.DLL
 names=0
-start empty=1
-before empty=1 second=0
+start empty=0
+before third=1
+before empty=0 second=0
 result=1 cleaned=1 initialized=1
 module=self 1 resource=self 1 factories=null 1
 classes null=0 second=1 next first=1
-after empty=1 second=0
+first tail null=1 after third=1
+after empty=0 second=0
 done
