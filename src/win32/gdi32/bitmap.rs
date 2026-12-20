@@ -1496,7 +1496,7 @@ fn take_upload_time(
         dib_costs::instructions(
             cpu.model,
             depth,
-            |m| m.convert_ns(info, codes, start, lines, &palette),
+            |m| m.convert_ns(info, codes, start, lines, &palette, None),
             |m| ninety_eight(m, fresh),
         )
     } else {
@@ -1548,7 +1548,8 @@ fn device_dest(cpu: &Cpu, hdc: u32) -> Option<upload::Dest> {
 /// `Shim::Win31DibCosts`: the conversion of the scan lines `start` to
 /// `start + lines` of the DIB `info` at `bits` through `hdc`, and what
 /// the call took beyond it and the blit for the `pixels` it draws
-/// (`dib_costs::Draw`). Windows 98's calls take a blit's time alone,
+/// (`dib_costs::Draw`), and of uncompressed bits only the `part` it
+/// draws, its columns and rows. Windows 98's calls take a blit's time alone,
 /// which `draw::blit_from` charges for both. A SetDIBitsToDevice into a
 /// memory DC keeps Windows 98's time: WfW's failed in 18 us
 /// (`call_to_device`), which rust-dos doesn't model (#4700).
@@ -1561,6 +1562,7 @@ fn take_win31_device_time(
     start: u32,
     lines: u32,
     pixels: u64,
+    part: (u32, u32),
     stretch: bool,
 ) {
     if cpu.bus.guest_faulted() {
@@ -1594,7 +1596,7 @@ fn take_win31_device_time(
         cpu.model,
         depth,
         |m| {
-            let ns = m.convert_ns(info, &codes, start, lines, &palette)?;
+            let ns = m.convert_ns(info, &codes, start, lines, &palette, Some(part))?;
             Some(ns + m.draw_ns(draw, pixels))
         },
         |m| upload::instructions(m, depth, dest, info, &codes, start, lines, fresh, true),
@@ -1838,7 +1840,7 @@ pub fn set_di_bits_to_device(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         let top_scan = ys + h - 1;
         (start as i32 + n - 1 - top_scan, n)
     };
-    let _ = (height, rows);
+    let _ = height;
     let (x0, y0) = dc.to_device(xd as i32, yd as i32);
     let source = Source {
         surface: src,
@@ -1854,21 +1856,33 @@ pub fn set_di_bits_to_device(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         0x00CC_0020,
     );
     let converted = lines.min((height as u32).saturating_sub(start));
-    let pixels = u64::from(w.unsigned_abs()) * u64::from(h.unsigned_abs());
-    take_win31_device_time(cpu, hdc, &info, bits, start, converted, pixels, false);
+    // The rows drawn: the source rectangle's that this band holds.
+    let (from, to) = if h >= 0 { (top, top + h) } else { (top + h, top) };
+    let drawn_rows = (to.min(rows) - from.max(0)).max(0) as u32;
+    let pixels = u64::from(w.unsigned_abs()) * u64::from(drawn_rows);
+    let part = (w.unsigned_abs(), drawn_rows);
+    take_win31_device_time(cpu, hdc, &info, bits, start, converted, pixels, part, false);
     Some(lines.min(height as u32))
 }
 
 /// StretchDIBits(hdc, xdst, ydst, wdst, hdst, xsrc, ysrc, wsrc, hsrc,
 /// bits, info, usage, rop): the scan lines of the DIB.
 pub fn stretch_di_bits(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    stretch_dib(cpu, args, false)
+    stretch(cpu, args, false, true)
 }
 
 /// StretchDIBits, with a DIB of more than 8 bits a pixel stretched and
 /// dithered to the halftone palette when `halftone` is set, as DrawDib
-/// draws one on a display of 256 colours (`dither`).
+/// draws one on a display of 256 colours (`dither`). It takes Windows
+/// 98's time with `Shim::Win31DibCosts` too: WfW's DrawDib wasn't
+/// measured.
 pub fn stretch_dib(cpu: &mut Cpu, args: &[u32], halftone: bool) -> Option<u32> {
+    stretch(cpu, args, halftone, false)
+}
+
+/// `stretch_dib`, taking WfW's time for a Win16 task's StretchDIBits
+/// with `Shim::Win31DibCosts` when `win31`.
+fn stretch(cpu: &mut Cpu, args: &[u32], halftone: bool, win31: bool) -> Option<u32> {
     let [hdc, xd, yd, wd, hd, xs, ys, ws, hs, bits, at, usage, rop] = args.try_into().unwrap();
     let Some(dc) = gdi(cpu).dc(hdc).cloned() else {
         set_error(cpu, ERROR_INVALID_HANDLE);
@@ -1920,9 +1934,11 @@ pub fn stretch_dib(cpu: &mut Cpu, args: &[u32], halftone: bool) -> Option<u32> {
     };
     let used = source.is_some();
     draw::blit_from(cpu, hdc, (x0, y0, x1, y1), source, rop);
-    if used {
+    if used && win31 {
         let pixels = u64::from((x1 - x0).unsigned_abs()) * u64::from((y1 - y0).unsigned_abs());
-        take_win31_device_time(cpu, hdc, &info, bits, 0, height as u32, pixels, true);
+        let cols = (ws as i32).unsigned_abs().min(info.width.unsigned_abs());
+        let part = (cols, (hs as i32).unsigned_abs().min(height.unsigned_abs()));
+        take_win31_device_time(cpu, hdc, &info, bits, 0, height as u32, pixels, part, true);
     }
     Some(height as u32)
 }

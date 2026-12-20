@@ -589,6 +589,9 @@ python fit_wfw.py results/486-trio64-w16-wfw311.txt \
   16, 7.2 ms and 81 ns at 32; to the window 7.4 ms and 152 ns a pixel
   more at 8 bits, and 123 and 184 ns with no fixed cost at 16 and 32.
   The Pentium II's to the window took 94 ns a pixel more at 8 bits.
+  `fit_wfw.py`'s `draw` lines take off the blit rust-dos charges for
+  each (`draw.rs`), which leaves the costs a pixel `dib_costs.rs`
+  charges: 111 ns to the window at 8 bits on the 486.
 - CreateCompatibleBitmap took 0.11 to 0.54 ms, a monochrome CreateBitmap
   0.11 ms, and CreateDIBitmap without bits as long as
   CreateCompatibleBitmap of its size with a table of 2 or 256 colours
@@ -597,7 +600,8 @@ python fit_wfw.py results/486-trio64-w16-wfw311.txt \
   192x96 and up: KERNEL growing its global heap, which took about 7 ms
   on the 486 when it had no free block for a new one
   (fixtures/probe-win16-resource-time, `grow_` of `STEP16.EXE`). The
-  fixed costs of StretchDIBits above look like the same step (#4731).
+  fixed costs of StretchDIBits above look like the same step, and
+  `dib_costs.rs` leaves them out (#4731).
 - Into a monochrome bitmap, SetDIBits of a 2-colour DIB took 0.06, 1.21
   and 3.98 ms at 1x1, 192x96 and 416x158, of 8-bit bits 0.51, 6.56 and
   21.96 ms, of RLE8 codes 1.34, 13.6 and 31.4 ms (`m-486-...`). The

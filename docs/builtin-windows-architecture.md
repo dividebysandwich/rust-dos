@@ -1017,8 +1017,10 @@ and Trio64 of the Windows 98 SE results, at 640x480 and 8 bits a pixel
 `fixtures/probe-win16-resource-time/` and `fixtures/probe-win16-ticks/`,
 each README's "Windows for Workgroups 3.11"); the upload and resource
 probes also at 16 and 32 bits a pixel, and on a Pentium II 350 with the
-same card, whose costs the shims charge the families after the 486.
-Against Windows 98 SE on the 486:
+same card. The resource shim gives the families after the 486 the
+Pentium II's costs; the DIB shim gives each family the costs of the
+machine whose Windows 98 SE time for the call is nearer its own, in the
+ratio of the two. Against Windows 98 SE on the 486:
 
 - SetDIBits of a DIB with 256 colours spends about 7.4 ms a call before
   the first pixel: GDI matches each colour of the table to the palette

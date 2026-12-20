@@ -15,7 +15,10 @@ a run take more than RLE8's, and each uncompressed case its cost a
 pixel once the call's, the lines' and the table's are taken off.
 
 From CALW16's log: each drawing call at 192x96 and 416x158 less the
-SetDIBits of the same size, as a fixed cost and one a pixel.
+SetDIBits of the same size, as a fixed cost and one a pixel, and the
+same less the blit that rust-dos charges for it (`draw.rs`'s I486 and
+PENTIUM_II costs, the machine taken from the log's name): the `draw`
+lines, whose costs a pixel are `dib_costs.rs`'s `Draw` costs.
 
     python fit_wfw.py results/486-trio64-w16-wfw311.txt \\
         results/w31-486-trio64-w16-8-wfw311.txt
@@ -31,6 +34,14 @@ W, H = model.W, model.H
 # The default palette's 20 entries: the table's black is its first,
 # white its last, the ramp's colours none of them.
 DEFAULT = 20
+
+
+# rust-dos's blit costs (src/win32/gdi32/draw.rs, I486 and PENTIUM_II):
+# a call's ns, ps a byte and ps a line, to the screen and into a bitmap.
+BLIT = {
+    "486": {"screen": (49_800, 42_570, 245_000), "memory": (43_300, 11_540, 318_000)},
+    "pii": {"screen": (12_500, 18_000, 0), "memory": (10_700, 2_200, 0)},
+}
 
 
 def compares(case, entries):
@@ -117,17 +128,25 @@ def main(args):
 
     if len(args) > 1 and os.path.exists(args[1]):
         calls, _ = model.read(args[1])
-        for call in ("to_window", "stretch", "stretch_window"):
+        blit = BLIT["pii" if "pii" in os.path.basename(args[1]) else "486"]
+        for call, target in (("to_window", "screen"), ("stretch", "memory"),
+                             ("stretch_window", "screen")):
             pts = []
             for w, h in ((192, 96), (416, 158)):
                 k = f"{call}_{w}x{h}"
                 if k in calls and f"set_{w}x{h}" in calls:
-                    pts.append((w * h, calls[k] - calls[f"set_{w}x{h}"]))
+                    fixed, byte, line = blit[target]
+                    ns = fixed + w * h * bpp / 8 * byte / 1000 + h * line / 1000
+                    more = calls[k] - calls[f"set_{w}x{h}"]
+                    pts.append((w * h, more, more - ns))
             if len(pts) == 2:
-                (x1, y1), (x2, y2) = pts
+                (x1, y1, d1), (x2, y2, d2) = pts
                 px = (y2 - y1) / (x2 - x1)
                 print(f"  {call:15} {(y1 - px * x1) / 1e6:7.3f} ms and {px:6.1f} ns a pixel"
                       " more than SetDIBits")
+                px = (d2 - d1) / (x2 - x1)
+                print(f"  draw {call:10} {(d1 - px * x1) / 1e6:7.3f} ms and {px:6.1f} ns a pixel"
+                      " more than SetDIBits and the blit")
 
 
 if __name__ == "__main__":

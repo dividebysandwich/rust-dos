@@ -926,6 +926,7 @@ const CREATE_COMPATIBLE_BITMAP: u16 = 51;
 const SET_DI_BITS: u16 = 440;
 const CREATE_DI_BITMAP: u16 = 442;
 const SET_DI_BITS_TO_DEVICE: u16 = 443;
+const STRETCH_DI_BITS: u16 = 439;
 
 /// Where `dib_cost_program` keeps its count of calls left: an offset in
 /// DS.
@@ -940,6 +941,8 @@ enum DibCall {
     Create,
     /// SetDIBitsToDevice to the screen.
     ToDevice,
+    /// StretchDIBits to the screen at 1:1, SRCCOPY.
+    Stretch,
 }
 
 /// The colour table of fixtures/probe-gdi-upload's cal.c (`make_table`):
@@ -1022,6 +1025,16 @@ fn dib_cost_program(call: DibCall, palette: bool, times: u8) -> Vec<u8> {
             far(&mut code, &mut bits_at);
             far(&mut code, &mut info_at);
             code.push(0).call("GDI", SET_DI_BITS_TO_DEVICE);
+        }
+        DibCall::Stretch => {
+            code.emit(&[0x57]); // hdc
+            for v in [0, 0, 1, 1, 0, 0, 1, 1] {
+                code.push(v); // x, y, width, height, source x, y, width, height
+            }
+            far(&mut code, &mut bits_at);
+            far(&mut code, &mut info_at);
+            code.push(0).push(0x00CC).push(0x0020); // DIB_RGB_COLORS, SRCCOPY
+            code.call("GDI", STRETCH_DI_BITS);
         }
     }
     code.emit(&[0xFF, 0x0E, LEFT, 0]); // dec word [LEFT]
@@ -1150,4 +1163,20 @@ fn windows_3_1_s_set_dibits_to_device_converts_and_create_dibitmap_does_not() {
         ms <= 15,
         "{ms} ms for ten SetDIBitsToDevice without the shim"
     );
+}
+
+/// StretchDIBits converts the DIB as SetDIBits does on Windows for
+/// Workgroups 3.11, 7.47 ms for the 1x1 DIB with 256 colours, and takes
+/// 109 ns a pixel more to the window (`stretch_window_` of
+/// `w31-486-trio64-w16-8-wfw311.txt`); Windows 98's took about 0.3 ms.
+#[test]
+fn windows_3_1_s_stretch_dibits_converts_too() {
+    let call = DibCall::Stretch;
+    let ms = dib_cost_ms("dib_win31_stretch", call, false, 10, DIB_COSTS);
+    assert!(
+        (72..=80).contains(&ms),
+        "{ms} ms for ten StretchDIBits with the shim"
+    );
+    let ms = dib_cost_ms("dib_98_stretch", call, false, 10, Shims::NONE);
+    assert!(ms <= 15, "{ms} ms for ten StretchDIBits without the shim");
 }

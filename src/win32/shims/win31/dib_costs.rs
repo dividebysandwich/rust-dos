@@ -33,9 +33,13 @@
 //! SetDIBitsToDevice and StretchDIBits take the conversion's time, the
 //! blit's (`gdi32::draw::take_blit_time`) and what the probe measured
 //! beyond the two at 192x96 and 416x158, as a fixed cost and one a pixel
-//! drawn (`Draw`). Some of these fixed costs are 5 to 7 ms on the 486:
-//! KERNEL growing its global heap for a block the call takes and gives
-//! back, which the probe's loop paid on each call (#4731).
+//! drawn (`Draw`). StretchDIBits also took a fixed 5 to 7.4 ms on the
+//! 486: KERNEL growing its global heap for a block the call takes and
+//! gives back, which the probe's loop paid on each call. Whether a call
+//! pays it depends on the heap's free blocks, which rust-dos doesn't
+//! keep, so it isn't charged (#4731). DrawDib's drawing, which goes
+//! through the same StretchDIBits code (`gdi32::bitmap::stretch_dib`),
+//! keeps Windows 98's time: WfW's DrawDib wasn't measured.
 //!
 //! Families between the two machines take the costs of the one whose
 //! Windows 98 SE time for the same call is nearer, in the ratio of
@@ -75,14 +79,19 @@ pub struct Model {
     run: f64,
     literal: f64,
     packet: f64,
-    /// What RLE4 codes take more than RLE8's: an encoded pixel, a run.
+    /// What RLE4 codes take more than RLE8's: an encoded pixel, a run (a
+    /// fit below zero, -0.1 ns, is 0).
     rle4: [f64; 2],
     /// A pixel of uncompressed bits of 1, 4, 8, 16, 24 and 32 bits;
     /// None where WfW refused them.
     rgb: [Option<f64>; 6],
     /// What each of `Draw`'s calls took more than the conversion and the
-    /// blit: fixed, and a pixel drawn, from two sizes (a fixed cost that
-    /// came out below zero, by 0.1 ms or less, is 0).
+    /// blit: fixed, and a pixel drawn, from two sizes (`fit_wfw.py`'s
+    /// `draw` lines). The fixed costs are 0: those that came out below
+    /// zero did by 0.1 ms or less, and StretchDIBits's 5 to 7.4 ms on the
+    /// 486 (0.2 to 0.6 ms on the Pentium II) are KERNEL growing its heap
+    /// for the call's own block, which depends on what the program holds
+    /// (#4731) and which the probe's loop paid on each call.
     to_window: [f64; 2],
     stretch: [f64; 2],
     stretch_window: [f64; 2],
@@ -104,8 +113,8 @@ const I486_8: Model = Model {
     rle4: [75.7, 262.7],
     rgb: [Some(355.8), Some(390.2), Some(398.2), None, Some(15_900.2), Some(15_900.2)],
     to_window: [0.0, 111.1],
-    stretch: [4_981_938.0, 155.4],
-    stretch_window: [7_356_302.0, 108.6],
+    stretch: [0.0, 155.4],
+    stretch_window: [0.0, 108.6],
 };
 
 /// The 486 at 16 bits a pixel: `486-trio64-w16-16-wfw311.txt`,
@@ -124,7 +133,7 @@ const I486_16: Model = Model {
     rle4: [46.2, 256.7],
     rgb: [Some(414.3), Some(404.9), Some(427.3), Some(504.3), Some(825.4), Some(825.4)],
     to_window: [0.0, 36.7],
-    stretch: [7_151_870.0, 18.8],
+    stretch: [0.0, 18.8],
     stretch_window: [0.0, 37.2],
 };
 
@@ -144,7 +153,7 @@ const I486_32: Model = Model {
     rle4: [76.2, 288.7],
     rgb: [Some(472.2), Some(488.9), Some(488.7), None, Some(527.2), Some(527.2)],
     to_window: [0.0, 13.4],
-    stretch: [7_176_350.0, 34.4],
+    stretch: [0.0, 34.4],
     stretch_window: [0.0, 13.0],
 };
 
@@ -165,8 +174,8 @@ const PENTIUM_II_8: Model = Model {
     rle4: [0.1, 7.6],
     rgb: [Some(10.0), Some(14.3), Some(14.3), None, Some(1_017.2), Some(986.8)],
     to_window: [0.0, 76.3],
-    stretch: [202_758.0, 13.2],
-    stretch_window: [394_656.0, 76.3],
+    stretch: [0.0, 13.2],
+    stretch_window: [0.0, 76.3],
 };
 
 /// The Pentium II at 16 bits a pixel: `pii350-trio64-w16-16-wfw311.txt`,
@@ -185,7 +194,7 @@ const PENTIUM_II_16: Model = Model {
     rle4: [0.0, 5.8],
     rgb: [Some(14.7), Some(12.9), Some(14.3), Some(20.1), Some(28.7), Some(28.6)],
     to_window: [0.0, 30.0],
-    stretch: [596_371.0, 2.3],
+    stretch: [0.0, 2.3],
     stretch_window: [0.0, 29.9],
 };
 
@@ -205,7 +214,7 @@ const PENTIUM_II_32: Model = Model {
     rle4: [0.0, 2.6],
     rgb: [Some(9.4), Some(12.9), Some(14.4), None, Some(18.7), Some(18.7)],
     to_window: [0.0, 54.0],
-    stretch: [609_498.0, 3.9],
+    stretch: [0.0, 3.9],
     stretch_window: [0.0, 54.0],
 };
 
@@ -261,7 +270,12 @@ impl Model {
     /// refused in 15 us (`rgb8_set_topdown`), and 0x8000 lines or more,
     /// of which WfW took 93.6 ms for one RLE8 DIB of 158 lines on the 486
     /// (`scan_lines_ffff`). rust-dos doesn't refuse those calls (#4700),
-    /// so they keep Windows 98's time.
+    /// so they keep Windows 98's time. With `part`, the columns and rows
+    /// that a SetDIBitsToDevice or StretchDIBits draws of uncompressed
+    /// bits, only those are charged: the probe drew whole pictures alone,
+    /// and a program that draws tiles from a large sheet would otherwise
+    /// pay for the whole sheet on each call. RLE codes are walked from
+    /// `start` in any case.
     pub fn convert_ns(
         &self,
         info: &DibInfo,
@@ -269,6 +283,7 @@ impl Model {
         start: u32,
         lines: u32,
         palette: &[u32],
+        part: Option<(u32, u32)>,
     ) -> Option<f64> {
         if info.top_down() || lines >= 0x8000 {
             return None;
@@ -295,8 +310,9 @@ impl Model {
             (BI_RGB, bpp @ (1 | 4 | 8 | 16 | 24 | 32)) => {
                 let slot = [1, 4, 8, 16, 24, 32].iter().position(|&b| b == bpp)?;
                 let rate = self.rgb[slot]?;
-                let pixels = info.width.max(0) as f64 * f64::from(lines);
-                self.call + self.line * f64::from(lines) + rate * pixels
+                let (cols, rows) = part.unwrap_or((info.width.max(0) as u32, lines));
+                let pixels = f64::from(cols) * f64::from(rows);
+                self.call + self.line * f64::from(rows) + rate * pixels
             }
             _ => return None,
         };
@@ -427,32 +443,32 @@ mod tests {
         let default = static_colors().to_vec();
         let tiny = info(1, 1, 8, BI_RLE8, table(256));
         close(
-            m.convert_ns(&tiny, &rle8(1, 1, 1), 0, 1, &default).unwrap(),
+            m.convert_ns(&tiny, &rle8(1, 1, 1), 0, 1, &default, None).unwrap(),
             7.47,
         );
         let two = info(1, 1, 8, BI_RLE8, table(2));
         close(
-            m.convert_ns(&two, &rle8(1, 1, 1), 0, 1, &default).unwrap(),
+            m.convert_ns(&two, &rle8(1, 1, 1), 0, 1, &default, None).unwrap(),
             0.0908,
         );
         let codes = rle8(416, 158, 28);
         let frame = info(416, 158, 8, BI_RLE8, table(256));
-        close(m.convert_ns(&frame, &codes, 0, 158, &default).unwrap(), 27.5);
+        close(m.convert_ns(&frame, &codes, 0, 158, &default, None).unwrap(), 27.5);
         let same = table(256);
-        close(m.convert_ns(&frame, &codes, 0, 158, &same).unwrap(), 63.875);
+        close(m.convert_ns(&frame, &codes, 0, 158, &same, None).unwrap(), 63.875);
         let other: Vec<u32> = (0..256u32)
             .map(|i| (255 - i) | (((i * 3) & 0xFF) << 8) | ((i ^ 0x5A) << 16))
             .collect();
-        close(m.convert_ns(&frame, &codes, 0, 158, &other).unwrap(), 107.25);
+        close(m.convert_ns(&frame, &codes, 0, 158, &other, None).unwrap(), 107.25);
         let mut pal = frame.clone();
         pal.pal_indices = Some((0..256).collect());
-        close(m.convert_ns(&pal, &codes, 0, 158, &same).unwrap(), 20.357);
+        close(m.convert_ns(&pal, &codes, 0, 158, &same, None).unwrap(), 20.357);
         let rgb8 = info(416, 158, 8, 0, table(256));
-        close(m.convert_ns(&rgb8, &[], 0, 158, &default).unwrap(), 33.75);
+        close(m.convert_ns(&rgb8, &[], 0, 158, &default, None).unwrap(), 33.75);
         let rgb24 = info(416, 158, 24, 0, Vec::new());
-        close(m.convert_ns(&rgb24, &[], 0, 158, &default).unwrap(), 1045.5);
+        close(m.convert_ns(&rgb24, &[], 0, 158, &default, None).unwrap(), 1045.5);
         let rgb16 = info(416, 158, 16, 0, Vec::new());
-        assert_eq!(m.convert_ns(&rgb16, &[], 0, 158, &default), None);
+        assert_eq!(m.convert_ns(&rgb16, &[], 0, 158, &default, None), None);
     }
 
     /// On a desktop of 16 bits a pixel the palette in the DC makes no
@@ -466,12 +482,62 @@ mod tests {
         let codes = rle8(416, 158, 28);
         let frame = info(416, 158, 8, BI_RLE8, table(256));
         let m = &I486_16;
-        close(m.convert_ns(&frame, &codes, 0, 158, &default).unwrap(), 23.75);
-        close(m.convert_ns(&frame, &codes, 0, 158, &table(256)).unwrap(), 23.75);
+        close(m.convert_ns(&frame, &codes, 0, 158, &default, None).unwrap(), 23.75);
+        close(m.convert_ns(&frame, &codes, 0, 158, &table(256), None).unwrap(), 23.75);
         let rgb16 = info(416, 158, 16, 0, Vec::new());
-        close(m.convert_ns(&rgb16, &[], 0, 158, &default).unwrap(), 33.31);
+        close(m.convert_ns(&rgb16, &[], 0, 158, &default, None).unwrap(), 33.31);
         let p = &PENTIUM_II_8;
-        close(p.convert_ns(&frame, &codes, 0, 158, &default).unwrap(), 2.028);
+        close(p.convert_ns(&frame, &codes, 0, 158, &default, None).unwrap(), 2.028);
+    }
+
+    /// The 416x158 RLE8 frame through the default palette on the models
+    /// the other tests leave out: the 486 at 32 bits a pixel and the
+    /// Pentium II at 16 and 32 (`table_256` of their logs).
+    #[test]
+    fn the_other_models_take_their_logs_time() {
+        let default = static_colors().to_vec();
+        let codes = rle8(416, 158, 28);
+        let frame = info(416, 158, 8, BI_RLE8, table(256));
+        for (m, ms) in [
+            (&I486_32, 24.792),
+            (&PENTIUM_II_16, 1.6396),
+            (&PENTIUM_II_32, 1.6364),
+        ] {
+            close(m.convert_ns(&frame, &codes, 0, 158, &default, None).unwrap(), ms);
+        }
+    }
+
+    /// A drawing call is the conversion, rust-dos's blit (`draw.rs`'s
+    /// costs, written out here) and `draw_ns`: SetDIBitsToDevice of the
+    /// frame to the window on the 486 at 8 bits took 37.56 ms
+    /// (`to_window_416x158` of `w31-486-trio64-w16-8-wfw311.txt`), and
+    /// StretchDIBits to the window on the Pentium II 8.63 ms
+    /// (`w31-pii350-...`), of which the model leaves out the 0.39 ms heap
+    /// step. Only the uncompressed part drawn is converted.
+    #[test]
+    fn drawing_calls_take_the_conversion_the_blit_and_the_rest() {
+        let default = static_colors().to_vec();
+        let codes = rle8(416, 158, 28);
+        let frame = info(416, 158, 8, BI_RLE8, table(256));
+        let px = 416 * 158;
+        let blit = 49_800.0 + px as f64 * 42.57 + 158.0 * 245.0;
+        let m = &I486_8;
+        let ns = m.convert_ns(&frame, &codes, 0, 158, &default, None).unwrap()
+            + blit
+            + m.draw_ns(Draw::ToWindow, px);
+        assert!((ns / 37.5625e6 - 1.0).abs() < 0.01, "{ns} ns");
+        let p = &PENTIUM_II_8;
+        let blit = 12_500.0 + px as f64 * 18.0;
+        let ns = p.convert_ns(&frame, &codes, 0, 158, &default, None).unwrap()
+            + blit
+            + p.draw_ns(Draw::StretchWindow, px);
+        assert!((ns / 8.6333e6 - 1.0).abs() < 0.05, "{ns} ns");
+        assert_eq!(m.draw_ns(Draw::Stretch, 0), 0.0);
+        // A 32x32 tile of uncompressed bits from a 416x158 sheet.
+        let sheet = info(416, 158, 8, 0, table(256));
+        let whole = m.convert_ns(&sheet, &[], 0, 158, &default, None).unwrap();
+        let tile = m.convert_ns(&sheet, &[], 0, 158, &default, Some((32, 32))).unwrap();
+        assert!(whole - tile > 20e6, "{whole} against {tile}");
     }
 
     /// What WfW refused or did otherwise keeps Windows 98's time: a
@@ -482,13 +548,13 @@ mod tests {
         let m = &I486_8;
         let default = static_colors().to_vec();
         let top_down = info(416, -158, 8, 0, table(256));
-        assert_eq!(m.convert_ns(&top_down, &[], 0, 158, &default), None);
+        assert_eq!(m.convert_ns(&top_down, &[], 0, 158, &default, None), None);
         let codes = rle8(416, 158, 28);
         let rle = info(416, 158, 8, BI_RLE8, table(256));
-        assert_eq!(m.convert_ns(&rle, &codes, 0, 0xFFFF, &default), None);
-        assert!(m.convert_ns(&rle, &codes, 0, 159, &default).is_some());
+        assert_eq!(m.convert_ns(&rle, &codes, 0, 0xFFFF, &default, None), None);
+        assert!(m.convert_ns(&rle, &codes, 0, 159, &default, None).is_some());
         let fields = info(416, 158, 32, 3, Vec::new());
-        assert_eq!(m.convert_ns(&fields, &[], 0, 158, &default), None);
+        assert_eq!(m.convert_ns(&fields, &[], 0, 158, &default, None), None);
     }
 
     /// The 486 and the Pentium II take their own machine's instructions,

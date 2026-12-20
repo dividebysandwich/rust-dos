@@ -145,8 +145,9 @@
 //! built-in Windows charges Windows 98 SE's time for converting DIBs
 //! (`gdi32::upload`) and for KERNEL's resource functions
 //! (`win16::resource`). Measured with the same probes on Windows for
-//! Workgroups 3.11 on the 486DX2-66 of those results, and on a Pentium
-//! II 350 for the later families (fixtures/probe-gdi-upload and
+//! Workgroups 3.11 on the 486DX2-66 of those results and on a Pentium
+//! II 350, whose costs the families after the 486 take as `dib_costs`
+//! and `win16::resource` say (fixtures/probe-gdi-upload and
 //! fixtures/probe-win16-resource-time, each README's "Windows for
 //! Workgroups 3.11"):
 //!

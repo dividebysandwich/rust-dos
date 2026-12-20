@@ -139,8 +139,9 @@ for 67 KB on the 486), as the file was in the cache from the program's
 start; `P10K`, PRELOAD, 0 ms,
 as Windows loaded it with the module; and the discardable ones 19 ms
 (`D10F`, the program's first) and 5 ms (`D10K`), 9 and 1 ms on the
-Pentium II. rust-dos charges neither of these first loads as they took
-(#4716, #4700).
+Pentium II. rust-dos's Windows 98 costs charge neither of these first
+loads as they took (#4716, #4737); `Win31ResourceCosts` charges
+`P10K`'s as a load of a resource in memory (#4700).
 
 In instructions of each CPU (#4248's rates, 13,569 and 102,494 a ms),
 a byte of a read costs the two about the same (0.79 and 0.81), and the

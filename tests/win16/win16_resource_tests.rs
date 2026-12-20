@@ -582,6 +582,7 @@ fn a_pentium_ii_takes_windows_3_1_s_resource_loads_as_measured_on_one() {
 /// bitmap without PRELOAD took 1 to 9 ms (`first_P10K`, `first_N10L`).
 /// Once freed it is read again as any other: two loads of 32 KB with
 /// the shim take one read's time, about 9.3 ms, and ten take nine.
+/// Without the shim the first load is a read, as on main.
 #[test]
 fn a_preload_resource_s_first_load_reads_nothing() {
     let (m, cycles) = (CpuModel::I486, 13_569);
@@ -591,4 +592,9 @@ fn a_preload_resource_s_first_load_reads_nothing() {
     assert!((17..=20).contains(&plain), "{plain} ms without PRELOAD");
     let ten = sized_loads_ms("resource_preload_ten", m, 0x8000, 0x0C70, cycles, 10, WIN31);
     assert!((81..=87).contains(&ten), "{ten} ms for ten loads");
+    // Windows 98's costs still read it the first time (#4737).
+    let none = Shims::NONE;
+    let p98 = sized_loads_ms("resource_preload_98", m, 0x8000, 0x0C70, cycles, 2, none);
+    let n98 = sized_loads_ms("resource_plain_98", m, 0x8000, 0x0C30, cycles, 2, none);
+    assert_eq!(p98, n98, "two loads without the shim, with PRELOAD and without");
 }

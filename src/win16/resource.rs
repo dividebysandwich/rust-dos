@@ -928,13 +928,16 @@ pub fn load(cpu: &mut Cpu, module: u16, hrsrc: u16) -> u16 {
     let Some((bytes, flags)) = data(cpu, index, hrsrc) else {
         return 0;
     };
-    // A PRELOAD resource is in memory from the module's start, so its
-    // first load reads nothing: 0 ms against 1 to 9 ms for the same
-    // bitmap without PRELOAD, on Windows 98 SE and WfW 3.11 alike
-    // (`first_P10K`, fixtures/probe-win16-resource-time). Once freed, it
-    // is read again as any other.
-    // `loaded` keeps (resource, 0) once a PRELOAD resource is read.
+    // A non-discardable PRELOAD resource is in memory from the module's
+    // start, so its first load reads nothing: 0 ms against 1 to 9 ms for
+    // the same bitmap without PRELOAD, on WfW 3.11 (`first_P10K`,
+    // fixtures/probe-win16-resource-time). Once freed, it is read again
+    // as any other. `loaded` keeps (resource, 0) once one is read. Only
+    // `Shim::Win31ResourceCosts` charges it so: Windows 98 SE's first
+    // load took 0 ms too, which its costs don't model yet (#4737).
     let preloaded = flags & RN_PRELOAD != 0
+        && flags & RN_DISCARDABLE == 0
+        && super::has_task_shim(cpu, Shim::Win31ResourceCosts)
         && !cpu.bus.win32.win16.modules[index].loaded.iter().any(|&(r, h)| r == hrsrc && h == 0);
     let size = (bytes.len() as u32).max(1);
     let handle = if flags & RN_DISCARDABLE != 0 {
