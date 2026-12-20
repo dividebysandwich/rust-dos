@@ -929,10 +929,12 @@ fn string_share(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 }
 fn string_lower(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
     let obj = cpu.ecx();
-    let mut bytes = string_bytes(cpu, obj)?;
+    let bytes = string_bytes(cpu, obj)?;
     let len = bytes.iter().position(|&b| b == 0).unwrap_or(bytes.len());
-    bytes[..len].make_ascii_lowercase();
-    assign(cpu, obj, &bytes)
+    assign(cpu, obj, &bytes)?;
+    let data = get(cpu, obj);
+    user32::text::char_lower_buff(cpu, &[data, len as u32])?;
+    Some(obj)
 }
 fn string_find(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let data = get(cpu, cpu.ecx());
@@ -1380,11 +1382,16 @@ fn dc_ctor(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
 }
 fn attach_graphics(cpu: &mut Cpu, handle: u32, map: u32) -> Option<u32> {
     let obj = cpu.ecx();
-    if handle == 0 || get(cpu, obj.wrapping_add(4)) != 0 || find_node(cpu, map, handle).is_some() {
+    if handle == 0 || get(cpu, obj.wrapping_add(4)) != 0 {
         return Some(0);
     }
-    let node = msvcrt::heap_alloc(cpu, 12)?;
-    link(cpu, map, node, obj, handle);
+    if let Some(node) = find_node(cpu, map, handle) {
+        // A second wrapper replaces the permanent mapping.
+        put(cpu, node.wrapping_add(4), obj);
+    } else {
+        let node = msvcrt::heap_alloc(cpu, 12)?;
+        link(cpu, map, node, obj, handle);
+    }
     put(cpu, obj.wrapping_add(4), handle);
     if map == DCS {
         put(cpu, obj.wrapping_add(8), handle);
@@ -1617,8 +1624,8 @@ fn mapped_message(cpu: &mut Cpu, t: &mut Task, map: u32) -> Next {
                 1 => vec![from_handle(cpu, wp, DCS).unwrap_or(0)],
                 10 | 14 => vec![wp, lp],
                 12 => vec![],
-                16 => vec![wp, lp & 0xffff, lp >> 16],
-                17 | 49 => vec![wp, x, y],
+                16 | 17 => vec![wp, lp & 0xffff, lp >> 16],
+                49 => vec![wp, x, y],
                 28 => vec![
                     wp & 0xffff,
                     from_handle(cpu, lp, WINDOWS).unwrap_or(0),

@@ -19,6 +19,11 @@ left self=1 refs=2 len=5 cap=64 <abcde>
 mid self=1 refs=-1 len=0 cap=0 <>
 concat self=1 refs=1 len=9 cap=64 <abcde.txt>
 null self=1 refs=-1 len=0 cap=0 <>
-time self=1 clock=1
+time self=1 bracket=1
+local day=31 hour=17 format=31 17
+ansi=1252 lower=e4,7a
+explicit len=3 last=66 end=0
 format self=1 refs=1 len=21 cap=64 <2000 January Saturday>
+resource self=1 refs=1 len=5 cap=64 <probe>
+resource self=1 refs=-1 len=0 cap=0 <>
 done

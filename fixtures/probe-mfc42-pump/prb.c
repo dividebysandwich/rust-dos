@@ -45,6 +45,7 @@ static DWORD call(WORD ord, void *self, int argc, DWORD a, DWORD b, DWORD c) {
 #define two(ord,obj,x,y) call(ord,obj,2,ptr(x),ptr(y),0)
 static DWORD app[256], av[41], top[64], vt[48];
 static int pumps, seen, phase;
+static DWORD child[64];
 static DWORD base_idle;
 static DWORD __fastcall idle(DWORD *self,DWORD unused,LONG count) {
   line("idle phase=%d count=%d",phase,count);
@@ -143,19 +144,24 @@ static void check_map(void) {
   add(8,WM_ACTIVATEAPP,14,ptr(activate));
   vt[12]=ptr(get_map);
   line("mapped=%u",SendMessageA(w,WM_APP+10,17,-23));
-  SendMessageA(w,WM_SIZE,0,MAKELPARAM(420,311));
-  SendMessageA(w,WM_KEYDOWN,65,MAKELPARAM(3,0x8102));
-  SendMessageA(w,WM_MOUSEMOVE,1,MAKELPARAM(-17,43));
-  SendMessageA(w,WM_ACTIVATE,MAKELONG(1,1),(LPARAM)w);
-  SendMessageA(w,WM_PAINT,0,0);
+  line("result WM_SIZE=%d",SendMessageA(w,WM_SIZE,0,MAKELPARAM(420,311)));
+  line("large size result=%d",SendMessageA(w,WM_SIZE,0,MAKELPARAM(-9,-7)));
+  line("result WM_KEYDOWN=%d",SendMessageA(w,WM_KEYDOWN,65,MAKELPARAM(3,0x8102)));
+  line("result WM_MOUSEMOVE=%d",SendMessageA(w,WM_MOUSEMOVE,1,MAKELPARAM(-17,43)));
+  line("result WM_ACTIVATE=%d",SendMessageA(w,WM_ACTIVATE,MAKELONG(1,1),(LPARAM)w));
+  line("result WM_PAINT=%d",SendMessageA(w,WM_PAINT,0,0));
   line("erase result=%u",SendMessageA(w,WM_ERASEBKGND,(WPARAM)dc,0));
-  SendMessageA(w,WM_WINDOWPOSCHANGING,0,(LPARAM)&p);
-  SendMessageA(w,WM_ACTIVATEAPP,1,345);
+  line("result WM_WINDOWPOSCHANGING=%d",SendMessageA(w,WM_WINDOWPOSCHANGING,0,(LPARAM)&p));
+  line("result WM_ACTIVATEAPP=%d",SendMessageA(w,WM_ACTIVATEAPP,1,345));
   vt[12]=old;
   ReleaseDC(w,dc);
 }
 static DWORD __fastcall window_pre(DWORD *self,DWORD unused,MSG *msg) {
   DWORD result=one(5290,self,msg);
+  if (msg->message==WM_APP+6 || msg->message==WM_APP+7) {
+    line("visit=%d child=%d",msg->message-WM_APP,self==child);
+    if (self==child && msg->message==WM_APP+7) return TRUE;
+  }
   if (msg->message==WM_APP+5) line("window pre=%u",result);
   return result;
 }
@@ -228,6 +234,21 @@ static DWORD __fastcall init(DWORD *self) {
   app[8]=ptr(top);
   check_map();
   geometry();
+  {
+    MSG msg={0};
+    HWND w=CreateWindowExA(0,"STATIC","child",WS_CHILD,0,0,50,40,
+                           (HWND)top[8],(HMENU)80,GetModuleHandleA(NULL),0);
+    zero(567,child);
+    child[0]=ptr(vt);
+    line("attach=%d",one(6242,child,w));
+    msg.hwnd=w;
+    msg.message=WM_APP+6;
+    line("declined=%d",one(5289,self,&msg));
+    msg.message=WM_APP+7;
+    line("consumed=%d",one(5289,self,&msg));
+    DestroyWindow(w);
+    zero(818,child);
+  }
   PostMessageA((HWND)top[8],WM_APP+3,0,0);
   return TRUE;
 }

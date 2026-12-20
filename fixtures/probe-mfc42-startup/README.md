@@ -13,8 +13,16 @@ changing case, substring search and slicing, concatenation and null
 construction. Negative and past-end indexes check the boundary cases.
 The string result occupies the hidden first argument. The helper
 checks the return pointer and stack balance for ordinary calls. It
-also reads the time into a four-byte result and formats a fixed
-timestamp at noon UTC on January 1, 2000.
+checks string IDs 117 and 118, present and absent respectively, in
+InitInstance. It checks case conversion on ANSI code page 1252 and
+releases a writable buffer at a length spanning an embedded NUL.
+
+Two calls to the CRT clock bracket the four-byte time result. For a
+fixed instant at 01:00 UTC on January 1, 2000 the reference CRT's
+local time is December 31 at 17:00. The helper checks the local day
+and hour alongside the MFC formatted result. The built-in CRT uses
+UTC, so both results there should give January 1 at 01:00. A second
+format at noon UTC checks the weekday and month names.
 
 Use an x86 Visual Studio 2019 developer command prompt with PowerShell.
 Set `$src` to this folder, `$build` to an empty private folder,

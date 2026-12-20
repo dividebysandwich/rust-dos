@@ -48,6 +48,16 @@ static void inspect(char *name, DWORD *s, DWORD ret) {
   line("%s self=%d refs=%d len=%d cap=%d <%s>", name, ret==ptr(s),
        data[-3], data[-2], data[-1], data);
 }
+static DWORD app[256], av[41];
+static DWORD __fastcall init(DWORD *self) {
+  DWORD a,r,i;
+  for (i=117;i<=118;i++) {
+    r=one(537,&a,i);
+    inspect("resource",&a,r);
+    zero(800,&a);
+  }
+  return FALSE;
+}
 void start(void) {
   DWORD list[32], sync[32], a, b, r, t, i;
   file = CreateFileA("C:\\PRB.TXT", GENERIC_WRITE, 0, NULL, CREATE_NEW, 0, NULL);
@@ -96,12 +106,40 @@ void start(void) {
   r = one(537,&a,NULL);
   inspect("null",&a,r);
   zero(800,&a);
-  r = one(3811,NULL,&t);
-  line("time self=%d clock=%d", r==ptr(&t), t>800000000);
+  {
+    unsigned char *buf;
+    HMODULE crt=GetModuleHandleA("MSVCRT.DLL");
+    long (__cdecl *now)(long *)=(void *)GetProcAddress(crt,"time");
+    long *(__cdecl *local)(long *)=(void *)GetProcAddress(crt,"localtime");
+    long before=now(NULL),after;
+    long fixed=946688400, *tm;
+    r=one(3811,NULL,&t);
+    after=now(NULL);
+    line("time self=%d bracket=%d",r==ptr(&t),before<=(long)t && (long)t<=after);
+    tm=local(&fixed);
+    r=two(2820,&fixed,&b,"%d %H");
+    line("local day=%d hour=%d format=%s",tm[3],tm[2],(char *)b);
+    zero(800,&b);
+    one(537,&a,"\xC4Z");
+    zero(4202,&a);
+    line("ansi=%u lower=%x,%x",GetACP(),*(BYTE *)a,((BYTE *)a)[1]);
+    buf=(unsigned char *)one(2915,&a,8);
+    buf[0]='A'; buf[1]=0; buf[2]='B'; buf[3]='C';
+    one(5572,&a,3);
+    line("explicit len=%d last=%d end=%d",((DWORD *)a)[-2],buf[2],buf[3]);
+    zero(800,&a);
+  }
   t = 946728000;
   r = two(2820,&t,&b,"%Y %B %A");
   inspect("format",&b,r);
   zero(800,&b);
+  one(561,app,0);
+  for (i=0;i<41;i++) av[i]=((DWORD *)app[0])[i];
+  av[22]=ptr(init);
+  app[0]=ptr(av);
+  ((DWORD(WINAPI *)(HMODULE, DWORD, char *, DWORD))fn(1576))(
+      GetModuleHandleA(NULL),0,"",1);
+  zero(815,app);
   line("done");
   CloseHandle(file);
   ExitProcess(0);
