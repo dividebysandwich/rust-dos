@@ -62,9 +62,9 @@ fn new_name(key: &[u8]) -> Option<&'static str> {
 
 /// `text` with each line that sets a renamed setting under an old name
 /// (`OLD_NAMES`) under the current name, or None if it has no such line.
-/// Only the key changes: its case, the spaces around it, the value,
-/// comments, blank lines, the order of the lines and their line breaks
-/// stay as they are. Commented-out lines stay too.
+/// Only the key changes, to the current name in lower case: the spaces
+/// around it, the value, comments, blank lines, the order of the lines
+/// and their line breaks stay as they are. Commented-out lines stay too.
 ///
 /// A setting that has lines under both names keeps them as they are.
 /// The last line sets it either way (`OLD_NAMES`), so its value is the
@@ -136,12 +136,16 @@ pub fn text_with_current_names(text: &str) -> Option<String> {
 /// current names: a file of the host's own, not one in a frontend's file
 /// system, an archive or a disc image (`hostfs`), and not a test's
 /// configuration in a `fixtures` folder, which has to stay as it was
-/// committed or recorded.
+/// committed or recorded. `replace_file` writes through a link, so the
+/// file a link leads to counts too.
 fn may_rename(path: &Path) -> bool {
-    !crate::hostfs::has_scheme(path)
-        && !path
-            .components()
+    let in_fixtures = |path: &Path| {
+        path.components()
             .any(|c| matches!(c, Component::Normal(n) if n.eq_ignore_ascii_case("fixtures")))
+    };
+    !crate::hostfs::has_scheme(path)
+        && !in_fixtures(path)
+        && !fs::canonicalize(path).is_ok_and(|real| in_fixtures(&real))
 }
 
 /// Give the settings that the configuration file at `path` sets under an

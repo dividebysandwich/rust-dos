@@ -752,8 +752,8 @@ fn declared() -> Declared {
     Declared { _strings: strings, categories, definitions: defs, variables }
 }
 
-/// Tell the frontend the options: version 2 with categories where it has
-/// them, else the plain variables.
+/// Tell the frontend the options: version 2 where it has it, its
+/// categories where it shows them, else the plain variables.
 pub fn declare(env: retro_environment_t) {
     let mut dir: *const c_char = ptr::null();
     // SAFETY: GET_SYSTEM_DIRECTORY takes a `const char **`.
@@ -782,11 +782,14 @@ pub fn declare(env: retro_environment_t) {
                     categories: declared.categories.as_ptr(),
                     definitions: declared.definitions.as_ptr(),
                 };
-                if env(RETRO_ENVIRONMENT_SET_CORE_OPTIONS_V2, &options as *const _ as *mut c_void) {
-                    hide_old_keys(env);
-                    declare_display(env);
-                    return;
-                }
+                // A frontend of version 2 takes the options whatever the
+                // call returns, which only says whether it shows the
+                // categories (libretro.h). The plain variables after them
+                // would replace them, and with them the old keys.
+                env(RETRO_ENVIRONMENT_SET_CORE_OPTIONS_V2, &options as *const _ as *mut c_void);
+                hide_old_keys(env);
+                declare_display(env);
+                return;
             }
             env(RETRO_ENVIRONMENT_SET_VARIABLES, declared.variables.as_ptr() as *mut c_void);
         }
@@ -1225,6 +1228,9 @@ mod tests {
         values: BTreeMap<String, String>,
         hidden: Vec<String>,
         can_set: bool,
+        /// Whether SET_CORE_OPTIONS_V2 says it shows no categories, as
+        /// RetroArch does with "Core Option Categories" turned off.
+        no_categories: bool,
         /// The last value GET_VARIABLE gave, kept until the next call.
         given: Option<CString>,
     }
@@ -1268,7 +1274,7 @@ mod tests {
                         f.options.insert(key, values);
                         def = unsafe { def.add(1) };
                     }
-                    true
+                    !f.no_categories
                 }
                 RETRO_ENVIRONMENT_SET_CORE_OPTIONS_DISPLAY => {
                     let display = unsafe { &*(data as *const retro_core_option_display) };
@@ -1368,6 +1374,28 @@ mod tests {
         assert_eq!(first, again);
         assert_eq!(frontend.values["rust_dos_win32_version"], "95");
         assert_eq!(frontend.values["rust_dos_windows_version"], "default");
+    }
+
+    /// A frontend that shows no categories still takes the options of
+    /// version 2, with the old keys, so their values move as with
+    /// categories.
+    #[test]
+    fn without_categories_the_old_keys_values_still_move() {
+        FRONTEND.with(|f| {
+            *f.borrow_mut() = Frontend {
+                file: [("rust_dos_win32_version".to_string(), "95".to_string())].into(),
+                can_set: true,
+                no_categories: true,
+                ..Frontend::default()
+            }
+        });
+        declare(frontend);
+        let values = read(frontend);
+        let frontend = FRONTEND.with(|f| std::mem::take(&mut *f.borrow_mut()));
+        assert_eq!(values.get("windows_version"), Some("95"));
+        assert_eq!(frontend.values["rust_dos_windows_version"], "95");
+        assert_eq!(frontend.values["rust_dos_win32_version"], "default");
+        assert!(frontend.hidden.contains(&"rust_dos_win32_version".to_string()));
     }
 
     #[test]

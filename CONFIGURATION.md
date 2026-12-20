@@ -835,9 +835,10 @@ a second a program may show, whichever card shows them, for an even
 pace without lowering `cycles`, and so the host doesn't draw frames
 nobody sees. Some games misbehave above 60 (Test Drive 4).
 `voodoo_fps_cap` is its old name: a file with that line still sets it,
-and the settings window writes the line back as `fps_cap`. `--fps-cap`
-sets it for one run, the settings window has it on its Display page,
-and the libretro core among its Video options.
+and rust-dos gives the line the new name as it does the [built-in
+Windows' old names](#the-built-in-windows). `--fps-cap` sets it for one
+run, the settings window has it on its Display page, and the libretro
+core among its Video options.
 
 - `auto` holds a frame that doesn't wait for the display's retrace to
   60 a second, and holds none that does: those show at the display's
@@ -2221,10 +2222,12 @@ still sets the setting. When rust-dos reads a configuration file or a game
 profile that it can write, it gives such lines the new names in the file:
 only the names change, and comments, values, the order of the lines and
 their line breaks stay. A file it can't write, such as a read-only one or
-one on a CD, keeps the old names and works as before. A file with lines
-under both names of a setting takes the last one, and keeps both lines.
-Everything rust-dos writes uses the new names. The `rust-dos run` option
-`--win32` is now `--builtin-windows`, and `--win32` still works.
+one on a CD, keeps the old names and works as before, and so does a file
+in a folder named `fixtures`, where the tests keep their configurations.
+A file with lines under both names of a setting takes the last one, and
+keeps both lines as they are. Apart from such lines, everything rust-dos
+writes uses the new names. The `rust-dos run` option `--win32` is now
+`--builtin-windows`, and `--win32` still works.
 
 * `builtin_windows` is when the built-in Windows runs Windows programs:
   `auto` (the default), `true` or `false`. A Win32 program, a Windows 95
@@ -4500,9 +4503,9 @@ for version 1.2, which the game's patch TD42UP.EXE makes: 3.EXE of
 `cce7cb8904a9e9d9976504dbe7989629f766f08dd9f0b0ad24cbcb08c7062601`.
 Without the fix, on version 1.0 or on a Windows image, F4 in the race
 steps through the camera views, each at its own distance; the fifth
-press reaches the chase view. `voodoo_fps_cap=30` ([3dfx frame rate
-cap](#frame-rate-cap)) holds the intro to 30 frames a second, where
-the shot ends a little behind the chase view's distance.
+press reaches the chase view. `fps_cap=30` ([frame rate cap](#frame-rate-cap))
+holds the intro to 30 frames a second, where the shot ends a little
+behind the chase view's distance.
 
 Hardcore 4x4 keeps a frame's length as a number of 1/60 s, made from
 GetTickCount in steps of 5 ms. Its palette fade divides the time left

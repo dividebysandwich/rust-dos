@@ -2884,6 +2884,24 @@ fn loading_a_file_rewrites_its_old_names_where_it_can() {
     assert!(!rename_in_file(&path));
 }
 
+/// A link to a test's configuration in a `fixtures` folder leaves the
+/// configuration as it is, as the file written would be the one the link
+/// leads to.
+#[cfg(unix)]
+#[test]
+fn a_link_to_a_fixture_leaves_it_as_it_is() {
+    let dir = scratch("rename_link");
+    let fixtures = dir.join("fixtures");
+    fs::create_dir_all(&fixtures).unwrap();
+    let fixture = fixtures.join("setup.conf");
+    let text = "[emulator]\nwin32_version=95\n";
+    fs::write(&fixture, text).unwrap();
+    let link = dir.join("setup.conf");
+    std::os::unix::fs::symlink(&fixture, &link).unwrap();
+    assert!(!rename_in_file(&link));
+    assert_eq!(fs::read_to_string(&fixture).unwrap(), text);
+}
+
 /// What rust-dos writes into a configuration file has the current names:
 /// the settings window's save gives every old line its current name, also
 /// those of settings it doesn't change, and so do `output_text`, which
