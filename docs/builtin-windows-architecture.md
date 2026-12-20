@@ -1022,17 +1022,18 @@ Pentium II's costs; the DIB shim gives each family the costs of the
 machine whose Windows 98 SE time for the call is nearer its own, in the
 ratio of the two. Against Windows 98 SE on the 486:
 
-- SetDIBits of a DIB with 256 colours spends about 7.4 ms a call before
-  the first pixel: GDI matches each colour of the table to the palette
-  selected in the DC, realized or not, about 29 us a colour, on every
-  call. A SetDIBits of 1x1 took 7.47 ms, where Windows 98 SE's took 0.25
-  ms; RLE8 bits of 416x158 took 26.25 ms against 3.59 ms, uncompressed
-  8-bit bits 4.4 times as long, and 24- and 32-bit bits a second a call.
-  A palette of the table's colours in the DC made a SetDIBits through it
-  take 63.9 ms, or 107 ms with a palette unlike the table, where Windows
-  98 SE took 6.84 ms either way. At 16 and 32 bits a pixel there is no
-  palette to match: the 416x158 frame took 23.75 and 24.75 ms whatever
-  the DC held.
+- SetDIBits of a DIB with 256 colours spends about 7.4 ms a call before the
+  first pixel: each colour of the table is matched to the palette selected
+  in the DC, realized or not, about 29 us a colour, on every call. S3's
+  driver handles DIBs itself (RC_DI_BITMAP, RC_DIBTODEV and RC_STRETCHDIB),
+  so these are its costs and GDI's together. A SetDIBits of 1x1 took 7.47
+  ms, where Windows 98 SE's took 0.25 ms; RLE8 bits of 416x158 took 26.25 ms
+  against 3.59 ms, uncompressed 8-bit bits 4.4 times as long, and 24- and
+  32-bit bits a second a call. A palette of the table's colours in the DC
+  made a SetDIBits through it take 63.9 ms, or 107 ms with a palette unlike
+  the table, where Windows 98 SE took 6.84 ms either way. At 16 and 32 bits
+  a pixel there is no palette to match: the 416x158 frame took 23.75 and
+  24.75 ms whatever the DC held.
 - BitBlt and PatBlt cost the same within 10 us a call and 0.1 to 0.4 us a
   line; a 416x158 frame to the window took 2.93 ms against 2.89 ms.
   StretchBlt to twice the size took 6.3 times as long (29.3 ms against
@@ -1047,10 +1048,10 @@ ratio of the two. Against Windows 98 SE on the 486:
   time, where Windows 98 SE read it from its cache in 0.47 ms and 58 ns a
   byte; one of 4,200 bytes or less took 0.28 to 0.54 ms. With 32-bit file
   access off, through SMARTDrive alone, the times were the same within
-  5%, but for LockResource's (7.9 us against 3.5). The 7 ms are KERNEL
-  growing its global heap: GlobalAlloc and GlobalFree of 128 KB took as
-  long, and with other blocks allocated the same resources loaded in 0.6
-  to 1.3 ms (#4731).
+  5%, but for LockResource's (7.9 us against 3.5). The 7 ms depend on
+  the program's memory: with a 16 KB block held the same resources
+  loaded in 0.6 to 1.3 ms, and GlobalAlloc and GlobalFree took as long
+  only from 128 KB. What decides it is open (#4731).
 - GetTickCount moves in steps of 54.925 ms, as `Win31Ticks` gives it.
 
 ## DOS programs

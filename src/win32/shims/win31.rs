@@ -151,9 +151,10 @@
 //! fixtures/probe-win16-resource-time, each README's "Windows for
 //! Workgroups 3.11"):
 //!
-//! - its GDI matches each colour of a DIB's table to the DC's palette on
-//!   every SetDIBits, CreateDIBitmap with CBM_INIT, SetDIBitsToDevice and
-//!   StretchDIBits call, 7.47 ms for 256 colours through the default
+//! - with S3's Windows 3.1 driver for the Trio64, each colour of a
+//!   DIB's table is matched to the DC's palette on every SetDIBits,
+//!   CreateDIBitmap with CBM_INIT, SetDIBitsToDevice and StretchDIBits
+//!   call, 7.47 ms for 256 colours through the default
 //!   palette on the 486 where Windows 98 SE took 0.25 ms, and 63.9 or 107
 //!   ms for a picture of 416x158 through a palette selected in the DC,
 //!   where Windows 98 SE took 6.84 ms. On desktops of 16 and 32 bits a
@@ -168,9 +169,9 @@
 //!   ([`super::Shim::Win31ResourceCosts`]) charges a Win16 task's calls
 //!   that time (`win16::resource`).
 //!
-//! Konami's NFL Football showed its helmet animation for 971 ms on
-//! Windows for Workgroups 3.11 on that 486, 268 ms on Windows 98 SE, and
-//! each frame's SetDIBits and LoadResource are most of it (#4236, #4700).
+//! Konami's NFL Football converts and loads each frame of its helmet
+//! animation with these calls; #4236 reports the animation lasting 971
+//! ms on Windows for Workgroups 3.11 on a 486 (#4700).
 
 pub mod dib_costs;
 pub mod gdi_heap;

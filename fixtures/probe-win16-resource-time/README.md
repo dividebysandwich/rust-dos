@@ -238,12 +238,14 @@ GlobalFree: 0.38 to 0.47 ms from 8 KB to 96 KB, 7.07 to 7.16 ms from
 128 KB up (`step16-486-trio64-8-wfw311.txt`). `RESP16.EXE` (`res.c`
 with `-dPARTS`) is `RES16.EXE` with the parts of a load timed at its
 end: there `C8100` and `R10K` loaded in 0.61 and 0.68 ms, where its own
-loop had taken the 7 ms step (`resp16-486-trio64-8-wfw311.txt`). So the
-step is KERNEL growing its global heap for a block when no free block
-fits, and whether a load takes it depends on what else the program
-holds and has freed. rust-dos doesn't keep KERNEL's heap, so
-`Win31ResourceCosts` charges the step from 8,100 bytes, as RES16's loop
-and NFL Football's first frames took it (#4236, #4731).
+loop had taken the 7 ms step (`resp16-486-trio64-8-wfw311.txt`); but
+`RESP16.EXE` allocates its own 16 KB block as it starts, so its parts
+ran without the step and don't say where the 7 ms go. So whether a load
+takes the step depends on what else the program holds and has freed.
+It looks like KERNEL's global heap growing, but no probe has shown that
+(#4731). `Win31ResourceCosts` charges the step from 8,100 bytes, the
+smallest size RES16's loop took it at; nothing between 4,200 and 8,100
+bytes was timed in that loop's state.
 
 `res16-pii350-trio64-8-wfw311.txt` and `step16-pii350-trio64-8-wfw311.txt`
 are the same programs on a Pentium II 350 with the board, memory and

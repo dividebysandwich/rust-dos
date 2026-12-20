@@ -597,10 +597,9 @@ python fit_wfw.py results/486-trio64-w16-wfw311.txt \
   CreateCompatibleBitmap of its size with a table of 2 or 256 colours
   (`make_*`). In `CAL16.EXE`'s run CreateDIBitmap without bits took 7.07
   ms (`call_create_empty`), as did CALM16's of a monochrome bitmap at
-  192x96 and up: KERNEL growing its global heap, which took about 7 ms
-  on the 486 when it had no free block for a new one
-  (fixtures/probe-win16-resource-time, `grow_` of `STEP16.EXE`). The
-  fixed costs of StretchDIBits above look like the same step, and
+  192x96 and up, as long as the step of resource loads that depends on
+  the program's memory (fixtures/probe-win16-resource-time, #4731). The
+  fixed costs of StretchDIBits above are as large, and
   `dib_costs.rs` leaves them out (#4731).
 - Into a monochrome bitmap, SetDIBits of a 2-colour DIB took 0.06, 1.21
   and 3.98 ms at 1x1, 192x96 and 416x158, of 8-bit bits 0.51, 6.56 and

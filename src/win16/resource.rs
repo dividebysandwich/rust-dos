@@ -113,18 +113,16 @@ const PENTIUM_II: Costs = Costs {
 /// in memory 18.8 us, of a held one 12.8 us; LockResource 3.5 us.
 /// [`Shim::Win31ResourceCosts`] charges these.
 ///
-/// The 7 ms are KERNEL growing the global heap for the block: in the
-/// probe's state, GlobalAlloc and GlobalFree of 8 KB took 0.47 ms, and
-/// of 128 KB or more 7.07 ms (`step16-486-trio64-8-wfw311.txt`,
-/// `grow_`). Whether a block needs that depends on the heap's free
-/// blocks, which rust-dos doesn't keep as KERNEL does: in `STEP16.EXE`,
-/// with other blocks allocated, and late in `RESP16.EXE`'s run, the same
-/// resources loaded in 0.6 to 1.3 ms. The shim charges the step from
-/// 8,100 bytes, as RES16.EXE's loads took it and as NFL Football's
-/// frames, 10 to 16 KB each, took 7 to 8 ms the first time
-/// (#4236). A discarded resource that LockResource reads again takes
-/// `read` (0.80 ms on WfW for 10 KB, the line 0.70). Windows 98 SE's are
-/// [`I486`]'s.
+/// The 7 ms step depends on the program's memory, not on the size alone: in
+/// `STEP16.EXE`, which holds a 16 KB block, and late in `RESP16.EXE`'s run,
+/// the same resources loaded in 0.6 to 1.3 ms, and GlobalAlloc and
+/// GlobalFree took about as long (7.07 ms) only from 128 KB (`grow_`). It
+/// looks like KERNEL's global heap growing, but no probe has shown that,
+/// nor what decides it (#4731). The shim charges it from 8,100 bytes, the
+/// smallest size RES16.EXE's loop took it at: that loop's next size down
+/// was 4,200 bytes, and nothing between was timed in its state. A discarded
+/// resource that LockResource reads again takes `read` (0.80 ms on WfW for
+/// 10 KB, the line 0.70). Windows 98 SE's are [`I486`]'s.
 ///
 /// [`Shim::Win31ResourceCosts`]: crate::win32::shims::Shim::Win31ResourceCosts
 const WIN31_I486: Costs = Costs {

@@ -1,5 +1,6 @@
-//! [`Shim::Win31DibCosts`]: the time Windows for Workgroups 3.11's GDI
-//! takes to convert a DIB into a bitmap of the display's format, for
+//! [`Shim::Win31DibCosts`]: the time Windows for Workgroups 3.11 with
+//! S3's Windows 3.1 driver for the Trio64 takes to convert a DIB into a
+//! bitmap of the display's format, for
 //! SetDIBits, CreateDIBitmap with CBM_INIT, SetDIBitsToDevice and
 //! StretchDIBits of a Win16 task.
 //!
@@ -7,7 +8,11 @@
 //! machines in 86Box, each with an S3 Trio64 and S3's Windows 3.1 driver
 //! at 640x480: a 486DX2-66 and a Pentium II 350, at 8, 16 and 32 bits a
 //! pixel (fixtures/probe-gdi-upload, its README's "Windows for Workgroups
-//! 3.11", and `fit_wfw.py`, which prints each [`Model`]'s costs). On a
+//! 3.11", and `fit_wfw.py`, which prints each [`Model`]'s costs). The
+//! driver handles DIBs itself (its RASTERCAPS have RC_DI_BITMAP,
+//! RC_DIBTODEV and RC_STRETCHDIB), so the costs are GDI's and the
+//! driver's together, and other cards' drivers and Windows 3.10 weren't
+//! measured: the shim charges these whatever card is emulated. On a
 //! desktop of 256 colours each colour of a DIB's table (DIB_RGB_COLORS)
 //! is matched to the palette selected in the DC on every call, realized
 //! or not: a cost a colour and one for each entry of the palette it is
@@ -34,10 +39,9 @@
 //! blit's (`gdi32::draw::take_blit_time`) and what the probe measured
 //! beyond the two at 192x96 and 416x158, as a fixed cost and one a pixel
 //! drawn (`Draw`). StretchDIBits also took a fixed 5 to 7.4 ms on the
-//! 486: KERNEL growing its global heap for a block the call takes and
-//! gives back, which the probe's loop paid on each call. Whether a call
-//! pays it depends on the heap's free blocks, which rust-dos doesn't
-//! keep, so it isn't charged (#4731). DrawDib's drawing, which goes
+//! 486, as large as the step resource loads take (`win16::resource`),
+//! which the probe's loop paid on each call; what it is wasn't shown,
+//! and it isn't charged (#4731). DrawDib's drawing, which goes
 //! through the same StretchDIBits code (`gdi32::bitmap::stretch_dib`),
 //! keeps Windows 98's time: WfW's DrawDib wasn't measured.
 //!
@@ -45,10 +49,10 @@
 //! Windows 98 SE time for the same call is nearer, in the ratio of
 //! their Windows 98 SE times (`instructions`).
 //!
-//! Konami's NFL Football matches each frame of its helmet animation, an
-//! RLE8 picture with 256 colours, through a DC with its palette
-//! realized: some 57 ms a frame on Windows for Workgroups 3.11, where
-//! Windows 98 SE took 7 (#4236, #4700).
+//! Konami's NFL Football converts each frame of its helmet animation, an
+//! RLE8 picture of 416x158 with 256 colours, through a DC with its
+//! palette realized, the case the probe timed at 63.9 ms for its own
+//! picture of that size (#4236, #4700).
 //!
 //! [`Shim::Win31DibCosts`]: crate::win32::shims::Shim::Win31DibCosts
 
@@ -89,9 +93,9 @@ pub struct Model {
     /// blit: fixed, and a pixel drawn, from two sizes (`fit_wfw.py`'s
     /// `draw` lines). The fixed costs are 0: those that came out below
     /// zero did by 0.1 ms or less, and StretchDIBits's 5 to 7.4 ms on the
-    /// 486 (0.2 to 0.6 ms on the Pentium II) are KERNEL growing its heap
-    /// for the call's own block, which depends on what the program holds
-    /// (#4731) and which the probe's loop paid on each call.
+    /// 486 (0.2 to 0.6 ms on the Pentium II) are as large as the step of
+    /// resource loads, which depends on what the program holds; what
+    /// they are wasn't shown (#4731).
     to_window: [f64; 2],
     stretch: [f64; 2],
     stretch_window: [f64; 2],
@@ -275,7 +279,7 @@ impl Model {
     /// bits, only those are charged: the probe drew whole pictures alone,
     /// and a program that draws tiles from a large sheet would otherwise
     /// pay for the whole sheet on each call. RLE codes are walked from
-    /// `start` in any case.
+    /// `start` in any case. Neither was measured on WfW (#4741).
     pub fn convert_ns(
         &self,
         info: &DibInfo,
