@@ -635,6 +635,10 @@ impl Host for Machine {
         self.cpu.bus.ram()
     }
 
+    fn game_fixes_applied(&self) -> Vec<String> {
+        self.cpu.bus.game_fixes_applied.iter().map(|n| n.to_string()).collect()
+    }
+
     fn poke(&mut self, addr: usize, bytes: &[u8]) {
         for (i, &byte) in bytes.iter().enumerate() {
             self.cpu.bus.write_8(addr + i, byte);

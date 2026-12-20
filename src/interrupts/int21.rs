@@ -202,6 +202,7 @@ fn patch_read(bus: &mut crate::bus::Bus, sft: u16, bytes: &mut [u8]) {
             let fix = crate::game_fixes::read_fix(&path, &file);
             bus.read_fixes.insert((key, size), fix);
             if let Some(fix) = fix.filter(|&fix| bus.game_fix_enabled(fix)) {
+                bus.game_fix_applied(fix.name);
                 bus.log_string(&format!(
                     "[game fix] {}: {} ({}): {} patched as DOS reads it",
                     fix.name, fix.game, fix.reason, path
@@ -1124,6 +1125,7 @@ pub(super) fn dispatch(cpu: &mut Cpu, ah: u8) {
                         "[game fix] {}: {} ({}): EXEC of {} skipped, exit={:02X}",
                         fix.name, fix.game, fix.reason, filename, exit_code
                     ));
+                    cpu.bus.game_fix_applied(fix.name);
                     cpu.last_child_exit = exit_code as u16;
                     cpu.set_cpu_flag(CpuFlags::CF, false);
                     cpu.set_reg16(Register::AX, 0x0000);

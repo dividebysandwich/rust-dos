@@ -209,6 +209,12 @@ pub trait Host {
     fn memory(&self) -> &[u8] {
         &[]
     }
+    /// The names of the game fixes that have applied since the machine
+    /// started (`Bus::game_fixes_applied`), which a report to the almanac
+    /// names.
+    fn game_fixes_applied(&self) -> Vec<String> {
+        Vec::new()
+    }
     /// Write `bytes` to the machine's memory at `addr`.
     fn poke(&mut self, addr: usize, bytes: &[u8]) {
         let _ = (addr, bytes);

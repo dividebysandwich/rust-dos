@@ -13,7 +13,11 @@
 //! never drives, commands or paths. With them goes what the game's
 //! profile says of the game (`About`): its year, publisher and the
 //! player's notes, and its UUID, with which the almanac replaces the
-//! report the profile sent before instead of adding another.
+//! report the profile sent before instead of adding another. A report
+//! also names the game fixes that applied in the run
+//! (`Bus::game_fixes_applied`), which the almanac shows with it and never
+//! hands back as a setting: a player gets the fixes their own Rust-DOS
+//! has, under their own `game_fixes` setting.
 //!
 //! `rust-dos report` (main_report.rs) sends a report from the command
 //! line: the settings rust-dos would start with, for a program's file.
@@ -44,8 +48,9 @@ pub const TOKEN_VARIABLE: &str = "RUST_DOS_ALMANAC_TOKEN";
 /// with only one of OpenGL and software, how CD drives read the first
 /// pregap (`cd_pregap`), as some games run with only one of the two, and
 /// how fast they read (`cd_speed`), for games that pace themselves by
-/// their reads.
-pub const KEYS: [(&str, &str); 45] = [
+/// their reads, and the compatibility shims every Windows program gets
+/// (`win32_shims`), which a game without a fix that gives them needs.
+pub const KEYS: [(&str, &str); 46] = [
     ("emulator", "machine"),
     ("emulator", "cpu"),
     ("emulator", "core"),
@@ -62,6 +67,7 @@ pub const KEYS: [(&str, &str); 45] = [
     ("emulator", "win32_depth"),
     ("emulator", "win32_desktop"),
     ("emulator", "win32_locale"),
+    ("emulator", "win32_shims"),
     ("emulator", "voodoo"),
     ("emulator", "voodoo_model"),
     ("emulator", "voodoo_memory"),
@@ -971,12 +977,13 @@ pub fn report(
     rating: Rating,
     settings: &BTreeMap<String, BTreeMap<String, String>>,
     about: &About,
+    fixes: &[String],
 ) -> Result<Reported, String> {
     #[cfg(all(feature = "sdl", not(target_arch = "wasm32")))]
-    return client::report(subject, files, platform, rating, settings, about);
+    return client::report(subject, files, platform, rating, settings, about, fixes);
     #[cfg(not(all(feature = "sdl", not(target_arch = "wasm32"))))]
     {
-        let _ = (subject, files, platform, rating, settings, about);
+        let _ = (subject, files, platform, rating, settings, about, fixes);
         Err(format!("This Rust-DOS doesn't ask {}", SITE))
     }
 }
@@ -1280,6 +1287,7 @@ pub mod client {
         rating: Rating,
         settings: &BTreeMap<String, BTreeMap<String, String>>,
         about: &About,
+        fixes: &[String],
     ) -> Result<Reported, String> {
         let key = about.key.as_deref();
         let mut existing = false;
@@ -1325,6 +1333,7 @@ pub mod client {
             "key": about.key,
             "year": about.year,
             "publisher": about.publisher,
+            "game_fixes": fixes,
         });
         let reported: Reported = post("/reports", &body)?;
         Ok(Reported {

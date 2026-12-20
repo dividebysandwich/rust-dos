@@ -2713,10 +2713,11 @@ order.
   ones most reports chose. The program waits ten seconds at most for the
   answer, and Esc ends the wait. Only the machine's settings (CPU,
   memory, sound cards and the like), the [frame rate
-  cap](#frame-rate-cap) and what draws the 3D cards (OpenGL or
-  software) come from it, never drives, commands or paths. A game
-  launched from its profile and deterministic mode never ask. `true` or
-  `false` (the default).
+  cap](#frame-rate-cap), what draws the 3D cards (OpenGL or software)
+  and the built-in Windows' compatibility shims (`win32_shims`) come
+  from it, never drives, commands or paths. A game launched from its
+  profile and deterministic mode never ask. `true` or `false` (the
+  default).
 
 ### `[sound]`
 
@@ -3700,6 +3701,11 @@ its name, and so does `?game=NAME` in the browser.
 [almanac.rust-dos.com](#emulator): its reports carry them, the year and
 publisher filling in what the almanac doesn't know of the game, and the
 notes (one line, how it plays and what it needs) showing with the report.
+A report also names the [game fixes](#game-fixes) that applied in the run,
+which the almanac shows with it; a report sent with `rust-dos report`, which
+runs no game, names none. The almanac never hands fixes back as settings:
+you get the fixes your own Rust-DOS has, as your `game_fixes` setting
+allows.
 **Ins** asks for them, and the report dialog keeps what you type there in
 the profile of the game playing. `uuid` is the profile's own, which new and
 imported profiles get and an older one gets with its first report: a report

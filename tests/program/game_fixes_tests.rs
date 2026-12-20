@@ -131,6 +131,23 @@ fn read(cpu: &mut Cpu, addr: usize, len: usize) -> Vec<u8> {
     (0..len).map(|i| cpu.bus.read_8(addr + i)).collect()
 }
 
+/// A fix that applies is named once in `game_fixes_applied`, which an
+/// almanac report sends: a second DSP reset patches nothing new, and a
+/// fix turned off with `game_fixes_off` is never named.
+#[test]
+fn applied_fixes_are_named_once_for_the_almanac() {
+    let mut cpu = machine(&LAYOUTS[0]);
+    assert!(cpu.bus.game_fixes_applied.is_empty());
+    reset_dsp(&mut cpu);
+    reset_dsp(&mut cpu);
+    assert_eq!(cpu.bus.game_fixes_applied, ["prehistorik2-sb-mix"]);
+
+    let mut cpu = machine(&LAYOUTS[0]);
+    cpu.bus.game_fixes_off = vec!["prehistorik2-sb-mix".to_string()];
+    reset_dsp(&mut cpu);
+    assert!(cpu.bus.game_fixes_applied.is_empty());
+}
+
 #[test]
 fn the_patched_volume_table_scales_around_the_centre() {
     for layout in &LAYOUTS {
