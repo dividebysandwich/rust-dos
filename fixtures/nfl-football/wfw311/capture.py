@@ -172,6 +172,9 @@ class Grabber:
 
 def main():
     a = parse()
+    # 86Box starts in OUT and would read a relative -P from there, so it
+    # gets OUT as an absolute path.
+    a.out = a.out.resolve()
     check_game(a.installed)
     if a.out.exists() and any(a.out.iterdir()):
         sys.exit(f"{a.out} isn't empty")
