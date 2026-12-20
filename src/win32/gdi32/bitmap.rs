@@ -723,8 +723,11 @@ pub fn create_di_bitmap(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         h
     };
     if handle != 0 && flags & CBM_INIT != 0 && bits != 0 && at != 0 {
-        // The first SetDIBits into the new bitmap, with its time.
-        let set = set_bits(cpu, handle, 0, height as u32, bits, at, usage, hdc);
+        // The first SetDIBits into the new bitmap, with its time. It
+        // keeps Windows 98's time for a monochrome bitmap with
+        // `Shim::Win31DibCosts` too: what WfW 3.11's CBM_INIT made and
+        // took there wasn't shown (#4757).
+        let set = set_bits(cpu, handle, 0, height as u32, bits, at, usage, hdc, true);
         let made_mono = gdi(cpu)
             .bitmap(handle)
             .is_some_and(|b| b.dib.is_none() && b.bpp == 1);
@@ -732,23 +735,8 @@ pub fn create_di_bitmap(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         // extra (`marked_` of fixtures/probe-gdi-upload's `p-`).
         if made_mono && mono && set.is_some() && !cpu.bus.guest_faulted() {
             let pixels = width as u64 * height as u64;
-            let depth = dc::device_depth(cpu);
-            let ninety_eight = |model| upload::mono_init_instructions(model, depth, pixels);
-            // With `Shim::Win31DibCosts`, WfW 3.11's extra, where its
-            // SetDIBits took WfW's time.
-            let wfw = match &info {
-                Some(info) if win31_mono_costs(cpu, upload::Dest::Mono) => {
-                    let lines = height.unsigned_abs();
-                    dib_costs::instructions(
-                        cpu.model,
-                        depth,
-                        |m| m.mono_init_ns(info, lines, pixels),
-                        ninety_eight,
-                    )
-                }
-                _ => None,
-            };
-            upload::take(cpu, wfw.unwrap_or_else(|| ninety_eight(cpu.model)));
+            let ins = upload::mono_init_instructions(cpu.model, dc::device_depth(cpu), pixels);
+            upload::take(cpu, ins);
         }
     }
     Some(handle)
@@ -1196,6 +1184,9 @@ pub fn get_di_bits(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 ///   for the rows of a top-down DIB set below, which leave it. It is too
 ///   where RLE codes return 1, but for those into a 1-bit DIB section at
 ///   a desktop of more than 8 bits (gaps.c).
+///
+/// `init` is set for CreateDIBitmap's CBM_INIT, whose conversion into a
+/// monochrome bitmap keeps Windows 98's time (`take_upload_time`).
 #[allow(clippy::too_many_arguments)]
 fn set_bits(
     cpu: &mut Cpu,
@@ -1206,6 +1197,7 @@ fn set_bits(
     at: u32,
     usage: u32,
     hdc: u32,
+    init: bool,
 ) -> Option<u32> {
     let Some(info) = read_info(cpu, at, usage, hdc) else {
         set_error(cpu, ERROR_INVALID_PARAMETER);
@@ -1388,7 +1380,7 @@ fn set_bits(
         // number of lines (`p-`'s part_bitmap1_rle8, which returned 1
         // for each).
         let timed = if whole || short { height as u32 } else { n };
-        let win31 = take_upload_time(cpu, hdc, &header, &info, &codes, 0, timed);
+        let win31 = take_upload_time(cpu, hdc, &header, &info, &codes, 0, timed, !init);
         if rle && lines == 0xFFFF {
             upload::take(cpu, upload::past_end_instructions(cpu.model, dest));
         }
@@ -1586,8 +1578,10 @@ pub fn read_dib(
 /// Let the time pass that Windows took to convert `lines` scan lines of
 /// the DIB `info` into the bitmap `into` through `hdc`, its RLE codes
 /// `codes` from scan `start` (`upload`): Windows for Workgroups 3.11's
-/// for a Win16 task with `Shim::Win31DibCosts` (`win31_costs`), when it
-/// returns true.
+/// for a Win16 task with `Shim::Win31DibCosts` (`win31_costs`, and with
+/// `mono` into a monochrome bitmap, `win31_mono_costs`), when it returns
+/// true.
+#[allow(clippy::too_many_arguments)]
 fn take_upload_time(
     cpu: &mut Cpu,
     hdc: u32,
@@ -1596,6 +1590,7 @@ fn take_upload_time(
     codes: &[u8],
     start: u32,
     lines: u32,
+    mono: bool,
 ) -> bool {
     let dest = upload_dest(cpu, into);
     let mut table = match &into.dib {
@@ -1613,7 +1608,7 @@ fn take_upload_time(
     let ninety_eight = |model, table| {
         upload::instructions(model, depth, dest, info, codes, start, lines, table, win16)
     };
-    let win31 = if win31_costs(cpu, dest) || win31_mono_costs(cpu, dest) {
+    let win31 = if win31_costs(cpu, dest) || (mono && win31_mono_costs(cpu, dest)) {
         let palette = dc_palette(cpu, hdc);
         // Windows 3.1 matches the table on every call: a family between
         // the machines measured takes Windows 98's ratio for its calls
@@ -1946,7 +1941,7 @@ pub fn set_di_bits(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         set_error(cpu, ERROR_INVALID_PARAMETER);
         return Some(0);
     }
-    Some(set_bits(cpu, handle, start, lines, bits, at, usage, hdc).unwrap_or(0))
+    Some(set_bits(cpu, handle, start, lines, bits, at, usage, hdc, false).unwrap_or(0))
 }
 
 /// SetDIBitsToDevice(hdc, xdst, ydst, width, height, xsrc, ysrc, start,

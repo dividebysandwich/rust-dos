@@ -288,16 +288,16 @@ def fit_more(c, bpp, mach, v_path, u_path):
                 best = (worst, took, coef)
         worst, took, coef = best
         a[:, 3] = [(took >> i) & 1 for i in range(len(y))]
-        if coef[0] > step / 2:
-            # The fixed cost took in a step: fit again with each case
-            # taking it.
-            a[:, 3] = 1
-            coef, *_ = np.linalg.lstsq(a[:, :3] / t[:, None], (y - step) / t, rcond=None)
+        # A fixed cost of a step or more is steps every case took, which
+        # the shim leaves out (#4731): take them out of it.
+        while coef[0] > step / 2:
+            coef[0] -= step
+            a[:, 3] += 1
         coef = np.append(coef, step)
         worst = max(abs(a @ coef - y) / t)
         print(f"  {label:10} {coef[0] / 1e6:12.4f} ms, {coef[1]:.1f} ns a source pixel a line,"
-              f" {coef[2]:.1f} ns a pixel drawn, step {coef[3] / 1e6:.3f} ms in"
-              f" {int(a[:, 3].sum())} of {len(y)} (misses a call by {worst:.1%} or less)")
+              f" {coef[2]:.1f} ns a pixel drawn, step {coef[3] / 1e6:.3f} ms,"
+              f" {int(a[:, 3].sum())} in {len(y)} cases (misses a call by {worst:.1%} or less)")
 
     # Uncompressed bits into a monochrome bitmap.
     rows, ys = [], []
