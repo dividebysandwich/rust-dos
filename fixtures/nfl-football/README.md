@@ -362,13 +362,21 @@ Main at fa02a7e75:
 - **Waits:** `stadium`, `field` and `field2` (the field after Cancel),
   `saveas` and `open` (the dialogs), `saved` (the field with the new
   title), `exitask`, `savegame` and `prompt` are pictures that stay
-  until the next click. `cointoss` is one picture of the coin toss: the
+  until the next click. `dialog1` and `dialog2` are the two play dialogs
+  with 33 on their clock, which stays about a second; Cancel comes
+  400 ms after each, so the field's play clock stops at the same value
+  in every run. `cointoss` is one picture of the coin toss: the
   referee's call of who receives, with the flag at one point of its
   wave. No picture of that screen stays, as the flag waves and the call
-  gives way to North and South by itself. So North, and the clicks on
-  Cancel in the play dialog, whose clock counts down, come at fixed
-  times after `cointoss` and `open`: 2 s for North, 6 s for the first
-  Cancel, 3.9 s for the second.
+  gives way to North and South by itself, so North comes 2 s after
+  `cointoss`.
+- **Timing:** the game's random choices follow the tick count: the
+  title's helmets, and the stadium's attendance. With `game_fixes=none`
+  the game gets Windows 98's 1 ms ticks: the title shows other helmets,
+  the stadium says 57151 in place of 67261, and the `stadium` wait isn't
+  met. So the scene repeats only on a build that gives the game the same
+  ticks at the same emulated times, and a change to them shows as that
+  wait's timeout.
 - **Limits:** no league: the Leagues list stays empty, so the scene
   doesn't show #4017, where a click on a league opened the saved game.
   The Open dialog's LB_SETCURSEL with FFFFh (#4694) goes to that empty
@@ -395,30 +403,32 @@ the run's overlay of C: afterwards.
 | stadium+500 | 28900000000 | 1981787537 | `a5f726516cdd521ecadde859f7fdbc36` | `a91552eac93af817c82789e9b72e7f03` | 7175 |
 | cointoss+400 | 31410005460 | 2042021350 | `723e9e60cc2d87ea3a184492cc75e47b` | `c325638c80e1d0fd0fbf96866a1e7672` | 5637 |
 | cointoss+2000 | 33010000000 | 2075678460 | `60c94054fe7ca8ae607844997b39f040` | `6deca3e70e1738a469cae3babb7b71f3` | 0 |
-| cointoss+6000 | 37010000010 | 2161010161 | `c1b8fc141369c88e463c803bbbffd089` | `0dc0255b035c2c2477c29954ef01a529` | 12032 |
-| field+400 | 38425511850 | 2174587150 | `e53b43234745496e807e44c59229a849` | `3c9e2300925c10cea042daa5394203f4` | 25088 |
-| field+1400 | 39422000010 | 2174960742 | `1f8b799d863b1f4a792dbcebb3565e09` | `ef12996582004539a57404ebb4c74e88` | 0 |
-| saveas+400 | 39940000010 | 2174978641 | `cf8fc2040ffddfd5d5382adce27b7fbb` | `051982ccd7f96fd4c40a371f3c8f5d25` | 0 |
-| saved+400 | 42211281590 | 2188565646 | `a8593512e892a7ce9c6727d0f25f3979` | `2ca4caa73ba90becd1a8fda33291f9d3` | 0 |
-| saved+1400 | 43210000010 | 2189033148 | `e0bb56d2ab6b2ed421340e2b1953996e` | `f44bea13b4da1bd5f2d93aad970c1f1b` | 0 |
-| open+400 | 43730000010 | 2189051240 | `6bac26de74d5c15d14907dd238c0c70c` | `d4855c8b5582401beedfa3f36116da21` | 0 |
-| open+1400 | 44730000010 | 2189056234 | `6f3519afbeeb7f13ebd68f3563acf49b` | `15205de2521e3c723f320e5d3ad7c191` | 0 |
-| open+3900 | 47230000010 | 2200450827 | `30ef6eebf7f787e1092dd6b180f047c4` | `2e5c91cf6a1fe24d95049cfa91a1f762` | 12032 |
-| field2+400 | 49965617010 | 2222942572 | `64e6010880fc6aa34f89498bae6a9662` | `f13238d8cb0dd6c4cfed401de138c78a` | 25088 |
-| field2+1400 | 50962000010 | 2223379518 | `b533cb1dd40896493ab07a95d50bc539` | `4323f3a1a07137c94150fd77ee94bc80` | 0 |
-| exitask+400 | 51480000010 | 2223393633 | `89ec8a6c9ef39de789a7effdf018d054` | `a500a48103f7affc2e78382702ad9d5e` | 0 |
-| savegame+400 | 52000000010 | 2223417319 | `210ccab25444dee8d0fa388e09641a24` | `6c745dd66cbdf822c4ae663d6339cd47` | 0 |
-| prompt+1000 | 53120000010 | 2223438195 | `af7bc030c6779afbd4c343d7bac23074` | `00e1f33689a76093afa05ab26e800efd` | 0 |
+| dialog1+400 | 36110000010 | 2161004984 | `c28792930806107703371ee0da72af78` | `2147b289d27c99fa8528ac239bc5588f` | 0 |
+| field+400 | 38592780860 | 2181704615 | `e53b43234745496e807e44c59229a849` | `5b416e83985f51686cf3a708a7dcbc8f` | 25088 |
+| field+1400 | 39590000010 | 2182172052 | `1f8b799d863b1f4a792dbcebb3565e09` | `be8510f6e2bc920e29decb40eedd6041` | 0 |
+| saveas+400 | 40110000010 | 2182189955 | `cf8fc2040ffddfd5d5382adce27b7fbb` | `2410202020ec9f84e7cd985aa2f2f675` | 0 |
+| saved+400 | 42381282550 | 2195777056 | `a8593512e892a7ce9c6727d0f25f3979` | `9870b6314db1e346df695d85af8bdd35` | 0 |
+| saved+1400 | 43380000010 | 2196244410 | `e0bb56d2ab6b2ed421340e2b1953996e` | `2bcc91a4b5650fe9efed143a9476f069` | 0 |
+| open+400 | 43900000010 | 2196262502 | `6bac26de74d5c15d14907dd238c0c70c` | `08097bc24fa02cfde1e6bf4531dcd192` | 0 |
+| open+1400 | 44900000010 | 2196267496 | `6f3519afbeeb7f13ebd68f3563acf49b` | `4f2d186bf38fd9e62c065ebcb85aaa74` | 0 |
+| dialog2+400 | 46870000010 | 2207448847 | `2df5cb9b5d614e7f02c5e7d06d9e40d7` | `f5160a1e199d8bc9514206f2259ed6da` | 12032 |
+| field2+400 | 50456015050 | 2235666465 | `64e6010880fc6aa34f89498bae6a9662` | `7c3d305cd6f2ac1e083b3366394a854f` | 25088 |
+| field2+1400 | 51453000010 | 2236103207 | `b533cb1dd40896493ab07a95d50bc539` | `41ffaa67cd380b4195f844552a578be7` | 0 |
+| exitask+400 | 51970000010 | 2236117320 | `89ec8a6c9ef39de789a7effdf018d054` | `e53df4d8e9385f75406beabf67d19348` | 0 |
+| savegame+400 | 52490000010 | 2236141006 | `210ccab25444dee8d0fa388e09641a24` | `843ffa215c1018b1668933f77307cd29` | 0 |
+| prompt+1000 | 53610000010 | 2236161882 | `6020a44fc232546edd54f85f6bdb3394` | `cf60d4965d7fdb420fb55c6bd2703da9` | 0 |
 
 | Wait | Event | Emulated time (ns) | Instructions | Waited (ms) |
 |---|---|---|---|---|
 | stadium | wait_frame | 28400000000 | 1931788212 | 289 |
 | cointoss | wait_frame | 31010002270 | 2033792556 | 2000 |
-| field | wait_frame | 38022821150 | 2171927551 | 902 |
-| saveas | wait_frame | 39540000010 | 2174977705 | 10 |
-| saved | wait_frame | 41810010600 | 2185933598 | 1620 |
-| open | wait_frame | 43330000010 | 2189050304 | 10 |
-| field2 | wait_frame | 49562708900 | 2220278400 | 2222 |
-| exitask | wait_frame | 51080000010 | 2223392697 | 10 |
-| savegame | wait_frame | 51600000010 | 2223416400 | 10 |
-| prompt | wait_frame | 52120000010 | 2223436961 | 10 |
+| dialog1 | wait_frame | 35710000010 | 2161004065 | 2590 |
+| field | wait_frame | 38190090940 | 2179045094 | 1970 |
+| saveas | wait_frame | 39710000010 | 2182189019 | 10 |
+| saved | wait_frame | 41980010600 | 2193144912 | 1620 |
+| open | wait_frame | 43500000010 | 2196261566 | 10 |
+| dialog2 | wait_frame | 46470000010 | 2207447928 | 1460 |
+| field2 | wait_frame | 50053104140 | 2233002013 | 3073 |
+| exitask | wait_frame | 51570000010 | 2236116384 | 10 |
+| savegame | wait_frame | 52090000010 | 2236140087 | 10 |
+| prompt | wait_frame | 52610000010 | 2236160648 | 10 |

@@ -165,13 +165,19 @@
      "action": "click",
      "x": 290,
      "y": 404
+    },
+    {
+     "type": "wait_frame",
+     "hash": "5224fa931c94432b414a6ffe",
+     "label": "dialog1",
+     "timeout_ms": 20000
     }
    ]
   },
   {
    "after": {
-    "wait": "cointoss",
-    "ms": 6000,
+    "wait": "dialog1",
+    "ms": 400,
     "limit_ms": 96000
    },
    "shot": "offense",
@@ -321,13 +327,19 @@
      "action": "click",
      "x": 428,
      "y": 143
+    },
+    {
+     "type": "wait_frame",
+     "hash": "ca43de6061677601f89090ae",
+     "label": "dialog2",
+     "timeout_ms": 20000
     }
    ]
   },
   {
    "after": {
-    "wait": "open",
-    "ms": 3900,
+    "wait": "dialog2",
+    "ms": 400,
     "limit_ms": 214000
    },
    "shot": "opened",
