@@ -440,9 +440,14 @@ for Workgroups 3.11 on a 486DX2-66, in 86Box. #4730's game check
 compares rust-dos's span with this one. The files are in `wfw311/`.
 
     sh wfw311/build.sh
-    python wfw311/capture.py --box 86BOX_EXE --machine MACHINE \
+    rust-dos-lock exclusive --wait 600 --name nfl-wfw311-span -- \
+        python wfw311/capture.py --box 86BOX_EXE --machine MACHINE \
         --installed DIR --runner wfw311/NFLRUN16.EXE --out OUT
     python wfw311/span.py OUT/changes.txt
+
+The span is a timing measurement, so `capture.py` runs alone on a
+quiet machine, under the run lock taken exclusive (AGENTS.md, "The run
+lock"); exit code 3 means it didn't run.
 
 - **The machine:** a kept 86Box 6.0 machine (build 9001): Lucky Star
   LS-486E, Intel 486DX2 at 66 MHz with the dynamic recompiler, 32 MB,
