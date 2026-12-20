@@ -6669,6 +6669,42 @@ CDC_SelectFont
 CDC_SetBkColor
 CDC_SetTextColor
 AfxEnableControlContainer
+CWnd_SetFocus
+CWnd_GetStyle
+CWnd_GetWindowText
+CWnd_OnDestroy
+CCmdTarget_OnCmdMsg
+CButton_dtor
+CObject_IsKindOf
+CDC_TextOut
+CDC_SelectPen
+CDC_MoveTo
+CDC_LineTo
+CDC_SetTextAlign
+CWnd_GetRuntimeClass
+TargetClass
+ObjectClass
+CreateCWnd
+CObList_AddHead
+CObList_dtor
+CString_repeat
+CString_join
+CString_join_char
+CString_char_join
+CString_append
+CDC_DrawText
+CObList_RemoveAll
+CMemFile_ctor
+CMemFile_Detach
+CMemFile_dtor
+CFile_GetLength
+CArchive_ctor
+CArchive_Flush
+CArchive_Close
+CArchive_dtor
+CArchive_WriteString
+CString_Format
+CString_append_text
 
 MODULE KERNEL
 CallReturn16
@@ -8415,3 +8451,8 @@ CWnd_wndNoTopMost 64
 CWnd_wndTop 64
 CWnd_wndTopMost 64
 CDialog_messageMap 8
+CWnd_messageMap 8
+CButton_class 40
+CCmdTarget_class 40
+CObject_class 40
+CWnd_class 40
