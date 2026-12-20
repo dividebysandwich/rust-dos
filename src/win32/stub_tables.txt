@@ -5992,6 +5992,53 @@ Object2_GetName
 Object2_SetClientData
 Object2_SetName
 Object2_GetAge
+Device_QueryInterface
+Device_AddRef
+Device_Release
+Device_Clone
+Device_AddDestroyCallback
+Device_DeleteDestroyCallback
+Device_SetAppData
+Device_GetAppData
+Device_SetName
+Device_GetName
+Device_GetClassName
+Device_Init
+Device_InitFromD3D
+Device_InitFromClipper
+Device_Update
+Device_AddUpdateCallback
+Device_DeleteUpdateCallback
+Device_SetBufferCount
+Device_GetBufferCount
+Device_SetDither
+Device_SetShades
+Device_SetQuality
+Device_SetTextureQuality
+Device_GetViewports
+Device_GetDither
+Device_GetShades
+Device_GetHeight
+Device_GetWidth
+Device_GetTrianglesDrawn
+Device_GetWireframeOptions
+Device_GetQuality
+Device_GetColorModel
+Device_GetTextureQuality
+Device_GetDirect3DDevice
+Device_InitFromD3D2
+Device_InitFromSurface
+Device_SetRenderMode
+Device_GetRenderMode
+Device_GetDirect3DDevice2
+Device_FindPreferredTextureFormat
+Device_RenderStateChange
+Device_LightStateChange
+Device_GetStateChangeOptions
+Device_SetStateChangeOptions
+Device_HandlePaint
+Device_HandleActivate
+Device3_InitFromSurface
 
 DLL RICHED32.DLL
 RichEditWndProc
@@ -8575,6 +8622,7 @@ wide 7168
 VARS D3DRM.DLL
 seed 4
 frame_owner 8
+device_owner 8
 
 VARS MFC42.DLL
 state 8192
