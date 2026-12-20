@@ -31,6 +31,9 @@ use std::path::Path;
 
 /// The almanac's address, for the messages.
 pub const SITE: &str = "almanac.rust-dos.com";
+/// The most game fixes a report names, as the almanac takes no more: the
+/// first to apply.
+pub const MAX_REPORT_FIXES: usize = 32;
 /// Its JSON API.
 pub const API: &str = "https://almanac.rust-dos.com/api/v1";
 /// The variable that names another almanac's API, one's own or a test's.
@@ -48,9 +51,8 @@ pub const TOKEN_VARIABLE: &str = "RUST_DOS_ALMANAC_TOKEN";
 /// with only one of OpenGL and software, how CD drives read the first
 /// pregap (`cd_pregap`), as some games run with only one of the two, and
 /// how fast they read (`cd_speed`), for games that pace themselves by
-/// their reads, and the compatibility shims every Windows program gets
-/// (`win32_shims`), which a game without a fix that gives them needs.
-pub const KEYS: [(&str, &str); 46] = [
+/// their reads.
+pub const KEYS: [(&str, &str); 45] = [
     ("emulator", "machine"),
     ("emulator", "cpu"),
     ("emulator", "core"),
@@ -67,7 +69,6 @@ pub const KEYS: [(&str, &str); 46] = [
     ("emulator", "win32_depth"),
     ("emulator", "win32_desktop"),
     ("emulator", "win32_locale"),
-    ("emulator", "win32_shims"),
     ("emulator", "voodoo"),
     ("emulator", "voodoo_model"),
     ("emulator", "voodoo_memory"),
@@ -1333,7 +1334,7 @@ pub mod client {
             "key": about.key,
             "year": about.year,
             "publisher": about.publisher,
-            "game_fixes": fixes,
+            "game_fixes": &fixes[..fixes.len().min(MAX_REPORT_FIXES)],
         });
         let reported: Reported = post("/reports", &body)?;
         Ok(Reported {

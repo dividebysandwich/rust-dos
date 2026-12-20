@@ -2947,6 +2947,20 @@ mod tests {
         }
     }
 
+    /// The almanac takes a report's fix names only as 1 to 64 lower-case
+    /// letters, digits and dashes (rust-dos-almanac's
+    /// `reports::game_fixes`), and refuses the whole report otherwise.
+    #[test]
+    fn names_are_what_the_almanac_takes() {
+        for fix in FIXES {
+            let plain = fix
+                .name
+                .chars()
+                .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-');
+            assert!(plain && (1..=64).contains(&fix.name.len()), "{}", fix.name);
+        }
+    }
+
     #[test]
     fn finds_each_code_wherever_it_is_loaded() {
         for (fix, code) in memory_codes() {

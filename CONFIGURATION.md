@@ -2713,11 +2713,10 @@ order.
   ones most reports chose. The program waits ten seconds at most for the
   answer, and Esc ends the wait. Only the machine's settings (CPU,
   memory, sound cards and the like), the [frame rate
-  cap](#frame-rate-cap), what draws the 3D cards (OpenGL or software)
-  and the built-in Windows' compatibility shims (`win32_shims`) come
-  from it, never drives, commands or paths. A game launched from its
-  profile and deterministic mode never ask. `true` or `false` (the
-  default).
+  cap](#frame-rate-cap) and what draws the 3D cards (OpenGL or
+  software) come from it, never drives, commands or paths. A game
+  launched from its profile and deterministic mode never ask. `true` or
+  `false` (the default).
 
 ### `[sound]`
 
