@@ -497,6 +497,13 @@ win32 Mm 32 pal down bits mark=5555 get=2 clrused=5555 sizeimage=aaaa clrimporta
 win32 Mm 32 pal down bits mark=0 get=2 clrused=0 sizeimage=0 clrimportant=6666 xpels=7777 ypels=8888 bitcount=32 compression=0 written=0
 win32 Zm zero get=2 clrused=0 sizeimage=8 clrimportant=6666 xpels=0 ypels=0 bitcount=1 compression=0 written=0
 win32 Zm bits get=2 clrused=0 sizeimage=aaaa clrimportant=6666 xpels=0 ypels=0 bitcount=1 compression=0 written=4
+win32 Ym zero get=2 clrused=0 sizeimage=8 clrimportant=6666 xpels=0 ypels=0 bitcount=1 compression=0 written=0
+win32 V4m 8 nobits get=2 sizeimage=20 clrused=1 clrimportant=6666 xpels=7777 ypels=8888 compression=0 changed= table=256
+win32 V4m 8 bits get=2 sizeimage=aaaa clrused=1 clrimportant=6666 xpels=7777 ypels=8888 compression=0 changed= table=256
+win32 V4m 24 nobits get=2 sizeimage=60 clrused=1 clrimportant=6666 xpels=7777 ypels=8888 compression=0 changed= table=0
+win32 V4m 24 bits get=2 sizeimage=aaaa clrused=1 clrimportant=6666 xpels=7777 ypels=8888 compression=0 changed= table=0
+win32 V4m 32 nobits get=2 sizeimage=80 clrused=1 clrimportant=6666 xpels=7777 ypels=8888 compression=0 changed= table=0
+win32 V4m 32 bits get=2 sizeimage=aaaa clrused=1 clrimportant=6666 xpels=7777 ypels=8888 compression=0 changed= table=0
 win32 Mh 8 rgb up nobits mark=1 get=2 clrused=1 sizeimage=20 clrimportant=6666 xpels=7777 ypels=8888 bitcount=8 compression=0 written=512
 win32 Mh 8 rgb up nobits mark=5555 get=2 clrused=5555 sizeimage=20 clrimportant=6666 xpels=7777 ypels=8888 bitcount=8 compression=0 written=512
 win32 Mh 8 rgb up nobits mark=0 get=2 clrused=0 sizeimage=20 clrimportant=6666 xpels=7777 ypels=8888 bitcount=8 compression=0 written=512
@@ -643,6 +650,13 @@ win32 Mh 32 pal down bits mark=5555 get=2 clrused=5555 sizeimage=aaaa clrimporta
 win32 Mh 32 pal down bits mark=0 get=2 clrused=0 sizeimage=0 clrimportant=6666 xpels=7777 ypels=8888 bitcount=32 compression=0 written=0
 win32 Zh zero get=2 clrused=0 sizeimage=40 clrimportant=6666 xpels=0 ypels=0 bitcount=16 compression=3 written=0
 win32 Zh bits get=2 clrused=0 sizeimage=aaaa clrimportant=6666 xpels=0 ypels=0 bitcount=16 compression=3 written=6
+win32 Yh zero get=2 clrused=0 sizeimage=40 clrimportant=6666 xpels=0 ypels=0 bitcount=16 compression=3 written=0
+win32 V4h 8 nobits get=2 sizeimage=20 clrused=1 clrimportant=6666 xpels=7777 ypels=8888 compression=0 changed= table=256
+win32 V4h 8 bits get=2 sizeimage=aaaa clrused=1 clrimportant=6666 xpels=7777 ypels=8888 compression=0 changed= table=256
+win32 V4h 24 nobits get=2 sizeimage=60 clrused=1 clrimportant=6666 xpels=7777 ypels=8888 compression=0 changed= table=0
+win32 V4h 24 bits get=2 sizeimage=aaaa clrused=1 clrimportant=6666 xpels=7777 ypels=8888 compression=0 changed= table=0
+win32 V4h 32 nobits get=2 sizeimage=80 clrused=1 clrimportant=6666 xpels=7777 ypels=8888 compression=0 changed= table=0
+win32 V4h 32 bits get=2 sizeimage=aaaa clrused=1 clrimportant=6666 xpels=7777 ypels=8888 compression=0 changed= table=0
 win32 M4 8 rgb up nobits mark=1 get=0 clrused=1 sizeimage=aaaa clrimportant=6666 xpels=7777 ypels=8888 bitcount=8 compression=0 written=0
 win32 M4 8 rgb up nobits mark=5555 get=0 clrused=5555 sizeimage=aaaa clrimportant=6666 xpels=7777 ypels=8888 bitcount=8 compression=0 written=0
 win32 M4 8 rgb up nobits mark=0 get=0 clrused=0 sizeimage=0 clrimportant=6666 xpels=7777 ypels=8888 bitcount=8 compression=0 written=0
@@ -789,6 +803,13 @@ win32 M4 32 pal down bits mark=5555 get=0 clrused=5555 sizeimage=aaaa clrimporta
 win32 M4 32 pal down bits mark=0 get=0 clrused=0 sizeimage=0 clrimportant=6666 xpels=7777 ypels=8888 bitcount=32 compression=0 written=0
 win32 Z4 zero get=0 clrused=0 sizeimage=0 clrimportant=6666 xpels=7777 ypels=8888 bitcount=0 compression=0 written=0
 win32 Z4 bits get=0 clrused=0 sizeimage=aaaa clrimportant=6666 xpels=7777 ypels=8888 bitcount=0 compression=0 written=0
+win32 Y4 zero get=0 clrused=5555 sizeimage=aaaa clrimportant=6666 xpels=7777 ypels=8888 bitcount=0 compression=0 written=0
+win32 V44 8 nobits get=0 sizeimage=aaaa clrused=1 clrimportant=6666 xpels=7777 ypels=8888 compression=0 changed= table=0
+win32 V44 8 bits get=0 sizeimage=aaaa clrused=1 clrimportant=6666 xpels=7777 ypels=8888 compression=0 changed= table=0
+win32 V44 24 nobits get=0 sizeimage=aaaa clrused=1 clrimportant=6666 xpels=7777 ypels=8888 compression=0 changed= table=0
+win32 V44 24 bits get=0 sizeimage=aaaa clrused=1 clrimportant=6666 xpels=7777 ypels=8888 compression=0 changed= table=0
+win32 V44 32 nobits get=0 sizeimage=aaaa clrused=1 clrimportant=6666 xpels=7777 ypels=8888 compression=0 changed= table=0
+win32 V44 32 bits get=0 sizeimage=aaaa clrused=1 clrimportant=6666 xpels=7777 ypels=8888 compression=0 changed= table=0
 win32 M8 8 rgb up nobits mark=1 get=0 clrused=1 sizeimage=aaaa clrimportant=6666 xpels=7777 ypels=8888 bitcount=8 compression=0 written=0
 win32 M8 8 rgb up nobits mark=5555 get=0 clrused=5555 sizeimage=aaaa clrimportant=6666 xpels=7777 ypels=8888 bitcount=8 compression=0 written=0
 win32 M8 8 rgb up nobits mark=0 get=0 clrused=0 sizeimage=0 clrimportant=6666 xpels=7777 ypels=8888 bitcount=8 compression=0 written=0
@@ -935,6 +956,13 @@ win32 M8 32 pal down bits mark=5555 get=0 clrused=5555 sizeimage=aaaa clrimporta
 win32 M8 32 pal down bits mark=0 get=0 clrused=0 sizeimage=0 clrimportant=6666 xpels=7777 ypels=8888 bitcount=32 compression=0 written=0
 win32 Z8 zero get=0 clrused=0 sizeimage=0 clrimportant=6666 xpels=7777 ypels=8888 bitcount=0 compression=0 written=0
 win32 Z8 bits get=0 clrused=0 sizeimage=aaaa clrimportant=6666 xpels=7777 ypels=8888 bitcount=0 compression=0 written=0
+win32 Y8 zero get=0 clrused=5555 sizeimage=aaaa clrimportant=6666 xpels=7777 ypels=8888 bitcount=0 compression=0 written=0
+win32 V48 8 nobits get=0 sizeimage=aaaa clrused=1 clrimportant=6666 xpels=7777 ypels=8888 compression=0 changed= table=0
+win32 V48 8 bits get=0 sizeimage=aaaa clrused=1 clrimportant=6666 xpels=7777 ypels=8888 compression=0 changed= table=0
+win32 V48 24 nobits get=0 sizeimage=aaaa clrused=1 clrimportant=6666 xpels=7777 ypels=8888 compression=0 changed= table=0
+win32 V48 24 bits get=0 sizeimage=aaaa clrused=1 clrimportant=6666 xpels=7777 ypels=8888 compression=0 changed= table=0
+win32 V48 32 nobits get=0 sizeimage=aaaa clrused=1 clrimportant=6666 xpels=7777 ypels=8888 compression=0 changed= table=0
+win32 V48 32 bits get=0 sizeimage=aaaa clrused=1 clrimportant=6666 xpels=7777 ypels=8888 compression=0 changed= table=0
 win32 M24 8 rgb up nobits mark=1 get=0 clrused=1 sizeimage=aaaa clrimportant=6666 xpels=7777 ypels=8888 bitcount=8 compression=0 written=0
 win32 M24 8 rgb up nobits mark=5555 get=0 clrused=5555 sizeimage=aaaa clrimportant=6666 xpels=7777 ypels=8888 bitcount=8 compression=0 written=0
 win32 M24 8 rgb up nobits mark=0 get=0 clrused=0 sizeimage=0 clrimportant=6666 xpels=7777 ypels=8888 bitcount=8 compression=0 written=0
@@ -1081,6 +1109,13 @@ win32 M24 32 pal down bits mark=5555 get=0 clrused=5555 sizeimage=aaaa clrimport
 win32 M24 32 pal down bits mark=0 get=0 clrused=0 sizeimage=0 clrimportant=6666 xpels=7777 ypels=8888 bitcount=32 compression=0 written=0
 win32 Z24 zero get=0 clrused=0 sizeimage=0 clrimportant=6666 xpels=7777 ypels=8888 bitcount=0 compression=0 written=0
 win32 Z24 bits get=0 clrused=0 sizeimage=aaaa clrimportant=6666 xpels=7777 ypels=8888 bitcount=0 compression=0 written=0
+win32 Y24 zero get=0 clrused=5555 sizeimage=aaaa clrimportant=6666 xpels=7777 ypels=8888 bitcount=0 compression=0 written=0
+win32 V424 8 nobits get=0 sizeimage=aaaa clrused=1 clrimportant=6666 xpels=7777 ypels=8888 compression=0 changed= table=0
+win32 V424 8 bits get=0 sizeimage=aaaa clrused=1 clrimportant=6666 xpels=7777 ypels=8888 compression=0 changed= table=0
+win32 V424 24 nobits get=0 sizeimage=aaaa clrused=1 clrimportant=6666 xpels=7777 ypels=8888 compression=0 changed= table=0
+win32 V424 24 bits get=0 sizeimage=aaaa clrused=1 clrimportant=6666 xpels=7777 ypels=8888 compression=0 changed= table=0
+win32 V424 32 nobits get=0 sizeimage=aaaa clrused=1 clrimportant=6666 xpels=7777 ypels=8888 compression=0 changed= table=0
+win32 V424 32 bits get=0 sizeimage=aaaa clrused=1 clrimportant=6666 xpels=7777 ypels=8888 compression=0 changed= table=0
 win32 M32 8 rgb up nobits mark=1 get=0 clrused=1 sizeimage=aaaa clrimportant=6666 xpels=7777 ypels=8888 bitcount=8 compression=0 written=0
 win32 M32 8 rgb up nobits mark=5555 get=0 clrused=5555 sizeimage=aaaa clrimportant=6666 xpels=7777 ypels=8888 bitcount=8 compression=0 written=0
 win32 M32 8 rgb up nobits mark=0 get=0 clrused=0 sizeimage=0 clrimportant=6666 xpels=7777 ypels=8888 bitcount=8 compression=0 written=0
@@ -1227,6 +1262,13 @@ win32 M32 32 pal down bits mark=5555 get=0 clrused=5555 sizeimage=aaaa clrimport
 win32 M32 32 pal down bits mark=0 get=0 clrused=0 sizeimage=0 clrimportant=6666 xpels=7777 ypels=8888 bitcount=32 compression=0 written=0
 win32 Z32 zero get=0 clrused=0 sizeimage=0 clrimportant=6666 xpels=7777 ypels=8888 bitcount=0 compression=0 written=0
 win32 Z32 bits get=0 clrused=0 sizeimage=aaaa clrimportant=6666 xpels=7777 ypels=8888 bitcount=0 compression=0 written=0
+win32 Y32 zero get=0 clrused=5555 sizeimage=aaaa clrimportant=6666 xpels=7777 ypels=8888 bitcount=0 compression=0 written=0
+win32 V432 8 nobits get=0 sizeimage=aaaa clrused=1 clrimportant=6666 xpels=7777 ypels=8888 compression=0 changed= table=0
+win32 V432 8 bits get=0 sizeimage=aaaa clrused=1 clrimportant=6666 xpels=7777 ypels=8888 compression=0 changed= table=0
+win32 V432 24 nobits get=0 sizeimage=aaaa clrused=1 clrimportant=6666 xpels=7777 ypels=8888 compression=0 changed= table=0
+win32 V432 24 bits get=0 sizeimage=aaaa clrused=1 clrimportant=6666 xpels=7777 ypels=8888 compression=0 changed= table=0
+win32 V432 32 nobits get=0 sizeimage=aaaa clrused=1 clrimportant=6666 xpels=7777 ypels=8888 compression=0 changed= table=0
+win32 V432 32 bits get=0 sizeimage=aaaa clrused=1 clrimportant=6666 xpels=7777 ypels=8888 compression=0 changed= table=0
 win32 Ms 8 rgb up nobits mark=1 get=2 clrused=1 sizeimage=20 clrimportant=6666 xpels=7777 ypels=8888 bitcount=8 compression=0 written=512
 win32 Ms 8 rgb up nobits mark=5555 get=2 clrused=5555 sizeimage=20 clrimportant=6666 xpels=7777 ypels=8888 bitcount=8 compression=0 written=512
 win32 Ms 8 rgb up nobits mark=0 get=2 clrused=0 sizeimage=20 clrimportant=6666 xpels=7777 ypels=8888 bitcount=8 compression=0 written=512
@@ -1373,5 +1415,12 @@ win32 Ms 32 pal down bits mark=5555 get=2 clrused=5555 sizeimage=aaaa clrimporta
 win32 Ms 32 pal down bits mark=0 get=2 clrused=0 sizeimage=0 clrimportant=6666 xpels=7777 ypels=8888 bitcount=32 compression=0 written=0
 win32 Zs zero get=2 clrused=0 sizeimage=20 clrimportant=6666 xpels=0 ypels=0 bitcount=8 compression=0 written=0
 win32 Zs bits get=2 clrused=0 sizeimage=aaaa clrimportant=6666 xpels=0 ypels=0 bitcount=8 compression=0 written=512
+win32 Ys zero get=2 clrused=0 sizeimage=20 clrimportant=6666 xpels=0 ypels=0 bitcount=8 compression=0 written=0
+win32 V4s 8 nobits get=2 sizeimage=20 clrused=1 clrimportant=6666 xpels=7777 ypels=8888 compression=0 changed= table=256
+win32 V4s 8 bits get=2 sizeimage=aaaa clrused=1 clrimportant=6666 xpels=7777 ypels=8888 compression=0 changed= table=256
+win32 V4s 24 nobits get=2 sizeimage=60 clrused=1 clrimportant=6666 xpels=7777 ypels=8888 compression=0 changed= table=0
+win32 V4s 24 bits get=2 sizeimage=aaaa clrused=1 clrimportant=6666 xpels=7777 ypels=8888 compression=0 changed= table=0
+win32 V4s 32 nobits get=2 sizeimage=80 clrused=1 clrimportant=6666 xpels=7777 ypels=8888 compression=0 changed= table=0
+win32 V4s 32 bits get=2 sizeimage=aaaa clrused=1 clrimportant=6666 xpels=7777 ypels=8888 compression=0 changed= table=0
 win32 Mf none
 done
