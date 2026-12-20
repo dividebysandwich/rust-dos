@@ -518,8 +518,9 @@ impl Model {
             Draw::StretchWindow => Some(self.scale),
             Draw::ToWindow => None,
         };
-        // A scaling that draws no pixel wasn't timed: it takes `draw`'s
-        // costs, as an unscaled call.
+        // A scaling to an empty destination wasn't timed: it takes
+        // `draw`'s costs, as an unscaled call. One the clip region hides
+        // wholly still takes `scale`'s (#4757).
         let scaled = d.scaled && d.pixels > 0;
         let draw = if let (true, Some([fixed, read, pixel])) = (scaled, scale) {
             fixed + read * f64::from(d.height) * f64::from(d.cols) + pixel * d.pixels as f64
@@ -538,8 +539,11 @@ impl Model {
     /// and top-down DIBs. CALV16 and CALU16 timed 1-, 4- and 8-bit bits
     /// at six sizes, their tables of 2, 16 and 256 colours.
     pub fn mono_ns(&self, info: &DibInfo, lines: u32) -> Option<f64> {
+        // The probes' DIBs had a BITMAPINFOHEADER, DIB_RGB_COLORS and rows
+        // from the bottom: others keep Windows 98's time.
         if info.compression != BI_RGB
             || info.pal_indices.is_some()
+            || info.core
             || info.top_down()
             || lines >= 0x8000
         {
@@ -985,6 +989,11 @@ mod tests {
         }
         let rle = info(416, 158, 8, BI_RLE8, table(256));
         assert_eq!(m.mono_ns(&rle, 158), None);
+        let core = DibInfo {
+            core: true,
+            ..info(416, 158, 1, BI_RGB, table(2))
+        };
+        assert_eq!(m.mono_ns(&core, 158), None);
     }
 
     /// What WfW refused or did otherwise keeps Windows 98's time: a
