@@ -12,7 +12,10 @@ the log (CAL.LOG unless set), TIMEOUT the seconds it may take, and
 BOOT_ESC set presses Escape (xkey.py) for the first minute, for boards
 whose BIOS waits at a prompt each start. With BPP 0, for Windows 3.1,
 which has no ChangeDisplaySettings, run= starts the probe itself, at
-the driver's depth. BOOT_ESC needs Linux; the rest runs on Windows too.
+the driver's depth; COLOR_FORMAT sets that depth first, as SYSTEM.INI's
+[display] color-format (S3's Windows 3.1 driver takes 8, 16 and 32).
+WORK names the folder the copy goes in, work-NAME here unless set.
+BOOT_ESC needs Linux; the rest runs on Windows too.
 """
 import configparser
 import os
@@ -30,7 +33,7 @@ import guest_probe  # noqa: E402
 
 name, machine, exe, bpp = sys.argv[1], pathlib.Path(sys.argv[2]), sys.argv[3], sys.argv[4]
 overrides = sys.argv[5:]
-work = here / f"work-{name}"
+work = pathlib.Path(os.environ.get("WORK", here / f"work-{name}"))
 if work.exists():
     # The machine folder's CMOS file may be read-only, and so its copy.
     for f in work.rglob("*"):
@@ -66,6 +69,15 @@ with fat_image.Volume(str(image), write=True) as v:
         v, "windows", puts, [], "C:\\CAL.EXE" if bpp == "0" else "C:\\DEPTH.EXE",
         "\\" + os.environ.get("PROBE_LOG", "CAL.LOG"), "C:\\WINDOWS")
     v.delete("\\DEPTH.LOG")
+    if os.environ.get("COLOR_FORMAT"):
+        ini = v.read_file("\\WINDOWS\\SYSTEM.INI").split(b"\r\n")
+        section = b""
+        for i, line in enumerate(ini):
+            if line.startswith(b"["):
+                section = line.strip().lower()
+            elif section == b"[display]" and line.lower().startswith(b"color-format="):
+                ini[i] = b"color-format=" + os.environ["COLOR_FORMAT"].encode()
+        v.write_file("\\WINDOWS\\SYSTEM.INI", b"\r\n".join(ini))
 
 env = dict(os.environ, ALSOFT_DRIVERS="null")
 box = subprocess.Popen(
@@ -83,6 +95,10 @@ try:
             subprocess.run(["python3", "-I", str(here / "xkey.py"), f"work-{name} ", "Escape"],
                            env=env)
         time.sleep(5)
+        # A quiet window (docs/run-lock.md, "Poll loops") ends the run.
+        quiet = os.environ.get("RUST_DOS_QUIET_FLAG")
+        if quiet and os.path.exists(quiet):
+            sys.exit("quiet flag")
         depth = guest_probe.read_log(str(image), "\\DEPTH.LOG")
         if depth and not depth.rstrip().endswith(b")=0"):
             (here / "results").mkdir(exist_ok=True)

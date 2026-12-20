@@ -44,6 +44,10 @@ win32 -dEXTRA -dSECTION_STATE -fe=CALS32.EXE cal.c winmm.lib
 # 16 and 32 bits a pixel and on the Pentium II (CALS16).
 win16 -dWIN31_GAPS -fe=CALW16.EXE cal.c mmsystem.lib
 win16 -dNO_OVERRUN -fe=CALS16.EXE cal.c mmsystem.lib
+# What CALW16 left open there (CALV16, #4741), and what CALV16's results
+# raised about parts of RLE pictures and scaling (CALU16).
+win16 -dWIN31_MORE -fe=CALV16.EXE cal.c mmsystem.lib
+win16 -dWIN31_MORE -dSTRETCHES -fe=CALU16.EXE cal.c mmsystem.lib
 for bits in 8 16 24 32; do
     win32 -dBITS=$bits -fe=DEPTH$bits.EXE depth.c
 done
