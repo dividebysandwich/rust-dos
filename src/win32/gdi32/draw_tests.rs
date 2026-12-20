@@ -126,7 +126,9 @@ fn bit_blt(
     let args = [
         dst, x as u32, y as u32, w as u32, h as u32, src, sx as u32, sy as u32, SRCCOPY,
     ];
-    assert_eq!(draw::bit_blt(cpu, &args), Some(TRUE));
+    // Done: from a DIB section to the screen's format, rows
+    // (`draw::blit_answer`), else 1.
+    assert!(draw::bit_blt(cpu, &args).is_some_and(|r| r != 0));
 }
 
 /// The screen's rows as GDI works on them.
@@ -479,14 +481,16 @@ fn blit_everything_on(adapter: Adapter, depth: DesktopDepth) -> Box<Cpu> {
     let neg = |v: i32| v as u32;
     let args = [screen, 450, 150, neg(-20), 16, mem, 33, 44, 20, 16, SRCCOPY];
     assert_eq!(draw::stretch_blt(&mut cpu, &args), Some(TRUE));
+    // From a DIB section to the screen, the display driver's rows: the
+    // source's of a stretch, the section's of a copy (`draw::blit_answer`).
     let args = [screen, 500, 200, 50, 30, mem, 1, 2, 25, 40, SRCCOPY];
-    assert_eq!(draw::stretch_blt(&mut cpu, &args), Some(TRUE));
+    assert_eq!(draw::stretch_blt(&mut cpu, &args), Some(40));
     // SRCINVERT and NOTSRCCOPY.
     let mut args = [screen, 10, 300, 48, 48, mem, 77, 99, 0x0066_0046];
-    assert_eq!(draw::bit_blt(&mut cpu, &args), Some(TRUE));
+    assert_eq!(draw::bit_blt(&mut cpu, &args), Some(480));
     args[8] = 0x0033_0008;
     args[1] = 70;
-    assert_eq!(draw::bit_blt(&mut cpu, &args), Some(TRUE));
+    assert_eq!(draw::bit_blt(&mut cpu, &args), Some(480));
     // A clip region with a hole, and the viewport moved.
     dc::exclude_clip_rect(&mut cpu, &[screen, 220, 220, 240, 240]);
     dc::set_viewport_org_ex(&mut cpu, &[screen, 7, 3, 0]);
@@ -1554,7 +1558,7 @@ fn blit_times_486(cycles: u32, win16: bool) -> [u64; 14] {
     }
     let blt = |cpu: &mut Cpu, dst: u32, at: u32, src: u32, rop: u32| {
         let args = [dst, at, at, 344, 209, src, 0, 0, rop];
-        assert_eq!(draw::bit_blt(cpu, &args), Some(TRUE));
+        assert!(draw::bit_blt(cpu, &args).is_some_and(|r| r != 0));
     };
     let pat = |cpu: &mut Cpu, dst: u32, at: u32| {
         assert_eq!(
@@ -1571,7 +1575,8 @@ fn blit_times_486(cycles: u32, win16: bool) -> [u64; 14] {
         emulated_ns(&mut cpu, |cpu| blt(cpu, screen, 0, mono_dc, SRCCOPY)),
         emulated_ns(&mut cpu, |cpu| {
             let args = [screen, 0, 0, 344, 209, mem, 0, 0, 172, 104, SRCCOPY];
-            assert_eq!(draw::stretch_blt(cpu, &args), Some(TRUE));
+            // The source's rows, from a DIB section to the screen.
+            assert_eq!(draw::stretch_blt(cpu, &args), Some(104));
         }),
         emulated_ns(&mut cpu, |cpu| pat(cpu, screen, 0)),
         emulated_ns(&mut cpu, |cpu| pat(cpu, other, 0)),

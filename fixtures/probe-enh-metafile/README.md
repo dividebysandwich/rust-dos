@@ -208,8 +208,10 @@ committed with LF.
   holds of its own (`stock_rule` to `stock_rule4`); `past_rule`,
   `pad_rule`, `edge_rule`, `edge_rule_down`, `same_edge` and
   `down_edge` ("rule5" to "rule8") copies whose source reaches past
-  its bitmap's edges; the "rule9" lines a 5 to 4 shrink between every
-  pair of kinds; and `kept_printer` between bitmaps and sections in
+  its bitmap's edges; the "rule9" lines a 5 to 4 shrink from a
+  monochrome bitmap, one of the screen's format and DIB sections of 1,
+  8, 24 and 32 bits into a monochrome bitmap, one of the screen's
+  format and DIB sections of 1 and 24 bits; and `kept_printer` between bitmaps and sections in
   memory DCs compatible with the probe's printer, the LaserJet (all of
   it in `results-kept-win98se-86box.txt` and
   `results-kept-trio64-win98se-86box.txt`, from `EMFPRBK.EXE`, which
@@ -242,7 +244,12 @@ committed with LF.
   the rectangles' other ends, from the target's x1 and the source's
   sx1 up to x0 and sx0, on both cards at every depth, between two
   bitmaps of GDI's (monochrome, of the screen's format or of the
-  printer's) and between two DIB sections of any depths, in memory DCs
+  printer's) and between two DIB sections of any depths ("mono gen
+  rule22 16 bits sections 1 to 24 bits 5 to 5 both back: 10 20 30 40
+  -", sections of 1, 4, 8, 16, 24 and 32 bits into each other on the
+  8-, 16-, 24- and 32-bit desktops, in `results-new-win98se-86box.txt`
+  and `results-new-trio64-win98se-86box.txt`, but for 24 bits into 1,
+  which shifts as below), in memory DCs
   compatible with the screen or with the LaserJet alike, but not from
   one kind to the other. Where the pixel
   past the source's other end is outside it, that reads as leaving the
@@ -293,23 +300,35 @@ committed with LF.
   more bits it copies ("rule within 1-bit section StretchBlt 0,5 from
   2,5: 1,1100000000000000", "rule within screen-format StretchBlt 2,5
   from 0,5: 1,1010110000000000"). From a bitmap of GDI's a stretch, or
-  a copy mirrored one way, whose source reaches past the bitmap fails
-  and draws nothing ("rule5 past mono 0,0,16,1 from 0,0,8,1: 0
+  a copy mirrored one way, whose source runs forward past the bitmap
+  fails and draws nothing ("rule5 past mono 0,0,16,1 from 0,0,8,1: 0
   0000000000000000", from a memory DC's own 1 by 1 bitmap "rule4 stock
-  from it 0,0,8,1 from 0,0,4,1: 0 00000000"); a copy at its size is cut
-  to the bitmap's pixels ("rule8 mono StretchBlt 7,-8 from 5,-8: 1
-  11101011111111111111111111111111"). From a DIB section a stretch, and
+  from it 0,0,8,1 from 0,0,4,1: 0 00000000"); one whose source runs
+  back succeeds and draws its whole target, black past the bitmap
+  across a row ("rule13 mono to mono SRCCOPY across 0,8 from 7,-8: 1
+  00000101111111111111111111111111", "across 0,16 from 7,-8", in
+  `results-new-win98se-86box.txt`), and down a column what earlier
+  calls left there (#4748); a copy at its size, mirrored both ways or
+  not, is cut to the bitmap's pixels ("rule8 mono StretchBlt 7,-8 from
+  5,-8: 1 11101011111111111111111111111111"). From a DIB section a stretch, and
   a copy at its size mirrored both ways, draws its whole target ("rule8
   8-bit section StretchBlt 7,-8 from 7,-8: 1
   10100000111111111111111111111111", against "rule8 8-bit section
-  BitBlt 0,8 from 0,8: 1 10101111111111111111111111111111"), black past
-  the section's edges from 8 bits ("rule7 8-bit width 4 pattern 5 on
-  white 0,16 from 0,8: 1 11001100000000001111111111111111"), as the
-  emulator draws it at every depth. At 1, 4, 24 and 32 bits Windows
-  shows some pixels there that aren't the section's: at 24 and 32 bits
-  and down a column they differ between the cards and between runs
+  BitBlt 0,8 from 0,8: 1 10101111111111111111111111111111"). Past
+  the section's edges it shows what earlier calls left there, which
+  changes with the calls just before, the depth and the card (#4748):
+  black at 8 bits in the middle of a run ("rule7 8-bit width 4 pattern
+  5 on white 0,16 from 0,8: 1 11001100000000001111111111111111"), as
+  the emulator draws it at every depth, and lit pixels from the same
+  call right after a copy down a column ("rule10 first in the process"
+  in `results-kept-win98se-86box.txt`). At 1, 4, 24 and 32 bits
+  Windows shows some pixels there that aren't the section's: at 24 and
+  32 bits and down a column they differ between the cards and between
+  runs
   ("rule7 down 1-bit height 4 pattern 5 0,16 from 0,8" on the two
-  cards), and across a 1-bit row they don't follow what the row's
+  cards in results-kept-run1-win98se-86box.txt and
+  results-kept-trio64-run1-win98se-86box.txt, the same on both in the
+  later run), and across a 1-bit row they don't follow what the row's
   padding holds ("rule6 past 1-bit section filled 00" and "filled FF"
   alike). 1-bit DIB sections
   stretch as other DIBs, not as monochrome bitmaps ("mono dib"). This fits every line
@@ -521,8 +540,9 @@ their own.
 
 `EMFPRBK.EXE` (`-DKEPT_ONLY`, `results-kept-win98se-86box.txt` on the
 S3 ViRGE, `results-kept-trio64-win98se-86box.txt` on the S3 Trio64)
-records its desktop's depth and runs `kept_rules4`, `kept_rules3`,
-`kept_rules2` (the "rule5" to "rule9" cases at its end), `kept_more`,
+records its desktop's depth and runs `kept_rules4` (the "rule5" to
+"rule9" cases at its end), `kept_rules3`,
+`kept_rules2`, `kept_more`,
 `kept_rules` and `kept_gaps`, then `kept_wide` on the 16-bit desktop
 and again on 8, 24 and 32 bits where the card has them, then installs
 the probe's printer as `EMFPRBP.EXE` does (its lines are those of
@@ -839,6 +859,63 @@ realizes its own palette into a window, a memory DC and the printer,
 and calls `RealizePalette` after `SelectPalette` in the foreground and
 the background (#4619).
 
+## More cases: EMFPRBN.EXE to EMFPRBN15.EXE and DELE16.EXE
+
+`build.sh` builds 13 more probes from `emfprb.c`, each with one
+`-DKEPT_NEW` define, which write `C:\EMFPRB\EMFPRB.TXT` and run on the
+16-bit desktop, then on the others where the case names a depth.
+Their logs are in `results-new-win98se-86box.txt` (S3 ViRGE) and
+`results-new-trio64-win98se-86box.txt` (S3 Trio64), one after the
+other, each under a line naming its EXE and define. A new `EMFPRBK.EXE`
+run is `results-kept-win98se-86box.txt` and
+`results-kept-trio64-win98se-86box.txt`; the earlier run, which the
+lines past an edge differ from, is the `run1` pair.
+
+- `EMFPRBN.EXE` (`-DKEPT_NEW`): `StretchDIBits` from 24 bits into a
+  1-bit section mirrored ("rule17"), shrinks by one pixel between
+  windows, bitmaps and the screen ("rule18"), blits from a deleted DC
+  compatible with the printer ("rule19") and copies past a section's
+  edges by where they start ("rule20"). The new `EMFPRBK.EXE` run adds
+  the memory around a section over a file mapping ("rule10"), past-edge
+  copies from sources wholly outside and into other targets ("rule11",
+  "rule12"), copies from a monochrome bitmap past its edges ("rule13")
+  copies within one monochrome bitmap through other ROPs ("rule14"),
+  `StretchDIBits` from 24 bits into 1 ("rule15") and shrinks by one
+  pixel between a monochrome bitmap and a window and by
+  `StretchDIBits` from 1 bit ("rule16").
+- `EMFPRBN3.EXE` (`-DKEPT_NEW3`): the first stretch by source and
+  target kind ("rule21", "rule23"), the 24-bit shift into 1 bit clipped
+  and at the target's edges ("mono gen rule21"), more copies from a
+  monochrome bitmap past its edges ("rule13") and from sections ("rule20"),
+  the turn-round between sections of any depths on every desktop
+  ("rule22") and picks between kinds ("rule24").
+- `EMFPRBN5.EXE` to `EMFPRBN7.EXE`: whether the first-stretch marks
+  depend on what the process did before ("rule25" and "rule23" after
+  the earlier probes' cases, `repeats` among them), what a blit from a
+  memory DC counts as before and after its source DC is deleted
+  ("rule26", "rule27"), and stretches by one pixel between kinds
+  ("rule24").
+- `EMFPRBN8.EXE` and `EMFPRBN9.EXE`: stretches by one pixel from a
+  bitmap of the screen's format into a monochrome one at every size,
+  place and depth ("rule28", "rule29"), which the display driver draws
+  its own way (#4681).
+- `EMFPRBN10.EXE` to `EMFPRBN15.EXE`: what `BitBlt` and `StretchBlt`
+  give back ("rule30" to "rule35"). From a DIB section into a bitmap of
+  the screen's format, a window or the screen they give the display
+  driver's rows; between two bitmaps of GDI's or two sections a stretch
+  within one pixel of its source gives its width or its rows; else 1
+  (`draw::blit_answer`).
+
+Every case gives the same on both cards but those past an edge, which
+change with the calls before them (#4748), the stock bitmap's
+`GetPixel` (#4749) and the runs `repeats` counts.
+
+`DELE16.EXE` (`dele16.c`, built with Open Watcom 2.0's
+`wcl -bt=windows`; `results-dele16-win98se-86box.txt`, S3 ViRGE) is a
+Win16 program: its `BitBlt` and `StretchBlt` from a deleted memory DC,
+display DC or information context, or from a value that never was a
+DC, return 0 and draw nothing, as Win32's do.
+
 ## Skipper & Skito's own pages
 
 `EMFPLAY.EXE` (`emfplay.c`) plays each metafile in a folder on a white
@@ -908,7 +985,21 @@ answer to go by:
 - a blit from a printer DC into a memory DC made compatible with the
   printer: the `BitBlt` and the mirrored `StretchBlt` return 0 in the
   emulator, and the mirrored one counts, where Windows 98 SE returns 1
-  and doesn't count (#4674).
+  and doesn't count (#4674); and a blit from such a DC after it was
+  deleted, which the emulator counts ("rule19", #4674);
+- the pixels past a bitmap's edges that a stretch from a DIB section,
+  or a copy from a bitmap of GDI's running back down a column, reads:
+  black in the emulator, what earlier calls left there on Windows 98
+  SE ("rule6", "rule7", "rule10" to "rule13", "rule20", #4748);
+- `GetPixel` and `SetPixel` on a memory DC's own 1 by 1 bitmap, which
+  fail on Windows 98 SE on all but the first such DC, and the copies
+  read through them ("stock", "gaps ... not selected", #4749);
+- stretches by one pixel from a bitmap of the screen's format into a
+  monochrome one, which the display driver draws its own way ("rule24
+  screen-format to mono", "rule28", "rule29", #4681).
+
+The `EMFPRBN` probes and the new `EMFPRBK.EXE` run match on both
+cards but for those last four, and the runs `repeats` counts.
 
 `EMFPRBD.EXE` matches on the 16- and 8-bit desktops but for the 16-bit
 bitmaps' values, `SetPixel`'s colours on the 8-bit desktop

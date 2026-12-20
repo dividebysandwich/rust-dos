@@ -1455,7 +1455,7 @@ pub fn bit_blt(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         set_error(cpu, ERROR_INVALID_HANDLE);
         return Some(FALSE);
     }
-    Some(blit_marked(cpu, args[0], dst, src, rop) as u32)
+    Some(blit_answer(cpu, args[0], dst, src, rop))
 }
 
 /// StretchBlt(dst, x, y, width, height, src, xsrc, ysrc, wsrc, hsrc,
@@ -1475,51 +1475,84 @@ pub fn stretch_blt(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         set_error(cpu, ERROR_INVALID_HANDLE);
         return Some(FALSE);
     }
-    Some(blit_marked(cpu, args[0], dst, src, rop) as u32)
+    Some(blit_answer(cpu, args[0], dst, src, rop))
 }
 
-/// BitBlt's and StretchBlt's work, `blit`. One into a memory DC, done or
-/// failed as below, also counts as the DC's first stretch, after which StretchDIBits at
-/// another size leaves error 87 (`bitmap::stretch_report`), as on Windows
-/// 98 SE ("first BitBlt from ...", "first StretchBlt from ..." in
-/// fixtures/probe-enh-metafile/results-depth-win98se-86box.txt and
-/// results-depth-trio64-win98se-86box.txt):
-/// - from another memory DC, of any bitmap, at its size too;
-/// - mirrored, from any DC;
-/// - from the screen or a window at another size into a DIB section of
-///   any depth, and on the 24-bit desktop into a bitmap of its format,
-///   but not into a monochrome bitmap, nor at its size;
-/// - from a printer's DC into a DIB section of any depth, at its size
-///   too ("first BitBlt from a printer" in
-///   results-printer-win98se-86box.txt, on the 16-bit desktop). Stretched
-///   into a bitmap, the HP LaserJet's (1 bit, 1 plane) doesn't count and
-///   the Canon BJC-4000's (1 bit, 3 planes) does; the emulator's printer
-///   has 24 bits, like neither, and follows the LaserJet. Blits from
-///   either printer into a memory DC of the screen's fail, returning 0
-///   and drawing nothing, but for a StretchBlt at another size, not mirrored, into a
-///   bitmap or a monochrome one (from the Canon only into a monochrome
-///   one), which draws the LaserJet's pixels as 1-bit zeros; those that
-///   fail count as above all the same. Into a window's or a display DC
-///   they fail, and into a printer's they return 1: into its own DC the
-///   LaserJet mostly reads as blank white paper, and from another DC of
-///   it as black, but for a few stray bits that change from run to run,
-///   which the emulator doesn't draw; the Canon follows neither.
-///   Into a memory DC made compatible with the printer they return 1
-///   and don't count, which the emulator, not knowing that DC's
-///   device, doesn't follow (#4674);
-/// - from the DC itself at another size, but for into a monochrome
-///   bitmap, and not at its size;
-/// - from a memory DC that was deleted, which fails with no error, into
-///   any target, at any size ("first BitBlt from a deleted DC", "first
-///   blit from a deleted DC"); a deleted printer or display DC, a
-///   destroyed window's own DC, or a handle that never was a DC fails
-///   the same way and doesn't count ("from a deleted printer DC", "a
-///   deleted display DC", "a destroyed window's own DC", "a window
-///   handle").
-///
-/// A StretchBlt at the source's size counts as a BitBlt does, shrinking
-/// or stretched one way only as one growing does ("first StretchBlt from
-/// the screen at its size", "shrinking", "across only").
+/// What BitBlt and StretchBlt give back when they draw. On Windows 98 SE,
+/// the same on the S3 ViRGE and the S3 Trio64, at every desktop depth
+/// (results-new-win98se-86box.txt, results-new-trio64-win98se-86box.txt):
+/// - from a DIB section into a bitmap of the screen's format, a window or
+///   the screen, not mirrored, the display driver's rows: a stretch's
+///   source rows, a copy at its size its rows into a bitmap and the
+///   section's height into a window or the screen ("rule32 24-bit
+///   section to screen-format: 4x3 5 ... 4x-3 1 -4x3 1 8x9 5; from back
+///   across 1 ...; BitBlt all 9, at 2,3 5, from 0,7 2 rows 2, past 6",
+///   "rule32 8-bit section to a window: ... BitBlt all 9, at 2,3 9",
+///   "rule30 8 bits 24-bit section to a window: BitBlt 6, StretchBlt 3");
+/// - between two bitmaps of GDI's (a window as one), or two DIB sections,
+///   not mirrored, a stretch within one pixel of its source both ways:
+///   the source's width one row taller, 1 one taller and wider, else its
+///   rows ("rule34 mono to mono from 4x5: 4x6 4 4x4 5 5x5 5 3x5 5 5x6 1
+///   3x4 5 5x4 5 3x6 4 4x7 1 6x5 1", "from 6x5: 6x6 6", "8-bit section to
+///   8-bit section from 4x5 past the edge: 4x6 4", "rule32 screen-format
+///   to a window: ... 4x4 5", against "8-bit section to mono from 4x5: 4x6
+///   1", "screen-format to 8-bit section from 4x5: 4x6 1", "target
+///   mirrored across", "source mirrored down");
+/// - else 1 ("rule30 16 bits mono to 1-bit section: BitBlt 1, StretchBlt
+///   grow 1, shrink 1").
+fn blit_answer(
+    cpu: &mut Cpu,
+    hdst: u32,
+    dst: [i32; 4],
+    src: Option<(u32, [i32; 4])>,
+    rop: u32,
+) -> u32 {
+    let answer = src.and_then(|(hsrc, s)| {
+        // A blit of no size draws nothing and gives back 1 ("rule11
+        // 8-bit section on white 0,16 from 0,0,8,0: 1", "rule35").
+        if dst[2] <= 0 || dst[3] <= 0 || s[2] <= 0 || s[3] <= 0 {
+            return None;
+        }
+        let g = gdi(cpu);
+        // A memory DC's bitmap: a DIB section or not, its bits, height.
+        let kind = |h: u32| {
+            let d = g.dc(h)?;
+            match d.kind {
+                dc::DISPLAY | dc::WINDOW => Some(None),
+                dc::MEMORY => g
+                    .bitmap(d.attrs.bitmap)
+                    .map(|b| Some((b.dib.is_some(), b.bpp, b.height))),
+                _ => None,
+            }
+        };
+        let (from_section, _, height) = kind(hsrc)??;
+        let to = kind(hdst)?;
+        let stretched = (s[2], s[3]) != (dst[2], dst[3]);
+        if from_section && to.is_none_or(|(section, bpp, _)| !section && bpp > 1) {
+            return Some(match (stretched, to) {
+                (true, _) => s[3],
+                (false, None) => height.abs(),
+                (false, Some(_)) => dst[3],
+            });
+        }
+        let to_section = to.is_some_and(|(section, _, _)| section);
+        let (dw, dh) = (dst[2] - s[2], dst[3] - s[3]);
+        if from_section != to_section || !stretched || dw.abs() > 1 || dh.abs() > 1 {
+            return None;
+        }
+        match (dw, dh) {
+            (1, 1) => None,
+            (_, 1) => Some(s[2]),
+            _ => Some(s[3]),
+        }
+    });
+    if blit_marked(cpu, hdst, dst, src, rop) {
+        answer.map_or(1, |v| v as u32)
+    } else {
+        0
+    }
+}
+
 fn blit_marked(
     cpu: &mut Cpu,
     hdst: u32,
@@ -1594,7 +1627,25 @@ fn blit_marked(
                 }
                 _ if mirrored => true,
                 _ if hsrc == hdst => stretched && !mono,
-                Some(dc::MEMORY) => true,
+                // From another memory DC a stretch counts where the source
+                // or the target is a DIB section; at its size, or between
+                // two bitmaps of GDI's, it counts only once the source DC
+                // is deleted (`dc::delete`): "rule21 first StretchBlt from
+                // a monochrome bitmap across only into a bottom-up
+                // section: 1, then StretchDIBits err 87", "into a bitmap:
+                // 1, then StretchDIBits err 0", "from a 24-bit section
+                // across only into a bitmap: 4, then StretchDIBits err 87",
+                // "at its size into a bottom-up section: 1, then
+                // StretchDIBits err 0", in results-new-win98se-86box.txt
+                // and results-new-trio64-win98se-86box.txt.
+                Some(dc::MEMORY) => {
+                    let g = gdi(cpu);
+                    let from_section = g
+                        .dc(hsrc)
+                        .and_then(|d| g.bitmap(d.attrs.bitmap))
+                        .is_some_and(|b| b.dib.is_some());
+                    stretched && (section || from_section)
+                }
                 _ => stretched && (section || !mono && dc::device_depth(cpu) == 24),
             }
         }
@@ -1616,6 +1667,16 @@ fn blit_marked(
     let deleted = src.is_some_and(|(hsrc, _)| was_dc(cpu, hsrc));
     if counts && (done || how == BlitAction::Fail || deleted) {
         dc::mark_stretched(cpu, hdst);
+    }
+    // The target remembers a memory DC it was drawn from, for DeleteDC.
+    if let Some((hsrc, _)) = src
+        && hsrc != hdst
+        && into == Some(dc::MEMORY)
+        && gdi(cpu).dc(hsrc).is_some_and(|d| d.kind == dc::MEMORY)
+        && let Some(d) = gdi(cpu).dc_mut(hdst)
+        && !d.sources.contains(&hsrc)
+    {
+        d.sources.push(hsrc);
     }
     done
 }
@@ -1745,6 +1806,19 @@ pub fn blit(
             // past i32 isn't taken for one mirrored both ways (no probe
             // reaches such a copy).
             let size = |a: i32, b: i32| i64::from(b) - i64::from(a);
+            // A source of no width or height into a target of some draws
+            // nothing and succeeds, from a DIB section or a bitmap of
+            // GDI's ("rule11 8-bit
+            // section on white 0,16 from 0,0,8,0: 1
+            // 11111111111111111111111111111111", "mono on white 0,16 from
+            // 0,0,8,0: 1", in results-kept-win98se-86box.txt and
+            // results-kept-trio64-win98se-86box.txt).
+            if (size(sx0, sx1) == 0 || size(sy0, sy1) == 0)
+                && size(x0, x1) != 0
+                && size(y0, y1) != 0
+            {
+                return true;
+            }
             if size(sx0, sx1) == size(x0, x1)
                 && size(sy0, sy1) == size(y0, y1)
                 && turns_round(cpu, place.target, into)
@@ -1784,7 +1858,18 @@ pub fn blit(
                     let (first, end) = if b >= a { (a, b) } else { (b + 1, a + 1) };
                     first >= 0 && end <= i64::from(w)
                 };
-                if !inside(sx0, sx1, ox, bw) || !inside(sy0, sy1, oy, bh) {
+                // Only where the source runs forward: mirrored there it
+                // draws its whole target, black past the bitmap ("rule13
+                // mono to mono SRCCOPY across 0,8 from 7,-8: 1
+                // 00000101111111111111111111111111", "0,16 from 7,-8",
+                // "mono to screen-format SRCCOPY across 0,8 from 7,-8", in
+                // results-new-win98se-86box.txt and
+                // results-new-trio64-win98se-86box.txt; down past the
+                // bottom it shows leftovers there, as past a DIB section's
+                // edges, #4748).
+                if !inside(sx0, sx1, ox, bw) && sx1 >= sx0
+                    || !inside(sy0, sy1, oy, bh) && sy1 >= sy0
+                {
                     return false;
                 }
             }
@@ -2008,7 +2093,11 @@ struct Nudge {
 /// back at 5: - - 20 30 -"); at its size, mirrored both ways, the copy
 /// first turns round (`turns_round`) and then shifts as one not mirrored
 /// ("sections 24 to 1 bits 5 to 5 both back: - 10 20 30 -", from pixel
-/// -1 cut to 0). Into a monochrome
+/// -1 cut to 0); from a DIB by StretchDIBits, which doesn't turn round,
+/// it shifts as it is ("rule17 StretchDIBits 24-bit to 1-bit section
+/// 5,-5 from 4,-5: - 10 20 30 40", against "24-bit to 24-bit section
+/// 5,-5 from 4,-5: 10 20 30 40 50", results-new-win98se-86box.txt and
+/// results-new-trio64-win98se-86box.txt). Into a monochrome
 /// bitmap of GDI's it does so only not mirrored, at its size ("gaps
 /// 24-bit section to mono 5 to 5 at 1", against "rule9 24-bit section to
 /// mono 5 to 4 at 1: 10 - 20 30 40", "rule6 24-bit section to mono 5 to 4
@@ -2016,13 +2105,19 @@ struct Nudge {
 /// both back: 10 20 30 40 50"). Mirrored one way there is no such shift
 /// ("sections 24 to 1 bits 5 to 5 target back: 50 40 30 20 10"), nor
 /// from 32, 16, 8 and 4 bits ("rule 32-bit to 1-bit section source 5 copy
-/// 5 at 1"). All in results-kept-win98se-86box.txt and
+/// 5 at 1"), nor mirrored down one way, the target or the source, into a
+/// section or a monochrome bitmap ("rule15 24 to 1 5x2 to 5x2 at 1 target
+/// down: 11 21 31 41 51 10 20 30 40 50", "source down", "24 to mono 5x2
+/// to 5x2 at 1 target down"), where mirrored down both ways it shifts
+/// ("both down: - 10 20 30 40 - - - - -"). All in
+/// results-kept-win98se-86box.txt and
 /// results-kept-trio64-win98se-86box.txt.
 fn nudge(
     src: &Source,
     dst: &Surface,
     section: bool,
     ox: i32,
+    visible: (i32, i32),
     (x0, y0, x1, y1): (i32, i32, i32, i32),
     (sx0, sy0, sx1, sy1): (i32, i32, i32, i32),
 ) -> Option<Nudge> {
@@ -2033,7 +2128,8 @@ fn nudge(
         || dst.bpp != 1
         || tw == 0
         || (tw > 0) != (sw > 0)
-        || tw < 0 && (tw == sw || !section)
+        || (th < 0) != (sh < 0)
+        || tw < 0 && (!section || tw == sw && src.surface.target != Target::Memory)
         || tw != sw && !section
         || !near(tw, sw)
         || !near(th, sh)
@@ -2057,6 +2153,24 @@ fn nudge(
         from += lead;
         tw -= lead + tail;
         sw = tw;
+    }
+    // Then to the target's pixels it can draw, inside its clip and its
+    // surface: the shift and the black past the smaller width go by what
+    // is left ("rule21 24 to 1 5 to 5 at 1 clipped: - 10 - - -", "at 2
+    // clipped: - - - - -", "5 to 4 at 1 clipped", "5 to 5 at 13: - - - -
+    // -", "5 to 5 at -2: - - 00 10 20", in results-new-win98se-86box.txt
+    // and results-new-trio64-win98se-86box.txt).
+    let start = at + i64::from(ox);
+    let lead = (i64::from(visible.0) - start).max(0);
+    let tail = (start + tw - i64::from(visible.1)).max(0);
+    if lead + tail > 0 {
+        let same = tw == sw;
+        at += lead;
+        tw = (tw - lead - tail).max(0);
+        if same {
+            from += lead;
+            sw = tw;
+        }
     }
     let o = (at + i64::from(ox)).rem_euclid(8);
     (tw > 0 && o != 0 && o + tw <= 8).then(|| Nudge {
@@ -2148,7 +2262,11 @@ fn picks(
     let one = dm != sm;
     let l = if dm { m - 1 - i } else { i };
     let low = |k: i64| if sm { at(n - 1 - k) } else { at(k) };
-    if how.plain && m != n && !one {
+    // Growing by one pixel, monochrome bitmaps pick as others ("rule24
+    // mono to mono COLORONCOLOR 4 to 5: 10000 01000 00100 00011", "7 to 8",
+    // "4 to 5 down" in results-new-win98se-86box.txt and
+    // results-new-trio64-win98se-86box.txt).
+    if how.plain && m != n && !one && m != n + 1 {
         // Between monochrome bitmaps, not mirrored one way, a shrink puts
         // source pixel k in target pixel (k * d + e) / s, with e the
         // source's size modulo the target's across and (d - 1) / 2 down,
@@ -2700,7 +2818,21 @@ pub fn blit_with(
                 Target::Bitmap(h) => gdi(cpu).bitmap(h).is_some_and(|b| b.dib.is_some()),
                 _ => false,
             };
-            nudge(src, &c.surface, section, ox, (x0, y0, x1, y1), *from)
+            // The target's pixels across that its clip shows.
+            let shown = rects
+                .iter()
+                .fold(Rect::default(), |a, r| a.union(r))
+                .intersect(&Rect::new(0, 0, c.surface.width, c.surface.height));
+            let visible = (shown.left, shown.right);
+            nudge(
+                src,
+                &c.surface,
+                section,
+                ox,
+                visible,
+                (x0, y0, x1, y1),
+                *from,
+            )
         }
         _ => None,
     };
@@ -2825,10 +2957,18 @@ pub fn blit_with(
         // 30 40 -", in results-kept-win98se-86box.txt and
         // results-kept-trio64-win98se-86box.txt).
         let gdi_mono = |surface: &Surface| match surface.target {
-            Target::Bitmap(h) => cpu.bus.win32.gdi.bitmap(h).is_some_and(|b| {
-                b.bpp == 1 && b.dib.is_none() && !super::print::is_printer_dc(cpu, b.dc)
-            }),
+            Target::Bitmap(h) => cpu
+                .bus
+                .win32
+                .gdi
+                .bitmap(h)
+                .is_some_and(|b| b.bpp == 1 && b.dib.is_none()),
             _ => false,
+        };
+        // A monochrome bitmap of GDI's and a bitmap of the screen's
+        // format.
+        let pair = |a: &Surface, b: &Surface| {
+            gdi_mono(a) && matches!(b.target, Target::Bitmap(_)) && drivers(cpu, b, depth)
         };
         let picking = Picking {
             ends: (from && !gdi_mono(&src.surface)) == (to && !gdi_mono(&c.surface))
@@ -2845,23 +2985,42 @@ pub fn blit_with(
             // Mirrored one way on either axis, monochrome bitmaps pick
             // as others on both ("mono two COLORONCOLOR 9x5 to 7x3 target
             // back across" in results-depth-win98se-86box.txt: rows 1, 2
-            // and 4 of 5, where "9x5 to 7x3" shows rows 0, 2 and 3).
-            plain: src.surface.mono
-                && c.surface.mono
+            // and 4 of 5, where "9x5 to 7x3" shows rows 0, 2 and 3). A
+            // monochrome bitmap and one of the screen's format pick so
+            // too, from one to the other either way ("rule24 screen-format
+            // to mono COLORONCOLOR 9 to 7: 1000000 0100000 0000000 0010000
+            // 0001000 0000100 0000000 0000010 0000001", "mono to
+            // screen-format COLORONCOLOR 9 to 7", as "mono more
+            // COLORONCOLOR 9 to 7"; in results-new-win98se-86box.txt and
+            // results-new-trio64-win98se-86box.txt). Growing by one pixel
+            // any of them keeps the rule for sizes within one pixel
+            // (`picks`), but across from one of the screen's format into a
+            // monochrome bitmap, where the display driver leaves the last
+            // pixel, and in narrow copies others, black on some sizes and
+            // places ("rule28", "rule29", #4681).
+            plain: (src.surface.mono && c.surface.mono
+                || pair(&src.surface, &c.surface)
+                || pair(&c.surface, &src.surface))
                 && (x1 < x0) == (sx1 < sx0)
                 && (y1 < y0) == (sy1 < sy0),
         };
-        // A stretch from a DIB section draws its whole target: pixels past
-        // the section's edges show value 0, black in the probe ("rule7
-        // 8-bit width 4 pattern 5 on white 0,16 from 0,8: 1
+        // A stretch from a DIB section draws its whole target. Here the
+        // pixels past the section's edges are black, as Windows shows
+        // them at 8 bits in the middle of a run ("rule7 8-bit width 4
+        // pattern 5 on white 0,16 from 0,8: 1
         // 11001100000000001111111111111111", "0,16 from -2,8: 1
-        // 00001100110000001111111111111111", "0,32 from 0,16"; at other
-        // depths it shows what lies past the section's pixels in memory,
-        // which differs from run to run: "rule7 down 1-bit height 4
-        // pattern 5 0,16 from 0,8" in results-kept-win98se-86box.txt and
-        // results-kept-trio64-win98se-86box.txt). The pick is cut to the
-        // pixels there, and marked if it reached past them.
-        let pad = matches!(how, Stretch::Gdi) && src.surface.is_dib_section();
+        // 00001100110000001111111111111111" in
+        // results-kept-win98se-86box.txt and
+        // results-kept-trio64-win98se-86box.txt). Windows shows there
+        // what earlier calls left behind, which changes with the calls
+        // before it, the depth and the card (#4748). The pick is cut to
+        // the pixels there, and marked if it reached past them.
+        // So does one from a bitmap of GDI's whose source runs back
+        // (`blit`'s own failure, "rule13 mono to mono SRCCOPY across 0,8
+        // from 7,-8").
+        let pad = matches!(how, Stretch::Gdi)
+            && (src.surface.is_dib_section()
+                || matches!(src.surface.target, Target::Bitmap(_)) && (*sx1 < *sx0 || *sy1 < *sy0));
         let pick = |p: i32, d: (i32, i32), s: (i32, i32), down: bool, (lo, hi): (i32, i32)| {
             let (a, b) = match how {
                 Stretch::Gdi => picks(p, d, s, down, picking),

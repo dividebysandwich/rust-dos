@@ -36,3 +36,87 @@ i686-w64-mingw32-gcc-win32 -O1 -fno-builtin -nostdlib -mwindows -e _start \
     -Wl,--major-subsystem-version,4,--minor-subsystem-version,0 \
     -Wl,--major-os-version,4,--minor-os-version,0 \
     -o EMFPRBK.EXE emfprb.c -lkernel32 -luser32 -lgdi32 -loleaut32 -lwinspool
+# EMFPRBN.EXE, the cases the evidence passes found no probe for alone
+# (README, "EMFPRBN.EXE"):
+i686-w64-mingw32-gcc-win32 -O1 -fno-builtin -nostdlib -mwindows -e _start \
+    -DKEPT_NEW \
+    -Wl,--major-subsystem-version,4,--minor-subsystem-version,0 \
+    -Wl,--major-os-version,4,--minor-os-version,0 \
+    -o EMFPRBN.EXE emfprb.c -lkernel32 -luser32 -lgdi32 -loleaut32 -lwinspool
+# EMFPRBN3.EXE, their follow-ups alone (README, "EMFPRBN.EXE"):
+i686-w64-mingw32-gcc-win32 -O1 -fno-builtin -nostdlib -mwindows -e _start \
+    -DKEPT_NEW3 \
+    -Wl,--major-subsystem-version,4,--minor-subsystem-version,0 \
+    -Wl,--major-os-version,4,--minor-os-version,0 \
+    -o EMFPRBN3.EXE emfprb.c -lkernel32 -luser32 -lgdi32 -loleaut32 -lwinspool
+# EMFPRBN5.EXE, what decides the first stretch (README, "EMFPRBN.EXE"):
+i686-w64-mingw32-gcc-win32 -O1 -fno-builtin -nostdlib -mwindows -e _start \
+    -DKEPT_NEW5 \
+    -Wl,--major-subsystem-version,4,--minor-subsystem-version,0 \
+    -Wl,--major-os-version,4,--minor-os-version,0 \
+    -o EMFPRBN5.EXE emfprb.c -lkernel32 -luser32 -lgdi32 -loleaut32 -lwinspool
+# EMFPRBN6.EXE, what makes a blit count and picks growing by one (README, "EMFPRBN.EXE"):
+i686-w64-mingw32-gcc-win32 -O1 -fno-builtin -nostdlib -mwindows -e _start \
+    -DKEPT_NEW6 \
+    -Wl,--major-subsystem-version,4,--minor-subsystem-version,0 \
+    -Wl,--major-os-version,4,--minor-os-version,0 \
+    -o EMFPRBN6.EXE emfprb.c -lkernel32 -luser32 -lgdi32 -loleaut32 -lwinspool
+# EMFPRBN7.EXE, more of what makes a blit count (README, "EMFPRBN.EXE"):
+i686-w64-mingw32-gcc-win32 -O1 -fno-builtin -nostdlib -mwindows -e _start \
+    -DKEPT_NEW7 \
+    -Wl,--major-subsystem-version,4,--minor-subsystem-version,0 \
+    -Wl,--major-os-version,4,--minor-os-version,0 \
+    -o EMFPRBN7.EXE emfprb.c -lkernel32 -luser32 -lgdi32 -loleaut32 -lwinspool
+# EMFPRBN8.EXE, a bitmap of the screen's format into a monochrome one growing by one (README, "EMFPRBN.EXE"):
+i686-w64-mingw32-gcc-win32 -O1 -fno-builtin -nostdlib -mwindows -e _start \
+    -DKEPT_NEW8 \
+    -Wl,--major-subsystem-version,4,--minor-subsystem-version,0 \
+    -Wl,--major-os-version,4,--minor-os-version,0 \
+    -o EMFPRBN8.EXE emfprb.c -lkernel32 -luser32 -lgdi32 -loleaut32 -lwinspool
+# EMFPRBN9.EXE, the same at other places (README, "EMFPRBN.EXE"):
+i686-w64-mingw32-gcc-win32 -O1 -fno-builtin -nostdlib -mwindows -e _start \
+    -DKEPT_NEW9 \
+    -Wl,--major-subsystem-version,4,--minor-subsystem-version,0 \
+    -Wl,--major-os-version,4,--minor-os-version,0 \
+    -o EMFPRBN9.EXE emfprb.c -lkernel32 -luser32 -lgdi32 -loleaut32 -lwinspool
+# EMFPRBN10.EXE, what blits give back (README, "EMFPRBN.EXE"):
+i686-w64-mingw32-gcc-win32 -O1 -fno-builtin -nostdlib -mwindows -e _start \
+    -DKEPT_NEW10 \
+    -Wl,--major-subsystem-version,4,--minor-subsystem-version,0 \
+    -Wl,--major-os-version,4,--minor-os-version,0 \
+    -o EMFPRBN10.EXE emfprb.c -lkernel32 -luser32 -lgdi32 -loleaut32 -lwinspool
+# EMFPRBN11.EXE, more of what blits give back (README, "EMFPRBN.EXE"):
+i686-w64-mingw32-gcc-win32 -O1 -fno-builtin -nostdlib -mwindows -e _start \
+    -DKEPT_NEW11 \
+    -Wl,--major-subsystem-version,4,--minor-subsystem-version,0 \
+    -Wl,--major-os-version,4,--minor-os-version,0 \
+    -o EMFPRBN11.EXE emfprb.c -lkernel32 -luser32 -lgdi32 -loleaut32 -lwinspool
+# EMFPRBN12.EXE, which sizes make StretchBlt give back rows (README, "EMFPRBN.EXE"):
+i686-w64-mingw32-gcc-win32 -O1 -fno-builtin -nostdlib -mwindows -e _start \
+    -DKEPT_NEW12 \
+    -Wl,--major-subsystem-version,4,--minor-subsystem-version,0 \
+    -Wl,--major-os-version,4,--minor-os-version,0 \
+    -o EMFPRBN12.EXE emfprb.c -lkernel32 -luser32 -lgdi32 -loleaut32 -lwinspool
+# EMFPRBN13.EXE, where StretchBlt's other values come from (README, "EMFPRBN.EXE"):
+i686-w64-mingw32-gcc-win32 -O1 -fno-builtin -nostdlib -mwindows -e _start \
+    -DKEPT_NEW13 \
+    -Wl,--major-subsystem-version,4,--minor-subsystem-version,0 \
+    -Wl,--major-os-version,4,--minor-os-version,0 \
+    -o EMFPRBN13.EXE emfprb.c -lkernel32 -luser32 -lgdi32 -loleaut32 -lwinspool
+# EMFPRBN14.EXE, StretchBlt's values within one pixel (README, "EMFPRBN.EXE"):
+i686-w64-mingw32-gcc-win32 -O1 -fno-builtin -nostdlib -mwindows -e _start \
+    -DKEPT_NEW14 \
+    -Wl,--major-subsystem-version,4,--minor-subsystem-version,0 \
+    -Wl,--major-os-version,4,--minor-os-version,0 \
+    -o EMFPRBN14.EXE emfprb.c -lkernel32 -luser32 -lgdi32 -loleaut32 -lwinspool
+# EMFPRBN15.EXE, what blits of no size give back (README, "EMFPRBN.EXE"):
+i686-w64-mingw32-gcc-win32 -O1 -fno-builtin -nostdlib -mwindows -e _start \
+    -DKEPT_NEW15 \
+    -Wl,--major-subsystem-version,4,--minor-subsystem-version,0 \
+    -Wl,--major-os-version,4,--minor-os-version,0 \
+    -o EMFPRBN15.EXE emfprb.c -lkernel32 -luser32 -lgdi32 -loleaut32 -lwinspool
+# DELE16.EXE, Win16 blits from deleted DCs (README, "DELE16.EXE"), with
+# Open Watcom 2.0 where it is installed:
+if command -v wcl >/dev/null; then
+    wcl -q -bt=windows -l=windows -zW dele16.c
+fi

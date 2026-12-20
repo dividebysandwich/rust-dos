@@ -221,8 +221,8 @@ impl Playback {
 
 /// The W32 section's version that added `Attrs::bitmap_size`.
 pub const BITMAP_SIZE_SAVED: u16 = 107;
-/// The W32 version whose DCs first hold `Dc::stretched`, and GDI's state
-/// `State::deleted_dcs`.
+/// The W32 version whose DCs first hold `Dc::stretched` and
+/// `Dc::sources`, and GDI's state `State::deleted_dcs`.
 pub const STRETCHED_SAVED: u16 = 213;
 
 /// Counts a drawing into the memory DC `hdc` as its first stretch, after
@@ -275,6 +275,10 @@ pub struct Dc {
     /// Whether something stretched into the DC, after which StretchDIBits
     /// at another size leaves error 87 (`first_stretch`).
     pub stretched: Since<STRETCHED_SAVED, bool>,
+    /// The memory DCs that BitBlt or StretchBlt drew from into this one,
+    /// failing or not, until they are deleted: DeleteDC of one counts
+    /// as this DC's first stretch (`draw::blit_marked`).
+    pub sources: Since<STRETCHED_SAVED, Vec<u32>>,
 }
 
 /// The W32 section's version that added `Dc::one_bit`.
@@ -836,6 +840,28 @@ pub fn delete(cpu: &mut Cpu, hdc: u32, call: &str) -> u32 {
     super::free(cpu, hdc);
     if kind == MEMORY {
         gdi(cpu).deleted_dcs.push(hdc);
+        // The DCs a blit drew into from this one count it now as their
+        // first stretch, whether the blit counted or failed: the
+        // StretchDIBits at another size after it leaves error 87 where,
+        // with the source kept, it leaves none ("rule26 BitBlt from a
+        // monochrome bitmap, then the source DC deleted" against "then
+        // nothing", "then its bitmap deselected and deleted"; "rule27 a
+        // failing StretchBlt past its edge, the source deleted", "BitBlt
+        // from A and from B, B deleted", in results-new-win98se-86box.txt
+        // and results-new-trio64-win98se-86box.txt).
+        let targets: Vec<u32> = gdi(cpu)
+            .handles()
+            .filter_map(|(h, o)| match &o.kind {
+                super::Kind::Dc { dc } if dc.sources.contains(&hdc) => Some(h),
+                _ => None,
+            })
+            .collect();
+        for target in targets {
+            if let Some(dc) = gdi(cpu).dc_mut(target) {
+                dc.sources.retain(|&h| h != hdc);
+            }
+            mark_stretched(cpu, target);
+        }
     }
     TRUE
 }
@@ -2089,7 +2115,8 @@ crate::state_fields!(Dc {
     path_state,
     print,
     one_bit,
-    stretched
+    stretched,
+    sources
 });
 
 #[cfg(test)]
