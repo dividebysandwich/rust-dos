@@ -88,7 +88,11 @@ idle=0 all same=1,1,1 permanent=1
 idle=1 all same=0,0,0 permanent=1
 null dc=0
 duplicate dc=1 lookup second=1
+dc both=1,1
+old detached=1 first=0 second=1 mapped=0
 null gdi=0
 duplicate gdi=1 lookup second=1
+gdi both=1,1
+old deleted=1 first=0 second=1
 window=1 detached=1
 done

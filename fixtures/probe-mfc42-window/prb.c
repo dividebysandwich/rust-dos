@@ -287,8 +287,11 @@ static void attachments(void) {
   result=one(1640,second,mem);
   line("duplicate dc=%u lookup second=%d",result,
        one(2859,NULL,mem)==ptr(second));
-  if (result) zero(2450,second);
-  zero(2450,first);
+  line("dc both=%d,%d",first[1]==ptr(mem),second[1]==ptr(mem));
+  result=zero(2450,first);
+  line("old detached=%d first=%d second=%d mapped=%d",result==ptr(mem),
+       !!first[1],second[1]==ptr(mem),one(2859,NULL,mem)==ptr(second));
+  if (second[1]) zero(2450,second);
   DeleteDC(mem);
   first[0]=second[0]=0;
   line("null gdi=%u",one(1641,first,0));
@@ -296,7 +299,10 @@ static void attachments(void) {
   result=one(1641,second,brush);
   line("duplicate gdi=%u lookup second=%d",result,
        one(2860,NULL,brush)==ptr(second));
-  zero(2414,result ? second : first);
+  line("gdi both=%d,%d",first[1]==ptr(brush),second[1]==ptr(brush));
+  result=zero(2414,first);
+  line("old deleted=%d first=%d second=%d",!!result,!!first[1],
+       second[1]==ptr(brush));
 }
 static void idle_maps(void) {
   HWND w=(HWND)top[8], sub[4];

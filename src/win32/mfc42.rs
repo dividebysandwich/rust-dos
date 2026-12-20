@@ -1407,9 +1407,9 @@ fn gdi_attach(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 fn detach_graphics(cpu: &mut Cpu, map: u32) -> u32 {
     let obj = cpu.ecx();
     let handle = get(cpu, obj.wrapping_add(4));
-    if let Some(node) = find_node(cpu, map, handle)
-        && get(cpu, node.wrapping_add(4)) == obj
-    {
+    // Removing the older of two wrappers also clears the handle
+    // mapping. The newer object keeps its fields until detached.
+    if let Some(node) = find_node(cpu, map, handle) {
         forget_node(cpu, map, node);
     }
     put(cpu, obj.wrapping_add(4), 0);
