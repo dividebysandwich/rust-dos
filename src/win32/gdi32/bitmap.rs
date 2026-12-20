@@ -732,8 +732,23 @@ pub fn create_di_bitmap(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         // extra (`marked_` of fixtures/probe-gdi-upload's `p-`).
         if made_mono && mono && set.is_some() && !cpu.bus.guest_faulted() {
             let pixels = width as u64 * height as u64;
-            let ins = upload::mono_init_instructions(cpu.model, dc::device_depth(cpu), pixels);
-            upload::take(cpu, ins);
+            let depth = dc::device_depth(cpu);
+            let ninety_eight = |model| upload::mono_init_instructions(model, depth, pixels);
+            // With `Shim::Win31DibCosts`, WfW 3.11's extra, where its
+            // SetDIBits took WfW's time.
+            let wfw = match &info {
+                Some(info) if win31_mono_costs(cpu, upload::Dest::Mono) => {
+                    let lines = height.unsigned_abs();
+                    dib_costs::instructions(
+                        cpu.model,
+                        depth,
+                        |m| m.mono_init_ns(info, lines, pixels),
+                        ninety_eight,
+                    )
+                }
+                _ => None,
+            };
+            upload::take(cpu, wfw.unwrap_or_else(|| ninety_eight(cpu.model)));
         }
     }
     Some(handle)

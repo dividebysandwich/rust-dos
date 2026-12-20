@@ -113,10 +113,12 @@ pub struct Model {
     /// (`fit_wfw.py`'s `scale`).
     scale: [f64; 3],
     /// The same into a bitmap (`scale_bitmap`), from the same scalings
-    /// but 104x40 to 416x160, which the bitmap of 416x158 clips and which
-    /// took 1.5 to 4.9 times what the others give. It misses the cases
-    /// by 1.4 to 9.5% at 8 and 16 bits a pixel, and by up to 32% at 32
-    /// bits on both machines, where no such fit came closer (#4741).
+    /// but 104x40 to 416x160, the only one scaled 4 times and the only
+    /// one the bitmap of 416x158 clips, which took far more than this
+    /// gives; which of the two made it dear wasn't shown. It misses the
+    /// other cases by 1.4 to 9.5% at 8 and 16 bits a pixel, and by up to
+    /// 36% at 32 bits on both machines, where no such fit came closer
+    /// (#4757).
     scale_bitmap: [f64; 3],
     /// Uncompressed bits into a monochrome bitmap: a call, a colour of
     /// the table, a line, and a pixel of 1, 4 and 8 bits (`mono`).
@@ -129,6 +131,13 @@ struct Mono {
     color: f64,
     line: f64,
     pixel: [f64; 3],
+    /// What CreateDIBitmap with CBM_INIT took beyond CreateDIBitmap
+    /// without it and SetDIBits into the new bitmap: fixed, and a pixel
+    /// (`mono_init_rgb1_*` against `mono_empty_rgb1_*` and
+    /// `mono_set_rgb1_*` of `m-*-trio64-w16-8-wfw311.txt`). Only 1-bit
+    /// bits on a desktop of 256 colours were timed; each depth of a
+    /// machine takes them.
+    init: [f64; 2],
 }
 
 /// The 486DX2-66 (13,569 instructions a ms, #4248) at 8 bits a pixel:
@@ -160,6 +169,7 @@ const I486_8: Model = Model {
         color: 1_755.8,
         line: 912.1,
         pixel: [57.6, 314.2, 322.4],
+        init: [22_000.0, 305.0],
     },
 };
 
@@ -192,6 +202,7 @@ const I486_16: Model = Model {
         color: 594.8,
         line: 907.5,
         pixel: [57.7, 313.9, 321.9],
+        init: [22_000.0, 305.0],
     },
 };
 
@@ -218,12 +229,13 @@ const I486_32: Model = Model {
     ],
     skip: 292.0,
     scale: [14_200.0, 195.7, 282.2],
-    scale_bitmap: [6_368_700.0, 2_012.2, 364.6],
+    scale_bitmap: [5_063_500.0, 2_010.9, 463.2],
     mono: Mono {
         call: 43_513.4,
         color: 595.0,
         line: 908.0,
         pixel: [57.7, 314.0, 322.0],
+        init: [22_000.0, 305.0],
     },
 };
 
@@ -257,6 +269,7 @@ const PENTIUM_II_8: Model = Model {
         color: 136.6,
         line: 69.9,
         pixel: [3.3, 11.3, 12.3],
+        init: [700.0, 7.8],
     },
 };
 
@@ -289,6 +302,7 @@ const PENTIUM_II_16: Model = Model {
         color: 37.0,
         line: 69.9,
         pixel: [3.3, 11.3, 12.4],
+        init: [700.0, 7.8],
     },
 };
 
@@ -314,13 +328,14 @@ const PENTIUM_II_32: Model = Model {
         [-11_500.0, 54.0, 48.0],
     ],
     skip: 29.9,
-    scale: [87_800.0, 0.9, 67.1],
-    scale_bitmap: [528_400.0, 154.4, 21.0],
+    scale: [5_800.0, 21.6, 64.1],
+    scale_bitmap: [431_700.0, 155.5, 28.2],
     mono: Mono {
         call: 3_485.6,
         color: 37.0,
         line: 70.1,
         pixel: [3.3, 11.3, 12.4],
+        init: [700.0, 7.8],
     },
 };
 
@@ -458,7 +473,12 @@ impl Model {
     ///   (`rgb4_part_to_window_*`: 0.63 ms for 16x16 of 16x16, 16x256,
     ///   a band of 16x256 and 128x128 on the 486), and of RLE codes the
     ///   whole lines of the part, after passing over the codes below it
-    ///   in the call's bits (`skip`, `rle8_part_to_window_*_at_*`).
+    ///   in the call's bits (`skip`, `rle8_part_to_window_*_at_*`). That
+    ///   gives the 486 at 8 bits within 4% for RLE8; a 16x16 part took
+    ///   up to 21% less at 32 bits and 20% more on the Pentium II at 16,
+    ///   which a cost for the columns drawn may explain (#4757). The
+    ///   probe's codes are encoded runs alike on every line, so what a
+    ///   literal packet or a delta below the part takes wasn't shown.
     /// - StretchDIBits into a bitmap converts the whole DIB whatever part
     ///   it draws (`rgb4_part_stretch_16x16_of_128x128` took the whole
     ///   128x128's time).
@@ -540,6 +560,15 @@ impl Model {
                 + m.line * f64::from(lines)
                 + m.pixel[slot] * pixels,
         )
+    }
+
+    /// What CreateDIBitmap with CBM_INIT of `info`'s uncompressed bits
+    /// into a monochrome bitmap of `pixels` takes beyond its SetDIBits
+    /// (`mono_ns`), or None where `mono_ns` gives none.
+    pub fn mono_init_ns(&self, info: &DibInfo, lines: u32, pixels: u64) -> Option<f64> {
+        self.mono_ns(info, lines)?;
+        let [fixed, pixel] = self.mono.init;
+        Some(fixed + pixel * pixels as f64)
     }
 }
 
@@ -958,7 +987,7 @@ mod tests {
     /// bits 0.51, 6.56 and 21.96 (`mono_rgb*` of
     /// `v-486-trio64-w16-8-wfw311.txt`), where Windows 98 SE took 0.62 ms
     /// for the 2-colour 416x158 and 24.7 for the 8-bit. RLE codes keep
-    /// Windows 98's time.
+    /// Windows 98's time, with CreateDIBitmap's CBM_INIT too.
     #[test]
     fn monochrome_targets_take_wfw_s_time() {
         let m = &I486_8;
@@ -971,6 +1000,15 @@ mod tests {
         }
         let rle = info(416, 158, 8, BI_RLE8, table(256));
         assert_eq!(m.mono_ns(&rle, 158), None);
+        // CreateDIBitmap with CBM_INIT took 20.05 ms more than without it
+        // and SetDIBits together at 416x158 (`mono_init_rgb1_416x158` of
+        // `m-486-trio64-w16-8-wfw311.txt`), 5.60 ms at 192x96.
+        for (w, h, ms) in [(192, 96, 5.596), (416, 158, 20.054)] {
+            let dib = info(w, h, 1, BI_RGB, table(2));
+            let ns = m.mono_init_ns(&dib, h as u32, (w * h) as u64).unwrap();
+            within(ns, ms, 0.02, &format!("CBM_INIT at {w}x{h}"));
+        }
+        assert_eq!(m.mono_init_ns(&rle, 158, 416 * 158), None);
     }
 
     /// What WfW refused or did otherwise keeps Windows 98's time: a
