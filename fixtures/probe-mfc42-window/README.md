@@ -9,7 +9,17 @@ rectangle and ID. During WM_NCCREATE and WM_CREATE, the WindowProc
 override checks its attachment, the creation parameter and the parent.
 It handles a private message, calls Default to get the window title
 length and forwards the remaining messages to the base class. The
-helper destroys both windows and checks detachment.
+helper destroys both windows and checks detachment. It also creates a
+child from inside the parent's WM_CREATE handler. CenterWindow with
+the parent object and with no argument both place the 60 by 40 child
+at (90, 60) in the offset parent's 240 by 160 client area.
+
+The helper calls virtual GetRuntimeClass at slot zero on the borrowed
+DC and GDI object, the constructed CDC, CClientDC and CPaintDC. It
+compares their class identities, sizes, schemas and factory presence.
+On each DC it calls the exported SetBkMode and checks the result with
+GDI. After Detach on a borrowed DC, FromHandle returns the same
+wrapper with both handles restored.
 
 The same probe compares permanent and temporary window wrappers,
 a borrowed DC and DCs acquired with CClientDC and CPaintDC. These
@@ -39,4 +49,7 @@ rust-dos-lock shared --name mfc-startup -- python "$root/tools/guest_probe.py" -
 rust-dos-lock shared --name mfc-startup -- python "$root/tools/guest_probe.py" --kind windows --image $image --86box $box --put "$build/prb.exe=C:\PRB.EXE" --put "$mfc=C:\MFC42.DLL" --run 'C:\PRB.EXE' --log 'C:\PRB.TXT' --done done --work $otherWork --out "$build/results-421.txt"
 ```
 
-Both DLLs gave the same results in `results-win98se.txt`.
+The stock 6.00 runtime gave `results-win98se.txt`. Version 4.21 gave
+`results-421.txt`. Only the two borrowed wrappers differed. The
+older DLL reported CDC instead of CTempDC and did not report
+CTempGdiObject for the brush. The built-in targets 6.00.
