@@ -1501,6 +1501,162 @@ fn a_shrink_between_bitmaps_merges_on_the_24_bit_desktop() {
     assert_eq!(lines, 104);
 }
 
+/// The probe's sweep into a target of the depth `sweep_targets` in
+/// emfprb.c makes: `s` pixels, pixel k blue and green F8 and red k * 8,
+/// drawn by StretchBlt from a bitmap of the screen's format (`blt`) or
+/// by StretchDIBits into `d` pixels across or `down` from (10, 40) or
+/// (40, 10) of `to`, after WHITENESS: each pixel's red / 8, as the
+/// probe's line has it.
+fn sweep_into(m: &mut Machine, to: u32, blt: bool, s: u32, d: u32, down: bool) -> Vec<u32> {
+    let code = |k: u32| 0xF8F8 | k << 19;
+    let (header, bits) = if down {
+        // A row a doubleword, bottom-up.
+        let rows: Vec<u32> = (0..s).rev().map(code).collect();
+        ([40, 1, s, 24 << 16 | 1, 0, 0, 0, 0, 0, 0], rows)
+    } else {
+        let mut bytes: Vec<u8> = (0..s)
+            .flat_map(|k| code(k).to_le_bytes()[..3].to_vec())
+            .collect();
+        bytes.resize(bytes.len().next_multiple_of(4), 0);
+        let words = bytes
+            .chunks(4)
+            .map(|c| u32::from_le_bytes(c.try_into().unwrap()))
+            .collect();
+        ([40, s, 1, 24 << 16 | 1, 0, 0, 0, 0, 0, 0], words)
+    };
+    let info = m.words(0x300, &header);
+    let at = m.words(0x400, &bits);
+    m.call("PatBlt", &[to, 0, 0, 100, 100, 0x00FF_0062]);
+    let (x, y, w, h, sw, sh) = if down {
+        (40, 10, 1, d, 1, s)
+    } else {
+        (10, 40, d, 1, s, 1)
+    };
+    if blt {
+        let screen = display_dc(m);
+        let from = m.call("CreateCompatibleDC", &[screen]);
+        let bitmap = m.call("CreateCompatibleBitmap", &[screen, sw, sh]);
+        m.call("SelectObject", &[from, bitmap]);
+        let set = [from, 0, 0, sw, sh, 0, 0, 0, sh, at, info, 0];
+        m.call("SetDIBitsToDevice", &set);
+        m.call("StretchBlt", &[to, x, y, w, h, from, 0, 0, sw, sh, SRCCOPY]);
+        m.call("DeleteDC", &[from]);
+        m.call("DeleteObject", &[bitmap]);
+        m.call("DeleteDC", &[screen]);
+    } else {
+        let args = [to, x, y, w, h, 0, 0, sw, sh, at, info, 0, SRCCOPY];
+        m.call("StretchDIBits", &args);
+    }
+    (0..d)
+        .map(|i| {
+            let (px, py) = if down { (40, 10 + i) } else { (10 + i, 40) };
+            (m.call("GetPixel", &[to, px, py]) & 0xFF) >> 3
+        })
+        .collect()
+}
+
+/// StretchBlt from a bitmap of the screen's format and StretchDIBits
+/// into a bottom-up 24-bit DIB section and into such a bitmap show the
+/// pixels Windows 98 SE shows, and merge the same in BLACKONWHITE, on
+/// the S3 ViRGE's 24-bit desktop and the S3 Trio64's 32-bit one: every
+/// "sweep bitmap" and "sweep bottom-up" line of StretchBlt and
+/// StretchDIBits of those desktops, 1 to 3 times 5, 8 and 13 pixels, but
+/// four of #4681 ("sweep bitmap StretchBlt BLACKONWHITE across 8 to 4: 0
+/// 2 4 6", the ViRGE merging, "1 3 5 7" on the Trio64, in
+/// results-depth-win98se-86box.txt and
+/// results-depth-trio64-win98se-86box.txt).
+#[test]
+fn stretches_on_the_24_and_32_bit_desktops_show_what_windows_98_does() {
+    let logs = [
+        (
+            32,
+            include_str!(
+                "../../../fixtures/probe-enh-metafile/results-depth-trio64-win98se-86box.txt"
+            ),
+        ),
+        (
+            24,
+            include_str!("../../../fixtures/probe-enh-metafile/results-depth-win98se-86box.txt"),
+        ),
+    ];
+    let mut m = Machine::new("sweeps-deep");
+    let (mut lines, mut left_out) = (0, 0);
+    for (bits, log) in logs {
+        if bits == 24 {
+            *m.cpu.bus.vga.adapter = crate::video::adapter::Adapter::S3Virge;
+            m.cpu.bus.win32.desktop_depth = crate::config::DesktopDepth::TrueColor24;
+            crate::win32::user32::paint::ensure_desktop(&mut m.cpu);
+        } else {
+            set_depth(&mut m, bits);
+        }
+        let screen = display_dc(&mut m);
+        assert_eq!(m.call("GetDeviceCaps", &[screen, 12]), bits);
+        // The targets: a bottom-up 24-bit section and a bitmap of the
+        // screen's format, 100 by 100 each, in memory DCs.
+        let section = m.call("CreateCompatibleDC", &[screen]);
+        let info = m.words(0x300, &[40, 100, 100, 24 << 16 | 1, 0, 0, 0, 0, 0, 0]);
+        let up = m.call("CreateDIBSection", &[section, info, 0, m.at + 0x380, 0, 0]);
+        m.call("SelectObject", &[section, up]);
+        let bitmap = m.call("CreateCompatibleDC", &[screen]);
+        let ddb = m.call("CreateCompatibleBitmap", &[screen, 100, 100]);
+        m.call("SelectObject", &[bitmap, ddb]);
+        m.call("DeleteDC", &[screen]);
+        let at = format!("ChangeDisplaySettings to {bits} bits: 0");
+        let part = log.split(at.as_str()).nth(1).unwrap();
+        let part = part.split("ChangeDisplaySettings").next().unwrap();
+        for line in part
+            .lines()
+            .filter_map(|l| l.trim_end().strip_prefix("sweep "))
+        {
+            let (case, shown) = line.split_once(": ").unwrap();
+            let words: Vec<&str> = case.split(' ').collect();
+            let [target, how, mode, way, s, "to", d] = words[..] else {
+                continue;
+            };
+            let blt = match how {
+                "StretchBlt" => true,
+                "StretchDIBits" => false,
+                _ => continue,
+            };
+            let to = match target {
+                "bitmap" => bitmap,
+                "bottom-up" => section,
+                _ => continue,
+            };
+            let mode = match mode {
+                "BLACKONWHITE" => 1,
+                "COLORONCOLOR" => 3,
+                other => panic!("{other}"),
+            };
+            m.call("SetStretchBltMode", &[to, mode]);
+            let (s, d) = (s.parse().unwrap(), d.parse().unwrap());
+            // Four shrinks between such bitmaps that the Trio64's driver
+            // picks its own way on the 32-bit desktop, its first pixel
+            // one source pixel back (#4681).
+            let driver = [(5, 2), (13, 2), (13, 3), (13, 9)];
+            if bits == 32
+                && blt
+                && target == "bitmap"
+                && way == "across"
+                && driver.contains(&(s, d))
+            {
+                left_out += 1;
+                continue;
+            }
+            let want: Vec<u32> = shown.split(' ').map(|v| v.parse().unwrap()).collect();
+            let got = sweep_into(&mut m, to, blt, s, d, way == "down");
+            assert_eq!(got, want, "{bits} bits: {line}");
+            lines += 1;
+        }
+        for h in [section, bitmap] {
+            m.call("DeleteDC", &[h]);
+        }
+        m.call("DeleteObject", &[up]);
+        m.call("DeleteObject", &[ddb]);
+    }
+    assert_eq!((lines, left_out), (2 * 16 * 78 - 8, 8));
+}
+
 /// Between bitmaps of the screen's format on the 32-bit desktop, a
 /// shrink mirrored or through NOTSRCCOPY merges in BLACKONWHITE, where
 /// one through SRCCOPY not mirrored picks; mirrored, it turns the source
@@ -3615,6 +3771,32 @@ fn a_copy_from_a_bitmap_of_gdis_running_back_past_its_edge_draws_black() {
     assert_eq!(copy(&mut m, 8), (1, at_size));
     let stretched: Vec<_> = [0; 10].into_iter().chain([1, 1, 0, 0, 1, 1]).collect();
     assert_eq!(copy(&mut m, 16), (1, stretched));
+}
+
+/// A copy mirrored both ways whose target's ends wrap past i32 has the
+/// same size as its source only when the sizes are wrapped: GDI compares
+/// them unwrapped, so it isn't turned round into a plain copy, and the
+/// sums that wrap don't overflow. Windows 98 SE keeps 16 bits of a
+/// coordinate, so no probe reaches such a copy; this holds the
+/// emulator's own sums.
+#[test]
+fn a_copy_whose_ends_wrap_past_i32_is_not_turned_round() {
+    let mut m = Machine::new("wrap");
+    let from = mono_bitmap(&mut m, 4, 4);
+    let to = mono_bitmap(&mut m, 16, 1);
+    m.call("PatBlt", &[to, 0, 0, 16, 1, 0x00FF_0062]);
+    let back = -4i32 as u32;
+    let ends = [(i32::MIN + 1) as u32, (i32::MAX - 1) as u32];
+    for x in ends {
+        let r = m.call(
+            "StretchBlt",
+            &[to, x, 0, back, 1, from, 3, 0, back, 1, SRCCOPY],
+        );
+        assert_eq!(r, 1, "from {x:#x}");
+        let r = m.call("BitBlt", &[to, x, 0, 4, 1, from, 0, 0, SRCCOPY]);
+        assert_eq!(r, 1, "from {x:#x}");
+    }
+    assert_eq!(row_bits(&mut m, to, 16), vec![1; 16]);
 }
 
 /// From a DIB section into a bitmap of the screen's format or a window,

@@ -1719,7 +1719,7 @@ fn blit_blank(
         return false;
     };
     let (x0, y0) = ddc.to_device(dst[0], dst[1]);
-    let (x1, y1) = ddc.to_device(dst[0] + dst[2], dst[1] + dst[3]);
+    let (x1, y1) = ddc.to_device(dst[0].wrapping_add(dst[2]), dst[1].wrapping_add(dst[3]));
     let (w, h) = (size.0.abs().max(1), size.1.abs().max(1));
     let mut surface = match color {
         Some(color) => {
@@ -1786,7 +1786,7 @@ pub fn blit(
         return false;
     };
     let (mut x0, mut y0) = ddc.to_device(dst[0], dst[1]);
-    let (mut x1, mut y1) = ddc.to_device(dst[0] + dst[2], dst[1] + dst[3]);
+    let (mut x1, mut y1) = ddc.to_device(dst[0].wrapping_add(dst[2]), dst[1].wrapping_add(dst[3]));
     let source = match src {
         Some((hsrc, s)) => {
             // A source that isn't a DC, deleted or never one, fails the
@@ -1797,7 +1797,8 @@ pub fn blit(
                 return false;
             };
             let (mut sx0, mut sy0) = sdc.to_device(s[0], s[1]);
-            let (mut sx1, mut sy1) = sdc.to_device(s[0] + s[2], s[1] + s[3]);
+            let (mut sx1, mut sy1) =
+                sdc.to_device(s[0].wrapping_add(s[2]), s[1].wrapping_add(s[3]));
             let Some(place) = dc::place(cpu, hsrc) else {
                 return false;
             };
