@@ -181,20 +181,29 @@ static void palette_depths(HDC dc, HBITMAP bmp, BYTE *dib, char name, int save_b
     }
 }
 
-/* "V" lines: GetDIBits of bitmaps of other kinds with DIB_RGB_COLORS at
-   8, 4, 1, 16, 24 and 32 bits, without and with the bits, biClrUsed
-   preset to 5555: m is a 64x64 monochrome bitmap of CreateBitmap, a, b
-   and c DIB sections of 8, 4 and 24 bits, h a 64x64 bitmap compatible
-   with the screen, and w the 256x256 one read as 64x64. */
+/* "V" lines: GetDIBits of 64x64 bitmaps of other kinds at 8, 4, 1, 16,
+   24 and 32 bits with BI_RGB, and at 16 and 32 bits with BI_BITFIELDS
+   ("16f", "32f"), with DIB_RGB_COLORS, and at 8, 4 and 1 bits with
+   DIB_PAL_COLORS too, without and with the bits, biClrUsed preset to 1
+   and to 5555. The bitmaps: m a monochrome bitmap of CreateBitmap; a,
+   b, c, d, e and f DIB sections of 8, 4, 24, 1, 16 and 32 bits with
+   BI_RGB; g and i DIB sections of 16 (5:6:5) and 32 bits with
+   BI_BITFIELDS; h a bitmap compatible with the screen; w the 256x256
+   one read as 64x64. A section Windows doesn't make gets the line
+   "V<x> none". */
 static void others(HDC screen, HDC mem, HBITMAP high, BYTE *dib)
 {
-    static const int bpps[6] = {8, 4, 1, 16, 24, 32};
-    static const int sections[3] = {8, 4, 24};
-    HBITMAP bmps[6];
+    static const int bpps[8] = {8, 4, 1, 16, 24, 32, 16, 32};
+    static const int sections[8] = {8, 4, 24, 1, 16, 32, 16, 32};
+    static const DWORD masks[2][3] = {{0xF800, 0x07E0, 0x001F},
+                                      {0xFF0000, 0x00FF00, 0x0000FF}};
+    static const DWORD used[2] = {1, 0x5555};
+    static const char names[] = "mabcdefgihw";
+    HBITMAP bmps[11];
     void *bits;
-    int s, d, k, with, got;
+    int s, d, k, with, pals, u, got;
     bmps[0] = CreateBitmap(64, 64, 1, 1, NULL);
-    for (s = 0; s < 3; s++) {
+    for (s = 0; s < 8; s++) {
         int bpp = sections[s];
         header(64, 64, bpp);
         for (k = 0; k < 256; k++) {
@@ -202,36 +211,50 @@ static void others(HDC screen, HDC mem, HBITMAP high, BYTE *dib)
             info.c[k].rgbGreen = (BYTE)(255 - k);
             info.c[k].rgbBlue = (BYTE)(k * 7);
         }
+        if (s >= 6) {
+            info.h.biCompression = BI_BITFIELDS;
+            memcpy(info.c, masks[s - 6], sizeof(masks[0]));
+        }
         info.h.biSizeImage = 0;
+        bits = NULL;
         bmps[1 + s] = CreateDIBSection(screen, (BITMAPINFO *)&info, DIB_RGB_COLORS, &bits,
                                        NULL, 0);
         if (bmps[1 + s] && bits)
             for (k = 0; k < (64 * bpp + 31) / 32 * 4 * 64; k++)
                 ((BYTE *)bits)[k] = (BYTE)(k * 13);
     }
-    bmps[4] = CreateCompatibleBitmap(screen, 64, 64);
-    bmps[5] = high;
+    bmps[9] = CreateCompatibleBitmap(screen, 64, 64);
+    bmps[10] = high;
     GdiFlush();
-    for (s = 0; s < 6; s++) {
-        if (!bmps[s])
+    for (s = 0; s < 11; s++) {
+        if (!bmps[s]) {
+            fprintf(out, "V%c none\n", names[s]);
             continue;
-        for (with = 0; with < 2; with++) {
-            for (d = 0; d < 6; d++) {
-                int bpp = bpps[d];
-                long size = (long)((64 * bpp + 31) / 32 * 4) * 64;
-                marked(64, -64, bpp, 0x5555);
-                memset(dib, 0, size);
-                got = GetDIBits(mem, bmps[s], 0, 64, with ? dib : NULL, (BITMAPINFO *)&info,
-                                DIB_RGB_COLORS);
-                fprintf(out, "V%c %d %s get=%d clrused=%lx clrimportant=%lx xpels=%lx"
-                        " ypels=%lx sizeimage=%lx compression=%lu written=%d\n",
-                        "mabchw"[s], bpp, with ? "bits" : "nobits", got, info.h.biClrUsed,
-                        info.h.biClrImportant, info.h.biXPelsPerMeter,
-                        info.h.biYPelsPerMeter, info.h.biSizeImage, info.h.biCompression,
-                        quads());
-            }
         }
-        if (s < 5)
+        for (d = 0; d < 8; d++) {
+            int bpp = bpps[d], fields = d >= 6;
+            long size = (long)((64 * bpp + 31) / 32 * 4) * 64;
+            for (pals = 0; pals < (bpp <= 8 ? 2 : 1); pals++)
+                for (with = 0; with < 2; with++)
+                    for (u = 0; u < 2; u++) {
+                        marked(64, -64, bpp, used[u]);
+                        if (fields)
+                            info.h.biCompression = BI_BITFIELDS;
+                        memset(dib, 0, size);
+                        got = GetDIBits(mem, bmps[s], 0, 64, with ? dib : NULL,
+                                        (BITMAPINFO *)&info,
+                                        pals ? DIB_PAL_COLORS : DIB_RGB_COLORS);
+                        fprintf(out, "V%c %d%s %s %s mark=%lx get=%d clrused=%lx"
+                                " clrimportant=%lx xpels=%lx ypels=%lx sizeimage=%lx"
+                                " compression=%lu written=%d\n",
+                                names[s], bpp, fields ? "f" : "", pals ? "pal" : "rgb",
+                                with ? "bits" : "nobits", used[u], got, info.h.biClrUsed,
+                                info.h.biClrImportant, info.h.biXPelsPerMeter,
+                                info.h.biYPelsPerMeter, info.h.biSizeImage,
+                                info.h.biCompression, pals ? words() : quads());
+                    }
+        }
+        if (s < 10)
             DeleteObject(bmps[s]);
     }
 }

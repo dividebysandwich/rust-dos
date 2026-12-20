@@ -1,6 +1,6 @@
 win16 version=070a5f03 bits=16 planes=1 rastercaps=eeb9 numcolors=2048 sizepalette=0
 win16 default set=1 bitmapbits=32: 9f fa 1f f8 ff ff df ff 00 00 ef 7b f7 bd 3f fb e0 07 00 f8 1f 00 8a 09 34 a5 8a 52 8a fa 9f 52
-win16 default get8=1 clrused=0 sizeimage=0
+win16 default get8=1 clrused=1 sizeimage=aaaa clrimportant=6666 xpels=7777 ypels=8888
   table   0: 000000 000040 000080 0000ff 002000 002040 002080 0020ff
   table   8: 004000 004040 004080 0040ff 006000 006040 006080 0060ff
   table  16: 008000 008040 008080 0080ff 00a000 00a040 00a080 00a0ff
@@ -49,7 +49,7 @@ win16 default get8=1 clrused=0 sizeimage=0
   pixel 13 545454 ->  73 404040
   pixel 14 fc5454 -> 233 ff4040
   pixel 15 5454fc ->  75 4040ff
-win16 default get4=1 clrused=0 sizeimage=0
+win16 default get4=1 clrused=1 sizeimage=aaaa clrimportant=6666 xpels=7777 ypels=8888
   table   0: 000000 800000 008000 808000 000080 800080 008080 c0c0c0
   table   8: 808080 ff0000 00ff00 ffff00 0000ff ff00ff 00ffff ffffff
   pixel  0 fc54fc ->  13 ff00ff
@@ -68,7 +68,7 @@ win16 default get4=1 clrused=0 sizeimage=0
   pixel 13 545454 ->   8 808080
   pixel 14 fc5454 ->   9 ff0000
   pixel 15 5454fc ->  12 0000ff
-win16 default get1=1 clrused=0 sizeimage=0
+win16 default get1=1 clrused=1 sizeimage=aaaa clrimportant=6666 xpels=7777 ypels=8888
   table   0: 000000 ffffff 000000 000000 000000 000000 000000 000000
   pixel  0 fc54fc ->   1 ffffff
   pixel  1 ff00ff ->   1 ffffff
@@ -88,7 +88,7 @@ win16 default get1=1 clrused=0 sizeimage=0
   pixel 15 5454fc ->   1 ffffff
 win16 palette realized=0
 win16 palette set=1 bitmapbits=32: 9f fa 1f f8 ff ff df ff 00 00 ef 7b f7 bd 3f fb e0 07 00 f8 1f 00 8a 09 34 a5 8a 52 8a fa 9f 52
-win16 palette get8=1 clrused=0 sizeimage=0
+win16 palette get8=1 clrused=1 sizeimage=aaaa clrimportant=6666 xpels=7777 ypels=8888
   table   0: 000000 000040 000080 0000ff 002000 002040 002080 0020ff
   table   8: 004000 004040 004080 0040ff 006000 006040 006080 0060ff
   table  16: 008000 008040 008080 0080ff 00a000 00a040 00a080 00a0ff
@@ -137,7 +137,7 @@ win16 palette get8=1 clrused=0 sizeimage=0
   pixel 13 545454 ->  73 404040
   pixel 14 fc5454 -> 233 ff4040
   pixel 15 5454fc ->  75 4040ff
-win16 palette get4=1 clrused=0 sizeimage=0
+win16 palette get4=1 clrused=1 sizeimage=aaaa clrimportant=6666 xpels=7777 ypels=8888
   table   0: 000000 800000 008000 808000 000080 800080 008080 c0c0c0
   table   8: 808080 ff0000 00ff00 ffff00 0000ff ff00ff 00ffff ffffff
   pixel  0 fc54fc ->  13 ff00ff
@@ -156,7 +156,7 @@ win16 palette get4=1 clrused=0 sizeimage=0
   pixel 13 545454 ->   8 808080
   pixel 14 fc5454 ->   9 ff0000
   pixel 15 5454fc ->  12 0000ff
-win16 palette get1=1 clrused=0 sizeimage=0
+win16 palette get1=1 clrused=1 sizeimage=aaaa clrimportant=6666 xpels=7777 ypels=8888
   table   0: 000000 ffffff 000000 000000 000000 000000 000000 000000
   pixel  0 fc54fc ->   1 ffffff
   pixel  1 ff00ff ->   1 ffffff
@@ -177,7 +177,7 @@ win16 palette get1=1 clrused=0 sizeimage=0
 win16 end
 win32 version=c0000a04 bits=16 planes=1 rastercaps=ffffeeb9 numcolors=-1 sizepalette=0
 win32 default set=1 bitmapbits=32: 9f fa 1f f8 ff ff df ff 00 00 ef 7b f7 bd 3f fb e0 07 00 f8 1f 00 8a 09 34 a5 8a 52 8a fa 9f 52
-win32 default get8=1 clrused=0 sizeimage=0
+win32 default get8=1 clrused=1 sizeimage=aaaa clrimportant=6666 xpels=7777 ypels=8888
   table   0: 000000 000040 000080 0000ff 002000 002040 002080 0020ff
   table   8: 004000 004040 004080 0040ff 006000 006040 006080 0060ff
   table  16: 008000 008040 008080 0080ff 00a000 00a040 00a080 00a0ff
@@ -226,7 +226,7 @@ win32 default get8=1 clrused=0 sizeimage=0
   pixel 13 545454 ->  73 404040
   pixel 14 fc5454 -> 233 ff4040
   pixel 15 5454fc ->  75 4040ff
-win32 default get4=1 clrused=0 sizeimage=0
+win32 default get4=1 clrused=1 sizeimage=aaaa clrimportant=6666 xpels=7777 ypels=8888
   table   0: 000000 800000 008000 808000 000080 800080 008080 c0c0c0
   table   8: 808080 ff0000 00ff00 ffff00 0000ff ff00ff 00ffff ffffff
   pixel  0 fc54fc ->  13 ff00ff
@@ -245,7 +245,7 @@ win32 default get4=1 clrused=0 sizeimage=0
   pixel 13 545454 ->   8 808080
   pixel 14 fc5454 ->   9 ff0000
   pixel 15 5454fc ->  12 0000ff
-win32 default get1=1 clrused=0 sizeimage=0
+win32 default get1=1 clrused=1 sizeimage=aaaa clrimportant=6666 xpels=7777 ypels=8888
   table   0: 000000 ffffff 000000 000000 000000 000000 000000 000000
   pixel  0 fc54fc ->   1 ffffff
   pixel  1 ff00ff ->   1 ffffff
@@ -265,7 +265,7 @@ win32 default get1=1 clrused=0 sizeimage=0
   pixel 15 5454fc ->   1 ffffff
 win32 palette realized=0
 win32 palette set=1 bitmapbits=32: 9f fa 1f f8 ff ff df ff 00 00 ef 7b f7 bd 3f fb e0 07 00 f8 1f 00 8a 09 34 a5 8a 52 8a fa 9f 52
-win32 palette get8=1 clrused=0 sizeimage=0
+win32 palette get8=1 clrused=1 sizeimage=aaaa clrimportant=6666 xpels=7777 ypels=8888
   table   0: 000000 000040 000080 0000ff 002000 002040 002080 0020ff
   table   8: 004000 004040 004080 0040ff 006000 006040 006080 0060ff
   table  16: 008000 008040 008080 0080ff 00a000 00a040 00a080 00a0ff
@@ -314,7 +314,7 @@ win32 palette get8=1 clrused=0 sizeimage=0
   pixel 13 545454 ->  73 404040
   pixel 14 fc5454 -> 233 ff4040
   pixel 15 5454fc ->  75 4040ff
-win32 palette get4=1 clrused=0 sizeimage=0
+win32 palette get4=1 clrused=1 sizeimage=aaaa clrimportant=6666 xpels=7777 ypels=8888
   table   0: 000000 800000 008000 808000 000080 800080 008080 c0c0c0
   table   8: 808080 ff0000 00ff00 ffff00 0000ff ff00ff 00ffff ffffff
   pixel  0 fc54fc ->  13 ff00ff
@@ -333,7 +333,7 @@ win32 palette get4=1 clrused=0 sizeimage=0
   pixel 13 545454 ->   8 808080
   pixel 14 fc5454 ->   9 ff0000
   pixel 15 5454fc ->  12 0000ff
-win32 palette get1=1 clrused=0 sizeimage=0
+win32 palette get1=1 clrused=1 sizeimage=aaaa clrimportant=6666 xpels=7777 ypels=8888
   table   0: 000000 ffffff 000000 000000 000000 000000 000000 000000
   pixel  0 fc54fc ->   1 ffffff
   pixel  1 ff00ff ->   1 ffffff

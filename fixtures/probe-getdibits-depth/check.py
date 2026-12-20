@@ -119,7 +119,7 @@ def line_key(head, fields):
     if head[0][0] == "U":
         return (head[0], head[1], head[2], fields.get("mark", ""))
     if head[0][0] == "V":
-        return tuple(head[:3])
+        return (*head[:4], fields.get("mark", ""))
     return (head[0],)
 
 
@@ -127,8 +127,10 @@ def wanted(sixteen):
     """The lines FULL.EXE logs, as line_key gives them: at 16 bits all
     the parts, at another depth only the V lines. A part whose call
     went wrong before it logged anything shows as missing lines."""
-    keys = {(f"V{s}", str(bpp), bits) for s in "mabchw" for bpp in (8, 4, 1, 16, 24, 32)
-            for bits in ("nobits", "bits")}
+    keys = {(f"V{s}", bpp, usage, bits, mark) for s in "mabcdefgihw"
+            for bpp in ("8", "4", "1", "16", "24", "32", "16f", "32f")
+            for usage in (("rgb", "pal") if len(bpp) == 1 else ("rgb",))
+            for bits in ("nobits", "bits") for mark in ("1", "5555")}
     if sixteen:
         keys |= {(f"{kind}{bpp}",) for kind in "PDQRG" for bpp in (8, 4, 1)}
         keys |= {(f"U{bpp}", usage, bits, mark) for bpp in (8, 4, 1)
@@ -220,31 +222,43 @@ def check_log(prefix, files):
             print(f"G{bpp}: table and indices {'as' if ok else 'differ from'} F{bpp}'s")
         else:
             # U lines: the 256x256 16-bit bitmap; V lines: 64x64 bitmaps
-            # of other kinds. Only w, the 256x256 bitmap read with a 64x64
-            # header, may fail (#4417): its failed calls are only
-            # reported. Every other call must give all its lines.
+            # of other kinds. Two kinds of call may fail, and their failed
+            # calls are only reported: w, the 256x256 bitmap read with a
+            # 64x64 header (#4417), and, on an 8-bit desktop, the
+            # monochrome and the display's bitmaps read with
+            # DIB_PAL_COLORS at 4 or 1 bits with biClrUsed 5555 (#4767).
+            # Every other call must succeed and give all its lines.
             if kind == "U":
                 bpp, usage, bits = int(head[0][1]), head[1], head[2]
-                width, mark = 256, fields["mark"]
+                width, mark, fields_header = 256, fields["mark"], False
             else:
-                bpp, usage, bits = int(head[1]), "rgb", head[2]
-                width, mark = 64, "5555"
-            if fields["get"] == "0" and head[0] == "Vw":
-                print(f"{line[:22]}: failed, header left as set:"
-                      f" {fields['sizeimage'] == 'aaaa' and fields['clrused'] == mark}")
+                if head[1] == "none":
+                    print(f"{head[0]}: Windows made no such bitmap")
+                    ok = False
+                    bad += 1
+                    continue
+                bpp, usage, bits = int(head[1].rstrip("f")), head[2], head[3]
+                width, mark, fields_header = 64, fields["mark"], head[1].endswith("f")
+            may_fail = head[0] == "Vw" or (
+                head[0] in ("Vm", "Vh") and usage == "pal" and bpp in (4, 1)
+                and mark == "5555" and not lines[0].startswith("bits=16 "))
+            if fields["get"] == "0" and may_fail:
+                print(f"{line[:30]}: failed, header left as set:"
+                      f" {fields['clrused'] == mark and fields['clrimportant'] == '6666'}")
                 continue
             image = (width * bpp + 31) // 32 * 4 * width
             ok = (int(fields["get"]) == width
                   and fields["clrused"] == mark and fields["clrimportant"] == "6666"
                   and fields["xpels"] == "7777" and fields["ypels"] == "8888"
                   and int(fields["sizeimage"], 16) == (0xAAAA if bits == "bits" else image)
-                  and int(fields["written"]) == (1 << bpp if bpp <= 8 else 0))
+                  and int(fields["written"]) == (1 << bpp if bpp <= 8 else
+                                                 3 if fields_header else 0))
             if kind == "U":
                 table = (word_bytes(w for w, _ in expected["P", bpp]) if usage == "pal"
                          else quads(TABLES[bpp]))
                 ok = (ok and int(fields["table"], 16) == fnv32(table)
                       and int(fields["hash"], 16) == (hashes[bpp] if bits == "bits" else 0))
-            print(f"{line[:22]}: {'header as set' if ok else 'differs'}")
+            print(f"{line[:30]}: {'header as set' if ok else 'differs'}")
         bad += not ok
         seen += 1
     sixteen = bool(lines) and lines[0].startswith("bits=16 ")

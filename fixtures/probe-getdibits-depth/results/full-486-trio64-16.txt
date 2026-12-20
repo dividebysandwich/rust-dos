@@ -411,78 +411,490 @@ U1 rgb bits mark=5555 get=256 clrused=5555 clrimportant=6666 xpels=7777 ypels=88
 U8 pal bits mark=5555 get=256 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa written=256 table=3825ecb5 hash=f7c11dc5
 U4 pal bits mark=5555 get=256 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa written=16 table=f0f67835 hash=86d9cc41
 U1 pal bits mark=5555 get=256 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa written=2 table=d1c0160e hash=0346491d
-Vm 8 nobits get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=1000 compression=0 written=256
-Vm 4 nobits get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=800 compression=0 written=16
-Vm 1 nobits get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=200 compression=0 written=2
-Vm 16 nobits get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=2000 compression=0 written=0
-Vm 24 nobits get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=3000 compression=0 written=0
-Vm 32 nobits get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=4000 compression=0 written=0
-Vm 8 bits get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=0 written=256
-Vm 4 bits get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=0 written=16
-Vm 1 bits get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=0 written=2
-Vm 16 bits get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=0 written=0
-Vm 24 bits get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=0 written=0
-Vm 32 bits get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=0 written=0
-Va 8 nobits get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=1000 compression=0 written=256
-Va 4 nobits get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=800 compression=0 written=16
-Va 1 nobits get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=200 compression=0 written=2
-Va 16 nobits get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=2000 compression=0 written=0
-Va 24 nobits get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=3000 compression=0 written=0
-Va 32 nobits get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=4000 compression=0 written=0
-Va 8 bits get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=0 written=256
-Va 4 bits get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=0 written=16
-Va 1 bits get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=0 written=2
-Va 16 bits get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=0 written=0
-Va 24 bits get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=0 written=0
-Va 32 bits get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=0 written=0
-Vb 8 nobits get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=1000 compression=0 written=256
-Vb 4 nobits get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=800 compression=0 written=16
-Vb 1 nobits get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=200 compression=0 written=2
-Vb 16 nobits get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=2000 compression=0 written=0
-Vb 24 nobits get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=3000 compression=0 written=0
-Vb 32 nobits get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=4000 compression=0 written=0
-Vb 8 bits get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=0 written=256
-Vb 4 bits get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=0 written=16
-Vb 1 bits get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=0 written=2
-Vb 16 bits get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=0 written=0
-Vb 24 bits get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=0 written=0
-Vb 32 bits get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=0 written=0
-Vc 8 nobits get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=1000 compression=0 written=256
-Vc 4 nobits get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=800 compression=0 written=16
-Vc 1 nobits get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=200 compression=0 written=2
-Vc 16 nobits get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=2000 compression=0 written=0
-Vc 24 nobits get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=3000 compression=0 written=0
-Vc 32 nobits get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=4000 compression=0 written=0
-Vc 8 bits get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=0 written=256
-Vc 4 bits get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=0 written=16
-Vc 1 bits get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=0 written=2
-Vc 16 bits get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=0 written=0
-Vc 24 bits get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=0 written=0
-Vc 32 bits get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=0 written=0
-Vh 8 nobits get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=1000 compression=0 written=256
-Vh 4 nobits get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=800 compression=0 written=16
-Vh 1 nobits get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=200 compression=0 written=2
-Vh 16 nobits get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=2000 compression=0 written=0
-Vh 24 nobits get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=3000 compression=0 written=0
-Vh 32 nobits get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=4000 compression=0 written=0
-Vh 8 bits get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=0 written=256
-Vh 4 bits get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=0 written=16
-Vh 1 bits get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=0 written=2
-Vh 16 bits get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=0 written=0
-Vh 24 bits get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=0 written=0
-Vh 32 bits get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=0 written=0
-Vw 8 nobits get=0 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=0 written=0
-Vw 4 nobits get=0 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=0 written=0
-Vw 1 nobits get=0 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=0 written=0
-Vw 16 nobits get=0 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=0 written=0
-Vw 24 nobits get=0 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=0 written=0
-Vw 32 nobits get=0 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=0 written=0
-Vw 8 bits get=0 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=0 written=0
-Vw 4 bits get=0 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=0 written=0
-Vw 1 bits get=0 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=0 written=0
-Vw 16 bits get=0 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=0 written=0
-Vw 24 bits get=0 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=0 written=0
-Vw 32 bits get=0 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=0 written=0
+Vm 8 rgb nobits mark=1 get=64 clrused=1 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=1000 compression=0 written=256
+Vm 8 rgb nobits mark=5555 get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=1000 compression=0 written=256
+Vm 8 rgb bits mark=1 get=64 clrused=1 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=0 written=256
+Vm 8 rgb bits mark=5555 get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=0 written=256
+Vm 8 pal nobits mark=1 get=64 clrused=1 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=1000 compression=0 written=256
+Vm 8 pal nobits mark=5555 get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=1000 compression=0 written=256
+Vm 8 pal bits mark=1 get=64 clrused=1 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=0 written=256
+Vm 8 pal bits mark=5555 get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=0 written=256
+Vm 4 rgb nobits mark=1 get=64 clrused=1 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=800 compression=0 written=16
+Vm 4 rgb nobits mark=5555 get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=800 compression=0 written=16
+Vm 4 rgb bits mark=1 get=64 clrused=1 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=0 written=16
+Vm 4 rgb bits mark=5555 get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=0 written=16
+Vm 4 pal nobits mark=1 get=64 clrused=1 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=800 compression=0 written=16
+Vm 4 pal nobits mark=5555 get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=800 compression=0 written=16
+Vm 4 pal bits mark=1 get=64 clrused=1 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=0 written=16
+Vm 4 pal bits mark=5555 get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=0 written=16
+Vm 1 rgb nobits mark=1 get=64 clrused=1 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=200 compression=0 written=2
+Vm 1 rgb nobits mark=5555 get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=200 compression=0 written=2
+Vm 1 rgb bits mark=1 get=64 clrused=1 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=0 written=2
+Vm 1 rgb bits mark=5555 get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=0 written=2
+Vm 1 pal nobits mark=1 get=64 clrused=1 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=200 compression=0 written=2
+Vm 1 pal nobits mark=5555 get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=200 compression=0 written=2
+Vm 1 pal bits mark=1 get=64 clrused=1 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=0 written=2
+Vm 1 pal bits mark=5555 get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=0 written=2
+Vm 16 rgb nobits mark=1 get=64 clrused=1 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=2000 compression=0 written=0
+Vm 16 rgb nobits mark=5555 get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=2000 compression=0 written=0
+Vm 16 rgb bits mark=1 get=64 clrused=1 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=0 written=0
+Vm 16 rgb bits mark=5555 get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=0 written=0
+Vm 24 rgb nobits mark=1 get=64 clrused=1 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=3000 compression=0 written=0
+Vm 24 rgb nobits mark=5555 get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=3000 compression=0 written=0
+Vm 24 rgb bits mark=1 get=64 clrused=1 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=0 written=0
+Vm 24 rgb bits mark=5555 get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=0 written=0
+Vm 32 rgb nobits mark=1 get=64 clrused=1 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=4000 compression=0 written=0
+Vm 32 rgb nobits mark=5555 get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=4000 compression=0 written=0
+Vm 32 rgb bits mark=1 get=64 clrused=1 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=0 written=0
+Vm 32 rgb bits mark=5555 get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=0 written=0
+Vm 16f rgb nobits mark=1 get=64 clrused=1 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=2000 compression=3 written=3
+Vm 16f rgb nobits mark=5555 get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=2000 compression=3 written=3
+Vm 16f rgb bits mark=1 get=64 clrused=1 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=3 written=3
+Vm 16f rgb bits mark=5555 get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=3 written=3
+Vm 32f rgb nobits mark=1 get=64 clrused=1 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=4000 compression=3 written=3
+Vm 32f rgb nobits mark=5555 get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=4000 compression=3 written=3
+Vm 32f rgb bits mark=1 get=64 clrused=1 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=3 written=3
+Vm 32f rgb bits mark=5555 get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=3 written=3
+Va 8 rgb nobits mark=1 get=64 clrused=1 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=1000 compression=0 written=256
+Va 8 rgb nobits mark=5555 get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=1000 compression=0 written=256
+Va 8 rgb bits mark=1 get=64 clrused=1 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=0 written=256
+Va 8 rgb bits mark=5555 get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=0 written=256
+Va 8 pal nobits mark=1 get=64 clrused=1 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=1000 compression=0 written=256
+Va 8 pal nobits mark=5555 get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=1000 compression=0 written=256
+Va 8 pal bits mark=1 get=64 clrused=1 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=0 written=256
+Va 8 pal bits mark=5555 get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=0 written=256
+Va 4 rgb nobits mark=1 get=64 clrused=1 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=800 compression=0 written=16
+Va 4 rgb nobits mark=5555 get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=800 compression=0 written=16
+Va 4 rgb bits mark=1 get=64 clrused=1 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=0 written=16
+Va 4 rgb bits mark=5555 get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=0 written=16
+Va 4 pal nobits mark=1 get=64 clrused=1 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=800 compression=0 written=16
+Va 4 pal nobits mark=5555 get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=800 compression=0 written=16
+Va 4 pal bits mark=1 get=64 clrused=1 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=0 written=16
+Va 4 pal bits mark=5555 get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=0 written=16
+Va 1 rgb nobits mark=1 get=64 clrused=1 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=200 compression=0 written=2
+Va 1 rgb nobits mark=5555 get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=200 compression=0 written=2
+Va 1 rgb bits mark=1 get=64 clrused=1 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=0 written=2
+Va 1 rgb bits mark=5555 get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=0 written=2
+Va 1 pal nobits mark=1 get=64 clrused=1 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=200 compression=0 written=2
+Va 1 pal nobits mark=5555 get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=200 compression=0 written=2
+Va 1 pal bits mark=1 get=64 clrused=1 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=0 written=2
+Va 1 pal bits mark=5555 get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=0 written=2
+Va 16 rgb nobits mark=1 get=64 clrused=1 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=2000 compression=0 written=0
+Va 16 rgb nobits mark=5555 get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=2000 compression=0 written=0
+Va 16 rgb bits mark=1 get=64 clrused=1 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=0 written=0
+Va 16 rgb bits mark=5555 get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=0 written=0
+Va 24 rgb nobits mark=1 get=64 clrused=1 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=3000 compression=0 written=0
+Va 24 rgb nobits mark=5555 get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=3000 compression=0 written=0
+Va 24 rgb bits mark=1 get=64 clrused=1 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=0 written=0
+Va 24 rgb bits mark=5555 get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=0 written=0
+Va 32 rgb nobits mark=1 get=64 clrused=1 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=4000 compression=0 written=0
+Va 32 rgb nobits mark=5555 get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=4000 compression=0 written=0
+Va 32 rgb bits mark=1 get=64 clrused=1 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=0 written=0
+Va 32 rgb bits mark=5555 get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=0 written=0
+Va 16f rgb nobits mark=1 get=64 clrused=1 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=2000 compression=3 written=3
+Va 16f rgb nobits mark=5555 get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=2000 compression=3 written=3
+Va 16f rgb bits mark=1 get=64 clrused=1 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=3 written=3
+Va 16f rgb bits mark=5555 get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=3 written=3
+Va 32f rgb nobits mark=1 get=64 clrused=1 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=4000 compression=3 written=3
+Va 32f rgb nobits mark=5555 get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=4000 compression=3 written=3
+Va 32f rgb bits mark=1 get=64 clrused=1 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=3 written=3
+Va 32f rgb bits mark=5555 get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=3 written=3
+Vb 8 rgb nobits mark=1 get=64 clrused=1 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=1000 compression=0 written=256
+Vb 8 rgb nobits mark=5555 get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=1000 compression=0 written=256
+Vb 8 rgb bits mark=1 get=64 clrused=1 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=0 written=256
+Vb 8 rgb bits mark=5555 get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=0 written=256
+Vb 8 pal nobits mark=1 get=64 clrused=1 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=1000 compression=0 written=256
+Vb 8 pal nobits mark=5555 get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=1000 compression=0 written=256
+Vb 8 pal bits mark=1 get=64 clrused=1 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=0 written=256
+Vb 8 pal bits mark=5555 get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=0 written=256
+Vb 4 rgb nobits mark=1 get=64 clrused=1 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=800 compression=0 written=16
+Vb 4 rgb nobits mark=5555 get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=800 compression=0 written=16
+Vb 4 rgb bits mark=1 get=64 clrused=1 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=0 written=16
+Vb 4 rgb bits mark=5555 get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=0 written=16
+Vb 4 pal nobits mark=1 get=64 clrused=1 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=800 compression=0 written=16
+Vb 4 pal nobits mark=5555 get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=800 compression=0 written=16
+Vb 4 pal bits mark=1 get=64 clrused=1 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=0 written=16
+Vb 4 pal bits mark=5555 get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=0 written=16
+Vb 1 rgb nobits mark=1 get=64 clrused=1 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=200 compression=0 written=2
+Vb 1 rgb nobits mark=5555 get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=200 compression=0 written=2
+Vb 1 rgb bits mark=1 get=64 clrused=1 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=0 written=2
+Vb 1 rgb bits mark=5555 get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=0 written=2
+Vb 1 pal nobits mark=1 get=64 clrused=1 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=200 compression=0 written=2
+Vb 1 pal nobits mark=5555 get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=200 compression=0 written=2
+Vb 1 pal bits mark=1 get=64 clrused=1 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=0 written=2
+Vb 1 pal bits mark=5555 get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=0 written=2
+Vb 16 rgb nobits mark=1 get=64 clrused=1 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=2000 compression=0 written=0
+Vb 16 rgb nobits mark=5555 get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=2000 compression=0 written=0
+Vb 16 rgb bits mark=1 get=64 clrused=1 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=0 written=0
+Vb 16 rgb bits mark=5555 get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=0 written=0
+Vb 24 rgb nobits mark=1 get=64 clrused=1 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=3000 compression=0 written=0
+Vb 24 rgb nobits mark=5555 get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=3000 compression=0 written=0
+Vb 24 rgb bits mark=1 get=64 clrused=1 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=0 written=0
+Vb 24 rgb bits mark=5555 get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=0 written=0
+Vb 32 rgb nobits mark=1 get=64 clrused=1 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=4000 compression=0 written=0
+Vb 32 rgb nobits mark=5555 get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=4000 compression=0 written=0
+Vb 32 rgb bits mark=1 get=64 clrused=1 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=0 written=0
+Vb 32 rgb bits mark=5555 get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=0 written=0
+Vb 16f rgb nobits mark=1 get=64 clrused=1 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=2000 compression=3 written=3
+Vb 16f rgb nobits mark=5555 get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=2000 compression=3 written=3
+Vb 16f rgb bits mark=1 get=64 clrused=1 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=3 written=3
+Vb 16f rgb bits mark=5555 get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=3 written=3
+Vb 32f rgb nobits mark=1 get=64 clrused=1 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=4000 compression=3 written=3
+Vb 32f rgb nobits mark=5555 get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=4000 compression=3 written=3
+Vb 32f rgb bits mark=1 get=64 clrused=1 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=3 written=3
+Vb 32f rgb bits mark=5555 get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=3 written=3
+Vc 8 rgb nobits mark=1 get=64 clrused=1 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=1000 compression=0 written=256
+Vc 8 rgb nobits mark=5555 get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=1000 compression=0 written=256
+Vc 8 rgb bits mark=1 get=64 clrused=1 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=0 written=256
+Vc 8 rgb bits mark=5555 get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=0 written=256
+Vc 8 pal nobits mark=1 get=64 clrused=1 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=1000 compression=0 written=256
+Vc 8 pal nobits mark=5555 get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=1000 compression=0 written=256
+Vc 8 pal bits mark=1 get=64 clrused=1 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=0 written=256
+Vc 8 pal bits mark=5555 get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=0 written=256
+Vc 4 rgb nobits mark=1 get=64 clrused=1 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=800 compression=0 written=16
+Vc 4 rgb nobits mark=5555 get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=800 compression=0 written=16
+Vc 4 rgb bits mark=1 get=64 clrused=1 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=0 written=16
+Vc 4 rgb bits mark=5555 get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=0 written=16
+Vc 4 pal nobits mark=1 get=64 clrused=1 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=800 compression=0 written=16
+Vc 4 pal nobits mark=5555 get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=800 compression=0 written=16
+Vc 4 pal bits mark=1 get=64 clrused=1 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=0 written=16
+Vc 4 pal bits mark=5555 get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=0 written=16
+Vc 1 rgb nobits mark=1 get=64 clrused=1 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=200 compression=0 written=2
+Vc 1 rgb nobits mark=5555 get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=200 compression=0 written=2
+Vc 1 rgb bits mark=1 get=64 clrused=1 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=0 written=2
+Vc 1 rgb bits mark=5555 get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=0 written=2
+Vc 1 pal nobits mark=1 get=64 clrused=1 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=200 compression=0 written=2
+Vc 1 pal nobits mark=5555 get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=200 compression=0 written=2
+Vc 1 pal bits mark=1 get=64 clrused=1 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=0 written=2
+Vc 1 pal bits mark=5555 get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=0 written=2
+Vc 16 rgb nobits mark=1 get=64 clrused=1 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=2000 compression=0 written=0
+Vc 16 rgb nobits mark=5555 get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=2000 compression=0 written=0
+Vc 16 rgb bits mark=1 get=64 clrused=1 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=0 written=0
+Vc 16 rgb bits mark=5555 get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=0 written=0
+Vc 24 rgb nobits mark=1 get=64 clrused=1 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=3000 compression=0 written=0
+Vc 24 rgb nobits mark=5555 get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=3000 compression=0 written=0
+Vc 24 rgb bits mark=1 get=64 clrused=1 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=0 written=0
+Vc 24 rgb bits mark=5555 get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=0 written=0
+Vc 32 rgb nobits mark=1 get=64 clrused=1 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=4000 compression=0 written=0
+Vc 32 rgb nobits mark=5555 get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=4000 compression=0 written=0
+Vc 32 rgb bits mark=1 get=64 clrused=1 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=0 written=0
+Vc 32 rgb bits mark=5555 get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=0 written=0
+Vc 16f rgb nobits mark=1 get=64 clrused=1 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=2000 compression=3 written=3
+Vc 16f rgb nobits mark=5555 get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=2000 compression=3 written=3
+Vc 16f rgb bits mark=1 get=64 clrused=1 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=3 written=3
+Vc 16f rgb bits mark=5555 get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=3 written=3
+Vc 32f rgb nobits mark=1 get=64 clrused=1 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=4000 compression=3 written=3
+Vc 32f rgb nobits mark=5555 get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=4000 compression=3 written=3
+Vc 32f rgb bits mark=1 get=64 clrused=1 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=3 written=3
+Vc 32f rgb bits mark=5555 get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=3 written=3
+Vd 8 rgb nobits mark=1 get=64 clrused=1 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=1000 compression=0 written=256
+Vd 8 rgb nobits mark=5555 get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=1000 compression=0 written=256
+Vd 8 rgb bits mark=1 get=64 clrused=1 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=0 written=256
+Vd 8 rgb bits mark=5555 get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=0 written=256
+Vd 8 pal nobits mark=1 get=64 clrused=1 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=1000 compression=0 written=256
+Vd 8 pal nobits mark=5555 get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=1000 compression=0 written=256
+Vd 8 pal bits mark=1 get=64 clrused=1 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=0 written=256
+Vd 8 pal bits mark=5555 get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=0 written=256
+Vd 4 rgb nobits mark=1 get=64 clrused=1 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=800 compression=0 written=16
+Vd 4 rgb nobits mark=5555 get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=800 compression=0 written=16
+Vd 4 rgb bits mark=1 get=64 clrused=1 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=0 written=16
+Vd 4 rgb bits mark=5555 get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=0 written=16
+Vd 4 pal nobits mark=1 get=64 clrused=1 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=800 compression=0 written=16
+Vd 4 pal nobits mark=5555 get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=800 compression=0 written=16
+Vd 4 pal bits mark=1 get=64 clrused=1 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=0 written=16
+Vd 4 pal bits mark=5555 get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=0 written=16
+Vd 1 rgb nobits mark=1 get=64 clrused=1 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=200 compression=0 written=2
+Vd 1 rgb nobits mark=5555 get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=200 compression=0 written=2
+Vd 1 rgb bits mark=1 get=64 clrused=1 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=0 written=2
+Vd 1 rgb bits mark=5555 get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=0 written=2
+Vd 1 pal nobits mark=1 get=64 clrused=1 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=200 compression=0 written=2
+Vd 1 pal nobits mark=5555 get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=200 compression=0 written=2
+Vd 1 pal bits mark=1 get=64 clrused=1 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=0 written=2
+Vd 1 pal bits mark=5555 get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=0 written=2
+Vd 16 rgb nobits mark=1 get=64 clrused=1 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=2000 compression=0 written=0
+Vd 16 rgb nobits mark=5555 get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=2000 compression=0 written=0
+Vd 16 rgb bits mark=1 get=64 clrused=1 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=0 written=0
+Vd 16 rgb bits mark=5555 get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=0 written=0
+Vd 24 rgb nobits mark=1 get=64 clrused=1 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=3000 compression=0 written=0
+Vd 24 rgb nobits mark=5555 get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=3000 compression=0 written=0
+Vd 24 rgb bits mark=1 get=64 clrused=1 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=0 written=0
+Vd 24 rgb bits mark=5555 get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=0 written=0
+Vd 32 rgb nobits mark=1 get=64 clrused=1 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=4000 compression=0 written=0
+Vd 32 rgb nobits mark=5555 get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=4000 compression=0 written=0
+Vd 32 rgb bits mark=1 get=64 clrused=1 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=0 written=0
+Vd 32 rgb bits mark=5555 get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=0 written=0
+Vd 16f rgb nobits mark=1 get=64 clrused=1 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=2000 compression=3 written=3
+Vd 16f rgb nobits mark=5555 get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=2000 compression=3 written=3
+Vd 16f rgb bits mark=1 get=64 clrused=1 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=3 written=3
+Vd 16f rgb bits mark=5555 get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=3 written=3
+Vd 32f rgb nobits mark=1 get=64 clrused=1 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=4000 compression=3 written=3
+Vd 32f rgb nobits mark=5555 get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=4000 compression=3 written=3
+Vd 32f rgb bits mark=1 get=64 clrused=1 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=3 written=3
+Vd 32f rgb bits mark=5555 get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=3 written=3
+Ve 8 rgb nobits mark=1 get=64 clrused=1 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=1000 compression=0 written=256
+Ve 8 rgb nobits mark=5555 get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=1000 compression=0 written=256
+Ve 8 rgb bits mark=1 get=64 clrused=1 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=0 written=256
+Ve 8 rgb bits mark=5555 get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=0 written=256
+Ve 8 pal nobits mark=1 get=64 clrused=1 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=1000 compression=0 written=256
+Ve 8 pal nobits mark=5555 get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=1000 compression=0 written=256
+Ve 8 pal bits mark=1 get=64 clrused=1 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=0 written=256
+Ve 8 pal bits mark=5555 get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=0 written=256
+Ve 4 rgb nobits mark=1 get=64 clrused=1 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=800 compression=0 written=16
+Ve 4 rgb nobits mark=5555 get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=800 compression=0 written=16
+Ve 4 rgb bits mark=1 get=64 clrused=1 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=0 written=16
+Ve 4 rgb bits mark=5555 get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=0 written=16
+Ve 4 pal nobits mark=1 get=64 clrused=1 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=800 compression=0 written=16
+Ve 4 pal nobits mark=5555 get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=800 compression=0 written=16
+Ve 4 pal bits mark=1 get=64 clrused=1 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=0 written=16
+Ve 4 pal bits mark=5555 get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=0 written=16
+Ve 1 rgb nobits mark=1 get=64 clrused=1 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=200 compression=0 written=2
+Ve 1 rgb nobits mark=5555 get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=200 compression=0 written=2
+Ve 1 rgb bits mark=1 get=64 clrused=1 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=0 written=2
+Ve 1 rgb bits mark=5555 get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=0 written=2
+Ve 1 pal nobits mark=1 get=64 clrused=1 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=200 compression=0 written=2
+Ve 1 pal nobits mark=5555 get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=200 compression=0 written=2
+Ve 1 pal bits mark=1 get=64 clrused=1 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=0 written=2
+Ve 1 pal bits mark=5555 get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=0 written=2
+Ve 16 rgb nobits mark=1 get=64 clrused=1 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=2000 compression=0 written=0
+Ve 16 rgb nobits mark=5555 get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=2000 compression=0 written=0
+Ve 16 rgb bits mark=1 get=64 clrused=1 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=0 written=0
+Ve 16 rgb bits mark=5555 get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=0 written=0
+Ve 24 rgb nobits mark=1 get=64 clrused=1 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=3000 compression=0 written=0
+Ve 24 rgb nobits mark=5555 get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=3000 compression=0 written=0
+Ve 24 rgb bits mark=1 get=64 clrused=1 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=0 written=0
+Ve 24 rgb bits mark=5555 get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=0 written=0
+Ve 32 rgb nobits mark=1 get=64 clrused=1 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=4000 compression=0 written=0
+Ve 32 rgb nobits mark=5555 get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=4000 compression=0 written=0
+Ve 32 rgb bits mark=1 get=64 clrused=1 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=0 written=0
+Ve 32 rgb bits mark=5555 get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=0 written=0
+Ve 16f rgb nobits mark=1 get=64 clrused=1 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=2000 compression=3 written=3
+Ve 16f rgb nobits mark=5555 get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=2000 compression=3 written=3
+Ve 16f rgb bits mark=1 get=64 clrused=1 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=3 written=3
+Ve 16f rgb bits mark=5555 get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=3 written=3
+Ve 32f rgb nobits mark=1 get=64 clrused=1 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=4000 compression=3 written=3
+Ve 32f rgb nobits mark=5555 get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=4000 compression=3 written=3
+Ve 32f rgb bits mark=1 get=64 clrused=1 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=3 written=3
+Ve 32f rgb bits mark=5555 get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=3 written=3
+Vf 8 rgb nobits mark=1 get=64 clrused=1 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=1000 compression=0 written=256
+Vf 8 rgb nobits mark=5555 get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=1000 compression=0 written=256
+Vf 8 rgb bits mark=1 get=64 clrused=1 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=0 written=256
+Vf 8 rgb bits mark=5555 get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=0 written=256
+Vf 8 pal nobits mark=1 get=64 clrused=1 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=1000 compression=0 written=256
+Vf 8 pal nobits mark=5555 get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=1000 compression=0 written=256
+Vf 8 pal bits mark=1 get=64 clrused=1 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=0 written=256
+Vf 8 pal bits mark=5555 get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=0 written=256
+Vf 4 rgb nobits mark=1 get=64 clrused=1 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=800 compression=0 written=16
+Vf 4 rgb nobits mark=5555 get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=800 compression=0 written=16
+Vf 4 rgb bits mark=1 get=64 clrused=1 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=0 written=16
+Vf 4 rgb bits mark=5555 get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=0 written=16
+Vf 4 pal nobits mark=1 get=64 clrused=1 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=800 compression=0 written=16
+Vf 4 pal nobits mark=5555 get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=800 compression=0 written=16
+Vf 4 pal bits mark=1 get=64 clrused=1 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=0 written=16
+Vf 4 pal bits mark=5555 get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=0 written=16
+Vf 1 rgb nobits mark=1 get=64 clrused=1 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=200 compression=0 written=2
+Vf 1 rgb nobits mark=5555 get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=200 compression=0 written=2
+Vf 1 rgb bits mark=1 get=64 clrused=1 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=0 written=2
+Vf 1 rgb bits mark=5555 get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=0 written=2
+Vf 1 pal nobits mark=1 get=64 clrused=1 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=200 compression=0 written=2
+Vf 1 pal nobits mark=5555 get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=200 compression=0 written=2
+Vf 1 pal bits mark=1 get=64 clrused=1 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=0 written=2
+Vf 1 pal bits mark=5555 get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=0 written=2
+Vf 16 rgb nobits mark=1 get=64 clrused=1 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=2000 compression=0 written=0
+Vf 16 rgb nobits mark=5555 get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=2000 compression=0 written=0
+Vf 16 rgb bits mark=1 get=64 clrused=1 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=0 written=0
+Vf 16 rgb bits mark=5555 get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=0 written=0
+Vf 24 rgb nobits mark=1 get=64 clrused=1 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=3000 compression=0 written=0
+Vf 24 rgb nobits mark=5555 get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=3000 compression=0 written=0
+Vf 24 rgb bits mark=1 get=64 clrused=1 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=0 written=0
+Vf 24 rgb bits mark=5555 get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=0 written=0
+Vf 32 rgb nobits mark=1 get=64 clrused=1 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=4000 compression=0 written=0
+Vf 32 rgb nobits mark=5555 get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=4000 compression=0 written=0
+Vf 32 rgb bits mark=1 get=64 clrused=1 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=0 written=0
+Vf 32 rgb bits mark=5555 get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=0 written=0
+Vf 16f rgb nobits mark=1 get=64 clrused=1 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=2000 compression=3 written=3
+Vf 16f rgb nobits mark=5555 get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=2000 compression=3 written=3
+Vf 16f rgb bits mark=1 get=64 clrused=1 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=3 written=3
+Vf 16f rgb bits mark=5555 get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=3 written=3
+Vf 32f rgb nobits mark=1 get=64 clrused=1 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=4000 compression=3 written=3
+Vf 32f rgb nobits mark=5555 get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=4000 compression=3 written=3
+Vf 32f rgb bits mark=1 get=64 clrused=1 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=3 written=3
+Vf 32f rgb bits mark=5555 get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=3 written=3
+Vg 8 rgb nobits mark=1 get=64 clrused=1 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=1000 compression=0 written=256
+Vg 8 rgb nobits mark=5555 get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=1000 compression=0 written=256
+Vg 8 rgb bits mark=1 get=64 clrused=1 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=0 written=256
+Vg 8 rgb bits mark=5555 get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=0 written=256
+Vg 8 pal nobits mark=1 get=64 clrused=1 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=1000 compression=0 written=256
+Vg 8 pal nobits mark=5555 get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=1000 compression=0 written=256
+Vg 8 pal bits mark=1 get=64 clrused=1 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=0 written=256
+Vg 8 pal bits mark=5555 get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=0 written=256
+Vg 4 rgb nobits mark=1 get=64 clrused=1 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=800 compression=0 written=16
+Vg 4 rgb nobits mark=5555 get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=800 compression=0 written=16
+Vg 4 rgb bits mark=1 get=64 clrused=1 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=0 written=16
+Vg 4 rgb bits mark=5555 get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=0 written=16
+Vg 4 pal nobits mark=1 get=64 clrused=1 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=800 compression=0 written=16
+Vg 4 pal nobits mark=5555 get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=800 compression=0 written=16
+Vg 4 pal bits mark=1 get=64 clrused=1 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=0 written=16
+Vg 4 pal bits mark=5555 get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=0 written=16
+Vg 1 rgb nobits mark=1 get=64 clrused=1 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=200 compression=0 written=2
+Vg 1 rgb nobits mark=5555 get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=200 compression=0 written=2
+Vg 1 rgb bits mark=1 get=64 clrused=1 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=0 written=2
+Vg 1 rgb bits mark=5555 get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=0 written=2
+Vg 1 pal nobits mark=1 get=64 clrused=1 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=200 compression=0 written=2
+Vg 1 pal nobits mark=5555 get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=200 compression=0 written=2
+Vg 1 pal bits mark=1 get=64 clrused=1 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=0 written=2
+Vg 1 pal bits mark=5555 get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=0 written=2
+Vg 16 rgb nobits mark=1 get=64 clrused=1 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=2000 compression=0 written=0
+Vg 16 rgb nobits mark=5555 get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=2000 compression=0 written=0
+Vg 16 rgb bits mark=1 get=64 clrused=1 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=0 written=0
+Vg 16 rgb bits mark=5555 get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=0 written=0
+Vg 24 rgb nobits mark=1 get=64 clrused=1 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=3000 compression=0 written=0
+Vg 24 rgb nobits mark=5555 get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=3000 compression=0 written=0
+Vg 24 rgb bits mark=1 get=64 clrused=1 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=0 written=0
+Vg 24 rgb bits mark=5555 get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=0 written=0
+Vg 32 rgb nobits mark=1 get=64 clrused=1 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=4000 compression=0 written=0
+Vg 32 rgb nobits mark=5555 get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=4000 compression=0 written=0
+Vg 32 rgb bits mark=1 get=64 clrused=1 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=0 written=0
+Vg 32 rgb bits mark=5555 get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=0 written=0
+Vg 16f rgb nobits mark=1 get=64 clrused=1 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=2000 compression=3 written=3
+Vg 16f rgb nobits mark=5555 get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=2000 compression=3 written=3
+Vg 16f rgb bits mark=1 get=64 clrused=1 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=3 written=3
+Vg 16f rgb bits mark=5555 get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=3 written=3
+Vg 32f rgb nobits mark=1 get=64 clrused=1 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=4000 compression=3 written=3
+Vg 32f rgb nobits mark=5555 get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=4000 compression=3 written=3
+Vg 32f rgb bits mark=1 get=64 clrused=1 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=3 written=3
+Vg 32f rgb bits mark=5555 get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=3 written=3
+Vi 8 rgb nobits mark=1 get=64 clrused=1 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=1000 compression=0 written=256
+Vi 8 rgb nobits mark=5555 get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=1000 compression=0 written=256
+Vi 8 rgb bits mark=1 get=64 clrused=1 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=0 written=256
+Vi 8 rgb bits mark=5555 get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=0 written=256
+Vi 8 pal nobits mark=1 get=64 clrused=1 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=1000 compression=0 written=256
+Vi 8 pal nobits mark=5555 get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=1000 compression=0 written=256
+Vi 8 pal bits mark=1 get=64 clrused=1 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=0 written=256
+Vi 8 pal bits mark=5555 get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=0 written=256
+Vi 4 rgb nobits mark=1 get=64 clrused=1 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=800 compression=0 written=16
+Vi 4 rgb nobits mark=5555 get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=800 compression=0 written=16
+Vi 4 rgb bits mark=1 get=64 clrused=1 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=0 written=16
+Vi 4 rgb bits mark=5555 get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=0 written=16
+Vi 4 pal nobits mark=1 get=64 clrused=1 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=800 compression=0 written=16
+Vi 4 pal nobits mark=5555 get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=800 compression=0 written=16
+Vi 4 pal bits mark=1 get=64 clrused=1 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=0 written=16
+Vi 4 pal bits mark=5555 get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=0 written=16
+Vi 1 rgb nobits mark=1 get=64 clrused=1 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=200 compression=0 written=2
+Vi 1 rgb nobits mark=5555 get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=200 compression=0 written=2
+Vi 1 rgb bits mark=1 get=64 clrused=1 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=0 written=2
+Vi 1 rgb bits mark=5555 get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=0 written=2
+Vi 1 pal nobits mark=1 get=64 clrused=1 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=200 compression=0 written=2
+Vi 1 pal nobits mark=5555 get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=200 compression=0 written=2
+Vi 1 pal bits mark=1 get=64 clrused=1 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=0 written=2
+Vi 1 pal bits mark=5555 get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=0 written=2
+Vi 16 rgb nobits mark=1 get=64 clrused=1 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=2000 compression=0 written=0
+Vi 16 rgb nobits mark=5555 get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=2000 compression=0 written=0
+Vi 16 rgb bits mark=1 get=64 clrused=1 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=0 written=0
+Vi 16 rgb bits mark=5555 get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=0 written=0
+Vi 24 rgb nobits mark=1 get=64 clrused=1 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=3000 compression=0 written=0
+Vi 24 rgb nobits mark=5555 get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=3000 compression=0 written=0
+Vi 24 rgb bits mark=1 get=64 clrused=1 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=0 written=0
+Vi 24 rgb bits mark=5555 get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=0 written=0
+Vi 32 rgb nobits mark=1 get=64 clrused=1 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=4000 compression=0 written=0
+Vi 32 rgb nobits mark=5555 get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=4000 compression=0 written=0
+Vi 32 rgb bits mark=1 get=64 clrused=1 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=0 written=0
+Vi 32 rgb bits mark=5555 get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=0 written=0
+Vi 16f rgb nobits mark=1 get=64 clrused=1 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=2000 compression=3 written=3
+Vi 16f rgb nobits mark=5555 get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=2000 compression=3 written=3
+Vi 16f rgb bits mark=1 get=64 clrused=1 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=3 written=3
+Vi 16f rgb bits mark=5555 get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=3 written=3
+Vi 32f rgb nobits mark=1 get=64 clrused=1 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=4000 compression=3 written=3
+Vi 32f rgb nobits mark=5555 get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=4000 compression=3 written=3
+Vi 32f rgb bits mark=1 get=64 clrused=1 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=3 written=3
+Vi 32f rgb bits mark=5555 get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=3 written=3
+Vh 8 rgb nobits mark=1 get=64 clrused=1 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=1000 compression=0 written=256
+Vh 8 rgb nobits mark=5555 get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=1000 compression=0 written=256
+Vh 8 rgb bits mark=1 get=64 clrused=1 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=0 written=256
+Vh 8 rgb bits mark=5555 get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=0 written=256
+Vh 8 pal nobits mark=1 get=64 clrused=1 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=1000 compression=0 written=256
+Vh 8 pal nobits mark=5555 get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=1000 compression=0 written=256
+Vh 8 pal bits mark=1 get=64 clrused=1 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=0 written=256
+Vh 8 pal bits mark=5555 get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=0 written=256
+Vh 4 rgb nobits mark=1 get=64 clrused=1 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=800 compression=0 written=16
+Vh 4 rgb nobits mark=5555 get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=800 compression=0 written=16
+Vh 4 rgb bits mark=1 get=64 clrused=1 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=0 written=16
+Vh 4 rgb bits mark=5555 get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=0 written=16
+Vh 4 pal nobits mark=1 get=64 clrused=1 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=800 compression=0 written=16
+Vh 4 pal nobits mark=5555 get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=800 compression=0 written=16
+Vh 4 pal bits mark=1 get=64 clrused=1 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=0 written=16
+Vh 4 pal bits mark=5555 get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=0 written=16
+Vh 1 rgb nobits mark=1 get=64 clrused=1 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=200 compression=0 written=2
+Vh 1 rgb nobits mark=5555 get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=200 compression=0 written=2
+Vh 1 rgb bits mark=1 get=64 clrused=1 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=0 written=2
+Vh 1 rgb bits mark=5555 get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=0 written=2
+Vh 1 pal nobits mark=1 get=64 clrused=1 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=200 compression=0 written=2
+Vh 1 pal nobits mark=5555 get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=200 compression=0 written=2
+Vh 1 pal bits mark=1 get=64 clrused=1 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=0 written=2
+Vh 1 pal bits mark=5555 get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=0 written=2
+Vh 16 rgb nobits mark=1 get=64 clrused=1 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=2000 compression=0 written=0
+Vh 16 rgb nobits mark=5555 get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=2000 compression=0 written=0
+Vh 16 rgb bits mark=1 get=64 clrused=1 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=0 written=0
+Vh 16 rgb bits mark=5555 get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=0 written=0
+Vh 24 rgb nobits mark=1 get=64 clrused=1 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=3000 compression=0 written=0
+Vh 24 rgb nobits mark=5555 get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=3000 compression=0 written=0
+Vh 24 rgb bits mark=1 get=64 clrused=1 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=0 written=0
+Vh 24 rgb bits mark=5555 get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=0 written=0
+Vh 32 rgb nobits mark=1 get=64 clrused=1 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=4000 compression=0 written=0
+Vh 32 rgb nobits mark=5555 get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=4000 compression=0 written=0
+Vh 32 rgb bits mark=1 get=64 clrused=1 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=0 written=0
+Vh 32 rgb bits mark=5555 get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=0 written=0
+Vh 16f rgb nobits mark=1 get=64 clrused=1 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=2000 compression=3 written=3
+Vh 16f rgb nobits mark=5555 get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=2000 compression=3 written=3
+Vh 16f rgb bits mark=1 get=64 clrused=1 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=3 written=3
+Vh 16f rgb bits mark=5555 get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=3 written=3
+Vh 32f rgb nobits mark=1 get=64 clrused=1 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=4000 compression=3 written=3
+Vh 32f rgb nobits mark=5555 get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=4000 compression=3 written=3
+Vh 32f rgb bits mark=1 get=64 clrused=1 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=3 written=3
+Vh 32f rgb bits mark=5555 get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=3 written=3
+Vw 8 rgb nobits mark=1 get=0 clrused=1 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=0 written=0
+Vw 8 rgb nobits mark=5555 get=0 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=0 written=0
+Vw 8 rgb bits mark=1 get=0 clrused=1 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=0 written=0
+Vw 8 rgb bits mark=5555 get=0 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=0 written=0
+Vw 8 pal nobits mark=1 get=0 clrused=1 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=0 written=0
+Vw 8 pal nobits mark=5555 get=0 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=0 written=0
+Vw 8 pal bits mark=1 get=0 clrused=1 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=0 written=0
+Vw 8 pal bits mark=5555 get=0 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=0 written=0
+Vw 4 rgb nobits mark=1 get=0 clrused=1 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=0 written=0
+Vw 4 rgb nobits mark=5555 get=0 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=0 written=0
+Vw 4 rgb bits mark=1 get=0 clrused=1 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=0 written=0
+Vw 4 rgb bits mark=5555 get=0 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=0 written=0
+Vw 4 pal nobits mark=1 get=0 clrused=1 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=0 written=0
+Vw 4 pal nobits mark=5555 get=0 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=0 written=0
+Vw 4 pal bits mark=1 get=0 clrused=1 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=0 written=0
+Vw 4 pal bits mark=5555 get=0 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=0 written=0
+Vw 1 rgb nobits mark=1 get=0 clrused=1 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=0 written=0
+Vw 1 rgb nobits mark=5555 get=0 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=0 written=0
+Vw 1 rgb bits mark=1 get=0 clrused=1 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=0 written=0
+Vw 1 rgb bits mark=5555 get=0 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=0 written=0
+Vw 1 pal nobits mark=1 get=0 clrused=1 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=0 written=0
+Vw 1 pal nobits mark=5555 get=0 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=0 written=0
+Vw 1 pal bits mark=1 get=0 clrused=1 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=0 written=0
+Vw 1 pal bits mark=5555 get=0 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=0 written=0
+Vw 16 rgb nobits mark=1 get=0 clrused=1 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=0 written=0
+Vw 16 rgb nobits mark=5555 get=0 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=0 written=0
+Vw 16 rgb bits mark=1 get=0 clrused=1 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=0 written=0
+Vw 16 rgb bits mark=5555 get=0 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=0 written=0
+Vw 24 rgb nobits mark=1 get=0 clrused=1 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=0 written=0
+Vw 24 rgb nobits mark=5555 get=0 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=0 written=0
+Vw 24 rgb bits mark=1 get=0 clrused=1 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=0 written=0
+Vw 24 rgb bits mark=5555 get=0 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=0 written=0
+Vw 32 rgb nobits mark=1 get=0 clrused=1 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=0 written=0
+Vw 32 rgb nobits mark=5555 get=0 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=0 written=0
+Vw 32 rgb bits mark=1 get=0 clrused=1 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=0 written=0
+Vw 32 rgb bits mark=5555 get=0 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=0 written=0
+Vw 16f rgb nobits mark=1 get=0 clrused=1 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=3 written=0
+Vw 16f rgb nobits mark=5555 get=0 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=3 written=0
+Vw 16f rgb bits mark=1 get=0 clrused=1 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=3 written=0
+Vw 16f rgb bits mark=5555 get=0 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=3 written=0
+Vw 32f rgb nobits mark=1 get=0 clrused=1 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=3 written=0
+Vw 32f rgb nobits mark=5555 get=0 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=3 written=0
+Vw 32f rgb bits mark=1 get=0 clrused=1 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=3 written=0
+Vw 32f rgb bits mark=5555 get=0 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=3 written=0
 K8 get=256 triples: 0=000000 37=202040 74=404080 111=6060ff 148=80a000 185=a0c040 222=c0ff80
 S8 get=20 sizeimage=aaaa
 wide set=262144

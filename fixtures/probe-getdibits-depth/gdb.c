@@ -104,11 +104,21 @@ static void read_back(HDC screen, HBITMAP bmp, int bits, const char *how)
     out.h.biPlanes = 1;
     out.h.biBitCount = (WORD)bits;
     out.h.biCompression = BI_RGB;
+    /* Markers in the fields GetDIBits could write: what it leaves of
+       them shows in the log. */
+    out.h.biSizeImage = 0xAAAAL;
+    out.h.biXPelsPerMeter = 0x7777L;
+    out.h.biYPelsPerMeter = 0x8888L;
+    out.h.biClrUsed = 1;
+    out.h.biClrImportant = 0x6666L;
     for (k = 0; k < 256; ++k)
         set_quad(&out.c[k], 0xEEEEEEL);
     got = GetDIBits(screen, bmp, 0, 1, dst_bits, (BITMAPINFO FAR *)&out, DIB_RGB_COLORS);
-    wsprintf(line, "%s %s get%d=%d clrused=%lu sizeimage=%lu\r\n", (LPSTR)BUILD, (LPSTR)how,
-             bits, got, (unsigned long)out.h.biClrUsed, (unsigned long)out.h.biSizeImage);
+    wsprintf(line, "%s %s get%d=%d clrused=%lx sizeimage=%lx clrimportant=%lx xpels=%lx"
+             " ypels=%lx\r\n", (LPSTR)BUILD, (LPSTR)how, bits, got,
+             (unsigned long)out.h.biClrUsed, (unsigned long)out.h.biSizeImage,
+             (unsigned long)out.h.biClrImportant, (unsigned long)out.h.biXPelsPerMeter,
+             (unsigned long)out.h.biYPelsPerMeter);
     say(line);
     for (k = 0; k < n; k += 8) {
         wsprintf(line, "  table %3d: %06lx %06lx %06lx %06lx %06lx %06lx %06lx %06lx\r\n", k,

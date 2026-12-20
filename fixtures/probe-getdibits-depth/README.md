@@ -16,8 +16,10 @@ make their bitmaps from numbers. No game's data is in them.
   with the screen DC's default palette and again with a logical
   palette of 256 colours selected (RealizePalette realizes nothing at
   16 bits: it returned 0). It logs the bits GetBitmapBits gives, each
-  table and each pixel's index. The Win16 build starts the Win32 one,
-  which adds its part and the line `done`.
+  table and each pixel's index. Each call presets `biSizeImage`,
+  `biClrUsed`, `biClrImportant` and both resolutions to markers, and
+  the log gives what they hold after it. The Win16 build starts the
+  Win32 one, which adds its part and the line `done`.
 - `full.c` (`FULL.EXE`, log `FULL.LOG`) makes a 256x256 compatible
   bitmap, sets pixel (x, y) to the value y * 256 + x with
   SetBitmapBits, so that it holds every value a pixel can have, and
@@ -33,16 +35,17 @@ make their bitmaps from numbers. No game's data is in them.
   lines read it at each depth with both usages, without and with the
   bits, with `biClrUsed` preset to 1 and to 5555 and the header's other
   fields that GetDIBits could write preset to markers; the V lines do
-  the same with DIB_RGB_COLORS for 64x64 bitmaps of other kinds (a
-  monochrome bitmap, DIB sections of 8, 4 and 24 bits and one
-  compatible with the screen) at 8, 4, 1, 16, 24 and 32 bits. These
-  calls fill the table with CD bytes first and log how many entries
-  were written. It reads the bitmap with a BITMAPCOREHEADER (`K8.BIN`)
-  and for scan lines 10 to 29, bottom up (`S8.BIN`). A 512x256 bitmap
-  holds each value in an even and an odd column (`C8.BIN`, `C4.BIN`,
-  `C1.BIN`), and a CreateBitmap of 16 bits a pixel holds what the
-  first one does (`B8.BIN`). At a depth other than 16 bits it makes
-  only the V lines.
+  the same for 64x64 bitmaps of other kinds (a monochrome bitmap, DIB
+  sections of 1, 4, 8, 16, 24 and 32 bits with BI_RGB and of 16 and 32
+  bits with BI_BITFIELDS, and one compatible with the screen) at 8, 4,
+  1, 16, 24 and 32 bits, and at 16 and 32 bits with BI_BITFIELDS (16f,
+  32f). These calls fill the table with CD bytes first and log how
+  many entries were written. It reads the bitmap with a
+  BITMAPCOREHEADER (`K8.BIN`) and for scan lines 10 to 29, bottom up
+  (`S8.BIN`). A 512x256 bitmap holds each value in an even and an odd
+  column (`C8.BIN`, `C4.BIN`, `C1.BIN`), and a CreateBitmap of 16 bits
+  a pixel holds what the first one does (`B8.BIN`). At a depth other
+  than 16 bits it makes only the V lines.
 - `check.py PREFIX` checks every pixel of those files against the
   rules below, prints the hashes that `get_bits_tests.rs` compares the
   built-in GDI's output with, and checks that P8, P4, P1, K8, S8 and
@@ -84,9 +87,11 @@ the V lines. Its h is a bitmap of that 8-bit display.
   `biXPelsPerMeter` and `biYPelsPerMeter` came back as set in every
   call, with the bits and without, with either usage, `biClrUsed` at 1
   or 5555 (U lines). The V lines gave the same for every other kind of
-  bitmap at every depth, at 16 and at 8 bits, and Windows wrote the
-  depth's whole table (256, 16 or 2 entries, none above 8 bits)
-  whatever `biClrUsed` held.
+  bitmap at every depth, with either usage, at 16 and at 8 bits, and
+  Windows wrote the depth's whole table (256, 16 or 2 entries, none
+  above 8 bits, the three masks with BI_BITFIELDS) whatever
+  `biClrUsed` held. gdb.c's calls, Win16 and Win32, left the header's
+  markers as set too.
 - **The calls:** DIB_PAL_COLORS, a BITMAPCOREHEADER, a range of scan
   lines and a bitmap of CreateBitmap gave the same indices as the
   first call, and the core header got the 8-bit table as triples.
@@ -125,7 +130,9 @@ the V lines. Its h is a bitmap of that 8-bit display.
 
 The V lines' w, the 256x256 bitmap read with a 64x64 header, failed
 at every depth (0 lines, the header as set), but for 32 bits at 8 bits
-(#4417).
+(#4417). On the 8-bit desktop, the monochrome bitmap and the display's
+bitmap read with DIB_PAL_COLORS at 4 or 1 bits with `biClrUsed` 5555
+failed too, where `biClrUsed` 1 succeeded (#4767).
 
 Only the Trio64 was probed, and the tables and indices only at 16
 bits. The built-in GDI makes a 16-bit desktop's bitmaps 5:6:5 on every
