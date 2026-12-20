@@ -1,12 +1,14 @@
-//! MFC42's ANSI modal applications returning FALSE from InitInstance.
+//! ANSI MFC42 applications with modal dialogs or a main window.
 //! The application supplies its own derived objects and vtables.
 //! Thiscall uses ECX and callee cleanup, so the ordinary stdcall stub
 //! counts only explicit arguments.
-//! See fixtures/probe-mfc42-dialog for the callback and layout probes.
+//! See fixtures/probe-mfc42-* for the callback and layout probes.
 
 use super::stubs::{self, Api, Conv, Dll, Handler, Var};
 use super::task::{self, Next, Task};
-use super::user32::window::{SWP_NOACTIVATE, SWP_NOSIZE, SWP_NOZORDER, WS_CHILD, WS_VISIBLE};
+use super::user32::window::{
+    SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, WS_CHILD, WS_VISIBLE,
+};
 use super::{call, msvcrt, process, user32};
 use crate::cpu::Cpu;
 
@@ -71,6 +73,69 @@ static APIS: &[Api] = &[
     api("CWnd_WindowProc", 6374, 3, window_proc),
     api("ControlProc", 0, 4, control_proc),
     api("CDataExchange_Fail", 2737, 0, fail),
+    api("CPtrList_ctor", 501, 1, ptr_list),
+    api("CPtrList_dtor", 773, 0, drop_list),
+    api("CSyncObject_ctor", 543, 1, sync_object),
+    api("CSyncObject_dtor", 803, 0, drop_sync),
+    api("CString_from_text", 537, 1, string_from_text),
+    api("CString_copy", 535, 1, string_copy),
+    api("CString_share", 858, 1, string_share),
+    api("CString_MakeLower", 4202, 0, string_lower),
+    api("CString_Find", 2764, 1, string_find),
+    api("CString_Left", 4129, 2, string_left),
+    api("CString_Mid", 4277, 2, string_mid),
+    api("CString_concat", 924, 3, string_concat),
+    api("CTime_GetCurrentTime", 3811, 1, current_time),
+    api("CTime_Format", 2820, 2, format_time),
+    api("CWinApp_SetRegistryKey", 6117, 1, set_registry_key),
+    api("CWinApp_GetProfileInt", 3521, 3, profile_int),
+    api("AfxRegisterWndClass", 1233, 4, register_class),
+    api("CWnd_CreateRect", 6442, 8, create_rect),
+    api("CWnd_CreateEx", 2152, 11, create_window),
+    api("CWnd_Default", 2379, 0, default_message),
+    api("CreationHook", 0, 3, creation_hook),
+    api("AttachedProc", 0, 4, attached_proc),
+    api("CDC_FromHandle", 2859, 1, dc_from_handle),
+    api("CWnd_FromHandle", 2864, 1, window_from_handle),
+    api("CWnd_CenterWindow", 1768, 1, center),
+    api("CRuntimeClass_CreateObject", 2233, 0, create_object),
+    api("CWnd_SubclassWindow", 6242, 1, subclass),
+    api("CWnd_ShowWindow", 6215, 1, show_window),
+    api("CClientDC_ctor", 289, 1, client_dc),
+    api("CClientDC_dtor", 613, 0, drop_client_dc),
+    api("CPaintDC_ctor", 470, 1, paint_dc),
+    api("CPaintDC_dtor", 755, 0, drop_paint_dc),
+    api("CWinApp_Run", 5714, 0, run),
+    api("CWinThread_PumpMessage", 5307, 0, pump),
+    api("CWinThread_PreTranslateMessage", 5289, 1, pre_translate),
+    api("CWnd_PreTranslateMessage", 5290, 1, pre_translate_window),
+    api("CWnd_SetWindowPos", 6197, 6, position_window),
+    api("CWnd_MoveWindow", 4299, 5, move_window),
+    api("CWinApp_OnIdle", 4698, 1, on_idle),
+    api("CWnd_base_dtor", 818, 0, window_dtor),
+    api("CWnd_UnsubclassWindow", 6320, 0, unsubclass),
+    api("CWnd_DestroyWindow", 2446, 0, destroy_window),
+    api("CWnd_Create", 2124, 7, create_child),
+    api("CWnd_ModifyStyleEx", 4287, 3, modify_style_ex),
+    api("CObList_ctor", 415, 1, ptr_list),
+    api("CPtrList_AddHead", 998, 1, add_head),
+    api("CPlex_Create", 2107, 3, plex),
+    api("CPlex_FreeDataChain", 2841, 0, drop_chain),
+    api("CDC_ctor", 323, 0, dc_ctor),
+    api("CDC_Attach", 1640, 1, dc_attach),
+    api("CDC_Detach", 2450, 0, dc_detach),
+    api("CDC_SetBkMode", 5875, 1, background_mode),
+    api("CGdiObject_FromHandle", 2860, 1, gdi_from_handle),
+    api("CGdiObject_Attach", 1641, 1, gdi_attach),
+    api("CGdiObject_DeleteObject", 2414, 0, gdi_delete),
+    api("CString_GetBuffer", 2915, 1, string_buffer),
+    api("CString_ReleaseBuffer", 5572, 1, release_buffer),
+    api("CString_append_char", 940, 1, append_char),
+    api("CString_prefix", 926, 3, string_prefix),
+    api("GraphicsRuntimeClass", 0, 0, graphics_class),
+    api("CreateCDC", 0, 0, |cpu, _| DC.create(cpu)),
+    api("CreateTempDC", 0, 0, |cpu, _| TEMP_DC.create(cpu)),
+    api("CreateTempGDI", 0, 0, |cpu, _| TEMP_OBJECT.create(cpu)),
 ];
 
 // The ANSI runtime shares allocations with MSVCRT. A caller can
@@ -122,6 +187,10 @@ fn app_ctor(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
     // The executable may replace the vtable with its derived one.
     let table = state() + 0x1300;
     for (slot, name) in [
+        (23, "CWinApp_Run"),
+        (24, "CWinThread_PreTranslateMessage"),
+        (25, "CWinThread_PumpMessage"),
+        (26, "CWinApp_OnIdle"),
         (35, "CWinApp_InitApplication"),
         (28, "CWinApp_ExitInstance"),
     ] {
@@ -135,6 +204,10 @@ fn app_ctor(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
 }
 fn app_dtor(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
     if get(cpu, state() + 4) == cpu.ecx() {
+        clear_temporaries(cpu);
+        let key = state() + 0x1118;
+        release(cpu, key);
+        put(cpu, key, 0);
         put(cpu, state() + 4, 0);
     }
     Some(0)
@@ -143,6 +216,10 @@ fn win_main(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let app = get(cpu, state() + 4);
     if app == 0 {
         return Some(u32::MAX);
+    }
+    // CWinApp exposes these fields before InitInstance.
+    for (offset, value) in [(108, args[0]), (116, args[2]), (120, args[3])] {
+        put(cpu, app.wrapping_add(offset), value);
     }
     put(cpu, state() + 0x1110, 0);
     put(cpu, state() + 12, args[0]);
@@ -159,6 +236,8 @@ fn window_ctor(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
     let this = cpu.ecx();
     cpu.bus.guest_fill(this, 64, 0);
     let table = state() + 0x1000;
+    let pre = address(cpu, "CWnd_PreTranslateMessage");
+    put(cpu, table + 38 * 4, pre);
     let proc = address(cpu, "CWnd_WindowProc");
     put(cpu, table + 40 * 4, proc);
     put(cpu, this, table);
@@ -314,12 +393,18 @@ fn control_proc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 
 fn window_proc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let window = hwnd(cpu, cpu.ecx());
-    let Some(node) = attachment(cpu, window) else {
+    let Some(node) = created_node(cpu, window).or_else(|| attachment(cpu, window)) else {
         return Some(0);
     };
     let old = get(cpu, cpu.ecx().wrapping_add(44));
     if args[0] == user32::message::WM_NCDESTROY {
         let vars = vec![NC_DESTROY, cpu.ecx(), node, old, window, args[1], args[2]];
+        return task::start(cpu, task::MFC42, vars, 0);
+    }
+    let obj = cpu.ecx();
+    let table = get(cpu, obj);
+    if get(cpu, table.wrapping_add(12 * 4)) != 0 && created_node(cpu, window).is_some() {
+        let vars = vec![MAP_MESSAGE, obj, args[0], args[1], args[2], old, window];
         return task::start(cpu, task::MFC42, vars, 0);
     }
     user32::message::call_window_proc(cpu, &[old, window, args[0], args[1], args[2]])
@@ -401,25 +486,29 @@ fn string_dtor(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
     Some(0)
 }
 fn assign(cpu: &mut Cpu, obj: u32, text: &[u8]) -> Option<u32> {
+    write_string(cpu, obj, text, 0)
+}
+fn write_string(cpu: &mut Cpu, obj: u32, text: &[u8], minimum: u32) -> Option<u32> {
     let n = u32::try_from(text.len()).ok()?;
+    let needed = minimum.max(n);
     let old = get(cpu, obj);
     let unique = get(cpu, old.wrapping_sub(12)) == 1;
-    if n == 0 && !unique {
+    if needed == 0 && !unique {
         release(cpu, obj);
         let nil = empty(cpu);
         put(cpu, obj, nil);
         return Some(obj);
     }
-    let data = if unique && get(cpu, old.wrapping_sub(4)) >= n {
+    let data = if unique && get(cpu, old.wrapping_sub(4)) >= needed {
         old
     } else {
         // The small blocks leave room for subsequent assignments.
-        let capacity = match n {
+        let capacity = match needed {
             0..=64 => 64,
             65..=128 => 128,
             129..=256 => 256,
             257..=512 => 512,
-            _ => n,
+            _ => needed,
         };
         let header = msvcrt::heap_alloc(cpu, capacity.checked_add(13)?)?;
         put(cpu, header, 1);
@@ -449,6 +538,857 @@ fn load_string(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     Some(u32::from(!text.is_empty()))
 }
 
+// The ANSI startup probe uses derived objects with their own vtables.
+// The list stores its node block size just after the chain head.
+fn ptr_list(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let obj = cpu.ecx();
+    put(cpu, obj, state() + 0x1240);
+    cpu.bus.guest_fill(obj.wrapping_add(4), 20, 0);
+    put(cpu, obj.wrapping_add(24), args[0]);
+    Some(obj)
+}
+// A block begins with the next CPlex pointer. CPtrList uses the
+// remaining space for a free list of (next, previous, data) nodes.
+fn plex(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let size = args[1].checked_mul(args[2])?.checked_add(4)?;
+    let block = msvcrt::heap_alloc(cpu, size)?;
+    let next = get(cpu, args[0]);
+    put(cpu, block, next);
+    put(cpu, args[0], block);
+    Some(block)
+}
+fn free_chain(cpu: &mut Cpu, mut first: u32) {
+    while first != 0 {
+        let next = get(cpu, first);
+        if !msvcrt::heap_free(cpu, first) {
+            break;
+        }
+        first = next;
+    }
+}
+fn drop_chain(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
+    free_chain(cpu, cpu.ecx());
+    Some(0)
+}
+fn add_head(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let obj = cpu.ecx();
+    let mut node = get(cpu, obj.wrapping_add(16));
+    if node == 0 {
+        let count = get(cpu, obj.wrapping_add(24));
+        if count == 0 {
+            return Some(0);
+        }
+        let block = plex(cpu, &[obj.wrapping_add(20), count, 12])?;
+        for i in (0..count).rev() {
+            let at = block + 4 + 12 * i;
+            put(cpu, at, node);
+            node = at;
+        }
+    }
+    let next = get(cpu, node);
+    put(cpu, obj.wrapping_add(16), next);
+    let head = get(cpu, obj.wrapping_add(4));
+    put(cpu, node, head);
+    put(cpu, node.wrapping_add(4), 0);
+    put(cpu, node.wrapping_add(8), args[0]);
+    if head == 0 {
+        put(cpu, obj.wrapping_add(8), node);
+    } else {
+        put(cpu, head.wrapping_add(4), node);
+    }
+    put(cpu, obj.wrapping_add(4), node);
+    let count = get(cpu, obj.wrapping_add(12));
+    put(cpu, obj.wrapping_add(12), count.wrapping_add(1));
+    Some(node)
+}
+fn drop_list(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
+    let obj = cpu.ecx();
+    let chain = get(cpu, obj.wrapping_add(20));
+    free_chain(cpu, chain);
+    cpu.bus.guest_fill(obj.wrapping_add(4), 20, 0);
+    put(cpu, obj, state() + 0x1240);
+    Some(0)
+}
+fn sync_object(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
+    let obj = cpu.ecx();
+    put(cpu, obj, state() + 0x1280);
+    put(cpu, obj.wrapping_add(4), 0);
+    Some(obj)
+}
+fn drop_sync(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
+    let obj = cpu.ecx();
+    if get(cpu, obj.wrapping_add(4)) != 0 {
+        super::fatal(
+            cpu,
+            "MFC42 destruction of a bound synchronization object",
+            None,
+        );
+        return None;
+    }
+    put(cpu, obj, state() + 0x1280);
+    Some(0)
+}
+
+fn string_bytes(cpu: &mut Cpu, obj: u32) -> Option<Vec<u8>> {
+    let data = get(cpu, obj);
+    let len = get(cpu, data.wrapping_sub(8));
+    msvcrt::bytes(cpu, data, len)
+}
+fn string_from_text(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let obj = string_ctor(cpu, &[])?;
+    if (1..=0xffff).contains(&args[0]) {
+        load_string(cpu, args)?;
+        return Some(obj);
+    }
+    string_assign(cpu, args)
+}
+fn share(cpu: &mut Cpu, dest: u32, src: u32) -> Option<u32> {
+    let data = get(cpu, src);
+    let old = get(cpu, dest);
+    if data == old {
+        return Some(dest);
+    }
+    let refs = get(cpu, data.wrapping_sub(12)) as i32;
+    if refs < 0 || (old != empty(cpu) && (get(cpu, old.wrapping_sub(12)) as i32) < 0) {
+        let bytes = string_bytes(cpu, src)?;
+        return assign(cpu, dest, &bytes);
+    }
+    put(cpu, data.wrapping_sub(12), refs as u32 + 1);
+    release(cpu, dest);
+    put(cpu, dest, data);
+    Some(dest)
+}
+fn string_copy(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let obj = string_ctor(cpu, &[])?;
+    share(cpu, obj, args[0])
+}
+fn string_share(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    share(cpu, cpu.ecx(), args[0])
+}
+fn string_lower(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
+    let obj = cpu.ecx();
+    let bytes = string_bytes(cpu, obj)?;
+    let len = bytes.iter().position(|&b| b == 0).unwrap_or(bytes.len());
+    assign(cpu, obj, &bytes)?;
+    let data = get(cpu, obj);
+    user32::text::char_lower_buff(cpu, &[data, len as u32])?;
+    Some(obj)
+}
+fn string_find(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let data = get(cpu, cpu.ecx());
+    let bytes = msvcrt::cstr(cpu, data)?;
+    let needle = msvcrt::cstr(cpu, args[0])?;
+    if needle.is_empty() {
+        return Some(0);
+    }
+    Some(
+        bytes
+            .windows(needle.len())
+            .position(|w| w == needle)
+            .map_or(u32::MAX, |n| n as u32),
+    )
+}
+
+// A CString returned by value has a hidden first argument pointing
+// to the result object. Whole slices in the Windows 98 SE runtime
+// share the source buffer. The earlier 4.21 runtime copied them.
+fn slice(cpu: &mut Cpu, args: &[u32], left: bool) -> Option<u32> {
+    let dest = args[0];
+    let src = cpu.ecx();
+    let bytes = string_bytes(cpu, src)?;
+    let n = ((args[1] as i32).max(0) as usize).min(bytes.len());
+    let out = if left { &bytes[..n] } else { &bytes[n..] };
+    let nil = empty(cpu);
+    put(cpu, dest, nil);
+    if out.len() == bytes.len() {
+        share(cpu, dest, src)
+    } else {
+        assign(cpu, dest, out)
+    }
+}
+fn string_left(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    slice(cpu, args, true)
+}
+fn string_mid(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    slice(cpu, args, false)
+}
+fn string_concat(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let mut bytes = string_bytes(cpu, args[1])?;
+    if args[2] != 0 {
+        bytes.extend(msvcrt::cstr(cpu, args[2])?);
+    }
+    let nil = empty(cpu);
+    put(cpu, args[0], nil);
+    assign(cpu, args[0], &bytes)
+}
+fn string_prefix(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let mut bytes = if args[1] == 0 {
+        Vec::new()
+    } else {
+        msvcrt::cstr(cpu, args[1])?
+    };
+    bytes.extend(string_bytes(cpu, args[2])?);
+    let nil = empty(cpu);
+    put(cpu, args[0], nil);
+    assign(cpu, args[0], &bytes)
+}
+fn append_char(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let obj = cpu.ecx();
+    let mut bytes = string_bytes(cpu, obj)?;
+    bytes.push(args[0] as u8);
+    assign(cpu, obj, &bytes)
+}
+fn string_buffer(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let obj = cpu.ecx();
+    let text = string_bytes(cpu, obj)?;
+    write_string(cpu, obj, &text, args[0])?;
+    Some(get(cpu, obj))
+}
+fn release_buffer(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let data = get(cpu, cpu.ecx());
+    let capacity = get(cpu, data.wrapping_sub(4));
+    let count = if args[0] == u32::MAX {
+        msvcrt::cstr_n(cpu, data, capacity as usize)?.len() as u32
+    } else {
+        args[0].min(capacity)
+    };
+    put(cpu, data.wrapping_sub(8), count);
+    cpu.bus.guest_write_8(data.wrapping_add(count), 0);
+    Some(0)
+}
+fn current_time(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    msvcrt::time(cpu, args)?;
+    Some(args[0])
+}
+fn format_time(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let tm = msvcrt::localtime(cpu, &[cpu.ecx()])?;
+    let nil = empty(cpu);
+    put(cpu, args[0], nil);
+    if tm == 0 {
+        return Some(args[0]);
+    }
+    let buf = msvcrt::heap_alloc(cpu, 128)?;
+    let text =
+        msvcrt::strftime(cpu, &[buf, 128, args[1], tm]).and_then(|n| msvcrt::bytes(cpu, buf, n));
+    msvcrt::heap_free(cpu, buf);
+    assign(cpu, args[0], &text?)
+}
+
+// SetRegistryKey copies its input. The ANSI application profile lives
+// in the current user's Software key under the executable base name.
+fn set_registry_key(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let vendor = msvcrt::cstr(cpu, args[0])?;
+    let key = state() + 0x1118;
+    if get(cpu, key) == 0 {
+        let nil = empty(cpu);
+        put(cpu, key, nil);
+    }
+    assign(cpu, key, &vendor)?;
+    Some(0)
+}
+
+fn profile_int(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    use super::registry::{self, HKEY_CURRENT_USER, Open};
+
+    let vendor = get(cpu, state() + 0x1118);
+    if vendor == 0 {
+        super::fatal(cpu, "MFC42 file-backed profile", None);
+        return None;
+    }
+    let vendor = crate::dosstr::from_bytes(&msvcrt::cstr(cpu, vendor)?);
+    let section = crate::dosstr::from_bytes(&msvcrt::cstr(cpu, args[0])?);
+    let name = crate::dosstr::from_bytes(&msvcrt::cstr(cpu, args[1])?);
+    let exe = &process(cpu).name;
+    let base = exe.rsplit_once('.').map_or(exe.as_str(), |(stem, _)| stem);
+    let path = format!("Software\\{vendor}\\{base}\\{section}");
+    let registry = registry::get(cpu);
+    let Open::Key(user) = registry.open(HKEY_CURRENT_USER, 0) else {
+        return Some(args[2]);
+    };
+    let (key, _) = registry.create(user, &path);
+    let Some(value) = registry.value(key, &name) else {
+        return Some(args[2]);
+    };
+    // MFC reads up to four bytes even from non-DWORD entries.
+    // The high bytes of short values are unspecified. Zero them.
+    let mut bytes = [0; 4];
+    if value.data.len() > bytes.len() {
+        return Some(args[2]);
+    }
+    bytes[..value.data.len()].copy_from_slice(&value.data);
+    Some(u32::from_le_bytes(bytes))
+}
+
+// AfxRegisterWndClass reuses one buffer for the generated name.
+// Register the class once, then return the same name on later calls.
+fn register_class(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let &[style, cursor, background, icon] = args else {
+        unreachable!()
+    };
+    let module = module_state(cpu, &[])?;
+    let instance = get(cpu, module + 8);
+    let mut name = format!("Afx:{instance:x}:{style:x}");
+    if cursor | background | icon != 0 {
+        name.push_str(&format!(":{cursor:x}:{background:x}:{icon:x}"));
+    }
+    let at = state() + 0x1120;
+    cpu.bus.guest_write_bytes(at, name.as_bytes());
+    cpu.bus.guest_write_8(at + name.len() as u32, 0);
+    let pid = process(cpu).id;
+    let class = user32::Name::Text(name);
+    if user32::class::find(user32::user(cpu), &class, instance, pid, false).is_none() {
+        let wc = at + 64;
+        let proc = user32::address_of(cpu, "DefWindowProcA");
+        let fields = [style, proc, 0, 0, instance, icon, cursor, background, 0, at];
+        for (i, value) in fields.into_iter().enumerate() {
+            put(cpu, wc + i as u32 * 4, value);
+        }
+        if user32::class::register_class(cpu, &[wc])? == 0 {
+            return Some(0);
+        }
+    }
+    Some(at)
+}
+
+// The rectangle overload takes a CWnd parent. The coordinate
+// overload takes the underlying HWND and HMENU (or child ID).
+fn create_rect(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let rect = args[4];
+    let x = get(cpu, rect);
+    let y = get(cpu, rect.wrapping_add(4));
+    let width = get(cpu, rect.wrapping_add(8)).wrapping_sub(x);
+    let height = get(cpu, rect.wrapping_add(12)).wrapping_sub(y);
+    let parent = hwnd(cpu, args[5]);
+    create_window(
+        cpu,
+        &[
+            args[0], args[1], args[2], args[3], x, y, width, height, parent, args[6], args[7],
+        ],
+    )
+}
+fn create_window(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let mut vars = vec![CREATE, cpu.ecx()];
+    vars.extend_from_slice(&args[..10]);
+    let module = module_state(cpu, &[])?;
+    vars.extend([get(cpu, module + 8), args[10]]);
+    task::start(cpu, task::MFC42, vars, 12)
+}
+
+fn pending_create(cpu: &Cpu) -> Option<u32> {
+    task::current_scratch(cpu, task::MFC42, |step, vars| {
+        step == 1 && vars.first() == Some(&CREATE)
+    })
+}
+
+// Attach in USER32's creation hook. WM_NCCREATE already reaches
+// the derived CWnd's WindowProc with a usable window handle.
+fn creation_hook(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let scratch = pending_create(cpu)?;
+    let hook = get(cpu, scratch);
+    let obj = get(cpu, scratch + 4);
+    if args[0] == user32::window::HCBT_CREATEWND && obj != 0 {
+        put(cpu, scratch + 4, 0);
+        attach_window(cpu, obj, args[1])?;
+    }
+    user32::hook::call_next_hook_ex(cpu, &[hook, args[0], args[1], args[2]])
+}
+
+fn attach_window(cpu: &mut Cpu, obj: u32, window: u32) -> Option<u32> {
+    if !user32::user(cpu).is_window(window)
+        || hwnd(cpu, obj) != 0
+        || created_node(cpu, window).is_some()
+    {
+        return Some(0);
+    }
+    let node = msvcrt::heap_alloc(cpu, 12)?;
+    let handler = address(cpu, "AttachedProc");
+    let old = user32::window::set_window_long(cpu, &[window, (-4i32) as u32, handler])?;
+    if old == 0 {
+        msvcrt::heap_free(cpu, node);
+        return Some(0);
+    }
+    link(cpu, WINDOWS, node, obj, window);
+    put(cpu, obj.wrapping_add(32), window);
+    put(cpu, obj.wrapping_add(44), old);
+    Some(1)
+}
+fn subclass(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    attach_window(cpu, cpu.ecx(), args[0])
+}
+fn unsubclass(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
+    let obj = cpu.ecx();
+    let window = hwnd(cpu, obj);
+    let Some(node) = created_node(cpu, window) else {
+        return Some(0);
+    };
+    let old = get(cpu, obj.wrapping_add(44));
+    user32::window::set_window_long(cpu, &[window, (-4i32) as u32, old])?;
+    forget_node(cpu, WINDOWS, node);
+    put(cpu, obj.wrapping_add(32), 0);
+    put(cpu, obj.wrapping_add(44), 0);
+    Some(window)
+}
+fn destroy_window(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
+    let window = hwnd(cpu, cpu.ecx());
+    user32::window::destroy_window(cpu, &[window])
+}
+fn create_child(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let mut extended = [0; 8];
+    extended[1..].copy_from_slice(args);
+    create_rect(cpu, &extended)
+}
+fn modify_style_ex(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let window = hwnd(cpu, cpu.ecx());
+    let index = (-20i32) as u32;
+    let old = user32::window::get_window_long(cpu, &[window, index])?;
+    let new = (old & !args[0]) | args[1];
+    if old == new {
+        return Some(0);
+    }
+    // SetWindowLong sends style notifications before returning its old
+    // value. Resume here to report the change, even for an old zero.
+    let vars = vec![STYLE, window, index, new, args[2]];
+    task::start(cpu, task::MFC42, vars, 0)
+}
+fn show_window(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let window = hwnd(cpu, cpu.ecx());
+    user32::window::show_window(cpu, &[window, args[0]])
+}
+fn center(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let window = hwnd(cpu, cpu.ecx());
+    let owner = hwnd(cpu, args[0]);
+    let rect = user32::user(cpu).screen_rect(window);
+    // Child placement is relative to the parent client area. Clamp
+    // in screen coordinates first, then convert for SetWindowPos.
+    let (work, bounds, left, top) = if user32::user(cpu).is_child_window(window) {
+        let user = user32::user(cpu);
+        let work = user.screen_client(user.parent(window));
+        let bounds = if owner == 0 {
+            work
+        } else {
+            user.screen_client(owner)
+        };
+        (work, bounds, work.left, work.top)
+    } else {
+        let work = user32::sysparams::work_area(cpu);
+        let bounds = if owner == 0 {
+            work
+        } else {
+            user32::user(cpu).screen_rect(owner)
+        };
+        (work, bounds, 0, 0)
+    };
+    let x = bounds.left + (bounds.width() - rect.width()) / 2;
+    let y = bounds.top + (bounds.height() - rect.height()) / 2;
+    let x = x.min(work.right - rect.width()).max(work.left) - left;
+    let y = y.min(work.bottom - rect.height()).max(work.top) - top;
+    user32::window::set_window_pos(
+        cpu,
+        &[
+            window,
+            0,
+            x as u32,
+            y as u32,
+            0,
+            0,
+            SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE,
+        ],
+    )
+}
+fn create_object(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
+    let factory = get(cpu, cpu.ecx().wrapping_add(12));
+    if factory == 0 {
+        return Some(0);
+    }
+    task::start(cpu, task::MFC42, vec![FACTORY, factory], 0)
+}
+const FACTORY: u32 = 12;
+const WINDOWS: u32 = 0x1190;
+const DCS: u32 = 0x1194;
+const TEMP_WINDOWS: u32 = 0x1198;
+const TEMP_DCS: u32 = 0x119c;
+const GDI_OBJECTS: u32 = 0x11a0;
+const TEMP_GDI: u32 = 0x11a4;
+fn link(cpu: &mut Cpu, map: u32, node: u32, obj: u32, handle: u32) {
+    let head = state() + map;
+    let next = get(cpu, head);
+    put(cpu, node, next);
+    put(cpu, node + 4, obj);
+    put(cpu, node + 8, handle);
+    put(cpu, head, node);
+}
+fn created_node(cpu: &mut Cpu, window: u32) -> Option<u32> {
+    find_node(cpu, WINDOWS, window)
+}
+
+// FromHandle never owns a borrowed HWND or HDC. Permanent wrappers
+// take precedence, even if a temporary wrapper already exists.
+fn from_handle(cpu: &mut Cpu, handle: u32, map: u32) -> Option<u32> {
+    if handle == 0 {
+        return Some(0);
+    }
+    let temp = match map {
+        WINDOWS => TEMP_WINDOWS,
+        DCS => TEMP_DCS,
+        _ => TEMP_GDI,
+    };
+    if let Some(node) = find_node(cpu, map, handle)
+        .or_else(|| (map == WINDOWS).then(|| attachment(cpu, handle)).flatten())
+    {
+        return Some(get(cpu, node + 4));
+    }
+    if let Some(node) = find_node(cpu, temp, handle) {
+        // Detach clears both HDC fields. A subsequent lookup returns
+        // the same temporary wrapper with its handles restored.
+        let obj = get(cpu, node + 4);
+        if map == DCS {
+            put(cpu, obj + 4, handle);
+            put(cpu, obj + 8, handle);
+        }
+        return Some(obj);
+    }
+    let node = msvcrt::heap_alloc(cpu, 12 + 64)?;
+    let obj = node + 12;
+    cpu.bus.guest_fill(obj, 64, 0);
+    if map != WINDOWS {
+        let class = if map == DCS { TEMP_DC } else { TEMP_OBJECT };
+        class.init(cpu, obj);
+        put(cpu, obj + 4, handle);
+        if map == DCS {
+            put(cpu, obj + 8, handle);
+        }
+    } else {
+        put(cpu, obj, state() + 0x1000);
+        put(cpu, obj + 32, handle);
+    }
+    link(cpu, temp, node, obj, handle);
+    Some(obj)
+}
+fn dc_from_handle(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    from_handle(cpu, args[0], DCS)
+}
+fn window_from_handle(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    from_handle(cpu, args[0], WINDOWS)
+}
+fn gdi_from_handle(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    from_handle(cpu, args[0], GDI_OBJECTS)
+}
+// Virtual slot zero reports the dynamic class. Keep one stable table
+// and CRuntimeClass per measured wrapper, including the two temporary
+// types. The record's first four fields are name, size, schema and
+// creation function. Client and paint DCs require an owner.
+struct GraphicsClass(u32, &'static [u8], u32, Option<&'static str>);
+
+const DC: GraphicsClass = GraphicsClass(0, b"CDC\0", 16, Some("CreateCDC"));
+const TEMP_DC: GraphicsClass = GraphicsClass(1, b"CTempDC\0", 16, Some("CreateTempDC"));
+const TEMP_OBJECT: GraphicsClass = GraphicsClass(2, b"CTempGdiObject\0", 8, Some("CreateTempGDI"));
+const CLIENT_DC: GraphicsClass = GraphicsClass(3, b"CClientDC\0", 20, None);
+const PAINT_DC: GraphicsClass = GraphicsClass(4, b"CPaintDC\0", 84, None);
+
+impl GraphicsClass {
+    fn init(&self, cpu: &mut Cpu, obj: u32) {
+        let table = state() + 0x900 + self.0 * 0x100;
+        let class = table + 0xc0;
+        let name = class + 0x20;
+        let method = address(cpu, "GraphicsRuntimeClass");
+        let factory = self.3.map_or(0, |f| address(cpu, f));
+        put(cpu, table, method);
+        put(cpu, class, name);
+        put(cpu, class + 4, self.2);
+        put(cpu, class + 8, 0xffff);
+        put(cpu, class + 12, factory);
+        cpu.bus.guest_write_bytes(name, self.1);
+        put(cpu, obj, table);
+    }
+
+    fn create(&self, cpu: &mut Cpu) -> Option<u32> {
+        let obj = msvcrt::heap_alloc(cpu, self.2)?;
+        cpu.bus.guest_fill(obj, self.2 as usize, 0);
+        self.init(cpu, obj);
+        Some(obj)
+    }
+}
+
+fn graphics_class(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
+    Some(get(cpu, cpu.ecx()).wrapping_add(0xc0))
+}
+fn dc_ctor(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
+    let obj = cpu.ecx();
+    DC.init(cpu, obj);
+    cpu.bus.guest_fill(obj.wrapping_add(4), 12, 0);
+    Some(obj)
+}
+fn attach_graphics(cpu: &mut Cpu, handle: u32, map: u32) -> Option<u32> {
+    let obj = cpu.ecx();
+    if handle == 0 || get(cpu, obj.wrapping_add(4)) != 0 {
+        return Some(0);
+    }
+    if let Some(node) = find_node(cpu, map, handle) {
+        // A second wrapper replaces the permanent mapping.
+        put(cpu, node.wrapping_add(4), obj);
+    } else {
+        let node = msvcrt::heap_alloc(cpu, 12)?;
+        link(cpu, map, node, obj, handle);
+    }
+    put(cpu, obj.wrapping_add(4), handle);
+    if map == DCS {
+        put(cpu, obj.wrapping_add(8), handle);
+    }
+    Some(1)
+}
+fn dc_attach(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    attach_graphics(cpu, args[0], DCS)
+}
+fn gdi_attach(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    attach_graphics(cpu, args[0], GDI_OBJECTS)
+}
+fn detach_graphics(cpu: &mut Cpu, map: u32) -> u32 {
+    let obj = cpu.ecx();
+    let handle = get(cpu, obj.wrapping_add(4));
+    // Removing the older of two wrappers also clears the handle
+    // mapping. The newer object keeps its fields until detached.
+    if let Some(node) = find_node(cpu, map, handle) {
+        forget_node(cpu, map, node);
+    }
+    put(cpu, obj.wrapping_add(4), 0);
+    if map == DCS {
+        put(cpu, obj.wrapping_add(8), 0);
+    }
+    handle
+}
+fn dc_detach(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
+    Some(detach_graphics(cpu, DCS))
+}
+fn gdi_delete(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
+    let handle = detach_graphics(cpu, GDI_OBJECTS);
+    if handle == 0 {
+        return Some(0);
+    }
+    super::gdi32::delete_object(cpu, &[handle])
+}
+fn background_mode(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let obj = cpu.ecx();
+    let draw = get(cpu, obj.wrapping_add(4));
+    let attr = get(cpu, obj.wrapping_add(8));
+    if draw != attr {
+        super::gdi32::dc::set_bk_mode(cpu, &[draw, args[0]])?;
+    }
+    super::gdi32::dc::set_bk_mode(cpu, &[attr, args[0]])
+}
+fn clear_temporaries(cpu: &mut Cpu) {
+    for map in [TEMP_WINDOWS, TEMP_DCS, TEMP_GDI] {
+        let head = state() + map;
+        let mut node = get(cpu, head);
+        put(cpu, head, 0);
+        let mut seen = std::collections::HashSet::new();
+        while node != 0 && seen.insert(node) {
+            let next = get(cpu, node);
+            msvcrt::heap_free(cpu, node);
+            node = next;
+        }
+    }
+}
+
+// CClientDC and CPaintDC acquire the DC and return it at destruction.
+// BeginPaint can call the window procedure before it returns.
+const ACQUIRE_DC: u32 = 13;
+fn acquire(cpu: &mut Cpu, window: u32, paint: bool) -> Option<u32> {
+    let obj = cpu.ecx();
+    let owner = hwnd(cpu, window);
+    let class = if paint { PAINT_DC } else { CLIENT_DC };
+    class.init(cpu, obj);
+    cpu.bus.guest_fill(obj.wrapping_add(4), 12, 0);
+    put(cpu, obj.wrapping_add(16), owner);
+    task::start(
+        cpu,
+        task::MFC42,
+        vec![ACQUIRE_DC, obj, owner, u32::from(paint)],
+        0,
+    )
+}
+fn client_dc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    acquire(cpu, args[0], false)
+}
+fn paint_dc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    acquire(cpu, args[0], true)
+}
+fn release_dc(cpu: &mut Cpu, paint: bool) -> Option<u32> {
+    let obj = cpu.ecx();
+    let dc = detach_graphics(cpu, DCS);
+    let owner = get(cpu, obj.wrapping_add(16));
+    if paint {
+        user32::paint::end_paint(cpu, &[owner, obj.wrapping_add(20)])
+    } else {
+        user32::paint::release_dc(cpu, &[owner, dc])
+    }
+}
+fn drop_client_dc(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
+    release_dc(cpu, false)
+}
+fn drop_paint_dc(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
+    release_dc(cpu, true)
+}
+
+fn find_node(cpu: &mut Cpu, map: u32, window: u32) -> Option<u32> {
+    let mut node = get(cpu, state() + map);
+    let mut seen = std::collections::HashSet::new();
+    while node != 0 && seen.insert(node) {
+        if get(cpu, node.wrapping_add(8)) == window {
+            return Some(node);
+        }
+        node = get(cpu, node);
+    }
+    None
+}
+
+fn forget_node(cpu: &mut Cpu, map: u32, node: u32) {
+    let mut link = state() + map;
+    let mut seen = std::collections::HashSet::new();
+    loop {
+        let p = get(cpu, link);
+        if p == 0 || !seen.insert(p) {
+            break;
+        }
+        if p == node {
+            let next = get(cpu, p);
+            put(cpu, link, next);
+            msvcrt::heap_free(cpu, node);
+            break;
+        }
+        link = p;
+    }
+}
+
+fn attached_proc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let node = created_node(cpu, args[0])?;
+    let obj = get(cpu, node + 4);
+    let vars = vec![ATTACHED, obj, args[1], args[2], args[3], node];
+    task::start(cpu, task::MFC42, vars, 12)
+}
+
+fn default_message(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
+    let obj = cpu.ecx();
+    let scratch = task::current_scratch(cpu, task::MFC42, |_, vars| {
+        vars.first() == Some(&ATTACHED) && vars.get(1) == Some(&obj)
+    })?;
+    let window = hwnd(cpu, obj);
+    let old = get(cpu, obj.wrapping_add(44));
+    let msg = get(cpu, scratch);
+    let wp = get(cpu, scratch + 4);
+    let lp = get(cpu, scratch + 8);
+    user32::message::call_window_proc(cpu, &[old, window, msg, wp, lp])
+}
+
+const CREATE: u32 = 10;
+const ATTACHED: u32 = 11;
+fn position_window(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let window = hwnd(cpu, cpu.ecx());
+    let after = hwnd(cpu, args[0]);
+    user32::window::set_window_pos(
+        cpu,
+        &[window, after, args[1], args[2], args[3], args[4], args[5]],
+    )
+}
+fn move_window(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let window = hwnd(cpu, cpu.ecx());
+    user32::window::move_window(cpu, &[window, args[0], args[1], args[2], args[3], args[4]])
+}
+
+fn on_idle(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    if args[0] == 0 {
+        return Some(1);
+    }
+    clear_temporaries(cpu);
+    Some(0)
+}
+
+const RUN: u32 = 14;
+const PUMP: u32 = 15;
+const PRE_TRANSLATE: u32 = 16;
+const MAP_MESSAGE: u32 = 17;
+const STYLE: u32 = 31;
+
+fn run(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
+    task::start(cpu, task::MFC42, vec![RUN, cpu.ecx()], 0)
+}
+fn pump(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
+    task::start(cpu, task::MFC42, vec![PUMP, cpu.ecx()], 0)
+}
+fn pre_translate(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let target = get(cpu, args[0]);
+    task::start(
+        cpu,
+        task::MFC42,
+        vec![PRE_TRANSLATE, cpu.ecx(), args[0], target],
+        0,
+    )
+}
+// The base window in the pump probe leaves ordinary messages
+// for TranslateMessage and DispatchMessage. Tooltips are not modeled.
+fn pre_translate_window(_: &mut Cpu, _: &[u32]) -> Option<u32> {
+    Some(0)
+}
+
+fn mapped_message(cpu: &mut Cpu, t: &mut Task, map: u32) -> Next {
+    let obj = t.var(1);
+    let msg = t.var(2);
+    let wp = t.var(3);
+    let lp = t.var(4);
+    let mut entry = if map == 0 {
+        0
+    } else {
+        get(cpu, map.wrapping_add(4))
+    };
+    // Each entry contains message, notification code, ID range,
+    // signature and method pointer. A zero signature ends the table.
+    for _ in 0..4096 {
+        if entry == 0 {
+            break;
+        }
+        let sig = get(cpu, entry.wrapping_add(16));
+        if sig == 0 || cpu.bus.guest_faulted() {
+            break;
+        }
+        if get(cpu, entry) == msg
+            && get(cpu, entry.wrapping_add(4)) == 0
+            && get(cpu, entry.wrapping_add(8)) == 0
+        {
+            let handler = get(cpu, entry.wrapping_add(20));
+            let x = lp as i16 as i32 as u32;
+            let y = (lp as i32 >> 16) as u32;
+            let args = match sig {
+                1 => vec![from_handle(cpu, wp, DCS).unwrap_or(0)],
+                10 | 14 => vec![wp, lp],
+                12 => vec![],
+                16 | 17 => vec![wp, lp & 0xffff, lp >> 16],
+                49 => vec![wp, x, y],
+                28 => vec![
+                    wp & 0xffff,
+                    from_handle(cpu, lp, WINDOWS).unwrap_or(0),
+                    wp >> 16,
+                ],
+                36 => vec![lp],
+                _ => {
+                    super::fatal(
+                        cpu,
+                        &format!("MFC42 message signature {sig} for {msg:#x}"),
+                        None,
+                    );
+                    return Next::Stop;
+                }
+            };
+            cpu.set_ecx(obj);
+            return Next::call(handler, &args, if matches!(sig, 1 | 10) { 2 } else { 3 });
+        }
+        entry = entry.wrapping_add(24);
+    }
+    Next::call(
+        user32::address_of(cpu, "CallWindowProcA"),
+        &[t.var(5), t.var(6), msg, wp, lp],
+        2,
+    )
+}
+
 const MAIN: u32 = 1;
 const MODAL: u32 = 2;
 const INIT: u32 = 3;
@@ -469,14 +1409,153 @@ fn member(cpu: &mut Cpu, obj: u32, slot: u32, args: &[u32], step: u16) -> Next {
 pub fn step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
     let obj = t.var(1);
     match (t.var(0), t.step) {
+        (STYLE, 0) => Next::call(user32::address_of(cpu, "SetWindowLongA"), &t.vars[1..4], 1),
+        (STYLE, 1) if t.var(4) != 0 => {
+            let flags = t.var(4) | SWP_NOACTIVATE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOMOVE;
+            Next::call(
+                user32::address_of(cpu, "SetWindowPos"),
+                &[obj, 0, 0, 0, 0, 0, flags],
+                2,
+            )
+        }
+        (STYLE, _) => Next::Done(1),
+        (RUN, 0) => {
+            t.set(2, 0);
+            Next::call(
+                user32::address_of(cpu, "PeekMessageA"),
+                &[obj.wrapping_add(52), 0, 0, 0, 0],
+                1,
+            )
+        }
+        (RUN, 1) if value == 0 => member(cpu, obj, 26, &[t.var(2)], 2),
+        (RUN, 2) if value != 0 => {
+            t.set(2, t.var(2).wrapping_add(1));
+            Next::call(
+                user32::address_of(cpu, "PeekMessageA"),
+                &[obj.wrapping_add(52), 0, 0, 0, 0],
+                1,
+            )
+        }
+        (RUN, 1 | 2) => member(cpu, obj, 25, &[], 3),
+        (RUN, 3) if value != 0 => {
+            t.set(2, 0);
+            Next::call(
+                user32::address_of(cpu, "PeekMessageA"),
+                &[obj.wrapping_add(52), 0, 0, 0, 0],
+                1,
+            )
+        }
+        (RUN, 3) => member(cpu, obj, 28, &[], 4),
+        (PUMP, 0) => Next::call(
+            user32::address_of(cpu, "GetMessageA"),
+            &[obj.wrapping_add(52), 0, 0, 0],
+            1,
+        ),
+        (PUMP, 1) if value == 0 => {
+            let code = get(cpu, obj.wrapping_add(60));
+            put(cpu, state() + 0x1110, code);
+            Next::Done(0)
+        }
+        (PUMP, 1) => member(cpu, obj, 24, &[obj.wrapping_add(52)], 2),
+        (PUMP, 2) if value != 0 => Next::Done(1),
+        (PUMP, 2) => Next::call(
+            user32::address_of(cpu, "TranslateMessage"),
+            &[obj.wrapping_add(52)],
+            3,
+        ),
+        (PUMP, 3) => Next::call(
+            user32::address_of(cpu, "DispatchMessageA"),
+            &[obj.wrapping_add(52)],
+            4,
+        ),
+        (PUMP, 4) => Next::Done(1),
+        (PRE_TRANSLATE, 1) if value != 0 => Next::Done(1),
+        (PRE_TRANSLATE, _) => {
+            let mut window = t.var(3);
+            while window != 0 && window != user32::DESKTOP {
+                let parent = user32::user(cpu).window(window).map_or(0, |w| w.parent);
+                if let Some(node) = created_node(cpu, window) {
+                    let target = get(cpu, node + 4);
+                    let table = get(cpu, target);
+                    let hook = get(cpu, table.wrapping_add(38 * 4));
+                    if hook != 0 {
+                        t.set(3, parent);
+                        cpu.set_ecx(target);
+                        return Next::call(hook, &[t.var(2)], 1);
+                    }
+                }
+                window = parent;
+            }
+            Next::Done(0)
+        }
+        (MAP_MESSAGE, 0) => member(cpu, obj, 12, &[], 1),
+        (MAP_MESSAGE, 1) => mapped_message(cpu, t, value),
+        (MAP_MESSAGE, 3) => Next::Done(0),
+        (FACTORY, 0) => Next::call(obj, &[], 1),
+        (ACQUIRE_DC, 0) if t.var(3) != 0 => Next::call(
+            user32::address_of(cpu, "BeginPaint"),
+            &[t.var(2), obj.wrapping_add(20)],
+            1,
+        ),
+        (ACQUIRE_DC, 0) => Next::call(user32::address_of(cpu, "GetDC"), &[t.var(2)], 1),
+        (ACQUIRE_DC, 1) => {
+            put(cpu, obj.wrapping_add(4), value);
+            put(cpu, obj.wrapping_add(8), value);
+            if value != 0
+                && let Some(node) = msvcrt::heap_alloc(cpu, 12)
+            {
+                link(cpu, DCS, node, obj, value);
+            }
+            Next::Done(obj)
+        }
+        (CREATE, 0) => {
+            // A parent can create another CWnd during WM_CREATE. Use
+            // one hook per thread so CallNextHookEx never dispatches
+            // a second copy with the innermost frame's hook handle.
+            let hook = if let Some(outer) = pending_create(cpu) {
+                get(cpu, outer)
+            } else {
+                put(cpu, t.scratch + 8, 1);
+                let handler = address(cpu, "CreationHook");
+                let tid = user32::current_tid(cpu);
+                user32::hook::set_windows_hook_ex(cpu, &[5, handler, 0, tid]).unwrap_or(0)
+            };
+            if hook == 0 {
+                return Next::Done(0);
+            }
+            put(cpu, t.scratch, hook);
+            put(cpu, t.scratch + 4, obj);
+            Next::call(user32::address_of(cpu, "CreateWindowExA"), &t.vars[2..], 1)
+        }
+        (CREATE, 1) => {
+            if get(cpu, t.scratch + 8) != 0 {
+                let hook = get(cpu, t.scratch);
+                user32::hook::unhook_windows_hook_ex(cpu, &[hook]);
+            }
+            let window = hwnd(cpu, obj);
+            if value == 0 && window != 0 {
+                if let Some(node) = created_node(cpu, window) {
+                    forget_node(cpu, WINDOWS, node);
+                }
+                put(cpu, obj.wrapping_add(32), 0);
+            }
+            Next::Done(u32::from(value != 0 && window == value))
+        }
+        (ATTACHED, 0) => {
+            for i in 0..3 {
+                put(cpu, t.scratch + i * 4, t.var(i as usize + 2));
+            }
+            member(cpu, obj, 40, &[t.var(2), t.var(3), t.var(4)], 1)
+        }
+        (ATTACHED, 1) if t.var(2) == user32::message::WM_NCDESTROY => {
+            forget_node(cpu, WINDOWS, t.var(5));
+            Next::Done(value)
+        }
         (MAIN, 0) => member(cpu, obj, 35, &[], 1),
         (MAIN, 1) if value != 0 => member(cpu, obj, 22, &[], 2),
         (MAIN, 1) => Next::Done(u32::MAX),
         (MAIN, 2) if value == 0 => member(cpu, obj, 28, &[], 3),
-        (MAIN, 2) => {
-            super::fatal(cpu, "MFC42 application message loop", None);
-            Next::Stop
-        }
+        (MAIN, 2) => member(cpu, obj, 23, &[], 3),
         (CONTROL, 0) => member(cpu, obj, 40, &[t.var(2), t.var(3), t.var(4)], 1),
         (NC_DESTROY, 0) => Next::call(
             user32::address_of(cpu, "CallWindowProcA"),
