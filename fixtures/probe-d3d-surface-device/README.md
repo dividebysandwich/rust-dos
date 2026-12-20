@@ -4,7 +4,10 @@ The helper runs on Windows 98 SE in 86Box. `win98se.txt` uses DirectX
 6.1 and a Voodoo3 3000 PCI (driver 4.11.01.1151). The second run,
 `win98se-trio64.txt`, uses an S3 Trio64. Direct3D2 enumerates a HAL
 only on the Voodoo3. Both runs ask for an RGB device on a system-memory
-surface and a HAL device on a 640 by 480 flip chain.
+surface (`hal=0`) and a HAL device on a 640 by 480 flip chain (`hal=1`).
+The last cases (`hal=2`) request the HAL on a 64 by 64 offscreen
+surface in the same display mode, with no explicit memory pool or
+pixel format, as in the Direct3D regression tests.
 See the Microsoft DirectX 7 SDK (700.1), include/ddraw.h for surfaces
 and include/d3d.h for device interfaces.
 
@@ -23,15 +26,19 @@ for a device also returns E_INVALIDARG, even on a surface originally
 made as Surface1.
 
 On the Trio64 a HAL request through Surface1 returns E_NOINTERFACE,
-while Surface4 still reports E_INVALIDARG. Before each surface or
-device query under test, the helper puts the calling interface in the
-output slot. Failures clear it (`cleared=1` or `present=0`).
+while Surface4 still reports E_INVALIDARG. For device requests on
+surfaces and queries 0 to 5, the helper puts the calling interface
+in the output slot. Failures clear it (`cleared=1` or `present=0`).
+
+Each case requests one device. The helper checks whether the Surface4
+query succeeds and what count it returns, without comparing Surface4
+addresses. It does not request another device while the first is live.
 
 The early cases with a device release the caller’s Surface1 before
-the device. A subsequent Surface1 query still succeeds. The final
-device release returns zero except when the flip chain also owns
-that Surface1. The helper keeps the front surface alive throughout.
-These results do not describe destruction of the chain first.
+the device. A subsequent Surface1 query still succeeds. The last
+device Release returns the remaining Surface1 count. The helper keeps
+the front surface alive throughout. These results do not describe
+destruction of the chain first.
 
 Where the control creates a device, it has its own count and can
 return Device1 and Device2. On the Trio64, creating the HAL through

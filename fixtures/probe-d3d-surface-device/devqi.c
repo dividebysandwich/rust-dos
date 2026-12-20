@@ -64,7 +64,15 @@ static void test(IDirectDraw *dd, int hal, int born4, int via, int early) {
   if (hr) goto done;
   sd.dwSize=sizeof(sd);
   sd2.dwSize=sizeof(sd2);
-  if (hal) {
+  if (hal==2) {
+    // Match the offscreen target in win32_d3d_tests.
+    static DDSURFACEDESC offscreen;
+    offscreen.dwSize=sizeof(offscreen);
+    offscreen.dwFlags=DDSD_CAPS|DDSD_WIDTH|DDSD_HEIGHT;
+    offscreen.dwWidth=offscreen.dwHeight=64;
+    offscreen.ddsCaps.dwCaps=DDSCAPS_OFFSCREENPLAIN|DDSCAPS_3DDEVICE;
+    hr=IDirectDraw_CreateSurface(dd,&offscreen,&first,NULL);
+  } else if (hal) {
     sd.dwFlags=sd2.dwFlags=DDSD_CAPS|DDSD_BACKBUFFERCOUNT;
     sd.ddsCaps.dwCaps=sd2.ddsCaps.dwCaps=DDSCAPS_PRIMARYSURFACE|
       DDSCAPS_FLIP|DDSCAPS_COMPLEX|DDSCAPS_VIDEOMEMORY|DDSCAPS_3DDEVICE;
@@ -169,6 +177,8 @@ void start(void) {
       test(dd,i,j,2,0);
     }
   }
+  test(dd,2,0,1,0);
+  test(dd,2,0,1,1);
   IDirectDraw_RestoreDisplayMode(dd);
   IDirectDraw_SetCooperativeLevel(dd,hwnd,DDSCL_NORMAL);
   IDirectDraw_Release(dd);
