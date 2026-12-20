@@ -167,3 +167,25 @@ The portable replay on `b2edc8d4e` met all 12 waits and completed all
 | 15000 | `2a387fb4449bc87e5afa7e6c506cc467` |
 | 30000 | `5cf204fc05ad59a960f7402331603ef2` |
 | 50000 | `2049bd635ff3e6ad807aba3baef83107` |
+
+## Scene: book
+
+Use the portable setup and original CD from the board scene. Select
+Human for Red and Computer for the other three players. Start Classic
+without teams. Once the board has settled and Red is prompted to draw,
+click Game Book at the lower left. Check the last picture and the log.
+The last picture should show Options. On a build without MFC42
+message signature 23, the game exits on WM_SETFOCUS and the last
+picture shows the DOS prompt instead.
+
+```powershell
+rust-dos-lock shared --name mfc42-book -- python fixtures/run.py fixtures/sorry/book.plan.json --setup portable --arg "installed=$drive" --arg "disc=$disc" --exe $exe --work $runs --name book --no-state-cache
+```
+
+On `d6671893d`, the portable setup reached all 12 waits and 15 stops.
+The board remains active behind Options at the last stop.
+
+| After board (ms) | Picture |
+|---|---|
+| 15000 | `bfab8c0645f39a5176a866b1c5c4ef21` |
+| 20000 | `4ba339f20afd239f3f46beb149253563` |
