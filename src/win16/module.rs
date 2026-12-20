@@ -469,16 +469,16 @@ fn load_file(
     // Metal Marines, set the D bit of its selector themselves with DPMI
     // functions 000Bh and 000Ch.
     let name = parsed.name().to_ascii_uppercase();
-    // A game fix that patches the program's code segments as they load
+    // The game fixes that patch the program's code segments as they load
     // (`game_fixes::Kind::Win16ProgramAtLoad`).
-    let fix = if builtin.is_none() && cpu.bus.game_fixes {
+    let mut fixes = if builtin.is_none() && cpu.bus.game_fixes {
         let bus = &cpu.bus;
-        crate::game_fixes::win16_fix(path, file.len(), |fix| bus.game_fix_enabled(fix))
+        crate::game_fixes::win16_fixes(path, file.len(), |fix| bus.game_fix_enabled(fix))
     } else {
-        None
+        Vec::new()
     };
     // Every segment's pieces are checked before any segment is patched.
-    let fix = fix.filter(|&(fix, patches)| {
+    fixes.retain(|&(fix, patches)| {
         let contents = |n: u8| {
             let seg = parsed.segments.get(n.checked_sub(1)? as usize)?;
             if self_loading && n > 1 {
@@ -525,8 +525,8 @@ fn load_file(
             continue;
         }
         let mut size = seg.size();
-        if let Some((_, patches)) = fix {
-            let added = crate::game_fixes::win16_added(patches, i as u8 + 1, size);
+        for (_, patches) in &fixes {
+            let added = crate::game_fixes::win16_added(patches, i as u8 + 1, seg.size());
             size = (size + added).min(0x1_0000);
         }
         if parsed.auto_data as usize == i + 1 {
@@ -645,14 +645,24 @@ fn load_file(
         if !seg.is_data() {
             patch_prologues(&parsed, i as u8 + 1, &mut bytes, dgroup_sel);
         }
-        if let Some((fix, patches)) = fix {
+        for (fix, patches) in &fixes {
             let selector = |n: u8| Some(segments.get(n.checked_sub(1)? as usize)?.selector);
+            // A function of a module the program imports from, as its
+            // relocations get it.
+            let import = |module: &str, ordinal: u16| {
+                let i = parsed
+                    .module_refs
+                    .iter()
+                    .position(|m| m.eq_ignore_ascii_case(module))?;
+                Some(entry_point(cpu, *deps.get(i)?, ordinal)).filter(|&a| a != 0)
+            };
             let patched = crate::game_fixes::patch_win16_segment(
                 patches,
                 i as u8 + 1,
                 seg.size(),
                 &mut bytes,
                 selector,
+                import,
             );
             if let Some(patched) = patched {
                 let what = if patched {
