@@ -1,7 +1,7 @@
 //! Compatibility shims: API behaviours of an older Windows that some
 //! programs need and Windows 98 no longer has. The built-in Windows behaves
 //! as Windows 98 does for every program but those a game fix names
-//! (`game_fixes::Kind::Win32Shims`) and, with the `win32_shims` setting,
+//! (`game_fixes::Kind::Shims`) and, with the `win32_shims` setting,
 //! every program a run starts: each of them gets a set of [`Shim`]s when it
 //! starts, which lives on its process, or for a Win16 program on its task
 //! (`win16::Task16::shims`), so other programs keep Windows 98's behaviour.
@@ -258,7 +258,7 @@ mod tests {
             let fixes: Vec<String> = crate::game_fixes::FIXES
                 .iter()
                 .filter(|f| match f.kind {
-                    crate::game_fixes::Kind::Win32Shims { shims, .. } => shims.has(shim),
+                    crate::game_fixes::Kind::Shims { shims, .. } => shims.has(shim),
                     _ => false,
                 })
                 .map(|f| format!("`{}`", f.name))

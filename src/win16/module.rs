@@ -470,7 +470,7 @@ fn load_file(
     // functions 000Bh and 000Ch.
     let name = parsed.name().to_ascii_uppercase();
     // The game fixes that patch the program's code segments as they load
-    // (`game_fixes::Kind::Win16`).
+    // (`game_fixes::Kind::Win16ProgramAtLoad`).
     let mut fixes = if builtin.is_none() && cpu.bus.game_fixes {
         let bus = &cpu.bus;
         crate::game_fixes::win16_fixes(path, file.len(), |fix| bus.game_fix_enabled(fix))
