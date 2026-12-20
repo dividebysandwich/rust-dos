@@ -2544,6 +2544,120 @@ fn mfc42_restored_window_table_remains_shared_and_callable() {
     assert_eq!(run("mfc42_old_table", None, &[], exe), 7);
 }
 
+/// CObArray initializes an empty collection over nonzero storage.
+/// Runtime creation must give the same vtable as the constructor.
+#[test]
+fn mfc42_object_array_constructs_empty_and_shares_its_runtime_class() {
+    let exe = program(
+        &[(
+            "KERNEL32.DLL",
+            &["LoadLibraryA", "GetProcAddress", "ExitProcess"],
+        )],
+        b"MFC42.DLL\0",
+        |a, l| {
+            let mut failed = a.create_label();
+            call(a, l.import("LoadLibraryA"), &[l.at(0)])?;
+            a.test(eax, eax)?;
+            a.jz(failed)?;
+            a.mov(edi, eax)?;
+            for _ in 0..5 {
+                a.push(-1)?;
+            }
+            a.mov(ebp, esp)?;
+            let resolve = |a: &mut CodeAssembler, ordinal: i32| {
+                a.push(ordinal)?;
+                a.push(edi)?;
+                a.call(l.import("GetProcAddress"))?;
+                a.test(eax, eax)?;
+                a.jz(failed)
+            };
+            resolve(a, 414)?;
+            a.mov(ecx, ebp)?;
+            a.call(eax)?;
+            a.cmp(eax, ebp)?;
+            a.jne(failed)?;
+            for field in 1..=4 {
+                a.cmp(dword_ptr(ebp + field * 4), 0)?;
+                a.jne(failed)?;
+            }
+            a.mov(esi, dword_ptr(ebp))?;
+            a.test(esi, esi)?;
+            a.jz(failed)?;
+            a.cmp(dword_ptr(esi), 0)?;
+            a.je(failed)?;
+            a.mov(ecx, ebp)?;
+            a.call(dword_ptr(esi))?;
+            a.test(eax, eax)?;
+            a.jz(failed)?;
+            a.cmp(dword_ptr(eax + 4), 20)?;
+            a.jne(failed)?;
+            a.mov(ebx, eax)?;
+            resolve(a, 1870)?;
+            a.cmp(eax, ebx)?;
+            a.jne(failed)?;
+            for (class, expected) in [(1870, 1), (1871, 1), (1872, 0)] {
+                resolve(a, class)?;
+                a.push(eax)?;
+                resolve(a, 4083)?;
+                a.mov(ecx, ebp)?;
+                a.call(eax)?;
+                a.cmp(eax, expected)?;
+                a.jne(failed)?;
+            }
+            a.cmp(dword_ptr(ebx + 12), 0)?;
+            a.je(failed)?;
+            a.cmp(dword_ptr(esi + 4), 0)?;
+            a.je(failed)?;
+            for direct in [true, false] {
+                if direct {
+                    a.call(dword_ptr(ebx + 12))?;
+                } else {
+                    resolve(a, 2233)?;
+                    a.mov(ecx, ebx)?;
+                    a.call(eax)?;
+                }
+                a.test(eax, eax)?;
+                a.jz(failed)?;
+                a.mov(ecx, eax)?;
+                a.cmp(dword_ptr(ecx), esi)?;
+                a.jne(failed)?;
+                for field in 1..=4 {
+                    a.cmp(dword_ptr(ecx + field * 4), 0)?;
+                    a.jne(failed)?;
+                }
+                a.push(1)?;
+                a.call(dword_ptr(esi + 4))?;
+            }
+            resolve(a, 713)?;
+            a.mov(ecx, ebp)?;
+            a.call(eax)?;
+            a.mov(ebx, dword_ptr(ebp))?;
+            a.test(ebx, ebx)?;
+            a.jz(failed)?;
+            a.cmp(ebx, esi)?;
+            a.je(failed)?;
+            // Compare only final table identities, never call a dead object.
+            a.sub(esp, 28)?;
+            a.mov(ebp, esp)?;
+            resolve(a, 415)?;
+            a.mov(ecx, ebp)?;
+            a.push(10)?;
+            a.call(eax)?;
+            resolve(a, 715)?;
+            a.mov(ecx, ebp)?;
+            a.call(eax)?;
+            a.cmp(dword_ptr(ebp), ebx)?;
+            a.jne(failed)?;
+            a.push(37)?;
+            a.call(l.import("ExitProcess"))?;
+            a.set_label(&mut failed)?;
+            a.push(1)?;
+            a.call(l.import("ExitProcess"))
+        },
+    );
+    assert_eq!(run("mfc42_array", None, &[], exe), 37);
+}
+
 /// The permanent mapping must take precedence over a temporary
 /// wrapper without replacing the original window procedure.
 #[test]

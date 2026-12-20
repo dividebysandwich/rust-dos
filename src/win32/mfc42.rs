@@ -56,6 +56,7 @@ pub static DLL: Dll = Dll {
         runtime_var("CSyncObject_class", 1936),
         runtime_var("CEvent_class", 1831),
         runtime_var("CMenu_class", 1862),
+        runtime_var("CObArray_class", 1870),
     ],
     init: Some(init),
     term: None,
@@ -149,6 +150,7 @@ fn init(bus: &mut crate::bus::Bus, process: &mut super::Process) -> Option<()> {
         (22, "CSyncObject", 8, object_type, 0),
         (23, "CEvent", 8, resolve("SyncObjectClass")?, 0),
         (24, "CMenu", 8, object_type, resolve("CreateMenuObject")?),
+        (25, "CObArray", 20, object_type, resolve("CreateCObArray")?),
     ];
     process.memory.write_32(bus, map, parent)?;
     process.memory.write_32(bus, map + 4, state() + 0x848)?;
@@ -168,7 +170,10 @@ fn init(bus: &mut crate::bus::Bus, process: &mut super::Process) -> Option<()> {
         let class = stubs::var_address(index(), index_in_dll);
         let text = class + 24;
         process.memory.write(bus, text, name.as_bytes())?;
-        let schema = if name == "CObList" { 0 } else { 0xffff };
+        let schema = match name {
+            "CObList" | "CObArray" => 0,
+            _ => 0xffff,
+        };
         for (i, field) in [text, size, schema, create, base].into_iter().enumerate() {
             process.memory.write_32(bus, class + i as u32 * 4, field)?;
         }
@@ -411,7 +416,51 @@ static APIS: &[Api] = &[
     class_api::<22>("SyncObjectClass"),
     class_api::<23>("EventClass"),
     class_api::<24>("MenuClass"),
+    api("CObArray_ctor", 414, 0, |cpu, _| init_array(cpu, cpu.ecx())),
+    api("CObArray_dtor", 713, 0, |cpu, _| drop_array(cpu, false)),
+    class_api::<25>("CObArrayClass"),
+    api("CreateCObArray", 0, 0, |cpu, _| {
+        let obj = operator_new(cpu, &[20])?;
+        if obj == 0 {
+            return Some(0);
+        }
+        init_array(cpu, obj)
+    }),
+    api("DeleteCObArray", 0, 1, |cpu, args| drop_array(cpu, args[0] & 1 != 0)),
 ];
+
+// Between the dialog message maps and the graphics wrappers. The
+// runtime class and its factory are shared by all CObArray objects.
+// See fixtures/probe-mfc42-array for both constructor paths.
+const ARRAY_TABLE: u32 = 0x8c0;
+// Destruction leaves the same table identity for arrays and lists.
+// The probe compares this address without dispatching through it.
+const DROPPED_COLLECTION_TABLE: u32 = 0x1250;
+
+fn init_array(cpu: &mut Cpu, obj: u32) -> Option<u32> {
+    let table = state() + ARRAY_TABLE;
+    let runtime = address(cpu, "CObArrayClass");
+    let delete = address(cpu, "DeleteCObArray");
+    put(cpu, table, runtime);
+    put(cpu, table + 4, delete);
+    put(cpu, obj, table);
+    cpu.bus.guest_fill(obj.wrapping_add(4), 16, 0);
+    Some(obj)
+}
+
+fn drop_array(cpu: &mut Cpu, delete: bool) -> Option<u32> {
+    let obj = cpu.ecx();
+    let data = get(cpu, obj.wrapping_add(4));
+    if data != 0 {
+        msvcrt::heap_free(cpu, data);
+    }
+    // Both runtimes replace just the table, leaving all four fields.
+    put(cpu, obj, state() + DROPPED_COLLECTION_TABLE);
+    if delete {
+        msvcrt::heap_free(cpu, obj);
+    }
+    Some(obj)
+}
 
 // The ANSI runtime shares allocations with MSVCRT. A caller can
 // query the usable size with _msize and release the block with free.
@@ -1306,7 +1355,7 @@ fn drop_list(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
     // Both destructors leave the same nonzero table address, distinct
     // from either live list.
     // See fixtures/probe-mfc42-hierarchy.
-    put(cpu, cpu.ecx(), state() + 0x1250);
+    put(cpu, cpu.ecx(), state() + DROPPED_COLLECTION_TABLE);
     Some(0)
 }
 fn sync_object(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
