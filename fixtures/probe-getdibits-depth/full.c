@@ -185,11 +185,11 @@ static void palette_depths(HDC dc, HBITMAP bmp, BYTE *dib, char name, int save_b
    24 and 32 bits with BI_RGB, and at 16 and 32 bits with BI_BITFIELDS
    ("16f", "32f"), with DIB_RGB_COLORS, and at 8, 4 and 1 bits with
    DIB_PAL_COLORS too, without and with the bits, biClrUsed preset to 1
-   and to 5555. The bitmaps: m a monochrome bitmap of CreateBitmap; a,
-   b, c, d, e and f DIB sections of 8, 4, 24, 1, 16 and 32 bits with
-   BI_RGB; g and i DIB sections of 16 (5:6:5) and 32 bits with
-   BI_BITFIELDS; h a bitmap compatible with the screen; w the 256x256
-   one read as 64x64. A section Windows doesn't make gets the line
+   and to 5555, and with biClrUsed and biSizeImage 0 (mark=0). The
+   bitmaps: m a monochrome bitmap of CreateBitmap; a, b, c, d, e and f
+   DIB sections of 8, 4, 24, 1, 16 and 32 bits with BI_RGB; g and i DIB
+   sections of 16 (5:6:5) and 32 bits with BI_BITFIELDS; h a bitmap
+   compatible with the screen; w the 256x256 one read as 64x64. A section Windows doesn't make gets the line
    "V<x> none". */
 static void others(HDC screen, HDC mem, HBITMAP high, BYTE *dib)
 {
@@ -197,7 +197,7 @@ static void others(HDC screen, HDC mem, HBITMAP high, BYTE *dib)
     static const int sections[8] = {8, 4, 24, 1, 16, 32, 16, 32};
     static const DWORD masks[2][3] = {{0xF800, 0x07E0, 0x001F},
                                       {0xFF0000, 0x00FF00, 0x0000FF}};
-    static const DWORD used[2] = {1, 0x5555};
+    static const DWORD used[3] = {1, 0x5555, 0};
     static const char names[] = "mabcdefgihw";
     HBITMAP bmps[11];
     void *bits;
@@ -236,8 +236,11 @@ static void others(HDC screen, HDC mem, HBITMAP high, BYTE *dib)
             long size = (long)((64 * bpp + 31) / 32 * 4) * 64;
             for (pals = 0; pals < (bpp <= 8 ? 2 : 1); pals++)
                 for (with = 0; with < 2; with++)
-                    for (u = 0; u < 2; u++) {
+                    for (u = 0; u < 3; u++) {
                         marked(64, -64, bpp, used[u]);
+                        /* mark=0: biSizeImage 0 too, as a zeroed header. */
+                        if (!used[u])
+                            info.h.biSizeImage = 0;
                         if (fields)
                             info.h.biCompression = BI_BITFIELDS;
                         memset(dib, 0, size);

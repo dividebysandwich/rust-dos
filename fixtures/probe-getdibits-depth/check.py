@@ -130,7 +130,7 @@ def wanted(sixteen):
     keys = {(f"V{s}", bpp, usage, bits, mark) for s in "mabcdefgihw"
             for bpp in ("8", "4", "1", "16", "24", "32", "16f", "32f")
             for usage in (("rgb", "pal") if len(bpp) == 1 else ("rgb",))
-            for bits in ("nobits", "bits") for mark in ("1", "5555")}
+            for bits in ("nobits", "bits") for mark in ("1", "5555", "0")}
     if sixteen:
         keys |= {(f"{kind}{bpp}",) for kind in "PDQRG" for bpp in (8, 4, 1)}
         keys |= {(f"U{bpp}", usage, bits, mark) for bpp in (8, 4, 1)
@@ -250,7 +250,8 @@ def check_log(prefix, files):
             ok = (int(fields["get"]) == width
                   and fields["clrused"] == mark and fields["clrimportant"] == "6666"
                   and fields["xpels"] == "7777" and fields["ypels"] == "8888"
-                  and int(fields["sizeimage"], 16) == (0xAAAA if bits == "bits" else image)
+                  and int(fields["sizeimage"], 16) == (
+                      image if bits == "nobits" else 0 if mark == "0" else 0xAAAA)
                   and int(fields["written"]) == (1 << bpp if bpp <= 8 else
                                                  3 if fields_header else 0))
             if kind == "U":

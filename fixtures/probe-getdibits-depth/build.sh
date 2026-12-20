@@ -1,7 +1,7 @@
 #!/bin/sh
 # Builds the probes with Open Watcom: gdb.c for Win16 and Win32, full.c
-# for Win32, and probe-gdi-upload's depth.c as DEPTH8.EXE and
-# DEPTH16.EXE, which set the desktop's depth before the probe runs.
+# for Win32, and probe-gdi-upload's depth.c as DEPTH8.EXE to
+# DEPTH32.EXE, which set the desktop's depth before the probe runs.
 set -eu
 cd "$(dirname "$0")"
 : "${WATCOM:?Set WATCOM to the Open Watcom installation}"
@@ -17,7 +17,7 @@ win32() {
 win16 -fe=GDB16.EXE gdb.c
 win32 -fe=GDB32.EXE gdb.c
 win32 -fe=FULL.EXE full.c
-for bits in 8 16; do
+for bits in 8 16 24 32; do
     win32 -dBITS=$bits -fe=DEPTH$bits.EXE ../probe-gdi-upload/depth.c
 done
 rm -f ./*.o ./*.obj ./*.err

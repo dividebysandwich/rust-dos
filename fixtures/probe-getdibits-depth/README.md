@@ -54,8 +54,8 @@ make their bitmaps from numbers. No game's data is in them.
   U and V lines. Without the files of indices it checks only the log.
 
 `build.sh` builds them with Open Watcom, with probe-gdi-upload's
-`depth.c` as `DEPTH16.EXE` and `DEPTH8.EXE`, which set the desktop to
-16 or 8 bits first. It uses the Linux binaries; on Windows, run the
+`depth.c` as `DEPTH8.EXE` to `DEPTH32.EXE`, which set the desktop to
+that depth first. It uses the Linux binaries; on Windows, run the
 same `wcl386` commands from `binnt64`, with `INCLUDE` separated by
 semicolons.
 
@@ -64,7 +64,7 @@ semicolons.
     RUST_DOS_86BOX=86Box python run_board.py NAME MACHINE BPP [full]
 
 `run_board.py` copies an 86Box machine with Windows 98 SE installed,
-puts the probe and `DEPTH16.EXE` on the copy's disk, starts it from
+puts the probe and `DEPTH<BPP>.EXE` on the copy's disk, starts it from
 `WIN.INI`'s `run=`, waits for the log's `done`, and writes it to
 `results/NAME.txt`. With `full` it runs `FULL.EXE` and copies its
 files of indices next to the copy, as `NAME-F8.BIN` and so on. The
@@ -78,8 +78,10 @@ computed from the probe's own numbers.
 640x480 in 16 bits (5:6:5). Both palettes, and both builds of
 `gdb.c`, gave the same tables and indices. GetBitmapBits gave back all
 65,536 values `full.c` set. `results/full-486-trio64-8.txt` is
-`full.c` on the same machine at 640x480 in 8 bits, which makes only
-the V lines. Its h is a bitmap of that 8-bit display.
+`full.c` on the same machine at 640x480 in 8 bits, and
+`results/full-486-trio64-32.txt` in 32 bits, which make only the V
+lines; their h is a bitmap of that display. The Trio64's driver has no
+24-bit mode: ChangeDisplaySettings returned -2 (DISP_CHANGE_BADMODE).
 
 - **The header:** with the bits, `biSizeImage` came back as the
   caller set it (AAAA) at every depth. Without the bits it came back
@@ -87,11 +89,13 @@ the V lines. Its h is a bitmap of that 8-bit display.
   `biXPelsPerMeter` and `biYPelsPerMeter` came back as set in every
   call, with the bits and without, with either usage, `biClrUsed` at 1
   or 5555 (U lines). The V lines gave the same for every other kind of
-  bitmap at every depth, with either usage, at 16 and at 8 bits, and
+  bitmap at every depth, with either usage, at 8, 16 and 32 bits, and
   Windows wrote the depth's whole table (256, 16 or 2 entries, none
   above 8 bits, the three masks with BI_BITFIELDS) whatever
-  `biClrUsed` held. gdb.c's calls, Win16 and Win32, left the header's
-  markers as set too.
+  `biClrUsed` held. With a zeroed header (`mark=0`: `biClrUsed` and
+  `biSizeImage` 0), `biSizeImage` stayed 0 in the calls with the bits.
+  gdb.c's calls, Win16 and Win32, left the header's markers as set
+  too.
 - **The calls:** DIB_PAL_COLORS, a BITMAPCOREHEADER, a range of scan
   lines and a bitmap of CreateBitmap gave the same indices as the
   first call, and the core header got the 8-bit table as triples.
@@ -129,10 +133,11 @@ the V lines. Its h is a bitmap of that 8-bit display.
   every pixel, and gdb.c's 16 pixels agree with it too.
 
 The V lines' w, the 256x256 bitmap read with a 64x64 header, failed
-at every depth (0 lines, the header as set), but for 32 bits at 8 bits
-(#4417). On the 8-bit desktop, the monochrome bitmap and the display's
-bitmap read with DIB_PAL_COLORS at 4 or 1 bits with `biClrUsed` 5555
-failed too, where `biClrUsed` 1 succeeded (#4767).
+at every depth (0 lines, the header as set), but for 32 bits at the
+8-bit desktop (#4417). On the 8-bit desktop, the monochrome bitmap
+and the display's bitmap read with DIB_PAL_COLORS at 4 or 1 bits with
+`biClrUsed` 5555 failed too, where `biClrUsed` 1 and 0 succeeded
+(#4767).
 
 Only the Trio64 was probed, and the tables and indices only at 16
 bits. The built-in GDI makes a 16-bit desktop's bitmaps 5:6:5 on every
