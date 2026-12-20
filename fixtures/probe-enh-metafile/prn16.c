@@ -39,7 +39,10 @@ int PASCAL WinMain(HINSTANCE instance, HINSTANCE prev, LPSTR cmd, int show)
         doc.cbSize = sizeof doc;
         doc.lpszDocName = "prn16";
         doc.lpszOutput = "C:\\EMFPRB\\P16.PRN";
-        wsprintf(text, "prn16 StartDoc %d StartPage %d\r\n", StartDoc(p, &doc), StartPage(p));
+        /* Two statements, so that StartDoc runs before StartPage. */
+        k = StartDoc(p, &doc);
+        s = StartPage(p);
+        wsprintf(text, "prn16 StartDoc %d StartPage %d\r\n", k, s);
         put();
         screen = GetDC(NULL);
         for (s = 0; s < 2; s++) {
