@@ -8616,3 +8616,4 @@ CEvent_class 40
 CMenu_class 40
 CObArray_class 40
 DiskFileTables 336
+ArchiveExceptionTable 304
