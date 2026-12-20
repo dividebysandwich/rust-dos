@@ -1,6 +1,7 @@
 # MFC42 application names on Windows 98 SE
 
-The program compares four cases using the system's ANSI MFC42.DLL.
+The helper compares six cases with the system's ANSI MFC42.DLL
+6.0.8447.0. Each process records its loaded DLL's file version.
 Two copies of the helper differ by one string resource (0xE000).
 Each runs with a null name and with the same explicit name. The
 constructor copies a supplied name into the application at offset
@@ -10,6 +11,11 @@ the executable stem. By InitApplication the module state at offset
 from AfxWinMain. Destruction clears the module's application and
 name fields. The helper checks whether the former object's name
 field is zero without following that pointer after destruction.
+
+An explicitly empty name stays empty despite a title resource. For
+the mixed-case copy MiXeD.Part.exe, GetModuleFileNameA returns the
+uppercase path and MFC uses MIXED.PART, dropping only the final
+extension.
 
 Use an x86 Visual Studio 2019 developer shell. In PowerShell set
 `$root` to the checkout, `$build` to an empty build folder, `$box`

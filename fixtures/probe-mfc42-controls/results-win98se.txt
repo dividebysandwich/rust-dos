@@ -1,3 +1,8 @@
+version=6.0.8447.0
+early 6377 handle=1 table=1
+early 6378 handle=-2 table=1
+early 6379 handle=0 table=1
+early 6380 handle=-1 table=1
 parse slot=5 ordinal=5220
 initial splash=1 embedded=0 automated=0 action=0 [|||]
 has table=1
@@ -34,10 +39,32 @@ param=prn flag=0 last=0 self=1
 param=drv flag=0 last=0 self=1
 param=port flag=0 last=1 self=1
 override splash=1 embedded=0 automated=0 action=0 [|||]
+forwarded stock
+before splash=1 embedded=0 automated=0 action=0 [|||]
+Embedding splash=0 embedded=1 automated=0 action=0 [|||]
+before splash=0 embedded=1 automated=0 action=0 [|||]
+Automation splash=0 embedded=1 automated=1 action=0 [|||]
+before splash=0 embedded=1 automated=1 action=0 [|||]
+p splash=0 embedded=1 automated=1 action=2 [|||]
+before splash=0 embedded=1 automated=1 action=2 [|||]
+pt splash=0 embedded=1 automated=1 action=3 [|||]
+before splash=0 embedded=1 automated=1 action=3 [|||]
+file splash=0 embedded=1 automated=1 action=3 [file|||]
+before splash=0 embedded=1 automated=1 action=3 [file|||]
+dde splash=0 embedded=1 automated=1 action=4 [file|||]
+before splash=0 embedded=1 automated=1 action=4 [file|||]
+extra splash=0 embedded=1 automated=1 action=4 [file|||]
+exchange self=1 save=0 dlg=1
+returned save=0
+peer=1 above=0 topmost=0 xy=20,40
 order 6377 handle=1 table=1 success=1 size=280x150
-order 6378 handle=-2 table=1 success=1 size=280x150
-order 6379 handle=0 table=1 success=1 size=280x150
-order 6380 handle=-1 table=1 success=1 size=280x150
+peer=1 above=1 topmost=0 xy=21,41
+order 6378 handle=-2 table=1 success=1 size=281x151
+peer=1 above=1 topmost=0 xy=22,42
+order 6379 handle=0 table=1 success=1 size=282x152
+peer=1 above=1 topmost=1 xy=23,43
+order 6380 handle=-1 table=1 success=1 size=283x153
+nomove xy=23,43 size=280x150
 named=0
 handle=1 reuse=1 missing=1
 disable=0 enabled=0
@@ -53,13 +80,32 @@ MFC enable again=0
 text=1
 check=1
 clear=0
+first radio=1,0
 radio=0,1
 getter radio=0,1 missing=0
+stock map=1 base=1 entries=1
+parent present=1 distinct=1
+command code=0 id=1 end=1 sig=12
+direct=0 virtual=0
+command code=0 id=2 end=2 sig=12
+direct=0 virtual=0
 clicked self=1 checked=1
 clicked self=1 checked=0
 click count=2
 clicked self=1 checked=1
 inherited count=3
+precedence derived=1 inherited=3
+unmatched derived=1 inherited=3
+subclass=1 permanent=1
+modal=2
+exchange self=1 save=0 dlg=1
+returned save=0
+exchange self=1 save=1 dlg=1
+returned save=1
+modal=1
+exchange self=1 save=0 dlg=1
+returned save=0
+cancel override=2
 modal=2
 unbalanced=0
 done

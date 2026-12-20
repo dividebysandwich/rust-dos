@@ -70,6 +70,8 @@ void start(void) {
   char explicit_cmd[] = "C:\\PRB.EXE explicit";
   char title_cmd[] = "C:\\TITLE.EXE title";
   char both_cmd[] = "C:\\TITLE.EXE explicit";
+  char empty_cmd[] = "C:\\TITLE.EXE empty";
+  char multi_cmd[] = "C:\\MiXeD.Part.exe multi";
   while (*cmd && *cmd != ' ') ++cmd;
   while (*cmd == ' ') ++cmd;
   file = CreateFileA("C:\\PRB.TXT", GENERIC_WRITE, FILE_SHARE_WRITE, NULL,
@@ -79,14 +81,38 @@ void start(void) {
     child(explicit_cmd);
     child(title_cmd);
     child(both_cmd);
+    child(empty_cmd);
+    if (!CopyFileA("C:\\PRB.EXE", "C:\\MiXeD.Part.exe", TRUE)) ExitProcess(5);
+    child(multi_cmd);
   }
   SetFilePointer(file, 0, NULL, FILE_END);
   mfc = LoadLibraryA("MFC42.DLL");
   if (!mfc) ExitProcess(2);
+  {
+    static char data[16384];
+    char path[MAX_PATH];
+    VS_FIXEDFILEINFO *v;
+    UINT size;
+    GetModuleFileNameA(mfc, path, sizeof path);
+    if (GetFileVersionInfoA(path, 0, sizeof data, data)
+        && VerQueryValueA(data, "\\", (void **)&v, &size))
+      line("version=%u.%u.%u.%u", HIWORD(v->dwFileVersionMS),
+           LOWORD(v->dwFileVersionMS), HIWORD(v->dwFileVersionLS),
+           LOWORD(v->dwFileVersionLS));
+  }
   line("title=%d option=%s", !!FindResourceA(NULL, MAKEINTRESOURCE(3585),
                                             RT_STRING), cmd);
+  if (!lstrcmpA(cmd, "multi")) {
+    char module[MAX_PATH];
+    GetModuleFileNameA(NULL, module, sizeof module);
+    line("module uppercase=%d mixed=%d",
+         !lstrcmpA(module, "C:\\MIXED.PART.EXE"),
+         !lstrcmpA(module, "C:\\MiXeD.Part.exe"));
+  }
   check("before");
-  invoke(561, !lstrcmpA(cmd, "explicit") ? supplied : NULL);
+  if (!lstrcmpA(cmd, "empty")) supplied[0] = 0;
+  invoke(561, !lstrcmpA(cmd, "explicit") || !lstrcmpA(cmd, "empty")
+               ? supplied : NULL);
   check("ctor");
   for (i = 0; i < 41; ++i) av[i] = ((DWORD *)app[0])[i];
   av[35] = (DWORD)init_app;

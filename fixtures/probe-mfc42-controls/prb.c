@@ -28,7 +28,7 @@ static DWORD invoke(DWORD target, void *self, DWORD a, DWORD b, DWORD c) {
   int argc = target == fn(1783) ? 3 :
              target == fn(1779) || target == fn(324) ? 2 :
              target == fn(561) || target == fn(5214) || target == fn(3092)
-             || target == fn(4055)
+             || target == fn(4055) || target == fn(6242)
              || target == fn(2642) || target == fn(6199) ? 1 : 0;
 
   __asm {
@@ -61,6 +61,13 @@ static void show(char *tag) {
   line("%s splash=%d embedded=%d automated=%d action=%d [%s|%s|%s|%s]",
        tag, info[1], info[2], info[3], info[4], info[5], info[6], info[7],
        info[8]);
+}
+static void __fastcall forward(DWORD *self, DWORD unused, char *param,
+                               BOOL flag, BOOL last) {
+  typedef void (__fastcall *Parse)(DWORD *, DWORD, char *, BOOL, BOOL);
+  show("before");
+  ((Parse)fn(5220))(self, 0, param, flag, last);
+  show(param);
 }
 static char *cases[][8] = {
   {"PRB"},
@@ -131,6 +138,22 @@ static void parse(void) {
     info[0] = original;
     invoke(fn(617), info, 0, 0, 0);
   }
+  {
+    char *args[] = {"PRB", "/Embedding", "/Automation", "/p", "/pt",
+                    "file", "/dde", "extra", NULL};
+    DWORD table[6], original;
+    *argv = args;
+    *argc = 8;
+    invoke(fn(296), info, 0, 0, 0);
+    original = info[0];
+    copy_words(table, (void *)original, sizeof table);
+    table[5] = (DWORD)forward;
+    info[0] = (DWORD)table;
+    line("forwarded stock");
+    invoke(fn(5214), app, (DWORD)info, 0, 0);
+    info[0] = original;
+    invoke(fn(617), info, 0, 0, 0);
+  }
   *argc = n;
   *argv = v;
 }
@@ -144,6 +167,20 @@ static DWORD entries[][6] = {
   {WM_COMMAND, BN_CLICKED, 101, 101, 12, (DWORD)clicked},
   {0}
 };
+static DWORD original_get_map, derived, stock_exchange, ok;
+static void __fastcall override_click(DWORD *self) { ++derived; }
+static DWORD direct[][6] = {
+  {WM_COMMAND, BN_CLICKED, 101, 101, 12, (DWORD)override_click},
+  {WM_COMMAND, BN_CLICKED, IDCANCEL, IDCANCEL, 12, (DWORD)override_click},
+  {0}
+};
+static void __fastcall exchange(DWORD *self, DWORD unused, DWORD *dx) {
+  typedef void (__fastcall *Exchange)(DWORD *, DWORD, DWORD *);
+  line("exchange self=%d save=%u dlg=%d", self == dlg, dx[0],
+       dx[1] == (DWORD)dlg);
+  ((Exchange)stock_exchange)(self, 0, dx);
+  line("returned save=%u", dx[0]);
+}
 static DWORD parent_map[2], blank[6];
 static DWORD WINAPI parent(void) { return (DWORD)parent_map; }
 static DWORD WINAPI base(void) { return original_map; }
@@ -154,6 +191,9 @@ static void check_order(DWORD *self) {
                                       int, int, UINT);
   Position position = (Position)fn(6197);
   DWORD ord;
+  HWND target = (HWND)self[8];
+  HWND peer = CreateWindowA("STATIC", "Peer", WS_POPUP, 0, 0, 90, 90,
+                            NULL, NULL, GetModuleHandleA(NULL), NULL);
   RECT r;
   for (ord = 6377; ord <= 6380; ++ord) {
     DWORD *wrapper = (DWORD *)fn((WORD)ord);
@@ -162,11 +202,31 @@ static void check_order(DWORD *self) {
       line("missing order %u", ord);
       continue;
     }
-    ok = position(self, 0, wrapper, 0, 0, 280, 150, SWP_NOMOVE);
-    GetWindowRect((HWND)self[8], &r);
+    int i = ord - 6377;
+    HWND cursor;
+    int above = 0;
+    if (ord == 6378)
+      SetWindowPos(target, HWND_TOPMOST, 0, 0, 0, 0,
+                   SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+    SetWindowPos(peer, HWND_TOP, 0, 0, 0, 0, SWP_NOACTIVATE | SWP_NOSIZE);
+    ok = position(self, 0, wrapper, 20 + i, 40 + i, 280 + i, 150 + i,
+                  SWP_NOACTIVATE);
+    for (cursor = GetWindow(target, GW_HWNDNEXT); cursor;
+         cursor = GetWindow(cursor, GW_HWNDNEXT))
+      if (cursor == peer) { above = 1; break; }
+    GetWindowRect(target, &r);
+    line("peer=%d above=%d topmost=%d xy=%d,%d", !!peer, above,
+         !!(GetWindowLongA(target, GWL_EXSTYLE) & WS_EX_TOPMOST),
+         r.left, r.top);
+
     line("order %u handle=%d table=%d success=%d size=%dx%d", ord,
          wrapper[8], !!wrapper[0], !!ok, r.right - r.left, r.bottom - r.top);
   }
+  position(self, 0, (DWORD *)fn(6379), 0, 0, 280, 150, SWP_NOMOVE);
+  GetWindowRect(target, &r);
+  line("nomove xy=%d,%d size=%dx%d", r.left, r.top, r.right - r.left,
+       r.bottom - r.top);
+  DestroyWindow(peer);
   line("named=%d", !!GetProcAddress(mfc, "CWnd_wndTop"));
 }
 
@@ -175,6 +235,21 @@ static DWORD __fastcall init_dialog(DWORD *self) {
   DWORD *control, a, b;
   char text[32];
   invoke(fn(4710), self, 0, 0, 0);
+  if (ok == 2) {
+    original_map = invoke(dv[12], self, 0, 0, 0);
+    map[0] = (DWORD)base;
+    map[1] = (DWORD)direct;
+    dv[12] = (DWORD)get_map;
+    SendMessageA(GetDlgItem(window, IDCANCEL), BM_CLICK, 0, 0);
+    line("cancel override=%u", derived);
+    dv[12] = (DWORD)original_get_map;
+    PostMessageA(window, WM_COMMAND, IDCANCEL, 0);
+    return TRUE;
+  }
+  if (ok) {
+    PostMessageA(window, WM_COMMAND, IDOK, 0);
+    return TRUE;
+  }
   check_order(self);
   control = (DWORD *)invoke(fn(3092), self, 101, 0, 0);
   line("handle=%d reuse=%d missing=%d", control[8] == (DWORD)button,
@@ -200,12 +275,34 @@ static DWORD __fastcall init_dialog(DWORD *self) {
   invoke(fn(1779), self, 101, 0, 0);
   line("clear=%d", IsDlgButtonChecked(window, 101));
   invoke(fn(1783), self, 102, 103, 102);
+  line("first radio=%d,%d", invoke(fn(4055), self, 102, 0, 0),
+       invoke(fn(4055), self, 103, 0, 0));
   invoke(fn(1783), self, 102, 103, 103);
   line("radio=%d,%d", IsDlgButtonChecked(window, 102),
        IsDlgButtonChecked(window, 103));
   line("getter radio=%d,%d missing=%d", invoke(fn(4055), self, 102, 0, 0),
        invoke(fn(4055), self, 103, 0, 0), invoke(fn(4055), self, 999, 0, 0));
   original_map = invoke(dv[12], self, 0, 0, 0);
+  {
+    DWORD *stock = (DWORD *)original_map;
+    DWORD *item = stock ? (DWORD *)stock[1] : NULL;
+    line("stock map=%d base=%d entries=%d", !!stock, stock && !!stock[0],
+         !!item);
+    if (stock && stock[0]) {
+      DWORD *ancestor = ((DWORD *(WINAPI *)(void))stock[0])();
+      line("parent present=%d distinct=%d", !!ancestor, ancestor != stock);
+    }
+    while (item && item[4]) {
+      if (item[0] == WM_COMMAND)
+        line("command code=%u id=%u end=%u sig=%u", item[1], item[2],
+             item[3], item[4]);
+      if (item[0] == WM_COMMAND && (item[2] == 1 || item[2] == 2))
+        line("direct=%d virtual=%d",
+             item[5] == fn(item[2] == 1 ? 4853 : 4376),
+             item[5] == dv[item[2] == 1 ? 51 : 52]);
+      item += 6;
+    }
+  }
   map[0] = (DWORD)base;
   map[1] = (DWORD)entries;
   dv[12] = (DWORD)get_map;
@@ -220,18 +317,38 @@ static DWORD __fastcall init_dialog(DWORD *self) {
   map[1] = (DWORD)blank;
   SendMessageA(button, BM_CLICK, 0, 0);
   line("inherited count=%u", clicks);
+  map[1] = (DWORD)direct;
+  SendMessageA(button, BM_CLICK, 0, 0);
+  line("precedence derived=%u inherited=%u", derived, clicks);
+  SendMessageA(GetDlgItem(window, 102), BM_CLICK, 0, 0);
+  line("unmatched derived=%u inherited=%u", derived, clicks);
+  {
+    DWORD permanent[64];
+    invoke(fn(567), permanent, 0, 0, 0);
+    a = invoke(fn(6242), permanent, (DWORD)button, 0, 0);
+    line("subclass=%d permanent=%d", !!a,
+         invoke(fn(3092), self, 101, 0, 0) == (DWORD)permanent);
+    if (a) invoke(fn(6320), permanent, 0, 0, 0);
+    invoke(fn(692), permanent, 0, 0, 0);
+  }
+  map[1] = (DWORD)blank;
   PostMessageA(window, WM_COMMAND, IDCANCEL, 0);
   return TRUE;
 }
 static DWORD __fastcall init_instance(DWORD *self) {
   parse();
-  invoke(fn(324), dlg, 105, 0, 0);
-  copy_words(dv, (void *)dlg[0], sizeof dv);
-  dv[49] = (DWORD)init_dialog;
-  dlg[0] = (DWORD)dv;
-  app[8] = (DWORD)dlg;
-  line("modal=%d", invoke(fn(2514), dlg, 0, 0, 0));
-  invoke(fn(641), dlg, 0, 0, 0);
+  for (ok = 0; ok <= 2; ++ok) {
+    invoke(fn(324), dlg, 105, 0, 0);
+    copy_words(dv, (void *)dlg[0], sizeof dv);
+    original_get_map = dv[12];
+    stock_exchange = dv[35];
+    dv[35] = (DWORD)exchange;
+    dv[49] = (DWORD)init_dialog;
+    dlg[0] = (DWORD)dv;
+    app[8] = (DWORD)dlg;
+    line("modal=%d", invoke(fn(2514), dlg, 0, 0, 0));
+    invoke(fn(641), dlg, 0, 0, 0);
+  }
   return FALSE;
 }
 void start(void) {
@@ -240,6 +357,26 @@ void start(void) {
   if (file == INVALID_HANDLE_VALUE) ExitProcess(1);
   mfc = LoadLibraryA("MFC42.DLL");
   if (!mfc) ExitProcess(2);
+  {
+    static char data[16384];
+    char path[MAX_PATH];
+    VS_FIXEDFILEINFO *v;
+    UINT size;
+    GetModuleFileNameA(mfc, path, sizeof path);
+    if (GetFileVersionInfoA(path, 0, sizeof data, data)
+        && VerQueryValueA(data, "\\", (void **)&v, &size))
+      line("version=%u.%u.%u.%u", HIWORD(v->dwFileVersionMS),
+           LOWORD(v->dwFileVersionMS), HIWORD(v->dwFileVersionLS),
+           LOWORD(v->dwFileVersionLS));
+  }
+  {
+    WORD ord;
+    for (ord = 6377; ord <= 6380; ++ord) {
+      DWORD *wrapper = (DWORD *)fn(ord);
+      if (wrapper)
+        line("early %u handle=%d table=%d", ord, wrapper[8], !!wrapper[0]);
+    }
+  }
   invoke(fn(561), app, 0, 0, 0);
   copy_words(av, (void *)app[0], sizeof av);
   av[22] = (DWORD)init_instance;

@@ -184,6 +184,9 @@ static APIS: &[Api] = &[
     api("DialogMap", 0, 0, dialog_map),
     api("DialogExchange", 0, 1, dialog_exchange),
     api("CCommandLineInfo_ParseParam", 5220, 3, parse_param),
+    api("DialogParentMap", 0, 0, dialog_parent_map),
+    api("DialogOkCommand", 0, 0, dialog_ok_command),
+    api("DialogCancelCommand", 0, 0, dialog_cancel_command),
 ];
 
 // The ANSI runtime shares allocations with MSVCRT. A caller can
@@ -416,14 +419,14 @@ fn dialog_proc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     // pumped. A posted command and a button click differ here.
     let last = user32::dialog::pumped_wparam(cpu, window).unwrap_or(0);
     put(cpu, state() + 0x1110, last);
-    match if msg == 0x10 { 2 } else { wp & 0xffff } {
-        1 => task::start(cpu, task::MFC42, vec![COMMAND, dlg, 51], 0),
-        2 => task::start(cpu, task::MFC42, vec![COMMAND, dlg, 52], 0),
-        id if lp != 0 && wp >> 16 == 0 => {
-            task::start(cpu, task::MFC42, vec![BUTTON, dlg, id], 0)
-        }
-        _ => Some(0),
+    if msg == 0x10 {
+        return task::start(cpu, task::MFC42, vec![COMMAND, dlg, 52], 0);
     }
+    let id = wp & 0xffff;
+    if wp >> 16 == 0 && (lp != 0 || matches!(id, 1 | 2)) {
+        return task::start(cpu, task::MFC42, vec![BUTTON, dlg, id], 0);
+    }
+    Some(0)
 }
 fn on_init(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
     task::start(cpu, task::MFC42, vec![EXCHANGE, cpu.ecx(), 0], 16)
@@ -669,10 +672,38 @@ fn button_checked(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     user32::dialog::is_dlg_button_checked(cpu, &[dlg, args[0]])
 }
 
-// The default dialog has no additional control bindings. Its OK
-// and Cancel commands are dispatched by the dialog procedure.
-fn dialog_map(_: &mut Cpu, _: &[u32]) -> Option<u32> {
-    Some(state() + 0x840)
+// The stock map has two command entries, each an adapter for a
+// virtual method. A derived map can intercept either button first.
+// See fixtures/probe-mfc42-controls and fixtures/probe-mfc42-dialog.
+fn dialog_map(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
+    let map = state() + 0x840;
+    let parent = address(cpu, "DialogParentMap");
+    put(cpu, map, parent);
+    put(cpu, map + 4, map + 8);
+    for (id, name) in [(1, "DialogOkCommand"), (2, "DialogCancelCommand")] {
+        let entry = map + 8 + (id - 1) * 24;
+        let handler = address(cpu, name);
+        for (i, field) in [0x111, 0, id, id, 12, handler].into_iter().enumerate() {
+            put(cpu, entry + 4 * i as u32, field);
+        }
+    }
+    Some(map)
+}
+
+fn dialog_parent_map(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
+    // No inherited CWnd button bindings in this subset. Point at
+    // the same zero terminator that follows the two dialog entries.
+    let parent = state() + 0x890;
+    put(cpu, parent + 4, state() + 0x878);
+    Some(parent)
+}
+
+fn dialog_ok_command(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
+    task::start(cpu, task::MFC42, vec![COMMAND, cpu.ecx(), 51], 0)
+}
+
+fn dialog_cancel_command(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
+    task::start(cpu, task::MFC42, vec![COMMAND, cpu.ecx(), 52], 0)
 }
 
 fn dialog_exchange(_: &mut Cpu, _: &[u32]) -> Option<u32> {
@@ -1920,6 +1951,11 @@ pub fn step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
             member(cpu, obj, 5, &[arg.wrapping_add(flag), flag, last], 1)
         }
         (BUTTON, 0) => member(cpu, obj, 12, &[], 1),
+        // Dialogs already constructed in older images had no
+        // GetMessageMap slot. Keep their virtual OK and Cancel.
+        (BUTTON, 1) if value == 0 && t.vars.len() == 3 && matches!(t.var(2), 1 | 2) => {
+            member(cpu, obj, 50 + t.var(2), &[], 2)
+        }
         (BUTTON, 1) => button_command(cpu, t, value),
         (BUTTON, 2) => Next::Done(1),
         (EXCHANGE, 0) => {

@@ -6641,6 +6641,9 @@ CWnd_IsDlgButtonChecked
 DialogMap
 DialogExchange
 CCommandLineInfo_ParseParam
+DialogParentMap
+DialogOkCommand
+DialogCancelCommand
 
 MODULE KERNEL
 CallReturn16

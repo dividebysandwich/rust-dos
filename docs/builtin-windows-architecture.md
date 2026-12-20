@@ -466,15 +466,22 @@ against that DLL's results in `undname_vc6.txt`).
   the configured `win32_dlls` folder takes precedence so a setup can supply
   a fuller runtime.
 
-  CWinApp copies an explicit name. Otherwise AfxWinMain uses the
-  title resource or executable stem before InitApplication. The
+  The application-name, command parser and modal control paths use
+  the Windows 98 SE ANSI runtime (6.0.8447.0) as their reference on
+  all three profiles. This does not establish what older native DLLs
+  do. USER32.EnableWindow returns the measured nonzero value 8 only
+  on the Windows 98 SE profile.
+
+  CWinApp copies even an empty explicit name. AfxWinMain uses the
+  title resource or executable stem for a null name. The
   application and module share the string. The ANSI command parser
   invokes virtual ParseParam for each argument. The default method
   fills the standard CCommandLineInfo fields. See the name and
   controls probes in `fixtures/probe-mfc42-*`.
 
   The dialog procedure looks up button clicks in the derived message
-  map and its base maps. CWnd methods delegate to USER32. SetWindowPos
+  map and its base maps before calling virtual OnOK or OnCancel
+  through the stock entries. CWnd delegates to USER32. SetWindowPos
   accepts the four z-order objects exported by ordinal, including
   the one LEGO Island uses to size its configuration dialog.
 

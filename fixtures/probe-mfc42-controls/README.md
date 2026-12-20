@@ -9,22 +9,37 @@ constructor defaults. A derived parser logs the argument text, flag,
 last marker and object identity for the print-to case. It does not
 forward to the default method. The fields retain their defaults.
 
-The modal dialog calls SetWindowPos with each of the four standard
-CWnd z-order objects. The probe checks the wrapper handle at offset
-32, presence of the table pointer, success and the resulting size.
-It checks that ordinal 6379 has no export named CWnd_wndTop.
+A second override forwards each argument to the stock method.
+Embedding and Automation take effect immediately. Print, print-to
+and DDE successively replace the command while the file name stays
+set after DDE. The helper logs the state before and after each call.
 
-The modal dialog looks up a child twice and checks its window handle,
-then looks up a missing ID. The helper disables and enables the button
-through MFC42, then repeats both operations twice through USER32 and
-through MFC42. Both paths give 8 for a previously disabled control.
-It also sets the caption, checks and clears the checkbox, selects
-each radio button in turn, and reads those states back through MFC.
-A message map supplied by the dialog handles two checkbox clicks.
-The double-click notification in between does not match the entry.
-The helper moves the entry to a base map and checks that a third
-click still reaches it. The helper posts Cancel. The last line before
-completion counts calls whose explicit arguments did not balance.
+The system ANSI MFC42.DLL reports file version 6.0.8447.0. Before
+constructing the application, the helper reads the handle at offset
+32 and checks for a vtable in each z-order object. It places a peer
+window above the dialog before testing each order, setting the
+dialog topmost first for the not-topmost case. It varies position
+and size, records relative order and WS_EX_TOPMOST, then checks
+that SWP_NOMOVE preserves position. Ordinal 6379 has no export
+named CWnd_wndTop.
+
+The dialog checks temporary and permanent GetDlgItem wrappers, a
+missing ID, button text and both radio selections. MFC and USER32
+return 8 when disabling or enabling an already disabled control.
+The callback at slot 35 forwards to the default DoDataExchange.
+The save flag is zero at initialization and one on OK. Cancel does
+not cause a second exchange.
+
+The stock map has a distinct parent and two command entries for
+OK and Cancel. Their methods differ from the exported handlers and
+the virtual slots. See also the virtual dispatch checks in
+`fixtures/probe-mfc42-dialog`. A derived handler receives two
+checkbox clicks, then a parent entry receives a third. The derived
+entry wins when both match. A double-click notification and an
+unmatched radio click leave the counts unchanged. The final dialog
+intercepts a Cancel click, restores the stock map and posts Cancel.
+The last line before completion counts calls whose explicit
+arguments did not balance.
 
 Use an x86 Visual Studio 2019 developer shell. In PowerShell set
 `$root` to the checkout, `$build` to an empty build folder, `$box`
