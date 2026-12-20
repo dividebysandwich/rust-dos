@@ -547,7 +547,7 @@ fn builtin_node(
         "DDRAW" | "DSOUND" | "DINPUT" | "DPLAYX" | "D3D8" | "D3D9" | "DINPUT8" | "DPNET"
         | "DXDIAGN" => directx,
         "DMUSIC" | "DMIME" | "DMLOADER" | "DMSTYLE" | "DMBAND" | "DMCOMPOS" => directx,
-        "D3DIM" | "D3DIM700" | "DDRAW16" | "DDHELP" => directx,
+        "D3DIM" | "D3DIM700" | "DDRAW16" | "DDHELP" | "DPNHPAST" | "DPNHUPNP" => directx,
         // DirectX's file format library is DirectX 6.1's, 4.06.02.0436,
         // up to 9.0c: Windows 98 SE's copy and those in the cabinets of
         // DirectX 8.0a and 9.0c (October 2006) are one build, and the

@@ -3,8 +3,10 @@
 //! gives: D3DIM.DLL and D3DIM700.DLL, Direct3D's immediate mode up to
 //! DirectX 6 and from DirectX 7 on, which the built-in DDRAW.DLL has in
 //! it; DDRAW16.DLL, DirectDraw's 16-bit half; DDHELP.EXE, DirectDraw's
-//! helper process; and DSOUND.VXD, the DirectSound driver. A machine
-//! with that DirectX has those files and the built-in DLLs do their work.
+//! helper process; DSOUND.VXD, the DirectSound driver; and, from DirectX
+//! 8.1 on, DPNHPAST.DLL and DPNHUPNP.DLL, DirectPlay 8's NAT helpers. A
+//! machine with that DirectX has those files and the built-in DLLs do
+//! their work.
 //!
 //! DirectX's setups look at these files. DirectX 3's DXSETUP.EXE, which
 //! Amok's CD runs from its menu and Beasts and Bumpkins' setup runs when
@@ -21,6 +23,17 @@
 //! whose LibMain returns 1, DDHELP.EXE a program that ends at once, and
 //! DSOUND.VXD a version-only LE file. The loader makes D3DXOF.DLL from
 //! its built-in exports, including DirectXFileCreate.
+//!
+//! The NAT helpers come with DirectX 8.1: its redistributable for Windows
+//! 9x (DX81eng.exe) copies them to the system directory (directx.inf's file
+//! list, DefaultDestDir 11) and registers them (dxdllreg.inf). The DirectX
+//! SDK's GetDXVersion sample, from 8.1 on, tells 8.1 from 8.0 by whether
+//! DPNHPAST.DLL loads, and frees it again without calling it. IGI 2: Covert
+//! Strike runs that check at start and said it needed DirectX 8.1 without
+//! the file (#3895). DirectPlay 8 reaches the helpers through COM, which
+//! the built-in DPNET.DLL doesn't, so they are made as the D3DIM DLLs are,
+//! with DllMain alone, and only where the registry's DirectX is 8.1 or
+//! later: Windows 98 and 98 SE's 9.0c has them, Windows 95's 8.0a doesn't.
 
 use super::verdll;
 use super::version::WindowsVersion;
@@ -33,6 +46,13 @@ use rust_dos_pe::{self as pe, Builder};
 const D3DIM_BASE: u32 = 0x7EAC_0000;
 const D3DIM700_BASE: u32 = 0x5666_0000;
 const DDHELP_BASE: u32 = 0x0100_0000;
+/// Where the NAT helpers want to be loaded. The real ones ask for
+/// 0x00400000, where programs go, and are always moved; these ask for
+/// places that are free in most processes, and move where they aren't.
+const DPNHPAST_BASE: u32 = 0x6FE8_0000;
+const DPNHUPNP_BASE: u32 = 0x6FEA_0000;
+/// DirectX 8.1's file version, the first DirectX with the NAT helpers.
+const DIRECTX_8_1: [u16; 4] = [4, 8, 1, 0];
 
 /// RT_VERSION, the version resource's name, and the language it is in.
 const RT_VERSION: u16 = 16;
@@ -42,7 +62,7 @@ const LANG_ENGLISH_US: u16 = 0x0409;
 /// The files, by name, as the system directory shows them under
 /// `windows`.
 pub fn files(windows: WindowsVersion) -> Vec<(String, Vec<u8>)> {
-    vec![
+    let mut files = vec![
         (
             "D3DIM.DLL".to_string(),
             d3dim("D3DIM.DLL", D3DIM_BASE, windows),
@@ -54,12 +74,18 @@ pub fn files(windows: WindowsVersion) -> Vec<(String, Vec<u8>)> {
         ("DDRAW16.DLL".to_string(), ddraw16(windows)),
         ("DDHELP.EXE".to_string(), ddhelp(windows)),
         ("DSOUND.VXD".to_string(), dsound_vxd(windows)),
-    ]
+    ];
+    if super::version::directx(windows).file >= DIRECTX_8_1 {
+        for (name, base) in [("DPNHPAST.DLL", DPNHPAST_BASE), ("DPNHUPNP.DLL", DPNHUPNP_BASE)] {
+            files.push((name.to_string(), d3dim(name, base, windows)));
+        }
+    }
+    files
 }
 
-/// A D3DIM DLL named `name` at `base`. Its DllMain reads TRUE from its
-/// data through an absolute address, which a relocation fixes up where
-/// the loader puts it elsewhere.
+/// A D3DIM DLL, or a NAT helper, named `name` at `base`. Its DllMain
+/// reads TRUE from its data through an absolute address, which a
+/// relocation fixes up where the loader puts it elsewhere.
 fn d3dim(name: &str, base: u32, windows: WindowsVersion) -> Vec<u8> {
     let mut b = Builder::dll(base, name);
     let flags = pe::SCN_INITIALIZED_DATA | pe::SCN_READ;
@@ -165,6 +191,18 @@ mod tests {
         file[size..size + 4]
             .copy_from_slice(&(verdll::VXD_VERSION_ENTRY_LEN as u32).to_le_bytes());
         assert!(verdll::find_resource(&file).is_err());
+    }
+
+    /// The NAT helpers come with DirectX 8.1 and later alone: Windows 98's
+    /// and 98 SE's 9.0c has them, Windows 95's 8.0a doesn't.
+    #[test]
+    fn the_nat_helpers_come_with_directx_8_1() {
+        for name in ["DPNHPAST.DLL", "DPNHUPNP.DLL"] {
+            let has = |windows| files(windows).iter().any(|(n, _)| n == name);
+            assert!(!has(WindowsVersion::Win95), "{name}");
+            assert!(has(WindowsVersion::Win98), "{name}");
+            assert!(has(WindowsVersion::Win98Se), "{name}");
+        }
     }
 
     /// Each file has the type of the corresponding DirectX file and
