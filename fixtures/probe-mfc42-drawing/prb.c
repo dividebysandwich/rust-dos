@@ -70,6 +70,20 @@ static void compare_label(DWORD *dc, HDC draw, HDC attr) {
   a=label(dc,&box,flags|DT_CALCRECT);
   b=DrawTextA(draw,"M",1,&other,flags|DT_CALCRECT);
   line("size positive=%d height=%d bounds=%d",!!a,a==b,EqualRect(&box,&other));
+  if (dc[2]==ptr(attr)) {
+    HFONT large=CreateFontA(-30,0,0,0,FW_NORMAL,0,0,0,ANSI_CHARSET,
+                            0,0,0,0,"Arial");
+    HGDIOBJ old=SelectObject(attr,large);
+    RECT third;
+    SetRect(&box,1,1,79,39);
+    CopyRect(&third,&box);
+    DrawTextA(attr,"M",1,&third,flags|DT_CALCRECT);
+    a=label(dc,&box,flags|DT_CALCRECT);
+    line("separate distinct=%d output=%d attribute=%d",
+         !EqualRect(&other,&third),EqualRect(&box,&other),EqualRect(&box,&third));
+    SelectObject(attr,old);
+    DeleteObject(large);
+  }
   SetRect(&box,1,1,79,39);
   a=label(dc,&box,flags);
   for (x=0;x<80;x++) for (y=0;y<40;y++) {

@@ -8,6 +8,10 @@ of the line, which pen and alignment were returned and where each
 logical pen ends up. The stack check covers explicit arguments and
 the hidden result pointer for the previous point.
 
+In mode 1, select a larger font into the attribute context. Check
+that the direct DrawTextA bounds differ and compare the bounds
+from slot 28 with each context using DT_CALCRECT.
+
 Use an x86 Visual Studio 2019 developer command prompt with PowerShell.
 Set `$src` to this folder, `$build` to an empty private folder,
 `$root` to the checkout, `$image` to the Windows 98 SE image, `$box` to

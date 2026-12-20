@@ -11,6 +11,8 @@ app 2 CCmdTarget id=1799 size=32 schema=65535 create=0 kind=1
 app 3 CObject id=1871 size=4 schema=65535 create=0 kind=1
 menu 0 CMenu id=1862 size=8 schema=65535 create=1 kind=1
 menu 1 CObject id=1871 size=4 schema=65535 create=0 kind=1
+make CMenu created=1 same=1 empty=1
+make CGdiObject created=1 same=1 empty=1
 command 0 CObject id=1871 size=4 schema=65535 create=0 kind=1
 class 1899 name=CPaintDC size=84 schema=65535 create=0 base=1 parent=CDC
 sync 0 CSyncObject id=1936 size=8 schema=65535 create=0 kind=1
@@ -42,6 +44,8 @@ empty list=1 size=10
 count=2 head=1 tail=1 forward=1 back=1 payload=1
 clear=1 links=1 size=3
 reuse=1 object=1
+after dtor original=0 ptr=0 clear=1 size=3
+final nonzero=1 ptr changed=1 same=1
 repeat returned=1 len=3 text=RRR ends=1
 empty returned=1 len=0 text= ends=1
 pair returned=1 len=5 text=RRRab ends=1
@@ -50,6 +54,11 @@ start returned=1 len=7 text=YRRRabZ ends=1
 append returned=1 len=9 text=YRRRabZab ends=1
 self returned=1 len=4 text=abab ends=1
 blank returned=1 len=4 text=abab ends=1
+nul length=6
+nul bytes=65,0,0,65,0,65
+null suffix=1
+suffix unchanged=1
+negative length=0
 format balanced=1 detached=1 original=seed
 format len=12 text=test 007 X %
 short len=2 text=-2 reused=1

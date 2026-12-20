@@ -1303,7 +1303,10 @@ fn remove_all(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
 }
 fn drop_list(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
     remove_all(cpu, &[])?;
-    put(cpu, cpu.ecx(), state() + 0x1240);
+    // Both destructors leave the same nonzero table address, distinct
+    // from either live list. Only its identity remains observable.
+    // See fixtures/probe-mfc42-hierarchy.
+    put(cpu, cpu.ecx(), state() + 0x1250);
     Some(0)
 }
 fn sync_object(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
@@ -1740,7 +1743,7 @@ fn create_window(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let instance = get(cpu, module + 8);
     vars.extend([instance, args[10]]);
     // A child created without an explicit class uses the stock MFC
-    // window class. Its name outlives calls to AfxRegisterWndClass.
+    // window class.
     // See fixtures/probe-mfc42-child.
     if args[1] == 0 && args[3] & WS_CHILD != 0 {
         let arrow = user32::resource::system_cursor(cpu, user32::resource::IDC_ARROW);

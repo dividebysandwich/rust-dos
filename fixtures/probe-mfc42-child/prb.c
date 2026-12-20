@@ -9,7 +9,7 @@ static void line(char *fmt, ...) {
   va_start(ap, fmt);
   wvsprintfA(text, fmt, ap);
   va_end(ap);
-  lstrcatA(text, "\r\n");
+  lstrcatA(text, "\n");
   WriteFile(file, text, lstrlenA(text), &wrote, NULL);
   FlushFileBuffers(file);
 }
@@ -50,6 +50,7 @@ static DWORD create_child(DWORD ord, DWORD style, DWORD id) {
   char title[]="Test";
   RECT box={10,6,56,40};
   DWORD *parent=top,*self=child;
+  DWORD owner=top[8];
   HWND h;
   char name[96];
   WNDCLASSA wc;
@@ -57,9 +58,19 @@ static DWORD create_child(DWORD ord, DWORD style, DWORD id) {
     mov saved,esp
     push ctx
     push id
+    cmp ord,2152
+    jne byrect
+    push owner
+    push 34
+    push 46
+    push 6
+    push 10
+    jmp common
+  byrect:
     push parent
     lea eax,box
     push eax
+  common:
     push style
     lea eax,title
     push eax
@@ -98,6 +109,7 @@ static DWORD __fastcall init(DWORD *self) {
   create_child(2124,WS_CHILD,200);
   create_child(2124,WS_CHILD|WS_VISIBLE,201);
   create_child(6442,WS_CHILD,202);
+  create_child(2152,WS_CHILD,203);
   zero(6320,top);
   DestroyWindow(parent);
   zero(818,child);

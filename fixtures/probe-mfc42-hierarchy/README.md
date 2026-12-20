@@ -9,7 +9,12 @@ For each live wrapper follow slot zero through its parent accessors,
 checking IsKindOf at each step. An ID is the matching class export
 in the tested ordinal range or zero for a private descriptor. Check
 the paint DC descriptor directly and create an empty CObList with
-the class factory.
+the class factory. Check the created menu and GDI wrappers for a
+matching descriptor and a null handle.
+
+Compare the table words left in the local list buffers by the two
+destructors. Check the bytes of a string joined across embedded
+zeros, appending a null text pointer and a negative repeat count.
 
 The object list uses two detached windows and checks its count,
 head, tail, links, payloads, removal and reuse.

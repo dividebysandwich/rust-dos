@@ -10,6 +10,7 @@ line drew=1 attr=0
 mode=1
 text result=1 balance=1 drawing=1 attr=0
 size positive=1 height=1 bounds=1
+separate distinct=1 output=1 attribute=0
 label positive=1 drawing=1 attr=0
 pen prev=0 white=1 drawing=1 attr=1
 align prev=6 drawing=8 attr=8

@@ -1,10 +1,11 @@
 # Default child window class on Windows 98 SE
 
-The guest subclasses a parent window and creates three children with
+The guest subclasses a parent window and creates four children with
 a null class name through CWnd::Create and CWnd::CreateEx. It checks
 the actual class name, window styles, parent, ID and class attributes.
 The cursor comparison uses the system arrow. The name is the same
-with or without WS_VISIBLE.
+with or without WS_VISIBLE. Test the rectangle and coordinate
+overloads. The latter takes the parent HWND directly.
 
 Use an x86 Visual Studio 2019 developer command prompt with PowerShell.
 Set `$src` to this folder, `$build` to an empty private folder,

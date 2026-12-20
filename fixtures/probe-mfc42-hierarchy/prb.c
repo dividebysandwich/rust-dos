@@ -78,6 +78,28 @@ static void labels(void) {
   zero(800,&first);
   zero(800,&second);
 }
+static void nul_text(void) {
+  DWORD a,b,c,d,e;
+  unsigned char *p;
+  two(536,&a,'A',1);
+  call(923,NULL,3,ptr(&b),ptr(&a),0);
+  call(925,NULL,3,ptr(&c),0,ptr(&a));
+  call(922,NULL,3,ptr(&d),ptr(&b),ptr(&c));
+  one(939,&d,&c);
+  p=(unsigned char *)d;
+  line("nul length=%u",((DWORD *)p)[-2]);
+  if (((DWORD *)p)[-2]==6)
+    line("nul bytes=%u,%u,%u,%u,%u,%u",p[0],p[1],p[2],p[3],p[4],p[5]);
+  line("null suffix=%d",one(941,&a,NULL)==ptr(&a));
+  line("suffix unchanged=%d",((DWORD *)a)[-2]==1 && *(char *)a=='A');
+  two(536,&e,'N',-1);
+  line("negative length=%u",((DWORD *)e)[-2]);
+  zero(800,&a);
+  zero(800,&b);
+  zero(800,&c);
+  zero(800,&d);
+  zero(800,&e);
+}
 static void joins(void) {
   DWORD a,b,c,d,e,blank;
   sample("repeat",&a,two(536,&a,'R',3));
@@ -140,6 +162,21 @@ static DWORD four(WORD ord, void *self, DWORD a, DWORD b, DWORD c, DWORD d) {
   if (saved!=after) line("unbalanced %d",ord);
   return result;
 }
+static void make_wrapper(DWORD *info) {
+  DWORD *made=(DWORD *)zero(2233,info);
+  DWORD *seen=NULL,target;
+  if (made) {
+    target=((DWORD *)made[0])[0];
+    __asm {
+      mov ecx,made
+      call target
+      mov seen,eax
+    }
+  }
+  line("make %s created=%d same=%d empty=%d",info[0],!!made,
+       info==seen,made && !made[1]);
+  if (made) ((void (__cdecl *)(void *))fn(825))(made);
+}
 static void branches(void) {
   DWORD dialog[128],dc[64],list[16],mem[64],cli[64];
   DWORD *wrapper;
@@ -149,6 +186,17 @@ static void branches(void) {
   chain("app",app);
   wrapper=(DWORD *)one(2863,NULL,menu);
   if (wrapper) chain("menu",wrapper);
+  make_wrapper((DWORD *)fn(1862));
+  make_wrapper((DWORD *)fn(1843));
+  if (wrapper) {
+    DWORD target=((DWORD *)wrapper[0])[0],*info;
+    __asm {
+      mov ecx,wrapper
+      call target
+      mov info,eax
+    }
+    if (ptr(info)!=fn(1862)) make_wrapper(info);
+  }
   DestroyMenu(menu);
   zero(296,cli);
   chain("command",cli);
@@ -225,8 +273,20 @@ static DWORD __fastcall init(DWORD *self) {
   zero(5597,list);
   a=(DWORD *)one(996,list,top);
   line("reuse=%d object=%d",list[3]==1,a[2]==ptr(top));
-  zero(715,list);
+  {
+    DWORD other[16],original=list[0],before;
+    one(501,other,3);
+    before=other[0];
+    zero(715,list);
+    line("after dtor original=%d ptr=%d clear=%d size=%u",
+         list[0]==original,list[0]==other[0],
+         !(list[1]|list[2]|list[3]|list[4]|list[5]),list[6]);
+    zero(773,other);
+    line("final nonzero=%d ptr changed=%d same=%d",
+         !!list[0],before!=other[0],other[0]==list[0]);
+  }
   joins();
+  nul_text();
   labels();
   zero(818,child);
   zero(818,top);
