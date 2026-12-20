@@ -299,8 +299,9 @@ fn pal_colors_take_the_selected_palette() {
 /// it isn't given the bits, so a zeroed header keeps biSizeImage 0.
 /// Windows 98 SE did so at 8, 16 and 32 bits a pixel for every bitmap it
 /// read: the display's bitmap, a monochrome bitmap and DIB sections of
-/// each depth, BI_BITFIELDS ones included, with either usage, at every
-/// depth, but for the calls it failed (#4417, #4767). Main wrote 0 to
+/// each depth, BI_BITFIELDS ones included, with either usage, top down
+/// and bottom up, at every depth, but for the calls it failed (#4417,
+/// #4767). Main wrote 0 to
 /// biClrUsed at 8, 4 and 1 bits, and the image's size to biSizeImage of
 /// every call but those for a 16-bit display's bitmap at 8, 4 and 1
 /// bits.
@@ -344,21 +345,27 @@ fn the_header_keeps_what_windows_leaves() {
             (32, 3),
         ];
         for (bpp, compression) in depths {
-            for usage in [DIB_RGB_COLORS, DIB_PAL_COLORS] {
-                if usage == DIB_PAL_COLORS && bpp > 8 {
+            for (usage, height) in [
+                (DIB_RGB_COLORS, 2u32.wrapping_neg()),
+                (DIB_RGB_COLORS, 2),
+                (DIB_PAL_COLORS, 2u32.wrapping_neg()),
+                (DIB_PAL_COLORS, 2),
+            ] {
+                // No probe read with DIB_PAL_COLORS and a BI_BITFIELDS header.
+                if usage == DIB_PAL_COLORS && compression == 3 {
                     continue;
                 }
                 for out in [0, OUT] {
                     // 0: a zeroed header, biSizeImage 0 too (full.c's mark=0).
                     for used in [1, 0x5555, 0] {
                         let what = format!(
-                            "{name} at {bpp} bits ({compression}), usage {usage}, out {out:x}, \
-                             biClrUsed {used:x}"
+                            "{name} at {bpp} bits ({compression}), usage {usage}, height \
+                             {height:x}, out {out:x}, biClrUsed {used:x}"
                         );
                         let header = [
                             40,
                             16,
-                            2u32.wrapping_neg(),
+                            height,
                             1 | bpp << 16,
                             compression,
                             if used == 0 { 0 } else { 0xAAAA },
@@ -441,4 +448,24 @@ fn other_calls_get_windows_indices() {
     assert_eq!(set, Some(bytes.len() as u32));
     let read = read(&mut cpu, mem, made, 256, 256, 8);
     assert_eq!(fnv1a(&read.bits), WINDOWS_8, "from CreateBitmap");
+}
+
+/// gdb.c's Z lines: a call with biBitCount 0 fills in the bitmap's
+/// format, zeroes the resolutions and biClrUsed, and leaves
+/// biClrImportant as the caller set it. Main wrote 0 to it.
+#[test]
+fn a_format_query_leaves_clr_important() {
+    let (mut cpu, mem, bitmap) = bitmap_of(16, 2, &[0x1234; 32]);
+    let header = [40, 16, 2, 1, 0, 0, 0x7777, 0x8888, 0x5555, 0x6666];
+    for (i, &word) in header.iter().enumerate() {
+        cpu.bus.guest_write_32(INFO + 4 * i as u32, word);
+    }
+    let args = [mem, bitmap, 0, 2, 0, INFO, DIB_RGB_COLORS];
+    assert_eq!(bitmap::get_di_bits(&mut cpu, &args), Some(2));
+    let fields: Vec<u32> = (3..10)
+        .map(|i| cpu.bus.guest_read_32(INFO + 4 * i))
+        .collect();
+    // 16 bits a pixel, BI_BITFIELDS, 64 bytes, as Windows wrote for the
+    // 16-bit display's bitmap.
+    assert_eq!(fields, [1 | 16 << 16, 3, 64, 0, 0, 0, 0x6666]);
 }
