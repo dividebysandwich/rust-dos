@@ -154,6 +154,16 @@ static void parse(void) {
     invoke(fn(5214), app, (DWORD)info, 0, 0);
     info[0] = original;
     invoke(fn(617), info, 0, 0, 0);
+    args[1] = "abc.txt";
+    args[2] = "extra";
+    args[3] = NULL;
+    *argc = 3;
+    invoke(fn(296), info, 0, 0, 0);
+    info[0] = (DWORD)table;
+    line("forwarded file");
+    invoke(fn(5214), app, (DWORD)info, 0, 0);
+    info[0] = original;
+    invoke(fn(617), info, 0, 0, 0);
   }
   *argc = n;
   *argv = v;
@@ -195,6 +205,8 @@ static int above(HWND target, HWND peer) {
   return 0;
 }
 static void __fastcall menu(DWORD *self) { line("custom command"); }
+static int next_id = 119;
+static void __fastcall marker(DWORD *self) { line("test ID %d", next_id++); }
 static void __fastcall range(DWORD *self) { line("range command"); }
 static void __fastcall cancel_map(DWORD *self) {
   line("map Cancel");
@@ -209,6 +221,7 @@ static DWORD commands[][6] = {
   {WM_COMMAND, 0, IDCANCEL, IDCANCEL, 12, (DWORD)cancel_map},
   {WM_COMMAND, 0, 111, 111, 12, (DWORD)menu},
   {WM_COMMAND, 0, 120, 122, 12, (DWORD)range},
+  {WM_COMMAND, 0, 129, 129, 12, (DWORD)marker},
   {WM_COMMAND, 0, 130, 130, 12, (DWORD)finish},
   {0}
 };
@@ -275,10 +288,15 @@ static DWORD __fastcall init_dialog(DWORD *self) {
                  (LPARAM)GetDlgItem(window, IDCANCEL));
     line("posting commands");
     PostMessageA(window, WM_COMMAND, 111, 0);
+    PostMessageA(window, WM_COMMAND, 129, 0);
     PostMessageA(window, WM_COMMAND, 119, 0);
+    PostMessageA(window, WM_COMMAND, 129, 0);
     PostMessageA(window, WM_COMMAND, 120, 0);
+    PostMessageA(window, WM_COMMAND, 129, 0);
     PostMessageA(window, WM_COMMAND, 121, 0);
+    PostMessageA(window, WM_COMMAND, 129, 0);
     PostMessageA(window, WM_COMMAND, 122, 0);
+    PostMessageA(window, WM_COMMAND, 129, 0);
     PostMessageA(window, WM_COMMAND, 123, 0);
     PostMessageA(window, WM_CLOSE, 0, 0);
     PostMessageA(window, WM_COMMAND, 130, 0);

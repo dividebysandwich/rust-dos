@@ -12,7 +12,9 @@ forward to the default method. The fields retain their defaults.
 A second override forwards each argument to the stock method.
 Embedding and Automation take effect immediately. Print, print-to
 and DDE successively replace the command while the file name stays
-set after DDE. The helper logs the state before and after each call.
+set after DDE. With an ordinary file and one extra argument, the file
+name is set on the first call. The action changes from FileNew to
+FileOpen only on the last call.
 
 The system ANSI MFC42.DLL reports file version 6.0.8447.0. Before
 constructing the application, the helper reads the handle at offset
@@ -43,10 +45,12 @@ Neither of the two ancestor maps has a code-zero command or Close
 entry. The last dialog distinguishes a derived Cancel binding from
 virtual OnCancel. Double-click notifications for OK and Cancel invoke
 neither handler. One posted custom command and three of the five
-IDs around an inclusive range reach signature-12 handlers. The marker
-posted after WM_CLOSE runs before the derived Cancel binding. The
-binding calls stock OnCancel to end the modal loop. The last line
-before completion counts calls whose arguments did not balance.
+IDs around an inclusive range reach signature-12 handlers. A marker
+before each ID distinguishes hits at 120, 121 and 122 from misses at
+119 and 123. The marker posted after WM_CLOSE runs before the
+derived Cancel binding. The binding calls stock OnCancel to end the
+modal loop. The last line before completion counts calls whose
+arguments did not balance.
 
 For a missing checkbox, a range containing no radio controls, and
 EnableWindow and SetWindowText on a detached CWnd, last error stays

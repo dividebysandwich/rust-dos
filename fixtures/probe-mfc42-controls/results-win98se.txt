@@ -54,6 +54,11 @@ before splash=0 embedded=1 automated=1 action=3 [file|||]
 dde splash=0 embedded=1 automated=1 action=4 [file|||]
 before splash=0 embedded=1 automated=1 action=4 [file|||]
 extra splash=0 embedded=1 automated=1 action=4 [file|||]
+forwarded file
+before splash=1 embedded=0 automated=0 action=0 [|||]
+abc.txt splash=1 embedded=0 automated=0 action=0 [abc.txt|||]
+before splash=1 embedded=0 automated=0 action=0 [abc.txt|||]
+extra splash=1 embedded=0 automated=0 action=1 [abc.txt|||]
 exchange self=1 save=0 dlg=1
 returned save=0
 before 6377 above=1 topmost=0
@@ -123,9 +128,14 @@ returned save=0
 nonclick OK Cancel
 posting commands
 custom command
+test ID 119
+test ID 120
 range command
+test ID 121
 range command
+test ID 122
 range command
+test ID 123
 finished commands
 map Cancel
 modal=2
