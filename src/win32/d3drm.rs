@@ -721,8 +721,7 @@ const fn methods<const N: usize>() -> [&'static str; N] {
     result
 }
 
-/// The random seed and the owner and count for frames and devices.
-/// Both records start at zero on the same data page.
+/// Per-process data shared by all Retained Mode roots.
 static VARS: &[Var] = &[
     Var {
         name: "seed",
@@ -739,11 +738,17 @@ static VARS: &[Var] = &[
         ordinal: 0,
         size: 8,
     },
+    Var {
+        name: "texture_defaults",
+        ordinal: 0,
+        size: 8,
+    },
 ];
 
 const VAR_SEED: usize = 0;
 const VAR_FRAME_OWNER: usize = 1;
 const VAR_DEVICE_OWNER: usize = 2;
+const VAR_TEXTURE_DEFAULTS: usize = 3;
 
 /// The DLL's `init`: the seed starts at 1, as the C runtime's rand()'s
 /// does, so the first vector comes from 41, 18467 and 6334.
@@ -823,8 +828,6 @@ super::not_written_handlers! {
     rm_set_search_path: "IDirect3DRM::SetSearchPath" => E_NOTIMPL,
     rm_add_search_path: "IDirect3DRM::AddSearchPath" => E_NOTIMPL,
     rm_get_search_path: "IDirect3DRM::GetSearchPath" => E_NOTIMPL,
-    rm_set_default_texture_colors: "IDirect3DRM::SetDefaultTextureColors" => E_NOTIMPL,
-    rm_set_default_texture_shades: "IDirect3DRM::SetDefaultTextureShades" => E_NOTIMPL,
     rm_get_devices: "IDirect3DRM::GetDevices" => E_NOTIMPL,
     rm_get_named_object: "IDirect3DRM::GetNamedObject" => E_NOTIMPL,
     rm_enumerate_objects: "IDirect3DRM::EnumerateObjects" => E_NOTIMPL,
@@ -837,6 +840,25 @@ super::not_written_handlers! {
     rm3_create_clipped_visual: "IDirect3DRM3::CreateClippedVisual" => E_NOTIMPL,
     rm3_set_options: "IDirect3DRM3::SetOptions" => E_NOTIMPL,
     rm3_get_options: "IDirect3DRM3::GetOptions" => E_NOTIMPL,
+}
+
+// The three interfaces change independent defaults for future
+// textures, even on a different root. Releasing the last root does
+// not reset either value. See fixtures/probe-d3drm-defaults.
+//
+// XOR with the initial value so a zero-filled record (including in
+// an older loaded DLL) means 8 colors and 16 shades, while a caller
+// can still request zero.
+fn rm_set_default_texture_colors(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let at = super::stubs::var_address(dll_index(), VAR_TEXTURE_DEFAULTS);
+    cpu.bus.guest_write_32(at, args[1] ^ 8);
+    Some(D3DRM_OK)
+}
+
+fn rm_set_default_texture_shades(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let at = super::stubs::var_address(dll_index(), VAR_TEXTURE_DEFAULTS);
+    cpu.bus.guest_write_32(at + 4, args[1] ^ 16);
+    Some(D3DRM_OK)
 }
 
 /// Direct3DRMCreate(lplpDirect3DRM): a new Direct3DRM object, its
