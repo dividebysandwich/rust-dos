@@ -136,7 +136,8 @@ static void events(void) {
   line("timeout=%u",one(4167,lock,0));
   line("not held=%d",lock[2]==0);
   zero(663,ev);
-  line("closed=%d",WaitForSingleObject(h,0)==WAIT_FAILED);
+  line("closed=%d cleared=%d",WaitForSingleObject(h,0)==WAIT_FAILED,
+       ev[1]==0);
   four(348,ev,TRUE,TRUE,0,0);
   h=(HANDLE)ev[1];
   two(521,lock,ev,FALSE);
@@ -163,6 +164,15 @@ static void events(void) {
   ev[1]=ptr(h);
   zero(663,second);
   zero(663,ev);
+  one(543,sync,0);
+  sync[1]=ptr(CreateEventA(NULL,TRUE,FALSE,NULL));
+  CloseHandle((HANDLE)sync[1]);
+  zero(803,sync);
+  line("base already closed cleared=%d",sync[1]==0);
+  four(348,ev,FALSE,TRUE,0,0);
+  CloseHandle((HANDLE)ev[1]);
+  zero(663,ev);
+  line("event already closed cleared=%d",ev[1]==0);
 }
 static void entry(DWORD *self,HKEY key,DWORD type,char *bytes,DWORD size) {
   DWORD out,len;
@@ -333,11 +343,15 @@ static void dc_text(int separate) {
 static void attributes(DWORD *dc) {
   HDC h=(HDC)dc[1];
   DWORD font=((DWORD (WINAPI *)(HFONT))fn(2860))(GetStockObject(ANSI_FIXED_FONT));
-  DWORD color=GetTextColor(h),bk=GetBkColor(h);
-  DWORD returned=method(dc,14,0x102030);
-  DWORD background=method(dc,13,0x405060);
-  DWORD old=method(dc,12,font);
-  line("attrs=%d,%d,%d updated=%d,%d,%d",returned==color,background==bk,!!old,
+  HFONT original=GetCurrentObject(h,OBJ_FONT);
+  DWORD color=0x304050,bk=0x506070,returned,background,old;
+  SetTextColor(h,color);
+  SetBkColor(h,bk);
+  returned=method(dc,14,0x102030);
+  background=method(dc,13,0x405060);
+  old=method(dc,12,font);
+  line("attrs=%d,%d,%d updated=%d,%d,%d",returned==color,background==bk,
+       old && ((DWORD *)old)[1]==ptr(original),
        GetTextColor(h)==0x102030,GetBkColor(h)==0x405060,
        GetCurrentObject(h,OBJ_FONT)==GetStockObject(ANSI_FIXED_FONT));
   if (old) method(dc,12,old);

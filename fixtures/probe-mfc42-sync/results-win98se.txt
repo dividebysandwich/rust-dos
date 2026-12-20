@@ -40,7 +40,7 @@ release=1 held=0
 after release signaled=0
 timeout=0
 not held=1
-closed=1
+closed=1 cleared=1
 manual lock=1
 manual release=1
 manual signaled=1
@@ -50,6 +50,8 @@ reopen retained=1
 shared=1
 still reset=1
 empty handle=1
+base already closed cleared=1
+event already closed cleared=1
 default=fallback self=1
 type=1 size=1 length=0 prefix=0
 type=1 size=6 length=2 prefix=97
