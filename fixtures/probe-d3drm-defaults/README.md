@@ -7,19 +7,23 @@ IDirect3DRM, IDirect3DRM2 and IDirect3DRM3 vtables, include/d3drmobj.h
 for the corresponding texture interfaces and include/d3drmdef.h for
 D3DRMIMAGE.
 
-Root slots 28 and 29 set the color and shade counts. Each group first
-keeps an old texture alive. After each change, the three samples are
-fresh textures created in interface order 1, 2, 3. Texture slots 25 and
-26 read the shade and color counts. Initial values are 16 shades and 8
-colors. Only fresh textures pick up changes, even from a second root
-(other). Changing a texture through slots 15 and 16 (instance) leaves
-the next one (fresh) alone.
+Root slots 28 and 29 set the color and shade counts. Texture slots
+25 and 26 read the shade and color counts. Initial values are 16
+shades and 8 colors. The first root requests 32 shades as LEGO Island
+does. The second and third interfaces request 64 and 128 respectively.
+
+Each group keeps an old texture alive. The separate root sees the new
+shade count immediately (other-shades), before the color count changes.
+Each set of three samples (shades or both) uses fresh textures created
+in interface order 1, 2, 3. Only fresh textures pick up changes.
+Changing one texture through slots 15 and 16 (instance) leaves the next
+one (fresh) alone.
 
 After releasing all root references and recreating the root in the
-same process with the library still loaded, the defaults remain 64
-shades and 128 colors (new). Both setters succeed and retain even the
-zero and 512 values in the final series. The helper uses textures to
-observe Windows' defaults. It does not test rendering.
+same process with the library still loaded, the defaults remain 128
+shades and 64 colors (new). The final series uses IDirect3DRM version
+1 only. Both setters succeed and retain even the zero and 512 values
+tested there. The helper does not test rendering.
 
 Use an x86 Visual Studio developer shell. In PowerShell, set `$root`
 to the checkout, `$image` to the Windows 98 SE reference disk, `$box`

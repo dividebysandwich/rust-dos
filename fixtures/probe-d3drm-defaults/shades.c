@@ -72,10 +72,11 @@ void start(void) {
     line("root=%d",i+1);
     old=texture(r[i]);
     show("before",old);
-    change(r[i],29,16U<<i);
+    change(r[i],29,32U<<i);
+    sample("other-shades",other);
     for (j=0;j<3;++j) sample("shades",r[j]);
     show("old",old);
-    change(r[i],28,32U<<i);
+    change(r[i],28,16U<<i);
     for (j=0;j<3;++j) sample("both",r[j]);
     show("old",old);
     sample("other",other);
