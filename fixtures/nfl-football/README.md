@@ -351,20 +351,30 @@ Main at fa02a7e75:
 - **What it shows:** the game's saves and loads, and its way out. Save
   as writes `C:\NFL\FIXTURE.GAM` and puts "fixture" in the window's
   title. The Open dialog lists it under Games, with nothing under
-  Leagues (#4694), and OK opens it: the title says "FIXTURE" and the
-  game is back at its first offensive play. The two message boxes of
-  File, Exit open and take their clicks, through CTL3D's hook on them
-  (#4594), and the game ends at the `C:\NFL>` prompt.
-- **Waits:** `stadium`, `cointoss` (the referee's call of who
-  receives), `field` and `field2` (the field after Cancel), `saveas` and
-  `open` (the dialogs), `saved` (the field with the new title),
-  `exitask`, `savegame` and `prompt` are pictures that stay until the
-  next click. The coin toss's flag waves and the play dialog's clock
-  counts down, so North and the clicks on Cancel come at fixed times
-  after `cointoss` and `open`: 2 s for North, 6 s for the first Cancel,
-  3.9 s for the second.
+  Leagues, and OK opens it: the title says "FIXTURE" and the game is
+  back at its first offensive play. The two message boxes of File, Exit
+  open and take their clicks, through CTL3D's hook on them (#4594), and
+  the game ends at the `C:\NFL>` prompt.
+- **Setup:** `depth8.conf`, with `C:\NFL` as the game's setup left it:
+  no saved game (`.GAM`) and no league (`.LGE`). The Open dialog lists
+  both, so another saved game there can take the place in the Games
+  list that the plan clicks, and a league fills the Leagues list.
+- **Waits:** `stadium`, `field` and `field2` (the field after Cancel),
+  `saveas` and `open` (the dialogs), `saved` (the field with the new
+  title), `exitask`, `savegame` and `prompt` are pictures that stay
+  until the next click. `cointoss` is one picture of the coin toss: the
+  referee's call of who receives, with the flag at one point of its
+  wave. No picture of that screen stays, as the flag waves and the call
+  gives way to North and South by itself. So North, and the clicks on
+  Cancel in the play dialog, whose clock counts down, come at fixed
+  times after `cointoss` and `open`: 2 s for North, 6 s for the first
+  Cancel, 3.9 s for the second.
 - **Limits:** no league: the Leagues list stays empty, so the scene
   doesn't show #4017, where a click on a league opened the saved game.
+  The Open dialog's LB_SETCURSEL with FFFFh (#4694) goes to that empty
+  list, which has nothing selected whether FFFFh is read as -1 or as
+  65535: the scene runs #4694's code, and nothing it shows depends on
+  it.
 
 ### Results
 
