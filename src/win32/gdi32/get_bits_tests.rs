@@ -292,42 +292,71 @@ fn pal_colors_take_the_selected_palette() {
     check_pal_words(&mut cpu, mem, bitmap, logical, "realized");
 }
 
-/// What full.c's U and V lines show: GetDIBits leaves biClrUsed,
-/// biClrImportant and both resolutions as the caller set them, writes
-/// the depth's whole table whatever biClrUsed holds, and writes
-/// biSizeImage only when it isn't given the bits. That holds for a
-/// 16-bit display's bitmap, a monochrome bitmap and a DIB section, at
-/// every depth, with either usage. Main wrote 0 to biClrUsed at 8, 4
-/// and 1 bits, and the image's size to biSizeImage of every bitmap but
-/// the 16-bit display's.
+/// What full.c's U and V lines and gdb.c show: GetDIBits leaves
+/// biClrUsed, biClrImportant and both resolutions as the caller set
+/// them, whatever biClrUsed holds, writes the depth's whole table (or
+/// the three masks for BI_BITFIELDS), and writes biSizeImage only when
+/// it isn't given the bits. Windows 98 SE did so for every bitmap it
+/// read: a 16-bit display's bitmap, a monochrome bitmap and DIB
+/// sections of each depth, BI_BITFIELDS ones included, with either
+/// usage, at every depth. Main wrote 0 to biClrUsed at 8, 4 and 1 bits,
+/// and the image's size to biSizeImage of every call but those for a
+/// 16-bit display's bitmap at 8, 4 and 1 bits.
 #[test]
 fn the_header_keeps_what_windows_leaves() {
     let (mut cpu, mem, high) = bitmap_of(16, 2, &[0x1234; 32]);
     // A DIB section's bits come from the process's pages.
     crate::win32::memory::init_test_pool(&mut cpu.bus);
     let mono = bitmap::create_bitmap(&mut cpu, &[16, 2, 1, 1, 0]).unwrap();
-    let section_header = [40, 16, 2, 1 | 8 << 16, 0, 0, 0, 0, 0, 0];
-    for (i, &word) in section_header.iter().enumerate() {
-        cpu.bus.guest_write_32(SECTION + 4 * i as u32, word);
+    // An 8-bit section, and a 32-bit BI_BITFIELDS one, as Wine's
+    // bitmap.c:1999 reads.
+    let mut sections = Vec::new();
+    for (bpp, compression) in [(8, 0), (32, 3)] {
+        let header = [40, 16, 2, 1 | bpp << 16, compression, 0, 0, 0, 0, 0];
+        for (i, &word) in header.iter().enumerate() {
+            cpu.bus.guest_write_32(SECTION + 4 * i as u32, word);
+        }
+        for (i, mask) in [0xFF_0000, 0xFF00, 0xFF].into_iter().enumerate() {
+            cpu.bus.guest_write_32(SECTION + 40 + 4 * i as u32, mask);
+        }
+        let args = [0, SECTION, DIB_RGB_COLORS, SECTION_BITS, 0, 0];
+        sections.push(bitmap::create_dib_section(&mut cpu, &args).unwrap());
     }
-    let args = [0, SECTION, DIB_RGB_COLORS, SECTION_BITS, 0, 0];
-    let section = bitmap::create_dib_section(&mut cpu, &args).unwrap();
-    assert!(high != 0 && mono != 0 && section != 0);
-    for (bitmap, name) in [(high, "16-bit"), (mono, "monochrome"), (section, "section")] {
-        for bpp in [8, 4, 1, 16, 24, 32] {
+    let bitmaps = [
+        (high, "16-bit"),
+        (mono, "monochrome"),
+        (sections[0], "8-bit section"),
+        (sections[1], "32-bit BI_BITFIELDS section"),
+    ];
+    for (bitmap, name) in bitmaps {
+        assert_ne!(bitmap, 0, "{name}");
+        let depths = [
+            (8, 0),
+            (4, 0),
+            (1, 0),
+            (16, 0),
+            (24, 0),
+            (32, 0),
+            (16, 3),
+            (32, 3),
+        ];
+        for (bpp, compression) in depths {
             for usage in [DIB_RGB_COLORS, DIB_PAL_COLORS] {
-                if usage == DIB_PAL_COLORS && (bpp > 8 || bitmap != high) {
+                if usage == DIB_PAL_COLORS && bpp > 8 {
                     continue;
                 }
                 for out in [0, OUT] {
                     for used in [1, 0x5555] {
-                        let what = format!("{name} at {bpp} bits, usage {usage}, out {out:x}");
+                        let what = format!(
+                            "{name} at {bpp} bits ({compression}), usage {usage}, out {out:x}, \
+                             biClrUsed {used:x}"
+                        );
                         let header = [
                             40,
                             16,
                             2u32.wrapping_neg(),
                             1 | bpp << 16,
-                            0,
+                            compression,
                             0xAAAA,
                             0x7777,
                             0x8888,
@@ -356,7 +385,11 @@ fn the_header_keeps_what_windows_leaves() {
                             .chunks(entry)
                             .filter(|e| e.iter().any(|&b| b != 0xCD))
                             .count();
-                        let want = if bpp <= 8 { 1 << bpp } else { 0 };
+                        let want = match (bpp, compression) {
+                            (..=8, _) => 1 << bpp,
+                            (_, 3) => 3,
+                            _ => 0,
+                        };
                         assert_eq!(written, want, "the entries written, {what}");
                     }
                 }
