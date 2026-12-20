@@ -105,7 +105,7 @@ def main():
               f"{s['end']:.1f} ms (grab before {s['end_before']:.1f}): span "
               f"{s['span']:.1f} ms (between {s['low']:.1f} and {s['high']:.1f}); "
               f"{s['helmets']} of {len(helmets)} helmet frames, "
-              f"{s["others"]} caught while drawn"
+              f"{s['others']} caught while drawn"
               + ("" if s["first_is_helmet"] else ", the first of them one of those"))
     if len(spans) > 1:
         mean = sum(spans) / len(spans)
