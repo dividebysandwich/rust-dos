@@ -1442,12 +1442,24 @@ pub fn pat_blt(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     Some(blit(cpu, r.0, r.1.map(|v| v as i32), None, rop) as u32)
 }
 
+/// A coordinate or size of BitBlt's or StretchBlt's: Windows 98 SE keeps
+/// its low 16 bits ("edge wrap BitBlt at 65534: 1 err 0 row
+/// 0011111111111111", "at -2147483647: 1 err 0 row 1000011111111111",
+/// "edge wrap BitBlt from source x at 65534: 1 err 0 row
+/// 1111001111111111" in results-edge-win98se-86box.txt; "wrap2 BitBlt
+/// width 65539: 1 err 0 row 0001111111111111", "StretchBlt source height
+/// 65538: 1 err 0 column 0000000011111111" in
+/// results-wrap2-win98se-86box.txt).
+fn coord(v: u32) -> i32 {
+    v as u16 as i16 as i32
+}
+
 /// BitBlt(dst, x, y, width, height, src, xsrc, ysrc, rop).
 pub fn bit_blt(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let rop = args[8];
-    let dst = [args[1], args[2], args[3], args[4]].map(|v| v as i32);
+    let dst = [args[1], args[2], args[3], args[4]].map(coord);
     let src = if uses_source((rop >> 16) as u8) {
-        Some((args[5], [args[6] as i32, args[7] as i32, dst[2], dst[3]]))
+        Some((args[5], [coord(args[6]), coord(args[7]), dst[2], dst[3]]))
     } else {
         None
     };
@@ -1462,12 +1474,9 @@ pub fn bit_blt(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 /// rop).
 pub fn stretch_blt(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let rop = args[10];
-    let dst = [args[1], args[2], args[3], args[4]].map(|v| v as i32);
+    let dst = [args[1], args[2], args[3], args[4]].map(coord);
     let src = if uses_source((rop >> 16) as u8) {
-        Some((
-            args[5],
-            [args[6], args[7], args[8], args[9]].map(|v| v as i32),
-        ))
+        Some((args[5], [args[6], args[7], args[8], args[9]].map(coord)))
     } else {
         None
     };
@@ -1502,12 +1511,15 @@ pub fn stretch_blt(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 ///   to a window: ... 4x4 5", against "8-bit section to mono from 4x5: 4x6
 ///   1", "screen-format to 8-bit section from 4x5: 4x6 1", "target
 ///   mirrored across", "source mirrored down");
-/// - into the printer, as the HP LaserJet's: from a section its rows in
-///   a print job, 1 outside one; from a bitmap of GDI's the same as
-///   between two, but 0 at its size and one pixel larger both ways
-///   (results-prnrows-win98se-86box.txt, below);
+/// - into the printer, as the HP LaserJet's: from a section its rows on
+///   a page, 1 before StartPage or outside a job; from a bitmap of GDI's
+///   the same as between two, but 0 at its size and one pixel larger
+///   both ways; from a window, the screen or a display DC 0 (below);
 /// - else 1 ("rule30 16 bits mono to 1-bit section: BitBlt 1, StretchBlt
 ///   grow 1, shrink 1").
+///
+/// Sizes negative the same way in the target and the source count as
+/// their sizes, but from a section (below).
 fn blit_answer(
     cpu: &mut Cpu,
     hdst: u32,
@@ -1515,14 +1527,45 @@ fn blit_answer(
     src: Option<(u32, [i32; 4])>,
     rop: u32,
 ) -> u32 {
-    // Into a printer: whether it is in a print job.
-    let printer = super::print::is_printer_dc(cpu, hdst).then(|| super::print::in_job(cpu, hdst));
+    // Into a printer, not its information context: whether it has a
+    // page started.
+    let printer = (super::print::is_printer_dc(cpu, hdst) && !super::print::is_info(cpu, hdst))
+        .then(|| super::print::on_page(cpu, hdst));
+    // The blit leaves error 87 (below).
+    let mut invalid = false;
     let answer = src.and_then(|(hsrc, s)| {
         // A blit of no size draws nothing and gives back 1 ("rule11
-        // 8-bit section on white 0,16 from 0,0,8,0: 1", "rule35").
-        if dst[2] <= 0 || dst[3] <= 0 || s[2] <= 0 || s[3] <= 0 {
+        // 8-bit section on white 0,16 from 0,0,8,0: 1", "rule35"), but
+        // from a window, the screen or a display DC into the printer it
+        // leaves error 87 where the target has none ("prnwin from a
+        // window: ... 0x6 from 4x5 1/87 4x6 from 0x5 1/0" in
+        // results-prnwin-win98se-86box.txt).
+        if dst[2] == 0 || dst[3] == 0 || s[2] == 0 || s[3] == 0 {
+            invalid = printer.is_some() && s[2] != 0 && s[3] != 0 && screen_dc(cpu, hsrc);
             return None;
         }
+        // Mirrored, it gives back 1. Sizes negative the same way in the
+        // target and the source don't mirror: those are taken as their
+        // sizes, but from a DIB section into a bitmap of GDI's, a
+        // window, the screen or the printer, which gives back 1 for them
+        // ("mirr mono to mono: -4x6 from -4x5 4/0 4x-6 from 4x-5 4/0
+        // -4x-6 from -4x-5 4/0 -4x5 from -4x5 1/0 -4x4 from -4x5 5/0",
+        // "mirr a window to mono: -4x6 from -4x5 4/0", "mirr mono to the
+        // printer: -4x6 from -4x5 4/0 ... -4x5 from -4x5 0/0", "mirr
+        // 8-bit section to 8-bit section: -4x6 from -4x5 4/0", against
+        // "mirr 8-bit section to screen-format: -4x6 from -4x5 1/0 ... 4x6
+        // from 4x5 5/0", in results-mirr-win98se-86box.txt).
+        // Into the printer from a window, the screen or a display DC it
+        // gives back 0 and from a DIB section 1, both with error 87
+        // ("prnwin from a window: ... -4x6 from 4x5 0/87", "prnwin from
+        // 8-bit section: ... -4x6 from 4x5 1/87").
+        if (dst[2] < 0) != (s[2] < 0) || (dst[3] < 0) != (s[3] < 0) {
+            let screen = screen_dc(cpu, hsrc);
+            invalid = printer.is_some() && (screen || section_dc(cpu, hsrc));
+            return (printer.is_some() && screen).then_some(0);
+        }
+        let negative = dst[2] < 0 || dst[3] < 0;
+        let (dst, s) = (dst.map(i32::abs), s.map(i32::abs));
         let g = gdi(cpu);
         // A memory DC's bitmap: a DIB section or not, its bits, height.
         let kind = |h: u32| {
@@ -1536,27 +1579,42 @@ fn blit_answer(
             }
         };
         // A window, the screen or a display DC as the source counts as a
-        // bitmap of GDI's.
-        let (from_section, height) = match kind(hsrc)? {
+        // bitmap of GDI's, but into the printer.
+        let screen = kind(hsrc)?;
+        let (from_section, height) = match screen {
             Some((section, _, height)) => (section, height),
             None => (false, 0),
         };
         let stretched = (s[2], s[3]) != (dst[2], dst[3]);
         let (dw, dh) = (dst[2] - s[2], dst[3] - s[3]);
         let near = dw.abs() <= 1 && dh.abs() <= 1;
-        if let Some(in_job) = printer {
+        if let Some(on_page) = printer {
+            // A window, the screen or a display DC, and a DIB section
+            // with sizes negative, leave error 87 ("prnwin from a window:
+            // 4x6 from 4x5 0/87", "prnwin from 8-bit section: 4x6 from 4x5
+            // 5/0 -4x6 from 4x5 1/87" in results-prnwin-win98se-86box.txt;
+            // "mirr 8-bit section to the printer: -4x6 from -4x5 1/87").
+            invalid = screen.is_none() || from_section && negative;
             // Into the HP LaserJet's page a DIB section gives back rows
-            // as into a bitmap, in a print job; a bitmap of GDI's the
-            // same as between two such bitmaps, but 0 at its size, by
-            // BitBlt too, and one pixel larger both ways, though it
-            // draws ("prnrows mono BitBlt 4x5: 0, bytes 99 sum 5918782B"
-            // as "8-bit section BitBlt 4x5: 5", in
+            // as into a bitmap, once StartPage started it; a bitmap of
+            // GDI's the same as between two such bitmaps, but 0 at its
+            // size, by BitBlt too, and one pixel larger both ways, and a
+            // window, the screen or a display DC 0, though they draw
+            // ("prnrows mono BitBlt 4x5: 0, bytes 99 sum 5918782B" as
+            // "8-bit section BitBlt 4x5: 5", in
             // results-prnrows-win98se-86box.txt; "srcrows 8-bit section
             // to the printer: 4x6 1" outside a job in
-            // results-srcrows-win98se-86box.txt).
+            // results-srcrows-win98se-86box.txt; "edge printer from
+            // 8-bit section before StartPage rop CC0020: 4x6 1/0", "from
+            // a window rop CC0020: 4x6 0/87 4x4 0/87", "from 24-bit
+            // section rop CC0020: 4x6 5/0", "from mono rop 330008: 4x6
+            // 4/0" in results-edge-win98se-86box.txt; "wrap2 page from a
+            // window: 0 err 87, file 47655 bytes" against "from nothing:
+            // -1 err 0, file 47 bytes" in
+            // results-wrap2-win98se-86box.txt).
             return if from_section {
-                in_job.then_some(if stretched { s[3] } else { dst[3] })
-            } else if !stretched || (dw, dh) == (1, 1) {
+                (on_page && !negative).then_some(if stretched { s[3] } else { dst[3] })
+            } else if screen.is_none() || !stretched || (dw, dh) == (1, 1) {
                 Some(0)
             } else if near {
                 Some(if dh == 1 { s[2] } else { s[3] })
@@ -1566,6 +1624,9 @@ fn blit_answer(
         }
         let to = kind(hdst)?;
         if from_section && to.is_none_or(|(section, bpp, _)| !section && bpp > 1) {
+            if negative {
+                return None;
+            }
             return Some(match (stretched, to) {
                 (true, _) => s[3],
                 (false, None) => height.abs(),
@@ -1582,11 +1643,33 @@ fn blit_answer(
             _ => Some(s[3]),
         }
     });
-    if blit_marked(cpu, hdst, dst, src, rop) {
+    let done = blit_marked(cpu, hdst, dst, src, rop);
+    // Its first in a new printer DC too ("wrap2 page from a window: 0 err
+    // 87" in results-wrap2-win98se-86box.txt).
+    if invalid {
+        set_error(cpu, ERROR_INVALID_PARAMETER);
+    }
+    if done {
         answer.map_or(1, |v| v as u32)
     } else {
         0
     }
+}
+
+/// Whether `hdc` is a memory DC holding a DIB section.
+fn section_dc(cpu: &mut Cpu, hdc: u32) -> bool {
+    let g = gdi(cpu);
+    g.dc(hdc)
+        .filter(|d| d.kind == dc::MEMORY)
+        .and_then(|d| g.bitmap(d.attrs.bitmap))
+        .is_some_and(|b| b.dib.is_some())
+}
+
+/// Whether `hdc` is a window's DC, the screen's or a display DC.
+fn screen_dc(cpu: &mut Cpu, hdc: u32) -> bool {
+    gdi(cpu)
+        .dc(hdc)
+        .is_some_and(|d| matches!(d.kind, dc::DISPLAY | dc::WINDOW))
 }
 
 fn blit_marked(
@@ -1596,6 +1679,13 @@ fn blit_marked(
     src: Option<(u32, [i32; 4])>,
     rop: u32,
 ) -> bool {
+    // The printer's information context has no page: a blit into it
+    // fails, with no error ("edge printer from mono into the IC rop
+    // CC0020: 4x6 0/0", "from 8-bit section into the IC rop CC0020: 4x6
+    // 0/0" in results-edge-win98se-86box.txt).
+    if super::print::is_info(cpu, hdst) {
+        return false;
+    }
     let (target, into) = gdi(cpu)
         .dc(hdst)
         .map_or((0, None), |d| (d.attrs.bitmap, Some(d.kind)));
@@ -1840,8 +1930,9 @@ pub fn blit(
             };
             let into = (ddc.kind == dc::MEMORY).then_some(ddc.attrs.bitmap);
             // Sizes compared unwrapped, so a copy whose ends wrapped
-            // past i32 isn't taken for one mirrored both ways (no probe
-            // reaches such a copy).
+            // past i32 isn't taken for one mirrored both ways. BitBlt and
+            // StretchBlt keep 16 bits of a coordinate (`coord`), so only
+            // a mapping mode's scale takes one that far.
             let size = |a: i32, b: i32| i64::from(b) - i64::from(a);
             // A source of no width or height into a target of some draws
             // nothing and succeeds, from a DIB section or a bitmap of

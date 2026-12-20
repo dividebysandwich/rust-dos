@@ -130,4 +130,12 @@ if command -v wcl >/dev/null; then
     # draw (README, "DELE16.EXE"):
     INCLUDE="$WATCOM/h:$WATCOM/h/nt" wcl386 -q -bt=nt -l=nt_win -fe=SRCROWS.EXE srcrows.c
     INCLUDE="$WATCOM/h:$WATCOM/h/nt" wcl386 -q -bt=nt -l=nt_win -fe=PRNROWS.EXE prnrows.c
+    # EDGE.EXE with PRN16.EXE, WRAP2.EXE, PRNWIN.EXE, MIRR.EXE and
+    # ERRS.EXE, the cases the evidence pass found unprobed (README,
+    # "DELE16.EXE"):
+    wcl -q -bt=windows -l=windows -zW -fe=PRN16.EXE prn16.c
+    for p in edge wrap2 prnwin mirr errs; do
+        INCLUDE="$WATCOM/h:$WATCOM/h/nt" wcl386 -q -bt=nt -l=nt_win \
+            -fe="$(echo $p | tr a-z A-Z).EXE" $p.c
+    done
 fi

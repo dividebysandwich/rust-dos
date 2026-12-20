@@ -1,6 +1,7 @@
 /* What BitBlt and StretchBlt give back from a window, the screen and a
-   display DC, into each kind of target, and from each kind into the
-   default printer: the sizes of rows16.c. Built with Open Watcom's
+   display DC into a monochrome bitmap, one of the screen's format, an
+   8-bit section, a window and the screen, and from the first three into
+   the default printer: the sizes of rows16.c. Built with Open Watcom's
    wcl386 for Win32 (SRCROWS.EXE). Writes C:\EMFPRB\SRCROWS.TXT. */
 #include <windows.h>
 

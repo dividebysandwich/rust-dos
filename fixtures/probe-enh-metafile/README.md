@@ -933,8 +933,7 @@ WinG 1.0's `WinGStretchBlt` and `WinGBitBlt`, with `WING.DLL`,
 (they aren't in this folder): both give back GDI's values, between two
 WinG DCs as between two sections and into a window as from a section
 ("wing WING32.DLL to a WinG DC: 4x6 4 ...", "wing WING.DLL to a
-window: ... 4x5 12"). `WING32.DLL`'s own code does the same: its
-`WinGStretchBlt` returns what GDI32's `StretchBlt` returned.
+window: ... 4x5 12").
 
 The emulator gives the same lines for all three, but for the section
 cases of `ROWS16.EXE` (#4750) and `GetVersion`'s DOS version (#3795).
@@ -942,8 +941,9 @@ cases of `ROWS16.EXE` (#4750) and `GetVersion`'s DOS version (#3795).
 `SRCROWS.EXE` (`srcrows.c`, Open Watcom's `wcl386`;
 `results-srcrows-win98se-86box.txt`,
 `results-srcrows-trio64-win98se-86box.txt`, the same on both cards)
-blits the same sizes from a window, the screen and a display DC into
-each kind of target, and from each kind of bitmap into the HP LaserJet
+blits the same sizes from a window, the screen and a display DC into a
+monochrome bitmap, a bitmap of the screen's format, an 8-bit section, a
+window and the screen, and from the first three into the HP LaserJet
 Series II, which it installs as `emfprb.c` does ("Other desktops and
 the printer"). A window, the screen and a display DC give back what a
 bitmap of GDI's does: rows and widths into another such bitmap, a
@@ -966,6 +966,77 @@ the same size, which gives 5 or 9 ("prnrows mono BitBlt 4x5: 0, bytes
 5918782B"), and none is the blank page's ("blank page: bytes 47"). The
 emulator's printer gives back the LaserJet's answers
 (`draw::blit_answer`).
+
+`EDGE.EXE` (`edge.c`; `results-edge-win98se-86box.txt`,
+`results-edge-trio64-win98se-86box.txt`) checks what the evidence pass
+on those found unprobed:
+
+- **Coordinates past 16 bits.** `BitBlt` and `StretchBlt` keep the low
+  16 bits of a coordinate: at 65534 a copy draws at -2, at 0x80000001
+  at 1, and so does a source's x ("edge wrap BitBlt at 65534: 1 err 0
+  row 0011111111111111", "edge wrap BitBlt from source x at 65534: 1
+  err 0 row 1111001111111111"). `WRAP2.EXE` (`wrap2.c`;
+  `results-wrap2-win98se-86box.txt`,
+  `results-wrap2-trio64-win98se-86box.txt`) shows the same for y, the
+  sizes and the source's corner and size ("wrap2 BitBlt width 65539: 1
+  err 0 row 0001111111111111", "wrap2 StretchBlt source height 65538:
+  1 err 0 column 0000000011111111"). The emulator does the same
+  (`draw::coord`).
+- **Sources that run back past their left or top edge.** Each copy
+  gives back 1, from a monochrome bitmap and one of the screen's format
+  ("edge back mono from 1,0 by -4,1: 1"). The pixels read from past the
+  edge differ from run to run and between the cards: "edge back mono
+  from 0,2 by 1,-8: 1 err 87 column 1010110011111111" in
+  `results-edge-win98se-86box.txt`, "1010111011111111" in the ViRGE's
+  first run (`results-edge-run1-win98se-86box.txt`, whose `PRN16.EXE`
+  named the LaserJet's driver itself) and in the Trio64's second,
+  "1010111111111111" in the Trio64's first
+  (`results-edge-run1-trio64-win98se-86box.txt`). The emulator's are
+  black (#4748).
+- **The printer.** Into the LaserJet: a section before `StartPage`
+  gives back 1, as outside a job ("edge printer from 8-bit section
+  before StartPage rop CC0020: 4x6 1/0"), a bitmap of GDI's what it
+  gives on a page; sections of 1, 24 and 32 bits give back what the
+  8-bit one does, and so do the other raster operations; a window, the
+  screen and a display DC give back 0 ("edge printer from a window rop
+  CC0020: 4x6 0/87"); blits into its information context give back 0
+  ("edge printer from mono into the IC rop CC0020: 4x6 0/0"). Win16's
+  blits into it, from `PRN16.EXE` (`prn16.c`, Open Watcom's `wcl`),
+  which `EDGE.EXE` runs, give back what Win32's do ("prn16 mono to the
+  printer: 4x6 4 4x4 5 5x5 5 5x6 0 4x7 1 4x5 0 8x9 1; BitBlt 4x5 0").
+  `WRAP2.EXE` prints a page with one blit from a window, the screen
+  and a display DC: each gives back 0 and leaves error 87 in a new DC,
+  and the page has the blit ("wrap2 page from a window: 0 err 87, file
+  47655 bytes" against "from nothing: -1 err 0, file 47 bytes").
+  `PRNWIN.EXE` (`prnwin.c`; `results-prnwin-win98se-86box.txt`,
+  `results-prnwin-trio64-win98se-86box.txt`) blits once into each new
+  printer DC: from a window, the screen and a display DC every blit
+  gives back 0 with error 87, mirrored too, but 1 where the target has
+  no size (still 87) or the source has none (no error); a section
+  mirrored gives back 1 with error 87.
+- **Other desktops.** On the 8-, 24- and 32-bit desktops the answers
+  are the 16-bit desktop's ("edge depth 24 8-bit section to a window:
+  4x6 5 4x4 5 ... 4x5 12").
+
+`MIRR.EXE` (`mirr.c`; `results-mirr-win98se-86box.txt`,
+`results-mirr-trio64-win98se-86box.txt`) blits with the target's and
+the source's sizes negative the same way, which doesn't mirror: those
+are taken as their sizes ("mirr mono to mono: -4x6 from -4x5 4/0"),
+between bitmaps of GDI's, two sections and into the printer, but from
+a section into a bitmap of GDI's, a window or the printer they give
+back 1 ("mirr 8-bit section to screen-format: -4x6 from -4x5 1/0"
+against "4x6 from 4x5 5/0"), into the printer with error 87.
+
+`ERRS.EXE` (`errs.c`; `results-errs-win98se-86box.txt`,
+`results-errs-trio64-win98se-86box.txt`, the same on both cards) logs
+the error each of a series of blits leaves on new DCs of each pair of
+kinds, and on two printer pages. Windows 98 SE leaves error 87 after
+many blits that succeed, depending on the kinds and on the DC's earlier
+blits ("errs mono to mono first T: T1/0 G1/0 S1/0 H1/0 T1/87"); the
+emulator leaves none (#4669). Their answers are the emulator's.
+
+The emulator gives the same answers as Windows for all of these
+probes; the errors differ only where #4669 says.
 
 ## Skipper & Skito's own pages
 

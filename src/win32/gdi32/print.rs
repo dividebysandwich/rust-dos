@@ -245,9 +245,14 @@ fn printer_of(cpu: &Cpu, hdc: u32) -> Option<Printing> {
     cpu.bus.win32.gdi.dc(hdc)?.print.0.clone()
 }
 
-/// Whether the printer DC `hdc` is in a print job (StartDoc).
-pub(super) fn in_job(cpu: &Cpu, hdc: u32) -> bool {
-    printer_of(cpu, hdc).is_some_and(|p| p.doc.is_some())
+/// Whether the printer DC `hdc` has a page started (StartPage).
+pub(super) fn on_page(cpu: &Cpu, hdc: u32) -> bool {
+    printer_of(cpu, hdc).is_some_and(|p| p.page)
+}
+
+/// Whether `hdc` is the printer's information context (CreateIC).
+pub(super) fn is_info(cpu: &Cpu, hdc: u32) -> bool {
+    printer_of(cpu, hdc).is_some_and(|p| p.info)
 }
 
 /// Change the DC's printer with `f`.

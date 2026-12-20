@@ -8,7 +8,6 @@
 
 static HANDLE file;
 static char text[600];
-static HWND windows[2];
 /* The printer: the default one, else the HP LaserJet Series II as
    emfprb.c installs it (README, "Other desktops and the printer"). */
 static char printer[200];
@@ -63,9 +62,8 @@ static void put(void)
 }
 
 /* A DC of `kind`: 0 a monochrome bitmap, 1 one of the screen's format,
-   2 an 8-bit section, 3 a window, 4 the screen, 5 a display DC, 6 the
-   default printer. `which` picks the window. */
-static HDC made(int kind, int size, HBITMAP *bm, int which)
+   2 an 8-bit section, 6 the default printer. */
+static HDC made(int kind, int size, HBITMAP *bm)
 {
     HDC screen = GetDC(NULL), dc = NULL;
     *bm = NULL;
@@ -92,12 +90,6 @@ static HDC made(int kind, int size, HBITMAP *bm, int which)
             *bm = CreateDIBSection(screen, (BITMAPINFO *)&info, DIB_RGB_COLORS, &bits, NULL, 0);
         }
         SelectObject(dc, *bm);
-    } else if (kind == 3) {
-        dc = GetDC(windows[which]);
-    } else if (kind == 4) {
-        dc = GetDC(NULL);
-    } else if (kind == 5) {
-        dc = CreateDCA("DISPLAY", NULL, NULL, NULL);
     } else if (printer[0]) {
         dc = CreateDCA(NULL, printer, NULL, NULL);
     }
@@ -105,13 +97,9 @@ static HDC made(int kind, int size, HBITMAP *bm, int which)
     return dc;
 }
 
-static void gone(int kind, HDC dc, HBITMAP bm, int which)
+static void gone(HDC dc, HBITMAP bm)
 {
-    if (kind == 3)
-        ReleaseDC(windows[which], dc);
-    else if (kind == 4)
-        ReleaseDC(NULL, dc);
-    else if (dc)
+    if (dc)
         DeleteDC(dc);
     if (bm)
         DeleteObject(bm);
@@ -142,7 +130,7 @@ static void job(int sk, int k, const char *name)
                                 {3, 6}, {4, 7}, {6, 5}, {4, 5}, {8, 9}, {-4, 6}};
     static const char *path = "C:\\EMFPRB\\P.PRN";
     HBITMAP none, sb;
-    HDC p = made(6, 0, &none, 0), s = made(sk, 12, &sb, 0);
+    HDC p = made(6, 0, &none), s = made(sk, 12, &sb);
     DOCINFOA doc = {sizeof doc, "prnrows", "C:\\EMFPRB\\P.PRN"};
     DWORD size, sum;
     int r = -1;
@@ -166,7 +154,7 @@ static void job(int sk, int k, const char *name)
     EndPage(p);
     EndDoc(p);
     DeleteDC(p);
-    gone(sk, s, sb, 0);
+    gone(s, sb);
     measure(path, &size, &sum);
     if (k < 0)
         wsprintfA(text, "prnrows %s blank page: bytes %lu sum %08lX\r\n", name, size, sum);

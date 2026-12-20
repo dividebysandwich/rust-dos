@@ -3773,30 +3773,91 @@ fn a_copy_from_a_bitmap_of_gdis_running_back_past_its_edge_draws_black() {
     assert_eq!(copy(&mut m, 16), (1, stretched));
 }
 
-/// A copy mirrored both ways whose target's ends wrap past i32 has the
-/// same size as its source only when the sizes are wrapped: GDI compares
-/// them unwrapped, so it isn't turned round into a plain copy, and the
-/// sums that wrap don't overflow. Windows 98 SE keeps 16 bits of a
-/// coordinate, so no probe reaches such a copy; this holds the
-/// emulator's own sums.
+/// BitBlt and StretchBlt keep 16 bits of each coordinate and size, as
+/// Windows 98 SE does on both cards: every "edge wrap" line of
+/// results-edge-win98se-86box.txt and results-edge-trio64-win98se-86box.txt
+/// and every "wrap2" copy of results-wrap2-win98se-86box.txt and
+/// results-wrap2-trio64-win98se-86box.txt, from a black monochrome 4 by 4
+/// bitmap into a white 16 by 16 one, replayed.
 #[test]
-fn a_copy_whose_ends_wrap_past_i32_is_not_turned_round() {
+fn blits_keep_16_bits_of_each_coordinate_as_windows_98_does() {
+    let logs = [
+        include_str!("../../../fixtures/probe-enh-metafile/results-edge-win98se-86box.txt"),
+        include_str!("../../../fixtures/probe-enh-metafile/results-edge-trio64-win98se-86box.txt"),
+        include_str!("../../../fixtures/probe-enh-metafile/results-wrap2-win98se-86box.txt"),
+        include_str!("../../../fixtures/probe-enh-metafile/results-wrap2-trio64-win98se-86box.txt"),
+    ];
     let mut m = Machine::new("wrap");
     let from = mono_bitmap(&mut m, 4, 4);
-    let to = mono_bitmap(&mut m, 16, 1);
-    m.call("PatBlt", &[to, 0, 0, 16, 1, 0x00FF_0062]);
-    let back = -4i32 as u32;
-    let ends = [(i32::MIN + 1) as u32, (i32::MAX - 1) as u32];
-    for x in ends {
-        let r = m.call(
-            "StretchBlt",
-            &[to, x, 0, back, 1, from, 3, 0, back, 1, SRCCOPY],
-        );
-        assert_eq!(r, 1, "from {x:#x}");
-        let r = m.call("BitBlt", &[to, x, 0, 4, 1, from, 0, 0, SRCCOPY]);
-        assert_eq!(r, 1, "from {x:#x}");
+    let to = mono_bitmap(&mut m, 16, 16);
+    // WRAP2.EXE's copies: x, y, width, height, the source's x, y, width
+    // and height, with a width of 0 for BitBlt.
+    let wrap2: [(&str, [u32; 8]); 12] = [
+        ("BitBlt y 65538", [0, 65538, 1, 4, 0, 0, 0, 0]),
+        ("BitBlt y 0x7FFFFFFE", [0, 0x7FFF_FFFE, 1, 4, 0, 0, 0, 0]),
+        ("BitBlt source y 65534", [0, 2, 1, 4, 0, 65534, 0, 0]),
+        ("BitBlt width 65539", [0, 0, 65539, 1, 0, 0, 0, 0]),
+        ("BitBlt height 65539", [0, 0, 1, 65539, 0, 0, 0, 0]),
+        ("StretchBlt y 65538", [0, 65538, 1, 8, 0, 0, 1, 4]),
+        ("StretchBlt width 65544", [0, 0, 65544, 1, 0, 0, 4, 1]),
+        ("StretchBlt height 65544", [0, 0, 1, 65544, 0, 0, 1, 4]),
+        ("StretchBlt source x 65536", [2, 0, 8, 1, 65536, 0, 4, 1]),
+        ("StretchBlt source y 65536", [0, 2, 1, 8, 0, 65536, 1, 4]),
+        (
+            "StretchBlt source width 65538",
+            [0, 0, 8, 1, 0, 0, 65538, 1],
+        ),
+        (
+            "StretchBlt source height 65538",
+            [0, 0, 1, 8, 0, 0, 1, 65538],
+        ),
+    ];
+    let mut lines = 0;
+    for line in logs.iter().flat_map(|l| l.lines()) {
+        let Some((what, got)) = line.split_once(": ") else {
+            continue;
+        };
+        let args = if let Some(rest) = what.strip_prefix("edge wrap ") {
+            let (how, at) = rest.rsplit_once(" at ").unwrap();
+            let x = at.parse::<i32>().unwrap() as u32;
+            match how {
+                "BitBlt" => [x, 0, 4, 1, 0, 0, 0, 0],
+                "StretchBlt 4 to 4" => [x, 0, 4, 1, 0, 0, 4, 1],
+                "BitBlt from source x" => [2, 0, 4, 1, x, 0, 0, 0],
+                "StretchBlt 4 to 8" => [x, 0, 8, 1, 0, 0, 4, 1],
+                _ => panic!("{line}"),
+            }
+        } else if let Some(how) = what.strip_prefix("wrap2 ") {
+            if how.starts_with("page from ") {
+                continue;
+            }
+            wrap2.iter().find(|w| w.0 == how).expect(line).1
+        } else {
+            continue;
+        };
+        // "1 err 0 row 0011111111111111"
+        let words: Vec<&str> = got.split(' ').collect();
+        let (answer, column, bits) = (words[0], words[3] == "column", words[4]);
+        m.call("PatBlt", &[to, 0, 0, 16, 16, 0x00FF_0062]);
+        let [x, y, w, h, xs, ys, ws, hs] = args;
+        let r = if ws == 0 {
+            m.call("BitBlt", &[to, x, y, w, h, from, xs, ys, SRCCOPY])
+        } else {
+            let r = [to, x, y, w, h, from, xs, ys, ws, hs, SRCCOPY];
+            m.call("StretchBlt", &r)
+        };
+        let drawn: String = (0..16)
+            .map(|i| {
+                let (px, py) = if column { (0, i) } else { (i, 0) };
+                let white = m.call("GetPixel", &[to, px, py]) & 0xFF_FFFF != 0;
+                if white { '1' } else { '0' }
+            })
+            .collect();
+        let want = (answer.to_string(), bits);
+        assert_eq!((r.to_string(), drawn.as_str()), want, "{line}");
+        lines += 1;
     }
-    assert_eq!(row_bits(&mut m, to, 16), vec![1; 16]);
+    assert_eq!(lines, 2 * 28 + 2 * 12);
 }
 
 /// From a DIB section into a bitmap of the screen's format or a window,
@@ -3905,31 +3966,22 @@ fn a_stretch_by_one_pixel_gives_back_the_sources_rows_or_width() {
 /// Into the printer's page BitBlt and StretchBlt give back what the HP
 /// LaserJet's do: from a bitmap of GDI's as between two such bitmaps,
 /// but 0 at its size, by BitBlt and one pixel larger both ways; from a
-/// DIB section its rows as into a bitmap in a print job, 1 outside one.
-/// In results-prnrows-win98se-86box.txt: "prnrows mono StretchBlt 4x6:
-/// 4", "5x6: 0", "4x5: 0", "8x9: 1", "-4x6: 1", "BitBlt 7x9: 0", "8-bit
-/// section StretchBlt 4x6: 5", "BitBlt 7x9: 9"; in
-/// results-srcrows-win98se-86box.txt "srcrows 8-bit section to the
-/// printer: 4x6 1".
+/// DIB section its rows as into a bitmap once StartPage started a page,
+/// 1 before; from a display DC 0, with error 87. Into the printer's
+/// information context they fail. In results-prnrows-win98se-86box.txt:
+/// "prnrows mono StretchBlt 4x6: 4", "5x6: 0", "4x5: 0", "8x9: 1",
+/// "-4x6: 1", "BitBlt 7x9: 0", "8-bit section StretchBlt 4x6: 5",
+/// "BitBlt 7x9: 9"; in results-srcrows-win98se-86box.txt "srcrows 8-bit
+/// section to the printer: 4x6 1"; in results-edge-win98se-86box.txt
+/// "edge printer from 8-bit section before StartPage rop CC0020: 4x6
+/// 1/0", "from mono before StartPage rop CC0020: 4x6 4/0 4x4 5/0 5x6
+/// 0/0", "from a display DC rop CC0020: 4x6 0/87", "from mono into the
+/// IC rop CC0020: 4x6 0/0 4x4 0/0", "from 8-bit section into the IC rop
+/// CC0020: 4x6 0/0".
 #[test]
 fn blits_into_the_printer_give_back_what_the_laserjets_do() {
     let mut m = Machine::new("printer answers");
-    let mut name = b"rust-dos Printer".to_vec();
-    name.resize(20, 0);
-    let words: Vec<u32> = name
-        .chunks(4)
-        .map(|c| u32::from_le_bytes(c.try_into().unwrap()))
-        .collect();
-    let name = m.words(0xB40, &words);
-    let dir = crate::test_dir::path("gdi-printer-answers");
-    let settings = crate::printer::PrinterSettings {
-        output: crate::printer::PrinterOutput::Png,
-        docpath: dir.clone(),
-        ..Default::default()
-    };
-    m.cpu.bus.configure_printer(&settings, &dir);
-    let printer = m.call("CreateDCA", &[0, name, 0, 0]);
-    assert_ne!(printer, 0);
+    let printer = laserjet(&mut m);
     let answers = |m: &mut Machine, from: u32| -> Vec<u32> {
         let sizes = [
             (4, 6),
@@ -3963,13 +4015,258 @@ fn blits_into_the_printer_give_back_what_the_laserjets_do() {
     );
     let doc = m.words(0xB80, &[20, 0, 0, 0, 0]);
     assert!(m.call("StartDocA", &[printer, doc]) as i32 > 0);
-    assert_eq!(m.call("StartPage", &[printer]), 1);
     let gdis = vec![4, 5, 5, 0, 4, 0, 1, 1, 0];
+    assert_eq!(answers(&mut m, mono), gdis, "mono before StartPage");
+    assert_eq!(
+        answers(&mut m, section),
+        vec![1; 9],
+        "a section before StartPage"
+    );
+    assert_eq!(m.call("StartPage", &[printer]), 1);
     assert_eq!(answers(&mut m, mono), gdis, "mono");
     let rows = vec![5, 5, 5, 5, 5, 5, 5, 1, 9];
     assert_eq!(answers(&mut m, section), rows, "a section");
+    let display = display_dc(&mut m);
+    crate::win32::set_last_error(&mut m.cpu, 0);
+    assert_eq!(answers(&mut m, display), vec![0; 9], "a display DC");
+    assert_eq!(crate::win32::last_error(&mut m.cpu), 87);
     m.call("AbortDoc", &[printer]);
     m.call("DeleteDC", &[printer]);
+    let name = laserjet_name(&mut m);
+    let ic = m.call("CreateICA", &[0, name, 0, 0]);
+    assert_ne!(ic, 0);
+    for from in [mono, section] {
+        let r = [ic, 100, 100, 4, 6, from, 1, 1, 4, 5, SRCCOPY];
+        assert_eq!(m.call("StretchBlt", &r), 0, "into the IC");
+        let r = [ic, 100, 100, 4, 5, from, 1, 1, SRCCOPY];
+        assert_eq!(m.call("BitBlt", &r), 0, "into the IC");
+    }
+}
+
+/// Mirrored or not, from each kind into each and into the printer's page,
+/// BitBlt and StretchBlt give back what Windows 98 SE does on both cards,
+/// and into the page leave error 87 where it does: every line of
+/// results-mirr-win98se-86box.txt, results-mirr-trio64-win98se-86box.txt,
+/// results-prnwin-win98se-86box.txt and
+/// results-prnwin-trio64-win98se-86box.txt replayed, a display DC
+/// standing for a window and the screen. Between DCs that aren't the
+/// printer's Windows leaves 87 after some blits that succeed too, as
+/// after "a window to a window: ... -8x9 from -4x5 1/87", which the
+/// emulator doesn't (#4669): those lines are checked for their answers.
+#[test]
+fn blits_mirrored_or_not_give_back_what_windows_98_does() {
+    let logs = [
+        include_str!("../../../fixtures/probe-enh-metafile/results-mirr-win98se-86box.txt"),
+        include_str!("../../../fixtures/probe-enh-metafile/results-mirr-trio64-win98se-86box.txt"),
+        include_str!("../../../fixtures/probe-enh-metafile/results-prnwin-win98se-86box.txt"),
+        include_str!(
+            "../../../fixtures/probe-enh-metafile/results-prnwin-trio64-win98se-86box.txt"
+        ),
+    ];
+    let mut m = Machine::new("mirrored");
+    let printer = laserjet(&mut m);
+    let doc = m.words(0xB80, &[20, 0, 0, 0, 0]);
+    assert!(m.call("StartDocA", &[printer, doc]) as i32 > 0);
+    assert_eq!(m.call("StartPage", &[printer]), 1);
+    let display = display_dc(&mut m);
+    let make = |m: &mut Machine, name: &str, size: u32| match name {
+        "mono" => mono_bitmap(m, size, size),
+        "screen-format" => {
+            let dc = m.call("CreateCompatibleDC", &[0]);
+            let bitmap = m.call("CreateCompatibleBitmap", &[display, size, size]);
+            m.call("SelectObject", &[dc, bitmap]);
+            dc
+        }
+        "8-bit section" => two_colour_section(m, 8, size, size),
+        "a window" | "the screen" | "a display DC" => display,
+        "the printer" => printer,
+        _ => panic!("{name}"),
+    };
+    let size = |v: &str| {
+        let (w, h) = v.split_once('x').unwrap();
+        [w.parse::<i32>().unwrap(), h.parse::<i32>().unwrap()]
+    };
+    let mut lines = 0;
+    for line in logs.iter().flat_map(|l| l.lines()) {
+        let (from, to, cases, place) = if let Some(rest) = line.strip_prefix("mirr ") {
+            let (pair, cases) = rest.split_once(": ").unwrap();
+            let (from, to) = pair.split_once(" to ").unwrap();
+            (from, to, cases, false)
+        } else if let Some(rest) = line.strip_prefix("prnwin from ") {
+            let (from, cases) = rest.split_once(": ").unwrap();
+            (from, "the printer", cases, true)
+        } else {
+            continue;
+        };
+        let (s, t) = (make(&mut m, from, 12), make(&mut m, to, 16));
+        let mut parts = cases.split("; ");
+        let words: Vec<&str> = parts.next().unwrap().split(' ').collect();
+        for case in words.chunks(4) {
+            let ([w, h], [ws, hs]) = (size(case[0]), size(case[2]));
+            let (x, y) = match place {
+                true => (100, 100),
+                false => (if w < 0 { 8 } else { 0 }, if h < 0 { 8 } else { 0 }),
+            };
+            let (xs, ys) = match place {
+                true => (5, 1),
+                false => (if ws < 0 { 5 } else { 1 }, if hs < 0 { 6 } else { 1 }),
+            };
+            let args = [x, y, w, h].map(|v| v as u32);
+            let from = [xs, ys, ws, hs].map(|v| v as u32);
+            let r = [t, args[0], args[1], args[2], args[3], s];
+            let r = [&r[..], &from, &[SRCCOPY]].concat();
+            let got = m.result("StretchBlt", &r);
+            check(line, case[3], got, to);
+        }
+        for blt in parts {
+            // "BitBlt -4x5 1/0"
+            let words: Vec<&str> = blt.split(' ').collect();
+            let [w, h] = size(words[1]);
+            let (x, y) = match place {
+                true => (100, 100),
+                false => (if w < 0 { 8 } else { 0 }, if h < 0 { 8 } else { 0 }),
+            };
+            let args = [t, x, y, w as u32, h as u32, s, 1, 1, SRCCOPY];
+            let got = m.result("BitBlt", &args);
+            check(line, words[2], got, to);
+        }
+        lines += 1;
+    }
+    assert_eq!(lines, 2 * 12 + 2 * 5);
+    m.call("AbortDoc", &[printer]);
+
+    /// The answer "r/e" the log gives against what the emulator did: the
+    /// error too into the printer.
+    fn check(line: &str, want: &str, (r, err): (u32, u32), to: &str) {
+        let (answer, error) = want.split_once('/').unwrap();
+        assert_eq!(r.to_string(), answer, "{want} in {line}");
+        if to == "the printer" {
+            assert_eq!(err.to_string(), error, "{want} in {line}");
+        }
+    }
+}
+
+/// The printer as the emulator names it, as CreateDCA makes its DC.
+fn laserjet(m: &mut Machine) -> u32 {
+    let name = laserjet_name(m);
+    let dir = crate::test_dir::path("gdi-printer-answers");
+    let settings = crate::printer::PrinterSettings {
+        output: crate::printer::PrinterOutput::Png,
+        docpath: dir.clone(),
+        ..Default::default()
+    };
+    m.cpu.bus.configure_printer(&settings, &dir);
+    let printer = m.call("CreateDCA", &[0, name, 0, 0]);
+    assert_ne!(printer, 0);
+    printer
+}
+
+/// The printer's name in the scratch memory: its address.
+fn laserjet_name(m: &mut Machine) -> u32 {
+    let mut name = b"rust-dos Printer".to_vec();
+    name.resize(20, 0);
+    let words: Vec<u32> = name
+        .chunks(4)
+        .map(|c| u32::from_le_bytes(c.try_into().unwrap()))
+        .collect();
+    m.words(0xB40, &words)
+}
+
+/// Copies at their size mirrored both ways light the pixels Windows 98 SE
+/// lights, between DIB sections of every two depths and between
+/// monochrome bitmaps and ones of the screen's format, on every desktop
+/// of both cards: each "mono gen rule22" line of
+/// results-new-win98se-86box.txt and results-new-trio64-win98se-86box.txt
+/// replayed as `turn_round_depth` in emfprb.c makes it.
+#[test]
+fn copies_mirrored_both_ways_light_what_windows_98_does() {
+    let logs = [
+        include_str!("../../../fixtures/probe-enh-metafile/results-new-win98se-86box.txt"),
+        include_str!("../../../fixtures/probe-enh-metafile/results-new-trio64-win98se-86box.txt"),
+    ];
+    // `gen_bitmap`'s kinds, black, in a new memory DC.
+    let make = |m: &mut Machine, kind: &str, w: u32, h: u32| {
+        let dc = m.call("CreateCompatibleDC", &[0]);
+        let bitmap = match kind {
+            "mono" => m.call("CreateBitmap", &[w, h, 1, 1, 0]),
+            "screen-format" => {
+                let display = display_dc(m);
+                let bitmap = m.call("CreateCompatibleBitmap", &[display, w, h]);
+                m.call("DeleteDC", &[display]);
+                bitmap
+            }
+            bits => {
+                let bits: u32 = bits.parse().unwrap();
+                let used = if bits <= 8 { 2 } else { 0 };
+                let info = [40, w, h, bits << 16 | 1, 0, 0, 0, 0, used, 0, 0, 0xFF_FFFF];
+                let info = m.words(0x300, &info);
+                m.call("CreateDIBSection", &[dc, info, 0, m.at + 0x380, 0, 0])
+            }
+        };
+        m.call("SelectObject", &[dc, bitmap]);
+        m.call("PatBlt", &[dc, 0, 0, w, h, 0x0000_0042]);
+        dc
+    };
+    let mut machine = (0, Machine::new("turned round 0"), 0);
+    let mut lines = 0;
+    // Each card on a machine of its own: the ViRGE has 24 bits, the
+    // Trio64 32.
+    for (card, line) in logs
+        .iter()
+        .enumerate()
+        .flat_map(|(card, l)| l.lines().map(move |line| (card, line)))
+    {
+        let Some(rest) = line.strip_prefix("mono gen rule22 ") else {
+            continue;
+        };
+        // "16 bits sections 1 to 24 bits 5 to 5 both back: 10 20 30 40 -"
+        // or "16 bits mono to screen-format 5 to 5 both back: ...".
+        let (label, want) = rest.split_once(": ").unwrap();
+        let (bits, pair) = label.split_once(" bits ").unwrap();
+        let pair = pair.trim_end_matches(" 5 to 5 both back");
+        let pair = pair
+            .trim_start_matches("sections ")
+            .trim_end_matches(" bits");
+        let (from, to) = pair.split_once(" to ").unwrap();
+        let bits: u32 = bits.parse().unwrap();
+        if card != machine.0 {
+            machine = (card, Machine::new(&format!("turned round {card}")), 0);
+        }
+        let (_, m, desktop) = &mut machine;
+        let m = &mut *m;
+        if bits != *desktop && bits == 24 {
+            // The ViRGE's True Color is 24 bits.
+            *m.cpu.bus.vga.adapter = crate::video::adapter::Adapter::S3Virge;
+            m.cpu.bus.win32.desktop_depth = crate::config::DesktopDepth::TrueColor24;
+            crate::win32::user32::paint::ensure_desktop(&mut m.cpu);
+        } else if bits != *desktop {
+            set_depth(m, bits);
+        }
+        *desktop = bits;
+        let mut got = Vec::new();
+        for kx in 0..5 {
+            let (s, t) = (make(m, from, 5, 1), make(m, to, 16, 16));
+            m.call("SetPixel", &[s, kx, 0, 0xFF_FFFF]);
+            let back = -5i32 as u32;
+            let r = [t, 5, 0, back, 1, s, 4, 0, back, 1, SRCCOPY];
+            m.call("StretchBlt", &r);
+            let mut lit = String::new();
+            for y in 0..16 {
+                for x in 0..16 {
+                    let c = m.call("GetPixel", &[t, x, y]);
+                    if c != u32::MAX && c & 0xFF_FFFF != 0 {
+                        lit += &format!("{x:X}{y:X}");
+                    }
+                }
+            }
+            got.push(if lit.is_empty() { "-".to_string() } else { lit });
+            m.call("DeleteDC", &[s]);
+            m.call("DeleteDC", &[t]);
+        }
+        assert_eq!(got.join(" "), want, "{line}");
+        lines += 1;
+    }
+    assert_eq!(lines, 240);
 }
 
 /// A 5 to 4 shrink leaves out the last pixel between two monochrome
