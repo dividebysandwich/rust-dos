@@ -71,13 +71,11 @@ fn rewrite(dir: &Path, text: &str, home: Option<&Path>) -> String {
             section = Section::parse(name);
         }
         let changed = line.split_once('=').and_then(|(key, value)| {
-            rewrite_value(
-                section,
-                &key.trim().to_ascii_lowercase(),
-                value.trim(),
-                dir,
-                home,
-            )
+            // A line under a setting's old name (`OLD_NAMES`) holds the
+            // same host path as one under its current name.
+            let key = key.trim().to_ascii_lowercase();
+            let key = super::current_name(section, &key);
+            rewrite_value(section, key, value.trim(), dir, home)
         });
         if let Some(new) = changed {
             result.push_str(&raw[..=raw.find('=').unwrap()]);
@@ -174,5 +172,20 @@ mod tests {
             [new.join("b.iso")]
         );
         assert_eq!(rewrite(&dir, &saved, None), saved);
+    }
+
+    /// A host folder under a setting's old name (`config::OLD_NAMES`),
+    /// as a file from before the rename still has it, moves with the
+    /// collection as under the current name, and its line keeps its key.
+    #[test]
+    fn a_folder_under_an_old_name_moves_too() {
+        let parent = std::env::current_dir().unwrap();
+        let library = parent.join("library");
+        let folder = parent.join("dlls");
+        for key in ["windows_dll_folder", "win32_dlls", "Win32_Fonts"] {
+            let text = format!("[emulator]\n{key}={}\n", folder.display());
+            let saved = rewrite(&library, &text, None);
+            assert_eq!(saved, format!("[emulator]\n{key}=../dlls\n"), "{key}");
+        }
     }
 }
