@@ -116,6 +116,23 @@ fn codecs(bus: &Bus) -> Vec<&'static str> {
         .collect()
 }
 
+/// DirectX's files that the system directory shows in place of what the
+/// built-in DLLs do (directx_files.rs): none while the built-in Windows
+/// is hidden, and none of a name the `windows_dll_folder` folder has.
+/// LoadLibrary looks on the disks before the folder
+/// (`loader::load_module`), so a file shown here would be loaded in place
+/// of the folder's DLL, such as Wine's DPNHPAST.DLL, and it lacks that
+/// DLL's exports.
+fn directx(bus: &Bus, version: WindowsVersion) -> Vec<&'static str> {
+    if !bus.win32.shown() {
+        return Vec::new();
+    }
+    super::directx_files::names(version)
+        .into_iter()
+        .filter(|name| loader::guest_file(bus, name).is_none())
+        .collect()
+}
+
 /// Show the built-in DLLs there are in the system directory, of the version
 /// of Windows the programs see, and the built-in programs and INI files in
 /// the Windows directory; none while the built-in Windows is off. While it
@@ -131,7 +148,7 @@ pub fn sync(bus: &mut Bus) {
     show_iexplore(bus);
     let version = super::version::shown(&bus.win32);
     let waits = bus.win32.enabled && !bus.win32.shown();
-    let wanted = (version, present(bus), codecs(bus), waits);
+    let wanted = (version, present(bus), codecs(bus), directx(bus, version), waits);
     if bus.win32.dll_files.as_ref() == Some(&wanted) {
         return;
     }
@@ -158,9 +175,10 @@ pub fn sync(bus: &mut Bus) {
             (def.file.to_string(), builtin16::file(i, &resource).into())
         }));
         files.extend(
-            super::directx_files::files(version)
-                .into_iter()
-                .map(|(name, file)| (name, file.into())),
+            wanted.3.iter().map(|&name| {
+                let file = super::directx_files::file(name, version);
+                (name.to_string(), file.into())
+            }),
         );
         files.extend(
             super::msacm32::codec_files::files(version)
@@ -283,9 +301,11 @@ fn programs(bus: &Bus) -> Vec<(String, Bytes)> {
 }
 
 /// The DLLs the system directory shows and the version of Windows they
-/// are of, the codec files it shows (`codecs`), and whether the built-in
-/// Windows waits to start on demand (`sync`).
-pub(super) type Shown = (WindowsVersion, Vec<usize>, Vec<&'static str>, bool);
+/// are of, the codec files it shows (`codecs`), DirectX's files it shows
+/// (`directx`), and whether the built-in Windows waits to start on demand
+/// (`sync`).
+pub(super) type Shown =
+    (WindowsVersion, Vec<usize>, Vec<&'static str>, Vec<&'static str>, bool);
 
 #[cfg(test)]
 mod tests {
@@ -357,6 +377,36 @@ mod tests {
         assert_eq!(shown(&mut cpu), [false, false]);
         cpu.bus.win32.guest_dlls = None;
         assert_eq!(shown(&mut cpu), [true, true]);
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    /// DirectX's files give way to the `windows_dll_folder` folder's DLLs
+    /// of their names, which LoadLibrary would otherwise not reach, such
+    /// as Wine's DPNHPAST.DLL with its DirectPlayNATHelpCreate. The others
+    /// stay, and they follow the folder each time `sync` runs.
+    #[test]
+    fn the_directx_files_give_way_to_the_folders() {
+        let root = std::env::temp_dir().join(format!("rust-dos-dx-{}", std::process::id()));
+        let (drive, folder) = (root.join("c"), root.join("dlls"));
+        std::fs::create_dir_all(&drive).unwrap();
+        std::fs::create_dir_all(&folder).unwrap();
+        let mut cpu = crate::cpu::Cpu::new(drive);
+        cpu.bus.win32.enabled = true;
+        // Windows 98 SE, whose DirectX 9.0c has the NAT helpers.
+        cpu.bus.win32.version = WindowsVersion::Win98Se;
+        cpu.bus.win32.os = WindowsVersion::Win98Se;
+        let shown = |cpu: &mut crate::cpu::Cpu| {
+            sync(&mut cpu.bus);
+            ["DPNHPAST.DLL", "DPNHUPNP.DLL", "D3DIM700.DLL"]
+                .map(|name| cpu.bus.disk.is_file(&format!(r"{SYSTEM_DIR}\{name}")))
+        };
+        assert_eq!(shown(&mut cpu), [true, true, true]);
+        cpu.bus.win32.guest_dlls = Some(folder.clone());
+        assert_eq!(shown(&mut cpu), [true, true, true]);
+        std::fs::write(folder.join("dpnhpast.dll"), b"MZ").unwrap();
+        assert_eq!(shown(&mut cpu), [false, true, true]);
+        cpu.bus.win32.guest_dlls = None;
+        assert_eq!(shown(&mut cpu), [true, true, true]);
         std::fs::remove_dir_all(&root).unwrap();
     }
 

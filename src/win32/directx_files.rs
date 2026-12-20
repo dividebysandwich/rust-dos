@@ -65,28 +65,37 @@ const RT_VERSION: u16 = 16;
 const VS_VERSION_INFO: u16 = 1;
 const LANG_ENGLISH_US: u16 = 0x0409;
 
-/// The files, by name, as the system directory shows them under
-/// `windows`.
-pub fn files(windows: WindowsVersion) -> Vec<(String, Vec<u8>)> {
-    let mut files = vec![
-        (
-            "D3DIM.DLL".to_string(),
-            d3dim("D3DIM.DLL", D3DIM_BASE, windows),
-        ),
-        (
-            "D3DIM700.DLL".to_string(),
-            d3dim("D3DIM700.DLL", D3DIM700_BASE, windows),
-        ),
-        ("DDRAW16.DLL".to_string(), ddraw16(windows)),
-        ("DDHELP.EXE".to_string(), ddhelp(windows)),
-        ("DSOUND.VXD".to_string(), dsound_vxd(windows)),
+/// The files' names, as the system directory shows them under `windows`.
+pub fn names(windows: WindowsVersion) -> Vec<&'static str> {
+    let mut names = vec![
+        "D3DIM.DLL",
+        "D3DIM700.DLL",
+        "DDRAW16.DLL",
+        "DDHELP.EXE",
+        "DSOUND.VXD",
     ];
     if super::version::directx(windows).file >= DIRECTX_8_1 {
-        for (name, base) in NAT_HELPERS {
-            files.push((name.to_string(), nat_helper(name, base, windows)));
+        names.extend(NAT_HELPERS.map(|(name, _)| name));
+    }
+    names
+}
+
+/// The file `name`, one of `names`, under `windows`.
+pub fn file(name: &str, windows: WindowsVersion) -> Vec<u8> {
+    match name {
+        "D3DIM.DLL" => d3dim(name, D3DIM_BASE, windows),
+        "D3DIM700.DLL" => d3dim(name, D3DIM700_BASE, windows),
+        "DDRAW16.DLL" => ddraw16(windows),
+        "DDHELP.EXE" => ddhelp(windows),
+        "DSOUND.VXD" => dsound_vxd(windows),
+        _ => {
+            let &(name, base) = NAT_HELPERS
+                .iter()
+                .find(|&&(helper, _)| helper == name)
+                .unwrap_or_else(|| panic!("{name} isn't one of DirectX's files"));
+            nat_helper(name, base, windows)
         }
     }
-    files
 }
 
 /// A D3DIM DLL named `name` at `base`, with its DllMain alone.
@@ -206,6 +215,15 @@ fn ddraw16(windows: WindowsVersion) -> Vec<u8> {
 mod tests {
     use super::*;
     use verdll::Resource;
+
+    /// The files, by name, as the system directory shows them under
+    /// `windows`.
+    fn files(windows: WindowsVersion) -> Vec<(String, Vec<u8>)> {
+        names(windows)
+            .into_iter()
+            .map(|name| (name.to_string(), file(name, windows)))
+            .collect()
+    }
 
     /// The file version (MS, LS) and the dwFileType and dwFileSubtype of
     /// a version resource's fixed part.
