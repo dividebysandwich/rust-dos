@@ -1978,6 +1978,80 @@ fn an_extended_pen_is_a_pen_to_get_object_type() {
     assert_eq!(m.call("GetObjectType", &[pen]), 1);
 }
 
+/// Every pen is a LOGPEN of 16 bytes to GetObject, as on Windows 98 SE:
+/// an ExtCreatePen one with its line style alone and its width both ways,
+/// a cosmetic one 0 wide, as much of it as the buffer takes, the LOGPEN
+/// in an EXTLOGPEN's buffer, and GetObjectW fails with error 120
+/// (fixtures/probe-enh-metafile/results-extpen-win98se-86box.txt). The
+/// emulator gave an EXTLOGPEN, and 0 for a smaller buffer.
+#[test]
+fn every_pen_is_a_logpen_to_get_object() {
+    let mut m = Machine::new("pen-logpen");
+    let brush = m.words(0x300, &[0, 0x56_3412, 0]);
+    let buf = m.words(0x400, &[0xAAAA_AAAA; 8]);
+    // PS_GEOMETRIC | PS_DASH | PS_ENDCAP_SQUARE | PS_JOIN_MITER, 4 wide.
+    let pen = m.call("ExtCreatePen", &[0x0001_2101, 4, brush, 0, 0]);
+    assert_eq!(m.call("GetObjectA", &[pen, 0, 0]), 16);
+    assert_eq!(m.call("GetObjectA", &[pen, 28, buf]), 16);
+    let read = |m: &mut Machine, n: u32| -> Vec<u32> {
+        (0..n).map(|i| m.cpu.bus.guest_read_32(buf + 4 * i)).collect()
+    };
+    assert_eq!(read(&mut m, 5), [1, 4, 4, 0x56_3412, 0xAAAA_AAAA]);
+    m.words(0x400, &[0xAAAA_AAAA; 8]);
+    assert_eq!(m.call("GetObjectA", &[pen, 12, buf]), 12);
+    assert_eq!(read(&mut m, 4), [1, 4, 4, 0xAAAA_AAAA]);
+    assert_eq!(m.result("GetObjectW", &[pen, 16, buf]), (0, 120));
+    // A cosmetic pen of any width is 0 wide.
+    let pen = m.call("ExtCreatePen", &[0, 2, brush, 0, 0]);
+    assert_eq!(m.call("GetObjectA", &[pen, 16, buf]), 16);
+    assert_eq!(read(&mut m, 4), [0, 0, 0, 0x56_3412]);
+    // CreatePen keeps the style's low 16 bits and the width as passed;
+    // CreatePenIndirect the width's y too.
+    let pen = m.call("CreatePen", &[0x0001_0201, -3i32 as u32, 0x56_3412]);
+    m.call("GetObjectA", &[pen, 16, buf]);
+    assert_eq!(read(&mut m, 4), [0x201, -3i32 as u32, 0, 0x56_3412]);
+    let lp = m.words(0x380, &[0, 2, 7, 0x56_3412]);
+    let pen = m.call("CreatePenIndirect", &[lp]);
+    m.call("GetObjectA", &[pen, 16, buf]);
+    assert_eq!(read(&mut m, 4), [0, 2, 7, 0x56_3412]);
+}
+
+/// ExtCreatePen fails without an error for PS_USERSTYLE, PS_ALTERNATE,
+/// a brush that isn't solid and a geometric width below 0, and a PS_NULL
+/// pen of it or of CreatePen is a new one, not the stock NULL_PEN, as on
+/// Windows 98 SE ("ExtCreatePen cosmetic userstyle: no pen, err 0",
+/// "CreatePen null: ... stock-null 0"). The emulator made the first two
+/// and gave the stock pen for PS_NULL.
+#[test]
+fn ext_create_pen_refuses_what_windows_98_does() {
+    let mut m = Machine::new("pen-refused");
+    let brush = m.words(0x300, &[0, 0x56_3412, 0]);
+    let hatched = m.words(0x320, &[2, 0x56_3412, 5]);
+    let dashes = m.words(0x340, &[0xABC, 0xDEF]);
+    for (style, width, b, count, d) in [
+        (0x0000_0007, 1, brush, 2, dashes),
+        (0x0001_0007, 3, brush, 2, dashes),
+        (0x0000_0008, 1, brush, 0, 0),
+        (0x0001_0008, 3, brush, 0, 0),
+        (0x0001_0009, 3, brush, 0, 0),
+        (0x0001_0000, 3, hatched, 0, 0),
+        (0x0001_0005, 3, hatched, 0, 0),
+        (0x0001_0000, -3i32 as u32, brush, 0, 0),
+    ] {
+        let got = m.result("ExtCreatePen", &[style, width, b, count, d]);
+        assert_eq!(got, (0, 0), "style {style:X} width {width}");
+    }
+    let stock = m.call("GetStockObject", &[8]);
+    let null = m.call("CreatePen", &[5, 1, 0]);
+    assert_ne!(null, 0);
+    assert_ne!(null, stock);
+    let null = m.call("ExtCreatePen", &[0x0001_0005, 3, brush, 0, 0]);
+    assert_ne!(null, 0);
+    assert_ne!(null, stock);
+    // Dashes given with another style are ignored.
+    assert_ne!(m.call("ExtCreatePen", &[0x0001_0000, 3, brush, 2, dashes]), 0);
+}
+
 /// GetEnhMetaFileA's metafile has its header's nBytes, fewer than the
 /// file's or more, as on Windows 98 SE ("file nBytes 80", "file short by
 /// 5000"), and one of 80 bytes plays without a fault. Its header is the
@@ -3041,11 +3115,11 @@ fn stretch_di_bits_leaves_no_error_the_first_time_into_a_dc() {
 }
 
 /// DrawDibDraw at another size into a memory DC counts as its first
-/// stretch, so StretchDIBits at another size after it leaves error 87,
-/// and a 24-bit DIB at its size counts on the 8-bit desktop, and on the
-/// 16-bit desktop into a bottom-up DIB section of 24 bits only, as on Windows 98 SE ("first
-/// DrawDibDraw at another size into", "at its size into" and "of 24 bits
-/// at its size into a bottom-up section of 16 bits" in
+/// stretch, so StretchDIBits at another size after it leaves error 87, and
+/// a 24-bit DIB at its size counts on the 8-bit desktop, and on the 16-bit
+/// desktop into a bottom-up DIB section of 24 bits only, as on Windows 98
+/// SE ("first DrawDibDraw at another size into", "at its size into" and "of
+/// 24 bits at its size into a bottom-up section of 16 bits" in
 /// results-depth-win98se-86box.txt).
 #[test]
 fn drawdib_counts_as_the_dcs_first_stretch() {

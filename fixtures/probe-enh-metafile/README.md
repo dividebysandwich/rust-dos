@@ -59,11 +59,43 @@ committed with LF.
 - **Handles:** `GetObjectType` gives 13 (`OBJ_ENHMETAFILE`), and 1
   (`OBJ_PEN`) for a pen of `ExtCreatePen`: every pen that Wine's
   `pen.c` makes, cosmetic 1 wide and geometric 3 wide, of each style
-  it takes, gives 1, and `GetObject` gives a `LOGPEN` of 16 bytes
-  (`EXTPEN.EXE`, `results-extpen-win98se-86box.txt`). Wine's test
-  expects Windows NT's `OBJ_EXTPEN`, so its 18 checks of the type
-  fail on the emulator, as they would on Windows 98 SE
-  (`tests/conformance/expected.txt`).
+  it takes, gives 1 (`EXTPEN.EXE`, `extpen.c`,
+  `results-extpen-win98se-86box.txt`). Wine's test expects Windows
+  NT's `OBJ_EXTPEN`, so its checks of the type fail on the emulator,
+  as they would on Windows 98 SE (`tests/conformance/expected.txt`).
+  Every pen is a `LOGPEN` of 16 bytes to `GetObjectA`: without a
+  buffer it gives 16, and into a buffer it writes as much of the
+  `LOGPEN` as fits and gives back that many bytes, 4 for 4 and 16 for
+  17, 24 and an `EXTLOGPEN`'s 28 ("GetObjectA 12: 12 err 0 wrote 12",
+  "GetObjectA 28: 16 err 0 wrote 16"); `GetObjectW` of a pen fails with
+  error 120, with a buffer or without. `CreatePen` keeps the style's low
+  16 bits, the width and the color as passed, with a `lopnWidth.y` of 0
+  ("CreatePen geometric flat dash: ... LOGPEN style 00000201 width
+  3,0", "CreatePen width -3 solid: ... width -3,0", "CreatePen style 9:
+  ... style 00000009"); `CreatePenIndirect` keeps the `y` it is given
+  ("width 2,7"). An `ExtCreatePen` pen has the line style alone, without
+  its type, end cap or join, as wide as asked both ways when geometric
+  and 0 wide when cosmetic, which any type but `PS_GEOMETRIC` makes
+  ("ExtCreatePen geometric square miter dash: ... style 00000001 width
+  4,4", "cosmetic width 2: ... width 0,0", "type 2: ... width 0,0").
+  `ExtCreatePen` fails without an error for `PS_USERSTYLE`,
+  `PS_ALTERNATE` and the styles past them, for a brush that isn't
+  `BS_SOLID` (hatched or hollow, a `PS_NULL` pen's too) and for a
+  geometric width below 0 ("ExtCreatePen cosmetic userstyle: no pen, err
+  0", "geometric width -3: no pen, err 0"), and ignores dashes given
+  for another style. `CreatePen`, `CreatePenIndirect` and `ExtCreatePen`
+  of `PS_NULL` make a new pen, not the stock `NULL_PEN` ("stock-null 0"),
+  which `GetObject` gives as 0 wide and white ("stock NULL_PEN"). The
+  emulator does the same (`gdi32::ext_create_pen`); it draws a
+  `CreatePen` pen of `PS_USERSTYLE` or a later style as `PS_SOLID`.
+  Win16's `CreatePen` and `CreatePenIndirect` give the same pens
+  (`PEN16.EXE`, `pen16.c`, Open Watcom's `wcl`;
+  `results-pen16-win98se-86box.txt`): a negative width stays negative,
+  a `PS_NULL` pen is a new one with the width and color it was given,
+  and `GetObject` writes as much of the 10-byte `LOGPEN` as the buffer
+  takes ("CreatePen style 5 width -123: pen stock-null 0; 2: 2 05 00
+  ...; 10: 10 05 00 85 FF 00 00 12 34 56 00"), which
+  `tests/conformance16/wine/gdi/pen.c` now expects.
   `GetObject` fails with error 87, and so does `DeleteMetaFile` of one,
   of 0, of a brush and of a deleted brush; `DeleteMetaFile` of a stock
   brush fails without an error.

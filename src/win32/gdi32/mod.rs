@@ -148,6 +148,21 @@ pub struct Pen {
     pub hatch: u32,
     /// PS_USERSTYLE's dashes.
     pub dashes: Vec<u32>,
+    /// The LOGPEN GetObject gives: lopnStyle, lopnWidth's x and y and
+    /// lopnColor as made, which may differ from the pen drawn (`log`).
+    /// Empty for a stock pen.
+    pub log: Vec<u32>,
+}
+
+impl Pen {
+    /// The LOGPEN GetObject gives. Windows 98 SE gives one for every pen,
+    /// an ExtCreatePen one too (fixtures/probe-enh-metafile, EXTPEN.EXE).
+    pub fn log(&self) -> [u32; 4] {
+        match self.log[..] {
+            [style, x, y, color] => [style, x, y, color],
+            _ => [self.style, self.width as u32, 0, self.color],
+        }
+    }
 }
 
 /// A brush's pattern: its pixels as colors, or for a monochrome one as
@@ -638,11 +653,14 @@ pub fn init(cpu: &mut Cpu) {
         }),
         Some(pen(PS_SOLID, 0xFFFFFF)),
         Some(pen(PS_SOLID, 0x000000)),
-        // Windows's null pen is 1 wide.
+        // Windows's null pen is 1 wide. GetObject gives it as 0 wide
+        // and white on Windows 98 SE ("stock NULL_PEN" in
+        // fixtures/probe-enh-metafile/results-extpen-win98se-86box.txt).
         Some(Kind::Pen {
             pen: Pen {
                 style: PS_NULL,
                 width: 1,
+                log: vec![PS_NULL, 0, 0, 0xFF_FFFF],
                 ..Pen::default()
             },
         }),
@@ -942,32 +960,20 @@ fn get_object_as(cpu: &mut Cpu, args: &[u32], wide: bool) -> Option<u32> {
         return Some(0);
     };
     let bytes: Vec<u8> = match &object.kind {
-        Kind::Pen { pen } if pen.ext => {
-            let mut b = le(&[
-                pen.style,
-                pen.width as u32,
-                pen.brush_style,
-                pen.color,
-                pen.hatch,
-            ]);
-            b.extend(le(&[pen.dashes.len() as u32]));
-            b.extend(le(&pen.dashes));
-            // An extended pen comes whole or not at all.
-            if at != 0 && (size as usize) < b.len() {
-                return Some(0);
-            }
-            b
-        }
+        // Every pen, an ExtCreatePen one too, is a LOGPEN of 16 bytes on
+        // Windows 98 SE: GetObjectA writes as much of it as the buffer
+        // takes and gives back that many bytes (4 to 16 were probed), and
+        // an EXTLOGPEN's buffer gets the LOGPEN; GetObjectW of a pen fails
+        // with error 120, without a buffer too ("GetObjectA 12: 12 err 0
+        // wrote 12", "GetObjectA 28: 16 err 0 wrote 16", "GetObjectW 16: 0
+        // err 120" for each pen in
+        // fixtures/probe-enh-metafile/results-extpen-win98se-86box.txt).
         Kind::Pen { pen } => {
-            if at != 0 && size < 16 {
+            if wide {
+                set_error(cpu, ERROR_CALL_NOT_IMPLEMENTED);
                 return Some(0);
             }
-            if pen.style & PS_STYLE_MASK == PS_NULL && size == 28 {
-                // An EXTLOGPEN, asked for with its size, comes as one.
-                le(&[pen.style, 0, BS_SOLID, pen.color, 0, 0, 0])
-            } else {
-                le(&[pen.style, pen.width as u32, 0, pen.color])
-            }
+            le(&pen.log())
         }
         Kind::Brush { brush } => le(&[brush.style, brush.color, brush.hatch]),
         Kind::Font { font } => {
@@ -1053,94 +1059,88 @@ pub fn unrealize_object(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     }
 }
 
-/// CreatePen(style, width, color).
+/// CreatePen(style, width, color). Windows 98 SE makes a new pen of
+/// every style, PS_NULL's too, and GetObject gives the style's low 16
+/// bits, the width and the color as they were passed and a lopnWidth.y of
+/// 0 ("CreatePen null: ... stock-null 0", "CreatePen geometric flat dash:
+/// ... LOGPEN style 00000201 width 3,0", "CreatePen width -3 solid: ...
+/// width -3,0", "CreatePen style 9: ... style 00000009" in
+/// fixtures/probe-enh-metafile/results-extpen-win98se-86box.txt). It
+/// draws PS_USERSTYLE, PS_ALTERNATE and the styles past them as
+/// PS_SOLID.
 pub fn create_pen(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let style = args[0];
-    let style = if style & PS_STYLE_MASK >= PS_USERSTYLE {
-        PS_SOLID
-    } else {
-        style & PS_STYLE_MASK
-    };
-    if style == PS_NULL {
-        init(cpu);
-        return Some(gdi(cpu).stock(NULL_PEN));
-    }
-    let width = args[1] as i32;
+    make_pen(cpu, args[0], args[1], 0, args[2])
+}
+
+/// A pen of CreatePen or CreatePenIndirect, its LOGPEN's lopnWidth.y
+/// `y`.
+fn make_pen(cpu: &mut Cpu, style: u32, width: u32, y: u32, color: u32) -> Option<u32> {
+    let line = style & PS_STYLE_MASK;
     Some(add(
         cpu,
         Kind::Pen {
             pen: Pen {
-                style,
-                width: width.abs(),
-                color: args[2] & 0x03FF_FFFF,
+                style: if line >= PS_USERSTYLE { PS_SOLID } else { line },
+                width: (width as i32).abs(),
+                color: color & 0x03FF_FFFF,
+                log: vec![style & 0xFFFF, width, y, color],
                 ..Pen::default()
             },
         },
     ))
 }
 
-/// CreatePenIndirect(logpen).
+/// CreatePenIndirect(logpen): CreatePen's pen, with the lopnWidth.y it
+/// was given ("CreatePenIndirect 2,7 solid: ... LOGPEN style 00000000
+/// width 2,7").
 pub fn create_pen_indirect(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let w = super::user32::read_words(cpu, args[0], 4);
     if cpu.bus.guest_faulted() {
         return None;
     }
-    create_pen(cpu, &[w[0], w[1], w[3]])
+    make_pen(cpu, w[0], w[1], w[2], w[3])
 }
 
-/// ExtCreatePen(style, width, logbrush, count, styles).
+/// ExtCreatePen(style, width, logbrush, count, styles). Windows 98 SE
+/// makes a LOGPEN of it: the line style alone, without its type, end cap
+/// or join, as wide as `width` both ways for a geometric pen and 0 wide
+/// for a cosmetic one, which every type but PS_GEOMETRIC makes, in the
+/// brush's color; dashes passed for another style than PS_USERSTYLE are
+/// ignored. It fails without an error for PS_USERSTYLE, PS_ALTERNATE and
+/// the styles past them, for a brush that isn't BS_SOLID, PS_NULL's pen
+/// too, and for a geometric width below 0 (fixtures/probe-enh-metafile,
+/// results-extpen-win98se-86box.txt: "ExtCreatePen cosmetic userstyle:
+/// no pen, err 0", "geometric alternate", "style 9", "geometric hatched
+/// solid", "hollow brush", "geometric null hatched", "geometric width
+/// -3"; "ExtCreatePen geometric square miter dash: ... LOGPEN style
+/// 00000001 width 4,4", "cosmetic width 2: ... width 0,0", "type 2: ...
+/// width 0,0", "geometric dashes without userstyle: type 1"). A PS_NULL
+/// pen is a new one ("ExtCreatePen geometric null: ... stock-null 0").
+/// The pen keeps its type, end cap and join, which WidenPath uses.
 pub fn ext_create_pen(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let (style, width, brush, count, styles) = (args[0], args[1], args[2], args[3], args[4]);
+    let (style, width, brush) = (args[0], args[1], args[2]);
     let b = super::user32::read_words(cpu, brush, 3);
-    let kind = style & PS_TYPE_MASK;
-    let line = style & PS_STYLE_MASK;
-    if line == PS_USERSTYLE && count as i32 <= 0 {
-        // No dashes fails without an error.
-        return Some(0);
-    }
-    let dashes = if line == PS_USERSTYLE && styles != 0 {
-        super::user32::read_words(cpu, styles, count.min(16) as usize)
-    } else {
-        Vec::new()
-    };
     if cpu.bus.guest_faulted() {
         return None;
     }
-    let dashes_wrong = if line == PS_USERSTYLE {
-        // A geometric pen's dashes can't be all 0 or have one below 0.
-        let odd = kind == PS_GEOMETRIC
-            && (dashes.iter().all(|&d| d == 0) || dashes.iter().any(|&d| (d as i32) < 0));
-        count > 16 || styles == 0 || odd
-    } else {
-        count != 0 || styles != 0
-    };
-    if dashes_wrong || kind > PS_GEOMETRIC || line > PS_ALTERNATE {
-        set_error(cpu, ERROR_INVALID_PARAMETER);
+    let line = style & PS_STYLE_MASK;
+    let geometric = style & PS_TYPE_MASK == PS_GEOMETRIC;
+    if line >= PS_USERSTYLE || b[0] != BS_SOLID || geometric && (width as i32) < 0 {
         return Some(0);
     }
-    if line == PS_NULL {
-        return create_pen(cpu, &[PS_NULL, 0, b[1]]);
-    }
-    let bad = if kind == PS_GEOMETRIC {
-        line == PS_ALTERNATE
-    } else {
-        width != 1 || b[0] != BS_SOLID || line == PS_INSIDEFRAME
-    };
-    if bad {
-        set_error(cpu, ERROR_INVALID_PARAMETER);
-        return Some(0);
-    }
+    let width = if geometric { width } else { 0 };
     Some(add(
         cpu,
         Kind::Pen {
             pen: Pen {
                 style,
-                width: (width as i32).abs(),
+                width: width as i32,
                 color: b[1],
                 ext: true,
                 brush_style: b[0],
                 hatch: b[2],
-                dashes,
+                dashes: Vec::new(),
+                log: vec![line, width, width, b[1]],
             },
         },
     ))
@@ -1894,7 +1894,8 @@ crate::state_fields!(Pen {
     ext,
     brush_style,
     hatch,
-    dashes
+    dashes,
+    log
 });
 crate::state_fields!(Pattern {
     width,

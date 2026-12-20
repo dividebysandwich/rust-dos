@@ -1601,7 +1601,7 @@ mod tests {
         (210, 0x9BC1_15EC_BA59_F796), // image lists' adopted-palette flag
         (211, 0x3D4E_D180_2113_8B64), // 1-bit DCs, the last upload's colors, fresh bitmaps
         (212, 0x9F73_3CB3_A8BD_9427), // protected-mode CR4 saved across real-mode calls
-        (213, 0x7220_0A97_D355_CF28), // enhanced metafiles, DCs stretched into, their sources, deleted DCs
+        (213, 0xACC8_4960_EFF1_F7BA), // enhanced metafiles, DCs stretched into, their sources, deleted DCs
     ];
 
     /// The text between the parentheses of `macro_name!(...)` at `from`.
