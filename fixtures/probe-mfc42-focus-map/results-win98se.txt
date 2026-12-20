@@ -1,0 +1,12 @@
+create=1 valid=1 balanced=1
+create=1 valid=1 balanced=1
+button=1
+msg=7 seen=1 self=1 other=1 raw=1 result=0 base=0
+msg=7 seen=1 self=1 other=1 raw=0 result=0 base=0
+msg=7 seen=1 self=1 other=1 raw=0 result=0 base=0
+temporary=1
+msg=8 seen=1 self=1 other=1 raw=1 result=0 base=0
+msg=8 seen=1 self=1 other=1 raw=0 result=0 base=0
+msg=8 seen=1 self=1 other=1 raw=0 result=0 base=0
+temporary=1
+done

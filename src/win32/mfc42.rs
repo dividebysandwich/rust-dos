@@ -2408,6 +2408,9 @@ fn mapped_message(cpu: &mut Cpu, t: &mut Task, map: u32) -> Next {
                 10 | 14 => vec![wp, lp],
                 12 => vec![],
                 16 | 17 => vec![wp, lp & 0xffff, lp >> 16],
+                // WM_SETFOCUS and WM_KILLFOCUS pass a CWnd pointer.
+                // See fixtures/probe-mfc42-focus-map.
+                23 => vec![from_handle(cpu, wp, WINDOWS).unwrap_or(0)],
                 49 => vec![wp, x, y],
                 28 => vec![
                     wp & 0xffff,

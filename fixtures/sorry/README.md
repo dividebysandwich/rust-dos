@@ -167,3 +167,16 @@ The portable replay on `b2edc8d4e` met all 12 waits and completed all
 | 15000 | `2a387fb4449bc87e5afa7e6c506cc467` |
 | 30000 | `5cf204fc05ad59a960f7402331603ef2` |
 | 50000 | `2049bd635ff3e6ad807aba3baef83107` |
+
+## Scene: book
+
+Use the portable setup and original CD from the board scene. Select
+Human for Red and Computer for the other three players. Start Classic
+without teams. Once the board has settled and Red is prompted to draw,
+click Game Book at the lower left. Check the last picture and the log.
+The plan records the exit to DOS as well as an open book. On a build
+without MFC42 message signature 23, the game exits on WM_SETFOCUS.
+
+```powershell
+rust-dos-lock shared --name mfc42-book -- python fixtures/run.py fixtures/sorry/book.plan.json --setup portable --arg "installed=$drive" --arg "disc=$disc" --exe $exe --work $runs --name book --no-state-cache
+```
