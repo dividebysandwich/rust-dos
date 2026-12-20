@@ -2215,11 +2215,15 @@ Before 1.11.0 these settings had other names: `win32`, `win32_version`,
 `windows_version`, `windows_color_depth`, `windows_resolution`,
 `windows_locale`, `windows_shims`, `windows_dll_folder`,
 `windows_replaced_dlls`, `windows_fonts`, `windows_indeo3_dither`,
-`open_games_after_setup` and `windows_call_log`. A file's line under an
-old name still sets the setting, and the settings window writes the new
-name when it saves the setting. A file with lines under both names takes
-the last one. The `rust-dos run` option `--win32` is now
-`--builtin-windows`, and `--win32` still works.
+`open_games_after_setup` and `windows_call_log`. A line under an old name
+still sets the setting. When rust-dos reads a configuration file or a game
+profile that it can write, it gives such lines the new names in the file:
+only the names change, and comments, values, the order of the lines and
+their line breaks stay. A file it can't write, such as a read-only one or
+one on a CD, keeps the old names and works as before. A file with lines
+under both names of a setting takes the last one, and keeps both lines.
+Everything rust-dos writes uses the new names. The `rust-dos run` option
+`--win32` is now `--builtin-windows`, and `--win32` still works.
 
 * `builtin_windows` is when the built-in Windows runs Windows programs:
   `auto` (the default), `true` or `false`. A Win32 program, a Windows 95
