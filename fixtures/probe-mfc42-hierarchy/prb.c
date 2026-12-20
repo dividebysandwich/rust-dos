@@ -104,6 +104,83 @@ static void describe(DWORD ord) {
        ord,info[0],info[1],info[2],!!info[3],!!info[4],
        base ? (char *)base[0] : "none");
 }
+static void chain(char *tag, DWORD *obj) {
+  DWORD *table=(DWORD *)obj[0],*info,target,n,depth;
+  target=table[0];
+  if (!target) {
+    line("no class %s",tag);
+    return;
+  }
+  __asm {
+    mov ecx,obj
+    call target
+    mov info,eax
+  }
+  for (depth=0;info && depth<6;depth++) {
+    for (n=1790;n<=1960;n++) if (fn((WORD)n)==ptr(info)) break;
+    line("%s %d %s id=%u size=%u schema=%u create=%d kind=%d",tag,depth,
+         info[0],n>1960?0:n,info[1],info[2],!!info[3],one(4083,obj,info));
+    info=info[4] ? ((DWORD *(__cdecl *)(void))info[4])() : NULL;
+  }
+}
+static DWORD four(WORD ord, void *self, DWORD a, DWORD b, DWORD c, DWORD d) {
+  DWORD target=fn(ord),saved,after,result;
+  __asm {
+    mov saved,esp
+    push d
+    push c
+    push b
+    push a
+    mov ecx,self
+    call target
+    mov after,esp
+    mov result,eax
+    mov esp,saved
+  }
+  if (saved!=after) line("unbalanced %d",ord);
+  return result;
+}
+static void branches(void) {
+  DWORD dialog[128],dc[64],list[16],mem[64],cli[64];
+  DWORD *wrapper;
+  HDC handle=CreateCompatibleDC(NULL);
+  HPEN pen=CreatePen(PS_SOLID,1,0);
+  HMENU menu=CreatePopupMenu();
+  chain("app",app);
+  wrapper=(DWORD *)one(2863,NULL,menu);
+  if (wrapper) chain("menu",wrapper);
+  DestroyMenu(menu);
+  zero(296,cli);
+  chain("command",cli);
+  zero(617,cli);
+  describe(1899);
+  one(543,cli,0);
+  chain("sync",cli);
+  zero(803,cli);
+  four(348,cli,0,0,0,0);
+  chain("event",cli);
+  zero(663,cli);
+  two(324,dialog,1,0);
+  chain("dialog",dialog);
+  zero(641,dialog);
+  zero(323,dc);
+  chain("dc",dc);
+  one(289,cli,0);
+  chain("client",cli);
+  zero(613,cli);
+  wrapper=(DWORD *)one(2859,NULL,handle);
+  chain("borrowed",wrapper);
+  wrapper=(DWORD *)one(2860,NULL,pen);
+  chain("pen",wrapper);
+  DeleteObject(pen);
+  DeleteDC(handle);
+  one(501,list,3);
+  chain("ptr",list);
+  zero(773,list);
+  one(403,mem,128);
+  chain("file",mem);
+  zero(703,mem);
+}
 static DWORD __fastcall init(DWORD *self) {
   DWORD *vt, list[16], *a,*b;
   zero(567,top);
@@ -126,7 +203,17 @@ static DWORD __fastcall init(DWORD *self) {
       ((void (__cdecl *)(void *))fn(825))(obj);
     }
   }
+  branches();
   one(415,list,3);
+  chain("list",list);
+  {
+    DWORD *made=(DWORD *)zero(2233,(DWORD *)fn(1872));
+    line("empty list=%d size=%u",made && !made[3],made?made[6]:0);
+    if (made) {
+      zero(715,made);
+      ((void (__cdecl *)(void *))fn(825))(made);
+    }
+  }
   a=(DWORD *)one(996,list,top);
   b=(DWORD *)one(996,list,child);
   line("count=%d head=%d tail=%d forward=%d back=%d payload=%d",

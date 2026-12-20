@@ -1,4 +1,40 @@
+memory 0 other
+memory 4 minus1
+memory 8 zero
+memory 12 other
+memory 16 growth
+memory 20 zero
+memory 24 zero
+memory 28 zero
+memory 32 zero
+memory 36 one
+memory 40 untouched
+memory 44 untouched
+empty name=1
 memory return=1
+archive 0 zero
+archive 4 one
+archive 8 one
+archive 12 minus1
+archive 16 other
+archive 20 zero
+archive 24 one
+archive 28 window
+archive 32 file
+archive 36 zero
+archive 40 zero
+archive 44 zero
+archive 48 untouched
+archive 52 zero
+archive 56 zero
+archive 60 other
+archive 64 other
+archive 68 untouched
+archive 72 untouched
+archive 76 untouched
+archive 80 untouched
+archive 84 untouched
+empty path=1 options=16,137
 archive return=1
 created len=0 pos=0 cap=0 growth=1024 owned=1
 store=0 direct=1 attached=1 window=4096 used=0 space=0

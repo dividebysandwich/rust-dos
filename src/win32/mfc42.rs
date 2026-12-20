@@ -42,6 +42,20 @@ pub static DLL: Dll = Dll {
         runtime_var("CCmdTarget_class", 1799),
         runtime_var("CObject_class", 1871),
         runtime_var("CWnd_class", 1949),
+        runtime_var("CWinApp_class", 1946),
+        runtime_var("CWinThread_class", 1948),
+        runtime_var("CDialog_class", 1816),
+        runtime_var("CDC_class", 1815),
+        runtime_var("CClientDC_class", 1798),
+        runtime_var("CPaintDC_class", 1899),
+        runtime_var("CGdiObject_class", 1843),
+        runtime_var("CPtrList_class", 1910),
+        runtime_var("CObList_class", 1872),
+        runtime_var("CFile_class", 1833),
+        runtime_var("CMemFile_class", 1860),
+        runtime_var("CSyncObject_class", 1936),
+        runtime_var("CEvent_class", 1831),
+        runtime_var("CMenu_class", 1862),
     ],
     init: Some(init),
     term: None,
@@ -56,6 +70,12 @@ const fn runtime_var(name: &'static str, ordinal: u16) -> Var {
         ordinal,
         size: 40,
     }
+}
+
+// A class accessor is both a virtual method and, on a derived
+// descriptor, a plain function with no receiver.
+const fn class_api<const N: usize>(name: &'static str) -> Api {
+    api(name, 0, 0, |_, _| Some(stubs::var_address(index(), N)))
 }
 
 const fn window_var(name: &'static str, ordinal: u16) -> Var {
@@ -107,6 +127,29 @@ fn init(bus: &mut crate::bus::Bus, process: &mut super::Process) -> Option<()> {
     let parent = resolve("DialogParentMap")?;
     let ok = resolve("DialogOkCommand")?;
     let cancel = resolve("DialogCancelCommand")?;
+    // The exported descriptors are compared by address, even for
+    // base classes. The accessors are called without an object.
+    // See fixtures/probe-mfc42-hierarchy.
+    let descriptors = [
+        (7, "CButton", 64, window_type, 0),
+        (8, "CCmdTarget", 32, object_type, 0),
+        (9, "CObject", 4, end_type, 0),
+        (10, "CWnd", 64, target_type, factory),
+        (11, "CWinApp", 196, resolve("ThreadClass")?, 0),
+        (12, "CWinThread", 108, target_type, 0),
+        (13, "CDialog", 96, window_type, 0),
+        (14, "CDC", 16, object_type, resolve("CreateCDC")?),
+        (15, "CClientDC", 20, resolve("DCClass")?, 0),
+        (16, "CPaintDC", 84, resolve("DCClass")?, 0),
+        (17, "CGdiObject", 8, object_type, resolve("CreateGDI")?),
+        (18, "CPtrList", 28, object_type, 0),
+        (19, "CObList", 28, object_type, resolve("CreateObList")?),
+        (20, "CFile", 16, object_type, 0),
+        (21, "CMemFile", 40, resolve("FileClass")?, 0),
+        (22, "CSyncObject", 8, object_type, 0),
+        (23, "CEvent", 8, resolve("SyncObjectClass")?, 0),
+        (24, "CMenu", 8, object_type, resolve("CreateMenuObject")?),
+    ];
     process.memory.write_32(bus, map, parent)?;
     process.memory.write_32(bus, map + 4, state() + 0x848)?;
     for (i, word) in dialog_entries(ok, cancel).into_iter().enumerate() {
@@ -121,19 +164,12 @@ fn init(bus: &mut crate::bus::Bus, process: &mut super::Process) -> Option<()> {
     process.memory.write_32(bus, wnd, target)?;
     process.memory.write_32(bus, wnd + 4, state() + 0x878)?;
     process.memory.write_32(bus, state() + 0x834, wnd)?;
-    // The exported descriptors are compared by address, even for
-    // base classes. Only CWnd supplies a factory in this hierarchy.
-    // See fixtures/probe-mfc42-hierarchy.
-    for (index_in_dll, name, size, base, create) in [
-        (7, "CButton", 64, window_type, 0),
-        (8, "CCmdTarget", 32, object_type, 0),
-        (9, "CObject", 4, end_type, 0),
-        (10, "CWnd", 64, target_type, factory),
-    ] {
+    for (index_in_dll, name, size, base, create) in descriptors {
         let class = stubs::var_address(index(), index_in_dll);
         let text = class + 24;
         process.memory.write(bus, text, name.as_bytes())?;
-        for (i, field) in [text, size, 0xffff, create, base].into_iter().enumerate() {
+        let schema = if name == "CObList" { 0 } else { 0xffff };
+        for (i, field) in [text, size, schema, create, base].into_iter().enumerate() {
             process.memory.write_32(bus, class + i as u32 * 4, field)?;
         }
     }
@@ -230,7 +266,7 @@ static APIS: &[Api] = &[
     api("CWnd_DestroyWindow", 2446, 0, destroy_window),
     api("CWnd_Create", 2124, 7, create_child),
     api("CWnd_ModifyStyleEx", 4287, 3, modify_style_ex),
-    api("CObList_ctor", 415, 1, ptr_list),
+    api("CObList_ctor", 415, 1, object_list),
     api("CPtrList_AddHead", 998, 1, add_head),
     api("CPlex_Create", 2107, 3, plex),
     api("CPlex_FreeDataChain", 2841, 0, drop_chain),
@@ -336,13 +372,43 @@ static APIS: &[Api] = &[
     api("CArchive_ctor", 273, 4, archive::archive),
     api("CArchive_Flush", 2801, 0, archive::flush),
     api("CArchive_Close", 1969, 0, archive::close),
-    api("CArchive_dtor", 603, 0, archive::close),
+    api("CArchive_dtor", 603, 0, archive::drop_archive),
     api("CArchive_WriteString", 882, 2, archive::write_string),
     Api {
         conv: Conv::Cdecl,
         ..api("CString_Format", 2818, 2, string_format)
     },
     api("CString_append_text", 941, 1, append_text),
+    api("CreateMenuObject", 0, 0, |cpu, _| {
+        let obj = msvcrt::heap_alloc(cpu, 8)?;
+        let class = address(cpu, "MenuClass");
+        put(cpu, state() + 0x11f0, class);
+        put(cpu, obj, state() + 0x11f0);
+        put(cpu, obj + 4, 0);
+        Some(obj)
+    }),
+    api("TempMenuClass", 0, 0, |_, _| Some(state() + 0x12c0)),
+    api("CreateTempMenu", 0, 0, |cpu, _| {
+        let obj = msvcrt::heap_alloc(cpu, 8)?;
+        init_temp_menu(cpu, obj, 0);
+        Some(obj)
+    }),
+    api("CreateGDI", 0, 0, create_gdi),
+    api("CreateObList", 0, 0, create_list),
+    class_api::<11>("AppClass"),
+    class_api::<12>("ThreadClass"),
+    class_api::<13>("DialogClass"),
+    class_api::<14>("DCClass"),
+    class_api::<15>("ClientDCClass"),
+    class_api::<16>("PaintDCClass"),
+    class_api::<17>("GdiClass"),
+    class_api::<18>("PtrListClass"),
+    class_api::<19>("ObListClass"),
+    class_api::<20>("FileClass"),
+    class_api::<21>("MemFileClass"),
+    class_api::<22>("SyncObjectClass"),
+    class_api::<23>("EventClass"),
+    class_api::<24>("MenuClass"),
 ];
 
 // The ANSI runtime shares allocations with MSVCRT. A caller can
@@ -454,6 +520,7 @@ fn app_ctor(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     // The executable may replace the vtable with its derived one.
     let table = state() + 0x1300;
     for (slot, name) in [
+        (0, "AppClass"),
         (23, "CWinApp_Run"),
         (24, "CWinThread_PreTranslateMessage"),
         (25, "CWinThread_PumpMessage"),
@@ -538,6 +605,7 @@ fn dialog_ctor(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     cpu.bus.guest_fill(this.wrapping_add(64), 32, 0);
     let table = state() + 0x1400;
     for (slot, name) in [
+        (0, "DialogClass"),
         (12, "DialogMap"),
         (35, "DialogExchange"),
         (48, "CDialog_DoModal"),
@@ -731,6 +799,25 @@ fn fail(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
     None
 }
 
+// Temporary menu objects have their own private descriptor, with
+// the exported CMenu descriptor as their parent.
+fn init_temp_menu(cpu: &mut Cpu, obj: u32, handle: u32) {
+    let class = state() + 0x12c0;
+    let table = class + 40;
+    let getter = address(cpu, "TempMenuClass");
+    let factory = address(cpu, "CreateTempMenu");
+    let parent = address(cpu, "MenuClass");
+    put(cpu, class, class + 24);
+    put(cpu, class + 4, 8);
+    put(cpu, class + 8, 0xffff);
+    put(cpu, class + 12, factory);
+    put(cpu, class + 16, parent);
+    cpu.bus.guest_write_bytes(class + 24, b"CTempMenu\0");
+    put(cpu, table, getter);
+    put(cpu, obj, table);
+    put(cpu, obj + 4, handle);
+}
+
 fn menu(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if args[0] == 0 {
         return Some(0);
@@ -742,7 +829,7 @@ fn menu(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             return Some(at);
         }
         if handle == 0 {
-            put(cpu, at + 4, args[0]);
+            init_temp_menu(cpu, at, args[0]);
             return Some(at);
         }
         at += 8;
@@ -759,6 +846,8 @@ fn list_text(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 fn command_ctor(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
     let info = cpu.ecx();
     let table = state() + 0x800;
+    let class = address(cpu, "ObjectClass");
+    put(cpu, table, class);
     let parse = address(cpu, "CCommandLineInfo_ParseParam");
     put(cpu, table + 5 * 4, parse);
     put(cpu, info, table);
@@ -1122,10 +1211,30 @@ fn load_string(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 // The list stores its node block size just after the chain head.
 fn ptr_list(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let obj = cpu.ecx();
-    put(cpu, obj, state() + 0x1240);
-    cpu.bus.guest_fill(obj.wrapping_add(4), 20, 0);
-    put(cpu, obj.wrapping_add(24), args[0]);
+    init_list(cpu, obj, args[0], false);
     Some(obj)
+}
+fn object_list(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let obj = cpu.ecx();
+    init_list(cpu, obj, args[0], true);
+    Some(obj)
+}
+fn create_list(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
+    let obj = msvcrt::heap_alloc(cpu, 28)?;
+    init_list(cpu, obj, 10, true);
+    Some(obj)
+}
+fn init_list(cpu: &mut Cpu, obj: u32, size: u32, objects: bool) {
+    let (offset, method) = if objects {
+        (0x1260, "ObListClass")
+    } else {
+        (0x1240, "PtrListClass")
+    };
+    let class = address(cpu, method);
+    put(cpu, state() + offset, class);
+    put(cpu, obj, state() + offset);
+    cpu.bus.guest_fill(obj.wrapping_add(4), 20, 0);
+    put(cpu, obj.wrapping_add(24), size);
 }
 // A block begins with the next CPlex pointer. CPtrList uses the
 // remaining space for a free list of (next, previous, data) nodes.
@@ -1197,6 +1306,8 @@ fn drop_list(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
 }
 fn sync_object(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
     let obj = cpu.ecx();
+    let class = address(cpu, "SyncObjectClass");
+    put(cpu, state() + 0x1280, class);
     put(cpu, obj, state() + 0x1280);
     put(cpu, obj.wrapping_add(4), 0);
     Some(obj)
@@ -1246,7 +1357,7 @@ fn unlock(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
 fn event(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let obj = cpu.ecx();
     let table = state() + 0x12a0;
-    for (slot, name) in [(5, "EventWait"), (7, "EventRelease")] {
+    for (slot, name) in [(0, "EventClass"), (5, "EventWait"), (7, "EventRelease")] {
         let callback = address(cpu, name);
         put(cpu, table + slot * 4, callback);
     }
@@ -1862,7 +1973,17 @@ impl GraphicsClass {
         let table = state() + 0x900 + self.0 * 0x100;
         let class = table + 0xc0;
         let name = class + 0x20;
-        let method = address(cpu, "GraphicsRuntimeClass");
+        // The three public DC types share their exported descriptors
+        // with callers. Temporary wrappers have private descriptors.
+        let method = address(
+            cpu,
+            match self.0 {
+                0 => "DCClass",
+                3 => "ClientDCClass",
+                4 => "PaintDCClass",
+                _ => "GraphicsRuntimeClass",
+            },
+        );
         let factory = self.3.map_or(0, |f| address(cpu, f));
         put(cpu, table, method);
         if self.0 != TEMP_OBJECT.0 {
@@ -1881,11 +2002,20 @@ impl GraphicsClass {
             let destroy = address(cpu, "DeleteCDC");
             put(cpu, table + 4, destroy);
         }
-        put(cpu, class, name);
-        put(cpu, class + 4, self.2);
-        put(cpu, class + 8, 0xffff);
-        put(cpu, class + 12, factory);
-        cpu.bus.guest_write_bytes(name, self.1);
+        if self.0 == TEMP_DC.0 || self.0 == TEMP_OBJECT.0 {
+            let parent = if self.0 == TEMP_DC.0 {
+                "DCClass"
+            } else {
+                "GdiClass"
+            };
+            let base = address(cpu, parent);
+            put(cpu, class, name);
+            put(cpu, class + 4, self.2);
+            put(cpu, class + 8, 0xffff);
+            put(cpu, class + 12, factory);
+            put(cpu, class + 16, base);
+            cpu.bus.guest_write_bytes(name, self.1);
+        }
         put(cpu, obj, table);
     }
 
@@ -1895,6 +2025,16 @@ impl GraphicsClass {
         self.init(cpu, obj);
         Some(obj)
     }
+}
+
+fn create_gdi(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
+    let obj = msvcrt::heap_alloc(cpu, 8)?;
+    let table = state() + 0x11e0;
+    let class = address(cpu, "GdiClass");
+    put(cpu, table, class);
+    put(cpu, obj, table);
+    put(cpu, obj + 4, 0);
+    Some(obj)
 }
 
 fn graphics_class(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {

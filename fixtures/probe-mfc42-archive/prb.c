@@ -72,12 +72,30 @@ static void state(char *tag) {
 static void release(BYTE *p) {
   ((void (__cdecl *)(void *))fn(825))(p);
 }
+static void fields(char *tag,DWORD *o,int count) {
+  int i;
+  for (i=0;i<count;i++) {
+    DWORD v=o[i];
+    line("%s %u %s",tag,i*4,v==0x75757575?"untouched":v==ptr(mem)?"file":
+         v==0?"zero":v==1?"one":v==0xffffffff?"minus1":
+         v==1024?"growth":v==4096?"window":"other");
+  }
+}
 static void archive(void) {
   DWORD r;
   BYTE *p;
+  for (r=0;r<64;r++) ar[r]=mem[r]=0x75757575;
   r=one(403,mem,1024);
+  fields("memory",mem,12);
+  zero(540,&word);
+  line("empty name=%d",word==mem[3]);
+  zero(800,&word);
   line("memory return=%d",r==ptr(mem));
   r=four(273,ar,ptr(mem),0,4096,0);
+  fields("archive",ar,22);
+  zero(540,&word);
+  line("empty path=%d options=%u,%u",ar[4]==word,ar[15],ar[16]);
+  zero(800,&word);
   line("archive return=%d",r==ptr(ar));
   state("created");
   zero(2801,ar);

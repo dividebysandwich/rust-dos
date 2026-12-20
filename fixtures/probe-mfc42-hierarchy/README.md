@@ -1,9 +1,15 @@
 # Class descriptors and player labels on Windows 98 SE
 
-Check CWnd slot zero against ordinal 3742. Ask the four exported
-classes for their names, sizes, schemas, factories and base classes.
+Check CWnd slot zero against ordinal 3742. Check names, sizes,
+schemas, factories and base classes for the exported descriptors.
 Use IsKindOf on a detached window, create a second window object
 through its factory and dispose of it.
+
+For each live wrapper follow slot zero through its parent accessors,
+checking IsKindOf at each step. An ID is the matching class export
+in the tested ordinal range or zero for a private descriptor. Check
+the paint DC descriptor directly and create an empty CObList with
+the class factory.
 
 The object list uses two detached windows and checks its count,
 head, tail, links, payloads, removal and reuse.
@@ -31,4 +37,8 @@ rust-dos-lock shared --name mfc-startup -- python "$root/tools/guest_probe.py" -
 rust-dos-lock shared --name mfc-startup -- python "$root/tools/guest_probe.py" --kind windows --image $image --86box $box --put "$build/prb.exe=C:\PRB.EXE" --put "$mfc=C:\MFC42.DLL" --run 'C:\PRB.EXE' --log 'C:\PRB.TXT' --done done --work $otherWork --out "$build/results-421.txt"
 ```
 
-Both DLLs gave the results in `results-win98se.txt`.
+The system version in `results-win98se.txt` includes private subclasses
+for borrowed DCs, menus and GDI objects. The game version in
+`results-421.txt` starts at the corresponding public classes.
+Their remaining observations agree. The built-in targets the system
+version.

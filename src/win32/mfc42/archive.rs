@@ -1,7 +1,7 @@
 //! CArchive store mode on a growing CMemFile. See the Windows 98 SE
 //! observations in fixtures/probe-mfc42-archive.
 
-use super::{Cpu, get, msvcrt, put, state, string_bytes};
+use super::{Cpu, address, empty, get, msvcrt, put, release, state, string_bytes};
 
 // Position and logical length advance on a commit, whereas the
 // allocation also covers the current writable window.
@@ -23,7 +23,11 @@ const START: u32 = 44;
 pub(super) fn mem_file(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let file = cpu.ecx();
     cpu.bus.guest_fill(file, 40, 0);
+    let class = address(cpu, "MemFileClass");
+    put(cpu, state() + 0x11d0, class);
     put(cpu, file, state() + 0x11d0);
+    let name = empty(cpu);
+    put(cpu, file + 12, name);
     put(cpu, file + 4, u32::MAX);
     put(cpu, file + GROW, args[0]);
     put(cpu, file + OWNED, 1);
@@ -38,7 +42,9 @@ pub(super) fn detach(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
 }
 
 pub(super) fn drop_file(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
-    let owned = get(cpu, cpu.ecx() + OWNED);
+    let file = cpu.ecx();
+    let owned = get(cpu, file + OWNED);
+    release(cpu, file + 12);
     let data = detach(cpu, &[])?;
     if data != 0 && owned != 0 {
         msvcrt::heap_free(cpu, data);
@@ -86,7 +92,16 @@ pub(super) fn archive(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         return None;
     }
     let ar = cpu.ecx();
-    cpu.bus.guest_fill(ar, 68, 0);
+    // The constructor leaves the word at +48 alone. The empty
+    // path shares CString's nil data, just like the file name.
+    // See the sentinel check in fixtures/probe-mfc42-archive.
+    cpu.bus.guest_fill(ar, 48, 0);
+    put(cpu, ar + 52, 0);
+    put(cpu, ar + 56, 0);
+    put(cpu, ar + 60, 16);
+    put(cpu, ar + 64, 137);
+    let path = empty(cpu);
+    put(cpu, ar + 16, path);
     put(cpu, ar + 4, 1);
     put(cpu, ar + 8, 1);
     put(cpu, ar + 12, u32::MAX);
@@ -122,6 +137,13 @@ fn commit(cpu: &mut Cpu, ar: u32) -> Option<u32> {
 pub(super) fn close(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
     flush(cpu, &[])?;
     put(cpu, cpu.ecx() + FILE, 0);
+    Some(0)
+}
+
+pub(super) fn drop_archive(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
+    close(cpu, &[])?;
+    let ar = cpu.ecx();
+    release(cpu, ar + 16);
     Some(0)
 }
 

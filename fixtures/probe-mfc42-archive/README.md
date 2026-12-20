@@ -1,5 +1,10 @@
 # Writing an ANSI memory archive on Windows 98 SE
 
+Fill the object buffers with a sentinel first. Check each constructor
+field and the untouched words at the boundary. Compare the empty file
+name and path to the shared empty CString. The options row gives the
+values of the two words at offsets 60 and 64.
+
 Store a number and a short string, check the direct buffer before
 and after flushing, then close and detach it. The length cases cover
 the one-, three- and seven-byte prefixes, growth across multiple
