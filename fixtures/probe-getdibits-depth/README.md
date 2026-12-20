@@ -14,9 +14,10 @@ make their bitmaps from numbers. No game's data is in them.
   CreateCompatibleBitmap of the screen, sets it with SetDIBits from an
   8-bit DIB of 16 test colours, and reads it back at 8, 4 and 1 bits,
   with the screen DC's default palette and again with a logical
-  palette of 256 colours selected and realized. It logs the bits
-  GetBitmapBits gives, each table and each pixel's index. The Win16
-  build starts the Win32 one, which adds its part and the line `done`.
+  palette of 256 colours selected (RealizePalette realizes nothing at
+  16 bits: it returned 0). It logs the bits GetBitmapBits gives, each
+  table and each pixel's index. The Win16 build starts the Win32 one,
+  which adds its part and the line `done`.
 - `full.c` (`FULL.EXE`, log `FULL.LOG`) makes a 256x256 compatible
   bitmap, sets pixel (x, y) to the value y * 256 + x with
   SetBitmapBits, so that it holds every value a pixel can have, and

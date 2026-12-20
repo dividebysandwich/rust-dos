@@ -8,8 +8,9 @@ DEPTH<BPP>.EXE as C:\\DEPTH.EXE on the copy's image, sets WIN.INI's
 run= to C:\\DEPTH.EXE, starts 86Box (RUST_DOS_86BOX) on the copy, waits
 for the log's "done" and writes it to results/NAME.txt. The machine
 folder isn't changed. With "full", it runs FULL.EXE as C:\\CAL.EXE
-instead, waits for FULL.LOG, and copies F8.BIN, F4.BIN and F1.BIN to
-NAME-F8.BIN, NAME-F4.BIN and NAME-F1.BIN in WORK_DIR, for check.py.
+instead, waits for FULL.LOG, and copies the files of indices it
+writes (F8.BIN and the rest, full.c says which) to NAME-F8.BIN and so
+on in WORK_DIR, for check.py.
 WORK_DIR is where the copy goes (this folder unless set), and TIMEOUT
 is the seconds it may take. Made from fixtures/probe-gdi-blit's
 run_board.py.
@@ -79,7 +80,7 @@ try:
     if log is None:
         sys.exit("timed out")
     if full:
-        for part in ("F8", "F4", "F1"):
+        for part in ("F8", "F4", "F1", "C8", "C4", "C1", "P8", "K8", "S8", "B8"):
             bits = guest_probe.read_log(str(image), f"\\{part}.BIN")
             (work.parent / f"{name}-{part}.BIN").write_bytes(bits)
     (here / "results").mkdir(exist_ok=True)
