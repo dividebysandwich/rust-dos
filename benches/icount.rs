@@ -7,8 +7,9 @@
 //! scanlines through the Voodoo software rasterizer, a skinned mesh run
 //! through a vertex shader on the processor, the 3D cards' raster threads
 //! handing out a frame's rows, the band of rows the window draws over
-//! their picture, the lookup of a COM interface's vtable, and the Win32
-//! heap's allocations and frees among thousands of blocks.
+//! their picture, the lookup of a COM interface's vtable, the Win32
+//! heap's allocations and frees among thousands of blocks, and sprites
+//! drawn through GDI's blits.
 //!
 //! Gungraun runs each benchmark once under Valgrind's Callgrind and counts
 //! the instructions the host executes in it, without its setup. The count
@@ -317,7 +318,18 @@ mod counted {
         b
     }
 
-    library_benchmark_group!(name = win32; benchmarks = heap_churn);
+    // 200 sprites of 32x20 drawn into a 640x320 bitmap, each a mask
+    // with SRCAND and the sprite with SRCPAINT, from bitmaps compatible
+    // with a screen of 256 colors, as NFL Football draws a play
+    // (`gdi32::draw::blit_from`).
+    #[library_benchmark]
+    #[bench::nfl_play(rust_dos::win32::sprite_blit_bench(scratch("icount_sprite_blit")))]
+    fn sprite_blit(mut b: rust_dos::win32::SpriteBlitBench) -> rust_dos::win32::SpriteBlitBench {
+        assert_eq!(black_box(rust_dos::win32::sprite_blit_bench_run(&mut b)), 400);
+        b
+    }
+
+    library_benchmark_group!(name = win32; benchmarks = heap_churn, sprite_blit);
 }
 
 #[cfg(target_os = "linux")]

@@ -16,16 +16,75 @@ pub static DLL: Dll = Dll {
     name: "MFC42.DLL",
     base: 0xBF2E_0000,
     apis: APIS,
-    vars: &[Var {
-        name: "state",
-        ordinal: 0,
-        size: 8192,
-    }],
-    init: None,
+    vars: &[
+        Var {
+            name: "state",
+            ordinal: 0,
+            size: 8192,
+        },
+        window_var("CWnd_wndBottom", 6377),
+        window_var("CWnd_wndNoTopMost", 6378),
+        window_var("CWnd_wndTop", 6379),
+        window_var("CWnd_wndTopMost", 6380),
+        Var {
+            name: "CDialog_messageMap",
+            ordinal: 4234,
+            size: 8,
+        },
+    ],
+    init: Some(init),
     term: None,
     vtables: &[],
     resources: None,
 };
+
+const fn window_var(name: &'static str, ordinal: u16) -> Var {
+    Var {
+        name,
+        ordinal,
+        size: 64,
+    }
+}
+
+// CWnd::SetWindowPos takes another CWnd, even when the caller
+// selects a special z-order handle. These are objects exported by
+// ordinal, available before any CWnd constructor is called. See
+// fixtures/probe-mfc42-controls.
+fn init(bus: &mut crate::bus::Bus, process: &mut super::Process) -> Option<()> {
+    use super::user32::window::{HWND_BOTTOM, HWND_NOTOPMOST, HWND_TOP, HWND_TOPMOST};
+
+    let table = state() + 0x1000;
+    for (slot, name) in [(38, "CWnd_PreTranslateMessage"), (40, "CWnd_WindowProc")] {
+        let api = APIS.iter().position(|a| a.name == name)?;
+        let handler = super::stub_tables::address_for_new(bus, index(), api);
+        process.memory.write_32(bus, table + slot * 4, handler)?;
+    }
+    let order = [HWND_BOTTOM, HWND_NOTOPMOST, HWND_TOP, HWND_TOPMOST];
+    for (i, handle) in order.into_iter().enumerate() {
+        let object = stubs::var_address(index(), 1 + i);
+        process.memory.write_32(bus, object, table)?;
+        process.memory.write_32(bus, object + 32, handle)?;
+    }
+    // A derived dialog can import the map directly, without calling
+    // GetMessageMap on a stock dialog first.
+    let map = stubs::var_address(index(), 5);
+    let resolve = |name| {
+        let api = APIS.iter().position(|a| a.name == name)?;
+        Some(super::stub_tables::address_for_new(bus, index(), api))
+    };
+    let parent = resolve("DialogParentMap")?;
+    let ok = resolve("DialogOkCommand")?;
+    let cancel = resolve("DialogCancelCommand")?;
+    process.memory.write_32(bus, map, parent)?;
+    process.memory.write_32(bus, map + 4, state() + 0x848)?;
+    for (i, word) in dialog_entries(ok, cancel).into_iter().enumerate() {
+        process
+            .memory
+            .write_32(bus, state() + 0x848 + i as u32 * 4, word)?;
+    }
+    process.memory.write_32(bus, state() + 0x838, map)?;
+    Some(())
+}
 
 const fn api(name: &'static str, ordinal: u16, args: u8, handler: Handler) -> Api {
     Api {
@@ -136,6 +195,23 @@ static APIS: &[Api] = &[
     api("CreateCDC", 0, 0, |cpu, _| DC.create(cpu)),
     api("CreateTempDC", 0, 0, |cpu, _| TEMP_DC.create(cpu)),
     api("CreateTempGDI", 0, 0, |cpu, _| TEMP_OBJECT.create(cpu)),
+    api("CCommandLineInfo_ctor", 296, 0, command_ctor),
+    api("CCommandLineInfo_dtor", 617, 0, command_dtor),
+    api("CWinApp_ParseCommandLine", 5214, 1, parse_command),
+    api("CWnd_GetDlgItem", 3092, 1, dialog_item),
+    api("CWnd_EnableWindow", 2642, 1, enable_window),
+    api("CWnd_SetWindowText", 6199, 1, set_window_text),
+    api("CWnd_CheckDlgButton", 1779, 2, check_button),
+    api("CWnd_CheckRadioButton", 1783, 3, check_radio),
+    api("CWnd_IsDlgButtonChecked", 4055, 1, button_checked),
+    api("DialogMap", 0, 0, dialog_map),
+    api("DialogExchange", 0, 1, dialog_exchange),
+    api("CCommandLineInfo_ParseParam", 5220, 3, parse_param),
+    api("DialogParentMap", 0, 0, dialog_parent_map),
+    api("DialogOkCommand", 0, 0, dialog_ok_command),
+    api("DialogCancelCommand", 0, 0, dialog_cancel_command),
+    api("DialogTargetMap", 0, 0, dialog_target_map),
+    api("DialogEndMap", 0, 0, |_, _| Some(0)),
     api("CWinApp_GetProfileString", 3522, 4, profile_string),
     api("CSingleLock_ctor", 521, 2, single_lock),
     api("CSingleLock_Lock", 4167, 1, lock),
@@ -199,9 +275,43 @@ fn enable_controls(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
     put(cpu, state() + 0x1114, 1);
     Some(1)
 }
-fn app_ctor(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
+// fixtures/probe-mfc42-name: an explicit name is copied by the
+// constructor. Otherwise AfxWinMain supplies the resource title
+// or the executable stem before calling InitApplication.
+const APP_NAME: u32 = 124;
+const MODULE_NAME: u32 = 16;
+
+fn copy_name(cpu: &mut Cpu, text: &[u8]) -> Option<u32> {
+    let len = u32::try_from(text.len()).ok()?;
+    let at = msvcrt::heap_alloc(cpu, len.checked_add(1)?)?;
+    cpu.bus.guest_write_bytes(at, text);
+    cpu.bus.guest_write_8(at + len, 0);
+    Some(at)
+}
+
+fn default_name(cpu: &mut Cpu, instance: u32) -> Option<u32> {
+    let title = user32::resource::string_units(cpu, instance, 0xe000)?.unwrap_or_default();
+    let text = if title.is_empty() {
+        let module = process(cpu).modules.iter().find(|m| m.base == instance)?;
+        let file = module.path.rsplit('\\').next().unwrap_or_default();
+        let stem = file.rsplit_once('.').map_or(file, |(stem, _)| stem);
+        crate::dosstr::to_bytes(stem)
+    } else {
+        super::nls::ansi(cpu).encode(&title)
+    };
+    copy_name(cpu, &text)
+}
+
+fn app_ctor(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let this = cpu.ecx();
     let s = module_state(cpu, &[])?;
+    let name = if args[0] == 0 {
+        0
+    } else {
+        let text = msvcrt::cstr(cpu, args[0])?;
+        copy_name(cpu, &text)?
+    };
+    put(cpu, this.wrapping_add(APP_NAME), name);
     // The executable may replace the vtable with its derived one.
     let table = state() + 0x1300;
     for (slot, name) in [
@@ -222,6 +332,11 @@ fn app_ctor(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
 }
 fn app_dtor(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
     if get(cpu, state() + 4) == cpu.ecx() {
+        let name = get(cpu, cpu.ecx().wrapping_add(APP_NAME));
+        if name != 0 {
+            msvcrt::heap_free(cpu, name);
+        }
+        put(cpu, state() + MODULE_NAME, 0);
         clear_temporaries(cpu);
         let key = state() + 0x1118;
         release(cpu, key);
@@ -235,6 +350,13 @@ fn win_main(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if app == 0 {
         return Some(u32::MAX);
     }
+    let field = app.wrapping_add(APP_NAME);
+    let mut name = get(cpu, field);
+    if name == 0 {
+        name = default_name(cpu, args[0])?;
+        put(cpu, field, name);
+    }
+    put(cpu, state() + MODULE_NAME, name);
     // CWinApp exposes these fields before InitInstance.
     for (offset, value) in [(108, args[0]), (116, args[2]), (120, args[3])] {
         put(cpu, app.wrapping_add(offset), value);
@@ -268,6 +390,8 @@ fn dialog_ctor(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     cpu.bus.guest_fill(this.wrapping_add(64), 32, 0);
     let table = state() + 0x1400;
     for (slot, name) in [
+        (12, "DialogMap"),
+        (35, "DialogExchange"),
         (48, "CDialog_DoModal"),
         (49, "CDialog_OnInitDialog"),
         (51, "CDialog_OnOK"),
@@ -322,7 +446,9 @@ fn dialog_proc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         let at_origin = u32::from(rect.left == 0 && rect.top == 0);
         return task::start(cpu, task::MFC42, vec![INIT, lp, at_origin], 0);
     }
-    if msg != 0x111 && msg != 0x10 {
+    // Leave WM_CLOSE to DefDlgProcA. It posts IDCANCEL after
+    // pending commands, so the derived map can intercept it.
+    if msg != 0x111 {
         return Some(0);
     }
     let Some(vars) = task::running_vars(cpu, task::MFC42, |v| {
@@ -338,11 +464,11 @@ fn dialog_proc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     // pumped. A posted command and a button click differ here.
     let last = user32::dialog::pumped_wparam(cpu, window).unwrap_or(0);
     put(cpu, state() + 0x1110, last);
-    match if msg == 0x10 { 2 } else { wp & 0xffff } {
-        1 => task::start(cpu, task::MFC42, vec![COMMAND, dlg, 51], 0),
-        2 => task::start(cpu, task::MFC42, vec![COMMAND, dlg, 52], 0),
-        _ => Some(0),
+    let id = wp & 0xffff;
+    if wp >> 16 == 0 {
+        return task::start(cpu, task::MFC42, vec![BUTTON, dlg, id], 0);
     }
+    Some(0)
 }
 fn on_init(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
     task::start(cpu, task::MFC42, vec![EXCHANGE, cpu.ecx(), 0], 16)
@@ -471,6 +597,223 @@ fn menu(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 }
 fn list_text(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     task::start(cpu, task::MFC42, vec![LIST, cpu.ecx(), args[0], args[1]], 0)
+}
+
+// CCommandLineInfo's ANSI fields and CWinApp::ParseCommandLine are
+// exercised together in fixtures/probe-mfc42-controls. The four
+// strings hold the file, printer, driver and port, in that order.
+fn command_ctor(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
+    let info = cpu.ecx();
+    let table = state() + 0x800;
+    let parse = address(cpu, "CCommandLineInfo_ParseParam");
+    put(cpu, table + 5 * 4, parse);
+    put(cpu, info, table);
+    put(cpu, info.wrapping_add(4), 1);
+    for offset in [8, 12, 16] {
+        put(cpu, info.wrapping_add(offset), 0);
+    }
+    let nil = empty(cpu);
+    for offset in [20, 24, 28, 32] {
+        put(cpu, info.wrapping_add(offset), nil);
+    }
+    Some(info)
+}
+
+fn command_dtor(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
+    let info = cpu.ecx();
+    for offset in [32, 28, 24, 20] {
+        release(cpu, info.wrapping_add(offset));
+    }
+    Some(0)
+}
+
+fn parse_command(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let info = args[0];
+    let argc = msvcrt::startup::p_argc(cpu, &[])?;
+    let argv = msvcrt::startup::p_argv(cpu, &[])?;
+    let count = get(cpu, argc) as i32;
+    let vector = get(cpu, argv);
+    if count <= 1 {
+        return Some(0);
+    }
+    task::start(cpu, task::MFC42, vec![PARSE, info, 1, count as u32, vector], 0)
+}
+
+fn parse_param(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let info = cpu.ecx();
+    let action = info.wrapping_add(16);
+    let text = msvcrt::cstr(cpu, args[0])?;
+    if args[1] != 0 {
+        match &text[..] {
+            b"p" => put(cpu, action, 2),
+            b"pt" => put(cpu, action, 3),
+            b"dde" => put(cpu, action, 4),
+            f if f.eq_ignore_ascii_case(b"unregserver")
+                || f.eq_ignore_ascii_case(b"unregister") =>
+            {
+                put(cpu, action, 5);
+            }
+            f if f.eq_ignore_ascii_case(b"embedding") => {
+                put(cpu, info.wrapping_add(4), 0);
+                put(cpu, info.wrapping_add(8), 1);
+            }
+            f if f.eq_ignore_ascii_case(b"automation") => {
+                put(cpu, info.wrapping_add(4), 0);
+                put(cpu, info.wrapping_add(12), 1);
+            }
+            _ => {}
+        }
+    } else {
+        let last = if get(cpu, action) == 3 { 32 } else { 20 };
+        for offset in (20..=last).step_by(4) {
+            let field = info.wrapping_add(offset);
+            let data = get(cpu, field);
+            if get(cpu, data.wrapping_sub(8)) == 0 {
+                assign(cpu, field, &text)?;
+                break;
+            }
+        }
+    }
+    let file = get(cpu, info.wrapping_add(20));
+    if args[2] != 0 && get(cpu, action) == 0 && get(cpu, file.wrapping_sub(8)) != 0 {
+        put(cpu, action, 1);
+    }
+    Some(0)
+}
+
+// The CWnd methods delegate to USER32. GetDlgItem returns an
+// existing wrapper if possible, otherwise a temporary one.
+fn dialog_item(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let dlg = hwnd(cpu, cpu.ecx());
+    let control = user32::dialog::get_dlg_item(cpu, &[dlg, args[0]])?;
+    from_handle(cpu, control, WINDOWS)
+}
+
+fn enable_window(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let window = hwnd(cpu, cpu.ecx());
+    // A detached wrapper leaves last error alone for both methods.
+    if window == 0 {
+        return Some(0);
+    }
+    user32::window::enable_window(cpu, &[window, args[0]])
+}
+
+fn set_window_text(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let window = hwnd(cpu, cpu.ecx());
+    if window == 0 {
+        return Some(0);
+    }
+    user32::window::set_window_text(cpu, &[window, args[0]])
+}
+
+fn check_button(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let dlg = hwnd(cpu, cpu.ecx());
+    user32::dialog::check_dlg_button(cpu, &[dlg, args[0], args[1]])
+}
+
+fn check_radio(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let dlg = hwnd(cpu, cpu.ecx());
+    user32::dialog::check_radio_button(cpu, &[dlg, args[0], args[1], args[2]])
+}
+
+fn button_checked(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let dlg = hwnd(cpu, cpu.ecx());
+    user32::dialog::is_dlg_button_checked(cpu, &[dlg, args[0]])
+}
+
+// The stock map has two command entries, each an adapter for a
+// virtual method. A derived map can intercept either button first.
+// See fixtures/probe-mfc42-controls and fixtures/probe-mfc42-dialog.
+fn dialog_entries(ok: u32, cancel: u32) -> [u32; 12] {
+    [0x111, 0, 1, 1, 12, ok, 0x111, 0, 2, 2, 12, cancel]
+}
+
+fn dialog_map(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
+    let exported = get(cpu, state() + 0x838);
+    if exported != 0 {
+        return Some(exported);
+    }
+    // A restored image without the export still has room for a
+    // private header before the shared array of command entries.
+    let map = state() + 0x840;
+    let parent = address(cpu, "DialogParentMap");
+    let ok = address(cpu, "DialogOkCommand");
+    let cancel = address(cpu, "DialogCancelCommand");
+    put(cpu, map, parent);
+    put(cpu, map + 4, map + 8);
+    for (i, word) in dialog_entries(ok, cancel).into_iter().enumerate() {
+        put(cpu, map + 8 + i as u32 * 4, word);
+    }
+    Some(map)
+}
+
+fn dialog_parent_map(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
+    // Neither ancestor handles code-zero commands or WM_CLOSE.
+    // Share the terminator after the dialog entries. Other message
+    // families are outside this modal command map.
+    let parent = state() + 0x890;
+    let base = address(cpu, "DialogTargetMap");
+    put(cpu, parent, base);
+    put(cpu, parent + 4, state() + 0x878);
+    Some(parent)
+}
+
+fn dialog_target_map(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
+    let target = state() + 0x898;
+    let base = address(cpu, "DialogEndMap");
+    put(cpu, target, base);
+    put(cpu, target + 4, state() + 0x878);
+    Some(target)
+}
+
+fn dialog_ok_command(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
+    task::start(cpu, task::MFC42, vec![COMMAND, cpu.ecx(), 51], 0)
+}
+
+fn dialog_cancel_command(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
+    task::start(cpu, task::MFC42, vec![COMMAND, cpu.ecx(), 52], 0)
+}
+
+fn dialog_exchange(_: &mut Cpu, _: &[u32]) -> Option<u32> {
+    Some(0)
+}
+
+// Signature 12 calls a void member without arguments for both
+// BN_CLICKED and posted commands. The ID range includes both ends
+// (fixtures/probe-mfc42-controls).
+fn button_command(cpu: &mut Cpu, t: &mut Task, map: u32) -> Next {
+    let dlg = t.var(1);
+    let id = t.var(2);
+    if map == 0 || t.vars[3..].contains(&map) || t.vars.len() >= 259 {
+        return Next::Done(0);
+    }
+    let mut entry = get(cpu, map.wrapping_add(4));
+    for _ in 0..4096 {
+        if entry == 0 || cpu.bus.guest_faulted() {
+            break;
+        }
+        let signature = get(cpu, entry.wrapping_add(16));
+        if signature == 0 {
+            break;
+        }
+        if signature == 12
+            && get(cpu, entry) == 0x111
+            && get(cpu, entry.wrapping_add(4)) == 0
+            && get(cpu, entry.wrapping_add(8)) <= id
+            && get(cpu, entry.wrapping_add(12)) >= id
+        {
+            let handler = get(cpu, entry.wrapping_add(20));
+            cpu.set_ecx(dlg);
+            return Next::call(handler, &[], 2);
+        }
+        entry = entry.wrapping_add(24);
+    }
+    let base = get(cpu, map);
+    if base == 0 || cpu.bus.guest_faulted() {
+        return Next::Done(0);
+    }
+    t.vars.push(map);
+    Next::call(base, &[], 1)
 }
 
 // An empty CString points just past a shared, locked CStringData.
@@ -1450,6 +1793,8 @@ const RUN: u32 = 14;
 const PUMP: u32 = 15;
 const PRE_TRANSLATE: u32 = 16;
 const MAP_MESSAGE: u32 = 17;
+const BUTTON: u32 = 18;
+const PARSE: u32 = 19;
 const STYLE: u32 = 31;
 
 fn run(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
@@ -1882,6 +2227,25 @@ pub fn step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
         (INIT, 2) => Next::Done(t.var(2)),
         (COMMAND, 0) => member(cpu, obj, t.var(2), &[], 1),
         (COMMAND, 1) => Next::Done(1),
+        (PARSE, _) => {
+            let i = t.var(2);
+            if i >= t.var(3) {
+                return Next::Done(0);
+            }
+            let arg = get(cpu, t.var(4).wrapping_add(i.wrapping_mul(4)));
+            let flag = u32::from(matches!(cpu.bus.guest_read_8(arg), b'/' | b'-'));
+            let last = u32::from(i + 1 == t.var(3));
+            t.set(2, i + 1);
+            member(cpu, obj, 5, &[arg.wrapping_add(flag), flag, last], 1)
+        }
+        (BUTTON, 0) => member(cpu, obj, 12, &[], 1),
+        // Dialogs already constructed in older images had no
+        // GetMessageMap slot. Keep their virtual OK and Cancel.
+        (BUTTON, 1) if value == 0 && t.vars.len() == 3 && matches!(t.var(2), 1 | 2) => {
+            member(cpu, obj, 50 + t.var(2), &[], 2)
+        }
+        (BUTTON, 1) => button_command(cpu, t, value),
+        (BUTTON, 2) => Next::Done(1),
         (EXCHANGE, 0) => {
             let tib = process(cpu).current_thread().unwrap().tib;
             t.set(3, cpu.ebx());

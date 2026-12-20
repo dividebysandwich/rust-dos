@@ -32,6 +32,9 @@ name, machine, exe, bpp = sys.argv[1], pathlib.Path(sys.argv[2]), sys.argv[3], s
 overrides = sys.argv[5:]
 work = here / f"work-{name}"
 if work.exists():
+    # The machine folder's CMOS file may be read-only, and so its copy.
+    for f in work.rglob("*"):
+        f.chmod(0o666 if f.is_file() else 0o777)
     shutil.rmtree(work)
 work.mkdir()
 cfg = configparser.ConfigParser()

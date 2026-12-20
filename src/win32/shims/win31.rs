@@ -139,7 +139,40 @@
 //! shows it as the program gives it and leaves it in upper case after
 //! Cancel. The shim ([`super::Shim::Win31FileDialog`]) gives a Win16
 //! task Windows 3.1's (`comdlg32::old`).
+//!
+//! Some of Windows 3.1's calls take longer than Windows 98's, and a
+//! program made for it can show more frames than it was made to. The
+//! built-in Windows charges Windows 98 SE's time for converting DIBs
+//! (`gdi32::upload`) and for KERNEL's resource functions
+//! (`win16::resource`). Measured with the same probes on Windows for
+//! Workgroups 3.11 on the 486DX2-66 of those results and on a Pentium
+//! II 350, whose costs the families after the 486 take as `dib_costs`
+//! and `win16::resource` say (fixtures/probe-gdi-upload and
+//! fixtures/probe-win16-resource-time, each README's "Windows for
+//! Workgroups 3.11"):
+//!
+//! - with S3's Windows 3.1 driver for the Trio64, each colour of a
+//!   DIB's table is matched to the DC's palette on every SetDIBits,
+//!   CreateDIBitmap with CBM_INIT, SetDIBitsToDevice and StretchDIBits
+//!   call, 7.47 ms for 256 colours through the default
+//!   palette on the 486 where Windows 98 SE took 0.25 ms, and 63.9 or 107
+//!   ms for a picture of 416x158 through a palette selected in the DC,
+//!   where Windows 98 SE took 6.84 ms. On desktops of 16 and 32 bits a
+//!   pixel the table costs less and the palette nothing. The shim
+//!   ([`super::Shim::Win31DibCosts`]) charges a Win16 task's calls that
+//!   time ([`dib_costs`]).
+//! - its LoadResource of a non-discardable resource of 8,100 bytes or
+//!   more read it again in 7.14 ms and 65.0 ns a byte on the 486 in the
+//!   probe's loop, where Windows 98 SE took 0.47 ms and 57.9 ns a byte,
+//!   and the fixed costs of FindResource, SizeofResource and LockResource
+//!   are under half of Windows 98's. The shim
+//!   ([`super::Shim::Win31ResourceCosts`]) charges a Win16 task's calls
+//!   that time (`win16::resource`).
+//!
+//! Konami's NFL Football converts and loads each frame of its helmet
+//! animation with these calls (#4236, #4700).
 
+pub mod dib_costs;
 pub mod gdi_heap;
 
 use super::{Shim, Shims};
@@ -151,4 +184,6 @@ pub const WIN31: Shims = Shims::of(&[
     Shim::Win31Vmm,
     Shim::Win31Ticks,
     Shim::Win31FileDialog,
+    Shim::Win31DibCosts,
+    Shim::Win31ResourceCosts,
 ]);

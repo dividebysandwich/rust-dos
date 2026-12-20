@@ -662,7 +662,8 @@ fn builder(index: usize, version: super::version::WindowsVersion) -> pe::Builder
         debug_assert_eq!(data, data_rva(dll));
         for (var, offset) in dll.vars.iter().zip(offsets) {
             if var.ordinal != 0 {
-                b.export(Some(var.name), var.ordinal, data + offset);
+                let name = (dll.name != "MFC42.DLL").then_some(var.name);
+                b.export(name, var.ordinal, data + offset);
             }
         }
     }
@@ -691,8 +692,8 @@ pub fn call(cpu: &mut Cpu, id: u32) {
     cpu.set_eip(cpu.eip().wrapping_add(TRAP_LEN));
     let esp = cpu.esp();
     // A game fix waiting for code a copy protection decrypts
-    // (`game_fixes::Kind::Win32Decrypted`): every other process pays this
-    // one test of a None.
+    // (`game_fixes::Kind::Win32ProgramAfterDecrypt`): every other process
+    // pays this one test of a None.
     if super::running(cpu).is_some_and(|p| p.decrypted_fix.is_some()) {
         super::decrypted_fix_call(cpu, esp);
     }

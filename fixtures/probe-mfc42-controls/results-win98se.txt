@@ -1,0 +1,147 @@
+version=6.0.8447.0
+early command 1 end=1 sig=12
+early command 2 end=2 sig=12
+early 4234 base=1 commands=2
+early 6377 handle=1 table=1
+early 6378 handle=-2 table=1
+early 6379 handle=0 table=1
+early 6380 handle=-1 table=1
+parse slot=5 ordinal=5220
+initial splash=1 embedded=0 automated=0 action=0 [|||]
+has table=1
+none splash=1 embedded=0 automated=0 action=0 [|||]
+abc.txt splash=1 embedded=0 automated=0 action=1 [abc.txt|||]
+/p splash=1 embedded=0 automated=0 action=2 [abc.txt|||]
+-pt splash=1 embedded=0 automated=0 action=3 [abc.txt|prn|drv|port]
+/dde splash=1 embedded=0 automated=0 action=4 [|||]
+/Embedding splash=0 embedded=1 automated=0 action=1 [abc.txt|||]
+/AUTOMATION splash=0 embedded=0 automated=1 action=0 [|||]
+/P splash=1 embedded=0 automated=0 action=1 [abc.txt|||]
+/other splash=1 embedded=0 automated=0 action=1 [abc.txt|||]
+/UnregServer splash=1 embedded=0 automated=0 action=5 [|||]
+/pt splash=1 embedded=0 automated=0 action=3 [abc.txt|prn|drv|port]
+/embedding splash=0 embedded=1 automated=1 action=0 [|||]
+/PT splash=1 embedded=0 automated=0 action=1 [abc.txt|||]
+-DDE splash=1 embedded=0 automated=0 action=0 [|||]
+-embedded splash=1 embedded=0 automated=0 action=0 [|||]
+abc.txt splash=1 embedded=0 automated=0 action=2 [abc.txt|||]
+/unregserver splash=1 embedded=0 automated=0 action=5 [|||]
+-Unregister splash=1 embedded=0 automated=0 action=5 [|||]
+-regserver splash=1 embedded=0 automated=0 action=0 [|||]
+/Register splash=1 embedded=0 automated=0 action=0 [|||]
+/nologo splash=1 embedded=0 automated=0 action=0 [|||]
+/Dde splash=1 embedded=0 automated=0 action=0 [|||]
+/dde splash=1 embedded=0 automated=0 action=4 [a|||]
+-P splash=1 embedded=0 automated=0 action=1 [b|||]
+/p splash=1 embedded=0 automated=0 action=3 [f|b||]
+- splash=1 embedded=0 automated=0 action=1 [abc|||]
+/embedding splash=0 embedded=1 automated=1 action=1 [file|||]
+param=pt flag=1 last=0 self=1
+param=abc.txt flag=0 last=0 self=1
+param=prn flag=0 last=0 self=1
+param=drv flag=0 last=0 self=1
+param=port flag=0 last=1 self=1
+override splash=1 embedded=0 automated=0 action=0 [|||]
+forwarded stock
+before splash=1 embedded=0 automated=0 action=0 [|||]
+Embedding splash=0 embedded=1 automated=0 action=0 [|||]
+before splash=0 embedded=1 automated=0 action=0 [|||]
+Automation splash=0 embedded=1 automated=1 action=0 [|||]
+before splash=0 embedded=1 automated=1 action=0 [|||]
+p splash=0 embedded=1 automated=1 action=2 [|||]
+before splash=0 embedded=1 automated=1 action=2 [|||]
+pt splash=0 embedded=1 automated=1 action=3 [|||]
+before splash=0 embedded=1 automated=1 action=3 [|||]
+file splash=0 embedded=1 automated=1 action=3 [file|||]
+before splash=0 embedded=1 automated=1 action=3 [file|||]
+dde splash=0 embedded=1 automated=1 action=4 [file|||]
+before splash=0 embedded=1 automated=1 action=4 [file|||]
+extra splash=0 embedded=1 automated=1 action=4 [file|||]
+forwarded file
+before splash=1 embedded=0 automated=0 action=0 [|||]
+abc.txt splash=1 embedded=0 automated=0 action=0 [abc.txt|||]
+before splash=1 embedded=0 automated=0 action=0 [abc.txt|||]
+extra splash=1 embedded=0 automated=0 action=1 [abc.txt|||]
+exchange self=1 save=0 dlg=1
+returned save=0
+before 6377 above=1 topmost=0
+peer=1 above=0 topmost=0 xy=20,40
+order 6377 handle=1 table=1 success=1 size=280x150
+before 6378 above=1 topmost=1
+peer=1 above=1 topmost=0 xy=21,41
+order 6378 handle=-2 table=1 success=1 size=281x151
+before 6379 above=0 topmost=0
+peer=1 above=1 topmost=0 xy=22,42
+order 6379 handle=0 table=1 success=1 size=282x152
+before 6380 above=0 topmost=0
+peer=1 above=1 topmost=1 xy=23,43
+order 6380 handle=-1 table=1 success=1 size=283x153
+nomove xy=23,43 size=280x150
+named=0
+handle=1 reuse=1 missing=1
+disable=0 enabled=0
+enable=8 enabled=1
+direct disable=0
+direct disable again=8
+direct enable=8
+direct enable again=0
+MFC disable=0
+MFC disable again=8
+MFC enable=8
+MFC enable again=0
+text=1
+check=1
+clear=0
+first radio=1,0
+radio=0,1
+getter radio=0,1 missing=0
+missing check error=6789
+missing radio error=6789
+detached enable=0 error=6789
+detached text error=6789
+unchanged text=1 enabled=1 checks=0,0,1
+stock map=1 base=1 entries=1
+stock map is 4234=1
+parent present=1 distinct=1
+ancestor 1 commands=0 close=0 base=1
+ancestor 2 commands=0 close=0 base=1
+command code=0 id=1 end=1 sig=12
+direct=0 virtual=0
+command code=0 id=2 end=2 sig=12
+direct=0 virtual=0
+clicked self=1 checked=1
+clicked self=1 checked=0
+click count=2
+clicked self=1 checked=1
+inherited count=3
+precedence derived=1 inherited=3
+unmatched derived=1 inherited=3
+subclass=1 permanent=1
+modal=2
+exchange self=1 save=0 dlg=1
+returned save=0
+exchange self=1 save=1 dlg=1
+returned save=1
+modal=1
+exchange self=1 save=0 dlg=1
+returned save=0
+cancel override=2
+modal=2
+exchange self=1 save=0 dlg=1
+returned save=0
+nonclick OK Cancel
+posting commands
+custom command
+test ID 119
+test ID 120
+range command
+test ID 121
+range command
+test ID 122
+range command
+test ID 123
+finished commands
+map Cancel
+modal=2
+unbalanced=0
+done

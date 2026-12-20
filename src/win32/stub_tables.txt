@@ -6629,6 +6629,23 @@ GraphicsRuntimeClass
 CreateCDC
 CreateTempDC
 CreateTempGDI
+CCommandLineInfo_ctor
+CCommandLineInfo_dtor
+CWinApp_ParseCommandLine
+CWnd_GetDlgItem
+CWnd_EnableWindow
+CWnd_SetWindowText
+CWnd_CheckDlgButton
+CWnd_CheckRadioButton
+CWnd_IsDlgButtonChecked
+DialogMap
+DialogExchange
+CCommandLineInfo_ParseParam
+DialogParentMap
+DialogOkCommand
+DialogCancelCommand
+DialogTargetMap
+DialogEndMap
 CWinApp_GetProfileString
 CSingleLock_ctor
 CSingleLock_Lock
@@ -8384,3 +8401,8 @@ seed 4
 
 VARS MFC42.DLL
 state 8192
+CWnd_wndBottom 64
+CWnd_wndNoTopMost 64
+CWnd_wndTop 64
+CWnd_wndTopMost 64
+CDialog_messageMap 8

@@ -21,7 +21,8 @@
    LoadBitmap and DeleteObject (`load_bitmap`); and the loop with no
    call (`timer`), whose time is in each of theirs. The game-like loop
    of fixtures/probe-gdi-upload's cal.c (`bench`) gives the CPU's
-   speed. Logs C:\RES.LOG. */
+   speed. Built with PARTS (RESP16.EXE), it then times the parts of a
+   load (`part_`). Logs C:\RES.LOG. */
 #include <windows.h>
 #include <mmsystem.h>
 #include <string.h>
@@ -237,6 +238,95 @@ static DWORD one(enum step s, const struct res *r, unsigned which)
     return size;
 }
 
+#ifdef PARTS
+/* RESP16.EXE: after RES16's steps, the parts of a load, in the state in
+   which WfW's LoadResource took 7 ms (step.c has the same parts):
+   GlobalAlloc and GlobalFree of the resource's size, AllocResource and
+   GlobalFree, AccessResource with an _lread into a buffer that stays,
+   the same into a block from AllocResource, and LoadResource with
+   FreeResource again. */
+enum part { P_ALLOC, P_ALLOCRES, P_READ_KEPT, P_READ_NEW, P_LOAD };
+static const char *parts[] = {"alloc_free", "allocres_free", "read_kept", "read_new",
+                              "load_free"};
+static BYTE FAR *kept;
+
+static DWORD part(enum part s, const struct res *r)
+{
+    HRSRC found = FindResource(self, r->name, r->type);
+    HGLOBAL h;
+    HFILE file;
+    BYTE FAR *p;
+    DWORD size;
+    if (!found)
+        return 0;
+    size = SizeofResource(self, found);
+    switch (s) {
+    case P_ALLOC:
+        h = GlobalAlloc(GMEM_MOVEABLE, size);
+        if (!h)
+            return 0;
+        GlobalFree(h);
+        return size;
+    case P_ALLOCRES:
+        h = AllocResource(self, found, 0);
+        if (!h)
+            return 0;
+        GlobalFree(h);
+        return size;
+    case P_READ_KEPT:
+        file = AccessResource(self, found);
+        if (file == HFILE_ERROR)
+            return 0;
+        size = _lread(file, kept, (UINT)size) == (UINT)size ? size : 0;
+        _lclose(file);
+        return size;
+    case P_READ_NEW:
+        h = AllocResource(self, found, 0);
+        if (!h)
+            return 0;
+        p = (BYTE FAR *)GlobalLock(h);
+        file = AccessResource(self, found);
+        if (!p || file == HFILE_ERROR || _lread(file, p, (UINT)size) != (UINT)size)
+            size = 0;
+        if (file != HFILE_ERROR)
+            _lclose(file);
+        GlobalUnlock(h);
+        GlobalFree(h);
+        return size;
+    case P_LOAD:
+        h = LoadResource(self, found);
+        if (!h)
+            return 0;
+        FreeResource(h);
+        return size;
+    }
+    return 0;
+}
+
+static void timed_part(enum part s, const struct res *r)
+{
+    char line[160];
+    DWORD start, elapsed, size = 0;
+    unsigned long calls;
+    unsigned rep;
+    for (rep = 0; rep < 2; ++rep) {
+        part(s, r);
+        pump();
+        calls = 0;
+        start = timeGetTime();
+        do {
+            size = part(s, r);
+            ++calls;
+            elapsed = timeGetTime() - start;
+        } while (elapsed < TARGET_MS && calls < MAX_CALLS);
+        wsprintf(line, "part_%s_%s size=%lu rep=%u calls=%lu ms=%lu ns_per_call=%lu\r\n",
+                 (LPSTR)parts[s], (LPSTR)r->name, size, rep, calls, elapsed,
+                 elapsed * 1000000UL / calls);
+        say(line);
+    }
+}
+#endif
+
 /* Run step `s` for half a second, twice, and log it as `label`. */
 static void timed(enum step s, const struct res *r, unsigned which, const char *label)
 {
@@ -344,6 +434,18 @@ int PASCAL WinMain(HINSTANCE instance, HINSTANCE previous, LPSTR cmd, int show)
     for (n = 0; n < LOOKUPS; ++n)
         timed(LOOKUP, &all[0], n, lookups[n].label);
     timed(LOAD_BITMAP, &all[4], 0, all[4].name);
+#ifdef PARTS
+    {
+        /* C4200, C8100 and R10K. */
+        static const unsigned which[3] = {13, 14, 4};
+        HGLOBAL buffer = GlobalAlloc(GMEM_MOVEABLE, 16384);
+        enum part s;
+        kept = buffer ? (BYTE FAR *)GlobalLock(buffer) : 0;
+        for (n = 0; kept && n < 3; ++n)
+            for (s = P_ALLOC; s <= P_LOAD; s = (enum part)(s + 1))
+                timed_part(s, &all[which[n]]);
+    }
+#endif
     bench();
     say("done\r\n");
     _lclose(log_file);

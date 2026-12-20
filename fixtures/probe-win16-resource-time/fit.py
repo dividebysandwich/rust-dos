@@ -11,7 +11,8 @@ type's first entry) and one for each named entry before it
 number's lookup takes for each. SizeofResource is `find` less
 `find_only`. A read (LoadResource and FreeResource of a non-discardable
 resource, `load_free` less `find`) is fitted by least squares to a
-fixed cost and one a byte. A load of a resource in memory is the
+fixed cost and one a byte, or with `--split BYTES` (as for Windows for
+Workgroups 3.11's step) to one line below that size and one from it. A load of a resource in memory is the
 discardable ones', and of one whose handle is held `load_held`'s.
 LockResource and GlobalUnlock are `load_lock_free` less `load_free`.
 With a CPU's rate (instructions a ms, #4248's), it gives each cost in
@@ -19,6 +20,8 @@ instructions too.
 
     python3 fit.py results/res16-486-trio64-8.txt 13569 \\
         results/res16-pii350-virge-8.txt 102494
+    python3 fit.py --split 8100 results/res16-486-trio64-8-wfw311.txt 13569 \\
+        results/res16-pii350-trio64-8-wfw311.txt 102494
 """
 import sys
 
@@ -58,6 +61,9 @@ def line_fit(points):
 
 
 def main(args):
+    split = 0
+    if args[:1] == ["--split"]:
+        split, args = int(args[1]), args[2:]
     for path, rate in zip(args[::2], (float(r) for r in args[1::2])):
         steps, sizes, first = parse(path)
         timer = steps.pop(("timer", None), 0)
@@ -93,13 +99,21 @@ def main(args):
         print(f"  SizeofResource:         {both(sizeof)}")
         reads = [(sizes[n], s[("load_free", n)] - s[("find", n)])
                  for n in names if n[0] in "RCNP"]
-        fixed, byte = line_fit(reads)
-        print(f"  read, fixed:            {both(fixed)}")
-        print(f"  read, a byte:           {byte:8.2f} ns, {byte * rate / 1e6:8.3f} instructions")
-        for size, ns in sorted(reads):
-            model = fixed + byte * size
-            print(f"    {size:6} bytes: {ns / 1000:8.1f} us, model {model / 1000:8.1f}"
-                  f" ({(model - ns) / ns * 100:+.1f}%)")
+        parts = [reads]
+        if split:
+            parts = [[r for r in reads if r[0] < split], [r for r in reads if r[0] >= split]]
+        for part in parts:
+            fixed, byte = line_fit(part)
+            if split:
+                low = part[0][0] >= split
+                print(f"  reads of {'at least' if low else 'under'} {split} bytes:")
+            print(f"  read, fixed:            {both(fixed)}")
+            print(f"  read, a byte:           {byte:8.2f} ns, {byte * rate / 1e6:8.3f}"
+                  " instructions")
+            for size, ns in sorted(part):
+                model = fixed + byte * size
+                print(f"    {size:6} bytes: {ns / 1000:8.1f} us, model {model / 1000:8.1f}"
+                      f" ({(model - ns) / ns * 100:+.1f}%)")
         cached = [s[("load_free", n)] - s[("find", n)] for n in ("D10K", "D10F")]
         print(f"  load in memory:         {both(sum(cached) / 2)}")
         held = s[("load_held", "R10K")] - s[("find", "R10K")]

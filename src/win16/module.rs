@@ -469,6 +469,32 @@ fn load_file(
     // Metal Marines, set the D bit of its selector themselves with DPMI
     // functions 000Bh and 000Ch.
     let name = parsed.name().to_ascii_uppercase();
+    // The game fixes that patch the program's code segments as they load
+    // (`game_fixes::Kind::Win16ProgramAtLoad`).
+    let mut fixes = if builtin.is_none() && cpu.bus.game_fixes {
+        let bus = &cpu.bus;
+        crate::game_fixes::win16_fixes(path, file.len(), |fix| bus.game_fix_enabled(fix))
+    } else {
+        Vec::new()
+    };
+    // Every segment's pieces are checked before any segment is patched.
+    fixes.retain(|&(fix, patches)| {
+        let contents = |n: u8| {
+            let seg = parsed.segments.get(n.checked_sub(1)? as usize)?;
+            if self_loading && n > 1 {
+                return None;
+            }
+            Some((seg.contents(&file).ok()?, seg.size()))
+        };
+        let Some(n) = crate::game_fixes::win16_unshipped(patches, contents) else {
+            return true;
+        };
+        cpu.bus.log_string(&format!(
+            "[game fix] {}: {} ({}): {} not patched: segment {}'s code isn't the game's",
+            fix.name, fix.game, fix.reason, path, n
+        ));
+        false
+    });
 
     // The module database.
     let database = database(&parsed, path);
@@ -499,6 +525,10 @@ fn load_file(
             continue;
         }
         let mut size = seg.size();
+        for (_, patches) in &fixes {
+            let added = crate::game_fixes::win16_added(patches, i as u8 + 1, seg.size());
+            size = (size + added).min(0x1_0000);
+        }
         if parsed.auto_data as usize == i + 1 {
             let mut extra = parsed.heap as u32;
             if parsed.ss_sp.0 == parsed.auto_data || parsed.ss_sp.0 == 0 {
@@ -614,6 +644,43 @@ fn load_file(
         );
         if !seg.is_data() {
             patch_prologues(&parsed, i as u8 + 1, &mut bytes, dgroup_sel);
+        }
+        for (fix, patches) in &fixes {
+            let selector = |n: u8| Some(segments.get(n.checked_sub(1)? as usize)?.selector);
+            // A function of a module the program imports from, as its
+            // relocations get it.
+            let import = |module: &str, ordinal: u16| {
+                let i = parsed
+                    .module_refs
+                    .iter()
+                    .position(|m| m.eq_ignore_ascii_case(module))?;
+                Some(entry_point(cpu, *deps.get(i)?, ordinal)).filter(|&a| a != 0)
+            };
+            let patched = crate::game_fixes::patch_win16_segment(
+                patches,
+                i as u8 + 1,
+                seg.size(),
+                &mut bytes,
+                selector,
+                import,
+            );
+            if let Some(patched) = patched {
+                let what = if patched {
+                    cpu.bus.game_fix_applied(fix.name);
+                    "patched as it loads"
+                } else {
+                    "not patched: its code isn't the game's"
+                };
+                cpu.bus.log_string(&format!(
+                    "[game fix] {}: {} ({}): {} segment {} {}",
+                    fix.name,
+                    fix.game,
+                    fix.reason,
+                    path,
+                    i + 1,
+                    what
+                ));
+            }
         }
         if let Some(a) = global::get(cpu, segments[i].handle) {
             bytes.truncate(a.size as usize);

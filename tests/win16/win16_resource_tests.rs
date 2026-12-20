@@ -7,6 +7,7 @@
 use crate::win16;
 
 use rust_dos::cpu::CpuModel;
+use rust_dos::win32::shims::{Shim, Shims};
 use rust_dos_ne as ne;
 use win16::{CODE, Code, program, program_with_resources, run_in_memory};
 
@@ -452,10 +453,24 @@ fn timed_loads(data: &[u8], flags: u16, times: u8) -> Vec<u8> {
 /// The milliseconds `timed_loads` of 32 KB `times` times with `flags`
 /// took on a `model` at `cycles`.
 fn loads_ms(test: &str, model: CpuModel, flags: u16, cycles: u32, times: u8) -> u8 {
-    let exe = timed_loads(&[0x5A; 0x8000], flags, times);
+    sized_loads_ms(test, model, 0x8000, flags, cycles, times, Shims::NONE)
+}
+
+/// `loads_ms` of a resource of `size` bytes, the program given `shims`.
+fn sized_loads_ms(
+    test: &str,
+    model: CpuModel,
+    size: usize,
+    flags: u16,
+    cycles: u32,
+    times: u8,
+    shims: Shims,
+) -> u8 {
+    let exe = timed_loads(&vec![0x5A; size], flags, times);
     let (ms, log) = crate::win16::run_with(test, exe, |cpu, _| {
         cpu.model = model;
         cpu.bus.set_cycles_per_ms(cycles);
+        cpu.bus.win32.shims = shims;
     });
     assert_ne!(ms, 0, "the loads took no time:\n{log}");
     ms
@@ -495,4 +510,91 @@ fn a_486s_resource_loads_take_the_time_a_486_took() {
 fn a_pentium_iis_resource_loads_take_the_time_a_pentium_ii_took() {
     let read = loads_ms("resource_time_p2", CpuModel::PentiumII, 0x0C30, 102_494, 40);
     assert!((11..=14).contains(&read), "{read} ms for forty reads");
+}
+
+/// Windows 3.1's resource costs (`Shim::Win31ResourceCosts`).
+const WIN31: Shims = Shims::of(&[Shim::Win31ResourceCosts]);
+
+/// On Windows for Workgroups 3.11 the 486DX2-66 took 7.14 ms and 65.0
+/// ns a byte to load a non-discardable resource of 8,100 bytes or more
+/// again after its FreeResource, 11.4 us to find the first resource of
+/// a type by number and 3.5 us to lock it
+/// (fixtures/probe-win16-resource-time, `res16-486-trio64-8-wfw311.txt`):
+/// ten loads of 32 KB take about 93 ms at its speed with the shim, where
+/// Windows 98 SE's costs make them take 24. One of up to 4,200 bytes took
+/// 356 us and 33.5 ns a byte there, less than on Windows 98 SE: ten of
+/// 4,000 bytes take about 5 ms with the shim and 7.4 without.
+#[test]
+fn windows_3_1_s_resource_loads_take_the_time_they_took_there() {
+    let (m, cycles) = (CpuModel::I486, 13_569);
+    let large = sized_loads_ms("resource_win31_large", m, 0x8000, 0x0C30, cycles, 10, WIN31);
+    assert!(
+        (90..=96).contains(&large),
+        "{large} ms for ten reads of 32 KB"
+    );
+    let plain = sized_loads_ms(
+        "resource_98_large",
+        m,
+        0x8000,
+        0x0C30,
+        cycles,
+        10,
+        Shims::NONE,
+    );
+    assert!(
+        (23..=26).contains(&plain),
+        "{plain} ms for ten reads without the shim"
+    );
+    let small = sized_loads_ms("resource_win31_small", m, 4000, 0x0C30, cycles, 10, WIN31);
+    assert!(
+        (4..=6).contains(&small),
+        "{small} ms for ten reads of 4,000 bytes"
+    );
+    let plain = sized_loads_ms(
+        "resource_98_small",
+        m,
+        4000,
+        0x0C30,
+        cycles,
+        10,
+        Shims::NONE,
+    );
+    assert!(
+        (7..=8).contains(&plain),
+        "{plain} ms for ten reads of 4,000 bytes"
+    );
+}
+
+/// On the Pentium II 350, Windows for Workgroups 3.11 took 604 us and
+/// 9.7 ns a byte to read a non-discardable resource of 8,100 bytes or
+/// more (`res16-pii350-trio64-8-wfw311.txt`), so forty loads of 32 KB
+/// take about 37 ms at its speed (102,494 instructions a ms), where
+/// Windows 98 SE's costs make them take 12.4.
+#[test]
+fn a_pentium_ii_takes_windows_3_1_s_resource_loads_as_measured_on_one() {
+    let (m, cycles) = (CpuModel::PentiumII, 102_494);
+    let read = sized_loads_ms("resource_win31_p2", m, 0x8000, 0x0C30, cycles, 40, WIN31);
+    assert!((35..=39).contains(&read), "{read} ms for forty reads");
+}
+
+/// A PRELOAD resource is in memory from the module's start: its first
+/// load took 0 ms on Windows 98 SE and WfW 3.11 alike, where the same
+/// bitmap without PRELOAD took 1 to 9 ms (`first_P10K`, `first_N10L`).
+/// Once freed it is read again as any other: two loads of 32 KB with
+/// the shim take one read's time, about 9.3 ms, and ten take nine.
+/// Without the shim the first load is a read, as on main.
+#[test]
+fn a_preload_resource_s_first_load_reads_nothing() {
+    let (m, cycles) = (CpuModel::I486, 13_569);
+    let two = sized_loads_ms("resource_preload_two", m, 0x8000, 0x0C70, cycles, 2, WIN31);
+    assert!((8..=10).contains(&two), "{two} ms for two loads");
+    let plain = sized_loads_ms("resource_plain_two", m, 0x8000, 0x0C30, cycles, 2, WIN31);
+    assert!((17..=20).contains(&plain), "{plain} ms without PRELOAD");
+    let ten = sized_loads_ms("resource_preload_ten", m, 0x8000, 0x0C70, cycles, 10, WIN31);
+    assert!((81..=87).contains(&ten), "{ten} ms for ten loads");
+    // Windows 98's costs still read it the first time (#4737).
+    let none = Shims::NONE;
+    let p98 = sized_loads_ms("resource_preload_98", m, 0x8000, 0x0C70, cycles, 2, none);
+    let n98 = sized_loads_ms("resource_plain_98", m, 0x8000, 0x0C30, cycles, 2, none);
+    assert_eq!(p98, n98, "two loads without the shim, with PRELOAD and without");
 }

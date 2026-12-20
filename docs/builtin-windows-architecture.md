@@ -466,6 +466,28 @@ against that DLL's results in `undname_vc6.txt`).
   the configured `win32_dlls` folder takes precedence so a setup can supply
   a fuller runtime.
 
+  The application-name, command parser and modal control paths use
+  the Windows 98 SE ANSI runtime (6.0.8447.0) as their reference on
+  all three profiles. This does not establish what older native DLLs
+  do. USER32.EnableWindow returns the measured nonzero value 8 only
+  on the Windows 98 SE profile.
+
+  CWinApp copies even an empty explicit name. AfxWinMain uses the
+  title resource or executable stem for a null name. The
+  application and module share the string. The ANSI command parser
+  invokes virtual ParseParam for each argument. The default method
+  fills the standard CCommandLineInfo fields. See the name and
+  controls probes in `fixtures/probe-mfc42-*`.
+
+  The modal procedure looks up code-zero commands in the derived
+  message map and its ancestors. This covers button clicks and
+  posted commands, including inclusive ID ranges for signature 12
+  (no arguments). The stock entries call virtual OnOK or OnCancel.
+  Ordinal 4234 exports the same map that a stock CDialog returns
+  from GetMessageMap. DefDlgProc posts Cancel for WM_CLOSE.
+  SetWindowPos accepts the four z-order objects exported by ordinal,
+  including the one LEGO Island uses to size its configuration dialog.
+
   The modal loop handles posted OK and Cancel commands and the selector's
   clicks. DDX_Control subclasses the dialog's control until it goes away.
   A direct call to CDataExchange::Fail from DoDataExchange without a
@@ -926,6 +948,10 @@ to the 32-bit function that does the work (`thunk.rs`). Tasks take turns
 as Windows 3.1's do, while the Win32 processes' threads go on around
 them.
 
+Behaviours of Windows 3.1 and Win32s that Windows 98 lacks come from
+compatibility shims, which
+[compatibility-shims.md](compatibility-shims.md) lists.
+
 Selectors come from the LDT from entry 80h on (`ldt.rs`); the entries
 below it are the flat selectors and the threads' TIB selectors. The
 emulator's Windows boots the same way every time, so two instances give
@@ -1000,24 +1026,36 @@ from the setting alone starts without it (`task::bring_win31_vmm`):
 ### What Windows 3.1's calls cost
 
 The built-in Windows charges Win16 programs Windows 98 SE's measured
-time for GDI's uploads and blits and for KERNEL's resource functions,
-and no shim gives them Windows 3.1's yet (#4697). The same probes ran
-on Windows for Workgroups 3.11 with S3's Windows 3.1 driver, on the
-486DX2-66 board and Trio64 of the Windows 98 SE results, at 640x480 and
-8 bits a pixel (`fixtures/probe-gdi-upload/`,
-`fixtures/probe-gdi-blit/`, `fixtures/probe-win16-resource-time/` and
-`fixtures/probe-win16-ticks/`, each README's "Windows for Workgroups
-3.11"). Against Windows 98 SE on that PC:
+time for GDI's uploads and blits and for KERNEL's resource functions.
+Two shims of the `win31` set give a task Windows 3.1's instead:
+`Win31DibCosts` for SetDIBits, CreateDIBitmap with CBM_INIT,
+SetDIBitsToDevice and StretchDIBits into the display's format
+(`src/win32/shims/win31/dib_costs.rs`), and `Win31ResourceCosts` for
+FindResource, SizeofResource, LoadResource and LockResource
+(`src/win16/resource.rs`). The same probes ran on Windows for
+Workgroups 3.11 with S3's Windows 3.1 driver, on the 486DX2-66 board
+and Trio64 of the Windows 98 SE results, at 640x480 and 8 bits a pixel
+(`fixtures/probe-gdi-upload/`, `fixtures/probe-gdi-blit/`,
+`fixtures/probe-win16-resource-time/` and `fixtures/probe-win16-ticks/`,
+each README's "Windows for Workgroups 3.11"); the upload and resource
+probes also at 16 and 32 bits a pixel, and on a Pentium II 350 with the
+same card. The resource shim gives the families after the 486 the
+Pentium II's costs; the DIB shim gives each family the costs of the
+machine whose Windows 98 SE time for the call is nearer its own, in the
+ratio of the two. Against Windows 98 SE on the 486:
 
-- SetDIBits and CreateDIBitmap of a DIB with 256 colours spend about 7.4
-  ms a call before the first pixel: GDI matches each colour of the table
-  to the system palette, about 29 us a colour, on every call. A SetDIBits
-  of 1x1 took 7.47 ms, where Windows 98 SE's took 0.25 ms; RLE8 bits of
-  416x158 took 26.25 ms against 3.59 ms, uncompressed 8-bit bits 4.4
-  times as long, and 24- and 32-bit bits a second a call. A palette
-  realized in the window's DC made a SetDIBits through it take 63.9 ms,
-  or 107 ms with a palette unlike the table, where Windows 98 SE took
-  6.84 ms either way.
+- SetDIBits of a DIB with 256 colours spends about 7.4 ms a call before the
+  first pixel: each colour of the table is matched to the palette selected
+  in the DC, realized or not, about 29 us a colour, on every call. S3's
+  driver handles DIBs itself (RC_DI_BITMAP, RC_DIBTODEV and RC_STRETCHDIB),
+  so these are its costs and GDI's together. A SetDIBits of 1x1 took 7.47
+  ms, where Windows 98 SE's took 0.25 ms; RLE8 bits of 416x158 took 26.25 ms
+  against 3.59 ms, uncompressed 8-bit bits 4.4 times as long, and 24- and
+  32-bit bits a second a call. A palette of the table's colours in the DC
+  made a SetDIBits through it take 63.9 ms, or 107 ms with a palette unlike
+  the table, where Windows 98 SE took 6.84 ms either way. At 16 and 32 bits
+  a pixel there is no palette to match: the 416x158 frame took 23.75 and
+  24.75 ms whatever the DC held.
 - BitBlt and PatBlt cost the same within 10 us a call and 0.1 to 0.4 us a
   line; a 416x158 frame to the window took 2.93 ms against 2.89 ms.
   StretchBlt to twice the size took 6.3 times as long (29.3 ms against
@@ -1025,14 +1063,18 @@ on Windows for Workgroups 3.11 with S3's Windows 3.1 driver, on the
   bitmap took a seventeenth and an eighth of Windows 98's time, but 86Box
   doesn't time the S3 engine, so these two aren't a real card's.
 - The fixed costs of FindResource, SizeofResource, LoadResource of a
-  resource in memory and LockResource were less than half of Windows
-  98's; each entry FindResource passes cost the same (0.28 us by number,
-  3.7 us by name). Loading a non-discardable resource of 8,100 bytes or
-  more again after FreeResource took 7.14 ms and 65 ns a byte, every
-  time, where Windows 98 SE read it from its cache in 0.47 ms and 58 ns a
-  byte; one of 4,200 bytes or less took 0.28 to 0.54 ms. With 32-bit file
-  access off, through SMARTDrive alone, the times were the same within
-  5%, but for LockResource's (7.9 us against 3.5).
+  resource in memory and LockResource were less than half of Windows 98's;
+  each entry FindResource passes cost the same (0.28 us by number, 3.7 us by
+  name). Loading a non-discardable resource of 8,100 bytes or more again
+  after FreeResource took 7.14 ms and 65 ns a byte, each load alone in
+  `RES16.EXE`'s loop (loaded in turn as an animation does, six of them took
+  5.13 ms a load where alone they took 6.35), where Windows 98 SE read it
+  from its cache in 0.47 ms and 58 ns a byte; one of 4,200 bytes or less
+  took 0.28 to 0.54 ms. With 32-bit file access off, through SMARTDrive
+  alone, the times were the same within 5%, but for LockResource's (7.9 us
+  against 3.5). In `STEP16.EXE`, another module that holds a 16 KB block,
+  the same resources loaded in 0.6 to 1.3 ms, and GlobalAlloc and GlobalFree
+  took as long only from 128 KB. What decides the step is open (#4731).
 - GetTickCount moves in steps of 54.925 ms, as `Win31Ticks` gives it.
 
 ## DOS programs

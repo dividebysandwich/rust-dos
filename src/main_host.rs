@@ -1304,6 +1304,10 @@ impl Host for MainHost<'_, '_> {
         self.cpu.bus.ram()
     }
 
+    fn game_fixes_applied(&self) -> Vec<String> {
+        self.cpu.bus.game_fixes_applied.iter().map(|n| n.to_string()).collect()
+    }
+
     fn cheats_allowed(&self) -> Result<(), String> {
         if self.achievements.hardcore_active() {
             return Err("Hardcore mode: no cheats while RetroAchievements plays".to_string());
