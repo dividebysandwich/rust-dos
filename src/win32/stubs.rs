@@ -340,6 +340,8 @@ pub fn stub_address(dll: usize, api: usize) -> u32 {
 /// DLLs started putting new stubs after their existing vtables.
 fn legacy_layout(dll: &Dll) -> Option<(usize, usize)> {
     match dll.name {
+        // Through D3DRM_Tick and the IDirect3DRM vtable.
+        "D3DRM.DLL" => Some((56, 1)),
         "DSOUND.DLL" => Some((77, 7)),
         // Through CoFileTimeNow, before the menu descriptor exports.
         "OLE32.DLL" => Some((177, 9)),
