@@ -468,18 +468,19 @@ lock"); exit code 3 means it didn't run.
   `C:\NFL` and ends. No input is given.
 - **How it is timed:** once the log on the copy's disk says "done",
   `capture.py` copies the emulated screen's part of 86Box's window
-  with BitBlt as fast as it can for 30 s (a grab every 1.2 to 1.4 ms)
+  with BitBlt as fast as it can for 30 s (a grab every 1.1 to 1.2 ms)
   and hashes each grab. It logs every change of that picture with the
   host's time, and the time of the grab before, between which the
-  change came, and copies the whole window at each change. 86Box runs
-  with Qt's display scaling off (`QT_ENABLE_HIGHDPI_SCALING=0`), so it
-  draws the screen at 1:1 on a host display at any scale, and the
-  hashes are those of the game's own pixels. 86Box keeps its machine at
-  the host's pace, so these times are the machine's. `helmets.txt`
-  names the 13 helmet frames, the game's black window before them and
-  its white window after them; `span.py` takes the span from the first
-  picture that shows a helmet to the first that shows the white coming,
-  as #4730 counts it in rust-dos.
+  change came, and at each change copies 86Box's toolbar, which shows
+  its speed. 86Box runs with Qt's display scaling off
+  (`QT_ENABLE_HIGHDPI_SCALING=0`), so it draws the screen at 1:1 on a
+  host display at any scale, and the hashes are those of the game's own
+  pixels. 86Box keeps its machine at the host's pace, so these times
+  are the machine's. `helmets.txt` names the 13 helmet frames, the
+  game's black window before them and its white window after them;
+  `span.py` takes the span from the first picture that shows a helmet
+  to the first that shows the white coming, as #4730 counts it in
+  rust-dos.
 - **Limits:** 86Box puts a new picture in its window only at the
   emulated screen's refresh, 60 times a second, so each edge is seen up
   to one refresh (16.7 ms) after the game drew it, as on a real monitor.
@@ -487,32 +488,32 @@ lock"); exit code 3 means it didn't run.
   stay uncovered and keep its size and place while they run (the script
   stops if the window moves). Nothing checks 86Box's speed: its
   toolbar's speed reading, seen in the script's local pictures of the
-  whole window, was looked at by eye. The pictures stay outside the
-  repository.
+  toolbar, was looked at by eye. It changes about once a second, so it
+  can miss a short slowdown. The pictures stay outside the repository.
 
 ### Results
 
-Six runs from a checkout of c577ae3f0, with 86Box 6.0 (build 9001) and
+Six runs from a checkout of a86221351, with 86Box 6.0 (build 9001) and
 ROM set 6.0, `NFLRUN16.EXE` with the XXH3-128 above, and the machine's
 `86box.cfg` and disk image with the hashes in each log's header. Each
 ran alone on a quiet host, under the run lock taken exclusive, with no
 cargo, rustc or rust-dos process running at its start or end. Logs are
 in `wfw311/results/`. Every run shows the same 13 helmet frames by
-hash, with up to two pictures caught while the game drew a frame.
+hash, with one or two pictures caught while the game drew a frame.
 
 | Run | First helmet picture (ms) | First picture after them (ms) | Span (ms) |
 |---|---|---|---|
-| 1 | 13002.6 | 13973.7 | 971.1 |
-| 2 | 12742.7 | 13712.6 | 969.9 |
-| 3 | 12724.8 | 13696.4 | 971.6 |
-| 4 | 13379.4 | 14354.3 | 974.9 |
-| 5 | 12222.7 | 13194.3 | 971.6 |
-| 6 | 12353.0 | 13324.6 | 971.6 |
+| 1 | 12851.5 | 13823.2 | 971.7 |
+| 2 | 12917.3 | 13888.7 | 971.4 |
+| 3 | 12832.2 | 13802.9 | 970.7 |
+| 4 | 12864.1 | 13836.4 | 972.3 |
+| 5 | 12890.2 | 13862.8 | 972.6 |
+| 6 | 12892.2 | 13863.2 | 971.0 |
 
-The span is 969.9 to 974.9 ms, 971.8 ms on average; the grabs place
-each edge within 2.1 ms. 86Box's toolbar read 100% in every run, in the
-two pictures of the whole window before the first helmet frame (about
-1.4 s and 0.1 s before it), at both edges and just after. #4730 quotes
-970.9 ms from two earlier runs on the same machine, which hashed the
-whole window (#4700), and gives 920.3 ms for rust-dos with the game
-fix's Windows 3.1 costs.
+The span is 970.7 to 972.6 ms, 971.6 ms on average; the grabs place
+each edge within 1.5 ms, and no two grabs were more than 6.8 ms apart.
+86Box's toolbar read 100% in every run, in its two pictures before the
+first helmet frame (about 1.4 s and 0.1 s before it), at both edges and
+just after. #4730 quotes 970.9 ms from two earlier runs on the same
+machine, which hashed the whole window (#4700), and gives 920.3 ms for
+rust-dos with the game fix's Windows 3.1 costs.
