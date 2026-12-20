@@ -1,3 +1,12 @@
+attrs=1,1,1 updated=1,1,1
+mode=1 changed=1
+attrs=1,1,1 updated=1,1,1
+mode=1 changed=1
+attrs=1,1,1 updated=1,1,1
+mode=1 changed=1
+null font=1
+attrs=1,1,1 updated=1,1,1
+mode=1 changed=1
 separate=0 text old=112233 draw=123456 attr=123456
 background old=445566 draw=345678 attr=345678
 font old draw=1 attr=1 new=1,1
@@ -19,6 +28,11 @@ refused=0 held=1 calls=1
 released=1 held=0 calls=2
 again=1 held=0 calls=2
 initial=1 calls=3 infinite=1
+failed initial=0 calls=4
+nonzero=5 held=5 calls=5
+twice=5 held=5 calls=6
+nonzero release=1 held=0
+base closed=1 cleared=1
 event=1 handle=1
 initial=1 reset=1
 handle=1 lock=1 held=1
@@ -31,7 +45,17 @@ manual lock=1
 manual release=1
 manual signaled=1
 manual reset=1
+named timeout=1
+reopen retained=1
+shared=1
+still reset=1
+empty handle=1
 default=fallback self=1
+type=1 size=1 length=0 prefix=0
+type=1 size=6 length=2 prefix=97
+type=3 size=3 length=2 prefix=120
+type=4 size=4 length=1 prefix=122
+type=1 size=3 length=3 prefix=97
 text=sample len=6
 null len=0
 thread=1 balanced=1
@@ -43,6 +67,7 @@ fn offset=84
 exit=42 original closed=1
 thread=1 balanced=1
 suspended=1 default auto=1
+before resume=1
 resume=1
 other=1 arg=1 priority=1
 handle priority=1 auto=0
@@ -51,4 +76,11 @@ param offset=80
 fn offset=84
 exit=42 original closed=0
 retained=1
+thread=1 balanced=1
+other=1 arg=1 priority=1
+handle priority=1 auto=1
+id offset=48
+param offset=80
+fn offset=84
+exit=42 original closed=1
 done

@@ -7,7 +7,15 @@ an initial lock. Its second object is an initially signalled auto-reset
 event. The test checks a successful lock, a timeout and closure on
 destruction. A manual-reset event stays signalled after unlock until the
 helper resets it. GetProfileString reads a default, a stored string and
-an absent entry with no default.
+an absent entry with no default. It checks lengths and first bytes for
+empty, embedded-NUL and counted strings, binary data and a DWORD.
+
+A custom callback returns 5 from Lock and 7 from Unlock. Lock keeps
+the raw value, even on a second invocation while held. Unlock returns
+1. The base destructor closes and clears an attached event handle.
+Reopening a named event with a different initial state preserves the
+original state. Resetting that event before unlock leaves it reset.
+The empty handle and the positive timeout both give failed locks.
 
 The drawing check constructs CDC on the stack and on the runtime
 heap. It calls virtual slot one with flags zero and one respectively,
@@ -18,7 +26,10 @@ virtual slots 12, 13 and 14 for font selection and background and text
 colours. They compare one shared DC with separate drawing and attribute
 DCs. Each change reaches both contexts and returns the previous value
 from the attribute context. Selecting the previous font again returns
-the original wrapper for the replacement font.
+the original wrapper for the replacement font. A client DC, a paint
+DC and a temporary wrapper also exercise these methods and background
+mode. Without an attribute DC the drawing DC supplies the old values.
+A null font gives no previous wrapper.
 
 The worker receives a pointer to a flag. It records the argument,
 priority and thread ID and waits while the caller inspects its
@@ -27,6 +38,13 @@ allowing the worker to return. It uses its duplicate to check the
 exit code after the original handle has closed. A second worker starts
 suspended. The helper clears its automatic deletion flag before
 resuming it. The original handle stays open after that worker exits.
+A third worker requests the default stack and normal priority.
+
+The observations cover handle lifetimes and the worker fields shown.
+They do not measure heap reclamation, complete CWinThread layout,
+thread creation failure or non-default security descriptors. The
+helper identifies the DLL by the private installation used for each
+run. It does not read version resources.
 
 Use an x86 Visual Studio 2019 developer command prompt with PowerShell.
 Set `$src` to this folder, `$build` to an empty private folder,

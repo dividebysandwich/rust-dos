@@ -691,12 +691,13 @@ fn event_wait(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     task::start(cpu, task::MFC42, vec![WAIT, handle, args[0]], 0)
 }
 fn event_release(_: &mut Cpu, _: &[u32]) -> Option<u32> {
-    // Unlocking an auto-reset event leaves it nonsignalled.
+    // Unlock leaves the event in its current state.
     Some(1)
 }
 
-// The worker form of AfxBeginThread creates a suspended thread so
-// its priority and CWinThread fields are ready before the callback.
+// We start the worker suspended to initialize the measured fields
+// and set the priority before invoking the callback. The buffer
+// holds the supported fields, not a complete CWinThread.
 fn begin_thread(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let obj = msvcrt::heap_alloc(cpu, 108)?;
     cpu.bus.guest_fill(obj, 108, 0);
@@ -1294,11 +1295,14 @@ fn gdi_delete(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
 }
 // A CDC can measure with a different context from the one it draws
 // into. Both get the new attribute. The old value comes from the
-// attribute context, including the previous font handle.
+// attribute context if present, otherwise from the drawing DC.
 fn change_attribute(cpu: &mut Cpu, value: u32, apply: Handler) -> Option<u32> {
     let obj = cpu.ecx();
     let draw = get(cpu, obj.wrapping_add(4));
     let attr = get(cpu, obj.wrapping_add(8));
+    if attr == 0 {
+        return apply(cpu, &[draw, value]);
+    }
     if draw != attr {
         apply(cpu, &[draw, value])?;
     }
@@ -1575,7 +1579,7 @@ pub fn step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
             if value != 0 {
                 put(cpu, obj.wrapping_add(8), 0);
             }
-            Next::Done(value)
+            Next::Done(u32::from(value != 0))
         }
         (EVENT, 0) => Next::call(
             super::kernel32::address_of(cpu, "CreateEventA"),
@@ -1597,6 +1601,10 @@ pub fn step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
             &[t.var(2)],
             1,
         ),
+        (CLOSE, 1) => {
+            put(cpu, obj.wrapping_add(4), 0);
+            Next::Done(value)
+        }
         (BEGIN_THREAD, 0) => Next::call(
             super::kernel32::address_of(cpu, "CreateThread"),
             &[
