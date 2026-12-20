@@ -32,7 +32,9 @@ def rule(v, bpp):
             if best is None or d <= best[0]:
                 best = (d, i)
         return best[1]
-    return int(r + 2 * (g & 31) + b >= 60 or (g >= 32 and not b & 1))
+    # MonoRule::Masks565, with the pixel's column, v's low byte.
+    green = 63 if v % 2 == 0 else 31
+    return int((v >> 10 & 63) + 4 * (v >> 5 & green) + 2 * (v & 31) >= 120)
 
 
 def index(data, bpp, v):

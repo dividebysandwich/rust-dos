@@ -887,18 +887,20 @@ fn high_color_table(bpp: u32) -> Vec<u32> {
     }
 }
 
-/// The index GetDIBits gives the 16-bit display's pixel `v` (5:6:5) at
-/// `bpp` bits a pixel, as `high_color_table`'s probe measured it:
+/// The index GetDIBits gives the 16-bit display's pixel `v` (5:6:5) in
+/// column `x` at `bpp` bits a pixel, as `high_color_table`'s probe
+/// measured it:
 ///
 /// - 8 bits: the top 3 bits of red and of green and the top 2 of blue.
 /// - 4 bits: the nearest of `HIGH_COLOR_VGA`'s colors by the sum of the
 ///   squared differences, red, green and blue each taken as its top 5
 ///   bits times 8, with `HIGH_COLOR_GREY_COST` added to light grey's;
 ///   the later index of two as near.
-/// - 1 bit: white where red, twice green's low 5 bits and blue come to
-///   60 or more, and where green's top bit is set and blue's lowest bit
-///   isn't. Each in 5 or 6 bits, as stored. The rest are black.
-fn high_color_index(v: u32, bpp: u32) -> u32 {
+/// - 1 bit: `MonoRule::Masks565`, SetDIBits' rule for these bits: in
+///   an even column, white wherever green's top bit is set. Every value
+///   of the probe's bitmap went so, its columns' parity being blue's
+///   lowest bit there.
+fn high_color_index(v: u32, x: i32, bpp: u32) -> u32 {
     let (r, g, b) = (v >> 11 & 0x1F, v >> 5 & 0x3F, v & 0x1F);
     match bpp {
         8 => (r >> 2) << 5 | (g >> 3) << 2 | b >> 3,
@@ -917,7 +919,7 @@ fn high_color_index(v: u32, bpp: u32) -> u32 {
             }
             best.1
         }
-        _ => (r + 2 * (g & 0x1F) + b >= 60 || (g >= 0x20 && b & 1 == 0)) as u32,
+        _ => MonoRule::Masks565.white(0, v, x) as u32,
     }
 }
 
@@ -1104,7 +1106,7 @@ pub fn get_di_bits(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         for x in 0..info.width.min(b.width) {
             let v = src.get(x, row);
             if high_color {
-                dib.put(x, 0, high_color_index(v, bpp));
+                dib.put(x, 0, high_color_index(v, x, bpp));
                 continue;
             }
             let color = src.color_of(v);

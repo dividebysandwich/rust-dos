@@ -65,12 +65,19 @@ set.
   its top 5 bits times 8, with a constant added to light grey's sum,
   and the later entry where two are as near. Any constant from 834 to
   882 gives all 65,536 indices; the code uses 850.
-- **1 bit:** the table is black and white. A pixel is white where its
-  stored red, twice the low 5 bits of its green and its blue come to
-  60 or more, and where green's top bit is set and blue's lowest bit
-  isn't; else black. This fits all 65,536 values; how Windows comes
-  to it isn't known.
+- **1 bit:** the table is black and white. Every pixel goes white or
+  black by the rule SetDIBits uses for 5:6:5 bits into a monochrome
+  bitmap (`MonoRule::Masks565`, from probe-gdi-upload's mono.c and
+  inv.c): 2 x red + green's top bit + 4 x green + 2 x blue from 120
+  up, green with its top bit in an even column and without it in an
+  odd one. So in an even column every pixel with green's top bit set
+  is white. In `full.c`'s bitmap a pixel's column is odd where blue's
+  lowest bit is set, so this probe can't tell the two apart; gdb.c's
+  16 pixels, in columns 0 to 15, agree with it too.
 
-Only the Trio64 at 16 bits was probed. Other cards' drivers, 24 and 32
-bits, and DIB sections as the source weren't, and the built-in GDI
-keeps its own conversion for them.
+Only the Trio64 at 16 bits was probed. The built-in GDI makes a 16-bit
+desktop's bitmaps 5:6:5 on every card, as the Trio64's driver does
+(`surface::ddb_masks`), so it uses these rules on every card. The
+S3 ViRGE's driver keeps its bitmaps as 5:5:5 (#4610), and wasn't
+probed here. The built-in GDI keeps its own conversion for 24 and 32
+bits and for DIB sections as the source, which weren't probed either.
