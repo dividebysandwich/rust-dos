@@ -442,6 +442,7 @@ static APIS: &[Api] = &[
     api("DeleteFileException", 0, 1, disk::delete_exception),
     api("CRect_DeflateRect", 2380, 4, deflate_rect),
     api("CObList_RemoveHead", 5621, 0, remove_head),
+    api("CWnd_GetCurrentMessage", 3021, 0, current_message),
 ];
 
 // Between the dialog message maps and the graphics wrappers. The
@@ -2413,6 +2414,56 @@ fn attached_proc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     task::start(cpu, task::MFC42, vars, 12)
 }
 
+// The same MSG is visible throughout a nested SendMessage. Restore
+// the enclosing callback before returning to guest code, even when it
+// keeps the pointer and never calls GetCurrentMessage a second time.
+// See fixtures/probe-mfc42-current.
+const MESSAGES: u32 = 0x11a8;
+
+fn message_slot(cpu: &mut Cpu) -> Option<u32> {
+    let tid = user32::current_tid(cpu);
+    find_node(cpu, MESSAGES, tid).map(|p| p + 12)
+}
+
+fn set_message(cpu: &mut Cpu, msg: u32, args: &[u32]) {
+    let window = hwnd(cpu, args[1]);
+    put(cpu, msg, window);
+    for i in 0..3 {
+        put(cpu, msg + 4 + i * 4, args[2 + i as usize]);
+    }
+}
+
+fn restore_message(cpu: &mut Cpu, msg: u32) {
+    let vars = task::current_vars(cpu, task::MFC42, |v| {
+        v.len() >= 5 && matches!(v[0], ATTACHED | CONTROL)
+    });
+    if let Some(args) = vars {
+        set_message(cpu, msg, &args);
+    } else {
+        cpu.bus.guest_fill(msg, 28, 0);
+    }
+}
+
+fn current_message(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
+    // Allocate a record only on threads that ask for one.
+    let msg = if let Some(msg) = message_slot(cpu) {
+        msg
+    } else {
+        let tid = user32::current_tid(cpu);
+        let node = msvcrt::heap_alloc(cpu, 12 + 28)?;
+        link(cpu, MESSAGES, node, node + 12, tid);
+        let msg = node + 12;
+        restore_message(cpu, msg);
+        msg
+    };
+    let time = user32::message::get_message_time(cpu, &[])?;
+    let pos = user32::message::get_message_pos(cpu, &[])?;
+    put(cpu, msg + 16, time);
+    put(cpu, msg + 20, pos as i16 as u32);
+    put(cpu, msg + 24, (pos >> 16) as i16 as u32);
+    Some(msg)
+}
+
 fn default_message(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
     let obj = cpu.ecx();
     let scratch = task::current_scratch(cpu, task::MFC42, |_, vars| {
@@ -2560,6 +2611,16 @@ fn member(cpu: &mut Cpu, obj: u32, slot: u32, args: &[u32], step: u16) -> Next {
 }
 pub fn step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
     let obj = t.var(1);
+    if matches!(t.var(0), ATTACHED | CONTROL)
+        && get(cpu, state() + MESSAGES) != 0
+        && let Some(msg) = message_slot(cpu)
+    {
+        if t.step == 0 {
+            set_message(cpu, msg, &t.vars);
+        } else {
+            restore_message(cpu, msg);
+        }
+    }
     match (t.var(0), t.step) {
         (STYLE, 0) => Next::call(user32::address_of(cpu, "SetWindowLongA"), &t.vars[1..4], 1),
         (STYLE, 1) if t.var(4) != 0 => {

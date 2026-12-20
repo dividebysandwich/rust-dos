@@ -326,6 +326,15 @@ pub fn current_scratch(cpu: &Cpu, kind: u16, test: impl Fn(u16, &[u32]) -> bool)
     })
 }
 
+/// The innermost matching callback on this thread, as in current_scratch.
+pub fn current_vars(cpu: &Cpu, kind: u16, test: impl Fn(&[u32]) -> bool) -> Option<Vec<u32>> {
+    let thread = super::running(cpu)?.current_thread()?;
+    thread_steps(thread, kind)
+        .filter(|(_, vars)| test(vars))
+        .last()
+        .map(|(_, vars)| vars.to_vec())
+}
+
 /// Whether a thread of the running process is in a task `kind` whose
 /// variables `test` holds for: one whose call into the program hasn't
 /// returned. A task whose thread ended, or which the program left by an

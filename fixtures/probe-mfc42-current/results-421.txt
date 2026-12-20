@@ -1,0 +1,11 @@
+version=4.21.0.7160
+create=1 valid=1 balanced=1
+create=1 valid=1 balanced=1
+outside=1
+msg=260 same=1 hwnd=1 code=1 wp=1 lp=1 time=1 pt=1
+msg=32772 same=1 hwnd=1 code=1 wp=1 lp=1 time=1 pt=1
+restored=1
+msg=260 same=1 hwnd=1 code=1 wp=1 lp=1 time=1 pt=1
+msg=256 same=1 hwnd=1 code=1 wp=1 lp=1 time=1 pt=1
+after=1
+done
