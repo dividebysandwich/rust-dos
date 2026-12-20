@@ -89,12 +89,13 @@ static DWORD create(DWORD *self, int parent) {
 static DWORD map[2],seen,receiver,argument,original;
 static DWORD __fastcall get_map(DWORD *self) { return ptr(map); }
 static DWORD WINAPI no_base(void) { return 0; }
-static DWORD selected;
+static DWORD selected, sent, callback_hwnd;
 static DWORD focus(DWORD *self,DWORD other,DWORD msg) {
   selected=msg;
   seen++;
   receiver=ptr(self);
   argument=other;
+  callback_hwnd=other && other!=sent ? ((DWORD *)other)[8] : 0;
   return 71;
 }
 static DWORD __fastcall gain(DWORD *self,DWORD unused,DWORD other) {
@@ -120,14 +121,15 @@ static LRESULT CALLBACK base(HWND wnd,UINT msg,WPARAM wp,LPARAM lp) {
 }
 static void check(UINT msg, HWND hwnd, DWORD expected) {
   LRESULT result;
-  selected=seen=receiver=argument=original=0;
+  sent=ptr(hwnd);
+  callback_hwnd=selected=seen=receiver=argument=original=0;
   result=SendMessageA((HWND)top[8],msg,(WPARAM)hwnd,msg==WM_APP+3 ? child[8] : 0);
   if (hwnd && !expected) expected=one(2864,NULL,hwnd);
   line("msg=%u seen=%u selected=%u self=%d other=%d raw=%d result=%d base=%u",
        msg,seen,selected,receiver==ptr(top),argument==expected,argument==ptr(hwnd),
        result,original);
-  if (hwnd) line("wrapped=%d handle=%d",argument && argument!=ptr(hwnd),
-      argument && argument==expected && ((DWORD *)expected)[8]==ptr(hwnd));
+  if (hwnd) line("wrapped=%d callback_handle=%d",argument && argument!=ptr(hwnd),
+      callback_hwnd==ptr(hwnd));
 }
 static DWORD __fastcall init(DWORD *self) {
   DWORD i;

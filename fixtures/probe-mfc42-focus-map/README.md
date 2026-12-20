@@ -3,10 +3,11 @@
 Send WM_SETFOCUS, WM_KILLFOCUS and WM_APP+3 to a window with three
 different handlers of signature 23. The other window in wParam is
 absent, a child with its own CWnd or a new button for each message.
-For the button, compare the first argument with CWnd::FromHandle
-called after dispatch. Check the wrapper's HWND and repeat with the
-same button. The private message puts the child in lParam as well
-to distinguish the two parameters in the button and null cases.
+Capture the wrapper's HWND in the callback, before any lookup can
+restore it. For each new button, compare the pointer passed to the
+handler with CWnd::FromHandle called after dispatch. Repeat with
+the same button. The private message puts the child in lParam as
+well to distinguish the parameters in the button and null cases.
 
 The probe checks the receiver, selected handler and argument, counts
 calls to the method and original procedure, and checks the result.
