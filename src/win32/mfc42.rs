@@ -830,7 +830,7 @@ fn control_proc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         return Some(0);
     };
     let obj = get(cpu, node.wrapping_add(4));
-    let vars = vec![CONTROL, obj, args[1], args[2], args[3]];
+    let vars = vec![CONTROL, obj, args[1], args[2], args[3], 0, args[0]];
     task::start(cpu, task::MFC42, vars, 0)
 }
 
@@ -2463,7 +2463,7 @@ fn forget_node(cpu: &mut Cpu, map: u32, node: u32) {
 fn attached_proc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let node = created_node(cpu, args[0])?;
     let obj = get(cpu, node + 4);
-    let vars = vec![ATTACHED, obj, args[1], args[2], args[3], node];
+    let vars = vec![ATTACHED, obj, args[1], args[2], args[3], node, args[0]];
     task::start(cpu, task::MFC42, vars, 12)
 }
 
@@ -2473,13 +2473,47 @@ fn attached_proc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 // See fixtures/probe-mfc42-current.
 const MESSAGES: u32 = 0x11a8;
 
+// Thread teardown may run in another process. Use the owning process's
+// memory for both the list and the allocation, as for Winsock buffers.
+pub(super) fn drop_message(bus: &mut crate::bus::Bus, p: usize, tid: u32) {
+    let process = &bus.win32.processes[p];
+    if !process
+        .modules
+        .iter()
+        .any(|m| m.base == DLL.base && m.flags & super::loader::BUILTIN != 0)
+    {
+        return;
+    }
+    let mut link = state() + MESSAGES;
+    let mut seen = std::collections::HashSet::new();
+    while let Some(node) = process.memory.read_32(bus, link) {
+        if node == 0 || !seen.insert(node) {
+            break;
+        }
+        if process.memory.read_32(bus, node.wrapping_add(8)) == Some(tid) {
+            let Some(next) = process.memory.read_32(bus, node) else {
+                break;
+            };
+            let mut owner = std::mem::take(&mut bus.win32.processes[p]);
+            if owner.memory.write_32(bus, link, next).is_some() {
+                owner.heap.free(&owner.memory, bus, node);
+            }
+            bus.win32.processes[p] = owner;
+            break;
+        }
+        link = node;
+    }
+}
+
 fn message_slot(cpu: &mut Cpu) -> Option<u32> {
     let tid = user32::current_tid(cpu);
     find_node(cpu, MESSAGES, tid).map(|p| p + 12)
 }
 
 fn set_message(cpu: &mut Cpu, msg: u32, args: &[u32]) {
-    let window = hwnd(cpu, args[1]);
+    // A nested call can detach the CWnd. Older callbacks saved only
+    // the object, so only those need to look the handle up again.
+    let window = args.get(6).copied().unwrap_or_else(|| hwnd(cpu, args[1]));
     put(cpu, msg, window);
     for i in 0..3 {
         put(cpu, msg + 4 + i * 4, args[2 + i as usize]);
@@ -2503,12 +2537,12 @@ fn current_message(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
         msg
     } else {
         let tid = user32::current_tid(cpu);
-        let node = msvcrt::heap_alloc(cpu, 12 + 28)?;
+        let node = super::with_process(cpu, |p, bus| p.heap.alloc(&mut p.memory, bus, 40))?;
         link(cpu, MESSAGES, node, node + 12, tid);
-        let msg = node + 12;
-        restore_message(cpu, msg);
-        msg
+        node + 12
     };
+    // A handler may have unwound without returning through step.
+    restore_message(cpu, msg);
     let time = user32::message::get_message_time(cpu, &[])?;
     let pos = user32::message::get_message_pos(cpu, &[])?;
     put(cpu, msg + 16, time);

@@ -150,7 +150,7 @@ pub(super) fn close(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
 }
 
 pub(super) fn drop_archive(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
-    close(cpu, &[])?;
+    let closed = close(cpu, &[]);
     let ar = cpu.ecx();
     if get(cpu, ar + 20) == 1 {
         let start = get(cpu, ar + START);
@@ -160,7 +160,7 @@ pub(super) fn drop_archive(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
         }
     }
     release(cpu, ar + 16);
-    Some(0)
+    closed
 }
 
 pub(super) fn write_string(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {

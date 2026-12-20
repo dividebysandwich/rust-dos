@@ -20,7 +20,7 @@ pub(super) fn is_disk(cpu: &mut Cpu, file: u32) -> bool {
 // MFC throws a pointer. The catch owns the exception object, while
 // the pointer itself lives below the stub's return address. Use the
 // existing MSVCRT C++ unwinder for pointer matching and cleanups.
-fn missing(cpu: &mut Cpu, path: &[u8]) -> Option<u32> {
+fn missing(cpu: &mut Cpu, name: u32) -> Option<u32> {
     let info = table() + 32;
     let list = info + 16;
     put(cpu, info + 12, list);
@@ -42,7 +42,10 @@ fn missing(cpu: &mut Cpu, path: &[u8]) -> Option<u32> {
         put(cpu, ty + 20, 4);
         cpu.bus.guest_write_bytes(ty + 36, name.as_bytes());
     }
-    let obj = msvcrt::heap_alloc(cpu, 20)?;
+    let Some(obj) = msvcrt::heap_alloc(cpu, 20) else {
+        release(cpu, name);
+        return None;
+    };
     let vtable = table() + 16;
     let delete = address(cpu, "DeleteFileException");
     put(cpu, vtable + 4, delete);
@@ -50,11 +53,18 @@ fn missing(cpu: &mut Cpu, path: &[u8]) -> Option<u32> {
     put(cpu, obj + 4, 1);
     put(cpu, obj + 8, 2);
     put(cpu, obj + 12, 2);
+    // Transfer the staged CString to the exception.
+    let path = get(cpu, name);
+    put(cpu, obj + 16, path);
     let nil = empty(cpu);
-    put(cpu, obj + 16, nil);
-    assign(cpu, obj + 16, path)?;
+    put(cpu, name, nil);
     let slot = cpu.esp().wrapping_sub(4);
     put(cpu, slot, obj);
+    if cpu.bus.guest_faulted() {
+        release(cpu, obj + 16);
+        msvcrt::heap_free(cpu, obj);
+        return None;
+    }
     seh::raise_at(cpu, slot, 0xe06d7363, 1, &[0x19930520, slot, info])
 }
 
@@ -78,23 +88,40 @@ pub(super) fn open(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         }
     };
     let scratch = msvcrt::heap_alloc(cpu, 260)?;
-    let n = kernel(cpu, "GetFullPathNameA", &[args[0], 260, scratch, 0])?;
-    if n == 0 || n >= 260 {
-        msvcrt::heap_free(cpu, scratch);
-        fatal(cpu, "MFC42 CFile path resolution", None);
+    let path = kernel(cpu, "GetFullPathNameA", &[args[0], 260, scratch, 0]).and_then(|n| {
+        if n == 0 || n >= 260 {
+            fatal(cpu, "MFC42 CFile path resolution", None);
+            return None;
+        }
+        msvcrt::bytes(cpu, scratch, n)
+    });
+    msvcrt::heap_free(cpu, scratch);
+    let path = path?;
+    // Resolve and allocate the filename before CREATE_ALWAYS can
+    // truncate an existing save. The missing-file exception takes
+    // ownership of the same string.
+    let name = file + 12;
+    let nil = empty(cpu);
+    put(cpu, name, nil);
+    assign(cpu, name, &path)?;
+    if cpu.bus.guest_faulted() {
+        release(cpu, name);
         return None;
     }
-    let path = msvcrt::bytes(cpu, scratch, n)?;
-    msvcrt::heap_free(cpu, scratch);
-    let h = kernel(
+    let handle = kernel(
         cpu,
         "CreateFileA",
         &[args[0], access, 0, 0, creation, 0x80, 0],
-    )?;
+    );
+    let Some(h) = handle else {
+        release(cpu, name);
+        return None;
+    };
     if h == u32::MAX {
-        if kernel(cpu, "GetLastError", &[])? == 2 {
-            return missing(cpu, &path);
+        if kernel(cpu, "GetLastError", &[]) == Some(2) {
+            return missing(cpu, name);
         }
+        release(cpu, name);
         fatal(cpu, "MFC42 CFile open error", None);
         return None;
     }
@@ -103,9 +130,11 @@ pub(super) fn open(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     put(cpu, file, table());
     put(cpu, file + 4, h);
     put(cpu, file + 8, 1);
-    let nil = empty(cpu);
-    put(cpu, file + 12, nil);
-    assign(cpu, file + 12, &path)?;
+    if cpu.bus.guest_faulted() {
+        kernel(cpu, "CloseHandle", &[h]);
+        release(cpu, name);
+        return None;
+    }
     Some(file)
 }
 
@@ -117,14 +146,20 @@ pub(super) fn length(cpu: &mut Cpu, file: u32) -> Option<u32> {
 pub(super) fn close(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
     let f = cpu.ecx();
     let h = get(cpu, f + 4);
-    if h != u32::MAX && get(cpu, f + 8) != 0 {
-        kernel(cpu, "CloseHandle", &[h])?;
-    }
+    let closed = if h != u32::MAX && get(cpu, f + 8) != 0 {
+        kernel(cpu, "CloseHandle", &[h])
+    } else {
+        Some(1)
+    };
     put(cpu, f + 4, u32::MAX);
     put(cpu, f + 8, 0);
     release(cpu, f + 12);
     let nil = empty(cpu);
     put(cpu, f + 12, nil);
+    if closed? == 0 {
+        fatal(cpu, "MFC42 CFile close failed", None);
+        return None;
+    }
     Some(0)
 }
 
@@ -148,14 +183,17 @@ pub(super) fn write(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 pub(super) fn load(cpu: &mut Cpu, file: u32, size: u32) -> Option<u32> {
     let ar = cpu.ecx();
     let size = size.max(128);
-    let start = msvcrt::heap_alloc(cpu, size)?;
+    let path = super::string_bytes(cpu, file + 12)?;
     cpu.bus.guest_fill(ar, 48, 0);
     put(cpu, ar + 4, 1);
     put(cpu, ar + 12, u32::MAX);
     let nil = empty(cpu);
     put(cpu, ar + 16, nil);
-    let path = super::string_bytes(cpu, file + 12)?;
     assign(cpu, ar + 16, &path)?;
+    let Some(start) = msvcrt::heap_alloc(cpu, size) else {
+        release(cpu, ar + 16);
+        return None;
+    };
     put(cpu, ar + 20, 1);
     put(cpu, ar + 28, size);
     put(cpu, ar + 32, file);
@@ -166,6 +204,11 @@ pub(super) fn load(cpu: &mut Cpu, file: u32, size: u32) -> Option<u32> {
     put(cpu, ar + 56, 0);
     put(cpu, ar + 60, 64);
     put(cpu, ar + 64, 137);
+    if cpu.bus.guest_faulted() {
+        msvcrt::heap_free(cpu, start);
+        release(cpu, ar + 16);
+        return None;
+    }
     Some(ar)
 }
 
@@ -210,7 +253,11 @@ pub(super) fn rewind(cpu: &mut Cpu, ar: u32, file: u32) -> Option<u32> {
     let cur = get(cpu, ar + 36);
     if cur < end {
         let h = get(cpu, file + 4);
-        kernel(cpu, "SetFilePointer", &[h, cur.wrapping_sub(end), 0, 1])?;
+        let at = kernel(cpu, "SetFilePointer", &[h, cur.wrapping_sub(end), 0, 1])?;
+        if at == u32::MAX && kernel(cpu, "GetLastError", &[])? != 0 {
+            fatal(cpu, "MFC42 archive rewind failed", None);
+            return None;
+        }
         put(cpu, ar + 36, end);
     }
     Some(0)
