@@ -384,12 +384,17 @@ impl DeviceMap {
     /// in a window with PALETTEINDEX and PALETTERGB brushes and pens when
     /// a palette in front has taken every free entry, and SetPixel there
     /// puts the entry (fixtures/probe-enh-metafile, EMF16.EXE, "four
-    /// colours in the background").
+    /// colours in the background"). A PC_EXPLICIT entry draws the
+    /// system palette's entry it names: its `logical` color is that
+    /// index, not a color to look for.
     pub fn index_drawn(&self, i: usize) -> u32 {
         match self.map.len() {
             0 => 0,
             n => {
                 let k = i % n;
+                if self.explicit.get(k) == Some(&true) {
+                    return self.map[k] as u32;
+                }
                 self.through_screen(self.logical[k], self.map[k], self.logical[k])
             }
         }
@@ -1557,6 +1562,28 @@ mod tests {
         assert_eq!(map.index_drawn(0), 246);
         assert_eq!(system_colors(cpu)[249], 0x00_00FF);
         assert_eq!(map.index_drawn(1), 249);
+    }
+
+    /// PALETTEINDEX of a PC_EXPLICIT entry of a palette in the
+    /// background draws the system palette's entry it names, as it does
+    /// in the foreground, not the color nearest RGB(index, 0, 0).
+    #[test]
+    fn palette_index_of_an_explicit_entry_in_the_background_draws_its_entry() {
+        let (mut cpu, hdc) = palette_machine();
+        let cpu = &mut cpu;
+        realize_colors(cpu, hdc, &colors(a_color, 0..236), true);
+        let explicit = entry_of(100 | (PC_EXPLICIT as u32) << 24);
+        let palette = Palette {
+            entries: vec![entry_of(0xF0_F0F0), explicit],
+            mapping: Vec::new(),
+            ..Palette::default()
+        };
+        let hpal = add(cpu, Kind::Palette { palette });
+        select(cpu, hdc, hpal);
+        realize(cpu, hdc);
+        let map = DeviceMap::new(cpu, hpal).on_screen(cpu);
+        assert_eq!(system_colors(cpu)[100], a_color(90));
+        assert_eq!(map.index_drawn(1), 100);
     }
 
     /// An entry of a color the system palette has takes that entry, in

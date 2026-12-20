@@ -2172,21 +2172,20 @@ pub fn stretch_di_bits(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 ///   record ("BITBLT record of 8 bits into"). The Trio64's 16-bit desktop
 ///   leaves error 87 for a DIB of 16 bits too; this follows the ViRGE,
 ///   as the rest of the emulator's GDI does (#4615).
-/// - The first of the others into a memory DC, a call's or a record's,
-///   of any DIB, size, mirror or bitmap ("first StretchDIBits into" and
-///   "first ... record into", on both cards and every desktop), unless a
-///   BitBlt or StretchBlt that `draw::blit_marked` counts,
-///   DrawDibDraw at another size, or at its size as
-///   `msvfw32::at_its_size_counts` says, or
+/// - The first of the others into a memory DC, a call's or a record's, of
+///   any DIB, size, mirror or bitmap ("first StretchDIBits into" and "first
+///   ... record into", on both cards and every desktop), unless a BitBlt or
+///   StretchBlt that `draw::blit_marked` counts, DrawDibDraw at another
+///   size, or at its size as `msvfw32::at_its_size_counts` says, or
 ///   SetDIBitsToDevice of rows above its band (`set_di_bits_to_device`)
-///   came before, drawn or, for the blits that fail, not. PatBlt, Rectangle, SetDIBitsToDevice of rows in
-///   its band and records without a DIB don't count. A new DC with the
-///   same bitmap starts again; a new bitmap in the same DC doesn't. The
-///   screen's and windows' DCs left error 87 every time the rule above
-///   for a DIB's depth doesn't leave none. Now and then
-///   Windows 98 SE left 87 the first time too, in the probe's own DC
-///   always: what decides that wasn't found, and this follows the usual
-///   answer (fixtures/probe-enh-metafile/README.md).
+///   came before, drawn or, for the blits that fail, not. PatBlt,
+///   Rectangle, SetDIBitsToDevice of rows in its band and records without a
+///   DIB don't count. A new DC with the same bitmap starts again; a new
+///   bitmap in the same DC doesn't. The screen's and windows' DCs left
+///   error 87 every time the rule above for a DIB's depth doesn't leave
+///   none. Now and then Windows 98 SE left 87 the first time too, in the
+///   probe's own DC always: what decides that wasn't found, and this
+///   follows the usual answer (fixtures/probe-enh-metafile/README.md).
 pub fn stretch_report(cpu: &mut Cpu, args: &[u32; 13], api: bool, blit: bool) -> bool {
     let [hdc, x, y, w, h, _, _, ws, hs, ..] = args.map(|v| v as i32);
     let Some(dc) = gdi(cpu).dc(hdc as u32) else {
