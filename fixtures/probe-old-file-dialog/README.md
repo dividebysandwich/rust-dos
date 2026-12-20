@@ -45,8 +45,8 @@ Built with Open Watcom C 2.0 beta (December 2026):
   with the Windows 98 SE CD in D:), `dlg16.exe`:
   `results-dlg16-win98se-86box.txt`; `dlg32.exe`:
   `results-dlg32-win98se-86box.txt`.
-- **rust-dos** with this change, built-in Windows (`win32=true`,
-  `win32_version=98se`), `dlg32.exe`: `results-dlg32-rust-dos-branch.txt`.
+- **rust-dos** with this change, built-in Windows (`builtin_windows=true`,
+  `windows_version=98se`), `dlg32.exe`: `results-dlg32-rust-dos-branch.txt`.
   Its D: is a folder, and its drive box has no A:, so c: is item 0.
   Otherwise it gives Windows 98's lines, apart from the folder list's
   row width and the folder icon's colours in the highlight samples.
@@ -93,6 +93,6 @@ alone. C:'s current folder was `C:\PRB\SUB` on all three; Windows 98's
 Win32 dialog shows the drive's root even so. rust-dos leaves only the
 name for every program at once (#3871), so The Vampire's Coffin saves
 on the drive picked, and shows the folders as these do. The
-`Win31FileDialog` shim (`win32_shims=win31`) gives a Win16 task Windows
+`Win31FileDialog` shim (`windows_shims=win31`) gives a Win16 task Windows
 3.1's lower case, in the File name box and in its lpstrFile.
 

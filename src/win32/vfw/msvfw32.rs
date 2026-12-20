@@ -127,7 +127,7 @@ fn video_for_windows_version(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
             DLL.name,
             "VideoForWindowsVersion",
             0,
-            " under this version: win32_version=98se has it",
+            " under this version: windows_version=98se has it",
         ),
     }
 }

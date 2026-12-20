@@ -1,6 +1,6 @@
 //! The locales: those of the built-in Windows (`nls::LOCALES`), all of
 //! them installed as on a Windows 98 with multilanguage support, and the
-//! system locale (`win32_locale`) the defaults stand for. Their
+//! system locale (`windows_locale`) the defaults stand for. Their
 //! information (GetLocaleInfo), the formats of dates, times, numbers and
 //! money made with it, and the enumerations of locales and formats, which
 //! call the program back. The A functions give text in the locale's ANSI

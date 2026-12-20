@@ -21,7 +21,7 @@ films are Indeo 3 (`IV32`) with MS ADPCM sound.
 
 The setups `s3virge-smooth` and `voodoo3-smooth` (`s3virge-smooth.conf`
 and `voodoo3-smooth.conf`) are `s3virge` and `voodoo3` with
-`win32_indeo3_dither=smooth`, which puts the films in 8 bits by error
+`windows_indeo3_dither=smooth`, which puts the films in 8 bits by error
 diffusion in place of the codec's own dither. Their results aren't
 given here: they show the setting's pictures beside the codec's.
 

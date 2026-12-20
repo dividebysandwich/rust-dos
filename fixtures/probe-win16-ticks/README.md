@@ -69,7 +69,7 @@ which Windows 98 needs.
   WIN.INI's `run=` line by the script: `results-win98se-86box.txt`.
 - **rust-dos**, main at 46dc4282e, the same run of `tools/guest_probe.py`
   on its built-in Windows 98 SE: `results-rust-dos-main.txt`.
-- **rust-dos** with this change and `win32_shims=win31`: `ticks.c` with
+- **rust-dos** with this change and `windows_shims=win31`: `ticks.c` with
   `w98`, started from `[autoexec]`: `results-rust-dos-win31.txt`;
   `msgtime.c` and `timers.c` with `stay`:
   `results-msgtime-rust-dos-win31.txt`,
@@ -130,7 +130,7 @@ it was set, four ticks late, which the probe doesn't explain; the
 other timers' first calls came on time.
 
 On main, rust-dos sends a timer at its period, and one of 1 ms every
-10 ms. With this change and `win32_shims=win31` the timers come at the
+10 ms. With this change and `windows_shims=win31` the timers come at the
 same ticks as on Windows 3.11, and the messages' times, the callbacks'
 and TimerCount match its results too.
 

@@ -96,12 +96,13 @@ pub struct Settings {
     pub umb: bool,
     /// The DPMI host for DOS extenders.
     pub dpmi: bool,
-    /// When the built-in Windows runs Win32 and Win16 programs (`win32`):
-    /// on demand, always or never; see docs/builtin-windows.md.
+    /// When the built-in Windows runs Win32 and Win16 programs
+    /// (`builtin_windows`): on demand, always or never; see
+    /// docs/builtin-windows.md.
     pub win32: Win32Mode,
-    /// A host folder of Win32 DLLs (`win32_dlls`) that programs may load
-    /// as guest code when no built-in DLL has the name, or when the
-    /// built-in one is named in `win32_dlls_replace` (lowercase, without
+    /// A host folder of Win32 DLLs (`windows_dll_folder`) that programs may
+    /// load as guest code when no built-in DLL has the name, or when the
+    /// built-in one is named in `windows_replaced_dlls` (lowercase, without
     /// ".dll").
     pub win32_dlls: Option<PathBuf>,
     pub win32_dlls_replace: Vec<String>,
@@ -109,7 +110,7 @@ pub struct Settings {
     pub win32_version: WindowsVersion,
     /// The depth of the built-in Windows' desktop.
     pub win32_depth: DesktopDepth,
-    /// The size of the built-in Windows' desktop, if `win32_desktop`
+    /// The size of the built-in Windows' desktop, if `windows_resolution`
     /// sets it: else the version's (`win32_desktop()`).
     pub win32_desktop: Option<DesktopSize>,
     /// The built-in Windows' system locale.
@@ -504,8 +505,8 @@ impl Settings {
         self.cpu.unwrap_or_else(|| default_cpu(self.machine))
     }
 
-    /// The size of the built-in Windows' desktop: `win32_desktop` where it
-    /// is set, else the version's (`DesktopSize::for_version`).
+    /// The size of the built-in Windows' desktop: `windows_resolution`
+    /// where it is set, else the version's (`DesktopSize::for_version`).
     pub fn win32_desktop(&self) -> DesktopSize {
         self.win32_desktop
             .unwrap_or(DesktopSize::for_version(self.win32_version))
@@ -707,28 +708,32 @@ pub(super) fn entries(settings: &Settings, home: Option<&Path>) -> Vec<(Section,
         (Emulator, "ems", yes_no(settings.ems)),
         (Emulator, "umb", yes_no(settings.umb)),
         (Emulator, "dpmi", yes_no(settings.dpmi)),
-        (Emulator, "win32", Some(settings.win32.name().to_string())),
-        (Emulator, "win32_dlls", settings.win32_dlls.as_deref().map(|p| contract_home(p, home))),
+        (Emulator, "builtin_windows", Some(settings.win32.name().to_string())),
         (
             Emulator,
-            "win32_dlls_replace",
+            "windows_dll_folder",
+            settings.win32_dlls.as_deref().map(|p| contract_home(p, home)),
+        ),
+        (
+            Emulator,
+            "windows_replaced_dlls",
             Some(settings.win32_dlls_replace.join(",")).filter(|names| !names.is_empty()),
         ),
-        (Emulator, "win32_setup_list", yes_no(settings.win32_setup_list)),
-        (Emulator, "win32_version", Some(settings.win32_version.name().to_string())),
-        (Emulator, "win32_depth", Some(settings.win32_depth.name().to_string())),
-        (Emulator, "win32_desktop", settings.win32_desktop.map(|d| d.name().to_string())),
-        (Emulator, "win32_locale", Some(settings.win32_locale.name().to_string())),
-        (Emulator, "win32_fonts", Some(settings.win32_fonts.name(home))),
+        (Emulator, "open_games_after_setup", yes_no(settings.win32_setup_list)),
+        (Emulator, "windows_version", Some(settings.win32_version.name().to_string())),
+        (Emulator, "windows_color_depth", Some(settings.win32_depth.name().to_string())),
+        (Emulator, "windows_resolution", settings.win32_desktop.map(|d| d.name().to_string())),
+        (Emulator, "windows_locale", Some(settings.win32_locale.name().to_string())),
+        (Emulator, "windows_fonts", Some(settings.win32_fonts.name(home))),
         (
             Emulator,
-            "win32_indeo3_dither",
+            "windows_indeo3_dither",
             Some(settings.win32_indeo3_dither.name().to_string()),
         ),
-        (Emulator, "win32_trace", Some(settings.win32_trace.name().to_string())),
+        (Emulator, "windows_call_log", Some(settings.win32_trace.name().to_string())),
         (
             Emulator,
-            "win32_shims",
+            "windows_shims",
             crate::win32::shims::name_of(settings.win32_shims).map(str::to_string),
         ),
         (Emulator, "dos_high", yes_no(settings.dos_high)),
@@ -855,7 +860,7 @@ pub fn fix_names(value: &str) -> Vec<String> {
     names(value).filter(|name| !name.is_empty()).collect()
 }
 
-/// The DLL names of a `win32_dlls_replace` list: separated by commas or
+/// The DLL names of a `windows_replaced_dlls` list: separated by commas or
 /// spaces, lowercase, without ".dll".
 pub fn dll_names(value: &str) -> Vec<String> {
     names(value)

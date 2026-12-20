@@ -148,7 +148,11 @@ pub fn parse(text: &str, base_dir: &Path, home: Option<&Path>) -> Config {
                 let (key, value) = (key.trim(), value.trim());
 
                 if section == Section::Emulator {
-                    match key.to_ascii_lowercase().as_str() {
+                    // A line under an old name (`OLD_NAMES`) sets the
+                    // setting of its current name; a message about its
+                    // value names the line's key as written.
+                    let lower = key.to_ascii_lowercase();
+                    match super::current_name(section, &lower) {
                         "scale" => match value.parse::<u32>() {
                             Ok(n) if (1..=16).contains(&n) => config.scale = Some(n),
                             _ => warn(format!("invalid scale '{}'", value)),
@@ -375,9 +379,9 @@ pub fn parse(text: &str, base_dir: &Path, home: Option<&Path>) -> Config {
                             "2" | "4" | "8" | "16" => config.voodoo_anisotropy = value.parse().ok(),
                             _ => warn(format!("invalid voodoo_anisotropy '{}' (off, 2, 4, 8 or 16)", value)),
                         },
-                        // `voodoo_fps_cap` is the old name, from when only
-                        // the 3dfx card's swaps were capped (`OLD_NAMES`).
-                        "fps_cap" | "voodoo_fps_cap" => match crate::frame_cap::parse(value) {
+                        // Also `voodoo_fps_cap`, the old name, from when
+                        // only the 3dfx card's swaps were capped.
+                        "fps_cap" => match crate::frame_cap::parse(value) {
                             Some(cap) => config.fps_cap = Some(cap),
                             None => warn(format!(
                                 "invalid {} '{}' (auto, off, or 10 to 240)",
@@ -437,52 +441,52 @@ pub fn parse(text: &str, base_dir: &Path, home: Option<&Path>) -> Config {
                             Some(on) => config.dpmi = Some(on),
                             None => warn(format!("invalid {} '{}' (true or false)", key, value)),
                         },
-                        "win32" => match Win32Mode::parse(value) {
+                        "builtin_windows" => match Win32Mode::parse(value) {
                             Some(mode) => config.win32 = Some(mode),
-                            None => warn(format!("invalid win32 '{value}' (auto, true or false)")),
+                            None => warn(format!(
+                                "invalid {lower} '{value}' (auto, true or false)"
+                            )),
                         },
-                        "win32_setup_list" => match parse_bool(value) {
+                        "open_games_after_setup" => match parse_bool(value) {
                             Some(on) => config.win32_setup_list = Some(on),
                             None => warn(format!("invalid {} '{}' (true or false)", key, value)),
                         },
-                        "win32_dlls" => {
+                        "windows_dll_folder" => {
                             let value = value.trim_matches('"');
                             let path = host_path(value);
                             config.win32_dlls = (!value.is_empty()).then_some(path);
                         }
-                        "win32_dlls_replace" => {
+                        "windows_replaced_dlls" => {
                             config.win32_dlls_replace = Some(super::settings::dll_names(value));
                         }
-                        "win32_version" => match WindowsVersion::parse(value) {
+                        "windows_version" => match WindowsVersion::parse(value) {
                             Some(version) => config.win32_version = Some(version),
-                            None => warn(format!("invalid win32_version '{}' (95, 98 or 98se)", value)),
+                            None => warn(format!("invalid {lower} '{value}' (95, 98 or 98se)")),
                         },
-                        "win32_locale" => match Win32Locale::parse(value) {
+                        "windows_locale" => match Win32Locale::parse(value) {
                             Some(locale) => config.win32_locale = Some(locale),
                             None => warn(format!(
-                                "invalid win32_locale '{}' (one of {})",
+                                "invalid {} '{}' (one of {})",
+                                lower,
                                 value,
                                 Win32Locale::ALL.map(Win32Locale::name).join(", ")
                             )),
                         },
-                        "win32_indeo3_dither" => match Indeo3Dither::parse(value) {
+                        "windows_indeo3_dither" => match Indeo3Dither::parse(value) {
                             Some(dither) => config.win32_indeo3_dither = Some(dither),
-                            None => warn(format!(
-                                "invalid win32_indeo3_dither '{}' (codec or smooth)",
-                                value
-                            )),
+                            None => warn(format!("invalid {lower} '{value}' (codec or smooth)")),
                         },
-                        "win32_fonts" => match Win32Fonts::parse(value, base_dir, home) {
+                        "windows_fonts" => match Win32Fonts::parse(value, base_dir, home) {
                             Some(fonts) => config.win32_fonts = Some(fonts),
                             None => warn(format!(
-                                "invalid win32_fonts '{}' (auto, liberation or a folder)",
-                                value
+                                "invalid {lower} '{value}' (auto, liberation or a folder)"
                             )),
                         },
-                        "win32_shims" => match crate::win32::shims::by_name(value) {
+                        "windows_shims" => match crate::win32::shims::by_name(value) {
                             Some(set) => config.win32_shims = Some(set),
                             None => warn(format!(
-                                "invalid win32_shims '{}' (one of {})",
+                                "invalid {} '{}' (one of {})",
+                                lower,
                                 value,
                                 crate::win32::shims::SETS
                                     .iter()
@@ -491,28 +495,25 @@ pub fn parse(text: &str, base_dir: &Path, home: Option<&Path>) -> Config {
                                     .join(", ")
                             )),
                         },
-                        "win32_depth" => match DesktopDepth::parse(value) {
+                        "windows_color_depth" => match DesktopDepth::parse(value) {
                             Some(depth) => config.win32_depth = Some(depth),
                             None => warn(format!(
-                                "invalid win32_depth '{}' (auto, 8, 16, 24 or 32)",
-                                value
+                                "invalid {lower} '{value}' (auto, 8, 16, 24 or 32)"
                             )),
                         },
-                        "win32_desktop" => match DesktopSize::parse(value) {
+                        "windows_resolution" => match DesktopSize::parse(value) {
                             Some(size) => config.win32_desktop = Some(Some(size)),
                             None if value.trim().eq_ignore_ascii_case("auto") => {
                                 config.win32_desktop = Some(None)
                             }
                             None => warn(format!(
-                                "invalid win32_desktop '{}' (auto, 640x480, 800x600 or 1024x768)",
-                                value
+                                "invalid {lower} '{value}' (auto, 640x480, 800x600 or 1024x768)"
                             )),
                         },
-                        "win32_trace" => match Win32Trace::parse(value) {
+                        "windows_call_log" => match Win32Trace::parse(value) {
                             Some(trace) => config.win32_trace = Some(trace),
                             None => warn(format!(
-                                "invalid win32_trace '{}' (all, collapsed or off)",
-                                value
+                                "invalid {lower} '{value}' (all, collapsed or off)"
                             )),
                         },
                         "ide_hard_disks" => match parse_bool(value) {

@@ -128,27 +128,26 @@ image from that folder by its name.
 
 ## Windows games
 
-Windows 95 and 98 games, and Windows 3.1 programs, usually need no
-operating system image. The core has the built-in Windows: KERNEL32,
-USER32, GDI32, DirectX and the other system DLLs are written into the
-emulator, as its DOS is, so a Windows game starts from the DOS prompt
-like a DOS game, with no Windows files. It starts when a Windows
-program runs: load the game's `.exe`, folder or archive as content. The
-core option **Built-in Windows** (*System*), `win32` in the `[emulator]`
-section of `rust-dos.conf` and `windows=builtin` in a game profile's
-`[game]` turn it on from the start, or off. A GOG install whose
-launcher starts a Windows program gets such a profile when it is
-imported. The core options **Windows version**, **Windows language**,
-**Windows desktop size** and **Windows color depth** set
-`win32_version`, `win32_locale`, `win32_desktop` and `win32_depth`
-([CONFIGURATION.md](../CONFIGURATION.md#emulator)); a change takes
-effect for the next Windows program that starts when none runs.
-[builtin-windows.md](../docs/builtin-windows.md) says how to
-use it and install a game from its CD,
+Windows 95 and 98 games, and Windows 3.1 programs, usually need no operating
+system image. The core has the built-in Windows: KERNEL32, USER32, GDI32,
+DirectX and the other system DLLs are written into the emulator, as its DOS
+is, so a Windows game starts from the DOS prompt like a DOS game, with no
+Windows files. It starts when a Windows program runs: load the game's
+`.exe`, folder or archive as content. The core option **Built-in Windows**
+(*System*), `builtin_windows` in the `[emulator]` section of `rust-dos.conf`
+and `windows=builtin` in a game profile's `[game]` turn it on from the
+start, or off. A GOG install whose launcher starts a Windows program gets
+such a profile when it is imported. The core options **Windows version**,
+**Windows language**, **Windows resolution** and **Windows color depth** set
+`windows_version`, `windows_locale`, `windows_resolution` and
+`windows_color_depth` ([CONFIGURATION.md](../CONFIGURATION.md#emulator)); a
+change takes effect for the next Windows program that starts when none runs.
+[builtin-windows.md](../docs/builtin-windows.md) says how to use it and
+install a game from its CD,
 [compatibility.md](../docs/compatibility.md#windows-games-on-the-built-in-windows)
 lists the games known to run, and
-[Windows games](../CONFIGURATION.md#windows-games) in CONFIGURATION.md
-has a profile to start from.
+[Windows games](../CONFIGURATION.md#windows-games) in CONFIGURATION.md has a
+profile to start from.
 
 Booting an installed Windows 95 or 98 from an OS image with **Boot OS**
 (see [Content](#content)) is the fallback. Use it for a game the
@@ -182,6 +181,21 @@ Blaster's and the Ultrasound's with those cards, and the built-in
 Windows' unless it is off. A frontend without core options of version 2,
 or one that can't call the core back to show and hide them, shows them
 all.
+
+Before 1.11.0 the built-in Windows' options had other keys, which the
+frontend saves their values under: `rust_dos_win32`,
+`rust_dos_win32_version`, `rust_dos_win32_locale`, `rust_dos_win32_desktop`
+and `rust_dos_win32_depth` are now `rust_dos_builtin_windows`,
+`rust_dos_windows_version`, `rust_dos_windows_locale`,
+`rust_dos_windows_resolution` and `rust_dos_windows_color_depth`. A value
+saved under an old key carries over: the core moves it to the new key,
+which the frontend then saves, unless the new key has a value of its own.
+A frontend that can't set an option keeps the value under the old key, and
+the core still reads it from there. The old keys are hidden from the menu.
+A frontend without core options of version 2 starts the new keys at their
+defaults. The core also gives `rust-dos.conf` and the profiles the new
+names of the settings, as
+[CONFIGURATION.md](../CONFIGURATION.md#the-built-in-windows) says.
 
 A SoundFont (`soundfont=`) and MT-32 ROMs (`mt32roms=`) are set in
 `rust-dos.conf`; relative paths are relative to its folder, so they can be put

@@ -44,10 +44,10 @@ made by hand, as `tools/guest_probe.py` then put a CD in the drive only
 with `--setup` (#3568).
 
 The same program ran on the built-in Windows 98 SE of rust-dos
-(`win32=true`, `win32_version=98se`, `svga_voodoo3`, `pentium_ii`,
-128 MB) with the same CUE sheet mounted as the emulated drive D:, on
-main 9175bc7a2 (`results-rust-dos-main.txt`) and on the pull request's
-build (`results-rust-dos-branch.txt`).
+(`builtin_windows=true`, `windows_version=98se`, `svga_voodoo3`,
+`pentium_ii`, 128 MB) with the same CUE sheet mounted as the emulated drive
+D:, on main 9175bc7a2 (`results-rust-dos-main.txt`) and on the pull
+request's build (`results-rust-dos-branch.txt`).
 
 The script now puts the disc in both machines' drives, and this command
 line repeats the runs on the standard machine of

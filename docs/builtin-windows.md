@@ -20,34 +20,33 @@ How it is built is in
 
 ## Turning it on
 
-- **At the prompt:** type the program's name, as for a DOS program.
-  With [`win32=auto`](../CONFIGURATION.md#emulator), the default, the
-  built-in Windows starts for it, with a notice, and the machine is
-  plain DOS again when it ends. `win32=true` ("on" for "Built-in
+- **At the prompt:** type the program's name, as for a DOS program. With
+  [`builtin_windows=auto`](../CONFIGURATION.md#emulator), the default, the
+  built-in Windows starts for it, with a notice, and the machine is plain
+  DOS again when it ends. `builtin_windows=true` ("on" for "Built-in
   Windows" on the settings window's Emulator page) has it there from the
-  start. The program runs in protected mode and comes back to the
-  prompt when it ends. With `win32=false`, the program's DOS stub runs
+  start. The program runs in protected mode and comes back to the prompt
+  when it ends. With `builtin_windows=false`, the program's DOS stub runs
   instead and says it needs Windows.
-- **From a game profile:** `windows=builtin` in the profile's `[game]`
-  sets `win32=true` while the game plays, unless the profile has its own
-  `win32=false` (the settings window writes one when the switch is
-  turned off and saved while the game plays); the profile then gets a
-  warning.
-  [Windows games](../CONFIGURATION.md#windows-games) in CONFIGURATION.md
-  has a profile to start from and the settings a Windows game needs:
-  the machine (a Voodoo3 for 3D games), the processor, the memory,
-  `win32_version` and `win32_depth`. A GOG install whose launcher starts
-  a Windows program gets such a profile when it is imported.
+- **From a game profile:** `windows=builtin` in the profile's `[game]` sets
+  `builtin_windows=true` while the game plays, unless the profile has its
+  own `builtin_windows=false` (the settings window writes one when the
+  switch is turned off and saved while the game plays); the profile then
+  gets a warning. [Windows games](../CONFIGURATION.md#windows-games) in
+  CONFIGURATION.md has a profile to start from and the settings a Windows
+  game needs: the machine (a Voodoo3 for 3D games), the processor, the
+  memory, `windows_version` and `windows_color_depth`. A GOG install whose
+  launcher starts a Windows program gets such a profile when it is imported.
 
-The built-in Windows is Windows 95 unless `win32_version` says `98` or
-`98se`. Under Windows 95 a program that imports a function Windows 98
-added doesn't start, and its message names the setting. Most games and
-setups were tested with `win32_version=98se`. The desktop is 800x600
-under every version unless [`win32_desktop`](../CONFIGURATION.md#emulator)
-sets another size. It is the US English edition unless
-[`win32_locale`](../CONFIGURATION.md#emulator) names another language.
-The settings window's *Windows version*, *Windows language* and
-*Windows desktop size* rows set all three.
+The built-in Windows is Windows 95 unless `windows_version` says `98` or
+`98se`. Under Windows 95 a program that imports a function Windows 98 added
+doesn't start, and its message names the setting. Most games and setups were
+tested with `windows_version=98se`. The desktop is 800x600 under every
+version unless [`windows_resolution`](../CONFIGURATION.md#emulator) sets
+another size. It is the US English edition unless
+[`windows_locale`](../CONFIGURATION.md#emulator) names another language. The
+settings window's *Windows version*, *Windows language* and *Windows desktop
+size* rows set all three.
 
 When a game doesn't run, the [log file](../REFERENCE.md#log-file) says what
 the built-in Windows did last: its `[W32]` lines name each call, and the
@@ -99,7 +98,7 @@ the copy its installer leaves, so a runtime is worth installing when it
 brings what the built-in Windows lacks:
 
 - **DirectX and DirectX Media:** skip them. The built-in Windows has
-  DirectX 8.0a, or 9.0c with `win32_version=98` or `98se`, and DirectX
+  DirectX 8.0a, or 9.0c with `windows_version=98` or `98se`, and DirectX
   6.1's DirectShow, and the registry gives that version at every start.
   The setup of an older DirectX that checks the version, as the DirectX
   6.1 on Prince of Persia 3D's CD does, ends at once and copies nothing.
@@ -120,7 +119,7 @@ brings what the built-in Windows lacks:
   copies the player into `C:\Program Files\Windows Media Player` and
   its codecs into the system folder, and registers them. Movies a game
   plays through DirectShow or Video for Windows don't need it.
-- **Internet Explorer 4 or 5:** skip it. Under `win32_version=98` and
+- **Internet Explorer 4 or 5:** skip it. Under `windows_version=98` and
   `98se` the built-in Windows has its own `WININET.DLL`, which tells
   programs there is no connection to the Internet. Under `95` there is
   none, and a game that loads it while it runs, as Myth III does, goes
@@ -143,7 +142,7 @@ brings what the built-in Windows lacks:
   messages. Registering a driver by file name makes the name visible
   to ICInfo but does not load a driver DLL.
 - **MSXML 3 (`msxml3.dll`):** let the setup install it. Under
-  `win32_version=98` and `98se` the built-in Windows has the MSXML.DLL
+  `windows_version=98` and `98se` the built-in Windows has the MSXML.DLL
   of Windows 98 SE's Internet Explorer 5, whose XML DOM document
   `Microsoft.XMLDOM` makes, as Etherlords uses it. A setup that
   registers MSXML 3, as Etherlords II's does, makes its MSXML3.DLL the
@@ -246,7 +245,7 @@ files of Arial, Times New Roman and Courier New that Windows 98 has
 there, in each style (`ARIAL.TTF`, `ARIALBD.TTF` and so on), for the
 programs that draw their text from them with a rasterizer of their own,
 as Civilization: Call to Power does. Each is the file the built-in
-Windows draws that font from (`win32_fonts` in CONFIGURATION.md): the
+Windows draws that font from (`windows_fonts` in CONFIGURATION.md): the
 computer's own file, or for a font drawn from Liberation, a copy of the
 Liberation font without its hinting instructions, named Rust DOS Sans,
 Serif or Mono, which the rasterizers of the 1990s read. It also shows
@@ -275,9 +274,9 @@ program the PIF names, in its working folder (or the icon's) and with
 its parameters. Its other settings (memory, window, close on exit)
 aren't used yet.
 
-### Its programs with `win32=auto`
+### Its programs with `builtin_windows=auto`
 
-With `win32=auto`, the built-in programs below, Explorer, Notepad,
+With `builtin_windows=auto`, the built-in programs below, Explorer, Notepad,
 `C:\WINDOWS\WRITE.EXE`, WinHelp, RegEdit, RunDLL32 and
 `C:\WINDOWS\SYSTEM\REGSVR32.EXE`, aren't in a directory listing until the
 built-in Windows starts, but the DOS prompt, a batch file and DOS's EXEC
@@ -301,7 +300,7 @@ a shortcut to open it. The group window closes when the setup exits.
 
 ### Internet Explorer
 
-Under `win32_version=98` and `98se`,
+Under `windows_version=98` and `98se`,
 `C:\Program Files\Internet Explorer\IEXPLORE.EXE` is there with Windows
 98 SE's version, 5.00.2614.3500, with its `PLUGINS` folder beside it,
 and the registry's App Paths key for `IEXPLORE.EXE` names it, as on
@@ -401,18 +400,18 @@ name and the show state the program was started with. The DLL's code
 runs in RUNDLL32's process, as on Windows. A message box says so when
 the DLL doesn't load or has no such function.
 
-Of the Control Panel, `rundll32 shell32.dll,Control_RunDLL desk.cpl`
-opens Display Properties, as Shadow of the Horned Rat does when the
-desktop hasn't 256 colours. It shows the Settings page alone: the
-colours in a list (256 Colors, High Color, and the adapter's True
-Color) and the screen's size. OK or Apply changes the desktop's depth
-at once, as Windows 98 does, for the programs that run and for those
-started later, as the `win32_depth` setting, which the settings window
-shows as *Windows color depth* and can save. It lasts for the rest of
-the run, until the depth is set again: in the window, with the libretro
-core's *Windows color depth* option, with `CONFIG -SET`, or by a game's
-profile or the almanac's settings with a `win32_depth` line. The other
-applets aren't there: their names go to the log.
+Of the Control Panel, `rundll32 shell32.dll,Control_RunDLL desk.cpl` opens
+Display Properties, as Shadow of the Horned Rat does when the desktop hasn't
+256 colours. It shows the Settings page alone: the colours in a list (256
+Colors, High Color, and the adapter's True Color) and the screen's size. OK
+or Apply changes the desktop's depth at once, as Windows 98 does, for the
+programs that run and for those started later, as the `windows_color_depth`
+setting, which the settings window shows as *Windows color depth* and can
+save. It lasts for the rest of the run, until the depth is set again: in the
+window, with the libretro core's *Windows color depth* option, with
+`CONFIG -SET`, or by a game's profile or the almanac's settings with a
+`windows_color_depth` line. The other applets aren't there: their names go
+to the log.
 
 ### Text and dialogs
 
@@ -522,11 +521,11 @@ made before the sockets were saved has none, so restart the program
 after loading one.
 
 Both Windows 98 settings offer a fallback IPHLPAPI.DLL with only
-GetAdaptersInfo (ordinal 17). A program can supply its own DLL by path,
-on the DLL search path or through `win32_dlls`. The fallback reports the
-single disconnected dial-up adapter seen on our Windows 98 SE reference
-installation with Dial-Up Networking. It doesn't list host interfaces or
-the virtual LAN room.
+GetAdaptersInfo (ordinal 17). A program can supply its own DLL by path, on
+the DLL search path or through `windows_dll_folder`. The fallback reports
+the single disconnected dial-up adapter seen on our Windows 98 SE reference
+installation with Dial-Up Networking. It doesn't list host interfaces or the
+virtual LAN room.
 
 DirectPlay 8 (DPNET.DLL), which DirectX 8 games use, has no network:
 none of its connections can start, so such a game finds no connection

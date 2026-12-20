@@ -22,10 +22,10 @@ unknown. Its image's XXH3-128 is in `files.json`, the same disc as in
   and the main menu is up by 80 s. The stops are every 10 s from 10 to
   90 s.
 - **Setup:** `voodoo3.conf`, the built-in Windows 98 SE with
-  `win32_depth=8`, a Voodoo3 drawn in software (checked at every
+  `windows_color_depth=8`, a Voodoo3 drawn in software (checked at every
   stop), `pentium_ii` and 128 MB, the game's folder as C: with an
   overlay and the disc as D:. 100000 cycles, from 1999-06-01 12:00:00.
-  `voodoo3-desktop.conf` is the same without `win32_depth`, so the
+  `voodoo3-desktop.conf` is the same without `windows_color_depth`, so the
   desktop starts at 32 bits a pixel and the game sets 640x480 at 8 bits
   with `ChangeDisplaySettingsA` (#3342).
 - **What it reaches:** while a movie plays the game waits in a loop of
@@ -79,7 +79,7 @@ but leaves the desktop at 32, and every stop from 10 s shows the
 game's message box "This application must be run in 256 color mode."
 On #3342 the log says "ChangeDisplaySettings: the desktop is now 8
 bits a pixel", and the intro plays to the main menu, as with
-`win32_depth=8`.
+`windows_color_depth=8`.
 
 The `voodoo3` setup on the same two builds: the pictures, the
 instructions and the audio peaks are the same at all nine stops. Only

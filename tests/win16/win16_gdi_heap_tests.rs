@@ -496,7 +496,7 @@ fn bits_calls_point_bmbits_back() -> Code {
 /// The log's hint for a program without the shim.
 const HINT: &str = "asked TOOLHELP for GDI's heap";
 
-/// With Windows 3.1's shims (`win32_shims=win31`), the program finds its
+/// With Windows 3.1's shims (`windows_shims=win31`), the program finds its
 /// bitmap in GDI's heap, and BitBlt draws what the device BITMAP it
 /// changed says, as on Windows 3.1. The desktop has 256 colours, as
 /// Lunicus is run with: a memory DC takes a bitmap of 8 bits a pixel
@@ -558,5 +558,5 @@ fn a_program_without_the_shim_gets_no_gdi_heap_and_a_hint() {
     assert_eq!(log.matches(HINT).count(), 1, "{log}");
     let line = log.lines().find(|l| l.contains(HINT)).unwrap_or_default();
     assert!(line.contains("T.EXE asked"), "{line}");
-    assert!(line.contains("win32_shims=win31"), "{line}");
+    assert!(line.contains("windows_shims=win31"), "{line}");
 }

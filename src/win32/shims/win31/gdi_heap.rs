@@ -195,7 +195,7 @@ fn hint(cpu: &mut Cpu, p: usize) {
     let line = format!(
         "[W16] {} asked TOOLHELP for GDI's heap (SystemHeapInfo), which \
          Windows 98 doesn't have: a program that reads GDI's objects there \
-         needs the shim \"{}\" (the win31 and win32s sets, win32_shims=win31)",
+         needs the shim \"{}\" (the win31 and win32s sets, windows_shims=win31)",
         path,
         Shim::Win31GdiHeap.describe()
     );

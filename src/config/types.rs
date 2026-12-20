@@ -213,7 +213,7 @@ impl DosVersion {
     }
 }
 
-/// The version of Windows the built-in Windows is (`win32_version`):
+/// The version of Windows the built-in Windows is (`windows_version`):
 /// what GetVersion says, the registry's version values, and which
 /// functions the built-in DLLs export.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -249,7 +249,7 @@ impl WindowsVersion {
     }
 }
 
-/// The depth of the built-in Windows' desktop (`win32_depth`): the
+/// The depth of the built-in Windows' desktop (`windows_color_depth`): the
 /// display adapter's own (32 bits a pixel, 24 on an S3 ViRGE, 16 on a
 /// Banshee or Voodoo3), 8 bits a pixel, 256 colours from a palette, 16
 /// bits a pixel, High Color, or True Color of 24 (packed) or 32 bits a
@@ -290,8 +290,8 @@ impl DesktopDepth {
 }
 
 /// When the built-in Windows runs Win32 and Windows 3.1 programs (the
-/// `win32` setting): on demand, the first time DOS loads one (`auto`),
-/// always (`true`), or never, so their DOS stubs run (`false`).
+/// `builtin_windows` setting): on demand, the first time DOS loads one
+/// (`auto`), always (`true`), or never, so their DOS stubs run (`false`).
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
 pub enum Win32Mode {
     #[default]
@@ -326,7 +326,7 @@ impl Win32Mode {
 }
 
 /// How the built-in Windows' Indeo 3 codec puts its pictures in 8 bits
-/// (`win32_indeo3_dither`): by the ordered dither of Windows 98's
+/// (`windows_indeo3_dither`): by the ordered dither of Windows 98's
 /// ir32_32.dll, or by error diffusion to the same palette, which is
 /// smoother (`win32::vfw::indeo3`).
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
@@ -355,7 +355,7 @@ impl Indeo3Dither {
 }
 
 /// Where the built-in Windows reads the outlines of Arial, Times New
-/// Roman and Courier New from (`win32_fonts`). A file that isn't found
+/// Roman and Courier New from (`windows_fonts`). A file that isn't found
 /// there, or can't be read, is drawn from the bundled Liberation font
 /// of its style.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Hash)]
@@ -402,7 +402,7 @@ impl Win32Fonts {
     }
 }
 
-/// The size of the built-in Windows' desktop (`win32_desktop`), as the
+/// The size of the built-in Windows' desktop (`windows_resolution`), as the
 /// Display Properties of Windows set it: 640x480, 800x600 or 1024x768.
 /// Without the setting it is the version's (`for_version`). `Default`
 /// is 640x480, the desktop of a save state from before the size was
@@ -418,11 +418,12 @@ pub enum DesktopSize {
 impl DesktopSize {
     pub const ALL: [Self; 3] = [Self::Vga, Self::Svga, Self::Xga];
 
-    /// The desktop of `version` when `win32_desktop` isn't set: 800x600
-    /// under every version. It holds a 640x480 window with its frame, and
-    /// a window of 800x600 such as Das Geheimnis der Ringe's launcher,
-    /// which doesn't change the screen's size. A game that fills the
-    /// screen only in a 640x480 window sets `win32_desktop=640x480`.
+    /// The desktop of `version` when `windows_resolution` isn't set:
+    /// 800x600 under every version. It holds a 640x480 window with its
+    /// frame, and a window of 800x600 such as Das Geheimnis der Ringe's
+    /// launcher, which doesn't change the screen's size. A game that fills
+    /// the screen only in a 640x480 window sets
+    /// `windows_resolution=640x480`.
     ///
     /// This departs from a fresh install on purpose, a maintainer's
     /// choice (#4363 for Windows 95, #4081 for 98 and 98 SE): Windows 95
@@ -484,7 +485,7 @@ impl Win32Locale {
 }
 
 /// Which calls of the built-in Windows' functions the log gets a line
-/// for (`win32_trace`): every call; the first few of each call site's
+/// for (`windows_call_log`): every call; the first few of each call site's
 /// calls a second and a count of the rest (src/win32/trace.rs); or none.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
 pub enum Win32Trace {

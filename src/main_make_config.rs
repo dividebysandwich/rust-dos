@@ -226,7 +226,7 @@ fn one(args: &Args, make: &MakeConfigArgs, dir: &Path, ask: bool) -> Result<Outc
                     .base_settings(&platform)
                     .into_iter()
                     .rev()
-                    .find(|s| s.key == "win32_version")
+                    .find(|s| s.key == "windows_version")
                     .and_then(|s| rust_dos::config::WindowsVersion::parse(&s.value))
                     .unwrap_or_default();
                 over = almanac::without_old_desktop(recommendation.usable(), version)
@@ -281,8 +281,10 @@ fn one(args: &Args, make: &MakeConfigArgs, dir: &Path, ask: bool) -> Result<Outc
         }
         _ => installer,
     };
+    // The almanac answers a rust-dos before 1.11.0 with the old names.
     let windows = over.iter().any(|s| {
-        s.key.eq_ignore_ascii_case("win32") && s.value.eq_ignore_ascii_case("true")
+        rust_dos::config::renamed(&s.section, &s.key).eq_ignore_ascii_case("builtin_windows")
+            && s.value.eq_ignore_ascii_case("true")
     });
     if windows {
         platform = "win32".to_string();

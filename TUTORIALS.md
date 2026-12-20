@@ -637,7 +637,7 @@ overlay=true
 [emulator]
 machine=svga_voodoo3
 cpu=pentium_ii
-win32_version=98se
+windows_version=98se
 
 [drives]
 C=~/game-files/enemy-infestation/installed
@@ -676,12 +676,11 @@ doesn't run on the built-in Windows can be unpacked instead, or the game
 copied from a PC where it is installed ([getting the game
 installed](CONFIGURATION.md#getting-the-game-installed)).
 
-If the game doesn't start, the
-[log](REFERENCE.md#log-file) says why, and [when a game doesn't
-run](CONFIGURATION.md#when-a-game-doesnt-run) goes through the usual
-causes. A game that wants 256 colours takes `win32_depth=8`, and one that
-wants a 1024x768 desktop takes `win32_desktop=1024x768` (the default is
-800x600).
+If the game doesn't start, the [log](REFERENCE.md#log-file) says why, and
+[when a game doesn't run](CONFIGURATION.md#when-a-game-doesnt-run) goes
+through the usual causes. A game that wants 256 colours takes
+`windows_color_depth=8`, and one that wants a 1024x768 desktop takes
+`windows_resolution=1024x768` (the default is 800x600).
 
 See: [Windows games](CONFIGURATION.md#windows-games),
 [builtin-windows.md](docs/builtin-windows.md).
@@ -816,7 +815,7 @@ installed, and use the folder you copied it into in step 2.
    [emulator]
    machine=svga_voodoo3
    cpu=pentium_ii
-   win32_version=98se
+   windows_version=98se
 
    [drives]
    C=C:\games\Microsoft
@@ -922,7 +921,7 @@ overlay=true
 [emulator]
 machine=svga_voodoo3
 cpu=pentium_ii
-win32_version=98se
+windows_version=98se
 
 [drives]
 C=D:\Games
@@ -974,7 +973,7 @@ overlay=true
 
 [emulator]
 machine=svga_toadforce
-win32_version=98se
+windows_version=98se
 
 [drives]
 C=~/game-files/zanzarah/installed

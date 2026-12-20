@@ -223,6 +223,7 @@ impl Machine {
     /// The profile of the game `id`, and its folder.
     fn game_profile(&self, id: &str) -> Result<(String, PathBuf), String> {
         let path = self.profile_file(id);
+        config::rename_in_file(&path);
         let text = fs::read_to_string(&path).map_err(|e| format!("cannot read {}: {}", path.display(), e))?;
         Ok((text, path.parent().unwrap_or(Path::new(".")).to_path_buf()))
     }
@@ -252,7 +253,8 @@ impl Machine {
         let memsize_before = self.options.get("memsize").map(str::to_string);
         // A change of the Windows color depth option sets the depth, which
         // ends Display Properties' pick, as the settings window's row does.
-        let depth_set = options.get("win32_depth") != self.options.get("win32_depth");
+        let depth = "windows_color_depth";
+        let depth_set = options.get(depth) != self.options.get(depth);
         // The warnings of the settings before the change: those it brings,
         // such as an Ultrasound left out for a port the Sound Blaster has,
         // are shown, as the frontend's log is out of the player's sight.

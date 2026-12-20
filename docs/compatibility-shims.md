@@ -5,7 +5,7 @@ an older Windows need a behaviour Windows 98 no longer has, and a shim
 gives a program that behaviour while every other program keeps Windows
 98's (`src/win32/shims/`). A program gets shims from its game fix
 (`game_fixes::Kind::Shims`) or, with every program a run starts,
-from the `win32_shims` setting, which names a set (`win31`, `win32s`;
+from the `windows_shims` setting, which names a set (`win31`, `win32s`;
 [CONFIGURATION.md](../CONFIGURATION.md#emulator)).
 
 Before you write a fix for a program made for Windows 3.1 or Win32s,
@@ -19,7 +19,7 @@ that have it.
 
 Where a shim is checked decides which programs it reaches. All 16-bit
 programs share one process, the Win16 process, whose shims are the
-`win32_shims` setting's. A shim checked on a task (`task` below)
+`windows_shims` setting's. A shim checked on a task (`task` below)
 reaches 16-bit programs alone: a game fix gives it to its program's
 task, and a Win32 program given it finds nothing of it. `Win31Vmm` is
 the exception among them: a task that starts with it gives it to every
