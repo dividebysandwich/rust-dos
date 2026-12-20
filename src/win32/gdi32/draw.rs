@@ -2854,3 +2854,101 @@ pub fn device_line(cpu: &mut Cpu, hdc: u32, a: (i32, i32), b: (i32, i32), color:
     }
     c.close(cpu);
 }
+
+/// NFL Football's sprites as it draws a play: 200 sprites of 32x20,
+/// each a mask blitted with SRCAND and then the sprite with SRCPAINT,
+/// from bitmaps compatible with a screen of 256 colors into one of
+/// 640x320. For the instruction-count benchmark of the blits
+/// (`benches/icount.rs`).
+#[doc(hidden)]
+pub struct SpriteBlitBench {
+    cpu: Box<Cpu>,
+    field: u32,
+    mask: u32,
+    sprite: u32,
+}
+
+/// A `SpriteBlitBench` on a desktop of 256 colors on a Voodoo3, its
+/// machine's folder `root`: the field white, the mask black in its
+/// left half and white in its right, the sprite gray in its left half
+/// and black in its right.
+#[doc(hidden)]
+pub fn sprite_blit_bench(root: std::path::PathBuf) -> SpriteBlitBench {
+    use crate::win32::user32::paint;
+    let mut cpu = Cpu::new(root);
+    cpu.bus.win32.processes.push(Default::default());
+    cpu.bus.win32.desktop_depth = crate::config::DesktopDepth::Palette;
+    cpu.bus
+        .configure_voodoo(Some(crate::voodoo::Board::Voodoo3));
+    paint::ensure_desktop(&mut cpu);
+    let screen = paint::get_dc(&mut cpu, &[0]).expect("the screen's DC");
+    let mut dc_of = |w: u32, h: u32| {
+        let bitmap = super::bitmap::create_compatible_bitmap(&mut cpu, &[screen, w, h]);
+        let dc = dc::create_compatible_dc(&mut cpu, &[screen]).expect("a memory DC");
+        dc::select_object(&mut cpu, &[dc, bitmap.expect("a bitmap")]);
+        dc
+    };
+    let (field, mask, sprite) = (dc_of(640, 320), dc_of(32, 20), dc_of(32, 20));
+    const BLACKNESS: u32 = 0x0000_0042;
+    const WHITENESS: u32 = 0x00FF_0062;
+    const PATCOPY: u32 = 0x00F0_0021;
+    pat_blt(&mut cpu, &[field, 0, 0, 640, 320, WHITENESS]);
+    pat_blt(&mut cpu, &[mask, 0, 0, 16, 20, BLACKNESS]);
+    pat_blt(&mut cpu, &[mask, 16, 0, 16, 20, WHITENESS]);
+    let gray = super::get_stock_object(&mut cpu, &[2]).expect("GRAY_BRUSH");
+    dc::select_object(&mut cpu, &[sprite, gray]);
+    pat_blt(&mut cpu, &[sprite, 0, 0, 16, 20, PATCOPY]);
+    pat_blt(&mut cpu, &[sprite, 16, 0, 16, 20, BLACKNESS]);
+    SpriteBlitBench {
+        cpu,
+        field,
+        mask,
+        sprite,
+    }
+}
+
+/// Draw the 200 sprites, each pair of blits at its own place on the
+/// field. Gives how many blits succeeded.
+#[doc(hidden)]
+pub fn sprite_blit_bench_run(b: &mut SpriteBlitBench) -> u32 {
+    const SRCAND: u32 = 0x0088_00C6;
+    const SRCPAINT: u32 = 0x00EE_0086;
+    let mut done = 0;
+    for i in 0..200u32 {
+        let (x, y) = (i * 37 % 608, i * 53 % 300);
+        for (src, rop) in [(b.mask, SRCAND), (b.sprite, SRCPAINT)] {
+            let args = [b.field, x, y, 32, 20, src, 0, 0, rop];
+            done += (bit_blt(&mut b.cpu, &args) == Some(1)) as u32;
+        }
+    }
+    done
+}
+
+#[cfg(test)]
+mod sprite_blit_tests {
+    use super::*;
+
+    /// The sprites of the benchmark come out as SRCAND then SRCPAINT
+    /// make them: where the mask is black the sprite's gray, where it is
+    /// white the field's white, which the sprite's black leaves.
+    #[test]
+    fn sprites_are_the_mask_and_then_the_sprite() {
+        let mut b = sprite_blit_bench(std::path::PathBuf::from("."));
+        assert_eq!(sprite_blit_bench_run(&mut b), 400);
+        // The first sprite is at (0, 0), the second at (37, 53); no
+        // later one covers these points of theirs.
+        for (x, y, want) in [
+            (0, 0, 0x80_8080),
+            (15, 19, 0x80_8080),
+            (16, 0, 0xFF_FFFF),
+            (31, 0, 0xFF_FFFF),
+            (37 + 3, 53 + 19, 0x80_8080),
+            (37 + 20, 53 + 19, 0xFF_FFFF),
+            // No sprite covers this one.
+            (100, 300, 0xFF_FFFF),
+        ] {
+            let got = get_pixel(&mut b.cpu, &[b.field, x, y]);
+            assert_eq!(got, Some(want), "({x}, {y})");
+        }
+    }
+}
