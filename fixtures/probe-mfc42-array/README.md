@@ -30,8 +30,9 @@ For a populated factory object, scalar destruction returns the object
 address and releases the buffer with either flag zero or flag one.
 Only flag one releases the object as well. The helper uses a larger
 buffer here so its allocation is distinct from an object allocation.
-It checks stack balance and compares element identity. These cases
-cover ordinary scalar destruction only.
+It checks stack balance and compares the referenced element's table
+address before and after destruction. These cases cover ordinary
+scalar destruction only.
 
 See the runtime versions and hashes in the
 [control manager probe](../probe-mfc42-container/README.md).
