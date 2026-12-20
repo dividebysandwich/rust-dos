@@ -332,3 +332,83 @@ Main at fa02a7e75:
 | offense | wait_frame | 27830000010 | 2060929876 | 670 |
 | defense | wait_frame | 28450000010 | 2061559491 | 10 |
 | presnap | wait_frame | 29251016880 | 2065815614 | 191 |
+
+## Scene: save and open
+
+    python fixtures/run.py fixtures/nfl-football/save-open.plan.json \
+        --setup depth8 --exe RUST-DOS --work WORK --name NAME \
+        --arg installed=DIR
+
+- **What it runs:** the title scene's `NFL.EXE` and `depth8` setup
+  (100000 cycles), then the mouse. On the title, at fixed times: File,
+  New, Preseason Game and OK, OK for Denver as the home team, and Los
+  Angeles Raiders and OK as the visitors. Then Continue on the stadium,
+  North at the coin toss, and Cancel in the dialog for the first
+  offensive play. On the field: File, Save as, the name `fixture` and
+  OK. Then File, Open, one click on FIXTURE in the Games list and OK,
+  Cancel in the play dialog that the opened game shows, and File, Exit,
+  OK to "Exit NFL Football?" and Yes to "Save game in progress?".
+- **What it shows:** the game's saves and loads, and its way out. Save
+  as writes `C:\NFL\FIXTURE.GAM` and puts "fixture" in the window's
+  title. The Open dialog lists it under Games, with nothing under
+  Leagues (#4694), and OK opens it: the title says "FIXTURE" and the
+  game is back at its first offensive play. The two message boxes of
+  File, Exit open and take their clicks, through CTL3D's hook on them
+  (#4594), and the game ends at the `C:\NFL>` prompt.
+- **Waits:** `stadium`, `cointoss` (the referee's call of who
+  receives), `field` and `field2` (the field after Cancel), `saveas` and
+  `open` (the dialogs), `saved` (the field with the new title),
+  `exitask`, `savegame` and `prompt` are pictures that stay until the
+  next click. The coin toss's flag waves and the play dialog's clock
+  counts down, so North and the clicks on Cancel come at fixed times
+  after `cointoss` and `open`: 2 s for North, 6 s for the first Cancel,
+  3.9 s for the second.
+- **Limits:** no league: the Leagues list stays empty, so the scene
+  doesn't show #4017, where a click on a league opened the saved game.
+
+### Results
+
+Main at 3c2294fd7, a release build whose cargo `-v` output shows
+rust-dos compiled from a checkout of that commit. Two runs are identical
+at every stop and wait (`compare.py --repeat`), and `FIXTURE.GAM` is in
+the run's overlay of C: afterwards.
+
+| Stop (ms) | Emulated time (ns) | Instructions | Picture | Named answers | Audio peak |
+|---|---|---|---|---|---|
+| 20000 | 20000000000 | 1924399814 | `2d823ed0623ba6ff3793a4eea7a38d04` | `16d652bf4cb2313826e64d6eda01c3c5` | 2779 |
+| 21000 | 21000000010 | 1930220221 | `5114c54d58e6c6c1f30fbfeaa91f4a21` | `e9e8c4fc7b2df8d3b982f0cb63ea08a8` | 0 |
+| 23000 | 23000000010 | 1930244545 | `4e9dc63f3ff1db970791dc2eed3dd768` | `ec65f47cd51252889c978e1e77c569ee` | 0 |
+| 23500 | 23500000010 | 1930259858 | `b4588ab4411ec2c355fc7b8607727c4d` | `d1597463253d42f65b245bf21f09152e` | 0 |
+| 25500 | 25500000010 | 1930311755 | `13d447a8b8ecfd2fa9c0b9ca8d746da3` | `7555cc81d2a3b828c85b6f7b804feb1f` | 0 |
+| 27500 | 27500000010 | 1930939409 | `a0ea863b224a31a95fe8c1f603731ea4` | `175c9e476ff1e51c3f13e22aeeb4c11a` | 0 |
+| 28000 | 28000000010 | 1930945241 | `9a0d81f4205a92deeb2dae2fd9a9f94f` | `a7f14020f95c2d246b5c0203ac352ad2` | 0 |
+| stadium+500 | 28900000000 | 1981787537 | `a5f726516cdd521ecadde859f7fdbc36` | `a91552eac93af817c82789e9b72e7f03` | 7175 |
+| cointoss+400 | 31410005460 | 2042021350 | `723e9e60cc2d87ea3a184492cc75e47b` | `c325638c80e1d0fd0fbf96866a1e7672` | 5637 |
+| cointoss+2000 | 33010000000 | 2075678460 | `60c94054fe7ca8ae607844997b39f040` | `6deca3e70e1738a469cae3babb7b71f3` | 0 |
+| cointoss+6000 | 37010000010 | 2161010161 | `c1b8fc141369c88e463c803bbbffd089` | `0dc0255b035c2c2477c29954ef01a529` | 12032 |
+| field+400 | 38425511850 | 2174587150 | `e53b43234745496e807e44c59229a849` | `3c9e2300925c10cea042daa5394203f4` | 25088 |
+| field+1400 | 39422000010 | 2174960742 | `1f8b799d863b1f4a792dbcebb3565e09` | `ef12996582004539a57404ebb4c74e88` | 0 |
+| saveas+400 | 39940000010 | 2174978641 | `cf8fc2040ffddfd5d5382adce27b7fbb` | `051982ccd7f96fd4c40a371f3c8f5d25` | 0 |
+| saved+400 | 42211281590 | 2188565646 | `a8593512e892a7ce9c6727d0f25f3979` | `2ca4caa73ba90becd1a8fda33291f9d3` | 0 |
+| saved+1400 | 43210000010 | 2189033148 | `e0bb56d2ab6b2ed421340e2b1953996e` | `f44bea13b4da1bd5f2d93aad970c1f1b` | 0 |
+| open+400 | 43730000010 | 2189051240 | `6bac26de74d5c15d14907dd238c0c70c` | `d4855c8b5582401beedfa3f36116da21` | 0 |
+| open+1400 | 44730000010 | 2189056234 | `6f3519afbeeb7f13ebd68f3563acf49b` | `15205de2521e3c723f320e5d3ad7c191` | 0 |
+| open+3900 | 47230000010 | 2200450827 | `30ef6eebf7f787e1092dd6b180f047c4` | `2e5c91cf6a1fe24d95049cfa91a1f762` | 12032 |
+| field2+400 | 49965617010 | 2222942572 | `64e6010880fc6aa34f89498bae6a9662` | `f13238d8cb0dd6c4cfed401de138c78a` | 25088 |
+| field2+1400 | 50962000010 | 2223379518 | `b533cb1dd40896493ab07a95d50bc539` | `4323f3a1a07137c94150fd77ee94bc80` | 0 |
+| exitask+400 | 51480000010 | 2223393633 | `89ec8a6c9ef39de789a7effdf018d054` | `a500a48103f7affc2e78382702ad9d5e` | 0 |
+| savegame+400 | 52000000010 | 2223417319 | `210ccab25444dee8d0fa388e09641a24` | `6c745dd66cbdf822c4ae663d6339cd47` | 0 |
+| prompt+1000 | 53120000010 | 2223438195 | `af7bc030c6779afbd4c343d7bac23074` | `00e1f33689a76093afa05ab26e800efd` | 0 |
+
+| Wait | Event | Emulated time (ns) | Instructions | Waited (ms) |
+|---|---|---|---|---|
+| stadium | wait_frame | 28400000000 | 1931788212 | 289 |
+| cointoss | wait_frame | 31010002270 | 2033792556 | 2000 |
+| field | wait_frame | 38022821150 | 2171927551 | 902 |
+| saveas | wait_frame | 39540000010 | 2174977705 | 10 |
+| saved | wait_frame | 41810010600 | 2185933598 | 1620 |
+| open | wait_frame | 43330000010 | 2189050304 | 10 |
+| field2 | wait_frame | 49562708900 | 2220278400 | 2222 |
+| exitask | wait_frame | 51080000010 | 2223392697 | 10 |
+| savegame | wait_frame | 51600000010 | 2223416400 | 10 |
+| prompt | wait_frame | 52120000010 | 2223436961 | 10 |
