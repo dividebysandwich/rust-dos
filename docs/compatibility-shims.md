@@ -4,7 +4,7 @@ The built-in Windows behaves as Windows 98 does. Some programs made for
 an older Windows need a behaviour Windows 98 no longer has, and a shim
 gives a program that behaviour while every other program keeps Windows
 98's (`src/win32/shims/`). A program gets shims from its game fix
-(`game_fixes::Kind::Win32Shims`) or, with every program a run starts,
+(`game_fixes::Kind::Shims`) or, with every program a run starts,
 from the `win32_shims` setting, which names a set (`win31`, `win32s`;
 [CONFIGURATION.md](../CONFIGURATION.md#emulator)).
 

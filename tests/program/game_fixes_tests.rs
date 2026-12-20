@@ -1,4 +1,4 @@
-//! `game_fixes`: the code fixes are applied when a program resets the
+//! `game_fixes`: the memory fixes are applied when a program resets the
 //! DSP, the patched Sound Blaster drivers mix around the centre line, and
 //! Jukebox Adventure's music player gets past effect Bxx, and Lands of
 //! Lore 2's launchers, patched as they load, start the game with 32 MB
@@ -70,15 +70,15 @@ const LAYOUTS: [Layout; 2] = [
 /// The code of the fix called `name`.
 fn code(name: &str) -> &'static CodePatch {
     match by_name(name).unwrap().kind {
-        Kind::Code(code) => code,
+        Kind::MemoryAtSoundReset(code) => code,
         Kind::SkipAtExec { .. }
-        | Kind::AtLoad { .. }
-        | Kind::Read { .. }
-        | Kind::Win32 { .. }
-        | Kind::Win32Decrypted { .. }
-        | Kind::Win32Shims { .. }
-        | Kind::Win16 { .. } => {
-            panic!("{name} isn't a code fix")
+        | Kind::DosProgramAtLoad { .. }
+        | Kind::FileAtRead { .. }
+        | Kind::Win32ProgramAtLoad { .. }
+        | Kind::Win32ProgramAfterDecrypt { .. }
+        | Kind::Shims { .. }
+        | Kind::Win16ProgramAtLoad { .. } => {
+            panic!("{name} isn't a memory fix")
         }
     }
 }
@@ -341,7 +341,7 @@ const LAUNCHERS: [Launcher; 2] = [
 
 /// The code `lol2-virtual-size` patches the launcher with.
 fn lol2_code(launcher: &Launcher) -> &'static CodePatch {
-    let Kind::AtLoad { programs, .. } = by_name("lol2-virtual-size").unwrap().kind else {
+    let Kind::DosProgramAtLoad { programs, .. } = by_name("lol2-virtual-size").unwrap().kind else {
         panic!("lol2-virtual-size patches the launchers as they load");
     };
     programs
@@ -503,7 +503,8 @@ fn a_launcher_without_lolg_dat_beside_it_isnt_patched() {
 
 /// The code `whales-voyage-vesa-intro` patches INTRO.EXE with.
 fn whales_voyage_code() -> &'static CodePatch {
-    let Kind::AtLoad { programs, .. } = by_name("whales-voyage-vesa-intro").unwrap().kind else {
+    let Kind::DosProgramAtLoad { programs, .. } = by_name("whales-voyage-vesa-intro").unwrap().kind
+    else {
         panic!("whales-voyage-vesa-intro patches INTRO.EXE as it loads");
     };
     programs[0].1
@@ -693,7 +694,7 @@ fn jungle_jacks_fm_driver_isnt_patched_through_the_second_bank_or_with_the_fixes
 
 /// The code `rebel2-gus-port` patches RA2.EXE with as DOS reads it.
 fn rebel2_code() -> (&'static str, usize, &'static CodePatch) {
-    let Kind::Read {
+    let Kind::FileAtRead {
         program,
         size,
         code,
@@ -867,7 +868,7 @@ fn rebel_assault_2s_launcher_rewrites_the_timer_without_the_fix() {
 /// The code `ishar3-disk-speed-div-zero` patches START.EXE with as DOS
 /// reads it.
 fn ishar3_code() -> (&'static str, usize, &'static CodePatch) {
-    let Kind::Read {
+    let Kind::FileAtRead {
         program,
         size,
         code,

@@ -438,7 +438,7 @@ pub struct Bus {
     /// The only fixes a `game_fixes` list allows, or None for all.
     pub game_fixes_only: Option<Vec<String>>,
     pub game_fixes_off: Vec<String>,
-    /// The fix of `game_fixes::Kind::Read` for each file DOS has read
+    /// The fix of `game_fixes::Kind::FileAtRead` for each file DOS has read
     /// that could have one (`game_fixes::read_candidate`), by the file's
     /// key (`DiskController::handle_key`) and size: None when its bytes
     /// aren't the game's. A cache of what the file holds, so save states
@@ -2651,7 +2651,7 @@ impl Bus {
                 // ends.
                 if offset == 0x6 && value & 1 != 0 {
                     if self.game_fixes {
-                        self.apply_code_fixes();
+                        self.apply_memory_fixes();
                     }
                     self.end_work_boost();
                 }
@@ -2708,17 +2708,17 @@ impl Bus {
     fn opl_data(&mut self, bank: Option<usize>, value: u8) {
         // An FM driver looks for the chip before it plays: it masks and
         // stops both timers (60h to register 4), then resets their flags
-        // (80h). The code fixes look for such drivers then, as the DSP's
-        // reset does for the Sound Blaster's (`game_fixes`). A program
-        // that runs a timer resets the flags with it running, which
-        // doesn't search again.
+        // (80h). The memory fixes (`game_fixes::Kind::MemoryAtSoundReset`)
+        // look for such drivers then, as the DSP's reset does for the Sound
+        // Blaster's. A program that runs a timer resets the flags with it
+        // running, which doesn't search again.
         if self.game_fixes
             && bank.unwrap_or(0) == 0
             && self.opl.address() == 4
             && value == 0x80
             && self.opl.timers_idle()
         {
-            self.apply_code_fixes();
+            self.apply_memory_fixes();
         }
         self.audio_catch_up();
         let now = self.clock.now_micros();
