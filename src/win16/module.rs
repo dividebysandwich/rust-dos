@@ -477,6 +477,24 @@ fn load_file(
     } else {
         None
     };
+    // Every segment's pieces are checked before any segment is patched.
+    let fix = fix.filter(|&(fix, patches)| {
+        let contents = |n: u8| {
+            let seg = parsed.segments.get(n.checked_sub(1)? as usize)?;
+            if self_loading && n > 1 {
+                return None;
+            }
+            Some((seg.contents(&file).ok()?, seg.size()))
+        };
+        let Some(n) = crate::game_fixes::win16_unshipped(patches, contents) else {
+            return true;
+        };
+        cpu.bus.log_string(&format!(
+            "[game fix] {}: {} ({}): {} not patched: segment {}'s code isn't the game's",
+            fix.name, fix.game, fix.reason, path, n
+        ));
+        false
+    });
 
     // The module database.
     let database = database(&parsed, path);

@@ -2613,7 +2613,8 @@ pub fn win32_shims(
 /// The fix of [`Kind::Win16`] for the Win16 program file of `size`
 /// bytes that the built-in Windows loads from `path`, with its patches:
 /// `enabled` says whether a fix applies. None when no fix is for a
-/// program of that name and size. Each segment's code is checked as it
+/// program of that name and size. The loader checks every segment's code
+/// in the file first ([`win16_unshipped`]), and each segment's again as it
 /// loads (`patch_win16_segment`).
 pub fn win16_fix(
     path: &str,
@@ -2646,6 +2647,29 @@ pub fn win16_added(patches: &[Win16Patch], segment: u8, size: u32) -> u32 {
         .filter(|added| added.at == size as usize)
         .map(|added| added.bytes.len() as u32)
         .sum()
+}
+
+/// The first segment (from 1) where a piece of `patches` isn't as the
+/// game shipped it in the program's file, or None when every piece is:
+/// `contents` gives a segment's bytes in the file, before its
+/// relocations, and the size the file gives it, or None when the loader
+/// doesn't load it. No piece covers bytes that a relocation writes, so
+/// this checks every segment before the loader patches any, and a fix
+/// whose code is in two segments is applied to both or to neither.
+pub fn win16_unshipped(
+    patches: &[Win16Patch],
+    contents: impl Fn(u8) -> Option<(Vec<u8>, u32)>,
+) -> Option<u8> {
+    patches
+        .iter()
+        .find(|p| {
+            let Some((bytes, size)) = contents(p.segment) else {
+                return true;
+            };
+            !matches(&bytes, 0, p.code)
+                || p.added.as_ref().is_some_and(|added| added.at != size as usize)
+        })
+        .map(|p| p.segment)
 }
 
 /// Segment `segment` (from 1) of a program that a fix of [`Kind::Win16`]

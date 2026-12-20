@@ -29,8 +29,9 @@ fn put(segment: &mut [u8], at: usize, bytes: &[u8]) {
 /// NFL.EXE's pieces, with the animation slots `running` (0 to 2) set
 /// running before the test code jumps into the screen routine where it
 /// leaves the coin toss with no child window left. `change`, when given,
-/// changes a byte of segment 1, so the code isn't the game's.
-fn nfl(running: &[u8], change: Option<usize>) -> Vec<u8> {
+/// changes a byte of a segment, 1 or 3, at an offset, so the code isn't
+/// the game's.
+fn nfl(running: &[u8], change: Option<(u8, usize)>) -> Vec<u8> {
     let mut b = ne::Builder::new("NFL", ne::MULTIPLEDATA);
     let gdi = b.import_module("GDI");
 
@@ -72,7 +73,7 @@ fn nfl(running: &[u8], change: Option<usize>) -> Vec<u8> {
         0x0395,
         &[0xFF, 0x36, 0x62, 0x01, 0x9A, 0xFF, 0xFF, 0, 0, 0xEB, 0xCF],
     );
-    if let Some(at) = change {
+    if let Some((1, at)) = change {
         one[at] ^= 1;
     }
     let delete_object = ne::Relocation {
@@ -122,6 +123,9 @@ fn nfl(running: &[u8], change: Option<usize>) -> Vec<u8> {
         &[0x6B, 0xD8, 0x16, 0x88, 0xA7, 0xAE, 0x68, 0x5D, 0xCB],
     );
     put(&mut three, 0x07F0, &[0xCB]); // the stack check: retf
+    if let Some((3, at)) = change {
+        three[at] ^= 1;
+    }
     let check = ne::Relocation {
         source: ne::ADDR_FARPTR,
         additive: false,
@@ -185,7 +189,22 @@ fn nfl_football_leaves_its_animations_running_without_game_fixes() {
 #[test]
 fn nfl_exe_with_other_code_isnt_patched() {
     // A byte of the loop that the fix checks, not the one it patches.
-    let (stopped, log) = run_nfl("nfl_coin_toss_other", nfl(&[0, 2], Some(0x0381)), true);
+    let (stopped, log) = run_nfl("nfl_coin_toss_other", nfl(&[0, 2], Some((1, 0x0381))), true);
     assert_eq!(stopped, 0, "{log}");
-    assert!(log.contains("segment 1 not patched"), "{log}");
+    assert!(log.contains("segment 1's code isn't the game's"), "{log}");
+    assert!(!log.contains("patched as it loads"), "{log}");
+}
+
+#[test]
+fn nfl_exe_with_other_code_in_segment_3_has_neither_segment_patched() {
+    // A byte of StopAnim that the fix checks: segment 1, which matches,
+    // stays as it is too, so its added code never calls segment 3.
+    let (stopped, log) = run_nfl(
+        "nfl_coin_toss_other3",
+        nfl(&[0, 2], Some((3, 0x07A1))),
+        true,
+    );
+    assert_eq!(stopped, 0, "{log}");
+    assert!(log.contains("segment 3's code isn't the game's"), "{log}");
+    assert!(!log.contains("patched as it loads"), "{log}");
 }
