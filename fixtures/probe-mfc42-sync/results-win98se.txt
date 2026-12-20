@@ -24,7 +24,13 @@ initial=1 reset=1
 handle=1 lock=1 held=1
 release=1 held=0
 after release signaled=0
+timeout=0
+not held=1
 closed=1
+manual lock=1
+manual release=1
+manual signaled=1
+manual reset=1
 default=fallback self=1
 text=sample len=6
 null len=0
@@ -35,4 +41,14 @@ id offset=48
 param offset=80
 fn offset=84
 exit=42 original closed=1
+thread=1 balanced=1
+suspended=1 default auto=1
+resume=1
+other=1 arg=1 priority=1
+handle priority=1 auto=0
+id offset=48
+param offset=80
+fn offset=84
+exit=42 original closed=0
+retained=1
 done

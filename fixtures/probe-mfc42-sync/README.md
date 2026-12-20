@@ -4,8 +4,9 @@ The guest helper derives a synchronization object by overriding lock
 and unlock at virtual slots 5 and 7. It checks which timeouts arrive,
 the effect of denied lock and release attempts, a repeated unlock and
 an initial lock. Its second object is an initially signalled auto-reset
-event. The test checks wait results, handling by CSingleLock and closure
-on destruction. GetProfileString reads a default, a stored string and
+event. The test checks a successful lock, a timeout and closure on
+destruction. A manual-reset event stays signalled after unlock until the
+helper resets it. GetProfileString reads a default, a stored string and
 an absent entry with no default.
 
 The drawing check constructs CDC on the stack and on the runtime
@@ -23,7 +24,9 @@ The worker receives a pointer to a flag. It records the argument,
 priority and thread ID and waits while the caller inspects its
 CWinThread fields. The caller duplicates the thread handle before
 allowing the worker to return. It uses its duplicate to check the
-exit code after the original handle has closed.
+exit code after the original handle has closed. A second worker starts
+suspended. The helper clears its automatic deletion flag before
+resuming it. The original handle stays open after that worker exits.
 
 Use an x86 Visual Studio 2019 developer command prompt with PowerShell.
 Set `$src` to this folder, `$build` to an empty private folder,

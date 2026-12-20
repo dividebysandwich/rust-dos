@@ -868,7 +868,9 @@ fn set_registry_key(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     Some(0)
 }
 
-fn profile_data(cpu: &mut Cpu, args: &[u32]) -> Option<Vec<u8>> {
+// A missing entry supplies the caller's default. An interrupted read
+// must instead return to the dispatcher without touching guest memory.
+fn profile_data<'a>(cpu: &'a mut Cpu, args: &[u32]) -> Option<Option<&'a [u8]>> {
     use super::registry::{self, HKEY_CURRENT_USER, Open};
 
     let vendor = get(cpu, state() + 0x1118);
@@ -884,17 +886,18 @@ fn profile_data(cpu: &mut Cpu, args: &[u32]) -> Option<Vec<u8>> {
     let path = format!("Software\\{vendor}\\{base}\\{section}");
     let registry = registry::get(cpu);
     let Open::Key(user) = registry.open(HKEY_CURRENT_USER, 0) else {
-        return None;
+        return Some(None);
     };
     let (key, _) = registry.create(user, &path);
-    registry.value(key, &name).map(|value| value.data.clone())
+    Some(
+        registry
+            .value(key, &name)
+            .map(|value| value.data.as_slice()),
+    )
 }
 fn profile_string(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let text = match profile_data(cpu, &args[1..]) {
-        Some(mut data) => {
-            data.truncate(data.iter().position(|&b| b == 0).unwrap_or(data.len()));
-            data
-        }
+    let text = match profile_data(cpu, &args[1..])? {
+        Some(data) => data.split(|&b| b == 0).next().unwrap_or_default().to_vec(),
         None if args[3] != 0 => msvcrt::cstr(cpu, args[3])?,
         None => Vec::new(),
     };
@@ -903,7 +906,7 @@ fn profile_string(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     assign(cpu, args[0], &text)
 }
 fn profile_int(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let Some(data) = profile_data(cpu, args) else {
+    let Some(data) = profile_data(cpu, args)? else {
         return Some(args[2]);
     };
     // MFC reads up to four bytes even from non-DWORD entries.
@@ -912,7 +915,7 @@ fn profile_int(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if data.len() > bytes.len() {
         return Some(args[2]);
     }
-    bytes[..data.len()].copy_from_slice(&data);
+    bytes[..data.len()].copy_from_slice(data);
     Some(u32::from_le_bytes(bytes))
 }
 

@@ -118,8 +118,19 @@ static void events(void) {
   r=zero(6307,lock);
   line("release=%u held=%u",r,lock[2]);
   line("after release signaled=%d",WaitForSingleObject(h,0)==0);
+  line("timeout=%u",one(4167,lock,0));
+  line("not held=%d",lock[2]==0);
   zero(663,ev);
   line("closed=%d",WaitForSingleObject(h,0)==WAIT_FAILED);
+  four(348,ev,TRUE,TRUE,0,0);
+  h=(HANDLE)ev[1];
+  two(521,lock,ev,FALSE);
+  line("manual lock=%u",one(4167,lock,0));
+  line("manual release=%u",zero(6307,lock));
+  line("manual signaled=%d",WaitForSingleObject(h,0)==0);
+  ResetEvent(h);
+  line("manual reset=%d",WaitForSingleObject(h,0)==WAIT_TIMEOUT);
+  zero(663,ev);
 }
 static void profile(DWORD *self) {
   HKEY key;
@@ -150,7 +161,7 @@ static UINT __cdecl worker(void *param) {
   WaitForSingleObject(finish,10000);
   return 42;
 }
-static void threads(void) {
+static void threads(DWORD flags) {
   DWORD target=fn(1105),saved,after,i,*thread;
   HANDLE copy=NULL,original=NULL;
   DWORD result;
@@ -159,7 +170,7 @@ static void threads(void) {
   __asm {
     mov saved,esp
     push 0
-    push 0
+    push flags
     push 10000
     push 1
     push offset argument
@@ -170,6 +181,13 @@ static void threads(void) {
     mov esp,saved
   }
   line("thread=%d balanced=%d",!!thread,saved==after);
+  if (thread && flags==CREATE_SUSPENDED) {
+    original=(HANDLE)thread[11];
+    line("suspended=%d default auto=%d",
+         WaitForSingleObject(started,0)==WAIT_TIMEOUT,thread[10]==1);
+    thread[10]=0;
+    line("resume=%u",ResumeThread(original));
+  }
   if (thread && WaitForSingleObject(started,5000)==0) {
     line("other=%d arg=%u priority=%d",worker_id!=GetCurrentThreadId(),argument,
          priority==THREAD_PRIORITY_ABOVE_NORMAL);
@@ -189,6 +207,12 @@ static void threads(void) {
     GetExitCodeThread(copy,&result);
     line("exit=%u original closed=%d",result,
          WaitForSingleObject(original,0)==WAIT_FAILED);
+    if (flags==CREATE_SUSPENDED) {
+      if (WaitForSingleObject(original,0)==0) {
+        line("retained=1");
+        CloseHandle(original);
+      }
+    }
     CloseHandle(copy);
   } else Sleep(100);
   CloseHandle(started);
@@ -268,7 +292,8 @@ static DWORD __fastcall init(DWORD *self) {
   locks();
   events();
   profile(self);
-  threads();
+  threads(0);
+  threads(CREATE_SUSPENDED);
   return FALSE;
 }
 
