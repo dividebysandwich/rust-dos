@@ -34,6 +34,8 @@ mod undname;
 pub(super) use iostream::is_iostream;
 pub(super) use startup::split_command_line;
 pub(super) use stdio::vsnprintf;
+pub(super) use strftime::strftime;
+pub(super) use time::{localtime, time};
 
 use super::call::{self, Call};
 use super::heap::Heap;
@@ -416,7 +418,7 @@ fn wstr_n(cpu: &mut Cpu, at: u32, max: usize) -> Option<Vec<u16>> {
 }
 
 /// `len` bytes at `at`, all of them there before any is read.
-fn bytes(cpu: &mut Cpu, at: u32, len: u32) -> Option<Vec<u8>> {
+pub(super) fn bytes(cpu: &mut Cpu, at: u32, len: u32) -> Option<Vec<u8>> {
     if !cpu.bus.guest_probe(at, len as usize, false) {
         return None;
     }

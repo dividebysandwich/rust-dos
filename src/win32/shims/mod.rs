@@ -1,7 +1,7 @@
 //! Compatibility shims: API behaviours of an older Windows that some
 //! programs need and Windows 98 no longer has. The built-in Windows behaves
 //! as Windows 98 does for every program but those a game fix names
-//! (`game_fixes::Kind::Win32Shims`) and, with the `win32_shims` setting,
+//! (`game_fixes::Kind::Shims`) and, with the `win32_shims` setting,
 //! every program a run starts: each of them gets a set of [`Shim`]s when it
 //! starts, which lives on its process, or for a Win16 program on its task
 //! (`win16::Task16::shims`), so other programs keep Windows 98's behaviour.
@@ -22,7 +22,9 @@
 //!
 //! To add a shim: a variant of [`Shim`] with the next bit, its check in
 //! the function it changes, a test that runs a program with and without
-//! it (`tests/win32/win32_shims_tests.rs`), and the system's set.
+//! it (`tests/win32/win32_shims_tests.rs`), the system's set, and its row
+//! in `docs/compatibility-shims.md`, which agents read before they write a
+//! fix (`tests::the_catalogue_lists_every_shim` checks it).
 
 pub mod win31;
 pub mod win32s;
@@ -209,6 +211,65 @@ mod tests {
         }
         assert!(win32s::WIN32S.has(Shim::GlobalFlagsWithoutLockCount));
         assert!(!win31::WIN31.has(Shim::GlobalFlagsWithoutLockCount));
+    }
+
+    /// `docs/compatibility-shims.md` is where agents look for a shim before
+    /// they write a fix, so a shim missing from its table, or a row whose
+    /// place of check, sets or game fixes are out of date, fails here.
+    #[test]
+    fn the_catalogue_lists_every_shim() {
+        let doc = include_str!("../../../docs/compatibility-shims.md");
+        // The first table: its header, the separator line, then its rows.
+        let mut lines = doc.lines().skip_while(|l| !l.starts_with("| Shim |"));
+        assert!(lines.next().is_some(), "the table's header");
+        assert!(lines.next().is_some(), "the table's separator line");
+        let rows: Vec<Vec<&str>> = lines
+            .take_while(|l| l.trim_start().starts_with('|'))
+            .map(|l| {
+                l.trim()
+                    .trim_matches('|')
+                    .split(" | ")
+                    .map(str::trim)
+                    .collect()
+            })
+            .collect();
+        assert_eq!(rows.len(), Shim::ALL.len(), "one row for each shim");
+        for &shim in Shim::ALL {
+            let name = format!("`{shim:?}`");
+            let row = rows
+                .iter()
+                .find(|r| r[0] == name)
+                .unwrap_or_else(|| panic!("no row for {name}"));
+            // The last three cells: a description may hold " | ".
+            let n = row.len();
+            assert!(n >= 5, "the row of {name} has five cells");
+            let checked = if shim.is_task_only() {
+                "`task`"
+            } else {
+                "`process`"
+            };
+            assert_eq!(row[n - 3], checked, "where {name} is checked");
+            let sets: Vec<String> = SETS
+                .iter()
+                .filter(|&&(_, set)| set.has(shim))
+                .map(|&(set_name, _)| format!("`{set_name}`"))
+                .collect();
+            assert_eq!(row[n - 2], sets.join(", "), "sets of {name}");
+            let fixes: Vec<String> = crate::game_fixes::FIXES
+                .iter()
+                .filter(|f| match f.kind {
+                    crate::game_fixes::Kind::Shims { shims, .. } => shims.has(shim),
+                    _ => false,
+                })
+                .map(|f| format!("`{}`", f.name))
+                .collect();
+            let fixes = if fixes.is_empty() {
+                "none".to_string()
+            } else {
+                fixes.join(", ")
+            };
+            assert_eq!(row[n - 1], fixes, "game fixes of {name}");
+        }
     }
 
     #[test]

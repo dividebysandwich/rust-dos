@@ -454,9 +454,9 @@ against that DLL's results in `undname_vc6.txt`).
   (`loader::from_windows_98`), and a DLL that `win32_dlls_replace`
   replaces with one of the folder's not at all.
   The MFC42 fallback (`mfc42.rs`) implements a subset of the ANSI
-  runtime for programs that run a modal dialog in InitInstance and
-  return FALSE. Its methods take the object in ECX and use the stdcall
-  return sequence for explicit arguments on the stack. Callbacks set
+  runtime for modal dialogs and applications with a main window.
+  Its methods take the object in ECX and use the stdcall return
+  sequence for explicit arguments on the stack. Callbacks set
   ECX before calling through the program's vtable. Dispatch names stay
   internal for these ordinal-only exports. Objects and CString headers
   live in guest memory. Sharing allocations requires the built-in
@@ -473,8 +473,29 @@ against that DLL's results in `undname_vc6.txt`).
   application destroys its CDialog only after DoModal returns. Destroying
   a still-attached dialog, restoring focus to a prepared edit, validation
   across guest exception handlers, allocation failure through
-  CMemoryException, extension DLL resource chains and the nonmodal
-  application loop are unsupported.
+  CMemoryException and extension DLL resource chains are unsupported.
+
+  When InitInstance succeeds, Run invokes the application's idle and
+  message handlers until PumpMessage sees WM_QUIT. The application and
+  its windows can inspect messages before USER32 dispatches them. A
+  creation hook attaches a CWnd before WM_NCCREATE. Its WindowProc
+  looks up handlers in the derived class's message map. The supported
+  signatures are the ones in `fixtures/probe-mfc42-pump`. Base map
+  chains, accelerator tables and tooltips are outside this subset.
+
+  Nested window creation shares the thread's creation hook. Child
+  centering uses parent client coordinates. The drawing wrappers expose
+  virtual GetRuntimeClass and the measured class record fields in
+  `fixtures/probe-mfc42-window`. Other virtual drawing calls are
+  unsupported. A temporary CDC restores both handles on lookup after
+  Detach. The temporary classes follow the 6.00 runtime. Their reported
+  identities differ on 4.21.
+
+  The remaining `fixtures/probe-mfc42-*` probes check field offsets,
+  handle ownership and lookup, string buffers, lists, registry-backed
+  integer settings and class registration. The fallback follows the
+  Windows 98 SE runtime's CString capacities and sharing. The older
+  4.21 runtime uses exact capacities and copies some whole strings.
 
   `CRTDLL.DLL`, `MSVCRT20.DLL` and `MSVCRT40.DLL` are files of another
   kind (`forwarders.rs`): no stubs, only an export directory whose
@@ -904,6 +925,10 @@ builds, each export a stub that traps into Rust, and most of them go on
 to the 32-bit function that does the work (`thunk.rs`). Tasks take turns
 as Windows 3.1's do, while the Win32 processes' threads go on around
 them.
+
+Behaviours of Windows 3.1 and Win32s that Windows 98 lacks come from
+compatibility shims, which
+[compatibility-shims.md](compatibility-shims.md) lists.
 
 Selectors come from the LDT from entry 80h on (`ldt.rs`); the entries
 below it are the flat selectors and the threads' TIB selectors. The
