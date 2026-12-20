@@ -58,8 +58,11 @@
 //!   code segments the built-in Windows patches as it loads them, after
 //!   their relocations, such as NFL Football's. A patch can add code past a
 //!   segment's end, which the segment grows to hold, for a fix that needs
-//!   more room than the code it replaces. Windows booted from a disk image
-//!   loads its programs itself, and they run as they are.
+//!   more room than the code it replaces. The added code can call the
+//!   program's other segments and the functions of the modules it
+//!   imports from, whose addresses the loader writes in. Windows booted
+//!   from a disk image loads its programs itself, and they run as they
+//!   are.
 //!
 //! The Sound Blaster fixes are for the driver of two Titus games of 1993
 //! with the same sound engine: Prehistorik 2 and Blues Brothers: Jukebox
@@ -243,6 +246,11 @@ pub struct Win16Patch {
     /// for a far call into it: an offset in `added` and the segment's
     /// number, from 1.
     pub selectors: &'static [(usize, u8)],
+    /// Where `added` takes the address of a function that the program
+    /// imports, for a far call to it: an offset in `added`, the module's
+    /// name as the program's module table gives it, and the function's
+    /// ordinal. The program must import from that module.
+    pub imports: &'static [(usize, &'static str, u16)],
 }
 
 /// How many calls of the built-in DLLs from the code's section a fix of
@@ -1924,6 +1932,60 @@ const NFL_STOP_SLOTS: &[u8] = &[
     0xE9, 0x7D, 0x1D,
 ];
 
+/// NFL Football's NFL.EXE (295,040 bytes), segment 2: the Penalties
+/// dialog's WM_TIMER, which draws the referee's animation through GetDC
+/// of the dialog's owner-drawn button (id 428h), which it sized to the
+/// 312x260 box. Some penalties' animations place a frame past the
+/// button's right edge, and BUTTON has CS_PARENTDC, so its DC draws on
+/// the whole dialog: the frame's first two columns stay on the dialog's
+/// right edge, a red line. The store of the DC's handle after GetDC
+/// jumps to code added past the segment's end (E962h) instead, which
+/// clips the DC to the button's 312x260, then pushes the drawing
+/// routine's arguments and jumps back to its call.
+const NFL_PENALTY_CLIP: CodePatch = CodePatch {
+    checks: &[
+        // push [bp+0Eh] / push 428h / call GetDlgItem.
+        Bytes {
+            at: 0xC948,
+            bytes: &[0xFF, 0x76, 0x0E, 0x68, 0x28, 0x04, 0x9A],
+        },
+        // push ax / call GetDC.
+        Bytes {
+            at: 0xC953,
+            bytes: &[0x50, 0x9A],
+        },
+        // The call of the drawing routine, then add sp,4 / push [bp+0Eh]
+        // / push 428h / call GetDlgItem.
+        Bytes {
+            at: 0xC960,
+            bytes: &[0x9A],
+        },
+        Bytes {
+            at: 0xC965,
+            bytes: &[0x83, 0xC4, 0x04, 0xFF, 0x76, 0x0E, 0x68, 0x28, 0x04, 0x9A],
+        },
+    ],
+    irq_handler: None,
+    patches: &[(
+        // mov [bp-8],ax / push [bp+0Eh] / push ax, to jmp E962h / nop x4.
+        Bytes {
+            at: 0xC959,
+            bytes: &[0x89, 0x46, 0xF8, 0xFF, 0x76, 0x0E, 0x50],
+        },
+        &[0xE9, 0x06, 0x20, 0x90, 0x90, 0x90, 0x90],
+    )],
+    data: &[],
+};
+
+/// The code added to NFL.EXE's segment 2 at E962h: mov [bp-8],ax /
+/// IntersectClipRect(ax, 0, 0, 312, 260) / push [bp+0Eh] / push [bp-8] /
+/// jmp C960h. The loader writes GDI.IntersectClipRect's address into
+/// the call.
+const NFL_PENALTY_CLIP_ADDED: &[u8] = &[
+    0x89, 0x46, 0xF8, 0x50, 0x6A, 0x00, 0x6A, 0x00, 0x68, 0x38, 0x01, 0x68, 0x04, 0x01, 0x9A,
+    0x00, 0x00, 0x00, 0x00, 0xFF, 0x76, 0x0E, 0xFF, 0x76, 0xF8, 0xE9, 0xE2, 0xDF,
+];
+
 /// The fixes rust-dos knows.
 pub const FIXES: &[Fix] = &[
     Fix {
@@ -2157,14 +2219,37 @@ pub const FIXES: &[Fix] = &[
                         bytes: NFL_STOP_SLOTS,
                     }),
                     selectors: &[(12, 3), (29, 3), (46, 3)],
+                    imports: &[],
                 },
                 Win16Patch {
                     segment: 3,
                     code: &NFL_STOP_ANIMATION,
                     added: None,
                     selectors: &[],
+                    imports: &[],
                 },
             ],
+        },
+    },
+    Fix {
+        name: "nfl-football-penalty-line",
+        game: "NFL Football (Konami, for Windows)",
+        reason: "some Penalties dialogs leave a red line at the dialog's right edge: the \
+                 referee's animation draws a frame past the box through a DC that covers the \
+                 whole dialog",
+        kind: Kind::Win16ProgramAtLoad {
+            program: "NFL.EXE",
+            size: 295_040,
+            patches: &[Win16Patch {
+                segment: 2,
+                code: &NFL_PENALTY_CLIP,
+                added: Some(Bytes {
+                    at: 0xE962,
+                    bytes: NFL_PENALTY_CLIP_ADDED,
+                }),
+                selectors: &[],
+                imports: &[(15, "GDI", 22)],
+            }],
         },
     },
     Fix {
@@ -2625,21 +2710,22 @@ pub fn win32_shims(
         .collect()
 }
 
-/// The fix of [`Kind::Win16ProgramAtLoad`] for the Win16 program file of
-/// `size` bytes that the built-in Windows loads from `path`, with its
-/// patches: `enabled` says whether a fix applies. None when no fix is for a
-/// program of that name and size. The loader checks every segment's code in
-/// the file first ([`win16_unshipped`]), and each segment's again as it
-/// loads (`patch_win16_segment`).
-pub fn win16_fix(
+/// The fixes of [`Kind::Win16ProgramAtLoad`] for the Win16 program file
+/// of `size` bytes that the built-in Windows loads from `path`, each
+/// with its patches: `enabled` says whether a fix applies. Empty when no
+/// fix is for a program of that name and size. The loader checks every
+/// segment's code in the file first ([`win16_unshipped`]), and each
+/// segment's again as it loads (`patch_win16_segment`). Two fixes for
+/// one program add code to different segments.
+pub fn win16_fixes(
     path: &str,
     size: usize,
     enabled: impl Fn(&Fix) -> bool,
-) -> Option<(&'static Fix, &'static [Win16Patch])> {
+) -> Vec<(&'static Fix, &'static [Win16Patch])> {
     FIXES
         .iter()
         .filter(|fix| enabled(fix))
-        .find_map(|fix| match fix.kind {
+        .filter_map(|fix| match fix.kind {
             Kind::Win16ProgramAtLoad {
                 program,
                 size: wanted,
@@ -2649,6 +2735,7 @@ pub fn win16_fix(
             }
             _ => None,
         })
+        .collect()
 }
 
 /// How many bytes `patches` add past the end of segment `segment` (from
@@ -2691,15 +2778,18 @@ pub fn win16_unshipped(
 /// [`Kind::Win16ProgramAtLoad`] is for, patched: `bytes` is the segment as
 /// the loader relocated it, grown by [`win16_added`], whose first `size`
 /// bytes are the file's; `selector` gives the selector of each of the
-/// program's segments. Returns whether a patch is for the segment, and
-/// false with `bytes` unchanged when its code isn't as the game shipped it,
-/// as `Some(patched)`; None when no patch is for the segment.
+/// program's segments, and `import` the address (selector and offset) of
+/// a module's function by its ordinal, as relocations get it. Returns
+/// whether a patch is for the segment, and false with `bytes` unchanged
+/// when its code isn't as the game shipped it, as `Some(patched)`; None
+/// when no patch is for the segment.
 pub fn patch_win16_segment(
     patches: &[Win16Patch],
     segment: u8,
     size: u32,
     bytes: &mut [u8],
     selector: impl Fn(u8) -> Option<u16>,
+    import: impl Fn(&str, u16) -> Option<u32>,
 ) -> Option<bool> {
     let mine: Vec<&Win16Patch> = patches.iter().filter(|p| p.segment == segment).collect();
     if mine.is_empty() {
@@ -2712,6 +2802,7 @@ pub fn patch_win16_segment(
                 added.at == size as usize && bytes.len() >= added.at + added.bytes.len()
             })
             && p.selectors.iter().all(|&(_, n)| selector(n).is_some())
+            && p.imports.iter().all(|&(_, m, o)| import(m, o).is_some())
     };
     if !mine.iter().all(|p| fits(p)) {
         return Some(false);
@@ -2726,6 +2817,11 @@ pub fn patch_win16_segment(
             for &(at, n) in p.selectors {
                 if let Some(sel) = selector(n) {
                     to[at..at + 2].copy_from_slice(&sel.to_le_bytes());
+                }
+            }
+            for &(at, module, ordinal) in p.imports {
+                if let Some(address) = import(module, ordinal) {
+                    to[at..at + 4].copy_from_slice(&address.to_le_bytes());
                 }
             }
         }
@@ -2821,6 +2917,47 @@ mod tests {
                 fix.name
             );
             assert_eq!(by_name(fix.name).map(|f| f.game), Some(fix.game));
+        }
+    }
+
+    /// Two Win16 fixes for one program that both added code past the end
+    /// of one segment would write it to the same place, as each finds the
+    /// added code at the size the file gives the segment.
+    #[test]
+    fn win16_fixes_add_code_to_different_segments() {
+        let mut seen: Vec<(&str, usize, u8, &str)> = Vec::new();
+        for fix in FIXES {
+            let Kind::Win16ProgramAtLoad {
+                program,
+                size,
+                patches,
+            } = fix.kind
+            else {
+                continue;
+            };
+            for p in patches.iter().filter(|p| p.added.is_some()) {
+                if let Some(other) = seen
+                    .iter()
+                    .find(|s| (s.0, s.1, s.2) == (program, size, p.segment))
+                {
+                    panic!("{} and {} add code to one segment", other.3, fix.name);
+                }
+                seen.push((program, size, p.segment, fix.name));
+            }
+        }
+    }
+
+    /// The almanac takes a report's fix names only as 1 to 64 lower-case
+    /// letters, digits and dashes (rust-dos-almanac's
+    /// `reports::game_fixes`), and refuses the whole report otherwise.
+    #[test]
+    fn names_are_what_the_almanac_takes() {
+        for fix in FIXES {
+            let plain = fix
+                .name
+                .chars()
+                .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-');
+            assert!(plain && (1..=64).contains(&fix.name.len()), "{}", fix.name);
         }
     }
 

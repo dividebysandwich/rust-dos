@@ -137,6 +137,7 @@ impl Bus {
             game_fixes: true,
             game_fixes_only: None,
             game_fixes_off: Vec::new(),
+            game_fixes_applied: Vec::new(),
             read_fixes: std::collections::HashMap::new(),
             isapnp: None,
             dma: crate::dma::Dma::new(),

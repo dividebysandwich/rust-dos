@@ -213,6 +213,10 @@ fn patch_read(bus: &mut crate::bus::Bus, sft: u16, bytes: &mut [u8]) {
     let Some(fix) = fix.filter(|&fix| bus.game_fix_enabled(fix)) else {
         return;
     };
+    // Named at each read it patches: one that `read_fixes` found to be the
+    // game's before, while the fix was off or for a program the prompt
+    // started before, patches without the check.
+    bus.game_fix_applied(fix.name);
     crate::game_fixes::patch_read(fix, offset, bytes);
 }
 
@@ -1124,6 +1128,7 @@ pub(super) fn dispatch(cpu: &mut Cpu, ah: u8) {
                         "[game fix] {}: {} ({}): EXEC of {} skipped, exit={:02X}",
                         fix.name, fix.game, fix.reason, filename, exit_code
                     ));
+                    cpu.bus.game_fix_applied(fix.name);
                     cpu.last_child_exit = exit_code as u16;
                     cpu.set_cpu_flag(CpuFlags::CF, false);
                     cpu.set_reg16(Register::AX, 0x0000);

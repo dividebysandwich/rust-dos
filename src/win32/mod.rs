@@ -2062,6 +2062,7 @@ fn patch_at_load(cpu: &mut Cpu, path: &str, file: &[u8]) -> Option<Vec<u8>> {
     let bus = &cpu.bus;
     let (fix, patched) =
         crate::game_fixes::patch_win32(path, file, |fix| bus.game_fix_enabled(fix))?;
+    cpu.bus.game_fix_applied(fix.name);
     cpu.bus.log_string(&format!(
         "[game fix] {}: {} ({}): {} patched as it loads",
         fix.name, fix.game, fix.reason, path
@@ -2155,6 +2156,7 @@ pub(crate) fn decrypted_fix_call(cpu: &mut Cpu, esp: u32) {
     });
     let path = running(cpu).map_or(String::new(), |p| p.path.clone());
     if shipped {
+        cpu.bus.game_fix_applied(fix.name);
         cpu.bus.log_string(&format!(
             "[game fix] {}: {} ({}): {} patched in memory",
             fix.name, fix.game, fix.reason, path
@@ -2245,6 +2247,7 @@ pub(crate) fn fixed_shims(
         if names.is_empty() {
             continue;
         }
+        cpu.bus.game_fix_applied(fix.name);
         cpu.bus.log_string(&format!(
             "[game fix] {}: {} ({}): {} gets {}",
             fix.name,

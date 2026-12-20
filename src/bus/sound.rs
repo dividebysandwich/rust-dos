@@ -161,6 +161,15 @@ impl Bus {
                 "[game fix] {}: {} ({}): code at {:05X} patched{}",
                 fix.name, fix.game, fix.reason, base, data_note
             ));
+            self.game_fix_applied(fix.name);
+        }
+    }
+
+    /// Notes that the game fix `name` has applied, once
+    /// (`game_fixes_applied`).
+    pub fn game_fix_applied(&mut self, name: &'static str) {
+        if !self.game_fixes_applied.contains(&name) {
+            self.game_fixes_applied.push(name);
         }
     }
 
