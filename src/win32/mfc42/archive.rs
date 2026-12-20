@@ -54,6 +54,9 @@ pub(super) fn drop_file(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
 
 pub(super) fn length(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
     let file = cpu.ecx();
+    if super::disk::is_disk(cpu, file) {
+        return super::disk::length(cpu, file);
+    }
     if get(cpu, file) != state() + 0x11d0 {
         super::super::fatal(cpu, "MFC42 CFile length outside CMemFile", None);
         return None;
@@ -82,6 +85,9 @@ pub(super) fn archive(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let &[file, mode, size, buffer] = args else {
         unreachable!()
     };
+    if mode == 1 && buffer == 0 && super::disk::is_disk(cpu, file) {
+        return super::disk::load(cpu, file, size);
+    }
     if mode != 0 || buffer != 0 || get(cpu, file) != state() + 0x11d0 || get(cpu, file + GROW) == 0
     {
         super::super::fatal(
@@ -120,6 +126,9 @@ fn commit(cpu: &mut Cpu, ar: u32) -> Option<u32> {
     if file == 0 {
         return Some(0);
     }
+    if get(cpu, ar + 20) == 1 {
+        return super::disk::rewind(cpu, ar, file);
+    }
     let used = get(cpu, ar + CUR).checked_sub(get(cpu, ar + START))?;
     let pos = get(cpu, file + POSITION).checked_add(used)?;
     let size = get(cpu, ar + SIZE);
@@ -143,6 +152,13 @@ pub(super) fn close(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
 pub(super) fn drop_archive(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
     close(cpu, &[])?;
     let ar = cpu.ecx();
+    if get(cpu, ar + 20) == 1 {
+        let start = get(cpu, ar + START);
+        if start != 0 {
+            msvcrt::heap_free(cpu, start);
+            put(cpu, ar + START, 0);
+        }
+    }
     release(cpu, ar + 16);
     Some(0)
 }
@@ -159,7 +175,7 @@ pub(super) fn write_string(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             prefix.extend(len.to_le_bytes());
         }
     }
-    if get(cpu, ar + FILE) == 0 || get(cpu, ar + SIZE) == 0 {
+    if get(cpu, ar + FILE) == 0 || get(cpu, ar + SIZE) == 0 || get(cpu, ar + 20) != 0 {
         super::super::fatal(cpu, "MFC42 write outside an open archive", None);
         return None;
     }

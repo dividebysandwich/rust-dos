@@ -1,0 +1,31 @@
+version=6.0.8447.0
+self=1 length=8
+created open=1 owned=1 path=1
+archive=1
+load flags=1 direct=0 attached=1 size=4096 used=4096 space=0
+buffer=1 path=1 1 0 4294967295 0 64 137
+filled flags=1 direct=0 attached=1 size=4096 used=0 space=8
+buffer=1 path=1 1 0 4294967295 0 64 137
+first=1
+read=1 value=1
+read flags=1 direct=0 attached=1 size=4096 used=8 space=0
+buffer=1 path=1 1 0 4294967295 0 64 137
+closed flags=1 direct=0 attached=0 size=4096 used=8 space=0
+buffer=1 path=1 1 0 4294967295 0 64 137
+closed open=0 owned=0 path=0
+create=1 truncated=1
+written=139 owned=1
+first block flags=1 direct=0 attached=1 size=128 used=0 space=128
+buffer=1 path=1 1 0 4294967295 0 64 137
+refill flags=1 direct=0 attached=1 size=128 used=0 space=13
+buffer=1 path=1 1 0 4294967295 0 64 137
+kept=1 added=1
+position=130
+missing
+exception=e06d7363 count=3
+magic=19930520 fields=1,2,2 path=1 types=4
+simple=1 size=4 file=1 exception=0 object=0 void=0
+simple=1 size=4 file=0 exception=1 object=0 void=0
+simple=1 size=4 file=0 exception=0 object=1 void=0
+simple=1 size=4 file=0 exception=0 object=0 void=1
+done

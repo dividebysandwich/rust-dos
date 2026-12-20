@@ -5,6 +5,7 @@
 //! See fixtures/probe-mfc42-* for the callback and layout probes.
 
 mod archive;
+mod disk;
 
 use super::stubs::{self, Api, Conv, Dll, Handler, Var};
 use super::task::{self, Next, Task};
@@ -57,6 +58,11 @@ pub static DLL: Dll = Dll {
         runtime_var("CEvent_class", 1831),
         runtime_var("CMenu_class", 1862),
         runtime_var("CObArray_class", 1870),
+        Var {
+            name: "DiskFileTables",
+            ordinal: 0,
+            size: 336,
+        },
     ],
     init: Some(init),
     term: None,
@@ -427,6 +433,13 @@ static APIS: &[Api] = &[
         init_array(cpu, obj)
     }),
     api("DeleteCObArray", 0, 1, |cpu, args| drop_array(cpu, args[0] & 1 != 0)),
+    api("CFile_ctor", 353, 2, disk::open),
+    api("CFile_dtor", 665, 0, disk::close),
+    api("CFile_Close", 1979, 0, disk::close),
+    api("CFile_Write", 6385, 2, disk::write),
+    api("CArchive_FillBuffer", 2740, 1, disk::fill),
+    api("CArchive_ReadString", 879, 2, disk::read_string),
+    api("DeleteFileException", 0, 1, disk::delete_exception),
 ];
 
 // Between the dialog message maps and the graphics wrappers. The
