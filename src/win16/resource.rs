@@ -12,6 +12,7 @@ use crate::cpu::{Cpu, CpuModel};
 use crate::win32::Module;
 use crate::win32::memory::{PAGE, PRIVATE, SHARED, USER};
 use crate::win32::nls::CodePage;
+use crate::win32::shims::Shim;
 use rust_dos_ne as ne;
 use rust_dos_pe as pe;
 
@@ -46,6 +47,10 @@ struct Costs {
     size: f64,
     /// A LoadResource that reads the bytes: fixed, and a byte.
     read: [f64; 2],
+    /// A LoadResource that reads a non-discardable resource of `LARGE`
+    /// bytes or more, where it takes other costs than `read`'s: fixed,
+    /// and a byte.
+    large: Option<[f64; 2]>,
     /// A LoadResource of a resource whose block is in memory with no
     /// handle out (a discardable one, or a discarded one, whose bytes
     /// LockResource then reads).
@@ -71,6 +76,7 @@ const I486: Costs = Costs {
     find_name: [659.0, 50.0],
     size: 231.0,
     read: [6_352.0, 0.786],
+    large: None,
     cached: 553.0,
     held: 420.0,
     lock: 134.0,
@@ -87,18 +93,74 @@ const PENTIUM_II: Costs = Costs {
     find_name: [433.0, 26.9],
     size: 139.0,
     read: [5_004.0, 0.807],
+    large: None,
     cached: 326.0,
     held: 250.0,
     lock: 116.0,
 };
 
-/// Let the time of `of` the emulated CPU's family's costs pass.
+/// Windows for Workgroups 3.11 on the 486DX2-66 of [`I486`], in its
+/// instructions (fixtures/probe-win16-resource-time, its README's
+/// "Windows for Workgroups 3.11", `fit.py` of
+/// `res16-486-trio64-8-wfw311.txt`): FindResource of a number 11.4 us
+/// and 0.28 us an entry before it, of a name 21.4 us and 3.65 us a named
+/// entry; SizeofResource 4.0 us; a read of up to 4,200 bytes 318 us and
+/// 42.8 ns a byte (the line misses the six sizes by up to 23%); a
+/// non-discardable resource of 8,100 bytes or more read again 7.14 ms
+/// and 64.7 ns a byte (by 1% or less, up to 67 KB); a load of a resource
+/// in memory 18.8 us, of a held one 12.8 us; LockResource 3.5 us. A
+/// discardable one that GlobalDiscard dropped loaded and locked again in
+/// 0.80 ms, which `read` gives within 10%. Between 4,200 and 8,100 bytes
+/// nothing was measured: the step is charged from 8,100. The first loads
+/// took as long as the later ones. Windows 98 SE's are [`I486`]'s.
+/// [`Shim::Win31ResourceCosts`] charges these.
+///
+/// [`Shim::Win31ResourceCosts`]: crate::win32::shims::Shim::Win31ResourceCosts
+const WIN31_I486: Costs = Costs {
+    find_number: [154.8, 3.8],
+    find_name: [290.9, 49.5],
+    size: 54.8,
+    read: [4_309.0, 0.581],
+    large: Some([96_947.0, 0.878]),
+    cached: 255.1,
+    held: 173.4,
+    lock: 47.2,
+};
+
+/// The bytes from which a non-discardable resource takes `Costs::large`.
+const LARGE: usize = 8_100;
+
+impl Costs {
+    /// A read of `bytes` bytes: by LoadResource of a non-discardable
+    /// resource with no block in memory, its first load or one after its
+    /// FreeResource (`load`), or by LockResource of a discarded one.
+    fn read(&self, bytes: usize, load: bool) -> f64 {
+        let [fixed, byte] = match self.large {
+            Some(large) if load && bytes >= LARGE => large,
+            _ => self.read,
+        };
+        fixed + byte * bytes as f64
+    }
+}
+
+/// Let the time of `of` the emulated CPU's family's costs pass: for a
+/// Win16 task with `Shim::Win31ResourceCosts`, Windows for Workgroups
+/// 3.11's, measured on the 486 alone, which the 386 takes as it is and
+/// the other families in the ratio of their Windows 98 SE costs to the
+/// 486's.
 fn take(cpu: &mut Cpu, of: impl Fn(&Costs) -> f64) {
     let costs = match cpu.model {
         CpuModel::I386 | CpuModel::I486 => &I486,
         _ => &PENTIUM_II,
     };
-    crate::win32::gdi32::upload::take(cpu, of(costs));
+    let ins = if super::has_task_shim(cpu, Shim::Win31ResourceCosts) {
+        let base = of(&I486);
+        let ratio = if base > 0.0 { of(costs) / base } else { 1.0 };
+        of(&WIN31_I486) * ratio
+    } else {
+        of(costs)
+    };
+    crate::win32::gdi32::upload::take(cpu, ins);
 }
 
 /// Let FindResource's time pass, found or not: the entries of the
@@ -871,7 +933,7 @@ pub fn load(cpu: &mut Cpu, module: u16, hrsrc: u16) -> u16 {
             global::free(cpu, handle);
             return 0;
         }
-        take(cpu, |c| c.read[0] + c.read[1] * bytes.len() as f64);
+        take(cpu, |c| c.read(bytes.len(), true));
         handle
     };
     acquire(&mut cpu.bus.win32.win16, handle, owner, hrsrc);
@@ -917,7 +979,7 @@ pub(super) fn materialize(cpu: &mut Cpu, handle: u16) -> bool {
         global::realloc(cpu, restored, 0, global::GMEM_MOVEABLE);
         return false;
     }
-    take(cpu, |c| c.read[0] + c.read[1] * bytes.len() as f64);
+    take(cpu, |c| c.read(bytes.len(), false));
     true
 }
 

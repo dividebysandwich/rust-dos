@@ -5,6 +5,8 @@
 use crate::win16;
 
 use rust_dos::config::DesktopDepth;
+use rust_dos::cpu::CpuModel;
+use rust_dos::win32::shims::{Shim, Shims};
 use win16::{CODE, Code, program, run, run_with};
 
 /// USER's ordinals.
@@ -914,4 +916,236 @@ fn dirdib_draws_in_the_callers_packed_dib_only_with_the_driver_present() {
         std::fs::write(base.join("DIRDIB.DRV"), image).unwrap();
     });
     assert_eq!(exit, 1, "{log}");
+}
+
+/// USER's GetTickCount and RealizePalette; GDI's CreateCompatibleBitmap,
+/// SetDIBits, CreateDIBitmap and SetDIBitsToDevice.
+const GET_TICK_COUNT: u16 = 13;
+const REALIZE_PALETTE: u16 = 283;
+const CREATE_COMPATIBLE_BITMAP: u16 = 51;
+const SET_DI_BITS: u16 = 440;
+const CREATE_DI_BITMAP: u16 = 442;
+const SET_DI_BITS_TO_DEVICE: u16 = 443;
+
+/// Where `dib_cost_program` keeps its count of calls left: an offset in
+/// DS.
+const LEFT: u8 = 0x30;
+
+/// The call `dib_cost_program` times.
+#[derive(Clone, Copy)]
+enum DibCall {
+    /// SetDIBits into a 1x1 bitmap compatible with the screen.
+    Set,
+    /// CreateDIBitmap without CBM_INIT.
+    Create,
+    /// SetDIBitsToDevice to the screen.
+    ToDevice,
+}
+
+/// The colour table of fixtures/probe-gdi-upload's cal.c (`make_table`):
+/// black, white, and a ramp with none of the default palette's colours,
+/// as red, green and blue.
+fn probe_colors() -> Vec<[u8; 3]> {
+    (0..256u32)
+        .map(|i| match i {
+            0 => [0, 0, 0],
+            1 => [255, 255, 255],
+            _ => [i as u8, (i ^ 0x31) as u8, (255 - i) as u8],
+        })
+        .collect()
+}
+
+/// A 1x1 RLE8 DIB with `probe_colors`: its BITMAPINFO and its codes.
+fn probe_dib() -> (Vec<u8>, Vec<u8>) {
+    let codes = vec![1, 2, 0, 0, 0, 1];
+    let mut info = Vec::new();
+    for v in [40u32, 1, 1] {
+        info.extend(v.to_le_bytes());
+    }
+    info.extend(1u16.to_le_bytes());
+    info.extend(8u16.to_le_bytes());
+    for v in [1u32, codes.len() as u32, 0, 0, 0, 0] {
+        info.extend(v.to_le_bytes());
+    }
+    for [r, g, b] in probe_colors() {
+        info.extend([b, g, r, 0]);
+    }
+    (info, codes)
+}
+
+/// A program that makes `call` `times` times on the screen's DC (with a
+/// palette of `probe_colors` selected and realized when `palette`) with
+/// `probe_dib`, and ends with the milliseconds that took (GetTickCount).
+fn dib_cost_program(call: DibCall, palette: bool, times: u8) -> Vec<u8> {
+    let mut code = Code::new();
+    let mut logpal_at = Vec::new();
+    let (mut info_at, mut bits_at) = (Vec::new(), Vec::new());
+    code.push(0).call("USER", GET_DC).emit(&[0x8B, 0xF8]); // mov di,ax: the screen's DC
+    if palette {
+        logpal_at.push(code.here() + 2);
+        code.push_far(0)
+            .call("GDI", CREATE_PALETTE)
+            .emit(&[0x57, 0x50]) // push di; push ax
+            .push(0)
+            .call("USER", SELECT_PALETTE)
+            .emit(&[0x57]) // push di
+            .call("USER", REALIZE_PALETTE);
+    }
+    code.emit(&[0x57]) // push di
+        .push(1)
+        .push(1)
+        .call("GDI", CREATE_COMPATIBLE_BITMAP)
+        .emit(&[0x8B, 0xF0]) // mov si,ax
+        .call("USER", GET_TICK_COUNT)
+        .emit(&[0x50]) // push ax
+        .emit(&[0xC7, 0x06, LEFT, 0, times, 0]); // mov word [LEFT],times
+    let top = code.here();
+    match call {
+        DibCall::Set => {
+            code.emit(&[0x57, 0x56]).push(0).push(1); // hdc, hbm, start, lines
+            far(&mut code, &mut bits_at);
+            far(&mut code, &mut info_at);
+            code.push(0).call("GDI", SET_DI_BITS);
+        }
+        DibCall::Create => {
+            code.emit(&[0x57]); // hdc
+            far(&mut code, &mut info_at);
+            code.push(0).push(0).push(0).push(0); // no CBM_INIT, no bits
+            far(&mut code, &mut info_at);
+            code.push(0).call("GDI", CREATE_DI_BITMAP);
+        }
+        DibCall::ToDevice => {
+            code.emit(&[0x57]); // hdc
+            for v in [0, 0, 1, 1, 0, 0, 0, 1] {
+                code.push(v); // x, y, width, height, source x, y, start, lines
+            }
+            far(&mut code, &mut bits_at);
+            far(&mut code, &mut info_at);
+            code.push(0).call("GDI", SET_DI_BITS_TO_DEVICE);
+        }
+    }
+    code.emit(&[0xFF, 0x0E, LEFT, 0]); // dec word [LEFT]
+    let back = i8::try_from(i32::from(top) - i32::from(code.here()) - 2).unwrap();
+    code.emit(&[0x75, back as u8]) // jnz top
+        .call("USER", GET_TICK_COUNT)
+        .emit(&[0x59, 0x2B, 0xC1]) // pop cx; sub ax,cx
+        .exit_al();
+    let (info, codes) = probe_dib();
+    let info_offset = code.here();
+    code.emit(&info);
+    let bits_offset = code.here();
+    code.emit(&codes);
+    let logpal_offset = code.here();
+    code.emit(&0x300u16.to_le_bytes())
+        .emit(&256u16.to_le_bytes());
+    for [r, g, b] in probe_colors() {
+        code.emit(&[r, g, b, 0]);
+    }
+    for (list, offset) in [
+        (info_at, info_offset),
+        (bits_at, bits_offset),
+        (logpal_at, logpal_offset),
+    ] {
+        for at in list {
+            code.patch(at, offset);
+        }
+    }
+    program(&code, CODE)
+}
+
+/// `push_far` of an offset to patch later, where `list` keeps it.
+fn far(code: &mut Code, list: &mut Vec<u16>) {
+    list.push(code.here() + 2);
+    code.push_far(0);
+}
+
+/// The milliseconds `dib_cost_program` took on a 486 at its speed
+/// (13,569 instructions a ms), on a desktop of 256 colours unless
+/// `deep`, the program given `shims`.
+fn dib_cost_ms(test: &str, call: DibCall, palette: bool, times: u8, shims: Shims) -> u8 {
+    dib_cost_ms_at(test, call, palette, times, shims, false)
+}
+
+fn dib_cost_ms_at(
+    test: &str,
+    call: DibCall,
+    palette: bool,
+    times: u8,
+    shims: Shims,
+    deep: bool,
+) -> u8 {
+    let (ms, log) = run_with(test, dib_cost_program(call, palette, times), |cpu, _| {
+        cpu.model = CpuModel::I486;
+        cpu.bus.set_cycles_per_ms(13_569);
+        cpu.bus.win32.shims = shims;
+        if !deep {
+            cpu.bus.win32.depth = DesktopDepth::Palette;
+        }
+    });
+    assert!(!log.contains("unimplemented"), "{log}");
+    ms
+}
+
+/// Windows 3.1's DIB costs (`Shim::Win31DibCosts`).
+const DIB_COSTS: Shims = Shims::of(&[Shim::Win31DibCosts]);
+
+/// On Windows for Workgroups 3.11 a 486DX2-66 took 7.47 ms for a
+/// SetDIBits of a 1x1 RLE8 DIB with 256 colours, matching each colour to
+/// the default palette, where Windows 98 SE took 0.25 ms; with a palette
+/// of the table's colours realized in the DC it compares each with the
+/// palette's entries up to its own, some 44 ms a call
+/// (fixtures/probe-gdi-upload, `486-trio64-w16-wfw311.txt`). Without the
+/// shim, and with it on a desktop of more colours, where it wasn't
+/// measured, the calls take Windows 98's time, about 1 ms here.
+#[test]
+fn windows_3_1_s_set_dibits_matches_the_colour_table_each_call() {
+    let set = DibCall::Set;
+    let ms = dib_cost_ms("dib_win31_set", set, false, 10, DIB_COSTS);
+    assert!(
+        (72..=78).contains(&ms),
+        "{ms} ms for ten calls with the shim"
+    );
+    let ms = dib_cost_ms("dib_98_set", set, false, 10, Shims::NONE);
+    assert!(ms <= 15, "{ms} ms for ten calls without the shim");
+    let ms = dib_cost_ms("dib_win31_set_palette", set, true, 5, DIB_COSTS);
+    assert!(
+        (214..=226).contains(&ms),
+        "{ms} ms for five calls through the palette"
+    );
+    let ms = dib_cost_ms("dib_98_set_palette", set, true, 5, Shims::NONE);
+    assert!(
+        ms <= 10,
+        "{ms} ms for five calls through the palette without the shim"
+    );
+    let ms = dib_cost_ms_at("dib_win31_set_deep", set, false, 10, DIB_COSTS, true);
+    assert!(
+        ms <= 15,
+        "{ms} ms for ten calls on a desktop of more colours"
+    );
+}
+
+/// Windows for Workgroups 3.11's CreateDIBitmap matches the table too,
+/// without CBM_INIT: 7.07 ms a call for 256 colours, against the 7.41 ms
+/// of a SetDIBits's match, which the shim charges; Windows 98's took 0.49
+/// ms, which rust-dos doesn't charge. Its SetDIBitsToDevice of RLE8
+/// codes took the conversion's time and 108 ns a pixel more.
+#[test]
+fn windows_3_1_s_create_dibitmap_and_set_dibits_to_device_match_it_too() {
+    let ms = dib_cost_ms("dib_win31_create", DibCall::Create, false, 10, DIB_COSTS);
+    assert!(
+        (71..=77).contains(&ms),
+        "{ms} ms for ten CreateDIBitmap with the shim"
+    );
+    let ms = dib_cost_ms("dib_98_create", DibCall::Create, false, 10, Shims::NONE);
+    assert!(ms <= 2, "{ms} ms for ten CreateDIBitmap without the shim");
+    let ms = dib_cost_ms("dib_win31_device", DibCall::ToDevice, false, 10, DIB_COSTS);
+    assert!(
+        (72..=80).contains(&ms),
+        "{ms} ms for ten SetDIBitsToDevice with the shim"
+    );
+    let ms = dib_cost_ms("dib_98_device", DibCall::ToDevice, false, 10, Shims::NONE);
+    assert!(
+        ms <= 15,
+        "{ms} ms for ten SetDIBitsToDevice without the shim"
+    );
 }

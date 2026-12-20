@@ -8,9 +8,10 @@
 //! The 16-bit programs share one process, whose shims are the setting's: of
 //! a game fix's shims, only those checked on the task change what a Win16
 //! program finds: [`Shim::Win31Version`], [`Shim::Win31Ticks`],
-//! [`Shim::Win31FileDialog`], and [`Shim::Win31Vmm`], which a task starting
-//! with it gives the whole Win16 process until it ends, as it is the
-//! machine's on Windows 3.1.
+//! [`Shim::Win31FileDialog`], [`Shim::Win31DibCosts`],
+//! [`Shim::Win31ResourceCosts`], and [`Shim::Win31Vmm`], which a task
+//! starting with it gives the whole Win16 process until it ends, as it is
+//! the machine's on Windows 3.1.
 //!
 //! A shim is checked at the functions whose behaviour it changes, where
 //! a comment points back here. The sets of the systems the shims come
@@ -69,6 +70,17 @@ pub enum Shim {
     /// lower case ([`win31`]). Windows 98 shows the name as the program
     /// gave it, and leaves lpstrFile in upper case after Cancel.
     Win31FileDialog = 6,
+    /// SetDIBits, CreateDIBitmap, SetDIBitsToDevice and StretchDIBits
+    /// of a Win16 task, into the display's format on a desktop of 256
+    /// colours, take Windows for Workgroups 3.11's time, whose GDI
+    /// matches each colour of the DIB's table to the DC's palette on
+    /// every call ([`win31`], `win31::dib_costs`).
+    Win31DibCosts = 7,
+    /// KERNEL's FindResource, SizeofResource, LoadResource and
+    /// LockResource of a Win16 task take Windows for Workgroups 3.11's
+    /// time, whose LoadResource reads a non-discardable resource of 8,100
+    /// bytes or more again in some 7 ms ([`win31`], `win16::resource`).
+    Win31ResourceCosts = 8,
 }
 
 impl Shim {
@@ -81,6 +93,8 @@ impl Shim {
         Shim::Win31Vmm,
         Shim::Win31Ticks,
         Shim::Win31FileDialog,
+        Shim::Win31DibCosts,
+        Shim::Win31ResourceCosts,
     ];
 
     /// What the shim does, in a few words, for the log.
@@ -97,6 +111,8 @@ impl Shim {
                 "Windows 3.1's GetTickCount, in steps of 54.925 ms, timeGetTime 4390 ms ahead"
             }
             Shim::Win31FileDialog => "Windows 3.1's file dialog, the name in lower case",
+            Shim::Win31DibCosts => "Windows 3.1's time for SetDIBits and its family",
+            Shim::Win31ResourceCosts => "Windows 3.1's time for KERNEL's resource functions",
         }
     }
 
@@ -106,7 +122,12 @@ impl Shim {
     pub fn is_task_only(self) -> bool {
         matches!(
             self,
-            Shim::Win31Version | Shim::Win31Vmm | Shim::Win31Ticks | Shim::Win31FileDialog
+            Shim::Win31Version
+                | Shim::Win31Vmm
+                | Shim::Win31Ticks
+                | Shim::Win31FileDialog
+                | Shim::Win31DibCosts
+                | Shim::Win31ResourceCosts
         )
     }
 
