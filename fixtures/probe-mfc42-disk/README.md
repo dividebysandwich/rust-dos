@@ -7,6 +7,10 @@ reopens the file for creation and writes 139 bytes. It checks that
 refilling a 128-byte archive preserves the unread two bytes and that
 closing it rewinds the file to the first unread byte.
 
+Load empty, 255-byte and 65534-byte ANSI strings with the three
+length encodings. Each archive has a trailing byte. Check the
+position after the destructor closes the archive.
+
 Finally, open a missing file for reading. A top-level filter records
 the exception parameters, the pointed-to error fields and the C++
 pointer types offered to catch handlers, then exits. This does not
@@ -30,4 +34,4 @@ rust-dos-lock shared --name mfc-disk -- python "$root/tools/guest_probe.py" --ki
 
 The two runs produced `results-win98se.txt` and `results-421.txt`.
 The first line reports the file version from the loaded module in
-the guest. Compare the remaining 30 lines for behaviour.
+the guest. Compare the remaining 36 lines for behaviour.

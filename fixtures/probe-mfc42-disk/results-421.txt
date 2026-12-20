@@ -21,6 +21,12 @@ refill flags=1 direct=0 attached=1 size=128 used=0 space=13
 buffer=1 path=1 1 0 4294967295 0 64 137
 kept=1 added=1
 position=130
+len=0 archive=1 size=1 text=1 used=1 spare=1
+rewound=1
+len=255 archive=1 size=1 text=1 used=2 spare=1
+rewound=1
+len=65534 archive=1 size=1 text=1 used=5 spare=1
+rewound=1
 missing
 exception=e06d7363 count=3
 magic=19930520 fields=1,2,2 path=1 types=4

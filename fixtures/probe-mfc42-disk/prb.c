@@ -142,6 +142,39 @@ static void multi(void) {
   zero(1979,disk);
   zero(665,disk);
 }
+static BYTE packed[65560];
+static void letters(DWORD n) {
+  DWORD i, prefix, r;
+  packed[0] = (BYTE)(n < 255 ? n : 255);
+  if (n < 255) {
+    prefix = 1;
+  } else if (n < 65534) {
+    prefix = 3;
+    *(WORD *)(packed + 1) = (WORD)n;
+  } else {
+    prefix = 7;
+    *(WORD *)(packed + 1) = 65535;
+    *(DWORD *)(packed + 3) = n;
+  }
+  for (i=0;i<n;i++) packed[prefix+i]='K';
+  packed[prefix+n]=42;
+  two(353,disk,"ORD.BIN",0x1001);
+  two(6385,disk,packed,prefix+n+1);
+  zero(665,disk);
+  two(353,disk,"ORD.BIN",0);
+  four(273,ar,ptr(disk),1,128,0);
+  zero(540,&text);
+  r=two(879,NULL,ar,&text);
+  line("len=%u archive=%d size=%d text=%d used=%u spare=%u",
+       n,r==ptr(ar),((DWORD *)text)[-2]==n,
+       !n || (*(BYTE *)text=='K' && *(BYTE *)(text+n-1)=='K'),
+       ar[9]-ar[11],ar[10]-ar[9]);
+  zero(800,&text);
+  zero(603,ar);
+  line("rewound=%d",SetFilePointer((HANDLE)disk[1],0,NULL,FILE_CURRENT)
+                    ==n+prefix);
+  zero(665,disk);
+}
 void start(void) {
   DWORD i,r;
   HANDLE h;
@@ -178,6 +211,9 @@ void start(void) {
   zero(603,ar);
   zero(665,disk);
   multi();
+  letters(0);
+  letters(255);
+  letters(65534);
   line("missing");
   SetUnhandledExceptionFilter(failed);
   two(353,disk,"C:\\ABSENT.BIN",0);
