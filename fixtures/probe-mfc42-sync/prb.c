@@ -166,11 +166,11 @@ static void events(void) {
   zero(663,ev);
   one(543,sync,0);
   sync[1]=ptr(CreateEventA(NULL,TRUE,FALSE,NULL));
-  CloseHandle((HANDLE)sync[1]);
+  if (!sync[1] || !CloseHandle((HANDLE)sync[1])) ExitProcess(3);
   zero(803,sync);
   line("base already closed cleared=%d",sync[1]==0);
   four(348,ev,FALSE,TRUE,0,0);
-  CloseHandle((HANDLE)ev[1]);
+  if (!ev[1] || !CloseHandle((HANDLE)ev[1])) ExitProcess(4);
   zero(663,ev);
   line("event already closed cleared=%d",ev[1]==0);
 }
