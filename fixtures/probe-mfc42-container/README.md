@@ -1,18 +1,26 @@
 # MFC42 control containment on Windows 98 SE
 
-In CWinApp::InitInstance the helper calls AfxEnableControlContainer
-(ordinal 1134) twice with NULL, then with its own manager identity, then
-with NULL again. It creates no controls. It checks stack balance after
-the caller drops one argument. To locate the manager it looks for its
-own pointer in the fields after the ANSI module state's unregister
-list, using AfxGetModuleState. The results report the byte offset and
-comparisons only.
+The helper runs CWinApp::InitInstance in two fresh processes. The
+first selects the default manager with NULL. The second begins with
+a custom manager and replaces it with another. Both check that NULL
+selects a distinct stable default after custom calls. They check
+the manager at byte offset 4180 in AfxGetModuleState, the application
+identity after each call and stack balance after caller cleanup.
 
-Both Windows 98 SE's stock runtime and 4.21.7022 started with a null
-manager at offset 4180. Passing NULL installed a non-null default,
-reused on the next call and restored after a custom manager. Neither
-run changed the application pointer. This checks manager selection,
-not the behavior of individual ActiveX controls.
+GetModuleFileName records the guest path in each process. These are
+the FileVersion values and XXH3-128 hashes of the files at those
+paths. The first is from the reference image. The second is the
+file copied next to the helper.
+
+| Guest path | FileVersion | XXH3-128 |
+|---|---|---|
+| `C:\WINDOWS\SYSTEM\MFC42.DLL` | 6.00.8447.0 | `83dff857ccfa37362d81befe34ff0ae0` |
+| `C:\MFC42.DLL` | 4.21.7022 | `479e27d6f9f3809c1ea99ecfe6f00495` |
+
+Both runtimes agreed. The check compares identities only. It never
+dereferences the selected manager or creates an ActiveX control.
+The built-in default provides an identity, with no callable manager
+methods.
 
 Use the x86 Visual Studio 2019 developer environment with PowerShell.
 Set $src to this folder, $build to an empty private folder, $root to

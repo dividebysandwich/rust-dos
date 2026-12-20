@@ -1,4 +1,15 @@
-manager offset=4180 initially null=1 default present=1
-repeated same=1 restored=1
-caller balanced=1 app unchanged=1
+loaded=C:\WINDOWS\SYSTEM\MFC42.DLL
+custom first=0 offset=4180 initially null=1 app=1
+default distinct=1 repeated same=1
+custom=1
+other=1
+restored=1 caller balanced=1 app unchanged=1
+loaded=C:\WINDOWS\SYSTEM\MFC42.DLL
+custom first=1 offset=4180 initially null=1 app=1
+first custom=1
+replacement=1
+default distinct=1 repeated same=1
+custom=1
+other=1
+restored=1 caller balanced=1 app unchanged=1
 done
