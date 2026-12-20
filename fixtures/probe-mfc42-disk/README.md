@@ -11,10 +11,12 @@ Load empty, 255-byte and 65534-byte ANSI strings with the three
 length encodings. Each archive has a trailing byte. Check the
 position after the destructor closes the archive.
 
-Finally, open a missing file for reading. A top-level filter records
-the exception parameters, the pointed-to error fields and the C++
-pointer types offered to catch handlers, then exits. This does not
-test handling other file errors or deleting the exception object.
+The first file's virtual class query returns the exported CFile
+class. Finally, open a missing file for reading. A top-level filter
+records the exception parameters, the pointed-to error fields and
+the C++ pointer types offered to catch handlers. It calls virtual
+slot one with the deletion flag, checks the return value and stack,
+then exits. This does not test other file errors.
 
 Use an x86 Visual Studio 2019 developer command prompt with PowerShell.
 Set `$src` to this folder, `$build` to an empty private folder,
@@ -34,4 +36,4 @@ rust-dos-lock shared --name mfc-disk -- python "$root/tools/guest_probe.py" --ki
 
 The two runs produced `results-win98se.txt` and `results-421.txt`.
 The first line reports the file version from the loaded module in
-the guest. Compare the remaining 36 lines for behaviour.
+the guest. Compare the remaining 38 lines for behaviour.

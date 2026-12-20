@@ -1,6 +1,7 @@
 version=4.21.0.7160
 self=1 length=8
 created open=1 owned=1 path=1
+file class=1 stack=1
 archive=1
 load flags=1 direct=0 attached=1 size=4096 used=4096 space=0
 buffer=1 path=1 1 0 4294967295 0 64 137
@@ -34,4 +35,5 @@ simple=1 size=4 file=1 exception=0 object=0 void=0
 simple=1 size=4 file=0 exception=1 object=0 void=0
 simple=1 size=4 file=0 exception=0 object=1 void=0
 simple=1 size=4 file=0 exception=0 object=0 void=1
+deleted=1 stack=1
 done

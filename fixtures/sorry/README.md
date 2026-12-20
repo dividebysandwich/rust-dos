@@ -189,3 +189,31 @@ The board remains active behind Options at the last stop.
 |---|---|
 | 15000 | `bfab8c0645f39a5176a866b1c5c4ef21` |
 | 20000 | `4ba339f20afd239f3f46beb149253563` |
+
+## Scenes: save and load
+
+Follow the book scene on the portable installation, with no files
+named SORRYSAVE.0 through SORRYSAVE.9 in the guest C drive root. The
+runner uses a fresh overlay. No previous save or guest MFC42.DLL
+is required.
+
+```powershell
+rust-dos-lock shared --name mfc42-save -- python fixtures/run.py fixtures/sorry/save.plan.json --setup portable --arg "installed=$drive" --arg "disc=$disc" --exe $exe --work $runs --name save --no-state-cache
+```
+
+Choose Save Game from Options. Click the first slot and type `test`.
+The first key gives focus to the window. The other three append to
+the initial slot label. Click Okay to save. Dismiss Game Saved! with
+OK, choose Load Game and check that the first slot has the new
+label. Select it and click Okay. Look for the second file open,
+archive reads and close in the log. On Options, click Okay again to
+return to the board.
+
+The separate load scene starts with no saves. It checks the first
+Load Game click without requiring Save Game to work. All ten slots
+should be empty. Without the CFile constructor both scenes exit at
+MFC42 ordinal 353 as soon as the game tries to list the slots.
+
+```powershell
+rust-dos-lock shared --name mfc42-load -- python fixtures/run.py fixtures/sorry/load.plan.json --setup portable --arg "installed=$drive" --arg "disc=$disc" --exe $exe --work $runs --name load --no-state-cache
+```

@@ -1,0 +1,506 @@
+{
+ "cycles": 60000,
+ "start_time": "1999-06-01 12:00:00",
+ "drives": {
+  "C": {
+   "arg": "installed",
+   "how": "overlay"
+  },
+  "D": {
+   "arg": "disc",
+   "how": "read-only",
+   "options": "cdrom"
+  }
+ },
+ "setups": {
+  "portable": {
+   "window": "none",
+   "toadforce_gl": false,
+   "renderer": [
+    "video.voodoo.opengl",
+    false
+   ],
+   "answers": {
+    "/api/win32": [
+     "active"
+    ],
+    "/api/status": [
+     "program",
+     "process_depth",
+     "video.voodoo.gpu_2d.direct_grants"
+    ]
+   }
+  }
+ },
+ "stops": [
+  {
+   "ms": 100,
+   "input": [
+    {
+     "type": "wait_mode",
+     "width": 640,
+     "height": 480,
+     "label": "film",
+     "timeout_ms": 15000
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "film",
+    "ms": 4000,
+    "limit_ms": 20000
+   },
+   "shot": "intro",
+   "input": [
+    {
+     "type": "key",
+     "key": "esc"
+    },
+    {
+     "type": "wait_address",
+     "lin": "004EF397",
+     "label": "menu",
+     "timeout_ms": 30000
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "menu",
+    "ms": 6000,
+    "limit_ms": 57000
+   },
+   "shot": "menu",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 318,
+     "y": 48
+    },
+    {
+     "type": "wait_address",
+     "lin": "004E9288",
+     "label": "play",
+     "timeout_ms": 30000
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "play",
+    "ms": 3000,
+    "limit_ms": 85000
+   },
+   "shot": "play",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 90,
+     "y": 218
+    },
+    {
+     "type": "wait_address",
+     "lin": "004E9288",
+     "label": "sorry",
+     "timeout_ms": 30000
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "sorry",
+    "ms": 3000,
+    "limit_ms": 116000
+   },
+   "shot": "sorry",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 318,
+     "y": 48
+    },
+    {
+     "type": "wait_address",
+     "lin": "004E9288",
+     "label": "classic",
+     "timeout_ms": 30000
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "classic",
+    "ms": 3000,
+    "limit_ms": 147000
+   },
+   "shot": "classic",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 314,
+     "y": 220
+    },
+    {
+     "type": "wait_address",
+     "lin": "004F00BC",
+     "label": "red",
+     "timeout_ms": 30000
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "red",
+    "ms": 2000,
+    "limit_ms": 177000
+   },
+   "shot": "red",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 314,
+     "y": 246
+    },
+    {
+     "type": "wait_address",
+     "lin": "004F00BC",
+     "label": "blue",
+     "timeout_ms": 30000
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "blue",
+    "ms": 2000,
+    "limit_ms": 208000
+   },
+   "shot": "blue",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 314,
+     "y": 246
+    },
+    {
+     "type": "wait_address",
+     "lin": "004F00BC",
+     "label": "yellow",
+     "timeout_ms": 30000
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "yellow",
+    "ms": 2000,
+    "limit_ms": 239000
+   },
+   "shot": "yellow",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 314,
+     "y": 246
+    },
+    {
+     "type": "wait_address",
+     "lin": "004F00BC",
+     "label": "green",
+     "timeout_ms": 30000
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "green",
+    "ms": 2000,
+    "limit_ms": 270000
+   },
+   "shot": "green",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 318,
+     "y": 390
+    },
+    {
+     "type": "wait_address",
+     "lin": "004E9288",
+     "label": "done",
+     "timeout_ms": 30000
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "done",
+    "ms": 3000,
+    "limit_ms": 302000
+   },
+   "shot": "done",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 552,
+     "y": 218
+    },
+    {
+     "type": "wait_address",
+     "lin": "004E9288",
+     "label": "teams",
+     "timeout_ms": 30000
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "teams",
+    "ms": 3000,
+    "limit_ms": 333000
+   },
+   "shot": "teams",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 320,
+     "y": 281
+    },
+    {
+     "type": "wait_address",
+     "lin": "004E26AE",
+     "label": "board",
+     "timeout_ms": 30000
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "board",
+    "ms": 5000,
+    "limit_ms": 366000
+   },
+   "shot": "board"
+  },
+  {
+   "after": {
+    "wait": "board",
+    "ms": 15000,
+    "limit_ms": 407000
+   },
+   "shot": "human",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 114,
+     "y": 319
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "board",
+    "ms": 20000,
+    "limit_ms": 417000
+   },
+   "shot": "book",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 330,
+     "y": 330
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "board",
+    "ms": 25000,
+    "limit_ms": 427000
+   },
+   "shot": "save",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 258,
+     "y": 137
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "board",
+    "ms": 27500,
+    "limit_ms": 429500
+   },
+   "shot": "slot",
+   "input": [
+    {
+     "type": "key",
+     "key": "t"
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "board",
+    "ms": 28000,
+    "limit_ms": 430000
+   },
+   "shot": "letter0",
+   "input": [
+    {
+     "type": "key",
+     "key": "e"
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "board",
+    "ms": 28500,
+    "limit_ms": 430500
+   },
+   "shot": "letter1",
+   "input": [
+    {
+     "type": "key",
+     "key": "s"
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "board",
+    "ms": 29000,
+    "limit_ms": 431000
+   },
+   "shot": "letter2",
+   "input": [
+    {
+     "type": "key",
+     "key": "t"
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "board",
+    "ms": 29500,
+    "limit_ms": 431500
+   },
+   "shot": "letter3",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 262,
+     "y": 439
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "board",
+    "ms": 34500,
+    "limit_ms": 436500
+   },
+   "shot": "confirmed",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 405,
+     "y": 438
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "board",
+    "ms": 39500,
+    "limit_ms": 441500
+   },
+   "shot": "bookagain",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 330,
+     "y": 298
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "board",
+    "ms": 44500,
+    "limit_ms": 446500
+   },
+   "shot": "load",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 261,
+     "y": 137
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "board",
+    "ms": 47000,
+    "limit_ms": 449000
+   },
+   "shot": "savedslot",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 261,
+     "y": 438
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "board",
+    "ms": 55000,
+    "limit_ms": 457000
+   },
+   "shot": "restored",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 405,
+     "y": 438
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "board",
+    "ms": 62000,
+    "limit_ms": 464000
+   },
+   "shot": "resumed"
+  }
+ ],
+ "click_settle_ms": 50
+}
