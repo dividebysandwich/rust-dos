@@ -443,6 +443,8 @@ static APIS: &[Api] = &[
     api("CRect_DeflateRect", 2380, 4, deflate_rect),
     api("CObList_RemoveHead", 5621, 0, remove_head),
     api("CWnd_GetCurrentMessage", 3021, 0, current_message),
+    api("CObList_Find", 2762, 2, find_object),
+    api("CObList_RemoveAt", 5607, 1, remove_at),
 ];
 
 // Between the dialog message maps and the graphics wrappers. The
@@ -1357,15 +1359,44 @@ fn add_head(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     put(cpu, obj.wrapping_add(12), count.wrapping_add(1));
     Some(node)
 }
-// The last removal releases the block chain. While other nodes
-// remain, AddHead reuses the position we just removed. See
-// fixtures/probe-mfc42-remove-head.
+// Find starts after a supplied position, even for duplicate objects.
+// See fixtures/probe-mfc42-remove-head.
+fn find_object(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let list = cpu.ecx();
+    let start = if args[1] == 0 {
+        list.wrapping_add(4)
+    } else {
+        args[1]
+    };
+    let mut node = get(cpu, start);
+    let count = get(cpu, list.wrapping_add(12));
+    for _ in 0..count {
+        if node == 0 || get(cpu, node.wrapping_add(8)) == args[0] {
+            return Some(node);
+        }
+        node = get(cpu, node);
+    }
+    Some(0)
+}
+
 fn remove_head(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
     let list = cpu.ecx();
     let node = get(cpu, list.wrapping_add(4));
+    unlink_object(cpu, list, node)
+}
+
+fn remove_at(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    unlink_object(cpu, cpu.ecx(), args[0])?;
+    Some(0)
+}
+
+// The last removal releases the block chain. While other nodes
+// remain, AddHead reuses the position we just removed. See
+// fixtures/probe-mfc42-remove-head.
+fn unlink_object(cpu: &mut Cpu, list: u32, node: u32) -> Option<u32> {
     let count = get(cpu, list.wrapping_add(12));
     if node == 0 || count == 0 {
-        super::fatal(cpu, "MFC42 RemoveHead on an empty list", None);
+        super::fatal(cpu, "MFC42 removal without a list position", None);
         return None;
     }
     let item = get(cpu, node.wrapping_add(8));
@@ -1373,8 +1404,17 @@ fn remove_head(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
         remove_all(cpu, &[])?;
     } else {
         let next = get(cpu, node);
-        put(cpu, list.wrapping_add(4), next);
-        put(cpu, next.wrapping_add(4), 0);
+        let prev = get(cpu, node.wrapping_add(4));
+        if prev == 0 {
+            put(cpu, list.wrapping_add(4), next);
+        } else {
+            put(cpu, prev, next);
+        }
+        if next == 0 {
+            put(cpu, list.wrapping_add(8), prev);
+        } else {
+            put(cpu, next.wrapping_add(4), prev);
+        }
         let free = get(cpu, list.wrapping_add(16));
         put(cpu, node, free);
         put(cpu, list.wrapping_add(16), node);

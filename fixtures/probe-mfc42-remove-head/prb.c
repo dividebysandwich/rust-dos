@@ -61,6 +61,35 @@ static void version(void) {
   }
 }
 static DWORD list[16], first[16], second[16], third[16];
+static void positions(DWORD block) {
+  DWORD *a,*b,*c,*d,*r;
+  one(415,list,block);
+  line("empty=%d",!two(2762,list,first,0));
+  a=(DWORD *)one(996,list,first);
+  b=(DWORD *)one(996,list,second);
+  c=(DWORD *)one(996,list,first);
+  d=(DWORD *)one(996,list,third);
+  line("first=%d after=%d last=%d absent=%d",
+       two(2762,list,first,0)==ptr(c),two(2762,list,first,c)==ptr(a),
+       !two(2762,list,first,a),!two(2762,list,third,d));
+  one(5607,list,c);
+  line("middle=%u links=%d free=%d",list[3],d[0]==ptr(b)&&b[1]==ptr(d),
+       list[4]==ptr(c));
+  r=(DWORD *)one(996,list,first);
+  line("reuse=%d",r==c);
+  one(5607,list,a);
+  line("tail=%u links=%d free=%d",list[3],!b[0]&&list[2]==ptr(b),
+       list[4]==ptr(a));
+  one(5607,list,r);
+  line("head=%u links=%d free=%d",list[3],!d[1]&&list[1]==ptr(d),
+       list[4]==ptr(r));
+  one(5607,list,d);
+  one(5607,list,b);
+  line("last=%u empty=%d free=%d blocks=%d block=%u",list[3],
+       !(list[1]|list[2]),!!list[4],!!list[5],list[6]);
+  zero(715,list);
+}
+
 static void heads(DWORD block) {
   DWORD *a,*b,*c,*again,prev,r;
   one(415,list,block);
@@ -101,6 +130,8 @@ void start(void) {
   one(415,third,1);
   heads(4);
   heads(1);
+  positions(4);
+  positions(1);
   zero(715,third);
   zero(715,second);
   zero(715,first);

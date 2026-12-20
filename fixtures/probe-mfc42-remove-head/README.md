@@ -1,10 +1,15 @@
-# Removing the head of an MFC object list on Windows 98 SE
+# Finding and removing MFC object list entries on Windows 98 SE
 
 Insert three objects, then remove the newest entry. Check the returned
 object, the links and whether the next addition reuses the position.
 Remove all three entries one at a time and check the block chain and
 list links. Add and remove one more object. Repeat with one position
 per block instead of four. No call removes from an empty list.
+
+Find the first occurrence of an object and the next after that position.
+Check misses on an empty list and after the last occurrence. Remove
+middle, tail and head positions with RemoveAt. Check both directions
+of the links, position reuse and final release for both block sizes.
 
 Use an x86 Visual Studio 2019 developer command prompt with PowerShell.
 Set `$src` to this folder, `$build` to an empty private folder,
@@ -24,4 +29,4 @@ rust-dos-lock shared --name mfc-list -- python "$root/tools/guest_probe.py" --ki
 
 The two runs produced `results-win98se.txt` and `results-421.txt`.
 The first line reports the file version from the loaded module in
-the guest. Compare the remaining 13 lines for behaviour.
+the guest. Compare the remaining 27 lines for behaviour.
