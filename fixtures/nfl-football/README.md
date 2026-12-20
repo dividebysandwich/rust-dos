@@ -467,16 +467,19 @@ lock"); exit code 3 means it didn't run.
   `C:\NFLRUN.LOG`, waits 15 s more, starts `C:\NFL\NFL.EXE` in
   `C:\NFL` and ends. No input is given.
 - **How it is timed:** once the log on the copy's disk says "done",
-  `capture.py` copies 86Box's window with BitBlt as fast as it can for
-  30 s (a grab every 1.2 to 1.5 ms) and hashes the emulated screen's
-  part of each grab. It logs every change of that picture with the
+  `capture.py` copies the emulated screen's part of 86Box's window
+  with BitBlt as fast as it can for 30 s (a grab every 1.2 to 1.4 ms)
+  and hashes each grab. It logs every change of that picture with the
   host's time, and the time of the grab before, between which the
-  change came. 86Box keeps its machine at the host's pace, so these
-  times are the machine's. `helmets.txt` names the 13 helmet frames,
-  the game's black window before them and its white window after
-  them; `span.py` takes the span from the first picture that shows a
-  helmet to the first that shows the white coming, as #4730 counts it
-  in rust-dos.
+  change came, and copies the whole window at each change. 86Box runs
+  with Qt's display scaling off (`QT_ENABLE_HIGHDPI_SCALING=0`), so it
+  draws the screen at 1:1 on a host display at any scale, and the
+  hashes are those of the game's own pixels. 86Box keeps its machine at
+  the host's pace, so these times are the machine's. `helmets.txt`
+  names the 13 helmet frames, the game's black window before them and
+  its white window after them; `span.py` takes the span from the first
+  picture that shows a helmet to the first that shows the white coming,
+  as #4730 counts it in rust-dos.
 - **Limits:** 86Box puts a new picture in its window only at the
   emulated screen's refresh, 60 times a second, so each edge is seen up
   to one refresh (16.7 ms) after the game drew it, as on a real monitor.
@@ -489,25 +492,27 @@ lock"); exit code 3 means it didn't run.
 
 ### Results
 
-Six runs from a checkout of b80b478d9, on a host with other agents'
-tests running, logs in `wfw311/results/`. Every run shows the same 13
-helmet frames by hash, with one or two pictures caught while the game
-drew a frame.
+Six runs from a checkout of c577ae3f0, with 86Box 6.0 (build 9001) and
+ROM set 6.0, `NFLRUN16.EXE` with the XXH3-128 above, and the machine's
+`86box.cfg` and disk image with the hashes in each log's header. Each
+ran alone on a quiet host, under the run lock taken exclusive, with no
+cargo, rustc or rust-dos process running at its start or end. Logs are
+in `wfw311/results/`. Every run shows the same 13 helmet frames by
+hash, with up to two pictures caught while the game drew a frame.
 
 | Run | First helmet picture (ms) | First picture after them (ms) | Span (ms) |
 |---|---|---|---|
-| 1 | 16243.9 | 17214.0 | 970.1 |
-| 2 | 14966.2 | 15938.4 | 972.2 |
-| 3 | 14820.8 | 15793.5 | 972.7 |
-| 4 | 14634.6 | 15607.1 | 972.5 |
-| 5 | 14501.7 | 15473.1 | 971.4 |
-| 6 | 15189.5 | 16162.4 | 972.9 |
+| 1 | 13002.6 | 13973.7 | 971.1 |
+| 2 | 12742.7 | 13712.6 | 969.9 |
+| 3 | 12724.8 | 13696.4 | 971.6 |
+| 4 | 13379.4 | 14354.3 | 974.9 |
+| 5 | 12222.7 | 13194.3 | 971.6 |
+| 6 | 12353.0 | 13324.6 | 971.6 |
 
-The span is 970.1 to 972.9 ms, 972.0 ms on average; the grabs place
-each edge within 2 ms. 86Box's toolbar read 100% at both edges of
-runs 2 to 6. In run 1 it read 59% and 48% for the two seconds before
-the first helmet frame, when the grabs also stopped for 1.25 s, and
-100% at the end; its span is the shortest, 1.3 ms below the next. #4730
-quotes 970.9 ms from two earlier runs on the same machine with the same
-method, which hashed the whole window (#4700), and gives 920.3 ms for
-rust-dos with the game fix's Windows 3.1 costs.
+The span is 969.9 to 974.9 ms, 971.8 ms on average; the grabs place
+each edge within 2.1 ms. 86Box's toolbar read 100% in every run, in the
+two pictures of the whole window before the first helmet frame (about
+1.4 s and 0.1 s before it), at both edges and just after. #4730 quotes
+970.9 ms from two earlier runs on the same machine, which hashed the
+whole window (#4700), and gives 920.3 ms for rust-dos with the game
+fix's Windows 3.1 costs.
