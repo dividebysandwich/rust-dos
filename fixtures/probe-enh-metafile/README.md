@@ -975,8 +975,9 @@ emulator's printer gives back the LaserJet's answers
 (`draw::blit_answer`).
 
 `EDGE.EXE` (`edge.c`; `results-edge-win98se-86box.txt`,
-`results-edge-trio64-win98se-86box.txt`) checks what the evidence pass
-on those found unprobed:
+`results-edge-trio64-win98se-86box.txt`; the `-run2` logs are the
+version before `prn16.c` started its page, the `-run1` logs an earlier
+one) checks what the evidence pass on those found unprobed:
 
 - **Coordinates past 16 bits.** `BitBlt` and `StretchBlt` keep the low
   16 bits of a coordinate: at 65534 a copy draws at -2, at 0x80000001
@@ -994,9 +995,10 @@ on those found unprobed:
   ("edge back mono from 1,0 by -4,1: 1"). The pixels read from past the
   edge differ from run to run and between the cards: "edge back mono
   from 0,2 by 1,-8: 1 err 87 column 1010110011111111" in
-  `results-edge-win98se-86box.txt`, "1010111011111111" in the ViRGE's
-  first run (`results-edge-run1-win98se-86box.txt`, whose `PRN16.EXE`
-  named the LaserJet's driver itself) and in the Trio64's second,
+  `results-edge-run2-win98se-86box.txt`, "1010111011111111" in
+  `results-edge-win98se-86box.txt`, in the ViRGE's first run
+  (`results-edge-run1-win98se-86box.txt`, whose `PRN16.EXE` named the
+  LaserJet's driver itself) and in the Trio64's `-run2`,
   "1010111111111111" in the Trio64's first
   (`results-edge-run1-trio64-win98se-86box.txt`). The emulator's are
   black (#4748).
@@ -1010,13 +1012,12 @@ on those found unprobed:
   into its information context give back 0 ("edge printer from mono into
   the IC rop CC0020: 4x6 0/0"). Win16's blits into it, from `PRN16.EXE`
   (`prn16.c`, Open Watcom's `wcl`), which `EDGE.EXE` runs, give back
-  what Win32's do ("prn16 mono to the printer: 4x6 4 4x4 5 5x5 5 5x6 0
-  4x7 1 4x5 0 8x9 1; BitBlt 4x5 0"). Its `StartPage` failed, though
-  ("prn16 StartDoc 1 StartPage -1": `prn16.c` calls it inside the
-  `wsprintf` that also calls `StartDoc`, and it most likely ran first),
-  so these blits ran in a job with no page; with a monochrome bitmap and
-  one of the screen's format as sources the page makes no difference to
-  Win32's answers, but Win16 on a page is unprobed. `WRAP2.EXE` prints a
+  on a page what Win32's do, on both cards ("prn16 StartDoc 1 StartPage
+  1", "prn16 mono to the printer: 4x6 4 4x4 5 5x5 5 5x6 0 4x7 1 4x5 0
+  8x9 1; BitBlt 4x5 0"). In the `-run2` logs `prn16.c` called
+  `StartPage` inside the `wsprintf` that also called `StartDoc`, which
+  ran it first and failed ("prn16 StartDoc 1 StartPage -1"): the same
+  answers in a job with no page. `WRAP2.EXE` prints a
   page with one blit from a window, the screen and a display DC: each
   gives back 0 and leaves error 87 in a new DC, and the page has the
   blit ("wrap2 page from a window: 0 err 87, file 47655 bytes" against
@@ -1040,12 +1041,69 @@ a section into a bitmap of GDI's, a window or the printer they give
 back 1 ("mirr 8-bit section to screen-format: -4x6 from -4x5 1/0"
 against "4x6 from 4x5 5/0"), into the printer with error 87.
 
-`MORE.EXE` (`more.c`) is written for the cases evidence pass 26 found
-unprobed (the printer with no document, before `StartPage`, between
-pages, after `EndDoc`, in a y-up mapping and its information context;
-same-way negative sizes from the screen, between 24-bit sections,
-through NOTSRCCOPY and their pixels; `PatBlt` past 16 bits) but has no
-Windows log yet: its first run on the ViRGE gave no log in 25 minutes.
+`MORE.EXE` (`more.c`, Open Watcom's `wcl386`;
+`results-more-win98se-86box.txt` on the S3 ViRGE,
+`results-more-trio64-win98se-86box.txt` on the S3 Trio64
+(`--set Video.gfxcard=s3_trio64_pci`), the same line for line) runs the
+cases evidence pass 26 found unprobed. Each blit into the LaserJet is
+made in a new printer DC:
+
+- **Off a page.** With no document, before `StartPage`, after Windows
+  3.0's `Escape(STARTDOC)`, between `EndPage` and the next `StartPage`
+  and after `EndDoc`, the answers are those before `StartPage`: from a
+  monochrome bitmap as on a page, from a section 1, from a window or a
+  display DC 0. None leaves error 87 ("more printer before StartPage
+  from a window: 4x6 from 4x5 0/0", "from 8-bit section: ... -4x6 from
+  4x5 1/0"), where on a page they do ("edge printer from a window rop
+  CC0020: 4x6 0/87"). The emulator leaves 87 only on a page
+  (`draw::blit_answer`).
+- **The driver's faults.** Between `EndPage` and the next `StartPage`,
+  the LaserJet's driver faults ("This program has performed an illegal
+  operation") in a stretch from a monochrome bitmap to 8x9, or mirrored
+  one way, in a mirrored stretch from a section, and in `PatBlt` from
+  any of them. `MORE.EXE` runs those states' cases in a copy of itself
+  (`MORE.EXE c STATE SOURCE CASE`), stops a copy that hasn't ended in
+  15 seconds, and logs "fault" ("more printer after EndPage from mono:
+  ... 8x9 from 4x5 fault"). The first version, which ran every case in
+  one process, stopped at the first fault, which is why it gave no log.
+  The emulator answers those blits as it does off a page; a program
+  that makes them on Windows 98 SE ends there (#4792).
+- **Mappings.** The answers go by the sizes in device units: a mapping
+  that flips one axis mirrors the blit, and one that scales stretches
+  it, into a memory DC and the printer alike, and so does a flipping
+  mapping of the source ("more mapped mono to mono target y flipped:
+  4x6 from 4x5 1/0", "8-bit section to screen-format target scaled 2:
+  4x6 from 4x5 5/0 ...; BitBlt 4x5 5/0", "8-bit section to the printer
+  source y flipped: 4x6 from 4x5 1/87"). On the LaserJet's page in
+  MM_LOENGLISH (y up, three dots a unit) every blit from a monochrome
+  bitmap is a stretch other than by one pixel and gives back 1, and
+  from a section a logical height of -6 is a stretch down ("more
+  printer y-up page from 8-bit section: ... 4x-6 from 4x5 5/0"), which
+  only a scale other than 1 gives. The emulator went by logical sizes,
+  and set the printer's mapping modes for the screen's 96 dots an inch;
+  it goes by device units now (`draw::device_rect`), and a printer DC's
+  mapping modes take the printer's dots an inch (`dc::extents_of`).
+- **The information context.** Every blit gives back 0 without an
+  error, from windows and display DCs too, and `PatBlt` 1, but 0 in the
+  one case made while the probe held a window's DC from `GetDC` ("more
+  printer the IC from a window: ...; PatBlt 0/0"), on both cards, for
+  no reason the logs settle (#4792). The emulator gives 1.
+- **Negative sizes the same way.** From the screen, between 24-bit
+  sections and through NOTSRCCOPY they count as their sizes, as `MIRR`
+  found, but from a 24-bit section into a monochrome bitmap and back 1
+  ("more negative mono to mono: 4x6 from 4x5 4 9A68069B not 4 -4x6 from
+  -4x5 4 00000000 not 4", "24-bit section to mono: 4x6 from 4x5 1"; the
+  hex is a sum of the target's top-left 10 by 10 pixels, after a copy
+  from a source with one white pixel). The emulator gives the same
+  answers and sums.
+- **`PatBlt` past 16 bits.** It keeps 16 bits of each coordinate and
+  size, as `BitBlt` does ("more PatBlt at 65534: 1 row
+  0011111111111111", "width 65539: 1 row 0001111111111111"). The
+  emulator kept 32 (a `PatBlt` at 65534 drew nothing); it keeps 16 now
+  (`draw::pat_blt_api`).
+
+`MORE.EXE` also names each case in `C:\EMFPRB\MOREP.TXT` before it runs
+it, so a run that stops shows where.
 
 `ERRS.EXE` (`errs.c`; `results-errs-win98se-86box.txt`,
 `results-errs-trio64-win98se-86box.txt`, the same on both cards) logs
@@ -1056,10 +1114,11 @@ blits ("errs mono to mono first T: T1/0 G1/0 S1/0 H1/0 T1/87"); the
 emulator leaves none (#4669). Their answers are the emulator's.
 
 The emulator gives the same answers as Windows for all of these
-probes. The errors differ where #4669 says, the pixels read past a
-bitmap's edge where #4748 says, and `WRAP2.EXE`'s page files aren't
-written: the emulator's printer sends its pages to its own output (the
-`[printer]` settings), not to the DOCINFO's file.
+probes, but for `MORE.EXE`'s faults and its one `PatBlt` into the
+information context (#4792). The errors differ where #4669 says, the
+pixels read past a bitmap's edge where #4748 says, and `WRAP2.EXE`'s
+page files aren't written: the emulator's printer sends its pages to
+its own output (the `[printer]` settings), not to the DOCINFO's file.
 
 ## Skipper & Skito's own pages
 
@@ -1178,3 +1237,17 @@ on the S3 ViRGE 24, where the probe's 24-bit pass matches but for the
 compatible DC and the run that read ones (above).
 
 None of the game's metafiles has turned text.
+
+## Cases no probe has run
+
+The evidence passes on #4509 found cases its blit rules reach that no
+probe here ran, such as other ROPs, other desktops, other mapping modes
+and the emulator's own callers. The emulator does there what the rules
+give. #4792 lists them, with the LaserJet's faults and its
+information context's `PatBlt` above.
+
+The S3 Trio64 runs of `EDGE.EXE` and `MORE.EXE` boot a copy of the
+image on which Windows 98 SE had found the Trio64 and installed its
+driver in one earlier boot, stopped at its "restart your computer"
+question, with `AutoScan=0` in `MSDOS.SYS` so that the next boot doesn't
+stop in ScanDisk.

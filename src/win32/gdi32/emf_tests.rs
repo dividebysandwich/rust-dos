@@ -3977,7 +3977,11 @@ fn a_stretch_by_one_pixel_gives_back_the_sources_rows_or_width() {
 /// 1/0", "from mono before StartPage rop CC0020: 4x6 4/0 4x4 5/0 5x6
 /// 0/0", "from a display DC rop CC0020: 4x6 0/87", "from mono into the
 /// IC rop CC0020: 4x6 0/0 4x4 0/0", "from 8-bit section into the IC rop
-/// CC0020: 4x6 0/0".
+/// CC0020: 4x6 0/0"; in results-more-win98se-86box.txt the other sizes
+/// before StartPage ("more printer before StartPage from mono: ... 5x5
+/// from 4x5 5/0 5x6 from 4x5 0/0 3x6 from 4x5 4/0 ... -4x6 from 4x5 1/0
+/// ...; BitBlt 7x9 0/0", "from 8-bit section: 4x6 from 4x5 1/0 ...")
+/// and outside a job ("more printer no document from 8-bit section").
 #[test]
 fn blits_into_the_printer_give_back_what_the_laserjets_do() {
     let mut m = Machine::new("printer answers");
@@ -4041,6 +4045,205 @@ fn blits_into_the_printer_give_back_what_the_laserjets_do() {
         let r = [ic, 100, 100, 4, 5, from, 1, 1, SRCCOPY];
         assert_eq!(m.call("BitBlt", &r), 0, "into the IC");
     }
+}
+
+/// `MORE.EXE`'s answers, replayed: into the HP LaserJet with no document,
+/// before StartPage, after Windows 3.0's Escape(STARTDOC), between pages,
+/// after EndDoc, on a page in MM_LOENGLISH (y up) and into its
+/// information context, each case in a new printer DC; blits under a
+/// mapping that flips or scales one DC; the same-way negative sizes'
+/// answers; and PatBlt past 16 bits. Every line of
+/// results-more-win98se-86box.txt and
+/// results-more-trio64-win98se-86box.txt, a display DC standing for a
+/// window and the screen. Left out: the blits the LaserJet's driver
+/// faulted in ("fault"), and PatBlt into the information context while
+/// a window's DC was held, which gave back 0 for no reason the logs
+/// settle (README, "MORE.EXE").
+#[test]
+fn more_blits_give_back_what_windows_98_does() {
+    let logs = [
+        include_str!("../../../fixtures/probe-enh-metafile/results-more-win98se-86box.txt"),
+        include_str!("../../../fixtures/probe-enh-metafile/results-more-trio64-win98se-86box.txt"),
+    ];
+    let mut m = Machine::new("more");
+    let display = display_dc(&mut m);
+    // The emulator's printer at the HP LaserJet's 300 dots an inch, for
+    // MM_LOENGLISH's scale.
+    let p = laserjet(&mut m);
+    assert_eq!(super::print::dpi(&m.cpu), 300);
+    m.call("DeleteDC", &[p]);
+    let make = |m: &mut Machine, name: &str, size: u32| match name {
+        "mono" => mono_bitmap(m, size, size),
+        "screen-format" => {
+            let dc = m.call("CreateCompatibleDC", &[0]);
+            let bitmap = m.call("CreateCompatibleBitmap", &[display, size, size]);
+            m.call("SelectObject", &[dc, bitmap]);
+            dc
+        }
+        "8-bit section" => two_colour_section(m, 8, size, size),
+        // MORE.EXE's 24-bit sections are 12 by 12, targets too.
+        "24-bit section" => two_colour_section(m, 24, 12, 12),
+        "a window" | "the screen" | "a display DC" => display_dc(m),
+        _ => panic!("{name}"),
+    };
+    let size = |v: &str| {
+        let (w, h) = v.split_once('x').unwrap();
+        [w.parse::<i32>().unwrap(), h.parse::<i32>().unwrap()]
+    };
+    // The cases of a line: the target's and the source's sizes (the
+    // source's 0 for BitBlt, both 0 for PatBlt) and "answer/error".
+    let cases = |text: &str| -> Vec<([i32; 2], [i32; 2], String)> {
+        let mut out = Vec::new();
+        for (i, part) in text.split("; ").enumerate() {
+            let words: Vec<&str> = part.split_whitespace().collect();
+            if i == 0 {
+                for c in words.chunks(4) {
+                    out.push((size(c[0]), size(c[2]), c[3].to_string()));
+                }
+            } else if words[0] == "BitBlt" {
+                out.push((size(words[1]), [0, 0], words[2].to_string()));
+            } else {
+                out.push(([0, 0], [0, 0], words[1].to_string()));
+            }
+        }
+        out
+    };
+    let mut lines = 0;
+    for line in logs.iter().flat_map(|l| l.lines()) {
+        if let Some(rest) = line.strip_prefix("more printer ") {
+            let (head, text) = rest.split_once(": ").unwrap();
+            let (state, from) = head.split_once(" from ").unwrap();
+            for (k, (d, s, want)) in cases(text).into_iter().enumerate() {
+                if want == "fault" || (state == "the IC" && from == "a window" && k == 14) {
+                    continue;
+                }
+                let p = if state == "the IC" {
+                    let name = laserjet_name(&mut m);
+                    m.call("CreateICA", &[0, name, 0, 0])
+                } else {
+                    laserjet(&mut m)
+                };
+                let source = make(&mut m, from, 12);
+                let doc = m.words(0xB80, &[20, 0, 0, 0, 0]);
+                if !matches!(state, "no document" | "the IC" | "Escape STARTDOC") {
+                    assert!(m.call("StartDocA", &[p, doc]) as i32 > 0);
+                }
+                if matches!(state, "after EndPage" | "y-up page") {
+                    m.call("StartPage", &[p]);
+                }
+                match state {
+                    "after EndPage" => _ = m.call("EndPage", &[p]),
+                    "after EndDoc" => _ = m.call("EndDoc", &[p]),
+                    // MM_LOENGLISH.
+                    "y-up page" => _ = m.call("SetMapMode", &[p, 4]),
+                    // STARTDOC, with the document's name.
+                    "Escape STARTDOC" => {
+                        let name = m.words(0xBC0, &[u32::from_le_bytes(*b"more"), 0]);
+                        m.call("Escape", &[p, 10, 4, name, 0]);
+                    }
+                    _ => {}
+                }
+                let y = if state == "y-up page" { -100i32 } else { 100 };
+                crate::win32::set_last_error(&mut m.cpu, 0);
+                let r = if s != [0, 0] {
+                    let r = [p, 100, y as u32, d[0] as u32, d[1] as u32, source, 5, 1];
+                    let r = [&r[..], &[s[0] as u32, s[1] as u32, SRCCOPY]].concat();
+                    m.call("StretchBlt", &r)
+                } else if d != [0, 0] {
+                    let at = if d == [4, 5] { 1 } else { 0 };
+                    let (w, h) = (d[0] as u32, d[1] as u32);
+                    m.call("BitBlt", &[p, 100, 100, w, h, source, at, at, SRCCOPY])
+                } else {
+                    m.call("PatBlt", &[p, 100, 100, 4, 5, 0x0000_0042])
+                };
+                let err = crate::win32::last_error(&mut m.cpu);
+                assert_eq!(format!("{r}/{err}"), want, "{line}: case {k}");
+                m.call("AbortDoc", &[p]);
+                m.call("DeleteDC", &[p]);
+            }
+        } else if let Some(rest) = line.strip_prefix("more mapped ") {
+            let (head, text) = rest.split_once(": ").unwrap();
+            let (from, rest) = head.split_once(" to ").unwrap();
+            let how = ["target y flipped", "target x flipped", "target scaled 2"]
+                .into_iter()
+                .chain(["source y flipped"])
+                .position(|h| rest.ends_with(h))
+                .unwrap();
+            let to = rest.split(" target ").next().unwrap();
+            let to = to.split(" source ").next().unwrap();
+            for (k, (d, s, want)) in cases(text).into_iter().enumerate() {
+                let source = make(&mut m, from, 12);
+                let target = if to == "the printer" {
+                    let p = laserjet(&mut m);
+                    let doc = m.words(0xB80, &[20, 0, 0, 0, 0]);
+                    assert!(m.call("StartDocA", &[p, doc]) as i32 > 0);
+                    m.call("StartPage", &[p]);
+                    p
+                } else {
+                    make(&mut m, to, 16)
+                };
+                let mapped = if how == 3 { source } else { target };
+                // MM_ANISOTROPIC, one window unit to one or two device
+                // units, turned round as `how` says.
+                let (ex, ey) = [(1, -1), (-1, 1), (2, 2), (1, -1)][how];
+                let (ox, oy) = [(0, 15), (15, 0), (0, 0), (0, 11)][how];
+                m.call("SetMapMode", &[mapped, 8]);
+                m.call("SetWindowExtEx", &[mapped, 1, 1, 0]);
+                m.call("SetViewportExtEx", &[mapped, ex as u32, ey as u32, 0]);
+                m.call("SetViewportOrgEx", &[mapped, ox, oy, 0]);
+                crate::win32::set_last_error(&mut m.cpu, 0);
+                let r = if s != [0, 0] {
+                    let x = if s[0] < 0 { 5 } else { 1 };
+                    let r = [target, 0, 0, d[0] as u32, d[1] as u32, source, x, 1];
+                    let r = [&r[..], &[s[0] as u32, s[1] as u32, SRCCOPY]].concat();
+                    m.call("StretchBlt", &r)
+                } else {
+                    m.call("BitBlt", &[target, 0, 0, 4, 5, source, 1, 1, SRCCOPY])
+                };
+                let err = crate::win32::last_error(&mut m.cpu);
+                assert_eq!(format!("{r}/{err}"), want, "{line}: case {k}");
+                if to == "the printer" {
+                    m.call("AbortDoc", &[target]);
+                }
+            }
+        } else if let Some(rest) = line.strip_prefix("more negative ") {
+            // "4x6 from 4x5 4 9A68069B not 4": the answers of SRCCOPY and
+            // NOTSRCCOPY; the pixels are the next test's.
+            let (head, text) = rest.split_once(": ").unwrap();
+            let (from, to) = head.split_once(" to ").unwrap();
+            let words: Vec<&str> = text.split_whitespace().collect();
+            for c in words.chunks(7) {
+                let (d, s) = (size(c[0]), size(c[2]));
+                for (rop, want) in [(SRCCOPY, c[3]), (0x0033_0008, c[6])] {
+                    let source = make(&mut m, from, 12);
+                    let target = make(&mut m, to, 16);
+                    let at = |v: i32, far: u32| if v < 0 { far } else { 0 };
+                    let r = [target, at(d[0], 8), at(d[1], 8), d[0] as u32, d[1] as u32];
+                    let from_at = [source, at(s[0], 5).max(1), at(s[1], 6).max(1)];
+                    let r = [&r[..], &from_at, &[s[0] as u32, s[1] as u32, rop]].concat();
+                    assert_eq!(m.call("StretchBlt", &r).to_string(), want, "{line}");
+                }
+            }
+        } else if let Some(rest) = line.strip_prefix("more PatBlt ") {
+            // "at 65534: 1 row 0011111111111111", "width 65539: 1 row ...".
+            let (what, got) = rest.split_once(": ").unwrap();
+            let (x, w) = match what.split_once(' ').unwrap() {
+                ("at", x) => (x.parse::<i32>().unwrap() as u32, 4),
+                ("width", w) => (0, w.parse::<u32>().unwrap()),
+                _ => panic!("{line}"),
+            };
+            let t = mono_bitmap(&mut m, 16, 16);
+            m.call("PatBlt", &[t, 0, 0, 16, 16, 0x00FF_0062]);
+            let r = m.call("PatBlt", &[t, x, 0, w, 1, 0x0000_0042]);
+            let row = row_bits(&mut m, t, 16);
+            let row: String = row.iter().map(|b| b.to_string()).collect();
+            assert_eq!(format!("{r} row {row}"), got, "{line}");
+        } else {
+            continue;
+        }
+        lines += 1;
+    }
+    assert_eq!(lines, 2 * 54);
 }
 
 /// The emulator's own callers keep all 32 bits: OLE's `IPicture::Render`

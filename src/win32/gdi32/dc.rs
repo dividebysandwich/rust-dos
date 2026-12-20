@@ -1694,9 +1694,14 @@ pub fn get_bounds_rect(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 
 /// The window and viewport extents a mapping mode sets, as Windows 95
 /// has them: the viewport is an inch of LOGPIXELSX by LOGPIXELSY, the
-/// window that inch in the mode's units, with y going up.
-fn extents_of(mode: u32) -> Option<((i32, i32), (i32, i32))> {
-    let dpi = (DPI as i32, DPI as i32);
+/// window that inch in the mode's units, with y going up. `dpi` is the
+/// device's: the screen's, or the printer's dots an inch, as the HP
+/// LaserJet's 300 make a unit of MM_LOENGLISH three dots ("more printer
+/// y-up page from mono: 4x6 from 4x5 1/0 ...", "from 8-bit section: ...
+/// 4x-6 from 4x5 5/0" in results-more-win98se-86box.txt, which only a
+/// scale other than 1 gives).
+fn extents_of(mode: u32, dpi: u32) -> Option<((i32, i32), (i32, i32))> {
+    let dpi = (dpi as i32, dpi as i32);
     let units = match mode {
         MM_TEXT => return Some(((1, 1), (1, 1))),
         MM_LOMETRIC | MM_ISOTROPIC => 254,
@@ -1719,7 +1724,8 @@ pub fn set_map_mode(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     Some(
         with(cpu, args[0], |d| {
             let old = d.attrs.map_mode;
-            if let Some((w, v)) = extents_of(mode) {
+            let dpi = d.print.0.as_ref().map_or(DPI, |p| p.dpi);
+            if let Some((w, v)) = extents_of(mode, dpi) {
                 d.attrs.window_ext = w;
                 d.attrs.viewport_ext = v;
             }

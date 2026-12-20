@@ -1647,7 +1647,7 @@ static APIS: &[Api] = &[
     stdcall("Arc", 111, 9, draw::arc),
     stdcall("Pie", 337, 9, draw::pie),
     stdcall("Chord", 119, 9, draw::chord),
-    stdcall("PatBlt", 335, 6, draw::pat_blt),
+    stdcall("PatBlt", 335, 6, draw::pat_blt_api),
     stdcall("BitBlt", 114, 9, draw::bit_blt_api),
     stdcall("StretchBlt", 423, 11, draw::stretch_blt_api),
     stdcall("MaskBlt", 327, 12, not_implemented),

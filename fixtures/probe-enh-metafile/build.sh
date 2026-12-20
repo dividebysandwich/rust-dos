@@ -140,7 +140,9 @@ if command -v wcl >/dev/null; then
     # ERRS.EXE, the cases the evidence pass found unprobed (README,
     # "DELE16.EXE"):
     wcl -q -bt=windows -l=windows -zW -fe=PRN16.EXE prn16.c
-    for p in edge wrap2 prnwin mirr errs; do
+    # MORE.EXE, the cases evidence pass 26 found unprobed (README,
+    # "DELE16.EXE"):
+    for p in edge wrap2 prnwin mirr errs more; do
         INCLUDE="$WATCOM/h:$WATCOM/h/nt" wcl386 -q -bt=nt -l=nt_win \
             -fe="$(echo $p | tr a-z A-Z).EXE" $p.c
     done
