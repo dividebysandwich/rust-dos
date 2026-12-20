@@ -13,8 +13,16 @@ Read emulator.log for the last MFC42 call and the missing ordinal.
 At 2000 ms the game has already returned to DOS. This checks only
 startup, and a completed run does not mean the game is playable.
 
+On main cb790c3a2, missing MFC42 ordinal 1134 appears on the DOS
+screen and in the log.
+
+| Stop (ms) | Emulated time (ns) | Instructions | Picture | Named answers |
+|---|---|---|---|---|
+| 2000 | 2000000050 | 3063 | `31ebad6aede1a2c16e178d846a9f179f` | `545882d8df515788c1455f0d1cfe13b1` |
+
 On c903f2ba2 the call to AfxEnableControlContainer succeeds and the
-next missing MFC42 ordinal is 1651.
+game updates its window. The log reports missing MFC42 ordinal 1651.
+Switching back to text mode leaves only the DOS prompt on screen.
 
 | Stop (ms) | Emulated time (ns) | Instructions | Picture | Named answers |
 |---|---|---|---|---|
