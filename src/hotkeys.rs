@@ -1270,7 +1270,11 @@ mod tests {
                 "{}",
                 profile.name()
             );
-            let others = [(true, false, false), (true, true, true), (false, true, true)];
+            let others = [
+                (true, false, false),
+                (true, true, true),
+                (false, true, true),
+            ];
             for (ctrl, alt, shift) in others {
                 assert_eq!(
                     table.action(ctrl, alt, shift, h),

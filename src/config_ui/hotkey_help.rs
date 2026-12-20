@@ -15,10 +15,12 @@ use super::draw::{self, Grid, Layout};
 use crate::hotkeys::{Action, Combo, Hotkeys};
 use crate::video::Frame;
 
-/// The groups the list shows, in this order. The actions in none of them
-/// follow under "More", in the order of `Action::ALL`.
-const GROUPS: &[(&str, &[Action])] = &[
+/// The groups the list shows, in this order, with the titles for the
+/// short names' columns where the full one is too wide. The actions in
+/// none of them follow under "More", in the order of `Action::ALL`.
+const GROUPS: &[(&str, &str, &[Action])] = &[
     (
+        "Save states",
         "Save states",
         &[
             Action::SaveState,
@@ -28,9 +30,10 @@ const GROUPS: &[(&str, &[Action])] = &[
             Action::SaveStatesPage,
         ],
     ),
-    ("Settings", &[Action::SettingsWindow]),
+    ("Settings", "Settings", &[Action::SettingsWindow]),
     (
         "Screenshot and recording",
+        "Screenshot, rec.",
         &[
             Action::Screenshot,
             Action::RecordSound,
@@ -39,6 +42,7 @@ const GROUPS: &[(&str, &[Action])] = &[
         ],
     ),
     (
+        "Sound",
         "Sound",
         &[
             Action::VolumeUp,
@@ -49,10 +53,12 @@ const GROUPS: &[(&str, &[Action])] = &[
     ),
     (
         "Time",
+        "Time",
         &[Action::Rewind, Action::FastForward, Action::Pause],
     ),
-    ("Speed", &[Action::Slower, Action::Faster]),
+    ("Speed", "Speed", &[Action::Slower, Action::Faster]),
     (
+        "Window and mouse",
         "Window and mouse",
         &[Action::Fullscreen, Action::MouseCapture],
     ),
@@ -74,6 +80,8 @@ pub struct Entry {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Group {
     pub title: &'static str,
+    /// The title in the short names' columns.
+    pub short_title: &'static str,
     pub entries: Vec<Entry>,
 }
 
@@ -92,15 +100,16 @@ pub fn groups(table: &Hotkeys, rewind: bool) -> Vec<Group> {
         })
     };
     let grouped = |action: &Action| {
-        *action == Action::HotkeyHelp || GROUPS.iter().any(|(_, actions)| actions.contains(action))
+        *action == Action::HotkeyHelp || GROUPS.iter().any(|(.., actions)| actions.contains(action))
     };
     let more: Vec<Action> = Action::ALL.into_iter().filter(|a| !grouped(a)).collect();
     GROUPS
         .iter()
-        .map(|&(title, actions)| (title, actions))
-        .chain(std::iter::once((MORE, more.as_slice())))
-        .map(|(title, actions)| Group {
+        .copied()
+        .chain(std::iter::once((MORE, MORE, more.as_slice())))
+        .map(|(title, short_title, actions)| Group {
             title,
+            short_title,
             entries: actions.iter().filter_map(|&a| entry(a)).collect(),
         })
         .filter(|group| !group.entries.is_empty())
@@ -207,8 +216,17 @@ fn keys_text(keys: &[Combo], short: bool, room: usize) -> String {
 /// A line of a column: a heading, or an action and its keys.
 #[derive(Clone, Copy)]
 enum Line<'a> {
-    Heading(&'static str),
+    Heading(&'a Group),
     Entry(&'a Entry),
+}
+
+/// A group's title in `style`.
+fn group_title(group: &Group, style: Style) -> &'static str {
+    if style.short {
+        group.short_title
+    } else {
+        group.title
+    }
 }
 
 /// How the list is laid out: short names, the font's height and the
@@ -282,10 +300,14 @@ struct Placed<'a> {
 /// The width a line asks for in `style`.
 fn line_width(line: Line, style: Style) -> usize {
     match line {
-        Line::Heading(title) => title.len(),
+        Line::Heading(group) => group_title(group, style).len(),
         Line::Entry(entry) => {
             let label = label(entry.action, style.short);
-            let off = if entry.off { off_note(style.short).len() } else { 0 };
+            let off = if entry.off {
+                off_note(style.short).len()
+            } else {
+                0
+            };
             let keys = keys_text(&entry.keys, style.short, KEY_ROOM.saturating_sub(off)).len();
             style.indent() + label.len() + 2 + keys + off
         }
@@ -306,8 +328,8 @@ fn split<'a>(groups: &'a [Group], columns: usize, most: usize) -> Option<Vec<Vec
             if used > 0 && used + len > height && len <= height {
                 placed.push(Vec::new());
             }
-            let lines = std::iter::once(Line::Heading(group.title))
-                .chain(group.entries.iter().map(Line::Entry));
+            let lines =
+                std::iter::once(Line::Heading(group)).chain(group.entries.iter().map(Line::Entry));
             for line in lines {
                 let used = placed.last().map_or(0, Vec::len);
                 let heading_last = matches!(line, Line::Heading(_)) && used + 1 == height;
@@ -398,12 +420,24 @@ fn draw_help(frame: &mut Frame, own: &[Combo], groups: &[Group]) {
         " Any key, click or button resumes "
     };
     let closes: String = closes.chars().take(cols.saturating_sub(2)).collect();
-    g.text(cols.saturating_sub(closes.len()) / 2, rows - 1, &closes, draw::TEXT);
+    g.text(
+        cols.saturating_sub(closes.len()) / 2,
+        rows - 1,
+        &closes,
+        draw::TEXT,
+    );
 
     let left = 1 + style.pad();
     let inner = cols.saturating_sub(2 * left);
     // The list's own key, across the whole panel.
-    entry_line(&mut g, (left, 1, inner), Action::HotkeyHelp, own, false, style);
+    entry_line(
+        &mut g,
+        (left, 1, inner),
+        Action::HotkeyHelp,
+        own,
+        false,
+        style,
+    );
     if style.short {
         g.text_to(left, 2, "C=Ctrl A=Alt S=Shift", draw::DIM, left + inner);
     }
@@ -412,8 +446,8 @@ fn draw_help(frame: &mut Frame, own: &[Combo], groups: &[Group]) {
         for (row, line) in column.iter().enumerate() {
             let y = TOP_ROWS + row;
             match *line {
-                Line::Heading(title) => {
-                    g.text_to(x, y, title, draw::BRIGHT, x + col_w);
+                Line::Heading(group) => {
+                    g.text_to(x, y, group_title(group, style), draw::BRIGHT, x + col_w);
                 }
                 Line::Entry(entry) => {
                     let at = (x + style.indent(), y, col_w - style.indent());
@@ -726,6 +760,7 @@ mod tests {
             "C+S+H",
             "Prev. slot",
             "C+S+F3",
+            "Screenshot, rec.",
             "Rec. GIF",
             "PrtSc",
             "A+F11 off",
@@ -754,8 +789,15 @@ mod tests {
         ] {
             assert!(large.contains(wanted), "{} in\n{}", wanted, large);
         }
-        for groups_title in ["Save states", "Window and mouse", "More"] {
-            assert!(small.contains(groups_title) && large.contains(groups_title));
+        // Every heading whole, which a column too narrow would cut.
+        for group in &groups {
+            assert!(
+                small.contains(group.short_title),
+                "{} in\n{}",
+                group.short_title,
+                small
+            );
+            assert!(large.contains(group.title), "{} in\n{}", group.title, large);
         }
     }
 
