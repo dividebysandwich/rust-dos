@@ -124,11 +124,12 @@ why it doesn't apply, and that the models are named.
 
 ## After merge
 
-When the pull request's local jobs have ended, have the worker that
-holds its target slot [check for superseded output][cleanup-after-merge].
-If another worker holds that slot, the coordinator asks the holder to
-check it. This is a short check of the pull request's own build output
-and applies only if the work produced local build artifacts.
+When the pull request's jobs in a reusable target slot have ended,
+have the holder [check for superseded output][cleanup-after-merge]. If
+another worker holds the slot, the coordinator asks that worker to
+check it. If the slot has been released, pass any known candidates to
+the next holder through the handoff notes. Follow the normal slot release
+schedule in [Target slots](cargo-targets.md#target-slots).
 
 [cleanup-after-merge]: ../.agents/skills/build-space-cleanup/SKILL.md#check-one-slot-after-a-merge
 
