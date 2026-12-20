@@ -14,6 +14,25 @@ existing parent of the build directory on Linux or macOS. Follow
 [Target slots](../../../docs/cargo-targets.md#target-slots) for the
 Windows C: threshold and when D: is an option.
 
+## Check one slot after a merge
+
+Once the merged pull request's local jobs have ended, the slot holder
+checks the idle slot for superseded output from that work. Use the build
+logs or handoff notes to identify the relevant profiles and artifacts.
+Look for replaced test executables and their symbols, superseded local
+crate outputs, and old incremental directories whose replacement is
+known. Age or size alone does not establish a replacement or ownership.
+
+Verify the candidates as below. Keep reusable dependency caches,
+current build outputs, and files needed for a follow-up or replay. If an
+artifact came from another worktree and its use is unclear, leave it
+for that worktree's owner to verify.
+
+Keep the check to the relevant output in that slot. Before handing off
+a large slot, use the bounded scanner's `--detail PATH` on that slot if
+the handoff needs a fuller inventory. Use the cross-task inventory
+below when the preferred build volume is low.
+
 ## Inventory across tasks
 
 Run the read-only scanner from the repository root with Python 3.

@@ -122,6 +122,17 @@ which resolutions need a local build.
 Then check that each box of the template's checklist is ticked or says
 why it doesn't apply, and that the models are named.
 
+## After merge
+
+When the pull request's jobs in a reusable target slot have ended,
+have the holder [check for superseded output][cleanup-after-merge]. If
+another worker holds the slot, the coordinator asks that worker to
+check it. If the slot has been released, pass any known candidates to
+the next holder through the handoff notes. Follow the normal slot release
+schedule in [Target slots](cargo-targets.md#target-slots).
+
+[cleanup-after-merge]: ../.agents/skills/build-space-cleanup/SKILL.md#check-one-slot-after-a-merge
+
 ## Workers and coordinators
 
 "Routine steps don't need approval" in AGENTS.md says what a worker
