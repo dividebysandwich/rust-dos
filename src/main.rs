@@ -586,12 +586,12 @@ fn main() -> Result<ExitCode, String> {
     let mut state_loaded = false;
     // Rewind (held Alt+F11): the states of the last minutes, which a thread
     // packs, when the next is due (emulated and wall time), the rewinding
-    // going on (the emulated time it started at, and the frames since),
-    // and the game and hardware the states are of.
+    // going on or the pause after it (`rewind_hold`), and the game and
+    // hardware the states are of.
     let rewinder = savestate::rewind::Rewinder::start(settings.rewind_memory << 20);
     let mut rewind_memory = settings.rewind_memory;
     let mut next_capture = (0u64, std::time::Instant::now());
-    let mut rewinding: Option<(u64, u32)> = None;
+    let mut rewinding = rust_dos::rewind_hold::RewindHold::new();
     let mut rewind_of: (Option<String>, Hardware, bool) = (None, machine.clone(), settings.rewind);
     let (state_done, state_results) = std::sync::mpsc::channel::<Result<String, String>>();
     // A slot's save or load from its hotkey, which waits for a frame that
@@ -814,6 +814,31 @@ fn main() -> Result<ExitCode, String> {
             }
         };
     }
+    // Rewind's key let go, or the window lost the keyboard while it was
+    // held: the machine stays paused on the state reached, which the debug
+    // server's journal and the achievements take now.
+    macro_rules! pause_rewind {
+        () => {
+            if rewinding.release() {
+                dbg.state_loaded_elsewhere(&cpu, "rewind");
+                achievements.reset();
+            }
+        };
+    }
+    // The pause after rewinding ends: the machine goes on from the state
+    // shown, holding the keys and buttons the host holds then
+    // (`match_host_input`), as the state holds those held when it was
+    // saved, which the player may have let go since.
+    macro_rules! resume_rewind {
+        () => {
+            if rewinding.resume() {
+                match_host_input(&mut cpu, &mut held, &mut dbg, &mut padmap, &mut osk);
+                pacer.rebase(&mut cpu.bus, std::time::Instant::now());
+                osd.clear_lasting();
+                next_capture = (cpu.bus.clock.now_ns() + REWIND_INTERVAL_NS, std::time::Instant::now());
+            }
+        };
+    }
     for note in stage_notes.iter().filter(|n| n.contains("No headset") || n.contains("can't")) {
         osd.show(note.trim_start_matches("[VR] ").to_string());
     }
@@ -992,13 +1017,9 @@ fn main() -> Result<ExitCode, String> {
                         cpu.bus.mixer.fast_forward = false;
                         osd.clear_lasting();
                     }
-                    if rewinding.take().is_some() {
-                        // The machine goes on from where rewinding got to,
-                        // as when F11 is released.
-                        dbg.state_loaded_elsewhere(&cpu, "rewind");
-                        pacer.rebase(&mut cpu.bus, std::time::Instant::now());
-                        osd.clear_lasting();
-                    }
+                    // Rewinding pauses where it got to, as when its key
+                    // comes up, whose key-up the window may not get.
+                    pause_rewind!();
                 }
                 Event::KeyDown {
                     keycode: Some(keycode),
@@ -1247,22 +1268,28 @@ fn main() -> Result<ExitCode, String> {
                         osd.show(speed_message(new.cycles));
                         continue;
                     }
-                    // Holding rewind's key goes back in time, a step every
-                    // third frame, until the key comes up.
+                    // Holding rewind's key goes back in time, slowly at
+                    // first and faster as it is held (`rewind_hold`), and
+                    // letting it go pauses the machine there. Held again
+                    // in that pause, it goes on back.
                     if action == Some(Action::Rewind) {
-                        if !repeat && !paused && !ui.is_open() && rewinding.is_none() {
+                        if !repeat && !paused && !ui.is_open() && !rewinding.holding() {
                             if achievements.hardcore_active() {
                                 osd.show("Hardcore mode: no rewind while RetroAchievements plays");
                             } else if settings.rewind {
-                                // The keys held stay in `held`: rewinding's
+                                // The keys held stay in `held`: the pause's
                                 // end gives the machine those the host
                                 // holds then (`match_host_input`), but for
                                 // the hotkey's own modifiers.
                                 release_hotkey_mods(&mut cpu, &mut held, &mut dbg, (ctrl, alt, shift));
                                 let now = cpu.bus.clock.now_ns();
-                                rewinder.push(now, savestate::machine::save(&cpu));
-                                rewinding = Some((now, 0));
-                                osd.show_lasting("Rewind");
+                                let press = rewinding.press(now, std::time::Instant::now());
+                                if press == rust_dos::rewind_hold::Press::Started {
+                                    rewinder.push(now, savestate::machine::save(&cpu));
+                                    osd.show_lasting("Rewind");
+                                } else {
+                                    osd.show_lasting(format!("Rewind -{:.1} s", rewinding.back_secs()));
+                                }
                             } else {
                                 osd.show("Rewind is off: the settings window's Emulator page turns it on");
                             }
@@ -1273,7 +1300,7 @@ fn main() -> Result<ExitCode, String> {
                     // Alt+F12 does in DOSBox Staging, until the key comes
                     // up.
                     if action == Some(Action::FastForward) {
-                        if !repeat && !paused {
+                        if !repeat && !paused && !rewinding.paused() {
                             pacer.set_fast_forward(true, &cpu.bus.clock, std::time::Instant::now());
                             cpu.bus.mixer.fast_forward = true;
                             osd.show_lasting("Fast forward");
@@ -1433,6 +1460,26 @@ fn main() -> Result<ExitCode, String> {
                         continue;
                     }
 
+                    // A key ends the pause after rewinding, and goes on to
+                    // the machine, but for Ctrl, Alt, Shift and the
+                    // Windows keys alone: they go down before the rewind
+                    // key held again, and before the key that resumes with
+                    // them held (`match_host_input` keeps them down).
+                    let modifier = matches!(
+                        scancode,
+                        Scancode::LCtrl
+                            | Scancode::RCtrl
+                            | Scancode::LAlt
+                            | Scancode::RAlt
+                            | Scancode::LShift
+                            | Scancode::RShift
+                            | Scancode::LGui
+                            | Scancode::RGui
+                    );
+                    if !modifier {
+                        resume_rewind!();
+                    }
+
                     // The PC key where the host's key is: its scan code
                     // for programs that read the keyboard themselves, and
                     // what the keyboard layout types with it for the BIOS.
@@ -1471,18 +1518,12 @@ fn main() -> Result<ExitCode, String> {
                         osd.clear_lasting();
                         continue;
                     }
-                    // The machine goes on from where rewinding got to.
-                    if ends(Action::Rewind) && rewinding.take().is_some() {
-                        dbg.state_loaded_elsewhere(&cpu, "rewind");
-                        // The state holds the keys held when it was
-                        // saved, which the player may have let go since.
-                        match_host_input(&mut cpu, &mut held, &mut dbg, &mut padmap, &mut osk);
-                        // The game's achievements wait for their conditions
-                        // to be false again.
-                        achievements.reset();
-                        pacer.rebase(&mut cpu.bus, std::time::Instant::now());
-                        osd.clear_lasting();
-                        next_capture = (cpu.bus.clock.now_ns() + REWIND_INTERVAL_NS, std::time::Instant::now());
+                    // The machine stays paused where rewinding got to,
+                    // until the next key, click or button (`resume_rewind`).
+                    // The game's achievements wait for their conditions to
+                    // be false again.
+                    if ends(Action::Rewind) && rewinding.holding() {
+                        pause_rewind!();
                         continue;
                     }
                     // Only keys the machine saw go down come up for it,
@@ -1628,6 +1669,10 @@ fn main() -> Result<ExitCode, String> {
                 // the machine paused.
                 Event::MouseMotion { .. } | Event::MouseButtonDown { .. } | Event::MouseButtonUp { .. }
                     if ui.is_open() || paused => {}
+                // In the pause after rewinding, the mouse's motion doesn't
+                // reach the machine, nor does a button let go: a click
+                // ends the pause (below).
+                Event::MouseMotion { .. } | Event::MouseButtonUp { .. } if rewinding.paused() => {}
 
                 // Captured, the mouse moves the driver's cursor by its
                 // motion; otherwise to where it is on the picture.
@@ -1670,6 +1715,9 @@ fn main() -> Result<ExitCode, String> {
                 }
 
                 Event::MouseButtonDown { mouse_btn, x, y, .. } => {
+                    // A click ends the pause after rewinding, and goes on
+                    // to the machine.
+                    resume_rewind!();
                     clipboard.clear();
                     // A program using the mouse (`uses_mouse!`: the INT 33h
                     // driver, the BIOS's PS/2 mouse as Windows does, or the
@@ -1826,7 +1874,7 @@ fn main() -> Result<ExitCode, String> {
         // Remote debug requests and queued remote input, which goes to the
         // settings window while it is open.
         dbg.divert = ui.is_open();
-        dbg.rewinding = rewinding.is_some();
+        dbg.rewinding = rewinding.holding();
         profile::set_host(Zone::Debug);
         dbg.poll(&mut cpu);
         profile::set_host(Zone::Frontend);
@@ -2013,6 +2061,10 @@ fn main() -> Result<ExitCode, String> {
             // The Stats page's emulated speed leaves out the jump.
             stats.clock_moved(&cpu.bus);
             rewinder.clear();
+            if rewinding.holding() || rewinding.paused() {
+                rewinding.cancel();
+                osd.clear_lasting();
+            }
             achievements.reset();
             if strict_match_loaded {
                 // The window's input queued for the machine goes with the
@@ -2088,6 +2140,20 @@ fn main() -> Result<ExitCode, String> {
             }
         }
 
+        // A gamepad's button pressed ends the pause after rewinding, and goes
+        // on to the machine (the pads below play it in this frame), but for
+        // one the settings window or the on-screen keyboard has. A reset
+        // ends it too, as the machine resets as it runs.
+        let pad_buttons = controllers
+            .iter()
+            .map(|pad| pad_snapshot(pad).buttons)
+            .chain(dbg.remote_pad().map(|pad| pad.buttons))
+            .chain(vr_pad.map(|pad| pad.buttons))
+            .fold(0, |all, buttons| all | buttons);
+        let pad_pressed = rewinding.pad_pressed(pad_buttons);
+        if (pad_pressed && !ui.is_open() && !paused && !osk.keeps_pad()) || cpu.bus.reset_requested {
+            resume_rewind!();
+        }
         // Run the emulated machine up to the wall clock. Emulated time is
         // counted in instructions (see timer.rs), so timer interrupts land on
         // the right instructions however the work is batched between frames.
@@ -2097,7 +2163,7 @@ fn main() -> Result<ExitCode, String> {
         let ui_pauses = ui.pauses_machine() && cpu.bus.net.status().joined().is_none();
         // The machine waits for a slot's save or load, as it was when its
         // key was pressed.
-        let waiting = dbg.paused || ui_pauses || paused || rewinding.is_some() || slot_job.is_some();
+        let waiting = dbg.paused || ui_pauses || paused || rewinding.holding() || rewinding.paused() || slot_job.is_some();
         // The Mixer page plays the sources' last seconds again while the
         // window pauses the program, from their start each time it does.
         cpu.bus.mixer.set_play_preview(ui_pauses && ui.previews_mixer());
@@ -2360,12 +2426,15 @@ fn main() -> Result<ExitCode, String> {
         room_sound.update(room_audio.as_ref());
 
         // Rewind: its states start over for another game or other
-        // hardware, and go when it is turned off; a state is taken every
-        // half second the machine runs, and while Alt+F11 is held, the
-        // machine goes a state back every third frame.
+        // hardware, and go when it is turned off, which ends rewinding and
+        // its pause; a state is taken every half second the machine runs,
+        // and while Alt+F11 is held, the machine goes a state back each
+        // time the pace of the hold (`rewind_hold`) says.
         if rewind_of.0.as_deref() != game.as_ref().map(|g| g.id.as_str()) || rewind_of.1 != machine || rewind_of.2 != settings.rewind {
             rewinder.clear();
             rewind_of = (game.as_ref().map(|g| g.id.clone()), machine.clone(), settings.rewind);
+            pause_rewind!();
+            resume_rewind!();
         }
         if settings.rewind_memory != rewind_memory {
             rewind_memory = settings.rewind_memory;
@@ -2378,23 +2447,32 @@ fn main() -> Result<ExitCode, String> {
             profile::set_host(Zone::Frontend);
             next_capture = (now_ns + REWIND_INTERVAL_NS, std::time::Instant::now());
         }
-        if let Some((started, frames)) = &mut rewinding {
-            *frames += 1;
-            if *frames % 3 == 1 {
-                let back = |at: u64| (started.saturating_sub(at)) as f64 / 1e9;
-                match rewinder.step_back() {
-                    Some((at, state)) => match savestate::machine::load(&mut cpu, &state) {
-                        Ok(()) => {
-                            if let Some(mode) = &mut det {
-                                mode.resync(&cpu);
-                            }
-                            osd.show_lasting(format!("Rewind -{:.1} s", back(at)))
+        let now = std::time::Instant::now();
+        if rewinding.due(now) {
+            match rewinder.step_back() {
+                Some((at, state)) => match savestate::machine::load(&mut cpu, &state) {
+                    Ok(()) => {
+                        if let Some(mode) = &mut det {
+                            mode.resync(&cpu);
                         }
-                        Err(e) => osd.show_lasting(format!("Rewind: {}", e)),
-                    },
-                    None => osd.show_lasting(format!("Rewind -{:.1} s: as far back as it goes", back(cpu.bus.clock.now_ns()))),
+                        rewinding.stepped(now, Some(at));
+                        osd.show_lasting(format!("Rewind -{:.1} s", rewinding.back_secs()))
+                    }
+                    Err(e) => {
+                        rewinding.stepped(now, None);
+                        osd.show_lasting(format!("Rewind: {}", e))
+                    }
+                },
+                None => {
+                    rewinding.stepped(now, None);
+                    osd.show_lasting(format!("Rewind -{:.1} s: as far back as it goes", rewinding.back_secs()))
                 }
             }
+        }
+        // The pause after rewinding says so, unless Alt+Pause's pause
+        // says it is paused (its end shows this again).
+        if !paused && let Some(message) = rewinding.pause_message() {
+            osd.show_lasting(message);
         }
 
         if let Some(stall) = rust_dos::timer::test_stall(cpu.bus.clock.now_ns()) {
