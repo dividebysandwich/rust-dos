@@ -17,12 +17,13 @@
 //! DirectDraw helpers there at the next start; with them it leaves them
 //! as a real machine with a newer DirectX does.
 //!
-//! Each file has a version resource and no exports: the two D3DIM DLLs
-//! with a DllMain that returns TRUE and relocations, so that they load
-//! wherever there is room as the real ones do, DDRAW16.DLL a 16-bit DLL
-//! whose LibMain returns 1, DDHELP.EXE a program that ends at once, and
-//! DSOUND.VXD a version-only LE file. The loader makes D3DXOF.DLL from
-//! its built-in exports, including DirectXFileCreate.
+//! Each file has a version resource and, but for the NAT helpers, no
+//! exports: the two D3DIM DLLs with a DllMain that returns TRUE and
+//! relocations, so that they load wherever there is room as the real ones
+//! do, DDRAW16.DLL a 16-bit DLL whose LibMain returns 1, DDHELP.EXE a
+//! program that ends at once, and DSOUND.VXD a version-only LE file. The
+//! loader makes D3DXOF.DLL from its built-in exports, including
+//! DirectXFileCreate.
 //!
 //! The NAT helpers come with DirectX 8.1: its redistributable for Windows
 //! 9x (DX81eng.exe) copies them to the system directory (directx.inf's file
@@ -32,8 +33,9 @@
 //! Strike runs that check at start and said it needed DirectX 8.1 without
 //! the file (#3895). DirectPlay 8 reaches the helpers through COM, which
 //! the built-in DPNET.DLL doesn't, so they are made as the D3DIM DLLs are,
-//! with DllMain alone, and only where the registry's DirectX is 8.1 or
-//! later: Windows 98 and 98 SE's 9.0c has them, Windows 95's 8.0a doesn't.
+//! with the two functions that register them added (`nat_helper`), and
+//! only where the registry's DirectX is 8.1 or later: Windows 98 and 98
+//! SE's 9.0c has them, Windows 95's 8.0a doesn't.
 
 use super::verdll;
 use super::version::WindowsVersion;
@@ -46,11 +48,15 @@ use rust_dos_pe::{self as pe, Builder};
 const D3DIM_BASE: u32 = 0x7EAC_0000;
 const D3DIM700_BASE: u32 = 0x5666_0000;
 const DDHELP_BASE: u32 = 0x0100_0000;
-/// Where the NAT helpers want to be loaded. The real ones ask for
-/// 0x00400000, where programs go, and are always moved; these ask for
+/// The NAT helpers, and where each wants to be loaded. The real ones ask
+/// for 0x00400000, where programs go, and are always moved; these ask for
 /// places that are free in most processes, and move where they aren't.
-const DPNHPAST_BASE: u32 = 0x6FE8_0000;
-const DPNHUPNP_BASE: u32 = 0x6FEA_0000;
+const NAT_HELPERS: [(&str, u32); 2] =
+    [("DPNHPAST.DLL", 0x6FE8_0000), ("DPNHUPNP.DLL", 0x6FEA_0000)];
+/// The functions of the real NAT helpers that register them, with their
+/// ordinals there.
+const NAT_HELPER_REGISTRATION: [(&str, u16); 2] =
+    [("DllRegisterServer", 2), ("DllUnregisterServer", 5)];
 /// DirectX 8.1's file version, the first DirectX with the NAT helpers.
 const DIRECTX_8_1: [u16; 4] = [4, 8, 1, 0];
 
@@ -76,17 +82,35 @@ pub fn files(windows: WindowsVersion) -> Vec<(String, Vec<u8>)> {
         ("DSOUND.VXD".to_string(), dsound_vxd(windows)),
     ];
     if super::version::directx(windows).file >= DIRECTX_8_1 {
-        for (name, base) in [("DPNHPAST.DLL", DPNHPAST_BASE), ("DPNHUPNP.DLL", DPNHUPNP_BASE)] {
-            files.push((name.to_string(), d3dim(name, base, windows)));
+        for (name, base) in NAT_HELPERS {
+            files.push((name.to_string(), nat_helper(name, base, windows)));
         }
     }
     files
 }
 
-/// A D3DIM DLL, or a NAT helper, named `name` at `base`. Its DllMain
+/// A D3DIM DLL named `name` at `base`, with its DllMain alone.
+fn d3dim(name: &str, base: u32, windows: WindowsVersion) -> Vec<u8> {
+    dll_main_dll(name, base, windows, &[])
+}
+
+/// A NAT helper named `name` at `base`: a D3DIM DLL with
+/// DllRegisterServer and DllUnregisterServer, which return S_OK. DirectX
+/// 8.1's setup registers the helpers and unregisters them through ADVPACK
+/// (dxdllreg.inf's RegisterOCXs and UnregisterOCXs), which stops the
+/// install at a DLL that lacks the function. The real helpers' other
+/// exports, DirectPlayNATHelpCreate and the COM ones, hand out the
+/// helpers' objects, which the built-in Windows doesn't have, so they
+/// aren't there.
+fn nat_helper(name: &str, base: u32, windows: WindowsVersion) -> Vec<u8> {
+    dll_main_dll(name, base, windows, &NAT_HELPER_REGISTRATION)
+}
+
+/// A DLL named `name` at `base`, and the functions `s_ok` names, by name
+/// and ordinal, which take no arguments and return S_OK. Its DllMain
 /// reads TRUE from its data through an absolute address, which a
 /// relocation fixes up where the loader puts it elsewhere.
-fn d3dim(name: &str, base: u32, windows: WindowsVersion) -> Vec<u8> {
+fn dll_main_dll(name: &str, base: u32, windows: WindowsVersion, s_ok: &[(&str, u16)]) -> Vec<u8> {
     let mut b = Builder::dll(base, name);
     let flags = pe::SCN_INITIALIZED_DATA | pe::SCN_READ;
     let data = b.section(".data", &1u32.to_le_bytes(), flags);
@@ -94,6 +118,11 @@ fn d3dim(name: &str, base: u32, windows: WindowsVersion) -> Vec<u8> {
     let mut code = vec![0xA1];
     code.extend_from_slice(&(base + data).to_le_bytes());
     code.extend_from_slice(&[0xC2, 0x0C, 0x00]);
+    let s_ok_at = code.len() as u32;
+    if !s_ok.is_empty() {
+        // xor eax, eax; ret
+        code.extend_from_slice(&[0x31, 0xC0, 0xC3]);
+    }
     let text = b.section(
         ".text",
         &code,
@@ -101,6 +130,9 @@ fn d3dim(name: &str, base: u32, windows: WindowsVersion) -> Vec<u8> {
     );
     b.reloc(text + 1);
     b.entry(text);
+    for &(function, ordinal) in s_ok {
+        b.export(Some(function), ordinal, text + s_ok_at);
+    }
     let version = verdll::directx_file_version(name, windows);
     b.resource(RT_VERSION, VS_VERSION_INFO, LANG_ENGLISH_US, &version);
     b.build()
@@ -197,11 +229,40 @@ mod tests {
     /// and 98 SE's 9.0c has them, Windows 95's 8.0a doesn't.
     #[test]
     fn the_nat_helpers_come_with_directx_8_1() {
-        for name in ["DPNHPAST.DLL", "DPNHUPNP.DLL"] {
+        for (name, _) in NAT_HELPERS {
             let has = |windows| files(windows).iter().any(|(n, _)| n == name);
             assert!(!has(WindowsVersion::Win95), "{name}");
             assert!(has(WindowsVersion::Win98), "{name}");
             assert!(has(WindowsVersion::Win98Se), "{name}");
+        }
+    }
+
+    /// The NAT helpers export DllRegisterServer and DllUnregisterServer,
+    /// at the real helpers' ordinals, as `xor eax, eax; ret`, so that
+    /// ADVPACK's RegisterOCXs and UnregisterOCXs in DirectX 8.1's setup
+    /// find them, and nothing else. The D3DIM DLLs export nothing.
+    #[test]
+    fn the_nat_helpers_can_be_registered() {
+        for (name, file) in files(WindowsVersion::Win98Se) {
+            if !name.ends_with(".DLL") || name == "DDRAW16.DLL" {
+                continue;
+            }
+            let exports = pe::Image::load(&file).unwrap().exports().unwrap();
+            if !NAT_HELPERS.iter().any(|&(n, _)| n == name) {
+                assert!(exports.is_none(), "{name}");
+                continue;
+            }
+            let exports = exports.unwrap();
+            assert_eq!(exports.exports.len(), 2, "{name}");
+            for (function, ordinal) in NAT_HELPER_REGISTRATION {
+                let export = exports.by_name(function).unwrap();
+                assert_eq!(export.ordinal, ordinal, "{name} {function}");
+                let pe::ExportTarget::Rva(rva) = export.target else {
+                    panic!("{name} forwards {function}");
+                };
+                let rva = rva as usize;
+                assert_eq!(file[rva..rva + 3], [0x31, 0xC0, 0xC3], "{name}");
+            }
         }
     }
 
