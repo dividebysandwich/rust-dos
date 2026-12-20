@@ -45,9 +45,8 @@ files and fixes every finding.
    that the bug shows there, and match those files. A fix for this
    release as it is needs a maintainer's approval. For a game made for
    Windows 3.1 or Win32s, look first for a shim that already gives the
-   behaviour it needs ("Compatibility shims" in
-   `docs/builtin-windows-architecture.md`); its game fix then only
-   names that shim.
+   behaviour it needs (`docs/compatibility-shims.md`); its game fix then
+   only names that shim.
 2. **Earlier issues.** List the repository's open and closed issues
    that name the game
    (`gh issue list --state all --limit 500 --search "<name>"`; without

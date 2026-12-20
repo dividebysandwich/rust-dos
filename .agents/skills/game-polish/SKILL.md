@@ -121,8 +121,7 @@ for triage. Check uncertain behavior against a real system as described
 in `docs/real-behaviour.md`. Apply the “Game fixes” rules in
 `AGENTS.md` when a game bug warrants an emulator workaround. For a game
 made for Windows 3.1 or Win32s, look first for a shim that already gives
-the behaviour it needs ("Compatibility shims" in
-`docs/builtin-windows-architecture.md`).
+the behaviour it needs (`docs/compatibility-shims.md`).
 
 ## Triage and publish
 

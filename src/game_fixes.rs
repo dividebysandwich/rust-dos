@@ -81,8 +81,8 @@
 //!
 //! A program made for Windows 3.1 or Win32s that needs a behaviour of that
 //! Windows gets it from a shim, through a [`Kind::Win32Shims`] entry: look
-//! for one that already does it in "Compatibility shims" in
-//! `docs/builtin-windows-architecture.md` before you write code for it.
+//! for one that already does it in `docs/compatibility-shims.md` before
+//! you write code for it.
 //!
 //! A fix starts with a check of the game's version. Find its last patched
 //! version first (the R2 patches bucket, the game's discs and readme, the

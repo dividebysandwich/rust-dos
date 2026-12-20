@@ -2408,9 +2408,9 @@ order.
   them to the programs known to need them; the setting is for others.
   Each shim, by its name (`Win31GdiHeap`, `Win31Version`, `Win31Vmm`,
   `Win31Ticks`, `Win31FileDialog`, `GlobalFlagsWithoutLockCount`,
-  `UtRegionSelectors`), is in "Compatibility shims" in
-  `docs/builtin-windows-architecture.md`. A 16-bit program that asks for
-  GDI's heap without the shim gets a line in the
+  `UtRegionSelectors`), is in
+  [docs/compatibility-shims.md](docs/compatibility-shims.md). A 16-bit
+  program that asks for GDI's heap without the shim gets a line in the
   [log file](REFERENCE.md#log-file) that names it. A change takes effect
   for the next Win32 program that starts, and for 16-bit programs, which
   share one process, once none of them runs.
@@ -4344,7 +4344,7 @@ A fix for a program made for Windows 3.1 or Win32s often gives it a
 compatibility shim, a behaviour of that Windows that Windows 98 lacks,
 which the `win32_shims` setting also gives every program. The shims,
 each with the sets and the fixes that have it, are listed in
-"Compatibility shims" in `docs/builtin-windows-architecture.md`.
+[docs/compatibility-shims.md](docs/compatibility-shims.md).
 
 A fix is written for the game's files as its last patched version has
 them, with the last official patch installed (as the game shipped, if

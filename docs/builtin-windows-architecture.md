@@ -893,33 +893,6 @@ section unpacks one from the game's drives onto them the first time the
 game starts (`src/install.rs`), with the profile's `windows=builtin` and
 `games/<id>.reg` doing the rest of what setup would.
 
-## Compatibility shims
-
-The built-in Windows behaves as Windows 98 does. Some programs made for
-an older Windows need a behaviour Windows 98 no longer has, and a shim
-gives a program that behaviour while every other program keeps Windows
-98's (`src/win32/shims/`). A program gets shims from its game fix
-(`game_fixes::Kind::Win32Shims`) or, with every program a run starts,
-from the `win32_shims` setting, which names a set (`win31`, `win32s`).
-
-Before you write a fix for a program made for Windows 3.1 or Win32s,
-look here for a shim that already does what it needs, and give the
-program that shim through its game fix's entry. Add a shim only for a
-behaviour none of these has, as the module comment of
-`src/win32/shims/mod.rs` says, and add its row here. A test
-(`shims::tests::the_catalogue_lists_every_shim`) checks that this table
-names every shim, with the sets and game fixes that have it.
-
-| Shim | What the program gets | Sets | Game fixes |
-|---|---|---|---|
-| `GlobalFlagsWithoutLockCount` | GlobalFlags gives every block a lock count of 0, as Win32s's did; GlobalLock and GlobalUnlock still count | `win32s` | `lunicus-win32s`, `cyberflix-demo-win32s` |
-| `Win31GdiHeap` | TOOLHELP's SystemHeapInfo gives GDI's heap, with each bitmap's object and device BITMAP in it as Windows 3.1's GDI kept them, and BitBlt draws from the device BITMAP, which the program may change | `win31`, `win32s` | `lunicus-win32s`, `cyberflix-demo-win32s` |
-| `UtRegionSelectors` | UTLinearToSelectorOffset gives an address in a region of the program's memory one of the region's own tiled selectors, as Win32s's did | `win32s` | `lunicus-win32s`, `cyberflix-demo-win32s` |
-| `Win31Version` | A Win16 task finds Windows 3.10 from KERNEL's GetVersion and INT 2Fh AX=1600h, where Windows 98 gives 3.95 and 4.0 | `win31`, `win32s` | `lunicus-win32s`, `cyberflix-demo-win32s`, `chip-esd-win31` |
-| `Win31Vmm` | Windows 3.1's VMM for programs that run their own code at level 0: the LDT's alias, VMM's pages and page directory, one set of debug registers for every task ("Level 0 code in Windows 3.1 programs") | `win31`, `win32s` | `lunicus-win32s`, `cyberflix-demo-win32s`, `chip-esd-win31` |
-| `Win31Ticks` | A Win16 task's GetTickCount, GetCurrentTime and GetSystemMSecCount, its messages' times and its timers move on once a tick of the PC's timer, every 54.925 ms, where Windows 98's move every millisecond | `win31`, `win32s` | `lunicus-win32s`, `cyberflix-demo-win32s`, `nfl-football-win31-ticks`, `vampires-coffin-win31-ticks` |
-| `Win31FileDialog` | The old-style file dialog shows a Win16 task's file name in lower case and lowers it in the program's buffer, as Windows 3.1's did | `win31`, `win32s` | `lunicus-win32s`, `cyberflix-demo-win32s` |
-
 ## Windows 3.1 programs
 
 Win16 programs (NE files) run as Windows 95 runs them (`src/win16/`).
@@ -931,6 +904,10 @@ builds, each export a stub that traps into Rust, and most of them go on
 to the 32-bit function that does the work (`thunk.rs`). Tasks take turns
 as Windows 3.1's do, while the Win32 processes' threads go on around
 them.
+
+Behaviours of Windows 3.1 and Win32s that Windows 98 lacks come from
+compatibility shims, which
+[compatibility-shims.md](compatibility-shims.md) lists.
 
 Selectors come from the LDT from entry 80h on (`ldt.rs`); the entries
 below it are the flat selectors and the threads' TIB selectors. The
