@@ -187,8 +187,12 @@ impl RewindHold {
 
     /// The message shown while paused.
     pub fn pause_message(&self) -> Option<String> {
-        self.paused()
-            .then(|| format!("Rewind -{:.1} s: press any button to resume", self.back_secs()))
+        self.paused().then(|| {
+            format!(
+                "Rewind -{:.1} s: press any button to resume",
+                self.back_secs()
+            )
+        })
     }
 }
 
@@ -225,14 +229,13 @@ mod tests {
     #[test]
     fn the_wait_shrinks_as_the_key_is_held() {
         for gap in [HALF_SECOND, TWO_SECONDS] {
-            let waits: Vec<Duration> =
-                (0..=6).map(|i| step_delay(ms(i * 500), gap)).collect();
+            let waits: Vec<Duration> = (0..=6).map(|i| step_delay(ms(i * 500), gap)).collect();
             for pair in waits.windows(2).take(5) {
                 assert!(pair[1] < pair[0], "{:?}", waits);
             }
             // A step after 1.25 s waits a third of one at the start.
-            let ratio = step_delay(ms(1250), gap).as_secs_f64()
-                / step_delay(ms(0), gap).as_secs_f64();
+            let ratio =
+                step_delay(ms(1250), gap).as_secs_f64() / step_delay(ms(0), gap).as_secs_f64();
             assert!((ratio - 1.0 / 10f64.sqrt()).abs() < 1e-6, "{}", ratio);
         }
     }
