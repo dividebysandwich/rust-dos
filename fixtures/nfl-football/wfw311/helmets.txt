@@ -19,7 +19,6 @@ helmet 998d31dacfcb433e6a394cb461205263
 helmet 40b4ac0f3875d57c6978d22113d04cf0
 helmet 82b6e916430b7570de5f9adf228da2be
 helmet 6ec6903964cdf143f5b7b1c5463f6793
-# The window turning white after the last frame: white below a black
-# band under the menu, then all white.
-after 20efc813ae682ef9a9c4f3a4365b993f
+# The game's window all white, which follows the last frame at once
+# or after one picture caught while the white was painted.
 after 7461bba82e7bac1dfbe218419f270153

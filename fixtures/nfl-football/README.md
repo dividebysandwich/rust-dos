@@ -432,3 +432,77 @@ the run's overlay of C: afterwards.
 | exitask | wait_frame | 51570000010 | 2236116384 | 10 |
 | savegame | wait_frame | 52090000010 | 2236140087 | 10 |
 | prompt | wait_frame | 52610000010 | 2236160648 | 10 |
+
+## Reference: the helmet animation on Windows for Workgroups 3.11
+
+How long the helmet animation after the Konami logo shows on Windows
+for Workgroups 3.11 on a 486DX2-66, in 86Box. #4730's game check
+compares rust-dos's span with this one. The files are in `wfw311/`.
+
+    sh wfw311/build.sh
+    python wfw311/capture.py --box 86BOX_EXE --machine MACHINE \
+        --installed DIR --runner wfw311/NFLRUN16.EXE --out OUT
+    python wfw311/span.py OUT/changes.txt
+
+- **The machine:** a kept 86Box 6.0 machine (build 9001): Lucky Star
+  LS-486E, Intel 486DX2 at 66 MHz with the dynamic recompiler, 32 MB,
+  S3 Trio64 PCI with S3's Windows 3.1 driver 1.70.04 at 640x480 and
+  256 colours, the disk on the board's IDE at 86Box's `1997_5400rpm`
+  speed, no sound card. MS-DOS 6.22 and WfW 3.11 (English OEM) as
+  their setups left them, with SMARTDrive and 32-bit file access.
+  `MACHINE` is its folder (`86box.cfg`, `nvr/`, the disk image), which
+  `capture.py` copies to `OUT` and never changes. Each log's header
+  gives the XXH3-128 of its `86box.cfg` and disk image.
+- **The game:** `DIR` is the folder NFL's setup installed to C:, as
+  for the scenes above, checked against `files.json`. `capture.py`
+  writes the files of its `NFL\` folder to `C:\NFL` on the copy's disk.
+- **What runs:** `NFLRUN16.EXE` (`nflrun16.c`, built with Open Watcom
+  2.0 by `build.sh`; XXH3-128 `78410b5cf18e22406bdb8ea864ffac87`) is
+  started from WIN.INI's `run=` line. It waits 20 s, writes "done" to
+  `C:\NFLRUN.LOG`, waits 15 s more, starts `C:\NFL\NFL.EXE` in
+  `C:\NFL` and ends. No input is given.
+- **How it is timed:** once the log on the copy's disk says "done",
+  `capture.py` copies 86Box's window with BitBlt as fast as it can for
+  30 s (a grab every 1.2 to 1.5 ms) and hashes the emulated screen's
+  part of each grab. It logs every change of that picture with the
+  host's time, and the time of the grab before, between which the
+  change came. 86Box keeps its machine at the host's pace, so these
+  times are the machine's. `helmets.txt` names the 13 helmet frames,
+  the game's black window before them and its white window after
+  them; `span.py` takes the span from the first picture that shows a
+  helmet to the first that shows the white coming, as #4730 counts it
+  in rust-dos.
+- **Limits:** 86Box puts a new picture in its window only at the
+  emulated screen's refresh, 60 times a second, so each edge is seen up
+  to one refresh (16.7 ms) after the game drew it, as on a real monitor.
+  The grabs read what the host's screen shows, so 86Box's window has to
+  stay uncovered and keep its size and place while they run (the script
+  stops if the window moves). Nothing checks 86Box's speed: its
+  toolbar's speed reading, seen in the script's local pictures of the
+  whole window, was looked at by eye. The pictures stay outside the
+  repository.
+
+### Results
+
+Six runs from a checkout of b80b478d9, on a host with other agents'
+tests running, logs in `wfw311/results/`. Every run shows the same 13
+helmet frames by hash, with one or two pictures caught while the game
+drew a frame.
+
+| Run | First helmet picture (ms) | First picture after them (ms) | Span (ms) |
+|---|---|---|---|
+| 1 | 16243.9 | 17214.0 | 970.1 |
+| 2 | 14966.2 | 15938.4 | 972.2 |
+| 3 | 14820.8 | 15793.5 | 972.7 |
+| 4 | 14634.6 | 15607.1 | 972.5 |
+| 5 | 14501.7 | 15473.1 | 971.4 |
+| 6 | 15189.5 | 16162.4 | 972.9 |
+
+The span is 970.1 to 972.9 ms, 972.0 ms on average; the grabs place
+each edge within 2 ms. 86Box's toolbar read 100% at both edges of
+runs 2 to 6. In run 1 it read 59% and 48% for the two seconds before
+the first helmet frame, when the grabs also stopped for 1.25 s, and
+100% at the end; its span is the shortest, 1.3 ms below the next. #4730
+quotes 970.9 ms from two earlier runs on the same machine with the same
+method, which hashed the whole window (#4700), and gives 920.3 ms for
+rust-dos with the game fix's Windows 3.1 costs.
