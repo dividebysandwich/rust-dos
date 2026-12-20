@@ -1880,6 +1880,7 @@ pub fn blit_from(
             .then_some((sx0 + src.origin.0 - x0 - ox, sy0 + src.origin.1 - y0 - oy))
     });
     let mut values = Vec::new();
+    let mut dst_values = Vec::new();
     for clip in &rects {
         let area = clip.intersect(&dst_rect);
         if let (Some((src, _)), Some((dx, dy)), Some(t)) = (&source, shift, &mut xlat) {
@@ -1917,6 +1918,21 @@ pub fn blit_from(
                         *v &= mask;
                     }
                     c.surface.put_row(area.left, y, &values);
+                    continue;
+                }
+                if matches!(rop3, 0x88 | 0xEE | 0x66) {
+                    // SRCAND, SRCPAINT and SRCINVERT, as sprites are
+                    // drawn over a mask: no pattern, so each pixel
+                    // takes its new value, a row at a time.
+                    dst_values.resize(values.len(), 0);
+                    c.surface.get_row(area.left, y, &mut dst_values);
+                    let pairs = dst_values.iter_mut().zip(&values);
+                    match rop3 {
+                        0x88 => pairs.for_each(|(d, &s)| *d = s & *d & mask),
+                        0xEE => pairs.for_each(|(d, &s)| *d = (s | *d) & mask),
+                        _ => pairs.for_each(|(d, &s)| *d = (s ^ *d) & mask),
+                    }
+                    c.surface.put_row(area.left, y, &dst_values);
                     continue;
                 }
                 for (x, &s) in (area.left..area.right).zip(&values) {
