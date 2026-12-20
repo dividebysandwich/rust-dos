@@ -283,15 +283,26 @@ The check needs these figures, all read at about the same time:
 
 | Figure | Windows performance counter | Linux |
 |---|---|---|
-| Memory a process uses | Process: `Working Set - Private` | `RssAnon` in `/proc/PID/status` |
+| Private RAM a process uses | Process: `Working Set - Private` | `RssAnon` in `/proc/PID/status` |
+| Private commit a process uses | Process: `Private Bytes` | not needed |
 | Available RAM | Memory: `Available Bytes` | `MemAvailable` in `/proc/meminfo` |
 | Free commit | Memory: `Commit Limit` minus `Committed Bytes` | not needed |
 
-The first is the private memory that a process has in RAM. What was
-paged or swapped out doesn't count, since it can need RAM again. On
-another system, use figures that mean the same. If you can't read the
-available RAM or, on Windows, the free commit, don't start a build
+Private RAM counts resident pages. [Private commit][private-commit]
+counts private allocations even after Windows pages them out. For a
+measured Windows peak, sample both counters across the build's processes
+through compilation and linking. Attribute counters to process IDs in
+the build's process tree. For each counter, keep the largest sum from
+one sample across all commands in the hold. RAM and commit can peak in
+different commands. Use representative rebuilds with the same commands,
+profiles, features and jobs. A snapshot of an unfinished build or a
+run that reused the most expensive artifacts does not establish a peak.
+
+On another system, use figures that mean the same. If you can't read
+the available RAM or, on Windows, the free commit, don't start a build
 beside others.
+
+[private-commit]: https://learn.microsoft.com/en-us/windows/win32/memory/memory-performance-information
 
 Other programs on the machine, such as an emulator or another project's
 tests, count only through the memory they use, which these figures
@@ -301,10 +312,12 @@ already show: no program holds a build back by its name.
    starts. Take the turn before the run lock, never while holding the
    lock: the build that has the turn could be waiting for it. Keep the
    turn until the build runs and its jobs and planned peak are recorded
-   where the next check will see them, then pass it on. A build that
-   still waits for the run lock doesn't run yet. Record a build that
-   starts alone too. For one that has to run alone, record `alone` in
-   place of its peak. A build's name in the run lock can be the record
+   where the next check will see them, then pass it on. Record a
+   measured Windows commit peak separately with the token or
+   coordinator. A build that still waits for the run lock doesn't run
+   yet. Record a build that starts alone too. For one that has to run
+   alone, record `alone` in place of its peak. A build's name in the
+   run lock can be the record
    (`--name NAME-j2-12GB` or `NAME-j2-alone`): `rust-dos-lock status`
    shows it until the build ends.
 2. **Look for other builds.** Count those that `rust-dos-lock status`
@@ -317,32 +330,30 @@ already show: no program holds a build back by its name.
    jobs of all the builds together within the number of logical
    processors. If none are left, go to step 6. Give each build its own
    target directory.
-4. **Add what the other builds can still take.** For each one, take its
-   peak minus the memory its cargo, compiler and linker processes use
-   now. If you can't tell how much it uses, count its whole peak. This
-   is the build's headroom. If a build uses more than its peak, go to
-   step 7: the peak no longer shows how much more it can take. Note two
-   figures: the largest headroom, and all the headrooms added up. A
-   build is near its peak only while it compiles and links the rust-dos
-   crate, so RAM is planned for the new build and one running build at
-   their peaks. More can still peak together, so commit is planned for
-   all of them.
-5. **Add the new build's peak and a margin.** The margin is 4 GB, for
-   what everything else, such as emulators, may take on top of what it
-   uses now. Start the build only if there's room:
-   - On Windows, the largest headroom plus the new build's peak is
-     available as RAM, and one and a half times all the headrooms plus
-     the new build's peak and the margin is free as commit. Commit isn't
-     more RAM: it counts RAM and the page file together, so builds that
-     reach their peaks at once page and slow down, but don't fail with
-     `os error 1455`. The factor is there because the peaks are private
-     memory in RAM, and a process's commit charge is higher: 1.04 to
-     1.08 times for rustc in one reading, and up to 1.66 times once
-     Windows had moved part of it to the page file. Windows can usually
-     make room for the margin by moving idle programs to the page file.
-   - On other systems, with no commit to fall back on, all the
-     headrooms plus the new build's peak and the margin are available
-     as RAM.
+4. **Add what the other builds can still take.** For each one, subtract
+   the private RAM its cargo, compiler and linker processes use now from
+   its planned RAM peak. If you can't tell how much it uses, count the
+   whole peak. This is its RAM headroom. If a build exceeds its planned
+   peak, go to step 7. Record the largest RAM headroom and the sum of
+   all RAM headrooms. On Windows, use each build's measured commit peak
+   when available. Otherwise, estimate its commit peak at 1.5 times
+   its planned RAM peak. For each running build, subtract the current
+   sum of private commit for its processes from that commit peak. Count
+   the whole peak if current commit is unavailable. An exceeded commit
+   peak, measured or estimated, also goes to step 7.
+5. **Add the new build's peak and a margin.** Set aside 4 GB for growth
+   elsewhere on the machine, such as emulators. Start only if there's
+   room:
+   - On Windows, require RAM for the new build's RAM peak plus the
+     largest existing RAM headroom. Require free commit for the new
+     build's commit peak plus all existing commit headrooms and the
+     4 GB margin. Add the 4 GB once in commit units. A build is near
+     its RAM peak only while compiling or linking rust-dos. More
+     builds can commit memory at once and page out, so commit covers
+     every build even when RAM only needs to cover two peaks.
+   - On other systems, with no commit to fall back on, all the RAM
+     headrooms plus the new build's RAM peak and the 4 GB margin are
+     available as RAM.
 6. **If the build can't start, use fewer jobs or wait.** If only memory
    is short, use fewer jobs, even fewer than AGENTS.md's `-j 2`, and go
    back to step 4 with the figures read again. If that isn't enough, or
@@ -363,16 +374,22 @@ already show: no program holds a build back by its name.
    token or the coordinator, so that all later checks use it. A peak
    measured after that replaces the raised one for its kind of build.
 
-For example, a running `-j 2` build that uses 5 GB can still take 7 GB.
-A second `-j 2` build needs 12 GB, 23 GB in all with the 4 GB margin. It
-can start on Windows with 19 GB of RAM available and 34.5 GB of commit
-free, and elsewhere with 23 GB of RAM available. If the first build has
-only just started, count its whole 12 GB: the second then needs 24 GB of
-RAM and 42 GB of commit on Windows, and 28 GB of RAM elsewhere. With
-`-j 1`, the second needs 18 GB and 33 GB, or 22 GB of RAM elsewhere.
-With four `-j 1` builds running that can still take 5, 4, 2 and 1 GB, a
-fifth `-j 1` build needs 11 GB of RAM (5 and 6) and 33 GB of commit (one
-and a half times 12, 6 and 4) on Windows, and 22 GB of RAM elsewhere.
+For example, a running `-j 2` build that uses 5 GB of private RAM and
+7 GB of private commit can still take 7 GB of RAM. A second `-j 2`
+build needs 12 GB. With no measured commit peaks, both are estimated
+at 18 GB of commit. Windows needs 19 GB of RAM available and 33 GB
+of commit free (11 plus 18 plus 4). Other systems need 23 GB of RAM.
+If the first build has just started, count both its whole 12 GB RAM
+peak and its 18 GB commit estimate. The second then needs 24 GB of
+RAM and 40 GB of commit on Windows, or 28 GB of RAM elsewhere. With
+`-j 1`, the second needs 18 GB and 31 GB on Windows, or 22 GB of RAM
+elsewhere.
+
+Suppose two `-j 1` builds have measured peaks of 9 and 6 GB private RAM
+and 10 and 7 GB commit, respectively. If the first is running at 2 GB
+private RAM and 3 GB committed, the second needs 13 GB free RAM
+(7 plus 6) and 18 GB free commit (7 plus 7 plus 4). Without measured
+commit peaks, the free-commit estimate is 23.5 GB.
 
 A build's memory grows after it starts, so the free memory alone doesn't
 show whether there's room for another. Two builds that check at the same

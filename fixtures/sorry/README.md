@@ -135,3 +135,35 @@ mode wait. A separate Play click still needs ordinal 5981.
 | 4000 | `b459f7fd0fbaf952809fe5fa8d685268` |
 | 11000 | `3a8582b078382d234187e4e4335e5480` |
 | 15000 | `cc6a15fadcc345926a9f7de4dad5aae9` |
+
+## Scene: board
+
+Use the same private portable installation, original CD and variables as
+for the menu. Start with an unmodified registry and no MFC42.DLL. This
+scene needs the MFC42 board support. Before it, the first click exits
+SORRY.EXE at ordinal 5981 and the wait for Play fails.
+
+```powershell
+rust-dos-lock shared --name mfc42-board -- python fixtures/run.py fixtures/sorry/board.plan.json --setup portable --arg "installed=$drive" --arg "disc=$disc" --exe $exe --work $runs --name board --no-state-cache
+```
+
+Press Escape during the film, click Play, Sorry! and Classic, choose
+Computer four times and click Done. Decline teams and start the game.
+The pawns move across the menu and the edit caret blinks, so a full
+picture hash would depend on the animation. Wait for the game to
+create the menu buttons, then for it to focus the new controls after
+each page change or player choice. The stops show each page before
+the next click. The board wait uses the first turn's memory archive
+construction. Follow the computer players for the next 50 seconds of
+emulated time. Check that the cards and pawn positions change.
+
+The portable replay on `b2edc8d4e` met all 12 waits and completed all
+16 stops. The four pictures below count from the board wait. On
+`88d7b7d3d`, the game exits on Play at ordinal 5981.
+
+| After board (ms) | Picture |
+|---|---|
+| 5000 | `43635a2ebd64745761818960cf01fbeb` |
+| 15000 | `2a387fb4449bc87e5afa7e6c506cc467` |
+| 30000 | `5cf204fc05ad59a960f7402331603ef2` |
+| 50000 | `2049bd635ff3e6ad807aba3baef83107` |

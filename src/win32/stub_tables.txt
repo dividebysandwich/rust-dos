@@ -6775,6 +6775,61 @@ CDC_SetTextColor
 AfxEnableControlContainer
 CWnd_Attach
 CWnd_Detach
+CWnd_SetFocus
+CWnd_GetStyle
+CWnd_GetWindowText
+CWnd_OnDestroy
+CCmdTarget_OnCmdMsg
+CButton_dtor
+CObject_IsKindOf
+CDC_TextOut
+CDC_SelectPen
+CDC_MoveTo
+CDC_LineTo
+CDC_SetTextAlign
+CWnd_GetRuntimeClass
+TargetClass
+ObjectClass
+CreateCWnd
+CObList_AddHead
+CObList_dtor
+CString_repeat
+CString_join
+CString_join_char
+CString_char_join
+CString_append
+CDC_DrawText
+CObList_RemoveAll
+CMemFile_ctor
+CMemFile_Detach
+CMemFile_dtor
+CFile_GetLength
+CArchive_ctor
+CArchive_Flush
+CArchive_Close
+CArchive_dtor
+CArchive_WriteString
+CString_Format
+CString_append_text
+CreateMenuObject
+TempMenuClass
+CreateTempMenu
+CreateGDI
+CreateObList
+AppClass
+ThreadClass
+DialogClass
+DCClass
+ClientDCClass
+PaintDCClass
+GdiClass
+PtrListClass
+ObListClass
+FileClass
+MemFileClass
+SyncObjectClass
+EventClass
+MenuClass
 CObArray_ctor
 CObArray_dtor
 CObArrayClass
@@ -8527,3 +8582,22 @@ CWnd_wndNoTopMost 64
 CWnd_wndTop 64
 CWnd_wndTopMost 64
 CDialog_messageMap 8
+CWnd_messageMap 8
+CButton_class 40
+CCmdTarget_class 40
+CObject_class 40
+CWnd_class 40
+CWinApp_class 40
+CWinThread_class 40
+CDialog_class 40
+CDC_class 40
+CClientDC_class 40
+CPaintDC_class 40
+CGdiObject_class 40
+CPtrList_class 40
+CObList_class 40
+CFile_class 40
+CMemFile_class 40
+CSyncObject_class 40
+CEvent_class 40
+CMenu_class 40
