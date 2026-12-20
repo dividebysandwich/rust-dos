@@ -146,9 +146,11 @@ fn process_entry_leaves_the_windows_98_startup_frame() {
             a.sub(eax, esp)?;
             a.cmp(eax, distance)?;
             a.sete(al)?;
+            a.movzx(eax, al)?;
+            a.imul_3(eax, eax, 37)?;
             a.ret()
         });
-        assert_eq!(run(version, "entry_frame", exe).0, 1);
+        assert_eq!(run(version, "entry_frame", exe).0, 37);
     }
 }
 
