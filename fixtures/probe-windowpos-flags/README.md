@@ -7,6 +7,11 @@ the same position for a hidden child and for a visible one. The
 notifications from showing and destroying the windows are also in
 the log.
 
+Three callbacks edit an initially unchanged request. The first
+moves the child five pixels, the second makes it seven pixels taller
+and the third clears SWP_NOREDRAW. The probe records the resulting
+rectangles and the flags at WM_NCCALCSIZE and WM_WINDOWPOSCHANGED.
+
 A hidden window receives 37 on a frame change and 183f after the
 change. The initial notification includes the NOREDRAW bit only
 when explicitly requested. For the repeated move the initial flags

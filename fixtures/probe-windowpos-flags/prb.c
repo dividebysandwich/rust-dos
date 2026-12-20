@@ -13,10 +13,19 @@ static void line(char *fmt, ...) {
   WriteFile(file, text, lstrlenA(text), &wrote, NULL);
   FlushFileBuffers(file);
 }
+static int change,watch;
 static LRESULT CALLBACK proc(HWND window, UINT msg, WPARAM w, LPARAM l) {
   if (msg==WM_WINDOWPOSCHANGING || msg==WM_WINDOWPOSCHANGED) {
     WINDOWPOS *p=(WINDOWPOS *)l;
     line("message=%u flags=%x",msg,p->flags);
+    if (msg==WM_WINDOWPOSCHANGING) {
+      if (change==1) p->x+=5;
+      if (change==2) p->cy+=7;
+      if (change==3) p->flags&=~SWP_NOREDRAW;
+    }
+  }
+  if (watch && msg==WM_NCCALCSIZE && w) {
+    line("calc flags=%x",((NCCALCSIZE_PARAMS *)l)->lppos->flags);
   }
   return DefWindowProcA(window,msg,w,l);
 }
@@ -41,8 +50,21 @@ void start(void) {
   RegisterClassA(&wc);
   parent=CreateWindowExA(0,"TestPos","top",WS_POPUP,40,30,200,100,NULL,NULL,app,NULL);
   child=CreateWindowExA(0,"TestPos","sub",WS_CHILD,10,5,50,40,parent,(HMENU)80,app,NULL);
+  watch=1;
   line("hidden parent and child");
   test(child);
+  for (change=1;change<=3;change++) {
+    RECT r;
+    UINT flags=SWP_NOZORDER|SWP_NOACTIVATE;
+    if (change==3) flags|=SWP_FRAMECHANGED|SWP_NOREDRAW;
+    line("change=%d",change);
+    SetWindowPos(child,NULL,change==1?7:12,9,47,change==3?44:37,flags);
+    GetWindowRect(child,&r);
+    MapWindowPoints(NULL,parent,(POINT *)&r,2);
+    line("rect=%d,%d,%d,%d",r.left,r.top,r.right,r.bottom);
+  }
+  change=0;
+  MoveWindow(child,7,9,47,37,FALSE);
   line("hidden popup");
   test(parent);
   ShowWindow(parent,SW_SHOWNOACTIVATE);

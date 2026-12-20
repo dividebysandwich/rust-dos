@@ -22,7 +22,10 @@ GDI. After Detach on a borrowed DC, FromHandle returns the same
 wrapper with both handles restored. The helper also checks the cleared
 handles before lookup, calls each available factory, and uses distinct
 output and attribute DCs with opposite initial modes. Null and
-duplicate attachments check the result and which wrapper wins.
+duplicate attachments check the result and which wrapper wins. Both
+objects retain their handles. Detaching the older DC removes the
+lookup entry but leaves the newer DC's fields alone. The helper also
+deletes the brush through its older wrapper.
 
 A child rejecting WM_CREATE is detached and its object reused. A
 framed parent distinguishes outer from client bounds. Before each

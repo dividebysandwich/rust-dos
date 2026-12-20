@@ -2560,6 +2560,10 @@ pub fn set_pos_step(cpu: &mut Cpu, t: &mut Task, _value: u32) -> Next {
                 if flags & SWP_NOSIZE == 0 || flags & SWP_FRAMECHANGED != 0 {
                     // WM_NCCALCSIZE with the new rectangle, the old one,
                     // the old client area and the WINDOWPOS.
+                    // Both client flags are provisional until the
+                    // procedure supplies the new client rectangle.
+                    cpu.bus
+                        .guest_write_32(winpos + 24, flags | SWP_NOCLIENTMOVE | SWP_NOCLIENTSIZE);
                     let calc = t.scratch + P_CALC;
                     let old_client = rect_var(t, P_OLD_CLIENT);
                     let mut bytes = Vec::new();
