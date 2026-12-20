@@ -291,6 +291,9 @@ static void attachments(void) {
   result=zero(2450,first);
   line("old detached=%d first=%d second=%d mapped=%d",result==ptr(mem),
        !!first[1],second[1]==ptr(mem),one(2859,NULL,mem)==ptr(second));
+  result=one(2859,NULL,mem);
+  line("dc lookup=%d first=%d second=%d",!!result,result==ptr(first),
+       result==ptr(second));
   if (second[1]) zero(2450,second);
   DeleteDC(mem);
   first[0]=second[0]=0;
@@ -303,6 +306,10 @@ static void attachments(void) {
   result=zero(2414,first);
   line("old deleted=%d first=%d second=%d",!!result,!!first[1],
        second[1]==ptr(brush));
+  // Look up the numeric map key only. Never dereference the result.
+  result=one(2860,NULL,brush);
+  line("gdi lookup=%d first=%d second=%d",!!result,result==ptr(first),
+       result==ptr(second));
 }
 static void idle_maps(void) {
   HWND w=(HWND)top[8], sub[4];
