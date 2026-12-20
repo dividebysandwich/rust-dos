@@ -570,7 +570,7 @@ Doesn't reach:
 | | Evil Islands GOG 1.06 main menu, ToadForce, 100000 (#1172) | DXT1 and DXT3 through `IDirect3DDevice7::Load` | `[W32]` Load | yes |
 | | Rage Rally (#2154) | compression into DXT | `[W32]` Blt | yes |
 | A windowed primary's palette through GDI | Bedlam's menu (#2118) | | `[W32]` `SetPalette` on the primary | yes (#2118's runs used wall-clock waits) |
-| Direct3D Retained Mode root interfaces | LEGO Island `fixtures/lego-island/startup.plan.json`, 150000 (#4756) | The launcher starts ISLE.EXE, which requests IDirect3DRM2 and creates two frames | `[W32]` `D3DRM.Direct3DRMCreate`, `D3DRM.IUnknown_QueryInterface`, `D3DRM.D3DRM_CreateFrame` | yes |
+| Direct3D Retained Mode root interfaces | LEGO Island `fixtures/lego-island/startup.plan.json`, 150000 (#4759) | The launcher starts ISLE.EXE, which requests IDirect3DRM2 and creates two frames | `[W32]` `D3DRM.Direct3DRMCreate`, `D3DRM.IUnknown_QueryInterface`, `D3DRM.D3DRM_CreateFrame` | yes |
 | | Warhammer: Dark Omen `fixtures/warhammer-dark-omen/cpu-tutorial.plan.json`, 150000 (#4756) | Uses Direct3D immediate mode in the CPU tutorial | `[W32]` three calls to `DDRAW.IDirect3D2_CreateDevice`, no `D3DRM` calls | no |
 | Direct3D's software devices (Ramp and RGB) drawing on the processor | Warhammer: Dark Omen `fixtures/warhammer-dark-omen/cpu-tutorial.plan.json`, 150000 (#3270) | the tutorial's battle on the Ramp device (CPU in Options), into a 16-bit target from 54 s | `[W32]` `IDirect3D2_CreateDevice` with `IID_IDirect3DRampDevice` | yes |
 | | Actua Soccer 2 `fixtures/actua-soccer-2/d3d3-practice.plan.json`, 150000 (#3270) | a practice match at 640x400 on D3D 3, the RGB device, from 115 s | `[W32]` `IDirect3D2_CreateDevice` with `IID_IDirect3DRGBDevice` | yes |
