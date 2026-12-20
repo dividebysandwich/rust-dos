@@ -399,16 +399,15 @@ flame graphs. Without a profile running it costs nothing.
 Rust-DOS writes `rust-dos.log` in the
 [configuration directory](CONFIGURATION.md#configuration-file) or the
 [portable data folder](CONFIGURATION.md#portable-mode). It lists the
-programs it runs, DOS and BIOS functions and I/O ports it doesn't
-emulate, failed file operations, CPU exceptions, configuration warnings
-and the calls of the built-in Windows' functions (`win32_trace`). Attach
-it to bug reports. It is replaced on every start and holds at most
-64 MB: its first 16 MB stay, and once it is full, the lines after them
-are cut down to the latest 24 MB, behind a `[LOG]` line that says how
-much was left out, so it keeps the start of the session and its latest
-lines. `--log FILE` writes it to `FILE` instead, so instances running
-at the same time keep separate logs. Rust-DOS stops with an error if it
-cannot create `FILE`.
+programs it runs, DOS and BIOS functions and I/O ports it doesn't emulate,
+failed file operations, CPU exceptions, configuration warnings and the calls
+of the built-in Windows' functions (`windows_call_log`). Attach it to bug
+reports. It is replaced on every start and holds at most 64 MB: its first 16
+MB stay, and once it is full, the lines after them are cut down to the
+latest 24 MB, behind a `[LOG]` line that says how much was left out, so it
+keeps the start of the session and its latest lines. `--log FILE` writes it
+to `FILE` instead, so instances running at the same time keep separate logs.
+Rust-DOS stops with an error if it cannot create `FILE`.
 
 If Rust-DOS crashes, the log's last line starts with `[CRASH]` and says
 why: the error and where it happened, such as the graphics driver's

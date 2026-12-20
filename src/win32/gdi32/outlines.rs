@@ -1,7 +1,7 @@
 //! Where the outlines of Arial, Times New Roman and Courier New come
 //! from, as Wine finds its fonts: the real fonts where they are there,
 //! else the Liberation fonts that ship with the emulator. The setting
-//! `win32_fonts` picks the places:
+//! `windows_fonts` picks the places:
 //!
 //! - `auto` (the default): the emulated C:'s `C:\WINDOWS\FONTS`, where a
 //!   game or the user may have put Windows' own files, then the host's

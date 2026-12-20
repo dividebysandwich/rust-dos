@@ -20,7 +20,9 @@ This probe was written for #4645 (MechCommander Gold Mission Editor's **Map Feat
 ## Runs
 
 - `results-win98se.txt`: Windows 98 SE (`GetVersion=0xC0000A04`, `BITSPIXEL=8`) in 86Box via `tools/guest_probe.py`.
-- `results-rust-dos.txt`: built-in Windows 98 SE (`win32_depth=8`, `BITSPIXEL=8`) with PR #4646 (`pr4646-r4`, exe XXH3-128 `74b75099a19b017ba3c12c2a5746bc92`).
+- `results-rust-dos.txt`: built-in Windows 98 SE (`windows_color_depth=8`,
+  `BITSPIXEL=8`) with PR #4646 (`pr4646-r4`, exe XXH3-128
+  `74b75099a19b017ba3c12c2a5746bc92`).
 
 ## Results (Windows 98 SE)
 

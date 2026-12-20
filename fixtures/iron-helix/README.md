@@ -16,8 +16,8 @@ in `C:\HELIX`, its settings in `WINDOWS\HELIX.CFG` and its player in
 
 `files.json` gives the XXH3-128 of every file of the install and of the
 disc. `win98se.conf`: the built-in Windows 98 SE in 256 colours
-(`win32_depth=8`, as the game asks), `svga_voodoo3`, `pentium_ii`, no
-sound output.
+(`windows_color_depth=8`, as the game asks), `svga_voodoo3`, `pentium_ii`,
+no sound output.
 
 ## Scene: load-and-pause
 

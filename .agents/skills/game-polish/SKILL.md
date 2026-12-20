@@ -45,15 +45,15 @@ trusted and `docs/writing-tests.md` before running a suite test.
    with a private writable C: drive. Preserve the source media
    throughout.
 3. Use built-in DOS or built-in Windows as appropriate throughout
-   installation, play, reproduction, comparisons and fixture replay.
-   For Windows, read `docs/builtin-windows.md` and “Windows games” in
-   `CONFIGURATION.md`. Use `win32=true` under `[emulator]` with
-   `--config`, or `windows=builtin` under `[game]` with an actual
-   profile launch and no `win32=false` override. Use the documented
-   `win32_version` or start with `98se`. Omit Windows system disk
-   mounts, `-boot` and operating-system boot commands from game configs.
-   Use a separate Windows installation only as a reference system
-   where `docs/real-behaviour.md` permits it.
+   installation, play, reproduction, comparisons and fixture replay. For
+   Windows, read `docs/builtin-windows.md` and “Windows games” in
+   `CONFIGURATION.md`. Use `builtin_windows=true` under `[emulator]` with
+   `--config`, or `windows=builtin` under `[game]` with an actual profile
+   launch and no `builtin_windows=false` override. Use the documented
+   `windows_version` or start with `98se`. Omit Windows system disk mounts,
+   `-boot` and operating-system boot commands from game configs. Use a
+   separate Windows installation only as a reference system where
+   `docs/real-behaviour.md` permits it.
 4. If a Windows installer, launcher or game fails, follow “When a game
    doesn't run” in `CONFIGURATION.md`. Save relevant `[W32]` or
    `[W16]` lines and check whether a DOS stub ran. If

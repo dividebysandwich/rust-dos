@@ -284,7 +284,7 @@ pub struct Task16 {
         Option<crate::win32::directories::Directories>,
     >,
     /// The compatibility shims it runs with (win32/shims): the Win16
-    /// process's, which the `win32_shims` setting gave it, and those of
+    /// process's, which the `windows_shims` setting gave it, and those of
     /// the game fixes for its program's file. Empty for a task that runs
     /// a Win32 process's 16-bit calls.
     pub shims:

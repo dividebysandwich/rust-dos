@@ -48,6 +48,19 @@ const CATEGORIES: [(&str, &str, &str); 5] = [
 /// The prefix of the options' keys, as the frontend keeps them.
 const PREFIX: &str = "rust_dos_";
 
+/// The keys the built-in Windows' options had before 1.11.0, and the keys
+/// that took their place, as the settings did (`config::OLD_NAMES`). A
+/// frontend keeps an option's value under its key, so the core declares
+/// the old keys too, hidden from the menu, and moves a value the player
+/// chose under one to the new key (`read`).
+const OLD_KEYS: [(&str, &str); 5] = [
+    ("win32", "builtin_windows"),
+    ("win32_version", "windows_version"),
+    ("win32_locale", "windows_locale"),
+    ("win32_desktop", "windows_resolution"),
+    ("win32_depth", "windows_color_depth"),
+];
+
 fn values(list: &[(&str, &str)]) -> Vec<(String, String)> {
     list.iter().map(|&(v, l)| (v.to_string(), l.to_string())).collect()
 }
@@ -311,14 +324,14 @@ fn definitions() -> Vec<Definition> {
             values: configured(&ON_OFF),
         },
         Definition {
-            key: "win32",
+            key: "builtin_windows",
             desc: "Built-in Windows",
             info: "Rust-DOS's own Windows, which runs Windows 95, 98 and 3.1 programs started at \
                    the DOS prompt. Auto starts it when a Windows program runs; Off runs a Windows \
                    program's DOS stub instead. A game whose profile says windows=builtin has it \
                    on while it plays. Changes when no program runs.",
             category: "system",
-            target: config("emulator", "win32"),
+            target: config("emulator", "builtin_windows"),
             values: configured(&[
                 ("auto", "Auto (for Windows programs)"),
                 ("true", "On"),
@@ -326,33 +339,33 @@ fn definitions() -> Vec<Definition> {
             ]),
         },
         Definition {
-            key: "win32_version",
+            key: "windows_version",
             desc: "Windows version",
             info: "The version the built-in Windows says it is. Under 95 a program that needs a \
                    function Windows 98 added doesn't start. Most games were tested under 98 SE. \
                    Takes effect for the next Windows program that starts when none runs.",
             category: "system",
-            target: config("emulator", "win32_version"),
+            target: config("emulator", "windows_version"),
             values: configured(&[("95", "95"), ("98", "98"), ("98se", "98 SE")]),
         },
         Definition {
-            key: "win32_locale",
+            key: "windows_locale",
             desc: "Windows language",
             info: "The language edition of Windows 98 the built-in Windows is. A program made \
                    for another language's Windows needs it to show its text. Takes effect for \
                    the next Windows program that starts when none runs.",
             category: "system",
-            target: config("emulator", "win32_locale"),
+            target: config("emulator", "windows_locale"),
             values: locales,
         },
         Definition {
-            key: "win32_desktop",
-            desc: "Windows desktop size",
+            key: "windows_resolution",
+            desc: "Windows resolution",
             info: "The size of the built-in Windows' desktop; auto is 800x600. A game that fills \
                    the screen only in a 640x480 window needs 640x480. Takes effect for the next \
                    Windows program that starts when none runs.",
             category: "system",
-            target: config("emulator", "win32_desktop"),
+            target: config("emulator", "windows_resolution"),
             values: configured(&[
                 ("auto", "Auto (800x600)"),
                 ("640x480", "640x480"),
@@ -361,13 +374,13 @@ fn definitions() -> Vec<Definition> {
             ]),
         },
         Definition {
-            key: "win32_depth",
+            key: "windows_color_depth",
             desc: "Windows color depth",
             info: "The depth of the built-in Windows' desktop; auto is the display adapter's own, \
                    True Color on most. A game that needs 256 colors needs 8-bit. Takes effect for \
                    the next Windows program that starts when none runs.",
             category: "advanced",
-            target: config("emulator", "win32_depth"),
+            target: config("emulator", "windows_color_depth"),
             values: configured(&[
                 ("auto", "Auto (the display adapter's)"),
                 ("8", "8-bit, 256 colors"),
@@ -705,6 +718,24 @@ fn declared() -> Declared {
         // Version 0: "Description; first|second|...", the first the default.
         let list: Vec<&str> = def.values.iter().map(|(v, _)| v.as_str()).collect();
         variables.push(retro_variable { key: c(&key), value: c(&format!("{}; {}", def.desc, list.join("|"))) });
+        // The option's old key, with its values, for version 2 only:
+        // version 0 can't hide an option (`declare`).
+        if let Some(&(old, _)) = OLD_KEYS.iter().find(|&&(_, new)| new == def.key) {
+            let mut values = [none; RETRO_NUM_CORE_OPTION_VALUES_MAX];
+            for (slot, (value, label)) in values.iter_mut().zip(def.values.iter()) {
+                *slot = retro_core_option_value { value: c(value), label: c(label) };
+            }
+            defs.push(retro_core_option_v2_definition {
+                key: c(&format!("{}{}", PREFIX, old)),
+                desc: c(def.desc),
+                desc_categorized: ptr::null(),
+                info: c(def.info),
+                info_categorized: ptr::null(),
+                category_key: c(def.category),
+                values,
+                default_value: c(&def.values[0].0),
+            });
+        }
     }
     let none = retro_core_option_value { value: ptr::null(), label: ptr::null() };
     defs.push(retro_core_option_v2_definition {
@@ -721,8 +752,8 @@ fn declared() -> Declared {
     Declared { _strings: strings, categories, definitions: defs, variables }
 }
 
-/// Tell the frontend the options: version 2 with categories where it has
-/// them, else the plain variables.
+/// Tell the frontend the options: version 2 where it has it, its
+/// categories where it shows them, else the plain variables.
 pub fn declare(env: retro_environment_t) {
     let mut dir: *const c_char = ptr::null();
     // SAFETY: GET_SYSTEM_DIRECTORY takes a `const char **`.
@@ -751,14 +782,39 @@ pub fn declare(env: retro_environment_t) {
                     categories: declared.categories.as_ptr(),
                     definitions: declared.definitions.as_ptr(),
                 };
-                if env(RETRO_ENVIRONMENT_SET_CORE_OPTIONS_V2, &options as *const _ as *mut c_void) {
-                    declare_display(env);
-                    return;
-                }
+                // A frontend of version 2 takes the options whatever the
+                // call returns, which only says whether it shows the
+                // categories (libretro.h). The plain variables after them
+                // would replace them, and with them the old keys.
+                env(RETRO_ENVIRONMENT_SET_CORE_OPTIONS_V2, &options as *const _ as *mut c_void);
+                hide_old_keys(env);
+                declare_display(env);
+                return;
             }
             env(RETRO_ENVIRONMENT_SET_VARIABLES, declared.variables.as_ptr() as *mut c_void);
         }
     });
+}
+
+thread_local! {
+    /// Whether the frontend has the old keys (`OLD_KEYS`) as options, which
+    /// it can then set (`move_old_values`).
+    static OLD_KEYS_DECLARED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// Hide the old keys (`OLD_KEYS`) from the menu, whatever the cards: the
+/// new keys are the options the player sets.
+fn hide_old_keys(env: retro_environment_t) {
+    OLD_KEYS_DECLARED.with(|d| d.set(true));
+    for (old, _) in OLD_KEYS {
+        let key = CString::new(format!("{}{}", PREFIX, old)).unwrap();
+        let display = retro_core_option_display { key: key.as_ptr(), visible: false };
+        // SAFETY: SET_CORE_OPTIONS_DISPLAY takes a retro_core_option_display,
+        // which the frontend reads during the call.
+        unsafe {
+            env(RETRO_ENVIRONMENT_SET_CORE_OPTIONS_DISPLAY, &display as *const _ as *mut c_void);
+        }
+    }
 }
 
 /// The cards and parts of the machine that have options of their own,
@@ -829,7 +885,7 @@ impl Cards {
         if let Some(on) = set("gus") {
             self.gus = on == "true";
         }
-        if let Some(mode) = set("win32") {
+        if let Some(mode) = set("builtin_windows") {
             self.win32 = mode != "false";
         }
         self
@@ -848,7 +904,9 @@ impl Cards {
             "sbirq" | "sbdma" => self.sb_irq,
             "sbhdma" => self.sb_high_dma,
             "gusbase" | "gusirq" | "gusdma" => self.gus,
-            "win32_version" | "win32_locale" | "win32_desktop" | "win32_depth" => self.win32,
+            "windows_version" | "windows_locale" | "windows_resolution" | "windows_color_depth" => {
+                self.win32
+            }
             _ => true,
         }
     }
@@ -947,21 +1005,75 @@ fn declare_display(env: retro_environment_t) {
     update_display();
 }
 
+/// The value the frontend has for the option `key` (without the prefix).
+fn get(env: retro_environment_t, key: &str) -> Option<String> {
+    let key = CString::new(format!("{}{}", PREFIX, key)).unwrap();
+    let mut var = retro_variable { key: key.as_ptr(), value: ptr::null() };
+    // SAFETY: GET_VARIABLE takes a retro_variable, and gives back a
+    // string valid until the next call.
+    let found = unsafe { env(RETRO_ENVIRONMENT_GET_VARIABLE, &mut var as *mut _ as *mut c_void) };
+    if !found || var.value.is_null() {
+        return None;
+    }
+    let value = unsafe { std::ffi::CStr::from_ptr(var.value as *const c_char) };
+    Some(value.to_string_lossy().into_owned())
+}
+
+/// Set the option `key` (without the prefix) to `value` in the frontend,
+/// which saves it. False if the frontend can't (SET_VARIABLE).
+fn set(env: retro_environment_t, key: &str, value: &str) -> bool {
+    let key = CString::new(format!("{}{}", PREFIX, key)).unwrap();
+    let value = CString::new(value).unwrap();
+    let var = retro_variable { key: key.as_ptr(), value: value.as_ptr() };
+    // SAFETY: SET_VARIABLE takes a retro_variable, which the frontend
+    // reads during the call.
+    unsafe { env(RETRO_ENVIRONMENT_SET_VARIABLE, &var as *const _ as *mut c_void) }
+}
+
 /// The options' values as the frontend has them now.
 pub fn read(env: retro_environment_t) -> Values {
     let mut values = Values::default();
-    for def in definitions() {
-        let key = CString::new(format!("{}{}", PREFIX, def.key)).unwrap();
-        let mut var = retro_variable { key: key.as_ptr(), value: ptr::null() };
-        // SAFETY: GET_VARIABLE takes a retro_variable, and gives back a
-        // string valid until the next call.
-        let found = unsafe { env(RETRO_ENVIRONMENT_GET_VARIABLE, &mut var as *mut _ as *mut c_void) };
-        if found && !var.value.is_null() {
-            let value = unsafe { std::ffi::CStr::from_ptr(var.value as *const c_char) };
-            values.set(def.key, &value.to_string_lossy());
+    let definitions = definitions();
+    for def in &definitions {
+        if let Some(value) = get(env, def.key) {
+            values.set(def.key, &value);
         }
     }
+    move_old_values(env, &definitions, &mut values);
     values
+}
+
+/// A value the player chose under an old key (`OLD_KEYS`), where the new
+/// key has its default, is the new key's: the core sets the new key to it
+/// and the old one back to its default, so the frontend saves it under
+/// the new key and the old one no longer counts. A frontend that can't set
+/// an option (SET_VARIABLE) keeps it under the old key, and the core takes
+/// it from there each time. Nothing tells the player.
+///
+/// Only where the old keys are options (`hide_old_keys`): RetroArch logs
+/// an error for a key that isn't one. A frontend without version 2 of
+/// the options starts the new keys at their defaults.
+fn move_old_values(env: retro_environment_t, definitions: &[Definition], values: &mut Values) {
+    if !OLD_KEYS_DECLARED.with(|d| d.get()) {
+        return;
+    }
+    for (old, new) in OLD_KEYS {
+        let Some(def) = definitions.iter().find(|d| d.key == new) else { continue };
+        let default = def.values[0].0.as_str();
+        if values.get(new).is_some_and(|v| v != default) {
+            continue;
+        }
+        // Only a value the option still offers.
+        let Some(value) = get(env, old)
+            .filter(|v| v != default && def.values.iter().any(|(offered, _)| offered == v))
+        else {
+            continue;
+        };
+        values.set(new, &value);
+        if set(env, new, &value) {
+            set(env, old, default);
+        }
+    }
 }
 
 /// Whether the user changed an option since the last call.
@@ -998,7 +1110,7 @@ mod tests {
     fn the_windows_language_option_lists_every_locale() {
         let defs = definitions();
         let def = |key: &str| defs.iter().find(|d| d.key == key).unwrap_or_else(|| panic!("{key}"));
-        let locales = &def("win32_locale").values;
+        let locales = &def("windows_locale").values;
         assert_eq!(locales[0].0, "default");
         let names: Vec<&str> = locales[1..].iter().map(|(v, _)| v.as_str()).collect();
         for name in ["en-US", "ru-RU", "pl-PL", "el-GR", "sr-Latn-YU", "ja-JP", "zh-TW"] {
@@ -1021,7 +1133,7 @@ mod tests {
         // The default machine: SVGA, an SB16 and an Ultrasound, the
         // built-in Windows on demand, no 3D card.
         let plain = Cards::of(&Settings::default());
-        for key in ["sbbase", "sbirq", "sbhdma", "gusirq", "win32_locale", "cycles", "machine"] {
+        for key in ["sbbase", "sbirq", "sbhdma", "gusirq", "windows_locale", "cycles", "machine"] {
             assert!(plain.with_options(&none).show(key), "{key}");
         }
         for key in ["toadforce_memory", "toadforce_identity", "verite_risc", "voodoo_scale"] {
@@ -1058,9 +1170,9 @@ mod tests {
         assert!(!plain.with_options(&values).show("gusbase"));
 
         let off = Cards::of(&Settings { win32: Win32Mode::Off, ..Settings::default() });
-        assert!(!off.with_options(&none).show("win32_version"));
-        values.set("win32", "auto");
-        assert!(off.with_options(&values).show("win32_version"));
+        assert!(!off.with_options(&none).show("windows_version"));
+        values.set("builtin_windows", "auto");
+        assert!(off.with_options(&values).show("windows_version"));
 
         // Before the machine starts, everything shows.
         for def in definitions() {
@@ -1099,10 +1211,191 @@ mod tests {
             .filter(|d| d.category == "advanced")
             .map(|d| d.key)
             .collect();
-        for key in ["sbbase", "sbirq", "sbdma", "sbhdma", "gusbase", "toadforce_identity", "win32_depth"] {
+        let keys = ["sbbase", "sbirq", "sbdma", "sbhdma", "gusbase", "toadforce_identity"];
+        for key in keys.into_iter().chain(["windows_color_depth"]) {
             assert!(advanced.contains(&key), "{key}: {advanced:?}");
         }
         assert!(!advanced.contains(&"machine"));
+    }
+
+    /// A frontend for the tests: the options it was given, with the values
+    /// of its options file, and whether it takes SET_VARIABLE.
+    #[derive(Default)]
+    struct Frontend {
+        file: BTreeMap<String, String>,
+        /// Each declared option's values, the default first.
+        options: BTreeMap<String, Vec<String>>,
+        values: BTreeMap<String, String>,
+        hidden: Vec<String>,
+        can_set: bool,
+        /// Whether SET_CORE_OPTIONS_V2 says it shows no categories, as
+        /// RetroArch does with "Core Option Categories" turned off.
+        no_categories: bool,
+        /// The last value GET_VARIABLE gave, kept until the next call.
+        given: Option<CString>,
+    }
+
+    thread_local! {
+        static FRONTEND: std::cell::RefCell<Frontend> = std::cell::RefCell::default();
+    }
+
+    fn text(p: *const c_char) -> String {
+        unsafe { std::ffi::CStr::from_ptr(p) }.to_string_lossy().into_owned()
+    }
+
+    unsafe extern "C" fn frontend(cmd: u32, data: *mut c_void) -> bool {
+        FRONTEND.with(|f| {
+            let mut f = f.borrow_mut();
+            match cmd {
+                RETRO_ENVIRONMENT_GET_CORE_OPTIONS_VERSION => {
+                    unsafe { *(data as *mut u32) = 2 };
+                    true
+                }
+                RETRO_ENVIRONMENT_SET_CORE_OPTIONS_V2 => {
+                    let options = unsafe { &*(data as *const retro_core_options_v2) };
+                    let mut def = options.definitions;
+                    while !unsafe { (*def).key }.is_null() {
+                        let d = unsafe { &*def };
+                        let key = text(d.key);
+                        let values: Vec<String> = d
+                            .values
+                            .iter()
+                            .take_while(|v| !v.value.is_null())
+                            .map(|v| text(v.value))
+                            .collect();
+                        assert_eq!(values[0], text(d.default_value), "{key}");
+                        let value = f
+                            .file
+                            .get(&key)
+                            .filter(|v| values.contains(v))
+                            .cloned()
+                            .unwrap_or_else(|| values[0].clone());
+                        f.values.insert(key.clone(), value);
+                        f.options.insert(key, values);
+                        def = unsafe { def.add(1) };
+                    }
+                    !f.no_categories
+                }
+                RETRO_ENVIRONMENT_SET_CORE_OPTIONS_DISPLAY => {
+                    let display = unsafe { &*(data as *const retro_core_option_display) };
+                    let key = text(display.key);
+                    f.hidden.retain(|k| *k != key);
+                    if !display.visible {
+                        f.hidden.push(key);
+                    }
+                    true
+                }
+                RETRO_ENVIRONMENT_GET_VARIABLE => {
+                    let var = unsafe { &mut *(data as *mut retro_variable) };
+                    let Some(value) = f.values.get(&text(var.key)).cloned() else {
+                        panic!("GET_VARIABLE of {}, which isn't an option", text(var.key));
+                    };
+                    let value = CString::new(value).unwrap();
+                    var.value = value.as_ptr();
+                    f.given = Some(value);
+                    true
+                }
+                RETRO_ENVIRONMENT_SET_VARIABLE if f.can_set => {
+                    let var = unsafe { &*(data as *const retro_variable) };
+                    let (key, value) = (text(var.key), text(var.value));
+                    let offered = f.options.get(&key).is_some_and(|v| v.contains(&value));
+                    if offered {
+                        f.values.insert(key, value);
+                    }
+                    offered
+                }
+                _ => false,
+            }
+        })
+    }
+
+    /// The frontend after the core declared its options and read them,
+    /// twice, with the options file `file`; and the values the core read.
+    fn start_frontend(file: &[(&str, &str)], can_set: bool) -> (Frontend, Values, Values) {
+        FRONTEND.with(|f| {
+            *f.borrow_mut() = Frontend {
+                file: file.iter().map(|&(k, v)| (format!("rust_dos_{k}"), v.to_string())).collect(),
+                can_set,
+                ..Frontend::default()
+            }
+        });
+        declare(frontend);
+        let first = read(frontend);
+        let again = read(frontend);
+        (FRONTEND.with(|f| std::mem::take(&mut *f.borrow_mut())), first, again)
+    }
+
+    /// The options file of a player who chose the built-in Windows'
+    /// options under their old keys: the frontend has them under the new
+    /// keys once the core has read them, and the old keys back at their
+    /// defaults, hidden. A choice under a new key stays over an old one.
+    #[test]
+    fn values_under_the_old_keys_move_to_the_new_ones() {
+        let file = [
+            ("win32", "false"),
+            ("win32_version", "95"),
+            ("win32_depth", "8"),
+            ("win32_desktop", "1024x768"),
+            ("win32_locale", "ru-RU"),
+            ("windows_locale", "ja-JP"),
+        ];
+        let (frontend, first, again) = start_frontend(&file, true);
+        for (key, value) in [
+            ("builtin_windows", "false"),
+            ("windows_version", "95"),
+            ("windows_color_depth", "8"),
+            ("windows_resolution", "1024x768"),
+            ("windows_locale", "ja-JP"),
+        ] {
+            assert_eq!(first.get(key), Some(value), "{key}");
+            assert_eq!(frontend.values[&format!("rust_dos_{key}")], value, "{key}");
+        }
+        assert_eq!(first, again);
+        for (old, _) in OLD_KEYS {
+            let key = format!("rust_dos_{old}");
+            assert!(frontend.hidden.contains(&key), "{key}");
+            // The one whose new key has a choice of its own stays.
+            let want = if old == "win32_locale" { "ru-RU" } else { "default" };
+            assert_eq!(frontend.values[&key], want, "{key}");
+            assert_eq!(first.get(old), None, "{old}");
+        }
+        assert!(first.config_text().contains("builtin_windows=false\n"), "{}", first.config_text());
+        assert!(first.config_text().contains("windows_color_depth=8\n"));
+    }
+
+    /// A frontend without SET_VARIABLE keeps the values under the old keys,
+    /// and the core reads them from there each time, as the new keys'.
+    #[test]
+    fn without_set_variable_the_old_keys_values_still_count() {
+        let file = [("win32_version", "95"), ("win32_desktop", "640x480")];
+        let (frontend, first, again) = start_frontend(&file, false);
+        assert_eq!(first.get("windows_version"), Some("95"));
+        assert_eq!(first.get("windows_resolution"), Some("640x480"));
+        assert_eq!(first, again);
+        assert_eq!(frontend.values["rust_dos_win32_version"], "95");
+        assert_eq!(frontend.values["rust_dos_windows_version"], "default");
+    }
+
+    /// A frontend that shows no categories still takes the options of
+    /// version 2, with the old keys, so their values move as with
+    /// categories.
+    #[test]
+    fn without_categories_the_old_keys_values_still_move() {
+        FRONTEND.with(|f| {
+            *f.borrow_mut() = Frontend {
+                file: [("rust_dos_win32_version".to_string(), "95".to_string())].into(),
+                can_set: true,
+                no_categories: true,
+                ..Frontend::default()
+            }
+        });
+        declare(frontend);
+        let values = read(frontend);
+        let frontend = FRONTEND.with(|f| std::mem::take(&mut *f.borrow_mut()));
+        assert_eq!(values.get("windows_version"), Some("95"));
+        assert_eq!(frontend.values["rust_dos_windows_version"], "95");
+        assert_eq!(frontend.values["rust_dos_win32_version"], "default");
+        assert!(frontend.hidden.contains(&"rust_dos_win32_version".to_string()));
     }
 
     #[test]

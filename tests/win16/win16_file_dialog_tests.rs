@@ -1,5 +1,5 @@
 //! COMMDLG's old-style file dialog for a Windows 3.1 program, with and
-//! without the `Shim::Win31FileDialog` shim (the `win32_shims=win31`
+//! without the `Shim::Win31FileDialog` shim (the `windows_shims=win31`
 //! setting). A change of drive leaves only the file's name, so The
 //! Vampire's Coffin's save, offered with its folder on the CD, goes to
 //! the drive picked (#3782). Windows 98 shows the program's file name

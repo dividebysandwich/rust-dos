@@ -26,7 +26,7 @@ python tools/guest_probe.py --kind windows --image IMAGE \
 - `results-rust-dos-main-ja.txt`, `results-rust-dos-main-en.txt`:
   rust-dos main 774accb3b (user32's text, dialog and menu code and the
   fonts are the same up to bb1e87239, which the change is on), with
-  `win32_locale=ja-JP` and `en-US`, on its built-in Windows 98 SE with
+  `windows_locale=ja-JP` and `en-US`, on its built-in Windows 98 SE with
   the configuration `guest_probe.py` writes.
 - `results-rust-dos-branch-ja.txt`, `results-rust-dos-branch-en.txt`:
   the change, 7d920b2e6, the same way.

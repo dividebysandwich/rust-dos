@@ -53,9 +53,14 @@ pub fn install_key(path: &Path) -> PathBuf {
     }
 }
 
-/// Only host paths get rebased. In particular, launch commands, game
-/// names and DOS paths are opaque even when they look like host paths.
+/// Configuration text as a file gets it: the settings under their current
+/// names (`with_current_names`), and in a portable install, host paths
+/// relative to `dir`. Only host paths get rebased. In particular, launch
+/// commands, game names and DOS paths are opaque even when they look like
+/// host paths.
 pub fn output_text(dir: &Path, text: String) -> String {
+    // A setting under an old name is written under its current one.
+    let text = super::text_with_current_names(&text).unwrap_or(text);
     if crate::hostdirs::portable().is_none() {
         return text;
     }
@@ -71,13 +76,11 @@ fn rewrite(dir: &Path, text: &str, home: Option<&Path>) -> String {
             section = Section::parse(name);
         }
         let changed = line.split_once('=').and_then(|(key, value)| {
-            rewrite_value(
-                section,
-                &key.trim().to_ascii_lowercase(),
-                value.trim(),
-                dir,
-                home,
-            )
+            // A line under a setting's old name (`OLD_NAMES`) holds the
+            // same host path as one under its current name.
+            let key = key.trim().to_ascii_lowercase();
+            let key = super::current_name(section, &key);
+            rewrite_value(section, key, value.trim(), dir, home)
         });
         if let Some(new) = changed {
             result.push_str(&raw[..=raw.find('=').unwrap()]);
@@ -112,7 +115,10 @@ fn rewrite_value(
         (Section::Game, "manual" | "launcher") => {}
         (Section::Printer, "docpath" | "fontpath") => {}
         (Section::Game, "achievements") if !crate::achievements::hash::is_hash(value) => {}
-        (Section::Emulator, "capture_dir" | "verite_rom" | "win32_dlls" | "win32_fonts") => {}
+        (
+            Section::Emulator,
+            "capture_dir" | "verite_rom" | "windows_dll_folder" | "windows_fonts",
+        ) => {}
         (Section::Sound, "awe32rom" | "soundfont" | "mt32roms" | "mt32lib" | "sc55roms") => {}
         _ => return None,
     }
@@ -171,5 +177,20 @@ mod tests {
             [new.join("b.iso")]
         );
         assert_eq!(rewrite(&dir, &saved, None), saved);
+    }
+
+    /// A host folder under a setting's old name (`config::OLD_NAMES`),
+    /// as a file from before the rename still has it, moves with the
+    /// collection as under the current name, and its line keeps its key.
+    #[test]
+    fn a_folder_under_an_old_name_moves_too() {
+        let parent = std::env::current_dir().unwrap();
+        let library = parent.join("library");
+        let folder = parent.join("dlls");
+        for key in ["windows_dll_folder", "win32_dlls", "Win32_Fonts"] {
+            let text = format!("[emulator]\n{key}={}\n", folder.display());
+            let saved = rewrite(&library, &text, None);
+            assert_eq!(saved, format!("[emulator]\n{key}=../dlls\n"), "{key}");
+        }
     }
 }

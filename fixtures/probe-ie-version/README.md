@@ -75,7 +75,7 @@ COMCTL32 5.80.2614.3500 and SHELL32 4.72.3612.1700. Each loads.
 
 The same `IEVER.EXE` ran on rust-dos's built-in Windows, from a folder
 with `PRB\IEVER.EXE` in it as drive C:, with this configuration and
-`win32_version=98se` or `95`, and the log was then read from the
+`windows_version=98se` or `95`, and the log was then read from the
 folder's `PRB\IEVER.TXT`. These show what the emulator gives and aren't
 evidence of the real system.
 
@@ -83,8 +83,8 @@ evidence of the real system.
 [emulator]
 machine=svga_voodoo3
 cpu=pentium_ii
-win32=true
-win32_version=98se
+builtin_windows=true
+windows_version=98se
 
 [drives]
 C=<the folder>

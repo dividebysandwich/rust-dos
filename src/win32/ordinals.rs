@@ -32,7 +32,7 @@
 //! - Any other, a function Windows 98 doesn't have, goes after the last
 //!   of Windows' ordinals, where no program expects one of Windows'.
 //!
-//! The ordinals are the same under every `win32_version`. Programs
+//! The ordinals are the same under every `windows_version`. Programs
 //! usually import by ordinal only what has no name, and that is the same
 //! on Windows 95. Some import a function that has one by its ordinal, as
 //! GeoSafari Animals does MSVFW32's VideoForWindowsVersion (#2523). The
@@ -285,6 +285,7 @@ const BY_ORDINAL_ONLY: &[(&str, &str, u16)] = &[
     ("MFC42.DLL", "AfxWinMain", 1576),
     ("MFC42.DLL", "CDC_Attach", 1640),
     ("MFC42.DLL", "CGdiObject_Attach", 1641),
+    ("MFC42.DLL", "CWnd_Attach", 1651),
     ("MFC42.DLL", "CWnd_CenterWindow", 1768),
     ("MFC42.DLL", "CWnd_CheckDlgButton", 1779),
     ("MFC42.DLL", "CWnd_CheckRadioButton", 1783),
@@ -317,6 +318,7 @@ const BY_ORDINAL_ONLY: &[(&str, &str, u16)] = &[
     ("MFC42.DLL", "CWnd_DestroyWindow", 2446),
     ("MFC42.DLL", "CDC_Detach", 2450),
     ("MFC42.DLL", "CMemFile_Detach", 2454),
+    ("MFC42.DLL", "CWnd_Detach", 2463),
     ("MFC42.DLL", "CDialog_DoModal", 2514),
     ("MFC42.DLL", "CWinApp_Enable3dControls", 2621),
     ("MFC42.DLL", "CWnd_EnableWindow", 2642),

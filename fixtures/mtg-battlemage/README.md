@@ -40,7 +40,7 @@ sheet and each of its bin files.
     and which the built-in `MSVCRT.DLL` has since #3014: one
     `ostrstream` made over the DLL's own array, and 174 calls of
     `ostream`'s inserters and `endl` by 175 s (5e211026), counted from
-    the `[W32]` lines with the default `win32_trace=collapsed`.
+    the `[W32]` lines with the default `windows_call_log=collapsed`.
   - MCI's CD audio: `mciSendCommandA` opens `cdaudio`, plays a track,
     stops and polls its status (235 calls by 175 s).
   - DirectDraw at 640 by 480 in 8 bits, with a palette, `Blt`,

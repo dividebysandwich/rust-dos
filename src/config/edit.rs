@@ -444,7 +444,7 @@ fn update(
             // A desktop size set back to the version's is `auto` in a game
             // profile, which then stands over a size the configuration file
             // has; leaving the line out would let that size through.
-            if key == "win32_desktop" && value.is_none() && old.is_some() {
+            if key == "windows_resolution" && value.is_none() && old.is_some() {
                 value = Some("auto".to_string());
             }
             if value != old {
@@ -752,8 +752,11 @@ fn read_or_template(path: &Path) -> Result<(String, Encoding), String> {
 
 /// Replace the file at `path` with `text` in one step, so a failed write
 /// leaves the old one. Where the frontend keeps the files (`hostfs`), it
-/// is written as it is.
+/// is written as it is. A setting under an old name is written under its
+/// current one (`with_current_names`).
 pub fn replace_file(path: &Path, text: &[u8]) -> Result<(), String> {
+    let renamed = super::with_current_names(text);
+    let text = renamed.as_deref().unwrap_or(text);
     if crate::hostfs::is_foreign(path) {
         return crate::hostfs::write(path, text).map_err(|e| format!("cannot write {}: {}", path.display(), e));
     }

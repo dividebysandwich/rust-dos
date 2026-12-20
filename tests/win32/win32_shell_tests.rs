@@ -610,8 +610,8 @@ fn program_manager_shows_the_shortcuts_it_makes_through_ddeml() {
             remembered[0].items.iter().all(|i| i.drives == [c.clone()]),
             "{core:?}"
         );
-        // The setup has ended at the prompt: with `win32_setup_list` off
-        // its install is only remembered, once.
+        // The setup has ended at the prompt: with `open_games_after_setup`
+        // off its install is only remembered, once.
         let request = installed::take_request(&mut cpu, false, false);
         let games = vec!["Games".to_string()];
         assert_eq!(
@@ -1301,8 +1301,8 @@ fn an_rtf_readme_opens_in_wordpad() {
 }
 
 /// WordPad is there for a program of another C:, mounted since the last
-/// program ran, as a game profile mounts its own. With `win32=on` its
-/// file stays shown between the two: that place doesn't pass for the
+/// program ran, as a game profile mounts its own. With `builtin_windows=on`
+/// its file stays shown between the two: that place doesn't pass for the
 /// folder of the new C:, which the boot makes.
 #[test]
 fn wordpad_is_on_a_c_drive_mounted_between_programs() {

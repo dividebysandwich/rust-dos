@@ -2544,6 +2544,92 @@ fn mfc42_restored_window_table_remains_shared_and_callable() {
     assert_eq!(run("mfc42_old_table", None, &[], exe), 7);
 }
 
+/// The permanent mapping must take precedence over a temporary
+/// wrapper without replacing the original window procedure.
+#[test]
+fn mfc42_attach_and_detach_preserve_the_window_and_temporary_wrapper() {
+    let exe = program(
+        &[
+            (
+                "KERNEL32.DLL",
+                &["LoadLibraryA", "GetProcAddress", "ExitProcess"],
+            ),
+            ("USER32.DLL", &["GetDesktopWindow", "GetWindowLongA"]),
+        ],
+        b"MFC42.DLL\0",
+        |a, l| {
+            a.xor(ebx, ebx)?;
+            call(a, l.import("LoadLibraryA"), &[l.at(0)])?;
+            a.mov(edi, eax)?;
+            a.call(l.import("GetDesktopWindow"))?;
+            a.mov(esi, eax)?;
+            a.sub(esp, 64)?;
+            a.mov(ebp, esp)?;
+            let method = |a: &mut CodeAssembler, ordinal: i32, handle: bool| {
+                a.push(ordinal)?;
+                a.push(edi)?;
+                a.call(l.import("GetProcAddress"))?;
+                if handle {
+                    a.push(esi)?;
+                }
+                a.mov(ecx, ebp)?;
+                a.call(eax)
+            };
+            let proc = |a: &mut CodeAssembler| {
+                a.push(-4)?;
+                a.push(esi)?;
+                a.call(l.import("GetWindowLongA"))
+            };
+            method(a, 567, false)?;
+            method(a, 2864, true)?;
+            a.push(eax)?;
+            proc(a)?;
+            a.push(eax)?;
+            method(a, 1651, true)?;
+            a.cmp(eax, 1)?;
+            check(a, false, 0)?;
+            a.cmp(dword_ptr(ebp + 32), esi)?;
+            check(a, false, 1)?;
+            method(a, 2864, true)?;
+            a.cmp(eax, ebp)?;
+            check(a, false, 2)?;
+            proc(a)?;
+            a.pop(edx)?;
+            a.cmp(eax, edx)?;
+            check(a, false, 3)?;
+            method(a, 2463, false)?;
+            a.cmp(eax, esi)?;
+            check(a, false, 4)?;
+            a.cmp(dword_ptr(ebp + 32), 0)?;
+            check(a, false, 5)?;
+            method(a, 2864, true)?;
+            a.pop(edx)?;
+            a.cmp(eax, edx)?;
+            check(a, false, 6)?;
+            // Detach the temporary wrapper itself, then look it up.
+            a.mov(ebp, edx)?;
+            method(a, 2463, false)?;
+            a.cmp(dword_ptr(ebp + 32), 0)?;
+            a.sete(al)?;
+            a.movzx(eax, al)?;
+            a.push(eax)?;
+            method(a, 2864, true)?;
+            a.cmp(eax, ebp)?;
+            a.sete(cl)?;
+            a.pop(edx)?;
+            a.and(dl, cl)?;
+            a.cmp(dword_ptr(ebp + 32), esi)?;
+            a.sete(cl)?;
+            a.and(dl, cl)?;
+            a.cmp(dl, 1)?;
+            check(a, false, 7)?;
+            a.push(ebx)?;
+            a.call(l.import("ExitProcess"))
+        },
+    );
+    assert_eq!(run("mfc42_attach", None, &[], exe), 255);
+}
+
 /// An installed runtime can have more exports than the fallback.
 #[test]
 fn mfc42_keeps_the_applications_own_runtime() {
@@ -2818,4 +2904,54 @@ fn d3drm_second_interface_can_reacquire_the_released_first() {
         },
     );
     assert_eq!(run("d3drm_identity", None, &[], exe), 63);
+}
+
+// Windows 98 SE, fixtures/probe-d3drm-frames. The parent owns a
+// reference to the child, but the child does not own its parent.
+#[test]
+fn d3drm_surviving_child_becomes_its_own_scene() {
+    let exe = program(
+        &[
+            ("D3DRM.DLL", &["Direct3DRMCreate"]),
+            ("KERNEL32.DLL", &["ExitProcess"]),
+        ],
+        &[0u8; 16],
+        |a, l| {
+            a.xor(ebx, ebx)?;
+            call(a, l.import("Direct3DRMCreate"), &[l.at(0)])?;
+            a.mov(esi, dword_ptr(l.at(0) as u64))?;
+            for offset in [4, 8] {
+                a.push(l.at(offset) as i32)?;
+                if offset == 4 {
+                    a.push(0)?;
+                } else {
+                    a.push(dword_ptr(l.at(4) as u64))?;
+                }
+                a.push(esi)?;
+                a.mov(edx, dword_ptr(esi))?;
+                a.call(dword_ptr(edx + 4 * 4))?;
+            }
+            a.mov(edi, dword_ptr(l.at(8) as u64))?;
+            for (slot, expected, bit) in [(23, 4, 0), (26, 8, 2)] {
+                a.push(l.at(12) as i32)?;
+                a.push(edi)?;
+                a.mov(edx, dword_ptr(edi))?;
+                a.call(dword_ptr(edx + slot * 4))?;
+                a.mov(esi, dword_ptr(l.at(12) as u64))?;
+                a.cmp(esi, dword_ptr(l.at(expected) as u64))?;
+                check(a, false, bit)?;
+                // Release both the returned pointer and the original.
+                for _ in 0..2 {
+                    a.push(esi)?;
+                    a.mov(edx, dword_ptr(esi))?;
+                    a.call(dword_ptr(edx + 8))?;
+                }
+                a.test(eax, eax)?;
+                check(a, false, bit + 1)?;
+            }
+            a.push(ebx)?;
+            a.call(l.import("ExitProcess"))
+        },
+    );
+    assert_eq!(run("d3drm_scene", None, &[], exe), 15);
 }

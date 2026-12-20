@@ -12,7 +12,7 @@
 //! Color) and its size. OK or Apply makes the colors picked the
 //! desktop's depth at once, as Windows 98 does without a restart
 //! (`sysparams::set_desktop_depth`), for the programs that run, and as
-//! the `win32_depth` setting for those that start later. Another
+//! the `windows_color_depth` setting for those that start later. Another
 //! applet's name is logged, and nothing shows.
 //!
 //! The dialog is made from a template in the task's scratch space, and

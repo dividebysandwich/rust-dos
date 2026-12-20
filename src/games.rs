@@ -424,8 +424,8 @@ pub struct Prepared {
     pub registry: Option<String>,
     /// Problems in the profile.
     pub warnings: Vec<String>,
-    /// Whether the profile has a `win32_depth` line of its own, which
-    /// ends Display Properties' pick (`hardware::profile_started`).
+    /// Whether the profile has a `windows_color_depth` line of its own,
+    /// which ends Display Properties' pick (`hardware::profile_started`).
     pub own_win32_depth: bool,
     /// Its saves folder, held while it plays (`overlay_drives`).
     pub saves_lock: Option<SavesLock>,
@@ -517,11 +517,11 @@ pub fn prepare_with_launcher(
     let boots = own.autoexec.iter().any(|line| starts_with_word(line, "BOOT"));
     match own.game_windows.as_deref() {
         // Its .exe runs in the built-in Windows, unless the profile's own
-        // `win32` line turns that off (the settings window writes one
-        // there when it is turned off and saved while the game plays).
+        // `builtin_windows` line turns that off (the settings window writes
+        // one there when it is turned off and saved while the game plays).
         Some("builtin") => {
             if own.win32 == Some(config::Win32Mode::Off) {
-                let warning = "windows=builtin, but win32=false: \
+                let warning = "windows=builtin, but builtin_windows=false: \
                                the game's programs run their DOS stubs";
                 warnings.push(warning.to_string());
             } else {
@@ -767,7 +767,8 @@ pub fn achievements_hash(value: &str, dir: &Path, home: Option<&Path>) -> Result
 }
 
 /// The profiles in the directory `dir`: each one's entry and text, by
-/// name.
+/// name. A profile with a setting under an old name gets the current one
+/// in its file first (`config::rename_in_file`).
 pub fn list(dir: &Path) -> Vec<(GameEntry, String)> {
     let Ok(read) = hostfs::read_dir(dir) else { return Vec::new() };
     let mut games: Vec<(GameEntry, String)> = read
@@ -776,7 +777,11 @@ pub fn list(dir: &Path) -> Vec<(GameEntry, String)> {
             let path = e.path;
             let is_conf = path.extension().is_some_and(|x| x.eq_ignore_ascii_case("conf"));
             let id = path.file_stem()?.to_str()?.to_string();
-            let text = if is_conf { hostfs::read_to_string(&path).ok()? } else { return None };
+            if !is_conf {
+                return None;
+            }
+            config::rename_in_file(&path);
+            let text = hostfs::read_to_string(&path).ok()?;
             Some((entry(&id, &text), text))
         })
         .collect();
@@ -1628,7 +1633,7 @@ impl ActiveGame {
             base: self.below.clone(),
             saved: self.saved.clone(),
             own,
-            implied: if builtin { vec![("emulator", "win32")] } else { Vec::new() },
+            implied: if builtin { vec![("emulator", "builtin_windows")] } else { Vec::new() },
             affected,
         }
     }
@@ -1697,9 +1702,9 @@ mod tests {
         assert_eq!(same_launch(&profiles[..2], new, dir, home), None);
     }
 
-    /// A profile made for a program a setup installed: `windows=builtin`
-    /// in place of a `win32` line, its drives, and its `[launch]`; it
-    /// reads back with them.
+    /// A profile made for a program a setup installed: `windows=builtin` in
+    /// place of a `builtin_windows` line, its drives, and its `[launch]`;
+    /// it reads back with them.
     #[test]
     fn a_launch_profile_has_its_drives_and_launch() {
         let base = Settings::default();
@@ -1729,7 +1734,7 @@ mod tests {
             "{}",
             text
         );
-        assert!(!text.contains("win32="), "{}", text);
+        assert!(!text.contains("builtin_windows="), "{}", text);
         assert!(
             text.contains("[launch]\ngame=D:\\GAME\\GAME.EXE\nfolder=D:\\\n"),
             "{}",
@@ -2285,6 +2290,34 @@ mod tests {
         assert_eq!(titles, ["Hint Book"]);
     }
 
+    /// A profile made from a package whose configuration has a setting
+    /// under an old name has it under the current one, and the package's
+    /// file stays as it is. A profile the player wrote with an old name
+    /// gets the current one in its file when the profiles are listed.
+    #[test]
+    fn profiles_are_written_and_listed_under_the_current_names() {
+        let dir = std::path::PathBuf::from("target/test_games_current_names");
+        let _ = std::fs::remove_dir_all(&dir);
+        let folder = dir.join("Jazz");
+        std::fs::create_dir_all(&folder).unwrap();
+        let conf = "[game]\nname=Jazz\n[emulator]\nwin32_version=95\n";
+        std::fs::write(folder.join("rust-dos.conf"), conf).unwrap();
+        std::fs::write(folder.join("JAZZ.EXE"), b"MZ").unwrap();
+        let games = dir.join("games");
+        let (id, _, _) = add_package(&games, &folder).unwrap();
+        let text = std::fs::read_to_string(games.join(format!("{}.conf", id))).unwrap();
+        assert!(text.contains("windows_version=95\n") && !text.contains("win32"), "{text}");
+        assert_eq!(std::fs::read_to_string(folder.join("rust-dos.conf")).unwrap(), conf);
+
+        let mine = games.join("mine.conf");
+        let text = "[game]\nname=Mine\n[emulator]\nwin32=true\n[autoexec]\nb\n";
+        std::fs::write(&mine, text).unwrap();
+        let listed = list(&games);
+        let want = "[game]\nname=Mine\n[emulator]\nbuiltin_windows=true\n[autoexec]\nb\n";
+        assert_eq!(std::fs::read_to_string(&mine).unwrap(), want);
+        assert!(listed.iter().any(|(e, t)| e.id == "mine" && t == want));
+    }
+
     #[test]
     fn a_package_s_profile_has_its_year_and_a_uuid_of_its_own_which_stays() {
         let dir = std::path::PathBuf::from("target/test_games_package_uuid");
@@ -2380,10 +2413,10 @@ mod tests {
         // Turned off in the settings window while the game played and
         // saved to its profile: off it stays, and the profile says why its
         // .exe runs its DOS stub.
-        let off = "[game]\nwindows=builtin\n\n[emulator]\nwin32=false\n\n[autoexec]\nC:\nONI.EXE\n";
+        let off = "[game]\nwindows=builtin\n\n[emulator]\nbuiltin_windows=false\n\n[autoexec]\nC:\nONI.EXE\n";
         let prepared = prepare("oni", &Settings::default(), off, Path::new("/"), None).unwrap();
         assert_eq!(prepared.settings.win32, config::Win32Mode::Off);
-        let warning = "windows=builtin, but win32=false: the game's programs run their DOS stubs";
+        let warning = "windows=builtin, but builtin_windows=false: the game's programs run their DOS stubs";
         assert_eq!(prepared.warnings, [warning]);
         let on = Settings { win32: config::Win32Mode::On, ..Settings::default() };
         let prepared = prepare("oni", &on, off, Path::new("/"), None).unwrap();
@@ -2423,7 +2456,7 @@ mod tests {
         let text = "[game]\nname= Ace Ventura\nwindows=builtin\nmanual=Manual.pdf|The manual\n\
             achievements=disks.zip\n\n\
             [emulator]\nmachine=svga_s3\ncpu=pentium_mmx\nmemsize=128\ncycles=auto\ncore=dynamic\nfpu=exact\n\
-            win32_version=95\nwin32_locale=it-IT\nwin32_depth=16\nwin32_desktop=1024x768\n\n\
+            windows_version=95\nwindows_locale=it-IT\nwindows_color_depth=16\nwindows_resolution=1024x768\n\n\
             [sound]\nsbtype=awe32\nawe32ram=28672\ngus=true\nmidisynth=sc55\nsc55model=mk1-v1.21\nopl=opl3\n\n\
             [network]\nne2000=true\nnicbase=300\nnicirq=10\n\n\
             [mixer]\nmaster=100\nspeaker_filter=on\nsb_filter=auto\nsb_coupling=on\n\n\

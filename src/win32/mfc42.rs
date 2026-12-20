@@ -324,6 +324,8 @@ static APIS: &[Api] = &[
         conv: Conv::Cdecl,
         ..api("AfxEnableControlContainer", 1134, 1, enable_container)
     },
+    api("CWnd_Attach", 1651, 1, wnd_attach),
+    api("CWnd_Detach", 2463, 0, wnd_detach),
     api("CWnd_SetFocus", 5981, 0, set_focus),
     api("CWnd_GetStyle", 3797, 0, get_style),
     api("CWnd_GetWindowText", 3874, 1, window_text),
@@ -1794,6 +1796,38 @@ fn attach_window(cpu: &mut Cpu, obj: u32, window: u32) -> Option<u32> {
     put(cpu, obj.wrapping_add(44), old);
     Some(1)
 }
+// fixtures/probe-mfc42-attach: Attach only associates the handle.
+// Unlike SubclassWindow it leaves the window procedure alone, so
+// even destruction by USER does not automatically detach the CWnd.
+fn wnd_attach(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let obj = cpu.ecx();
+    let window = args[0];
+    if window == 0 {
+        return Some(0);
+    }
+    if let Some(node) = created_node(cpu, window) {
+        put(cpu, node.wrapping_add(4), obj);
+    } else {
+        let node = msvcrt::heap_alloc(cpu, 12)?;
+        link(cpu, WINDOWS, node, obj, window);
+    }
+    put(cpu, obj.wrapping_add(32), window);
+    Some(1)
+}
+
+fn wnd_detach(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
+    let obj = cpu.ecx();
+    let window = hwnd(cpu, obj);
+    // Removing an older wrapper drops the current mapping as well.
+    if window != 0 {
+        if let Some(node) = created_node(cpu, window) {
+            forget_node(cpu, WINDOWS, node);
+        }
+        put(cpu, obj.wrapping_add(32), 0);
+    }
+    Some(window)
+}
+
 fn subclass(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     attach_window(cpu, cpu.ecx(), args[0])
 }
@@ -1920,10 +1954,12 @@ fn from_handle(cpu: &mut Cpu, handle: u32, map: u32) -> Option<u32> {
         return Some(get(cpu, node + 4));
     }
     if let Some(node) = find_node(cpu, temp, handle) {
-        // Detach clears both HDC fields. A subsequent lookup returns
-        // the same temporary wrapper with its handles restored.
+        // Detach clears the HWND or both HDC fields. A subsequent
+        // lookup returns the same wrapper with its handles restored.
         let obj = get(cpu, node + 4);
-        if map == DCS {
+        if map == WINDOWS {
+            put(cpu, obj + 32, handle);
+        } else if map == DCS {
             put(cpu, obj + 4, handle);
             put(cpu, obj + 8, handle);
         }
