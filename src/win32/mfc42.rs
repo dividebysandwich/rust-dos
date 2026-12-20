@@ -428,6 +428,7 @@ static APIS: &[Api] = &[
     }),
     api("DeleteCObArray", 0, 1, |cpu, args| drop_array(cpu, args[0] & 1 != 0)),
     api("AFX_CLASSINIT_ctor", 266, 1, register_runtime_class),
+    api("AfxInitExtensionModule", 1182, 2, init_extension),
 ];
 
 // Between the dialog message maps and the graphics wrappers. The
@@ -499,6 +500,25 @@ fn register_runtime_class(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     put(cpu, args[0].wrapping_add(20), previous);
     put(cpu, head, args[0]);
     Some(cpu.ecx())
+}
+
+// AfxInitExtensionModule takes the runtime classes registered during
+// startup. A second call keeps that list even after the module head
+// has been cleared. The built-in runtime has no OLE factories.
+// See fixtures/probe-mfc42-extension.
+fn init_extension(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let ext = args[0];
+    if get(cpu, ext) == 0 {
+        let head = state() + 32;
+        let classes = get(cpu, head);
+        put(cpu, ext, 1);
+        put(cpu, ext.wrapping_add(4), args[1]);
+        put(cpu, ext.wrapping_add(8), args[1]);
+        put(cpu, ext.wrapping_add(12), classes);
+        put(cpu, ext.wrapping_add(16), 0);
+        put(cpu, head, 0);
+    }
+    Some(1)
 }
 
 fn module_state(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {

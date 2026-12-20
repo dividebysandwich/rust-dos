@@ -2574,6 +2574,24 @@ fn mfc42_class_initializers_prepend_runtime_classes_to_the_module() {
             a.mov(esi, eax)?;
             a.cmp(dword_ptr(esi + 32), 0)?;
             a.jne(failed)?;
+            // An empty extension gets no class or factory list.
+            resolve(a, 1182)?;
+            for _ in 0..5 {
+                a.push(0)?;
+            }
+            a.mov(ebp, esp)?;
+            a.push(edi)?;
+            a.push(ebp)?;
+            a.call(eax)?;
+            a.cmp(esp, ebp)?;
+            a.jne(failed)?;
+            a.cmp(eax, 1)?;
+            a.jne(failed)?;
+            for offset in [12, 16] {
+                a.cmp(dword_ptr(ebp + offset), 0)?;
+                a.jne(failed)?;
+            }
+            a.add(esp, 20)?;
             resolve(a, 266)?;
             a.mov(ebx, eax)?;
             for _ in 0..14 {
@@ -2618,6 +2636,41 @@ fn mfc42_class_initializers_prepend_runtime_classes_to_the_module() {
             }
             a.cmp(dword_ptr(ebp + 44), ebp)?;
             a.jne(failed)?;
+            // The extension takes both descriptors in order and keeps
+            // them on a second call despite the now empty module list.
+            resolve(a, 1182)?;
+            a.mov(ebx, eax)?;
+            for _ in 0..5 {
+                a.push(0)?;
+            }
+            a.mov(ebp, esp)?;
+            for _ in 0..2 {
+                a.push(edi)?;
+                a.push(ebp)?;
+                a.call(ebx)?;
+                a.cmp(esp, ebp)?;
+                a.jne(failed)?;
+                a.cmp(eax, 1)?;
+                a.jne(failed)?;
+                a.cmp(dword_ptr(ebp), 1)?;
+                a.jne(failed)?;
+                a.cmp(dword_ptr(ebp + 4), edi)?;
+                a.jne(failed)?;
+                a.cmp(dword_ptr(ebp + 8), edi)?;
+                a.jne(failed)?;
+                a.cmp(dword_ptr(ebp + 16), 0)?;
+                a.jne(failed)?;
+                a.cmp(dword_ptr(esi + 32), 0)?;
+                a.jne(failed)?;
+                a.lea(eax, ptr(ebp + 44))?;
+                a.cmp(dword_ptr(ebp + 12), eax)?;
+                a.jne(failed)?;
+                a.lea(ecx, ptr(ebp + 20))?;
+                a.cmp(dword_ptr(eax + 20), ecx)?;
+                a.jne(failed)?;
+                a.cmp(dword_ptr(ecx + 20), 0)?;
+                a.jne(failed)?;
+            }
             a.push(37)?;
             a.call(l.import("ExitProcess"))?;
             a.set_label(&mut failed)?;
