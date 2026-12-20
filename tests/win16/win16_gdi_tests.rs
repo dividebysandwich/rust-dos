@@ -927,6 +927,7 @@ const SET_DI_BITS: u16 = 440;
 const CREATE_DI_BITMAP: u16 = 442;
 const SET_DI_BITS_TO_DEVICE: u16 = 443;
 const STRETCH_DI_BITS: u16 = 439;
+const CREATE_BITMAP: u16 = 48;
 
 /// Where `dib_cost_program` keeps its count of calls left: an offset in
 /// DS.
@@ -943,6 +944,9 @@ enum DibCall {
     ToDevice,
     /// StretchDIBits to the screen at 1:1, SRCCOPY.
     Stretch,
+    /// SetDIBits of a 1x1 DIB of uncompressed 8-bit bits into a 1x1
+    /// monochrome bitmap from CreateBitmap.
+    SetMono,
 }
 
 /// The colour table of fixtures/probe-gdi-upload's cal.c (`make_table`):
@@ -958,16 +962,21 @@ fn probe_colors() -> Vec<[u8; 3]> {
         .collect()
 }
 
-/// A 1x1 RLE8 DIB with `probe_colors`: its BITMAPINFO and its codes.
-fn probe_dib() -> (Vec<u8>, Vec<u8>) {
-    let codes = vec![1, 2, 0, 0, 0, 1];
+/// A 1x1 RLE8 DIB with `probe_colors`: its BITMAPINFO and its codes;
+/// with `raw`, of uncompressed 8-bit bits.
+fn probe_dib(raw: bool) -> (Vec<u8>, Vec<u8>) {
+    let codes = if raw {
+        vec![2, 0, 0, 0]
+    } else {
+        vec![1, 2, 0, 0, 0, 1]
+    };
     let mut info = Vec::new();
     for v in [40u32, 1, 1] {
         info.extend(v.to_le_bytes());
     }
     info.extend(1u16.to_le_bytes());
     info.extend(8u16.to_le_bytes());
-    for v in [1u32, codes.len() as u32, 0, 0, 0, 0] {
+    for v in [u32::from(!raw), codes.len() as u32, 0, 0, 0, 0] {
         info.extend(v.to_le_bytes());
     }
     for [r, g, b] in probe_colors() {
@@ -994,17 +1003,22 @@ fn dib_cost_program(call: DibCall, palette: bool, times: u8) -> Vec<u8> {
             .emit(&[0x57]) // push di
             .call("USER", REALIZE_PALETTE);
     }
-    code.emit(&[0x57]) // push di
-        .push(1)
-        .push(1)
-        .call("GDI", CREATE_COMPATIBLE_BITMAP)
-        .emit(&[0x8B, 0xF0]) // mov si,ax
+    if matches!(call, DibCall::SetMono) {
+        code.push(1).push(1).push(1).push(1).push_far(0); // 1x1, 1 plane, 1 bit
+        code.call("GDI", CREATE_BITMAP);
+    } else {
+        code.emit(&[0x57]) // push di
+            .push(1)
+            .push(1)
+            .call("GDI", CREATE_COMPATIBLE_BITMAP);
+    }
+    code.emit(&[0x8B, 0xF0]) // mov si,ax
         .call("USER", GET_TICK_COUNT)
         .emit(&[0x50]) // push ax
         .emit(&[0xC7, 0x06, LEFT, 0, times, 0]); // mov word [LEFT],times
     let top = code.here();
     match call {
-        DibCall::Set => {
+        DibCall::Set | DibCall::SetMono => {
             code.emit(&[0x57, 0x56]).push(0).push(1); // hdc, hbm, start, lines
             far(&mut code, &mut bits_at);
             far(&mut code, &mut info_at);
@@ -1043,7 +1057,7 @@ fn dib_cost_program(call: DibCall, palette: bool, times: u8) -> Vec<u8> {
         .call("USER", GET_TICK_COUNT)
         .emit(&[0x59, 0x2B, 0xC1]) // pop cx; sub ax,cx
         .exit_al();
-    let (info, codes) = probe_dib();
+    let (info, codes) = probe_dib(matches!(call, DibCall::SetMono));
     let info_offset = code.here();
     code.emit(&info);
     let bits_offset = code.here();
@@ -1166,17 +1180,37 @@ fn windows_3_1_s_set_dibits_to_device_converts_and_create_dibitmap_does_not() {
 }
 
 /// StretchDIBits converts the DIB as SetDIBits does on Windows for
-/// Workgroups 3.11, 7.47 ms for the 1x1 DIB with 256 colours, and takes
-/// 109 ns a pixel more to the window (`stretch_window_` of
-/// `w31-486-trio64-w16-8-wfw311.txt`); Windows 98's took about 0.3 ms.
+/// Workgroups 3.11 and, on a desktop of 256 colours, matches its colour
+/// table to the palette a second time: 15.0 ms for a 16x16 DIB of 256
+/// colours to the window, where SetDIBitsToDevice took 7.60 ms
+/// (`rgb8_part_stretch_window_whole_16x16` and
+/// `rgb8_part_to_window_whole_16x16` of `v-486-trio64-w16-8-wfw311.txt`);
+/// Windows 98's took about 0.3 ms.
 #[test]
-fn windows_3_1_s_stretch_dibits_converts_too() {
+fn windows_3_1_s_stretch_dibits_converts_and_matches_twice() {
     let call = DibCall::Stretch;
     let ms = dib_cost_ms("dib_win31_stretch", call, false, 10, DIB_COSTS);
     assert!(
-        (72..=80).contains(&ms),
+        (145..=155).contains(&ms),
         "{ms} ms for ten StretchDIBits with the shim"
     );
     let ms = dib_cost_ms("dib_98_stretch", call, false, 10, Shims::NONE);
     assert!(ms <= 15, "{ms} ms for ten StretchDIBits without the shim");
+}
+
+/// SetDIBits of uncompressed bits into a monochrome bitmap took Windows
+/// for Workgroups 3.11 0.51 ms for a 1x1 DIB of 256 colours on the 486
+/// (`mono_rgb8_set_1x1` of `v-486-trio64-w16-8-wfw311.txt`), matching
+/// each colour to black or white; Windows 98 SE took 0.27 ms
+/// (`mono_set_rgb8_nodc_1x1` of `m-486-trio64-w16-8.txt`).
+#[test]
+fn windows_3_1_s_set_dibits_into_a_monochrome_bitmap() {
+    let call = DibCall::SetMono;
+    let ms = dib_cost_ms("dib_win31_mono", call, false, 50, DIB_COSTS);
+    assert!(
+        (24..=28).contains(&ms),
+        "{ms} ms for fifty SetDIBits with the shim"
+    );
+    let ms = dib_cost_ms("dib_98_mono", call, false, 50, Shims::NONE);
+    assert!(ms <= 18, "{ms} ms for fifty SetDIBits without the shim");
 }

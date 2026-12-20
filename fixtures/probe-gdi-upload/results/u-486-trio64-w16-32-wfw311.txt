@@ -1,0 +1,181 @@
+interface=win16
+desktop=640x480 bpp=32 rastercaps=6e99 sizepalette=0
+bench passes=1600 ms=2000
+make_compatible_416x158 rep=0 calls=69 ms=505 ns_per_call=7318840 returned=1
+make_compatible_416x158 rep=1 calls=69 ms=504 ns_per_call=7304347 returned=1
+rle8_part_to_window_16x16_at_0 rep=0 calls=212 ms=500 ns_per_call=2358490 returned=16
+rle8_part_to_window_16x16_at_0 rep=1 calls=216 ms=508 ns_per_call=2351851 returned=16
+rle8_part_stretch_window_16x16_at_0 rep=0 calls=212 ms=503 ns_per_call=2372641 returned=16
+rle8_part_stretch_window_16x16_at_0 rep=1 calls=212 ms=502 ns_per_call=2367924 returned=16
+rle8_part_stretch_16x16_at_0 rep=0 calls=16 ms=548 ns_per_call=34250000 returned=16
+rle8_part_stretch_16x16_at_0 rep=1 calls=16 ms=547 ns_per_call=34187500 returned=16
+rle8_part_to_window_16x16_at_64 rep=0 calls=176 ms=510 ns_per_call=2897727 returned=16
+rle8_part_to_window_16x16_at_64 rep=1 calls=176 ms=510 ns_per_call=2897727 returned=16
+rle8_part_stretch_window_16x16_at_64 rep=0 calls=172 ms=501 ns_per_call=2912790 returned=16
+rle8_part_stretch_window_16x16_at_64 rep=1 calls=172 ms=502 ns_per_call=2918604 returned=16
+rle8_part_stretch_16x16_at_64 rep=0 calls=16 ms=549 ns_per_call=34312500 returned=16
+rle8_part_stretch_16x16_at_64 rep=1 calls=16 ms=547 ns_per_call=34187500 returned=16
+rle8_part_to_window_16x16_at_142 rep=0 calls=144 ms=512 ns_per_call=3555555 returned=16
+rle8_part_to_window_16x16_at_142 rep=1 calls=144 ms=512 ns_per_call=3555555 returned=16
+rle8_part_stretch_window_16x16_at_142 rep=0 calls=140 ms=500 ns_per_call=3571428 returned=16
+rle8_part_stretch_window_16x16_at_142 rep=1 calls=140 ms=501 ns_per_call=3578571 returned=16
+rle8_part_stretch_16x16_at_142 rep=0 calls=16 ms=547 ns_per_call=34187500 returned=16
+rle8_part_stretch_16x16_at_142 rep=1 calls=16 ms=547 ns_per_call=34187500 returned=16
+rle8_part_to_window_416x16_at_64 rep=0 calls=112 ms=511 ns_per_call=4562500 returned=16
+rle8_part_to_window_416x16_at_64 rep=1 calls=112 ms=512 ns_per_call=4571428 returned=16
+rle8_part_stretch_window_416x16_at_64 rep=0 calls=112 ms=512 ns_per_call=4571428 returned=16
+rle8_part_stretch_window_416x16_at_64 rep=1 calls=112 ms=512 ns_per_call=4571428 returned=16
+rle8_part_stretch_416x16_at_64 rep=0 calls=16 ms=552 ns_per_call=34500000 returned=16
+rle8_part_stretch_416x16_at_64 rep=1 calls=16 ms=552 ns_per_call=34500000 returned=16
+rle4_part_to_window_16x16_at_0 rep=0 calls=184 ms=502 ns_per_call=2728260 returned=16
+rle4_part_to_window_16x16_at_0 rep=1 calls=184 ms=502 ns_per_call=2728260 returned=16
+rle4_part_stretch_window_16x16_at_0 rep=0 calls=184 ms=506 ns_per_call=2750000 returned=16
+rle4_part_stretch_window_16x16_at_0 rep=1 calls=184 ms=505 ns_per_call=2744565 returned=16
+rle4_part_stretch_16x16_at_0 rep=0 calls=16 ms=644 ns_per_call=40250000 returned=16
+rle4_part_stretch_16x16_at_0 rep=1 calls=16 ms=646 ns_per_call=40375000 returned=16
+rle4_part_to_window_16x16_at_64 rep=0 calls=156 ms=511 ns_per_call=3275641 returned=16
+rle4_part_to_window_16x16_at_64 rep=1 calls=156 ms=511 ns_per_call=3275641 returned=16
+rle4_part_stretch_window_16x16_at_64 rep=0 calls=152 ms=500 ns_per_call=3289473 returned=16
+rle4_part_stretch_window_16x16_at_64 rep=1 calls=152 ms=500 ns_per_call=3289473 returned=16
+rle4_part_stretch_16x16_at_64 rep=0 calls=16 ms=644 ns_per_call=40250000 returned=16
+rle4_part_stretch_16x16_at_64 rep=1 calls=16 ms=644 ns_per_call=40250000 returned=16
+rle4_part_to_window_16x16_at_142 rep=0 calls=128 ms=503 ns_per_call=3929687 returned=16
+rle4_part_to_window_16x16_at_142 rep=1 calls=128 ms=504 ns_per_call=3937500 returned=16
+rle4_part_stretch_window_16x16_at_142 rep=0 calls=128 ms=507 ns_per_call=3960937 returned=16
+rle4_part_stretch_window_16x16_at_142 rep=1 calls=128 ms=505 ns_per_call=3945312 returned=16
+rle4_part_stretch_16x16_at_142 rep=0 calls=16 ms=644 ns_per_call=40250000 returned=16
+rle4_part_stretch_16x16_at_142 rep=1 calls=16 ms=644 ns_per_call=40250000 returned=16
+rle4_part_to_window_416x16_at_64 rep=0 calls=104 ms=513 ns_per_call=4932692 returned=16
+rle4_part_to_window_416x16_at_64 rep=1 calls=104 ms=514 ns_per_call=4942307 returned=16
+rle4_part_stretch_window_416x16_at_64 rep=0 calls=104 ms=515 ns_per_call=4951923 returned=16
+rle4_part_stretch_window_416x16_at_64 rep=1 calls=104 ms=515 ns_per_call=4951923 returned=16
+rle4_part_stretch_416x16_at_64 rep=0 calls=16 ms=648 ns_per_call=40500000 returned=16
+rle4_part_stretch_416x16_at_64 rep=1 calls=16 ms=650 ns_per_call=40625000 returned=16
+rgb8_scale_set_96x48 rep=0 calls=192 ms=502 ns_per_call=2614583 returned=48 pixel=00000000
+rgb8_scale_set_96x48 rep=1 calls=192 ms=502 ns_per_call=2614583 returned=48 pixel=00000000
+rgb8_scale_stretch_window_96x48 rep=0 calls=160 ms=511 ns_per_call=3193750 returned=48
+rgb8_scale_stretch_window_96x48 rep=1 calls=160 ms=511 ns_per_call=3193750 returned=48
+rgb8_scale_stretch_window_96x48_to_192x96 rep=0 calls=28 ms=560 ns_per_call=20000000 returned=48
+rgb8_scale_stretch_window_96x48_to_192x96 rep=1 calls=28 ms=560 ns_per_call=20000000 returned=48
+rgb8_scale_stretch_96x48 rep=0 calls=52 ms=534 ns_per_call=10269230 returned=48
+rgb8_scale_stretch_96x48 rep=1 calls=52 ms=534 ns_per_call=10269230 returned=48
+rgb8_scale_stretch_96x48_to_192x96 rep=0 calls=16 ms=613 ns_per_call=38312500 returned=48
+rgb8_scale_stretch_96x48_to_192x96 rep=1 calls=16 ms=611 ns_per_call=38187500 returned=48
+rgb8_scale_set_104x40 rep=0 calls=212 ms=506 ns_per_call=2386792 returned=40 pixel=00000000
+rgb8_scale_set_104x40 rep=1 calls=212 ms=506 ns_per_call=2386792 returned=40 pixel=00000000
+rgb8_scale_stretch_window_104x40 rep=0 calls=172 ms=501 ns_per_call=2912790 returned=40
+rgb8_scale_stretch_window_104x40 rep=1 calls=172 ms=501 ns_per_call=2912790 returned=40
+rgb8_scale_stretch_window_104x40_to_416x160 rep=0 calls=12 ms=516 ns_per_call=43000000 returned=40
+rgb8_scale_stretch_window_104x40_to_416x160 rep=1 calls=12 ms=517 ns_per_call=43083333 returned=40
+rgb8_scale_stretch_104x40 rep=0 calls=52 ms=521 ns_per_call=10019230 returned=40
+rgb8_scale_stretch_104x40 rep=1 calls=52 ms=521 ns_per_call=10019230 returned=40
+rgb8_scale_stretch_104x40_to_416x160 rep=0 calls=8 ms=713 ns_per_call=89125000 returned=40
+rgb8_scale_stretch_104x40_to_416x160 rep=1 calls=8 ms=710 ns_per_call=88750000 returned=40
+rgb8_scale_set_416x158 rep=0 calls=16 ms=522 ns_per_call=32625000 returned=158 pixel=00000000
+rgb8_scale_set_416x158 rep=1 calls=16 ms=522 ns_per_call=32625000 returned=158 pixel=00000000
+rgb8_scale_stretch_window_416x158 rep=0 calls=16 ms=650 ns_per_call=40625000 returned=158
+rgb8_scale_stretch_window_416x158 rep=1 calls=16 ms=650 ns_per_call=40625000 returned=158
+rgb8_scale_stretch_window_416x158_to_416x79 rep=0 calls=12 ms=747 ns_per_call=62250000 returned=158
+rgb8_scale_stretch_window_416x158_to_416x79 rep=1 calls=12 ms=748 ns_per_call=62333333 returned=158
+rgb8_scale_stretch_416x158 rep=0 calls=12 ms=541 ns_per_call=45083333 returned=158
+rgb8_scale_stretch_416x158 rep=1 calls=12 ms=542 ns_per_call=45166666 returned=158
+rgb8_scale_stretch_416x158_to_416x79 rep=0 calls=4 ms=772 ns_per_call=193000000 returned=158
+rgb8_scale_stretch_416x158_to_416x79 rep=1 calls=4 ms=772 ns_per_call=193000000 returned=158
+rgb8_scale_set_208x158 rep=0 calls=32 ms=528 ns_per_call=16500000 returned=158 pixel=00000000
+rgb8_scale_set_208x158 rep=1 calls=32 ms=528 ns_per_call=16500000 returned=158 pixel=00000000
+rgb8_scale_stretch_window_208x158 rep=0 calls=28 ms=575 ns_per_call=20535714 returned=158
+rgb8_scale_stretch_window_208x158 rep=1 calls=28 ms=577 ns_per_call=20607142 returned=158
+rgb8_scale_stretch_window_208x158_to_416x158 rep=0 calls=12 ms=722 ns_per_call=60166666 returned=158
+rgb8_scale_stretch_window_208x158_to_416x158 rep=1 calls=12 ms=723 ns_per_call=60250000 returned=158
+rgb8_scale_stretch_208x158 rep=0 calls=20 ms=530 ns_per_call=26500000 returned=158
+rgb8_scale_stretch_208x158 rep=1 calls=20 ms=529 ns_per_call=26450000 returned=158
+rgb8_scale_stretch_208x158_to_416x158 rep=0 calls=4 ms=706 ns_per_call=176500000 returned=158
+rgb8_scale_stretch_208x158_to_416x158 rep=1 calls=4 ms=705 ns_per_call=176250000 returned=158
+rgb8_scale_set_416x79 rep=0 calls=32 ms=526 ns_per_call=16437500 returned=79 pixel=00000000
+rgb8_scale_set_416x79 rep=1 calls=32 ms=528 ns_per_call=16500000 returned=79 pixel=00000000
+rgb8_scale_stretch_window_416x79 rep=0 calls=28 ms=573 ns_per_call=20464285 returned=79
+rgb8_scale_stretch_window_416x79 rep=1 calls=28 ms=573 ns_per_call=20464285 returned=79
+rgb8_scale_stretch_window_416x79_to_416x158 rep=0 calls=8 ms=520 ns_per_call=65000000 returned=79
+rgb8_scale_stretch_window_416x79_to_416x158 rep=1 calls=8 ms=521 ns_per_call=65125000 returned=79
+rgb8_scale_stretch_416x79 rep=0 calls=20 ms=527 ns_per_call=26350000 returned=79
+rgb8_scale_stretch_416x79 rep=1 calls=20 ms=528 ns_per_call=26400000 returned=79
+rgb8_scale_stretch_416x79_to_416x158 rep=0 calls=4 ms=582 ns_per_call=145500000 returned=79
+rgb8_scale_stretch_416x79_to_416x158 rep=1 calls=4 ms=582 ns_per_call=145500000 returned=79
+rle8_scale_set_96x48 rep=0 calls=196 ms=508 ns_per_call=2591836 returned=48 pixel=00ffffff
+rle8_scale_set_96x48 rep=1 calls=196 ms=507 ns_per_call=2586734 returned=48 pixel=00ffffff
+rle8_scale_stretch_window_96x48 rep=0 calls=148 ms=509 ns_per_call=3439189 returned=48
+rle8_scale_stretch_window_96x48 rep=1 calls=148 ms=509 ns_per_call=3439189 returned=48
+rle8_scale_stretch_window_96x48_to_192x96 rep=0 calls=28 ms=559 ns_per_call=19964285 returned=48
+rle8_scale_stretch_window_96x48_to_192x96 rep=1 calls=28 ms=558 ns_per_call=19928571 returned=48
+rle8_scale_stretch_96x48 rep=0 calls=52 ms=532 ns_per_call=10230769 returned=48
+rle8_scale_stretch_96x48 rep=1 calls=52 ms=532 ns_per_call=10230769 returned=48
+rle8_scale_stretch_96x48_to_192x96 rep=0 calls=16 ms=610 ns_per_call=38125000 returned=48
+rle8_scale_stretch_96x48_to_192x96 rep=1 calls=16 ms=611 ns_per_call=38187500 returned=48
+rle8_scale_set_104x40 rep=0 calls=216 ms=500 ns_per_call=2314814 returned=40 pixel=00ffffff
+rle8_scale_set_104x40 rep=1 calls=216 ms=500 ns_per_call=2314814 returned=40 pixel=00ffffff
+rle8_scale_stretch_window_104x40 rep=0 calls=164 ms=507 ns_per_call=3091463 returned=40
+rle8_scale_stretch_window_104x40 rep=1 calls=164 ms=507 ns_per_call=3091463 returned=40
+rle8_scale_stretch_window_104x40_to_416x160 rep=0 calls=12 ms=515 ns_per_call=42916666 returned=40
+rle8_scale_stretch_window_104x40_to_416x160 rep=1 calls=12 ms=515 ns_per_call=42916666 returned=40
+rle8_scale_stretch_104x40 rep=0 calls=52 ms=517 ns_per_call=9942307 returned=40
+rle8_scale_stretch_104x40 rep=1 calls=52 ms=516 ns_per_call=9923076 returned=40
+rle8_scale_stretch_104x40_to_416x160 rep=0 calls=8 ms=710 ns_per_call=88750000 returned=40
+rle8_scale_stretch_104x40_to_416x160 rep=1 calls=8 ms=711 ns_per_call=88875000 returned=40
+rle8_scale_set_416x158 rep=0 calls=24 ms=594 ns_per_call=24750000 returned=158 pixel=00ffffff
+rle8_scale_set_416x158 rep=1 calls=24 ms=594 ns_per_call=24750000 returned=158 pixel=00ffffff
+rle8_scale_stretch_window_416x158 rep=0 calls=16 ms=589 ns_per_call=36812500 returned=158
+rle8_scale_stretch_window_416x158 rep=1 calls=16 ms=589 ns_per_call=36812500 returned=158
+rle8_scale_stretch_window_416x158_to_416x79 rep=0 calls=12 ms=653 ns_per_call=54416666 returned=158
+rle8_scale_stretch_window_416x158_to_416x79 rep=1 calls=12 ms=653 ns_per_call=54416666 returned=158
+rle8_scale_stretch_416x158 rep=0 calls=16 ms=598 ns_per_call=37375000 returned=158
+rle8_scale_stretch_416x158 rep=1 calls=16 ms=599 ns_per_call=37437500 returned=158
+rle8_scale_stretch_416x158_to_416x79 rep=0 calls=4 ms=741 ns_per_call=185250000 returned=158
+rle8_scale_stretch_416x158_to_416x79 rep=1 calls=4 ms=741 ns_per_call=185250000 returned=158
+rle8_scale_set_208x158 rep=0 calls=40 ms=549 ns_per_call=13725000 returned=158 pixel=00ffffff
+rle8_scale_set_208x158 rep=1 calls=40 ms=549 ns_per_call=13725000 returned=158 pixel=00ffffff
+rle8_scale_stretch_window_208x158 rep=0 calls=28 ms=552 ns_per_call=19714285 returned=158
+rle8_scale_stretch_window_208x158 rep=1 calls=28 ms=552 ns_per_call=19714285 returned=158
+rle8_scale_stretch_window_208x158_to_416x158 rep=0 calls=12 ms=688 ns_per_call=57333333 returned=158
+rle8_scale_stretch_window_208x158_to_416x158 rep=1 calls=12 ms=690 ns_per_call=57500000 returned=158
+rle8_scale_stretch_208x158 rep=0 calls=24 ms=568 ns_per_call=23666666 returned=158
+rle8_scale_stretch_208x158 rep=1 calls=24 ms=568 ns_per_call=23666666 returned=158
+rle8_scale_stretch_208x158_to_416x158 rep=0 calls=4 ms=694 ns_per_call=173500000 returned=158
+rle8_scale_stretch_208x158_to_416x158 rep=1 calls=4 ms=694 ns_per_call=173500000 returned=158
+rle8_scale_set_416x79 rep=0 calls=40 ms=502 ns_per_call=12550000 returned=79 pixel=00ffffff
+rle8_scale_set_416x79 rep=1 calls=40 ms=502 ns_per_call=12550000 returned=79 pixel=00ffffff
+rle8_scale_stretch_window_416x79 rep=0 calls=28 ms=520 ns_per_call=18571428 returned=79
+rle8_scale_stretch_window_416x79 rep=1 calls=28 ms=522 ns_per_call=18642857 returned=79
+rle8_scale_stretch_window_416x79_to_416x158 rep=0 calls=12 ms=735 ns_per_call=61250000 returned=79
+rle8_scale_stretch_window_416x79_to_416x158 rep=1 calls=12 ms=734 ns_per_call=61166666 returned=79
+rle8_scale_stretch_416x79 rep=0 calls=24 ms=539 ns_per_call=22458333 returned=79
+rle8_scale_stretch_416x79 rep=1 calls=24 ms=539 ns_per_call=22458333 returned=79
+rle8_scale_stretch_416x79_to_416x158 rep=0 calls=4 ms=567 ns_per_call=141750000 returned=79
+rle8_scale_stretch_416x79_to_416x158 rep=1 calls=4 ms=567 ns_per_call=141750000 returned=79
+rle8_scale_pal_same_stretch_window_208x79 rep=0 calls=52 ms=523 ns_per_call=10057692 returned=79
+rle8_scale_pal_same_stretch_window_208x79 rep=1 calls=52 ms=522 ns_per_call=10038461 returned=79
+rle8_scale_pal_same_stretch_window_208x79_to_416x158 rep=0 calls=12 ms=603 ns_per_call=50250000 returned=79
+rle8_scale_pal_same_stretch_window_208x79_to_416x158 rep=1 calls=12 ms=602 ns_per_call=50166666 returned=79
+mono_rgb1_set_16x16 rep=0 calls=6804 ms=500 ns_per_call=73486 returned=16 pixel=00000000
+mono_rgb1_set_16x16 rep=1 calls=6804 ms=500 ns_per_call=73486 returned=16 pixel=00000000
+mono_rgb1_set_16x256 rep=0 calls=960 ms=501 ns_per_call=521875 returned=256 pixel=00000000
+mono_rgb1_set_16x256 rep=1 calls=960 ms=501 ns_per_call=521875 returned=256 pixel=00000000
+mono_rgb1_set_128x128 rep=0 calls=452 ms=500 ns_per_call=1106194 returned=128 pixel=00000000
+mono_rgb1_set_128x128 rep=1 calls=452 ms=500 ns_per_call=1106194 returned=128 pixel=00000000
+mono_rgb4_set_16x16 rep=0 calls=3412 ms=500 ns_per_call=146541 returned=16 pixel=00000000
+mono_rgb4_set_16x16 rep=1 calls=3408 ms=500 ns_per_call=146713 returned=16 pixel=00000000
+mono_rgb4_set_16x256 rep=0 calls=324 ms=502 ns_per_call=1549382 returned=256 pixel=00000000
+mono_rgb4_set_16x256 rep=1 calls=324 ms=501 ns_per_call=1546296 returned=256 pixel=00000000
+mono_rgb4_set_128x128 rep=0 calls=96 ms=513 ns_per_call=5343750 returned=128 pixel=00000000
+mono_rgb4_set_128x128 rep=1 calls=96 ms=513 ns_per_call=5343750 returned=128 pixel=00000000
+mono_rgb8_set_16x16 rep=0 calls=1720 ms=501 ns_per_call=291279 returned=16 pixel=00000000
+mono_rgb8_set_16x16 rep=1 calls=1716 ms=500 ns_per_call=291375 returned=16 pixel=00000000
+mono_rgb8_set_16x256 rep=0 calls=292 ms=501 ns_per_call=1715753 returned=256 pixel=00000000
+mono_rgb8_set_16x256 rep=1 calls=292 ms=501 ns_per_call=1715753 returned=256 pixel=00000000
+mono_rgb8_set_128x128 rep=0 calls=92 ms=516 ns_per_call=5608695 returned=128 pixel=00000000
+mono_rgb8_set_128x128 rep=1 calls=92 ms=518 ns_per_call=5630434 returned=128 pixel=00000000
+make_compatible_416x158_again rep=0 calls=69 ms=502 ns_per_call=7275362 returned=1
+make_compatible_416x158_again rep=1 calls=69 ms=501 ns_per_call=7260869 returned=1
+enc_runs28_again rep=0 calls=24 ms=594 ns_per_call=24750000 returned=158 pixel=00ffffff
+enc_runs28_again rep=1 calls=24 ms=594 ns_per_call=24750000 returned=158 pixel=00ffffff
+bench passes=1580 ms=2000
+done
