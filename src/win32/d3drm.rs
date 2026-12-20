@@ -392,7 +392,9 @@ fn query_interface(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             };
             pair + if g == IID_IDIRECT3DRM2 { 0 } else { STRIDE }
         }
-        _ => return Some(CLASS_E_CLASSNOTAVAILABLE),
+        Some(_) => return Some(CLASS_E_CLASSNOTAVAILABLE),
+        // Preserve the existing fallback for an unreadable identifier.
+        None => return Some(com::E_NOINTERFACE),
     };
     add_ref(cpu, &[selected]);
     com::write_out(cpu, out, selected);

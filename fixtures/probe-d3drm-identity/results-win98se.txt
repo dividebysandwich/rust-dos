@@ -63,4 +63,18 @@ reverse -> rm3 hr=00000000 first=0 second=0 third=0 null=0
 release=0
 reverse -> missing hr=80040111 first=0 second=0 third=1 null=1
 last release=0
+retire first=0
+retire second=0
+sole-third add=2
+sole-third release=1
+sole-third -> unknown hr=00000000 first=1 second=0 third=0 null=0
+release=0
+sole-third -> rm1 hr=00000000 first=1 second=0 third=0 null=0
+release=0
+sole-third -> rm2 hr=00000000 first=0 second=1 third=0 null=0
+release=0
+sole-third -> rm3 hr=00000000 first=0 second=0 third=1 null=0
+release=1
+sole-third -> missing hr=80040111 first=0 second=0 third=0 null=1
+last third=0
 done

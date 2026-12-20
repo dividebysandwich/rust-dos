@@ -75,6 +75,14 @@ void start(void) {
     check("reverse", a, a, b, NULL);
     line("last release=%u", a->v->drop(a));
   }
+  a = b = third = NULL;
+  if (!create(&a) && !a->v->query(a, &rm2, &b) &&
+      !b->v->query(b, &rm3, &third)) {
+    line("retire first=%u", a->v->drop(a));
+    line("retire second=%u", b->v->drop(b));
+    check("sole-third", third, a, b, third);
+    line("last third=%u", third->v->drop(third));
+  }
   line("done");
   CloseHandle(output);
   ExitProcess(0);
