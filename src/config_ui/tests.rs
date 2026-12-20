@@ -2110,11 +2110,11 @@ fn expanded_memory_changes_at_the_prompt() {
 }
 
 #[test]
-fn the_built_in_windows_comes_after_the_dpmi_host_and_changes_at_the_prompt() {
+fn the_built_in_windows_comes_after_the_memory_and_changes_at_the_prompt() {
     let mut host = FakeHost::new();
     let mut ui = opened(&host);
     ui.show_page(Page::Emulator);
-    ui.row = ui.items().iter().position(|&i| i == Item::Dpmi).unwrap();
+    ui.row = ui.items().iter().position(|&i| i == Item::Memsize).unwrap();
     ui.key(UiKey::Down, &mut host);
     assert_eq!(ui.item(), Some(Item::Win32));
     assert_eq!(Item::Win32.label(), "Built-in Windows");

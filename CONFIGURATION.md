@@ -227,13 +227,14 @@ page keeps them shown or folded until Rust-DOS quits.
 * **Display:** the scale, fullscreen, fixed aspect ratio, variable
   refresh rate (VRR), the scaling filter, the pixel art upscaler, the CRT
   shader and the monochrome monitor.
-* **Emulator:** the CPU speed, the processor, the video card, the memory
-  size, expanded and upper memory, the disk speeds, the joystick, rewind,
+* **Emulator:** the CPU speed, rewind, the mouse, gamepad and joystick,
+  the Almanac's settings, the video card, the processor, the memory size,
   the capture folder and whether recordings show the settings window and
-  the performance overlay. *Edit the [autoexec] commands...* opens the configuration file's
+  the performance overlay, expanded and upper memory and the disk speeds.
+  *Edit the [autoexec] commands...* opens the configuration file's
   `[autoexec]` (a game's profile's while it plays) in an editor, comments
-  included; F2 writes it into the file, for the next start, and Esc leaves
-  the file as it was.
+  included; F2 writes it into the file, for the next start, and Esc
+  leaves the file as it was.
 * **Hotkeys:** the [hotkeys](#hotkeys): the profile, and each action
   with its keys, *changed* beside those that differ from the profile's.
   Enter on an action waits for the keys to press for it, with any of
