@@ -92,6 +92,33 @@ static void archive_fields(char *tag) {
        ar[4] && lstrcmpiA((char *)ar[4],"C:\\ORD.BIN")==0,
        ar[1],ar[2],ar[3],ar[13],ar[15],ar[16]);
 }
+static void delete_error(DWORD *obj) {
+  DWORD target=((DWORD *)obj[0])[1], saved, after, result;
+  __asm {
+    mov saved,esp
+    push 1
+    mov ecx,obj
+    call target
+    mov after,esp
+    mov result,eax
+    mov esp,saved
+  }
+  line("deleted=%d stack=%d",result==ptr(obj),saved==after);
+}
+
+static void file_type(void) {
+  DWORD target=*(DWORD *)disk[0], saved, after, result;
+  __asm {
+    mov saved,esp
+    lea ecx,disk
+    call target
+    mov after,esp
+    mov result,eax
+    mov esp,saved
+  }
+  line("file class=%d stack=%d",result==fn(1833),saved==after);
+}
+
 static LONG WINAPI failed(EXCEPTION_POINTERS *ep) {
   EXCEPTION_RECORD *r=ep->ExceptionRecord;
   line("exception=%x count=%u",r->ExceptionCode,r->NumberParameters);
@@ -110,6 +137,7 @@ static LONG WINAPI failed(EXCEPTION_POINTERS *ep) {
            !lstrcmpA(name,".PAVCException@@"),!lstrcmpA(name,".PAVCObject@@"),
            !lstrcmpA(name,".PAX"));
     }
+    delete_error(e);
   }
   line("done");
   CloseHandle(file);
@@ -192,6 +220,7 @@ void start(void) {
   r=two(353,disk,"ORD.BIN",0);
   line("self=%d length=%u",r==ptr(disk),zero(3318,disk));
   disk_fields("created");
+  file_type();
   r=four(273,ar,ptr(disk),1,4096,0);
   line("archive=%d",r==ptr(ar));
   archive_fields("load");
