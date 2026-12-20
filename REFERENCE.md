@@ -127,6 +127,7 @@ running in the machine.
 
 | Key | Action |
 |---|---|
+| Ctrl+Shift+H | Pause, and show the hotkeys as they are bound now, in groups (save states, the settings window, screenshots and recording, sound, time, speed, the window and mouse, and more). Any key, click or gamepad button closes the list and resumes, and doesn't reach the program; Ctrl, Alt and Shift alone don't. Opened during Alt+Pause's pause or the pause after rewinding, closing it goes back to that pause |
 | Ctrl+F12 | Open or close the [settings window](CONFIGURATION.md#settings-window) |
 | Right mouse button (held still for 1.5 s) | Open the settings window without a keyboard (`mouse_menu_hold`) |
 | Gamepad Select+Start (held for 1 s) | Open or close the settings window with a gamepad (`pad_menu_hold`); in it, the D-pad moves, the right face button chooses, the bottom one goes back, L and R change the page |
@@ -179,6 +180,7 @@ and Rust-DOS's own key for the rest. A dash is an action without a key.
 | `sound_overlay` | Ctrl+Shift+A | Ctrl+Shift+A | Ctrl+Shift+A | Ctrl+Shift+A | Ctrl+Shift+A | Ctrl+Shift+A | Ctrl+Shift+A | Ctrl+Shift+A |
 | `sound_visualizer` | Ctrl+Shift+S | Ctrl+Shift+S | Ctrl+Shift+S | Ctrl+Shift+S | Ctrl+Shift+S | Ctrl+Shift+S | Ctrl+Shift+S | Ctrl+Shift+S |
 | `manuals` | Ctrl+Shift+M | Ctrl+Shift+M | Ctrl+Shift+M | Ctrl+Shift+M | Ctrl+Shift+M | Ctrl+Shift+M | Ctrl+Shift+M | Ctrl+Shift+M |
+| `hotkey_help` | Ctrl+Shift+H | Ctrl+Shift+H | Ctrl+Shift+H | Ctrl+Shift+H | Ctrl+Shift+H | Ctrl+Shift+H | Ctrl+Shift+H | Ctrl+Shift+H |
 | `save_state` | Ctrl+F1 | F1 | F2 | F1 | F1 | F2 | Ctrl+Shift+F1 | Ctrl+F1 |
 | `load_state` | Ctrl+F2 | F3 | F1 | F2 | F3 | F4 | Ctrl+F2 | Ctrl+F2 |
 | `next_slot` | Ctrl+F3 | F2 | F4 | Ctrl+F3 | F2 | F7 | Ctrl+F3 | Ctrl+F3 |

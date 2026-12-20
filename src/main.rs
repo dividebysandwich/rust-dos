@@ -22,6 +22,7 @@ use std::time::Duration;
 use crate::audio::pump_audio;
 use crate::config::Settings;
 use crate::config_ui::osd::Osd;
+use crate::config_ui::hotkey_help::HelpPause;
 use crate::config_ui::{ConfigUi, Host};
 use crate::cpu::Cpu;
 use crate::display::Display;
@@ -512,6 +513,22 @@ fn main() -> Result<ExitCode, String> {
     // paused (Alt+Pause).
     let mut osd = Osd::new();
     let mut paused = false;
+    // The list of the hotkeys (hotkey_help) over the paused machine while
+    // it shows (`HelpPause`); the click that closed it, whose release the
+    // machine doesn't see either; and whether the gamepad button that
+    // closed it is still down, the pads staying at rest for the machine
+    // and the on-screen keyboard until their buttons are all up.
+    let mut hotkey_help: Option<HelpPause> = None;
+    let mut help_click: Option<MouseButton> = None;
+    let mut help_pad_wait = false;
+    // Close the list, leaving the machine as it was before it opened.
+    macro_rules! close_hotkey_help {
+        () => {
+            if let Some(help) = hotkey_help.take() {
+                paused = help.was_paused;
+            }
+        };
+    }
     // The game launched from its profile and not ended yet.
     let mut game: Option<ActiveGame> = None;
     // Programs started with the almanac's settings (`almanac_auto`).
@@ -963,6 +980,13 @@ fn main() -> Result<ExitCode, String> {
                 {
                     break 'running
                 }
+                // A click closes the list of the hotkeys; neither it nor
+                // its release reaches the machine.
+                Event::MouseButtonDown { mouse_btn, .. } if hotkey_help.is_some() => {
+                    close_hotkey_help!();
+                    help_click = Some(mouse_btn);
+                }
+                Event::MouseButtonUp { mouse_btn, .. } if help_click == Some(mouse_btn) => help_click = None,
                 // Ctrl+Shift and the mouse fly the 3D scene's camera: look
                 // around, drag (left button) to slide, right button or the
                 // wheel to move ahead and back; Home goes back to the start.
@@ -1019,6 +1043,8 @@ fn main() -> Result<ExitCode, String> {
                     focused = false;
                     // The debug server's host keys went up with the rest.
                     host_keys_held.clear();
+                    // A release that won't come here.
+                    help_click = None;
                     capture_mouse!(false);
                     if pacer.fast_forward() {
                         pacer.set_fast_forward(false, &cpu.bus.clock, std::time::Instant::now());
@@ -1061,6 +1087,26 @@ fn main() -> Result<ExitCode, String> {
                             && let Some((scan, extended)) = scancode.and_then(sdl_keys::pc_scan)
                         {
                             ui.pad_key_pressed(scan, extended);
+                        }
+                        continue;
+                    }
+                    // The list of the hotkeys takes every key: one that
+                    // isn't a modifier alone closes it (its own key too),
+                    // and none reaches the machine or does its action.
+                    if hotkey_help.is_some() {
+                        if !repeat {
+                            ctrl_alt.key_down(chord_key(scancode));
+                        }
+                        if HelpPause::key_closes(sdl_keys::is_modifier(keycode), repeat) {
+                            close_hotkey_help!();
+                            // Caps or Num Lock changed the host's lock and
+                            // not the machine's, as in the settings window.
+                            if matches!(
+                                scancode,
+                                Some(Scancode::CapsLock | Scancode::NumLockClear)
+                            ) {
+                                sync_locks(&mut cpu, sdl_context.keyboard().mod_state());
+                            }
                         }
                         continue;
                     }
@@ -1262,6 +1308,23 @@ fn main() -> Result<ExitCode, String> {
                             } else {
                                 osd.clear_lasting();
                             }
+                        }
+                        continue;
+                    }
+                    // Show the list of the hotkeys over the machine, paused
+                    // as Alt+Pause pauses it, until a key, a click or a
+                    // gamepad button closes it (above).
+                    if action == Some(Action::HotkeyHelp) {
+                        if !repeat && !ui.is_open() && !rewinding.holding() {
+                            hotkey_help = Some(HelpPause::open(paused));
+                            // In the pause after rewinding, `held` has keys
+                            // the machine never got, and the pause's end
+                            // matches it to the host's (`resume_rewind`),
+                            // which closing the list goes back to.
+                            if !paused && !rewinding.paused() {
+                                release_input(&mut cpu, &mut held, &mut dbg, &mut padmap, &mut osk);
+                            }
+                            paused = true;
                         }
                         continue;
                     }
@@ -2153,6 +2216,25 @@ fn main() -> Result<ExitCode, String> {
         // keyboard and mouse and pauses the machine in this frame.
         let ui_pad = controllers.first().map(|pad| pad_snapshot(pad).inputs()).unwrap_or(0);
         let now = std::time::Instant::now();
+        // A button pressed on any pad while the list of the hotkeys shows
+        // closes it, as the list says. That press does nothing else: the
+        // on-screen keyboard and the settings window's holds see the first
+        // pad at rest until the pads' buttons are all up, or the button
+        // would type the keyboard's key into the game.
+        if hotkey_help.is_some() || help_pad_wait {
+            let pads = controllers
+                .iter()
+                .map(|pad| pad_snapshot(pad).inputs())
+                .chain(dbg.remote_pad().map(|pad| pad.inputs()))
+                .chain(vr_pad.map(|pad| pad.inputs()))
+                .fold(0, |all, inputs| all | inputs);
+            if hotkey_help.as_mut().is_some_and(|help| help.pad_closes(pads)) {
+                close_hotkey_help!();
+                help_pad_wait = true;
+            }
+            help_pad_wait &= pads != 0;
+        }
+        let ui_pad = if help_pad_wait { 0 } else { ui_pad };
         // The on-screen keyboard first: while it is open, or a hold of
         // Select and R has just opened or closed it, the pad is its own,
         // and the settings window sees none of it.
@@ -2178,6 +2260,7 @@ fn main() -> Result<ExitCode, String> {
             ui_shown = ui.is_open();
             dbg.settings_window(&cpu, ui_shown);
             if ui_shown {
+                close_hotkey_help!();
                 release_input(&mut cpu, &mut held, &mut dbg, &mut padmap, &mut osk);
                 clipboard.stop_paste(&mut cpu);
                 clipboard.clear();
@@ -2198,7 +2281,10 @@ fn main() -> Result<ExitCode, String> {
         // that closed the window too), and for Select, which begins the
         // holds that open them, and buttons pressed while it is held. A
         // reset ends it too, as the machine resets as it runs.
-        let pad_kept = pad_nav.keeps_pad(ui.is_open()) || osk.keeps_pad();
+        // The button that closed the list of the hotkeys is kept from the
+        // machine, and from ending the pause after rewinding, until the
+        // pads' buttons are all up.
+        let pad_kept = pad_nav.keeps_pad(ui.is_open()) || osk.keeps_pad() || help_pad_wait;
         let pad_buttons = controllers
             .iter()
             .map(|pad| pad_snapshot(pad).buttons)
@@ -2916,6 +3002,7 @@ fn main() -> Result<ExitCode, String> {
             osd.is_empty(),
             wheel_view.is_some(),
             osk.is_open(),
+            hotkey_help.is_some(),
         );
         // The monitor follows the machine: a reset is a power on, another
         // frequency a resync.
@@ -2975,6 +3062,7 @@ fn main() -> Result<ExitCode, String> {
                 || wheel_view.is_some()
                 || osk.is_open()
                 || !osd.is_empty()
+                || hotkey_help.is_some()
                 || recorder.is_active()
                 || sound_recording.is_some()
                 || video_recording.is_some()
@@ -3001,6 +3089,7 @@ fn main() -> Result<ExitCode, String> {
                 && wheel_view.is_none()
                 && !osk.is_open()
                 && osd.is_empty()
+                && hotkey_help.is_none()
                 && !recorder.is_active()
                 && sound_recording.is_none()
                 && video_recording.is_none();
@@ -3124,6 +3213,12 @@ fn main() -> Result<ExitCode, String> {
             // the messages, which come and go with the host's time.
             if det.is_some() {
                 debug_frame!();
+            }
+            // The list of the hotkeys, under the messages.
+            if hotkey_help.is_some() && !ui.is_open() {
+                composition.include_overlay(0..height as usize);
+                composed_rows = 0..height as usize;
+                ui.draw_hotkey_help(&mut screen, settings.rewind);
             }
             if !osd.is_empty() {
                 composition.include_overlay(0..height as usize);

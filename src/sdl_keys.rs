@@ -147,6 +147,24 @@ pub fn hotkey(keycode: sdl3::keyboard::Keycode, scancode: Option<Scancode>) -> O
     HotKey::named(&unshifted.unwrap_or_else(|| keycode.name()))
 }
 
+/// Whether the key is a modifier alone: Ctrl, Alt, Shift, AltGr or a
+/// Windows key, which a player holds on the way to another key.
+pub fn is_modifier(keycode: sdl3::keyboard::Keycode) -> bool {
+    use sdl3::keyboard::Keycode;
+    matches!(
+        keycode,
+        Keycode::LCtrl
+            | Keycode::RCtrl
+            | Keycode::LShift
+            | Keycode::RShift
+            | Keycode::LAlt
+            | Keycode::RAlt
+            | Keycode::LGui
+            | Keycode::RGui
+            | Keycode::Mode
+    )
+}
+
 /// The layout of the host's keyboard: from the characters the host says
 /// its character keys type, and its locale where layouts are alike.
 pub fn detect_layout() -> &'static Layout {

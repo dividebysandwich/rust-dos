@@ -171,6 +171,8 @@ hotkey's key doesn't reach the program.
   once you say so.
 - *Save as a custom profile* keeps the keys under a name, to load from
   *Profile* later.
+- **Ctrl+Shift+H** (*Hotkey list*), outside this window, pauses and
+  lists the keys bound now.
 
 F2 saves the keys in the configuration file.
 

@@ -740,10 +740,14 @@ impl Host for MainHost<'_, '_> {
             apply_keyboard_layout(self.cpu, new.keyboard_layout);
         }
         // The settings window's key, which the box above the prompt and the
-        // machine's notices name.
+        // machine's notices name, and the hotkey list's, which the box
+        // names.
         if new.hotkeys != old.hotkeys {
+            let table = new.hotkeys.table();
             let window = rust_dos::hotkeys::Action::SettingsWindow;
-            self.cpu.startup.settings_key = new.hotkeys.table().key_text(window);
+            self.cpu.startup.settings_key = table.key_text(window);
+            let help = rust_dos::hotkeys::Action::HotkeyHelp;
+            self.cpu.startup.help_key = table.key_text(help);
         }
         if new.achievements != old.achievements {
             self.achievements.apply(&new.achievements);

@@ -19,6 +19,7 @@ mod drives;
 mod games;
 mod glide;
 mod help;
+pub mod hotkey_help;
 mod host;
 mod hotkeys_page;
 mod image;
