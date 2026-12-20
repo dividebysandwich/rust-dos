@@ -19,6 +19,8 @@ pub mod draw;
 #[cfg(test)]
 mod draw_tests;
 #[cfg(test)]
+mod get_bits_tests;
+#[cfg(test)]
 mod print_tests;
 #[cfg(test)]
 mod set_bits_tests;
