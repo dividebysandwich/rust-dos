@@ -141,8 +141,9 @@ if command -v wcl >/dev/null; then
     # "DELE16.EXE"):
     wcl -q -bt=windows -l=windows -zW -fe=PRN16.EXE prn16.c
     # MORE.EXE, the cases evidence pass 26 found unprobed (README,
-    # "DELE16.EXE"):
-    for p in edge wrap2 prnwin mirr errs more; do
+    # "DELE16.EXE"), and GALA.EXE, Galapagos' stretch and caption icon
+    # (README, "GALA.EXE"):
+    for p in edge wrap2 prnwin mirr errs more gala; do
         INCLUDE="$WATCOM/h:$WATCOM/h/nt" wcl386 -q -bt=nt -l=nt_win \
             -fe="$(echo $p | tr a-z A-Z).EXE" $p.c
     done

@@ -1238,6 +1238,42 @@ compatible DC and the run that read ones (above).
 
 None of the game's metafiles has turned text.
 
+## GALA.EXE: Galapagos' paused window and caption icon
+
+`gala.c` checks two things Galapagos (`fixtures/galapagos`) draws
+differently on this branch than on main, on a 16-bit desktop
+(`ChangeDisplaySettings` from the image's 8 bits). Its logs,
+`results-gala-win98se-86box.txt` (S3 ViRGE) and
+`results-gala-trio64-win98se-86box.txt` (S3 Trio64), are the same but
+for the caption's colours, which on the Trio64 are an inactive
+window's.
+
+- The paused window: `StretchBlt` of a 320 by 200 bitmap of the
+  screen's format to 634 by 436 in `COLORONCOLOR`, through `SRCCOPY`
+  and through `MERGECOPY` with a white brush, into a bitmap of the
+  screen's format and into a window. Each source column, then each
+  row, has its own colour (3 bits each of red, green and blue, in the
+  middle of their steps, so that 15- and 16-bit pixels keep them), and
+  the log gives the source column each target column shows ("gala
+  bitmap SRCCOPY columns: 1 0 0 1 1 2 2 3 3 ...", the 1 first being
+  `StretchBlt`'s answer) and the source row each target row shows.
+  The emulator picks the same columns and rows in all eight lines:
+  `draw::picked`'s rule holds at these sizes too, past the 1 to 60
+  the sweeps fitted. `gala_stretch_picks_what_windows_98_does` replays
+  the bitmap lines.
+- The caption icon: a window whose class (`RegisterClassA`) has only a
+  32 by 32 icon, opaque, its left half in columns black and white by
+  turns, its right half in rows. Its caption's corner, read with
+  `GetWindowDC` and `GetPixel`, logs each grey pixel as its level's
+  top hex digit. Windows 98 SE draws the small icon averaged: the left
+  half grey 8x in every row, the right half grey 8x in every row but
+  the first, which is white ("gala caption row  5:
+  EFCC..88888888FFFFFFFF...."). The emulator drops rows and columns
+  there, so both halves come out white. `DrawIconEx` of the same icon
+  at 16 by 16 into a bitmap is white everywhere on Windows and in the
+  emulator: `DrawIconEx` drops rows and columns, the caption doesn't.
+  This is the averaging #4574 describes for `CopyImage`.
+
 ## Cases no probe has run
 
 The evidence passes on #4509 found cases its blit rules reach that no

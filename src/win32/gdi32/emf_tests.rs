@@ -4246,6 +4246,71 @@ fn more_blits_give_back_what_windows_98_does() {
     assert_eq!(lines, 2 * 54);
 }
 
+/// Galapagos' paused window: StretchBlt of a 320 by 200 bitmap of the
+/// screen's format to 634 by 436 in COLORONCOLOR, through SRCCOPY and
+/// MERGECOPY with a white brush. Each target column (row) shows the source
+/// column (row) that GALA.EXE read back on Windows 98 SE, on the S3 ViRGE
+/// and the S3 Trio64 ("gala bitmap SRCCOPY columns: 1 0 0 1 1 2 2 3 3 ..."
+/// in results-gala-win98se-86box.txt). A wrong pick shifts a column.
+#[test]
+fn gala_stretch_picks_what_windows_98_does() {
+    let logs = [
+        include_str!("../../../fixtures/probe-enh-metafile/results-gala-win98se-86box.txt"),
+        include_str!("../../../fixtures/probe-enh-metafile/results-gala-trio64-win98se-86box.txt"),
+    ];
+    let mut m = Machine::new("gala");
+    let display = display_dc(&mut m);
+    let level = |v: u32| (v & 7) * 32 + 16;
+    let colour = |v: u32| level(v) | (level(v >> 3) << 8) | (level(v >> 6) << 16);
+    let code = |c: u32| (c & 0xFF) >> 5 | (c >> 8 & 0xFF) >> 5 << 3 | (c >> 16 & 0xFF) >> 5 << 6;
+    let bitmap = |m: &mut Machine, w: u32, h: u32| {
+        let dc = m.call("CreateCompatibleDC", &[display]);
+        let b = m.call("CreateCompatibleBitmap", &[display, w, h]);
+        m.call("SelectObject", &[dc, b]);
+        dc
+    };
+    let mut lines = 0;
+    for line in logs.iter().flat_map(|l| l.lines()) {
+        let Some(rest) = line.strip_prefix("gala bitmap ") else {
+            continue;
+        };
+        let (head, text) = rest.split_once(": ").unwrap();
+        let rows = head.ends_with("rows");
+        let rop = if head.starts_with("MERGECOPY") {
+            0x00C0_00CA
+        } else {
+            0x00CC_0020
+        };
+        let s = bitmap(&mut m, 320, 200);
+        for i in 0..if rows { 200 } else { 320 } {
+            let brush = m.call("CreateSolidBrush", &[colour(i)]);
+            let old = m.call("SelectObject", &[s, brush]);
+            let r = if rows {
+                [s, 0, i, 320, 1]
+            } else {
+                [s, i, 0, 1, 200]
+            };
+            m.call("PatBlt", &[r[0], r[1], r[2], r[3], r[4], 0x00F0_0021]);
+            m.call("SelectObject", &[s, old]);
+            m.call("DeleteObject", &[brush]);
+        }
+        let d = bitmap(&mut m, 634, 436);
+        m.call("PatBlt", &[d, 0, 0, 634, 436, 0x0000_0042]);
+        m.call("SetStretchBltMode", &[d, 3]);
+        let white = m.call("GetStockObject", &[0]);
+        m.call("SelectObject", &[d, white]);
+        let r = m.call("StretchBlt", &[d, 0, 0, 634, 436, s, 0, 0, 320, 200, rop]);
+        let mut got = r.to_string();
+        for i in 0..if rows { 436 } else { 634 } {
+            let (x, y) = if rows { (0, i) } else { (i, 0) };
+            got += &format!(" {}", code(m.call("GetPixel", &[d, x, y])));
+        }
+        assert_eq!(got, text, "{line}");
+        lines += 1;
+    }
+    assert_eq!(lines, 8);
+}
+
 /// The emulator's own callers keep all 32 bits: OLE's `IPicture::Render`
 /// (`render_masked`) copies from a DC whose units are a picture's
 /// HIMETRIC ones, past 32767 for a picture 1239 pixels or more across,
