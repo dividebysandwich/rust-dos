@@ -95,33 +95,6 @@ static void check(DWORD *self,UINT msg,WPARAM wp,LPARAM lp) {
        m->wParam==wp,m->lParam==lp,m->time==GetMessageTime(),
        m->pt.x==(short)LOWORD(pos) && m->pt.y==(short)HIWORD(pos));
 }
-static DWORD __fastcall method(DWORD *self,DWORD unused,UINT msg,
-                               WPARAM wp,LPARAM lp) {
-  if(msg==WM_APP+5) {
-    HWND h=(HWND)self[8];
-    MSG *m=(MSG *)zero(3021,NULL);
-    BOOL ok=DestroyWindow(h);
-    line("destroy=%d detached=%d retained=%d msg=%d",ok,!self[8],
-         m->hwnd==h,m->message==msg && m->wParam==wp && m->lParam==lp);
-    m=(MSG *)zero(3021,NULL);
-    line("again=%d hwnd=%d msg=%d",m==first,m->hwnd==h,m->message==msg);
-    return 17;
-  }
-  if(msg==WM_SYSKEYDOWN || msg==WM_APP+4 || msg==WM_KEYDOWN) {
-    check(self,msg,wp,lp);
-    if(msg==WM_SYSKEYDOWN) {
-      SendMessageA((HWND)child[8],WM_APP+4,72,93);
-      line("restored=%d",first->message==msg && first->wParam==wp);
-      check(self,msg,wp,lp);
-    }
-    return 17;
-  }
-  return call(6374,self,3,msg,wp,lp);
-}
-static DWORD dlg[64], dv[55], control[64], cv[48];
-static DWORD __fastcall exchange(DWORD *self,DWORD unused,DWORD *dx) {
-  return call(2302,NULL,3,ptr(dx),1000,ptr(control));
-}
 static DWORD __fastcall handler(DWORD *self,DWORD unused,UINT msg,
                                 WPARAM wp,LPARAM lp) {
   MSG m;
@@ -154,6 +127,35 @@ static DWORD __fastcall handler(DWORD *self,DWORD unused,UINT msg,
     return 33;
   }
   return call(6374,self,3,msg,wp,lp);
+}
+static DWORD __fastcall method(DWORD *self,DWORD unused,UINT msg,
+                               WPARAM wp,LPARAM lp) {
+  if(msg==WM_APP+10 || msg==WM_APP+11)
+    return handler(self,unused,msg,wp,lp);
+  if(msg==WM_APP+5) {
+    HWND h=(HWND)self[8];
+    MSG *m=(MSG *)zero(3021,NULL);
+    BOOL ok=DestroyWindow(h);
+    line("destroy=%d detached=%d retained=%d msg=%d",ok,!self[8],
+         m->hwnd==h,m->message==msg && m->wParam==wp && m->lParam==lp);
+    m=(MSG *)zero(3021,NULL);
+    line("again=%d hwnd=%d msg=%d",m==first,m->hwnd==h,m->message==msg);
+    return 17;
+  }
+  if(msg==WM_SYSKEYDOWN || msg==WM_APP+4 || msg==WM_KEYDOWN) {
+    check(self,msg,wp,lp);
+    if(msg==WM_SYSKEYDOWN) {
+      SendMessageA((HWND)child[8],WM_APP+4,72,93);
+      line("restored=%d",first->message==msg && first->wParam==wp);
+      check(self,msg,wp,lp);
+    }
+    return 17;
+  }
+  return call(6374,self,3,msg,wp,lp);
+}
+static DWORD dlg[64], dv[55], control[64], cv[48];
+static DWORD __fastcall exchange(DWORD *self,DWORD unused,DWORD *dx) {
+  return call(2302,NULL,3,ptr(dx),1000,ptr(control));
 }
 static DWORD __fastcall dialog_init(DWORD *self) {
   MSG m;
@@ -238,7 +240,13 @@ static DWORD __fastcall init(DWORD *self) {
   line("after=%d",first && !first->message && !first->hwnd);
   SendMessageA((HWND)child[8],WM_APP+5,37,96);
   line("outside after destroy=%d",!first->message && !first->hwnd);
+  line("attached");
+  SetCursorPos(20,30);
+  PostMessageA((HWND)top[8],WM_APP+10,22,44);
+  if(GetMessageA(&m,(HWND)top[8],WM_APP+10,WM_APP+10))
+    DispatchMessageA(&m);
   threads();
+  line("control");
   subclass();
   DestroyWindow((HWND)top[8]);
   zero(818,child);

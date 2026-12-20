@@ -16,9 +16,10 @@ thread sends a message and signals it to exit. The main thread
 reuses its own pointer afterwards. This checks isolation and reuse,
 without inspecting how native Windows cleans up the thread.
 
-Subclass a dialog list box with DDX_Control and dispatch a second
-posted message from the first one's handler. Change the guest
-cursor position and allow the message time to advance. The retained
+Run the same nested dispatch on the attached top window and on a
+dialog list box subclassed with DDX_Control. Retrieve and dispatch a
+second posted message from the first one's handler after changing the
+guest cursor position and allowing the time to advance. The retained
 pointer shows the first message's fields, time and position again.
 A fresh query keeps its window and parameters but samples the
 time and position from the latest retrieval.
@@ -41,4 +42,4 @@ rust-dos-lock shared --name mfc-current -- python "$root/tools/guest_probe.py" -
 
 The two runs produced `results-win98se.txt` and `results-421.txt`.
 The first line reports the file version from the loaded module in
-the guest. Compare the remaining 23 lines for behaviour.
+the guest. Compare the remaining 30 lines for behaviour.

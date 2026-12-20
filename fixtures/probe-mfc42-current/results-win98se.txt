@@ -11,10 +11,17 @@ after=1
 destroy=1 detached=1 retained=1 msg=1
 again=1 hwnd=1 msg=1
 outside after destroy=1
+attached
+msg=32778 same=1 hwnd=1 code=1 wp=1 lp=1 time=1 pt=1
+msg=32779 same=1 hwnd=1 code=1 wp=1 lp=1 time=1 pt=1
+retained hwnd=1 code=1 wp=1 lp=1
+changed=1,1 old=1,1 new=0,0
+msg=32778 same=1 hwnd=1 code=1 wp=1 lp=1 time=1 pt=1
 distinct=1 main=1
 msg=32772 same=1 hwnd=1 code=1 wp=1 lp=1 time=1 pt=1
 survivor=1
 msg=32772 same=1 hwnd=1 code=1 wp=1 lp=1 time=1 pt=1
+control
 msg=32778 same=1 hwnd=1 code=1 wp=1 lp=1 time=1 pt=1
 msg=32779 same=1 hwnd=1 code=1 wp=1 lp=1 time=1 pt=1
 retained hwnd=1 code=1 wp=1 lp=1
