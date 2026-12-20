@@ -109,7 +109,14 @@ pub struct Model {
     /// the window (`skip`).
     skip: f64,
     /// A StretchDIBits that scales, in place of `draw`: fixed, a source
-    /// pixel read for each line drawn, and a pixel drawn (`scale`).
+    /// pixel read for each line drawn, and a pixel drawn (`scale`), as
+    /// fitted to the cases to the window. One into a bitmap takes them
+    /// too, which only the 486 at 8 and 16 bits a pixel bears out: there
+    /// the logs' `*_scale_stretch_*_to_*` cases come within 15% once the
+    /// step is taken off, but for 104x40 to 416x160, two lines taller
+    /// than the bitmap, which took 1.5 and 4.9 times as much. Without
+    /// that case, the Pentium II at 8 and 16 bits took 46 to 88% of what
+    /// these give, and both machines at 32 bits 1.4 to 4.8 times as much.
     scale: [f64; 3],
     /// Uncompressed bits into a monochrome bitmap: a call, a colour of
     /// the table, a line, and a pixel of 1, 4 and 8 bits (`mono`).
