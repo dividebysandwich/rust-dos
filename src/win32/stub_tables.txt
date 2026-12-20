@@ -6883,6 +6883,7 @@ CObArrayClass
 CreateCObArray
 DeleteCObArray
 AFX_CLASSINIT_ctor
+AfxInitExtensionModule
 
 MODULE KERNEL
 CallReturn16
