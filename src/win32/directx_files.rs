@@ -1,12 +1,12 @@
 //! DirectX's files whose work the built-in DLLs do, shown in the system
 //! directory (dll_files.rs) with the version of the DirectX the registry
 //! gives: D3DIM.DLL and D3DIM700.DLL, Direct3D's immediate mode up to
-//! DirectX 6 and from DirectX 7 on, which the built-in DDRAW.DLL has in
-//! it; DDRAW16.DLL, DirectDraw's 16-bit half; DDHELP.EXE, DirectDraw's
-//! helper process; DSOUND.VXD, the DirectSound driver; and, from DirectX
-//! 8.1 on, DPNHPAST.DLL and DPNHUPNP.DLL, DirectPlay 8's NAT helpers. A
-//! machine with that DirectX has those files and the built-in DLLs do
-//! their work.
+//! DirectX 6 and from DirectX 7 on, which the built-in DDRAW.DLL has in it;
+//! DDRAW16.DLL, DirectDraw's 16-bit half; DDHELP.EXE, DirectDraw's helper
+//! process; DSOUND.VXD, the DirectSound driver; and, with DirectX 8.1 or
+//! later, DPNHPAST.DLL and DPNHUPNP.DLL, DirectPlay 8's NAT helpers. A
+//! machine with that DirectX has those files and the built-in DLLs do their
+//! work.
 //!
 //! DirectX's setups look at these files. DirectX 3's DXSETUP.EXE, which
 //! Amok's CD runs from its menu and Beasts and Bumpkins' setup runs when
@@ -26,16 +26,14 @@
 //! DirectXFileCreate.
 //!
 //! The NAT helpers come with DirectX 8.1: its redistributable for Windows
-//! 9x (DX81eng.exe) copies them to the system directory (directx.inf's file
-//! list, DefaultDestDir 11) and registers them (dxdllreg.inf). The DirectX
-//! SDK's GetDXVersion sample, from 8.1 on, tells 8.1 from 8.0 by whether
-//! DPNHPAST.DLL loads, and frees it again without calling it. IGI 2: Covert
-//! Strike runs that check at start and said it needed DirectX 8.1 without
-//! the file (#3895). DirectPlay 8 reaches the helpers through COM, which
-//! the built-in DPNET.DLL doesn't, so they are made as the D3DIM DLLs are,
-//! with the two functions that register them added (`nat_helper`), and
-//! only where the registry's DirectX is 8.1 or later: Windows 98 and 98
-//! SE's 9.0c has them, Windows 95's 8.0a doesn't.
+//! 9x (DX81eng.exe) copies them to the system directory (directx.inf's
+//! file list, DefaultDestDir 11) and registers them (dxdllreg.inf). IGI 2:
+//! Covert Strike loads DPNHPAST.DLL at start, frees it without calling
+//! anything in it, and without the file said it needed DirectX 8.1
+//! (#3895). The helpers are made as the D3DIM DLLs are, with the two
+//! functions that register them added (`nat_helper`), where the registry's
+//! DirectX is 8.1 or later: Windows 98 and 98 SE's 9.0c, not Windows 95's
+//! 8.0a, which main doesn't give them either.
 
 use super::verdll;
 use super::version::WindowsVersion;
@@ -48,6 +46,12 @@ use rust_dos_pe::{self as pe, Builder};
 const D3DIM_BASE: u32 = 0x7EAC_0000;
 const D3DIM700_BASE: u32 = 0x5666_0000;
 const DDHELP_BASE: u32 = 0x0100_0000;
+/// Whether `name` is one of the NAT helpers, which give way to a
+/// `windows_dll_folder` DLL of their name (`dll_files::directx`).
+pub fn is_nat_helper(name: &str) -> bool {
+    NAT_HELPERS.iter().any(|(helper, _)| helper.eq_ignore_ascii_case(name))
+}
+
 /// The NAT helpers, and where each wants to be loaded. The real ones ask
 /// for 0x00400000, where programs go, and are always moved; these ask for
 /// places that are free in most processes, and move where they aren't.
@@ -57,7 +61,8 @@ const NAT_HELPERS: [(&str, u32); 2] =
 /// ordinals there.
 const NAT_HELPER_REGISTRATION: [(&str, u16); 2] =
     [("DllRegisterServer", 2), ("DllUnregisterServer", 5)];
-/// DirectX 8.1's file version, the first DirectX with the NAT helpers.
+/// DirectX 8.1's file version, whose redistributable installs the NAT
+/// helpers.
 const DIRECTX_8_1: [u16; 4] = [4, 8, 1, 0];
 
 /// RT_VERSION, the version resource's name, and the language it is in.

@@ -118,18 +118,22 @@ fn codecs(bus: &Bus) -> Vec<&'static str> {
 
 /// DirectX's files that the system directory shows in place of what the
 /// built-in DLLs do (directx_files.rs): none while the built-in Windows
-/// is hidden, and none of a name the `windows_dll_folder` folder has.
-/// LoadLibrary looks on the disks before the folder
-/// (`loader::load_module`), so a file shown here would be loaded in place
-/// of the folder's DLL, such as Wine's DPNHPAST.DLL, and it lacks that
-/// DLL's exports.
+/// is hidden, and no NAT helper of a name the `windows_dll_folder` folder
+/// has. LoadLibrary looks on the disks before the folder
+/// (`loader::load_module`), so a helper shown here would be loaded in
+/// place of the folder's DLL, such as Wine's DPNHPAST.DLL, and it lacks
+/// that DLL's exports. The other files stay as main shows them: a DirectX
+/// setup reads their versions (#3535), and what it does with a folder's
+/// files of their names hasn't been checked.
 fn directx(bus: &Bus, version: WindowsVersion) -> Vec<&'static str> {
     if !bus.win32.shown() {
         return Vec::new();
     }
     super::directx_files::names(version)
         .into_iter()
-        .filter(|name| loader::guest_file(bus, name).is_none())
+        .filter(|name| {
+            !super::directx_files::is_nat_helper(name) || loader::guest_file(bus, name).is_none()
+        })
         .collect()
 }
 
@@ -380,10 +384,11 @@ mod tests {
         std::fs::remove_dir_all(&root).unwrap();
     }
 
-    /// DirectX's files give way to the `windows_dll_folder` folder's DLLs
+    /// The NAT helpers give way to the `windows_dll_folder` folder's DLLs
     /// of their names, which LoadLibrary would otherwise not reach, such
-    /// as Wine's DPNHPAST.DLL with its DirectPlayNATHelpCreate. The others
-    /// stay, and they follow the folder each time `sync` runs.
+    /// as Wine's DPNHPAST.DLL with its DirectPlayNATHelpCreate. DirectX's
+    /// other files stay, and the helpers follow the folder each time
+    /// `sync` runs.
     #[test]
     fn the_directx_files_give_way_to_the_folders() {
         let root = std::env::temp_dir().join(format!("rust-dos-dx-{}", std::process::id()));
@@ -404,6 +409,9 @@ mod tests {
         cpu.bus.win32.guest_dlls = Some(folder.clone());
         assert_eq!(shown(&mut cpu), [true, true, true]);
         std::fs::write(folder.join("dpnhpast.dll"), b"MZ").unwrap();
+        assert_eq!(shown(&mut cpu), [false, true, true]);
+        // Only the NAT helpers give way: D3DIM700.DLL stays as on main.
+        std::fs::write(folder.join("d3dim700.dll"), b"MZ").unwrap();
         assert_eq!(shown(&mut cpu), [false, true, true]);
         cpu.bus.win32.guest_dlls = None;
         assert_eq!(shown(&mut cpu), [true, true, true]);
