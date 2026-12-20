@@ -4037,11 +4037,16 @@ fn a_stretch_by_one_pixel_gives_back_the_sources_rows_or_width() {
     );
 }
 
-/// Into the printer's page BitBlt and StretchBlt give back what the HP
-/// LaserJet's do: from a bitmap of GDI's as between two such bitmaps,
-/// but 0 at its size, by BitBlt and one pixel larger both ways; from a
-/// DIB section its rows as into a bitmap once StartPage started a page,
-/// 1 before; from a display DC 0, with error 87. Into the printer's
+/// Into the printer's page BitBlt and StretchBlt give back what the
+/// Canon Bubble-Jet BJC-4000's do, which the HP LaserJet's do too: from a
+/// bitmap of GDI's as between two such bitmaps, but 0 at its size, by
+/// BitBlt and one pixel larger both ways; from a DIB section its rows as
+/// into a bitmap once StartPage started a page, 1 before, mirrored 1 with
+/// the Canon's error 2306 on a page and off one ("prncol no document from
+/// 8-bit section: ... -4x6 from 4x5 1/2306", "prncol on a page from
+/// 8-bit section: ... -4x6 from 4x5 1/2306" in
+/// results-prncol-win98se-86box.txt, where the LaserJet leaves 87 and
+/// none); from a display DC 0, with error 87. Into the printer's
 /// information context they fail. In results-prnrows-win98se-86box.txt:
 /// "prnrows mono StretchBlt 4x6: 4", "5x6: 0", "4x5: 0", "8x9: 1",
 /// "-4x6: 1", "BitBlt 7x9: 0", "8-bit section StretchBlt 4x6: 5",
@@ -4057,7 +4062,7 @@ fn a_stretch_by_one_pixel_gives_back_the_sources_rows_or_width() {
 /// ...; BitBlt 7x9 0/0", "from 8-bit section: 4x6 from 4x5 1/0 ...")
 /// and outside a job ("more printer no document from 8-bit section").
 #[test]
-fn blits_into_the_printer_give_back_what_the_laserjets_do() {
+fn blits_into_the_printer_give_back_what_the_canon_does() {
     let mut m = Machine::new("printer answers");
     let printer = laserjet(&mut m);
     let answers = |m: &mut Machine, from: u32| -> Vec<u32> {
@@ -4091,6 +4096,12 @@ fn blits_into_the_printer_give_back_what_the_laserjets_do() {
         vec![1; 9],
         "a section outside a job"
     );
+    // A section mirrored, outside a job and on a page.
+    let mirrored = |m: &mut Machine| {
+        let r = [printer, 104, 100, -4i32 as u32, 6, section, 1, 1, 4, 5, SRCCOPY];
+        m.result("StretchBlt", &r)
+    };
+    assert_eq!(mirrored(&mut m), (1, 2306), "a section mirrored outside a job");
     let doc = m.words(0xB80, &[20, 0, 0, 0, 0]);
     assert!(m.call("StartDocA", &[printer, doc]) as i32 > 0);
     let gdis = vec![4, 5, 5, 0, 4, 0, 1, 1, 0];
@@ -4104,6 +4115,7 @@ fn blits_into_the_printer_give_back_what_the_laserjets_do() {
     assert_eq!(answers(&mut m, mono), gdis, "mono");
     let rows = vec![5, 5, 5, 5, 5, 5, 5, 1, 9];
     assert_eq!(answers(&mut m, section), rows, "a section");
+    assert_eq!(mirrored(&mut m), (1, 2306), "a section mirrored on a page");
     let display = display_dc(&mut m);
     crate::win32::set_last_error(&mut m.cpu, 0);
     assert_eq!(answers(&mut m, display), vec![0; 9], "a display DC");
@@ -4130,9 +4142,14 @@ fn blits_into_the_printer_give_back_what_the_laserjets_do() {
 /// results-more-win98se-86box.txt and
 /// results-more-trio64-win98se-86box.txt, a display DC standing for a
 /// window and the screen. Left out: the blits the LaserJet's driver
-/// faulted in ("fault"), and PatBlt into the information context while
-/// a window's DC was held, which gave back 0 for no reason the logs
-/// settle (README, "MORE.EXE").
+/// faulted in ("fault"), PatBlt into the information context while a
+/// window's DC was held, which gave back 0 for no reason the logs settle
+/// (README, "MORE.EXE"), and the printer's states from a DIB section,
+/// where the emulator follows the Canon Bubble-Jet BJC-4000's error
+/// (`prncol_blits_give_back_what_the_canon_does`). Into the printer under
+/// a mapping a mirrored section leaves the Canon's error 2306 where the
+/// LaserJet left 87, as on the Canon's y-up page ("prncol on a y-up page
+/// from 8-bit section: 4x6 from 4x5 1/2306").
 #[test]
 fn more_blits_give_back_what_windows_98_does() {
     let logs = [
@@ -4187,6 +4204,10 @@ fn more_blits_give_back_what_windows_98_does() {
         if let Some(rest) = line.strip_prefix("more printer ") {
             let (head, text) = rest.split_once(": ").unwrap();
             let (state, from) = head.split_once(" from ").unwrap();
+            if from == "8-bit section" {
+                lines += 1;
+                continue;
+            }
             for (k, (d, s, want)) in cases(text).into_iter().enumerate() {
                 if want == "fault" || (state == "the IC" && from == "a window" && k == 14) {
                     continue;
@@ -4275,6 +4296,11 @@ fn more_blits_give_back_what_windows_98_does() {
                     m.call("BitBlt", &[target, 0, 0, 4, 5, source, 1, 1, SRCCOPY])
                 };
                 let err = crate::win32::last_error(&mut m.cpu);
+                let want = if to == "the printer" && want == "1/87" && from.contains("section") {
+                    "1/2306".to_string()
+                } else {
+                    want
+                };
                 assert_eq!(format!("{r}/{err}"), want, "{line}: case {k}");
                 if to == "the printer" {
                     m.call("AbortDoc", &[target]);
@@ -4318,6 +4344,134 @@ fn more_blits_give_back_what_windows_98_does() {
         lines += 1;
     }
     assert_eq!(lines, 2 * 54);
+}
+
+/// `PRNCOL.EXE`'s answers, replayed: BitBlt and StretchBlt into the Canon
+/// Bubble-Jet BJC-4000, the colour printer the emulator's 24-bit printer
+/// follows, with no document, before StartPage, on a page, between pages,
+/// after EndDoc, after Escape(STARTDOC), on a page in MM_LOENGLISH (y up)
+/// and into its information context, each case in a new printer DC, from
+/// a monochrome bitmap, one of the screen's format, an 8-bit section and
+/// a display DC standing for a window and the screen. Every line of
+/// results-prncol-win98se-86box.txt and
+/// results-prncol-trio64-win98se-86box.txt, but the blits the Canon's
+/// driver faulted in ("fault"); the printed files' sizes and sums aren't
+/// compared.
+#[test]
+fn prncol_blits_give_back_what_the_canon_does() {
+    let logs = [
+        include_str!("../../../fixtures/probe-enh-metafile/results-prncol-win98se-86box.txt"),
+        include_str!(
+            "../../../fixtures/probe-enh-metafile/results-prncol-trio64-win98se-86box.txt"
+        ),
+    ];
+    let mut m = Machine::new("prncol");
+    let display = display_dc(&mut m);
+    let make = |m: &mut Machine, name: &str| match name {
+        "mono" => mono_bitmap(m, 12, 12),
+        "screen-format" => {
+            let dc = m.call("CreateCompatibleDC", &[0]);
+            let bitmap = m.call("CreateCompatibleBitmap", &[display, 12, 12]);
+            m.call("SelectObject", &[dc, bitmap]);
+            dc
+        }
+        "8-bit section" => two_colour_section(m, 8, 12, 12),
+        "a window" | "the screen" | "a display DC" => display_dc(m),
+        _ => panic!("{name}"),
+    };
+    let size = |v: &str| {
+        let (w, h) = v.split_once('x').unwrap();
+        [w.parse::<i32>().unwrap(), h.parse::<i32>().unwrap()]
+    };
+    let mut lines = 0;
+    for line in logs.iter().flat_map(|l| l.lines()) {
+        let Some(rest) = line.strip_prefix("prncol ") else {
+            continue;
+        };
+        let (head, text) = rest.split_once(": ").unwrap();
+        let (state, from) = head.split_once(" from ").unwrap();
+        let page = matches!(state, "on a page" | "on a y-up page");
+        // On a page the line starts with the blank page's file, and each
+        // answer is followed by its file's size and sum.
+        let text = if page {
+            text.split_once("; ").unwrap().1
+        } else {
+            text
+        };
+        let per = if page { 2 } else { 0 };
+        // The cases: the target's and the source's sizes (the source's 0
+        // for BitBlt) and "answer/error".
+        let mut cases = Vec::new();
+        for (i, part) in text.split("; ").enumerate() {
+            let words: Vec<&str> = part.split_whitespace().collect();
+            if i == 0 {
+                for c in words.chunks(4 + per) {
+                    cases.push((size(c[0]), size(c[2]), c[3]));
+                }
+            } else {
+                cases.push((size(words[1]), [0, 0], words[2]));
+            }
+        }
+        assert_eq!(cases.len(), 19, "{line}");
+        for (k, (d, s, want)) in cases.into_iter().enumerate() {
+            if want == "fault" {
+                continue;
+            }
+            let p = if state == "the IC" {
+                let name = laserjet_name(&mut m);
+                m.call("CreateICA", &[0, name, 0, 0])
+            } else {
+                laserjet(&mut m)
+            };
+            let source = make(&mut m, from);
+            let doc = m.words(0xB80, &[20, 0, 0, 0, 0]);
+            let documented = [
+                "before StartPage",
+                "on a page",
+                "after EndPage",
+                "after EndDoc",
+                "on a y-up page",
+            ];
+            if documented.contains(&state) {
+                assert!(m.call("StartDocA", &[p, doc]) as i32 > 0);
+            }
+            if documented[1..].contains(&state) {
+                m.call("StartPage", &[p]);
+            }
+            match state {
+                "after EndPage" => _ = m.call("EndPage", &[p]),
+                "after EndDoc" => {
+                    m.call("EndPage", &[p]);
+                    m.call("EndDoc", &[p]);
+                }
+                // MM_LOENGLISH.
+                "on a y-up page" => _ = m.call("SetMapMode", &[p, 4]),
+                // STARTDOC, with the document's name.
+                "Escape STARTDOC" => {
+                    let name = m.words(0xBC0, &[u32::from_le_bytes(*b"prnc"), 0x6C6F]);
+                    m.call("Escape", &[p, 10, 6, name, 0]);
+                }
+                _ => {}
+            }
+            let y = if state == "on a y-up page" { -100i32 } else { 100 } as u32;
+            crate::win32::set_last_error(&mut m.cpu, 0);
+            let r = if s != [0, 0] {
+                let r = [p, 100, y, d[0] as u32, d[1] as u32, source, 5, 1];
+                let r = [&r[..], &[s[0] as u32, s[1] as u32, SRCCOPY]].concat();
+                m.call("StretchBlt", &r)
+            } else {
+                let at = if d == [4, 5] { 1 } else { 0 };
+                let (w, h) = (d[0] as u32, d[1] as u32);
+                m.call("BitBlt", &[p, 100, y, w, h, source, at, at, SRCCOPY])
+            };
+            let err = crate::win32::last_error(&mut m.cpu);
+            assert_eq!(format!("{r}/{err}"), want, "{line}: case {k}");
+            m.call("AbortDoc", &[p]);
+            m.call("DeleteDC", &[p]);
+        }
+        lines += 1;
+    }
+    assert_eq!(lines, 2 * 48);
 }
 
 /// Galapagos' paused window: StretchBlt of a 320 by 200 bitmap of the
@@ -4421,6 +4575,10 @@ fn the_emulators_own_stretches_keep_32_bits() {
 /// printer's Windows leaves 87 after some blits that succeed too, as
 /// after "a window to a window: ... -8x9 from -4x5 1/87", which the
 /// emulator doesn't (#4669): those lines are checked for their answers.
+/// Into the printer a DIB section mirrored, or with both sizes negative,
+/// leaves the Canon Bubble-Jet BJC-4000's error 2306 where the LaserJet
+/// of these logs left 87 ("prncol on a page from 8-bit section: ... -4x6
+/// from 4x5 1/2306" in results-prncol-win98se-86box.txt).
 #[test]
 fn blits_mirrored_or_not_give_back_what_windows_98_does() {
     let logs = [
@@ -4480,11 +4638,11 @@ fn blits_mirrored_or_not_give_back_what_windows_98_does() {
                 false => (if ws < 0 { 5 } else { 1 }, if hs < 0 { 6 } else { 1 }),
             };
             let args = [x, y, w, h].map(|v| v as u32);
-            let from = [xs, ys, ws, hs].map(|v| v as u32);
+            let source = [xs, ys, ws, hs].map(|v| v as u32);
             let r = [t, args[0], args[1], args[2], args[3], s];
-            let r = [&r[..], &from, &[SRCCOPY]].concat();
+            let r = [&r[..], &source, &[SRCCOPY]].concat();
             let got = m.result("StretchBlt", &r);
-            check(line, case[3], got, to);
+            check(line, case[3], got, from, to);
         }
         for blt in parts {
             // "BitBlt -4x5 1/0"
@@ -4496,7 +4654,7 @@ fn blits_mirrored_or_not_give_back_what_windows_98_does() {
             };
             let args = [t, x, y, w as u32, h as u32, s, 1, 1, SRCCOPY];
             let got = m.result("BitBlt", &args);
-            check(line, words[2], got, to);
+            check(line, words[2], got, from, to);
         }
         lines += 1;
     }
@@ -4504,11 +4662,15 @@ fn blits_mirrored_or_not_give_back_what_windows_98_does() {
     m.call("AbortDoc", &[printer]);
 
     /// The answer "r/e" the log gives against what the emulator did: the
-    /// error too into the printer.
-    fn check(line: &str, want: &str, (r, err): (u32, u32), to: &str) {
+    /// error too into the printer, the Canon's from a section.
+    fn check(line: &str, want: &str, (r, err): (u32, u32), from: &str, to: &str) {
         let (answer, error) = want.split_once('/').unwrap();
         assert_eq!(r.to_string(), answer, "{want} in {line}");
         if to == "the printer" {
+            let error = match error {
+                "87" if from.contains("section") => "2306",
+                e => e,
+            };
             assert_eq!(err.to_string(), error, "{want} in {line}");
         }
     }

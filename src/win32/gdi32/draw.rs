@@ -1554,10 +1554,16 @@ pub fn stretch_blt(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 ///   to a window: ... 4x4 5", against "8-bit section to mono from 4x5: 4x6
 ///   1", "screen-format to 8-bit section from 4x5: 4x6 1", "target
 ///   mirrored across", "source mirrored down");
-/// - into the printer, as the HP LaserJet's: from a section its rows on
-///   a page, 1 before StartPage or outside a job; from a bitmap of GDI's
-///   the same as between two, but 0 at its size and one pixel larger
-///   both ways; from a window, the screen or a display DC 0 (below);
+/// - into the printer, as the Canon Bubble-Jet BJC-4000's: from a
+///   section its rows on a page, 1 before StartPage or outside a job;
+///   from a bitmap of GDI's the same as between two, but 0 at its size
+///   and one pixel larger both ways; from a window, the screen or a
+///   display DC 0 (below). The emulator's printer has 24 bits, so it
+///   follows the colour printer's answers (results-prncol-win98se-86box.txt
+///   and results-prncol-trio64-win98se-86box.txt, the same on both
+///   cards). The HP LaserJet Series II, a 1-bit printer, gives back the
+///   same values, and differs only in the error a mirrored DIB section
+///   leaves (`PRINTER_DIB_ERROR`);
 /// - else 1 ("rule30 16 bits mono to 1-bit section: BitBlt 1, StretchBlt
 ///   grow 1, shrink 1").
 ///
@@ -1574,8 +1580,8 @@ fn blit_answer(
     // page started.
     let printer = (super::print::is_printer_dc(cpu, hdst) && !super::print::is_info(cpu, hdst))
         .then(|| super::print::on_page(cpu, hdst));
-    // The blit leaves error 87 (below).
-    let mut invalid = false;
+    // The error the blit leaves (below).
+    let mut error = None;
     // What follows goes by the sizes in device units, each DC's mapping
     // applied: a mapping that flips one way mirrors the blit, and one
     // that scales stretches it, into memory DCs and the printer alike
@@ -1595,7 +1601,9 @@ fn blit_answer(
         // window: ... 0x6 from 4x5 1/87 4x6 from 0x5 1/0" in
         // results-prnwin-win98se-86box.txt).
         if dst[2] == 0 || dst[3] == 0 || s[2] == 0 || s[3] == 0 {
-            invalid = printer == Some(true) && s[2] != 0 && s[3] != 0 && screen_dc(cpu, hsrc);
+            if printer == Some(true) && s[2] != 0 && s[3] != 0 && screen_dc(cpu, hsrc) {
+                error = Some(ERROR_INVALID_PARAMETER);
+            }
             return None;
         }
         // Mirrored, it gives back 1. Sizes negative the same way in the
@@ -1610,12 +1618,16 @@ fn blit_answer(
         // "mirr 8-bit section to screen-format: -4x6 from -4x5 1/0 ... 4x6
         // from 4x5 5/0", in results-mirr-win98se-86box.txt).
         // Into the printer from a window, the screen or a display DC it
-        // gives back 0 and from a DIB section 1, both with error 87 on a
-        // page ("prnwin from a window: ... -4x6 from 4x5 0/87", "prnwin
-        // from 8-bit section: ... -4x6 from 4x5 1/87").
+        // gives back 0, with error 87 on a page ("prnwin from a window:
+        // ... -4x6 from 4x5 0/87"), and from a DIB section 1, with the
+        // Canon's error 2306 on a page and off one (`PRINTER_DIB_ERROR`).
         if (dst[2] < 0) != (s[2] < 0) || (dst[3] < 0) != (s[3] < 0) {
             let screen = screen_dc(cpu, hsrc);
-            invalid = printer == Some(true) && (screen || section_dc(cpu, hsrc));
+            if printer.is_some() && section_dc(cpu, hsrc) {
+                error = Some(PRINTER_DIB_ERROR);
+            } else if printer == Some(true) && screen {
+                error = Some(ERROR_INVALID_PARAMETER);
+            }
             return (printer.is_some() && screen).then_some(0);
         }
         let negative = dst[2] < 0 || dst[3] < 0;
@@ -1643,19 +1655,21 @@ fn blit_answer(
         let (dw, dh) = (dst[2] - s[2], dst[3] - s[3]);
         let near = dw.abs() <= 1 && dh.abs() <= 1;
         if let Some(on_page) = printer {
-            // On a page, a window, the screen or a display DC, and a DIB
-            // section with sizes negative, leave error 87 ("prnwin from a
-            // window: 4x6 from 4x5 0/87", "prnwin from 8-bit section: 4x6
-            // from 4x5 5/0 -4x6 from 4x5 1/87" in
-            // results-prnwin-win98se-86box.txt; "mirr 8-bit section to the
-            // printer: -4x6 from -4x5 1/87"). Off a page, with no
+            // On a page, a window, the screen or a display DC leave error
+            // 87 ("prnwin from a window: 4x6 from 4x5 0/87" in
+            // results-prnwin-win98se-86box.txt); off a page, with no
             // document, before StartPage, after Escape(STARTDOC), between
-            // pages or after EndDoc, no blit leaves one, here or above
-            // ("more printer before StartPage from a window: 4x6 from 4x5
-            // 0/0", "from 8-bit section: ... -4x6 from 4x5 1/0" in
-            // results-more-win98se-86box.txt).
-            invalid = on_page && (screen.is_none() || from_section && negative);
-            // Into the HP LaserJet's page a DIB section gives back rows
+            // pages or after EndDoc, they leave none, here or above ("more
+            // printer before StartPage from a window: 4x6 from 4x5 0/0" in
+            // results-more-win98se-86box.txt). A DIB section with sizes
+            // negative leaves the Canon's error 2306 on a page and off one
+            // (`PRINTER_DIB_ERROR`).
+            if from_section && negative {
+                error = Some(PRINTER_DIB_ERROR);
+            } else if on_page && screen.is_none() {
+                error = Some(ERROR_INVALID_PARAMETER);
+            }
+            // Into the printer's page a DIB section gives back rows
             // as into a bitmap, once StartPage started it; a bitmap of
             // GDI's the same as between two such bitmaps, but 0 at its
             // size, by BitBlt too, and one pixel larger both ways, and a
@@ -1706,8 +1720,8 @@ fn blit_answer(
     let done = blit_marked(cpu, hdst, logical.0, logical.1, rop);
     // Its first in a new printer DC too ("wrap2 page from a window: 0 err
     // 87" in results-wrap2-win98se-86box.txt).
-    if invalid {
-        set_error(cpu, ERROR_INVALID_PARAMETER);
+    if let Some(e) = error {
+        set_error(cpu, e);
     }
     if done {
         answer.map_or(1, |v| v as u32)
@@ -1727,6 +1741,21 @@ fn device_rect(cpu: &mut Cpu, hdc: u32, r: [i32; 4]) -> [i32; 4] {
     let (x1, y1) = d.to_device(r[0].wrapping_add(r[2]), r[1].wrapping_add(r[3]));
     [x0, y0, x1.wrapping_sub(x0), y1.wrapping_sub(y0)]
 }
+
+/// The error a blit from a DIB section into the Canon Bubble-Jet
+/// BJC-4000 leaves when the section is mirrored or both its sizes and
+/// the target's are negative, on a page and off one, with no document,
+/// before StartPage, after EndDoc and after Escape(STARTDOC) ("prncol
+/// no document from 8-bit section: ... -4x6 from 4x5 1/2306 4x-6 from
+/// 4x5 1/2306 -4x6 from -4x5 1/2306", "prncol on a page from 8-bit
+/// section: ... -4x6 from 4x5 1/2306" in
+/// results-prncol-win98se-86box.txt). The HP LaserJet Series II leaves
+/// error 87 on a page and none off one ("prnwin from 8-bit section: ...
+/// -4x6 from 4x5 1/87" in results-prnwin-win98se-86box.txt, "more
+/// printer before StartPage from 8-bit section: ... -4x6 from 4x5 1/0"
+/// in results-more-win98se-86box.txt). The emulator's printer, of 24
+/// bits, follows the colour one.
+const PRINTER_DIB_ERROR: u32 = 2306;
 
 /// Whether `hdc` is a memory DC holding a DIB section.
 fn section_dc(cpu: &mut Cpu, hdc: u32) -> bool {

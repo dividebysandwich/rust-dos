@@ -1007,8 +1007,9 @@ blits that give back 0 draw. Each file is the same as the section's of
 the same size, which gives 5 or 9 ("prnrows mono BitBlt 4x5: 0, bytes
 99 sum 5918782B", "prnrows 8-bit section BitBlt 4x5: 5, bytes 99 sum
 5918782B"), and none is the blank page's ("blank page: bytes 47"). The
-emulator's printer gives back the LaserJet's answers
-(`draw::blit_answer`).
+emulator's printer gives back these answers, which the Canon
+Bubble-Jet BJC-4000 gives too (`draw::blit_answer`; "PRNCOL.EXE",
+below).
 
 `EDGE.EXE` (`edge.c`; `results-edge-win98se-86box.txt`,
 `results-edge-trio64-win98se-86box.txt`; the `-run2` logs are the
@@ -1092,7 +1093,8 @@ made in a new printer DC:
   from a window: 4x6 from 4x5 0/0", "from 8-bit section: ... -4x6 from
   4x5 1/0"), where on a page they do ("edge printer from a window rop
   CC0020: 4x6 0/87"). The emulator leaves 87 only on a page
-  (`draw::blit_answer`).
+  (`draw::blit_answer`), and from a mirrored section the Canon's error
+  2306 on a page and off one ("PRNCOL.EXE", below).
 - **The driver's faults.** Between `EndPage` and the next `StartPage`,
   the LaserJet's driver faults ("This program has performed an illegal
   operation") in a stretch from a monochrome bitmap to 8x9, or mirrored
@@ -1149,12 +1151,70 @@ many blits that succeed, depending on the kinds and on the DC's earlier
 blits ("errs mono to mono first T: T1/0 G1/0 S1/0 H1/0 T1/87"); the
 emulator leaves none (#4669). Their answers are the emulator's.
 
-The emulator gives the same answers as Windows for all of these
-probes, but for `MORE.EXE`'s faults and its one `PatBlt` into the
-information context (#4792). The errors differ where #4669 says, the
-pixels read past a bitmap's edge where #4748 says, and `WRAP2.EXE`'s
-page files aren't written: the emulator's printer sends its pages to
-its own output (the `[printer]` settings), not to the DOCINFO's file.
+The emulator gives the same answers as Windows for all of these probes,
+but for `MORE.EXE`'s faults and its one `PatBlt` into the information
+context (#4792), and the error a mirrored section leaves in the
+LaserJet, where it follows the Canon ("PRNCOL.EXE"). The errors differ
+where #4669 says, the pixels read past a bitmap's edge where #4748 says,
+and `WRAP2.EXE`'s page files aren't written: the emulator's printer
+sends its pages to its own output (the `[printer]` settings), not to the
+DOCINFO's file.
+
+## PRNCOL.EXE: blits into a colour printer
+
+The emulator's printer has 24 bits, and the LaserJet, whose answers the
+probes above logged, 1 bit and 1 plane. `PRNCOL.EXE` (`prncol.c`,
+MinGW-w64; `results-prncol-win98se-86box.txt` on the S3 ViRGE,
+`results-prncol-trio64-win98se-86box.txt` on the S3 Trio64, the same
+answers line for line) installs the Canon Bubble-Jet BJC-4000 as
+`emfprb.c`'s `colour_printer` does ("printer "Colour probe printer" DC
+1 caps: technology 2 bits 1 planes 3"), from Windows 98 SE's own
+`CANON800.DRV`, `DMCOLOR.DLL`, `UNIDRV.DLL`, `UNIDRV.HLP` and
+`ICONLIB.DLL`, which aren't part of this folder, and makes `MORE.EXE`'s
+printer cases and `PRNROWS.EXE`'s sizes into it from a monochrome
+bitmap, a bitmap of the screen's format, an 8-bit section, a window,
+the screen and a display DC, each blit in a new printer DC: with no
+document, before `StartPage`, on a page (each blit a job of its own,
+printed to a file whose size and sum it logs against a blank page's),
+between pages, after `EndDoc`, after `Escape(STARTDOC)`, on a page in
+`MM_LOENGLISH` and into its information context. The states between
+pages, after `EndDoc` and after `Escape(STARTDOC)` run in copies of the
+probe, as in `MORE.EXE`, with `SetErrorMode(SEM_NOGPFAULTERRORBOX)`:
+without it the first fault put up Windows 98's system-modal "An error
+has occurred in your program" box, which stopped the run.
+
+Every value the Canon gives back is the LaserJet's: from a monochrome
+bitmap or one of the screen's format the same as between two such
+bitmaps but 0 at its size and one pixel larger both ways ("prncol on a
+page from mono: ... 5x6 from 4x5 0/0 184 87AA7ADC ... 4x5 from 4x5 0/0
+160 D6D4CC00", against the blank page's "64 bytes sum 97413D6C": they
+draw), from a section its rows on a page and 1 off one, from a window,
+the screen or a display DC 0, with error 87 on a page, and into the
+information context 0. The errors differ in one case: a section
+mirrored, or with both sizes negative, leaves error 2306 in every state
+but the information context ("prncol no document from 8-bit section:
+... -4x6 from 4x5 1/2306 4x-6 from 4x5 1/2306 -4x6 from -4x5 1/2306",
+"prncol on a page from 8-bit section: ... -4x6 from 4x5 1/2306 178
+956E848E"), where the LaserJet leaves 87 on a page and none off one;
+on the y-up page, where a positive logical height is negative in
+device units, every blit of a size from a section but the one turned
+back upright leaves 2306 ("prncol on a y-up page from 8-bit section:
+4x6 from 4x5 1/2306 ... 4x-6 from 4x5 5/0"). The emulator follows the
+Canon, a colour printer as its own is, so it leaves 2306 there
+(`draw::PRINTER_DIB_ERROR`); the tests replay these logs
+(`prncol_blits_give_back_what_the_canon_does`) and `MORE.EXE`'s for the
+other cases, with 2306 for its sections' 87 under a mapping.
+
+Between pages the Canon's driver faults, as the LaserJet's does, in a
+stretch from a monochrome bitmap or one of the screen's format that
+grows by two pixels or more one way (4x7, 6x5 and 8x9 from 4x5) or is
+mirrored one way, and in a stretch from a section that is mirrored or
+has both sizes negative ("prncol after EndPage from mono: ... 4x7 from
+4x5 fault"). After `EndDoc` and
+`Escape(STARTDOC)` it doesn't fault. The emulator answers those blits
+as off a page (#4792). Run on the emulator, where it prints to the
+emulator's own printer, `PRNCOL.EXE` logs the Canon's answers and
+errors in every other case.
 
 ## Skipper & Skito's own pages
 

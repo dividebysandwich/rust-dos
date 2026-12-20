@@ -123,16 +123,22 @@ i686-w64-mingw32-gcc-win32 -O1 -fno-builtin -nostdlib -mwindows -e _start \
     -Wl,--major-subsystem-version,4,--minor-subsystem-version,0 \
     -Wl,--major-os-version,4,--minor-os-version,0 \
     -o EXTPEN.EXE extpen.c -lkernel32 -luser32 -lgdi32
+# PRNCOL.EXE, what blits into a colour printer give back (README,
+# "PRNCOL.EXE"):
+i686-w64-mingw32-gcc-win32 -O1 -fno-builtin -nostdlib -mwindows -e _start \
+    -Wl,--major-subsystem-version,4,--minor-subsystem-version,0 \
+    -Wl,--major-os-version,4,--minor-os-version,0 \
+    -o PRNCOL.EXE prncol.c -lkernel32 -luser32 -lgdi32 -lwinspool
 if command -v wcl >/dev/null; then
     wcl -q -bt=windows -l=windows -zW dele16.c
+    # PEN16.EXE, Win16's pens (README, "Handles"):
+    wcl -q -bt=windows -l=windows -zW pen16.c
     # ROWS16.EXE, what Win16's blits give back (README, "DELE16.EXE"):
     wcl -q -bt=windows -l=windows -zW rows16.c
     # WINGR16.EXE and WINGR32.EXE, what WinG's blits give back (README,
     # "DELE16.EXE"); WINGR32.EXE with Open Watcom's Win32 headers:
     wcl -q -bt=windows -l=windows -zW -fe=WINGR16.EXE wingrows.c
     INCLUDE="$WATCOM/h:$WATCOM/h/nt" wcl386 -q -bt=nt -l=nt_win -fe=WINGR32.EXE wingrows.c
-    # PEN16.EXE, Win16's pens (README, "Handles"):
-    wcl -q -bt=windows -l=windows -zW pen16.c
     # SRCROWS.EXE and PRNROWS.EXE, what blits from windows and the screen
     # and into the printer give back, and whether those into the printer
     # draw (README, "DELE16.EXE"):
