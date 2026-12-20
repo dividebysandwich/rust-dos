@@ -301,6 +301,7 @@ const BY_ORDINAL_ONLY: &[(&str, &str, u16)] = &[
     ("MFC42.DLL", "CGdiObject_class", 1843),
     ("MFC42.DLL", "CMemFile_class", 1860),
     ("MFC42.DLL", "CMenu_class", 1862),
+    ("MFC42.DLL", "CObArray_class", 1870),
     ("MFC42.DLL", "CObject_class", 1871),
     ("MFC42.DLL", "CObList_class", 1872),
     ("MFC42.DLL", "CPaintDC_class", 1899),

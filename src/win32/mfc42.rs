@@ -56,6 +56,7 @@ pub static DLL: Dll = Dll {
         runtime_var("CSyncObject_class", 1936),
         runtime_var("CEvent_class", 1831),
         runtime_var("CMenu_class", 1862),
+        runtime_var("CObArray_class", 1870),
     ],
     init: Some(init),
     term: None,
@@ -149,6 +150,7 @@ fn init(bus: &mut crate::bus::Bus, process: &mut super::Process) -> Option<()> {
         (22, "CSyncObject", 8, object_type, 0),
         (23, "CEvent", 8, resolve("SyncObjectClass")?, 0),
         (24, "CMenu", 8, object_type, resolve("CreateMenuObject")?),
+        (25, "CObArray", 20, object_type, resolve("CreateCObArray")?),
     ];
     process.memory.write_32(bus, map, parent)?;
     process.memory.write_32(bus, map + 4, state() + 0x848)?;
@@ -168,7 +170,10 @@ fn init(bus: &mut crate::bus::Bus, process: &mut super::Process) -> Option<()> {
         let class = stubs::var_address(index(), index_in_dll);
         let text = class + 24;
         process.memory.write(bus, text, name.as_bytes())?;
-        let schema = if name == "CObList" { 0 } else { 0xffff };
+        let schema = match name {
+            "CObList" | "CObArray" => 0,
+            _ => 0xffff,
+        };
         for (i, field) in [text, size, schema, create, base].into_iter().enumerate() {
             process.memory.write_32(bus, class + i as u32 * 4, field)?;
         }
@@ -413,9 +418,12 @@ static APIS: &[Api] = &[
     class_api::<24>("MenuClass"),
     api("CObArray_ctor", 414, 0, |cpu, _| init_array(cpu, cpu.ecx())),
     api("CObArray_dtor", 713, 0, |cpu, _| drop_array(cpu, false)),
-    api("CObArrayClass", 0, 0, |_, _| Some(state() + ARRAY_TABLE + 16)),
+    class_api::<25>("CObArrayClass"),
     api("CreateCObArray", 0, 0, |cpu, _| {
         let obj = operator_new(cpu, &[20])?;
+        if obj == 0 {
+            return Some(0);
+        }
         init_array(cpu, obj)
     }),
     api("DeleteCObArray", 0, 1, |cpu, args| drop_array(cpu, args[0] & 1 != 0)),
@@ -428,18 +436,10 @@ const ARRAY_TABLE: u32 = 0x8c0;
 
 fn init_array(cpu: &mut Cpu, obj: u32) -> Option<u32> {
     let table = state() + ARRAY_TABLE;
-    let class = table + 16;
-    let name = table + 48;
     let runtime = address(cpu, "CObArrayClass");
     let delete = address(cpu, "DeleteCObArray");
-    let factory = address(cpu, "CreateCObArray");
     put(cpu, table, runtime);
     put(cpu, table + 4, delete);
-    put(cpu, class, name);
-    put(cpu, class + 4, 20);
-    put(cpu, class + 8, 0);
-    put(cpu, class + 12, factory);
-    cpu.bus.guest_write_bytes(name, b"CObArray\0");
     put(cpu, obj, table);
     cpu.bus.guest_fill(obj.wrapping_add(4), 16, 0);
     Some(obj)

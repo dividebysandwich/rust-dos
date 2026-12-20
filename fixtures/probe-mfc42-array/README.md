@@ -12,6 +12,14 @@ destruction without reading the old buffer. It also checks the scalar
 destructor with flag zero on a local object and flag one on a factory
 object. The helper reports unbalanced stack cleanup.
 
+The class record is the unnamed export at ordinal 1870. Its parent
+accessor returns the CObject descriptor at ordinal 1871. For both
+the factory object and its separately tested backing buffer, the
+helper first obtains another live allocation of the same kind at a
+distinct address. It then destroys the first and sees a subsequent
+allocation reuse its address. This checks release without requiring
+a particular reuse order from the built-in allocator.
+
 See the runtime versions and hashes in the
 [control manager probe](../probe-mfc42-container/README.md).
 

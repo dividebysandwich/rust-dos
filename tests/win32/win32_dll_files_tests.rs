@@ -2555,8 +2555,10 @@ fn mfc42_object_array_constructs_empty_and_shares_its_runtime_class() {
         )],
         b"MFC42.DLL\0",
         |a, l| {
-            a.xor(ebx, ebx)?;
+            let mut failed = a.create_label();
             call(a, l.import("LoadLibraryA"), &[l.at(0)])?;
+            a.test(eax, eax)?;
+            a.jz(failed)?;
             a.mov(edi, eax)?;
             for _ in 0..5 {
                 a.push(-1)?;
@@ -2566,37 +2568,59 @@ fn mfc42_object_array_constructs_empty_and_shares_its_runtime_class() {
                 a.push(ordinal)?;
                 a.push(edi)?;
                 a.call(l.import("GetProcAddress"))?;
+                a.test(eax, eax)?;
+                a.jz(failed)?;
                 a.mov(ecx, ebp)?;
                 a.call(eax)
             };
             method(a, 414)?;
             a.cmp(eax, ebp)?;
-            check(a, false, 0)?;
-            for bit in 1..=4 {
-                a.cmp(dword_ptr(ebp + bit * 4), 0)?;
-                check(a, false, bit as u32)?;
+            a.jne(failed)?;
+            for field in 1..=4 {
+                a.cmp(dword_ptr(ebp + field * 4), 0)?;
+                a.jne(failed)?;
             }
             a.mov(esi, dword_ptr(ebp))?;
+            a.test(esi, esi)?;
+            a.jz(failed)?;
+            a.cmp(dword_ptr(esi), 0)?;
+            a.je(failed)?;
             a.mov(ecx, ebp)?;
             a.call(dword_ptr(esi))?;
+            a.test(eax, eax)?;
+            a.jz(failed)?;
             a.cmp(dword_ptr(eax + 4), 20)?;
-            a.push(eax)?;
-            check(a, false, 5)?;
-            a.pop(ecx)?;
+            a.jne(failed)?;
+            a.mov(ebx, eax)?;
+            a.push(1870)?;
+            a.push(edi)?;
+            a.call(l.import("GetProcAddress"))?;
+            a.cmp(eax, ebx)?;
+            a.jne(failed)?;
+            a.mov(ecx, eax)?;
+            a.cmp(dword_ptr(ecx + 12), 0)?;
+            a.je(failed)?;
             a.call(dword_ptr(ecx + 12))?;
+            a.test(eax, eax)?;
+            a.jz(failed)?;
             a.mov(ecx, eax)?;
             a.cmp(dword_ptr(ecx), esi)?;
-            check(a, false, 6)?;
+            a.jne(failed)?;
+            a.cmp(dword_ptr(esi + 4), 0)?;
+            a.je(failed)?;
             a.push(1)?;
             a.call(dword_ptr(esi + 4))?;
             method(a, 713)?;
             a.cmp(dword_ptr(ebp), esi)?;
-            check(a, true, 7)?;
-            a.push(ebx)?;
+            a.je(failed)?;
+            a.push(37)?;
+            a.call(l.import("ExitProcess"))?;
+            a.set_label(&mut failed)?;
+            a.push(1)?;
             a.call(l.import("ExitProcess"))
         },
     );
-    assert_eq!(run("mfc42_array", None, &[], exe), 255);
+    assert_eq!(run("mfc42_array", None, &[], exe), 37);
 }
 
 /// The permanent mapping must take precedence over a temporary

@@ -8601,3 +8601,4 @@ CMemFile_class 40
 CSyncObject_class 40
 CEvent_class 40
 CMenu_class 40
+CObArray_class 40

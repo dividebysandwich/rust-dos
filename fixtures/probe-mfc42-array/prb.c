@@ -44,6 +44,22 @@ static DWORD invoke(DWORD proc, DWORD *obj) {
   if (saved!=after) line("unbalanced");
   return result;
 }
+static void describe(DWORD *info) {
+  BYTE *base=(BYTE *)mfc;
+  IMAGE_NT_HEADERS *nt=(IMAGE_NT_HEADERS *)
+      (base+((IMAGE_DOS_HEADER *)base)->e_lfanew);
+  IMAGE_EXPORT_DIRECTORY *exports=(IMAGE_EXPORT_DIRECTORY *)
+      (base+nt->OptionalHeader.DataDirectory[0].VirtualAddress);
+  DWORD *functions=(DWORD *)(base+exports->AddressOfFunctions);
+  WORD *names=(WORD *)(base+exports->AddressOfNameOrdinals);
+  DWORD i,j,count=0;
+  for (i=0;i<exports->NumberOfFunctions;i++) {
+    if (base+functions[i]!=(BYTE *)info) continue;
+    for (j=0;j<exports->NumberOfNames;j++) if (names[j]==i) count++;
+    line("descriptor ordinal=%u names=%u",i+exports->Base,count);
+  }
+  line("base object=%d",info[4] && invoke(info[4],NULL)==fn(1871));
+}
 static DWORD a[64], b[64];
 void start(void) {
   DWORD i, result, table, ctor, dtor;
@@ -70,14 +86,27 @@ void start(void) {
   for (i=1;i<64;i++) {
     if (a[i]!=0x12345678) line("offset=%u zero=%d",i*4,!a[i]);
   }
+  describe(info);
   other=(DWORD *)invoke(fn(2233),info);
   line("factory created=%d shared table=%d empty=%d",
        !!other,other && other[0]==table,other && !other[1] &&
        !other[2] && !other[3] && !other[4]);
   if (other) {
     DWORD destroy=((DWORD *)table)[1];
+    DWORD *again, *control=(DWORD *)invoke(fn(2233),info);
     __asm {
       mov ecx, other
+      push 1
+      call destroy
+    }
+    again=(DWORD *)invoke(fn(2233),info);
+    line("factory control distinct=%d destroyed slot reused=%d",
+         control && control!=other,again==other);
+    __asm {
+      mov ecx, control
+      push 1
+      call destroy
+      mov ecx, again
       push 1
       call destroy
     }
@@ -90,7 +119,13 @@ void start(void) {
   a[2]=1;
   a[3]=2;
   a[4]=7;
+  i=((DWORD (__cdecl *)(DWORD))fn(823))(8);
   invoke(dtor,a);
+  other=(DWORD *)((DWORD (__cdecl *)(DWORD))fn(823))(8);
+  line("buffer control distinct=%d destroyed slot reused=%d",
+       i && i!=result,(DWORD)other==result);
+  ((void (__cdecl *)(DWORD))fn(825))(i);
+  ((void (__cdecl *)(DWORD))fn(825))((DWORD)other);
   line("element untouched=%d",b[0]==table);
   line("destroy changed=%d nonzero=%d empty=%d growth retained=%d",
        a[0]!=table,!!a[0],!a[1] && !a[2] && !a[3],a[4]==7);
