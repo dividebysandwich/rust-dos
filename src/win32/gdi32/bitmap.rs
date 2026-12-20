@@ -11,7 +11,8 @@ use super::{
 use super::{dc, upload};
 use crate::cpu::Cpu;
 use crate::savestate::Since;
-use crate::win32::shims::win31::gdi_heap;
+use crate::win32::shims::Shim;
+use crate::win32::shims::win31::{dib_costs, gdi_heap};
 use crate::win32::user32::{read_words, write_words};
 
 const BI_RGB: u32 = 0;
@@ -1269,17 +1270,26 @@ fn set_bits(
         // number of lines (`p-`'s part_bitmap1_rle8, which returned 1
         // for each).
         let timed = if whole || short { height as u32 } else { n };
-        take_upload_time(cpu, &header, &info, &codes, 0, timed);
+        let win31 = take_upload_time(cpu, hdc, &header, &info, &codes, 0, timed);
         if rle && lines == 0xFFFF {
             upload::take(cpu, upload::past_end_instructions(cpu.model, dest));
         }
         // The first SetDIBits into the rows of a new bitmap of the
         // display's format takes longer; one into the same rows again
-        // doesn't (first.c's same_half_twice).
-        if dest == upload::Dest::Display {
+        // doesn't (first.c's same_half_twice). Windows for Workgroups
+        // 3.11's took 0.07 ms more into a new bitmap of 416x158 at 8 bits
+        // on the 486 (`make_compatible_set_416x158` against
+        // `make_compatible_` and `set_` of `w31-486-trio64-w16-8-wfw311`),
+        // too little to charge, and none at 192x96 at 16 bits or on the
+        // Pentium II at 8 bits. It took 0.07 to 1.9 ms more where creating
+        // the bitmap took the step (7 ms on the 486, 0.6 ms on the Pentium
+        // II), which the shim leaves out (#4731), so its time has no
+        // extra. Only 192x96 and 416x158 were measured this way (#4741).
+        let depth = dc::device_depth(cpu);
+        if dest == upload::Dest::Display && !win31 {
             let ins = upload::first_write_instructions(
                 cpu.model,
-                dc::device_depth(cpu),
+                depth,
                 header.width.max(0) as u64 * header.height.max(0) as u64,
             );
             let share = new_rows as f64 / f64::from(header.height.max(1));
@@ -1455,16 +1465,19 @@ pub fn read_dib(
 }
 
 /// Let the time pass that Windows took to convert `lines` scan lines of
-/// the DIB `info` into the bitmap `into`, its RLE codes `codes` from scan
-/// `start` (`upload`).
+/// the DIB `info` into the bitmap `into` through `hdc`, its RLE codes
+/// `codes` from scan `start` (`upload`): Windows for Workgroups 3.11's
+/// for a Win16 task with `Shim::Win31DibCosts` (`win31_costs`), when it
+/// returns true.
 fn take_upload_time(
     cpu: &mut Cpu,
+    hdc: u32,
     into: &Bitmap,
     info: &DibInfo,
     codes: &[u8],
     start: u32,
     lines: u32,
-) {
+) -> bool {
     let dest = upload_dest(cpu, into);
     let mut table = match &into.dib {
         Some(dib) => {
@@ -1476,18 +1489,133 @@ fn take_upload_time(
     // A conversion into a DIB section neither uses nor replaces the
     // translation kept for GDI's own bitmaps.
     table.new = info.bpp <= 8 && into.dib.is_none() && upload::new_table(cpu, &info.colors);
-    let ins = upload::instructions(
-        cpu.model,
-        dc::device_depth(cpu),
-        dest,
-        info,
-        codes,
-        start,
-        lines,
-        table,
-        crate::win16::in_win16(cpu),
-    );
+    let depth = dc::device_depth(cpu);
+    let win16 = crate::win16::in_win16(cpu);
+    let ninety_eight = |model, table| {
+        upload::instructions(model, depth, dest, info, codes, start, lines, table, win16)
+    };
+    let win31 = if win31_costs(cpu, dest) {
+        let palette = dc_palette(cpu, hdc);
+        // Windows 3.1 matches the table on every call: a family between
+        // the machines measured takes Windows 98's ratio for its calls
+        // that make their translation.
+        let fresh = upload::TableWork {
+            new: info.bpp <= 8,
+            ..table
+        };
+        dib_costs::instructions(
+            cpu.model,
+            depth,
+            |m| m.convert_ns(info, codes, start, lines, &palette, None),
+            |m| ninety_eight(m, fresh),
+        )
+    } else {
+        None
+    };
+    let charged = win31.is_some();
+    let ins = win31.unwrap_or_else(|| ninety_eight(cpu.model, table));
     upload::take(cpu, ins);
+    charged
+}
+
+/// Whether a Win16 task's conversion into `dest` takes Windows for
+/// Workgroups 3.11's time (`Shim::Win31DibCosts`, `dib_costs`): one into
+/// the display's format, as measured.
+fn win31_costs(cpu: &Cpu, dest: upload::Dest) -> bool {
+    dest == upload::Dest::Display && crate::win16::has_task_shim(cpu, Shim::Win31DibCosts)
+}
+
+/// The colours of the palette selected in `hdc`, as COLORREFs: the
+/// default palette's where it has none.
+fn dc_palette(cpu: &mut Cpu, hdc: u32) -> Vec<u32> {
+    let state = gdi(cpu);
+    let hpal = state.dc(hdc).map(|d| d.attrs.palette);
+    match hpal.and_then(|h| state.palette(h)) {
+        Some(p) => p
+            .entries
+            .iter()
+            .map(|e| u32::from(e[0]) | (u32::from(e[1]) << 8) | (u32::from(e[2]) << 16))
+            .collect(),
+        None => super::static_colors().to_vec(),
+    }
+}
+
+/// What a SetDIBitsToDevice or StretchDIBits into `hdc` converts into:
+/// the display's format for the screen or a window, the selected
+/// bitmap's for a memory DC, and None for any other DC.
+fn device_dest(cpu: &Cpu, hdc: u32) -> Option<upload::Dest> {
+    let dc = cpu.bus.win32.gdi.dc(hdc)?;
+    match dc.kind {
+        dc::DISPLAY | dc::WINDOW => Some(upload::Dest::Display),
+        dc::MEMORY => {
+            let b = cpu.bus.win32.gdi.bitmap(dc.attrs.bitmap)?;
+            Some(upload_dest(cpu, b))
+        }
+        _ => None,
+    }
+}
+
+/// Let Windows for Workgroups 3.11's time pass for a Win16 task's
+/// SetDIBitsToDevice, or StretchDIBits when `stretch`, with
+/// `Shim::Win31DibCosts`: the conversion of the scan lines `start` to
+/// `start + lines` of the DIB `info` at `bits` through `hdc`, and what
+/// the call took beyond it and the blit for the `pixels` it draws
+/// (`dib_costs::Draw`), and of uncompressed bits only the `part` it
+/// draws, its columns and rows. Windows 98's calls take a blit's time alone,
+/// which `draw::blit_from` charges for both. A SetDIBitsToDevice into a
+/// memory DC keeps Windows 98's time: WfW's failed in 18 us
+/// (`call_to_device`), which rust-dos doesn't model (#4700).
+#[allow(clippy::too_many_arguments)]
+fn take_win31_device_time(
+    cpu: &mut Cpu,
+    hdc: u32,
+    info: &DibInfo,
+    bits: u32,
+    start: u32,
+    lines: u32,
+    pixels: u64,
+    part: (u32, u32),
+    stretch: bool,
+) {
+    if cpu.bus.guest_faulted() {
+        return;
+    }
+    let memory = cpu.bus.win32.gdi.dc(hdc).is_some_and(|d| d.kind == dc::MEMORY);
+    let Some(dest) = device_dest(cpu, hdc) else {
+        return;
+    };
+    let draw = match (stretch, memory) {
+        (false, true) => return,
+        (false, false) => dib_costs::Draw::ToWindow,
+        (true, true) => dib_costs::Draw::Stretch,
+        (true, false) => dib_costs::Draw::StretchWindow,
+    };
+    if !win31_costs(cpu, dest) {
+        return;
+    }
+    let codes = if matches!(info.compression, BI_RLE8 | BI_RLE4) {
+        read_rle_codes(cpu, info, bits)
+    } else {
+        Vec::new()
+    };
+    let palette = dc_palette(cpu, hdc);
+    let depth = dc::device_depth(cpu);
+    let fresh = upload::TableWork {
+        new: info.bpp <= 8,
+        ..upload::TableWork::default()
+    };
+    let ins = dib_costs::instructions(
+        cpu.model,
+        depth,
+        |m| {
+            let ns = m.convert_ns(info, &codes, start, lines, &palette, Some(part))?;
+            Some(ns + m.draw_ns(draw, pixels))
+        },
+        |m| upload::instructions(m, depth, dest, info, &codes, start, lines, fresh, true),
+    );
+    if let Some(ins) = ins {
+        upload::take(cpu, ins);
+    }
 }
 
 /// `read_dib`, and for an RLE DIB which of the surface's pixels its codes
@@ -1724,7 +1852,7 @@ pub fn set_di_bits_to_device(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         let top_scan = ys + h - 1;
         (start as i32 + n - 1 - top_scan, n)
     };
-    let _ = (height, rows);
+    let _ = height;
     let (x0, y0) = dc.to_device(xd as i32, yd as i32);
     let source = Source {
         surface: src,
@@ -1739,19 +1867,34 @@ pub fn set_di_bits_to_device(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         Some((source, (xs, top, xs + w, top + h))),
         0x00CC_0020,
     );
+    let converted = lines.min((height as u32).saturating_sub(start));
+    // The rows drawn: the source rectangle's that this band holds.
+    let (from, to) = if h >= 0 { (top, top + h) } else { (top + h, top) };
+    let drawn_rows = (to.min(rows) - from.max(0)).max(0) as u32;
+    let pixels = u64::from(w.unsigned_abs()) * u64::from(drawn_rows);
+    let part = (w.unsigned_abs(), drawn_rows);
+    take_win31_device_time(cpu, hdc, &info, bits, start, converted, pixels, part, false);
     Some(lines.min(height as u32))
 }
 
 /// StretchDIBits(hdc, xdst, ydst, wdst, hdst, xsrc, ysrc, wsrc, hsrc,
 /// bits, info, usage, rop): the scan lines of the DIB.
 pub fn stretch_di_bits(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    stretch_dib(cpu, args, false)
+    stretch(cpu, args, false, true)
 }
 
 /// StretchDIBits, with a DIB of more than 8 bits a pixel stretched and
 /// dithered to the halftone palette when `halftone` is set, as DrawDib
-/// draws one on a display of 256 colours (`dither`).
+/// draws one on a display of 256 colours (`dither`). It takes Windows
+/// 98's time with `Shim::Win31DibCosts` too: WfW's DrawDib wasn't
+/// measured.
 pub fn stretch_dib(cpu: &mut Cpu, args: &[u32], halftone: bool) -> Option<u32> {
+    stretch(cpu, args, halftone, false)
+}
+
+/// `stretch_dib`, taking WfW's time for a Win16 task's StretchDIBits
+/// with `Shim::Win31DibCosts` when `win31`.
+fn stretch(cpu: &mut Cpu, args: &[u32], halftone: bool, win31: bool) -> Option<u32> {
     let [hdc, xd, yd, wd, hd, xs, ys, ws, hs, bits, at, usage, rop] = args.try_into().unwrap();
     let Some(dc) = gdi(cpu).dc(hdc).cloned() else {
         set_error(cpu, ERROR_INVALID_HANDLE);
@@ -1801,7 +1944,14 @@ pub fn stretch_dib(cpu: &mut Cpu, args: &[u32], halftone: bool) -> Option<u32> {
     } else {
         None
     };
+    let used = source.is_some();
     draw::blit_from(cpu, hdc, (x0, y0, x1, y1), source, rop);
+    if used && win31 {
+        let pixels = u64::from((x1 - x0).unsigned_abs()) * u64::from((y1 - y0).unsigned_abs());
+        let cols = (ws as i32).unsigned_abs().min(info.width.unsigned_abs());
+        let part = (cols, (hs as i32).unsigned_abs().min(height.unsigned_abs()));
+        take_win31_device_time(cpu, hdc, &info, bits, 0, height as u32, pixels, part, true);
+    }
     Some(height as u32)
 }
 

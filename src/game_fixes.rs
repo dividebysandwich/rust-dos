@@ -211,9 +211,10 @@ pub enum Kind {
     /// [`Kind::Win32ProgramAtLoad`] is, by name and size alone, since the
     /// shims don't touch its code. A Win16 program's shims are its task's,
     /// and only those checked on the task ([`Shim::Win31Version`],
-    /// [`Shim::Win31Ticks`], [`Shim::Win31Vmm`], [`Shim::Win31FileDialog`])
-    /// change what it finds: the others are checked on the process, which
-    /// the 16-bit programs share (`win32::shims`).
+    /// [`Shim::Win31Ticks`], [`Shim::Win31Vmm`], [`Shim::Win31FileDialog`],
+    /// [`Shim::Win31DibCosts`], [`Shim::Win31ResourceCosts`]) change what
+    /// it finds: the others are checked on the process, which the 16-bit
+    /// programs share (`win32::shims`).
     Shims {
         program: &'static str,
         size: usize,
@@ -2258,11 +2259,17 @@ pub const FIXES: &[Fix] = &[
         reason: "its play clock gains each frame's GetTickCount milliseconds divided by 10, \
                  the remainder dropped, so it stands still and the ball is never snapped \
                  when frames take less than 10 ms: Windows 3.1's GetTickCount moves on in \
-                 steps of 54.925 ms, and every millisecond here",
+                 steps of 54.925 ms, and every millisecond here; and its helmet animation, \
+                 whose frames take some 65 ms each to load and convert at WfW 3.11's \
+                 measured costs, shows for a fifth of the second reported there (#4700)",
         kind: Kind::Shims {
             program: "NFL.EXE",
             size: 295_040,
-            shims: Shims::of(&[Shim::Win31Ticks]),
+            shims: Shims::of(&[
+                Shim::Win31Ticks,
+                Shim::Win31DibCosts,
+                Shim::Win31ResourceCosts,
+            ]),
         },
     },
     Fix {

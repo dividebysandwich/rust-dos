@@ -39,6 +39,11 @@ win16 -dFAILS -fe=CALF16.EXE cal.c mmsystem.lib
 win16 -dINIT_MONO -fe=CALM16.EXE cal.c mmsystem.lib
 win32 -dINIT_MONO -fe=CALM32.EXE cal.c winmm.lib
 win32 -dEXTRA -dSECTION_STATE -fe=CALS32.EXE cal.c winmm.lib
+# Windows for Workgroups 3.11: the gaps of CAL16's cases (CALW16), and
+# CAL16 without the calls past the DIB's end, after which WfW stopped at
+# 16 and 32 bits a pixel and on the Pentium II (CALS16).
+win16 -dWIN31_GAPS -fe=CALW16.EXE cal.c mmsystem.lib
+win16 -dNO_OVERRUN -fe=CALS16.EXE cal.c mmsystem.lib
 for bits in 8 16 24 32; do
     win32 -dBITS=$bits -fe=DEPTH$bits.EXE depth.c
 done
