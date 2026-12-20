@@ -98,7 +98,7 @@ each run. The portable setup uses the built-in Windows 98 SE desktop
 at 800x600 with a Voodoo3, 64 MB and 60000 cycles. It launches
 PLAY.EXE and samples the opening film without input. The first MFC42
 implementation at 98f47a5d6 ends SORRY.EXE at ordinal 501 and returns
-to the DOS prompt. With the window implementation at 5789cedb9,
+to the DOS prompt. With the window implementation at dfbf09d4c,
 the game stays active and displays the intro at 640x480. This check
 ends before the menu.
 
