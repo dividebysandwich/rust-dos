@@ -2176,7 +2176,7 @@ pub const FIXES: &[Fix] = &[
                  when frames take less than 10 ms: Windows 3.1's GetTickCount moves on in \
                  steps of 54.925 ms, and every millisecond here; and its helmet animation, \
                  whose frames take some 65 ms each to load and convert at WfW 3.11's \
-                 measured costs, shows for a fifth of the second reported there (#4236)",
+                 measured costs, shows for a fifth of the second reported there (#4700)",
         kind: Kind::Shims {
             program: "NFL.EXE",
             size: 295_040,

@@ -170,8 +170,7 @@
 //!   that time (`win16::resource`).
 //!
 //! Konami's NFL Football converts and loads each frame of its helmet
-//! animation with these calls; #4236 reports the animation lasting 971
-//! ms on Windows for Workgroups 3.11 on a 486 (#4700).
+//! animation with these calls (#4236, #4700).
 
 pub mod dib_costs;
 pub mod gdi_heap;

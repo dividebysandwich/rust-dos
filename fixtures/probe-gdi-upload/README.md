@@ -518,11 +518,12 @@ bitmap compatible with the screen unless the case says otherwise:
 | of which Find-, Load- and LockResource | 1.22 / 5.12 ms | 0.81 / 12.46 ms |
 
 On Windows for Workgroups each conversion of a DIB with 256 colours
-(DIB_RGB_COLORS) costs about 7.4 ms before its first pixel: GDI matches
-each of its colours to the system palette on every call, about 29 us a
-colour (a table of 2 took 0.09 ms at 1x1, of 16 0.50 ms, of 256 7.49
-ms), where Windows 98 SE's call took 0.25 ms. CreateDIBitmap without
-bits pays it too. A logical palette selected in the DC makes it dearer
+(DIB_RGB_COLORS) costs about 7.4 ms before its first pixel: each of its
+colours is matched to the palette selected in the DC on every call,
+about 29 us a colour (a table of 2 took 0.09 ms at 1x1, of 16 0.50 ms,
+of 256 7.49 ms), where Windows 98 SE's call took 0.25 ms. S3's driver
+handles DIBs itself (RC_DI_BITMAP, RC_DIBTODEV and RC_STRETCHDIB), so
+these are its costs and GDI's together. A logical palette selected in the DC makes it dearer
 still: with the window's DC and a palette of the table's colours
 selected in it, 63.9 ms, with another palette 107 ms, where Windows 98
 SE took the same 6.84 ms. DIB_PAL_COLORS, which needs no matching, took
@@ -592,20 +593,24 @@ python fit_wfw.py results/486-trio64-w16-wfw311.txt \
   `fit_wfw.py`'s `draw` lines take off the blit rust-dos charges for
   each (`draw.rs`), which leaves the costs a pixel `dib_costs.rs`
   charges: 111 ns to the window at 8 bits on the 486.
-- CreateCompatibleBitmap took 0.11 to 0.54 ms, a monochrome CreateBitmap
-  0.11 ms, and CreateDIBitmap without bits as long as
-  CreateCompatibleBitmap of its size with a table of 2 or 256 colours
-  (`make_*`). In `CAL16.EXE`'s run CreateDIBitmap without bits took 7.07
-  ms (`call_create_empty`), as did CALM16's of a monochrome bitmap at
-  192x96 and up, as long as the step of resource loads that depends on
-  the program's memory (fixtures/probe-win16-resource-time, #4731). The
-  fixed costs of StretchDIBits above are as large, and
-  `dib_costs.rs` leaves them out (#4731).
+- CreateCompatibleBitmap took 0.11 to 0.54 ms and a monochrome
+  CreateBitmap 0.11 ms. CreateDIBitmap without bits (`make_dib_empty_`)
+  took 0.12 to 0.55 ms on the 486 for bitmaps of 64 KB or less (every
+  size at 8 bits, up to 192x96 at 16), and 7.08 to 7.29 ms for larger
+  ones (256x255 and up at 16 bits, 192x96 and up at 32); on the Pentium
+  II 0.04 to 0.05 ms and 0.60 to 0.62 ms. The `*_create_empty` cases,
+  of 416x158 after the other calls of their loop, took 7.07 ms at 8 bits
+  in the same run, as did CALM16's monochrome bitmap at 192x96 and up.
+  These are as large as the step of resource loads
+  (fixtures/probe-win16-resource-time), and so are the fixed costs of
+  StretchDIBits above; what they are wasn't shown, and `dib_costs.rs`
+  leaves them out (#4731).
 - Into a monochrome bitmap, SetDIBits of a 2-colour DIB took 0.06, 1.21
   and 3.98 ms at 1x1, 192x96 and 416x158, of 8-bit bits 0.51, 6.56 and
   21.96 ms, of RLE8 codes 1.34, 13.6 and 31.4 ms (`m-486-...`). The
-  RLE8 frame took 24.5 ms in `CALW16.EXE`'s run, so these times carry
-  the heap's step too, and rust-dos keeps Windows 98's for them.
+  RLE8 frame took 24.5 ms in `CALW16.EXE`'s run, so the 8-bit and RLE8
+  times vary between runs by about the 7 ms step, and rust-dos keeps
+  Windows 98's for them (#4741).
 
 DIB sections, which `dib_costs.rs` also leaves at Windows 98's time,
 don't exist for Win16 programs on Windows 3.1: CreateDIBSection came

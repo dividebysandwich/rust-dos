@@ -94,8 +94,7 @@ pub struct Model {
     /// `draw` lines). The fixed costs are 0: those that came out below
     /// zero did by 0.1 ms or less, and StretchDIBits's 5 to 7.4 ms on the
     /// 486 (0.2 to 0.6 ms on the Pentium II) are as large as the step of
-    /// resource loads, which depends on what the program holds; what
-    /// they are wasn't shown (#4731).
+    /// resource loads; what they are wasn't shown (#4731).
     to_window: [f64; 2],
     stretch: [f64; 2],
     stretch_window: [f64; 2],
@@ -278,8 +277,9 @@ impl Model {
     /// that a SetDIBitsToDevice or StretchDIBits draws of uncompressed
     /// bits, only those are charged: the probe drew whole pictures alone,
     /// and a program that draws tiles from a large sheet would otherwise
-    /// pay for the whole sheet on each call. RLE codes are walked from
-    /// `start` in any case. Neither was measured on WfW (#4741).
+    /// pay for the whole sheet on each call. RLE codes are charged for
+    /// the lines `start` to `start + lines` alone. The probe converted
+    /// whole pictures from line 0, so neither was measured (#4741).
     pub fn convert_ns(
         &self,
         info: &DibInfo,
