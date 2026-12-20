@@ -74,10 +74,10 @@ fn code(name: &str) -> &'static CodePatch {
         Kind::SkipAtExec { .. }
         | Kind::DosProgramAtLoad { .. }
         | Kind::FileAtRead { .. }
-        | Kind::PeAtLoad { .. }
-        | Kind::PeAfterDecrypt { .. }
+        | Kind::Win32ProgramAtLoad { .. }
+        | Kind::Win32ProgramAfterDecrypt { .. }
         | Kind::Shims { .. }
-        | Kind::NeAtLoad { .. } => {
+        | Kind::Win16ProgramAtLoad { .. } => {
             panic!("{name} isn't a code fix")
         }
     }

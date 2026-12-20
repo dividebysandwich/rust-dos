@@ -688,7 +688,7 @@ fn are_file_apis_ansi_follows_set_file_apis_to_oem_and_ansi() {
 /// for view 11, and ends with the camera's distance / 4096.
 fn td4_intro_camera(fixes: bool, track: u32, frames: u32) -> u8 {
     use rust_dos::game_fixes::{Kind, by_name};
-    let Kind::PeAtLoad {
+    let Kind::Win32ProgramAtLoad {
         program,
         size,
         code,
@@ -918,7 +918,7 @@ impl Default for Carma2Run {
 fn carma2_watch_toggle(run: Carma2Run) -> Carma2Toggle {
     let v = run.version;
     use rust_dos::game_fixes::{Kind, by_name};
-    let Kind::PeAfterDecrypt {
+    let Kind::Win32ProgramAfterDecrypt {
         program,
         size,
         code,
@@ -1244,7 +1244,7 @@ impl Default for Fa18Hat {
 /// with the test's result.
 fn fa18_hat_pressed(hat: Fa18Hat) -> bool {
     use rust_dos::game_fixes::{Kind, by_name};
-    let Kind::PeAfterDecrypt {
+    let Kind::Win32ProgramAfterDecrypt {
         program,
         size,
         code,
@@ -1402,7 +1402,7 @@ struct StratFrame {
 /// (004E4780) found B pressed, for a frame's steps by any of them.
 fn stratosphere_presses(test: &str, fixes: bool, frames: &[StratFrame]) -> u8 {
     use rust_dos::game_fixes::{Kind, by_name};
-    let Kind::PeAtLoad {
+    let Kind::Win32ProgramAtLoad {
         program,
         size,
         code,
@@ -1699,7 +1699,7 @@ enum Descriptor {
 /// as the game's does when nothing is free.
 fn cyberswine_texture_search(fixes: bool, ring: &[Descriptor]) -> Option<u8> {
     use rust_dos::game_fixes::{Kind, by_name};
-    let Kind::PeAtLoad {
+    let Kind::Win32ProgramAtLoad {
         program,
         size,
         code,
@@ -1859,7 +1859,7 @@ fn cyberswine_s_player_takes_the_first_of_a_free_and_a_lost_descriptor() {
 /// 16 the list's count is 0.
 fn fur_fighters_pool_reset(fixes: bool, node: bool) -> u8 {
     use rust_dos::game_fixes::{Kind, by_name};
-    let Kind::PeAtLoad {
+    let Kind::Win32ProgramAtLoad {
         program,
         size,
         code,
@@ -2027,7 +2027,7 @@ fn fur_fighters_pool_reset_empties_the_effect_list_first() {
 /// what the program printed.
 fn hardcore_4x4_quit_fade(fixes: bool, count: u32) -> (u8, String) {
     use rust_dos::game_fixes::{Kind, by_name};
-    let Kind::PeAtLoad {
+    let Kind::Win32ProgramAtLoad {
         program,
         size,
         code,

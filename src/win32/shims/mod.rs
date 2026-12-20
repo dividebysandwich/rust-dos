@@ -258,7 +258,7 @@ mod tests {
             let fixes: Vec<String> = crate::game_fixes::FIXES
                 .iter()
                 .filter(|f| match f.kind {
-                    crate::game_fixes::Kind::Win32Shims { shims, .. } => shims.has(shim),
+                    crate::game_fixes::Kind::Shims { shims, .. } => shims.has(shim),
                     _ => false,
                 })
                 .map(|f| format!("`{}`", f.name))

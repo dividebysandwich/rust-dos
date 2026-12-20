@@ -1,10 +1,11 @@
 //! Game fixes that patch a Win16 program's code segments as the built-in
-//! Windows loads them (`game_fixes::Kind::NeAtLoad`): NFL Football's
-//! `nfl-football-coin-toss-flag`, which stops the coin toss's animations
-//! as the game leaves the coin toss. The program here is NFL.EXE as far
-//! as the fix looks at it: the pieces of its segments 1 and 3 that the
-//! fix checks and patches, made byte by byte, with test code around them
-//! that runs the patched path and ends with what it saw as its exit code.
+//! Windows loads them (`game_fixes::Kind::Win16ProgramAtLoad`): NFL
+//! Football's `nfl-football-coin-toss-flag`, which stops the coin toss's
+//! animations as the game leaves the coin toss. The program here is NFL.EXE
+//! as far as the fix looks at it: the pieces of its segments 1 and 3 that
+//! the fix checks and patches, made byte by byte, with test code around
+//! them that runs the patched path and ends with what it saw as its exit
+//! code.
 
 use crate::win16;
 
