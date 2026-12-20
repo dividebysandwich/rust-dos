@@ -41,5 +41,6 @@ rust-dos-lock shared --name lego-startup -- python fixtures/run.py fixtures/lego
 ```
 
 Check the D3DRM calls in `emulator.log` as well as the pictures. The
-first milestone is a successful QueryInterface followed by AddRef and
-CreateFrame. This scene does not establish that the game is playable.
+game queries for the second root interface, retains it and creates
+two frames with no parent. The next call is CreateDeviceFromD3D.
+This scene does not establish that the game is playable.

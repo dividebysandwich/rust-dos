@@ -203,8 +203,14 @@ separate reference count. QueryInterface for IUnknown returns the
 first, even after its count reached zero while another interface was
 still held. The original interface links to the two newer ones through
 its object ID. All three live in guest memory. See
-`fixtures/probe-d3drm-identity`. This covers IUnknown only. The
-object and drawing methods still report missing calls.
+`fixtures/probe-d3drm-identity`.
+
+CreateFrame returns the frame interface matching the root version.
+All views of a frame share a count. The parent holds a reference to
+each child. When the parent dies, a surviving child becomes the scene
+root for its descendants. GetScene walks the parent links. See
+`fixtures/probe-d3drm-frames`. Device creation and drawing still report
+missing calls.
 
 Functions are declared in Rust tables, one entry each: name, ordinal,
 argument count, calling convention, handler. The ordinal is the one the
