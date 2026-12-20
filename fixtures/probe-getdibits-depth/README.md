@@ -64,7 +64,7 @@ set.
   the sum of squared differences, each of red, green and blue taken as
   its top 5 bits times 8, with a constant added to light grey's sum,
   and the later entry where two are as near. Any constant from 834 to
-  882 gives all 65,536 indices; the code uses 850.
+  881 gives all 65,536 indices; the code uses 850.
 - **1 bit:** the table is black and white. Every pixel goes white or
   black by the rule SetDIBits uses for 5:6:5 bits into a monochrome
   bitmap (`MonoRule::Masks565`, from probe-gdi-upload's mono.c and

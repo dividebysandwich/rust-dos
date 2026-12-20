@@ -863,14 +863,14 @@ const HIGH_COLOR_VGA: [u32; 16] = [
 ];
 
 /// What Windows 98 SE adds to the distance to light grey when it picks
-/// a 4-bit index. Any value from 834 to 882 gives the indices it gave.
+/// a 4-bit index. Any value from 834 to 881 gives the indices it gave.
 const HIGH_COLOR_GREY_COST: u32 = 850;
 
 /// The color table GetDIBits writes when it reads a bitmap of a 16-bit
 /// (5:6:5) display at `bpp` bits a pixel (8, 4 or 1). Windows 98 SE gave
 /// these, and the indices of `high_color_index`, on an S3 Trio64 at 16
-/// bits for all 65,536 values a pixel can have, with or without a
-/// palette selected (fixtures/probe-getdibits-depth):
+/// bits for all 65,536 values a pixel can have, and the same for 16 of
+/// them with a logical palette selected (fixtures/probe-getdibits-depth):
 ///
 /// - 8 bits: a cube of 8 reds, 8 greens and 4 blues, with red and green
 ///   at 00 20 40 60 80 A0 C0 FF and blue at 00 40 80 FF.
@@ -880,7 +880,9 @@ fn high_color_table(bpp: u32) -> Vec<u32> {
     const LEVELS: [u32; 8] = [0x00, 0x20, 0x40, 0x60, 0x80, 0xA0, 0xC0, 0xFF];
     match bpp {
         8 => (0..256)
-            .map(|i| LEVELS[i >> 5] | LEVELS[i >> 2 & 7] << 8 | [0x00, 0x40, 0x80, 0xFF][i & 3] << 16)
+            .map(|i| {
+                LEVELS[i >> 5] | LEVELS[i >> 2 & 7] << 8 | [0x00, 0x40, 0x80, 0xFF][i & 3] << 16
+            })
             .collect(),
         4 => HIGH_COLOR_VGA.to_vec(),
         _ => vec![0x000000, 0xFFFFFF],
@@ -1055,8 +1057,10 @@ pub fn get_di_bits(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if !core {
         // The header gets the size of the image and of the table. From a
         // 16-bit display's bitmap, Windows 98 SE leaves the image's size
-        // 0 at 8, 4 and 1 bits.
-        let image = if high_color {
+        // 0 at 8, 4 and 1 bits when it gets the bits. The probe never
+        // asked without them, so that call keeps the size, which a
+        // program may allocate the bits by.
+        let image = if high_color && out != 0 {
             0
         } else {
             (info.stride() * info.abs_height() as usize) as u32

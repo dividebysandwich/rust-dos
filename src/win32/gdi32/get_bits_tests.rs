@@ -120,6 +120,12 @@ fn the_tables_and_test_colours_are_windows() {
     let r8 = read(&mut cpu, mem, bitmap, 16, 1, 8);
     assert_eq!(r8.bits[..16], AT_8);
     assert_eq!(r8.table[235], 0xFF40FF);
+    // Red, green and blue each in their own place, as the probe's 8-bit
+    // table gives 000040 at 1, 002000 at 4 and 200000 at 32 (RRGGBB).
+    assert_eq!(
+        (r8.table[1], r8.table[4], r8.table[32]),
+        (0x400000, 0x002000, 0x000020)
+    );
     assert_eq!(
         (r8.table[0], r8.table[109], r8.table[255]),
         (0, 0x406060, 0xFFFFFF)
@@ -127,9 +133,37 @@ fn the_tables_and_test_colours_are_windows() {
     let r4 = read(&mut cpu, mem, bitmap, 16, 1, 4);
     let at_4: Vec<u8> = r4.bits[..8].iter().flat_map(|b| [b >> 4, b & 15]).collect();
     assert_eq!(at_4, AT_4);
-    assert_eq!((r4.table[7], r4.table[8]), (0xC0C0C0, 0x808080));
+    // The probe's 4-bit table, as COLORREFs.
+    assert_eq!(
+        r4.table,
+        [
+            0x000000, 0x000080, 0x008000, 0x008080, 0x800000, 0x800080, 0x808000, 0xC0C0C0,
+            0x808080, 0x0000FF, 0x00FF00, 0x00FFFF, 0xFF0000, 0xFF00FF, 0xFFFF00, 0xFFFFFF,
+        ]
+    );
     let r1 = read(&mut cpu, mem, bitmap, 16, 1, 1);
     let at_1: Vec<u8> = (0..16).map(|i| r1.bits[i / 8] >> (7 - i % 8) & 1).collect();
     assert_eq!(at_1, AT_1);
     assert_eq!(r1.table, [0, 0xFFFFFF]);
+}
+
+/// A call without the bits still gets biSizeImage, so a program that
+/// allocates the bits by it gets room for them. The probe only called
+/// with the bits, where Windows 98 SE left it 0.
+#[test]
+fn a_call_without_bits_keeps_the_size() {
+    let (mut cpu, mem, bitmap) = bitmap_of(16, 2, &[0; 32]);
+    for (bpp, size) in [(8, 32), (4, 16), (1, 8)] {
+        let header = [40, 16, 2, 1 | bpp << 16, 0, 0xAAAA, 0, 0, 0, 0];
+        for (i, &word) in header.iter().enumerate() {
+            cpu.bus.guest_write_32(INFO + 4 * i as u32, word);
+        }
+        let got = bitmap::get_di_bits(&mut cpu, &[mem, bitmap, 0, 2, 0, INFO, 0]);
+        assert_eq!(got, Some(2));
+        assert_eq!(
+            cpu.bus.guest_read_32(INFO + 20),
+            size,
+            "biSizeImage at {bpp} bits"
+        );
+    }
 }
