@@ -2389,9 +2389,6 @@ pub fn set_window_pos(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if visible {
         flags &= !SWP_SHOWWINDOW;
     } else {
-        if flags & SWP_SHOWWINDOW == 0 {
-            flags |= SWP_NOREDRAW;
-        }
         flags &= !SWP_HIDEWINDOW;
     }
     let (cx, cy) = (cx as i32, cy as i32);
@@ -2406,12 +2403,6 @@ pub fn set_window_pos(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     // minimizes or restores the window, carry SWP_STATECHANGED. A window
     // with WS_CHILD and WS_POPUP is a top-level one (`is_child_style`).
     if style & WS_MINIMIZE != 0 && !is_child_style(style) && state_changed == 0 {
-        flags |= SWP_NOMOVE;
-    }
-    if rect.width() == cx && rect.height() == cy {
-        flags |= SWP_NOSIZE;
-    }
-    if rect.left == x as i32 && rect.top == y as i32 {
         flags |= SWP_NOMOVE;
     }
     // Windows adds no SWP_NOACTIVATE for a child: WM_WINDOWPOSCHANGING
@@ -2536,13 +2527,26 @@ pub fn set_pos_step(cpu: &mut Cpu, t: &mut Task, _value: u32) -> Next {
                     return Next::Done(FALSE);
                 }
                 let mut p = read_words(cpu, winpos, 7);
-                if zorder_unchanged(user(cpu), hwnd, p[1], p[6]) {
-                    p[6] |= SWP_NOZORDER;
-                    cpu.bus.guest_write_32(winpos + 24, p[6]);
-                }
-                let flags = p[6];
+                // WM_WINDOWPOSCHANGING sees the requested move and
+                // size even if they are unchanged. Windows 98 also
+                // adds NOREDRAW for a hidden window only afterwards
+                // (fixtures/probe-windowpos-flags).
                 let old = rect_var(t, P_OLD);
                 let (x, y, cx, cy) = (p[2] as i32, p[3] as i32, p[4] as i32, p[5] as i32);
+                if old.width() == cx && old.height() == cy {
+                    p[6] |= SWP_NOSIZE;
+                }
+                if old.left == x && old.top == y {
+                    p[6] |= SWP_NOMOVE;
+                }
+                if t.var(P_WAS_VISIBLE) == 0 && p[6] & SWP_SHOWWINDOW == 0 {
+                    p[6] |= SWP_NOREDRAW;
+                }
+                if zorder_unchanged(user(cpu), hwnd, p[1], p[6]) {
+                    p[6] |= SWP_NOZORDER;
+                }
+                let flags = p[6];
+                cpu.bus.guest_write_32(winpos + 24, flags);
                 let mut new = old;
                 if flags & SWP_NOMOVE == 0 {
                     new = new.offset(x - old.left, y - old.top);
