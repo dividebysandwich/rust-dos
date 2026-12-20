@@ -45,7 +45,7 @@ static DWORD call(WORD ord, void *self, int argc, DWORD a, DWORD b, DWORD c) {
 #define two(ord,obj,x,y) call(ord,obj,2,ptr(x),ptr(y),0)
 static DWORD app[256], av[41], top[64], child[64], vt[48];
 static char token, command[] = "probe argument";
-static int paint;
+static int paint,reject,watch;
 static DWORD create(DWORD *self, int parent);
 static void graphics(DWORD *obj,int dc) {
   DWORD *table=(DWORD *)obj[0], *cls;
@@ -67,6 +67,11 @@ static void graphics(DWORD *obj,int dc) {
        !lstrcmpA((char *)cls[0],"CPaintDC"),
        !lstrcmpA((char *)cls[0],"CDC"));
   line("size=%u schema=%u factory=%d",cls[1],cls[2],!!cls[3]);
+  if (cls[3]) {
+    DWORD *made=(DWORD *)zero(2233,cls);
+    line("created=%d same=%d empty=%d",!!made,made && made[0]==obj[0],
+         made && !made[1] && (!dc || !made[2]));
+  }
   if (!dc) return;
   one(5875,obj,TRANSPARENT);
   line("transparent=%d",GetBkMode((HDC)obj[1])==TRANSPARENT);
@@ -97,12 +102,21 @@ static DWORD __fastcall wndproc(DWORD *self, DWORD unused,
          !!IsWindow(window),cs->lpCreateParams==&token,
          cs->hwndParent==(index==1 ? NULL : (HWND)top[8]));
   }
+  if (msg==WM_CREATE && reject && self==child) return (DWORD)-1;
+  if (watch && self==child) {
+    if (msg==WM_STYLECHANGING || msg==WM_STYLECHANGED)
+      line("style msg=%u old=%u new=%u",msg,((STYLESTRUCT *)l)->styleOld,
+           ((STYLESTRUCT *)l)->styleNew);
+    if (msg==WM_WINDOWPOSCHANGING)
+      line("position flags=%x",((WINDOWPOS *)l)->flags);
+  }
   if (msg==WM_CREATE && self==top && create(child,1)) {
     RECT box;
     one(1768,child,top);
     GetWindowRect((HWND)child[8],&box);
     MapWindowPoints(NULL,window,(POINT *)&box,2);
     line("nested center=%d,%d",box.left,box.top);
+    MoveWindow((HWND)child[8],5,7,60,40,FALSE);
     one(1768,child,NULL);
     GetWindowRect((HWND)child[8],&box);
     MapWindowPoints(NULL,window,(POINT *)&box,2);
@@ -189,6 +203,7 @@ static void wrappers(void) {
        dc && dc[2]==ptr(hdc), !one(2859,NULL,0));
   graphics(dc,1);
   result=zero(2450,dc);
+  line("before lookup draw=%d attr=%d",!!dc[1],!!dc[2]);
   wrapped=(DWORD *)one(2859,NULL,hdc);
   line("temporary detached=%d same=%d draw=%d attr=%d",result==ptr(hdc),
        wrapped==dc,wrapped[1]==ptr(hdc),wrapped[2]==ptr(hdc));
@@ -202,6 +217,18 @@ static void wrappers(void) {
     zero(323,base);
     one(1640,base,mem);
     graphics(base,1);
+    {
+      HDC second=CreateCompatibleDC(NULL);
+      SetBkMode(second,OPAQUE);
+      base[2]=ptr(second);
+      result=one(5875,base,TRANSPARENT);
+      line("split old=%u draw=%u attr=%u",result,GetBkMode(mem),GetBkMode(second));
+      SetBkMode(mem,OPAQUE);
+      result=one(5875,base,TRANSPARENT);
+      line("split old=%u draw=%u attr=%u",result,GetBkMode(mem),GetBkMode(second));
+      base[2]=ptr(mem);
+      DeleteDC(second);
+    }
     zero(2450,base);
     DeleteDC(mem);
   }
@@ -249,6 +276,92 @@ static void wrappers(void) {
        SendMessageA(sub,WM_APP+1,0,0)!=93);
   DestroyWindow(sub);
 }
+static void attachments(void) {
+  DWORD first[4]={0},second[4]={0},result;
+  HDC mem=CreateCompatibleDC(NULL);
+  HBRUSH brush=CreateSolidBrush(0);
+  zero(323,first);
+  zero(323,second);
+  line("null dc=%u",one(1640,first,0));
+  one(1640,first,mem);
+  result=one(1640,second,mem);
+  line("duplicate dc=%u lookup second=%d",result,
+       one(2859,NULL,mem)==ptr(second));
+  if (result) zero(2450,second);
+  zero(2450,first);
+  DeleteDC(mem);
+  first[0]=second[0]=0;
+  line("null gdi=%u",one(1641,first,0));
+  one(1641,first,brush);
+  result=one(1641,second,brush);
+  line("duplicate gdi=%u lookup second=%d",result,
+       one(2860,NULL,brush)==ptr(second));
+  zero(2414,result ? second : first);
+}
+static void idle_maps(void) {
+  HWND w=(HWND)top[8], sub[4];
+  HDC mem[4];
+  HBRUSH brush[4];
+  DWORD a[4],b[4],c[4],i,pass,aw,ad,ag;
+  for (i=0;i<4;i++) {
+    sub[i]=CreateWindowExA(0,"STATIC","child",WS_CHILD,1,1,20,20,
+        w,(HMENU)(200+i),GetModuleHandleA(NULL),0);
+    mem[i]=CreateCompatibleDC(NULL);
+    brush[i]=CreateSolidBrush(i);
+    a[i]=one(2864,NULL,sub[i]);
+    b[i]=one(2859,NULL,mem[i]);
+    c[i]=one(2860,NULL,brush[i]);
+  }
+  for (pass=0;pass<2;pass++) {
+    one(4698,app,pass);
+    aw=ad=ag=0;
+    for (i=0;i<4;i++) {
+      DWORD k=(i+1)%4;
+      aw+=one(2864,NULL,sub[k])==a[k];
+      ad+=one(2859,NULL,mem[k])==b[k];
+      ag+=one(2860,NULL,brush[k])==c[k];
+    }
+    line("idle=%u all same=%d,%d,%d permanent=%d",pass,
+         aw==4,ad==4,ag==4,one(2864,NULL,w)==ptr(top));
+  }
+  for (i=0;i<4;i++) {
+    DestroyWindow(sub[i]);
+    DeleteDC(mem[i]);
+    DeleteObject(brush[i]);
+  }
+}
+static void centers(void) {
+  HWND frame=CreateWindowExA(0,"STATIC","frame",WS_POPUP|WS_CAPTION,
+       60,50,320,220,NULL,NULL,GetModuleHandleA(NULL),0);
+  HWND peer=CreateWindowExA(0,"STATIC","peer",WS_CHILD|WS_BORDER,
+       40,20,120,100,frame,(HMENU)83,GetModuleHandleA(NULL),0);
+  HWND sub=CreateWindowExA(0,"STATIC","sub",WS_CHILD,1,1,60,40,
+       frame,(HMENU)82,GetModuleHandleA(NULL),0);
+  DWORD *parent=(DWORD *)one(2864,NULL,frame);
+  DWORD *other=(DWORD *)one(2864,NULL,peer);
+  RECT r,bounds,area;
+  int i;
+  one(6242,child,sub);
+  GetClientRect(frame,&bounds);
+  for (i=0;i<4;i++) {
+    MoveWindow(sub,3,7,60,40,FALSE);
+    if (i==3) MoveWindow(peer,-80,-70,120,100,FALSE);
+    one(1768,child,i==0?NULL:i==1?parent:other);
+    GetWindowRect(sub,&r);
+    MapWindowPoints(NULL,frame,(POINT *)&r,2);
+    if (i<2) line("framed=%d client=%d",i,
+         r.left==(bounds.right-60)/2 && r.top==(bounds.bottom-40)/2);
+    else line("peer=%d left=%d top=%d",i,r.left,r.top);
+  }
+  DestroyWindow(frame);
+  MoveWindow((HWND)top[8],5,7,240,160,FALSE);
+  one(1768,top,NULL);
+  GetWindowRect((HWND)top[8],&r);
+  SystemParametersInfoA(SPI_GETWORKAREA,0,&area,0);
+  line("default popup work center=%d",
+       r.left==(area.right+area.left-240)/2 &&
+       r.top==(area.bottom+area.top-160)/2);
+}
 static void make_child(void) {
   DWORD target=fn(2124), saved, after, value;
   RECT r={10,10,110,40};
@@ -273,9 +386,14 @@ static void make_child(void) {
   sub=(HWND)child[8];
   line("create child=%u id=%d parent=%d balanced=%d",value,
        GetDlgCtrlID(sub),GetParent(sub)==(HWND)top[8],saved==after);
+  line("initial style=%u",GetWindowLongA(sub,GWL_EXSTYLE));
+  watch=1;
   value=call(4287,child,3,0,32,0);
   line("style=%d changed=%d repeat=%d",!!(GetWindowLongA(sub,GWL_EXSTYLE)&32),
        !!value,!!call(4287,child,3,0,32,0));
+  value=call(4287,child,3,32,0,SWP_FRAMECHANGED);
+  watch=0;
+  line("removed=%d final=%u",!!value,GetWindowLongA(sub,GWL_EXSTYLE));
   value=zero(2446,child);
   line("destroy=%d detached=%d valid=%d",!!value,!child[8],!!IsWindow(sub));
 }
@@ -293,9 +411,16 @@ static DWORD __fastcall init(DWORD *self) {
   vt[40]=ptr(wndproc);
   top[0]=child[0]=ptr(vt);
   if (create(top,0)) {
+    reject=1;
+    create(child,1);
+    line("failed empty=%d child absent=%d",!child[8],!GetDlgItem((HWND)top[8],107));
+    reject=0;
     wrappers();
     if (create(child,1)) DestroyWindow((HWND)child[8]);
     make_child();
+    centers();
+    idle_maps();
+    attachments();
     DestroyWindow((HWND)top[8]);
   }
   zero(818,child);

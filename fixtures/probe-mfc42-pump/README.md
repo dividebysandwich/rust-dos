@@ -6,6 +6,10 @@ the arguments of the signatures used for a custom message, size,
 key, mouse position, activation, painting, background erasure,
 position changes and application activation. The handlers are x86
 thiscall methods implemented with an unused second register argument.
+The probe records the results of all nine SendMessage calls. It passes
+high-bit size components to distinguish unsigned dimensions from
+signed mouse coordinates. A subclassed child first declines a message
+so its parent sees it, then consumes a second message itself.
 
 InitInstance returns TRUE with a main window. The application posts
 a message to start its queue. Its idle override calls the base at

@@ -19,7 +19,22 @@ DC and GDI object, the constructed CDC, CClientDC and CPaintDC. It
 compares their class identities, sizes, schemas and factory presence.
 On each DC it calls the exported SetBkMode and checks the result with
 GDI. After Detach on a borrowed DC, FromHandle returns the same
-wrapper with both handles restored.
+wrapper with both handles restored. The helper also checks the cleared
+handles before lookup, calls each available factory, and uses distinct
+output and attribute DCs with opposite initial modes. Null and
+duplicate attachments check the result and which wrapper wins.
+
+A child rejecting WM_CREATE is detached and its object reused. A
+framed parent distinguishes outer from client bounds. Before each
+centering call the child moves away from center. A sibling and a
+sibling beyond the parent test explicit centering and clamping. The
+helper also centers an unowned popup. It observes style notifications
+when adding and removing a bit and the positioning flags when a
+frame change is requested.
+
+At idle counts zero and one it looks up four temporary wrappers of
+each type again in rotated order, comparing addresses without
+dereferencing expired objects. It also checks the permanent parent.
 
 The same probe compares permanent and temporary window wrappers,
 a borrowed DC and DCs acquired with CClientDC and CPaintDC. These
