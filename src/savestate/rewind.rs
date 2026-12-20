@@ -220,11 +220,10 @@ impl History {
         self.latest.as_ref().map(|(at, state)| (*at, state.as_slice()))
     }
 
-    /// Drop every state. Returns the newest, for its memory.
-    pub fn clear(&mut self) -> Option<Vec<u8>> {
+    pub fn clear(&mut self) {
+        self.latest = None;
         self.deltas.clear();
         self.bytes = 0;
-        self.latest.take().map(|(_, state)| state)
     }
 
     pub fn set_budget(&mut self, budget: usize) {
@@ -249,20 +248,31 @@ impl History {
 
 /// A `History` on a thread of its own, which packs the states the machine
 /// hands it while the machine runs on. The thread hands back the memory
-/// of each state it is done with, for the next state to be written into
+/// of the state it is done with, for the next state to be written into
 /// (`buffer`): a state of a machine with a 3D card takes 100 MB or more,
 /// and memory fresh from the system is faulted in page by page as it is
-/// written, on the machine's thread.
+/// written, on the machine's thread. A clear lets that memory go with
+/// the states, so that rewind turned off, or stopped by a state too large
+/// for its memory, holds none, and the states of other hardware, of
+/// another length, start in memory of their own.
 #[cfg(not(target_arch = "wasm32"))]
 pub struct Rewinder {
     tx: std::sync::mpsc::SyncSender<Message>,
-    /// The memory of states the thread is done with.
-    spent: std::sync::mpsc::Receiver<Vec<u8>>,
-    /// The states handed over and not packed yet.
-    packing: std::sync::Arc<std::sync::atomic::AtomicUsize>,
-    /// The length of the last state handed over: the memory the next one
-    /// starts with when no spent one is back.
+    /// The memory of the last state the thread was done with, until the
+    /// next state is written into it; none after a clear.
+    spare: std::sync::Arc<std::sync::Mutex<Option<Vec<u8>>>>,
+    /// The states and clears handed over and not handled yet.
+    pending: std::sync::Arc<std::sync::atomic::AtomicUsize>,
+    /// The length of the last state handed over since the last clear:
+    /// the memory the next one starts with when no spare is back.
     last_len: std::cell::Cell<usize>,
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn lock_spare(
+    spare: &std::sync::Mutex<Option<Vec<u8>>>,
+) -> std::sync::MutexGuard<'_, Option<Vec<u8>>> {
+    spare.lock().unwrap_or_else(|e| e.into_inner())
 }
 
 #[cfg(not(target_arch = "wasm32"))]
@@ -278,53 +288,52 @@ impl Rewinder {
     pub fn start(budget: usize) -> Self {
         use std::sync::atomic::Ordering;
         let (tx, rx) = std::sync::mpsc::sync_channel::<Message>(1);
-        let (spent_tx, spent) = std::sync::mpsc::channel();
-        let packing = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
-        let packed = packing.clone();
+        let spare = std::sync::Arc::new(std::sync::Mutex::new(None));
+        let pending = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let (kept, handled) = (spare.clone(), pending.clone());
         std::thread::spawn(move || {
             let mut history = History::new(budget);
             for message in rx {
                 match message {
                     Message::Push(at_ns, state) => {
                         // The memory goes back first, so that it is there
-                        // for the state taken once this one is packed.
+                        // for the state taken once this one is packed. A
+                        // spare the machine didn't take goes.
                         if let Some(done) = history.push(at_ns, state) {
-                            let _ = spent_tx.send(done);
+                            let older = lock_spare(&kept).replace(done);
+                            drop(older);
                         }
-                        packed.fetch_sub(1, Ordering::Release);
+                        handled.fetch_sub(1, Ordering::Release);
                     }
                     Message::StepBack(reply) => {
                         let _ = reply.send(history.step_back().map(|(at, state)| (at, state.to_vec())));
                     }
                     Message::Clear => {
-                        if let Some(done) = history.clear() {
-                            let _ = spent_tx.send(done);
-                        }
+                        history.clear();
+                        let older = lock_spare(&kept).take();
+                        drop(older);
+                        handled.fetch_sub(1, Ordering::Release);
                     }
                     Message::Budget(bytes) => history.set_budget(bytes),
                 }
             }
         });
-        Self { tx, spent, packing, last_len: std::cell::Cell::new(0) }
+        Self { tx, spare, pending, last_len: std::cell::Cell::new(0) }
     }
 
-    /// Whether the thread has packed every state handed to it. A state
-    /// taken while it hasn't would wait, or be dropped (`offer`), so the
-    /// machine doesn't take one then.
+    /// Whether the thread has handled every state and clear handed to it.
+    /// A state taken while it hasn't would wait, or be dropped (`offer`),
+    /// or be written into memory a clear lets go, so the machine doesn't
+    /// take one then.
     pub fn idle(&self) -> bool {
-        self.packing.load(std::sync::atomic::Ordering::Acquire) == 0
+        self.pending.load(std::sync::atomic::Ordering::Acquire) == 0
     }
 
-    /// Memory for the next state to be written into (`save_into`): a
-    /// spent state's, or else as much as the last state took.
+    /// Memory for the next state to be written into (`save_into`): the
+    /// spare state's, or else as much as the last state took.
     pub fn buffer(&self) -> Vec<u8> {
-        // More than one is back only after the states were dropped; one is
-        // enough.
-        let mut buffer = None;
-        while let Ok(spent) = self.spent.try_recv() {
-            buffer = Some(spent);
-        }
-        buffer.unwrap_or_else(|| Vec::with_capacity(self.last_len.get()))
+        let spare = lock_spare(&self.spare).take();
+        spare.unwrap_or_else(|| Vec::with_capacity(self.last_len.get()))
     }
 
     /// Hand over a state, unless the last one is still waiting to be
@@ -332,12 +341,12 @@ impl Rewinder {
     pub fn offer(&self, at_ns: u64, state: Vec<u8>) -> bool {
         use std::sync::atomic::Ordering;
         let len = state.len();
-        self.packing.fetch_add(1, Ordering::AcqRel);
+        self.pending.fetch_add(1, Ordering::AcqRel);
         let taken = self.tx.try_send(Message::Push(at_ns, state)).is_ok();
         if taken {
             self.last_len.set(len);
         } else {
-            self.packing.fetch_sub(1, Ordering::AcqRel);
+            self.pending.fetch_sub(1, Ordering::AcqRel);
         }
         taken
     }
@@ -346,9 +355,9 @@ impl Rewinder {
     pub fn push(&self, at_ns: u64, state: Vec<u8>) {
         use std::sync::atomic::Ordering;
         self.last_len.set(state.len());
-        self.packing.fetch_add(1, Ordering::AcqRel);
+        self.pending.fetch_add(1, Ordering::AcqRel);
         if self.tx.send(Message::Push(at_ns, state)).is_err() {
-            self.packing.fetch_sub(1, Ordering::AcqRel);
+            self.pending.fetch_sub(1, Ordering::AcqRel);
         }
     }
 
@@ -360,8 +369,14 @@ impl Rewinder {
         answer.recv().ok().flatten()
     }
 
+    /// Drop every state, and the memory of the spare one.
     pub fn clear(&self) {
-        let _ = self.tx.send(Message::Clear);
+        use std::sync::atomic::Ordering;
+        self.last_len.set(0);
+        self.pending.fetch_add(1, Ordering::AcqRel);
+        if self.tx.send(Message::Clear).is_err() {
+            self.pending.fetch_sub(1, Ordering::AcqRel);
+        }
     }
 
     pub fn set_budget(&self, bytes: usize) {
@@ -479,16 +494,36 @@ mod tests {
         let at = first.as_ptr();
         rewinder.push(1, first);
         rewinder.push(2, state(&[(b"RAM ", noise(2, 50_000))]));
-        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
-        while !rewinder.idle() {
-            assert!(std::time::Instant::now() < deadline, "the thread packs the states");
-            std::thread::yield_now();
-        }
+        wait_idle(&rewinder);
         let buffer = rewinder.buffer();
         assert_eq!(buffer.as_ptr(), at, "the first state's memory came back");
         assert!(buffer.capacity() >= 50_010);
         // With none back, the memory is as long as the last state.
         assert!(rewinder.buffer().capacity() >= 50_010);
         assert_eq!(rewinder.step_back().map(|(at, s)| (at, s.len())), Some((1, 50_010)));
+    }
+
+    /// Until the thread has handled all it was given.
+    fn wait_idle(rewinder: &Rewinder) {
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+        while !rewinder.idle() {
+            assert!(std::time::Instant::now() < deadline, "the thread handles them");
+            std::thread::yield_now();
+        }
+    }
+
+    // Rewind turned off, or a state found too large for its memory,
+    // clears the states: the memory of the newest and of the spare one
+    // stayed held, a state's or two of a machine with a 3D card, and the
+    // next state after a change of hardware reserved the old length.
+    #[test]
+    fn a_clear_lets_the_memory_of_the_states_go() {
+        let rewinder = Rewinder::start(usize::MAX);
+        rewinder.push(1, state(&[(b"RAM ", noise(1, 50_000))]));
+        rewinder.push(2, state(&[(b"RAM ", noise(2, 50_000))]));
+        rewinder.clear();
+        wait_idle(&rewinder);
+        assert_eq!(rewinder.buffer().capacity(), 0);
+        assert!(rewinder.step_back().is_none());
     }
 }

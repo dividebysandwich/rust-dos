@@ -74,6 +74,10 @@ def wait_port(p, stdout, deadline):
 def config(scene, home, rewind, interval, memory):
     with open(os.path.join(scene, "time.conf"), encoding="utf-8") as f:
         text = f.read().replace("{live}", home)
+    # The scene's own rewind settings give way to the run's.
+    text = "\n".join(l for l in text.split("\n")
+                     if l.split("=")[0].strip() not in ("rewind", "rewind_memory",
+                                                        "rewind_interval"))
     lines = ["rewind=%s" % ("true" if rewind else "false"), "rewind_memory=%d" % memory]
     if interval is not None:
         lines.append("rewind_interval=%s" % interval)

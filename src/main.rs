@@ -3264,10 +3264,12 @@ fn rewind_interval(settings: &Settings) -> u64 {
 }
 
 /// What rewind says when one state of `len` bytes takes more than
-/// `rewind_memory` MB, leaving no room for a state before it.
+/// `rewind_memory` MB, leaving no room for a state before it. The
+/// message is one line, cut at 78 characters in a picture 640 pixels
+/// wide (osd.rs): this one takes 67 at most.
 fn rewind_too_big_message(len: usize, rewind_memory: usize) -> String {
     format!(
-        "Rewind keeps no states: one takes {} MB, Rewind memory is {} MB (settings window, Emulator page)",
+        "Rewind keeps no states: one takes {} MB, Rewind memory is {} MB",
         len.div_ceil(1 << 20),
         rewind_memory
     )
