@@ -5880,6 +5880,14 @@ D3DRM_GetNamedObject
 D3DRM_EnumerateObjects
 D3DRM_Load
 D3DRM_Tick
+D3DRM2_LoadTextureFromResource
+D3DRM2_CreateProgressiveMesh
+D3DRM3_RegisterClient
+D3DRM3_UnregisterClient
+D3DRM3_CreateClippedVisual
+D3DRM3_SetOptions
+D3DRM3_GetOptions
+D3DRM3_CreateDeviceFromSurface
 
 DLL RICHED32.DLL
 RichEditWndProc

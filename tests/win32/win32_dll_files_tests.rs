@@ -2624,3 +2624,74 @@ fn mfc42_exports_the_stock_dialog_map_before_construction() {
     );
     assert_eq!(run("mfc42_dialog_map", None, &[], exe), 15);
 }
+
+// Windows 98 SE keeps the first root alive through IDirect3DRM2.
+// See fixtures/probe-d3drm-identity.
+#[test]
+fn d3drm_second_interface_can_reacquire_the_released_first() {
+    let mut data = [0u8; 60];
+    // IID_IDirect3DRM2, IID_IUnknown and an unsupported IID.
+    data[..16].copy_from_slice(&[
+        0xc8, 0xec, 0x16, 0x45, 0x20, 0x8f, 0xd0, 0x11, 0x9b, 0x6d, 0, 0, 0xc0, 0x78, 0x1b, 0xc3,
+    ]);
+    data[24] = 0xc0;
+    data[31] = 0x46;
+    data[32..36].copy_from_slice(&0x1234_5678u32.to_le_bytes());
+    let exe = program(
+        &[
+            ("D3DRM.DLL", &["Direct3DRMCreate"]),
+            ("KERNEL32.DLL", &["ExitProcess"]),
+        ],
+        &data,
+        |a, l| {
+            let mut done = a.create_label();
+            a.xor(ebx, ebx)?;
+            call(a, l.import("Direct3DRMCreate"), &[l.at(48)])?;
+            a.mov(esi, dword_ptr(l.at(48) as u64))?;
+            a.push(l.at(52) as i32)?;
+            a.push(l.at(0) as i32)?;
+            a.push(esi)?;
+            a.mov(edx, dword_ptr(esi))?;
+            a.call(dword_ptr(edx))?;
+            a.test(eax, eax)?;
+            a.jnz(done)?;
+            a.mov(edi, dword_ptr(l.at(52) as u64))?;
+            a.cmp(esi, edi)?;
+            check(a, true, 0)?;
+
+            a.push(esi)?;
+            a.mov(edx, dword_ptr(esi))?;
+            a.call(dword_ptr(edx + 8))?;
+            a.test(eax, eax)?;
+            check(a, false, 1)?;
+            for iid in [16, 32] {
+                a.push(l.at(56) as i32)?;
+                a.push(l.at(iid) as i32)?;
+                a.push(edi)?;
+                a.mov(edx, dword_ptr(edi))?;
+                a.call(dword_ptr(edx))?;
+                if iid == 16 {
+                    a.cmp(dword_ptr(l.at(56) as u64), esi)?;
+                    check(a, false, 2)?;
+                    a.push(esi)?;
+                    a.mov(edx, dword_ptr(esi))?;
+                    a.call(dword_ptr(edx + 8))?;
+                } else {
+                    a.cmp(eax, 0x8004_0111u32 as i32)?;
+                    check(a, false, 3)?;
+                    a.cmp(dword_ptr(l.at(56) as u64), 0)?;
+                    check(a, false, 4)?;
+                }
+            }
+            a.push(edi)?;
+            a.mov(edx, dword_ptr(edi))?;
+            a.call(dword_ptr(edx + 8))?;
+            a.test(eax, eax)?;
+            check(a, false, 5)?;
+            a.set_label(&mut done)?;
+            a.push(ebx)?;
+            a.call(l.import("ExitProcess"))
+        },
+    );
+    assert_eq!(run("d3drm_identity", None, &[], exe), 63);
+}
