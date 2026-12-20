@@ -7,10 +7,10 @@ through its factory and dispose of it.
 
 The object list uses two detached windows and checks its count,
 head, tail, links, payloads, removal and reuse.
-The text cases create repeated
-characters and combine strings in both orders, checking the result
-address, stored length, text and trailing NUL. The append cases
-include a self-append and an empty suffix.
+The text cases create repeated characters and combine strings in
+both orders, checking the result address, stored length, text and
+trailing NUL. The append cases include a self-append and an empty
+suffix.
 
 The format checks cover caller cleanup, detaching from a shared
 string, reuse, padding, a literal percent and a zero character.
