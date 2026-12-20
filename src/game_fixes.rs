@@ -1833,14 +1833,13 @@ const ISHAR3_DISK_SPEED_DIV_ZERO: CodePatch = CodePatch {
 
 /// NFL Football's NFL.EXE (295,040 bytes), segment 1: the routine that
 /// changes the screen (02EEh). As it leaves the coin toss (state 3), it
-/// destroys the main window's children in a loop and deletes a bitmap,
-/// but leaves the coin toss's animations running: its flag waves on over
-/// the next screens, which draw every running animation, after File >
-/// New or Open there. The loop's end, which also stored each child's
-/// handle in a local nothing reads, jumps to code added past the
-/// segment's end (E5E2h) instead, which stops each of the three
-/// animation slots that runs, as the coin toss's own buttons do, and
-/// jumps back to the bitmap's deletion.
+/// destroys the main window's children in a loop and deletes a bitmap, but
+/// leaves the coin toss's animations running: its flag waves on over the
+/// next screens, which draw every running animation, after File > New
+/// there. The loop's end, which also stored each child's handle in a local
+/// nothing reads, jumps to code added past the segment's end (E5E2h)
+/// instead, which stops each of the three animation slots that runs, as the
+/// coin toss's own buttons do, and jumps back to the bitmap's deletion.
 const NFL_COIN_TOSS_LEAVE: CodePatch = CodePatch {
     checks: &[
         // The loop: push ax / call DestroyWindow (a relocation), then
@@ -2131,8 +2130,8 @@ pub const FIXES: &[Fix] = &[
     Fix {
         name: "nfl-football-coin-toss-flag",
         game: "NFL Football (Konami, for Windows)",
-        reason: "File > New or Open at the coin toss leaves its flag waving over the next \
-                 screens: leaving the coin toss doesn't stop its animations",
+        reason: "File > New at the coin toss leaves its flag waving over the next screens: \
+                 leaving the coin toss doesn't stop its animations",
         kind: Kind::Win16 {
             program: "NFL.EXE",
             size: 295_040,
