@@ -1,5 +1,5 @@
 //! Compatibility shims (src/win32/shims): a program a game fix names
-//! (`game_fixes::Kind::Win32Shims`) runs with an older Windows's
+//! (`game_fixes::Kind::Shims`) runs with an older Windows's
 //! behaviour of a function, and every other program with Windows 98's.
 //! The programs are PE files made here with rust-dos-pe's builder, their
 //! code assembled with iced, under the name and at the size of the
@@ -115,7 +115,7 @@ fn shimmed() -> Vec<(&'static str, &'static str, usize)> {
     let found: Vec<_> = FIXES
         .iter()
         .filter_map(|fix| match fix.kind {
-            Kind::Win32Shims {
+            Kind::Shims {
                 program,
                 size,
                 shims,

@@ -691,7 +691,7 @@ pub fn call(cpu: &mut Cpu, id: u32) {
     cpu.set_eip(cpu.eip().wrapping_add(TRAP_LEN));
     let esp = cpu.esp();
     // A game fix waiting for code a copy protection decrypts
-    // (`game_fixes::Kind::Win32Decrypted`): every other process pays this
+    // (`game_fixes::Kind::PeAfterDecrypt`): every other process pays this
     // one test of a None.
     if super::running(cpu).is_some_and(|p| p.decrypted_fix.is_some()) {
         super::decrypted_fix_call(cpu, esp);

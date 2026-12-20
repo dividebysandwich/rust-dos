@@ -7,47 +7,54 @@
 //! a program that a listed fix names starts and the fix doesn't apply to
 //! it (`listed_misses`).
 //!
-//! There are eight kinds:
+//! There are eight kinds. A kind's name says what it changes and when:
+//! what (`Memory`, a `DosProgram`'s file, a `File` DOS reads, a `Pe` or
+//! `Ne` program, the program's `Shims`, or `Skip` for one not run), then
+//! when (`AtLoad`, `AtRead`, `AtExec`, `AtSoundReset`, `AfterDecrypt`).
+//! A kind that changes no code, such as [`Kind::Shims`], is named for
+//! what it gives. A new kind follows the same pattern.
 //!
-//! - [`Kind::Code`]: code bytes in conventional memory, patched in place.
-//!   The check runs when a program starts a reset of the Sound Blaster's
-//!   DSP (a write of 1 to base + 6), which a sound driver does before it
-//!   sets anything up, and when it resets the FM chip's timer flags (80h to
-//!   register 4) with both timers masked and stopped, as an FM music driver
-//!   does when it looks for the chip before it plays. It looks for each
-//!   fix's first piece of code, and patches every copy where every piece is
-//!   there as the game shipped it. A fix that changes what the driver
-//!   builds as it sets up also needs the driver's IRQ handler to be out of
-//!   the interrupt table. A driver that is already set up, as in a save
-//!   state from a run without the fix, has built its tables the old way,
-//!   and patching the rest could make things worse; it stays as it is until
-//!   the game starts again.
+//! - [`Kind::MemoryAtSoundReset`]: code bytes in conventional memory,
+//!   patched in place. The check runs when a program starts a reset of
+//!   the Sound Blaster's DSP (a write of 1 to base + 6), which a sound
+//!   driver does before it sets anything up, and when it resets the FM
+//!   chip's timer flags (80h to register 4) with both timers masked and
+//!   stopped, as an FM music driver does when it looks for the chip
+//!   before it plays. It looks for each fix's first piece of code, and
+//!   patches every copy where every piece is there as the game shipped
+//!   it. A fix that changes what the driver builds as it sets up also
+//!   needs the driver's IRQ handler to be out of the interrupt table. A
+//!   driver that is already set up, as in a save state from a run without
+//!   the fix, has built its tables the old way, and patching the rest
+//!   could make things worse; it stays as it is until the game starts
+//!   again.
 //! - [`Kind::SkipAtExec`]: a program by name, which DOS's EXEC doesn't run
 //!   but answers as if it had, with an exit code.
-//! - [`Kind::AtLoad`]: programs by name whose files are patched as DOS
-//!   loads them, from the shell or by EXEC, before any of them runs. It is
-//!   for what a program hands on before a sound driver could start, such
-//!   as the environment Lands of Lore 2's launchers give DOS/4GW.
-//! - [`Kind::Read`]: a program by name and size whose file DOS reads
+//! - [`Kind::DosProgramAtLoad`]: programs by name whose files are
+//!   patched as DOS loads them, from the shell or by EXEC, before any of
+//!   them runs. It is for what a program hands on before a sound driver
+//!   could start, such as the environment Lands of Lore 2's launchers
+//!   give DOS/4GW.
+//! - [`Kind::FileAtRead`]: a program by name and size whose file DOS reads
 //!   patched, for the 32-bit code a DOS extender reads from the file
 //!   itself, such as Rebel Assault II's launcher under DOS/4GW. The file
 //!   on the disk isn't changed.
-//! - [`Kind::Win32`]: a Win32 program by name and size whose file is
+//! - [`Kind::PeAtLoad`]: a Win32 program by name and size whose file is
 //!   patched as the built-in Windows loads it, such as Test Drive 4's.
 //!   Windows booted from a disk image loads its programs itself, and
 //!   they run as they are.
-//! - [`Kind::Win32Decrypted`]: a Win32 program by name and size whose
+//! - [`Kind::PeAfterDecrypt`]: a Win32 program by name and size whose
 //!   code a copy protection decrypts in memory after it starts, such as
 //!   Carmageddon II's under SafeDisc, so the file holds no code to patch.
 //!   It is patched in the process's memory once its code is there as the
 //!   game shipped it, which the program's first calls of the built-in
 //!   Windows from its own code show (`win32::decrypted_fix_call`).
-//! - [`Kind::Win32Shims`]: a Windows program (Win32 or Win16) by name and
+//! - [`Kind::Shims`]: a Windows program (Win32 or Win16) by name and
 //!   size that the built-in Windows runs with some behaviours of an older
 //!   Windows (`win32::shims`), such as Win32s's for Lunicus and Windows
 //!   3.1's version for the CHIP CD-ROM's shop. Its file isn't changed,
 //!   and other programs keep Windows 98's behaviour.
-//! - [`Kind::Win16`]: a Win16 program by name and size whose code
+//! - [`Kind::NeAtLoad`]: a Win16 program by name and size whose code
 //!   segments the built-in Windows patches as it loads them, after their
 //!   relocations, such as NFL Football's. A patch can add code past a
 //!   segment's end, which the segment grows to hold, for a fix that needs
@@ -104,8 +111,9 @@ pub struct Bytes {
 }
 
 /// Code to recognise and patch, by offset in its code segment (or, for
-/// [`Kind::AtLoad`], in its program file, and for [`Kind::Win32`] and
-/// [`Kind::Win32Decrypted`], in its image: an RVA).
+/// [`Kind::DosProgramAtLoad`], in its program file, and for
+/// [`Kind::PeAtLoad`] and [`Kind::PeAfterDecrypt`], in its image: an
+/// RVA).
 pub struct CodePatch {
     /// Code that has to be there, unchanged, besides the patches' own.
     pub checks: &'static [Bytes],
@@ -121,7 +129,7 @@ pub struct CodePatch {
     /// where it holds the bytes listed and left alone where it doesn't.
     /// It doesn't decide whether the code is the fix's: a copy of the
     /// driver with its data elsewhere is patched all the same. Only fixes
-    /// found in memory (`Kind::Code`) rewrite it.
+    /// found in memory (`Kind::MemoryAtSoundReset`) rewrite it.
     pub data: &'static [(Bytes, &'static [u8])],
 }
 
@@ -129,7 +137,7 @@ pub struct CodePatch {
 pub enum Kind {
     /// Code in memory, patched when a program resets the DSP or the FM
     /// chip's timer flags.
-    Code(&'static CodePatch),
+    MemoryAtSoundReset(&'static CodePatch),
     /// A program that EXEC (AL=00h) doesn't run, when its file name is
     /// `program` and, with `beside`, that file is in the same directory.
     /// The parent gets `exit_code` from INT 21h AH=4Dh.
@@ -143,7 +151,7 @@ pub enum Kind {
     /// `beside`, that file in the same directory. The offsets of the code
     /// are in the file, and only a file where every piece is as the game
     /// shipped it is patched.
-    AtLoad {
+    DosProgramAtLoad {
         programs: &'static [(&'static str, &'static CodePatch)],
         beside: Option<&'static str>,
     },
@@ -156,7 +164,7 @@ pub enum Kind {
     /// files itself, which EXEC never loads. The extender applies its
     /// relocation fixups after it reads, so no piece may cover bytes a
     /// fixup changes.
-    Read {
+    FileAtRead {
         program: &'static str,
         size: usize,
         code: &'static CodePatch,
@@ -165,7 +173,7 @@ pub enum Kind {
     /// loads it: its file name, the file's size, and its code, by RVA.
     /// Only a file of that size where every piece is as the game shipped
     /// it is patched.
-    Win32 {
+    PeAtLoad {
         program: &'static str,
         size: usize,
         code: &'static CodePatch,
@@ -173,7 +181,7 @@ pub enum Kind {
     /// A Win32 program whose code a copy protection decrypts in memory
     /// after the built-in Windows has loaded it and started it, so its
     /// file holds no code to patch: its file name, the file's size, and
-    /// its code, by RVA. The program is matched as [`Kind::Win32`] is, by
+    /// its code, by RVA. The program is matched as [`Kind::PeAtLoad`] is, by
     /// name and size, as it loads (`decrypted_fix`). Its code is patched
     /// in the process's memory, once every piece is there as the game
     /// shipped it. It is checked on the program's calls of the built-in
@@ -185,20 +193,20 @@ pub enum Kind {
     /// program of that name and size with other code pays nothing after
     /// its first calls. It is only for the game's own bugs: no piece may
     /// be in the protection's code or touch what it checks.
-    Win32Decrypted {
+    PeAfterDecrypt {
         program: &'static str,
         size: usize,
         code: &'static CodePatch,
     },
     /// A Windows program, Win32 or Win16, that the built-in Windows runs
     /// with `shims`: its file name and the file's size. Matched as
-    /// [`Kind::Win32`] is, by name and size alone, since the shims don't
+    /// [`Kind::PeAtLoad`] is, by name and size alone, since the shims don't
     /// touch its code. A Win16 program's shims are its task's, and only
     /// those checked on the task ([`Shim::Win31Version`],
     /// [`Shim::Win31Ticks`], [`Shim::Win31Vmm`], [`Shim::Win31FileDialog`])
     /// change what it finds: the others are checked on the process, which
     /// the 16-bit programs share (`win32::shims`).
-    Win32Shims {
+    Shims {
         program: &'static str,
         size: usize,
         shims: Shims,
@@ -208,14 +216,14 @@ pub enum Kind {
     /// one for each segment it changes. Only a file of that size where
     /// every piece is as the game shipped it, after the segment's
     /// relocations, is patched.
-    Win16 {
+    NeAtLoad {
         program: &'static str,
         size: usize,
         patches: &'static [Win16Patch],
     },
 }
 
-/// What a fix of [`Kind::Win16`] changes in one code segment.
+/// What a fix of [`Kind::NeAtLoad`] changes in one code segment.
 pub struct Win16Patch {
     /// The segment's number, from 1.
     pub segment: u8,
@@ -233,7 +241,7 @@ pub struct Win16Patch {
 }
 
 /// How many calls of the built-in DLLs from the code's section a fix of
-/// [`Kind::Win32Decrypted`] checks the code on before it gives up. A
+/// [`Kind::PeAfterDecrypt`] checks the code on before it gives up. A
 /// protection that decrypts the whole section before it jumps to the
 /// program's entry point, as SafeDisc 1 does, has the code there by the
 /// first of them, the C runtime's GetVersion at the start; the others
@@ -1104,7 +1112,7 @@ const STRATOSPHERE_KEY_PRESSES: CodePatch = CodePatch {
 /// version as SCi's Super Patch V2.0 leaves it (the menu shows
 /// "V1.02R"): CARMA2_HW.ICD, which SafeDisc 1's loader CARMA2_HW.EXE
 /// starts and whose code SafeDisc decrypts in memory, so the fix is of
-/// [`Kind::Win32Decrypted`]. Key action 72, T on the default keymap,
+/// [`Kind::PeAfterDecrypt`]. Key action 72, T on the default keymap,
 /// turns watching an opponent on and off (004945F0). 68D6F0 holds the
 /// car the view is on: every frame while nothing is watched, the frame's
 /// code clears it (00496C31) and sets it to the nearest car that
@@ -1281,7 +1289,7 @@ const CARMA2_SW_WATCH_TOGGLE: CodePatch = CodePatch {
 /// Jane's F/A-18 Simulator's virtual cockpit (F1) on a PC without a
 /// joystick, in version 1.01F: F18.ICD, which SafeDisc's loader F18.EXE
 /// starts and whose code SafeDisc decrypts in memory, so the fix is of
-/// [`Kind::Win32Decrypted`].
+/// [`Kind::PeAfterDecrypt`].
 ///
 /// The game keeps the joystick's state as a JOYINFOEX at 7F4D30, in its
 /// .bss, whose POV is the dword at 7F4D58. Its joystick setup (004E0A00)
@@ -1917,19 +1925,19 @@ pub const FIXES: &[Fix] = &[
         name: "prehistorik2-sb-mix",
         game: "Prehistorik 2",
         reason: "its Sound Blaster mix clicks and sits off centre",
-        kind: Kind::Code(&PREHISTORIK_2_SB_MIX),
+        kind: Kind::MemoryAtSoundReset(&PREHISTORIK_2_SB_MIX),
     },
     Fix {
         name: "jukebox-sb-mix",
         game: "Blues Brothers: Jukebox Adventure",
         reason: "its Sound Blaster mix clicks and sits off centre",
-        kind: Kind::Code(&JUKEBOX_SB_MIX),
+        kind: Kind::MemoryAtSoundReset(&JUKEBOX_SB_MIX),
     },
     Fix {
         name: "jukebox-mod-hang",
         game: "Blues Brothers: Jukebox Adventure",
         reason: "its music player hangs on effect Bxx",
-        kind: Kind::Code(&JUKEBOX_MOD_HANG),
+        kind: Kind::MemoryAtSoundReset(&JUKEBOX_MOD_HANG),
     },
     // MicroProse's games (F-117, F-19, Gunship, Covert Action) ship two
     // helpers that can't work without the original install disks:
@@ -1959,13 +1967,13 @@ pub const FIXES: &[Fix] = &[
         name: "jungle-jack-opl-delay",
         game: "Jungle Jack",
         reason: "its music driver's waits for the OPL cover the retrace, and frames show twice",
-        kind: Kind::Code(&JUNGLE_JACK_OPL_DELAY),
+        kind: Kind::MemoryAtSoundReset(&JUNGLE_JACK_OPL_DELAY),
     },
     Fix {
         name: "lol2-virtual-size",
         game: "Lands of Lore: Guardians of Destiny",
         reason: "its launchers give DOS/4GW too little memory for Huline's cantina",
-        kind: Kind::AtLoad {
+        kind: Kind::DosProgramAtLoad {
             programs: &[
                 ("LOLG.EXE", &LOL2_LAUNCHER),
                 ("SETUPG.EXE", &LOL2_SETUP_LAUNCHER),
@@ -1987,7 +1995,7 @@ pub const FIXES: &[Fix] = &[
         name: "td4-intro-camera",
         game: "Test Drive 4",
         reason: "its race camera is as close as the intro's frame rate took it",
-        kind: Kind::Win32 {
+        kind: Kind::PeAtLoad {
             program: "3.EXE",
             size: 451_072,
             code: &TD4_INTRO_CAMERA,
@@ -1998,7 +2006,7 @@ pub const FIXES: &[Fix] = &[
         game: "Cyberswine",
         reason: "at QUALITY=4 the film stops for good in scene 95, its player out of texture \
                  descriptors",
-        kind: Kind::Win32 {
+        kind: Kind::PeAtLoad {
             program: "PROJECTOR.EXE",
             size: 864_768,
             code: &CYBERSWINE_TEXTURE_LEAK,
@@ -2009,7 +2017,7 @@ pub const FIXES: &[Fix] = &[
         game: "Hardcore 4x4",
         reason: "quitting a race can stop the game with a divide error after a frame \
                  shorter than 20 ms",
-        kind: Kind::Win32 {
+        kind: Kind::PeAtLoad {
             program: "4X4.EXE",
             size: 565_248,
             code: &HARDCORE_4X4_QUIT_FADE,
@@ -2020,7 +2028,7 @@ pub const FIXES: &[Fix] = &[
         game: "Stratosphere: Conquest of the Skies",
         reason: "about half of the key presses in a mission, such as B for build mode, do \
                  nothing when it draws faster than its logic runs",
-        kind: Kind::Win32 {
+        kind: Kind::PeAtLoad {
             program: "STRAT.EXE",
             size: 2_009_088,
             code: &STRATOSPHERE_KEY_PRESSES,
@@ -2032,7 +2040,7 @@ pub const FIXES: &[Fix] = &[
         reason: "a level started from the front end quits to the desktop at the end of its \
                  load: the front end's effects are walked after the level's sound is loaded \
                  over them",
-        kind: Kind::Win32 {
+        kind: Kind::PeAtLoad {
             program: "FURFIGHTERS.EXE",
             size: 1_810_432,
             code: &FUR_FIGHTERS_LEVEL_EFFECTS,
@@ -2043,7 +2051,7 @@ pub const FIXES: &[Fix] = &[
         game: "Carmageddon II with SCi's Super Patch V2.0 (3dfx version)",
         reason: "T, which shows an opponent's view, stops the game with a page fault when no \
                  car is near; the fix needs the Super Patch V2.0 installed",
-        kind: Kind::Win32Decrypted {
+        kind: Kind::PeAfterDecrypt {
             program: "CARMA2_HW.ICD",
             size: 2_679_808,
             code: &CARMA2_HW_WATCH_TOGGLE,
@@ -2054,7 +2062,7 @@ pub const FIXES: &[Fix] = &[
         game: "Carmageddon II with SCi's Super Patch V2.0 (software version)",
         reason: "T, which shows an opponent's view, stops the game with a page fault when no \
                  car is near; the fix needs the Super Patch V2.0 installed",
-        kind: Kind::Win32Decrypted {
+        kind: Kind::PeAfterDecrypt {
             program: "CARMA2_SW.ICD",
             size: 2_656_768,
             code: &CARMA2_SW_WATCH_TOGGLE,
@@ -2065,7 +2073,7 @@ pub const FIXES: &[Fix] = &[
         game: "Jane's F/A-18 Simulator 1.01F",
         reason: "without a joystick the virtual cockpit's and the chase view's camera \
                  turns up into the sky by itself: the joystick hat reads as pushed forward",
-        kind: Kind::Win32Decrypted {
+        kind: Kind::PeAfterDecrypt {
             program: "F18.ICD",
             size: 2_490_413,
             code: &JANES_FA18_HAT_WITHOUT_JOYSTICK,
@@ -2088,7 +2096,7 @@ pub const FIXES: &[Fix] = &[
         reason: "it stops with \"bad lock use count\" unless GlobalFlags is Win32s's, and \
                  draws its frames with a bitmap it finds in Windows 3.1's GDI heap, in bands \
                  sized for Win32s's UTLinearToSelectorOffset",
-        kind: Kind::Win32Shims {
+        kind: Kind::Shims {
             program: "LUNICUS.EXE",
             size: 206_336,
             shims: WIN32S,
@@ -2098,7 +2106,7 @@ pub const FIXES: &[Fix] = &[
         name: "cyberflix-demo-win32s",
         game: "Lunicus (the CD's demo player)",
         reason: "it stops with \"bad lock use count\" unless GlobalFlags is Win32s's",
-        kind: Kind::Win32Shims {
+        kind: Kind::Shims {
             program: "JDEMO.EXE",
             size: 83_456,
             shims: WIN32S,
@@ -2110,7 +2118,7 @@ pub const FIXES: &[Fix] = &[
         reason: "the shop stops with \"only under Windows 3.1x\" unless GetVersion gives 3.1x, \
                  which Windows 95's 3.95 isn't (INT 2Fh 1600h follows), and needs Windows 3.1's \
                  enhanced-mode VMM",
-        kind: Kind::Win32Shims {
+        kind: Kind::Shims {
             program: "ESD.EXE",
             size: 2_422_544,
             shims: Shims::of(&[Shim::Win31Version, Shim::Win31Vmm]),
@@ -2121,7 +2129,7 @@ pub const FIXES: &[Fix] = &[
         game: "Ishar 3: The Seven Gates of Infinity",
         reason: "its startup disk-speed benchmark divides by zero and exits with code 1 \
                  when reading s.tst takes less than one 60 Hz tick",
-        kind: Kind::Read {
+        kind: Kind::FileAtRead {
             program: "START.EXE",
             size: 110_467,
             code: &ISHAR3_DISK_SPEED_DIV_ZERO,
@@ -2132,7 +2140,7 @@ pub const FIXES: &[Fix] = &[
         game: "NFL Football (Konami, for Windows)",
         reason: "File > New at the coin toss leaves its flag waving over the next screens: \
                  leaving the coin toss doesn't stop its animations",
-        kind: Kind::Win16 {
+        kind: Kind::NeAtLoad {
             program: "NFL.EXE",
             size: 295_040,
             patches: &[
@@ -2161,7 +2169,7 @@ pub const FIXES: &[Fix] = &[
                  the remainder dropped, so it stands still and the ball is never snapped \
                  when frames take less than 10 ms: Windows 3.1's GetTickCount moves on in \
                  steps of 54.925 ms, and every millisecond here",
-        kind: Kind::Win32Shims {
+        kind: Kind::Shims {
             program: "NFL.EXE",
             size: 295_040,
             shims: Shims::of(&[Shim::Win31Ticks]),
@@ -2172,7 +2180,7 @@ pub const FIXES: &[Fix] = &[
         game: "Star Wars: Rebel Assault II",
         reason: "accepting the first start's hardware detection drops to the DOS prompt: the \
                  launcher sets the Gravis UltraSound's mixer through the timer's port",
-        kind: Kind::Read {
+        kind: Kind::FileAtRead {
             program: "RA2.EXE",
             size: 657_721,
             code: &REBEL2_GUS_PORT,
@@ -2183,7 +2191,7 @@ pub const FIXES: &[Fix] = &[
         game: "The Vampire's Coffin (Victor Vector & Yondo)",
         reason: "its scenes wait for GetTickCount to pass a time, which moves on in steps of \
                  54.925 ms on Windows 3.1 and every millisecond here, so its opening runs ahead",
-        kind: Kind::Win32Shims {
+        kind: Kind::Shims {
             program: "VAMPIRE.EXE",
             size: 370_837,
             shims: Shims::of(&[Shim::Win31Ticks]),
@@ -2193,7 +2201,7 @@ pub const FIXES: &[Fix] = &[
         name: "whales-voyage-vesa-intro",
         game: "Whale's Voyage",
         reason: "the CD intro plays in 320x200 instead of its 640x400 Super VGA version",
-        kind: Kind::AtLoad {
+        kind: Kind::DosProgramAtLoad {
             programs: &[("INTRO.EXE", &WHALES_VOYAGE_VESA_INTRO)],
             beside: Some("WVD.EXE"),
         },
@@ -2241,7 +2249,7 @@ pub fn listed_misses(
     let misses = |fix: &'static Fix| match (start, &fix.kind) {
         // EXEC answers it without loading it when the fix applies.
         (Start::Dos, Kind::SkipAtExec { program, .. }) => named(program),
-        (Start::Dos, Kind::AtLoad { programs, beside }) => {
+        (Start::Dos, Kind::DosProgramAtLoad { programs, beside }) => {
             programs.iter().any(|(program, _)| named(program))
                 && !programs.iter().any(|(program, code)| {
                     is_program(path, program, *beside, &is_file) && matches(file, 0, code)
@@ -2250,18 +2258,18 @@ pub fn listed_misses(
         // A DOS extender reads it from the file that DOS loads.
         (
             Start::Dos,
-            Kind::Read {
+            Kind::FileAtRead {
                 program,
                 size,
                 code,
             },
         ) => named(program) && !(file.len() == *size && matches(file, 0, code)),
-        (Start::Win32, Kind::Win32 { program, .. }) => {
+        (Start::Win32, Kind::PeAtLoad { program, .. }) => {
             named(program) && patch_win32(path, file, |other| std::ptr::eq(other, fix)).is_none()
         }
-        (Start::Win32, Kind::Win32Decrypted { program, size, .. })
-        | (Start::Win32 | Start::Win16, Kind::Win32Shims { program, size, .. })
-        | (Start::Win16, Kind::Win16 { program, size, .. }) => {
+        (Start::Win32, Kind::PeAfterDecrypt { program, size, .. })
+        | (Start::Win32 | Start::Win16, Kind::Shims { program, size, .. })
+        | (Start::Win16, Kind::NeAtLoad { program, size, .. }) => {
             named(program) && file.len() != *size
         }
         _ => false,
@@ -2299,20 +2307,20 @@ pub fn find_code(
         FIXES
             .iter()
             .map(|fix| match fix.kind {
-                Kind::Code(code) => Some(Finder::new(code.patches[0].0.bytes)),
+                Kind::MemoryAtSoundReset(code) => Some(Finder::new(code.patches[0].0.bytes)),
                 Kind::SkipAtExec { .. }
-                | Kind::AtLoad { .. }
-                | Kind::Read { .. }
-                | Kind::Win32 { .. }
-                | Kind::Win32Decrypted { .. }
-                | Kind::Win32Shims { .. }
-                | Kind::Win16 { .. } => None,
+                | Kind::DosProgramAtLoad { .. }
+                | Kind::FileAtRead { .. }
+                | Kind::PeAtLoad { .. }
+                | Kind::PeAfterDecrypt { .. }
+                | Kind::Shims { .. }
+                | Kind::NeAtLoad { .. } => None,
             })
             .collect()
     });
     let mut found = Vec::new();
     for (fix, finder) in FIXES.iter().zip(finders) {
-        let (Kind::Code(code), Some(finder)) = (&fix.kind, finder) else {
+        let (Kind::MemoryAtSoundReset(code), Some(finder)) = (&fix.kind, finder) else {
             continue;
         };
         if !enabled(fix) {
@@ -2401,7 +2409,7 @@ pub fn patch_at_load(
     enabled: impl Fn(&Fix) -> bool,
 ) -> Option<(&'static Fix, Vec<u8>)> {
     FIXES.iter().filter(|fix| enabled(fix)).find_map(|fix| {
-        let Kind::AtLoad { programs, beside } = fix.kind else {
+        let Kind::DosProgramAtLoad { programs, beside } = fix.kind else {
             return None;
         };
         let (_, code) = programs.iter().find(|(program, code)| {
@@ -2415,14 +2423,14 @@ pub fn patch_at_load(
     })
 }
 
-/// The path of a file of `size` bytes that a fix of [`Kind::Read`] could
+/// The path of a file of `size` bytes that a fix of [`Kind::FileAtRead`] could
 /// be for, going by its size and name alone: only such a file is worth
 /// reading whole for `read_fix`. DOS reads every file through this check,
 /// so `path` is only asked for when the size is a fix's.
 pub fn read_candidate(size: u64, path: impl FnOnce() -> Option<String>) -> Option<String> {
     let reads = move || {
         FIXES.iter().filter_map(move |fix| match fix.kind {
-            Kind::Read {
+            Kind::FileAtRead {
                 program,
                 size: wanted,
                 ..
@@ -2437,12 +2445,12 @@ pub fn read_candidate(size: u64, path: impl FnOnce() -> Option<String>) -> Optio
         .then_some(path)
 }
 
-/// The fix of [`Kind::Read`] for the file `bytes` at `path`, whether or
+/// The fix of [`Kind::FileAtRead`] for the file `bytes` at `path`, whether or
 /// not it is enabled: None when no fix is for the file, or the file isn't
 /// as the game shipped it.
 pub fn read_fix(path: &str, bytes: &[u8]) -> Option<&'static Fix> {
     FIXES.iter().find(|fix| match fix.kind {
-        Kind::Read {
+        Kind::FileAtRead {
             program,
             size,
             code,
@@ -2456,11 +2464,11 @@ pub fn read_fix(path: &str, bytes: &[u8]) -> Option<&'static Fix> {
 }
 
 /// Whether `buf`, read unpatched from `offset` of the file of `fix` (of
-/// [`Kind::Read`]), is as the game shipped it where it covers a piece of
+/// [`Kind::FileAtRead`]), is as the game shipped it where it covers a piece of
 /// the fix's code. A file that `read_fix` found to be the game's can have
 /// been written since, and a read that finds it so has it checked again.
 pub fn read_unchanged(fix: &Fix, offset: u64, buf: &[u8]) -> bool {
-    let Kind::Read { code, .. } = fix.kind else {
+    let Kind::FileAtRead { code, .. } = fix.kind else {
         return false;
     };
     let end = offset + buf.len() as u64;
@@ -2476,12 +2484,12 @@ pub fn read_unchanged(fix: &Fix, offset: u64, buf: &[u8]) -> bool {
     })
 }
 
-/// What `fix` (of [`Kind::Read`]) changes in a read of `buf.len()` bytes
+/// What `fix` (of [`Kind::FileAtRead`]) changes in a read of `buf.len()` bytes
 /// from `offset` of its file: `buf` patched where the read covers the
 /// code. The fix has checked the whole file (`read_fix`), and the read
 /// (`read_unchanged`), so a read of part of a piece gets that part.
 pub fn patch_read(fix: &Fix, offset: u64, buf: &mut [u8]) {
-    let Kind::Read { code, .. } = fix.kind else {
+    let Kind::FileAtRead { code, .. } = fix.kind else {
         return;
     };
     let end = offset + buf.len() as u64;
@@ -2503,7 +2511,7 @@ pub fn patch_win32(
     enabled: impl Fn(&Fix) -> bool,
 ) -> Option<(&'static Fix, Vec<u8>)> {
     FIXES.iter().filter(|fix| enabled(fix)).find_map(|fix| {
-        let Kind::Win32 {
+        let Kind::PeAtLoad {
             program,
             size,
             code,
@@ -2533,7 +2541,7 @@ pub fn patch_win32(
     })
 }
 
-/// The fix of [`Kind::Win32Decrypted`] for the Win32 program file of
+/// The fix of [`Kind::PeAfterDecrypt`] for the Win32 program file of
 /// `size` bytes that the built-in Windows loads from `path`, with its
 /// code: `enabled` says whether a fix applies. None when no fix is for a
 /// program of that name and size. Its code is checked later, in memory
@@ -2547,7 +2555,7 @@ pub fn decrypted_fix(
         .iter()
         .filter(|fix| enabled(fix))
         .find_map(|fix| match fix.kind {
-            Kind::Win32Decrypted {
+            Kind::PeAfterDecrypt {
                 program,
                 size: wanted,
                 code,
@@ -2598,7 +2606,7 @@ pub fn win32_shims(
         .iter()
         .filter(|fix| enabled(fix))
         .filter_map(|fix| match fix.kind {
-            Kind::Win32Shims {
+            Kind::Shims {
                 program,
                 size: wanted,
                 shims,
@@ -2610,7 +2618,7 @@ pub fn win32_shims(
         .collect()
 }
 
-/// The fix of [`Kind::Win16`] for the Win16 program file of `size`
+/// The fix of [`Kind::NeAtLoad`] for the Win16 program file of `size`
 /// bytes that the built-in Windows loads from `path`, with its patches:
 /// `enabled` says whether a fix applies. None when no fix is for a
 /// program of that name and size. The loader checks every segment's code
@@ -2625,7 +2633,7 @@ pub fn win16_fix(
         .iter()
         .filter(|fix| enabled(fix))
         .find_map(|fix| match fix.kind {
-            Kind::Win16 {
+            Kind::NeAtLoad {
                 program,
                 size: wanted,
                 patches,
@@ -2672,7 +2680,7 @@ pub fn win16_unshipped(
         .map(|p| p.segment)
 }
 
-/// Segment `segment` (from 1) of a program that a fix of [`Kind::Win16`]
+/// Segment `segment` (from 1) of a program that a fix of [`Kind::NeAtLoad`]
 /// is for, patched: `bytes` is the segment as the loader relocated it,
 /// grown by [`win16_added`], whose first `size` bytes are the file's;
 /// `selector` gives the selector of each of the program's segments.
@@ -2740,14 +2748,14 @@ mod tests {
     /// The code fixes, each with its code.
     fn codes() -> impl Iterator<Item = (&'static Fix, &'static CodePatch)> {
         FIXES.iter().filter_map(|fix| match fix.kind {
-            Kind::Code(code) => Some((fix, code)),
+            Kind::MemoryAtSoundReset(code) => Some((fix, code)),
             Kind::SkipAtExec { .. }
-            | Kind::AtLoad { .. }
-            | Kind::Read { .. }
-            | Kind::Win32 { .. }
-            | Kind::Win32Decrypted { .. }
-            | Kind::Win32Shims { .. }
-            | Kind::Win16 { .. } => None,
+            | Kind::DosProgramAtLoad { .. }
+            | Kind::FileAtRead { .. }
+            | Kind::PeAtLoad { .. }
+            | Kind::PeAfterDecrypt { .. }
+            | Kind::Shims { .. }
+            | Kind::NeAtLoad { .. } => None,
         })
     }
 
@@ -2755,15 +2763,15 @@ mod tests {
     /// each with its code.
     fn all_codes() -> impl Iterator<Item = (&'static Fix, &'static CodePatch)> {
         FIXES.iter().flat_map(|fix| match fix.kind {
-            Kind::Code(code) => vec![(fix, code)],
-            Kind::AtLoad { programs, .. } => {
+            Kind::MemoryAtSoundReset(code) => vec![(fix, code)],
+            Kind::DosProgramAtLoad { programs, .. } => {
                 programs.iter().map(|&(_, code)| (fix, code)).collect()
             }
-            Kind::Read { code, .. }
-            | Kind::Win32 { code, .. }
-            | Kind::Win32Decrypted { code, .. } => vec![(fix, code)],
-            Kind::Win16 { patches, .. } => patches.iter().map(|p| (fix, p.code)).collect(),
-            Kind::SkipAtExec { .. } | Kind::Win32Shims { .. } => vec![],
+            Kind::FileAtRead { code, .. }
+            | Kind::PeAtLoad { code, .. }
+            | Kind::PeAfterDecrypt { code, .. } => vec![(fix, code)],
+            Kind::NeAtLoad { patches, .. } => patches.iter().map(|p| (fix, p.code)).collect(),
+            Kind::SkipAtExec { .. } | Kind::Shims { .. } => vec![],
         })
     }
 
@@ -2917,7 +2925,7 @@ mod tests {
         let only = |names: &[&str]| names.iter().map(|n| n.to_string()).collect::<Vec<_>>();
         let names = |misses: Vec<&Fix>| misses.iter().map(|f| f.name).collect::<Vec<_>>();
         let nfl = by_name("nfl-football-win31-ticks").unwrap();
-        let Kind::Win32Shims { program, size, .. } = nfl.kind else {
+        let Kind::Shims { program, size, .. } = nfl.kind else {
             panic!("{} isn't a fix of shims", nfl.name);
         };
         let list = only(&[nfl.name]);
@@ -2943,7 +2951,7 @@ mod tests {
         // A program DOS patches as it loads: its name with the code the fix
         // looks for, and the file beside it, applies; zeros don't.
         let whales = by_name("whales-voyage-vesa-intro").unwrap();
-        let Kind::AtLoad { programs, beside } = whales.kind else {
+        let Kind::DosProgramAtLoad { programs, beside } = whales.kind else {
             panic!("{} isn't a fix at load", whales.name);
         };
         let (program, code) = programs[0];
@@ -3012,17 +3020,21 @@ mod tests {
 
     #[test]
     fn only_memory_fixes_have_data() {
-        // `Kind::AtLoad`, `Kind::Read`, `Kind::Win32` and
-        // `Kind::Win32Decrypted` patch files and images, which never apply
+        // `Kind::DosProgramAtLoad`, `Kind::FileAtRead`, `Kind::PeAtLoad` and
+        // `Kind::PeAfterDecrypt` patch files and images, which never apply
         // `CodePatch::data`: data listed there would do nothing.
         for fix in FIXES {
             let files: Vec<&CodePatch> = match fix.kind {
-                Kind::AtLoad { programs, .. } => programs.iter().map(|&(_, c)| c).collect(),
-                Kind::Read { code, .. }
-                | Kind::Win32 { code, .. }
-                | Kind::Win32Decrypted { code, .. } => vec![code],
-                Kind::Win16 { patches, .. } => patches.iter().map(|p| p.code).collect(),
-                Kind::Code(_) | Kind::SkipAtExec { .. } | Kind::Win32Shims { .. } => vec![],
+                Kind::DosProgramAtLoad { programs, .. } => {
+                    programs.iter().map(|&(_, c)| c).collect()
+                }
+                Kind::FileAtRead { code, .. }
+                | Kind::PeAtLoad { code, .. }
+                | Kind::PeAfterDecrypt { code, .. } => vec![code],
+                Kind::NeAtLoad { patches, .. } => patches.iter().map(|p| p.code).collect(),
+                Kind::MemoryAtSoundReset(_) | Kind::SkipAtExec { .. } | Kind::Shims { .. } => {
+                    vec![]
+                }
             };
             for code in files {
                 assert!(code.data.is_empty(), "{} has data it never writes", fix.name);
@@ -3083,7 +3095,7 @@ mod tests {
         let at_load: Vec<_> = FIXES
             .iter()
             .flat_map(|fix| match fix.kind {
-                Kind::AtLoad { programs, beside } => programs
+                Kind::DosProgramAtLoad { programs, beside } => programs
                     .iter()
                     .map(|&(program, code)| (fix, program, beside, code))
                     .collect(),
@@ -3129,7 +3141,8 @@ mod tests {
 
     #[test]
     fn lands_of_lore_2_gets_32_mb_of_virtual_memory() {
-        let Kind::AtLoad { programs, .. } = by_name("lol2-virtual-size").unwrap().kind else {
+        let Kind::DosProgramAtLoad { programs, .. } = by_name("lol2-virtual-size").unwrap().kind
+        else {
             panic!("lol2-virtual-size patches the launchers as they load");
         };
         let is_file = |p: &str| p == "LOLG.DAT";
@@ -3172,7 +3185,7 @@ mod tests {
         let win32: Vec<_> = FIXES
             .iter()
             .filter_map(|fix| match fix.kind {
-                Kind::Win32 {
+                Kind::PeAtLoad {
                     program,
                     size,
                     code,
@@ -3217,7 +3230,7 @@ mod tests {
         let read: Vec<_> = FIXES
             .iter()
             .filter_map(|fix| match fix.kind {
-                Kind::Read {
+                Kind::FileAtRead {
                     program,
                     size,
                     code,
@@ -3291,7 +3304,7 @@ mod tests {
         let decrypted: Vec<_> = FIXES
             .iter()
             .filter_map(|fix| match fix.kind {
-                Kind::Win32Decrypted {
+                Kind::PeAfterDecrypt {
                     program,
                     size,
                     code,
@@ -3340,7 +3353,7 @@ mod tests {
         let shimmed: Vec<_> = FIXES
             .iter()
             .filter_map(|fix| match fix.kind {
-                Kind::Win32Shims {
+                Kind::Shims {
                     program,
                     size,
                     shims,

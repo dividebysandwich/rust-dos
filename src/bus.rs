@@ -438,7 +438,7 @@ pub struct Bus {
     /// The only fixes a `game_fixes` list allows, or None for all.
     pub game_fixes_only: Option<Vec<String>>,
     pub game_fixes_off: Vec<String>,
-    /// The fix of `game_fixes::Kind::Read` for each file DOS has read
+    /// The fix of `game_fixes::Kind::FileAtRead` for each file DOS has read
     /// that could have one (`game_fixes::read_candidate`), by the file's
     /// key (`DiskController::handle_key`) and size: None when its bytes
     /// aren't the game's. A cache of what the file holds, so save states

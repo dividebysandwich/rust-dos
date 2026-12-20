@@ -534,7 +534,7 @@ pub struct Process {
     /// Its open INF files and file queues (setupapi.rs).
     setupapi: crate::savestate::Since<{ setupapi::SAVED }, setupapi::State>,
     /// The game fix whose code a copy protection decrypts after the
-    /// program starts (`game_fixes::Kind::Win32Decrypted`), until it is
+    /// program starts (`game_fixes::Kind::PeAfterDecrypt`), until it is
     /// applied or given up (`decrypted_fix_call`): None for every other
     /// process, which is all that each call of the built-in DLLs looks
     /// at. A save state doesn't keep it. The protection decrypts the code
@@ -546,7 +546,7 @@ pub struct Process {
     pub(crate) decrypted_fix: Option<DecryptedFix>,
 }
 
-/// A game fix of `game_fixes::Kind::Win32Decrypted` that waits for its
+/// A game fix of `game_fixes::Kind::PeAfterDecrypt` that waits for its
 /// process's code (`Process::decrypted_fix`).
 #[derive(Clone, Debug)]
 pub(crate) struct DecryptedFix {
@@ -2067,7 +2067,7 @@ fn patch_at_load(cpu: &mut Cpu, path: &str, file: &[u8]) -> Option<Vec<u8>> {
     Some(patched)
 }
 
-/// The fix of `game_fixes::Kind::Win32Decrypted` for the program file
+/// The fix of `game_fixes::Kind::PeAfterDecrypt` for the program file
 /// `file`, read from `path` and loaded at `image_base`, that waits for
 /// the program's code: None when no fix is for it, or the fix's code
 /// isn't in one section of the file.
@@ -2127,7 +2127,7 @@ pub(crate) fn decrypted_fix_call(cpu: &mut Cpu, esp: u32) {
     let Some(fix) = crate::game_fixes::by_name(pending.name) else {
         return;
     };
-    let crate::game_fixes::Kind::Win32Decrypted { code, .. } = fix.kind else {
+    let crate::game_fixes::Kind::PeAfterDecrypt { code, .. } = fix.kind else {
         return;
     };
     let shipped = with_process(cpu, |process, bus| {

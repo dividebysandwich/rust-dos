@@ -689,7 +689,7 @@ fn win32s_program() -> (&'static str, usize) {
     FIXES
         .iter()
         .find_map(|fix| match fix.kind {
-            Kind::Win32Shims { program, size, .. } if fix.name == "lunicus-win32s" => {
+            Kind::Shims { program, size, .. } if fix.name == "lunicus-win32s" => {
                 Some((program, size))
             }
             _ => None,
