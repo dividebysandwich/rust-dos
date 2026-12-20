@@ -1996,17 +1996,16 @@ pub fn set_di_bits_to_device(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     // "SetDIBitsToDevice ys 1 cy 2, start 1 lines 2" and those by it).
     // Rows that start below the band are drawn as far down as the rows
     // asked for, once cut, are from the DIB's top ("ys 0 cy 2 start 4
-    // lines 4": 2 rows at 22, "ys 2 cy 1 start 5 lines 2": 1 at 22).
-    // Rows that all lie
-    // above it cut the height to 0 or less: it gives that height back, and
-    // a height under 0 draws as many rows up from the destination's, the
-    // row there taking row r0 and those above it the rows past the band
-    // ("ys 6 cy 2 start 0 lines 4": -2, and "ys 7 cy 1 start 0 lines 2":
-    // -5, in results-depth-win98se-86box.txt). Drawn so, it leaves error
-    // 87 as a mirrored StretchDIBits does, but for the first into a
-    // memory DC, and it counts as that DC's first ("first
-    // SetDIBitsToDevice ys 7 cy 1 start 0 lines 2 into"; rows in the band
-    // don't count). A height of 0 fails with error 87.
+    // lines 4": 2 rows at 22, "ys 2 cy 1 start 5 lines 2": 1 at 22). Rows
+    // that all lie above it cut the height to 0 or less: it gives that
+    // height back, and a height under 0 draws as many rows up from the
+    // destination's, the row there taking row r0 and those above it the
+    // rows past the band ("ys 6 cy 2 start 0 lines 4": -2, and
+    // "ys 7 cy 1 start 0 lines 2": -5, in results-depth-win98se-86box.txt).
+    // Drawn so, it leaves error 87 as a mirrored StretchDIBits does, but
+    // for the first into a memory DC, and it counts as that DC's first
+    // ("first SetDIBitsToDevice ys 7 cy 1 start 0 lines 2 into"; rows in
+    // the band don't count). A height of 0 fails with error 87.
     let (start, lines) = (start as i64, lines as i64);
     // The band's scan lines the DIB has, which Windows converts.
     let converted = lines.min((height - start).max(0)) as u32;

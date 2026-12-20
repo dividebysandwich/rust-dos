@@ -1817,32 +1817,31 @@ fn blit_marked(
                 // from a printer at another size, NOTSRCCOPY", "SRCCOPY,
                 // text red", in results-printer-win98se-86box.txt; in some
                 // runs as ones on some targets, for no reason the logs
-                // settle, README.md). Into
-                // a window's or a display DC it fails ("from a printer
-                // into a window: 0", "into a display DC: 0"); into a
-                // printer's it returns 1 ("into its own DC: 1", "into
-                // another DC of it: 1"). Into its own DC the printer reads
-                // as white paper: "printer Probe printer page 0 with it
-                // copied with BitBlt" is the page without the copy,
-                // "white paper copied onto the second with BitBlt" erases
-                // the second square, "with StretchBlt mirrored" all but
-                // its first column, and "with BitBlt NOTSRCCOPY" and
+                // settle, README.md). Into a window's or a display DC it
+                // fails ("from a printer into a window: 0", "into a display
+                // DC: 0"); into a printer's it returns 1 ("into its own DC:
+                // 1", "into another DC of it: 1"). Into its own DC the
+                // printer reads as white paper: "printer Probe printer page
+                // 0 with it copied with BitBlt" is the page without the
+                // copy, "white paper copied onto the second with BitBlt"
+                // erases the second square, "with StretchBlt mirrored" all
+                // but its first column, and "with BitBlt NOTSRCCOPY" and
                 // "SRCAND" leave it. Not every time: in the third pass of
                 // three logs one copy read what was drawn ("a square at
                 // 0,200 copied to 100,200", "with BitBlt NOTSRCCOPY"), and
                 // in results-printer-run6-win98se-86box.txt every copy
-                // printed something else; here always paper.
-                // From another DC of it the printer reads as black, drawn
-                // or not, but for a few stray bits that change from run
-                // to run ("a square, another DC of the printer copied onto
-                // blank paper with BitBlt", "stretched onto blank paper",
-                // "another DC that drew a square copied onto blank paper",
-                // "with NOTSRCCOPY", "with SRCPAINT", "mirrored", whose
-                // pages' bytes, "page 0.13 bytes", print a black square):
-                // here all black. These are the LaserJet's pages; the
-                // Canon's own DC isn't paper nor its other DC black
-                // ("page C0.4 bytes", "page C0.13 bytes"), and the
-                // emulator's printer follows the LaserJet.
+                // printed something else; here always paper. From another
+                // DC of it the printer reads as black, drawn or not, but
+                // for a few stray bits that change from run to run ("a
+                // square, another DC of the printer copied onto blank paper
+                // with BitBlt", "stretched onto blank paper", "another DC
+                // that drew a square copied onto blank paper", "with
+                // NOTSRCCOPY", "with SRCPAINT", "mirrored", whose pages'
+                // bytes, "page 0.13 bytes", print a black square): here all
+                // black. These are the LaserJet's pages; the Canon's own DC
+                // isn't paper nor its other DC black ("page C0.4 bytes",
+                // "page C0.13 bytes"), and the emulator's printer follows
+                // the LaserJet.
                 Some(dc::PRINTER) => {
                     how = match into {
                         Some(dc::MEMORY) if stretched && !mirrored && !section => BlitAction::Zeros,
