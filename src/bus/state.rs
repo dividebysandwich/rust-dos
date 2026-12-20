@@ -123,8 +123,8 @@ const WIN32_VERSION: u16 = 213;
 /// protected-mode CR4 saved across real-mode calls,
 /// `system::PM_CR4_SAVED`, and through 212 enhanced metafiles
 /// (`gdi32::Kind::EnhMetaFile`), DCs that something stretched into, the
-/// memory DCs a DC was blitted from and GDI's list of deleted DCs
-/// (`gdi32::dc::STRETCHED_SAVED`).
+/// memory DCs a DC was blitted from, GDI's list of deleted DCs and the
+/// LOGPEN each pen was made with (`gdi32::dc::STRETCHED_SAVED`).
 /// A state saved before 136 holds the built-in Windows' stubs in RAM
 /// with traps of 16-bit ids (`FE 3E lo hi`), which this one reads as
 /// 24-bit ones (`win32::trap`): the program would call other functions

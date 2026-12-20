@@ -150,15 +150,16 @@ pub struct Pen {
     pub dashes: Vec<u32>,
     /// The LOGPEN GetObject gives: lopnStyle, lopnWidth's x and y and
     /// lopnColor as made, which may differ from the pen drawn (`log`).
-    /// Empty for a stock pen.
-    pub log: Vec<u32>,
+    /// Empty for a stock pen, and for a pen of a state saved before
+    /// version 213, which had no LOGPEN.
+    pub log: Since<{ dc::STRETCHED_SAVED }, Vec<u32>>,
 }
 
 impl Pen {
     /// The LOGPEN GetObject gives. Windows 98 SE gives one for every pen,
     /// an ExtCreatePen one too (fixtures/probe-enh-metafile, EXTPEN.EXE).
     pub fn log(&self) -> [u32; 4] {
-        match self.log[..] {
+        match self.log.0[..] {
             [style, x, y, color] => [style, x, y, color],
             _ => [self.style, self.width as u32, 0, self.color],
         }
@@ -660,7 +661,7 @@ pub fn init(cpu: &mut Cpu) {
             pen: Pen {
                 style: PS_NULL,
                 width: 1,
-                log: vec![PS_NULL, 0, 0, 0xFF_FFFF],
+                log: Since(vec![PS_NULL, 0, 0, 0xFF_FFFF]),
                 ..Pen::default()
             },
         }),
@@ -1083,7 +1084,7 @@ fn make_pen(cpu: &mut Cpu, style: u32, width: u32, y: u32, color: u32) -> Option
                 style: if line >= PS_USERSTYLE { PS_SOLID } else { line },
                 width: (width as i32).abs(),
                 color: color & 0x03FF_FFFF,
-                log: vec![style & 0xFFFF, width, y, color],
+                log: Since(vec![style & 0xFFFF, width, y, color]),
                 ..Pen::default()
             },
         },
@@ -1140,7 +1141,7 @@ pub fn ext_create_pen(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
                 brush_style: b[0],
                 hatch: b[2],
                 dashes: Vec::new(),
-                log: vec![line, width, width, b[1]],
+                log: Since(vec![line, width, width, b[1]]),
             },
         },
     ))
