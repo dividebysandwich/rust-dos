@@ -211,6 +211,47 @@ mod tests {
         assert!(!win31::WIN31.has(Shim::GlobalFlagsWithoutLockCount));
     }
 
+    /// The catalogue in `docs/builtin-windows-architecture.md` ("Compatibility
+    /// shims") is where agents look for a shim before they write a fix, so a
+    /// shim missing from it, or a row whose sets or game fixes are out of date,
+    /// fails here.
+    #[test]
+    fn the_catalogue_lists_every_shim() {
+        let doc = include_str!("../../../docs/builtin-windows-architecture.md");
+        let start = doc.find("## Compatibility shims").expect("the catalogue's heading");
+        let section = &doc[start + 2..];
+        let section = &section[..section.find("\n## ").unwrap_or(section.len())];
+        let rows: Vec<Vec<&str>> = section
+            .lines()
+            .filter(|l| l.starts_with("| `"))
+            .map(|l| l.trim_matches('|').split(" | ").map(str::trim).collect())
+            .collect();
+        assert_eq!(rows.len(), Shim::ALL.len(), "one row for each shim");
+        for &shim in Shim::ALL {
+            let name = format!("`{shim:?}`");
+            let row = rows
+                .iter()
+                .find(|r| r[0] == name)
+                .unwrap_or_else(|| panic!("no row for {name}"));
+            let sets: Vec<String> = SETS
+                .iter()
+                .filter(|&&(_, set)| set.has(shim))
+                .map(|&(n, _)| format!("`{n}`"))
+                .collect();
+            assert_eq!(row[2], sets.join(", "), "sets of {name}");
+            let fixes: Vec<String> = crate::game_fixes::FIXES
+                .iter()
+                .filter(|f| match f.kind {
+                    crate::game_fixes::Kind::Win32Shims { shims, .. } => shims.has(shim),
+                    _ => false,
+                })
+                .map(|f| format!("`{}`", f.name))
+                .collect();
+            let fixes = if fixes.is_empty() { "none".to_string() } else { fixes.join(", ") };
+            assert_eq!(row[3], fixes, "game fixes of {name}");
+        }
+    }
+
     #[test]
     fn sets_go_by_their_names() {
         assert_eq!(by_name("Win31"), Some(win31::WIN31));

@@ -43,7 +43,11 @@ files and fixes every finding.
    writing one for a bug of the game's own, install the last official
    patch over a copy of this install (or use the GOG release), check
    that the bug shows there, and match those files. A fix for this
-   release as it is needs a maintainer's approval.
+   release as it is needs a maintainer's approval. For a game made for
+   Windows 3.1 or Win32s, look first for a shim that already gives the
+   behaviour it needs ("Compatibility shims" in
+   `docs/builtin-windows-architecture.md`); its game fix then only
+   names that shim.
 2. **Earlier issues.** List the repository's open and closed issues
    that name the game
    (`gh issue list --state all --limit 500 --search "<name>"`; without

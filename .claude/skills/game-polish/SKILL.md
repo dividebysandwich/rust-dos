@@ -251,7 +251,10 @@ Windows behavior, use real Windows or 86Box as specified in
 "Real systems booted in rust-dos" allows that: the same glitch there
 doesn't show that a real PC has it. If the real system does the same,
 it isn't a finding, unless the game needs an emulator workaround for a
-known game bug under `AGENTS.md`'s "Game fixes" rules.
+known game bug under `AGENTS.md`'s "Game fixes" rules. For a game made
+for Windows 3.1 or Win32s, look first for a shim that already gives the
+behaviour it needs ("Compatibility shims" in
+`docs/builtin-windows-architecture.md`).
 
 | Kind | What to look for |
 |---|---|
