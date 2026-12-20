@@ -522,12 +522,13 @@ On Windows for Workgroups each conversion of a DIB with 256 colours
 each of its colours to the system palette on every call, about 29 us a
 colour (a table of 2 took 0.09 ms at 1x1, of 16 0.50 ms, of 256 7.49
 ms), where Windows 98 SE's call took 0.25 ms. CreateDIBitmap without
-bits pays it too. DIB_PAL_COLORS, which needs no matching, took 7.1 ms
-less than DIB_RGB_COLORS. A logical palette selected in the DC makes it
-dearer still: with the window's DC and a palette of the table's
-colours selected in it, 63.9 ms, with another palette 107 ms, where
-Windows 98 SE took the same 6.84 ms. Bits of 24 and 32 bits,
-which GDI matches pixel by pixel, took a second a call.
+bits pays it too. A logical palette selected in the DC makes it dearer
+still: with the window's DC and a palette of the table's colours
+selected in it, 63.9 ms, with another palette 107 ms, where Windows 98
+SE took the same 6.84 ms. DIB_PAL_COLORS, which needs no matching, took
+20.39 ms with the table's palette selected, 43.5 ms less than
+DIB_RGB_COLORS with that palette and 7.1 ms less than with none. Bits of
+24 and 32 bits, which GDI matches pixel by pixel, took a second a call.
 
 RLE8 bits of 8 runs a line cost 7.5 ms, nearly all of it the colour
 table's, 279 ns a pixel and 1.8 us a line (a fit that misses the eight

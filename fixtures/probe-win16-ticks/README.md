@@ -144,6 +144,6 @@ came on time, so the German machine's late first call (275 ms) isn't
 Windows 3.1's rule. Two things differ with the machine: timeGetTime
 was 1554 ms ahead of GetTickCount here, where it was 4390 ms ahead on
 the German machine, which `Win31Ticks` copies; and GetTickCount read
-768 ms when the program started from `run=`, against 3844 to 3954 ms
-there, where the program was started by hand from a floppy. Neither
+714 to 768 ms when the programs started from `run=`, against 3844 to
+3954 ms there, where they were started by hand from a floppy. Neither
 probe shows which events the two clocks count from (#4006).
