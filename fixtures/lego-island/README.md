@@ -1,4 +1,6 @@
-# LEGO Island configuration
+# LEGO Island
+
+## Configuration
 
 The English CD release of LEGO Island includes CONFIG.EXE 1.0.0.1
 and MFC42.DLL 4.2.6068 in the application folder. No patch was applied.
@@ -25,3 +27,19 @@ with code 0. The table shows the frame hashes on main a0fb2a6972 from
 |---|---|
 | opened+300 | `b5a2a218e9dd809fd2c222912375548a` |
 | opened+1300 | `fa01ebe5c9321260f18ca7880463ec20` |
+
+## Game startup
+
+The startup plan runs the original launcher from the same installation.
+It uses the same machine at 150000 cycles. The disc and the two
+executables, MFC42, MSVCRT and LEGO1 are checked by hash. Keep the
+default installation and registry settings. Other installed files and
+the registry are not checked.
+
+```powershell
+rust-dos-lock shared --name lego-startup -- python fixtures/run.py fixtures/lego-island/startup.plan.json --setup game-voodoo3 --arg "installed=$drive" --arg "disc=$disc" --exe $exe --work $runs --name startup --no-state-cache
+```
+
+Check the D3DRM calls in `emulator.log` as well as the pictures. The
+first milestone is a successful QueryInterface followed by AddRef and
+CreateFrame. This scene does not establish that the game is playable.
