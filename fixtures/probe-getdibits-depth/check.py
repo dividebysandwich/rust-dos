@@ -193,19 +193,22 @@ def check_log(prefix, files):
             print(f"G{bpp}: table and indices {'as' if ok else 'differ from'} F{bpp}'s")
         else:
             # U lines: the 256x256 16-bit bitmap; V lines: 64x64 bitmaps
-            # of other kinds. A call that failed (Vw) is only reported.
+            # of other kinds. Only w, the 256x256 bitmap read with a 64x64
+            # header, may fail (#4417): its failed calls are only
+            # reported. Every other call must give all its lines.
             if kind == "U":
                 bpp, usage, bits = int(head[0][1]), head[1], head[2]
                 width, mark = 256, fields["mark"]
             else:
                 bpp, usage, bits = int(head[1]), "rgb", head[2]
                 width, mark = 64, "5555"
-            if fields["get"] == "0":
+            if fields["get"] == "0" and head[0] == "Vw":
                 print(f"{line[:22]}: failed, header left as set:"
                       f" {fields['sizeimage'] == 'aaaa' and fields['clrused'] == mark}")
                 continue
             image = (width * bpp + 31) // 32 * 4 * width
-            ok = (fields["clrused"] == mark and fields["clrimportant"] == "6666"
+            ok = (int(fields["get"]) == width
+                  and fields["clrused"] == mark and fields["clrimportant"] == "6666"
                   and fields["xpels"] == "7777" and fields["ypels"] == "8888"
                   and int(fields["sizeimage"], 16) == (0xAAAA if bits == "bits" else image)
                   and int(fields["written"]) == (1 << bpp if bpp <= 8 else 0))
