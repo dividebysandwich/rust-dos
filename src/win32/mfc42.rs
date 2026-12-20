@@ -136,6 +136,24 @@ static APIS: &[Api] = &[
     api("CreateCDC", 0, 0, |cpu, _| DC.create(cpu)),
     api("CreateTempDC", 0, 0, |cpu, _| TEMP_DC.create(cpu)),
     api("CreateTempGDI", 0, 0, |cpu, _| TEMP_OBJECT.create(cpu)),
+    api("CWinApp_GetProfileString", 3522, 4, profile_string),
+    api("CSingleLock_ctor", 521, 2, single_lock),
+    api("CSingleLock_Lock", 4167, 1, lock),
+    api("CSingleLock_Unlock", 6307, 0, unlock),
+    api("CEvent_ctor", 348, 4, event),
+    api("CEvent_dtor", 663, 0, drop_sync),
+    api("EventWait", 0, 1, event_wait),
+    api("EventRelease", 0, 0, event_release),
+    api("AfxBeginThread", 1105, 6, begin_thread),
+    api("ThreadEntry", 0, 1, thread_entry),
+    api("DeleteCDC", 0, 1, delete_dc_wrapper),
+    api("CDC_SelectFont", 0, 1, select_font),
+    api("CDC_SetBkColor", 0, 1, |cpu, args| {
+        change_attribute(cpu, args[0], super::gdi32::dc::set_bk_color)
+    }),
+    api("CDC_SetTextColor", 0, 1, |cpu, args| {
+        change_attribute(cpu, args[0], super::gdi32::dc::set_text_color)
+    }),
 ];
 
 // The ANSI runtime shares allocations with MSVCRT. A caller can
@@ -617,16 +635,79 @@ fn sync_object(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
 }
 fn drop_sync(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
     let obj = cpu.ecx();
-    if get(cpu, obj.wrapping_add(4)) != 0 {
-        super::fatal(
-            cpu,
-            "MFC42 destruction of a bound synchronization object",
-            None,
-        );
-        return None;
-    }
+    let handle = get(cpu, obj.wrapping_add(4));
     put(cpu, obj, state() + 0x1280);
+    if handle != 0 {
+        return task::start(cpu, task::MFC42, vec![CLOSE, obj, handle], 0);
+    }
     Some(0)
+}
+
+const LOCK: u32 = 32;
+const UNLOCK: u32 = 33;
+const EVENT: u32 = 34;
+const WAIT: u32 = 35;
+const CLOSE: u32 = 36;
+const BEGIN_THREAD: u32 = 37;
+const THREAD_ENTRY: u32 = 38;
+
+// CSingleLock dispatches through the synchronization object's
+// vtable. A program can supply its own critical section wrapper
+// with no kernel handle. Only a successful unlock clears ownership.
+fn single_lock(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let obj = cpu.ecx();
+    let handle = get(cpu, args[0].wrapping_add(4));
+    put(cpu, obj, args[0]);
+    put(cpu, obj.wrapping_add(4), handle);
+    put(cpu, obj.wrapping_add(8), 0);
+    if args[1] == 0 {
+        return Some(obj);
+    }
+    task::start(cpu, task::MFC42, vec![LOCK, obj, u32::MAX, 1], 0)
+}
+fn lock(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    task::start(cpu, task::MFC42, vec![LOCK, cpu.ecx(), args[0], 0], 0)
+}
+fn unlock(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
+    let obj = cpu.ecx();
+    if get(cpu, obj.wrapping_add(8)) == 0 {
+        return Some(1);
+    }
+    task::start(cpu, task::MFC42, vec![UNLOCK, obj], 0)
+}
+fn event(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let obj = cpu.ecx();
+    let table = state() + 0x12a0;
+    for (slot, name) in [(5, "EventWait"), (7, "EventRelease")] {
+        let callback = address(cpu, name);
+        put(cpu, table + slot * 4, callback);
+    }
+    put(cpu, obj, table);
+    let vars = vec![EVENT, obj, args[3], args[1], args[0], args[2]];
+    task::start(cpu, task::MFC42, vars, 0)
+}
+fn event_wait(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let handle = get(cpu, cpu.ecx().wrapping_add(4));
+    task::start(cpu, task::MFC42, vec![WAIT, handle, args[0]], 0)
+}
+fn event_release(_: &mut Cpu, _: &[u32]) -> Option<u32> {
+    // Unlocking an auto-reset event leaves it nonsignalled.
+    Some(1)
+}
+
+// The worker form of AfxBeginThread creates a suspended thread so
+// its priority and CWinThread fields are ready before the callback.
+fn begin_thread(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let obj = msvcrt::heap_alloc(cpu, 108)?;
+    cpu.bus.guest_fill(obj, 108, 0);
+    put(cpu, obj + 40, 1);
+    put(cpu, obj + 80, args[1]);
+    put(cpu, obj + 84, args[0]);
+    let vars = vec![BEGIN_THREAD, obj, args[2], args[3], args[4], args[5]];
+    task::start(cpu, task::MFC42, vars, 0)
+}
+fn thread_entry(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    task::start(cpu, task::MFC42, vec![THREAD_ENTRY, args[0], 0], 0)
 }
 
 fn string_bytes(cpu: &mut Cpu, obj: u32) -> Option<Vec<u8>> {
@@ -787,7 +868,7 @@ fn set_registry_key(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     Some(0)
 }
 
-fn profile_int(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+fn profile_data(cpu: &mut Cpu, args: &[u32]) -> Option<Vec<u8>> {
     use super::registry::{self, HKEY_CURRENT_USER, Open};
 
     let vendor = get(cpu, state() + 0x1118);
@@ -803,19 +884,35 @@ fn profile_int(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let path = format!("Software\\{vendor}\\{base}\\{section}");
     let registry = registry::get(cpu);
     let Open::Key(user) = registry.open(HKEY_CURRENT_USER, 0) else {
-        return Some(args[2]);
+        return None;
     };
     let (key, _) = registry.create(user, &path);
-    let Some(value) = registry.value(key, &name) else {
+    registry.value(key, &name).map(|value| value.data.clone())
+}
+fn profile_string(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let text = match profile_data(cpu, &args[1..]) {
+        Some(mut data) => {
+            data.truncate(data.iter().position(|&b| b == 0).unwrap_or(data.len()));
+            data
+        }
+        None if args[3] != 0 => msvcrt::cstr(cpu, args[3])?,
+        None => Vec::new(),
+    };
+    let nil = empty(cpu);
+    put(cpu, args[0], nil);
+    assign(cpu, args[0], &text)
+}
+fn profile_int(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let Some(data) = profile_data(cpu, args) else {
         return Some(args[2]);
     };
     // MFC reads up to four bytes even from non-DWORD entries.
     // The high bytes of short values are unspecified. Zero them.
     let mut bytes = [0; 4];
-    if value.data.len() > bytes.len() {
+    if data.len() > bytes.len() {
         return Some(args[2]);
     }
-    bytes[..value.data.len()].copy_from_slice(&value.data);
+    bytes[..data.len()].copy_from_slice(&data);
     Some(u32::from_le_bytes(bytes))
 }
 
@@ -1093,6 +1190,20 @@ impl GraphicsClass {
         let method = address(cpu, "GraphicsRuntimeClass");
         let factory = self.3.map_or(0, |f| address(cpu, f));
         put(cpu, table, method);
+        if self.0 != TEMP_OBJECT.0 {
+            for (slot, name) in [
+                (12, "CDC_SelectFont"),
+                (13, "CDC_SetBkColor"),
+                (14, "CDC_SetTextColor"),
+            ] {
+                let callback = address(cpu, name);
+                put(cpu, table + slot * 4, callback);
+            }
+        }
+        if self.0 == DC.0 {
+            let destroy = address(cpu, "DeleteCDC");
+            put(cpu, table + 4, destroy);
+        }
         put(cpu, class, name);
         put(cpu, class + 4, self.2);
         put(cpu, class + 8, 0xffff);
@@ -1116,6 +1227,18 @@ fn dc_ctor(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
     let obj = cpu.ecx();
     DC.init(cpu, obj);
     cpu.bus.guest_fill(obj.wrapping_add(4), 12, 0);
+    Some(obj)
+}
+// The scalar deleting destructor owns a memory DC until Detach.
+fn delete_dc_wrapper(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let obj = cpu.ecx();
+    let dc = detach_graphics(cpu, DCS);
+    if dc != 0 {
+        super::gdi32::dc::delete_dc(cpu, &[dc])?;
+    }
+    if args[0] & 1 != 0 {
+        msvcrt::heap_free(cpu, obj);
+    }
     Some(obj)
 }
 fn attach_graphics(cpu: &mut Cpu, handle: u32, map: u32) -> Option<u32> {
@@ -1166,14 +1289,28 @@ fn gdi_delete(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
     }
     super::gdi32::delete_object(cpu, &[handle])
 }
-fn background_mode(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+// A CDC can measure with a different context from the one it draws
+// into. Both get the new attribute. The old value comes from the
+// attribute context, including the previous font handle.
+fn change_attribute(cpu: &mut Cpu, value: u32, apply: Handler) -> Option<u32> {
     let obj = cpu.ecx();
     let draw = get(cpu, obj.wrapping_add(4));
     let attr = get(cpu, obj.wrapping_add(8));
     if draw != attr {
-        super::gdi32::dc::set_bk_mode(cpu, &[draw, args[0]])?;
+        apply(cpu, &[draw, value])?;
     }
-    super::gdi32::dc::set_bk_mode(cpu, &[attr, args[0]])
+    apply(cpu, &[attr, value])
+}
+fn background_mode(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    change_attribute(cpu, args[0], super::gdi32::dc::set_bk_mode)
+}
+fn select_font(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    if args[0] == 0 {
+        return Some(0);
+    }
+    let handle = get(cpu, args[0].wrapping_add(4));
+    let old = change_attribute(cpu, handle, super::gdi32::dc::select_object)?;
+    from_handle(cpu, old, GDI_OBJECTS)
 }
 fn clear_temporaries(cpu: &mut Cpu) {
     for map in [TEMP_WINDOWS, TEMP_DCS, TEMP_GDI] {
@@ -1419,6 +1556,96 @@ pub fn step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
             )
         }
         (STYLE, _) => Next::Done(1),
+        (LOCK, 0) => {
+            let sync = get(cpu, obj);
+            member(cpu, sync, 5, &[t.var(2)], 1)
+        }
+        (LOCK, 1) => {
+            put(cpu, obj.wrapping_add(8), value);
+            Next::Done(if t.var(3) != 0 { obj } else { value })
+        }
+        (UNLOCK, 0) => {
+            let sync = get(cpu, obj);
+            member(cpu, sync, 7, &[], 1)
+        }
+        (UNLOCK, 1) => {
+            if value != 0 {
+                put(cpu, obj.wrapping_add(8), 0);
+            }
+            Next::Done(value)
+        }
+        (EVENT, 0) => Next::call(
+            super::kernel32::address_of(cpu, "CreateEventA"),
+            &t.vars[2..],
+            1,
+        ),
+        (EVENT, 1) => {
+            put(cpu, obj.wrapping_add(4), value);
+            Next::Done(obj)
+        }
+        (WAIT, 0) => Next::call(
+            super::kernel32::address_of(cpu, "WaitForSingleObject"),
+            &[obj, t.var(2)],
+            1,
+        ),
+        (WAIT, 1) => Next::Done(u32::from(value == 0)),
+        (CLOSE, 0) => Next::call(
+            super::kernel32::address_of(cpu, "CloseHandle"),
+            &[t.var(2)],
+            1,
+        ),
+        (BEGIN_THREAD, 0) => Next::call(
+            super::kernel32::address_of(cpu, "CreateThread"),
+            &[
+                t.var(5),
+                t.var(3),
+                address(cpu, "ThreadEntry"),
+                obj,
+                4,
+                obj + 48,
+            ],
+            1,
+        ),
+        (BEGIN_THREAD, 1) if value == 0 => {
+            msvcrt::heap_free(cpu, obj);
+            Next::Done(0)
+        }
+        (BEGIN_THREAD, 1) => {
+            put(cpu, obj + 44, value);
+            Next::call(
+                super::kernel32::address_of(cpu, "SetThreadPriority"),
+                &[value, t.var(2)],
+                2,
+            )
+        }
+        (BEGIN_THREAD, 2) if t.var(4) & 4 == 0 => {
+            let handle = get(cpu, obj + 44);
+            Next::call(
+                super::kernel32::address_of(cpu, "ResumeThread"),
+                &[handle],
+                3,
+            )
+        }
+        (BEGIN_THREAD, _) => Next::Done(obj),
+        (THREAD_ENTRY, 0) => {
+            let target = get(cpu, obj + 84);
+            let param = get(cpu, obj + 80);
+            Next::call(target, &[param], 1)
+        }
+        (THREAD_ENTRY, 1) if get(cpu, obj + 40) == 0 => Next::Done(value),
+        (THREAD_ENTRY, 1) => {
+            t.set(2, value);
+            let handle = get(cpu, obj + 44);
+            Next::call(
+                super::kernel32::address_of(cpu, "CloseHandle"),
+                &[handle],
+                2,
+            )
+        }
+        (THREAD_ENTRY, 2) => {
+            msvcrt::heap_free(cpu, obj);
+            Next::Done(t.var(2))
+        }
         (RUN, 0) => {
             t.set(2, 0);
             Next::call(

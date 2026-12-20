@@ -1,0 +1,38 @@
+separate=0 text old=112233 draw=123456 attr=123456
+background old=445566 draw=345678 attr=345678
+font old draw=1 attr=1 new=1,1
+restore=1
+separate=1 text old=778899 draw=123456 attr=123456
+background old=abcdef draw=345678 attr=345678
+font old draw=0 attr=1 new=1,1
+restore=1
+detach=1 free=1 balanced=1 self=1 live=1
+detach=0 free=1 balanced=1 self=1 live=0
+detach=1 free=0 balanced=1 self=1 live=1
+fields=0,0
+detach=0 free=0 balanced=1 self=1 live=0
+fields=0,0
+ctor=1 object=1 handle=0 held=0 next=77 calls=0
+denied=0 held=0 calls=1 timeout=27
+granted=1 held=1 calls=2 timeout=31
+refused=0 held=1 calls=1
+released=1 held=0 calls=2
+again=1 held=0 calls=2
+initial=1 calls=3 infinite=1
+event=1 handle=1
+initial=1 reset=1
+handle=1 lock=1 held=1
+release=1 held=0
+after release signaled=0
+closed=1
+default=fallback self=1
+text=sample len=6
+null len=0
+thread=1 balanced=1
+other=1 arg=1 priority=1
+handle priority=1 auto=1
+id offset=48
+param offset=80
+fn offset=84
+exit=42 original closed=1
+done
