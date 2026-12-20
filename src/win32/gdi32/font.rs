@@ -1034,7 +1034,6 @@ fn raster_glyphs(key: Key, r: &Raster) -> Glyphs {
                     stride: 1,
                     advance: w + made_bold as i32,
                     offset: 0,
-                    ..Glyph::default()
                 };
             }
             let body = w - 1 - native_bold as i32;
@@ -1043,7 +1042,6 @@ fn raster_glyphs(key: Key, r: &Raster) -> Glyphs {
                 stride: 1,
                 advance: w + made_bold as i32,
                 offset: 0,
-                ..Glyph::default()
             }
         })
         .collect();
@@ -1150,7 +1148,6 @@ fn truetype_glyphs(key: Key, s: &truetype::Size, outline: Option<&Ttf>) -> Glyph
                 stride: 1,
                 advance: w,
                 offset: 0,
-                ..Glyph::default()
             }
         })
         .collect();
@@ -1219,7 +1216,6 @@ fn make_glyphs(key: Key, outline: Option<&Ttf>) -> Glyphs {
             stride: 1,
             advance,
             offset,
-            ..Glyph::default()
         });
     }
     Glyphs {
@@ -1279,10 +1275,7 @@ const CACHE_BYTES: usize = 64 << 20;
 impl Glyphs {
     /// The bytes its glyphs' bits take.
     fn bytes(&self) -> usize {
-        self.glyphs
-            .iter()
-            .map(|g| 8 * g.rows.len())
-            .sum()
+        self.glyphs.iter().map(|g| 8 * g.rows.len()).sum()
     }
 }
 
@@ -1733,7 +1726,6 @@ fn file_glyphs(f: &Fnt, x_scale: i32, y_scale: i32, bold: bool) -> Rc<Glyphs> {
                     stride: 1,
                     advance: g.width * x_scale + bold as i32,
                     offset: 0,
-                    ..Glyph::default()
                 }
             })
             .collect();
@@ -2146,7 +2138,6 @@ fn unifont_cjk(size: CjkSize, c: u16) -> Option<Glyph> {
         stride: 1,
         advance: width + size.bold as i32,
         offset: 0,
-        ..Glyph::default()
     })
 }
 
