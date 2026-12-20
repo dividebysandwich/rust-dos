@@ -204,10 +204,13 @@ rust-dos-lock shared --name mfc42-save -- python fixtures/run.py fixtures/sorry/
 Choose Save Game from Options. Click the first slot and type `test`.
 The first key gives focus to the window. The other three append to
 the initial slot label. Click Okay to save. Dismiss Game Saved! with
-OK, choose Load Game and check that the first slot has the new
+OK and return to the board from Options. Draw the 1 and move a red
+pawn from Start. Check the pawn on the track at `moved`. Reopen the
+book and choose Load Game. Check that the first slot has the new
 label. Select it and click Okay. Look for the second file open,
-archive reads and close in the log. On Options, click Okay again to
-return to the board.
+archive reads and close in the log. On Options, click Okay again.
+At `resumed` all four red pawns should be back in Start with the 1
+showing. At `next` the same pawn should be back on the track.
 
 The separate load scene starts with no saves. It checks the first
 Load Game click without requiring Save Game to work. All ten slots

@@ -97,6 +97,16 @@ static void check(DWORD *self,UINT msg,WPARAM wp,LPARAM lp) {
 }
 static DWORD __fastcall method(DWORD *self,DWORD unused,UINT msg,
                                WPARAM wp,LPARAM lp) {
+  if(msg==WM_APP+5) {
+    HWND h=(HWND)self[8];
+    MSG *m=(MSG *)zero(3021,NULL);
+    BOOL ok=DestroyWindow(h);
+    line("destroy=%d detached=%d retained=%d msg=%d",ok,!self[8],
+         m->hwnd==h,m->message==msg && m->wParam==wp && m->lParam==lp);
+    m=(MSG *)zero(3021,NULL);
+    line("again=%d hwnd=%d msg=%d",m==first,m->hwnd==h,m->message==msg);
+    return 17;
+  }
   if(msg==WM_SYSKEYDOWN || msg==WM_APP+4 || msg==WM_KEYDOWN) {
     check(self,msg,wp,lp);
     if(msg==WM_SYSKEYDOWN) {
@@ -130,6 +140,8 @@ static DWORD __fastcall init(DWORD *self) {
   if (GetMessageA(&m,(HWND)top[8],WM_KEYDOWN,WM_KEYDOWN))
     DispatchMessageA(&m);
   line("after=%d",first && !first->message && !first->hwnd);
+  SendMessageA((HWND)child[8],WM_APP+5,37,96);
+  line("outside after destroy=%d",!first->message && !first->hwnd);
   DestroyWindow((HWND)top[8]);
   zero(818,child);
   zero(818,top);

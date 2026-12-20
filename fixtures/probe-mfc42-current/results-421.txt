@@ -8,4 +8,7 @@ restored=1
 msg=260 same=1 hwnd=1 code=1 wp=1 lp=1 time=1 pt=1
 msg=256 same=1 hwnd=1 code=1 wp=1 lp=1 time=1 pt=1
 after=1
+destroy=1 detached=1 retained=1 msg=1
+again=1 hwnd=1 msg=1
+outside after destroy=1
 done

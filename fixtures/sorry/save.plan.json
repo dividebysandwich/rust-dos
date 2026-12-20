@@ -440,6 +440,86 @@
     {
      "type": "mouse",
      "action": "click",
+     "x": 405,
+     "y": 438
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "board",
+    "ms": 45500,
+    "limit_ms": 447500
+   },
+   "shot": "before",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 278,
+     "y": 162
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "board",
+    "ms": 50500,
+    "limit_ms": 452500
+   },
+   "shot": "draw",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 350,
+     "y": 84
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "board",
+    "ms": 52500,
+    "limit_ms": 454500
+   },
+   "shot": "selected",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 389,
+     "y": 78
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "board",
+    "ms": 85000,
+    "limit_ms": 487000
+   },
+   "shot": "moved",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 114,
+     "y": 319
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "board",
+    "ms": 90000,
+    "limit_ms": 492000
+   },
+   "shot": "reopen",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
      "x": 330,
      "y": 298
     }
@@ -448,8 +528,8 @@
   {
    "after": {
     "wait": "board",
-    "ms": 44500,
-    "limit_ms": 446500
+    "ms": 95000,
+    "limit_ms": 497000
    },
    "shot": "load",
    "input": [
@@ -464,8 +544,8 @@
   {
    "after": {
     "wait": "board",
-    "ms": 47000,
-    "limit_ms": 449000
+    "ms": 98000,
+    "limit_ms": 500000
    },
    "shot": "savedslot",
    "input": [
@@ -480,8 +560,8 @@
   {
    "after": {
     "wait": "board",
-    "ms": 55000,
-    "limit_ms": 457000
+    "ms": 106000,
+    "limit_ms": 508000
    },
    "shot": "restored",
    "input": [
@@ -496,10 +576,42 @@
   {
    "after": {
     "wait": "board",
-    "ms": 62000,
-    "limit_ms": 464000
+    "ms": 113000,
+    "limit_ms": 515000
    },
-   "shot": "resumed"
+   "shot": "resumed",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 350,
+     "y": 84
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "board",
+    "ms": 115000,
+    "limit_ms": 517000
+   },
+   "shot": "pick",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 389,
+     "y": 78
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "board",
+    "ms": 127000,
+    "limit_ms": 529000
+   },
+   "shot": "next"
   }
  ],
  "click_settle_ms": 50

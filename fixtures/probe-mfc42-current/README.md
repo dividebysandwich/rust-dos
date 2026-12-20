@@ -6,7 +6,10 @@ through the old pointer before calling GetCurrentMessage again.
 Also post and dispatch an ordinary key. Check the message fields,
 the time and position of the last retrieved message, and whether
 the same pointer is reused. Outside the callbacks check the window
-and message number.
+and message number. Finally, let the child destroy its own window
+inside another handler. Check the original HWND and message after
+the CWnd detaches, through both the retained pointer and a fresh
+query. Check that they clear after the handler returns.
 
 Use an x86 Visual Studio 2019 developer command prompt with PowerShell.
 Set `$src` to this folder, `$build` to an empty private folder,
@@ -26,4 +29,4 @@ rust-dos-lock shared --name mfc-current -- python "$root/tools/guest_probe.py" -
 
 The two runs produced `results-win98se.txt` and `results-421.txt`.
 The first line reports the file version from the loaded module in
-the guest. Compare the remaining 10 lines for behaviour.
+the guest. Compare the remaining 13 lines for behaviour.
