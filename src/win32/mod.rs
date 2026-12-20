@@ -2332,7 +2332,11 @@ pub(crate) fn create_process_from(
     // stack base, including the return address. Without that room,
     // Comanche Gold writes across the top into a DirectDraw object.
     // See fixtures/probe-win98-entry-stack.
-    let entry_size = if !win16 && version::is_98(cpu) { 452 } else { 4 };
+    let entry_size = if !win16 && version::current(cpu) == version::WindowsVersion::Win98Se {
+        452
+    } else {
+        4
+    };
     let esp = loaded.stack_top - entry_size;
     process.memory.write_32(&mut cpu.bus, esp, return_address);
     cpu.bus.log_string(&format!(
