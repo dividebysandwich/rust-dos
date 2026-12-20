@@ -551,6 +551,43 @@ fn start_in(
     c.com(a, l, DD, DD_SET_DISPLAY_MODE, args)
 }
 
+// On Windows 98 SE the HAL device queried on Surface1 shares its
+// count and cannot be upgraded to Device2 (#4465). See
+// fixtures/probe-d3d-surface-device.
+#[test]
+fn a_surface_device_counts_on_the_surface_and_refuses_device2() {
+    const IID_DEVICE2: u32 = 0x190;
+    let mut d = data();
+    guid(
+        &mut d,
+        IID_DEVICE2,
+        0x9328_1501,
+        0x8CF8,
+        0x11D0,
+        [0x89, 0xAB, 0x00, 0xA0, 0xC9, 0x05, 0x41, 0x29],
+    );
+    target_desc(&mut d, DESC, 108, 64, 64);
+    let (exe, data) = program(&[USER32, DDRAW], &d, |a, l| {
+        let mut c = Calls { next: 0 };
+        start(a, l, &mut c, false, false)?;
+        let args = [Arg::At(DESC), Arg::At(TARGET), Arg::I(0)];
+        c.com(a, l, DD, DD_CREATE_SURFACE, &args)?;
+        let args = [Arg::At(IID_HAL), Arg::At(DEVICE1)];
+        c.com(a, l, TARGET, QUERY_INTERFACE, &args)?;
+        let args = [Arg::At(IID_DEVICE2), Arg::At(DEVICE)];
+        c.com(a, l, DEVICE1, QUERY_INTERFACE, &args)?;
+        c.com(a, l, DEVICE1, 1, &[])?;
+        c.com(a, l, TARGET, 2, &[])?;
+        c.com(a, l, DEVICE1, 2, &[])?;
+        c.com(a, l, DEVICE1, 2, &[])?;
+        finish(a, l)
+    });
+    let mut cpu = machine("surface_device", exe);
+    run_until_done(&mut cpu, data);
+    assert_eq!(&results(&cpu, data, 11)[4..], &[0, 0, 0x8007_0057, 3, 2, 1, 0]);
+    assert_eq!(peek(&cpu, data + DEVICE), 0);
+}
+
 /// Direct3D 7: a device on a 64x64 surface, three vertices with normals
 /// put through the transform and a directional light by
 /// ProcessVertices into a buffer of screen vertices, which DrawPrimitiveVB

@@ -1115,7 +1115,8 @@ pub struct Object {
     pub pid: u32,
     pub ifaces: Vec<Iface>,
     /// The DirectDraw object it was made by, or 0, and the interface of
-    /// it the program made it through (GetDDInterface's).
+    /// it the program made it through (GetDDInterface's). A device
+    /// made through Surface1 records that interface as its creator.
     pub owner: u32,
     pub creator: u32,
     /// Whether it holds a reference on `creator`: what IDirectDraw4 and
@@ -1337,6 +1338,10 @@ pub fn add_ref(cpu: &mut Cpu, address: u32) -> u32 {
                 return add_ref(cpu, counted);
             }
             i.refs += 1;
+            if i.vtable == V_DEVICE1 as u32 && object.creator != 0 {
+                let target = object.creator;
+                return add_ref(cpu, target);
+            }
             i.reported_refs()
         }
         None => 0,
@@ -1376,10 +1381,14 @@ pub fn release(cpu: &mut Cpu, address: u32) -> u32 {
         // Retained Mode offset on final release (special_target).
         return refs;
     }
+    // Count the device separately so we can dispose of its private
+    // state while the caller still owns the surface. The count the
+    // caller sees is the surface's, including on the last Release.
+    let target = (i.vtable == V_DEVICE1 as u32 && object.creator != 0).then_some(object.creator);
     if object.refs() == 0 {
         unreferenced(cpu, id);
     }
-    refs
+    target.map_or(refs, |surface| release(cpu, surface))
 }
 
 /// The two texture interfaces can count on different surface
