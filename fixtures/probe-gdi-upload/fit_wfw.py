@@ -288,9 +288,11 @@ def fit_more(c, bpp, mach, v_path, u_path):
                 best = (worst, took, coef)
         worst, took, coef = best
         a[:, 3] = [(took >> i) & 1 for i in range(len(y))]
-        # A fixed cost of a step or more is steps every case took, which
-        # the shim leaves out (#4731): take them out of it.
-        while coef[0] > step / 2:
+        # A fixed cost of a step or more is taken as one step more that
+        # every case took, which the shim leaves out (#4731). Whether a
+        # call took the step at all isn't logged, so this stops at one;
+        # what is left stays in the fixed cost (#4757).
+        if coef[0] > step / 2:
             coef[0] -= step
             a[:, 3] += 1
         coef = np.append(coef, step)

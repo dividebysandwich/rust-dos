@@ -118,9 +118,11 @@ pub struct Model {
     /// gives; which of the two made it dear wasn't shown. It misses the
     /// other cases by 1.4 to 9.5% at 8 and 16 bits a pixel, and by up to
     /// 32% at 32 bits on both machines, where no such fit came closer
-    /// (#4757). A fixed cost of a step or more is steps the cases took,
-    /// which `fit_wfw.py` takes out, as the shim leaves the step out
-    /// (#4731): at 32 bits that leaves a fixed cost below 0.
+    /// (#4757). `fit_wfw.py` takes one step (#4731) out of a fixed cost
+    /// of a step or more, as one every case took; at 32 bits what is left
+    /// is 6.4 ms on the 486 and 0.53 ms on the Pentium II, which no probe
+    /// explains, and which the shim charges. No source smaller than
+    /// 96x48 was scaled.
     scale_bitmap: [f64; 3],
     /// Uncompressed bits into a monochrome bitmap: a call, a colour of
     /// the table, a line, and a pixel of 1, 4 and 8 bits (`mono`).
@@ -222,7 +224,7 @@ const I486_32: Model = Model {
     ],
     skip: 292.0,
     scale: [14_200.0, 195.7, 282.2],
-    scale_bitmap: [-935_700.0, 2_012.2, 364.6],
+    scale_bitmap: [6_368_700.0, 2_012.2, 364.6],
     mono: Mono {
         call: 43_513.4,
         color: 595.0,
@@ -319,7 +321,7 @@ const PENTIUM_II_32: Model = Model {
     ],
     skip: 29.9,
     scale: [87_800.0, 0.9, 67.1],
-    scale_bitmap: [-88_100.0, 154.4, 21.0],
+    scale_bitmap: [528_400.0, 154.4, 21.0],
     mono: Mono {
         call: 3_485.6,
         color: 37.0,

@@ -690,17 +690,19 @@ with the two logs as its third and fourth arguments prints the costs
   at 8 and 16 bits on both machines, and up to 32% at 32 bits.
 - RLE parts to the window: the model's whole lines of the part and
   `skip` give RLE8 on the 486 at 8 bits within 4% (RLE4's 16x16 parts
-  took 7 to 13% less than that on both machines), but a 16x16 part took up to
+  took 7 to 15% less than that on the 486 and 5 to 25% more on the
+  Pentium II), but a 16x16 part took up to
   21% less at 32 bits and 20% more on the Pentium II at 16 bits. The
   RLE pictures hold encoded runs alike on every line, so what a literal
   packet or a delta below the part takes wasn't timed.
-- CreateDIBitmap with CBM_INIT of 1-bit bits on the screen's DC took,
-  beyond CreateDIBitmap without it and SetDIBits, 22 us and 305 ns a
-  pixel on the 486 and 0.7 us and 7.8 ns on the Pentium II
-  (`mono_init_rgb1_*` of `m-*-trio64-w16-8-wfw311.txt`). The probe
-  doesn't read what bitmap CreateDIBitmap made, and the extra is as
-  large as a conversion to the display's format, so `dib_costs.rs`
-  keeps Windows 98's time for CBM_INIT into a monochrome bitmap (#4757).
+- CreateDIBitmap with CBM_INIT of 1-bit black-and-white bits on the
+  screen's DC took 24.06 ms more than without it at 416x158 on the 486
+  at 8 bits, where SetDIBits of the same bits into a bitmap of the
+  display's format took 23.58 (`mono_init_rgb1_*`, `mono_empty_rgb1_*`
+  of `m-*-trio64-w16-8-wfw311.txt`; within 8% on the Pentium II).
+  `dib_costs.rs` charges that conversion for it. The probe didn't read
+  which bitmap CreateDIBitmap made, nor time other depths or DCs
+  (#4757).
 - Into a monochrome bitmap, uncompressed bits took 57 us a call, 1.76 us
   a colour of the table, 0.91 us a line and 58, 314 and 322 ns a pixel
   of 1, 4 and 8 bits, within 1.7% at six sizes (`mono_rgb*`): 3.98 ms
