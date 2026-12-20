@@ -1840,6 +1840,7 @@ fn changed_settings() -> Settings {
         almanac_auto: true,
         rewind: true,
         rewind_memory: 512,
+        rewind_interval_ms: 2000,
         idle_skip: false,
         idle_hint: true,
         game_fixes: false,

@@ -1,7 +1,8 @@
 //! Rewind: the machine's states of the last minutes, to go back through
-//! (held Alt+F11). A state is taken every half second of emulated time;
-//! the newest is kept whole, and each one before it as what it takes to
-//! go back to it from the one after: a delta.
+//! (held Alt+F11). A state is taken every `rewind_interval` of emulated
+//! time (half a second by default); the newest is kept whole, and each
+//! one before it as what it takes to go back to it from the one after: a
+//! delta.
 //!
 //! A delta goes section by section (see machine.rs) and block by block:
 //! a block that didn't change is marked so, and one that did is kept XOR
@@ -175,15 +176,19 @@ impl History {
         Self { latest: None, deltas: VecDeque::new(), bytes: 0, budget }
     }
 
-    /// Keep `state`, of emulated time `at_ns`, as the newest.
-    pub fn push(&mut self, at_ns: u64, state: Vec<u8>) {
-        if let Some((before, latest)) = self.latest.take() {
+    /// Keep `state`, of emulated time `at_ns`, as the newest. Returns the
+    /// newest before it, now kept as a delta, whose memory can take the
+    /// next state (`save_into`).
+    pub fn push(&mut self, at_ns: u64, state: Vec<u8>) -> Option<Vec<u8>> {
+        let spent = self.latest.take().map(|(before, latest)| {
             let back = delta(&latest, &state);
             self.bytes += back.len();
             self.deltas.push_back((before, back));
-        }
+            latest
+        });
         self.latest = Some((at_ns, state));
         self.trim();
+        spent
     }
 
     /// Drop the oldest states until they all fit the budget.
@@ -215,10 +220,11 @@ impl History {
         self.latest.as_ref().map(|(at, state)| (*at, state.as_slice()))
     }
 
-    pub fn clear(&mut self) {
-        self.latest = None;
+    /// Drop every state. Returns the newest, for its memory.
+    pub fn clear(&mut self) -> Option<Vec<u8>> {
         self.deltas.clear();
         self.bytes = 0;
+        self.latest.take().map(|(_, state)| state)
     }
 
     pub fn set_budget(&mut self, budget: usize) {
@@ -242,10 +248,21 @@ impl History {
 }
 
 /// A `History` on a thread of its own, which packs the states the machine
-/// hands it while the machine runs on.
+/// hands it while the machine runs on. The thread hands back the memory
+/// of each state it is done with, for the next state to be written into
+/// (`buffer`): a state of a machine with a 3D card takes 100 MB or more,
+/// and memory fresh from the system is faulted in page by page as it is
+/// written, on the machine's thread.
 #[cfg(not(target_arch = "wasm32"))]
 pub struct Rewinder {
     tx: std::sync::mpsc::SyncSender<Message>,
+    /// The memory of states the thread is done with.
+    spent: std::sync::mpsc::Receiver<Vec<u8>>,
+    /// The states handed over and not packed yet.
+    packing: std::sync::Arc<std::sync::atomic::AtomicUsize>,
+    /// The length of the last state handed over: the memory the next one
+    /// starts with when no spent one is back.
+    last_len: std::cell::Cell<usize>,
 }
 
 #[cfg(not(target_arch = "wasm32"))]
@@ -259,34 +276,80 @@ enum Message {
 #[cfg(not(target_arch = "wasm32"))]
 impl Rewinder {
     pub fn start(budget: usize) -> Self {
-        // One state waiting at most: a machine that takes them faster than
-        // they are packed skips some.
+        use std::sync::atomic::Ordering;
         let (tx, rx) = std::sync::mpsc::sync_channel::<Message>(1);
+        let (spent_tx, spent) = std::sync::mpsc::channel();
+        let packing = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let packed = packing.clone();
         std::thread::spawn(move || {
             let mut history = History::new(budget);
             for message in rx {
                 match message {
-                    Message::Push(at_ns, state) => history.push(at_ns, state),
+                    Message::Push(at_ns, state) => {
+                        // The memory goes back first, so that it is there
+                        // for the state taken once this one is packed.
+                        if let Some(done) = history.push(at_ns, state) {
+                            let _ = spent_tx.send(done);
+                        }
+                        packed.fetch_sub(1, Ordering::Release);
+                    }
                     Message::StepBack(reply) => {
                         let _ = reply.send(history.step_back().map(|(at, state)| (at, state.to_vec())));
                     }
-                    Message::Clear => history.clear(),
+                    Message::Clear => {
+                        if let Some(done) = history.clear() {
+                            let _ = spent_tx.send(done);
+                        }
+                    }
                     Message::Budget(bytes) => history.set_budget(bytes),
                 }
             }
         });
-        Self { tx }
+        Self { tx, spent, packing, last_len: std::cell::Cell::new(0) }
     }
 
-    /// Hand over a state, unless the last one is still being packed.
-    /// Returns whether it was taken.
+    /// Whether the thread has packed every state handed to it. A state
+    /// taken while it hasn't would wait, or be dropped (`offer`), so the
+    /// machine doesn't take one then.
+    pub fn idle(&self) -> bool {
+        self.packing.load(std::sync::atomic::Ordering::Acquire) == 0
+    }
+
+    /// Memory for the next state to be written into (`save_into`): a
+    /// spent state's, or else as much as the last state took.
+    pub fn buffer(&self) -> Vec<u8> {
+        // More than one is back only after the states were dropped; one is
+        // enough.
+        let mut buffer = None;
+        while let Ok(spent) = self.spent.try_recv() {
+            buffer = Some(spent);
+        }
+        buffer.unwrap_or_else(|| Vec::with_capacity(self.last_len.get()))
+    }
+
+    /// Hand over a state, unless the last one is still waiting to be
+    /// packed. Returns whether it was taken.
     pub fn offer(&self, at_ns: u64, state: Vec<u8>) -> bool {
-        self.tx.try_send(Message::Push(at_ns, state)).is_ok()
+        use std::sync::atomic::Ordering;
+        let len = state.len();
+        self.packing.fetch_add(1, Ordering::AcqRel);
+        let taken = self.tx.try_send(Message::Push(at_ns, state)).is_ok();
+        if taken {
+            self.last_len.set(len);
+        } else {
+            self.packing.fetch_sub(1, Ordering::AcqRel);
+        }
+        taken
     }
 
     /// Hand over a state, waiting for the thread to take it.
     pub fn push(&self, at_ns: u64, state: Vec<u8>) {
-        let _ = self.tx.send(Message::Push(at_ns, state));
+        use std::sync::atomic::Ordering;
+        self.last_len.set(state.len());
+        self.packing.fetch_add(1, Ordering::AcqRel);
+        if self.tx.send(Message::Push(at_ns, state)).is_err() {
+            self.packing.fetch_sub(1, Ordering::AcqRel);
+        }
     }
 
     /// The state before the newest, which becomes the newest, with its
@@ -404,5 +467,28 @@ mod tests {
             assert_eq!(s, states[last].as_slice());
         }
         assert_eq!(last, 20 - kept, "the oldest went");
+    }
+
+    // The thread hands back the memory of the state a newer one replaced,
+    // which the next state is written into, and says when it has packed
+    // all it was given.
+    #[test]
+    fn the_thread_hands_back_the_memory_of_each_state_it_is_done_with() {
+        let rewinder = Rewinder::start(usize::MAX);
+        let first = state(&[(b"RAM ", noise(1, 50_000))]);
+        let at = first.as_ptr();
+        rewinder.push(1, first);
+        rewinder.push(2, state(&[(b"RAM ", noise(2, 50_000))]));
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+        while !rewinder.idle() {
+            assert!(std::time::Instant::now() < deadline, "the thread packs the states");
+            std::thread::yield_now();
+        }
+        let buffer = rewinder.buffer();
+        assert_eq!(buffer.as_ptr(), at, "the first state's memory came back");
+        assert!(buffer.capacity() >= 50_010);
+        // With none back, the memory is as long as the last state.
+        assert!(rewinder.buffer().capacity() >= 50_010);
+        assert_eq!(rewinder.step_back().map(|(at, s)| (at, s.len())), Some((1, 50_010)));
     }
 }

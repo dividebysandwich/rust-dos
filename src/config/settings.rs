@@ -172,6 +172,8 @@ pub struct Settings {
     /// Rewind with held Alt+F11, and the memory in MB its states may take.
     pub rewind: bool,
     pub rewind_memory: usize,
+    /// The emulated time between rewind's states, in ms.
+    pub rewind_interval_ms: u32,
     /// Skip the passes of busy-wait loops that change nothing (`idle`).
     pub idle_skip: bool,
     /// Let Windows' idle calls wait for the next event (not exact).
@@ -283,6 +285,7 @@ impl Default for Settings {
             almanac_auto: false,
             rewind: false,
             rewind_memory: 256,
+            rewind_interval_ms: 500,
             idle_skip: true,
             idle_hint: false,
             game_fixes: true,
@@ -464,6 +467,7 @@ impl Settings {
             almanac_auto: config.almanac_auto.unwrap_or(default.almanac_auto),
             rewind: config.rewind.unwrap_or(default.rewind),
             rewind_memory: config.rewind_memory.unwrap_or(default.rewind_memory),
+            rewind_interval_ms: config.rewind_interval.unwrap_or(default.rewind_interval_ms),
             idle_skip: config.idle_skip.unwrap_or(default.idle_skip),
             idle_hint: config.idle_hint.unwrap_or(default.idle_hint),
             game_fixes: config.game_fixes.unwrap_or(default.game_fixes),
@@ -754,6 +758,7 @@ pub(super) fn entries(settings: &Settings, home: Option<&Path>) -> Vec<(Section,
         (Emulator, "almanac_auto", yes_no(settings.almanac_auto)),
         (Emulator, "rewind", yes_no(settings.rewind)),
         (Emulator, "rewind_memory", Some(settings.rewind_memory.to_string())),
+        (Emulator, "rewind_interval", Some((f64::from(settings.rewind_interval_ms) / 1000.0).to_string())),
         (Emulator, "idle_skip", yes_no(settings.idle_skip)),
         (Emulator, "idle_hint", yes_no(settings.idle_hint)),
         (Emulator, "known_good_notice", yes_no(settings.known_good_notice)),

@@ -224,6 +224,7 @@ impl Page {
                 AutoBusyOs,
                 Rewind,
                 RewindMemory,
+                RewindInterval,
                 // The controls.
                 MouseSensitivity,
                 MouseAutocapture,

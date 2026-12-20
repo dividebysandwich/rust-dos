@@ -230,9 +230,11 @@ pub(super) enum Item {
     /// the settings it plays with (almanac.rs).
     AlmanacFetch,
     AlmanacReport,
-    /// Rewind (held Alt+F11) and the memory it takes.
+    /// Rewind (held Alt+F11), the memory it takes and the time between
+    /// its states.
     Rewind,
     RewindMemory,
+    RewindInterval,
     SbType,
     /// The Sound Blaster's port, IRQ and DMA channels on one row, each a
     /// field of it (`fields`): the settings after it.
@@ -540,6 +542,7 @@ impl Item {
             AlmanacReport => "Report settings to Almanac...",
             Rewind => "Rewind",
             RewindMemory => "  Rewind memory",
+            RewindInterval => "  Rewind interval",
             SbType => "Sound Blaster",
             // The fields of a row of several go by their names, after
             // the port the row's label names.
@@ -684,7 +687,7 @@ impl Item {
             // Only the window plays the monitor's effects.
             Item::MonitorEffects | Item::Post => frontend.window,
             // A thread of its own packs rewind's states.
-            Item::Rewind | Item::RewindMemory => frontend.window,
+            Item::Rewind | Item::RewindMemory | Item::RewindInterval => frontend.window,
             // Only the program reads Select and Start held: the libretro
             // core and the browser would show a switch that does nothing.
             Item::PadMenuHold => frontend.window,
@@ -759,7 +762,7 @@ impl Item {
             | Item::Vfx1StereoBios => s.vr.mode == crate::vr::VrMode::Headset && s.vfx1.enabled,
             Item::ReverbMix => s.mixer.reverb != ReverbPreset::Off,
             Item::ChorusMix => s.mixer.chorus != ChorusPreset::Off,
-            Item::RewindMemory => s.rewind,
+            Item::RewindMemory | Item::RewindInterval => s.rewind,
             // The version, language and desktop are the built-in Windows'.
             Item::Win32Version | Item::Win32Locale | Item::Win32Desktop | Item::Win32Depth => {
                 s.win32.runs_programs()
@@ -816,7 +819,7 @@ impl Item {
         match self {
             Scale | Fullscreen | Aspect | Vrr | UiScale | FpsCap | Filter | Upscaler | Shader
             | CrtCurvature | CrtGlow | Composite | CompositeEra => Applies::Now,
-            Cycles | AutoFps | AutoBusyOs | Core | Fpu | Dpmi | DosVersion | AnsiSys | IdeHardDisks | BootCdrom | FloppyController | KeyboardLayout | HotkeyProfile | MouseAutocapture | MouseCaptureMessages | MouseMenuHold | PadMenuHold | PadKeyboardHold | PauseInSettings | ShellSuggestions | ShellColors | SaveShellHistory | Rewind | RewindMemory
+            Cycles | AutoFps | AutoBusyOs | Core | Fpu | Dpmi | DosVersion | AnsiSys | IdeHardDisks | BootCdrom | FloppyController | KeyboardLayout | HotkeyProfile | MouseAutocapture | MouseCaptureMessages | MouseMenuHold | PadMenuHold | PadKeyboardHold | PauseInSettings | ShellSuggestions | ShellColors | SaveShellHistory | Rewind | RewindMemory | RewindInterval
             | Renderer
             | Win32SetupList
             | ToadForceGamma
@@ -1120,6 +1123,7 @@ impl Item {
             PortableMode | AlmanacFetch | AlmanacReport => String::new(),
             Rewind => on_off(s.rewind),
             RewindMemory => format!("{} MB", s.rewind_memory),
+            RewindInterval => format!("{} s", f64::from(s.rewind_interval_ms) / 1000.0),
             SbType if s.sound.game_blaster => "Game Blaster".to_string(),
             SbType if !s.sound.sb_installed => "none".to_string(),
             SbType => match sb.model {

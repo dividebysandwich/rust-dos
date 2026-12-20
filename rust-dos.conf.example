@@ -351,13 +351,15 @@
 # and play it with them; your own come back when it ends. The start waits
 # for the answer, a few seconds at most: true or false (the default).
 #almanac_auto=false
-# Rewind: holding Alt+F11 goes back in time, half a second a step. It keeps
+# Rewind: holding Alt+F11 goes back in time, a state at a time. It keeps
 # the machine's states of the last minutes, which take memory and a little
 # of the host's time: true or false (the default).
 #rewind=false
 # The memory rewind's states may take, in MB (16 to 4096); the oldest go
 # when they need more.
 #rewind_memory=256
+# The emulated time between rewind's states, in seconds (0.25 to 60).
+#rewind_interval=0.5
 # Skip the passes of busy-wait loops that change nothing until the next
 # timer event (a program waiting for a key, the retrace or the timer), so
 # the emulator sleeps instead. Exact: programs see nothing of it.
