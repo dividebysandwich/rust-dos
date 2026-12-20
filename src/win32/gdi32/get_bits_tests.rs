@@ -299,9 +299,11 @@ fn pal_colors_take_the_selected_palette() {
 /// it isn't given the bits, so a zeroed header keeps biSizeImage 0.
 /// Windows 98 SE did so at 8, 16 and 32 bits a pixel for every bitmap it
 /// read: the display's bitmap, a monochrome bitmap and DIB sections of
-/// each depth, BI_BITFIELDS ones included, with either usage, top down
-/// and bottom up, at every depth, but for the calls it failed (#4417,
-/// #4767). Main wrote 0 to
+/// each depth, BI_BITFIELDS ones included, with either usage, at every
+/// depth, but for the calls it failed (#4417, #4767). Bottom-up headers
+/// and DIB_PAL_COLORS above 8 bits were probed only for the display's,
+/// monochrome and 8-bit section's bitmaps with BI_RGB headers, so the
+/// test reads only those that way. Main wrote 0 to
 /// biClrUsed at 8, 4 and 1 bits, and the image's size to biSizeImage of
 /// every call but those for a 16-bit display's bitmap at 8, 4 and 1
 /// bits.
@@ -351,8 +353,15 @@ fn the_header_keeps_what_windows_leaves() {
                 (DIB_PAL_COLORS, 2u32.wrapping_neg()),
                 (DIB_PAL_COLORS, 2),
             ] {
-                // No probe read with DIB_PAL_COLORS and a BI_BITFIELDS header.
-                if usage == DIB_PAL_COLORS && compression == 3 {
+                // No probe read with DIB_PAL_COLORS and a BI_BITFIELDS
+                // header. Bottom-up headers and DIB_PAL_COLORS above 8 bits
+                // were probed (gdb.c's M lines) with BI_RGB headers, for
+                // every bitmap here but the BI_BITFIELDS section.
+                let probed = compression == 0 && bitmap != sections[1];
+                if usage == DIB_PAL_COLORS && compression == 3
+                    || height == 2 && !probed
+                    || usage == DIB_PAL_COLORS && bpp > 8 && !probed
+                {
                     continue;
                 }
                 for out in [0, OUT] {
@@ -450,9 +459,10 @@ fn other_calls_get_windows_indices() {
     assert_eq!(fnv1a(&read.bits), WINDOWS_8, "from CreateBitmap");
 }
 
-/// gdb.c's Z lines: a call with biBitCount 0 fills in the bitmap's
-/// format, zeroes the resolutions and biClrUsed, and leaves
-/// biClrImportant as the caller set it. Main wrote 0 to it.
+/// gdb.c's Z and Y lines: a call with biBitCount 0 fills in the
+/// bitmap's format, zeroes the resolutions and biClrUsed (the Y lines
+/// preset it to 5555), and leaves biClrImportant as the caller set it.
+/// Main wrote 0 to it.
 #[test]
 fn a_format_query_leaves_clr_important() {
     let (mut cpu, mem, bitmap) = bitmap_of(16, 2, &[0x1234; 32]);
@@ -468,4 +478,47 @@ fn a_format_query_leaves_clr_important() {
     // 16 bits a pixel, BI_BITFIELDS, 64 bytes, as Windows wrote for the
     // 16-bit display's bitmap.
     assert_eq!(fields, [1 | 16 << 16, 3, 64, 0, 0, 0, 0x6666]);
+}
+
+/// gdb.c's V4 lines: with a 108-byte BITMAPV4HEADER, GetDIBits treats
+/// the first 40 bytes as it does a BITMAPINFOHEADER's, changes none of
+/// the fields after them, and writes the table after the whole header.
+#[test]
+fn a_v4_header_keeps_its_fields() {
+    let (mut cpu, mem, bitmap) = bitmap_of(16, 2, &[0x1234; 32]);
+    for bpp in [8, 24, 32] {
+        for out in [0, OUT] {
+            let what = format!("{bpp} bits, out {out:x}");
+            let header = [108, 16, 2u32.wrapping_neg(), 1 | bpp << 16, 0, 0xAAAA];
+            cpu.bus.guest_write_bytes(INFO, &[0xCD; 108 + 1024]);
+            for (i, &word) in header.iter().enumerate() {
+                cpu.bus.guest_write_32(INFO + 4 * i as u32, word);
+            }
+            for (i, word) in [0x7777, 0x8888, 1, 0x6666].into_iter().enumerate() {
+                cpu.bus.guest_write_32(INFO + 24 + 4 * i as u32, word);
+            }
+            let args = [mem, bitmap, 0, 2, out, INFO, DIB_RGB_COLORS];
+            assert_eq!(bitmap::get_di_bits(&mut cpu, &args), Some(2), "{what}");
+            let fields: Vec<u32> = (5..10)
+                .map(|i| cpu.bus.guest_read_32(INFO + 4 * i))
+                .collect();
+            let size = if out == 0 {
+                (16 * bpp).div_ceil(32) * 4 * 2
+            } else {
+                0xAAAA
+            };
+            assert_eq!(fields, [size, 0x7777, 0x8888, 1, 0x6666], "{what}");
+            let mut rest = [0u8; 68];
+            cpu.bus.guest_read_bytes(INFO + 40, &mut rest);
+            assert!(rest.iter().all(|&b| b == 0xCD), "the V4 fields, {what}");
+            let mut table = [0u8; 1024];
+            cpu.bus.guest_read_bytes(INFO + 108, &mut table);
+            let written = table
+                .chunks(4)
+                .filter(|e| e.iter().any(|&b| b != 0xCD))
+                .count();
+            let want = if bpp == 8 { 256 } else { 0 };
+            assert_eq!(written, want, "the entries written, {what}");
+        }
+    }
 }
