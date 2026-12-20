@@ -240,7 +240,7 @@ mod tests {
                 .iter()
                 .find(|r| r[0] == name)
                 .unwrap_or_else(|| panic!("no row for {name}"));
-            // The last three cells; the description before them may hold " | ".
+            // The last three cells: a description may hold " | ".
             let n = row.len();
             assert!(n >= 5, "the row of {name} has five cells");
             let checked = if shim.is_task_only() {

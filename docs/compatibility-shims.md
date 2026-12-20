@@ -17,12 +17,15 @@ behaviour none of these has, as the module comment of
 names every shim, with where it is checked, its sets and the game fixes
 that have it.
 
-Where a shim is checked matters for 16-bit programs. All of them share
-one process, the Win16 process, whose shims are the `win32_shims`
-setting's. A game fix's shims reach a 16-bit program only if they are
-checked on its task (`task` below). One checked on the process
-(`process`) changes nothing for it when a game fix gives it: such a
-shim serves Win32 programs, and 16-bit ones only through the setting.
+Where a shim is checked decides which programs it reaches. All 16-bit
+programs share one process, the Win16 process, whose shims are the
+`win32_shims` setting's. A shim checked on a task (`task` below)
+reaches 16-bit programs alone: a game fix gives it to its program's
+task, and a Win32 program given it finds nothing of it. `Win31Vmm` is
+the exception among them: a task that starts with it gives it to every
+16-bit program until none of them runs. A shim checked on the process
+(`process`) reaches a Win32 program from its game fix, and 16-bit
+programs only through the setting.
 
 | Shim | What the program gets | Checked on | Sets | Game fixes |
 |---|---|---|---|---|
