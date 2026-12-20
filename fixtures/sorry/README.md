@@ -180,3 +180,11 @@ without MFC42 message signature 23, the game exits on WM_SETFOCUS.
 ```powershell
 rust-dos-lock shared --name mfc42-book -- python fixtures/run.py fixtures/sorry/book.plan.json --setup portable --arg "installed=$drive" --arg "disc=$disc" --exe $exe --work $runs --name book --no-state-cache
 ```
+
+On `d6671893d`, the portable setup reached all 12 waits and 15 stops.
+The board remains active behind Options at the last stop.
+
+| After board (ms) | Picture |
+|---|---|
+| 15000 | `bfab8c0645f39a5176a866b1c5c4ef21` |
+| 20000 | `4ba339f20afd239f3f46beb149253563` |
