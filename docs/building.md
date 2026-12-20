@@ -111,3 +111,26 @@ retroarch -L target/release/librust_dos_libretro.so ~/game-files/keen.zip
 ```
 
 [libretro/README.md](../libretro/README.md) has the details.
+
+## The Linux Flatpak
+
+The release workflow packs each Linux `-compat` tarball as a Flatpak,
+without compiling Rust-DOS again. With `flatpak` and `flatpak-builder`
+installed, the same script does it locally:
+
+```sh
+packaging/flatpak/build.sh rust-dos-<version>-linux-x86_64-compat.tar.gz rust-dos.flatpak
+```
+
+A release goes out without the Flatpak when its job fails. To add it
+afterwards, fix the cause on main, then start the *Flatpak for a release*
+workflow there with the release's tag, from the Actions page or with:
+
+```sh
+gh workflow run flatpak.yml --ref main -f tag=v1.10.2
+```
+
+It packs the release's own tarballs with main's `packaging/flatpak`, and
+adds the files to the release, over any that are there. v1.9.4 is the
+oldest release it can pack: the tarballs before it lack files that the
+Flatpak installs.

@@ -873,6 +873,49 @@ jobs:
           path: out/*
           if-no-files-found: error
 
+  # A Flatpak bundle per architecture, of the programs in the -compat
+  # tarballs (packaging/flatpak). A job of its own, as its sandbox doesn't
+  # start in the container that those are built in. Flathub has the runtime
+  # it installs and runs on. A release goes ahead without it if it fails,
+  # as Flathub may be down; flatpak.yml then adds it to the release.
+  flatpak:
+    name: flatpak-${{ matrix.arch }}
+    needs: [build, scope]
+    if: ${{ !cancelled() && !failure() && needs.scope.outputs.builds != '[]' }}
+    runs-on: ${{ matrix.os }}
+    continue-on-error: ${{ github.ref_type == 'tag' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x86_64
+            os: ubuntu-latest
+          - arch: aarch64
+            os: ubuntu-24.04-arm
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: pkg-linux-${{ matrix.arch }}-compat
+          path: dist
+
+      - name: Build, install and start the Flatpak
+        # A download that hangs fails here, so it can't hold up a release.
+        timeout-minutes: 30
+        uses: $/.github/actions/flatpak
+        with:
+          tarballs: dist
+          output: out
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: pkg-flatpak-${{ matrix.arch }}
+          path: out/*
+          if-no-files-found: error
+
   # The program and the libretro core for distributions whose C library is
   # musl (Alpine, postmarketOS), where nothing linked with glibc starts.
   # Built in an Alpine container and then run in a fresh one that has only
@@ -1348,7 +1391,7 @@ jobs:
     # `tested` is skipped on tags, and without a status function this `if`
     # would also need every job before its own needs to have succeeded.
     if: ${{ !cancelled() && !failure() && github.ref_type == 'tag' }}
-    needs: [build, musl, web, libretro, libretro-android]
+    needs: [build, flatpak, musl, web, libretro, libretro-android]
     runs-on: ubuntu-latest
     permissions:
       contents: write

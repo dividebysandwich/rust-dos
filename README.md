@@ -77,11 +77,47 @@ them. To keep all of that in one folder instead, use the `.tar.gz` as a
 portable install, described below.
 
 On a distribution with musl instead of glibc, such as Alpine or
-postmarketOS, neither the AppImage nor the other Linux downloads start.
-Take the `-musl.tar.gz` there. It has its own SDL3 and needs ALSA and
-GCC's runtime library from the distribution (`apk add alsa-lib libgcc`),
-of which `rust-dos-relay` needs only the second. A VR headset also needs
-the OpenXR loader (`apk add openxr`).
+postmarketOS, the AppImage, the `.deb` and the other tarballs don't start.
+Take the `-musl.tar.gz` there, or the Flatpak below. The tarball has its
+own SDL3 and needs ALSA and GCC's runtime library from the distribution
+(`apk add alsa-lib libgcc`), of which `rust-dos-relay` needs only the
+second. A VR headset also needs the OpenXR loader (`apk add openxr`).
+
+### The Linux Flatpak
+
+The `.flatpak` (`x86_64` for PCs, `aarch64` for ARM machines) puts
+Rust-DOS in the application menu on any distribution with Flatpak. Open
+the file in Discover or GNOME Software, or install it in a terminal:
+
+```sh
+flatpak install --user rust-dos-*-x86_64.flatpak
+flatpak run io.github.dividebysandwich.rust-dos -d ~/game-files/doom/installed
+```
+
+The first install downloads the runtime it needs from
+[Flathub](https://flathub.org). Use `flatpak run
+io.github.dividebysandwich.rust-dos` wherever a command in this README
+starts with `rust-dos`. To update, install a newer release's file the
+same way.
+
+It reads and writes your games where they are, on SD cards and other
+drives too, but keeps its settings, game profiles, saves, log and ROMs in
+`~/.var/app/io.github.dividebysandwich.rust-dos/config/rust-dos/`. To go
+on with another package's, copy the contents of `~/.config/rust-dos/`
+there. It has munt's library for the MT-32.
+
+A few of the system's folders look empty or missing inside the sandbox:
+
+* `/tmp`, `/var` and the other Flatpaks' folders in `~/.var/app`, such as
+  the games of Steam's Flatpak. Keep games elsewhere, or let Rust-DOS
+  into a folder once with `flatpak override --user --filesystem=FOLDER
+  io.github.dividebysandwich.rust-dos`.
+* `/usr`, where distributions put SoundFonts. Rust-DOS sees it as
+  `/run/host/usr`, so a setting such as `soundfont` needs that path.
+
+Two things need another package: VR headsets, as the sandbox hides the
+system's OpenXR runtime, and printing straight to a printer, as it has no
+`lp` command (printouts saved as files work).
 
 ### Android and RetroArch
 
