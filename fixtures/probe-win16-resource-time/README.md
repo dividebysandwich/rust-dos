@@ -164,7 +164,7 @@ RUST_DOS_86BOX=/path/to/86Box ./run_board.py res16-486-trio64-8-wfw311 MACHINE R
 `ifsmgr.386`, `vcache.386` and `vshare.386` lines of SYSTEM.INI
 commented out, so that Windows reads files through DOS and SMARTDrive
 alone, as Windows 3.1 without the workgroup edition does. It gave the
-same times within 4%, but for LockResource with GlobalUnlock (7.9
+same times within 5%, but for LockResource with GlobalUnlock (7.9
 against 3.5 us).
 
 Its `bench` ran 1,581 to 1,606 passes in 2 s, where Windows 98 SE's ran
@@ -176,8 +176,8 @@ Its `bench` ran 1,581 to 1,606 passes in 2 s, where Windows 98 SE's ran
 | FindResource by number: fixed, an entry before it | 26.2 us, 0.28 us | 11.4 us, 0.28 us |
 | FindResource by name: fixed, a named entry before it | 48.6 us, 3.7 us | 21.4 us, 3.7 us |
 | SizeofResource | 17.0 us | 4.0 us |
-| LoadResource and FreeResource, read, 200 to 4,200 bytes | 437 to 774 us | 279 to 538 us |
-| the same, 8,100 bytes to 67 KB | 1.03 to 4.40 ms | 7.61 to 11.51 ms |
+| LoadResource and FreeResource, read, 200 to 4,200 bytes | 437 to 775 us | 279 to 538 us |
+| the same, 8,100 bytes to 67 KB | 0.99 to 4.40 ms | 7.61 to 11.51 ms |
 | the same, 10 KB / 67 KB | 1.06 ms / 4.40 ms | 7.84 ms / 11.51 ms |
 | LoadResource and FreeResource, discardable, in memory | 40.7 us | 18.8 us |
 | the same, of a resource whose handle is held | 31.0 us | 12.8 us |
@@ -186,18 +186,20 @@ Its `bench` ran 1,581 to 1,606 passes in 2 s, where Windows 98 SE's ran
 | loads of the six bitmaps in turn, a load | 1.87 ms | 5.13 ms |
 | LoadBitmap of 10 KB and DeleteObject | 3.14 ms | 19.06 ms |
 
-WfW's KERNEL takes less than half of Windows 98's time for each call,
-but the reads: a non-discardable resource of 8,100 bytes or more took
-7.14 ms and 65.0 ns a byte to load again after FreeResource (the line
-misses each size by 1% or less), where Windows 98 SE took 0.47 ms and
-57.9 ns a byte, 7.4 times as long for a 10 KB one and 2.6 times for
-67 KB. One of 4,200 bytes or less took 0.28 to 0.54 ms, less than on
-Windows 98. The step lies between 4,200 and 8,100 bytes. A discardable
-10 KB one that GlobalDiscard dropped loaded again in 0.80 ms, so the
-step isn't the size of the read alone; the probe doesn't show whether
-the 7 ms go to the disk or to the allocation of a new block, as both
-caches gave the same times. LoadBitmap adds GDI's conversion of the
-bitmap with its 256 colours (`fixtures/probe-gdi-upload`, WfW 3.11).
+WfW's KERNEL takes less than half of Windows 98's fixed time for each
+call, while each entry that FindResource passes costs the same, so a
+lookup past the 60 numbered entries took about 90% of Windows 98's time
+(`T59`, 315 us against 344). The reads cost more: a non-discardable
+resource of 8,100 bytes or more took 7.14 ms and 65.0 ns a byte to load
+again after FreeResource (the line misses each size by 1% or less), where
+Windows 98 SE took 0.47 ms and 57.9 ns a byte, 7.4 times as long for a 10
+KB one and 2.6 times for 67 KB. One of 4,200 bytes or less took 0.28 to
+0.54 ms, less than on Windows 98. The step lies between 4,200 and 8,100
+bytes. A discardable 10 KB one that GlobalDiscard dropped loaded again in
+0.80 ms, so the step isn't the size of the read alone; the probe doesn't
+show whether the 7 ms go to the disk or to the allocation of a new block,
+as both caches gave the same times. LoadBitmap adds GDI's conversion of
+the bitmap with its 256 colours (`fixtures/probe-gdi-upload`, WfW 3.11).
 
 The first loads (`first_`), in whole milliseconds, were the same as
 the later loads: 8 to 12 ms for the non-discardable resources of 8 KB

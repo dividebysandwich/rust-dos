@@ -492,16 +492,16 @@ integers. Built that way, both ran on the Windows 98 SE 486 again
 (`486-trio64-w16-98se-rerun.txt`,
 `load-486-trio64-w16-8-98se-rerun.txt`): every case of `cal.c` took
 within 0.8% of `486-trio64-w16.txt`'s time, but the two of 25 us
-(3.5%), and its `bench` the same 1,552 and 1,564 passes; `load.c`'s
-within 8%.
+(3.5%), and its `bench`, without the float multiply now, ran 1,552 and
+1,564 passes where it ran 1,508 and 1,537; `load.c`'s within 8%.
 
 Times a call, from the Win16 program at 8 bits a pixel, into a 416x158
 bitmap compatible with the screen unless the case says otherwise:
 
 | Case | Windows 98 SE | WfW 3.11 |
 |---|---|---|
-| SetDIBits, RLE8 of 2 runs a line, 1x1 | 0.25 ms | 7.47 ms |
-| the same, 416x158 | 3.59 ms | 25.95 ms |
+| SetDIBits, RLE8, 1x1 | 0.25 ms | 7.47 ms |
+| the same, 416x158 of 8 runs a line | 3.59 ms | 26.25 ms |
 | the same, 416x316 | 6.92 ms | 44.83 ms |
 | RLE8, 416 runs a line | 69.3 ms | 52.8 ms |
 | RLE8 of 28 runs a line, a table of 2 / 16 / 256 colours | 6.74 / 6.72 / 6.86 ms | 20.11 / 20.50 / 27.50 ms |
@@ -529,11 +529,12 @@ colours selected in it, 63.9 ms, with another palette 107 ms, where
 Windows 98 SE took the same 6.84 ms. Bits of 24 and 32 bits,
 which GDI matches pixel by pixel, took a second a call.
 
-Past the colour table, RLE8 bits of 2 runs a line cost 7.5 ms, 279 ns
-a pixel and 1.8 us a line (a fit that misses the eight sizes by 1.7%
-or less), against Windows 98 SE's 3.59 ms in all at 416x158, and each
-run 65 us against Windows 98's 160 us, so at 416 runs a line WfW is the
-faster. Uncompressed 8-bit bits took 4.4 times Windows 98's time.
+RLE8 bits of 8 runs a line cost 7.5 ms, nearly all of it the colour
+table's, 279 ns a pixel and 1.8 us a line (a fit that misses the eight
+sizes by 1.7% or less): 26.25 ms at 416x158, against Windows 98 SE's 3.59
+ms. Each run a line, 158 runs, cost 65 us against Windows 98's 160 us
+(0.41 and 1.01 us a run), so at 416 runs a line WfW is the faster.
+Uncompressed 8-bit bits took 4.4 times Windows 98's time.
 
 Some calls end otherwise on WfW than on Windows 98 SE, which returned
 the lines it set for these: SetDIBitsToDevice into a memory DC returned
