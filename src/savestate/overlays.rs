@@ -21,6 +21,8 @@ use crate::disk::{DRIVE_SLOTS, drive_key};
 use crate::savestate::media::{self, FileEntry, Medium};
 use std::io;
 use std::path::{Path, PathBuf};
+use std::sync::OnceLock;
+use web_time::{SystemTime, UNIX_EPOCH};
 
 /// A copy this size or larger gets a note in the log.
 const LARGE: u64 = 64 << 20;
@@ -495,9 +497,19 @@ pub fn undo(placements: &[Placement]) {
 }
 
 /// The folder of this run's overlays put there by loads that named none,
-/// which goes when the emulator ends (`remove_fresh`).
+/// which goes when the emulator ends (`remove_fresh`). Its name has the
+/// time besides the process ID: each run of the Flatpak numbers its own
+/// processes, so two can have the same ID, and they share one temporary
+/// folder, so the one that ends would delete the other's overlays.
 fn fresh_root() -> PathBuf {
-    crate::hostdirs::temp_dir().join(format!("rust-dos-overlays-{}", std::process::id()))
+    static NAME: OnceLock<String> = OnceLock::new();
+    let name = NAME.get_or_init(|| {
+        let time = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map_or(0, |t| t.as_nanos());
+        format!("rust-dos-overlays-{}-{:x}", std::process::id(), time)
+    });
+    crate::hostdirs::temp_dir().join(name)
 }
 
 /// A new folder, not there yet, for the overlay of the drive with the key

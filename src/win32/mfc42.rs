@@ -73,7 +73,7 @@ const fn window_var(name: &'static str, ordinal: u16) -> Var {
 fn init(bus: &mut crate::bus::Bus, process: &mut super::Process) -> Option<()> {
     use super::user32::window::{HWND_BOTTOM, HWND_NOTOPMOST, HWND_TOP, HWND_TOPMOST};
 
-    let table = state() + 0x1000;
+    let table = state() + WINDOW_TABLE;
     for (slot, name) in [
         (0, "CWnd_GetRuntimeClass"),
         (5, "CCmdTarget_OnCmdMsg"),
@@ -284,6 +284,10 @@ static APIS: &[Api] = &[
     api("CDC_SetTextColor", 0, 1, |cpu, args| {
         change_attribute(cpu, args[0], super::gdi32::dc::set_text_color)
     }),
+    Api {
+        conv: Conv::Cdecl,
+        ..api("AfxEnableControlContainer", 1134, 1, enable_container)
+    },
     api("CWnd_SetFocus", 5981, 0, set_focus),
     api("CWnd_GetStyle", 3797, 0, get_style),
     api("CWnd_GetWindowText", 3874, 1, window_text),
@@ -376,6 +380,32 @@ fn module_state(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
     }
     Some(s)
 }
+// The old CWnd table placed slot 21 on the module's manager field.
+// Use the gap after the graphics tables for new processes. A restored
+// process can still have windows pointing at the old populated table.
+const WINDOW_TABLE: u32 = 0xe00;
+fn window_table(cpu: &mut Cpu) -> u32 {
+    let old = state() + 0x1000;
+    let proc = get(cpu, old + 40 * 4);
+    if proc != 0 && proc == address(cpu, "CWnd_WindowProc") {
+        old
+    } else {
+        state() + WINDOW_TABLE
+    }
+}
+
+// fixtures/probe-mfc42-container: NULL selects the same default even
+// after a custom manager. Only its identity is needed at startup.
+fn enable_container(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let manager = if args[0] == 0 {
+        state() + 0x11b0
+    } else {
+        args[0]
+    };
+    put(cpu, state() + 0x1054, manager);
+    Some(0)
+}
+
 fn resource(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
     let s = module_state(cpu, &[])?;
     Some(get(cpu, s + 12))
@@ -488,7 +518,7 @@ fn window_ctor(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
 }
 fn init_window(cpu: &mut Cpu, this: u32) {
     cpu.bus.guest_fill(this, 64, 0);
-    let table = state() + 0x1000;
+    let table = window_table(cpu);
     let class = address(cpu, "CWnd_GetRuntimeClass");
     put(cpu, table, class);
     let map = address(cpu, "DialogParentMap");
@@ -538,7 +568,8 @@ fn window_dtor(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
     if window != 0 && user32::user(cpu).is_window(window) {
         // WM_NCDESTROY skips the derived WindowProc during base
         // destruction (fixtures/probe-mfc42-dialog).
-        put(cpu, this, state() + 0x1000);
+        let table = window_table(cpu);
+        put(cpu, this, table);
         return task::start(cpu, task::MFC42, vec![DESTROY, this, window], 0);
     }
     put(cpu, this.wrapping_add(32), 0);
@@ -1798,7 +1829,8 @@ fn from_handle(cpu: &mut Cpu, handle: u32, map: u32) -> Option<u32> {
             put(cpu, obj + 8, handle);
         }
     } else {
-        put(cpu, obj, state() + 0x1000);
+        let table = window_table(cpu);
+        put(cpu, obj, table);
         put(cpu, obj + 32, handle);
     }
     link(cpu, temp, node, obj, handle);

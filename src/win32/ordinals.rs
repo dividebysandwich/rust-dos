@@ -278,6 +278,7 @@ const BY_ORDINAL_ONLY: &[(&str, &str, u16)] = &[
     ("MFC42.DLL", "CObList_AddHead", 996),
     ("MFC42.DLL", "CPtrList_AddHead", 998),
     ("MFC42.DLL", "AfxBeginThread", 1105),
+    ("MFC42.DLL", "AfxEnableControlContainer", 1134),
     ("MFC42.DLL", "AfxFindResourceHandle", 1146),
     ("MFC42.DLL", "AfxGetModuleState", 1168),
     ("MFC42.DLL", "AfxRegisterWndClass", 1233),

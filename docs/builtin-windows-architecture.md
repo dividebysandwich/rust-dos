@@ -199,6 +199,14 @@ break exactly these; its code is Apache-2.0 and isn't used, only that
 finding. DirectX objects are COM objects whose vtables are data in the
 stub images, pointing at stubs (`com.rs`).
 
+D3DRM exposes the three Retained Mode root interfaces. Each has a
+separate reference count. QueryInterface for IUnknown returns the
+first, even after its count reached zero while another interface was
+still held. The original interface links to the two newer ones through
+its object ID. All three live in guest memory. See
+`fixtures/probe-d3drm-identity`. This covers IUnknown only. The
+object and drawing methods still report missing calls.
+
 Functions are declared in Rust tables, one entry each: name, ordinal,
 argument count, calling convention, handler. The ordinal is the one the
 export directory gives the function, and it is Windows 98 SE's, so a
