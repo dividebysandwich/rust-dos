@@ -2544,6 +2544,61 @@ fn mfc42_restored_window_table_remains_shared_and_callable() {
     assert_eq!(run("mfc42_old_table", None, &[], exe), 7);
 }
 
+/// CObArray initializes an empty collection over nonzero storage.
+/// Runtime creation must give the same vtable as the constructor.
+#[test]
+fn mfc42_object_array_constructs_empty_and_shares_its_runtime_class() {
+    let exe = program(
+        &[(
+            "KERNEL32.DLL",
+            &["LoadLibraryA", "GetProcAddress", "ExitProcess"],
+        )],
+        b"MFC42.DLL\0",
+        |a, l| {
+            a.xor(ebx, ebx)?;
+            call(a, l.import("LoadLibraryA"), &[l.at(0)])?;
+            a.mov(edi, eax)?;
+            for _ in 0..5 {
+                a.push(-1)?;
+            }
+            a.mov(ebp, esp)?;
+            let method = |a: &mut CodeAssembler, ordinal: i32| {
+                a.push(ordinal)?;
+                a.push(edi)?;
+                a.call(l.import("GetProcAddress"))?;
+                a.mov(ecx, ebp)?;
+                a.call(eax)
+            };
+            method(a, 414)?;
+            a.cmp(eax, ebp)?;
+            check(a, false, 0)?;
+            for bit in 1..=4 {
+                a.cmp(dword_ptr(ebp + bit * 4), 0)?;
+                check(a, false, bit as u32)?;
+            }
+            a.mov(esi, dword_ptr(ebp))?;
+            a.mov(ecx, ebp)?;
+            a.call(dword_ptr(esi))?;
+            a.cmp(dword_ptr(eax + 4), 20)?;
+            a.push(eax)?;
+            check(a, false, 5)?;
+            a.pop(ecx)?;
+            a.call(dword_ptr(ecx + 12))?;
+            a.mov(ecx, eax)?;
+            a.cmp(dword_ptr(ecx), esi)?;
+            check(a, false, 6)?;
+            a.push(1)?;
+            a.call(dword_ptr(esi + 4))?;
+            method(a, 713)?;
+            a.cmp(dword_ptr(ebp), esi)?;
+            check(a, true, 7)?;
+            a.push(ebx)?;
+            a.call(l.import("ExitProcess"))
+        },
+    );
+    assert_eq!(run("mfc42_array", None, &[], exe), 255);
+}
+
 /// The permanent mapping must take precedence over a temporary
 /// wrapper without replacing the original window procedure.
 #[test]

@@ -236,7 +236,53 @@ static APIS: &[Api] = &[
     },
     api("CWnd_Attach", 1651, 1, wnd_attach),
     api("CWnd_Detach", 2463, 0, wnd_detach),
+    api("CObArray_ctor", 414, 0, |cpu, _| init_array(cpu, cpu.ecx())),
+    api("CObArray_dtor", 713, 0, |cpu, _| drop_array(cpu, false)),
+    api("CObArrayClass", 0, 0, |_, _| Some(state() + ARRAY_TABLE + 16)),
+    api("CreateCObArray", 0, 0, |cpu, _| {
+        let obj = operator_new(cpu, &[20])?;
+        init_array(cpu, obj)
+    }),
+    api("DeleteCObArray", 0, 1, |cpu, args| drop_array(cpu, args[0] & 1 != 0)),
 ];
+
+// Between the dialog message maps and the graphics wrappers. The
+// runtime class and its factory are shared by all CObArray objects.
+// See fixtures/probe-mfc42-array for both constructor paths.
+const ARRAY_TABLE: u32 = 0x8c0;
+
+fn init_array(cpu: &mut Cpu, obj: u32) -> Option<u32> {
+    let table = state() + ARRAY_TABLE;
+    let class = table + 16;
+    let name = table + 48;
+    let runtime = address(cpu, "CObArrayClass");
+    let delete = address(cpu, "DeleteCObArray");
+    let factory = address(cpu, "CreateCObArray");
+    put(cpu, table, runtime);
+    put(cpu, table + 4, delete);
+    put(cpu, class, name);
+    put(cpu, class + 4, 20);
+    put(cpu, class + 8, 0);
+    put(cpu, class + 12, factory);
+    cpu.bus.guest_write_bytes(name, b"CObArray\0");
+    put(cpu, obj, table);
+    cpu.bus.guest_fill(obj.wrapping_add(4), 16, 0);
+    Some(obj)
+}
+
+fn drop_array(cpu: &mut Cpu, delete: bool) -> Option<u32> {
+    let obj = cpu.ecx();
+    let data = get(cpu, obj.wrapping_add(4));
+    if data != 0 {
+        msvcrt::heap_free(cpu, data);
+    }
+    // Both runtimes replace just the table, leaving all four fields.
+    put(cpu, obj, state() + ARRAY_TABLE + 8);
+    if delete {
+        msvcrt::heap_free(cpu, obj);
+    }
+    Some(obj)
+}
 
 // The ANSI runtime shares allocations with MSVCRT. A caller can
 // query the usable size with _msize and release the block with free.

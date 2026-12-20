@@ -6775,6 +6775,11 @@ CDC_SetTextColor
 AfxEnableControlContainer
 CWnd_Attach
 CWnd_Detach
+CObArray_ctor
+CObArray_dtor
+CObArrayClass
+CreateCObArray
+DeleteCObArray
 
 MODULE KERNEL
 CallReturn16
