@@ -684,7 +684,9 @@ with the two logs as its third and fourth arguments prints the costs
   (`*_scale_*`, seven sizes from 96x48 to 192x96 to 416x158 to 208x79,
   each to the window, within 1.8%). Into a bitmap the same took 2.6 to
   10% less, but 68.5 ms for 104x40 to 416x160, which the bitmap clips to
-  416x158, against 44.0 to the window.
+  416x158, against 44.0 to the window. `scale_bitmap` fits the others
+  into a bitmap the same way: within 1.4% here, 9.5% or less at 8 and
+  16 bits on both machines, and up to 32% at 32 bits.
 - Into a monochrome bitmap, uncompressed bits took 57 us a call, 1.76 us
   a colour of the table, 0.91 us a line and 58, 314 and 322 ns a pixel
   of 1, 4 and 8 bits, within 1.7% at six sizes (`mono_rgb*`): 3.98 ms
