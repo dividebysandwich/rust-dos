@@ -344,11 +344,12 @@ compute what the handlers' own doubles do there), as their handlers do:
   registers and results outside a double's range to the handlers;
 - FCOM, FCOMP, FCOMPP and the FUCOMs with a single or ST(i), FNSTSW AX,
   FLDCW and FNSTCW;
-- FCHS, FABS, FSQRT, FRNDINT, FSIN, FCOS, FPTAN, FSINCOS, FYL2X, FLDPI,
-  FLDL2E, FLDL2T, FLDLG2 and FLDLN2, which call their handlers' code
-  through `helpers::jit_fpu_reg_op` and stay in the block. The root of a
-  double above 0 is taken inline, and on x86-64 so is FRNDINT's rounding
-  to nearest of a register that holds only a double below 2^52.
+- FCHS, FABS, FSQRT, FRNDINT, FSIN, FCOS, FPTAN, FSINCOS, FYL2X, F2XM1,
+  FSCALE, FPATAN, FLDPI, FLDL2E, FLDL2T, FLDLG2 and FLDLN2, which call their
+  handlers' code through `helpers::jit_fpu_reg_op` and stay in the block.
+  The root of a double above 0 is taken inline, and on x86-64 so is
+  FRNDINT's rounding to nearest of a register that holds only a double below
+  2^52.
 
 Each starts with an `FpuGuard` operation, which runs the instruction
 through its handler instead where CR0 has EM or TS set (#NM), or a
