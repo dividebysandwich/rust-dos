@@ -1,0 +1,45 @@
+hidden parent and child
+frame
+message=70 flags=37
+message=71 flags=183f
+frame explicit
+message=70 flags=3f
+message=71 flags=183f
+move
+message=70 flags=14
+message=71 flags=1c
+hidden popup
+frame
+message=70 flags=37
+message=71 flags=183f
+frame explicit
+message=70 flags=3f
+message=71 flags=183f
+move
+message=70 flags=14
+message=71 flags=1c
+message=70 flags=57
+message=71 flags=1857
+visible parent
+frame
+message=70 flags=37
+message=71 flags=183f
+frame explicit
+message=70 flags=3f
+message=71 flags=183f
+move
+message=70 flags=14
+message=70 flags=57
+message=71 flags=1857
+visible child
+frame
+message=70 flags=37
+message=71 flags=1837
+frame explicit
+message=70 flags=3f
+message=71 flags=183f
+move
+message=70 flags=14
+message=70 flags=97
+message=71 flags=1897
+done
