@@ -293,6 +293,17 @@ static void mixed(Object *a, Object *b, int reverse) {
     y=wrap(b,alt,v2);
     line("alt=%u real=%u",refs(dd),refs(other));
     if (y) y->v->drop(y);
+    {
+      Object *thirdRoot=NULL;
+      if (!a->v->query(a,&rm3,&thirdRoot)) {
+        line("alternate third owner before=%u,%u",refs(dd),refs(other));
+        y=wrap(thirdRoot,alt,v2);
+        line("alt=%u real=%u",refs(dd),refs(other));
+        if (y) y->v->drop(y);
+        line("after=%u,%u",refs(dd),refs(other));
+        thirdRoot->v->drop(thirdRoot);
+      }
+    }
     IDirect3D2_Release(alt);
     {
       IDirect3D *alternate=NULL;
@@ -358,6 +369,92 @@ static void third(Object *a, Object *b, Object *c) {
   if (d) IDirect3D3_Release(d);
   if (surface) IDirectDrawSurface4_Release(surface);
   if (target) IDirectDrawSurface_Release(target);
+}
+static void from_four(Object *root,int version,int hold) {
+  IDirectDraw4 *draw=NULL;
+  IDirectDrawSurface *early=NULL;
+  IDirectDrawSurface4 *surface=NULL;
+  IDirect3D3 *d=NULL;
+  IDirect3DDevice3 *dev=NULL;
+  Object *owner=NULL,*im=NULL,*w=NULL;
+  static DDSURFACEDESC2 desc;
+  HRESULT hr;
+  desc.dwSize=sizeof(desc);
+  desc.dwFlags=sd.dwFlags;
+  desc.dwWidth=160;
+  desc.dwHeight=80;
+  desc.ddpfPixelFormat=sd.ddpfPixelFormat;
+  desc.ddsCaps.dwCaps=sd.ddsCaps.dwCaps;
+  hr=IDirectDraw_QueryInterface(dd,&IID_IDirectDraw4,(void **)&draw);
+  if (!hr) hr=IDirectDraw4_CreateSurface(draw,&desc,&surface,NULL);
+  line("draw4 version=%u surface=%08x",version,hr);
+  if (!hr && (hold==1 || hold==2)) {
+    hr=IDirectDrawSurface4_QueryInterface(surface,&IID_IDirectDrawSurface,(void **)&early);
+    line("early=%08x first=%u fourth=%u",hr,refs(early),refs(surface));
+  }
+  if (!hr && version==1) {
+    hr=IDirectDrawSurface4_QueryInterface(surface,&IID_IDirect3DRGBDevice,(void **)&im);
+  } else if (!hr) {
+    hr=IDirectDraw4_QueryInterface(draw,&IID_IDirect3D3,(void **)&d);
+    if (!hr) hr=IDirect3D3_CreateDevice(d,&IID_IDirect3DRGBDevice,surface,&dev,NULL);
+    if (!hr) hr=IDirect3DDevice3_QueryInterface(dev,&IID_IDirect3DDevice2,(void **)&im);
+  }
+  if (!hr) hr=IDirectDraw4_QueryInterface(draw,version==1 ? &IID_IDirect3D :
+                   &IID_IDirect3D2,(void **)&owner);
+  line("after device=%08x first=%u fourth=%u",hr,refs(early),refs(surface));
+  if (!hr) {
+    IDirectDrawSurface *view=NULL;
+    line("before s4=%u device=%u",refs(surface),refs(im));
+    if (hold==2 && early) {
+      line("early drop=%u",IDirectDrawSurface_Release(early));
+      early=NULL;
+    }
+    if (hold==3) {
+      line("no wrapper");
+    } else if (hold==4) {
+      line("immediate getter");
+      hr=IDirect3DDevice2_GetRenderTarget((IDirect3DDevice2 *)im,&view);
+      line("got=%08x first=%u fourth=%u",hr,refs(view),refs(surface));
+      if (view) line("drop got=%u",IDirectDrawSurface_Release(view));
+      view=NULL;
+    } else {
+      w=wrap(root,owner,im);
+    }
+    if (early) line("wrapped first=%u fourth=%u",refs(early),refs(surface));
+    if (hold==5 && w) {
+      line("wrapper dropped before query=%u",w->v->drop(w));
+      w=NULL;
+    }
+    hr=IDirectDrawSurface4_QueryInterface(surface,&IID_IDirectDrawSurface,(void **)&view);
+    line("surface1=%08x s1=%u s4=%u device=%u",hr,refs(view),refs(surface),refs(im));
+    if (w) {
+      line("width=%u height=%u",((Read)((void **)w->v)[27])(w),
+           ((Read)((void **)w->v)[26])(w));
+      w->v->drop(w);
+      line("after s1=%u s4=%u device=%u",refs(view),refs(surface),refs(im));
+    }
+    if (view) line("release view=%u",IDirectDrawSurface_Release(view));
+    if (version==3) {
+      int cycle;
+      for (cycle=0;cycle<2;++cycle) {
+        view=NULL;
+        hr=IDirectDrawSurface4_QueryInterface(surface,&IID_IDirectDrawSurface,(void **)&view);
+        line("again=%08x present=%d fourth=%u",hr,!!view,refs(surface));
+        if (!hr && view) {
+          line("again add=%u",IDirectDrawSurface_AddRef(view));
+          line("again balance=%u",IDirectDrawSurface_Release(view));
+          line("again release=%u",IDirectDrawSurface_Release(view));
+        }
+      }
+    }
+  }
+  if (owner) owner->v->drop(owner);
+  if (im) im->v->drop(im);
+  if (dev) IDirect3DDevice3_Release(dev);
+  if (d) IDirect3D3_Release(d);
+  if (surface) IDirectDrawSurface4_Release(surface);
+  if (early) IDirectDrawSurface_Release(early);
+  if (draw) IDirectDraw4_Release(draw);
 }
 static void fullscreen(Object *root) {
   HWND hwnd=CreateWindowA("STATIC","Retained device",WS_POPUP|WS_VISIBLE,
@@ -445,6 +542,14 @@ void start(void) {
     mixed(a,b,1);
     if (!a->v->query(a,&rm3,&c)) {
       third(a,b,c);
+      from_four(a,1,0);
+      from_four(b,2,0);
+      from_four(c,3,0);
+      from_four(c,3,1);
+      from_four(c,3,2);
+      from_four(c,3,3);
+      from_four(c,3,4);
+      from_four(c,3,5);
       c->v->drop(c);
     }
     b->v->drop(b);

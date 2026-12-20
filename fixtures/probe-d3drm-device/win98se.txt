@@ -299,6 +299,10 @@ v1 to v2=80070057 present=0
 alternate owner
 create=00000000 present=1
 alt=7 real=2
+alternate third owner before=3,2
+create=00000000 present=1
+alt=7 real=2
+after=3,2
 alternate legacy owner
 create=00000000 present=1
 alt=6 real=2
@@ -325,6 +329,113 @@ refs=4 surface=2 target=2
 third view=2 hr=00000000
 create=00000000 present=1
 refs=4 surface=2 target=2
+draw4 version=1 surface=00000000
+after device=80070057 first=0 fourth=1
+draw4 version=2 surface=00000000
+after device=00000000 first=0 fourth=2
+before s4=2 device=2
+create=00000000 present=1
+surface1=00000000 s1=1 s4=2 device=4
+width=160 height=80
+after s1=0 s4=2 device=2
+release view=4294967295
+draw4 version=3 surface=00000000
+after device=00000000 first=0 fourth=2
+before s4=2 device=2
+create=00000000 present=1
+surface1=00000000 s1=1 s4=2 device=4
+width=160 height=80
+after s1=0 s4=2 device=2
+release view=4294967295
+again=00000000 present=1 fourth=2
+again add=2
+again balance=1
+again release=0
+again=00000000 present=1 fourth=2
+again add=2
+again balance=1
+again release=0
+draw4 version=3 surface=00000000
+early=00000000 first=1 fourth=1
+after device=00000000 first=1 fourth=2
+before s4=2 device=2
+create=00000000 present=1
+wrapped first=2 fourth=2
+surface1=00000000 s1=3 s4=2 device=4
+width=160 height=80
+after s1=2 s4=2 device=2
+release view=1
+again=00000000 present=1 fourth=2
+again add=3
+again balance=2
+again release=1
+again=00000000 present=1 fourth=2
+again add=3
+again balance=2
+again release=1
+draw4 version=3 surface=00000000
+early=00000000 first=1 fourth=1
+after device=00000000 first=1 fourth=2
+before s4=2 device=2
+early drop=0
+create=00000000 present=1
+surface1=00000000 s1=1 s4=2 device=4
+width=160 height=80
+after s1=0 s4=2 device=2
+release view=4294967295
+again=00000000 present=1 fourth=2
+again add=2
+again balance=1
+again release=0
+again=00000000 present=1 fourth=2
+again add=2
+again balance=1
+again release=0
+draw4 version=3 surface=00000000
+after device=00000000 first=0 fourth=2
+before s4=2 device=2
+no wrapper
+surface1=00000000 s1=1 s4=2 device=2
+release view=0
+again=00000000 present=1 fourth=2
+again add=2
+again balance=1
+again release=0
+again=00000000 present=1 fourth=2
+again add=2
+again balance=1
+again release=0
+draw4 version=3 surface=00000000
+after device=00000000 first=0 fourth=2
+before s4=2 device=2
+immediate getter
+got=00000000 first=1 fourth=2
+drop got=0
+surface1=00000000 s1=1 s4=2 device=2
+release view=0
+again=00000000 present=1 fourth=2
+again add=2
+again balance=1
+again release=0
+again=00000000 present=1 fourth=2
+again add=2
+again balance=1
+again release=0
+draw4 version=3 surface=00000000
+after device=00000000 first=0 fourth=2
+before s4=2 device=2
+create=00000000 present=1
+wrapper dropped before query=0
+surface1=00000000 s1=1 s4=2 device=2
+release view=0
+again=00000000 present=1 fourth=2
+again add=2
+again balance=1
+again release=0
+again=00000000 present=1 fourth=2
+again add=2
+again balance=1
+again release=0
 mode=00000000
 hal=00000000
 before dd=2 dev=1 back=3

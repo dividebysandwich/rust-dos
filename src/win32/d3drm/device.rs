@@ -111,6 +111,9 @@ pub(super) fn create(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     // The target stays fixed at wrap time. Even a v3 device
     // exposed as Device2 holds the target's first interface here.
     let surface = immediate.target;
+    let original = immediate.target_iface;
+    let from_four = immediate.version == 3
+        && matches!(ddraw::this(cpu, original), Some((ddraw::V_SURFACE4, _)));
     let target = ddraw::iface(cpu, surface, ddraw::V_SURFACE1);
     if target == 0 {
         return Some(E_OUTOFMEMORY);
@@ -139,7 +142,11 @@ pub(super) fn create(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         super::add_ref(cpu, &[owner]);
         ddraw::add_ref(cpu, device);
     }
-    ddraw::add_ref(cpu, target);
+    if from_four {
+        ddraw::retain_rm_target(cpu, target);
+    } else {
+        ddraw::add_ref(cpu, target);
+    }
     if legacy {
         ddraw::add_ref(cpu, target);
     }

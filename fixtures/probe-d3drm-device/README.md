@@ -50,6 +50,21 @@ device for Device2 fails before wrapping. A Device2 view of a third
 generation device wraps through either newer root and retains the
 target's Surface1 view, leaving Surface4's count alone.
 
+The alternate third owner case repeats the separate-owner check on
+the third root. The supplied owner's count goes from three to seven
+and back. The device owner's count stays at two.
+
+The draw4 cases create Surface4 directly. The first generation setup
+fails before wrapping. On the newer roots the wrapper holds two
+device references. When Surface1 is already held, the first interface
+gains one reference. When it had no references, querying Surface1
+while the wrapper exists gives one. After the wrapper is released,
+a balanced count check gives zero and releasing the caller's view
+returns 0xffffffff. Surface4 remains live. Fresh queries and balanced
+AddRef and Release calls then give the same counts as the controls
+without a wrapper. Dropping the wrapper before querying the first
+interface also gives the control counts.
+
 Use an x86 Visual Studio developer shell. In PowerShell, set `$root`
 to the checkout, `$image` to the Windows 98 SE reference disk, `$box`
 to 86Box, `$build` to an empty build folder and `$work` to a new

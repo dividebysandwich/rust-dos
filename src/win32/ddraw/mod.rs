@@ -1068,7 +1068,43 @@ pub struct Iface {
     pub refs: u32,
     /// The interface whose count this one adds to and takes from, if
     /// another's: IDirect3D's is its IDirectDraw's (`d3d::shares`).
+    /// Surface1 also uses RM_TARGET for a count reporting offset.
     pub counted: u32,
+}
+
+impl Iface {
+    // This saved word otherwise holds zero or a guest interface
+    // address. No COM header can start at the last byte of memory.
+    const RM_TARGET: u32 = u32::MAX;
+
+    fn rm_target(&self) -> bool {
+        self.vtable == V_SURFACE1 as u32 && self.counted == Self::RM_TARGET
+    }
+
+    fn forward(&self) -> Option<u32> {
+        (self.counted != 0 && self.counted != self.address && !self.rm_target())
+            .then_some(self.counted)
+    }
+
+    fn reported_refs(&self) -> u32 {
+        self.refs.wrapping_sub(u32::from(self.rm_target()))
+    }
+}
+
+/// A Retained Mode wrapper on a Device3 Surface4 target keeps a
+/// strong Surface1 reference. When this is its first reference,
+/// Windows reports one less until the last real reference goes.
+/// See fixtures/probe-d3drm-device (draw4).
+pub(super) fn retain_rm_target(cpu: &mut Cpu, address: u32) {
+    if let Some((V_SURFACE1, id)) = this(cpu, address)
+        && let Some(object) = state(cpu).object_mut(id)
+        && let Some(i) = object.ifaces.iter_mut().find(|i| i.address == address)
+        && i.refs == 0
+        && i.counted == 0
+    {
+        i.counted = Iface::RM_TARGET;
+    }
+    add_ref(cpu, address);
 }
 
 /// A DirectDraw object, a surface, a palette or a clipper: what is the
@@ -1288,13 +1324,12 @@ pub fn add_ref(cpu: &mut Cpu, address: u32) -> u32 {
         return 0;
     };
     match object.ifaces.iter_mut().find(|i| i.address == address) {
-        Some(i) if i.counted != 0 && i.counted != address => {
-            let counted = i.counted;
-            add_ref(cpu, counted)
-        }
         Some(i) => {
+            if let Some(counted) = i.forward() {
+                return add_ref(cpu, counted);
+            }
             i.refs += 1;
-            i.refs
+            i.reported_refs()
         }
         None => 0,
     }
@@ -1312,17 +1347,19 @@ pub fn release(cpu: &mut Cpu, address: u32) -> u32 {
     let Some(i) = object.ifaces.iter_mut().find(|i| i.address == address) else {
         return 0;
     };
-    if i.counted != 0 && i.counted != address {
-        let counted = i.counted;
+    if let Some(counted) = i.forward() {
         return release(cpu, counted);
     }
     i.refs = i.refs.saturating_sub(1);
-    let refs = i.refs;
+    let refs = i.reported_refs();
+    if i.refs == 0 && i.rm_target() {
+        i.counted = 0;
+    }
     // Where the program released DirectDraw's own reference of a part of
     // a complex surface, Windows 98 SE says 0 and has it again (`iface`).
     if let Some(s) = &object.surface
         && s.root != 0
-        && refs == 0
+        && i.refs == 0
     {
         if surface::vtable_of(s.version) == i.vtable as usize {
             i.refs = 1;
@@ -1333,6 +1370,46 @@ pub fn release(cpu: &mut Cpu, address: u32) -> u32 {
         unreferenced(cpu, id);
     }
     refs
+}
+
+/// The first Surface1 reference held only by Retained Mode is real
+/// even while AddRef and Release report one less. After it and the
+/// caller's reference are gone, a new cycle counts normally again.
+#[test]
+fn retained_surface1_offset_ends_with_the_last_true_reference() {
+    let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+    cpu.bus.win32.processes.push(Default::default());
+    let id = add_object(&mut cpu, Object::default());
+    let (one, four) = (0x1000, 0x2000);
+    for (vtable, address) in [(V_SURFACE1, one), (V_SURFACE4, four)] {
+        let table = super::stubs::vtable_address(dll_index(), vtable);
+        cpu.bus.guest_write_32(address, table);
+        cpu.bus.guest_write_32(address + 4, id);
+        state(&mut cpu).object_mut(id).unwrap().ifaces.push(Iface {
+            vtable: vtable as u32,
+            address,
+            ..Default::default()
+        });
+    }
+    assert_eq!(add_ref(&mut cpu, four), 1);
+    assert_eq!(add_ref(&mut cpu, one), 1);
+    retain_rm_target(&mut cpu, one);
+    assert_eq!(release(&mut cpu, one), 1);
+    assert_eq!(release(&mut cpu, one), 0);
+
+    retain_rm_target(&mut cpu, one);
+    assert_eq!(add_ref(&mut cpu, one), 1);
+    assert_eq!(release(&mut cpu, one), 0);
+    assert_eq!(state(&mut cpu).object(id).unwrap().refs(), 2);
+    assert_eq!(release(&mut cpu, one), u32::MAX);
+    assert_eq!(add_ref(&mut cpu, one), 1);
+    assert_eq!(release(&mut cpu, one), 0);
+
+    retain_rm_target(&mut cpu, one);
+    assert_eq!(release(&mut cpu, four), 0);
+    assert_eq!(state(&mut cpu).object(id).unwrap().refs(), 1);
+    assert_eq!(release(&mut cpu, one), u32::MAX);
+    assert!(state(&mut cpu).object(id).is_none());
 }
 
 /// The object `id` has no references left: it goes, unless something
