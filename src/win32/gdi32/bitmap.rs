@@ -1056,16 +1056,13 @@ pub fn get_di_bits(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     };
     if !core {
         // The header gets the size of the image and of the table. From a
-        // 16-bit display's bitmap, Windows 98 SE leaves the image's size
-        // 0 at 8, 4 and 1 bits when it gets the bits. The probe never
-        // asked without them, so that call keeps the size, which a
-        // program may allocate the bits by.
-        let image = if high_color && out != 0 {
-            0
-        } else {
-            (info.stride() * info.abs_height() as usize) as u32
-        };
-        cpu.bus.guest_write_32(at + 20, image);
+        // 16-bit display's bitmap at 8, 4 and 1 bits, Windows 98 SE
+        // leaves biSizeImage as the caller had it when it gets the bits,
+        // and writes the image's size when it doesn't (full.c).
+        if !(high_color && out != 0) {
+            let image = (info.stride() * info.abs_height() as usize) as u32;
+            cpu.bus.guest_write_32(at + 20, image);
+        }
         if bpp <= 8 {
             cpu.bus.guest_write_32(at + 32, 0);
         }
@@ -1073,10 +1070,22 @@ pub fn get_di_bits(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if bpp <= 8 {
         let colors_at = at + size;
         let n = 1u32 << bpp;
+        // With DIB_PAL_COLORS, a 16-bit display's bitmap gets, for each
+        // color of its table, the nearest entry of the DC's palette
+        // (full.c's P8, with the default palette).
+        let hpal = gdi(cpu).dc(hdc).map_or(0, |d| d.attrs.palette);
+        let nearest = high_color && usage == DIB_PAL_COLORS && gdi(cpu).palette(hpal).is_some();
         for i in 0..n {
             let c = table.get(i as usize).copied().unwrap_or(0);
             if usage == DIB_PAL_COLORS {
-                cpu.bus.guest_write_16(colors_at + 2 * i, i as u16);
+                let word = if nearest {
+                    super::palette::get_nearest_palette_index(cpu, &[hpal, c])
+                        .filter(|&near| near != super::CLR_INVALID)
+                        .unwrap_or(i)
+                } else {
+                    i
+                };
+                cpu.bus.guest_write_16(colors_at + 2 * i, word as u16);
             } else if core {
                 cpu.bus
                     .guest_write_bytes(colors_at + 3 * i, &color_to_quad(c).to_le_bytes()[..3]);

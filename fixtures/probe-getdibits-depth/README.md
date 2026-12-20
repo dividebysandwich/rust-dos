@@ -21,12 +21,19 @@ make their bitmaps from numbers. No game's data is in them.
 - `full.c` (`FULL.EXE`, log `FULL.LOG`) makes a 256x256 compatible
   bitmap, sets pixel (x, y) to the value y * 256 + x with
   SetBitmapBits, so that it holds every value a pixel can have, and
-  reads it back at 8, 4 and 1 bits, top down. It logs the counts and
-  the tables, and writes the indices to `F8.BIN`, `F4.BIN` and
-  `F1.BIN`.
-- `check.py F8.BIN F4.BIN F1.BIN` checks every value of those files
-  against the rules below and prints each file's FNV-1a hash, which
-  `get_bits_tests.rs` compares the built-in GDI's output with.
+  reads it back at 8, 4 and 1 bits, top down (`F8.BIN`, `F4.BIN`,
+  `F1.BIN`), each depth once without the bits too. `biSizeImage` is
+  set to AAAA before each call and logged after it. It then reads the
+  bitmap at 8 bits with DIB_PAL_COLORS (`P8.BIN`, logging the table's
+  first 16 words), with a BITMAPCOREHEADER (`K8.BIN`) and for scan
+  lines 10 to 29, bottom up (`S8.BIN`). A 512x256 bitmap holds each
+  value in an even and an odd column (`C8.BIN`, `C4.BIN`, `C1.BIN`),
+  and a CreateBitmap of 16 bits a pixel holds what the first one does
+  (`B8.BIN`).
+- `check.py PREFIX` checks every pixel of those files against the
+  rules below, prints the hashes that `get_bits_tests.rs` compares the
+  built-in GDI's output with, and checks that P8, K8, S8 and B8 give
+  F8's indices.
 
 `build.sh` builds them with Open Watcom, with probe-gdi-upload's
 `depth.c` as `DEPTH16.EXE`, which sets the desktop to 16 bits first.
@@ -38,20 +45,27 @@ make their bitmaps from numbers. No game's data is in them.
 `run_board.py` copies an 86Box machine with Windows 98 SE installed,
 puts the probe and `DEPTH16.EXE` on the copy's disk, starts it from
 `WIN.INI`'s `run=`, waits for the log's `done`, and writes it to
-`results/NAME.txt`. With `full` it runs `FULL.EXE` and copies the three
-files of indices next to the copy, as `NAME-F8.BIN` and so on. They
-hold what Windows wrote, so they aren't committed; their hashes are in
-`get_bits_tests.rs`.
+`results/NAME.txt`. With `full` it runs `FULL.EXE` and copies its
+files of indices next to the copy, as `NAME-F8.BIN` and so on. The
+files in `results/` are those of the run below: indices Windows
+computed from the probe's own numbers.
 
 ## Results
 
-`results/gdb-486-trio64-16.txt` and `results/full-486-trio64-16.txt`:
+`results/gdb-486-trio64-16.txt` and `results/full-486-trio64-16*`:
 86Box's 486DX2-66 with an S3 Trio64 and Windows' own S3 driver, at
 640x480 in 16 bits (5:6:5). Both palettes, and both builds of
-`gdb.c`, gave the same tables and indices. `biSizeImage` came back 0
-at every depth. GetBitmapBits gave back all 65,536 values `full.c`
-set.
+`gdb.c`, gave the same tables and indices. GetBitmapBits gave back all
+65,536 values `full.c` set.
 
+- **The header:** with the bits, `biSizeImage` came back as the
+  caller set it (AAAA) at every depth, and `biClrUsed` 0. Without the
+  bits it came back as the image's size.
+- **The calls:** DIB_PAL_COLORS, a BITMAPCOREHEADER, a range of scan
+  lines and a bitmap of CreateBitmap gave the same indices as the
+  first call. With DIB_PAL_COLORS the table's words were the default
+  palette's entries nearest the 8-bit table's colours (0 0 4 16 0 0 4
+  16 ...), and the core header got the 8-bit table as triples.
 - **8 bits:** the table is a cube of 8 reds, 8 greens and 4 blues,
   index = R * 32 + G * 4 + B, with red and green at 00 20 40 60 80 A0
   C0 FF and blue at 00 40 80 FF. A pixel's index is the top 3 bits of
@@ -72,9 +86,8 @@ set.
   inv.c): 2 x red + green's top bit + 4 x green + 2 x blue from 120
   up, green with its top bit in an even column and without it in an
   odd one. So in an even column every pixel with green's top bit set
-  is white. In `full.c`'s bitmap a pixel's column is odd where blue's
-  lowest bit is set, so this probe can't tell the two apart; gdb.c's
-  16 pixels, in columns 0 to 15, agree with it too.
+  is white. `C1.BIN`, with each value in both columns, follows it for
+  every pixel, and gdb.c's 16 pixels agree with it too.
 
 Only the Trio64 at 16 bits was probed. The built-in GDI makes a 16-bit
 desktop's bitmaps 5:6:5 on every card, as the Trio64's driver does

@@ -12,12 +12,29 @@ const INFO: u32 = 0x0008_0000;
 const BITS: u32 = 0x0010_0000;
 const OUT: u32 = 0x0014_0000;
 
+const DIB_RGB_COLORS: u32 = 0;
+const DIB_PAL_COLORS: u32 = 1;
+
 /// The FNV-1a hash of full.c's F8.BIN, F4.BIN and F1.BIN: GetDIBits of
 /// a 256x256 bitmap whose pixel (x, y) is the value y * 256 + x, at 8, 4
 /// and 1 bits, top down.
 const WINDOWS_8: u64 = 0x3033_fe95_1940_f325;
 const WINDOWS_4: u64 = 0x7b35_ca51_d787_c061;
 const WINDOWS_1: u64 = 0x69b2_de13_5109_5a7d;
+
+/// The FNV-1a hash of full.c's C1.BIN: a 512x256 bitmap whose pixels
+/// (2k, y) and (2k + 1, y) both hold y * 256 + k, at 1 bit.
+const WINDOWS_COLUMNS_1: u64 = 0x7f6f_d432_4a1f_82bf;
+
+/// The first 16 words full.c's P8 got with DIB_PAL_COLORS: each of the
+/// 8-bit table's colors as the default palette's nearest entry.
+/// The FNV-1a hashes of full.c's K8.BIN (all 256 lines with a
+/// BITMAPCOREHEADER, bottom up) and S8.BIN (scan lines 10 to 29, bottom
+/// up), at 8 bits.
+const WINDOWS_CORE_8: u64 = 0xa1d5_eed7_c829_5325;
+const WINDOWS_SCANS_8: u64 = 0xbcde_099b_84d4_cf25;
+
+const PAL_WORDS: [u16; 16] = [0, 0, 4, 16, 0, 0, 4, 16, 0, 0, 4, 16, 2, 2, 6, 16];
 
 /// gdb.c's 16 pixels as the bitmap stored them, and the indices Windows
 /// gave them at 8, 4 and 1 bits. FC54FC, stored as FA9F, is NFL
@@ -58,6 +75,19 @@ fn bitmap_of(width: u32, height: u32, values: &[u16]) -> (Box<Cpu>, u32, u32) {
 /// GetDIBits of the bitmap at `bpp` bits, top down: the bits, the table
 /// and biSizeImage.
 fn read(cpu: &mut Cpu, mem: u32, bitmap: u32, width: u32, height: u32, bpp: u32) -> Read {
+    read_as(cpu, mem, bitmap, width, height, bpp, DIB_RGB_COLORS)
+}
+
+/// As `read`, with the table as `usage` asks for it.
+fn read_as(
+    cpu: &mut Cpu,
+    mem: u32,
+    bitmap: u32,
+    width: u32,
+    height: u32,
+    bpp: u32,
+    usage: u32,
+) -> Read {
     let header = [
         40,
         width,
@@ -73,7 +103,7 @@ fn read(cpu: &mut Cpu, mem: u32, bitmap: u32, width: u32, height: u32, bpp: u32)
     for (i, &word) in header.iter().enumerate() {
         cpu.bus.guest_write_32(INFO + 4 * i as u32, word);
     }
-    let got = bitmap::get_di_bits(cpu, &[mem, bitmap, 0, height, OUT, INFO, 0]);
+    let got = bitmap::get_di_bits(cpu, &[mem, bitmap, 0, height, OUT, INFO, usage]);
     assert_eq!(got, Some(height));
     let stride = (width * bpp).div_ceil(32) * 4;
     let mut bits = vec![0; (stride * height) as usize];
@@ -107,7 +137,8 @@ fn every_value_gets_windows_index() {
     for (bpp, hash) in [(8, WINDOWS_8), (4, WINDOWS_4), (1, WINDOWS_1)] {
         let read = read(&mut cpu, mem, bitmap, 256, 256, bpp);
         assert_eq!(fnv1a(&read.bits), hash, "the indices at {bpp} bits");
-        assert_eq!(read.size_image, 0, "biSizeImage at {bpp} bits");
+        // As the caller had it: full.c's marker came back.
+        assert_eq!(read.size_image, 0xAAAA, "biSizeImage at {bpp} bits");
     }
 }
 
@@ -147,9 +178,8 @@ fn the_tables_and_test_colours_are_windows() {
     assert_eq!(r1.table, [0, 0xFFFFFF]);
 }
 
-/// A call without the bits still gets biSizeImage, so a program that
-/// allocates the bits by it gets room for them. The probe only called
-/// with the bits, where Windows 98 SE left it 0.
+/// A call without the bits gets the image's size in biSizeImage, as
+/// full.c's calls without them did.
 #[test]
 fn a_call_without_bits_keeps_the_size() {
     let (mut cpu, mem, bitmap) = bitmap_of(16, 2, &[0; 32]);
@@ -166,4 +196,68 @@ fn a_call_without_bits_keeps_the_size() {
             "biSizeImage at {bpp} bits"
         );
     }
+}
+
+/// At 1 bit, a value's index depends on its column: full.c put every
+/// value in an even and in an odd column.
+#[test]
+fn every_value_in_both_columns_gets_windows_index() {
+    let values: Vec<u16> = (0..512 * 256u32)
+        .map(|i| ((i >> 9 << 8) | (i & 511) >> 1) as u16)
+        .collect();
+    let (mut cpu, mem, bitmap) = bitmap_of(512, 256, &values);
+    let read = read(&mut cpu, mem, bitmap, 512, 256, 1);
+    assert_eq!(fnv1a(&read.bits), WINDOWS_COLUMNS_1);
+}
+
+/// With DIB_PAL_COLORS, the table's words are the default palette's
+/// entries nearest the 8-bit table's colors, and the indices don't
+/// change.
+#[test]
+fn pal_colors_get_the_nearest_entries() {
+    let values: Vec<u16> = (0..=0xFFFF).collect();
+    let (mut cpu, mem, bitmap) = bitmap_of(256, 256, &values);
+    let read = read_as(&mut cpu, mem, bitmap, 256, 256, 8, DIB_PAL_COLORS);
+    assert_eq!(fnv1a(&read.bits), WINDOWS_8);
+    let words: Vec<u16> = (0..16)
+        .map(|i| cpu.bus.guest_read_16(INFO + 40 + 2 * i))
+        .collect();
+    assert_eq!(words, PAL_WORDS);
+}
+
+/// A BITMAPCOREHEADER, a range of scan lines and a bitmap of
+/// CreateBitmap give the indices full.c's K8, S8 and B8 got.
+#[test]
+fn other_calls_get_windows_indices() {
+    let values: Vec<u16> = (0..=0xFFFF).collect();
+    let (mut cpu, mem, bitmap) = bitmap_of(256, 256, &values);
+    for (i, word) in [12u32, 256 | 256 << 16, 1 | 8 << 16]
+        .into_iter()
+        .enumerate()
+    {
+        cpu.bus.guest_write_32(INFO + 4 * i as u32, word);
+    }
+    let got = bitmap::get_di_bits(&mut cpu, &[mem, bitmap, 0, 256, OUT, INFO, 0]);
+    assert_eq!(got, Some(256));
+    let mut bits = vec![0; 65536];
+    cpu.bus.guest_read_bytes(OUT, &mut bits);
+    assert_eq!(fnv1a(&bits), WINDOWS_CORE_8, "with a core header");
+
+    let header = [40, 256, 256, 1 | 8 << 16, 0, 0, 0, 0, 0, 0];
+    for (i, &word) in header.iter().enumerate() {
+        cpu.bus.guest_write_32(INFO + 4 * i as u32, word);
+    }
+    let got = bitmap::get_di_bits(&mut cpu, &[mem, bitmap, 10, 20, OUT, INFO, 0]);
+    assert_eq!(got, Some(20));
+    let mut bits = vec![0; 20 * 256];
+    cpu.bus.guest_read_bytes(OUT, &mut bits);
+    assert_eq!(fnv1a(&bits), WINDOWS_SCANS_8, "scan lines 10 to 29");
+
+    let made = bitmap::create_bitmap(&mut cpu, &[256, 256, 1, 16, 0]).unwrap();
+    let bytes: Vec<u8> = values.iter().flat_map(|v| v.to_le_bytes()).collect();
+    cpu.bus.guest_write_bytes(BITS, &bytes);
+    let set = bitmap::set_bitmap_bits(&mut cpu, &[made, bytes.len() as u32, BITS]);
+    assert_eq!(set, Some(bytes.len() as u32));
+    let read = read(&mut cpu, mem, made, 256, 256, 8);
+    assert_eq!(fnv1a(&read.bits), WINDOWS_8, "from CreateBitmap");
 }
