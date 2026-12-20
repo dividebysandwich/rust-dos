@@ -666,6 +666,7 @@ fn load_file(
             );
             if let Some(patched) = patched {
                 let what = if patched {
+                    cpu.bus.game_fix_applied(fix.name);
                     "patched as it loads"
                 } else {
                     "not patched: its code isn't the game's"

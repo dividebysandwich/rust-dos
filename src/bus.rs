@@ -438,6 +438,14 @@ pub struct Bus {
     /// The only fixes a `game_fixes` list allows, or None for all.
     pub game_fixes_only: Option<Vec<String>>,
     pub game_fixes_off: Vec<String>,
+    /// The names of the game fixes that have applied since the prompt last
+    /// started a program (`exec::load_program`), the one a report to the
+    /// almanac is about, in the order they first did
+    /// (`Bus::game_fix_applied`), which the report names
+    /// (`almanac::report`). A save state keeps them, as its memory holds
+    /// their patches: a load puts back the state's, and a state saved
+    /// before states kept them has none.
+    pub game_fixes_applied: Vec<&'static str>,
     /// The fix of `game_fixes::Kind::FileAtRead` for each file DOS has read
     /// that could have one (`game_fixes::read_candidate`), by the file's
     /// key (`DiskController::handle_key`) and size: None when its bytes

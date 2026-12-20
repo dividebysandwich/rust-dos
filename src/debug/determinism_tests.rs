@@ -1628,6 +1628,7 @@ const STILL: &[(&str, &str)] = &[
     ("RC", "RC waiting to come back after a command line it ran, which the run doesn't start"),
     ("ANSI", "the console's ANSI.SYS state: the run's program writes no escape sequences"),
     ("KEYQ", "queued keys INT 09h hasn't taken yet, none left at the stops"),
+    ("GFIX", "the game fixes that applied: no fix is for the run's program"),
 ];
 
 /// The `Bus` fields saved as a section of their own (or in one with the
@@ -1657,6 +1658,7 @@ const SECTION_FIELDS: &[(&str, &str)] = &[
     ("vfx1", "VFX1"),
     ("win32", "W32"),
     ("frame_cap", "PACE"),
+    ("game_fixes_applied", "GFIX"),
     ("video_cost", "VBUS"),
 ];
 

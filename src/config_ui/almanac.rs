@@ -366,6 +366,7 @@ impl ConfigUi {
             drives.iter().filter_map(|d| d.mount.as_ref()).map(|m| &m.opts),
         );
         let settings = almanac::report_settings(&settings, memory_mb, self.home.as_deref());
+        let fixes = host.game_fixes_applied();
         let Some(view) = &mut self.almanac else {
             return;
         };
@@ -412,6 +413,7 @@ impl ConfigUi {
                     rating,
                     &settings,
                     &about,
+                    &fixes,
                 );
                 let _ = done.send(Answer::Reported(result, name, unkept));
             });

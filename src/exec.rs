@@ -1039,10 +1039,16 @@ pub fn find_program(cpu: &Cpu, command: &str) -> Option<String> {
     })
 }
 
-/// Load a program from the shell with its command line arguments.
+/// Load a program from the shell with its command line arguments. It is
+/// the program a report to the almanac is about (`last_program`), so the
+/// game fixes the report names (`Bus::game_fixes_applied`) start afresh
+/// with it, before its file loads: those of the programs before it were
+/// for them. A program that doesn't load leaves them as they were.
 fn load_program(cpu: &mut Cpu, filename: &str, args: &str, high: bool) -> bool {
+    let fixes_before = std::mem::take(&mut cpu.bus.game_fixes_applied);
     let loaded = if high { cpu.load_executable_high(filename) } else { cpu.load_executable(filename, None) };
     if !loaded {
+        cpu.bus.game_fixes_applied = fixes_before;
         return false;
     }
     cpu.almanac.last_program = Some(filename.to_string());

@@ -3700,6 +3700,11 @@ its name, and so does `?game=NAME` in the browser.
 [almanac.rust-dos.com](#emulator): its reports carry them, the year and
 publisher filling in what the almanac doesn't know of the game, and the
 notes (one line, how it plays and what it needs) showing with the report.
+A report also names the [game fixes](#game-fixes) that applied in the run,
+which the almanac shows with it; a report sent with `rust-dos report`, which
+runs no game, names none. The almanac never hands fixes back as settings:
+you get the fixes your own Rust-DOS has, as your `game_fixes` setting
+allows.
 **Ins** asks for them, and the report dialog keeps what you type there in
 the profile of the game playing. `uuid` is the profile's own, which new and
 imported profiles get and an older one gets with its first report: a report
