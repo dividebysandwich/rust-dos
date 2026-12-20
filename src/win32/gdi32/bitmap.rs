@@ -1054,27 +1054,27 @@ pub fn get_di_bits(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             .unwrap_or_else(|| surface::ddb_masks(cpu, bpp)),
         _ => surface::default_masks(bpp),
     };
-    if !core {
-        // The header gets the size of the image and of the table. From a
-        // 16-bit display's bitmap at 8, 4 and 1 bits, Windows 98 SE
-        // leaves biSizeImage as the caller had it when it gets the bits,
-        // and writes the image's size when it doesn't (full.c).
-        if !(high_color && out != 0) {
-            let image = (info.stride() * info.abs_height() as usize) as u32;
-            cpu.bus.guest_write_32(at + 20, image);
-        }
-        if bpp <= 8 {
-            cpu.bus.guest_write_32(at + 32, 0);
-        }
+    // Windows 98 SE writes biSizeImage, the image's size, only for a call
+    // without the bits; one with the bits leaves it as the caller set it.
+    // It leaves biClrUsed, biClrImportant and both resolutions alone in
+    // either call, and writes the whole table of the depth whatever
+    // biClrUsed holds. It did so for a 16-bit display's bitmap, an 8-bit
+    // one's, a monochrome bitmap and DIB sections of 8, 4 and 24 bits,
+    // read at 8, 4, 1, 16, 24 and 32 bits (fixtures/
+    // probe-getdibits-depth, full.c's U and V lines).
+    if !core && out == 0 {
+        let image = (info.stride() * info.abs_height() as usize) as u32;
+        cpu.bus.guest_write_32(at + 20, image);
     }
     if bpp <= 8 {
         let colors_at = at + size;
         let n = 1u32 << bpp;
         // With DIB_PAL_COLORS, a 16-bit display's bitmap gets, for each
-        // color of its table, the nearest entry of the DC's palette.
-        // full.c's P8 showed the first 16 words at 8 bits, with the
-        // default palette; the rest, other depths and other palettes
-        // weren't probed (#4746).
+        // color of its table, the entry of the DC's palette nearest it,
+        // the first of two as near. Windows 98 SE gave that for every
+        // word at 8, 4 and 1 bits, with the default palette and with a
+        // logical palette selected, realized or not (full.c's P, D, Q
+        // and R lines). Other bitmaps' words weren't probed (#4762).
         let hpal = gdi(cpu).dc(hdc).map_or(0, |d| d.attrs.palette);
         let nearest = high_color && usage == DIB_PAL_COLORS && gdi(cpu).palette(hpal).is_some();
         for i in 0..n {

@@ -32,9 +32,28 @@ const WINDOWS_COLUMNS_1: u64 = 0x7f6f_d432_4a1f_82bf;
 const WINDOWS_CORE_8: u64 = 0xa1d5_eed7_c829_5325;
 const WINDOWS_SCANS_8: u64 = 0xbcde_099b_84d4_cf25;
 
-/// The first 16 words full.c's P8 got with DIB_PAL_COLORS: each of the
-/// 8-bit table's colors as the default palette's nearest entry.
+/// The words full.c's P lines got with DIB_PAL_COLORS and the default
+/// palette: the FNV-1a hash of the 256 at 8 bits, the first 16 of them,
+/// and all of them at 4 and 1 bits. Each is the palette's entry nearest
+/// the table's color, the first of two as near (76 of the 256 have two).
+const PAL_WORDS_8: u64 = 0x0a20_e8b0_5c37_a915;
 const PAL_WORDS: [u16; 16] = [0, 0, 4, 16, 0, 0, 4, 16, 0, 0, 4, 16, 2, 2, 6, 16];
+const PAL_WORDS_4: [u16; 16] = [0, 1, 2, 3, 4, 5, 6, 7, 12, 13, 14, 15, 16, 17, 18, 19];
+const PAL_WORDS_1: [u16; 2] = [0, 19];
+
+/// The same with full.c's logical palette selected (its Q lines), and
+/// realized (its R lines, which got the same words).
+const LOGICAL_WORDS_8: u64 = 0x3608_1122_145c_3428;
+const LOGICAL_WORDS_4: [u16; 16] = [
+    232, 108, 170, 162, 174, 166, 112, 168, 104, 135, 179, 47, 116, 222, 63, 134,
+];
+const LOGICAL_WORDS_1: [u16; 2] = [232, 134];
+
+/// Where the tests put a LOGPALETTE, and a DIB section's header and the
+/// pointer to its bits.
+const PALETTE: u32 = 0x0006_0000;
+const SECTION: u32 = 0x0007_0000;
+const SECTION_BITS: u32 = 0x0007_1000;
 
 /// gdb.c's 16 pixels as the bitmap stored them, and the indices Windows
 /// gave them at 8, 4 and 1 bits. FC54FC, stored as FA9F, is NFL
@@ -210,19 +229,140 @@ fn every_value_in_both_columns_gets_windows_index() {
     assert_eq!(fnv1a(&read.bits), WINDOWS_COLUMNS_1);
 }
 
-/// With DIB_PAL_COLORS, the table's words are the default palette's
-/// entries nearest the 8-bit table's colors, and the indices don't
-/// change.
+/// The first `n` words of the table after the header at INFO.
+fn words(cpu: &mut Cpu, n: u32) -> Vec<u16> {
+    (0..n)
+        .map(|i| cpu.bus.guest_read_16(INFO + 40 + 2 * i))
+        .collect()
+}
+
+/// GetDIBits of the 256x256 bitmap of every value with DIB_PAL_COLORS
+/// at 8, 4 and 1 bits gives the words `want` (the hash of the 256 at 8
+/// bits, then those at 4 and 1) and the indices of DIB_RGB_COLORS.
+fn check_pal_words(cpu: &mut Cpu, mem: u32, bitmap: u32, want: (u64, &[u16], &[u16]), what: &str) {
+    for (bpp, hash) in [(8, WINDOWS_8), (4, WINDOWS_4), (1, WINDOWS_1)] {
+        let read = read_as(cpu, mem, bitmap, 256, 256, bpp, DIB_PAL_COLORS);
+        assert_eq!(fnv1a(&read.bits), hash, "the indices at {bpp} bits, {what}");
+    }
+    read_as(cpu, mem, bitmap, 256, 256, 8, DIB_PAL_COLORS);
+    let at_8: Vec<u8> = words(cpu, 256)
+        .iter()
+        .flat_map(|w| w.to_le_bytes())
+        .collect();
+    assert_eq!(fnv1a(&at_8), want.0, "the 256 words at 8 bits, {what}");
+    read_as(cpu, mem, bitmap, 256, 256, 4, DIB_PAL_COLORS);
+    assert_eq!(words(cpu, 16), want.1, "the words at 4 bits, {what}");
+    read_as(cpu, mem, bitmap, 256, 256, 1, DIB_PAL_COLORS);
+    assert_eq!(words(cpu, 2), want.2, "the words at 1 bit, {what}");
+}
+
+/// With DIB_PAL_COLORS, the table's words are the entries of the DC's
+/// palette nearest the table's colors, the first of two as near, at
+/// each depth, and the indices don't change.
 #[test]
 fn pal_colors_get_the_nearest_entries() {
     let values: Vec<u16> = (0..=0xFFFF).collect();
     let (mut cpu, mem, bitmap) = bitmap_of(256, 256, &values);
-    let read = read_as(&mut cpu, mem, bitmap, 256, 256, 8, DIB_PAL_COLORS);
-    assert_eq!(fnv1a(&read.bits), WINDOWS_8);
-    let words: Vec<u16> = (0..16)
-        .map(|i| cpu.bus.guest_read_16(INFO + 40 + 2 * i))
-        .collect();
-    assert_eq!(words, PAL_WORDS);
+    read_as(&mut cpu, mem, bitmap, 256, 256, 8, DIB_PAL_COLORS);
+    assert_eq!(words(&mut cpu, 16), PAL_WORDS);
+    let default = (PAL_WORDS_8, &PAL_WORDS_4[..], &PAL_WORDS_1[..]);
+    check_pal_words(&mut cpu, mem, bitmap, default, "the default palette");
+}
+
+/// With full.c's logical palette selected in the DC, the words are its
+/// nearest entries, before RealizePalette and after it. Entries 200 to
+/// 215 repeat 40 to 55, and the words name the first of each pair.
+#[test]
+fn pal_colors_take_the_selected_palette() {
+    let values: Vec<u16> = (0..=0xFFFF).collect();
+    let (mut cpu, mem, bitmap) = bitmap_of(256, 256, &values);
+    cpu.bus.guest_write_32(PALETTE, 0x300 | 256 << 16);
+    for k in 0..256u32 {
+        let from = if (200..216).contains(&k) { k - 160 } else { k };
+        let (r, g, b) = (from * 53 + 7, from * 97 + 31, from * 29 + 200);
+        let entry = (r & 0xFF) | (g & 0xFF) << 8 | (b & 0xFF) << 16;
+        cpu.bus.guest_write_32(PALETTE + 4 + 4 * k, entry);
+    }
+    let hpal = palette::create_palette(&mut cpu, &[PALETTE]).unwrap();
+    assert_ne!(hpal, 0);
+    assert_ne!(palette::select_palette(&mut cpu, &[mem, hpal, 0]), Some(0));
+    let logical = (LOGICAL_WORDS_8, &LOGICAL_WORDS_4[..], &LOGICAL_WORDS_1[..]);
+    check_pal_words(&mut cpu, mem, bitmap, logical, "selected");
+    palette::realize_palette(&mut cpu, &[mem]);
+    check_pal_words(&mut cpu, mem, bitmap, logical, "realized");
+}
+
+/// What full.c's U and V lines show: GetDIBits leaves biClrUsed,
+/// biClrImportant and both resolutions as the caller set them, writes
+/// the depth's whole table whatever biClrUsed holds, and writes
+/// biSizeImage only when it isn't given the bits. That holds for a
+/// 16-bit display's bitmap, a monochrome bitmap and a DIB section, at
+/// every depth, with either usage. Main wrote 0 to biClrUsed at 8, 4
+/// and 1 bits, and the image's size to biSizeImage of every bitmap but
+/// the 16-bit display's.
+#[test]
+fn the_header_keeps_what_windows_leaves() {
+    let (mut cpu, mem, high) = bitmap_of(16, 2, &[0x1234; 32]);
+    // A DIB section's bits come from the process's pages.
+    crate::win32::memory::init_test_pool(&mut cpu.bus);
+    let mono = bitmap::create_bitmap(&mut cpu, &[16, 2, 1, 1, 0]).unwrap();
+    let section_header = [40, 16, 2, 1 | 8 << 16, 0, 0, 0, 0, 0, 0];
+    for (i, &word) in section_header.iter().enumerate() {
+        cpu.bus.guest_write_32(SECTION + 4 * i as u32, word);
+    }
+    let args = [0, SECTION, DIB_RGB_COLORS, SECTION_BITS, 0, 0];
+    let section = bitmap::create_dib_section(&mut cpu, &args).unwrap();
+    assert!(high != 0 && mono != 0 && section != 0);
+    for (bitmap, name) in [(high, "16-bit"), (mono, "monochrome"), (section, "section")] {
+        for bpp in [8, 4, 1, 16, 24, 32] {
+            for usage in [DIB_RGB_COLORS, DIB_PAL_COLORS] {
+                if usage == DIB_PAL_COLORS && (bpp > 8 || bitmap != high) {
+                    continue;
+                }
+                for out in [0, OUT] {
+                    for used in [1, 0x5555] {
+                        let what = format!("{name} at {bpp} bits, usage {usage}, out {out:x}");
+                        let header = [
+                            40,
+                            16,
+                            2u32.wrapping_neg(),
+                            1 | bpp << 16,
+                            0,
+                            0xAAAA,
+                            0x7777,
+                            0x8888,
+                            used,
+                            0x6666,
+                        ];
+                        for (i, &word) in header.iter().enumerate() {
+                            cpu.bus.guest_write_32(INFO + 4 * i as u32, word);
+                        }
+                        cpu.bus.guest_write_bytes(INFO + 40, &[0xCD; 1024]);
+                        let args = [mem, bitmap, 0, 2, out, INFO, usage];
+                        assert_eq!(bitmap::get_di_bits(&mut cpu, &args), Some(2), "{what}");
+                        let fields: Vec<u32> = (6..10)
+                            .map(|i| cpu.bus.guest_read_32(INFO + 4 * i))
+                            .collect();
+                        assert_eq!(fields, [0x7777, 0x8888, used, 0x6666], "{what}");
+                        let image = (16 * bpp).div_ceil(32) * 4 * 2;
+                        let size = if out == 0 { image } else { 0xAAAA };
+                        assert_eq!(cpu.bus.guest_read_32(INFO + 20), size, "{what}");
+                        // The entries written: the table's bytes that aren't
+                        // CD any more, by the entry's size.
+                        let mut table = [0u8; 1024];
+                        cpu.bus.guest_read_bytes(INFO + 40, &mut table);
+                        let entry = if usage == DIB_PAL_COLORS { 2 } else { 4 };
+                        let written = table
+                            .chunks(entry)
+                            .filter(|e| e.iter().any(|&b| b != 0xCD))
+                            .count();
+                        let want = if bpp <= 8 { 1 << bpp } else { 0 };
+                        assert_eq!(written, want, "the entries written, {what}");
+                    }
+                }
+            }
+        }
+    }
 }
 
 /// A BITMAPCOREHEADER, a range of scan lines and a bitmap of
