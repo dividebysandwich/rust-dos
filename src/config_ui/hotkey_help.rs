@@ -415,9 +415,9 @@ fn draw_help(frame: &mut Frame, own: &[Combo], groups: &[Group]) {
     let title = " Hotkeys ";
     g.text(cols.saturating_sub(title.len()) / 2, 0, title, draw::BRIGHT);
     let closes = if style.short {
-        " Any key resumes "
+        " Any key closes "
     } else {
-        " Any key, click or button resumes "
+        " Any key, click or button closes the list "
     };
     let closes: String = closes.chars().take(cols.saturating_sub(2)).collect();
     g.text(
@@ -768,7 +768,7 @@ mod tests {
             "C+S+F12",
             "Recenter",
             "C+S+Home",
-            "Any key resumes",
+            "Any key closes",
         ] {
             assert!(small.contains(wanted), "{} in\n{}", wanted, small);
         }
@@ -785,7 +785,7 @@ mod tests {
             "Eject printer page",
             "Ctrl+Shift+F5",
             "Recenter 3D view",
-            "Any key, click or button resumes",
+            "Any key, click or button closes the list",
         ] {
             assert!(large.contains(wanted), "{} in\n{}", wanted, large);
         }
