@@ -21,6 +21,7 @@ mod win16_exec_tests;
 mod win16_file_dialog_tests;
 mod win16_gdi_heap_tests;
 mod win16_gdi_tests;
+mod win16_game_fix_tests;
 mod win16_generic_thunk_tests;
 mod win16_get_proc_address_tests;
 mod win16_hook_tests;

@@ -464,3 +464,160 @@ depends on the memory there:
 
 rust-dos does there what "Behaviour" above gives, and never faults
 (#4365).
+
+## Windows for Workgroups 3.11
+
+`CAL16.EXE` and `LOAD16.EXE` also ran on the 486DX2-66 board with
+English Windows for Workgroups 3.11 on MS-DOS 6.22 and S3's Windows 3.1
+driver for the Trio64 (S3TRIO.DRV 1.70.04) at 640x480 and 8 bits a
+pixel, installed with Setup's defaults on the 86Box machine of the
+Windows 98 SE results: `486-trio64-w16-wfw311.txt` and
+`load-486-trio64-w16-8-wfw311.txt`. `run_board.py` runs on Windows as
+well as Linux, and with the depth 0 starts the probe itself, as Windows
+3.1 has no ChangeDisplaySettings:
+
+```sh
+./run_board.py 486-trio64-w16-wfw311 MACHINE CAL16 0
+PROBE_LOG=LOAD.LOG ./run_board.py load-486-trio64-w16-8-wfw311 MACHINE LOAD16 0
+```
+
+Open Watcom 2.0's beta makes a Win16 program that uses floating point
+import WIN87EM, and neither system started one: WfW said "Insufficient
+memory to run this application", Windows 98 SE "Access to the specified
+device, path, or file is denied", for a program of a few lines that
+only multiplies floats. One that only calls `sprintf`, which imports
+KEYBOARD, started on both. So the Win16 builds of `cal.c` leave out the
+`bench`'s float multiply, and `load.c` works out the time a call in
+integers. Built that way, both ran on the Windows 98 SE 486 again
+(`486-trio64-w16-98se-rerun.txt`,
+`load-486-trio64-w16-8-98se-rerun.txt`): every case of `cal.c` took
+within 0.8% of `486-trio64-w16.txt`'s time, but the two of 25 us
+(3.5%), and its `bench`, without the float multiply now, ran 1,552 and
+1,564 passes where it ran 1,508 and 1,537; `load.c`'s within 8%.
+
+Times a call, from the Win16 program at 8 bits a pixel, into a 416x158
+bitmap compatible with the screen unless the case says otherwise:
+
+| Case | Windows 98 SE | WfW 3.11 |
+|---|---|---|
+| SetDIBits, RLE8, 1x1 | 0.25 ms | 7.47 ms |
+| the same, 416x158 of 8 runs a line | 3.59 ms | 26.25 ms |
+| the same, 416x316 | 6.92 ms | 44.83 ms |
+| RLE8, 416 runs a line | 69.3 ms | 52.8 ms |
+| RLE8 of 28 runs a line, a table of 2 / 16 / 256 colours | 6.74 / 6.72 / 6.86 ms | 20.11 / 20.50 / 27.50 ms |
+| the same at 1x1 | 0.13 / 0.14 / 0.25 ms | 0.09 / 0.50 / 7.49 ms |
+| the same, a table of 256 that changes each call | 15.1 ms | 27.6 ms |
+| the same through the window's DC with a palette like the table / another | 6.84 / 6.84 ms | 63.9 / 107.4 ms |
+| the same, DIB_PAL_COLORS | 6.79 ms | 20.39 ms |
+| uncompressed bits of 1 / 4 / 8 bits | 8.35 / 6.66 / 7.68 ms | 23.6 / 26.3 / 33.8 ms |
+| uncompressed bits of 24 / 32 bits | 37.1 / 32.8 ms | 1045 / 1045 ms |
+| CreateDIBitmap with CBM_INIT / without | 8.03 / 0.49 ms | 35.06 / 7.07 ms |
+| StretchDIBits to the bitmap / to the window, 1:1 | 9.57 / 6.93 ms | 43.6 / 44.8 ms |
+| SetDIBitsToDevice of RLE8 to the window | 6.93 ms | 37.6 ms |
+| LoadBitmap of the RLE8 / the 8-bit picture | 9.47 / 14.29 ms | 35.86 / 53.80 ms |
+| of which Find-, Load- and LockResource | 1.22 / 5.12 ms | 0.81 / 12.46 ms |
+
+On Windows for Workgroups each conversion of a DIB with 256 colours
+(DIB_RGB_COLORS) costs about 7.4 ms before its first pixel: each of its
+colours is matched to the palette selected in the DC on every call,
+about 29 us a colour (a table of 2 took 0.09 ms at 1x1, of 16 0.50 ms,
+of 256 7.49 ms), where Windows 98 SE's call took 0.25 ms. S3's driver
+handles DIBs itself (RC_DI_BITMAP, RC_DIBTODEV and RC_STRETCHDIB), so
+these are its costs and GDI's together. A logical palette selected in the DC makes it dearer
+still: with the window's DC and a palette of the table's colours
+selected in it, 63.9 ms, with another palette 107 ms, where Windows 98
+SE took the same 6.84 ms. DIB_PAL_COLORS, which needs no matching, took
+20.39 ms with the table's palette selected, 43.5 ms less than
+DIB_RGB_COLORS with that palette and 7.1 ms less than with none. Bits of
+24 and 32 bits, which GDI matches pixel by pixel, took a second a call.
+
+RLE8 bits of 8 runs a line cost 7.5 ms, nearly all of it the colour
+table's, 279 ns a pixel and 1.8 us a line (a fit that misses the eight
+sizes by 1.7% or less): 26.25 ms at 416x158, against Windows 98 SE's 3.59
+ms. Each run a line, 158 runs, cost 65 us against Windows 98's 160 us
+(0.41 and 1.01 us a run), so at 416 runs a line WfW is the faster.
+Uncompressed 8-bit bits took 4.4 times Windows 98's time.
+
+Some calls end otherwise on WfW than on Windows 98 SE, which returned
+the lines it set for these: SetDIBitsToDevice into a memory DC returned
+-1 after 18 us, and SetDIBits of 16-bit bits or of a top-down DIB (a
+negative height) returned 0 after 15 to 230 us. And where Windows 98 SE
+returned 0, WfW returned lines: SetDIBits into a bitmap smaller or
+larger than the DIB returned 158 after 27 ms where Windows 98 SE
+returned 0 in 25 us, and SetDIBits of 0xFFFF lines returned 1 after 94
+ms where Windows 98 SE returned 0.
+
+### The model's gaps, other depths and the Pentium II
+
+`CALW16.EXE` (`-dWIN31_GAPS`) times what `CAL16.EXE` left open for
+`src/win32/shims/win31/dib_costs.rs`, `CALM16.EXE` conversions into
+monochrome bitmaps, and `CALS16.EXE` (`-dNO_OVERRUN`) is `CAL16.EXE`
+without `scan_lines_ffff`, `scan_lines_h+1` and `bitmap_smaller`, after
+which WfW stopped responding at 16 and 32 bits a pixel and on the
+Pentium II. They ran on the 486 at 8, 16 and 32 bits a pixel (S3's
+640x480 modes of 64K and 16.7M colours, set by `color-format` in
+SYSTEM.INI's `[display]`), and on a Pentium II 350 with the board,
+memory and Trio64 of the Windows 98 SE results and the same WfW:
+`486-trio64-w16-{16,32}-wfw311.txt`,
+`pii350-trio64-w16-{8,16,32}-wfw311.txt`, `w31-*` for `CALW16.EXE` and
+`m-*` for `CALM16.EXE`. `fit_wfw.py` fits each log as `dib_costs.rs`
+charges it and prints the costs:
+
+```sh
+python fit_wfw.py results/486-trio64-w16-wfw311.txt \
+    results/w31-486-trio64-w16-8-wfw311.txt
+```
+
+- A palette selected in the DC costs the same realized or not, in the
+  window's DC and in a memory DC: 64.0 ms for the 416x158 frame through
+  a palette of the table's colours, 107.1 ms through another, 27.6 ms
+  through the default one (`unrealized_*`, `realized_*`).
+- At 16 and 32 bits a pixel the DC's palette makes no difference: the
+  frame took 23.75 ms through each palette at 16 bits. A colour of the
+  table cost 1.56 and 1.09 us, an RLE8 pixel 321 and 336 ns. 16-bit bits
+  converted at 16 bits a pixel (504 ns a pixel) and failed at 8 and 32,
+  as top-down DIBs failed at all three; 24- and 32-bit bits took 825 and
+  527 ns a pixel, against 15.9 us at 8 bits. The fits miss every RLE8
+  case by 1.3% or less.
+- The Pentium II took about a twelfth of the 486's time: 2.03 ms for the
+  frame at 8 bits a pixel, a colour 226 ns and an entry compared 68 ns,
+  an RLE8 pixel 23 ns; 24- and 32-bit bits still 1.0 us a pixel at 8
+  bits. Its fits miss the RLE8 cases by 1.9% or less.
+- SetDIBitsToDevice to the window took SetDIBits's time and 154 ns a
+  pixel more on the 486 at 8 bits (16.53 and 37.56 ms at 192x96 and
+  416x158), 122 at 16 bits, 184 at 32. StretchDIBits at 1:1 took 5.0 ms
+  and 167 ns a pixel more into a bitmap at 8 bits, 7.2 ms and 42 ns at
+  16, 7.2 ms and 81 ns at 32; to the window 7.4 ms and 152 ns a pixel
+  more at 8 bits, and 123 and 184 ns with no fixed cost at 16 and 32.
+  The Pentium II's to the window took 94 ns a pixel more at 8 bits.
+  `fit_wfw.py`'s `draw` lines take off the blit rust-dos charges for
+  each (`draw.rs`), which leaves the costs a pixel `dib_costs.rs`
+  charges: 111 ns to the window at 8 bits on the 486.
+- A monochrome CreateBitmap (`make_mono_`) took 0.10 to 0.12 ms on the 486
+  at 8 and 32 bits, and at 16 bits as much up to 192x96 and 0.47 ms from
+  256x255; 0.01 to 0.04 ms on the Pentium II. CreateCompatibleBitmap
+  (`make_compatible_`) and CreateDIBitmap without bits (`make_dib_empty_`)
+  took as long as each other: on the 486 0.11 to 0.55 ms at every size at 8
+  bits (up to 65,792 bytes) and up to 192x96 at 16 (36,864 bytes), and 7.06
+  to 7.29 ms at 256x255 and up at 16 bits and 192x96 and up at 32 (73,728
+  bytes and more); on the Pentium II 0.01 to 0.05 ms and 0.60 to 0.62 ms in
+  the same cases. The `*_create_empty` cases, of 416x158 after the other
+  calls of their loop, took 7.07 ms at 8 bits in the run where
+  `make_dib_empty_416x158` took 0.55 ms, CALW16's monochrome
+  `mono_dc_create_empty_rle8` 0.31 ms, and CALM16's CreateDIBitmap without
+  bits of a 1-bit DIB of 192x96 on the screen DC (`mono_empty_rgb1_192x96`)
+  7.08 ms, where CALW16's 8-bit one of that size (`make_dib_empty_192x96`)
+  took 0.50 ms, so the bitmap's size doesn't decide it alone. These are as
+  large as the step of resource loads (fixtures/probe-win16-resource-time),
+  and so are the fixed costs of StretchDIBits above; what they are wasn't
+  shown, and `dib_costs.rs` leaves them out (#4731).
+- Into a monochrome bitmap, SetDIBits of a 2-colour DIB took 0.06, 1.21
+  and 3.98 ms at 1x1, 192x96 and 416x158, of 8-bit bits 0.51, 6.56 and
+  21.96 ms, of RLE8 codes 1.34, 13.6 and 31.4 ms (`m-486-...`). The
+  RLE8 frame took 24.5 ms in `CALW16.EXE`'s run, by about the 7 ms step
+  less; the 8-bit bits took 21.96 ms in both runs. rust-dos keeps
+  Windows 98's time for all of them (#4741).
+
+DIB sections, which `dib_costs.rs` also leaves at Windows 98's time,
+don't exist for Win16 programs on Windows 3.1: CreateDIBSection came
+with Windows 95.

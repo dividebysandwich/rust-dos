@@ -2385,6 +2385,7 @@ impl Cpu {
             "[game fix] {}: {} ({}): {} patched as it loads",
             fix.name, fix.game, fix.reason, filename
         ));
+        self.bus.game_fix_applied(fix.name);
         Some(patched)
     }
 

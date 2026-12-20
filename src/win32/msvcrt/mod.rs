@@ -24,7 +24,7 @@ mod io;
 mod iostream;
 mod math;
 mod mbcs;
-mod startup;
+pub(super) mod startup;
 mod stdio;
 mod strftime;
 mod string;
@@ -34,6 +34,8 @@ mod undname;
 pub(super) use iostream::is_iostream;
 pub(super) use startup::split_command_line;
 pub(super) use stdio::vsnprintf;
+pub(super) use strftime::strftime;
+pub(super) use time::{localtime, time};
 
 use super::call::{self, Call};
 use super::heap::Heap;
@@ -366,12 +368,12 @@ fn kernel32(cpu: &mut Cpu, name: &str, args: &[u32]) -> Option<u32> {
 }
 
 /// The string at `at`, without its 0. None if a page of it isn't there.
-fn cstr(cpu: &mut Cpu, at: u32) -> Option<Vec<u8>> {
+pub(super) fn cstr(cpu: &mut Cpu, at: u32) -> Option<Vec<u8>> {
     cstr_n(cpu, at, usize::MAX)
 }
 
 /// The string at `at`, at most `max` bytes of it.
-fn cstr_n(cpu: &mut Cpu, at: u32, max: usize) -> Option<Vec<u8>> {
+pub(super) fn cstr_n(cpu: &mut Cpu, at: u32, max: usize) -> Option<Vec<u8>> {
     let mut bytes = Vec::new();
     let mut chunk = [0u8; 0x1000];
     let mut lin = at;
@@ -416,7 +418,7 @@ fn wstr_n(cpu: &mut Cpu, at: u32, max: usize) -> Option<Vec<u16>> {
 }
 
 /// `len` bytes at `at`, all of them there before any is read.
-fn bytes(cpu: &mut Cpu, at: u32, len: u32) -> Option<Vec<u8>> {
+pub(super) fn bytes(cpu: &mut Cpu, at: u32, len: u32) -> Option<Vec<u8>> {
     if !cpu.bus.guest_probe(at, len as usize, false) {
         return None;
     }
@@ -602,11 +604,11 @@ fn with_heap<T>(
 }
 
 /// A block of `size` bytes from the runtime's heap, as malloc gives them.
-fn heap_alloc(cpu: &mut Cpu, size: u32) -> Option<u32> {
+pub(super) fn heap_alloc(cpu: &mut Cpu, size: u32) -> Option<u32> {
     with_heap(cpu, |heap, memory, bus| heap.alloc(memory, bus, size)).flatten()
 }
 
-fn heap_free(cpu: &mut Cpu, at: u32) -> bool {
+pub(super) fn heap_free(cpu: &mut Cpu, at: u32) -> bool {
     with_heap(cpu, |heap, memory, bus| heap.free(memory, bus, at)).unwrap_or(false)
 }
 

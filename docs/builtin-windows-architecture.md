@@ -453,6 +453,50 @@ against that DLL's results in `undname_vc6.txt`).
   `SETUPAPI.DLL` and `WINTRUST.DLL` from Windows 98 on
   (`loader::from_windows_98`), and a DLL that `win32_dlls_replace`
   replaces with one of the folder's not at all.
+  The MFC42 fallback (`mfc42.rs`) implements a subset of the ANSI
+  runtime for modal dialogs and applications with a main window.
+  Its methods take the object in ECX and use the stdcall return
+  sequence for explicit arguments on the stack. Callbacks set
+  ECX before calling through the program's vtable. Dispatch names stay
+  internal for these ordinal-only exports. Objects and CString headers
+  live in guest memory. Sharing allocations requires the built-in
+  MSVCRT heap, so a configured replacement CRT disables this fallback.
+  The same redistributable's imports apply under all versions. A physical
+  MFC42 DLL beside the application, in the guest system directory or in
+  the configured `win32_dlls` folder takes precedence so a setup can supply
+  a fuller runtime.
+
+  The modal loop handles posted OK and Cancel commands and the selector's
+  clicks. DDX_Control subclasses the dialog's control until it goes away.
+  A direct call to CDataExchange::Fail from DoDataExchange without a
+  prepared control rejects the edit without closing the dialog. The
+  application destroys its CDialog only after DoModal returns. Destroying
+  a still-attached dialog, restoring focus to a prepared edit, validation
+  across guest exception handlers, allocation failure through
+  CMemoryException and extension DLL resource chains are unsupported.
+
+  When InitInstance succeeds, Run invokes the application's idle and
+  message handlers until PumpMessage sees WM_QUIT. The application and
+  its windows can inspect messages before USER32 dispatches them. A
+  creation hook attaches a CWnd before WM_NCCREATE. Its WindowProc
+  looks up handlers in the derived class's message map. The supported
+  signatures are the ones in `fixtures/probe-mfc42-pump`. Base map
+  chains, accelerator tables and tooltips are outside this subset.
+
+  Nested window creation shares the thread's creation hook. Child
+  centering uses parent client coordinates. The drawing wrappers expose
+  virtual GetRuntimeClass and the measured class record fields in
+  `fixtures/probe-mfc42-window`. Other virtual drawing calls are
+  unsupported. A temporary CDC restores both handles on lookup after
+  Detach. The temporary classes follow the 6.00 runtime. Their reported
+  identities differ on 4.21.
+
+  The remaining `fixtures/probe-mfc42-*` probes check field offsets,
+  handle ownership and lookup, string buffers, lists, registry-backed
+  integer settings and class registration. The fallback follows the
+  Windows 98 SE runtime's CString capacities and sharing. The older
+  4.21 runtime uses exact capacities and copies some whole strings.
+
   `CRTDLL.DLL`, `MSVCRT20.DLL` and `MSVCRT40.DLL` are files of another
   kind (`forwarders.rs`): no stubs, only an export directory whose
   every entry forwards to `MSVCRT.DLL`'s function of the same name, but
@@ -886,6 +930,10 @@ to the 32-bit function that does the work (`thunk.rs`). Tasks take turns
 as Windows 3.1's do, while the Win32 processes' threads go on around
 them.
 
+Behaviours of Windows 3.1 and Win32s that Windows 98 lacks come from
+compatibility shims, which
+[compatibility-shims.md](compatibility-shims.md) lists.
+
 Selectors come from the LDT from entry 80h on (`ldt.rs`); the entries
 below it are the flat selectors and the threads' TIB selectors. The
 emulator's Windows boots the same way every time, so two instances give
@@ -956,6 +1004,60 @@ from the setting alone starts without it (`task::bring_win31_vmm`):
   (`task::share_debug_registers`). The tasks that run a Win32
   program's 16-bit calls are tasks too and share them; the Win32
   threads keep their own.
+
+### What Windows 3.1's calls cost
+
+The built-in Windows charges Win16 programs Windows 98 SE's measured
+time for GDI's uploads and blits and for KERNEL's resource functions.
+Two shims of the `win31` set give a task Windows 3.1's instead:
+`Win31DibCosts` for SetDIBits, CreateDIBitmap with CBM_INIT,
+SetDIBitsToDevice and StretchDIBits into the display's format
+(`src/win32/shims/win31/dib_costs.rs`), and `Win31ResourceCosts` for
+FindResource, SizeofResource, LoadResource and LockResource
+(`src/win16/resource.rs`). The same probes ran on Windows for
+Workgroups 3.11 with S3's Windows 3.1 driver, on the 486DX2-66 board
+and Trio64 of the Windows 98 SE results, at 640x480 and 8 bits a pixel
+(`fixtures/probe-gdi-upload/`, `fixtures/probe-gdi-blit/`,
+`fixtures/probe-win16-resource-time/` and `fixtures/probe-win16-ticks/`,
+each README's "Windows for Workgroups 3.11"); the upload and resource
+probes also at 16 and 32 bits a pixel, and on a Pentium II 350 with the
+same card. The resource shim gives the families after the 486 the
+Pentium II's costs; the DIB shim gives each family the costs of the
+machine whose Windows 98 SE time for the call is nearer its own, in the
+ratio of the two. Against Windows 98 SE on the 486:
+
+- SetDIBits of a DIB with 256 colours spends about 7.4 ms a call before the
+  first pixel: each colour of the table is matched to the palette selected
+  in the DC, realized or not, about 29 us a colour, on every call. S3's
+  driver handles DIBs itself (RC_DI_BITMAP, RC_DIBTODEV and RC_STRETCHDIB),
+  so these are its costs and GDI's together. A SetDIBits of 1x1 took 7.47
+  ms, where Windows 98 SE's took 0.25 ms; RLE8 bits of 416x158 took 26.25 ms
+  against 3.59 ms, uncompressed 8-bit bits 4.4 times as long, and 24- and
+  32-bit bits a second a call. A palette of the table's colours in the DC
+  made a SetDIBits through it take 63.9 ms, or 107 ms with a palette unlike
+  the table, where Windows 98 SE took 6.84 ms either way. At 16 and 32 bits
+  a pixel there is no palette to match: the 416x158 frame took 23.75 and
+  24.75 ms whatever the DC held.
+- BitBlt and PatBlt cost the same within 10 us a call and 0.1 to 0.4 us a
+  line; a 416x158 frame to the window took 2.93 ms against 2.89 ms.
+  StretchBlt to twice the size took 6.3 times as long (29.3 ms against
+  4.68 ms, 208x79 to 416x158). SRCINVERT and a copy from a monochrome
+  bitmap took a seventeenth and an eighth of Windows 98's time, but 86Box
+  doesn't time the S3 engine, so these two aren't a real card's.
+- The fixed costs of FindResource, SizeofResource, LoadResource of a
+  resource in memory and LockResource were less than half of Windows 98's;
+  each entry FindResource passes cost the same (0.28 us by number, 3.7 us by
+  name). Loading a non-discardable resource of 8,100 bytes or more again
+  after FreeResource took 7.14 ms and 65 ns a byte, each load alone in
+  `RES16.EXE`'s loop (loaded in turn as an animation does, six of them took
+  5.13 ms a load where alone they took 6.35), where Windows 98 SE read it
+  from its cache in 0.47 ms and 58 ns a byte; one of 4,200 bytes or less
+  took 0.28 to 0.54 ms. With 32-bit file access off, through SMARTDrive
+  alone, the times were the same within 5%, but for LockResource's (7.9 us
+  against 3.5). In `STEP16.EXE`, another module that holds a 16 KB block,
+  the same resources loaded in 0.6 to 1.3 ms, and GlobalAlloc and GlobalFree
+  took as long only from 128 KB. What decides the step is open (#4731).
+- GetTickCount moves in steps of 54.925 ms, as `Win31Ticks` gives it.
 
 ## DOS programs
 

@@ -157,7 +157,7 @@ pub(crate) fn write_handle(cpu: &mut Cpu, handle: u16, data: &[u8]) -> Result<u1
 /// reads go so to the files they opened, so that `cycles=auto` sees a
 /// Windows program load as it sees a DOS one. A read at the file's end
 /// reads nothing and doesn't reach the drive. A file that a game fix
-/// patches as it is read (`game_fixes::Kind::Read`) reads patched.
+/// patches as it is read (`game_fixes::Kind::FileAtRead`) reads patched.
 pub(crate) fn read_open_file(cpu: &mut Cpu, sft: u16, count: usize) -> Result<Vec<u8>, u16> {
     let mut bytes = cpu.bus.disk.read_file(sft, count)?;
     if !bytes.is_empty() {
@@ -168,12 +168,12 @@ pub(crate) fn read_open_file(cpu: &mut Cpu, sft: u16, count: usize) -> Result<Ve
 }
 
 /// Patch `bytes`, just read from the open file `sft`, as the game fix of
-/// `game_fixes::Kind::Read` for the file does, if there is one and it is
-/// on. The first read of a file that could have one, by its name and
-/// size, reads the whole file to check it, and `Bus::read_fixes` keeps
-/// the answer. A read whose bytes show that a file found to be the
-/// game's was written since checks the file again. A whole file that
-/// can't be read is tried again at the next read.
+/// `game_fixes::Kind::FileAtRead` for the file does, if there is one and it
+/// is on. The first read of a file that could have one, by its name and
+/// size, reads the whole file to check it, and `Bus::read_fixes` keeps the
+/// answer. A read whose bytes show that a file found to be the game's was
+/// written since checks the file again. A whole file that can't be read is
+/// tried again at the next read.
 fn patch_read(bus: &mut crate::bus::Bus, sft: u16, bytes: &mut [u8]) {
     if !bus.game_fixes {
         return;
@@ -213,6 +213,10 @@ fn patch_read(bus: &mut crate::bus::Bus, sft: u16, bytes: &mut [u8]) {
     let Some(fix) = fix.filter(|&fix| bus.game_fix_enabled(fix)) else {
         return;
     };
+    // Named at each read it patches: one that `read_fixes` found to be the
+    // game's before, while the fix was off or for a program the prompt
+    // started before, patches without the check.
+    bus.game_fix_applied(fix.name);
     crate::game_fixes::patch_read(fix, offset, bytes);
 }
 
@@ -1124,6 +1128,7 @@ pub(super) fn dispatch(cpu: &mut Cpu, ah: u8) {
                         "[game fix] {}: {} ({}): EXEC of {} skipped, exit={:02X}",
                         fix.name, fix.game, fix.reason, filename, exit_code
                     ));
+                    cpu.bus.game_fix_applied(fix.name);
                     cpu.last_child_exit = exit_code as u16;
                     cpu.set_cpu_flag(CpuFlags::CF, false);
                     cpu.set_reg16(Register::AX, 0x0000);

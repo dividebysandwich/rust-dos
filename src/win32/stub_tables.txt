@@ -6542,6 +6542,100 @@ WinVerifyTrust
 DLL IPHLPAPI.DLL
 GetAdaptersInfo
 
+DLL MFC42.DLL
+AfxGetModuleState
+AfxFindResourceHandle
+CWinApp_ctor
+CWinApp_dtor
+AfxWinMain
+CDialog_ctor
+CDialog_dtor
+CWnd_ctor
+CWnd_dtor
+CDialog_DoModal
+CDialog_OnInitDialog
+CDialog_OnOK
+CDialog_OnCancel
+DDX_Control
+CMenu_FromHandle
+CListBox_GetText
+CString_ctor
+CString_dtor
+CString_assign
+CString_LoadString
+operator_new
+operator_delete
+CWinApp_Enable3dControls
+DialogProc
+CWinApp_InitApplication
+CWinApp_ExitInstance
+CWnd_WindowProc
+ControlProc
+CDataExchange_Fail
+CPtrList_ctor
+CPtrList_dtor
+CSyncObject_ctor
+CSyncObject_dtor
+CString_from_text
+CString_copy
+CString_share
+CString_MakeLower
+CString_Find
+CString_Left
+CString_Mid
+CString_concat
+CTime_GetCurrentTime
+CTime_Format
+CWinApp_SetRegistryKey
+CWinApp_GetProfileInt
+AfxRegisterWndClass
+CWnd_CreateRect
+CWnd_CreateEx
+CWnd_Default
+CreationHook
+AttachedProc
+CDC_FromHandle
+CWnd_FromHandle
+CWnd_CenterWindow
+CRuntimeClass_CreateObject
+CWnd_SubclassWindow
+CWnd_ShowWindow
+CClientDC_ctor
+CClientDC_dtor
+CPaintDC_ctor
+CPaintDC_dtor
+CWinApp_Run
+CWinThread_PumpMessage
+CWinThread_PreTranslateMessage
+CWnd_PreTranslateMessage
+CWnd_SetWindowPos
+CWnd_MoveWindow
+CWinApp_OnIdle
+CWnd_base_dtor
+CWnd_UnsubclassWindow
+CWnd_DestroyWindow
+CWnd_Create
+CWnd_ModifyStyleEx
+CObList_ctor
+CPtrList_AddHead
+CPlex_Create
+CPlex_FreeDataChain
+CDC_ctor
+CDC_Attach
+CDC_Detach
+CDC_SetBkMode
+CGdiObject_FromHandle
+CGdiObject_Attach
+CGdiObject_DeleteObject
+CString_GetBuffer
+CString_ReleaseBuffer
+CString_append_char
+CString_prefix
+GraphicsRuntimeClass
+CreateCDC
+CreateTempDC
+CreateTempGDI
+
 MODULE KERNEL
 CallReturn16
 Thunk16
@@ -8279,3 +8373,6 @@ wide 7168
 
 VARS D3DRM.DLL
 seed 4
+
+VARS MFC42.DLL
+state 8192

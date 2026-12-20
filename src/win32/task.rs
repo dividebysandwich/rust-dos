@@ -171,6 +171,7 @@ pub static TASKS: &[Step] = &[
     super::shdocvw::step,
     super::setupapi::step,
     super::setupapi::cabinet_step,
+    super::mfc42::step,
 ];
 
 /// The `TASKS` places of the tasks other DLLs than USER32 start.
@@ -210,6 +211,7 @@ pub const DESK: u16 = 53;
 pub const SHDOCVW: u16 = 54;
 pub const SETUPAPI: u16 = 55;
 pub const SETUPAPI_CABINET: u16 = 56;
+pub const MFC42: u16 = 57;
 
 /// Start the task `kind` with the variables `vars` and, if `scratch` is
 /// more than 0, that many bytes of scratch space: for a function's
@@ -300,6 +302,28 @@ fn run(cpu: &mut Cpu, mut task: Task, resume: (u32, u32), mut value: u32) -> Opt
             }
         }
     }
+}
+
+/// The current task when its immediate callback calls back into
+/// the system. Used for validation failure in DoDataExchange.
+pub fn callback_task(cpu: &Cpu, kind: u16) -> Option<Task> {
+    let call = super::running(cpu)?.current_thread()?.calls.last()?;
+    (call.then == call::TASK && *call.data.first()? as u16 == kind)
+        .then(|| Task::decode(&call.data, call.resume))
+}
+
+/// Scratch space of the innermost matching call on this thread.
+/// A nested callback can inspect the message that dispatched it.
+pub fn current_scratch(cpu: &Cpu, kind: u16, test: impl Fn(u16, &[u32]) -> bool) -> Option<u32> {
+    let thread = super::running(cpu)?.current_thread()?;
+    thread.calls.iter().rev().find_map(|call| {
+        let data = &call.data;
+        (call.then == call::TASK
+            && data.len() >= 2
+            && data[0] as u16 == kind
+            && test((data[0] >> 16) as u16, &data[2..]))
+        .then(|| data[1])
+    })
 }
 
 /// Whether a thread of the running process is in a task `kind` whose

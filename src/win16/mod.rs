@@ -210,7 +210,8 @@ pub struct Module16 {
     /// The header's flags, and the version of Windows it expects.
     pub flags: u16,
     pub expected_version: u16,
-    /// The resources LoadResource loaded: (resource handle, block).
+    /// The resources LoadResource loaded: (resource handle, block), and
+    /// (resource handle, 0) for a PRELOAD resource once it has been read.
     pub loaded: Vec<(u16, u16)>,
     /// Whether it loads its own segments and its loader hasn't run yet
     /// (module.rs): its database's segment table has the segments the

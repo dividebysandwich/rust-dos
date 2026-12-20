@@ -66,6 +66,7 @@ pub(crate) mod memory;
 mod mpr;
 mod msacm32;
 mod msimg32;
+mod mfc42;
 mod msvcrt;
 mod msxml;
 mod netapi32;
@@ -533,21 +534,21 @@ pub struct Process {
     shdocvw: crate::savestate::Since<{ shdocvw::SAVED }, shdocvw::State>,
     /// Its open INF files and file queues (setupapi.rs).
     setupapi: crate::savestate::Since<{ setupapi::SAVED }, setupapi::State>,
-    /// The game fix whose code a copy protection decrypts after the
-    /// program starts (`game_fixes::Kind::Win32Decrypted`), until it is
+    /// The game fix whose code a copy protection decrypts after the program
+    /// starts (`game_fixes::Kind::Win32ProgramAfterDecrypt`), until it is
     /// applied or given up (`decrypted_fix_call`): None for every other
-    /// process, which is all that each call of the built-in DLLs looks
-    /// at. A save state doesn't keep it. The protection decrypts the code
-    /// in the program's first moments, before its own code makes its
-    /// first call, so only a state saved in those moments could hold it,
-    /// and a state loaded from then runs the game unpatched until it
-    /// starts again, as a state saved before any fix applies does. One
-    /// saved after the patch has it in the process's memory.
+    /// process, which is all that each call of the built-in DLLs looks at.
+    /// A save state doesn't keep it. The protection decrypts the code in
+    /// the program's first moments, before its own code makes its first
+    /// call, so only a state saved in those moments could hold it, and a
+    /// state loaded from then runs the game unpatched until it starts
+    /// again, as a state saved before any fix applies does. One saved after
+    /// the patch has it in the process's memory.
     pub(crate) decrypted_fix: Option<DecryptedFix>,
 }
 
-/// A game fix of `game_fixes::Kind::Win32Decrypted` that waits for its
-/// process's code (`Process::decrypted_fix`).
+/// A game fix of `game_fixes::Kind::Win32ProgramAfterDecrypt` that waits
+/// for its process's code (`Process::decrypted_fix`).
 #[derive(Clone, Debug)]
 pub(crate) struct DecryptedFix {
     /// The fix's name (`game_fixes::by_name`).
@@ -2060,6 +2061,7 @@ fn patch_at_load(cpu: &mut Cpu, path: &str, file: &[u8]) -> Option<Vec<u8>> {
     let bus = &cpu.bus;
     let (fix, patched) =
         crate::game_fixes::patch_win32(path, file, |fix| bus.game_fix_enabled(fix))?;
+    cpu.bus.game_fix_applied(fix.name);
     cpu.bus.log_string(&format!(
         "[game fix] {}: {} ({}): {} patched as it loads",
         fix.name, fix.game, fix.reason, path
@@ -2067,10 +2069,10 @@ fn patch_at_load(cpu: &mut Cpu, path: &str, file: &[u8]) -> Option<Vec<u8>> {
     Some(patched)
 }
 
-/// The fix of `game_fixes::Kind::Win32Decrypted` for the program file
-/// `file`, read from `path` and loaded at `image_base`, that waits for
-/// the program's code: None when no fix is for it, or the fix's code
-/// isn't in one section of the file.
+/// The fix of `game_fixes::Kind::Win32ProgramAfterDecrypt` for the program
+/// file `file`, read from `path` and loaded at `image_base`, that waits for
+/// the program's code: None when no fix is for it, or the fix's code isn't
+/// in one section of the file.
 fn decrypted_fix_at_load(
     cpu: &mut Cpu,
     path: &str,
@@ -2127,7 +2129,7 @@ pub(crate) fn decrypted_fix_call(cpu: &mut Cpu, esp: u32) {
     let Some(fix) = crate::game_fixes::by_name(pending.name) else {
         return;
     };
-    let crate::game_fixes::Kind::Win32Decrypted { code, .. } = fix.kind else {
+    let crate::game_fixes::Kind::Win32ProgramAfterDecrypt { code, .. } = fix.kind else {
         return;
     };
     let shipped = with_process(cpu, |process, bus| {
@@ -2153,6 +2155,7 @@ pub(crate) fn decrypted_fix_call(cpu: &mut Cpu, esp: u32) {
     });
     let path = running(cpu).map_or(String::new(), |p| p.path.clone());
     if shipped {
+        cpu.bus.game_fix_applied(fix.name);
         cpu.bus.log_string(&format!(
             "[game fix] {}: {} ({}): {} patched in memory",
             fix.name, fix.game, fix.reason, path
@@ -2243,6 +2246,7 @@ pub(crate) fn fixed_shims(
         if names.is_empty() {
             continue;
         }
+        cpu.bus.game_fix_applied(fix.name);
         cpu.bus.log_string(&format!(
             "[game fix] {}: {} ({}): {} gets {}",
             fix.name,

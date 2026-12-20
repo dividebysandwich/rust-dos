@@ -235,6 +235,7 @@ const KEY_QUEUE_VERSION: u16 = 2;
 const RTC_ALARM_VERSION: u16 = 1;
 const TYPEMATIC_VERSION: u16 = 1;
 const FRAME_CAP_VERSION: u16 = 1;
+const GAME_FIXES_VERSION: u16 = 1;
 
 /// Save or load each of a list of fields.
 /// Each field is labelled with its name, for comparing states part by
@@ -332,6 +333,7 @@ impl Bus {
             game_fixes: _,
             game_fixes_only: _,
             game_fixes_off: _,
+            game_fixes_applied,
             read_fixes: _,
             isapnp,
             mpu,
@@ -637,6 +639,14 @@ impl Bus {
         // section of its own, on every machine, so states saved before it
         // load (with the 3dfx card's, if they have one).
         w.section(b"PACE", FRAME_CAP_VERSION, |w| frame_cap.save(w));
+        // The game fixes that have applied (`Bus::game_fixes_applied`),
+        // whose patches the memory holds, by name: in a section of its
+        // own, on every machine, so states saved before it load, with
+        // none.
+        w.section(b"GFIX", GAME_FIXES_VERSION, |w| {
+            let names: Vec<String> = game_fixes_applied.iter().map(|n| n.to_string()).collect();
+            names.save(w);
+        });
         // A PowerVR card, likewise.
         if let Some(powervr) = powervr {
             w.section(b"PVR ", POWERVR_VERSION, |w| {
@@ -778,6 +788,7 @@ impl Bus {
             game_fixes: _,
             game_fixes_only: _,
             game_fixes_off: _,
+            game_fixes_applied,
             read_fixes: _,
             isapnp,
             mpu,
@@ -1150,6 +1161,21 @@ impl Bus {
         }
         if r.next_is(b"PACE") {
             frame_cap.load(&mut r.section(b"PACE", FRAME_CAP_VERSION)?)?;
+        }
+        // The state's game fixes, once each, without those this rust-dos
+        // doesn't have; none in a state saved before they were kept.
+        game_fixes_applied.clear();
+        if r.next_is(b"GFIX") {
+            let mut names: Vec<String> = Vec::new();
+            names.load(&mut r.section(b"GFIX", GAME_FIXES_VERSION)?)?;
+            for fix in names
+                .iter()
+                .filter_map(|name| crate::game_fixes::by_name(name))
+            {
+                if !game_fixes_applied.contains(&fix.name) {
+                    game_fixes_applied.push(fix.name);
+                }
+            }
         }
         match (r.next_is(b"PVR "), powervr) {
             (true, Some(powervr)) => {

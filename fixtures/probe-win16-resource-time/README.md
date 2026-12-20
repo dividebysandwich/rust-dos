@@ -53,9 +53,9 @@ WATCOM=/path/to/openwatcom sh build.sh
 `build.sh` makes the resources' files, builds `RES16.EXE` and binds
 them to it, and builds `DEPTH8.EXE` from
 `fixtures/probe-gdi-upload/depth.c`. Win16 programs built with Open
-Watcom 2.0's beta of October 2026 that use floating point or `sprintf`
-didn't start on Windows 98 SE, so `res.c` uses `wsprintf` and integer
-arithmetic only.
+Watcom 2.0's beta of October 2026 that use floating point didn't start
+on Windows 98 SE or on Windows for Workgroups 3.11, so `res.c` uses
+integer arithmetic only.
 
 On `tools/guest_probe.py`'s standard machine, a Pentium II 350:
 
@@ -139,9 +139,119 @@ for 67 KB on the 486), as the file was in the cache from the program's
 start; `P10K`, PRELOAD, 0 ms,
 as Windows loaded it with the module; and the discardable ones 19 ms
 (`D10F`, the program's first) and 5 ms (`D10K`), 9 and 1 ms on the
-Pentium II. rust-dos charges neither of these first loads as they took
-(#4716, #4700).
+Pentium II. rust-dos's Windows 98 costs charge neither of these first
+loads as they took (#4716, #4737); `Win31ResourceCosts` charges
+`P10K`'s as a load of a resource in memory (#4700).
 
 In instructions of each CPU (#4248's rates, 13,569 and 102,494 a ms),
 a byte of a read costs the two about the same (0.79 and 0.81), and the
 Pentium II fewer for the rest.
+
+## Windows for Workgroups 3.11
+
+`results/res16-486-trio64-8-wfw311.txt` is `RES16.EXE` on the same
+486DX2-66 board with English Windows for Workgroups 3.11 on MS-DOS 6.22,
+S3's Windows 3.1 driver for the Trio64 at 8 bits a pixel, the same disk
+model (86Box's `1997_5400rpm`) and the cache that WfW's Setup leaves:
+SMARTDrive 5.0 from AUTOEXEC.BAT and 32-bit file access (VCACHE) on,
+32-bit disk access off. `run_board.py` with the depth 0 starts the probe
+itself, as Windows 3.1 has no ChangeDisplaySettings:
+
+```sh
+RUST_DOS_86BOX=/path/to/86Box ./run_board.py res16-486-trio64-8-wfw311 MACHINE RES16 0
+```
+
+`results/res16-486-trio64-8-wfw311-no32bfa.txt` is the same with the
+`ifsmgr.386`, `vcache.386` and `vshare.386` lines of SYSTEM.INI
+commented out, so that Windows reads files through DOS and SMARTDrive
+alone, as Windows 3.1 without the workgroup edition does. It gave the
+same times within 5%, but for LockResource with GlobalUnlock (7.9
+against 3.5 us).
+
+Its `bench` ran 1,581 to 1,606 passes in 2 s, where Windows 98 SE's ran
+1,551 and 1,565. Each call's time, less the loop's (13.7 us on WfW,
+17.0 us on Windows 98 SE):
+
+| | Windows 98 SE | WfW 3.11 |
+|---|---|---|
+| FindResource by number: fixed, an entry before it | 26.2 us, 0.28 us | 11.4 us, 0.28 us |
+| FindResource by name: fixed, a named entry before it | 48.6 us, 3.7 us | 21.4 us, 3.7 us |
+| SizeofResource | 17.0 us | 4.0 us |
+| LoadResource and FreeResource, read, 200 to 4,200 bytes | 437 to 775 us | 279 to 538 us |
+| the same, 8,100 bytes to 67 KB | 0.99 to 4.40 ms | 7.61 to 11.51 ms |
+| the same, 10 KB / 67 KB | 1.06 ms / 4.40 ms | 7.84 ms / 11.51 ms |
+| LoadResource and FreeResource, discardable, in memory | 40.7 us | 18.8 us |
+| the same, of a resource whose handle is held | 31.0 us | 12.8 us |
+| LockResource and GlobalUnlock | 9.8 us | 3.5 us |
+| a discarded one's load and lock | 1.20 ms | 0.80 ms |
+| loads of the six bitmaps in turn, a load | 1.87 ms | 5.13 ms |
+| LoadBitmap of 10 KB and DeleteObject | 3.14 ms | 19.06 ms |
+
+WfW's KERNEL takes less than half of Windows 98's fixed time for each
+call, while each entry that FindResource passes costs the same, so a
+lookup past the 60 numbered entries took about 90% of Windows 98's time
+(`T59`, 315 us against 344). The reads cost more: a non-discardable
+resource of 8,100 bytes or more took 7.14 ms and 65.0 ns a byte to load
+again after FreeResource (the line misses each size by 1% or less), where
+Windows 98 SE took 0.47 ms and 57.9 ns a byte, 7.4 times as long for a 10
+KB one and 2.6 times for 67 KB. One of 4,200 bytes or less took 0.28 to
+0.54 ms, less than on Windows 98. The step lies between 4,200 and 8,100
+bytes. A discardable 10 KB one that GlobalDiscard dropped loaded again in
+0.80 ms, so the step isn't the size of the read alone ("The 7 ms step,
+and the Pentium II" below). LoadBitmap adds GDI's conversion of
+the bitmap with its 256 colours (`fixtures/probe-gdi-upload`, WfW 3.11).
+
+The first loads (`first_`), in whole milliseconds, were the same as
+the later loads: 8 to 12 ms for the non-discardable resources of 8 KB
+or more, 0 to 1 ms for the smaller ones, 0 for `P10K` (PRELOAD), and
+16 and 3 ms for `D10F` (the program's first) and `D10K` (7 and 3 ms
+without 32-bit file access). On Windows 98 SE the first loads of the
+non-discardable resources took 1 to 4 ms, as its cache held the file
+from the program's start, and the discardable ones 19 and 5 ms.
+
+### The 7 ms step, and the Pentium II
+
+`fit.py --split 8100` fits the reads below 8,100 bytes and from it as
+two lines, as `src/win16/resource.rs` charges them:
+
+```sh
+python fit.py --split 8100 results/res16-486-trio64-8-wfw311.txt 13569 \
+    results/res16-pii350-trio64-8-wfw311.txt 102494
+```
+
+On the 486 a read of up to 4,200 bytes took 356 us and 33.5 ns a byte
+(the line misses the six sizes by up to 30%), one of 8,100 bytes or
+more 7.14 ms and 65.0 ns a byte (by 1% or less).
+`res16-486-trio64-8-wfw311-again.txt` is a second run, which gave the
+same times.
+
+`STEP16.EXE` (`step.c`, with `step.rc`'s resources: blobs of 5,000 to
+7,500 bytes, discardable copies of each, and `L10K`, the RLE8 picture
+of `fixtures/probe-gdi-upload`'s `LOAD16.EXE`) looks for what decides
+the step. It allocates a 16 KB block as it starts and keeps it. With
+that block, no load took the step: blobs of 4,200 to 7,500 bytes took
+0.51 to 0.89 ms, `C8100` 0.57 ms, `R10K` 0.69 ms and `L10K` 0.67 ms, as
+in `LOAD16.EXE`'s 0.81 ms; discarded ones 0.84 to 1.03 ms. Its `grow_`
+steps allocate and free a block of each size with GlobalAlloc and
+GlobalFree: 0.38 to 0.47 ms from 8 KB to 96 KB, 7.07 to 7.16 ms from
+128 KB up (`step16-486-trio64-8-wfw311.txt`). `RESP16.EXE` (`res.c`
+with `-dPARTS`) is `RES16.EXE` with the parts of a load timed at its
+end: there `C8100` and `R10K` loaded in 0.61 and 0.68 ms, where its own
+loop had taken the 7 ms step (`resp16-486-trio64-8-wfw311.txt`); but
+`RESP16.EXE` allocates a 16 KB block after its loop, before its parts,
+which then ran without the step, so they don't say where the 7 ms go.
+`STEP16.EXE` is another module with a block held from the start, so
+these runs don't tell which difference removed the step: the block, the
+module or its file's layout. What decides it is open (#4731). `Win31ResourceCosts` charges the step from 8,100 bytes, the
+smallest size RES16's loop took it at; nothing between 4,200 and 8,100
+bytes was timed in that loop's state.
+
+`res16-pii350-trio64-8-wfw311.txt` and `step16-pii350-trio64-8-wfw311.txt`
+are the same programs on a Pentium II 350 with the board, memory and
+card of the Windows 98 SE results and the same WfW. Its step is CPU
+work: 0.60 ms for 128 KB with `grow_`, and a read of 8,100 bytes or more
+604 us and 9.7 ns a byte, where one of up to 4,200 bytes took 40.5 us
+and 4.3 ns a byte. FindResource took 1.11 us and 0.03 us an entry by
+number, 1.83 us and 0.30 us a named entry by name; SizeofResource 0.31
+us, a load in memory 1.56 us, of a held one 1.13 us, LockResource 0.54
+us.
