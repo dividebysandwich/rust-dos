@@ -19,7 +19,7 @@
 
 mod apis;
 mod cxx;
-mod format;
+pub(super) mod format;
 mod io;
 mod iostream;
 mod math;
@@ -475,7 +475,7 @@ fn ret_u64(cpu: &mut Cpu, value: u64) -> Option<u32> {
 
 /// Where the variable arguments of a cdecl function with `fixed`
 /// arguments start: past its return address and those.
-fn varargs(cpu: &Cpu, fixed: u32) -> u32 {
+pub(super) fn varargs(cpu: &Cpu, fixed: u32) -> u32 {
     cpu.esp().wrapping_add(4 + 4 * fixed)
 }
 

@@ -4,6 +4,8 @@
 //! counts only explicit arguments.
 //! See fixtures/probe-mfc42-* for the callback and layout probes.
 
+mod archive;
+
 use super::stubs::{self, Api, Conv, Dll, Handler, Var};
 use super::task::{self, Next, Task};
 use super::user32::window::{
@@ -31,12 +33,30 @@ pub static DLL: Dll = Dll {
             ordinal: 4234,
             size: 8,
         },
+        Var {
+            name: "CWnd_messageMap",
+            ordinal: 4275,
+            size: 8,
+        },
+        runtime_var("CButton_class", 1795),
+        runtime_var("CCmdTarget_class", 1799),
+        runtime_var("CObject_class", 1871),
+        runtime_var("CWnd_class", 1949),
     ],
     init: Some(init),
     term: None,
     vtables: &[],
     resources: None,
 };
+
+// A shared-runtime CRuntimeClass followed by its ANSI name.
+const fn runtime_var(name: &'static str, ordinal: u16) -> Var {
+    Var {
+        name,
+        ordinal,
+        size: 40,
+    }
+}
 
 const fn window_var(name: &'static str, ordinal: u16) -> Var {
     Var {
@@ -54,7 +74,13 @@ fn init(bus: &mut crate::bus::Bus, process: &mut super::Process) -> Option<()> {
     use super::user32::window::{HWND_BOTTOM, HWND_NOTOPMOST, HWND_TOP, HWND_TOPMOST};
 
     let table = state() + 0x1000;
-    for (slot, name) in [(38, "CWnd_PreTranslateMessage"), (40, "CWnd_WindowProc")] {
+    for (slot, name) in [
+        (0, "CWnd_GetRuntimeClass"),
+        (5, "CCmdTarget_OnCmdMsg"),
+        (12, "DialogParentMap"),
+        (38, "CWnd_PreTranslateMessage"),
+        (40, "CWnd_WindowProc"),
+    ] {
         let api = APIS.iter().position(|a| a.name == name)?;
         let handler = super::stub_tables::address_for_new(bus, index(), api);
         process.memory.write_32(bus, table + slot * 4, handler)?;
@@ -72,6 +98,12 @@ fn init(bus: &mut crate::bus::Bus, process: &mut super::Process) -> Option<()> {
         let api = APIS.iter().position(|a| a.name == name)?;
         Some(super::stub_tables::address_for_new(bus, index(), api))
     };
+    let target = resolve("DialogTargetMap")?;
+    let window_type = resolve("CWnd_GetRuntimeClass")?;
+    let target_type = resolve("TargetClass")?;
+    let object_type = resolve("ObjectClass")?;
+    let end_type = resolve("DialogEndMap")?;
+    let factory = resolve("CreateCWnd")?;
     let parent = resolve("DialogParentMap")?;
     let ok = resolve("DialogOkCommand")?;
     let cancel = resolve("DialogCancelCommand")?;
@@ -83,6 +115,28 @@ fn init(bus: &mut crate::bus::Bus, process: &mut super::Process) -> Option<()> {
             .write_32(bus, state() + 0x848 + i as u32 * 4, word)?;
     }
     process.memory.write_32(bus, state() + 0x838, map)?;
+    // Derived windows can import the parent map before the first
+    // window is constructed. See fixtures/probe-mfc42-types.
+    let wnd = stubs::var_address(index(), 6);
+    process.memory.write_32(bus, wnd, target)?;
+    process.memory.write_32(bus, wnd + 4, state() + 0x878)?;
+    process.memory.write_32(bus, state() + 0x834, wnd)?;
+    // The exported descriptors are compared by address, even for
+    // base classes. Only CWnd supplies a factory in this hierarchy.
+    // See fixtures/probe-mfc42-hierarchy.
+    for (index_in_dll, name, size, base, create) in [
+        (7, "CButton", 64, window_type, 0),
+        (8, "CCmdTarget", 32, object_type, 0),
+        (9, "CObject", 4, end_type, 0),
+        (10, "CWnd", 64, target_type, factory),
+    ] {
+        let class = stubs::var_address(index(), index_in_dll);
+        let text = class + 24;
+        process.memory.write(bus, text, name.as_bytes())?;
+        for (i, field) in [text, size, 0xffff, create, base].into_iter().enumerate() {
+            process.memory.write_32(bus, class + i as u32 * 4, field)?;
+        }
+    }
     Some(())
 }
 
@@ -223,13 +277,68 @@ static APIS: &[Api] = &[
     api("AfxBeginThread", 1105, 6, begin_thread),
     api("ThreadEntry", 0, 1, thread_entry),
     api("DeleteCDC", 0, 1, delete_dc_wrapper),
-    api("CDC_SelectFont", 0, 1, select_font),
+    api("CDC_SelectFont", 0, 1, select_graphics_object),
     api("CDC_SetBkColor", 0, 1, |cpu, args| {
         change_attribute(cpu, args[0], super::gdi32::dc::set_bk_color)
     }),
     api("CDC_SetTextColor", 0, 1, |cpu, args| {
         change_attribute(cpu, args[0], super::gdi32::dc::set_text_color)
     }),
+    api("CWnd_SetFocus", 5981, 0, set_focus),
+    api("CWnd_GetStyle", 3797, 0, get_style),
+    api("CWnd_GetWindowText", 3874, 1, window_text),
+    api("CWnd_OnDestroy", 6453, 0, default_message),
+    api("CCmdTarget_OnCmdMsg", 4424, 4, on_cmd_msg),
+    api("CButton_dtor", 609, 0, window_dtor),
+    api("CObject_IsKindOf", 4083, 1, is_kind_of),
+    api("CDC_TextOut", 0, 4, text_out),
+    api("CDC_SelectPen", 5788, 1, select_graphics_object),
+    api("CDC_MoveTo", 4297, 3, move_to),
+    api("CDC_LineTo", 4133, 2, line_to),
+    api("CDC_SetTextAlign", 6170, 1, set_text_align),
+    api("CWnd_GetRuntimeClass", 3742, 0, |_, _| {
+        Some(stubs::var_address(index(), 10))
+    }),
+    api("TargetClass", 0, 0, |_, _| {
+        Some(stubs::var_address(index(), 8))
+    }),
+    api("ObjectClass", 0, 0, |_, _| {
+        Some(stubs::var_address(index(), 9))
+    }),
+    api("CreateCWnd", 0, 0, |cpu, _| {
+        let obj = msvcrt::heap_alloc(cpu, 64)?;
+        init_window(cpu, obj);
+        Some(obj)
+    }),
+    api("CObList_AddHead", 996, 1, add_head),
+    api("CObList_dtor", 715, 0, drop_list),
+    api("CString_repeat", 536, 2, string_repeat),
+    api("CString_join", 922, 3, |cpu, args| {
+        join(cpu, args, Part::String, Part::String)
+    }),
+    api("CString_join_char", 923, 3, |cpu, args| {
+        join(cpu, args, Part::String, Part::Char)
+    }),
+    api("CString_char_join", 925, 3, |cpu, args| {
+        join(cpu, args, Part::Char, Part::String)
+    }),
+    api("CString_append", 939, 1, append_string),
+    api("CDC_DrawText", 0, 4, draw_text),
+    api("CObList_RemoveAll", 5597, 0, remove_all),
+    api("CMemFile_ctor", 403, 1, archive::mem_file),
+    api("CMemFile_Detach", 2454, 0, archive::detach),
+    api("CMemFile_dtor", 703, 0, archive::drop_file),
+    api("CFile_GetLength", 3318, 0, archive::length),
+    api("CArchive_ctor", 273, 4, archive::archive),
+    api("CArchive_Flush", 2801, 0, archive::flush),
+    api("CArchive_Close", 1969, 0, archive::close),
+    api("CArchive_dtor", 603, 0, archive::close),
+    api("CArchive_WriteString", 882, 2, archive::write_string),
+    Api {
+        conv: Conv::Cdecl,
+        ..api("CString_Format", 2818, 2, string_format)
+    },
+    api("CString_append_text", 941, 1, append_text),
 ];
 
 // The ANSI runtime shares allocations with MSVCRT. A caller can
@@ -374,14 +483,23 @@ fn exit_instance(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
 }
 fn window_ctor(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
     let this = cpu.ecx();
+    init_window(cpu, this);
+    Some(this)
+}
+fn init_window(cpu: &mut Cpu, this: u32) {
     cpu.bus.guest_fill(this, 64, 0);
     let table = state() + 0x1000;
+    let class = address(cpu, "CWnd_GetRuntimeClass");
+    put(cpu, table, class);
+    let map = address(cpu, "DialogParentMap");
+    put(cpu, table + 12 * 4, map);
+    let command = address(cpu, "CCmdTarget_OnCmdMsg");
+    put(cpu, table + 5 * 4, command);
     let pre = address(cpu, "CWnd_PreTranslateMessage");
     put(cpu, table + 38 * 4, pre);
     let proc = address(cpu, "CWnd_WindowProc");
     put(cpu, table + 40 * 4, proc);
     put(cpu, this, table);
-    Some(this)
 }
 // Both the resource identifier and template-name field are visible
 // to derived dialog classes. The parent is a CWnd pointer.
@@ -548,6 +666,11 @@ fn window_proc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let obj = cpu.ecx();
     let table = get(cpu, obj);
     if get(cpu, table.wrapping_add(12 * 4)) != 0 && created_node(cpu, window).is_some() {
+        if args[0] == 0x111 && args[1] & 0xffff != 0 && get(cpu, table.wrapping_add(5 * 4)) != 0 {
+            let vars = vec![ROUTE, obj, args[1], args[2], old, window];
+            let scratch = if args[2] == 0 { 40 } else { 0 };
+            return task::start(cpu, task::MFC42, vars, scratch);
+        }
         let vars = vec![MAP_MESSAGE, obj, args[0], args[1], args[2], old, window];
         return task::start(cpu, task::MFC42, vars, 0);
     }
@@ -689,6 +812,25 @@ fn dialog_item(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     from_handle(cpu, control, WINDOWS)
 }
 
+// SetFocus returns the wrapper for the window that lost focus.
+// Both messages used to read a caption can call a guest WindowProc.
+// See fixtures/probe-mfc42-focus.
+const FOCUS: u32 = 50;
+const CAPTION: u32 = 51;
+
+fn set_focus(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
+    let window = hwnd(cpu, cpu.ecx());
+    task::start(cpu, task::MFC42, vec![FOCUS, window], 0)
+}
+fn get_style(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
+    let window = hwnd(cpu, cpu.ecx());
+    user32::window::get_window_long(cpu, &[window, user32::window::GWL_STYLE as u32])
+}
+fn window_text(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let window = hwnd(cpu, cpu.ecx());
+    task::start(cpu, task::MFC42, vec![CAPTION, window, args[0]], 0)
+}
+
 fn enable_window(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let window = hwnd(cpu, cpu.ecx());
     // A detached wrapper leaves last error alone for both methods.
@@ -751,6 +893,10 @@ fn dialog_parent_map(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
     // Neither ancestor handles code-zero commands or WM_CLOSE.
     // Share the terminator after the dialog entries. Other message
     // families are outside this modal command map.
+    let exported = get(cpu, state() + 0x834);
+    if exported != 0 {
+        return Some(exported);
+    }
     let parent = state() + 0x890;
     let base = address(cpu, "DialogTargetMap");
     put(cpu, parent, base);
@@ -778,13 +924,47 @@ fn dialog_exchange(_: &mut Cpu, _: &[u32]) -> Option<u32> {
     Some(0)
 }
 
-// Signature 12 calls a void member without arguments for both
-// BN_CLICKED and posted commands. The ID range includes both ends
-// (fixtures/probe-mfc42-controls).
+const ROUTE: u32 = 52;
+const TARGET: u32 = 53;
+const IS_KIND: u32 = 54;
+
+// Slot zero returns a CRuntimeClass. Its fifth field is the accessor
+// for the base class in the shared runtime. Compare by identity and
+// stop at the first match. See fixtures/probe-mfc42-types.
+fn is_kind_of(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let vars = vec![IS_KIND, cpu.ecx(), args[0]];
+    task::start(cpu, task::MFC42, vars, 0)
+}
+
+// CCmdTarget::OnCmdMsg accepts a notification code on its own or
+// packed with WM_COMMAND. A handler query returns the target and
+// method instead of calling the method. See probe-mfc42-command.
+fn on_cmd_msg(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let code = args[1];
+    if !matches!(code >> 16, 0 | 0x111) {
+        return Some(0);
+    }
+    let obj = cpu.ecx();
+    let table = get(cpu, obj);
+    if get(cpu, table.wrapping_add(12 * 4)) == 0 {
+        return Some(0);
+    }
+    let vars = vec![TARGET, obj, args[0], code & 0xffff, args[3]];
+    task::start(cpu, task::MFC42, vars, 0)
+}
+
+// Signature 12 takes no arguments. Signature 13 receives the
+// command ID. Both ranges include their endpoints. See
+// fixtures/probe-mfc42-command and fixtures/probe-mfc42-controls.
 fn button_command(cpu: &mut Cpu, t: &mut Task, map: u32) -> Next {
-    let dlg = t.var(1);
+    let target = t.var(1);
     let id = t.var(2);
-    if map == 0 || t.vars[3..].contains(&map) || t.vars.len() >= 259 {
+    let (code, info, first_map) = if t.var(0) == TARGET {
+        (t.var(3), t.var(4), 5)
+    } else {
+        (0, 0, 3)
+    };
+    if map == 0 || t.vars[first_map..].contains(&map) || t.vars.len() >= first_map + 256 {
         return Next::Done(0);
     }
     let mut entry = get(cpu, map.wrapping_add(4));
@@ -796,14 +976,22 @@ fn button_command(cpu: &mut Cpu, t: &mut Task, map: u32) -> Next {
         if signature == 0 {
             break;
         }
-        if signature == 12
+        if matches!(signature, 12 | 13)
             && get(cpu, entry) == 0x111
-            && get(cpu, entry.wrapping_add(4)) == 0
+            && get(cpu, entry.wrapping_add(4)) == code
             && get(cpu, entry.wrapping_add(8)) <= id
             && get(cpu, entry.wrapping_add(12)) >= id
         {
             let handler = get(cpu, entry.wrapping_add(20));
-            cpu.set_ecx(dlg);
+            if info != 0 {
+                put(cpu, info, target);
+                put(cpu, info.wrapping_add(4), handler);
+                return Next::Done(1);
+            }
+            cpu.set_ecx(target);
+            if signature == 13 {
+                return Next::call(handler, &[id], 2);
+            }
             return Next::call(handler, &[], 2);
         }
         entry = entry.wrapping_add(24);
@@ -962,12 +1150,18 @@ fn add_head(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     put(cpu, obj.wrapping_add(12), count.wrapping_add(1));
     Some(node)
 }
-fn drop_list(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
+// Removing the nodes preserves the object type and block size.
+// See fixtures/probe-mfc42-hierarchy.
+fn remove_all(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
     let obj = cpu.ecx();
     let chain = get(cpu, obj.wrapping_add(20));
     free_chain(cpu, chain);
     cpu.bus.guest_fill(obj.wrapping_add(4), 20, 0);
-    put(cpu, obj, state() + 0x1240);
+    Some(0)
+}
+fn drop_list(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
+    remove_all(cpu, &[])?;
+    put(cpu, cpu.ecx(), state() + 0x1240);
     Some(0)
 }
 fn sync_object(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
@@ -1137,6 +1331,76 @@ fn string_left(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 fn string_mid(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     slice(cpu, args, false)
 }
+// Preserve the stored length, including any embedded NUL. The
+// non-member operators take the result pointer before both operands.
+enum Part {
+    Char,
+    String,
+}
+impl Part {
+    fn bytes(self, cpu: &mut Cpu, value: u32) -> Option<Vec<u8>> {
+        match self {
+            Self::Char => Some(vec![value as u8]),
+            Self::String => string_bytes(cpu, value),
+        }
+    }
+}
+fn join(cpu: &mut Cpu, args: &[u32], first: Part, second: Part) -> Option<u32> {
+    let mut bytes = first.bytes(cpu, args[1])?;
+    bytes.extend(second.bytes(cpu, args[2])?);
+    let nil = empty(cpu);
+    put(cpu, args[0], nil);
+    assign(cpu, args[0], &bytes)
+}
+// A variable-argument member takes this on the stack, before the
+// format string. See fixtures/probe-mfc42-hierarchy.
+fn string_format(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let at = msvcrt::varargs(cpu, 2);
+    let fmt: Vec<_> = msvcrt::cstr(cpu, args[1])?
+        .into_iter()
+        .map(u16::from)
+        .collect();
+    let mut list = msvcrt::format::Args { at };
+    let text = msvcrt::format::printf(cpu, &fmt, &mut list, false)?;
+    let bytes: Vec<_> = text
+        .into_iter()
+        .map(|c| c as u8)
+        .take_while(|&b| b != 0)
+        .collect();
+    assign(cpu, args[0], &bytes)
+}
+fn append_string(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let suffix = string_bytes(cpu, args[0])?;
+    append_bytes(cpu, suffix)
+}
+fn append_text(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    if args[0] == 0 {
+        return Some(cpu.ecx());
+    }
+    let suffix = msvcrt::cstr(cpu, args[0])?;
+    append_bytes(cpu, suffix)
+}
+fn append_bytes(cpu: &mut Cpu, suffix: Vec<u8>) -> Option<u32> {
+    let obj = cpu.ecx();
+    let mut bytes = string_bytes(cpu, obj)?;
+    if suffix.is_empty() {
+        return Some(obj);
+    }
+    bytes.extend(suffix);
+    assign(cpu, obj, &bytes)
+}
+fn string_repeat(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let obj = string_ctor(cpu, &[])?;
+    let len = (args[1] as i32).max(0) as u32;
+    write_string(cpu, obj, &[], len)?;
+    if len != 0 {
+        let data = get(cpu, obj);
+        cpu.bus.guest_fill(data, len as usize, args[0] as u8);
+        cpu.bus.guest_write_8(data + len, 0);
+        put(cpu, data - 8, len);
+    }
+    Some(obj)
+}
 fn string_concat(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let mut bytes = string_bytes(cpu, args[1])?;
     if args[2] != 0 {
@@ -1275,13 +1539,28 @@ fn register_class(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if cursor | background | icon != 0 {
         name.push_str(&format!(":{cursor:x}:{background:x}:{icon:x}"));
     }
-    let at = state() + 0x1120;
+    ensure_class(
+        cpu,
+        state() + 0x1120,
+        name,
+        instance,
+        [style, icon, cursor, background],
+    )
+}
+
+fn ensure_class(
+    cpu: &mut Cpu,
+    at: u32,
+    name: String,
+    instance: u32,
+    [style, icon, cursor, background]: [u32; 4],
+) -> Option<u32> {
     cpu.bus.guest_write_bytes(at, name.as_bytes());
     cpu.bus.guest_write_8(at + name.len() as u32, 0);
     let pid = process(cpu).id;
     let class = user32::Name::Text(name);
     if user32::class::find(user32::user(cpu), &class, instance, pid, false).is_none() {
-        let wc = at + 64;
+        let wc = state() + 0x1160;
         let proc = user32::address_of(cpu, "DefWindowProcA");
         let fields = [style, proc, 0, 0, instance, icon, cursor, background, 0, at];
         for (i, value) in fields.into_iter().enumerate() {
@@ -1314,7 +1593,24 @@ fn create_window(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let mut vars = vec![CREATE, cpu.ecx()];
     vars.extend_from_slice(&args[..10]);
     let module = module_state(cpu, &[])?;
-    vars.extend([get(cpu, module + 8), args[10]]);
+    let instance = get(cpu, module + 8);
+    vars.extend([instance, args[10]]);
+    // A child created without an explicit class uses the stock MFC
+    // window class. Its name outlives calls to AfxRegisterWndClass.
+    // See fixtures/probe-mfc42-child.
+    if args[1] == 0 && args[3] & WS_CHILD != 0 {
+        let arrow = user32::resource::system_cursor(cpu, user32::resource::IDC_ARROW);
+        vars[3] = ensure_class(
+            cpu,
+            state() + 0x11c0,
+            "AfxWnd42".into(),
+            instance,
+            [0x0b, 0, arrow, 0],
+        )?;
+        if vars[3] == 0 {
+            return Some(0);
+        }
+    }
     task::start(cpu, task::MFC42, vars, 12)
 }
 
@@ -1542,6 +1838,8 @@ impl GraphicsClass {
                 (12, "CDC_SelectFont"),
                 (13, "CDC_SetBkColor"),
                 (14, "CDC_SetTextColor"),
+                (25, "CDC_TextOut"),
+                (28, "CDC_DrawText"),
             ] {
                 let callback = address(cpu, name);
                 put(cpu, table + slot * 4, callback);
@@ -1654,13 +1952,62 @@ fn change_attribute(cpu: &mut Cpu, value: u32, apply: Handler) -> Option<u32> {
 fn background_mode(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     change_attribute(cpu, args[0], super::gdi32::dc::set_bk_mode)
 }
-fn select_font(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+fn select_graphics_object(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if args[0] == 0 {
         return Some(0);
     }
     let handle = get(cpu, args[0].wrapping_add(4));
     let old = change_attribute(cpu, handle, super::gdi32::dc::select_object)?;
     from_handle(cpu, old, GDI_OBJECTS)
+}
+// A CDC draws on its output context. When a separate attribute
+// context is present, positions stay in step but pixels do not.
+// See fixtures/probe-mfc42-drawing.
+fn text_out(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let output = get(cpu, cpu.ecx().wrapping_add(4));
+    let &[x, y, text, count] = args else {
+        unreachable!()
+    };
+    super::gdi32::font::text_out(cpu, &[output, x, y, text, count])
+}
+fn draw_text(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let output = get(cpu, cpu.ecx().wrapping_add(4));
+    let &[text, count, rect, flags] = args else {
+        unreachable!()
+    };
+    user32::text::draw_text(cpu, &[output, text, count, rect, flags])
+}
+fn move_to(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let obj = cpu.ecx();
+    let output = get(cpu, obj.wrapping_add(4));
+    let attr = get(cpu, obj.wrapping_add(8));
+    let &[old, x, y] = args else { unreachable!() };
+    super::gdi32::draw::move_to_ex(cpu, &[output, x, y, old])?;
+    if attr != 0 && attr != output {
+        super::gdi32::draw::move_to_ex(cpu, &[attr, x, y, old])?;
+    }
+    Some(old)
+}
+fn line_to(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let obj = cpu.ecx();
+    let output = get(cpu, obj.wrapping_add(4));
+    let attr = get(cpu, obj.wrapping_add(8));
+    let success = super::gdi32::draw::line_to(cpu, &[output, args[0], args[1]])?;
+    if attr != 0 && attr != output {
+        super::gdi32::draw::move_to_ex(cpu, &[attr, args[0], args[1], 0])?;
+    }
+    Some(success)
+}
+// Unlike pen selection, alignment in the 6.00 runtime returns the
+// GDI error value if there is no attribute context.
+fn set_text_align(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let obj = cpu.ecx();
+    let output = get(cpu, obj.wrapping_add(4));
+    let attr = get(cpu, obj.wrapping_add(8));
+    if attr != output {
+        super::gdi32::dc::set_text_align(cpu, &[output, args[0]])?;
+    }
+    super::gdi32::dc::set_text_align(cpu, &[attr, args[0]])
 }
 fn clear_temporaries(cpu: &mut Cpu) {
     for map in [TEMP_WINDOWS, TEMP_DCS, TEMP_GDI] {
@@ -1908,6 +2255,33 @@ pub fn step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
             )
         }
         (STYLE, _) => Next::Done(1),
+        (FOCUS, 0) => Next::call(user32::address_of(cpu, "SetFocus"), &[obj], 1),
+        (FOCUS, 1) => Next::Done(from_handle(cpu, value, WINDOWS).unwrap_or(0)),
+        (CAPTION, 0) => Next::call(user32::address_of(cpu, "GetWindowTextLengthA"), &[obj], 1),
+        (CAPTION, 1) => {
+            let Some(size) = value.checked_add(1) else {
+                return Next::Done(0);
+            };
+            let Some(p) = msvcrt::heap_alloc(cpu, size) else {
+                return Next::Done(0);
+            };
+            cpu.bus.guest_write_8(p, 0);
+            t.set(3, p);
+            t.set(4, value);
+            Next::call(
+                user32::address_of(cpu, "GetWindowTextA"),
+                &[obj, p, size],
+                2,
+            )
+        }
+        (CAPTION, 2) => {
+            let p = t.var(3);
+            if let Some(bytes) = msvcrt::cstr_n(cpu, p, value.min(t.var(4)) as usize) {
+                assign(cpu, t.var(2), &bytes);
+            }
+            msvcrt::heap_free(cpu, p);
+            Next::Done(0)
+        }
         (LOCK, 0) => {
             let sync = get(cpu, obj);
             member(cpu, sync, 5, &[t.var(2)], 1)
@@ -2238,14 +2612,48 @@ pub fn step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
             t.set(2, i + 1);
             member(cpu, obj, 5, &[arg.wrapping_add(flag), flag, last], 1)
         }
-        (BUTTON, 0) => member(cpu, obj, 12, &[], 1),
+        // Control notifications keep their code. A menu command
+        // first asks for an update with a temporary CCmdUI. Only
+        // its ID and empty menu fields are supported here.
+        (ROUTE, 0) if t.var(3) == 0 => {
+            let id = t.var(2) & 0xffff;
+            put(cpu, t.scratch + 4, id);
+            member(cpu, obj, 5, &[id, u32::MAX, t.scratch, 0], 1)
+        }
+        (ROUTE, 0 | 1) => {
+            let wp = t.var(2);
+            let code = if t.var(3) == 0 { 0 } else { wp >> 16 };
+            member(cpu, obj, 5, &[wp & 0xffff, code, 0, 0], 2)
+        }
+        (ROUTE, 2) if value != 0 => Next::Done(1),
+        (ROUTE, 2) => Next::call(
+            user32::address_of(cpu, "CallWindowProcA"),
+            &[t.var(4), t.var(5), 0x111, t.var(2), t.var(3)],
+            3,
+        ),
+        (IS_KIND, 0) => member(cpu, obj, 0, &[], 1),
+        (IS_KIND, 1) => {
+            if value == 0 || t.vars[3..].contains(&value) || t.vars.len() >= 259 {
+                return Next::Done(0);
+            }
+            if value == t.var(2) {
+                return Next::Done(1);
+            }
+            let base = get(cpu, value.wrapping_add(16));
+            if base == 0 {
+                return Next::Done(0);
+            }
+            t.vars.push(value);
+            Next::call(base, &[], 1)
+        }
+        (BUTTON | TARGET, 0) => member(cpu, obj, 12, &[], 1),
         // Dialogs already constructed in older images had no
         // GetMessageMap slot. Keep their virtual OK and Cancel.
         (BUTTON, 1) if value == 0 && t.vars.len() == 3 && matches!(t.var(2), 1 | 2) => {
             member(cpu, obj, 50 + t.var(2), &[], 2)
         }
-        (BUTTON, 1) => button_command(cpu, t, value),
-        (BUTTON, 2) => Next::Done(1),
+        (BUTTON | TARGET, 1) => button_command(cpu, t, value),
+        (BUTTON | TARGET, 2) => Next::Done(1),
         (EXCHANGE, 0) => {
             let tib = process(cpu).current_thread().unwrap().tib;
             t.set(3, cpu.ebx());

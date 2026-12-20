@@ -1,0 +1,27 @@
+slot=1 direct=1
+class 1795 name=CButton size=64 schema=65535 create=0 base=1 parent=CWnd
+class 1949 name=CWnd size=64 schema=65535 create=1 base=1 parent=CCmdTarget
+class 1799 name=CCmdTarget size=32 schema=65535 create=0 base=1 parent=CObject
+class 1871 name=CObject size=4 schema=65535 create=0 base=1 parent=none
+types wnd=1 target=1 object=1 button=0
+factory created=1 wnd=1 detached=1
+count=2 head=1 tail=1 forward=1 back=1 payload=1
+clear=1 links=1 size=3
+reuse=1 object=1
+repeat returned=1 len=3 text=RRR ends=1
+empty returned=1 len=0 text= ends=1
+pair returned=1 len=5 text=RRRab ends=1
+end returned=1 len=6 text=RRRabZ ends=1
+start returned=1 len=7 text=YRRRabZ ends=1
+append returned=1 len=9 text=YRRRabZab ends=1
+self returned=1 len=4 text=abab ends=1
+blank returned=1 len=4 text=abab ends=1
+format balanced=1 detached=1 original=seed
+format len=12 text=test 007 X %
+short len=2 text=-2 reused=1
+text suffix returned=1 len=6 text=-2more ends=1
+empty suffix returned=1 len=6 text=-2more ends=1
+alias suffix returned=1 len=12 text=-2more-2more ends=1
+zero len=1 text=a
+empty len=0
+done
