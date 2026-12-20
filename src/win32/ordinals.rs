@@ -308,6 +308,7 @@ const BY_ORDINAL_ONLY: &[(&str, &str, u16)] = &[
     ("MFC42.DLL", "CDialog_OnInitDialog", 4710),
     ("MFC42.DLL", "CDialog_OnOK", 4853),
     ("MFC42.DLL", "CWinApp_ParseCommandLine", 5214),
+    ("MFC42.DLL", "CCommandLineInfo_ParseParam", 5220),
     ("MFC42.DLL", "CWinThread_PreTranslateMessage", 5289),
     ("MFC42.DLL", "CWnd_PreTranslateMessage", 5290),
     ("MFC42.DLL", "CWinThread_PumpMessage", 5307),

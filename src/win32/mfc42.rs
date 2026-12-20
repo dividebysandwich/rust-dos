@@ -183,6 +183,7 @@ static APIS: &[Api] = &[
     api("CWnd_IsDlgButtonChecked", 4055, 1, button_checked),
     api("DialogMap", 0, 0, dialog_map),
     api("DialogExchange", 0, 1, dialog_exchange),
+    api("CCommandLineInfo_ParseParam", 5220, 3, parse_param),
 ];
 
 // The ANSI runtime shares allocations with MSVCRT. A caller can
@@ -558,7 +559,10 @@ fn list_text(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 // strings hold the file, printer, driver and port, in that order.
 fn command_ctor(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
     let info = cpu.ecx();
-    put(cpu, info, state() + 0x800);
+    let table = state() + 0x800;
+    let parse = address(cpu, "CCommandLineInfo_ParseParam");
+    put(cpu, table + 5 * 4, parse);
+    put(cpu, info, table);
     put(cpu, info.wrapping_add(4), 1);
     for offset in [8, 12, 16] {
         put(cpu, info.wrapping_add(offset), 0);
@@ -584,44 +588,49 @@ fn parse_command(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let argv = msvcrt::startup::p_argv(cpu, &[])?;
     let count = get(cpu, argc) as i32;
     let vector = get(cpu, argv);
+    if count <= 1 {
+        return Some(0);
+    }
+    task::start(cpu, task::MFC42, vec![PARSE, info, 1, count as u32, vector], 0)
+}
+
+fn parse_param(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let info = cpu.ecx();
     let action = info.wrapping_add(16);
-    for index in 1..count {
-        let arg = get(cpu, vector.wrapping_add((index as u32).wrapping_mul(4)));
-        let text = msvcrt::cstr(cpu, arg)?;
-        if let [b'/' | b'-', flag @ ..] = &text[..] {
-            match flag {
-                b"p" => put(cpu, action, 2),
-                b"pt" => put(cpu, action, 3),
-                b"dde" => put(cpu, action, 4),
-                f if f.eq_ignore_ascii_case(b"unregserver")
-                    || f.eq_ignore_ascii_case(b"unregister") =>
-                {
-                    put(cpu, action, 5);
-                }
-                f if f.eq_ignore_ascii_case(b"embedding") => {
-                    put(cpu, info.wrapping_add(4), 0);
-                    put(cpu, info.wrapping_add(8), 1);
-                }
-                f if f.eq_ignore_ascii_case(b"automation") => {
-                    put(cpu, info.wrapping_add(4), 0);
-                    put(cpu, info.wrapping_add(12), 1);
-                }
-                _ => {}
+    let text = msvcrt::cstr(cpu, args[0])?;
+    if args[1] != 0 {
+        match &text[..] {
+            b"p" => put(cpu, action, 2),
+            b"pt" => put(cpu, action, 3),
+            b"dde" => put(cpu, action, 4),
+            f if f.eq_ignore_ascii_case(b"unregserver")
+                || f.eq_ignore_ascii_case(b"unregister") =>
+            {
+                put(cpu, action, 5);
             }
-        } else {
-            let last = if get(cpu, action) == 3 { 32 } else { 20 };
-            for offset in (20..=last).step_by(4) {
-                let field = info.wrapping_add(offset);
-                let data = get(cpu, field);
-                if get(cpu, data.wrapping_sub(8)) == 0 {
-                    assign(cpu, field, &text)?;
-                    break;
-                }
+            f if f.eq_ignore_ascii_case(b"embedding") => {
+                put(cpu, info.wrapping_add(4), 0);
+                put(cpu, info.wrapping_add(8), 1);
+            }
+            f if f.eq_ignore_ascii_case(b"automation") => {
+                put(cpu, info.wrapping_add(4), 0);
+                put(cpu, info.wrapping_add(12), 1);
+            }
+            _ => {}
+        }
+    } else {
+        let last = if get(cpu, action) == 3 { 32 } else { 20 };
+        for offset in (20..=last).step_by(4) {
+            let field = info.wrapping_add(offset);
+            let data = get(cpu, field);
+            if get(cpu, data.wrapping_sub(8)) == 0 {
+                assign(cpu, field, &text)?;
+                break;
             }
         }
     }
     let file = get(cpu, info.wrapping_add(20));
-    if count > 1 && get(cpu, action) == 0 && get(cpu, file.wrapping_sub(8)) != 0 {
+    if args[2] != 0 && get(cpu, action) == 0 && get(cpu, file.wrapping_sub(8)) != 0 {
         put(cpu, action, 1);
     }
     Some(0)
@@ -663,7 +672,7 @@ fn button_checked(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 // The default dialog has no additional control bindings. Its OK
 // and Cancel commands are dispatched by the dialog procedure.
 fn dialog_map(_: &mut Cpu, _: &[u32]) -> Option<u32> {
-    Some(state() + 0x808)
+    Some(state() + 0x840)
 }
 
 fn dialog_exchange(_: &mut Cpu, _: &[u32]) -> Option<u32> {
@@ -673,8 +682,10 @@ fn dialog_exchange(_: &mut Cpu, _: &[u32]) -> Option<u32> {
 // A derived message map can handle a button by its control ID.
 // BN_CLICKED calls a void member with no arguments, after the
 // checkbox has changed state (fixtures/probe-mfc42-controls).
-fn button_command(cpu: &mut Cpu, dlg: u32, map: u32, id: u32) -> Next {
-    if map == 0 {
+fn button_command(cpu: &mut Cpu, t: &mut Task, map: u32) -> Next {
+    let dlg = t.var(1);
+    let id = t.var(2);
+    if map == 0 || t.vars[3..].contains(&map) || t.vars.len() >= 259 {
         return Next::Done(0);
     }
     let mut entry = get(cpu, map.wrapping_add(4));
@@ -698,7 +709,12 @@ fn button_command(cpu: &mut Cpu, dlg: u32, map: u32, id: u32) -> Next {
         }
         entry = entry.wrapping_add(24);
     }
-    Next::Done(0)
+    let base = get(cpu, map);
+    if base == 0 || cpu.bus.guest_faulted() {
+        return Next::Done(0);
+    }
+    t.vars.push(map);
+    Next::call(base, &[], 1)
 }
 
 // An empty CString points just past a shared, locked CStringData.
@@ -1546,6 +1562,7 @@ const PUMP: u32 = 15;
 const PRE_TRANSLATE: u32 = 16;
 const MAP_MESSAGE: u32 = 17;
 const BUTTON: u32 = 18;
+const PARSE: u32 = 19;
 const STYLE: u32 = 31;
 
 fn run(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
@@ -1884,8 +1901,19 @@ pub fn step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
         (INIT, 2) => Next::Done(t.var(2)),
         (COMMAND, 0) => member(cpu, obj, t.var(2), &[], 1),
         (COMMAND, 1) => Next::Done(1),
+        (PARSE, _) => {
+            let i = t.var(2);
+            if i >= t.var(3) {
+                return Next::Done(0);
+            }
+            let arg = get(cpu, t.var(4).wrapping_add(i.wrapping_mul(4)));
+            let flag = u32::from(matches!(cpu.bus.guest_read_8(arg), b'/' | b'-'));
+            let last = u32::from(i + 1 == t.var(3));
+            t.set(2, i + 1);
+            member(cpu, obj, 5, &[arg.wrapping_add(flag), flag, last], 1)
+        }
         (BUTTON, 0) => member(cpu, obj, 12, &[], 1),
-        (BUTTON, 1) => button_command(cpu, obj, value, t.var(2)),
+        (BUTTON, 1) => button_command(cpu, t, value),
         (BUTTON, 2) => Next::Done(1),
         (EXCHANGE, 0) => {
             let tib = process(cpu).current_thread().unwrap().tib;

@@ -53,6 +53,10 @@ static DWORD invoke(DWORD target, void *self, DWORD a, DWORD b, DWORD c) {
   return result;
 }
 static DWORD info[32];
+static void __fastcall observe(DWORD *self, DWORD unused, char *param,
+                               BOOL flag, BOOL last) {
+  line("param=%s flag=%d last=%d self=%d", param, flag, last, self == info);
+}
 static void show(char *tag) {
   line("%s splash=%d embedded=%d automated=%d action=%d [%s|%s|%s|%s]",
        tag, info[1], info[2], info[3], info[4], info[5], info[6], info[7],
@@ -100,11 +104,31 @@ static void parse(void) {
     for (*argc = 0; (*argv)[*argc]; (*argc)++) {}
     invoke(fn(296), info, 0, 0, 0);
     if (!i) {
+      DWORD slot, ord;
+      DWORD *table = (DWORD *)info[0];
+      for (slot = 0; slot < 6; ++slot)
+        for (ord = 5214; ord <= 5240; ++ord)
+          if (table[slot] && table[slot] == fn((WORD)ord))
+            line("parse slot=%u ordinal=%u", slot, ord);
       show("initial");
       line("has table=%d", !!info[0]);
     }
     invoke(fn(5214), app, (DWORD)info, 0, 0);
     show(cases[i][1] ? cases[i][1] : "none");
+    invoke(fn(617), info, 0, 0, 0);
+  }
+  {
+    DWORD table[6], original;
+    *argv = cases[3];
+    for (*argc = 0; (*argv)[*argc]; (*argc)++) {}
+    invoke(fn(296), info, 0, 0, 0);
+    original = info[0];
+    for (i = 0; i < 6; ++i) table[i] = ((DWORD *)original)[i];
+    table[5] = (DWORD)observe;
+    info[0] = (DWORD)table;
+    invoke(fn(5214), app, (DWORD)info, 0, 0);
+    show("override");
+    info[0] = original;
     invoke(fn(617), info, 0, 0, 0);
   }
   *argc = n;
@@ -120,6 +144,8 @@ static DWORD entries[][6] = {
   {WM_COMMAND, BN_CLICKED, 101, 101, 12, (DWORD)clicked},
   {0}
 };
+static DWORD parent_map[2], blank[6];
+static DWORD WINAPI parent(void) { return (DWORD)parent_map; }
 static DWORD WINAPI base(void) { return original_map; }
 static DWORD __fastcall get_map(DWORD *self) { return (DWORD)map; }
 
@@ -188,6 +214,12 @@ static DWORD __fastcall init_dialog(DWORD *self) {
                (LPARAM)button);
   SendMessageA(button, BM_CLICK, 0, 0);
   line("click count=%u", clicks);
+  parent_map[0] = (DWORD)base;
+  parent_map[1] = (DWORD)entries;
+  map[0] = (DWORD)parent;
+  map[1] = (DWORD)blank;
+  SendMessageA(button, BM_CLICK, 0, 0);
+  line("inherited count=%u", clicks);
   PostMessageA(window, WM_COMMAND, IDCANCEL, 0);
   return TRUE;
 }

@@ -4,8 +4,10 @@ The helper parses sample argument vectors in its own process. It saves
 and restores its CRT's argument count and vector. No command is run.
 Each row reports the four integer fields at offsets 4 through 16 and
 the four strings at offsets 20 through 32 of a fresh CCommandLineInfo.
-The first row records the constructor defaults. The program checks
-for a table pointer but does not exercise a derived parser.
+The helper matches virtual slot 5 to ordinal 5220 and records the
+constructor defaults. A derived parser logs the argument text, flag,
+last marker and object identity for the print-to case. It does not
+forward to the default method. The fields retain their defaults.
 
 The modal dialog calls SetWindowPos with each of the four standard
 CWnd z-order objects. The probe checks the wrapper handle at offset
@@ -20,8 +22,9 @@ It also sets the caption, checks and clears the checkbox, selects
 each radio button in turn, and reads those states back through MFC.
 A message map supplied by the dialog handles two checkbox clicks.
 The double-click notification in between does not match the entry.
-The helper posts Cancel. The last line before completion counts calls
-whose explicit arguments did not balance.
+The helper moves the entry to a base map and checks that a third
+click still reaches it. The helper posts Cancel. The last line before
+completion counts calls whose explicit arguments did not balance.
 
 Use an x86 Visual Studio 2019 developer shell. In PowerShell set
 `$root` to the checkout, `$build` to an empty build folder, `$box`

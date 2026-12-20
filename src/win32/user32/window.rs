@@ -3135,7 +3135,14 @@ pub fn enable_window(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let was_disabled = w.style & WS_DISABLED != 0;
     // Windows 98 SE returns 8 for an already disabled window,
     // even on a repeated disable (fixtures/probe-mfc42-controls).
-    let previous = if was_disabled { 8 } else { 0 };
+    // Keep the existing TRUE on editions we did not measure.
+    let previous = if !was_disabled {
+        0
+    } else if super::super::version::current(cpu) == crate::config::WindowsVersion::Win98Se {
+        8
+    } else {
+        1
+    };
     if enable != was_disabled {
         return Some(previous);
     }

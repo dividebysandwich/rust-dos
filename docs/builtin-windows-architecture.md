@@ -469,12 +469,12 @@ against that DLL's results in `undname_vc6.txt`).
   CWinApp copies an explicit name. Otherwise AfxWinMain uses the
   title resource or executable stem before InitApplication. The
   application and module share the string. The ANSI command parser
-  handles the standard CCommandLineInfo fields. Overrides of its
-  argument parser are outside this subset. See the name and controls
-  probes in `fixtures/probe-mfc42-*`.
+  invokes virtual ParseParam for each argument. The default method
+  fills the standard CCommandLineInfo fields. See the name and
+  controls probes in `fixtures/probe-mfc42-*`.
 
   The dialog procedure looks up button clicks in the derived message
-  map. The CWnd control methods delegate to USER32. SetWindowPos
+  map and its base maps. CWnd methods delegate to USER32. SetWindowPos
   accepts the four z-order objects exported by ordinal, including
   the one LEGO Island uses to size its configuration dialog.
 
