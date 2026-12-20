@@ -1442,24 +1442,52 @@ pub fn pat_blt(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     Some(blit(cpu, r.0, r.1.map(|v| v as i32), None, rop) as u32)
 }
 
-/// A coordinate or size of BitBlt's or StretchBlt's: Windows 98 SE keeps
-/// its low 16 bits ("edge wrap BitBlt at 65534: 1 err 0 row
+/// A coordinate or size a program gives BitBlt or StretchBlt: Windows 98
+/// SE keeps its low 16 bits ("edge wrap BitBlt at 65534: 1 err 0 row
 /// 0011111111111111", "at -2147483647: 1 err 0 row 1000011111111111",
 /// "edge wrap BitBlt from source x at 65534: 1 err 0 row
 /// 1111001111111111" in results-edge-win98se-86box.txt; "wrap2 BitBlt
 /// width 65539: 1 err 0 row 0001111111111111", "StretchBlt source height
 /// 65538: 1 err 0 column 0000000011111111" in
 /// results-wrap2-win98se-86box.txt).
-fn coord(v: u32) -> i32 {
-    v as u16 as i16 as i32
+fn coord(v: u32) -> u32 {
+    v as u16 as i16 as u32
+}
+
+/// GDI32's BitBlt: `bit_blt` with 16 bits of each coordinate (`coord`).
+/// The emulator's own callers use `bit_blt`, whose values aren't a
+/// program's.
+pub fn bit_blt_api(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let mut args = args.to_vec();
+    for v in &mut args[1..5] {
+        *v = coord(*v);
+    }
+    for v in &mut args[6..8] {
+        *v = coord(*v);
+    }
+    bit_blt(cpu, &args)
+}
+
+/// GDI32's StretchBlt: `stretch_blt` with 16 bits of each coordinate
+/// and size (`coord`). OLE's `IPicture::Render` passes HIMETRIC source
+/// values past 16 bits to `stretch_blt` itself.
+pub fn stretch_blt_api(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let mut args = args.to_vec();
+    for v in &mut args[1..5] {
+        *v = coord(*v);
+    }
+    for v in &mut args[6..10] {
+        *v = coord(*v);
+    }
+    stretch_blt(cpu, &args)
 }
 
 /// BitBlt(dst, x, y, width, height, src, xsrc, ysrc, rop).
 pub fn bit_blt(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let rop = args[8];
-    let dst = [args[1], args[2], args[3], args[4]].map(coord);
+    let dst = [args[1], args[2], args[3], args[4]].map(|v| v as i32);
     let src = if uses_source((rop >> 16) as u8) {
-        Some((args[5], [coord(args[6]), coord(args[7]), dst[2], dst[3]]))
+        Some((args[5], [args[6] as i32, args[7] as i32, dst[2], dst[3]]))
     } else {
         None
     };
@@ -1474,9 +1502,12 @@ pub fn bit_blt(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 /// rop).
 pub fn stretch_blt(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let rop = args[10];
-    let dst = [args[1], args[2], args[3], args[4]].map(coord);
+    let dst = [args[1], args[2], args[3], args[4]].map(|v| v as i32);
     let src = if uses_source((rop >> 16) as u8) {
-        Some((args[5], [args[6], args[7], args[8], args[9]].map(coord)))
+        Some((
+            args[5],
+            [args[6], args[7], args[8], args[9]].map(|v| v as i32),
+        ))
     } else {
         None
     };
@@ -1931,8 +1962,9 @@ pub fn blit(
             let into = (ddc.kind == dc::MEMORY).then_some(ddc.attrs.bitmap);
             // Sizes compared unwrapped, so a copy whose ends wrapped
             // past i32 isn't taken for one mirrored both ways. BitBlt and
-            // StretchBlt keep 16 bits of a coordinate (`coord`), so only
-            // a mapping mode's scale takes one that far.
+            // StretchBlt keep 16 bits of a program's coordinate (`coord`),
+            // but the emulator's own callers and a mapping mode's scale
+            // can take one that far.
             let size = |a: i32, b: i32| i64::from(b) - i64::from(a);
             // A source of no width or height into a target of some draws
             // nothing and succeeds, from a DIB section or a bitmap of

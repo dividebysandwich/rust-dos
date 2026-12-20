@@ -4043,13 +4043,39 @@ fn blits_into_the_printer_give_back_what_the_laserjets_do() {
     }
 }
 
+/// The emulator's own callers keep all 32 bits: OLE's `IPicture::Render`
+/// (`render_masked`) copies from a DC whose units are a picture's
+/// HIMETRIC ones, past 32767 for a picture 1239 pixels or more across,
+/// through `draw::stretch_blt`. Only GDI32's BitBlt and StretchBlt keep
+/// 16 bits, as Windows 98 SE does for a program's values.
+#[test]
+fn the_emulators_own_stretches_keep_32_bits() {
+    let mut m = Machine::new("own stretches");
+    let (w, himetric) = (1300, 34396);
+    let from = mono_bitmap(&mut m, w, 1);
+    m.call("PatBlt", &[from, 0, 0, w, 1, 0x00FF_0062]);
+    // As `render_masked` maps it, through the emulator's own calls.
+    m.call("SetMapMode", &[from, 8]);
+    dc::set_window_ext_ex(&mut m.cpu, &[from, himetric, 1, 0]);
+    dc::set_viewport_ext_ex(&mut m.cpu, &[from, w, 1, 0]);
+    let to = mono_bitmap(&mut m, 13, 1);
+    let args = [to, 0, 0, 13, 1, from, 0, 0, himetric, 1, SRCCOPY];
+    assert_eq!(draw::stretch_blt(&mut m.cpu, &args), Some(1));
+    assert_eq!(row_bits(&mut m, to, 13), vec![1; 13]);
+    // A program's StretchBlt keeps 16 bits: the width turns negative,
+    // and the copy mirrored reads from past the bitmap's edge, black.
+    m.call("PatBlt", &[to, 0, 0, 13, 1, 0x0000_0042]);
+    m.call("StretchBlt", &args);
+    assert_eq!(row_bits(&mut m, to, 13), vec![0; 13]);
+}
+
 /// Mirrored or not, from each kind into each and into the printer's page,
 /// BitBlt and StretchBlt give back what Windows 98 SE does on both cards,
 /// and into the page leave error 87 where it does: every line of
 /// results-mirr-win98se-86box.txt, results-mirr-trio64-win98se-86box.txt,
 /// results-prnwin-win98se-86box.txt and
-/// results-prnwin-trio64-win98se-86box.txt replayed, a display DC
-/// standing for a window and the screen. Between DCs that aren't the
+/// results-prnwin-trio64-win98se-86box.txt replayed, a new display DC
+/// standing for each window and the screen. Between DCs that aren't the
 /// printer's Windows leaves 87 after some blits that succeed too, as
 /// after "a window to a window: ... -8x9 from -4x5 1/87", which the
 /// emulator doesn't (#4669): those lines are checked for their answers.
@@ -4078,7 +4104,7 @@ fn blits_mirrored_or_not_give_back_what_windows_98_does() {
             dc
         }
         "8-bit section" => two_colour_section(m, 8, size, size),
-        "a window" | "the screen" | "a display DC" => display,
+        "a window" | "the screen" | "a display DC" => display_dc(m),
         "the printer" => printer,
         _ => panic!("{name}"),
     };

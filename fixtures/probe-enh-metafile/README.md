@@ -953,7 +953,8 @@ LaserJet, a bitmap of GDI's gives the same as between two such bitmaps
 but 0 at its size, by `BitBlt` too, and one pixel larger both ways
 ("srcrows mono to the printer: 4x6 4 4x4 5 5x5 5 3x5 5 5x6 0 ... 4x5 0
 8x9 1; mirrored 4x6 1; BitBlt 4x5 0, 7x9 0"); a section 1 outside a
-print job and its rows in one ("srcrows 2 to the printer in a job: 4x6
+print job and its rows on a page of one (`EDGE.EXE`, below, shows the
+page is what counts) ("srcrows 2 to the printer in a job: 4x6
 5 5x5 5 8x9 5; BitBlt 4x5 5").
 
 `PRNROWS.EXE` (`prnrows.c`; `results-prnrows-win98se-86box.txt`,
@@ -993,22 +994,28 @@ on those found unprobed:
   "1010111111111111" in the Trio64's first
   (`results-edge-run1-trio64-win98se-86box.txt`). The emulator's are
   black (#4748).
-- **The printer.** Into the LaserJet: a section before `StartPage`
-  gives back 1, as outside a job ("edge printer from 8-bit section
-  before StartPage rop CC0020: 4x6 1/0"), a bitmap of GDI's what it
-  gives on a page; sections of 1, 24 and 32 bits give back what the
-  8-bit one does, and so do the other raster operations; a window, the
-  screen and a display DC give back 0 ("edge printer from a window rop
-  CC0020: 4x6 0/87"); blits into its information context give back 0
-  ("edge printer from mono into the IC rop CC0020: 4x6 0/0"). Win16's
-  blits into it, from `PRN16.EXE` (`prn16.c`, Open Watcom's `wcl`),
-  which `EDGE.EXE` runs, give back what Win32's do ("prn16 mono to the
-  printer: 4x6 4 4x4 5 5x5 5 5x6 0 4x7 1 4x5 0 8x9 1; BitBlt 4x5 0").
-  `WRAP2.EXE` prints a page with one blit from a window, the screen
-  and a display DC: each gives back 0 and leaves error 87 in a new DC,
-  and the page has the blit ("wrap2 page from a window: 0 err 87, file
-  47655 bytes" against "from nothing: -1 err 0, file 47 bytes").
-  `PRNWIN.EXE` (`prnwin.c`; `results-prnwin-win98se-86box.txt`,
+- **The printer.** Into the LaserJet: a section before `StartPage` gives
+  back 1, as outside a job ("edge printer from 8-bit section before
+  StartPage rop CC0020: 4x6 1/0"), a bitmap of GDI's what it gives on a
+  page; sections of 1, 24 and 32 bits give back what the 8-bit one does,
+  and so do NOTSRCCOPY, SRCAND and SRCPAINT from a monochrome bitmap and
+  NOTSRCCOPY from the section; a window, the screen and a display DC
+  give back 0 ("edge printer from a window rop CC0020: 4x6 0/87"); blits
+  into its information context give back 0 ("edge printer from mono into
+  the IC rop CC0020: 4x6 0/0"). Win16's blits into it, from `PRN16.EXE`
+  (`prn16.c`, Open Watcom's `wcl`), which `EDGE.EXE` runs, give back
+  what Win32's do ("prn16 mono to the printer: 4x6 4 4x4 5 5x5 5 5x6 0
+  4x7 1 4x5 0 8x9 1; BitBlt 4x5 0"). Its `StartPage` failed, though
+  ("prn16 StartDoc 1 StartPage -1": `prn16.c` calls it inside the
+  `wsprintf` that also calls `StartDoc`, and it most likely ran first),
+  so these blits ran in a job with no page; with a monochrome bitmap and
+  one of the screen's format as sources the page makes no difference to
+  Win32's answers, but Win16 on a page is unprobed. `WRAP2.EXE` prints a
+  page with one blit from a window, the screen and a display DC: each
+  gives back 0 and leaves error 87 in a new DC, and the page has the
+  blit ("wrap2 page from a window: 0 err 87, file 47655 bytes" against
+  "from nothing: -1 err 0, file 47 bytes"). `PRNWIN.EXE` (`prnwin.c`;
+  `results-prnwin-win98se-86box.txt`,
   `results-prnwin-trio64-win98se-86box.txt`) blits once into each new
   printer DC: from a window, the screen and a display DC every blit
   gives back 0 with error 87, mirrored too, but 1 where the target has
@@ -1027,6 +1034,13 @@ a section into a bitmap of GDI's, a window or the printer they give
 back 1 ("mirr 8-bit section to screen-format: -4x6 from -4x5 1/0"
 against "4x6 from 4x5 5/0"), into the printer with error 87.
 
+`MORE.EXE` (`more.c`) is written for the cases evidence pass 26 found
+unprobed (the printer with no document, before `StartPage`, between
+pages, after `EndDoc`, in a y-up mapping and its information context;
+same-way negative sizes from the screen, between 24-bit sections,
+through NOTSRCCOPY and their pixels; `PatBlt` past 16 bits) but has no
+Windows log yet: its first run on the ViRGE gave no log in 25 minutes.
+
 `ERRS.EXE` (`errs.c`; `results-errs-win98se-86box.txt`,
 `results-errs-trio64-win98se-86box.txt`, the same on both cards) logs
 the error each of a series of blits leaves on new DCs of each pair of
@@ -1036,7 +1050,10 @@ blits ("errs mono to mono first T: T1/0 G1/0 S1/0 H1/0 T1/87"); the
 emulator leaves none (#4669). Their answers are the emulator's.
 
 The emulator gives the same answers as Windows for all of these
-probes; the errors differ only where #4669 says.
+probes. The errors differ where #4669 says, the pixels read past a
+bitmap's edge where #4748 says, and `WRAP2.EXE`'s page files aren't
+written: the emulator's printer sends its pages to its own output (the
+`[printer]` settings), not to the DOCINFO's file.
 
 ## Skipper & Skito's own pages
 

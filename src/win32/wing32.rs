@@ -151,7 +151,7 @@ pub(crate) fn stretch_blt(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let old = dc::set_stretch_blt_mode(cpu, &[dest, COLORONCOLOR])?;
     let mut all = args[..10].to_vec();
     all.push(SRCCOPY);
-    let result = draw::stretch_blt(cpu, &all);
+    let result = draw::stretch_blt_api(cpu, &all);
     if old != 0 {
         dc::set_stretch_blt_mode(cpu, &[dest, old])?;
     }
@@ -163,7 +163,7 @@ pub(crate) fn stretch_blt(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 fn bit_blt(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let mut all = args[..8].to_vec();
     all.push(SRCCOPY);
-    draw::bit_blt(cpu, &all)
+    draw::bit_blt_api(cpu, &all)
 }
 
 #[cfg(test)]

@@ -1,7 +1,7 @@
 /* After WRAP2.EXE: what BitBlt and StretchBlt give back, and the error
-   they leave, from a window, the screen and a display DC into the HP
-   LaserJet's page mirrored, of no size, and at its size, each in a new
-   printer DC. Built with Open Watcom's wcl386 (PRNWIN.EXE). Writes
+   they leave, from a window, the screen, a display DC, a monochrome
+   bitmap and an 8-bit section into the HP LaserJet's page mirrored, of
+   no size, and at its size, each in a new printer DC. Built with Open Watcom's wcl386 (PRNWIN.EXE). Writes
    C:\EMFPRB\PRNWIN.TXT. */
 #include <string.h>
 #include <windows.h>
