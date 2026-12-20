@@ -6,10 +6,13 @@ constructor only by ordinal. Both calls return their receiver and
 leave the four words of receiver storage and the first five fields
 of each record unchanged. The helper reports any stack imbalance.
 
-The head at byte offset 32 of AfxGetModuleState starts empty. After
-each call it points to the supplied record. The link at byte offset
-20 of the new record points to the old head. The first record still
-ends the list after the second call.
+The probe uses the default module context. The head at offset 32 of
+AfxGetModuleState starts empty. Before registration the first record
+links to the second. Registration replaces that link at offset 20 with
+null. Registering the second record leaves all six words of the first
+unchanged and makes the second point to the first. Each registration
+sets the module head to the new record. The built-in DLL uses one
+module state. Alternate module contexts are outside this check.
 
 See the runtime versions and hashes in the
 [control manager probe](../probe-mfc42-container/README.md).

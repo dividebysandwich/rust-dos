@@ -63,7 +63,7 @@ static void add(DWORD *state,DWORD *self,DWORD *record) {
 }
 void start(void) {
   char path[MAX_PATH];
-  DWORD *state;
+  DWORD *state, previous[6], i, intact=1;
   file=CreateFileA("C:\\PRB.TXT",GENERIC_WRITE,0,NULL,CREATE_NEW,0,NULL);
   if (file==INVALID_HANDLE_VALUE) ExitProcess(6);
   mfc=LoadLibraryA("MFC42.DLL");
@@ -72,9 +72,13 @@ void start(void) {
   if (!fn(266) || !fn(1871) || !fn(1168)) ExitProcess(2);
   state=((DWORD *(WINAPI *)(void))fn(1168))();
   check_names();
+  first[5]=(DWORD)second;
   add(state,a,first);
+  line("seed replaced with null=%d",!first[5]);
+  for (i=0;i<6;i++) previous[i]=first[i];
   add(state,b,second);
-  line("tail null=%d",!first[5]);
+  for (i=0;i<6;i++) if (first[i]!=previous[i]) intact=0;
+  line("previous unchanged=%d",intact);
   line("done");
   CloseHandle(file);
   ExitProcess(0);

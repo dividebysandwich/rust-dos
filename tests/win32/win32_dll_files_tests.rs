@@ -2580,10 +2580,17 @@ fn mfc42_class_initializers_prepend_runtime_classes_to_the_module() {
                 a.push(0)?;
             }
             a.mov(ebp, esp)?;
-            for (record, name, receiver) in [(0, 10, 48), (24, 16, 52)] {
+            let records = [(0, 10, 48), (24, 16, 52)];
+            for (record, name, _) in records {
                 a.mov(dword_ptr(ebp + record), l.at(name) as i32)?;
                 a.mov(dword_ptr(ebp + record + 4), 4)?;
                 a.mov(dword_ptr(ebp + record + 8), 0xffff)?;
+            }
+            // Seed a real link so a missing write on the first insert
+            // cannot pass merely because the record started zeroed.
+            a.lea(eax, ptr(ebp + 24))?;
+            a.mov(dword_ptr(ebp + 20), eax)?;
+            for (record, _, receiver) in records {
                 a.mov(dword_ptr(ebp + receiver), -1)?;
                 a.lea(eax, ptr(ebp + record))?;
                 a.push(eax)?;
@@ -2599,12 +2606,17 @@ fn mfc42_class_initializers_prepend_runtime_classes_to_the_module() {
                 a.lea(eax, ptr(ebp + record))?;
                 a.cmp(dword_ptr(esi + 32), eax)?;
                 a.jne(failed)?;
-                a.cmp(dword_ptr(ebp + record), l.at(name) as i32)?;
+                for (base, name, _) in records {
+                    let fields = [l.at(name) as i32, 4, 0xffff, 0, 0];
+                    for (index, value) in fields.into_iter().enumerate() {
+                        a.cmp(dword_ptr(ebp + base + index as i32 * 4), value)?;
+                        a.jne(failed)?;
+                    }
+                }
+                a.cmp(dword_ptr(ebp + 20), 0)?;
                 a.jne(failed)?;
             }
             a.cmp(dword_ptr(ebp + 44), ebp)?;
-            a.jne(failed)?;
-            a.cmp(dword_ptr(ebp + 20), 0)?;
             a.jne(failed)?;
             a.push(37)?;
             a.call(l.import("ExitProcess"))?;
