@@ -4193,6 +4193,7 @@ configuration file and has its name: `games/keen4.meta` for the profile
 ```ini
 [game]
 title=Commander Keen 4
+developer=id Software
 release_date=1991-12-15
 edition=Shareware
 
@@ -4215,7 +4216,8 @@ sound.sbtype=sb16
 | Section | Setting | Meaning |
 |---|---|---|
 | `[game]` | `title` | The game's title, shown in the window's title while it plays |
-| `[game]` | `release_date` | When it came out: a year, a month (`1991-12`) or a day |
+| `[game]` | `developer` | Who developed the game, shown in the launch log |
+| `[game]` | `release_date` | When it came out. Use `1991` for the year alone, `1991-12` for the month or `1991-12-15` for the day |
 | `[game]` | `edition` | Which edition it is, such as `CD` or `Gold` |
 | `[patch]` | `version` | The version of the game that is used |
 | `[patch]` | `latest` | `true` if that is confirmed to be the latest version, `false` if there is a later one. Leave it out if nobody has checked |
