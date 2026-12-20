@@ -3104,6 +3104,38 @@ fn d3drm_second_interface_can_reacquire_the_released_first() {
     assert_eq!(run("d3drm_identity", None, &[], exe), 63);
 }
 
+// See fixtures/probe-d3drm-defaults. LEGO Island starts with 32
+// shades. Windows also accepts zero for either default.
+#[test]
+fn d3drm_texture_defaults_accept_zero_and_island_shade_count() {
+    let exe = program(
+        &[
+            ("D3DRM.DLL", &["Direct3DRMCreate"]),
+            ("KERNEL32.DLL", &["ExitProcess"]),
+        ],
+        &[0; 4],
+        |a, l| {
+            a.xor(ebx, ebx)?;
+            call(a, l.import("Direct3DRMCreate"), &[l.at(0)])?;
+            a.mov(esi, dword_ptr(l.at(0) as u64))?;
+            for (bit, slot, value) in [(0, 29, 32), (1, 28, 0), (2, 29, 0), (3, 28, 512)] {
+                a.push(value)?;
+                a.push(esi)?;
+                a.mov(edx, dword_ptr(esi))?;
+                a.call(dword_ptr(edx + slot * 4))?;
+                a.test(eax, eax)?;
+                check(a, false, bit)?;
+            }
+            a.push(esi)?;
+            a.mov(edx, dword_ptr(esi))?;
+            a.call(dword_ptr(edx + 8))?;
+            a.push(ebx)?;
+            a.call(l.import("ExitProcess"))
+        },
+    );
+    assert_eq!(run("d3drm_defaults", None, &[], exe), 15);
+}
+
 // Windows 98 SE, fixtures/probe-d3drm-frames. The parent owns a
 // reference to the child, but the child does not own its parent.
 #[test]

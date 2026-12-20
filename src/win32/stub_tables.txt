@@ -8623,6 +8623,7 @@ VARS D3DRM.DLL
 seed 4
 frame_owner 8
 device_owner 8
+texture_defaults 8
 
 VARS MFC42.DLL
 state 8192
