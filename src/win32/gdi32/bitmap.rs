@@ -853,6 +853,78 @@ fn default_table(bpp: u32) -> Vec<u32> {
     }
 }
 
+/// The 5:6:5 masks of a 16-bit display's bitmaps.
+const HIGH_COLOR_MASKS: [u32; 3] = [0xF800, 0x07E0, 0x001F];
+
+/// The 16 colors GetDIBits gives at 4 bits from a 16-bit display's
+/// bitmap: the VGA's, with light grey at 7 and dark grey at 8.
+const HIGH_COLOR_VGA: [u32; 16] = [
+    0x000000, 0x000080, 0x008000, 0x008080, 0x800000, 0x800080, 0x808000, 0xC0C0C0, 0x808080,
+    0x0000FF, 0x00FF00, 0x00FFFF, 0xFF0000, 0xFF00FF, 0xFFFF00, 0xFFFFFF,
+];
+
+/// What Windows 98 SE adds to the distance to light grey when it picks
+/// a 4-bit index. Any value from 834 to 881 gives the indices it gave.
+const HIGH_COLOR_GREY_COST: u32 = 850;
+
+/// The color table GetDIBits writes when it reads a bitmap of a 16-bit
+/// (5:6:5) display at `bpp` bits a pixel (8, 4 or 1). Windows 98 SE gave
+/// these, and the indices of `high_color_index`, on an S3 Trio64 at 16
+/// bits for all 65,536 values a pixel can have, and the same for 16 of
+/// them with a logical palette selected (fixtures/probe-getdibits-depth):
+///
+/// - 8 bits: a cube of 8 reds, 8 greens and 4 blues, with red and green
+///   at 00 20 40 60 80 A0 C0 FF and blue at 00 40 80 FF.
+/// - 4 bits: `HIGH_COLOR_VGA`.
+/// - 1 bit: black and white.
+fn high_color_table(bpp: u32) -> Vec<u32> {
+    const LEVELS: [u32; 8] = [0x00, 0x20, 0x40, 0x60, 0x80, 0xA0, 0xC0, 0xFF];
+    match bpp {
+        8 => (0..256)
+            .map(|i| {
+                LEVELS[i >> 5] | LEVELS[i >> 2 & 7] << 8 | [0x00, 0x40, 0x80, 0xFF][i & 3] << 16
+            })
+            .collect(),
+        4 => HIGH_COLOR_VGA.to_vec(),
+        _ => vec![0x000000, 0xFFFFFF],
+    }
+}
+
+/// The index GetDIBits gives the 16-bit display's pixel `v` (5:6:5) in
+/// column `x` at `bpp` bits a pixel, as `high_color_table`'s probe
+/// measured it:
+///
+/// - 8 bits: the top 3 bits of red and of green and the top 2 of blue.
+/// - 4 bits: the nearest of `HIGH_COLOR_VGA`'s colors by the sum of the
+///   squared differences, red, green and blue each taken as its top 5
+///   bits times 8, with `HIGH_COLOR_GREY_COST` added to light grey's;
+///   the later index of two as near.
+/// - 1 bit: `MonoRule::Masks565`, SetDIBits' rule for these bits: in
+///   an even column, white wherever green's top bit is set. Every value
+///   went so in an even and in an odd column.
+fn high_color_index(v: u32, x: i32, bpp: u32) -> u32 {
+    let (r, g, b) = (v >> 11 & 0x1F, v >> 5 & 0x3F, v & 0x1F);
+    match bpp {
+        8 => (r >> 2) << 5 | (g >> 3) << 2 | b >> 3,
+        4 => {
+            let pixel = [r << 3, (g >> 1) << 3, b << 3];
+            let mut best = (u32::MAX, 0);
+            for (i, &c) in HIGH_COLOR_VGA.iter().enumerate() {
+                let entry = [c & 0xFF, c >> 8 & 0xFF, c >> 16];
+                let mut d: u32 = pixel.iter().zip(entry).map(|(&p, e)| p.abs_diff(e).pow(2)).sum();
+                if i == 7 {
+                    d += HIGH_COLOR_GREY_COST;
+                }
+                if d <= best.0 {
+                    best = (d, i as u32);
+                }
+            }
+            best.1
+        }
+        _ => MonoRule::Masks565.white(0, v, x) as u32,
+    }
+}
+
 /// The scan line `scan` of a DIB of `info`'s height as a row of the
 /// bitmap, the top first.
 fn row_of_scan(info: &DibInfo, height: i32, scan: i32) -> i32 {
@@ -951,9 +1023,17 @@ pub fn get_di_bits(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if info.compression == BI_RLE8 || info.compression == BI_RLE4 {
         return Some(0);
     }
+    // A bitmap of a 16-bit display read at 8, 4 or 1 bits takes Windows'
+    // own tables and indices (`high_color_table`).
+    let high_color = bpp <= 8
+        && b.dib.is_none()
+        && bitmap_bpp == 16
+        && b.pixel_masks().unwrap_or_else(|| surface::ddb_masks(cpu, 16)) == HIGH_COLOR_MASKS;
     // The color table: the DIB section's own when it has the same depth,
     // else what the depth gets.
-    let table: Vec<u32> = if bpp <= 8 {
+    let table: Vec<u32> = if high_color {
+        high_color_table(bpp)
+    } else if bpp <= 8 {
         match &b.dib {
             Some(d) if bitmap_bpp == bpp => d.colors.clone(),
             _ if bitmap_bpp == 1 && b.dib.is_none() && bpp == 1 => vec![0, 0xFFFFFF],
@@ -975,9 +1055,14 @@ pub fn get_di_bits(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         _ => surface::default_masks(bpp),
     };
     if !core {
-        // The header gets the size of the image and of the table.
-        let image = (info.stride() * info.abs_height() as usize) as u32;
-        cpu.bus.guest_write_32(at + 20, image);
+        // The header gets the size of the image and of the table. From a
+        // 16-bit display's bitmap at 8, 4 and 1 bits, Windows 98 SE
+        // leaves biSizeImage as the caller had it when it gets the bits,
+        // and writes the image's size when it doesn't (full.c).
+        if !(high_color && out != 0) {
+            let image = (info.stride() * info.abs_height() as usize) as u32;
+            cpu.bus.guest_write_32(at + 20, image);
+        }
         if bpp <= 8 {
             cpu.bus.guest_write_32(at + 32, 0);
         }
@@ -985,10 +1070,24 @@ pub fn get_di_bits(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if bpp <= 8 {
         let colors_at = at + size;
         let n = 1u32 << bpp;
+        // With DIB_PAL_COLORS, a 16-bit display's bitmap gets, for each
+        // color of its table, the nearest entry of the DC's palette.
+        // full.c's P8 showed the first 16 words at 8 bits, with the
+        // default palette; the rest, other depths and other palettes
+        // weren't probed (#4746).
+        let hpal = gdi(cpu).dc(hdc).map_or(0, |d| d.attrs.palette);
+        let nearest = high_color && usage == DIB_PAL_COLORS && gdi(cpu).palette(hpal).is_some();
         for i in 0..n {
             let c = table.get(i as usize).copied().unwrap_or(0);
             if usage == DIB_PAL_COLORS {
-                cpu.bus.guest_write_16(colors_at + 2 * i, i as u16);
+                let word = if nearest {
+                    super::palette::get_nearest_palette_index(cpu, &[hpal, c])
+                        .filter(|&near| near != super::CLR_INVALID)
+                        .unwrap_or(i)
+                } else {
+                    i
+                };
+                cpu.bus.guest_write_16(colors_at + 2 * i, word as u16);
             } else if core {
                 cpu.bus
                     .guest_write_bytes(colors_at + 3 * i, &color_to_quad(c).to_le_bytes()[..3]);
@@ -1021,6 +1120,10 @@ pub fn get_di_bits(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         dib.data.fill(0);
         for x in 0..info.width.min(b.width) {
             let v = src.get(x, row);
+            if high_color {
+                dib.put(x, 0, high_color_index(v, x, bpp));
+                continue;
+            }
             let color = src.color_of(v);
             let same = bpp == bitmap_bpp
                 && if bpp > 8 {

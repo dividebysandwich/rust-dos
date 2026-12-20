@@ -22,6 +22,8 @@ pub mod emf;
 #[cfg(test)]
 mod emf_tests;
 #[cfg(test)]
+mod get_bits_tests;
+#[cfg(test)]
 mod print_tests;
 #[cfg(test)]
 mod set_bits_tests;

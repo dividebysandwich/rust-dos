@@ -1,0 +1,354 @@
+win16 version=070a5f03 bits=16 planes=1 rastercaps=eeb9 numcolors=2048 sizepalette=0
+win16 default set=1 bitmapbits=32: 9f fa 1f f8 ff ff df ff 00 00 ef 7b f7 bd 3f fb e0 07 00 f8 1f 00 8a 09 34 a5 8a 52 8a fa 9f 52
+win16 default get8=1 clrused=0 sizeimage=0
+  table   0: 000000 000040 000080 0000ff 002000 002040 002080 0020ff
+  table   8: 004000 004040 004080 0040ff 006000 006040 006080 0060ff
+  table  16: 008000 008040 008080 0080ff 00a000 00a040 00a080 00a0ff
+  table  24: 00c000 00c040 00c080 00c0ff 00ff00 00ff40 00ff80 00ffff
+  table  32: 200000 200040 200080 2000ff 202000 202040 202080 2020ff
+  table  40: 204000 204040 204080 2040ff 206000 206040 206080 2060ff
+  table  48: 208000 208040 208080 2080ff 20a000 20a040 20a080 20a0ff
+  table  56: 20c000 20c040 20c080 20c0ff 20ff00 20ff40 20ff80 20ffff
+  table  64: 400000 400040 400080 4000ff 402000 402040 402080 4020ff
+  table  72: 404000 404040 404080 4040ff 406000 406040 406080 4060ff
+  table  80: 408000 408040 408080 4080ff 40a000 40a040 40a080 40a0ff
+  table  88: 40c000 40c040 40c080 40c0ff 40ff00 40ff40 40ff80 40ffff
+  table  96: 600000 600040 600080 6000ff 602000 602040 602080 6020ff
+  table 104: 604000 604040 604080 6040ff 606000 606040 606080 6060ff
+  table 112: 608000 608040 608080 6080ff 60a000 60a040 60a080 60a0ff
+  table 120: 60c000 60c040 60c080 60c0ff 60ff00 60ff40 60ff80 60ffff
+  table 128: 800000 800040 800080 8000ff 802000 802040 802080 8020ff
+  table 136: 804000 804040 804080 8040ff 806000 806040 806080 8060ff
+  table 144: 808000 808040 808080 8080ff 80a000 80a040 80a080 80a0ff
+  table 152: 80c000 80c040 80c080 80c0ff 80ff00 80ff40 80ff80 80ffff
+  table 160: a00000 a00040 a00080 a000ff a02000 a02040 a02080 a020ff
+  table 168: a04000 a04040 a04080 a040ff a06000 a06040 a06080 a060ff
+  table 176: a08000 a08040 a08080 a080ff a0a000 a0a040 a0a080 a0a0ff
+  table 184: a0c000 a0c040 a0c080 a0c0ff a0ff00 a0ff40 a0ff80 a0ffff
+  table 192: c00000 c00040 c00080 c000ff c02000 c02040 c02080 c020ff
+  table 200: c04000 c04040 c04080 c040ff c06000 c06040 c06080 c060ff
+  table 208: c08000 c08040 c08080 c080ff c0a000 c0a040 c0a080 c0a0ff
+  table 216: c0c000 c0c040 c0c080 c0c0ff c0ff00 c0ff40 c0ff80 c0ffff
+  table 224: ff0000 ff0040 ff0080 ff00ff ff2000 ff2040 ff2080 ff20ff
+  table 232: ff4000 ff4040 ff4080 ff40ff ff6000 ff6040 ff6080 ff60ff
+  table 240: ff8000 ff8040 ff8080 ff80ff ffa000 ffa040 ffa080 ffa0ff
+  table 248: ffc000 ffc040 ffc080 ffc0ff ffff00 ffff40 ffff80 ffffff
+  pixel  0 fc54fc -> 235 ff40ff
+  pixel  1 ff00ff -> 227 ff00ff
+  pixel  2 ffffff -> 255 ffffff
+  pixel  3 fcfcfc -> 255 ffffff
+  pixel  4 000000 ->   0 000000
+  pixel  5 808080 -> 109 606040
+  pixel  6 c0c0c0 -> 182 a0a080
+  pixel  7 ff66ff -> 239 ff60ff
+  pixel  8 00ff00 ->  28 00ff00
+  pixel  9 ff0000 -> 224 ff0000
+  pixel 10 0000ff ->   3 0000ff
+  pixel 11 123456 ->   5 002040
+  pixel 12 a8a8a8 -> 182 a0a080
+  pixel 13 545454 ->  73 404040
+  pixel 14 fc5454 -> 233 ff4040
+  pixel 15 5454fc ->  75 4040ff
+win16 default get4=1 clrused=0 sizeimage=0
+  table   0: 000000 800000 008000 808000 000080 800080 008080 c0c0c0
+  table   8: 808080 ff0000 00ff00 ffff00 0000ff ff00ff 00ffff ffffff
+  pixel  0 fc54fc ->  13 ff00ff
+  pixel  1 ff00ff ->  13 ff00ff
+  pixel  2 ffffff ->  15 ffffff
+  pixel  3 fcfcfc ->  15 ffffff
+  pixel  4 000000 ->   0 000000
+  pixel  5 808080 ->   8 808080
+  pixel  6 c0c0c0 ->   7 c0c0c0
+  pixel  7 ff66ff ->  13 ff00ff
+  pixel  8 00ff00 ->  10 00ff00
+  pixel  9 ff0000 ->   9 ff0000
+  pixel 10 0000ff ->  12 0000ff
+  pixel 11 123456 ->   4 000080
+  pixel 12 a8a8a8 ->   8 808080
+  pixel 13 545454 ->   8 808080
+  pixel 14 fc5454 ->   9 ff0000
+  pixel 15 5454fc ->  12 0000ff
+win16 default get1=1 clrused=0 sizeimage=0
+  table   0: 000000 ffffff 000000 000000 000000 000000 000000 000000
+  pixel  0 fc54fc ->   1 ffffff
+  pixel  1 ff00ff ->   1 ffffff
+  pixel  2 ffffff ->   1 ffffff
+  pixel  3 fcfcfc ->   1 ffffff
+  pixel  4 000000 ->   0 000000
+  pixel  5 808080 ->   1 ffffff
+  pixel  6 c0c0c0 ->   1 ffffff
+  pixel  7 ff66ff ->   1 ffffff
+  pixel  8 00ff00 ->   1 ffffff
+  pixel  9 ff0000 ->   0 000000
+  pixel 10 0000ff ->   0 000000
+  pixel 11 123456 ->   0 000000
+  pixel 12 a8a8a8 ->   1 ffffff
+  pixel 13 545454 ->   1 ffffff
+  pixel 14 fc5454 ->   1 ffffff
+  pixel 15 5454fc ->   1 ffffff
+win16 palette realized=0
+win16 palette set=1 bitmapbits=32: 9f fa 1f f8 ff ff df ff 00 00 ef 7b f7 bd 3f fb e0 07 00 f8 1f 00 8a 09 34 a5 8a 52 8a fa 9f 52
+win16 palette get8=1 clrused=0 sizeimage=0
+  table   0: 000000 000040 000080 0000ff 002000 002040 002080 0020ff
+  table   8: 004000 004040 004080 0040ff 006000 006040 006080 0060ff
+  table  16: 008000 008040 008080 0080ff 00a000 00a040 00a080 00a0ff
+  table  24: 00c000 00c040 00c080 00c0ff 00ff00 00ff40 00ff80 00ffff
+  table  32: 200000 200040 200080 2000ff 202000 202040 202080 2020ff
+  table  40: 204000 204040 204080 2040ff 206000 206040 206080 2060ff
+  table  48: 208000 208040 208080 2080ff 20a000 20a040 20a080 20a0ff
+  table  56: 20c000 20c040 20c080 20c0ff 20ff00 20ff40 20ff80 20ffff
+  table  64: 400000 400040 400080 4000ff 402000 402040 402080 4020ff
+  table  72: 404000 404040 404080 4040ff 406000 406040 406080 4060ff
+  table  80: 408000 408040 408080 4080ff 40a000 40a040 40a080 40a0ff
+  table  88: 40c000 40c040 40c080 40c0ff 40ff00 40ff40 40ff80 40ffff
+  table  96: 600000 600040 600080 6000ff 602000 602040 602080 6020ff
+  table 104: 604000 604040 604080 6040ff 606000 606040 606080 6060ff
+  table 112: 608000 608040 608080 6080ff 60a000 60a040 60a080 60a0ff
+  table 120: 60c000 60c040 60c080 60c0ff 60ff00 60ff40 60ff80 60ffff
+  table 128: 800000 800040 800080 8000ff 802000 802040 802080 8020ff
+  table 136: 804000 804040 804080 8040ff 806000 806040 806080 8060ff
+  table 144: 808000 808040 808080 8080ff 80a000 80a040 80a080 80a0ff
+  table 152: 80c000 80c040 80c080 80c0ff 80ff00 80ff40 80ff80 80ffff
+  table 160: a00000 a00040 a00080 a000ff a02000 a02040 a02080 a020ff
+  table 168: a04000 a04040 a04080 a040ff a06000 a06040 a06080 a060ff
+  table 176: a08000 a08040 a08080 a080ff a0a000 a0a040 a0a080 a0a0ff
+  table 184: a0c000 a0c040 a0c080 a0c0ff a0ff00 a0ff40 a0ff80 a0ffff
+  table 192: c00000 c00040 c00080 c000ff c02000 c02040 c02080 c020ff
+  table 200: c04000 c04040 c04080 c040ff c06000 c06040 c06080 c060ff
+  table 208: c08000 c08040 c08080 c080ff c0a000 c0a040 c0a080 c0a0ff
+  table 216: c0c000 c0c040 c0c080 c0c0ff c0ff00 c0ff40 c0ff80 c0ffff
+  table 224: ff0000 ff0040 ff0080 ff00ff ff2000 ff2040 ff2080 ff20ff
+  table 232: ff4000 ff4040 ff4080 ff40ff ff6000 ff6040 ff6080 ff60ff
+  table 240: ff8000 ff8040 ff8080 ff80ff ffa000 ffa040 ffa080 ffa0ff
+  table 248: ffc000 ffc040 ffc080 ffc0ff ffff00 ffff40 ffff80 ffffff
+  pixel  0 fc54fc -> 235 ff40ff
+  pixel  1 ff00ff -> 227 ff00ff
+  pixel  2 ffffff -> 255 ffffff
+  pixel  3 fcfcfc -> 255 ffffff
+  pixel  4 000000 ->   0 000000
+  pixel  5 808080 -> 109 606040
+  pixel  6 c0c0c0 -> 182 a0a080
+  pixel  7 ff66ff -> 239 ff60ff
+  pixel  8 00ff00 ->  28 00ff00
+  pixel  9 ff0000 -> 224 ff0000
+  pixel 10 0000ff ->   3 0000ff
+  pixel 11 123456 ->   5 002040
+  pixel 12 a8a8a8 -> 182 a0a080
+  pixel 13 545454 ->  73 404040
+  pixel 14 fc5454 -> 233 ff4040
+  pixel 15 5454fc ->  75 4040ff
+win16 palette get4=1 clrused=0 sizeimage=0
+  table   0: 000000 800000 008000 808000 000080 800080 008080 c0c0c0
+  table   8: 808080 ff0000 00ff00 ffff00 0000ff ff00ff 00ffff ffffff
+  pixel  0 fc54fc ->  13 ff00ff
+  pixel  1 ff00ff ->  13 ff00ff
+  pixel  2 ffffff ->  15 ffffff
+  pixel  3 fcfcfc ->  15 ffffff
+  pixel  4 000000 ->   0 000000
+  pixel  5 808080 ->   8 808080
+  pixel  6 c0c0c0 ->   7 c0c0c0
+  pixel  7 ff66ff ->  13 ff00ff
+  pixel  8 00ff00 ->  10 00ff00
+  pixel  9 ff0000 ->   9 ff0000
+  pixel 10 0000ff ->  12 0000ff
+  pixel 11 123456 ->   4 000080
+  pixel 12 a8a8a8 ->   8 808080
+  pixel 13 545454 ->   8 808080
+  pixel 14 fc5454 ->   9 ff0000
+  pixel 15 5454fc ->  12 0000ff
+win16 palette get1=1 clrused=0 sizeimage=0
+  table   0: 000000 ffffff 000000 000000 000000 000000 000000 000000
+  pixel  0 fc54fc ->   1 ffffff
+  pixel  1 ff00ff ->   1 ffffff
+  pixel  2 ffffff ->   1 ffffff
+  pixel  3 fcfcfc ->   1 ffffff
+  pixel  4 000000 ->   0 000000
+  pixel  5 808080 ->   1 ffffff
+  pixel  6 c0c0c0 ->   1 ffffff
+  pixel  7 ff66ff ->   1 ffffff
+  pixel  8 00ff00 ->   1 ffffff
+  pixel  9 ff0000 ->   0 000000
+  pixel 10 0000ff ->   0 000000
+  pixel 11 123456 ->   0 000000
+  pixel 12 a8a8a8 ->   1 ffffff
+  pixel 13 545454 ->   1 ffffff
+  pixel 14 fc5454 ->   1 ffffff
+  pixel 15 5454fc ->   1 ffffff
+win16 end
+win32 version=c0000a04 bits=16 planes=1 rastercaps=ffffeeb9 numcolors=-1 sizepalette=0
+win32 default set=1 bitmapbits=32: 9f fa 1f f8 ff ff df ff 00 00 ef 7b f7 bd 3f fb e0 07 00 f8 1f 00 8a 09 34 a5 8a 52 8a fa 9f 52
+win32 default get8=1 clrused=0 sizeimage=0
+  table   0: 000000 000040 000080 0000ff 002000 002040 002080 0020ff
+  table   8: 004000 004040 004080 0040ff 006000 006040 006080 0060ff
+  table  16: 008000 008040 008080 0080ff 00a000 00a040 00a080 00a0ff
+  table  24: 00c000 00c040 00c080 00c0ff 00ff00 00ff40 00ff80 00ffff
+  table  32: 200000 200040 200080 2000ff 202000 202040 202080 2020ff
+  table  40: 204000 204040 204080 2040ff 206000 206040 206080 2060ff
+  table  48: 208000 208040 208080 2080ff 20a000 20a040 20a080 20a0ff
+  table  56: 20c000 20c040 20c080 20c0ff 20ff00 20ff40 20ff80 20ffff
+  table  64: 400000 400040 400080 4000ff 402000 402040 402080 4020ff
+  table  72: 404000 404040 404080 4040ff 406000 406040 406080 4060ff
+  table  80: 408000 408040 408080 4080ff 40a000 40a040 40a080 40a0ff
+  table  88: 40c000 40c040 40c080 40c0ff 40ff00 40ff40 40ff80 40ffff
+  table  96: 600000 600040 600080 6000ff 602000 602040 602080 6020ff
+  table 104: 604000 604040 604080 6040ff 606000 606040 606080 6060ff
+  table 112: 608000 608040 608080 6080ff 60a000 60a040 60a080 60a0ff
+  table 120: 60c000 60c040 60c080 60c0ff 60ff00 60ff40 60ff80 60ffff
+  table 128: 800000 800040 800080 8000ff 802000 802040 802080 8020ff
+  table 136: 804000 804040 804080 8040ff 806000 806040 806080 8060ff
+  table 144: 808000 808040 808080 8080ff 80a000 80a040 80a080 80a0ff
+  table 152: 80c000 80c040 80c080 80c0ff 80ff00 80ff40 80ff80 80ffff
+  table 160: a00000 a00040 a00080 a000ff a02000 a02040 a02080 a020ff
+  table 168: a04000 a04040 a04080 a040ff a06000 a06040 a06080 a060ff
+  table 176: a08000 a08040 a08080 a080ff a0a000 a0a040 a0a080 a0a0ff
+  table 184: a0c000 a0c040 a0c080 a0c0ff a0ff00 a0ff40 a0ff80 a0ffff
+  table 192: c00000 c00040 c00080 c000ff c02000 c02040 c02080 c020ff
+  table 200: c04000 c04040 c04080 c040ff c06000 c06040 c06080 c060ff
+  table 208: c08000 c08040 c08080 c080ff c0a000 c0a040 c0a080 c0a0ff
+  table 216: c0c000 c0c040 c0c080 c0c0ff c0ff00 c0ff40 c0ff80 c0ffff
+  table 224: ff0000 ff0040 ff0080 ff00ff ff2000 ff2040 ff2080 ff20ff
+  table 232: ff4000 ff4040 ff4080 ff40ff ff6000 ff6040 ff6080 ff60ff
+  table 240: ff8000 ff8040 ff8080 ff80ff ffa000 ffa040 ffa080 ffa0ff
+  table 248: ffc000 ffc040 ffc080 ffc0ff ffff00 ffff40 ffff80 ffffff
+  pixel  0 fc54fc -> 235 ff40ff
+  pixel  1 ff00ff -> 227 ff00ff
+  pixel  2 ffffff -> 255 ffffff
+  pixel  3 fcfcfc -> 255 ffffff
+  pixel  4 000000 ->   0 000000
+  pixel  5 808080 -> 109 606040
+  pixel  6 c0c0c0 -> 182 a0a080
+  pixel  7 ff66ff -> 239 ff60ff
+  pixel  8 00ff00 ->  28 00ff00
+  pixel  9 ff0000 -> 224 ff0000
+  pixel 10 0000ff ->   3 0000ff
+  pixel 11 123456 ->   5 002040
+  pixel 12 a8a8a8 -> 182 a0a080
+  pixel 13 545454 ->  73 404040
+  pixel 14 fc5454 -> 233 ff4040
+  pixel 15 5454fc ->  75 4040ff
+win32 default get4=1 clrused=0 sizeimage=0
+  table   0: 000000 800000 008000 808000 000080 800080 008080 c0c0c0
+  table   8: 808080 ff0000 00ff00 ffff00 0000ff ff00ff 00ffff ffffff
+  pixel  0 fc54fc ->  13 ff00ff
+  pixel  1 ff00ff ->  13 ff00ff
+  pixel  2 ffffff ->  15 ffffff
+  pixel  3 fcfcfc ->  15 ffffff
+  pixel  4 000000 ->   0 000000
+  pixel  5 808080 ->   8 808080
+  pixel  6 c0c0c0 ->   7 c0c0c0
+  pixel  7 ff66ff ->  13 ff00ff
+  pixel  8 00ff00 ->  10 00ff00
+  pixel  9 ff0000 ->   9 ff0000
+  pixel 10 0000ff ->  12 0000ff
+  pixel 11 123456 ->   4 000080
+  pixel 12 a8a8a8 ->   8 808080
+  pixel 13 545454 ->   8 808080
+  pixel 14 fc5454 ->   9 ff0000
+  pixel 15 5454fc ->  12 0000ff
+win32 default get1=1 clrused=0 sizeimage=0
+  table   0: 000000 ffffff 000000 000000 000000 000000 000000 000000
+  pixel  0 fc54fc ->   1 ffffff
+  pixel  1 ff00ff ->   1 ffffff
+  pixel  2 ffffff ->   1 ffffff
+  pixel  3 fcfcfc ->   1 ffffff
+  pixel  4 000000 ->   0 000000
+  pixel  5 808080 ->   1 ffffff
+  pixel  6 c0c0c0 ->   1 ffffff
+  pixel  7 ff66ff ->   1 ffffff
+  pixel  8 00ff00 ->   1 ffffff
+  pixel  9 ff0000 ->   0 000000
+  pixel 10 0000ff ->   0 000000
+  pixel 11 123456 ->   0 000000
+  pixel 12 a8a8a8 ->   1 ffffff
+  pixel 13 545454 ->   1 ffffff
+  pixel 14 fc5454 ->   1 ffffff
+  pixel 15 5454fc ->   1 ffffff
+win32 palette realized=0
+win32 palette set=1 bitmapbits=32: 9f fa 1f f8 ff ff df ff 00 00 ef 7b f7 bd 3f fb e0 07 00 f8 1f 00 8a 09 34 a5 8a 52 8a fa 9f 52
+win32 palette get8=1 clrused=0 sizeimage=0
+  table   0: 000000 000040 000080 0000ff 002000 002040 002080 0020ff
+  table   8: 004000 004040 004080 0040ff 006000 006040 006080 0060ff
+  table  16: 008000 008040 008080 0080ff 00a000 00a040 00a080 00a0ff
+  table  24: 00c000 00c040 00c080 00c0ff 00ff00 00ff40 00ff80 00ffff
+  table  32: 200000 200040 200080 2000ff 202000 202040 202080 2020ff
+  table  40: 204000 204040 204080 2040ff 206000 206040 206080 2060ff
+  table  48: 208000 208040 208080 2080ff 20a000 20a040 20a080 20a0ff
+  table  56: 20c000 20c040 20c080 20c0ff 20ff00 20ff40 20ff80 20ffff
+  table  64: 400000 400040 400080 4000ff 402000 402040 402080 4020ff
+  table  72: 404000 404040 404080 4040ff 406000 406040 406080 4060ff
+  table  80: 408000 408040 408080 4080ff 40a000 40a040 40a080 40a0ff
+  table  88: 40c000 40c040 40c080 40c0ff 40ff00 40ff40 40ff80 40ffff
+  table  96: 600000 600040 600080 6000ff 602000 602040 602080 6020ff
+  table 104: 604000 604040 604080 6040ff 606000 606040 606080 6060ff
+  table 112: 608000 608040 608080 6080ff 60a000 60a040 60a080 60a0ff
+  table 120: 60c000 60c040 60c080 60c0ff 60ff00 60ff40 60ff80 60ffff
+  table 128: 800000 800040 800080 8000ff 802000 802040 802080 8020ff
+  table 136: 804000 804040 804080 8040ff 806000 806040 806080 8060ff
+  table 144: 808000 808040 808080 8080ff 80a000 80a040 80a080 80a0ff
+  table 152: 80c000 80c040 80c080 80c0ff 80ff00 80ff40 80ff80 80ffff
+  table 160: a00000 a00040 a00080 a000ff a02000 a02040 a02080 a020ff
+  table 168: a04000 a04040 a04080 a040ff a06000 a06040 a06080 a060ff
+  table 176: a08000 a08040 a08080 a080ff a0a000 a0a040 a0a080 a0a0ff
+  table 184: a0c000 a0c040 a0c080 a0c0ff a0ff00 a0ff40 a0ff80 a0ffff
+  table 192: c00000 c00040 c00080 c000ff c02000 c02040 c02080 c020ff
+  table 200: c04000 c04040 c04080 c040ff c06000 c06040 c06080 c060ff
+  table 208: c08000 c08040 c08080 c080ff c0a000 c0a040 c0a080 c0a0ff
+  table 216: c0c000 c0c040 c0c080 c0c0ff c0ff00 c0ff40 c0ff80 c0ffff
+  table 224: ff0000 ff0040 ff0080 ff00ff ff2000 ff2040 ff2080 ff20ff
+  table 232: ff4000 ff4040 ff4080 ff40ff ff6000 ff6040 ff6080 ff60ff
+  table 240: ff8000 ff8040 ff8080 ff80ff ffa000 ffa040 ffa080 ffa0ff
+  table 248: ffc000 ffc040 ffc080 ffc0ff ffff00 ffff40 ffff80 ffffff
+  pixel  0 fc54fc -> 235 ff40ff
+  pixel  1 ff00ff -> 227 ff00ff
+  pixel  2 ffffff -> 255 ffffff
+  pixel  3 fcfcfc -> 255 ffffff
+  pixel  4 000000 ->   0 000000
+  pixel  5 808080 -> 109 606040
+  pixel  6 c0c0c0 -> 182 a0a080
+  pixel  7 ff66ff -> 239 ff60ff
+  pixel  8 00ff00 ->  28 00ff00
+  pixel  9 ff0000 -> 224 ff0000
+  pixel 10 0000ff ->   3 0000ff
+  pixel 11 123456 ->   5 002040
+  pixel 12 a8a8a8 -> 182 a0a080
+  pixel 13 545454 ->  73 404040
+  pixel 14 fc5454 -> 233 ff4040
+  pixel 15 5454fc ->  75 4040ff
+win32 palette get4=1 clrused=0 sizeimage=0
+  table   0: 000000 800000 008000 808000 000080 800080 008080 c0c0c0
+  table   8: 808080 ff0000 00ff00 ffff00 0000ff ff00ff 00ffff ffffff
+  pixel  0 fc54fc ->  13 ff00ff
+  pixel  1 ff00ff ->  13 ff00ff
+  pixel  2 ffffff ->  15 ffffff
+  pixel  3 fcfcfc ->  15 ffffff
+  pixel  4 000000 ->   0 000000
+  pixel  5 808080 ->   8 808080
+  pixel  6 c0c0c0 ->   7 c0c0c0
+  pixel  7 ff66ff ->  13 ff00ff
+  pixel  8 00ff00 ->  10 00ff00
+  pixel  9 ff0000 ->   9 ff0000
+  pixel 10 0000ff ->  12 0000ff
+  pixel 11 123456 ->   4 000080
+  pixel 12 a8a8a8 ->   8 808080
+  pixel 13 545454 ->   8 808080
+  pixel 14 fc5454 ->   9 ff0000
+  pixel 15 5454fc ->  12 0000ff
+win32 palette get1=1 clrused=0 sizeimage=0
+  table   0: 000000 ffffff 000000 000000 000000 000000 000000 000000
+  pixel  0 fc54fc ->   1 ffffff
+  pixel  1 ff00ff ->   1 ffffff
+  pixel  2 ffffff ->   1 ffffff
+  pixel  3 fcfcfc ->   1 ffffff
+  pixel  4 000000 ->   0 000000
+  pixel  5 808080 ->   1 ffffff
+  pixel  6 c0c0c0 ->   1 ffffff
+  pixel  7 ff66ff ->   1 ffffff
+  pixel  8 00ff00 ->   1 ffffff
+  pixel  9 ff0000 ->   0 000000
+  pixel 10 0000ff ->   0 000000
+  pixel 11 123456 ->   0 000000
+  pixel 12 a8a8a8 ->   1 ffffff
+  pixel 13 545454 ->   1 ffffff
+  pixel 14 fc5454 ->   1 ffffff
+  pixel 15 5454fc ->   1 ffffff
+done

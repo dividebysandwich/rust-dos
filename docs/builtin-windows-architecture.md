@@ -466,6 +466,28 @@ against that DLL's results in `undname_vc6.txt`).
   the configured `win32_dlls` folder takes precedence so a setup can supply
   a fuller runtime.
 
+  The application-name, command parser and modal control paths use
+  the Windows 98 SE ANSI runtime (6.0.8447.0) as their reference on
+  all three profiles. This does not establish what older native DLLs
+  do. USER32.EnableWindow returns the measured nonzero value 8 only
+  on the Windows 98 SE profile.
+
+  CWinApp copies even an empty explicit name. AfxWinMain uses the
+  title resource or executable stem for a null name. The
+  application and module share the string. The ANSI command parser
+  invokes virtual ParseParam for each argument. The default method
+  fills the standard CCommandLineInfo fields. See the name and
+  controls probes in `fixtures/probe-mfc42-*`.
+
+  The modal procedure looks up code-zero commands in the derived
+  message map and its ancestors. This covers button clicks and
+  posted commands, including inclusive ID ranges for signature 12
+  (no arguments). The stock entries call virtual OnOK or OnCancel.
+  Ordinal 4234 exports the same map that a stock CDialog returns
+  from GetMessageMap. DefDlgProc posts Cancel for WM_CLOSE.
+  SetWindowPos accepts the four z-order objects exported by ordinal,
+  including the one LEGO Island uses to size its configuration dialog.
+
   The modal loop handles posted OK and Cancel commands and the selector's
   clicks. DDX_Control subclasses the dialog's control until it goes away.
   A direct call to CDataExchange::Fail from DoDataExchange without a
