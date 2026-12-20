@@ -25,8 +25,11 @@ new directory gets no hits.
 On Windows, check free space on C: immediately before each build. If
 less than 20 GB is free, use the
 [build-space-cleanup skill](../.agents/skills/build-space-cleanup/SKILL.md)
-to inventory disposable output across completed tasks. Check worktrees,
-configured build directories, and the project's test leftovers on C:.
+to inventory disposable output across completed tasks. Check worktrees
+and the project's test leftovers on C:. Scan the children of each
+dedicated build root, such as `C:/cargo-targets` where configured. That
+scan includes per-task directories that the slot list misses.
+
 Reclaim only verified, authorized artifacts. Keep active build output,
 reusable slots, and files still needed by other work. Recheck C: after
 cleanup and use D: for build output only if C: still has less than

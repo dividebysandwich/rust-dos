@@ -18,6 +18,14 @@ def linked(info):
     )
 
 
+def absolute(path):
+    # Normalizing link/../name first could hide a link from checked()
+    # and measure a different directory.
+    if ".." in path.parts:
+        raise OSError(f"parent components are unsupported: {path}")
+    return Path(os.path.abspath(path))
+
+
 def checked(path):
     """Check every component, including links above an explicit root."""
     for part in (*reversed(path.parents), path):
@@ -28,6 +36,7 @@ def checked(path):
 
 
 def children(path, prefix=""):
+    path = absolute(path)
     if not stat.S_ISDIR(checked(path).st_mode):
         raise OSError(f"not a directory: {path}")
     with os.scandir(path) as entries:
@@ -47,7 +56,7 @@ def temp_root():
     # tempfile.gettempdir() creates a file to test writability.
     for name in ("TMPDIR", "TEMP", "TMP"):
         if os.environ.get(name):
-            path = Path(os.path.abspath(os.environ[name]))
+            path = absolute(Path(os.environ[name]))
             break
     else:
         if os.name != "posix":
@@ -68,12 +77,12 @@ def discover():
         for slot in os.environ.get(name, "").split():
             yield Path(slot), None
 
-    temp = temp_root()
-    if temp is not None:
-        try:
+    try:
+        temp = temp_root()
+        if temp is not None:
             yield from children(temp, "rust-dos-")
-        except OSError as error:
-            print(error, file=sys.stderr)
+    except OSError as error:
+        print(error, file=sys.stderr)
 
     # Probe the workspace and standalone build roots directly. Do not
     # walk source, vendor, fixture or dependency trees to find targets.
@@ -148,7 +157,7 @@ def main():
     if args.root:
         paths = ((path, None) for path in args.root)
     elif args.detail:
-        paths = children(Path(os.path.abspath(args.detail)))
+        paths = children(args.detail)
     else:
         paths = discover()
     try:
@@ -163,10 +172,10 @@ def report(paths, args):
     failed = False
     with ThreadPoolExecutor(max_workers=args.jobs) as pool:
         for path, info in paths:
-            path = Path(os.path.abspath(path))
-            if path in rows:
-                continue
             try:
+                path = absolute(path)
+                if path in rows:
+                    continue
                 info = info or checked(path)
             except OSError as error:
                 if args.root or args.detail:

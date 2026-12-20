@@ -28,15 +28,16 @@ system temp directory. It ranks candidates by logical bytes observed
 within a bounded depth. Treat those sizes as lower bounds, especially
 for nested output. A size says nothing about whether removal is safe.
 
-Include other authorized build and temp roots on the constrained
-volume. Check the project's slot listing for paths absent from the
-environment. Use repeatable `--root PATH` arguments to measure known
-outputs, including MSVC or CMake build directories. Use `--detail PATH`
-to rank an output root's immediate children. These modes replace default
-discovery. Increase `--depth` only for a promising candidate. Another
-finished task's leftovers can be larger than the current task's, but a
-recursive scan of every target or the whole volume can cost more time
-than it saves.
+Check dedicated build-output roots on the constrained volume even when
+the default scan finds nothing. Use the project's slot listing and task
+records to locate those roots. Run `--detail PATH` on a dedicated output
+root, such as a directory containing slots and per-task build folders.
+This ranks its immediate children, including abandoned per-task folders
+that a slot listing will miss. Use repeatable `--root PATH` arguments
+for other known outputs, including MSVC or CMake build directories.
+These modes replace default discovery. Pass paths without `..`.
+Increase `--depth` only for a promising candidate. Avoid scanning every
+target recursively or scanning the whole volume.
 
 ## Verify the candidates
 
