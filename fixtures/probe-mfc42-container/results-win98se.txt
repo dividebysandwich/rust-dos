@@ -1,0 +1,4 @@
+manager offset=4180 initially null=1 default present=1
+repeated same=1 restored=1
+caller balanced=1 app unchanged=1
+done

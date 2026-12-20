@@ -6646,6 +6646,7 @@ DialogOkCommand
 DialogCancelCommand
 DialogTargetMap
 DialogEndMap
+AfxEnableControlContainer
 
 MODULE KERNEL
 CallReturn16
