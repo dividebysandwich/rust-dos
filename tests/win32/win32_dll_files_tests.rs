@@ -2420,6 +2420,130 @@ fn mfc42_without_a_disk_copy_constructs_and_reuses_a_cstring() {
     assert_eq!(run("mfc42_cstring", None, &[], exe), 63);
 }
 
+/// As in fixtures/probe-mfc42-container, a null argument restores the
+/// original default manager after the application supplied its own.
+#[test]
+fn mfc42_restores_the_default_control_manager_without_changing_cwnd() {
+    let exe = program(
+        &[(
+            "KERNEL32.DLL",
+            &["LoadLibraryA", "GetProcAddress", "ExitProcess"],
+        )],
+        b"MFC42.DLL\0",
+        |a, l| {
+            a.xor(ebx, ebx)?;
+            call(a, l.import("LoadLibraryA"), &[l.at(0)])?;
+            a.mov(edi, eax)?;
+            let resolve = |a: &mut CodeAssembler, ordinal: i32| {
+                a.push(ordinal)?;
+                a.push(edi)?;
+                a.call(l.import("GetProcAddress"))
+            };
+            resolve(a, 1168)?;
+            a.call(eax)?;
+            a.lea(esi, dword_ptr(eax + 4180))?;
+            a.cmp(dword_ptr(esi), 0)?;
+            check(a, false, 0)?;
+            // The manager field must not alias the vtable of wndBottom.
+            resolve(a, 6377)?;
+            a.mov(edx, dword_ptr(eax))?;
+            a.push(dword_ptr(edx + 21 * 4))?;
+            a.push(edx)?;
+            a.mov(ebp, esp)?;
+            let enable = |a: &mut CodeAssembler, custom: bool| {
+                resolve(a, 1134)?;
+                if custom {
+                    a.push(ebp)?;
+                } else {
+                    a.push(0)?;
+                }
+                a.call(eax)?;
+                a.add(esp, 4)
+            };
+            enable(a, false)?;
+            a.mov(edx, dword_ptr(esi))?;
+            a.test(edx, edx)?;
+            check(a, true, 1)?;
+            a.push(edx)?;
+            enable(a, false)?;
+            a.mov(edx, dword_ptr(esp))?;
+            a.cmp(dword_ptr(esi), edx)?;
+            check(a, false, 2)?;
+            enable(a, true)?;
+            a.cmp(dword_ptr(esi), ebp)?;
+            check(a, false, 3)?;
+            enable(a, false)?;
+            a.pop(edx)?;
+            a.cmp(dword_ptr(esi), edx)?;
+            check(a, false, 4)?;
+            a.cmp(esp, ebp)?;
+            check(a, false, 5)?;
+            a.pop(edx)?;
+            a.pop(ecx)?;
+            a.cmp(dword_ptr(edx + 21 * 4), ecx)?;
+            check(a, false, 6)?;
+            a.push(ebx)?;
+            a.call(l.import("ExitProcess"))
+        },
+    );
+    assert_eq!(run("mfc42_container", None, &[], exe), 127);
+}
+
+/// A restored CWnd still points to the table at module offset 0x1000.
+/// Recreate the old two populated slots and check that another CWnd
+/// constructed in that process shares the table and dispatches through it.
+#[test]
+fn mfc42_restored_window_table_remains_shared_and_callable() {
+    let exe = program(
+        &[(
+            "KERNEL32.DLL",
+            &["LoadLibraryA", "GetProcAddress", "ExitProcess"],
+        )],
+        b"MFC42.DLL\0",
+        |a, l| {
+            a.xor(ebx, ebx)?;
+            call(a, l.import("LoadLibraryA"), &[l.at(0)])?;
+            a.mov(edi, eax)?;
+            let resolve = |a: &mut CodeAssembler, ordinal: i32| {
+                a.push(ordinal)?;
+                a.push(edi)?;
+                a.call(l.import("GetProcAddress"))
+            };
+            resolve(a, 1168)?;
+            a.call(eax)?;
+            a.lea(esi, dword_ptr(eax + 0x1000))?;
+            resolve(a, 5290)?;
+            a.mov(dword_ptr(esi + 38 * 4), eax)?;
+            resolve(a, 6374)?;
+            a.mov(dword_ptr(esi + 40 * 4), eax)?;
+
+            a.sub(esp, 64)?;
+            a.mov(ebp, esp)?;
+            resolve(a, 567)?;
+            a.mov(ecx, ebp)?;
+            a.call(eax)?;
+            a.mov(edx, dword_ptr(ebp))?;
+            a.cmp(edx, esi)?;
+            check(a, false, 0)?;
+
+            // WindowProc on a window without a handle returns zero
+            // and pops all three arguments.
+            a.mov(ecx, ebp)?;
+            a.push(0)?;
+            a.push(0)?;
+            a.push(0)?;
+            a.call(dword_ptr(edx + 40 * 4))?;
+            a.test(eax, eax)?;
+            check(a, false, 1)?;
+            a.cmp(esp, ebp)?;
+            check(a, false, 2)?;
+            a.push(ebx)?;
+            a.call(l.import("ExitProcess"))
+        },
+    );
+    assert_eq!(run("mfc42_old_table", None, &[], exe), 7);
+}
+
 /// An installed runtime can have more exports than the fallback.
 #[test]
 fn mfc42_keeps_the_applications_own_runtime() {

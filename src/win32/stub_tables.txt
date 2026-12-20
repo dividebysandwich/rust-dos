@@ -6668,6 +6668,7 @@ DeleteCDC
 CDC_SelectFont
 CDC_SetBkColor
 CDC_SetTextColor
+AfxEnableControlContainer
 
 MODULE KERNEL
 CallReturn16
