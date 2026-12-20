@@ -10,7 +10,9 @@ for tools/guest_probe.py) on the display DISPLAY names, waits
 for the log's "done" and writes it to results/NAME.txt. PROBE_LOG names
 the log (CAL.LOG unless set), TIMEOUT the seconds it may take, and
 BOOT_ESC set presses Escape (xkey.py) for the first minute, for boards
-whose BIOS waits at a prompt each start.
+whose BIOS waits at a prompt each start. With BPP 0, for Windows 3.1,
+which has no ChangeDisplaySettings, run= starts the probe itself, at
+the driver's depth. BOOT_ESC needs Linux; the rest runs on Windows too.
 """
 import configparser
 import os
@@ -34,7 +36,7 @@ if work.exists():
 work.mkdir()
 cfg = configparser.ConfigParser()
 cfg.optionxform = str
-cfg.read(machine / "86box.cfg")
+cfg.read(machine / "86box.cfg", encoding="utf-8-sig")
 for o in overrides:
     key, value = o.split("=", 1)
     section, k = key.split(".", 1)
@@ -46,19 +48,27 @@ with open(work / "86box.cfg", "w") as f:
     cfg.write(f)
 shutil.copytree(machine / "nvr", work / "nvr")
 image = work / image_name
-subprocess.run(["cp", "--sparse=always", str(machine / image_name), str(image)], check=True)
+posix = os.name == "posix"
+if posix:
+    subprocess.run(["cp", "--sparse=always", str(machine / image_name), str(image)], check=True)
+else:
+    shutil.copyfile(machine / image_name, image)
+# EXE names a probe of this folder, or a path to one that ends in .EXE.
+exe_path = pathlib.Path(exe) if exe.upper().endswith(".EXE") else here / f"{exe}.EXE"
+puts = [(exe_path, "\\CAL.EXE")]
+if bpp != "0":
+    puts.append((here / f"DEPTH{bpp}.EXE", "\\DEPTH.EXE"))
 with fat_image.Volume(str(image), write=True) as v:
     guest_probe.install(
-        v, "windows",
-        [(here / f"{exe}.EXE", "\\CAL.EXE"), (here / f"DEPTH{bpp}.EXE", "\\DEPTH.EXE")],
-        [], "C:\\DEPTH.EXE", "\\" + os.environ.get("PROBE_LOG", "CAL.LOG"), "C:\\WINDOWS")
+        v, "windows", puts, [], "C:\\CAL.EXE" if bpp == "0" else "C:\\DEPTH.EXE",
+        "\\" + os.environ.get("PROBE_LOG", "CAL.LOG"), "C:\\WINDOWS")
     v.delete("\\DEPTH.LOG")
 
 env = dict(os.environ, ALSOFT_DRIVERS="null")
 box = subprocess.Popen(
     [os.environ["RUST_DOS_86BOX"], "-P", str(work), "-N"],
     cwd=work, env=env, stdin=subprocess.DEVNULL, stdout=open(work / "86box.out", "w"),
-    stderr=subprocess.STDOUT, start_new_session=True)
+    stderr=subprocess.STDOUT, start_new_session=posix)
 try:
     deadline = time.monotonic() + float(os.environ.get("TIMEOUT", "2400"))
     log = None
@@ -89,8 +99,11 @@ try:
     print(guest_probe.to_lf(log).decode("latin-1"))
 finally:
     # 86Box and whatever started it (an AppImage's AppRun) are one group.
-    try:
-        os.killpg(box.pid, 9)
-    except ProcessLookupError:
-        pass
+    if posix:
+        try:
+            os.killpg(box.pid, 9)
+        except ProcessLookupError:
+            pass
+    elif box.poll() is None:
+        box.kill()
     box.wait()

@@ -125,7 +125,7 @@ int PASCAL WinMain(HINSTANCE instance, HINSTANCE previous, LPSTR cmd, int show)
                 } while (elapsed < TARGET_MS && calls < 20000L);
                 sprintf(line, "%s_%s rep=%u calls=%lu ms=%lu ns_per_call=%lu\r\n",
                         names[s], pictures[p], rep, calls, elapsed,
-                        (unsigned long)((double)elapsed * 1e6 / calls));
+                        elapsed * 1000000UL / calls);
                 say(line);
             }
         }

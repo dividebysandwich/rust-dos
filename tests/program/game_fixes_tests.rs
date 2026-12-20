@@ -76,7 +76,8 @@ fn code(name: &str) -> &'static CodePatch {
         | Kind::Read { .. }
         | Kind::Win32 { .. }
         | Kind::Win32Decrypted { .. }
-        | Kind::Win32Shims { .. } => {
+        | Kind::Win32Shims { .. }
+        | Kind::Win16 { .. } => {
             panic!("{name} isn't a code fix")
         }
     }

@@ -2407,11 +2407,15 @@ order.
   setting alone starts without it where it can't be given. `win32s` has
   those, Win32s's GlobalFlags, which leaves out the lock count, and
   Win32s's UTLinearToSelectorOffset. The [game fixes](#game-fixes) give
-  them to the programs known to need them; the setting is for others. A
-  16-bit program that asks for GDI's heap without the shim gets a line in
-  the [log file](REFERENCE.md#log-file) that names it. A change takes
-  effect for the next Win32 program that starts, and for 16-bit programs,
-  which share one process, once none of them runs.
+  them to the programs known to need them; the setting is for others.
+  Each shim, by its name (`Win31GdiHeap`, `Win31Version`, `Win31Vmm`,
+  `Win31Ticks`, `Win31FileDialog`, `GlobalFlagsWithoutLockCount`,
+  `UtRegionSelectors`), is in
+  [docs/compatibility-shims.md](docs/compatibility-shims.md). A 16-bit
+  program that asks for GDI's heap without the shim gets a line in the
+  [log file](REFERENCE.md#log-file) that names it. A change takes effect
+  for the next Win32 program that starts, and for 16-bit programs, which
+  share one process, once none of them runs.
 * `win32_depth` is the depth of the built-in Windows' desktop: `auto`
   (the default) is the display adapter's own, 32 bits a pixel (24 on an
   S3 ViRGE, 16 on a 3dfx Banshee or Voodoo3); `8` is 640x480 with 256
@@ -4195,6 +4199,7 @@ configuration file and has its name: `games/keen4.meta` for the profile
 ```ini
 [game]
 title=Commander Keen 4
+developer=id Software
 release_date=1991-12-15
 edition=Shareware
 
@@ -4217,7 +4222,8 @@ sound.sbtype=sb16
 | Section | Setting | Meaning |
 |---|---|---|
 | `[game]` | `title` | The game's title, shown in the window's title while it plays |
-| `[game]` | `release_date` | When it came out: a year, a month (`1991-12`) or a day |
+| `[game]` | `developer` | Who developed the game, shown in the launch log |
+| `[game]` | `release_date` | When it came out. Use `1991` for the year alone, `1991-12` for the month or `1991-12-15` for the day |
 | `[game]` | `edition` | Which edition it is, such as `CD` or `Gold` |
 | `[patch]` | `version` | The version of the game that is used |
 | `[patch]` | `latest` | `true` if that is confirmed to be the latest version, `false` if there is a later one. Leave it out if nobody has checked |
@@ -4336,6 +4342,12 @@ name, and the fix doesn't apply to it (another size or version of the
 file), the log has a `[game fix]` line that says so. A fix that patches
 a sound driver's code in memory names no program, and gets no such line.
 
+A fix for a program made for Windows 3.1 or Win32s often gives it a
+compatibility shim, a behaviour of that Windows that Windows 98 lacks,
+which the `win32_shims` setting also gives every program. The shims,
+each with the sets and the fixes that have it, are listed in
+[docs/compatibility-shims.md](docs/compatibility-shims.md).
+
 A fix is written for the game's files as its last patched version has
 them, with the last official patch installed (as the game shipped, if
 it had none), or as GOG's release has them. A fix for any other version
@@ -4387,6 +4399,7 @@ as Win32s's; its file and other programs don't change.
 | `lol2-virtual-size` | Lands of Lore: Guardians of Destiny | In Huline's cantina, after Baccata speaks, the game stops with "Memory allocation of 1309694 bytes failed!!" | Patches its launchers, LOLG.EXE and SETUPG.EXE, when LOLG.DAT is beside them, to give DOS/4GW 32 MB of virtual memory instead of 24 MB |
 | `ishar3-disk-speed-div-zero` | Ishar 3: The Seven Gates of Infinity (GOG `1.00 GOG v2`) | On startup the game exits to DOS with code 1 after switching to graphics mode: its `s.tst` read-speed benchmark divides 9,000,000 by the elapsed 60 Hz ticks without checking for zero, and reads faster than ~9 MB/s (the default `hard_disk_speed=maximum`, `fast` at ~15 MB/s, or a cached drive) take 0 ticks | Patches `START.EXE` as its DOS extender reads it to clamp the elapsed tick count to at least 1, keeping the handle close and fallback path intact |
 | `nfl-football-win31-ticks` | NFL Football (Konami, for Windows, the two-floppy release of 1994, on the built-in Windows) | Before a snap or a kickoff the play clock stands still and a click doesn't snap the ball, at `cycles=auto` and at any speed from about 10000 cycles up. The game adds the milliseconds of each frame's GetTickCount divided by 10 to its clock and drops the remainder, so a frame shorter than 10 ms adds nothing. Its clock moves on every millisecond here, and in steps of about 5 ms on Windows 98 SE, so a fast PC stops it there too; on Windows 3.1, which the game was made for, it moves on in steps of 54.925 ms, and the clock runs at any speed | Gives NFL.EXE's task Windows 3.1's GetTickCount, GetCurrentTime and GetSystemMSecCount, with its messages' times and its timers at the same ticks (as the `win32_shims` setting's `win31` does). Other programs keep Windows 98's |
+| `nfl-football-coin-toss-flag` | NFL Football (Konami, for Windows, the two-floppy release of 1994, on the built-in Windows) | Choosing File > New at the coin toss leaves the coin toss's waving flag on the screen: it goes on waving over the NFL shield of the title and the training camp, and over the next screens, until the next coin toss. Windows 98 SE shows it too | Patches NFL.EXE's code as the built-in Windows loads it, so that leaving the coin toss stops the animations it left running, as its own buttons do. Windows booted from a disk image runs the game unpatched |
 | `rebel2-gus-port` | Star Wars: Rebel Assault II (the US rerelease of January 1996) | On the first start the game offers to detect the hardware. With the emulator's default sound cards, answering Yes drops back to the DOS prompt and the game doesn't start (answering No and choosing the card by hand avoids it). A real PC with a Gravis UltraSound at 240h has the same bug: the detection sets the card's mixer through the wrong port, the system timer's, and the timer then runs so fast that the launcher crashes | Patches the launcher, `LAUNCH\RA2.EXE`, as DOS/4GW reads it, so the detection sets the mixer on the card. Detection then finishes and the game plays with UltraSound sound |
 | `microprose-dswap` | F-117A, F-19, Gunship 2000, Covert Action | DSWAP.EXE wants the original install disk and waits for it | Skips DSWAP.EXE with exit code 1, as if the disk was there |
 | `microprose-player` | The same games | Their PLAYER.EXE, the title and cutscene player, loops forever without the copy protection's data | Skips PLAYER.EXE, when DSWAP.EXE is beside it, with exit code 0 |

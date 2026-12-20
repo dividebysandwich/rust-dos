@@ -90,9 +90,11 @@ null dc=0
 duplicate dc=1 lookup second=1
 dc both=1,1
 old detached=1 first=0 second=1 mapped=0
+dc lookup=1 first=0 second=0
 null gdi=0
 duplicate gdi=1 lookup second=1
 gdi both=1,1
 old deleted=1 first=0 second=1
+gdi lookup=1 first=0 second=0
 window=1 detached=1
 done

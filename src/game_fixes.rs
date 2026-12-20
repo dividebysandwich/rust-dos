@@ -7,7 +7,7 @@
 //! a program that a listed fix names starts and the fix doesn't apply to
 //! it (`listed_misses`).
 //!
-//! There are seven kinds:
+//! There are eight kinds:
 //!
 //! - [`Kind::Code`]: code bytes in conventional memory, patched in place.
 //!   The check runs when a program starts a reset of the Sound Blaster's
@@ -47,6 +47,12 @@
 //!   Windows (`win32::shims`), such as Win32s's for Lunicus and Windows
 //!   3.1's version for the CHIP CD-ROM's shop. Its file isn't changed,
 //!   and other programs keep Windows 98's behaviour.
+//! - [`Kind::Win16`]: a Win16 program by name and size whose code
+//!   segments the built-in Windows patches as it loads them, after their
+//!   relocations, such as NFL Football's. A patch can add code past a
+//!   segment's end, which the segment grows to hold, for a fix that needs
+//!   more room than the code it replaces. Windows booted from a disk
+//!   image loads its programs itself, and they run as they are.
 //!
 //! The Sound Blaster fixes are for the driver of two Titus games of 1993
 //! with the same sound engine: Prehistorik 2 and Blues Brothers: Jukebox
@@ -78,6 +84,11 @@
 //! `tests/win32/win32_shims_tests.rs` for one given shims, or
 //! `tests/win16/win16_version_tests.rs` for a Win16 program given them),
 //! and a line in CONFIGURATION.md's list of game fixes.
+//!
+//! A program made for Windows 3.1 or Win32s that needs a behaviour of that
+//! Windows gets it from a shim, through a [`Kind::Win32Shims`] entry: look
+//! for one that already does it in `docs/compatibility-shims.md` before
+//! you write code for it.
 //!
 //! A fix starts with a check of the game's version. Find its last patched
 //! version first (the R2 patches bucket, the game's discs and readme, the
@@ -197,6 +208,33 @@ pub enum Kind {
         size: usize,
         shims: Shims,
     },
+    /// A Win16 program whose code segments the built-in Windows patches
+    /// as it loads them: its file name, the file's size, and the patches,
+    /// one for each segment it changes. Only a file of that size where
+    /// every piece is as the game shipped it, after the segment's
+    /// relocations, is patched.
+    Win16 {
+        program: &'static str,
+        size: usize,
+        patches: &'static [Win16Patch],
+    },
+}
+
+/// What a fix of [`Kind::Win16`] changes in one code segment.
+pub struct Win16Patch {
+    /// The segment's number, from 1.
+    pub segment: u8,
+    /// Its code, by offset in the segment, as the loader has relocated
+    /// it: no piece may cover bytes that a relocation writes.
+    pub code: &'static CodePatch,
+    /// Code added past the segment's end: `at` is the size the file gives
+    /// the segment, which the loader grows by the code's length. A patch
+    /// in `code` jumps to it.
+    pub added: Option<Bytes>,
+    /// Where `added` takes another of the program's segments' selectors,
+    /// for a far call into it: an offset in `added` and the segment's
+    /// number, from 1.
+    pub selectors: &'static [(usize, u8)],
 }
 
 /// How many calls of the built-in DLLs from the code's section a fix of
@@ -1798,6 +1836,86 @@ const ISHAR3_DISK_SPEED_DIV_ZERO: CodePatch = CodePatch {
     data: &[],
 };
 
+/// NFL Football's NFL.EXE (295,040 bytes), segment 1: the routine that
+/// changes the screen (02EEh). As it leaves the coin toss (state 3), it
+/// destroys the main window's children in a loop and deletes a bitmap, but
+/// leaves the coin toss's animations running: its flag waves on over the
+/// next screens, which draw every running animation, after File > New
+/// there. The loop's end, which also stored each child's handle in a local
+/// nothing reads, jumps to code added past the segment's end (E5E2h)
+/// instead, which stops each of the three animation slots that runs, as the
+/// coin toss's own buttons do, and jumps back to the bitmap's deletion.
+const NFL_COIN_TOSS_LEAVE: CodePatch = CodePatch {
+    checks: &[
+        // The loop: push ax / call DestroyWindow (a relocation), then
+        // mov es,[5424h] / push es:[273Eh] / push 5 (GW_CHILD) / call
+        // GetWindow.
+        Bytes {
+            at: 0x0378,
+            bytes: &[0x50, 0x9A],
+        },
+        Bytes {
+            at: 0x037E,
+            bytes: &[
+                0x8E, 0x06, 0x24, 0x54, 0x26, 0xFF, 0x36, 0x3E, 0x27, 0x6A, 0x05, 0x9A,
+            ],
+        },
+        // After it: push [162h] / call DeleteObject, then jmp 036Fh.
+        Bytes {
+            at: 0x0395,
+            bytes: &[0xFF, 0x36, 0x62, 0x01, 0x9A],
+        },
+        Bytes {
+            at: 0x039E,
+            bytes: &[0xEB, 0xCF],
+        },
+    ],
+    irq_handler: None,
+    patches: &[(
+        // mov [bp-4],ax / or ax,ax / jne 0378h, to or ax,ax / jne 0378h /
+        // jmp E5E2h.
+        Bytes {
+            at: 0x038E,
+            bytes: &[0x89, 0x46, 0xFC, 0x0B, 0xC0, 0x75, 0xE3],
+        },
+        &[0x0B, 0xC0, 0x75, 0xE6, 0xE9, 0x4D, 0xE2],
+    )],
+    data: &[],
+};
+
+/// NFL.EXE's segment 3, which the code added to segment 1 calls: the
+/// routine that stops animation slot N (076Eh), which frees the slot's
+/// block and clears its running flag at 68AEh + 16h * N in DGROUP.
+const NFL_STOP_ANIMATION: CodePatch = CodePatch {
+    checks: &[
+        Bytes {
+            at: 0x076E,
+            bytes: &[0x55, 0x8B, 0xEC, 0x33, 0xC0, 0x9A],
+        },
+        Bytes {
+            at: 0x079F,
+            bytes: &[0x6B, 0xD8, 0x16, 0x88, 0xA7, 0xAE, 0x68],
+        },
+    ],
+    irq_handler: None,
+    patches: &[],
+    data: &[],
+};
+
+/// The code added to NFL.EXE's segment 1 at E5E2h: for each slot N of
+/// 0, 1 and 2, cmp byte [68AEh + 16h * N],0 / je over / push N / call
+/// far segment 3:076Eh / add sp,2; then jmp 0395h. The loader writes
+/// segment 3's selector into the calls.
+const NFL_STOP_SLOTS: &[u8] = &[
+    0x80, 0x3E, 0xAE, 0x68, 0x00, 0x74, 0x0A, 0x6A, 0x00, 0x9A, 0x6E, 0x07, 0x00, 0x00, 0x83, 0xC4,
+    0x02, //
+    0x80, 0x3E, 0xC4, 0x68, 0x00, 0x74, 0x0A, 0x6A, 0x01, 0x9A, 0x6E, 0x07, 0x00, 0x00, 0x83, 0xC4,
+    0x02, //
+    0x80, 0x3E, 0xDA, 0x68, 0x00, 0x74, 0x0A, 0x6A, 0x02, 0x9A, 0x6E, 0x07, 0x00, 0x00, 0x83, 0xC4,
+    0x02, //
+    0xE9, 0x7D, 0x1D,
+];
+
 /// The fixes rust-dos knows.
 pub const FIXES: &[Fix] = &[
     Fix {
@@ -2015,6 +2133,33 @@ pub const FIXES: &[Fix] = &[
         },
     },
     Fix {
+        name: "nfl-football-coin-toss-flag",
+        game: "NFL Football (Konami, for Windows)",
+        reason: "File > New at the coin toss leaves its flag waving over the next screens: \
+                 leaving the coin toss doesn't stop its animations",
+        kind: Kind::Win16 {
+            program: "NFL.EXE",
+            size: 295_040,
+            patches: &[
+                Win16Patch {
+                    segment: 1,
+                    code: &NFL_COIN_TOSS_LEAVE,
+                    added: Some(Bytes {
+                        at: 0xE5E2,
+                        bytes: NFL_STOP_SLOTS,
+                    }),
+                    selectors: &[(12, 3), (29, 3), (46, 3)],
+                },
+                Win16Patch {
+                    segment: 3,
+                    code: &NFL_STOP_ANIMATION,
+                    added: None,
+                    selectors: &[],
+                },
+            ],
+        },
+    },
+    Fix {
         name: "nfl-football-win31-ticks",
         game: "NFL Football (Konami, for Windows)",
         reason: "its play clock gains each frame's GetTickCount milliseconds divided by 10, \
@@ -2120,7 +2265,8 @@ pub fn listed_misses(
             named(program) && patch_win32(path, file, |other| std::ptr::eq(other, fix)).is_none()
         }
         (Start::Win32, Kind::Win32Decrypted { program, size, .. })
-        | (Start::Win32 | Start::Win16, Kind::Win32Shims { program, size, .. }) => {
+        | (Start::Win32 | Start::Win16, Kind::Win32Shims { program, size, .. })
+        | (Start::Win16, Kind::Win16 { program, size, .. }) => {
             named(program) && file.len() != *size
         }
         _ => false,
@@ -2164,7 +2310,8 @@ pub fn find_code(
                 | Kind::Read { .. }
                 | Kind::Win32 { .. }
                 | Kind::Win32Decrypted { .. }
-                | Kind::Win32Shims { .. } => None,
+                | Kind::Win32Shims { .. }
+                | Kind::Win16 { .. } => None,
             })
             .collect()
     });
@@ -2468,6 +2615,114 @@ pub fn win32_shims(
         .collect()
 }
 
+/// The fix of [`Kind::Win16`] for the Win16 program file of `size`
+/// bytes that the built-in Windows loads from `path`, with its patches:
+/// `enabled` says whether a fix applies. None when no fix is for a
+/// program of that name and size. The loader checks every segment's code
+/// in the file first ([`win16_unshipped`]), and each segment's again as it
+/// loads (`patch_win16_segment`).
+pub fn win16_fix(
+    path: &str,
+    size: usize,
+    enabled: impl Fn(&Fix) -> bool,
+) -> Option<(&'static Fix, &'static [Win16Patch])> {
+    FIXES
+        .iter()
+        .filter(|fix| enabled(fix))
+        .find_map(|fix| match fix.kind {
+            Kind::Win16 {
+                program,
+                size: wanted,
+                patches,
+            } if size == wanted && is_program(path, program, None, &|_| false) => {
+                Some((fix, patches))
+            }
+            _ => None,
+        })
+}
+
+/// How many bytes `patches` add past the end of segment `segment` (from
+/// 1), whose file gives it `size` bytes: 0 when none of them adds any
+/// there, or the segment isn't the size the fix was written for.
+pub fn win16_added(patches: &[Win16Patch], segment: u8, size: u32) -> u32 {
+    patches
+        .iter()
+        .filter(|p| p.segment == segment)
+        .filter_map(|p| p.added.as_ref())
+        .filter(|added| added.at == size as usize)
+        .map(|added| added.bytes.len() as u32)
+        .sum()
+}
+
+/// The first segment (from 1) where a piece of `patches` isn't as the
+/// game shipped it in the program's file, or None when every piece is:
+/// `contents` gives a segment's bytes in the file, before its
+/// relocations, and the size the file gives it, or None when the loader
+/// doesn't load it. No piece covers bytes that a relocation writes, so
+/// this checks every segment before the loader patches any, and a fix
+/// whose code is in two segments is applied to both or to neither.
+pub fn win16_unshipped(
+    patches: &[Win16Patch],
+    contents: impl Fn(u8) -> Option<(Vec<u8>, u32)>,
+) -> Option<u8> {
+    patches
+        .iter()
+        .find(|p| {
+            let Some((bytes, size)) = contents(p.segment) else {
+                return true;
+            };
+            !matches(&bytes, 0, p.code)
+                || p.added.as_ref().is_some_and(|added| added.at != size as usize)
+        })
+        .map(|p| p.segment)
+}
+
+/// Segment `segment` (from 1) of a program that a fix of [`Kind::Win16`]
+/// is for, patched: `bytes` is the segment as the loader relocated it,
+/// grown by [`win16_added`], whose first `size` bytes are the file's;
+/// `selector` gives the selector of each of the program's segments.
+/// Returns whether a patch is for the segment, and false with `bytes`
+/// unchanged when its code isn't as the game shipped it, as
+/// `Some(patched)`; None when no patch is for the segment.
+pub fn patch_win16_segment(
+    patches: &[Win16Patch],
+    segment: u8,
+    size: u32,
+    bytes: &mut [u8],
+    selector: impl Fn(u8) -> Option<u16>,
+) -> Option<bool> {
+    let mine: Vec<&Win16Patch> = patches.iter().filter(|p| p.segment == segment).collect();
+    if mine.is_empty() {
+        return None;
+    }
+    let shipped = &bytes[..(size as usize).min(bytes.len())];
+    let fits = |p: &Win16Patch| {
+        matches(shipped, 0, p.code)
+            && p.added.as_ref().is_none_or(|added| {
+                added.at == size as usize && bytes.len() >= added.at + added.bytes.len()
+            })
+            && p.selectors.iter().all(|&(_, n)| selector(n).is_some())
+    };
+    if !mine.iter().all(|p| fits(p)) {
+        return Some(false);
+    }
+    for p in mine {
+        for (at, byte) in writes(p.code, 0) {
+            bytes[at] = byte;
+        }
+        if let Some(added) = &p.added {
+            let to = &mut bytes[added.at..added.at + added.bytes.len()];
+            to.copy_from_slice(added.bytes);
+            for &(at, n) in p.selectors {
+                if let Some(sel) = selector(n) {
+                    to[at..at + 2].copy_from_slice(&sel.to_le_bytes());
+                }
+            }
+        }
+    }
+    Some(true)
+}
+
 /// Whether `path` names the file `program` and, with `beside`, a file of
 /// that name is in the same directory: `is_file` says whether a path
 /// names a file.
@@ -2496,7 +2751,8 @@ mod tests {
             | Kind::Read { .. }
             | Kind::Win32 { .. }
             | Kind::Win32Decrypted { .. }
-            | Kind::Win32Shims { .. } => None,
+            | Kind::Win32Shims { .. }
+            | Kind::Win16 { .. } => None,
         })
     }
 
@@ -2511,6 +2767,7 @@ mod tests {
             Kind::Read { code, .. }
             | Kind::Win32 { code, .. }
             | Kind::Win32Decrypted { code, .. } => vec![(fix, code)],
+            Kind::Win16 { patches, .. } => patches.iter().map(|p| (fix, p.code)).collect(),
             Kind::SkipAtExec { .. } | Kind::Win32Shims { .. } => vec![],
         })
     }
@@ -2769,6 +3026,7 @@ mod tests {
                 Kind::Read { code, .. }
                 | Kind::Win32 { code, .. }
                 | Kind::Win32Decrypted { code, .. } => vec![code],
+                Kind::Win16 { patches, .. } => patches.iter().map(|p| p.code).collect(),
                 Kind::Code(_) | Kind::SkipAtExec { .. } | Kind::Win32Shims { .. } => vec![],
             };
             for code in files {
