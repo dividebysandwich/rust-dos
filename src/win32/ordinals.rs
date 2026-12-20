@@ -229,6 +229,7 @@ fn every_built_in_dll_windows_98_has_has_its_list() {
 /// imports an ordinal the built-in DLL doesn't have fails to load rather
 /// than binding to another function.
 const BY_ORDINAL_ONLY: &[(&str, &str, u16)] = &[
+    ("MFC42.DLL", "AFX_CLASSINIT_ctor", 266),
     ("MFC42.DLL", "CArchive_ctor", 273),
     ("MFC42.DLL", "CClientDC_ctor", 289),
     ("MFC42.DLL", "CCommandLineInfo_ctor", 296),
