@@ -168,6 +168,10 @@ static APIS: &[Api] = &[
     api("CString_ReleaseBuffer", 5572, 1, release_buffer),
     api("CString_append_char", 940, 1, append_char),
     api("CString_prefix", 926, 3, string_prefix),
+    api("GraphicsRuntimeClass", 0, 0, graphics_class),
+    api("CreateCDC", 0, 0, |cpu, _| DC.create(cpu)),
+    api("CreateTempDC", 0, 0, |cpu, _| TEMP_DC.create(cpu)),
+    api("CreateTempGDI", 0, 0, |cpu, _| TEMP_OBJECT.create(cpu)),
     api("CCommandLineInfo_ctor", 296, 0, command_ctor),
     api("CCommandLineInfo_dtor", 617, 0, command_dtor),
     api("CWinApp_ParseCommandLine", 5214, 1, parse_command),
@@ -1111,15 +1115,19 @@ fn create_window(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     vars.extend_from_slice(&args[..10]);
     let module = module_state(cpu, &[])?;
     vars.extend([get(cpu, module + 8), args[10]]);
-    task::start(cpu, task::MFC42, vars, 8)
+    task::start(cpu, task::MFC42, vars, 12)
+}
+
+fn pending_create(cpu: &Cpu) -> Option<u32> {
+    task::current_scratch(cpu, task::MFC42, |step, vars| {
+        step == 1 && vars.first() == Some(&CREATE)
+    })
 }
 
 // Attach in USER32's creation hook. WM_NCCREATE already reaches
 // the derived CWnd's WindowProc with a usable window handle.
 fn creation_hook(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let scratch = task::current_scratch(cpu, task::MFC42, |step, vars| {
-        step == 1 && vars.first() == Some(&CREATE)
-    })?;
+    let scratch = pending_create(cpu)?;
     let hook = get(cpu, scratch);
     let obj = get(cpu, scratch + 4);
     if args[0] == user32::window::HCBT_CREATEWND && obj != 0 {
@@ -1194,16 +1202,30 @@ fn center(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let window = hwnd(cpu, cpu.ecx());
     let owner = hwnd(cpu, args[0]);
     let rect = user32::user(cpu).screen_rect(window);
-    let bounds = if owner == 0 {
-        user32::sysparams::work_area(cpu)
+    // Child placement is relative to the parent client area. Clamp
+    // in screen coordinates first, then convert for SetWindowPos.
+    let (work, bounds, left, top) = if user32::user(cpu).is_child_window(window) {
+        let user = user32::user(cpu);
+        let work = user.screen_client(user.parent(window));
+        let bounds = if owner == 0 {
+            work
+        } else {
+            user.screen_client(owner)
+        };
+        (work, bounds, work.left, work.top)
     } else {
-        user32::user(cpu).screen_rect(owner)
+        let work = user32::sysparams::work_area(cpu);
+        let bounds = if owner == 0 {
+            work
+        } else {
+            user32::user(cpu).screen_rect(owner)
+        };
+        (work, bounds, 0, 0)
     };
-    let work = user32::sysparams::work_area(cpu);
     let x = bounds.left + (bounds.width() - rect.width()) / 2;
     let y = bounds.top + (bounds.height() - rect.height()) / 2;
-    let x = x.min(work.right - rect.width()).max(work.left);
-    let y = y.min(work.bottom - rect.height()).max(work.top);
+    let x = x.min(work.right - rect.width()).max(work.left) - left;
+    let y = y.min(work.bottom - rect.height()).max(work.top) - top;
     user32::window::set_window_pos(
         cpu,
         &[
@@ -1256,14 +1278,25 @@ fn from_handle(cpu: &mut Cpu, handle: u32, map: u32) -> Option<u32> {
     };
     if let Some(node) = find_node(cpu, map, handle)
         .or_else(|| (map == WINDOWS).then(|| attachment(cpu, handle)).flatten())
-        .or_else(|| find_node(cpu, temp, handle))
     {
         return Some(get(cpu, node + 4));
+    }
+    if let Some(node) = find_node(cpu, temp, handle) {
+        // Detach clears both HDC fields. A subsequent lookup returns
+        // the same temporary wrapper with its handles restored.
+        let obj = get(cpu, node + 4);
+        if map == DCS {
+            put(cpu, obj + 4, handle);
+            put(cpu, obj + 8, handle);
+        }
+        return Some(obj);
     }
     let node = msvcrt::heap_alloc(cpu, 12 + 64)?;
     let obj = node + 12;
     cpu.bus.guest_fill(obj, 64, 0);
     if map != WINDOWS {
+        let class = if map == DCS { TEMP_DC } else { TEMP_OBJECT };
+        class.init(cpu, obj);
         put(cpu, obj + 4, handle);
         if map == DCS {
             put(cpu, obj + 8, handle);
@@ -1284,9 +1317,48 @@ fn window_from_handle(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 fn gdi_from_handle(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     from_handle(cpu, args[0], GDI_OBJECTS)
 }
+// Virtual slot zero reports the dynamic class. Keep one stable table
+// and CRuntimeClass per measured wrapper, including the two temporary
+// types. The record's first four fields are name, size, schema and
+// creation function. Client and paint DCs require an owner.
+struct GraphicsClass(u32, &'static [u8], u32, Option<&'static str>);
+
+const DC: GraphicsClass = GraphicsClass(0, b"CDC\0", 16, Some("CreateCDC"));
+const TEMP_DC: GraphicsClass = GraphicsClass(1, b"CTempDC\0", 16, Some("CreateTempDC"));
+const TEMP_OBJECT: GraphicsClass = GraphicsClass(2, b"CTempGdiObject\0", 8, Some("CreateTempGDI"));
+const CLIENT_DC: GraphicsClass = GraphicsClass(3, b"CClientDC\0", 20, None);
+const PAINT_DC: GraphicsClass = GraphicsClass(4, b"CPaintDC\0", 84, None);
+
+impl GraphicsClass {
+    fn init(&self, cpu: &mut Cpu, obj: u32) {
+        let table = state() + 0x900 + self.0 * 0x100;
+        let class = table + 0xc0;
+        let name = class + 0x20;
+        let method = address(cpu, "GraphicsRuntimeClass");
+        let factory = self.3.map_or(0, |f| address(cpu, f));
+        put(cpu, table, method);
+        put(cpu, class, name);
+        put(cpu, class + 4, self.2);
+        put(cpu, class + 8, 0xffff);
+        put(cpu, class + 12, factory);
+        cpu.bus.guest_write_bytes(name, self.1);
+        put(cpu, obj, table);
+    }
+
+    fn create(&self, cpu: &mut Cpu) -> Option<u32> {
+        let obj = msvcrt::heap_alloc(cpu, self.2)?;
+        cpu.bus.guest_fill(obj, self.2 as usize, 0);
+        self.init(cpu, obj);
+        Some(obj)
+    }
+}
+
+fn graphics_class(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
+    Some(get(cpu, cpu.ecx()).wrapping_add(0xc0))
+}
 fn dc_ctor(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
     let obj = cpu.ecx();
-    put(cpu, obj, state() + 0x12c0);
+    DC.init(cpu, obj);
     cpu.bus.guest_fill(obj.wrapping_add(4), 12, 0);
     Some(obj)
 }
@@ -1362,6 +1434,9 @@ const ACQUIRE_DC: u32 = 13;
 fn acquire(cpu: &mut Cpu, window: u32, paint: bool) -> Option<u32> {
     let obj = cpu.ecx();
     let owner = hwnd(cpu, window);
+    let class = if paint { PAINT_DC } else { CLIENT_DC };
+    class.init(cpu, obj);
+    cpu.bus.guest_fill(obj.wrapping_add(4), 12, 0);
     put(cpu, obj.wrapping_add(16), owner);
     task::start(
         cpu,
@@ -1674,9 +1749,17 @@ pub fn step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
             Next::Done(obj)
         }
         (CREATE, 0) => {
-            let handler = address(cpu, "CreationHook");
-            let tid = user32::current_tid(cpu);
-            let hook = user32::hook::set_windows_hook_ex(cpu, &[5, handler, 0, tid]).unwrap_or(0);
+            // A parent can create another CWnd during WM_CREATE. Use
+            // one hook per thread so CallNextHookEx never dispatches
+            // a second copy with the innermost frame's hook handle.
+            let hook = if let Some(outer) = pending_create(cpu) {
+                get(cpu, outer)
+            } else {
+                put(cpu, t.scratch + 8, 1);
+                let handler = address(cpu, "CreationHook");
+                let tid = user32::current_tid(cpu);
+                user32::hook::set_windows_hook_ex(cpu, &[5, handler, 0, tid]).unwrap_or(0)
+            };
             if hook == 0 {
                 return Next::Done(0);
             }
@@ -1685,8 +1768,10 @@ pub fn step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
             Next::call(user32::address_of(cpu, "CreateWindowExA"), &t.vars[2..], 1)
         }
         (CREATE, 1) => {
-            let hook = get(cpu, t.scratch);
-            user32::hook::unhook_windows_hook_ex(cpu, &[hook]);
+            if get(cpu, t.scratch + 8) != 0 {
+                let hook = get(cpu, t.scratch);
+                user32::hook::unhook_windows_hook_ex(cpu, &[hook]);
+            }
             let window = hwnd(cpu, obj);
             if value == 0 && window != 0 {
                 if let Some(node) = created_node(cpu, window) {

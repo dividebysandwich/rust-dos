@@ -46,6 +46,31 @@ static DWORD call(WORD ord, void *self, int argc, DWORD a, DWORD b, DWORD c) {
 static DWORD app[256], av[41], top[64], child[64], vt[48];
 static char token, command[] = "probe argument";
 static int paint;
+static DWORD create(DWORD *self, int parent);
+static void graphics(DWORD *obj,int dc) {
+  DWORD *table=(DWORD *)obj[0], *cls;
+  DWORD target;
+  if (!table || !table[0]) {
+    line("no graphics table");
+    return;
+  }
+  target=table[0];
+  __asm {
+    mov ecx,obj
+    call target
+    mov cls,eax
+  }
+  line("class tempdc=%d tempgdi=%d client=%d paint=%d dc=%d",
+       !lstrcmpA((char *)cls[0],"CTempDC"),
+       !lstrcmpA((char *)cls[0],"CTempGdiObject"),
+       !lstrcmpA((char *)cls[0],"CClientDC"),
+       !lstrcmpA((char *)cls[0],"CPaintDC"),
+       !lstrcmpA((char *)cls[0],"CDC"));
+  line("size=%u schema=%u factory=%d",cls[1],cls[2],!!cls[3]);
+  if (!dc) return;
+  one(5875,obj,TRANSPARENT);
+  line("transparent=%d",GetBkMode((HDC)obj[1])==TRANSPARENT);
+}
 static void check_dc(DWORD *self, int painting) {
   DWORD dc[48],r;
   int i;
@@ -57,6 +82,7 @@ static void check_dc(DWORD *self, int painting) {
     if (dc[i]==self[8]) line("window offset=%d",i*4);
     if (dc[i]==dc[1]) line("hdc offset=%d",i*4);
   }
+  graphics(dc,1);
   zero(painting ? 755 : 613,dc);
   line("released=%d", !dc[1] && !dc[2]);
 }
@@ -70,6 +96,18 @@ static DWORD __fastcall wndproc(DWORD *self, DWORD unused,
     line("window=%d msg=%u attached=%d token=%d parent=%d", index,msg,
          !!IsWindow(window),cs->lpCreateParams==&token,
          cs->hwndParent==(index==1 ? NULL : (HWND)top[8]));
+  }
+  if (msg==WM_CREATE && self==top && create(child,1)) {
+    RECT box;
+    one(1768,child,top);
+    GetWindowRect((HWND)child[8],&box);
+    MapWindowPoints(NULL,window,(POINT *)&box,2);
+    line("nested center=%d,%d",box.left,box.top);
+    one(1768,child,NULL);
+    GetWindowRect((HWND)child[8],&box);
+    MapWindowPoints(NULL,window,(POINT *)&box,2);
+    line("default center=%d,%d",box.left,box.top);
+    DestroyWindow((HWND)child[8]);
   }
   if (msg==WM_PAINT && paint && self==top) {
     paint=0;
@@ -149,7 +187,24 @@ static void wrappers(void) {
   line("dc=%d same=%d draw=%d attr=%d null=%d", !!dc,
        ptr(dc)==one(2859,NULL,hdc),dc && dc[1]==ptr(hdc),
        dc && dc[2]==ptr(hdc), !one(2859,NULL,0));
+  graphics(dc,1);
+  result=zero(2450,dc);
+  wrapped=(DWORD *)one(2859,NULL,hdc);
+  line("temporary detached=%d same=%d draw=%d attr=%d",result==ptr(hdc),
+       wrapped==dc,wrapped[1]==ptr(hdc),wrapped[2]==ptr(hdc));
   ReleaseDC(w,hdc);
+  {
+    HBRUSH brush=CreateSolidBrush(0);
+    DWORD base[4];
+    HDC mem=CreateCompatibleDC(NULL);
+    graphics((DWORD *)one(2860,NULL,brush),0);
+    DeleteObject(brush);
+    zero(323,base);
+    one(1640,base,mem);
+    graphics(base,1);
+    zero(2450,base);
+    DeleteDC(mem);
+  }
   wrapped=(DWORD *)one(2864,NULL,w);
   desktop=(DWORD *)one(2864,NULL,GetDesktopWindow());
   line("permanent=%d temporary=%d same=%d null=%d", wrapped==top,

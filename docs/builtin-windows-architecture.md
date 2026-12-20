@@ -495,6 +495,14 @@ against that DLL's results in `undname_vc6.txt`).
   signatures are the ones in `fixtures/probe-mfc42-pump`. Base map
   chains, accelerator tables and tooltips are outside this subset.
 
+  Nested window creation shares the thread's creation hook. Child
+  centering uses parent client coordinates. The drawing wrappers expose
+  virtual GetRuntimeClass and the measured class record fields in
+  `fixtures/probe-mfc42-window`. Other virtual drawing calls are
+  unsupported. A temporary CDC restores both handles on lookup after
+  Detach. The temporary classes follow the 6.00 runtime. Their reported
+  identities differ on 4.21.
+
   The remaining `fixtures/probe-mfc42-*` probes check field offsets,
   handle ownership and lookup, string buffers, lists, registry-backed
   integer settings and class registration. The fallback follows the

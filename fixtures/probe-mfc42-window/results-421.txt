@@ -1,0 +1,64 @@
+instance offset=108
+command offset=116
+show offset=120
+window proc=1
+window=1 msg=129 attached=1 token=1 parent=1
+window=1 msg=1 attached=1 token=1 parent=1
+window=2 msg=129 attached=1 token=1 parent=1
+window=2 msg=1 attached=1 token=1 parent=1
+create=1 valid=1 balanced=1
+rect=11,12,71,52 id=107 reply=93
+default=5
+nested center=90,60
+default center=90,60
+window=2 detached=1
+create=1 valid=1 balanced=1
+rect=20,30,260,190 id=0 reply=93
+default=5
+dc=1 same=1 draw=1 attr=1 null=1
+class tempdc=0 tempgdi=0 client=0 paint=0 dc=1
+size=16 schema=65535 factory=1
+transparent=1
+temporary detached=1 same=1 draw=1 attr=1
+class tempdc=0 tempgdi=0 client=0 paint=0 dc=0
+size=8 schema=65535 factory=1
+class tempdc=0 tempgdi=0 client=0 paint=0 dc=1
+size=16 schema=65535 factory=1
+transparent=1
+permanent=1 temporary=1 same=1 null=1
+screen center=1 work center=0
+factory=1 calls=1
+no factory=1
+subclass=1 attached=1 lookup=1 reply=93
+show was=0 now=1
+paint=0 self=1 dc=1 equal=1 permanent=1
+window offset=16
+class tempdc=0 tempgdi=0 client=1 paint=0 dc=0
+size=20 schema=65535 factory=0
+transparent=1
+released=1
+paint=1 self=1 dc=1 equal=1 permanent=1
+window offset=16
+hdc offset=20
+class tempdc=0 tempgdi=0 client=0 paint=1 dc=0
+size=84 schema=65535 factory=0
+transparent=1
+released=1
+painted=1 invalid=0
+child was=0 now=1
+child was=1 now=0
+unsubclass=1 detached=1 old=1
+window=2 msg=129 attached=1 token=1 parent=1
+window=2 msg=1 attached=1 token=1 parent=1
+create=1 valid=1 balanced=1
+rect=11,12,71,52 id=107 reply=93
+default=5
+window=2 detached=1
+window=2 msg=129 attached=1 token=0 parent=1
+window=2 msg=1 attached=1 token=0 parent=1
+create child=1 id=121 parent=1 balanced=1
+style=1 changed=1 repeat=0
+window=2 detached=1
+destroy=1 detached=1 valid=0
+window=1 detached=1
+done

@@ -6625,6 +6625,10 @@ CString_GetBuffer
 CString_ReleaseBuffer
 CString_append_char
 CString_prefix
+GraphicsRuntimeClass
+CreateCDC
+CreateTempDC
+CreateTempGDI
 CCommandLineInfo_ctor
 CCommandLineInfo_dtor
 CWinApp_ParseCommandLine
