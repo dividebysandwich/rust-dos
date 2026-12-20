@@ -926,6 +926,10 @@ to the 32-bit function that does the work (`thunk.rs`). Tasks take turns
 as Windows 3.1's do, while the Win32 processes' threads go on around
 them.
 
+Behaviours of Windows 3.1 and Win32s that Windows 98 lacks come from
+compatibility shims, which
+[compatibility-shims.md](compatibility-shims.md) lists.
+
 Selectors come from the LDT from entry 80h on (`ldt.rs`); the entries
 below it are the flat selectors and the threads' TIB selectors. The
 emulator's Windows boots the same way every time, so two instances give
