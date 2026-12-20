@@ -119,4 +119,10 @@ i686-w64-mingw32-gcc-win32 -O1 -fno-builtin -nostdlib -mwindows -e _start \
 # Open Watcom 2.0 where it is installed:
 if command -v wcl >/dev/null; then
     wcl -q -bt=windows -l=windows -zW dele16.c
+    # ROWS16.EXE, what Win16's blits give back (README, "DELE16.EXE"):
+    wcl -q -bt=windows -l=windows -zW rows16.c
+    # WINGR16.EXE and WINGR32.EXE, what WinG's blits give back (README,
+    # "DELE16.EXE"); WINGR32.EXE with Open Watcom's Win32 headers:
+    wcl -q -bt=windows -l=windows -zW -fe=WINGR16.EXE wingrows.c
+    INCLUDE="$WATCOM/h:$WATCOM/h/nt" wcl386 -q -bt=nt -l=nt_win -fe=WINGR32.EXE wingrows.c
 fi

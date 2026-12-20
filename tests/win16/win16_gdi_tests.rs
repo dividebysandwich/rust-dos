@@ -1180,3 +1180,66 @@ fn windows_3_1_s_stretch_dibits_converts_too() {
     let ms = dib_cost_ms("dib_98_stretch", call, false, 10, Shims::NONE);
     assert!(ms <= 15, "{ms} ms for ten StretchDIBits without the shim");
 }
+
+/// GDI's BitBlt, StretchBlt, SelectObject and CreateBitmap.
+const BIT_BLT: u16 = 34;
+const STRETCH_BLT: u16 = 35;
+const SELECT_OBJECT: u16 = 45;
+const CREATE_BITMAP: u16 = 48;
+
+#[test]
+fn stretch_blt_gives_back_gdi32s_rows_and_widths() {
+    // ROWS16.EXE on Windows 98 SE (fixtures/probe-enh-metafile,
+    // results-rows16-win98se-86box.txt): between two monochrome bitmaps,
+    // "rows16 mono to mono: 4x6 4 ... 5x6 1 ...; BitBlt 4x5 1", the
+    // values Win32's StretchBlt gives, where a BOOL of 1 would lose them.
+    let mut code = Code::new();
+    code.emit(&[0x8B, 0xEC]); // mov bp,sp
+    // Memory DCs at [BP-2] (the source) and [BP-4], each with a
+    // monochrome bitmap of 12 by 12.
+    for at in [0xFE, 0xFC] {
+        push_memory_dc(&mut code);
+        code.push(12)
+            .push(12)
+            .push(1)
+            .push(1)
+            .push(0)
+            .push(0) // no bits
+            .call("GDI", CREATE_BITMAP)
+            .emit(&[0xFF, 0x76, at]) // push word [bp+at]
+            .emit(&[0x50]) // push ax
+            .call("GDI", SELECT_OBJECT);
+    }
+    // 4 by 5 from (1, 1) stretched to `w` by `h`, then copied at its size.
+    for (w, h, answer, fail) in [(4, 6, 4, 2), (5, 6, 1, 3)] {
+        code.emit(&[0xFF, 0x76, 0xFC]) // push word [bp-4]
+            .push(0)
+            .push(0)
+            .push(w)
+            .push(h)
+            .emit(&[0xFF, 0x76, 0xFE]) // push word [bp-2]
+            .push(1)
+            .push(1)
+            .push(4)
+            .push(5)
+            .push(0x00CC)
+            .push(0x0020) // SRCCOPY
+            .call("GDI", STRETCH_BLT);
+        expect_ax(&mut code, answer, fail);
+    }
+    code.emit(&[0xFF, 0x76, 0xFC]) // push word [bp-4]
+        .push(0)
+        .push(0)
+        .push(4)
+        .push(5)
+        .emit(&[0xFF, 0x76, 0xFE]) // push word [bp-2]
+        .push(1)
+        .push(1)
+        .push(0x00CC)
+        .push(0x0020) // SRCCOPY
+        .call("GDI", BIT_BLT);
+    expect_ax(&mut code, 1, 4);
+    code.emit(&[0xB0, 0x01]).exit_al(); // mov al,1
+    let (exit, log) = run("blit_answers16", program(&code, CODE));
+    assert_eq!(exit, 1, "{log}");
+}

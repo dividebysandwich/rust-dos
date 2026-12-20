@@ -859,7 +859,7 @@ realizes its own palette into a window, a memory DC and the printer,
 and calls `RealizePalette` after `SelectPalette` in the foreground and
 the background (#4619).
 
-## More cases: EMFPRBN.EXE to EMFPRBN15.EXE and DELE16.EXE
+## More cases: EMFPRBN.EXE to EMFPRBN15.EXE, DELE16.EXE and WinG
 
 `build.sh` builds 13 more probes from `emfprb.c`, each with one
 `-DKEPT_NEW` define, which write `C:\EMFPRB\EMFPRB.TXT` and run on the
@@ -915,6 +915,29 @@ change with the calls before them (#4748), the stock bitmap's
 Win16 program: its `BitBlt` and `StretchBlt` from a deleted memory DC,
 display DC or information context, or from a value that never was a
 DC, return 0 and draw nothing, as Win32's do.
+
+`ROWS16.EXE` (`rows16.c`; `results-rows16-win98se-86box.txt`,
+`results-rows16-trio64-win98se-86box.txt`) shows that Win16's `BitBlt`
+and `StretchBlt` give back what Win32's do, rows and widths included,
+not just 0 or 1: "rows16 mono to mono: 4x6 4 4x4 5 ... 5x6 1",
+"rows16 8-bit section to screen-format: ...; BitBlt 4x5 5, 7x9 9" and
+"rows16 8-bit section to a window: ... 4x5 12 ...; BitBlt 4x5 12, 7x9
+12" are the "rule34" and "rule32" values. Its sections come from 16-bit
+GDI's `CREATEDIBSECTION`, which the emulator lacks (#4750).
+
+`WINGR16.EXE` and `WINGR32.EXE` (`wingrows.c` built for Win16 and
+Win32; `results-wingrows-win98se-86box.txt`,
+`results-wingrows-trio64-win98se-86box.txt`) run the same sizes through
+WinG 1.0's `WinGStretchBlt` and `WinGBitBlt`, with `WING.DLL`,
+`WING32.DLL` and their files put in `C:\WINDOWS\SYSTEM` for the run
+(they aren't in this folder): both give back GDI's values, between two
+WinG DCs as between two sections and into a window as from a section
+("wing WING32.DLL to a WinG DC: 4x6 4 ...", "wing WING.DLL to a
+window: ... 4x5 12"). `WING32.DLL`'s own code does the same: its
+`WinGStretchBlt` returns what GDI32's `StretchBlt` returned.
+
+The emulator gives the same lines for all three, but for the section
+cases of `ROWS16.EXE` (#4750) and `GetVersion`'s DOS version (#3795).
 
 ## Skipper & Skito's own pages
 
