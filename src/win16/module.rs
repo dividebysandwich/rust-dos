@@ -471,12 +471,30 @@ fn load_file(
     let name = parsed.name().to_ascii_uppercase();
     // The game fixes that patch the program's code segments as they load
     // (`game_fixes::Kind::Win16`).
-    let fixes = if builtin.is_none() && cpu.bus.game_fixes {
+    let mut fixes = if builtin.is_none() && cpu.bus.game_fixes {
         let bus = &cpu.bus;
         crate::game_fixes::win16_fixes(path, file.len(), |fix| bus.game_fix_enabled(fix))
     } else {
         Vec::new()
     };
+    // Every segment's pieces are checked before any segment is patched.
+    fixes.retain(|&(fix, patches)| {
+        let contents = |n: u8| {
+            let seg = parsed.segments.get(n.checked_sub(1)? as usize)?;
+            if self_loading && n > 1 {
+                return None;
+            }
+            Some((seg.contents(&file).ok()?, seg.size()))
+        };
+        let Some(n) = crate::game_fixes::win16_unshipped(patches, contents) else {
+            return true;
+        };
+        cpu.bus.log_string(&format!(
+            "[game fix] {}: {} ({}): {} not patched: segment {}'s code isn't the game's",
+            fix.name, fix.game, fix.reason, path, n
+        ));
+        false
+    });
 
     // The module database.
     let database = database(&parsed, path);
