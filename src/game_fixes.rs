@@ -11,9 +11,8 @@
 //! what (`Memory`, a `DosProgram`, `Win16Program` or `Win32Program`, a
 //! `File` DOS reads, the program's `Shims`, or `Skip` for a program not
 //! run), then when (`AtLoad`, `AtRead`, `AtExec`, `AtSoundReset`,
-//! `AfterDecrypt`).
-//! A kind that changes no code, such as [`Kind::Shims`], is named for
-//! what it gives. A new kind follows the same pattern.
+//! `AfterDecrypt`). [`Kind::Shims`] alone has no when: a program has its
+//! shims for as long as it runs. A new kind follows the same pattern.
 //!
 //! - [`Kind::MemoryAtSoundReset`]: code bytes in conventional memory,
 //!   patched in place. The check runs when a program starts a reset of
@@ -2241,9 +2240,9 @@ pub enum Start {
 /// file `file` by its name but don't apply to it as it starts at `start`
 /// from `path`: its size or code isn't the game's, or, for a program
 /// that EXEC skips or DOS patches as it loads, the file it needs beside
-/// it is missing. `is_file` says whether a path names a file. A code
-/// fix, which looks for its code in memory and names no program, is
-/// never one of them.
+/// it is missing. `is_file` says whether a path names a file. A fix of
+/// [`Kind::MemoryAtSoundReset`], which looks for its code in memory and
+/// names no program, is never one of them.
 pub fn listed_misses(
     start: Start,
     path: &str,
@@ -2298,16 +2297,17 @@ fn matches(ram: &[u8], base: usize, code: &CodePatch) -> bool {
         && code.patches.iter().all(|(old, _)| has(ram, base, old))
 }
 
-/// The code fixes that `enabled` lets through whose code is in `ram`
-/// (conventional memory), unpatched and, where it matters, not yet set
-/// up: each with its code and the linear address of its code segment,
-/// once for every copy. Only the fixes `enabled` lets through are
-/// searched for, so a `game_fixes` list keeps the search to its fixes.
+/// The fixes of [`Kind::MemoryAtSoundReset`] that `enabled` lets through
+/// whose code is in `ram` (conventional memory), unpatched and, where it
+/// matters, not yet set up: each with its code and the linear address of
+/// its code segment, once for every copy. Only the fixes `enabled` lets
+/// through are searched for, so a `game_fixes` list keeps the search to
+/// its fixes.
 pub fn find_code(
     ram: &[u8],
     enabled: impl Fn(&Fix) -> bool,
 ) -> Vec<(&'static Fix, &'static CodePatch, usize)> {
-    // A searcher for each code fix's first piece, built once.
+    // A searcher for each such fix's first piece, built once.
     static FINDERS: OnceLock<Vec<Option<Finder<'static>>>> = OnceLock::new();
     let finders = FINDERS.get_or_init(|| {
         FIXES
@@ -2429,10 +2429,10 @@ pub fn patch_at_load(
     })
 }
 
-/// The path of a file of `size` bytes that a fix of [`Kind::FileAtRead`] could
-/// be for, going by its size and name alone: only such a file is worth
-/// reading whole for `read_fix`. DOS reads every file through this check,
-/// so `path` is only asked for when the size is a fix's.
+/// The path of a file of `size` bytes that a fix of [`Kind::FileAtRead`]
+/// could be for, going by its size and name alone: only such a file is
+/// worth reading whole for `read_fix`. DOS reads every file through this
+/// check, so `path` is only asked for when the size is a fix's.
 pub fn read_candidate(size: u64, path: impl FnOnce() -> Option<String>) -> Option<String> {
     let reads = move || {
         FIXES.iter().filter_map(move |fix| match fix.kind {
@@ -2451,9 +2451,9 @@ pub fn read_candidate(size: u64, path: impl FnOnce() -> Option<String>) -> Optio
         .then_some(path)
 }
 
-/// The fix of [`Kind::FileAtRead`] for the file `bytes` at `path`, whether or
-/// not it is enabled: None when no fix is for the file, or the file isn't
-/// as the game shipped it.
+/// The fix of [`Kind::FileAtRead`] for the file `bytes` at `path`, whether
+/// or not it is enabled: None when no fix is for the file, or the file
+/// isn't as the game shipped it.
 pub fn read_fix(path: &str, bytes: &[u8]) -> Option<&'static Fix> {
     FIXES.iter().find(|fix| match fix.kind {
         Kind::FileAtRead {
@@ -2470,9 +2470,10 @@ pub fn read_fix(path: &str, bytes: &[u8]) -> Option<&'static Fix> {
 }
 
 /// Whether `buf`, read unpatched from `offset` of the file of `fix` (of
-/// [`Kind::FileAtRead`]), is as the game shipped it where it covers a piece of
-/// the fix's code. A file that `read_fix` found to be the game's can have
-/// been written since, and a read that finds it so has it checked again.
+/// [`Kind::FileAtRead`]), is as the game shipped it where it covers a
+/// piece of the fix's code. A file that `read_fix` found to be the game's
+/// can have been written since, and a read that finds it so has it
+/// checked again.
 pub fn read_unchanged(fix: &Fix, offset: u64, buf: &[u8]) -> bool {
     let Kind::FileAtRead { code, .. } = fix.kind else {
         return false;
@@ -2490,9 +2491,9 @@ pub fn read_unchanged(fix: &Fix, offset: u64, buf: &[u8]) -> bool {
     })
 }
 
-/// What `fix` (of [`Kind::FileAtRead`]) changes in a read of `buf.len()` bytes
-/// from `offset` of its file: `buf` patched where the read covers the
-/// code. The fix has checked the whole file (`read_fix`), and the read
+/// What `fix` (of [`Kind::FileAtRead`]) changes in a read of `buf.len()`
+/// bytes from `offset` of its file: `buf` patched where the read covers
+/// the code. The fix has checked the whole file (`read_fix`), and the read
 /// (`read_unchanged`), so a read of part of a piece gets that part.
 pub fn patch_read(fix: &Fix, offset: u64, buf: &mut [u8]) {
     let Kind::FileAtRead { code, .. } = fix.kind else {
@@ -2751,8 +2752,8 @@ fn is_program(
 mod tests {
     use super::*;
 
-    /// The code fixes, each with its code.
-    fn codes() -> impl Iterator<Item = (&'static Fix, &'static CodePatch)> {
+    /// The memory fixes ([`Kind::MemoryAtSoundReset`]), each with its code.
+    fn memory_codes() -> impl Iterator<Item = (&'static Fix, &'static CodePatch)> {
         FIXES.iter().filter_map(|fix| match fix.kind {
             Kind::MemoryAtSoundReset(code) => Some((fix, code)),
             Kind::SkipAtExec { .. }
@@ -2825,7 +2826,7 @@ mod tests {
 
     #[test]
     fn finds_each_code_wherever_it_is_loaded() {
-        for (fix, code) in codes() {
+        for (fix, code) in memory_codes() {
             for base in [0x1_2340, 0x8_0000] {
                 let ram = memory(code, base);
                 assert_eq!(names(&find_code(&ram, |_| true)), [(fix.name, base)]);
@@ -2836,7 +2837,7 @@ mod tests {
     #[test]
     fn leaves_code_that_differs_in_any_piece() {
         let base = 0x2_0000;
-        for (fix, code) in codes() {
+        for (fix, code) in memory_codes() {
             for b in pieces(code) {
                 let mut ram = memory(code, base);
                 ram[base + b.at + b.bytes.len() - 1] ^= 1;
@@ -2854,7 +2855,7 @@ mod tests {
     #[test]
     fn leaves_code_that_is_already_set_up() {
         let base = 0x5_DA00;
-        for (fix, code) in codes() {
+        for (fix, code) in memory_codes() {
             let mut ram = memory(code, base);
             // IRQ 7's vector (int 0Fh) at the handler, as 5DA0:offset.
             let vector = 0x0F * 4;
@@ -2873,7 +2874,7 @@ mod tests {
 
     #[test]
     fn finds_every_copy() {
-        for (fix, code) in codes() {
+        for (fix, code) in memory_codes() {
             let mut ram = memory(code, 0x1_0000);
             let other = memory(code, 0x4_0000);
             ram[0x4_0000..].copy_from_slice(&other[0x4_0000..]);
@@ -2887,7 +2888,7 @@ mod tests {
     #[test]
     fn leaves_fixes_that_are_turned_off() {
         let base = 0x3_0000;
-        for (fix, code) in codes() {
+        for (fix, code) in memory_codes() {
             let ram = memory(code, base);
             assert!(find_code(&ram, |_| false).is_empty());
             let off = vec![fix.name.to_string()];
@@ -2900,13 +2901,13 @@ mod tests {
         }
     }
 
-    /// A `game_fixes` list: a code fix it doesn't name isn't searched for
+    /// A `game_fixes` list: a memory fix it doesn't name isn't searched for
     /// or applied where its code is, one it names is, and `game_fixes_off`
     /// still leaves one out.
     #[test]
     fn a_list_allows_only_its_fixes() {
         let base = 0x3_0000;
-        for (fix, code) in codes() {
+        for (fix, code) in memory_codes() {
             let ram = memory(code, base);
             let own = [fix.name.to_string()];
             let other = FIXES.iter().find(|other| other.name != fix.name).unwrap();
@@ -2978,7 +2979,7 @@ mod tests {
     #[test]
     fn patches_once() {
         let base = 0x3_0000;
-        for (fix, code) in codes() {
+        for (fix, code) in memory_codes() {
             let mut ram = memory(code, base);
             let found = find_code(&ram, |_| true);
             let &[(_, found_code, at)] = found.as_slice() else {
@@ -3056,7 +3057,7 @@ mod tests {
     #[test]
     fn data_is_rewritten_only_where_it_is_as_listed() {
         let base = 0x3_0000;
-        for (fix, code) in codes().filter(|(_, code)| !code.data.is_empty()) {
+        for (fix, code) in memory_codes().filter(|(_, code)| !code.data.is_empty()) {
             let mut ram = memory(code, base);
             let all: Vec<_> = data_writes(&ram, code, base).collect();
             let want: usize = code.data.iter().map(|(_, new)| new.len()).sum();

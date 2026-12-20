@@ -168,12 +168,12 @@ pub(crate) fn read_open_file(cpu: &mut Cpu, sft: u16, count: usize) -> Result<Ve
 }
 
 /// Patch `bytes`, just read from the open file `sft`, as the game fix of
-/// `game_fixes::Kind::FileAtRead` for the file does, if there is one and it is
-/// on. The first read of a file that could have one, by its name and
-/// size, reads the whole file to check it, and `Bus::read_fixes` keeps
-/// the answer. A read whose bytes show that a file found to be the
-/// game's was written since checks the file again. A whole file that
-/// can't be read is tried again at the next read.
+/// `game_fixes::Kind::FileAtRead` for the file does, if there is one and it
+/// is on. The first read of a file that could have one, by its name and
+/// size, reads the whole file to check it, and `Bus::read_fixes` keeps the
+/// answer. A read whose bytes show that a file found to be the game's was
+/// written since checks the file again. A whole file that can't be read is
+/// tried again at the next read.
 fn patch_read(bus: &mut crate::bus::Bus, sft: u16, bytes: &mut [u8]) {
     if !bus.game_fixes {
         return;

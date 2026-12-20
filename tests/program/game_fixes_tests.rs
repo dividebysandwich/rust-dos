@@ -1,4 +1,4 @@
-//! `game_fixes`: the code fixes are applied when a program resets the
+//! `game_fixes`: the memory fixes are applied when a program resets the
 //! DSP, the patched Sound Blaster drivers mix around the centre line, and
 //! Jukebox Adventure's music player gets past effect Bxx, and Lands of
 //! Lore 2's launchers, patched as they load, start the game with 32 MB
@@ -78,7 +78,7 @@ fn code(name: &str) -> &'static CodePatch {
         | Kind::Win32ProgramAfterDecrypt { .. }
         | Kind::Shims { .. }
         | Kind::Win16ProgramAtLoad { .. } => {
-            panic!("{name} isn't a code fix")
+            panic!("{name} isn't a memory fix")
         }
     }
 }
