@@ -742,13 +742,22 @@ mod tests {
         process.memory.commit(&mut cpu.bus, base, size, USER).unwrap();
         process.memory.write(&mut cpu.bus, base, &old.data).unwrap();
 
+        process.modules.push(super::super::Module {
+            name: "MFC42.DLL".into(),
+            base,
+            size,
+            flags: loader::BUILTIN,
+            ..Default::default()
+        });
+        let at = base + first as u32;
+        let end = 0x1000 + stubs::DLLS[d].apis.len() * stubs::STUB as usize;
+        let missing = loader::peek(&cpu.bus, &process.memory, at, end - first).unwrap();
+        assert!(missing.iter().all(|&b| b == 0));
         for _ in 0..2 {
-            mend_mfc42_callbacks(&mut cpu.bus, &mut process, d).unwrap();
+            mend_process(&mut cpu.bus, &mut process, None).unwrap();
             let start = base + 0x1000;
             let bytes = loader::peek(&cpu.bus, &process.memory, start, original_code.len());
             assert_eq!(bytes.unwrap(), original_code);
-            let end = 0x1000 + stubs::DLLS[d].apis.len() * stubs::STUB as usize;
-            let at = base + first as u32;
             let suffix = loader::peek(&cpu.bus, &process.memory, at, end - first).unwrap();
             assert_eq!(suffix, &current.data[first..end]);
         }
