@@ -2406,11 +2406,15 @@ order.
   setting alone starts without it where it can't be given. `win32s` has
   those, Win32s's GlobalFlags, which leaves out the lock count, and
   Win32s's UTLinearToSelectorOffset. The [game fixes](#game-fixes) give
-  them to the programs known to need them; the setting is for others. A
-  16-bit program that asks for GDI's heap without the shim gets a line in
-  the [log file](REFERENCE.md#log-file) that names it. A change takes
-  effect for the next Win32 program that starts, and for 16-bit programs,
-  which share one process, once none of them runs.
+  them to the programs known to need them; the setting is for others.
+  Each shim, by its name (`Win31GdiHeap`, `Win31Version`, `Win31Vmm`,
+  `Win31Ticks`, `Win31FileDialog`, `GlobalFlagsWithoutLockCount`,
+  `UtRegionSelectors`), is in
+  [docs/compatibility-shims.md](docs/compatibility-shims.md). A 16-bit
+  program that asks for GDI's heap without the shim gets a line in the
+  [log file](REFERENCE.md#log-file) that names it. A change takes effect
+  for the next Win32 program that starts, and for 16-bit programs, which
+  share one process, once none of them runs.
 * `win32_depth` is the depth of the built-in Windows' desktop: `auto`
   (the default) is the display adapter's own, 32 bits a pixel (24 on an
   S3 ViRGE, 16 on a 3dfx Banshee or Voodoo3); `8` is 640x480 with 256
@@ -4336,6 +4340,12 @@ without it. When a program that a listed fix is for starts, by its file
 name, and the fix doesn't apply to it (another size or version of the
 file), the log has a `[game fix]` line that says so. A fix that patches
 a sound driver's code in memory names no program, and gets no such line.
+
+A fix for a program made for Windows 3.1 or Win32s often gives it a
+compatibility shim, a behaviour of that Windows that Windows 98 lacks,
+which the `win32_shims` setting also gives every program. The shims,
+each with the sets and the fixes that have it, are listed in
+[docs/compatibility-shims.md](docs/compatibility-shims.md).
 
 A fix is written for the game's files as its last patched version has
 them, with the last official patch installed (as the game shipped, if

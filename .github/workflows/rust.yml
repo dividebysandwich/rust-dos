@@ -13,14 +13,15 @@ on:
   # doesn't run this workflow: nothing reads it but the packages, which
   # copy it as it is, the release job, which puts docs/download-guide.md
   # into the release notes on a tag (download-guide.yml tests that file
-  # and the job's scripts), and two tests, which check that the debugging
-  # guide and the ToadForce specification list every name the code has
-  # (so those two files run it). `src/config_ui/help/*.md` is compiled
-  # into the program, so `*.md` stops at the top folder. `.claude/` holds
-  # the coding agents' skills and scripts, and `fixtures/`'s folders the
-  # scenes of games that checks by hand replay. Of all of `fixtures/`, the
-  # tests read only the files directly in it and GLQuake's `prep.py`, so
-  # those run this workflow.
+  # and the job's scripts), and three tests, which check that the
+  # debugging guide, the ToadForce specification and the catalogue of
+  # compatibility shims list every name the code has (so those three
+  # files run it). `src/config_ui/help/*.md` is compiled into the
+  # program, so `*.md` stops at the top folder. `.claude/` holds the
+  # coding agents' skills and scripts, and `fixtures/`'s folders the
+  # scenes of games that checks by hand replay. Of all of `fixtures/`,
+  # the tests read only the files directly in it and GLQuake's
+  # `prep.py`, so those run this workflow.
   # GitHub documents `!` patterns for `paths` alone, where a later
   # pattern that matches a file overrides an earlier one.
   pull_request:
@@ -31,6 +32,7 @@ on:
       - "!docs/**"
       - "docs/llm-debugging.md"
       - "docs/toadforce-spec.md"
+      - "docs/compatibility-shims.md"
       - "!.claude/**"
       - "!fixtures/**"
       - "fixtures/*.py"
