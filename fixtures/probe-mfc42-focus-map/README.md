@@ -1,12 +1,17 @@
 # MFC focus message maps on Windows 98 SE
 
-Send WM_SETFOCUS and WM_KILLFOCUS to a window with signature 23 in
-its message map. The other window is absent, a child with its own
-CWnd or a button with a temporary wrapper from CWnd::FromHandle.
-For each message the probe checks the receiver and argument, counts
-the calls to the method and the original procedure, and checks the
-message result. The method sets the return register to 71. The
-original procedure would return 17.
+Send WM_SETFOCUS, WM_KILLFOCUS and WM_APP+3 to a window with three
+different handlers of signature 23. The other window in wParam is
+absent, a child with its own CWnd or a new button for each message.
+For the button, compare the first argument with CWnd::FromHandle
+called after dispatch. Check the wrapper's HWND and repeat with the
+same button. The private message puts the child in lParam as well
+to distinguish the two parameters in the button and null cases.
+
+The probe checks the receiver, selected handler and argument, counts
+calls to the method and original procedure, and checks the result.
+The method sets the return register to 71. The original procedure
+would return 17.
 
 Use an x86 Visual Studio 2019 developer command prompt with PowerShell.
 Set `$src` to this folder, `$build` to an empty private folder,
@@ -24,4 +29,6 @@ rust-dos-lock shared --name mfc-startup -- python "$root/tools/guest_probe.py" -
 rust-dos-lock shared --name mfc-startup -- python "$root/tools/guest_probe.py" --kind windows --image $image --86box $box --put "$build/prb.exe=C:\PRB.EXE" --put "$mfc=C:\MFC42.DLL" --run 'C:\PRB.EXE' --log 'C:\PRB.TXT' --done done --work $otherWork --out "$build/results-421.txt"
 ```
 
-Both DLLs gave the results in `results-win98se.txt`.
+The two runs produced `results-win98se.txt` and `results-421.txt`.
+The first line reports the file version from the loaded module in
+the guest. Compare the remaining 27 lines for behaviour.

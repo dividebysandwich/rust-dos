@@ -89,18 +89,30 @@ static DWORD create(DWORD *self, int parent) {
 static DWORD map[2],seen,receiver,argument,original;
 static DWORD __fastcall get_map(DWORD *self) { return ptr(map); }
 static DWORD WINAPI no_base(void) { return 0; }
-static DWORD __fastcall focus(DWORD *self,DWORD unused,DWORD other) {
+static DWORD selected;
+static DWORD focus(DWORD *self,DWORD other,DWORD msg) {
+  selected=msg;
   seen++;
   receiver=ptr(self);
   argument=other;
   return 71;
 }
+static DWORD __fastcall gain(DWORD *self,DWORD unused,DWORD other) {
+  return focus(self,other,WM_SETFOCUS);
+}
+static DWORD __fastcall loss(DWORD *self,DWORD unused,DWORD other) {
+  return focus(self,other,WM_KILLFOCUS);
+}
+static DWORD __fastcall custom(DWORD *self,DWORD unused,DWORD other) {
+  return focus(self,other,WM_APP+3);
+}
 static DWORD entries[][6]={
-  {WM_SETFOCUS,0,0,0,23,ptr(focus)},
-  {WM_KILLFOCUS,0,0,0,23,ptr(focus)},
+  {WM_SETFOCUS,0,0,0,23,ptr(gain)},
+  {WM_KILLFOCUS,0,0,0,23,ptr(loss)},
+  {WM_APP+3,0,0,0,23,ptr(custom)},
   {0}};
 static LRESULT CALLBACK base(HWND wnd,UINT msg,WPARAM wp,LPARAM lp) {
-  if (msg==WM_SETFOCUS || msg==WM_KILLFOCUS) {
+  if (msg==WM_SETFOCUS || msg==WM_KILLFOCUS || msg==WM_APP+3) {
     original++;
     return 17;
   }
@@ -108,11 +120,14 @@ static LRESULT CALLBACK base(HWND wnd,UINT msg,WPARAM wp,LPARAM lp) {
 }
 static void check(UINT msg, HWND hwnd, DWORD expected) {
   LRESULT result;
-  seen=receiver=argument=original=0;
-  result=SendMessageA((HWND)top[8],msg,(WPARAM)hwnd,0);
-  line("msg=%u seen=%u self=%d other=%d raw=%d result=%d base=%u",
-       msg,seen,receiver==ptr(top),argument==expected,argument==ptr(hwnd),
+  selected=seen=receiver=argument=original=0;
+  result=SendMessageA((HWND)top[8],msg,(WPARAM)hwnd,msg==WM_APP+3 ? child[8] : 0);
+  if (hwnd && !expected) expected=one(2864,NULL,hwnd);
+  line("msg=%u seen=%u selected=%u self=%d other=%d raw=%d result=%d base=%u",
+       msg,seen,selected,receiver==ptr(top),argument==expected,argument==ptr(hwnd),
        result,original);
+  if (hwnd) line("wrapped=%d handle=%d",argument && argument!=ptr(hwnd),
+      argument && argument==expected && ((DWORD *)expected)[8]==ptr(hwnd));
 }
 static DWORD __fastcall init(DWORD *self) {
   DWORD i;
@@ -131,21 +146,40 @@ static DWORD __fastcall init(DWORD *self) {
   vt[12]=ptr(get_map);
   top[0]=ptr(vt);
   if (!create(top,0) || !create(child,1)) return FALSE;
-  button=CreateWindowA("BUTTON","OK",WS_CHILD,1,1,32,20,(HWND)top[8],
-                       (HMENU)12,wc.hInstance,NULL);
-  line("button=%d",!!button);
-  for (i=WM_SETFOCUS;i<=WM_KILLFOCUS;i++) {
+  for (i=0;i<3;i++) {
+    DWORD msg=i==2 ? WM_APP+3 : WM_SETFOCUS+i;
     DWORD wrapper;
-    check(i,NULL,0);
-    check(i,(HWND)child[8],ptr(child));
+    button=CreateWindowA("BUTTON","OK",WS_CHILD,1,1,32,20,(HWND)top[8],
+                         (HMENU)(12+i),wc.hInstance,NULL);
+    line("button=%d",!!button);
+    if (!button) break;
+    check(msg,NULL,0);
+    check(msg,(HWND)child[8],ptr(child));
+    check(msg,button,0);
     wrapper=one(2864,NULL,button);
-    check(i,button,wrapper);
-    line("temporary=%d",wrapper!=0 && wrapper!=ptr(button));
+    check(msg,button,wrapper);
   }
   DestroyWindow((HWND)top[8]);
   zero(818,child);
   zero(818,top);
   return FALSE;
+}
+static void version(void) {
+  HRSRC res=FindResourceA(mfc,MAKEINTRESOURCE(1),RT_VERSION);
+  DWORD size, i, *data;
+  if (!res) return;
+  size=SizeofResource(mfc,res);
+  data=(DWORD *)LockResource(LoadResource(mfc,res));
+  if (!data) return;
+  for (i=0;i+sizeof(VS_FIXEDFILEINFO)/4<=size/4;i++) {
+    VS_FIXEDFILEINFO *v=(VS_FIXEDFILEINFO *)&data[i];
+    if (v->dwSignature==VS_FFI_SIGNATURE) {
+      line("version=%u.%u.%u.%u",HIWORD(v->dwFileVersionMS),
+           LOWORD(v->dwFileVersionMS),HIWORD(v->dwFileVersionLS),
+           LOWORD(v->dwFileVersionLS));
+      return;
+    }
+  }
 }
 void start(void) {
   DWORD i;
@@ -154,6 +188,7 @@ void start(void) {
   if (file == INVALID_HANDLE_VALUE) ExitProcess(6);
   mfc = LoadLibraryA("MFC42.DLL");
   if (!mfc) ExitProcess(1);
+  version();
   one(561,app,0);
   for (i=0;i<41;i++) av[i]=((DWORD *)app[0])[i];
   av[22]=ptr(init);

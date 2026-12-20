@@ -174,8 +174,9 @@ Use the portable setup and original CD from the board scene. Select
 Human for Red and Computer for the other three players. Start Classic
 without teams. Once the board has settled and Red is prompted to draw,
 click Game Book at the lower left. Check the last picture and the log.
-The plan records the exit to DOS as well as an open book. On a build
-without MFC42 message signature 23, the game exits on WM_SETFOCUS.
+The last picture should show Options. On a build without MFC42
+message signature 23, the game exits on WM_SETFOCUS and the last
+picture shows the DOS prompt instead.
 
 ```powershell
 rust-dos-lock shared --name mfc42-book -- python fixtures/run.py fixtures/sorry/book.plan.json --setup portable --arg "installed=$drive" --arg "disc=$disc" --exe $exe --work $runs --name book --no-state-cache
