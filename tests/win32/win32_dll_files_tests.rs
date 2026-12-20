@@ -2819,3 +2819,53 @@ fn d3drm_second_interface_can_reacquire_the_released_first() {
     );
     assert_eq!(run("d3drm_identity", None, &[], exe), 63);
 }
+
+// Windows 98 SE, fixtures/probe-d3drm-frames. The parent owns a
+// reference to the child, but the child does not own its parent.
+#[test]
+fn d3drm_surviving_child_becomes_its_own_scene() {
+    let exe = program(
+        &[
+            ("D3DRM.DLL", &["Direct3DRMCreate"]),
+            ("KERNEL32.DLL", &["ExitProcess"]),
+        ],
+        &[0u8; 16],
+        |a, l| {
+            a.xor(ebx, ebx)?;
+            call(a, l.import("Direct3DRMCreate"), &[l.at(0)])?;
+            a.mov(esi, dword_ptr(l.at(0) as u64))?;
+            for offset in [4, 8] {
+                a.push(l.at(offset) as i32)?;
+                if offset == 4 {
+                    a.push(0)?;
+                } else {
+                    a.push(dword_ptr(l.at(4) as u64))?;
+                }
+                a.push(esi)?;
+                a.mov(edx, dword_ptr(esi))?;
+                a.call(dword_ptr(edx + 4 * 4))?;
+            }
+            a.mov(edi, dword_ptr(l.at(8) as u64))?;
+            for (slot, expected, bit) in [(23, 4, 0), (26, 8, 2)] {
+                a.push(l.at(12) as i32)?;
+                a.push(edi)?;
+                a.mov(edx, dword_ptr(edi))?;
+                a.call(dword_ptr(edx + slot * 4))?;
+                a.mov(esi, dword_ptr(l.at(12) as u64))?;
+                a.cmp(esi, dword_ptr(l.at(expected) as u64))?;
+                check(a, false, bit)?;
+                // Release both the returned pointer and the original.
+                for _ in 0..2 {
+                    a.push(esi)?;
+                    a.mov(edx, dword_ptr(esi))?;
+                    a.call(dword_ptr(edx + 8))?;
+                }
+                a.test(eax, eax)?;
+                check(a, false, bit + 1)?;
+            }
+            a.push(ebx)?;
+            a.call(l.import("ExitProcess"))
+        },
+    );
+    assert_eq!(run("d3drm_scene", None, &[], exe), 15);
+}

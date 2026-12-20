@@ -579,15 +579,17 @@ fn mend_mfc42_callbacks(bus: &mut Bus, process: &mut Process, d: usize) -> Resul
 /// multiple of it (IOleAdviseHolder's nine methods take 36 bytes).
 fn mend_extra_tables(bus: &mut Bus, process: &mut Process, d: usize) {
     let dll = stubs::DLLS[d];
-    let (at, code) = stubs::appended_code(d).expect("appended method stubs");
     let Some((free, end)) = free_space(bus, &process.memory, dll.base) else {
         return;
     };
-    if free != at || at + code.len() as u32 > end {
+    let Some(code) = stubs::appended_at(d, free) else {
+        return;
+    };
+    if free + code.len() as u32 > end {
         return;
     }
     for (i, stub) in code.chunks(stubs::STUB as usize).enumerate() {
-        let at = at + i as u32 * stubs::STUB;
+        let at = free + i as u32 * stubs::STUB;
         let Some(bytes) = loader::peek(bus, &process.memory, at, stub.len()) else {
             return;
         };
@@ -733,13 +735,17 @@ mod tests {
     }
 
     #[test]
-    fn old_d3drm_image_keeps_its_root_and_gets_both_new_vtables() {
+    fn both_old_d3drm_layouts_keep_root_addresses_and_gain_frame_tables() {
         let d = stubs::find_dll("D3DRM.DLL").unwrap();
         let base = stubs::DLLS[d].base;
         let original = base + 0x1000 + 56 * stubs::STUB;
         assert_eq!(stubs::vtable_address(d, 0), original);
         let first = (original - base) as usize + 35 * 4;
-        let end = (stubs::vtable_address(d, 2) - base) as usize + 41 * 4;
+        let second = 0x1000 + 56 * 8 + 144 + 8 * 8;
+        assert_eq!(stubs::vtable_address(d, 1) - base, second);
+        assert_eq!(stubs::vtable_address(d, 2) - base, second + 36 * 4);
+        let end = (stubs::vtable_address(d, 7) - base) as usize + 3 * 4;
+        check_appended_image(d, second as usize + 77 * 4, end);
         check_appended_image(d, first, end);
     }
 
