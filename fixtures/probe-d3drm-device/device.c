@@ -221,6 +221,191 @@ static void pair(Object *first, Object *second, int same) {
   }
   if (draws[1]) IDirectDraw_Release(draws[1]);
 }
+static Object *wrap(Object *root, void *owner, void *dev) {
+  Object *result=NULL;
+  HRESULT hr=((Wrap)((void **)root->v)[16])(root,owner,dev,&result);
+  line("create=%08x present=%d",hr,!!result);
+  return hr ? NULL : result;
+}
+
+static void lifetime(Object *root) {
+  IDirectDrawSurface *t[3]={NULL};
+  IDirect3D2 *d=NULL;
+  IDirect3DDevice2 *dev=NULL;
+  Object *w,*back=NULL;
+  int i;
+  HRESULT hr=IDirectDraw_QueryInterface(dd,&IID_IDirect3D2,(void **)&d);
+  for (i=0;i<3 && !hr;++i) {
+    sd.dwWidth=128+i*32;
+    sd.dwHeight=sd.dwWidth/2;
+    hr=IDirectDraw_CreateSurface(dd,&sd,&t[i],NULL);
+  }
+  if (!hr) hr=IDirect3D2_CreateDevice(d,&IID_IDirect3DRGBDevice,t[0],&dev);
+  if (!hr) hr=IDirect3DDevice2_SetRenderTarget(dev,t[1],0);
+  line("lifetime=%08x",hr);
+  if (hr) ExitProcess(4);
+  w=wrap(root,d,dev);
+  if (!w) ExitProcess(4);
+  hr=IDirect3DDevice2_SetRenderTarget(dev,t[2],0);
+  line("changed=%08x width=%u height=%u a=%u b=%u c=%u",hr,
+       ((Read)((void **)w->v)[27])(w),((Read)((void **)w->v)[26])(w),
+       refs(t[0]),refs(t[1]),refs(t[2]));
+  line("caller=%u",IDirect3DDevice2_Release(dev));
+  hr=((Get)((void **)w->v)[38])(w,&back);
+  line("get=%08x same=%d count=%u",hr,back==(Object *)dev,refs(back));
+  line("drop wrapper=%u",w->v->drop(w));
+  line("after drop a=%u b=%u c=%u",refs(t[0]),refs(t[1]),refs(t[2]));
+  if (back) line("last=%u",back->v->drop(back));
+  for (i=0;i<3;++i) IDirectDrawSurface_Release(t[i]);
+  IDirect3D2_Release(d);
+}
+
+static void mixed(Object *a, Object *b, int reverse) {
+  Draw draw=(Draw)GetProcAddress(GetModuleHandleA("ddraw"),"DirectDrawCreate");
+  IDirectDraw *other=NULL;
+  IDirectDrawSurface *s=NULL,*t=NULL;
+  IDirect3D *d1=NULL;
+  IDirect3D2 *d2=NULL,*alt=NULL;
+  IDirect3DDevice *v1=NULL;
+  IDirect3DDevice2 *v2=NULL,*from1=NULL;
+  Object *x,*y,*bad;
+  HRESULT hr=draw(NULL,&other,NULL);
+  if (!hr) hr=IDirectDraw_SetCooperativeLevel(other,NULL,DDSCL_NORMAL);
+  if (!hr) hr=IDirectDraw_CreateSurface(dd,&sd,&s,NULL);
+  if (!hr) hr=IDirectDraw_CreateSurface(other,&sd,&t,NULL);
+  if (!hr) hr=IDirectDraw_QueryInterface(dd,&IID_IDirect3D,(void **)&d1);
+  if (!hr) hr=IDirectDraw_QueryInterface(other,&IID_IDirect3D2,(void **)&d2);
+  if (!hr) hr=IDirectDrawSurface_QueryInterface(s,&IID_IDirect3DRGBDevice,(void **)&v1);
+  if (!hr) hr=IDirect3D2_CreateDevice(d2,&IID_IDirect3DRGBDevice,t,&v2);
+  line("mixed reverse=%d setup=%08x",reverse,hr);
+  if (hr) ExitProcess(4);
+  if (!reverse) {
+    hr=IDirectDraw_QueryInterface(dd,&IID_IDirect3D2,(void **)&alt);
+    if (hr) ExitProcess(4);
+    hr=IDirect3DDevice_QueryInterface(v1,&IID_IDirect3DDevice2,(void **)&from1);
+    line("v1 to v2=%08x present=%d",hr,!!from1);
+    if (!hr && from1) {
+      y=wrap(b,alt,from1);
+      if (y) y->v->drop(y);
+      IDirect3DDevice2_Release(from1);
+    }
+    line("alternate owner");
+    y=wrap(b,alt,v2);
+    line("alt=%u real=%u",refs(dd),refs(other));
+    if (y) y->v->drop(y);
+    IDirect3D2_Release(alt);
+    {
+      IDirect3D *alternate=NULL;
+      hr=IDirectDraw_QueryInterface(other,&IID_IDirect3D,(void **)&alternate);
+      if (hr) ExitProcess(4);
+      line("alternate legacy owner");
+      x=wrap(a,alternate,v1);
+      line("alt=%u real=%u",refs(other),refs(dd));
+      if (x) x->v->drop(x);
+      IDirect3D_Release(alternate);
+    }
+  }
+  if (reverse) {
+    y=wrap(b,d2,v2);
+    x=wrap(a,d1,v1);
+  } else {
+    x=wrap(a,d1,v1);
+    y=wrap(b,d2,v2);
+  }
+  if (!x || !y) ExitProcess(4);
+  bad=a;
+  hr=y->v->query(y,&missing,&bad);
+  line("unknown=%08x same=%d",hr,bad==a);
+  IDirect3DDevice_Release(v1);
+  IDirect3DDevice2_Release(v2);
+  IDirectDrawSurface_Release(s);
+  IDirectDrawSurface_Release(t);
+  IDirect3D_Release(d1);
+  IDirect3D2_Release(d2);
+  line("both=%u,%u",refs(dd),refs(other));
+  y->v->drop(y);
+  line("legacy=%u,%u",refs(dd),refs(other));
+  x->v->drop(x);
+  line("none=%u,%u",refs(dd),refs(other));
+  IDirectDraw_Release(other);
+}
+
+static void third(Object *a, Object *b, Object *c) {
+  IDirect3D3 *d=NULL;
+  IDirect3DDevice3 *dev=NULL;
+  IDirectDrawSurface *target=NULL;
+  IDirectDrawSurface4 *surface=NULL;
+  Object *root[3]={a,b,c},*im,*owner,*w;
+  int i;
+  HRESULT hr=IDirectDraw_CreateSurface(dd,&sd,&target,NULL);
+  if (!hr) hr=IDirectDrawSurface_QueryInterface(target,&IID_IDirectDrawSurface4,(void **)&surface);
+  if (!hr) hr=IDirectDraw_QueryInterface(dd,&IID_IDirect3D3,(void **)&d);
+  if (!hr) hr=IDirect3D3_CreateDevice(d,&IID_IDirect3DRGBDevice,surface,&dev,NULL);
+  line("third=%08x",hr);
+  for (i=0;dev && i<3;++i) {
+    hr=IDirect3DDevice3_QueryInterface(dev,i ? &IID_IDirect3DDevice2 : &IID_IDirect3DDevice,(void **)&im);
+    line("third view=%d hr=%08x",i,hr);
+    if (hr) continue;
+    hr=IDirectDraw_QueryInterface(dd,i ? &IID_IDirect3D2 : &IID_IDirect3D,(void **)&owner);
+    if (hr) ExitProcess(4);
+    w=wrap(root[i],owner,im);
+    line("refs=%u surface=%u target=%u",refs(dev),refs(surface),refs(target));
+    if (w) w->v->drop(w);
+    im->v->drop(im);
+    owner->v->drop(owner);
+  }
+  if (dev) IDirect3DDevice3_Release(dev);
+  if (d) IDirect3D3_Release(d);
+  if (surface) IDirectDrawSurface4_Release(surface);
+  if (target) IDirectDrawSurface_Release(target);
+}
+static void fullscreen(Object *root) {
+  HWND hwnd=CreateWindowA("STATIC","Retained device",WS_POPUP|WS_VISIBLE,
+                          0,0,640,480,NULL,NULL,GetModuleHandleA(NULL),NULL);
+  IDirectDrawSurface *primary=NULL,*back=NULL;
+  IDirect3D2 *d=NULL;
+  IDirect3DDevice2 *dev=NULL;
+  static DDSURFACEDESC desc;
+  DDSCAPS caps={DDSCAPS_BACKBUFFER};
+  Object *w,*got=NULL;
+  HRESULT hr;
+  if (!hwnd) ExitProcess(4);
+  hr=IDirectDraw_SetCooperativeLevel(dd,hwnd,DDSCL_EXCLUSIVE|DDSCL_FULLSCREEN);
+  if (!hr) hr=IDirectDraw_SetDisplayMode(dd,640,480,16);
+  line("mode=%08x",hr);
+  desc.dwSize=sizeof(desc);
+  desc.dwFlags=DDSD_CAPS|DDSD_BACKBUFFERCOUNT;
+  desc.ddsCaps.dwCaps=DDSCAPS_PRIMARYSURFACE|DDSCAPS_FLIP|DDSCAPS_COMPLEX|
+                      DDSCAPS_VIDEOMEMORY|DDSCAPS_3DDEVICE;
+  desc.dwBackBufferCount=1;
+  if (!hr) hr=IDirectDraw_CreateSurface(dd,&desc,&primary,NULL);
+  if (!hr) hr=IDirectDrawSurface_GetAttachedSurface(primary,&caps,&back);
+  if (!hr) hr=IDirectDraw_QueryInterface(dd,&IID_IDirect3D2,(void **)&d);
+  if (!hr) hr=IDirect3D2_CreateDevice(d,&IID_IDirect3DHALDevice,back,&dev);
+  line("hal=%08x",hr);
+  if (!hr) {
+    line("before dd=%u dev=%u back=%u",refs(dd),refs(dev),refs(back));
+    w=wrap(root,d,dev);
+    if (w) {
+      line("width=%u height=%u dd=%u dev=%u back=%u",
+           ((Read)((void **)w->v)[27])(w),((Read)((void **)w->v)[26])(w),
+           refs(dd),refs(dev),refs(back));
+      line("caller=%u",IDirect3DDevice2_Release(dev));
+      hr=((Get)((void **)w->v)[38])(w,&got);
+      line("getter=%08x same=%d",hr,got==(Object *)dev);
+      line("wrapper=%u",w->v->drop(w));
+      if (got) line("last=%u",got->v->drop(got));
+      dev=NULL;
+    }
+  }
+  if (dev) IDirect3DDevice2_Release(dev);
+  if (d) IDirect3D2_Release(d);
+  if (back) IDirectDrawSurface_Release(back);
+  if (primary) IDirectDrawSurface_Release(primary);
+  IDirectDraw_RestoreDisplayMode(dd);
+  IDirectDraw_SetCooperativeLevel(dd,NULL,DDSCL_NORMAL);
+  DestroyWindow(hwnd);
+}
 void start(void) {
   Draw draw=(Draw)GetProcAddress(LoadLibraryA("ddraw"),"DirectDrawCreate");
   Create create=(Create)GetProcAddress(LoadLibraryA("d3drm"),"Direct3DRMCreate");
@@ -251,6 +436,21 @@ void start(void) {
   if (!create(&b)) {
     pair(a,b,1);
     pair(a,b,0);
+    b->v->drop(b);
+  }
+  if (!a->v->query(a,&rm2,&b)) {
+    Object *c=NULL;
+    lifetime(b);
+    mixed(a,b,0);
+    mixed(a,b,1);
+    if (!a->v->query(a,&rm3,&c)) {
+      third(a,b,c);
+      c->v->drop(c);
+    }
+    b->v->drop(b);
+  }
+  if (!a->v->query(a,&rm2,&b)) {
+    fullscreen(b);
     b->v->drop(b);
   }
   a->v->drop(a);

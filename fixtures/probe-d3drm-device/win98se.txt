@@ -286,4 +286,52 @@ step=1 hr=00000000 a=3 b=1 dd=6 other=2
 step=2 hr=00000000 a=3 b=3 dd=6 other=5
 step=3 hr=00000000 a=1 b=3 dd=3 other=5
 step=4 hr=00000000 a=1 b=1 dd=2 other=2
+lifetime=00000000
+create=00000000 present=1
+changed=00000000 width=160 height=80 a=1 b=2 c=2
+caller=2
+get=00000000 same=1 count=3
+drop wrapper=0
+after drop a=1 b=1 c=2
+last=0
+mixed reverse=0 setup=00000000
+v1 to v2=80070057 present=0
+alternate owner
+create=00000000 present=1
+alt=7 real=2
+alternate legacy owner
+create=00000000 present=1
+alt=6 real=2
+create=00000000 present=1
+create=00000000 present=1
+unknown=80040111 same=1
+both=4,4
+legacy=4,1
+none=1,1
+mixed reverse=1 setup=00000000
+create=00000000 present=1
+create=00000000 present=1
+unknown=80040111 same=1
+both=3,5
+legacy=3,2
+none=1,1
+third=00000000
+third view=0 hr=00000000
+create=80004002 present=0
+refs=2 surface=2 target=1
+third view=1 hr=00000000
+create=00000000 present=1
+refs=4 surface=2 target=2
+third view=2 hr=00000000
+create=00000000 present=1
+refs=4 surface=2 target=2
+mode=00000000
+hal=00000000
+before dd=2 dev=1 back=3
+create=00000000 present=1
+width=640 height=480 dd=6 dev=3 back=4
+caller=2
+getter=00000000 same=1
+wrapper=0
+last=0
 done

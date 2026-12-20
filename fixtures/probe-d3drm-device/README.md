@@ -1,8 +1,9 @@
 # Retained Mode devices made from immediate-mode devices
 
 `device.c` exercises CreateDeviceFromD3D on Windows 98 SE with the
-standard 86Box guest (Pentium II, S3 ViRGE). `win98se.txt` records
-the software RGB device on 16-bit 5:6:5 system-memory surfaces.
+86Box Pentium II, Voodoo3 3000 PCI, 4.11.01.1151 driver and DirectX
+6.1. `win98se.txt` records the software RGB device on 16-bit 5:6:5
+system-memory surfaces and the HAL on a 640 by 480 flip chain.
 These are API observations, not a comparison of card rendering.
 
 For the interface definitions see the Microsoft DirectX 7 SDK
@@ -34,6 +35,21 @@ extra DirectDraw reference. The pair cases release the first wrapper
 before the second. With two separate DirectDraw instances the first
 keeps that extra reference until both wrappers are gone.
 
+The lifetime case switches from target A to B, creates the wrapper,
+then switches to C. The wrapper keeps B's size and one reference to
+B until released. Its getter still returns the immediate device after
+the caller releases its original reference. The HAL case repeats that
+ordering on the back buffer.
+
+The mixed cases put one device of each generation on separate
+DirectDraw objects, release caller handles, then drop the newer
+wrapper first. The extra reference stays with the first DirectDraw
+object in either creation order. With a separate owner argument both
+roots take the references on that owner. Querying the surface-created
+device for Device2 fails before wrapping. A Device2 view of a third
+generation device wraps through either newer root and retains the
+target's Surface1 view, leaving Surface4's count alone.
+
 Use an x86 Visual Studio developer shell. In PowerShell, set `$root`
 to the checkout, `$image` to the Windows 98 SE reference disk, `$box`
 to 86Box, `$build` to an empty build folder and `$work` to a new
@@ -43,5 +59,5 @@ private work directory.
 Push-Location $build
 rust-dos-lock shared --name device-build -- cmd.exe /c "$root/fixtures/probe-d3drm-device/build.cmd"
 Pop-Location
-rust-dos-lock shared --name device-test -- python "$root/tools/guest_probe.py" --kind windows --image $image --86box $box --put "$build/device.exe=C:\DEVICE.EXE" --run 'C:\DEVICE.EXE' --log 'C:\DEVICE.TXT' --done done --work $work --out "$build/results.txt"
+rust-dos-lock shared --name device-test -- python "$root/tools/guest_probe.py" --kind windows --image $image --set Video.gfxcard=voodoo3_3k_pci --86box $box --put "$build/device.exe=C:\DEVICE.EXE" --run 'C:\DEVICE.EXE' --log 'C:\DEVICE.TXT' --done done --work $work --out "$build/results.txt"
 ```

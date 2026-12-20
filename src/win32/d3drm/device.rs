@@ -86,7 +86,7 @@ pub(super) fn create(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         return Some(D3DRMERR_BADVALUE);
     };
     let legacy = version == super::VT_D3DRM;
-    let Some((draw_vt, draw_id)) = ddraw::this(cpu, d3d) else {
+    let Some((draw_vt, _)) = ddraw::this(cpu, d3d) else {
         return Some(D3DRMERR_BADVALUE);
     };
     let Some((device_vt, id)) = ddraw::this(cpu, device) else {
@@ -100,15 +100,21 @@ pub(super) fn create(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     } else {
         (ddraw::V_D3D2, ddraw::V_DEVICE2)
     };
-    if (draw_vt, device_vt) != expected || immediate.ddraw != draw_id {
+    if (draw_vt, device_vt) != expected {
         return Some(D3DRMERR_BADVALUE);
     }
-    // A v1 interface queried from a v2 device does not supply
+    // A v1 interface queried from a newer device does not supply
     // the surface-created device the first root expects.
     if legacy && immediate.version != 1 {
         return Some(com::E_NOINTERFACE);
     }
-    let (target, surface) = (immediate.target_iface, immediate.target);
+    // The target stays fixed at wrap time. Even a v3 device
+    // exposed as Device2 holds the target's first interface here.
+    let surface = immediate.target;
+    let target = ddraw::iface(cpu, surface, ddraw::V_SURFACE1);
+    if target == 0 {
+        return Some(E_OUTOFMEMORY);
+    }
     let Some(s) = ddraw::state(cpu).surface(surface) else {
         return Some(D3DRMERR_BADVALUE);
     };
@@ -137,6 +143,8 @@ pub(super) fn create(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if legacy {
         ddraw::add_ref(cpu, target);
     }
+    // Retain the supplied Direct3D object even when another made
+    // the device.
     retain_draw(cpu, d3d, legacy);
     cpu.bus
         .guest_write_32(out, at + version as u32 * com::HEADER);
