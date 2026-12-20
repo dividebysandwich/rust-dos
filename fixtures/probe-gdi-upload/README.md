@@ -606,8 +606,8 @@ python fit_wfw.py results/486-trio64-w16-wfw311.txt \
   loop, took 7.07 ms at 8 bits in the run where `make_dib_empty_416x158`
   took 0.55 ms, CALW16's monochrome `mono_dc_create_empty_rle8` 0.31 ms,
   and CALM16's CreateDIBitmap without bits of a 1-bit DIB of 192x96 on
-  the screen DC (`mono_empty_rgb1_192x96`) 7.08 ms, where an 8-bit one
-  of that size took 0.50 ms, so the bitmap's size doesn't decide it
+  the screen DC (`mono_empty_rgb1_192x96`) 7.08 ms, where CALW16's
+  8-bit one of that size (`make_dib_empty_192x96`) took 0.50 ms, so the bitmap's size doesn't decide it
   alone.
   These are as large as the step of resource loads
   (fixtures/probe-win16-resource-time), and so are the fixed costs of
