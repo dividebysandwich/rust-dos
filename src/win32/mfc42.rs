@@ -440,6 +440,8 @@ static APIS: &[Api] = &[
     api("CArchive_FillBuffer", 2740, 1, disk::fill),
     api("CArchive_ReadString", 879, 2, disk::read_string),
     api("DeleteFileException", 0, 1, disk::delete_exception),
+    api("CRect_DeflateRect", 2380, 4, deflate_rect),
+    api("CObList_RemoveHead", 5621, 0, remove_head),
 ];
 
 // Between the dialog message maps and the graphics wrappers. The
@@ -1354,6 +1356,31 @@ fn add_head(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     put(cpu, obj.wrapping_add(12), count.wrapping_add(1));
     Some(node)
 }
+// The last removal releases the block chain. While other nodes
+// remain, AddHead reuses the position we just removed. See
+// fixtures/probe-mfc42-remove-head.
+fn remove_head(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
+    let list = cpu.ecx();
+    let node = get(cpu, list.wrapping_add(4));
+    let count = get(cpu, list.wrapping_add(12));
+    if node == 0 || count == 0 {
+        super::fatal(cpu, "MFC42 RemoveHead on an empty list", None);
+        return None;
+    }
+    let item = get(cpu, node.wrapping_add(8));
+    if count == 1 {
+        remove_all(cpu, &[])?;
+    } else {
+        let next = get(cpu, node);
+        put(cpu, list.wrapping_add(4), next);
+        put(cpu, next.wrapping_add(4), 0);
+        let free = get(cpu, list.wrapping_add(16));
+        put(cpu, node, free);
+        put(cpu, list.wrapping_add(16), node);
+        put(cpu, list.wrapping_add(12), count - 1);
+    }
+    Some(item)
+}
 // Removing the nodes preserves the object type and block size.
 // See fixtures/probe-mfc42-hierarchy.
 fn remove_all(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
@@ -1670,6 +1697,19 @@ fn format_time(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         msvcrt::strftime(cpu, &[buf, 128, args[1], tm]).and_then(|n| msvcrt::bytes(cpu, buf, n));
     msvcrt::heap_free(cpu, buf);
     assign(cpu, args[0], &text?)
+}
+
+// Each margin is independent. A rectangle can remain inverted.
+// See fixtures/probe-mfc42-rect.
+fn deflate_rect(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let rect = cpu.ecx();
+    for (i, &margin) in args.iter().enumerate() {
+        let p = rect.wrapping_add(i as u32 * 4);
+        let edge = get(cpu, p);
+        let delta = if i < 2 { margin } else { margin.wrapping_neg() };
+        put(cpu, p, edge.wrapping_add(delta));
+    }
+    Some(0)
 }
 
 // SetRegistryKey copies its input. The ANSI application profile lives
