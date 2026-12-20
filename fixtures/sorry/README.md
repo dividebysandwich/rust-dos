@@ -156,3 +156,14 @@ each page change or player choice. The stops show each page before
 the next click. The board wait uses the first turn's memory archive
 construction. Follow the computer players for the next 50 seconds of
 emulated time. Check that the cards and pawn positions change.
+
+The portable replay on `b2edc8d4e` met all 12 waits and completed all
+16 stops. The four pictures below count from the board wait. On
+`88d7b7d3d`, the game exits on Play at ordinal 5981.
+
+| After board (ms) | Picture |
+|---|---|
+| 5000 | `43635a2ebd64745761818960cf01fbeb` |
+| 15000 | `2a387fb4449bc87e5afa7e6c506cc467` |
+| 30000 | `5cf204fc05ad59a960f7402331603ef2` |
+| 50000 | `2049bd635ff3e6ad807aba3baef83107` |
