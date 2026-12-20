@@ -314,6 +314,46 @@ fn line_width(line: Line, style: Style) -> usize {
     }
 }
 
+/// The narrowest a line can be in `style` without cutting a word: an
+/// action's name, a space and its first key alone, as `entry_line`
+/// writes it where no more fit. Narrower, the panel's edge would cut the
+/// key's name, and a cut name can read as another key (Ctrl+Shift+F12 as
+/// Ctrl+Shift+F1).
+fn line_least(line: Line, style: Style) -> usize {
+    match line {
+        Line::Heading(group) => group_title(group, style).len(),
+        Line::Entry(entry) => {
+            style.indent() + entry_least(entry.action, &entry.keys, entry.off, style)
+        }
+    }
+}
+
+/// The cells `entry_line` needs for `action` and its first key, with the
+/// note that rewind is off.
+fn entry_least(action: Action, keys: &[Combo], off: bool, style: Style) -> usize {
+    let first = keys
+        .first()
+        .map_or(0, |&c| key_name(c, style.short).len() + 1);
+    let note = if off { off_note(style.short).len() } else { 0 };
+    label(action, style.short).len() + first + note
+}
+
+/// What the bottom line says closes the list.
+fn closes_text(short: bool) -> &'static str {
+    if short {
+        " Any key closes "
+    } else {
+        " Any key, click or button closes the list "
+    }
+}
+
+/// The cells the panel needs, its border in, for the lines across it:
+/// the list's own keys `own` on top and what closes it at the bottom.
+fn across_least(own: &[Combo], style: Style) -> usize {
+    let top = 2 * (1 + style.pad()) + entry_least(Action::HotkeyHelp, own, false, style);
+    top.max(closes_text(style.short).len() + 2)
+}
+
 /// The groups' lines in `columns` columns of at most `most` lines, as
 /// even as they go: a group starts a column of its own where it doesn't
 /// fit in what is left of one, and a heading doesn't end a column.
@@ -343,21 +383,35 @@ fn split<'a>(groups: &'a [Group], columns: usize, most: usize) -> Option<Vec<Vec
     })
 }
 
-/// The list in `style` on a picture of `cols` by `rows` cells, if it fits.
-fn place(groups: &[Group], style: Style, cols: usize, rows: usize) -> Option<Placed<'_>> {
+/// The list in `style` on a picture of `cols` by `rows` cells, if it fits
+/// with every line whole: each action's first key, the list's own keys
+/// `own` on top and the line under the columns.
+fn place<'a>(
+    groups: &'a [Group],
+    own: &[Combo],
+    style: Style,
+    cols: usize,
+    rows: usize,
+) -> Option<Placed<'a>> {
     let most = rows.checked_sub(TOP_ROWS + 1)?;
     let columns = split(groups, style.columns, most)?;
     let n = columns.len().max(1);
-    let wanted = columns
-        .iter()
-        .flatten()
-        .map(|&line| line_width(line, style))
+    let around = 2 + 2 * style.pad() + style.gap() * (n - 1);
+    let across = across_least(own, style);
+    let lines = || columns.iter().flatten().copied();
+    // The columns widen for the lines across the panel too.
+    let wanted = lines()
+        .map(|line| line_width(line, style))
+        .max()
+        .unwrap_or(0)
+        .max(across.saturating_sub(around).div_ceil(n));
+    let least = lines()
+        .map(|line| line_least(line, style))
         .max()
         .unwrap_or(0);
-    let around = 2 + 2 * style.pad() + style.gap() * (n - 1);
     let room = cols.checked_sub(around)? / n;
     let width = wanted.min(room);
-    if width < style.min_width().min(wanted) {
+    if width < least || width < style.min_width().min(wanted) || around + width * n < across {
         return None;
     }
     let height = columns.iter().map(Vec::len).max().unwrap_or(0);
@@ -378,10 +432,11 @@ fn draw_help(frame: &mut Frame, own: &[Combo], groups: &[Group]) {
     let cells = |cell_h: usize| (width / 8, height / cell_h);
     let placed = STYLES.iter().find_map(|&style| {
         let (cols, rows) = cells(style.cell_h);
-        place(groups, style, cols, rows)
+        place(groups, own, style, cols, rows)
     });
-    // Smaller than 320x200, which the overlays' zoom keeps them from:
-    // the smallest layout, cut at the picture's edges.
+    // Smaller than 320x200, which the overlays' zoom keeps them from, or
+    // keys too long for it: the smallest layout, cut at the picture's
+    // edges.
     let placed = placed.or_else(|| {
         let style = STYLES[STYLES.len() - 2];
         let (cols, _) = cells(style.cell_h);
@@ -414,11 +469,7 @@ fn draw_help(frame: &mut Frame, own: &[Combo], groups: &[Group]) {
     g.line(rows - 1, 0xC8, 0xCD, 0xBC, draw::BORDER);
     let title = " Hotkeys ";
     g.text(cols.saturating_sub(title.len()) / 2, 0, title, draw::BRIGHT);
-    let closes = if style.short {
-        " Any key closes "
-    } else {
-        " Any key, click or button closes the list "
-    };
+    let closes = closes_text(style.short);
     let closes: String = closes.chars().take(cols.saturating_sub(2)).collect();
     g.text(
         cols.saturating_sub(closes.len()) / 2,
@@ -506,23 +557,23 @@ impl ConfigUi {
 /// machine is left as then. The frontend pauses the machine as Alt+Pause
 /// does as the list opens, and swallows the press that closes it: a key
 /// (but for a modifier alone, and the key's repeats), a click, or a new
-/// button of the first gamepad.
+/// button of any gamepad.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct HelpPause {
     /// Whether the machine was paused (Alt+Pause) as the list opened,
     /// which it stays as it closes.
     pub was_paused: bool,
-    /// The first gamepad's buttons held as last seen.
-    pad: u32,
+    /// The gamepads' buttons held as last seen, or None before the first
+    /// look: those held as the list opened don't close it.
+    pad: Option<u32>,
 }
 
 impl HelpPause {
-    /// The list opened, with the machine `paused` or not and `pad` the
-    /// first gamepad's buttons held then, which don't close it.
-    pub fn open(paused: bool, pad: u32) -> Self {
+    /// The list opened, with the machine `paused` or not.
+    pub fn open(paused: bool) -> Self {
         HelpPause {
             was_paused: paused,
-            pad,
+            pad: None,
         }
     }
 
@@ -532,11 +583,12 @@ impl HelpPause {
         !modifier && !repeat
     }
 
-    /// The first gamepad's buttons in this frame: whether one of them
-    /// was pressed since the last, which closes the list.
+    /// The gamepads' buttons in this frame: whether one of them was
+    /// pressed since the last, which closes the list. The first look,
+    /// in the frame the list opened, finds those held since before.
     pub fn pad_closes(&mut self, buttons: u32) -> bool {
-        let pressed = buttons & !self.pad;
-        self.pad = buttons;
+        let pressed = self.pad.map_or(0, |was| buttons & !was);
+        self.pad = Some(buttons);
         pressed != 0
     }
 }
@@ -809,12 +861,53 @@ mod tests {
         assert!(HelpPause::key_closes(false, false));
         assert!(!HelpPause::key_closes(true, false));
         assert!(!HelpPause::key_closes(false, true));
-        let mut pause = HelpPause::open(false, 0b01);
+        let mut pause = HelpPause::open(false);
         assert!(!pause.pad_closes(0b01), "held as it opened");
+        assert!(!pause.pad_closes(0b01), "still held");
         assert!(!pause.pad_closes(0b00), "let go");
         assert!(pause.pad_closes(0b01), "pressed again");
-        let mut pause = HelpPause::open(true, 0);
+        let mut pause = HelpPause::open(true);
         assert!(pause.was_paused);
+        assert!(!pause.pad_closes(0));
         assert!(pause.pad_closes(0b10));
+    }
+
+    /// At the sizes the overlays get from the machine's modes and the
+    /// zoom, every action's first key shows whole, and so does the line
+    /// that says what closes the list: a column too narrow would cut
+    /// Ctrl+Shift+F12 to Ctrl+Shift+F1, another key, and a panel of one
+    /// column the bottom line.
+    #[test]
+    fn keys_and_the_bottom_line_show_whole_at_every_size() {
+        let groups = groups(&HotkeySettings::default().table(), true);
+        let sizes = [
+            (512, 384),
+            (576, 432),
+            (640, 400),
+            (640, 480),
+            (720, 400),
+            (800, 600),
+            (1024, 768),
+        ];
+        for (width, height) in sizes {
+            let (lines, _) = drawn_text(width, height, &groups);
+            let text = lines.join("\n");
+            for wanted in [
+                "Any key, click or button closes the list",
+                "Ctrl+Shift+H",
+                "Ctrl+Shift+F12",
+                "Ctrl+Shift+F5",
+                "Ctrl+Shift+Home",
+            ] {
+                assert!(
+                    text.contains(wanted),
+                    "{} at {}x{} in\n{}",
+                    wanted,
+                    width,
+                    height,
+                    text
+                );
+            }
+        }
     }
 }

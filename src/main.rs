@@ -516,13 +516,11 @@ fn main() -> Result<ExitCode, String> {
     // The list of the hotkeys (hotkey_help) over the paused machine while
     // it shows (`HelpPause`); the click that closed it, whose release the
     // machine doesn't see either; and whether the gamepad button that
-    // closed it is still down, the pad staying at rest for the machine
-    // until its buttons are all up. And the first pad's buttons in the
-    // last frame, which don't close a list opened while they are down.
+    // closed it is still down, the pads staying at rest for the machine
+    // and the on-screen keyboard until their buttons are all up.
     let mut hotkey_help: Option<HelpPause> = None;
     let mut help_click: Option<MouseButton> = None;
     let mut help_pad_wait = false;
-    let mut last_ui_pad = 0u32;
     // Close the list, leaving the machine as it was before it opened.
     macro_rules! close_hotkey_help {
         () => {
@@ -1101,6 +1099,14 @@ fn main() -> Result<ExitCode, String> {
                         }
                         if HelpPause::key_closes(sdl_keys::is_modifier(keycode), repeat) {
                             close_hotkey_help!();
+                            // Caps or Num Lock changed the host's lock and
+                            // not the machine's, as in the settings window.
+                            if matches!(
+                                scancode,
+                                Some(Scancode::CapsLock | Scancode::NumLockClear)
+                            ) {
+                                sync_locks(&mut cpu, sdl_context.keyboard().mod_state());
+                            }
                         }
                         continue;
                     }
@@ -1310,7 +1316,7 @@ fn main() -> Result<ExitCode, String> {
                     // gamepad button closes it (above).
                     if action == Some(Action::HotkeyHelp) {
                         if !repeat && !ui.is_open() && !rewinding.holding() {
-                            hotkey_help = Some(HelpPause::open(paused, last_ui_pad));
+                            hotkey_help = Some(HelpPause::open(paused));
                             // In the pause after rewinding, `held` has keys
                             // the machine never got, and the pause's end
                             // matches it to the host's (`resume_rewind`),
@@ -2210,13 +2216,25 @@ fn main() -> Result<ExitCode, String> {
         // keyboard and mouse and pauses the machine in this frame.
         let ui_pad = controllers.first().map(|pad| pad_snapshot(pad).inputs()).unwrap_or(0);
         let now = std::time::Instant::now();
-        // A button pressed while the list of the hotkeys shows closes it.
-        if hotkey_help.as_mut().is_some_and(|help| help.pad_closes(ui_pad)) {
-            close_hotkey_help!();
-            help_pad_wait = true;
+        // A button pressed on any pad while the list of the hotkeys shows
+        // closes it, as the list says. That press does nothing else: the
+        // on-screen keyboard and the settings window's holds see the first
+        // pad at rest until the pads' buttons are all up, or the button
+        // would type the keyboard's key into the game.
+        if hotkey_help.is_some() || help_pad_wait {
+            let pads = controllers
+                .iter()
+                .map(|pad| pad_snapshot(pad).inputs())
+                .chain(dbg.remote_pad().map(|pad| pad.inputs()))
+                .chain(vr_pad.map(|pad| pad.inputs()))
+                .fold(0, |all, inputs| all | inputs);
+            if hotkey_help.as_mut().is_some_and(|help| help.pad_closes(pads)) {
+                close_hotkey_help!();
+                help_pad_wait = true;
+            }
+            help_pad_wait &= pads != 0;
         }
-        help_pad_wait &= ui_pad != 0;
-        last_ui_pad = ui_pad;
+        let ui_pad = if help_pad_wait { 0 } else { ui_pad };
         // The on-screen keyboard first: while it is open, or a hold of
         // Select and R has just opened or closed it, the pad is its own,
         // and the settings window sees none of it.
@@ -2265,7 +2283,7 @@ fn main() -> Result<ExitCode, String> {
         // reset ends it too, as the machine resets as it runs.
         // The button that closed the list of the hotkeys is kept from the
         // machine, and from ending the pause after rewinding, until the
-        // pad's buttons are all up.
+        // pads' buttons are all up.
         let pad_kept = pad_nav.keeps_pad(ui.is_open()) || osk.keeps_pad() || help_pad_wait;
         let pad_buttons = controllers
             .iter()
