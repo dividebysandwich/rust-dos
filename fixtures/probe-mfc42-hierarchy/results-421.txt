@@ -44,8 +44,10 @@ empty list=1 size=10
 count=2 head=1 tail=1 forward=1 back=1 payload=1
 clear=1 links=1 size=3
 reuse=1 object=1
+ptr populated=1
 after dtor original=0 ptr=0 clear=1 size=3
 final nonzero=1 ptr changed=1 same=1
+ptr final clear=1 size=3
 repeat returned=1 len=3 text=RRR ends=1
 empty returned=1 len=0 text= ends=1
 pair returned=1 len=5 text=RRRab ends=1

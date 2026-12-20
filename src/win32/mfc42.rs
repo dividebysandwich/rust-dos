@@ -1304,7 +1304,7 @@ fn remove_all(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
 fn drop_list(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
     remove_all(cpu, &[])?;
     // Both destructors leave the same nonzero table address, distinct
-    // from either live list. Only its identity remains observable.
+    // from either live list.
     // See fixtures/probe-mfc42-hierarchy.
     put(cpu, cpu.ecx(), state() + 0x1250);
     Some(0)

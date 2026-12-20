@@ -276,6 +276,8 @@ static DWORD __fastcall init(DWORD *self) {
   {
     DWORD other[16],original=list[0],before;
     one(501,other,3);
+    one(998,other,top);
+    line("ptr populated=%d",other[3]==1 && other[1] && other[2] && other[5]);
     before=other[0];
     zero(715,list);
     line("after dtor original=%d ptr=%d clear=%d size=%u",
@@ -284,6 +286,8 @@ static DWORD __fastcall init(DWORD *self) {
     zero(773,other);
     line("final nonzero=%d ptr changed=%d same=%d",
          !!list[0],before!=other[0],other[0]==list[0]);
+    line("ptr final clear=%d size=%u",
+         !(other[1]|other[2]|other[3]|other[4]|other[5]),other[6]);
   }
   joins();
   nul_text();
