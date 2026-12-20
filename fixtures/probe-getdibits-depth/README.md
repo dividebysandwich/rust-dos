@@ -24,23 +24,41 @@ make their bitmaps from numbers. No game's data is in them.
   reads it back at 8, 4 and 1 bits, top down (`F8.BIN`, `F4.BIN`,
   `F1.BIN`), each depth once without the bits too. `biSizeImage` is
   set to AAAA before each call and logged after it. It then reads the
-  bitmap at 8 bits with DIB_PAL_COLORS (`P8.BIN`, logging the table's
-  first 16 words), with a BITMAPCOREHEADER (`K8.BIN`) and for scan
-  lines 10 to 29, bottom up (`S8.BIN`). A 512x256 bitmap holds each
-  value in an even and an odd column (`C8.BIN`, `C4.BIN`, `C1.BIN`),
-  and a CreateBitmap of 16 bits a pixel holds what the first one does
-  (`B8.BIN`).
+  bitmap with DIB_PAL_COLORS at 8, 4 and 1 bits (`P8.BIN`, `P4.BIN`,
+  `P1.BIN`), logging every word of each table: with the memory DC's
+  default palette (P lines), through the screen's DC (D), and with a
+  logical palette of 256 colours selected in the memory DC (Q), then
+  realized (R). Entries 200 to 215 of that palette repeat 40 to 55. The
+  G lines read it with DIB_RGB_COLORS with that palette realized. The U
+  lines read it at each depth with both usages, without and with the
+  bits, with `biClrUsed` preset to 1 and to 5555 and the header's other
+  fields that GetDIBits could write preset to markers; the V lines do
+  the same with DIB_RGB_COLORS for 64x64 bitmaps of other kinds (a
+  monochrome bitmap, DIB sections of 8, 4 and 24 bits and one
+  compatible with the screen) at 8, 4, 1, 16, 24 and 32 bits. These
+  calls fill the table with CD bytes first and log how many entries
+  were written. It reads the bitmap with a BITMAPCOREHEADER (`K8.BIN`)
+  and for scan lines 10 to 29, bottom up (`S8.BIN`). A 512x256 bitmap
+  holds each value in an even and an odd column (`C8.BIN`, `C4.BIN`,
+  `C1.BIN`), and a CreateBitmap of 16 bits a pixel holds what the
+  first one does (`B8.BIN`). At a depth other than 16 bits it makes
+  only the V lines.
 - `check.py PREFIX` checks every pixel of those files against the
   rules below, prints the hashes that `get_bits_tests.rs` compares the
-  built-in GDI's output with, and checks that P8, K8, S8 and B8 give
-  F8's indices.
+  built-in GDI's output with, and checks that P8, P4, P1, K8, S8 and
+  B8 give F's indices. It checks each DIB_PAL_COLORS word in the log
+  against the palette's nearest entry, and the header fields of the G,
+  U and V lines. Without the files of indices it checks only the log.
 
 `build.sh` builds them with Open Watcom, with probe-gdi-upload's
-`depth.c` as `DEPTH16.EXE`, which sets the desktop to 16 bits first.
+`depth.c` as `DEPTH16.EXE` and `DEPTH8.EXE`, which set the desktop to
+16 or 8 bits first. It uses the Linux binaries; on Windows, run the
+same `wcl386` commands from `binnt64`, with `INCLUDE` separated by
+semicolons.
 
 ## Running them
 
-    RUST_DOS_86BOX=86Box python run_board.py NAME MACHINE 16 [full]
+    RUST_DOS_86BOX=86Box python run_board.py NAME MACHINE BPP [full]
 
 `run_board.py` copies an 86Box machine with Windows 98 SE installed,
 puts the probe and `DEPTH16.EXE` on the copy's disk, starts it from
@@ -56,16 +74,32 @@ computed from the probe's own numbers.
 86Box's 486DX2-66 with an S3 Trio64 and Windows' own S3 driver, at
 640x480 in 16 bits (5:6:5). Both palettes, and both builds of
 `gdb.c`, gave the same tables and indices. GetBitmapBits gave back all
-65,536 values `full.c` set.
+65,536 values `full.c` set. `results/full-486-trio64-8.txt` is
+`full.c` on the same machine at 640x480 in 8 bits, which makes only
+the V lines. Its h is a bitmap of that 8-bit display.
 
 - **The header:** with the bits, `biSizeImage` came back as the
   caller set it (AAAA) at every depth. Without the bits it came back
-  as the image's size.
+  as the image's size. `biClrUsed`, `biClrImportant`,
+  `biXPelsPerMeter` and `biYPelsPerMeter` came back as set in every
+  call, with the bits and without, with either usage, `biClrUsed` at 1
+  or 5555 (U lines). The V lines gave the same for every other kind of
+  bitmap at every depth, at 16 and at 8 bits, and Windows wrote the
+  depth's whole table (256, 16 or 2 entries, none above 8 bits)
+  whatever `biClrUsed` held.
 - **The calls:** DIB_PAL_COLORS, a BITMAPCOREHEADER, a range of scan
   lines and a bitmap of CreateBitmap gave the same indices as the
-  first call. With DIB_PAL_COLORS the table's words were the default
-  palette's entries nearest the 8-bit table's colours (0 0 4 16 0 0 4
-  16 ...), and the core header got the 8-bit table as triples.
+  first call, and the core header got the 8-bit table as triples.
+  With a logical palette realized, DIB_RGB_COLORS gave the same table
+  and indices too (G lines).
+- **DIB_PAL_COLORS:** at 8, 4 and 1 bits each word is the entry of
+  the DC's palette nearest the table's colour, by the sum of squared
+  differences of red, green and blue, the first of two as near: all
+  256 + 16 + 2 words, with the default palette (where 76 of the 256
+  colours have two such entries) and with the logical palette selected
+  and realized, which gave the same words (20 with two, among them its
+  repeated entries). Through the screen's DC the words were the memory
+  DC's.
 - **8 bits:** the table is a cube of 8 reds, 8 greens and 4 blues,
   index = R * 32 + G * 4 + B, with red and green at 00 20 40 60 80 A0
   C0 FF and blue at 00 40 80 FF. A pixel's index is the top 3 bits of
@@ -89,9 +123,15 @@ computed from the probe's own numbers.
   is white. `C1.BIN`, with each value in both columns, follows it for
   every pixel, and gdb.c's 16 pixels agree with it too.
 
-Only the Trio64 at 16 bits was probed. The built-in GDI makes a 16-bit
-desktop's bitmaps 5:6:5 on every card, as the Trio64's driver does
-(`surface::ddb_masks`), so it uses these rules on every card. The
-S3 ViRGE's driver keeps its bitmaps as 5:5:5 (#4610), and wasn't
-probed here. The built-in GDI keeps its own conversion for 24 and 32
-bits and for DIB sections as the source, which weren't probed either.
+The V lines' w, the 256x256 bitmap read with a 64x64 header, failed
+at every depth (0 lines, the header as set), but for 32 bits at 8 bits
+(#4417).
+
+Only the Trio64 was probed, and the tables and indices only at 16
+bits. The built-in GDI makes a 16-bit desktop's bitmaps 5:6:5 on every
+card, as the Trio64's driver does (`surface::ddb_masks`), so it uses
+these rules on every card. The S3 ViRGE's driver keeps its bitmaps as
+5:5:5 (#4610), and wasn't probed here. The built-in GDI keeps its own
+tables and indices for 24 and 32 bits and for DIB sections as the
+source, which weren't probed either, and so are DIB_PAL_COLORS's words
+for them (#4762).

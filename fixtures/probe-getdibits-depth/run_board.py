@@ -48,7 +48,9 @@ image = work / pathlib.Path(image_name).name
 cfg["Hard disks"]["hdd_01_fn"] = image.name
 with open(work / "86box.cfg", "w") as f:
     cfg.write(f)
-shutil.copytree(machine / "nvr", work / "nvr")
+# copyfile leaves a read-only base's flag behind, so a later run can
+# delete the copy.
+shutil.copytree(machine / "nvr", work / "nvr", copy_function=shutil.copyfile)
 shutil.copyfile(machine / image_name, image)
 with fat_image.Volume(str(image), write=True) as v:
     guest_probe.install(
@@ -80,9 +82,12 @@ try:
     if log is None:
         sys.exit("timed out")
     if full:
-        for part in ("F8", "F4", "F1", "C8", "C4", "C1", "P8", "K8", "S8", "B8"):
+        for part in ("F8", "F4", "F1", "C8", "C4", "C1", "P8", "P4", "P1", "K8", "S8",
+                     "B8"):
             bits = guest_probe.read_log(str(image), f"\\{part}.BIN")
-            (work.parent / f"{name}-{part}.BIN").write_bytes(bits)
+            # At a depth other than 16 bits FULL.EXE writes none.
+            if bits is not None:
+                (work.parent / f"{name}-{part}.BIN").write_bytes(bits)
     (here / "results").mkdir(exist_ok=True)
     (here / "results" / f"{name}.txt").write_bytes(guest_probe.to_lf(log))
     print(guest_probe.to_lf(log).decode("latin-1"))

@@ -298,7 +298,191 @@ F1 nobits=256 clrused=0 sizeimage=2000
 F1 get=256 clrused=0 sizeimage=aaaa
   table   0: 000000
   table   1: ffffff
-P8 get=256 sizeimage=aaaa words: 0000 0000 0004 0010 0000 0000 0004 0010 0000 0000 0004 0010 0002 0002 0006 0010
+P8 get=256 clrused=0 sizeimage=aaaa written=256 hash=f7c11dc5
+  words: 0000 0000 0004 0010 0000 0000 0004 0010 0000 0000 0004 0010 0002 0002 0006 0010
+  words: 0002 0002 0006 0006 0002 0002 0006 0012 000e 000e 0006 0012 000e 000e 0006 0012
+  words: 0000 0000 0004 0010 0000 0000 0004 0010 0000 0000 0004 0010 0002 0002 0006 0010
+  words: 0002 0002 0006 0006 0002 0002 0006 0012 000e 000e 0006 0012 000e 000e 0006 0012
+  words: 0000 0000 0004 0010 0000 0000 0004 0010 0000 0000 0004 0010 0002 0002 0006 0010
+  words: 0002 0002 0006 0009 0002 0002 0006 0009 000e 000e 0006 0012 000e 000e 000b 0012
+  words: 0001 0001 0005 0010 0001 0001 0005 0010 0001 0001 0005 0010 0003 0003 000c 0009
+  words: 0003 0003 000c 0009 0003 0003 000c 0009 0003 0003 000c 0009 000e 000e 000b 0009
+  words: 0001 0001 0005 0005 0001 0001 0005 0005 0001 0001 0005 000b 0003 0003 000c 0009
+  words: 0003 0003 000c 0009 0003 0003 000c 0009 0003 0003 000b 0009 0003 000b 0008 0009
+  words: 0001 0001 0005 0011 0001 0001 0005 0011 0001 0001 0005 0011 0003 0003 000c 0009
+  words: 0003 0003 000c 0009 0003 0003 000b 0009 0003 0003 000b 0009 000f 000f 0008 0009
+  words: 000d 000d 0005 0011 000d 000d 0005 0011 000d 000d 0005 0011 0003 0003 000c 0009
+  words: 0003 0003 000b 0009 0003 0003 000b 0009 000f 000f 000b 0009 000f 000f 0008 0009
+  words: 000d 000d 0005 0011 000d 000d 0005 0011 000d 000d 000b 0011 000d 000d 000b 0011
+  words: 0003 000b 000b 0007 000f 000f 0007 000a 000f 000f 0007 000a 000f 000f 0008 0013
+P4 get=256 clrused=0 sizeimage=aaaa written=16 hash=86d9cc41
+  words: 0000 0001 0002 0003 0004 0005 0006 0007 000c 000d 000e 000f 0010 0011 0012 0013
+P1 get=256 clrused=0 sizeimage=aaaa written=2 hash=0346491d
+  words: 0000 0013
+D8 get=256 clrused=0 sizeimage=aaaa written=256 hash=f7c11dc5
+  words: 0000 0000 0004 0010 0000 0000 0004 0010 0000 0000 0004 0010 0002 0002 0006 0010
+  words: 0002 0002 0006 0006 0002 0002 0006 0012 000e 000e 0006 0012 000e 000e 0006 0012
+  words: 0000 0000 0004 0010 0000 0000 0004 0010 0000 0000 0004 0010 0002 0002 0006 0010
+  words: 0002 0002 0006 0006 0002 0002 0006 0012 000e 000e 0006 0012 000e 000e 0006 0012
+  words: 0000 0000 0004 0010 0000 0000 0004 0010 0000 0000 0004 0010 0002 0002 0006 0010
+  words: 0002 0002 0006 0009 0002 0002 0006 0009 000e 000e 0006 0012 000e 000e 000b 0012
+  words: 0001 0001 0005 0010 0001 0001 0005 0010 0001 0001 0005 0010 0003 0003 000c 0009
+  words: 0003 0003 000c 0009 0003 0003 000c 0009 0003 0003 000c 0009 000e 000e 000b 0009
+  words: 0001 0001 0005 0005 0001 0001 0005 0005 0001 0001 0005 000b 0003 0003 000c 0009
+  words: 0003 0003 000c 0009 0003 0003 000c 0009 0003 0003 000b 0009 0003 000b 0008 0009
+  words: 0001 0001 0005 0011 0001 0001 0005 0011 0001 0001 0005 0011 0003 0003 000c 0009
+  words: 0003 0003 000c 0009 0003 0003 000b 0009 0003 0003 000b 0009 000f 000f 0008 0009
+  words: 000d 000d 0005 0011 000d 000d 0005 0011 000d 000d 0005 0011 0003 0003 000c 0009
+  words: 0003 0003 000b 0009 0003 0003 000b 0009 000f 000f 000b 0009 000f 000f 0008 0009
+  words: 000d 000d 0005 0011 000d 000d 0005 0011 000d 000d 000b 0011 000d 000d 000b 0011
+  words: 0003 000b 000b 0007 000f 000f 0007 000a 000f 000f 0007 000a 000f 000f 0008 0013
+D4 get=256 clrused=0 sizeimage=aaaa written=16 hash=86d9cc41
+  words: 0000 0001 0002 0003 0004 0005 0006 0007 000c 000d 000e 000f 0010 0011 0012 0013
+D1 get=256 clrused=0 sizeimage=aaaa written=2 hash=0346491d
+  words: 0000 0013
+selected pal=1 old=1
+Q8 get=256 clrused=0 sizeimage=aaaa written=256 hash=f7c11dc5
+  words: 00e8 0091 00ae 0074 001d 00c6 00e3 00a9 0052 00c6 00e3 00a9 0052 006f 006f 00a9
+  words: 00aa 0053 0070 0036 0014 0088 00da 006b 0049 00f2 000f 00a0 00b3 005c 0079 003f
+  words: 00e8 0091 00ae 0074 001d 0091 00e3 0074 0052 00c6 00e3 00a9 0075 0092 0006 0001
+  words: 00aa 00c7 0070 0001 00df 0088 00a5 006b 0049 00bd 00da 00a0 00b3 005c 0079 003f
+  words: 006c 0089 0032 00f8 00a1 00f3 0067 002d 000b 0028 009c 0062 0040 005d 0006 0097
+  words: 0075 001e 003b 0001 00df 0053 00a5 0036 0014 00bd 00da 00a0 0037 00e0 00fd 000a
+  words: 006c 0089 0032 00c3 00a1 00be 0067 00f8 000b 00f3 009c 0062 0040 005d 0006 0097
+  words: 0075 0092 003b 0001 0098 00b5 0029 0063 0098 00ea 0007 0024 0037 0054 00fd 008e
+  words: 006c 0089 00a6 00c3 006c 00be 0032 00f8 00a1 00ac 00fe 008f 006d 00e1 0033 00c4
+  words: 00a2 004b 0068 002e 0098 0080 009d 0063 0098 00b5 005e 0063 0037 0054 00fd 008e
+  words: 0064 000d 002a 00f0 0099 0042 005f 0025 0003 00ac 0094 005a 0038 00e1 00fe 00c4
+  words: 00a2 0016 0033 00f9 0098 0080 009d 0063 0098 00b5 005e 0063 002f 00d8 00f5 00bb
+  words: 0064 000d 002a 00f0 0099 0042 005f 0025 0003 0077 0094 005a 0038 00ac 00fe 008f
+  words: 0026 009a 00ec 00b2 0090 0004 0021 00e7 00c5 006e 008b 0051 002f 00d8 00f5 00bb
+  words: 0087 00fb 0018 00de 0087 00fb 0018 00de 0087 00fb 0018 00de 00bc 0065 0082 0048
+  words: 00f1 009a 00b7 007d 005b 0004 00ec 00b2 0090 0039 0056 001c 002f 00a3 00f5 0086
+Q4 get=256 clrused=0 sizeimage=aaaa written=16 hash=86d9cc41
+  words: 00e8 006c 00aa 00a2 00ae 00a6 0070 00a8 0068 0087 00b3 002f 0074 00de 003f 0086
+Q1 get=256 clrused=0 sizeimage=aaaa written=2 hash=0346491d
+  words: 00e8 0086
+realized=0
+R8 get=256 clrused=0 sizeimage=aaaa written=256 hash=f7c11dc5
+  words: 00e8 0091 00ae 0074 001d 00c6 00e3 00a9 0052 00c6 00e3 00a9 0052 006f 006f 00a9
+  words: 00aa 0053 0070 0036 0014 0088 00da 006b 0049 00f2 000f 00a0 00b3 005c 0079 003f
+  words: 00e8 0091 00ae 0074 001d 0091 00e3 0074 0052 00c6 00e3 00a9 0075 0092 0006 0001
+  words: 00aa 00c7 0070 0001 00df 0088 00a5 006b 0049 00bd 00da 00a0 00b3 005c 0079 003f
+  words: 006c 0089 0032 00f8 00a1 00f3 0067 002d 000b 0028 009c 0062 0040 005d 0006 0097
+  words: 0075 001e 003b 0001 00df 0053 00a5 0036 0014 00bd 00da 00a0 0037 00e0 00fd 000a
+  words: 006c 0089 0032 00c3 00a1 00be 0067 00f8 000b 00f3 009c 0062 0040 005d 0006 0097
+  words: 0075 0092 003b 0001 0098 00b5 0029 0063 0098 00ea 0007 0024 0037 0054 00fd 008e
+  words: 006c 0089 00a6 00c3 006c 00be 0032 00f8 00a1 00ac 00fe 008f 006d 00e1 0033 00c4
+  words: 00a2 004b 0068 002e 0098 0080 009d 0063 0098 00b5 005e 0063 0037 0054 00fd 008e
+  words: 0064 000d 002a 00f0 0099 0042 005f 0025 0003 00ac 0094 005a 0038 00e1 00fe 00c4
+  words: 00a2 0016 0033 00f9 0098 0080 009d 0063 0098 00b5 005e 0063 002f 00d8 00f5 00bb
+  words: 0064 000d 002a 00f0 0099 0042 005f 0025 0003 0077 0094 005a 0038 00ac 00fe 008f
+  words: 0026 009a 00ec 00b2 0090 0004 0021 00e7 00c5 006e 008b 0051 002f 00d8 00f5 00bb
+  words: 0087 00fb 0018 00de 0087 00fb 0018 00de 0087 00fb 0018 00de 00bc 0065 0082 0048
+  words: 00f1 009a 00b7 007d 005b 0004 00ec 00b2 0090 0039 0056 001c 002f 00a3 00f5 0086
+R4 get=256 clrused=0 sizeimage=aaaa written=16 hash=86d9cc41
+  words: 00e8 006c 00aa 00a2 00ae 00a6 0070 00a8 0068 0087 00b3 002f 0074 00de 003f 0086
+R1 get=256 clrused=0 sizeimage=aaaa written=2 hash=0346491d
+  words: 00e8 0086
+G8 get=256 quads=256 table=bfa55645 hash=f7c11dc5
+G4 get=256 quads=16 table=bfa54cb9 hash=86d9cc41
+G1 get=256 quads=2 table=7d50cb6c hash=0346491d
+U8 rgb nobits mark=1 get=256 clrused=1 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=10000 written=256 table=bfa55645 hash=00000000
+U4 rgb nobits mark=1 get=256 clrused=1 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=8000 written=16 table=bfa54cb9 hash=00000000
+U1 rgb nobits mark=1 get=256 clrused=1 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=2000 written=2 table=7d50cb6c hash=00000000
+U8 pal nobits mark=1 get=256 clrused=1 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=10000 written=256 table=3825ecb5 hash=00000000
+U4 pal nobits mark=1 get=256 clrused=1 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=8000 written=16 table=f0f67835 hash=00000000
+U1 pal nobits mark=1 get=256 clrused=1 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=2000 written=2 table=d1c0160e hash=00000000
+U8 rgb bits mark=1 get=256 clrused=1 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa written=256 table=bfa55645 hash=f7c11dc5
+U4 rgb bits mark=1 get=256 clrused=1 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa written=16 table=bfa54cb9 hash=86d9cc41
+U1 rgb bits mark=1 get=256 clrused=1 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa written=2 table=7d50cb6c hash=0346491d
+U8 pal bits mark=1 get=256 clrused=1 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa written=256 table=3825ecb5 hash=f7c11dc5
+U4 pal bits mark=1 get=256 clrused=1 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa written=16 table=f0f67835 hash=86d9cc41
+U1 pal bits mark=1 get=256 clrused=1 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa written=2 table=d1c0160e hash=0346491d
+U8 rgb nobits mark=5555 get=256 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=10000 written=256 table=bfa55645 hash=00000000
+U4 rgb nobits mark=5555 get=256 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=8000 written=16 table=bfa54cb9 hash=00000000
+U1 rgb nobits mark=5555 get=256 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=2000 written=2 table=7d50cb6c hash=00000000
+U8 pal nobits mark=5555 get=256 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=10000 written=256 table=3825ecb5 hash=00000000
+U4 pal nobits mark=5555 get=256 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=8000 written=16 table=f0f67835 hash=00000000
+U1 pal nobits mark=5555 get=256 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=2000 written=2 table=d1c0160e hash=00000000
+U8 rgb bits mark=5555 get=256 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa written=256 table=bfa55645 hash=f7c11dc5
+U4 rgb bits mark=5555 get=256 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa written=16 table=bfa54cb9 hash=86d9cc41
+U1 rgb bits mark=5555 get=256 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa written=2 table=7d50cb6c hash=0346491d
+U8 pal bits mark=5555 get=256 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa written=256 table=3825ecb5 hash=f7c11dc5
+U4 pal bits mark=5555 get=256 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa written=16 table=f0f67835 hash=86d9cc41
+U1 pal bits mark=5555 get=256 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa written=2 table=d1c0160e hash=0346491d
+Vm 8 nobits get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=1000 compression=0 written=256
+Vm 4 nobits get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=800 compression=0 written=16
+Vm 1 nobits get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=200 compression=0 written=2
+Vm 16 nobits get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=2000 compression=0 written=0
+Vm 24 nobits get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=3000 compression=0 written=0
+Vm 32 nobits get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=4000 compression=0 written=0
+Vm 8 bits get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=0 written=256
+Vm 4 bits get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=0 written=16
+Vm 1 bits get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=0 written=2
+Vm 16 bits get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=0 written=0
+Vm 24 bits get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=0 written=0
+Vm 32 bits get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=0 written=0
+Va 8 nobits get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=1000 compression=0 written=256
+Va 4 nobits get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=800 compression=0 written=16
+Va 1 nobits get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=200 compression=0 written=2
+Va 16 nobits get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=2000 compression=0 written=0
+Va 24 nobits get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=3000 compression=0 written=0
+Va 32 nobits get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=4000 compression=0 written=0
+Va 8 bits get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=0 written=256
+Va 4 bits get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=0 written=16
+Va 1 bits get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=0 written=2
+Va 16 bits get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=0 written=0
+Va 24 bits get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=0 written=0
+Va 32 bits get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=0 written=0
+Vb 8 nobits get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=1000 compression=0 written=256
+Vb 4 nobits get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=800 compression=0 written=16
+Vb 1 nobits get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=200 compression=0 written=2
+Vb 16 nobits get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=2000 compression=0 written=0
+Vb 24 nobits get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=3000 compression=0 written=0
+Vb 32 nobits get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=4000 compression=0 written=0
+Vb 8 bits get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=0 written=256
+Vb 4 bits get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=0 written=16
+Vb 1 bits get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=0 written=2
+Vb 16 bits get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=0 written=0
+Vb 24 bits get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=0 written=0
+Vb 32 bits get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=0 written=0
+Vc 8 nobits get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=1000 compression=0 written=256
+Vc 4 nobits get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=800 compression=0 written=16
+Vc 1 nobits get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=200 compression=0 written=2
+Vc 16 nobits get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=2000 compression=0 written=0
+Vc 24 nobits get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=3000 compression=0 written=0
+Vc 32 nobits get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=4000 compression=0 written=0
+Vc 8 bits get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=0 written=256
+Vc 4 bits get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=0 written=16
+Vc 1 bits get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=0 written=2
+Vc 16 bits get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=0 written=0
+Vc 24 bits get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=0 written=0
+Vc 32 bits get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=0 written=0
+Vh 8 nobits get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=1000 compression=0 written=256
+Vh 4 nobits get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=800 compression=0 written=16
+Vh 1 nobits get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=200 compression=0 written=2
+Vh 16 nobits get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=2000 compression=0 written=0
+Vh 24 nobits get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=3000 compression=0 written=0
+Vh 32 nobits get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=4000 compression=0 written=0
+Vh 8 bits get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=0 written=256
+Vh 4 bits get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=0 written=16
+Vh 1 bits get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=0 written=2
+Vh 16 bits get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=0 written=0
+Vh 24 bits get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=0 written=0
+Vh 32 bits get=64 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=0 written=0
+Vw 8 nobits get=0 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=0 written=0
+Vw 4 nobits get=0 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=0 written=0
+Vw 1 nobits get=0 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=0 written=0
+Vw 16 nobits get=0 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=0 written=0
+Vw 24 nobits get=0 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=0 written=0
+Vw 32 nobits get=0 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=0 written=0
+Vw 8 bits get=0 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=0 written=0
+Vw 4 bits get=0 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=0 written=0
+Vw 1 bits get=0 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=0 written=0
+Vw 16 bits get=0 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=0 written=0
+Vw 24 bits get=0 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=0 written=0
+Vw 32 bits get=0 clrused=5555 clrimportant=6666 xpels=7777 ypels=8888 sizeimage=aaaa compression=0 written=0
 K8 get=256 triples: 0=000000 37=202040 74=404080 111=6060ff 148=80a000 185=a0c040 222=c0ff80
 S8 get=20 sizeimage=aaaa
 wide set=262144
