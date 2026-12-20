@@ -6,6 +6,7 @@
 //! ```ini
 //! [game]
 //! title=Commander Keen 4
+//! developer=id Software
 //! release_date=1991-12-15
 //! edition=Shareware
 //!
@@ -51,6 +52,7 @@ const COPIED: &str = "# Copied from the game's package or folder, and replaced o
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Metadata {
     pub title: Option<String>,
+    pub developer: Option<String>,
     /// A year, a month (`1991-12`) or a day (`1991-12-15`).
     pub release_date: Option<String>,
     pub edition: Option<String>,
@@ -82,6 +84,7 @@ impl Default for Metadata {
     fn default() -> Self {
         Self {
             title: None,
+            developer: None,
             release_date: None,
             edition: None,
             version: None,
@@ -150,6 +153,7 @@ pub fn parse(text: &str) -> (Metadata, Vec<String>) {
         let flag = crate::config::parse_bool(&value);
         match (section.as_str(), key.as_str()) {
             ("game", "title") => meta.title = Some(value),
+            ("game", "developer") => meta.developer = Some(value),
             ("game", "edition") => meta.edition = Some(value),
             ("game", "release_date") if valid_date(&value) => meta.release_date = Some(value),
             ("game", "release_date") => warn(format!(
@@ -290,6 +294,7 @@ impl Metadata {
     /// All of it on one line, for the log.
     pub fn summary(&self) -> String {
         let mut parts = vec![self.title.clone().unwrap_or_else(|| "untitled".to_string())];
+        parts.extend(self.developer.as_ref().map(|d| format!("developed by {d}")));
         parts.extend(self.release_date.as_ref().map(|d| format!("released {d}")));
         parts.extend(self.edition.as_ref().map(|e| format!("edition {e}")));
         let version = self.version.as_deref().unwrap_or("unknown");
@@ -365,24 +370,32 @@ mod tests {
     #[test]
     fn a_full_file_is_read_and_a_revision_defaults() {
         let text = "\u{feff}# Keen\n[Game]\nTitle = Commander Keen 4\nrelease_date=1991-12-15\n\
-                    edition=Shareware\n[patch]\nversion=1.4\nlatest=yes\n\
-                    [configuration]\nknown_good=true\nauthor=Jane Doe\nrevision=1.2.0\n";
+                    developer=id Software\nedition=Shareware\n[patch]\nversion=1.4\nlatest=yes\n\
+                    [configuration]\nknown_good=true\nauthor=Config Team\nrevision=1.2.0\n";
         let (meta, warnings) = parse(text);
         assert_eq!(warnings, Vec::<String>::new());
         assert_eq!(meta.title.as_deref(), Some("Commander Keen 4"));
+        assert_eq!(meta.developer.as_deref(), Some("id Software"));
         assert_eq!(meta.release_date.as_deref(), Some("1991-12-15"));
         assert_eq!(meta.edition.as_deref(), Some("Shareware"));
         assert_eq!(
             (meta.version.as_deref(), meta.latest),
             (Some("1.4"), Some(true))
         );
+        assert_eq!(
+            meta.summary(),
+            "Commander Keen 4, developed by id Software, released 1991-12-15, edition Shareware, \
+             version 1.4 (confirmed the latest), known-good configuration \
+             revision 1.2.0, by Config Team"
+        );
         let (title, detail) = meta.notice().unwrap();
         assert_eq!(title, "Known-good configuration");
-        assert_eq!(detail, "Revision 1.2.0 by Jane Doe");
+        assert_eq!(detail, "Revision 1.2.0 by Config Team");
 
         let (meta, _) = parse("[configuration]\nknown_good=true\nrevision=\n");
         assert_eq!(meta.notice().unwrap().1, "Revision 1.0.0");
         assert_eq!(meta.latest, None);
+        assert_eq!(meta.developer, None);
     }
 
     #[test]
@@ -403,7 +416,16 @@ mod tests {
     #[test]
     fn dates_are_a_year_a_month_or_a_day() {
         for good in ["1991", "1991-12", "1992-02-29"] {
-            assert!(valid_date(good), "{good}");
+            let (meta, warnings) = parse(&format!("[game]\nrelease_date={good}\n"));
+            assert!(warnings.is_empty(), "{good}: {warnings:?}");
+            assert_eq!(meta.release_date.as_deref(), Some(good));
+            assert_eq!(
+                meta.summary(),
+                format!(
+                    "untitled, released {good}, version unknown (not confirmed the latest), \
+                     configuration revision 1.0.0"
+                )
+            );
         }
         for bad in [
             "91",

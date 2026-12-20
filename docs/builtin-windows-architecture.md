@@ -976,6 +976,44 @@ from the setting alone starts without it (`task::bring_win31_vmm`):
   program's 16-bit calls are tasks too and share them; the Win32
   threads keep their own.
 
+### What Windows 3.1's calls cost
+
+The built-in Windows charges Win16 programs Windows 98 SE's measured
+time for GDI's uploads and blits and for KERNEL's resource functions,
+and no shim gives them Windows 3.1's yet (#4697). The same probes ran
+on Windows for Workgroups 3.11 with S3's Windows 3.1 driver, on the
+486DX2-66 board and Trio64 of the Windows 98 SE results, at 640x480 and
+8 bits a pixel (`fixtures/probe-gdi-upload/`,
+`fixtures/probe-gdi-blit/`, `fixtures/probe-win16-resource-time/` and
+`fixtures/probe-win16-ticks/`, each README's "Windows for Workgroups
+3.11"). Against Windows 98 SE on that PC:
+
+- SetDIBits and CreateDIBitmap of a DIB with 256 colours spend about 7.4
+  ms a call before the first pixel: GDI matches each colour of the table
+  to the system palette, about 29 us a colour, on every call. A SetDIBits
+  of 1x1 took 7.47 ms, where Windows 98 SE's took 0.25 ms; RLE8 bits of
+  416x158 took 26.25 ms against 3.59 ms, uncompressed 8-bit bits 4.4
+  times as long, and 24- and 32-bit bits a second a call. A palette
+  realized in the window's DC made a SetDIBits through it take 63.9 ms,
+  or 107 ms with a palette unlike the table, where Windows 98 SE took
+  6.84 ms either way.
+- BitBlt and PatBlt cost the same within 10 us a call and 0.1 to 0.4 us a
+  line; a 416x158 frame to the window took 2.93 ms against 2.89 ms.
+  StretchBlt to twice the size took 6.3 times as long (29.3 ms against
+  4.68 ms, 208x79 to 416x158). SRCINVERT and a copy from a monochrome
+  bitmap took a seventeenth and an eighth of Windows 98's time, but 86Box
+  doesn't time the S3 engine, so these two aren't a real card's.
+- The fixed costs of FindResource, SizeofResource, LoadResource of a
+  resource in memory and LockResource were less than half of Windows
+  98's; each entry FindResource passes cost the same (0.28 us by number,
+  3.7 us by name). Loading a non-discardable resource of 8,100 bytes or
+  more again after FreeResource took 7.14 ms and 65 ns a byte, every
+  time, where Windows 98 SE read it from its cache in 0.47 ms and 58 ns a
+  byte; one of 4,200 bytes or less took 0.28 to 0.54 ms. With 32-bit file
+  access off, through SMARTDrive alone, the times were the same within
+  5%, but for LockResource's (7.9 us against 3.5).
+- GetTickCount moves in steps of 54.925 ms, as `Win31Ticks` gives it.
+
 ## DOS programs
 
 A Windows program can start a DOS program: WinExec, LoadModule,
