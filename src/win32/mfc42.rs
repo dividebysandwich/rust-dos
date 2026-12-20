@@ -433,6 +433,9 @@ static APIS: &[Api] = &[
 // runtime class and its factory are shared by all CObArray objects.
 // See fixtures/probe-mfc42-array for both constructor paths.
 const ARRAY_TABLE: u32 = 0x8c0;
+// Destruction leaves the same table identity for arrays and lists.
+// The probe compares this address without dispatching through it.
+const DROPPED_COLLECTION_TABLE: u32 = 0x1250;
 
 fn init_array(cpu: &mut Cpu, obj: u32) -> Option<u32> {
     let table = state() + ARRAY_TABLE;
@@ -452,7 +455,7 @@ fn drop_array(cpu: &mut Cpu, delete: bool) -> Option<u32> {
         msvcrt::heap_free(cpu, data);
     }
     // Both runtimes replace just the table, leaving all four fields.
-    put(cpu, obj, state() + ARRAY_TABLE + 8);
+    put(cpu, obj, state() + DROPPED_COLLECTION_TABLE);
     if delete {
         msvcrt::heap_free(cpu, obj);
     }
@@ -1352,7 +1355,7 @@ fn drop_list(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
     // Both destructors leave the same nonzero table address, distinct
     // from either live list.
     // See fixtures/probe-mfc42-hierarchy.
-    put(cpu, cpu.ecx(), state() + 0x1250);
+    put(cpu, cpu.ecx(), state() + DROPPED_COLLECTION_TABLE);
     Some(0)
 }
 fn sync_object(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {

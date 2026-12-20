@@ -60,6 +60,79 @@ static void describe(DWORD *info) {
   }
   line("base object=%d",info[4] && invoke(info[4],NULL)==fn(1871));
 }
+static DWORD with_arg(DWORD proc,DWORD *obj,DWORD arg) {
+  DWORD result, saved, after;
+  __asm {
+    mov saved, esp
+    mov ecx, obj
+    push arg
+    call proc
+    mov result, eax
+    mov after, esp
+    mov esp, saved
+  }
+  if (saved!=after) line("unbalanced");
+  return result;
+}
+static DWORD *allocate(DWORD bytes) {
+  DWORD *p=((DWORD *(__cdecl *)(DWORD))fn(823))(bytes);
+  if (!p) ExitProcess(4);
+  return p;
+}
+static void release(DWORD *p) {
+  ((void (__cdecl *)(DWORD *))fn(825))(p);
+}
+static void populated(DWORD *info,DWORD flag,DWORD *element) {
+  DWORD *obj=(DWORD *)invoke(info[3],NULL);
+  DWORD *control=(DWORD *)invoke(info[3],NULL);
+  DWORD *data=allocate(256), *spare=allocate(256), *next, *again;
+  DWORD destroy, result, table=element[0];
+  if (!obj || !control) ExitProcess(5);
+  destroy=((DWORD *)obj[0])[1];
+  data[0]=(DWORD)element;
+  obj[1]=(DWORD)data;
+  obj[2]=1;
+  obj[3]=64;
+  result=with_arg(destroy,obj,flag);
+  next=allocate(256);
+  again=(DWORD *)invoke(info[3],NULL);
+  if (!again) ExitProcess(6);
+  line("flag=%u self=%d controls distinct=%d buffer reused=%d object reused=%d",
+       flag,result==(DWORD)obj,control!=obj && spare!=data,next==data,
+       again==obj);
+  line("element unchanged=%d",element[0]==table);
+  if (!flag) {
+    line("retained fields=%d",obj[1]==(DWORD)data && obj[2]==1 &&
+         obj[3]==64 && !obj[4]);
+    release(obj);
+  }
+  release(next);
+  release(spare);
+  with_arg(destroy,control,1);
+  with_arg(destroy,again,1);
+}
+static void verify_class(DWORD *info,DWORD *obj) {
+  DWORD *direct=(DWORD *)invoke(info[3],NULL);
+  DWORD kind=fn(4083);
+  if (!direct || !kind) ExitProcess(7);
+  line("direct table=%d fields empty=%d",direct[0]==obj[0],
+       !direct[1] && !direct[2] && !direct[3] && !direct[4]);
+  line("kind array=%d object=%d list=%d",
+       with_arg(kind,obj,(DWORD)info),with_arg(kind,obj,fn(1871)),
+       with_arg(kind,obj,fn(1872)));
+  with_arg(((DWORD *)direct[0])[1],direct,1);
+  populated(info,0,obj);
+  populated(info,1,obj);
+}
+static void compare_tables(DWORD final) {
+  DWORD ob[64], ptr[64];
+  with_arg(fn(415),ob,10);
+  with_arg(fn(501),ptr,10);
+  invoke(fn(715),ob);
+  invoke(fn(773),ptr);
+  line("final same as object list=%d pointer list=%d",
+       ob[0]==final,ptr[0]==final);
+}
 static DWORD a[64], b[64];
 void start(void) {
   DWORD i, result, table, ctor, dtor;
@@ -87,6 +160,7 @@ void start(void) {
     if (a[i]!=0x12345678) line("offset=%u zero=%d",i*4,!a[i]);
   }
   describe(info);
+  verify_class(info,a);
   other=(DWORD *)invoke(fn(2233),info);
   line("factory created=%d shared table=%d empty=%d",
        !!other,other && other[0]==table,other && !other[1] &&
@@ -132,6 +206,7 @@ void start(void) {
   line("data retained=%d count retained=%d capacity retained=%d",
        a[1]==result,a[2]==1,a[3]==2);
   invoke(dtor,b);
+  compare_tables(a[0]);
   line("destroy shared=%d",a[0]==b[0]);
   invoke(ctor,b);
   __asm {

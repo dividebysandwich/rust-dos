@@ -8,12 +8,20 @@ offset=12 zero=1
 offset=16 zero=1
 descriptor ordinal=1870 names=0
 base object=1
+direct table=1 fields empty=1
+kind array=1 object=1 list=0
+flag=0 self=1 controls distinct=1 buffer reused=1 object reused=0
+element unchanged=1
+retained fields=1
+flag=1 self=1 controls distinct=1 buffer reused=1 object reused=1
+element unchanged=1
 factory created=1 shared table=1 empty=1
 factory control distinct=1 destroyed slot reused=1
 buffer control distinct=1 destroyed slot reused=1
 element untouched=1
 destroy changed=1 nonzero=1 empty=0 growth retained=1
 data retained=1 count retained=1 capacity retained=1
+final same as object list=1 pointer list=1
 destroy shared=1
 scalar retained=1 table changed=1
 done

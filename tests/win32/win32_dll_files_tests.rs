@@ -2564,16 +2564,16 @@ fn mfc42_object_array_constructs_empty_and_shares_its_runtime_class() {
                 a.push(-1)?;
             }
             a.mov(ebp, esp)?;
-            let method = |a: &mut CodeAssembler, ordinal: i32| {
+            let resolve = |a: &mut CodeAssembler, ordinal: i32| {
                 a.push(ordinal)?;
                 a.push(edi)?;
                 a.call(l.import("GetProcAddress"))?;
                 a.test(eax, eax)?;
-                a.jz(failed)?;
-                a.mov(ecx, ebp)?;
-                a.call(eax)
+                a.jz(failed)
             };
-            method(a, 414)?;
+            resolve(a, 414)?;
+            a.mov(ecx, ebp)?;
+            a.call(eax)?;
             a.cmp(eax, ebp)?;
             a.jne(failed)?;
             for field in 1..=4 {
@@ -2592,27 +2592,62 @@ fn mfc42_object_array_constructs_empty_and_shares_its_runtime_class() {
             a.cmp(dword_ptr(eax + 4), 20)?;
             a.jne(failed)?;
             a.mov(ebx, eax)?;
-            a.push(1870)?;
-            a.push(edi)?;
-            a.call(l.import("GetProcAddress"))?;
+            resolve(a, 1870)?;
             a.cmp(eax, ebx)?;
             a.jne(failed)?;
-            a.mov(ecx, eax)?;
-            a.cmp(dword_ptr(ecx + 12), 0)?;
+            for (class, expected) in [(1870, 1), (1871, 1), (1872, 0)] {
+                resolve(a, class)?;
+                a.push(eax)?;
+                resolve(a, 4083)?;
+                a.mov(ecx, ebp)?;
+                a.call(eax)?;
+                a.cmp(eax, expected)?;
+                a.jne(failed)?;
+            }
+            a.cmp(dword_ptr(ebx + 12), 0)?;
             a.je(failed)?;
-            a.call(dword_ptr(ecx + 12))?;
-            a.test(eax, eax)?;
-            a.jz(failed)?;
-            a.mov(ecx, eax)?;
-            a.cmp(dword_ptr(ecx), esi)?;
-            a.jne(failed)?;
             a.cmp(dword_ptr(esi + 4), 0)?;
             a.je(failed)?;
-            a.push(1)?;
-            a.call(dword_ptr(esi + 4))?;
-            method(a, 713)?;
-            a.cmp(dword_ptr(ebp), esi)?;
+            for direct in [true, false] {
+                if direct {
+                    a.call(dword_ptr(ebx + 12))?;
+                } else {
+                    resolve(a, 2233)?;
+                    a.mov(ecx, ebx)?;
+                    a.call(eax)?;
+                }
+                a.test(eax, eax)?;
+                a.jz(failed)?;
+                a.mov(ecx, eax)?;
+                a.cmp(dword_ptr(ecx), esi)?;
+                a.jne(failed)?;
+                for field in 1..=4 {
+                    a.cmp(dword_ptr(ecx + field * 4), 0)?;
+                    a.jne(failed)?;
+                }
+                a.push(1)?;
+                a.call(dword_ptr(esi + 4))?;
+            }
+            resolve(a, 713)?;
+            a.mov(ecx, ebp)?;
+            a.call(eax)?;
+            a.mov(ebx, dword_ptr(ebp))?;
+            a.test(ebx, ebx)?;
+            a.jz(failed)?;
+            a.cmp(ebx, esi)?;
             a.je(failed)?;
+            // Compare only final table identities, never call a dead object.
+            a.sub(esp, 28)?;
+            a.mov(ebp, esp)?;
+            resolve(a, 415)?;
+            a.mov(ecx, ebp)?;
+            a.push(10)?;
+            a.call(eax)?;
+            resolve(a, 715)?;
+            a.mov(ecx, ebp)?;
+            a.call(eax)?;
+            a.cmp(dword_ptr(ebp), ebx)?;
+            a.jne(failed)?;
             a.push(37)?;
             a.call(l.import("ExitProcess"))?;
             a.set_label(&mut failed)?;

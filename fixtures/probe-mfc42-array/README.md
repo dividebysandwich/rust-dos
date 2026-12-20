@@ -20,6 +20,19 @@ distinct address. It then destroys the first and sees a subsequent
 allocation reuse its address. This checks release without requiring
 a particular reuse order from the built-in allocator.
 
+Both factory paths give the same table and all four fields zero.
+IsKindOf (4083) recognizes CObArray and CObject but not CObList.
+After destruction, the table is the same as for destroyed CObList
+and CPtrList objects. The helper compares addresses only. It never
+dispatches through an object whose lifetime has ended.
+
+For a populated factory object, scalar destruction returns the object
+address and releases the buffer with either flag zero or flag one.
+Only flag one releases the object as well. The helper uses a larger
+buffer here so its allocation is distinct from an object allocation.
+It checks stack balance and compares element identity. These cases
+cover ordinary scalar destruction only.
+
 See the runtime versions and hashes in the
 [control manager probe](../probe-mfc42-container/README.md).
 
