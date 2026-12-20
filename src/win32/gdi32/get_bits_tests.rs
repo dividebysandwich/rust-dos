@@ -296,20 +296,23 @@ fn pal_colors_take_the_selected_palette() {
 /// biClrUsed, biClrImportant and both resolutions as the caller set
 /// them, whatever biClrUsed holds, writes the depth's whole table (or
 /// the three masks for BI_BITFIELDS), and writes biSizeImage only when
-/// it isn't given the bits. Windows 98 SE did so for every bitmap it
-/// read: a 16-bit display's bitmap, a monochrome bitmap and DIB
-/// sections of each depth, BI_BITFIELDS ones included, with either
-/// usage, at every depth. Main wrote 0 to biClrUsed at 8, 4 and 1 bits,
-/// and the image's size to biSizeImage of every call but those for a
-/// 16-bit display's bitmap at 8, 4 and 1 bits.
+/// it isn't given the bits, so a zeroed header keeps biSizeImage 0.
+/// Windows 98 SE did so at 8, 16 and 32 bits a pixel for every bitmap it
+/// read: the display's bitmap, a monochrome bitmap and DIB sections of
+/// each depth, BI_BITFIELDS ones included, with either usage, at every
+/// depth, but for the calls it failed (#4417, #4767). Main wrote 0 to
+/// biClrUsed at 8, 4 and 1 bits, and the image's size to biSizeImage of
+/// every call but those for a 16-bit display's bitmap at 8, 4 and 1
+/// bits.
 #[test]
 fn the_header_keeps_what_windows_leaves() {
     let (mut cpu, mem, high) = bitmap_of(16, 2, &[0x1234; 32]);
     // A DIB section's bits come from the process's pages.
     crate::win32::memory::init_test_pool(&mut cpu.bus);
     let mono = bitmap::create_bitmap(&mut cpu, &[16, 2, 1, 1, 0]).unwrap();
-    // An 8-bit section, and a 32-bit BI_BITFIELDS one, as Wine's
-    // bitmap.c:1999 reads.
+    // An 8-bit section, and a 32-bit BI_BITFIELDS one with full.c's
+    // masks. Wine's bitmap.c:1999 reads one with the masks in the other
+    // order, which 98 SE may refuse to make (#4766).
     let mut sections = Vec::new();
     for (bpp, compression) in [(8, 0), (32, 3)] {
         let header = [40, 16, 2, 1 | bpp << 16, compression, 0, 0, 0, 0, 0];
@@ -346,7 +349,8 @@ fn the_header_keeps_what_windows_leaves() {
                     continue;
                 }
                 for out in [0, OUT] {
-                    for used in [1, 0x5555] {
+                    // 0: a zeroed header, biSizeImage 0 too (full.c's mark=0).
+                    for used in [1, 0x5555, 0] {
                         let what = format!(
                             "{name} at {bpp} bits ({compression}), usage {usage}, out {out:x}, \
                              biClrUsed {used:x}"
@@ -357,7 +361,7 @@ fn the_header_keeps_what_windows_leaves() {
                             2u32.wrapping_neg(),
                             1 | bpp << 16,
                             compression,
-                            0xAAAA,
+                            if used == 0 { 0 } else { 0xAAAA },
                             0x7777,
                             0x8888,
                             used,
@@ -374,7 +378,11 @@ fn the_header_keeps_what_windows_leaves() {
                             .collect();
                         assert_eq!(fields, [0x7777, 0x8888, used, 0x6666], "{what}");
                         let image = (16 * bpp).div_ceil(32) * 4 * 2;
-                        let size = if out == 0 { image } else { 0xAAAA };
+                        let size = match (out, used) {
+                            (0, _) => image,
+                            (_, 0) => 0,
+                            _ => 0xAAAA,
+                        };
                         assert_eq!(cpu.bus.guest_read_32(INFO + 20), size, "{what}");
                         // The entries written: the table's bytes that aren't
                         // CD any more, by the entry's size.

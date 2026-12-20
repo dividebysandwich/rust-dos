@@ -1068,15 +1068,21 @@ pub fn get_di_bits(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         _ => surface::default_masks(bpp),
     };
     // Windows 98 SE writes biSizeImage, the image's size, only for a call
-    // without the bits; one with the bits leaves it as the caller set it.
-    // It leaves biClrUsed, biClrImportant and both resolutions alone in
-    // either call, and writes the depth's whole table, or BI_BITFIELDS'
-    // three masks, whatever biClrUsed holds (1 or 5555). It did so with
-    // either usage, from Win32 and Win16, at 16 and at 8 bits a pixel, for
-    // the display's bitmap, a monochrome bitmap and DIB sections of 1, 4,
-    // 8, 16, 24 and 32 bits, BI_BITFIELDS ones included, read at 8, 4, 1,
-    // 16, 24 and 32 bits, and at 16 and 32 with BI_BITFIELDS
-    // (fixtures/probe-getdibits-depth: full.c's U and V lines, gdb.c).
+    // without the bits; one with the bits leaves it as the caller set it,
+    // 0 included. It leaves biClrUsed, biClrImportant and both
+    // resolutions alone in either call, and writes the depth's whole
+    // table, or BI_BITFIELDS' three masks, whatever biClrUsed holds (0, 1
+    // or 0x5555). Win32 calls did so at 8, 16 and 32 bits a pixel, with
+    // either usage, for the display's bitmap, a monochrome bitmap and DIB
+    // sections of 1, 4, 8, 16, 24 and 32 bits, BI_BITFIELDS ones
+    // included, read at 8, 4, 1, 16, 24 and 32 bits, and at 16 and 32
+    // with BI_BITFIELDS (fixtures/probe-getdibits-depth, full.c's U and V
+    // lines). Win16's GetDIBits, which comes here too, left the fields
+    // the same in gdb.c's reads of a display bitmap with the bits. Only
+    // 40-byte headers were probed (#4769). Windows failed some calls that
+    // succeed here: #4417, and at 8 bits a pixel DIB_PAL_COLORS at 4 or
+    // 1 bits of a monochrome or display bitmap with biClrUsed 0x5555
+    // (#4767).
     if !core && out == 0 {
         let image = (info.stride() * info.abs_height() as usize) as u32;
         cpu.bus.guest_write_32(at + 20, image);
