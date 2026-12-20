@@ -15,11 +15,14 @@ The script copies the machine to OUT, writes NFL's files to C:\\NFL and
 NFLRUN16.EXE to C:\\RUN.EXE on the copy's disk, makes WIN.INI's run=
 start it, and starts 86Box on the copy. NFLRUN16 waits 20 s, logs
 "done", waits 15 s more and starts NFL.EXE. Once the log has "done",
-the script copies 86Box's window into a bitmap as fast as it can for
-SECONDS, with BitBlt from the window's device context, and hashes the
-part of it that shows the emulated screen (XXH3-128 of its 32-bit BGRA
-pixels). 86Box's window has to stay visible, at its size, while that
-runs: nothing here moves it, gives it input or takes the focus.
+the script copies the part of 86Box's window that shows the emulated
+screen into a bitmap as fast as it can for SECONDS, with BitBlt from
+the window's device context, and hashes it (XXH3-128 of its 32-bit
+BGRA pixels); at each change of the picture it also copies the whole
+window. 86Box runs with Qt's display scaling off, so it draws the
+screen at 1:1 whatever the host display's scale. 86Box's window has to
+stay visible, at its size, while that runs: nothing here moves it,
+gives it input or takes the focus.
 
 It writes, in OUT:
 
@@ -38,6 +41,7 @@ It writes, in OUT:
 import argparse
 import configparser
 import json
+import os
 import pathlib
 import shutil
 import struct
@@ -108,8 +112,8 @@ def file_hash(path):
 
 
 class Grabber:
-    """Copies the window into one bitmap kept for the whole run, and
-    reads the emulated screen's part of it."""
+    """Copies the whole window, or the emulated screen's part of it,
+    into bitmaps kept for the whole run."""
 
     def __init__(self, win, hwnd, screen):
         self.win, self.hwnd = win, hwnd
@@ -144,12 +148,43 @@ class Grabber:
         rows = g.GetDIBits(self.dc, self.bitmap, 0, self.height, self.pixels, self.info, 0)
         return self.pixels.raw if rows == self.height else None
 
-    def screen(self, px):
-        """The emulated screen's pixels out of a whole-window grab."""
+    def set_crop(self, crop):
+        """Set the emulated screen's place, and make the bitmap that
+        grab_screen copies it into: a DIB section, whose pixels BitBlt
+        writes straight into memory that Python reads, so no GetDIBits
+        or copy of the rows is needed between two grabs."""
+        ctypes, w, g = self.win.ctypes, self.win.w, self.win.gdi
+        self.crop = crop
+        _, _, cw, ch = crop
+        g.CreateDIBSection.argtypes = [w.HDC, ctypes.c_void_p, ctypes.c_uint,
+                                       ctypes.POINTER(ctypes.c_void_p), w.HANDLE, w.DWORD]
+        g.CreateDIBSection.restype = w.HBITMAP
+        g.SelectObject.argtypes = [w.HDC, w.HGDIOBJ]
+        g.SelectObject.restype = w.HGDIOBJ
+        info = (ctypes.c_char * 40).from_buffer_copy(
+            struct.pack("<IiiHHIIiiII", 40, cw, -ch, 1, 32, 0, 0, 0, 0, 0, 0))
+        bits = ctypes.c_void_p()
+        self.sdc = g.CreateCompatibleDC(self.wdc)
+        self.sbitmap = g.CreateDIBSection(self.sdc, info, 0, ctypes.byref(bits), None, 0)
+        if not self.sbitmap:
+            sys.exit("CreateDIBSection failed")
+        g.SelectObject(self.sdc, self.sbitmap)
+        self.sview = memoryview((ctypes.c_char * (cw * ch * 4)).from_address(bits.value))
+
+    def grab_screen(self):
+        """The emulated screen's BGRA pixels, as a view of the DIB
+        section that the next grab overwrites, or None if a call
+        failed."""
+        u, g = self.win.user, self.win.gdi
+        r = self.win.w.RECT()
+        u.GetWindowRect(self.hwnd, self.win.ctypes.byref(r))
+        if (r.left, r.top, r.right, r.bottom) != self.rect:
+            sys.exit("86Box's window moved or changed its size while grabbing")
         x, y, w, h = self.crop
-        stride = self.width * 4
-        return b"".join(px[(y + row) * stride + x * 4:(y + row) * stride + (x + w) * 4]
-                        for row in range(h))
+        if not g.BitBlt(self.sdc, 0, 0, w, h, self.wdc, x, y, SRCCOPY):
+            return None
+        g.GdiFlush()
+        return self.sview
 
     def find_screen(self, screen):
         """The client area's left, top and height in the window, and the
@@ -198,7 +233,11 @@ def main():
         guest_probe.install(v, "windows", puts, [], "C:\\RUN.EXE", RUNLOG, "C:\\WINDOWS")
 
     win = window_shot.Windows()
-    box = subprocess.Popen([str(a.box), "-P", str(a.out)], cwd=a.out,
+    # Qt would scale 86Box's window by the display's scale (150% draws
+    # the screen at 960x720), and the screen's pixels would then differ
+    # from helmets.txt's. Without it, 86Box draws at 1:1 at any scale.
+    env = dict(os.environ, QT_ENABLE_HIGHDPI_SCALING="0")
+    box = subprocess.Popen([str(a.box), "-P", str(a.out)], cwd=a.out, env=env,
                            stdin=subprocess.DEVNULL,
                            stdout=open(a.out / "86box.out", "w"), stderr=subprocess.STDOUT)
     (a.out / "pid").write_text(str(box.pid))
@@ -230,7 +269,7 @@ def main():
             y = screen_top(first, grabber.width, x, top, client_h, h)
         if y < top or y + h > top + client_h:
             sys.exit(f"the screen's top row {y} is outside the client area; give --crop")
-        grabber.crop = (x, y, w, h)
+        grabber.set_crop((x, y, w, h))
         print(f"screen at {x},{y} {w}x{h} in a {grabber.width}x{grabber.height} window",
               flush=True)
         run(a, grabber, box, cfg_hash, image_hash)
@@ -270,11 +309,10 @@ def run(a, grabber, box, cfg_hash, image_hash):
         t = (time.perf_counter() - start) * 1000.0
         if t >= a.seconds * 1000.0:
             break
-        px = grabber.grab()
-        if px is None:
+        view = grabber.grab_screen()
+        if view is None:
             continue
-        shot = grabber.screen(px)
-        digest = xxhash.xxh3_128(shot).hexdigest()
+        digest = xxhash.xxh3_128(view).hexdigest()
         grabs += 1
         frames.write(f"{t:.1f} {digest}\n")
         if last_t is not None:
@@ -282,8 +320,12 @@ def run(a, grabber, box, cfg_hash, image_hash):
         if digest != last_hash:
             changes.append((t, last_t, digest))
             if digest not in seen:
-                seen[digest] = (t, shot)
-            windows[t] = px
+                seen[digest] = (t, bytes(view))
+            # The whole window, toolbar included, only at a change: it
+            # costs a grab of its own, after the screen's.
+            px = grabber.grab()
+            if px is not None:
+                windows[t] = px
         last_hash, last_t = digest, t
         if box.poll() is not None:
             sys.exit("86Box ended while grabbing")
