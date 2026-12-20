@@ -209,9 +209,9 @@ pub trait Host {
     fn memory(&self) -> &[u8] {
         &[]
     }
-    /// The names of the game fixes that have applied since the machine
-    /// started (`Bus::game_fixes_applied`), which a report to the almanac
-    /// names.
+    /// The names of the game fixes that have applied since the prompt
+    /// started the program a report is about (`Bus::game_fixes_applied`),
+    /// which a report to the almanac names.
     fn game_fixes_applied(&self) -> Vec<String> {
         Vec::new()
     }

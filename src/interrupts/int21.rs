@@ -202,7 +202,6 @@ fn patch_read(bus: &mut crate::bus::Bus, sft: u16, bytes: &mut [u8]) {
             let fix = crate::game_fixes::read_fix(&path, &file);
             bus.read_fixes.insert((key, size), fix);
             if let Some(fix) = fix.filter(|&fix| bus.game_fix_enabled(fix)) {
-                bus.game_fix_applied(fix.name);
                 bus.log_string(&format!(
                     "[game fix] {}: {} ({}): {} patched as DOS reads it",
                     fix.name, fix.game, fix.reason, path
@@ -214,6 +213,10 @@ fn patch_read(bus: &mut crate::bus::Bus, sft: u16, bytes: &mut [u8]) {
     let Some(fix) = fix.filter(|&fix| bus.game_fix_enabled(fix)) else {
         return;
     };
+    // Named at each read it patches: one that `read_fixes` found to be the
+    // game's before, while the fix was off or for a program the prompt
+    // started before, patches without the check.
+    bus.game_fix_applied(fix.name);
     crate::game_fixes::patch_read(fix, offset, bytes);
 }
 
