@@ -6835,6 +6835,7 @@ CObArray_dtor
 CObArrayClass
 CreateCObArray
 DeleteCObArray
+AFX_CLASSINIT_ctor
 
 MODULE KERNEL
 CallReturn16

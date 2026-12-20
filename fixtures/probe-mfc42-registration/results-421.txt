@@ -1,0 +1,8 @@
+loaded=C:\MFC42.DLL
+names=0
+class=First self=1 unchanged=1 fields=1
+old null=1 module head=1 next old=1 next first=0
+class=Second self=1 unchanged=1 fields=1
+old null=0 module head=1 next old=1 next first=1
+tail null=1
+done

@@ -2544,6 +2544,78 @@ fn mfc42_restored_window_table_remains_shared_and_callable() {
     assert_eq!(run("mfc42_old_table", None, &[], exe), 7);
 }
 
+/// Registration returns its receiver and chains the descriptors in
+/// reverse order, keeping the previous descriptor intact.
+#[test]
+fn mfc42_class_initializers_prepend_runtime_classes_to_the_module() {
+    let exe = program(
+        &[(
+            "KERNEL32.DLL",
+            &["LoadLibraryA", "GetProcAddress", "ExitProcess"],
+        )],
+        b"MFC42.DLL\0First\0Second\0",
+        |a, l| {
+            let mut failed = a.create_label();
+            call(a, l.import("LoadLibraryA"), &[l.at(0)])?;
+            a.test(eax, eax)?;
+            a.jz(failed)?;
+            a.mov(edi, eax)?;
+            let resolve = |a: &mut CodeAssembler, ordinal: i32| {
+                a.push(ordinal)?;
+                a.push(edi)?;
+                a.call(l.import("GetProcAddress"))?;
+                a.test(eax, eax)?;
+                a.jz(failed)
+            };
+            resolve(a, 1168)?;
+            a.call(eax)?;
+            a.test(eax, eax)?;
+            a.jz(failed)?;
+            a.mov(esi, eax)?;
+            a.cmp(dword_ptr(esi + 32), 0)?;
+            a.jne(failed)?;
+            resolve(a, 266)?;
+            a.mov(ebx, eax)?;
+            for _ in 0..14 {
+                a.push(0)?;
+            }
+            a.mov(ebp, esp)?;
+            for (record, name, receiver) in [(0, 10, 48), (24, 16, 52)] {
+                a.mov(dword_ptr(ebp + record), l.at(name) as i32)?;
+                a.mov(dword_ptr(ebp + record + 4), 4)?;
+                a.mov(dword_ptr(ebp + record + 8), 0xffff)?;
+                a.mov(dword_ptr(ebp + receiver), -1)?;
+                a.lea(eax, ptr(ebp + record))?;
+                a.push(eax)?;
+                a.lea(ecx, ptr(ebp + receiver))?;
+                a.call(ebx)?;
+                a.lea(ecx, ptr(ebp + receiver))?;
+                a.cmp(eax, ecx)?;
+                a.jne(failed)?;
+                a.cmp(dword_ptr(ecx), -1)?;
+                a.jne(failed)?;
+                a.cmp(esp, ebp)?;
+                a.jne(failed)?;
+                a.lea(eax, ptr(ebp + record))?;
+                a.cmp(dword_ptr(esi + 32), eax)?;
+                a.jne(failed)?;
+                a.cmp(dword_ptr(ebp + record), l.at(name) as i32)?;
+                a.jne(failed)?;
+            }
+            a.cmp(dword_ptr(ebp + 44), ebp)?;
+            a.jne(failed)?;
+            a.cmp(dword_ptr(ebp + 20), 0)?;
+            a.jne(failed)?;
+            a.push(37)?;
+            a.call(l.import("ExitProcess"))?;
+            a.set_label(&mut failed)?;
+            a.push(1)?;
+            a.call(l.import("ExitProcess"))
+        },
+    );
+    assert_eq!(run("mfc42_registration", None, &[], exe), 37);
+}
+
 /// CObArray initializes an empty collection over nonzero storage.
 /// Runtime creation must give the same vtable as the constructor.
 #[test]
