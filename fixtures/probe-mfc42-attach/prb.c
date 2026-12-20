@@ -48,6 +48,54 @@ static HWND make(void) {
   return CreateWindowExA(0,"STATIC","probe",WS_POPUP,0,0,80,40,
                          NULL,NULL,GetModuleHandleA(NULL),NULL);
 }
+static void check_names(void) {
+  BYTE *base=(BYTE *)mfc;
+  IMAGE_NT_HEADERS *nt=(IMAGE_NT_HEADERS *)
+      (base+((IMAGE_DOS_HEADER *)base)->e_lfanew);
+  IMAGE_EXPORT_DIRECTORY *exports=(IMAGE_EXPORT_DIRECTORY *)
+      (base+nt->OptionalHeader.DataDirectory[0].VirtualAddress);
+  WORD *names=(WORD *)(base+exports->AddressOfNameOrdinals);
+  DWORD i, attach=0, detach=0;
+  for (i=0;i<exports->NumberOfNames;i++) {
+    DWORD ord=exports->Base+names[i];
+    if (ord==1651) attach++;
+    if (ord==2463) detach++;
+  }
+  line("names attach=%u detach=%u",attach,detach);
+}
+static void more(void) {
+  HWND w=make(), other=make();
+  DWORD wrap[64], old, sub, result, again;
+  DWORD *temp=(DWORD *)one(2864,NULL,w);
+  result=one(1651,temp,other);
+  line("reassigned attach=%u changed=%d",result,temp[8]==ptr(other));
+  again=one(2864,NULL,w);
+  line("lookup same=%d restored=%d other lookup=%d",again==ptr(temp),
+       temp[8]==ptr(w),one(2864,NULL,other)==ptr(temp));
+  zero(2463,temp);
+  zero(567,wrap);
+  old=GetWindowLongA(w,GWL_WNDPROC);
+  result=one(6242,wrap,w);
+  sub=GetWindowLongA(w,GWL_WNDPROC);
+  line("subclass=%u changed=%d saved=%d",result,sub!=old,wrap[11]==old);
+  result=zero(2463,wrap);
+  line("sub detach=%d empty=%d saved=%d installed=%d temporary=%d",
+       result==ptr(w),!wrap[8],wrap[11]==old,
+       GetWindowLongA(w,GWL_WNDPROC)==sub,one(2864,NULL,w)==ptr(temp));
+  SetWindowLongA(w,GWL_WNDPROC,old);
+  zero(818,wrap);
+  zero(567,wrap);
+  one(1651,wrap,w);
+  result=zero(6320,wrap);
+  sub=GetWindowLongA(w,GWL_WNDPROC);
+  line("plain unsub=%d empty=%d saved empty=%d old=%d null=%d temp=%d",
+       result==ptr(w),!wrap[8],!wrap[11],sub==old,!sub,
+       one(2864,NULL,w)==ptr(temp));
+  SetWindowLongA(w,GWL_WNDPROC,old);
+  zero(818,wrap);
+  DestroyWindow(w);
+  DestroyWindow(other);
+}
 static DWORD __fastcall init(DWORD *self) {
   HWND w=make(), other=make();
   DWORD result, old=GetWindowLongA(w,GWL_WNDPROC), temp;
@@ -114,6 +162,8 @@ static DWORD __fastcall init(DWORD *self) {
   line("destructor gone=%d lookup removed=%d",!IsWindow(other),
        one(2864,NULL,other)!=ptr(b));
   zero(818,a);
+  check_names();
+  more();
   return FALSE;
 }
 void start(void) {

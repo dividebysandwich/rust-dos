@@ -22,6 +22,15 @@ the association in place. Detach still returns the handle. After
 destruction by the base destructor the lookup also returns the old
 identity. The helper compares addresses only for that last check.
 
+Both DLLs export these two calls only by ordinal. The helper counts
+matching indices in the export name table. Looking up the original
+window restores a temporary wrapper's handle even after Attach gave
+it a different one. Both lookups then return that same wrapper.
+
+Detach after SubclassWindow clears the handle and mapping but leaves
+the saved and installed procedures intact. UnsubclassWindow after a
+plain Attach removes the mapping and keeps the original procedure.
+
 See the runtime versions and hashes in the
 [control manager probe](../probe-mfc42-container/README.md).
 
