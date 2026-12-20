@@ -11,6 +11,18 @@ inside another handler. Check the original HWND and message after
 the CWnd detaches, through both the retained pointer and a fresh
 query. Check that they clear after the handler returns.
 
+A second GUI thread holds its own message pointer until the main
+thread sends a message and signals it to exit. The main thread
+reuses its own pointer afterwards. This checks isolation and reuse,
+without inspecting how native Windows cleans up the thread.
+
+Subclass a dialog list box with DDX_Control and dispatch a second
+posted message from the first one's handler. Change the guest
+cursor position and allow the message time to advance. The retained
+pointer shows the first message's fields, time and position again.
+A fresh query keeps its window and parameters but samples the
+time and position from the latest retrieval.
+
 Use an x86 Visual Studio 2019 developer command prompt with PowerShell.
 Set `$src` to this folder, `$build` to an empty private folder,
 `$root` to the checkout, `$image` to the Windows 98 SE image, `$box` to
@@ -29,4 +41,4 @@ rust-dos-lock shared --name mfc-current -- python "$root/tools/guest_probe.py" -
 
 The two runs produced `results-win98se.txt` and `results-421.txt`.
 The first line reports the file version from the loaded module in
-the guest. Compare the remaining 13 lines for behaviour.
+the guest. Compare the remaining 23 lines for behaviour.

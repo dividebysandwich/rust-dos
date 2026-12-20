@@ -14,6 +14,8 @@ buffer=1 path=1 1 0 4294967295 0 64 137
 closed flags=1 direct=0 attached=0 size=4096 used=8 space=0
 buffer=1 path=1 1 0 4294967295 0 64 137
 closed open=0 owned=0 path=0
+empty=1 length=0 archive path=1
+exclusive reopen=1
 create=1 truncated=1
 written=139 owned=1
 first block flags=1 direct=0 attached=1 size=128 used=0 space=128
@@ -22,6 +24,12 @@ refill flags=1 direct=0 attached=1 size=128 used=0 space=13
 buffer=1 path=1 1 0 4294967295 0 64 137
 kept=1 added=1
 position=130
+small flags=1 direct=0 attached=1 size=128 used=128 space=0
+buffer=1 path=1 1 0 4294967295 0 64 137
+flushed flags=1 direct=0 attached=1 size=128 used=128 space=0
+buffer=1 path=1 1 0 4294967295 0 64 137
+position=7 read=1
+detached=1 offset=10
 len=0 archive=1 size=1 text=1 used=1 spare=1
 rewound=1
 len=255 archive=1 size=1 text=1 used=2 spare=1

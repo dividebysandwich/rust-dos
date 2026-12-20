@@ -20,19 +20,20 @@ pub(super) fn is_disk(cpu: &mut Cpu, file: u32) -> bool {
 // MFC throws a pointer. The catch owns the exception object, while
 // the pointer itself lives below the stub's return address. Use the
 // existing MSVCRT C++ unwinder for pointer matching and cleanups.
-fn missing(cpu: &mut Cpu, name: u32) -> Option<u32> {
-    let info = table() + 32;
+fn raise_exception(cpu: &mut Cpu, filename: Option<u32>) -> Option<u32> {
+    // Separate type records survive nested throws of the other class.
+    let (info, vtable, class, size) = if filename.is_some() {
+        (table() + 32, table() + 16, ".PAVCFileException@@", 20)
+    } else {
+        let archive = stubs::var_address(index(), 27);
+        (archive, table() + 24, ".PAVCArchiveException@@", 16)
+    };
     let list = info + 16;
     put(cpu, info + 12, list);
     put(cpu, list, 4);
-    for (i, name) in [
-        ".PAVCFileException@@",
-        ".PAVCException@@",
-        ".PAVCObject@@",
-        ".PAX",
-    ]
-    .iter()
-    .enumerate()
+    for (i, name) in [class, ".PAVCException@@", ".PAVCObject@@", ".PAX"]
+        .iter()
+        .enumerate()
     {
         let ty = list + 20 + i as u32 * 64;
         put(cpu, list + 4 + i as u32 * 4, ty);
@@ -42,26 +43,32 @@ fn missing(cpu: &mut Cpu, name: u32) -> Option<u32> {
         put(cpu, ty + 20, 4);
         cpu.bus.guest_write_bytes(ty + 36, name.as_bytes());
     }
-    let Some(obj) = msvcrt::heap_alloc(cpu, 20) else {
-        release(cpu, name);
+    let Some(obj) = msvcrt::heap_alloc(cpu, size) else {
+        if let Some(name) = filename {
+            release(cpu, name);
+        }
         return None;
     };
-    let vtable = table() + 16;
     let delete = address(cpu, "DeleteFileException");
     put(cpu, vtable + 4, delete);
     put(cpu, obj, vtable);
     put(cpu, obj + 4, 1);
-    put(cpu, obj + 8, 2);
-    put(cpu, obj + 12, 2);
-    // Transfer the staged CString to the exception.
-    let path = get(cpu, name);
-    put(cpu, obj + 16, path);
     let nil = empty(cpu);
-    put(cpu, name, nil);
+    if let Some(name) = filename {
+        put(cpu, obj + 8, 2);
+        put(cpu, obj + 12, 2);
+        // Transfer the staged CString to the exception.
+        let path = get(cpu, name);
+        put(cpu, obj + 16, path);
+        put(cpu, name, nil);
+    } else {
+        put(cpu, obj + 8, 3);
+        put(cpu, obj + 12, nil);
+    }
     let slot = cpu.esp().wrapping_sub(4);
     put(cpu, slot, obj);
     if cpu.bus.guest_faulted() {
-        release(cpu, obj + 16);
+        release(cpu, obj + size - 4);
         msvcrt::heap_free(cpu, obj);
         return None;
     }
@@ -70,7 +77,8 @@ fn missing(cpu: &mut Cpu, name: u32) -> Option<u32> {
 
 pub(super) fn delete_exception(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let obj = cpu.ecx();
-    release(cpu, obj + 16);
+    let path = if get(cpu, obj) == table() + 24 { 12 } else { 16 };
+    release(cpu, obj + path);
     if args[0] & 1 != 0 {
         msvcrt::heap_free(cpu, obj);
     }
@@ -119,7 +127,7 @@ pub(super) fn open(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     };
     if h == u32::MAX {
         if kernel(cpu, "GetLastError", &[]) == Some(2) {
-            return missing(cpu, name);
+            return raise_exception(cpu, Some(name));
         }
         release(cpu, name);
         fatal(cpu, "MFC42 CFile open error", None);
@@ -238,8 +246,9 @@ fn refill(cpu: &mut Cpu, ar: u32, need: u32) -> Option<u32> {
     put(cpu, ar + 36, start);
     put(cpu, ar + 40, start + left + added);
     if added < need {
-        fatal(cpu, "MFC42 unexpected end of archive", None);
-        return None;
+        // FillBuffer counts newly read bytes. Both the old tail and
+        // the bytes read at EOF remain available in the archive.
+        return raise_exception(cpu, None);
     }
     Some(0)
 }

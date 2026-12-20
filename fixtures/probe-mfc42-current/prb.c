@@ -118,6 +118,102 @@ static DWORD __fastcall method(DWORD *self,DWORD unused,UINT msg,
   }
   return call(6374,self,3,msg,wp,lp);
 }
+static DWORD dlg[64], dv[55], control[64], cv[48];
+static DWORD __fastcall exchange(DWORD *self,DWORD unused,DWORD *dx) {
+  return call(2302,NULL,3,ptr(dx),1000,ptr(control));
+}
+static DWORD __fastcall handler(DWORD *self,DWORD unused,UINT msg,
+                                WPARAM wp,LPARAM lp) {
+  MSG m;
+  DWORD before,time,pos;
+  LONG x,y;
+  if(msg==WM_APP+10) {
+    check(self,msg,wp,lp);
+    before=first->time;
+    x=first->pt.x;
+    y=first->pt.y;
+    Sleep(80);
+    SetCursorPos(240,150);
+    PostMessageA((HWND)self[8],WM_APP+11,77,91);
+    if(GetMessageA(&m,(HWND)self[8],WM_APP+11,WM_APP+11))
+      DispatchMessageA(&m);
+    time=GetMessageTime();
+    pos=GetMessagePos();
+    line("retained hwnd=%d code=%d wp=%d lp=%d",
+         ptr(first->hwnd)==self[8],first->message==msg,
+         first->wParam==wp,first->lParam==lp);
+    line("changed=%d,%d old=%d,%d new=%d,%d",time!=before,
+         pos!=MAKELONG(x,y),first->time==before,
+         first->pt.x==x && first->pt.y==y,first->time==time,
+         first->pt.x==(short)LOWORD(pos) && first->pt.y==(short)HIWORD(pos));
+    check(self,msg,wp,lp);
+    return 32;
+  }
+  if(msg==WM_APP+11) {
+    check(self,msg,wp,lp);
+    return 33;
+  }
+  return call(6374,self,3,msg,wp,lp);
+}
+static DWORD __fastcall dialog_init(DWORD *self) {
+  MSG m;
+  zero(4710,self);
+  SetCursorPos(20,30);
+  PostMessageA((HWND)control[8],WM_APP+10,22,44);
+  if(GetMessageA(&m,(HWND)control[8],WM_APP+10,WM_APP+10))
+    DispatchMessageA(&m);
+  PostMessageA((HWND)self[8],WM_COMMAND,IDCANCEL,0);
+  return TRUE;
+}
+static void subclass(void) {
+  DWORD i;
+  two(324,dlg,102,0);
+  zero(567,control);
+  for(i=0;i<48;i++) cv[i]=((DWORD *)control[0])[i];
+  for(i=0;i<55;i++) dv[i]=((DWORD *)dlg[0])[i];
+  cv[40]=ptr(handler);
+  dv[35]=ptr(exchange);
+  dv[49]=ptr(dialog_init);
+  control[0]=ptr(cv);
+  dlg[0]=ptr(dv);
+  app[8]=ptr(dlg);
+  line("cancelled=%d",zero(2514,dlg)==IDCANCEL);
+  app[8]=0;
+  zero(818,control);
+  zero(641,dlg);
+}
+static HANDLE ready,leave;
+static MSG *worker_msg;
+static DWORD WINAPI worker(LPVOID arg) {
+  MSG m;
+  HWND h=CreateWindowA("STATIC","",WS_POPUP,0,0,10,10,
+                       NULL,NULL,GetModuleHandleA(NULL),NULL);
+  PostMessageA(h,WM_APP+14,11,12);
+  GetMessageA(&m,h,WM_APP+14,WM_APP+14);
+  worker_msg=(MSG *)zero(3021,NULL);
+  SetEvent(ready);
+  WaitForSingleObject(leave,15000);
+  DestroyWindow(h);
+  return 0;
+}
+static void threads(void) {
+  DWORD tid;
+  HANDLE h;
+  ready=CreateEventA(NULL,TRUE,FALSE,NULL);
+  leave=CreateEventA(NULL,TRUE,FALSE,NULL);
+  h=CreateThread(NULL,0,worker,NULL,0,&tid);
+  if(WaitForSingleObject(ready,15000)!=WAIT_OBJECT_0) ExitProcess(4);
+  line("distinct=%d main=%d",worker_msg && worker_msg!=first,
+       zero(3021,NULL)==ptr(first));
+  SendMessageA((HWND)top[8],WM_APP+4,52,63);
+  SetEvent(leave);
+  if(WaitForSingleObject(h,15000)!=WAIT_OBJECT_0) ExitProcess(5);
+  CloseHandle(h);
+  CloseHandle(ready);
+  CloseHandle(leave);
+  line("survivor=%d",zero(3021,NULL)==ptr(first));
+  SendMessageA((HWND)top[8],WM_APP+4,45,19);
+}
 static DWORD __fastcall init(DWORD *self) {
   DWORD i;
   MSG m;
@@ -142,6 +238,8 @@ static DWORD __fastcall init(DWORD *self) {
   line("after=%d",first && !first->message && !first->hwnd);
   SendMessageA((HWND)child[8],WM_APP+5,37,96);
   line("outside after destroy=%d",!first->message && !first->hwnd);
+  threads();
+  subclass();
   DestroyWindow((HWND)top[8]);
   zero(818,child);
   zero(818,top);

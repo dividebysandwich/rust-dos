@@ -119,6 +119,7 @@ static void file_type(void) {
   line("file class=%d stack=%d",result==fn(1833),saved==after);
 }
 
+static int boundary;
 static LONG WINAPI failed(EXCEPTION_POINTERS *ep) {
   EXCEPTION_RECORD *r=ep->ExceptionRecord;
   line("exception=%x count=%u",r->ExceptionCode,r->NumberParameters);
@@ -126,9 +127,20 @@ static LONG WINAPI failed(EXCEPTION_POINTERS *ep) {
     DWORD *e=*(DWORD **)r->ExceptionInformation[1];
     DWORD *info=(DWORD *)r->ExceptionInformation[2];
     DWORD *types=(DWORD *)info[3],i;
-    line("magic=%x fields=%u,%u,%u path=%d types=%u",r->ExceptionInformation[0],
-         e[1],e[2],e[3],e[4] && lstrcmpiA((char *)e[4],"C:\\ABSENT.BIN")==0,
-         types[0]);
+    if (boundary) {
+      line("eof=%d cause=%u left=%u",
+           !lstrcmpA((char *)((DWORD *)types[1])[1]+8,
+                     ".PAVCArchiveException@@"),e[2],ar[10]-ar[9]);
+      line("magic=%x owner=%u path=%d types=%u",r->ExceptionInformation[0],
+           e[1],e[3] && lstrcmpiA((char *)e[3],"C:\\ORD.BIN")==0,types[0]);
+      line("empty=%d null=%d",e[3] && !*(BYTE*)e[3],!e[3]);
+      line("last pair=%d used=%d attached=%d",
+           *(WORD *)ar[9]==0x807f,ar[9]==ar[11],ar[8]==ptr(disk));
+    } else {
+      line("magic=%x fields=%u,%u,%u path=%d types=%u",
+           r->ExceptionInformation[0],e[1],e[2],e[3],
+           e[4] && lstrcmpiA((char *)e[4],"C:\\ABSENT.BIN")==0,types[0]);
+    }
     for (i=1;i<=types[0] && i<=6;i++) {
       DWORD *type=(DWORD *)types[i];
       char *name=(char *)type[1]+8;
@@ -170,6 +182,43 @@ static void multi(void) {
   zero(1979,disk);
   zero(665,disk);
 }
+static void flush_window(void) {
+  DWORD pos;
+  two(353,disk,"ORD.BIN",0);
+  four(273,ar,ptr(disk),1,32,0);
+  archive_fields("small");
+  one(2740,ar,4);
+  ar[9]+=7;
+  zero(2801,ar);
+  archive_fields("flushed");
+  pos=SetFilePointer((HANDLE)disk[1],0,NULL,FILE_CURRENT);
+  one(2740,ar,3);
+  line("position=%u read=%d",pos,*(BYTE *)ar[9]==7);
+  ar[9]+=3;
+  zero(1969,ar);
+  line("detached=%d offset=%u",!ar[8],
+       SetFilePointer((HANDLE)disk[1],0,NULL,FILE_CURRENT));
+  zero(603,ar);
+  zero(665,disk);
+}
+
+static void end_of_file(void) {
+  DWORD i;
+  boundary=1;
+  for (i=0;i<sizeof block;i++) block[i]=(BYTE)i;
+  two(353,disk,"ORD.BIN",0x1001);
+  two(6385,disk,block,129);
+  zero(665,disk);
+  two(353,disk,"ORD.BIN",0);
+  four(273,ar,ptr(disk),1,128,0);
+  one(2740,ar,4);
+  ar[9]+=127;
+  one(2740,ar,2);
+  line("last pair=%d left=%u",*(WORD *)ar[9]==0x807f,ar[10]-ar[9]);
+  zero(603,ar);
+  zero(665,disk);
+}
+
 static BYTE packed[65560];
 static void letters(DWORD n) {
   DWORD i, prefix, r;
@@ -192,6 +241,7 @@ static void letters(DWORD n) {
   two(353,disk,"ORD.BIN",0);
   four(273,ar,ptr(disk),1,128,0);
   zero(540,&text);
+  one(860,&text,"previous");
   r=two(879,NULL,ar,&text);
   line("len=%u archive=%d size=%d text=%d used=%u spare=%u",
        n,r==ptr(ar),((DWORD *)text)[-2]==n,
@@ -229,6 +279,7 @@ void start(void) {
   line("first=%d",ar[9] && *(DWORD *)ar[9]==42);
   ar[9]+=4;
   zero(540,&text);
+  one(860,&text,"previous");
   r=two(879,NULL,ar,&text);
   line("read=%d value=%d",r==ptr(ar),text && !lstrcmpA((char *)text,"dog"));
   archive_fields("read");
@@ -237,9 +288,23 @@ void start(void) {
   archive_fields("closed");
   zero(1979,disk);
   disk_fields("closed");
+  line("empty=%d length=%d archive path=%d",
+       disk[3] && !*(BYTE *)disk[3],((DWORD *)disk[3])[-2],
+       ar[4] && !lstrcmpiA((char *)ar[4],"C:\\ORD.BIN"));
+  h=CreateFileA("ORD.BIN",GENERIC_READ,0,NULL,OPEN_EXISTING,0,NULL);
+  line("exclusive reopen=%d",h!=INVALID_HANDLE_VALUE);
+  if(h!=INVALID_HANDLE_VALUE) CloseHandle(h);
   zero(603,ar);
   zero(665,disk);
+  if (GetFileAttributesA("BOUNDARY.TXT")!=INVALID_FILE_ATTRIBUTES) {
+    SetUnhandledExceptionFilter(failed);
+    end_of_file();
+    line("done");
+    CloseHandle(file);
+    ExitProcess(0);
+  }
   multi();
+  flush_window();
   letters(0);
   letters(255);
   letters(65534);

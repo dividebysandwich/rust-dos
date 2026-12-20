@@ -63,6 +63,11 @@ pub static DLL: Dll = Dll {
             ordinal: 0,
             size: 336,
         },
+        Var {
+            name: "ArchiveExceptionTable",
+            ordinal: 0,
+            size: 304,
+        },
     ],
     init: Some(init),
     term: None,
@@ -2703,9 +2708,19 @@ pub fn step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
         && let Some(msg) = message_slot(cpu)
     {
         if t.step == 0 {
+            // The retained MSG goes back to the outer queue sample.
+            // Only a fresh GetCurrentMessage queries USER32 again.
+            for i in 0..3 {
+                t.set(7 + i, get(cpu, msg + 16 + i as u32 * 4));
+            }
             set_message(cpu, msg, &t.vars);
         } else {
             restore_message(cpu, msg);
+            if t.vars.len() >= 10 {
+                for i in 0..3 {
+                    put(cpu, msg + 16 + i as u32 * 4, t.var(7 + i));
+                }
+            }
         }
     }
     match (t.var(0), t.step) {
