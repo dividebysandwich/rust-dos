@@ -154,6 +154,8 @@ fn send(args: &Args, report: ReportArgs) -> Result<(), String> {
         report.rating,
         &settings,
         &about,
+        // No game ran, so no fix applied.
+        &[],
     )
     .map_err(limit_hint)?;
 

@@ -137,9 +137,10 @@ impl Bus {
         }
     }
 
-    /// Apply the code fixes (`game_fixes`) whose code is in conventional
-    /// memory, as a program resets the DSP or the FM chip's timer flags.
-    pub(super) fn apply_code_fixes(&mut self) {
+    /// Apply the memory fixes (`game_fixes::Kind::MemoryAtSoundReset`)
+    /// whose code is in conventional memory, as a program resets the DSP
+    /// or the FM chip's timer flags.
+    pub(super) fn apply_memory_fixes(&mut self) {
         let end = self.ram.len().min(0xA0000);
         let found =
             crate::game_fixes::find_code(&self.ram[..end], |fix| self.game_fix_enabled(fix));
@@ -160,6 +161,15 @@ impl Bus {
                 "[game fix] {}: {} ({}): code at {:05X} patched{}",
                 fix.name, fix.game, fix.reason, base, data_note
             ));
+            self.game_fix_applied(fix.name);
+        }
+    }
+
+    /// Notes that the game fix `name` has applied, once
+    /// (`game_fixes_applied`).
+    pub fn game_fix_applied(&mut self, name: &'static str) {
+        if !self.game_fixes_applied.contains(&name) {
+            self.game_fixes_applied.push(name);
         }
     }
 

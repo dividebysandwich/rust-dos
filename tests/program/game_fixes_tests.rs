@@ -1,4 +1,4 @@
-//! `game_fixes`: the code fixes are applied when a program resets the
+//! `game_fixes`: the memory fixes are applied when a program resets the
 //! DSP, the patched Sound Blaster drivers mix around the centre line, and
 //! Jukebox Adventure's music player gets past effect Bxx, and Lands of
 //! Lore 2's launchers, patched as they load, start the game with 32 MB
@@ -12,6 +12,7 @@
 
 use crate::pmrig;
 use rust_dos::cpu::Cpu;
+use rust_dos::exec::{NoHook, run_batch};
 use rust_dos::game_fixes::{CodePatch, Kind, by_name};
 use std::path::PathBuf;
 
@@ -70,15 +71,15 @@ const LAYOUTS: [Layout; 2] = [
 /// The code of the fix called `name`.
 fn code(name: &str) -> &'static CodePatch {
     match by_name(name).unwrap().kind {
-        Kind::Code(code) => code,
+        Kind::MemoryAtSoundReset(code) => code,
         Kind::SkipAtExec { .. }
-        | Kind::AtLoad { .. }
-        | Kind::Read { .. }
-        | Kind::Win32 { .. }
-        | Kind::Win32Decrypted { .. }
-        | Kind::Win32Shims { .. }
-        | Kind::Win16 { .. } => {
-            panic!("{name} isn't a code fix")
+        | Kind::DosProgramAtLoad { .. }
+        | Kind::FileAtRead { .. }
+        | Kind::Win32ProgramAtLoad { .. }
+        | Kind::Win32ProgramAfterDecrypt { .. }
+        | Kind::Shims { .. }
+        | Kind::Win16ProgramAtLoad { .. } => {
+            panic!("{name} isn't a memory fix")
         }
     }
 }
@@ -129,6 +130,57 @@ fn reset_dsp(cpu: &mut Cpu) {
 
 fn read(cpu: &mut Cpu, addr: usize, len: usize) -> Vec<u8> {
     (0..len).map(|i| cpu.bus.read_8(addr + i)).collect()
+}
+
+/// A fix that applies is named once in `game_fixes_applied`, which an
+/// almanac report sends: a second DSP reset patches nothing new, and a
+/// fix turned off with `game_fixes_off` is never named.
+#[test]
+fn applied_fixes_are_named_once_for_the_almanac() {
+    let mut cpu = machine(&LAYOUTS[0]);
+    assert!(cpu.bus.game_fixes_applied.is_empty());
+    reset_dsp(&mut cpu);
+    reset_dsp(&mut cpu);
+    assert_eq!(cpu.bus.game_fixes_applied, ["prehistorik2-sb-mix"]);
+
+    let mut cpu = machine(&LAYOUTS[0]);
+    cpu.bus.game_fixes_off = vec!["prehistorik2-sb-mix".to_string()];
+    reset_dsp(&mut cpu);
+    assert!(cpu.bus.game_fixes_applied.is_empty());
+}
+
+/// The fixes a report names go with a save state, whose memory holds
+/// their patches, which the fixes don't find again: a load puts back the
+/// state's, in this machine or another, and a state of a build that
+/// didn't keep them (no `GFIX` section) has none.
+#[test]
+fn applied_fixes_go_with_a_save_state() {
+    use rust_dos::savestate::machine::{load, save};
+    let name = ["prehistorik2-sb-mix"];
+    let mut cpu = machine(&LAYOUTS[0]);
+    let unpatched = save(&cpu);
+    reset_dsp(&mut cpu);
+    let patched = save(&cpu);
+    load(&mut cpu, &unpatched).unwrap();
+    assert!(cpu.bus.game_fixes_applied.is_empty());
+    load(&mut cpu, &patched).unwrap();
+    assert_eq!(cpu.bus.game_fixes_applied, name);
+    reset_dsp(&mut cpu);
+    assert_eq!(
+        cpu.bus.game_fixes_applied, name,
+        "the code is patched already"
+    );
+    let mut other = Cpu::new(PathBuf::from("."));
+    load(&mut other, &patched).unwrap();
+    assert_eq!(other.bus.game_fixes_applied, name);
+
+    // The section: its tag, version, length and the names.
+    let at = patched.windows(4).rposition(|w| w == b"GFIX").unwrap();
+    let len = u32::from_le_bytes(patched[at + 6..at + 10].try_into().unwrap());
+    let mut older = patched.clone();
+    older.drain(at..at + 10 + len as usize);
+    load(&mut cpu, &older).unwrap();
+    assert!(cpu.bus.game_fixes_applied.is_empty());
 }
 
 #[test]
@@ -341,7 +393,7 @@ const LAUNCHERS: [Launcher; 2] = [
 
 /// The code `lol2-virtual-size` patches the launcher with.
 fn lol2_code(launcher: &Launcher) -> &'static CodePatch {
-    let Kind::AtLoad { programs, .. } = by_name("lol2-virtual-size").unwrap().kind else {
+    let Kind::DosProgramAtLoad { programs, .. } = by_name("lol2-virtual-size").unwrap().kind else {
         panic!("lol2-virtual-size patches the launchers as they load");
     };
     programs
@@ -503,7 +555,8 @@ fn a_launcher_without_lolg_dat_beside_it_isnt_patched() {
 
 /// The code `whales-voyage-vesa-intro` patches INTRO.EXE with.
 fn whales_voyage_code() -> &'static CodePatch {
-    let Kind::AtLoad { programs, .. } = by_name("whales-voyage-vesa-intro").unwrap().kind else {
+    let Kind::DosProgramAtLoad { programs, .. } = by_name("whales-voyage-vesa-intro").unwrap().kind
+    else {
         panic!("whales-voyage-vesa-intro patches INTRO.EXE as it loads");
     };
     programs[0].1
@@ -693,7 +746,7 @@ fn jungle_jacks_fm_driver_isnt_patched_through_the_second_bank_or_with_the_fixes
 
 /// The code `rebel2-gus-port` patches RA2.EXE with as DOS reads it.
 fn rebel2_code() -> (&'static str, usize, &'static CodePatch) {
-    let Kind::Read {
+    let Kind::FileAtRead {
         program,
         size,
         code,
@@ -737,8 +790,9 @@ fn rebel2_launcher() -> Vec<u8> {
 const READ_BUFFER: u16 = 0x1000;
 
 /// A program that opens LAUNCH\RA2.EXE, reads `RA2_PART` of it in two
-/// reads, the first ending inside the first call's patch, and halts.
-fn rebel2_reader() -> Vec<u8> {
+/// reads, the first ending inside the first call's patch, and halts, or
+/// with `exit` ends.
+fn rebel2_reader(exit: bool) -> Vec<u8> {
     use iced_x86::code_asm::*;
     let name = 0x0F00u16;
     let first = (RA2_CALLS.0 + 3 - RA2_PART.0) as u32;
@@ -760,7 +814,12 @@ fn rebel2_reader() -> Vec<u8> {
         a.mov(cx, rest)?;
         a.mov(dx, READ_BUFFER as u32 + first)?;
         a.int(0x21)?;
-        a.hlt()
+        if exit {
+            a.mov(ax, 0x4C00)?;
+            a.int(0x21)
+        } else {
+            a.hlt()
+        }
     });
     code.resize((name - 0x100) as usize, 0);
     code.extend(b"LAUNCH\\RA2.EXE\0");
@@ -774,7 +833,7 @@ fn read_rebel2_launcher(name: &str, file: &[u8], setup: impl Fn(&mut Cpu)) -> Ve
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(dir.join("LAUNCH")).unwrap();
     std::fs::write(dir.join("LAUNCH").join("RA2.EXE"), file).unwrap();
-    std::fs::write(dir.join("READ.COM"), rebel2_reader()).unwrap();
+    std::fs::write(dir.join("READ.COM"), rebel2_reader(false)).unwrap();
     let mut cpu = Cpu::new(dir);
     setup(&mut cpu);
     assert!(cpu.load_executable("READ.COM", None));
@@ -833,6 +892,35 @@ fn rebel_assault_2s_launcher_sets_its_gus_mixer_without_touching_the_timer() {
     assert_eq!(run_rebel2_calls(&part), 0x0F89);
 }
 
+/// A report names the fixes that applied since the prompt started the
+/// program it is about (`almanac::Shell::last_program`): those of a game
+/// played before go. A file that DOS has read before, which
+/// `Bus::read_fixes` knows to be the game's, reads patched without the
+/// check, and its fix is named again.
+#[test]
+fn applied_fixes_start_afresh_with_each_program_the_prompt_starts() {
+    let dir = PathBuf::from("target/test_game_fixes/rebel2_prompt");
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(dir.join("LAUNCH")).unwrap();
+    std::fs::write(dir.join("LAUNCH").join("RA2.EXE"), rebel2_launcher()).unwrap();
+    std::fs::write(dir.join("READ.COM"), rebel2_reader(true)).unwrap();
+    let mut cpu = Cpu::new(dir);
+    cpu.load_shell();
+    cpu.bus.game_fix_applied("prehistorik2-sb-mix");
+    for run in 0..2 {
+        rust_dos::exec::run_command_line(&mut cpu, "READ");
+        let mut batches = 0;
+        while !cpu.shell_idle() {
+            let end = cpu.bus.clock.icount + 10_000;
+            cpu.bus.start_batch(end);
+            run_batch(&mut cpu, &mut NoHook, false);
+            batches += 1;
+            assert!(batches < 1000, "run {run}: READ doesn't end");
+        }
+        assert_eq!(cpu.bus.game_fixes_applied, ["rebel2-gus-port"], "run {run}");
+    }
+}
+
 #[test]
 fn rebel_assault_2s_launcher_rewrites_the_timer_without_the_fix() {
     let file = rebel2_launcher();
@@ -867,7 +955,7 @@ fn rebel_assault_2s_launcher_rewrites_the_timer_without_the_fix() {
 /// The code `ishar3-disk-speed-div-zero` patches START.EXE with as DOS
 /// reads it.
 fn ishar3_code() -> (&'static str, usize, &'static CodePatch) {
-    let Kind::Read {
+    let Kind::FileAtRead {
         program,
         size,
         code,

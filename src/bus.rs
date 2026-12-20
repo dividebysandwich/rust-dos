@@ -438,7 +438,15 @@ pub struct Bus {
     /// The only fixes a `game_fixes` list allows, or None for all.
     pub game_fixes_only: Option<Vec<String>>,
     pub game_fixes_off: Vec<String>,
-    /// The fix of `game_fixes::Kind::Read` for each file DOS has read
+    /// The names of the game fixes that have applied since the prompt last
+    /// started a program (`exec::load_program`), the one a report to the
+    /// almanac is about, in the order they first did
+    /// (`Bus::game_fix_applied`), which the report names
+    /// (`almanac::report`). A save state keeps them, as its memory holds
+    /// their patches: a load puts back the state's, and a state saved
+    /// before states kept them has none.
+    pub game_fixes_applied: Vec<&'static str>,
+    /// The fix of `game_fixes::Kind::FileAtRead` for each file DOS has read
     /// that could have one (`game_fixes::read_candidate`), by the file's
     /// key (`DiskController::handle_key`) and size: None when its bytes
     /// aren't the game's. A cache of what the file holds, so save states
@@ -2651,7 +2659,7 @@ impl Bus {
                 // ends.
                 if offset == 0x6 && value & 1 != 0 {
                     if self.game_fixes {
-                        self.apply_code_fixes();
+                        self.apply_memory_fixes();
                     }
                     self.end_work_boost();
                 }
@@ -2708,17 +2716,17 @@ impl Bus {
     fn opl_data(&mut self, bank: Option<usize>, value: u8) {
         // An FM driver looks for the chip before it plays: it masks and
         // stops both timers (60h to register 4), then resets their flags
-        // (80h). The code fixes look for such drivers then, as the DSP's
-        // reset does for the Sound Blaster's (`game_fixes`). A program
-        // that runs a timer resets the flags with it running, which
-        // doesn't search again.
+        // (80h). The memory fixes (`game_fixes::Kind::MemoryAtSoundReset`)
+        // look for such drivers then, as the DSP's reset does for the Sound
+        // Blaster's. A program that runs a timer resets the flags with it
+        // running, which doesn't search again.
         if self.game_fixes
             && bank.unwrap_or(0) == 0
             && self.opl.address() == 4
             && value == 0x80
             && self.opl.timers_idle()
         {
-            self.apply_code_fixes();
+            self.apply_memory_fixes();
         }
         self.audio_catch_up();
         let now = self.clock.now_micros();
