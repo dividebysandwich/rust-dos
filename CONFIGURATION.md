@@ -2695,11 +2695,23 @@ writes uses the new names. The `rust-dos run` option `--win32` is now
   a recording stops at 1 GB.
 * `rewind=true` keeps the machine's states of the last minutes, a state
   for every half second it runs, and holding **Alt+F11** goes back
-  through them. `rewind_memory` is the memory they may take in MB (256
-  by default; 16 to 4096): each state takes only what changed since the
-  one after it, so a game that changes little goes back a long way. The
-  states start over when a game starts or ends, the hardware changes or
-  a [save state](REFERENCE.md#save-states) is loaded. Off by default.
+  through them: at the game's own speed at first, faster the longer the
+  key is held, up to ten times the game's speed after two and a half
+  seconds. Letting the key go leaves the game paused there, with how far
+  back it went on the screen. The next key, mouse click or gamepad
+  button resumes it and reaches the game as well. Moving the mouse
+  doesn't, nor do Ctrl, Alt and Shift on their own, nor Select while
+  `pad_menu_hold` or `pad_keyboard_hold` is on; with `mouse_menu_hold`,
+  a right click resumes as it comes up, without reaching the game.
+  Holding Alt+F11 again goes further back. The settings window and the
+  other hotkeys work in the pause and leave it paused, but for loading
+  a save state or resetting the machine. In a LAN room the game goes on
+  as soon as the key comes up. `rewind_memory` is the memory the states
+  may take in MB (256 by default; 16 to 4096): each state takes only
+  what changed since the one after it, so a game that changes little
+  goes back a long way. The states start over when a game starts or
+  ends, the hardware changes or a [save state](REFERENCE.md#save-states)
+  is loaded. Off by default.
 
 #### Startup and the rest
 
@@ -3441,13 +3453,14 @@ The actions, with their keys in the `rust-dos` profile:
   without Shift, so Ctrl+Shift+F1 saves as Ctrl+F1 does. `F1` alone
   isn't pressed by Shift+F1.
 * `fast_forward` and `rewind` end when their key comes up, whatever the
-  modifiers are by then.
+  modifiers are by then. Rewind's end pauses the game until the next
+  key, click or gamepad button.
 * `hotkey_help` pauses the machine, as `pause` does, and lists each
   action's keys as bound now, with the profile and these lines. A key, a
   click or a gamepad button closes the list and resumes, and doesn't
   reach the program or do its action; Ctrl, Alt and Shift alone don't
-  close it. Opened while `pause` has the machine paused, it leaves it
-  paused.
+  close it. Opened while `pause` has the machine paused, or in the pause
+  after rewinding, closing it leaves the machine in that pause.
 * One key does one thing. A line that binds a key the profile gives
   another action takes it from that action. Of two lines that bind one
   key, the action listed first above keeps it. A key without Ctrl or Alt
