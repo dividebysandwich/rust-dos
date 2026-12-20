@@ -2260,11 +2260,12 @@ order.
   For an application that uses MFC42, the built-in Windows first looks
   for a copy of `MFC42.DLL` beside the program, in the guest system
   directory or in the `win32_dlls` folder. Without one it supplies
-  part of the ANSI runtime for modal dialogs, including list boxes
-  and strings. Programs that call other MFC functions can still stop
-  at a missing function. Replacing MSVCRT through `win32_dlls_replace`
-  with a DLL in that folder also disables the MFC42 fallback, which
-  uses the built-in MSVCRT heap.
+  part of the ANSI runtime for modal dialogs and programs with a main
+  window. This supports the display selector in Infestation and the
+  opening movie in Sorry! Programs that call other MFC functions can
+  still stop at a missing function. Replacing MSVCRT through
+  `win32_dlls_replace` with a DLL in that folder also disables the
+  MFC42 fallback, which uses the built-in MSVCRT heap.
 * `win32_dlls` names a host folder of Win32 DLLs that programs under the
   built-in Windows may load as their own code, such as Wine's 32-bit
   `lib/wine/i386-windows` folder. A DLL a program needs that is neither
@@ -2405,11 +2406,15 @@ order.
   setting alone starts without it where it can't be given. `win32s` has
   those, Win32s's GlobalFlags, which leaves out the lock count, and
   Win32s's UTLinearToSelectorOffset. The [game fixes](#game-fixes) give
-  them to the programs known to need them; the setting is for others. A
-  16-bit program that asks for GDI's heap without the shim gets a line in
-  the [log file](REFERENCE.md#log-file) that names it. A change takes
-  effect for the next Win32 program that starts, and for 16-bit programs,
-  which share one process, once none of them runs.
+  them to the programs known to need them; the setting is for others.
+  Each shim, by its name (`Win31GdiHeap`, `Win31Version`, `Win31Vmm`,
+  `Win31Ticks`, `Win31FileDialog`, `GlobalFlagsWithoutLockCount`,
+  `UtRegionSelectors`), is in
+  [docs/compatibility-shims.md](docs/compatibility-shims.md). A 16-bit
+  program that asks for GDI's heap without the shim gets a line in the
+  [log file](REFERENCE.md#log-file) that names it. A change takes effect
+  for the next Win32 program that starts, and for 16-bit programs, which
+  share one process, once none of them runs.
 * `win32_depth` is the depth of the built-in Windows' desktop: `auto`
   (the default) is the display adapter's own, 32 bits a pixel (24 on an
   S3 ViRGE, 16 on a 3dfx Banshee or Voodoo3); `8` is 640x480 with 256
@@ -4335,6 +4340,12 @@ without it. When a program that a listed fix is for starts, by its file
 name, and the fix doesn't apply to it (another size or version of the
 file), the log has a `[game fix]` line that says so. A fix that patches
 a sound driver's code in memory names no program, and gets no such line.
+
+A fix for a program made for Windows 3.1 or Win32s often gives it a
+compatibility shim, a behaviour of that Windows that Windows 98 lacks,
+which the `win32_shims` setting also gives every program. The shims,
+each with the sets and the fixes that have it, are listed in
+[docs/compatibility-shims.md](docs/compatibility-shims.md).
 
 A fix is written for the game's files as its last patched version has
 them, with the last official patch installed (as the game shipped, if

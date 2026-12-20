@@ -45,11 +45,13 @@ WATCOM=/path/to/openwatcom sh build.sh
 
 `build.sh` also builds `DEPTH8.EXE`, `DEPTH16.EXE` and `DEPTH32.EXE`
 from `fixtures/probe-gdi-upload/depth.c`, which set the desktop's depth
-and start the probe. Win16 programs built with Open Watcom 2.0's beta
-of October 2026 that use floating point or `sprintf` import `WIN87EM`
-or `KEYBOARD`, and Windows 98 SE refused to start them ("Access to the
-specified device, path, or file is denied"), so the Win16 build uses
-`wsprintf` and integer arithmetic only.
+and start the probe. Win16 programs built with Open Watcom 2.0's beta of
+October 2026 that use floating point import `WIN87EM`, and neither
+Windows 98 SE ("Access to the specified device, path, or file is
+denied") nor Windows for Workgroups 3.11 ("Insufficient memory to run
+this application") started them, so the Win16 build uses integer
+arithmetic only. `sprintf`, which imports `KEYBOARD`, works on both
+(`fixtures/probe-gdi-upload`, "Windows for Workgroups 3.11").
 
 ## Running
 
@@ -142,3 +144,53 @@ engine by the work's size either; one that the clip hides 2.0 us. A
 copy from a monochrome bitmap took 1.3 ms for 416x158, and StretchBlt
 to twice the size 29 ms. A Voodoo3's driver under Windows 95 copied
 with the CPU (#680), and rust-dos keeps those costs for the Pentium II.
+
+## Windows for Workgroups 3.11
+
+`results/blt16-486-trio64-8-wfw311.txt` is `BLT16.EXE` on the same
+486DX2-66 board and Trio64 with English Windows for Workgroups 3.11 on
+MS-DOS 6.22 and S3's own Windows 3.1 driver for the card (S3TRIO.DRV
+1.70.04) at 640x480 and 8 bits a pixel, installed with Setup's defaults
+on the 86Box machine of the Windows 98 SE results. Windows 3.1 has no
+ChangeDisplaySettings, so `run_board.py` takes the depth 0 there and
+starts the probe itself:
+
+```sh
+RUST_DOS_86BOX=/path/to/86Box ./run_board.py blt16-486-trio64-8-wfw311 MACHINE BLT16 0
+```
+
+Its `bench` ran 1,580 passes in 2 s, where Windows 98 SE's ran 1,552,
+and the loop took 15.2 us, where it took 18.3. Less the loop, fitted
+by `fit.py`:
+
+| Case | Windows 98 SE | WfW 3.11 |
+|---|---|---|
+| to the window: a call, a byte, a line | 49.8 us, 42.6 ns, 0.25 us | 46.7 us, 42.4 ns, 0.55 us |
+| between bitmaps | 43.3 us, 11.5 ns, 0.32 us | 47.6 us, 11.5 ns, 0.73 us |
+| from the window to a bitmap | 49.2 us, 321 ns, 0.23 us | 46.0 us, 320 ns, 0.37 us |
+| within the window | 31.1 us | 40.8 us |
+| PatBlt of the window | 17.6 us | 21.8 us |
+| PatBlt of a bitmap: a call, a byte | 28.6 us, 16.0 ns | 33.4 us, 16.6 ns |
+| an empty BitBlt; one the clip hides; a hidden PatBlt | 10.3, 20.9, 9.2 us | 9.0, 20.7, 12.7 us |
+| SRCINVERT to the window, 416x158 | 27.4 ms | 1.62 ms |
+| from a monochrome bitmap, 416x158 | 2.34 ms | 0.30 ms |
+| StretchBlt 416x158 at 1:1 | 2.89 ms | 2.93 ms |
+| StretchBlt from 208x79 to 416x158 | 4.68 ms | 29.3 ms |
+
+The copies that the CPU makes cost the same a byte on both systems,
+and a 416x158 frame to the window took 2.93 ms on WfW against 2.89 ms
+on Windows 98 SE, 1% more. The calls differ by a few microseconds and
+WfW's lines cost 0.1 to 0.4 us more, which adds 7% to a 64x64 copy to
+the window and 27% to one between bitmaps. Three calls differ more:
+SRCINVERT and the monochrome copy took a seventeenth and an eighth of
+Windows 98's time, and StretchBlt to twice the size 6.3 times as long.
+86Box doesn't time the S3 engine by the size of its work (above), so a
+call that S3's Windows 3.1 driver hands to the engine where Windows 98's
+driver copies with the CPU, as SRCINVERT may be, shows only its own
+time here, and these two numbers are not a real card's. Every call
+returned TRUE, as on Windows 98 SE, and each case left the same pixel at
+the window's corner but SRCINVERT's, which left black on WfW and white
+on Windows 98 SE: each call inverts it, and WfW's first 64x64 case made
+2,803 calls with the one before the timing, an odd number, and Windows
+98's 278, an even one. The later SRCINVERT cases made even numbers of
+calls on both.
