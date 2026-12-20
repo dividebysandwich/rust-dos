@@ -1280,10 +1280,11 @@ fn set_bits(
         // 3.11's took 0.07 ms more into a new bitmap of 416x158 at 8 bits
         // on the 486 (`make_compatible_set_416x158` against
         // `make_compatible_` and `set_` of `w31-486-trio64-w16-8-wfw311`),
-        // and none at 192x96 at 16 bits or on the Pentium II at 8 bits.
-        // Only where creating the bitmap took the 7 ms step, which the
-        // shim leaves out (#4731), did it take more (0.07 to 1.9 ms), so
-        // its time has no extra.
+        // too little to charge, and none at 192x96 at 16 bits or on the
+        // Pentium II at 8 bits. It took 0.07 to 1.9 ms more where creating
+        // the bitmap took the step (7 ms on the 486, 0.6 ms on the Pentium
+        // II), which the shim leaves out (#4731), so its time has no
+        // extra. Only 192x96 and 416x158 were measured this way (#4741).
         let depth = dc::device_depth(cpu);
         if dest == upload::Dest::Display && !win31 {
             let ins = upload::first_write_instructions(
