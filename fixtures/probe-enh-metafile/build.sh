@@ -117,6 +117,12 @@ i686-w64-mingw32-gcc-win32 -O1 -fno-builtin -nostdlib -mwindows -e _start \
     -o EMFPRBN15.EXE emfprb.c -lkernel32 -luser32 -lgdi32 -loleaut32 -lwinspool
 # DELE16.EXE, Win16 blits from deleted DCs (README, "DELE16.EXE"), with
 # Open Watcom 2.0 where it is installed:
+# EXTPEN.EXE, the type and size of every pen of Wine's pen test (README,
+# "Handles"):
+i686-w64-mingw32-gcc-win32 -O1 -fno-builtin -nostdlib -mwindows -e _start \
+    -Wl,--major-subsystem-version,4,--minor-subsystem-version,0 \
+    -Wl,--major-os-version,4,--minor-os-version,0 \
+    -o EXTPEN.EXE extpen.c -lkernel32 -luser32 -lgdi32
 if command -v wcl >/dev/null; then
     wcl -q -bt=windows -l=windows -zW dele16.c
     # ROWS16.EXE, what Win16's blits give back (README, "DELE16.EXE"):

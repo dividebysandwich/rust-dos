@@ -1,0 +1,30 @@
+GetVersion C0000A04
+CreatePen solid: type 1 size 16 err 0 full 16 stock-null 0
+ExtCreatePen cosmetic solid: type 1 size 16 err 0 full 16 stock-null 0
+ExtCreatePen geometric solid: type 1 size 16 err 0 full 16 stock-null 0
+CreatePen dash: type 1 size 16 err 0 full 16 stock-null 0
+ExtCreatePen cosmetic dash: type 1 size 16 err 0 full 16 stock-null 0
+ExtCreatePen geometric dash: type 1 size 16 err 0 full 16 stock-null 0
+CreatePen dot: type 1 size 16 err 0 full 16 stock-null 0
+ExtCreatePen cosmetic dot: type 1 size 16 err 0 full 16 stock-null 0
+ExtCreatePen geometric dot: type 1 size 16 err 0 full 16 stock-null 0
+CreatePen dashdot: type 1 size 16 err 0 full 16 stock-null 0
+ExtCreatePen cosmetic dashdot: type 1 size 16 err 0 full 16 stock-null 0
+ExtCreatePen geometric dashdot: type 1 size 16 err 0 full 16 stock-null 0
+CreatePen dashdotdot: type 1 size 16 err 0 full 16 stock-null 0
+ExtCreatePen cosmetic dashdotdot: type 1 size 16 err 0 full 16 stock-null 0
+ExtCreatePen geometric dashdotdot: type 1 size 16 err 0 full 16 stock-null 0
+CreatePen null: type 1 size 16 err 0 full 16 stock-null 0
+ExtCreatePen cosmetic null: type 1 size 16 err 0 full 16 stock-null 0
+ExtCreatePen geometric null: type 1 size 16 err 0 full 16 stock-null 0
+CreatePen insideframe: type 1 size 16 err 0 full 16 stock-null 0
+ExtCreatePen cosmetic insideframe: type 1 size 16 err 0 full 16 stock-null 0
+ExtCreatePen geometric insideframe: type 1 size 16 err 0 full 16 stock-null 0
+CreatePen userstyle: type 1 size 16 err 0 full 16 stock-null 0
+ExtCreatePen cosmetic userstyle: no pen, err 0
+ExtCreatePen geometric userstyle: no pen, err 0
+CreatePen alternate: type 1 size 16 err 0 full 16 stock-null 0
+ExtCreatePen cosmetic alternate: no pen, err 0
+ExtCreatePen geometric alternate: no pen, err 0
+ExtCreatePen geometric flat solid: type 1 size 16 err 0 full 16 stock-null 0
+done

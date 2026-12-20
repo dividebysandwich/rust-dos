@@ -167,10 +167,9 @@ dsound/dsound: dsound: 2616 tests executed (0 marked as todo, 0 failures), 0 ski
 dsound/dsound8: dsound8: 4174 tests executed (0 marked as todo, 0 failures), 0 skipped.
 dsound/propset: propset: 29 tests executed (0 marked as todo, 1 failure), 0 skipped.
 dsound/propset: failed propset.c:215
-gdi32/bitmap: bitmap: 4313 tests executed (0 marked as todo, 3 failures), 2 skipped.
+gdi32/bitmap: bitmap: 4313 tests executed (0 marked as todo, 2 failures), 2 skipped.
 gdi32/bitmap: skipped bitmap.c:1894
 gdi32/bitmap: failed bitmap.c:1999
-gdi32/bitmap: failed bitmap.c:2527
 gdi32/bitmap: failed bitmap.c:2755
 gdi32/bitmap: skipped bitmap.c:2903
 gdi32/brush: brush: 32 tests executed (0 marked as todo, 0 failures), 0 skipped.
@@ -187,7 +186,9 @@ gdi32/mapping: skipped mapping.c:147
 gdi32/mapping: skipped mapping.c:359
 gdi32/mapping: skipped mapping.c:470
 gdi32/palette: palette: 9 tests executed (0 marked as todo, 0 failures), 0 skipped.
-gdi32/pen: pen: 668 tests executed (0 marked as todo, 0 failures), 0 skipped.
+gdi32/pen: pen: 668 tests executed (0 marked as todo, 18 failures), 0 skipped.
+gdi32/pen: failed pen.c:228 (x9)
+gdi32/pen: failed pen.c:350 (x9)
 kernel32/alloc: alloc: 54 tests executed (0 marked as todo, 0 failures), 0 skipped.
 kernel32/codepage: codepage: 120 tests executed (0 marked as todo, 0 failures), 0 skipped.
 kernel32/directory: directory: 52 tests executed (0 marked as todo, 0 failures), 4 skipped.

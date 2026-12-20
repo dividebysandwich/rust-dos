@@ -57,7 +57,13 @@ committed with LF.
 ## Results
 
 - **Handles:** `GetObjectType` gives 13 (`OBJ_ENHMETAFILE`), and 1
-  (`OBJ_PEN`) for a pen of `ExtCreatePen`.
+  (`OBJ_PEN`) for a pen of `ExtCreatePen`: every pen that Wine's
+  `pen.c` makes, cosmetic 1 wide and geometric 3 wide, of each style
+  it takes, gives 1, and `GetObject` gives a `LOGPEN` of 16 bytes
+  (`EXTPEN.EXE`, `results-extpen-win98se-86box.txt`). Wine's test
+  expects Windows NT's `OBJ_EXTPEN`, so its 18 checks of the type
+  fail on the emulator, as they would on Windows 98 SE
+  (`tests/conformance/expected.txt`).
   `GetObject` fails with error 87, and so does `DeleteMetaFile` of one,
   of 0, of a brush and of a deleted brush; `DeleteMetaFile` of a stock
   brush fails without an error.
