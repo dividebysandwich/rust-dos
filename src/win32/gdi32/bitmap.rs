@@ -1082,12 +1082,12 @@ pub fn get_di_bits(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     // and 32 bits a pixel the display's, monochrome and 8-bit section's
     // bitmaps did the same bottom up and with DIB_PAL_COLORS at every
     // depth, and with a 108-byte BITMAPV4HEADER, whose later fields
-    // stayed as set (gdb.c's M and V4 lines). Win16's GetDIBits, which
-    // comes here too, was probed only in gdb.c's reads of a display
-    // bitmap with the bits (#4775). Windows failed some calls that
-    // succeed here: #4417, #4778, and at 8 bits a pixel DIB_PAL_COLORS at
-    // 4 or 1 bits of a monochrome or display bitmap with biClrUsed 0x5555
-    // (#4767).
+    // stayed as set (gdb.c's M and V4 lines; BITMAPV5HEADER wasn't
+    // probed, #4769). Win16's GetDIBits, which comes here too, was probed
+    // only in gdb.c's reads of a display bitmap with the bits (#4775).
+    // Windows failed some calls that succeed here: #4417, #4778, and at
+    // 8 bits a pixel DIB_PAL_COLORS at 4 or 1 bits of a monochrome or
+    // display bitmap with biClrUsed 0x5555 (#4767).
     if !core && out == 0 {
         let image = (info.stride() * info.abs_height() as usize) as u32;
         cpu.bus.guest_write_32(at + 20, image);
