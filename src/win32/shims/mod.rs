@@ -71,10 +71,10 @@ pub enum Shim {
     /// gave it, and leaves lpstrFile in upper case after Cancel.
     Win31FileDialog = 6,
     /// SetDIBits, CreateDIBitmap, SetDIBitsToDevice and StretchDIBits
-    /// of a Win16 task, into the display's format on a desktop of 256
-    /// colours, take Windows for Workgroups 3.11's time, whose GDI
-    /// matches each colour of the DIB's table to the DC's palette on
-    /// every call ([`win31`], `win31::dib_costs`).
+    /// of a Win16 task, into the display's format, take Windows for
+    /// Workgroups 3.11's time, whose GDI matches each colour of the DIB's
+    /// table to the DC's palette on every call on a desktop of 256
+    /// colours ([`win31`], `win31::dib_costs`).
     Win31DibCosts = 7,
     /// KERNEL's FindResource, SizeofResource, LoadResource and
     /// LockResource of a Win16 task take Windows for Workgroups 3.11's

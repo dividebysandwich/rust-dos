@@ -1,6 +1,6 @@
 """genres.py: the files res.rc builds into RES16.EXE: 8-bit pictures of
 about 1, 4, 10, 16, 32 and 65 KB, made of numbers, RCDATA blobs of 200
-to 8,300 bytes (C<size>.BIN) and the 16-byte blob of RCDATA's table
+to 8,300 bytes (C<size>.BIN, also step.rc's) and the 16-byte blob of RCDATA's table
 (T16.BIN)."""
 import struct
 
@@ -24,7 +24,7 @@ def bmp(path, w, h):
         f.write(head + info + table + bits)
 
 
-BLOBS = (200, 1000, 4000, 4200, 8100, 8300)
+BLOBS = (200, 1000, 4000, 4200, 5000, 6000, 7000, 7500, 8100, 8300)
 
 
 def main():

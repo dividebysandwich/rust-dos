@@ -433,15 +433,6 @@ pub fn mono_init_instructions(model: CpuModel, screen_bpp: u32, pixels: u64) -> 
     fixed + pixel * pixels as f64
 }
 
-/// What a new color table of `entries` colors takes a conversion into a
-/// bitmap of the display's format at `screen_bpp` bits a pixel
-/// (`Device::table`): Windows 98's for a table that Windows 3.1's
-/// CreateDIBitmap matches (`shims::win31::dib_costs`).
-pub fn table_instructions(model: CpuModel, screen_bpp: u32, entries: usize) -> f64 {
-    let d = display(costs(model), screen_bpp);
-    d.table[0] + d.table[1] * entries as f64
-}
-
 /// Whether `colors` differ from those of the last conversion into one of
 /// GDI's own bitmaps, which they become: converting through a new color
 /// table makes GDI build its translation again. A monochrome bitmap's

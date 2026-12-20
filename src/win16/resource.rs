@@ -25,6 +25,8 @@ const RT_ACCELERATOR: u16 = 9;
 const DS_SETFONT: u32 = 0x40;
 /// A resource that stays cached after the final FreeResource.
 const RN_DISCARDABLE: u16 = 0x1000;
+/// A resource that KERNEL reads in when it loads the module.
+const RN_PRELOAD: u16 = 0x0040;
 pub const REFS_SAVED: u16 = 206;
 
 /// What a Win16 program's FindResource, SizeofResource, LoadResource
@@ -101,30 +103,59 @@ const PENTIUM_II: Costs = Costs {
 
 /// Windows for Workgroups 3.11 on the 486DX2-66 of [`I486`], in its
 /// instructions (fixtures/probe-win16-resource-time, its README's
-/// "Windows for Workgroups 3.11", `fit.py` of
+/// "Windows for Workgroups 3.11", `fit.py --split 8100` of
 /// `res16-486-trio64-8-wfw311.txt`): FindResource of a number 11.4 us
 /// and 0.28 us an entry before it, of a name 21.4 us and 3.65 us a named
-/// entry; SizeofResource 4.0 us; a read of up to 4,200 bytes 318 us and
-/// 42.8 ns a byte (the line misses the six sizes by up to 23%); a
+/// entry; SizeofResource 4.0 us; a read of up to 4,200 bytes 356 us and
+/// 33.5 ns a byte (the line misses the six sizes by up to 30%); a
 /// non-discardable resource of 8,100 bytes or more read again 7.14 ms
-/// and 64.7 ns a byte (by 1% or less, up to 67 KB); a load of a resource
-/// in memory 18.8 us, of a held one 12.8 us; LockResource 3.5 us. A
-/// discardable one that GlobalDiscard dropped loaded and locked again in
-/// 0.80 ms, which `read` gives within 10%. Between 4,200 and 8,100 bytes
-/// nothing was measured: the step is charged from 8,100. The first loads
-/// took as long as the later ones. Windows 98 SE's are [`I486`]'s.
+/// and 65.0 ns a byte (by 1% or less, up to 67 KB); a load of a resource
+/// in memory 18.8 us, of a held one 12.8 us; LockResource 3.5 us.
 /// [`Shim::Win31ResourceCosts`] charges these.
+///
+/// The 7 ms are KERNEL growing the global heap for the block: in the
+/// probe's state, GlobalAlloc and GlobalFree of 8 KB took 0.47 ms, and
+/// of 128 KB or more 7.07 ms (`step16-486-trio64-8-wfw311.txt`,
+/// `grow_`). Whether a block needs that depends on the heap's free
+/// blocks, which rust-dos doesn't keep as KERNEL does: in `STEP16.EXE`,
+/// with other blocks allocated, and late in `RESP16.EXE`'s run, the same
+/// resources loaded in 0.6 to 1.3 ms. The shim charges the step from
+/// 8,100 bytes, as RES16.EXE's loads took it and as NFL Football's
+/// frames, 10 to 16 KB each, took 7 to 8 ms the first time
+/// (#4236). A discarded resource that LockResource reads again takes
+/// `read` (0.80 ms on WfW for 10 KB, the line 0.70). Windows 98 SE's are
+/// [`I486`]'s.
 ///
 /// [`Shim::Win31ResourceCosts`]: crate::win32::shims::Shim::Win31ResourceCosts
 const WIN31_I486: Costs = Costs {
-    find_number: [154.8, 3.8],
-    find_name: [290.9, 49.5],
-    size: 54.8,
-    read: [4_309.0, 0.581],
-    large: Some([96_947.0, 0.878]),
+    find_number: [154.8, 3.7],
+    find_name: [290.9, 49.6],
+    size: 54.9,
+    read: [4_834.4, 0.454],
+    large: Some([96_884.5, 0.882]),
     cached: 255.1,
-    held: 173.4,
-    lock: 47.2,
+    held: 173.3,
+    lock: 47.3,
+};
+
+/// Windows for Workgroups 3.11 on the Pentium II 350 of [`PENTIUM_II`]
+/// (the same board, CPU and memory, a Trio64; `fit.py --split 8100` of
+/// `res16-pii350-trio64-8-wfw311.txt`): FindResource of a number 1.11 us
+/// and 0.03 us an entry, of a name 1.83 us and 0.30 us a named entry;
+/// SizeofResource 0.31 us; a read of up to 4,200 bytes 40.5 us and 4.3 ns
+/// a byte; a non-discardable one of 8,100 bytes or more 604 us and 9.7 ns
+/// a byte (within 1.3%); a load of a resource in memory 1.56 us, of a
+/// held one 1.13 us; LockResource 0.54 us. As with Windows 98's, the
+/// families after the 486 take these instructions at their own speed.
+const WIN31_PENTIUM_II: Costs = Costs {
+    find_number: [113.3, 3.2],
+    find_name: [188.1, 30.6],
+    size: 31.6,
+    read: [4_151.6, 0.442],
+    large: Some([61_912.4, 0.991]),
+    cached: 159.6,
+    held: 115.9,
+    lock: 55.4,
 };
 
 /// The bytes from which a non-discardable resource takes `Costs::large`.
@@ -143,24 +174,20 @@ impl Costs {
     }
 }
 
-/// Let the time of `of` the emulated CPU's family's costs pass: for a
-/// Win16 task with `Shim::Win31ResourceCosts`, Windows for Workgroups
-/// 3.11's, measured on the 486 alone, which the 386 takes as it is and
-/// the other families in the ratio of their Windows 98 SE costs to the
-/// 486's.
+/// Let the time of `of` the emulated CPU's family's costs pass: Windows
+/// 98 SE's, or for a Win16 task with `Shim::Win31ResourceCosts`, Windows
+/// for Workgroups 3.11's. The 386 takes the 486's instructions, the
+/// families after the 486 the Pentium II's.
 fn take(cpu: &mut Cpu, of: impl Fn(&Costs) -> f64) {
-    let costs = match cpu.model {
-        CpuModel::I386 | CpuModel::I486 => &I486,
-        _ => &PENTIUM_II,
+    let old = matches!(cpu.model, CpuModel::I386 | CpuModel::I486);
+    let win31 = super::has_task_shim(cpu, Shim::Win31ResourceCosts);
+    let costs = match (win31, old) {
+        (false, true) => &I486,
+        (false, false) => &PENTIUM_II,
+        (true, true) => &WIN31_I486,
+        (true, false) => &WIN31_PENTIUM_II,
     };
-    let ins = if super::has_task_shim(cpu, Shim::Win31ResourceCosts) {
-        let base = of(&I486);
-        let ratio = if base > 0.0 { of(costs) / base } else { 1.0 };
-        of(&WIN31_I486) * ratio
-    } else {
-        of(costs)
-    };
-    crate::win32::gdi32::upload::take(cpu, ins);
+    crate::win32::gdi32::upload::take(cpu, of(costs));
 }
 
 /// Let FindResource's time pass, found or not: the entries of the
@@ -885,7 +912,7 @@ pub fn load(cpu: &mut Cpu, module: u16, hrsrc: u16) -> u16 {
     let cached = cpu.bus.win32.win16.modules[index]
         .loaded
         .iter()
-        .find(|(r, _)| *r == hrsrc)
+        .find(|&&(r, h)| r == hrsrc && h != 0)
         .and_then(|&(_, h)| global::get(cpu, h))
         .filter(|a| match a.resource.0 {
             Some(Block::Loaded { module, id, .. }) => module == owner && id == hrsrc,
@@ -901,6 +928,14 @@ pub fn load(cpu: &mut Cpu, module: u16, hrsrc: u16) -> u16 {
     let Some((bytes, flags)) = data(cpu, index, hrsrc) else {
         return 0;
     };
+    // A PRELOAD resource is in memory from the module's start, so its
+    // first load reads nothing: 0 ms against 1 to 9 ms for the same
+    // bitmap without PRELOAD, on Windows 98 SE and WfW 3.11 alike
+    // (`first_P10K`, fixtures/probe-win16-resource-time). Once freed, it
+    // is read again as any other.
+    // `loaded` keeps (resource, 0) once a PRELOAD resource is read.
+    let preloaded = flags & RN_PRELOAD != 0
+        && !cpu.bus.win32.win16.modules[index].loaded.iter().any(|&(r, h)| r == hrsrc && h == 0);
     let size = (bytes.len() as u32).max(1);
     let handle = if flags & RN_DISCARDABLE != 0 {
         // Windows 98 SE leaves a fresh discardable resource discarded
@@ -933,13 +968,22 @@ pub fn load(cpu: &mut Cpu, module: u16, hrsrc: u16) -> u16 {
             global::free(cpu, handle);
             return 0;
         }
-        take(cpu, |c| c.read(bytes.len(), true));
+        take(cpu, |c| {
+            if preloaded {
+                c.cached
+            } else {
+                c.read(bytes.len(), true)
+            }
+        });
         handle
     };
     acquire(&mut cpu.bus.win32.win16, handle, owner, hrsrc);
     let module = &mut cpu.bus.win32.win16.modules[index];
-    module.loaded.retain(|(r, _)| *r != hrsrc);
+    module.loaded.retain(|&(r, h)| r != hrsrc || h == 0);
     module.loaded.push((hrsrc, handle));
+    if preloaded {
+        module.loaded.push((hrsrc, 0));
+    }
     handle
 }
 

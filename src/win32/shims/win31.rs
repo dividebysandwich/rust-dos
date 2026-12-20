@@ -145,23 +145,27 @@
 //! built-in Windows charges Windows 98 SE's time for converting DIBs
 //! (`gdi32::upload`) and for KERNEL's resource functions
 //! (`win16::resource`). Measured with the same probes on Windows for
-//! Workgroups 3.11 on the 486DX2-66 of those results
-//! (fixtures/probe-gdi-upload and fixtures/probe-win16-resource-time,
-//! each README's "Windows for Workgroups 3.11"):
+//! Workgroups 3.11 on the 486DX2-66 of those results, and on a Pentium
+//! II 350 for the later families (fixtures/probe-gdi-upload and
+//! fixtures/probe-win16-resource-time, each README's "Windows for
+//! Workgroups 3.11"):
 //!
 //! - its GDI matches each colour of a DIB's table to the DC's palette on
-//!   every SetDIBits, CreateDIBitmap, SetDIBitsToDevice and StretchDIBits
-//!   call, 7.47 ms for 256 colours through the default palette where
-//!   Windows 98 SE took 0.25 ms, and 63.9 or 107 ms for a picture of
-//!   416x158 through a palette realized in the DC, where Windows 98 SE
-//!   took 6.84 ms. The shim ([`super::Shim::Win31DibCosts`]) charges a
-//!   Win16 task's calls that time ([`dib_costs`]).
+//!   every SetDIBits, CreateDIBitmap with CBM_INIT, SetDIBitsToDevice and
+//!   StretchDIBits call, 7.47 ms for 256 colours through the default
+//!   palette on the 486 where Windows 98 SE took 0.25 ms, and 63.9 or 107
+//!   ms for a picture of 416x158 through a palette selected in the DC,
+//!   where Windows 98 SE took 6.84 ms. On desktops of 16 and 32 bits a
+//!   pixel the table costs less and the palette nothing. The shim
+//!   ([`super::Shim::Win31DibCosts`]) charges a Win16 task's calls that
+//!   time ([`dib_costs`]).
 //! - its LoadResource of a non-discardable resource of 8,100 bytes or
-//!   more reads it again in 7.14 ms and 64.7 ns a byte, every time, where
-//!   Windows 98 SE took 0.47 ms and 57.9 ns a byte, and the fixed costs
-//!   of FindResource, SizeofResource and LockResource are under half of
-//!   Windows 98's. The shim ([`super::Shim::Win31ResourceCosts`]) charges
-//!   a Win16 task's calls that time (`win16::resource`).
+//!   more read it again in 7.14 ms and 65.0 ns a byte on the 486 in the
+//!   probe's loop, where Windows 98 SE took 0.47 ms and 57.9 ns a byte,
+//!   and the fixed costs of FindResource, SizeofResource and LockResource
+//!   are under half of Windows 98's. The shim
+//!   ([`super::Shim::Win31ResourceCosts`]) charges a Win16 task's calls
+//!   that time (`win16::resource`).
 //!
 //! Konami's NFL Football showed its helmet animation for 971 ms on
 //! Windows for Workgroups 3.11 on that 486, 268 ms on Windows 98 SE, and

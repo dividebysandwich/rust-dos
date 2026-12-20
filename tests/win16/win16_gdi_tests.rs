@@ -1060,8 +1060,8 @@ fn far(code: &mut Code, list: &mut Vec<u16>) {
 }
 
 /// The milliseconds `dib_cost_program` took on a 486 at its speed
-/// (13,569 instructions a ms), on a desktop of 256 colours unless
-/// `deep`, the program given `shims`.
+/// (13,569 instructions a ms), on a desktop of 256 colours, or of 16 bits
+/// a pixel when `deep`, the program given `shims`.
 fn dib_cost_ms(test: &str, call: DibCall, palette: bool, times: u8, shims: Shims) -> u8 {
     dib_cost_ms_at(test, call, palette, times, shims, false)
 }
@@ -1078,9 +1078,11 @@ fn dib_cost_ms_at(
         cpu.model = CpuModel::I486;
         cpu.bus.set_cycles_per_ms(13_569);
         cpu.bus.win32.shims = shims;
-        if !deep {
-            cpu.bus.win32.depth = DesktopDepth::Palette;
-        }
+        cpu.bus.win32.depth = if deep {
+            DesktopDepth::HighColor
+        } else {
+            DesktopDepth::Palette
+        };
     });
     assert!(!log.contains("unimplemented"), "{log}");
     ms
@@ -1094,9 +1096,10 @@ const DIB_COSTS: Shims = Shims::of(&[Shim::Win31DibCosts]);
 /// the default palette, where Windows 98 SE took 0.25 ms; with a palette
 /// of the table's colours realized in the DC it compares each with the
 /// palette's entries up to its own, some 44 ms a call
-/// (fixtures/probe-gdi-upload, `486-trio64-w16-wfw311.txt`). Without the
-/// shim, and with it on a desktop of more colours, where it wasn't
-/// measured, the calls take Windows 98's time, about 1 ms here.
+/// (fixtures/probe-gdi-upload, `486-trio64-w16-wfw311.txt`). On a
+/// desktop of 16 bits a pixel the call took 0.47 ms
+/// (`486-trio64-w16-16-wfw311.txt`). Without the shim the calls take
+/// Windows 98's time, about 1 ms here.
 #[test]
 fn windows_3_1_s_set_dibits_matches_the_colour_table_each_call() {
     let set = DibCall::Set;
@@ -1119,23 +1122,22 @@ fn windows_3_1_s_set_dibits_matches_the_colour_table_each_call() {
     );
     let ms = dib_cost_ms_at("dib_win31_set_deep", set, false, 10, DIB_COSTS, true);
     assert!(
-        ms <= 15,
-        "{ms} ms for ten calls on a desktop of more colours"
+        (4..=6).contains(&ms),
+        "{ms} ms for ten calls on a desktop of 16 bits a pixel"
     );
 }
 
-/// Windows for Workgroups 3.11's CreateDIBitmap matches the table too,
-/// without CBM_INIT: 7.07 ms a call for 256 colours, against the 7.41 ms
-/// of a SetDIBits's match, which the shim charges; Windows 98's took 0.49
-/// ms, which rust-dos doesn't charge. Its SetDIBitsToDevice of RLE8
-/// codes took the conversion's time and 108 ns a pixel more.
+/// Windows for Workgroups 3.11's CreateDIBitmap without CBM_INIT took
+/// 0.11 to 0.55 ms with no bits (`make_dib_empty_` of
+/// `w31-486-trio64-w16-8-wfw311.txt`), or 7.07 ms in a run where KERNEL
+/// grew its heap for each call (#4731); Windows 98's 0.49 ms, which
+/// rust-dos doesn't charge, and the shim adds nothing. Its
+/// SetDIBitsToDevice of RLE8 codes to the window took the conversion's
+/// time and 111 ns a pixel more than the blit.
 #[test]
-fn windows_3_1_s_create_dibitmap_and_set_dibits_to_device_match_it_too() {
+fn windows_3_1_s_set_dibits_to_device_converts_and_create_dibitmap_does_not() {
     let ms = dib_cost_ms("dib_win31_create", DibCall::Create, false, 10, DIB_COSTS);
-    assert!(
-        (71..=77).contains(&ms),
-        "{ms} ms for ten CreateDIBitmap with the shim"
-    );
+    assert!(ms <= 2, "{ms} ms for ten CreateDIBitmap with the shim");
     let ms = dib_cost_ms("dib_98_create", DibCall::Create, false, 10, Shims::NONE);
     assert!(ms <= 2, "{ms} ms for ten CreateDIBitmap without the shim");
     let ms = dib_cost_ms("dib_win31_device", DibCall::ToDevice, false, 10, DIB_COSTS);
