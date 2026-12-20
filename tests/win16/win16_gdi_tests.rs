@@ -1141,7 +1141,7 @@ fn windows_3_1_s_set_dibits_matches_the_colour_table_each_call() {
 }
 
 /// Windows for Workgroups 3.11's CreateDIBitmap without CBM_INIT took
-/// 0.11 to 0.55 ms with no bits (`make_dib_empty_` of
+/// 0.12 to 0.55 ms with no bits (`make_dib_empty_` of
 /// `w31-486-trio64-w16-8-wfw311.txt`), and 7.07 ms in other cases of the
 /// same run (`*_create_empty`, #4731); Windows 98's 0.49 ms, which
 /// rust-dos doesn't charge, and the shim adds nothing. Its

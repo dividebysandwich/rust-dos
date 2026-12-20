@@ -80,8 +80,9 @@ pub enum Shim {
     Win31DibCosts = 7,
     /// KERNEL's FindResource, SizeofResource, LoadResource and
     /// LockResource of a Win16 task take Windows for Workgroups 3.11's
-    /// time, whose LoadResource reads a non-discardable resource of 8,100
-    /// bytes or more again in some 7 ms ([`win31`], `win16::resource`).
+    /// time; LoadResource of a non-discardable resource of 8,100 bytes or
+    /// more is charged some 7 ms on a 486 for reading it again, as the
+    /// probe's loop took ([`win31`], `win16::resource`).
     Win31ResourceCosts = 8,
 }
 

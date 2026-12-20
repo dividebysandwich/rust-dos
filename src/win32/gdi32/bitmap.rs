@@ -1270,14 +1270,18 @@ fn set_bits(
         // number of lines (`p-`'s part_bitmap1_rle8, which returned 1
         // for each).
         let timed = if whole || short { height as u32 } else { n };
-        take_upload_time(cpu, hdc, &header, &info, &codes, 0, timed);
+        let win31 = take_upload_time(cpu, hdc, &header, &info, &codes, 0, timed);
         if rle && lines == 0xFFFF {
             upload::take(cpu, upload::past_end_instructions(cpu.model, dest));
         }
         // The first SetDIBits into the rows of a new bitmap of the
         // display's format takes longer; one into the same rows again
-        // doesn't (first.c's same_half_twice).
-        if dest == upload::Dest::Display {
+        // doesn't (first.c's same_half_twice). Windows for Workgroups
+        // 3.11's took 0.07 ms more into a new bitmap of 416x158 at 8 bits
+        // on the 486 (`make_compatible_set_416x158` against
+        // `make_compatible_` and `set_` of `w31-486-trio64-w16-8-wfw311`),
+        // so its time has none.
+        if dest == upload::Dest::Display && !win31 {
             let ins = upload::first_write_instructions(
                 cpu.model,
                 dc::device_depth(cpu),
@@ -1458,7 +1462,8 @@ pub fn read_dib(
 /// Let the time pass that Windows took to convert `lines` scan lines of
 /// the DIB `info` into the bitmap `into` through `hdc`, its RLE codes
 /// `codes` from scan `start` (`upload`): Windows for Workgroups 3.11's
-/// for a Win16 task with `Shim::Win31DibCosts` (`win31_costs`).
+/// for a Win16 task with `Shim::Win31DibCosts` (`win31_costs`), when it
+/// returns true.
 fn take_upload_time(
     cpu: &mut Cpu,
     hdc: u32,
@@ -1467,7 +1472,7 @@ fn take_upload_time(
     codes: &[u8],
     start: u32,
     lines: u32,
-) {
+) -> bool {
     let dest = upload_dest(cpu, into);
     let mut table = match &into.dib {
         Some(dib) => {
@@ -1502,8 +1507,10 @@ fn take_upload_time(
     } else {
         None
     };
+    let charged = win31.is_some();
     let ins = win31.unwrap_or_else(|| ninety_eight(cpu.model, table));
     upload::take(cpu, ins);
+    charged
 }
 
 /// Whether a Win16 task's conversion into `dest` takes Windows for
