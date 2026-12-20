@@ -13,6 +13,10 @@ detaching the older clears the mapping and leaves the newer wrapper's
 handle in place. Attaching the same wrapper to a second window leaves
 both lookups pointing to that wrapper.
 
+Detach on the temporary wrapper itself clears its handle. FromHandle
+returns that same wrapper with its handle restored. A closed window
+handle also works with Attach and Detach.
+
 On fresh windows, CWnd::DestroyWindow destroys the window but leaves
 the association in place. Detach still returns the handle. After
 destruction by the base destructor the lookup also returns the old

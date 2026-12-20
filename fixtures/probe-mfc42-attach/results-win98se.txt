@@ -9,5 +9,9 @@ null again=0 retains=1 lookup=1
 destroy=1 gone=1 empty=0 temporary=0
 destroy retains=1 lookup=1
 detach after destroy=1
+closed attach=1 handle=1 permanent=1
+closed detach=1
+temporary detach=1 empty=1 alive=1
+temporary same=1 restored=1
 destructor gone=1 lookup removed=0
 done

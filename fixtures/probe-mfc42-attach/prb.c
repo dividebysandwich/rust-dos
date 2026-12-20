@@ -96,6 +96,19 @@ static DWORD __fastcall init(DWORD *self) {
   line("destroy retains=%d lookup=%d",a[8]==ptr(w),
        one(2864,NULL,w)==ptr(a));
   line("detach after destroy=%d",zero(2463,a)==ptr(w));
+  result=one(1651,a,w);
+  line("closed attach=%u handle=%d permanent=%d",result,
+       a[8]==ptr(w),one(2864,NULL,w)==ptr(a));
+  line("closed detach=%d",zero(2463,a)==ptr(w));
+  w=make();
+  temp=one(2864,NULL,w);
+  result=zero(2463,(void *)temp);
+  line("temporary detach=%d empty=%d alive=%d",result==ptr(w),
+       !((DWORD *)temp)[8],!!IsWindow(w));
+  result=one(2864,NULL,w);
+  line("temporary same=%d restored=%d",result==temp,
+       ((DWORD *)result)[8]==ptr(w));
+  DestroyWindow(w);
   one(1651,b,other);
   zero(818,b);
   line("destructor gone=%d lookup removed=%d",!IsWindow(other),

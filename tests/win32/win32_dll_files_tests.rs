@@ -2606,11 +2606,28 @@ fn mfc42_attach_and_detach_preserve_the_window_and_temporary_wrapper() {
             a.pop(edx)?;
             a.cmp(eax, edx)?;
             check(a, false, 6)?;
+            // Detach the temporary wrapper itself, then look it up.
+            a.mov(ebp, edx)?;
+            method(a, 2463, false)?;
+            a.cmp(dword_ptr(ebp + 32), 0)?;
+            a.sete(al)?;
+            a.movzx(eax, al)?;
+            a.push(eax)?;
+            method(a, 2864, true)?;
+            a.cmp(eax, ebp)?;
+            a.sete(cl)?;
+            a.pop(edx)?;
+            a.and(dl, cl)?;
+            a.cmp(dword_ptr(ebp + 32), esi)?;
+            a.sete(cl)?;
+            a.and(dl, cl)?;
+            a.cmp(dl, 1)?;
+            check(a, false, 7)?;
             a.push(ebx)?;
             a.call(l.import("ExitProcess"))
         },
     );
-    assert_eq!(run("mfc42_attach", None, &[], exe), 127);
+    assert_eq!(run("mfc42_attach", None, &[], exe), 255);
 }
 
 /// An installed runtime can have more exports than the fallback.

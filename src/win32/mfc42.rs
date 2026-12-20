@@ -1547,10 +1547,12 @@ fn from_handle(cpu: &mut Cpu, handle: u32, map: u32) -> Option<u32> {
         return Some(get(cpu, node + 4));
     }
     if let Some(node) = find_node(cpu, temp, handle) {
-        // Detach clears both HDC fields. A subsequent lookup returns
-        // the same temporary wrapper with its handles restored.
+        // Detach clears the HWND or both HDC fields. A subsequent
+        // lookup returns the same wrapper with its handles restored.
         let obj = get(cpu, node + 4);
-        if map == DCS {
+        if map == WINDOWS {
+            put(cpu, obj + 32, handle);
+        } else if map == DCS {
             put(cpu, obj + 4, handle);
             put(cpu, obj + 8, handle);
         }
