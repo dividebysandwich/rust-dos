@@ -524,6 +524,9 @@ mod engine {
         /// a block went stale or wrote over itself (see
         /// `block::WATCH_AFTER`).
         pokes: HashMap<u32, Box<[u8]>>,
+        /// The blocks that start in each physical page, to find where a
+        /// block that starts inside another stops (`Engine::stop_for`).
+        starts: HashMap<u32, Vec<u32>>,
         /// The timer deadline a block didn't fit before: the interpreter
         /// runs the instructions up to it, and translating a block at each
         /// would fill the memory with blocks that start anywhere.
@@ -573,6 +576,7 @@ mod engine {
                 returns,
                 return_blocks: vec![0; 1 << RETURN_BITS].into_boxed_slice(),
                 pokes: HashMap::new(),
+                starts: HashMap::new(),
                 stepping_to: None,
                 model,
                 ram_len,
@@ -586,6 +590,7 @@ mod engine {
             self.blocks.clear();
             self.free.clear();
             self.map.clear();
+            self.starts.clear();
             self.none.fill(None);
             self.front.fill(Front::EMPTY);
             self.returns.fill(Return::NONE);
@@ -683,8 +688,9 @@ mod engine {
             let next = if backend::TAIL { Self::next_page(cpu, at) } else { None };
             let ram = cpu.bus.ram();
             let page_gen = &cpu.bus.page_gen;
+            let stop = if single { None } else { self.stop_for(key) };
             let mut data =
-                BlockData::build(at, ram, page_gen, max, pokes, backend::TAIL, next, side)?;
+                BlockData::build(at, ram, page_gen, max, pokes, backend::TAIL, next, stop, side)?;
             // 16-bit code with 32-bit operands or addresses was written
             // for a 386 (`Cpu::code386`), as the interpreter counts where
             // it decodes. The block keeps its count for when it is found
@@ -810,8 +816,43 @@ mod engine {
                 self.blocks[index as usize] = Some(block);
             }
             self.map.insert(key, index);
+            self.starts.entry(key.phys >> 12).or_default().push(index);
             self.front[key.index()] = Front { key, index: index + 1, code: base };
             Some(index)
+        }
+
+        /// Where a block for `key` stops: before the next place a block
+        /// starts in its page, if it starts inside another block of its
+        /// mode, else where it would anyway (None).
+        ///
+        /// Execution comes back to the middle of a block's code after the
+        /// interpreter ran up to a timer deadline the block didn't fit
+        /// before, and when Windows switches back to a thread, or an
+        /// interrupt returns, at whatever instruction it was at. A block
+        /// from there would hold the same code as the block around it, up
+        /// to `MAX_BLOCK` instructions of it, and over time one would start
+        /// at almost every instruction of a program's busy code, many times
+        /// the memory of the code once: IGI 2's sound thread, decoding MP3
+        /// in long runs of x87 code, filled the code memory every minute
+        /// or two, and threw all the blocks away (#3912). Stopped at the
+        /// next block, such blocks divide the code between them instead.
+        fn stop_for(&self, key: Key) -> Option<u32> {
+            let (mut inside, mut next) = (false, None::<u32>);
+            for &index in self.starts.get(&(key.phys >> 12))? {
+                let Some(block) = &self.blocks[index as usize] else { continue };
+                if block.key.mode != key.mode {
+                    continue;
+                }
+                let start = block.key.phys;
+                // SAFETY: owned by the block, which is live.
+                let len = unsafe { block.data.as_ref() }.len;
+                if start < key.phys && key.phys - start < len {
+                    inside = true;
+                } else if start > key.phys {
+                    next = Some(next.map_or(start, |n| n.min(start)));
+                }
+            }
+            if inside { next } else { None }
         }
 
         /// Link block `from` to block `to`, which the execution loop is about
@@ -935,6 +976,15 @@ mod engine {
                 }
             }
             self.map.remove(&block.key);
+            let page = block.key.phys >> 12;
+            if let Some(list) = self.starts.get_mut(&page) {
+                if let Some(at) = list.iter().position(|&i| i == index) {
+                    list.swap_remove(at);
+                }
+                if list.is_empty() {
+                    self.starts.remove(&page);
+                }
+            }
             let slot = block.key.index();
             if self.front[slot].index == index + 1 {
                 self.front[slot] = Front::EMPTY;

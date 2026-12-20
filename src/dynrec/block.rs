@@ -183,8 +183,10 @@ impl BlockData {
     /// the physical address of the next page, all in `ram`, its last
     /// instruction may run on into that page (see `crosses`). The block
     /// goes on after the conditional jumps that `side` says its code takes,
-    /// up to `SIDE_EXITS` of them that leave it. None if no block can start
-    /// there: the interpreter runs that instruction itself.
+    /// up to `SIDE_EXITS` of them that leave it, and stops before the
+    /// instruction at the physical address `stop`, where another block
+    /// starts. None if no block can start there: the interpreter runs that
+    /// instruction itself.
     #[allow(clippy::too_many_arguments)]
     pub fn build(
         at: &At,
@@ -194,6 +196,7 @@ impl BlockData {
         watch: Option<&[u8]>,
         tail: bool,
         next: Option<u32>,
+        stop: Option<u32>,
         side: impl Fn(&Instruction) -> bool,
     ) -> Option<BlockData> {
         // Jumps forward in the page may stay in the block; where too many
@@ -202,7 +205,7 @@ impl BlockData {
         // starts a block of its own: the block stops before it.
         let mut max = max;
         loop {
-            let data = Self::build_up_to(at, ram, page_gen, max, watch, tail, next, &side)?;
+            let data = Self::build_up_to(at, ram, page_gen, max, watch, tail, next, stop, &side)?;
             let n = data.count();
             let back = (0..n).filter_map(|ix| {
                 let t = jump_target(&data.instrs[ix])?;
@@ -230,6 +233,7 @@ impl BlockData {
         watch: Option<&[u8]>,
         tail: bool,
         next: Option<u32>,
+        stop: Option<u32>,
         side: &impl Fn(&Instruction) -> bool,
     ) -> Option<BlockData> {
         let next = next.filter(|_| tail);
@@ -244,6 +248,9 @@ impl BlockData {
         let (mut off, mut eip, mut sides) = (page_off, at.eip, 0);
         let end = if tail { 0x1000 } else { 0x1000 - PAGE_TAIL };
         while off < end && eip as u64 + PAGE_TAIL as u64 - 1 <= at.cs_limit as u64 {
+            if !instrs.is_empty() && stop == Some(page_phys as u32 + off) {
+                break;
+            }
             decoder.set_position(off as usize).unwrap();
             decoder.set_ip(eip as u64);
             let mut instr = decoder.decode();
