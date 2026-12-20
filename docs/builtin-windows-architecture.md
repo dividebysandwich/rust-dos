@@ -479,11 +479,13 @@ against that DLL's results in `undname_vc6.txt`).
   fills the standard CCommandLineInfo fields. See the name and
   controls probes in `fixtures/probe-mfc42-*`.
 
-  The dialog procedure looks up button clicks in the derived message
-  map and its base maps before calling virtual OnOK or OnCancel
-  through the stock entries. CWnd delegates to USER32. SetWindowPos
-  accepts the four z-order objects exported by ordinal, including
-  the one LEGO Island uses to size its configuration dialog.
+  The modal procedure looks up code-zero commands in the derived
+  message map and its ancestors. This covers button clicks and
+  posted commands, including inclusive ID ranges for signature 12
+  (no arguments). The stock entries call virtual OnOK or OnCancel.
+  DefDlgProc posts Cancel for WM_CLOSE. SetWindowPos accepts the
+  four z-order objects exported by ordinal, including the one LEGO
+  Island uses to size its configuration dialog.
 
   The modal loop handles posted OK and Cancel commands and the selector's
   clicks. DDX_Control subclasses the dialog's control until it goes away.

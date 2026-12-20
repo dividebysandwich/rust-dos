@@ -56,12 +56,16 @@ before splash=0 embedded=1 automated=1 action=4 [file|||]
 extra splash=0 embedded=1 automated=1 action=4 [file|||]
 exchange self=1 save=0 dlg=1
 returned save=0
+before 6377 above=1 topmost=0
 peer=1 above=0 topmost=0 xy=20,40
 order 6377 handle=1 table=1 success=1 size=280x150
+before 6378 above=1 topmost=1
 peer=1 above=1 topmost=0 xy=21,41
 order 6378 handle=-2 table=1 success=1 size=281x151
+before 6379 above=0 topmost=0
 peer=1 above=1 topmost=0 xy=22,42
 order 6379 handle=0 table=1 success=1 size=282x152
+before 6380 above=0 topmost=0
 peer=1 above=1 topmost=1 xy=23,43
 order 6380 handle=-1 table=1 success=1 size=283x153
 nomove xy=23,43 size=280x150
@@ -83,8 +87,15 @@ clear=0
 first radio=1,0
 radio=0,1
 getter radio=0,1 missing=0
+missing check error=6789
+missing radio error=6789
+detached enable=0 error=6789
+detached text error=6789
+unchanged text=1 enabled=1 checks=0,0,1
 stock map=1 base=1 entries=1
 parent present=1 distinct=1
+ancestor 1 commands=0 close=0 base=1
+ancestor 2 commands=0 close=0 base=1
 command code=0 id=1 end=1 sig=12
 direct=0 virtual=0
 command code=0 id=2 end=2 sig=12
@@ -106,6 +117,17 @@ modal=1
 exchange self=1 save=0 dlg=1
 returned save=0
 cancel override=2
+modal=2
+exchange self=1 save=0 dlg=1
+returned save=0
+nonclick OK Cancel
+posting commands
+custom command
+range command
+range command
+range command
+finished commands
+map Cancel
 modal=2
 unbalanced=0
 done

@@ -1,7 +1,7 @@
 #include <windows.h>
 static HANDLE file;
 static HMODULE mfc;
-static int imbalance;
+static int imbalance, trace_error;
 static DWORD app[256], dlg[64], av[41], dv[55];
 static void line(char *fmt, ...) {
   char text[512];
@@ -31,6 +31,7 @@ static DWORD invoke(DWORD target, void *self, DWORD a, DWORD b, DWORD c) {
              || target == fn(4055) || target == fn(6242)
              || target == fn(2642) || target == fn(6199) ? 1 : 0;
 
+  if (trace_error) SetLastError(6789);
   __asm {
         mov saved, esp
         cmp argc, 3
@@ -186,6 +187,31 @@ static DWORD WINAPI parent(void) { return (DWORD)parent_map; }
 static DWORD WINAPI base(void) { return original_map; }
 static DWORD __fastcall get_map(DWORD *self) { return (DWORD)map; }
 
+static int above(HWND target, HWND peer) {
+  HWND cursor;
+  for (cursor = GetWindow(target, GW_HWNDNEXT); cursor;
+       cursor = GetWindow(cursor, GW_HWNDNEXT))
+    if (cursor == peer) return 1;
+  return 0;
+}
+static void __fastcall menu(DWORD *self) { line("custom command"); }
+static void __fastcall range(DWORD *self) { line("range command"); }
+static void __fastcall cancel_map(DWORD *self) {
+  line("map Cancel");
+  invoke(fn(4376), self, 0, 0, 0);
+}
+static void __fastcall cancel_virtual(DWORD *self) { line("virtual Cancel"); }
+static void __fastcall ok_virtual(DWORD *self) { line("virtual OK"); }
+static void __fastcall finish(DWORD *self) {
+  line("finished commands");
+}
+static DWORD commands[][6] = {
+  {WM_COMMAND, 0, IDCANCEL, IDCANCEL, 12, (DWORD)cancel_map},
+  {WM_COMMAND, 0, 111, 111, 12, (DWORD)menu},
+  {WM_COMMAND, 0, 120, 122, 12, (DWORD)range},
+  {WM_COMMAND, 0, 130, 130, 12, (DWORD)finish},
+  {0}
+};
 static void check_order(DWORD *self) {
   typedef BOOL (__fastcall *Position)(DWORD *, DWORD, DWORD *, int, int,
                                       int, int, UINT);
@@ -203,19 +229,19 @@ static void check_order(DWORD *self) {
       continue;
     }
     int i = ord - 6377;
-    HWND cursor;
-    int above = 0;
     if (ord == 6378)
       SetWindowPos(target, HWND_TOPMOST, 0, 0, 0, 0,
                    SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
     SetWindowPos(peer, HWND_TOP, 0, 0, 0, 0, SWP_NOACTIVATE | SWP_NOSIZE);
+    if (ord == 6377)
+      SetWindowPos(target, HWND_TOP, 0, 0, 0, 0,
+                   SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+    line("before %u above=%d topmost=%d", ord, above(target, peer),
+         !!(GetWindowLongA(target, GWL_EXSTYLE) & WS_EX_TOPMOST));
     ok = position(self, 0, wrapper, 20 + i, 40 + i, 280 + i, 150 + i,
                   SWP_NOACTIVATE);
-    for (cursor = GetWindow(target, GW_HWNDNEXT); cursor;
-         cursor = GetWindow(cursor, GW_HWNDNEXT))
-      if (cursor == peer) { above = 1; break; }
     GetWindowRect(target, &r);
-    line("peer=%d above=%d topmost=%d xy=%d,%d", !!peer, above,
+    line("peer=%d above=%d topmost=%d xy=%d,%d", !!peer, above(target, peer),
          !!(GetWindowLongA(target, GWL_EXSTYLE) & WS_EX_TOPMOST),
          r.left, r.top);
 
@@ -235,6 +261,29 @@ static DWORD __fastcall init_dialog(DWORD *self) {
   DWORD *control, a, b;
   char text[32];
   invoke(fn(4710), self, 0, 0, 0);
+  if (ok == 3) {
+    original_map = invoke(dv[12], self, 0, 0, 0);
+    map[0] = (DWORD)base;
+    map[1] = (DWORD)commands;
+    dv[12] = (DWORD)get_map;
+    dv[51] = (DWORD)ok_virtual;
+    dv[52] = (DWORD)cancel_virtual;
+    line("nonclick OK Cancel");
+    SendMessageA(window, WM_COMMAND, MAKEWPARAM(IDOK, BN_DOUBLECLICKED),
+                 (LPARAM)GetDlgItem(window, IDOK));
+    SendMessageA(window, WM_COMMAND, MAKEWPARAM(IDCANCEL, BN_DOUBLECLICKED),
+                 (LPARAM)GetDlgItem(window, IDCANCEL));
+    line("posting commands");
+    PostMessageA(window, WM_COMMAND, 111, 0);
+    PostMessageA(window, WM_COMMAND, 119, 0);
+    PostMessageA(window, WM_COMMAND, 120, 0);
+    PostMessageA(window, WM_COMMAND, 121, 0);
+    PostMessageA(window, WM_COMMAND, 122, 0);
+    PostMessageA(window, WM_COMMAND, 123, 0);
+    PostMessageA(window, WM_CLOSE, 0, 0);
+    PostMessageA(window, WM_COMMAND, 130, 0);
+    return TRUE;
+  }
   if (ok == 2) {
     original_map = invoke(dv[12], self, 0, 0, 0);
     map[0] = (DWORD)base;
@@ -282,6 +331,26 @@ static DWORD __fastcall init_dialog(DWORD *self) {
        IsDlgButtonChecked(window, 103));
   line("getter radio=%d,%d missing=%d", invoke(fn(4055), self, 102, 0, 0),
        invoke(fn(4055), self, 103, 0, 0), invoke(fn(4055), self, 999, 0, 0));
+  {
+    DWORD detached[64];
+    invoke(fn(567), detached, 0, 0, 0);
+    trace_error = 1;
+    invoke(fn(1779), self, 999, 1, 0);
+    line("missing check error=%u", GetLastError());
+    invoke(fn(1783), self, 990, 999, 999);
+    line("missing radio error=%u", GetLastError());
+    a = invoke(fn(2642), detached, FALSE, 0, 0);
+    line("detached enable=%u error=%u", a, GetLastError());
+    invoke(fn(6199), detached, (DWORD)"Detached", 0, 0);
+    line("detached text error=%u", GetLastError());
+    trace_error = 0;
+    invoke(fn(692), detached, 0, 0, 0);
+    GetWindowTextA(button, text, sizeof(text));
+    line("unchanged text=%d enabled=%d checks=%u,%u,%u",
+         !lstrcmpA(text, "Updated"), IsWindowEnabled(button),
+         IsDlgButtonChecked(window, 101), IsDlgButtonChecked(window, 102),
+         IsDlgButtonChecked(window, 103));
+  }
   original_map = invoke(dv[12], self, 0, 0, 0);
   {
     DWORD *stock = (DWORD *)original_map;
@@ -290,7 +359,21 @@ static DWORD __fastcall init_dialog(DWORD *self) {
          !!item);
     if (stock && stock[0]) {
       DWORD *ancestor = ((DWORD *(WINAPI *)(void))stock[0])();
+      int depth;
       line("parent present=%d distinct=%d", !!ancestor, ancestor != stock);
+      for (depth = 1; ancestor && depth <= 8; ++depth) {
+        DWORD *e = (DWORD *)ancestor[1];
+        int buttons = 0, close = 0;
+        while (e && e[4]) {
+          if (e[0] == WM_COMMAND && e[1] == 0) ++buttons;
+          if (e[0] == WM_CLOSE) ++close;
+          e += 6;
+        }
+        line("ancestor %d commands=%d close=%d base=%d", depth, buttons,
+             close, !!ancestor[0]);
+        if (!ancestor[0]) break;
+        ancestor = ((DWORD *(WINAPI *)(void))ancestor[0])();
+      }
     }
     while (item && item[4]) {
       if (item[0] == WM_COMMAND)
@@ -337,7 +420,7 @@ static DWORD __fastcall init_dialog(DWORD *self) {
 }
 static DWORD __fastcall init_instance(DWORD *self) {
   parse();
-  for (ok = 0; ok <= 2; ++ok) {
+  for (ok = 0; ok <= 3; ++ok) {
     invoke(fn(324), dlg, 105, 0, 0);
     copy_words(dv, (void *)dlg[0], sizeof dv);
     original_get_map = dv[12];

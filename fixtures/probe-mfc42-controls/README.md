@@ -16,10 +16,10 @@ set after DDE. The helper logs the state before and after each call.
 
 The system ANSI MFC42.DLL reports file version 6.0.8447.0. Before
 constructing the application, the helper reads the handle at offset
-32 and checks for a vtable in each z-order object. It places a peer
-window above the dialog before testing each order, setting the
-dialog topmost first for the not-topmost case. It varies position
-and size, records relative order and WS_EX_TOPMOST, then checks
+32 and checks for a vtable in each z-order object. It starts above
+a peer for Bottom, topmost for NotTopMost and below the peer for
+Top and TopMost. It varies position and size, recording relative
+order and WS_EX_TOPMOST before and after each call, then checks
 that SWP_NOMOVE preserves position. Ordinal 6379 has no export
 named CWnd_wndTop.
 
@@ -36,10 +36,22 @@ the virtual slots. See also the virtual dispatch checks in
 `fixtures/probe-mfc42-dialog`. A derived handler receives two
 checkbox clicks, then a parent entry receives a third. The derived
 entry wins when both match. A double-click notification and an
-unmatched radio click leave the counts unchanged. The final dialog
+unmatched radio click leave the counts unchanged. The third dialog
 intercepts a Cancel click, restores the stock map and posts Cancel.
-The last line before completion counts calls whose explicit
-arguments did not balance.
+
+Neither of the two ancestor maps has a code-zero command or Close
+entry. The last dialog distinguishes a derived Cancel binding from
+virtual OnCancel. Double-click notifications for OK and Cancel invoke
+neither handler. One posted custom command and three of the five
+IDs around an inclusive range reach signature-12 handlers. The marker
+posted after WM_CLOSE runs before the derived Cancel binding. The
+binding calls stock OnCancel to end the modal loop. The last line
+before completion counts calls whose arguments did not balance.
+
+For a missing checkbox, a range containing no radio controls, and
+EnableWindow and SetWindowText on a detached CWnd, last error stays
+at the input value 6789. The helper also checks that the original
+control states and caption are unchanged.
 
 Use an x86 Visual Studio 2019 developer shell. In PowerShell set
 `$root` to the checkout, `$build` to an empty build folder, `$box`

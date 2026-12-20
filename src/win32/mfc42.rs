@@ -187,6 +187,8 @@ static APIS: &[Api] = &[
     api("DialogParentMap", 0, 0, dialog_parent_map),
     api("DialogOkCommand", 0, 0, dialog_ok_command),
     api("DialogCancelCommand", 0, 0, dialog_cancel_command),
+    api("DialogTargetMap", 0, 0, dialog_target_map),
+    api("DialogEndMap", 0, 0, |_, _| Some(0)),
 ];
 
 // The ANSI runtime shares allocations with MSVCRT. A caller can
@@ -403,7 +405,9 @@ fn dialog_proc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         let at_origin = u32::from(rect.left == 0 && rect.top == 0);
         return task::start(cpu, task::MFC42, vec![INIT, lp, at_origin], 0);
     }
-    if msg != 0x111 && msg != 0x10 {
+    // Leave WM_CLOSE to DefDlgProcA. It posts IDCANCEL after
+    // pending commands, so the derived map can intercept it.
+    if msg != 0x111 {
         return Some(0);
     }
     let Some(vars) = task::running_vars(cpu, task::MFC42, |v| {
@@ -419,11 +423,8 @@ fn dialog_proc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     // pumped. A posted command and a button click differ here.
     let last = user32::dialog::pumped_wparam(cpu, window).unwrap_or(0);
     put(cpu, state() + 0x1110, last);
-    if msg == 0x10 {
-        return task::start(cpu, task::MFC42, vec![COMMAND, dlg, 52], 0);
-    }
     let id = wp & 0xffff;
-    if wp >> 16 == 0 && (lp != 0 || matches!(id, 1 | 2)) {
+    if wp >> 16 == 0 {
         return task::start(cpu, task::MFC42, vec![BUTTON, dlg, id], 0);
     }
     Some(0)
@@ -649,11 +650,18 @@ fn dialog_item(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 
 fn enable_window(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let window = hwnd(cpu, cpu.ecx());
+    // A detached wrapper leaves last error alone for both methods.
+    if window == 0 {
+        return Some(0);
+    }
     user32::window::enable_window(cpu, &[window, args[0]])
 }
 
 fn set_window_text(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let window = hwnd(cpu, cpu.ecx());
+    if window == 0 {
+        return Some(0);
+    }
     user32::window::set_window_text(cpu, &[window, args[0]])
 }
 
@@ -691,11 +699,22 @@ fn dialog_map(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
 }
 
 fn dialog_parent_map(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
-    // No inherited CWnd button bindings in this subset. Point at
-    // the same zero terminator that follows the two dialog entries.
+    // Neither ancestor handles code-zero commands or WM_CLOSE.
+    // Share the terminator after the dialog entries. Other message
+    // families are outside this modal command map.
     let parent = state() + 0x890;
+    let base = address(cpu, "DialogTargetMap");
+    put(cpu, parent, base);
     put(cpu, parent + 4, state() + 0x878);
     Some(parent)
+}
+
+fn dialog_target_map(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
+    let target = state() + 0x898;
+    let base = address(cpu, "DialogEndMap");
+    put(cpu, target, base);
+    put(cpu, target + 4, state() + 0x878);
+    Some(target)
 }
 
 fn dialog_ok_command(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
@@ -710,9 +729,9 @@ fn dialog_exchange(_: &mut Cpu, _: &[u32]) -> Option<u32> {
     Some(0)
 }
 
-// A derived message map can handle a button by its control ID.
-// BN_CLICKED calls a void member with no arguments, after the
-// checkbox has changed state (fixtures/probe-mfc42-controls).
+// Signature 12 calls a void member without arguments for both
+// BN_CLICKED and posted commands. The ID range includes both ends
+// (fixtures/probe-mfc42-controls).
 fn button_command(cpu: &mut Cpu, t: &mut Task, map: u32) -> Next {
     let dlg = t.var(1);
     let id = t.var(2);
@@ -731,8 +750,8 @@ fn button_command(cpu: &mut Cpu, t: &mut Task, map: u32) -> Next {
         if signature == 12
             && get(cpu, entry) == 0x111
             && get(cpu, entry.wrapping_add(4)) == 0
-            && get(cpu, entry.wrapping_add(8)) == id
-            && get(cpu, entry.wrapping_add(12)) == id
+            && get(cpu, entry.wrapping_add(8)) <= id
+            && get(cpu, entry.wrapping_add(12)) >= id
         {
             let handler = get(cpu, entry.wrapping_add(20));
             cpu.set_ecx(dlg);

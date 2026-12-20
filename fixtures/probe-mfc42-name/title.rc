@@ -1,4 +1,10 @@
 STRINGTABLE
 BEGIN
+#if defined(EMPTY_TITLE)
+  0xE001 "Neighbor"
+#elif defined(ACCENT_TITLE)
+  0xE000 L"Caf\x00e9"
+#else
   0xE000 "Resource name"
+#endif
 END

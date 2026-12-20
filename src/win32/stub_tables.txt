@@ -6644,6 +6644,8 @@ CCommandLineInfo_ParseParam
 DialogParentMap
 DialogOkCommand
 DialogCancelCommand
+DialogTargetMap
+DialogEndMap
 
 MODULE KERNEL
 CallReturn16

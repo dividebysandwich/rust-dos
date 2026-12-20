@@ -35,13 +35,16 @@ static void check(char *step) {
   DWORD *s = (DWORD *)invoke(1168, NULL);
   char *name = (char *)s[4];
   DWORD i;
+  char *field = (char *)app[31];
+  if (name && !lstrcmpA(name, "Caf\xe9")) name = "Cafe-acute";
+  if (field && !lstrcmpA(field, "Caf\xe9")) field = "Cafe-acute";
   line("%s app=%d name=%s input=%d", step, s[1] == (DWORD)app,
        name ? name : "(none)", name == supplied);
-  line("field124=%s input=%d", app[31] ? (char *)app[31] : "(none)",
+  line("field124=%s input=%d", field ? field : "(none)",
        app[31] == (DWORD)supplied);
   if (name)
     for (i = 0; i < 48; ++i)
-      if (app[i] == (DWORD)name) line("shared at %u", i * 4);
+      if (app[i] == s[4]) line("shared at %u", i * 4);
 }
 static DWORD __fastcall init_app(DWORD *self) {
   check("init app");
@@ -72,6 +75,9 @@ void start(void) {
   char both_cmd[] = "C:\\TITLE.EXE explicit";
   char empty_cmd[] = "C:\\TITLE.EXE empty";
   char multi_cmd[] = "C:\\MiXeD.Part.exe multi";
+  char blank_cmd[] = "C:\\BLANK.EXE blank";
+  char accent_cmd[] = "C:\\ACCENT.EXE accent";
+  char early_cmd[] = "C:\\PRB.EXE early";
   while (*cmd && *cmd != ' ') ++cmd;
   while (*cmd == ' ') ++cmd;
   file = CreateFileA("C:\\PRB.TXT", GENERIC_WRITE, FILE_SHARE_WRITE, NULL,
@@ -84,6 +90,9 @@ void start(void) {
     child(empty_cmd);
     if (!CopyFileA("C:\\PRB.EXE", "C:\\MiXeD.Part.exe", TRUE)) ExitProcess(5);
     child(multi_cmd);
+    child(blank_cmd);
+    child(accent_cmd);
+    child(early_cmd);
   }
   SetFilePointer(file, 0, NULL, FILE_END);
   mfc = LoadLibraryA("MFC42.DLL");
@@ -112,8 +121,10 @@ void start(void) {
   check("before");
   if (!lstrcmpA(cmd, "empty")) supplied[0] = 0;
   invoke(561, !lstrcmpA(cmd, "explicit") || !lstrcmpA(cmd, "empty")
+              || !lstrcmpA(cmd, "early")
                ? supplied : NULL);
   check("ctor");
+  if (!lstrcmpA(cmd, "early")) goto destroy;
   for (i = 0; i < 41; ++i) av[i] = ((DWORD *)app[0])[i];
   av[35] = (DWORD)init_app;
   av[22] = (DWORD)init_instance;
@@ -121,6 +132,7 @@ void start(void) {
   ((DWORD(WINAPI *)(HMODULE, DWORD, char *, DWORD))fn(1576))(
       GetModuleHandleA(NULL), 0, "", 1);
   check("return");
+destroy:
   invoke(815, NULL);
   line("after dtor app cleared=%d name cleared=%d",
        !((DWORD *)invoke(1168, NULL))[1], !((DWORD *)invoke(1168, NULL))[4]);
