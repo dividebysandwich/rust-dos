@@ -433,6 +433,7 @@ static APIS: &[Api] = &[
         init_array(cpu, obj)
     }),
     api("DeleteCObArray", 0, 1, |cpu, args| drop_array(cpu, args[0] & 1 != 0)),
+    api("AFX_CLASSINIT_ctor", 266, 1, register_runtime_class),
     api("CFile_ctor", 353, 2, disk::open),
     api("CFile_dtor", 665, 0, disk::close),
     api("CFile_Close", 1979, 0, disk::close),
@@ -506,6 +507,18 @@ fn get(cpu: &mut Cpu, p: u32) -> u32 {
 fn put(cpu: &mut Cpu, p: u32, v: u32) {
     cpu.bus.guest_write_32(p, v)
 }
+
+// The module points to the newest CRuntimeClass. The last field of
+// each record links to the previous head. The receiver stays intact.
+// See fixtures/probe-mfc42-registration on both Windows 98 runtimes.
+fn register_runtime_class(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let head = state() + 32;
+    let previous = get(cpu, head);
+    put(cpu, args[0].wrapping_add(20), previous);
+    put(cpu, head, args[0]);
+    Some(cpu.ecx())
+}
+
 fn module_state(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
     let s = state();
     if get(cpu, s + 8) == 0 {

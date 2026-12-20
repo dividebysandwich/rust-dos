@@ -432,3 +432,88 @@ the run's overlay of C: afterwards.
 | exitask | wait_frame | 51570000010 | 2236116384 | 10 |
 | savegame | wait_frame | 52090000010 | 2236140087 | 10 |
 | prompt | wait_frame | 52610000010 | 2236160648 | 10 |
+
+## Reference: the helmet animation on Windows for Workgroups 3.11
+
+How long the helmet animation after the Konami logo shows on Windows
+for Workgroups 3.11 on a 486DX2-66, in 86Box. #4730's game check
+compares rust-dos's span with this one. The files are in `wfw311/`.
+
+    sh wfw311/build.sh
+    rust-dos-lock exclusive --wait 600 --name nfl-wfw311-span -- \
+        python wfw311/capture.py --box 86BOX_EXE --machine MACHINE \
+        --installed DIR --runner wfw311/NFLRUN16.EXE --out OUT
+    python wfw311/span.py OUT/changes.txt
+
+The span is a timing measurement, so `capture.py` runs alone on a
+quiet machine, under the run lock taken exclusive (AGENTS.md, "The run
+lock"); exit code 3 means it didn't run.
+
+- **The machine:** a kept 86Box 6.0 machine (build 9001): Lucky Star
+  LS-486E, Intel 486DX2 at 66 MHz with the dynamic recompiler, 32 MB,
+  S3 Trio64 PCI with S3's Windows 3.1 driver 1.70.04 at 640x480 and
+  256 colours, the disk on the board's IDE at 86Box's `1997_5400rpm`
+  speed, no sound card. MS-DOS 6.22 and WfW 3.11 (English OEM) as
+  their setups left them, with SMARTDrive and 32-bit file access.
+  `MACHINE` is its folder (`86box.cfg`, `nvr/`, the disk image), which
+  `capture.py` copies to `OUT` and never changes. Each log's header
+  gives the XXH3-128 of its `86box.cfg` and disk image.
+- **The game:** `DIR` is the folder NFL's setup installed to C:, as
+  for the scenes above, checked against `files.json`. `capture.py`
+  writes the files of its `NFL\` folder to `C:\NFL` on the copy's disk.
+- **What runs:** `NFLRUN16.EXE` (`nflrun16.c`, built with Open Watcom
+  2.0 by `build.sh`; XXH3-128 `78410b5cf18e22406bdb8ea864ffac87`) is
+  started from WIN.INI's `run=` line. It waits 20 s, writes "done" to
+  `C:\NFLRUN.LOG`, waits 15 s more, starts `C:\NFL\NFL.EXE` in
+  `C:\NFL` and ends. No input is given.
+- **How it is timed:** once the log on the copy's disk says "done",
+  `capture.py` copies the emulated screen's part of 86Box's window
+  with BitBlt as fast as it can for 30 s (a grab every 1.1 to 1.2 ms)
+  and hashes each grab. It logs every change of that picture with the
+  host's time, and the time of the grab before, between which the
+  change came, and at each change copies 86Box's toolbar, which shows
+  its speed. 86Box runs with Qt's display scaling off
+  (`QT_ENABLE_HIGHDPI_SCALING=0`), so it draws the screen at 1:1 on a
+  host display at any scale, and the hashes are those of the game's own
+  pixels. 86Box keeps its machine at the host's pace, so these times
+  are the machine's. `helmets.txt` names the 13 helmet frames, the
+  game's black window before them and its white window after them;
+  `span.py` takes the span from the first picture that shows a helmet
+  to the first that shows the white coming, as #4730 counts it in
+  rust-dos.
+- **Limits:** 86Box puts a new picture in its window only at the
+  emulated screen's refresh, 60 times a second, so each edge is seen up
+  to one refresh (16.7 ms) after the game drew it, as on a real monitor.
+  The grabs read what the host's screen shows, so 86Box's window has to
+  stay uncovered and keep its size and place while they run (the script
+  stops if the window moves). Nothing checks 86Box's speed: its
+  toolbar's speed reading, seen in the script's local pictures of the
+  toolbar, was looked at by eye. It changes about once a second, so it
+  can miss a short slowdown. The pictures stay outside the repository.
+
+### Results
+
+Six runs from a checkout of a86221351, with 86Box 6.0 (build 9001) and
+ROM set 6.0, `NFLRUN16.EXE` with the XXH3-128 above, and the machine's
+`86box.cfg` and disk image with the hashes in each log's header. Each
+ran alone on a quiet host, under the run lock taken exclusive, with no
+cargo, rustc or rust-dos process running at its start or end. Logs are
+in `wfw311/results/`. Every run shows the same 13 helmet frames by
+hash, with one or two pictures caught while the game drew a frame.
+
+| Run | First helmet picture (ms) | First picture after them (ms) | Span (ms) |
+|---|---|---|---|
+| 1 | 12851.5 | 13823.2 | 971.7 |
+| 2 | 12917.3 | 13888.7 | 971.4 |
+| 3 | 12832.2 | 13802.9 | 970.7 |
+| 4 | 12864.1 | 13836.4 | 972.3 |
+| 5 | 12890.2 | 13862.8 | 972.6 |
+| 6 | 12892.2 | 13863.2 | 971.0 |
+
+The span is 970.7 to 972.6 ms, 971.6 ms on average; the grabs place
+each edge within 1.5 ms, and no two grabs were more than 6.8 ms apart.
+86Box's toolbar read 100% in every run, in its two pictures before the
+first helmet frame (about 1.4 s and 0.1 s before it), at both edges and
+just after. #4730 quotes 970.9 ms from two earlier runs on the same
+machine, which hashed the whole window (#4700), and gives 920.3 ms for
+rust-dos with the game fix's Windows 3.1 costs.
