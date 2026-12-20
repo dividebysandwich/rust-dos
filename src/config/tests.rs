@@ -2806,3 +2806,105 @@ fn the_windows_settings_are_saved_under_their_new_names() {
         assert!(!key.starts_with("win32"), "{key}");
     }
 }
+
+/// A file's lines under the settings' old names get the current names:
+/// only the key changes, and the comments, blank lines, order, values,
+/// spacing and CRLF line breaks stay. A commented-out line and a line of
+/// another section stay as they are.
+#[test]
+fn old_names_become_current_ones_and_nothing_else_changes() {
+    let text = "\u{FEFF}# Mine\r\n[emulator]\r\n  Win32_Version = 95 \r\n\r\n; note\r\n\
+                #win32_depth=8\r\nwin32_desktop=640x480\r\ncycles=8000\r\n[sound]\r\n\
+                win32_trace=all\r\n[emulator]\r\nvoodoo_fps_cap=30";
+    let want = "\u{FEFF}# Mine\r\n[emulator]\r\n  windows_version = 95 \r\n\r\n; note\r\n\
+                #win32_depth=8\r\nwindows_resolution=640x480\r\ncycles=8000\r\n[sound]\r\n\
+                win32_trace=all\r\n[emulator]\r\nfps_cap=30";
+    let new = text_with_current_names(text).unwrap();
+    assert_eq!(new, want);
+    let read = |t: &str| Settings::from_config(&parse(t, Path::new("/cfg"), None));
+    assert_eq!(read(&new), read(text));
+    assert_eq!(text_with_current_names(&new), None);
+    // Code page 437 text keeps its bytes.
+    let bytes = b"[emulator]\nwin32_fonts=C:\\Fonts \x81\x94\n".to_vec();
+    let new = with_current_names(&bytes).unwrap();
+    assert_eq!(new, b"[emulator]\nwindows_fonts=C:\\Fonts \x81\x94\n");
+}
+
+/// A setting with lines under both names keeps them, as the last line sets
+/// it either way; the other old names in the file still change.
+#[test]
+fn a_setting_under_both_names_keeps_its_lines() {
+    let text = "[emulator]\nwin32_version=95\nwin32_depth=8\nwindows_version=98\n";
+    let new = text_with_current_names(text).unwrap();
+    assert_eq!(new, "[emulator]\nwin32_version=95\nwindows_color_depth=8\nwindows_version=98\n");
+    let read = |t: &str| Settings::from_config(&parse(t, Path::new("/cfg"), None));
+    assert_eq!(read(&new), read(text));
+    assert_eq!(read(&new).win32_version, WindowsVersion::Win98);
+    assert_eq!(text_with_current_names("[emulator]\nwin32=true\nbuiltin_windows=false\n"), None);
+}
+
+/// Loading a configuration file rewrites its old names in the file, and
+/// reads the same settings. A read-only file, and a test's configuration
+/// in a `fixtures` folder, stay as they are and are still read.
+#[test]
+fn loading_a_file_rewrites_its_old_names_where_it_can() {
+    let dir = scratch("rename_on_load");
+    let text = "# kept\r\n[emulator]\r\nwin32=true\r\nwin32_version=95\r\n";
+    let want = "# kept\r\n[emulator]\r\nbuiltin_windows=true\r\nwindows_version=95\r\n";
+    let path = dir.join("game.conf");
+    fs::write(&path, text).unwrap();
+    let config = load(Some(&path), &dir, None, None, None).unwrap();
+    assert_eq!(fs::read_to_string(&path).unwrap(), want);
+    let settings = Settings::from_config(&config);
+    assert_eq!(settings.win32, Win32Mode::On);
+    assert_eq!(settings.win32_version, WindowsVersion::Win95);
+    assert!(config.warnings.is_empty(), "{:?}", config.warnings);
+
+    let locked = dir.join("locked.conf");
+    fs::write(&locked, text).unwrap();
+    let mut permissions = fs::metadata(&locked).unwrap().permissions();
+    permissions.set_readonly(true);
+    fs::set_permissions(&locked, permissions.clone()).unwrap();
+    let config = load(Some(&locked), &dir, None, None, None).unwrap();
+    assert_eq!(fs::read_to_string(&locked).unwrap(), text);
+    assert_eq!(Settings::from_config(&config), settings);
+    #[allow(clippy::permissions_set_readonly_false)]
+    permissions.set_readonly(false);
+    fs::set_permissions(&locked, permissions).unwrap();
+
+    let fixtures = dir.join("Fixtures").join("game");
+    fs::create_dir_all(&fixtures).unwrap();
+    let fixture = fixtures.join("setup.conf");
+    fs::write(&fixture, text).unwrap();
+    assert!(!rename_in_file(&fixture));
+    let config = load(Some(&fixture), &dir, None, None, None).unwrap();
+    assert_eq!(fs::read_to_string(&fixture).unwrap(), text);
+    assert_eq!(Settings::from_config(&config), settings);
+    // A file with nothing to rename isn't written.
+    assert!(!rename_in_file(&path));
+}
+
+/// What rust-dos writes into a configuration file has the current names:
+/// the settings window's save gives every old line its current name, also
+/// those of settings it doesn't change, and so do `output_text`, which
+/// profiles are written through, and `replace_file`.
+#[test]
+fn files_are_written_under_the_current_names() {
+    let dir = scratch("written_names");
+    let text = "[emulator]\nwin32_version=95\nwin32_trace=all\nscale=2\n";
+    let path = dir.join("rust-dos.conf");
+    fs::write(&path, text).unwrap();
+    let before = Settings::from_config(&parse(text, &dir, None));
+    let after = Settings { scale: 3, ..before.clone() };
+    save(&path, &before, &after, &[], None, Saving::Changes).unwrap();
+    assert_eq!(
+        fs::read_to_string(&path).unwrap(),
+        "[emulator]\nwindows_version=95\nwindows_call_log=all\nscale=3\n"
+    );
+    assert_eq!(
+        output_text(&dir, text.to_string()),
+        "[emulator]\nwindows_version=95\nwindows_call_log=all\nscale=2\n"
+    );
+    replace_file(&path, b"[emulator]\nwin32_locale=ru-RU\n").unwrap();
+    assert_eq!(fs::read_to_string(&path).unwrap(), "[emulator]\nwindows_locale=ru-RU\n");
+}

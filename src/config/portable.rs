@@ -53,9 +53,14 @@ pub fn install_key(path: &Path) -> PathBuf {
     }
 }
 
-/// Only host paths get rebased. In particular, launch commands, game
-/// names and DOS paths are opaque even when they look like host paths.
+/// Configuration text as a file gets it: the settings under their current
+/// names (`with_current_names`), and in a portable install, host paths
+/// relative to `dir`. Only host paths get rebased. In particular, launch
+/// commands, game names and DOS paths are opaque even when they look like
+/// host paths.
 pub fn output_text(dir: &Path, text: String) -> String {
+    // A setting under an old name is written under its current one.
+    let text = super::text_with_current_names(&text).unwrap_or(text);
     if crate::hostdirs::portable().is_none() {
         return text;
     }

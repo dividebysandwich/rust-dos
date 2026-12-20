@@ -35,6 +35,8 @@ mod edit;
 mod parse;
 mod portable;
 pub use portable::{install_key, output_text};
+mod rename;
+pub use rename::{rename_in_file, text_with_current_names, with_current_names};
 mod settings;
 mod types;
 
@@ -769,6 +771,9 @@ pub fn load(
         }
     };
 
+    // A line under a setting's old name gets the current one in the file,
+    // where it can be written.
+    rename_in_file(&path);
     // A DOSBox configuration is often in code page 437 (`decode_cp437`).
     let text = match fs::read(&path) {
         Ok(bytes) => crate::dosstr::decode_cp437(&bytes),

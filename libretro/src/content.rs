@@ -92,6 +92,9 @@ impl Base {
     pub fn load(dirs: &Dirs) -> Self {
         let candidates = [dirs.sys.join("rust-dos.conf"), dirs.system.join("rust-dos.conf")];
         for file in &candidates {
+            // A setting under an old name gets the current one in the
+            // file, where it can be written.
+            config::rename_in_file(file);
             if let Ok(text) = fs::read_to_string(file) {
                 return Self { file: file.clone(), text };
             }
@@ -238,6 +241,7 @@ fn has_autoexec(text: &str) -> bool {
 /// an overlay.
 fn folder_conf(dir: &Path, plan: &mut Plan) -> Result<bool, String> {
     let file = dir.join("rust-dos.conf");
+    config::rename_in_file(&file);
     let Ok(text) = fs::read_to_string(&file) else { return Ok(false) };
     let name = dir.file_name().map_or("game".to_string(), |n| n.to_string_lossy().into_owned());
     if has_autoexec(&text) {
@@ -327,6 +331,7 @@ pub fn plan(content: Option<&Path>, dirs: &Dirs, boot: bool, boot_os: Option<&st
         return Ok(plan);
     }
     if ext == "conf" {
+        config::rename_in_file(&path);
         let text = fs::read_to_string(&path).map_err(|e| format!("{}: {}", path.display(), e))?;
         if rust_dos::import::dosbox::is_dosbox_conf(&text) {
             plan.profile = Some(imported(dirs, &path)?);
@@ -395,6 +400,7 @@ fn packaged(dirs: &Dirs, package: &Path, os: Option<&str>, plan: &mut Plan) -> R
         id
     };
     let file = games_dir.join(format!("{}.conf", id));
+    config::rename_in_file(&file);
     if let Ok(text) = fs::read_to_string(&file) {
         plan.profile = Some(Profile { id, text, dir: games_dir, file });
     }
@@ -575,10 +581,10 @@ mod tests {
         fs::write(dirs.sys.join("rust-dos.conf"), conf).unwrap();
         let mut options = Values::default();
         for (key, value) in [
-            ("win32", "false"),
-            ("win32_locale", "ru-RU"),
-            ("win32_desktop", "1024x768"),
-            ("win32_depth", "16"),
+            ("builtin_windows", "false"),
+            ("windows_locale", "ru-RU"),
+            ("windows_resolution", "1024x768"),
+            ("windows_color_depth", "16"),
             ("toadforce_memory", "128"),
             ("toadforce_gamma", "1.5"),
             ("toadforce_identity", "toadforce"),
@@ -592,7 +598,7 @@ mod tests {
         ] {
             options.set(key, value);
         }
-        options.set("win32_version", "default");
+        options.set("windows_version", "default");
         let (s, _) = settings(&Base::load(&dirs), &options, None).unwrap();
         assert_eq!(s.win32, Win32Mode::Off);
         assert_eq!(s.win32_locale, Win32Locale::RuRu);

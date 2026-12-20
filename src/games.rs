@@ -767,7 +767,8 @@ pub fn achievements_hash(value: &str, dir: &Path, home: Option<&Path>) -> Result
 }
 
 /// The profiles in the directory `dir`: each one's entry and text, by
-/// name.
+/// name. A profile with a setting under an old name gets the current one
+/// in its file first (`config::rename_in_file`).
 pub fn list(dir: &Path) -> Vec<(GameEntry, String)> {
     let Ok(read) = hostfs::read_dir(dir) else { return Vec::new() };
     let mut games: Vec<(GameEntry, String)> = read
@@ -776,7 +777,11 @@ pub fn list(dir: &Path) -> Vec<(GameEntry, String)> {
             let path = e.path;
             let is_conf = path.extension().is_some_and(|x| x.eq_ignore_ascii_case("conf"));
             let id = path.file_stem()?.to_str()?.to_string();
-            let text = if is_conf { hostfs::read_to_string(&path).ok()? } else { return None };
+            if !is_conf {
+                return None;
+            }
+            config::rename_in_file(&path);
+            let text = hostfs::read_to_string(&path).ok()?;
             Some((entry(&id, &text), text))
         })
         .collect();
@@ -2283,6 +2288,34 @@ mod tests {
         assert_eq!((prepared.overlay, prepared.autoexec.clone()), (false, vec!["C:".to_string(), "KEEN4E.EXE".to_string()]));
         let titles: Vec<String> = manuals(&games, &id, &text, None).into_iter().map(|m| m.title).collect();
         assert_eq!(titles, ["Hint Book"]);
+    }
+
+    /// A profile made from a package whose configuration has a setting
+    /// under an old name has it under the current one, and the package's
+    /// file stays as it is. A profile the player wrote with an old name
+    /// gets the current one in its file when the profiles are listed.
+    #[test]
+    fn profiles_are_written_and_listed_under_the_current_names() {
+        let dir = std::path::PathBuf::from("target/test_games_current_names");
+        let _ = std::fs::remove_dir_all(&dir);
+        let folder = dir.join("Jazz");
+        std::fs::create_dir_all(&folder).unwrap();
+        let conf = "[game]\nname=Jazz\n[emulator]\nwin32_version=95\n";
+        std::fs::write(folder.join("rust-dos.conf"), conf).unwrap();
+        std::fs::write(folder.join("JAZZ.EXE"), b"MZ").unwrap();
+        let games = dir.join("games");
+        let (id, _, _) = add_package(&games, &folder).unwrap();
+        let text = std::fs::read_to_string(games.join(format!("{}.conf", id))).unwrap();
+        assert!(text.contains("windows_version=95\n") && !text.contains("win32"), "{text}");
+        assert_eq!(std::fs::read_to_string(folder.join("rust-dos.conf")).unwrap(), conf);
+
+        let mine = games.join("mine.conf");
+        let text = "[game]\nname=Mine\n[emulator]\nwin32=true\n[autoexec]\nb\n";
+        std::fs::write(&mine, text).unwrap();
+        let listed = list(&games);
+        let want = "[game]\nname=Mine\n[emulator]\nbuiltin_windows=true\n[autoexec]\nb\n";
+        assert_eq!(std::fs::read_to_string(&mine).unwrap(), want);
+        assert!(listed.iter().any(|(e, t)| e.id == "mine" && t == want));
     }
 
     #[test]
