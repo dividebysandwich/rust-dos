@@ -1,0 +1,13 @@
+loaded=C:\MFC42.DLL
+null=0 empty=1 detach=0
+attach=1 handle=1 permanent=1 original proc=1 no super=1
+detach=1 empty=1 alive=1 temporary=1
+duplicate=1 both=1 newer=1
+remove older temporary=1 newer retains=1
+second=1 handle=1 first lookup=1 second lookup=1
+null again=0 retains=1 lookup=1
+destroy=1 gone=1 empty=0 temporary=0
+destroy retains=1 lookup=1
+detach after destroy=1
+destructor gone=1 lookup removed=0
+done
