@@ -344,6 +344,7 @@ impl CdImage {
             tracks: self.tracks.len(),
             subchannel: own > 0 || self.sub_file.is_some(),
             dpm: self.dpm.is_some(),
+            pregap: self.lead.is_some(),
             chd: self.is_chd(),
         };
         // The root and two levels below it hold the marks' files; a disc

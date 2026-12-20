@@ -193,6 +193,9 @@ pub struct Image {
     pub subchannel: bool,
     /// It keeps DPM data.
     pub dpm: bool,
+    /// It keeps sectors of the first track's pregap before sector 0, in
+    /// the image or in a Track 0 file beside its CUE sheet.
+    pub pregap: bool,
     /// It is a CHD file.
     pub chd: bool,
 }
@@ -303,9 +306,12 @@ fn note(image: &Image, disc: &Disc, found: &Found) -> Vec<String> {
         format!("{} {}", found.kind.name(), found.version)
     };
     match found.kind {
-        Kind::SafeDisc => safedisc::note(shown, image.raw, safedisc::has_record(&disc.pvd.0))
-            .into_iter()
-            .collect(),
+        Kind::SafeDisc => {
+            let record = safedisc::has_record(&disc.pvd.0);
+            safedisc::note(shown, image.raw, record, image.pregap)
+                .into_iter()
+                .collect()
+        }
         Kind::CopyLok => copylok::variant(&disc.pvd.0)
             .map(|v| copylok::note(shown, image.raw, v))
             .into_iter()
@@ -440,6 +446,7 @@ mod tests {
             tracks,
             subchannel,
             dpm,
+            pregap: true,
             chd: false,
         }
     }

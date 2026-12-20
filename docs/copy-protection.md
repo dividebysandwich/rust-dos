@@ -48,7 +48,7 @@ works.
 
 | Protection | Example game | What the image keeps | Recommended | Also works | Fails |
 |---|---|---|---|---|---|
-| SafeDisc 1 and 2 | Age of Empires II, Oni | Whole 2352-byte sectors, the unreadable ones included | disc-archiver or redumper: BIN and CUE | CHD made from such a BIN and CUE; Alcohol 120% in raw mode; another dumper's BIN and CUE that wrote zeros for unreadable sectors | ISO, or a BIN made from one; a BIN whose dumper rebuilt the unreadable sectors; an image built from the disc's files |
+| SafeDisc 1 and 2 | Age of Empires II, Oni, IGI 2: Covert Strike | Whole 2352-byte sectors, the unreadable ones included; for SafeDisc 2.80, the first track's pregap too | disc-archiver or redumper: BIN and CUE, with redumper's `(Track 0).bin` beside the CUE | CHD made from such a BIN and CUE; Alcohol 120% in raw mode; another dumper's BIN and CUE that wrote zeros for unreadable sectors | ISO, or a BIN made from one; a BIN whose dumper rebuilt the unreadable sectors; an image built from the disc's files; for SafeDisc 2.80, a BIN and CUE without the `(Track 0).bin` |
 | CopyLok | KISS Psycho Circus | Whole 2352-byte sectors with the band of unreadable sectors | disc-archiver or redumper: BIN and CUE, as Redump's images are | CHD made from such a BIN and CUE | ISO, or a BIN made from one |
 | ProtectCD (VOB) | Battle Isle: The Andosia War | Every track, and the subchannel | disc-archiver or redumper: BIN and CUE, with the `.sub` or `.subcode` beside the CUE | | ISO; an image of the first track only |
 | SecuROM 1 | Jeff Wayne's The War of the Worlds | The disc's tracks; keep the subchannel to be safe | disc-archiver or redumper: BIN and CUE, with the `.sub` or `.subcode` beside the CUE | A BIN and CUE without the subchannel file: this game's check passes from one | |
@@ -83,6 +83,14 @@ What each image keeps:
   keeps it, even one that writes an ISO. An image built from the disc's
   files, as a burning tool makes one from a folder, doesn't (see [When
   the check fails](#when-the-check-fails)).
+- SafeDisc 2.80 also checks data mastered in the first track's pregap, the
+  sectors before sector 0, which most disc images leave out (IGI 2: Covert
+  Strike, #4223). redumper reads that pregap and writes it as
+  `<name> (Track 0).bin` beside its BIN and CUE, and rust-dos reads it from
+  there. Without it the game crashes at start or asks for its disc. A rip
+  whose folder lacks the file can get it again from redumper's split of the
+  `.scram` file, without ripping the disc again. When an image of a SafeDisc
+  disc keeps no pregap, the log says it may be needed.
 - A CopyLok disc has a band of sectors a drive can't read, and the game
   runs only when reading them fails. redumper writes each sector it
   couldn't read with an error-detection code that doesn't match, so
