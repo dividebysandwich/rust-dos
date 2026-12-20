@@ -135,6 +135,23 @@ fn printed(cpu: &Cpu) -> String {
 
 use WindowsVersion::{Win95, Win98, Win98Se};
 
+/// The Windows 98 SE entry frame measured by probe-win98-entry-stack
+/// leaves room above the return address. Check the full distance, then
+/// return through that address. Windows 95 keeps its previous layout.
+#[test]
+fn process_entry_leaves_the_windows_98_startup_frame() {
+    for (version, distance) in [(Win98Se, 452), (Win98, 452), (Win95, 4)] {
+        let exe = program(&[], &[0], |a, _| {
+            a.mov(eax, dword_ptr(4).fs())?;
+            a.sub(eax, esp)?;
+            a.cmp(eax, distance)?;
+            a.sete(al)?;
+            a.ret()
+        });
+        assert_eq!(run(version, "entry_frame", exe).0, 1);
+    }
+}
+
 /// A program that ends with GetVersion's value shifted right by `shift`.
 fn get_version(shift: u32) -> Vec<u8> {
     let imports: &[(&str, &[&str])] = &[("KERNEL32.DLL", &["GetVersion"])];

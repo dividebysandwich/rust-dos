@@ -2328,7 +2328,12 @@ pub(crate) fn create_process_from(
     process.priority_class = 0x20;
     process.startup = startup;
     let return_address = stub_tables::fixed_address(0, kernel32::PROCESS_RETURN);
-    let esp = loaded.stack_top - 4;
+    // Windows 98 SE enters a PE program with ESP 452 bytes below the
+    // stack base, including the return address. Without that room,
+    // Comanche Gold writes across the top into a DirectDraw object.
+    // See fixtures/probe-win98-entry-stack.
+    let entry_size = if !win16 && version::is_98(cpu) { 452 } else { 4 };
+    let esp = loaded.stack_top - entry_size;
     process.memory.write_32(&mut cpu.bus, esp, return_address);
     cpu.bus.log_string(&format!(
         "[W32] Started {} at {:08X}, image at {:08X}, {} KB of memory left",
