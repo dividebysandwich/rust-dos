@@ -456,6 +456,121 @@ static void from_four(Object *root,int version,int hold) {
   if (early) IDirectDrawSurface_Release(early);
   if (draw) IDirectDraw4_Release(draw);
 }
+static void special_target(Object *root, int texture, int wrapped, int front_first) {
+  IDirectDraw4 *draw=NULL;
+  IDirectDrawSurface4 *primary=NULL,*back=NULL,*attached=NULL;
+  IDirectDrawSurface *view=NULL;
+  IDirect3D3 *d=NULL;
+  IDirect3DDevice3 *dev=NULL;
+  IDirect3D2 *owner=NULL;
+  IDirect3DDevice2 *im=NULL;
+  Object *w=NULL,*tex=NULL;
+  static DDSURFACEDESC2 desc;
+  DDSCAPS2 caps={DDSCAPS_BACKBUFFER};
+  HRESULT hr;
+  int i;
+  for (i=0;i<(int)sizeof(desc);++i) ((volatile BYTE *)&desc)[i]=0;
+  line("special texture=%d wrap=%d front-first=%d",texture,wrapped,front_first);
+  hr=IDirectDraw_QueryInterface(dd,&IID_IDirectDraw4,(void **)&draw);
+  desc.dwSize=sizeof(desc);
+  if (texture) {
+    desc.dwFlags=sd.dwFlags;
+    desc.dwWidth=desc.dwHeight=128;
+    desc.ddpfPixelFormat=sd.ddpfPixelFormat;
+    desc.ddsCaps.dwCaps=DDSCAPS_TEXTURE|DDSCAPS_3DDEVICE|DDSCAPS_SYSTEMMEMORY;
+    if (texture==2) {
+      IDirectDrawSurface *base=NULL;
+      DDSURFACEDESC first=sd;
+      first.dwWidth=first.dwHeight=128;
+      first.ddsCaps.dwCaps=desc.ddsCaps.dwCaps;
+      if (!hr) hr=IDirectDraw_CreateSurface(dd,&first,&base,NULL);
+      if (!hr) hr=IDirectDrawSurface_QueryInterface(base,&IID_IDirectDrawSurface4,
+                                                   (void **)&back);
+      if (base) IDirectDrawSurface_Release(base);
+    } else if (!hr) hr=IDirectDraw4_CreateSurface(draw,&desc,&back,NULL);
+  } else {
+    desc.dwFlags=DDSD_CAPS|DDSD_BACKBUFFERCOUNT;
+    desc.ddsCaps.dwCaps=DDSCAPS_PRIMARYSURFACE|DDSCAPS_FLIP|DDSCAPS_COMPLEX|
+                        DDSCAPS_VIDEOMEMORY|DDSCAPS_3DDEVICE;
+    desc.dwBackBufferCount=1;
+    if (!hr) hr=IDirectDraw4_CreateSurface(draw,&desc,&primary,NULL);
+    if (!hr) hr=IDirectDrawSurface4_GetAttachedSurface(primary,&caps,&back);
+  }
+  line("surface=%08x front=%u target=%u",hr,refs(primary),refs(back));
+  if (!hr) hr=IDirectDraw4_QueryInterface(draw,&IID_IDirect3D3,(void **)&d);
+  if (!hr) hr=IDirect3D3_CreateDevice(d,texture ? &IID_IDirect3DRGBDevice :
+                                     &IID_IDirect3DHALDevice,back,&dev,NULL);
+  if (!hr) hr=IDirect3DDevice3_QueryInterface(dev,&IID_IDirect3DDevice2,(void **)&im);
+  if (!hr) hr=IDirectDraw4_QueryInterface(draw,&IID_IDirect3D2,(void **)&owner);
+  line("device=%08x front=%u target=%u",hr,refs(primary),refs(back));
+  if (!hr && wrapped) w=wrap(root,owner,im);
+  if (!hr && (!wrapped || w)) {
+    if (primary) {
+      hr=IDirectDrawSurface4_GetAttachedSurface(primary,&caps,&attached);
+      line("attached=%08x same=%d front=%u target=%u",hr,attached==back,
+           refs(primary),refs(back));
+      if (attached) IDirectDrawSurface4_Release(attached);
+    }
+    if (texture && texture!=3) for (i=1;i<=2;++i) {
+      tex=NULL;
+      hr=IDirectDrawSurface4_QueryInterface(back,i==1 ? &IID_IDirect3DTexture :
+                                             &IID_IDirect3DTexture2,(void **)&tex);
+      line("texture=%d hr=%08x",i,hr);
+      if (!hr && tex) {
+        line("texture queried four=%u",refs(back));
+        line("texture add=%u",tex->v->add(tex));
+        line("texture balance=%u",tex->v->drop(tex));
+        line("texture drop=%u",tex->v->drop(tex));
+      }
+    }
+    hr=IDirectDrawSurface4_QueryInterface(back,&IID_IDirectDrawSurface,(void **)&view);
+    line("query=%08x one=%u four=%u",hr,refs(view),refs(back));
+    if (texture && view) for (i=1;i<=2;++i) {
+      tex=NULL;
+      hr=IDirectDrawSurface_QueryInterface(view,i==1 ? &IID_IDirect3DTexture :
+                                             &IID_IDirect3DTexture2,(void **)&tex);
+      if (!hr && tex) {
+        line("via one texture=%d one=%u four=%u count=%u",i,
+             refs(view),refs(back),refs(tex));
+        line("via one drop=%u",tex->v->drop(tex));
+      }
+    }
+    if (texture==3 && view) {
+      tex=NULL;
+      hr=IDirectDrawSurface4_QueryInterface(back,&IID_IDirect3DTexture2,(void **)&tex);
+      if (!hr && tex) {
+        line("via four after one one=%u four=%u count=%u",refs(view),refs(back),refs(tex));
+        line("via four drop=%u",tex->v->drop(tex));
+      }
+    }
+    if (front_first && w) {
+      if (view) IDirectDrawSurface_Release(view);
+      view=NULL;
+      IDirect3DDevice2_Release(im);
+      im=NULL;
+      IDirect3DDevice3_Release(dev);
+      dev=NULL;
+      line("drop back=%u",IDirectDrawSurface4_Release(back));
+      back=NULL;
+      line("drop front=%u",IDirectDrawSurface4_Release(primary));
+      primary=NULL;
+      line("size=%u,%u",((Read)((void **)w->v)[27])(w),((Read)((void **)w->v)[26])(w));
+    }
+    if (w) line("wrapper drop=%u",w->v->drop(w));
+    if (view) {
+      line("after one=%u four=%u",refs(view),refs(back));
+      line("last=%u",IDirectDrawSurface_Release(view));
+      hr=IDirectDrawSurface4_QueryInterface(back,&IID_IDirectDrawSurface,(void **)&view);
+      if (!hr) line("next=%u",IDirectDrawSurface_Release(view));
+    }
+  }
+  if (owner) IDirect3D2_Release(owner);
+  if (im) IDirect3DDevice2_Release(im);
+  if (dev) IDirect3DDevice3_Release(dev);
+  if (back) IDirectDrawSurface4_Release(back);
+  if (primary) IDirectDrawSurface4_Release(primary);
+  if (draw) IDirectDraw4_Release(draw);
+}
 static void fullscreen(Object *root) {
   HWND hwnd=CreateWindowA("STATIC","Retained device",WS_POPUP|WS_VISIBLE,
                           0,0,640,480,NULL,NULL,GetModuleHandleA(NULL),NULL);
@@ -499,9 +614,79 @@ static void fullscreen(Object *root) {
   if (d) IDirect3D2_Release(d);
   if (back) IDirectDrawSurface_Release(back);
   if (primary) IDirectDrawSurface_Release(primary);
+  if (!hr) {
+    special_target(root,0,0,0);
+    special_target(root,0,1,0);
+    // The early-front observation ended after the size getters.
+    // Keep that sequence for reference only, out of the normal run.
+#ifdef OBSERVED_FRONT_RELEASE
+    special_target(root,0,1,1);
+#endif
+  }
   IDirectDraw_RestoreDisplayMode(dd);
   IDirectDraw_SetCooperativeLevel(dd,NULL,DDSCL_NORMAL);
   DestroyWindow(hwnd);
+}
+static void texture_control(Draw draw, int fourth, int prefetched) {
+  IDirectDraw *local=NULL;
+  IDirectDraw4 *newer=NULL;
+  IDirectDrawSurface *one=NULL;
+  IDirectDrawSurface4 *four=NULL;
+  IDirect3D3 *d=NULL;
+  IDirect3DDevice3 *device=NULL;
+  DDSURFACEDESC first=sd;
+  DDSURFACEDESC2 next;
+  Object *texture=NULL;
+  HRESULT hr=draw(NULL,&local,NULL);
+  int i;
+  for (i=0;i<(int)sizeof(next);++i) ((volatile BYTE *)&next)[i]=0;
+  if (!hr) hr=IDirectDraw_SetCooperativeLevel(local,NULL,DDSCL_NORMAL);
+  first.dwWidth=first.dwHeight=128;
+  first.ddsCaps.dwCaps=DDSCAPS_TEXTURE|DDSCAPS_3DDEVICE|DDSCAPS_SYSTEMMEMORY;
+  if (fourth) {
+    next.dwSize=sizeof(next);
+    next.dwFlags=first.dwFlags;
+    next.dwWidth=next.dwHeight=128;
+    next.ddsCaps.dwCaps=first.ddsCaps.dwCaps;
+    next.ddpfPixelFormat=first.ddpfPixelFormat;
+    if (!hr) hr=IDirectDraw_QueryInterface(local,&IID_IDirectDraw4,(void **)&newer);
+    if (!hr) hr=IDirectDraw4_CreateSurface(newer,&next,&four,NULL);
+    if (!hr) hr=IDirectDrawSurface4_QueryInterface(four,&IID_IDirectDrawSurface,(void **)&one);
+  } else if (!hr) hr=IDirectDraw_CreateSurface(local,&first,&one,NULL);
+  line("control four=%d early=%d setup=%08x",fourth,prefetched,hr);
+  for (i=0;i<3 && !hr;++i) {
+    if (i==1 && !four)
+      hr=IDirectDrawSurface_QueryInterface(one,&IID_IDirectDrawSurface4,(void **)&four);
+    if (i==2 && !hr) {
+      hr=IDirectDraw_QueryInterface(local,&IID_IDirect3D3,(void **)&d);
+      if (!hr) hr=IDirect3D3_CreateDevice(d,&IID_IDirect3DRGBDevice,four,&device,NULL);
+    }
+    if (!hr && (i || prefetched)) {
+      hr=IDirectDrawSurface_QueryInterface(one,&IID_IDirect3DTexture2,(void **)&texture);
+      line("step=%d hr=%08x texture=%u one=%u four=%u",i,hr,
+           refs(texture),refs(one),refs(four));
+      if (!hr && texture) {
+        line("dropped=%u",texture->v->drop(texture));
+        texture=NULL;
+      }
+    }
+  }
+  if (one && four && !hr) for (i=1;i<=2;++i) {
+    hr=IDirectDrawSurface4_QueryInterface(four,i==1 ? &IID_IDirect3DTexture :
+                                           &IID_IDirect3DTexture2,(void **)&texture);
+    if (!hr && texture) {
+      line("via four texture=%d one=%u four=%u count=%u",i,
+           refs(one),refs(four),refs(texture));
+      line("drop=%u",texture->v->drop(texture));
+      texture=NULL;
+    }
+  }
+  if (device) IDirect3DDevice3_Release(device);
+  if (d) IDirect3D3_Release(d);
+  if (four) IDirectDrawSurface4_Release(four);
+  if (one) IDirectDrawSurface_Release(one);
+  if (newer) IDirectDraw4_Release(newer);
+  if (local) IDirectDraw_Release(local);
 }
 void start(void) {
   Draw draw=(Draw)GetProcAddress(LoadLibraryA("ddraw"),"DirectDrawCreate");
@@ -519,6 +704,9 @@ void start(void) {
   sd.ddpfPixelFormat.dwRBitMask=0xf800;
   sd.ddpfPixelFormat.dwGBitMask=0x07e0;
   sd.ddpfPixelFormat.dwBBitMask=0x001f;
+  texture_control(draw,0,1);
+  texture_control(draw,0,0);
+  texture_control(draw,1,1);
   exercise(a,a,1,128,0);
 
   if (!a->v->query(a,&rm2,&b)) {
@@ -555,6 +743,12 @@ void start(void) {
     b->v->drop(b);
   }
   if (!a->v->query(a,&rm2,&b)) {
+    special_target(b,1,0,0);
+    special_target(b,1,1,0);
+    special_target(b,2,0,0);
+    special_target(b,2,1,0);
+    special_target(b,3,0,0);
+    special_target(b,3,1,0);
     fullscreen(b);
     b->v->drop(b);
   }

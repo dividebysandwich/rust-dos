@@ -1264,6 +1264,10 @@ pub fn add_object(cpu: &mut Cpu, mut object: Object) -> u32 {
 /// The interface `vtable` of the object `id`, made if it has none yet:
 /// its address, or 0 when the heap is full.
 pub fn iface(cpu: &mut Cpu, id: u32, vtable: usize) -> u32 {
+    iface_from(cpu, id, vtable, None)
+}
+
+fn iface_from(cpu: &mut Cpu, id: u32, vtable: usize, from: Option<usize>) -> u32 {
     let Some(object) = state(cpu).object(id) else {
         return 0;
     };
@@ -1276,7 +1280,7 @@ pub fn iface(cpu: &mut Cpu, id: u32, vtable: usize) -> u32 {
     // (`fixtures/probe-ddraw-attach-mipmap/`, ddmip6.c).
     let made_with = |s: &surface::Surface| s.root != 0 && surface::vtable_of(s.version) == vtable;
     let refs = object.surface.as_ref().is_some_and(made_with) as u32;
-    let counted = match d3d::shares(cpu, id, vtable) {
+    let counted = match d3d::shares(cpu, id, vtable, from) {
         Some(v) if v != vtable => iface(cpu, id, v),
         _ => 0,
     };
@@ -1298,6 +1302,10 @@ pub fn iface(cpu: &mut Cpu, id: u32, vtable: usize) -> u32 {
 /// with a reference: DD_OK, or the error.
 pub fn give(cpu: &mut Cpu, id: u32, vtable: usize, out: u32) -> u32 {
     let address = iface(cpu, id, vtable);
+    give_address(cpu, address, out)
+}
+
+fn give_address(cpu: &mut Cpu, address: u32, out: u32) -> u32 {
     if address == 0 {
         return com::E_OUTOFMEMORY;
     }
@@ -1364,12 +1372,41 @@ pub fn release(cpu: &mut Cpu, address: u32) -> u32 {
         if surface::vtable_of(s.version) == i.vtable as usize {
             i.refs = 1;
         }
-        return 0;
+        // A Surface4 backbuffer's Surface1 view still reports the
+        // Retained Mode offset on final release (special_target).
+        return refs;
     }
     if object.refs() == 0 {
         unreferenced(cpu, id);
     }
     refs
+}
+
+/// The two texture interfaces can count on different surface
+/// versions even on one render target. Ordinary textures keep the
+/// existing Surface1 choice.
+#[test]
+fn retained_surface1_offset_only_reaches_a_texture_sharing_that_view() {
+    let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+    let mut target = surface::Surface::default();
+    target.caps[0] = surface::DDSCAPS_TEXTURE | surface::DDSCAPS_3DDEVICE;
+    let id = add_object(
+        &mut cpu,
+        Object {
+            surface: Some(target),
+            ..Default::default()
+        },
+    );
+    for texture in [V_TEXTURE1, V_TEXTURE2] {
+        for from in [V_SURFACE1, V_SURFACE4] {
+            assert_eq!(d3d::shares(&mut cpu, id, texture, Some(from)), Some(from));
+        }
+    }
+    state(&mut cpu).surface_mut(id).unwrap().caps[0] = surface::DDSCAPS_TEXTURE;
+    assert_eq!(
+        d3d::shares(&mut cpu, id, V_TEXTURE2, Some(V_SURFACE4)),
+        Some(V_SURFACE1)
+    );
 }
 
 /// The first Surface1 reference held only by Retained Mode is real
@@ -1404,6 +1441,17 @@ fn retained_surface1_offset_ends_with_the_last_true_reference() {
     assert_eq!(release(&mut cpu, one), u32::MAX);
     assert_eq!(add_ref(&mut cpu, one), 1);
     assert_eq!(release(&mut cpu, one), 0);
+
+    state(&mut cpu).object_mut(id).unwrap().surface = Some(surface::Surface {
+        version: 4,
+        root: 42,
+        ..Default::default()
+    });
+    retain_rm_target(&mut cpu, one);
+    assert_eq!(release(&mut cpu, one), u32::MAX);
+    assert_eq!(add_ref(&mut cpu, one), 1);
+    assert_eq!(release(&mut cpu, one), 0);
+    state(&mut cpu).object_mut(id).unwrap().surface = None;
 
     retain_rm_target(&mut cpu, one);
     assert_eq!(release(&mut cpu, four), 0);
@@ -1552,7 +1600,10 @@ fn query_interface(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             com::write_out(cpu, out, this_);
             Some(S_OK)
         }
-        Some(v) => Some(give(cpu, id, v, out)),
+        Some(v) => {
+            let address = iface_from(cpu, id, v, Some(vtable));
+            Some(give_address(cpu, address, out))
+        }
         None => {
             com::write_out(cpu, out, 0);
             Some(E_NOINTERFACE)

@@ -65,6 +65,30 @@ AddRef and Release calls then give the same counts as the controls
 without a wrapper. Dropping the wrapper before querying the first
 interface also gives the control counts.
 
+The texture_control and special_target cases use 128 by 128 RGB
+system memory textures that are also render targets. The first
+query for each texture interface selects the counter it shares.
+Querying Texture2 first through Surface1 makes it use Surface1
+even when later queried through Surface4. Texture1 on that same
+object can use Surface4. The result holds for targets created by
+DirectDraw and DirectDraw4. With a wrapper, only the texture views
+sharing Surface1 see its offset. The runs do not establish this
+rule for other surface versions or textures without the render
+target capability.
+
+The fullscreen special_target cases use Device3 on a Surface4
+backbuffer. GetAttachedSurface still returns the same buffer after
+wrapping. As on a standalone target, the last Release on Surface1
+returns 0xffffffff after the wrapper goes. Without the wrapper, or
+when releasing a fresh view afterward, it returns zero.
+
+front-release.txt transcribes the last lines of a separate incomplete
+observation. With the caller's device and backbuffer references gone,
+releasing the front returned zero. The wrapper still reported 640 by
+480. There was no further output before timeout, so this says nothing
+about subsequent destruction. The sequence at OBSERVED_FRONT_RELEASE
+is kept for inspection only. The normal probe omits that sequence.
+
 Use an x86 Visual Studio developer shell. In PowerShell, set `$root`
 to the checkout, `$image` to the Windows 98 SE reference disk, `$box`
 to 86Box, `$build` to an empty build folder and `$work` to a new
