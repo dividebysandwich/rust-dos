@@ -10,15 +10,23 @@ IDirect3DRMObject2 for the interface IDs and vtable slots.
 The query indices are Frame, Frame2, Frame3, Object, Visual, Object2
 and IUnknown, in that order. The alias is the earliest equal pointer.
 The helper checks all 49 pairs against the initial pointers. A missing
-IID leaves the sentinel unchanged. All views share the same count.
+IID leaves the sentinel unchanged. AddRef returns two through each
+view. The balancing Release through the next view returns one.
 
 A frame keeps its child alive. Releasing the parent leaves an externally
 held child as its own scene. GetParent and GetScene return Frame on
-the first two interfaces and Frame3 on the third. The last case holds
+the first two interfaces and Frame3 on the third. The sibling case holds
 two separate trees, then drops the children's external references
-before the parent. The first root interface count increases by one per
-frame, plus one while any frame is alive. The helper also samples the
-creating interface after creating its first frame.
+before the parent.
+
+The final case uses two Direct3DRMCreate instances. Each frame adds
+one reference to its creating instance's first interface. The first
+live frame takes one additional reference that lasts until all frames
+are gone. The two counts are three and two with separate scenes or a
+parent in the first scene and its child made by the second instance.
+After the parent is released the counts are two and two. Once both
+frames are gone, creating a frame with the second instance instead
+gives counts of one and three.
 
 Use an x86 Visual Studio developer shell. In PowerShell, set `$root`
 to the checkout, `$image` to the Windows 98 SE reference disk, `$box`

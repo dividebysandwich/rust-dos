@@ -8511,6 +8511,7 @@ wide 7168
 
 VARS D3DRM.DLL
 seed 4
+frame_owner 8
 
 VARS MFC42.DLL
 state 8192

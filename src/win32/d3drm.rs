@@ -563,15 +563,23 @@ const fn methods<const N: usize>() -> [&'static str; N] {
     result
 }
 
-/// The DLL's own state, in each process: the seed of D3DRMVectorRandom's
-/// random numbers.
-static VARS: &[Var] = &[Var {
-    name: "seed",
-    ordinal: 0,
-    size: 4,
-}];
+/// Per-process random seed, then the shared frame owner and count.
+/// Both words of the frame record start at zero on the same data page.
+static VARS: &[Var] = &[
+    Var {
+        name: "seed",
+        ordinal: 0,
+        size: 4,
+    },
+    Var {
+        name: "frame_owner",
+        ordinal: 0,
+        size: 8,
+    },
+];
 
 const VAR_SEED: usize = 0;
+const VAR_FRAME_OWNER: usize = 1;
 
 /// The DLL's `init`: the seed starts at 1, as the C runtime's rand()'s
 /// does, so the first vector comes from 41, 18467 and 6334.
@@ -691,8 +699,7 @@ fn root(cpu: &mut Cpu, this: u32) -> Option<u32> {
 }
 
 fn newer(cpu: &mut Cpu, first: u32) -> Option<u32> {
-    let slot = frame::pair_slot(cpu, first);
-    let pair = cpu.bus.guest_read_32(slot);
+    let pair = cpu.bus.guest_read_32(first + 4);
     if pair != 0 {
         return Some(pair);
     }
@@ -701,7 +708,7 @@ fn newer(cpu: &mut Cpu, first: u32) -> Option<u32> {
     let table = super::stubs::vtable_address(dll, VT_D3DRM3);
     cpu.bus.guest_write_32(pair + STRIDE, table);
     cpu.bus.guest_write_32(pair + STRIDE + 4, first);
-    cpu.bus.guest_write_32(slot, pair);
+    cpu.bus.guest_write_32(first + 4, pair);
     Some(pair)
 }
 

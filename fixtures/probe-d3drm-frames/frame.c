@@ -84,6 +84,9 @@ static void exercise(Object *first, Object *from, int index) {
   }
   for (i = 0; i < 7; ++i) {
     Object *got = from;
+    Object *other = table[(i + 1) % 7];
+    line("add view=%d count=%u", i, table[i]->v->add(table[i]));
+    line("balance view=%d count=%u", (i + 1) % 7, other->v->drop(other));
     hr = table[i]->v->query(table[i], &missing, &got);
     line("missing from=%d hr=%08x unchanged=%d", i, hr, got == from);
     for (j = 0; j < 7; ++j) {
@@ -155,6 +158,37 @@ void start(void) {
     refs("one root", a);
     line("release other=%u", two->v->drop(two));
     refs("no frames", a);
+  }
+  {
+    Frame make = (Frame)((void **)a->v)[4];
+    Object *owner, *parent, *child, *unrelated;
+    HRESULT hr;
+    if (create(&owner) || make(a, NULL, &parent)) ExitProcess(7);
+    refs("left before", a);
+    refs("right before", owner);
+    if (make(owner, NULL, &unrelated)) ExitProcess(8);
+    refs("left separate", a);
+    refs("right separate", owner);
+    line("unrelated release=%u", unrelated->v->drop(unrelated));
+    child = owner;
+    hr = make(owner, parent, &child);
+    line("foreign=%08x unchanged=%d null=%d", hr, child == owner, !child);
+    refs("left during", a);
+    refs("right during", owner);
+    if (!hr && child) relations("foreign", child, parent, parent);
+    line("foreign parent release=%u", parent->v->drop(parent));
+    refs("left after", a);
+    refs("right after", owner);
+    if (!hr && child) {
+      relations("survivor", child, NULL, child);
+      line("survivor release=%u", child->v->drop(child));
+    }
+    refs("left final", a);
+    if (make(owner, NULL, &unrelated)) ExitProcess(9);
+    refs("left restart", a);
+    refs("right restart", owner);
+    line("restart release=%u", unrelated->v->drop(unrelated));
+    line("right release=%u", owner->v->drop(owner));
   }
   line("release=%u", a->v->drop(a));
   line("done");

@@ -15,12 +15,26 @@ drop=3 count=4
 drop=2 count=3
 drop=1 count=2
 drop=0 count=1
+add view=0 count=2
+balance view=1 count=1
 missing from=0 hr=80040111 unchanged=1
+add view=1 count=2
+balance view=2 count=1
 missing from=1 hr=80040111 unchanged=1
+add view=2 count=2
+balance view=3 count=1
 missing from=2 hr=80040111 unchanged=1
+add view=3 count=2
+balance view=4 count=1
 missing from=3 hr=80040111 unchanged=1
+add view=4 count=2
+balance view=5 count=1
 missing from=4 hr=80040111 unchanged=1
+add view=5 count=2
+balance view=6 count=1
 missing from=5 hr=80040111 unchanged=1
+add view=6 count=2
+balance view=0 count=1
 missing from=6 hr=80040111 unchanged=1
 cross queries=49
 owner add=4
@@ -86,12 +100,26 @@ drop=3 count=4
 drop=2 count=3
 drop=1 count=2
 drop=0 count=1
+add view=0 count=2
+balance view=1 count=1
 missing from=0 hr=80040111 unchanged=1
+add view=1 count=2
+balance view=2 count=1
 missing from=1 hr=80040111 unchanged=1
+add view=2 count=2
+balance view=3 count=1
 missing from=2 hr=80040111 unchanged=1
+add view=3 count=2
+balance view=4 count=1
 missing from=3 hr=80040111 unchanged=1
+add view=4 count=2
+balance view=5 count=1
 missing from=4 hr=80040111 unchanged=1
+add view=5 count=2
+balance view=6 count=1
 missing from=5 hr=80040111 unchanged=1
+add view=6 count=2
+balance view=0 count=1
 missing from=6 hr=80040111 unchanged=1
 cross queries=49
 owner add=2
@@ -157,12 +185,26 @@ drop=3 count=4
 drop=2 count=3
 drop=1 count=2
 drop=0 count=1
+add view=0 count=2
+balance view=1 count=1
 missing from=0 hr=80040111 unchanged=1
+add view=1 count=2
+balance view=2 count=1
 missing from=1 hr=80040111 unchanged=1
+add view=2 count=2
+balance view=3 count=1
 missing from=2 hr=80040111 unchanged=1
+add view=3 count=2
+balance view=4 count=1
 missing from=3 hr=80040111 unchanged=1
+add view=4 count=2
+balance view=5 count=1
 missing from=4 hr=80040111 unchanged=1
+add view=5 count=2
+balance view=6 count=1
 missing from=5 hr=80040111 unchanged=1
+add view=6 count=2
+balance view=0 count=1
 missing from=6 hr=80040111 unchanged=1
 cross queries=49
 owner add=2
@@ -220,5 +262,34 @@ release parent=0
 one root first=3
 release other=0
 no frames first=1
+left before first=3
+right before first=1
+left separate first=3
+right separate first=2
+unrelated release=0
+foreign=00000000 unchanged=0 null=0
+left during first=3
+right during first=2
+foreign v1 parent=00000000 match=1 null=0
+foreign v1 scene=00000000 match=1 null=0
+foreign v2 parent=00000000 match=1 null=0
+foreign v2 scene=00000000 match=1 null=0
+foreign v3 parent=00000000 match=1 null=0
+foreign v3 scene=00000000 match=1 null=0
+foreign parent release=0
+left after first=2
+right after first=2
+survivor v1 parent=00000000 match=1 null=1
+survivor v1 scene=00000000 match=1 null=0
+survivor v2 parent=00000000 match=1 null=1
+survivor v2 scene=00000000 match=1 null=0
+survivor v3 parent=00000000 match=1 null=1
+survivor v3 scene=00000000 match=1 null=0
+survivor release=0
+left final first=1
+left restart first=1
+right restart first=3
+restart release=0
+right release=0
 release=0
 done

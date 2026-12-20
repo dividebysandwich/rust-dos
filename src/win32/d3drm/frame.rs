@@ -2,7 +2,7 @@
 //! See fixtures/probe-d3drm-frames for the interface and lifetime tests.
 
 use super::{Cpu, D3DRMERR_BADVALUE, E_OUTOFMEMORY, Guid, com, dll_index};
-use crate::win32::{stubs, with_process};
+use crate::win32::stubs;
 
 const FIRST: usize = 3;
 const VIEWS: u32 = 5;
@@ -44,41 +44,28 @@ const OBJECT2: Guid = Guid::new(
     [0x9b, 0x6d, 0, 0, 0xc0, 0x78, 0x1b, 0xc3],
 );
 
-// Older root blocks have only room for the pointer to the aligned
-// RM2/RM3 pair. While frames exist, tag a pointer to a record holding
-// that same pair pointer and the frame count. No COM pointer moves.
-pub(super) fn pair_slot(cpu: &mut Cpu, first: u32) -> u32 {
-    let id = cpu.bus.guest_read_32(first + 4);
-    if id & 1 == 0 { first + 4 } else { id & !1 }
-}
-
-fn retain_owner(cpu: &mut Cpu, first: u32) -> Option<()> {
-    let slot = pair_slot(cpu, first);
-    if slot == first + 4 {
-        let record = with_process(cpu, |p, bus| p.heap.alloc(&mut p.memory, bus, 8))?;
-        let pair = cpu.bus.guest_read_32(slot);
-        cpu.bus.guest_write_32(record, pair);
-        cpu.bus.guest_write_32(record + 4, 1);
-        cpu.bus.guest_write_32(slot, record | 1);
+// Every frame holds its creating root's first interface. The first
+// live frame also takes one shared reference that lasts until the
+// last frame goes, even across distinct Direct3DRMCreate calls.
+fn retain_owner(cpu: &mut Cpu, first: u32) {
+    let slot = stubs::var_address(dll_index(), super::VAR_FRAME_OWNER);
+    let count = cpu.bus.guest_read_32(slot + 4);
+    if count == 0 {
+        cpu.bus.guest_write_32(slot, first);
         super::add_ref(cpu, &[first]);
-    } else {
-        let count = cpu.bus.guest_read_32(slot + 4);
-        cpu.bus.guest_write_32(slot + 4, count.wrapping_add(1));
     }
+    cpu.bus.guest_write_32(slot + 4, count.wrapping_add(1));
     super::add_ref(cpu, &[first]);
-    Some(())
 }
 
 fn drop_owner(cpu: &mut Cpu, first: u32) {
-    let slot = pair_slot(cpu, first);
+    let slot = stubs::var_address(dll_index(), super::VAR_FRAME_OWNER);
     let count = cpu.bus.guest_read_32(slot + 4).saturating_sub(1);
+    cpu.bus.guest_write_32(slot + 4, count);
     if count == 0 {
-        let pair = cpu.bus.guest_read_32(slot);
-        cpu.bus.guest_write_32(first + 4, pair);
-        with_process(cpu, |p, bus| p.heap.free(&p.memory, bus, slot));
-        super::release(cpu, &[first]);
-    } else {
-        cpu.bus.guest_write_32(slot + 4, count);
+        let shared = cpu.bus.guest_read_32(slot);
+        cpu.bus.guest_write_32(slot, 0);
+        super::release(cpu, &[shared]);
     }
     super::release(cpu, &[first]);
 }
@@ -108,10 +95,7 @@ pub(super) fn create(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let Some(base) = com::new_interface(cpu, dll_index(), FIRST, 0, SIZE - com::HEADER) else {
         return Some(E_OUTOFMEMORY);
     };
-    if retain_owner(cpu, owner).is_none() {
-        com::free_interface(cpu, base);
-        return Some(E_OUTOFMEMORY);
-    }
+    retain_owner(cpu, owner);
     for i in 0..VIEWS {
         let at = base + i * com::HEADER;
         cpu.bus
