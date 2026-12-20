@@ -108,3 +108,30 @@ ends before the menu.
 | 2500 | `c9869aaf8e68b2af6cfbb93919bb687b` |
 | 5000 | `189d3d3d57f00741a234fd603fb76372` |
 | 7500 | `88f2b4f8b3ef3c0f104f2d7b9c077563` |
+
+## Scene: menu
+
+Use the same installed copy and original CD as for the intro scene.
+The `menu.files.json` list checks that MFC42.DLL is absent from the
+game folder, Windows, its system directory and the root of C. Keep
+the original installation intact and use a private copy for this test.
+
+```powershell
+rust-dos-lock shared --name mfc42-menu -- python fixtures/run.py fixtures/sorry/menu.plan.json --setup portable --arg "installed=$drive" --arg "disc=$disc" --exe $exe --work $runs --name menu --no-state-cache
+```
+
+The variables have the same meanings as for the intro scene. The
+portable setup uses 60000 cycles. The plan waits for the 640x480 game
+mode and presses Escape four seconds later during the opening film.
+It checks the menu and the moving pawns without clicking Play.
+
+On main at `1a2cb646e`, the intro frame matches, then the game exits
+at MFC42 ordinal 348. With the changes in `e4d47fc1e`, the game keeps
+drawing the Play and Network menu. The times below count from the
+mode wait. A separate Play click still needs ordinal 5981.
+
+| After mode (ms) | Picture |
+|---|---|
+| 4000 | `b459f7fd0fbaf952809fe5fa8d685268` |
+| 11000 | `3a8582b078382d234187e4e4335e5480` |
+| 15000 | `cc6a15fadcc345926a9f7de4dad5aae9` |

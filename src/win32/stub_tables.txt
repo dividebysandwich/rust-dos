@@ -6646,6 +6646,20 @@ DialogOkCommand
 DialogCancelCommand
 DialogTargetMap
 DialogEndMap
+CWinApp_GetProfileString
+CSingleLock_ctor
+CSingleLock_Lock
+CSingleLock_Unlock
+CEvent_ctor
+CEvent_dtor
+EventWait
+EventRelease
+AfxBeginThread
+ThreadEntry
+DeleteCDC
+CDC_SelectFont
+CDC_SetBkColor
+CDC_SetTextColor
 
 MODULE KERNEL
 CallReturn16
