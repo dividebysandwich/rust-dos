@@ -6884,6 +6884,18 @@ CreateCObArray
 DeleteCObArray
 AFX_CLASSINIT_ctor
 AfxInitExtensionModule
+CFile_ctor
+CFile_dtor
+CFile_Close
+CFile_Write
+CArchive_FillBuffer
+CArchive_ReadString
+DeleteFileException
+CRect_DeflateRect
+CObList_RemoveHead
+CWnd_GetCurrentMessage
+CObList_Find
+CObList_RemoveAt
 
 MODULE KERNEL
 CallReturn16
@@ -8653,3 +8665,5 @@ CSyncObject_class 40
 CEvent_class 40
 CMenu_class 40
 CObArray_class 40
+DiskFileTables 336
+ArchiveExceptionTable 304

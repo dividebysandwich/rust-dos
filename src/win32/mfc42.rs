@@ -5,6 +5,7 @@
 //! See fixtures/probe-mfc42-* for the callback and layout probes.
 
 mod archive;
+mod disk;
 
 use super::stubs::{self, Api, Conv, Dll, Handler, Var};
 use super::task::{self, Next, Task};
@@ -57,6 +58,16 @@ pub static DLL: Dll = Dll {
         runtime_var("CEvent_class", 1831),
         runtime_var("CMenu_class", 1862),
         runtime_var("CObArray_class", 1870),
+        Var {
+            name: "DiskFileTables",
+            ordinal: 0,
+            size: 336,
+        },
+        Var {
+            name: "ArchiveExceptionTable",
+            ordinal: 0,
+            size: 304,
+        },
     ],
     init: Some(init),
     term: None,
@@ -429,6 +440,18 @@ static APIS: &[Api] = &[
     api("DeleteCObArray", 0, 1, |cpu, args| drop_array(cpu, args[0] & 1 != 0)),
     api("AFX_CLASSINIT_ctor", 266, 1, register_runtime_class),
     api("AfxInitExtensionModule", 1182, 2, init_extension),
+    api("CFile_ctor", 353, 2, disk::open),
+    api("CFile_dtor", 665, 0, disk::close),
+    api("CFile_Close", 1979, 0, disk::close),
+    api("CFile_Write", 6385, 2, disk::write),
+    api("CArchive_FillBuffer", 2740, 1, disk::fill),
+    api("CArchive_ReadString", 879, 2, disk::read_string),
+    api("DeleteFileException", 0, 1, disk::delete_exception),
+    api("CRect_DeflateRect", 2380, 4, deflate_rect),
+    api("CObList_RemoveHead", 5621, 0, remove_head),
+    api("CWnd_GetCurrentMessage", 3021, 0, current_message),
+    api("CObList_Find", 2762, 2, find_object),
+    api("CObList_RemoveAt", 5607, 1, remove_at),
 ];
 
 // Between the dialog message maps and the graphics wrappers. The
@@ -832,7 +855,7 @@ fn control_proc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         return Some(0);
     };
     let obj = get(cpu, node.wrapping_add(4));
-    let vars = vec![CONTROL, obj, args[1], args[2], args[3]];
+    let vars = vec![CONTROL, obj, args[1], args[2], args[3], 0, args[0]];
     task::start(cpu, task::MFC42, vars, 0)
 }
 
@@ -1374,6 +1397,69 @@ fn add_head(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     put(cpu, obj.wrapping_add(12), count.wrapping_add(1));
     Some(node)
 }
+// Find starts after a supplied position, even for duplicate objects.
+// See fixtures/probe-mfc42-remove-head.
+fn find_object(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let list = cpu.ecx();
+    let start = if args[1] == 0 {
+        list.wrapping_add(4)
+    } else {
+        args[1]
+    };
+    let mut node = get(cpu, start);
+    let count = get(cpu, list.wrapping_add(12));
+    for _ in 0..count {
+        if node == 0 || get(cpu, node.wrapping_add(8)) == args[0] {
+            return Some(node);
+        }
+        node = get(cpu, node);
+    }
+    Some(0)
+}
+
+fn remove_head(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
+    let list = cpu.ecx();
+    let node = get(cpu, list.wrapping_add(4));
+    unlink_object(cpu, list, node)
+}
+
+fn remove_at(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    unlink_object(cpu, cpu.ecx(), args[0])?;
+    Some(0)
+}
+
+// The last removal releases the block chain. While other nodes
+// remain, AddHead reuses the position we just removed. See
+// fixtures/probe-mfc42-remove-head.
+fn unlink_object(cpu: &mut Cpu, list: u32, node: u32) -> Option<u32> {
+    let count = get(cpu, list.wrapping_add(12));
+    if node == 0 || count == 0 {
+        super::fatal(cpu, "MFC42 removal without a list position", None);
+        return None;
+    }
+    let item = get(cpu, node.wrapping_add(8));
+    if count == 1 {
+        remove_all(cpu, &[])?;
+    } else {
+        let next = get(cpu, node);
+        let prev = get(cpu, node.wrapping_add(4));
+        if prev == 0 {
+            put(cpu, list.wrapping_add(4), next);
+        } else {
+            put(cpu, prev, next);
+        }
+        if next == 0 {
+            put(cpu, list.wrapping_add(8), prev);
+        } else {
+            put(cpu, next.wrapping_add(4), prev);
+        }
+        let free = get(cpu, list.wrapping_add(16));
+        put(cpu, node, free);
+        put(cpu, list.wrapping_add(16), node);
+        put(cpu, list.wrapping_add(12), count - 1);
+    }
+    Some(item)
+}
 // Removing the nodes preserves the object type and block size.
 // See fixtures/probe-mfc42-hierarchy.
 fn remove_all(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
@@ -1690,6 +1776,19 @@ fn format_time(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         msvcrt::strftime(cpu, &[buf, 128, args[1], tm]).and_then(|n| msvcrt::bytes(cpu, buf, n));
     msvcrt::heap_free(cpu, buf);
     assign(cpu, args[0], &text?)
+}
+
+// Each margin is independent. A rectangle can remain inverted.
+// See fixtures/probe-mfc42-rect.
+fn deflate_rect(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let rect = cpu.ecx();
+    for (i, &margin) in args.iter().enumerate() {
+        let p = rect.wrapping_add(i as u32 * 4);
+        let edge = get(cpu, p);
+        let delta = if i < 2 { margin } else { margin.wrapping_neg() };
+        put(cpu, p, edge.wrapping_add(delta));
+    }
+    Some(0)
 }
 
 // SetRegistryKey copies its input. The ANSI application profile lives
@@ -2389,8 +2488,92 @@ fn forget_node(cpu: &mut Cpu, map: u32, node: u32) {
 fn attached_proc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let node = created_node(cpu, args[0])?;
     let obj = get(cpu, node + 4);
-    let vars = vec![ATTACHED, obj, args[1], args[2], args[3], node];
+    let vars = vec![ATTACHED, obj, args[1], args[2], args[3], node, args[0]];
     task::start(cpu, task::MFC42, vars, 12)
+}
+
+// The same MSG is visible throughout a nested SendMessage. Restore
+// the enclosing callback before returning to guest code, even when it
+// keeps the pointer and never calls GetCurrentMessage a second time.
+// See fixtures/probe-mfc42-current.
+const MESSAGES: u32 = 0x11a8;
+
+// Thread teardown may run in another process. Use the owning process's
+// memory for both the list and the allocation, as for Winsock buffers.
+pub(super) fn drop_message(bus: &mut crate::bus::Bus, p: usize, tid: u32) {
+    let process = &bus.win32.processes[p];
+    if !process
+        .modules
+        .iter()
+        .any(|m| m.base == DLL.base && m.flags & super::loader::BUILTIN != 0)
+    {
+        return;
+    }
+    let mut link = state() + MESSAGES;
+    let mut seen = std::collections::HashSet::new();
+    while let Some(node) = process.memory.read_32(bus, link) {
+        if node == 0 || !seen.insert(node) {
+            break;
+        }
+        if process.memory.read_32(bus, node.wrapping_add(8)) == Some(tid) {
+            let Some(next) = process.memory.read_32(bus, node) else {
+                break;
+            };
+            let mut owner = std::mem::take(&mut bus.win32.processes[p]);
+            if owner.memory.write_32(bus, link, next).is_some() {
+                owner.heap.free(&owner.memory, bus, node);
+            }
+            bus.win32.processes[p] = owner;
+            break;
+        }
+        link = node;
+    }
+}
+
+fn message_slot(cpu: &mut Cpu) -> Option<u32> {
+    let tid = user32::current_tid(cpu);
+    find_node(cpu, MESSAGES, tid).map(|p| p + 12)
+}
+
+fn set_message(cpu: &mut Cpu, msg: u32, args: &[u32]) {
+    // A nested call can detach the CWnd. Older callbacks saved only
+    // the object, so only those need to look the handle up again.
+    let window = args.get(6).copied().unwrap_or_else(|| hwnd(cpu, args[1]));
+    put(cpu, msg, window);
+    for i in 0..3 {
+        put(cpu, msg + 4 + i * 4, args[2 + i as usize]);
+    }
+}
+
+fn restore_message(cpu: &mut Cpu, msg: u32) {
+    let vars = task::current_vars(cpu, task::MFC42, |v| {
+        v.len() >= 5 && matches!(v[0], ATTACHED | CONTROL)
+    });
+    if let Some(args) = vars {
+        set_message(cpu, msg, &args);
+    } else {
+        cpu.bus.guest_fill(msg, 28, 0);
+    }
+}
+
+fn current_message(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
+    // Allocate a record only on threads that ask for one.
+    let msg = if let Some(msg) = message_slot(cpu) {
+        msg
+    } else {
+        let tid = user32::current_tid(cpu);
+        let node = super::with_process(cpu, |p, bus| p.heap.alloc(&mut p.memory, bus, 40))?;
+        link(cpu, MESSAGES, node, node + 12, tid);
+        node + 12
+    };
+    // A handler may have unwound without returning through step.
+    restore_message(cpu, msg);
+    let time = user32::message::get_message_time(cpu, &[])?;
+    let pos = user32::message::get_message_pos(cpu, &[])?;
+    put(cpu, msg + 16, time);
+    put(cpu, msg + 20, pos as i16 as u32);
+    put(cpu, msg + 24, (pos >> 16) as i16 as u32);
+    Some(msg)
 }
 
 fn default_message(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
@@ -2540,6 +2723,26 @@ fn member(cpu: &mut Cpu, obj: u32, slot: u32, args: &[u32], step: u16) -> Next {
 }
 pub fn step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
     let obj = t.var(1);
+    if matches!(t.var(0), ATTACHED | CONTROL)
+        && get(cpu, state() + MESSAGES) != 0
+        && let Some(msg) = message_slot(cpu)
+    {
+        if t.step == 0 {
+            // The retained MSG goes back to the outer queue sample.
+            // Only a fresh GetCurrentMessage queries USER32 again.
+            for i in 0..3 {
+                t.set(7 + i, get(cpu, msg + 16 + i as u32 * 4));
+            }
+            set_message(cpu, msg, &t.vars);
+        } else {
+            restore_message(cpu, msg);
+            if t.vars.len() >= 10 {
+                for i in 0..3 {
+                    put(cpu, msg + 16 + i as u32 * 4, t.var(7 + i));
+                }
+            }
+        }
+    }
     match (t.var(0), t.step) {
         (STYLE, 0) => Next::call(user32::address_of(cpu, "SetWindowLongA"), &t.vars[1..4], 1),
         (STYLE, 1) if t.var(4) != 0 => {
