@@ -1041,18 +1041,18 @@ ratio of the two. Against Windows 98 SE on the 486:
   bitmap took a seventeenth and an eighth of Windows 98's time, but 86Box
   doesn't time the S3 engine, so these two aren't a real card's.
 - The fixed costs of FindResource, SizeofResource, LoadResource of a
-  resource in memory and LockResource were less than half of Windows
-  98's; each entry FindResource passes cost the same (0.28 us by number,
-  3.7 us by name). Loading a non-discardable resource of 8,100 bytes or
-  more again after FreeResource took 7.14 ms and 65 ns a byte, each
-  load alone in `RES16.EXE`'s loop (loaded in turn as an animation does,
-  six of them took 5.13 ms a load where alone they took 6.35), where Windows 98 SE read it from its cache in 0.47 ms and 58 ns a
-  byte; one of 4,200 bytes or less took 0.28 to 0.54 ms. With 32-bit file
-  access off, through SMARTDrive alone, the times were the same within
-  5%, but for LockResource's (7.9 us against 3.5). In `STEP16.EXE`,
-  another module that holds a 16 KB block, the same resources loaded in
-  0.6 to 1.3 ms, and GlobalAlloc and GlobalFree took as long only from
-  128 KB. What decides the step is open (#4731).
+  resource in memory and LockResource were less than half of Windows 98's;
+  each entry FindResource passes cost the same (0.28 us by number, 3.7 us by
+  name). Loading a non-discardable resource of 8,100 bytes or more again
+  after FreeResource took 7.14 ms and 65 ns a byte, each load alone in
+  `RES16.EXE`'s loop (loaded in turn as an animation does, six of them took
+  5.13 ms a load where alone they took 6.35), where Windows 98 SE read it
+  from its cache in 0.47 ms and 58 ns a byte; one of 4,200 bytes or less
+  took 0.28 to 0.54 ms. With 32-bit file access off, through SMARTDrive
+  alone, the times were the same within 5%, but for LockResource's (7.9 us
+  against 3.5). In `STEP16.EXE`, another module that holds a 16 KB block,
+  the same resources loaded in 0.6 to 1.3 ms, and GlobalAlloc and GlobalFree
+  took as long only from 128 KB. What decides the step is open (#4731).
 - GetTickCount moves in steps of 54.925 ms, as `Win31Ticks` gives it.
 
 ## DOS programs
