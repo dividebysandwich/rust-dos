@@ -552,7 +552,7 @@ fn without_the_built_in_windows_the_dos_stub_runs() {
     // A notice says why, and how to turn it on.
     let (title, detail) = cpu.bus.notices.last().expect("a notice");
     assert_eq!(title, "T.EXE is a Windows program");
-    assert_eq!(detail, "The built-in Windows is off: set win32=auto");
+    assert_eq!(detail, "The built-in Windows is off: set builtin_windows=auto");
 }
 
 /// The built-in Windows' system files are in `C:\WINDOWS\SYSTEM`.
@@ -560,10 +560,10 @@ fn windows_files_shown(cpu: &Cpu) -> bool {
     cpu.bus.disk.is_system_entry("C:\\WINDOWS\\SYSTEM\\KERNEL32.DLL")
 }
 
-/// On demand (`win32=auto`), the machine is plain DOS, with nothing of the
-/// built-in Windows in `C:\WINDOWS`, until DOS loads a Windows program;
-/// the built-in Windows then starts for it with a notice, and goes again
-/// once it has ended.
+/// On demand (`builtin_windows=auto`), the machine is plain DOS, with
+/// nothing of the built-in Windows in `C:\WINDOWS`, until DOS loads a
+/// Windows program; the built-in Windows then starts for it with a notice,
+/// and goes again once it has ended.
 #[test]
 fn on_demand_the_built_in_windows_starts_for_a_windows_program_and_goes_after_it() {
     let mut cpu = Cpu::new(scratch("auto", &[("T.EXE", hello(BASE, false))]));
@@ -576,7 +576,7 @@ fn on_demand_the_built_in_windows_starts_for_a_windows_program_and_goes_after_it
     cpu.load_shell();
     assert!(cpu.load_executable("T.EXE", None));
     let starts = "The built-in Windows starts for T.EXE";
-    assert_eq!(cpu.bus.notices, [(starts.to_string(), "On demand: win32=auto".to_string())]);
+    assert_eq!(cpu.bus.notices, [(starts.to_string(), "On demand: builtin_windows=auto".to_string())]);
     // Its files are there while the program runs. The program is short,
     // so the check is made before each of its instructions.
     struct Seen(bool);
@@ -18640,7 +18640,7 @@ fn a_program_formats_text_and_enumerates_locales() {
             a.cmp(dword_ptr(l.at(0x60)), 0x0078_2D35)?;
             a.sete(al)?;
             a.and(bl, al)?;
-            // Every locale of win32_locale, then TRUE. The call over
+            // Every locale of windows_locale, then TRUE. The call over
             // the callback pushes its address, the first argument.
             let mut enumerate = a.create_label();
             a.push(1)?;
@@ -30923,7 +30923,7 @@ fn guest_opengl32() -> Vec<u8> {
 
 /// GDI32's pixel format functions and SwapBuffers go to the wgl
 /// functions of an OPENGL32.DLL that replaces the built-in one
-/// (`win32_dlls_replace`), as Windows' GDI32 calls the loaded
+/// (`windows_replaced_dlls`), as Windows' GDI32 calls the loaded
 /// OpenGL32's, with the caller's arguments and stack. A call from that
 /// DLL itself gets GDI32's own answer (no format on a DC of no window),
 /// not its own function again.
@@ -30976,16 +30976,16 @@ fn gdi32s_pixel_formats_go_to_a_guest_opengl32() {
     assert_eq!(code, 0x7F, "the checks that failed: {:07b} {out}", !code & 0x7F);
 }
 
-/// Run `exe` with `guest_opengl32` as the `win32_dlls` folder's
+/// Run `exe` with `guest_opengl32` as the `windows_dll_folder` folder's
 /// OPENGL32.DLL, which replaces the built-in one: its exit code and what
 /// it printed.
 fn run_with_guest_opengl32(name: &str, exe: Vec<u8>) -> (u8, String) {
     run_with_guest_dll(name, exe, "OPENGL32.DLL", guest_opengl32(), true)
 }
 
-/// Run `exe` with `dll` as the `win32_dlls` folder's DLL `file`, which
-/// with `replace` replaces the built-in one of its name: its exit code
-/// and what it printed.
+/// Run `exe` with `dll` as the `windows_dll_folder` folder's DLL `file`,
+/// which with `replace` replaces the built-in one of its name: its exit
+/// code and what it printed.
 fn run_with_guest_dll(
     name: &str,
     exe: Vec<u8>,
@@ -33175,7 +33175,7 @@ fn an_oledlg_function_not_written_ends_the_program_naming_it() {
 
 /// A function of OLEPRO32.DLL that isn't written yet and returns an
 /// HRESULT fails with E_NOTIMPL when guest code (a DLL of the
-/// `win32_dlls` folder) calls it, popping its arguments: 0 would be
+/// `windows_dll_folder` folder) calls it, popping its arguments: 0 would be
 /// S_OK, and the caller would use the class object it didn't get.
 #[test]
 fn an_olepro32_function_not_written_fails_guest_code_with_e_notimpl() {

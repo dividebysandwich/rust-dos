@@ -69,7 +69,7 @@ const PREFERENCES: &[(&str, &str)] = &[
     ("emulator", "capture_dir"),
     ("emulator", "record_ui"),
     ("emulator", "record_shader"),
-    ("emulator", "win32_trace"),
+    ("emulator", "windows_call_log"),
     ("emulator", "pause_in_settings"),
     ("emulator", "version_check"),
     ("emulator", "almanac_auto"),
@@ -93,8 +93,8 @@ const PREFERENCES: &[(&str, &str)] = &[
     ("sound", "midiport"),
     // Host files and folders.
     ("emulator", "verite_rom"),
-    ("emulator", "win32_dlls"),
-    ("emulator", "win32_fonts"),
+    ("emulator", "windows_dll_folder"),
+    ("emulator", "windows_fonts"),
     ("sound", "awe32rom"),
     ("sound", "soundfont"),
     ("sound", "ultradir"),
@@ -357,11 +357,29 @@ pub fn check(meta: &Metadata, text: &str, dir: &Path) -> Check {
     if hash(&sorted) != *recorded || sorted != *settings {
         return Check::Edited;
     }
+    let was = current_names(settings);
     let now = canonical(text, dir);
-    if hash(&now) == *recorded {
+    if now == was {
         return Check::Matches;
     }
-    Check::Differs(differences(settings, &now))
+    Check::Differs(differences(&was, &now))
+}
+
+/// The canonical settings `list` under the settings' current names: a
+/// list recorded before a setting was renamed (`config::OLD_NAMES`) has
+/// its old name, which `canonical` no longer gives. Sorted.
+fn current_names(list: &[(String, String)]) -> Vec<(String, String)> {
+    let mut out: Vec<(String, String)> = list
+        .iter()
+        .map(|(key, value)| match key.split_once('.') {
+            Some((section, name)) if is_setting(key) => {
+                (format!("{section}.{}", config::renamed(section, name)), value.clone())
+            }
+            _ => (key.clone(), value.clone()),
+        })
+        .collect();
+    out.sort();
+    out
 }
 
 /// Check the configuration file `conf` against the metadata beside it;
@@ -602,7 +620,7 @@ pub fn restore(conf: &Path) -> Result<Restored, String> {
             removed: Vec::new(),
         });
     }
-    let list = meta.known_good_settings.unwrap_or_default();
+    let list = current_names(&meta.known_good_settings.unwrap_or_default());
     let removed = added_settings(&canonical(&text, dir), &list);
     let new = restored_text(&text, dir, &list);
     // As the settings window saves: in the encoding the file was read in,

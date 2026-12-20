@@ -3272,7 +3272,7 @@ fn the_desktop_has_the_size_the_setting_gives_it() {
     fs::write(base.join("T.EXE"), program).unwrap();
     let mut cpu = Cpu::new(base);
     cpu.bus.win32.enabled = true;
-    // win32_desktop=800x600, as Display Properties set it on Windows.
+    // windows_resolution=800x600, as Display Properties set it on Windows.
     cpu.bus.win32.desktop = DesktopSize::Svga;
     cpu.host_console = Some(HostConsole::default());
     cpu.load_shell();

@@ -310,6 +310,10 @@ pub struct Startup {
     /// name, or None if `[hotkeys]` leaves it without one. Ctrl+F12 unless
     /// the front end says otherwise.
     pub settings_key: Option<String>,
+    /// The key of the list of the hotkeys, which the box names, or None
+    /// where the front end has no such list (the libretro core) or
+    /// `[hotkeys]` leaves it without a key.
+    pub help_key: Option<String>,
 }
 
 impl Default for Startup {
@@ -319,6 +323,7 @@ impl Default for Startup {
             update: None,
             commands: Vec::new(),
             settings_key: Some("Ctrl+F12".to_string()),
+            help_key: None,
         }
     }
 }

@@ -104,11 +104,21 @@ static void read_back(HDC screen, HBITMAP bmp, int bits, const char *how)
     out.h.biPlanes = 1;
     out.h.biBitCount = (WORD)bits;
     out.h.biCompression = BI_RGB;
+    /* Markers in the fields GetDIBits could write: what it leaves of
+       them shows in the log. */
+    out.h.biSizeImage = 0xAAAAL;
+    out.h.biXPelsPerMeter = 0x7777L;
+    out.h.biYPelsPerMeter = 0x8888L;
+    out.h.biClrUsed = 1;
+    out.h.biClrImportant = 0x6666L;
     for (k = 0; k < 256; ++k)
         set_quad(&out.c[k], 0xEEEEEEL);
     got = GetDIBits(screen, bmp, 0, 1, dst_bits, (BITMAPINFO FAR *)&out, DIB_RGB_COLORS);
-    wsprintf(line, "%s %s get%d=%d clrused=%lu sizeimage=%lu\r\n", (LPSTR)BUILD, (LPSTR)how,
-             bits, got, (unsigned long)out.h.biClrUsed, (unsigned long)out.h.biSizeImage);
+    wsprintf(line, "%s %s get%d=%d clrused=%lx sizeimage=%lx clrimportant=%lx xpels=%lx"
+             " ypels=%lx\r\n", (LPSTR)BUILD, (LPSTR)how, bits, got,
+             (unsigned long)out.h.biClrUsed, (unsigned long)out.h.biSizeImage,
+             (unsigned long)out.h.biClrImportant, (unsigned long)out.h.biXPelsPerMeter,
+             (unsigned long)out.h.biYPelsPerMeter);
     say(line);
     for (k = 0; k < n; k += 8) {
         wsprintf(line, "  table %3d: %06lx %06lx %06lx %06lx %06lx %06lx %06lx %06lx\r\n", k,
@@ -171,6 +181,185 @@ static void one(HDC screen, int with_palette)
     }
 }
 
+#ifdef _WIN32
+/* The M lines: the header fields GetDIBits leaves, for a
+   monochrome CreateBitmap (m), a bitmap compatible with the screen (h),
+   CreateBitmaps of 4, 8, 24 and 32 bits a pixel (4, 8, 24, 32), and DIB
+   sections of 8 bits (s) and of 32 bits with BI_BITFIELDS, masks 0000FF
+   00FF00 FF0000 as Wine's bitmap.c makes it (f). Each is 16x2, read at
+   8, 4, 1, 16, 24 and 32 bits with DIB_RGB_COLORS and DIB_PAL_COLORS,
+   top down and bottom up, without and with the bits, with biClrUsed 1,
+   5555 and 0 (with biSizeImage 0 too). The Z lines read each one as
+   Wine's bitmap.c:1999 does: a call with biBitCount 0 fills the header,
+   and a call with the bits follows with that header. A bitmap not made
+   gets "M<x> none". The Y lines make the biBitCount 0 call with
+   biClrUsed 5555 and biSizeImage AAAA. The V4 lines (Win32) read each
+   bitmap at 8, 24 and 32 bits with a 108-byte BITMAPV4HEADER whose
+   fields past the first 40 bytes hold CD bytes, and name each of those
+   that changed. The Win16 build makes no M lines: there the matrix
+   stopped returning within the reads of m (its first read at 4 bits:
+   DIB_RGB_COLORS, bottom up, no bits) and within those of h (#4775). */
+static BYTE mbits[512];
+
+/* Closes and reopens the log, so what it holds reaches the disk even if
+   a later call faults. */
+static void flush_log(void)
+{
+    _lclose(log_file);
+    log_file = _lopen("C:\\GDB.LOG", OF_WRITE);
+    _llseek(log_file, 0, 2);
+}
+
+static void mark_header(int bpp, int height, DWORD used)
+{
+    memset(&out, 0xCD, sizeof(out));
+    out.h.biSize = sizeof(BITMAPINFOHEADER);
+    out.h.biWidth = 16;
+    out.h.biHeight = height;
+    out.h.biPlanes = 1;
+    out.h.biBitCount = (WORD)bpp;
+    out.h.biCompression = BI_RGB;
+    out.h.biSizeImage = used ? 0xAAAAL : 0;
+    out.h.biXPelsPerMeter = 0x7777L;
+    out.h.biYPelsPerMeter = 0x8888L;
+    out.h.biClrUsed = used;
+    out.h.biClrImportant = 0x6666L;
+}
+
+static int written(void)
+{
+    int k, n = 0;
+    const BYTE *c = (const BYTE *)out.c;
+    for (k = 0; k < 1024; k += 2)
+        n += c[k] != 0xCD || c[k + 1] != 0xCD;
+    return n;
+}
+
+static void header_line(const char *head)
+{
+    char line[200];
+    wsprintf(line, "%s clrused=%lx sizeimage=%lx clrimportant=%lx xpels=%lx ypels=%lx"
+             " bitcount=%u compression=%lu written=%d\r\n", (LPSTR)head,
+             (unsigned long)out.h.biClrUsed, (unsigned long)out.h.biSizeImage,
+             (unsigned long)out.h.biClrImportant, (unsigned long)out.h.biXPelsPerMeter,
+             (unsigned long)out.h.biYPelsPerMeter, (unsigned)out.h.biBitCount,
+             (unsigned long)out.h.biCompression, written());
+    say(line);
+}
+
+static DWORD v4[27 + 256];
+
+static void v4_lines(HDC mem, HBITMAP bmp, const char *name)
+{
+    static const int bpps[3] = {8, 24, 32};
+    char line[400];
+    int d, with, k, n, got, table;
+    for (d = 0; d < 3; ++d)
+        for (with = 0; with < 2; ++with) {
+            memset(v4, 0xCD, sizeof(v4));
+            v4[0] = 108;
+            v4[1] = 16;
+            v4[2] = (DWORD)-2;
+            v4[3] = 1 | ((DWORD)bpps[d] << 16);
+            v4[4] = BI_RGB;
+            v4[5] = 0xAAAAL;
+            v4[6] = 0x7777L;
+            v4[7] = 0x8888L;
+            v4[8] = 1;
+            v4[9] = 0x6666L;
+            memset(mbits, 0, sizeof(mbits));
+            got = GetDIBits(mem, bmp, 0, 2, with ? mbits : NULL, (BITMAPINFO *)v4,
+                            DIB_RGB_COLORS);
+            n = wsprintf(line, "%s V4%s %d %s get=%d sizeimage=%lx clrused=%lx"
+                         " clrimportant=%lx xpels=%lx ypels=%lx compression=%lu changed=",
+                         (LPSTR)BUILD, (LPSTR)name, bpps[d], (LPSTR)(with ? "bits" : "nobits"),
+                         got, v4[5], v4[8], v4[9], v4[6], v4[7], v4[4]);
+            for (k = 10; k < 27; ++k)
+                if (v4[k] != 0xCDCDCDCDUL)
+                    n += wsprintf(line + n, "%d:%lx,", k, v4[k]);
+            for (table = 0, k = 27; k < 27 + 256; ++k)
+                table += v4[k] != 0xCDCDCDCDUL;
+            wsprintf(line + n, " table=%d\r\n", table);
+            say(line);
+        }
+}
+
+static void matrix(HDC screen)
+{
+    static const int bpps[6] = {8, 4, 1, 16, 24, 32};
+    static const DWORD used[3] = {1, 0x5555L, 0};
+    static char names[8][3] = {"m", "h", "4", "8", "24", "32", "s", "f"};
+    HBITMAP bmps[8];
+    HDC mem = CreateCompatibleDC(screen);
+    char head[80];
+    int b, d, usage, top, with, u, got;
+    memset(bmps, 0, sizeof(bmps));
+    bmps[0] = CreateBitmap(16, 2, 1, 1, NULL);
+    bmps[1] = CreateCompatibleBitmap(screen, 16, 2);
+    bmps[2] = CreateBitmap(16, 2, 1, 4, NULL);
+    bmps[3] = CreateBitmap(16, 2, 1, 8, NULL);
+    bmps[4] = CreateBitmap(16, 2, 1, 24, NULL);
+    bmps[5] = CreateBitmap(16, 2, 1, 32, NULL);
+    {
+        void *bits;
+        static const DWORD masks[3] = {0x0000FFL, 0x00FF00L, 0xFF0000L};
+        int k;
+        mark_header(8, 2, 0);
+        for (k = 0; k < 256; ++k)
+            set_quad(&out.c[k], tests[k & 15]);
+        bmps[6] = CreateDIBSection(screen, (BITMAPINFO *)&out, DIB_RGB_COLORS, &bits, NULL, 0);
+        mark_header(32, 2, 0);
+        out.h.biCompression = BI_BITFIELDS;
+        memcpy(out.c, masks, sizeof(masks));
+        bmps[7] = CreateDIBSection(screen, (BITMAPINFO *)&out, DIB_RGB_COLORS, &bits, NULL, 0);
+    }
+    for (b = 0; b < 8; ++b) {
+        flush_log();
+        if (!bmps[b]) {
+            wsprintf(head, "%s M%s none\r\n", (LPSTR)BUILD, (LPSTR)names[b]);
+            say(head);
+            continue;
+        }
+        for (d = 0; d < 6; ++d)
+            for (usage = 0; usage < 2; ++usage)
+                for (top = 0; top < 2; ++top)
+                    for (with = 0; with < 2; ++with)
+                        for (u = 0; u < 3; ++u) {
+                            mark_header(bpps[d], top ? -2 : 2, used[u]);
+                            memset(mbits, 0, sizeof(mbits));
+                            got = GetDIBits(mem, bmps[b], 0, 2, with ? mbits : NULL,
+                                            (BITMAPINFO FAR *)&out, usage);
+                            wsprintf(head, "%s M%s %d %s %s %s mark=%lx get=%d",
+                                     (LPSTR)BUILD, (LPSTR)names[b], bpps[d],
+                                     (LPSTR)(usage ? "pal" : "rgb"),
+                                     (LPSTR)(top ? "down" : "up"),
+                                     (LPSTR)(with ? "bits" : "nobits"),
+                                     (unsigned long)used[u], got);
+                            header_line(head);
+                        }
+        /* Wine's sequence: biBitCount 0 fills the header, then the bits. */
+        mark_header(0, 2, 0);
+        memset(&out.c, 0xCD, sizeof(out.c));
+        got = GetDIBits(mem, bmps[b], 0, 2, NULL, (BITMAPINFO FAR *)&out, DIB_RGB_COLORS);
+        wsprintf(head, "%s Z%s zero get=%d", (LPSTR)BUILD, (LPSTR)names[b], got);
+        header_line(head);
+        out.h.biSizeImage = 0xAAAAL;
+        memset(&out.c, 0xCD, sizeof(out.c));
+        memset(mbits, 0, sizeof(mbits));
+        got = GetDIBits(mem, bmps[b], 0, 2, mbits, (BITMAPINFO FAR *)&out, DIB_RGB_COLORS);
+        wsprintf(head, "%s Z%s bits get=%d", (LPSTR)BUILD, (LPSTR)names[b], got);
+        header_line(head);
+        mark_header(0, 2, 0x5555L);
+        got = GetDIBits(mem, bmps[b], 0, 2, NULL, (BITMAPINFO FAR *)&out, DIB_RGB_COLORS);
+        wsprintf(head, "%s Y%s zero get=%d", (LPSTR)BUILD, (LPSTR)names[b], got);
+        header_line(head);
+        v4_lines(mem, bmps[b], names[b]);
+        DeleteObject(bmps[b]);
+    }
+    DeleteDC(mem);
+}
+#endif
+
 int PASCAL WinMain(HINSTANCE instance, HINSTANCE previous, LPSTR cmd, int show)
 {
     char line[160];
@@ -199,6 +388,10 @@ int PASCAL WinMain(HINSTANCE instance, HINSTANCE previous, LPSTR cmd, int show)
     say(line);
     one(screen, 0);
     one(screen, 1);
+#ifdef _WIN32
+    flush_log();
+    matrix(screen);
+#endif
     ReleaseDC(NULL, screen);
 #ifdef _WIN32
     say("done\r\n");

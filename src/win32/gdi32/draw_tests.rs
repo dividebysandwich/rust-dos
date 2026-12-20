@@ -535,9 +535,9 @@ fn blits_to_the_16_bit_screen_leave_the_same_pixels() {
     assert_eq!(hash, 0x6fa0_a333_78e1_d0e5, "{hash:#018x}");
 }
 
-/// The Voodoo3's desktop of `win32_depth=32` holds what an S3 Trio's
-/// own 32-bit desktop does after the same blits, and the card's scanout
-/// shows it as the Trio's does: through its lookup table, bypassed.
+/// The Voodoo3's desktop of `windows_color_depth=32` holds what an S3
+/// Trio's own 32-bit desktop does after the same blits, and the card's
+/// scanout shows it as the Trio's does: through its lookup table, bypassed.
 #[test]
 fn blits_to_the_voodoo3s_32_bit_screen_match_the_trios() {
     use crate::video::{Frame, frame_size, render_screen};

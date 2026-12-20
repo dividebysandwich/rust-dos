@@ -46,9 +46,11 @@ instead, such as `& "D:\Tools\rust-dos\rust-dos.exe" --game doom`.
 
 On Linux, only the `.deb` package puts `rust-dos` on the PATH. With the
 `.tar.gz`, type `./rust-dos` in the folder you unpacked it to, and with
-the AppImage, type its path. On macOS, type the path of the program
-inside the app: `/Applications/rust-dos.app/Contents/MacOS/rust-dos`,
-or wherever you put `rust-dos.app`.
+the AppImage, type its path. With the Flatpak, type `flatpak run
+io.github.dividebysandwich.rust-dos`. On macOS, type the path of the
+program inside the app:
+`/Applications/rust-dos.app/Contents/MacOS/rust-dos`, or wherever you
+put `rust-dos.app`.
 
 You can also put the part after `rust-dos` in a desktop shortcut on
 Windows: right-click the shortcut, choose Properties, and add it to the
@@ -265,6 +267,7 @@ your system.
 |---|---|
 | Windows | `%APPDATA%\rust-dos\` |
 | Linux | `~/.config/rust-dos/` (or `$XDG_CONFIG_HOME/rust-dos/`) |
+| Linux, the Flatpak | `~/.var/app/io.github.dividebysandwich.rust-dos/config/rust-dos/` |
 | macOS | `~/Library/Application Support/rust-dos/` |
 
 For the game on a CD image [below](#a-dos-game-on-a-cd-image), the files
@@ -553,9 +556,9 @@ midisynth=sc55
 midisynth=mt32
 ```
 
-The MT-32 needs munt's library: it comes with the Windows download, and
-is `munt` on Arch (from the AUR) and `brew install mt32emu` on macOS.
-Debian and Ubuntu have no package of it: build it from
+The MT-32 needs munt's library: it comes with the Windows download and
+the Flatpak, and is `munt` on Arch (from the AUR) and `brew install
+mt32emu` on macOS. Debian and Ubuntu have no package of it: build it from
 [munt's source](https://github.com/munt/munt), and set `mt32lib` to its
 path if Rust-DOS doesn't find it.
 
@@ -634,7 +637,7 @@ overlay=true
 [emulator]
 machine=svga_voodoo3
 cpu=pentium_ii
-win32_version=98se
+windows_version=98se
 
 [drives]
 C=~/game-files/enemy-infestation/installed
@@ -673,12 +676,11 @@ doesn't run on the built-in Windows can be unpacked instead, or the game
 copied from a PC where it is installed ([getting the game
 installed](CONFIGURATION.md#getting-the-game-installed)).
 
-If the game doesn't start, the
-[log](REFERENCE.md#log-file) says why, and [when a game doesn't
-run](CONFIGURATION.md#when-a-game-doesnt-run) goes through the usual
-causes. A game that wants 256 colours takes `win32_depth=8`, and one that
-wants a 1024x768 desktop takes `win32_desktop=1024x768` (the default is
-800x600).
+If the game doesn't start, the [log](REFERENCE.md#log-file) says why, and
+[when a game doesn't run](CONFIGURATION.md#when-a-game-doesnt-run) goes
+through the usual causes. A game that wants 256 colours takes
+`windows_color_depth=8`, and one that wants a 1024x768 desktop takes
+`windows_resolution=1024x768` (the default is 800x600).
 
 See: [Windows games](CONFIGURATION.md#windows-games),
 [builtin-windows.md](docs/builtin-windows.md).
@@ -813,7 +815,7 @@ installed, and use the folder you copied it into in step 2.
    [emulator]
    machine=svga_voodoo3
    cpu=pentium_ii
-   win32_version=98se
+   windows_version=98se
 
    [drives]
    C=C:\games\Microsoft
@@ -919,7 +921,7 @@ overlay=true
 [emulator]
 machine=svga_voodoo3
 cpu=pentium_ii
-win32_version=98se
+windows_version=98se
 
 [drives]
 C=D:\Games
@@ -971,7 +973,7 @@ overlay=true
 
 [emulator]
 machine=svga_toadforce
-win32_version=98se
+windows_version=98se
 
 [drives]
 C=~/game-files/zanzarah/installed

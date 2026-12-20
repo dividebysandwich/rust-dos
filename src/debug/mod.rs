@@ -419,7 +419,7 @@ pub enum Cmd {
     /// The module of a booted Windows 9x process (the current one when
     /// `process` is None) that holds a linear address.
     Win9xResolve { addr: String, process: Option<String> },
-    /// Set the level of the log's trace of its calls (`win32_trace`).
+    /// Set the level of the log's trace of its calls (`windows_call_log`).
     Win32Trace(rust_dos::config::Win32Trace),
     /// DirectDraw's display mode and surfaces.
     Win32Ddraw,

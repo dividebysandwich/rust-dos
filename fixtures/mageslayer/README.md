@@ -90,12 +90,11 @@ same numbers of those calls, with the runner at 96d2f7d3, which sets
 
 ### On the ToadForce
 
-The `toadforce` setup of `demos.plan.json` runs the scene on the
-ToadForce, drawn in software: `toadforce.conf` is `voodoo3.conf` with
-the ToadForce for the Voodoo3 and a 16-bit desktop (`win32_depth=16`),
-the Voodoo3's. Its named answers add `/api/win32/ddraw`'s `copies`. It
-reaches the palettized textures that #940 samples in place: at 76 s the
-branch of #940 had written 335 palettes and made no copy, where its
-first commit (the counters alone) had made 390 copies of 5,083,136
-bytes. Their pictures, instruction counts and audio are the same at
-every stop.
+The `toadforce` setup of `demos.plan.json` runs the scene on the ToadForce,
+drawn in software: `toadforce.conf` is `voodoo3.conf` with the ToadForce for
+the Voodoo3 and a 16-bit desktop (`windows_color_depth=16`), the Voodoo3's.
+Its named answers add `/api/win32/ddraw`'s `copies`. It reaches the
+palettized textures that #940 samples in place: at 76 s the branch of #940
+had written 335 palettes and made no copy, where its first commit (the
+counters alone) had made 390 copies of 5,083,136 bytes. Their pictures,
+instruction counts and audio are the same at every stop.

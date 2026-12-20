@@ -5,7 +5,7 @@
 //! Setups find the browser through that key: the Intel Indeo 5.11 setup on
 //! F1 World Grand Prix's CD reads it, puts its plugin in the folder's
 //! Plugins folder, and installs its DirectShow filter only when the file's
-//! version is 4.71.913.4 or later (#4545). Under `win32_version=98` the
+//! version is 4.71.913.4 or later (#4545). Under `windows_version=98` the
 //! file and the key are 98 SE's too, as Internet Explorer's registry key
 //! is there (registry.rs), which no probe covers (#4333). Under 95 neither
 //! is there, as the built-in Windows 95 has none of the files of OSR2.5's

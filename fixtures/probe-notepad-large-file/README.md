@@ -23,7 +23,7 @@ prompt. Its log is `C:\PRB\NOTEBIG.TXT`.
           --out results-win98se-86box.txt
 - `results-win95-86box.txt`: Windows 95 OSR2.5 in the same way, with a
   Voodoo 3 (`--set Video.gfxcard=voodoo3_3k_pci`).
-- `results-rust-dos.txt`: the built-in Windows, with `win32_version=98se`.
+- `results-rust-dos.txt`: the built-in Windows, with `windows_version=98se`.
 
 ## What Windows does
 

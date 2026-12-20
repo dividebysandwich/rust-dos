@@ -4,7 +4,7 @@
 //! moving on once a tick of the PC's timer, by 54 or 55 ms, and the
 //! others every millisecond. MMSYSTEM's timeGetTime moves on every
 //! millisecond either way, as on Windows for Workgroups 3.11
-//! (fixtures/probe-win16-ticks/). The `win32_shims=win31` setting gives
+//! (fixtures/probe-win16-ticks/). The `windows_shims=win31` setting gives
 //! the shim to every program, the game fixes `vampires-coffin-win31-ticks`
 //! and `nfl-football-win31-ticks` to The Vampire's Coffin (VAMPIRE.EXE)
 //! and NFL Football (NFL.EXE) alone, by name and size. The programs are

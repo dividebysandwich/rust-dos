@@ -276,7 +276,7 @@ pub struct Bus {
     pub mixer_changed: bool,
     /// Display Properties picked the built-in Windows' desktop depth
     /// (`sysparams::set_desktop_depth`), which the frontend takes over
-    /// into its `win32_depth` setting.
+    /// into its `windows_color_depth` setting.
     pub win32_depth_changed: bool,
     /// The frames the program drew: the retraces after which the picture
     /// had changed, or while it flips pages, the flips (see `sync_display`).

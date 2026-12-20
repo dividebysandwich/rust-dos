@@ -572,9 +572,10 @@ pub(crate) struct RunArgs {
     pub(crate) screen: bool,
 
     /// Have the built-in Windows on from the start (the config file's
-    /// win32=true); without it, it starts for the first Windows program
-    /// (win32=auto)
-    #[arg(long)]
+    /// builtin_windows=true); without it, it starts for the first Windows
+    /// program (builtin_windows=auto)
+    // `--win32` is its name from before 1.11.0, kept hidden.
+    #[arg(long = "builtin-windows", alias = "win32")]
     pub(crate) win32: bool,
 
     /// The command line, as typed at the DOS prompt

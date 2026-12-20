@@ -8,11 +8,13 @@
 //! quaternions and colors, with the ordinals DirectX 3's and 5's
 //! D3DRM.DLL give them (the same 21, in alphabetical order). The helpers
 //! are written, and compute as Wine's d3drm does, in single precision.
-//! Direct3DRMCreate makes the Direct3DRM object; of its methods only
-//! IUnknown's are written yet, and a call of another does what a call of
-//! a missing function does (`super::not_written`).
+//! Direct3DRMCreate supplies all three Retained Mode interfaces.
+//! Frames support identity, lifetime, parent and scene queries.
+//! Other slots report missing calls through `super::not_written`.
 
-use super::com::{self, E_NOINTERFACE, E_NOTIMPL, E_OUTOFMEMORY, Guid};
+mod frame;
+
+use super::com::{self, CLASS_E_CLASSNOTAVAILABLE, E_NOTIMPL, E_OUTOFMEMORY, Guid};
 use super::stubs::{Api, Conv, Dll, Var, Vtable};
 use crate::cpu::Cpu;
 
@@ -45,6 +47,15 @@ const fn stdcall(
 /// A method: D3DRM's own code, not exported. `args` counts `this`.
 const fn method(name: &'static str, args: u8, handler: super::stubs::Handler) -> Api {
     stdcall(name, 0, args, handler)
+}
+
+// The SDK layouts have different signatures at several shared slots.
+macro_rules! missing {
+    ($name:literal, $args:literal) => {
+        method($name, $args, |cpu, _| {
+            super::not_written(cpu, DLL.name, $name, E_NOTIMPL)
+        })
+    };
 }
 
 /// The functions, by D3DRM.DLL's ordinals, then the methods. Append only
@@ -82,7 +93,7 @@ static APIS: &[Api] = &[
     method("IUnknown_Release", 1, release),
     // IDirect3DRM.
     method("D3DRM_CreateObject", 5, rm_create_object),
-    method("D3DRM_CreateFrame", 3, rm_create_frame),
+    method("D3DRM_CreateFrame", 3, frame::create),
     method("D3DRM_CreateMesh", 2, rm_create_mesh),
     method("D3DRM_CreateMeshBuilder", 2, rm_create_mesh_builder),
     method("D3DRM_CreateFace", 2, rm_create_face),
@@ -137,14 +148,363 @@ static APIS: &[Api] = &[
     method("D3DRM_EnumerateObjects", 3, rm_enumerate_objects),
     method("D3DRM_Load", 11, rm_load),
     method("D3DRM_Tick", 2, rm_tick),
+    method("D3DRM2_LoadTextureFromResource", 5, rm2_load_texture_from_resource),
+    method("D3DRM2_CreateProgressiveMesh", 2, rm2_create_progressive_mesh),
+    method("D3DRM3_RegisterClient", 3, rm3_register_client),
+    method("D3DRM3_UnregisterClient", 2, rm3_unregister_client),
+    method("D3DRM3_CreateClippedVisual", 3, rm3_create_clipped_visual),
+    method("D3DRM3_SetOptions", 2, rm3_set_options),
+    method("D3DRM3_GetOptions", 2, rm3_get_options),
+    method(
+        "D3DRM3_CreateDeviceFromSurface",
+        6,
+        rm_create_device_from_surface,
+    ),
+    method("Frame_QueryInterface", 3, frame::query),
+    method("Frame_AddRef", 1, frame::add),
+    method("Frame_Release", 1, frame::release),
+    missing!("Frame_Clone", 4),
+    missing!("Frame_AddDestroyCallback", 3),
+    missing!("Frame_DeleteDestroyCallback", 3),
+    missing!("Frame_SetAppData", 2),
+    missing!("Frame_GetAppData", 1),
+    missing!("Frame_SetName", 2),
+    missing!("Frame_GetName", 3),
+    missing!("Frame_GetClassName", 3),
+    missing!("Frame_AddChild", 2),
+    missing!("Frame_AddLight", 2),
+    missing!("Frame_AddMoveCallback", 3),
+    missing!("Frame_AddTransform", 3),
+    missing!("Frame_AddTranslation", 5),
+    missing!("Frame_AddScale", 5),
+    missing!("Frame_AddRotation", 6),
+    missing!("Frame_AddVisual", 2),
+    missing!("Frame_GetChildren", 2),
+    missing!("Frame_GetColor", 1),
+    missing!("Frame_GetLights", 2),
+    missing!("Frame_GetMaterialMode", 1),
+    method("Frame_GetParent", 2, frame::parent),
+    missing!("Frame_GetPosition", 3),
+    missing!("Frame_GetRotation", 4),
+    method("Frame_GetScene", 2, frame::scene),
+    missing!("Frame_GetSortMode", 1),
+    missing!("Frame_GetTexture", 2),
+    missing!("Frame_GetTransform", 2),
+    missing!("Frame_GetVelocity", 4),
+    missing!("Frame_GetOrientation", 4),
+    missing!("Frame_GetVisuals", 2),
+    missing!("Frame_GetTextureTopology", 3),
+    missing!("Frame_InverseTransform", 3),
+    missing!("Frame_Load", 6),
+    missing!("Frame_LookAt", 4),
+    missing!("Frame_Move", 2),
+    missing!("Frame_DeleteChild", 2),
+    missing!("Frame_DeleteLight", 2),
+    missing!("Frame_DeleteMoveCallback", 3),
+    missing!("Frame_DeleteVisual", 2),
+    missing!("Frame_GetSceneBackground", 1),
+    missing!("Frame_GetSceneBackgroundDepth", 2),
+    missing!("Frame_GetSceneFogColor", 1),
+    missing!("Frame_GetSceneFogEnable", 1),
+    missing!("Frame_GetSceneFogMode", 1),
+    missing!("Frame_GetSceneFogParams", 4),
+    missing!("Frame_SetSceneBackground", 2),
+    missing!("Frame_SetSceneBackgroundRGB", 4),
+    missing!("Frame_SetSceneBackgroundDepth", 2),
+    missing!("Frame_SetSceneBackgroundImage", 2),
+    missing!("Frame_SetSceneFogEnable", 2),
+    missing!("Frame_SetSceneFogColor", 2),
+    missing!("Frame_SetSceneFogMode", 2),
+    missing!("Frame_SetSceneFogParams", 4),
+    missing!("Frame_SetColor", 2),
+    missing!("Frame_SetColorRGB", 4),
+    missing!("Frame_GetZbufferMode", 1),
+    missing!("Frame_SetMaterialMode", 2),
+    missing!("Frame_SetOrientation", 8),
+    missing!("Frame_SetPosition", 5),
+    missing!("Frame_SetRotation", 6),
+    missing!("Frame_SetSortMode", 2),
+    missing!("Frame_SetTexture", 2),
+    missing!("Frame_SetTextureTopology", 3),
+    missing!("Frame_SetVelocity", 6),
+    missing!("Frame_SetZbufferMode", 2),
+    missing!("Frame_Transform", 3),
+    missing!("Frame_AddMoveCallback2", 4),
+    missing!("Frame_GetBox", 2),
+    missing!("Frame_GetBoxEnable", 1),
+    missing!("Frame_GetAxes", 3),
+    missing!("Frame_GetMaterial", 2),
+    missing!("Frame_GetInheritAxes", 1),
+    missing!("Frame_GetHierarchyBox", 2),
+    missing!("Frame_SetBox", 2),
+    missing!("Frame_SetBoxEnable", 2),
+    missing!("Frame_SetAxes", 7),
+    missing!("Frame_SetInheritAxes", 2),
+    missing!("Frame_SetMaterial", 2),
+    missing!("Frame_SetQuaternion", 3),
+    missing!("Frame_RayPick", 5),
+    missing!("Frame_Save", 4),
+    missing!("Frame3_AddMoveCallback", 4),
+    missing!("Frame3_GetTransform", 3),
+    missing!("Frame3_GetVisuals", 3),
+    missing!("Frame3_TransformVectors", 5),
+    missing!("Frame3_InverseTransformVectors", 5),
+    missing!("Frame3_SetTraversalOptions", 2),
+    missing!("Frame3_GetTraversalOptions", 2),
+    missing!("Frame3_SetSceneFogMethod", 2),
+    missing!("Frame3_GetSceneFogMethod", 2),
+    missing!("Frame3_SetMaterialOverride", 2),
+    missing!("Frame3_GetMaterialOverride", 2),
+    missing!("Object2_AddDestroyCallback", 3),
+    missing!("Object2_Clone", 4),
+    missing!("Object2_DeleteDestroyCallback", 3),
+    missing!("Object2_GetClientData", 3),
+    missing!("Object2_GetDirect3DRM", 2),
+    missing!("Object2_GetName", 3),
+    missing!("Object2_SetClientData", 4),
+    missing!("Object2_SetName", 2),
+    missing!("Object2_GetAge", 3),
 ];
 
 /// The vtables, in `VTABLES` order.
 const VT_D3DRM: usize = 0;
 
-static VTABLES: &[Vtable] = &[Vtable {
-    name: "IDirect3DRM",
-    methods: &[
+const VT_D3DRM2: usize = 1;
+const VT_D3DRM3: usize = 2;
+
+// DirectX 7 SDK d3drmobj.h: Frame2 extends Frame, whereas Frame3
+// changes signatures and removes two texture topology methods.
+const FRAME2_METHODS: &[&str] = &[
+    "Frame_QueryInterface",
+    "Frame_AddRef",
+    "Frame_Release",
+    "Frame_Clone",
+    "Frame_AddDestroyCallback",
+    "Frame_DeleteDestroyCallback",
+    "Frame_SetAppData",
+    "Frame_GetAppData",
+    "Frame_SetName",
+    "Frame_GetName",
+    "Frame_GetClassName",
+    "Frame_AddChild",
+    "Frame_AddLight",
+    "Frame_AddMoveCallback",
+    "Frame_AddTransform",
+    "Frame_AddTranslation",
+    "Frame_AddScale",
+    "Frame_AddRotation",
+    "Frame_AddVisual",
+    "Frame_GetChildren",
+    "Frame_GetColor",
+    "Frame_GetLights",
+    "Frame_GetMaterialMode",
+    "Frame_GetParent",
+    "Frame_GetPosition",
+    "Frame_GetRotation",
+    "Frame_GetScene",
+    "Frame_GetSortMode",
+    "Frame_GetTexture",
+    "Frame_GetTransform",
+    "Frame_GetVelocity",
+    "Frame_GetOrientation",
+    "Frame_GetVisuals",
+    "Frame_GetTextureTopology",
+    "Frame_InverseTransform",
+    "Frame_Load",
+    "Frame_LookAt",
+    "Frame_Move",
+    "Frame_DeleteChild",
+    "Frame_DeleteLight",
+    "Frame_DeleteMoveCallback",
+    "Frame_DeleteVisual",
+    "Frame_GetSceneBackground",
+    "Frame_GetSceneBackgroundDepth",
+    "Frame_GetSceneFogColor",
+    "Frame_GetSceneFogEnable",
+    "Frame_GetSceneFogMode",
+    "Frame_GetSceneFogParams",
+    "Frame_SetSceneBackground",
+    "Frame_SetSceneBackgroundRGB",
+    "Frame_SetSceneBackgroundDepth",
+    "Frame_SetSceneBackgroundImage",
+    "Frame_SetSceneFogEnable",
+    "Frame_SetSceneFogColor",
+    "Frame_SetSceneFogMode",
+    "Frame_SetSceneFogParams",
+    "Frame_SetColor",
+    "Frame_SetColorRGB",
+    "Frame_GetZbufferMode",
+    "Frame_SetMaterialMode",
+    "Frame_SetOrientation",
+    "Frame_SetPosition",
+    "Frame_SetRotation",
+    "Frame_SetSortMode",
+    "Frame_SetTexture",
+    "Frame_SetTextureTopology",
+    "Frame_SetVelocity",
+    "Frame_SetZbufferMode",
+    "Frame_Transform",
+    "Frame_AddMoveCallback2",
+    "Frame_GetBox",
+    "Frame_GetBoxEnable",
+    "Frame_GetAxes",
+    "Frame_GetMaterial",
+    "Frame_GetInheritAxes",
+    "Frame_GetHierarchyBox",
+    "Frame_SetBox",
+    "Frame_SetBoxEnable",
+    "Frame_SetAxes",
+    "Frame_SetInheritAxes",
+    "Frame_SetMaterial",
+    "Frame_SetQuaternion",
+    "Frame_RayPick",
+    "Frame_Save",
+];
+
+static VTABLES: &[Vtable] = &[
+    Vtable {
+        name: "IDirect3DRM",
+        methods: &methods::<35>(),
+    },
+    Vtable {
+        name: "IDirect3DRM2",
+        methods: &methods::<36>(),
+    },
+    Vtable {
+        name: "IDirect3DRM3",
+        methods: &methods::<41>(),
+    },
+    Vtable {
+        name: "IDirect3DRMFrame",
+        methods: FRAME2_METHODS.split_at(69).0,
+    },
+    Vtable {
+        name: "IDirect3DRMFrame2",
+        methods: FRAME2_METHODS,
+    },
+    Vtable {
+        name: "IDirect3DRMFrame3",
+        methods: &[
+            "Frame_QueryInterface",
+            "Frame_AddRef",
+            "Frame_Release",
+            "Frame_Clone",
+            "Frame_AddDestroyCallback",
+            "Frame_DeleteDestroyCallback",
+            "Frame_SetAppData",
+            "Frame_GetAppData",
+            "Frame_SetName",
+            "Frame_GetName",
+            "Frame_GetClassName",
+            "Frame_AddChild",
+            "Frame_AddLight",
+            "Frame3_AddMoveCallback",
+            "Frame_AddTransform",
+            "Frame_AddTranslation",
+            "Frame_AddScale",
+            "Frame_AddRotation",
+            "Frame_AddVisual",
+            "Frame_GetChildren",
+            "Frame_GetColor",
+            "Frame_GetLights",
+            "Frame_GetMaterialMode",
+            "Frame_GetParent",
+            "Frame_GetPosition",
+            "Frame_GetRotation",
+            "Frame_GetScene",
+            "Frame_GetSortMode",
+            "Frame_GetTexture",
+            "Frame3_GetTransform",
+            "Frame_GetVelocity",
+            "Frame_GetOrientation",
+            "Frame3_GetVisuals",
+            "Frame_InverseTransform",
+            "Frame_Load",
+            "Frame_LookAt",
+            "Frame_Move",
+            "Frame_DeleteChild",
+            "Frame_DeleteLight",
+            "Frame_DeleteMoveCallback",
+            "Frame_DeleteVisual",
+            "Frame_GetSceneBackground",
+            "Frame_GetSceneBackgroundDepth",
+            "Frame_GetSceneFogColor",
+            "Frame_GetSceneFogEnable",
+            "Frame_GetSceneFogMode",
+            "Frame_GetSceneFogParams",
+            "Frame_SetSceneBackground",
+            "Frame_SetSceneBackgroundRGB",
+            "Frame_SetSceneBackgroundDepth",
+            "Frame_SetSceneBackgroundImage",
+            "Frame_SetSceneFogEnable",
+            "Frame_SetSceneFogColor",
+            "Frame_SetSceneFogMode",
+            "Frame_SetSceneFogParams",
+            "Frame_SetColor",
+            "Frame_SetColorRGB",
+            "Frame_GetZbufferMode",
+            "Frame_SetMaterialMode",
+            "Frame_SetOrientation",
+            "Frame_SetPosition",
+            "Frame_SetRotation",
+            "Frame_SetSortMode",
+            "Frame_SetTexture",
+            "Frame_SetVelocity",
+            "Frame_SetZbufferMode",
+            "Frame_Transform",
+            "Frame_GetBox",
+            "Frame_GetBoxEnable",
+            "Frame_GetAxes",
+            "Frame_GetMaterial",
+            "Frame_GetInheritAxes",
+            "Frame_GetHierarchyBox",
+            "Frame_SetBox",
+            "Frame_SetBoxEnable",
+            "Frame_SetAxes",
+            "Frame_SetInheritAxes",
+            "Frame_SetMaterial",
+            "Frame_SetQuaternion",
+            "Frame_RayPick",
+            "Frame_Save",
+            "Frame3_TransformVectors",
+            "Frame3_InverseTransformVectors",
+            "Frame3_SetTraversalOptions",
+            "Frame3_GetTraversalOptions",
+            "Frame3_SetSceneFogMethod",
+            "Frame3_GetSceneFogMethod",
+            "Frame3_SetMaterialOverride",
+            "Frame3_GetMaterialOverride",
+        ],
+    },
+    Vtable {
+        name: "IDirect3DRMObject2",
+        methods: &[
+            "Frame_QueryInterface",
+            "Frame_AddRef",
+            "Frame_Release",
+            "Object2_AddDestroyCallback",
+            "Object2_Clone",
+            "Object2_DeleteDestroyCallback",
+            "Object2_GetClientData",
+            "Object2_GetDirect3DRM",
+            "Object2_GetName",
+            "Object2_SetClientData",
+            "Object2_SetName",
+            "Object2_GetAge",
+        ],
+    },
+    Vtable {
+        name: "IUnknown",
+        methods: &[
+            "Frame_QueryInterface",
+            "Frame_AddRef",
+            "Frame_Release",
+        ],
+    },
+];
+
+const fn methods<const N: usize>() -> [&'static str; N] {
+    let names = [
         "IUnknown_QueryInterface",
         "IUnknown_AddRef",
         "IUnknown_Release",
@@ -180,18 +540,46 @@ static VTABLES: &[Vtable] = &[Vtable {
         "D3DRM_EnumerateObjects",
         "D3DRM_Load",
         "D3DRM_Tick",
-    ],
-}];
+        "D3DRM2_CreateProgressiveMesh",
+        "D3DRM3_RegisterClient",
+        "D3DRM3_UnregisterClient",
+        "D3DRM3_CreateClippedVisual",
+        "D3DRM3_SetOptions",
+        "D3DRM3_GetOptions",
+    ];
+    let mut result = [""; N];
+    let mut i = 0;
+    while i < N {
+        result[i] = names[i];
+        i += 1;
+    }
+    if N > 35 {
+        result[24] = "D3DRM2_LoadTextureFromResource";
+    }
+    if N == 41 {
+        // Version 3 adds a flags word before the device output pointer.
+        result[15] = "D3DRM3_CreateDeviceFromSurface";
+    }
+    result
+}
 
-/// The DLL's own state, in each process: the seed of D3DRMVectorRandom's
-/// random numbers.
-static VARS: &[Var] = &[Var {
-    name: "seed",
-    ordinal: 0,
-    size: 4,
-}];
+/// Per-process random seed, then the shared frame owner and count.
+/// Both words of the frame record start at zero on the same data page.
+static VARS: &[Var] = &[
+    Var {
+        name: "seed",
+        ordinal: 0,
+        size: 4,
+    },
+    Var {
+        name: "frame_owner",
+        ordinal: 0,
+        size: 8,
+    },
+];
 
 const VAR_SEED: usize = 0;
+const VAR_FRAME_OWNER: usize = 1;
 
 /// The DLL's `init`: the seed starts at 1, as the C runtime's rand()'s
 /// does, so the first vector comes from 41, 18467 and 6334.
@@ -205,6 +593,19 @@ pub const IID_IDIRECT3DRM: Guid = Guid::new(
     0x8327,
     0x11CF,
     [0xAC, 0x4A, 0x00, 0x00, 0xC0, 0x38, 0x25, 0xA1],
+);
+
+const IID_IDIRECT3DRM2: Guid = Guid::new(
+    0x4516_ECC8,
+    0x8F20,
+    0x11D0,
+    [0x9B, 0x6D, 0x00, 0x00, 0xC0, 0x78, 0x1B, 0xC3],
+);
+const IID_IDIRECT3DRM3: Guid = Guid::new(
+    0x4516_EC83,
+    0x8F20,
+    0x11D0,
+    [0x9B, 0x6D, 0x00, 0x00, 0xC0, 0x78, 0x1B, 0xC3],
 );
 
 /// Bytes of an object's block after com.rs's header: its reference
@@ -223,7 +624,6 @@ fn dll_index() -> usize {
 super::not_written_handlers! {
     DLL.name;
     rm_create_object: "IDirect3DRM::CreateObject" => E_NOTIMPL,
-    rm_create_frame: "IDirect3DRM::CreateFrame" => E_NOTIMPL,
     rm_create_mesh: "IDirect3DRM::CreateMesh" => E_NOTIMPL,
     rm_create_mesh_builder: "IDirect3DRM::CreateMeshBuilder" => E_NOTIMPL,
     rm_create_face: "IDirect3DRM::CreateFace" => E_NOTIMPL,
@@ -254,6 +654,13 @@ super::not_written_handlers! {
     rm_enumerate_objects: "IDirect3DRM::EnumerateObjects" => E_NOTIMPL,
     rm_load: "IDirect3DRM::Load" => E_NOTIMPL,
     rm_tick: "IDirect3DRM::Tick" => E_NOTIMPL,
+    rm2_load_texture_from_resource: "IDirect3DRM2::LoadTextureFromResource" => E_NOTIMPL,
+    rm2_create_progressive_mesh: "IDirect3DRM2::CreateProgressiveMesh" => E_NOTIMPL,
+    rm3_register_client: "IDirect3DRM3::RegisterClient" => E_NOTIMPL,
+    rm3_unregister_client: "IDirect3DRM3::UnregisterClient" => E_NOTIMPL,
+    rm3_create_clipped_visual: "IDirect3DRM3::CreateClippedVisual" => E_NOTIMPL,
+    rm3_set_options: "IDirect3DRM3::SetOptions" => E_NOTIMPL,
+    rm3_get_options: "IDirect3DRM3::GetOptions" => E_NOTIMPL,
 }
 
 /// Direct3DRMCreate(lplpDirect3DRM): a new Direct3DRM object, its
@@ -275,51 +682,92 @@ const D3DRM_OK: u32 = 0;
 /// D3DRMERR_BADVALUE: MAKE_DDHRESULT(781).
 const D3DRMERR_BADVALUE: u32 = 0x8876_030D;
 
-/// The IDirect3DRM `this` is, if it is one of this DLL's objects.
-fn d3drm_of(cpu: &mut Cpu, this: u32) -> Option<u32> {
-    let (vtable, _) = com::interface_of(cpu, dll_index(), this)?;
-    (vtable == VT_D3DRM).then_some(this)
+// Windows 98 SE uses a separate count per interface and keeps
+// each pointer stable even when its own count returns to zero.
+// See fixtures/probe-d3drm-identity. The original interface's
+// unused ID links to a pair of newer interfaces allocated together
+// on demand. This also works for an existing single-interface object.
+const STRIDE: u32 = com::HEADER + EXTRA;
+
+fn root(cpu: &mut Cpu, this: u32) -> Option<u32> {
+    let (vt, id) = com::interface_of(cpu, dll_index(), this)?;
+    match vt {
+        VT_D3DRM => Some(this),
+        VT_D3DRM2 | VT_D3DRM3 => Some(id),
+        _ => None,
+    }
+}
+
+fn newer(cpu: &mut Cpu, first: u32) -> Option<u32> {
+    let pair = cpu.bus.guest_read_32(first + 4);
+    if pair != 0 {
+        return Some(pair);
+    }
+    let dll = dll_index();
+    let pair = com::new_interface(cpu, dll, VT_D3DRM2, first, EXTRA + STRIDE)?;
+    let table = super::stubs::vtable_address(dll, VT_D3DRM3);
+    cpu.bus.guest_write_32(pair + STRIDE, table);
+    cpu.bus.guest_write_32(pair + STRIDE + 4, first);
+    cpu.bus.guest_write_32(first + 4, pair);
+    Some(pair)
 }
 
 fn query_interface(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let [this, iid, out] = args[..] else {
         return Some(D3DRMERR_BADVALUE);
     };
-    let Some(this) = d3drm_of(cpu, this) else {
+    let Some(first) = root(cpu, this) else {
         return Some(D3DRMERR_BADVALUE);
     };
     if !com::write_out(cpu, out, 0) {
         return Some(D3DRMERR_BADVALUE);
     }
-    match Guid::read(cpu, iid) {
-        Some(g) if g == com::IID_IUNKNOWN || g == IID_IDIRECT3DRM => {
-            add_ref(cpu, &[this]);
-            com::write_out(cpu, out, this);
-            Some(D3DRM_OK)
+    let selected = match Guid::read(cpu, iid) {
+        Some(g) if g == com::IID_IUNKNOWN || g == IID_IDIRECT3DRM => first,
+        Some(g) if g == IID_IDIRECT3DRM2 || g == IID_IDIRECT3DRM3 => {
+            let Some(pair) = newer(cpu, first) else {
+                return Some(E_OUTOFMEMORY);
+            };
+            pair + if g == IID_IDIRECT3DRM2 { 0 } else { STRIDE }
         }
-        _ => Some(E_NOINTERFACE),
-    }
+        Some(_) => return Some(CLASS_E_CLASSNOTAVAILABLE),
+        // Preserve the existing fallback for an unreadable identifier.
+        None => return Some(com::E_NOINTERFACE),
+    };
+    add_ref(cpu, &[selected]);
+    com::write_out(cpu, out, selected);
+    Some(D3DRM_OK)
 }
 
 fn add_ref(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let Some(this) = d3drm_of(cpu, args[0]) else {
+    let this = args[0];
+    if root(cpu, this).is_none() {
         return Some(0);
-    };
+    }
     let refs = cpu.bus.guest_read_32(this + REFS).wrapping_add(1);
     cpu.bus.guest_write_32(this + REFS, refs);
     Some(refs)
 }
 
-/// Release(this): the count left; the object goes with the last.
 fn release(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let Some(this) = d3drm_of(cpu, args[0]) else {
+    let this = args[0];
+    let Some(first) = root(cpu, this) else {
         return Some(0);
     };
     let refs = cpu.bus.guest_read_32(this + REFS).saturating_sub(1);
-    if refs == 0 {
-        com::free_interface(cpu, this);
-    } else {
-        cpu.bus.guest_write_32(this + REFS, refs);
+    cpu.bus.guest_write_32(this + REFS, refs);
+    if refs == 0 && cpu.bus.guest_read_32(first + REFS) == 0 {
+        let pair = cpu.bus.guest_read_32(first + 4);
+        if pair != 0 {
+            if cpu.bus.guest_read_32(pair + REFS) != 0
+                || cpu.bus.guest_read_32(pair + STRIDE + REFS) != 0
+            {
+                return Some(0);
+            }
+            cpu.bus.guest_write_32(pair + STRIDE, 0);
+            com::free_interface(cpu, pair);
+        }
+        com::free_interface(cpu, first);
     }
     Some(refs)
 }

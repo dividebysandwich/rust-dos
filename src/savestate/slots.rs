@@ -162,7 +162,7 @@ pub fn machine_settings(text: &str, settings: &Settings) -> Settings {
         (from.network.ne2000, from.network.nic_base, from.network.nic_irq) =
             (network.ne2000, network.nic_base, network.nic_irq);
     }
-    if !recorded.contains_key("emulator.win32") {
+    if !recorded.contains_key("emulator.builtin_windows") {
         from.win32 = settings.win32;
     }
     with_machine(settings, &from)
@@ -215,7 +215,11 @@ fn entries(text: &str) -> std::collections::BTreeMap<String, String> {
         } else if let Some((key, value)) = line.split_once('=')
             && !line.starts_with(['#', ';'])
         {
-            out.insert(format!("{}.{}", section, key.trim().to_ascii_lowercase()), value.trim().to_string());
+            // A state saved before a setting was renamed names it by its
+            // old name (`config::OLD_NAMES`).
+            let key = key.trim().to_ascii_lowercase();
+            let key = crate::config::renamed(&section, &key);
+            out.insert(format!("{section}.{key}"), value.trim().to_string());
         }
     }
     out
@@ -609,9 +613,9 @@ machine=svga_s3
         let auto = Settings::default();
         // Recorded every way, so a state brings it into a machine with
         // another.
-        assert!(machine_text(&on).contains("win32=true"), "{}", machine_text(&on));
-        assert!(machine_text(&off).contains("win32=false"), "{}", machine_text(&off));
-        assert!(machine_text(&auto).contains("win32=auto"), "{}", machine_text(&auto));
+        assert!(machine_text(&on).contains("builtin_windows=true"), "{}", machine_text(&on));
+        assert!(machine_text(&off).contains("builtin_windows=false"), "{}", machine_text(&off));
+        assert!(machine_text(&auto).contains("builtin_windows=auto"), "{}", machine_text(&auto));
         assert_eq!(machine_settings(&machine_text(&on), &off).win32, Win32Mode::On);
         assert_eq!(machine_settings(&machine_text(&off), &on).win32, Win32Mode::Off);
         assert_eq!(machine_settings(&machine_text(&auto), &off).win32, Win32Mode::Auto);
@@ -619,12 +623,18 @@ machine=svga_s3
         assert_eq!(loaded_settings(&header, &off).win32, Win32Mode::On);
         // A strict load names it.
         let differences = machine_differences(&machine_text(&on), &off);
-        assert_eq!(differences, ["emulator.win32: the state has true, this machine has false"]);
+        let named = "emulator.builtin_windows: the state has true, this machine has false";
+        assert_eq!(differences, [named]);
+        // A state saved before 1.11.0 names it `win32`.
+        let before_rename = machine_text(&on).replace("builtin_windows=", "win32=");
+        assert!(before_rename.contains("win32=true"), "{before_rename}");
+        assert_eq!(machine_settings(&before_rename, &off).win32, Win32Mode::On);
+        assert_eq!(machine_differences(&before_rename, &on), Vec::<String>::new());
         // A state from before it was recorded keeps this machine's, and
         // isn't a difference either way.
         let old: String = machine_text(&off)
             .lines()
-            .filter(|l| !l.starts_with("win32="))
+            .filter(|l| !l.starts_with("builtin_windows="))
             .map(|l| format!("{l}\n"))
             .collect();
         assert_eq!(machine_settings(&old, &on).win32, Win32Mode::On);

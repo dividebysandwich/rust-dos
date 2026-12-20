@@ -179,13 +179,13 @@ pub(super) enum Item {
     Dpmi,
     /// The built-in Windows, which runs Windows programs from the prompt.
     Win32,
-    /// The built-in Windows' version (`win32_version`).
+    /// The built-in Windows' version (`windows_version`).
     Win32Version,
-    /// The built-in Windows' system locale (`win32_locale`).
+    /// The built-in Windows' system locale (`windows_locale`).
     Win32Locale,
-    /// The built-in Windows' desktop size (`win32_desktop`).
+    /// The built-in Windows' desktop size (`windows_resolution`).
     Win32Desktop,
-    /// The built-in Windows' desktop depth (`win32_depth`).
+    /// The built-in Windows' desktop depth (`windows_color_depth`).
     Win32Depth,
     Win32SetupList,
     /// The DOS version programs are told.
@@ -511,9 +511,9 @@ impl Item {
             Win32 => "Built-in Windows",
             Win32Version => "Windows version",
             Win32Locale => "Windows language",
-            Win32Desktop => "Windows desktop size",
+            Win32Desktop => "Windows resolution",
             Win32Depth => "Windows color depth",
-            Win32SetupList => "Show what a setup installed",
+            Win32SetupList => "Open games after setup",
             DosVersion => "Reported DOS version",
             AnsiSys => "ANSI.SYS",
             IdeHardDisks => "IDE hard disks (BOOT)",

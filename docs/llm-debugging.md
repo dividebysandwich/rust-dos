@@ -1536,18 +1536,18 @@ A strict-match save or load guarantees:
 
 - **The same hardware and media.** A load is refused with 409, and nothing
   is loaded, when the state's hardware settings or media differ from the
-  running machine's, or the state has no record of its media (a state
-  saved by a rust-dos from before media were recorded). The hardware
-  settings compared are those a state brings: `machine`, `cpu`,
-  `memsize`, `ems`, `umb`, `dos_high`, `monochrome`, the sound cards, the
-  Voodoo and PowerVR cards, a ToadForce's `toadforce_identity`, the
-  NE2000 (`ne2000`, `nicbase`, `nicirq`), the built-in Windows (`win32`),
-  and `cycles` in deterministic mode, the one mode a load brings it in. A
-  state saved before states recorded the NE2000 or `win32` loads with the
-  machine's, so it isn't compared on them. The deterministic mode counts
+  running machine's, or the state has no record of its media (a state saved
+  by a rust-dos from before media were recorded). The hardware settings
+  compared are those a state brings: `machine`, `cpu`, `memsize`, `ems`,
+  `umb`, `dos_high`, `monochrome`, the sound cards, the Voodoo and PowerVR
+  cards, a ToadForce's `toadforce_identity`, the NE2000 (`ne2000`,
+  `nicbase`, `nicirq`), the built-in Windows (`builtin_windows`), and
+  `cycles` in deterministic mode, the one mode a load brings it in. A state
+  saved before states recorded the NE2000 or `builtin_windows` loads with
+  the machine's, so it isn't compared on them. The deterministic mode counts
   as well: a state saved with `--deterministic` differs from a machine
-  without it, and the other way round, and two `--start-time`s differ.
-  The reply lists every difference in the words a plain load uses:
+  without it, and the other way round, and two `--start-time`s differ. The
+  reply lists every difference in the words a plain load uses:
 
   ```json
   {
@@ -1754,7 +1754,7 @@ that holds the same files as the copy is taken as it is; one that holds
 other files is refused, and nothing in it is written. So is a folder
 that holds a copy beside the state or is in one, and one that another
 drive's overlay goes to. Without `overlays`, the load puts the copy in a
-new folder of its own run (`rust-dos-overlays-PID` in the system's
+new folder of its own run (`rust-dos-overlays-PID-TIME` in the system's
 temporary folder, which goes when the emulator quits). It never writes
 in the folder the state records, which stays only a record. Either way
 the drive is mounted again with that folder as its overlay, the reply
@@ -2498,8 +2498,9 @@ access rights.
 
 ### Win32 programs (the built-in Windows)
 
-With `win32` on, a Win32 console program runs on the built-in Windows
-(`docs/builtin-windows-architecture.md`). `GET /api/win32` shows it:
+With `builtin_windows` on, a Win32 console program runs on the built-in
+Windows (`docs/builtin-windows-architecture.md`). `GET /api/win32` shows
+it:
 
 - `enabled`, `active` (a Win32 program runs) and `pending` (DOS loaded
   one that hasn't started yet).
@@ -2565,7 +2566,7 @@ Ids, addresses and exit codes are 8-digit hex strings; handles and
 `last_error` are numbers. Pause the machine first for a view that
 holds still: the threads take turns of 20 ms.
 
-`trace` is the `win32_trace` level: which calls of the built-in
+`trace` is the `windows_call_log` level: which calls of the built-in
 functions get a `[W32]` (or `[W16]`) line in the log. `collapsed`, the
 default, writes the first 3 calls from each call site in a second of
 emulated time and then a line with the count of the rest, such as

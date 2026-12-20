@@ -16,7 +16,7 @@ python fixtures/run.py fixtures/microsoft-dinosaurs-jp/setup-mnemonics.plan.json
 ## setup-mnemonics
 
 `setup-mnemonics.plan.json` starts from power-on in built-in Windows 98
-SE with `win32_locale=ja-JP`, an S3 card, a Pentium II and 64 MB
+SE with `windows_locale=ja-JP`, an S3 card, a Pentium II and 64 MB
 (`win98se.conf`). At 5 seconds setup's welcome dialog is up; its
 buttons are labelled with Japanese Windows' mnemonic prefixes, such as
 `終了 (` 1Eh `X` 1Fh `ｼ)`, which Japanese Windows draws as `終了 (X)`

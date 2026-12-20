@@ -16,8 +16,8 @@ use crate::timer::CpuSpeed;
 use crate::video::shader::{CrtSettings, MAX_AMOUNT, parse_amount};
 use std::path::Path;
 
-/// The display card's True Color depth as a `win32_depth` value: 24 bits
-/// on an S3 ViRGE, 32 on the others (`Adapter::true_color_bits`).
+/// The display card's True Color depth as a `windows_color_depth` value: 24
+/// bits on an S3 ViRGE, 32 on the others (`Adapter::true_color_bits`).
 fn card_true_color(s: &Settings) -> crate::config::DesktopDepth {
     use crate::config::DesktopDepth;
     match s.machine.true_color_bits() {
@@ -26,8 +26,8 @@ fn card_true_color(s: &Settings) -> crate::config::DesktopDepth {
     }
 }
 
-/// The `win32_depth` the Windows color depth row shows: a True Color
-/// depth the card lacks is the card's own, as the built-in Windows
+/// The `windows_color_depth` the Windows color depth row shows: a True
+/// Color depth the card lacks is the card's own, as the built-in Windows
 /// gives it.
 pub(super) fn win32_depth_shown(s: &Settings) -> crate::config::DesktopDepth {
     use crate::config::DesktopDepth;

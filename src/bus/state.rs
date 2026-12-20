@@ -1469,7 +1469,7 @@ mod tests {
         (69, 0x0328_CB26_D841_A2ED), // Win32's serial ports, merged with 63's and 67's
         (71, 0x0DD2_950E_C2FB_1628), // copy-on-write views paged, pages held for a fault
         (72, 0x0DD2_950E_C2FB_1628), // the fonts of files AddFontResource added
-        (73, 0x2412_6CA7_250D_4193), // the desktop's own size, `win32_desktop`
+        (73, 0x2412_6CA7_250D_4193), // the desktop's own size, `windows_resolution`
         (74, 0x6C70_EAD3_11EB_EDB6), // MMSYSTEM's headers keep lpData, callbacks
         (75, 0x9B62_A189_49CB_DB03), // DDEML's 16-bit copies, user handles and transactions
         (76, 0xF698_DBEB_B887_D533), // DirectPlay 8's objects

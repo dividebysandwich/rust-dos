@@ -28,9 +28,9 @@ including the Mission Editor (`MCEditor.exe`) to
         --setup voodoo3 --exe RUST-DOS --work WORK --name NAME \
         --arg game=DIR --arg disc=FILE
 
-- **What it runs:** `MCEditor.exe` from power-on under built-in Windows 98 SE
-  (`svga_voodoo3`, `pentium_ii`, 128 MB, `win32_desktop=800x600`, 150000 cycles,
-  start time `1999-06-01 12:00:00`, `click_settle_ms: 50`).
+- **What it runs:** `MCEditor.exe` from power-on under built-in Windows 98
+  SE (`svga_voodoo3`, `pentium_ii`, 128 MB, `windows_resolution=800x600`,
+  150000 cycles, start time `1999-06-01 12:00:00`, `click_settle_ms: 50`).
 - **Inputs:** waits at 1 s for `wait_frame` `editor-start`, clicks **Solo
   Mission Editor** at (400, 350) 200 ms later and waits for `solo-menu`, clicks
   **New Mission** at (400, 250) 200 ms later and waits for `new-mission-dialog`,

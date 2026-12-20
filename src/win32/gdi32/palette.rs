@@ -4,8 +4,8 @@
 //! PALETTEINDEX colors and DIB_PAL_COLORS tables are: realizing one
 //! changes nothing on the screen.
 //!
-//! On a desktop of 256 colours (`win32_depth=8`), and in an 8-bit mode
-//! DirectDraw set, the screen's pixels are indices into the system
+//! On a desktop of 256 colours (`windows_color_depth=8`), and in an 8-bit
+//! mode DirectDraw set, the screen's pixels are indices into the system
 //! palette, which the DAC holds, as with a palette display driver of
 //! Windows 3.1 and 95. Its 20 static colors are at its ends (2 with
 //! SYSPAL_NOSTATIC), and realizing a logical palette maps each of its

@@ -374,7 +374,7 @@ as Jazz Jackrabbit) get their memory the modern way. Leave it **on**.
 If a protected-mode game crashes at start, turning it **off** is worth a
 try: those games then run as on plain DOS.
 
-# Built-in Windows {#win32}
+# Built-in Windows {#builtin-windows}
 
 Runs Windows 3.1, 95 and 98 programs without a Windows to install: type
 a Windows program's name at the DOS prompt, as for a DOS program, and it
@@ -391,7 +391,7 @@ from a disk image instead.
 
 A change takes effect at the DOS prompt.
 
-# Windows version {#win32-version}
+# Windows version {#windows-version}
 
 The version of Windows the built-in Windows says it is: **95** (the
 default), **98** or **98 SE**. Most games and setups were tested under
@@ -400,7 +400,7 @@ doesn't start, and its message names this setting. Set it in the
 game's profile to keep it for that game. A change takes effect for the
 next Windows program that starts when none runs.
 
-# Windows language {#win32-locale}
+# Windows language {#windows-locale}
 
 The language edition of Windows 98 the built-in Windows is, by its
 locale: **en-US English (United States)** is the default. A program
@@ -411,7 +411,7 @@ follow it. The keyboard still types the US layout's characters. Set it
 in the game's profile to keep it for that game. A change takes effect
 for the next Windows program that starts when none runs.
 
-# Windows desktop size {#win32-desktop}
+# Windows resolution {#windows-resolution}
 
 The size of the built-in Windows' desktop, as Display Properties sets
 it on Windows. **auto** is 800x600. A game whose window is bigger
@@ -421,7 +421,7 @@ black border at 800x600: pick **640x480**. Set it in the game's profile
 to keep it for that game. A change takes effect for the next Windows
 program that starts when none runs.
 
-# Windows color depth {#win32-depth}
+# Windows color depth {#windows-color-depth}
 
 The depth of the built-in Windows' desktop. **auto** is the display
 card's own, True Color on most. A game that says it needs 256 colors,
@@ -438,7 +438,7 @@ picked there shows here and lasts for the run, until you change it
 here or a game's profile sets a depth of its own. Save to keep it,
 for the game that runs if one does.
 
-# Show what a setup installed {#win32-setup-list}
+# Open games after setup {#open-games-after-setup}
 
 After a Windows setup typed at the DOS prompt makes shortcuts, the
 settings window opens at them on the Games page, under *Installed in
@@ -691,7 +691,10 @@ whatever this says, as the other players' games would wait for it.
 
 When **on**, Rust-DOS keeps the last minutes of play: hold **Alt+F11**
 (rewind's key, if the hotkeys changed it) to go back in time, for
-instance right before you fell into that pit.
+instance right before you fell into that pit. It goes back slowly at
+first and faster the longer you hold it. Let go and the game waits
+there: press any key, mouse button or gamepad button to play on, or
+hold Alt+F11 again to go further back.
 
 # Rewind memory {#rewind-memory}
 

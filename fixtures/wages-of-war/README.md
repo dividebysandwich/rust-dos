@@ -20,7 +20,7 @@ installed. The disc's release is unknown. Its image's XXH3-128 is in
 - **What it runs:** `SETUP\SETUP.EXE` on the disc, with no input.
   The stops are at 8, 14 and 20 s.
 - **Setup:** `voodoo3.conf`, the built-in Windows 98 SE with
-  `win32_depth=8`, a Voodoo3 drawn in software (checked at every
+  `windows_color_depth=8`, a Voodoo3 drawn in software (checked at every
   stop), `pentium_ii`, and the empty folder as C: with an overlay.
   100000 cycles, from 1999-06-01 12:00:00.
 - **What it reaches:** the built-in Windows starts InstallShield's

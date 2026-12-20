@@ -1429,7 +1429,7 @@ pub fn not_implemented(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
 }
 
 /// The address of `name` in the process's OPENGL32.DLL when that is a
-/// DLL of its own rather than the built-in one (`win32_dlls_replace`,
+/// DLL of its own rather than the built-in one (`windows_replaced_dlls`,
 /// such as 3dfx's Voodoo2 OpenGL driver), unless the call comes from
 /// that DLL itself.
 ///

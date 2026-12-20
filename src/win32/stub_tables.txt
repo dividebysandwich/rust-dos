@@ -5886,6 +5886,118 @@ D3DRM_GetNamedObject
 D3DRM_EnumerateObjects
 D3DRM_Load
 D3DRM_Tick
+D3DRM2_LoadTextureFromResource
+D3DRM2_CreateProgressiveMesh
+D3DRM3_RegisterClient
+D3DRM3_UnregisterClient
+D3DRM3_CreateClippedVisual
+D3DRM3_SetOptions
+D3DRM3_GetOptions
+D3DRM3_CreateDeviceFromSurface
+Frame_QueryInterface
+Frame_AddRef
+Frame_Release
+Frame_Clone
+Frame_AddDestroyCallback
+Frame_DeleteDestroyCallback
+Frame_SetAppData
+Frame_GetAppData
+Frame_SetName
+Frame_GetName
+Frame_GetClassName
+Frame_AddChild
+Frame_AddLight
+Frame_AddMoveCallback
+Frame_AddTransform
+Frame_AddTranslation
+Frame_AddScale
+Frame_AddRotation
+Frame_AddVisual
+Frame_GetChildren
+Frame_GetColor
+Frame_GetLights
+Frame_GetMaterialMode
+Frame_GetParent
+Frame_GetPosition
+Frame_GetRotation
+Frame_GetScene
+Frame_GetSortMode
+Frame_GetTexture
+Frame_GetTransform
+Frame_GetVelocity
+Frame_GetOrientation
+Frame_GetVisuals
+Frame_GetTextureTopology
+Frame_InverseTransform
+Frame_Load
+Frame_LookAt
+Frame_Move
+Frame_DeleteChild
+Frame_DeleteLight
+Frame_DeleteMoveCallback
+Frame_DeleteVisual
+Frame_GetSceneBackground
+Frame_GetSceneBackgroundDepth
+Frame_GetSceneFogColor
+Frame_GetSceneFogEnable
+Frame_GetSceneFogMode
+Frame_GetSceneFogParams
+Frame_SetSceneBackground
+Frame_SetSceneBackgroundRGB
+Frame_SetSceneBackgroundDepth
+Frame_SetSceneBackgroundImage
+Frame_SetSceneFogEnable
+Frame_SetSceneFogColor
+Frame_SetSceneFogMode
+Frame_SetSceneFogParams
+Frame_SetColor
+Frame_SetColorRGB
+Frame_GetZbufferMode
+Frame_SetMaterialMode
+Frame_SetOrientation
+Frame_SetPosition
+Frame_SetRotation
+Frame_SetSortMode
+Frame_SetTexture
+Frame_SetTextureTopology
+Frame_SetVelocity
+Frame_SetZbufferMode
+Frame_Transform
+Frame_AddMoveCallback2
+Frame_GetBox
+Frame_GetBoxEnable
+Frame_GetAxes
+Frame_GetMaterial
+Frame_GetInheritAxes
+Frame_GetHierarchyBox
+Frame_SetBox
+Frame_SetBoxEnable
+Frame_SetAxes
+Frame_SetInheritAxes
+Frame_SetMaterial
+Frame_SetQuaternion
+Frame_RayPick
+Frame_Save
+Frame3_AddMoveCallback
+Frame3_GetTransform
+Frame3_GetVisuals
+Frame3_TransformVectors
+Frame3_InverseTransformVectors
+Frame3_SetTraversalOptions
+Frame3_GetTraversalOptions
+Frame3_SetSceneFogMethod
+Frame3_GetSceneFogMethod
+Frame3_SetMaterialOverride
+Frame3_GetMaterialOverride
+Object2_AddDestroyCallback
+Object2_Clone
+Object2_DeleteDestroyCallback
+Object2_GetClientData
+Object2_GetDirect3DRM
+Object2_GetName
+Object2_SetClientData
+Object2_SetName
+Object2_GetAge
 
 DLL RICHED32.DLL
 RichEditWndProc
@@ -6652,6 +6764,83 @@ DialogOkCommand
 DialogCancelCommand
 DialogTargetMap
 DialogEndMap
+CWinApp_GetProfileString
+CSingleLock_ctor
+CSingleLock_Lock
+CSingleLock_Unlock
+CEvent_ctor
+CEvent_dtor
+EventWait
+EventRelease
+AfxBeginThread
+ThreadEntry
+DeleteCDC
+CDC_SelectFont
+CDC_SetBkColor
+CDC_SetTextColor
+AfxEnableControlContainer
+CWnd_Attach
+CWnd_Detach
+CWnd_SetFocus
+CWnd_GetStyle
+CWnd_GetWindowText
+CWnd_OnDestroy
+CCmdTarget_OnCmdMsg
+CButton_dtor
+CObject_IsKindOf
+CDC_TextOut
+CDC_SelectPen
+CDC_MoveTo
+CDC_LineTo
+CDC_SetTextAlign
+CWnd_GetRuntimeClass
+TargetClass
+ObjectClass
+CreateCWnd
+CObList_AddHead
+CObList_dtor
+CString_repeat
+CString_join
+CString_join_char
+CString_char_join
+CString_append
+CDC_DrawText
+CObList_RemoveAll
+CMemFile_ctor
+CMemFile_Detach
+CMemFile_dtor
+CFile_GetLength
+CArchive_ctor
+CArchive_Flush
+CArchive_Close
+CArchive_dtor
+CArchive_WriteString
+CString_Format
+CString_append_text
+CreateMenuObject
+TempMenuClass
+CreateTempMenu
+CreateGDI
+CreateObList
+AppClass
+ThreadClass
+DialogClass
+DCClass
+ClientDCClass
+PaintDCClass
+GdiClass
+PtrListClass
+ObListClass
+FileClass
+MemFileClass
+SyncObjectClass
+EventClass
+MenuClass
+CObArray_ctor
+CObArray_dtor
+CObArrayClass
+CreateCObArray
+DeleteCObArray
 
 MODULE KERNEL
 CallReturn16
@@ -8390,6 +8579,7 @@ wide 7168
 
 VARS D3DRM.DLL
 seed 4
+frame_owner 8
 
 VARS MFC42.DLL
 state 8192
@@ -8398,3 +8588,23 @@ CWnd_wndNoTopMost 64
 CWnd_wndTop 64
 CWnd_wndTopMost 64
 CDialog_messageMap 8
+CWnd_messageMap 8
+CButton_class 40
+CCmdTarget_class 40
+CObject_class 40
+CWnd_class 40
+CWinApp_class 40
+CWinThread_class 40
+CDialog_class 40
+CDC_class 40
+CClientDC_class 40
+CPaintDC_class 40
+CGdiObject_class 40
+CPtrList_class 40
+CObList_class 40
+CFile_class 40
+CMemFile_class 40
+CSyncObject_class 40
+CEvent_class 40
+CMenu_class 40
+CObArray_class 40

@@ -2,16 +2,16 @@
 //! Windows, on the built-in DOS, as they did on Windows 95's. See
 //! docs/builtin-windows-architecture.md for how it is built.
 //!
-//! When DOS loads a program that is a PE file and `win32` is on, the DOS
-//! stub doesn't run: the program starts at a trap in the ROM (`START`),
-//! which makes its process (loader.rs). That takes a block of extended
-//! memory for the process's pages, tables and page tables, maps the
-//! built-in DLLs and the program where Windows 95 has them, and goes on in
-//! protected mode at level 3 at the program's entry point (system.rs).
+//! When DOS loads a program that is a PE file and `builtin_windows` is on,
+//! the DOS stub doesn't run: the program starts at a trap in the ROM
+//! (`START`), which makes its process (loader.rs). That takes a block of
+//! extended memory for the process's pages, tables and page tables, maps
+//! the built-in DLLs and the program where Windows 95 has them, and goes on
+//! in protected mode at level 3 at the program's entry point (system.rs).
 //! The DLLs' functions are stubs of a service trap (`FE 3E`, then the
 //! function's 24-bit id) that land in Rust (stubs.rs, kernel32.rs).
-//! ExitProcess goes back to real mode and ends the DOS process with
-//! INT 21h AH=4Ch, so the shell or the program that started it goes on.
+//! ExitProcess goes back to real mode and ends the DOS process with INT 21h
+//! AH=4Ch, so the shell or the program that started it goes on.
 
 pub(crate) mod advapi32;
 pub(crate) mod boot;
@@ -512,7 +512,7 @@ pub struct Process {
     /// load works them out again (`stub_tables::mend`).
     pub(crate) older_images: Vec<stub_tables::OlderImage>,
     /// The behaviours of an older Windows it gets instead of Windows
-    /// 98's, which a game fix or the `win32_shims` setting gives it as it
+    /// 98's, which a game fix or the `windows_shims` setting gives it as it
     /// starts (shims).
     pub(crate) shims: crate::savestate::Since<{ shims::SHIMS_SAVED }, shims::Shims>,
     /// Its view of Windows 3.1's GDI heap, with the shim that keeps one
@@ -659,31 +659,31 @@ pub struct CallCounts {
 /// The built-in Windows's state.
 #[derive(Debug, Default)]
 pub struct Win32 {
-    /// Whether PE programs run (the `win32` setting); off, their DOS stub
-    /// runs as on DOS.
+    /// Whether PE programs run (the `builtin_windows` setting); off, their
+    /// DOS stub runs as on DOS.
     pub enabled: bool,
-    /// Whether it starts on demand (`win32=auto`): until DOS loads a
-    /// Windows program, and again once its programs have ended, the
+    /// Whether it starts on demand (`builtin_windows=auto`): until DOS
+    /// loads a Windows program, and again once its programs have ended, the
     /// machine is plain DOS, with no files of its in `C:\WINDOWS`
     /// (`shown`).
     pub on_demand: bool,
     /// The host folder of DLLs programs may load as guest code (the
-    /// `win32_dlls` setting), and the built-in DLLs its DLLs replace
-    /// (`win32_dlls_replace`, lowercase names without ".dll").
+    /// `windows_dll_folder` setting), and the built-in DLLs its DLLs
+    /// replace (`windows_replaced_dlls`, lowercase names without ".dll").
     pub guest_dlls: Option<std::path::PathBuf>,
     pub guest_replace: Vec<String>,
-    /// The version of Windows it is (the `win32_version` setting), and
+    /// The version of Windows it is (the `windows_version` setting), and
     /// the version the running processes see, which is the setting's
     /// when the first of them started (version.rs).
     pub version: version::WindowsVersion,
     os: version::WindowsVersion,
-    /// The depth of the desktop (the `win32_depth` setting), and the
-    /// depth the running processes have, the setting's when the first
+    /// The depth of the desktop (the `windows_color_depth` setting), and
+    /// the depth the running processes have, the setting's when the first
     /// of them started. Display Properties changes both
-    /// (`sysparams::set_desktop_depth`), ChangeDisplaySettings the
-    /// second (`screen::set_desktop_mode_for`).
+    /// (`sysparams::set_desktop_depth`), ChangeDisplaySettings the second
+    /// (`screen::set_desktop_mode_for`).
     pub depth: crate::config::DesktopDepth,
-    /// Whether the frontend's `win32_depth` setting is Display
+    /// Whether the frontend's `windows_color_depth` setting is Display
     /// Properties' pick (`hardware::take_depth_pick`), which settings
     /// put back keep (`hardware::keep_depth_pick`) until the depth is
     /// set again.
@@ -696,23 +696,23 @@ pub struct Win32 {
     /// as the setting can change during the run and on a state's load;
     /// an older state's is its `desktop_depth` (`version::loaded`).
     own_depth: crate::savestate::Since<{ version::OWN_DEPTH_SAVED }, crate::config::DesktopDepth>,
-    /// The desktop's own size (the `win32_desktop` setting), and the
+    /// The desktop's own size (the `windows_resolution` setting), and the
     /// size the running processes have, the setting's when the first of
     /// them started.
     pub desktop: crate::config::DesktopSize,
     own_size: version::OwnSize,
-    /// The system locale (the `win32_locale` setting), and the locale
+    /// The system locale (the `windows_locale` setting), and the locale
     /// the running processes see, the setting's when the first of them
     /// started (nls.rs).
     pub locale: nls::Win32Locale,
-    /// The shims every program gets as it starts (the `win32_shims`
+    /// The shims every program gets as it starts (the `windows_shims`
     /// setting).
     pub shims: shims::Shims,
     /// Where Arial, Times New Roman and Courier New are drawn from (the
-    /// `win32_fonts` setting, which `Outlines::set` takes), and the font
+    /// `windows_fonts` setting, which `Outlines::set` takes), and the font
     /// files read for it.
     pub outlines: gdi32::outlines::Outlines,
-    /// How the Indeo 3 codec dithers to 8 bits (the `win32_indeo3_dither`
+    /// How the Indeo 3 codec dithers to 8 bits (the `windows_indeo3_dither`
     /// setting).
     pub indeo3_dither: crate::config::Indeo3Dither,
     pub(crate) os_locale: nls::Win32Locale,
@@ -724,7 +724,7 @@ pub struct Win32 {
     /// (dll_files.rs), as last shown.
     dll_files: Option<dll_files::Shown>,
     /// The log's trace of the calls of the built-in functions (the
-    /// `win32_trace` setting), which outlives the programs.
+    /// `windows_call_log` setting), which outlives the programs.
     pub(crate) trace: trace::Trace,
     /// The 3D trace (`--trace-3d`), which outlives the programs too.
     trace3d: Option<Box<trace3d::Trace3d>>,
@@ -892,9 +892,9 @@ pub struct Win32 {
 }
 
 impl Win32 {
-    /// No process: as after a program ends. The settings stay, `win32`'s
-    /// `on_demand` among them: the shell's reload after each program and
-    /// a state's load come through here.
+    /// No process: as after a program ends. The settings stay,
+    /// `builtin_windows`'s `on_demand` among them: the shell's reload after
+    /// each program and a state's load come through here.
     pub fn reset(&mut self) {
         *self = Win32 {
             enabled: self.enabled,
@@ -1550,11 +1550,11 @@ pub fn is_win16(bytes: &[u8]) -> bool {
 }
 
 /// DOS loaded the program `filename` (its file is `bytes`) as an EXE: if
-/// the built-in Windows is on, or on demand (`win32=auto`), make a PE
-/// file start as a Win32 program, InstallShield's setup launcher as the
-/// engine it unpacks (`launcher`), and any other Windows 3.1 program as a
-/// Win16 task. Returns whether it does. Off, a notice says how to turn
-/// it on.
+/// the built-in Windows is on, or on demand (`builtin_windows=auto`), make
+/// a PE file start as a Win32 program, InstallShield's setup launcher as
+/// the engine it unpacks (`launcher`), and any other Windows 3.1 program as
+/// a Win16 task. Returns whether it does. Off, a notice says how to turn it
+/// on.
 pub fn prepare(cpu: &mut Cpu, filename: &str, bytes: &[u8]) -> bool {
     // OS/2 programs, Borland's DPMI16 (RTM) ones among them, and files
     // that don't parse run their DOS stub.
@@ -1568,13 +1568,13 @@ pub fn prepare(cpu: &mut Cpu, filename: &str, bytes: &[u8]) -> bool {
         // no notice.
         if !stub_is_own_program(bytes) {
             cpu.bus.log_string(&format!(
-                "[W32] {} is a Windows program, and the built-in Windows is off (win32=false \
-                 in [emulator]): its DOS stub runs. win32=auto or true runs it",
+                "[W32] {} is a Windows program, and the built-in Windows is off (builtin_windows=false \
+                 in [emulator]): its DOS stub runs. builtin_windows=auto or true runs it",
                 filename
             ));
             cpu.bus.notices.push((
                 format!("{} is a Windows program", name),
-                "The built-in Windows is off: set win32=auto".to_string(),
+                "The built-in Windows is off: set builtin_windows=auto".to_string(),
             ));
         }
         return false;
@@ -1585,7 +1585,7 @@ pub fn prepare(cpu: &mut Cpu, filename: &str, bytes: &[u8]) -> bool {
     if starts && stub_is_own_program(bytes) {
         cpu.bus.log_string(&format!(
             "[W32] {} is a Windows program with a DOS program of its own in front: on plain DOS \
-             (win32=auto in [emulator]) that runs. win32=true runs the Windows program",
+             (builtin_windows=auto in [emulator]) that runs. builtin_windows=true runs the Windows program",
             filename
         ));
         return false;
@@ -1651,12 +1651,12 @@ pub fn prepare(cpu: &mut Cpu, filename: &str, bytes: &[u8]) -> bool {
     cpu.bus.log_string(&format!("[W32] {} is a {} program", program.path, kind));
     if starts {
         cpu.bus.log_string(&format!(
-            "[W32] The built-in Windows starts for {} (win32=auto in [emulator])",
+            "[W32] The built-in Windows starts for {} (builtin_windows=auto in [emulator])",
             filename
         ));
         cpu.bus.notices.push((
             format!("The built-in Windows starts for {}", name),
-            "On demand: win32=auto".to_string(),
+            "On demand: builtin_windows=auto".to_string(),
         ));
     }
     cpu.bus.win32.pending = Some(program);
@@ -2173,7 +2173,7 @@ pub(crate) fn decrypted_fix_call(cpu: &mut Cpu, esp: u32) {
 }
 
 /// The shims the program file `file`, read from `path`, gets: those of
-/// the `win32_shims` setting and of the game fixes for it. `win16` says
+/// the `windows_shims` setting and of the game fixes for it. `win16` says
 /// whether it is the Win16 process, whose tasks the shims checked on a
 /// task go to (`Shim::is_task_only`).
 fn shims_at_load(cpu: &mut Cpu, path: &str, file: &[u8], win16: bool) -> shims::Shims {
@@ -2186,7 +2186,7 @@ fn shims_at_load(cpu: &mut Cpu, path: &str, file: &[u8], win16: bool) -> shims::
     let names = finder.names(all);
     if !names.is_empty() {
         let set = shims::name_of(all).unwrap_or("?");
-        cpu.bus.log_string(&format!("[W32] win32_shims={}: {} gets {}", set, path, names));
+        cpu.bus.log_string(&format!("[W32] windows_shims={}: {} gets {}", set, path, names));
     }
     all.union(fixed_shims(cpu, path, file.len(), finder))
 }

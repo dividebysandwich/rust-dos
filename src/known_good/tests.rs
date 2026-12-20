@@ -323,3 +323,52 @@ fn an_imports_copy_is_not_checked_until_recorded_for_the_profile() {
     assert!(!text.starts_with("# Copied"), "{text}");
     assert_eq!(check_file(&conf).unwrap().1, Check::Matches);
 }
+
+/// Known-good settings recorded before 1.11.0 renamed the Windows
+/// settings name them `win32`: the configuration still has them, under
+/// the old names or the new ones, and restoring keeps them.
+#[test]
+fn settings_recorded_under_old_names_still_match() {
+    let windows = "[emulator]\nwin32=true\nwin32_version=98se\nwin32_depth=16\n";
+    let conf_text = CONF.replace("[emulator]\n", windows);
+    let conf = recorded("known-good-old-names", "");
+    std::fs::write(&conf, &conf_text).unwrap();
+    // The list as a rust-dos before 1.11.0 recorded it.
+    let old_name = |key: &str| match key {
+        "emulator.builtin_windows" => "emulator.win32".to_string(),
+        "emulator.windows_version" => "emulator.win32_version".to_string(),
+        "emulator.windows_color_depth" => "emulator.win32_depth".to_string(),
+        other => other.to_string(),
+    };
+    let mut old: Vec<(String, String)> =
+        list(&conf_text).into_iter().map(|(k, v)| (old_name(&k), v)).collect();
+    old.sort();
+    assert!(get(&old, "emulator.win32_version").is_some(), "{old:?}");
+    let lines: String = old.iter().map(|(k, v)| format!("{k}={v}\n")).collect();
+    let meta = format!(
+        "[configuration]\nknown_good=true\nconfig_hash={}\n\n[known_good]\n{lines}",
+        hash(&old)
+    );
+    std::fs::write(crate::metadata::path_of(&conf), meta).unwrap();
+    assert_eq!(check_file(&conf).unwrap().1, Check::Matches);
+
+    // Under the new names too, as the settings window saves them.
+    let renamed = conf_text
+        .replace("win32=", "builtin_windows=")
+        .replace("win32_version=", "windows_version=")
+        .replace("win32_depth=", "windows_color_depth=");
+    std::fs::write(&conf, &renamed).unwrap();
+    assert_eq!(check_file(&conf).unwrap().1, Check::Matches);
+
+    // A change shows alone, and restoring puts back only it.
+    std::fs::write(&conf, renamed.replace("cycles=20000", "cycles=30000")).unwrap();
+    let Check::Differs(differences) = check_file(&conf).unwrap().1 else {
+        panic!("no difference")
+    };
+    assert_eq!(differences.len(), 1, "{differences:?}");
+    assert_eq!(differences[0].key(), "emulator.cycles");
+    restore(&conf).unwrap();
+    assert_eq!(check_file(&conf).unwrap().1, Check::Matches);
+    let text = std::fs::read_to_string(&conf).unwrap();
+    assert!(text.contains("windows_version=98se"), "{text}");
+}

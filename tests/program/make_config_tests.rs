@@ -78,9 +78,9 @@ fn a_windows_setup_given_on_the_disc_gets_windows_settings() {
     ];
     for (extra, windows) in cases {
         let text = profile(&root, extra);
-        assert_eq!(text.contains("win32=true"), windows, "{extra:?}:\n{text}");
+        assert_eq!(text.contains("builtin_windows=true"), windows, "{extra:?}:\n{text}");
         assert_eq!(
-            text.contains("win32_version=98se"),
+            text.contains("windows_version=98se"),
             windows,
             "{extra:?}:\n{text}"
         );

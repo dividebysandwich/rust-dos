@@ -127,6 +127,7 @@ running in the machine.
 
 | Key | Action |
 |---|---|
+| Ctrl+Shift+H | Pause, and show the hotkeys as they are bound now, in groups (save states, the settings window, screenshots and recording, sound, time, speed, the window and mouse, and more). Any key, click or gamepad button closes the list and resumes, and doesn't reach the program; Ctrl, Alt and Shift alone don't. Opened during Alt+Pause's pause or the pause after rewinding, closing it goes back to that pause |
 | Ctrl+F12 | Open or close the [settings window](CONFIGURATION.md#settings-window) |
 | Right mouse button (held still for 1.5 s) | Open the settings window without a keyboard (`mouse_menu_hold`) |
 | Gamepad Select+Start (held for 1 s) | Open or close the settings window with a gamepad (`pad_menu_hold`); in it, the D-pad moves, the right face button chooses, the bottom one goes back, L and R change the page |
@@ -144,7 +145,7 @@ running in the machine.
 | Ctrl+F4 | Put the next disk in the drives mounted from lists of images |
 | Alt+Pause | Pause the machine, and resume it |
 | Alt+F12 (held) | Fast forward: the machine runs up to eight times as fast, without sound |
-| Alt+F11 (held) | Rewind: go back in time, half a second every third frame (with `rewind=true`) |
+| Alt+F11 (held) | Rewind: go back in time, from the game's speed up to ten times it while held, then pause until the next key, click or button (with `rewind=true`) |
 | Ctrl+F11 | Slow the CPU down by a tenth (from `max`, from the speed it reached) |
 | Ctrl+Shift+F11 | Speed the CPU up by a tenth |
 | Ctrl+F8 | Turn the sound off and on (in the browser, the page's Sound button) |
@@ -179,6 +180,7 @@ and Rust-DOS's own key for the rest. A dash is an action without a key.
 | `sound_overlay` | Ctrl+Shift+A | Ctrl+Shift+A | Ctrl+Shift+A | Ctrl+Shift+A | Ctrl+Shift+A | Ctrl+Shift+A | Ctrl+Shift+A | Ctrl+Shift+A |
 | `sound_visualizer` | Ctrl+Shift+S | Ctrl+Shift+S | Ctrl+Shift+S | Ctrl+Shift+S | Ctrl+Shift+S | Ctrl+Shift+S | Ctrl+Shift+S | Ctrl+Shift+S |
 | `manuals` | Ctrl+Shift+M | Ctrl+Shift+M | Ctrl+Shift+M | Ctrl+Shift+M | Ctrl+Shift+M | Ctrl+Shift+M | Ctrl+Shift+M | Ctrl+Shift+M |
+| `hotkey_help` | Ctrl+Shift+H | Ctrl+Shift+H | Ctrl+Shift+H | Ctrl+Shift+H | Ctrl+Shift+H | Ctrl+Shift+H | Ctrl+Shift+H | Ctrl+Shift+H |
 | `save_state` | Ctrl+F1 | F1 | F2 | F1 | F1 | F2 | Ctrl+Shift+F1 | Ctrl+F1 |
 | `load_state` | Ctrl+F2 | F3 | F1 | F2 | F3 | F4 | Ctrl+F2 | Ctrl+F2 |
 | `next_slot` | Ctrl+F3 | F2 | F4 | Ctrl+F3 | F2 | F7 | Ctrl+F3 | Ctrl+F3 |
@@ -399,16 +401,15 @@ flame graphs. Without a profile running it costs nothing.
 Rust-DOS writes `rust-dos.log` in the
 [configuration directory](CONFIGURATION.md#configuration-file) or the
 [portable data folder](CONFIGURATION.md#portable-mode). It lists the
-programs it runs, DOS and BIOS functions and I/O ports it doesn't
-emulate, failed file operations, CPU exceptions, configuration warnings
-and the calls of the built-in Windows' functions (`win32_trace`). Attach
-it to bug reports. It is replaced on every start and holds at most
-64 MB: its first 16 MB stay, and once it is full, the lines after them
-are cut down to the latest 24 MB, behind a `[LOG]` line that says how
-much was left out, so it keeps the start of the session and its latest
-lines. `--log FILE` writes it to `FILE` instead, so instances running
-at the same time keep separate logs. Rust-DOS stops with an error if it
-cannot create `FILE`.
+programs it runs, DOS and BIOS functions and I/O ports it doesn't emulate,
+failed file operations, CPU exceptions, configuration warnings and the calls
+of the built-in Windows' functions (`windows_call_log`). Attach it to bug
+reports. It is replaced on every start and holds at most 64 MB: its first 16
+MB stay, and once it is full, the lines after them are cut down to the
+latest 24 MB, behind a `[LOG]` line that says how much was left out, so it
+keeps the start of the session and its latest lines. `--log FILE` writes it
+to `FILE` instead, so instances running at the same time keep separate logs.
+Rust-DOS stops with an error if it cannot create `FILE`.
 
 If Rust-DOS crashes, the log's last line starts with `[CRASH]` and says
 why: the error and where it happened, such as the graphics driver's

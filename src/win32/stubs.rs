@@ -336,19 +336,21 @@ pub fn stub_address(dll: usize, api: usize) -> u32 {
     dll.base + CODE_RVA + stub_offset(dll, api)
 }
 
-/// The number of stubs and vtables already in saved images when these
-/// DLLs started putting new stubs after their existing vtables.
-fn legacy_layout(dll: &Dll) -> Option<(usize, usize)> {
+/// Cumulative counts of stubs and vtables at each point where
+/// new stubs went after the vtables in preceding images.
+fn legacy_layouts(dll: &Dll) -> &'static [(usize, usize)] {
     match dll.name {
-        "DSOUND.DLL" => Some((77, 7)),
+        // The original root, then both newer root interfaces.
+        "D3DRM.DLL" => &[(56, 1), (64, 3)],
+        "DSOUND.DLL" => &[(77, 7)],
         // Through CoFileTimeNow, before the menu descriptor exports.
-        "OLE32.DLL" => Some((177, 9)),
+        "OLE32.DLL" => &[(177, 9)],
         // Through Instrument_SetPatch, before IKsControl's methods.
-        "DMUSIC.DLL" => Some((63, 9)),
+        "DMUSIC.DLL" => &[(63, 9)],
         // Through DisplayDialogProc, before the Internet shortcut's
         // IUniformResourceLocator methods.
-        "SHELL32.DLL" => Some((106, 4)),
-        _ => None,
+        "SHELL32.DLL" => &[(106, 4)],
+        _ => &[],
     }
 }
 
@@ -356,16 +358,17 @@ fn methods_size(vtables: &[Vtable]) -> u32 {
     4 * vtables.iter().map(|v| v.methods.len() as u32).sum::<u32>()
 }
 
-fn appended_offset(dll: &Dll, apis: usize, vtables: usize) -> u32 {
-    (apis as u32 * STUB + methods_size(&dll.vtables[..vtables])).next_multiple_of(STUB)
-}
-
 fn stub_offset(dll: &Dll, api: usize) -> u32 {
-    if let Some((apis, vtables)) = legacy_layout(dll) && api >= apis {
-        appended_offset(dll, apis, vtables) + (api - apis) as u32 * STUB
-    } else {
-        api as u32 * STUB
+    let mut offset = api as u32 * STUB;
+    let mut first = 0;
+    for &(apis, tables) in legacy_layouts(dll) {
+        if api < apis {
+            break;
+        }
+        offset += methods_size(&dll.vtables[first..tables]).next_multiple_of(STUB);
+        first = tables;
     }
+    offset
 }
 
 /// Variables start at multiples of this in the data section.
@@ -374,11 +377,7 @@ const VAR_ALIGN: u32 = 8;
 /// Bytes the stubs of the DLL `dll` take, and the vtables after them:
 /// where the functions given as code start in the code section.
 fn stubs_size(dll: &Dll) -> u32 {
-    if let Some((_, vtables)) = legacy_layout(dll) {
-        stub_offset(dll, dll.apis.len()) + methods_size(&dll.vtables[vtables..])
-    } else {
-        stub_offset(dll, dll.apis.len()) + methods_size(dll.vtables)
-    }
+    vtable_offset(dll, dll.vtables.len())
 }
 
 /// The code of each function of `dll` given as code (`Conv::Code`): its
@@ -456,13 +455,16 @@ fn vtables() -> &'static [VtableAddresses] {
 }
 
 fn vtable_offset(dll: &Dll, vtable: usize) -> u32 {
-    if let Some((apis, vtables)) = legacy_layout(dll) {
-        if vtable < vtables {
-            return apis as u32 * STUB + methods_size(&dll.vtables[..vtable]);
+    let mut first = 0;
+    let mut padding = 0;
+    for &(apis, tables) in legacy_layouts(dll) {
+        if vtable < tables {
+            return apis as u32 * STUB + padding + methods_size(&dll.vtables[first..vtable]);
         }
-        return stub_offset(dll, dll.apis.len()) + methods_size(&dll.vtables[vtables..vtable]);
+        padding += methods_size(&dll.vtables[first..tables]).next_multiple_of(STUB);
+        first = tables;
     }
-    stub_offset(dll, dll.apis.len()) + methods_size(&dll.vtables[..vtable])
+    dll.apis.len() as u32 * STUB + padding + methods_size(&dll.vtables[first..vtable])
 }
 
 /// The offset of each variable of `dll` in its data section, and the
@@ -579,11 +581,24 @@ const LANG_ENGLISH_US: u16 = 0x0409;
 /// The code added after the original stubs and vtables, for restoring a
 /// saved image without moving the code or COM pointers it already has.
 pub(super) fn appended_code(index: usize) -> Option<(u32, Vec<u8>)> {
+    let &(apis, _) = legacy_layouts(DLLS[index]).first()?;
+    let at = stub_address(index, apis);
+    Some((at, appended_at(index, at)?))
+}
+
+/// Only append at a known boundary. Each earlier table must stay
+/// at its original address, including its trailing alignment.
+pub(super) fn appended_at(index: usize, free: u32) -> Option<Vec<u8>> {
     let dll = DLLS[index];
-    let (apis, vtables) = legacy_layout(dll)?;
-    let offset = appended_offset(dll, apis, vtables);
+    let offset = free.checked_sub(dll.base + CODE_RVA)?;
+    if !legacy_layouts(dll)
+        .iter()
+        .any(|&(apis, _)| stub_offset(dll, apis) == offset)
+    {
+        return None;
+    }
     let (mut code, _) = code_and_entries(index);
-    Some((dll.base + CODE_RVA + offset, code.split_off(offset as usize)))
+    Some(code.split_off(offset as usize))
 }
 
 fn code_and_entries(index: usize) -> (Vec<u8>, Vec<u32>) {

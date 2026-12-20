@@ -82,7 +82,7 @@ impl Profile {
                     .into_iter()
                     .map(|(key, value)| Setting::new("emulator", key, value)),
             );
-            out.push(Setting::new("emulator", "win32", "true"));
+            out.push(Setting::new("emulator", "builtin_windows", "true"));
         }
         out
     }
@@ -103,16 +103,25 @@ impl Setting {
 }
 
 /// `over` set over `base`: a key both have takes `over`'s value, in
-/// `base`'s place.
+/// `base`'s place. A setting under an old name (`config::OLD_NAMES`), as
+/// the almanac gives it to a rust-dos before 1.11.0 and a configuration
+/// made before the rename has it, is the setting of its current name, and
+/// is written under that name: the profile has one line for it, which
+/// sets it whichever layer named it how.
 pub fn layer(base: Vec<Setting>, over: &[Setting]) -> Vec<Setting> {
     let mut out = base;
     for s in over {
+        let key = crate::config::renamed(&s.section, &s.key);
         let same = |t: &Setting| {
-            t.section.eq_ignore_ascii_case(&s.section) && t.key.eq_ignore_ascii_case(&s.key)
+            t.section.eq_ignore_ascii_case(&s.section)
+                && crate::config::renamed(&t.section, &t.key).eq_ignore_ascii_case(key)
         };
         match out.iter_mut().find(|t| same(t)) {
-            Some(t) => t.value = s.value.clone(),
-            None => out.push(s.clone()),
+            Some(t) => {
+                t.key = key.to_string();
+                t.value = s.value.clone();
+            }
+            None => out.push(Setting::new(&s.section, key, &s.value)),
         }
     }
     out
@@ -1596,6 +1605,33 @@ mod tests {
         assert!(out.contains(&Setting::new("emulator", "machine", "svga_voodoo3")));
         assert_eq!(out.last(), Some(&Setting::new("sound", "sbtype", "sb16")));
         assert!(Profile::RustDos.base_settings("dos").is_empty());
+    }
+
+    /// The almanac answers a rust-dos before 1.11.0 with the Windows
+    /// settings' old names, and a profile made before then has them too.
+    /// A setting under its old name takes the place of the one under its
+    /// current name, in either layer, so the profile's own value stays
+    /// over the almanac's, and the profile gets one line, under the
+    /// current name.
+    #[test]
+    fn settings_layer_under_old_names() {
+        let almanac = [Setting::new("emulator", "win32_version", "98")];
+        let profile = [Setting::new("emulator", "windows_version", "95")];
+        let over = layer(layer(Vec::new(), &almanac), &profile);
+        let out = layer(Profile::RustDos.base_settings("win32"), &over);
+        let versions: Vec<&Setting> = out.iter().filter(|s| s.key.contains("version")).collect();
+        assert_eq!(
+            versions,
+            [&Setting::new("emulator", "windows_version", "95")]
+        );
+        // In any case, as a file may have it.
+        let base = Profile::RustDos.base_settings("win32");
+        let out = layer(base.clone(), &[Setting::new("Emulator", "WIN32", "false")]);
+        assert_eq!(out.len(), base.len(), "{out:?}");
+        assert!(
+            out.contains(&Setting::new("emulator", "builtin_windows", "false")),
+            "{out:?}"
+        );
     }
 
     fn monster_truck(dir: &Path) -> Game {

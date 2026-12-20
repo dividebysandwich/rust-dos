@@ -68,8 +68,8 @@ IDs (WM_ACTIVATEAPP's lParam) change from run to run. So do the
 activation and the mouse messages, which depend on what the desktop
 shows as the probe starts and where the mouse pointer is.
 
-The same program ran on the built-in Windows 98 SE (`win32=true`,
-`win32_version=98se`, `svga_s3`, `pentium_ii`, 64 MB) of rust-dos from
+The same program ran on the built-in Windows 98 SE (`builtin_windows=true`,
+`windows_version=98se`, `svga_s3`, `pentium_ii`, 64 MB) of rust-dos from
 `C:\CHPOP`.
 
 ## Results

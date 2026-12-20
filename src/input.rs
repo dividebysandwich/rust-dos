@@ -150,6 +150,26 @@ pub(crate) fn match_host_input(
     let_go(cpu, held, dbg, padmap, osk, true);
 }
 
+/// Whether `scancode` is one of the modifiers (Ctrl, Alt, Shift) a hotkey
+/// was pressed with.
+fn of_hotkey(scancode: Scancode, (ctrl, alt, shift): (bool, bool, bool)) -> bool {
+    match scancode {
+        Scancode::LCtrl | Scancode::RCtrl => ctrl,
+        Scancode::LAlt | Scancode::RAlt => alt,
+        Scancode::LShift | Scancode::RShift => shift,
+        _ => false,
+    }
+}
+
+/// As `release_hotkey_mods`, for modifiers held in the pause after
+/// rewinding, which never reached the machine: they only leave `held`.
+pub(crate) fn forget_hotkey_mods(
+    held: &mut HashMap<Scancode, (u8, bool)>,
+    mods: (bool, bool, bool),
+) {
+    held.retain(|&scancode, _| !of_hotkey(scancode, mods));
+}
+
 /// A hotkey that replaces the machine's state (rewind, a slot's load)
 /// was pressed with these modifiers (Ctrl, Alt, Shift): they go up on
 /// the machine, which got them as they went down, and leave `held`, so
@@ -159,15 +179,10 @@ pub(crate) fn release_hotkey_mods(
     cpu: &mut Cpu,
     held: &mut HashMap<Scancode, (u8, bool)>,
     dbg: &mut crate::debug::DebugHub,
-    (ctrl, alt, shift): (bool, bool, bool),
+    mods: (bool, bool, bool),
 ) {
-    let of_hotkey = |scancode: &Scancode| match scancode {
-        Scancode::LCtrl | Scancode::RCtrl => ctrl,
-        Scancode::LAlt | Scancode::RAlt => alt,
-        Scancode::LShift | Scancode::RShift => shift,
-        _ => false,
-    };
-    let mods: Vec<Scancode> = held.keys().copied().filter(of_hotkey).collect();
+    let mods: Vec<Scancode> =
+        held.keys().copied().filter(|&scancode| of_hotkey(scancode, mods)).collect();
     for scancode in mods {
         if let Some((scan, extended)) = held.remove(&scancode) {
             dbg.window_input(cpu, crate::debug::WindowInput::Key { scan, extended, down: false });

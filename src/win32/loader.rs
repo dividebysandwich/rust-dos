@@ -110,7 +110,7 @@ pub(crate) const DATAFILE: u32 = 0x04;
 pub(super) const UNRESOLVED: u32 = 0x08;
 pub(super) const ATTACHED: u32 = 0x10;
 pub(super) const NO_THREAD_CALLS: u32 = 0x20;
-/// A DLL of the folder the `win32_dlls` setting names, guest code
+/// A DLL of the folder the `windows_dll_folder` setting names, guest code
 /// (`guest_file`): the functions it imports that the built-in DLLs lack
 /// fail where it calls them, rather than ending the program.
 pub(super) const GUEST: u32 = 0x40;
@@ -1006,7 +1006,7 @@ pub(super) fn load_module(
             )
         } else if from_windows_98(&file) {
             format!(
-                "{} needs {}, a DLL of Windows 98: win32_version=98 has it.",
+                "{} needs {}, a DLL of Windows 98: windows_version=98 has it.",
                 importer, name
             )
         } else {
@@ -1074,8 +1074,8 @@ pub(super) fn load_module(
         return Ok(m.base);
     }
 
-    // On the disks, or else in the `win32_dlls` folder, as if it were
-    // in the system directory.
+    // On the disks, or else in the `windows_dll_folder` folder, as if it
+    // were in the system directory.
     let (path, bytes, guest) = match find_file(l, name, &file) {
         Some(path) => {
             let bytes = read_file(l.bus, &path).ok_or_else(not_found)?;
@@ -1312,7 +1312,7 @@ fn load_builtin(l: &mut Loader, index: usize, flags: u32) -> Option<u32> {
 /// imports, for `l`, as its import table names them: the built-in DLLs
 /// and the system directory's forwarder files (CRTDLL.DLL) among them.
 /// One that isn't built in is looked for as any import is, along the
-/// search path and in the `win32_dlls` folder, and loaded if it is
+/// search path and in the `windows_dll_folder` folder, and loaded if it is
 /// there. One found nowhere (NETBIOS.DLL, WS2HELP.DLL), or that fails
 /// to load, is left out (`load_or_undo`), where Windows would have it.
 /// Under Windows 95 and the first edition of Windows 98, whose DLLs'
@@ -1535,7 +1535,7 @@ fn bind_imports(
                     // Windows 95 says no more, but the setting that has
                     // the function is worth naming.
                     let hint = if withheld {
-                        " It is a Windows 98 function: win32_version=98 has it."
+                        " It is a Windows 98 function: windows_version=98 has it."
                     } else {
                         ""
                     };
@@ -1616,7 +1616,7 @@ fn open_import_pages(
 }
 
 /// The built-in DLL the module `file` (as `module_file_name` gives it)
-/// names. With the `win32_dlls` setting, UCRT's ucrtbase.dll and
+/// names. With the `windows_dll_folder` setting, UCRT's ucrtbase.dll and
 /// api-ms-win-crt-*.dll are MSVCRT.DLL and KERNELBASE.DLL is KERNEL32.DLL,
 /// which Wine's DLLs import; a DLL the setting replaces, which the folder
 /// has, isn't. Nor is GLU32.DLL when the folder has one and the setting
@@ -1689,8 +1689,8 @@ fn from_windows_98(file: &str) -> bool {
     .contains(&file)
 }
 
-/// The DLL `file` in the host folder the `win32_dlls` setting names,
-/// whatever the case of its name there.
+/// The DLL `file` in the host folder the `windows_dll_folder` setting
+/// names, whatever the case of its name there.
 pub(super) fn guest_file(bus: &Bus, file: &str) -> Option<std::path::PathBuf> {
     let folder = bus.win32.guest_dlls.as_ref()?;
     std::fs::read_dir(folder)
@@ -1701,7 +1701,7 @@ pub(super) fn guest_file(bus: &Bus, file: &str) -> Option<std::path::PathBuf> {
         .filter(|path| path.is_file())
 }
 
-/// The import library of the DLL `dll` in the `win32_dlls` folder
+/// The import library of the DLL `dll` in the `windows_dll_folder` folder
 /// ("lib<name>.a", as Wine's i386-windows folder has one for each of its
 /// DLLs), or nothing.
 fn import_library(bus: &Bus, dll: &str) -> Vec<u8> {
@@ -2168,8 +2168,8 @@ mod tests {
     }
 
     /// The built-in GLU32 draws through the built-in OPENGL32, so an
-    /// OPENGL32 from the `win32_dlls` folder takes the folder's GLU32
-    /// with it, when the folder has one.
+    /// OPENGL32 from the `windows_dll_folder` folder takes the folder's
+    /// GLU32 with it, when the folder has one.
     #[test]
     fn glu32_follows_a_replaced_opengl32() {
         let dir = std::env::temp_dir().join(format!("rust-dos-glu-{}", std::process::id()));

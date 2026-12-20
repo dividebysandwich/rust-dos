@@ -8,7 +8,7 @@
 //!
 //! On Windows 95 WinG's own WING32.DLL thunks to its 16-bit WING.DLL and
 //! the display driver. The built-in one is there under every
-//! `win32_version`, as on a machine where a game's setup installed WinG,
+//! `windows_version`, as on a machine where a game's setup installed WinG,
 //! and it takes the place of a WING32.DLL beside the program, as the
 //! other built-in DLLs do.
 

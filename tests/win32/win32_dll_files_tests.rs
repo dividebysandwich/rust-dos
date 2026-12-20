@@ -2420,6 +2420,330 @@ fn mfc42_without_a_disk_copy_constructs_and_reuses_a_cstring() {
     assert_eq!(run("mfc42_cstring", None, &[], exe), 63);
 }
 
+/// As in fixtures/probe-mfc42-container, a null argument restores the
+/// original default manager after the application supplied its own.
+#[test]
+fn mfc42_restores_the_default_control_manager_without_changing_cwnd() {
+    let exe = program(
+        &[(
+            "KERNEL32.DLL",
+            &["LoadLibraryA", "GetProcAddress", "ExitProcess"],
+        )],
+        b"MFC42.DLL\0",
+        |a, l| {
+            a.xor(ebx, ebx)?;
+            call(a, l.import("LoadLibraryA"), &[l.at(0)])?;
+            a.mov(edi, eax)?;
+            let resolve = |a: &mut CodeAssembler, ordinal: i32| {
+                a.push(ordinal)?;
+                a.push(edi)?;
+                a.call(l.import("GetProcAddress"))
+            };
+            resolve(a, 1168)?;
+            a.call(eax)?;
+            a.lea(esi, dword_ptr(eax + 4180))?;
+            a.cmp(dword_ptr(esi), 0)?;
+            check(a, false, 0)?;
+            // The manager field must not alias the vtable of wndBottom.
+            resolve(a, 6377)?;
+            a.mov(edx, dword_ptr(eax))?;
+            a.push(dword_ptr(edx + 21 * 4))?;
+            a.push(edx)?;
+            a.mov(ebp, esp)?;
+            let enable = |a: &mut CodeAssembler, custom: bool| {
+                resolve(a, 1134)?;
+                if custom {
+                    a.push(ebp)?;
+                } else {
+                    a.push(0)?;
+                }
+                a.call(eax)?;
+                a.add(esp, 4)
+            };
+            enable(a, false)?;
+            a.mov(edx, dword_ptr(esi))?;
+            a.test(edx, edx)?;
+            check(a, true, 1)?;
+            a.push(edx)?;
+            enable(a, false)?;
+            a.mov(edx, dword_ptr(esp))?;
+            a.cmp(dword_ptr(esi), edx)?;
+            check(a, false, 2)?;
+            enable(a, true)?;
+            a.cmp(dword_ptr(esi), ebp)?;
+            check(a, false, 3)?;
+            enable(a, false)?;
+            a.pop(edx)?;
+            a.cmp(dword_ptr(esi), edx)?;
+            check(a, false, 4)?;
+            a.cmp(esp, ebp)?;
+            check(a, false, 5)?;
+            a.pop(edx)?;
+            a.pop(ecx)?;
+            a.cmp(dword_ptr(edx + 21 * 4), ecx)?;
+            check(a, false, 6)?;
+            a.push(ebx)?;
+            a.call(l.import("ExitProcess"))
+        },
+    );
+    assert_eq!(run("mfc42_container", None, &[], exe), 127);
+}
+
+/// A restored CWnd still points to the table at module offset 0x1000.
+/// Recreate the old two populated slots and check that another CWnd
+/// constructed in that process shares the table and dispatches through it.
+#[test]
+fn mfc42_restored_window_table_remains_shared_and_callable() {
+    let exe = program(
+        &[(
+            "KERNEL32.DLL",
+            &["LoadLibraryA", "GetProcAddress", "ExitProcess"],
+        )],
+        b"MFC42.DLL\0",
+        |a, l| {
+            a.xor(ebx, ebx)?;
+            call(a, l.import("LoadLibraryA"), &[l.at(0)])?;
+            a.mov(edi, eax)?;
+            let resolve = |a: &mut CodeAssembler, ordinal: i32| {
+                a.push(ordinal)?;
+                a.push(edi)?;
+                a.call(l.import("GetProcAddress"))
+            };
+            resolve(a, 1168)?;
+            a.call(eax)?;
+            a.lea(esi, dword_ptr(eax + 0x1000))?;
+            resolve(a, 5290)?;
+            a.mov(dword_ptr(esi + 38 * 4), eax)?;
+            resolve(a, 6374)?;
+            a.mov(dword_ptr(esi + 40 * 4), eax)?;
+
+            a.sub(esp, 64)?;
+            a.mov(ebp, esp)?;
+            resolve(a, 567)?;
+            a.mov(ecx, ebp)?;
+            a.call(eax)?;
+            a.mov(edx, dword_ptr(ebp))?;
+            a.cmp(edx, esi)?;
+            check(a, false, 0)?;
+
+            // WindowProc on a window without a handle returns zero
+            // and pops all three arguments.
+            a.mov(ecx, ebp)?;
+            a.push(0)?;
+            a.push(0)?;
+            a.push(0)?;
+            a.call(dword_ptr(edx + 40 * 4))?;
+            a.test(eax, eax)?;
+            check(a, false, 1)?;
+            a.cmp(esp, ebp)?;
+            check(a, false, 2)?;
+            a.push(ebx)?;
+            a.call(l.import("ExitProcess"))
+        },
+    );
+    assert_eq!(run("mfc42_old_table", None, &[], exe), 7);
+}
+
+/// CObArray initializes an empty collection over nonzero storage.
+/// Runtime creation must give the same vtable as the constructor.
+#[test]
+fn mfc42_object_array_constructs_empty_and_shares_its_runtime_class() {
+    let exe = program(
+        &[(
+            "KERNEL32.DLL",
+            &["LoadLibraryA", "GetProcAddress", "ExitProcess"],
+        )],
+        b"MFC42.DLL\0",
+        |a, l| {
+            let mut failed = a.create_label();
+            call(a, l.import("LoadLibraryA"), &[l.at(0)])?;
+            a.test(eax, eax)?;
+            a.jz(failed)?;
+            a.mov(edi, eax)?;
+            for _ in 0..5 {
+                a.push(-1)?;
+            }
+            a.mov(ebp, esp)?;
+            let resolve = |a: &mut CodeAssembler, ordinal: i32| {
+                a.push(ordinal)?;
+                a.push(edi)?;
+                a.call(l.import("GetProcAddress"))?;
+                a.test(eax, eax)?;
+                a.jz(failed)
+            };
+            resolve(a, 414)?;
+            a.mov(ecx, ebp)?;
+            a.call(eax)?;
+            a.cmp(eax, ebp)?;
+            a.jne(failed)?;
+            for field in 1..=4 {
+                a.cmp(dword_ptr(ebp + field * 4), 0)?;
+                a.jne(failed)?;
+            }
+            a.mov(esi, dword_ptr(ebp))?;
+            a.test(esi, esi)?;
+            a.jz(failed)?;
+            a.cmp(dword_ptr(esi), 0)?;
+            a.je(failed)?;
+            a.mov(ecx, ebp)?;
+            a.call(dword_ptr(esi))?;
+            a.test(eax, eax)?;
+            a.jz(failed)?;
+            a.cmp(dword_ptr(eax + 4), 20)?;
+            a.jne(failed)?;
+            a.mov(ebx, eax)?;
+            resolve(a, 1870)?;
+            a.cmp(eax, ebx)?;
+            a.jne(failed)?;
+            for (class, expected) in [(1870, 1), (1871, 1), (1872, 0)] {
+                resolve(a, class)?;
+                a.push(eax)?;
+                resolve(a, 4083)?;
+                a.mov(ecx, ebp)?;
+                a.call(eax)?;
+                a.cmp(eax, expected)?;
+                a.jne(failed)?;
+            }
+            a.cmp(dword_ptr(ebx + 12), 0)?;
+            a.je(failed)?;
+            a.cmp(dword_ptr(esi + 4), 0)?;
+            a.je(failed)?;
+            for direct in [true, false] {
+                if direct {
+                    a.call(dword_ptr(ebx + 12))?;
+                } else {
+                    resolve(a, 2233)?;
+                    a.mov(ecx, ebx)?;
+                    a.call(eax)?;
+                }
+                a.test(eax, eax)?;
+                a.jz(failed)?;
+                a.mov(ecx, eax)?;
+                a.cmp(dword_ptr(ecx), esi)?;
+                a.jne(failed)?;
+                for field in 1..=4 {
+                    a.cmp(dword_ptr(ecx + field * 4), 0)?;
+                    a.jne(failed)?;
+                }
+                a.push(1)?;
+                a.call(dword_ptr(esi + 4))?;
+            }
+            resolve(a, 713)?;
+            a.mov(ecx, ebp)?;
+            a.call(eax)?;
+            a.mov(ebx, dword_ptr(ebp))?;
+            a.test(ebx, ebx)?;
+            a.jz(failed)?;
+            a.cmp(ebx, esi)?;
+            a.je(failed)?;
+            // Compare only final table identities, never call a dead object.
+            a.sub(esp, 28)?;
+            a.mov(ebp, esp)?;
+            resolve(a, 415)?;
+            a.mov(ecx, ebp)?;
+            a.push(10)?;
+            a.call(eax)?;
+            resolve(a, 715)?;
+            a.mov(ecx, ebp)?;
+            a.call(eax)?;
+            a.cmp(dword_ptr(ebp), ebx)?;
+            a.jne(failed)?;
+            a.push(37)?;
+            a.call(l.import("ExitProcess"))?;
+            a.set_label(&mut failed)?;
+            a.push(1)?;
+            a.call(l.import("ExitProcess"))
+        },
+    );
+    assert_eq!(run("mfc42_array", None, &[], exe), 37);
+}
+
+/// The permanent mapping must take precedence over a temporary
+/// wrapper without replacing the original window procedure.
+#[test]
+fn mfc42_attach_and_detach_preserve_the_window_and_temporary_wrapper() {
+    let exe = program(
+        &[
+            (
+                "KERNEL32.DLL",
+                &["LoadLibraryA", "GetProcAddress", "ExitProcess"],
+            ),
+            ("USER32.DLL", &["GetDesktopWindow", "GetWindowLongA"]),
+        ],
+        b"MFC42.DLL\0",
+        |a, l| {
+            a.xor(ebx, ebx)?;
+            call(a, l.import("LoadLibraryA"), &[l.at(0)])?;
+            a.mov(edi, eax)?;
+            a.call(l.import("GetDesktopWindow"))?;
+            a.mov(esi, eax)?;
+            a.sub(esp, 64)?;
+            a.mov(ebp, esp)?;
+            let method = |a: &mut CodeAssembler, ordinal: i32, handle: bool| {
+                a.push(ordinal)?;
+                a.push(edi)?;
+                a.call(l.import("GetProcAddress"))?;
+                if handle {
+                    a.push(esi)?;
+                }
+                a.mov(ecx, ebp)?;
+                a.call(eax)
+            };
+            let proc = |a: &mut CodeAssembler| {
+                a.push(-4)?;
+                a.push(esi)?;
+                a.call(l.import("GetWindowLongA"))
+            };
+            method(a, 567, false)?;
+            method(a, 2864, true)?;
+            a.push(eax)?;
+            proc(a)?;
+            a.push(eax)?;
+            method(a, 1651, true)?;
+            a.cmp(eax, 1)?;
+            check(a, false, 0)?;
+            a.cmp(dword_ptr(ebp + 32), esi)?;
+            check(a, false, 1)?;
+            method(a, 2864, true)?;
+            a.cmp(eax, ebp)?;
+            check(a, false, 2)?;
+            proc(a)?;
+            a.pop(edx)?;
+            a.cmp(eax, edx)?;
+            check(a, false, 3)?;
+            method(a, 2463, false)?;
+            a.cmp(eax, esi)?;
+            check(a, false, 4)?;
+            a.cmp(dword_ptr(ebp + 32), 0)?;
+            check(a, false, 5)?;
+            method(a, 2864, true)?;
+            a.pop(edx)?;
+            a.cmp(eax, edx)?;
+            check(a, false, 6)?;
+            // Detach the temporary wrapper itself, then look it up.
+            a.mov(ebp, edx)?;
+            method(a, 2463, false)?;
+            a.cmp(dword_ptr(ebp + 32), 0)?;
+            a.sete(al)?;
+            a.movzx(eax, al)?;
+            a.push(eax)?;
+            method(a, 2864, true)?;
+            a.cmp(eax, ebp)?;
+            a.sete(cl)?;
+            a.pop(edx)?;
+            a.and(dl, cl)?;
+            a.cmp(dword_ptr(ebp + 32), esi)?;
+            a.sete(cl)?;
+            a.and(dl, cl)?;
+            a.cmp(dl, 1)?;
+            check(a, false, 7)?;
+            a.push(ebx)?;
+            a.call(l.import("ExitProcess"))
+        },
+    );
+    assert_eq!(run("mfc42_attach", None, &[], exe), 255);
+}
+
 /// An installed runtime can have more exports than the fallback.
 #[test]
 fn mfc42_keeps_the_applications_own_runtime() {
@@ -2623,4 +2947,125 @@ fn mfc42_exports_the_stock_dialog_map_before_construction() {
         },
     );
     assert_eq!(run("mfc42_dialog_map", None, &[], exe), 15);
+}
+
+// Windows 98 SE keeps the first root alive through IDirect3DRM2.
+// See fixtures/probe-d3drm-identity.
+#[test]
+fn d3drm_second_interface_can_reacquire_the_released_first() {
+    let mut data = [0u8; 60];
+    // IID_IDirect3DRM2, IID_IUnknown and an unsupported IID.
+    data[..16].copy_from_slice(&[
+        0xc8, 0xec, 0x16, 0x45, 0x20, 0x8f, 0xd0, 0x11, 0x9b, 0x6d, 0, 0, 0xc0, 0x78, 0x1b, 0xc3,
+    ]);
+    data[24] = 0xc0;
+    data[31] = 0x46;
+    data[32..36].copy_from_slice(&0x1234_5678u32.to_le_bytes());
+    let exe = program(
+        &[
+            ("D3DRM.DLL", &["Direct3DRMCreate"]),
+            ("KERNEL32.DLL", &["ExitProcess"]),
+        ],
+        &data,
+        |a, l| {
+            let mut done = a.create_label();
+            a.xor(ebx, ebx)?;
+            call(a, l.import("Direct3DRMCreate"), &[l.at(48)])?;
+            a.mov(esi, dword_ptr(l.at(48) as u64))?;
+            a.push(l.at(52) as i32)?;
+            a.push(l.at(0) as i32)?;
+            a.push(esi)?;
+            a.mov(edx, dword_ptr(esi))?;
+            a.call(dword_ptr(edx))?;
+            a.test(eax, eax)?;
+            a.jnz(done)?;
+            a.mov(edi, dword_ptr(l.at(52) as u64))?;
+            a.cmp(esi, edi)?;
+            check(a, true, 0)?;
+
+            a.push(esi)?;
+            a.mov(edx, dword_ptr(esi))?;
+            a.call(dword_ptr(edx + 8))?;
+            a.test(eax, eax)?;
+            check(a, false, 1)?;
+            for iid in [16, 32] {
+                a.push(l.at(56) as i32)?;
+                a.push(l.at(iid) as i32)?;
+                a.push(edi)?;
+                a.mov(edx, dword_ptr(edi))?;
+                a.call(dword_ptr(edx))?;
+                if iid == 16 {
+                    a.cmp(dword_ptr(l.at(56) as u64), esi)?;
+                    check(a, false, 2)?;
+                    a.push(esi)?;
+                    a.mov(edx, dword_ptr(esi))?;
+                    a.call(dword_ptr(edx + 8))?;
+                } else {
+                    a.cmp(eax, 0x8004_0111u32 as i32)?;
+                    check(a, false, 3)?;
+                    a.cmp(dword_ptr(l.at(56) as u64), 0)?;
+                    check(a, false, 4)?;
+                }
+            }
+            a.push(edi)?;
+            a.mov(edx, dword_ptr(edi))?;
+            a.call(dword_ptr(edx + 8))?;
+            a.test(eax, eax)?;
+            check(a, false, 5)?;
+            a.set_label(&mut done)?;
+            a.push(ebx)?;
+            a.call(l.import("ExitProcess"))
+        },
+    );
+    assert_eq!(run("d3drm_identity", None, &[], exe), 63);
+}
+
+// Windows 98 SE, fixtures/probe-d3drm-frames. The parent owns a
+// reference to the child, but the child does not own its parent.
+#[test]
+fn d3drm_surviving_child_becomes_its_own_scene() {
+    let exe = program(
+        &[
+            ("D3DRM.DLL", &["Direct3DRMCreate"]),
+            ("KERNEL32.DLL", &["ExitProcess"]),
+        ],
+        &[0u8; 16],
+        |a, l| {
+            a.xor(ebx, ebx)?;
+            call(a, l.import("Direct3DRMCreate"), &[l.at(0)])?;
+            a.mov(esi, dword_ptr(l.at(0) as u64))?;
+            for offset in [4, 8] {
+                a.push(l.at(offset) as i32)?;
+                if offset == 4 {
+                    a.push(0)?;
+                } else {
+                    a.push(dword_ptr(l.at(4) as u64))?;
+                }
+                a.push(esi)?;
+                a.mov(edx, dword_ptr(esi))?;
+                a.call(dword_ptr(edx + 4 * 4))?;
+            }
+            a.mov(edi, dword_ptr(l.at(8) as u64))?;
+            for (slot, expected, bit) in [(23, 4, 0), (26, 8, 2)] {
+                a.push(l.at(12) as i32)?;
+                a.push(edi)?;
+                a.mov(edx, dword_ptr(edi))?;
+                a.call(dword_ptr(edx + slot * 4))?;
+                a.mov(esi, dword_ptr(l.at(12) as u64))?;
+                a.cmp(esi, dword_ptr(l.at(expected) as u64))?;
+                check(a, false, bit)?;
+                // Release both the returned pointer and the original.
+                for _ in 0..2 {
+                    a.push(esi)?;
+                    a.mov(edx, dword_ptr(esi))?;
+                    a.call(dword_ptr(edx + 8))?;
+                }
+                a.test(eax, eax)?;
+                check(a, false, bit + 1)?;
+            }
+            a.push(ebx)?;
+            a.call(l.import("ExitProcess"))
+        },
+    );
+    assert_eq!(run("d3drm_scene", None, &[], exe), 15);
 }
