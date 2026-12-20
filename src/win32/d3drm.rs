@@ -144,6 +144,11 @@ static APIS: &[Api] = &[
     method("D3DRM3_CreateClippedVisual", 3, rm3_create_clipped_visual),
     method("D3DRM3_SetOptions", 2, rm3_set_options),
     method("D3DRM3_GetOptions", 2, rm3_get_options),
+    method(
+        "D3DRM3_CreateDeviceFromSurface",
+        6,
+        rm_create_device_from_surface,
+    ),
 ];
 
 /// The vtables, in `VTABLES` order.
@@ -219,6 +224,10 @@ const fn methods<const N: usize>() -> [&'static str; N] {
     }
     if N > 35 {
         result[24] = "D3DRM2_LoadTextureFromResource";
+    }
+    if N == 41 {
+        // Version 3 adds a flags word before the device output pointer.
+        result[15] = "D3DRM3_CreateDeviceFromSurface";
     }
     result
 }

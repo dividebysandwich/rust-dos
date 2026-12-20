@@ -5887,6 +5887,7 @@ D3DRM3_UnregisterClient
 D3DRM3_CreateClippedVisual
 D3DRM3_SetOptions
 D3DRM3_GetOptions
+D3DRM3_CreateDeviceFromSurface
 
 DLL RICHED32.DLL
 RichEditWndProc

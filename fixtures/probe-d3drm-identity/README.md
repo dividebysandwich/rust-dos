@@ -23,3 +23,19 @@ rust-dos-lock shared --name rm-build -- cmd.exe /c "$root/fixtures/probe-d3drm-i
 Pop-Location
 rust-dos-lock shared --name rm-test -- python "$root/tools/guest_probe.py" --kind windows --image $image --86box $box --put "$build/rm.exe=C:\RM.EXE" --run 'C:\RM.EXE' --log 'C:\RM.TXT' --done done --work $work --out "$build/results.txt"
 ```
+
+## Device creation argument count
+
+The second executable calls slot 15, CreateDeviceFromSurface, on each
+interface with a fresh 64 by 64 DirectDraw surface. The stack pointer
+before and after each call agrees for five words including the object
+on versions 1 and 2, and six words on version 3 with flags set to zero.
+See `surface-win98se.txt`. The driver returned an error on all three.
+This establishes the stack cleanup only. The built-in methods remain
+unimplemented.
+
+Use the same build and variables with a fresh work directory.
+
+```powershell
+rust-dos-lock shared --name rm-surf -- python "$root/tools/guest_probe.py" --kind windows --image $image --86box $box --put "$build/surf.exe=C:\SURF.EXE" --run 'C:\SURF.EXE' --log 'C:\SURF.TXT' --done done --work $work --out "$build/surface.txt"
+```

@@ -717,6 +717,22 @@ mod tests {
     }
 
     #[test]
+    fn d3drm_only_version_three_pops_the_surface_flags_word() {
+        use super::super::version::WindowsVersion;
+
+        let d = stubs::find_dll("D3DRM.DLL").unwrap();
+        let base = stubs::DLLS[d].base;
+        let image = stubs::image(d, WindowsVersion::Win98Se);
+        // See fixtures/probe-d3drm-identity/surf.c for slot 15.
+        for (i, bytes) in [20, 20, 24].into_iter().enumerate() {
+            let at = (stubs::vtable_address(d, i) - base) as usize + 15 * 4;
+            let address = u32::from_le_bytes(image.data[at..at + 4].try_into().unwrap());
+            let ret = (address - base) as usize + 5;
+            assert_eq!(image.data[ret..ret + 3], [0xc2, bytes, 0]);
+        }
+    }
+
+    #[test]
     fn old_d3drm_image_keeps_its_root_and_gets_both_new_vtables() {
         let d = stubs::find_dll("D3DRM.DLL").unwrap();
         let base = stubs::DLLS[d].base;
