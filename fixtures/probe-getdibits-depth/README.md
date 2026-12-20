@@ -18,8 +18,16 @@ make their bitmaps from numbers. No game's data is in them.
   16 bits: it returned 0). It logs the bits GetBitmapBits gives, each
   table and each pixel's index. Each call presets `biSizeImage`,
   `biClrUsed`, `biClrImportant` and both resolutions to markers, and
-  the log gives what they hold after it. The Win16 build starts the
-  Win32 one, which adds its part and the line `done`.
+  the log gives what they hold after it. The Win32 build then makes
+  the M lines: a monochrome CreateBitmap, a bitmap compatible with the
+  screen, CreateBitmaps of 4, 8, 24 and 32 bits, an 8-bit DIB section
+  and a 32-bit BI_BITFIELDS section with Wine's masks (0000FF, 00FF00,
+  FF0000), each 16x2 and read at every depth with both usages, top
+  down and bottom up, without and with the bits, `biClrUsed` 1, 5555
+  or 0 (a zeroed header). The Z lines read each one as Wine's
+  bitmap.c:1999 does: a call with `biBitCount` 0, then one with the
+  bits and that header. The Win16 build starts the Win32 one, which
+  adds its part and the line `done`.
 - `full.c` (`FULL.EXE`, log `FULL.LOG`) makes a 256x256 compatible
   bitmap, sets pixel (x, y) to the value y * 256 + x with
   SetBitmapBits, so that it holds every value a pixel can have, and
@@ -95,7 +103,20 @@ lines; their h is a bitmap of that display. The Trio64's driver has no
   `biClrUsed` held. With a zeroed header (`mark=0`: `biClrUsed` and
   `biSizeImage` 0), `biSizeImage` stayed 0 in the calls with the bits.
   gdb.c's calls, Win16 and Win32, left the header's markers as set
-  too.
+  too. Its M lines (`results/gdb-486-trio64-16.txt` and `-32.txt`)
+  gave the same for the monochrome, display and DIB section bitmaps,
+  bottom up as well as top down, and with DIB_PAL_COLORS above 8 bits,
+  where no table is written. A call with `biBitCount` 0 (Z lines)
+  filled in the depth, BI_BITFIELDS for a 16 or 32-bit display bitmap,
+  and the image's size, zeroed `biClrUsed` and the resolutions, and
+  left `biClrImportant` as set.
+- **What Windows refused:** the BI_BITFIELDS section with Wine's masks
+  (`Mf none`, #4766). Every GetDIBits of a CreateBitmap whose depth is
+  neither 1 nor the display's failed with the header left as set
+  (#4778). In the Win16 build the M matrix stopped returning at the
+  monochrome bitmap's first read at 4 bits, and in the Win32 build at
+  an 8-bit desktop within the monochrome bitmap's reads (#4775), so
+  the M lines are Win32's, at 16 and 32 bits.
 - **The calls:** DIB_PAL_COLORS, a BITMAPCOREHEADER, a range of scan
   lines and a bitmap of CreateBitmap gave the same indices as the
   first call, and the core header got the 8-bit table as triples.

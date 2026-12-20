@@ -270,7 +270,70 @@ def check_log(prefix, files):
     return bad + len(missing) + (seen == 0)
 
 
+def check_gdb(prefix):
+    """gdb.c's log: its reads with the bits leave the header's markers,
+    and each M line follows the header rules. CreateBitmaps of a depth
+    that is neither 1 nor the display's fail on 98 SE (get=0, header as
+    set); Wine's 32-bit BI_BITFIELDS section (f) isn't made."""
+    lines = open(f"{prefix}.txt", encoding="latin-1").read().splitlines()
+    desktop = next(int(l.split("bits=")[1].split()[0]) for l in lines if " bits=" in l)
+    bad = seen = 0
+    made = {}
+    for line in lines:
+        head = line.split()
+        fields = dict(x.split("=", 1) for x in head if "=" in x)
+        if len(head) > 2 and head[2].startswith("get") and "=" in head[2]:
+            seen += 1
+            ok = (head[2].split("=")[1] == "1" and fields["clrused"] == "1"
+                  and fields["sizeimage"] == "aaaa" and fields["clrimportant"] == "6666"
+                  and fields["xpels"] == "7777" and fields["ypels"] == "8888")
+            bad += not ok
+            if not ok:
+                print(f"{line}: differs")
+            continue
+        if len(head) < 3 or head[0] != "win32" or head[1][:1] != "M":
+            continue
+        name = head[1][1:]
+        if head[2] == "none":
+            if name != "f":
+                print(f"{head[1]}: Windows made no such bitmap")
+                bad += 1
+            continue
+        seen += 1
+        made[name] = made.get(name, 0) + 1
+        bpp, usage, bits, mark = int(head[2]), head[3], head[5], fields["mark"]
+        preset = "0" if mark == "0" else "aaaa"
+        if name in ("4", "8", "24", "32") and int(name) != desktop:
+            ok = (fields["get"] == "0" and fields["clrused"] == mark
+                  and fields["sizeimage"] == preset and fields["written"] == "0")
+        else:
+            image = (16 * bpp + 31) // 32 * 4 * 2
+            size = image if bits == "nobits" else int(preset, 16)
+            table = (1 << bpp) * (1 if usage == "pal" else 2) if bpp <= 8 else 0
+            ok = (fields["get"] == "2" and fields["clrused"] == mark
+                  and fields["clrimportant"] == "6666" and fields["xpels"] == "7777"
+                  and fields["ypels"] == "8888" and int(fields["sizeimage"], 16) == size
+                  and int(fields["written"]) == table and fields["bitcount"] == str(bpp)
+                  and fields["compression"] == "0")
+        if not ok:
+            print(f"{line}: differs")
+            bad += 1
+    short = {n: c for n, c in made.items() if c != 144}
+    for name in ("m", "h", "s"):
+        if name not in made:
+            short[name] = 0
+    for name, count in short.items():
+        print(f"M{name}: {count} lines, not 144")
+    for line in lines:
+        if line.startswith("win32 Z"):
+            print(line)
+    print(f"{seen} header lines of gdb.c checked, {bad} differ, {len(short)} bitmaps short")
+    return bad + len(short) + (seen == 0)
+
+
 prefix = sys.argv[1]
+if os.path.basename(prefix).startswith("gdb"):
+    sys.exit(1 if check_gdb(prefix) else 0)
 bad, files = check_bits(prefix) if os.path.exists(f"{prefix}-F8.BIN") else (0, None)
 bad += check_log(prefix, files)
 sys.exit(1 if bad else 0)
