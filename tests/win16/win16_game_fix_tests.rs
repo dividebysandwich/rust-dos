@@ -225,9 +225,11 @@ fn nfl_penalty(change: Option<usize>) -> Vec<u8> {
     let user = b.import_module("USER");
 
     // Segment 1: push 0 / call far GetDC / mov bp,sp / sub sp,10h /
-    // jmp far segment 2:C959h.
+    // jmp far segment 2:C959h. Each relocation's place holds FFFFh, the
+    // end of its chain.
     let one = vec![
-        0x6A, 0x00, 0x9A, 0, 0, 0, 0, 0x8B, 0xEC, 0x83, 0xEC, 0x10, 0xEA, 0x59, 0xC9, 0, 0,
+        0x6A, 0x00, 0x9A, 0xFF, 0xFF, 0, 0, 0x8B, 0xEC, 0x83, 0xEC, 0x10, 0xEA, 0x59, 0xC9, 0xFF,
+        0xFF,
     ];
     let get_dc = ne::Relocation {
         source: ne::ADDR_FARPTR,
@@ -263,7 +265,7 @@ fn nfl_penalty(change: Option<usize>) -> Vec<u8> {
     put(
         &mut two,
         0xC959,
-        &[0x89, 0x46, 0xF8, 0xFF, 0x76, 0x0E, 0x50, 0x9A, 0, 0, 0, 0],
+        &[0x89, 0x46, 0xF8, 0xFF, 0x76, 0x0E, 0x50, 0x9A, 0xFF, 0xFF, 0, 0],
     );
     put(
         &mut two,
@@ -293,8 +295,8 @@ fn nfl_penalty(change: Option<usize>) -> Vec<u8> {
     // (the DC) / push ds / push 7000h / call far GetClipBox / mov
     // ax,[7004h] / sub ax,[7006h] / mov ah,4Ch / int 21h.
     let three = vec![
-        0x55, 0x8B, 0xEC, 0xFF, 0x76, 0x06, 0x1E, 0x68, 0x00, 0x70, 0x9A, 0, 0, 0, 0, 0xA1, 0x04,
-        0x70, 0x2B, 0x06, 0x06, 0x70, 0xB4, 0x4C, 0xCD, 0x21,
+        0x55, 0x8B, 0xEC, 0xFF, 0x76, 0x06, 0x1E, 0x68, 0x00, 0x70, 0x9A, 0xFF, 0xFF, 0, 0, 0xA1,
+        0x04, 0x70, 0x2B, 0x06, 0x06, 0x70, 0xB4, 0x4C, 0xCD, 0x21,
     ];
     let clip_box = ne::Relocation {
         source: ne::ADDR_FARPTR,
@@ -345,6 +347,8 @@ fn nfl_football_clips_the_penalty_animation_to_its_box() {
 fn nfl_football_penalty_animation_is_unclipped_without_game_fixes() {
     let (code, log) = run_nfl("nfl_penalty_off", nfl_penalty(None), false);
     assert_ne!(code, CLIPPED, "{log}");
+    // The drawing routine ran: no fault ended the program first.
+    assert!(!log.contains("general protection fault"), "{log}");
     assert!(!log.contains("nfl-football-penalty-line"), "{log}");
 }
 
@@ -353,5 +357,7 @@ fn nfl_exe_with_other_timer_code_isnt_clipped() {
     // A byte of the pieces that the fix checks, not one it patches.
     let (code, log) = run_nfl("nfl_penalty_other", nfl_penalty(Some(0xC966)), true);
     assert_ne!(code, CLIPPED, "{log}");
+    // The drawing routine ran: no fault ended the program first.
+    assert!(!log.contains("general protection fault"), "{log}");
     assert!(log.contains("segment 2's code isn't the game's"), "{log}");
 }
