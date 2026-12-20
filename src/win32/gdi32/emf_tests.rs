@@ -3844,15 +3844,21 @@ fn a_blit_from_a_dib_section_to_the_screens_format_gives_back_rows() {
 /// from 4x5: 4x6 4 4x4 5 5x5 5 3x5 5 5x6 1 3x4 5 5x4 5 3x6 4 4x7 1 6x5
 /// 1", "8-bit section to 8-bit section from 4x5: 4x6 4", "8-bit section
 /// to mono from 4x5: 4x6 1", "mono to mono from 4x5 target mirrored
-/// across: 4x6 1".
+/// across: 4x6 1". A display DC as the source counts as a bitmap of
+/// GDI's ("srcrows a display DC to mono: 4x6 4 4x4 5", "a display DC to
+/// 8-bit section: 4x6 1" in results-srcrows-win98se-86box.txt).
 #[test]
 fn a_stretch_by_one_pixel_gives_back_the_sources_rows_or_width() {
     let mut m = Machine::new("by one");
     // Into a target mirrored across where `back`.
     let answer = |m: &mut Machine, from: u32, to: u32, back: bool| -> Vec<u32> {
+        // 0 a monochrome bitmap, 1 a display DC, else a section of that
+        // many bits.
         let make = |m: &mut Machine, kind: u32| {
             if kind == 0 {
                 mono_bitmap(m, 12, 12)
+            } else if kind == 1 {
+                display_dc(m)
             } else {
                 two_colour_section(m, kind, 12, 12)
             }
@@ -3888,6 +3894,82 @@ fn a_stretch_by_one_pixel_gives_back_the_sources_rows_or_width() {
         "a section to mono"
     );
     assert_eq!(answer(&mut m, 0, 0, true), vec![1; 10], "mirrored");
+    assert_eq!(answer(&mut m, 1, 0, false), one, "a display DC to mono");
+    assert_eq!(
+        answer(&mut m, 1, 8, false),
+        vec![1; 10],
+        "a display DC to a section"
+    );
+}
+
+/// Into the printer's page BitBlt and StretchBlt give back what the HP
+/// LaserJet's do: from a bitmap of GDI's as between two such bitmaps,
+/// but 0 at its size, by BitBlt and one pixel larger both ways; from a
+/// DIB section its rows as into a bitmap in a print job, 1 outside one.
+/// In results-prnrows-win98se-86box.txt: "prnrows mono StretchBlt 4x6:
+/// 4", "5x6: 0", "4x5: 0", "8x9: 1", "-4x6: 1", "BitBlt 7x9: 0", "8-bit
+/// section StretchBlt 4x6: 5", "BitBlt 7x9: 9"; in
+/// results-srcrows-win98se-86box.txt "srcrows 8-bit section to the
+/// printer: 4x6 1".
+#[test]
+fn blits_into_the_printer_give_back_what_the_laserjets_do() {
+    let mut m = Machine::new("printer answers");
+    let mut name = b"rust-dos Printer".to_vec();
+    name.resize(20, 0);
+    let words: Vec<u32> = name
+        .chunks(4)
+        .map(|c| u32::from_le_bytes(c.try_into().unwrap()))
+        .collect();
+    let name = m.words(0xB40, &words);
+    let dir = crate::test_dir::path("gdi-printer-answers");
+    let settings = crate::printer::PrinterSettings {
+        output: crate::printer::PrinterOutput::Png,
+        docpath: dir.clone(),
+        ..Default::default()
+    };
+    m.cpu.bus.configure_printer(&settings, &dir);
+    let printer = m.call("CreateDCA", &[0, name, 0, 0]);
+    assert_ne!(printer, 0);
+    let answers = |m: &mut Machine, from: u32| -> Vec<u32> {
+        let sizes = [
+            (4, 6),
+            (4, 4),
+            (5, 5),
+            (5, 6),
+            (3, 6),
+            (4, 5),
+            (8, 9),
+            (-4, 6),
+        ];
+        let mut got: Vec<u32> = sizes
+            .iter()
+            .map(|&(w, h)| {
+                let x = if w < 0 { 104 } else { 100 };
+                let r = [
+                    printer, x, 100, w as u32, h as u32, from, 1, 1, 4, 5, SRCCOPY,
+                ];
+                m.call("StretchBlt", &r)
+            })
+            .collect();
+        got.push(m.call("BitBlt", &[printer, 100, 100, 7, 9, from, 0, 0, SRCCOPY]));
+        got
+    };
+    let mono = mono_bitmap(&mut m, 12, 12);
+    let section = two_colour_section(&mut m, 8, 12, 12);
+    assert_eq!(
+        answers(&mut m, section),
+        vec![1; 9],
+        "a section outside a job"
+    );
+    let doc = m.words(0xB80, &[20, 0, 0, 0, 0]);
+    assert!(m.call("StartDocA", &[printer, doc]) as i32 > 0);
+    assert_eq!(m.call("StartPage", &[printer]), 1);
+    let gdis = vec![4, 5, 5, 0, 4, 0, 1, 1, 0];
+    assert_eq!(answers(&mut m, mono), gdis, "mono");
+    let rows = vec![5, 5, 5, 5, 5, 5, 5, 1, 9];
+    assert_eq!(answers(&mut m, section), rows, "a section");
+    m.call("AbortDoc", &[printer]);
+    m.call("DeleteDC", &[printer]);
 }
 
 /// A 5 to 4 shrink leaves out the last pixel between two monochrome

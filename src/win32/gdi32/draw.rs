@@ -1489,7 +1489,11 @@ pub fn stretch_blt(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 ///   across 1 ...; BitBlt all 9, at 2,3 5, from 0,7 2 rows 2, past 6",
 ///   "rule32 8-bit section to a window: ... BitBlt all 9, at 2,3 9",
 ///   "rule30 8 bits 24-bit section to a window: BitBlt 6, StretchBlt 3");
-/// - between two bitmaps of GDI's (a window as one), or two DIB sections,
+/// - between two bitmaps of GDI's (a window, the screen or a display DC
+///   as one: "srcrows a window to mono: 4x6 4 4x4 5", "the screen to
+///   screen-format: 4x6 4", "a display DC to a window: 4x6 4", against
+///   "a window to 8-bit section: 4x6 1" in results-srcrows-win98se-86box.txt),
+///   or two DIB sections,
 ///   not mirrored, a stretch within one pixel of its source both ways:
 ///   the source's width one row taller, 1 one taller and wider, else its
 ///   rows ("rule34 mono to mono from 4x5: 4x6 4 4x4 5 5x5 5 3x5 5 5x6 1
@@ -1498,6 +1502,10 @@ pub fn stretch_blt(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 ///   to a window: ... 4x4 5", against "8-bit section to mono from 4x5: 4x6
 ///   1", "screen-format to 8-bit section from 4x5: 4x6 1", "target
 ///   mirrored across", "source mirrored down");
+/// - into the printer, as the HP LaserJet's: from a section its rows in
+///   a print job, 1 outside one; from a bitmap of GDI's the same as
+///   between two, but 0 at its size and one pixel larger both ways
+///   (results-prnrows-win98se-86box.txt, below);
 /// - else 1 ("rule30 16 bits mono to 1-bit section: BitBlt 1, StretchBlt
 ///   grow 1, shrink 1").
 fn blit_answer(
@@ -1507,6 +1515,8 @@ fn blit_answer(
     src: Option<(u32, [i32; 4])>,
     rop: u32,
 ) -> u32 {
+    // Into a printer: whether it is in a print job.
+    let printer = super::print::is_printer_dc(cpu, hdst).then(|| super::print::in_job(cpu, hdst));
     let answer = src.and_then(|(hsrc, s)| {
         // A blit of no size draws nothing and gives back 1 ("rule11
         // 8-bit section on white 0,16 from 0,0,8,0: 1", "rule35").
@@ -1525,9 +1535,36 @@ fn blit_answer(
                 _ => None,
             }
         };
-        let (from_section, _, height) = kind(hsrc)??;
-        let to = kind(hdst)?;
+        // A window, the screen or a display DC as the source counts as a
+        // bitmap of GDI's.
+        let (from_section, height) = match kind(hsrc)? {
+            Some((section, _, height)) => (section, height),
+            None => (false, 0),
+        };
         let stretched = (s[2], s[3]) != (dst[2], dst[3]);
+        let (dw, dh) = (dst[2] - s[2], dst[3] - s[3]);
+        let near = dw.abs() <= 1 && dh.abs() <= 1;
+        if let Some(in_job) = printer {
+            // Into the HP LaserJet's page a DIB section gives back rows
+            // as into a bitmap, in a print job; a bitmap of GDI's the
+            // same as between two such bitmaps, but 0 at its size, by
+            // BitBlt too, and one pixel larger both ways, though it
+            // draws ("prnrows mono BitBlt 4x5: 0, bytes 99 sum 5918782B"
+            // as "8-bit section BitBlt 4x5: 5", in
+            // results-prnrows-win98se-86box.txt; "srcrows 8-bit section
+            // to the printer: 4x6 1" outside a job in
+            // results-srcrows-win98se-86box.txt).
+            return if from_section {
+                in_job.then_some(if stretched { s[3] } else { dst[3] })
+            } else if !stretched || (dw, dh) == (1, 1) {
+                Some(0)
+            } else if near {
+                Some(if dh == 1 { s[2] } else { s[3] })
+            } else {
+                None
+            };
+        }
+        let to = kind(hdst)?;
         if from_section && to.is_none_or(|(section, bpp, _)| !section && bpp > 1) {
             return Some(match (stretched, to) {
                 (true, _) => s[3],
@@ -1536,8 +1573,7 @@ fn blit_answer(
             });
         }
         let to_section = to.is_some_and(|(section, _, _)| section);
-        let (dw, dh) = (dst[2] - s[2], dst[3] - s[3]);
-        if from_section != to_section || !stretched || dw.abs() > 1 || dh.abs() > 1 {
+        if from_section != to_section || !stretched || !near {
             return None;
         }
         match (dw, dh) {

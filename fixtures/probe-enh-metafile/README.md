@@ -939,6 +939,34 @@ window: ... 4x5 12"). `WING32.DLL`'s own code does the same: its
 The emulator gives the same lines for all three, but for the section
 cases of `ROWS16.EXE` (#4750) and `GetVersion`'s DOS version (#3795).
 
+`SRCROWS.EXE` (`srcrows.c`, Open Watcom's `wcl386`;
+`results-srcrows-win98se-86box.txt`,
+`results-srcrows-trio64-win98se-86box.txt`, the same on both cards)
+blits the same sizes from a window, the screen and a display DC into
+each kind of target, and from each kind of bitmap into the HP LaserJet
+Series II, which it installs as `emfprb.c` does ("Other desktops and
+the printer"). A window, the screen and a display DC give back what a
+bitmap of GDI's does: rows and widths into another such bitmap, a
+window or the screen ("srcrows a window to mono: 4x6 4 4x4 5 5x5 5"),
+1 into a section ("srcrows a window to 8-bit section: 4x6 1"). Into the
+LaserJet, a bitmap of GDI's gives the same as between two such bitmaps
+but 0 at its size, by `BitBlt` too, and one pixel larger both ways
+("srcrows mono to the printer: 4x6 4 4x4 5 5x5 5 3x5 5 5x6 0 ... 4x5 0
+8x9 1; mirrored 4x6 1; BitBlt 4x5 0, 7x9 0"); a section 1 outside a
+print job and its rows in one ("srcrows 2 to the printer in a job: 4x6
+5 5x5 5 8x9 5; BitBlt 4x5 5").
+
+`PRNROWS.EXE` (`prnrows.c`; `results-prnrows-win98se-86box.txt`,
+`results-prnrows-trio64-win98se-86box.txt`, the same on both cards)
+prints each of those blits alone in a job of its own to a file, from a
+black source, and logs the file's size and a sum of its bytes: the
+blits that give back 0 draw. Each file is the same as the section's of
+the same size, which gives 5 or 9 ("prnrows mono BitBlt 4x5: 0, bytes
+99 sum 5918782B", "prnrows 8-bit section BitBlt 4x5: 5, bytes 99 sum
+5918782B"), and none is the blank page's ("blank page: bytes 47"). The
+emulator's printer gives back the LaserJet's answers
+(`draw::blit_answer`).
+
 ## Skipper & Skito's own pages
 
 `EMFPLAY.EXE` (`emfplay.c`) plays each metafile in a folder on a white

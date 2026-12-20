@@ -125,4 +125,9 @@ if command -v wcl >/dev/null; then
     # "DELE16.EXE"); WINGR32.EXE with Open Watcom's Win32 headers:
     wcl -q -bt=windows -l=windows -zW -fe=WINGR16.EXE wingrows.c
     INCLUDE="$WATCOM/h:$WATCOM/h/nt" wcl386 -q -bt=nt -l=nt_win -fe=WINGR32.EXE wingrows.c
+    # SRCROWS.EXE and PRNROWS.EXE, what blits from windows and the screen
+    # and into the printer give back, and whether those into the printer
+    # draw (README, "DELE16.EXE"):
+    INCLUDE="$WATCOM/h:$WATCOM/h/nt" wcl386 -q -bt=nt -l=nt_win -fe=SRCROWS.EXE srcrows.c
+    INCLUDE="$WATCOM/h:$WATCOM/h/nt" wcl386 -q -bt=nt -l=nt_win -fe=PRNROWS.EXE prnrows.c
 fi

@@ -3642,7 +3642,8 @@ static DWORD WINAPI printer_thread(void *unused)
     HANDLE added;
     (void)unused;
     /* Installed as Windows 98 SE's Add Printer would: the driver's
-     * files are in the system folder (README, "The printer"). */
+     * files are in the system folder (README, "Other desktops and the
+     * printer"). */
     memset(&info, 0, sizeof info);
     info.pName = "HP LaserJet Series II";
     info.pDriverPath = "HPPCL.DRV";
@@ -4106,8 +4107,8 @@ static void printer_first(const char *name)
 }
 
 /* A colour printer, the Canon Bubble-Jet BJC-4000 of Windows 98 SE's
- * own cabinets (CANON800.DRV and the UNIDRV files, README, "The
- * printer"), added as the LaserJet is. */
+ * own cabinets (CANON800.DRV and the UNIDRV files, README, "Other
+ * desktops and the printer"), added as the LaserJet is. */
 static void colour_printer(void)
 {
     DRIVER_INFO_3A info;
