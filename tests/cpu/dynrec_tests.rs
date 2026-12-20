@@ -5921,8 +5921,8 @@ fn fpu_powers_scales_and_arctangents_run_in_translated_code() {
             a.fmulp(st1, st0)?;
             a.fld(st0)?;
             a.frndint()?;
-            a.fsub(st1, st0)?;
-            a.fxch(st1)?;
+            a.fsub_2(st1, st0)?;
+            a.fxch(st0, st1)?;
             a.f2xm1()?;
             a.fld1()?;
             a.faddp(st1, st0)?;
