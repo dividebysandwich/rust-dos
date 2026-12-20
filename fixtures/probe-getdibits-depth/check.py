@@ -18,8 +18,9 @@ The log, PREFIX.txt, is checked too: each DIB_PAL_COLORS word is the
 palette's entry nearest the table's colour (the least sum of squared
 differences, the first of two as near), and the header fields of the
 "G", "U" and "V" lines are as the caller set them, but for biSizeImage
-of a call without the bits, which gets the image's size. Without the
-files of indices (a run at another depth), only the log is checked.
+of a call without the bits, which gets the image's size. Each of those
+lines must be in the log. Without the files of indices (a run at
+another depth), only the log is checked.
 """
 import os
 import sys
@@ -112,6 +113,30 @@ def nearest(palette, color):
     return d.index(least), d.count(least) > 1
 
 
+def line_key(head, fields):
+    """What tells a line of the palette and header calls from the others
+    of its kind."""
+    if head[0][0] == "U":
+        return (head[0], head[1], head[2], fields.get("mark", ""))
+    if head[0][0] == "V":
+        return tuple(head[:3])
+    return (head[0],)
+
+
+def wanted(sixteen):
+    """The lines FULL.EXE logs, as line_key gives them: at 16 bits all
+    the parts, at another depth only the V lines. A part whose call
+    went wrong before it logged anything shows as missing lines."""
+    keys = {(f"V{s}", str(bpp), bits) for s in "mabchw" for bpp in (8, 4, 1, 16, 24, 32)
+            for bits in ("nobits", "bits")}
+    if sixteen:
+        keys |= {(f"{kind}{bpp}",) for kind in "PDQRG" for bpp in (8, 4, 1)}
+        keys |= {(f"U{bpp}", usage, bits, mark) for bpp in (8, 4, 1)
+                 for usage in ("rgb", "pal") for bits in ("nobits", "bits")
+                 for mark in ("1", "5555")}
+    return keys
+
+
 def quads(table):
     return bytes(b for r, g, b_ in table for b in (b_, g, r, 0))
 
@@ -158,12 +183,14 @@ def check_log(prefix, files):
                 for name, palette in PALETTES.items() for bpp in (8, 4, 1)}
     lines = open(f"{prefix}.txt").read().splitlines()
     bad = seen = 0
+    found = set()
     for n, line in enumerate(lines):
         head = line.split()
         if not head or len(head[0]) != 2 or head[0][0] not in "PDQRGUV":
             continue
         kind = head[0][0]
         fields = dict(f.split("=") for f in head[1:] if "=" in f)
+        found.add(line_key(head, fields))
         if kind in PALETTES:
             if "written" not in fields:
                 continue
@@ -220,8 +247,12 @@ def check_log(prefix, files):
             print(f"{line[:22]}: {'header as set' if ok else 'differs'}")
         bad += not ok
         seen += 1
-    print(f"{seen} lines of the palette and header calls checked")
-    return bad + (seen == 0)
+    sixteen = bool(lines) and lines[0].startswith("bits=16 ")
+    missing = sorted(wanted(sixteen) - found)
+    for key in missing[:8]:
+        print(f"  missing: {' '.join(key)}")
+    print(f"{seen} lines of the palette and header calls checked, {len(missing)} missing")
+    return bad + len(missing) + (seen == 0)
 
 
 prefix = sys.argv[1]
