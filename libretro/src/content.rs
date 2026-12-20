@@ -571,7 +571,7 @@ mod tests {
         let dir = scratch("windows_options");
         let dirs = Dirs::new(dir.join("system"), dir.join("saves"));
         fs::create_dir_all(&dirs.sys).unwrap();
-        let conf = "[emulator]\nwin32_locale=pl-PL\nwin32_version=98\n[sound]\nirq=5\n";
+        let conf = "[emulator]\nwindows_locale=pl-PL\nwindows_version=98\n[sound]\nirq=5\n";
         fs::write(dirs.sys.join("rust-dos.conf"), conf).unwrap();
         let mut options = Values::default();
         for (key, value) in [

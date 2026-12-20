@@ -402,13 +402,13 @@ pub enum Request {
     /// the groups a setup added, which the frontend also remembers.
     Show(Vec<String>),
     /// Only remember the install that added the groups, with
-    /// `win32_setup_list` off, so the list has it in later runs too.
+    /// `open_games_after_setup` off, so the list has it in later runs too.
     Remember(Vec<String>),
 }
 
 /// What the Games page's list asks for now: WIN's list, or the groups
 /// setups added once the setup has ended at the prompt and no batch file
-/// runs, shown or, with `setup_list` off (`win32_setup_list`), only
+/// runs, shown or, with `setup_list` off (`open_games_after_setup`), only
 /// remembered. None while the window is open (`window_open`), keeping
 /// the groups for when it closes.
 pub fn take_request(cpu: &mut Cpu, setup_list: bool, window_open: bool) -> Option<Request> {

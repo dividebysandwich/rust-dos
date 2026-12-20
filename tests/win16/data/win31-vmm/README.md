@@ -70,7 +70,7 @@ W31DIR ran on 86Box and on the built-in Windows.
 ## The built-in Windows
 
 The same programs, run on rust-dos's built-in Windows with
-`win32_shims=win31` (this branch, one program after another from the
+`windows_shims=win31` (this branch, one program after another from the
 DOS prompt, so each starts a new Win16 process), are the `built-in`
 rows of `results.txt`, to be read against the 86Box row. They give the
 same values, apart from these:

@@ -24,7 +24,7 @@ XXH3-128, and those of the disc image's sheet and tracks, are in
   main menu, and a click at 56 s closes the first mission's briefing.
   The stops with pictures are from 56 to 120 s.
 - **Setup:** `s3.conf`, the built-in Windows 98 SE at 8 bits
-  (`win32_depth=8`), `svga_s3` (checked at every stop by
+  (`windows_color_depth=8`), `svga_s3` (checked at every stop by
   `video.adapter`), `pentium_ii`, 64 MB, and the install as C: with an
   overlay. 200000 cycles, from 1997-06-01 12:00:00.
 - **What it reaches:** the first mission's village from 64 to 120 s,

@@ -318,7 +318,7 @@ fn definitions() -> Vec<Definition> {
                    program's DOS stub instead. A game whose profile says windows=builtin has it \
                    on while it plays. Changes when no program runs.",
             category: "system",
-            target: config("emulator", "win32"),
+            target: config("emulator", "builtin_windows"),
             values: configured(&[
                 ("auto", "Auto (for Windows programs)"),
                 ("true", "On"),
@@ -332,7 +332,7 @@ fn definitions() -> Vec<Definition> {
                    function Windows 98 added doesn't start. Most games were tested under 98 SE. \
                    Takes effect for the next Windows program that starts when none runs.",
             category: "system",
-            target: config("emulator", "win32_version"),
+            target: config("emulator", "windows_version"),
             values: configured(&[("95", "95"), ("98", "98"), ("98se", "98 SE")]),
         },
         Definition {
@@ -342,17 +342,17 @@ fn definitions() -> Vec<Definition> {
                    for another language's Windows needs it to show its text. Takes effect for \
                    the next Windows program that starts when none runs.",
             category: "system",
-            target: config("emulator", "win32_locale"),
+            target: config("emulator", "windows_locale"),
             values: locales,
         },
         Definition {
             key: "win32_desktop",
-            desc: "Windows desktop size",
+            desc: "Windows resolution",
             info: "The size of the built-in Windows' desktop; auto is 800x600. A game that fills \
                    the screen only in a 640x480 window needs 640x480. Takes effect for the next \
                    Windows program that starts when none runs.",
             category: "system",
-            target: config("emulator", "win32_desktop"),
+            target: config("emulator", "windows_resolution"),
             values: configured(&[
                 ("auto", "Auto (800x600)"),
                 ("640x480", "640x480"),
@@ -367,7 +367,7 @@ fn definitions() -> Vec<Definition> {
                    True Color on most. A game that needs 256 colors needs 8-bit. Takes effect for \
                    the next Windows program that starts when none runs.",
             category: "advanced",
-            target: config("emulator", "win32_depth"),
+            target: config("emulator", "windows_color_depth"),
             values: configured(&[
                 ("auto", "Auto (the display adapter's)"),
                 ("8", "8-bit, 256 colors"),

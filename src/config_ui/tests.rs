@@ -2133,8 +2133,8 @@ fn the_built_in_windows_comes_after_the_dpmi_host_and_changes_at_the_prompt() {
     assert_eq!(host.applied.last().unwrap().win32, Win32Mode::Auto);
 }
 
-/// The built-in Windows' desktop depth (`win32_depth`) follows it on the
-/// Emulator page while it can run programs (on, or on demand), and
+/// The built-in Windows' desktop depth (`windows_color_depth`) follows it
+/// on the Emulator page while it can run programs (on, or on demand), and
 /// changes at the prompt.
 #[test]
 fn the_windows_color_depth_follows_the_built_in_windows() {
@@ -2216,7 +2216,7 @@ fn the_windows_version_and_desktop_size_are_rows() {
     assert!(Item::Win32Depth.rare(), "the depth is under More settings");
     for (item, label) in [
         (Item::Win32Version, "Windows version"),
-        (Item::Win32Desktop, "Windows desktop size"),
+        (Item::Win32Desktop, "Windows resolution"),
     ] {
         assert_eq!(item.label(), label);
         assert_eq!(item.applies(), Applies::AtPrompt);
@@ -2259,8 +2259,8 @@ fn the_windows_version_and_desktop_size_are_rows() {
 
 /// The built-in Windows' language is a row after its version, listing
 /// every locale it has by name and language, and the pick is the
-/// `win32_locale` the host applies and F2 saves. While a game plays, a
-/// profile's own `win32_locale` marks the row as the game's.
+/// `windows_locale` the host applies and F2 saves. While a game plays, a
+/// profile's own `windows_locale` marks the row as the game's.
 #[test]
 fn the_windows_language_is_a_row() {
     use crate::config::Win32Locale;
@@ -2272,8 +2272,8 @@ fn the_windows_language_is_a_row() {
     assert_eq!(at(&ui, Item::Win32Locale), Some(version + 1));
     assert_eq!(Item::Win32Locale.label(), "Windows language");
     assert_eq!(Item::Win32Locale.applies(), Applies::AtPrompt);
-    assert_eq!(Item::Win32Locale.help(), "win32-locale");
-    assert!(super::help::topic("win32-locale").is_some(), "F1 finds its topic");
+    assert_eq!(Item::Win32Locale.help(), "windows-locale");
+    assert!(super::help::topic("windows-locale").is_some(), "F1 finds its topic");
 
     ui.row = at(&ui, Item::Win32Locale).unwrap();
     assert_eq!(
@@ -2313,14 +2313,14 @@ fn the_windows_language_is_a_row() {
         &[],
         None,
     );
-    assert!(saved.contains("win32_locale=ru-RU\n"), "{saved}");
+    assert!(saved.contains("windows_locale=ru-RU\n"), "{saved}");
 
     ui.row = at(&ui, Item::Win32).unwrap();
     pick(&mut ui, &mut host, "off");
     assert_eq!(at(&ui, Item::Win32Locale), None, "hidden with the built-in Windows off");
 
     let mut host = FakeHost::new();
-    let ui = playing(&mut host, "", "[emulator]\nwin32=true\nwin32_locale=ja-JP\n");
+    let ui = playing(&mut host, "", "[emulator]\nbuiltin_windows=true\nwindows_locale=ja-JP\n");
     assert_eq!(ui.settings.win32_locale, Win32Locale::JaJp);
     assert_eq!(Item::Win32Locale.value(&ui.settings, None), "ja-JP Japanese");
     let origins = ui.origins(&[Item::Win32Locale, Item::Win32Version]);

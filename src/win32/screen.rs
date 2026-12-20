@@ -27,17 +27,17 @@
 //!
 //! The desktop is 32 bits a pixel on the first and third kinds (24 on an S3
 //! ViRGE), and 16 (5-6-5) on the second, as Windows 95 with a Voodoo3 was
-//! usually set up; it is at the start of video memory. With `win32_depth=8`
-//! it is 8 bits a pixel on all, its colours GDI's system palette, which the
-//! DAC (or the card's lookup table) holds, with `win32_depth=16` 16 bits a
-//! pixel (5-6-5) on all, and with `24` or `32` that depth where the adapter
-//! has it, else the adapter's True Color depth (`true_color`). Its own size
-//! is the one of `DESKTOP_SIZES` the `win32_desktop` setting names, as
-//! Display Properties set it on Windows, or without the setting the
-//! version's: 800x600 under Windows 95, 98 and 98 SE
-//! (`DesktopSize::for_version`). ChangeDisplaySettings can make it one of
-//! the adapter's other modes (`modes_at_sizes`) until it gives the
-//! desktop's own mode back or the process that set it ends.
+//! usually set up; it is at the start of video memory. With
+//! `windows_color_depth=8` it is 8 bits a pixel on all, its colours GDI's
+//! system palette, which the DAC (or the card's lookup table) holds, with
+//! `windows_color_depth=16` 16 bits a pixel (5-6-5) on all, and with `24`
+//! or `32` that depth where the adapter has it, else the adapter's True
+//! Color depth (`true_color`). Its own size is the one of `DESKTOP_SIZES`
+//! the `windows_resolution` setting names, as Display Properties set it on
+//! Windows, or without the setting the version's: 800x600 under Windows 95,
+//! 98 and 98 SE (`DesktopSize::for_version`). ChangeDisplaySettings can
+//! make it one of the adapter's other modes (`modes_at_sizes`) until it
+//! gives the desktop's own mode back or the process that set it ends.
 
 use crate::config::DesktopSize;
 use crate::cpu::Cpu;
@@ -61,7 +61,7 @@ pub struct Mode {
 }
 
 /// The desktop sizes common to every adapter, also available at
-/// startup through `win32_desktop`. EnumDisplaySettings and
+/// startup through `windows_resolution`. EnumDisplaySettings and
 /// ChangeDisplaySettings also use the adapter's extensions
 /// (`modes_at_sizes`).
 pub const DESKTOP_SIZES: [(u32, u32); DesktopSize::ALL.len()] = {
@@ -156,9 +156,9 @@ pub fn linear_memory(cpu: &mut Cpu) {
     }
 }
 
-/// The desktop's mode: its size, its own (`win32_desktop`) unless
-/// ChangeDisplaySettings set another (`set_desktop_mode_for`), at the
-/// bits a pixel of `win32_depth` or of the depth ChangeDisplaySettings
+/// The desktop's mode: its size, its own (`windows_resolution`) unless
+/// ChangeDisplaySettings set another (`set_desktop_mode_for`), at the bits
+/// a pixel of `windows_color_depth` or of the depth ChangeDisplaySettings
 /// set (`desktop_bpp`).
 pub fn desktop(cpu: &Cpu) -> Mode {
     let bpp = desktop_bpp(cpu);
@@ -171,10 +171,10 @@ pub fn desktop(cpu: &Cpu) -> Mode {
     }
 }
 
-/// The desktop's bits a pixel: 8 with `win32_depth=8`, 16 with `16`,
-/// and with `24` or `32` that depth if the adapter's True Color has it
-/// (`true_color`), else the adapter's. With `auto` it is 16 on the
-/// card and the True Color depth on the others.
+/// The desktop's bits a pixel: 8 with `windows_color_depth=8`, 16 with
+/// `16`, and with `24` or `32` that depth if the adapter's True Color has
+/// it (`true_color`), else the adapter's. With `auto` it is 16 on the card
+/// and the True Color depth on the others.
 pub fn desktop_bpp(cpu: &Cpu) -> u32 {
     depth_bpp(cpu, cpu.bus.win32.desktop_depth)
 }
@@ -203,7 +203,7 @@ pub fn true_color(cpu: &Cpu) -> u32 {
 }
 
 /// Log that the desktop has the adapter's True Color depth instead of
-/// the one `win32_depth` asks for, which the adapter hasn't: as the
+/// the one `windows_color_depth` asks for, which the adapter hasn't: as the
 /// first program starts.
 pub fn log_depth_fallback(cpu: &mut Cpu) {
     use crate::config::DesktopDepth;
@@ -215,7 +215,7 @@ pub fn log_depth_fallback(cpu: &mut Cpu) {
     let bpp = desktop_bpp(cpu);
     if bpp != asked {
         cpu.bus.log_string(&format!(
-            "[W32] win32_depth={asked}: the display adapter has no {asked}-bit desktop, so it is \
+            "[W32] windows_color_depth={asked}: the display adapter has no {asked}-bit desktop, so it is \
              {bpp} bits a pixel"
         ));
     }
@@ -292,7 +292,7 @@ pub fn set_desktop_mode(cpu: &mut Cpu) {
 
 /// The bits a pixel of the desktop's own depth, which it has while
 /// ChangeDisplaySettings hasn't set another (`set_desktop_mode_for`):
-/// `win32_depth`'s, or the depth Display Properties set.
+/// `windows_color_depth`'s, or the depth Display Properties set.
 pub fn own_bpp(cpu: &Cpu) -> u32 {
     depth_bpp(cpu, *cpu.bus.win32.own_depth)
 }

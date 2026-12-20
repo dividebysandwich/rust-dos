@@ -24,13 +24,13 @@ regression fixtures. Use built-in DOS for DOS games.
 
 Read `docs/builtin-windows.md` and "Windows games" in `CONFIGURATION.md`
 before setup. For the headless `--config` launch below and for fixture
-replay, set `win32=true` explicitly under `[emulator]`. If you launch a
-game profile, use `windows=builtin` under `[game]` and check for a
-`win32=false` override. The profile setting takes effect only when the
-profile is launched. Use the hardware settings in "Windows games"
-and the game's documented `win32_version`, or start with `98se` if
-none is documented. The version controls the available Windows APIs
-and requires no Windows installation or boot disk image.
+replay, set `builtin_windows=true` explicitly under `[emulator]`. If you
+launch a game profile, use `windows=builtin` under `[game]` and check for a
+`builtin_windows=false` override. The profile setting takes effect only when
+the profile is launched. Use the hardware settings in "Windows games" and
+the game's documented `windows_version`, or start with `98se` if none is
+documented. The version controls the available Windows APIs and requires no
+Windows installation or boot disk image.
 
 Never boot a separate Windows installation to install the game, recover
 files or registry entries, play, or validate a fix. If the installer,

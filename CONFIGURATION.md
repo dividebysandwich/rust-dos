@@ -138,13 +138,13 @@ data_dir=../data
 collection_root=../..
 ```
 
-`collection_root` gives installed programs and icons stable names based
-on the path of their C: folder from that root. Keep the same layout when
-you move it. Generated profiles and install records name drives, other
-discs, overlays and manuals relative to the file containing them. On a
-different volume a relative path is impossible. Rust-DOS warns and keeps
-the absolute path. In portable mode relative `capture_dir`, `win32_dlls`
-and `verite_rom` paths also start at the configuration file's folder.
+`collection_root` gives installed programs and icons stable names based on
+the path of their C: folder from that root. Keep the same layout when you
+move it. Generated profiles and install records name drives, other discs,
+overlays and manuals relative to the file containing them. On a different
+volume a relative path is impossible. Rust-DOS warns and keeps the absolute
+path. In portable mode relative `capture_dir`, `windows_dll_folder` and
+`verite_rom` paths also start at the configuration file's folder.
 
 When a separate launcher configuration is active during a Windows
 install, its record and shortcut profile can refer back to that file
@@ -320,7 +320,7 @@ setting selected, the line at the bottom says what the base has, and
 **R** gives the setting that value. F2 then comments out the setting's
 line in the profile, so the game follows the base for it again. **R**
 can't undo what another line of the profile does: `windows=builtin`
-still sets `win32`, and `cpu=386` still takes at most 64 MB of the
+still sets `builtin_windows`, and `cpu=386` still takes at most 64 MB of the
 base's `memsize`. The Hotkeys and Achievements pages don't mark their
 rows.
 
@@ -1947,23 +1947,21 @@ order.
   rate. It applies at once, and the search for the speed starts over.
   While a program shows its frames through the frame rate cap
   (`fps_cap`), `auto` aims for no more than the cap.
-* `auto_busy_os` (`true`, the default, or `false`): whether
-  `cycles=auto` gives a program all the host has while it keeps a
-  system that idles busy. Windows 95 and 98 halt the processor while
-  nothing runs; once `auto` has seen the processor idle for half a
-  measurement in protected mode (halted, waiting for a key in the BIOS
-  or in a busy-wait loop the emulator skips), a program that keeps it
-  from idling (under 5% idle, no frames, such as a 3D benchmark
-  building its next scene) runs at max instead of slowing down as a
-  spinning menu would. The built-in Windows (`win32`) idles so too,
-  and `auto` knows it from the start: a Win32 program that computes
-  without drawing, such as a game unpacking its level, runs at max. A
-  DOS program that the emulator's own DPMI host runs (DOS/4GW and the
-  other extenders that use it) has no such system under it: its waits
-  don't count, and its menus slow down as any other's. What `auto` has
-  seen goes into save states, and is forgotten when the machine goes
-  back to real mode (a reboot, a DOS program's end). It applies at
-  once.
+* `auto_busy_os` (`true`, the default, or `false`): whether `cycles=auto`
+  gives a program all the host has while it keeps a system that idles busy.
+  Windows 95 and 98 halt the processor while nothing runs; once `auto` has
+  seen the processor idle for half a measurement in protected mode (halted,
+  waiting for a key in the BIOS or in a busy-wait loop the emulator skips),
+  a program that keeps it from idling (under 5% idle, no frames, such as a
+  3D benchmark building its next scene) runs at max instead of slowing down
+  as a spinning menu would. The built-in Windows (`builtin_windows`) idles
+  so too, and `auto` knows it from the start: a Win32 program that computes
+  without drawing, such as a game unpacking its level, runs at max. A DOS
+  program that the emulator's own DPMI host runs (DOS/4GW and the other
+  extenders that use it) has no such system under it: its waits don't count,
+  and its menus slow down as any other's. What `auto` has seen goes into
+  save states, and is forgotten when the machine goes back to real mode (a
+  reboot, a DOS program's end). It applies at once.
 * `cpu` is the emulated processor. Each model has what the one it builds on
   has, and more:
 
@@ -2210,40 +2208,53 @@ order.
 
 #### The built-in Windows
 
-* `win32` is when the built-in Windows runs Windows programs: `auto` (the
-  default), `true` or `false`. A Win32 program, a Windows 95 .EXE, runs from
-  the DOS prompt in protected mode with paging, as Windows 95 runs it, and
-  ends back at the prompt. With `auto` the built-in Windows starts when DOS
-  loads a Win32 or Windows 3.1 program (from the prompt, a batch file or
-  another program), with a notice on the screen and in the log, and the
-  machine is plain DOS again once that program and those it started have
-  ended. Until then, and after, `C:\WINDOWS` has none of its files, so a DOS
-  program sees the machine as with `false`. A Windows program whose DOS stub
-  is a program of its own (2 KB or more that never names Windows, such as
-  the DOS installer in Lands of Lore 2's SETUP.EXE or a DOS extender's
-  loader) runs that stub with `auto`, as on plain DOS; `true` starts it in
-  the built-in Windows. With `true` the built-in Windows is there from the
-  start. Rust-dos 1.10.1 and earlier had `false` as the default. Its system
-  DLLs are written into the emulator: KERNEL32, ADVAPI32 and MSVCRT for
-  heaps and virtual memory, files, modules, threads, structured exceptions,
-  child processes, the registry and the C runtime; USER32 and GDI32 for
-  windows, dialogs and drawing on an 800x600 desktop in a VESA mode; DDRAW,
-  DSOUND, DINPUT, WINMM and OLE32 for DirectX 3 to 6 games: DirectDraw in
-  full screen on the card's VESA modes or in a window, DirectSound and wave
-  audio in the `windows` mixer channel, MIDI to the MPU-401's synthesizer,
-  CD audio and MIDI files through MCI, and the keyboard, mouse and joystick
-  through DirectInput, which DINPUT8 is for DirectX 8 games; AVIFIL32 and
-  MSVFW32 read AVI files and decompress and draw their frames, with Indeo
-  Video 3, 4 and 5 and Cinepak as codecs; DMUSIC, DMIME, DMLOADER, DMSTYLE,
-  DMBAND and DMCOMPOS play DirectX 6.1's DirectMusic on the same
-  synthesizer; D3D8 is DirectX 8.1's Direct3D on a Banshee or Voodoo3, and
-  OPENGL32 is OpenGL 1.1 there as 3dfx's ICD had it, with GDI32's pixel
-  formats, SwapBuffers and gamma ramp, and on a Voodoo2 full screen as
-  3dfx's Voodoo2 OpenGL driver had it. A program that calls a function they
-  don't have ends with a message naming it, and one that needs a DLL that is
-  neither among them nor beside it is refused. The registry is kept in
-  `C:\REGISTRY.REG`, which is made the first time a program uses it, so a
-  host folder mounted as C: gets that file. The built-in DLLs show as
+Before 1.11.0 these settings had other names: `win32`, `win32_version`,
+`win32_depth`, `win32_desktop`, `win32_locale`, `win32_shims`,
+`win32_dlls`, `win32_dlls_replace`, `win32_fonts`, `win32_indeo3_dither`,
+`win32_setup_list` and `win32_trace` are now `builtin_windows`,
+`windows_version`, `windows_color_depth`, `windows_resolution`,
+`windows_locale`, `windows_shims`, `windows_dll_folder`,
+`windows_replaced_dlls`, `windows_fonts`, `windows_indeo3_dither`,
+`open_games_after_setup` and `windows_call_log`. A file's line under an
+old name still sets the setting, and the settings window writes the new
+name when it saves the setting. A file with lines under both names takes
+the last one. The `rust-dos run` option `--win32` is now
+`--builtin-windows`, and `--win32` still works.
+
+* `builtin_windows` is when the built-in Windows runs Windows programs:
+  `auto` (the default), `true` or `false`. A Win32 program, a Windows 95
+  .EXE, runs from the DOS prompt in protected mode with paging, as Windows
+  95 runs it, and ends back at the prompt. With `auto` the built-in Windows
+  starts when DOS loads a Win32 or Windows 3.1 program (from the prompt, a
+  batch file or another program), with a notice on the screen and in the
+  log, and the machine is plain DOS again once that program and those it
+  started have ended. Until then, and after, `C:\WINDOWS` has none of its
+  files, so a DOS program sees the machine as with `false`. A Windows
+  program whose DOS stub is a program of its own (2 KB or more that never
+  names Windows, such as the DOS installer in Lands of Lore 2's SETUP.EXE or
+  a DOS extender's loader) runs that stub with `auto`, as on plain DOS;
+  `true` starts it in the built-in Windows. With `true` the built-in Windows
+  is there from the start. Rust-dos 1.10.1 and earlier had `false` as the
+  default. Its system DLLs are written into the emulator: KERNEL32, ADVAPI32
+  and MSVCRT for heaps and virtual memory, files, modules, threads,
+  structured exceptions, child processes, the registry and the C runtime;
+  USER32 and GDI32 for windows, dialogs and drawing on an 800x600 desktop in
+  a VESA mode; DDRAW, DSOUND, DINPUT, WINMM and OLE32 for DirectX 3 to 6
+  games: DirectDraw in full screen on the card's VESA modes or in a window,
+  DirectSound and wave audio in the `windows` mixer channel, MIDI to the
+  MPU-401's synthesizer, CD audio and MIDI files through MCI, and the
+  keyboard, mouse and joystick through DirectInput, which DINPUT8 is for
+  DirectX 8 games; AVIFIL32 and MSVFW32 read AVI files and decompress and
+  draw their frames, with Indeo Video 3, 4 and 5 and Cinepak as codecs;
+  DMUSIC, DMIME, DMLOADER, DMSTYLE, DMBAND and DMCOMPOS play DirectX 6.1's
+  DirectMusic on the same synthesizer; D3D8 is DirectX 8.1's Direct3D on a
+  Banshee or Voodoo3, and OPENGL32 is OpenGL 1.1 there as 3dfx's ICD had it,
+  with GDI32's pixel formats, SwapBuffers and gamma ramp, and on a Voodoo2
+  full screen as 3dfx's Voodoo2 OpenGL driver had it. A program that calls a
+  function they don't have ends with a message naming it, and one that needs
+  a DLL that is neither among them nor beside it is refused. The registry is
+  kept in `C:\REGISTRY.REG`, which is made the first time a program uses it,
+  so a host folder mounted as C: gets that file. The built-in DLLs show as
   read-only files in `C:\WINDOWS\SYSTEM`, to DOS programs too while it is
   there, and `GLIDE2X.DLL` and `GLIDE3X.DLL` are among them only with a 3dfx
   card. A Windows 3.1 program (an NE .EXE) runs too, as Windows 95 runs it:
@@ -2256,46 +2267,46 @@ order.
   built in
   [docs/builtin-windows-architecture.md](docs/builtin-windows-architecture.md).
   The settings window sets it too, as "Built-in Windows" (auto, on or off)
-  on its Emulator page; a change there takes effect at the DOS prompt.
-  For an application that uses MFC42, the built-in Windows first looks
-  for a copy of `MFC42.DLL` beside the program, in the guest system
-  directory or in the `win32_dlls` folder. Without one it supplies
-  part of the ANSI runtime for modal dialogs and programs with a main
-  window. This supports the display selector in Infestation and the
-  opening movie in Sorry! Programs that call other MFC functions can
-  still stop at a missing function. Replacing MSVCRT through
-  `win32_dlls_replace` with a DLL in that folder also disables the
-  MFC42 fallback, which uses the built-in MSVCRT heap.
-* `win32_dlls` names a host folder of Win32 DLLs that programs under the
-  built-in Windows may load as their own code, such as Wine's 32-bit
+  on its Emulator page; a change there takes effect at the DOS prompt. For
+  an application that uses MFC42, the built-in Windows first looks for a
+  copy of `MFC42.DLL` beside the program, in the guest system directory or
+  in the `windows_dll_folder` folder. Without one it supplies part of the
+  ANSI runtime for modal dialogs and programs with a main window. This
+  supports the display selector in Infestation and the opening movie in
+  Sorry! Programs that call other MFC functions can still stop at a missing
+  function. Replacing MSVCRT through `windows_replaced_dlls` with a DLL in
+  that folder also disables the MFC42 fallback, which uses the built-in
+  MSVCRT heap.
+* `windows_dll_folder` names a host folder of Win32 DLLs that programs under
+  the built-in Windows may load as their own code, such as Wine's 32-bit
   `lib/wine/i386-windows` folder. A DLL a program needs that is neither
   built in nor on the search path is read from there, as if it were in
-  `C:\WINDOWS\SYSTEM`. A function such a DLL imports that the built-in
-  DLLs don't have fails where it is called, returning 0, instead of
-  ending the program; the folder's import libraries (`lib<name>.a`) say
-  how many bytes of arguments each takes. Empty (the default), there is
-  no such folder. Wine's MSACM32.DLL with its codecs runs this way, with
-  `win32_dlls_replace=msacm32`, for what the built-in MSACM32.DLL can't
+  `C:\WINDOWS\SYSTEM`. A function such a DLL imports that the built-in DLLs
+  don't have fails where it is called, returning 0, instead of ending the
+  program; the folder's import libraries (`lib<name>.a`) say how many bytes
+  of arguments each takes. Empty (the default), there is no such folder.
+  Wine's MSACM32.DLL with its codecs runs this way, with
+  `windows_replaced_dlls=msacm32`, for what the built-in MSACM32.DLL can't
   convert: it decodes MS ADPCM and IMA ADPCM itself, and otherwise only
-  through the codecs installed on the machine (SYSTEM.INI's
-  `msacm.<name>` entries and the registry's `MediaResources\ACM` key),
-  such as the Windows Media Audio codec. See
+  through the codecs installed on the machine (SYSTEM.INI's `msacm.<name>`
+  entries and the registry's `MediaResources\ACM` key), such as the Windows
+  Media Audio codec. See
   [Wine's DLLs as guest code](docs/builtin-windows-architecture.md#wines-dlls-as-guest-code).
-* `win32_dlls_replace` lists the built-in DLLs that the `win32_dlls`
-  folder's DLLs of the same name replace, separated by commas, such as
-  `comctl32,comdlg32`. Empty (the default), the built-in ones are used. An
-  `opengl32.dll` that replaces the built-in one, such as 3dfx's Voodoo2
-  OpenGL driver (`3dfxVGL.dll`, which draws with `GLIDE3X.DLL`), gets
-  GDI32's `ChoosePixelFormat`, `SetPixelFormat`, `GetPixelFormat`,
-  `DescribePixelFormat` and `SwapBuffers`, as Windows' GDI32 calls the
-  loaded OpenGL32's. It takes the folder's `glu32.dll` with it, if
-  there is one, since the built-in GLU32.DLL draws only through the
+* `windows_replaced_dlls` lists the built-in DLLs that the
+  `windows_dll_folder` folder's DLLs of the same name replace, separated by
+  commas, such as `comctl32,comdlg32`. Empty (the default), the built-in
+  ones are used. An `opengl32.dll` that replaces the built-in one, such as
+  3dfx's Voodoo2 OpenGL driver (`3dfxVGL.dll`, which draws with
+  `GLIDE3X.DLL`), gets GDI32's `ChoosePixelFormat`, `SetPixelFormat`,
+  `GetPixelFormat`, `DescribePixelFormat` and `SwapBuffers`, as Windows'
+  GDI32 calls the loaded OpenGL32's. It takes the folder's `glu32.dll` with
+  it, if there is one, since the built-in GLU32.DLL draws only through the
   built-in OpenGL32.
-* `win32_setup_list`: after a Windows setup typed at the DOS prompt
+* `open_games_after_setup`: after a Windows setup typed at the DOS prompt
   makes shortcuts, the settings window opens at them on the Games page
   ([a setup typed at the prompt](#a-setup-typed-at-the-prompt)): `true`
   (the default) or `false`. The page lists them either way.
-* `win32_version` is the version of Windows the built-in Windows is: `95`
+* `windows_version` is the version of Windows the built-in Windows is: `95`
   (the default), `98` or `98se` (Windows 98 Second Edition). It is what
   GetVersion and GetVersionEx say (4.00.950, 4.10.1998 or 4.10.2222 with
   " A " as its service pack), and what the registry's version values say,
@@ -2333,7 +2344,7 @@ order.
   calls it ends, and its message names the setting. A change takes effect
   for the next program that starts when none runs. The settings window has
   it on its Emulator page, as *Windows version*.
-* `win32_locale` is the system locale of the built-in Windows, the
+* `windows_locale` is the system locale of the built-in Windows, the
   language edition of Windows 98 it is. `en-US` is the default. The
   values, by the ANSI code page they read text in:
   * 1250 (Central European): `cs-CZ` Czech, `hr-HR` Croatian, `hu-HU`
@@ -2367,11 +2378,11 @@ order.
   locale, as on a Windows 98 with multilanguage support, so a program
   that converts or draws text of another one explicitly gets it. The
   keyboard types the US layout's characters under every locale. Like
-  `win32_version`, a change takes effect for the next program that
+  `windows_version`, a change takes effect for the next program that
   starts when none runs, and a saved state goes on under the locale it
   was saved with. The settings window has it on its Emulator page, as
   *Windows language*.
-* `win32_trace` picks which calls of the built-in Windows' functions
+* `windows_call_log` picks which calls of the built-in Windows' functions
   get a `[W32]` line in the [log file](REFERENCE.md#log-file) (and `[W16]`
   for the 16-bit modules), with the caller's address, the arguments and
   the result. `collapsed` (the default) writes the first 3 calls from
@@ -2383,7 +2394,7 @@ order.
   comes later. The calls of passes `idle_skip` skips aren't logged or
   counted. `all` writes every call, and `off` none. The debug server's
   `POST /api/win32 {"trace":"all"}` changes it while a program runs.
-* `win32_shims` gives every program the built-in Windows starts the
+* `windows_shims` gives every program the built-in Windows starts the
   compatibility shims of an older Windows, the behaviours it had that
   Windows 98 doesn't: `none` (the default), `win31` or `win32s`. `win31` has
   Windows 3.1's GDI heap, which TOOLHELP's SystemHeapInfo gives as
@@ -2421,59 +2432,59 @@ order.
   [log file](REFERENCE.md#log-file) that names it. A change takes effect
   for the next Win32 program that starts, and for 16-bit programs, which
   share one process, once none of them runs.
-* `win32_depth` is the depth of the built-in Windows' desktop: `auto`
-  (the default) is the display adapter's own, 32 bits a pixel (24 on an
-  S3 ViRGE, 16 on a 3dfx Banshee or Voodoo3); `8` is 640x480 with 256
+* `windows_color_depth` is the depth of the built-in Windows' desktop:
+  `auto` (the default) is the display adapter's own, 32 bits a pixel (24 on
+  an S3 ViRGE, 16 on a 3dfx Banshee or Voodoo3); `8` is 640x480 with 256
   colours from a palette, as a Windows 3.1 or 95 display driver of 256
-  colours gave it. Programs that say they need 256 colours, such as
-  Iron Helix, need `8`. GetDeviceCaps then reports a palette device
-  (RC_PALETTE, 256 palette entries, 20 of them static), logical palettes
-  take entries of the system palette when they are realized, and
-  AnimatePalette changes the colors on the screen at once. `16` is High
-  Color, 16 bits a pixel (5-6-5), which programs that say they need a 16
-  bit screen mode, such as Moto Racer, need when the adapter's own is
-  deeper. `24` and `32` are True Color, 24 bits a pixel (3 bytes) or 32
-  (4 bytes): `32` gives a Banshee or Voodoo3 the True Color desktop
-  3dfx's driver offers. An adapter without the depth asked for has its
-  own True Color depth instead, and the log says so: the S3 ViRGE has
-  only 24, the others (the 3dfx cards and the ToadForce among them)
-  only 32. A program can change the depth with ChangeDisplaySettings
-  while it runs, to 8 or 16 bits a pixel or the adapter's True Color;
-  its end gives this depth back. Like `win32_version`, a change takes
-  effect for the next program that starts when none runs. The settings
-  window has it on its Emulator page, as *Windows color depth*, while
-  the built-in Windows is on, with the depths Display Properties lists.
-  A depth picked in Display Properties becomes this setting, as one
-  picked in the settings window does: the window shows it, and saves
-  it if asked to (into the game's profile while a game from the Games
-  page runs). It lasts for the rest of the run, also where settings
-  from before it come back (the end of a game or of a program the
-  almanac set up, a change of the libretro core's other options), until
-  the depth is set again: in the settings window, with the libretro
-  core's *Windows color depth* option, with `CONFIG -SET`, or by a
-  `win32_depth` line in the profile of a game that starts or in the
+  colours gave it. Programs that say they need 256 colours, such as Iron
+  Helix, need `8`. GetDeviceCaps then reports a palette device (RC_PALETTE,
+  256 palette entries, 20 of them static), logical palettes take entries of
+  the system palette when they are realized, and AnimatePalette changes the
+  colors on the screen at once. `16` is High Color, 16 bits a pixel (5-6-5),
+  which programs that say they need a 16 bit screen mode, such as Moto
+  Racer, need when the adapter's own is deeper. `24` and `32` are True
+  Color, 24 bits a pixel (3 bytes) or 32 (4 bytes): `32` gives a Banshee or
+  Voodoo3 the True Color desktop 3dfx's driver offers. An adapter without
+  the depth asked for has its own True Color depth instead, and the log says
+  so: the S3 ViRGE has only 24, the others (the 3dfx cards and the ToadForce
+  among them) only 32. A program can change the depth with
+  ChangeDisplaySettings while it runs, to 8 or 16 bits a pixel or the
+  adapter's True Color; its end gives this depth back. Like
+  `windows_version`, a change takes effect for the next program that starts
+  when none runs. The settings window has it on its Emulator page, as
+  *Windows color depth*, while the built-in Windows is on, with the depths
+  Display Properties lists. A depth picked in Display Properties becomes
+  this setting, as one picked in the settings window does: the window shows
+  it, and saves it if asked to (into the game's profile while a game from
+  the Games page runs). It lasts for the rest of the run, also where
+  settings from before it come back (the end of a game or of a program the
+  almanac set up, a change of the libretro core's other options), until the
+  depth is set again: in the settings window, with the libretro core's
+  *Windows color depth* option, with `CONFIG -SET`, or by a
+  `windows_color_depth` line in the profile of a game that starts or in the
   almanac's settings for a program.
-* `win32_desktop` is the size of the built-in Windows' desktop: `640x480`,
-  `800x600` or `1024x768`, as Display Properties set it on Windows. Without
-  it, or with `auto`, which a game's profile sets over a size the
-  configuration file has, Windows 95 (`win32_version=95`, the default), 98
-  and 98 SE start at 800x600, which holds a 640x480 window with its frame,
-  and an 800x600 one such as Das Geheimnis der Ringe's launcher, which
-  doesn't change the screen's size. GetSystemMetrics, EnumDisplaySettings
-  and the `Resolution` of `HKLM\Config\0001\Display\Settings` report it, and
-  the desktop shows at that size. The settings window's *Windows desktop
-  size* row sets it too. A game that draws in a 640x480 window with GDI and
-  fills the screen only on a 640x480 desktop needs `640x480`; [the
-  compatibility notes](docs/compatibility.md#windows-games-on-the-built-in-windows)
+* `windows_resolution` is the size of the built-in Windows' desktop:
+  `640x480`, `800x600` or `1024x768`, as Display Properties set it on
+  Windows. Without it, or with `auto`, which a game's profile sets over a
+  size the configuration file has, Windows 95 (`windows_version=95`, the
+  default), 98 and 98 SE start at 800x600, which holds a 640x480 window with
+  its frame, and an 800x600 one such as Das Geheimnis der Ringe's launcher,
+  which doesn't change the screen's size. GetSystemMetrics,
+  EnumDisplaySettings and the `Resolution` of
+  `HKLM\Config\0001\Display\Settings` report it, and the desktop shows at
+  that size. The settings window's *Windows resolution* row sets it too. A
+  game that draws in a 640x480 window with GDI and fills the screen only on
+  a 640x480 desktop needs `640x480`;
+  [the compatibility notes](docs/compatibility.md#windows-games-on-the-built-in-windows)
   name those. A program can still change the size with ChangeDisplaySettings
-  while it runs; its end gives this size back. Like `win32_depth`, a change
-  takes effect for the next program that starts when none runs. The settings
-  window of an earlier rust-dos saved `win32_desktop=640x480` into the
-  configuration file with the other settings, which keeps the desktop at
-  640x480: remove the line, or set the row to *auto*, to start at 800x600.
-  The almanac leaves out a recommended 640x480 beside Windows 95: reports
-  sent it as Windows 95's default until 800x600 became the default.
-* `win32_fonts` is where the built-in Windows reads the outlines of
+  while it runs; its end gives this size back. Like `windows_color_depth`, a
+  change takes effect for the next program that starts when none runs. The
+  settings window of an earlier rust-dos saved `windows_resolution=640x480`
+  into the configuration file with the other settings, which keeps the
+  desktop at 640x480: remove the line, or set the row to *auto*, to start at
+  800x600. The almanac leaves out a recommended 640x480 beside Windows 95:
+  reports sent it as Windows 95's default until 800x600 became the default.
+* `windows_fonts` is where the built-in Windows reads the outlines of
   Arial, Times New Roman and Courier New, each regular, bold, italic and
   bold italic. `auto` (the default) reads Windows' own font files where
   it finds them: first in the emulated `C:\WINDOWS\FONTS`, where a game
@@ -2509,7 +2520,7 @@ order.
   for the text drawn after it, and for the files from the next program
   on.
 
-  With a Japanese, Chinese or Korean `win32_locale`, the characters of
+  With a Japanese, Chinese or Korean `windows_locale`, the characters of
   its code page that a font lacks, kana, ideographs and Hangul among
   them, come from a TrueType font for that code page: one the program
   added (AddFontResource), the one the text asks for if it is among
@@ -2524,7 +2535,7 @@ order.
   License 1.1, see THIRD-PARTY-NOTICES). A build without the `cjk-font`
   feature has no Unifont, and shows those characters as the font's
   default character.
-* `win32_indeo3_dither` is how the built-in Windows' Indeo 3 codec puts a
+* `windows_indeo3_dither` is how the built-in Windows' Indeo 3 codec puts a
   film in 8 bits, for a program that decompresses it through the codec
   (ICDecompress or ICDecompressEx) to 256 colours, such as A Fork in the
   Tale. It doesn't change films that DrawDib, MCI, AVIFile or DirectShow
@@ -3791,19 +3802,18 @@ Start with `windows=builtin`. If the game doesn't run there, see
 that names the game, so the built-in Windows can learn to run it. Until
 then, run it in an image.
 
-`windows=builtin` turns [`win32`](#emulator) on while the game plays,
-and back when it ends: to the configuration's value, or in the browser
-to the value before the game. A profile that has its own `win32=false`,
-as the settings window writes there when "Built-in Windows" is turned
-off and saved while the game plays, keeps it off and gets a warning.
-With `windows=image` the profile gets a warning when its `[autoexec]`
-boots nothing (see
-[an operating system](GAME-PACKAGES.md#an-operating-system)). A GOG
-install whose launcher starts a Windows program gets a `windows=builtin`
-profile when it is [imported](#game-profiles). The rest of this section
-is about the built-in Windows, and
-[docs/builtin-windows.md](docs/builtin-windows.md) says what in it
-differs from Windows 98.
+`windows=builtin` turns [`builtin_windows`](#emulator) on while the game
+plays, and back when it ends: to the configuration's value, or in the
+browser to the value before the game. A profile that has its own
+`builtin_windows=false`, as the settings window writes there when "Built-in
+Windows" is turned off and saved while the game plays, keeps it off and gets
+a warning. With `windows=image` the profile gets a warning when its
+`[autoexec]` boots nothing (see
+[an operating system](GAME-PACKAGES.md#an-operating-system)). A GOG install
+whose launcher starts a Windows program gets a `windows=builtin` profile
+when it is [imported](#game-profiles). The rest of this section is about the
+built-in Windows, and [docs/builtin-windows.md](docs/builtin-windows.md)
+says what in it differs from Windows 98.
 
 #### A profile to start from
 
@@ -3818,7 +3828,7 @@ windows=builtin
 [emulator]
 machine=svga_voodoo3
 cpu=pentium_ii
-win32_version=98se
+windows_version=98se
 
 [drives]
 C=~/game-files/enemy-infestation/installed
@@ -3837,9 +3847,9 @@ profile:
 | `machine` | `svga_voodoo3` | Direct3D, OpenGL and Glide games draw on an emulated 3dfx card. The Voodoo3 has 2D and 3D on one card, so 3D shows in a window too. Of the 3dfx cards, it and the Banshee are the ones Direct3D 8 runs on and OpenGL draws on in a window: on a Voodoo2 add-on card OpenGL draws full screen, and a Voodoo Graphics has none. [docs/3dfx.md](docs/3dfx.md) has the other cards. `GLIDE2X.DLL` and `GLIDE3X.DLL` are there only with a 3dfx card. GDI and DirectDraw games run on it too. A game made for a GeForce-class card, which asks for more than a Voodoo3 has (32-bit color, large textures, hardware transform and lighting), takes `svga_toadforce` ([ToadForce](#toadforce)) |
 | `cpu` | `pentium_ii` | The default 486 has no time stamp counter (RDTSC) or MMX, which many games of the time use: such a game stops with an invalid opcode. The Pentium II has both. With `svga_toadforce` the machine has a Pentium III without the line |
 | `memsize` | leave it out, or `128` for a 3D game from 1998 on | Without it a Pentium II has 64 MB, which most Windows 98 games asked for (the default 486 has 16 MB). The game's heaps and its DirectDraw surfaces come out of it, and it is what the game is told the machine has |
-| `win32_version` | `98se` | The setups and games tested with the built-in Windows were tested under Windows 98 SE. Under the default, `95`, a program that imports a function Windows 98 added doesn't start, and its message names this setting |
-| `win32_depth` | `8` only for a game that says it needs 256 colours, `16` for one that says it needs 16 bits, `32` for one that says it needs True Color | The default desktop has the card's own depth (16 bits on a Voodoo3, 32 on an S3 Trio, 24 on a ViRGE). A windowed game that wants a True Color desktop needs `32` on a Voodoo3, and one whose windowed DirectDraw surfaces take only 16 bits needs `16` on a card whose desktop is deeper. A GDI game that draws with a palette needs `8`. A game that checks the desktop's depth before it sets its own mode, such as Moto Racer, needs `16` on a card whose desktop is deeper. Other DirectDraw games set their own mode and don't need it, except on a Voodoo2 add-on card: a game that sets its mode there leaves the 2D card's desktop as it was, and Omikron's movies, which take their format from that desktop, then need `16` ([docs/compatibility.md](docs/compatibility.md#windows-games-on-the-built-in-windows)) |
-| `win32_desktop` | leave it out, or `800x600` or `1024x768` for a game that says it needs that screen resolution | The desktop is 800x600 under every version, which holds a 640x480 window with its frame. A game that checks for 800x600, such as Fields of Fire, keeps it with `800x600` over a `640x480` the configuration file may have. A game that has to fill the screen at 640x480 needs `640x480` ([docs/compatibility.md](docs/compatibility.md#windows-games-on-the-built-in-windows) names those). Games that set their own mode with DirectDraw don't need it |
+| `windows_version` | `98se` | The setups and games tested with the built-in Windows were tested under Windows 98 SE. Under the default, `95`, a program that imports a function Windows 98 added doesn't start, and its message names this setting |
+| `windows_color_depth` | `8` only for a game that says it needs 256 colours, `16` for one that says it needs 16 bits, `32` for one that says it needs True Color | The default desktop has the card's own depth (16 bits on a Voodoo3, 32 on an S3 Trio, 24 on a ViRGE). A windowed game that wants a True Color desktop needs `32` on a Voodoo3, and one whose windowed DirectDraw surfaces take only 16 bits needs `16` on a card whose desktop is deeper. A GDI game that draws with a palette needs `8`. A game that checks the desktop's depth before it sets its own mode, such as Moto Racer, needs `16` on a card whose desktop is deeper. Other DirectDraw games set their own mode and don't need it, except on a Voodoo2 add-on card: a game that sets its mode there leaves the 2D card's desktop as it was, and Omikron's movies, which take their format from that desktop, then need `16` ([docs/compatibility.md](docs/compatibility.md#windows-games-on-the-built-in-windows)) |
+| `windows_resolution` | leave it out, or `800x600` or `1024x768` for a game that says it needs that screen resolution | The desktop is 800x600 under every version, which holds a 640x480 window with its frame. A game that checks for 800x600, such as Fields of Fire, keeps it with `800x600` over a `640x480` the configuration file may have. A game that has to fill the screen at 640x480 needs `640x480` ([docs/compatibility.md](docs/compatibility.md#windows-games-on-the-built-in-windows) names those). Games that set their own mode with DirectDraw don't need it |
 | `cycles` | leave it at `auto` | The game's timers follow the emulated clock, and `auto` finds the speed its frames need |
 
 `[launch]` takes the long names the setup shows ([`[launch]`](#launch)).
@@ -3879,7 +3889,7 @@ windows=builtin
 [emulator]
 machine=svga_voodoo3
 cpu=pentium_ii
-win32_version=98se
+windows_version=98se
 
 [drives]
 C=~/game-files/enemy-infestation/installed
@@ -3934,17 +3944,17 @@ If the setup doesn't run, look in [the log](REFERENCE.md#log-file):
 
 #### A setup typed at the prompt
 
-A setup started at the DOS prompt, with the built-in Windows on, ends
-back at the prompt. The shortcuts it makes, in a Windows 3.1 Program
-Manager group or the Windows 95 Start Menu, are where the game is:
-*Installed in Windows* on the settings window's Games page lists them,
-by group, each with its icon; shortcuts in the Start Menu's Programs
-folder itself are in a group named Programs. After such a setup ends,
-the window opens there by itself (turn that off with
-[`win32_setup_list`](#emulator)). `WIN` typed at the prompt opens it any
-time, and `WIN PROGRAM` runs the program; in a batch file, or with the
-built-in Windows off, `WIN` and `PROGMAN` are unknown commands as
-before, unless a real `WIN.COM` or `PROGMAN.EXE` is there.
+A setup started at the DOS prompt, with the built-in Windows on, ends back
+at the prompt. The shortcuts it makes, in a Windows 3.1 Program Manager
+group or the Windows 95 Start Menu, are where the game is: *Installed in
+Windows* on the settings window's Games page lists them, by group, each with
+its icon; shortcuts in the Start Menu's Programs folder itself are in a
+group named Programs. After such a setup ends, the window opens there by
+itself (turn that off with [`open_games_after_setup`](#emulator)). `WIN`
+typed at the prompt opens it any time, and `WIN PROGRAM` runs the program;
+in a batch file, or with the built-in Windows off, `WIN` and `PROGMAN` are
+unknown commands as before, unless a real `WIN.COM` or `PROGMAN.EXE` is
+there.
 
 - **Enter** starts the program, as its shortcut does, with the built-in
   Windows on. A shortcut to a PIF starts the DOS program the PIF names,
@@ -4078,13 +4088,13 @@ The [log file](REFERENCE.md#log-file) says what the built-in Windows did
 last. Go through these in order:
 
 1. **It stops at once with an invalid opcode:** set `cpu=pentium_ii`.
-2. **Its message names `win32_version`:** set `win32_version=98se`.
-3. **It says it needs 256 colours, a 16 bit screen mode or True
-   Color:** set `win32_depth=8` for 256 colours, `win32_depth=16` for
-   16 bits, `win32_depth=32` for True Color. If it says it needs a
-   screen resolution of 800x600 or 1024x768, set `win32_desktop` to that
-   size: the desktop starts at 800x600 unless the configuration file
-   has a `win32_desktop` line, as one an earlier settings window saved.
+2. **Its message names `windows_version`:** set `windows_version=98se`.
+3. **It says it needs 256 colours, a 16 bit screen mode or True Color:** set
+   `windows_color_depth=8` for 256 colours, `windows_color_depth=16` for 16
+   bits, `windows_color_depth=32` for True Color. If it says it needs a
+   screen resolution of 800x600 or 1024x768, set `windows_resolution` to
+   that size: the desktop starts at 800x600 unless the configuration file
+   has a `windows_resolution` line, as one an earlier settings window saved.
 4. **It says there isn't enough memory:** raise `memsize`.
 5. **It can't find its CD or its files:** check its
    [registry keys](#registry-keys) and
@@ -4354,7 +4364,7 @@ a sound driver's code in memory names no program, and gets no such line.
 
 A fix for a program made for Windows 3.1 or Win32s often gives it a
 compatibility shim, a behaviour of that Windows that Windows 98 lacks,
-which the `win32_shims` setting also gives every program. The shims,
+which the `windows_shims` setting also gives every program. The shims,
 each with the sets and the fixes that have it, are listed in
 [docs/compatibility-shims.md](docs/compatibility-shims.md).
 
@@ -4408,7 +4418,7 @@ as Win32s's; its file and other programs don't change.
 | `jungle-jack-opl-delay` | Jungle Jack (with Sound Blaster music) | The scrolling stutters a few times a second, in DOSBox too, and by the same timing on a real PC: the music driver's waits after each FM register write hide the screen's retrace from the game, which then shows a frame twice | Takes the waits out of the driver, `SOUND\SBLASTER.MDI`, which rust-dos's FM chip doesn't need; it writes the same registers and values. Another game with this build of the driver loses the same waits |
 | `lol2-virtual-size` | Lands of Lore: Guardians of Destiny | In Huline's cantina, after Baccata speaks, the game stops with "Memory allocation of 1309694 bytes failed!!" | Patches its launchers, LOLG.EXE and SETUPG.EXE, when LOLG.DAT is beside them, to give DOS/4GW 32 MB of virtual memory instead of 24 MB |
 | `ishar3-disk-speed-div-zero` | Ishar 3: The Seven Gates of Infinity (GOG `1.00 GOG v2`) | On startup the game exits to DOS with code 1 after switching to graphics mode: its `s.tst` read-speed benchmark divides 9,000,000 by the elapsed 60 Hz ticks without checking for zero, and reads faster than ~9 MB/s (the default `hard_disk_speed=maximum`, `fast` at ~15 MB/s, or a cached drive) take 0 ticks | Patches `START.EXE` as its DOS extender reads it to clamp the elapsed tick count to at least 1, keeping the handle close and fallback path intact |
-| `nfl-football-win31-ticks` | NFL Football (Konami, for Windows, the two-floppy release of 1994, on the built-in Windows) | Before a snap or a kickoff the play clock stands still and a click doesn't snap the ball, at `cycles=auto` and at any speed from about 10000 cycles up. The game adds the milliseconds of each frame's GetTickCount divided by 10 to its clock and drops the remainder, so a frame shorter than 10 ms adds nothing. Its clock moves on every millisecond here, and in steps of about 5 ms on Windows 98 SE, so a fast PC stops it there too; on Windows 3.1, which the game was made for, it moves on in steps of 54.925 ms, and the clock runs at any speed. Its helmet animation after the Konami logo also runs through in a fifth of the second reported on Windows for Workgroups 3.11 on a 486 (#4700) | Gives NFL.EXE's task Windows 3.1's GetTickCount, GetCurrentTime and GetSystemMSecCount, with its messages' times and its timers at the same ticks, and Windows 3.1's time for converting its pictures (SetDIBits and its family) and for loading its resources (as the `win32_shims` setting's `win31` does). Other programs keep Windows 98's |
+| `nfl-football-win31-ticks` | NFL Football (Konami, for Windows, the two-floppy release of 1994, on the built-in Windows) | Before a snap or a kickoff the play clock stands still and a click doesn't snap the ball, at `cycles=auto` and at any speed from about 10000 cycles up. The game adds the milliseconds of each frame's GetTickCount divided by 10 to its clock and drops the remainder, so a frame shorter than 10 ms adds nothing. Its clock moves on every millisecond here, and in steps of about 5 ms on Windows 98 SE, so a fast PC stops it there too; on Windows 3.1, which the game was made for, it moves on in steps of 54.925 ms, and the clock runs at any speed. Its helmet animation after the Konami logo also runs through in a fifth of the second reported on Windows for Workgroups 3.11 on a 486 (#4700) | Gives NFL.EXE's task Windows 3.1's GetTickCount, GetCurrentTime and GetSystemMSecCount, with its messages' times and its timers at the same ticks, and Windows 3.1's time for converting its pictures (SetDIBits and its family) and for loading its resources (as the `windows_shims` setting's `win31` does). Other programs keep Windows 98's |
 | `nfl-football-coin-toss-flag` | NFL Football (Konami, for Windows, the two-floppy release of 1994, on the built-in Windows) | Choosing File > New at the coin toss leaves the coin toss's waving flag on the screen: it goes on waving over the NFL shield of the title and the training camp, and over the next screens, until the next coin toss. Windows 98 SE shows it too | Patches NFL.EXE's code as the built-in Windows loads it, so that leaving the coin toss stops the animations it left running, as its own buttons do. Windows booted from a disk image runs the game unpatched |
 | `nfl-football-penalty-line` | NFL Football (Konami, for Windows, the two-floppy release of 1994, on the built-in Windows) | Some Penalties dialogs leave a red line, 2 pixels wide, at the dialog's right edge beside the referee's box, until the dialog closes. The referee's animation for those penalties places a frame past the box, and draws through a DC of the box's button, which covers the whole dialog. Windows 98 SE draws the line too | Patches NFL.EXE's code as the built-in Windows loads it, so that the animation draws only inside the box. Windows booted from a disk image runs the game unpatched |
 | `rebel2-gus-port` | Star Wars: Rebel Assault II (the US rerelease of January 1996) | On the first start the game offers to detect the hardware. With the emulator's default sound cards, answering Yes drops back to the DOS prompt and the game doesn't start (answering No and choosing the card by hand avoids it). A real PC with a Gravis UltraSound at 240h has the same bug: the detection sets the card's mixer through the wrong port, the system timer's, and the timer then runs so fast that the launcher crashes | Patches the launcher, `LAUNCH\RA2.EXE`, as DOS/4GW reads it, so the detection sets the mixer on the card. Detection then finishes and the game plays with UltraSound sound |
@@ -4424,8 +4434,8 @@ as Win32s's; its file and other programs don't change.
 | `janes-fa18-hat-without-joystick` | Jane's F/A-18 Simulator, the CD release updated to 1.01F with Jane's official patch (F18UPD01.EXE), on the built-in Windows | Without a joystick, the virtual cockpit (F1) turns its view up by itself as soon as it shows, until it looks up through the canopy: the screen is a blue haze, with only a faint reflection of the panels, and the chase view (F8) shows only sky. The game reads a joystick it hasn't found as having its hat pushed forward, which the default keymap binds to turning the view up; a real PC without a joystick does the same | Patches F18.ICD in memory, once SafeDisc has decrypted its code, so that the hat counts as centred while no joystick was found. With a joystick the hat works as before. The fix needs version 1.01F: without the patch the game's program differs, the fix doesn't apply, and no `[game fix]` line appears in the log |
 | `lunicus-win32s` | Lunicus (the CD's version, on the built-in Windows) | The game stops at once with "bad lock use count", on Windows 98 too, which lists it as incompatible | Runs LUNICUS.EXE with Win32s's behaviours: GlobalFlags without the lock count, Windows 3.1's GDI heap, where its LUNIFX.DLL finds the bitmap it draws its frames with, and UTLinearToSelectorOffset's tiled selectors, without which the last rows of the 3D view are noise |
 | `cyberflix-demo-win32s` | Lunicus's CD: the demo player of Cyberflix's games | The demos stop with "bad lock use count" in the same way | The same for PREVIEWS\JDEMO.EXE |
-| `chip-esd-win31` | CHIP CD-ROM (its shop, on the built-in Windows) | The shop, SYSTEM\ESD.EXE, stops with "Das Programm läuft nur unter WINDOWS 3.1x im erweiterten Modus": it takes only Windows 3.1x, and the built-in Windows gives 16-bit programs Windows 95's 3.95. It also needs Windows 3.1's enhanced-mode VMM | Gives the shop's task Windows 3.1's version, 3.10, from GetVersion and INT 2Fh AX=1600h, and the 16-bit programs Windows 3.1's VMM (as the `win32_shims` setting's `win31` does) until none of them runs. Other programs keep Windows 95's version, and without the shop the 16-bit programs keep Windows 98's VMM |
-| `vampires-coffin-win31-ticks` | The Vampire's Coffin (Victor Vector & Yondo, on the built-in Windows) | The opening runs ahead of a real PC: each scene waits for GetTickCount to pass a time, and its milliseconds move on every millisecond here but once a tick of the PC's timer, every 54.925 ms, on Windows 3.1 | Gives VAMPIRE.EXE's task Windows 3.1's GetTickCount, GetCurrentTime and GetSystemMSecCount, with its messages' times and its timers at the same ticks (as the `win32_shims` setting's `win31` does). Other programs keep Windows 98's |
+| `chip-esd-win31` | CHIP CD-ROM (its shop, on the built-in Windows) | The shop, SYSTEM\ESD.EXE, stops with "Das Programm läuft nur unter WINDOWS 3.1x im erweiterten Modus": it takes only Windows 3.1x, and the built-in Windows gives 16-bit programs Windows 95's 3.95. It also needs Windows 3.1's enhanced-mode VMM | Gives the shop's task Windows 3.1's version, 3.10, from GetVersion and INT 2Fh AX=1600h, and the 16-bit programs Windows 3.1's VMM (as the `windows_shims` setting's `win31` does) until none of them runs. Other programs keep Windows 95's version, and without the shop the 16-bit programs keep Windows 98's VMM |
+| `vampires-coffin-win31-ticks` | The Vampire's Coffin (Victor Vector & Yondo, on the built-in Windows) | The opening runs ahead of a real PC: each scene waits for GetTickCount to pass a time, and its milliseconds move on every millisecond here but once a tick of the PC's timer, every 54.925 ms, on Windows 3.1 | Gives VAMPIRE.EXE's task Windows 3.1's GetTickCount, GetCurrentTime and GetSystemMSecCount, with its messages' times and its timers at the same ticks (as the `windows_shims` setting's `win31` does). Other programs keep Windows 98's |
 | `whales-voyage-vesa-intro` | Whale's Voyage (the 1993 CD release) | The CD intro (the "CD-EDITION" title and the story screens) plays in its blocky 320x200 version instead of the sharp 640x400 Super VGA one the CD edition added, on a real PC with VESA in its video BIOS too: its VESA check gives the BIOS a 35-byte buffer for 256 bytes of mode information, which overwrite the intro's code | Patches INTRO.EXE, when WVD.EXE is beside it, as it loads to take the mode information into a 256-byte buffer it no longer needs by then, so the intro finds the 640x400 mode and plays in it. The game after the intro is 320x200 either way |
 
 The two Titus games share a sound engine that turns each signed sample
@@ -6143,7 +6153,7 @@ It reads no configuration file, and the machine has the default hardware.
 | `--cycles N` | Instructions per emulated millisecond (default 100000); the run doesn't wait for real time |
 | `--mem MB` | The machine's memory, 1 to 256 MB (default 16) |
 | `--screen` | Print the text screen at the end when nothing was printed through DOS, for programs that write to the screen's memory |
-| `--win32` | Have the built-in Windows on from the start, as `win32=true` does; without it, it starts for the first Windows program (`win32=auto`) |
+| `--builtin-windows` | Have the built-in Windows on from the start, as `builtin_windows=true` does; without it, it starts for the first Windows program (`builtin_windows=auto`) |
 
 ### Unpacking installer archives
 
@@ -6311,7 +6321,7 @@ The profile says where the files go and how they name the game's:
 
 `exo-layout` and `rust-dos` make the C: folder when it isn't there.
 For a Windows game (an installer that is a Windows program, or the
-almanac's `win32=true`), the profile starts from a Pentium II with
+almanac's `builtin_windows=true`), the profile starts from a Pentium II with
 128 MB and the built-in Windows 98 SE, on the ToadForce for
 `exo-layout`, as the configurations of collections in that layout have
 it, and on the Voodoo3 for the others.

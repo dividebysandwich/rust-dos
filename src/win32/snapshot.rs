@@ -10,7 +10,7 @@ use crate::cpu::{Cpu, Seg};
 /// The built-in Windows as it is.
 #[derive(Clone, Debug, Default)]
 pub struct Snapshot {
-    /// Whether PE programs run (the `win32` setting).
+    /// Whether PE programs run (the `builtin_windows` setting).
     pub enabled: bool,
     /// Whether a Win32 program runs.
     pub active: bool,

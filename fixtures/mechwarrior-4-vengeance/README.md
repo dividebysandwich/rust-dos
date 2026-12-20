@@ -35,8 +35,8 @@ registers all four bundled TrueType fonts: `ABAEXBC.TTF`, `ARLRDBD.TTF`,
         --arg game=DIR --arg disc=FILE
 
 - **What it runs:** `MW4.EXE` from power-on under built-in Windows 98 SE
-  (`svga_voodoo3`, `pentium_ii`, 128 MB, `win32_desktop=800x600`, 150000
-  cycles, start time `2000-11-22 12:00:00`, `click_settle_ms: 50`).
+  (`svga_voodoo3`, `pentium_ii`, 128 MB, `windows_resolution=800x600`,
+  150000 cycles, start time `2000-11-22 12:00:00`, `click_settle_ms: 50`).
 - **Inputs:** waits at 1 s for `wait_frame` `config-util` (`timeout_ms`:
   35000), clicks **Continue** at (540, 295) 200 ms later and waits for
   `eula` (`timeout_ms`: 10000), clicks **Accept** at (245, 495) 200 ms

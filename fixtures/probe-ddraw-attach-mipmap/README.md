@@ -341,7 +341,7 @@ Mipmaps and Load do what the logs show, except:
 `results-rust-dos.txt`, `more-rust-dos.txt`, `more2-rust-dos.txt` and
 `ddmip6-rust-dos.txt` are `DDMIP.EXE`, `DDMIP2.EXE`, `DDMIP3.EXE` and
 `DDMIP6.EXE` in rust-dos, through `tools/guest_probe.py` with
-`--no-86box` and `--rust-dos-set win32_depth=8`, the 86Box machine's
+`--no-86box` and `--rust-dos-set windows_color_depth=8`, the 86Box machine's
 desktop depth. `DDMIP3.EXE` fills the primary surface with pixels of 16
 bits, which run past its end on a desktop of 8 bits. Windows goes on
 into the card's memory there, and rust-dos ends the program (#4485), so

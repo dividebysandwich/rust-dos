@@ -86,8 +86,8 @@ results. The SHA-256 of its `run.py` is
 
 The `toadforce` setup of `urock-race.plan.json` runs the scene on the
 ToadForce, drawn in software: `toadforce.conf` is `game.conf` with the
-ToadForce for the Voodoo3 and a 16-bit desktop (`win32_depth=16`), the
-Voodoo3's. Its named answers add `/api/win32/ddraw`'s `copies`. It
-doesn't reach #940's change: its 8-bit textures are copied on the branch
-of #940 as on its first commit (198 copies of 8,443,904 bytes), and the
-two runs give the same results.
+ToadForce for the Voodoo3 and a 16-bit desktop (`windows_color_depth=16`),
+the Voodoo3's. Its named answers add `/api/win32/ddraw`'s `copies`. It
+doesn't reach #940's change: its 8-bit textures are copied on the branch of
+#940 as on its first commit (198 copies of 8,443,904 bytes), and the two
+runs give the same results.

@@ -1,8 +1,8 @@
 //! The installable drivers' functions and the small ones of MMSYSTEM.
 //! OpenDriver loads a driver's DLL as LoadLibrary does and talks to it
 //! through its DriverProc, as Wine's winmm does: the ACM codecs of the
-//! `win32_dlls` folder, which Wine's MSACM32.DLL opens, are such drivers.
-//! DefDriverProc answers the messages a driver passes on to it as
+//! `windows_dll_folder` folder, which Wine's MSACM32.DLL opens, are such
+//! drivers. DefDriverProc answers the messages a driver passes on to it as
 //! Windows does. DriverCallback makes the callbacks a driver would.
 
 use super::callback::{self, Callback};

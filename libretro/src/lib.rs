@@ -192,7 +192,8 @@ pub(crate) fn take_keys() -> Vec<KeyEvent> {
 
 /// The built-in Windows' version, desktop depth and desktop size the
 /// machine gives the programs that start next, for the tests: what a game
-/// profile's `win32_version`, `win32_depth` and `win32_desktop` set.
+/// profile's `windows_version`, `windows_color_depth` and
+/// `windows_resolution` set.
 #[doc(hidden)]
 pub fn win32_setup() -> Option<String> {
     with_core(|core| {

@@ -1,7 +1,7 @@
 //! Compatibility shims: API behaviours of an older Windows that some
 //! programs need and Windows 98 no longer has. The built-in Windows behaves
 //! as Windows 98 does for every program but those a game fix names
-//! (`game_fixes::Kind::Shims`) and, with the `win32_shims` setting,
+//! (`game_fixes::Kind::Shims`) and, with the `windows_shims` setting,
 //! every program a run starts: each of them gets a set of [`Shim`]s when it
 //! starts, which lives on its process, or for a Win16 program on its task
 //! (`win16::Task16::shims`), so other programs keep Windows 98's behaviour.
@@ -184,14 +184,14 @@ impl Shims {
 
 crate::state_fields!(Shims { bits });
 
-/// The sets the `win32_shims` setting names, by their names.
+/// The sets the `windows_shims` setting names, by their names.
 pub const SETS: &[(&str, Shims)] = &[
     ("none", Shims::NONE),
     ("win31", win31::WIN31),
     ("win32s", win32s::WIN32S),
 ];
 
-/// The set called `name` (any case), for the `win32_shims` setting.
+/// The set called `name` (any case), for the `windows_shims` setting.
 pub fn by_name(name: &str) -> Option<Shims> {
     let name = name.trim();
     SETS.iter()

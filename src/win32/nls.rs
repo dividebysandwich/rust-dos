@@ -1,7 +1,7 @@
 //! National language support: the code pages and locales of the built-in
 //! Windows, and the system locale it runs under.
 //!
-//! The system locale is the `win32_locale` setting, the localized
+//! The system locale is the `windows_locale` setting, the localized
 //! Windows 98 the built-in Windows is: English (United States) by
 //! default, or one of the European locales of code pages 1250 to 1254
 //! and 1257. One table (`LOCALES`, in locales.rs, generated from
@@ -11,7 +11,7 @@
 //! GetLocaleInfo's information and formats. Every function that converts
 //! between the system's code pages and Unicode takes them from here.
 //!
-//! As with `win32_version`, the setting is read when the first program
+//! As with `windows_version`, the setting is read when the first program
 //! starts (`start`), the processes see that locale until the last of them
 //! ends, and saved states keep it with the rest of the built-in Windows,
 //! so a state goes on under the locale it was saved with.
@@ -425,7 +425,7 @@ const fn locale(
     }
 }
 
-/// The locale of a `win32_locale` value.
+/// The locale of a `windows_locale` value.
 pub fn of(id: Win32Locale) -> &'static Locale {
     LOCALES
         .iter()
@@ -456,7 +456,7 @@ pub fn oem(cpu: &Cpu) -> CodePage {
 /// The code page a conversion function's `number` names: CP_ACP and
 /// CP_OEMCP the system's, or a number. None for one there isn't, CP_MACCP
 /// among them. CP_THREAD_ACP came with Windows 2000; Windows 95 and 98
-/// fail it with ERROR_INVALID_PARAMETER, and `win32_version` has no NT
+/// fail it with ERROR_INVALID_PARAMETER, and `windows_version` has no NT
 /// version that would take it.
 pub fn code_page(cpu: &Cpu, number: u32) -> Option<CodePage> {
     match number {

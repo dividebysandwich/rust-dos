@@ -444,7 +444,7 @@ fn update(
             // A desktop size set back to the version's is `auto` in a game
             // profile, which then stands over a size the configuration file
             // has; leaving the line out would let that size through.
-            if key == "win32_desktop" && value.is_none() && old.is_some() {
+            if key == "windows_resolution" && value.is_none() && old.is_some() {
                 value = Some("auto".to_string());
             }
             if value != old {

@@ -59,7 +59,7 @@ A program's folder holds:
   removing one can change a scene's later results. Compare results only
   between runs with the same `[autoexec]`, and after a change to it, make
   the expected results again. A scene on the built-in Windows sets
-  `win32_desktop` to the size it was recorded at, since the default can
+  `windows_resolution` to the size it was recorded at, since the default can
   change: those recorded while the desktop started at 640x480 (98 and 98 SE
   before #4081, 95 until after 1.10.2) set `640x480`. A configuration for
   a game that has a game fix (`src/game_fixes.rs`) lists the fixes the
@@ -455,7 +455,7 @@ The runner has to:
   have one. Its `--workers-differ` compares a run with 0 and one with
   the default of the same program, and lets nothing else differ. Two
   runs with the default can have used different numbers of workers;
-- fix the fonts outside deterministic mode, where `win32_fonts=auto` also
+- fix the fonts outside deterministic mode, where `windows_fonts=auto` also
   reads the host's. There, the copy sets `liberation`, or the folder of
   the fonts that the scene uses, which is an argument;
 - take a plan's paths as relative: what it reads to the plan's folder,

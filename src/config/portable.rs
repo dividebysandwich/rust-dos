@@ -112,7 +112,10 @@ fn rewrite_value(
         (Section::Game, "manual" | "launcher") => {}
         (Section::Printer, "docpath" | "fontpath") => {}
         (Section::Game, "achievements") if !crate::achievements::hash::is_hash(value) => {}
-        (Section::Emulator, "capture_dir" | "verite_rom" | "win32_dlls" | "win32_fonts") => {}
+        (
+            Section::Emulator,
+            "capture_dir" | "verite_rom" | "windows_dll_folder" | "windows_fonts",
+        ) => {}
         (Section::Sound, "awe32rom" | "soundfont" | "mt32roms" | "mt32lib" | "sc55roms") => {}
         _ => return None,
     }

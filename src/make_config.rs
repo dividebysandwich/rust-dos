@@ -82,7 +82,7 @@ impl Profile {
                     .into_iter()
                     .map(|(key, value)| Setting::new("emulator", key, value)),
             );
-            out.push(Setting::new("emulator", "win32", "true"));
+            out.push(Setting::new("emulator", "builtin_windows", "true"));
         }
         out
     }

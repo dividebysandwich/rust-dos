@@ -1,4 +1,4 @@
-//! The system locale of the built-in Windows (`win32_locale`): the code
+//! The system locale of the built-in Windows (`windows_locale`): the code
 //! pages, locale information and fonts a program sees under a localized
 //! Windows 98, made by programs built here with rust-dos-pe's builder, as
 //! in win32_comctl32_tests.rs. Each program makes its calls one after

@@ -75,7 +75,7 @@ pub(crate) fn windows_profile_settings(
         ("cpu", "pentium_ii"),
         ("memsize", "128"),
         ("cycles", "auto"),
-        ("win32_version", "98se"),
+        ("windows_version", "98se"),
     ]
 }
 
@@ -287,30 +287,30 @@ pub struct Config {
     pub umb: Option<bool>,
     /// The DPMI host (`dpmi`).
     pub dpmi: Option<bool>,
-    /// The built-in Windows (`win32`).
+    /// The built-in Windows (`builtin_windows`).
     pub win32: Option<Win32Mode>,
     /// A host folder of Win32 DLLs programs may load as guest code
-    /// (`win32_dlls`), and the built-in DLLs they replace
-    /// (`win32_dlls_replace`).
+    /// (`windows_dll_folder`), and the built-in DLLs they replace
+    /// (`windows_replaced_dlls`).
     pub win32_dlls: Option<PathBuf>,
     pub win32_dlls_replace: Option<Vec<String>>,
-    /// The version of Windows it is (`win32_version`).
+    /// The version of Windows it is (`windows_version`).
     pub win32_version: Option<WindowsVersion>,
-    /// The depth of its desktop (`win32_depth`).
+    /// The depth of its desktop (`windows_color_depth`).
     pub win32_depth: Option<DesktopDepth>,
-    /// The size of its desktop (`win32_desktop`): `Some(None)` for
+    /// The size of its desktop (`windows_resolution`): `Some(None)` for
     /// `auto`, the version's, which a game profile sets over a size the
     /// configuration file has.
     pub win32_desktop: Option<Option<DesktopSize>>,
-    /// Its system locale (`win32_locale`).
+    /// Its system locale (`windows_locale`).
     pub win32_locale: Option<Win32Locale>,
-    /// Where it reads the outlines of its TrueType faces (`win32_fonts`).
+    /// Where it reads the outlines of its TrueType faces (`windows_fonts`).
     pub win32_fonts: Option<Win32Fonts>,
-    /// How its Indeo 3 codec dithers to 8 bits (`win32_indeo3_dither`).
+    /// How its Indeo 3 codec dithers to 8 bits (`windows_indeo3_dither`).
     pub win32_indeo3_dither: Option<Indeo3Dither>,
-    /// Which of its functions' calls the log gets (`win32_trace`).
+    /// Which of its functions' calls the log gets (`windows_call_log`).
     pub win32_trace: Option<Win32Trace>,
-    /// The compatibility shims every program gets (`win32_shims`).
+    /// The compatibility shims every program gets (`windows_shims`).
     pub win32_shims: Option<crate::win32::shims::Shims>,
     /// DOS's tables packed low, as DOS=HIGH has them (`dos_high`).
     pub dos_high: Option<bool>,
@@ -346,7 +346,7 @@ pub struct Config {
     /// (`pause_in_settings`).
     pub pause_in_settings: Option<PauseInSettings>,
     /// Whether the settings window opens at what a setup typed at the
-    /// prompt installed in the built-in Windows (`win32_setup_list`).
+    /// prompt installed in the built-in Windows (`open_games_after_setup`).
     pub win32_setup_list: Option<bool>,
     /// The check for a newer rust-dos at startup (`version_check`).
     pub version_check: Option<crate::version_check::Setting>,
@@ -588,8 +588,28 @@ pub const RENDERER_OLD_NAMES: [&str; 2] = ["voodoo_renderer", "toadforce_rendere
 
 /// Settings that were renamed: section, old name and current name. A
 /// file's line under the old name still sets the setting, and the line
-/// takes the current name when the settings window writes it.
-pub const OLD_NAMES: [(&str, &str, &str); 1] = [("emulator", "voodoo_fps_cap", "fps_cap")];
+/// takes the current name when the settings window writes it. With lines
+/// under both names, the last line sets it, as with two lines of one
+/// name.
+///
+/// The `win32` names went in 1.11.0: they read as if the settings were
+/// only for 32-bit programs, while they set up the built-in Windows for
+/// its 16-bit programs too.
+pub const OLD_NAMES: [(&str, &str, &str); 13] = [
+    ("emulator", "voodoo_fps_cap", "fps_cap"),
+    ("emulator", "win32", "builtin_windows"),
+    ("emulator", "win32_version", "windows_version"),
+    ("emulator", "win32_depth", "windows_color_depth"),
+    ("emulator", "win32_desktop", "windows_resolution"),
+    ("emulator", "win32_locale", "windows_locale"),
+    ("emulator", "win32_shims", "windows_shims"),
+    ("emulator", "win32_dlls", "windows_dll_folder"),
+    ("emulator", "win32_dlls_replace", "windows_replaced_dlls"),
+    ("emulator", "win32_fonts", "windows_fonts"),
+    ("emulator", "win32_indeo3_dither", "windows_indeo3_dither"),
+    ("emulator", "win32_setup_list", "open_games_after_setup"),
+    ("emulator", "win32_trace", "windows_call_log"),
+];
 
 /// The current name of the setting `key` (in lower case) of `section`.
 fn current_name(section: Section, key: &str) -> &str {
