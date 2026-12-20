@@ -732,7 +732,10 @@ pub fn create_di_bitmap(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         // of `m-*-trio64-w16-8-wfw311.txt`), whatever bitmap it made,
         // which the probe didn't read (#4757).
         let display = mono
-            && info.as_ref().is_some_and(|i| i.compression == BI_RGB && !i.top_down())
+            && info.as_ref().is_some_and(|i| {
+                // As CALM16 timed it: DIB_RGB_COLORS, a BITMAPINFOHEADER.
+                i.compression == BI_RGB && !i.top_down() && i.pal_indices.is_none() && !i.core
+            })
             && crate::win16::has_task_shim(cpu, Shim::Win31DibCosts);
         let set = set_bits(cpu, handle, 0, height as u32, bits, at, usage, hdc, display);
         let made_mono = gdi(cpu)

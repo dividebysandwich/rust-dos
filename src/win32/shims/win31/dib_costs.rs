@@ -518,7 +518,10 @@ impl Model {
             Draw::StretchWindow => Some(self.scale),
             Draw::ToWindow => None,
         };
-        let draw = if let (true, Some([fixed, read, pixel])) = (d.scaled, scale) {
+        // A scaling that draws no pixel wasn't timed: it takes `draw`'s
+        // costs, as an unscaled call.
+        let scaled = d.scaled && d.pixels > 0;
+        let draw = if let (true, Some([fixed, read, pixel])) = (scaled, scale) {
             fixed + read * f64::from(d.height) * f64::from(d.cols) + pixel * d.pixels as f64
         } else {
             let [fixed, rle_px, rgb_px] = self.draw[d.draw as usize];
