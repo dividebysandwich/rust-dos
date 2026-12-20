@@ -198,6 +198,14 @@ break exactly these; its code is Apache-2.0 and isn't used, only that
 finding. DirectX objects are COM objects whose vtables are data in the
 stub images, pointing at stubs (`com.rs`).
 
+D3DRM exposes the three Retained Mode root interfaces. Each has a
+separate reference count. QueryInterface for IUnknown returns the
+first, even after its count reached zero while another interface was
+still held. The original interface links to the two newer ones through
+its object ID. All three live in guest memory. See
+`fixtures/probe-d3drm-identity`. This covers IUnknown only. The
+object and drawing methods still report missing calls.
+
 Functions are declared in Rust tables, one entry each: name, ordinal,
 argument count, calling convention, handler. The ordinal is the one the
 export directory gives the function, and it is Windows 98 SE's, so a
@@ -461,6 +469,28 @@ against that DLL's results in `undname_vc6.txt`).
   all versions. A physical MFC42 DLL beside the application, in the guest
   system directory or in the configured `windows_dll_folder` folder takes
   precedence so a setup can supply a fuller runtime.
+
+  The application-name, command parser and modal control paths use
+  the Windows 98 SE ANSI runtime (6.0.8447.0) as their reference on
+  all three profiles. This does not establish what older native DLLs
+  do. USER32.EnableWindow returns the measured nonzero value 8 only
+  on the Windows 98 SE profile.
+
+  CWinApp copies even an empty explicit name. AfxWinMain uses the
+  title resource or executable stem for a null name. The
+  application and module share the string. The ANSI command parser
+  invokes virtual ParseParam for each argument. The default method
+  fills the standard CCommandLineInfo fields. See the name and
+  controls probes in `fixtures/probe-mfc42-*`.
+
+  The modal procedure looks up code-zero commands in the derived
+  message map and its ancestors. This covers button clicks and
+  posted commands, including inclusive ID ranges for signature 12
+  (no arguments). The stock entries call virtual OnOK or OnCancel.
+  Ordinal 4234 exports the same map that a stock CDialog returns
+  from GetMessageMap. DefDlgProc posts Cancel for WM_CLOSE.
+  SetWindowPos accepts the four z-order objects exported by ordinal,
+  including the one LEGO Island uses to size its configuration dialog.
 
   The modal loop handles posted OK and Cancel commands and the selector's
   clicks. DDX_Control subclasses the dialog's control until it goes away.

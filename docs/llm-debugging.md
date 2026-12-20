@@ -1754,7 +1754,7 @@ that holds the same files as the copy is taken as it is; one that holds
 other files is refused, and nothing in it is written. So is a folder
 that holds a copy beside the state or is in one, and one that another
 drive's overlay goes to. Without `overlays`, the load puts the copy in a
-new folder of its own run (`rust-dos-overlays-PID` in the system's
+new folder of its own run (`rust-dos-overlays-PID-TIME` in the system's
 temporary folder, which goes when the emulator quits). It never writes
 in the folder the state records, which stays only a record. Either way
 the drive is mounted again with that folder as its overlay, the reply

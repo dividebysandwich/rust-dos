@@ -340,6 +340,8 @@ pub fn stub_address(dll: usize, api: usize) -> u32 {
 /// DLLs started putting new stubs after their existing vtables.
 fn legacy_layout(dll: &Dll) -> Option<(usize, usize)> {
     match dll.name {
+        // Through D3DRM_Tick and the IDirect3DRM vtable.
+        "D3DRM.DLL" => Some((56, 1)),
         "DSOUND.DLL" => Some((77, 7)),
         // Through CoFileTimeNow, before the menu descriptor exports.
         "OLE32.DLL" => Some((177, 9)),
@@ -662,7 +664,8 @@ fn builder(index: usize, version: super::version::WindowsVersion) -> pe::Builder
         debug_assert_eq!(data, data_rva(dll));
         for (var, offset) in dll.vars.iter().zip(offsets) {
             if var.ordinal != 0 {
-                b.export(Some(var.name), var.ordinal, data + offset);
+                let name = (dll.name != "MFC42.DLL").then_some(var.name);
+                b.export(name, var.ordinal, data + offset);
             }
         }
     }

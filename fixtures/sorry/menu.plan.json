@@ -1,0 +1,80 @@
+{
+ "cycles": 60000,
+ "start_time": "1999-06-01 12:00:00",
+ "drives": {
+  "C": {
+   "arg": "installed",
+   "how": "overlay"
+  },
+  "D": {
+   "arg": "disc",
+   "how": "read-only",
+   "options": "cdrom"
+  }
+ },
+ "setups": {
+  "portable": {
+   "window": "none",
+   "toadforce_gl": false,
+   "renderer": [
+    "video.voodoo.opengl",
+    false
+   ],
+   "answers": {
+    "/api/win32": [
+     "active"
+    ],
+    "/api/status": [
+     "program",
+     "process_depth",
+     "video.voodoo.gpu_2d.direct_grants"
+    ]
+   }
+  }
+ },
+ "stops": [
+  {
+   "ms": 100,
+   "input": [
+    {
+     "type": "wait_mode",
+     "width": 640,
+     "height": 480,
+     "label": "film",
+     "timeout_ms": 15000
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "film",
+    "ms": 4000,
+    "limit_ms": 20000
+   },
+   "shot": "intro",
+   "input": [
+    {
+     "type": "key",
+     "key": "esc"
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "film",
+    "ms": 11000,
+    "limit_ms": 27000
+   },
+   "shot": "menu"
+  },
+  {
+   "after": {
+    "wait": "film",
+    "ms": 15000,
+    "limit_ms": 31000
+   },
+   "shot": "pawns"
+  }
+ ],
+ "click_settle_ms": 50
+}

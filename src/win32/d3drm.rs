@@ -8,11 +8,11 @@
 //! quaternions and colors, with the ordinals DirectX 3's and 5's
 //! D3DRM.DLL give them (the same 21, in alphabetical order). The helpers
 //! are written, and compute as Wine's d3drm does, in single precision.
-//! Direct3DRMCreate makes the Direct3DRM object; of its methods only
-//! IUnknown's are written yet, and a call of another does what a call of
-//! a missing function does (`super::not_written`).
+//! Direct3DRMCreate supplies all three Retained Mode interfaces.
+//! Only the IUnknown methods are implemented. The other slots report
+//! missing calls through `super::not_written`.
 
-use super::com::{self, E_NOINTERFACE, E_NOTIMPL, E_OUTOFMEMORY, Guid};
+use super::com::{self, CLASS_E_CLASSNOTAVAILABLE, E_NOTIMPL, E_OUTOFMEMORY, Guid};
 use super::stubs::{Api, Conv, Dll, Var, Vtable};
 use crate::cpu::Cpu;
 
@@ -137,14 +137,43 @@ static APIS: &[Api] = &[
     method("D3DRM_EnumerateObjects", 3, rm_enumerate_objects),
     method("D3DRM_Load", 11, rm_load),
     method("D3DRM_Tick", 2, rm_tick),
+    method("D3DRM2_LoadTextureFromResource", 5, rm2_load_texture_from_resource),
+    method("D3DRM2_CreateProgressiveMesh", 2, rm2_create_progressive_mesh),
+    method("D3DRM3_RegisterClient", 3, rm3_register_client),
+    method("D3DRM3_UnregisterClient", 2, rm3_unregister_client),
+    method("D3DRM3_CreateClippedVisual", 3, rm3_create_clipped_visual),
+    method("D3DRM3_SetOptions", 2, rm3_set_options),
+    method("D3DRM3_GetOptions", 2, rm3_get_options),
+    method(
+        "D3DRM3_CreateDeviceFromSurface",
+        6,
+        rm_create_device_from_surface,
+    ),
 ];
 
 /// The vtables, in `VTABLES` order.
 const VT_D3DRM: usize = 0;
 
-static VTABLES: &[Vtable] = &[Vtable {
-    name: "IDirect3DRM",
-    methods: &[
+const VT_D3DRM2: usize = 1;
+const VT_D3DRM3: usize = 2;
+
+static VTABLES: &[Vtable] = &[
+    Vtable {
+        name: "IDirect3DRM",
+        methods: &methods::<35>(),
+    },
+    Vtable {
+        name: "IDirect3DRM2",
+        methods: &methods::<36>(),
+    },
+    Vtable {
+        name: "IDirect3DRM3",
+        methods: &methods::<41>(),
+    },
+];
+
+const fn methods<const N: usize>() -> [&'static str; N] {
+    let names = [
         "IUnknown_QueryInterface",
         "IUnknown_AddRef",
         "IUnknown_Release",
@@ -180,8 +209,28 @@ static VTABLES: &[Vtable] = &[Vtable {
         "D3DRM_EnumerateObjects",
         "D3DRM_Load",
         "D3DRM_Tick",
-    ],
-}];
+        "D3DRM2_CreateProgressiveMesh",
+        "D3DRM3_RegisterClient",
+        "D3DRM3_UnregisterClient",
+        "D3DRM3_CreateClippedVisual",
+        "D3DRM3_SetOptions",
+        "D3DRM3_GetOptions",
+    ];
+    let mut result = [""; N];
+    let mut i = 0;
+    while i < N {
+        result[i] = names[i];
+        i += 1;
+    }
+    if N > 35 {
+        result[24] = "D3DRM2_LoadTextureFromResource";
+    }
+    if N == 41 {
+        // Version 3 adds a flags word before the device output pointer.
+        result[15] = "D3DRM3_CreateDeviceFromSurface";
+    }
+    result
+}
 
 /// The DLL's own state, in each process: the seed of D3DRMVectorRandom's
 /// random numbers.
@@ -205,6 +254,19 @@ pub const IID_IDIRECT3DRM: Guid = Guid::new(
     0x8327,
     0x11CF,
     [0xAC, 0x4A, 0x00, 0x00, 0xC0, 0x38, 0x25, 0xA1],
+);
+
+const IID_IDIRECT3DRM2: Guid = Guid::new(
+    0x4516_ECC8,
+    0x8F20,
+    0x11D0,
+    [0x9B, 0x6D, 0x00, 0x00, 0xC0, 0x78, 0x1B, 0xC3],
+);
+const IID_IDIRECT3DRM3: Guid = Guid::new(
+    0x4516_EC83,
+    0x8F20,
+    0x11D0,
+    [0x9B, 0x6D, 0x00, 0x00, 0xC0, 0x78, 0x1B, 0xC3],
 );
 
 /// Bytes of an object's block after com.rs's header: its reference
@@ -254,6 +316,13 @@ super::not_written_handlers! {
     rm_enumerate_objects: "IDirect3DRM::EnumerateObjects" => E_NOTIMPL,
     rm_load: "IDirect3DRM::Load" => E_NOTIMPL,
     rm_tick: "IDirect3DRM::Tick" => E_NOTIMPL,
+    rm2_load_texture_from_resource: "IDirect3DRM2::LoadTextureFromResource" => E_NOTIMPL,
+    rm2_create_progressive_mesh: "IDirect3DRM2::CreateProgressiveMesh" => E_NOTIMPL,
+    rm3_register_client: "IDirect3DRM3::RegisterClient" => E_NOTIMPL,
+    rm3_unregister_client: "IDirect3DRM3::UnregisterClient" => E_NOTIMPL,
+    rm3_create_clipped_visual: "IDirect3DRM3::CreateClippedVisual" => E_NOTIMPL,
+    rm3_set_options: "IDirect3DRM3::SetOptions" => E_NOTIMPL,
+    rm3_get_options: "IDirect3DRM3::GetOptions" => E_NOTIMPL,
 }
 
 /// Direct3DRMCreate(lplpDirect3DRM): a new Direct3DRM object, its
@@ -275,51 +344,92 @@ const D3DRM_OK: u32 = 0;
 /// D3DRMERR_BADVALUE: MAKE_DDHRESULT(781).
 const D3DRMERR_BADVALUE: u32 = 0x8876_030D;
 
-/// The IDirect3DRM `this` is, if it is one of this DLL's objects.
-fn d3drm_of(cpu: &mut Cpu, this: u32) -> Option<u32> {
-    let (vtable, _) = com::interface_of(cpu, dll_index(), this)?;
-    (vtable == VT_D3DRM).then_some(this)
+// Windows 98 SE uses a separate count per interface and keeps
+// each pointer stable even when its own count returns to zero.
+// See fixtures/probe-d3drm-identity. The original interface's
+// unused ID links to a pair of newer interfaces allocated together
+// on demand. This also works for an existing single-interface object.
+const STRIDE: u32 = com::HEADER + EXTRA;
+
+fn root(cpu: &mut Cpu, this: u32) -> Option<u32> {
+    let (vt, id) = com::interface_of(cpu, dll_index(), this)?;
+    match vt {
+        VT_D3DRM => Some(this),
+        VT_D3DRM2 | VT_D3DRM3 => Some(id),
+        _ => None,
+    }
+}
+
+fn newer(cpu: &mut Cpu, first: u32) -> Option<u32> {
+    let pair = cpu.bus.guest_read_32(first + 4);
+    if pair != 0 {
+        return Some(pair);
+    }
+    let dll = dll_index();
+    let pair = com::new_interface(cpu, dll, VT_D3DRM2, first, EXTRA + STRIDE)?;
+    let table = super::stubs::vtable_address(dll, VT_D3DRM3);
+    cpu.bus.guest_write_32(pair + STRIDE, table);
+    cpu.bus.guest_write_32(pair + STRIDE + 4, first);
+    cpu.bus.guest_write_32(first + 4, pair);
+    Some(pair)
 }
 
 fn query_interface(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let [this, iid, out] = args[..] else {
         return Some(D3DRMERR_BADVALUE);
     };
-    let Some(this) = d3drm_of(cpu, this) else {
+    let Some(first) = root(cpu, this) else {
         return Some(D3DRMERR_BADVALUE);
     };
     if !com::write_out(cpu, out, 0) {
         return Some(D3DRMERR_BADVALUE);
     }
-    match Guid::read(cpu, iid) {
-        Some(g) if g == com::IID_IUNKNOWN || g == IID_IDIRECT3DRM => {
-            add_ref(cpu, &[this]);
-            com::write_out(cpu, out, this);
-            Some(D3DRM_OK)
+    let selected = match Guid::read(cpu, iid) {
+        Some(g) if g == com::IID_IUNKNOWN || g == IID_IDIRECT3DRM => first,
+        Some(g) if g == IID_IDIRECT3DRM2 || g == IID_IDIRECT3DRM3 => {
+            let Some(pair) = newer(cpu, first) else {
+                return Some(E_OUTOFMEMORY);
+            };
+            pair + if g == IID_IDIRECT3DRM2 { 0 } else { STRIDE }
         }
-        _ => Some(E_NOINTERFACE),
-    }
+        Some(_) => return Some(CLASS_E_CLASSNOTAVAILABLE),
+        // Preserve the existing fallback for an unreadable identifier.
+        None => return Some(com::E_NOINTERFACE),
+    };
+    add_ref(cpu, &[selected]);
+    com::write_out(cpu, out, selected);
+    Some(D3DRM_OK)
 }
 
 fn add_ref(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let Some(this) = d3drm_of(cpu, args[0]) else {
+    let this = args[0];
+    if root(cpu, this).is_none() {
         return Some(0);
-    };
+    }
     let refs = cpu.bus.guest_read_32(this + REFS).wrapping_add(1);
     cpu.bus.guest_write_32(this + REFS, refs);
     Some(refs)
 }
 
-/// Release(this): the count left; the object goes with the last.
 fn release(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let Some(this) = d3drm_of(cpu, args[0]) else {
+    let this = args[0];
+    let Some(first) = root(cpu, this) else {
         return Some(0);
     };
     let refs = cpu.bus.guest_read_32(this + REFS).saturating_sub(1);
-    if refs == 0 {
-        com::free_interface(cpu, this);
-    } else {
-        cpu.bus.guest_write_32(this + REFS, refs);
+    cpu.bus.guest_write_32(this + REFS, refs);
+    if refs == 0 && cpu.bus.guest_read_32(first + REFS) == 0 {
+        let pair = cpu.bus.guest_read_32(first + 4);
+        if pair != 0 {
+            if cpu.bus.guest_read_32(pair + REFS) != 0
+                || cpu.bus.guest_read_32(pair + STRIDE + REFS) != 0
+            {
+                return Some(0);
+            }
+            cpu.bus.guest_write_32(pair + STRIDE, 0);
+            com::free_interface(cpu, pair);
+        }
+        com::free_interface(cpu, first);
     }
     Some(refs)
 }
