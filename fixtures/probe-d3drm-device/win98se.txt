@@ -563,7 +563,9 @@ via one texture=1 one=2 four=2 count=2
 via one drop=1
 via one texture=2 one=2 four=2 count=2
 via one drop=1
-via four after one one=2 four=2 count=2
+via four after one texture=1 one=2 four=2 count=2
+via four drop=1
+via four after one texture=2 one=2 four=2 count=2
 via four drop=1
 after one=1 four=2
 last=0
@@ -577,7 +579,41 @@ via one texture=1 one=2 four=2 count=2
 via one drop=1
 via one texture=2 one=2 four=2 count=2
 via one drop=1
-via four after one one=2 four=2 count=2
+via four after one texture=1 one=2 four=2 count=2
+via four drop=1
+via four after one texture=2 one=2 four=2 count=2
+via four drop=1
+wrapper drop=0
+after one=0 four=2
+last=4294967295
+next=0
+special texture=4 wrap=0 front-first=0
+surface=00000000 front=0 target=1
+device=00000000 front=0 target=2
+query=00000000 one=1 four=2
+via one texture=1 one=2 four=2 count=2
+via one drop=1
+via one texture=2 one=2 four=2 count=2
+via one drop=1
+via four after one texture=1 one=2 four=2 count=2
+via four drop=1
+via four after one texture=2 one=2 four=2 count=2
+via four drop=1
+after one=1 four=2
+last=0
+next=0
+special texture=4 wrap=1 front-first=0
+surface=00000000 front=0 target=1
+device=00000000 front=0 target=2
+create=00000000 present=1
+query=00000000 one=1 four=2
+via one texture=1 one=2 four=2 count=2
+via one drop=1
+via one texture=2 one=2 four=2 count=2
+via one drop=1
+via four after one texture=1 one=2 four=2 count=2
+via four drop=1
+via four after one texture=2 one=2 four=2 count=2
 via four drop=1
 wrapper drop=0
 after one=0 four=2
@@ -585,9 +621,9 @@ last=4294967295
 next=0
 mode=00000000
 hal=00000000
-before dd=8 dev=1 back=3
+before dd=10 dev=1 back=3
 create=00000000 present=1
-width=640 height=480 dd=12 dev=3 back=4
+width=640 height=480 dd=14 dev=3 back=4
 caller=2
 getter=00000000 same=1
 wrapper=0

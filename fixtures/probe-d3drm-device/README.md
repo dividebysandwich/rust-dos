@@ -65,16 +65,17 @@ AddRef and Release calls then give the same counts as the controls
 without a wrapper. Dropping the wrapper before querying the first
 interface also gives the control counts.
 
-The texture_control and special_target cases use 128 by 128 RGB
-system memory textures that are also render targets. The first
-query for each texture interface selects the counter it shares.
-Querying Texture2 first through Surface1 makes it use Surface1
-even when later queried through Surface4. Texture1 on that same
-object can use Surface4. The result holds for targets created by
-DirectDraw and DirectDraw4. With a wrapper, only the texture views
-sharing Surface1 see its offset. The runs do not establish this
-rule for other surface versions or textures without the render
-target capability.
+The texture_control and special_target cases use 128 by 128 RGB system
+memory textures that are also render targets. The first query for each
+texture interface selects the counter it shares. Querying Texture2 first
+through Surface1 makes it use Surface1 even when later queried through
+Surface4. Texture1 on that same object can use Surface4. Cases 3 and 4
+query both texture interfaces through Surface1 first, then through
+Surface4. Case 3 creates the target with DirectDraw4 and case 4 with
+DirectDraw. Both keep the Surface1 counter in the second query. With a
+wrapper, only the texture views sharing Surface1 see its offset. The runs
+do not establish this rule for other surface versions or textures without
+the render target capability.
 
 The fullscreen special_target cases use Device3 on a Surface4
 backbuffer. GetAttachedSurface still returns the same buffer after

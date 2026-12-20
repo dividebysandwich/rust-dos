@@ -478,7 +478,7 @@ static void special_target(Object *root, int texture, int wrapped, int front_fir
     desc.dwWidth=desc.dwHeight=128;
     desc.ddpfPixelFormat=sd.ddpfPixelFormat;
     desc.ddsCaps.dwCaps=DDSCAPS_TEXTURE|DDSCAPS_3DDEVICE|DDSCAPS_SYSTEMMEMORY;
-    if (texture==2) {
+    if (texture==2 || texture==4) {
       IDirectDrawSurface *base=NULL;
       DDSURFACEDESC first=sd;
       first.dwWidth=first.dwHeight=128;
@@ -511,7 +511,7 @@ static void special_target(Object *root, int texture, int wrapped, int front_fir
            refs(primary),refs(back));
       if (attached) IDirectDrawSurface4_Release(attached);
     }
-    if (texture && texture!=3) for (i=1;i<=2;++i) {
+    if (texture && texture<=2) for (i=1;i<=2;++i) {
       tex=NULL;
       hr=IDirectDrawSurface4_QueryInterface(back,i==1 ? &IID_IDirect3DTexture :
                                              &IID_IDirect3DTexture2,(void **)&tex);
@@ -535,11 +535,13 @@ static void special_target(Object *root, int texture, int wrapped, int front_fir
         line("via one drop=%u",tex->v->drop(tex));
       }
     }
-    if (texture==3 && view) {
+    if (texture>=3 && view) for (i=1;i<=2;++i) {
       tex=NULL;
-      hr=IDirectDrawSurface4_QueryInterface(back,&IID_IDirect3DTexture2,(void **)&tex);
+      hr=IDirectDrawSurface4_QueryInterface(back,i==1 ? &IID_IDirect3DTexture :
+                                             &IID_IDirect3DTexture2,(void **)&tex);
       if (!hr && tex) {
-        line("via four after one one=%u four=%u count=%u",refs(view),refs(back),refs(tex));
+        line("via four after one texture=%d one=%u four=%u count=%u",i,
+             refs(view),refs(back),refs(tex));
         line("via four drop=%u",tex->v->drop(tex));
       }
     }
@@ -749,6 +751,8 @@ void start(void) {
     special_target(b,2,1,0);
     special_target(b,3,0,0);
     special_target(b,3,1,0);
+    special_target(b,4,0,0);
+    special_target(b,4,1,0);
     fullscreen(b);
     b->v->drop(b);
   }
