@@ -8391,3 +8391,4 @@ CWnd_wndBottom 64
 CWnd_wndNoTopMost 64
 CWnd_wndTop 64
 CWnd_wndTopMost 64
+CDialog_messageMap 8

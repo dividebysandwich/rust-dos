@@ -1,4 +1,7 @@
 version=6.0.8447.0
+early command 1 end=1 sig=12
+early command 2 end=2 sig=12
+early 4234 base=1 commands=2
 early 6377 handle=1 table=1
 early 6378 handle=-2 table=1
 early 6379 handle=0 table=1
@@ -98,6 +101,7 @@ detached enable=0 error=6789
 detached text error=6789
 unchanged text=1 enabled=1 checks=0,0,1
 stock map=1 base=1 entries=1
+stock map is 4234=1
 parent present=1 distinct=1
 ancestor 1 commands=0 close=0 base=1
 ancestor 2 commands=0 close=0 base=1

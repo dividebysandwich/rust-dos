@@ -375,6 +375,7 @@ static DWORD __fastcall init_dialog(DWORD *self) {
     DWORD *item = stock ? (DWORD *)stock[1] : NULL;
     line("stock map=%d base=%d entries=%d", !!stock, stock && !!stock[0],
          !!item);
+    line("stock map is 4234=%d", original_map == fn(4234));
     if (stock && stock[0]) {
       DWORD *ancestor = ((DWORD *(WINAPI *)(void))stock[0])();
       int depth;
@@ -472,6 +473,17 @@ void start(void) {
   }
   {
     WORD ord;
+    DWORD *stock = (DWORD *)fn(4234);
+    DWORD *item = stock ? (DWORD *)stock[1] : NULL;
+    int count = 0;
+    while (item && item[4]) {
+      if (item[0] == WM_COMMAND && item[1] == 0) {
+        line("early command %u end=%u sig=%u", item[2], item[3], item[4]);
+        ++count;
+      }
+      item += 6;
+    }
+    line("early 4234 base=%d commands=%d", stock && !!stock[0], count);
     for (ord = 6377; ord <= 6380; ++ord) {
       DWORD *wrapper = (DWORD *)fn(ord);
       if (wrapper)

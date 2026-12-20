@@ -2568,3 +2568,59 @@ fn mfc42_win_main_supplies_the_missing_application_name() {
         assert_eq!(run("mfc42_name", None, &[], exe), 15, "name={name}");
     }
 }
+
+// A derived dialog imports the stock map as data. The entry for
+// Cancel must already exist before any call to GetMessageMap.
+#[test]
+fn mfc42_exports_the_stock_dialog_map_before_construction() {
+    let exe = program(
+        &[(
+            "KERNEL32.DLL",
+            &["LoadLibraryA", "GetProcAddress", "ExitProcess"],
+        )],
+        b"MFC42.DLL\0",
+        |a, l| {
+            call(a, l.import("LoadLibraryA"), &[l.at(0)])?;
+            a.mov(edi, eax)?;
+            let resolve = |a: &mut CodeAssembler, ordinal: i32| {
+                a.push(ordinal)?;
+                a.push(edi)?;
+                a.call(l.import("GetProcAddress"))
+            };
+            let mut done = a.create_label();
+            a.xor(ebx, ebx)?;
+            resolve(a, 4234)?;
+            a.test(eax, eax)?;
+            a.jz(done)?;
+            a.mov(ebp, eax)?;
+            a.mov(edx, dword_ptr(ebp + 4))?;
+            a.cmp(dword_ptr(edx + 24), 0x111)?;
+            check(a, false, 0)?;
+            a.cmp(dword_ptr(edx + 32), 2)?;
+            check(a, false, 1)?;
+            a.cmp(dword_ptr(edx + 40), 12)?;
+            check(a, false, 2)?;
+
+            a.sub(esp, 256)?;
+            a.mov(esi, esp)?;
+            resolve(a, 324)?;
+            a.push(0)?;
+            a.push(105)?;
+            a.mov(ecx, esi)?;
+            a.call(eax)?;
+            a.mov(edx, dword_ptr(esi))?;
+            a.mov(ecx, esi)?;
+            a.mov(eax, dword_ptr(edx + 12 * 4))?;
+            a.call(eax)?;
+            a.cmp(eax, ebp)?;
+            check(a, false, 3)?;
+            resolve(a, 641)?;
+            a.mov(ecx, esi)?;
+            a.call(eax)?;
+            a.set_label(&mut done)?;
+            a.push(ebx)?;
+            a.call(l.import("ExitProcess"))
+        },
+    );
+    assert_eq!(run("mfc42_dialog_map", None, &[], exe), 15);
+}

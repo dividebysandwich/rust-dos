@@ -26,6 +26,11 @@ pub static DLL: Dll = Dll {
         window_var("CWnd_wndNoTopMost", 6378),
         window_var("CWnd_wndTop", 6379),
         window_var("CWnd_wndTopMost", 6380),
+        Var {
+            name: "CDialog_messageMap",
+            ordinal: 4234,
+            size: 8,
+        },
     ],
     init: Some(init),
     term: None,
@@ -60,6 +65,24 @@ fn init(bus: &mut crate::bus::Bus, process: &mut super::Process) -> Option<()> {
         process.memory.write_32(bus, object, table)?;
         process.memory.write_32(bus, object + 32, handle)?;
     }
+    // A derived dialog can import the map directly, without calling
+    // GetMessageMap on a stock dialog first.
+    let map = stubs::var_address(index(), 5);
+    let resolve = |name| {
+        let api = APIS.iter().position(|a| a.name == name)?;
+        Some(super::stub_tables::address_for_new(bus, index(), api))
+    };
+    let parent = resolve("DialogParentMap")?;
+    let ok = resolve("DialogOkCommand")?;
+    let cancel = resolve("DialogCancelCommand")?;
+    process.memory.write_32(bus, map, parent)?;
+    process.memory.write_32(bus, map + 4, state() + 0x848)?;
+    for (i, word) in dialog_entries(ok, cancel).into_iter().enumerate() {
+        process
+            .memory
+            .write_32(bus, state() + 0x848 + i as u32 * 4, word)?;
+    }
+    process.memory.write_32(bus, state() + 0x838, map)?;
     Some(())
 }
 
@@ -683,17 +706,25 @@ fn button_checked(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 // The stock map has two command entries, each an adapter for a
 // virtual method. A derived map can intercept either button first.
 // See fixtures/probe-mfc42-controls and fixtures/probe-mfc42-dialog.
+fn dialog_entries(ok: u32, cancel: u32) -> [u32; 12] {
+    [0x111, 0, 1, 1, 12, ok, 0x111, 0, 2, 2, 12, cancel]
+}
+
 fn dialog_map(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
+    let exported = get(cpu, state() + 0x838);
+    if exported != 0 {
+        return Some(exported);
+    }
+    // A restored image without the export still has room for a
+    // private header before the shared array of command entries.
     let map = state() + 0x840;
     let parent = address(cpu, "DialogParentMap");
+    let ok = address(cpu, "DialogOkCommand");
+    let cancel = address(cpu, "DialogCancelCommand");
     put(cpu, map, parent);
     put(cpu, map + 4, map + 8);
-    for (id, name) in [(1, "DialogOkCommand"), (2, "DialogCancelCommand")] {
-        let entry = map + 8 + (id - 1) * 24;
-        let handler = address(cpu, name);
-        for (i, field) in [0x111, 0, id, id, 12, handler].into_iter().enumerate() {
-            put(cpu, entry + 4 * i as u32, field);
-        }
+    for (i, word) in dialog_entries(ok, cancel).into_iter().enumerate() {
+        put(cpu, map + 8 + i as u32 * 4, word);
     }
     Some(map)
 }

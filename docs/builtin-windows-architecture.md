@@ -483,9 +483,10 @@ against that DLL's results in `undname_vc6.txt`).
   message map and its ancestors. This covers button clicks and
   posted commands, including inclusive ID ranges for signature 12
   (no arguments). The stock entries call virtual OnOK or OnCancel.
-  DefDlgProc posts Cancel for WM_CLOSE. SetWindowPos accepts the
-  four z-order objects exported by ordinal, including the one LEGO
-  Island uses to size its configuration dialog.
+  Ordinal 4234 exports the same map that a stock CDialog returns
+  from GetMessageMap. DefDlgProc posts Cancel for WM_CLOSE.
+  SetWindowPos accepts the four z-order objects exported by ordinal,
+  including the one LEGO Island uses to size its configuration dialog.
 
   The modal loop handles posted OK and Cancel commands and the selector's
   clicks. DDX_Control subclasses the dialog's control until it goes away.

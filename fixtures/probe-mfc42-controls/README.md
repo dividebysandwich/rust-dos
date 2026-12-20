@@ -32,9 +32,10 @@ The callback at slot 35 forwards to the default DoDataExchange.
 The save flag is zero at initialization and one on OK. Cancel does
 not cause a second exchange.
 
-The stock map has a distinct parent and two command entries for
-OK and Cancel. Their methods differ from the exported handlers and
-the virtual slots. See also the virtual dispatch checks in
+The stock map is the data object exported at ordinal 4234. Its
+parent getter and two command entries for OK and Cancel are present
+before application construction. Their methods differ from the
+exported handlers and the virtual slots. See the dispatch checks in
 `fixtures/probe-mfc42-dialog`. A derived handler receives two
 checkbox clicks, then a parent entry receives a third. The derived
 entry wins when both match. A double-click notification and an
