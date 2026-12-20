@@ -6773,6 +6773,8 @@ CDC_SelectFont
 CDC_SetBkColor
 CDC_SetTextColor
 AfxEnableControlContainer
+CWnd_Attach
+CWnd_Detach
 
 MODULE KERNEL
 CallReturn16
