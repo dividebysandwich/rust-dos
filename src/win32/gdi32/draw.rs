@@ -1875,6 +1875,9 @@ fn blit_marked(
         && !d.sources.contains(&hsrc)
     {
         d.sources.push(hsrc);
+        if let Some(s) = gdi(cpu).dc_mut(hsrc) {
+            *s.a_source = true;
+        }
     }
     done
 }

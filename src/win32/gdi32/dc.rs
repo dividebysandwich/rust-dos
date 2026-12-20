@@ -279,6 +279,11 @@ pub struct Dc {
     /// failing or not, until they are deleted: DeleteDC of one counts
     /// as this DC's first stretch (`draw::blit_marked`).
     pub sources: Since<STRETCHED_SAVED, Vec<u32>>,
+    /// Whether another DC's `sources` took this one in, so that
+    /// DeleteDC looks for those DCs only then: a program that makes
+    /// and deletes a memory DC for each blit into its window would
+    /// otherwise walk every GDI object at each DeleteDC.
+    pub a_source: Since<STRETCHED_SAVED, bool>,
 }
 
 /// The W32 section's version that added `Dc::one_bit`.
@@ -840,6 +845,8 @@ pub fn delete(cpu: &mut Cpu, hdc: u32, call: &str) -> u32 {
     super::free(cpu, hdc);
     if kind == MEMORY {
         gdi(cpu).deleted_dcs.push(hdc);
+    }
+    if kind == MEMORY && *dc.a_source {
         // The DCs a blit drew into from this one count it now as their
         // first stretch, whether the blit counted or failed: the
         // StretchDIBits at another size after it leaves error 87 where,
@@ -2122,7 +2129,8 @@ crate::state_fields!(Dc {
     print,
     one_bit,
     stretched,
-    sources
+    sources,
+    a_source
 });
 
 #[cfg(test)]
