@@ -247,49 +247,55 @@ def fit_more(c, bpp, mach, v_path, u_path):
         per.append((high - low) / passed)
     print(f"  skip       {sum(per) / 2:12.1f} ns a code ({per[0]:.1f}, {per[1]:.1f})")
 
-    # Scaling, to the window: beyond the conversion of the source, the
-    # table's second match and the stretched blit, a source pixel read
-    # for each line drawn and a pixel drawn, and the step.
+    # Scaling, to the window and into a bitmap: beyond the conversion of
+    # the source, the table's second match and the blit, a source pixel
+    # read for each line drawn and a pixel drawn, and the step. Into a
+    # bitmap 104x40 to 416x160 is left out: the bitmap of 416x158 clips
+    # it, and it took far more than any other case.
     scales = ((96, 48, 192, 96), (104, 40, 416, 160), (W, H, W, H // 2),
               (W // 2, H, W, H), (W, H // 2, W, H), (W // 2, H // 2, W, H),
               (W, H, W // 2, H // 2))
-    rows, ys, totals = [], [], []
-    for kind in ("rgb8", "rle8"):
-        for sw, sh, dw, dh in scales:
-            k = f"{kind}_scale_stretch_window_{sw}x{sh}_to_{dw}x{dh}"
-            base = calls.get(f"{kind}_scale_set_{sw}x{sh}")
-            if k not in calls or base is None:
+    for call, target, label in (("stretch_window", "screen", "scale"),
+                                ("stretch", "memory", "scale_bitmap")):
+        rows, ys, totals = [], [], []
+        for kind in ("rgb8", "rle8"):
+            for sw, sh, dw, dh in scales:
+                if target == "memory" and (sw, sh) == (104, 40):
+                    continue
+                k = f"{kind}_scale_{call}_{sw}x{sh}_to_{dw}x{dh}"
+                base = calls.get(f"{kind}_scale_set_{sw}x{sh}")
+                if k not in calls or base is None:
+                    continue
+                rest = calls[k] - base - blit_ns(mach, bpp, target, dw, dh, True)
+                if bpp == 8:
+                    rest -= table(256)
+                rows.append([1.0, dh * sw, dw * dh, 0.0])
+                ys.append(rest)
+                totals.append(calls[k])
+        a, y, t = np.array(rows), np.array(ys), np.array(totals)
+        # Which cases took the step, of the size the log's bitmaps took:
+        # of each choice, the one whose fit, with no cost below 0, misses
+        # the cases by least.
+        best = None
+        for took in range(1 << len(y)):
+            a[:, 3] = [(took >> i) & 1 for i in range(len(y))]
+            coef, *_ = np.linalg.lstsq(a[:, :3] / t[:, None], (y - a[:, 3] * step) / t,
+                                       rcond=None)
+            if (coef < 0).any():
                 continue
-            rest = calls[k] - base - blit_ns(mach, bpp, "screen", dw, dh, True)
-            if bpp == 8:
-                rest -= table(256)
-            rows.append([1.0, dh * sw, dw * dh, 1.0 if sw * sh >= 16_000 else 0.0])
-            ys.append(rest)
-            totals.append(calls[k])
-    a, y, t = np.array(rows), np.array(ys), np.array(totals)
-    # Which cases took the step, of the size the log's bitmaps took: of
-    # each choice, the one whose fit, with no cost below 0, misses the
-    # cases by least.
-    best = None
-    for took in range(1 << len(y)):
+            worst = max(abs(a[:, :3] @ coef + a[:, 3] * step - y) / t)
+            if best is None or worst < best[0]:
+                best = (worst, took, coef)
+        worst, took, coef = best
         a[:, 3] = [(took >> i) & 1 for i in range(len(y))]
-        coef, *_ = np.linalg.lstsq(a[:, :3] / t[:, None], (y - a[:, 3] * step) / t,
-                                   rcond=None)
-        if (coef < 0).any():
-            continue
-        worst = max(abs(a[:, :3] @ coef + a[:, 3] * step - y) / t)
-        if best is None or worst < best[0]:
-            best = (worst, took, coef)
-    worst, took, coef = best
-    a[:, 3] = [(took >> i) & 1 for i in range(len(y))]
-    if coef[0] > step / 2:
-        # Each case took it, which the fixed cost took in.
-        coef[0] -= step
-        a[:, 3] = 1
-    coef = np.append(coef, step)
-    print(f"  scale      {coef[0] / 1e6:12.4f} ms, {coef[1]:.1f} ns a source pixel a line,"
-          f" {coef[2]:.1f} ns a pixel drawn, step {coef[3] / 1e6:.3f} ms in"
-          f" {int(a[:, 3].sum())} of {len(y)} (misses a call by {worst:.1%} or less)")
+        if coef[0] > step / 2:
+            # Each case took it, which the fixed cost took in.
+            coef[0] -= step
+            a[:, 3] = 1
+        coef = np.append(coef, step)
+        print(f"  {label:10} {coef[0] / 1e6:12.4f} ms, {coef[1]:.1f} ns a source pixel a line,"
+              f" {coef[2]:.1f} ns a pixel drawn, step {coef[3] / 1e6:.3f} ms in"
+              f" {int(a[:, 3].sum())} of {len(y)} (misses a call by {worst:.1%} or less)")
 
     # Uncompressed bits into a monochrome bitmap.
     rows, ys = [], []

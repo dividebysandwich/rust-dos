@@ -108,16 +108,16 @@ pub struct Model {
     /// A code of RLE codes passed over below the part a call draws to
     /// the window (`skip`).
     skip: f64,
-    /// A StretchDIBits that scales, in place of `draw`: fixed, a source
-    /// pixel read for each line drawn, and a pixel drawn (`scale`), as
-    /// fitted to the cases to the window. One into a bitmap takes them
-    /// too, which only the 486 at 8 and 16 bits a pixel bears out: there
-    /// the logs' `*_scale_stretch_*_to_*` cases come within 15% once the
-    /// step is taken off, but for 104x40 to 416x160, two lines taller
-    /// than the bitmap, which took 1.5 and 4.9 times as much. Without
-    /// that case, the Pentium II at 8 and 16 bits took 46 to 88% of what
-    /// these give, and both machines at 32 bits 1.4 to 4.8 times as much.
+    /// A StretchDIBits that scales to the window, in place of `draw`:
+    /// fixed, a source pixel read for each line drawn, and a pixel drawn
+    /// (`fit_wfw.py`'s `scale`).
     scale: [f64; 3],
+    /// The same into a bitmap (`scale_bitmap`), from the same scalings
+    /// but 104x40 to 416x160, which the bitmap of 416x158 clips and which
+    /// took 1.5 to 4.9 times what the others give. It misses the cases
+    /// by 1.4 to 9.5% at 8 and 16 bits a pixel, and by up to 32% at 32
+    /// bits on both machines, where no such fit came closer (#4741).
+    scale_bitmap: [f64; 3],
     /// Uncompressed bits into a monochrome bitmap: a call, a colour of
     /// the table, a line, and a pixel of 1, 4 and 8 bits (`mono`).
     mono: Mono,
@@ -154,6 +154,7 @@ const I486_8: Model = Model {
     ],
     skip: 293.0,
     scale: [193_700.0, 158.8, 302.4],
+    scale_bitmap: [132_700.0, 146.4, 281.5],
     mono: Mono {
         call: 57_267.7,
         color: 1_755.8,
@@ -185,6 +186,7 @@ const I486_16: Model = Model {
     ],
     skip: 292.0,
     scale: [106_800.0, 173.0, 191.4],
+    scale_bitmap: [177_800.0, 429.3, 130.9],
     mono: Mono {
         call: 43_433.4,
         color: 594.8,
@@ -216,6 +218,7 @@ const I486_32: Model = Model {
     ],
     skip: 292.0,
     scale: [14_200.0, 195.7, 282.2],
+    scale_bitmap: [6_368_700.0, 2_012.2, 364.6],
     mono: Mono {
         call: 43_513.4,
         color: 595.0,
@@ -248,6 +251,7 @@ const PENTIUM_II_8: Model = Model {
     ],
     skip: 26.4,
     scale: [20_900.0, 15.3, 88.9],
+    scale_bitmap: [4_300.0, 13.1, 18.4],
     mono: Mono {
         call: 4_766.8,
         color: 136.6,
@@ -279,6 +283,7 @@ const PENTIUM_II_16: Model = Model {
     ],
     skip: 26.7,
     scale: [37_100.0, 42.4, 28.2],
+    scale_bitmap: [92_000.0, 19.7, 7.3],
     mono: Mono {
         call: 3_482.7,
         color: 37.0,
@@ -310,6 +315,7 @@ const PENTIUM_II_32: Model = Model {
     ],
     skip: 29.9,
     scale: [87_800.0, 0.9, 67.1],
+    scale_bitmap: [528_400.0, 154.4, 21.0],
     mono: Mono {
         call: 3_485.6,
         color: 37.0,
@@ -496,8 +502,12 @@ impl Model {
             }
             _ => 0.0,
         };
-        let draw = if d.scaled && d.draw != Draw::ToWindow {
-            let [fixed, read, pixel] = self.scale;
+        let scale = match d.draw {
+            Draw::Stretch => Some(self.scale_bitmap),
+            Draw::StretchWindow => Some(self.scale),
+            Draw::ToWindow => None,
+        };
+        let draw = if let (true, Some([fixed, read, pixel])) = (d.scaled, scale) {
             fixed + read * f64::from(d.height) * f64::from(d.cols) + pixel * d.pixels as f64
         } else {
             let [fixed, rle_px, rgb_px] = self.draw[d.draw as usize];
@@ -917,24 +927,29 @@ mod tests {
 
     /// StretchDIBits that scales takes a cost a source pixel read for each
     /// line drawn and one a pixel drawn: 8-bit bits of 96x48 to 192x96 took
-    /// 25.3 ms to the window, 104x40 to 416x160 44.0 ms (`rgb8_scale_*` of
+    /// 25.3 ms to the window and 23.6 ms into a bitmap, 104x40 to 416x160
+    /// 44.0 ms to the window (`rgb8_scale_*` of
     /// `u-486-trio64-w16-8-wfw311.txt`).
     #[test]
     fn stretch_dibits_that_scales_takes_its_own_time() {
         let m = &I486_8;
         let default = static_colors().to_vec();
-        for (sw, sh, dw, dh, ms) in [(96, 48, 192, 96, 25.3), (104, 40, 416, 160, 44.0)] {
+        for (draw, target, sw, sh, dw, dh, ms) in [
+            (Draw::StretchWindow, "stretched", 96, 48, 192, 96, 25.3),
+            (Draw::StretchWindow, "stretched", 104, 40, 416, 160, 44.0),
+            (Draw::Stretch, "memory", 96, 48, 192, 96, 23.625),
+        ] {
             let bits = info(sw, sh, 8, BI_RGB, table(256));
             let d = Drawing {
                 width: dw,
                 height: dh,
                 pixels: u64::from(dw) * u64::from(dh),
                 scaled: true,
-                ..whole(Draw::StretchWindow, sw as u32, sh as u32)
+                ..whole(draw, sw as u32, sh as u32)
             };
             let ns = m.drawing_ns(&bits, &[], &d, &default).unwrap()
-                + blit("stretched", dw.into(), dh.into());
-            within(ns, ms, 0.02, &format!("{sw}x{sh} to {dw}x{dh}"));
+                + blit(target, dw.into(), dh.into());
+            within(ns, ms, 0.02, &format!("{sw}x{sh} to {dw}x{dh}, {draw:?}"));
         }
     }
 
