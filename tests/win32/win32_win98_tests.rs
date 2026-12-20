@@ -135,6 +135,25 @@ fn printed(cpu: &Cpu) -> String {
 
 use WindowsVersion::{Win95, Win98, Win98Se};
 
+/// Check StackBase minus ESP as measured by probe-win98-entry-stack
+/// on Windows 98 SE. Also check that our existing return address still
+/// works. Earlier versions keep their old layout.
+#[test]
+fn process_entry_leaves_the_windows_98_se_startup_frame() {
+    for (version, distance) in [(Win98Se, 452), (Win98, 4), (Win95, 4)] {
+        let exe = program(&[], &[0], |a, _| {
+            a.mov(eax, dword_ptr(4).fs())?;
+            a.sub(eax, esp)?;
+            a.cmp(eax, distance)?;
+            a.sete(al)?;
+            a.movzx(eax, al)?;
+            a.imul_3(eax, eax, 37)?;
+            a.ret()
+        });
+        assert_eq!(run(version, "entry_frame", exe).0, 37);
+    }
+}
+
 /// A program that ends with GetVersion's value shifted right by `shift`.
 fn get_version(shift: u32) -> Vec<u8> {
     let imports: &[(&str, &[&str])] = &[("KERNEL32.DLL", &["GetVersion"])];

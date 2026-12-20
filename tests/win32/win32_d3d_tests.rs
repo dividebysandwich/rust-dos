@@ -6128,3 +6128,56 @@ fn the_rgb_device_biases_depth() {
     assert_rgb(&p, 16, 30, [255, 0, 0], 0);
     assert_rgb(&p, 48, 30, [0, 255, 0], 0);
 }
+
+// Windows 98 SE, fixtures/probe-d3drm-device. The wrapper keeps the
+// immediate device alive after the caller releases its own reference.
+#[test]
+fn retained_device_keeps_the_immediate_device_and_reports_target_size() {
+    const ROOT: u32 = 0x40;
+    const ROOT2: u32 = 0x44;
+    const WRAPPER: u32 = 0x48;
+    const RETURNED: u32 = 0x4c;
+    const IID_ROOT2: u32 = 0x190;
+    let mut d = data();
+    guid(
+        &mut d,
+        IID_ROOT2,
+        0x4516_ecc8,
+        0x8f20,
+        0x11d0,
+        [0x9b, 0x6d, 0, 0, 0xc0, 0x78, 0x1b, 0xc3],
+    );
+    rgb_guid(&mut d, CARD_GUID);
+    target_desc(&mut d, DESC, 108, 160, 80);
+    let caps = DDSCAPS_OFFSCREENPLAIN | DDSCAPS_3DDEVICE | DDSCAPS_SYSTEMMEMORY;
+    put32(&mut d, DESC + 0x68, caps);
+    let imports = [USER32, DDRAW, ("D3DRM.DLL", &["Direct3DRMCreate"][..])];
+    let (exe, base) = program(&imports, &d, |a, l| {
+        let mut c = Calls { next: 0 };
+        start(a, l, &mut c, false, false)?;
+        c.api(a, l, 3, &[Arg::At(ROOT)])?;
+        let args = [Arg::At(IID_ROOT2), Arg::At(ROOT2)];
+        c.com(a, l, ROOT, QUERY_INTERFACE, &args)?;
+        let args = [Arg::At(IID_D3D2), Arg::At(D3D)];
+        c.com(a, l, DD, QUERY_INTERFACE, &args)?;
+        let args = [Arg::At(DESC), Arg::At(TARGET), Arg::I(0)];
+        c.com(a, l, DD, DD_CREATE_SURFACE, &args)?;
+        let args = [Arg::At(CARD_GUID), Arg::Val(TARGET), Arg::At(DEVICE)];
+        c.com(a, l, D3D, D3D2_CREATE_DEVICE, &args)?;
+        let args = [Arg::Val(D3D), Arg::Val(DEVICE), Arg::At(WRAPPER)];
+        c.com(a, l, ROOT2, 16, &args)?;
+        c.com(a, l, DEVICE, 2, &[])?;
+        c.com(a, l, WRAPPER, 27, &[])?;
+        c.com(a, l, WRAPPER, 26, &[])?;
+        c.com(a, l, WRAPPER, 38, &[Arg::At(RETURNED)])?;
+        c.com(a, l, WRAPPER, 2, &[])?;
+        c.com(a, l, RETURNED, 2, &[])?;
+        finish(a, l)
+    });
+    let mut cpu = machine("retained_device", exe);
+    run_until_done(&mut cpu, base);
+    let r = results(&cpu, base, 16);
+    assert_eq!(&r[1..10], &[0; 9], "{r:X?}");
+    assert_eq!(&r[10..], &[2, 160, 80, 0, 0, 0]);
+    assert_eq!(peek(&cpu, base + DEVICE), peek(&cpu, base + RETURNED));
+}

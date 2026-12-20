@@ -2574,6 +2574,24 @@ fn mfc42_class_initializers_prepend_runtime_classes_to_the_module() {
             a.mov(esi, eax)?;
             a.cmp(dword_ptr(esi + 32), 0)?;
             a.jne(failed)?;
+            // An empty extension gets no class or factory list.
+            resolve(a, 1182)?;
+            for _ in 0..5 {
+                a.push(0)?;
+            }
+            a.mov(ebp, esp)?;
+            a.push(edi)?;
+            a.push(ebp)?;
+            a.call(eax)?;
+            a.cmp(esp, ebp)?;
+            a.jne(failed)?;
+            a.cmp(eax, 1)?;
+            a.jne(failed)?;
+            for offset in [12, 16] {
+                a.cmp(dword_ptr(ebp + offset), 0)?;
+                a.jne(failed)?;
+            }
+            a.add(esp, 20)?;
             resolve(a, 266)?;
             a.mov(ebx, eax)?;
             for _ in 0..14 {
@@ -2618,6 +2636,41 @@ fn mfc42_class_initializers_prepend_runtime_classes_to_the_module() {
             }
             a.cmp(dword_ptr(ebp + 44), ebp)?;
             a.jne(failed)?;
+            // The extension takes both descriptors in order and keeps
+            // them on a second call despite the now empty module list.
+            resolve(a, 1182)?;
+            a.mov(ebx, eax)?;
+            for _ in 0..5 {
+                a.push(0)?;
+            }
+            a.mov(ebp, esp)?;
+            for _ in 0..2 {
+                a.push(edi)?;
+                a.push(ebp)?;
+                a.call(ebx)?;
+                a.cmp(esp, ebp)?;
+                a.jne(failed)?;
+                a.cmp(eax, 1)?;
+                a.jne(failed)?;
+                a.cmp(dword_ptr(ebp), 1)?;
+                a.jne(failed)?;
+                a.cmp(dword_ptr(ebp + 4), edi)?;
+                a.jne(failed)?;
+                a.cmp(dword_ptr(ebp + 8), edi)?;
+                a.jne(failed)?;
+                a.cmp(dword_ptr(ebp + 16), 0)?;
+                a.jne(failed)?;
+                a.cmp(dword_ptr(esi + 32), 0)?;
+                a.jne(failed)?;
+                a.lea(eax, ptr(ebp + 44))?;
+                a.cmp(dword_ptr(ebp + 12), eax)?;
+                a.jne(failed)?;
+                a.lea(ecx, ptr(ebp + 20))?;
+                a.cmp(dword_ptr(eax + 20), ecx)?;
+                a.jne(failed)?;
+                a.cmp(dword_ptr(ecx + 20), 0)?;
+                a.jne(failed)?;
+            }
             a.push(37)?;
             a.call(l.import("ExitProcess"))?;
             a.set_label(&mut failed)?;
@@ -3102,6 +3155,84 @@ fn d3drm_second_interface_can_reacquire_the_released_first() {
         },
     );
     assert_eq!(run("d3drm_identity", None, &[], exe), 63);
+}
+
+// See fixtures/probe-d3drm-defaults. LEGO Island starts with 32
+// shades. Windows also accepts zero for either default.
+#[test]
+fn d3drm_texture_defaults_accept_zero_and_island_shade_count() {
+    let mut data = [0u8; 36];
+    data[..16].copy_from_slice(&[
+        0xc8, 0xec, 0x16, 0x45, 0x20, 0x8f, 0xd0, 0x11, 0x9b, 0x6d, 0, 0, 0xc0, 0x78, 0x1b, 0xc3,
+    ]);
+    data[24..34].copy_from_slice(b"D3DRM.DLL\0");
+    let exe = program(
+        &[
+            ("D3DRM.DLL", &["Direct3DRMCreate"]),
+            ("KERNEL32.DLL", &["GetModuleHandleA", "ExitProcess"]),
+        ],
+        &data,
+        |a, l| {
+            let mut done = a.create_label();
+            a.xor(ebx, ebx)?;
+            // Read the mapped PE32 BaseOfData. The defaults follow
+            // three eight-byte slots for the seed and two owners.
+            call(a, l.import("GetModuleHandleA"), &[l.at(24)])?;
+            a.mov(edx, dword_ptr(eax + 0x3c))?;
+            a.mov(ebp, dword_ptr(eax + edx + 24 + 24))?;
+            a.add(ebp, eax)?;
+            let verify = |a: &mut CodeAssembler, colors: i32, shades: i32| {
+                a.cmp(dword_ptr(ebp + 24), colors ^ 8)?;
+                a.jne(done)?;
+                a.cmp(dword_ptr(ebp + 28), shades ^ 16)?;
+                a.jne(done)
+            };
+            call(a, l.import("Direct3DRMCreate"), &[l.at(16)])?;
+            a.mov(esi, dword_ptr(l.at(16) as u64))?;
+            a.mov(edx, dword_ptr(esi))?;
+            a.push(l.at(20) as i32)?;
+            a.push(l.at(0) as i32)?; // IID_IDirect3DRM2
+            a.push(esi)?;
+            a.call(dword_ptr(edx))?;
+            a.test(eax, eax)?;
+            a.jnz(done)?;
+            a.mov(edi, dword_ptr(l.at(20) as u64))?;
+            verify(a, 8, 16)?;
+            for (root, slot, value, colors, shades) in [
+                (esi, 29, 32, 8, 32),
+                (edi, 28, 0, 0, 32),
+                (esi, 29, 0, 0, 0),
+                (edi, 28, 512, 512, 0),
+                (edi, 29, 33, 512, 33),
+            ] {
+                a.push(value)?;
+                a.push(root)?;
+                a.mov(edx, dword_ptr(root))?;
+                a.call(dword_ptr(edx + slot * 4))?;
+                a.test(eax, eax)?;
+                a.jnz(done)?;
+                verify(a, colors, shades)?;
+            }
+            for root in [edi, esi] {
+                a.push(root)?;
+                a.mov(edx, dword_ptr(root))?;
+                a.call(dword_ptr(edx + 8))?;
+            }
+            call(a, l.import("Direct3DRMCreate"), &[l.at(16)])?;
+            a.test(eax, eax)?;
+            a.jnz(done)?;
+            verify(a, 512, 33)?;
+            a.mov(esi, dword_ptr(l.at(16) as u64))?;
+            a.push(esi)?;
+            a.mov(edx, dword_ptr(esi))?;
+            a.call(dword_ptr(edx + 8))?;
+            a.inc(ebx)?;
+            a.set_label(&mut done)?;
+            a.push(ebx)?;
+            a.call(l.import("ExitProcess"))
+        },
+    );
+    assert_eq!(run("d3drm_defaults", None, &[], exe), 1);
 }
 
 // Windows 98 SE, fixtures/probe-d3drm-frames. The parent owns a
