@@ -2698,11 +2698,14 @@ writes uses the new names. The `rust-dos run` option `--win32` is now
   key is held, up to ten times the game's speed after two and a half
   seconds. Letting the key go leaves the game paused there, with how far
   back it went on the screen. The next key, mouse click or gamepad
-  button resumes it and reaches the game as well; moving the mouse
-  doesn't, nor do Ctrl, Alt and Shift on their own. Holding Alt+F11
-  again goes further back. The settings window and the other hotkeys
-  work in the pause and leave it paused, but for loading a save state
-  or resetting the machine. `rewind_memory` is the memory the states
+  button resumes it and reaches the game as well. Moving the mouse
+  doesn't, nor do Ctrl, Alt and Shift on their own, nor Select while
+  `pad_menu_hold` or `pad_keyboard_hold` is on; with `mouse_menu_hold`,
+  a right click resumes as it comes up, without reaching the game.
+  Holding Alt+F11 again goes further back. The settings window and the
+  other hotkeys work in the pause and leave it paused, but for loading
+  a save state or resetting the machine. In a LAN room the game goes on
+  as soon as the key comes up. `rewind_memory` is the memory the states
   may take in MB (256 by default; 16 to 4096): each state takes only
   what changed since the one after it, so a game that changes little
   goes back a long way. The states start over when a game starts or

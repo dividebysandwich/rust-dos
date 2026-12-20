@@ -27,9 +27,10 @@ pub const TOP_SPEED: f64 = 10.0;
 /// 4x, 6.3x, 10x every half second), so it speeds up evenly to the eye.
 pub const RAMP: Duration = Duration::from_millis(2500);
 
-/// The emulated time a step at the oldest state waits for, as there is
-/// no step before it to measure: the time between rewind's states.
-pub const FALLBACK_GAP_NS: u64 = 500_000_000;
+/// How much earlier than due a step may go: a quarter of a 60 Hz frame,
+/// so that a step due every third frame isn't put off to the fourth when
+/// the frame's check comes a moment early.
+pub const EARLY: Duration = Duration::from_millis(4);
 
 /// The speed of going back, in seconds of the game a second, with the
 /// key held for `held`.
@@ -76,6 +77,13 @@ pub struct RewindHold {
     shown_ns: u64,
     /// The emulated time the last step went back.
     gap_ns: u64,
+    /// The emulated time between rewind's states: what the first step of
+    /// a hold waits for at least, as it goes back only to the last state
+    /// taken, which may be a moment old, and what a step at the oldest
+    /// state waits for before there is one to measure.
+    interval_ns: u64,
+    /// The next step is the first since rewinding started.
+    first: bool,
     /// When the key went down.
     pressed: Instant,
     /// When the next step is due; none for at once.
@@ -85,12 +93,16 @@ pub struct RewindHold {
 }
 
 impl RewindHold {
-    pub fn new() -> Self {
+    /// Rewinding through states taken `interval_ns` of emulated time
+    /// apart.
+    pub fn new(interval_ns: u64) -> Self {
         RewindHold {
             phase: Phase::Off,
             started_ns: 0,
             shown_ns: 0,
-            gap_ns: FALLBACK_GAP_NS,
+            gap_ns: interval_ns,
+            interval_ns,
+            first: false,
             pressed: Instant::now(),
             next_step: None,
             pad_buttons: 0,
@@ -106,7 +118,8 @@ impl RewindHold {
             Phase::Off => {
                 self.started_ns = now_ns;
                 self.shown_ns = now_ns;
-                self.gap_ns = FALLBACK_GAP_NS;
+                self.gap_ns = self.interval_ns;
+                self.first = true;
                 Press::Started
             }
         };
@@ -118,19 +131,31 @@ impl RewindHold {
 
     /// Whether a step back is due in this frame, at `now`.
     pub fn due(&self, now: Instant) -> bool {
-        self.phase == Phase::Holding && self.next_step.is_none_or(|at| now >= at)
+        self.phase == Phase::Holding && self.next_step.is_none_or(|at| now + EARLY >= at)
     }
 
     /// A step went back, at `now`, to the state of emulated time `at_ns`;
     /// with none, the oldest state is shown already. The next waits for
-    /// the emulated time this one went back, at the speed of the hold.
+    /// the emulated time this one went back, at the speed of the hold,
+    /// counted from when this one was due, so that steps keep to an even
+    /// beat of frames, unless that is a wait or more ago.
     pub fn stepped(&mut self, now: Instant, at_ns: Option<u64>) {
+        let mut gap_ns = self.gap_ns;
         if let Some(at_ns) = at_ns {
-            self.gap_ns = self.shown_ns.saturating_sub(at_ns);
+            gap_ns = self.shown_ns.saturating_sub(at_ns);
+            self.gap_ns = gap_ns;
             self.shown_ns = at_ns;
+            if std::mem::take(&mut self.first) {
+                gap_ns = gap_ns.max(self.interval_ns);
+            }
         }
         let held = now.saturating_duration_since(self.pressed);
-        self.next_step = Some(now + step_delay(held, self.gap_ns));
+        let delay = step_delay(held, gap_ns);
+        let base = self
+            .next_step
+            .filter(|&at| now.saturating_duration_since(at) < delay)
+            .unwrap_or(now);
+        self.next_step = Some(base + delay);
     }
 
     /// Rewind's key came up: the machine stays paused on the state
@@ -160,11 +185,13 @@ impl RewindHold {
 
     /// The gamepads hold `buttons` (a bit each) now: whether one went down
     /// since the last look while paused, which resumes the machine. A
-    /// button held since before the pause doesn't.
-    pub fn pad_pressed(&mut self, buttons: u32) -> bool {
-        let new = buttons & !self.pad_buttons;
+    /// button held since before the pause doesn't, nor do the buttons of
+    /// `holds`, which begin a hold that opens the settings window or the
+    /// on-screen keyboard, nor others while one of those is held.
+    pub fn pad_pressed(&mut self, buttons: u32, holds: u32) -> bool {
+        let new = buttons & !self.pad_buttons & !holds;
         self.pad_buttons = buttons;
-        self.phase == Phase::Paused && new != 0
+        self.phase == Phase::Paused && new != 0 && buttons & holds == 0
     }
 
     pub fn holding(&self) -> bool {
@@ -193,12 +220,6 @@ impl RewindHold {
                 self.back_secs()
             )
         })
-    }
-}
-
-impl Default for RewindHold {
-    fn default() -> Self {
-        Self::new()
     }
 }
 
@@ -256,20 +277,60 @@ mod tests {
     #[test]
     fn steps_wait_for_the_time_they_went_back() {
         let t0 = Instant::now();
-        let mut hold = RewindHold::new();
+        let mut hold = RewindHold::new(HALF_SECOND);
         assert_eq!(hold.press(10 * HALF_SECOND, t0), Press::Started);
         assert!(hold.due(t0), "the first step goes at once");
         hold.stepped(t0, Some(9 * HALF_SECOND));
-        assert!(!hold.due(t0 + ms(499)));
+        assert!(!hold.due(t0 + ms(490)));
         assert!(hold.due(t0 + ms(500)));
         let t1 = t0 + ms(500);
         hold.stepped(t1, Some(9 * HALF_SECOND - 300_000_000));
         let wait = step_delay(ms(500), 300_000_000);
-        assert!(!hold.due(t1 + wait - ms(1)));
+        assert!(!hold.due(t1 + wait - ms(10)));
         assert!(hold.due(t1 + wait));
         hold.stepped(t1 + wait, None);
         assert!(hold.due(t1 + wait + step_delay(ms(500) + wait, 300_000_000)));
         assert!((hold.back_secs() - 0.8).abs() < 1e-9);
+    }
+
+    // The first step goes back only to the last state taken, which may
+    // be a moment old: it waits for a whole interval all the same, or the
+    // second step, a whole interval back, followed at once.
+    #[test]
+    fn the_first_step_waits_a_whole_interval() {
+        for interval in [HALF_SECOND, TWO_SECONDS] {
+            let t0 = Instant::now();
+            let mut hold = RewindHold::new(interval);
+            hold.press(10 * interval, t0);
+            hold.stepped(t0, Some(10 * interval - 20_000_000));
+            assert!(!hold.due(t0 + step_delay(ms(0), interval) - ms(10)));
+            assert!(hold.due(t0 + step_delay(ms(0), interval)));
+        }
+    }
+
+    // At top speed with states half a second apart, a step was put off
+    // to the fourth frame whenever the third frame's check came a moment
+    // earlier in its frame than the last step's: steps keep to every
+    // third 60 Hz frame however the checks fall within their frames.
+    #[test]
+    fn steps_at_top_speed_keep_to_every_third_frame() {
+        let t0 = Instant::now();
+        let mut hold = RewindHold::new(HALF_SECOND);
+        hold.press(1000 * HALF_SECOND, t0);
+        let frame = Duration::from_micros(16_667);
+        let mut at = 1000 * HALF_SECOND;
+        let mut steps = Vec::new();
+        for n in 300..420u32 {
+            // Checks come up to 3 ms apart in their frames.
+            let now = t0 + frame * n + Duration::from_micros((n as u64 * 7919) % 3000);
+            if hold.due(now) {
+                at -= HALF_SECOND;
+                hold.stepped(now, Some(at));
+                steps.push(n);
+            }
+        }
+        let gaps: Vec<u32> = steps.windows(2).map(|w| w[1] - w[0]).collect();
+        assert!(gaps.iter().skip(1).all(|&g| g == 3), "{:?}", gaps);
     }
 
     // Letting go used to resume the game at once; it pauses instead, and
@@ -277,7 +338,7 @@ mod tests {
     #[test]
     fn letting_go_pauses_and_holding_again_goes_on() {
         let t0 = Instant::now();
-        let mut hold = RewindHold::new();
+        let mut hold = RewindHold::new(HALF_SECOND);
         assert!(!hold.release(), "not held");
         hold.press(4 * HALF_SECOND, t0);
         assert_eq!(hold.press(4 * HALF_SECOND, t0), Press::Held);
@@ -293,7 +354,7 @@ mod tests {
         assert_eq!(hold.started_ns(), 4 * HALF_SECOND);
         assert!(hold.due(t1), "the first step goes at once");
         hold.stepped(t1, Some(2 * HALF_SECOND));
-        assert!(!hold.due(t1 + ms(499)), "the speed starts over");
+        assert!(!hold.due(t1 + ms(490)), "the speed starts over");
         assert!(hold.release());
         assert_eq!(hold.back_secs(), 1.0);
         assert!(hold.resume());
@@ -304,18 +365,36 @@ mod tests {
     // since before it, nor buttons while holding the key.
     #[test]
     fn a_new_pad_button_resumes() {
-        let mut hold = RewindHold::new();
+        let mut hold = RewindHold::new(HALF_SECOND);
         hold.press(HALF_SECOND, Instant::now());
-        assert!(!hold.pad_pressed(0b01), "holding, not paused");
+        assert!(!hold.pad_pressed(0b01, 0), "holding, not paused");
         hold.release();
-        assert!(!hold.pad_pressed(0b01), "held since before the pause");
-        assert!(!hold.pad_pressed(0b00), "a release");
-        assert!(hold.pad_pressed(0b10));
+        assert!(!hold.pad_pressed(0b01, 0), "held since before the pause");
+        assert!(!hold.pad_pressed(0b00, 0), "a release");
+        assert!(hold.pad_pressed(0b10, 0));
+    }
+
+    // Select and Start held for a second open the settings window: their
+    // first press resumed the game, which then played them for a second.
+    // Select, and any button while it is held, leave the pause alone.
+    #[test]
+    fn the_buttons_of_a_hold_dont_resume() {
+        let select = 0b100;
+        let mut hold = RewindHold::new(HALF_SECOND);
+        hold.press(HALF_SECOND, Instant::now());
+        hold.release();
+        assert!(!hold.pad_pressed(select, select));
+        assert!(
+            !hold.pad_pressed(select | 0b1, select),
+            "Start with Select held"
+        );
+        assert!(!hold.pad_pressed(0, select));
+        assert!(hold.pad_pressed(0b1, select));
     }
 
     #[test]
     fn a_load_ends_rewinding() {
-        let mut hold = RewindHold::new();
+        let mut hold = RewindHold::new(HALF_SECOND);
         hold.press(HALF_SECOND, Instant::now());
         hold.release();
         hold.cancel();

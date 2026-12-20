@@ -72,7 +72,7 @@ use rust_dos::win32::installed::Request;
 use crate::args::{Args, Command};
 use crate::config_file::{Saved, config_warning, games_dir, load_config, mounted_drives};
 use crate::input::{
-    CAPTURED, apply_keyboard_layout, chord_key, match_host_input, pad_snapshot, pad_state, play_remote_pad, release_hotkey_mods, release_input, sdl_button_to_index, step_autoinput,
+    CAPTURED, apply_keyboard_layout, chord_key, forget_hotkey_mods, match_host_input, pad_snapshot, pad_state, play_remote_pad, release_hotkey_mods, release_input, sdl_button_to_index, step_autoinput,
     sync_locks, ui_key,
 };
 use crate::main_host::MainHost;
@@ -591,7 +591,7 @@ fn main() -> Result<ExitCode, String> {
     let rewinder = savestate::rewind::Rewinder::start(settings.rewind_memory << 20);
     let mut rewind_memory = settings.rewind_memory;
     let mut next_capture = (0u64, std::time::Instant::now());
-    let mut rewinding = rust_dos::rewind_hold::RewindHold::new();
+    let mut rewinding = rust_dos::rewind_hold::RewindHold::new(REWIND_INTERVAL_NS);
     let mut rewind_of: (Option<String>, Hardware, bool) = (None, machine.clone(), settings.rewind);
     let (state_done, state_results) = std::sync::mpsc::channel::<Result<String, String>>();
     // A slot's save or load from its hotkey, which waits for a frame that
@@ -703,12 +703,13 @@ fn main() -> Result<ExitCode, String> {
         };
     }
     // Where a key of the on-screen keyboard goes: the settings window
-    // while it is open, else the machine unless it is paused.
+    // while it is open, else the machine unless it is paused (a click on
+    // a key ends the pause after rewinding first, as other clicks do).
     macro_rules! osk_target {
         () => {
             if ui.is_open() {
                 rust_dos::config_ui::osk::Target::Ui
-            } else if paused || dbg.paused {
+            } else if paused || dbg.paused || rewinding.paused() {
                 rust_dos::config_ui::osk::Target::None
             } else {
                 rust_dos::config_ui::osk::Target::Machine
@@ -803,6 +804,9 @@ fn main() -> Result<ExitCode, String> {
     let mut pointer_hidden = false;
     // A click the 3D scene took, whose release the machine doesn't see.
     let mut swallowed_click = false;
+    // The right button went down in the pause after rewinding, with
+    // `mouse_menu_hold`: its release ends the pause.
+    let mut right_in_rewind_pause = false;
     let mut last_steer = std::time::Instant::now();
     // Ctrl+Shift held over the 3D scene: the mouse and Q, E and Home fly
     // its camera, and the machine doesn't see them.
@@ -811,17 +815,6 @@ fn main() -> Result<ExitCode, String> {
             display.every_frame() && {
                 let keys = sdl_context.keyboard().mod_state();
                 keys.intersects(Mod::LCTRLMOD | Mod::RCTRLMOD) && keys.intersects(Mod::LSHIFTMOD | Mod::RSHIFTMOD)
-            }
-        };
-    }
-    // Rewind's key let go, or the window lost the keyboard while it was
-    // held: the machine stays paused on the state reached, which the debug
-    // server's journal and the achievements take now.
-    macro_rules! pause_rewind {
-        () => {
-            if rewinding.release() {
-                dbg.state_loaded_elsewhere(&cpu, "rewind");
-                achievements.reset();
             }
         };
     }
@@ -836,6 +829,21 @@ fn main() -> Result<ExitCode, String> {
                 pacer.rebase(&mut cpu.bus, std::time::Instant::now());
                 osd.clear_lasting();
                 next_capture = (cpu.bus.clock.now_ns() + REWIND_INTERVAL_NS, std::time::Instant::now());
+            }
+        };
+    }
+    // Rewind's key let go, or the window lost the keyboard while it was
+    // held: the machine stays paused on the state reached, which the debug
+    // server's journal and the achievements take now. In a LAN room it
+    // goes on at once, as the others' games would wait for it, or drop it.
+    macro_rules! pause_rewind {
+        () => {
+            if rewinding.release() {
+                dbg.state_loaded_elsewhere(&cpu, "rewind");
+                achievements.reset();
+                if cpu.bus.net.status().joined().is_some() {
+                    resume_rewind!();
+                }
             }
         };
     }
@@ -1281,7 +1289,12 @@ fn main() -> Result<ExitCode, String> {
                                 // end gives the machine those the host
                                 // holds then (`match_host_input`), but for
                                 // the hotkey's own modifiers.
-                                release_hotkey_mods(&mut cpu, &mut held, &mut dbg, (ctrl, alt, shift));
+                                // In the pause, the machine didn't get them.
+                                if rewinding.paused() {
+                                    forget_hotkey_mods(&mut held, (ctrl, alt, shift));
+                                } else {
+                                    release_hotkey_mods(&mut cpu, &mut held, &mut dbg, (ctrl, alt, shift));
+                                }
                                 let now = cpu.bus.clock.now_ns();
                                 let press = rewinding.press(now, std::time::Instant::now());
                                 if press == rust_dos::rewind_hold::Press::Started {
@@ -1464,7 +1477,10 @@ fn main() -> Result<ExitCode, String> {
                     // the machine, but for Ctrl, Alt, Shift and the
                     // Windows keys alone: they go down before the rewind
                     // key held again, and before the key that resumes with
-                    // them held (`match_host_input` keeps them down).
+                    // them held. They are held for the machine without
+                    // reaching it, and the pause's end presses those still
+                    // held (`match_host_input`), so a modifier tapped in
+                    // the pause doesn't reach the game.
                     let modifier = matches!(
                         scancode,
                         Scancode::LCtrl
@@ -1476,9 +1492,13 @@ fn main() -> Result<ExitCode, String> {
                             | Scancode::LGui
                             | Scancode::RGui
                     );
-                    if !modifier {
-                        resume_rewind!();
+                    if rewinding.paused() && modifier {
+                        if let Some(key) = sdl_keys::pc_scan(scancode) {
+                            held.insert(scancode, key);
+                        }
+                        continue;
                     }
+                    resume_rewind!();
 
                     // The PC key where the host's key is: its scan code
                     // for programs that read the keyboard themselves, and
@@ -1524,6 +1544,15 @@ fn main() -> Result<ExitCode, String> {
                     // be false again.
                     if ends(Action::Rewind) && rewinding.holding() {
                         pause_rewind!();
+                        continue;
+                    }
+                    // In the pause, a key let go leaves `held` without
+                    // reaching the machine, which the pause's end gives
+                    // the keys still held.
+                    if rewinding.paused() {
+                        if let Some(scancode) = scancode {
+                            held.remove(&scancode);
+                        }
                         continue;
                     }
                     // Only keys the machine saw go down come up for it,
@@ -1610,6 +1639,9 @@ fn main() -> Result<ExitCode, String> {
                 Event::MouseButtonDown { mouse_btn: MouseButton::Left, x, y, .. }
                     if !mouse_captured && osk.hit(display.to_frame(x, y)) =>
                 {
+                    if !ui.is_open() && !paused {
+                        resume_rewind!();
+                    }
                     osk_click = true;
                     let outs = osk.click(display.to_frame(x, y), true, osk_target!());
                     osk_out!(outs);
@@ -1627,6 +1659,8 @@ fn main() -> Result<ExitCode, String> {
                 // The game's mapping can bind the mouse's wheel.
                 Event::MouseWheel { integer_y: y, direction, .. }
                     if y != 0
+                        && !paused
+                        && !rewinding.paused()
                         && padmap.as_mut().is_some_and(|m| {
                             let up = (y > 0) != matches!(direction, MouseWheelDirection::Flipped);
                             m.mouse_wheel(&mut cpu.bus, up)
@@ -1636,7 +1670,10 @@ fn main() -> Result<ExitCode, String> {
                 // mouse isn't captured selects text; a click without a
                 // drag is a click.
                 Event::MouseButtonDown { mouse_btn: MouseButton::Right, x, y, .. }
-                    if !ui.is_open() && !mouse_captured && clipboard.start(&cpu.bus, display.to_frame(x, y)) => {}
+                    if !ui.is_open()
+                        && !mouse_captured
+                        && !rewinding.paused()
+                        && clipboard.start(&cpu.bus, display.to_frame(x, y)) => {}
                 Event::MouseMotion { x, y, .. } if clipboard.dragging() => clipboard.drag(&cpu.bus, display.to_frame(x, y)),
                 Event::MouseButtonUp { mouse_btn: MouseButton::Right, x, y, .. } if clipboard.dragging() => {
                     if clipboard.finish(&cpu.bus, display.to_frame(x, y)) {
@@ -1672,7 +1709,15 @@ fn main() -> Result<ExitCode, String> {
                 // In the pause after rewinding, the mouse's motion doesn't
                 // reach the machine, nor does a button let go: a click
                 // ends the pause (below).
-                Event::MouseMotion { .. } | Event::MouseButtonUp { .. } if rewinding.paused() => {}
+                Event::MouseMotion { .. } if rewinding.paused() => {}
+                Event::MouseButtonUp { mouse_btn, .. } if rewinding.paused() => {
+                    if capturing_click == Some(mouse_btn) {
+                        capturing_click = None;
+                    } else if mouse_btn == MouseButton::Right && std::mem::take(&mut right_in_rewind_pause) && !ui.is_open() {
+                        // A right click that opened no settings window.
+                        resume_rewind!();
+                    }
+                }
 
                 // Captured, the mouse moves the driver's cursor by its
                 // motion; otherwise to where it is on the picture.
@@ -1716,7 +1761,14 @@ fn main() -> Result<ExitCode, String> {
 
                 Event::MouseButtonDown { mouse_btn, x, y, .. } => {
                     // A click ends the pause after rewinding, and goes on
-                    // to the machine.
+                    // to the machine. With `mouse_menu_hold`, the right
+                    // button held opens the settings window, so its click
+                    // ends the pause as it comes up, and the game doesn't
+                    // get it.
+                    if rewinding.paused() && mouse_btn == MouseButton::Right && settings.mouse_menu_hold {
+                        right_in_rewind_pause = true;
+                        continue;
+                    }
                     resume_rewind!();
                     clipboard.clear();
                     // A program using the mouse (`uses_mouse!`: the INT 33h
@@ -1782,7 +1834,7 @@ fn main() -> Result<ExitCode, String> {
                     {
                         ui.click(fx, fy, &mut host!());
                     }
-                } else if !paused {
+                } else if !paused && !rewinding.paused() {
                     if let Some(at) = vr.pointer
                         && vr.pointer != vr_pointer
                     {
@@ -1815,7 +1867,7 @@ fn main() -> Result<ExitCode, String> {
         for key in display.vr_keys() {
             let id = (key.scan, key.extended);
             if key.down {
-                if ui.is_open() || paused {
+                if ui.is_open() || paused || rewinding.paused() {
                     continue;
                 }
                 if let Some(mut input) = autoinput.take() {
@@ -2142,16 +2194,24 @@ fn main() -> Result<ExitCode, String> {
 
         // A gamepad's button pressed ends the pause after rewinding, and goes
         // on to the machine (the pads below play it in this frame), but for
-        // one the settings window or the on-screen keyboard has. A reset
-        // ends it too, as the machine resets as it runs.
+        // one the settings window or the on-screen keyboard has (a press
+        // that closed the window too), and for Select, which begins the
+        // holds that open them, and buttons pressed while it is held. A
+        // reset ends it too, as the machine resets as it runs.
+        let pad_kept = pad_nav.keeps_pad(ui.is_open()) || osk.keeps_pad();
         let pad_buttons = controllers
             .iter()
             .map(|pad| pad_snapshot(pad).buttons)
             .chain(dbg.remote_pad().map(|pad| pad.buttons))
             .chain(vr_pad.map(|pad| pad.buttons))
             .fold(0, |all, buttons| all | buttons);
-        let pad_pressed = rewinding.pad_pressed(pad_buttons);
-        if (pad_pressed && !ui.is_open() && !paused && !osk.keeps_pad()) || cpu.bus.reset_requested {
+        let holds = if settings.pad_menu_hold || settings.pad_keyboard_hold {
+            rust_dos::padmap::input_bit("select").unwrap_or(0)
+        } else {
+            0
+        };
+        let pad_pressed = rewinding.pad_pressed(pad_buttons, holds);
+        if (pad_pressed && !ui.is_open() && !paused && !pad_kept) || cpu.bus.reset_requested {
             resume_rewind!();
         }
         // Run the emulated machine up to the wall clock. Emulated time is
@@ -2220,9 +2280,8 @@ fn main() -> Result<ExitCode, String> {
             let scale = video::overlay::frame_motion_to_mouse(&cpu.bus, &cached_frame, (speed, speed));
             mapper.set_stick_mouse_scale(scale);
         }
-        // While the window has the first pad (see above), the machine sees
-        // none of its inputs, nor those of the second pad.
-        let pad_kept = pad_nav.keeps_pad(ui.is_open()) || osk.keeps_pad();
+        // While the window has the first pad (`pad_kept`, above), the
+        // machine sees none of its inputs, nor those of the second pad.
         let mut wheel_view: Option<rust_dos::padmap::WheelView> = None;
         // The debug client's pad, once it has sent pad input, is the first
         // pad, before a VR headset's controllers while they are a gamepad,
