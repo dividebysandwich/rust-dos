@@ -3407,6 +3407,7 @@ The actions, with their keys in the `rust-dos` profile:
 | `sound_overlay` | Show or hide the sound overlay | Ctrl+Shift+A |
 | `sound_visualizer` | Show or hide the sound visualizer | Ctrl+Shift+S |
 | `manuals` | Show or hide the game's manuals | Ctrl+Shift+M |
+| `hotkey_help` | Pause, and show the keys of the actions bound now | Ctrl+Shift+H |
 | `save_state` | Save to the current slot | Ctrl+F1 |
 | `load_state` | Load the current slot | Ctrl+F2 |
 | `next_slot` | Pick the next slot | Ctrl+F3 |
@@ -3440,6 +3441,12 @@ The actions, with their keys in the `rust-dos` profile:
   isn't pressed by Shift+F1.
 * `fast_forward` and `rewind` end when their key comes up, whatever the
   modifiers are by then.
+* `hotkey_help` pauses the machine, as `pause` does, and lists each
+  action's keys as bound now, with the profile and these lines. A key, a
+  click or a gamepad button closes the list and resumes, and doesn't
+  reach the program or do its action; Ctrl, Alt and Shift alone don't
+  close it. Opened while `pause` has the machine paused, it leaves it
+  paused.
 * One key does one thing. A line that binds a key the profile gives
   another action takes it from that action. Of two lines that bind one
   key, the action listed first above keeps it. A key without Ctrl or Alt

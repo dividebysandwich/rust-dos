@@ -688,7 +688,9 @@ pub(crate) fn start_dos(
         check.banner()
     });
     let update = update.as_deref().map(rust_dos::version_check::console_line);
-    let settings_key = config.hotkeys.table().key_text(rust_dos::hotkeys::Action::SettingsWindow);
+    let hotkeys = config.hotkeys.table();
+    let settings_key = hotkeys.key_text(rust_dos::hotkeys::Action::SettingsWindow);
+    let help_key = hotkeys.key_text(rust_dos::hotkeys::Action::HotkeyHelp);
     let mut notes = banner_notes(config, args.no_config);
     if let Some((entry, _, dir)) = startup_game {
         let profile = dir.join(format!("{}.conf", entry.id));
@@ -703,6 +705,7 @@ pub(crate) fn start_dos(
         update,
         commands,
         settings_key,
+        help_key,
     };
     cpu.start_dos();
 }
