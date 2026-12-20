@@ -556,31 +556,35 @@ the probe's printer as `EMFPRBP.EXE` does (its lines are those of
 pixels of a source starting 2 pixels before its bitmap stopped Windows
 98 SE's guest, so `past_rule` leaves it out.
 
-`EMFPRBD.EXE` (`-DDEPTH_ONLY`, `results-depth-win98se-86box.txt`)
-starts on the 16-bit desktop, reads back 64 greys set in a bitmap of
-the screen's format, and draws `DrawDibDraw`'s sweeps into such a
-bitmap and into a bottom-up DIB section. Then it switches the desktop
-to 8, 24 and 32 bits with `ChangeDisplaySettings` and on each reads
-the greys back again, draws icons (not at 8), `StretchDIBits`' calls
-on every target and the sweeps. The S3 ViRGE has no 32-bit mode
-(`DISP_CHANGE_BADMODE`), so that pass is skipped there;
-`results-depth-trio64-win98se-86box.txt` is the same probe on the same
-Windows with the S3 Trio64, which has a 32-bit mode and no 24-bit one.
-Before them, and
-again at 8 and 24 bits (32 on the Trio64), it runs cases the evidence pass of #4509
-asked for: the first probe's `repeats`, `SetDIBitsToDevice` of rows
-the band doesn't have, `DeleteMetaFile` of every stock object,
-`StretchDIBits` into a monochrome bitmap, DIBs of every depth at more
-sizes, the first calls into new DCs after each kind of drawing,
-`DrawDibDraw` of a top-down
-DIB, and at 8 bits what
-`DrawDibDraw` does to the palettes. `results-depth-boot2-win98se-
-86box.txt` is the start of an earlier version's log on another boot,
-up to the end of the `repeats`. The `-run2` to `-run20` logs of each
-card are those of nineteen earlier versions of the probe, newest first
-(`-run20` with only an earlier form of one of `first_more`'s cases,
-the others without its last ones), kept for the
-answers that vary from run to run, counted where they come up.
+`EMFPRBD.EXE` (`-DDEPTH_ONLY`, `results-depth-win98se-86box.txt`) starts
+on the 16-bit desktop, reads back 64 greys set in a bitmap of the
+screen's format, and draws `DrawDibDraw`'s sweeps into such a bitmap and
+into a bottom-up DIB section. Then it switches the desktop to 8, 24 and
+32 bits with `ChangeDisplaySettings` and on each reads the greys back
+again, draws icons (not at 8), `StretchDIBits`' calls on every target
+and the sweeps. The S3 ViRGE has no 32-bit mode (`DISP_CHANGE_BADMODE`),
+so that pass is skipped there; `results-depth-trio64-win98se-86box.txt`
+is the same probe on the same Windows with the S3 Trio64, which has a
+32-bit mode and no 24-bit one. Before them, and again at 8 and 24 bits
+(32 on the Trio64), it runs cases the evidence pass of #4509 asked for:
+the first probe's `repeats`, `SetDIBitsToDevice` of rows the band
+doesn't have, `DeleteMetaFile` of every stock object, `StretchDIBits`
+into a monochrome bitmap, DIBs of every depth at more sizes, the first
+calls into new DCs after each kind of drawing, `DrawDibDraw` of a
+top-down DIB, and at 8 bits what `DrawDibDraw` does to the palettes.
+`results-depth-boot2-win98se-86box.txt` is the start of an earlier
+version's log on another boot, up to the end of the `repeats`. The
+`-run2` to `-run20` logs of each card are those of nineteen earlier
+versions of the probe, newest first (`-run20` with only an earlier form
+of one of `first_more`'s cases, the others without its last ones), kept
+for the answers that vary from run to run, counted where they come up.
+These 39 logs are sections of `results-depth-runs-win98se-86box.txt`,
+each headed by its file's name, which `runs.py` made from them: a run
+keeps every line of a label family (a label's first three words, its
+numbers masked) whose answer differs between any two of a card's logs or
+that the newest log lacks. A family left out gives in every run the same
+line as the newest log at the same place. The whole logs are in commit
+2268cdafa.
 
 - **Bitmaps of the 16-bit desktop** keep 5 bits of each channel, green
   too. `SetDIBitsToDevice` keeps a grey's top 5 bits, and `SetPixel`

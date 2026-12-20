@@ -320,8 +320,8 @@ pub(super) fn scratch_size(data: &[u8]) -> usize {
 /// boots, and one past the end was in 14, ending with error 1064 in 10
 /// of the 16 and with 87 in the others (fixtures/probe-enh-metafile,
 /// "a RECTANGLE record of size" in results-win98se-86box.txt and the
-/// `repeats` of results-depth-win98se-86box.txt and
-/// results-depth-boot2-win98se-86box.txt); this does as most of those
+/// `repeats` of results-depth-win98se-86box.txt and the boot2 section
+/// of results-depth-runs-win98se-86box.txt); this does as most of those
 /// runs did.
 fn records(data: &[u8]) -> impl Iterator<Item = Result<&[u8], u32>> {
     let mut at = dword(data, 4).unwrap_or(0) as usize;
