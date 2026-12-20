@@ -30,7 +30,8 @@ numbers. No game's data is in them.
   the DIB has, color tables that change between targets, and CBM_INIT
   on a DC marked by the 1-bit quirk; `CALPM32.EXE` fewer RLE lines into
   a monochrome bitmap, which can crash, and `CALY16.EXE` Win16's DIB
-  sections.
+  sections. `CALW16.EXE`, `CALS16.EXE`, `CALV16.EXE` and `CALU16.EXE`
+  are for Windows for Workgroups 3.11 (below).
 - `gaps.c` (`GAPS16.EXE`, `GAPS32.EXE`, log `GAPS.LOG`) logs the last
   error, RLE codes into 1-bit sections, blits of deep colors into
   sections, what marks a DC, the largest bitmaps and top-down line counts
@@ -591,8 +592,9 @@ python fit_wfw.py results/486-trio64-w16-wfw311.txt \
   more at 8 bits, and 123 and 184 ns with no fixed cost at 16 and 32.
   The Pentium II's to the window took 94 ns a pixel more at 8 bits.
   `fit_wfw.py`'s `draw` lines take off the blit rust-dos charges for
-  each (`draw.rs`), which leaves the costs a pixel `dib_costs.rs`
-  charges: 111 ns to the window at 8 bits on the 486.
+  each (`draw.rs`): 111 ns a pixel to the window at 8 bits on the 486.
+  The fixed costs and the step in them are those of the next section,
+  whose cases `dib_costs.rs` takes its drawing costs from.
 - A monochrome CreateBitmap (`make_mono_`) took 0.10 to 0.12 ms on the 486
   at 8 and 32 bits, and at 16 bits as much up to 192x96 and 0.47 ms from
   256x255; 0.01 to 0.04 ms on the Pentium II. CreateCompatibleBitmap
@@ -615,9 +617,82 @@ python fit_wfw.py results/486-trio64-w16-wfw311.txt \
   and 3.98 ms at 1x1, 192x96 and 416x158, of 8-bit bits 0.51, 6.56 and
   21.96 ms, of RLE8 codes 1.34, 13.6 and 31.4 ms (`m-486-...`). The
   RLE8 frame took 24.5 ms in `CALW16.EXE`'s run, by about the 7 ms step
-  less; the 8-bit bits took 21.96 ms in both runs. rust-dos keeps
-  Windows 98's time for all of them (#4741).
+  less; the 8-bit bits took 21.96 ms in both runs. `dib_costs.rs`
+  charges uncompressed bits WfW's time from CALV16's cases (below), and
+  keeps Windows 98's for RLE codes.
 
 DIB sections, which `dib_costs.rs` also leaves at Windows 98's time,
 don't exist for Win16 programs on Windows 3.1: CreateDIBSection came
 with Windows 95.
+
+### Parts, bands, stretches and monochrome bitmaps
+
+`CALV16.EXE` (`-dWIN31_MORE`) times what CALW16 left open (#4741), and
+`CALU16.EXE` (`-dWIN31_MORE -dSTRETCHES`) what CALV16's results raised:
+parts of RLE pictures and more scale factors. Both ran on the 486 and
+the Pentium II at 8, 16 and 32 bits a pixel: `v-*-wfw311.txt` and
+`u-*-wfw311.txt`. `run_board.py` sets the depth with `COLOR_FORMAT`:
+
+```sh
+COLOR_FORMAT=16 ./run_board.py v-486-trio64-w16-16-wfw311 MACHINE CALV16 0
+```
+
+The probes read the guest's clock (`timeGetTime`), so their times are
+the emulated machine's, whatever the host does meanwhile: `CALV16.EXE`'s
+RLE8 frame took 27.50 ms on the 486, as `CAL16.EXE`'s had. `fit_wfw.py`
+with the two logs as its third and fourth arguments prints the costs
+`dib_costs.rs` takes from them. On the 486 at 8 bits a pixel:
+
+- SetDIBits of uncompressed 1-, 4- and 8-bit bits at 1x1, 16x16,
+  192x96, 416x158, 16x256 and 128x128 took a fixed cost, one a line and
+  one a pixel within 0.1% (`rgb*_set_*`): 0.09, 0.50 and 7.47 ms at 1x1,
+  the colour table's time, and 355, 389 and 397 ns a pixel, which
+  `dib_costs.rs` already charged from 416x158 alone. So did the other
+  depths and the Pentium II.
+- RLE codes of fewer lines took the same time from scan 0 and from past
+  it: 17.5 ms for 79 lines of the RLE8 frame either way, 8.5 ms for 8
+  (`rle8_set_*`), as in a band to the window, 5.0 ms more for 79 lines
+  (`rle8_to_window_*`).
+- SetDIBitsToDevice to the window converts only the part drawn. A 16x16
+  part of a 16x256 4-bit DIB took 0.63 ms whole, in a band of its 16
+  lines and from a 128x128 DIB, as the 16x16 DIB whole did, where the
+  16x256 DIB took 2.70 ms (`rgb4_part_to_window_*`). Of the RLE8 frame,
+  16x16 at scan 0, 64 and 142 took 9.23, 9.77 and 10.44 ms, and 416x16
+  at 64 11.06 ms, against 37.5 for the whole frame
+  (`rle8_part_to_window_*`): the lines of the part, at about the frame's
+  cost a line, after 293 ns for each code below them.
+- StretchDIBits into a bitmap converts the whole DIB whatever part it
+  draws: 16x16 of the 128x128 DIB took 14.83 ms, all of it 15.08
+  (`rgb4_part_stretch_*`). To the window it converts the part, as
+  SetDIBitsToDevice does.
+- On a desktop of 256 colours StretchDIBits matches the colour table
+  to the DC's palette twice: 15.0 ms for a 16x16 DIB of 256 colours to
+  the window, where SetDIBitsToDevice took 7.6, and through a palette of
+  the table's colours 117.75 ms for the RLE8 frame, 204.5 through
+  another, against SetDIBits's 64.0 and 107.1 (`*_pal_*`). At 16 and 32
+  bits StretchDIBits to the window took SetDIBitsToDevice's time.
+- Beyond the conversion and the blit rust-dos charges, a pixel drawn to
+  the window took 107 ns of RLE codes and 48 ns of uncompressed bits
+  (`*_to_window_*`, `*_stretch_window_*` of RLE8, RLE4, 4- and 8-bit
+  bits at 192x96 and 416x158). StretchDIBits into a bitmap took 12 ns
+  a pixel more, and the step (#4731), 7.1 ms, in each case of 128x128
+  pixels or more, none of 16x256 or less.
+- StretchDIBits that scales took, beyond the conversion of the source,
+  the table's second match and the stretched blit, 0.19 ms, 159 ns for
+  each source pixel of each line drawn and 302 ns a pixel drawn, and
+  the step in each case of a source of 16,000 pixels or more
+  (`*_scale_*`, seven sizes from 96x48 to 192x96 to 416x158 to 208x79,
+  each to the window, within 1.8%). Into a bitmap the same took 2.6 to
+  10% less, but 68.5 ms for 104x40 to 416x160, which the bitmap clips to
+  416x158, against 44.0 to the window.
+- Into a monochrome bitmap, uncompressed bits took 57 us a call, 1.76 us
+  a colour of the table, 0.91 us a line and 58, 314 and 322 ns a pixel
+  of 1, 4 and 8 bits, within 1.7% at six sizes (`mono_rgb*`): 3.98 ms
+  for a 2-colour 416x158, where Windows 98 SE took 0.62. RLE codes took
+  the uncompressed bits' time, their decoding and in most runs the step
+  (`mono_rle*`: 31.4 ms for the RLE8 frame here, 24.4 at 16 bits, 24.5
+  in CALW16's run), and keep Windows 98's time.
+- SetDIBits into a new bitmap took 0.02 ms or less more than into a
+  used one where making the bitmap didn't take the step, and 7.3 to 7.8
+  ns a byte more where it did (`make_compatible_set_*`), at every size
+  from 1x1 to 416x158.

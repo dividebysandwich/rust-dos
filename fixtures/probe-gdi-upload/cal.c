@@ -1114,15 +1114,14 @@ int PASCAL WinMain(HINSTANCE instance, HINSTANCE previous, LPSTR cmd, int show)
            codes of 416x158, 16x16 at three heights and 416x16, by each
            call that draws; and StretchDIBits that scales by other
            factors, each against SetDIBits of its source, and through a
-           palette of the table's colours. Making a 416x158 bitmap first
+           palette of the table's colours; and uncompressed bits into a
+           monochrome bitmap at more sizes. Making a 416x158 bitmap first
            and last shows whether the run took the step (#4731). */
         static const int heights[3] = {0, 64, 142};
         static const unsigned scales[5][4] = {
             {96, 48, 192, 96}, {104, 40, 416, 160}, {W, H, W, H / 2},
             {W / 2, H, W, H}, {W, H / 2, W, H}};
-        (void)sizes;
         (void)made;
-        (void)depths;
         (void)ranges;
         (void)other_palette;
         b = 0;
@@ -1176,6 +1175,23 @@ int PASCAL WinMain(HINSTANCE instance, HINSTANCE previous, LPSTR cmd, int show)
         timed_draw("rle8_scale_pal_same_stretch_window_208x79_to_416x158", wdc, &d);
         SelectPalette(wdc, oldpal, FALSE);
         DeleteObject(game_palette);
+        /* Uncompressed bits into a monochrome bitmap at CALV16's other
+           sizes. */
+        for (k = 0; k < 3; ++k) {
+            for (z = 1; z < 6; ++z) {
+                unsigned w = sizes[z][0], h = sizes[z][1];
+                if (z == 2 || z == 3)
+                    continue;
+                picture(0, w, h, depths[k]);
+                r = base(screen);
+                r.target = 1;
+                r.tbpp = 1;
+                r.bw = w;
+                r.bh = r.lines = h;
+                sprintf(name, "mono_rgb%u_set_%ux%u", depths[k], w, h);
+                timed(name, &r);
+            }
+        }
         timed_make("make_compatible_416x158_again", screen, W, H, 0);
         }
 #else
