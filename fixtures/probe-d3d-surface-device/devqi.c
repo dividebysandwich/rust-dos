@@ -33,11 +33,11 @@ static void inspect(IDirect3DDevice *v1, IDirectDrawSurface *s, IDirectDrawSurfa
   line("add=%u s1=%u s4=%u",added,refs(s),refs(f));
   line("balance=%u",IDirect3DDevice_Release(v1));
   for (i=0;i<6;i++) {
-    IUnknown *other=NULL;
+    IUnknown *other=(IUnknown *)v1;
     HRESULT hr=IDirect3DDevice_QueryInterface(v1,ids[i],(void **)&other);
     line("query=%u hr=%08x present=%d same=%d first=%u view=%u",
-         i,hr,!!other,other==(IUnknown *)v1,refs(v1),refs(other));
-    if (other) {
+         i,hr,!!other,other==(IUnknown *)v1,refs(v1),SUCCEEDED(hr) ? refs(other) : 0);
+    if (SUCCEEDED(hr) && other) {
       line("target=%d s1=%u s4=%u",other==(IUnknown *)s,refs(s),refs(f));
       line("view release=%u",IUnknown_Release(other));
     }
@@ -97,8 +97,14 @@ static void test(IDirectDraw *dd, int hal, int born4, int via, int early) {
     hr=IDirectDrawSurface_QueryInterface(first,&IID_IDirectDrawSurface4,(void **)&fourth);
   if (hr) goto done;
   line("before a=%u b=%u d1=%u d2=%u",refs(first),refs(fourth),refs(d1),refs(d2));
+  if (via==1 || via==4)
+    v1=(IDirect3DDevice *)(via==1 ? (void *)first : (void *)fourth);
   if (via==1) hr=IDirectDrawSurface_QueryInterface(first,model,(void **)&v1);
   if (via==4) hr=IDirectDrawSurface4_QueryInterface(fourth,model,(void **)&v1);
+  if (hr) {
+    line("cleared=%d",v1==NULL);
+    v1=NULL;
+  }
   if (via==2) {
     hr=IDirect3D2_CreateDevice(d2,model,first,&v2);
     if (!hr) hr=IDirect3DDevice2_QueryInterface(v2,&IID_IDirect3DDevice,(void **)&v1);
@@ -130,15 +136,29 @@ done:
   if (dd4) IDirectDraw4_Release(dd4);
 }
 
+static HRESULT WINAPI device(GUID *id, LPSTR desc, LPSTR name,
+                             LPD3DDEVICEDESC hw, LPD3DDEVICEDESC sw, LPVOID context) {
+  unsigned i;
+  for (i=0;i<sizeof(GUID);i++)
+    if (((BYTE *)id)[i]!=((const BYTE *)&IID_IDirect3DHALDevice)[i]) return D3DENUMRET_OK;
+  *(int *)context=1;
+  return D3DENUMRET_OK;
+}
+
 void start(void) {
   Draw draw=(Draw)GetProcAddress(LoadLibraryA("ddraw"),"DirectDrawCreate");
   IDirectDraw *dd=NULL;
   HWND hwnd=CreateWindowA("STATIC","Device interfaces",WS_POPUP|WS_VISIBLE,
                           0,0,640,480,NULL,NULL,GetModuleHandleA(NULL),NULL);
-  int i,j;
+  IDirect3D2 *d2=NULL;
+  int i,j,hal=0;
   output=CreateFileA("C:\\DEVQI.TXT",GENERIC_WRITE,0,NULL,CREATE_ALWAYS,0,NULL);
   if (!hwnd || !draw || draw(NULL,&dd,NULL) ||
       IDirectDraw_SetCooperativeLevel(dd,NULL,DDSCL_NORMAL)) ExitProcess(2);
+  if (IDirectDraw_QueryInterface(dd,&IID_IDirect3D2,(void **)&d2) ||
+      IDirect3D2_EnumDevices(d2,device,&hal)) ExitProcess(4);
+  line("advertised HAL=%d",hal);
+  IDirect3D2_Release(d2);
   for (i=0;i<=1;i++) {
     if (i && (IDirectDraw_SetCooperativeLevel(dd,hwnd,DDSCL_EXCLUSIVE|DDSCL_FULLSCREEN) ||
               IDirectDraw_SetDisplayMode(dd,640,480,16))) ExitProcess(3);

@@ -551,6 +551,30 @@ fn start_in(
     c.com(a, l, DD, DD_SET_DISPLAY_MODE, args)
 }
 
+// The Trio64 run in fixtures/probe-d3d-surface-device shows
+// E_NOINTERFACE rather than E_OUTOFMEMORY on the primary adapter.
+#[test]
+fn a_surface_on_an_adapter_without_a_hal_clears_the_failed_query() {
+    let mut d = data();
+    target_desc(&mut d, DESC, 108, 64, 64);
+    put32(&mut d, DEVICE1, 1);
+    let (exe, data) = program(&[USER32, DDRAW], &d, |a, l| {
+        let mut c = Calls { next: 0 };
+        start(a, l, &mut c, false, false)?;
+        let args = [Arg::At(DESC), Arg::At(TARGET), Arg::I(0)];
+        c.com(a, l, DD, DD_CREATE_SURFACE, &args)?;
+        let args = [Arg::At(IID_HAL), Arg::At(DEVICE1)];
+        c.com(a, l, TARGET, QUERY_INTERFACE, &args)?;
+        finish(a, l)
+    });
+    // The Voodoo2 is an add-on. DirectDrawCreate here asks for
+    // the primary display, which has no HAL.
+    let mut cpu = machine_with("surface_no_hal", Some(Board::Voodoo2), exe);
+    run_until_done(&mut cpu, data);
+    assert_eq!(&results(&cpu, data, 6)[4..], &[0, 0x8000_4002]);
+    assert_eq!(peek(&cpu, data + DEVICE1), 0);
+}
+
 // On Windows 98 SE the HAL device queried on Surface1 shares its
 // count and cannot be upgraded to Device2 (#4465). See
 // fixtures/probe-d3d-surface-device.
@@ -558,6 +582,7 @@ fn start_in(
 fn a_surface_device_counts_on_the_surface_and_refuses_device2() {
     const IID_DEVICE2: u32 = 0x190;
     let mut d = data();
+    put32(&mut d, DEVICE, 1);
     guid(
         &mut d,
         IID_DEVICE2,

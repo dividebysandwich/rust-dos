@@ -570,6 +570,11 @@ pub fn surface_device(cpu: &mut Cpu, id: u32, vtable: usize, iid: &Guid, out: u3
     let dd = state(cpu).object(id).map_or(0, |o| o.owner);
     let card = super::hal::card(cpu, dd).map(|o| o.kind);
     let Some(device) = device_of_guid(card, iid, 1) else {
+        // The Trio64 has no HAL. Surface1 reports E_NOINTERFACE,
+        // while Surface4 rejects the request before this lookup.
+        if vtable == super::super::V_SURFACE1 && *iid == IID_HAL {
+            return com::E_NOINTERFACE;
+        }
         return com::E_OUTOFMEMORY;
     };
     let target = super::super::iface(cpu, id, vtable);
