@@ -21,14 +21,14 @@ the XXH3-128 of the disk's files.
 
 - **What it runs:** `SETUP` typed at D:'s prompt from `[autoexec]`, as a
   player starts a Windows setup from its disk. `svga.conf` has no
-  `win32` line, so each build runs it with its own default: the
-  built-in Windows on demand (`win32=auto`) since #3781, the DOS stub
-  before.
+  `builtin_windows` line, so each build runs it with its own default: the
+  built-in Windows on demand (`builtin_windows=auto`) since #3781, the DOS
+  stub before.
 - **Stops:** 3, 10, 20 and 40 s, a picture each, with `program`,
   `cpu_mode` and `last_exit` from `/api/status`. No input.
-- **Results:** with `win32=false` (main b1e3aeac3, before #3781) the
-  stub's "This program requires Microsoft Windows." is on the screen
-  from 3 s, and the prompt is back. With `win32=auto` (#3781 at
-  a5fc54beb) the built-in Windows starts InstallShield's setup, and at
-  40 s its "Installing Screen Antics" screen asks where to install,
-  offering `C:\SIERRA\SCRANTIC`.
+- **Results:** with `builtin_windows=false` (main b1e3aeac3, before #3781)
+  the stub's "This program requires Microsoft Windows." is on the screen
+  from 3 s, and the prompt is back. With `builtin_windows=auto` (#3781 at
+  a5fc54beb) the built-in Windows starts InstallShield's setup, and at 40 s
+  its "Installing Screen Antics" screen asks where to install, offering
+  `C:\SIERRA\SCRANTIC`.

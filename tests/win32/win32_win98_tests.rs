@@ -1,4 +1,4 @@
-//! The built-in Windows as Windows 98 (the `win32_version` setting): the
+//! The built-in Windows as Windows 98 (the `windows_version` setting): the
 //! version programs read, and the functions only Windows 98 has. The
 //! values are those a Windows 98 SE install gives. The programs are PE
 //! files made here with rust-dos-pe's builder, their code assembled with
@@ -282,7 +282,7 @@ fn video_for_windows_version_ends_the_program_where_it_is_not_known() {
 #[test]
 fn the_message_for_video_for_windows_version_names_the_setting_that_has_it() {
     let message = "which the built-in Windows doesn't have yet under this version: \
-                   win32_version=98se has it.";
+                   windows_version=98se has it.";
     for version in [Win95, Win98] {
         let program = vfw_version_is(VFW_VERSION);
         let (_, text) = run(version, "vfw_version_setting", program);
@@ -336,7 +336,7 @@ fn a_program_importing_a_function_of_windows_98_needs_98() {
     assert_ne!(code, 0x2A);
     assert!(text.contains("missing export"), "{}", text);
     assert!(text.contains("GetAncestor"), "{}", text);
-    assert!(text.contains("win32_version=98"), "{}", text);
+    assert!(text.contains("windows_version=98"), "{}", text);
     assert_eq!(run(Win98Se, "import_98", exe()).0, 0x2A);
 }
 

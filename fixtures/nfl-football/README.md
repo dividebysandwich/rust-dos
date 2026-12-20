@@ -24,7 +24,7 @@ its folder.
 - **What it runs:** `NFL.EXE`, from `[autoexec]`, with no input. The
   stops are at 5, 10, 15, 20, 30, 45 and 60 s.
 - **Setup:** `depth8.conf` and `depth16.conf`, the built-in Windows
-  98 SE with `win32_depth=8` or `16`, a Voodoo3 drawn in software
+  98 SE with `windows_color_depth=8` or `16`, a Voodoo3 drawn in software
   (checked at every stop), `pentium_ii`, the default memory. 100000
   cycles, from 1995-11-01 12:00:00. The named answers are the
   instruction count, `idle_skip.skipped`, the picture's width, height

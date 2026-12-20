@@ -511,7 +511,7 @@ type IeValue = (&'static str, u32, &'static [u8]);
 /// It has none of the DLLs that Internet Explorer 4 brings there
 /// (SHLWAPI, WININET, MSXML, SHDOCVW, URLMON and MSHTML, in the probe's
 /// log; `loader::from_windows_98`), with the key or without it: a program
-/// that loads one there needs `win32_version=98`.
+/// that loads one there needs `windows_version=98`.
 const INTERNET_EXPLORER_95: &[IeValue] = &[
     ("Build", REG_SZ, b"42106.8\0"),
     ("", REG_SZ, b"\0"),
@@ -2244,7 +2244,7 @@ mod tests {
     }
 
     /// Display Properties writes the desktop's size to the registry, so
-    /// its Resolution follows `win32_desktop`, over what the file has.
+    /// its Resolution follows `windows_resolution`, over what the file has.
     #[test]
     fn the_resolution_follows_the_desktops_own_size() {
         let file = "REGEDIT4\r\n\r\n\

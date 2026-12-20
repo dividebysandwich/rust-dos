@@ -28,8 +28,9 @@ pub struct RunOptions {
     /// Print the text screen at the end if nothing went through DOS's
     /// console: for programs that write to the screen's memory.
     pub screen: bool,
-    /// The built-in Windows is on from the start (`win32=true`); without
-    /// it, it starts for the first Windows program (`win32=auto`).
+    /// The built-in Windows is on from the start (`builtin_windows=true`);
+    /// without it, it starts for the first Windows program
+    /// (`builtin_windows=auto`).
     pub win32: bool,
 }
 

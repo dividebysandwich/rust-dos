@@ -26,7 +26,7 @@ without the C runtime. From the repository's root, with the images that
 - `results-rust-dos.txt`: rust-dos with the change.
 
 The rust-dos runs draw from the host's font files, `guest_probe.py`'s
-default (`win32_fonts`), here Windows 11's Arial, Times New Roman and
+default (`windows_fonts`), here Windows 11's Arial, Times New Roman and
 Courier New, which aren't the same versions as Windows 98 SE's, so no
 run here tells a difference of a few pixels in a band from the font
 files or from the rasterizer.

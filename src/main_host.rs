@@ -73,6 +73,7 @@ impl MainHost<'_, '_> {
     fn game_profile(&self, id: &str) -> Result<(String, PathBuf), String> {
         let dir = games_dir(self.saved.file.as_deref()).ok_or("There is no configuration file for the games folder")?;
         let path = dir.join(format!("{}.conf", id));
+        config::rename_in_file(&path);
         let text = std::fs::read_to_string(&path).map_err(|e| format!("cannot read {}: {}", path.display(), e))?;
         Ok((text, dir))
     }

@@ -29,7 +29,7 @@ a program's own COM wrapper around `IDirectDraw` (as used by Motocross Madness
 - `results-win98se-86box.txt`: Windows 98 SE (`GetVersion C0000A04`) in
   86Box 6.0 via `tools/guest_probe.py`.
 - `results-rust-dos-pr4381.txt`: rust-dos built-in Windows 98 SE
-  (`win32_version=98se`) on the PR #4381 branch.
+  (`windows_version=98se`) on the PR #4381 branch.
 
 Key observations on Windows 98 SE:
 

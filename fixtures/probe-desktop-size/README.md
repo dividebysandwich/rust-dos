@@ -119,15 +119,15 @@ SYSTEM.INI (`display.drv=stlth64.drv`, `386grabber=stlth64.3gr`,
 `display=vstlth64.386`), on 86Box's Diamond Stealth 64 VRAM
 (`stealth64v_pci`).
 
-`results-rust-dos-main.txt` and `results-rust-dos-branch.txt` are its
-logs on rust-dos's built-in Windows 95, Windows builds of main at
-c3edb6580 and of #4363 at b65620af6, with the settings Windows 95 starts
-with: `win32=true`, `machine=svga_s3`, `cpu=pentium_ii`, `memsize=64`
-and no `win32_version` or `win32_desktop` (guest_probe.py's own rust-dos
-run sets 98 SE at 640x480, so these ran by hand, with `C:\PRB\DSIZE.EXE`
-in `[autoexec]`). `results-rust-dos-main-win31.txt` and
-`results-rust-dos-branch-win31.txt` are `DSIZE16.EXE`'s on the same
-builds with `win32_shims=win31` added.
+`results-rust-dos-main.txt` and `results-rust-dos-branch.txt` are its logs
+on rust-dos's built-in Windows 95, Windows builds of main at c3edb6580 and
+of #4363 at b65620af6, with the settings Windows 95 starts with:
+`builtin_windows=true`, `machine=svga_s3`, `cpu=pentium_ii`, `memsize=64`
+and no `windows_version` or `windows_resolution` (guest_probe.py's own
+rust-dos run sets 98 SE at 640x480, so these ran by hand, with
+`C:\PRB\DSIZE.EXE` in `[autoexec]`). `results-rust-dos-main-win31.txt` and
+`results-rust-dos-branch-win31.txt` are `DSIZE16.EXE`'s on the same builds
+with `windows_shims=win31` added.
 
 ## Results
 
@@ -160,7 +160,7 @@ builds with `win32_shims=win31` added.
 - **On Windows for Workgroups 3.11 the driver gives its own
   millimeters:** 208x156 from `vga.drv` at 640x480, and 195x135 with
   `ASPECTX`, `ASPECTY` 10 from the Stealth 64 driver at 800x600, 96
-  pixels an inch both. rust-dos under `win32_shims=win31` gives Windows
+  pixels an inch both. rust-dos under `windows_shims=win31` gives Windows
   95's values, 169x127 at 640x480 on main too.
 - **`MM_ISOTROPIC` fits the viewport to square pixels** on Windows 95,
   98 SE and Windows for Workgroups 3.11, at every size, on every driver
@@ -195,10 +195,10 @@ builds with `win32_shims=win31` added.
   Win16 program, 433 and 553 to a Win32 one; Windows for Workgroups 3.11
   460 and 580, the screen less a caption of 20, with no taskbar. rust-dos
   gave a Win16 program the Win32 value; now one less.
-- **The depth differs:** `BITSPIXEL` is 8 on the Windows 95 install, 16
-  on the 98 SE one, and 32 on rust-dos, which takes it from
-  `win32_depth`. A depth change on Windows 95 returns 1 and waits for a
-  restart; 98 SE makes it at once.
+- **The depth differs:** `BITSPIXEL` is 8 on the Windows 95 install, 16 on
+  the 98 SE one, and 32 on rust-dos, which takes it from
+  `windows_color_depth`. A depth change on Windows 95 returns 1 and waits
+  for a restart; 98 SE makes it at once.
 - **The taskbar comes off the work area** on Windows 95 (`SPI_GETWORKAREA`
   bottom 452 at 640x480, 572 at 800x600), and so off a full-screen
   window's height and a maximized window's. The built-in Windows has no

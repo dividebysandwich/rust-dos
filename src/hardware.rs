@@ -44,14 +44,14 @@ pub struct Hardware {
     pub win32: crate::config::Win32Mode,
 }
 
-/// The built-in Windows' `mode` (the `win32` setting).
+/// The built-in Windows' `mode` (the `builtin_windows` setting).
 fn set_win32(cpu: &mut Cpu, mode: crate::config::Win32Mode) {
     cpu.bus.win32.enabled = mode.runs_programs();
     cpu.bus.win32.on_demand = mode == crate::config::Win32Mode::Auto;
 }
 
 /// The built-in Windows' depth for the programs that start later, from
-/// the `win32_depth` setting: only a change of the setting itself
+/// the `windows_color_depth` setting: only a change of the setting itself
 /// replaces the depth, which Display Properties may have picked
 /// (`sysparams::set_desktop_depth`), not the other settings'. A change
 /// ends that pick (`Win32::depth_picked`).
@@ -63,12 +63,12 @@ pub fn apply_win32_depth(cpu: &mut Cpu, new: &Settings, old: &Settings) {
 }
 
 /// Display Properties picked the desktop's depth
-/// (`Bus::win32_depth_changed`): the frontend's `win32_depth` setting
-/// takes it, so the settings window shows it and saves it if asked to,
-/// and the pick lasts (`Win32::depth_picked`). A pick of the depth
-/// `auto` or the setting itself gives already, such as True Color to
-/// undo a program's ChangeDisplaySettings with `auto`, leaves the
-/// setting as it is. True if the setting changed.
+/// (`Bus::win32_depth_changed`): the frontend's `windows_color_depth`
+/// setting takes it, so the settings window shows it and saves it if asked
+/// to, and the pick lasts (`Win32::depth_picked`). A pick of the depth
+/// `auto` or the setting itself gives already, such as True Color to undo a
+/// program's ChangeDisplaySettings with `auto`, leaves the setting as it
+/// is. True if the setting changed.
 pub fn take_depth_pick(cpu: &mut Cpu, settings: &mut Settings) -> bool {
     if !std::mem::take(&mut cpu.bus.win32_depth_changed) {
         return false;
@@ -100,10 +100,10 @@ pub fn keep_depth_pick(cpu: &Cpu, new: &mut Settings, old: &Settings) -> Option<
     Some(old.win32_depth)
 }
 
-/// A game has started from `prepared`, its profile laid over `base`
-/// with Display Properties' pick in it if `kept` (`keep_depth_pick`): a
-/// `win32_depth` line of the profile's own (`own_depth`) set the depth
-/// again, which ends the pick, the same depth included. The settings
+/// A game has started from `prepared`, its profile laid over `base` with
+/// Display Properties' pick in it if `kept` (`keep_depth_pick`): a
+/// `windows_color_depth` line of the profile's own (`own_depth`) set the
+/// depth again, which ends the pick, the same depth included. The settings
 /// the window saves the profile from, with the base's depth where the
 /// profile took the pick, so that saving writes the pick into it.
 pub fn profile_started(
@@ -695,7 +695,7 @@ mod tests {
             let mut settings = base.clone();
             let mut cpu = picked_8(&mut settings);
             let own =
-                format!("[game]\nname=Game\n[emulator]\nwin32_depth={line}\n[autoexec]\nGAME\n");
+                format!("[game]\nname=Game\n[emulator]\nwindows_color_depth={line}\n[autoexec]\nGAME\n");
             let (game, saved) = start(&mut cpu, &settings, &own);
             assert_eq!(saved.win32_depth, game.win32_depth, "{line}");
             assert!(!cpu.bus.win32.depth_picked, "{line}");

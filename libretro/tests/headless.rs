@@ -824,8 +824,8 @@ fn a_profile_s_windows_settings_reach_the_machine() {
     fs::write(dir.join("MARKER.COM"), MARKER).unwrap();
     // Settings of the built-in Windows that differ from the defaults. The
     // desktop is 1024x768, since 98 SE alone would make it 800x600.
-    let profile = "[game]\nname=Marker\nwindows=builtin\n\n[emulator]\nwin32_version=98se\n\
-        win32_depth=16\nwin32_desktop=1024x768\n\n[drives]\nC=\".\"\n\n[autoexec]\nC:\nMARKER\n";
+    let profile = "[game]\nname=Marker\nwindows=builtin\n\n[emulator]\nwindows_version=98se\n\
+        windows_color_depth=16\nwindows_resolution=1024x768\n\n[drives]\nC=\".\"\n\n[autoexec]\nC:\nMARKER\n";
     fs::write(dir.join("Marker.conf"), profile).unwrap();
     start(&dir, &[]);
     assert!(load(None));

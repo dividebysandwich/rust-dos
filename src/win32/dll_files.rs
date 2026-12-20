@@ -101,11 +101,11 @@ fn present(bus: &Bus) -> Vec<usize> {
 }
 
 /// The files of the built-in MSACM32's codecs (msacm32/codec_files.rs)
-/// there are: none while the `win32_dlls` folder's MSACM32 replaces the
-/// built-in one, and none of a name the folder has. OpenDriver loads a
+/// there are: none while the `windows_dll_folder` folder's MSACM32 replaces
+/// the built-in one, and none of a name the folder has. OpenDriver loads a
 /// codec as LoadLibrary does, which looks on the disks before the folder
-/// (`loader::load_module`), so a file shown here would be loaded in
-/// place of the folder's codec, and it has no DriverProc.
+/// (`loader::load_module`), so a file shown here would be loaded in place
+/// of the folder's codec, and it has no DriverProc.
 fn codecs(bus: &Bus) -> Vec<&'static str> {
     if !bus.win32.shown() || loader::builtin_for(bus, super::msacm32::DLL.name).is_none() {
         return Vec::new();
@@ -116,13 +116,13 @@ fn codecs(bus: &Bus) -> Vec<&'static str> {
         .collect()
 }
 
-/// Show the built-in DLLs there are in the system directory, of the
-/// version of Windows the programs see, and the built-in programs and
-/// INI files in the Windows directory; none while the built-in Windows
-/// is off. While it waits to start on demand (`win32=auto`, `shown`
-/// false), its programs are there only for DOS's EXEC and the shell
-/// (`set_exec_programs`): `C:\WINDOWS\NOTEPAD` starts it, and no
-/// directory or file of its shows to DOS programs.
+/// Show the built-in DLLs there are in the system directory, of the version
+/// of Windows the programs see, and the built-in programs and INI files in
+/// the Windows directory; none while the built-in Windows is off. While it
+/// waits to start on demand (`builtin_windows=auto`, `shown` false), its
+/// programs are there only for DOS's EXEC and the shell
+/// (`set_exec_programs`): `C:\WINDOWS\NOTEPAD` starts it, and no directory
+/// or file of its shows to DOS programs.
 pub fn sync(bus: &mut Bus) {
     // WordPad's place depends on the drive, so it is looked for also when
     // the files are the same: a save state's C: can be another one, or
@@ -330,11 +330,11 @@ mod tests {
         assert_eq!(builtin16::of_file(&b.build()), None);
     }
 
-    /// The codec files give way to the `win32_dlls` folder's codecs,
-    /// which OpenDriver would otherwise not reach: a codec the folder has
-    /// isn't shown, and neither is either one while the folder's MSACM32
-    /// replaces the built-in one. They follow the folder each time `sync`
-    /// runs, as the settings change.
+    /// The codec files give way to the `windows_dll_folder` folder's
+    /// codecs, which OpenDriver would otherwise not reach: a codec the
+    /// folder has isn't shown, and neither is either one while the folder's
+    /// MSACM32 replaces the built-in one. They follow the folder each time
+    /// `sync` runs, as the settings change.
     #[test]
     fn the_codec_files_give_way_to_the_folders() {
         let root = std::env::temp_dir().join(format!("rust-dos-acm-{}", std::process::id()));

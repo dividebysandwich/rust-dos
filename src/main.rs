@@ -2442,7 +2442,7 @@ fn main() -> Result<ExitCode, String> {
         }
         // WIN, or a setup started at the prompt that installed programs
         // and has ended: the Games page shows them. With
-        // `win32_setup_list` off, the install is only remembered.
+        // `open_games_after_setup` off, the install is only remembered.
         let setup_list = settings.win32_setup_list;
         // A deterministic run (a recorded scene), one without a window,
         // and one the debug server drives play as without this list:
@@ -3256,5 +3256,30 @@ mod tests {
         std::fs::remove_dir_all(&path).unwrap();
         let error = result.err().expect("an error");
         assert!(error.contains("--log"), "{error}");
+    }
+
+    /// `rust-dos run --builtin-windows` has the built-in Windows on from
+    /// the start, and so does `--win32`, its name before 1.11.0, which
+    /// the help leaves out.
+    #[test]
+    fn run_takes_builtin_windows_and_its_old_name() {
+        use crate::args::Command;
+        use clap::CommandFactory;
+        let on = |flags: &[&str]| {
+            let mut argv = vec!["rust-dos", "--no-config", "run"];
+            argv.extend_from_slice(flags);
+            argv.push("GAME.EXE");
+            match Args::try_parse_from(argv).unwrap().command {
+                Some(Command::Run(run)) => run.win32,
+                other => panic!("{other:?}"),
+            }
+        };
+        assert!(!on(&[]));
+        assert!(on(&["--builtin-windows"]));
+        assert!(on(&["--win32"]));
+        let mut cli = Args::command();
+        let help = cli.find_subcommand_mut("run").unwrap().render_long_help().to_string();
+        assert!(help.contains("--builtin-windows"), "{help}");
+        assert!(!help.contains("--win32"), "{help}");
     }
 }

@@ -144,7 +144,7 @@ Build: main at dbd336288. One run, from power-on.
 
 - **What it runs:** the disc's installer, `D:\DATA\SOLDSET.EXE`, from
   `[autoexec]` (`setup.conf`), on the built-in Windows 98 SE with an
-  empty C: (overlay) and `win32_trace=all`. `--arg empty=DIR` is an
+  empty C: (overlay) and `windows_call_log=all`. `--arg empty=DIR` is an
   empty folder; `setup.files.json` checks that it has no `WINDOWS`.
   Next is clicked on each wizard page and Finish on the last.
 - **What it reaches:** the four pages of its PropertySheet wizard,
@@ -164,7 +164,7 @@ Build: main at dbd336288. One run, from power-on.
 
 - **What it runs:** the disc's Visual Basic 5 front end, `D:\SETUP95.EXE`,
   from `[autoexec]` (`setup95.conf`), on the built-in Windows 98 SE with
-  an empty C: (overlay) and `win32_trace=all`. `--arg empty=DIR` and
+  an empty C: (overlay) and `windows_call_log=all`. `--arg empty=DIR` and
   `--arg disc=FILE` are as in the scene above. The plan clicks through
   its Acrobat, manual and DirectX questions from 6 to 15 s and on
   Install Now at 17 s.
@@ -191,11 +191,10 @@ run each, from power-on. All three gave this table.
 ### On the ToadForce
 
 The `toadforce` setup of `rain-race.plan.json` runs the scene on the
-ToadForce, drawn in software: `toadforce.conf` is `voodoo3.conf` with
-the ToadForce for the Voodoo3 and a 16-bit desktop (`win32_depth=16`),
+ToadForce, drawn in software: `toadforce.conf` is `voodoo3.conf` with the
+ToadForce for the Voodoo3 and a 16-bit desktop (`windows_color_depth=16`),
 the Voodoo3's. Its named answers add `/api/win32/ddraw`'s `copies`. It
-reaches the palettized textures that #940 samples in place: at the last
-stop the branch of #940 had written 28 palettes and made no copy, where
-its first commit (the counters alone) had made 28 copies of 1,729,024
-bytes. Their pictures, instruction counts and audio are the same at
-every stop.
+reaches the palettized textures that #940 samples in place: at the last stop
+the branch of #940 had written 28 palettes and made no copy, where its first
+commit (the counters alone) had made 28 copies of 1,729,024 bytes. Their
+pictures, instruction counts and audio are the same at every stop.

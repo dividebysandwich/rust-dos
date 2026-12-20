@@ -1,6 +1,6 @@
 //! The version of Windows the built-in Windows is: Windows 95 (the
 //! default), Windows 98 or Windows 98 Second Edition, by the
-//! `win32_version` setting.
+//! `windows_version` setting.
 //!
 //! The setting is read when the first program starts (`start`), and the
 //! processes see that version until the last of them ends, so a change
@@ -14,15 +14,15 @@
 //! GetProcAddress doesn't find them under 95 and a program that imports
 //! one doesn't load, as on Windows 95.
 //!
-//! The desktop's depth, the `win32_depth` setting, is read at the same
-//! time and kept the same way: the adapter's own, 8 bits a pixel with a
-//! system palette (`palette_desktop`), 16 bits a pixel, or True Color
-//! of 24 or 32 bits a pixel (`screen::desktop_bpp`). So is its size,
-//! the `win32_desktop` setting (`own_size`). Display Properties changes
-//! the depth halfway, for the running programs and as the setting for
-//! those that start later (`sysparams::set_desktop_depth`), and
-//! ChangeDisplaySettings for the running programs until the one that
-//! asked ends (`screen::set_desktop_mode_for`).
+//! The desktop's depth, the `windows_color_depth` setting, is read at the
+//! same time and kept the same way: the adapter's own, 8 bits a pixel with
+//! a system palette (`palette_desktop`), 16 bits a pixel, or True Color of
+//! 24 or 32 bits a pixel (`screen::desktop_bpp`). So is its size, the
+//! `windows_resolution` setting (`own_size`). Display Properties changes
+//! the depth halfway, for the running programs and as the setting for those
+//! that start later (`sysparams::set_desktop_depth`), and
+//! ChangeDisplaySettings for the running programs until the one that asked
+//! ends (`screen::set_desktop_mode_for`).
 
 use crate::cpu::Cpu;
 
@@ -122,8 +122,8 @@ pub fn start(win32: &mut super::Win32) {
     }
 }
 
-/// The desktop's own size, in pixels: the `win32_desktop` setting's when
-/// the first running program started.
+/// The desktop's own size, in pixels: the `windows_resolution` setting's
+/// when the first running program started.
 pub fn own_size(win32: &super::Win32) -> (u32, u32) {
     win32.own_size.0.size()
 }
@@ -141,7 +141,8 @@ pub fn display_registry_values(win32: &super::Win32) -> String {
     )
 }
 
-/// Whether the desktop has 256 colours from a palette (`win32_depth=8`).
+/// Whether the desktop has 256 colours from a palette
+/// (`windows_color_depth=8`).
 pub fn palette_desktop(cpu: &Cpu) -> bool {
     cpu.bus.win32.desktop_depth == crate::config::DesktopDepth::Palette
 }

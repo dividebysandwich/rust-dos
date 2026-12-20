@@ -54,7 +54,7 @@ of the files that the game writes there on its first start: `LOCAL.GOR`,
   which the ToadForce takes as transformed draws: 472,027 draws and
   1,008 presents in the 40 s from 110 to 150 s after the map (about
   11,800 draws a second at 25 frames a second). Nearly all of them come
-  from arrays: the log (`win32_trace=collapsed`) counts 769,773
+  from arrays: the log (`windows_call_log=collapsed`) counts 769,773
   `glDrawArrays` calls in the whole run against about 2,500 `glBegin`,
   `glVertex` and `glEnd` calls. Textures go up with `glTexImage2D` and
   `glTexSubImage2D`. The films and menus go through DirectDraw (`Lock`,

@@ -2653,8 +2653,8 @@ fn the_desktop_is_packed_24_bits_on_a_virge() {
     assert_eq!(mode(0x48 + 12), 24);
 }
 
-/// With win32_depth=16 the desktop on an S3 Trio is High Color, 5-6-5,
-/// as a program that asks for 16 bits, such as Moto Racer, needs.
+/// With windows_color_depth=16 the desktop on an S3 Trio is High Color,
+/// 5-6-5, as a program that asks for 16 bits, such as Moto Racer, needs.
 #[test]
 fn a_high_color_desktop_on_an_s3_has_16_bits() {
     let (program, data) = desktop_program();
@@ -3903,8 +3903,8 @@ fn palette_program() -> (Vec<u8>, u32) {
     })
 }
 
-/// With win32_depth=8 the desktop is 640x480 at 8 bits a pixel, its DAC
-/// the system palette: a logical palette's entries take free system
+/// With windows_color_depth=8 the desktop is 640x480 at 8 bits a pixel, its
+/// DAC the system palette: a logical palette's entries take free system
 /// entries (or match a static color), pixels are their indices, and
 /// AnimatePalette changes the DAC.
 #[test]

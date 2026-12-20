@@ -47,7 +47,7 @@
 //! tell that from a start at the bottom row, or at the corner of a
 //! larger DIB that ICM_DECOMPRESSEX puts the frame in.
 //!
-//! With `win32_indeo3_dither = smooth`, a setting of rust-dos's own, the
+//! With `windows_indeo3_dither = smooth`, a setting of rust-dos's own, the
 //! picture goes to the same colours by error diffusion in place of the
 //! DLL's dither (`smooth_indexes`).
 
@@ -264,7 +264,7 @@ pub struct Smooth {
 
 /// A YVU9 picture of `width` by `height` in 8 bits at `zoom` (1 or 2)
 /// times its size, as indexes of the codec's own palette from the top,
-/// by error diffusion (`win32_indeo3_dither = smooth`) in place of the
+/// by error diffusion (`windows_indeo3_dither = smooth`) in place of the
 /// codec's ordered dither (`indexes`).
 ///
 /// Each output pixel takes the nearest of the palette's colours to its

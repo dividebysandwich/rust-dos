@@ -137,9 +137,9 @@ NVR = {"ax6bc.nvr": award_cmos()}
 # ran on, where the built-in 98 SE would start at 800x600.
 RUST_DOS_EMULATOR = {
     "windows": {
-        "win32": "true",
-        "win32_version": "98se",
-        "win32_desktop": "640x480",
+        "builtin_windows": "true",
+        "windows_version": "98se",
+        "windows_resolution": "640x480",
         "machine": "svga_s3",
         "cpu": "pentium_ii",
         "memsize": "64",
@@ -656,7 +656,7 @@ def rust_dos_drive(puts, log_path, cd_letter=None):
 def start_rust_dos(exe, work, kind, puts, run, log_path, version="98se", cd=None,
                    cd_letter="D", settings=()):
     """Run the probe on rust-dos's built-in DOS or Windows (`version`,
-    its win32_version, and `settings` over those of the kind), with a
+    its windows_version, and `settings` over those of the kind), with a
     folder as the guest's drive and `cd`, if given, in a CD-ROM drive at
     `cd_letter`. Returns (process, the log's host path)."""
     folder = work / "rust-dos"
@@ -670,7 +670,7 @@ def start_rust_dos(exe, work, kind, puts, run, log_path, version="98se", cd=None
     lines = ["[emulator]", "version_check=never"]
     emulator = dict(RUST_DOS_EMULATOR[kind])
     if kind == "windows":
-        emulator["win32_version"] = version
+        emulator["windows_version"] = version
     emulator.update(settings)
     lines += [f"{k}={v}" for k, v in emulator.items()]
     args = [exe, "--hidden", "--audio-output", "null"]
@@ -772,7 +772,7 @@ def parse(argv=None):
     p.add_argument("--no-86box", action="store_true", help="run rust-dos alone")
     p.add_argument("--rust-dos", help="also run the probe on this rust-dos program")
     p.add_argument("--windows-version", choices=["95", "98", "98se"], default="98se",
-                   help="the version rust-dos's built-in Windows gives, its win32_version "
+                   help="the version rust-dos's built-in Windows gives, its windows_version "
                    "[98se]; match the image's")
     p.add_argument("--rust-dos-set", type=setting_arg, action="append", default=[],
                    metavar="KEY=VALUE",

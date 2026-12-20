@@ -15,11 +15,11 @@ It runs on the built-in Windows, with no Windows of its own.
 
 - **What it runs:** the plan types `WINMINE` and Enter at 5 s and
   clicks the top left square at 10 s. Shots at 10, 12, 16, 20 and 30 s.
-- **What it reaches:** with `win32_shims=win31` (`win31.conf`), the
+- **What it reaches:** with `windows_shims=win31` (`win31.conf`), the
   `Win31Ticks` shim (#3703). Minesweeper calls GetCurrentTime once as it
   starts, the only clock it reads before it lays its mines, and its
   clock is a timer of 1000 ms (`USER.SetTimer(404, 1, 3E8, 0)`), which
-  the first click starts. The log (`win32_trace=collapsed`) shows
+  the first click starts. The log (`windows_call_log=collapsed`) shows
   `[W16]` `USER.GetCurrentTime`, then `[W32]` `KERNEL32.GetTickCount`.
 - **Results**, main at 46dc4282e against #3703 at the commit that added
   this plan:

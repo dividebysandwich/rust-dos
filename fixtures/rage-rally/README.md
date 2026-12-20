@@ -105,7 +105,7 @@ has that runner. The XXH3-128 of its `run.py` is
 
 - **What it runs:** the disc's InstallShield 7 `SETUP.EXE`, from
   `[autoexec]` (`setup.conf`), on the built-in Windows 98 SE with an
-  empty C: (overlay) and `win32_trace=all`. `--arg empty=DIR` is an
+  empty C: (overlay) and `windows_call_log=all`. `--arg empty=DIR` is an
   empty folder; `setup.files.json` checks that it has no `WINDOWS`.
   `--arg disc=FILE` is the disc image, D:. Enter is pressed at 30, 40,
   50 and 60 s.
