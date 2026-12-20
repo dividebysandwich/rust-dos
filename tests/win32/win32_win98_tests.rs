@@ -135,9 +135,9 @@ fn printed(cpu: &Cpu) -> String {
 
 use WindowsVersion::{Win95, Win98, Win98Se};
 
-/// The Windows 98 SE entry frame measured by probe-win98-entry-stack
-/// leaves room above the return address. Check the full distance, then
-/// return through that address. Earlier versions keep their old layout.
+/// Check StackBase minus ESP as measured by probe-win98-entry-stack
+/// on Windows 98 SE. Also check that our existing return address still
+/// works. Earlier versions keep their old layout.
 #[test]
 fn process_entry_leaves_the_windows_98_se_startup_frame() {
     for (version, distance) in [(Win98Se, 452), (Win98, 4), (Win95, 4)] {
