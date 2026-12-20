@@ -59,8 +59,8 @@ computed from the probe's own numbers.
 65,536 values `full.c` set.
 
 - **The header:** with the bits, `biSizeImage` came back as the
-  caller set it (AAAA) at every depth, and `biClrUsed` 0. Without the
-  bits it came back as the image's size.
+  caller set it (AAAA) at every depth. Without the bits it came back
+  as the image's size.
 - **The calls:** DIB_PAL_COLORS, a BITMAPCOREHEADER, a range of scan
   lines and a bitmap of CreateBitmap gave the same indices as the
   first call. With DIB_PAL_COLORS the table's words were the default

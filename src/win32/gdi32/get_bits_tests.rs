@@ -26,14 +26,14 @@ const WINDOWS_1: u64 = 0x69b2_de13_5109_5a7d;
 /// (2k, y) and (2k + 1, y) both hold y * 256 + k, at 1 bit.
 const WINDOWS_COLUMNS_1: u64 = 0x7f6f_d432_4a1f_82bf;
 
-/// The first 16 words full.c's P8 got with DIB_PAL_COLORS: each of the
-/// 8-bit table's colors as the default palette's nearest entry.
 /// The FNV-1a hashes of full.c's K8.BIN (all 256 lines with a
 /// BITMAPCOREHEADER, bottom up) and S8.BIN (scan lines 10 to 29, bottom
 /// up), at 8 bits.
 const WINDOWS_CORE_8: u64 = 0xa1d5_eed7_c829_5325;
 const WINDOWS_SCANS_8: u64 = 0xbcde_099b_84d4_cf25;
 
+/// The first 16 words full.c's P8 got with DIB_PAL_COLORS: each of the
+/// 8-bit table's colors as the default palette's nearest entry.
 const PAL_WORDS: [u16; 16] = [0, 0, 4, 16, 0, 0, 4, 16, 0, 0, 4, 16, 2, 2, 6, 16];
 
 /// gdb.c's 16 pixels as the bitmap stored them, and the indices Windows

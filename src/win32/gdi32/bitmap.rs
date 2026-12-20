@@ -900,8 +900,7 @@ fn high_color_table(bpp: u32) -> Vec<u32> {
 ///   the later index of two as near.
 /// - 1 bit: `MonoRule::Masks565`, SetDIBits' rule for these bits: in
 ///   an even column, white wherever green's top bit is set. Every value
-///   of the probe's bitmap went so, its columns' parity being blue's
-///   lowest bit there.
+///   went so in an even and in an odd column.
 fn high_color_index(v: u32, x: i32, bpp: u32) -> u32 {
     let (r, g, b) = (v >> 11 & 0x1F, v >> 5 & 0x3F, v & 0x1F);
     match bpp {
@@ -1071,8 +1070,10 @@ pub fn get_di_bits(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         let colors_at = at + size;
         let n = 1u32 << bpp;
         // With DIB_PAL_COLORS, a 16-bit display's bitmap gets, for each
-        // color of its table, the nearest entry of the DC's palette
-        // (full.c's P8, with the default palette).
+        // color of its table, the nearest entry of the DC's palette.
+        // full.c's P8 showed the first 16 words at 8 bits, with the
+        // default palette; the rest, other depths and other palettes
+        // weren't probed (#4746).
         let hpal = gdi(cpu).dc(hdc).map_or(0, |d| d.attrs.palette);
         let nearest = high_color && usage == DIB_PAL_COLORS && gdi(cpu).palette(hpal).is_some();
         for i in 0..n {
