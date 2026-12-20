@@ -1,10 +1,11 @@
 //! Game fixes that patch a Win16 program's code segments as the built-in
-//! Windows loads them (`game_fixes::Kind::Win16`): NFL Football's
-//! `nfl-football-coin-toss-flag`, which stops the coin toss's animations
-//! as the game leaves the coin toss. The program here is NFL.EXE as far
-//! as the fix looks at it: the pieces of its segments 1 and 3 that the
-//! fix checks and patches, made byte by byte, with test code around them
-//! that runs the patched path and ends with what it saw as its exit code.
+//! Windows loads them (`game_fixes::Kind::Win16ProgramAtLoad`): NFL
+//! Football's `nfl-football-coin-toss-flag`, which stops the coin toss's
+//! animations as the game leaves the coin toss. The program here is NFL.EXE
+//! as far as the fix looks at it: the pieces of its segments 1 and 3 that
+//! the fix checks and patches, made byte by byte, with test code around
+//! them that runs the patched path and ends with what it saw as its exit
+//! code.
 
 use crate::win16;
 
@@ -207,4 +208,157 @@ fn nfl_exe_with_other_code_in_segment_3_has_neither_segment_patched() {
     assert_eq!(stopped, 0, "{log}");
     assert!(log.contains("segment 3's code isn't the game's"), "{log}");
     assert!(!log.contains("patched as it loads"), "{log}");
+}
+
+/// The size of NFL.EXE's segment 2, which `nfl-football-penalty-line`
+/// matches.
+const SEGMENT_2: usize = 0xE962;
+
+/// NFL.EXE's pieces for `nfl-football-penalty-line`: segment 1 gets a DC
+/// of the screen and jumps into the Penalties dialog's WM_TIMER code in
+/// segment 2 where it stores the DC and calls the drawing routine, in
+/// segment 3 here, which exits with the clip box's width less its height.
+/// `change`, when given, changes a byte of segment 2, so the code isn't
+/// the game's.
+fn nfl_penalty(change: Option<usize>) -> Vec<u8> {
+    let mut b = ne::Builder::new("NFL", ne::MULTIPLEDATA);
+    let gdi = b.import_module("GDI");
+    let user = b.import_module("USER");
+
+    // Segment 1: push 0 / call far GetDC / mov bp,sp / sub sp,10h /
+    // jmp far segment 2:C959h. Each relocation's place holds FFFFh, the
+    // end of its chain.
+    let one = vec![
+        0x6A, 0x00, 0x9A, 0xFF, 0xFF, 0, 0, 0x8B, 0xEC, 0x83, 0xEC, 0x10, 0xEA, 0x59, 0xC9, 0xFF,
+        0xFF,
+    ];
+    let get_dc = ne::Relocation {
+        source: ne::ADDR_FARPTR,
+        additive: false,
+        offset: 3,
+        target: ne::Target::Ordinal {
+            module: user,
+            ordinal: 66,
+        },
+    };
+    let to_two = ne::Relocation {
+        source: ne::ADDR_SELECTOR,
+        additive: false,
+        offset: 15,
+        target: ne::Target::Internal {
+            segment: 2,
+            offset: 0,
+        },
+    };
+    let text = b.segment(ne::SegmentSpec {
+        data: one,
+        flags: CODE,
+        alloc: 0,
+        relocations: vec![get_dc, to_two],
+    });
+
+    // Segment 2: the WM_TIMER code's pieces that the fix checks, around
+    // mov [bp-8],ax / push [bp+0Eh] / push ax / call far the drawing
+    // routine.
+    let mut two = vec![0x90; SEGMENT_2];
+    put(&mut two, 0xC948, &[0xFF, 0x76, 0x0E, 0x68, 0x28, 0x04, 0x9A]);
+    put(&mut two, 0xC953, &[0x50, 0x9A]);
+    put(
+        &mut two,
+        0xC959,
+        &[0x89, 0x46, 0xF8, 0xFF, 0x76, 0x0E, 0x50, 0x9A, 0xFF, 0xFF, 0, 0],
+    );
+    put(
+        &mut two,
+        0xC965,
+        &[0x83, 0xC4, 0x04, 0xFF, 0x76, 0x0E, 0x68, 0x28, 0x04, 0x9A],
+    );
+    if let Some(at) = change {
+        two[at] ^= 1;
+    }
+    let draw = ne::Relocation {
+        source: ne::ADDR_FARPTR,
+        additive: false,
+        offset: 0xC961,
+        target: ne::Target::Internal {
+            segment: 3,
+            offset: 0,
+        },
+    };
+    b.segment(ne::SegmentSpec {
+        data: two,
+        flags: CODE,
+        alloc: 0,
+        relocations: vec![draw],
+    });
+
+    // Segment 3, the drawing routine: push bp / mov bp,sp / push [bp+6]
+    // (the DC) / push ds / push 7000h / call far GetClipBox / mov
+    // ax,[7004h] / sub ax,[7006h] / mov ah,4Ch / int 21h.
+    let three = vec![
+        0x55, 0x8B, 0xEC, 0xFF, 0x76, 0x06, 0x1E, 0x68, 0x00, 0x70, 0x9A, 0xFF, 0xFF, 0, 0, 0xA1,
+        0x04, 0x70, 0x2B, 0x06, 0x06, 0x70, 0xB4, 0x4C, 0xCD, 0x21,
+    ];
+    let clip_box = ne::Relocation {
+        source: ne::ADDR_FARPTR,
+        additive: false,
+        offset: 11,
+        target: ne::Target::Ordinal {
+            module: gdi,
+            ordinal: 77,
+        },
+    };
+    b.segment(ne::SegmentSpec {
+        data: three,
+        flags: CODE,
+        alloc: 0,
+        relocations: vec![clip_box],
+    });
+
+    let data = b.segment(ne::SegmentSpec {
+        data: Vec::new(),
+        flags: ne::SEG_DATA | 0x0C00,
+        alloc: 0x7100,
+        relocations: Vec::new(),
+    });
+    b.auto_data(data, 0x400, 0x800);
+    b.entry_point(text, 0);
+    b.initial_stack(data, 0);
+    let mut file = b.build();
+    assert!(file.len() <= NFL_SIZE);
+    file.resize(NFL_SIZE, 0);
+    file
+}
+
+/// 312 less 260: the clip box of the button's 312x260 box.
+const CLIPPED: u8 = (312 - 260) as u8;
+
+#[test]
+fn nfl_football_clips_the_penalty_animation_to_its_box() {
+    let (code, log) = run_nfl("nfl_penalty", nfl_penalty(None), true);
+    assert_eq!(code, CLIPPED, "{log}");
+    assert!(
+        log.contains("[game fix] nfl-football-penalty-line")
+            && log.contains("segment 2 patched as it loads"),
+        "{log}"
+    );
+}
+
+#[test]
+fn nfl_football_penalty_animation_is_unclipped_without_game_fixes() {
+    let (code, log) = run_nfl("nfl_penalty_off", nfl_penalty(None), false);
+    assert_ne!(code, CLIPPED, "{log}");
+    // The drawing routine ran: no fault ended the program first.
+    assert!(!log.contains("general protection fault"), "{log}");
+    assert!(!log.contains("nfl-football-penalty-line"), "{log}");
+}
+
+#[test]
+fn nfl_exe_with_other_timer_code_isnt_clipped() {
+    // A byte of the pieces that the fix checks, not one it patches.
+    let (code, log) = run_nfl("nfl_penalty_other", nfl_penalty(Some(0xC966)), true);
+    assert_ne!(code, CLIPPED, "{log}");
+    // The drawing routine ran: no fault ended the program first.
+    assert!(!log.contains("general protection fault"), "{log}");
+    assert!(log.contains("segment 2's code isn't the game's"), "{log}");
 }
