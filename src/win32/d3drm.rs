@@ -10,8 +10,10 @@
 //! are written, and compute as Wine's d3drm does, in single precision.
 //! Direct3DRMCreate supplies all three Retained Mode interfaces.
 //! Frames support identity, lifetime, parent and scene queries.
+//! Devices wrap immediate-mode interfaces and report target dimensions.
 //! Other slots report missing calls through `super::not_written`.
 
+mod device;
 mod frame;
 
 use super::com::{self, CLASS_E_CLASSNOTAVAILABLE, E_NOTIMPL, E_OUTOFMEMORY, Guid};
@@ -109,7 +111,7 @@ static APIS: &[Api] = &[
         5,
         rm_create_device_from_surface,
     ),
-    method("D3DRM_CreateDeviceFromD3D", 4, rm_create_device_from_d3d),
+    method("D3DRM_CreateDeviceFromD3D", 4, device::create),
     method(
         "D3DRM_CreateDeviceFromClipper",
         6,
@@ -264,6 +266,53 @@ static APIS: &[Api] = &[
     missing!("Object2_SetClientData", 4),
     missing!("Object2_SetName", 2),
     missing!("Object2_GetAge", 3),
+    method("Device_QueryInterface", 3, device::query),
+    method("Device_AddRef", 1, device::add),
+    method("Device_Release", 1, device::release),
+    missing!("Device_Clone", 4),
+    missing!("Device_AddDestroyCallback", 3),
+    missing!("Device_DeleteDestroyCallback", 3),
+    missing!("Device_SetAppData", 2),
+    missing!("Device_GetAppData", 1),
+    missing!("Device_SetName", 2),
+    missing!("Device_GetName", 3),
+    missing!("Device_GetClassName", 3),
+    missing!("Device_Init", 3),
+    missing!("Device_InitFromD3D", 3),
+    missing!("Device_InitFromClipper", 5),
+    missing!("Device_Update", 1),
+    missing!("Device_AddUpdateCallback", 3),
+    missing!("Device_DeleteUpdateCallback", 3),
+    missing!("Device_SetBufferCount", 2),
+    missing!("Device_GetBufferCount", 1),
+    missing!("Device_SetDither", 2),
+    missing!("Device_SetShades", 2),
+    missing!("Device_SetQuality", 2),
+    missing!("Device_SetTextureQuality", 2),
+    missing!("Device_GetViewports", 2),
+    missing!("Device_GetDither", 1),
+    missing!("Device_GetShades", 1),
+    method("Device_GetHeight", 1, device::height),
+    method("Device_GetWidth", 1, device::width),
+    missing!("Device_GetTrianglesDrawn", 1),
+    missing!("Device_GetWireframeOptions", 1),
+    missing!("Device_GetQuality", 1),
+    missing!("Device_GetColorModel", 1),
+    missing!("Device_GetTextureQuality", 1),
+    method("Device_GetDirect3DDevice", 2, device::get),
+    missing!("Device_InitFromD3D2", 3),
+    missing!("Device_InitFromSurface", 4),
+    missing!("Device_SetRenderMode", 2),
+    missing!("Device_GetRenderMode", 1),
+    method("Device_GetDirect3DDevice2", 2, device::get2),
+    missing!("Device_FindPreferredTextureFormat", 4),
+    missing!("Device_RenderStateChange", 4),
+    missing!("Device_LightStateChange", 4),
+    missing!("Device_GetStateChangeOptions", 4),
+    missing!("Device_SetStateChangeOptions", 4),
+    missing!("Device_HandlePaint", 2),
+    missing!("Device_HandleActivate", 2),
+    missing!("Device3_InitFromSurface", 5),
 ];
 
 /// The vtables, in `VTABLES` order.
@@ -360,6 +409,60 @@ const FRAME2_METHODS: &[&str] = &[
     "Frame_RayPick",
     "Frame_Save",
 ];
+
+// The third interface adds a flags argument to InitFromSurface.
+const fn device_methods(v3: bool) -> [&'static str; 44] {
+    [
+        "Device_QueryInterface",
+        "Device_AddRef",
+        "Device_Release",
+        "Device_Clone",
+        "Device_AddDestroyCallback",
+        "Device_DeleteDestroyCallback",
+        "Device_SetAppData",
+        "Device_GetAppData",
+        "Device_SetName",
+        "Device_GetName",
+        "Device_GetClassName",
+        "Device_Init",
+        "Device_InitFromD3D",
+        "Device_InitFromClipper",
+        "Device_Update",
+        "Device_AddUpdateCallback",
+        "Device_DeleteUpdateCallback",
+        "Device_SetBufferCount",
+        "Device_GetBufferCount",
+        "Device_SetDither",
+        "Device_SetShades",
+        "Device_SetQuality",
+        "Device_SetTextureQuality",
+        "Device_GetViewports",
+        "Device_GetDither",
+        "Device_GetShades",
+        "Device_GetHeight",
+        "Device_GetWidth",
+        "Device_GetTrianglesDrawn",
+        "Device_GetWireframeOptions",
+        "Device_GetQuality",
+        "Device_GetColorModel",
+        "Device_GetTextureQuality",
+        "Device_GetDirect3DDevice",
+        "Device_InitFromD3D2",
+        if v3 {
+            "Device3_InitFromSurface"
+        } else {
+            "Device_InitFromSurface"
+        },
+        "Device_SetRenderMode",
+        "Device_GetRenderMode",
+        "Device_GetDirect3DDevice2",
+        "Device_FindPreferredTextureFormat",
+        "Device_RenderStateChange",
+        "Device_LightStateChange",
+        "Device_GetStateChangeOptions",
+        "Device_SetStateChangeOptions",
+    ]
+}
 
 static VTABLES: &[Vtable] = &[
     Vtable {
@@ -501,6 +604,61 @@ static VTABLES: &[Vtable] = &[
             "Frame_Release",
         ],
     },
+    Vtable {
+        name: "IDirect3DRMDevice",
+        methods: device_methods(false).split_at(34).0,
+    },
+    Vtable {
+        name: "IDirect3DRMDevice2",
+        methods: device_methods(false).split_at(39).0,
+    },
+    Vtable {
+        name: "IDirect3DRMDevice3",
+        methods: &device_methods(true),
+    },
+    Vtable {
+        name: "DeviceObject2",
+        methods: &[
+            "Device_QueryInterface",
+            "Device_AddRef",
+            "Device_Release",
+            "Object2_AddDestroyCallback",
+            "Object2_Clone",
+            "Object2_DeleteDestroyCallback",
+            "Object2_GetClientData",
+            "Object2_GetDirect3DRM",
+            "Object2_GetName",
+            "Object2_SetClientData",
+            "Object2_SetName",
+            "Object2_GetAge",
+        ],
+    },
+    Vtable {
+        name: "IDirect3DRMWinDevice",
+        methods: &[
+            "Device_QueryInterface",
+            "Device_AddRef",
+            "Device_Release",
+            "Device_Clone",
+            "Device_AddDestroyCallback",
+            "Device_DeleteDestroyCallback",
+            "Device_SetAppData",
+            "Device_GetAppData",
+            "Device_SetName",
+            "Device_GetName",
+            "Device_GetClassName",
+            "Device_HandlePaint",
+            "Device_HandleActivate",
+        ],
+    },
+    Vtable {
+        name: "DeviceUnknown",
+        methods: &[
+            "Device_QueryInterface",
+            "Device_AddRef",
+            "Device_Release",
+        ],
+    },
 ];
 
 const fn methods<const N: usize>() -> [&'static str; N] {
@@ -563,8 +721,8 @@ const fn methods<const N: usize>() -> [&'static str; N] {
     result
 }
 
-/// Per-process random seed, then the shared frame owner and count.
-/// Both words of the frame record start at zero on the same data page.
+/// The random seed and the owner and count for frames and devices.
+/// Both records start at zero on the same data page.
 static VARS: &[Var] = &[
     Var {
         name: "seed",
@@ -576,10 +734,16 @@ static VARS: &[Var] = &[
         ordinal: 0,
         size: 8,
     },
+    Var {
+        name: "device_owner",
+        ordinal: 0,
+        size: 8,
+    },
 ];
 
 const VAR_SEED: usize = 0;
 const VAR_FRAME_OWNER: usize = 1;
+const VAR_DEVICE_OWNER: usize = 2;
 
 /// The DLL's `init`: the seed starts at 1, as the C runtime's rand()'s
 /// does, so the first vector comes from 41, 18467 and 6334.
@@ -587,6 +751,19 @@ fn init(bus: &mut crate::bus::Bus, process: &mut super::Process) -> Option<()> {
     let seed_at = super::stubs::var_address(dll_index(), VAR_SEED);
     process.memory.write_32(bus, seed_at, 1)
 }
+
+const OBJECT: Guid = Guid::new(
+    0xeb16cb00,
+    0xd271,
+    0x11ce,
+    [0xac, 0x48, 0, 0, 0xc0, 0x38, 0x25, 0xa1],
+);
+const OBJECT2: Guid = Guid::new(
+    0x4516ec7c,
+    0x8f20,
+    0x11d0,
+    [0x9b, 0x6d, 0, 0, 0xc0, 0x78, 0x1b, 0xc3],
+);
 
 pub const IID_IDIRECT3DRM: Guid = Guid::new(
     0x2BC4_9361,
@@ -635,7 +812,6 @@ super::not_written_handlers! {
     rm_create_material: "IDirect3DRM::CreateMaterial" => E_NOTIMPL,
     rm_create_device: "IDirect3DRM::CreateDevice" => E_NOTIMPL,
     rm_create_device_from_surface: "IDirect3DRM::CreateDeviceFromSurface" => E_NOTIMPL,
-    rm_create_device_from_d3d: "IDirect3DRM::CreateDeviceFromD3D" => E_NOTIMPL,
     rm_create_device_from_clipper: "IDirect3DRM::CreateDeviceFromClipper" => E_NOTIMPL,
     rm_create_texture_from_surface: "IDirect3DRM::CreateTextureFromSurface" => E_NOTIMPL,
     rm_create_shadow: "IDirect3DRM::CreateShadow" => E_NOTIMPL,

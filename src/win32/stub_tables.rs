@@ -735,7 +735,7 @@ mod tests {
     }
 
     #[test]
-    fn both_old_d3drm_layouts_keep_root_addresses_and_gain_frame_tables() {
+    fn old_d3drm_layouts_keep_their_addresses_and_gain_device_tables() {
         let d = stubs::find_dll("D3DRM.DLL").unwrap();
         let base = stubs::DLLS[d].base;
         let original = base + 0x1000 + 56 * stubs::STUB;
@@ -744,7 +744,9 @@ mod tests {
         let second = 0x1000 + 56 * 8 + 144 + 8 * 8;
         assert_eq!(stubs::vtable_address(d, 1) - base, second);
         assert_eq!(stubs::vtable_address(d, 2) - base, second + 36 * 4);
-        let end = (stubs::vtable_address(d, 7) - base) as usize + 3 * 4;
+        let frames = (stubs::vtable_address(d, 7) - base) as usize + 3 * 4;
+        let end = (stubs::vtable_address(d, 13) - base) as usize + 3 * 4;
+        check_appended_image(d, frames, end);
         check_appended_image(d, second as usize + 77 * 4, end);
         check_appended_image(d, first, end);
     }

@@ -340,8 +340,8 @@ pub fn stub_address(dll: usize, api: usize) -> u32 {
 /// new stubs went after the vtables in preceding images.
 fn legacy_layouts(dll: &Dll) -> &'static [(usize, usize)] {
     match dll.name {
-        // The original root, then both newer root interfaces.
-        "D3DRM.DLL" => &[(56, 1), (64, 3)],
+        // The original root, the newer roots, then the frame interfaces.
+        "D3DRM.DLL" => &[(56, 1), (64, 3), (168, 8)],
         "DSOUND.DLL" => &[(77, 7)],
         // Through CoFileTimeNow, before the menu descriptor exports.
         "OLE32.DLL" => &[(177, 9)],

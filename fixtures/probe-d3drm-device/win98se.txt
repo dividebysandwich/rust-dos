@@ -1,0 +1,289 @@
+v1 direct=0 setup=00000000
+before root=1 view=1 dd=3 d1=3 d2=3 dev1=2 dev2=2 target=2
+wrap=80004002 present=0 unchanged=0
+during root=1 view=1 dd=3 d1=3 d2=3 dev1=2 dev2=2 target=2
+after root=1 view=1 dd=3 d1=3 d2=3 dev1=2 dev2=2 target=2
+v2 direct=0 setup=00000000
+frame=00000000 present=1
+before root=3 view=1 dd=3 d1=3 d2=3 dev1=2 dev2=2 target=2
+wrap=00000000 present=1 unchanged=0
+during root=5 view=1 dd=7 d1=7 d2=7 dev1=4 dev2=4 target=3
+view=0 hr=00000000 original=0 alias=0
+view=1 hr=00000000 original=1 alias=1
+view=2 hr=00000000 original=0 alias=2
+view=3 hr=00000000 original=0 alias=0
+view=4 hr=00000000 original=0 alias=4
+view=5 hr=00000000 original=0 alias=5
+view=6 hr=00000000 original=0 alias=6
+qi=0,0 hr=00000000 stable=1
+qi=0,1 hr=00000000 stable=1
+qi=0,2 hr=00000000 stable=1
+qi=0,3 hr=00000000 stable=1
+qi=0,4 hr=00000000 stable=1
+qi=0,5 hr=00000000 stable=1
+qi=0,6 hr=00000000 stable=1
+qi=1,0 hr=00000000 stable=1
+qi=1,1 hr=00000000 stable=1
+qi=1,2 hr=00000000 stable=1
+qi=1,3 hr=00000000 stable=1
+qi=1,4 hr=00000000 stable=1
+qi=1,5 hr=00000000 stable=1
+qi=1,6 hr=00000000 stable=1
+qi=2,0 hr=00000000 stable=1
+qi=2,1 hr=00000000 stable=1
+qi=2,2 hr=00000000 stable=1
+qi=2,3 hr=00000000 stable=1
+qi=2,4 hr=00000000 stable=1
+qi=2,5 hr=00000000 stable=1
+qi=2,6 hr=00000000 stable=1
+qi=3,0 hr=00000000 stable=1
+qi=3,1 hr=00000000 stable=1
+qi=3,2 hr=00000000 stable=1
+qi=3,3 hr=00000000 stable=1
+qi=3,4 hr=00000000 stable=1
+qi=3,5 hr=00000000 stable=1
+qi=3,6 hr=00000000 stable=1
+qi=4,0 hr=00000000 stable=1
+qi=4,1 hr=00000000 stable=1
+qi=4,2 hr=00000000 stable=1
+qi=4,3 hr=00000000 stable=1
+qi=4,4 hr=00000000 stable=1
+qi=4,5 hr=00000000 stable=1
+qi=4,6 hr=00000000 stable=1
+qi=5,0 hr=00000000 stable=1
+qi=5,1 hr=00000000 stable=1
+qi=5,2 hr=00000000 stable=1
+qi=5,3 hr=00000000 stable=1
+qi=5,4 hr=00000000 stable=1
+qi=5,5 hr=00000000 stable=1
+qi=5,6 hr=00000000 stable=1
+qi=6,0 hr=00000000 stable=1
+qi=6,1 hr=00000000 stable=1
+qi=6,2 hr=00000000 stable=1
+qi=6,3 hr=00000000 stable=1
+qi=6,4 hr=00000000 stable=1
+qi=6,5 hr=00000000 stable=1
+qi=6,6 hr=00000000 stable=1
+missing=80040111 unchanged=1 null=0
+add=9
+release=8
+view=0 height=80 width=160
+get1=00000000 match=1 same=0 null=0 refs=5
+add=9
+release=8
+view=1 height=80 width=160
+get1=00000000 match=1 same=0 null=0 refs=5
+get2=00000000 match=1 same=0 null=0 refs=5
+add=9
+release=8
+view=2 height=80 width=160
+get1=00000000 match=1 same=0 null=0 refs=5
+get2=00000000 match=1 same=0 null=0 refs=5
+drop=6 count=7
+drop=5 count=6
+drop=4 count=5
+drop=3 count=4
+drop=2 count=3
+drop=1 count=2
+drop=0 count=1
+second setup=00000000
+prepared root=5 view=1 dd=7 d1=7 d2=7 dev1=4 dev2=4 target=3
+repeat=00000000 present=1 same=0
+twice root=7 view=1 dd=10 d1=10 d2=10 dev1=4 dev2=4 target=3
+other=0
+once root=5 view=1 dd=7 d1=7 d2=7 dev1=2 dev2=2 target=2
+unframed root=3 view=1 dd=7 d1=7 d2=7 dev1=2 dev2=2 target=2
+final=0
+after root=1 view=1 dd=3 d1=3 d2=3 dev1=2 dev2=2 target=2
+v3 direct=0 setup=00000000
+before root=1 view=1 dd=3 d1=3 d2=3 dev1=2 dev2=2 target=2
+wrap=00000000 present=1 unchanged=0
+during root=3 view=1 dd=7 d1=7 d2=7 dev1=4 dev2=4 target=3
+view=0 hr=00000000 original=0 alias=0
+view=1 hr=00000000 original=0 alias=1
+view=2 hr=00000000 original=1 alias=2
+view=3 hr=00000000 original=0 alias=0
+view=4 hr=00000000 original=0 alias=4
+view=5 hr=00000000 original=0 alias=5
+view=6 hr=00000000 original=0 alias=6
+qi=0,0 hr=00000000 stable=1
+qi=0,1 hr=00000000 stable=1
+qi=0,2 hr=00000000 stable=1
+qi=0,3 hr=00000000 stable=1
+qi=0,4 hr=00000000 stable=1
+qi=0,5 hr=00000000 stable=1
+qi=0,6 hr=00000000 stable=1
+qi=1,0 hr=00000000 stable=1
+qi=1,1 hr=00000000 stable=1
+qi=1,2 hr=00000000 stable=1
+qi=1,3 hr=00000000 stable=1
+qi=1,4 hr=00000000 stable=1
+qi=1,5 hr=00000000 stable=1
+qi=1,6 hr=00000000 stable=1
+qi=2,0 hr=00000000 stable=1
+qi=2,1 hr=00000000 stable=1
+qi=2,2 hr=00000000 stable=1
+qi=2,3 hr=00000000 stable=1
+qi=2,4 hr=00000000 stable=1
+qi=2,5 hr=00000000 stable=1
+qi=2,6 hr=00000000 stable=1
+qi=3,0 hr=00000000 stable=1
+qi=3,1 hr=00000000 stable=1
+qi=3,2 hr=00000000 stable=1
+qi=3,3 hr=00000000 stable=1
+qi=3,4 hr=00000000 stable=1
+qi=3,5 hr=00000000 stable=1
+qi=3,6 hr=00000000 stable=1
+qi=4,0 hr=00000000 stable=1
+qi=4,1 hr=00000000 stable=1
+qi=4,2 hr=00000000 stable=1
+qi=4,3 hr=00000000 stable=1
+qi=4,4 hr=00000000 stable=1
+qi=4,5 hr=00000000 stable=1
+qi=4,6 hr=00000000 stable=1
+qi=5,0 hr=00000000 stable=1
+qi=5,1 hr=00000000 stable=1
+qi=5,2 hr=00000000 stable=1
+qi=5,3 hr=00000000 stable=1
+qi=5,4 hr=00000000 stable=1
+qi=5,5 hr=00000000 stable=1
+qi=5,6 hr=00000000 stable=1
+qi=6,0 hr=00000000 stable=1
+qi=6,1 hr=00000000 stable=1
+qi=6,2 hr=00000000 stable=1
+qi=6,3 hr=00000000 stable=1
+qi=6,4 hr=00000000 stable=1
+qi=6,5 hr=00000000 stable=1
+qi=6,6 hr=00000000 stable=1
+missing=80040111 unchanged=1 null=0
+add=9
+release=8
+view=0 height=96 width=192
+get1=00000000 match=1 same=0 null=0 refs=5
+add=9
+release=8
+view=1 height=96 width=192
+get1=00000000 match=1 same=0 null=0 refs=5
+get2=00000000 match=1 same=0 null=0 refs=5
+add=9
+release=8
+view=2 height=96 width=192
+get1=00000000 match=1 same=0 null=0 refs=5
+get2=00000000 match=1 same=0 null=0 refs=5
+drop=6 count=7
+drop=5 count=6
+drop=4 count=5
+drop=3 count=4
+drop=2 count=3
+drop=1 count=2
+drop=0 count=1
+retarget=00000000 width=192 height=96 old=2 alt=2
+restore=00000000
+repeat=00000000 present=1 same=0
+twice root=5 view=1 dd=10 d1=10 d2=10 dev1=6 dev2=6 target=4
+other=0
+once root=3 view=1 dd=7 d1=7 d2=7 dev1=4 dev2=4 target=3
+final=0
+after root=1 view=1 dd=3 d1=3 d2=3 dev1=2 dev2=2 target=2
+direct=00000000
+v1 direct=1 setup=00000000
+before root=1 view=1 dd=3 d1=3 d2=3 dev1=2 dev2=0 target=2
+wrap=00000000 present=1 unchanged=0
+during root=3 view=3 dd=6 d1=6 d2=6 dev1=4 dev2=0 target=4
+view=0 hr=00000000 original=1 alias=0
+view=1 hr=00000000 original=0 alias=1
+view=2 hr=00000000 original=0 alias=2
+view=3 hr=00000000 original=1 alias=0
+view=4 hr=00000000 original=0 alias=4
+view=5 hr=00000000 original=0 alias=5
+view=6 hr=00000000 original=0 alias=6
+qi=0,0 hr=00000000 stable=1
+qi=0,1 hr=00000000 stable=1
+qi=0,2 hr=00000000 stable=1
+qi=0,3 hr=00000000 stable=1
+qi=0,4 hr=00000000 stable=1
+qi=0,5 hr=00000000 stable=1
+qi=0,6 hr=00000000 stable=1
+qi=1,0 hr=00000000 stable=1
+qi=1,1 hr=00000000 stable=1
+qi=1,2 hr=00000000 stable=1
+qi=1,3 hr=00000000 stable=1
+qi=1,4 hr=00000000 stable=1
+qi=1,5 hr=00000000 stable=1
+qi=1,6 hr=00000000 stable=1
+qi=2,0 hr=00000000 stable=1
+qi=2,1 hr=00000000 stable=1
+qi=2,2 hr=00000000 stable=1
+qi=2,3 hr=00000000 stable=1
+qi=2,4 hr=00000000 stable=1
+qi=2,5 hr=00000000 stable=1
+qi=2,6 hr=00000000 stable=1
+qi=3,0 hr=00000000 stable=1
+qi=3,1 hr=00000000 stable=1
+qi=3,2 hr=00000000 stable=1
+qi=3,3 hr=00000000 stable=1
+qi=3,4 hr=00000000 stable=1
+qi=3,5 hr=00000000 stable=1
+qi=3,6 hr=00000000 stable=1
+qi=4,0 hr=00000000 stable=1
+qi=4,1 hr=00000000 stable=1
+qi=4,2 hr=00000000 stable=1
+qi=4,3 hr=00000000 stable=1
+qi=4,4 hr=00000000 stable=1
+qi=4,5 hr=00000000 stable=1
+qi=4,6 hr=00000000 stable=1
+qi=5,0 hr=00000000 stable=1
+qi=5,1 hr=00000000 stable=1
+qi=5,2 hr=00000000 stable=1
+qi=5,3 hr=00000000 stable=1
+qi=5,4 hr=00000000 stable=1
+qi=5,5 hr=00000000 stable=1
+qi=5,6 hr=00000000 stable=1
+qi=6,0 hr=00000000 stable=1
+qi=6,1 hr=00000000 stable=1
+qi=6,2 hr=00000000 stable=1
+qi=6,3 hr=00000000 stable=1
+qi=6,4 hr=00000000 stable=1
+qi=6,5 hr=00000000 stable=1
+qi=6,6 hr=00000000 stable=1
+missing=80040111 unchanged=1 null=0
+add=9
+release=8
+view=0 height=64 width=128
+get1=00000000 match=1 same=0 null=0 refs=5
+add=9
+release=8
+view=1 height=64 width=128
+get1=00000000 match=1 same=0 null=0 refs=5
+get2=00000000 match=1 same=0 null=1 refs=4
+add=9
+release=8
+view=2 height=64 width=128
+get1=00000000 match=1 same=0 null=0 refs=5
+get2=8876030d match=1 same=0 null=1 refs=4
+drop=6 count=7
+drop=5 count=6
+drop=4 count=5
+drop=3 count=4
+drop=2 count=3
+drop=1 count=2
+drop=0 count=1
+repeat=00000000 present=1 same=0
+twice root=5 view=5 dd=8 d1=8 d2=8 dev1=6 dev2=0 target=6
+other=0
+once root=3 view=3 dd=6 d1=6 d2=6 dev1=4 dev2=0 target=4
+final=0
+after root=1 view=1 dd=3 d1=3 d2=3 dev1=2 dev2=0 target=2
+pair same=1 setup=00000000
+step=0 hr=00000000 a=1 b=1 dd=4 other=4
+step=1 hr=00000000 a=3 b=1 dd=8 other=8
+step=2 hr=00000000 a=3 b=3 dd=11 other=11
+step=3 hr=00000000 a=1 b=3 dd=8 other=8
+step=4 hr=00000000 a=1 b=1 dd=4 other=4
+pair same=0 setup=00000000
+step=0 hr=00000000 a=1 b=1 dd=2 other=2
+step=1 hr=00000000 a=3 b=1 dd=6 other=2
+step=2 hr=00000000 a=3 b=3 dd=6 other=5
+step=3 hr=00000000 a=1 b=3 dd=3 other=5
+step=4 hr=00000000 a=1 b=1 dd=2 other=2
+done
