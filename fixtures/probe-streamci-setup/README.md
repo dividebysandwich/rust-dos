@@ -1,8 +1,8 @@
 # STREAMCI.DLL's StreamingDeviceSetup on Windows 98 SE
 
-This probe is for #4151. DirectX 9.0c's setup leaves six RunOnce
-commands for the next boot, one for each broadcast codec (MPE, STREAMIP,
-SLIP, CCDECODE, NABTSFEC and WSTCODEC):
+This probe is for #4151. DirectX 8.1's and 9.0c's setups leave six
+RunOnce commands for the next boot, one for each broadcast codec (MPE,
+STREAMIP, SLIP, CCDECODE, NABTSFEC and WSTCODEC):
 
     rundll32.exe streamci,StreamingDeviceSetup <device>,GLOBAL,<class>,<inf>,<section>
 
@@ -40,16 +40,20 @@ rust-dos-lock shared --name guest-probe-stci -- \
 On both images the call for "new: the BDA receivers' class" (a new
 device ID of the class {FD0A5AF4-B41D-11d2-9C95-00C04F7971E0}, with
 MPE's inf and section) didn't return within the 40 minutes, so the log
-ends there, with no `done`, and the cases after it didn't run. An
-earlier version of the probe, whose log isn't kept, stopped in the same
-way at an inf named without its folder (`mpe.inf`), which is why that
-case went last.
-#4892 lists what is left unprobed.
+ends there, with no `done`, and the cases after it didn't run: an
+empty section, a trailing comma, StreamingDeviceSetupA and
+StreamingDeviceSetupW, the class installer and an inf named without
+its folder. #4892 lists what is left unprobed.
+
+The images have DirectX 9.0c or none; Devastation installs DirectX 8.1,
+whose INFs and SWENUM.SYS are older. STREAMCI.DLL is Windows' own, which
+neither DirectX replaces.
 
 ## The DLL's exports
 
 The probe's calls of StreamingDeviceSetupA and StreamingDeviceSetupW
-come after the hang, so the DLL was read instead. STREAMCI.DLL from the
+come after the hang. Reading the DLL shows what to probe; it isn't
+evidence of what they do. STREAMCI.DLL from the
 image with DirectX 9.0c (SHA-256 318c9ebd4c2e3c8a3b66da05c0348570025696a3
 0eb70b15d575cf276c0fc97c, image base 77760000h), read with Visual
 Studio 2019's `dumpbin /exports` and `dumpbin /disasm`:
@@ -61,10 +65,9 @@ Studio 2019's `dumpbin /exports` and `dumpbin /disasm`:
 | 3       | StreamingDeviceSetupA         | 000015DA |
 | 4       | StreamingDeviceSetupW         | 000015D7 |
 
-StreamingDeviceSetupA is StreamingDeviceSetup: the same address. At
-StreamingDeviceSetupW's address there is a single `ret 10h` (C2 10 00),
-just before StreamingDeviceSetup's code, so it does nothing, takes its
-four arguments off the stack and leaves EAX as the caller had it.
+StreamingDeviceSetupA has StreamingDeviceSetup's address. At
+StreamingDeviceSetupW's address there is a `ret 10h` (C2 10 00), just
+before StreamingDeviceSetup's code.
 
 ## What it shows
 
@@ -76,8 +79,10 @@ plain image doesn't have:
   StreamingDeviceSetupA and StreamingDeviceSetupW at ordinals 1 to 4,
   and imports SETUPAPI, ole32, MSVCRT, ADVAPI32 and KERNEL32.
 - Every call that returned returned 1 in EAX and took its four
-  arguments off the stack. None showed a window, in the probe's
-  process or in another.
+  arguments off the stack, and showed no window, in the probe's process
+  or in another. The probe looks for other processes' windows only
+  after a call returns, so it can't say whether the call that didn't
+  return was waiting on one.
 - The last error is 8 for a command with fewer than three fields, and
   is left as it was (1234h) for a device or class that isn't a GUID in
   braces, a blank after a comma, an empty reference string (`,,`, so
@@ -91,8 +96,8 @@ plain image doesn't have:
   `#{device}&<reference>` with SymbolicLink
   `\\.\0000000000000000#{class}\{device}&<reference>` and
   `Control\Linked` = 1. The GUIDs are in small letters; the reference
-  string keeps its case. RefCount follows the number of the class's
-  interfaces that are linked.
+  string keeps its case. RefCount went up by one with each interface
+  added, and down when one was unlinked.
 - With an inf it can open, the interface's key gets `Device Parameters`,
   even when the section is missing or not named. The section's AddReg
   lines are written there, HKR standing for that key: the codec's CLSID
@@ -101,8 +106,11 @@ plain image doesn't have:
 - SWENUM and Plug and Play add more: `HKLM\Enum\SW\{DEVICE}\<reference>`
   (an Unknown Device), the device under
   `Services\Class\System\0001\Devices`, and for an inf whose hardware
-  ID matches, a Media class driver key and `ASD\Prob` values. A device
-  that gets no driver (the made-up ones) has its interface unlinked
-  (`Linked` = 0) by the next call, and its class's RefCount drops. The
-  six codecs got their drivers and stay linked.
+  ID matches, a Media class driver key and `ASD\Prob` values. In the
+  "new:" calls, the interface of the made-up device before was unlinked
+  (`Linked` = 0) by the time of the next call, and its class's RefCount
+  dropped. The six codecs got their drivers and stay linked.
 - Calling a line again changes nothing.
+- After the probe deleted the keys that name the codecs' device IDs,
+  the five other codecs' lines registered their interfaces again, but
+  MPE's didn't, on both images.

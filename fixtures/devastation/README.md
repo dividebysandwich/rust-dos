@@ -27,7 +27,7 @@ sheet, the BIN and the pregap file.
         --arg game=DIR --arg disc=CUE
 
 - **What it runs:** from power-on, the built-in Windows 98 SE runs the
-  RunOnce entries that DirectX 9's setup left, six of which have
+  RunOnce entries that DirectX 8.1's setup left, six of which have
   STREAMCI.DLL register DirectX's broadcast codecs. Then
   `Devastation.exe` starts. Before STREAMCI.DLL was built in (#4151),
   each of the six showed a RUNDLL box that it was missing, and the

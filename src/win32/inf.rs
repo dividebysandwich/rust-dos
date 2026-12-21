@@ -567,7 +567,15 @@ impl Install<'_> {
     fn root(&self, cpu: &mut Cpu, line: &Line, section: &str) -> Option<u32> {
         let root = self.field(line, 0);
         if let (Some(key), true) = (self.hkr, root.eq_ignore_ascii_case("HKR")) {
-            return Some(key);
+            // A DelReg line can delete the key HKR stands for, as it would
+            // a handle's key: the lines after it then have no key.
+            if registry::get(cpu).exists(key) {
+                return Some(key);
+            }
+            cpu.bus.log_string(&format!(
+                "[INF] [{section}]: HKR's key has been deleted, the line is skipped"
+            ));
+            return None;
         }
         let hkey = match root.to_ascii_uppercase().as_str() {
             "HKCR" => registry::HKEY_CLASSES_ROOT,
@@ -633,8 +641,7 @@ impl Install<'_> {
 
     /// Delete the keys and values of the DelReg section `section`: a line
     /// with a value name deletes the value, one without the key and the
-    /// keys under it. The key that HKR stands for (`Install::hkr`) stays:
-    /// the install's AddReg lines, which run after these, write to it.
+    /// keys under it.
     fn del_reg(&self, cpu: &mut Cpu, section: &str) {
         for line in self.inf.lines(section) {
             let Some(root) = self.root(cpu, line, section) else {
@@ -652,8 +659,6 @@ impl Install<'_> {
                     cpu.bus
                         .log_string(&format!("[INF] Deleted {root}\\{path} \"{name}\""));
                 }
-            } else if Some(key) == self.hkr {
-                cpu.bus.log_string(&format!("[INF] [{section}]: HKR's own key isn't deleted"));
             } else if !reg.is_root(key) {
                 reg.delete(key);
                 let root = self.field(line, 0);

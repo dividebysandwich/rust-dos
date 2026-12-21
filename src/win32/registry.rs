@@ -795,6 +795,11 @@ impl Registry {
         self.save_failed = false;
     }
 
+    /// Whether `id` names a key that hasn't been deleted.
+    pub fn exists(&self, id: u32) -> bool {
+        self.keys.get(id as usize).is_some_and(Option::is_some)
+    }
+
     pub fn key(&self, id: u32) -> &Key {
         self.keys[id as usize].as_ref().expect("a key")
     }

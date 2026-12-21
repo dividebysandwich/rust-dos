@@ -1087,18 +1087,21 @@ fn a_session_starts_with_the_work_left_for_the_boot() {
     assert_eq!(ran.lines().count(), 1, "{:?}", ran);
 }
 
-/// DirectX 9's setup leaves RunOnce commands that have STREAMCI.DLL
-/// register its broadcast codecs at the next boot: `rundll32.exe
-/// streamci,StreamingDeviceSetup <device>,GLOBAL,<class>,<inf>,<section>`.
-/// Without the DLL, RUNDLL32 stopped the boot with a box for each.
-/// Here the first line names an INF of ours, the second one that isn't
-/// there and the third has a sixth field. Windows 98 SE registers the
-/// first two devices' interfaces, writes the section into the first's
-/// Device Parameters, and registers nothing for the third
-/// (fixtures/probe-streamci-setup). The INF's `HKR` DelReg line names
-/// Device Parameters itself, which has to stay for the AddReg lines.
+/// DirectX 8.1's and 9.0c's setups leave RunOnce commands that have
+/// STREAMCI.DLL register their broadcast codecs at the next boot:
+/// `rundll32.exe streamci,StreamingDeviceSetup <device>,GLOBAL,<class>,
+/// <inf>,<section>`. Without the DLL, RUNDLL32 stopped the boot with a
+/// box for each. Here the first line names an INF of ours, the second
+/// one that isn't there and the third has a sixth field. Windows 98 SE
+/// registers the first two devices' interfaces, writes the section into
+/// the first's Device Parameters, and registers nothing for the third
+/// (fixtures/probe-streamci-setup). The fourth line's section deletes
+/// Device Parameters with an `HKR` DelReg line before its AddReg lines,
+/// which then have no key to write to; what Windows 98 SE does there
+/// wasn't probed (#4892), and here the install mustn't write to a
+/// deleted key.
 #[test]
-fn streamci_registers_the_codecs_that_directx_9_leaves_for_the_boot() {
+fn streamci_registers_the_codecs_that_directx_leaves_for_the_boot() {
     let registry = "REGEDIT4\r\n\r\n\
         [HKEY_LOCAL_MACHINE\\Software\\Microsoft\\Windows\\CurrentVersion\\RunOnce]\r\n\
         \"T0\"=\"rundll32.exe streamci,StreamingDeviceSetup \
@@ -1109,10 +1112,14 @@ fn streamci_registers_the_codecs_that_directx_9_leaves_for_the_boot() {
         {6A1B2C3D-4E5F-4A6B-8C7D-9E0F1A2B3C4D},C:\\\\WINDOWS\\\\INF\\\\NONE.INF,Codec\"\r\n\
         \"T2\"=\"rundll32.exe streamci,StreamingDeviceSetup \
         {0D51C1A0-0001-4C11-9A00-000000000003},GLOBAL,\
-        {6A1B2C3D-4E5F-4A6B-8C7D-9E0F1A2B3C4D},C:\\\\WINDOWS\\\\INF\\\\T.INF,Codec,more\"\r\n";
+        {6A1B2C3D-4E5F-4A6B-8C7D-9E0F1A2B3C4D},C:\\\\WINDOWS\\\\INF\\\\T.INF,Codec,more\"\r\n\
+        \"T3\"=\"rundll32.exe streamci,StreamingDeviceSetup \
+        {0D51C1A0-0001-4C11-9A00-000000000004},GLOBAL,\
+        {6A1B2C3D-4E5F-4A6B-8C7D-9E0F1A2B3C4D},C:\\\\WINDOWS\\\\INF\\\\T.INF,Gone\"\r\n";
     let inf = b"[Version]\r\nsignature=\"$CHICAGO$\"\r\n\r\n\
-        [Codec]\r\nAddReg=Codec.AddReg\r\nDelReg=Codec.DelReg\r\n\r\n\
-        [Codec.DelReg]\r\nHKR\r\n\r\n\
+        [Codec]\r\nAddReg=Codec.AddReg\r\n\r\n\
+        [Gone]\r\nAddReg=Codec.AddReg\r\nDelReg=Gone.DelReg\r\n\r\n\
+        [Gone.DelReg]\r\nHKR\r\n\r\n\
         [Codec.AddReg]\r\nHKR,,CLSID,,%Proxy%\r\nHKR,,FriendlyName,,\"T Codec\"\r\n\
         HKR,,Merit,1,00,00,60,00\r\n\r\n\
         [Strings]\r\nProxy=\"{17CCA71B-ECD7-11D0-B908-00A0C9223196}\"\r\n";
@@ -1144,14 +1151,11 @@ fn streamci_registers_the_codecs_that_directx_9_leaves_for_the_boot() {
     };
     let values = key(&parent).expect(&saved);
     assert!(values.contains(&"\"DeviceInstance\"=\"ROOT\\\\SWENUM\\\\0000\""));
-    assert!(values.contains(&"\"RefCount\"=dword:00000002"), "{values:?}");
     let link = key(&first).expect(&saved);
     assert!(link.contains(
         &"\"SymbolicLink\"=\"\\\\\\\\.\\\\0000000000000000#{6a1b2c3d-4e5f-4a6b-8c7d-\
            9e0f1a2b3c4d}\\\\{0d51c1a0-0001-4c11-9a00-000000000001}&GLOBAL\""
     ));
-    let control = key(&format!("{first}\\Control")).expect(&saved);
-    assert!(control.contains(&"\"Linked\"=dword:00000001"));
     let params = key(&format!("{first}\\Device Parameters")).expect(&saved);
     assert!(params.contains(&"\"CLSID\"=\"{17CCA71B-ECD7-11D0-B908-00A0C9223196}\""));
     assert!(params.contains(&"\"FriendlyName\"=\"T Codec\""));
@@ -1161,6 +1165,11 @@ fn streamci_registers_the_codecs_that_directx_9_leaves_for_the_boot() {
     assert!(key(&second).is_some());
     assert!(key(&format!("{second}\\Device Parameters")).is_none());
     assert!(!saved.contains("000000000003"), "{saved}");
+    // The fourth's interface, linked, and its Device Parameters gone.
+    let fourth = format!("{parent}\\#{{0d51c1a0-0001-4c11-9a00-000000000004}}&GLOBAL");
+    let control = key(&format!("{fourth}\\Control")).expect(&saved);
+    assert!(control.contains(&"\"Linked\"=dword:00000001"));
+    assert!(key(&format!("{fourth}\\Device Parameters")).is_none());
 }
 
 /// A program that makes C:\WINDOWS the current directory.

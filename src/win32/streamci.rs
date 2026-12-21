@@ -1,21 +1,18 @@
 //! STREAMCI.DLL, Windows 98 SE's streaming class installer (file
-//! version 5.0.2020.1), which DirectX 9's setup leaves RunOnce commands
-//! for: one
-//! `rundll32.exe streamci,StreamingDeviceSetup <device>,GLOBAL,<class>,
-//! <inf>,<section>` for each broadcast codec (MPE, STREAMIP, SLIP,
-//! CCDECODE, NABTSFEC and WSTCODEC). Devastation's setup installs
-//! DirectX 9, and without the DLL its first start showed RUNDLL32's
-//! box for each of the six.
+//! version 5.0.2020.1), which DirectX 8.1's and 9.0c's setups leave
+//! RunOnce commands for: one `rundll32.exe streamci,
+//! StreamingDeviceSetup <device>,GLOBAL,<class>,<inf>,<section>` for
+//! each broadcast codec (MPE, STREAMIP, SLIP, CCDECODE, NABTSFEC and
+//! WSTCODEC). Devastation's setup installs DirectX 8.1, and without the
+//! DLL its first start showed RUNDLL32's box for each of the six.
 //!
 //! What it does is what `fixtures/probe-streamci-setup` shows on
 //! Windows 98 SE, with DirectX 9.0c and without. StreamingDeviceSetup
-//! (and StreamingDeviceSetupA, which the DLL's export table gives the
-//! same address, as the probe's README shows) reads its command as
-//! fields separated by commas, empty fields skipped: the device's
-//! GUID, a reference string, the interface class's GUID, an INF and
-//! its section, the last two optional. It registers a device interface
-//! of the class on the software device enumerator (SWENUM), which
-//! keeps it in the registry under
+//! reads its command as fields separated by commas: the device's GUID,
+//! a reference string, the interface class's GUID, an INF and its
+//! section, the last two optional. It registers a device interface of
+//! the class on the software device enumerator (SWENUM), which keeps it
+//! in the registry under
 //! `System\CurrentControlSet\Control\DeviceClasses\{class}\
 //! ##.#0000000000000000#{class}\#{device}&<reference>`, the GUIDs in
 //! small letters: the key's SymbolicLink, `Control\Linked` = 1, and the
@@ -23,35 +20,39 @@
 //! it makes the key's `Device Parameters` key and writes the section's
 //! registry lines there, HKR standing for it. That is the codec's
 //! KSPROXY class and friendly name, and for MPE and SLIP its merit.
-//! It shows no box in any case the probe tried, returns with 1 in EAX
-//! and takes its four arguments off the stack.
+//! Each call the probe saw return showed no box, returned 1 in EAX and
+//! took its four arguments off the stack.
 //!
 //! With fewer than three fields, nothing is registered and the last
-//! error is ERROR_NOT_ENOUGH_MEMORY (8). With more than five, or a
-//! device or class that isn't a GUID in braces (a blank before it
-//! counts), nothing is registered and the last error stays as it was.
-//! Otherwise the last error is 0, whether the INF and section are there
-//! or not. A call for an interface that is there writes the same values
-//! again, which changes nothing.
+//! error is ERROR_NOT_ENOUGH_MEMORY (8). With more than five, an empty
+//! reference string (`,,`), a device or class that isn't a GUID in
+//! braces, or blanks after the commas, nothing is registered and the
+//! last error stays as it was. Otherwise the last error is 0, whether
+//! the INF and section are there or not. A call for an interface that
+//! is there writes the same values again, which changes nothing.
 //!
 //! What Windows' own drivers do then isn't done here: SWENUM makes a
 //! device node for the device (HKLM\Enum\SW, its list under SWENUM's
 //! driver key and the ASD\Prob values), Plug and Play installs a driver
 //! for it from the INF that matches its hardware ID (a Media class key
-//! for the codec's kernel driver), and the interface of the previous
-//! device without a driver is unlinked and its RefCount dropped. The
-//! built-in Windows loads no kernel drivers, so it has no devices for
-//! them (#4892). A call for a new device of the BDA receivers' class
-//! with MPE's INF didn't return on Windows 98 SE, nor, in an earlier
-//! version of the probe, one with an INF named without its folder.
-//! Here they return as the others do, the INF looked for as
-//! SetupOpenInfFileA looks for it.
+//! for the codec's kernel driver), and interfaces of devices without a
+//! driver get unlinked, their RefCount dropped. The built-in Windows
+//! loads no kernel drivers, so it has no devices for them. Nor does it
+//! follow two things the probe saw that come from SWENUM's state: after
+//! its keys were deleted, MPE's line didn't register MPE's interface
+//! again, and a new device of the BDA receivers' class with MPE's INF
+//! didn't return in 40 minutes. Here both register as the others do.
+//! #4892 has these.
 //!
-//! The probe stopped at that hang, so the rest is unprobed (#4892).
-//! Empty fields are skipped as `,,` was, so an empty section or a
-//! trailing comma is a missing one. Windows 98 SE's
-//! StreamingDeviceSetupW is a bare `ret 10h` (the probe's README), which
-//! leaves EAX as the caller had it; here it returns 0.
+//! The probe stopped at that call, so these choices rest on no evidence
+//! yet (#4892): empty fields are skipped wherever they are (`,,` in the
+//! reference's place gives what the probe saw), so an empty section or
+//! a trailing comma counts as none; a blank is refused only where a
+//! GUID is read; the reference string is used as it is, a backslash
+//! included; an INF named without its folder is looked for as
+//! SetupOpenInfFileA looks for it. StreamingDeviceSetupA does what
+//! StreamingDeviceSetup does (Windows 98 SE's export table gives both
+//! the same address); StreamingDeviceSetupW does nothing and returns 0;
 //! StreamingDeviceClassInstaller, which no program is known to call,
 //! leaves every request to SETUPAPI's default.
 
@@ -170,9 +171,9 @@ fn text(s: &str) -> Vec<u8> {
 }
 
 /// Registers the command's interface as SWENUM does: its key, link and
-/// Linked flag, and the parent key's DeviceInstance and RefCount, the
-/// number of interfaces registered under it. Returns the interface's
-/// key.
+/// Linked flag, and the parent key's DeviceInstance and RefCount, here
+/// the number of interfaces registered under it, as nothing unlinks
+/// them. Returns the interface's key.
 fn register_interface(cpu: &mut Cpu, command: &Command) -> Option<u32> {
     let Open::Key(machine) = registry::get(cpu).open(HKEY_LOCAL_MACHINE, 0) else {
         return None;
@@ -238,8 +239,8 @@ fn device_setup(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     Some(1)
 }
 
-/// StreamingDeviceSetupW(hwnd, hinst, command, show): nothing, as
-/// Windows 98 SE's `ret 10h`, with 0 in EAX.
+/// StreamingDeviceSetupW(hwnd, hinst, command, show): nothing, with 0
+/// in EAX, unprobed (#4892).
 fn device_setup_w(_cpu: &mut Cpu, _args: &[u32]) -> Option<u32> {
     Some(0)
 }
