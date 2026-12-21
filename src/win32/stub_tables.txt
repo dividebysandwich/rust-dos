@@ -2762,6 +2762,8 @@ DIW_EnumDevices
 DIDW_EnumObjects
 DIDW_GetObjectInfo
 DIDW_GetDeviceInfo
+DllRegisterServer
+DllUnregisterServer
 
 DLL WINMM.DLL
 timeGetTime
@@ -3171,6 +3173,8 @@ IDirectPlayLobbyX_ConnectEx
 IDirectPlayLobbyX_RegisterApplication
 IDirectPlayLobbyX_UnregisterApplication
 IDirectPlayLobbyX_WaitForConnectionSettings
+DllRegisterServer
+DllUnregisterServer
 
 DLL SHELL32.DLL
 ShellExecuteA

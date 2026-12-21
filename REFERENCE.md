@@ -302,7 +302,9 @@ Rust-DOS runs in a web browser as a WebAssembly module and a page that
 runs it. Releases include the whole site as
 `rust-dos-<version>-web.zip`, for any web server that serves `.wasm` as
 `application/wasm`; [docs/building.md](docs/building.md#the-browser-version)
-says how to build it.
+says how to build it. [web/README.md](web/README.md) says where the page
+keeps C:, the settings and the save states, how to back up C:, how a web
+server hands it games, and its size limits.
 
 * C: is a 250 MB hard disk image kept in the browser's storage. Drop files,
   folders or `.zip` archives on the page (or use *Add files* and *Add
