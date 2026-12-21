@@ -1334,17 +1334,41 @@ impl Machine {
 
     /// Put a file on C: at the DOS path `path` (see `dos_paths`), dated
     /// `time` and `date` as DOS dates files, making the directories on its
-    /// way and replacing a file that is there.
-    pub fn put_file(&mut self, path: &str, data: &[u8], time: u16, date: u16) -> Result<(), JsError> {
+    /// way and replacing a file that is there. `long` is the relative path
+    /// that `path` was made from ("Keen 4/KEEN4E.EXE"): the file and the
+    /// directories keep the DOS names `path` gives them, and Windows
+    /// programs see the names `long` gives them where these differ, case
+    /// included. A `long` with another number of names than `path` gives
+    /// none.
+    pub fn put_file(
+        &mut self,
+        path: &str,
+        long: &str,
+        data: &[u8],
+        time: u16,
+        date: u16,
+    ) -> Result<(), JsError> {
         let volume = self.cpu.bus.disk.fat_volume(DRIVE_C).ok_or_else(|| JsError::new("C: is not a disk image"))?;
         let parts: Vec<&str> = path.split('\\').filter(|p| !p.is_empty()).collect();
-        volume.put_file(&parts, data, time, date).map_err(|code| {
-            JsError::new(&match code {
-                0x27 => format!("C: is full: no room for {}", path),
-                0x03 => format!("C:\\{}: not a name DOS takes", path),
-                _ => format!("C:\\{}: can't be written (DOS error {:02X}h)", path, code),
+        // The names as `dos_paths` takes them apart.
+        let longs: Vec<&str> = long
+            .split(['/', '\\'])
+            .filter(|p| !p.is_empty() && *p != "." && *p != "..")
+            .collect();
+        let longs = if longs.len() == parts.len() {
+            longs
+        } else {
+            parts.clone()
+        };
+        volume
+            .put_file_as(&parts, &longs, data, time, date)
+            .map_err(|code| {
+                JsError::new(&match code {
+                    0x27 => format!("C: is full: no room for {}", path),
+                    0x03 => format!("C:\\{}: not a name DOS takes", path),
+                    _ => format!("C:\\{}: can't be written (DOS error {:02X}h)", path, code),
+                })
             })
-        })
     }
 
     /// The size, time and date of the file at the DOS path `path` on C:
@@ -3040,7 +3064,14 @@ mod tests {
         let mut m = Machine::new("", vec![], vec![]);
         m.format_c(8).unwrap();
         assert_eq!(m.file_stamp("GAME\\SETUP.CFG"), None, "nothing there yet");
-        m.put_file("GAME\\SETUP.CFG", b"sound=sb", 0x5a21, 0x5b34).unwrap();
+        m.put_file(
+            "GAME\\SETUP.CFG",
+            "game/setup.cfg",
+            b"sound=sb",
+            0x5a21,
+            0x5b34,
+        )
+        .unwrap();
         assert_eq!(m.file_stamp("GAME\\SETUP.CFG"), Some(vec![8, 0x5a21, 0x5b34]));
         assert_eq!(m.file_stamp("\\GAME\\SETUP.CFG"), Some(vec![8, 0x5a21, 0x5b34]));
         assert_eq!(m.file_stamp("GAME"), None, "a directory isn't a file");
@@ -3048,8 +3079,45 @@ mod tests {
         assert_eq!(m.file_stamp("GAME\\MISSING.CFG"), None);
         assert_eq!(m.file_stamp("NODIR\\SETUP.CFG"), None);
 
-        m.put_file("GAME\\SETUP.CFG", b"sound=gus,irq=5", 0x6000, 0x5b35).unwrap();
+        m.put_file(
+            "GAME\\SETUP.CFG",
+            "game/setup.cfg",
+            b"sound=gus,irq=5",
+            0x6000,
+            0x5b35,
+        )
+        .unwrap();
         assert_eq!(m.file_stamp("GAME\\SETUP.CFG"), Some(vec![15, 0x6000, 0x5b35]));
+    }
+
+    /// A file copied to C: keeps the DOS path the page chose for it, and
+    /// Windows programs find it and its directories by their long names.
+    /// A long path that doesn't match the DOS path name for name gives no
+    /// long names.
+    #[test]
+    fn put_file_keeps_the_long_names() {
+        let mut m = Machine::new("", vec![], vec![]);
+        m.format_c(8).unwrap();
+        let long = "Police Quest 3/Saved Games/Read me first.txt";
+        let dos = &Machine::dos_paths(vec![long.to_string()])[0];
+        assert_eq!(dos, "POLICE~1\\SAVEDG~1\\README~1.TXT");
+        m.put_file(dos, long, b"hello", 0, 0x5b34).unwrap();
+        m.put_file("POLICE~1\\GO.BAT", "Police Quest 3/go.bat", b"x", 0, 0)
+            .unwrap();
+        m.put_file("ODD.TXT", "Police Quest 3/odd.txt", b"x", 0, 0)
+            .unwrap();
+        assert_eq!(m.file_stamp(dos), Some(vec![5, 0, 0x5b34]));
+        let volume = m.cpu.bus.disk.fat_volume(DRIVE_C).unwrap();
+        let found = volume.find_long(&["Police Quest 3", "Saved Games", "Read me first.txt"]);
+        assert_eq!(found.unwrap().name, "README~1.TXT");
+        let go = volume.find_long(&["Police Quest 3", "go.bat"]).unwrap();
+        assert_eq!(
+            (go.name.as_str(), go.long_name.as_deref()),
+            ("GO.BAT", Some("go.bat"))
+        );
+        let root = volume.list(&[]).unwrap();
+        let odd = root.iter().find(|e| e.name == "ODD.TXT").unwrap();
+        assert_eq!(odd.long_name, None);
     }
 
     /// A server directory's index (`?dir=`) becomes a read-only drive whose
