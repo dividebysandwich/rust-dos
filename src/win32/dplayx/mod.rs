@@ -326,9 +326,10 @@ static APIS: &[Api] = &[
         2,
         lobby::wait_for_connection_settings,
     ),
-    // DirectX 9.0c's DPLAYX.DLL has these two (as ordinals 8 and 10,
-    // where Windows 98 SE's has others); here they come after Windows
-    // 98 SE's last ordinal.
+    // DirectX 8.0a's and 9.0c's DPLAYX.DLL have these two as ordinals 8
+    // and 10. Windows 98 SE's has neither, and DllCanUnloadNow at 10, so
+    // they come after its last ordinal, 11, as `ordinals.rs` wants of an
+    // export Windows 98 SE's file lacks.
     stdcall("DllRegisterServer", 12, 0, register_server),
     stdcall("DllUnregisterServer", 13, 0, unregister_server),
 ];

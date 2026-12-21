@@ -997,7 +997,8 @@ fn register(cpu: &mut Cpu, dll: &str, classes: &[(&str, &str)]) -> u32 {
 /// server's path and ThreadingModel, go, whatever they hold, then the
 /// InProcServer32 key if nothing else is left in it, and the class's
 /// key goes with S_OK if nothing is left in it, or stays, and the
-/// class's result is the number of values and subkeys left in it. It
+/// class's result is the number of values left in it ORed with the
+/// number of its subkeys (1 for one of each, 7 for three and five). It
 /// returns the last class's result: a missing first class gives S_OK
 /// if the second goes (fixtures/probe-dx-register-server).
 fn unregister(cpu: &mut Cpu, classes: &[(&str, &str)]) -> u32 {
@@ -1022,7 +1023,8 @@ fn unregister(cpu: &mut Cpu, classes: &[(&str, &str)]) -> u32 {
                 registry.delete(server);
             }
         }
-        result = registry.entries(class);
+        let (values, subkeys) = registry.counts(class);
+        result = values | subkeys;
         if result == 0 {
             registry.delete(class);
         }
@@ -1035,7 +1037,7 @@ fn unregister(cpu: &mut Cpu, classes: &[(&str, &str)]) -> u32 {
 /// Windows 98, whose DirectX is 9.0c (fixtures/probe-dx-register-server,
 /// the first DllUnregisterServer of each DLL). Windows 95 has no
 /// DirectInput of its own, and what DirectX 8.0a's setup writes there
-/// wasn't probed, so its registry gets none.
+/// wasn't probed (#4853), so its registry gets none.
 pub fn seed(registry: &mut Registry, windows: super::version::WindowsVersion) {
     if !windows.is_98() {
         return;
@@ -1474,7 +1476,7 @@ mod registration_tests {
             assert_eq!(unregister(&mut cpu, &[]), Some(S_OK));
             assert!(!exists(&mut cpu, &second));
             // A last class with something of its own stays, and gives
-            // the number of values and subkeys left in it.
+            // the number of values left in it ORed with its subkeys'.
             assert_eq!(register(&mut cpu, &[]), Some(S_OK));
             set(&mut cpu, &format!("{second}\\ProbeKey"), "", "probe");
             assert_eq!(unregister(&mut cpu, &[]), Some(1));
@@ -1490,6 +1492,20 @@ mod registration_tests {
             set(&mut cpu, &format!("{second}\\ProbeKey"), "", "probe");
             assert_eq!(unregister(&mut cpu, &[]), Some(3));
             delete(&mut cpu, &second);
+            assert_eq!(register(&mut cpu, &[]), Some(S_OK));
+            for n in 1..=3 {
+                set(&mut cpu, &second, &format!("ProbeValue{n}"), "probe");
+            }
+            for n in 1..=5 {
+                set(&mut cpu, &format!("{second}\\ProbeKey{n}"), "", "probe");
+            }
+            assert_eq!(unregister(&mut cpu, &[]), Some(7));
+            delete(&mut cpu, &second);
+            assert_eq!(register(&mut cpu, &[]), Some(S_OK));
+            set(&mut cpu, &second, "ProbeValue", "probe");
+            set(&mut cpu, &format!("{second}\\ProbeKey"), "", "probe");
+            assert_eq!(unregister(&mut cpu, &[]), Some(1));
+            delete(&mut cpu, &second);
             // Another server's name, path and threading model go too.
             assert_eq!(register(&mut cpu, &[]), Some(S_OK));
             set(&mut cpu, &first, "", "Probe name");
@@ -1502,8 +1518,10 @@ mod registration_tests {
     }
 
     /// A fresh registry of the built-in Windows 98 SE has the DirectInput
-    /// classes that DirectX 9.0c's setup leaves, and Windows 95's none
-    /// (fixtures/probe-dx-register-server).
+    /// classes that DirectX 9.0c leaves (fixtures/probe-dx-register-
+    /// server); Windows 95's has none, a choice no probe backs (#4853);
+    /// a saved registry keeps the classes DllUnregisterServer deleted
+    /// deleted.
     #[test]
     fn a_fresh_registry_has_the_directinput_classes() {
         use super::super::version::WindowsVersion;
@@ -1521,5 +1539,8 @@ mod registration_tests {
         let mut cpu = Cpu::new(std::path::PathBuf::from("."));
         cpu.bus.win32.os = WindowsVersion::Win95;
         assert_eq!(class(&mut cpu, REGISTERED[0].0), None);
+        let mut saved = registry::Registry::seeded(Some(""), WindowsVersion::Win98Se);
+        let root = classes_root(&mut saved).unwrap();
+        assert!(saved.find(root, &format!("CLSID\\{}", REGISTERED[0].0)).is_none());
     }
 }

@@ -405,13 +405,14 @@ static const char *const di_classes[2][2] = {
    then the first class missing, then both classes with a value and a
    subkey of their own and InProcServer32 with a value more; then the
    second class alone with a value more, a subkey more, a value more on
-   InProcServer32 or no InProcServer32, and the first class holding
-   another server's name, path and threading model. */
+   InProcServer32, no InProcServer32, or two values and two subkeys,
+   one of each or three values and five subkeys more, and the first
+   class holding another server's name, path and threading model. */
 static void dinput_cases(void *reg, void *unreg, int eight)
 {
     const char *c0 = di_classes[eight][0], *c1 = di_classes[eight][1];
     char ips[256], sub[256];
-    int i;
+    int i, j;
     sfmt(ips, sizeof ips, "%s\\InProcServer32", c0);
     put(" the first class's values changed and one added:\r\n");
     set_sz(c0, 0, "Probe name");
@@ -458,10 +459,15 @@ static void dinput_cases(void *reg, void *unreg, int eight)
     reg_call(reg, "DllRegisterServer");
     /* The second class alone with one thing more or less, each case
        from freshly registered classes. */
-    for (i = 0; i < 5; i++) {
-        static const char *const what[5] = {
+    for (i = 0; i < 8; i++) {
+        static const char *const what[8] = {
             "a value more on its key", "a subkey more", "a value more on its "
-            "InProcServer32", "no InProcServer32", "another server's data"};
+            "InProcServer32", "no InProcServer32", "another server's data",
+            "two values and two subkeys more", "a value and a subkey more",
+            "three values and five subkeys more"};
+        /* The values and subkeys more of cases 5 to 7. */
+        static const int values[8] = {0, 0, 0, 0, 0, 2, 1, 3};
+        static const int subkeys[8] = {0, 0, 0, 0, 0, 2, 1, 5};
         const char *c = i == 4 ? c0 : c1;
         put(" the %s class with %s:\r\n", i == 4 ? "first" : "second", what[i]);
         sfmt(ips, sizeof ips, "%s\\InProcServer32", c);
@@ -474,6 +480,16 @@ static void dinput_cases(void *reg, void *unreg, int eight)
             set_sz(ips, "ProbeValue", "probe");
         if (i == 3)
             delete_key(HKEY_CLASSES_ROOT, "HKCR", ips);
+        for (j = 0; j < values[i]; j++) {
+            char name[32];
+            sfmt(name, sizeof name, "ProbeValue%d", j + 1);
+            set_sz(c, name, "probe");
+        }
+        for (j = 0; j < subkeys[i]; j++) {
+            char key[300];
+            sfmt(key, sizeof key, "%s\\ProbeKey%d", c, j + 1);
+            set_sz(key, 0, "probe");
+        }
         if (i == 4) {
             set_sz(c, 0, "Probe name");
             set_sz(ips, 0, "C:\\PROBE.DLL");

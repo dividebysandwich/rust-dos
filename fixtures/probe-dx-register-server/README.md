@@ -40,8 +40,10 @@ with its result and the lines it changed:
   followed by `DllUnregisterServer`, deleting both classes and
   `DllRegisterServer`: the second class with a value more, with a
   subkey more, with a value more on its InProcServer32, without
-  InProcServer32, and the first class holding another server's name,
-  path (`C:\PROBE.DLL`) and `ThreadingModel` ("Apartment");
+  InProcServer32, with two values and two subkeys more, with one of
+  each, with three values and five subkeys more, and the first class
+  holding another server's name, path (`C:\PROBE.DLL`) and
+  `ThreadingModel` ("Apartment");
 - for DPLAYX.DLL: the classes whose InProcServer32 names `dplayx.dll`
   and HKEY_LOCAL_MACHINE\Software\Microsoft\DirectPlay deleted, then
   `DllRegisterServer`.
@@ -103,8 +105,10 @@ DINPUT.DLL does the same for the cases DINPUT.DLL's lines cover.
   `ThreadingModel`, then the InProcServer32 key if nothing else is left
   in it, then the class's key if nothing else is left in it, and the
   class's result is S_OK if the key went, or, if it stayed, the number
-  of values and subkeys left in it: 1 for a value, a subkey or an
-  InProcServer32 with a value more, 3 for all three. It returns the
+  of values left in it ORed with the number of its subkeys: 1 for a
+  value, a subkey, an InProcServer32 with a value more, or one value
+  and one subkey; 2 for two of each, 3 for one value and two subkeys,
+  7 for three values and five subkeys. It returns the
   second class's result: 2 with the second class missing, S_OK with the
   first missing or the second without InProcServer32. It deletes the
   three values whatever they hold, another server's included.
