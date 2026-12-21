@@ -6898,6 +6898,7 @@ CObList_Find
 CObList_RemoveAt
 CDynLinkLibrary_ctor
 DynLinkClass
+CObArray_SetSize
 
 MODULE KERNEL
 CallReturn16

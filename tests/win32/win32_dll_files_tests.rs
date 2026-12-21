@@ -2877,6 +2877,48 @@ fn mfc42_object_array_constructs_empty_and_shares_its_runtime_class() {
                 a.push(1)?;
                 a.call(dword_ptr(esi + 4))?;
             }
+            // A shrink followed by growth must clear the old second
+            // pointer. Growth past capacity preserves the first one.
+            resolve(a, 6141)?;
+            a.mov(ebx, eax)?;
+            for (size, grow, cap, step) in [
+                (0, -1, 0, 0),
+                (2, -1, 2, 0),
+                (1, 7, 2, 7),
+                (3, -1, 9, 7),
+                (0, -1, 0, 7),
+            ] {
+                a.push(grow)?;
+                a.push(size)?;
+                a.mov(ecx, ebp)?;
+                a.call(ebx)?;
+                a.cmp(esp, ebp)?;
+                a.jne(failed)?;
+                for (offset, value) in [(8, size), (12, cap), (16, step)] {
+                    a.cmp(dword_ptr(ebp + offset), value)?;
+                    a.jne(failed)?;
+                }
+                a.mov(edx, dword_ptr(ebp + 4))?;
+                a.test(edx, edx)?;
+                if size == 0 {
+                    a.jnz(failed)?;
+                    continue;
+                }
+                a.jz(failed)?;
+                if size == 2 {
+                    a.cmp(dword_ptr(edx), 0)?;
+                    a.jne(failed)?;
+                    a.mov(dword_ptr(edx), ebp)?;
+                    a.mov(dword_ptr(edx + 4), ebp)?;
+                } else {
+                    a.cmp(dword_ptr(edx), ebp)?;
+                    a.jne(failed)?;
+                    if size == 3 {
+                        a.cmp(dword_ptr(edx + 4), 0)?;
+                        a.jne(failed)?;
+                    }
+                }
+            }
             resolve(a, 713)?;
             a.mov(ecx, ebp)?;
             a.call(eax)?;

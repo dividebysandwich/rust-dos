@@ -1,0 +1,35 @@
+C:\MFC42.DLL
+names for 6141=0
+size=0 grow=-1 capacity=0 step=0 data=null errors=0
+size=1 grow=-1 capacity=1 step=0 data=new errors=0
+size=2 grow=-1 capacity=5 step=0 data=new errors=0
+size=5 grow=-1 capacity=5 step=0 data=same errors=0
+size=2 grow=-1 capacity=5 step=0 data=same errors=0
+size=4 grow=-1 capacity=5 step=0 data=same errors=0
+size=4 grow=7 capacity=5 step=7 data=same errors=0
+size=6 grow=-1 capacity=12 step=7 data=new errors=0
+size=20 grow=-1 capacity=20 step=7 data=new errors=0
+size=0 grow=-1 capacity=0 step=7 data=null errors=0
+size=3 grow=-1 capacity=3 step=7 data=new errors=0
+size=4 grow=-1 capacity=10 step=7 data=new errors=0
+size=0 grow=0 capacity=0 step=0 data=null errors=0
+size=39 grow=-1 capacity=39 step=0 data=new errors=0
+size=40 grow=-1 capacity=43 step=0 data=new errors=0
+size=44 grow=-1 capacity=48 step=0 data=new errors=0
+size=0 grow=-1 capacity=0 step=0 data=null errors=0
+size=80 grow=-1 capacity=80 step=0 data=new errors=0
+size=81 grow=-1 capacity=90 step=0 data=new errors=0
+size=89 grow=-1 capacity=90 step=0 data=same errors=0
+size=91 grow=-1 capacity=101 step=0 data=new errors=0
+size=9152 grow=-1 capacity=9152 step=0 data=new errors=0
+size=9153 grow=-1 capacity=10176 step=0 data=new errors=0
+size=0 grow=8 capacity=0 step=8 data=null errors=0
+size=2 grow=-1 capacity=2 step=8 data=new errors=0
+size=100 grow=-1 capacity=100 step=8 data=new errors=0
+size=3 grow=-1 capacity=100 step=8 data=same errors=0
+size=101 grow=0 capacity=104 step=0 data=new errors=0
+size=0 grow=-1 capacity=0 step=0 data=null errors=0
+size=64 grow=-1 capacity=64 step=0 data=new errors=0
+size=0 grow=-1 capacity=0 step=0 data=null errors=0
+other live=1 released=1
+done
