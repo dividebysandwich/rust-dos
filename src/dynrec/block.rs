@@ -187,7 +187,7 @@ impl BlockData {
     /// instruction at the physical address `stop`, where another block
     /// starts, unless it is a loop that goes back to its first instruction.
     /// None if no block can start there: the interpreter runs that
-    /// instruction itself.
+    /// instruction itself. `decoded` counts the instructions decoded.
     #[allow(clippy::too_many_arguments)]
     pub fn build(
         at: &At,
@@ -199,13 +199,14 @@ impl BlockData {
         next: Option<u32>,
         stop: Option<u32>,
         side: impl Fn(&Instruction) -> bool,
+        decoded: &mut u64,
     ) -> Option<BlockData> {
         // A loop's start that the block before the loop runs into is
         // inside that block, which ends where the next block starts.
         // Stopped there, the loop would leave its block every time round:
         // it keeps its whole code, as it would without the stop.
         if stop.is_some() {
-            let whole = Self::build_within(at, ram, page_gen, max, watch, tail, next, None, &side)?;
+            let whole = Self::build_within(at, ram, page_gen, max, watch, tail, next, None, &side, decoded)?;
             let loops = |instr: &Instruction| {
                 instr.flow_control() != FlowControl::Call && jump_target(instr) == Some(at.eip)
             };
@@ -213,7 +214,7 @@ impl BlockData {
                 return Some(whole);
             }
         }
-        Self::build_within(at, ram, page_gen, max, watch, tail, next, stop, &side)
+        Self::build_within(at, ram, page_gen, max, watch, tail, next, stop, &side, decoded)
     }
 
     /// `build`, stopping before the instruction at `stop`, if any.
@@ -228,6 +229,7 @@ impl BlockData {
         next: Option<u32>,
         stop: Option<u32>,
         side: &impl Fn(&Instruction) -> bool,
+        decoded: &mut u64,
     ) -> Option<BlockData> {
         // Jumps forward in the page may stay in the block; where too many
         // leave it after all, it ends at the first that is one too many
@@ -236,6 +238,7 @@ impl BlockData {
         let mut max = max;
         loop {
             let data = Self::build_up_to(at, ram, page_gen, max, watch, tail, next, stop, side)?;
+            *decoded += data.count() as u64;
             let n = data.count();
             let back = (0..n).filter_map(|ix| {
                 let t = jump_target(&data.instrs[ix])?;

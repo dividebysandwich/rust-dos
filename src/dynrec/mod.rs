@@ -110,6 +110,11 @@ pub struct DynStats {
     pub live_blocks: u64,
     pub code_bytes: u64,
     pub links: u64,
+    /// Instructions decoded for the blocks translated, and the block
+    /// starts looked at to find where a block stops
+    /// (`Engine::stop_for`).
+    pub decoded: u64,
+    pub scanned: u64,
     /// Times all translated code was thrown away.
     pub flushes: u64,
     /// Blocks run from the execution loop, and the instructions the
@@ -691,10 +696,12 @@ mod engine {
             let stop = if single {
                 None
             } else {
-                self.stop_for(key, ram, page_gen)
+                self.stop_for(key, ram, page_gen, &mut stats.scanned)
             };
-            let mut data =
-                BlockData::build(at, ram, page_gen, max, pokes, backend::TAIL, next, stop, side)?;
+            let decoded = &mut stats.decoded;
+            let mut data = BlockData::build(
+                at, ram, page_gen, max, pokes, backend::TAIL, next, stop, side, decoded,
+            )?;
             // 16-bit code with 32-bit operands or addresses was written
             // for a 386 (`Cpu::code386`), as the interpreter counts where
             // it decodes. The block keeps its count for when it is found
@@ -847,9 +854,10 @@ mod engine {
         /// away, and the new code would be cut where they started. A loop
         /// that goes back to the new block's first instruction keeps its
         /// whole code (`BlockData::build`).
-        fn stop_for(&self, key: Key, ram: &[u8], page_gen: &[u32]) -> Option<u32> {
+        fn stop_for(&self, key: Key, ram: &[u8], page_gen: &[u32], scanned: &mut u64) -> Option<u32> {
             let (mut inside, mut next) = (false, None::<u32>);
             for &index in self.starts.get(&(key.phys >> 12))? {
+                *scanned += 1;
                 let Some(block) = &self.blocks[index as usize] else { continue };
                 if block.key.mode != key.mode {
                     continue;
