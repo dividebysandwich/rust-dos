@@ -475,10 +475,12 @@ fn check_params(cpu: &mut Cpu, p: &mut [u32], window: u32) -> Result<(), u32> {
     if p[PP_COUNT] == 0 {
         p[PP_COUNT] = 1;
     }
+    // A back buffer is a render target: a Voodoo has none of 32 bits, in
+    // a window or the full screen (`fixtures/probe-d3d8-rt-texture`).
+    if !resource::target_format(cpu, p[PP_FORMAT]) {
+        return Err(D3DERR_INVALIDCALL);
+    }
     if windowed {
-        if !resource::target_format(p[PP_FORMAT]) {
-            return Err(D3DERR_INVALIDCALL);
-        }
         if p[PP_WIDTH] == 0 || p[PP_HEIGHT] == 0 {
             let r = cpu.bus.win32.user.screen_client(window);
             if p[PP_WIDTH] == 0 {

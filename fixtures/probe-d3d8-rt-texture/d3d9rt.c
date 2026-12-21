@@ -231,6 +231,7 @@ static LRESULT CALLBACK proc(HWND h, UINT m, WPARAM w, LPARAM l)
 void start(void)
 {
     WNDCLASSA wc;
+    DEVMODEA dm;
     HMODULE lib;
     CREATE9 create;
     IDirect3D9 *d3d;
@@ -245,6 +246,15 @@ void start(void)
     RegisterClassA(&wc);
     win = CreateWindowExA(0, "D3D9RT", "D3D9RT", WS_POPUP | WS_VISIBLE, 0, 0, 640,
                           480, NULL, NULL, wc.hInstance, NULL);
+    /* A 16-bit desktop first: Windows 98 SE starts this machine in 256
+       colours. */
+    memset(&dm, 0, sizeof dm);
+    dm.dmSize = sizeof dm;
+    dm.dmBitsPerPel = 16;
+    dm.dmPelsWidth = 640;
+    dm.dmPelsHeight = 480;
+    dm.dmFields = DM_BITSPERPEL | DM_PELSWIDTH | DM_PELSHEIGHT;
+    say("ChangeDisplaySettings 640x480x16 %ld", ChangeDisplaySettingsA(&dm, 0));
     lib = LoadLibraryA("d3d9.dll");
     create = lib ? (CREATE9)GetProcAddress(lib, "Direct3DCreate9") : NULL;
     d3d = create ? create(D3D_SDK_VERSION) : NULL;

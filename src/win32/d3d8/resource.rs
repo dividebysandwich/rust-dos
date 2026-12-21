@@ -626,9 +626,7 @@ pub fn create_texture(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 /// CheckDeviceFormat and CreateRenderTarget take as a render target
 /// (`target_format`): Windows 98 SE's D3D8.DLL on a Voodoo3 refuses
 /// another with D3DERR_INVALIDCALL and a null pointer
-/// (`fixtures/probe-d3d8-rt-texture`). The real Voodoo3 takes only
-/// R5G6B5; the 32-bit targets that `target_format` adds on every card
-/// are rust-dos's own (#4843).
+/// (`fixtures/probe-d3d8-rt-texture`).
 fn make_texture(
     cpu: &mut Cpu,
     device: u32,
@@ -648,7 +646,7 @@ fn make_texture(
         || is_depth(format)
         || !makes_texture(cpu, format)
         || !whole_blocks(format, w, h)
-        || (usage & USAGE_RENDERTARGET != 0 && (pool != POOL_DEFAULT || !target_format(format)))
+        || (usage & USAGE_RENDERTARGET != 0 && (pool != POOL_DEFAULT || !target_format(cpu, format)))
     {
         return Err(D3DERR_INVALIDCALL);
     }
@@ -860,10 +858,21 @@ pub fn create_surface(
     D3D_OK
 }
 
-/// Whether `format` can be a render target: 565 and the 32-bit formats,
-/// those through 16-bit shadows.
-pub fn target_format(format: u32) -> bool {
-    matches!(format, FMT_R5G6B5 | FMT_X8R8G8B8 | FMT_A8R8G8B8)
+/// Whether `format` can be a render target or a back buffer on the
+/// display adapter's card. A ToadForce draws into 565 and the 32-bit
+/// formats (docs/toadforce.md, "Render target formats"). A Voodoo
+/// draws only into 565: Windows 98 SE's D3D8.DLL on a Voodoo3 refuses
+/// the 32-bit formats as render targets in CheckDeviceFormat,
+/// CreateRenderTarget and CreateTexture, and a 32-bit mode in
+/// CheckDeviceType and CreateDevice (`fixtures/probe-d3d8-rt-texture`).
+pub fn target_format(cpu: &Cpu, format: u32) -> bool {
+    use super::super::ddraw::d3d::hal;
+    match super::caps::card(cpu) {
+        Some(hal::Kind::ToadForce) => {
+            matches!(format, FMT_R5G6B5 | FMT_X8R8G8B8 | FMT_A8R8G8B8)
+        }
+        _ => format == FMT_R5G6B5,
+    }
 }
 
 /// CreateRenderTarget(this, width, height, format, multisample,
@@ -872,7 +881,7 @@ pub fn create_render_target(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let [this, w, h, format, ms, _, out] = args[..] else {
         return Some(D3DERR_INVALIDCALL);
     };
-    if !target_format(format) || ms > 1 {
+    if !target_format(cpu, format) || ms > 1 {
         com::write_out(cpu, out, 0);
         return Some(D3DERR_INVALIDCALL);
     }

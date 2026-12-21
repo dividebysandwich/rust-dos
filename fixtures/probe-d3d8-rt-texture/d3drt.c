@@ -211,6 +211,23 @@ static void versions(IDirect3D8 *d3d)
         say("desktop %lux%lu format %lu", m.Width, m.Height, (DWORD)m.Format);
 }
 
+/* The adapter's display modes, one line each, and whether a full-screen
+   HAL device can have each mode's format. */
+static void modes(IDirect3D8 *d3d)
+{
+    UINT i, n = IDirect3D8_GetAdapterModeCount(d3d, 0);
+    D3DDISPLAYMODE m;
+    HRESULT hr;
+
+    say("GetAdapterModeCount %u", n);
+    for (i = 0; i < n; i++) {
+        memset(&m, 0, sizeof m);
+        hr = IDirect3D8_EnumAdapterModes(d3d, 0, i, &m);
+        say("  mode %u %s(%08lX) %lux%lu %luHz format %lu", i, hr_name(hr),
+            (DWORD)hr, m.Width, m.Height, m.RefreshRate, (DWORD)m.Format);
+    }
+}
+
 static LRESULT CALLBACK proc(HWND h, UINT m, WPARAM w, LPARAM l)
 {
     return DefWindowProcA(h, m, w, l);
@@ -247,6 +264,7 @@ void start(void)
         ExitProcess(1);
     }
     versions(d3d);
+    modes(d3d);
     mode(d3d, D3DFMT_R5G6B5, "R5G6B5");
     mode(d3d, D3DFMT_X8R8G8B8, "X8R8G8B8");
     IDirect3D8_Release(d3d);

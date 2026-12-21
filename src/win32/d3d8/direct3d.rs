@@ -2,12 +2,13 @@
 //! adapter, its modes and formats and the HAL device's caps, and makes
 //! devices. There is one adapter, and its only device type is the HAL.
 //!
-//! Render targets and back buffers are 565, X8R8G8B8 or A8R8G8B8 (on a
-//! Voodoo the 32-bit ones are drawn through 16-bit shadows), textures
-//! the formats the card samples (`resource::card_texture`), and depth
-//! buffers D16, D16 lockable or D24X8 (on a Voodoo through a 16-bit
-//! shadow), and D24S8 on a ToadForce. The display modes are the
-//! adapter's of 16 and 32 bits a pixel.
+//! Render targets and back buffers are 565 on a Voodoo, and 565,
+//! X8R8G8B8 or A8R8G8B8 on a ToadForce (`resource::target_format`),
+//! textures the formats the card samples (`resource::card_texture`), and
+//! depth buffers D16, D16 lockable or D24X8 (on a Voodoo through a
+//! 16-bit shadow), and D24S8 on a ToadForce. The display modes are the
+//! adapter's of 16 and 32 bits a pixel, and only the 16-bit ones on a
+//! Voodoo.
 
 use super::device::{self, DEVTYPE_HAL, DEVTYPE_REF};
 use super::resource::{
@@ -71,11 +72,15 @@ pub fn get_adapter_identifier(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     Some(D3D_OK)
 }
 
-/// The modes Direct3D offers: the adapter's of 16 and 32 bits, by size.
+/// The modes Direct3D offers: the adapter's of 16 and 32 bits, by size,
+/// or only those of 16 bits on a Voodoo, whose back buffers are all 565.
+/// Windows 98 SE's D3D8.DLL on a Voodoo3 lists only R5G6B5 modes
+/// (`fixtures/probe-d3d8-rt-texture`).
 pub fn modes(cpu: &Cpu) -> Vec<(u32, u32, u32)> {
+    let wide = resource::target_format(cpu, FMT_X8R8G8B8);
     super::super::ddraw::display::modes(cpu)
         .into_iter()
-        .filter(|m| m.2 == 16 || m.2 == 32)
+        .filter(|m| m.2 == 16 || (wide && m.2 == 32))
         .collect()
 }
 
@@ -152,7 +157,7 @@ pub fn check_device_type(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let Some(bits) = display_bits(display) else {
         return Some(D3DERR_NOTAVAILABLE);
     };
-    if !resource::target_format(back) {
+    if !resource::target_format(cpu, back) {
         return Some(D3DERR_NOTAVAILABLE);
     }
     let back_bits = if back == FMT_R5G6B5 { 16 } else { 32 };
@@ -184,7 +189,7 @@ pub fn check_device_format(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let ok = if usage & USAGE_DEPTHSTENCIL != 0 {
         rtype == RTYPE_SURFACE && resource::card_depth(cpu, format)
     } else if usage & USAGE_RENDERTARGET != 0 {
-        surface_or_texture && resource::target_format(format)
+        surface_or_texture && resource::target_format(cpu, format)
     } else {
         let texture = resource::card_texture(cpu, format);
         let surface = texture || matches!(format, FMT_X8R8G8B8 | FMT_A8R8G8B8);
@@ -222,7 +227,7 @@ pub fn check_depth_stencil_match(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     hr!(d3d_of(cpu, this));
     hr!(check_device(cpu, adapter, devtype));
     Some(
-        if resource::target_format(target) && resource::card_depth(cpu, depth) {
+        if resource::target_format(cpu, target) && resource::card_depth(cpu, depth) {
             D3D_OK
         } else {
             D3DERR_NOTAVAILABLE

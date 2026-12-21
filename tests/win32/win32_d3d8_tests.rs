@@ -2529,8 +2529,9 @@ fn a_program_that_takes_the_foreground_before_the_dos_program_starts_loses_it() 
     assert_eq!(returned, (16, 600 << 16 | 800), "WM_DISPLAYCHANGE before WM_ACTIVATEAPP(TRUE)");
 }
 
-// Render-target textures on a Voodoo3.
+// Render targets on a Voodoo3 and a ToadForce.
 
+const D3D8_CHECK_DEVICE_TYPE: u32 = 9;
 const D3DUSAGE_RENDERTARGET: u32 = 1;
 const D3DFMT_X8R8G8B8: u32 = 22;
 const D3DFMT_X1R5G5B5: u32 = 24;
@@ -2548,10 +2549,10 @@ const RT_FORMATS: [u32; 6] = [
 ];
 const RT_TEXTURES: u32 = 0x80;
 
-/// The program: a device on the Voodoo3's HAL in 640x480x16, then for
-/// each of RT_FORMATS, CheckDeviceFormat for a render-target texture
-/// and CreateTexture of one, 256x256 in the default pool, as
-/// Devastation makes them.
+/// The program: a device on the HAL in 640x480x16, CheckDeviceType for
+/// a full-screen X8R8G8B8 mode, then for each of RT_FORMATS,
+/// CheckDeviceFormat for a render-target texture and CreateTexture of
+/// one, 256x256 in the default pool, as Devastation makes them.
 fn rt_texture_program() -> (Vec<u8>, u32) {
     let mut d = vec![0u8; DATA_SIZE];
     lockable_present(&mut d);
@@ -2561,6 +2562,14 @@ fn rt_texture_program() -> (Vec<u8>, u32) {
     program(&[USER32, D3D8], &d, |a, l| {
         let mut c = Calls { next: 0 };
         create_device(a, l, &mut c, D3DCREATE_SOFTWARE_VERTEXPROCESSING)?;
+        let mode = [
+            Arg::I(0),
+            Arg::I(D3DDEVTYPE_HAL),
+            Arg::I(D3DFMT_X8R8G8B8),
+            Arg::I(D3DFMT_X8R8G8B8),
+            Arg::I(0),
+        ];
+        c.com(a, l, D3D, D3D8_CHECK_DEVICE_TYPE, &mode)?;
         for (i, format) in RT_FORMATS.into_iter().enumerate() {
             let check = [
                 Arg::I(0),
@@ -2587,38 +2596,53 @@ fn rt_texture_program() -> (Vec<u8>, u32) {
     })
 }
 
-#[test]
-fn create_texture_makes_render_targets_only_of_render_target_formats() {
-    let (exe, data) = rt_texture_program();
-    let mut cpu = machine("d3d8_rt_texture_formats", exe);
+/// Runs the program and checks that the card has a 32-bit mode for
+/// Direct3D only if `targets` has a 32-bit format, and that
+/// CheckDeviceFormat and CreateTexture take as render targets exactly
+/// the formats in `targets`, CreateTexture refusing the others with
+/// D3DERR_INVALIDCALL and a cleared pointer.
+fn check_rt_textures(mut cpu: Box<rust_dos::cpu::Cpu>, data: u32, targets: &[u32]) {
     run_until_done(&mut cpu, data);
     assert_eq!(peek(&cpu, data + DONE), 1);
     let calls = peek(&cpu, data + RESULTS + 4 * CALLS);
     let r = results(&cpu, data, calls);
-    // CreateWindowExA, Direct3DCreate8 and CreateDevice, then a pair of
-    // CheckDeviceFormat and CreateTexture for each format.
+    // CreateWindowExA, Direct3DCreate8, CreateDevice, CheckDeviceType,
+    // then a pair of CheckDeviceFormat and CreateTexture for each format.
     assert_eq!(r[2], 0, "CreateDevice: {r:X?}");
-    let pairs = &r[3..];
+    let wide = targets.contains(&D3DFMT_X8R8G8B8);
+    let mode = if wide { 0 } else { D3DERR_NOTAVAILABLE };
+    assert_eq!(r[3], mode, "CheckDeviceType X8R8G8B8: {r:X?}");
+    let pairs = &r[4..];
     assert_eq!(pairs.len(), 2 * RT_FORMATS.len());
     for (i, format) in RT_FORMATS.into_iter().enumerate() {
-        let (check, create) = (pairs[2 * i], pairs[2 * i + 1]);
+        let got = (pairs[2 * i], pairs[2 * i + 1]);
         let texture = peek(&cpu, data + RT_TEXTURES + 4 * i as u32);
-        // CreateTexture makes a render target only where
-        // CheckDeviceFormat takes the format as one. R5G6B5 is one on
-        // the real card; A4R4G4B4 and the 555 formats aren't, and the
-        // texture is refused with a cleared pointer, as Windows does.
-        // The 32-bit formats are rust-dos's own targets (#4843): the
-        // test asks only that the two calls agree on them.
-        if check == 0 {
-            assert_eq!(create, 0, "format {format}");
+        if targets.contains(&format) {
+            assert_eq!(got, (0, 0), "format {format}");
             assert_ne!(texture, 0, "format {format}");
-            assert!(format != D3DFMT_X1R5G5B5 && format != D3DFMT_A1R5G5B5);
-            assert_ne!(format, D3DFMT_A4R4G4B4);
         } else {
             let refused = (D3DERR_NOTAVAILABLE, D3DERR_INVALIDCALL);
-            assert_eq!((check, create), refused, "format {format}");
+            assert_eq!(got, refused, "format {format}");
             assert_eq!(texture, 0, "format {format}");
-            assert_ne!(format, D3DFMT_R5G6B5);
         }
     }
+}
+
+/// Windows 98 SE's D3D8.DLL on a Voodoo3 takes only R5G6B5 as a render
+/// target and has no 32-bit mode (fixtures/probe-d3d8-rt-texture).
+#[test]
+fn a_voodoo3_renders_only_into_r5g6b5() {
+    let (exe, data) = rt_texture_program();
+    let cpu = machine("d3d8_rt_texture_voodoo3", exe);
+    check_rt_textures(cpu, data, &[D3DFMT_R5G6B5]);
+}
+
+/// A ToadForce draws into 565 and the 32-bit formats
+/// (docs/toadforce.md, "Render target formats"), and into no other.
+#[test]
+fn a_toadforce_renders_into_565_and_the_32_bit_formats() {
+    let (exe, data) = rt_texture_program();
+    let cpu = machine_toadforce("d3d8_rt_texture_toadforce", exe);
+    let targets = [D3DFMT_R5G6B5, D3DFMT_X8R8G8B8, D3DFMT_A8R8G8B8];
+    check_rt_textures(cpu, data, &targets);
 }
