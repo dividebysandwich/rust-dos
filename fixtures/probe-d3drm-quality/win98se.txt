@@ -1,0 +1,624 @@
+rgb=1
+create=00000000 present=1
+quality=88 texture=0 dither=1 shades=32
+quality=88 texture=0 dither=1 shades=32
+quality=88 texture=0 dither=1 shades=32
+quality=88 texture=0 dither=1 shades=32
+view=1 slot=21 value=89 hr=00000000
+quality=89 texture=0 dither=1 shades=32
+view=2 slot=21 value=88 hr=00000000
+quality=88 texture=0 dither=1 shades=32
+view=3 slot=21 value=80 hr=00000000
+quality=80 texture=0 dither=1 shades=32
+view=1 slot=21 value=40 hr=00000000
+quality=40 texture=0 dither=1 shades=32
+view=2 slot=21 value=0 hr=00000000
+quality=0 texture=0 dither=1 shades=32
+view=3 slot=21 value=8a hr=00000000
+quality=8a texture=0 dither=1 shades=32
+view=1 slot=22 value=1 hr=00000000
+quality=8a texture=1 dither=1 shades=32
+view=2 slot=22 value=0 hr=00000000
+quality=8a texture=0 dither=1 shades=32
+view=3 slot=22 value=2 hr=00000000
+quality=8a texture=2 dither=1 shades=32
+view=1 slot=22 value=3 hr=00000000
+quality=8a texture=3 dither=1 shades=32
+view=2 slot=22 value=4 hr=00000000
+quality=8a texture=4 dither=1 shades=32
+view=3 slot=22 value=5 hr=00000000
+quality=8a texture=5 dither=1 shades=32
+view=1 slot=19 value=0 hr=00000000
+quality=8a texture=5 dither=0 shades=32
+view=2 slot=19 value=1 hr=00000000
+quality=8a texture=5 dither=1 shades=32
+view=3 slot=19 value=2 hr=00000000
+quality=8a texture=5 dither=2 shades=32
+view=1 slot=19 value=1 hr=00000000
+quality=8a texture=5 dither=1 shades=32
+view=2 slot=20 value=40 hr=00000000
+quality=8a texture=5 dither=1 shades=64
+view=3 slot=20 value=100 hr=00000000
+quality=8a texture=5 dither=1 shades=256
+view=1 slot=20 value=10 hr=00000000
+quality=8a texture=5 dither=1 shades=16
+view=2 slot=20 value=1 hr=00000000
+quality=8a texture=5 dither=1 shades=1
+view=3 slot=20 value=0 hr=88760316
+quality=8a texture=5 dither=1 shades=1
+view=1 slot=20 value=2 hr=00000000
+quality=8a texture=5 dither=1 shades=2
+view=2 slot=20 value=3 hr=88760316
+quality=8a texture=5 dither=1 shades=2
+view=3 slot=20 value=4 hr=00000000
+quality=8a texture=5 dither=1 shades=4
+view=1 slot=20 value=7 hr=88760316
+quality=8a texture=5 dither=1 shades=4
+view=2 slot=20 value=8 hr=00000000
+quality=8a texture=5 dither=1 shades=8
+view=3 slot=20 value=f hr=88760316
+quality=8a texture=5 dither=1 shades=8
+view=1 slot=20 value=10 hr=00000000
+quality=8a texture=5 dither=1 shades=16
+view=2 slot=20 value=18 hr=88760316
+quality=8a texture=5 dither=1 shades=16
+view=3 slot=20 value=1f hr=88760316
+quality=8a texture=5 dither=1 shades=16
+view=1 slot=20 value=20 hr=00000000
+quality=8a texture=5 dither=1 shades=32
+view=2 slot=20 value=21 hr=88760316
+quality=8a texture=5 dither=1 shades=32
+view=3 slot=20 value=30 hr=88760316
+quality=8a texture=5 dither=1 shades=32
+view=1 slot=20 value=3f hr=88760316
+quality=8a texture=5 dither=1 shades=32
+view=2 slot=20 value=40 hr=00000000
+quality=8a texture=5 dither=1 shades=64
+view=3 slot=20 value=60 hr=88760316
+quality=8a texture=5 dither=1 shades=64
+view=1 slot=20 value=7f hr=88760316
+quality=8a texture=5 dither=1 shades=64
+view=2 slot=20 value=80 hr=00000000
+quality=8a texture=5 dither=1 shades=128
+view=3 slot=20 value=81 hr=88760316
+quality=8a texture=5 dither=1 shades=128
+view=1 slot=20 value=ff hr=88760316
+quality=8a texture=5 dither=1 shades=128
+view=2 slot=20 value=100 hr=00000000
+quality=8a texture=5 dither=1 shades=256
+view=3 slot=20 value=101 hr=88760316
+quality=8a texture=5 dither=1 shades=256
+view=1 slot=20 value=200 hr=88760316
+quality=8a texture=5 dither=1 shades=256
+view=2 slot=20 value=20 hr=00000000
+quality=8a texture=5 dither=1 shades=32
+view=3 slot=21 value=88 hr=00000000
+quality=88 texture=5 dither=1 shades=32
+view=1 slot=21 value=89 hr=00000000
+quality=89 texture=5 dither=1 shades=32
+view=2 slot=21 value=88 hr=00000000
+quality=88 texture=5 dither=1 shades=32
+view=3 slot=21 value=89 hr=00000000
+quality=89 texture=5 dither=1 shades=32
+view=1 slot=19 value=0 hr=00000000
+quality=89 texture=5 dither=0 shades=32
+view=2 slot=20 value=40 hr=00000000
+quality=89 texture=5 dither=0 shades=64
+view=3 slot=21 value=40 hr=00000000
+quality=40 texture=5 dither=0 shades=64
+view=1 slot=22 value=1 hr=00000000
+quality=40 texture=1 dither=0 shades=64
+rgb=2
+create=00000000 present=1
+create=00000000 present=1
+other same=0
+quality=88 texture=0 dither=1 shades=32
+fill=3 shade=2 dither=0 mag=1 min=1
+quality=88 texture=0 dither=1 shades=32
+quality=88 texture=0 dither=1 shades=32
+quality=88 texture=0 dither=1 shades=32
+quality=88 texture=0 dither=1 shades=32
+fill=3 shade=2 dither=0 mag=1 min=1
+direct=00000000
+quality=88 texture=0 dither=1 shades=32
+fill=2 shade=1 dither=1 mag=2 min=2
+view=1 slot=21 value=89 hr=00000000
+quality=89 texture=0 dither=1 shades=32
+fill=2 shade=1 dither=1 mag=2 min=2
+view=2 slot=21 value=88 hr=00000000
+quality=88 texture=0 dither=1 shades=32
+fill=2 shade=1 dither=1 mag=2 min=2
+view=3 slot=21 value=80 hr=00000000
+quality=80 texture=0 dither=1 shades=32
+fill=2 shade=1 dither=1 mag=2 min=2
+view=1 slot=21 value=40 hr=00000000
+quality=40 texture=0 dither=1 shades=32
+fill=2 shade=1 dither=1 mag=2 min=2
+view=2 slot=21 value=0 hr=00000000
+quality=0 texture=0 dither=1 shades=32
+fill=2 shade=1 dither=1 mag=2 min=2
+view=3 slot=21 value=8a hr=00000000
+quality=8a texture=0 dither=1 shades=32
+fill=2 shade=1 dither=1 mag=2 min=2
+view=1 slot=22 value=1 hr=00000000
+quality=8a texture=1 dither=1 shades=32
+fill=2 shade=1 dither=1 mag=2 min=2
+view=2 slot=22 value=0 hr=00000000
+quality=8a texture=0 dither=1 shades=32
+fill=2 shade=1 dither=1 mag=2 min=2
+view=3 slot=22 value=2 hr=00000000
+quality=8a texture=2 dither=1 shades=32
+fill=2 shade=1 dither=1 mag=2 min=2
+view=1 slot=22 value=3 hr=00000000
+quality=8a texture=3 dither=1 shades=32
+fill=2 shade=1 dither=1 mag=2 min=2
+view=2 slot=22 value=4 hr=00000000
+quality=8a texture=4 dither=1 shades=32
+fill=2 shade=1 dither=1 mag=2 min=2
+view=3 slot=22 value=5 hr=00000000
+quality=8a texture=5 dither=1 shades=32
+fill=2 shade=1 dither=1 mag=2 min=2
+view=1 slot=19 value=0 hr=00000000
+quality=8a texture=5 dither=0 shades=32
+fill=2 shade=1 dither=1 mag=2 min=2
+view=2 slot=19 value=1 hr=00000000
+quality=8a texture=5 dither=1 shades=32
+fill=2 shade=1 dither=1 mag=2 min=2
+view=3 slot=19 value=2 hr=00000000
+quality=8a texture=5 dither=2 shades=32
+fill=2 shade=1 dither=1 mag=2 min=2
+view=1 slot=19 value=1 hr=00000000
+quality=8a texture=5 dither=1 shades=32
+fill=2 shade=1 dither=1 mag=2 min=2
+view=2 slot=20 value=40 hr=00000000
+quality=8a texture=5 dither=1 shades=64
+fill=2 shade=1 dither=1 mag=2 min=2
+view=3 slot=20 value=100 hr=00000000
+quality=8a texture=5 dither=1 shades=256
+fill=2 shade=1 dither=1 mag=2 min=2
+view=1 slot=20 value=10 hr=00000000
+quality=8a texture=5 dither=1 shades=16
+fill=2 shade=1 dither=1 mag=2 min=2
+view=2 slot=20 value=1 hr=00000000
+quality=8a texture=5 dither=1 shades=1
+fill=2 shade=1 dither=1 mag=2 min=2
+view=3 slot=20 value=0 hr=88760316
+quality=8a texture=5 dither=1 shades=1
+fill=2 shade=1 dither=1 mag=2 min=2
+view=1 slot=20 value=2 hr=00000000
+quality=8a texture=5 dither=1 shades=2
+fill=2 shade=1 dither=1 mag=2 min=2
+view=2 slot=20 value=3 hr=88760316
+quality=8a texture=5 dither=1 shades=2
+fill=2 shade=1 dither=1 mag=2 min=2
+view=3 slot=20 value=4 hr=00000000
+quality=8a texture=5 dither=1 shades=4
+fill=2 shade=1 dither=1 mag=2 min=2
+view=1 slot=20 value=7 hr=88760316
+quality=8a texture=5 dither=1 shades=4
+fill=2 shade=1 dither=1 mag=2 min=2
+view=2 slot=20 value=8 hr=00000000
+quality=8a texture=5 dither=1 shades=8
+fill=2 shade=1 dither=1 mag=2 min=2
+view=3 slot=20 value=f hr=88760316
+quality=8a texture=5 dither=1 shades=8
+fill=2 shade=1 dither=1 mag=2 min=2
+view=1 slot=20 value=10 hr=00000000
+quality=8a texture=5 dither=1 shades=16
+fill=2 shade=1 dither=1 mag=2 min=2
+view=2 slot=20 value=18 hr=88760316
+quality=8a texture=5 dither=1 shades=16
+fill=2 shade=1 dither=1 mag=2 min=2
+view=3 slot=20 value=1f hr=88760316
+quality=8a texture=5 dither=1 shades=16
+fill=2 shade=1 dither=1 mag=2 min=2
+view=1 slot=20 value=20 hr=00000000
+quality=8a texture=5 dither=1 shades=32
+fill=2 shade=1 dither=1 mag=2 min=2
+view=2 slot=20 value=21 hr=88760316
+quality=8a texture=5 dither=1 shades=32
+fill=2 shade=1 dither=1 mag=2 min=2
+view=3 slot=20 value=30 hr=88760316
+quality=8a texture=5 dither=1 shades=32
+fill=2 shade=1 dither=1 mag=2 min=2
+view=1 slot=20 value=3f hr=88760316
+quality=8a texture=5 dither=1 shades=32
+fill=2 shade=1 dither=1 mag=2 min=2
+view=2 slot=20 value=40 hr=00000000
+quality=8a texture=5 dither=1 shades=64
+fill=2 shade=1 dither=1 mag=2 min=2
+view=3 slot=20 value=60 hr=88760316
+quality=8a texture=5 dither=1 shades=64
+fill=2 shade=1 dither=1 mag=2 min=2
+view=1 slot=20 value=7f hr=88760316
+quality=8a texture=5 dither=1 shades=64
+fill=2 shade=1 dither=1 mag=2 min=2
+view=2 slot=20 value=80 hr=00000000
+quality=8a texture=5 dither=1 shades=128
+fill=2 shade=1 dither=1 mag=2 min=2
+view=3 slot=20 value=81 hr=88760316
+quality=8a texture=5 dither=1 shades=128
+fill=2 shade=1 dither=1 mag=2 min=2
+view=1 slot=20 value=ff hr=88760316
+quality=8a texture=5 dither=1 shades=128
+fill=2 shade=1 dither=1 mag=2 min=2
+view=2 slot=20 value=100 hr=00000000
+quality=8a texture=5 dither=1 shades=256
+fill=2 shade=1 dither=1 mag=2 min=2
+view=3 slot=20 value=101 hr=88760316
+quality=8a texture=5 dither=1 shades=256
+fill=2 shade=1 dither=1 mag=2 min=2
+view=1 slot=20 value=200 hr=88760316
+quality=8a texture=5 dither=1 shades=256
+fill=2 shade=1 dither=1 mag=2 min=2
+view=2 slot=20 value=20 hr=00000000
+quality=8a texture=5 dither=1 shades=32
+fill=2 shade=1 dither=1 mag=2 min=2
+view=3 slot=21 value=88 hr=00000000
+quality=88 texture=5 dither=1 shades=32
+fill=2 shade=1 dither=1 mag=2 min=2
+view=1 slot=21 value=89 hr=00000000
+quality=89 texture=5 dither=1 shades=32
+fill=2 shade=1 dither=1 mag=2 min=2
+view=2 slot=21 value=88 hr=00000000
+quality=88 texture=5 dither=1 shades=32
+fill=2 shade=1 dither=1 mag=2 min=2
+view=3 slot=21 value=89 hr=00000000
+quality=89 texture=5 dither=1 shades=32
+fill=2 shade=1 dither=1 mag=2 min=2
+view=1 slot=19 value=0 hr=00000000
+quality=89 texture=5 dither=0 shades=32
+fill=2 shade=1 dither=1 mag=2 min=2
+view=2 slot=20 value=40 hr=00000000
+quality=89 texture=5 dither=0 shades=64
+fill=2 shade=1 dither=1 mag=2 min=2
+view=3 slot=21 value=40 hr=00000000
+quality=40 texture=5 dither=0 shades=64
+fill=2 shade=1 dither=1 mag=2 min=2
+view=1 slot=22 value=1 hr=00000000
+quality=40 texture=1 dither=0 shades=64
+fill=2 shade=1 dither=1 mag=2 min=2
+other after
+quality=88 texture=0 dither=1 shades=32
+fill=2 shade=1 dither=1 mag=2 min=2
+mode=00000000
+hal=00000000
+create=00000000 present=1
+quality=88 texture=0 dither=1 shades=32
+quality=88 texture=0 dither=1 shades=32
+quality=88 texture=0 dither=1 shades=32
+quality=88 texture=0 dither=1 shades=32
+fill=3 shade=2 dither=0 mag=1 min=1
+direct=00000000
+quality=88 texture=0 dither=1 shades=32
+fill=2 shade=1 dither=1 mag=2 min=2
+view=1 slot=21 value=89 hr=00000000
+quality=89 texture=0 dither=1 shades=32
+fill=2 shade=1 dither=1 mag=2 min=2
+view=2 slot=21 value=88 hr=00000000
+quality=88 texture=0 dither=1 shades=32
+fill=2 shade=1 dither=1 mag=2 min=2
+view=3 slot=21 value=80 hr=00000000
+quality=80 texture=0 dither=1 shades=32
+fill=2 shade=1 dither=1 mag=2 min=2
+view=1 slot=21 value=40 hr=00000000
+quality=40 texture=0 dither=1 shades=32
+fill=2 shade=1 dither=1 mag=2 min=2
+view=2 slot=21 value=0 hr=00000000
+quality=0 texture=0 dither=1 shades=32
+fill=2 shade=1 dither=1 mag=2 min=2
+view=3 slot=21 value=8a hr=00000000
+quality=8a texture=0 dither=1 shades=32
+fill=2 shade=1 dither=1 mag=2 min=2
+view=1 slot=22 value=1 hr=00000000
+quality=8a texture=1 dither=1 shades=32
+fill=2 shade=1 dither=1 mag=2 min=2
+view=2 slot=22 value=0 hr=00000000
+quality=8a texture=0 dither=1 shades=32
+fill=2 shade=1 dither=1 mag=2 min=2
+view=3 slot=22 value=2 hr=00000000
+quality=8a texture=2 dither=1 shades=32
+fill=2 shade=1 dither=1 mag=2 min=2
+view=1 slot=22 value=3 hr=00000000
+quality=8a texture=3 dither=1 shades=32
+fill=2 shade=1 dither=1 mag=2 min=2
+view=2 slot=22 value=4 hr=00000000
+quality=8a texture=4 dither=1 shades=32
+fill=2 shade=1 dither=1 mag=2 min=2
+view=3 slot=22 value=5 hr=00000000
+quality=8a texture=5 dither=1 shades=32
+fill=2 shade=1 dither=1 mag=2 min=2
+view=1 slot=19 value=0 hr=00000000
+quality=8a texture=5 dither=0 shades=32
+fill=2 shade=1 dither=1 mag=2 min=2
+view=2 slot=19 value=1 hr=00000000
+quality=8a texture=5 dither=1 shades=32
+fill=2 shade=1 dither=1 mag=2 min=2
+view=3 slot=19 value=2 hr=00000000
+quality=8a texture=5 dither=2 shades=32
+fill=2 shade=1 dither=1 mag=2 min=2
+view=1 slot=19 value=1 hr=00000000
+quality=8a texture=5 dither=1 shades=32
+fill=2 shade=1 dither=1 mag=2 min=2
+view=2 slot=20 value=40 hr=00000000
+quality=8a texture=5 dither=1 shades=64
+fill=2 shade=1 dither=1 mag=2 min=2
+view=3 slot=20 value=100 hr=00000000
+quality=8a texture=5 dither=1 shades=256
+fill=2 shade=1 dither=1 mag=2 min=2
+view=1 slot=20 value=10 hr=00000000
+quality=8a texture=5 dither=1 shades=16
+fill=2 shade=1 dither=1 mag=2 min=2
+view=2 slot=20 value=1 hr=00000000
+quality=8a texture=5 dither=1 shades=1
+fill=2 shade=1 dither=1 mag=2 min=2
+view=3 slot=20 value=0 hr=88760316
+quality=8a texture=5 dither=1 shades=1
+fill=2 shade=1 dither=1 mag=2 min=2
+view=1 slot=20 value=2 hr=00000000
+quality=8a texture=5 dither=1 shades=2
+fill=2 shade=1 dither=1 mag=2 min=2
+view=2 slot=20 value=3 hr=88760316
+quality=8a texture=5 dither=1 shades=2
+fill=2 shade=1 dither=1 mag=2 min=2
+view=3 slot=20 value=4 hr=00000000
+quality=8a texture=5 dither=1 shades=4
+fill=2 shade=1 dither=1 mag=2 min=2
+view=1 slot=20 value=7 hr=88760316
+quality=8a texture=5 dither=1 shades=4
+fill=2 shade=1 dither=1 mag=2 min=2
+view=2 slot=20 value=8 hr=00000000
+quality=8a texture=5 dither=1 shades=8
+fill=2 shade=1 dither=1 mag=2 min=2
+view=3 slot=20 value=f hr=88760316
+quality=8a texture=5 dither=1 shades=8
+fill=2 shade=1 dither=1 mag=2 min=2
+view=1 slot=20 value=10 hr=00000000
+quality=8a texture=5 dither=1 shades=16
+fill=2 shade=1 dither=1 mag=2 min=2
+view=2 slot=20 value=18 hr=88760316
+quality=8a texture=5 dither=1 shades=16
+fill=2 shade=1 dither=1 mag=2 min=2
+view=3 slot=20 value=1f hr=88760316
+quality=8a texture=5 dither=1 shades=16
+fill=2 shade=1 dither=1 mag=2 min=2
+view=1 slot=20 value=20 hr=00000000
+quality=8a texture=5 dither=1 shades=32
+fill=2 shade=1 dither=1 mag=2 min=2
+view=2 slot=20 value=21 hr=88760316
+quality=8a texture=5 dither=1 shades=32
+fill=2 shade=1 dither=1 mag=2 min=2
+view=3 slot=20 value=30 hr=88760316
+quality=8a texture=5 dither=1 shades=32
+fill=2 shade=1 dither=1 mag=2 min=2
+view=1 slot=20 value=3f hr=88760316
+quality=8a texture=5 dither=1 shades=32
+fill=2 shade=1 dither=1 mag=2 min=2
+view=2 slot=20 value=40 hr=00000000
+quality=8a texture=5 dither=1 shades=64
+fill=2 shade=1 dither=1 mag=2 min=2
+view=3 slot=20 value=60 hr=88760316
+quality=8a texture=5 dither=1 shades=64
+fill=2 shade=1 dither=1 mag=2 min=2
+view=1 slot=20 value=7f hr=88760316
+quality=8a texture=5 dither=1 shades=64
+fill=2 shade=1 dither=1 mag=2 min=2
+view=2 slot=20 value=80 hr=00000000
+quality=8a texture=5 dither=1 shades=128
+fill=2 shade=1 dither=1 mag=2 min=2
+view=3 slot=20 value=81 hr=88760316
+quality=8a texture=5 dither=1 shades=128
+fill=2 shade=1 dither=1 mag=2 min=2
+view=1 slot=20 value=ff hr=88760316
+quality=8a texture=5 dither=1 shades=128
+fill=2 shade=1 dither=1 mag=2 min=2
+view=2 slot=20 value=100 hr=00000000
+quality=8a texture=5 dither=1 shades=256
+fill=2 shade=1 dither=1 mag=2 min=2
+view=3 slot=20 value=101 hr=88760316
+quality=8a texture=5 dither=1 shades=256
+fill=2 shade=1 dither=1 mag=2 min=2
+view=1 slot=20 value=200 hr=88760316
+quality=8a texture=5 dither=1 shades=256
+fill=2 shade=1 dither=1 mag=2 min=2
+view=2 slot=20 value=20 hr=00000000
+quality=8a texture=5 dither=1 shades=32
+fill=2 shade=1 dither=1 mag=2 min=2
+view=3 slot=21 value=88 hr=00000000
+quality=88 texture=5 dither=1 shades=32
+fill=2 shade=1 dither=1 mag=2 min=2
+view=1 slot=21 value=89 hr=00000000
+quality=89 texture=5 dither=1 shades=32
+fill=2 shade=1 dither=1 mag=2 min=2
+view=2 slot=21 value=88 hr=00000000
+quality=88 texture=5 dither=1 shades=32
+fill=2 shade=1 dither=1 mag=2 min=2
+view=3 slot=21 value=89 hr=00000000
+quality=89 texture=5 dither=1 shades=32
+fill=2 shade=1 dither=1 mag=2 min=2
+view=1 slot=19 value=0 hr=00000000
+quality=89 texture=5 dither=0 shades=32
+fill=2 shade=1 dither=1 mag=2 min=2
+view=2 slot=20 value=40 hr=00000000
+quality=89 texture=5 dither=0 shades=64
+fill=2 shade=1 dither=1 mag=2 min=2
+view=3 slot=21 value=40 hr=00000000
+quality=40 texture=5 dither=0 shades=64
+fill=2 shade=1 dither=1 mag=2 min=2
+view=1 slot=22 value=1 hr=00000000
+quality=40 texture=1 dither=0 shades=64
+fill=2 shade=1 dither=1 mag=2 min=2
+rgb=3
+create=00000000 present=1
+create=00000000 present=1
+other same=0
+quality=88 texture=0 dither=1 shades=32
+fill=3 shade=2 dither=0 mag=1 min=1
+quality=88 texture=0 dither=1 shades=32
+quality=88 texture=0 dither=1 shades=32
+quality=88 texture=0 dither=1 shades=32
+quality=88 texture=0 dither=1 shades=32
+fill=3 shade=2 dither=0 mag=1 min=1
+direct=00000000
+quality=88 texture=0 dither=1 shades=32
+fill=2 shade=1 dither=1 mag=2 min=2
+view=1 slot=21 value=89 hr=00000000
+quality=89 texture=0 dither=1 shades=32
+fill=2 shade=1 dither=1 mag=2 min=2
+view=2 slot=21 value=88 hr=00000000
+quality=88 texture=0 dither=1 shades=32
+fill=2 shade=1 dither=1 mag=2 min=2
+view=3 slot=21 value=80 hr=00000000
+quality=80 texture=0 dither=1 shades=32
+fill=2 shade=1 dither=1 mag=2 min=2
+view=1 slot=21 value=40 hr=00000000
+quality=40 texture=0 dither=1 shades=32
+fill=2 shade=1 dither=1 mag=2 min=2
+view=2 slot=21 value=0 hr=00000000
+quality=0 texture=0 dither=1 shades=32
+fill=2 shade=1 dither=1 mag=2 min=2
+view=3 slot=21 value=8a hr=00000000
+quality=8a texture=0 dither=1 shades=32
+fill=2 shade=1 dither=1 mag=2 min=2
+view=1 slot=22 value=1 hr=00000000
+quality=8a texture=1 dither=1 shades=32
+fill=2 shade=1 dither=1 mag=2 min=2
+view=2 slot=22 value=0 hr=00000000
+quality=8a texture=0 dither=1 shades=32
+fill=2 shade=1 dither=1 mag=2 min=2
+view=3 slot=22 value=2 hr=00000000
+quality=8a texture=2 dither=1 shades=32
+fill=2 shade=1 dither=1 mag=2 min=2
+view=1 slot=22 value=3 hr=00000000
+quality=8a texture=3 dither=1 shades=32
+fill=2 shade=1 dither=1 mag=2 min=2
+view=2 slot=22 value=4 hr=00000000
+quality=8a texture=4 dither=1 shades=32
+fill=2 shade=1 dither=1 mag=2 min=2
+view=3 slot=22 value=5 hr=00000000
+quality=8a texture=5 dither=1 shades=32
+fill=2 shade=1 dither=1 mag=2 min=2
+view=1 slot=19 value=0 hr=00000000
+quality=8a texture=5 dither=0 shades=32
+fill=2 shade=1 dither=1 mag=2 min=2
+view=2 slot=19 value=1 hr=00000000
+quality=8a texture=5 dither=1 shades=32
+fill=2 shade=1 dither=1 mag=2 min=2
+view=3 slot=19 value=2 hr=00000000
+quality=8a texture=5 dither=2 shades=32
+fill=2 shade=1 dither=1 mag=2 min=2
+view=1 slot=19 value=1 hr=00000000
+quality=8a texture=5 dither=1 shades=32
+fill=2 shade=1 dither=1 mag=2 min=2
+view=2 slot=20 value=40 hr=00000000
+quality=8a texture=5 dither=1 shades=64
+fill=2 shade=1 dither=1 mag=2 min=2
+view=3 slot=20 value=100 hr=00000000
+quality=8a texture=5 dither=1 shades=256
+fill=2 shade=1 dither=1 mag=2 min=2
+view=1 slot=20 value=10 hr=00000000
+quality=8a texture=5 dither=1 shades=16
+fill=2 shade=1 dither=1 mag=2 min=2
+view=2 slot=20 value=1 hr=00000000
+quality=8a texture=5 dither=1 shades=1
+fill=2 shade=1 dither=1 mag=2 min=2
+view=3 slot=20 value=0 hr=88760316
+quality=8a texture=5 dither=1 shades=1
+fill=2 shade=1 dither=1 mag=2 min=2
+view=1 slot=20 value=2 hr=00000000
+quality=8a texture=5 dither=1 shades=2
+fill=2 shade=1 dither=1 mag=2 min=2
+view=2 slot=20 value=3 hr=88760316
+quality=8a texture=5 dither=1 shades=2
+fill=2 shade=1 dither=1 mag=2 min=2
+view=3 slot=20 value=4 hr=00000000
+quality=8a texture=5 dither=1 shades=4
+fill=2 shade=1 dither=1 mag=2 min=2
+view=1 slot=20 value=7 hr=88760316
+quality=8a texture=5 dither=1 shades=4
+fill=2 shade=1 dither=1 mag=2 min=2
+view=2 slot=20 value=8 hr=00000000
+quality=8a texture=5 dither=1 shades=8
+fill=2 shade=1 dither=1 mag=2 min=2
+view=3 slot=20 value=f hr=88760316
+quality=8a texture=5 dither=1 shades=8
+fill=2 shade=1 dither=1 mag=2 min=2
+view=1 slot=20 value=10 hr=00000000
+quality=8a texture=5 dither=1 shades=16
+fill=2 shade=1 dither=1 mag=2 min=2
+view=2 slot=20 value=18 hr=88760316
+quality=8a texture=5 dither=1 shades=16
+fill=2 shade=1 dither=1 mag=2 min=2
+view=3 slot=20 value=1f hr=88760316
+quality=8a texture=5 dither=1 shades=16
+fill=2 shade=1 dither=1 mag=2 min=2
+view=1 slot=20 value=20 hr=00000000
+quality=8a texture=5 dither=1 shades=32
+fill=2 shade=1 dither=1 mag=2 min=2
+view=2 slot=20 value=21 hr=88760316
+quality=8a texture=5 dither=1 shades=32
+fill=2 shade=1 dither=1 mag=2 min=2
+view=3 slot=20 value=30 hr=88760316
+quality=8a texture=5 dither=1 shades=32
+fill=2 shade=1 dither=1 mag=2 min=2
+view=1 slot=20 value=3f hr=88760316
+quality=8a texture=5 dither=1 shades=32
+fill=2 shade=1 dither=1 mag=2 min=2
+view=2 slot=20 value=40 hr=00000000
+quality=8a texture=5 dither=1 shades=64
+fill=2 shade=1 dither=1 mag=2 min=2
+view=3 slot=20 value=60 hr=88760316
+quality=8a texture=5 dither=1 shades=64
+fill=2 shade=1 dither=1 mag=2 min=2
+view=1 slot=20 value=7f hr=88760316
+quality=8a texture=5 dither=1 shades=64
+fill=2 shade=1 dither=1 mag=2 min=2
+view=2 slot=20 value=80 hr=00000000
+quality=8a texture=5 dither=1 shades=128
+fill=2 shade=1 dither=1 mag=2 min=2
+view=3 slot=20 value=81 hr=88760316
+quality=8a texture=5 dither=1 shades=128
+fill=2 shade=1 dither=1 mag=2 min=2
+view=1 slot=20 value=ff hr=88760316
+quality=8a texture=5 dither=1 shades=128
+fill=2 shade=1 dither=1 mag=2 min=2
+view=2 slot=20 value=100 hr=00000000
+quality=8a texture=5 dither=1 shades=256
+fill=2 shade=1 dither=1 mag=2 min=2
+view=3 slot=20 value=101 hr=88760316
+quality=8a texture=5 dither=1 shades=256
+fill=2 shade=1 dither=1 mag=2 min=2
+view=1 slot=20 value=200 hr=88760316
+quality=8a texture=5 dither=1 shades=256
+fill=2 shade=1 dither=1 mag=2 min=2
+view=2 slot=20 value=20 hr=00000000
+quality=8a texture=5 dither=1 shades=32
+fill=2 shade=1 dither=1 mag=2 min=2
+view=3 slot=21 value=88 hr=00000000
+quality=88 texture=5 dither=1 shades=32
+fill=2 shade=1 dither=1 mag=2 min=2
+view=1 slot=21 value=89 hr=00000000
+quality=89 texture=5 dither=1 shades=32
+fill=2 shade=1 dither=1 mag=2 min=2
+view=2 slot=21 value=88 hr=00000000
+quality=88 texture=5 dither=1 shades=32
+fill=2 shade=1 dither=1 mag=2 min=2
+view=3 slot=21 value=89 hr=00000000
+quality=89 texture=5 dither=1 shades=32
+fill=2 shade=1 dither=1 mag=2 min=2
+view=1 slot=19 value=0 hr=00000000
+quality=89 texture=5 dither=0 shades=32
+fill=2 shade=1 dither=1 mag=2 min=2
+view=2 slot=20 value=40 hr=00000000
+quality=89 texture=5 dither=0 shades=64
+fill=2 shade=1 dither=1 mag=2 min=2
+view=3 slot=21 value=40 hr=00000000
+quality=40 texture=5 dither=0 shades=64
+fill=2 shade=1 dither=1 mag=2 min=2
+view=1 slot=22 value=1 hr=00000000
+quality=40 texture=1 dither=0 shades=64
+fill=2 shade=1 dither=1 mag=2 min=2
+other after
+quality=88 texture=0 dither=1 shades=32
+fill=2 shade=1 dither=1 mag=2 min=2
+done

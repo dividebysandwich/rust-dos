@@ -10,7 +10,8 @@
 //! are written, and compute as Wine's d3drm does, in single precision.
 //! Direct3DRMCreate supplies all three Retained Mode interfaces.
 //! Frames support identity, lifetime, parent and scene queries.
-//! Devices wrap immediate-mode interfaces and report target dimensions.
+//! Devices wrap immediate-mode interfaces, report target dimensions
+//! and keep their own quality settings.
 //! Other slots report missing calls through `super::not_written`.
 
 mod device;
@@ -285,20 +286,20 @@ static APIS: &[Api] = &[
     missing!("Device_DeleteUpdateCallback", 3),
     missing!("Device_SetBufferCount", 2),
     missing!("Device_GetBufferCount", 1),
-    missing!("Device_SetDither", 2),
-    missing!("Device_SetShades", 2),
-    missing!("Device_SetQuality", 2),
-    missing!("Device_SetTextureQuality", 2),
+    method("Device_SetDither", 2, device::set_dither),
+    method("Device_SetShades", 2, device::set_shades),
+    method("Device_SetQuality", 2, device::set_quality),
+    method("Device_SetTextureQuality", 2, device::set_texture_quality),
     missing!("Device_GetViewports", 2),
-    missing!("Device_GetDither", 1),
-    missing!("Device_GetShades", 1),
+    method("Device_GetDither", 1, device::dither),
+    method("Device_GetShades", 1, device::shades),
     method("Device_GetHeight", 1, device::height),
     method("Device_GetWidth", 1, device::width),
     missing!("Device_GetTrianglesDrawn", 1),
     missing!("Device_GetWireframeOptions", 1),
-    missing!("Device_GetQuality", 1),
+    method("Device_GetQuality", 1, device::quality),
     missing!("Device_GetColorModel", 1),
-    missing!("Device_GetTextureQuality", 1),
+    method("Device_GetTextureQuality", 1, device::texture_quality),
     method("Device_GetDirect3DDevice", 2, device::get),
     missing!("Device_InitFromD3D2", 3),
     missing!("Device_InitFromSurface", 4),
