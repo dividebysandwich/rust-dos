@@ -60,7 +60,7 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show)
     wc.hInstance = inst;
     wc.lpszClassName = "StyleProbe";
     if (!RegisterClassA(&wc)) return 5;
-    for (mode = 0; mode < 12; mode++) {
+    for (mode = 0; mode < 14; mode++) {
         mask = mode >= 10 ? WS_HSCROLL :
                mode >= 8 ? ES_RIGHT : mode >= 6 ? ES_CENTER :
                mode == 3 ? 0xffff :
@@ -75,7 +75,7 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show)
                     0, 0, 120, 80, parent, (HMENU)100, inst, NULL);
             } else if (mode >= 4) {
                 w = CreateWindowA("EDIT", "",
-                    WS_CHILD | WS_VISIBLE | ES_MULTILINE |
+                    WS_CHILD | WS_VISIBLE | (mode < 12 ? ES_MULTILINE : 0) |
                     (mode >= 6 && mode < 10 ? ES_AUTOHSCROLL : 0) |
                     (multi ? mask : 0),
                     0, 0, 100, 100, parent, (HMENU)100, inst, NULL);
@@ -90,7 +90,7 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show)
             if (mode >= 3) {
                 fprintf(logfile, "after %04lx\n",
                         GetWindowLongA(w, GWL_STYLE) & mask);
-                if (mode >= 4) {
+                if (mode >= 4 && mode < 12) {
                     SetWindowTextA(w, "a long line of words to wrap inside "
                                       "a narrow edit with room for rows");
                     fprintf(logfile, "wrapped %d\n",

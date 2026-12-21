@@ -152,4 +152,24 @@ nc live 0000 requested 100000
 create live 0000 requested 100000
 after 0000
 wrapped 1
+mode 12 multi 0
+cbt live 0000 requested 0000
+nc live 0000 requested 100000
+create live 0000 requested 100000
+after 0000
+mode 12 multi 1
+cbt live 100000 requested 100000
+nc live 100000 requested 0000
+create live 100000 requested 0000
+after 100000
+mode 13 multi 0
+cbt live 0000 requested 0000
+nc live 100000 requested 0000
+create live 100000 requested 0000
+after 100000
+mode 13 multi 1
+cbt live 100000 requested 100000
+nc live 0000 requested 100000
+create live 0000 requested 100000
+after 0000
 done

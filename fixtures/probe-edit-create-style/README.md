@@ -58,5 +58,10 @@ window restores wrapping, even if the request still asks for it.
 These measurements concern standard EDIT controls. They do not
 establish Rich Edit normalization.
 
+Modes 12 and 13 repeat the WS_HSCROLL changes on single-line
+controls. At WM_NCCREATE, WM_CREATE and after creation, the live
+bit retains the hook's changes. These cases measure the style
+itself, not wrapping or the appearance of a scroll bar.
+
 Compare PROBE.TXT line for line with win98se.txt. The probe does not
 measure later style changes or exact font-dependent wrap points.
