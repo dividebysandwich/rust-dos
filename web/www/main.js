@@ -1942,27 +1942,39 @@ async function fetchZip(url) {
 /// Copy the files of the archive at `url` to C:, all but the ones that
 /// the game or the user changed after an earlier visit copied them
 /// (zipcopy.js), and record what C: has from it. With C: in memory
-/// only, all of them.
+/// only, or no record to go by, all of them, as files dropped on the
+/// page are.
 async function copyZipToC(url, files) {
-  if (!store) {
+  let record = null;
+  try {
+    record = store && (await store.zipRecord());
+  } catch (error) {
+    toast(`The record of earlier copies can't be read, so every file of ${url} is copied: ${error.message ?? error}`, 'warn');
+  }
+  if (!record) {
     if (files.length) {
       copyToC(files);
     }
     return;
   }
+  askToKeepC();
   const paths = Machine.dos_paths(files.map((file) => file.path));
   const plan = planZipCopy(
-    files.map((file, i) => ({ path: paths[i], size: file.data.length, time: file.time, date: file.date })),
-    await store.zipRecord(url).catch(() => ({})),
+    files.map((file, i) => ({
+      path: paths[i],
+      size: file.data.length,
+      time: file.time,
+      date: file.date,
+      crc: file.crc,
+    })),
+    record,
     (path) => machine.file_stamp(path),
   );
+  let entries = plan.entries;
   if (plan.copy.length) {
     const written = new Set(copyToC(plan.copy.map((i) => files[i]), plan.copy.map((i) => paths[i])));
-    for (const i of plan.copy) {
-      if (!written.has(paths[i])) {
-        delete plan.record[paths[i]];
-      }
-    }
+    const failed = new Set(plan.copy.map((i) => paths[i]).filter((path) => !written.has(path)));
+    entries = entries.filter(([path]) => !failed.has(path));
   } else if (plan.same.length) {
     toast(`${whereOnC(paths)} has the archive's files already`);
   }
@@ -1977,7 +1989,7 @@ async function copyZipToC(url, files) {
     return;
   }
   try {
-    await store.saveZipRecord(url, plan.record);
+    await store.saveZipRecord(entries);
   } catch (error) {
     toast(`The copy from ${url} can't be recorded: ${error.message ?? error}`, 'warn');
   }

@@ -1,39 +1,52 @@
 // Which files of a ?zip= archive the page copies to C: on a visit. The
-// page keeps a record for each archive's address of the files it put on
-// C: from there, with the size, time and date each was given. A file on
-// C: that no longer has them was changed by the game or the user, and is
-// left as it is, so a game's settings survive the next visit.
+// page keeps a record, beside C:, of each file a ?zip= copy put there:
+// its DOS path, and the size, time and date it got and the CRC-32 of its
+// contents as the archive gave them. A file on C: that no longer has that
+// size, time and date was changed by the game or the user, and is left as
+// it is, so a game's settings survive the next visit. One record serves
+// all archives, so a second ?zip= that patches the first one's files, or
+// an archive moved to a new address, still replaces files nobody changed.
 
-/// Sort the archive's files, [{path, size, time, date}] with `path` the
-/// DOS path on C:, by what to do with each: `copy` (missing on C:, or as
-/// the last copy left it), `same` (C: has the archive's own size, time
-/// and date for it already, so there is nothing to write) and `kept`
-/// (changed on C: since: left alone). `record` is the record of the last
-/// copy from this address ({path: [size, time, date]}, empty for none),
-/// `stampOf(path)` the [size, time, date] of the file on C:, or nothing.
-/// `record` in the result is the new record: the files C: now has the
-/// archive's versions of.
+/// Sort the archive's files, [{path, size, time, date, crc}] with `path`
+/// the DOS path on C:, by what to do with each:
+///
+/// - `copy`: C: doesn't have it, it is as the last copy left it and the
+///   archive has another version, or nothing was ever recorded (`record`
+///   is empty: C: is new, or was filled before records were kept), when
+///   every file is copied as it always was;
+/// - `same`: it is as the last copy left it, and that was this version,
+///   so there is nothing to write;
+/// - `kept`: changed on C: since the last copy, or not put there by one:
+///   left alone.
+///
+/// `record` is the record, {path: [size, time, date, crc]}; `stampOf(path)`
+/// gives the [size, time, date] of the file on C:, or nothing. `entries`
+/// in the result are the record's new entries, [path, entry], for the
+/// files copied or the same. A kept file's entry stays as it was, which
+/// its file on C: no longer matches, so later visits keep it too.
 export function planZipCopy(files, record, stampOf) {
   const copy = [];
   const same = [];
   const kept = [];
-  const next = {};
+  const entries = [];
+  const first = Object.keys(record).length === 0;
   files.forEach((file, i) => {
-    const archive = [file.size, file.time, file.date];
+    const archive = [file.size, file.time, file.date, file.crc];
     const stamp = stampOf(file.path);
-    if (stamp && sameStamp(stamp, archive)) {
-      same.push(i);
-    } else if (!stamp || sameStamp(stamp, record[file.path])) {
+    const last = record[file.path];
+    if (first || !stamp) {
       copy.push(i);
+    } else if (last && equal(stamp, last.slice(0, 3))) {
+      (equal(last, archive) ? same : copy).push(i);
     } else {
       kept.push(i);
       return;
     }
-    next[file.path] = archive;
+    entries.push([file.path, archive]);
   });
-  return { copy, same, kept, record: next };
+  return { copy, same, kept, entries };
 }
 
-function sameStamp(a, b) {
-  return !!a && !!b && a.length === 3 && b.length === 3 && a.every((value, i) => value === b[i]);
+function equal(a, b) {
+  return a.length === b.length && Array.prototype.every.call(a, (value, i) => value === b[i]);
 }

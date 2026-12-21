@@ -1,15 +1,16 @@
 // Keeping C: in the browser: its image in IndexedDB, as the pieces the
 // emulator counts writes in (Machine.chunk_size()), so saving a change
 // writes only the pieces it touched. Pieces of zeros aren't stored. The
-// save states' slots are kept there too, by `<game or dos>/<slot>`, and
-// for each ?zip= address the files the last copy from there put on C:
-// (zipcopy.js).
+// save states' slots are kept there too, by `<game or dos>/<slot>`. The
+// record of the files ?zip= copies put on C: (zipcopy.js) is kept with
+// C:'s pieces, one entry for each file under `zip:<DOS path>`, so it goes
+// when C: does.
 
 const DATABASE = 'rust-dos';
 const STORE = 'c-drive';
 const STATES = 'states';
-const ZIPS = 'zips';
 const META = 'meta';
+const ZIP = 'zip:';
 
 function done(request) {
   return new Promise((resolve, reject) => {
@@ -37,12 +38,11 @@ export class DiskStore {
     if (!('indexedDB' in globalThis)) {
       return null;
     }
-    // Version 1 kept C: only; version 2 adds the save states, version 3
-    // the records of ?zip= copies.
-    const request = indexedDB.open(DATABASE, 3);
+    // Version 1 kept C: only; version 2 adds the save states.
+    const request = indexedDB.open(DATABASE, 2);
     request.onupgradeneeded = () => {
       const db = request.result;
-      for (const name of [STORE, STATES, ZIPS]) {
+      for (const name of [STORE, STATES]) {
         if (!db.objectStoreNames.contains(name)) {
           db.createObjectStore(name);
         }
@@ -85,37 +85,38 @@ export class DiskStore {
     return true;
   }
 
-  /// Start over with an empty C: of `size` bytes, and no records of
-  /// ?zip= copies.
+  /// Start over with an empty C: of `size` bytes.
   async reset(size, chunkSize) {
-    const transaction = this.db.transaction([STORE, ZIPS], 'readwrite');
+    const transaction = this.db.transaction(STORE, 'readwrite');
     const store = transaction.objectStore(STORE);
     store.clear();
     store.put({ size, chunk: chunkSize }, META);
-    transaction.objectStore(ZIPS).clear();
     await finished(transaction);
   }
 
-  /// Forget the stored C:, and the records of ?zip= copies to it, so the
-  /// next start makes a new one.
+  /// Forget the stored C:, so the next start makes a new one.
   async clear() {
-    const transaction = this.db.transaction([STORE, ZIPS], 'readwrite');
+    const transaction = this.db.transaction(STORE, 'readwrite');
     transaction.objectStore(STORE).clear();
-    transaction.objectStore(ZIPS).clear();
     await finished(transaction);
   }
 
-  /// The record of the last copy from the archive at `url`: {DOS path:
-  /// [size, time, date]}, empty if there was none.
-  async zipRecord(url) {
-    const transaction = this.db.transaction(ZIPS, 'readonly');
-    return (await done(transaction.objectStore(ZIPS).get(url))) ?? {};
+  /// The record of the files ?zip= copies put on C:: {DOS path: entry}.
+  async zipRecord() {
+    const transaction = this.db.transaction(STORE, 'readonly');
+    const store = transaction.objectStore(STORE);
+    const range = IDBKeyRange.bound(ZIP, `${ZIP}\uffff`);
+    const [keys, values] = await Promise.all([done(store.getAllKeys(range)), done(store.getAll(range))]);
+    return Object.fromEntries(keys.map((key, i) => [key.slice(ZIP.length), values[i]]));
   }
 
-  /// Keep `record` as the record of the copy from the archive at `url`.
-  async saveZipRecord(url, record) {
-    const transaction = this.db.transaction(ZIPS, 'readwrite');
-    transaction.objectStore(ZIPS).put(record, url);
+  /// Put entries in the record of ?zip= copies: [DOS path, entry] each.
+  async saveZipRecord(entries) {
+    const transaction = this.db.transaction(STORE, 'readwrite');
+    const store = transaction.objectStore(STORE);
+    for (const [path, entry] of entries) {
+      store.put(entry, ZIP + path);
+    }
     await finished(transaction);
   }
 

@@ -26,7 +26,7 @@ browser's storage for the site, inside the browser profile:
 | --- | --- |
 | C:, as a hard disk image | IndexedDB, database `rust-dos` |
 | Save states | IndexedDB, the same database |
-| The files each `?zip=` archive put on C: | IndexedDB, the same database |
+| The files `?zip=` archives put on C: | IndexedDB, the same database |
 | `rust-dos.conf` (*Settings* and *Config file*) | Local storage, `rust-dos.conf` |
 | Game profiles | Local storage, `rust-dos.games` |
 | The size picked for C:, sound on or off, the touch controls | Local storage |
@@ -78,9 +78,9 @@ they are lost with the site's data.
 
 *Erase C:* in *Drives* starts over with an empty C: of 250 MB, 500 MB or
 1 GB, and restarts the machine. It keeps the settings and the save
-states, and forgets which files each `?zip=` archive put on C:. If the
-page address has a `?zip=`, the restart copies the whole archive to the
-new C: again.
+states, and forgets which files `?zip=` archives put on C:. If the page
+address has a `?zip=`, the restart copies the whole archive to the new
+C: again.
 
 ### Sizes
 
@@ -132,15 +132,19 @@ ZIP64 archives (over 4 GB or 65,535 files).
 The archive is downloaded again each time the page loads, which
 includes *Restart*, *Save and restart* in *Config file* and *Erase C:
 and restart*, since they reload the page with the same address. The
-page remembers, beside C:, which files it put on C: from each archive
-address, with the size, time and date each one got. On the next load,
-a file of the archive is copied when C: doesn't have it, or when the
-file on C: still has the size, time and date of the last copy, so a
-newer archive replaces the files nobody changed. A file that the game
-or you changed since then, such as a sound set-up file, stays as it
-is, and the page says how many files it kept that way. Files the game
-makes itself, such as its saved games, stay too, and so do files that
-a newer archive no longer has.
+page remembers, beside C:, which files `?zip=` archives put on C:, with
+the size, time and date each one got. On the next load, a file of the
+archive is copied when C: doesn't have it, or when the file on C: still
+has the size, time and date of the last copy and the archive has
+another version of it, so a newer archive, or a second `?zip=` that
+patches the first one's files, replaces the files nobody changed. A
+file that the game or you changed since then, such as a sound set-up
+file, stays as it is, and the page says how many files it kept that
+way. So does a file on C: that no `?zip=` copy put there. Files the
+game makes itself, such as its saved games, stay too, and so do files
+that a newer archive no longer has. The first `?zip=` copy to a C:
+with no such record, such as one filled before the page kept it,
+replaces every file of the archive.
 
 To get the archive's copy of a changed file back, delete the file on
 C: and reload the page, or erase C:. With `?persist=0`, or when the
