@@ -324,14 +324,16 @@ server hands it games, and its size limits.
 The page takes parameters: `?zip=URL` copies an archive to C: at startup,
 `?run=COMMAND` types a command at the first prompt (both can repeat), and
 `?game=NAME` launches a game profile, for example
-`?zip=games/keen.zip&run=cd%20keen&run=keen1`. `?persist=0` keeps C: in
-memory only, `?log` sends the log to the browser console, and
-`?renderer=2d` draws without WebGL 2 (and so without the CRT shaders).
-`?section.key=value` sets any [`rust-dos.conf`](CONFIGURATION.md) setting
-for that visit only, for example `?emulator.cycles=3000&sound.sbtype=sb2`:
-the browser's saved settings stay as they are, and a game profile's own
-settings still win over them (`[autoexec]` and `[drives]` can't be set
-this way).
+`?zip=games/keen.zip&run=cd%20keen&run=keen1`. `?disk=NAME` keeps a C: of
+its own, with its own save states, apart from the page's C: (a name of 1 to
+64 letters, digits, `.`, `_` and `-`), so a site can give each game one.
+`?persist=0` keeps C: in memory only, `?log` sends the log to the browser
+console, and `?renderer=2d` draws without WebGL 2 (and so without the CRT
+shaders). `?section.key=value` sets any [`rust-dos.conf`](CONFIGURATION.md)
+setting for that visit only, for example
+`?emulator.cycles=3000&sound.sbtype=sb2`: the browser's saved settings stay
+as they are, and a game profile's own settings still win over them
+(`[autoexec]` and `[drives]` can't be set this way).
 
 An archive can carry its own settings: a `rust-dos.conf` at the
 archive's root, or in the one directory that holds all its files,
