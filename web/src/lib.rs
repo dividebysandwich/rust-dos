@@ -2442,7 +2442,7 @@ mod tests {
     /// back what `put_file` wrote, and what a later write left.
     #[test]
     fn file_stamp_reads_what_put_file_wrote() {
-        let mut m = Machine::new("", "");
+        let mut m = Machine::new("", vec![], vec![]);
         m.format_c(8).unwrap();
         assert_eq!(m.file_stamp("GAME\\SETUP.CFG"), None, "nothing there yet");
         m.put_file("GAME\\SETUP.CFG", b"sound=sb", 0x5a21, 0x5b34).unwrap();
@@ -2492,7 +2492,8 @@ mod tests {
             listed,
             [
                 entry("README~1.TXT", 25, (4 << 11) | (5 << 5), (21 << 9) | (2 << 5) | 3),
-                entry("SAVEDG~1", 0, 0, DOS_EPOCH),
+                // Directories have the date of drives held in memory.
+                entry("SAVEDG~1", 0, 0, 0x5021),
                 entry("SIERRA.EXE", 16, (14 << 11) | (30 << 5) | 4, (13 << 9) | (5 << 5) | 12),
             ]
         );
