@@ -766,15 +766,19 @@ fn sputn(cpu: &mut Cpu, sb: u32, data: &[u8]) -> Option<usize> {
 }
 
 /// Read up to `count` bytes through the buffer `sb`: what its get area
-/// holds first, then from its file. With `wait`, a console that has no
-/// line yet, before any byte came, makes the call that reads wait for
-/// one and run again (`io::wait_for_console`), as `_read` and `fread`
-/// do: the caller has changed nothing that running again would repeat.
-fn sgetn(cpu: &mut Cpu, sb: u32, count: u32, wait: bool) -> Option<Vec<u8>> {
+/// holds first, then from its file, to the end of the file. A console
+/// that has no line yet makes the call that reads wait for one and run
+/// again (`io::wait_for_console`), however many bytes came, as Windows
+/// 98 SE's MSVCIRT.DLL reads `cin` across lines until it has `count`
+/// (fixtures/probe-msvcirt-streams): the bytes taken go back, those of
+/// the get area to it and those of the console to its pending line. The
+/// caller has changed nothing that running again would repeat.
+fn sgetn(cpu: &mut Cpu, sb: u32, count: u32) -> Option<Vec<u8>> {
     let Some(buf) = kind(cpu, sb)? else {
         return Some(Vec::new());
     };
-    let mut a = Areas::load(cpu, sb)?;
+    let before = Areas::load(cpu, sb)?;
+    let mut a = before;
     if buf == Buf::Str && a.pptr > a.egptr {
         a.egptr = a.pptr;
     }
@@ -801,11 +805,15 @@ fn sgetn(cpu: &mut Cpu, sb: u32, count: u32, wait: bool) -> Option<Vec<u8>> {
                 // A read in text mode gives fewer bytes than it asks for
                 // when CR LFs become LFs, so it goes on to the end.
                 while (out.len() as u32) < count {
-                    let left = count - out.len() as u32;
+                    let left = (count - out.len() as u32).min(0x1000);
                     match io::read_fd(cpu, fd, left) {
                         FdRead::Data(data) if !data.is_empty() => out.extend(data),
-                        FdRead::Wait if wait && out.is_empty() => {
-                            return io::wait_for_console(cpu).map(|_| out);
+                        FdRead::Wait => {
+                            before.store(cpu, sb)?;
+                            for &b in out[held as usize..].iter().rev() {
+                                cpu.con_pending.push_front(b);
+                            }
+                            return io::wait_for_console(cpu).map(|_| Vec::new());
                         }
                         _ => break,
                     }
@@ -1121,7 +1129,7 @@ pub fn buf_xsgetn(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if !cpu.bus.guest_probe(args[0], count as usize, true) {
         return None;
     }
-    let data = sgetn(cpu, this, count, true)?;
+    let data = sgetn(cpu, this, count)?;
     put(cpu, args[0], &data)?;
     Some(data.len() as u32)
 }
@@ -1502,17 +1510,13 @@ pub fn print_buffer(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let from = args[0];
     output(cpu, this, |cpu, ios| {
         let to = get(cpu, ios, IOS_BP)?;
-        loop {
-            // Bytes already copied would be copied again if the call
-            // ran again, so a console with no line yet ends the copy.
-            let data = sgetn(cpu, from, 0x1000, false)?;
-            if data.is_empty() {
-                return Some(());
-            }
-            if sputn(cpu, to, &data)? != data.len() {
-                return fail(cpu, ios, FAILBIT);
-            }
+        // All of it at once: a console with no line yet makes the call
+        // run again (`sgetn`), which bytes already copied mustn't see.
+        let data = sgetn(cpu, from, u32::MAX)?;
+        if sputn(cpu, to, &data)? != data.len() {
+            return fail(cpu, ios, FAILBIT);
         }
+        Some(())
     })
 }
 
@@ -1587,7 +1591,7 @@ pub fn istream_read(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         flush_ios(cpu, tied)?;
     }
     let sb = get(cpu, ios, IOS_BP)?;
-    let data = sgetn(cpu, sb, count, true)?;
+    let data = sgetn(cpu, sb, count)?;
     put(cpu, buffer, &data)?;
     set(cpu, this, ISTREAM_GCOUNT, data.len() as u32)?;
     if (data.len() as u32) < count {

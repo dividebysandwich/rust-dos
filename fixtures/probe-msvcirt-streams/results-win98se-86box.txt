@@ -222,4 +222,45 @@ endl(clog) returns the stream
   clog: ios state 0, flags 0, x_tie set, bp put area 0 bytes
 flush(clog) returns the stream
   clog: ios state 0, flags 0, x_tie set, bp put area 0 bytes
+istream::read: found, ostream << streambuf *: found
+cin.read(buffer, 4), "abc" and Enter typed after 1.5 s:
+  returns cin
+  after waiting at least 1 s: ios state 0, dwords +4 0, +8 4
+  the buffer (4 bytes): "abc\n"
+cin.read(buffer, 7), "de" and Enter after 1.5 s, "fgh" and Enter after 3 s:
+  after waiting at least 1 s: ios state 0, dwords +4 0, +8 7
+  the buffer (7 bytes): "de\nfgh\n"
+cout << cin.rdbuf(), "xy" and Enter after 1.5 s, Ctrl+Z and Enter after 3 s:
+  after waiting at least 1 s: ios state 0, dwords +4 0, +8 7
+  cout: ios state 0, flags 0, x_tie 0, bp put area 3 bytes
+MSVCIRT's exception: constructors found found found, what found, destructor found, vtable found
+  exception("probe message"):
+    +0: its DLL's vtable
+    +4: another address
+    +8: 1
+    +C: not written
+    what(): "probe message
+    its copy: +4 another address, +8 1, what() its +4
+  exception():
+    +0: its DLL's vtable
+    +4: 0
+    +8: 0
+    +C: not written
+    what(): "Unknown exception
+    its copy: +4 the same address, +8 0, what() other
+MSVCRT's exception: constructors found found found, what found, destructor found, vtable found
+  exception("probe message"):
+    +0: its DLL's vtable
+    +4: another address
+    +8: 1
+    +C: not written
+    what(): "probe message
+    its copy: +4 another address, +8 1, what() its +4
+  exception():
+    +0: its DLL's vtable
+    +4: 0
+    +8: 0
+    +C: not written
+    what(): "Unknown exception
+    its copy: +4 the same address, +8 0, what() other
 done

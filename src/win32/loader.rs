@@ -1714,7 +1714,8 @@ pub(super) fn builtin_for(bus: &Bus, file: &str) -> Option<usize> {
 /// Explorer 4 is installed all the same (`registry::INTERNET_EXPLORER_95`),
 /// as Windows 95 OSR2.5's does, while its DLLs stay under Windows 98.
 /// MSVCIRT.DLL, a file of forwarders (forwarders.rs), is in Windows 98
-/// SE's system directory and not on Windows 95 OSR2.5's CD.
+/// SE's system directory; that Windows 95 lacks it wasn't probed
+/// (#4854).
 fn from_windows_98(file: &str) -> bool {
     [
         super::msimg32::DLL.name,

@@ -75,10 +75,17 @@ pub struct Forwarder {
 pub enum Iostream {
     /// None of them.
     Without,
-    /// Them besides the C runtime, as MSVCRT20.DLL.
+    /// Them besides the C runtime, as MSVCRT20.DLL, but for the standard
+    /// streams and the members of their classes, `istream_withassign`
+    /// and `ostream_withassign`: the built-in MSVCRT.DLL has them as
+    /// Windows 98 SE's MSVCIRT.DLL lays them out, and MSVCRT20.DLL's
+    /// weren't probed.
     With,
     /// Them and the C++ `exception` class alone, as MSVCIRT.DLL, which
-    /// has a copy of that class of its own.
+    /// has a copy of that class of its own: laid out and behaving as
+    /// MSVCRT.DLL's, but with a vtable of its own, where the forwarded
+    /// `??_7exception@@6B@` is MSVCRT.DLL's (fixtures/probe-msvcirt-
+    /// streams).
     Only,
 }
 
@@ -114,8 +121,9 @@ pub static FORWARDERS: &[Forwarder] = &[
         folder_first: false,
     },
     // The iostream library of Visual C++ 4.2 and later, which Windows 98
-    // SE has in its system directory (4.20.0.6164) and Windows 95
-    // OSR2.5's CD doesn't have; DirectX 9's PSISDECD.DLL imports it.
+    // SE has in its system directory (4.20.0.6164); DirectX 9's
+    // PSISDECD.DLL imports it. The built-in Windows 98 first edition
+    // shows it too and Windows 95 doesn't, which no probe backs (#4854).
     Forwarder {
         name: "MSVCIRT.DLL",
         base: 0xBF2C_0000,
@@ -175,7 +183,7 @@ pub fn file(f: &Forwarder, version: WindowsVersion) -> Vec<u8> {
         .filter(|name| !f.except.contains(name))
         .filter(|name| match f.iostream {
             Iostream::Without => !super::msvcrt::is_iostream(name),
-            Iostream::With => true,
+            Iostream::With => !name.contains("_withassign@@"),
             Iostream::Only => {
                 super::msvcrt::is_iostream(name)
                     || super::msvcrt::class_of(name) == Some("exception")
@@ -346,6 +354,8 @@ mod tests {
                 };
                 assert_eq!(has, want, "{}: {name}", f.name);
             }
+            let cout = exports.by_name("?cout@@3Vostream_withassign@@A").is_some();
+            assert_eq!(cout, f.iostream == Iostream::Only, "{}: cout", f.name);
         }
     }
 
@@ -374,6 +384,17 @@ mod tests {
         }
         assert!(of(WindowsVersion::Win95).all(|f| f.name != "MSVCIRT.DLL"));
         assert!(of(WindowsVersion::Win98Se).any(|f| f.name == "MSVCIRT.DLL"));
+    }
+
+    /// MSVCIRT.DLL's version resource is Windows 98 SE's file's,
+    /// 4.20.0.6164 (fixtures/probe-msvcirt-streams), which a setup
+    /// compares before it replaces the file.
+    #[test]
+    fn msvcirt_has_windows_98_ses_version() {
+        let v = super::super::verdll::builtin_version("MSVCIRT.DLL", WindowsVersion::Win98Se);
+        let at = v.windows(4).position(|w| w == 0xFEEF_04BDu32.to_le_bytes()).unwrap();
+        let word = |i: usize| u32::from_le_bytes(v[at + i..at + i + 4].try_into().unwrap());
+        assert_eq!((word(8), word(12)), (4 << 16 | 20, 6164));
     }
 
     /// MSVCIRT.DLL forwards its copy of the C++ `exception` class, all
