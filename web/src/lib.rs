@@ -1132,6 +1132,13 @@ impl Machine {
         wanted.into_iter().map(|i| i as u32).collect()
     }
 
+    /// The drive letters that the automount folder of a `?zip=` archive
+    /// with the files `paths` (from its top) takes, which a `?dir=`
+    /// directory is then not given.
+    pub fn automount_drives(paths: Vec<String>) -> Vec<u8> {
+        archive_drives::automount_drives(&paths).into_iter().collect()
+    }
+
     /// The contents of the archive's file `path`, one that
     /// `plan_archive_drives` asked for.
     pub fn add_archive_file(&mut self, path: &str, data: Vec<u8>) {
@@ -2689,6 +2696,7 @@ mod tests {
             ("automount/a.img", blank_floppy()),
             ("automount/c.img", blank_floppy()),
             ("automount/win98se.vhd", vec![0; 4096]),
+            ("automount/win98se.img", vec![0; 4096]),
             ("automount/e/SETUP.EXE", b"MZ".to_vec()),
         ];
         let mut m = Machine::new("", vec![], vec![]);
@@ -2708,6 +2716,8 @@ mod tests {
             ]
         );
         m.archives.pop();
+        // A ?dir= directory leaves A: and D: to the folder.
+        assert_eq!(Machine::automount_drives(paths.clone()), [0, 3]);
         let [mounted, taken, warnings] = mount_archive(&mut m, "PKG.zip", "", &package);
         assert_eq!(
             mounted,

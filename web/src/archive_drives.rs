@@ -424,9 +424,20 @@ impl ArchiveDrives {
         // tracks from discs of their own.
         let mut automount = false;
         if let Some((folder, entries)) = automount::entries(&root) {
-            for entry in entries.iter().filter(|e| automount::is_drive_name(&e.name, e.is_dir)) {
-                automount = true;
+            for entry in &entries {
                 let image = format!("{folder}/{}", entry.name).to_ascii_lowercase();
+                if automount::drive_of_name(&entry.name, entry.is_dir).is_none() {
+                    // A sheet that isn't a drive can still name a drive's
+                    // file as its track, which the scan then leaves out.
+                    if !entry.is_dir
+                        && is_sheet(&entry.name)
+                        && let Some(i) = paths.iter().position(|p| p.to_ascii_lowercase() == image)
+                    {
+                        wanted.insert(i);
+                    }
+                    continue;
+                }
+                automount = true;
                 if entry.is_dir {
                     warnings.push(format!(
                         "{folder}/{} is a folder; only disk and CD images in the archive can \
@@ -754,10 +765,38 @@ fn automount_needs(image: &str, path: &str) -> bool {
     let at_top = path
         .strip_prefix(&format!("{folder}/"))
         .is_some_and(|name| !name.contains('/'));
-    let system = Path::new(path)
-        .extension()
-        .is_some_and(|e| ["vhd", "dosz", "zip", "7z"].iter().any(|s| e.eq_ignore_ascii_case(s)));
+    let name = path.rsplit('/').next().unwrap_or(path);
+    let stem = |name: &str| name.split_once('.').map_or(name, |(stem, _)| stem).to_string();
+    let image_name = image.rsplit('/').next().unwrap_or(image);
+    // A CloneCD descriptor's `d.img` is its own, by its name.
+    let system = Path::new(path).extension().is_some_and(|e| {
+        ["vhd", "img", "ima", "dosz", "zip", "7z"].iter().any(|s| e.eq_ignore_ascii_case(s))
+    }) && stem(name) != stem(image_name);
     path == image || (may_need(image, path) && at_top && !system)
+}
+
+/// Whether the file `name` is a CUE sheet or a descriptor, which names
+/// its tracks' files (`SHEETS`).
+fn is_sheet(name: &str) -> bool {
+    Path::new(name)
+        .extension()
+        .is_some_and(|e| SHEETS.iter().any(|s| e.eq_ignore_ascii_case(s)))
+}
+
+/// The drive letters that the automount folder of an archive with the
+/// files `paths` (from its top) takes by its images' names: not its
+/// folders, which go to C:, nor its C:, which goes in a free drive.
+pub fn automount_drives(paths: &[String]) -> BTreeSet<u8> {
+    paths
+        .iter()
+        .filter_map(|p| {
+            let (top, rest) = p.split_once('/')?;
+            (top.eq_ignore_ascii_case(automount::FOLDER) && !rest.contains('/'))
+                .then(|| automount::drive_of_name(rest, false))
+                .flatten()
+        })
+        .filter(|&d| d != DRIVE_C)
+        .collect()
 }
 
 /// Whether `path`, from the archive's top, is in its automount folder.

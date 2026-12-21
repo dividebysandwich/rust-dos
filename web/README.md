@@ -277,17 +277,20 @@ or the drive of a directory on the server (`?dir=`). A drive that can't
 be mounted, such as a CUE sheet whose BIN file is missing, is left out
 with the error, and its files are copied to C:.
 
-A package's [`automount` folder](../GAME-PACKAGES.md#the-automount-folder)
-works as in the program: `automount/d1.iso` and `automount/d2.iso` are
-D:'s two discs, which Ctrl+F4 changes, `automount/a.img` goes in A:,
-and a label in brackets (`d[GAME CD].cue`) is the drive's. Its drives
-go on the letters that no `[drives]` line names, and its images and
-their tracks aren't copied to C:. Its `c.vhd` or `c.img` goes in the
-first free drive from D:, with a warning that says which, because C: is
-the page's own disk; the package's other files are copied there as
-always. A folder in it (`automount/e/`) is copied to C: with a warning,
-as only images can be drives here, and its systems for `os=`
-(`win98se.vhd`) are copied to C: as files.
+A package's [`automount`
+folder](../GAME-PACKAGES.md#the-automount-folder) works as in the
+program: `automount/d1.iso` and `automount/d2.iso` are D:'s two discs,
+which Ctrl+F4 changes, `automount/a.img` goes in A:, and a label in
+brackets (`d[GAME CD].cue`) is the drive's. Its drives go on the letters
+that no `[drives]` line names, and a `?dir=` directory gets another, and
+its images and their tracks aren't copied to C:. Its `c.vhd` or `c.img`
+goes in the first free drive from D:, with a warning that says which,
+because C: is the page's own disk; the package's other files are copied
+there as always, and its commands start there, so a game installed in
+the image has to be started from its drive. A folder in it
+(`automount/e/`) is copied to C: with a warning, as only images can be
+drives here, and its systems for `os=` (`win98se.vhd`) are copied to C:
+as files.
 
 An archive whose `rust-dos.conf` has no `[drives]` section, or that has
 no `rust-dos.conf`, and that has no drives in an `automount` folder,
