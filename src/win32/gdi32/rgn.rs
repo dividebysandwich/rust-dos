@@ -35,13 +35,39 @@ pub fn create_rect_rgn(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     Some(new_region(cpu, r))
 }
 
-/// CreateRectRgnIndirect(rect).
+/// The region of a program's rectangle as Windows 9x's regions, whose
+/// coordinates have 16 bits, hold it: the corners put in order in 32
+/// bits, then each cut to its low 16 bits, so that 0 to 131082 is 0 to
+/// 10; a rectangle the cut turns inside out, as 20 to 131082 or 0 to
+/// 40000, is empty (fixtures/probe-enh-metafile, EMF16.EXE's
+/// "CreateRectRgn" lines). The emulator's own callers keep 32 bits.
+fn rect_region_16(args: &[u32]) -> Region {
+    let side = |a: u32, b: u32| {
+        let (a, b) = (a as i32, b as i32);
+        (a.min(b) as i16 as i32, a.max(b) as i16 as i32)
+    };
+    let (left, right) = side(args[0], args[2]);
+    let (top, bottom) = side(args[1], args[3]);
+    if left >= right || top >= bottom {
+        return Region::new();
+    }
+    Region::from_rect(Rect::new(left, top, right, bottom))
+}
+
+/// CreateRectRgn as a program calls it (`rect_region_16`).
+pub fn create_rect_rgn_16(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let region = rect_region_16(args);
+    Some(new_region(cpu, region))
+}
+
+/// CreateRectRgnIndirect(rect), as CreateRectRgn (`create_rect_rgn_16`).
 pub fn create_rect_rgn_indirect(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let r = Rect::read(cpu, args[0]);
     if cpu.bus.guest_faulted() {
         return None;
     }
-    Some(new_region(cpu, Region::from_rect(r)))
+    let corners = [r.left, r.top, r.right, r.bottom].map(|v| v as u32);
+    create_rect_rgn_16(cpu, &corners)
 }
 
 /// The region of a rectangle with corners rounded to quarters of an
@@ -128,6 +154,12 @@ fn read_figures(cpu: &mut Cpu, at: u32, counts: &[u32]) -> Vec<Vec<(i32, i32)>> 
     figures
 }
 
+/// The region of the polygons of `counts` points at `at`, each point cut
+/// to 16 bits as Windows 9x's regions hold them: a square from 0,0 to
+/// 40000,10 is the one from -25536 to 0, and to 65546 the one to 10,
+/// made by CreatePolygonRgn or CreatePolyPolygonRgn of one polygon or
+/// two (fixtures/probe-enh-metafile, EMF16.EXE's "CreatePolygonRgn to
+/// x" and "CreatePolyPolygonRgn of").
 fn polygon_rgn(cpu: &mut Cpu, at: u32, counts: &[u32], mode: u32) -> Option<u32> {
     if mode != ALTERNATE && mode != WINDING {
         set_error(cpu, ERROR_INVALID_PARAMETER);
@@ -137,15 +169,19 @@ fn polygon_rgn(cpu: &mut Cpu, at: u32, counts: &[u32], mode: u32) -> Option<u32>
         set_error(cpu, ERROR_INVALID_PARAMETER);
         return Some(0);
     }
-    let figures = read_figures(cpu, at, counts);
+    let mut figures = read_figures(cpu, at, counts);
     if cpu.bus.guest_faulted() {
         return None;
+    }
+    for p in figures.iter_mut().flatten() {
+        *p = (p.0 as i16 as i32, p.1 as i16 as i32);
     }
     let region = draw::polygon_region(&figures, mode == WINDING);
     Some(new_region(cpu, region))
 }
 
-/// CreatePolygonRgn(points, count, mode).
+/// CreatePolygonRgn(points, count, mode), its points in 16 bits
+/// (`polygon_rgn`).
 pub fn create_polygon_rgn(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if (args[1] as i32) < 0 {
         set_error(cpu, ERROR_INVALID_PARAMETER);
@@ -154,7 +190,8 @@ pub fn create_polygon_rgn(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     polygon_rgn(cpu, args[0], &[args[1]], args[2])
 }
 
-/// CreatePolyPolygonRgn(points, counts, polygons, mode).
+/// CreatePolyPolygonRgn(points, counts, polygons, mode), its points in
+/// 16 bits (`polygon_rgn`).
 pub fn create_poly_polygon_rgn(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if args[2] > 0x1_0000 {
         set_error(cpu, ERROR_INVALID_PARAMETER);
@@ -255,7 +292,7 @@ pub fn offset_rgn(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         set_error(cpu, ERROR_INVALID_HANDLE);
         return Some(ERROR);
     };
-    r.offset(args[1] as i32, args[2] as i32);
+    r.offset_16(args[1] as i32, args[2] as i32);
     Some(r.kind())
 }
 
@@ -329,14 +366,13 @@ pub fn rect_in_region(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     Some(r.overlaps(&rect) as u32)
 }
 
-/// SetRectRgn(hrgn, left, top, right, bottom).
+/// SetRectRgn(hrgn, left, top, right, bottom), its corners in 16 bits
+/// as CreateRectRgn's (`rect_region_16`, "SetRectRgn 5,0-40000,10").
+/// Windows 98 SE gave back values such as 1676 and 3468 that aren't 0,
+/// all the Platform SDK promises (SetRectRgn, Return Values); the
+/// emulator gives 1.
 pub fn set_rect_rgn(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let r = rect_region(
-        args[1] as i32,
-        args[2] as i32,
-        args[3] as i32,
-        args[4] as i32,
-    );
+    let r = rect_region_16(&args[1..5]);
     if !set_region(cpu, args[0], r) {
         set_error(cpu, ERROR_INVALID_HANDLE);
         return Some(FALSE);

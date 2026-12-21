@@ -548,6 +548,13 @@ fn builtin_node(
         | "DXDIAGN" => directx,
         "DMUSIC" | "DMIME" | "DMLOADER" | "DMSTYLE" | "DMBAND" | "DMCOMPOS" => directx,
         "D3DIM" | "D3DIM700" | "DDRAW16" | "DDHELP" => directx,
+        // DirectPlay 8's NAT helpers in DirectX 9.0c are 4.09.00.0901, a
+        // build older than its other files: the files in DirectX.cab of
+        // the October 2006 redistributable, which its setup puts in
+        // Windows 98 SE's system directory
+        // (fixtures/probe-dpnh-win98).
+        "DPNHPAST" | "DPNHUPNP" if directx == [4, 9, 0, 904] => [4, 9, 0, 901],
+        "DPNHPAST" | "DPNHUPNP" => directx,
         // DirectX's file format library is DirectX 6.1's, 4.06.02.0436,
         // up to 9.0c: Windows 98 SE's copy and those in the cabinets of
         // DirectX 8.0a and 9.0c (October 2006) are one build, and the
@@ -724,14 +731,20 @@ pub(super) fn acm_codec_version(name: &str, windows: WindowsVersion) -> Vec<u8> 
 /// The version resource of DirectX's 32-bit file `name` (D3DIM.DLL,
 /// DDHELP.EXE) that the system directory shows (directx_files.rs): a
 /// VFT_DLL or, for a program, a VFT_APP of VOS_DOS_WINDOWS32, with the
-/// version of the DirectX the registry gives.
+/// version of the DirectX the registry gives. The NAT helpers, 32-bit
+/// DLLs too, give VOS_DOS_WINDOWS16 as the real ones do
+/// (fixtures/probe-dpnh-win98).
 pub(super) fn directx_file_version(name: &str, windows: WindowsVersion) -> Vec<u8> {
     let (base, kind) = match name.split_once('.') {
         Some((base, ext)) if ext.eq_ignore_ascii_case("EXE") => (base, VFT_APP),
         Some((base, _)) => (base, VFT_DLL),
         None => (name, VFT_DLL),
     };
-    write_unicode(&builtin_node(name, base, windows, VOS_DOS_WINDOWS32, (kind, 0)))
+    let os = match base.to_ascii_uppercase().as_str() {
+        "DPNHPAST" | "DPNHUPNP" => VOS_DOS_WINDOWS16,
+        _ => VOS_DOS_WINDOWS32,
+    };
+    write_unicode(&builtin_node(name, base, windows, os, (kind, 0)))
 }
 
 /// The version resource of the file `name` names: a file on disk, found

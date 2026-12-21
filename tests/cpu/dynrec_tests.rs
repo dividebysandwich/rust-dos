@@ -5876,6 +5876,116 @@ fn fpu_logarithms_and_constants_run_in_translated_code() {
 }
 
 #[test]
+fn fpu_powers_scales_and_arctangents_run_in_translated_code() {
+    for fast in [false, true] {
+        let (_, b, _) = fpu_loop_in(fast, |a| {
+            // F2XM1 of every single, in range or not, and FSCALE and
+            // FPATAN of every pair both ways round: zeros, infinities,
+            // NaNs and powers past the 80 bits' range included. The status
+            // words go into EBX, the results to EDI.
+            a.fld(dword_ptr(esi))?;
+            a.f2xm1()?;
+            a.fnstsw(ax)?;
+            a.add(ebx, eax)?;
+            a.fstp(tword_ptr(edi))?;
+            a.fld(dword_ptr(esi + 4))?;
+            a.fld(dword_ptr(esi))?;
+            a.fscale()?;
+            a.fnstsw(ax)?;
+            a.add(ebx, eax)?;
+            a.fstp(tword_ptr(edi + 10))?;
+            a.fstp(qword_ptr(edi + 20))?;
+            a.fld(dword_ptr(esi))?;
+            a.fld(dword_ptr(esi + 4))?;
+            a.fscale()?;
+            a.fstp(tword_ptr(edi + 28))?;
+            a.fstp(st0)?;
+            a.fld(dword_ptr(esi + 4))?;
+            a.fld(dword_ptr(esi))?;
+            a.fpatan()?;
+            a.fnstsw(ax)?;
+            a.add(ebx, eax)?;
+            a.fstp(qword_ptr(edi + 38))?;
+            a.fld(dword_ptr(esi))?;
+            a.fld(dword_ptr(esi + 4))?;
+            a.fpatan()?;
+            a.fstp(qword_ptr(edi + 46))?;
+            // 2^x as the C library's pow and exp take it: x split into
+            // its integer and its fraction, F2XM1 of the fraction, 1
+            // added, and FSCALE by the integer. Of a sum whose 80 bits
+            // hold more than its double.
+            a.fild(dword_ptr(esi + 8))?;
+            a.fld(dword_ptr(esi))?;
+            a.faddp(st1, st0)?;
+            a.fldl2e()?;
+            a.fmulp(st1, st0)?;
+            a.fld(st0)?;
+            a.frndint()?;
+            a.fsub_2(st1, st0)?;
+            a.fxch(st0, st1)?;
+            a.f2xm1()?;
+            a.fld1()?;
+            a.faddp(st1, st0)?;
+            a.fscale()?;
+            a.fstp(st1)?;
+            a.fnstsw(ax)?;
+            a.add(ebx, eax)?;
+            a.fstp(qword_ptr(edi + 54))?;
+            a.fninit()
+        });
+        assert_ne!(b.cpu.ebx(), 0);
+        if AVAILABLE {
+            use iced_x86::Mnemonic::{F2xm1, Fpatan, Fscale};
+            for m in [F2xm1, Fscale, Fpatan] {
+                assert_eq!(handled(&b, m), 0, "{m:?} (fast {fast})");
+            }
+        }
+    }
+}
+
+#[test]
+fn fpu_powers_scales_and_arctangents_of_empty_registers_are_the_handlers() {
+    // F2XM1 of an empty register, and FSCALE and FPATAN with an empty
+    // ST(1), then with an empty ST(0).
+    let (_, b, _) = fpu_loop(|a| {
+        a.f2xm1()?;
+        a.fnstsw(ax)?;
+        a.add(ebx, eax)?;
+        a.fstp(qword_ptr(edi))?;
+        a.fninit()?;
+        a.fld(dword_ptr(esi))?;
+        a.fscale()?;
+        a.fnstsw(ax)?;
+        a.add(ebx, eax)?;
+        a.fstp(qword_ptr(edi + 8))?;
+        a.fninit()?;
+        a.fld(dword_ptr(esi))?;
+        a.fpatan()?;
+        a.fnstsw(ax)?;
+        a.add(ebx, eax)?;
+        a.fstp(qword_ptr(edi + 16))?;
+        a.fninit()?;
+        a.fld(dword_ptr(esi + 4))?;
+        a.fld(dword_ptr(esi))?;
+        a.ffree(st0)?;
+        a.fscale()?;
+        a.fnstsw(ax)?;
+        a.add(ebx, eax)?;
+        a.fstp(qword_ptr(edi + 24))?;
+        a.fninit()?;
+        a.fld(dword_ptr(esi + 4))?;
+        a.fld(dword_ptr(esi))?;
+        a.ffree(st0)?;
+        a.fpatan()?;
+        a.fnstsw(ax)?;
+        a.add(ebx, eax)?;
+        a.fstp(qword_ptr(edi + 32))?;
+        a.fninit()
+    });
+    assert_ne!(b.cpu.ebx(), 0);
+}
+
+#[test]
 fn fpu_logarithms_of_empty_registers_are_the_handlers() {
     // FYL2X with an empty ST(1), then with an empty ST(0): the handler
     // reads the real indefinite for it.

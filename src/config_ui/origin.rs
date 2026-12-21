@@ -108,6 +108,7 @@ impl Item {
             KnownGoodNotice => ("emulator", &["known_good_notice"]),
             Rewind => ("emulator", &["rewind"]),
             RewindMemory => ("emulator", &["rewind_memory"]),
+            RewindInterval => ("emulator", &["rewind_interval"]),
             HardDiskSpeed => ("emulator", &["hard_disk_speed"]),
             FloppyDiskSpeed => ("emulator", &["floppy_disk_speed"]),
             CdSpeed => ("emulator", &["cd_speed"]),

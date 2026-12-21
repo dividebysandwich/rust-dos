@@ -779,6 +779,7 @@ enum Widths {
 /// 0 of a row's first word the leftmost), how far it moves on and where
 /// its pixels start. A glyph drawn from outlines can be wider than a
 /// word; the others are a word a row.
+#[derive(Default)]
 pub(super) struct Glyph {
     rows: Vec<u64>,
     stride: usize,
@@ -813,7 +814,7 @@ pub(super) struct Glyphs {
 }
 
 thread_local! {
-    static CACHE: RefCell<HashMap<Key, Rc<Glyphs>>> = RefCell::new(HashMap::new());
+    static CACHE: RefCell<Cache> = RefCell::new(Cache::default());
 }
 
 /// Where a character's glyph comes from.
@@ -1110,18 +1111,18 @@ fn truetype_char(page: CodePage, b: u8) -> Option<u16> {
 
 /// The glyphs of a TrueType font of the size `s`: each byte's character
 /// drawn from the outlines `outline` (`outlines::of`), hinted, and moving
-/// on by the width Windows 98 gives it. A size whose height isn't the
-/// cell's (lower than 4 rows or higher than twice `ttf::MOST_PPEM`), one
+/// on by the width Windows 98 gives it. A size lower than 4 rows, one
 /// with a glyph wider than the rasterizer draws (`ttf::Drawn::clipped`),
 /// or one without outlines, has the ROM glyphs fitted to those widths
-/// instead, less a column between characters.
+/// instead, in the key's cell, less a column between characters.
 fn truetype_glyphs(key: Key, s: &truetype::Size, outline: Option<&Ttf>) -> Glyphs {
     let page = CodePage::by_number(key.page as u32).unwrap_or(CodePage::WESTERN);
     let advances: Vec<i32> = (0..=255u8)
         .map(|b| truetype::advance(s, truetype_char(page, b)))
         .collect();
-    if s.height == key.cell
-        && let Some(drawn) = outline.and_then(|t| outline_glyphs(t, s, page))
+    if s.height >= 4
+        && let Some(t) = outline
+        && let Some(drawn) = outline_glyphs(t, s, page)
     {
         let glyphs = drawn
             .into_iter()
@@ -1228,11 +1229,54 @@ fn make_glyphs(key: Key, outline: Option<&Ttf>) -> Glyphs {
 /// which are `outline`.
 fn glyphs_of(key: Key, outline: Option<&Ttf>) -> Rc<Glyphs> {
     CACHE.with(|c| {
-        c.borrow_mut()
-            .entry(key)
-            .or_insert_with(|| Rc::new(make_glyphs(key, outline)))
-            .clone()
+        let mut cache = c.borrow_mut();
+        cache.clock += 1;
+        let now = cache.clock;
+        if let Some((g, used)) = cache.sizes.get_mut(&key) {
+            *used = now;
+            return g.clone();
+        }
+        let made = Rc::new(make_glyphs(key, outline));
+        cache.bytes += made.bytes();
+        cache.sizes.insert(key, (made.clone(), now));
+        // Large TrueType sizes take megabytes each: past CACHE_BYTES,
+        // the sizes used longest ago go, down to the budget.
+        while cache.bytes > CACHE_BYTES && cache.sizes.len() > 1 {
+            let Some(&old) = cache
+                .sizes
+                .iter()
+                .filter(|(k, _)| **k != key)
+                .min_by_key(|(_, (_, used))| *used)
+                .map(|(k, _)| k)
+            else {
+                break;
+            };
+            if let Some((g, _)) = cache.sizes.remove(&old) {
+                cache.bytes -= g.bytes();
+            }
+        }
+        made
     })
+}
+
+/// The glyphs made, each with when it was last asked for.
+#[derive(Default)]
+struct Cache {
+    sizes: HashMap<Key, (Rc<Glyphs>, u64)>,
+    /// The bytes of all of `sizes`' glyphs.
+    bytes: usize,
+    clock: u64,
+}
+
+/// How many bytes of glyphs the cache keeps before it lets go of those
+/// used longest ago.
+const CACHE_BYTES: usize = 64 << 20;
+
+impl Glyphs {
+    /// The bytes its glyphs' bits take.
+    fn bytes(&self) -> usize {
+        self.glyphs.iter().map(|g| 8 * g.rows.len()).sum()
+    }
 }
 
 /// A font as GDI realizes it on the screen.
@@ -1856,7 +1900,20 @@ pub fn realized_of(cpu: &mut Cpu, dc: &Dc) -> Realized {
         (y1 - y0).abs() * log.height.signum()
     };
     let width = dc.width_to_device(log.width.abs());
-    realize_sized(cpu, &log, height, width)
+    let realized = realize_sized(cpu, &log, height, width);
+    // An enhanced metafile played into a rectangle of other proportions
+    // stretches its text with it, also in a font of its own width
+    // (fixtures/probe-enh-metafile).
+    if dc.attrs.playback.is_some() && log.width == 0 {
+        let (_, y0) = dc.to_device(0, 0);
+        let (_, y1) = dc.to_device(0, 1000);
+        let (across, down) = (dc.width_to_device(1000), (y1 - y0).abs());
+        if down != 0 && (across - down).abs() > down / 100 {
+            let width = (realized.average as i64 * across as i64 + down as i64 / 2) / down as i64;
+            return realize_sized(cpu, &log, height, width.clamp(1, 1024) as i32);
+        }
+    }
+    realized
 }
 
 /// The font the LOGFONTA `log` gives on a DC whose logical units are
@@ -2431,9 +2488,37 @@ pub fn draw_text(
     let align = dc.attrs.text_align;
     let cells = cells(cpu, &f, text);
     let mut advance = advances(&dc, &f, text, &cells);
+    // How far right of the first character the last lit column may be:
+    // with advances of 0 or less, past the advances' total.
+    let mut reach = 0;
     if let Some(dx) = dx {
+        let natural = advance.clone();
+        // Windows 98 SE (fixtures/probe-enh-metafile, "II at 100", "III
+        // at 100" and "IIII at 100") places each character at the total
+        // of the advances so far: on a DC mapped 1 to 1 never left of
+        // the first, so a negative advance takes the next characters
+        // back no further than there; on any other mapping, scaled on
+        // either axis or mirrored, at the total's size, scaled and
+        // rounded, so the rounding of each advance doesn't add up along a
+        // line, and a total below 0 lies as far to the right.
+        let (x0, y0) = dc.to_device(0, 0);
+        let (x1, y1) = dc.to_device(1 << 16, 1 << 16);
+        let scaled = (x1 as i64 - x0 as i64, y1 as i64 - y0 as i64) != (1 << 16, 1 << 16);
+        let (mut logical, mut device) = (0i64, 0i32);
         for (a, &d) in advance.iter_mut().zip(dx) {
-            *a = dc.width_to_device(d);
+            logical += d as i64;
+            let to = if scaled {
+                dc.width_to_device(logical.unsigned_abs().min(i32::MAX as u64) as i32)
+            } else {
+                logical.clamp(0, i32::MAX as i64) as i32
+            };
+            *a = to.saturating_sub(device);
+            device = to;
+        }
+        let mut at = 0i32;
+        for (a, n) in advance.iter().zip(&natural) {
+            reach = reach.max(at.saturating_add(*n));
+            at = at.saturating_add(*a);
         }
     }
     let width: i32 = advance.iter().sum();
@@ -2464,7 +2549,7 @@ pub fn draw_text(
     }
     let rect = rect.map(|r| dc.rect_to_device(&r));
     let text_box = Rect::new(left, top, left + width, top + f.height);
-    let mut bounds = text_box;
+    let mut bounds = text_box.union(&Rect::new(left, top, left + reach, top + f.height));
     if let Some(r) = rect
         && options & ETO_OPAQUE != 0
     {
@@ -4211,19 +4296,57 @@ mod tests {
     /// Italic Arial is drawn from Liberation Sans Italic, whose outlines
     /// lean already: drawing doesn't lean them again. At 100 pixels its
     /// "W" is wider than a word of a row, and is drawn from the outlines
-    /// all the same, in rows of two words.
+    /// all the same, in rows of two words; at 200 too, higher than 128
+    /// rows.
     #[test]
     fn arial_outlines_lean_once_and_fit_a_row() {
         let mut log = logfont(-13, 0, 400, 0, 0, "Arial");
         log[20] = 1;
         let f = realize(&Log::of(&log), -13, 0);
         assert!(f.italic && f.glyphs.outlined && !f.lean);
-        let mut log = logfont(-100, 0, 400, 0, 0, "Arial");
-        log[20] = 1;
-        let f = realize(&Log::of(&log), -100, 0);
-        assert!(f.height <= 128 && f.glyphs.outlined && !f.lean);
-        let w = glyph_bitmap(&f, b'W');
-        assert!(w.width > 64, "{}", w.width);
+        for size in [100, 200] {
+            let mut log = logfont(-size, 0, 400, 0, 0, "Arial");
+            log[20] = 1;
+            let f = realize(&Log::of(&log), -size, 0);
+            assert!(f.glyphs.outlined && !f.lean);
+            // W is 0.94 em wide and its strokes reach across it, in every
+            // row from the cap height to the baseline.
+            let w = glyph_bitmap(&f, b'W');
+            assert!(w.width as i32 > size * 9 / 10, "{} at {size}", w.width);
+            assert!(w.height as i32 > size * 6 / 10, "{} at {size}", w.height);
+        }
+    }
+
+    /// Each size of Arial past a few hundred pixels takes megabytes of
+    /// glyphs, which a program zooming its text made pile up for good.
+    /// The cache keeps the sizes used last, small ones included.
+    #[test]
+    fn the_glyph_cache_lets_go_of_the_sizes_used_longest_ago() {
+        let arial = |size: i32| realize(&Log::of(&logfont(-size, 0, 400, 0, 0, "Arial")), -size, 0);
+        let small = arial(13).glyphs;
+        let mut made = 0;
+        let first = arial(700).glyphs;
+        for size in [700, 800, 900, 1000, 1100] {
+            let f = arial(size);
+            assert!(f.glyphs.outlined);
+            made += f.glyphs.bytes();
+            // The small font is used between the large ones.
+            assert!(Rc::ptr_eq(&arial(13).glyphs, &small));
+        }
+        assert!(made > CACHE_BYTES, "only {made} bytes made");
+        let (total, kept) = CACHE.with(|c| {
+            let c = c.borrow();
+            let total: usize = c.sizes.values().map(|(g, _)| g.bytes()).sum();
+            (total, c.bytes)
+        });
+        assert_eq!(total, kept);
+        assert!(total <= CACHE_BYTES, "{total} bytes kept");
+        // The small size and the last one stay, the first large one went.
+        let kept = |g: &Rc<Glyphs>| {
+            CACHE.with(|c| c.borrow().sizes.values().any(|(h, _)| Rc::ptr_eq(g, h)))
+        };
+        assert!(kept(&small) && kept(&arial(1100).glyphs));
+        assert!(!kept(&first));
     }
 
     /// Arial at 192 pixels to the em, as Earthworm Jim 3D draws its

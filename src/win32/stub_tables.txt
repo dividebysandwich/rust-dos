@@ -665,6 +665,11 @@ ThunkInitLS
 CreatePipe
 GetConsoleTitleA
 EnumCalendarInfoA
+ConvertThreadToFiber
+CreateFiber
+DeleteFiber
+SwitchToFiber
+FiberEndHandler
 
 DLL ADVAPI32.DLL
 InitializeSecurityDescriptor
@@ -2167,6 +2172,12 @@ GetFontLanguageInfo
 GetCharABCWidthsFloatA
 GetCharABCWidthsFloatW
 GetCharABCWidthsW
+GetEnhMetaFileA
+SetEnhMetaFileBits
+GetEnhMetaFileBits
+GetEnhMetaFileHeader
+PlayEnhMetaFile
+DeleteEnhMetaFile
 
 DLL OLE32.DLL
 CoInitialize
@@ -4840,6 +4851,7 @@ AVISaveVA
 AVISave
 AVISaveA
 CreateEditableStream
+AVIFileOpenW
 
 DLL DINPUT8.DLL
 DirectInput8Create
@@ -5771,6 +5783,22 @@ Server_SetSPCaps
 Server_GetSPCaps
 Server_GetConnectionInfo
 Server_RegisterLobby
+NatHelp_QueryInterface
+NatHelp_Initialize
+NatHelp_Close
+NatHelp_GetCaps
+NatHelp_RegisterPorts
+NatHelp_GetRegisteredAddresses
+NatHelp_DeregisterPorts
+NatHelp_QueryAddress
+NatHelp_SetAlertEvent
+NatHelp_SetAlertIOCompletionPort
+NatHelp_ExtendRegisteredPortsLease
+NatHelpCreate
+NatHelpRegisterServer
+NatHelpCanUnloadNow
+NatHelpGetClassObject
+NatHelpUnregisterServer
 
 DLL RPCRT4.DLL
 NdrDllGetClassObject
@@ -6940,6 +6968,15 @@ CObList_Find
 CObList_RemoveAt
 CDynLinkLibrary_ctor
 DynLinkClass
+CObArray_SetSize
+CObArray_SetAtGrow
+CDialog_EndDialog
+AfxTermExtensionModule
+CUIntArray_ctor
+CUIntArray_dtor
+CUIntArray_SetSize
+CUIntArrayClass
+DeleteCUIntArray
 
 MODULE KERNEL
 CallReturn16
@@ -8714,3 +8751,4 @@ DiskFileTables 336
 ArchiveExceptionTable 304
 CDynLinkLibrary_class 40
 DynLinkData 128
+CUIntArray_class 40

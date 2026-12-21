@@ -1,0 +1,417 @@
+GetVersion C0000004
+StretchDIBits at -32760,10, -8 by 4: 2 err 0 nothing
+StretchDIBits at -32760,10, -9 by 4: 0 err 0 nothing
+StretchDIBits at 10,-32766, 8 by -2: 2 err 0 nothing
+StretchDIBits at 10,-32766, 8 by -3: 0 err 0 nothing
+StretchDIBits at -32768,10, 8 by 4: 2 err 0 nothing
+StretchDIBits at -32768,10, -1 by 4: 0 err 0 nothing
+StretchDIBits at 32767,10, -8 by 4: 2 err 0 nothing
+StretchDIBits at 32767,10, 1 by 4: 2 err 0 nothing
+StretchDIBits at 32760,10, 7 by 4: 2 err 0 nothing
+StretchDIBits at 10,32764, 8 by 3: 2 err 0 nothing
+StretchDIBits at 10,32764, 8 by 4: 0 err 0 nothing
+StretchDIBits at 10,10, 8 by 4: 2 err 0 box 10,10-17,13 n 32
+StretchDIBits at 300,10, 8 by 4: 2 err 0 nothing
+StretchDIBits at 10,10, 4 by 2: 2 err 0 box 10,10-13,11 n 8
+StretchDIBits clipped to 100,100-120,120, at 10,10, 8 by 4: 2 err 0 nothing
+StretchDIBits clipped to 100,100-120,120, at 105,105, 8 by 4: 2 err 0 box 105,105-112,108 n 32
+STRETCHDIBITS record at 10,10, 8 by 4, played: 1 err 0 box 10,10-17,13 n 32
+STRETCHDIBITS record at 300,10, 8 by 4, played: 1 err 0 nothing
+STRETCHDIBITS record at 30000,10, 8 by 4, played: 1 err 0 nothing
+STRETCHDIBITS record at 32760,10, 8 by 4, played: 1 err 0 nothing
+STRETCHDIBITS record at 32764,10, 8 by 4, played: 1 err 0 nothing
+STRETCHDIBITS record at 32767,10, 8 by 4, played: 1 err 0 nothing
+STRETCHDIBITS record at 40000,10, 8 by 4, played: 1 err 0 nothing
+STRETCHDIBITS record at 65546,10, 8 by 4, played: 1 err 0 nothing
+STRETCHDIBITS record at -40000,10, 8 by 4, played: 1 err 0 nothing
+SetWindowExtEx -32768,10: 1 err 0, extent -32768,10
+SetViewportExtEx -32768,10: 1 err 0, extent -32768,10
+SetWindowExtEx 10,-32768: 1 err 0, extent 10,-32768
+SetViewportExtEx 10,-32768: 1 err 0, extent 10,-32768
+SetWindowExtEx -32767,10: 1 err 0, extent -32767,10
+SetViewportExtEx -32767,10: 1 err 0, extent -32767,10
+SetWindowExtEx -32768,-32768: 1 err 0, extent -32768,-32768
+SetViewportExtEx -32768,-32768: 1 err 0, extent -32768,-32768
+ScaleWindowExtEx of 3 by 20000/1: 1, extent 32767,32767
+ScaleWindowExtEx of 3 by -20000/1: 1, extent -32768,-32768
+ScaleWindowExtEx of -3 by 20000/1: 1, extent -32768,-32768
+ScaleWindowExtEx of 3 by 3/0: 1, extent 32767,32767
+ScaleWindowExtEx of -3 by 3/0: 1, extent -32768,-32768
+ScaleWindowExtEx of 3 by -3/0: 1, extent -32768,-32768
+ScaleWindowExtEx of 3 by 0/0: 1, extent 32767,32767
+ScaleWindowExtEx of 3 by 32767/2: 1, extent 32767,32767
+ScaleWindowExtEx of -3 by 32767/3: 1, extent -32767,-32767
+ScaleWindowExtEx of 3 by 65536/1: 1, window extent 3,3, viewport extent 3,3
+ScaleViewportExtEx of 3 by 65536/1: 1, window extent 3,3, viewport extent 3,3
+ScaleWindowExtEx of 3 by 65540/2: 1, window extent 6,6, viewport extent 3,3
+ScaleViewportExtEx of 3 by 65540/2: 1, window extent 3,3, viewport extent 6,6
+ScaleWindowExtEx of 3 by 3/65536: 1, window extent 32767,32767, viewport extent 3,3
+ScaleViewportExtEx of 3 by 3/65536: 1, window extent 3,3, viewport extent 32767,32767
+ScaleWindowExtEx of 3 by 1/65539: 1, window extent 1,1, viewport extent 3,3
+ScaleViewportExtEx of 3 by 1/65539: 1, window extent 3,3, viewport extent 1,1
+CreateEllipticRgn 0,0-w,h, w by h, 1: 10 works 0, 40000 works 0
+CreateEllipticRgn 0,0-w,h, h by w, 1: 10 works 0, 40000 works 0
+CreateEllipticRgn x,0-x+w,10, x by w, 1: 0 works 0, 40000 works 0
+CreateEllipticRgn 0,y-10,y+h, y by h, 1: 0 works 0, 40000 works 0
+CreateEllipticRgn -x,0-(-x+w),10, x by w, 1: 0 works 0, 40000 works 0
+CreateEllipticRgn 0,0-w,h, w by h, 2: last 16351, first failing 16352
+CreateEllipticRgn 0,0-w,h, h by w, 2: last 16351, first failing 16352
+CreateEllipticRgn x,0-x+w,10, x by w, 2: last 16383, first failing 16384
+CreateEllipticRgn 0,y-10,y+h, y by h, 2: last 16383, first failing 16384
+CreateEllipticRgn -x,0-(-x+w),10, x by w, 2: last 16384, first failing 16385
+CreateEllipticRgn 0,0-w,h, w by h, 10: last 16343, first failing 16344
+CreateEllipticRgn 0,0-w,h, h by w, 10: last 16343, first failing 16344
+CreateEllipticRgn x,0-x+w,10, x by w, 10: last 16379, first failing 16380
+CreateEllipticRgn 0,y-10,y+h, y by h, 10: last 16379, first failing 16380
+CreateEllipticRgn -x,0-(-x+w),10, x by w, 10: last 16388, first failing 16389
+CreateEllipticRgn 0,0-w,h, w by h, 100: last 16253, first failing 16254
+CreateEllipticRgn 0,0-w,h, h by w, 100: last 16253, first failing 16254
+CreateEllipticRgn x,0-x+w,10, x by w, 100: last 16334, first failing 16335
+CreateEllipticRgn 0,y-10,y+h, y by h, 100: last 16334, first failing 16335
+CreateEllipticRgn -x,0-(-x+w),10, x by w, 100: last 16433, first failing 16434
+CreateEllipticRgn 0,0-w,h, w by h, 1000: last 15353, first failing 15354
+CreateEllipticRgn 0,0-w,h, h by w, 1000: last 15353, first failing 15354
+CreateEllipticRgn x,0-x+w,10, x by w, 1000: last 15884, first failing 15885
+CreateEllipticRgn 0,y-10,y+h, y by h, 1000: last 15884, first failing 15885
+CreateEllipticRgn -x,0-(-x+w),10, x by w, 1000: last 16883, first failing 16884
+CreateEllipticRgn 0,0-w,h, w by h, 5000: last 11353, first failing 11354
+CreateEllipticRgn 0,0-w,h, h by w, 5000: last 11353, first failing 11354
+CreateEllipticRgn x,0-x+w,10, x by w, 5000: last 13884, first failing 13885
+CreateEllipticRgn 0,y-10,y+h, y by h, 5000: last 13884, first failing 13885
+CreateEllipticRgn -x,0-(-x+w),10, x by w, 5000: last 18883, first failing 18884
+CreateRoundRectRgn 0,0-w,h, w by h, 1: 10 works 0, 40000 works 0
+CreateRoundRectRgn 0,0-w,h, h by w, 1: 10 works 0, 40000 works 0
+CreateRoundRectRgn x,0-x+w,10, x by w, 1: 0 works 0, 40000 works 0
+CreateRoundRectRgn 0,y-10,y+h, y by h, 1: 0 works 0, 40000 works 0
+CreateRoundRectRgn -x,0-(-x+w),10, x by w, 1: 0 works 0, 40000 works 0
+CreateRoundRectRgn 0,0-w,h, w by h, 2: last 32767, first failing 32768
+CreateRoundRectRgn 0,0-w,h, h by w, 2: last 32767, first failing 32768
+CreateRoundRectRgn x,0-x+w,10, x by w, 2: last 16383, first failing 16384
+CreateRoundRectRgn 0,y-10,y+h, y by h, 2: last 16383, first failing 16384
+CreateRoundRectRgn -x,0-(-x+w),10, x by w, 2: last 16384, first failing 16385
+CreateRoundRectRgn 0,0-w,h, w by h, 10: last 32767, first failing 32768
+CreateRoundRectRgn 0,0-w,h, h by w, 10: last 32767, first failing 32768
+CreateRoundRectRgn x,0-x+w,10, x by w, 10: last 16381, first failing 16382
+CreateRoundRectRgn 0,y-10,y+h, y by h, 10: last 16381, first failing 16382
+CreateRoundRectRgn -x,0-(-x+w),10, x by w, 10: last 16386, first failing 16387
+CreateRoundRectRgn 0,0-w,h, w by h, 100: last 32767, first failing 32768
+CreateRoundRectRgn 0,0-w,h, h by w, 100: last 32767, first failing 32768
+CreateRoundRectRgn x,0-x+w,10, x by w, 100: last 16381, first failing 16382
+CreateRoundRectRgn 0,y-10,y+h, y by h, 100: last 16381, first failing 16382
+CreateRoundRectRgn -x,0-(-x+w),10, x by w, 100: last 16386, first failing 16387
+CreateRoundRectRgn 0,0-w,h, w by h, 1000: last 32767, first failing 32768
+CreateRoundRectRgn 0,0-w,h, h by w, 1000: last 32767, first failing 32768
+CreateRoundRectRgn x,0-x+w,10, x by w, 1000: last 16381, first failing 16382
+CreateRoundRectRgn 0,y-10,y+h, y by h, 1000: last 16381, first failing 16382
+CreateRoundRectRgn -x,0-(-x+w),10, x by w, 1000: last 16386, first failing 16387
+CreateRoundRectRgn 0,0-w,h, w by h, 5000: last 32767, first failing 32768
+CreateRoundRectRgn 0,0-w,h, h by w, 5000: last 32767, first failing 32768
+CreateRoundRectRgn x,0-x+w,10, x by w, 5000: last 16381, first failing 16382
+CreateRoundRectRgn 0,y-10,y+h, y by h, 5000: last 16381, first failing 16382
+CreateRoundRectRgn -x,0-(-x+w),10, x by w, 5000: last 16386, first failing 16387
+StretchDIBits width of p wide, 1: last 16382, first failing 16383
+StretchDIBits -width of p wide, 1: last 16382, first failing 16383
+StretchDIBits x, p wide, 1: 0 works 1, 40000 works 1
+StretchDIBits width of p wide, 2: last 16381, first failing 16382
+StretchDIBits -width of p wide, 2: last 16381, first failing 16382
+StretchDIBits x, p wide, 2: 0 works 1, 40000 works 1
+StretchDIBits width of p wide, 3: last 16381, first failing 16382
+StretchDIBits -width of p wide, 3: last 16381, first failing 16382
+StretchDIBits x, p wide, 3: 0 works 1, 40000 works 1
+StretchDIBits width of p wide, 4: last 16381, first failing 16382
+StretchDIBits -width of p wide, 4: last 16381, first failing 16382
+StretchDIBits x, p wide, 4: 0 works 1, 40000 works 1
+StretchDIBits height of p high, 1: last 8191, first failing 8192
+StretchDIBits -height of p high, 1: last 8191, first failing 8192
+StretchDIBits y, p high, 1: 0 works 1, 40000 works 1
+StretchDIBits height of p high, 2: last 8190, first failing 8191
+StretchDIBits -height of p high, 2: last 8190, first failing 8191
+StretchDIBits y, p high, 2: 0 works 1, 40000 works 1
+StretchDIBits x, p wide, 100: 0 works 1, 40000 works 1
+StretchDIBits y, p high, 100: 0 works 1, 40000 works 1
+CreateEllipticRgn 0,0-4464,10: 1 kind 3 box 0,0-4463,9
+CreateEllipticRgn 0,0-10,4464: 1 kind 3 box 0,0-9,4463
+CreateRoundRectRgn 0,0-4464,10: 1 kind 3 box 0,0-4463,9
+CreateEllipticRgn 0,0-5000,10: 1 kind 3 box 0,0-4999,9
+CreateEllipticRgn 0,0-10,5000: 1 kind 3 box 0,0-9,4999
+CreateRoundRectRgn 0,0-5000,10: 1 kind 3 box 0,0-4999,9
+CreateEllipticRgn 0,0-8191,10: 1 kind 3 box 0,0-8190,9
+CreateEllipticRgn 0,0-10,8191: 1 kind 3 box 0,0-9,8190
+CreateRoundRectRgn 0,0-8191,10: 1 kind 3 box 0,0-8190,9
+CreateEllipticRgn 0,0-8192,10: 1 kind 3 box 0,0-8191,9
+CreateEllipticRgn 0,0-10,8192: 1 kind 3 box 0,0-9,8191
+CreateRoundRectRgn 0,0-8192,10: 1 kind 3 box 0,0-8191,9
+CreateEllipticRgn 0,0-10000,10: 1 kind 3 box 0,0-9999,9
+CreateEllipticRgn 0,0-10,10000: 1 kind 3 box 0,0-9,9999
+CreateRoundRectRgn 0,0-10000,10: 1 kind 3 box 0,0-9999,9
+CreateEllipticRgn 0,0-12000,10: 1 kind 3 box 0,0-11999,9
+CreateEllipticRgn 0,0-10,12000: 1 kind 3 box 0,0-9,11999
+CreateRoundRectRgn 0,0-12000,10: 1 kind 3 box 0,0-11999,9
+CreateEllipticRgn 0,0-16383,10: 0 kind -1 box 0,0-0,0
+CreateEllipticRgn 0,0-10,16383: 0 kind -1 box 0,0-0,0
+CreateRoundRectRgn 0,0-16383,10: 1 kind 3 box 0,0-16382,9
+CreateEllipticRgn 0,0-16384,10: 0 kind -1 box 0,0-0,0
+CreateEllipticRgn 0,0-10,16384: 0 kind -1 box 0,0-0,0
+CreateRoundRectRgn 0,0-16384,10: 1 kind 3 box 0,0-16383,9
+CreateEllipticRgn 0,0-16385,10: 0 kind -1 box 0,0-0,0
+CreateEllipticRgn 0,0-10,16385: 0 kind -1 box 0,0-0,0
+CreateRoundRectRgn 0,0-16385,10: 1 kind 3 box 0,0-16384,9
+CreateEllipticRgn 0,0-20000,10: 0 kind -1 box 0,0-0,0
+CreateEllipticRgn 0,0-10,20000: 0 kind -1 box 0,0-0,0
+CreateRoundRectRgn 0,0-20000,10: 1 kind 3 box 0,0-19999,9
+CreateEllipticRgn 0,0-25000,10: 0 kind -1 box 0,0-0,0
+CreateEllipticRgn 0,0-10,25000: 0 kind -1 box 0,0-0,0
+CreateRoundRectRgn 0,0-25000,10: 1 kind 3 box 0,0-24999,9
+CreateEllipticRgn 0,0-32766,10: 0 kind -1 box 0,0-0,0
+CreateEllipticRgn 0,0-10,32766: 0 kind -1 box 0,0-0,0
+CreateRoundRectRgn 0,0-32766,10: 1 kind 3 box 0,0-32765,9
+CreateEllipticRgn 1000,0-1010,10: 1 kind 3 box 1000,0-1009,9
+CreateRoundRectRgn 1000,0-1010,10: 1 kind 3 box 1000,0-1009,9
+CreateEllipticRgn 2000,0-2010,10: 1 kind 3 box 2000,0-2009,9
+CreateRoundRectRgn 2000,0-2010,10: 1 kind 3 box 2000,0-2009,9
+CreateEllipticRgn 4000,0-4010,10: 1 kind 3 box 4000,0-4009,9
+CreateRoundRectRgn 4000,0-4010,10: 1 kind 3 box 4000,0-4009,9
+CreateEllipticRgn 4096,0-4106,10: 1 kind 3 box 4096,0-4105,9
+CreateRoundRectRgn 4096,0-4106,10: 1 kind 3 box 4096,0-4105,9
+CreateEllipticRgn 8000,0-8010,10: 1 kind 3 box 8000,0-8009,9
+CreateRoundRectRgn 8000,0-8010,10: 1 kind 3 box 8000,0-8009,9
+CreateEllipticRgn 8192,0-8202,10: 1 kind 3 box 8192,0-8201,9
+CreateRoundRectRgn 8192,0-8202,10: 1 kind 3 box 8192,0-8201,9
+CreateEllipticRgn 10000,0-10010,10: 1 kind 3 box 10000,0-10009,9
+CreateRoundRectRgn 10000,0-10010,10: 1 kind 3 box 10000,0-10009,9
+CreateEllipticRgn 16000,0-16010,10: 1 kind 3 box 16000,0-16009,9
+CreateRoundRectRgn 16000,0-16010,10: 1 kind 3 box 16000,0-16009,9
+CreateEllipticRgn 16384,0-16394,10: 0 kind -1 box 0,0-0,0
+CreateRoundRectRgn 16384,0-16394,10: 0 kind -1 box 0,0-0,0
+CreateEllipticRgn 20000,0-20010,10: 0 kind -1 box 0,0-0,0
+CreateRoundRectRgn 20000,0-20010,10: 0 kind -1 box 0,0-0,0
+CreateEllipticRgn 30000,0-30010,10: 0 kind -1 box 0,0-0,0
+CreateRoundRectRgn 30000,0-30010,10: 0 kind -1 box 0,0-0,0
+CreateEllipticRgn -1000,0--990,10: 1 kind 3 box -1000,0--991,9
+CreateRoundRectRgn -1000,0--990,10: 1 kind 3 box -1000,0--991,9
+CreateEllipticRgn -8192,0--8182,10: 1 kind 3 box -8192,0--8183,9
+CreateRoundRectRgn -8192,0--8182,10: 1 kind 3 box -8192,0--8183,9
+CreateEllipticRgn -16384,0--16374,10: 1 kind 3 box -16384,0--16375,9
+CreateRoundRectRgn -16384,0--16374,10: 1 kind 3 box -16384,0--16375,9
+CreateEllipticRgn -30000,0--29990,10: 0 kind -1 box 0,0-0,0
+CreateRoundRectRgn -30000,0--29990,10: 0 kind -1 box 0,0-0,0
+CreateRectRgn 0,0-98314,10: 1 kind 1 box 0,0-0,0
+CreateRectRgn 98314,0-0,10: 1 kind 1 box 0,0-0,0
+CreateRectRgn 20,0-98314,10: 1 kind 1 box 0,0-0,0
+CreateRoundRectRgn 0,0-98314,10: 0 kind -1 box 0,0-0,0
+CreateEllipticRgn 0,0-98314,10: 0 kind -1 box 0,0-0,0
+CreateRectRgn 0,0-131082,10: 1 kind 2 box 0,0-10,10
+CreateRectRgn 131082,0-0,10: 1 kind 2 box 0,0-10,10
+CreateRectRgn 20,0-131082,10: 1 kind 1 box 0,0-0,0
+CreateRoundRectRgn 0,0-131082,10: 1 kind 3 box 0,0-9,9
+CreateEllipticRgn 0,0-131082,10: 1 kind 3 box 0,0-9,9
+CreateRectRgn 0,0--65526,10: 1 kind 1 box 0,0-0,0
+CreateRectRgn -65526,0-0,10: 1 kind 1 box 0,0-0,0
+CreateRectRgn 20,0--65526,10: 1 kind 2 box 10,0-20,10
+CreateRoundRectRgn 0,0--65526,10: 1 kind 3 box 0,0-9,9
+CreateEllipticRgn 0,0--65526,10: 1 kind 3 box 0,0-9,9
+CreateRectRgn 0,0--131062,10: 1 kind 1 box 0,0-0,0
+CreateRectRgn -131062,0-0,10: 1 kind 1 box 0,0-0,0
+CreateRectRgn 20,0--131062,10: 1 kind 2 box 10,0-20,10
+CreateRoundRectRgn 0,0--131062,10: 1 kind 3 box 0,0-9,9
+CreateEllipticRgn 0,0--131062,10: 1 kind 3 box 0,0-9,9
+CreateRectRgn 0,0-196618,10: 1 kind 2 box 0,0-10,10
+CreateRectRgn 196618,0-0,10: 1 kind 2 box 0,0-10,10
+CreateRectRgn 20,0-196618,10: 1 kind 1 box 0,0-0,0
+CreateRoundRectRgn 0,0-196618,10: 1 kind 3 box 0,0-9,9
+CreateEllipticRgn 0,0-196618,10: 1 kind 3 box 0,0-9,9
+CreateRectRgn 0,0--98294,10: 1 kind 2 box -32758,0-0,10
+CreateRectRgn -98294,0-0,10: 1 kind 2 box -32758,0-0,10
+CreateRectRgn 20,0--98294,10: 1 kind 2 box -32758,0-20,10
+CreateRoundRectRgn 0,0--98294,10: 0 kind -1 box 0,0-0,0
+CreateEllipticRgn 0,0--98294,10: 0 kind -1 box 0,0-0,0
+CreateRectRgn 0,0-65536,10: 1 kind 1 box 0,0-0,0
+CreateRectRgn 65536,0-0,10: 1 kind 1 box 0,0-0,0
+CreateRectRgn 20,0-65536,10: 1 kind 1 box 0,0-0,0
+CreateRoundRectRgn 0,0-65536,10: 0 kind -1 box 0,0-0,0
+CreateEllipticRgn 0,0-65536,10: 0 kind -1 box 0,0-0,0
+CreateRectRgn 0,0--65536,10: 1 kind 1 box 0,0-0,0
+CreateRectRgn -65536,0-0,10: 1 kind 1 box 0,0-0,0
+CreateRectRgn 20,0--65536,10: 1 kind 2 box 0,0-20,10
+CreateRoundRectRgn 0,0--65536,10: 0 kind -1 box 0,0-0,0
+CreateEllipticRgn 0,0--65536,10: 0 kind -1 box 0,0-0,0
+CreatePolygonRgn to x 100: 1 kind 2 box 0,0-100,10
+CreatePolyPolygonRgn of 1 to x 100: 1 kind 2 box 0,0-100,10
+CreatePolyPolygonRgn of 2 to x 100: 1 kind 2 box 0,0-100,10
+CreatePolygonRgn to x 32767: 1 kind 2 box 0,0-32767,10
+CreatePolyPolygonRgn of 1 to x 32767: 1 kind 2 box 0,0-32767,10
+CreatePolyPolygonRgn of 2 to x 32767: 1 kind 2 box 0,0-32767,10
+CreatePolygonRgn to x 32768: 1 kind 2 box -32768,0-0,10
+CreatePolyPolygonRgn of 1 to x 32768: 1 kind 2 box -32768,0-0,10
+CreatePolyPolygonRgn of 2 to x 32768: 1 kind 2 box -32768,0-0,10
+CreatePolygonRgn to x 40000: 1 kind 2 box -25536,0-0,10
+CreatePolyPolygonRgn of 1 to x 40000: 1 kind 2 box -25536,0-0,10
+CreatePolyPolygonRgn of 2 to x 40000: 1 kind 2 box -25536,0-0,10
+CreatePolygonRgn to x 65546: 1 kind 2 box 0,0-10,10
+CreatePolyPolygonRgn of 1 to x 65546: 1 kind 2 box 0,0-10,10
+CreatePolyPolygonRgn of 2 to x 65546: 1 kind 2 box 0,0-10,10
+CreatePolygonRgn to x 70000: 1 kind 2 box 0,0-4464,10
+CreatePolyPolygonRgn of 1 to x 70000: 1 kind 2 box 0,0-4464,10
+CreatePolyPolygonRgn of 2 to x 70000: 1 kind 2 box 0,0-4464,10
+CreatePolygonRgn to x -40000: 1 kind 2 box 0,0-25536,10
+CreatePolyPolygonRgn of 1 to x -40000: 1 kind 2 box 0,0-25536,10
+CreatePolyPolygonRgn of 2 to x -40000: 1 kind 2 box 0,0-25536,10
+StretchDIBits at 10,10, 4464 by 4: 2 err 0 box 10,10-255,13 n 984
+StretchDIBits at 10,10, 8 by 4464: 2 err 0 box 10,10-17,255 n 1968
+StretchDIBits at 10,10, 8191 by 4: 2 err 0 box 10,10-255,13 n 984
+StretchDIBits at 10,10, 8 by 8191: 0 err 0 nothing
+StretchDIBits at 10,10, 8192 by 4: 2 err 0 box 10,10-255,13 n 984
+StretchDIBits at 10,10, 8 by 8192: 0 err 0 nothing
+StretchDIBits at 10,10, 10000 by 4: 2 err 0 box 10,10-255,13 n 984
+StretchDIBits at 10,10, 8 by 10000: 0 err 0 nothing
+StretchDIBits at 10,10, 16383 by 4: 0 err 0 nothing
+StretchDIBits at 10,10, 8 by 16383: 0 err 0 nothing
+StretchDIBits at 10,10, 16384 by 4: 0 err 0 nothing
+StretchDIBits at 10,10, 8 by 16384: 0 err 0 nothing
+StretchDIBits at 10,10, 16385 by 4: 0 err 0 nothing
+StretchDIBits at 10,10, 8 by 16385: 0 err 0 nothing
+StretchDIBits at 10,10, 20000 by 4: 0 err 0 nothing
+StretchDIBits at 10,10, 8 by 20000: 0 err 0 nothing
+StretchDIBits at 10,10, -10 by 4: 2 err 0 box 1,10-10,13 n 40
+StretchDIBits at 10,10, 8 by -10: 2 err 0 box 10,1-17,10 n 80
+StretchDIBits at 10,10, -4464 by 4: 2 err 0 box 0,10-10,13 n 44
+StretchDIBits at 10,10, 8 by -4464: 2 err 0 box 10,0-17,10 n 88
+StretchDIBits at 10,10, -8192 by 4: 2 err 0 box 0,10-10,13 n 44
+StretchDIBits at 10,10, 8 by -8192: 0 err 0 nothing
+StretchDIBits at 10,10, -16383 by 4: 0 err 0 nothing
+StretchDIBits at 10,10, 8 by -16383: 0 err 0 nothing
+StretchDIBits at 10,10, -16384 by 4: 0 err 0 nothing
+StretchDIBits at 10,10, 8 by -16384: 0 err 0 nothing
+StretchDIBits at 10,10, -20000 by 4: 0 err 0 nothing
+StretchDIBits at 10,10, 8 by -20000: 0 err 0 nothing
+StretchDIBits at 10,10, 81919 by 4: 0 err 0 nothing
+StretchDIBits at 10,10, 8 by 81919: 0 err 0 nothing
+StretchDIBits at 10,10, 81920 by 4: 0 err 0 nothing
+StretchDIBits at 10,10, 8 by 81920: 0 err 0 nothing
+StretchDIBits at 32760,10, 8 by 4: 0 err 0 nothing
+StretchDIBits at 10,32760, 8 by 4: 2 err 0 nothing
+StretchDIBits at 32760,10, its size: 2 err 0 nothing
+StretchDIBits at 32759,10, 8 by 4: 2 err 0 nothing
+StretchDIBits at 10,32759, 8 by 4: 2 err 0 nothing
+StretchDIBits at 32759,10, its size: 2 err 0 nothing
+StretchDIBits at 32700,10, 8 by 4: 2 err 0 nothing
+StretchDIBits at 10,32700, 8 by 4: 2 err 0 nothing
+StretchDIBits at 32700,10, its size: 2 err 0 nothing
+StretchDIBits at 30000,10, 8 by 4: 2 err 0 nothing
+StretchDIBits at 10,30000, 8 by 4: 2 err 0 nothing
+StretchDIBits at 30000,10, its size: 2 err 0 nothing
+StretchDIBits at 20000,10, 8 by 4: 2 err 0 nothing
+StretchDIBits at 10,20000, 8 by 4: 2 err 0 nothing
+StretchDIBits at 20000,10, its size: 2 err 0 nothing
+StretchDIBits at 16384,10, 8 by 4: 2 err 0 nothing
+StretchDIBits at 10,16384, 8 by 4: 2 err 0 nothing
+StretchDIBits at 16384,10, its size: 2 err 0 nothing
+StretchDIBits at 16383,10, 8 by 4: 2 err 0 nothing
+StretchDIBits at 10,16383, 8 by 4: 2 err 0 nothing
+StretchDIBits at 16383,10, its size: 2 err 0 nothing
+StretchDIBits at -32768,10, 8 by 4: 2 err 0 nothing
+StretchDIBits at 10,-32768, 8 by 4: 2 err 0 nothing
+StretchDIBits at -32768,10, its size: 2 err 0 nothing
+StretchDIBits at -32760,10, 8 by 4: 2 err 0 nothing
+StretchDIBits at 10,-32760, 8 by 4: 2 err 0 nothing
+StretchDIBits at -32760,10, its size: 2 err 0 nothing
+StretchDIBits at -20000,10, 8 by 4: 2 err 0 nothing
+StretchDIBits at 10,-20000, 8 by 4: 2 err 0 nothing
+StretchDIBits at -20000,10, its size: 2 err 0 nothing
+StretchDIBits at -16385,10, 8 by 4: 2 err 0 nothing
+StretchDIBits at 10,-16385, 8 by 4: 2 err 0 nothing
+StretchDIBits at -16385,10, its size: 2 err 0 nothing
+record 9 of 1, then a square: 1 err 0 box 10,10-50,50 n 1681
+record 9 of 2, then a square: 1 err 0 box 5,5-24,24 n 400
+record 9 of 100, then a square: 1 err 0 box 0,0-0,0 n 1
+record 9 of 1000, then a square: 1 err 0 nothing
+record 9 of 10000, then a square: 1 err 0 nothing
+record 9 of 16384, then a square: 1 err 0 nothing
+record 9 of 20000, then a square: 1 err 0 nothing
+record 9 of 30000, then a square: 1 err 0 nothing
+record 9 of 32767, then a square: 1 err 0 nothing
+record 9 of -1, then a square: 1 err 0 nothing
+record 9 of -100, then a square: 1 err 0 nothing
+record 9 of -10000, then a square: 1 err 0 nothing
+record 9 of -20000, then a square: 1 err 0 nothing
+record 9 of -32767, then a square: 1 err 0 nothing
+record 9 of -32768, then a square: 0 err 87 nothing
+record 10 of 1, then a square: 1 err 0 box 9,9-49,49 n 1681
+record 10 of 2, then a square: 1 err 0 box 8,8-48,48 n 1681
+record 10 of 100, then a square: 1 err 0 nothing
+record 10 of 1000, then a square: 1 err 0 nothing
+record 10 of 10000, then a square: 1 err 0 nothing
+record 10 of 16384, then a square: 1 err 0 nothing
+record 10 of 20000, then a square: 1 err 0 nothing
+record 10 of 30000, then a square: 1 err 0 nothing
+record 10 of 32767, then a square: 1 err 0 nothing
+record 10 of -1, then a square: 1 err 0 box 11,11-51,51 n 1681
+record 10 of -100, then a square: 1 err 0 box 110,110-150,150 n 1681
+record 10 of -10000, then a square: 1 err 0 nothing
+record 10 of -20000, then a square: 1 err 0 nothing
+record 10 of -32767, then a square: 1 err 0 box 0,0-255,255 n 65536
+record 10 of -32768, then a square: 1 err 0 nothing
+record 11 of 1, then a square: 1 err 0 box 10,10-50,50 n 1681
+record 11 of 2, then a square: 1 err 0 box 20,20-102,102 n 6889
+record 11 of 100, then a square: 1 err 0 nothing
+record 11 of 1000, then a square: 1 err 0 nothing
+record 11 of 10000, then a square: 1 err 0 nothing
+record 11 of 16384, then a square: 1 err 0 nothing
+record 11 of 20000, then a square: 1 err 0 nothing
+record 11 of 30000, then a square: 1 err 0 nothing
+record 11 of 32767, then a square: 1 err 0 nothing
+record 11 of -1, then a square: 1 err 0 nothing
+record 11 of -100, then a square: 1 err 0 nothing
+record 11 of -10000, then a square: 1 err 0 nothing
+record 11 of -20000, then a square: 1 err 0 nothing
+record 11 of -32767, then a square: 1 err 0 nothing
+record 11 of -32768, then a square: 1 err 0 nothing
+record 12 of 1, then a square: 1 err 0 box 11,11-51,51 n 1681
+record 12 of 2, then a square: 1 err 0 box 12,12-52,52 n 1681
+record 12 of 100, then a square: 1 err 0 box 110,110-150,150 n 1681
+record 12 of 1000, then a square: 1 err 0 nothing
+record 12 of 10000, then a square: 1 err 0 nothing
+record 12 of 16384, then a square: 1 err 0 nothing
+record 12 of 20000, then a square: 1 err 0 nothing
+record 12 of 30000, then a square: 1 err 0 nothing
+record 12 of 32767, then a square: 1 err 0 box 0,0-255,255 n 65536
+record 12 of -1, then a square: 1 err 0 box 9,9-49,49 n 1681
+record 12 of -100, then a square: 1 err 0 nothing
+record 12 of -10000, then a square: 1 err 0 nothing
+record 12 of -20000, then a square: 1 err 0 nothing
+record 12 of -32767, then a square: 1 err 0 nothing
+record 12 of -32768, then a square: 1 err 0 nothing
+record 9 of -32768,1, then a square: 0 err 87 nothing
+record 9 of 1,-32768, then a square: 0 err 87 nothing
+record 10 of -32768,1, then a square: 1 err 0 nothing
+record 10 of 1,-32768, then a square: 1 err 0 nothing
+record 11 of -32768,1, then a square: 1 err 0 nothing
+record 11 of 1,-32768, then a square: 1 err 0 nothing
+record 12 of -32768,1, then a square: 1 err 0 nothing
+record 12 of 1,-32768, then a square: 1 err 0 nothing
+record 31 of 3 by 20000/1, then a square: 1 err 0 nothing
+record 31 of 3 by 3/0, then a square: 1 err 0 nothing
+record 31 of 3 by -3/0, then a square: 1 err 0 nothing
+record 31 of 3 by 65540/2, then a square: 0 err 87 box 3,3-5,5 n 9
+record 31 of 3 by 3/65536, then a square: 0 err 87 box 3,3-5,5 n 9
+record 31 of 3 by 65536/1, then a square: 0 err 87 box 3,3-5,5 n 9
+record 32 of 3 by 20000/1, then a square: 1 err 0 nothing
+record 32 of 3 by 3/0, then a square: 1 err 0 nothing
+record 32 of 3 by -3/0, then a square: 1 err 0 nothing
+record 32 of 3 by 65540/2, then a square: 0 err 87 box 3,3-5,5 n 9
+record 32 of 3 by 3/65536, then a square: 0 err 87 box 3,3-5,5 n 9
+record 32 of 3 by 65536/1, then a square: 0 err 87 box 3,3-5,5 n 9
+ChangeDisplaySettings to 8 bits: 0, now 8
+fill palette realized: 236
+four colours in the background: 6, PALETTEINDEX draws 000000 70558F 808080 C0C0C0 000000 FFFFFF 0000FF 808080, nearest index of 0x708090 7
+  pens and SetPixel of PALETTEINDEX draw 000000/F5550A 70558F/F4550B 808080/F3550C C0C0C0/F2550D, PALETTERGB pens and SetPixel 000000/F5550A 70558F/F4550B 808080/F3550C C0C0C0/F2550D, PALETTERGB brushes 000000 70558F 808080 C0C0C0
+  in a bitmap of the screen's format: 0, brushes, pens/SetPixel 102030 102030/102030 405060 405060/405060 708090 708090/708090 A0B0C0 A0B0C0/A0B0C0
+fill palette realized: 0
+four colours in the background again: 0, PALETTEINDEX draws 000000 70558F 808080 C0C0C0 000000 FFFFFF 0000FF 808080, nearest index of 0x708090 7
+  pens and SetPixel of PALETTEINDEX draw 000000/F5550A 70558F/F4550B 808080/F3550C C0C0C0/F2550D, PALETTERGB pens and SetPixel 000000/F5550A 70558F/F4550B 808080/F3550C C0C0C0/F2550D, PALETTERGB brushes 000000 70558F 808080 C0C0C0
+fill palette realized: 0
+four colours in the foreground: 8, PALETTEINDEX draws 102030 405060 708090 A0B0C0 000000 FFFFFF 0000FF 808080, nearest index of 0x708090 7
+  pens and SetPixel of PALETTEINDEX draw 102030/102030 405060/405060 708090/708090 A0B0C0/A0B0C0, PALETTERGB pens and SetPixel 102030/102030 405060/405060 708090/708090 A0B0C0/A0B0C0, PALETTERGB brushes 102030 405060 708090 A0B0C0
+four colours in a memory DC: 8, PALETTEINDEX draws 102030 405060 708090 A0B0C0 000000 FFFFFF 0000FF 808080
+ChangeDisplaySettings to 16 bits: 1
+done

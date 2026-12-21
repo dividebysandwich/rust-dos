@@ -2255,7 +2255,9 @@ writes uses the new names. The `rust-dos run` option `--win32` is now
   MPU-401's synthesizer, CD audio and MIDI files through MCI, and the
   keyboard, mouse and joystick through DirectInput, which DINPUT8 is for
   DirectX 8 games; AVIFIL32 and MSVFW32 read AVI files and decompress and
-  draw their frames, with Indeo Video 3, 4 and 5 and Cinepak as codecs;
+  draw their frames, with Indeo Video 3, 4 and 5 and Cinepak as codecs,
+  and AVIFIL32 writes new AVI files, but not streams into a file that was
+  there before, nor through Windows' WAVE file handler;
   DMUSIC, DMIME, DMLOADER, DMSTYLE, DMBAND and DMCOMPOS play DirectX 6.1's
   DirectMusic on the same synthesizer; D3D8 is DirectX 8.1's Direct3D on a
   Banshee or Voodoo3, and OPENGL32 is OpenGL 1.1 there as 3dfx's ICD had it,
@@ -2694,7 +2696,7 @@ writes uses the new names. The `rust-dos run` option `--win32` is now
   with its sound, so they keep in step through pauses and fast forward;
   a recording stops at 1 GB.
 * `rewind=true` keeps the machine's states of the last minutes, a state
-  for every half second it runs, and holding **Alt+F11** goes back
+  for every `rewind_interval` it runs, and holding **Alt+F11** goes back
   through them: at the game's own speed at first, faster the longer the
   key is held, up to ten times the game's speed after two and a half
   seconds. Letting the key go leaves the game paused there, with how far
@@ -2709,9 +2711,17 @@ writes uses the new names. The `rust-dos run` option `--win32` is now
   as soon as the key comes up. `rewind_memory` is the memory the states
   may take in MB (256 by default; 16 to 4096): each state takes only
   what changed since the one after it, so a game that changes little
-  goes back a long way. The states start over when a game starts or
-  ends, the hardware changes or a [save state](REFERENCE.md#save-states)
-  is loaded. Off by default.
+  goes back a long way. The newest state is kept whole, so the memory
+  has to hold more than one state of the machine, which grows with its
+  memory and its 3D card's: when one state takes more, rewind shows a
+  message once and keeps no states until `rewind_memory` is raised or
+  the hardware changes. `rewind_interval` is the time of the game
+  between two states, in seconds (2 by default; 0.25 to 60). Taking a
+  state holds the emulator up for a moment, longer the larger the
+  machine, so a longer interval makes those moments rarer, and rewind
+  goes back in longer steps. The states start over when a game starts
+  or ends, the hardware changes or a
+  [save state](REFERENCE.md#save-states) is loaded. Off by default.
 
 #### Startup and the rest
 

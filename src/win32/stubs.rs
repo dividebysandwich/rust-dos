@@ -350,6 +350,13 @@ fn legacy_layouts(dll: &Dll) -> &'static [(usize, usize)] {
         // Through DisplayDialogProc, before the Internet shortcut's
         // IUniformResourceLocator methods.
         "SHELL32.DLL" => &[(106, 4)],
+        // Through CreateEditableStream, before AVIFileOpenW.
+        "AVIFIL32.DLL" => &[(77, 3)],
+        // Through Server_RegisterLobby, before the NAT helpers' object's
+        // methods and functions: the peer's, lobbied application's,
+        // address's, client's and server's vtables stay where states saved
+        // before them have their objects point.
+        "DPNET.DLL" => &[(120, 5)],
         _ => &[],
     }
 }
@@ -1059,6 +1066,33 @@ mod tests {
                 &stub(id(d, api), args, Conv::Stdcall)
             );
         }
+    }
+
+    /// DPNET's peer, lobbied application, address, client and server
+    /// vtables stay where main's 120 functions put them, which the objects
+    /// of a state saved before the NAT helpers' functions point at, and the
+    /// NAT helpers' stubs and vtable come after them.
+    #[test]
+    fn dpnet_nat_helper_functions_follow_the_saved_vtables() {
+        let d = find_dll("DPNET.DLL").unwrap();
+        let base = DLLS[d].base;
+        let vtables = [0x13C0, 0x1454, 0x1484, 0x14DC, 0x1534];
+        for (i, offset) in vtables.into_iter().enumerate() {
+            assert_eq!(vtable_address(d, i), base + offset, "vtable {i}");
+        }
+        let first = DLLS[d]
+            .apis
+            .iter()
+            .position(|a| a.name == "NatHelp_QueryInterface")
+            .unwrap();
+        assert_eq!(first, 120);
+        // The server's 34 methods end at 15BCh; the appended stubs start
+        // at the next stub's place, and the NAT helpers' vtable after the
+        // 16 of them.
+        assert_eq!(stub_address(d, first), base + 0x15C0);
+        assert_eq!(vtable_address(d, 5), base + 0x15C0 + 16 * STUB);
+        let (at, _) = appended_code(d).unwrap();
+        assert_eq!(at, base + 0x15C0);
     }
 
     #[test]

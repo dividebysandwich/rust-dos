@@ -1431,8 +1431,9 @@ jit_fn! {
     /// low bits the part, which it returns), `Uop::FSqrt` (4),
     /// `Uop::FToSingle` (5, which returns the single), `Uop::FRndint` (6),
     /// `Uop::FAbs` (7), `Uop::FTrig` (8 to 11, `FTrigOp::reg_op`),
-    /// `Uop::FYl2x` (12, `FYL2X_REG_OP`) and `Uop::FLoadConst` (13 to 17,
-    /// `FConst::reg_op`).
+    /// `Uop::FYl2x` (12, `FYL2X_REG_OP`), `Uop::FLoadConst` (13 to 17,
+    /// `FConst::reg_op`) and `Uop::FHandler` (18 to 20,
+    /// `FHandlerOp::reg_op`).
     fn jit_fpu_reg_op(cpu: *mut Cpu, ctx: *mut JitCtx, desc: u32, arg: u32) -> u32 {
         use crate::instructions::fpu::arithmetic;
         let (dst, a, b) = ((desc & 7) as usize, (desc >> 4 & 7) as usize, (desc >> 8 & 7) as usize);
@@ -1489,6 +1490,18 @@ jit_fn! {
                     16 => data::fldlg2(cpu),
                     _ => data::fldln2(cpu),
                 }
+                0
+            }
+            18 => {
+                arithmetic::f2xm1(cpu);
+                0
+            }
+            19 => {
+                arithmetic::fscale(cpu);
+                0
+            }
+            20 => {
+                crate::instructions::fpu::transcendental::fpatan(cpu);
                 0
             }
             _ => {

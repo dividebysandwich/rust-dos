@@ -1365,9 +1365,20 @@ impl Gpu {
             return None;
         }
         let mut copy = memory.to_vec();
+        self.settle_into(memory, &mut copy);
+        Some(copy)
+    }
+
+    /// `settled` into `copy`, which holds `memory`'s bytes: a save state
+    /// writes card memory first and has the host's pixels put in its
+    /// own bytes, so no copy of the memory is made for it.
+    pub fn settle_into(&self, memory: &[u8], copy: &mut [u8]) {
+        if self.ahead.is_empty() {
+            return;
+        }
         if let Some(host) = self.host.borrow_mut().as_mut() {
             for a in &self.ahead {
-                host.read_back(&a.surface, &mut copy, None);
+                host.read_back(&a.surface, copy, None);
                 if !a.written.any {
                     continue;
                 }
@@ -1378,7 +1389,6 @@ impl Gpu {
                 });
             }
         }
-        Some(copy)
     }
 
     /// `surface` is ahead on the host, which has one copy for it and

@@ -2685,12 +2685,21 @@ fn mfc42_class_initializers_prepend_runtime_classes_to_the_module() {
 fn mfc42_dynamic_libraries_prepend_and_keep_separate_resource_handles() {
     let mut dll = Builder::dll(0x1000_0000, "RES.DLL");
     dll.resource(10, 30101, 0x409, b"example");
+    // A popup with no controls, menu, class or title.
+    let mut dialog = [0u8; 24];
+    dialog[..4].copy_from_slice(&0x8000_0000u32.to_le_bytes());
+    dialog[14] = 80;
+    dialog[16] = 40;
+    dll.resource(5, 30102, 0x409, &dialog);
     let dll = dll.build();
     let exe = program(
-        &[(
-            "KERNEL32.DLL",
-            &["LoadLibraryA", "GetProcAddress", "ExitProcess"],
-        )],
+        &[
+            (
+                "KERNEL32.DLL",
+                &["LoadLibraryA", "GetProcAddress", "ExitProcess"],
+            ),
+            ("USER32.DLL", &["EndDialog"]),
+        ],
         b"MFC42.DLL\0RES.DLL\0",
         |a, l| {
             let mut failed = a.create_label();
@@ -2783,6 +2792,42 @@ fn mfc42_dynamic_libraries_prepend_and_keep_separate_resource_handles() {
                 a.cmp(eax, dword_ptr(ebp + 8))?;
                 a.jne(failed)?;
             }
+
+            // DoModal must find the template in RES.DLL, even though
+            // the registered library's instance is a different DLL.
+            resolve(a, 324)?;
+            a.sub(esp, 320)?;
+            a.mov(esi, esp)?;
+            a.mov(ecx, esi)?;
+            a.push(0)?;
+            a.push(30102)?;
+            a.call(eax)?;
+            // Give the dialog a private table with an OnInitDialog
+            // that closes it. CALL leaves the override address on top.
+            a.mov(edx, dword_ptr(esi))?;
+            for offset in (0..53 * 4).step_by(4) {
+                a.mov(eax, dword_ptr(edx + offset))?;
+                a.mov(dword_ptr(esi + 96 + offset), eax)?;
+            }
+            a.lea(eax, ptr(esi + 96))?;
+            a.mov(dword_ptr(esi), eax)?;
+            let mut ready = a.create_label();
+            a.call(ready)?;
+            a.push(73)?;
+            a.push(dword_ptr(ecx + 32))?;
+            a.call(l.import("EndDialog"))?;
+            a.xor(eax, eax)?;
+            a.ret()?;
+            a.set_label(&mut ready)?;
+            a.pop(dword_ptr(eax + 49 * 4))?;
+            resolve(a, 2514)?;
+            a.mov(ecx, esi)?;
+            a.call(eax)?;
+            a.cmp(eax, 73)?;
+            a.jne(failed)?;
+            resolve(a, 641)?;
+            a.mov(ecx, esi)?;
+            a.call(eax)?;
             a.push(39)?;
             a.call(l.import("ExitProcess"))?;
             a.set_label(&mut failed)?;
@@ -2809,6 +2854,7 @@ fn mfc42_object_array_constructs_empty_and_shares_its_runtime_class() {
             a.test(eax, eax)?;
             a.jz(failed)?;
             a.mov(edi, eax)?;
+            a.push(0)?; // Save the first backing address above the array.
             for _ in 0..5 {
                 a.push(-1)?;
             }
@@ -2876,6 +2922,85 @@ fn mfc42_object_array_constructs_empty_and_shares_its_runtime_class() {
                 }
                 a.push(1)?;
                 a.call(dword_ptr(esi + 4))?;
+            }
+            // A shrink followed by growth must clear the old second
+            // pointer. Growth past capacity preserves the first one.
+            resolve(a, 6141)?;
+            a.mov(ebx, eax)?;
+            for (size, grow, cap, step) in [
+                (0, -1, 0, 0),
+                (2, -1, 2, 0),
+                (1, 7, 2, 7),
+                (2, -1, 2, 7),
+                (3, -1, 9, 7),
+                (0, -1, 0, 7),
+            ] {
+                a.push(grow)?;
+                a.push(size)?;
+                a.mov(ecx, ebp)?;
+                a.call(ebx)?;
+                a.cmp(esp, ebp)?;
+                a.jne(failed)?;
+                for (offset, value) in [(8, size), (12, cap), (16, step)] {
+                    a.cmp(dword_ptr(ebp + offset), value)?;
+                    a.jne(failed)?;
+                }
+                a.mov(edx, dword_ptr(ebp + 4))?;
+                a.test(edx, edx)?;
+                if size == 0 {
+                    a.jnz(failed)?;
+                    continue;
+                }
+                a.jz(failed)?;
+                if size == 2 && step == 0 {
+                    a.mov(dword_ptr(ebp + 20), edx)?;
+                    a.cmp(dword_ptr(edx), 0)?;
+                    a.jne(failed)?;
+                    a.mov(dword_ptr(edx), ebp)?;
+                    a.mov(dword_ptr(edx + 4), ebp)?;
+                } else {
+                    a.cmp(dword_ptr(edx), ebp)?;
+                    a.jne(failed)?;
+                    if size == 2 {
+                        a.cmp(edx, dword_ptr(ebp + 20))?;
+                        a.jne(failed)?;
+                    }
+                    if size >= 2 {
+                        a.cmp(dword_ptr(edx + 4), 0)?;
+                        a.jne(failed)?;
+                    }
+                }
+            }
+            // The cleared array still has a growth step of seven.
+            // Grow over a gap, extend with null, then replace in place.
+            resolve(a, 5859)?;
+            a.mov(ebx, eax)?;
+            for (index, size, capacity) in [(3, 4, 4), (4, 5, 11), (0, 5, 11)] {
+                if index == 4 {
+                    a.push(0)?;
+                } else {
+                    a.push(ebp)?;
+                }
+                a.push(index)?;
+                a.mov(ecx, ebp)?;
+                a.call(ebx)?;
+                a.cmp(esp, ebp)?;
+                a.jne(failed)?;
+                for (offset, value) in [(8, size), (12, capacity), (16, 7)] {
+                    a.cmp(dword_ptr(ebp + offset), value)?;
+                    a.jne(failed)?;
+                }
+                a.mov(edx, dword_ptr(ebp + 4))?;
+                a.test(edx, edx)?;
+                a.jz(failed)?;
+                for i in 0..size {
+                    if i == 3 || (index == 0 && i == 0) {
+                        a.cmp(dword_ptr(edx + 4 * i), ebp)?;
+                    } else {
+                        a.cmp(dword_ptr(edx + 4 * i), 0)?;
+                    }
+                    a.jne(failed)?;
+                }
             }
             resolve(a, 713)?;
             a.mov(ecx, ebp)?;
@@ -3395,4 +3520,322 @@ fn d3drm_surviving_child_becomes_its_own_scene() {
         },
     );
     assert_eq!(run("d3drm_scene", None, &[], exe), 15);
+}
+
+/// End with exit code `step` unless EAX is `want`; `fail` sets EAX to EBX
+/// and returns.
+fn expect_eax(
+    a: &mut CodeAssembler,
+    fail: CodeLabel,
+    step: u32,
+    want: u32,
+) -> Result<(), IcedError> {
+    a.mov(ebx, step)?;
+    a.cmp(eax, want as i32)?;
+    a.jne(fail)
+}
+
+/// Call the function whose address is at `slot` in the data with `args`,
+/// with ESI keeping ESP, and end with exit code `step` unless it returns
+/// `want` and pops its arguments, as stdcall does.
+fn call_at(
+    a: &mut CodeAssembler,
+    fail: CodeLabel,
+    step: u32,
+    slot: u32,
+    args: &[u32],
+    want: u32,
+) -> Result<(), IcedError> {
+    a.mov(esi, esp)?;
+    for &arg in args.iter().rev() {
+        a.push(arg as i32)?;
+    }
+    a.call(dword_ptr(slot as u64))?;
+    a.mov(ebx, step + 100)?;
+    a.cmp(esi, esp)?;
+    a.jne(fail)?;
+    expect_eax(a, fail, step, want)
+}
+
+/// Call method `index` of the object whose pointer is at `object` in the
+/// data, as `call_at` calls a function.
+fn call_method(
+    a: &mut CodeAssembler,
+    fail: CodeLabel,
+    step: u32,
+    (object, index): (u32, i32),
+    args: &[u32],
+    want: u32,
+) -> Result<(), IcedError> {
+    a.mov(esi, esp)?;
+    for &arg in args.iter().rev() {
+        a.push(arg as i32)?;
+    }
+    a.mov(eax, dword_ptr(object as u64))?;
+    a.push(eax)?;
+    a.mov(eax, dword_ptr(eax))?;
+    a.call(dword_ptr(eax + 4 * index))?;
+    a.mov(ebx, step + 100)?;
+    a.cmp(esi, esp)?;
+    a.jne(fail)?;
+    expect_eax(a, fail, step, want)
+}
+
+/// End with exit code `step` unless the number at `at` is `want`.
+fn expect_value(
+    a: &mut CodeAssembler,
+    fail: CodeLabel,
+    step: u32,
+    at: u32,
+    want: u32,
+) -> Result<(), IcedError> {
+    a.mov(eax, dword_ptr(at as u64))?;
+    expect_eax(a, fail, step, want)
+}
+
+/// DPNHPAST.DLL, DirectPlay 8's NAT helper, does what the real one does
+/// on Windows 98 SE with DirectX 9.0c on a machine whose network finds no
+/// NAT server (fixtures/probe-dpnh-win98): COM makes its object through
+/// the file as DirectX's setup left it registered, before any
+/// DllRegisterServer; its functions pop their arguments;
+/// DllRegisterServer and DllUnregisterServer write and delete its class
+/// and ProgIDs, and the second DllUnregisterServer fails with E_FAIL;
+/// DirectPlayNATHelpCreate and its class factory make its object for its
+/// interfaces alone, and DllCanUnloadNow gives S_FALSE while one lives;
+/// the object checks DPNHCAPS' size before whether it is initialized,
+/// initializes once, gives caps with no server, still gives the time
+/// until the next GetCaps after Close and Initialize, fails QueryAddress
+/// with no addresses with E_POINTER and leaves the out pointer of a
+/// QueryInterface it fails alone; DllGetClassObject gives no factory of
+/// the other helper's class; COM makes no object after
+/// DllUnregisterServer (REGDB_E_CLASSNOTREG is the emulator's choice,
+/// which the probe didn't try: #4826); and DPNET's DirectPlay8Create and
+/// DllGetClassObject make no NAT helper object or factory, as they did
+/// before the helpers were there.
+#[test]
+fn the_nat_helper_does_what_the_real_one_does() {
+    const E_NOINTERFACE: u32 = 0x8000_4002;
+    const E_FAIL: u32 = 0x8000_4005;
+    const E_POINTER: u32 = 0x8000_4003;
+    const E_INVALIDARG: u32 = 0x8007_0057;
+    const CLASS_E_CLASSNOTAVAILABLE: u32 = 0x8004_0111;
+    const REGDB_E_CLASSNOTREG: u32 = 0x8004_0154;
+    const DPNHERR_ALREADYINITIALIZED: u32 = 0x8015_F010;
+    const DPNHERR_NOTINITIALIZED: u32 = 0x8015_F070;
+    const HKEY_CLASSES_ROOT: u32 = 0x8000_0000;
+    const ERROR_FILE_NOT_FOUND: u32 = 2;
+    // The data: names, GUIDs, then the functions' addresses and outputs.
+    const FUNCTIONS: u32 = 0x200;
+    const NAMES: [&str; 5] = [
+        "DirectPlayNATHelpCreate",
+        "DllRegisterServer",
+        "DllCanUnloadNow",
+        "DllGetClassObject",
+        "DllUnregisterServer",
+    ];
+    let [create, register, can_unload, get_class, unregister] =
+        [0, 1, 2, 3, 4].map(|i| FUNCTIONS + 4 * i);
+    const GUIDS: u32 = 0x100;
+    let guid = |i: u32| GUIDS + 16 * i;
+    let (null, iid_nat, iid_nat_2, iid_factory, clsid_past, clsid_upnp) =
+        (guid(0), guid(1), guid(2), guid(3), guid(4), guid(5));
+    const OBJECT: u32 = 0x240;
+    const OTHER: u32 = 0x244;
+    const FACTORY: u32 = 0x248;
+    const KEY: u32 = 0x24C;
+    const CAPS: u32 = 0x260;
+    let mut data = vec![0; 0x400];
+    put(&mut data, 0, b"DPNHPAST.DLL\0");
+    put(&mut data, 0x20, b"DirectPlayNATHelperPAST\\CLSID\0");
+    for (i, name) in NAMES.iter().enumerate() {
+        put(&mut data, 0x40 + 0x20 * i, name.as_bytes());
+    }
+    let guids: [[u8; 16]; 6] = [
+        [0; 16],
+        guid_bytes(
+            0x1549_40B6,
+            0x2278,
+            0x4A2F,
+            [0x91, 1, 0x9B, 0xA9, 0xF4, 0x31, 0xF6, 3],
+        ),
+        guid_bytes(
+            0x1549_40B7,
+            0x2278,
+            0x4A2F,
+            [0x91, 1, 0x9B, 0xA9, 0xF4, 0x31, 0xF6, 3],
+        ),
+        guid_bytes(1, 0, 0, [0xC0, 0, 0, 0, 0, 0, 0, 0x46]),
+        guid_bytes(
+            0x963A_B779,
+            0x16A1,
+            0x477C,
+            [0xA3, 0x6D, 0xCB, 0x5E, 0x71, 0x19, 0x38, 0xF7],
+        ),
+        guid_bytes(
+            0xB9C2_E9C4,
+            0x68C1,
+            0x4D42,
+            [0xA7, 0xA1, 0xE7, 0x6A, 0x26, 0x98, 0x2A, 0xD6],
+        ),
+    ];
+    for (i, g) in guids.iter().enumerate() {
+        put(&mut data, (GUIDS + 16 * i as u32) as usize, g);
+    }
+    let imports: &[(&str, &[&str])] = &[
+        ("KERNEL32.DLL", KERNEL32),
+        ("ADVAPI32.DLL", &["RegOpenKeyA", "RegCloseKey"]),
+        ("OLE32.DLL", &["CoInitialize", "CoCreateInstance"]),
+        ("DPNET.DLL", &["DirectPlay8Create", "DllGetClassObject"]),
+    ];
+    let probe = program(imports, &data, |a, l| {
+        let at = |offset: u32| l.at(offset);
+        let mut fail = a.create_label();
+        a.push(ebx)?;
+        a.push(esi)?;
+        a.mov(ebx, 1)?;
+        call(a, l.import("LoadLibraryA"), &[at(0)])?;
+        a.test(eax, eax)?;
+        a.je(fail)?;
+        a.mov(edi, eax)?;
+        for i in 0..5 {
+            a.mov(ebx, 2 + i)?;
+            a.push(at(0x40 + 0x20 * i) as i32)?;
+            a.push(edi)?;
+            a.call(l.import("GetProcAddress"))?;
+            a.test(eax, eax)?;
+            a.je(fail)?;
+            a.mov(dword_ptr(at(FUNCTIONS + 4 * i) as u64), eax)?;
+        }
+        // Registered as DirectX's setup leaves it, before any
+        // DllRegisterServer: COM makes the object through the file.
+        call(a, l.import("CoInitialize"), &[0])?;
+        let co_create = [at(clsid_past), 0, 1, at(iid_nat), at(OBJECT)];
+        call(a, l.import("CoCreateInstance"), &co_create)?;
+        expect_eax(a, fail, 7, 0)?;
+        call_method(a, fail, 8, (at(OBJECT), 2), &[], 0)?;
+        // Registration.
+        call_at(a, fail, 10, at(register), &[], 0)?;
+        let open = [HKEY_CLASSES_ROOT, at(0x20), at(KEY)];
+        call(a, l.import("RegOpenKeyA"), &open)?;
+        expect_eax(a, fail, 11, 0)?;
+        a.push(dword_ptr(at(KEY) as u64))?;
+        a.call(l.import("RegCloseKey"))?;
+        call_at(a, fail, 12, at(unregister), &[], 0)?;
+        call(a, l.import("RegOpenKeyA"), &open)?;
+        expect_eax(a, fail, 13, ERROR_FILE_NOT_FOUND)?;
+        call_at(a, fail, 14, at(unregister), &[], E_FAIL)?;
+        // COM finds no registered class now. The code is the emulator's
+        // choice: the probe didn't try this (#4826).
+        call(a, l.import("CoCreateInstance"), &co_create)?;
+        expect_eax(a, fail, 15, REGDB_E_CLASSNOTREG)?;
+        call_at(a, fail, 16, at(register), &[], 0)?;
+        call_at(a, fail, 17, at(register), &[], 0)?;
+        call(a, l.import("CoCreateInstance"), &co_create)?;
+        expect_eax(a, fail, 18, 0)?;
+        call_method(a, fail, 19, (at(OBJECT), 2), &[], 0)?;
+        call_at(a, fail, 20, at(can_unload), &[], 0)?;
+        // DirectPlayNATHelpCreate.
+        a.mov(dword_ptr(at(OBJECT) as u64), 1)?;
+        call_at(
+            a,
+            fail,
+            21,
+            at(create),
+            &[at(null), at(OBJECT)],
+            E_NOINTERFACE,
+        )?;
+        expect_value(a, fail, 22, at(OBJECT), 0)?;
+        call_at(a, fail, 23, at(create), &[at(iid_nat), at(OBJECT)], 0)?;
+        // DllCanUnloadNow gives S_FALSE while an object lives.
+        call_at(a, fail, 48, at(can_unload), &[], 1)?;
+        // The object. GetCaps checks DPNHCAPS' size, 20, before whether
+        // the object is initialized.
+        let caps = [at(CAPS), 0];
+        call_method(a, fail, 24, (at(OBJECT), 5), &caps, E_INVALIDARG)?;
+        a.mov(dword_ptr(at(CAPS) as u64), 20)?;
+        call_method(a, fail, 49, (at(OBJECT), 5), &caps, DPNHERR_NOTINITIALIZED)?;
+        call_method(a, fail, 25, (at(OBJECT), 3), &[0], 0)?;
+        call_method(
+            a,
+            fail,
+            26,
+            (at(OBJECT), 3),
+            &[0],
+            DPNHERR_ALREADYINITIALIZED,
+        )?;
+        call_method(a, fail, 27, (at(OBJECT), 5), &[at(CAPS), 1], 0)?;
+        expect_value(a, fail, 28, at(CAPS + 4), 0)?;
+        expect_value(a, fail, 29, at(CAPS + 12), 0xFFFF_FFFF)?;
+        expect_value(a, fail, 30, at(CAPS + 16), 25_000)?;
+        // QueryAddress with no addresses.
+        let query = [0, 0, 0, 0, 0];
+        call_method(a, fail, 31, (at(OBJECT), 9), &query, E_POINTER)?;
+        a.mov(dword_ptr(at(OTHER) as u64), 1)?;
+        let qi = [at(null), at(OTHER)];
+        call_method(a, fail, 32, (at(OBJECT), 0), &qi, E_NOINTERFACE)?;
+        expect_value(a, fail, 33, at(OTHER), 1)?;
+        call_method(a, fail, 34, (at(OBJECT), 0), &[at(iid_nat_2), at(OTHER)], 0)?;
+        call_method(a, fail, 35, (at(OBJECT), 2), &[], 1)?;
+        call_method(a, fail, 36, (at(OBJECT), 4), &[0], 0)?;
+        call_method(a, fail, 37, (at(OBJECT), 4), &[0], DPNHERR_NOTINITIALIZED)?;
+        // After Close and Initialize, GetCaps with no flags still gives
+        // the time until the next GetCaps, as the real object does.
+        call_method(a, fail, 50, (at(OBJECT), 3), &[0], 0)?;
+        a.mov(dword_ptr(at(CAPS + 16) as u64), 0xCCCC_CCCCu32 as i32)?;
+        call_method(a, fail, 51, (at(OBJECT), 5), &[at(CAPS), 0], 0)?;
+        expect_value(a, fail, 52, at(CAPS + 16), 25_000)?;
+        call_method(a, fail, 53, (at(OBJECT), 4), &[0], 0)?;
+        call_method(a, fail, 38, (at(OBJECT), 2), &[], 0)?;
+        // DllGetClassObject and the class factory.
+        let own = [at(clsid_past), at(iid_factory), at(FACTORY)];
+        call_at(a, fail, 39, at(get_class), &own, 0)?;
+        let make = [0, at(iid_nat_2), at(OBJECT)];
+        call_method(a, fail, 40, (at(FACTORY), 3), &make, 0)?;
+        call_method(a, fail, 41, (at(OBJECT), 2), &[], 0)?;
+        call_method(a, fail, 42, (at(FACTORY), 2), &[], 0)?;
+        let other = [at(clsid_upnp), at(iid_factory), at(FACTORY)];
+        call_at(
+            a,
+            fail,
+            43,
+            at(get_class),
+            &other,
+            CLASS_E_CLASSNOTAVAILABLE,
+        )?;
+        expect_value(a, fail, 44, at(FACTORY), 0)?;
+        // DPNET's own entry points make no NAT helper object and give no
+        // factory of a helper's class, as before the helpers were there:
+        // DirectPlay8Create fails with DPNERR_INVALIDPARAM (E_INVALIDARG)
+        // for an IID of no class of DPNET's.
+        let dp8 = [at(iid_nat), at(OBJECT), 0];
+        call(a, l.import("DirectPlay8Create"), &dp8)?;
+        expect_eax(a, fail, 45, E_INVALIDARG)?;
+        call(a, l.import("DllGetClassObject"), &own)?;
+        expect_eax(a, fail, 46, CLASS_E_CLASSNOTAVAILABLE)?;
+        let no_out = [at(clsid_past), at(iid_factory), 0];
+        call(a, l.import("DllGetClassObject"), &no_out)?;
+        expect_eax(a, fail, 47, E_POINTER)?;
+        a.xor(ebx, ebx)?;
+        a.set_label(&mut fail)?;
+        a.mov(eax, ebx)?;
+        a.pop(esi)?;
+        a.pop(ebx)?;
+        a.ret()
+    });
+    // Windows 98 SE, whose DirectX 9.0c has the NAT helpers.
+    let version = Some(WindowsVersion::Win98Se);
+    let (cpu, log) = run_machine_on("nat-helper", version, None, &[], probe);
+    let exit = cpu.errorlevel;
+    assert_eq!(exit, 0, "the step that failed: {exit}\n{}", log.join("\n"));
+}
+
+/// A GUID's bytes.
+const fn guid_bytes(d1: u32, d2: u16, d3: u16, d4: [u8; 8]) -> [u8; 16] {
+    let a = d1.to_le_bytes();
+    let b = d2.to_le_bytes();
+    let c = d3.to_le_bytes();
+    [
+        a[0], a[1], a[2], a[3], b[0], b[1], c[0], c[1], d4[0], d4[1], d4[2], d4[3], d4[4], d4[5],
+        d4[6], d4[7],
+    ]
 }

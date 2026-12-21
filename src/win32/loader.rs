@@ -415,6 +415,7 @@ fn build(
     // floor below it.
     let reserve = image.headers.stack_reserve.clamp(GRANULARITY, 0x100_0000);
     process.stack_reserve = reserve;
+    *process.fiber_commit = image.headers.stack_commit;
     let headers = &image.headers;
     process.subsystem_version =
         (headers.major_subsystem as u32) << 16 | headers.minor_subsystem as u32;

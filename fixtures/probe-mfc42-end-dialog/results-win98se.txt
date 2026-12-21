@@ -1,0 +1,45 @@
+C:\WINDOWS\SYSTEM\MFC42.DLL
+names for 2645=0
+ordinal=2645 answer=0 at_init=1
+constructed flags=0 result=0
+before flags=10 result=-1 null=0
+after live=1 attached=1 last=0 queued=1 null=1
+after flags=0 result=0 leading_nulls=2
+result=0 detached=1 flags=0 saved=0
+ordinal=2645 answer=73 at_init=1
+constructed flags=0 result=0
+before flags=10 result=-1 null=0
+after live=1 attached=1 last=0 queued=1 null=1
+after flags=0 result=73 leading_nulls=2
+result=73 detached=1 flags=0 saved=73
+ordinal=2645 answer=73 at_init=0
+constructed flags=0 result=0
+before flags=18 result=-1 null=0
+after live=1 attached=1 last=0 queued=1 null=1
+after flags=8 result=73 leading_nulls=2
+result=73 detached=1 flags=0 saved=73
+ordinal=2645 answer=-12 at_init=0
+constructed flags=0 result=0
+before flags=18 result=-1 null=0
+after live=1 attached=1 last=0 queued=1 null=1
+after flags=8 result=-12 leading_nulls=2
+result=-12 detached=1 flags=0 saved=-12
+ordinal=4376 answer=2 at_init=0
+constructed flags=0 result=0
+before flags=18 result=-1 null=0
+after live=1 attached=1 last=0 queued=1 null=1
+after flags=8 result=2 leading_nulls=2
+result=2 detached=1 flags=0 saved=2
+ordinal=4853 answer=1 at_init=0
+constructed flags=0 result=0
+before flags=18 result=-1 null=0
+after live=1 attached=1 last=0 queued=1 null=1
+after flags=8 result=1 leading_nulls=2
+result=1 detached=1 flags=0 saved=1
+ordinal=2645 answer=73 at_init=0
+constructed flags=0 result=0
+before flags=18 result=-1 null=0
+no drain inside live=1 attached=1
+no drain returned live=0
+result=73 detached=1 flags=0 saved=73
+done

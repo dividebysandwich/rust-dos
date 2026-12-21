@@ -255,7 +255,15 @@ fn stack_to_grow(bus: &Bus, address: u32) -> Option<(u32, u32)> {
     let thread = process.current_thread()?;
     let (bottom, tib) = (thread.stack_bottom(), thread.tib);
     let limit = process.memory.read_32(bus, tib + TIB_STACK_LIMIT)?;
-    (bottom..limit).contains(&address).then_some((tib, limit))
+    // A created fiber's first committed page guards the stack while
+    // there is room to grow. FS:[8] includes that page.
+    let guard = *thread.fiber_stack && limit > bottom;
+    let end = if guard {
+        limit.checked_add(PAGE)?
+    } else {
+        limit
+    };
+    (bottom..end).contains(&address).then_some((tib, limit))
 }
 
 /// Whether a page fault at `address`, in the page tables at `cr3`, is one
@@ -277,6 +285,17 @@ fn grow_stack(cpu: &mut Cpu, address: u32) -> bool {
     };
     let from = address & !(PAGE - 1);
     let grown = super::with_process(cpu, |p, bus| {
+        let thread = p.current_thread()?;
+        let bottom = thread.stack_bottom();
+        if *thread.fiber_stack && limit > bottom {
+            let new = (from - PAGE).max(bottom);
+            p.memory.commit(bus, new, limit - new, USER | WRITABLE)?;
+            p.memory.set_protection(bus, limit, PAGE_READWRITE);
+            if new > bottom {
+                p.memory.set_protection(bus, new, super::memory::PAGE_NOACCESS);
+            }
+            return p.memory.write_32(bus, tib + TIB_STACK_LIMIT, new);
+        }
         p.memory.commit(bus, from, limit - from, USER | WRITABLE)?;
         p.memory.write_32(bus, tib + TIB_STACK_LIMIT, from)
     });

@@ -240,7 +240,7 @@ mod tests {
     use crate::savestate::{Reader, Writer};
 
     fn tone_disc() -> Rc<CdImage> {
-        let dir = std::path::PathBuf::from("target/test_cd_player_state");
+        let dir = crate::test_dir::path("cd_player_state");
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         std::fs::copy("tests/common/cdimage/audio/tone.wav", dir.join("tone.wav")).unwrap();

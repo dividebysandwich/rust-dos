@@ -167,10 +167,9 @@ dsound/dsound: dsound: 2616 tests executed (0 marked as todo, 0 failures), 0 ski
 dsound/dsound8: dsound8: 4174 tests executed (0 marked as todo, 0 failures), 0 skipped.
 dsound/propset: propset: 29 tests executed (0 marked as todo, 1 failure), 0 skipped.
 dsound/propset: failed propset.c:215
-gdi32/bitmap: bitmap: 4313 tests executed (0 marked as todo, 3 failures), 2 skipped.
+gdi32/bitmap: bitmap: 4313 tests executed (0 marked as todo, 2 failures), 2 skipped.
 gdi32/bitmap: skipped bitmap.c:1894
 gdi32/bitmap: failed bitmap.c:1999
-gdi32/bitmap: failed bitmap.c:2527
 gdi32/bitmap: failed bitmap.c:2755
 gdi32/bitmap: skipped bitmap.c:2903
 gdi32/brush: brush: 32 tests executed (0 marked as todo, 0 failures), 0 skipped.
@@ -187,7 +186,65 @@ gdi32/mapping: skipped mapping.c:147
 gdi32/mapping: skipped mapping.c:359
 gdi32/mapping: skipped mapping.c:470
 gdi32/palette: palette: 9 tests executed (0 marked as todo, 0 failures), 0 skipped.
-gdi32/pen: pen: 668 tests executed (0 marked as todo, 0 failures), 0 skipped.
+gdi32/pen: pen: 539 tests executed (0 marked as todo, 213 failures), 4 skipped.
+gdi32/pen: failed pen.c:103 (x3)
+gdi32/pen: failed pen.c:149 (x3)
+gdi32/pen: failed pen.c:174
+gdi32/pen: failed pen.c:189 (x10)
+gdi32/pen: failed pen.c:190 (x10)
+gdi32/pen: failed pen.c:196 (x8)
+gdi32/pen: failed pen.c:197 (x8)
+gdi32/pen: failed pen.c:228 (x7)
+gdi32/pen: failed pen.c:306 (x7)
+gdi32/pen: failed pen.c:307 (x7)
+gdi32/pen: failed pen.c:318 (x9)
+gdi32/pen: failed pen.c:343 (x2)
+gdi32/pen: failed pen.c:350 (x8)
+gdi32/pen: failed pen.c:367 (x8)
+gdi32/pen: failed pen.c:431 (x8)
+gdi32/pen: failed pen.c:433 (x8)
+gdi32/pen: failed pen.c:434 (x8)
+gdi32/pen: failed pen.c:443 (x8)
+gdi32/pen: failed pen.c:449
+gdi32/pen: failed pen.c:450 (x3)
+gdi32/pen: failed pen.c:451 (x9)
+gdi32/pen: failed pen.c:333 (x8)
+gdi32/pen: failed pen.c:376 (x8)
+gdi32/pen: failed pen.c:392 (x7)
+gdi32/pen: failed pen.c:107 (x2)
+gdi32/pen: failed pen.c:151 (x2)
+gdi32/pen: failed pen.c:160 (x2)
+gdi32/pen: failed pen.c:161 (x2)
+gdi32/pen: failed pen.c:163 (x2)
+gdi32/pen: failed pen.c:164 (x2)
+gdi32/pen: failed pen.c:166 (x2)
+gdi32/pen: failed pen.c:167 (x2)
+gdi32/pen: failed pen.c:225 (x2)
+gdi32/pen: failed pen.c:275 (x2)
+gdi32/pen: failed pen.c:277 (x2)
+gdi32/pen: failed pen.c:284 (x2)
+gdi32/pen: failed pen.c:319 (x2)
+gdi32/pen: failed pen.c:348
+gdi32/pen: failed pen.c:357
+gdi32/pen: failed pen.c:384
+gdi32/pen: failed pen.c:385
+gdi32/pen: failed pen.c:386 (x2)
+gdi32/pen: failed pen.c:387 (x2)
+gdi32/pen: failed pen.c:388 (x2)
+gdi32/pen: failed pen.c:402 (x2)
+gdi32/pen: failed pen.c:404 (x2)
+gdi32/pen: failed pen.c:405 (x2)
+gdi32/pen: failed pen.c:410
+gdi32/pen: failed pen.c:412
+gdi32/pen: failed pen.c:413 (x2)
+gdi32/pen: failed pen.c:414 (x2)
+gdi32/pen: failed pen.c:415 (x2)
+gdi32/pen: failed pen.c:440
+gdi32/pen: failed pen.c:447 (x2)
+gdi32/pen: failed pen.c:215
+gdi32/pen: skipped pen.c:98 (x2)
+gdi32/pen: skipped pen.c:485
+gdi32/pen: skipped pen.c:534
 kernel32/alloc: alloc: 54 tests executed (0 marked as todo, 0 failures), 0 skipped.
 kernel32/codepage: codepage: 120 tests executed (0 marked as todo, 0 failures), 0 skipped.
 kernel32/directory: directory: 52 tests executed (0 marked as todo, 0 failures), 4 skipped.
@@ -203,8 +260,10 @@ kernel32/environ: skipped environ.c:151
 kernel32/environ: skipped environ.c:362
 kernel32/environ: skipped environ.c:387
 kernel32/environ: skipped environ.c:468
-kernel32/fiber: fiber: 0 tests executed (0 marked as todo, 0 failures), 1 skipped.
-kernel32/fiber: skipped fiber.c:190
+kernel32/fiber: fiber: 6 tests executed (0 marked as todo, 0 failures), 4 skipped.
+kernel32/fiber: skipped fiber.c:108
+kernel32/fiber: skipped fiber.c:136
+kernel32/fiber: skipped fiber.c:166 (x2)
 kernel32/file: file: 489804 tests executed (0 marked as todo, 0 failures), 14 skipped.
 kernel32/file: skipped file.c:757
 kernel32/file: skipped file.c:926 (x2)

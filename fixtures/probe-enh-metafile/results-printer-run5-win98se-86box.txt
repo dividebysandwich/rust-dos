@@ -1,0 +1,1585 @@
+GetVersion C0000A04
+printer: adding the driver
+printer AddPrinterDriver: 1 err 0
+printer AddPrinter: 1 err 0
+printer: making its DC
+printer CreateDC: 1 err 0
+printer caps: technology 2 bits 1 planes 1 raster 6E9B size 2400,3175
+printer StartDoc: 1 err 0
+printer StartPage: 1 err 0
+printer GetPixel: FFFFFFFF err 0
+printer stretch mode: 1
+printer API StretchDIBits at its size: 2 err 0
+printer API StretchDIBits 10 times: 2 err 0
+printer BITBLT at its size: 1 err 0
+printer BITBLT 1.04: 1 err 0
+printer STRETCHBLT 1.04: 1 err 0
+printer SETDIBITSTODEVICE at its size: 1 err 0
+printer STRETCHDIBITS at its size: 1 err 0
+printer STRETCHDIBITS 1.04: 1 err 0
+printer STRETCHDIBITS 1.04, mapping and palette: 1 err 0
+printer EndPage: 1237
+printer EndDoc: 1
+printer file: 1 bytes 1239
+printer Probe printer: DC 1 bits 1 planes 1
+first BitBlt from a printer into a bottom-up section (its DC 1): 0 err 0, then StretchDIBits 5 by 2 87
+first StretchBlt from a printer at another size into a bottom-up section (its DC 1): 0 err 0, then StretchDIBits 5 by 2 87
+first StretchBlt from a printer mirrored into a bottom-up section (its DC 1): 0 err 0, then StretchDIBits 5 by 2 87
+first StretchBlt from a printer at its size into a bottom-up section (its DC 1): 0 err 0, then StretchDIBits 5 by 2 87
+first StretchBlt from a printer shrinking into a bottom-up section (its DC 1): 0 err 0, then StretchDIBits 5 by 2 87
+first StretchBlt from a printer across only into a bottom-up section (its DC 1): 0 err 0, then StretchDIBits 5 by 2 87
+first BitBlt from a printer into a top-down section (its DC 1): 0 err 0, then StretchDIBits 5 by 2 87
+first StretchBlt from a printer at another size into a top-down section (its DC 1): 0 err 0, then StretchDIBits 5 by 2 87
+first StretchBlt from a printer mirrored into a top-down section (its DC 1): 0 err 0, then StretchDIBits 5 by 2 87
+first StretchBlt from a printer at its size into a top-down section (its DC 1): 0 err 0, then StretchDIBits 5 by 2 87
+first StretchBlt from a printer shrinking into a top-down section (its DC 1): 0 err 0, then StretchDIBits 5 by 2 87
+first StretchBlt from a printer across only into a top-down section (its DC 1): 0 err 0, then StretchDIBits 5 by 2 87
+first BitBlt from a printer into a bitmap (its DC 1): 0 err 0, then StretchDIBits 5 by 2 0
+first StretchBlt from a printer at another size into a bitmap (its DC 1): 1 err 0, then StretchDIBits 5 by 2 0
+first StretchBlt from a printer mirrored into a bitmap (its DC 1): 0 err 0, then StretchDIBits 5 by 2 87
+first StretchBlt from a printer at its size into a bitmap (its DC 1): 0 err 0, then StretchDIBits 5 by 2 0
+first StretchBlt from a printer shrinking into a bitmap (its DC 1): 1 err 0, then StretchDIBits 5 by 2 0
+first StretchBlt from a printer across only into a bitmap (its DC 1): 1 err 0, then StretchDIBits 5 by 2 0
+first BitBlt from a printer into a monochrome bitmap (its DC 1): 0 err 0, then StretchDIBits 5 by 2 0
+first StretchBlt from a printer at another size into a monochrome bitmap (its DC 1): 1 err 0, then StretchDIBits 5 by 2 0
+first StretchBlt from a printer mirrored into a monochrome bitmap (its DC 1): 0 err 0, then StretchDIBits 5 by 2 87
+first StretchBlt from a printer at its size into a monochrome bitmap (its DC 1): 0 err 0, then StretchDIBits 5 by 2 0
+first StretchBlt from a printer shrinking into a monochrome bitmap (its DC 1): 1 err 0, then StretchDIBits 5 by 2 0
+first StretchBlt from a printer across only into a monochrome bitmap (its DC 1): 1 err 0, then StretchDIBits 5 by 2 0
+first BitBlt from a printer into a section of 1 bits (its DC 1): 0 err 0, then StretchDIBits 5 by 2 87
+first StretchBlt from a printer at another size into a section of 1 bits (its DC 1): 0 err 0, then StretchDIBits 5 by 2 87
+first StretchBlt from a printer mirrored into a section of 1 bits (its DC 1): 0 err 0, then StretchDIBits 5 by 2 87
+first StretchBlt from a printer at its size into a section of 1 bits (its DC 1): 0 err 0, then StretchDIBits 5 by 2 87
+first StretchBlt from a printer shrinking into a section of 1 bits (its DC 1): 0 err 0, then StretchDIBits 5 by 2 87
+first StretchBlt from a printer across only into a section of 1 bits (its DC 1): 0 err 0, then StretchDIBits 5 by 2 87
+first BitBlt from a printer into a section of 8 bits (its DC 1): 0 err 0, then StretchDIBits 5 by 2 87
+first StretchBlt from a printer at another size into a section of 8 bits (its DC 1): 0 err 0, then StretchDIBits 5 by 2 87
+first StretchBlt from a printer mirrored into a section of 8 bits (its DC 1): 0 err 0, then StretchDIBits 5 by 2 87
+first StretchBlt from a printer at its size into a section of 8 bits (its DC 1): 0 err 0, then StretchDIBits 5 by 2 87
+first StretchBlt from a printer shrinking into a section of 8 bits (its DC 1): 0 err 0, then StretchDIBits 5 by 2 87
+first StretchBlt from a printer across only into a section of 8 bits (its DC 1): 0 err 0, then StretchDIBits 5 by 2 87
+first BitBlt from a printer into a section of 16 bits (its DC 1): 0 err 0, then StretchDIBits 5 by 2 87
+first StretchBlt from a printer at another size into a section of 16 bits (its DC 1): 0 err 0, then StretchDIBits 5 by 2 87
+first StretchBlt from a printer mirrored into a section of 16 bits (its DC 1): 0 err 0, then StretchDIBits 5 by 2 87
+first StretchBlt from a printer at its size into a section of 16 bits (its DC 1): 0 err 0, then StretchDIBits 5 by 2 87
+first StretchBlt from a printer shrinking into a section of 16 bits (its DC 1): 0 err 0, then StretchDIBits 5 by 2 87
+first StretchBlt from a printer across only into a section of 16 bits (its DC 1): 0 err 0, then StretchDIBits 5 by 2 87
+first BitBlt from a printer into a section of 32 bits (its DC 1): 0 err 0, then StretchDIBits 5 by 2 87
+first StretchBlt from a printer at another size into a section of 32 bits (its DC 1): 0 err 0, then StretchDIBits 5 by 2 87
+first StretchBlt from a printer mirrored into a section of 32 bits (its DC 1): 0 err 0, then StretchDIBits 5 by 2 87
+first StretchBlt from a printer at its size into a section of 32 bits (its DC 1): 0 err 0, then StretchDIBits 5 by 2 87
+first StretchBlt from a printer shrinking into a section of 32 bits (its DC 1): 0 err 0, then StretchDIBits 5 by 2 87
+first StretchBlt from a printer across only into a section of 32 bits (its DC 1): 0 err 0, then StretchDIBits 5 by 2 87
+pixels after BitBlt from a printer into a bottom-up section: on black 0 000000, on white 0 FFFFFF
+pixels after StretchBlt from a printer at another size into a bottom-up section: on black 0 000000, on white 0 FFFFFF
+pixels after StretchBlt from a printer mirrored into a bottom-up section: on black 0 000000, on white 0 FFFFFF
+pixels after BitBlt from a printer into a top-down section: on black 0 000000, on white 0 FFFFFF
+pixels after StretchBlt from a printer at another size into a top-down section: on black 0 000000, on white 0 FFFFFF
+pixels after StretchBlt from a printer mirrored into a top-down section: on black 0 000000, on white 0 FFFFFF
+pixels after BitBlt from a printer into a bitmap: on black 0 000000, on white 0 FFFFFF
+pixels after StretchBlt from a printer at another size into a bitmap: on black 1 000000, on white 1 000000
+pixels after StretchBlt from a printer mirrored into a bitmap: on black 0 000000, on white 0 FFFFFF
+pixels after BitBlt from a printer into a monochrome bitmap: on black 0 000000, on white 0 FFFFFF
+pixels after StretchBlt from a printer at another size into a monochrome bitmap: on black 1 000000, on white 1 000000
+pixels after StretchBlt from a printer mirrored into a monochrome bitmap: on black 0 000000, on white 0 FFFFFF
+pixels after StretchBlt from a printer at another size, NOTSRCCOPY, into a bitmap: on black 1 FFFFFF, on white 1 FFFFFF
+pixels after StretchBlt from a printer at another size, SRCINVERT, into a bitmap: on black 1 000000, on white 1 FFFFFF
+pixels after StretchBlt from a printer at another size, SRCPAINT, into a bitmap: on black 1 000000, on white 1 FFFFFF
+pixels after StretchBlt from a printer at another size, SRCCOPY, text red, background green, into a bitmap: on black 1 0000FF, on white 1 0000FF
+pixels after StretchBlt from a printer at another size, NOTSRCCOPY, into a monochrome bitmap: on black 1 FFFFFF, on white 1 FFFFFF
+pixels after StretchBlt from a printer at another size, SRCINVERT, into a monochrome bitmap: on black 1 000000, on white 1 FFFFFF
+pixels after StretchBlt from a printer at another size, SRCPAINT, into a monochrome bitmap: on black 1 000000, on white 1 FFFFFF
+pixels after StretchBlt from a printer at another size, SRCCOPY, text red, background green, into a monochrome bitmap: on black 1 000000, on white 1 000000
+BitBlt from a printer into a display DC: 0 err 00
+StretchBlt at another size from a printer into a display DC: 0 err 00
+StretchBlt mirrored from a printer into a display DC: 0 err 00
+BitBlt from a printer into another DC of it: 1 err 00
+StretchBlt at another size from a printer into another DC of it: 1 err 00
+StretchBlt mirrored from a printer into another DC of it: 1 err 00
+BitBlt from a printer into a memory DC compatible with it: 1 err 0, then StretchDIBits 5 by 2 0
+StretchBlt at another size from a printer into a memory DC compatible with it: 1 err 0, then StretchDIBits 5 by 2 0
+StretchBlt mirrored from a printer into a memory DC compatible with it: 1 err 0, then StretchDIBits 5 by 2 0
+first BitBlt from a deleted printer DC into a bottom-up section: 0 err 0, then StretchDIBits 5 by 2 0
+first StretchBlt at another size from a deleted printer DC into a bottom-up section: 0 err 0, then StretchDIBits 5 by 2 0
+first StretchBlt mirrored from a deleted printer DC into a bottom-up section: 0 err 0, then StretchDIBits 5 by 2 0
+first BitBlt from a deleted printer DC into a top-down section: 0 err 0, then StretchDIBits 5 by 2 0
+first StretchBlt at another size from a deleted printer DC into a top-down section: 0 err 0, then StretchDIBits 5 by 2 0
+first StretchBlt mirrored from a deleted printer DC into a top-down section: 0 err 0, then StretchDIBits 5 by 2 0
+first BitBlt from a deleted printer DC into a bitmap: 0 err 0, then StretchDIBits 5 by 2 0
+first StretchBlt at another size from a deleted printer DC into a bitmap: 0 err 0, then StretchDIBits 5 by 2 0
+first StretchBlt mirrored from a deleted printer DC into a bitmap: 0 err 0, then StretchDIBits 5 by 2 0
+first BitBlt from a deleted printer DC into a monochrome bitmap: 0 err 0, then StretchDIBits 5 by 2 0
+first StretchBlt at another size from a deleted printer DC into a monochrome bitmap: 0 err 0, then StretchDIBits 5 by 2 0
+first StretchBlt mirrored from a deleted printer DC into a monochrome bitmap: 0 err 0, then StretchDIBits 5 by 2 0
+BitBlt from a printer into its own DC: 1 err 0
+StretchBlt at another size from a printer into its own DC: 1 err 0
+StretchBlt mirrored from a printer into its own DC: 1 err 0
+BitBlt from a printer into a window: 0 err 0
+StretchBlt at another size from a printer into a window: 0 err 0
+StretchBlt mirrored from a printer into a window: 0 err 0
+page 0 bytes 0000: 1B451B266C304C1B266C31481B266C3261346431653432461B266C306F31451B2A74333030521B266C31580D1B2A7030
+page 0 bytes 0030: 591B2A7231411B2A623557FFFFFFFFFF1B2A623557FFFFFFFFFF1B2A623557FFFFFFFFFF1B2A623557FFFFFFFFFF1B2A
+page 0 bytes 0060: 623557FFFFFFFFFF1B2A623557FFFFFFFFFF1B2A623557FFFFFFFFFF1B2A623557FFFFFFFFFF1B2A623557FFFFFFFFFF
+page 0 bytes 0090: 1B2A623557FFFFFFFFFF1B2A623557FFFFFFFFFF1B2A623557FFFFFFFFFF1B2A623557FFFFFFFFFF1B2A623557FFFFFF
+page 0 bytes 00C0: FFFF1B2A623557FFFFFFFFFF1B2A623557FFFFFFFFFF1B2A623557FFFFFFFFFF1B2A623557FFFFFFFFFF1B2A623557FF
+page 0 bytes 00F0: FFFFFFFF1B2A623557FFFFFFFFFF1B2A623557FFFFFFFFFF1B2A623557FFFFFFFFFF1B2A623557FFFFFFFFFF1B2A6235
+page 0 bytes 0120: 57FFFFFFFFFF1B2A623557FFFFFFFFFF1B2A623557FFFFFFFFFF1B2A623557FFFFFFFFFF1B2A623557FFFFFFFFFF1B2A
+page 0 bytes 0150: 623557FFFFFFFFFF1B2A623557FFFFFFFFFF1B2A623557FFFFFFFFFF1B2A623557FFFFFFFFFF1B2A623557FFFFFFFFFF
+page 0 bytes 0180: 1B2A623557FFFFFFFFFF1B2A623557FFFFFFFFFF1B2A623557FFFFFFFFFF1B2A623557FFFFFFFFFF1B2A623557FFFFFF
+page 0 bytes 01B0: FFFF1B2A623557FFFFFFFFFF1B2A623557FFFFFFFFFF1B2A72420C1B45
+printer Probe printer page with a black square: file 1 bytes 461 sum 8FE89ED0
+page 1 bytes 0000: 1B451B266C304C1B266C31481B266C3261346431653432461B266C306F31451B2A74333030521B266C31580D1B2A7030
+page 1 bytes 0030: 591B2A7231411B2A623557FFFFFFFFFF1B2A623557FFFFFFFFFF1B2A623557FFFFFFFFFF1B2A623557FFFFFFFFFF1B2A
+page 1 bytes 0060: 623557FFFFFFFFFF1B2A623557FFFFFFFFFF1B2A623557FFFFFFFFFF1B2A623557FFFFFFFFFF1B2A623557FFFFFFFFFF
+page 1 bytes 0090: 1B2A623557FFFFFFFFFF1B2A623557FFFFFFFFFF1B2A623557FFFFFFFFFF1B2A623557FFFFFFFFFF1B2A623557FFFFFF
+page 1 bytes 00C0: FFFF1B2A623557FFFFFFFFFF1B2A623557FFFFFFFFFF1B2A623557FFFFFFFFFF1B2A623557FFFFFFFFFF1B2A623557FF
+page 1 bytes 00F0: FFFFFFFF1B2A623557FFFFFFFFFF1B2A623557FFFFFFFFFF1B2A623557FFFFFFFFFF1B2A623557FFFFFFFFFF1B2A6235
+page 1 bytes 0120: 57FFFFFFFFFF1B2A623557FFFFFFFFFF1B2A623557FFFFFFFFFF1B2A623557FFFFFFFFFF1B2A623557FFFFFFFFFF1B2A
+page 1 bytes 0150: 623557FFFFFFFFFF1B2A623557FFFFFFFFFF1B2A623557FFFFFFFFFF1B2A623557FFFFFFFFFF1B2A623557FFFFFFFFFF
+page 1 bytes 0180: 1B2A623557FFFFFFFFFF1B2A623557FFFFFFFFFF1B2A623557FFFFFFFFFF1B2A623557FFFFFFFFFF1B2A623557FFFFFF
+page 1 bytes 01B0: FFFF1B2A623557FFFFFFFFFF1B2A623557FFFFFFFFFF1B2A72420C1B45
+printer Probe printer page with it copied with BitBlt: file 1 bytes 461 sum 8FE89ED0
+page 2 bytes 0000: 1B451B266C304C1B266C31481B266C3261346431653432461B266C306F31451B2A74333030521B266C31580D1B2A7030
+page 2 bytes 0030: 591B2A7231411B2A623557FFFFFFFFFF1B2A623557FFFFFFFFFF1B2A623557FFFFFFFFFF1B2A623557FFFFFFFFFF1B2A
+page 2 bytes 0060: 623557FFFFFFFFFF1B2A623557FFFFFFFFFF1B2A623557FFFFFFFFFF1B2A623557FFFFFFFFFF1B2A623557FFFFFFFFFF
+page 2 bytes 0090: 1B2A623557FFFFFFFFFF1B2A623557FFFFFFFFFF1B2A623557FFFFFFFFFF1B2A623557FFFFFFFFFF1B2A623557FFFFFF
+page 2 bytes 00C0: FFFF1B2A623557FFFFFFFFFF1B2A623557FFFFFFFFFF1B2A623557FFFFFFFFFF1B2A623557FFFFFFFFFF1B2A623557FF
+page 2 bytes 00F0: FFFFFFFF1B2A623557FFFFFFFFFF1B2A623557FFFFFFFFFF1B2A623557FFFFFFFFFF1B2A623557FFFFFFFFFF1B2A6235
+page 2 bytes 0120: 57FFFFFFFFFF1B2A623557FFFFFFFFFF1B2A623557FFFFFFFFFF1B2A623557FFFFFFFFFF1B2A623557FFFFFFFFFF1B2A
+page 2 bytes 0150: 623557FFFFFFFFFF1B2A623557FFFFFFFFFF1B2A623557FFFFFFFFFF1B2A623557FFFFFFFFFF1B2A623557FFFFFFFFFF
+page 2 bytes 0180: 1B2A623557FFFFFFFFFF1B2A623557FFFFFFFFFF1B2A623557FFFFFFFFFF1B2A623557FFFFFFFFFF1B2A623557FFFFFF
+page 2 bytes 01B0: FFFF1B2A623557FFFFFFFFFF1B2A623557FFFFFFFFFF1B2A72420C1B45
+printer Probe printer page with it copied with StretchBlt at twice its size: file 1 bytes 461 sum 8FE89ED0
+page 3 bytes 0000: 1B451B266C304C1B266C31481B266C3261346431653432461B266C306F31451B2A74333030521B266C31580D1B2A7030
+page 3 bytes 0030: 591B2A7231411B2A623557FFFFFFFFFF1B2A623557FFFFFFFFFF1B2A623557FFFFFFFFFF1B2A623557FFFFFFFFFF1B2A
+page 3 bytes 0060: 623557FFFFFFFFFF1B2A623557FFFFFFFFFF1B2A623557FFFFFFFFFF1B2A623557FFFFFFFFFF1B2A623557FFFFFFFFFF
+page 3 bytes 0090: 1B2A623557FFFFFFFFFF1B2A623557FFFFFFFFFF1B2A623557FFFFFFFFFF1B2A623557FFFFFFFFFF1B2A623557FFFFFF
+page 3 bytes 00C0: FFFF1B2A623557FFFFFFFFFF1B2A623557FFFFFFFFFF1B2A623557FFFFFFFFFF1B2A623557FFFFFFFFFF1B2A623557FF
+page 3 bytes 00F0: FFFFFFFF1B2A623557FFFFFFFFFF1B2A623557FFFFFFFFFF1B2A623557FFFFFFFFFF1B2A623557FFFFFFFFFF1B2A6235
+page 3 bytes 0120: 57FFFFFFFFFF1B2A623557FFFFFFFFFF1B2A623557FFFFFFFFFF1B2A623557FFFFFFFFFF1B2A623557FFFFFFFFFF1B2A
+page 3 bytes 0150: 623557FFFFFFFFFF1B2A623557FFFFFFFFFF1B2A623557FFFFFFFFFF1B2A623557FFFFFFFFFF1B2A623557FFFFFFFFFF
+page 3 bytes 0180: 1B2A623557FFFFFFFFFF1B2A623557FFFFFFFFFF1B2A623557FFFFFFFFFF1B2A623557FFFFFFFFFF1B2A623557FFFFFF
+page 3 bytes 01B0: FFFF1B2A623557FFFFFFFFFF1B2A623557FFFFFFFFFF1B2A70323030591B2A6233305700000000000000000000000000
+page 3 bytes 01E0: 000000000000000000000000FFFFFFFFFF1B2A6233305700000000000000000000000000000000000000000000000000
+page 3 bytes 0210: FFFFFFFFFF1B2A6233305700000000000000000000000000000000000000000000000000FFFFFFFFFF1B2A6233305700
+page 3 bytes 0240: 000000000000000000000000000000000000000000000000FFFFFFFFFF1B2A6233305700000000000000000000000000
+page 3 bytes 0270: 000000000000000000000000FFFFFFFFFF1B2A6233305700000000000000000000000000000000000000000000000000
+page 3 bytes 02A0: FFFFFFFFFF1B2A6233305700000000000000000000000000000000000000000000000000FFFFFFFFFF1B2A6233305700
+page 3 bytes 02D0: 000000000000000000000000000000000000000000000000FFFFFFFFFF1B2A6233305700000000000000000000000000
+page 3 bytes 0300: 000000000000000000000000FFFFFFFFFF1B2A6233305700000000000000000000000000000000000000000000000000
+page 3 bytes 0330: FFFFFFFFFF1B2A6233305700000000000000000000000000000000000000000000000000FFFFFFFFFF1B2A6233305700
+page 3 bytes 0360: 000000000000000000000000000000000000000000000000FFFFFFFFFF1B2A6233305700000000000000000000000000
+page 3 bytes 0390: 000000000000000000000000FFFFFFFFFF1B2A6233305700000000000000000000000000000000000000000000000000
+page 3 bytes 03C0: FFFFFFFFFF1B2A6233305700000000000000000000000000000000000000000000000000FFFFFFFFFF1B2A6233305700
+page 3 bytes 03F0: 000000000000000000000000000000000000000000000000FFFFFFFFFF1B2A72421B2A70323030581B2A7231411B2A62
+page 3 bytes 0420: 3557FFFFFFFFFF1B2A623557FFFFFFFFFF1B2A623557FFFFFFFFFF1B2A623557FFFFFFFFFF1B2A623557FFFFFFFFFF1B
+page 3 bytes 0450: 2A623557FFFFFFFFFF1B2A623557FFFFFFFFFF1B2A623557FFFFFFFFFF1B2A623557FFFFFFFFFF1B2A623557FFFFFFFF
+page 3 bytes 0480: FF1B2A623557FFFFFFFFFF1B2A623557FFFFFFFFFF1B2A623557FFFFFFFFFF1B2A623557FFFFFFFFFF1B2A623557FFFF
+page 3 bytes 04B0: FFFFFF1B2A623557FFFFFFFFFF1B2A623557FFFFFFFFFF1B2A623557FFFFFFFFFF1B2A623557FFFFFFFFFF1B2A623557
+page 3 bytes 04E0: FFFFFFFFFF1B2A623557FFFFFFFFFF1B2A623557FFFFFFFFFF1B2A623557FFFFFFFFFF1B2A623557FFFFFFFFFF1B2A72
+page 3 bytes 0510: 420C1B45
+printer Probe printer page with a second square drawn where the copy goes: file 1 bytes 1300 sum DF373B5B
+page 4 bytes 0000: 1B451B266C304C1B266C31481B266C3261346431653432461B266C306F31451B2A74333030521B266C31580D1B2A7030
+page 4 bytes 0030: 591B2A7231411B2A623557FFFFFFFFFF1B2A623557FFFFFFFFFF1B2A623557FFFFFFFFFF1B2A623557FFFFFFFFFF1B2A
+page 4 bytes 0060: 623557FFFFFFFFFF1B2A623557FFFFFFFFFF1B2A623557FFFFFFFFFF1B2A623557FFFFFFFFFF1B2A623557FFFFFFFFFF
+page 4 bytes 0090: 1B2A623557FFFFFFFFFF1B2A623557FFFFFFFFFF1B2A623557FFFFFFFFFF1B2A623557FFFFFFFFFF1B2A623557FFFFFF
+page 4 bytes 00C0: FFFF1B2A623557FFFFFFFFFF1B2A623557FFFFFFFFFF1B2A623557FFFFFFFFFF1B2A623557FFFFFFFFFF1B2A623557FF
+page 4 bytes 00F0: FFFFFFFF1B2A623557FFFFFFFFFF1B2A623557FFFFFFFFFF1B2A623557FFFFFFFFFF1B2A623557FFFFFFFFFF1B2A6235
+page 4 bytes 0120: 57FFFFFFFFFF1B2A623557FFFFFFFFFF1B2A623557FFFFFFFFFF1B2A623557FFFFFFFFFF1B2A623557FFFFFFFFFF1B2A
+page 4 bytes 0150: 623557FFFFFFFFFF1B2A623557FFFFFFFFFF1B2A623557FFFFFFFFFF1B2A623557FFFFFFFFFF1B2A623557FFFFFFFFFF
+page 4 bytes 0180: 1B2A623557FFFFFFFFFF1B2A623557FFFFFFFFFF1B2A623557FFFFFFFFFF1B2A623557FFFFFFFFFF1B2A623557FFFFFF
+page 4 bytes 01B0: FFFF1B2A623557FFFFFFFFFF1B2A623557FFFFFFFFFF1B2A72420C1B45
+printer Probe printer page with both squares, white paper copied onto the second with BitBlt: file 1 bytes 461 sum 8FE89ED0
+page 5 bytes 0000: 1B451B266C304C1B266C31481B266C3261346431653432461B266C306F31451B2A74333030521B266C31580D1B2A7030
+page 5 bytes 0030: 591B2A7231411B2A623557FFFFFFFFFF1B2A623557FFFFFFFFFF1B2A623557FFFFFFFFFF1B2A623557FFFFFFFFFF1B2A
+page 5 bytes 0060: 623557FFFFFFFFFF1B2A623557FFFFFFFFFF1B2A623557FFFFFFFFFF1B2A623557FFFFFFFFFF1B2A623557FFFFFFFFFF
+page 5 bytes 0090: 1B2A623557FFFFFFFFFF1B2A623557FFFFFFFFFF1B2A623557FFFFFFFFFF1B2A623557FFFFFFFFFF1B2A623557FFFFFF
+page 5 bytes 00C0: FFFF1B2A623557FFFFFFFFFF1B2A623557FFFFFFFFFF1B2A623557FFFFFFFFFF1B2A623557FFFFFFFFFF1B2A623557FF
+page 5 bytes 00F0: FFFFFFFF1B2A623557FFFFFFFFFF1B2A623557FFFFFFFFFF1B2A623557FFFFFFFFFF1B2A623557FFFFFFFFFF1B2A6235
+page 5 bytes 0120: 57FFFFFFFFFF1B2A623557FFFFFFFFFF1B2A623557FFFFFFFFFF1B2A623557FFFFFFFFFF1B2A623557FFFFFFFFFF1B2A
+page 5 bytes 0150: 623557FFFFFFFFFF1B2A623557FFFFFFFFFF1B2A623557FFFFFFFFFF1B2A623557FFFFFFFFFF1B2A623557FFFFFFFFFF
+page 5 bytes 0180: 1B2A623557FFFFFFFFFF1B2A623557FFFFFFFFFF1B2A623557FFFFFFFFFF1B2A623557FFFFFFFFFF1B2A623557FFFFFF
+page 5 bytes 01B0: FFFF1B2A623557FFFFFFFFFF1B2A623557FFFFFFFFFF1B2A70323030591B2A6232365700000000000000000000000000
+page 5 bytes 01E0: 000000000000000000000000801B2A6232365700000000000000000000000000000000000000000000000000801B2A62
+page 5 bytes 0210: 32365700000000000000000000000000000000000000000000000000801B2A6232365700000000000000000000000000
+page 5 bytes 0240: 000000000000000000000000801B2A6232365700000000000000000000000000000000000000000000000000801B2A62
+page 5 bytes 0270: 32365700000000000000000000000000000000000000000000000000801B2A6232365700000000000000000000000000
+page 5 bytes 02A0: 000000000000000000000000801B2A6232365700000000000000000000000000000000000000000000000000801B2A62
+page 5 bytes 02D0: 32365700000000000000000000000000000000000000000000000000801B2A6232365700000000000000000000000000
+page 5 bytes 0300: 000000000000000000000000801B2A6232365700000000000000000000000000000000000000000000000000801B2A62
+page 5 bytes 0330: 32365700000000000000000000000000000000000000000000000000801B2A6232365700000000000000000000000000
+page 5 bytes 0360: 000000000000000000000000801B2A6232365700000000000000000000000000000000000000000000000000801B2A62
+page 5 bytes 0390: 32365700000000000000000000000000000000000000000000000000801B2A6232365700000000000000000000000000
+page 5 bytes 03C0: 000000000000000000000000801B2A72421B2A70323030581B2A7231411B2A623157801B2A623157801B2A623157801B
+page 5 bytes 03F0: 2A623157801B2A623157801B2A623157801B2A623157801B2A623157801B2A623157801B2A623157801B2A623157801B
+page 5 bytes 0420: 2A623157801B2A623157801B2A623157801B2A623157801B2A623157801B2A623157801B2A623157801B2A623157801B
+page 5 bytes 0450: 2A623157801B2A623157801B2A623157801B2A623157801B2A623157801B2A72420C1B45
+printer Probe printer page with both squares, white paper copied onto the second with StretchBlt mirrored: file 1 bytes 1140 sum B1B67603
+page 6 bytes 0000: 1B451B266C304C1B266C31481B266C3261346431653432461B266C306F31451B2A74333030521B266C31580D1B2A7030
+page 6 bytes 0030: 591B2A7231411B2A623557FFFFFFFFFF1B2A623557FFFFFFFFFF1B2A623557FFFFFFFFFF1B2A623557FFFFFFFFFF1B2A
+page 6 bytes 0060: 623557FFFFFFFFFF1B2A623557FFFFFFFFFF1B2A623557FFFFFFFFFF1B2A623557FFFFFFFFFF1B2A623557FFFFFFFFFF
+page 6 bytes 0090: 1B2A623557FFFFFFFFFF1B2A623557FFFFFFFFFF1B2A623557FFFFFFFFFF1B2A623557FFFFFFFFFF1B2A623557FFFFFF
+page 6 bytes 00C0: FFFF1B2A623557FFFFFFFFFF1B2A623557FFFFFFFFFF1B2A623557FFFFFFFFFF1B2A623557FFFFFFFFFF1B2A623557FF
+page 6 bytes 00F0: FFFFFFFF1B2A623557FFFFFFFFFF1B2A623557FFFFFFFFFF1B2A623557FFFFFFFFFF1B2A623557FFFFFFFFFF1B2A6235
+page 6 bytes 0120: 57FFFFFFFFFF1B2A623557FFFFFFFFFF1B2A623557FFFFFFFFFF1B2A623557FFFFFFFFFF1B2A623557FFFFFFFFFF1B2A
+page 6 bytes 0150: 623557FFFFFFFFFF1B2A623557FFFFFFFFFF1B2A623557FFFFFFFFFF1B2A623557FFFFFFFFFF1B2A623557FFFFFFFFFF
+page 6 bytes 0180: 1B2A623557FFFFFFFFFF1B2A623557FFFFFFFFFF1B2A623557FFFFFFFFFF1B2A623557FFFFFFFFFF1B2A623557FFFFFF
+page 6 bytes 01B0: FFFF1B2A623557FFFFFFFFFF1B2A623557FFFFFFFFFF1B2A70323030591B2A6233305700000000000000000000000000
+page 6 bytes 01E0: 000000000000000000000000D1F2E9CEFF1B2A6233305700000000000000000000000000000000000000000000000000
+page 6 bytes 0210: FFFFFFFFB91B2A6233305700000000000000000000000000000000000000000000000000FFFFF5FFFD1B2A6233305700
+page 6 bytes 0240: 000000000000000000000000000000000000000000000000FFFFFFFFFF1B2A6233305700000000000000000000000000
+page 6 bytes 0270: 000000000000000000000000FFFFFEFFFF1B2A6233305700000000000000000000000000000000000000000000000000
+page 6 bytes 02A0: FFFFFFFFFF1B2A6233305700000000000000000000000000000000000000000000000000FFFFFFFFFF1B2A6233305700
+page 6 bytes 02D0: 000000000000000000000000000000000000000000000000FFFFFFFFFF1B2A6233305700000000000000000000000000
+page 6 bytes 0300: 000000000000000000000000FFFFFFFFFF1B2A6233305700000000000000000000000000000000000000000000000000
+page 6 bytes 0330: FFFFFFFFFF1B2A6233305700000000000000000000000000000000000000000000000000FFFFFFFFFF1B2A6233305700
+page 6 bytes 0360: 000000000000000000000000000000000000000000000000FFFFFFFFFF1B2A6233305700000000000000000000000000
+page 6 bytes 0390: 000000000000000000000000FFFFFFFFFF1B2A6233305700000000000000000000000000000000000000000000000000
+page 6 bytes 03C0: FFFFFFFFFF1B2A6233305700000000000000000000000000000000000000000000000000FFFFFFFFFF1B2A6233305700
+page 6 bytes 03F0: 000000000000000000000000000000000000000000000000FFFFFFFFFF1B2A72421B2A70323030581B2A7231411B2A62
+page 6 bytes 0420: 3557FFFFFFFFFF1B2A623557FFFFFFFFFF1B2A623557FFFFFFFFFF1B2A623557FFFFFFFFFF1B2A623557FFFFFFFFFF1B
+page 6 bytes 0450: 2A623557FFFFFFFFFF1B2A623557FFFFFFFFFF1B2A623557FFFFFFFFFF1B2A623557FFFFFFFFFF1B2A623557FFFFFFFF
+page 6 bytes 0480: FF1B2A623557FFFFFFFFFF1B2A623557FFFFFFFFFF1B2A623557FFFFFFFFFF1B2A623557FFFFFFFFFF1B2A623557FFFF
+page 6 bytes 04B0: FFFFFF1B2A623557FFFFFFFFFF1B2A623557FFFFFFFFFF1B2A623557FFFFFFFFFF1B2A623557FFFFFFFFFF1B2A623557
+page 6 bytes 04E0: FFFFFFFFFF1B2A623557FFFFFFFFFF1B2A623557FFFFFFFFFF1B2A623557FFFFFFFFFF1B2A623557FFFFFFFFFF1B2A72
+page 6 bytes 0510: 420C1B45
+printer Probe printer page with both squares, another DC of the printer copied onto the second with BitBlt: file 1 bytes 1300 sum 10582714
+page 7 bytes 0000: 1B451B266C304C1B266C31481B266C3261346431653432461B266C306F31451B2A74333030521B266C31580D1B2A7030
+page 7 bytes 0030: 591B2A7231411B2A623557FFFFFFFFFF1B2A623557FFFFFFFFFF1B2A623557FFFFFFFFFF1B2A623557FFFFFFFFFF1B2A
+page 7 bytes 0060: 623557FFFFFFFFFF1B2A623557FFFFFFFFFF1B2A623557FFFFFFFFFF1B2A623557FFFFFFFFFF1B2A623557FFFFFFFFFF
+page 7 bytes 0090: 1B2A623557FFFFFFFFFF1B2A623557FFFFFFFFFF1B2A623557FFFFFFFFFF1B2A623557FFFFFFFFFF1B2A623557FFFFFF
+page 7 bytes 00C0: FFFF1B2A623557FFFFFFFFFF1B2A623557FFFFFFFFFF1B2A623557FFFFFFFFFF1B2A623557FFFFFFFFFF1B2A623557FF
+page 7 bytes 00F0: FFFFFFFF1B2A623557FFFFFFFFFF1B2A623557FFFFFFFFFF1B2A623557FFFFFFFFFF1B2A623557FFFFFFFFFF1B2A6235
+page 7 bytes 0120: 57FFFFFFFFFF1B2A623557FFFFFFFFFF1B2A623557FFFFFFFFFF1B2A623557FFFFFFFFFF1B2A623557FFFFFFFFFF1B2A
+page 7 bytes 0150: 623557FFFFFFFFFF1B2A623557FFFFFFFFFF1B2A623557FFFFFFFFFF1B2A623557FFFFFFFFFF1B2A623557FFFFFFFFFF
+page 7 bytes 0180: 1B2A623557FFFFFFFFFF1B2A623557FFFFFFFFFF1B2A623557FFFFFFFFFF1B2A623557FFFFFFFFFF1B2A623557FFFFFF
+page 7 bytes 01B0: FFFF1B2A623557FFFFFFFFFF1B2A623557FFFFFFFFFF1B2A70323030591B2A6233305700000000000000000000000000
+page 7 bytes 01E0: 000000000000000000000000FFFFFFFFFF1B2A6233305700000000000000000000000000000000000000000000000000
+page 7 bytes 0210: FFFFFFFFFF1B2A6233305700000000000000000000000000000000000000000000000000FFFFFFFFFF1B2A6233305700
+page 7 bytes 0240: 000000000000000000000000000000000000000000000000FFFFFFFFFF1B2A6233305700000000000000000000000000
+page 7 bytes 0270: 000000000000000000000000FFFFFFFFFF1B2A6233305700000000000000000000000000000000000000000000000000
+page 7 bytes 02A0: FFFFFFFFFF1B2A6233305700000000000000000000000000000000000000000000000000FFFFFFFFFF1B2A6233305700
+page 7 bytes 02D0: 000000000000000000000000000000000000000000000000FFFFFFFFFF1B2A6233305700000000000000000000000000
+page 7 bytes 0300: 000000000000000000000000FFFFFFFFFF1B2A6233305700000000000000000000000000000000000000000000000000
+page 7 bytes 0330: FFFFFFFFFF1B2A6233305700000000000000000000000000000000000000000000000000FFFFFFFFFF1B2A6233305700
+page 7 bytes 0360: 000000000000000000000000000000000000000000000000FFFFFFFFFF1B2A6233305700000000000000000000000000
+page 7 bytes 0390: 000000000000000000000000FFFFFFFFFF1B2A6233305700000000000000000000000000000000000000000000000000
+page 7 bytes 03C0: FFFFFFFFFF1B2A6233305700000000000000000000000000000000000000000000000000FFFFFFFFFF1B2A6233305700
+page 7 bytes 03F0: 000000000000000000000000000000000000000000000000FFFFFFFFFF1B2A72421B2A70323030581B2A7231411B2A62
+page 7 bytes 0420: 3557FFFFFFFFFF1B2A623557FFFFFFFFFF1B2A623557FFFFFFFFFF1B2A623557FFFFFFFFFF1B2A623557FFFFFFFFFF1B
+page 7 bytes 0450: 2A623557FFFFFFFFFF1B2A623557FFFFFFFFFF1B2A623557FFFFFFFFFF1B2A623557FFFFFFFFFF1B2A623557FFFFFFFF
+page 7 bytes 0480: FF1B2A623557FFFFFFFFFF1B2A623557FFFFFFFFFF1B2A623557FFFFFFFFFF1B2A623557FFFFFFFFFF1B2A623557FFFF
+page 7 bytes 04B0: FFFFFF1B2A623557FFFFFFFFFF1B2A623557FFFFFFFFFF1B2A623557FFFFFFFFFF1B2A623557FFFFFFFFFF1B2A623557
+page 7 bytes 04E0: FFFFFFFFFF1B2A623557FFFFFFFFFF1B2A623557FFFFFFFFFF1B2A623557FFFFFFFFFF1B2A623557FFFFFFFFFF1B2A72
+page 7 bytes 0510: 420C1B45
+printer Probe printer page with both squares, white paper copied onto the second with BitBlt NOTSRCCOPY: file 1 bytes 1300 sum DF373B5B
+colour printer AddPrinterDriver: 1 err 0
+colour printer AddPrinter: 1 err 0
+printer Colour probe printer: DC 1 bits 1 planes 3
+first BitBlt from a printer into a bottom-up section (its DC 1): 0 err 2306, then StretchDIBits 5 by 2 87
+first StretchBlt from a printer at another size into a bottom-up section (its DC 1): 0 err 2306, then StretchDIBits 5 by 2 87
+first StretchBlt from a printer mirrored into a bottom-up section (its DC 1): 0 err 2306, then StretchDIBits 5 by 2 87
+first StretchBlt from a printer at its size into a bottom-up section (its DC 1): 0 err 2306, then StretchDIBits 5 by 2 87
+first StretchBlt from a printer shrinking into a bottom-up section (its DC 1): 0 err 2306, then StretchDIBits 5 by 2 87
+first StretchBlt from a printer across only into a bottom-up section (its DC 1): 0 err 2306, then StretchDIBits 5 by 2 87
+first BitBlt from a printer into a top-down section (its DC 1): 0 err 2306, then StretchDIBits 5 by 2 87
+first StretchBlt from a printer at another size into a top-down section (its DC 1): 0 err 2306, then StretchDIBits 5 by 2 87
+first StretchBlt from a printer mirrored into a top-down section (its DC 1): 0 err 2306, then StretchDIBits 5 by 2 87
+first StretchBlt from a printer at its size into a top-down section (its DC 1): 0 err 2306, then StretchDIBits 5 by 2 87
+first StretchBlt from a printer shrinking into a top-down section (its DC 1): 0 err 2306, then StretchDIBits 5 by 2 87
+first StretchBlt from a printer across only into a top-down section (its DC 1): 0 err 2306, then StretchDIBits 5 by 2 87
+first BitBlt from a printer into a bitmap (its DC 1): 0 err 0, then StretchDIBits 5 by 2 0
+first StretchBlt from a printer at another size into a bitmap (its DC 1): 0 err 2306, then StretchDIBits 5 by 2 87
+first StretchBlt from a printer mirrored into a bitmap (its DC 1): 0 err 2306, then StretchDIBits 5 by 2 87
+first StretchBlt from a printer at its size into a bitmap (its DC 1): 0 err 0, then StretchDIBits 5 by 2 0
+first StretchBlt from a printer shrinking into a bitmap (its DC 1): 0 err 2306, then StretchDIBits 5 by 2 87
+first StretchBlt from a printer across only into a bitmap (its DC 1): 0 err 2306, then StretchDIBits 5 by 2 87
+first BitBlt from a printer into a monochrome bitmap (its DC 1): 0 err 0, then StretchDIBits 5 by 2 0
+first StretchBlt from a printer at another size into a monochrome bitmap (its DC 1): 1 err 0, then StretchDIBits 5 by 2 0
+first StretchBlt from a printer mirrored into a monochrome bitmap (its DC 1): 0 err 2306, then StretchDIBits 5 by 2 87
+first StretchBlt from a printer at its size into a monochrome bitmap (its DC 1): 0 err 0, then StretchDIBits 5 by 2 0
+first StretchBlt from a printer shrinking into a monochrome bitmap (its DC 1): 1 err 0, then StretchDIBits 5 by 2 0
+first StretchBlt from a printer across only into a monochrome bitmap (its DC 1): 1 err 0, then StretchDIBits 5 by 2 0
+first BitBlt from a printer into a section of 1 bits (its DC 1): 0 err 2306, then StretchDIBits 5 by 2 87
+first StretchBlt from a printer at another size into a section of 1 bits (its DC 1): 0 err 2306, then StretchDIBits 5 by 2 87
+first StretchBlt from a printer mirrored into a section of 1 bits (its DC 1): 0 err 2306, then StretchDIBits 5 by 2 87
+first StretchBlt from a printer at its size into a section of 1 bits (its DC 1): 0 err 2306, then StretchDIBits 5 by 2 87
+first StretchBlt from a printer shrinking into a section of 1 bits (its DC 1): 0 err 2306, then StretchDIBits 5 by 2 87
+first StretchBlt from a printer across only into a section of 1 bits (its DC 1): 0 err 2306, then StretchDIBits 5 by 2 87
+first BitBlt from a printer into a section of 8 bits (its DC 1): 0 err 2306, then StretchDIBits 5 by 2 87
+first StretchBlt from a printer at another size into a section of 8 bits (its DC 1): 0 err 2306, then StretchDIBits 5 by 2 87
+first StretchBlt from a printer mirrored into a section of 8 bits (its DC 1): 0 err 2306, then StretchDIBits 5 by 2 87
+first StretchBlt from a printer at its size into a section of 8 bits (its DC 1): 0 err 2306, then StretchDIBits 5 by 2 87
+first StretchBlt from a printer shrinking into a section of 8 bits (its DC 1): 0 err 2306, then StretchDIBits 5 by 2 87
+first StretchBlt from a printer across only into a section of 8 bits (its DC 1): 0 err 2306, then StretchDIBits 5 by 2 87
+first BitBlt from a printer into a section of 16 bits (its DC 1): 0 err 2306, then StretchDIBits 5 by 2 87
+first StretchBlt from a printer at another size into a section of 16 bits (its DC 1): 0 err 2306, then StretchDIBits 5 by 2 87
+first StretchBlt from a printer mirrored into a section of 16 bits (its DC 1): 0 err 2306, then StretchDIBits 5 by 2 87
+first StretchBlt from a printer at its size into a section of 16 bits (its DC 1): 0 err 2306, then StretchDIBits 5 by 2 87
+first StretchBlt from a printer shrinking into a section of 16 bits (its DC 1): 0 err 2306, then StretchDIBits 5 by 2 87
+first StretchBlt from a printer across only into a section of 16 bits (its DC 1): 0 err 2306, then StretchDIBits 5 by 2 87
+first BitBlt from a printer into a section of 32 bits (its DC 1): 0 err 2306, then StretchDIBits 5 by 2 87
+first StretchBlt from a printer at another size into a section of 32 bits (its DC 1): 0 err 2306, then StretchDIBits 5 by 2 87
+first StretchBlt from a printer mirrored into a section of 32 bits (its DC 1): 0 err 2306, then StretchDIBits 5 by 2 87
+first StretchBlt from a printer at its size into a section of 32 bits (its DC 1): 0 err 2306, then StretchDIBits 5 by 2 87
+first StretchBlt from a printer shrinking into a section of 32 bits (its DC 1): 0 err 2306, then StretchDIBits 5 by 2 87
+first StretchBlt from a printer across only into a section of 32 bits (its DC 1): 0 err 2306, then StretchDIBits 5 by 2 87
+pixels after BitBlt from a printer into a bottom-up section: on black 0 000000, on white 0 FFFFFF
+pixels after StretchBlt from a printer at another size into a bottom-up section: on black 0 000000, on white 0 FFFFFF
+pixels after StretchBlt from a printer mirrored into a bottom-up section: on black 0 000000, on white 0 FFFFFF
+pixels after BitBlt from a printer into a top-down section: on black 0 000000, on white 0 FFFFFF
+pixels after StretchBlt from a printer at another size into a top-down section: on black 0 000000, on white 0 FFFFFF
+pixels after StretchBlt from a printer mirrored into a top-down section: on black 0 000000, on white 0 FFFFFF
+pixels after BitBlt from a printer into a bitmap: on black 0 000000, on white 0 FFFFFF
+pixels after StretchBlt from a printer at another size into a bitmap: on black 0 000000, on white 0 FFFFFF
+pixels after StretchBlt from a printer mirrored into a bitmap: on black 0 000000, on white 0 FFFFFF
+pixels after BitBlt from a printer into a monochrome bitmap: on black 0 000000, on white 0 FFFFFF
+pixels after StretchBlt from a printer at another size into a monochrome bitmap: on black 1 FFFFFF, on white 1 FFFFFF
+pixels after StretchBlt from a printer mirrored into a monochrome bitmap: on black 0 000000, on white 0 FFFFFF
+pixels after StretchBlt from a printer at another size, NOTSRCCOPY, into a bitmap: on black 0 000000, on white 0 FFFFFF
+pixels after StretchBlt from a printer at another size, SRCINVERT, into a bitmap: on black 0 000000, on white 0 FFFFFF
+pixels after StretchBlt from a printer at another size, SRCPAINT, into a bitmap: on black 0 000000, on white 0 FFFFFF
+pixels after StretchBlt from a printer at another size, SRCCOPY, text red, background green, into a bitmap: on black 0 000000, on white 0 FFFFFF
+pixels after StretchBlt from a printer at another size, NOTSRCCOPY, into a monochrome bitmap: on black 1 000000, on white 1 000000
+pixels after StretchBlt from a printer at another size, SRCINVERT, into a monochrome bitmap: on black 1 FFFFFF, on white 1 000000
+pixels after StretchBlt from a printer at another size, SRCPAINT, into a monochrome bitmap: on black 1 FFFFFF, on white 1 FFFFFF
+pixels after StretchBlt from a printer at another size, SRCCOPY, text red, background green, into a monochrome bitmap: on black 1 FFFFFF, on white 1 FFFFFF
+BitBlt from a printer into a display DC: 0 err 00
+StretchBlt at another size from a printer into a display DC: 0 err 00
+StretchBlt mirrored from a printer into a display DC: 0 err 00
+BitBlt from a printer into another DC of it: 1 err 00
+StretchBlt at another size from a printer into another DC of it: 1 err 00
+StretchBlt mirrored from a printer into another DC of it: 1 err 00
+BitBlt from a printer into a memory DC compatible with it: 1 err 0, then StretchDIBits 5 by 2 0
+StretchBlt at another size from a printer into a memory DC compatible with it: 1 err 0, then StretchDIBits 5 by 2 0
+StretchBlt mirrored from a printer into a memory DC compatible with it: 1 err 0, then StretchDIBits 5 by 2 0
+first BitBlt from a deleted printer DC into a bottom-up section: 0 err 0, then StretchDIBits 5 by 2 0
+first StretchBlt at another size from a deleted printer DC into a bottom-up section: 0 err 0, then StretchDIBits 5 by 2 0
+first StretchBlt mirrored from a deleted printer DC into a bottom-up section: 0 err 0, then StretchDIBits 5 by 2 0
+first BitBlt from a deleted printer DC into a top-down section: 0 err 0, then StretchDIBits 5 by 2 0
+first StretchBlt at another size from a deleted printer DC into a top-down section: 0 err 0, then StretchDIBits 5 by 2 0
+first StretchBlt mirrored from a deleted printer DC into a top-down section: 0 err 0, then StretchDIBits 5 by 2 0
+first BitBlt from a deleted printer DC into a bitmap: 0 err 0, then StretchDIBits 5 by 2 0
+first StretchBlt at another size from a deleted printer DC into a bitmap: 0 err 0, then StretchDIBits 5 by 2 0
+first StretchBlt mirrored from a deleted printer DC into a bitmap: 0 err 0, then StretchDIBits 5 by 2 0
+first BitBlt from a deleted printer DC into a monochrome bitmap: 0 err 0, then StretchDIBits 5 by 2 0
+first StretchBlt at another size from a deleted printer DC into a monochrome bitmap: 0 err 0, then StretchDIBits 5 by 2 0
+first StretchBlt mirrored from a deleted printer DC into a monochrome bitmap: 0 err 0, then StretchDIBits 5 by 2 0
+BitBlt from a printer into its own DC: 1 err 0
+StretchBlt at another size from a printer into its own DC: 1 err 0
+StretchBlt mirrored from a printer into its own DC: 1 err 0
+BitBlt from a printer into a window: 0 err 0
+StretchBlt at another size from a printer into a window: 0 err 0
+StretchBlt mirrored from a printer into a window: 0 err 0
+printer Colour probe printer page with a black square: file 1 bytes 703 sum 13626FA6
+printer Colour probe printer page with it copied with BitBlt: file 1 bytes 3280 sum F5AA3433
+printer Colour probe printer page with it copied with StretchBlt at twice its size: file 1 bytes 7184 sum C58D682D
+printer Colour probe printer page with a second square drawn where the copy goes: file 1 bytes 1423 sum 0EC89E3E
+printer Colour probe printer page with both squares, white paper copied onto the second with BitBlt: file 1 bytes 3280 sum F5AA3433
+printer Colour probe printer page with both squares, white paper copied onto the second with StretchBlt mirrored: file 1 bytes 3336 sum F748CB9E
+printer Colour probe printer page with both squares, another DC of the printer copied onto the second with BitBlt: file 1 bytes 3077 sum 7F02DAB2
+printer Colour probe printer page with both squares, white paper copied onto the second with BitBlt NOTSRCCOPY: file 1 bytes 3308 sum 1B762964
+BitBlt from Probe printer into Colour probe printer (DCs 1 1): 0 err 0
+StretchBlt at another size from Probe printer into Colour probe printer (DCs 1 1): 0 err 0
+StretchBlt mirrored from Probe printer into Colour probe printer (DCs 1 1): 0 err 0
+BitBlt from Colour probe printer into Probe printer (DCs 1 1): 0 err 0
+StretchBlt at another size from Colour probe printer into Probe printer (DCs 1 1): 0 err 0
+StretchBlt mirrored from Colour probe printer into Probe printer (DCs 1 1): 0 err 0
+printer rops 0: 00000042 text 000000 bk FFFFFF: on 000000 1 000000 000000 (000000) on FFFFFF 1 000000 000000 (FFFFFF) on 0000FF 1 000000 000000 (0000FF) on 808080 1 000000 000000 (808080)
+printer rops 0: 001100A6 text 000000 bk FFFFFF: on 000000 1 FFFFFF FFFFFF (000000) on FFFFFF 1 000000 000000 (FFFFFF) on 0000FF 1 FFFF00 FFFF00 (0000FF) on 808080 1 888888 888888 (808080)
+printer rops 0: 00330008 text 000000 bk FFFFFF: on 000000 1 FFFFFF FFFFFF (000000) on FFFFFF 1 FFFFFF FFFFFF (FFFFFF) on 0000FF 1 FFFFFF FFFFFF (0000FF) on 808080 1 FFFFFF FFFFFF (808080)
+printer rops 0: 00440328 text 000000 bk FFFFFF: on 000000 1 000000 000000 (000000) on FFFFFF 1 000000 000000 (FFFFFF) on 0000FF 1 000000 000000 (0000FF) on 808080 1 000000 000000 (808080)
+printer rops 0: 00550009 text 000000 bk FFFFFF: on 000000 1 FFFFFF FFFFFF (000000) on FFFFFF 1 000000 000000 (FFFFFF) on 0000FF 1 FFFF00 FFFF00 (0000FF) on 808080 1 888888 888888 (808080)
+printer rops 0: 00660046 text 000000 bk FFFFFF: on 000000 1 000000 000000 (000000) on FFFFFF 1 FFFFFF FFFFFF (FFFFFF) on 0000FF 1 0000FF 0000FF (0000FF) on 808080 1 808080 808080 (808080)
+printer rops 0: 008800C6 text 000000 bk FFFFFF: on 000000 1 000000 000000 (000000) on FFFFFF 1 000000 000000 (FFFFFF) on 0000FF 1 000000 000000 (0000FF) on 808080 1 000000 000000 (808080)
+printer rops 0: 00BB0226 text 000000 bk FFFFFF: on 000000 1 FFFFFF FFFFFF (000000) on FFFFFF 1 FFFFFF FFFFFF (FFFFFF) on 0000FF 1 FFFFFF FFFFFF (0000FF) on 808080 1 FFFFFF FFFFFF (808080)
+printer rops 0: 00CC0020 text 000000 bk FFFFFF: on 000000 1 000000 000000 (000000) on FFFFFF 1 000000 000000 (FFFFFF) on 0000FF 1 000000 000000 (0000FF) on 808080 1 000000 000000 (808080)
+printer rops 0: 00EE0086 text 000000 bk FFFFFF: on 000000 1 000000 000000 (000000) on FFFFFF 1 FFFFFF FFFFFF (FFFFFF) on 0000FF 1 0000FF 0000FF (0000FF) on 808080 1 808080 808080 (808080)
+printer rops 0: 00FF0062 text 000000 bk FFFFFF: on 000000 1 FFFFFF FFFFFF (000000) on FFFFFF 1 FFFFFF FFFFFF (FFFFFF) on 0000FF 1 FFFFFF FFFFFF (0000FF) on 808080 1 FFFFFF FFFFFF (808080)
+printer rops 0: 00000042 text 0000FF bk 00FF00: on 000000 1 000000 000000 (000000) on FFFFFF 1 000000 000000 (FFFFFF) on 0000FF 1 000000 000000 (0000FF) on 808080 1 000000 000000 (808080)
+printer rops 0: 001100A6 text 0000FF bk 00FF00: on 000000 1 FFFF00 FFFF00 (000000) on FFFFFF 1 000000 000000 (FFFFFF) on 0000FF 1 FFFF00 FFFF00 (0000FF) on 808080 1 888800 888800 (808080)
+printer rops 0: 00330008 text 0000FF bk 00FF00: on 000000 1 FFFF00 FFFF00 (000000) on FFFFFF 1 FFFF00 FFFF00 (FFFFFF) on 0000FF 1 FFFF00 FFFF00 (0000FF) on 808080 1 FFFF00 FFFF00 (808080)
+printer rops 0: 00440328 text 0000FF bk 00FF00: on 000000 1 0000FF 0000FF (000000) on FFFFFF 1 000000 000000 (FFFFFF) on 0000FF 1 000000 000000 (0000FF) on 808080 1 000088 000088 (808080)
+printer rops 0: 00550009 text 0000FF bk 00FF00: on 000000 1 FFFFFF FFFFFF (000000) on FFFFFF 1 000000 000000 (FFFFFF) on 0000FF 1 FFFF00 FFFF00 (0000FF) on 808080 1 888888 888888 (808080)
+printer rops 0: 00660046 text 0000FF bk 00FF00: on 000000 1 0000FF 0000FF (000000) on FFFFFF 1 FFFF00 FFFF00 (FFFFFF) on 0000FF 1 000000 000000 (0000FF) on 808080 1 808088 808088 (808080)
+printer rops 0: 008800C6 text 0000FF bk 00FF00: on 000000 1 000000 000000 (000000) on FFFFFF 1 0000FF 0000FF (FFFFFF) on 0000FF 1 0000FF 0000FF (0000FF) on 808080 1 000080 000080 (808080)
+printer rops 0: 00BB0226 text 0000FF bk 00FF00: on 000000 1 FFFF00 FFFF00 (000000) on FFFFFF 1 FFFFFF FFFFFF (FFFFFF) on 0000FF 1 FFFFFF FFFFFF (0000FF) on 808080 1 FFFF80 FFFF80 (808080)
+printer rops 0: 00CC0020 text 0000FF bk 00FF00: on 000000 1 0000FF 0000FF (000000) on FFFFFF 1 0000FF 0000FF (FFFFFF) on 0000FF 1 0000FF 0000FF (0000FF) on 808080 1 0000FF 0000FF (808080)
+printer rops 0: 00EE0086 text 0000FF bk 00FF00: on 000000 1 0000FF 0000FF (000000) on FFFFFF 1 FFFFFF FFFFFF (FFFFFF) on 0000FF 1 0000FF 0000FF (0000FF) on 808080 1 8080FF 8080FF (808080)
+printer rops 0: 00FF0062 text 0000FF bk 00FF00: on 000000 1 FFFFFF FFFFFF (000000) on FFFFFF 1 FFFFFF FFFFFF (FFFFFF) on 0000FF 1 FFFFFF FFFFFF (0000FF) on 808080 1 FFFFFF FFFFFF (808080)
+printer rops 0: 00000042 text FFFFFF bk 000000: on 000000 1 000000 000000 (000000) on FFFFFF 1 000000 000000 (FFFFFF) on 0000FF 1 000000 000000 (0000FF) on 808080 1 000000 000000 (808080)
+printer rops 0: 001100A6 text FFFFFF bk 000000: on 000000 1 000000 000000 (000000) on FFFFFF 1 000000 000000 (FFFFFF) on 0000FF 1 000000 000000 (0000FF) on 808080 1 000000 000000 (808080)
+printer rops 0: 00330008 text FFFFFF bk 000000: on 000000 1 000000 000000 (000000) on FFFFFF 1 000000 000000 (FFFFFF) on 0000FF 1 000000 000000 (0000FF) on 808080 1 000000 000000 (808080)
+printer rops 0: 00440328 text FFFFFF bk 000000: on 000000 1 FFFFFF FFFFFF (000000) on FFFFFF 1 000000 000000 (FFFFFF) on 0000FF 1 FFFF00 FFFF00 (0000FF) on 808080 1 888888 888888 (808080)
+printer rops 0: 00550009 text FFFFFF bk 000000: on 000000 1 FFFFFF FFFFFF (000000) on FFFFFF 1 000000 000000 (FFFFFF) on 0000FF 1 FFFF00 FFFF00 (0000FF) on 808080 1 888888 888888 (808080)
+printer rops 0: 00660046 text FFFFFF bk 000000: on 000000 1 FFFFFF FFFFFF (000000) on FFFFFF 1 000000 000000 (FFFFFF) on 0000FF 1 FFFF00 FFFF00 (0000FF) on 808080 1 888888 888888 (808080)
+printer rops 0: 008800C6 text FFFFFF bk 000000: on 000000 1 000000 000000 (000000) on FFFFFF 1 FFFFFF FFFFFF (FFFFFF) on 0000FF 1 0000FF 0000FF (0000FF) on 808080 1 808080 808080 (808080)
+printer rops 0: 00BB0226 text FFFFFF bk 000000: on 000000 1 000000 000000 (000000) on FFFFFF 1 FFFFFF FFFFFF (FFFFFF) on 0000FF 1 0000FF 0000FF (0000FF) on 808080 1 808080 808080 (808080)
+printer rops 0: 00CC0020 text FFFFFF bk 000000: on 000000 1 FFFFFF FFFFFF (000000) on FFFFFF 1 FFFFFF FFFFFF (FFFFFF) on 0000FF 1 FFFFFF FFFFFF (0000FF) on 808080 1 FFFFFF FFFFFF (808080)
+printer rops 0: 00EE0086 text FFFFFF bk 000000: on 000000 1 FFFFFF FFFFFF (000000) on FFFFFF 1 FFFFFF FFFFFF (FFFFFF) on 0000FF 1 FFFFFF FFFFFF (0000FF) on 808080 1 FFFFFF FFFFFF (808080)
+printer rops 0: 00FF0062 text FFFFFF bk 000000: on 000000 1 FFFFFF FFFFFF (000000) on FFFFFF 1 FFFFFF FFFFFF (FFFFFF) on 0000FF 1 FFFFFF FFFFFF (0000FF) on 808080 1 FFFFFF FFFFFF (808080)
+printer rops 1: 00000042 text 000000 bk FFFFFF: on 000000 1 000000 000000 (000000) on FFFFFF 1 000000 000000 (FFFFFF) on 0000FF 1 000000 000000 (0000FF) on 808080 1 000000 000000 (808080)
+printer rops 1: 001100A6 text 000000 bk FFFFFF: on 000000 1 FFFFFF FFFFFF (000000) on FFFFFF 1 000000 000000 (FFFFFF) on 0000FF 1 FFFF00 FFFF00 (0000FF) on 808080 1 888888 888888 (808080)
+printer rops 1: 00330008 text 000000 bk FFFFFF: on 000000 1 FFFFFF FFFFFF (000000) on FFFFFF 1 FFFFFF FFFFFF (FFFFFF) on 0000FF 1 FFFFFF FFFFFF (0000FF) on 808080 1 FFFFFF FFFFFF (808080)
+printer rops 1: 00440328 text 000000 bk FFFFFF: on 000000 1 000000 000000 (000000) on FFFFFF 1 000000 000000 (FFFFFF) on 0000FF 1 000000 000000 (0000FF) on 808080 1 000000 000000 (808080)
+printer rops 1: 00550009 text 000000 bk FFFFFF: on 000000 1 FFFFFF FFFFFF (000000) on FFFFFF 1 000000 000000 (FFFFFF) on 0000FF 1 FFFF00 FFFF00 (0000FF) on 808080 1 888888 888888 (808080)
+printer rops 1: 00660046 text 000000 bk FFFFFF: on 000000 1 000000 000000 (000000) on FFFFFF 1 FFFFFF FFFFFF (FFFFFF) on 0000FF 1 0000FF 0000FF (0000FF) on 808080 1 808080 808080 (808080)
+printer rops 1: 008800C6 text 000000 bk FFFFFF: on 000000 1 000000 000000 (000000) on FFFFFF 1 000000 000000 (FFFFFF) on 0000FF 1 000000 000000 (0000FF) on 808080 1 000000 000000 (808080)
+printer rops 1: 00BB0226 text 000000 bk FFFFFF: on 000000 1 FFFFFF FFFFFF (000000) on FFFFFF 1 FFFFFF FFFFFF (FFFFFF) on 0000FF 1 FFFFFF FFFFFF (0000FF) on 808080 1 FFFFFF FFFFFF (808080)
+printer rops 1: 00CC0020 text 000000 bk FFFFFF: on 000000 1 000000 000000 (000000) on FFFFFF 1 000000 000000 (FFFFFF) on 0000FF 1 000000 000000 (0000FF) on 808080 1 000000 000000 (808080)
+printer rops 1: 00EE0086 text 000000 bk FFFFFF: on 000000 1 000000 000000 (000000) on FFFFFF 1 FFFFFF FFFFFF (FFFFFF) on 0000FF 1 0000FF 0000FF (0000FF) on 808080 1 808080 808080 (808080)
+printer rops 1: 00FF0062 text 000000 bk FFFFFF: on 000000 1 FFFFFF FFFFFF (000000) on FFFFFF 1 FFFFFF FFFFFF (FFFFFF) on 0000FF 1 FFFFFF FFFFFF (0000FF) on 808080 1 FFFFFF FFFFFF (808080)
+printer rops 1: 00000042 text 0000FF bk 00FF00: on 000000 1 000000 000000 (000000) on FFFFFF 1 000000 000000 (FFFFFF) on 0000FF 1 000000 000000 (0000FF) on 808080 1 000000 000000 (808080)
+printer rops 1: 001100A6 text 0000FF bk 00FF00: on 000000 1 FFFF00 FFFF00 (000000) on FFFFFF 1 000000 000000 (FFFFFF) on 0000FF 1 FFFF00 FFFF00 (0000FF) on 808080 1 888800 888800 (808080)
+printer rops 1: 00330008 text 0000FF bk 00FF00: on 000000 1 FFFF00 FFFF00 (000000) on FFFFFF 1 FFFF00 FFFF00 (FFFFFF) on 0000FF 1 FFFF00 FFFF00 (0000FF) on 808080 1 FFFF00 FFFF00 (808080)
+printer rops 1: 00440328 text 0000FF bk 00FF00: on 000000 1 0000FF 0000FF (000000) on FFFFFF 1 000000 000000 (FFFFFF) on 0000FF 1 000000 000000 (0000FF) on 808080 1 000088 000088 (808080)
+printer rops 1: 00550009 text 0000FF bk 00FF00: on 000000 1 FFFFFF FFFFFF (000000) on FFFFFF 1 000000 000000 (FFFFFF) on 0000FF 1 FFFF00 FFFF00 (0000FF) on 808080 1 888888 888888 (808080)
+printer rops 1: 00660046 text 0000FF bk 00FF00: on 000000 1 0000FF 0000FF (000000) on FFFFFF 1 FFFF00 FFFF00 (FFFFFF) on 0000FF 1 000000 000000 (0000FF) on 808080 1 808088 808088 (808080)
+printer rops 1: 008800C6 text 0000FF bk 00FF00: on 000000 1 000000 000000 (000000) on FFFFFF 1 0000FF 0000FF (FFFFFF) on 0000FF 1 0000FF 0000FF (0000FF) on 808080 1 000080 000080 (808080)
+printer rops 1: 00BB0226 text 0000FF bk 00FF00: on 000000 1 FFFF00 FFFF00 (000000) on FFFFFF 1 FFFFFF FFFFFF (FFFFFF) on 0000FF 1 FFFFFF FFFFFF (0000FF) on 808080 1 FFFF80 FFFF80 (808080)
+printer rops 1: 00CC0020 text 0000FF bk 00FF00: on 000000 1 0000FF 0000FF (000000) on FFFFFF 1 0000FF 0000FF (FFFFFF) on 0000FF 1 0000FF 0000FF (0000FF) on 808080 1 0000FF 0000FF (808080)
+printer rops 1: 00EE0086 text 0000FF bk 00FF00: on 000000 1 0000FF 0000FF (000000) on FFFFFF 1 FFFFFF FFFFFF (FFFFFF) on 0000FF 1 0000FF 0000FF (0000FF) on 808080 1 8080FF 8080FF (808080)
+printer rops 1: 00FF0062 text 0000FF bk 00FF00: on 000000 1 FFFFFF FFFFFF (000000) on FFFFFF 1 FFFFFF FFFFFF (FFFFFF) on 0000FF 1 FFFFFF FFFFFF (0000FF) on 808080 1 FFFFFF FFFFFF (808080)
+printer rops 1: 00000042 text FFFFFF bk 000000: on 000000 1 000000 000000 (000000) on FFFFFF 1 000000 000000 (FFFFFF) on 0000FF 1 000000 000000 (0000FF) on 808080 1 000000 000000 (808080)
+printer rops 1: 001100A6 text FFFFFF bk 000000: on 000000 1 000000 000000 (000000) on FFFFFF 1 000000 000000 (FFFFFF) on 0000FF 1 000000 000000 (0000FF) on 808080 1 000000 000000 (808080)
+printer rops 1: 00330008 text FFFFFF bk 000000: on 000000 1 000000 000000 (000000) on FFFFFF 1 000000 000000 (FFFFFF) on 0000FF 1 000000 000000 (0000FF) on 808080 1 000000 000000 (808080)
+printer rops 1: 00440328 text FFFFFF bk 000000: on 000000 1 FFFFFF FFFFFF (000000) on FFFFFF 1 000000 000000 (FFFFFF) on 0000FF 1 FFFF00 FFFF00 (0000FF) on 808080 1 888888 888888 (808080)
+printer rops 1: 00550009 text FFFFFF bk 000000: on 000000 1 FFFFFF FFFFFF (000000) on FFFFFF 1 000000 000000 (FFFFFF) on 0000FF 1 FFFF00 FFFF00 (0000FF) on 808080 1 888888 888888 (808080)
+printer rops 1: 00660046 text FFFFFF bk 000000: on 000000 1 FFFFFF FFFFFF (000000) on FFFFFF 1 000000 000000 (FFFFFF) on 0000FF 1 FFFF00 FFFF00 (0000FF) on 808080 1 888888 888888 (808080)
+printer rops 1: 008800C6 text FFFFFF bk 000000: on 000000 1 000000 000000 (000000) on FFFFFF 1 FFFFFF FFFFFF (FFFFFF) on 0000FF 1 0000FF 0000FF (0000FF) on 808080 1 808080 808080 (808080)
+printer rops 1: 00BB0226 text FFFFFF bk 000000: on 000000 1 000000 000000 (000000) on FFFFFF 1 FFFFFF FFFFFF (FFFFFF) on 0000FF 1 0000FF 0000FF (0000FF) on 808080 1 808080 808080 (808080)
+printer rops 1: 00CC0020 text FFFFFF bk 000000: on 000000 1 FFFFFF FFFFFF (000000) on FFFFFF 1 FFFFFF FFFFFF (FFFFFF) on 0000FF 1 FFFFFF FFFFFF (0000FF) on 808080 1 FFFFFF FFFFFF (808080)
+printer rops 1: 00EE0086 text FFFFFF bk 000000: on 000000 1 FFFFFF FFFFFF (000000) on FFFFFF 1 FFFFFF FFFFFF (FFFFFF) on 0000FF 1 FFFFFF FFFFFF (0000FF) on 808080 1 FFFFFF FFFFFF (808080)
+printer rops 1: 00FF0062 text FFFFFF bk 000000: on 000000 1 FFFFFF FFFFFF (000000) on FFFFFF 1 FFFFFF FFFFFF (FFFFFF) on 0000FF 1 FFFFFF FFFFFF (0000FF) on 808080 1 FFFFFF FFFFFF (808080)
+pick StretchBlt top-down into 24 bits COLORONCOLOR 1x2 to 1x1: 0
+pick StretchBlt top-down into 24 bits COLORONCOLOR 2x1 to 1x1: 0
+pick StretchBlt top-down into 24 bits COLORONCOLOR 4x2 to 2x1: 5 7
+pick StretchBlt top-down into 24 bits COLORONCOLOR 2x2 to 1x1: 0
+pick StretchBlt top-down into 24 bits COLORONCOLOR 1x3 to 1x2: 0 1
+pick StretchBlt top-down into 24 bits COLORONCOLOR 2x3 to 1x2: 0 2
+pick StretchBlt top-down into 24 bits COLORONCOLOR 4x2 to 2x2: 1 3 5 7
+pick StretchBlt top-down into 24 bits COLORONCOLOR 4x2 to 4x1: 0 1 2 3
+pick StretchBlt top-down into 24 bits COLORONCOLOR 1x4 to 1x2: 1 3
+pick StretchBlt top-down into 24 bits COLORONCOLOR 2x4 to 1x2: 3 7
+pick StretchBlt top-down into 24 bits COLORONCOLOR 8x1 to 4x1: 1 3 5 7
+pick StretchBlt top-down into 24 bits BLACKONWHITE 1x2 to 1x1: 0
+pick StretchBlt top-down into 24 bits BLACKONWHITE 2x1 to 1x1: 0
+pick StretchBlt top-down into 24 bits BLACKONWHITE 4x2 to 2x1: 0145 2367
+pick StretchBlt top-down into 24 bits BLACKONWHITE 2x2 to 1x1: 0
+pick StretchBlt top-down into 24 bits BLACKONWHITE 1x3 to 1x2: 0 1
+pick StretchBlt top-down into 24 bits BLACKONWHITE 2x3 to 1x2: 0 2
+pick StretchBlt top-down into 24 bits BLACKONWHITE 4x2 to 2x2: 01 23 45 67
+pick StretchBlt top-down into 24 bits BLACKONWHITE 4x2 to 4x1: 0 1 2 3
+pick StretchBlt top-down into 24 bits BLACKONWHITE 1x4 to 1x2: 01 23
+pick StretchBlt top-down into 24 bits BLACKONWHITE 2x4 to 1x2: 0123 4567
+pick StretchBlt top-down into 24 bits BLACKONWHITE 8x1 to 4x1: 01 23 45 67
+pick StretchBlt bottom-up into 24 bits COLORONCOLOR 1x2 to 1x1: 0
+pick StretchBlt bottom-up into 24 bits COLORONCOLOR 2x1 to 1x1: 0
+pick StretchBlt bottom-up into 24 bits COLORONCOLOR 4x2 to 2x1: 5 7
+pick StretchBlt bottom-up into 24 bits COLORONCOLOR 2x2 to 1x1: 0
+pick StretchBlt bottom-up into 24 bits COLORONCOLOR 1x3 to 1x2: 0 1
+pick StretchBlt bottom-up into 24 bits COLORONCOLOR 2x3 to 1x2: 0 2
+pick StretchBlt bottom-up into 24 bits COLORONCOLOR 4x2 to 2x2: 1 3 5 7
+pick StretchBlt bottom-up into 24 bits COLORONCOLOR 4x2 to 4x1: 0 1 2 3
+pick StretchBlt bottom-up into 24 bits COLORONCOLOR 1x4 to 1x2: 1 3
+pick StretchBlt bottom-up into 24 bits COLORONCOLOR 2x4 to 1x2: 3 7
+pick StretchBlt bottom-up into 24 bits COLORONCOLOR 8x1 to 4x1: 1 3 5 7
+pick StretchBlt bottom-up into 24 bits BLACKONWHITE 1x2 to 1x1: 0
+pick StretchBlt bottom-up into 24 bits BLACKONWHITE 2x1 to 1x1: 0
+pick StretchBlt bottom-up into 24 bits BLACKONWHITE 4x2 to 2x1: 0145 2367
+pick StretchBlt bottom-up into 24 bits BLACKONWHITE 2x2 to 1x1: 0
+pick StretchBlt bottom-up into 24 bits BLACKONWHITE 1x3 to 1x2: 0 1
+pick StretchBlt bottom-up into 24 bits BLACKONWHITE 2x3 to 1x2: 0 2
+pick StretchBlt bottom-up into 24 bits BLACKONWHITE 4x2 to 2x2: 01 23 45 67
+pick StretchBlt bottom-up into 24 bits BLACKONWHITE 4x2 to 4x1: 0 1 2 3
+pick StretchBlt bottom-up into 24 bits BLACKONWHITE 1x4 to 1x2: 01 23
+pick StretchBlt bottom-up into 24 bits BLACKONWHITE 2x4 to 1x2: 0123 4567
+pick StretchBlt bottom-up into 24 bits BLACKONWHITE 8x1 to 4x1: 01 23 45 67
+pick StretchDIBits top-down into 24 bits COLORONCOLOR 1x2 to 1x1: 0
+pick StretchDIBits top-down into 24 bits COLORONCOLOR 2x1 to 1x1: 0
+pick StretchDIBits top-down into 24 bits COLORONCOLOR 4x2 to 2x1: 5 7
+pick StretchDIBits top-down into 24 bits COLORONCOLOR 2x2 to 1x1: 0
+pick StretchDIBits top-down into 24 bits COLORONCOLOR 1x3 to 1x2: 0 1
+pick StretchDIBits top-down into 24 bits COLORONCOLOR 2x3 to 1x2: 0 2
+pick StretchDIBits top-down into 24 bits COLORONCOLOR 4x2 to 2x2: 1 3 5 7
+pick StretchDIBits top-down into 24 bits COLORONCOLOR 4x2 to 4x1: 0 1 2 3
+pick StretchDIBits top-down into 24 bits COLORONCOLOR 1x4 to 1x2: 1 3
+pick StretchDIBits top-down into 24 bits COLORONCOLOR 2x4 to 1x2: 3 7
+pick StretchDIBits top-down into 24 bits COLORONCOLOR 8x1 to 4x1: 1 3 5 7
+pick StretchDIBits top-down into 24 bits BLACKONWHITE 1x2 to 1x1: 0
+pick StretchDIBits top-down into 24 bits BLACKONWHITE 2x1 to 1x1: 0
+pick StretchDIBits top-down into 24 bits BLACKONWHITE 4x2 to 2x1: 0145 2367
+pick StretchDIBits top-down into 24 bits BLACKONWHITE 2x2 to 1x1: 0
+pick StretchDIBits top-down into 24 bits BLACKONWHITE 1x3 to 1x2: 0 1
+pick StretchDIBits top-down into 24 bits BLACKONWHITE 2x3 to 1x2: 0 2
+pick StretchDIBits top-down into 24 bits BLACKONWHITE 4x2 to 2x2: 01 23 45 67
+pick StretchDIBits top-down into 24 bits BLACKONWHITE 4x2 to 4x1: 0 1 2 3
+pick StretchDIBits top-down into 24 bits BLACKONWHITE 1x4 to 1x2: 01 23
+pick StretchDIBits top-down into 24 bits BLACKONWHITE 2x4 to 1x2: 0123 4567
+pick StretchDIBits top-down into 24 bits BLACKONWHITE 8x1 to 4x1: 01 23 45 67
+pick StretchDIBits bottom-up into 24 bits COLORONCOLOR 1x2 to 1x1: 0
+pick StretchDIBits bottom-up into 24 bits COLORONCOLOR 2x1 to 1x1: 0
+pick StretchDIBits bottom-up into 24 bits COLORONCOLOR 4x2 to 2x1: 5 7
+pick StretchDIBits bottom-up into 24 bits COLORONCOLOR 2x2 to 1x1: 0
+pick StretchDIBits bottom-up into 24 bits COLORONCOLOR 1x3 to 1x2: 0 1
+pick StretchDIBits bottom-up into 24 bits COLORONCOLOR 2x3 to 1x2: 0 2
+pick StretchDIBits bottom-up into 24 bits COLORONCOLOR 4x2 to 2x2: 1 3 5 7
+pick StretchDIBits bottom-up into 24 bits COLORONCOLOR 4x2 to 4x1: 0 1 2 3
+pick StretchDIBits bottom-up into 24 bits COLORONCOLOR 1x4 to 1x2: 1 3
+pick StretchDIBits bottom-up into 24 bits COLORONCOLOR 2x4 to 1x2: 3 7
+pick StretchDIBits bottom-up into 24 bits COLORONCOLOR 8x1 to 4x1: 1 3 5 7
+pick StretchDIBits bottom-up into 24 bits BLACKONWHITE 1x2 to 1x1: 0
+pick StretchDIBits bottom-up into 24 bits BLACKONWHITE 2x1 to 1x1: 0
+pick StretchDIBits bottom-up into 24 bits BLACKONWHITE 4x2 to 2x1: 0145 2367
+pick StretchDIBits bottom-up into 24 bits BLACKONWHITE 2x2 to 1x1: 0
+pick StretchDIBits bottom-up into 24 bits BLACKONWHITE 1x3 to 1x2: 0 1
+pick StretchDIBits bottom-up into 24 bits BLACKONWHITE 2x3 to 1x2: 0 2
+pick StretchDIBits bottom-up into 24 bits BLACKONWHITE 4x2 to 2x2: 01 23 45 67
+pick StretchDIBits bottom-up into 24 bits BLACKONWHITE 4x2 to 4x1: 0 1 2 3
+pick StretchDIBits bottom-up into 24 bits BLACKONWHITE 1x4 to 1x2: 01 23
+pick StretchDIBits bottom-up into 24 bits BLACKONWHITE 2x4 to 1x2: 0123 4567
+pick StretchDIBits bottom-up into 24 bits BLACKONWHITE 8x1 to 4x1: 01 23 45 67
+pick StretchBlt top-down into 8 bits COLORONCOLOR 1x2 to 1x1: 01
+pick StretchBlt top-down into 8 bits COLORONCOLOR 2x1 to 1x1: 01
+pick StretchBlt top-down into 8 bits COLORONCOLOR 4x2 to 2x1: 015 017
+pick StretchBlt top-down into 8 bits COLORONCOLOR 2x2 to 1x1: 01
+pick StretchBlt top-down into 8 bits COLORONCOLOR 1x3 to 1x2: 01 01
+pick StretchBlt top-down into 8 bits COLORONCOLOR 2x3 to 1x2: 01 01
+pick StretchBlt top-down into 8 bits COLORONCOLOR 4x2 to 2x2: 01 013 015 017
+pick StretchBlt top-down into 8 bits COLORONCOLOR 4x2 to 4x1: 01 01 01 013
+pick StretchBlt top-down into 8 bits COLORONCOLOR 1x4 to 1x2: 01 013
+pick StretchBlt top-down into 8 bits COLORONCOLOR 2x4 to 1x2: 013 017
+pick StretchBlt top-down into 8 bits COLORONCOLOR 8x1 to 4x1: 01 013 015 017
+pick StretchBlt top-down into 8 bits BLACKONWHITE 1x2 to 1x1: 01
+pick StretchBlt top-down into 8 bits BLACKONWHITE 2x1 to 1x1: 01
+pick StretchBlt top-down into 8 bits BLACKONWHITE 4x2 to 2x1: 0145 01367
+pick StretchBlt top-down into 8 bits BLACKONWHITE 2x2 to 1x1: 01
+pick StretchBlt top-down into 8 bits BLACKONWHITE 1x3 to 1x2: 01 01
+pick StretchBlt top-down into 8 bits BLACKONWHITE 2x3 to 1x2: 01 01
+pick StretchBlt top-down into 8 bits BLACKONWHITE 4x2 to 2x2: 01 013 0145 0167
+pick StretchBlt top-down into 8 bits BLACKONWHITE 4x2 to 4x1: 01 01 01 013
+pick StretchBlt top-down into 8 bits BLACKONWHITE 1x4 to 1x2: 01 013
+pick StretchBlt top-down into 8 bits BLACKONWHITE 2x4 to 1x2: 013 014567
+pick StretchBlt top-down into 8 bits BLACKONWHITE 8x1 to 4x1: 01 013 0145 0167
+pick StretchBlt bottom-up into 8 bits COLORONCOLOR 1x2 to 1x1: 01
+pick StretchBlt bottom-up into 8 bits COLORONCOLOR 2x1 to 1x1: 01
+pick StretchBlt bottom-up into 8 bits COLORONCOLOR 4x2 to 2x1: 015 017
+pick StretchBlt bottom-up into 8 bits COLORONCOLOR 2x2 to 1x1: 01
+pick StretchBlt bottom-up into 8 bits COLORONCOLOR 1x3 to 1x2: 01 01
+pick StretchBlt bottom-up into 8 bits COLORONCOLOR 2x3 to 1x2: 01 01
+pick StretchBlt bottom-up into 8 bits COLORONCOLOR 4x2 to 2x2: 01 013 015 017
+pick StretchBlt bottom-up into 8 bits COLORONCOLOR 4x2 to 4x1: 01 01 01 013
+pick StretchBlt bottom-up into 8 bits COLORONCOLOR 1x4 to 1x2: 01 013
+pick StretchBlt bottom-up into 8 bits COLORONCOLOR 2x4 to 1x2: 013 017
+pick StretchBlt bottom-up into 8 bits COLORONCOLOR 8x1 to 4x1: 01 013 015 017
+pick StretchBlt bottom-up into 8 bits BLACKONWHITE 1x2 to 1x1: 01
+pick StretchBlt bottom-up into 8 bits BLACKONWHITE 2x1 to 1x1: 01
+pick StretchBlt bottom-up into 8 bits BLACKONWHITE 4x2 to 2x1: 0145 01367
+pick StretchBlt bottom-up into 8 bits BLACKONWHITE 2x2 to 1x1: 01
+pick StretchBlt bottom-up into 8 bits BLACKONWHITE 1x3 to 1x2: 01 01
+pick StretchBlt bottom-up into 8 bits BLACKONWHITE 2x3 to 1x2: 01 01
+pick StretchBlt bottom-up into 8 bits BLACKONWHITE 4x2 to 2x2: 01 013 0145 0167
+pick StretchBlt bottom-up into 8 bits BLACKONWHITE 4x2 to 4x1: 01 01 01 013
+pick StretchBlt bottom-up into 8 bits BLACKONWHITE 1x4 to 1x2: 01 013
+pick StretchBlt bottom-up into 8 bits BLACKONWHITE 2x4 to 1x2: 013 014567
+pick StretchBlt bottom-up into 8 bits BLACKONWHITE 8x1 to 4x1: 01 013 0145 0167
+pick StretchDIBits top-down into 8 bits COLORONCOLOR 1x2 to 1x1: 01
+pick StretchDIBits top-down into 8 bits COLORONCOLOR 2x1 to 1x1: 01
+pick StretchDIBits top-down into 8 bits COLORONCOLOR 4x2 to 2x1: 015 017
+pick StretchDIBits top-down into 8 bits COLORONCOLOR 2x2 to 1x1: 01
+pick StretchDIBits top-down into 8 bits COLORONCOLOR 1x3 to 1x2: 01 01
+pick StretchDIBits top-down into 8 bits COLORONCOLOR 2x3 to 1x2: 01 01
+pick StretchDIBits top-down into 8 bits COLORONCOLOR 4x2 to 2x2: 01 013 015 017
+pick StretchDIBits top-down into 8 bits COLORONCOLOR 4x2 to 4x1: 01 01 01 013
+pick StretchDIBits top-down into 8 bits COLORONCOLOR 1x4 to 1x2: 01 013
+pick StretchDIBits top-down into 8 bits COLORONCOLOR 2x4 to 1x2: 013 017
+pick StretchDIBits top-down into 8 bits COLORONCOLOR 8x1 to 4x1: 01 013 015 017
+pick StretchDIBits top-down into 8 bits BLACKONWHITE 1x2 to 1x1: 01
+pick StretchDIBits top-down into 8 bits BLACKONWHITE 2x1 to 1x1: 01
+pick StretchDIBits top-down into 8 bits BLACKONWHITE 4x2 to 2x1: 0145 01367
+pick StretchDIBits top-down into 8 bits BLACKONWHITE 2x2 to 1x1: 01
+pick StretchDIBits top-down into 8 bits BLACKONWHITE 1x3 to 1x2: 01 01
+pick StretchDIBits top-down into 8 bits BLACKONWHITE 2x3 to 1x2: 01 01
+pick StretchDIBits top-down into 8 bits BLACKONWHITE 4x2 to 2x2: 01 013 0145 0167
+pick StretchDIBits top-down into 8 bits BLACKONWHITE 4x2 to 4x1: 01 01 01 013
+pick StretchDIBits top-down into 8 bits BLACKONWHITE 1x4 to 1x2: 01 013
+pick StretchDIBits top-down into 8 bits BLACKONWHITE 2x4 to 1x2: 013 014567
+pick StretchDIBits top-down into 8 bits BLACKONWHITE 8x1 to 4x1: 01 013 0145 0167
+pick StretchDIBits bottom-up into 8 bits COLORONCOLOR 1x2 to 1x1: 01
+pick StretchDIBits bottom-up into 8 bits COLORONCOLOR 2x1 to 1x1: 01
+pick StretchDIBits bottom-up into 8 bits COLORONCOLOR 4x2 to 2x1: 015 017
+pick StretchDIBits bottom-up into 8 bits COLORONCOLOR 2x2 to 1x1: 01
+pick StretchDIBits bottom-up into 8 bits COLORONCOLOR 1x3 to 1x2: 01 01
+pick StretchDIBits bottom-up into 8 bits COLORONCOLOR 2x3 to 1x2: 01 01
+pick StretchDIBits bottom-up into 8 bits COLORONCOLOR 4x2 to 2x2: 01 013 015 017
+pick StretchDIBits bottom-up into 8 bits COLORONCOLOR 4x2 to 4x1: 01 01 01 013
+pick StretchDIBits bottom-up into 8 bits COLORONCOLOR 1x4 to 1x2: 01 013
+pick StretchDIBits bottom-up into 8 bits COLORONCOLOR 2x4 to 1x2: 013 017
+pick StretchDIBits bottom-up into 8 bits COLORONCOLOR 8x1 to 4x1: 01 013 015 017
+pick StretchDIBits bottom-up into 8 bits BLACKONWHITE 1x2 to 1x1: 01
+pick StretchDIBits bottom-up into 8 bits BLACKONWHITE 2x1 to 1x1: 01
+pick StretchDIBits bottom-up into 8 bits BLACKONWHITE 4x2 to 2x1: 0145 01367
+pick StretchDIBits bottom-up into 8 bits BLACKONWHITE 2x2 to 1x1: 01
+pick StretchDIBits bottom-up into 8 bits BLACKONWHITE 1x3 to 1x2: 01 01
+pick StretchDIBits bottom-up into 8 bits BLACKONWHITE 2x3 to 1x2: 01 01
+pick StretchDIBits bottom-up into 8 bits BLACKONWHITE 4x2 to 2x2: 01 013 0145 0167
+pick StretchDIBits bottom-up into 8 bits BLACKONWHITE 4x2 to 4x1: 01 01 01 013
+pick StretchDIBits bottom-up into 8 bits BLACKONWHITE 1x4 to 1x2: 01 013
+pick StretchDIBits bottom-up into 8 bits BLACKONWHITE 2x4 to 1x2: 013 014567
+pick StretchDIBits bottom-up into 8 bits BLACKONWHITE 8x1 to 4x1: 01 013 0145 0167
+pick more section to section COLORONCOLOR 1x2 to 1x1: 0
+pick more section to section COLORONCOLOR 2x1 to 1x1: 0
+pick more section to section COLORONCOLOR 4x2 to 2x1: 5 7
+pick more section to section COLORONCOLOR 2x2 to 1x1: 0
+pick more section to section COLORONCOLOR 1x3 to 1x2: 0 1
+pick more section to section COLORONCOLOR 2x3 to 1x2: 0 2
+pick more section to section COLORONCOLOR 4x2 to 2x2: 1 3 5 7
+pick more section to section COLORONCOLOR 4x2 to 4x1: 0 1 2 3
+pick more section to section COLORONCOLOR 1x4 to 1x2: 1 3
+pick more section to section COLORONCOLOR 2x4 to 1x2: 3 7
+pick more section to section COLORONCOLOR 8x1 to 4x1: 1 3 5 7
+pick more section to section COLORONCOLOR 2x2 to 4x1: 2 2 3 3
+pick more section to section COLORONCOLOR 2x2 to 3x1: 0 1 1
+pick more section to section COLORONCOLOR 4x2 to 2x3: 1 3 5 7 5 7
+pick more section to section COLORONCOLOR 2x2 to 1x3: 0 2 2
+pick more section to section COLORONCOLOR 3x2 to 2x1: 0 1
+pick more section to section COLORONCOLOR 4x2 to 3x1: 0 1 2
+pick more section to section COLORONCOLOR 4x2 to 1x1: 7
+pick more section to section COLORONCOLOR 2x3 to 1x1: 5
+pick more section to section COLORONCOLOR 2x2 to 1x2: 0 2
+pick more section to section COLORONCOLOR 4x2 to 2x4: 1 3 1 3 5 7 5 7
+pick more section to section COLORONCOLOR 2x4 to 4x2: 2 2 3 3 6 6 7 7
+pick more section to section COLORONCOLOR 2x4 to 3x2: 2 2 3 6 6 7
+pick more section to section COLORONCOLOR 2x3 to 3x2: 0 1 1 2 3 3
+pick more section to section COLORONCOLOR 1x2 to 2x1: 0 0
+pick more section to section COLORONCOLOR 2x1 to 1x2: 0 0
+pick more section to section BLACKONWHITE 1x2 to 1x1: 0
+pick more section to section BLACKONWHITE 2x1 to 1x1: 0
+pick more section to section BLACKONWHITE 4x2 to 2x1: 0145 2367
+pick more section to section BLACKONWHITE 2x2 to 1x1: 0
+pick more section to section BLACKONWHITE 1x3 to 1x2: 0 1
+pick more section to section BLACKONWHITE 2x3 to 1x2: 0 2
+pick more section to section BLACKONWHITE 4x2 to 2x2: 01 23 45 67
+pick more section to section BLACKONWHITE 4x2 to 4x1: 0 1 2 3
+pick more section to section BLACKONWHITE 1x4 to 1x2: 01 23
+pick more section to section BLACKONWHITE 2x4 to 1x2: 0123 4567
+pick more section to section BLACKONWHITE 8x1 to 4x1: 01 23 45 67
+pick more section to section BLACKONWHITE 2x2 to 4x1: 02 02 13 13
+pick more section to section BLACKONWHITE 2x2 to 3x1: 0 1 1
+pick more section to section BLACKONWHITE 4x2 to 2x3: 01 23 45 67 45 67
+pick more section to section BLACKONWHITE 2x2 to 1x3: 0 2 2
+pick more section to section BLACKONWHITE 3x2 to 2x1: 0 1
+pick more section to section BLACKONWHITE 4x2 to 3x1: 0 1 2
+pick more section to section BLACKONWHITE 4x2 to 1x1: 01234567
+pick more section to section BLACKONWHITE 2x3 to 1x1: 012345
+pick more section to section BLACKONWHITE 2x2 to 1x2: 0 2
+pick more section to section BLACKONWHITE 4x2 to 2x4: 01 23 01 23 45 67 45 67
+pick more section to section BLACKONWHITE 2x4 to 4x2: 02 02 13 13 46 46 57 57
+pick more section to section BLACKONWHITE 2x4 to 3x2: 02 02 13 46 46 57
+pick more section to section BLACKONWHITE 2x3 to 3x2: 0 1 1 2 3 3
+pick more section to section BLACKONWHITE 1x2 to 2x1: 0 0
+pick more section to section BLACKONWHITE 2x1 to 1x2: 0 0
+ChangeDisplaySettings to 8 bits: 0, now 8
+fill palette realized: fill colours kept 236, ours at -1 -1 -1 -1, messages 1
+palette metafile into the window: 1 err 0 pixel 808080
+after it: fill colours kept 236, ours at -1 -1 -1 -1, messages 0
+fill palette realized: fill colours kept 236, ours at -1 -1 -1 -1, messages 0
+palette metafile into a memory DC: 1 err 0 pixel F3550C
+after it: fill colours kept 236, ours at -1 -1 -1 -1, messages 0
+fill palette realized: fill colours kept 236, ours at -1 -1 -1 -1, messages 0
+palette metafile into the printer: 1 err 0 pixel FFFFFFFF
+after it: fill colours kept 236, ours at -1 -1 -1 -1, messages 0
+fill palette realized: fill colours kept 236, ours at -1 -1 -1 -1, messages 0
+API SelectPalette TRUE, RealizePalette: 3
+after it: fill colours kept 236, ours at -1 -1 -1 -1, messages 0
+fill palette realized: fill colours kept 236, ours at -1 -1 -1 -1, messages 0
+API SelectPalette FALSE, RealizePalette: 4
+after it: fill colours kept 232, ours at 10 11 12 13, messages 1
+printer Probe printer: DC 1 bits 1 planes 1
+first BitBlt from a printer into a bottom-up section (its DC 1): 0 err 0, then StretchDIBits 5 by 2 87
+first StretchBlt from a printer at another size into a bottom-up section (its DC 1): 0 err 0, then StretchDIBits 5 by 2 87
+first StretchBlt from a printer mirrored into a bottom-up section (its DC 1): 0 err 0, then StretchDIBits 5 by 2 87
+first StretchBlt from a printer at its size into a bottom-up section (its DC 1): 0 err 0, then StretchDIBits 5 by 2 87
+first StretchBlt from a printer shrinking into a bottom-up section (its DC 1): 0 err 0, then StretchDIBits 5 by 2 87
+first StretchBlt from a printer across only into a bottom-up section (its DC 1): 0 err 0, then StretchDIBits 5 by 2 87
+first BitBlt from a printer into a top-down section (its DC 1): 0 err 0, then StretchDIBits 5 by 2 87
+first StretchBlt from a printer at another size into a top-down section (its DC 1): 0 err 0, then StretchDIBits 5 by 2 87
+first StretchBlt from a printer mirrored into a top-down section (its DC 1): 0 err 0, then StretchDIBits 5 by 2 87
+first StretchBlt from a printer at its size into a top-down section (its DC 1): 0 err 0, then StretchDIBits 5 by 2 87
+first StretchBlt from a printer shrinking into a top-down section (its DC 1): 0 err 0, then StretchDIBits 5 by 2 87
+first StretchBlt from a printer across only into a top-down section (its DC 1): 0 err 0, then StretchDIBits 5 by 2 87
+first BitBlt from a printer into a bitmap (its DC 1): 0 err 0, then StretchDIBits 5 by 2 0
+first StretchBlt from a printer at another size into a bitmap (its DC 1): 1 err 0, then StretchDIBits 5 by 2 0
+first StretchBlt from a printer mirrored into a bitmap (its DC 1): 0 err 0, then StretchDIBits 5 by 2 87
+first StretchBlt from a printer at its size into a bitmap (its DC 1): 0 err 0, then StretchDIBits 5 by 2 0
+first StretchBlt from a printer shrinking into a bitmap (its DC 1): 1 err 0, then StretchDIBits 5 by 2 0
+first StretchBlt from a printer across only into a bitmap (its DC 1): 1 err 0, then StretchDIBits 5 by 2 0
+first BitBlt from a printer into a monochrome bitmap (its DC 1): 0 err 0, then StretchDIBits 5 by 2 0
+first StretchBlt from a printer at another size into a monochrome bitmap (its DC 1): 1 err 0, then StretchDIBits 5 by 2 0
+first StretchBlt from a printer mirrored into a monochrome bitmap (its DC 1): 0 err 0, then StretchDIBits 5 by 2 87
+first StretchBlt from a printer at its size into a monochrome bitmap (its DC 1): 0 err 0, then StretchDIBits 5 by 2 0
+first StretchBlt from a printer shrinking into a monochrome bitmap (its DC 1): 1 err 0, then StretchDIBits 5 by 2 0
+first StretchBlt from a printer across only into a monochrome bitmap (its DC 1): 1 err 0, then StretchDIBits 5 by 2 0
+first BitBlt from a printer into a section of 1 bits (its DC 1): 0 err 0, then StretchDIBits 5 by 2 87
+first StretchBlt from a printer at another size into a section of 1 bits (its DC 1): 0 err 0, then StretchDIBits 5 by 2 87
+first StretchBlt from a printer mirrored into a section of 1 bits (its DC 1): 0 err 0, then StretchDIBits 5 by 2 87
+first StretchBlt from a printer at its size into a section of 1 bits (its DC 1): 0 err 0, then StretchDIBits 5 by 2 87
+first StretchBlt from a printer shrinking into a section of 1 bits (its DC 1): 0 err 0, then StretchDIBits 5 by 2 87
+first StretchBlt from a printer across only into a section of 1 bits (its DC 1): 0 err 0, then StretchDIBits 5 by 2 87
+first BitBlt from a printer into a section of 8 bits (its DC 1): 0 err 0, then StretchDIBits 5 by 2 87
+first StretchBlt from a printer at another size into a section of 8 bits (its DC 1): 0 err 0, then StretchDIBits 5 by 2 87
+first StretchBlt from a printer mirrored into a section of 8 bits (its DC 1): 0 err 0, then StretchDIBits 5 by 2 87
+first StretchBlt from a printer at its size into a section of 8 bits (its DC 1): 0 err 0, then StretchDIBits 5 by 2 87
+first StretchBlt from a printer shrinking into a section of 8 bits (its DC 1): 0 err 0, then StretchDIBits 5 by 2 87
+first StretchBlt from a printer across only into a section of 8 bits (its DC 1): 0 err 0, then StretchDIBits 5 by 2 87
+first BitBlt from a printer into a section of 16 bits (its DC 1): 0 err 0, then StretchDIBits 5 by 2 87
+first StretchBlt from a printer at another size into a section of 16 bits (its DC 1): 0 err 0, then StretchDIBits 5 by 2 87
+first StretchBlt from a printer mirrored into a section of 16 bits (its DC 1): 0 err 0, then StretchDIBits 5 by 2 87
+first StretchBlt from a printer at its size into a section of 16 bits (its DC 1): 0 err 0, then StretchDIBits 5 by 2 87
+first StretchBlt from a printer shrinking into a section of 16 bits (its DC 1): 0 err 0, then StretchDIBits 5 by 2 87
+first StretchBlt from a printer across only into a section of 16 bits (its DC 1): 0 err 0, then StretchDIBits 5 by 2 87
+first BitBlt from a printer into a section of 32 bits (its DC 1): 0 err 0, then StretchDIBits 5 by 2 87
+first StretchBlt from a printer at another size into a section of 32 bits (its DC 1): 0 err 0, then StretchDIBits 5 by 2 87
+first StretchBlt from a printer mirrored into a section of 32 bits (its DC 1): 0 err 0, then StretchDIBits 5 by 2 87
+first StretchBlt from a printer at its size into a section of 32 bits (its DC 1): 0 err 0, then StretchDIBits 5 by 2 87
+first StretchBlt from a printer shrinking into a section of 32 bits (its DC 1): 0 err 0, then StretchDIBits 5 by 2 87
+first StretchBlt from a printer across only into a section of 32 bits (its DC 1): 0 err 0, then StretchDIBits 5 by 2 87
+pixels after BitBlt from a printer into a bottom-up section: on black 0 000000, on white 0 FFFFFF
+pixels after StretchBlt from a printer at another size into a bottom-up section: on black 0 000000, on white 0 FFFFFF
+pixels after StretchBlt from a printer mirrored into a bottom-up section: on black 0 000000, on white 0 FFFFFF
+pixels after BitBlt from a printer into a top-down section: on black 0 000000, on white 0 FFFFFF
+pixels after StretchBlt from a printer at another size into a top-down section: on black 0 000000, on white 0 FFFFFF
+pixels after StretchBlt from a printer mirrored into a top-down section: on black 0 000000, on white 0 FFFFFF
+pixels after BitBlt from a printer into a bitmap: on black 0 000000, on white 0 FFFFFF
+pixels after StretchBlt from a printer at another size into a bitmap: on black 1 000000, on white 1 000000
+pixels after StretchBlt from a printer mirrored into a bitmap: on black 0 000000, on white 0 FFFFFF
+pixels after BitBlt from a printer into a monochrome bitmap: on black 0 000000, on white 0 FFFFFF
+pixels after StretchBlt from a printer at another size into a monochrome bitmap: on black 1 000000, on white 1 000000
+pixels after StretchBlt from a printer mirrored into a monochrome bitmap: on black 0 000000, on white 0 FFFFFF
+pixels after StretchBlt from a printer at another size, NOTSRCCOPY, into a bitmap: on black 1 FFFFFF, on white 1 FFFFFF
+pixels after StretchBlt from a printer at another size, SRCINVERT, into a bitmap: on black 1 000000, on white 1 FFFFFF
+pixels after StretchBlt from a printer at another size, SRCPAINT, into a bitmap: on black 1 000000, on white 1 FFFFFF
+pixels after StretchBlt from a printer at another size, SRCCOPY, text red, background green, into a bitmap: on black 1 0000FF, on white 1 0000FF
+pixels after StretchBlt from a printer at another size, NOTSRCCOPY, into a monochrome bitmap: on black 1 FFFFFF, on white 1 FFFFFF
+pixels after StretchBlt from a printer at another size, SRCINVERT, into a monochrome bitmap: on black 1 000000, on white 1 FFFFFF
+pixels after StretchBlt from a printer at another size, SRCPAINT, into a monochrome bitmap: on black 1 000000, on white 1 FFFFFF
+pixels after StretchBlt from a printer at another size, SRCCOPY, text red, background green, into a monochrome bitmap: on black 1 000000, on white 1 000000
+BitBlt from a printer into a display DC: 0 err 00
+StretchBlt at another size from a printer into a display DC: 0 err 00
+StretchBlt mirrored from a printer into a display DC: 0 err 00
+BitBlt from a printer into another DC of it: 1 err 00
+StretchBlt at another size from a printer into another DC of it: 1 err 00
+StretchBlt mirrored from a printer into another DC of it: 1 err 00
+BitBlt from a printer into a memory DC compatible with it: 1 err 0, then StretchDIBits 5 by 2 0
+StretchBlt at another size from a printer into a memory DC compatible with it: 1 err 0, then StretchDIBits 5 by 2 0
+StretchBlt mirrored from a printer into a memory DC compatible with it: 1 err 0, then StretchDIBits 5 by 2 0
+first BitBlt from a deleted printer DC into a bottom-up section: 0 err 0, then StretchDIBits 5 by 2 0
+first StretchBlt at another size from a deleted printer DC into a bottom-up section: 0 err 0, then StretchDIBits 5 by 2 0
+first StretchBlt mirrored from a deleted printer DC into a bottom-up section: 0 err 0, then StretchDIBits 5 by 2 0
+first BitBlt from a deleted printer DC into a top-down section: 0 err 0, then StretchDIBits 5 by 2 0
+first StretchBlt at another size from a deleted printer DC into a top-down section: 0 err 0, then StretchDIBits 5 by 2 0
+first StretchBlt mirrored from a deleted printer DC into a top-down section: 0 err 0, then StretchDIBits 5 by 2 0
+first BitBlt from a deleted printer DC into a bitmap: 0 err 0, then StretchDIBits 5 by 2 0
+first StretchBlt at another size from a deleted printer DC into a bitmap: 0 err 0, then StretchDIBits 5 by 2 0
+first StretchBlt mirrored from a deleted printer DC into a bitmap: 0 err 0, then StretchDIBits 5 by 2 0
+first BitBlt from a deleted printer DC into a monochrome bitmap: 0 err 0, then StretchDIBits 5 by 2 0
+first StretchBlt at another size from a deleted printer DC into a monochrome bitmap: 0 err 0, then StretchDIBits 5 by 2 0
+first StretchBlt mirrored from a deleted printer DC into a monochrome bitmap: 0 err 0, then StretchDIBits 5 by 2 0
+BitBlt from a printer into its own DC: 1 err 0
+StretchBlt at another size from a printer into its own DC: 1 err 0
+StretchBlt mirrored from a printer into its own DC: 1 err 0
+BitBlt from a printer into a window: 0 err 0
+StretchBlt at another size from a printer into a window: 0 err 0
+StretchBlt mirrored from a printer into a window: 0 err 0
+printer rops 0: 00000042 text 000000 bk FFFFFF: on 000000 1 000000 000000 (000000) on FFFFFF 1 000000 000000 (FFFFFF) on 0000FF 1 000000 000000 (0000FF) on 808080 1 000000 000000 (808080)
+printer rops 0: 001100A6 text 000000 bk FFFFFF: on 000000 1 FFFFFF FFFFFF (000000) on FFFFFF 1 000000 000000 (FFFFFF) on 0000FF 1 808000 808000 (0000FF) on 808080 1 C0C0C0 C0C0C0 (808080)
+printer rops 0: 00330008 text 000000 bk FFFFFF: on 000000 1 FFFFFF FFFFFF (000000) on FFFFFF 1 FFFFFF FFFFFF (FFFFFF) on 0000FF 1 FFFFFF FFFFFF (0000FF) on 808080 1 FFFFFF FFFFFF (808080)
+printer rops 0: 00440328 text 000000 bk FFFFFF: on 000000 1 000000 000000 (000000) on FFFFFF 1 000000 000000 (FFFFFF) on 0000FF 1 000000 000000 (0000FF) on 808080 1 000000 000000 (808080)
+printer rops 0: 00550009 text 000000 bk FFFFFF: on 000000 1 FFFFFF FFFFFF (000000) on FFFFFF 1 000000 000000 (FFFFFF) on 0000FF 1 808000 808000 (0000FF) on 808080 1 C0C0C0 C0C0C0 (808080)
+printer rops 0: 00660046 text 000000 bk FFFFFF: on 000000 1 000000 000000 (000000) on FFFFFF 1 FFFFFF FFFFFF (FFFFFF) on 0000FF 1 0000FF 0000FF (0000FF) on 808080 1 808080 808080 (808080)
+printer rops 0: 008800C6 text 000000 bk FFFFFF: on 000000 1 000000 000000 (000000) on FFFFFF 1 000000 000000 (FFFFFF) on 0000FF 1 000000 000000 (0000FF) on 808080 1 000000 000000 (808080)
+printer rops 0: 00BB0226 text 000000 bk FFFFFF: on 000000 1 FFFFFF FFFFFF (000000) on FFFFFF 1 FFFFFF FFFFFF (FFFFFF) on 0000FF 1 FFFFFF FFFFFF (0000FF) on 808080 1 FFFFFF FFFFFF (808080)
+printer rops 0: 00CC0020 text 000000 bk FFFFFF: on 000000 1 000000 000000 (000000) on FFFFFF 1 000000 000000 (FFFFFF) on 0000FF 1 000000 000000 (0000FF) on 808080 1 000000 000000 (808080)
+printer rops 0: 00EE0086 text 000000 bk FFFFFF: on 000000 1 000000 000000 (000000) on FFFFFF 1 FFFFFF FFFFFF (FFFFFF) on 0000FF 1 0000FF 0000FF (0000FF) on 808080 1 808080 808080 (808080)
+printer rops 0: 00FF0062 text 000000 bk FFFFFF: on 000000 1 FFFFFF FFFFFF (000000) on FFFFFF 1 FFFFFF FFFFFF (FFFFFF) on 0000FF 1 FFFFFF FFFFFF (0000FF) on 808080 1 FFFFFF FFFFFF (808080)
+printer rops 0: 00000042 text 0000FF bk 00FF00: on 000000 1 000000 000000 (000000) on FFFFFF 1 000000 000000 (FFFFFF) on 0000FF 1 000000 000000 (0000FF) on 808080 1 000000 000000 (808080)
+printer rops 0: 001100A6 text 0000FF bk 00FF00: on 000000 1 808000 808000 (000000) on FFFFFF 1 000000 000000 (FFFFFF) on 0000FF 1 808000 808000 (0000FF) on 808080 1 808000 808000 (808080)
+printer rops 0: 00330008 text 0000FF bk 00FF00: on 000000 1 808000 808000 (000000) on FFFFFF 1 808000 808000 (FFFFFF) on 0000FF 1 808000 808000 (0000FF) on 808080 1 808000 808000 (808080)
+printer rops 0: 00440328 text 0000FF bk 00FF00: on 000000 1 0000FF 0000FF (000000) on FFFFFF 1 000000 000000 (FFFFFF) on 0000FF 1 000000 000000 (0000FF) on 808080 1 000080 000080 (808080)
+printer rops 0: 00550009 text 0000FF bk 00FF00: on 000000 1 FFFFFF FFFFFF (000000) on FFFFFF 1 000000 000000 (FFFFFF) on 0000FF 1 808000 808000 (0000FF) on 808080 1 C0C0C0 C0C0C0 (808080)
+printer rops 0: 00660046 text 0000FF bk 00FF00: on 000000 1 0000FF 0000FF (000000) on FFFFFF 1 808000 808000 (FFFFFF) on 0000FF 1 000000 000000 (0000FF) on 808080 1 000080 000080 (808080)
+printer rops 0: 008800C6 text 0000FF bk 00FF00: on 000000 1 000000 000000 (000000) on FFFFFF 1 0000FF 0000FF (FFFFFF) on 0000FF 1 0000FF 0000FF (0000FF) on 808080 1 808080 808080 (808080)
+printer rops 0: 00BB0226 text 0000FF bk 00FF00: on 000000 1 808000 808000 (000000) on FFFFFF 1 FFFFFF FFFFFF (FFFFFF) on 0000FF 1 FFFFFF FFFFFF (0000FF) on 808080 1 FFFF00 FFFF00 (808080)
+printer rops 0: 00CC0020 text 0000FF bk 00FF00: on 000000 1 0000FF 0000FF (000000) on FFFFFF 1 0000FF 0000FF (FFFFFF) on 0000FF 1 0000FF 0000FF (0000FF) on 808080 1 0000FF 0000FF (808080)
+printer rops 0: 00EE0086 text 0000FF bk 00FF00: on 000000 1 0000FF 0000FF (000000) on FFFFFF 1 FFFFFF FFFFFF (FFFFFF) on 0000FF 1 0000FF 0000FF (0000FF) on 808080 1 0000FF 0000FF (808080)
+printer rops 0: 00FF0062 text 0000FF bk 00FF00: on 000000 1 FFFFFF FFFFFF (000000) on FFFFFF 1 FFFFFF FFFFFF (FFFFFF) on 0000FF 1 FFFFFF FFFFFF (0000FF) on 808080 1 FFFFFF FFFFFF (808080)
+printer rops 0: 00000042 text FFFFFF bk 000000: on 000000 1 000000 000000 (000000) on FFFFFF 1 000000 000000 (FFFFFF) on 0000FF 1 000000 000000 (0000FF) on 808080 1 000000 000000 (808080)
+printer rops 0: 001100A6 text FFFFFF bk 000000: on 000000 1 000000 000000 (000000) on FFFFFF 1 000000 000000 (FFFFFF) on 0000FF 1 000000 000000 (0000FF) on 808080 1 000000 000000 (808080)
+printer rops 0: 00330008 text FFFFFF bk 000000: on 000000 1 000000 000000 (000000) on FFFFFF 1 000000 000000 (FFFFFF) on 0000FF 1 000000 000000 (0000FF) on 808080 1 000000 000000 (808080)
+printer rops 0: 00440328 text FFFFFF bk 000000: on 000000 1 FFFFFF FFFFFF (000000) on FFFFFF 1 000000 000000 (FFFFFF) on 0000FF 1 808000 808000 (0000FF) on 808080 1 C0C0C0 C0C0C0 (808080)
+printer rops 0: 00550009 text FFFFFF bk 000000: on 000000 1 FFFFFF FFFFFF (000000) on FFFFFF 1 000000 000000 (FFFFFF) on 0000FF 1 808000 808000 (0000FF) on 808080 1 C0C0C0 C0C0C0 (808080)
+printer rops 0: 00660046 text FFFFFF bk 000000: on 000000 1 FFFFFF FFFFFF (000000) on FFFFFF 1 000000 000000 (FFFFFF) on 0000FF 1 808000 808000 (0000FF) on 808080 1 C0C0C0 C0C0C0 (808080)
+printer rops 0: 008800C6 text FFFFFF bk 000000: on 000000 1 000000 000000 (000000) on FFFFFF 1 FFFFFF FFFFFF (FFFFFF) on 0000FF 1 0000FF 0000FF (0000FF) on 808080 1 808080 808080 (808080)
+printer rops 0: 00BB0226 text FFFFFF bk 000000: on 000000 1 000000 000000 (000000) on FFFFFF 1 FFFFFF FFFFFF (FFFFFF) on 0000FF 1 0000FF 0000FF (0000FF) on 808080 1 808080 808080 (808080)
+printer rops 0: 00CC0020 text FFFFFF bk 000000: on 000000 1 FFFFFF FFFFFF (000000) on FFFFFF 1 FFFFFF FFFFFF (FFFFFF) on 0000FF 1 FFFFFF FFFFFF (0000FF) on 808080 1 FFFFFF FFFFFF (808080)
+printer rops 0: 00EE0086 text FFFFFF bk 000000: on 000000 1 FFFFFF FFFFFF (000000) on FFFFFF 1 FFFFFF FFFFFF (FFFFFF) on 0000FF 1 FFFFFF FFFFFF (0000FF) on 808080 1 FFFFFF FFFFFF (808080)
+printer rops 0: 00FF0062 text FFFFFF bk 000000: on 000000 1 FFFFFF FFFFFF (000000) on FFFFFF 1 FFFFFF FFFFFF (FFFFFF) on 0000FF 1 FFFFFF FFFFFF (0000FF) on 808080 1 FFFFFF FFFFFF (808080)
+printer rops 1: 00000042 text 000000 bk FFFFFF: on 000000 1 000000 000000 (000000) on FFFFFF 1 000000 000000 (FFFFFF) on 0000FF 1 000000 000000 (0000FF) on 808080 1 000000 000000 (808080)
+printer rops 1: 001100A6 text 000000 bk FFFFFF: on 000000 1 FFFFFF FFFFFF (000000) on FFFFFF 1 000000 000000 (FFFFFF) on 0000FF 1 808000 808000 (0000FF) on 808080 1 C0C0C0 C0C0C0 (808080)
+printer rops 1: 00330008 text 000000 bk FFFFFF: on 000000 1 FFFFFF FFFFFF (000000) on FFFFFF 1 FFFFFF FFFFFF (FFFFFF) on 0000FF 1 FFFFFF FFFFFF (0000FF) on 808080 1 FFFFFF FFFFFF (808080)
+printer rops 1: 00440328 text 000000 bk FFFFFF: on 000000 1 000000 000000 (000000) on FFFFFF 1 000000 000000 (FFFFFF) on 0000FF 1 000000 000000 (0000FF) on 808080 1 000000 000000 (808080)
+printer rops 1: 00550009 text 000000 bk FFFFFF: on 000000 1 FFFFFF FFFFFF (000000) on FFFFFF 1 000000 000000 (FFFFFF) on 0000FF 1 808000 808000 (0000FF) on 808080 1 C0C0C0 C0C0C0 (808080)
+printer rops 1: 00660046 text 000000 bk FFFFFF: on 000000 1 000000 000000 (000000) on FFFFFF 1 FFFFFF FFFFFF (FFFFFF) on 0000FF 1 0000FF 0000FF (0000FF) on 808080 1 808080 808080 (808080)
+printer rops 1: 008800C6 text 000000 bk FFFFFF: on 000000 1 000000 000000 (000000) on FFFFFF 1 000000 000000 (FFFFFF) on 0000FF 1 000000 000000 (0000FF) on 808080 1 000000 000000 (808080)
+printer rops 1: 00BB0226 text 000000 bk FFFFFF: on 000000 1 FFFFFF FFFFFF (000000) on FFFFFF 1 FFFFFF FFFFFF (FFFFFF) on 0000FF 1 FFFFFF FFFFFF (0000FF) on 808080 1 FFFFFF FFFFFF (808080)
+printer rops 1: 00CC0020 text 000000 bk FFFFFF: on 000000 1 000000 000000 (000000) on FFFFFF 1 000000 000000 (FFFFFF) on 0000FF 1 000000 000000 (0000FF) on 808080 1 000000 000000 (808080)
+printer rops 1: 00EE0086 text 000000 bk FFFFFF: on 000000 1 000000 000000 (000000) on FFFFFF 1 FFFFFF FFFFFF (FFFFFF) on 0000FF 1 0000FF 0000FF (0000FF) on 808080 1 808080 808080 (808080)
+printer rops 1: 00FF0062 text 000000 bk FFFFFF: on 000000 1 FFFFFF FFFFFF (000000) on FFFFFF 1 FFFFFF FFFFFF (FFFFFF) on 0000FF 1 FFFFFF FFFFFF (0000FF) on 808080 1 FFFFFF FFFFFF (808080)
+printer rops 1: 00000042 text 0000FF bk 00FF00: on 000000 1 000000 000000 (000000) on FFFFFF 1 000000 000000 (FFFFFF) on 0000FF 1 000000 000000 (0000FF) on 808080 1 000000 000000 (808080)
+printer rops 1: 001100A6 text 0000FF bk 00FF00: on 000000 1 808000 808000 (000000) on FFFFFF 1 000000 000000 (FFFFFF) on 0000FF 1 808000 808000 (0000FF) on 808080 1 808000 808000 (808080)
+printer rops 1: 00330008 text 0000FF bk 00FF00: on 000000 1 808000 808000 (000000) on FFFFFF 1 808000 808000 (FFFFFF) on 0000FF 1 808000 808000 (0000FF) on 808080 1 808000 808000 (808080)
+printer rops 1: 00440328 text 0000FF bk 00FF00: on 000000 1 0000FF 0000FF (000000) on FFFFFF 1 000000 000000 (FFFFFF) on 0000FF 1 000000 000000 (0000FF) on 808080 1 000080 000080 (808080)
+printer rops 1: 00550009 text 0000FF bk 00FF00: on 000000 1 FFFFFF FFFFFF (000000) on FFFFFF 1 000000 000000 (FFFFFF) on 0000FF 1 808000 808000 (0000FF) on 808080 1 C0C0C0 C0C0C0 (808080)
+printer rops 1: 00660046 text 0000FF bk 00FF00: on 000000 1 0000FF 0000FF (000000) on FFFFFF 1 808000 808000 (FFFFFF) on 0000FF 1 000000 000000 (0000FF) on 808080 1 000080 000080 (808080)
+printer rops 1: 008800C6 text 0000FF bk 00FF00: on 000000 1 000000 000000 (000000) on FFFFFF 1 0000FF 0000FF (FFFFFF) on 0000FF 1 0000FF 0000FF (0000FF) on 808080 1 808080 808080 (808080)
+printer rops 1: 00BB0226 text 0000FF bk 00FF00: on 000000 1 808000 808000 (000000) on FFFFFF 1 FFFFFF FFFFFF (FFFFFF) on 0000FF 1 FFFFFF FFFFFF (0000FF) on 808080 1 FFFF00 FFFF00 (808080)
+printer rops 1: 00CC0020 text 0000FF bk 00FF00: on 000000 1 0000FF 0000FF (000000) on FFFFFF 1 0000FF 0000FF (FFFFFF) on 0000FF 1 0000FF 0000FF (0000FF) on 808080 1 0000FF 0000FF (808080)
+printer rops 1: 00EE0086 text 0000FF bk 00FF00: on 000000 1 0000FF 0000FF (000000) on FFFFFF 1 FFFFFF FFFFFF (FFFFFF) on 0000FF 1 0000FF 0000FF (0000FF) on 808080 1 0000FF 0000FF (808080)
+printer rops 1: 00FF0062 text 0000FF bk 00FF00: on 000000 1 FFFFFF FFFFFF (000000) on FFFFFF 1 FFFFFF FFFFFF (FFFFFF) on 0000FF 1 FFFFFF FFFFFF (0000FF) on 808080 1 FFFFFF FFFFFF (808080)
+printer rops 1: 00000042 text FFFFFF bk 000000: on 000000 1 000000 000000 (000000) on FFFFFF 1 000000 000000 (FFFFFF) on 0000FF 1 000000 000000 (0000FF) on 808080 1 000000 000000 (808080)
+printer rops 1: 001100A6 text FFFFFF bk 000000: on 000000 1 000000 000000 (000000) on FFFFFF 1 000000 000000 (FFFFFF) on 0000FF 1 000000 000000 (0000FF) on 808080 1 000000 000000 (808080)
+printer rops 1: 00330008 text FFFFFF bk 000000: on 000000 1 000000 000000 (000000) on FFFFFF 1 000000 000000 (FFFFFF) on 0000FF 1 000000 000000 (0000FF) on 808080 1 000000 000000 (808080)
+printer rops 1: 00440328 text FFFFFF bk 000000: on 000000 1 FFFFFF FFFFFF (000000) on FFFFFF 1 000000 000000 (FFFFFF) on 0000FF 1 808000 808000 (0000FF) on 808080 1 C0C0C0 C0C0C0 (808080)
+printer rops 1: 00550009 text FFFFFF bk 000000: on 000000 1 FFFFFF FFFFFF (000000) on FFFFFF 1 000000 000000 (FFFFFF) on 0000FF 1 808000 808000 (0000FF) on 808080 1 C0C0C0 C0C0C0 (808080)
+printer rops 1: 00660046 text FFFFFF bk 000000: on 000000 1 FFFFFF FFFFFF (000000) on FFFFFF 1 000000 000000 (FFFFFF) on 0000FF 1 808000 808000 (0000FF) on 808080 1 C0C0C0 C0C0C0 (808080)
+printer rops 1: 008800C6 text FFFFFF bk 000000: on 000000 1 000000 000000 (000000) on FFFFFF 1 FFFFFF FFFFFF (FFFFFF) on 0000FF 1 0000FF 0000FF (0000FF) on 808080 1 808080 808080 (808080)
+printer rops 1: 00BB0226 text FFFFFF bk 000000: on 000000 1 000000 000000 (000000) on FFFFFF 1 FFFFFF FFFFFF (FFFFFF) on 0000FF 1 0000FF 0000FF (0000FF) on 808080 1 808080 808080 (808080)
+printer rops 1: 00CC0020 text FFFFFF bk 000000: on 000000 1 FFFFFF FFFFFF (000000) on FFFFFF 1 FFFFFF FFFFFF (FFFFFF) on 0000FF 1 FFFFFF FFFFFF (0000FF) on 808080 1 FFFFFF FFFFFF (808080)
+printer rops 1: 00EE0086 text FFFFFF bk 000000: on 000000 1 FFFFFF FFFFFF (000000) on FFFFFF 1 FFFFFF FFFFFF (FFFFFF) on 0000FF 1 FFFFFF FFFFFF (0000FF) on 808080 1 FFFFFF FFFFFF (808080)
+printer rops 1: 00FF0062 text FFFFFF bk 000000: on 000000 1 FFFFFF FFFFFF (000000) on FFFFFF 1 FFFFFF FFFFFF (FFFFFF) on 0000FF 1 FFFFFF FFFFFF (0000FF) on 808080 1 FFFFFF FFFFFF (808080)
+pick StretchBlt top-down into 24 bits COLORONCOLOR 1x2 to 1x1: 0
+pick StretchBlt top-down into 24 bits COLORONCOLOR 2x1 to 1x1: 0
+pick StretchBlt top-down into 24 bits COLORONCOLOR 4x2 to 2x1: 5 7
+pick StretchBlt top-down into 24 bits COLORONCOLOR 2x2 to 1x1: 0
+pick StretchBlt top-down into 24 bits COLORONCOLOR 1x3 to 1x2: 0 1
+pick StretchBlt top-down into 24 bits COLORONCOLOR 2x3 to 1x2: 0 2
+pick StretchBlt top-down into 24 bits COLORONCOLOR 4x2 to 2x2: 1 3 5 7
+pick StretchBlt top-down into 24 bits COLORONCOLOR 4x2 to 4x1: 0 1 2 3
+pick StretchBlt top-down into 24 bits COLORONCOLOR 1x4 to 1x2: 1 3
+pick StretchBlt top-down into 24 bits COLORONCOLOR 2x4 to 1x2: 3 7
+pick StretchBlt top-down into 24 bits COLORONCOLOR 8x1 to 4x1: 1 3 5 7
+pick StretchBlt top-down into 24 bits BLACKONWHITE 1x2 to 1x1: 0
+pick StretchBlt top-down into 24 bits BLACKONWHITE 2x1 to 1x1: 0
+pick StretchBlt top-down into 24 bits BLACKONWHITE 4x2 to 2x1: 0145 2367
+pick StretchBlt top-down into 24 bits BLACKONWHITE 2x2 to 1x1: 0
+pick StretchBlt top-down into 24 bits BLACKONWHITE 1x3 to 1x2: 0 1
+pick StretchBlt top-down into 24 bits BLACKONWHITE 2x3 to 1x2: 0 2
+pick StretchBlt top-down into 24 bits BLACKONWHITE 4x2 to 2x2: 01 23 45 67
+pick StretchBlt top-down into 24 bits BLACKONWHITE 4x2 to 4x1: 0 1 2 3
+pick StretchBlt top-down into 24 bits BLACKONWHITE 1x4 to 1x2: 01 23
+pick StretchBlt top-down into 24 bits BLACKONWHITE 2x4 to 1x2: 0123 4567
+pick StretchBlt top-down into 24 bits BLACKONWHITE 8x1 to 4x1: 01 23 45 67
+pick StretchBlt bottom-up into 24 bits COLORONCOLOR 1x2 to 1x1: 0
+pick StretchBlt bottom-up into 24 bits COLORONCOLOR 2x1 to 1x1: 0
+pick StretchBlt bottom-up into 24 bits COLORONCOLOR 4x2 to 2x1: 5 7
+pick StretchBlt bottom-up into 24 bits COLORONCOLOR 2x2 to 1x1: 0
+pick StretchBlt bottom-up into 24 bits COLORONCOLOR 1x3 to 1x2: 0 1
+pick StretchBlt bottom-up into 24 bits COLORONCOLOR 2x3 to 1x2: 0 2
+pick StretchBlt bottom-up into 24 bits COLORONCOLOR 4x2 to 2x2: 1 3 5 7
+pick StretchBlt bottom-up into 24 bits COLORONCOLOR 4x2 to 4x1: 0 1 2 3
+pick StretchBlt bottom-up into 24 bits COLORONCOLOR 1x4 to 1x2: 1 3
+pick StretchBlt bottom-up into 24 bits COLORONCOLOR 2x4 to 1x2: 3 7
+pick StretchBlt bottom-up into 24 bits COLORONCOLOR 8x1 to 4x1: 1 3 5 7
+pick StretchBlt bottom-up into 24 bits BLACKONWHITE 1x2 to 1x1: 0
+pick StretchBlt bottom-up into 24 bits BLACKONWHITE 2x1 to 1x1: 0
+pick StretchBlt bottom-up into 24 bits BLACKONWHITE 4x2 to 2x1: 0145 2367
+pick StretchBlt bottom-up into 24 bits BLACKONWHITE 2x2 to 1x1: 0
+pick StretchBlt bottom-up into 24 bits BLACKONWHITE 1x3 to 1x2: 0 1
+pick StretchBlt bottom-up into 24 bits BLACKONWHITE 2x3 to 1x2: 0 2
+pick StretchBlt bottom-up into 24 bits BLACKONWHITE 4x2 to 2x2: 01 23 45 67
+pick StretchBlt bottom-up into 24 bits BLACKONWHITE 4x2 to 4x1: 0 1 2 3
+pick StretchBlt bottom-up into 24 bits BLACKONWHITE 1x4 to 1x2: 01 23
+pick StretchBlt bottom-up into 24 bits BLACKONWHITE 2x4 to 1x2: 0123 4567
+pick StretchBlt bottom-up into 24 bits BLACKONWHITE 8x1 to 4x1: 01 23 45 67
+pick StretchDIBits top-down into 24 bits COLORONCOLOR 1x2 to 1x1: 0
+pick StretchDIBits top-down into 24 bits COLORONCOLOR 2x1 to 1x1: 0
+pick StretchDIBits top-down into 24 bits COLORONCOLOR 4x2 to 2x1: 5 7
+pick StretchDIBits top-down into 24 bits COLORONCOLOR 2x2 to 1x1: 0
+pick StretchDIBits top-down into 24 bits COLORONCOLOR 1x3 to 1x2: 0 1
+pick StretchDIBits top-down into 24 bits COLORONCOLOR 2x3 to 1x2: 0 2
+pick StretchDIBits top-down into 24 bits COLORONCOLOR 4x2 to 2x2: 1 3 5 7
+pick StretchDIBits top-down into 24 bits COLORONCOLOR 4x2 to 4x1: 0 1 2 3
+pick StretchDIBits top-down into 24 bits COLORONCOLOR 1x4 to 1x2: 1 3
+pick StretchDIBits top-down into 24 bits COLORONCOLOR 2x4 to 1x2: 3 7
+pick StretchDIBits top-down into 24 bits COLORONCOLOR 8x1 to 4x1: 1 3 5 7
+pick StretchDIBits top-down into 24 bits BLACKONWHITE 1x2 to 1x1: 0
+pick StretchDIBits top-down into 24 bits BLACKONWHITE 2x1 to 1x1: 0
+pick StretchDIBits top-down into 24 bits BLACKONWHITE 4x2 to 2x1: 0145 2367
+pick StretchDIBits top-down into 24 bits BLACKONWHITE 2x2 to 1x1: 0
+pick StretchDIBits top-down into 24 bits BLACKONWHITE 1x3 to 1x2: 0 1
+pick StretchDIBits top-down into 24 bits BLACKONWHITE 2x3 to 1x2: 0 2
+pick StretchDIBits top-down into 24 bits BLACKONWHITE 4x2 to 2x2: 01 23 45 67
+pick StretchDIBits top-down into 24 bits BLACKONWHITE 4x2 to 4x1: 0 1 2 3
+pick StretchDIBits top-down into 24 bits BLACKONWHITE 1x4 to 1x2: 01 23
+pick StretchDIBits top-down into 24 bits BLACKONWHITE 2x4 to 1x2: 0123 4567
+pick StretchDIBits top-down into 24 bits BLACKONWHITE 8x1 to 4x1: 01 23 45 67
+pick StretchDIBits bottom-up into 24 bits COLORONCOLOR 1x2 to 1x1: 0
+pick StretchDIBits bottom-up into 24 bits COLORONCOLOR 2x1 to 1x1: 0
+pick StretchDIBits bottom-up into 24 bits COLORONCOLOR 4x2 to 2x1: 5 7
+pick StretchDIBits bottom-up into 24 bits COLORONCOLOR 2x2 to 1x1: 0
+pick StretchDIBits bottom-up into 24 bits COLORONCOLOR 1x3 to 1x2: 0 1
+pick StretchDIBits bottom-up into 24 bits COLORONCOLOR 2x3 to 1x2: 0 2
+pick StretchDIBits bottom-up into 24 bits COLORONCOLOR 4x2 to 2x2: 1 3 5 7
+pick StretchDIBits bottom-up into 24 bits COLORONCOLOR 4x2 to 4x1: 0 1 2 3
+pick StretchDIBits bottom-up into 24 bits COLORONCOLOR 1x4 to 1x2: 1 3
+pick StretchDIBits bottom-up into 24 bits COLORONCOLOR 2x4 to 1x2: 3 7
+pick StretchDIBits bottom-up into 24 bits COLORONCOLOR 8x1 to 4x1: 1 3 5 7
+pick StretchDIBits bottom-up into 24 bits BLACKONWHITE 1x2 to 1x1: 0
+pick StretchDIBits bottom-up into 24 bits BLACKONWHITE 2x1 to 1x1: 0
+pick StretchDIBits bottom-up into 24 bits BLACKONWHITE 4x2 to 2x1: 0145 2367
+pick StretchDIBits bottom-up into 24 bits BLACKONWHITE 2x2 to 1x1: 0
+pick StretchDIBits bottom-up into 24 bits BLACKONWHITE 1x3 to 1x2: 0 1
+pick StretchDIBits bottom-up into 24 bits BLACKONWHITE 2x3 to 1x2: 0 2
+pick StretchDIBits bottom-up into 24 bits BLACKONWHITE 4x2 to 2x2: 01 23 45 67
+pick StretchDIBits bottom-up into 24 bits BLACKONWHITE 4x2 to 4x1: 0 1 2 3
+pick StretchDIBits bottom-up into 24 bits BLACKONWHITE 1x4 to 1x2: 01 23
+pick StretchDIBits bottom-up into 24 bits BLACKONWHITE 2x4 to 1x2: 0123 4567
+pick StretchDIBits bottom-up into 24 bits BLACKONWHITE 8x1 to 4x1: 01 23 45 67
+pick StretchBlt top-down into 8 bits COLORONCOLOR 1x2 to 1x1: 01
+pick StretchBlt top-down into 8 bits COLORONCOLOR 2x1 to 1x1: 01
+pick StretchBlt top-down into 8 bits COLORONCOLOR 4x2 to 2x1: 015 017
+pick StretchBlt top-down into 8 bits COLORONCOLOR 2x2 to 1x1: 01
+pick StretchBlt top-down into 8 bits COLORONCOLOR 1x3 to 1x2: 01 01
+pick StretchBlt top-down into 8 bits COLORONCOLOR 2x3 to 1x2: 01 01
+pick StretchBlt top-down into 8 bits COLORONCOLOR 4x2 to 2x2: 01 013 015 017
+pick StretchBlt top-down into 8 bits COLORONCOLOR 4x2 to 4x1: 01 01 01 013
+pick StretchBlt top-down into 8 bits COLORONCOLOR 1x4 to 1x2: 01 013
+pick StretchBlt top-down into 8 bits COLORONCOLOR 2x4 to 1x2: 013 017
+pick StretchBlt top-down into 8 bits COLORONCOLOR 8x1 to 4x1: 01 013 015 017
+pick StretchBlt top-down into 8 bits BLACKONWHITE 1x2 to 1x1: 01
+pick StretchBlt top-down into 8 bits BLACKONWHITE 2x1 to 1x1: 01
+pick StretchBlt top-down into 8 bits BLACKONWHITE 4x2 to 2x1: 0145 01367
+pick StretchBlt top-down into 8 bits BLACKONWHITE 2x2 to 1x1: 01
+pick StretchBlt top-down into 8 bits BLACKONWHITE 1x3 to 1x2: 01 01
+pick StretchBlt top-down into 8 bits BLACKONWHITE 2x3 to 1x2: 01 01
+pick StretchBlt top-down into 8 bits BLACKONWHITE 4x2 to 2x2: 01 013 0145 0167
+pick StretchBlt top-down into 8 bits BLACKONWHITE 4x2 to 4x1: 01 01 01 013
+pick StretchBlt top-down into 8 bits BLACKONWHITE 1x4 to 1x2: 01 013
+pick StretchBlt top-down into 8 bits BLACKONWHITE 2x4 to 1x2: 013 014567
+pick StretchBlt top-down into 8 bits BLACKONWHITE 8x1 to 4x1: 01 013 0145 0167
+pick StretchBlt bottom-up into 8 bits COLORONCOLOR 1x2 to 1x1: 01
+pick StretchBlt bottom-up into 8 bits COLORONCOLOR 2x1 to 1x1: 01
+pick StretchBlt bottom-up into 8 bits COLORONCOLOR 4x2 to 2x1: 015 017
+pick StretchBlt bottom-up into 8 bits COLORONCOLOR 2x2 to 1x1: 01
+pick StretchBlt bottom-up into 8 bits COLORONCOLOR 1x3 to 1x2: 01 01
+pick StretchBlt bottom-up into 8 bits COLORONCOLOR 2x3 to 1x2: 01 01
+pick StretchBlt bottom-up into 8 bits COLORONCOLOR 4x2 to 2x2: 01 013 015 017
+pick StretchBlt bottom-up into 8 bits COLORONCOLOR 4x2 to 4x1: 01 01 01 013
+pick StretchBlt bottom-up into 8 bits COLORONCOLOR 1x4 to 1x2: 01 013
+pick StretchBlt bottom-up into 8 bits COLORONCOLOR 2x4 to 1x2: 013 017
+pick StretchBlt bottom-up into 8 bits COLORONCOLOR 8x1 to 4x1: 01 013 015 017
+pick StretchBlt bottom-up into 8 bits BLACKONWHITE 1x2 to 1x1: 01
+pick StretchBlt bottom-up into 8 bits BLACKONWHITE 2x1 to 1x1: 01
+pick StretchBlt bottom-up into 8 bits BLACKONWHITE 4x2 to 2x1: 0145 01367
+pick StretchBlt bottom-up into 8 bits BLACKONWHITE 2x2 to 1x1: 01
+pick StretchBlt bottom-up into 8 bits BLACKONWHITE 1x3 to 1x2: 01 01
+pick StretchBlt bottom-up into 8 bits BLACKONWHITE 2x3 to 1x2: 01 01
+pick StretchBlt bottom-up into 8 bits BLACKONWHITE 4x2 to 2x2: 01 013 0145 0167
+pick StretchBlt bottom-up into 8 bits BLACKONWHITE 4x2 to 4x1: 01 01 01 013
+pick StretchBlt bottom-up into 8 bits BLACKONWHITE 1x4 to 1x2: 01 013
+pick StretchBlt bottom-up into 8 bits BLACKONWHITE 2x4 to 1x2: 013 014567
+pick StretchBlt bottom-up into 8 bits BLACKONWHITE 8x1 to 4x1: 01 013 0145 0167
+pick StretchDIBits top-down into 8 bits COLORONCOLOR 1x2 to 1x1: 01
+pick StretchDIBits top-down into 8 bits COLORONCOLOR 2x1 to 1x1: 01
+pick StretchDIBits top-down into 8 bits COLORONCOLOR 4x2 to 2x1: 015 017
+pick StretchDIBits top-down into 8 bits COLORONCOLOR 2x2 to 1x1: 01
+pick StretchDIBits top-down into 8 bits COLORONCOLOR 1x3 to 1x2: 01 01
+pick StretchDIBits top-down into 8 bits COLORONCOLOR 2x3 to 1x2: 01 01
+pick StretchDIBits top-down into 8 bits COLORONCOLOR 4x2 to 2x2: 01 013 015 017
+pick StretchDIBits top-down into 8 bits COLORONCOLOR 4x2 to 4x1: 01 01 01 013
+pick StretchDIBits top-down into 8 bits COLORONCOLOR 1x4 to 1x2: 01 013
+pick StretchDIBits top-down into 8 bits COLORONCOLOR 2x4 to 1x2: 013 017
+pick StretchDIBits top-down into 8 bits COLORONCOLOR 8x1 to 4x1: 01 013 015 017
+pick StretchDIBits top-down into 8 bits BLACKONWHITE 1x2 to 1x1: 01
+pick StretchDIBits top-down into 8 bits BLACKONWHITE 2x1 to 1x1: 01
+pick StretchDIBits top-down into 8 bits BLACKONWHITE 4x2 to 2x1: 0145 01367
+pick StretchDIBits top-down into 8 bits BLACKONWHITE 2x2 to 1x1: 01
+pick StretchDIBits top-down into 8 bits BLACKONWHITE 1x3 to 1x2: 01 01
+pick StretchDIBits top-down into 8 bits BLACKONWHITE 2x3 to 1x2: 01 01
+pick StretchDIBits top-down into 8 bits BLACKONWHITE 4x2 to 2x2: 01 013 0145 0167
+pick StretchDIBits top-down into 8 bits BLACKONWHITE 4x2 to 4x1: 01 01 01 013
+pick StretchDIBits top-down into 8 bits BLACKONWHITE 1x4 to 1x2: 01 013
+pick StretchDIBits top-down into 8 bits BLACKONWHITE 2x4 to 1x2: 013 014567
+pick StretchDIBits top-down into 8 bits BLACKONWHITE 8x1 to 4x1: 01 013 0145 0167
+pick StretchDIBits bottom-up into 8 bits COLORONCOLOR 1x2 to 1x1: 01
+pick StretchDIBits bottom-up into 8 bits COLORONCOLOR 2x1 to 1x1: 01
+pick StretchDIBits bottom-up into 8 bits COLORONCOLOR 4x2 to 2x1: 015 017
+pick StretchDIBits bottom-up into 8 bits COLORONCOLOR 2x2 to 1x1: 01
+pick StretchDIBits bottom-up into 8 bits COLORONCOLOR 1x3 to 1x2: 01 01
+pick StretchDIBits bottom-up into 8 bits COLORONCOLOR 2x3 to 1x2: 01 01
+pick StretchDIBits bottom-up into 8 bits COLORONCOLOR 4x2 to 2x2: 01 013 015 017
+pick StretchDIBits bottom-up into 8 bits COLORONCOLOR 4x2 to 4x1: 01 01 01 013
+pick StretchDIBits bottom-up into 8 bits COLORONCOLOR 1x4 to 1x2: 01 013
+pick StretchDIBits bottom-up into 8 bits COLORONCOLOR 2x4 to 1x2: 013 017
+pick StretchDIBits bottom-up into 8 bits COLORONCOLOR 8x1 to 4x1: 01 013 015 017
+pick StretchDIBits bottom-up into 8 bits BLACKONWHITE 1x2 to 1x1: 01
+pick StretchDIBits bottom-up into 8 bits BLACKONWHITE 2x1 to 1x1: 01
+pick StretchDIBits bottom-up into 8 bits BLACKONWHITE 4x2 to 2x1: 0145 01367
+pick StretchDIBits bottom-up into 8 bits BLACKONWHITE 2x2 to 1x1: 01
+pick StretchDIBits bottom-up into 8 bits BLACKONWHITE 1x3 to 1x2: 01 01
+pick StretchDIBits bottom-up into 8 bits BLACKONWHITE 2x3 to 1x2: 01 01
+pick StretchDIBits bottom-up into 8 bits BLACKONWHITE 4x2 to 2x2: 01 013 0145 0167
+pick StretchDIBits bottom-up into 8 bits BLACKONWHITE 4x2 to 4x1: 01 01 01 013
+pick StretchDIBits bottom-up into 8 bits BLACKONWHITE 1x4 to 1x2: 01 013
+pick StretchDIBits bottom-up into 8 bits BLACKONWHITE 2x4 to 1x2: 013 014567
+pick StretchDIBits bottom-up into 8 bits BLACKONWHITE 8x1 to 4x1: 01 013 0145 0167
+ChangeDisplaySettings to 24 bits: 0, now 24
+printer Probe printer: DC 1 bits 1 planes 1
+first BitBlt from a printer into a bottom-up section (its DC 1): 0 err 0, then StretchDIBits 5 by 2 87
+first StretchBlt from a printer at another size into a bottom-up section (its DC 1): 0 err 0, then StretchDIBits 5 by 2 87
+first StretchBlt from a printer mirrored into a bottom-up section (its DC 1): 0 err 0, then StretchDIBits 5 by 2 87
+first StretchBlt from a printer at its size into a bottom-up section (its DC 1): 0 err 0, then StretchDIBits 5 by 2 87
+first StretchBlt from a printer shrinking into a bottom-up section (its DC 1): 0 err 0, then StretchDIBits 5 by 2 87
+first StretchBlt from a printer across only into a bottom-up section (its DC 1): 0 err 0, then StretchDIBits 5 by 2 87
+first BitBlt from a printer into a top-down section (its DC 1): 0 err 0, then StretchDIBits 5 by 2 87
+first StretchBlt from a printer at another size into a top-down section (its DC 1): 0 err 0, then StretchDIBits 5 by 2 87
+first StretchBlt from a printer mirrored into a top-down section (its DC 1): 0 err 0, then StretchDIBits 5 by 2 87
+first StretchBlt from a printer at its size into a top-down section (its DC 1): 0 err 0, then StretchDIBits 5 by 2 87
+first StretchBlt from a printer shrinking into a top-down section (its DC 1): 0 err 0, then StretchDIBits 5 by 2 87
+first StretchBlt from a printer across only into a top-down section (its DC 1): 0 err 0, then StretchDIBits 5 by 2 87
+first BitBlt from a printer into a bitmap (its DC 1): 0 err 0, then StretchDIBits 5 by 2 0
+first StretchBlt from a printer at another size into a bitmap (its DC 1): 1 err 0, then StretchDIBits 5 by 2 0
+first StretchBlt from a printer mirrored into a bitmap (its DC 1): 0 err 0, then StretchDIBits 5 by 2 87
+first StretchBlt from a printer at its size into a bitmap (its DC 1): 0 err 0, then StretchDIBits 5 by 2 0
+first StretchBlt from a printer shrinking into a bitmap (its DC 1): 1 err 0, then StretchDIBits 5 by 2 0
+first StretchBlt from a printer across only into a bitmap (its DC 1): 1 err 0, then StretchDIBits 5 by 2 0
+first BitBlt from a printer into a monochrome bitmap (its DC 1): 0 err 0, then StretchDIBits 5 by 2 0
+first StretchBlt from a printer at another size into a monochrome bitmap (its DC 1): 1 err 0, then StretchDIBits 5 by 2 0
+first StretchBlt from a printer mirrored into a monochrome bitmap (its DC 1): 0 err 0, then StretchDIBits 5 by 2 87
+first StretchBlt from a printer at its size into a monochrome bitmap (its DC 1): 0 err 0, then StretchDIBits 5 by 2 0
+first StretchBlt from a printer shrinking into a monochrome bitmap (its DC 1): 1 err 0, then StretchDIBits 5 by 2 0
+first StretchBlt from a printer across only into a monochrome bitmap (its DC 1): 1 err 0, then StretchDIBits 5 by 2 0
+first BitBlt from a printer into a section of 1 bits (its DC 1): 0 err 0, then StretchDIBits 5 by 2 87
+first StretchBlt from a printer at another size into a section of 1 bits (its DC 1): 0 err 0, then StretchDIBits 5 by 2 87
+first StretchBlt from a printer mirrored into a section of 1 bits (its DC 1): 0 err 0, then StretchDIBits 5 by 2 87
+first StretchBlt from a printer at its size into a section of 1 bits (its DC 1): 0 err 0, then StretchDIBits 5 by 2 87
+first StretchBlt from a printer shrinking into a section of 1 bits (its DC 1): 0 err 0, then StretchDIBits 5 by 2 87
+first StretchBlt from a printer across only into a section of 1 bits (its DC 1): 0 err 0, then StretchDIBits 5 by 2 87
+first BitBlt from a printer into a section of 8 bits (its DC 1): 0 err 0, then StretchDIBits 5 by 2 87
+first StretchBlt from a printer at another size into a section of 8 bits (its DC 1): 0 err 0, then StretchDIBits 5 by 2 87
+first StretchBlt from a printer mirrored into a section of 8 bits (its DC 1): 0 err 0, then StretchDIBits 5 by 2 87
+first StretchBlt from a printer at its size into a section of 8 bits (its DC 1): 0 err 0, then StretchDIBits 5 by 2 87
+first StretchBlt from a printer shrinking into a section of 8 bits (its DC 1): 0 err 0, then StretchDIBits 5 by 2 87
+first StretchBlt from a printer across only into a section of 8 bits (its DC 1): 0 err 0, then StretchDIBits 5 by 2 87
+first BitBlt from a printer into a section of 16 bits (its DC 1): 0 err 0, then StretchDIBits 5 by 2 87
+first StretchBlt from a printer at another size into a section of 16 bits (its DC 1): 0 err 0, then StretchDIBits 5 by 2 87
+first StretchBlt from a printer mirrored into a section of 16 bits (its DC 1): 0 err 0, then StretchDIBits 5 by 2 87
+first StretchBlt from a printer at its size into a section of 16 bits (its DC 1): 0 err 0, then StretchDIBits 5 by 2 87
+first StretchBlt from a printer shrinking into a section of 16 bits (its DC 1): 0 err 0, then StretchDIBits 5 by 2 87
+first StretchBlt from a printer across only into a section of 16 bits (its DC 1): 0 err 0, then StretchDIBits 5 by 2 87
+first BitBlt from a printer into a section of 32 bits (its DC 1): 0 err 0, then StretchDIBits 5 by 2 87
+first StretchBlt from a printer at another size into a section of 32 bits (its DC 1): 0 err 0, then StretchDIBits 5 by 2 87
+first StretchBlt from a printer mirrored into a section of 32 bits (its DC 1): 0 err 0, then StretchDIBits 5 by 2 87
+first StretchBlt from a printer at its size into a section of 32 bits (its DC 1): 0 err 0, then StretchDIBits 5 by 2 87
+first StretchBlt from a printer shrinking into a section of 32 bits (its DC 1): 0 err 0, then StretchDIBits 5 by 2 87
+first StretchBlt from a printer across only into a section of 32 bits (its DC 1): 0 err 0, then StretchDIBits 5 by 2 87
+pixels after BitBlt from a printer into a bottom-up section: on black 0 000000, on white 0 FFFFFF
+pixels after StretchBlt from a printer at another size into a bottom-up section: on black 0 000000, on white 0 FFFFFF
+pixels after StretchBlt from a printer mirrored into a bottom-up section: on black 0 000000, on white 0 FFFFFF
+pixels after BitBlt from a printer into a top-down section: on black 0 000000, on white 0 FFFFFF
+pixels after StretchBlt from a printer at another size into a top-down section: on black 0 000000, on white 0 FFFFFF
+pixels after StretchBlt from a printer mirrored into a top-down section: on black 0 000000, on white 0 FFFFFF
+pixels after BitBlt from a printer into a bitmap: on black 0 000000, on white 0 FFFFFF
+pixels after StretchBlt from a printer at another size into a bitmap: on black 1 000000, on white 1 000000
+pixels after StretchBlt from a printer mirrored into a bitmap: on black 0 000000, on white 0 FFFFFF
+pixels after BitBlt from a printer into a monochrome bitmap: on black 0 000000, on white 0 FFFFFF
+pixels after StretchBlt from a printer at another size into a monochrome bitmap: on black 1 000000, on white 1 000000
+pixels after StretchBlt from a printer mirrored into a monochrome bitmap: on black 0 000000, on white 0 FFFFFF
+pixels after StretchBlt from a printer at another size, NOTSRCCOPY, into a bitmap: on black 1 FFFFFF, on white 1 FFFFFF
+pixels after StretchBlt from a printer at another size, SRCINVERT, into a bitmap: on black 1 000000, on white 1 FFFFFF
+pixels after StretchBlt from a printer at another size, SRCPAINT, into a bitmap: on black 1 000000, on white 1 FFFFFF
+pixels after StretchBlt from a printer at another size, SRCCOPY, text red, background green, into a bitmap: on black 1 0000FF, on white 1 0000FF
+pixels after StretchBlt from a printer at another size, NOTSRCCOPY, into a monochrome bitmap: on black 1 FFFFFF, on white 1 FFFFFF
+pixels after StretchBlt from a printer at another size, SRCINVERT, into a monochrome bitmap: on black 1 000000, on white 1 FFFFFF
+pixels after StretchBlt from a printer at another size, SRCPAINT, into a monochrome bitmap: on black 1 000000, on white 1 FFFFFF
+pixels after StretchBlt from a printer at another size, SRCCOPY, text red, background green, into a monochrome bitmap: on black 1 000000, on white 1 000000
+BitBlt from a printer into a display DC: 0 err 00
+StretchBlt at another size from a printer into a display DC: 0 err 00
+StretchBlt mirrored from a printer into a display DC: 0 err 00
+BitBlt from a printer into another DC of it: 1 err 00
+StretchBlt at another size from a printer into another DC of it: 1 err 00
+StretchBlt mirrored from a printer into another DC of it: 1 err 00
+BitBlt from a printer into a memory DC compatible with it: 1 err 0, then StretchDIBits 5 by 2 0
+StretchBlt at another size from a printer into a memory DC compatible with it: 1 err 0, then StretchDIBits 5 by 2 0
+StretchBlt mirrored from a printer into a memory DC compatible with it: 1 err 0, then StretchDIBits 5 by 2 0
+first BitBlt from a deleted printer DC into a bottom-up section: 0 err 0, then StretchDIBits 5 by 2 0
+first StretchBlt at another size from a deleted printer DC into a bottom-up section: 0 err 0, then StretchDIBits 5 by 2 0
+first StretchBlt mirrored from a deleted printer DC into a bottom-up section: 0 err 0, then StretchDIBits 5 by 2 0
+first BitBlt from a deleted printer DC into a top-down section: 0 err 0, then StretchDIBits 5 by 2 0
+first StretchBlt at another size from a deleted printer DC into a top-down section: 0 err 0, then StretchDIBits 5 by 2 0
+first StretchBlt mirrored from a deleted printer DC into a top-down section: 0 err 0, then StretchDIBits 5 by 2 0
+first BitBlt from a deleted printer DC into a bitmap: 0 err 0, then StretchDIBits 5 by 2 0
+first StretchBlt at another size from a deleted printer DC into a bitmap: 0 err 0, then StretchDIBits 5 by 2 0
+first StretchBlt mirrored from a deleted printer DC into a bitmap: 0 err 0, then StretchDIBits 5 by 2 0
+first BitBlt from a deleted printer DC into a monochrome bitmap: 0 err 0, then StretchDIBits 5 by 2 0
+first StretchBlt at another size from a deleted printer DC into a monochrome bitmap: 0 err 0, then StretchDIBits 5 by 2 0
+first StretchBlt mirrored from a deleted printer DC into a monochrome bitmap: 0 err 0, then StretchDIBits 5 by 2 0
+BitBlt from a printer into its own DC: 1 err 0
+StretchBlt at another size from a printer into its own DC: 1 err 0
+StretchBlt mirrored from a printer into its own DC: 1 err 0
+BitBlt from a printer into a window: 0 err 0
+StretchBlt at another size from a printer into a window: 0 err 0
+StretchBlt mirrored from a printer into a window: 0 err 0
+printer rops 0: 00000042 text 000000 bk FFFFFF: on 000000 1 000000 000000 (000000) on FFFFFF 1 000000 000000 (FFFFFF) on 0000FF 1 000000 000000 (0000FF) on 808080 1 000000 000000 (808080)
+printer rops 0: 001100A6 text 000000 bk FFFFFF: on 000000 1 FFFFFF FFFFFF (000000) on FFFFFF 1 000000 000000 (FFFFFF) on 0000FF 1 FFFF00 FFFF00 (0000FF) on 808080 1 7F7F7F 7F7F7F (808080)
+printer rops 0: 00330008 text 000000 bk FFFFFF: on 000000 1 FFFFFF FFFFFF (000000) on FFFFFF 1 FFFFFF FFFFFF (FFFFFF) on 0000FF 1 FFFFFF FFFFFF (0000FF) on 808080 1 FFFFFF FFFFFF (808080)
+printer rops 0: 00440328 text 000000 bk FFFFFF: on 000000 1 000000 000000 (000000) on FFFFFF 1 000000 000000 (FFFFFF) on 0000FF 1 000000 000000 (0000FF) on 808080 1 000000 000000 (808080)
+printer rops 0: 00550009 text 000000 bk FFFFFF: on 000000 1 FFFFFF FFFFFF (000000) on FFFFFF 1 000000 000000 (FFFFFF) on 0000FF 1 FFFF00 FFFF00 (0000FF) on 808080 1 7F7F7F 7F7F7F (808080)
+printer rops 0: 00660046 text 000000 bk FFFFFF: on 000000 1 000000 000000 (000000) on FFFFFF 1 FFFFFF FFFFFF (FFFFFF) on 0000FF 1 0000FF 0000FF (0000FF) on 808080 1 808080 808080 (808080)
+printer rops 0: 008800C6 text 000000 bk FFFFFF: on 000000 1 000000 000000 (000000) on FFFFFF 1 000000 000000 (FFFFFF) on 0000FF 1 000000 000000 (0000FF) on 808080 1 000000 000000 (808080)
+printer rops 0: 00BB0226 text 000000 bk FFFFFF: on 000000 1 FFFFFF FFFFFF (000000) on FFFFFF 1 FFFFFF FFFFFF (FFFFFF) on 0000FF 1 FFFFFF FFFFFF (0000FF) on 808080 1 FFFFFF FFFFFF (808080)
+printer rops 0: 00CC0020 text 000000 bk FFFFFF: on 000000 1 000000 000000 (000000) on FFFFFF 1 000000 000000 (FFFFFF) on 0000FF 1 000000 000000 (0000FF) on 808080 1 000000 000000 (808080)
+printer rops 0: 00EE0086 text 000000 bk FFFFFF: on 000000 1 000000 000000 (000000) on FFFFFF 1 FFFFFF FFFFFF (FFFFFF) on 0000FF 1 0000FF 0000FF (0000FF) on 808080 1 808080 808080 (808080)
+printer rops 0: 00FF0062 text 000000 bk FFFFFF: on 000000 1 FFFFFF FFFFFF (000000) on FFFFFF 1 FFFFFF FFFFFF (FFFFFF) on 0000FF 1 FFFFFF FFFFFF (0000FF) on 808080 1 FFFFFF FFFFFF (808080)
+printer rops 0: 00000042 text 0000FF bk 00FF00: on 000000 1 000000 000000 (000000) on FFFFFF 1 000000 000000 (FFFFFF) on 0000FF 1 000000 000000 (0000FF) on 808080 1 000000 000000 (808080)
+printer rops 0: 001100A6 text 0000FF bk 00FF00: on 000000 1 FFFF00 FFFF00 (000000) on FFFFFF 1 000000 000000 (FFFFFF) on 0000FF 1 FFFF00 FFFF00 (0000FF) on 808080 1 7F7F00 7F7F00 (808080)
+printer rops 0: 00330008 text 0000FF bk 00FF00: on 000000 1 FFFF00 FFFF00 (000000) on FFFFFF 1 FFFF00 FFFF00 (FFFFFF) on 0000FF 1 FFFF00 FFFF00 (0000FF) on 808080 1 FFFF00 FFFF00 (808080)
+printer rops 0: 00440328 text 0000FF bk 00FF00: on 000000 1 0000FF 0000FF (000000) on FFFFFF 1 000000 000000 (FFFFFF) on 0000FF 1 000000 000000 (0000FF) on 808080 1 00007F 00007F (808080)
+printer rops 0: 00550009 text 0000FF bk 00FF00: on 000000 1 FFFFFF FFFFFF (000000) on FFFFFF 1 000000 000000 (FFFFFF) on 0000FF 1 FFFF00 FFFF00 (0000FF) on 808080 1 7F7F7F 7F7F7F (808080)
+printer rops 0: 00660046 text 0000FF bk 00FF00: on 000000 1 0000FF 0000FF (000000) on FFFFFF 1 FFFF00 FFFF00 (FFFFFF) on 0000FF 1 000000 000000 (0000FF) on 808080 1 80807F 80807F (808080)
+printer rops 0: 008800C6 text 0000FF bk 00FF00: on 000000 1 000000 000000 (000000) on FFFFFF 1 0000FF 0000FF (FFFFFF) on 0000FF 1 0000FF 0000FF (0000FF) on 808080 1 000080 000080 (808080)
+printer rops 0: 00BB0226 text 0000FF bk 00FF00: on 000000 1 FFFF00 FFFF00 (000000) on FFFFFF 1 FFFFFF FFFFFF (FFFFFF) on 0000FF 1 FFFFFF FFFFFF (0000FF) on 808080 1 FFFF80 FFFF80 (808080)
+printer rops 0: 00CC0020 text 0000FF bk 00FF00: on 000000 1 0000FF 0000FF (000000) on FFFFFF 1 0000FF 0000FF (FFFFFF) on 0000FF 1 0000FF 0000FF (0000FF) on 808080 1 0000FF 0000FF (808080)
+printer rops 0: 00EE0086 text 0000FF bk 00FF00: on 000000 1 0000FF 0000FF (000000) on FFFFFF 1 FFFFFF FFFFFF (FFFFFF) on 0000FF 1 0000FF 0000FF (0000FF) on 808080 1 8080FF 8080FF (808080)
+printer rops 0: 00FF0062 text 0000FF bk 00FF00: on 000000 1 FFFFFF FFFFFF (000000) on FFFFFF 1 FFFFFF FFFFFF (FFFFFF) on 0000FF 1 FFFFFF FFFFFF (0000FF) on 808080 1 FFFFFF FFFFFF (808080)
+printer rops 0: 00000042 text FFFFFF bk 000000: on 000000 1 000000 000000 (000000) on FFFFFF 1 000000 000000 (FFFFFF) on 0000FF 1 000000 000000 (0000FF) on 808080 1 000000 000000 (808080)
+printer rops 0: 001100A6 text FFFFFF bk 000000: on 000000 1 000000 000000 (000000) on FFFFFF 1 000000 000000 (FFFFFF) on 0000FF 1 000000 000000 (0000FF) on 808080 1 000000 000000 (808080)
+printer rops 0: 00330008 text FFFFFF bk 000000: on 000000 1 000000 000000 (000000) on FFFFFF 1 000000 000000 (FFFFFF) on 0000FF 1 000000 000000 (0000FF) on 808080 1 000000 000000 (808080)
+printer rops 0: 00440328 text FFFFFF bk 000000: on 000000 1 FFFFFF FFFFFF (000000) on FFFFFF 1 000000 000000 (FFFFFF) on 0000FF 1 FFFF00 FFFF00 (0000FF) on 808080 1 7F7F7F 7F7F7F (808080)
+printer rops 0: 00550009 text FFFFFF bk 000000: on 000000 1 FFFFFF FFFFFF (000000) on FFFFFF 1 000000 000000 (FFFFFF) on 0000FF 1 FFFF00 FFFF00 (0000FF) on 808080 1 7F7F7F 7F7F7F (808080)
+printer rops 0: 00660046 text FFFFFF bk 000000: on 000000 1 FFFFFF FFFFFF (000000) on FFFFFF 1 000000 000000 (FFFFFF) on 0000FF 1 FFFF00 FFFF00 (0000FF) on 808080 1 7F7F7F 7F7F7F (808080)
+printer rops 0: 008800C6 text FFFFFF bk 000000: on 000000 1 000000 000000 (000000) on FFFFFF 1 FFFFFF FFFFFF (FFFFFF) on 0000FF 1 0000FF 0000FF (0000FF) on 808080 1 808080 808080 (808080)
+printer rops 0: 00BB0226 text FFFFFF bk 000000: on 000000 1 000000 000000 (000000) on FFFFFF 1 FFFFFF FFFFFF (FFFFFF) on 0000FF 1 0000FF 0000FF (0000FF) on 808080 1 808080 808080 (808080)
+printer rops 0: 00CC0020 text FFFFFF bk 000000: on 000000 1 FFFFFF FFFFFF (000000) on FFFFFF 1 FFFFFF FFFFFF (FFFFFF) on 0000FF 1 FFFFFF FFFFFF (0000FF) on 808080 1 FFFFFF FFFFFF (808080)
+printer rops 0: 00EE0086 text FFFFFF bk 000000: on 000000 1 FFFFFF FFFFFF (000000) on FFFFFF 1 FFFFFF FFFFFF (FFFFFF) on 0000FF 1 FFFFFF FFFFFF (0000FF) on 808080 1 FFFFFF FFFFFF (808080)
+printer rops 0: 00FF0062 text FFFFFF bk 000000: on 000000 1 FFFFFF FFFFFF (000000) on FFFFFF 1 FFFFFF FFFFFF (FFFFFF) on 0000FF 1 FFFFFF FFFFFF (0000FF) on 808080 1 FFFFFF FFFFFF (808080)
+printer rops 1: 00000042 text 000000 bk FFFFFF: on 000000 1 000000 000000 (000000) on FFFFFF 1 000000 000000 (FFFFFF) on 0000FF 1 000000 000000 (0000FF) on 808080 1 000000 000000 (808080)
+printer rops 1: 001100A6 text 000000 bk FFFFFF: on 000000 1 FFFFFF FFFFFF (000000) on FFFFFF 1 000000 000000 (FFFFFF) on 0000FF 1 FFFF00 FFFF00 (0000FF) on 808080 1 7F7F7F 7F7F7F (808080)
+printer rops 1: 00330008 text 000000 bk FFFFFF: on 000000 1 FFFFFF FFFFFF (000000) on FFFFFF 1 FFFFFF FFFFFF (FFFFFF) on 0000FF 1 FFFFFF FFFFFF (0000FF) on 808080 1 FFFFFF FFFFFF (808080)
+printer rops 1: 00440328 text 000000 bk FFFFFF: on 000000 1 000000 000000 (000000) on FFFFFF 1 000000 000000 (FFFFFF) on 0000FF 1 000000 000000 (0000FF) on 808080 1 000000 000000 (808080)
+printer rops 1: 00550009 text 000000 bk FFFFFF: on 000000 1 FFFFFF FFFFFF (000000) on FFFFFF 1 000000 000000 (FFFFFF) on 0000FF 1 FFFF00 FFFF00 (0000FF) on 808080 1 7F7F7F 7F7F7F (808080)
+printer rops 1: 00660046 text 000000 bk FFFFFF: on 000000 1 000000 000000 (000000) on FFFFFF 1 FFFFFF FFFFFF (FFFFFF) on 0000FF 1 0000FF 0000FF (0000FF) on 808080 1 808080 808080 (808080)
+printer rops 1: 008800C6 text 000000 bk FFFFFF: on 000000 1 000000 000000 (000000) on FFFFFF 1 000000 000000 (FFFFFF) on 0000FF 1 000000 000000 (0000FF) on 808080 1 000000 000000 (808080)
+printer rops 1: 00BB0226 text 000000 bk FFFFFF: on 000000 1 FFFFFF FFFFFF (000000) on FFFFFF 1 FFFFFF FFFFFF (FFFFFF) on 0000FF 1 FFFFFF FFFFFF (0000FF) on 808080 1 FFFFFF FFFFFF (808080)
+printer rops 1: 00CC0020 text 000000 bk FFFFFF: on 000000 1 000000 000000 (000000) on FFFFFF 1 000000 000000 (FFFFFF) on 0000FF 1 000000 000000 (0000FF) on 808080 1 000000 000000 (808080)
+printer rops 1: 00EE0086 text 000000 bk FFFFFF: on 000000 1 000000 000000 (000000) on FFFFFF 1 FFFFFF FFFFFF (FFFFFF) on 0000FF 1 0000FF 0000FF (0000FF) on 808080 1 808080 808080 (808080)
+printer rops 1: 00FF0062 text 000000 bk FFFFFF: on 000000 1 FFFFFF FFFFFF (000000) on FFFFFF 1 FFFFFF FFFFFF (FFFFFF) on 0000FF 1 FFFFFF FFFFFF (0000FF) on 808080 1 FFFFFF FFFFFF (808080)
+printer rops 1: 00000042 text 0000FF bk 00FF00: on 000000 1 000000 000000 (000000) on FFFFFF 1 000000 000000 (FFFFFF) on 0000FF 1 000000 000000 (0000FF) on 808080 1 000000 000000 (808080)
+printer rops 1: 001100A6 text 0000FF bk 00FF00: on 000000 1 FFFF00 FFFF00 (000000) on FFFFFF 1 000000 000000 (FFFFFF) on 0000FF 1 FFFF00 FFFF00 (0000FF) on 808080 1 7F7F00 7F7F00 (808080)
+printer rops 1: 00330008 text 0000FF bk 00FF00: on 000000 1 FFFF00 FFFF00 (000000) on FFFFFF 1 FFFF00 FFFF00 (FFFFFF) on 0000FF 1 FFFF00 FFFF00 (0000FF) on 808080 1 FFFF00 FFFF00 (808080)
+printer rops 1: 00440328 text 0000FF bk 00FF00: on 000000 1 0000FF 0000FF (000000) on FFFFFF 1 000000 000000 (FFFFFF) on 0000FF 1 000000 000000 (0000FF) on 808080 1 00007F 00007F (808080)
+printer rops 1: 00550009 text 0000FF bk 00FF00: on 000000 1 FFFFFF FFFFFF (000000) on FFFFFF 1 000000 000000 (FFFFFF) on 0000FF 1 FFFF00 FFFF00 (0000FF) on 808080 1 7F7F7F 7F7F7F (808080)
+printer rops 1: 00660046 text 0000FF bk 00FF00: on 000000 1 0000FF 0000FF (000000) on FFFFFF 1 FFFF00 FFFF00 (FFFFFF) on 0000FF 1 000000 000000 (0000FF) on 808080 1 80807F 80807F (808080)
+printer rops 1: 008800C6 text 0000FF bk 00FF00: on 000000 1 000000 000000 (000000) on FFFFFF 1 0000FF 0000FF (FFFFFF) on 0000FF 1 0000FF 0000FF (0000FF) on 808080 1 000080 000080 (808080)
+printer rops 1: 00BB0226 text 0000FF bk 00FF00: on 000000 1 FFFF00 FFFF00 (000000) on FFFFFF 1 FFFFFF FFFFFF (FFFFFF) on 0000FF 1 FFFFFF FFFFFF (0000FF) on 808080 1 FFFF80 FFFF80 (808080)
+printer rops 1: 00CC0020 text 0000FF bk 00FF00: on 000000 1 0000FF 0000FF (000000) on FFFFFF 1 0000FF 0000FF (FFFFFF) on 0000FF 1 0000FF 0000FF (0000FF) on 808080 1 0000FF 0000FF (808080)
+printer rops 1: 00EE0086 text 0000FF bk 00FF00: on 000000 1 0000FF 0000FF (000000) on FFFFFF 1 FFFFFF FFFFFF (FFFFFF) on 0000FF 1 0000FF 0000FF (0000FF) on 808080 1 8080FF 8080FF (808080)
+printer rops 1: 00FF0062 text 0000FF bk 00FF00: on 000000 1 FFFFFF FFFFFF (000000) on FFFFFF 1 FFFFFF FFFFFF (FFFFFF) on 0000FF 1 FFFFFF FFFFFF (0000FF) on 808080 1 FFFFFF FFFFFF (808080)
+printer rops 1: 00000042 text FFFFFF bk 000000: on 000000 1 000000 000000 (000000) on FFFFFF 1 000000 000000 (FFFFFF) on 0000FF 1 000000 000000 (0000FF) on 808080 1 000000 000000 (808080)
+printer rops 1: 001100A6 text FFFFFF bk 000000: on 000000 1 000000 000000 (000000) on FFFFFF 1 000000 000000 (FFFFFF) on 0000FF 1 000000 000000 (0000FF) on 808080 1 000000 000000 (808080)
+printer rops 1: 00330008 text FFFFFF bk 000000: on 000000 1 000000 000000 (000000) on FFFFFF 1 000000 000000 (FFFFFF) on 0000FF 1 000000 000000 (0000FF) on 808080 1 000000 000000 (808080)
+printer rops 1: 00440328 text FFFFFF bk 000000: on 000000 1 FFFFFF FFFFFF (000000) on FFFFFF 1 000000 000000 (FFFFFF) on 0000FF 1 FFFF00 FFFF00 (0000FF) on 808080 1 7F7F7F 7F7F7F (808080)
+printer rops 1: 00550009 text FFFFFF bk 000000: on 000000 1 FFFFFF FFFFFF (000000) on FFFFFF 1 000000 000000 (FFFFFF) on 0000FF 1 FFFF00 FFFF00 (0000FF) on 808080 1 7F7F7F 7F7F7F (808080)
+printer rops 1: 00660046 text FFFFFF bk 000000: on 000000 1 FFFFFF FFFFFF (000000) on FFFFFF 1 000000 000000 (FFFFFF) on 0000FF 1 FFFF00 FFFF00 (0000FF) on 808080 1 7F7F7F 7F7F7F (808080)
+printer rops 1: 008800C6 text FFFFFF bk 000000: on 000000 1 000000 000000 (000000) on FFFFFF 1 FFFFFF FFFFFF (FFFFFF) on 0000FF 1 0000FF 0000FF (0000FF) on 808080 1 808080 808080 (808080)
+printer rops 1: 00BB0226 text FFFFFF bk 000000: on 000000 1 000000 000000 (000000) on FFFFFF 1 FFFFFF FFFFFF (FFFFFF) on 0000FF 1 0000FF 0000FF (0000FF) on 808080 1 808080 808080 (808080)
+printer rops 1: 00CC0020 text FFFFFF bk 000000: on 000000 1 FFFFFF FFFFFF (000000) on FFFFFF 1 FFFFFF FFFFFF (FFFFFF) on 0000FF 1 FFFFFF FFFFFF (0000FF) on 808080 1 FFFFFF FFFFFF (808080)
+printer rops 1: 00EE0086 text FFFFFF bk 000000: on 000000 1 FFFFFF FFFFFF (000000) on FFFFFF 1 FFFFFF FFFFFF (FFFFFF) on 0000FF 1 FFFFFF FFFFFF (0000FF) on 808080 1 FFFFFF FFFFFF (808080)
+printer rops 1: 00FF0062 text FFFFFF bk 000000: on 000000 1 FFFFFF FFFFFF (000000) on FFFFFF 1 FFFFFF FFFFFF (FFFFFF) on 0000FF 1 FFFFFF FFFFFF (0000FF) on 808080 1 FFFFFF FFFFFF (808080)
+pick StretchBlt top-down into 24 bits COLORONCOLOR 1x2 to 1x1: 0
+pick StretchBlt top-down into 24 bits COLORONCOLOR 2x1 to 1x1: 0
+pick StretchBlt top-down into 24 bits COLORONCOLOR 4x2 to 2x1: 5 7
+pick StretchBlt top-down into 24 bits COLORONCOLOR 2x2 to 1x1: 0
+pick StretchBlt top-down into 24 bits COLORONCOLOR 1x3 to 1x2: 0 1
+pick StretchBlt top-down into 24 bits COLORONCOLOR 2x3 to 1x2: 0 2
+pick StretchBlt top-down into 24 bits COLORONCOLOR 4x2 to 2x2: 1 3 5 7
+pick StretchBlt top-down into 24 bits COLORONCOLOR 4x2 to 4x1: 0 1 2 3
+pick StretchBlt top-down into 24 bits COLORONCOLOR 1x4 to 1x2: 1 3
+pick StretchBlt top-down into 24 bits COLORONCOLOR 2x4 to 1x2: 3 7
+pick StretchBlt top-down into 24 bits COLORONCOLOR 8x1 to 4x1: 1 3 5 7
+pick StretchBlt top-down into 24 bits BLACKONWHITE 1x2 to 1x1: 0
+pick StretchBlt top-down into 24 bits BLACKONWHITE 2x1 to 1x1: 0
+pick StretchBlt top-down into 24 bits BLACKONWHITE 4x2 to 2x1: 0145 2367
+pick StretchBlt top-down into 24 bits BLACKONWHITE 2x2 to 1x1: 0
+pick StretchBlt top-down into 24 bits BLACKONWHITE 1x3 to 1x2: 0 1
+pick StretchBlt top-down into 24 bits BLACKONWHITE 2x3 to 1x2: 0 2
+pick StretchBlt top-down into 24 bits BLACKONWHITE 4x2 to 2x2: 01 23 45 67
+pick StretchBlt top-down into 24 bits BLACKONWHITE 4x2 to 4x1: 0 1 2 3
+pick StretchBlt top-down into 24 bits BLACKONWHITE 1x4 to 1x2: 01 23
+pick StretchBlt top-down into 24 bits BLACKONWHITE 2x4 to 1x2: 0123 4567
+pick StretchBlt top-down into 24 bits BLACKONWHITE 8x1 to 4x1: 01 23 45 67
+pick StretchBlt bottom-up into 24 bits COLORONCOLOR 1x2 to 1x1: 0
+pick StretchBlt bottom-up into 24 bits COLORONCOLOR 2x1 to 1x1: 0
+pick StretchBlt bottom-up into 24 bits COLORONCOLOR 4x2 to 2x1: 5 7
+pick StretchBlt bottom-up into 24 bits COLORONCOLOR 2x2 to 1x1: 0
+pick StretchBlt bottom-up into 24 bits COLORONCOLOR 1x3 to 1x2: 0 1
+pick StretchBlt bottom-up into 24 bits COLORONCOLOR 2x3 to 1x2: 0 2
+pick StretchBlt bottom-up into 24 bits COLORONCOLOR 4x2 to 2x2: 1 3 5 7
+pick StretchBlt bottom-up into 24 bits COLORONCOLOR 4x2 to 4x1: 0 1 2 3
+pick StretchBlt bottom-up into 24 bits COLORONCOLOR 1x4 to 1x2: 1 3
+pick StretchBlt bottom-up into 24 bits COLORONCOLOR 2x4 to 1x2: 3 7
+pick StretchBlt bottom-up into 24 bits COLORONCOLOR 8x1 to 4x1: 1 3 5 7
+pick StretchBlt bottom-up into 24 bits BLACKONWHITE 1x2 to 1x1: 0
+pick StretchBlt bottom-up into 24 bits BLACKONWHITE 2x1 to 1x1: 0
+pick StretchBlt bottom-up into 24 bits BLACKONWHITE 4x2 to 2x1: 0145 2367
+pick StretchBlt bottom-up into 24 bits BLACKONWHITE 2x2 to 1x1: 0
+pick StretchBlt bottom-up into 24 bits BLACKONWHITE 1x3 to 1x2: 0 1
+pick StretchBlt bottom-up into 24 bits BLACKONWHITE 2x3 to 1x2: 0 2
+pick StretchBlt bottom-up into 24 bits BLACKONWHITE 4x2 to 2x2: 01 23 45 67
+pick StretchBlt bottom-up into 24 bits BLACKONWHITE 4x2 to 4x1: 0 1 2 3
+pick StretchBlt bottom-up into 24 bits BLACKONWHITE 1x4 to 1x2: 01 23
+pick StretchBlt bottom-up into 24 bits BLACKONWHITE 2x4 to 1x2: 0123 4567
+pick StretchBlt bottom-up into 24 bits BLACKONWHITE 8x1 to 4x1: 01 23 45 67
+pick StretchDIBits top-down into 24 bits COLORONCOLOR 1x2 to 1x1: 0
+pick StretchDIBits top-down into 24 bits COLORONCOLOR 2x1 to 1x1: 0
+pick StretchDIBits top-down into 24 bits COLORONCOLOR 4x2 to 2x1: 5 7
+pick StretchDIBits top-down into 24 bits COLORONCOLOR 2x2 to 1x1: 0
+pick StretchDIBits top-down into 24 bits COLORONCOLOR 1x3 to 1x2: 0 1
+pick StretchDIBits top-down into 24 bits COLORONCOLOR 2x3 to 1x2: 0 2
+pick StretchDIBits top-down into 24 bits COLORONCOLOR 4x2 to 2x2: 1 3 5 7
+pick StretchDIBits top-down into 24 bits COLORONCOLOR 4x2 to 4x1: 0 1 2 3
+pick StretchDIBits top-down into 24 bits COLORONCOLOR 1x4 to 1x2: 1 3
+pick StretchDIBits top-down into 24 bits COLORONCOLOR 2x4 to 1x2: 3 7
+pick StretchDIBits top-down into 24 bits COLORONCOLOR 8x1 to 4x1: 1 3 5 7
+pick StretchDIBits top-down into 24 bits BLACKONWHITE 1x2 to 1x1: 0
+pick StretchDIBits top-down into 24 bits BLACKONWHITE 2x1 to 1x1: 0
+pick StretchDIBits top-down into 24 bits BLACKONWHITE 4x2 to 2x1: 0145 2367
+pick StretchDIBits top-down into 24 bits BLACKONWHITE 2x2 to 1x1: 0
+pick StretchDIBits top-down into 24 bits BLACKONWHITE 1x3 to 1x2: 0 1
+pick StretchDIBits top-down into 24 bits BLACKONWHITE 2x3 to 1x2: 0 2
+pick StretchDIBits top-down into 24 bits BLACKONWHITE 4x2 to 2x2: 01 23 45 67
+pick StretchDIBits top-down into 24 bits BLACKONWHITE 4x2 to 4x1: 0 1 2 3
+pick StretchDIBits top-down into 24 bits BLACKONWHITE 1x4 to 1x2: 01 23
+pick StretchDIBits top-down into 24 bits BLACKONWHITE 2x4 to 1x2: 0123 4567
+pick StretchDIBits top-down into 24 bits BLACKONWHITE 8x1 to 4x1: 01 23 45 67
+pick StretchDIBits bottom-up into 24 bits COLORONCOLOR 1x2 to 1x1: 0
+pick StretchDIBits bottom-up into 24 bits COLORONCOLOR 2x1 to 1x1: 0
+pick StretchDIBits bottom-up into 24 bits COLORONCOLOR 4x2 to 2x1: 5 7
+pick StretchDIBits bottom-up into 24 bits COLORONCOLOR 2x2 to 1x1: 0
+pick StretchDIBits bottom-up into 24 bits COLORONCOLOR 1x3 to 1x2: 0 1
+pick StretchDIBits bottom-up into 24 bits COLORONCOLOR 2x3 to 1x2: 0 2
+pick StretchDIBits bottom-up into 24 bits COLORONCOLOR 4x2 to 2x2: 1 3 5 7
+pick StretchDIBits bottom-up into 24 bits COLORONCOLOR 4x2 to 4x1: 0 1 2 3
+pick StretchDIBits bottom-up into 24 bits COLORONCOLOR 1x4 to 1x2: 1 3
+pick StretchDIBits bottom-up into 24 bits COLORONCOLOR 2x4 to 1x2: 3 7
+pick StretchDIBits bottom-up into 24 bits COLORONCOLOR 8x1 to 4x1: 1 3 5 7
+pick StretchDIBits bottom-up into 24 bits BLACKONWHITE 1x2 to 1x1: 0
+pick StretchDIBits bottom-up into 24 bits BLACKONWHITE 2x1 to 1x1: 0
+pick StretchDIBits bottom-up into 24 bits BLACKONWHITE 4x2 to 2x1: 0145 2367
+pick StretchDIBits bottom-up into 24 bits BLACKONWHITE 2x2 to 1x1: 0
+pick StretchDIBits bottom-up into 24 bits BLACKONWHITE 1x3 to 1x2: 0 1
+pick StretchDIBits bottom-up into 24 bits BLACKONWHITE 2x3 to 1x2: 0 2
+pick StretchDIBits bottom-up into 24 bits BLACKONWHITE 4x2 to 2x2: 01 23 45 67
+pick StretchDIBits bottom-up into 24 bits BLACKONWHITE 4x2 to 4x1: 0 1 2 3
+pick StretchDIBits bottom-up into 24 bits BLACKONWHITE 1x4 to 1x2: 01 23
+pick StretchDIBits bottom-up into 24 bits BLACKONWHITE 2x4 to 1x2: 0123 4567
+pick StretchDIBits bottom-up into 24 bits BLACKONWHITE 8x1 to 4x1: 01 23 45 67
+pick StretchBlt top-down into 8 bits COLORONCOLOR 1x2 to 1x1: 01
+pick StretchBlt top-down into 8 bits COLORONCOLOR 2x1 to 1x1: 01
+pick StretchBlt top-down into 8 bits COLORONCOLOR 4x2 to 2x1: 015 017
+pick StretchBlt top-down into 8 bits COLORONCOLOR 2x2 to 1x1: 01
+pick StretchBlt top-down into 8 bits COLORONCOLOR 1x3 to 1x2: 01 01
+pick StretchBlt top-down into 8 bits COLORONCOLOR 2x3 to 1x2: 01 01
+pick StretchBlt top-down into 8 bits COLORONCOLOR 4x2 to 2x2: 01 013 015 017
+pick StretchBlt top-down into 8 bits COLORONCOLOR 4x2 to 4x1: 01 01 01 013
+pick StretchBlt top-down into 8 bits COLORONCOLOR 1x4 to 1x2: 01 013
+pick StretchBlt top-down into 8 bits COLORONCOLOR 2x4 to 1x2: 013 017
+pick StretchBlt top-down into 8 bits COLORONCOLOR 8x1 to 4x1: 01 013 015 017
+pick StretchBlt top-down into 8 bits BLACKONWHITE 1x2 to 1x1: 01
+pick StretchBlt top-down into 8 bits BLACKONWHITE 2x1 to 1x1: 01
+pick StretchBlt top-down into 8 bits BLACKONWHITE 4x2 to 2x1: 0145 01367
+pick StretchBlt top-down into 8 bits BLACKONWHITE 2x2 to 1x1: 01
+pick StretchBlt top-down into 8 bits BLACKONWHITE 1x3 to 1x2: 01 01
+pick StretchBlt top-down into 8 bits BLACKONWHITE 2x3 to 1x2: 01 01
+pick StretchBlt top-down into 8 bits BLACKONWHITE 4x2 to 2x2: 01 013 0145 0167
+pick StretchBlt top-down into 8 bits BLACKONWHITE 4x2 to 4x1: 01 01 01 013
+pick StretchBlt top-down into 8 bits BLACKONWHITE 1x4 to 1x2: 01 013
+pick StretchBlt top-down into 8 bits BLACKONWHITE 2x4 to 1x2: 013 014567
+pick StretchBlt top-down into 8 bits BLACKONWHITE 8x1 to 4x1: 01 013 0145 0167
+pick StretchBlt bottom-up into 8 bits COLORONCOLOR 1x2 to 1x1: 01
+pick StretchBlt bottom-up into 8 bits COLORONCOLOR 2x1 to 1x1: 01
+pick StretchBlt bottom-up into 8 bits COLORONCOLOR 4x2 to 2x1: 015 017
+pick StretchBlt bottom-up into 8 bits COLORONCOLOR 2x2 to 1x1: 01
+pick StretchBlt bottom-up into 8 bits COLORONCOLOR 1x3 to 1x2: 01 01
+pick StretchBlt bottom-up into 8 bits COLORONCOLOR 2x3 to 1x2: 01 01
+pick StretchBlt bottom-up into 8 bits COLORONCOLOR 4x2 to 2x2: 01 013 015 017
+pick StretchBlt bottom-up into 8 bits COLORONCOLOR 4x2 to 4x1: 01 01 01 013
+pick StretchBlt bottom-up into 8 bits COLORONCOLOR 1x4 to 1x2: 01 013
+pick StretchBlt bottom-up into 8 bits COLORONCOLOR 2x4 to 1x2: 013 017
+pick StretchBlt bottom-up into 8 bits COLORONCOLOR 8x1 to 4x1: 01 013 015 017
+pick StretchBlt bottom-up into 8 bits BLACKONWHITE 1x2 to 1x1: 01
+pick StretchBlt bottom-up into 8 bits BLACKONWHITE 2x1 to 1x1: 01
+pick StretchBlt bottom-up into 8 bits BLACKONWHITE 4x2 to 2x1: 0145 01367
+pick StretchBlt bottom-up into 8 bits BLACKONWHITE 2x2 to 1x1: 01
+pick StretchBlt bottom-up into 8 bits BLACKONWHITE 1x3 to 1x2: 01 01
+pick StretchBlt bottom-up into 8 bits BLACKONWHITE 2x3 to 1x2: 01 01
+pick StretchBlt bottom-up into 8 bits BLACKONWHITE 4x2 to 2x2: 01 013 0145 0167
+pick StretchBlt bottom-up into 8 bits BLACKONWHITE 4x2 to 4x1: 01 01 01 013
+pick StretchBlt bottom-up into 8 bits BLACKONWHITE 1x4 to 1x2: 01 013
+pick StretchBlt bottom-up into 8 bits BLACKONWHITE 2x4 to 1x2: 013 014567
+pick StretchBlt bottom-up into 8 bits BLACKONWHITE 8x1 to 4x1: 01 013 0145 0167
+pick StretchDIBits top-down into 8 bits COLORONCOLOR 1x2 to 1x1: 01
+pick StretchDIBits top-down into 8 bits COLORONCOLOR 2x1 to 1x1: 01
+pick StretchDIBits top-down into 8 bits COLORONCOLOR 4x2 to 2x1: 015 017
+pick StretchDIBits top-down into 8 bits COLORONCOLOR 2x2 to 1x1: 01
+pick StretchDIBits top-down into 8 bits COLORONCOLOR 1x3 to 1x2: 01 01
+pick StretchDIBits top-down into 8 bits COLORONCOLOR 2x3 to 1x2: 01 01
+pick StretchDIBits top-down into 8 bits COLORONCOLOR 4x2 to 2x2: 01 013 015 017
+pick StretchDIBits top-down into 8 bits COLORONCOLOR 4x2 to 4x1: 01 01 01 013
+pick StretchDIBits top-down into 8 bits COLORONCOLOR 1x4 to 1x2: 01 013
+pick StretchDIBits top-down into 8 bits COLORONCOLOR 2x4 to 1x2: 013 017
+pick StretchDIBits top-down into 8 bits COLORONCOLOR 8x1 to 4x1: 01 013 015 017
+pick StretchDIBits top-down into 8 bits BLACKONWHITE 1x2 to 1x1: 01
+pick StretchDIBits top-down into 8 bits BLACKONWHITE 2x1 to 1x1: 01
+pick StretchDIBits top-down into 8 bits BLACKONWHITE 4x2 to 2x1: 0145 01367
+pick StretchDIBits top-down into 8 bits BLACKONWHITE 2x2 to 1x1: 01
+pick StretchDIBits top-down into 8 bits BLACKONWHITE 1x3 to 1x2: 01 01
+pick StretchDIBits top-down into 8 bits BLACKONWHITE 2x3 to 1x2: 01 01
+pick StretchDIBits top-down into 8 bits BLACKONWHITE 4x2 to 2x2: 01 013 0145 0167
+pick StretchDIBits top-down into 8 bits BLACKONWHITE 4x2 to 4x1: 01 01 01 013
+pick StretchDIBits top-down into 8 bits BLACKONWHITE 1x4 to 1x2: 01 013
+pick StretchDIBits top-down into 8 bits BLACKONWHITE 2x4 to 1x2: 013 014567
+pick StretchDIBits top-down into 8 bits BLACKONWHITE 8x1 to 4x1: 01 013 0145 0167
+pick StretchDIBits bottom-up into 8 bits COLORONCOLOR 1x2 to 1x1: 01
+pick StretchDIBits bottom-up into 8 bits COLORONCOLOR 2x1 to 1x1: 01
+pick StretchDIBits bottom-up into 8 bits COLORONCOLOR 4x2 to 2x1: 015 017
+pick StretchDIBits bottom-up into 8 bits COLORONCOLOR 2x2 to 1x1: 01
+pick StretchDIBits bottom-up into 8 bits COLORONCOLOR 1x3 to 1x2: 01 01
+pick StretchDIBits bottom-up into 8 bits COLORONCOLOR 2x3 to 1x2: 01 01
+pick StretchDIBits bottom-up into 8 bits COLORONCOLOR 4x2 to 2x2: 01 013 015 017
+pick StretchDIBits bottom-up into 8 bits COLORONCOLOR 4x2 to 4x1: 01 01 01 013
+pick StretchDIBits bottom-up into 8 bits COLORONCOLOR 1x4 to 1x2: 01 013
+pick StretchDIBits bottom-up into 8 bits COLORONCOLOR 2x4 to 1x2: 013 017
+pick StretchDIBits bottom-up into 8 bits COLORONCOLOR 8x1 to 4x1: 01 013 015 017
+pick StretchDIBits bottom-up into 8 bits BLACKONWHITE 1x2 to 1x1: 01
+pick StretchDIBits bottom-up into 8 bits BLACKONWHITE 2x1 to 1x1: 01
+pick StretchDIBits bottom-up into 8 bits BLACKONWHITE 4x2 to 2x1: 0145 01367
+pick StretchDIBits bottom-up into 8 bits BLACKONWHITE 2x2 to 1x1: 01
+pick StretchDIBits bottom-up into 8 bits BLACKONWHITE 1x3 to 1x2: 01 01
+pick StretchDIBits bottom-up into 8 bits BLACKONWHITE 2x3 to 1x2: 01 01
+pick StretchDIBits bottom-up into 8 bits BLACKONWHITE 4x2 to 2x2: 01 013 0145 0167
+pick StretchDIBits bottom-up into 8 bits BLACKONWHITE 4x2 to 4x1: 01 01 01 013
+pick StretchDIBits bottom-up into 8 bits BLACKONWHITE 1x4 to 1x2: 01 013
+pick StretchDIBits bottom-up into 8 bits BLACKONWHITE 2x4 to 1x2: 013 014567
+pick StretchDIBits bottom-up into 8 bits BLACKONWHITE 8x1 to 4x1: 01 013 0145 0167
+pick more section to section COLORONCOLOR 1x2 to 1x1: 0
+pick more section to section COLORONCOLOR 2x1 to 1x1: 0
+pick more section to section COLORONCOLOR 4x2 to 2x1: 5 7
+pick more section to section COLORONCOLOR 2x2 to 1x1: 0
+pick more section to section COLORONCOLOR 1x3 to 1x2: 0 1
+pick more section to section COLORONCOLOR 2x3 to 1x2: 0 2
+pick more section to section COLORONCOLOR 4x2 to 2x2: 1 3 5 7
+pick more section to section COLORONCOLOR 4x2 to 4x1: 0 1 2 3
+pick more section to section COLORONCOLOR 1x4 to 1x2: 1 3
+pick more section to section COLORONCOLOR 2x4 to 1x2: 3 7
+pick more section to section COLORONCOLOR 8x1 to 4x1: 1 3 5 7
+pick more section to section COLORONCOLOR 2x2 to 4x1: 2 2 3 3
+pick more section to section COLORONCOLOR 2x2 to 3x1: 0 1 1
+pick more section to section COLORONCOLOR 4x2 to 2x3: 1 3 5 7 5 7
+pick more section to section COLORONCOLOR 2x2 to 1x3: 0 2 2
+pick more section to section COLORONCOLOR 3x2 to 2x1: 0 1
+pick more section to section COLORONCOLOR 4x2 to 3x1: 0 1 2
+pick more section to section COLORONCOLOR 4x2 to 1x1: 7
+pick more section to section COLORONCOLOR 2x3 to 1x1: 5
+pick more section to section COLORONCOLOR 2x2 to 1x2: 0 2
+pick more section to section COLORONCOLOR 4x2 to 2x4: 1 3 1 3 5 7 5 7
+pick more section to section COLORONCOLOR 2x4 to 4x2: 2 2 3 3 6 6 7 7
+pick more section to section COLORONCOLOR 2x4 to 3x2: 2 2 3 6 6 7
+pick more section to section COLORONCOLOR 2x3 to 3x2: 0 1 1 2 3 3
+pick more section to section COLORONCOLOR 1x2 to 2x1: 0 0
+pick more section to section COLORONCOLOR 2x1 to 1x2: 0 0
+pick more section to section BLACKONWHITE 1x2 to 1x1: 0
+pick more section to section BLACKONWHITE 2x1 to 1x1: 0
+pick more section to section BLACKONWHITE 4x2 to 2x1: 0145 2367
+pick more section to section BLACKONWHITE 2x2 to 1x1: 0
+pick more section to section BLACKONWHITE 1x3 to 1x2: 0 1
+pick more section to section BLACKONWHITE 2x3 to 1x2: 0 2
+pick more section to section BLACKONWHITE 4x2 to 2x2: 01 23 45 67
+pick more section to section BLACKONWHITE 4x2 to 4x1: 0 1 2 3
+pick more section to section BLACKONWHITE 1x4 to 1x2: 01 23
+pick more section to section BLACKONWHITE 2x4 to 1x2: 0123 4567
+pick more section to section BLACKONWHITE 8x1 to 4x1: 01 23 45 67
+pick more section to section BLACKONWHITE 2x2 to 4x1: 02 02 13 13
+pick more section to section BLACKONWHITE 2x2 to 3x1: 0 1 1
+pick more section to section BLACKONWHITE 4x2 to 2x3: 01 23 45 67 45 67
+pick more section to section BLACKONWHITE 2x2 to 1x3: 0 2 2
+pick more section to section BLACKONWHITE 3x2 to 2x1: 0 1
+pick more section to section BLACKONWHITE 4x2 to 3x1: 0 1 2
+pick more section to section BLACKONWHITE 4x2 to 1x1: 01234567
+pick more section to section BLACKONWHITE 2x3 to 1x1: 012345
+pick more section to section BLACKONWHITE 2x2 to 1x2: 0 2
+pick more section to section BLACKONWHITE 4x2 to 2x4: 01 23 01 23 45 67 45 67
+pick more section to section BLACKONWHITE 2x4 to 4x2: 02 02 13 13 46 46 57 57
+pick more section to section BLACKONWHITE 2x4 to 3x2: 02 02 13 46 46 57
+pick more section to section BLACKONWHITE 2x3 to 3x2: 0 1 1 2 3 3
+pick more section to section BLACKONWHITE 1x2 to 2x1: 0 0
+pick more section to section BLACKONWHITE 2x1 to 1x2: 0 0
+pick more section to bitmap COLORONCOLOR 1x2 to 1x1: 1
+pick more section to bitmap COLORONCOLOR 2x1 to 1x1: 1
+pick more section to bitmap COLORONCOLOR 4x2 to 2x1: 5 7
+pick more section to bitmap COLORONCOLOR 2x2 to 1x1: 3
+pick more section to bitmap COLORONCOLOR 1x3 to 1x2: 0 2
+pick more section to bitmap COLORONCOLOR 2x3 to 1x2: 1 5
+pick more section to bitmap COLORONCOLOR 4x2 to 2x2: 1 3 5 7
+pick more section to bitmap COLORONCOLOR 4x2 to 4x1: 4 5 6 7
+pick more section to bitmap COLORONCOLOR 1x4 to 1x2: 1 3
+pick more section to bitmap COLORONCOLOR 2x4 to 1x2: 3 7
+pick more section to bitmap COLORONCOLOR 8x1 to 4x1: 1 3 5 7
+pick more section to bitmap COLORONCOLOR 2x2 to 4x1: 2 2 3 3
+pick more section to bitmap COLORONCOLOR 2x2 to 3x1: 2 2 3
+pick more section to bitmap COLORONCOLOR 4x2 to 2x3: 1 3 5 7 5 7
+pick more section to bitmap COLORONCOLOR 2x2 to 1x3: 1 3 3
+pick more section to bitmap COLORONCOLOR 3x2 to 2x1: 4 5
+pick more section to bitmap COLORONCOLOR 4x2 to 3x1: 5 6 7
+pick more section to bitmap COLORONCOLOR 4x2 to 1x1: 7
+pick more section to bitmap COLORONCOLOR 2x3 to 1x1: 5
+pick more section to bitmap COLORONCOLOR 2x2 to 1x2: 1 3
+pick more section to bitmap COLORONCOLOR 4x2 to 2x4: 1 3 1 3 5 7 5 7
+pick more section to bitmap COLORONCOLOR 2x4 to 4x2: 2 2 3 3 6 6 7 7
+pick more section to bitmap COLORONCOLOR 2x4 to 3x2: 2 2 3 6 6 7
+pick more section to bitmap COLORONCOLOR 2x3 to 3x2: 0 0 1 4 4 5
+pick more section to bitmap COLORONCOLOR 1x2 to 2x1: 1 1
+pick more section to bitmap COLORONCOLOR 2x1 to 1x2: 1 1
+pick more section to bitmap BLACKONWHITE 1x2 to 1x1: 01
+pick more section to bitmap BLACKONWHITE 2x1 to 1x1: 01
+pick more section to bitmap BLACKONWHITE 4x2 to 2x1: 0145 2367
+pick more section to bitmap BLACKONWHITE 2x2 to 1x1: 0123
+pick more section to bitmap BLACKONWHITE 1x3 to 1x2: 0 12
+pick more section to bitmap BLACKONWHITE 2x3 to 1x2: 01 2345
+pick more section to bitmap BLACKONWHITE 4x2 to 2x2: 01 23 45 67
+pick more section to bitmap BLACKONWHITE 4x2 to 4x1: 04 15 26 37
+pick more section to bitmap BLACKONWHITE 1x4 to 1x2: 01 23
+pick more section to bitmap BLACKONWHITE 2x4 to 1x2: 0123 4567
+pick more section to bitmap BLACKONWHITE 8x1 to 4x1: 01 23 45 67
+pick more section to bitmap BLACKONWHITE 2x2 to 4x1: 02 02 13 13
+pick more section to bitmap BLACKONWHITE 2x2 to 3x1: 02 02 13
+pick more section to bitmap BLACKONWHITE 4x2 to 2x3: 01 23 45 67 45 67
+pick more section to bitmap BLACKONWHITE 2x2 to 1x3: 01 23 23
+pick more section to bitmap BLACKONWHITE 3x2 to 2x1: 0134 25
+pick more section to bitmap BLACKONWHITE 4x2 to 3x1: 0145 26 37
+pick more section to bitmap BLACKONWHITE 4x2 to 1x1: 01234567
+pick more section to bitmap BLACKONWHITE 2x3 to 1x1: 012345
+pick more section to bitmap BLACKONWHITE 2x2 to 1x2: 01 23
+pick more section to bitmap BLACKONWHITE 4x2 to 2x4: 01 23 01 23 45 67 45 67
+pick more section to bitmap BLACKONWHITE 2x4 to 4x2: 02 02 13 13 46 46 57 57
+pick more section to bitmap BLACKONWHITE 2x4 to 3x2: 02 02 13 46 46 57
+pick more section to bitmap BLACKONWHITE 2x3 to 3x2: 0 0 1 24 24 35
+pick more section to bitmap BLACKONWHITE 1x2 to 2x1: 01 01
+pick more section to bitmap BLACKONWHITE 2x1 to 1x2: 01 01
+pick more bitmap to section COLORONCOLOR 1x2 to 1x1: 1
+pick more bitmap to section COLORONCOLOR 2x1 to 1x1: 1
+pick more bitmap to section COLORONCOLOR 4x2 to 2x1: 5 7
+pick more bitmap to section COLORONCOLOR 2x2 to 1x1: 3
+pick more bitmap to section COLORONCOLOR 1x3 to 1x2: 0 2
+pick more bitmap to section COLORONCOLOR 2x3 to 1x2: 1 5
+pick more bitmap to section COLORONCOLOR 4x2 to 2x2: 1 3 5 7
+pick more bitmap to section COLORONCOLOR 4x2 to 4x1: 4 5 6 7
+pick more bitmap to section COLORONCOLOR 1x4 to 1x2: 1 3
+pick more bitmap to section COLORONCOLOR 2x4 to 1x2: 3 7
+pick more bitmap to section COLORONCOLOR 8x1 to 4x1: 1 3 5 7
+pick more bitmap to section COLORONCOLOR 2x2 to 4x1: 2 2 3 3
+pick more bitmap to section COLORONCOLOR 2x2 to 3x1: 2 2 3
+pick more bitmap to section COLORONCOLOR 4x2 to 2x3: 1 3 5 7 5 7
+pick more bitmap to section COLORONCOLOR 2x2 to 1x3: 1 3 3
+pick more bitmap to section COLORONCOLOR 3x2 to 2x1: 4 5
+pick more bitmap to section COLORONCOLOR 4x2 to 3x1: 5 6 7
+pick more bitmap to section COLORONCOLOR 4x2 to 1x1: 7
+pick more bitmap to section COLORONCOLOR 2x3 to 1x1: 5
+pick more bitmap to section COLORONCOLOR 2x2 to 1x2: 1 3
+pick more bitmap to section COLORONCOLOR 4x2 to 2x4: 1 3 1 3 5 7 5 7
+pick more bitmap to section COLORONCOLOR 2x4 to 4x2: 2 2 3 3 6 6 7 7
+pick more bitmap to section COLORONCOLOR 2x4 to 3x2: 2 2 3 6 6 7
+pick more bitmap to section COLORONCOLOR 2x3 to 3x2: 0 0 1 4 4 5
+pick more bitmap to section COLORONCOLOR 1x2 to 2x1: 1 1
+pick more bitmap to section COLORONCOLOR 2x1 to 1x2: 1 1
+pick more bitmap to section BLACKONWHITE 1x2 to 1x1: 01
+pick more bitmap to section BLACKONWHITE 2x1 to 1x1: 01
+pick more bitmap to section BLACKONWHITE 4x2 to 2x1: 0145 2367
+pick more bitmap to section BLACKONWHITE 2x2 to 1x1: 0123
+pick more bitmap to section BLACKONWHITE 1x3 to 1x2: 0 12
+pick more bitmap to section BLACKONWHITE 2x3 to 1x2: 01 2345
+pick more bitmap to section BLACKONWHITE 4x2 to 2x2: 01 23 45 67
+pick more bitmap to section BLACKONWHITE 4x2 to 4x1: 04 15 26 37
+pick more bitmap to section BLACKONWHITE 1x4 to 1x2: 01 23
+pick more bitmap to section BLACKONWHITE 2x4 to 1x2: 0123 4567
+pick more bitmap to section BLACKONWHITE 8x1 to 4x1: 01 23 45 67
+pick more bitmap to section BLACKONWHITE 2x2 to 4x1: 02 02 13 13
+pick more bitmap to section BLACKONWHITE 2x2 to 3x1: 02 02 13
+pick more bitmap to section BLACKONWHITE 4x2 to 2x3: 01 23 45 67 45 67
+pick more bitmap to section BLACKONWHITE 2x2 to 1x3: 01 23 23
+pick more bitmap to section BLACKONWHITE 3x2 to 2x1: 0134 25
+pick more bitmap to section BLACKONWHITE 4x2 to 3x1: 0145 26 37
+pick more bitmap to section BLACKONWHITE 4x2 to 1x1: 01234567
+pick more bitmap to section BLACKONWHITE 2x3 to 1x1: 012345
+pick more bitmap to section BLACKONWHITE 2x2 to 1x2: 01 23
+pick more bitmap to section BLACKONWHITE 4x2 to 2x4: 01 23 01 23 45 67 45 67
+pick more bitmap to section BLACKONWHITE 2x4 to 4x2: 02 02 13 13 46 46 57 57
+pick more bitmap to section BLACKONWHITE 2x4 to 3x2: 02 02 13 46 46 57
+pick more bitmap to section BLACKONWHITE 2x3 to 3x2: 0 0 1 24 24 35
+pick more bitmap to section BLACKONWHITE 1x2 to 2x1: 01 01
+pick more bitmap to section BLACKONWHITE 2x1 to 1x2: 01 01
+pick more bitmap to bitmap COLORONCOLOR 1x2 to 1x1: 0
+pick more bitmap to bitmap COLORONCOLOR 2x1 to 1x1: 0
+pick more bitmap to bitmap COLORONCOLOR 4x2 to 2x1: 5 7
+pick more bitmap to bitmap COLORONCOLOR 2x2 to 1x1: 0
+pick more bitmap to bitmap COLORONCOLOR 1x3 to 1x2: 0 1
+pick more bitmap to bitmap COLORONCOLOR 2x3 to 1x2: 0 2
+pick more bitmap to bitmap COLORONCOLOR 4x2 to 2x2: 1 3 5 7
+pick more bitmap to bitmap COLORONCOLOR 4x2 to 4x1: 0 1 2 3
+pick more bitmap to bitmap COLORONCOLOR 1x4 to 1x2: 1 3
+pick more bitmap to bitmap COLORONCOLOR 2x4 to 1x2: 3 7
+pick more bitmap to bitmap COLORONCOLOR 8x1 to 4x1: 1 3 5 7
+pick more bitmap to bitmap COLORONCOLOR 2x2 to 4x1: 2 2 3 3
+pick more bitmap to bitmap COLORONCOLOR 2x2 to 3x1: 0 1 1
+pick more bitmap to bitmap COLORONCOLOR 4x2 to 2x3: 1 3 5 7 5 7
+pick more bitmap to bitmap COLORONCOLOR 2x2 to 1x3: 0 2 2
+pick more bitmap to bitmap COLORONCOLOR 3x2 to 2x1: 0 1
+pick more bitmap to bitmap COLORONCOLOR 4x2 to 3x1: 0 1 2
+pick more bitmap to bitmap COLORONCOLOR 4x2 to 1x1: 7
+pick more bitmap to bitmap COLORONCOLOR 2x3 to 1x1: 5
+pick more bitmap to bitmap COLORONCOLOR 2x2 to 1x2: 0 2
+pick more bitmap to bitmap COLORONCOLOR 4x2 to 2x4: 1 3 1 3 5 7 5 7
+pick more bitmap to bitmap COLORONCOLOR 2x4 to 4x2: 2 2 3 3 6 6 7 7
+pick more bitmap to bitmap COLORONCOLOR 2x4 to 3x2: 2 2 3 6 6 7
+pick more bitmap to bitmap COLORONCOLOR 2x3 to 3x2: 0 1 1 2 3 3
+pick more bitmap to bitmap COLORONCOLOR 1x2 to 2x1: 0 0
+pick more bitmap to bitmap COLORONCOLOR 2x1 to 1x2: 0 0
+pick more bitmap to bitmap BLACKONWHITE 1x2 to 1x1: 0
+pick more bitmap to bitmap BLACKONWHITE 2x1 to 1x1: 0
+pick more bitmap to bitmap BLACKONWHITE 4x2 to 2x1: 0145 2367
+pick more bitmap to bitmap BLACKONWHITE 2x2 to 1x1: 0
+pick more bitmap to bitmap BLACKONWHITE 1x3 to 1x2: 0 1
+pick more bitmap to bitmap BLACKONWHITE 2x3 to 1x2: 0 2
+pick more bitmap to bitmap BLACKONWHITE 4x2 to 2x2: 01 23 45 67
+pick more bitmap to bitmap BLACKONWHITE 4x2 to 4x1: 0 1 2 3
+pick more bitmap to bitmap BLACKONWHITE 1x4 to 1x2: 01 23
+pick more bitmap to bitmap BLACKONWHITE 2x4 to 1x2: 0123 4567
+pick more bitmap to bitmap BLACKONWHITE 8x1 to 4x1: 01 23 45 67
+pick more bitmap to bitmap BLACKONWHITE 2x2 to 4x1: 02 02 13 13
+pick more bitmap to bitmap BLACKONWHITE 2x2 to 3x1: 0 1 1
+pick more bitmap to bitmap BLACKONWHITE 4x2 to 2x3: 01 23 45 67 45 67
+pick more bitmap to bitmap BLACKONWHITE 2x2 to 1x3: 0 2 2
+pick more bitmap to bitmap BLACKONWHITE 3x2 to 2x1: 0 1
+pick more bitmap to bitmap BLACKONWHITE 4x2 to 3x1: 0 1 2
+pick more bitmap to bitmap BLACKONWHITE 4x2 to 1x1: 01234567
+pick more bitmap to bitmap BLACKONWHITE 2x3 to 1x1: 012345
+pick more bitmap to bitmap BLACKONWHITE 2x2 to 1x2: 0 2
+pick more bitmap to bitmap BLACKONWHITE 4x2 to 2x4: 01 23 01 23 45 67 45 67
+pick more bitmap to bitmap BLACKONWHITE 2x4 to 4x2: 02 02 13 13 46 46 57 57
+pick more bitmap to bitmap BLACKONWHITE 2x4 to 3x2: 02 02 13 46 46 57
+pick more bitmap to bitmap BLACKONWHITE 2x3 to 3x2: 0 1 1 2 3 3
+pick more bitmap to bitmap BLACKONWHITE 1x2 to 2x1: 0 0
+pick more bitmap to bitmap BLACKONWHITE 2x1 to 1x2: 0 0
+ChangeDisplaySettings to 32 bits: -2, now 24
+ChangeDisplaySettings to 16 bits: 0, now 16
+done

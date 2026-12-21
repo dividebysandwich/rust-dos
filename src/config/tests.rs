@@ -1840,6 +1840,7 @@ fn changed_settings() -> Settings {
         almanac_auto: true,
         rewind: true,
         rewind_memory: 512,
+        rewind_interval_ms: 5000,
         idle_skip: false,
         idle_hint: true,
         game_fixes: false,
@@ -1975,6 +1976,23 @@ fn drive_specs() -> Vec<MountSpec> {
             },
         },
     ]
+}
+
+/// The default comes from #4785's timing: at 0.5 s, the captures of a
+/// 64 MB Voodoo3 machine made two frames over 33 ms a second; at 2 s the
+/// frame times were close to those with rewind off.
+#[test]
+fn rewind_interval_defaults_to_two_seconds_and_respects_overrides() {
+    assert_eq!(Settings::default().rewind_interval_ms, 2000);
+    for (text, expected) in [
+        ("[emulator]\n", 2000),
+        ("[emulator]\nrewind_interval=0.5\n", 500),
+        ("[emulator]\nrewind_interval=5\n", 5000),
+    ] {
+        let config = parse(text, Path::new("."), None);
+        assert!(config.warnings.is_empty(), "{:?}", config.warnings);
+        assert_eq!(Settings::from_config(&config).rewind_interval_ms, expected);
+    }
 }
 
 #[test]
