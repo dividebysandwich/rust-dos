@@ -5,6 +5,9 @@ use super::{Cpu, D3DRMERR_BADVALUE, E_OUTOFMEMORY, Guid, com, dll_index};
 use crate::win32::stubs;
 use crate::win32::task::{self, Next, Task};
 
+// SDK d3drm.h: BADVALUE is 790. The older shared constant above
+// contains 781 (BADOBJECT), used for the existing object failures.
+const VIEWPORT_BAD_VALUE: u32 = 0x8876_0316;
 const FIRST: usize = 14;
 const VIEWS: u32 = 4;
 const REFS: u32 = VIEWS * com::HEADER;
@@ -60,7 +63,23 @@ pub(super) fn set_distance<const I: usize>(cpu: &mut Cpu, args: &[u32]) -> Optio
     if !cpu.bus.guest_probe(at, (VIEWS * com::HEADER) as usize, true) {
         return Some(D3DRMERR_BADVALUE);
     }
-    let block = if let Some(block) = distances(cpu, at) {
+    let saved = distances(cpu, at);
+    // SetBack checks the current front. SetFront can
+    // move past the back. A rejected call keeps all three settings.
+    let lower = if I == 1 {
+        saved.map_or(DEFAULTS[0], |block| {
+            f32::from_bits(cpu.bus.guest_read_32(block))
+        })
+    } else {
+        0.0
+    };
+    if cpu.bus.guest_faulted() {
+        return None;
+    }
+    if f32::from_bits(args[1]) <= lower {
+        return Some(VIEWPORT_BAD_VALUE);
+    }
+    let block = if let Some(block) = saved {
         block
     } else {
         let Some(block) = crate::win32::with_process(cpu, |p, bus| {
@@ -134,7 +153,7 @@ pub(super) fn create(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let w = super::device::width(cpu, &[device])?;
     let h = super::device::height(cpu, &[device])?;
     if x > w || width > w - x || y > h || height > h - y {
-        return Some(0x8876_0316);
+        return Some(VIEWPORT_BAD_VALUE);
     }
     let second = com::interface_of(cpu, dll_index(), this)?.0 == super::VT_D3DRM3;
     let list = head();

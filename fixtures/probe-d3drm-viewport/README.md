@@ -104,7 +104,7 @@ Compare `depth-win98se.txt`. The getters return front 1, back 100
 and field 0.5 initially. The first view sets 0.1, 250 and 0.75
 respectively. The second view sees the same settings. It then
 sets 2, 500 and 1.25, with the first view reporting each change.
-The output records float bits in hexadecimal. This checks ordinary
+The output records float bits in hexadecimal. The base case checks ordinary
 positive settings with the front plane closer than the back plane.
 It does not exercise drawing or geometry clipping.
 
@@ -114,3 +114,15 @@ one before the initial getters and one after the first three setters.
 For an emulator lifetime check, add `/DVIEW_SECOND_RELEASE` to
 `/DVIEW_DEPTH`. This drops the last reference through Viewport2
 instead of Viewport and logs its return value.
+
+Add `/DVIEW_RANGE` to `/DVIEW_DEPTH` for `depth-range-win98se.txt`.
+The DirectX 3 Retained Mode Reference, IDirect3DRMViewport::SetFront
+and SetField, specifies D3DRMERR_BADVALUE for nonpositive values.
+The 700.1 SDK `d3drm.h` defines that error as MAKE_DDHRESULT(790),
+distinct from BADOBJECT (781).
+
+Both 0 and -1 return 0x88760316 for front and field. With front 2,
+setting back to 2, 1, 0 or -1 gives the same error. All three
+readbacks stay unchanged after each failure. Setting back to 10 then
+succeeds. Setting front to 10 and then 12 also succeeds and leaves
+back at 10. The probe resets front to 1 without rendering.

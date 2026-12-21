@@ -47,6 +47,20 @@ static void exercise(Object *a,Object *w,Object *peer,unsigned version,
   setDistance(second,first,14,2.0f);
   setDistance(second,first,15,500.0f);
   setDistance(second,first,16,1.25f);
+#ifdef VIEW_RANGE
+  setDistance(first,second,14,0.0f);
+  setDistance(second,first,14,-1.0f);
+  setDistance(first,second,16,0.0f);
+  setDistance(second,first,16,-1.0f);
+  setDistance(first,second,15,2.0f);
+  setDistance(second,first,15,1.0f);
+  setDistance(first,second,15,0.0f);
+  setDistance(second,first,15,-1.0f);
+  setDistance(first,second,15,10.0f);
+  setDistance(second,first,14,10.0f);
+  setDistance(first,second,14,12.0f);
+  setDistance(second,first,14,1.0f);
+#endif
   first->v->drop(first);
 #ifdef VIEW_SECOND_RELEASE
   v->v->drop(v);
