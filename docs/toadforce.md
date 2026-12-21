@@ -155,9 +155,9 @@ the same values from the same inputs.
    fallback. It is several times slower than a GPU, and too slow for
    some games at their usual resolutions. No feature of the card is held
    back or bent to make it faster. Within the card as defined, its own
-   speed matters as much as the OpenGL renderer's. Every
-   `--deterministic` run draws with it, unless
-   `RUST_DOS_TOADFORCE_GL_DETERMINISTIC=1` is set: the deterministic
+   speed matters as much as the OpenGL renderer's. Every run with
+   `--deterministic` draws with it, unless the environment sets
+   `RUST_DOS_TOADFORCE_GL_DETERMINISTIC=1`: the deterministic
    comparisons of pull requests whose program runs on the ToadForce,
    the regression checks that include one (`docs/comparing-builds.md`)
    and each committed plan's `toadforce` setup, usually on main and on
@@ -922,9 +922,10 @@ It is slow next to a GPU, and the card's definition accepts that (rule
 the ToadForce waits for it. Each pixel runs up to eight stages and four
 texture samples on the processor, with transform and lighting for every
 vertex before it, on threads the emulated machine also needs. The aim
-is at least a 640x480 game with one or two textures playable on it. A game at 1024x768 with four textures, or one
-that leans on hardware T&L for its vertex counts, doesn't reach full
-speed, and a user with such a game needs a host with OpenGL 3.2.
+is at least a 640x480 game with one or two textures playable on it. A
+game at 1024x768 with four textures, or one that leans on hardware T&L
+for its vertex counts, doesn't reach full speed, and a user with such a
+game needs a host with OpenGL 3.2.
 
 It doesn't break rule 2 of the built-in Windows, which keeps a second
 3D pipeline out of the Direct3D layer: this renderer is the card's, as
