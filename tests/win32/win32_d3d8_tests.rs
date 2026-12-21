@@ -2551,6 +2551,9 @@ const RT_FORMATS: [u32; 6] = [
     D3DFMT_A4R4G4B4,
 ];
 const RT_TEXTURES: u32 = 0x80;
+/// Where CreateRenderTarget writes its X8R8G8B8 surface.
+const RT_SURFACE: u32 = 0x98;
+const DEV_CREATE_RENDER_TARGET: u32 = 25;
 
 /// The program: a device on the HAL in 640x480x16, CheckDeviceType for
 /// a full-screen X8R8G8B8 mode, then for each of RT_FORMATS,
@@ -2563,6 +2566,7 @@ fn rt_texture_program(windowed: bool) -> (Vec<u8>, u32) {
     for i in 0..RT_FORMATS.len() as u32 {
         put32(&mut d, RT_TEXTURES + 4 * i, 0x1234_5678);
     }
+    put32(&mut d, RT_SURFACE, 0x1234_5678);
     program(&[USER32, D3D8], &d, |a, l| {
         let mut c = Calls { next: 0 };
         create_device(a, l, &mut c, D3DCREATE_SOFTWARE_VERTEXPROCESSING)?;
@@ -2595,6 +2599,15 @@ fn rt_texture_program(windowed: bool) -> (Vec<u8>, u32) {
             ];
             c.com(a, l, DEVICE, DEV_CREATE_TEXTURE, &create)?;
         }
+        let target = [
+            Arg::I(64),
+            Arg::I(64),
+            Arg::I(D3DFMT_X8R8G8B8),
+            Arg::I(0),
+            Arg::I(0),
+            Arg::At(RT_SURFACE),
+        ];
+        c.com(a, l, DEVICE, DEV_CREATE_RENDER_TARGET, &target)?;
         for depth in [FMT_D16, FMT_D24X8] {
             let check = [
                 Arg::I(0),
@@ -2613,9 +2626,9 @@ fn rt_texture_program(windowed: bool) -> (Vec<u8>, u32) {
 /// Runs the program and checks that the card has a 32-bit mode for
 /// Direct3D only if `targets` has a 32-bit format, that
 /// CheckDeviceFormat takes as render targets exactly the formats in
-/// `targets`, and that CreateTexture makes render targets of exactly
-/// those in `made`, refusing the others with D3DERR_INVALIDCALL and a
-/// cleared pointer.
+/// `targets`, and that CreateTexture and CreateRenderTarget make render
+/// targets of exactly those in `made`, refusing the others with
+/// D3DERR_INVALIDCALL and a cleared pointer.
 fn check_rt_textures(
     mut cpu: Box<rust_dos::cpu::Cpu>,
     data: u32,
@@ -2627,15 +2640,24 @@ fn check_rt_textures(
     let calls = peek(&cpu, data + RESULTS + 4 * CALLS);
     let r = results(&cpu, data, calls);
     // CreateWindowExA, Direct3DCreate8, CreateDevice, CheckDeviceType,
-    // a pair of CheckDeviceFormat and CreateTexture for each format, then
-    // CheckDepthStencilMatch for an R5G6B5 target with D16 and D24X8: a
+    // a pair of CheckDeviceFormat and CreateTexture for each format,
+    // CreateRenderTarget of X8R8G8B8, then CheckDepthStencilMatch for an R5G6B5 target with D16 and D24X8: a
     // real Voodoo3 refuses D24X8 with D3DERR_INVALIDCALL.
     assert_eq!(r[2], 0, "CreateDevice: {r:X?}");
     let wide = targets.contains(&D3DFMT_X8R8G8B8);
     let mode = if wide { 0 } else { D3DERR_NOTAVAILABLE };
     assert_eq!(r[3], mode, "CheckDeviceType X8R8G8B8: {r:X?}");
     let pairs = &r[4..4 + 2 * RT_FORMATS.len()];
-    let matches = &r[4 + 2 * RT_FORMATS.len()..];
+    let target = r[4 + 2 * RT_FORMATS.len()];
+    let surface = peek(&cpu, data + RT_SURFACE);
+    if made.contains(&D3DFMT_X8R8G8B8) {
+        assert_eq!(target, 0, "CreateRenderTarget X8R8G8B8");
+        assert_ne!(surface, 0, "CreateRenderTarget X8R8G8B8");
+    } else {
+        assert_eq!(target, D3DERR_INVALIDCALL, "CreateRenderTarget X8R8G8B8");
+        assert_eq!(surface, 0, "CreateRenderTarget X8R8G8B8");
+    }
+    let matches = &r[5 + 2 * RT_FORMATS.len()..];
     let d24 = if wide { 0 } else { D3DERR_INVALIDCALL };
     assert_eq!(matches, [0, d24], "CheckDepthStencilMatch D16, D24X8");
     for (i, format) in RT_FORMATS.into_iter().enumerate() {

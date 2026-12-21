@@ -40,9 +40,9 @@ X8R8G8B8, `CheckDeviceFormatConversion` between R5G6B5, X8R8G8B8 and
 A8R8G8B8, and a full-screen `CreateDevice` with A8R8G8B8, X1R5G5B5 and
 an unknown format, and with five back buffers of X8R8G8B8 and of
 R5G6B5. Its log is `C:\PRB\D3D9RT.TXT`. `build.sh` builds `D3DRT.EXE`
-and `D3D9RT.EXE` with MinGW's 32-bit compiler, without the C runtime. They load D3D8.DLL
-and D3D9.DLL at run time. `D3DRT.EXE` asks for DirectX 8.1's SDK
-version (220), then DirectX 8.0's (120).
+and `D3D9RT.EXE` with MinGW's 32-bit compiler, without the C runtime.
+They load D3D8.DLL and D3D9.DLL at run time. `D3DRT.EXE` asks for
+DirectX 8.1's SDK version (220), then DirectX 8.0's (120).
 
 ## Running it
 
@@ -63,6 +63,8 @@ Windows 98 SE and 3dfx's driver 4.11.01.1151, in 86Box 6.0:
 - `results-win98se-dx9c-v3-86box.txt`: Direct3D 8 with DirectX 9.0c of
   October 2006 (D3D8.DLL 4.09.00.0904), as Devastation's setup
   installs a DirectX 9. Every answer is the one DirectX 8.0a gave.
+  Both ran from the image's 640x480 desktop in 256 colours (P8); the
+  checks with no device name their adapter format.
 - `results-d3d9-win98se-dx9c-v3-86box.txt`: Direct3D 9 on the same
   machine, from a 640x480x16 desktop. `CreateDevice` fails with
   `E_OUTOFMEMORY` in 640x480x16, with and without a depth buffer, so
@@ -142,8 +144,11 @@ X8R8G8B8 and A8R8G8B8.
 rust-dos still differs from the Voodoo3 in answers the change leaves as
 they were on main (#4850): plain texture formats; the mode list's sizes
 and refresh rates; a windowed `CheckDeviceType` and `CreateDevice`,
-which take X8R8G8B8 and A8R8G8B8 back buffers on a 16-bit desktop
-(`resource::window_format`); `CheckDeviceFormatConversion` between
-X8R8G8B8 and A8R8G8B8; and a Direct3D 9 device. The Banshee, which rust-dos treats
-as the Voodoo3, cube render targets on a card with cube maps, and
-windowed devices rest on no probe (#4847).
+which take X8R8G8B8 and A8R8G8B8 back buffers with an R5G6B5 adapter
+format (`resource::window_format`); `CheckDeviceFormatConversion`
+between X8R8G8B8 and A8R8G8B8; and a Direct3D 9 device. A windowed
+device keeps main's render targets of X8R8G8B8 and A8R8G8B8
+(`resource::device_target`), which `CheckDeviceFormat` refuses. The
+Banshee, which rust-dos treats as the Voodoo3, cube render targets on
+a card with cube maps, windowed devices and a 32-bit desktop rest on
+no probe (#4847).

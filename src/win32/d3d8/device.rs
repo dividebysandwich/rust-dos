@@ -785,10 +785,13 @@ pub fn create(
     // with D3DERR_NOTAVAILABLE, before it looks at the count of back
     // buffers, and an unknown format with D3DERR_INVALIDCALL, as
     // Direct3D 8 answers X8R8G8B8 (`fixtures/probe-d3d8-rt-texture`).
-    // The other formats keep D3DERR_INVALIDCALL, unprobed.
+    // The other formats, and other cards, keep D3DERR_INVALIDCALL,
+    // unprobed.
     let format = p[PP_FORMAT];
     let back_format = matches!(format, 21 | 22 | 24);
-    if nine && p[PP_WINDOWED] == 0 && back_format && !resource::target_format(cpu, format) {
+    let voodoo = super::caps::card(cpu) == Some(hal::Kind::Voodoo);
+    if nine && voodoo && p[PP_WINDOWED] == 0 && back_format && !resource::target_format(cpu, format)
+    {
         return Some(D3DERR_NOTAVAILABLE);
     }
     if let Err(e) = check_params(cpu, &mut p, window) {

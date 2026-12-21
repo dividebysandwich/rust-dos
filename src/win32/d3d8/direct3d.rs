@@ -3,7 +3,9 @@
 //! devices. There is one adapter, and its only device type is the HAL.
 //!
 //! Render targets and full-screen back buffers are 565 on a Voodoo, and
-//! 565, X8R8G8B8 or A8R8G8B8 on a ToadForce (`resource::target_format`),
+//! 565, X8R8G8B8 or A8R8G8B8 on a ToadForce (`resource::target_format`);
+//! a windowed device's render targets take 565, X8R8G8B8 and A8R8G8B8
+//! on every card (`resource::device_target`),
 //! textures the formats the card samples (`resource::card_texture`), and
 //! depth buffers D16, D16 lockable or D24X8 (on a Voodoo through a
 //! 16-bit shadow), and D24S8 on a ToadForce. The display modes are the

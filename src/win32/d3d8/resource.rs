@@ -625,8 +625,8 @@ pub fn create_texture(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 /// A render-target texture is in the default pool and of a format that
 /// CreateRenderTarget takes as a render target (`device_target`):
 /// Windows 98 SE's D3D8.DLL on a Voodoo3 refuses another with
-/// D3DERR_INVALIDCALL and a null pointer
-/// (`fixtures/probe-d3d8-rt-texture`).
+/// D3DERR_INVALIDCALL and a null pointer on a full-screen device
+/// (`fixtures/probe-d3d8-rt-texture`); a windowed one wasn't probed.
 fn make_texture(
     cpu: &mut Cpu,
     device: u32,
@@ -891,9 +891,9 @@ fn device_target(cpu: &mut Cpu, device: u32, format: u32) -> bool {
 
 /// Whether `format` can be a windowed device's back buffer: 565 and the
 /// 32-bit formats on every card, those on a Voodoo through 16-bit
-/// shadows. A real Voodoo3's windowed CheckDeviceType on a 16-bit
-/// desktop takes only 565 (#4850); its windowed CreateDevice wasn't
-/// probed (#4847).
+/// shadows. A real Voodoo3's windowed CheckDeviceType with a 565
+/// adapter format takes only 565 (#4850); its windowed CreateDevice
+/// wasn't probed (#4847).
 pub fn window_format(format: u32) -> bool {
     matches!(format, FMT_R5G6B5 | FMT_X8R8G8B8 | FMT_A8R8G8B8)
 }
