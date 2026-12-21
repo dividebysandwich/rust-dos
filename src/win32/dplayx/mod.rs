@@ -325,7 +325,19 @@ static APIS: &[Api] = &[
         2,
         lobby::wait_for_connection_settings,
     ),
+    // DirectX 9.0c's DPLAYX.DLL has these two (as ordinals 8 and 10,
+    // where Windows 98 SE's has others); here they come after Windows
+    // 98 SE's last ordinal.
+    stdcall("DllRegisterServer", 12, 0, register_server),
+    stdcall("DllUnregisterServer", 13, 0, register_server),
 ];
+
+/// DllRegisterServer and DllUnregisterServer: S_OK, with nothing written
+/// or deleted, as DirectX 9.0c's DPLAYX.DLL does on Windows 98 SE
+/// (fixtures/probe-dx-register-server).
+fn register_server(_: &mut Cpu, _: &[u32]) -> Option<u32> {
+    Some(com::S_OK)
+}
 
 /// IDirectPlay4's methods in their order: IUnknown's 3, IDirectPlay2's
 /// 29, IDirectPlay3's 15, then its own 6. IDirectPlay2's and 3's

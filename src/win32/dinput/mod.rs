@@ -54,6 +54,7 @@ use super::com::{
     self, CLASS_E_NOAGGREGATION, E_INVALIDARG, E_NOINTERFACE, E_OUTOFMEMORY, E_POINTER, Guid,
     IID_IUNKNOWN, REGDB_E_CLASSNOTREG, S_FALSE, S_OK,
 };
+use super::registry::{self, HKEY_CLASSES_ROOT, Open, REG_SZ, Registry};
 use super::stubs::{Api, Conv, Dll, Vtable};
 use crate::cpu::Cpu;
 
@@ -143,6 +144,8 @@ static APIS: &[Api] = &[
     method("DIDW_EnumObjects", 4, enumerate::enum_objects_w),
     method("DIDW_GetObjectInfo", 4, device::get_object_info_w),
     method("DIDW_GetDeviceInfo", 2, device::get_device_info_w),
+    stdcall("DllRegisterServer", 5, 0, register_server),
+    stdcall("DllUnregisterServer", 6, 0, unregister_server),
 ];
 
 /// DINPUT8.DLL, DirectX 8.1's, with its exports' ordinals.
@@ -162,8 +165,8 @@ static APIS8: &[Api] = &[
     stdcall("DirectInput8Create", 1, 5, direct_input8_create),
     stdcall("DllCanUnloadNow", 2, 0, dll_can_unload_now),
     stdcall("DllGetClassObject", 3, 3, dll_get_class_object_8),
-    stdcall("DllRegisterServer", 4, 0, dll_register_server),
-    stdcall("DllUnregisterServer", 5, 0, dll_register_server),
+    stdcall("DllRegisterServer", 4, 0, register_server_8),
+    stdcall("DllUnregisterServer", 5, 0, unregister_server_8),
     method("DI8_QueryInterface", 3, di_query_interface),
     method("DI8_AddRef", 1, di_add_ref),
     method("DI8_Release", 1, di_release),
@@ -929,10 +932,106 @@ fn dll_get_class_object_8(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     Some(super::ole32::dll_get_class_object(cpu, DLL8.name, args))
 }
 
-/// DllRegisterServer and DllUnregisterServer: DINPUT8 is written into
-/// the emulator, with nothing to register.
-fn dll_register_server(_: &mut Cpu, _: &[u32]) -> Option<u32> {
-    Some(S_OK)
+/// The classes DINPUT's DllRegisterServer writes, with their names.
+const REGISTERED: [(&str, &str); 2] = [
+    (
+        "{25E609E0-B259-11CF-BFC7-444553540000}",
+        "Microsoft DirectInput",
+    ),
+    (
+        "{25E609E1-B259-11CF-BFC7-444553540000}",
+        "Microsoft DirectInputDevice",
+    ),
+];
+
+/// DINPUT8's.
+const REGISTERED_8: [(&str, &str); 2] = [
+    (
+        "{25E609E4-B259-11CF-BFC7-444553540000}",
+        "Microsoft DirectInput8",
+    ),
+    (
+        "{25E609E5-B259-11CF-BFC7-444553540000}",
+        "Microsoft DirectInputDevice8",
+    ),
+];
+
+const E_UNEXPECTED: u32 = 0x8000_FFFF;
+
+/// What DllUnregisterServer returns when a class's key isn't there:
+/// ERROR_FILE_NOT_FOUND, as an HRESULT of 2.
+const NOT_REGISTERED: u32 = 2;
+
+/// HKEY_CLASSES_ROOT's key in `registry`.
+fn classes_root(registry: &mut Registry) -> Option<u32> {
+    match registry.open(HKEY_CLASSES_ROOT, 0) {
+        Open::Key(key) => Some(key),
+        _ => None,
+    }
+}
+
+/// DllRegisterServer of DirectX 9.0c's DINPUT.DLL and DINPUT8.DLL on
+/// Windows 98 SE (fixtures/probe-dx-register-server): each class's key
+/// under HKEY_CLASSES_ROOT\CLSID with its name, and its InProcServer32
+/// with the DLL's path and the threading model "Both"; S_OK, also when
+/// they are there already.
+fn register(cpu: &mut Cpu, dll: &str, classes: &[(&str, &str)]) -> u32 {
+    let registry = registry::get(cpu);
+    let Some(root) = classes_root(registry) else {
+        return E_UNEXPECTED;
+    };
+    let path = format!("{}\\{dll}", super::loader::SYSTEM_DIR);
+    for (clsid, name) in classes {
+        let (class, _) = registry.create(root, &format!("CLSID\\{clsid}"));
+        registry.set_value(class, "", REG_SZ, sz(name));
+        let (server, _) = registry.create(class, "InProcServer32");
+        registry.set_value(server, "", REG_SZ, sz(&path));
+        registry.set_value(server, "ThreadingModel", REG_SZ, sz("Both"));
+    }
+    S_OK
+}
+
+/// Their DllUnregisterServer: the classes' keys go, and it gives S_OK,
+/// or 2 (ERROR_FILE_NOT_FOUND) when they weren't there
+/// (fixtures/probe-dx-register-server).
+fn unregister(cpu: &mut Cpu, classes: &[(&str, &str)]) -> u32 {
+    let registry = registry::get(cpu);
+    let Some(root) = classes_root(registry) else {
+        return E_UNEXPECTED;
+    };
+    let mut result = S_OK;
+    for (clsid, _) in classes {
+        let class = registry
+            .child(root, "CLSID")
+            .and_then(|all| registry.child(all, clsid));
+        match class {
+            Some(class) => registry.delete(class),
+            None => result = NOT_REGISTERED,
+        }
+    }
+    result
+}
+
+fn sz(text: &str) -> Vec<u8> {
+    let mut data = text.as_bytes().to_vec();
+    data.push(0);
+    data
+}
+
+fn register_server(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
+    Some(register(cpu, DLL.name, &REGISTERED))
+}
+
+fn unregister_server(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
+    Some(unregister(cpu, &REGISTERED))
+}
+
+fn register_server_8(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
+    Some(register(cpu, DLL8.name, &REGISTERED_8))
+}
+
+fn unregister_server_8(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
+    Some(unregister(cpu, &REGISTERED_8))
 }
 
 /// CoCreateInstance's DirectInput object, which needs its Initialize.
@@ -1217,3 +1316,65 @@ crate::state_fields!(State {
     sequence,
     mouse
 });
+
+#[cfg(test)]
+mod registration_tests {
+    use super::*;
+
+    /// The name and InProcServer32 values of `clsid`'s key, or None
+    /// when the key isn't there.
+    fn class(cpu: &mut Cpu, clsid: &str) -> Option<(String, String, String)> {
+        let registry = registry::get(cpu);
+        let root = classes_root(registry).unwrap();
+        let class = registry.find(root, &format!("CLSID\\{clsid}"))?;
+        let server = registry.child(class, "InProcServer32").unwrap();
+        let text = |key, name| {
+            let data = &registry.value(key, name).unwrap().data;
+            String::from_utf8(data.strip_suffix(&[0]).unwrap().to_vec()).unwrap()
+        };
+        Some((
+            text(class, ""),
+            text(server, ""),
+            text(server, "ThreadingModel"),
+        ))
+    }
+
+    /// What fixtures/probe-dx-register-server shows DirectX 9.0c's
+    /// DINPUT.DLL and DINPUT8.DLL do on Windows 98 SE: DllRegisterServer
+    /// writes the two classes and gives S_OK, also a second time;
+    /// DllUnregisterServer takes them out and gives S_OK, and 2 once they
+    /// are gone.
+    #[test]
+    fn registration_writes_and_removes_the_classes() {
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        type Call = fn(&mut Cpu, &[u32]) -> Option<u32>;
+        let dlls: [(Call, Call, &[(&str, &str)], &str); 2] = [
+            (
+                register_server,
+                unregister_server,
+                &REGISTERED,
+                "C:\\WINDOWS\\SYSTEM\\DINPUT.DLL",
+            ),
+            (
+                register_server_8,
+                unregister_server_8,
+                &REGISTERED_8,
+                "C:\\WINDOWS\\SYSTEM\\DINPUT8.DLL",
+            ),
+        ];
+        for (register, unregister, classes, path) in dlls {
+            for _ in 0..2 {
+                assert_eq!(register(&mut cpu, &[]), Some(S_OK));
+                for (clsid, name) in classes {
+                    let want = (name.to_string(), path.to_string(), "Both".to_string());
+                    assert_eq!(class(&mut cpu, clsid), Some(want), "{clsid}");
+                }
+            }
+            assert_eq!(unregister(&mut cpu, &[]), Some(S_OK));
+            for (clsid, _) in classes {
+                assert_eq!(class(&mut cpu, clsid), None, "{clsid}");
+            }
+            assert_eq!(unregister(&mut cpu, &[]), Some(NOT_REGISTERED));
+        }
+    }
+}
