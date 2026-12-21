@@ -35,7 +35,7 @@ const POWERVR_VERSION: u16 = 1;
 const IDE_VERSION: u16 = 3;
 const FDC_VERSION: u16 = 1;
 const DPMI_VERSION: u16 = 4;
-const WIN32_VERSION: u16 = 213;
+const WIN32_VERSION: u16 = 215;
 /// The W32 versions this rust-dos loads: 136 to 184 and 189 through its
 /// own (138's
 /// have no Direct3D 9, `d3d8::D3D9_SAVED`, 139's no vertex shader of
@@ -121,7 +121,9 @@ const WIN32_VERSION: u16 = 213;
 /// upload, `gdi32::UPLOAD_COLORS_SAVED`, and which bitmaps nothing has
 /// drawn into, `gdi32::FRESH_SAVED`. Versions through 211 lack the
 /// protected-mode CR4 saved across real-mode calls,
-/// `system::PM_CR4_SAVED`, and through 212 enhanced metafiles
+/// `system::PM_CR4_SAVED`. Versions through 212 have no Winsock stream
+/// handles, and 213 has those handles without their keepalive flag.
+/// Versions through 214 lack enhanced metafiles
 /// (`gdi32::Kind::EnhMetaFile`), DCs that something stretched into, the
 /// memory DCs a DC was blitted from, GDI's list of deleted DCs, the
 /// LOGPEN each pen was made with (`gdi32::dc::STRETCHED_SAVED`) and
@@ -131,7 +133,7 @@ const WIN32_VERSION: u16 = 213;
 /// 24-bit ones (`win32::trap`): the program would call other functions
 /// than its own, so the state doesn't load. States without a Windows
 /// program running have no W32 section and load as they did.
-const WIN32_LOADS: [u16; 74] = [
+const WIN32_LOADS: [u16; 76] = [
     136,
     137,
     138,
@@ -205,6 +207,8 @@ const WIN32_LOADS: [u16; 74] = [
     210,
     211,
     212,
+    213,
+    214,
     WIN32_VERSION,
 ];
 const NET_VERSION: u16 = 2;
@@ -1602,7 +1606,9 @@ mod tests {
         (210, 0x9BC1_15EC_BA59_F796), // image lists' adopted-palette flag
         (211, 0x3D4E_D180_2113_8B64), // 1-bit DCs, the last upload's colors, fresh bitmaps
         (212, 0x9F73_3CB3_A8BD_9427), // protected-mode CR4 saved across real-mode calls
-        (213, 0xA80E_20B8_DFC9_036E), // enhanced metafiles, DCs stretched into, their sources, deleted DCs
+        (213, 0x3C72_FDA5_4AB1_747F), // unconnected Winsock stream handles
+        (214, 0x9942_D608_0C74_EB55), // idle stream keepalive flag
+        (215, 0x3801_A88E_BEC6_9236), // enhanced metafiles, DCs stretched into, their sources, deleted DCs
     ];
 
     /// The text between the parentheses of `macro_name!(...)` at `from`.

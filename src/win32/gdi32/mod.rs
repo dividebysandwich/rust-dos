@@ -151,7 +151,7 @@ pub struct Pen {
     /// The LOGPEN GetObject gives: lopnStyle, lopnWidth's x and y and
     /// lopnColor as made, which may differ from the pen drawn (`log`).
     /// Empty for a stock pen, and for a pen of a state saved before
-    /// version 213, which had no LOGPEN.
+    /// version 215, which had no LOGPEN.
     pub log: Since<{ dc::STRETCHED_SAVED }, Vec<u32>>,
 }
 
@@ -163,7 +163,7 @@ const NULL_PEN_LOG: [u32; 4] = [PS_NULL, 0, 0, 0xFF_FFFF];
 impl Pen {
     /// The LOGPEN GetObject gives. Windows 98 SE gives one for every pen,
     /// an ExtCreatePen one too (fixtures/probe-enh-metafile, EXTPEN.EXE).
-    /// A pen of a state saved before 213 has none kept, and gets what
+    /// A pen of a state saved before 215 has none kept, and gets what
     /// its drawn values give: an ExtCreatePen pen's line style without
     /// its type, end cap and join, and its width both ways, which is 0
     /// for a cosmetic one ("ExtCreatePen cosmetic solid: ... width 0,0").
@@ -180,7 +180,7 @@ impl Pen {
     }
 
     /// `log`, for the stock object `stock` if the pen is one: the stock
-    /// NULL_PEN of a state saved before 213 has no LOGPEN kept.
+    /// NULL_PEN of a state saved before 215 has no LOGPEN kept.
     pub fn log_of(&self, stock: Option<usize>) -> [u32; 4] {
         if self.log.0.is_empty() && stock == Some(NULL_PEN as usize) {
             NULL_PEN_LOG
@@ -2012,9 +2012,9 @@ mod state_tests {
     use super::*;
     use crate::savestate::{Reader, State, Writer};
 
-    /// A pen in a W32 section of version 212, which had no LOGPEN: its
-    /// fields without `log`.
-    fn pen_212(w: &mut Writer, style: u32, width: i32, color: u32) {
+    /// A pen in a W32 section of a version before 215, which had no
+    /// LOGPEN: its fields without `log`.
+    fn pen_before_215(w: &mut Writer, style: u32, width: i32, color: u32) {
         style.save(w);
         width.save(w);
         color.save(w);
@@ -2024,34 +2024,38 @@ mod state_tests {
         Vec::<u32>::new().save(w);
     }
 
-    /// Pens of a state saved before 213 load without a LOGPEN, and the
-    /// bytes after one are the next pen's: read as a LOGPEN, the second
-    /// pen's style would be the first's LOGPEN length.
+    /// Pens of a state saved before 215 (at 212, before the Winsock
+    /// stream handles, or at 214, the last version before 215) load
+    /// without a LOGPEN, and the bytes after one are the next pen's: read
+    /// as a LOGPEN, the second pen's style would be the first's LOGPEN
+    /// length.
     #[test]
-    fn pens_of_a_212_state_load_without_a_logpen() {
-        let mut w = Writer::new();
-        w.section(b"TEST", 212, |w| {
-            pen_212(w, PS_SOLID, 3, 0x12_3456);
-            pen_212(w, PS_DOT, 1, 0xFF);
-        });
-        let mut r = Reader::new(&w.buf);
-        let mut r = r.section_of(b"TEST", &[212, 213]).unwrap();
-        let (mut a, mut b) = (Pen::default(), Pen::default());
-        a.load(&mut r).unwrap();
-        b.load(&mut r).unwrap();
-        assert!(r.is_empty());
-        assert_eq!(a.log(), [PS_SOLID, 3, 0, 0x12_3456]);
-        assert_eq!(b.log(), [PS_DOT, 1, 0, 0xFF]);
+    fn pens_of_a_state_before_215_load_without_a_logpen() {
+        for version in [212, 214] {
+            let mut w = Writer::new();
+            w.section(b"TEST", version, |w| {
+                pen_before_215(w, PS_SOLID, 3, 0x12_3456);
+                pen_before_215(w, PS_DOT, 1, 0xFF);
+            });
+            let mut r = Reader::new(&w.buf);
+            let mut r = r.section_of(b"TEST", &[version, 215]).unwrap();
+            let (mut a, mut b) = (Pen::default(), Pen::default());
+            a.load(&mut r).unwrap();
+            b.load(&mut r).unwrap();
+            assert!(r.is_empty(), "version {version}");
+            assert_eq!(a.log(), [PS_SOLID, 3, 0, 0x12_3456]);
+            assert_eq!(b.log(), [PS_DOT, 1, 0, 0xFF]);
+        }
     }
 
-    /// The pens of a 212 state whose LOGPEN differs from their drawn
-    /// values get 98 SE's: the stock NULL_PEN 0 wide and white, not the
-    /// 1 wide and black it draws with, and an ExtCreatePen pen its line
-    /// style alone, as wide both ways ("stock NULL_PEN", "ExtCreatePen
-    /// geometric square miter dash: ... LOGPEN style 00000001 width
-    /// 4,4" in results-extpen-win98se-86box.txt).
+    /// The pens of a state before 215 whose LOGPEN differs from their
+    /// drawn values get 98 SE's: the stock NULL_PEN 0 wide and white,
+    /// not the 1 wide and black it draws with, and an ExtCreatePen pen
+    /// its line style alone, as wide both ways ("stock NULL_PEN",
+    /// "ExtCreatePen geometric square miter dash: ... LOGPEN style
+    /// 00000001 width 4,4" in results-extpen-win98se-86box.txt).
     #[test]
-    fn stock_and_ext_pens_of_a_212_state_give_98_ses_logpen() {
+    fn stock_and_ext_pens_of_a_state_before_215_give_98_ses_logpen() {
         let null = Pen {
             style: PS_NULL,
             width: 1,

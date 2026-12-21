@@ -21,7 +21,19 @@
 //! descriptor of its own, with nothing there, or spaces, or the tool's
 //! name at the start of the field ("ImgBurn v2.5.8.0"), and so does a copy
 //! burned from it: no drive or emulator can make such an image pass.
+//!
+//! SafeDisc 2.80 also checks data mastered in the first track's pregap,
+//! before sector 0. On IGI 2: Covert Strike's first disc (SafeDisc
+//! 2.80.010), 24 sectors from LBA -72 to -3 have their last data byte set
+//! and valid EDCs. The protection reads LBA -73 to -3 with READ CD MSF, one
+//! sector at a time, and with zeros there, as a drive reads a pressed
+//! disc's empty pregap, its loader fails: the game crashes at start or asks
+//! for its disc (#4223). Disc images leave that pregap out. redumper reads
+//! it and writes it as `<name> (Track 0).bin`, which rust-dos reads beside
+//! a CUE sheet of the same name (`CdImage`). Which other versions check it
+//! isn't known, so the note says it may be needed.
 
+use super::Pregap;
 use crate::cdrom::DATA_SECTOR;
 
 /// Where the record starts in the primary volume descriptor.
@@ -44,18 +56,45 @@ pub fn has_record(pvd: &[u8; DATA_SECTOR]) -> bool {
 
 /// What to tell the user about an image of a SafeDisc disc, named `shown`,
 /// if the image can't pass the protection's check: `raw` says whether it
-/// keeps whole 2352-byte sectors, and `record` whether its primary volume
-/// descriptor has SafeDisc's record (`has_record`). An image that has both
-/// gets no note, though it still fails if its dumper rebuilt the sectors
-/// the drive couldn't read, or it was made from an ISO: telling those
-/// apart from a good rip takes a read of every sector, which opening the
-/// image doesn't do.
-pub fn note(shown: &str, raw: bool, record: bool) -> Option<String> {
+/// keeps whole 2352-byte sectors, `record` whether its primary volume
+/// descriptor has SafeDisc's record (`has_record`), and `pregap` what it
+/// keeps of the first track's pregap before sector 0, which SafeDisc 2.80
+/// checks. An image that has all three gets no note, though it still fails
+/// if its dumper rebuilt the sectors the drive couldn't read, or it was
+/// made from an ISO: telling those apart from a good rip takes a read of
+/// every sector, which opening the image doesn't do.
+///
+/// redumper writes the pregap's file only when the drive read data there,
+/// so a complete rip of a disc with nothing there has none, and the note
+/// says so rather than send the user after a file that doesn't exist.
+pub fn note(shown: &str, raw: bool, record: bool, pregap: &Pregap) -> Option<String> {
     let rebuilt = "its primary volume descriptor lacks the record SafeDisc's mastering \
                    writes, so the image was built from the disc's files, not read from the \
                    disc, and the protection refuses it as it would on a real PC";
     match (raw, record) {
-        (true, true) => None,
+        (true, true) => {
+            let put = match pregap {
+                Pregap::Kept => return None,
+                Pregap::Beside(name) => format!(
+                    "put the `(Track 0).bin` that redumper wrote beside its BIN and CUE \
+                     next to the CUE sheet as `{}`",
+                    name
+                ),
+                Pregap::Lacking => "mount redumper's BIN and CUE with the `(Track 0).bin` it \
+                                    wrote beside them, as rust-dos reads that file only \
+                                    beside a CUE sheet, and a CHD file can't keep it"
+                    .to_string(),
+            };
+            Some(format!(
+                "{} is a SafeDisc disc, and the image doesn't keep the first track's \
+                 pregap, the sectors before sector 0. SafeDisc 2.80 checks data mastered \
+                 there, and without it the game crashes at start or asks for its disc. If \
+                 it does, {}. redumper writes that file only when the drive read data \
+                 there, and its split writes it again from the .scram file of a rip that \
+                 read it; disc-archiver keeps it in its archival folder",
+                shown, put
+            ))
+        }
         (true, false) => Some(format!(
             "{} is a SafeDisc disc, but {}. A rip of the original disc, as redumper's \
              BIN and CUE, keeps the record",
@@ -118,24 +157,53 @@ mod tests {
 
     #[test]
     fn only_an_image_that_can_pass_has_no_note() {
-        assert_eq!(note("d.bin", true, true), None);
-        let rebuilt = note("d.bin", true, false).unwrap();
+        assert_eq!(note("d.bin", true, true, &Pregap::Kept), None);
+        let rebuilt = note("d.bin", true, false, &Pregap::Kept).unwrap();
         assert!(
             rebuilt.contains("built from the disc's files"),
             "{}",
             rebuilt
         );
-        let iso = note("d.iso", false, true).unwrap();
+        let iso = note("d.iso", false, true, &Pregap::Kept).unwrap();
         assert!(
             iso.contains("2352-byte") && !iso.contains("built from"),
             "{}",
             iso
         );
-        let both = note("d.iso", false, false).unwrap();
+        let both = note("d.iso", false, false, &Pregap::Kept).unwrap();
         assert!(
             both.contains("built from") && both.contains("2352-byte"),
             "{}",
             both
+        );
+    }
+
+    /// An image of whole sectors with the record, but without the first
+    /// track's pregap, as disc images leave it out: SafeDisc 2.80 checks
+    /// data there (IGI 2, #4223), so the note names the Track 0 file
+    /// under the name rust-dos reads it by, which redumper's needn't have.
+    #[test]
+    fn an_image_without_the_pregap_is_noted() {
+        let beside = Pregap::Beside("d (Track 0).bin".into());
+        let note = note("d.cue", true, true, &beside).unwrap();
+        assert!(
+            note.contains("pregap") && note.contains("as `d (Track 0).bin`"),
+            "{}",
+            note
+        );
+        // redumper writes the file only for a pregap with data in it.
+        assert!(note.contains("only when the drive read data"), "{}", note);
+    }
+
+    /// A CHD file, or a descriptor beside which rust-dos reads no Track 0
+    /// file, is told to mount the BIN and CUE instead.
+    #[test]
+    fn an_image_that_cannot_take_the_pregap_is_told_to_mount_the_cue() {
+        let note = note("d.chd", true, true, &Pregap::Lacking).unwrap();
+        assert!(
+            note.contains("mount redumper's BIN and CUE") && note.contains("only beside a CUE"),
+            "{}",
+            note
         );
     }
 }

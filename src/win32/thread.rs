@@ -1527,6 +1527,7 @@ pub fn end(cpu: &mut Cpu, p: usize, t: usize, code: u32) {
         }
         cpu.bus.win32.processes[p] = process;
     }
+    super::mfc42::drop_message(&mut cpu.bus, p, tid);
     super::end_win16_vga(cpu, tid);
 }
 

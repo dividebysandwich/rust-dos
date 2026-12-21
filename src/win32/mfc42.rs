@@ -5,6 +5,7 @@
 //! See fixtures/probe-mfc42-* for the callback and layout probes.
 
 mod archive;
+mod disk;
 
 use super::stubs::{self, Api, Conv, Dll, Handler, Var};
 use super::task::{self, Next, Task};
@@ -57,6 +58,22 @@ pub static DLL: Dll = Dll {
         runtime_var("CEvent_class", 1831),
         runtime_var("CMenu_class", 1862),
         runtime_var("CObArray_class", 1870),
+        Var {
+            name: "DiskFileTables",
+            ordinal: 0,
+            size: 336,
+        },
+        Var {
+            name: "ArchiveExceptionTable",
+            ordinal: 0,
+            size: 304,
+        },
+        runtime_var("CDynLinkLibrary_class", 1828),
+        Var {
+            name: "DynLinkData",
+            ordinal: 0,
+            size: 128,
+        },
     ],
     init: Some(init),
     term: None,
@@ -151,6 +168,12 @@ fn init(bus: &mut crate::bus::Bus, process: &mut super::Process) -> Option<()> {
         (23, "CEvent", 8, resolve("SyncObjectClass")?, 0),
         (24, "CMenu", 8, object_type, resolve("CreateMenuObject")?),
         (25, "CObArray", 20, object_type, resolve("CreateCObArray")?),
+        (28, "CDynLinkLibrary", 64, target_type, 0),
+    ];
+    let library_methods = [
+        (0, resolve("DynLinkClass")?),
+        (5, resolve("CCmdTarget_OnCmdMsg")?),
+        (12, target),
     ];
     process.memory.write_32(bus, map, parent)?;
     process.memory.write_32(bus, map + 4, state() + 0x848)?;
@@ -166,6 +189,23 @@ fn init(bus: &mut crate::bus::Bus, process: &mut super::Process) -> Option<()> {
     process.memory.write_32(bus, wnd, target)?;
     process.memory.write_32(bus, wnd + 4, state() + 0x878)?;
     process.memory.write_32(bus, state() + 0x834, wnd)?;
+    // The default module starts with MFC itself as the last library.
+    // Keep only the serial classes we implement, in their observed
+    // order. See fixtures/probe-mfc42-dynlink.
+    let table = library_table();
+    let system = table + 64;
+    let list = stubs::var_address(index(), 19);
+    let array = stubs::var_address(index(), 25);
+    for (slot, handler) in library_methods {
+        process.memory.write_32(bus, table + slot * 4, handler)?;
+    }
+    process.memory.write_32(bus, list + 20, array)?;
+    let fields = library_fields(DLL.base, DLL.base, list, 0, 1, 0);
+    for (i, word) in fields.into_iter().enumerate() {
+        process.memory.write_32(bus, system + i as u32 * 4, word)?;
+    }
+    process.memory.write_32(bus, state() + LIBRARY_HEAD, system)?;
+    process.memory.write_32(bus, state() + LIBRARY_HEAD + 4, 60)?;
     for (index_in_dll, name, size, base, create) in descriptors {
         let class = stubs::var_address(index(), index_in_dll);
         let text = class + 24;
@@ -193,7 +233,7 @@ const fn api(name: &'static str, ordinal: u16, args: u8, handler: Handler) -> Ap
 
 static APIS: &[Api] = &[
     api("AfxGetModuleState", 1168, 0, module_state),
-    api("AfxFindResourceHandle", 1146, 2, resource),
+    api("AfxFindResourceHandle", 1146, 2, find_resource_handle),
     api("CWinApp_ctor", 561, 1, app_ctor),
     api("CWinApp_dtor", 815, 0, app_dtor),
     api("AfxWinMain", 1576, 4, win_main),
@@ -427,6 +467,24 @@ static APIS: &[Api] = &[
         init_array(cpu, obj)
     }),
     api("DeleteCObArray", 0, 1, |cpu, args| drop_array(cpu, args[0] & 1 != 0)),
+    api("AFX_CLASSINIT_ctor", 266, 1, register_runtime_class),
+    api("AfxInitExtensionModule", 1182, 2, init_extension),
+    api("CFile_ctor", 353, 2, disk::open),
+    api("CFile_dtor", 665, 0, disk::close),
+    api("CFile_Close", 1979, 0, disk::close),
+    api("CFile_Write", 6385, 2, disk::write),
+    api("CArchive_FillBuffer", 2740, 1, disk::fill),
+    api("CArchive_ReadString", 879, 2, disk::read_string),
+    api("DeleteFileException", 0, 1, disk::delete_exception),
+    api("CRect_DeflateRect", 2380, 4, deflate_rect),
+    api("CObList_RemoveHead", 5621, 0, remove_head),
+    api("CWnd_GetCurrentMessage", 3021, 0, current_message),
+    api("CObList_Find", 2762, 2, find_object),
+    api("CObList_RemoveAt", 5607, 1, remove_at),
+    api("CDynLinkLibrary_ctor", 342, 2, construct_library),
+    class_api::<28>("DynLinkClass"),
+    api("CObArray_SetSize", 6141, 2, resize_array),
+    api("CObArray_SetAtGrow", 5859, 2, set_at_grow),
 ];
 
 // Between the dialog message maps and the graphics wrappers. The
@@ -446,6 +504,78 @@ fn init_array(cpu: &mut Cpu, obj: u32) -> Option<u32> {
     put(cpu, obj, table);
     cpu.bus.guest_fill(obj.wrapping_add(4), 16, 0);
     Some(obj)
+}
+
+// fixtures/probe-mfc42-array-size: changing the growth step also
+// works on an empty array. A zero size releases storage but never
+// destroys the objects whose pointers the array held.
+fn resize_array(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let obj = cpu.ecx();
+    let size = args[0];
+    let step = if args[1] == u32::MAX {
+        get(cpu, obj.wrapping_add(16))
+    } else {
+        args[1]
+    };
+    let old = get(cpu, obj.wrapping_add(8));
+    let mut buffer = get(cpu, obj.wrapping_add(4));
+    let mut capacity = get(cpu, obj.wrapping_add(12));
+    if size == 0 {
+        if buffer != 0 {
+            msvcrt::heap_free(cpu, buffer);
+        }
+        buffer = 0;
+        capacity = 0;
+    } else if size > capacity {
+        let increment = if step == 0 {
+            (old / 8).clamp(4, 1024)
+        } else {
+            step
+        };
+        capacity = if capacity == 0 {
+            size
+        } else {
+            size.max(capacity.checked_add(increment)?)
+        };
+        let next = operator_new(cpu, &[capacity.checked_mul(4)?])?;
+        if next == 0 {
+            return Some(0);
+        }
+        for i in 0..old {
+            let item = get(cpu, buffer.wrapping_add(i * 4));
+            put(cpu, next.wrapping_add(i * 4), item);
+        }
+        if buffer != 0 {
+            msvcrt::heap_free(cpu, buffer);
+        }
+        buffer = next;
+    }
+    if size > old {
+        cpu.bus
+            .guest_fill(buffer.wrapping_add(old * 4), (size - old) as usize * 4, 0);
+    }
+    put(cpu, obj.wrapping_add(4), buffer);
+    put(cpu, obj.wrapping_add(8), size);
+    put(cpu, obj.wrapping_add(12), capacity);
+    put(cpu, obj.wrapping_add(16), step);
+    Some(0)
+}
+
+// Even a null pointer extends the array. SetSize clears the gap and
+// retains the growth step. See fixtures/probe-mfc42-array-grow.
+fn set_at_grow(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let obj = cpu.ecx();
+    let index = args[0];
+    let size = obj.wrapping_add(8);
+    if index >= get(cpu, size) {
+        resize_array(cpu, &[index.checked_add(1)?, u32::MAX])?;
+        if index >= get(cpu, size) {
+            return Some(0);
+        }
+    }
+    let data = get(cpu, obj.wrapping_add(4));
+    put(cpu, data.wrapping_add(index.checked_mul(4)?), args[1]);
+    Some(0)
 }
 
 fn drop_array(cpu: &mut Cpu, delete: bool) -> Option<u32> {
@@ -488,11 +618,98 @@ fn get(cpu: &mut Cpu, p: u32) -> u32 {
 fn put(cpu: &mut Cpu, p: u32, v: u32) {
     cpu.bus.guest_write_32(p, v)
 }
+
+// The module points to the newest CRuntimeClass. The last field of
+// each record links to the previous head. The receiver stays intact.
+// See fixtures/probe-mfc42-registration on both Windows 98 runtimes.
+fn register_runtime_class(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let head = state() + 32;
+    let previous = get(cpu, head);
+    put(cpu, args[0].wrapping_add(20), previous);
+    put(cpu, head, args[0]);
+    Some(cpu.ecx())
+}
+
+// AFX_MODULE_STATE holds a list head and the byte offset of the
+// next pointer in each CDynLinkLibrary. The two intrusive lists
+// inside a library similarly pair a head with a link offset.
+const LIBRARY_HEAD: u32 = 4168;
+
+fn library_table() -> u32 {
+    stubs::var_address(index(), 29)
+}
+
+fn library_fields(
+    module: u32,
+    resource: u32,
+    classes: u32,
+    factories: u32,
+    system: u32,
+    next: u32,
+) -> [u32; 16] {
+    [
+        library_table(),
+        1,
+        0,
+        0,
+        0,
+        1,
+        0,
+        state(),
+        module,
+        resource,
+        classes,
+        20,
+        factories,
+        32,
+        system,
+        next,
+    ]
+}
+
+fn construct_library(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let obj = cpu.ecx();
+    let ext = args[0];
+    let head = state() + LIBRARY_HEAD;
+    let fields = library_fields(
+        get(cpu, ext.wrapping_add(4)),
+        get(cpu, ext.wrapping_add(8)),
+        get(cpu, ext.wrapping_add(12)),
+        get(cpu, ext.wrapping_add(16)),
+        args[1],
+        get(cpu, head),
+    );
+    for (i, word) in fields.into_iter().enumerate() {
+        put(cpu, obj.wrapping_add(i as u32 * 4), word);
+    }
+    put(cpu, head, obj);
+    Some(obj)
+}
+
+// AfxInitExtensionModule takes the runtime classes registered during
+// startup. A second call keeps that list even after the module head
+// has been cleared. The built-in runtime has no OLE factories.
+// See fixtures/probe-mfc42-extension.
+fn init_extension(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let ext = args[0];
+    if get(cpu, ext) == 0 {
+        let head = state() + 32;
+        let classes = get(cpu, head);
+        put(cpu, ext, 1);
+        put(cpu, ext.wrapping_add(4), args[1]);
+        put(cpu, ext.wrapping_add(8), args[1]);
+        put(cpu, ext.wrapping_add(12), classes);
+        put(cpu, ext.wrapping_add(16), 0);
+        put(cpu, head, 0);
+    }
+    Some(1)
+}
+
 fn module_state(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
     let s = state();
     if get(cpu, s + 8) == 0 {
         let exe = process(cpu).image_base;
-        put(cpu, s + 12, exe);
+        // AfxWinMain supplies the resource handle later.
         put(cpu, s + 8, exe);
     }
     Some(s)
@@ -521,6 +738,48 @@ fn enable_container(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     };
     put(cpu, state() + 0x1054, manager);
     Some(0)
+}
+
+// The application has priority. Among extensions the newest ordinary
+// library wins, even over a newer system library. A miss returns the
+// application resource handle. See fixtures/probe-mfc42-dynlink.
+fn find_resource_handle(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    resource_lookup(cpu, args).map(|(module, _)| module)
+}
+
+// DoModal distinguishes a missing template from a template in the
+// application even though AfxFindResourceHandle returns the same
+// module for both.
+fn resource_lookup(cpu: &mut Cpu, args: &[u32]) -> Option<(u32, bool)> {
+    let current = get(cpu, state() + 12);
+    let matches = |cpu: &mut Cpu, module| {
+        let entry = super::kernel32::module::find_resource(cpu, &[module, args[0], args[1]])?;
+        super::set_last_error(cpu, 0);
+        Some(entry != 0)
+    };
+    if matches(cpu, current)? {
+        return Some((current, true));
+    }
+    let mut system = Vec::new();
+    let mut seen = std::collections::HashSet::new();
+    let mut lib = get(cpu, state() + LIBRARY_HEAD);
+    while lib != 0 && seen.insert(lib) {
+        let handle = get(cpu, lib.wrapping_add(36));
+        if handle != 0 {
+            if get(cpu, lib.wrapping_add(56)) != 0 {
+                system.push(handle);
+            } else if matches(cpu, handle)? {
+                return Some((handle, true));
+            }
+        }
+        lib = get(cpu, lib.wrapping_add(60));
+    }
+    for handle in system {
+        if matches(cpu, handle)? {
+            return Some((handle, true));
+        }
+    }
+    Some((current, false))
 }
 
 fn resource(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
@@ -799,7 +1058,7 @@ fn control_proc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         return Some(0);
     };
     let obj = get(cpu, node.wrapping_add(4));
-    let vars = vec![CONTROL, obj, args[1], args[2], args[3]];
+    let vars = vec![CONTROL, obj, args[1], args[2], args[3], 0, args[0]];
     task::start(cpu, task::MFC42, vars, 0)
 }
 
@@ -1341,6 +1600,69 @@ fn add_head(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     put(cpu, obj.wrapping_add(12), count.wrapping_add(1));
     Some(node)
 }
+// Find starts after a supplied position, even for duplicate objects.
+// See fixtures/probe-mfc42-remove-head.
+fn find_object(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let list = cpu.ecx();
+    let start = if args[1] == 0 {
+        list.wrapping_add(4)
+    } else {
+        args[1]
+    };
+    let mut node = get(cpu, start);
+    let count = get(cpu, list.wrapping_add(12));
+    for _ in 0..count {
+        if node == 0 || get(cpu, node.wrapping_add(8)) == args[0] {
+            return Some(node);
+        }
+        node = get(cpu, node);
+    }
+    Some(0)
+}
+
+fn remove_head(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
+    let list = cpu.ecx();
+    let node = get(cpu, list.wrapping_add(4));
+    unlink_object(cpu, list, node)
+}
+
+fn remove_at(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    unlink_object(cpu, cpu.ecx(), args[0])?;
+    Some(0)
+}
+
+// The last removal releases the block chain. While other nodes
+// remain, AddHead reuses the position we just removed. See
+// fixtures/probe-mfc42-remove-head.
+fn unlink_object(cpu: &mut Cpu, list: u32, node: u32) -> Option<u32> {
+    let count = get(cpu, list.wrapping_add(12));
+    if node == 0 || count == 0 {
+        super::fatal(cpu, "MFC42 removal without a list position", None);
+        return None;
+    }
+    let item = get(cpu, node.wrapping_add(8));
+    if count == 1 {
+        remove_all(cpu, &[])?;
+    } else {
+        let next = get(cpu, node);
+        let prev = get(cpu, node.wrapping_add(4));
+        if prev == 0 {
+            put(cpu, list.wrapping_add(4), next);
+        } else {
+            put(cpu, prev, next);
+        }
+        if next == 0 {
+            put(cpu, list.wrapping_add(8), prev);
+        } else {
+            put(cpu, next.wrapping_add(4), prev);
+        }
+        let free = get(cpu, list.wrapping_add(16));
+        put(cpu, node, free);
+        put(cpu, list.wrapping_add(16), node);
+        put(cpu, list.wrapping_add(12), count - 1);
+    }
+    Some(item)
+}
 // Removing the nodes preserves the object type and block size.
 // See fixtures/probe-mfc42-hierarchy.
 fn remove_all(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
@@ -1657,6 +1979,19 @@ fn format_time(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         msvcrt::strftime(cpu, &[buf, 128, args[1], tm]).and_then(|n| msvcrt::bytes(cpu, buf, n));
     msvcrt::heap_free(cpu, buf);
     assign(cpu, args[0], &text?)
+}
+
+// Each margin is independent. A rectangle can remain inverted.
+// See fixtures/probe-mfc42-rect.
+fn deflate_rect(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let rect = cpu.ecx();
+    for (i, &margin) in args.iter().enumerate() {
+        let p = rect.wrapping_add(i as u32 * 4);
+        let edge = get(cpu, p);
+        let delta = if i < 2 { margin } else { margin.wrapping_neg() };
+        put(cpu, p, edge.wrapping_add(delta));
+    }
+    Some(0)
 }
 
 // SetRegistryKey copies its input. The ANSI application profile lives
@@ -2356,8 +2691,92 @@ fn forget_node(cpu: &mut Cpu, map: u32, node: u32) {
 fn attached_proc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let node = created_node(cpu, args[0])?;
     let obj = get(cpu, node + 4);
-    let vars = vec![ATTACHED, obj, args[1], args[2], args[3], node];
+    let vars = vec![ATTACHED, obj, args[1], args[2], args[3], node, args[0]];
     task::start(cpu, task::MFC42, vars, 12)
+}
+
+// The same MSG is visible throughout a nested SendMessage. Restore
+// the enclosing callback before returning to guest code, even when it
+// keeps the pointer and never calls GetCurrentMessage a second time.
+// See fixtures/probe-mfc42-current.
+const MESSAGES: u32 = 0x11a8;
+
+// Thread teardown may run in another process. Use the owning process's
+// memory for both the list and the allocation, as for Winsock buffers.
+pub(super) fn drop_message(bus: &mut crate::bus::Bus, p: usize, tid: u32) {
+    let process = &bus.win32.processes[p];
+    if !process
+        .modules
+        .iter()
+        .any(|m| m.base == DLL.base && m.flags & super::loader::BUILTIN != 0)
+    {
+        return;
+    }
+    let mut link = state() + MESSAGES;
+    let mut seen = std::collections::HashSet::new();
+    while let Some(node) = process.memory.read_32(bus, link) {
+        if node == 0 || !seen.insert(node) {
+            break;
+        }
+        if process.memory.read_32(bus, node.wrapping_add(8)) == Some(tid) {
+            let Some(next) = process.memory.read_32(bus, node) else {
+                break;
+            };
+            let mut owner = std::mem::take(&mut bus.win32.processes[p]);
+            if owner.memory.write_32(bus, link, next).is_some() {
+                owner.heap.free(&owner.memory, bus, node);
+            }
+            bus.win32.processes[p] = owner;
+            break;
+        }
+        link = node;
+    }
+}
+
+fn message_slot(cpu: &mut Cpu) -> Option<u32> {
+    let tid = user32::current_tid(cpu);
+    find_node(cpu, MESSAGES, tid).map(|p| p + 12)
+}
+
+fn set_message(cpu: &mut Cpu, msg: u32, args: &[u32]) {
+    // A nested call can detach the CWnd. Older callbacks saved only
+    // the object, so only those need to look the handle up again.
+    let window = args.get(6).copied().unwrap_or_else(|| hwnd(cpu, args[1]));
+    put(cpu, msg, window);
+    for i in 0..3 {
+        put(cpu, msg + 4 + i * 4, args[2 + i as usize]);
+    }
+}
+
+fn restore_message(cpu: &mut Cpu, msg: u32) {
+    let vars = task::current_vars(cpu, task::MFC42, |v| {
+        v.len() >= 5 && matches!(v[0], ATTACHED | CONTROL)
+    });
+    if let Some(args) = vars {
+        set_message(cpu, msg, &args);
+    } else {
+        cpu.bus.guest_fill(msg, 28, 0);
+    }
+}
+
+fn current_message(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
+    // Allocate a record only on threads that ask for one.
+    let msg = if let Some(msg) = message_slot(cpu) {
+        msg
+    } else {
+        let tid = user32::current_tid(cpu);
+        let node = super::with_process(cpu, |p, bus| p.heap.alloc(&mut p.memory, bus, 40))?;
+        link(cpu, MESSAGES, node, node + 12, tid);
+        node + 12
+    };
+    // A handler may have unwound without returning through step.
+    restore_message(cpu, msg);
+    let time = user32::message::get_message_time(cpu, &[])?;
+    let pos = user32::message::get_message_pos(cpu, &[])?;
+    put(cpu, msg + 16, time);
+    put(cpu, msg + 20, pos as i16 as u32);
+    put(cpu, msg + 24, (pos >> 16) as i16 as u32);
+    Some(msg)
 }
 
 fn default_message(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
@@ -2507,6 +2926,26 @@ fn member(cpu: &mut Cpu, obj: u32, slot: u32, args: &[u32], step: u16) -> Next {
 }
 pub fn step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
     let obj = t.var(1);
+    if matches!(t.var(0), ATTACHED | CONTROL)
+        && get(cpu, state() + MESSAGES) != 0
+        && let Some(msg) = message_slot(cpu)
+    {
+        if t.step == 0 {
+            // The retained MSG goes back to the outer queue sample.
+            // Only a fresh GetCurrentMessage queries USER32 again.
+            for i in 0..3 {
+                t.set(7 + i, get(cpu, msg + 16 + i as u32 * 4));
+            }
+            set_message(cpu, msg, &t.vars);
+        } else {
+            restore_message(cpu, msg);
+            if t.vars.len() >= 10 {
+                for i in 0..3 {
+                    put(cpu, msg + 16 + i as u32 * 4, t.var(7 + i));
+                }
+            }
+        }
+    }
     match (t.var(0), t.step) {
         (STYLE, 0) => Next::call(user32::address_of(cpu, "SetWindowLongA"), &t.vars[1..4], 1),
         (STYLE, 1) if t.var(4) != 0 => {
@@ -2802,8 +3241,14 @@ pub fn step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
         }
         (MODAL, 0) => {
             put(cpu, t.scratch, 0);
-            let module = get(cpu, state() + 12);
             let name = get(cpu, obj.wrapping_add(64));
+            // Look up RT_DIALOG in registered extension libraries too.
+            // See fixtures/probe-mfc42-modal.
+            let module = match resource_lookup(cpu, &[name, 5]) {
+                Some((module, true)) => module,
+                Some((_, false)) => return Next::Done(u32::MAX),
+                None => return Next::Stop,
+            };
             let parent = get(cpu, obj.wrapping_add(84));
             let owner = hwnd(cpu, parent);
             let proc = address(cpu, "DialogProc");

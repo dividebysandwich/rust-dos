@@ -223,7 +223,7 @@ impl Playback {
 pub const BITMAP_SIZE_SAVED: u16 = 107;
 /// The W32 version whose DCs first hold `Dc::stretched` and
 /// `Dc::sources`, and GDI's state `State::deleted_dcs`.
-pub const STRETCHED_SAVED: u16 = 213;
+pub const STRETCHED_SAVED: u16 = 215;
 
 /// Counts a drawing into the memory DC `hdc` as its first stretch, after
 /// which StretchDIBits at another size leaves error 87 there

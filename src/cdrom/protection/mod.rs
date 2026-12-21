@@ -193,8 +193,25 @@ pub struct Image {
     pub subchannel: bool,
     /// It keeps DPM data.
     pub dpm: bool,
+    /// What it keeps of the first track's pregap before sector 0.
+    pub pregap: Pregap,
     /// It is a CHD file.
     pub chd: bool,
+}
+
+/// What an image keeps of the first track's pregap before sector 0, which
+/// SafeDisc 2.80 checks (`safedisc`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Pregap {
+    /// Sectors of it, in the image or in a Track 0 file beside its CUE
+    /// sheet.
+    Kept,
+    /// None, and rust-dos reads them from a file of this name beside the
+    /// image's CUE sheet: `<stem> (Track 0).bin`.
+    Beside(String),
+    /// None, and nothing beside the image adds them: rust-dos reads a
+    /// Track 0 file only beside a CUE sheet, and a CHD file keeps none.
+    Lacking,
 }
 
 /// What the disc carries.
@@ -303,9 +320,12 @@ fn note(image: &Image, disc: &Disc, found: &Found) -> Vec<String> {
         format!("{} {}", found.kind.name(), found.version)
     };
     match found.kind {
-        Kind::SafeDisc => safedisc::note(shown, image.raw, safedisc::has_record(&disc.pvd.0))
-            .into_iter()
-            .collect(),
+        Kind::SafeDisc => {
+            let record = safedisc::has_record(&disc.pvd.0);
+            safedisc::note(shown, image.raw, record, &image.pregap)
+                .into_iter()
+                .collect()
+        }
         Kind::CopyLok => copylok::variant(&disc.pvd.0)
             .map(|v| copylok::note(shown, image.raw, v))
             .into_iter()
@@ -440,6 +460,7 @@ mod tests {
             tracks,
             subchannel,
             dpm,
+            pregap: Pregap::Kept,
             chd: false,
         }
     }

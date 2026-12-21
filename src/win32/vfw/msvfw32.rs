@@ -1596,7 +1596,7 @@ const PD_CAN_STRETCHDIB: u32 = 0x0002;
 const DRAW_RECTS_SAVED: u16 = 195;
 /// The W32 version from which a DrawDib's palettes are saved. Before
 /// it, a loaded DrawDib makes them again, and the old ones stay.
-const PALETTES_SAVED: u16 = 213;
+const PALETTES_SAVED: u16 = 215;
 
 /// A DrawDib handle's state.
 #[derive(Clone, Debug, Default)]
