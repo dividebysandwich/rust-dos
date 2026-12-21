@@ -1,0 +1,8 @@
+loaded=C:\MFC42.DLL
+parent id=00000000 last=4242 direct=00000000 last=4242 attached=1
+temporary id=0000006C last=4242 direct=0000006C last=4242 attached=1
+attached id=0000006C last=4242 direct=0000006C last=4242 attached=1
+changed id=00012345 last=4242 direct=00012345 last=4242 attached=1
+minus one id=FFFFFFFF last=4242 direct=FFFFFFFF last=4242 attached=1
+zero id=00000000 last=4242 direct=00000000 last=4242 attached=1
+done

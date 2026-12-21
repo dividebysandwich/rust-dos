@@ -6981,6 +6981,7 @@ CDialog_Create
 ModelessProc
 DialogOnCmdMsg
 CDC_dtor
+CWnd_GetDlgCtrlID
 
 MODULE KERNEL
 CallReturn16
