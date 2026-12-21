@@ -1,4 +1,4 @@
-# MFC42 memory DC destruction
+# MFC42 device context destruction
 
 The helper constructs a CDC (323) in its own storage and calls its
 ordinary destructor (640). In cases 1 to 3, it attaches a compatible
@@ -13,13 +13,22 @@ checks the stack balance of each member call.
   memory DC stays live. The helper deletes it.
 - Case 3 leaves the original bitmap selected. Last error becomes zero
   and the memory DC is gone.
+- Case 4 attaches the screen DC from GetDC(NULL). Last error becomes
+  zero and the screen DC stays live. The helper calls ReleaseDC.
 
-The output and attribute handles and the printing flag end at zero.
+For the surviving handles in cases 2 and 4, FromHandle returns a
+non-null pointer distinct from the original wrapper. The helper
+does not call FromHandle with a deleted memory DC.
+
+The output and attribute handles end at zero. The printing flag was
+zero after destruction. This does not test resetting a nonzero flag.
 The table address changes to the same value seen after destroying a
 CUIntArray. The helper compares addresses without calling through a
 destroyed object. It checks memory DC lifetime with GetObjectType.
-These checks cover ordinary destruction, without claiming behaviour
-for the scalar deleting destructor or printer DCs.
+These checks cover ordinary destruction through 640. The existing
+scalar deleting destructor still detaches and deletes an attached
+handle, then frees storage if requested. This probe does not test
+that virtual method or printer DCs.
 
 ## Reference runs
 
