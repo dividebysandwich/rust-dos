@@ -81,12 +81,14 @@ test("the archive's [drives] get only the files they need, and say what they too
       JSON.stringify({ mounted: ['CD/POOL.CUE from PQ3.zip is in drive D:'], taken: ['CD/POOL.BIN', 'CD/POOL.CUE'], warnings: ['[drives] E: CD is a folder'] }),
   };
   const toasts = [];
-  const mountArchiveDrives = load('mountArchiveDrives', {
+  const globals = {
     machine,
     pathsFromTop,
     toast: (text, kind) => toasts.push([text, kind]),
     JSON,
-  });
+  };
+  globals.finishArchiveDrives = load('finishArchiveDrives', globals);
+  const mountArchiveDrives = load('mountArchiveDrives', globals);
   const taken = mountArchiveDrives({ name: 'PQ3.zip', files }, '[drives]\nD=CD/POOL.CUE\n');
   assert.deepEqual(taken, ['CD/POOL.BIN', 'CD/POOL.CUE']);
   assert.deepEqual(added, [['CD/POOL.CUE', 'sheet'], ['CD/POOL.BIN', 'track']]);

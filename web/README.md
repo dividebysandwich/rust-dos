@@ -26,7 +26,8 @@ browser's storage for the site, inside the browser profile:
 | --- | --- |
 | C:, as a hard disk image | IndexedDB, database `rust-dos` |
 | Save states | IndexedDB, the same database |
-| The files `?zip=` archives put on C: | IndexedDB, the same database |
+| The files `?zip=` and dropped archives put on C: | IndexedDB, the same database |
+| An archive dropped on the page that restarted the machine | IndexedDB, the same database, until a visit in a new tab |
 | `rust-dos.conf` (*Settings* and *Config file*) | Local storage, `rust-dos.conf` |
 | Game profiles | Local storage, `rust-dos.games` |
 | The size picked for C:, sound on or off, the touch controls | Local storage |
@@ -80,8 +81,9 @@ they are lost with the site's data.
 *Erase C:* in *Drives* starts over with an empty C: of 250 MB, 500 MB or
 1 GB, and restarts the machine. It keeps the settings and the save
 states, and forgets which files `?zip=` archives put on C:. If the page
-address has a `?zip=`, the restart copies the whole archive to the new
-C: again.
+address has a `?zip=`, or an archive dropped on the page restarted the
+machine in this tab, the restart copies the whole archive to the new C:
+again.
 
 ### Sizes
 
@@ -117,7 +119,7 @@ browser fetches it, as it fetches anything else on the page:
   at `https://example.com/dos/`, `?zip=games/PQ3.zip` downloads
   `https://example.com/dos/games/PQ3.zip` from the same web server. A
   file on your own computer can't be named this way; drop it on the page
-  instead.
+  instead ([archives dropped on the page](#archives-dropped-on-the-page)).
 * A URL on another site works only if that server allows it, by
   sending an `Access-Control-Allow-Origin` header that names the page's
   site or `*` (CORS). Without it the browser refuses, and the page says
@@ -297,6 +299,41 @@ several images gets none mounted, and a warning that names them; a
 Ctrl+F4 steps through. A `[drives]` section, even an empty one, turns
 the automatic pick off, so an archive can keep its images as files on
 C:.
+
+### Archives dropped on the page
+
+A `.zip` archive dropped on the page on its own, or picked with *Add
+files*, is used as a `?zip=` archive is: its files go on C: in a
+directory named after it, a file that changed there since an earlier
+copy of the archive stays as it is, its `rust-dos.conf` applies, and its
+disk and CD images go in drives ([images in the
+archive](#images-in-the-archive)). A `.zip` in a dropped folder is a
+file like any other, copied to C: as it is, and so are the other files
+and folders dropped.
+
+An archive with a `rust-dos.conf`, or with an image that goes in a
+drive, restarts the machine at once, as *Save and restart* in *Config
+file* does. Its settings then apply and its `[autoexec]` commands run,
+as when a game package is dropped on the program. C: is saved first,
+but a program running in DOS stops without being asked, as on a PC that
+is reset. An archive with neither is copied to C: without a restart.
+
+The page keeps the archive that restarted the machine in the browser's
+storage for the rest of the visit, which lasts as long as the browser
+tab: *Restart*, *Save and restart*, *Erase C: and restart* and reloading
+the tab use it again, as they use a `?zip=` in the address, and a notice
+says so as the machine starts. Dropping another archive that restarts
+the machine takes its place. The page forgets the archive when it is
+opened in a new tab, a second one included. The files the archive put
+on C: stay there, but its settings don't apply, and its images aren't in
+drives, since they weren't copied to C:. To play the game with them,
+drop the archive again: the files the game changed on C:, such as its
+saved games and its set-up, stay as they are.
+
+With C: in memory only (`?persist=0`, or a browser that gives the page
+no storage), a restart would empty C:. The page then puts the images in
+drives and copies the files without a restart, and says that the
+archive's settings aren't applied.
 
 ### Directories on the server
 

@@ -4,11 +4,14 @@
 // save states' slots are kept there too, by `<game or dos>/<slot>`. The
 // record of the files ?zip= copies put on C: (zipcopy.js) is kept with
 // C:'s pieces, one entry for each file under `zip:<DOS path>`, so it goes
-// when C: does.
+// when C: does. The archives dropped on the page that the machine
+// restarted with (dropped.js) are kept apart from C:, so that erasing C:
+// keeps them for the visit, as it keeps a ?zip= in the address.
 
 const DATABASE = 'rust-dos';
 const STORE = 'c-drive';
 const STATES = 'states';
+const DROPPED = 'dropped';
 const META = 'meta';
 const ZIP = 'zip:';
 
@@ -38,11 +41,12 @@ export class DiskStore {
     if (!('indexedDB' in globalThis)) {
       return null;
     }
-    // Version 1 kept C: only; version 2 adds the save states.
-    const request = indexedDB.open(DATABASE, 2);
+    // Version 1 kept C: only; version 2 adds the save states, version 3
+    // the dropped archives.
+    const request = indexedDB.open(DATABASE, 3);
     request.onupgradeneeded = () => {
       const db = request.result;
-      for (const name of [STORE, STATES]) {
+      for (const name of [STORE, STATES, DROPPED]) {
         if (!db.objectStoreNames.contains(name)) {
           db.createObjectStore(name);
         }
@@ -147,6 +151,26 @@ export class DiskStore {
       } else {
         store.delete(key);
       }
+    }
+    await finished(transaction);
+  }
+
+  /// The record of the archives dropped on the page that the machine
+  /// restarted with: {visit, archives: [{name, file}]}, or undefined.
+  async dropped() {
+    const transaction = this.db.transaction(DROPPED, 'readonly');
+    return done(transaction.objectStore(DROPPED).get(DROPPED));
+  }
+
+  /// Keep `record` as the dropped archives' record, in place of the one
+  /// before, or forget it with null.
+  async keepDropped(record) {
+    const transaction = this.db.transaction(DROPPED, 'readwrite');
+    const store = transaction.objectStore(DROPPED);
+    if (record) {
+      store.put(record, DROPPED);
+    } else {
+      store.delete(DROPPED);
     }
     await finished(transaction);
   }

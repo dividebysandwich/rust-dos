@@ -12,10 +12,13 @@
 // the emulator's log to the console; ?renderer=2d draws without WebGL 2,
 // and so without the CRT shaders. ?section.key=value sets a rust-dos.conf
 // setting for this visit only, for example
-// ?emulator.cycles=3000&sound.sbtype=sb2.
+// ?emulator.cycles=3000&sound.sbtype=sb2. A .zip archive dropped on the
+// page with settings or images restarts the machine with it, as if the
+// address named it with ?zip=, for the rest of the visit (dropped.js).
 
 import init, { Machine, shader_program } from './pkg/rust_dos_web.js';
 import { INDEX_NAME, assignDrives, dirLabel, downloadNow, drivesNamedIn, fileUrl, parseDirParam } from './dirdrive.js';
+import { archivesFor, visitId } from './dropped.js';
 import { DiskStore } from './storage.js';
 import { archiveSettings, filesLeft, pathsFromTop, unzip } from './zip.js';
 import { planZipCopy, stableDosPaths } from './zipcopy.js';
@@ -1866,8 +1869,9 @@ function askToKeepC() {
   }
 }
 
-/// Mount C: as the browser keeps it, or a new one.
-async function setUpC() {
+/// Open the browser's storage for C:, unless ?persist=0 keeps C: in
+/// memory.
+async function openStore() {
   if (persist) {
     try {
       store = await DiskStore.open();
@@ -1875,6 +1879,10 @@ async function setUpC() {
       toast(`The browser's storage can't be used, so C: is lost when the page closes: ${error.message ?? error}`, 'warn');
     }
   }
+}
+
+/// Mount C: as the browser keeps it (openStore), or a new one.
+async function setUpC() {
   const chunk = Machine.chunk_size();
   if (store) {
     try {
@@ -1941,6 +1949,13 @@ function copyToC(copies, paths = Machine.dos_paths(copies.map((copy) => copy.pat
   return written;
 }
 
+/// Whether the file `file`, dropped or picked on its own, is an archive
+/// whose files zipFiles reads, to be used as a ?zip= archive is
+/// (addArchives).
+async function isArchive(file) {
+  return /\.zip$/i.test(file.name);
+}
+
 /// The files of a .zip archive, for C:. They go in a directory named after
 /// the archive, unless they are all in one directory in it already.
 async function zipFiles(name, bytes) {
@@ -1951,15 +1966,17 @@ async function zipFiles(name, bytes) {
   return files.map((file) => ({ ...file, path: prefix + file.path }));
 }
 
-/// Add what was dropped or picked ({path, file}): archives and files go on
-/// C:, disk images on their own go in a drive.
+/// Add what was dropped or picked ({path, file}): files and folders go on
+/// C:, disk images on their own go in a drive, and archives on their own
+/// are used as ?zip= archives are (addArchives).
 async function addItems(items) {
   const copies = [];
+  const archives = [];
   for (const { path, file } of items) {
     const alone = !path.includes('/');
     try {
-      if (alone && /\.zip$/i.test(path)) {
-        copies.push(...(await zipFiles(file.name, new Uint8Array(await file.arrayBuffer()))));
+      if (alone && (await isArchive(file))) {
+        archives.push(file);
       } else if (alone && DISK_IMAGE.test(path)) {
         await insertImage(file);
       } else {
@@ -1972,6 +1989,98 @@ async function addItems(items) {
   }
   if (copies.length) {
     copyToC(copies);
+  }
+  if (archives.length) {
+    await addArchives(archives);
+  }
+}
+
+/// Use the archives `files`, dropped or picked, as ?zip= archives are,
+/// as dropping a game package on the rust-dos program starts it. Those
+/// that have a rust-dos.conf, or disk or CD images that go in drives,
+/// restart the machine with them, as Config file's Save and restart does:
+/// the settings apply only to a machine made with them, and the archives
+/// are kept for the visit, so the machine's restarts and the tab's reloads
+/// use them again, as they use a ?zip= in the address. The others are
+/// copied to C: at once, keeping the files that changed there since an
+/// earlier copy (copyZipToC).
+async function addArchives(files) {
+  const restartWith = [];
+  for (const file of files) {
+    let zip;
+    try {
+      zip = { name: file.name, url: file.name, files: await zipFiles(file.name, new Uint8Array(await file.arrayBuffer())) };
+    } catch (error) {
+      toast(`${file.name}: ${error.message ?? error}`, 'warn');
+      continue;
+    }
+    const text = archiveSettings(zip.files);
+    // Planning the drives on this machine is harmless when it restarts.
+    if (text == null && !machine.plan_archive_drives(zip.name, '', pathsFromTop(zip.files)).length) {
+      // The pick's warnings, such as an archive with several images.
+      finishArchiveDrives(zip, []);
+      await copyZipToC(zip.url, zip.files);
+    } else {
+      restartWith.push({ file, zip, text });
+    }
+  }
+  if (!restartWith.length) {
+    return;
+  }
+  const visit = visitId(sessionStorage);
+  let kept = false;
+  if (store && visit !== null) {
+    try {
+      await store.keepDropped({ visit, archives: restartWith.map(({ file }) => ({ name: file.name, file })) });
+      kept = true;
+    } catch (error) {
+      toast(`The browser can't keep ${restartWith[0].file.name} for a restart: ${error.message ?? error}`, 'warn');
+    }
+  }
+  if (kept) {
+    await restart();
+    return;
+  }
+  // Without a restart, the images go in drives now and the settings are
+  // left out: a restart would empty C:, which is in memory only.
+  for (const { zip, text } of restartWith) {
+    const taken = mountArchiveDrives(zip, text ?? '');
+    await copyZipToC(zip.url, zip.files, taken);
+    if (text != null) {
+      toast(`${zip.name}'s rust-dos.conf isn't applied: C: is in memory only, and the restart its settings need would empty it.`, 'warn');
+    }
+  }
+  showDrives();
+}
+
+/// The archives dropped on the page that the machine restarted with,
+/// kept for this visit (addArchives), as {zip} for start(), the way
+/// downloadZip gives a ?zip= archive. Another visit's are forgotten.
+async function droppedArchives() {
+  if (!store) {
+    return [];
+  }
+  try {
+    const { archives, stale } = archivesFor(await store.dropped(), visitId(sessionStorage));
+    if (stale) {
+      await store.keepDropped(null);
+    }
+    const zips = [];
+    for (const { name, file } of archives) {
+      try {
+        zips.push({ zip: { name, url: name, files: await zipFiles(name, new Uint8Array(await file.arrayBuffer())) } });
+      } catch (error) {
+        toast(`${name}: ${error.message ?? error}`, 'warn');
+      }
+    }
+    if (zips.length) {
+      const names = zips.map(({ zip }) => zip.name).join(', ');
+      toast(`${names}, dropped on the page, ${zips.length === 1 ? 'is' : 'are'} used until this tab closes.`);
+    }
+    return zips;
+  } catch (error) {
+    toast(`The archives dropped on the page can't be read back: ${error.message ?? error}`, 'warn');
+    return [];
   }
 }
 
@@ -2185,10 +2294,24 @@ async function copyZipToC(url, files, taken = []) {
 /// `D=game.zip`. Returns the paths from the archive's top of the files
 /// the drives took, which aren't copied to C:.
 function mountArchiveDrives(zip, text) {
+  let wanted;
+  try {
+    wanted = machine.plan_archive_drives(zip.name, text, pathsFromTop(zip.files));
+  } catch (error) {
+    toast(`${zip.name}'s [drives] couldn't be mounted: ${error.message ?? error}`, 'warn');
+    return [];
+  }
+  return finishArchiveDrives(zip, wanted);
+}
+
+/// Mount the drives that the last plan_archive_drives planned for the
+/// archive `zip`, with its files at the indices `wanted` that it asked
+/// for, and say what came of it. Returns mountArchiveDrives's paths.
+function finishArchiveDrives(zip, wanted) {
   const paths = pathsFromTop(zip.files);
   let result;
   try {
-    for (const i of machine.plan_archive_drives(zip.name, text, paths)) {
+    for (const i of wanted) {
       machine.add_archive_file(paths[i], zip.files[i].data);
     }
     result = JSON.parse(machine.mount_archive_drives());
@@ -2833,7 +2956,8 @@ async function start() {
     $('loading').querySelector('p').textContent = `Rust-DOS didn't load: ${error.message ?? error}`;
     return;
   }
-  const downloaded = await Promise.all(downloads);
+  await openStore();
+  const downloaded = [...(await Promise.all(downloads)), ...(await droppedArchives())];
   // The directories' drives, picked now for their settings files'
   // commands: C: and Z: are the machine's, and the archives' [drives]
   // name theirs.
