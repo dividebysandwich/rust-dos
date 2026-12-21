@@ -1,12 +1,12 @@
-# DirectX's self-registration on Windows 98 SE with DirectX 9.0c
+# DirectX's self-registration on Windows 98 SE
 
 This probe is for #4838. At the first start after a setup installs
 DirectX 9, its RunOnce entries have ADVPACK's `LaunchINFSection` call
 each DLL's `DllRegisterServer` from `dxdllreg.inf`, and the built-in
 DINPUT.DLL and DPLAYX.DLL had none, so the install reported a failure.
-The probe asks Windows 98 SE with DirectX 9.0c what DINPUT.DLL,
-DPLAYX.DLL, DINPUT8.DLL and DPNET.DLL export and what their
-`DllRegisterServer` and `DllUnregisterServer` return and change.
+The probe asks Windows 98 SE with DirectX 9.0c, and with DirectX 8.0a,
+what DINPUT.DLL, DPLAYX.DLL, DINPUT8.DLL and DPNET.DLL export and what
+their `DllRegisterServer` and `DllUnregisterServer` return and change.
 
 `regdx.c` writes `C:\REGDX\REGDX.TXT` and ends it with `done`. It logs
 Windows' version and the registry's DirectX `Version`, then for each of
@@ -19,27 +19,44 @@ the four DLLs:
   function that pops its own, as stdcall does) and the last error, which
   the probe sets to 1234h (4660) before the call;
 - after each call, the lines of the registry it added and removed: a
-  line for each key and for each value with its data in full, of
-  HKEY_LOCAL_MACHINE\Software (HKEY_CLASSES_ROOT is its Classes key)
-  and HKEY_USERS.
+  line for each key and for each value with its data in full, of all of
+  HKEY_LOCAL_MACHINE (HKEY_CLASSES_ROOT is its Software\Classes key) and
+  HKEY_USERS.
+
+Then it changes the registry before more calls, and logs each change
+with its result and the lines it changed:
+
+- for DINPUT.DLL and DINPUT8.DLL: the first class's name, server and
+  ThreadingModel set to other data, with a value more, then
+  `DllRegisterServer`; the second class deleted, then
+  `DllUnregisterServer` and `DllRegisterServer`; the second class
+  deleted, then `DllRegisterServer`; the first class's InProcServer32
+  deleted, then `DllUnregisterServer` and `DllRegisterServer`; the
+  first class deleted, then the same two; both classes given a value
+  and a subkey more and InProcServer32 a value more, then
+  `DllUnregisterServer`; both classes deleted, then
+  `DllRegisterServer`;
+- for DPLAYX.DLL: the classes whose InProcServer32 names `dplayx.dll`
+  and HKEY_LOCAL_MACHINE\Software\Microsoft\DirectPlay deleted, then
+  `DllRegisterServer`.
 
 A few lines change on their own between two snapshots and aren't the
 DLLs' doing: the Welcome screen's `User` count and RPC's
 `LastTimeAllocated`.
 
 `build.cmd` builds `REGDX.EXE` with Visual Studio 2019's x86 compiler
-(14.29), without the C runtime, importing only from KERNEL32 and
-ADVAPI32, and sets its subsystem version to 4.0 with
+(14.29), without the C runtime, importing only from KERNEL32, ADVAPI32
+and USER32, and sets its subsystem version to 4.0 with
 `probe-dpnh-win98/subsys.py`.
 
 ## The runs
 
-Windows 98 SE (4.10.2222 A) with the DirectX 9.0c redistributable of
-October 2006 installed (registry 4.09.00.0904), on the standard machine
-of [guest-probes.md](../../docs/guest-probes.md) in 86Box 6.0 (build
-9001), nothing changed by `--set`: `results-win98se-dx9c-86box.txt`.
-The same program on rust-dos's built-in Windows 98 SE at 45563112b,
-before this change: `results-rust-dos-main.txt`.
+Windows 98 SE (4.10.2222 A) on the standard machine of
+[guest-probes.md](../../docs/guest-probes.md) in 86Box 6.0 (build
+9001), nothing changed by `--set`, with the DirectX 9.0c redistributable
+of October 2006 installed (registry 4.09.00.0904),
+`results-win98se-dx9c-86box.txt`, and with DirectX 8.0a's (4.08.00.0400),
+`results-win98se-dx8a-86box.txt`:
 
 ```
 rust-dos-lock shared --name guest-probe-regdx -- \
@@ -47,29 +64,54 @@ rust-dos-lock shared --name guest-probe-regdx -- \
     --put fixtures/probe-dx-register-server/regdx.exe='C:\REGDX\REGDX.EXE' \
     --run 'C:\REGDX\REGDX.EXE' --log 'C:\REGDX\REGDX.TXT' --done done \
     --out fixtures/probe-dx-register-server/results-win98se-dx9c-86box.txt \
-    --timeout 1500
+    --timeout 2400
 ```
+
+and the same with `w98se-dx8a.img`. The same program on rust-dos's
+built-in Windows 98 SE with this change, `results-rust-dos.txt`, gives
+the same results and the same changes for DINPUT.DLL and DINPUT8.DLL
+as DirectX 9.0c's; DPLAYX.DLL's lines differ where the built-in
+registry has no DirectPlay key for the first `DllRegisterServer` to
+find.
 
 ## What it shows
 
+DirectX 8.0a and 9.0c give the same results, apart from the classes
+their setups leave (the last point).
+
 - DINPUT.DLL exports `DllRegisterServer` and `DllUnregisterServer`
-  (ordinals 6 and 7 in DirectX 9.0c's file; Windows 98 SE's own
-  DirectX 6.1 file has them as 5 and 6). `DllRegisterServer` writes
-  two keys under HKEY_CLASSES_ROOT\CLSID,
-  `{25E609E0-B259-11CF-BFC7-444553540000}` named "Microsoft
-  DirectInput" and `{25E609E1-...}` named "Microsoft
+  (ordinals 6 and 7; Windows 98 SE's own DirectX 6.1 file has them as 5
+  and 6). `DllRegisterServer` writes two keys under
+  HKEY_CLASSES_ROOT\CLSID, `{25E609E0-B259-11CF-BFC7-444553540000}`
+  named "Microsoft DirectInput" and `{25E609E1-...}` named "Microsoft
   DirectInputDevice", each with an `InProcServer32` key whose default
   value is `C:\WINDOWS\SYSTEM\DINPUT.DLL` and whose `ThreadingModel` is
-  "Both". It returns S_OK, also when the keys are there already, which
-  it leaves as they are. `DllUnregisterServer` deletes both keys and
-  returns S_OK, and returns 2 (ERROR_FILE_NOT_FOUND) when they aren't
-  there.
+  "Both". It writes those values over what they held, leaves the keys'
+  other values, and returns S_OK. It changes nothing else in the
+  registry.
+- `DllUnregisterServer` goes through the two classes. For a class whose
+  key is missing, the class's result is 2 (ERROR_FILE_NOT_FOUND).
+  Otherwise it deletes the class's name, the server's path and
+  `ThreadingModel`, then the InProcServer32 key if nothing else is left
+  in it, then the class's key if nothing else is left in it, and the
+  class's result is S_OK if the key went, 3 (ERROR_PATH_NOT_FOUND) if it
+  stayed. It returns the second class's result: 2 with the second class
+  missing, S_OK with the first missing or without InProcServer32 and the
+  second deleted, 3 when both keep a value or a key of their own.
 - DINPUT8.DLL does the same with `{25E609E4-...}` ("Microsoft
   DirectInput8") and `{25E609E5-...}` ("Microsoft DirectInputDevice8")
   and `C:\WINDOWS\SYSTEM\DINPUT8.DLL`.
-- DPLAYX.DLL exports both functions (ordinals 8 and 10), and they return
-  S_OK and change nothing in the registry.
+- DPLAYX.DLL exports both functions (ordinals 8 and 10). They return
+  S_OK. `DllUnregisterServer` changes nothing. `DllRegisterServer`
+  makes HKEY_LOCAL_MACHINE\Software\Microsoft\DirectPlay and its
+  `Applications` key where they aren't there, and nothing else: not
+  the DLL's two classes, which DirectX's setup writes.
 - DPNET.DLL's register and unregister DirectPlay 8's classes, ProgIDs
   and service providers.
 - Every call leaves no arguments on the stack and doesn't set the last
   error.
+- The four DirectInput classes are there before the first call: as
+  `DllRegisterServer` writes them with DirectX 9.0c, and with DirectX
+  8.0a with DINPUT's two named "Microsoft DirectInput Object" and
+  "Microsoft DirectInputDevice Object" and its server
+  `C:\WINDOWS\SYSTEM\dinput.dll`.

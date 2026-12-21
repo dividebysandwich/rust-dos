@@ -6,13 +6,19 @@
    two functions, then DllUnregisterServer twice and DllRegisterServer
    twice, each with its HRESULT, the bytes of arguments it left on the
    stack, and the lines of the registry it added and removed. The
-   registry is HKEY_LOCAL_MACHINE\Software (HKEY_CLASSES_ROOT is its
-   Classes key) and HKEY_USERS, a line for each key and for each value
-   with its data in full.
+   registry is all of HKEY_LOCAL_MACHINE (HKEY_CLASSES_ROOT is its
+   Software\Classes key) and HKEY_USERS, a line for each key and for
+   each value with its data in full.
+
+   Then, for DINPUT.DLL and DINPUT8.DLL, the two functions again with
+   their classes changed first (dinput_cases), and for DPLAYX.DLL its
+   DllRegisterServer with the classes it serves and DirectPlay's key
+   deleted first (dplayx_cases). Each change made before a call is
+   logged with its result and as the lines it changed.
 
    Writes C:\REGDX\REGDX.TXT and ends it with "done". Built without the
-   C runtime (build.cmd), with imports from KERNEL32 and ADVAPI32
-   only. */
+   C runtime (build.cmd), with imports from KERNEL32, ADVAPI32 and
+   USER32 only. */
 #include <windows.h>
 
 #pragma function(memset)
@@ -240,7 +246,7 @@ static void snapshot(Snap *s)
 {
     s->used = s->count = s->full = 0;
     memset(s->slot, 0, HASH_SLOTS * sizeof(DWORD));
-    snap_tree(s, HKEY_LOCAL_MACHINE, "Software", "HKLM\\Software");
+    snap_tree(s, HKEY_LOCAL_MACHINE, "", "HKLM");
     snap_tree(s, HKEY_USERS, "", "HKU");
 }
 
@@ -333,6 +339,134 @@ static void reg_call(void *fn, const char *name)
     changes();
 }
 
+/* ---- Setting up the registry for a call ---- */
+
+static void set_sz(const char *path, const char *value, const char *data)
+{
+    HKEY k;
+    LONG r = RegCreateKeyExA(HKEY_CLASSES_ROOT, path, 0, 0, 0, KEY_ALL_ACCESS, 0, &k, 0);
+    if (r == ERROR_SUCCESS) {
+        r = RegSetValueExA(k, value, 0, REG_SZ, (const BYTE *)data, lstrlenA(data) + 1);
+        RegCloseKey(k);
+    }
+    put("  set HKCR\\%s [%s] = \"%s\": %ld\r\n", path, value ? value : "", data, r);
+}
+
+static void delete_key(HKEY root, const char *rootname, const char *path)
+{
+    LONG r = RegDeleteKeyA(root, path);
+    put("  delete %s\\%s: %ld\r\n", rootname, path, r);
+}
+
+/* Deletes each HKCR\CLSID key whose InProcServer32 names `dll`. */
+static void delete_classes_of(const char *dll)
+{
+    HKEY k;
+    DWORD i, len;
+    char sub[256], path[512], data[512];
+    static char found[64][256];
+    int n = 0, f;
+    if (RegOpenKeyExA(HKEY_CLASSES_ROOT, "CLSID", 0, KEY_READ, &k) != ERROR_SUCCESS)
+        return;
+    for (i = 0; n < 64; i++) {
+        len = sizeof sub;
+        if (RegEnumKeyExA(k, i, sub, &len, 0, 0, 0, 0) != ERROR_SUCCESS)
+            break;
+        sfmt(path, sizeof path, "CLSID\\%s\\InProcServer32", sub);
+        len = sizeof data;
+        if (RegQueryValueA(HKEY_CLASSES_ROOT, path, data, (LONG *)&len) != ERROR_SUCCESS)
+            continue;
+        CharLowerA(data);
+        for (f = 0; data[f]; f++)
+            if (!lstrcmpA(data + f, dll) && (f == 0 || data[f - 1] == '\\')) {
+                lstrcpyA(found[n++], sub);
+                break;
+            }
+    }
+    RegCloseKey(k);
+    for (f = 0; f < n; f++) {
+        sfmt(path, sizeof path, "CLSID\\%s", found[f]);
+        delete_key(HKEY_CLASSES_ROOT, "HKCR", path);
+    }
+    put("  %d classes name %s\r\n", n, dll);
+}
+
+/* DINPUT's and DINPUT8's two classes. */
+static const char *const di_classes[2][2] = {
+    {"CLSID\\{25E609E0-B259-11CF-BFC7-444553540000}",
+     "CLSID\\{25E609E1-B259-11CF-BFC7-444553540000}"},
+    {"CLSID\\{25E609E4-B259-11CF-BFC7-444553540000}",
+     "CLSID\\{25E609E5-B259-11CF-BFC7-444553540000}"},
+};
+
+/* DINPUT's or DINPUT8's functions with the classes changed first:
+   other data in the first class's values and an extra value, then the
+   second class missing, then the first class without InProcServer32,
+   then the first class missing, then both classes with a value and a
+   subkey of their own and InProcServer32 with a value more. */
+static void dinput_cases(void *reg, void *unreg, int eight)
+{
+    const char *c0 = di_classes[eight][0], *c1 = di_classes[eight][1];
+    char ips[256], sub[256];
+    int i;
+    sfmt(ips, sizeof ips, "%s\\InProcServer32", c0);
+    put(" the first class's values changed and one added:\r\n");
+    set_sz(c0, 0, "Probe name");
+    set_sz(c0, "ProbeValue", "probe");
+    set_sz(ips, 0, "C:\\PROBE.DLL");
+    set_sz(ips, "ThreadingModel", "Apartment");
+    changes();
+    reg_call(reg, "DllRegisterServer");
+    put(" the second class missing:\r\n");
+    delete_key(HKEY_CLASSES_ROOT, "HKCR", c1);
+    changes();
+    reg_call(unreg, "DllUnregisterServer");
+    reg_call(reg, "DllRegisterServer");
+    put(" the second class missing, for DllRegisterServer:\r\n");
+    delete_key(HKEY_CLASSES_ROOT, "HKCR", c1);
+    changes();
+    reg_call(reg, "DllRegisterServer");
+    put(" the first class without InProcServer32:\r\n");
+    delete_key(HKEY_CLASSES_ROOT, "HKCR", ips);
+    changes();
+    reg_call(unreg, "DllUnregisterServer");
+    reg_call(reg, "DllRegisterServer");
+    put(" the first class missing:\r\n");
+    delete_key(HKEY_CLASSES_ROOT, "HKCR", c0);
+    changes();
+    reg_call(unreg, "DllUnregisterServer");
+    reg_call(reg, "DllRegisterServer");
+    put(" both classes with a value and a key more, InProcServer32 with a "
+        "value more:\r\n");
+    for (i = 0; i < 2; i++) {
+        const char *c = di_classes[eight][i];
+        sfmt(ips, sizeof ips, "%s\\InProcServer32", c);
+        set_sz(c, "ProbeValue", "probe");
+        sfmt(sub, sizeof sub, "%s\\ProbeKey", c);
+        set_sz(sub, 0, "probe");
+        set_sz(ips, "ProbeValue", "probe");
+    }
+    changes();
+    reg_call(unreg, "DllUnregisterServer");
+    put(" both classes deleted:\r\n");
+    delete_key(HKEY_CLASSES_ROOT, "HKCR", c0);
+    delete_key(HKEY_CLASSES_ROOT, "HKCR", c1);
+    changes();
+    reg_call(reg, "DllRegisterServer");
+}
+
+/* DPLAYX's DllRegisterServer with its classes and DirectPlay's key
+   gone, so that what it writes shows. */
+static void dplayx_cases(void *reg)
+{
+    put(" the classes of dplayx.dll and HKLM\\Software\\Microsoft\\DirectPlay "
+        "deleted:\r\n");
+    delete_classes_of("dplayx.dll");
+    delete_key(HKEY_LOCAL_MACHINE, "HKLM", "Software\\Microsoft\\DirectPlay");
+    changes();
+    reg_call(reg, "DllRegisterServer");
+}
+
 static const char *const dlls[] = {"dinput.dll", "dplayx.dll", "dinput8.dll", "dpnet.dll"};
 
 static void probe(const char *name)
@@ -354,6 +488,12 @@ static void probe(const char *name)
     reg_call(unreg, "DllUnregisterServer again");
     reg_call(reg, "DllRegisterServer");
     reg_call(reg, "DllRegisterServer again");
+    if (reg && unreg && !lstrcmpA(name, "dinput.dll"))
+        dinput_cases(reg, unreg, 0);
+    if (reg && unreg && !lstrcmpA(name, "dinput8.dll"))
+        dinput_cases(reg, unreg, 1);
+    if (reg && !lstrcmpA(name, "dplayx.dll"))
+        dplayx_cases(reg);
     FreeLibrary(h);
 }
 

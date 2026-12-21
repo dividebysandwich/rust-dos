@@ -961,6 +961,9 @@ const E_UNEXPECTED: u32 = 0x8000_FFFF;
 /// What DllUnregisterServer returns when a class's key isn't there:
 /// ERROR_FILE_NOT_FOUND, as an HRESULT of 2.
 const NOT_REGISTERED: u32 = 2;
+/// ERROR_PATH_NOT_FOUND: what DllUnregisterServer gives for a class
+/// whose key it leaves, with values or keys it didn't write.
+const NOT_EMPTY: u32 = 3;
 
 /// HKEY_CLASSES_ROOT's key in `registry`.
 fn classes_root(registry: &mut Registry) -> Option<u32> {
@@ -970,11 +973,12 @@ fn classes_root(registry: &mut Registry) -> Option<u32> {
     }
 }
 
-/// DllRegisterServer of DirectX 9.0c's DINPUT.DLL and DINPUT8.DLL on
-/// Windows 98 SE (fixtures/probe-dx-register-server): each class's key
-/// under HKEY_CLASSES_ROOT\CLSID with its name, and its InProcServer32
-/// with the DLL's path and the threading model "Both"; S_OK, also when
-/// they are there already.
+/// DllRegisterServer of DINPUT.DLL and DINPUT8.DLL, the same in DirectX
+/// 8.0a and 9.0c on Windows 98 SE (fixtures/probe-dx-register-server):
+/// each class's key under HKEY_CLASSES_ROOT\CLSID with its name, and its
+/// InProcServer32 with the DLL's path and the threading model "Both",
+/// written over what those values held, and the keys' other values and
+/// subkeys left as they are; S_OK.
 fn register(cpu: &mut Cpu, dll: &str, classes: &[(&str, &str)]) -> u32 {
     let registry = registry::get(cpu);
     let Some(root) = classes_root(registry) else {
@@ -991,9 +995,13 @@ fn register(cpu: &mut Cpu, dll: &str, classes: &[(&str, &str)]) -> u32 {
     S_OK
 }
 
-/// Their DllUnregisterServer: the classes' keys go, and it gives S_OK,
-/// or 2 (ERROR_FILE_NOT_FOUND) when they weren't there
-/// (fixtures/probe-dx-register-server).
+/// Their DllUnregisterServer, class by class: ERROR_FILE_NOT_FOUND (2)
+/// for a class whose key isn't there; else the class's name, and its
+/// server's path and ThreadingModel, go, then the InProcServer32 key
+/// and the class's key each go if nothing else is left in it, and the
+/// class's result is S_OK if its key went, ERROR_PATH_NOT_FOUND (3) if
+/// it didn't. It returns the last class's result: a missing first class
+/// gives S_OK if the second goes (fixtures/probe-dx-register-server).
 fn unregister(cpu: &mut Cpu, classes: &[(&str, &str)]) -> u32 {
     let registry = registry::get(cpu);
     let Some(root) = classes_root(registry) else {
@@ -1004,12 +1012,60 @@ fn unregister(cpu: &mut Cpu, classes: &[(&str, &str)]) -> u32 {
         let class = registry
             .child(root, "CLSID")
             .and_then(|all| registry.child(all, clsid));
-        match class {
-            Some(class) => registry.delete(class),
-            None => result = NOT_REGISTERED,
+        let Some(class) = class else {
+            result = NOT_REGISTERED;
+            continue;
+        };
+        registry.delete_value(class, "");
+        if let Some(server) = registry.child(class, "InProcServer32") {
+            registry.delete_value(server, "");
+            registry.delete_value(server, "ThreadingModel");
+            if registry.is_empty(server) {
+                registry.delete(server);
+            }
         }
+        result = if registry.is_empty(class) {
+            registry.delete(class);
+            S_OK
+        } else {
+            NOT_EMPTY
+        };
     }
     result
+}
+
+/// The DirectInput classes a machine with the DirectX of `windows` has
+/// from DirectX's setup (fixtures/probe-dx-register-server, the first
+/// DllUnregisterServer of each DLL), for the registry of a fresh
+/// installation: DirectX 9.0c's are as DllRegisterServer writes them;
+/// DirectX 8.0a's setup names DINPUT's two classes "Microsoft
+/// DirectInput Object" and "Microsoft DirectInputDevice Object", with
+/// the server `C:\WINDOWS\SYSTEM\dinput.dll`.
+pub fn seed(registry: &mut Registry, windows: super::version::WindowsVersion) {
+    let Some(root) = classes_root(registry) else {
+        return;
+    };
+    let old = super::version::directx(windows).file < [4, 9, 0, 0];
+    let dinput = if old {
+        [
+            (REGISTERED[0].0, "Microsoft DirectInput Object"),
+            (REGISTERED[1].0, "Microsoft DirectInputDevice Object"),
+        ]
+    } else {
+        REGISTERED
+    };
+    let path = |dll: &str| format!("{}\\{dll}", super::loader::SYSTEM_DIR);
+    let dinput_path = path(if old { "dinput.dll" } else { DLL.name });
+    let dinput8_path = path(DLL8.name);
+    for (classes, server) in [(&dinput, &dinput_path), (&REGISTERED_8, &dinput8_path)] {
+        for (clsid, name) in classes {
+            let (class, _) = registry.create(root, &format!("CLSID\\{clsid}"));
+            registry.set_value(class, "", REG_SZ, sz(name));
+            let (key, _) = registry.create(class, "InProcServer32");
+            registry.set_value(key, "", REG_SZ, sz(server));
+            registry.set_value(key, "ThreadingModel", REG_SZ, sz("Both"));
+        }
+    }
 }
 
 fn sz(text: &str) -> Vec<u8> {
@@ -1339,14 +1395,36 @@ mod registration_tests {
         ))
     }
 
+    /// Set the string value `name` of the key at `path` under
+    /// HKEY_CLASSES_ROOT, made if it isn't there.
+    fn set(cpu: &mut Cpu, path: &str, name: &str, data: &str) {
+        let registry = registry::get(cpu);
+        let root = classes_root(registry).unwrap();
+        let (key, _) = registry.create(root, path);
+        registry.set_value(key, name, REG_SZ, sz(data));
+    }
+
+    /// Delete the key at `path` under HKEY_CLASSES_ROOT.
+    fn delete(cpu: &mut Cpu, path: &str) {
+        let registry = registry::get(cpu);
+        let root = classes_root(registry).unwrap();
+        let key = registry.find(root, path).unwrap();
+        registry.delete(key);
+    }
+
+    /// Whether the key at `path` under HKEY_CLASSES_ROOT is there.
+    fn exists(cpu: &mut Cpu, path: &str) -> bool {
+        let registry = registry::get(cpu);
+        let root = classes_root(registry).unwrap();
+        registry.find(root, path).is_some()
+    }
+
     /// What fixtures/probe-dx-register-server shows DirectX 9.0c's
-    /// DINPUT.DLL and DINPUT8.DLL do on Windows 98 SE: DllRegisterServer
-    /// writes the two classes and gives S_OK, also a second time;
-    /// DllUnregisterServer takes them out and gives S_OK, and 2 once they
-    /// are gone.
+    /// DINPUT.DLL and DINPUT8.DLL do on Windows 98 SE, case by case.
     #[test]
     fn registration_writes_and_removes_the_classes() {
         let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        cpu.bus.win32.os = super::super::version::WindowsVersion::Win98Se;
         type Call = fn(&mut Cpu, &[u32]) -> Option<u32>;
         let dlls: [(Call, Call, &[(&str, &str)], &str); 2] = [
             (
@@ -1363,18 +1441,86 @@ mod registration_tests {
             ),
         ];
         for (register, unregister, classes, path) in dlls {
-            for _ in 0..2 {
-                assert_eq!(register(&mut cpu, &[]), Some(S_OK));
+            let check = |cpu: &mut Cpu| {
                 for (clsid, name) in classes {
                     let want = (name.to_string(), path.to_string(), "Both".to_string());
-                    assert_eq!(class(&mut cpu, clsid), Some(want), "{clsid}");
+                    assert_eq!(class(cpu, clsid), Some(want), "{clsid}");
                 }
-            }
+            };
+            let first = format!("CLSID\\{}", classes[0].0);
+            let second = format!("CLSID\\{}", classes[1].0);
+            // DirectX's setup left the classes: the first unregistering
+            // takes them out, a second finds none.
+            check(&mut cpu);
             assert_eq!(unregister(&mut cpu, &[]), Some(S_OK));
             for (clsid, _) in classes {
                 assert_eq!(class(&mut cpu, clsid), None, "{clsid}");
             }
             assert_eq!(unregister(&mut cpu, &[]), Some(NOT_REGISTERED));
+            for _ in 0..2 {
+                assert_eq!(register(&mut cpu, &[]), Some(S_OK));
+                check(&mut cpu);
+            }
+            // Registering writes over the values it writes and leaves
+            // the others.
+            set(&mut cpu, &first, "", "Probe name");
+            set(&mut cpu, &first, "ProbeValue", "probe");
+            set(&mut cpu, &format!("{first}\\InProcServer32"), "", "C:\\PROBE.DLL");
+            assert_eq!(register(&mut cpu, &[]), Some(S_OK));
+            check(&mut cpu);
+            // Unregistering leaves a key with values or keys it didn't
+            // write, and gives the last class's result: 2 when it is
+            // missing.
+            delete(&mut cpu, &second);
+            assert_eq!(unregister(&mut cpu, &[]), Some(NOT_REGISTERED));
+            assert!(exists(&mut cpu, &first));
+            assert!(!exists(&mut cpu, &format!("{first}\\InProcServer32")));
+            let registry = registry::get(&mut cpu);
+            let root = classes_root(registry).unwrap();
+            let key = registry.find(root, &first).unwrap();
+            assert!(registry.value(key, "").is_none());
+            assert!(registry.value(key, "ProbeValue").is_some());
+            // A missing first class: S_OK once the second goes.
+            delete(&mut cpu, &first);
+            assert_eq!(register(&mut cpu, &[]), Some(S_OK));
+            delete(&mut cpu, &first);
+            assert_eq!(unregister(&mut cpu, &[]), Some(S_OK));
+            assert!(!exists(&mut cpu, &second));
+            // A last class with a key of its own stays, and gives 3.
+            assert_eq!(register(&mut cpu, &[]), Some(S_OK));
+            set(&mut cpu, &format!("{second}\\ProbeKey"), "", "probe");
+            assert_eq!(unregister(&mut cpu, &[]), Some(NOT_EMPTY));
+            assert!(!exists(&mut cpu, &first));
+            assert!(exists(&mut cpu, &format!("{second}\\ProbeKey")));
+            delete(&mut cpu, &second);
+            assert_eq!(register(&mut cpu, &[]), Some(S_OK));
+            check(&mut cpu);
+        }
+    }
+
+    /// A fresh registry has the DirectInput classes that DirectX's setup
+    /// leaves: DirectX 9.0c's under Windows 98 SE, DirectX 8.0a's under
+    /// Windows 95, whose DINPUT classes have other names and a
+    /// lower-case path (fixtures/probe-dx-register-server).
+    #[test]
+    fn a_fresh_registry_has_the_directinput_classes() {
+        use super::super::version::WindowsVersion;
+        let cases = [
+            (WindowsVersion::Win98Se, "Microsoft DirectInput", "DINPUT.DLL"),
+            (WindowsVersion::Win95, "Microsoft DirectInput Object", "dinput.dll"),
+        ];
+        for (version, name, file) in cases {
+            let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+            cpu.bus.win32.os = version;
+            let system = "C:\\WINDOWS\\SYSTEM";
+            let want = |name: &str, file: &str| {
+                Some((name.to_string(), format!("{system}\\{file}"), "Both".to_string()))
+            };
+            assert_eq!(class(&mut cpu, REGISTERED[0].0), want(name, file));
+            assert_eq!(
+                class(&mut cpu, REGISTERED_8[1].0),
+                want("Microsoft DirectInputDevice8", "DINPUT8.DLL")
+            );
         }
     }
 }
