@@ -39,6 +39,19 @@ and WM_NCDESTROY. In the second case the object is destroyed while
 still attached. Neither message reaches that override. In both cases
 the handle is gone and the object detached after destruction.
 
+The DEFAULTS build starts with the native default constructor (326).
+The built-in library lacks that export, so the helper uses the numeric
+constructor (324) with ID zero there. It requires the ID, template and
+saved parent fields to start at zero in either case. The comparison
+checks these constructor labels separately. It tests Create from
+this initial state, without claiming support for ordinal 326.
+
+Create sets the ID to 101 for the numeric template. With the named
+template it stays zero. The helper shows each popup, checks that it is
+visible, then clicks OK on the first or sends IDCANCEL on the second,
+without overriding the command handlers. Each window is hidden but
+still attached until the helper explicitly destroys it.
+
 ## Repeating the checks
 
 See [control containment](../probe-mfc42-container/README.md) for
@@ -63,13 +76,16 @@ foreach ($edition in '421','win98se') {
 
 For the command and destruction variant, repeat in fresh folders
 with $env:CL set to /DACTIONS during the build. Compare the logs to
-actions-421.txt and actions-win98se.txt.
+actions-421.txt and actions-win98se.txt. For the initially empty dialog
+and default commands, use /DDEFAULTS and compare defaults-421.txt and
+defaults-win98se.txt.
 
 ## Built-in replay
 
 Use the same helper and ONE.DLL on an otherwise empty C drive.
 Use the actions/check.plan.json plan instead for the ACTIONS build,
-and append actions to the check.py arguments. The binaries' hashes
+and append actions to the check.py arguments. For DEFAULTS, use
+defaults/check.plan.json and append defaults. The binaries' hashes
 can differ with linker timestamps. If so, copy the plan and config
 into a new folder and generate files.json there as described in
 [the array probe](../probe-mfc42-uint-array/README.md), hashing

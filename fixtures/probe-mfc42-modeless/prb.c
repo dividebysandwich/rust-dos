@@ -88,6 +88,18 @@ static void check(DWORD id,DWORD original,DWORD owner) {
   initialized=0;
   target=id;
   for (i=0;i<256;i++) dlg[i]=0;
+#ifdef DEFAULTS
+  DWORD empty=(DWORD)GetProcAddress(mfc,MAKEINTRESOURCEA(326));
+  if (empty) {
+    note("default ctor 326");
+    __asm {
+      mov before,esp
+      lea ecx,dlg
+      call empty
+    }
+  } else {
+    note("zero id ctor 324");
+#endif
   __asm {
     mov before,esp
     push 0
@@ -95,6 +107,10 @@ static void check(DWORD id,DWORD original,DWORD owner) {
     lea ecx,dlg
     call ctor
   }
+#ifdef DEFAULTS
+  }
+  if (dlg[16] || dlg[17] || dlg[21]) ExitProcess(12);
+#endif
   for (i=0;i<55;i++) table[i]=((DWORD *)dlg[0])[i];
   if (table[49]!=fn(4710)) ExitProcess(6);
   table[49]=(DWORD)on_init;
@@ -133,6 +149,20 @@ static void check(DWORD id,DWORD original,DWORD owner) {
 #ifdef ACTIONS
     if (action) goto destruct;
     commands(h);
+#elif defined(DEFAULTS)
+    ShowWindow(h,SW_SHOW);
+    if (!IsWindowVisible(h)) ExitProcess(13);
+    if (id==101) {
+      HWND button=GetDlgItem(h,IDOK);
+      if (!button) ExitProcess(10);
+      SendMessageA(button,BM_CLICK,0,0);
+    } else {
+      SendMessageA(h,WM_COMMAND,IDCANCEL,0);
+    }
+    wsprintfA(text,"after command live=%d visible=%d attached=%d",
+              !!IsWindow(h),!!IsWindowVisible(h),dlg[8]==(DWORD)h);
+    note(text);
+    if (!IsWindow(h)) goto destruct;
 #endif
     __asm {
       lea ecx,dlg
@@ -142,7 +172,7 @@ static void check(DWORD id,DWORD original,DWORD owner) {
     wsprintfA(text,"destroy=%u live=%d detached=%d",closed,IsWindow(h),!dlg[8]);
     note(text);
   }
-#ifdef ACTIONS
+#if defined(ACTIONS) || defined(DEFAULTS)
 destruct:
 #endif
   __asm {
@@ -164,6 +194,11 @@ static DWORD __fastcall init(DWORD *self) {
                        80,80,240,240,NULL,NULL,app,NULL);
   if (!parent || !(owner=from(parent))) ExitProcess(9);
   note("app");
+#ifdef DEFAULTS
+  check(101,0,0);
+  note("named");
+  check((DWORD)"NAMED",0,0);
+#else
   check(101,101,0);
 #ifdef ACTIONS
   note("live destruction");
@@ -186,6 +221,7 @@ static DWORD __fastcall init(DWORD *self) {
     note("missing");
     check(111,101,0);
   }
+#endif
 #endif
   DestroyWindow(parent);
   note("done");

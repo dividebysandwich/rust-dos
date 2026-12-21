@@ -13,18 +13,26 @@ def check(run, expected_exit):
 
 
 def main():
-    if len(sys.argv) not in (3, 4) or (len(sys.argv) == 4 and sys.argv[3] != "actions"):
-        raise SystemExit("usage: python check.py MISSING_RUN FIXED_RUN [actions]")
+    variant = sys.argv[3] if len(sys.argv) == 4 else "results"
+    if len(sys.argv) not in (3, 4) or variant not in ("results", "actions", "defaults"):
+        raise SystemExit("usage: python check.py MISSING_RUN FIXED_RUN [actions|defaults]")
     missing, fixed = map(Path, sys.argv[1:3])
     check(missing, 3)
     check(fixed, 0)
     actual = (fixed / "overlay-C" / "PRB.TXT").read_bytes().splitlines()[1:]
-    cases = ["results-win98se"] if len(sys.argv) == 3 else ["actions-421", "actions-win98se"]
-    for case in cases:
+    editions = ["win98se"] if variant == "results" else ["421", "win98se"]
+    for edition in editions:
+        case = f"{variant}-{edition}"
         expected = Path(__file__).with_name(f"{case}.txt").read_bytes().splitlines()[1:]
+        if variant == "defaults":
+            # The built-in runtime only has the numeric constructor.
+            if expected.count(b"default ctor 326") != 2:
+                raise SystemExit(f"{case}: expected two default constructors")
+            expected = [b"zero id ctor 324" if row == b"default ctor 326" else row
+                        for row in expected]
         if actual != expected:
             raise SystemExit(f"{fixed.name}: dialog results differ from {case}")
-    print(f"Exits 3 and 0, all {len(actual)} lines after the runtime path match.")
+    print(f"Exits 3 and 0, {len(actual)} lines checked for {variant}.")
 
 
 if __name__ == "__main__":
