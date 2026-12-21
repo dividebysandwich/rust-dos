@@ -3848,28 +3848,24 @@ pub fn get_client_rect(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 
 // On Win98 these two calls use a signed screen origin but keep
 // the full point offset. MapWindowPoints instead narrows each result
-// (fixtures/probe-window-position/calc.c).
-fn reported_client_origin(cpu: &mut Cpu, hwnd: u32) -> (i32, i32) {
-    let (x, y) = user(cpu).client_origin(hwnd);
-    if signed_screen_coordinates(cpu) {
-        (x as i16 as i32, y as i16 as i32)
-    } else {
-        (x, y)
-    }
-}
-
+// (fixtures/probe-window-position/calc.c). Wrapping protects the
+// Win98 conversion from i32 overflow, outside the measured cases.
 pub fn client_to_screen(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if get(cpu, args[0]).is_none() {
         return Some(FALSE);
     }
-    let (x, y) = reported_client_origin(cpu, args[0]);
+    let (x, y) = user(cpu).client_origin(args[0]);
     let px = cpu.bus.guest_read_32(args[1]) as i32;
     let py = cpu.bus.guest_read_32(args[1] + 4) as i32;
-    write_words(
-        cpu,
-        args[1],
-        &[px.wrapping_add(x) as u32, py.wrapping_add(y) as u32],
-    );
+    let (x, y) = if signed_screen_coordinates(cpu) {
+        (
+            px.wrapping_add(x as i16 as i32),
+            py.wrapping_add(y as i16 as i32),
+        )
+    } else {
+        (px + x, py + y)
+    };
+    write_words(cpu, args[1], &[x as u32, y as u32]);
     Some(TRUE)
 }
 
@@ -3877,14 +3873,18 @@ pub fn screen_to_client(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if get(cpu, args[0]).is_none() {
         return Some(FALSE);
     }
-    let (x, y) = reported_client_origin(cpu, args[0]);
+    let (x, y) = user(cpu).client_origin(args[0]);
     let px = cpu.bus.guest_read_32(args[1]) as i32;
     let py = cpu.bus.guest_read_32(args[1] + 4) as i32;
-    write_words(
-        cpu,
-        args[1],
-        &[px.wrapping_sub(x) as u32, py.wrapping_sub(y) as u32],
-    );
+    let (x, y) = if signed_screen_coordinates(cpu) {
+        (
+            px.wrapping_sub(x as i16 as i32),
+            py.wrapping_sub(y as i16 as i32),
+        )
+    } else {
+        (px - x, py - y)
+    };
+    write_words(cpu, args[1], &[x as u32, y as u32]);
     Some(TRUE)
 }
 
@@ -3911,8 +3911,11 @@ pub fn map_window_points(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let (dx, dy) = (fx - tx, fy - ty);
     let signed = signed_screen_coordinates(cpu);
     let map = |p: i32, delta: i32| {
-        let n = p.wrapping_add(delta);
-        if signed { n as i16 as u32 } else { n as u32 }
+        if signed {
+            p.wrapping_add(delta) as i16 as u32
+        } else {
+            (p + delta) as u32
+        }
     };
     for i in 0..count {
         let at = points + 8 * i;
