@@ -514,10 +514,11 @@ which tests.
 - Always run `cargo clippy` on what you change, before you push: CI
   runs it only in `libretro/`, and it is a check build, cheaper than a
   test build.
-- A change to a built-in DLL's or 16-bit module's functions or variables
-  runs `cargo test --lib stub_tables` before the push. New ones go at
-  their table's end, and the test's bless records them in
-  `src/win32/stub_tables.txt` (`docs/builtin-windows-architecture.md`).
+- CI runs `stub_tables` for built-in DLLs and 16-bit modules. Append
+  new entries and update `src/win32/stub_tables.txt`. Before merging
+  a table change, require CI's Linux AArch64 table check to pass.
+  Use a local run to bless or debug when needed. See
+  [table rules](docs/builtin-windows-architecture.md).
 - Build locally only what CI can't give: the program that a repro, game
   check or comparison runs (`--profile quick` or `--release`) or a timing
   (`--release`), and a test build only for a test that has to run before

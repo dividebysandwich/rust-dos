@@ -268,25 +268,25 @@ system uses before a process runs are before the first insertion
 
 A change that adds a function, a variable or a DLL puts it at the end
 of its table (or of `DLLS` or `MODULES`) and records it in
-`stub_tables.txt`. This command writes the new lines, and only once
-nothing has moved:
+`stub_tables.txt`. For a small addition, append the matching snapshot
+lines directly. To generate them locally when needed, run this command.
+It writes new lines only after checking that no entry has moved:
 
 ```sh
 RUST_DOS_BLESS_STUB_TABLES=1 cargo test --lib stub_tables
 ```
 
-Without the bless, `tables_only_grow_at_their_ends` fails and names each
-line to add and the line it goes after. An entry put into the middle,
-moved, grown (a variable) or taken out fails it too, with the entry to
-move to the end or to keep. Run `cargo test --lib stub_tables` before
-the push. CI's linux-aarch64 test job runs these tests in a step of
-their own before the rest of the suite, so a failure shows there within
-minutes, with the same message as an error on the run's summary. That
-step also compares the tables with main's `stub_tables.txt`
+CI runs these tests in the Linux AArch64 job's early **Check the built-in
+function tables** step. Let that step check routine changes. It names
+missing snapshot lines and misplaced, removed or resized entries in the
+run's summary. It also checks main's `stub_tables.txt`
 (`RUST_DOS_STUB_TABLES_BASE` names the file), which finds an entry put
-into the middle of both the table and the file. When main and a branch
-both added to one table, the merge keeps main's entries first and the
-branch's after them, in the Rust table and in `stub_tables.txt` alike.
+into the middle of both the table and the file. A table change needs
+this step to pass for the pull request's current head before merge.
+Run `cargo test --lib stub_tables` locally when you need to investigate
+a failure. When main and a branch both add to one table, keep main's
+entries first and the branch's after them in the Rust table and in
+`stub_tables.txt`.
 
 ## Calling the program from Rust
 
