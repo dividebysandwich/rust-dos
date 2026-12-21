@@ -1,0 +1,50 @@
+# Devastation
+
+## Release and setup
+
+The scene starts `Devastation.exe` from an installed copy of the game,
+version 1.0.367 as its own setup installed it on the built-in Windows
+98 SE, with no patch. It takes two arguments:
+
+- `--arg game=DIR` is the installed system's folder: `Program Files`
+  with the game under `Digitalo Studios\Devastation`, `WINDOWS`, and the
+  `REGISTRY.REG` that the install wrote. It is C: in the machine, with an
+  overlay, so a run changes nothing in it.
+- `--arg disc=CUE` is a CUE sheet of the game's disc, with its BIN and
+  the `Devastation (Track 0).bin` pregap file beside it. redumper's
+  `split --force-split` writes all three from the archival rip. The disc
+  is protected with SafeDisc, which reads the first track's pregap: with
+  the sheet and its BIN alone, `Devastation.exe` ends with a page fault
+  at 0137:018948ED before its window opens.
+
+`files.json` has the XXH3-128 of the executable, the registry file, the
+sheet, the BIN and the pregap file.
+
+## Scene: title
+
+    python fixtures/run.py fixtures/devastation/title.plan.json \
+        --setup voodoo3 --exe RUST-DOS --work WORK --name NAME \
+        --arg game=DIR --arg disc=CUE
+
+- **What it runs:** from power-on, the built-in Windows 98 SE runs the
+  RunOnce entries that DirectX 9's setup left, each of which shows a
+  RUNDLL box that STREAMCI.DLL is missing (#4151). The plan presses
+  Enter on each of the six, from 5 s, one a second. Then
+  `Devastation.exe` starts.
+- **Setup:** `voodoo3.conf`, the built-in Windows 98 SE on
+  `svga_voodoo3` (checked at every stop), a Pentium II and 128 MB.
+  200000 cycles, from 2003-06-01 12:00:00.
+- **What it reaches:** AVIFIL32's AVIFileOpenW, which the program looks
+  up with GetProcAddress as it starts. Without that export it ends with
+  exit code 1 and the screen at 30 s shows the command prompt. With it,
+  the game's CD key dialog is there at 20 and 30 s.
+- **Limits:** the plan types no CD key, so it stops at the dialog.
+
+### Results
+
+Builds: main at a3f8147d7 and the fix of #2696 (pull request #4806).
+Main's log has `GetProcAddress: AVIFIL32.DLL has no AVIFileOpenW` and
+`DEVASTATION.EXE ended with exit code 1`, and its shot at 30 s is the
+command prompt. The pull request's build shows the CD key dialog at 20
+and 30 s. A local plan that types a key at 30 s reaches the menu where
+the player picks the difficulty by 120 s.

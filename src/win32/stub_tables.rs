@@ -399,10 +399,11 @@ pub(crate) fn attached(bus: &Bus, process: &mut Process, dll: usize) {
 /// state just loaded has from before an entry of `INSERTED`, or from
 /// before functions were appended to their tables: each stub of such an
 /// image traps with the id its function has now, and the image gets stubs
-/// for the functions it lacks after its code. The DLLs with a legacy layout keep
-/// their vtables before the appended code. An image
-/// whose stubs are where no table had them fails the load, where it would
-/// call other functions than its program was bound to.
+/// for the functions it lacks after its code. The DLLs that
+/// `stubs::legacy_layouts` lists keep their legacy vtables before the
+/// appended code. An image whose stubs are where no table had them fails
+/// the load, where it would call other functions than its program was
+/// bound to.
 pub(crate) fn mend(bus: &mut Bus, w32_version: Option<u16>) -> Result<()> {
     bus.win32.older_images.clear();
     for i in 0..bus.win32.processes.len() {

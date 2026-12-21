@@ -4283,3 +4283,96 @@ fn avifile_open_w_reads_utf16_and_checks_handler_and_sharing() {
         assert_eq!(fs::metadata(written).unwrap().len(), 0);
     }
 }
+
+#[test]
+fn avifile_open_follows_win98_on_existing_files_and_names() {
+    let log = include_str!("data/avi-open-win98.txt");
+    let more = log.split_once("\nX\n").unwrap().1;
+    let code_after = |label: &str| {
+        let suffix = more.split_once(label).unwrap().1;
+        let code = suffix.split(' ').next().unwrap();
+        u32::from_str_radix(code, 16).unwrap() as i32
+    };
+    let unsupported = code_after("\ncreate stream ");
+    let missing = code_after("\nstream missing ");
+    // Output pointers, then an AVISTREAMINFOA for a video stream.
+    let mut data = vec![0; 8];
+    data.extend(0x7364_6976u32.to_le_bytes());
+    data.resize(8 + 140, 0);
+    let cafe = data.len() as u32;
+    data.extend(b"C:\\caf\xe9.avi\0");
+    let don = data.len() as u32;
+    data.extend(b"C:\\DON\x92T.AVI\0");
+    let wide_don = data.len() as u32;
+    for unit in "C:\\DON\u{2019}T.AVI\0".encode_utf16() {
+        data.extend(unit.to_le_bytes());
+    }
+    let absent = data.len() as u32;
+    data.extend(b"C:\\ABSENT.AVI\0");
+    let exe = program(
+        &[
+            ("KERNEL32.dll", &["ExitProcess", "CopyFileA"]),
+            (
+                "AVIFIL32.dll",
+                &[
+                    "AVIFileInit",
+                    "AVIFileOpenW",
+                    "AVIFileOpenA",
+                    "AVIFileRelease",
+                    "AVIFileCreateStreamA",
+                    "AVIStreamOpenFromFileA",
+                    "AVIFileExit",
+                ],
+            ),
+        ],
+        &data,
+        |a, l| {
+            let out = l.at(0) as i32;
+            let other = l.at(4) as i32;
+            a.xor(ebx, ebx)?;
+            a.call(l.import(2))?;
+            // A W name goes through code page 1252: U+2019 is byte 92h.
+            call(a, l.import(1), &[l.at(cafe) as i32, l.at(don) as i32, 0])?;
+            call(a, l.import(3), &[out, l.at(wide_don) as i32, 0, 0])?;
+            check_eax(a, 0, 0)?;
+            a.push(dword_ptr(l.at(0)))?;
+            a.call(l.import(5))?;
+            // A file that was there, opened to write, takes no new stream.
+            call(a, l.import(4), &[out, l.at(cafe) as i32, 2, 0])?;
+            check_eax(a, 0, 1)?;
+            a.push(l.at(8) as i32)?;
+            a.push(other)?;
+            a.push(dword_ptr(l.at(0)))?;
+            a.call(l.import(6))?;
+            check_eax(a, unsupported, 2)?;
+            a.push(dword_ptr(l.at(0)))?;
+            a.call(l.import(5))?;
+            // A create over it, released with no stream, leaves it alone.
+            call(a, l.import(4), &[out, l.at(cafe) as i32, 0x1001, 0])?;
+            check_eax(a, 0, 3)?;
+            a.push(dword_ptr(l.at(0)))?;
+            a.call(l.import(5))?;
+            // The stream wrapper leaves its output alone for a missing file.
+            a.mov(dword_ptr(l.at(4)), 1)?;
+            call(a, l.import(7), &[other, l.at(absent) as i32, 0x7364_6976, 0, 0, 0])?;
+            check_eax(a, missing, 4)?;
+            a.cmp(dword_ptr(l.at(4)), 1)?;
+            let mut changed = a.create_label();
+            a.jne(changed)?;
+            a.or(ebx, 1 << 5)?;
+            a.set_label(&mut changed)?;
+            a.call(l.import(8))?;
+            a.push(ebx)?;
+            a.call(l.import(0))?;
+            a.int3()
+        },
+    );
+    for core in CORES {
+        let files = [("T.EXE", exe.clone()), ("café.avi", rgb555_avi())];
+        let mut cpu = machine("avi-existing", core, &files, |_| {});
+        run_to_exit(&mut cpu, 1_000, |_| {});
+        assert_eq!(cpu.errorlevel, 0x3F, "{core:?}: {:?}", printed(&cpu));
+        let clip = scratch_path("avi-existing").join("café.avi");
+        assert_eq!(fs::read(clip).unwrap(), rgb555_avi());
+    }
+}
