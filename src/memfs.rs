@@ -53,7 +53,14 @@ pub struct Fetched {
 
 impl Fetched {
     pub fn new(key: &str, size: u64, time: u16, date: u16, fetch: Fetch) -> Self {
-        Fetched { size, time, date, key: key.to_string(), fetch, data: OnceCell::new() }
+        Fetched {
+            size,
+            time,
+            date,
+            key: key.to_string(),
+            fetch,
+            data: OnceCell::new(),
+        }
     }
 
     /// The contents, fetched now if they haven't been. A fetch that fails

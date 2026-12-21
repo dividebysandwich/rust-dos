@@ -1242,12 +1242,21 @@ impl Machine {
     /// them: `fetch` is called with a file's path in the index and gives
     /// its contents as a Uint8Array, or null if they couldn't be
     /// downloaded, before it returns. Returns the number of files.
-    pub fn mount_dir(&mut self, drive: u8, label: &str, index: &str, fetch: js_sys::Function) -> Result<u32, JsError> {
+    pub fn mount_dir(
+        &mut self,
+        drive: u8,
+        label: &str,
+        index: &str,
+        fetch: js_sys::Function,
+    ) -> Result<u32, JsError> {
         let fetch: Fetch = Rc::new(move |path: &str| {
             let data = fetch.call1(&JsValue::NULL, &JsValue::from_str(path)).ok()?;
-            data.dyn_ref::<js_sys::Uint8Array>().map(js_sys::Uint8Array::to_vec)
+            data.dyn_ref::<js_sys::Uint8Array>()
+                .map(js_sys::Uint8Array::to_vec)
         });
-        let count = self.mount_listing(drive, label, index, fetch).map_err(|e| JsError::new(&e))?;
+        let count = self
+            .mount_listing(drive, label, index, fetch)
+            .map_err(|e| JsError::new(&e))?;
         self.drives_changed(&format!("{} is drive {}:", label, drive_letter(drive)));
         Ok(count as u32)
     }
@@ -1269,10 +1278,19 @@ impl Machine {
     /// which DOS shows. `dirs` lists the directories with no files in
     /// them, which the files' paths don't make. Returns the number of
     /// files.
-    fn mount_listing(&mut self, drive: u8, label: &str, index: &str, fetch: Fetch) -> Result<usize, String> {
+    fn mount_listing(
+        &mut self,
+        drive: u8,
+        label: &str,
+        index: &str,
+        fetch: Fetch,
+    ) -> Result<usize, String> {
         let index: serde_json::Value =
             serde_json::from_str(index).map_err(|e| format!("The index isn't JSON: {e}"))?;
-        let files = index.get("files").and_then(|f| f.as_array()).ok_or("The index has no \"files\" list")?;
+        let files = index
+            .get("files")
+            .and_then(|f| f.as_array())
+            .ok_or("The index has no \"files\" list")?;
         let mut paths = Vec::new();
         let mut stamps = Vec::new();
         for (i, file) in files.iter().enumerate() {
@@ -1281,7 +1299,10 @@ impl Machine {
             let (Some(path), Some(size)) = (path, size) else {
                 return Err(format!("File {} of the index has no path or size", i + 1));
             };
-            let stamp = file.get("time").and_then(|t| t.as_str()).map_or((0, DOS_EPOCH), dos_stamp);
+            let stamp = file
+                .get("time")
+                .and_then(|t| t.as_str())
+                .map_or((0, DOS_EPOCH), dos_stamp);
             paths.push(path.to_string());
             stamps.push((size, stamp));
         }
@@ -1290,7 +1311,11 @@ impl Machine {
                 .as_array()
                 .ok_or("The index's \"dirs\" isn't a list")?
                 .iter()
-                .map(|d| d.as_str().map(str::to_string).ok_or("The index's \"dirs\" has an entry that isn't a path"))
+                .map(|d| {
+                    d.as_str()
+                        .map(str::to_string)
+                        .ok_or("The index's \"dirs\" has an entry that isn't a path")
+                })
                 .collect::<Result<_, _>>()?,
             None => Vec::new(),
         };
@@ -1311,10 +1336,16 @@ impl Machine {
             }
             // Each name that changed keeps its long name, which Windows
             // programs see.
-            let longs = path.split(['/', '\\']).filter(|p| !p.is_empty() && *p != "." && *p != "..");
+            let longs = path
+                .split(['/', '\\'])
+                .filter(|p| !p.is_empty() && *p != "." && *p != "..");
             let mut at = String::new();
             for (long, short) in longs.zip(dos.split('\\')) {
-                at = if at.is_empty() { short.to_string() } else { format!("{at}\\{short}") };
+                at = if at.is_empty() {
+                    short.to_string()
+                } else {
+                    format!("{at}\\{short}")
+                };
                 if long != short {
                     tree.set_long_name(&at, long);
                 }
@@ -2059,7 +2090,9 @@ fn dos_stamp(text: &str) -> (u16, u16) {
         .map_while(|n| n.parse().ok())
         .collect();
     let (year, month, day) = match numbers[..] {
-        [year, month, day, ..] if (1..=12).contains(&month) && (1..=31).contains(&day) => (year, month, day),
+        [year, month, day, ..] if (1..=12).contains(&month) && (1..=31).contains(&day) => {
+            (year, month, day)
+        }
         _ => return (0, DOS_EPOCH),
     };
     match year {
@@ -2478,7 +2511,10 @@ mod tests {
             "dirs": ["PQ3/Saved Games"]}"#;
         let mut m = Machine::new("", vec![], vec![]);
         assert_eq!(m.mount_listing(3, "PQ3", index, fetch), Ok(3));
-        assert!(m.mount_listing(4, "X", r#"{"dirs": []}"#, Rc::new(|_: &str| None)).is_err());
+        assert!(
+            m.mount_listing(4, "X", r#"{"dirs": []}"#, Rc::new(|_: &str| None))
+                .is_err()
+        );
         let disk = &mut m.cpu.bus.disk;
         let listed: Vec<_> = disk
             .list_directory(r"D:\PQ3\*.*", 0x16)
@@ -2491,24 +2527,48 @@ mod tests {
         assert_eq!(
             listed,
             [
-                entry("README~1.TXT", 25, (4 << 11) | (5 << 5), (21 << 9) | (2 << 5) | 3),
+                entry(
+                    "README~1.TXT",
+                    25,
+                    (4 << 11) | (5 << 5),
+                    (21 << 9) | (2 << 5) | 3
+                ),
                 // Directories have the date of drives held in memory.
                 entry("SAVEDG~1", 0, 0, 0x5021),
-                entry("SIERRA.EXE", 16, (14 << 11) | (30 << 5) | 4, (13 << 9) | (5 << 5) | 12),
+                entry(
+                    "SIERRA.EXE",
+                    16,
+                    (14 << 11) | (30 << 5) | 4,
+                    (13 << 9) | (5 << 5) | 12
+                ),
             ]
         );
-        assert!(fetched.borrow().is_empty(), "listing fetched {:?}", fetched.borrow());
+        assert!(
+            fetched.borrow().is_empty(),
+            "listing fetched {:?}",
+            fetched.borrow()
+        );
         let h = disk.open_file(r"D:\PQ3\README~1.TXT", 0, 0x1000).unwrap();
         assert_eq!(disk.read_file(h, 64).unwrap(), b"<PQ3/Read me first.txt>");
         assert_eq!(*fetched.borrow(), ["PQ3/Read me first.txt"]);
         assert!(disk.is_directory(r"D:\PQ3\SAVEDG~1"));
-        assert_eq!(disk.open_file(r"D:\GO.BAT", 1, 0x1000), Err(0x05), "read-only");
+        assert_eq!(
+            disk.open_file(r"D:\GO.BAT", 1, 0x1000),
+            Err(0x05),
+            "read-only"
+        );
     }
 
     #[test]
     fn index_times_become_dos_times() {
-        assert_eq!(dos_stamp("1993-05-12T14:30:09"), ((14 << 11) | (30 << 5) | 4, (13 << 9) | (5 << 5) | 12));
-        assert_eq!(dos_stamp("2001-02-03 04:05"), ((4 << 11) | (5 << 5), (21 << 9) | (2 << 5) | 3));
+        assert_eq!(
+            dos_stamp("1993-05-12T14:30:09"),
+            ((14 << 11) | (30 << 5) | 4, (13 << 9) | (5 << 5) | 12)
+        );
+        assert_eq!(
+            dos_stamp("2001-02-03 04:05"),
+            ((4 << 11) | (5 << 5), (21 << 9) | (2 << 5) | 3)
+        );
         assert_eq!(dos_stamp("1970-01-01T00:00:00"), (0, DOS_EPOCH));
         assert_eq!(dos_stamp("2200-01-01T00:00:00"), (0xBF7D, 0xFF9F));
         assert_eq!(dos_stamp("yesterday"), (0, DOS_EPOCH));
