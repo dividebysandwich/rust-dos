@@ -6982,6 +6982,7 @@ ModelessProc
 DialogOnCmdMsg
 CDC_dtor
 CWnd_GetDlgCtrlID
+CString_FindChar
 
 MODULE KERNEL
 CallReturn16

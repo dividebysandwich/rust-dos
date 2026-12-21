@@ -20,12 +20,14 @@ rust-dos-lock shared --name lego-config -- python fixtures/run.py fixtures/lego-
 The plan uses the built-in Windows 98 SE desktop at 800 by 600,
 Voodoo3, 30000 cycles. At the dialog stop the saved `/api/win32`
 answer lists MFC42.DLL with `builtin` false. The program exits
-with code 0. The table shows the frame hashes on main a0fb2a6972 from
-`fixtures/compare.py --table`.
+with code 0. The table shows the current frame hashes from
+`fixtures/compare.py --table`. The open dialog uses the explicit
+small icon measured in `fixtures/probe-caption-icon`. Only its icon
+changed from the earlier scene.
 
 | Stop (ms) | Picture |
 |---|---|
-| opened+300 | `b5a2a218e9dd809fd2c222912375548a` |
+| opened+300 | `57faaac8b84ef8e271e1fed04ef5d3c8` |
 | opened+1300 | `fa01ebe5c9321260f18ca7880463ec20` |
 
 ## Game startup

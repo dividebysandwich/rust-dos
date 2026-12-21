@@ -501,6 +501,7 @@ static APIS: &[Api] = &[
     api("DialogOnCmdMsg", 0, 4, on_cmd_msg),
     api("CDC_dtor", 640, 0, dc_dtor),
     api("CWnd_GetDlgCtrlID", 3089, 0, dialog_control_id),
+    api("CString_FindChar", 2763, 1, string_find_char),
 ];
 
 // Between the dialog message maps and the graphics wrappers. The
@@ -1948,6 +1949,24 @@ fn string_lower(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
     user32::text::char_lower_buff(cpu, &[data, len as u32])?;
     Some(obj)
 }
+// Find(char) skips double-byte characters but returns a byte offset.
+// On Windows 98 SE even NUL is absent from an empty CString.
+// See fixtures/probe-mfc42-find-char for the two runtime versions.
+fn string_find_char(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let data = get(cpu, cpu.ecx());
+    if get(cpu, data.wrapping_sub(8)) == 0 {
+        return Some(u32::MAX);
+    }
+    let needle = args[0] & 0xff;
+    let found = msvcrt::mbschr(cpu, &[data, needle])?;
+    // The CRT helper stops before a trailing lead byte. Both MFC
+    // versions reject that position when looking for NUL.
+    if found == 0 || (needle == 0 && cpu.bus.guest_read_8(found) != 0) {
+        return Some(u32::MAX);
+    }
+    Some(found - data)
+}
+
 fn string_find(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let data = get(cpu, cpu.ecx());
     let bytes = msvcrt::cstr(cpu, data)?;
