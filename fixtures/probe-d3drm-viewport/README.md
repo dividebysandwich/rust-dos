@@ -131,9 +131,13 @@ Add `/DVIEW_SPECIAL` to `/DVIEW_DEPTH` for `depth-special-win98se.txt`.
 A second viewport on the same HAL device and camera starts with the
 defaults. Changing it to 3, 300 and 1.5 leaves the first viewport at
 2, 500 and 1.25, including after releasing the second viewport.
+A cdecl destroy callback receives the second viewport's pointer and
+reads its settings as 3, 300 and 1.5 during final release.
 
 For each setter, the quiet NaN (0x7fc00000) and negative infinity
 return 0x88760316 and leave the settings unchanged. Positive infinity
 succeeds and reads back as 0x7f800000. Setting back to 200 after the
 rejected front NaN succeeds. Setting back to 100 after the accepted
-infinite front fails. This control only sets and reads values.
+infinite front fails. Setting back to positive infinity with that
+same front also fails, leaving back at 200. This control does not
+render or test other NaN encodings.

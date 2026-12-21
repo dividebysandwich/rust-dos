@@ -76,7 +76,7 @@ pub(super) fn set_distance<const I: usize>(cpu: &mut Cpu, args: &[u32]) -> Optio
     if cpu.bus.guest_faulted() {
         return None;
     }
-    // Windows rejects unordered distances as well as equality.
+    // Windows rejects the tested quiet NaN as well as equality.
     if f32::from_bits(args[1]).partial_cmp(&lower) != Some(std::cmp::Ordering::Greater) {
         return Some(VIEWPORT_BAD_VALUE);
     }

@@ -22,6 +22,16 @@ static void setDistance(Object *v,Object *other,int slot,float value) {
   distances(other);
 }
 
+#ifdef VIEW_SPECIAL
+typedef void (__cdecl *Notify)(Object *,void *);
+typedef HRESULT (WINAPI *Register)(Object *,Notify,void *);
+
+static void __cdecl readOnDestroy(Object *obj,void *expected) {
+  line("destroy same=%u",obj==expected);
+  if (obj==expected) distances(obj);
+}
+#endif
+
 static void exercise(Object *a,Object *w,Object *peer,unsigned version,
                      DWORD width,DWORD height) {
   Object *f=NULL,*v=NULL,*first=NULL,*second=NULL;
@@ -59,6 +69,8 @@ static void exercise(Object *a,Object *w,Object *peer,unsigned version,
     setDistance(other,other,14,3.0f);
     setDistance(other,other,15,300.0f);
     setDistance(other,other,16,1.5f);
+    hr=((Register)((void **)other->v)[4])(other,readOnDestroy,other);
+    line("register=%08x",hr);
     line("original");
     distances(first);
     other->v->drop(other);
@@ -71,7 +83,10 @@ static void exercise(Object *a,Object *w,Object *peer,unsigned version,
       line("positive infinity");
       sample.bits=0x7f800000;
       setDistance(second,first,slot,sample.value);
-      if (slot==14) setDistance(first,second,15,100.0f);
+      if (slot==14) {
+        setDistance(first,second,15,100.0f);
+        setDistance(first,second,15,sample.value);
+      }
       line("negative infinity");
       sample.bits=0xff800000;
       setDistance(first,second,slot,sample.value);
