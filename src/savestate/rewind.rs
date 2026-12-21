@@ -179,9 +179,18 @@ pub struct History {
     /// emulated times, the nearest last, and their bytes.
     forward: Vec<(u64, Vec<u8>)>,
     forward_bytes: usize,
-    /// The state the last step back went from, until its delta forward
-    /// is made (`settle`).
-    unsettled: Option<(u64, Vec<u8>)>,
+    /// The state the last step went from, with its emulated time, until
+    /// the delta to it is made (`settle`).
+    unsettled: Option<Unsettled>,
+}
+
+/// The state a step went from, whose delta from the newest state isn't
+/// made yet.
+enum Unsettled {
+    /// A step back went from this newer state: a delta forward.
+    Newer(u64, Vec<u8>),
+    /// A step forward went from this older state: a delta back.
+    Older(u64, Vec<u8>),
 }
 
 impl History {
@@ -202,6 +211,9 @@ impl History {
     /// next state (`save_into`). The machine went on from the newest, so
     /// the states stepped back from can't be reached again.
     pub fn push(&mut self, at_ns: u64, state: Vec<u8>) -> Option<Vec<u8>> {
+        if matches!(self.unsettled, Some(Unsettled::Older(..))) {
+            self.settle();
+        }
         self.drop_forward();
         let spent = self.latest.take().map(|(before, latest)| {
             let back = delta(&latest, &state);
@@ -214,10 +226,11 @@ impl History {
         spent
     }
 
-    /// Drop the oldest states until they all fit the budget.
+    /// Drop the oldest states until they all fit the budget, the deltas
+    /// forward counted.
     fn trim(&mut self) {
         let whole = self.latest.as_ref().map_or(0, |(_, s)| s.len());
-        while self.bytes + whole > self.budget
+        while self.bytes + self.forward_bytes + whole > self.budget
             && let Some((_, oldest)) = self.deltas.pop_front()
         {
             self.bytes -= oldest.len();
@@ -242,7 +255,7 @@ impl History {
         match undo(&latest, &back) {
             Ok(older) => {
                 self.latest = Some((at_ns, older));
-                self.unsettled = Some((newer_ns, latest));
+                self.unsettled = Some(Unsettled::Newer(newer_ns, latest));
             }
             Err(_) => {
                 // Nothing before a damaged step can be reached either.
@@ -255,20 +268,32 @@ impl History {
         self.latest.as_ref().map(|(at, state)| (*at, state.as_slice()))
     }
 
-    /// Make the delta forward to the state the last step back went from.
+    /// Make the delta to the state the last step went from: forward after
+    /// a step back, back after a step forward.
     pub fn settle(&mut self) {
-        if let Some((newer_ns, newer)) = self.unsettled.take()
-            && let Some((_, latest)) = &self.latest
-        {
-            let ahead = delta(&newer, latest);
-            self.forward_bytes += ahead.len();
-            self.forward.push((newer_ns, ahead));
+        let Some((_, latest)) = &self.latest else {
+            self.unsettled = None;
+            return;
+        };
+        match self.unsettled.take() {
+            Some(Unsettled::Newer(newer_ns, newer)) => {
+                let ahead = delta(&newer, latest);
+                self.forward_bytes += ahead.len();
+                self.forward.push((newer_ns, ahead));
+            }
+            Some(Unsettled::Older(older_ns, older)) => {
+                let back = delta(&older, latest);
+                self.bytes += back.len();
+                self.deltas.push_back((older_ns, back));
+            }
+            None => {}
         }
     }
 
     /// Go forward a state, to the one the last step back went from, which
     /// becomes the newest again, and is returned with its emulated time.
-    /// None when no step back is left to undo.
+    /// None when no step back is left to undo. The delta back again is
+    /// made as `step_back`'s delta forward is.
     pub fn step_forward(&mut self) -> Option<(u64, &[u8])> {
         self.settle();
         let (newer_ns, ahead) = self.forward.pop()?;
@@ -276,10 +301,8 @@ impl History {
         let (at_ns, latest) = self.latest.take()?;
         match undo(&latest, &ahead) {
             Ok(newer) => {
-                let back = delta(&latest, &newer);
-                self.bytes += back.len();
-                self.deltas.push_back((at_ns, back));
                 self.latest = Some((newer_ns, newer));
+                self.unsettled = Some(Unsettled::Older(at_ns, latest));
             }
             Err(_) => {
                 // Nothing after a damaged step can be reached either.
@@ -347,11 +370,16 @@ fn lock_spare(
     spare.lock().unwrap_or_else(|e| e.into_inner())
 }
 
+/// Where the thread sends the state a step went to, with its emulated
+/// time.
+#[cfg(not(target_arch = "wasm32"))]
+type StepReply = std::sync::mpsc::Sender<Option<(u64, Vec<u8>)>>;
+
 #[cfg(not(target_arch = "wasm32"))]
 enum Message {
     Push(u64, Vec<u8>),
-    StepBack(std::sync::mpsc::Sender<Option<(u64, Vec<u8>)>>),
-    StepForward(std::sync::mpsc::Sender<Option<(u64, Vec<u8>)>>),
+    StepBack(StepReply),
+    StepForward(StepReply),
     Clear,
     Budget(usize),
 }
@@ -379,13 +407,17 @@ impl Rewinder {
                         handled.fetch_sub(1, Ordering::Release);
                     }
                     // The machine waits for the state, not for the delta
-                    // forward, which is made after.
+                    // to the one it replaced, which is made after: the
+                    // thread is idle again once it is (`idle`).
                     Message::StepBack(reply) => {
                         let _ = reply.send(history.step_back().map(|(at, state)| (at, state.to_vec())));
                         history.settle();
+                        handled.fetch_sub(1, Ordering::Release);
                     }
                     Message::StepForward(reply) => {
                         let _ = reply.send(history.step_forward().map(|(at, state)| (at, state.to_vec())));
+                        history.settle();
+                        handled.fetch_sub(1, Ordering::Release);
                     }
                     Message::Clear => {
                         history.clear();
@@ -400,10 +432,12 @@ impl Rewinder {
         Self { tx, spare, pending, last_len: std::cell::Cell::new(0) }
     }
 
-    /// Whether the thread has handled every state and clear handed to it.
-    /// A state taken while it hasn't would wait, or be dropped (`offer`),
-    /// or be written into memory a clear lets go, so the machine doesn't
-    /// take one then.
+    /// Whether the thread has handled every state, step and clear handed
+    /// to it. A state taken while it hasn't would wait, or be dropped
+    /// (`offer`), or be written into memory a clear lets go, so the
+    /// machine doesn't take one then; and a held rewind key doesn't step
+    /// while the delta of the last step is still being made, which the
+    /// step would wait for.
     pub fn idle(&self) -> bool {
         self.pending.load(std::sync::atomic::Ordering::Acquire) == 0
     }
@@ -443,8 +477,17 @@ impl Rewinder {
     /// The state before the newest, which becomes the newest, with its
     /// emulated time.
     pub fn step_back(&self) -> Option<(u64, Vec<u8>)> {
+        self.step(Message::StepBack)
+    }
+
+    fn step(&self, message: fn(StepReply) -> Message) -> Option<(u64, Vec<u8>)> {
+        use std::sync::atomic::Ordering;
         let (reply, answer) = std::sync::mpsc::channel();
-        self.tx.send(Message::StepBack(reply)).ok()?;
+        self.pending.fetch_add(1, Ordering::AcqRel);
+        if self.tx.send(message(reply)).is_err() {
+            self.pending.fetch_sub(1, Ordering::AcqRel);
+            return None;
+        }
         answer.recv().ok().flatten()
     }
 
@@ -452,9 +495,7 @@ impl Rewinder {
     /// again, with its emulated time. None when no step back is left to
     /// undo, after the machine ran on from the state shown.
     pub fn step_forward(&self) -> Option<(u64, Vec<u8>)> {
-        let (reply, answer) = std::sync::mpsc::channel();
-        self.tx.send(Message::StepForward(reply)).ok()?;
-        answer.recv().ok().flatten()
+        self.step(Message::StepForward)
     }
 
     /// Drop every state, and the memory of the spare one.
@@ -631,6 +672,24 @@ mod tests {
         assert_eq!(history.bytes(), 0);
     }
 
+    // A step forward makes its delta back after handing the state over:
+    // the machine running on from there keeps the way back through it.
+    #[test]
+    fn a_step_forward_keeps_the_way_back() {
+        let states = ten_states();
+        let mut history = History::new(usize::MAX);
+        for (n, s) in states.iter().enumerate().take(5) {
+            history.push(n as u64, s.clone());
+        }
+        history.step_back();
+        history.step_back();
+        assert_eq!(history.step_forward().unwrap(), (3, states[3].as_slice()));
+        history.push(20, states[9].clone());
+        for k in [3, 2, 1, 0] {
+            assert_eq!(history.step_back().unwrap(), (k as u64, states[k].as_slice()));
+        }
+    }
+
     // The thread hands back the memory of the state a newer one replaced,
     // which the next state is written into, and says when it has packed
     // all it was given.
@@ -650,6 +709,9 @@ mod tests {
         assert_eq!(rewinder.step_back().map(|(at, s)| (at, s.len())), Some((1, 50_010)));
         assert_eq!(rewinder.step_forward().map(|(at, s)| (at, s.len())), Some((2, 50_010)));
         assert!(rewinder.step_forward().is_none());
+        // Idle again once the steps' deltas are made, so that a held key
+        // steps on and states are taken again.
+        wait_idle(&rewinder);
     }
 
     /// Until the thread has handled all it was given.

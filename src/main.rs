@@ -876,23 +876,29 @@ fn main() -> Result<ExitCode, String> {
     macro_rules! rewind_step {
         ($way:expr) => {{
             let way = $way;
-            let step = match way {
-                rust_dos::rewind_hold::Way::Back => rewinder.step_back(),
-                rust_dos::rewind_hold::Way::Forward => rewinder.step_forward(),
-            };
-            match step {
-                Some((at, state)) => match savestate::machine::load(&mut cpu, &state) {
-                    Ok(()) => {
-                        if let Some(mode) = &mut det {
-                            mode.resync(&cpu);
+            // Hardcore mode can start while the pause is open, once the
+            // achievements' site has answered: no more steps then.
+            if achievements.hardcore_active() {
+                osd.show("Hardcore mode: no rewind while RetroAchievements plays");
+            } else {
+                let step = match way {
+                    rust_dos::rewind_hold::Way::Back => rewinder.step_back(),
+                    rust_dos::rewind_hold::Way::Forward => rewinder.step_forward(),
+                };
+                match step {
+                    Some((at, state)) => match savestate::machine::load(&mut cpu, &state) {
+                        Ok(()) => {
+                            if let Some(mode) = &mut det {
+                                mode.resync(&cpu);
+                            }
+                            rewinding.stepped_once(way, Some(at));
+                            dbg.state_loaded_elsewhere(&cpu, "rewind");
+                            achievements.reset();
                         }
-                        rewinding.stepped_once(way, Some(at));
-                        dbg.state_loaded_elsewhere(&cpu, "rewind");
-                        achievements.reset();
-                    }
-                    Err(e) => osd.show(format!("Rewind: {}", e)),
-                },
-                None => rewinding.stepped_once(way, None),
+                        Err(e) => osd.show(format!("Rewind: {}", e)),
+                    },
+                    None => rewinding.stepped_once(way, None),
+                }
             }
         }};
     }
@@ -2667,7 +2673,10 @@ fn main() -> Result<ExitCode, String> {
             next_capture = (now_ns + rewind_interval_ns, std::time::Instant::now());
         }
         let now = std::time::Instant::now();
-        if rewinding.due(now) {
+        // A step waits for the thread to have made the delta of the last
+        // one, so a large machine's hold slows down instead of stalling
+        // frames.
+        if rewinding.due(now) && rewinder.idle() {
             match rewinder.step_back() {
                 Some((at, state)) => match savestate::machine::load(&mut cpu, &state) {
                     Ok(()) => {
