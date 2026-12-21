@@ -2897,7 +2897,7 @@ $('saves-input').addEventListener('change', async (event) => {
       return;
     }
     if (contents.replaced.length) {
-      const text = `${file.name} replaces ${contents.replaced.length === 1 ? 'this file' : `these ${contents.replaced.length} files`} on C: with its own version. The files on C: now are lost.`;
+      const text = `${file.name} replaces ${contents.replaced.length === 1 ? 'this file' : `these ${contents.replaced.length} files`} on C: with its own version, and what C: has there now is lost.`;
       if (!(await ask('Replace files on C:?', text, contents.replaced.map((path) => `C:\\${path}`), 'Replace'))) {
         return;
       }
