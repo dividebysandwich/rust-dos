@@ -1309,9 +1309,15 @@ pub fn create_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                 return send(cpu, hwnd, WM_NCCALCSIZE, 0, t.scratch + CREATE_RECT, 5);
             }
             5 => {
-                let origin = user(cpu).screen_client(t.var(C_PARENT));
                 let client = Rect::read(cpu, t.scratch + CREATE_RECT);
-                let client = client.offset(-origin.left, -origin.top);
+                let state = user(cpu);
+                let origin = state.screen_client(t.var(C_PARENT));
+                let rect = state.window(hwnd).map(|w| w.rect).unwrap_or_default();
+                // Undo the translation of the near edges, including any
+                // wrap in screen coordinates. Keep the calculated size.
+                let screen = rect.offset(origin.left, origin.top);
+                let reported = reported_window_rect(cpu, screen);
+                let client = client.offset(rect.left - reported.left, rect.top - reported.top);
                 if let Some(w) = user(cpu).window_mut(hwnd) {
                     w.client = client;
                 }
@@ -3785,12 +3791,16 @@ pub fn set_window_word(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     }
 }
 
+fn signed_screen_coordinates(cpu: &Cpu) -> bool {
+    current_pid(cpu) != cpu.bus.win32.win16.pid && crate::win32::version::is_98(cpu)
+}
+
 /// Win98 passes the same signed screen edges to WM_NCCALCSIZE(FALSE)
 /// as GetWindowRect returns during creation. Apply this after adding
 /// the parent's origin, before DefWindowProc calculates the client
 /// area (fixtures/probe-window-position/calc.c).
 fn reported_window_rect(cpu: &Cpu, r: Rect) -> Rect {
-    if current_pid(cpu) != cpu.bus.win32.win16.pid && crate::win32::version::is_98(cpu) {
+    if signed_screen_coordinates(cpu) {
         let edge = |v: i32| v as i16 as i32;
         Rect::new(edge(r.left), edge(r.top), edge(r.right), edge(r.bottom))
     } else {
@@ -3825,14 +3835,30 @@ pub fn get_client_rect(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     Some(TRUE)
 }
 
+// On Win98 these two calls use a signed screen origin but keep
+// the full point offset. MapWindowPoints instead narrows each result
+// (fixtures/probe-window-position/calc.c).
+fn reported_client_origin(cpu: &mut Cpu, hwnd: u32) -> (i32, i32) {
+    let (x, y) = user(cpu).client_origin(hwnd);
+    if signed_screen_coordinates(cpu) {
+        (x as i16 as i32, y as i16 as i32)
+    } else {
+        (x, y)
+    }
+}
+
 pub fn client_to_screen(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if get(cpu, args[0]).is_none() {
         return Some(FALSE);
     }
-    let (x, y) = user(cpu).client_origin(args[0]);
+    let (x, y) = reported_client_origin(cpu, args[0]);
     let px = cpu.bus.guest_read_32(args[1]) as i32;
     let py = cpu.bus.guest_read_32(args[1] + 4) as i32;
-    write_words(cpu, args[1], &[(px + x) as u32, (py + y) as u32]);
+    write_words(
+        cpu,
+        args[1],
+        &[px.wrapping_add(x) as u32, py.wrapping_add(y) as u32],
+    );
     Some(TRUE)
 }
 
@@ -3840,10 +3866,14 @@ pub fn screen_to_client(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if get(cpu, args[0]).is_none() {
         return Some(FALSE);
     }
-    let (x, y) = user(cpu).client_origin(args[0]);
+    let (x, y) = reported_client_origin(cpu, args[0]);
     let px = cpu.bus.guest_read_32(args[1]) as i32;
     let py = cpu.bus.guest_read_32(args[1] + 4) as i32;
-    write_words(cpu, args[1], &[(px - x) as u32, (py - y) as u32]);
+    write_words(
+        cpu,
+        args[1],
+        &[px.wrapping_sub(x) as u32, py.wrapping_sub(y) as u32],
+    );
     Some(TRUE)
 }
 
@@ -3868,11 +3898,16 @@ pub fn map_window_points(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let (fx, fy) = origin(from);
     let (tx, ty) = origin(to);
     let (dx, dy) = (fx - tx, fy - ty);
+    let signed = signed_screen_coordinates(cpu);
+    let map = |p: i32, delta: i32| {
+        let n = p.wrapping_add(delta);
+        if signed { n as i16 as u32 } else { n as u32 }
+    };
     for i in 0..count {
         let at = points + 8 * i;
         let px = cpu.bus.guest_read_32(at) as i32;
         let py = cpu.bus.guest_read_32(at + 4) as i32;
-        write_words(cpu, at, &[(px + dx) as u32, (py + dy) as u32]);
+        write_words(cpu, at, &[map(px, dx), map(py, dy)]);
     }
     Some(super::make_long(dx, dy))
 }

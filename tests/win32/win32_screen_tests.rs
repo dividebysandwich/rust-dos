@@ -5193,7 +5193,12 @@ fn creation_uses_signed_screen_edges_to_calculate_the_client() {
     let (program, data) = program(&[APIS], &d, |a, l| {
         let mut c = Calls { next: 0 };
         let i = Arg::I;
-        for (x, y, result, rect) in [(10, 20, 0, 0), (32767, 32767, 8, 16)] {
+        for (x, y, result, rect) in [
+            (10, 20, 0, 0),
+            (32767, 32767, 8, 16),
+            (32767, 20, 16, 32),
+            (10, 32767, 24, 48),
+        ] {
             c.api(
                 a,
                 l,
@@ -5219,10 +5224,12 @@ fn creation_uses_signed_screen_edges_to_calculate_the_client() {
     });
     let mut cpu = machine_98("signed_calc", program);
     run_until(&mut cpu, data, 1);
-    assert!(results(&cpu, data, 4).iter().all(|&ok| ok != 0));
+    assert!(results(&cpu, data, 8).iter().all(|&ok| ok != 0));
     let size = |at: u32| (seen(&cpu, data, at + 2), seen(&cpu, data, at + 3));
     assert_eq!(size(0), (200, 100));
     assert_eq!(size(4), (0, 0));
+    assert_eq!(size(8), (0, 100));
+    assert_eq!(size(12), (200, 0));
 }
 
 /// Silent Thunder passes the low word of -5 when centering its menu.
