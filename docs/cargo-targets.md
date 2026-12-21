@@ -285,8 +285,8 @@ measured while the machine has RAM to spare.
 
 The table doesn't cover release builds in `libretro/` and `web/`, which
 optimize the whole program at once (`lto = true`). Without a measured
-peak, such a build starts alone. While it runs, only a measured check
-may start beside it under the rule below.
+peak, such a build starts alone. While it runs, a measured check under
+the rule below is the only kind of build that may start beside it.
 
 The check needs these figures, all read at about the same time:
 
@@ -376,9 +376,10 @@ already show: no program holds a build back by its name.
    is short, use fewer jobs, even fewer than AGENTS.md's `-j 2`, and go
    back to step 4 with the figures read again. If that isn't enough,
    keep the turn and go back to step 2 when another build finishes
-   compiling or resources become available. If a smaller queued command
-   can fit, pass it the turn first. Keep the waiting build's place for
-   the next turn it can use. Read the figures again before every launch.
+   compiling or resources become available. Give one smaller eligible
+   command a turn while the first build waits. Then reserve the next
+   turn for the first build and let its blockers finish so it can start.
+   Read the figures again before every launch.
 7. **If a peak was too low, stop and raise the peaks.** It was too low
    if a build uses more than its peak or runs out of memory (such as
    `os error 1455` on Windows, or a compiler or linker that Linux
