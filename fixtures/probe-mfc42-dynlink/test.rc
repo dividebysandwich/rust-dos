@@ -1,5 +1,6 @@
 #ifdef APP
 30100 RCDATA {1}
+30107 RCDATA {1}
 #endif
 #ifdef ONE
 30100 RCDATA {2}
@@ -16,4 +17,12 @@ NAMED OTHER {3}
 #ifdef SYS
 30103 RCDATA {4}
 30105 RCDATA {4}
+30108 RCDATA {4}
+#endif
+#ifdef SYSB
+30109 RCDATA {5}
+#endif
+#ifdef DATA
+30108 RCDATA {6}
+30110 RCDATA {6}
 #endif

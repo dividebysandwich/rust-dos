@@ -36,22 +36,32 @@ rust-dos-lock shared --name cfs-dynlink-win98se -- python "$root/tools/guest_pro
 rust-dos-lock shared --name cfs-dynlink-421 -- python "$root/tools/guest_probe.py" --kind windows --image $image --86box $box --put "$build/prb.exe=C:\PRB.EXE" --put "$build/empty.dll=C:\EMPTY.DLL" --put "$build/class.dll=C:\CLASS.DLL" --put "$mfc=C:\MFC42.DLL" --run 'C:\PRB.EXE' --log 'C:\PRB.TXT' --done done --timeout 90 --work $other --out "$build/results-421.txt"
 ```
 
-## Resource lookup
+## Resource lookup and command dispatch
 
-The constructor test calls only virtual slot zero. It does not measure
-the inherited command handlers or exercise their dispatch.
-
-The second driver runs a CWinApp with three extensions. Each registers
+The second driver runs a CWinApp with four extensions. Each registers
 itself using ordinal 342. Ordinal 1146 takes the resource name then its
 type. It removes both arguments and clears the last error in every
 recorded call. Looking up the application's own resource returns null
-before and after construction, then the app handle in InitInstance.
+before and after construction. Before AfxWinMain, ONE supplies an
+extension-only ID. A duplicate in the app and ONE gives null, as does
+a miss.
 
-The app wins over ONE. TWO wins over ONE for their shared resource.
-ONE wins over the newer system extension SYS. SYS supplies a resource
-the others lack. The two named types select different DLLs for the
-same name. A missing number or type returns the app handle. The probe
-uses the default module context and no language satellite.
+In InitInstance, the app supplies its own ID and wins over ONE. TWO
+wins over ONE for their shared resource. ONE wins over the newer system
+extension SYS. SYS supplies a resource the others lack. SYSB uses DATA
+as a separate resource module. DATA wins over SYS for their shared ID,
+and supplies its own ID. An ID in SYSB alone falls back to the app.
+The two named types select different DLLs for the same name. A missing
+number or type returns the app handle. The probe uses the default module
+context without language satellites or an alternate app resource handle.
+
+The first driver calls virtual slot zero. The second checks that slot
+5 equals ordinal 4424 for every extension. On SYSB, this method reports
+an unhandled command. Repeating it with the [command probe's message
+map override](../probe-mfc42-command/README.md) calls slot 12 once and
+again reports an unhandled command. The built-in library uses the
+existing CCmdTarget map for that case. These checks do not establish
+the identity of the original map or cover unrelated message families.
 
 Use fresh work folders and the same paths as above.
 
@@ -59,6 +69,6 @@ Use fresh work folders and the same paths as above.
 Push-Location $build
 rust-dos-lock shared --name dynlink-resources -- cmd.exe /c "$src/resources.cmd"
 Pop-Location
-rust-dos-lock shared --name cfs-resource-win98se -- python "$root/tools/guest_probe.py" --kind windows --image $image --86box $box --put "$build/res.exe=C:\RES.EXE" --put "$build/one.dll=C:\ONE.DLL" --put "$build/two.dll=C:\TWO.DLL" --put "$build/sys.dll=C:\SYS.DLL"  --run 'C:\RES.EXE' --log 'C:\RES.TXT' --done done --timeout 90 --work $work --out "$build/resources-win98se.txt"
-rust-dos-lock shared --name cfs-resource-421 -- python "$root/tools/guest_probe.py" --kind windows --image $image --86box $box --put "$build/res.exe=C:\RES.EXE" --put "$build/one.dll=C:\ONE.DLL" --put "$build/two.dll=C:\TWO.DLL" --put "$build/sys.dll=C:\SYS.DLL" --put "$mfc=C:\MFC42.DLL" --run 'C:\RES.EXE' --log 'C:\RES.TXT' --done done --timeout 90 --work $other --out "$build/resources-421.txt"
+rust-dos-lock shared --name cfs-resource-win98se -- python "$root/tools/guest_probe.py" --kind windows --image $image --86box $box --put "$build/res.exe=C:\RES.EXE" --put "$build/one.dll=C:\ONE.DLL" --put "$build/two.dll=C:\TWO.DLL" --put "$build/data.dll=C:\DATA.DLL" --put "$build/sysb.dll=C:\SYSB.DLL" --put "$build/sys.dll=C:\SYS.DLL"  --run 'C:\RES.EXE' --log 'C:\RES.TXT' --done done --timeout 90 --work $work --out "$build/resources-win98se.txt"
+rust-dos-lock shared --name cfs-resource-421 -- python "$root/tools/guest_probe.py" --kind windows --image $image --86box $box --put "$build/res.exe=C:\RES.EXE" --put "$build/one.dll=C:\ONE.DLL" --put "$build/two.dll=C:\TWO.DLL" --put "$build/data.dll=C:\DATA.DLL" --put "$build/sysb.dll=C:\SYSB.DLL" --put "$build/sys.dll=C:\SYS.DLL" --put "$mfc=C:\MFC42.DLL" --run 'C:\RES.EXE' --log 'C:\RES.TXT' --done done --timeout 90 --work $other --out "$build/resources-421.txt"
 ```
