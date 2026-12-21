@@ -110,19 +110,10 @@ export class DiskStore {
     return Object.fromEntries(keys.map((key, i) => [key.slice(ZIP.length), values[i]]));
   }
 
-  /// Put entries in the record of ?zip= copies: [DOS path, entry] each.
-  async saveZipRecord(entries) {
-    const transaction = this.db.transaction(STORE, 'readwrite');
-    const store = transaction.objectStore(STORE);
-    for (const [path, entry] of entries) {
-      store.put(entry, ZIP + path);
-    }
-    await finished(transaction);
-  }
-
   /// Store pieces of C:: [number, bytes], with null bytes for a piece of
-  /// zeros.
-  async save(pieces) {
+  /// zeros, and with them `entries` of the record of ?zip= copies: [DOS
+  /// path, entry] each.
+  async save(pieces, entries = []) {
     const transaction = this.db.transaction(STORE, 'readwrite');
     const store = transaction.objectStore(STORE);
     for (const [index, bytes] of pieces) {
@@ -131,6 +122,9 @@ export class DiskStore {
       } else {
         store.delete(index);
       }
+    }
+    for (const [path, entry] of entries) {
+      store.put(entry, ZIP + path);
     }
     await finished(transaction);
   }

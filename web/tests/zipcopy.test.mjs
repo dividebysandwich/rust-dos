@@ -76,3 +76,19 @@ test('stamps read from the emulator as typed arrays compare by value', () => {
   const plan = planZipCopy(v1, copied, () => Uint32Array.of(100, 1, 2));
   assert.deepEqual(plan.same, [0]);
 });
+
+test("a file on C: that already has the archive's size, time and date is taken as the archive's", () => {
+  // b.zip's files on a C: whose record so far names only a.zip's.
+  const b = [file('B\\B.EXE', 50, 6, 6, 51)];
+  const plan = planZipCopy(b, copied, onC({ 'B\\B.EXE': [50, 6, 6] }));
+  assert.deepEqual(plan.same, [0]);
+  assert.deepEqual(plan.entries, [['B\\B.EXE', [50, 6, 6, 51]]]);
+});
+
+test('every archive of the load that found no record copies every file', () => {
+  // ?zip=a.zip&zip=b.zip on a C: filled before records: b.zip sees a.zip's
+  // fresh entries, but is still a first copy.
+  const b = [file('B\\B.EXE', 50, 6, 6, 51)];
+  const plan = planZipCopy(b, copied, onC({ 'B\\B.EXE': [40, 1, 1] }), true);
+  assert.deepEqual(plan.copy, [0]);
+});

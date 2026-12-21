@@ -11,11 +11,12 @@
 /// the DOS path on C:, by what to do with each:
 ///
 /// - `copy`: C: doesn't have it, it is as the last copy left it and the
-///   archive has another version, or nothing was ever recorded (`record`
-///   is empty: C: is new, or was filled before records were kept), when
-///   every file is copied as it always was;
+///   archive has another version, or `first` (C: had no record when the
+///   page loaded: it is new, or was filled before records were kept),
+///   when every file is copied as it always was;
 /// - `same`: it is as the last copy left it, and that was this version,
-///   so there is nothing to write;
+///   or it has the archive's size, time and date already, so there is
+///   nothing to write;
 /// - `kept`: changed on C: since the last copy, or not put there by one:
 ///   left alone.
 ///
@@ -24,12 +25,11 @@
 /// in the result are the record's new entries, [path, entry], for the
 /// files copied or the same. A kept file's entry stays as it was, which
 /// its file on C: no longer matches, so later visits keep it too.
-export function planZipCopy(files, record, stampOf) {
+export function planZipCopy(files, record, stampOf, first = Object.keys(record).length === 0) {
   const copy = [];
   const same = [];
   const kept = [];
   const entries = [];
-  const first = Object.keys(record).length === 0;
   files.forEach((file, i) => {
     const archive = [file.size, file.time, file.date, file.crc];
     const stamp = stampOf(file.path);
@@ -38,6 +38,8 @@ export function planZipCopy(files, record, stampOf) {
       copy.push(i);
     } else if (last && equal(stamp, last.slice(0, 3))) {
       (equal(last, archive) ? same : copy).push(i);
+    } else if (equal(stamp, archive.slice(0, 3))) {
+      same.push(i);
     } else {
       kept.push(i);
       return;

@@ -140,11 +140,12 @@ another version of it, so a newer archive, or a second `?zip=` that
 patches the first one's files, replaces the files nobody changed. A
 file that the game or you changed since then, such as a sound set-up
 file, stays as it is, and the page says how many files it kept that
-way. So does a file on C: that no `?zip=` copy put there. Files the
-game makes itself, such as its saved games, stay too, and so do files
-that a newer archive no longer has. The first `?zip=` copy to a C:
-with no such record, such as one filled before the page kept it,
-replaces every file of the archive.
+way. So does a file on C: that no `?zip=` copy put there, unless it
+has the archive's size, time and date already. Files the game makes
+itself, such as its saved games, stay too, and so do files that a newer
+archive no longer has. A page load that finds no such record for C:,
+such as one filled before the page kept it, copies every file of its
+archives.
 
 To get the archive's copy of a changed file back, delete the file on
 C: and reload the page, or erase C:. With `?persist=0`, or when the
