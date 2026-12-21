@@ -9,12 +9,13 @@
 //!
 //! What it does is what `fixtures/probe-streamci-setup` shows on
 //! Windows 98 SE, with DirectX 9.0c and without. StreamingDeviceSetup
-//! (and StreamingDeviceSetupA, the same function) reads its command as
-//! fields separated by commas, empty fields skipped: the device's GUID,
-//! a reference string, the interface class's GUID, an INF and its
-//! section, the last two optional. It registers a device interface of
-//! the class on the software device enumerator (SWENUM), which keeps it
-//! in the registry under
+//! (and StreamingDeviceSetupA, which the DLL's export table gives the
+//! same address, as the probe's README shows) reads its command as
+//! fields separated by commas, empty fields skipped: the device's
+//! GUID, a reference string, the interface class's GUID, an INF and
+//! its section, the last two optional. It registers a device interface
+//! of the class on the software device enumerator (SWENUM), which
+//! keeps it in the registry under
 //! `System\CurrentControlSet\Control\DeviceClasses\{class}\
 //! ##.#0000000000000000#{class}\#{device}&<reference>`, the GUIDs in
 //! small letters: the key's SymbolicLink, `Control\Linked` = 1, and the
@@ -40,15 +41,17 @@
 //! for the codec's kernel driver), and the interface of the previous
 //! device without a driver is unlinked and its RefCount dropped. The
 //! built-in Windows loads no kernel drivers, so it has no devices for
-//! them (#4892). Two calls didn't return on Windows 98 SE: an INF named
-//! without its folder, and a new device of the BDA receivers' class
-//! with MPE's INF. Here they return as the others do, the INF looked
-//! for as SetupOpenInfFileA looks for it.
+//! them (#4892). A call for a new device of the BDA receivers' class
+//! with MPE's INF didn't return on Windows 98 SE, nor, in an earlier
+//! version of the probe, one with an INF named without its folder.
+//! Here they return as the others do, the INF looked for as
+//! SetupOpenInfFileA looks for it.
 //!
 //! The probe stopped at that hang, so the rest is unprobed (#4892).
 //! Empty fields are skipped as `,,` was, so an empty section or a
 //! trailing comma is a missing one. Windows 98 SE's
-//! StreamingDeviceSetupW is a bare `ret 10h`; here it returns 0.
+//! StreamingDeviceSetupW is a bare `ret 10h` (the probe's README), which
+//! leaves EAX as the caller had it; here it returns 0.
 //! StreamingDeviceClassInstaller, which no program is known to call,
 //! leaves every request to SETUPAPI's default.
 
@@ -235,8 +238,8 @@ fn device_setup(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     Some(1)
 }
 
-/// StreamingDeviceSetupW(hwnd, hinst, command, show): on Windows 98 SE
-/// only `ret 10h`, so EAX is what the caller had in it; 0 here.
+/// StreamingDeviceSetupW(hwnd, hinst, command, show): nothing, as
+/// Windows 98 SE's `ret 10h`, with 0 in EAX.
 fn device_setup_w(_cpu: &mut Cpu, _args: &[u32]) -> Option<u32> {
     Some(0)
 }

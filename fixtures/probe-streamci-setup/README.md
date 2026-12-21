@@ -41,9 +41,30 @@ On both images the call for "new: the BDA receivers' class" (a new
 device ID of the class {FD0A5AF4-B41D-11d2-9C95-00C04F7971E0}, with
 MPE's inf and section) didn't return within the 40 minutes, so the log
 ends there, with no `done`, and the cases after it didn't run. An
-earlier run of the probe stopped in the same way at an inf named
-without its folder (`mpe.inf`), which is why that case went last.
+earlier version of the probe, whose log isn't kept, stopped in the same
+way at an inf named without its folder (`mpe.inf`), which is why that
+case went last.
 #4892 lists what is left unprobed.
+
+## The DLL's exports
+
+The probe's calls of StreamingDeviceSetupA and StreamingDeviceSetupW
+come after the hang, so the DLL was read instead. STREAMCI.DLL from the
+image with DirectX 9.0c (SHA-256 318c9ebd4c2e3c8a3b66da05c0348570025696a3
+0eb70b15d575cf276c0fc97c, image base 77760000h), read with Visual
+Studio 2019's `dumpbin /exports` and `dumpbin /disasm`:
+
+| Ordinal | Name                          | RVA      |
+|---------|-------------------------------|----------|
+| 1       | StreamingDeviceClassInstaller | 000017E8 |
+| 2       | StreamingDeviceSetup          | 000015DA |
+| 3       | StreamingDeviceSetupA         | 000015DA |
+| 4       | StreamingDeviceSetupW         | 000015D7 |
+
+StreamingDeviceSetupA is StreamingDeviceSetup: the same address. At
+StreamingDeviceSetupW's address there is a single `ret 10h` (C2 10 00),
+just before StreamingDeviceSetup's code, so it does nothing, takes its
+four arguments off the stack and leaves EAX as the caller had it.
 
 ## What it shows
 

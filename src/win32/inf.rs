@@ -633,7 +633,8 @@ impl Install<'_> {
 
     /// Delete the keys and values of the DelReg section `section`: a line
     /// with a value name deletes the value, one without the key and the
-    /// keys under it.
+    /// keys under it. The key that HKR stands for (`Install::hkr`) stays:
+    /// the install's AddReg lines, which run after these, write to it.
     fn del_reg(&self, cpu: &mut Cpu, section: &str) {
         for line in self.inf.lines(section) {
             let Some(root) = self.root(cpu, line, section) else {
@@ -651,6 +652,8 @@ impl Install<'_> {
                     cpu.bus
                         .log_string(&format!("[INF] Deleted {root}\\{path} \"{name}\""));
                 }
+            } else if Some(key) == self.hkr {
+                cpu.bus.log_string(&format!("[INF] [{section}]: HKR's own key isn't deleted"));
             } else if !reg.is_root(key) {
                 reg.delete(key);
                 let root = self.field(line, 0);
