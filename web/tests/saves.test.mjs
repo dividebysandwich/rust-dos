@@ -25,7 +25,7 @@ const cFiles = [
   { path: 'KEEN', dir: true, size: 0, time: 0, date: 0 },
   { path: 'KEEN\\KEEN4E.EXE', dir: false, size: 100, time: 1, date: 2 },
   { path: 'KEEN\\CONFIG.CK4', dir: false, size: 9, time: 50, date: 60 },
-  { path: 'KEEN\\SAVEGAM0.CK4', dir: false, size: 7, time: 70, date: 80 },
+  { path: 'KEEN\\SAVEGAM0.CK4', long: 'Keen/Saved game 0.ck4', dir: false, size: 7, time: 70, date: 80 },
   { path: 'KEEN\\SAVES', dir: true, size: 0, time: 0, date: 0 },
   { path: 'KEEN\\SAVES\\SLOT1.SAV', dir: false, size: 3, time: 90, date: 91 },
   { path: 'NOTES.TXT', dir: false, size: 4, time: 5, date: 6 },
@@ -39,10 +39,10 @@ const record = {
 
 test("an export holds every file but those as a ?zip= copy left them", () => {
   assert.deepEqual(planExport(cFiles, record), [
-    { path: 'KEEN\\CONFIG.CK4', size: 9, time: 50, date: 60, entry: record['KEEN\\CONFIG.CK4'] },
-    { path: 'KEEN\\SAVEGAM0.CK4', size: 7, time: 70, date: 80 },
-    { path: 'KEEN\\SAVES\\SLOT1.SAV', size: 3, time: 90, date: 91 },
-    { path: 'NOTES.TXT', size: 4, time: 5, date: 6 },
+    { path: 'KEEN\\CONFIG.CK4', long: 'KEEN/CONFIG.CK4', size: 9, time: 50, date: 60, entry: record['KEEN\\CONFIG.CK4'] },
+    { path: 'KEEN\\SAVEGAM0.CK4', long: 'Keen/Saved game 0.ck4', size: 7, time: 70, date: 80 },
+    { path: 'KEEN\\SAVES\\SLOT1.SAV', long: 'KEEN/SAVES/SLOT1.SAV', size: 3, time: 90, date: 91 },
+    { path: 'NOTES.TXT', long: 'NOTES.TXT', size: 4, time: 5, date: 6 },
   ]);
   assert.equal(planExport(cFiles, {}).length, 5, 'with no record, every file');
 });
@@ -83,8 +83,8 @@ async function roundTrip(files, states, games = []) {
 
 test('an export reads back as the files, their record entries and the save states', async () => {
   const files = [
-    { path: 'KEEN\\CONFIG.CK4', size: 9, time: 50, date: 60, entry: record['KEEN\\CONFIG.CK4'], data: bytes('changed!!') },
-    { path: 'KEEN\\SAVEGAM0.CK4', size: 7, time: 70, date: 80, data: bytes('level 3') },
+    { path: 'KEEN\\CONFIG.CK4', long: 'KEEN/CONFIG.CK4', size: 9, time: 50, date: 60, entry: record['KEEN\\CONFIG.CK4'], data: bytes('changed!!') },
+    { path: 'KEEN\\SAVEGAM0.CK4', long: 'Keen/Saved game 0.ck4', size: 7, time: 70, date: 80, data: bytes('level 3') },
   ];
   const states = [
     ['keen4/1', bytes('state one')],
@@ -102,10 +102,10 @@ test('an export reads back as the files, their record entries and the save state
   assert.equal(manifest.disk, 'keen');
   const read = readExport(zip);
   assert.deepEqual(
-    read.files.map(({ path, time, date, entry, data }) => [path, time, date, entry, textOf(data)]),
+    read.files.map(({ path, long, time, date, entry, data }) => [path, long, time, date, entry, textOf(data)]),
     [
-      ['KEEN\\CONFIG.CK4', 50, 60, record['KEEN\\CONFIG.CK4'], 'changed!!'],
-      ['KEEN\\SAVEGAM0.CK4', 70, 80, null, 'level 3'],
+      ['KEEN\\CONFIG.CK4', 'KEEN/CONFIG.CK4', 50, 60, record['KEEN\\CONFIG.CK4'], 'changed!!'],
+      ['KEEN\\SAVEGAM0.CK4', 'Keen/Saved game 0.ck4', 70, 80, null, 'level 3'],
     ],
   );
   assert.deepEqual(
@@ -123,8 +123,8 @@ test('a file a person added to an export is imported with its archive date', asy
   entries.push({ name: 'C/KEEN/EXTRA.TXT', data: bytes('mine'), time: 7, date: 0x21 });
   const read = readExport(await unzip(await writeZip(entries)));
   assert.deepEqual(
-    read.files.map(({ path, time, date, entry }) => [path, time, date, entry]),
-    [['KEEN\\EXTRA.TXT', 7, 0x21, null]],
+    read.files.map(({ path, long, time, date, entry }) => [path, long, time, date, entry]),
+    [['KEEN\\EXTRA.TXT', 'KEEN/EXTRA.TXT', 7, 0x21, null]],
   );
 });
 

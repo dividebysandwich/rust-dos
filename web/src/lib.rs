@@ -1190,6 +1190,13 @@ impl Machine {
         wanted.into_iter().map(|i| i as u32).collect()
     }
 
+    /// The drive letters that the automount folder of a `?zip=` archive
+    /// with the files `paths` (from its top) takes, which a `?dir=`
+    /// directory is then not given.
+    pub fn automount_drives(paths: Vec<String>) -> Vec<u8> {
+        archive_drives::automount_drives(&paths).into_iter().collect()
+    }
+
     /// The contents of the archive's file `path`, one that
     /// `plan_archive_drives` asked for.
     pub fn add_archive_file(&mut self, path: &str, data: Vec<u8>) {
@@ -1334,17 +1341,41 @@ impl Machine {
 
     /// Put a file on C: at the DOS path `path` (see `dos_paths`), dated
     /// `time` and `date` as DOS dates files, making the directories on its
-    /// way and replacing a file that is there.
-    pub fn put_file(&mut self, path: &str, data: &[u8], time: u16, date: u16) -> Result<(), JsError> {
+    /// way and replacing a file that is there. `long` is the relative path
+    /// that `path` was made from ("Keen 4/KEEN4E.EXE"): the file and the
+    /// directories keep the DOS names `path` gives them, and Windows
+    /// programs see the names `long` gives them where these differ, case
+    /// included. A `long` with another number of names than `path` gives
+    /// none.
+    pub fn put_file(
+        &mut self,
+        path: &str,
+        long: &str,
+        data: &[u8],
+        time: u16,
+        date: u16,
+    ) -> Result<(), JsError> {
         let volume = self.cpu.bus.disk.fat_volume(DRIVE_C).ok_or_else(|| JsError::new("C: is not a disk image"))?;
         let parts: Vec<&str> = path.split('\\').filter(|p| !p.is_empty()).collect();
-        volume.put_file(&parts, data, time, date).map_err(|code| {
-            JsError::new(&match code {
-                0x27 => format!("C: is full: no room for {}", path),
-                0x03 => format!("C:\\{}: not a name DOS takes", path),
-                _ => format!("C:\\{}: can't be written (DOS error {:02X}h)", path, code),
+        // The names as `dos_paths` takes them apart.
+        let longs: Vec<&str> = long
+            .split(['/', '\\'])
+            .filter(|p| !p.is_empty() && *p != "." && *p != "..")
+            .collect();
+        let longs = if longs.len() == parts.len() {
+            longs
+        } else {
+            parts.clone()
+        };
+        volume
+            .put_file_as(&parts, &longs, data, time, date)
+            .map_err(|code| {
+                JsError::new(&match code {
+                    0x27 => format!("C: is full: no room for {}", path),
+                    0x03 => format!("C:\\{}: not a name DOS takes", path),
+                    _ => format!("C:\\{}: can't be written (DOS error {:02X}h)", path, code),
+                })
             })
-        })
     }
 
     /// The size, time and date of the file at the DOS path `path` on C:
@@ -1364,13 +1395,15 @@ impl Machine {
     }
 
     /// Every file and directory on C:, as JSON (saves.js):
-    /// `[{path, dir, size, time, date}]`, each path a DOS path as
-    /// `put_file` takes it, a directory before what it holds.
+    /// `[{path, long, dir, size, time, date}]`, each path a DOS path as
+    /// `put_file` takes it and `long` the same path with the long names
+    /// where there are, as `put_file`'s `long`, a directory before what
+    /// it holds.
     pub fn c_files(&self) -> Result<String, JsError> {
         let volume = self.cpu.bus.disk.fat_volume(DRIVE_C).ok_or_else(|| JsError::new("C: is not a disk image"))?;
         let mut out = Vec::new();
-        let mut dirs = vec![Vec::<String>::new()];
-        while let Some(dir) = dirs.pop() {
+        let mut dirs = vec![(Vec::<String>::new(), Vec::<String>::new())];
+        while let Some((dir, long_dir)) = dirs.pop() {
             let parts: Vec<&str> = dir.iter().map(String::as_str).collect();
             let entries = volume
                 .list(&parts)
@@ -1381,15 +1414,18 @@ impl Machine {
                 }
                 let mut path = dir.clone();
                 path.push(entry.name.clone());
+                let mut long = long_dir.clone();
+                long.push(entry.long_name.clone().unwrap_or_else(|| entry.name.clone()));
                 out.push(serde_json::json!({
                     "path": path.join("\\"),
+                    "long": long.join("/"),
                     "dir": entry.is_dir(),
                     "size": entry.size,
                     "time": entry.time,
                     "date": entry.date,
                 }));
                 if entry.is_dir() {
-                    dirs.push(path);
+                    dirs.push((path, long));
                 }
             }
         }
@@ -2806,6 +2842,110 @@ mod tests {
         assert!(warnings.is_empty(), "{warnings:?}");
     }
 
+    /// A package's automount folder is read as the program reads it: its
+    /// discs in order with their label, its floppies, and its C: in the
+    /// first free drive from D:. It beats the automatic pick, and a
+    /// [drives] line keeps its letter.
+    #[test]
+    fn an_archives_automount_folder_mounts_its_drives() {
+        let audio = |bin: &str| {
+            format!("FILE \"{bin}\" BINARY\r\n  TRACK 01 AUDIO\r\n    INDEX 01 00:00:00\r\n")
+                .into_bytes()
+        };
+        let package: Vec<(&str, Vec<u8>)> = vec![
+            ("GAME.EXE", b"MZ".to_vec()),
+            // The automatic pick would mount this one.
+            ("LOOSE.CUE", audio("LOOSE.BIN")),
+            ("LOOSE.BIN", vec![0; 2352 * 300]),
+            // The tracks' names are discs' names too.
+            ("automount/d1[GAME CD].cue", audio("d1.bin")),
+            ("automount/d1.bin", vec![0; 2352 * 300]),
+            ("automount/d2.cue", audio("d2.bin")),
+            ("automount/d2.bin", vec![0; 2352 * 300]),
+            ("automount/a.img", blank_floppy()),
+            ("automount/c.img", blank_floppy()),
+            ("automount/win98se.vhd", vec![0; 4096]),
+            ("automount/win98se.img", vec![0; 4096]),
+            ("automount/e/SETUP.EXE", b"MZ".to_vec()),
+        ];
+        let mut m = Machine::new("", vec![], vec![]);
+        let paths: Vec<String> = package.iter().map(|(path, _)| path.to_string()).collect();
+        let wanted = m.plan_archive_drives("PKG.zip", "", paths.clone());
+        let wanted: Vec<&str> = wanted.iter().map(|&i| paths[i as usize].as_str()).collect();
+        // Neither the loose disc nor the system nor the folder.
+        assert_eq!(
+            wanted,
+            [
+                "automount/d1[GAME CD].cue",
+                "automount/d1.bin",
+                "automount/d2.cue",
+                "automount/d2.bin",
+                "automount/a.img",
+                "automount/c.img",
+            ]
+        );
+        m.archives.pop();
+        // A ?dir= directory leaves A: and D: to the folder.
+        assert_eq!(Machine::automount_drives(paths.clone()), [0, 3]);
+        let [mounted, taken, warnings] = mount_archive(&mut m, "PKG.zip", "", &package);
+        assert_eq!(
+            mounted,
+            [
+                "automount/a.img from PKG.zip is in drive A:",
+                "automount/d1[GAME CD].cue and 1 more from PKG.zip are in drive D:; Ctrl+F4 \
+                 changes the disk",
+                "automount/c.img from PKG.zip is in drive E:",
+            ],
+            "{warnings:?}"
+        );
+        assert_eq!(
+            taken,
+            [
+                "automount/a.img",
+                "automount/c.img",
+                "automount/d1.bin",
+                "automount/d1[GAME CD].cue",
+                "automount/d2.bin",
+                "automount/d2.cue",
+            ]
+        );
+        assert_eq!(
+            warnings,
+            [
+                "automount/e is a folder; only disk and CD images in the archive can be \
+                 mounted, so its files are copied to C:",
+                "automount/c.img is in drive E: because C: is the page's own disk, which the \
+                 archive's other files are copied to",
+            ]
+        );
+        let drives: serde_json::Value = serde_json::from_str(&m.drives()).unwrap();
+        let drive = |letter: &str| {
+            drives.as_array().unwrap().iter().find(|d| d["letter"] == letter).cloned()
+        };
+        let d = drive("D").expect("D: is mounted");
+        assert_eq!(d["kind"], "cdrom");
+        assert_eq!(d["label"], "GAME CD");
+        assert_eq!(drive("A").map(|a| a["kind"].clone()), Some("floppy".into()));
+        assert!(drive("E").is_some(), "{drives}");
+        // Ctrl+F4 puts the second disc in.
+        let swapped = m.cpu.bus.swap_images_in(Some(3));
+        assert!(swapped.iter().any(|s| s.contains("d2.cue")), "{swapped:?}");
+
+        // A [drives] line keeps its letter, and the folder fills the
+        // others.
+        let mut m = Machine::new("", vec![], vec![]);
+        let conf = "[drives]\nD=LOOSE.CUE\n";
+        let [mounted, _, warnings] = mount_archive(&mut m, "PKG.zip", conf, &package);
+        assert_eq!(mounted.len(), 3, "{mounted:?}");
+        assert!(mounted[0].starts_with("LOOSE.CUE from PKG.zip is in drive D:"), "{mounted:?}");
+        assert!(
+            warnings.iter().any(|w| w.starts_with(
+                "automount/d1[GAME CD].cue is left out: rust-dos.conf's [drives] mounts D: itself"
+            )),
+            "{warnings:?}"
+        );
+    }
+
     /// An archive's [drives] line for a drive that a directory on the
     /// server is (`?dir=`) is left out, and the directory stays.
     #[test]
@@ -2943,7 +3083,7 @@ mod tests {
         let mut m = Machine::new("", vec![], vec![]);
         m.format_c(8).unwrap();
         // JMP $
-        m.put_file("LOOP.COM", &[0xEB, 0xFE], 0, 0x21).unwrap();
+        m.put_file("LOOP.COM", "", &[0xEB, 0xFE], 0, 0x21).unwrap();
         m.boot(vec![], vec![]);
         assert_eq!(m.program(), "", "at the prompt");
         m.type_text("loop\r\n");
@@ -2993,9 +3133,9 @@ mod tests {
     fn c_files_lists_reads_and_removes_what_put_file_wrote() {
         let mut m = Machine::new("", vec![], vec![]);
         m.format_c(8).unwrap();
-        m.put_file("GAME\\SAVES\\SLOT1.SAV", b"level 3", 0x5a21, 0x5b34).unwrap();
-        m.put_file("GAME\\GAME.EXE", &[0x4d; 3000], 0x1000, 0x5b00).unwrap();
-        m.put_file("TOP.TXT", b"", 0, 0x21).unwrap();
+        m.put_file("GAME\\SAVES\\SLOT1.SAV", "Game/Saves/Slot 1.sav", b"level 3", 0x5a21, 0x5b34).unwrap();
+        m.put_file("GAME\\GAME.EXE", "", &[0x4d; 3000], 0x1000, 0x5b00).unwrap();
+        m.put_file("TOP.TXT", "", b"", 0, 0x21).unwrap();
         let files: serde_json::Value = serde_json::from_str(&m.c_files().unwrap()).unwrap();
         // Directories as "path/", files with their size, time and date.
         let mut listed: Vec<String> = files
@@ -3003,19 +3143,26 @@ mod tests {
             .unwrap()
             .iter()
             .map(|f| match f["dir"].as_bool().unwrap() {
-                true => format!("{}/", f["path"].as_str().unwrap()),
-                false => format!("{} {} {} {}", f["path"].as_str().unwrap(), f["size"], f["time"], f["date"]),
+                true => format!("{}/ {}", f["path"].as_str().unwrap(), f["long"].as_str().unwrap()),
+                false => format!(
+                    "{} {} {} {} {}",
+                    f["path"].as_str().unwrap(),
+                    f["long"].as_str().unwrap(),
+                    f["size"],
+                    f["time"],
+                    f["date"]
+                ),
             })
             .collect();
         listed.sort();
         assert_eq!(
             listed,
             [
-                "GAME/",
-                "GAME\\GAME.EXE 3000 4096 23296",
-                "GAME\\SAVES/",
-                "GAME\\SAVES\\SLOT1.SAV 7 23073 23348",
-                "TOP.TXT 0 0 33",
+                "GAME/ Game",
+                "GAME\\GAME.EXE Game/GAME.EXE 3000 4096 23296",
+                "GAME\\SAVES/ Game/Saves",
+                "GAME\\SAVES\\SLOT1.SAV Game/Saves/Slot 1.sav 7 23073 23348",
+                "TOP.TXT TOP.TXT 0 0 33",
             ]
         );
         assert_eq!(m.read_c_file("GAME\\SAVES\\SLOT1.SAV").as_deref(), Some(&b"level 3"[..]));
@@ -3039,7 +3186,14 @@ mod tests {
         let mut m = Machine::new("", vec![], vec![]);
         m.format_c(8).unwrap();
         assert_eq!(m.file_stamp("GAME\\SETUP.CFG"), None, "nothing there yet");
-        m.put_file("GAME\\SETUP.CFG", b"sound=sb", 0x5a21, 0x5b34).unwrap();
+        m.put_file(
+            "GAME\\SETUP.CFG",
+            "game/setup.cfg",
+            b"sound=sb",
+            0x5a21,
+            0x5b34,
+        )
+        .unwrap();
         assert_eq!(m.file_stamp("GAME\\SETUP.CFG"), Some(vec![8, 0x5a21, 0x5b34]));
         assert_eq!(m.file_stamp("\\GAME\\SETUP.CFG"), Some(vec![8, 0x5a21, 0x5b34]));
         assert_eq!(m.file_stamp("GAME"), None, "a directory isn't a file");
@@ -3047,8 +3201,45 @@ mod tests {
         assert_eq!(m.file_stamp("GAME\\MISSING.CFG"), None);
         assert_eq!(m.file_stamp("NODIR\\SETUP.CFG"), None);
 
-        m.put_file("GAME\\SETUP.CFG", b"sound=gus,irq=5", 0x6000, 0x5b35).unwrap();
+        m.put_file(
+            "GAME\\SETUP.CFG",
+            "game/setup.cfg",
+            b"sound=gus,irq=5",
+            0x6000,
+            0x5b35,
+        )
+        .unwrap();
         assert_eq!(m.file_stamp("GAME\\SETUP.CFG"), Some(vec![15, 0x6000, 0x5b35]));
+    }
+
+    /// A file copied to C: keeps the DOS path the page chose for it, and
+    /// Windows programs find it and its directories by their long names.
+    /// A long path that doesn't match the DOS path name for name gives no
+    /// long names.
+    #[test]
+    fn put_file_keeps_the_long_names() {
+        let mut m = Machine::new("", vec![], vec![]);
+        m.format_c(8).unwrap();
+        let long = "Police Quest 3/Saved Games/Read me first.txt";
+        let dos = &Machine::dos_paths(vec![long.to_string()])[0];
+        assert_eq!(dos, "POLICE~1\\SAVEDG~1\\README~1.TXT");
+        m.put_file(dos, long, b"hello", 0, 0x5b34).unwrap();
+        m.put_file("POLICE~1\\GO.BAT", "Police Quest 3/go.bat", b"x", 0, 0)
+            .unwrap();
+        m.put_file("ODD.TXT", "Police Quest 3/odd.txt", b"x", 0, 0)
+            .unwrap();
+        assert_eq!(m.file_stamp(dos), Some(vec![5, 0, 0x5b34]));
+        let volume = m.cpu.bus.disk.fat_volume(DRIVE_C).unwrap();
+        let found = volume.find_long(&["Police Quest 3", "Saved Games", "Read me first.txt"]);
+        assert_eq!(found.unwrap().name, "README~1.TXT");
+        let go = volume.find_long(&["Police Quest 3", "go.bat"]).unwrap();
+        assert_eq!(
+            (go.name.as_str(), go.long_name.as_deref()),
+            ("GO.BAT", Some("go.bat"))
+        );
+        let root = volume.list(&[]).unwrap();
+        let odd = root.iter().find(|e| e.name == "ODD.TXT").unwrap();
+        assert_eq!(odd.long_name, None);
     }
 
     /// A server directory's index (`?dir=`) becomes a read-only drive whose

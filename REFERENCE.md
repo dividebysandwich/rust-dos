@@ -309,10 +309,13 @@ server hands it games, and its size limits.
 * C: is a 250 MB hard disk image kept in the browser's storage. Drop files,
   folders or `.zip` or `.7z` archives on the page (or use *Add files* and
   *Add folder*) to copy them to C:, and floppy, CD or hard disk images to
-  insert them. *Drives* inserts and ejects images, and downloads or erases
-  C:. Its *Saves* part exports the saved games and the save states as a
-  `.zip` archive, imports one back in any browser, and puts a `?zip=`
-  archive's changed files back.
+  insert them. An archive is used as `?zip=` uses it (below): its disk and
+  CD images go in drives, and one with a `rust-dos.conf` restarts the
+  machine with its settings, for the rest of the tab's visit. *Drives*
+  inserts and ejects images, and downloads or erases C:. Its *Saves* part
+  exports the saved games and the save states as a `.zip` archive,
+  imports one back in any browser, and puts a `?zip=` archive's changed
+  files back.
 * *Settings* opens the [settings window](CONFIGURATION.md#settings-window),
   and *Config file* edits `rust-dos.conf` as text; the browser keeps both.
   There are no host directories to mount.

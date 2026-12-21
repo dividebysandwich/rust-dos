@@ -12,10 +12,12 @@
 // The manifest:
 //
 //   {format: 'rust-dos-saves', version: 1, made: ISO date, disk: NAME or
-//    null, games: [{name, dir}], files: [{path, size, time, date,
+//    null, games: [{name, dir}], files: [{path, long, size, time, date,
 //    entry?}], states: [{key, file, size}]}
 //
-// `games` are the ?zip= archives the page copied that visit and the
+// `path` is a file's DOS path and `long` the same path with the long
+// names C: keeps for it, which Windows programs see. `games` are the
+// ?zip= archives the page copied that visit and the
 // directory on C: each went to; `entry` is a file's copy record entry,
 // for a file an archive put there that changed since, so that a later
 // ?zip= copy keeps the imported file. A later version of the format that
@@ -28,10 +30,10 @@ export const MANIFEST = 'rust-dos-saves.json';
 const FILES = 'C/';
 const STATES = 'states/';
 
-/// The files of C: to export: those of `cFiles` ([{path, dir, size,
-/// time, date}], Machine.c_files) that aren't as the copy record
+/// The files of C: to export: those of `cFiles` ([{path, long, dir,
+/// size, time, date}], Machine.c_files) that aren't as the copy record
 /// `record` ({path: [size, time, date, crc, long]}) says a ?zip= copy
-/// left them. Each is {path, size, time, date}, with `entry`, the
+/// left them. Each is {path, long, size, time, date}, with `entry`, the
 /// record's entry, where there is one.
 export function planExport(cFiles, record) {
   const out = [];
@@ -44,7 +46,7 @@ export function planExport(cFiles, record) {
     if (entry && stamp.every((value, i) => value === entry[i])) {
       continue;
     }
-    const exported = { path: file.path, size: file.size, time: file.time, date: file.date };
+    const exported = { path: file.path, long: file.long ?? file.path.split('\\').join('/'), size: file.size, time: file.time, date: file.date };
     if (entry) {
       exported.entry = entry;
     }
@@ -74,7 +76,7 @@ export function fileName(path) {
   return FILES + path.split('\\').join('/');
 }
 
-/// The export of `files` ([{path, size, time, date, entry?, data}]) and
+/// The export of `files` ([{path, long, size, time, date, entry?, data}]) and
 /// `states` ([key, bytes]): the manifest and the archive's entries,
 /// [{name, data, time, date}], for `writeZip`. `now` is a Date.
 export function exportEntries({ files, states, games, disk, now }) {
@@ -85,7 +87,7 @@ export function exportEntries({ files, states, games, disk, now }) {
     made: now.toISOString(),
     disk,
     games,
-    files: files.map(({ path, size, time, date, entry }) => (entry ? { path, size, time, date, entry } : { path, size, time, date })),
+    files: files.map(({ path, long, size, time, date, entry }) => (entry ? { path, long, size, time, date, entry } : { path, long, size, time, date })),
     states: states.map(([key, bytes], i) => ({ key, file: names[i], size: bytes.length })),
   };
   const stamp = dosStamp(now);
@@ -105,9 +107,10 @@ export function dosStamp(date) {
 }
 
 /// What the export `zipFiles` (zip.js unzip's files) holds: {manifest,
-/// files: [{path, data, time, date, entry}], states: [{key, data}]}.
-/// Files a person added under C/ come too, dated as the archive dates
-/// them. Throws, with a reason a player can act on, for an archive that
+/// files: [{path, long, data, time, date, entry}], states: [{key,
+/// data}]}, `long` the path with the long names the files had on C:
+/// (Machine.put_file). Files a person added under C/ come too, dated as
+/// the archive dates them, with their names in it as long names. Throws, with a reason a player can act on, for an archive that
 /// isn't an export, one of a later version, or a damaged one.
 export function readExport(zipFiles) {
   const byName = new Map(zipFiles.map((file) => [file.path, file]));
@@ -148,8 +151,10 @@ export function readExport(zipFiles) {
       throw new Error(`${file.path} is damaged: it has ${file.data.length} bytes, and the manifest says ${about.size}`);
     }
     const stamped = about && Number.isInteger(about.time) && Number.isInteger(about.date);
+    const long = about && typeof about.long === 'string' && about.long.split(/[/\\]/).length === parts.length ? about.long : parts.join('/');
     files.push({
       path,
+      long,
       data: file.data,
       time: stamped ? about.time : file.time,
       date: stamped ? about.date : file.date,

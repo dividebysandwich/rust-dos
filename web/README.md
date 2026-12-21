@@ -26,8 +26,9 @@ browser's storage for the site, inside the browser profile:
 | --- | --- |
 | C:, as a hard disk image | IndexedDB, database `rust-dos` |
 | Save states | IndexedDB, the same database |
-| The files `?zip=` archives put on C: | IndexedDB, the same database |
-| A C: of its own (`?disk=NAME`), its save states and its `?zip=` files | IndexedDB, database `rust-dos.disk.NAME` |
+| The files `?zip=` and dropped archives put on C: | IndexedDB, the same database |
+| An archive dropped on the page that restarted the machine | IndexedDB, the same database, until a new tab or address |
+| A C: of its own (`?disk=NAME`), its save states, its `?zip=` files and its dropped archive | IndexedDB, database `rust-dos.disk.NAME` |
 | `rust-dos.conf` (*Settings* and *Config file*) | Local storage, `rust-dos.conf` |
 | Game profiles | Local storage, `rust-dos.games` |
 | The size picked for C:, sound on or off, the touch controls | Local storage |
@@ -116,7 +117,8 @@ with the site's data.
 1 GB, and restarts the machine. It erases only the C: in use, the one
 `?disk=` names or the page's own, and leaves the other disks alone. It
 keeps the settings and the save states, and forgets which files `?zip=`
-archives put on C:. If the page address has a `?zip=`, the restart
+archives put on C:. If the page address has a `?zip=`, or an archive
+dropped on the page restarted the machine in this tab, the restart
 copies the whole archive to the new C: again.
 
 ### Saves: export, import and restore
@@ -144,7 +146,8 @@ saved, or that there was nothing to save.
 `rust-dos-saves.json`; drop any other archive on the page instead. It
 refuses an archive made by a newer version of the page, and names what
 is damaged in one that is. Files you added to the archive's `C/` folder
-yourself are imported too, with the dates the archive gives them. The
+yourself, with DOS names of up to 8 and 3 characters, are imported too,
+with the dates the archive gives them. The
 files go on the C: in use at their own paths, and the save states into
 their slots, replacing a slot that has one. Before it replaces a file on
 C: that has other contents, the page lists those files and asks. A
@@ -209,7 +212,7 @@ browser fetches it, as it fetches anything else on the page:
   at `https://example.com/dos/`, `?zip=games/PQ3.zip` downloads
   `https://example.com/dos/games/PQ3.zip` from the same web server. A
   file on your own computer can't be named this way; drop it on the page
-  instead.
+  instead ([archives dropped on the page](#archives-dropped-on-the-page)).
 * A URL on another site works only if that server allows it, by
   sending an `Access-Control-Allow-Origin` header that names the page's
   site or `*` (CORS). Without it the browser refuses, and the page says
@@ -217,9 +220,23 @@ browser fetches it, as it fetches anything else on the page:
 
 The files go in a directory named after the archive (`C:\PQ3` for
 `PQ3.zip`), unless the archive already has all its files in one
-directory, which then goes on C: as it is. Names are made into DOS
-names: `Police Quest 3.zip` goes in `C:\POLICE~1`, so `?run=` has to use
-that name. A short archive name with no spaces avoids this.
+directory, which then goes on C: as it is. Each file and directory gets
+a DOS name, and keeps its own name as its long name, which Windows
+programs see: `Police Quest 3.zip` goes in `C:\POLICE~1`, which Windows
+shows as `C:\Police Quest 3`. DOS programs, `DIR` and `?run=` see the
+DOS names only, so `?run=` has to use `POLICE~1`. A short archive name
+with no spaces avoids this. Files dropped on the page or picked with
+*Add files* or *Add folder* get their names the same way.
+
+A directory that is on C: already keeps its long name, so a copy whose
+directory gets the DOS name of another one, such as `PROGRA~1` for
+`Program Files`, puts its files in it without renaming it. One that has
+no long name, such as one copied before the page kept long names, gets
+the copy's. A file that the copy gives a long name that another file in
+the same directory has takes it from that file, which keeps its DOS
+name. A long name that a directory or another file's DOS name has
+already, in any case, isn't given a second time: the new one has its
+DOS name only.
 
 The page reads zip archives that are stored or packed with deflate,
 the usual method. It refuses other packing methods, encrypted files and
@@ -408,26 +425,88 @@ or the drive of a directory on the server (`?dir=`). A drive that can't
 be mounted, such as a CUE sheet whose BIN file is missing, is left out
 with the error, and its files are copied to C:.
 
+A package's [`automount`
+folder](../GAME-PACKAGES.md#the-automount-folder) works as in the
+program: `automount/d1.iso` and `automount/d2.iso` are D:'s two discs,
+which Ctrl+F4 changes, `automount/a.img` goes in A:, and a label in
+brackets (`d[GAME CD].cue`) is the drive's. Its drives go on the letters
+that no `[drives]` line names, and a `?dir=` directory gets another, and
+its images and their tracks aren't copied to C:. Its `c.vhd` or `c.img`
+goes in the first free drive from D:, with a warning that says which,
+because C: is the page's own disk; the package's other files are copied
+there as always, and its commands start there, so a game installed in
+the image has to be started from its drive. A folder in it
+(`automount/e/`) is copied to C: with a warning, as only images can be
+drives here, and its systems for `os=` (`win98se.vhd`) are copied to C:
+as files.
+
 An archive whose `rust-dos.conf` has no `[drives]` section, or that has
-no `rust-dos.conf`, gets its disk or CD image put in a drive this way
-too, picked as the program picks the image of an archive mounted with
-`D=game.zip`: its one CUE sheet (or GOG's `.ins`), else its one CloneCD
-`.ccd`, else its one image. A CD or hard disk image goes in the first
-free drive from D:, a floppy image in A: (B: if A: is taken), and a
-notice says which image went in which drive. The pick looks only at
-images with an extension that game data doesn't use: `.cue`, `.bdn`,
-`.ccd`, `.mds`, `.b5t`, `.b6t`, `.iso`, `.chd` and `.vhd`, and GOG's
-`.ins` or `.inst` beside the `.gog` of its name. So a game's folder that
-carries its CD image gets the image, and the game's `.bin`, `.img` or
-`.dsk` data files, InstallShield's `SETUP.INS` and an archive of data
-files stay files on C:. Only an archive that holds nothing but its
-images, the files beside them with their names, and its `rust-dos.conf`
-has a `.bin`, `.img` or other image put in a drive. An archive with
-several images gets none mounted, and a warning that names them; a
-`[drives]` line then names the one to mount, or a list of discs that
-Ctrl+F4 steps through. A `[drives]` section, even an empty one, turns
-the automatic pick off, so an archive can keep its images as files on
-C:.
+no `rust-dos.conf`, and that has no drives in an `automount` folder,
+gets its disk or CD image put in a drive this way too, picked as the
+program picks the image of an archive mounted with `D=game.zip`: its one
+CUE sheet (or GOG's `.ins`), else its one CloneCD `.ccd`, else its one
+image. A CD or hard disk image goes in the first free drive from D:, a
+floppy image in A: (B: if A: is taken), and a notice says which image
+went in which drive. The pick looks only at images with an extension
+that game data doesn't use: `.cue`, `.bdn`, `.ccd`, `.mds`, `.b5t`,
+`.b6t`, `.iso`, `.chd` and `.vhd`, and GOG's `.ins` or `.inst` beside
+the `.gog` of its name. So a game's folder that carries its CD image
+gets the image, and the game's `.bin`, `.img` or `.dsk` data files,
+InstallShield's `SETUP.INS` and an archive of data files stay files on
+C:, and so do the images in an `automount` folder whose names aren't
+drives'. Only an archive that holds nothing but its images, the files
+beside them with their names, and its `rust-dos.conf` has a `.bin`,
+`.img` or other image put in a drive. An archive with several images
+gets none mounted, and a warning that names them; a `[drives]` line then
+names the one to mount, or a list of discs that Ctrl+F4 steps through. A
+`[drives]` section, even an empty one, turns the automatic pick off, so
+an archive can keep its images as files on C:.
+
+### Archives dropped on the page
+
+A `.zip` archive dropped on the page on its own, or picked with *Add
+files*, is used as a `?zip=` archive is: its files go on C: in a
+directory named after it, as the [`?zip=`](#zip) section says, keeping
+the files that changed on C: since an earlier copy and those that no
+archive's copy put there, its `rust-dos.conf` applies, and its disk and
+CD images go in drives ([images in the
+archive](#images-in-the-archive)). A `.zip` in a dropped folder is a
+file like any other, copied to C: as it is, and so are the other files
+and folders dropped.
+
+An archive with a `rust-dos.conf` restarts the machine at once, as
+*Save and restart* in *Config file* does, since its settings apply only
+to a machine made with them. The machine then starts with its settings,
+its images in drives and its `[autoexec]` commands, as the program
+starts a game package dropped on it. C: is saved first, and if it can't
+be, the machine isn't restarted. A program running in DOS stops without
+being asked, as on a PC that is reset, and images inserted by hand are
+ejected, as by *Restart*; a disk or CD image dropped together with the
+archive goes in a drive in the restarted machine.
+
+An archive without a `rust-dos.conf` doesn't restart the machine: its
+images go in drives and its files on C: at once, so a game's second CD
+can be dropped while it runs. Its images are then like an image dropped
+on its own, gone when the page reloads.
+
+The page keeps the archive that restarted the machine, and the images
+dropped with it, in the browser's storage for the rest of the visit: as
+long as the browser tab stays at the same address. *Restart*, *Save and
+restart*, *Erase C: and restart* and reloading the tab use it again, as
+they use a `?zip=` in the address, and a notice says so as the machine
+starts. Dropping another archive with a `rust-dos.conf` takes its place.
+The page forgets it, and deletes its copy, when it is opened in a new
+tab, a second one included, or at another address. The files it put on
+C: stay there, but its settings don't apply and its images aren't in
+drives, since they weren't copied to C:. To play the game with them,
+drop the archive again: the files the game changed on C:, such as its
+saved games and its set-up, stay as they are. To start without it in
+the same tab, open the page's address in a new tab.
+
+With C: in memory only (`?persist=0`, or a browser that gives the page
+no storage), a restart would empty C:. The page then puts the images in
+drives and copies the files without a restart, and says that the
+archive's settings aren't applied.
 
 ### Directories on the server
 
