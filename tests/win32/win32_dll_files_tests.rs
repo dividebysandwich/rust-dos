@@ -2926,6 +2926,37 @@ fn mfc42_object_array_constructs_empty_and_shares_its_runtime_class() {
                     }
                 }
             }
+            // The cleared array still has a growth step of seven.
+            // Grow over a gap, extend with null, then replace in place.
+            resolve(a, 5859)?;
+            a.mov(ebx, eax)?;
+            for (index, size, capacity) in [(3, 4, 4), (4, 5, 11), (0, 5, 11)] {
+                if index == 4 {
+                    a.push(0)?;
+                } else {
+                    a.push(ebp)?;
+                }
+                a.push(index)?;
+                a.mov(ecx, ebp)?;
+                a.call(ebx)?;
+                a.cmp(esp, ebp)?;
+                a.jne(failed)?;
+                for (offset, value) in [(8, size), (12, capacity), (16, 7)] {
+                    a.cmp(dword_ptr(ebp + offset), value)?;
+                    a.jne(failed)?;
+                }
+                a.mov(edx, dword_ptr(ebp + 4))?;
+                a.test(edx, edx)?;
+                a.jz(failed)?;
+                for i in 0..size {
+                    if i == 3 || (index == 0 && i == 0) {
+                        a.cmp(dword_ptr(edx + 4 * i), ebp)?;
+                    } else {
+                        a.cmp(dword_ptr(edx + 4 * i), 0)?;
+                    }
+                    a.jne(failed)?;
+                }
+            }
             resolve(a, 713)?;
             a.mov(ecx, ebp)?;
             a.call(eax)?;

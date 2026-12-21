@@ -484,6 +484,7 @@ static APIS: &[Api] = &[
     api("CDynLinkLibrary_ctor", 342, 2, construct_library),
     class_api::<28>("DynLinkClass"),
     api("CObArray_SetSize", 6141, 2, resize_array),
+    api("CObArray_SetAtGrow", 5859, 2, set_at_grow),
 ];
 
 // Between the dialog message maps and the graphics wrappers. The
@@ -557,6 +558,23 @@ fn resize_array(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     put(cpu, obj.wrapping_add(8), size);
     put(cpu, obj.wrapping_add(12), capacity);
     put(cpu, obj.wrapping_add(16), step);
+    Some(0)
+}
+
+// Even a null pointer extends the array. SetSize clears the gap and
+// retains the growth step. See fixtures/probe-mfc42-array-grow.
+fn set_at_grow(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let obj = cpu.ecx();
+    let index = args[0];
+    let size = obj.wrapping_add(8);
+    if index >= get(cpu, size) {
+        resize_array(cpu, &[index.checked_add(1)?, u32::MAX])?;
+        if index >= get(cpu, size) {
+            return Some(0);
+        }
+    }
+    let data = get(cpu, obj.wrapping_add(4));
+    put(cpu, data.wrapping_add(index.checked_mul(4)?), args[1]);
     Some(0)
 }
 
