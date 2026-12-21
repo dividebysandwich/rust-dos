@@ -491,8 +491,11 @@ fn open_file(cpu: &mut Cpu, args: &[u32], wide: bool) -> Option<u32> {
     if !standard_handler(cpu, handler) {
         return Some(com::REGDB_E_CLASSNOTREG);
     }
+    // Windows 98's AVIFileOpenW converts the name to the ANSI code page
+    // and opens that, as the file functions take one char per byte.
     let path = if wide {
-        String::from_utf16_lossy(&kernel32::read_wide_string(cpu, name)?)
+        let units = kernel32::read_wide_string(cpu, name)?;
+        crate::dosstr::from_bytes(&kernel32::wide_to_ansi(cpu, &units))
     } else {
         crate::win32::user32::string_at(cpu, name)?
     };
