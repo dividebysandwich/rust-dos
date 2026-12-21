@@ -18,12 +18,13 @@ pub struct SevenZEntry {
     pub block: Option<usize>,
 }
 
-/// A file's time as the archive has it (in 100 ns steps from 1601), or
-/// None before 1970 or past what `SystemTime` holds. sevenz-rust2's own
-/// conversion goes through 1601, which a `SystemTime` of the browser
-/// version (wasm32-unknown-unknown) can't hold, and panics there.
+/// A file's time as the archive has it (in 100 ns steps from 1601): 1970
+/// for a time before it, which DOS shows as its first day (1980-01-01),
+/// and None past what `SystemTime` holds. sevenz-rust2's own conversion
+/// goes through 1601, which a `SystemTime` of the browser version
+/// (wasm32-unknown-unknown) can't hold, and panics there.
 fn system_time(time: NtTime) -> Option<SystemTime> {
-    let steps = u64::from(time).checked_sub(u64::from(NtTime::UNIX_EPOCH))?;
+    let steps = u64::from(time).saturating_sub(u64::from(NtTime::UNIX_EPOCH));
     let since = Duration::new(steps / 10_000_000, (steps % 10_000_000) as u32 * 100);
     SystemTime::UNIX_EPOCH.checked_add(since)
 }
@@ -94,7 +95,9 @@ pub(crate) mod tests {
         let time = system_time(NtTime::new(june_1995)).unwrap();
         let since = time.duration_since(SystemTime::UNIX_EPOCH).unwrap();
         assert_eq!(since, Duration::new(801_993_600, 500));
-        assert_eq!(system_time(NtTime::new(unix - 1)), None, "before 1970");
+        let before = Some(SystemTime::UNIX_EPOCH);
+        assert_eq!(system_time(NtTime::new(unix - 1)), before, "before 1970");
+        assert_eq!(system_time(NtTime::new(0)), before, "no time (1601)");
     }
 
     /// A solid 7z archive of `files` (name, contents), and a folder.

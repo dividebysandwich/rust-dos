@@ -165,10 +165,12 @@ browser can't store C:, C: starts out empty and gets every file.
 `?zip=` takes 7z archives too, and so do archives dropped on the page
 or picked with *Add files*. The page tells the two kinds apart by their
 first bytes, whatever the name says: if `game.zip` is a 7z archive, or
-a name ends in neither `.zip` nor `.7z`, the page reads it as what it
-is and says so in a notice. A dropped file is taken as an archive only
-when its name ends in `.zip` or `.7z`; any other dropped file is copied
-to C: as it is.
+a name ends in none of `.zip`, `.dosz` (a zip) and `.7z`, the page
+reads it as what it is and says so in a notice. A zip with other bytes
+in front of it, such as a self-extracting program, is read as a zip. A
+7z that would unpack to more than 3 GB, with the archive itself, is
+refused. A dropped file is taken as an archive only when its name ends
+in `.zip` or `.7z`; any other dropped file is copied to C: as it is.
 
 Zip is the format to choose. A 7z archive of a game's CD image is 5 to
 18% smaller than a zip of it (both packed with 7-Zip's highest setting,

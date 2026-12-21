@@ -1953,7 +1953,13 @@ const NO_TIME = { time: 0, date: (1 << 5) | 1 };
 async function archiveFiles(name, bytes) {
   const kind = archiveKind(bytes);
   if (!kind) {
-    throw new Error('not a zip or 7z archive');
+    // A zip can have other bytes in front of it, as a self-extracting
+    // program has: unzip finds it from its end.
+    try {
+      return await unzip(bytes);
+    } catch {
+      throw new Error('not a zip or 7z archive');
+    }
   }
   const notice = kindNotice(name, kind);
   if (notice) {
@@ -1964,11 +1970,25 @@ async function archiveFiles(name, bytes) {
   }
   await emulatorLoading;
   // The module decodes it all at once, and the page is still until it
-  // has: the notice is drawn first.
+  // has: the notice is drawn first. A hidden tab draws no frames, so the
+  // wait ends after 100 ms at most.
   toast(`Unpacking ${name}`);
-  await new Promise((resolve) => requestAnimationFrame(() => setTimeout(resolve)));
+  await new Promise((resolve) => {
+    requestAnimationFrame(() => setTimeout(resolve));
+    setTimeout(resolve, 100);
+  });
   const started = performance.now();
-  const archive = un7z(bytes);
+  let archive;
+  try {
+    archive = un7z(bytes);
+  } catch (e) {
+    // The module stops with a RuntimeError ("unreachable") when it runs
+    // out of memory.
+    if (e instanceof WebAssembly.RuntimeError) {
+      throw new Error('the browser had no memory left to unpack it');
+    }
+    throw e;
+  }
   const files = [];
   try {
     for (let i = 0; i < archive.count(); i++) {
@@ -1989,7 +2009,7 @@ async function zipFiles(name, bytes) {
   const files = await archiveFiles(name, bytes);
   const tops = new Set(files.map((file) => file.path.split('/')[0]));
   const inOne = tops.size === 1 && files.every((file) => file.path.includes('/'));
-  const prefix = inOne ? '' : `${name.replace(/\.(zip|dosz|7z)$/i, '')}/`;
+  const prefix = inOne ? '' : `${name.replace(/\.(zip|7z)$/i, '')}/`;
   return files.map((file) => ({ ...file, path: prefix + file.path }));
 }
 

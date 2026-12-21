@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import test from 'node:test';
+import vm from 'node:vm';
 
 import { archiveKind, kindNotice } from '../www/zip.js';
 
@@ -35,4 +37,84 @@ test('a name that says another kind, or none, gets a notice', () => {
   assert.equal(kindNotice('game.7z', 'zip'), 'game.7z is a zip archive; read as zip');
   assert.equal(kindNotice('download', '7z'), 'download is a 7z archive; read as 7z');
   assert.equal(kindNotice('game.dosz', '7z'), 'game.dosz is a 7z archive; read as 7z');
+});
+
+// archiveFiles, the page's choice of reader, run with stand-ins for the
+// readers and the notices.
+const source = readFileSync(new URL('../www/main.js', import.meta.url), 'utf8');
+function archiveFilesWith(globals) {
+  const start = source.indexOf('async function archiveFiles(');
+  const end = source.indexOf('\n}\n', start) + 3;
+  return vm.runInNewContext(`${source.slice(start, end)}\narchiveFiles`, {
+    archiveKind,
+    kindNotice,
+    console: { info() {} },
+    performance,
+    setTimeout,
+    requestAnimationFrame: () => {},
+    WebAssembly,
+    Error,
+    Number,
+    ...globals,
+  });
+}
+
+test('a zip with other bytes in front is still read, as a zip', async () => {
+  const read = [];
+  const archiveFiles = archiveFilesWith({
+    unzip: async (bytes) => (read.push(bytes), ['file']),
+    toast: (text) => assert.fail(text),
+  });
+  const sfx = padded([0x4d, 0x5a], 64);
+  assert.deepEqual(await archiveFiles('game.exe', sfx), ['file']);
+  assert.equal(read.length, 1);
+});
+
+test('what neither reader takes is not a zip or 7z archive', async () => {
+  const archiveFiles = archiveFilesWith({
+    unzip: async () => {
+      throw new Error('not a zip archive');
+    },
+    toast: () => {},
+  });
+  await assert.rejects(archiveFiles('game.zip', padded([0x4d, 0x5a], 64)), /not a zip or 7z archive/);
+});
+
+test('a 7z is unpacked even in a tab that draws no frames', { timeout: 2000 }, async () => {
+  const notices = [];
+  const archiveFiles = archiveFilesWith({
+    emulatorLoading: Promise.resolve(),
+    toast: (text, kind) => notices.push([text, kind]),
+    dosTime: () => ({ time: 1, date: 2 }),
+    NO_TIME: { time: 0, date: 33 },
+    un7z: () => ({
+      count: () => 1,
+      path: () => 'GAME/A.TXT',
+      modified: () => NaN,
+      take: () => new Uint8Array([7]),
+      crc: () => -1,
+      free() {},
+    }),
+  });
+  const files = await archiveFiles('game.zip', padded([0x37, 0x7a, 0xbc, 0xaf, 0x27, 0x1c], 32));
+  // The page's objects come from another realm: compare their fields.
+  assert.equal(files.length, 1);
+  const [{ path, data, time, date, crc }] = files;
+  assert.deepEqual({ path, data: [...data], time, date, crc }, { path: 'GAME/A.TXT', data: [7], time: 0, date: 33, crc: 0xffffffff });
+  assert.deepEqual(notices, [
+    ['game.zip is a 7z archive; read as 7z', 'warn'],
+    ['Unpacking game.zip', undefined],
+  ]);
+});
+
+test('running out of memory in the 7z reader says so', async () => {
+  const archiveFiles = archiveFilesWith({
+    emulatorLoading: Promise.resolve(),
+    toast: () => {},
+    un7z: () => {
+      throw new WebAssembly.RuntimeError('unreachable');
+    },
+  });
+  const sevenZ = padded([0x37, 0x7a, 0xbc, 0xaf, 0x27, 0x1c], 32);
+  await assert.rejects(archiveFiles('game.7z', sevenZ), /no memory left to unpack it/);
 });

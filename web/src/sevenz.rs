@@ -42,12 +42,19 @@ impl SevenZFiles {
         self.files[i as usize].crc
     }
 
-    /// The file's contents, which it then no longer holds, so that the
-    /// emulator's memory holds each file once.
+    /// The file's contents, which it then no longer holds. Until the page
+    /// has taken them all, the emulator's memory holds the archive and
+    /// every file of it.
     pub fn take(&mut self, i: u32) -> Vec<u8> {
         std::mem::take(&mut self.files[i as usize].data)
     }
 }
+
+/// The most that the archive and its files may take together in the
+/// emulator's memory, which has 4 GB at most and holds the emulated PC as
+/// well. A damaged header's sizes are refused here too, before memory is
+/// asked for them.
+const MEMORY_BYTES: u64 = 3 << 30;
 
 /// Decode the 7z archive `bytes` whole: each block once, as a solid block
 /// can only be read from its start.
@@ -57,9 +64,24 @@ pub fn un7z(bytes: &[u8]) -> Result<SevenZFiles, JsError> {
 }
 
 fn read(bytes: &[u8]) -> Result<SevenZFiles, String> {
+    read_within(bytes, MEMORY_BYTES)
+}
+
+/// `read`, for an archive and files of at most `limit` bytes together.
+fn read_within(bytes: &[u8], limit: u64) -> Result<SevenZFiles, String> {
     let mut source = Cursor::new(bytes);
     let archive = SevenZ::read(&mut source)?;
     let entries = archive.entries();
+    let unpacked = entries
+        .iter()
+        .map(|e| e.size)
+        .fold(0u64, u64::saturating_add);
+    if unpacked.saturating_add(bytes.len() as u64) > limit {
+        return Err(format!(
+            "it unpacks to {} MB, more than the browser can hold beside it",
+            unpacked >> 20
+        ));
+    }
     let mut data: Vec<Option<Vec<u8>>> = vec![None; entries.len()];
     let mut blocks: Vec<usize> = entries.iter().filter_map(|e| e.block).collect();
     blocks.sort_unstable();
@@ -145,6 +167,12 @@ mod tests {
         assert!(
             read(&bytes[..bytes.len() - 10]).is_err(),
             "a cut archive is refused"
+        );
+        let size = bytes.len() as u64 + 4000;
+        assert!(read_within(&bytes, size).is_ok());
+        assert!(
+            read_within(&bytes, size - 1).is_err(),
+            "files that don't fit beside the archive are refused"
         );
     }
 }
