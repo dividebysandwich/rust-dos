@@ -510,13 +510,13 @@ impl Machine {
         cpu.bus.start_batch(batch_end);
         let (icount, stalled, idle) = (cpu.bus.clock.icount, cpu.bus.clock.stalled, cpu.bus.clock.idle);
         exec::run_batch(cpu, &mut NoHook, false);
-        if !waiting {
-            self.type_next();
-        }
         let exec_time = batch_start.elapsed();
         let clock = &cpu.bus.clock;
         let halted = clock.idle - idle;
         let executed = clock.icount - icount - halted - (clock.stalled - stalled);
+        if !waiting {
+            self.type_next();
+        }
 
         // DOSCONFIG asks for the settings window.
         if std::mem::take(&mut self.cpu.bus.config_ui_requested) && !self.ui.is_open() {
