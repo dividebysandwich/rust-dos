@@ -64,3 +64,23 @@ For the separate emulator restore check, compile with
 exercise, one with the device and camera alive before CreateViewport
 and one with the viewport alive before its first interface query.
 The ordinary reference run omits both waits.
+
+## Viewport destruction notifications
+
+Compile in the same shell with `/DVIEW_CALLBACK` for `callbacks-win98se.txt`.
+The SDK's `d3drmobj.h` declares D3DRMOBJECTCALLBACK as a cdecl function
+taking an Object pointer and caller data. The registrations through
+Viewport and Viewport2 share one list. They do not retain the viewport.
+On final release through Viewport2, each callback gets the first
+interface pointer. For both hardware and software devices with the
+second root interface the most recent registration runs first.
+
+The first root case deletes key 10 via the other view. The third root
+case deletes key 20 twice, both times successfully. In both cases only
+the remaining registration runs. These are non-reentrant controls for
+the viewport methods, without testing Object2's separate slots.
+
+Combining `/DVIEW_CALLBACK` with `/DVIEW_RESTORE` adds ten-second pauses
+before registration, after removal and inside the first notification
+for key 20. This permits testing an already mapped DLL, a live
+registration and the callback's return across save and load.
