@@ -143,11 +143,13 @@ a sound set-up file, stays as it is, and the page says how many files it
 kept that way. So does a file on C: that no `?zip=` copy put there,
 unless it has the archive's size, time and date already. Files the game
 makes itself, such as its saved games, stay too, and so do files that a
-newer archive no longer has. A file or directory keeps the DOS name it
-got on C:, even when a newer archive adds a long name that sorts before
-it in the same directory: with `Readme first.txt` on C: as
-`README~1.TXT`, a newer archive's `Readme again.txt` goes in as
-`README~2.TXT`. A page load that finds no such record for C:, such as
+newer archive no longer has. Long names get `~N` DOS names numbered in
+the archive's order, so a newer archive that adds a name can move the
+others: next to a new `Readme again.txt`, `Readme first.txt` becomes
+`README~2.TXT`. Files nobody changed take the new names, the ones a
+first copy gives. A changed file keeps its name and its changes: if
+`README~1.TXT` was changed, it stays, and `Readme again.txt` takes the
+next free name. A page load that finds no such record for C:, such as
 one filled before the page kept it, copies every file of its archives.
 
 To get the archive's copy of a changed file back, delete the file on

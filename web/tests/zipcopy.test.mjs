@@ -105,84 +105,131 @@ test('every archive of the load that found no record copies every file', () => {
   assert.deepEqual(plan.copy, [0]);
 });
 
+
+/// stableDosPaths' input: [path in the archive, Machine.dos_paths' DOS
+/// path, size, time, date] each.
+const named = (...rows) => rows.map(([long, dos, size = 1, time = 1, date = 1]) => ({ long, named: dos, size, time, date }));
+
 // Machine.dos_paths numbers long names in each archive's sorted order:
 // "Readme first.txt" is README~1.TXT alone, README~2.TXT beside "Readme
 // again.txt".
-const readmeV1 = ['G/Readme first.txt'];
-const readmeV2 = ['G/Readme again.txt', 'G/Readme first.txt'];
+const readmeV2 = named(['G/Readme again.txt', 'G\\README~1.TXT', 7, 2, 2], ['G/Readme first.txt', 'G\\README~2.TXT', 10, 1, 1]);
 const readmeRecord = { 'G\\README~1.TXT': [10, 1, 1, 61, 'G/Readme first.txt'] };
 
-test("a long name keeps its DOS name when a newer archive adds one that sorts before it", () => {
-  const paths = stableDosPaths(readmeV2, ['G\\README~1.TXT', 'G\\README~2.TXT'], readmeRecord);
-  assert.deepEqual(paths, ['G\\README~2.TXT', 'G\\README~1.TXT']);
+test('a changed file keeps its DOS name when a newer archive adds a name that sorts before it', () => {
   // The player edited "Readme first.txt": it stays, and the new file
   // goes in beside it.
-  const v2 = [
-    file(paths[0], 7, 2, 2, 71, readmeV2[0]),
-    file(paths[1], 10, 1, 1, 61, readmeV2[1]),
-  ];
-  const plan = planZipCopy(v2, readmeRecord, onC({ 'G\\README~1.TXT': [15, 9, 9] }));
+  const c = onC({ 'G\\README~1.TXT': [15, 9, 9] });
+  const paths = stableDosPaths(readmeV2, readmeRecord, c);
+  assert.deepEqual(paths, ['G\\README~2.TXT', 'G\\README~1.TXT']);
+  const v2 = [file(paths[0], 7, 2, 2, 71, 'G/Readme again.txt'), file(paths[1], 10, 1, 1, 61, 'G/Readme first.txt')];
+  const plan = planZipCopy(v2, readmeRecord, c);
   assert.deepEqual(plan.copy, [0]);
   assert.deepEqual(plan.kept, [1]);
   assert.deepEqual(plan.entries, [['G\\README~2.TXT', [7, 2, 2, 71, 'G/Readme again.txt']]]);
 });
 
-test('the first copy of an archive takes the names Machine.dos_paths gives', () => {
-  const named = ['G\\README~1.TXT'];
-  assert.deepEqual(stableDosPaths(readmeV1, named, {}), named);
+test('files nobody changed take the names a first copy gives', () => {
+  // So a page's ?run= that names README~2.TXT finds the same file on
+  // every visitor's C:.
+  const c = onC({ 'G\\README~1.TXT': [10, 1, 1] });
+  assert.deepEqual(stableDosPaths(readmeV2, readmeRecord, c), ['G\\README~1.TXT', 'G\\README~2.TXT']);
+  assert.deepEqual(stableDosPaths(readmeV2, readmeRecord, onC({})), ['G\\README~1.TXT', 'G\\README~2.TXT']);
+  assert.deepEqual(stableDosPaths(readmeV2, {}, c), ['G\\README~1.TXT', 'G\\README~2.TXT']);
 });
 
-test('a directory keeps its DOS name too', () => {
+test('a file that is the archive version of the file named for its path keeps no name', () => {
+  // v2 dropped on the page wrote "Readme again.txt" to README~1.TXT.
+  const c = onC({ 'G\\README~1.TXT': [7, 2, 2], 'G\\README~2.TXT': [10, 1, 1] });
+  assert.deepEqual(stableDosPaths(readmeV2, readmeRecord, c), ['G\\README~1.TXT', 'G\\README~2.TXT']);
+});
+
+test("a changed file's directory keeps its DOS name too", () => {
   const record = { 'GAME\\LEVELS~1\\L.DAT': [4, 1, 1, 81, 'Game/Levels 1/L.DAT'] };
   const paths = stableDosPaths(
-    ['Game/Levels 0/M.DAT', 'Game/Levels 1/L.DAT'],
-    ['GAME\\LEVELS~1\\M.DAT', 'GAME\\LEVELS~2\\L.DAT'],
+    named(['Game/Levels 0/M.DAT', 'GAME\\LEVELS~1\\M.DAT'], ['Game/Levels 1/L.DAT', 'GAME\\LEVELS~2\\L.DAT']),
     record,
+    onC({ 'GAME\\LEVELS~1\\L.DAT': [5, 2, 2] }),
   );
   assert.deepEqual(paths, ['GAME\\LEVELS~2\\M.DAT', 'GAME\\LEVELS~1\\L.DAT']);
+});
+
+test('a moved name skips names the archive, the record and C: have', () => {
+  const record = { ...readmeRecord, 'G\\README~3.TXT': [5, 1, 1, 50] };
+  const paths = stableDosPaths(
+    named(
+      ['G/Readme again.txt', 'G\\README~1.TXT'],
+      ['G/Readme first.txt', 'G\\README~2.TXT'],
+      ['G/Readme last.txt', 'G\\README~4.TXT'],
+      ['G/README~5.TXT', 'G\\README~5.TXT'],
+    ),
+    record,
+    onC({ 'G\\README~1.TXT': [15, 9, 9], 'G\\README~6.TXT': [3, 3, 3] }),
+  );
+  // ~2 is free once "Readme first.txt" keeps ~1.
+  assert.deepEqual(paths, ['G\\README~2.TXT', 'G\\README~1.TXT', 'G\\README~4.TXT', 'G\\README~5.TXT']);
+  // Every name up to ~6 is taken: by the changed file, the archive's
+  // 8.3 name, files on C:, the record and a later file of the archive.
+  const crowded = stableDosPaths(
+    named(
+      ['G/Readme again.txt', 'G\\README~1.TXT'],
+      ['G/Readme first.txt', 'G\\README~3.TXT'],
+      ['G/README~2.TXT', 'G\\README~2.TXT'],
+      ['G/Readme later.txt', 'G\\README~6.TXT'],
+    ),
+    { ...readmeRecord, 'G\\README~4.TXT': [5, 1, 1, 50] },
+    onC({ 'G\\README~1.TXT': [15, 9, 9], 'G\\README~3.TXT': [3, 3, 3], 'G\\README~5.TXT': [3, 3, 3] }),
+  );
+  assert.deepEqual(crowded, ['G\\README~7.TXT', 'G\\README~1.TXT', 'G\\README~2.TXT', 'G\\README~6.TXT']);
+});
+
+test("an archive's own 8.3 name wins over a changed file's name", () => {
+  const paths = stableDosPaths(
+    named(['G/README~1.TXT', 'G\\README~1.TXT'], ['G/Readme first.txt', 'G\\README~2.TXT']),
+    readmeRecord,
+    onC({ 'G\\README~1.TXT': [15, 9, 9] }),
+  );
+  assert.deepEqual(paths, ['G\\README~1.TXT', 'G\\README~2.TXT']);
+});
+
+test('names that differ only in case keep their own DOS names', () => {
+  const paths = stableDosPaths(
+    named(['G/Readme.txt', 'G\\README.TXT'], ['G/README.TXT', 'G\\README~1.TXT'], ['G/Data/A.DAT', 'G\\DATA\\A.DAT'], ['G/DATA/A.DAT', 'G\\DATA~1\\A.DAT']),
+    {},
+    onC({}),
+  );
+  assert.deepEqual(paths, ['G\\README.TXT', 'G\\README~1.TXT', 'G\\DATA\\A.DAT', 'G\\DATA~1\\A.DAT']);
 });
 
 test("a second archive whose directory has the first one's DOS name shares it", () => {
   // ?zip=Police Quest 3.zip&zip=Police Quest 3 Patch.zip: each archive
   // alone makes its directory POLICE~1, as ?run= and its rust-dos.conf
-  // expect. Its 8.3 names replace the first one's files there, as a
-  // patch does, and its long names don't take the first one's DOS names.
-  const record = {
-    'POLICE~1\\PQ3.EXE': [9, 1, 1, 90, 'Police Quest 3/PQ3.EXE'],
-    'POLICE~1\\README~1.TXT': [9, 1, 1, 91, 'Police Quest 3/Readme first.txt'],
-  };
-  const paths = stableDosPaths(
-    ['Police Quest 3 Patch/PQ3.EXE', 'Police Quest 3 Patch/Readme patch.txt'],
-    ['POLICE~1\\PQ3.EXE', 'POLICE~1\\README~1.TXT'],
-    record,
-  );
-  assert.deepEqual(paths, ['POLICE~1\\PQ3.EXE', 'POLICE~1\\README~2.TXT']);
-});
-
-test('names are matched in any case', () => {
-  const record = { 'G\\README~1.TXT': [10, 1, 1, 61, 'g/readme FIRST.txt'] };
-  const paths = stableDosPaths(readmeV2, ['G\\README~1.TXT', 'G\\README~2.TXT'], record);
-  assert.deepEqual(paths, ['G\\README~2.TXT', 'G\\README~1.TXT']);
+  // expect, and the patch's files go over the first one's.
+  const record = { 'POLICE~1\\PQ3.EXE': [9, 1, 1, 90, 'Police Quest 3/PQ3.EXE'] };
+  const paths = stableDosPaths(named(['Police Quest 3 Patch/PQ3.EXE', 'POLICE~1\\PQ3.EXE']), record, onC({ 'POLICE~1\\PQ3.EXE': [8, 8, 8] }));
+  assert.deepEqual(paths, ['POLICE~1\\PQ3.EXE']);
 });
 
 test('a number past 9 shortens the start of the name', () => {
-  const record = {};
-  for (let n = 1; n <= 9; n++) {
-    record[`G\\README~${n}.TXT`] = [1, 1, 1, n, `G/Readme ${n}.txt`];
+  const record = { 'G\\README~1.TXT': [1, 1, 1, 1, 'G/Readme 1.txt'] };
+  const c = { 'G\\README~1.TXT': [2, 2, 2] };
+  for (let n = 2; n <= 9; n++) {
+    c[`G\\README~${n}.TXT`] = [1, 1, 1];
   }
-  const paths = stableDosPaths(['G/Readme 0.txt'], ['G\\README~1.TXT'], record);
+  const paths = stableDosPaths(named(['G/Readme 0.txt', 'G\\README~1.TXT']), record, onC(c));
   assert.deepEqual(paths, ['G\\READM~10.TXT']);
 });
 
 test('entries saved without archive paths are still read', () => {
   // A record that #4868's page saved: [size, time, date, crc].
   const old = { 'G\\README~1.TXT': [10, 1, 1, 61], 'G\\SETUP.CFG': [8, 3, 4, 12] };
-  const longs = ['G/Readme first.txt', 'G/SETUP.CFG'];
-  const paths = stableDosPaths(longs, ['G\\README~1.TXT', 'G\\SETUP.CFG'], old);
+  const c = onC({ 'G\\README~1.TXT': [10, 1, 1], 'G\\SETUP.CFG': [9, 5, 5] });
+  const archive = named(['G/Readme first.txt', 'G\\README~1.TXT', 10, 1, 1], ['G/SETUP.CFG', 'G\\SETUP.CFG', 8, 3, 4]);
+  const paths = stableDosPaths(archive, old, c);
   assert.deepEqual(paths, ['G\\README~1.TXT', 'G\\SETUP.CFG']);
-  const files = [file(paths[0], 10, 1, 1, 61, longs[0]), file(paths[1], 8, 3, 4, 12, longs[1])];
+  const files = [file(paths[0], 10, 1, 1, 61, 'G/Readme first.txt'), file(paths[1], 8, 3, 4, 12, 'G/SETUP.CFG')];
   // The game changed SETUP.CFG; README~1.TXT is as the copy left it.
-  const plan = planZipCopy(files, old, onC({ 'G\\README~1.TXT': [10, 1, 1], 'G\\SETUP.CFG': [9, 5, 5] }));
+  const plan = planZipCopy(files, old, c);
   assert.deepEqual(plan.copy, []);
   assert.deepEqual(plan.same, [0]);
   assert.deepEqual(plan.kept, [1]);
@@ -193,5 +240,5 @@ test('entries saved without archive paths are still read', () => {
     'G\\README~1.TXT': [10, 1, 1, 61, 'G/Readme first.txt'],
     'G\\SETUP.CFG': [8, 3, 4, 12, 'G/SETUP.CFG'],
   });
-  assert.deepEqual(planZipCopy(files, record, onC({ 'G\\README~1.TXT': [10, 1, 1], 'G\\SETUP.CFG': [9, 5, 5] })).kept, [1]);
+  assert.deepEqual(planZipCopy(files, record, c).kept, [1]);
 });

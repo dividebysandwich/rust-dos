@@ -11,76 +11,128 @@
 // C: has 8.3 names only. A long name in an archive gets a `~N` name
 // numbered among its directory's names in that archive
 // (Machine.dos_paths), so a newer archive that adds a name sorting
-// before it would move it: "Readme first.txt", README~1.TXT, would
-// become README~2.TXT once "Readme again.txt" took README~1.TXT. So a
-// long name that the record has in a directory keeps the DOS name it got
-// there (stableDosPaths), and a new one takes a `~N` name that no other
-// long name in the record has in that directory.
+// before it moves it: "Readme first.txt", README~1.TXT, becomes
+// README~2.TXT once "Readme again.txt" takes README~1.TXT. For a file
+// nobody changed that is fine: it is copied again under its new name,
+// and C: has the names a first copy would give, which a page's ?run=
+// and an archive's rust-dos.conf go by. A file that was changed keeps
+// its name and its changes (stableDosPaths), and the file that would
+// take its name gets another.
 
-/// The DOS paths on C: of an archive's files: `named[i]` is the DOS path
-/// that Machine.dos_paths gives `paths[i]`, the file's path in the
-/// archive, and `record` is the record of earlier copies (planZipCopy).
-/// Below the archive's own directory, which keeps the name that
-/// Machine.dos_paths gives it, a file or directory whose long name the
-/// record has in the same DOS directory (in any case) keeps the DOS name
-/// it has there. Any other takes its name in `named`, unless that is a
-/// `~N` name that the record or another file of this archive gives
-/// another long name in that directory; then it takes the first `~N`
-/// name free there. A name that is 8.3 already is its own, so a second
-/// archive whose directory has the same DOS name puts its files with
-/// such names over the first one's, as a patch does.
+/// The DOS paths on C: of an archive's files, [{long, named, size, time,
+/// date}]: `long` is the file's path in the archive and `named` the DOS
+/// path that Machine.dos_paths gives it. `record` and `stampOf` are
+/// planZipCopy's.
+///
+/// Each file takes its name in `named`, except where the record has a file
+/// at a DOS path that was changed on C: since that copy (and isn't this
+/// archive's version of the file named for that path, as dropping the
+/// archive on the page leaves it). That file and the directories on its way
+/// keep their DOS names, if this archive still has the file, and a file or
+/// directory of another archive path that `named` puts there takes the
+/// first `~N` name in its directory that no other file of the archive
+/// takes, the record doesn't have and C: doesn't hold. The archive's own
+/// directory always keeps the name in `named`, and so does a name that is
+/// 8.3 already.
 ///
 /// Entries saved before the record kept archive paths have none, so they
-/// hold no names: the files they stand for keep the names that `named`
-/// gives them.
-export function stableDosPaths(paths, named, record) {
-  // For each DOS directory, the DOS name of each long name in it and
-  // the other way round, uppercased: `aliasOf` by "directory\0long
-  // name", `ownerOf` by DOS path.
-  const aliasOf = new Map();
-  const ownerOf = new Map();
-  const claim = (dir, long, dos) => {
-    aliasOf.set(`${dir}\0${long}`, dos);
-    ownerOf.set(inDir(dir, dos), long);
-  };
+/// keep no names.
+export function stableDosPaths(files, record, stampOf) {
+  const longs = files.map((file) => split(file.long));
+  const given = files.map((file) => split(file.named.toUpperCase()));
+  if (longs.some((parts, i) => parts.length !== given[i].length || !parts.length)) {
+    return files.map((file) => file.named);
+  }
+  const givenAt = new Map(given.map((parts, i) => [parts.join('\\'), i]));
+  // The names that changed files keep: by "DOS directory\0long name".
+  const pins = new Map();
+  const heldBy = new Map();
   for (const [path, entry] of Object.entries(record)) {
     const long = entry[4];
-    if (typeof long !== 'string') {
-      continue;
-    }
-    const longParts = split(long.toUpperCase());
     const dosParts = split(path.toUpperCase());
-    if (longParts.length !== dosParts.length) {
+    const longParts = typeof long === 'string' ? split(long) : [];
+    if (longParts.length !== dosParts.length || longParts.length < 2) {
       continue;
     }
-    let dir = '';
-    longParts.forEach((part, depth) => {
-      claim(dir, part, dosParts[depth]);
-      dir = inDir(dir, dosParts[depth]);
-    });
+    const stamp = stampOf(path);
+    if (!stamp || equal(stamp, entry.slice(0, 3))) {
+      continue;
+    }
+    const at = givenAt.get(dosParts.join('\\'));
+    if (at !== undefined && equal(stamp, [files[at].size, files[at].time, files[at].date])) {
+      continue;
+    }
+    let dir = dosParts[0];
+    for (let depth = 1; depth < dosParts.length; depth++) {
+      pins.set(`${dir}\0${longParts[depth]}`, dosParts[depth]);
+      heldBy.set(`${dir}\\${dosParts[depth]}`, longParts[depth]);
+      dir = `${dir}\\${dosParts[depth]}`;
+    }
   }
-  return paths.map((path, i) => {
-    const longParts = split(path.toUpperCase());
-    const given = split(named[i].toUpperCase());
-    let dir = '';
-    longParts.forEach((long, depth) => {
-      let dos = depth > 0 ? aliasOf.get(`${dir}\0${long}`) : given[0];
-      if (dos === undefined) {
-        dos = given[depth];
-        const held = (name) => ownerOf.has(inDir(dir, name)) && ownerOf.get(inDir(dir, name)) !== long;
-        for (let n = 1; dos !== long && held(dos); n++) {
-          dos = numbered(given[depth], n);
+  const recorded = new Set(Object.keys(record).map((path) => path.toUpperCase()));
+  // Name each depth of the archive's directory tree in turn, by the
+  // directory its parents went to.
+  const result = given.map((parts) => [parts[0]]);
+  const deepest = Math.max(...longs.map((parts) => parts.length));
+  for (let depth = 1; depth < deepest; depth++) {
+    // The files in each DOS directory, by the long name at this depth.
+    const dirs = new Map();
+    longs.forEach((parts, i) => {
+      if (parts.length > depth) {
+        const dir = result[i].join('\\');
+        if (!dirs.has(dir)) {
+          dirs.set(dir, new Map());
+        }
+        const names = dirs.get(dir);
+        if (!names.has(parts[depth])) {
+          names.set(parts[depth], []);
+        }
+        names.get(parts[depth]).push(i);
+      }
+    });
+    for (const [dir, names] of dirs) {
+      const taken = new Set();
+      const givenOf = (long) => given[names.get(long)[0]][depth];
+      const assign = (long, name) => {
+        taken.add(name);
+        for (const i of names.get(long)) {
+          result[i].push(name);
+        }
+        names.delete(long);
+      };
+      // 8.3 names first, then the names changed files keep, then the rest.
+      for (const long of [...names.keys()]) {
+        if (givenOf(long) === long.toUpperCase() && !taken.has(givenOf(long))) {
+          assign(long, givenOf(long));
         }
       }
-      claim(dir, long, dos);
-      dir = inDir(dir, dos);
-    });
-    return dir;
-  });
-}
-
-function inDir(dir, name) {
-  return dir ? `${dir}\\${name}` : name;
+      for (const long of [...names.keys()]) {
+        const pin = pins.get(`${dir}\0${long}`);
+        if (pin !== undefined && !taken.has(pin)) {
+          assign(long, pin);
+        }
+      }
+      const waiting = new Set([...names.keys()].map(givenOf));
+      for (const long of [...names.keys()]) {
+        const name = givenOf(long);
+        waiting.delete(name);
+        const held = (candidate) => {
+          const owner = heldBy.get(`${dir}\\${candidate}`);
+          return taken.has(candidate) || (owner !== undefined && owner !== long);
+        };
+        const used = (candidate) => {
+          const path = `${dir}\\${candidate}`;
+          return held(candidate) || waiting.has(candidate) || recorded.has(path) || stampOf(path);
+        };
+        let dos = name;
+        for (let n = 1; held(dos) || (dos !== name && used(dos)); n++) {
+          dos = numbered(name, n);
+        }
+        assign(long, dos);
+      }
+    }
+  }
+  return result.map((parts) => parts.join('\\'));
 }
 
 /// The parts of a path, split at / and \, as Machine.dos_paths takes

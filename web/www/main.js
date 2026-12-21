@@ -2018,10 +2018,21 @@ async function copyZipToC(url, files) {
   }
   // A C: with no record when the page loaded gets every archive's files.
   firstZipCopy ??= Object.keys(record).length === 0;
-  // Files and directories the record has keep their DOS names. An
-  // archive can list a path twice; the last one is what a copy leaves.
-  const longs = files.map((file) => file.path);
-  const named = stableDosPaths(longs, Machine.dos_paths(longs), record);
+  // Files changed on C: keep their DOS names. An archive can list a path
+  // twice; the last one is what a copy leaves.
+  const stampOf = (path) => machine.file_stamp(path);
+  const dosPaths = Machine.dos_paths(files.map((file) => file.path));
+  const named = stableDosPaths(
+    files.map((file, i) => ({
+      long: file.path,
+      named: dosPaths[i],
+      size: file.data.length,
+      time: file.time,
+      date: file.date,
+    })),
+    record,
+    stampOf,
+  );
   const last = new Map(named.map((path, i) => [path, i]));
   const lastOnes = [...last.values()].sort((a, b) => a - b);
   files = lastOnes.map((i) => files[i]);
@@ -2036,7 +2047,7 @@ async function copyZipToC(url, files) {
       crc: file.crc,
     })),
     record,
-    (path) => machine.file_stamp(path),
+    stampOf,
     firstZipCopy,
   );
   let entries = plan.entries;
