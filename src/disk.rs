@@ -202,9 +202,11 @@ pub fn pick_image(images: &[String]) -> Result<Option<String>, Vec<String>> {
 /// drives and whose `automount` folder has none (GAME-PACKAGES.md). The
 /// pick looks only at the files with an extension that game data doesn't
 /// use, and GOG's sheets beside their `.gog`, so that a data file is
-/// never taken for an image, and never in the automount folder, whose
-/// other images are systems for `os=`. Err with the images when there are
-/// several.
+/// never taken for an image. A disc can have several of these files, a
+/// rip's `GAME.CUE` beside its `GAME.CCD`, which share a folder and a
+/// name; two discs, or a disc and a hard disk image, are several images.
+/// A Mac's metadata files (`__MACOSX/`, `._GAME.CUE`) don't count. Err
+/// with the images when there are several.
 pub fn loose_image(files: &[String]) -> Result<Option<String>, Vec<String>> {
     let has = |path: &str, list: &[&str]| {
         Path::new(path)
@@ -217,16 +219,23 @@ pub fn loose_image(files: &[String]) -> Result<Option<String>, Vec<String>> {
         let stem = path.rsplit_once('.').map_or(path, |(stem, _)| stem);
         lower.contains(&format!("{stem}.gog").to_ascii_lowercase())
     };
-    let in_automount = |path: &str| {
-        path.split_once('/')
-            .is_some_and(|(top, _)| top.eq_ignore_ascii_case(crate::automount::FOLDER))
+    let mac = |path: &str| {
+        let name = path.rsplit('/').next().unwrap_or(path);
+        path.split('/').any(|part| part.eq_ignore_ascii_case("__MACOSX")) || host_private(name)
     };
     let images: Vec<String> = files
         .iter()
-        .filter(|p| !in_automount(p))
+        .filter(|p| !mac(p))
         .filter(|p| has(p, SURE_IMAGES) || (has(p, GOG_SHEETS) && gog_beside(p)))
         .cloned()
         .collect();
+    let discs: std::collections::BTreeSet<String> = images
+        .iter()
+        .map(|p| p.rsplit_once('.').map_or(p.as_str(), |(stem, _)| stem).to_ascii_lowercase())
+        .collect();
+    if discs.len() > 1 {
+        return Err(images);
+    }
     pick_image(&images)
 }
 

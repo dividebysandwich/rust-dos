@@ -1047,11 +1047,37 @@ pub fn package_extras(root: &Path) -> Vec<crate::manuals::Manual> {
 /// Whether the configuration `text` has the section `[name]`, even an
 /// empty one.
 fn has_section(text: &str, name: &str) -> bool {
+    let text = text.strip_prefix('\u{feff}').unwrap_or(text);
     text.lines().map(str::trim).any(|line| {
         line.strip_prefix('[')
             .and_then(|rest| rest.strip_suffix(']'))
             .is_some_and(|section| section.trim().eq_ignore_ascii_case(name))
     })
+}
+
+/// Whether the commands `lines` mount drives themselves (`MOUNT`,
+/// `IMGMOUNT`, `REMOUNT`), on letters a picked image mustn't take.
+fn mounts_itself<'a>(lines: impl IntoIterator<Item = &'a String>) -> bool {
+    lines.into_iter().any(|line| {
+        let word = line.trim().trim_start_matches('@').split_whitespace().next().unwrap_or("");
+        ["MOUNT", "IMGMOUNT", "REMOUNT"].iter().any(|c| word.eq_ignore_ascii_case(c))
+    })
+}
+
+/// The files of the package at `package` that the pick of its loose disc
+/// image looks at (`disk::loose_image`): `files`, an archive's, or the
+/// folder's and below, but none in its automount folder, whose images
+/// are systems for `os=`. None for an archive with no programs, whose
+/// drive is its image already (`disk::archive_image`).
+fn loose_candidates(package: &Path, is_archive: bool, files: &[String]) -> Vec<String> {
+    if is_archive && !crate::disk::has_programs(files) {
+        return Vec::new();
+    }
+    let all = if is_archive { files.to_vec() } else { folder_files(package) };
+    let automount = |p: &str| {
+        p.split_once('/').is_some_and(|(top, _)| top.eq_ignore_ascii_case(crate::automount::FOLDER))
+    };
+    all.into_iter().filter(|p| !automount(p)).collect()
 }
 
 /// The files in the folder `folder` and below it, as `/`-separated paths
@@ -1278,9 +1304,10 @@ fn package_profile(package: &Path, source: &str, variant: Option<&str>, os: Opti
         // loose disc image goes in a drive, as in the browser. A DOS.YML
         // that mounts drives names them.
         let yml_drives = dosbox.as_ref().is_some_and(|d| d.drives.iter().any(|s| s.drive != crate::disk::DRIVE_C));
-        if !yml_drives && !has_section(&own, "drives") && scan.mounts.is_empty() {
-            let all = if is_archive { files.clone() } else { folder_files(&package) };
-            match crate::disk::loose_image(&all) {
+        let launch = conf.launch.as_ref().map(|l| l.commands()).unwrap_or_default();
+        let own_mounts = mounts_itself(conf.autoexec.iter().chain(&launch));
+        if !yml_drives && !own_mounts && !has_section(&own, "drives") && scan.mounts.is_empty() {
+            match crate::disk::loose_image(&loose_candidates(&package, is_archive, &files)) {
                 Ok(Some(image)) => {
                     let kind = crate::disk::loose_image_kind(&image);
                     let taken = |d: u8| setup.drives.iter().any(|s| s.drive == d);
@@ -1469,7 +1496,7 @@ pub fn variant_profile(dir: &Path, text: &str, variant: &str) -> Result<String, 
 
 /// How packages are imported: a profile made by an older import is made
 /// again, with what the newer one reads (DOS.YML's keys, say).
-const IMPORT_VERSION: u32 = 7;
+const IMPORT_VERSION: u32 = 6;
 
 /// What a package's profile is made from, fingerprinted: its own
 /// rust-dos.conf, a DOSBox configuration in it or beside it, its DOS.YML
@@ -1483,6 +1510,18 @@ fn package_source(package: &Path, is_archive: bool, os: Option<&str>) -> String 
     hasher.update(IMPORT_VERSION.to_le_bytes());
     for part in [own.clone(), package_dosbox_conf(package), Some(crate::automount::listing(package)), os.map(str::to_string)] {
         hasher.update(part.unwrap_or_default().as_bytes());
+        hasher.update([0]);
+    }
+    // Its loose disc images, which the profile may mount, when it has any:
+    // a profile made before one was added, renamed or taken away is made
+    // again.
+    let files = match is_archive {
+        true => crate::archive::open_variant(package, None).map(|s| s.files()).unwrap_or_default(),
+        false => Vec::new(),
+    };
+    let loose = crate::disk::loose_image(&loose_candidates(package, is_archive, &files));
+    if !matches!(loose, Ok(None)) {
+        hasher.update(format!("{:?}", loose).as_bytes());
         hasher.update([0]);
     }
     if own.is_none() && is_archive {
@@ -2159,6 +2198,34 @@ mod tests {
         let (prepared, warnings, _) = profile("Two.zip", &two);
         assert_eq!(prepared.drives.len(), 1, "{:?}", prepared.drives);
         assert!(warnings.iter().any(|w| w.contains("(CD/QUEST.CUE, CD2/QUEST2.CUE)")), "{warnings:?}");
+
+        // One rip's CUE and CCD are one disc; a Mac's metadata isn't one.
+        let mut rip = game.clone();
+        rip.push(("CD/QUEST.CCD", b"[CloneCD]", false));
+        rip.push(("__MACOSX/CD/._QUEST.CUE", b"mac", false));
+        let (prepared, _, archive) = profile("Rip.zip", &rip);
+        let d = prepared.drives.iter().find(|d| d.drive == 3).expect("D: is mounted");
+        assert_eq!(d.path, archive.join("CD/QUEST.CUE"));
+
+        // Commands that mount drives themselves keep their letters, and an
+        // empty [drives] after a byte-order mark counts.
+        for (name, conf) in [
+            ("Mounts.zip", &b"[autoexec]\nIMGMOUNT D CD\\QUEST.CUE -t iso\nQUEST\n"[..]),
+            ("Bom.zip", &b"\xEF\xBB\xBF[drives]\n"[..]),
+        ] {
+            let mut own = game.clone();
+            own.push(("rust-dos.conf", conf, false));
+            let (prepared, warnings, _) = profile(name, &own);
+            assert_eq!(prepared.drives.len(), 1, "{name}: {:?}", prepared.drives);
+            assert!(warnings.is_empty(), "{name}: {warnings:?}");
+        }
+
+        // An archive of nothing but its disc is that disc already.
+        let disc: Vec<(&str, &[u8], bool)> =
+            vec![("QUEST.CUE", b"FILE \"QUEST.BIN\" BINARY\r\n", false), ("QUEST.BIN", b"", false)];
+        let (prepared, warnings, _) = profile("Disc.zip", &disc);
+        assert!(prepared.drives.iter().all(|d| d.drive != 3), "{:?}", prepared.drives);
+        assert!(warnings.is_empty(), "{warnings:?}");
     }
 
     #[test]
