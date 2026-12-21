@@ -4,13 +4,16 @@
 // save states' slots are kept there too, by `<game or dos>/<slot>`. The
 // record of the files ?zip= copies put on C: (zipcopy.js) is kept with
 // C:'s pieces, one entry for each file under `zip:<DOS path>`, so it goes
-// when C: does.
+// when C: does. So are the changes programs made to the drives of
+// directories on the server (?dir=, dirdrive.js), under
+// `dir:<directory's address>\n<path>`: erasing C: erases them too.
 
 const DATABASE = 'rust-dos';
 const STORE = 'c-drive';
 const STATES = 'states';
 const META = 'meta';
 const ZIP = 'zip:';
+const DIR = 'dir:';
 
 function done(request) {
   return new Promise((resolve, reject) => {
@@ -85,11 +88,14 @@ export class DiskStore {
     return true;
   }
 
-  /// Start over with an empty C: of `size` bytes.
+  /// Start over with an empty C: of `size` bytes. The changes to the
+  /// server directories stay: the page has read them already, and their
+  /// drives count them as saved.
   async reset(size, chunkSize) {
     const transaction = this.db.transaction(STORE, 'readwrite');
     const store = transaction.objectStore(STORE);
-    store.clear();
+    store.delete(IDBKeyRange.upperBound(Number.MAX_SAFE_INTEGER));
+    store.delete(IDBKeyRange.bound(ZIP, `${ZIP}\uffff`));
     store.put({ size, chunk: chunkSize }, META);
     await finished(transaction);
   }
@@ -110,10 +116,23 @@ export class DiskStore {
     return Object.fromEntries(keys.map((key, i) => [key.slice(ZIP.length), values[i]]));
   }
 
+  /// The changes kept for the directory at `scope` (dirdrive.js): its
+  /// records, each {key, name, data, time, base}, data and time null for
+  /// a folder.
+  async dirRecords(scope) {
+    const transaction = this.db.transaction(STORE, 'readonly');
+    const store = transaction.objectStore(STORE);
+    const prefix = `${DIR}${scope}\n`;
+    const range = IDBKeyRange.bound(prefix, `${prefix}\uffff`);
+    const [keys, values] = await Promise.all([done(store.getAllKeys(range)), done(store.getAll(range))]);
+    return keys.map((key, i) => ({ ...values[i], key: key.slice(prefix.length) }));
+  }
+
   /// Store pieces of C:: [number, bytes], with null bytes for a piece of
   /// zeros, and with them `entries` of the record of ?zip= copies: [DOS
-  /// path, entry] each.
-  async save(pieces, entries = []) {
+  /// path, entry] each, and `dirs` of the records of the directories'
+  /// changes: [key, record], with a null record for one that is gone.
+  async save(pieces, entries = [], dirs = []) {
     const transaction = this.db.transaction(STORE, 'readwrite');
     const store = transaction.objectStore(STORE);
     for (const [index, bytes] of pieces) {
@@ -125,6 +144,13 @@ export class DiskStore {
     }
     for (const [path, entry] of entries) {
       store.put(entry, ZIP + path);
+    }
+    for (const [key, record] of dirs) {
+      if (record) {
+        store.put(record, key);
+      } else {
+        store.delete(key);
+      }
     }
     await finished(transaction);
   }

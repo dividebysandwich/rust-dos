@@ -1,7 +1,24 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { assignDrives, bytesOfText, dirLabel, downloadNow, drivesNamedIn, fileUrl, parseDirParam } from '../www/dirdrive.js';
+import {
+  DEFAULT_PREFETCH_MB,
+  assignDrives,
+  bytesOfText,
+  changedOnServer,
+  dirLabel,
+  dirRecordKey,
+  downloadNow,
+  drivesNamedIn,
+  eachAtMost,
+  fileUrl,
+  hiddenKeys,
+  indexKey,
+  parseDirParam,
+  prefetchBudget,
+  prefetchList,
+  serverStamps,
+} from '../www/dirdrive.js';
 
 const page = 'https://example.com/dos/?dir=games/PQ3';
 
@@ -108,4 +125,79 @@ test("the letters an archive's [drives] names are kept from ?dir=", () => {
   const conf = '[sound]\nD=1\n[drives]\nd=CD/GAME.CUE\nF: = DISK.IMG\n# G=old\n2=HDD.IMG\n[autoexec]\nE=x\n';
   assert.deepEqual([...drivesNamedIn(conf)].sort(), [3, 5]);
   assert.deepEqual(assignDrives([{}, {}], new Set([2, 25, ...drivesNamedIn(conf)])), [4, 6]);
+});
+
+test("a directory's changes are kept by its address and the path in lower case", () => {
+  assert.equal(dirRecordKey('https://example.com/g/PQ3/', 'saves/game1.sav'), 'dir:https://example.com/g/PQ3/\nsaves/game1.sav');
+  assert.equal(indexKey('./Saves\\Game One.SAV'), 'saves/game one.sav');
+  assert.equal(indexKey('../PQ3//SIERRA.EXE'), 'pq3/sierra.exe');
+});
+
+test("a file changed here whose server copy changed since is told apart", () => {
+  const stamps = serverStamps([
+    { path: 'GO.BAT', size: 8, time: '1993-05-12T14:30:08' },
+    { path: 'Saves/One.sav', size: 10 },
+    { path: 'go.bat', size: 99 },
+  ]);
+  assert.equal(stamps.get('go.bat'), '8 1993-05-12T14:30:08', 'the first of two paths in any case');
+  const records = [
+    { key: 'go.bat', base: '8 1993-05-12T14:30:08' },
+    { key: 'saves/one.sav', base: '9 ' },
+    { key: 'new.txt', base: null },
+    { key: 'gone.txt', base: '1 ' },
+  ];
+  assert.deepEqual(changedOnServer(records, stamps), ['saves/one.sav']);
+});
+
+test('?prefetch= gives megabytes, all or none', () => {
+  const mb = 1024 * 1024;
+  assert.equal(prefetchBudget(null), DEFAULT_PREFETCH_MB * mb);
+  assert.equal(prefetchBudget(''), DEFAULT_PREFETCH_MB * mb);
+  assert.equal(prefetchBudget('0'), 0);
+  assert.equal(prefetchBudget('100'), 100 * mb);
+  assert.equal(prefetchBudget('0.5'), mb / 2);
+  assert.equal(prefetchBudget('ALL'), Infinity);
+  assert.equal(prefetchBudget('lots'), DEFAULT_PREFETCH_MB * mb);
+  assert.equal(prefetchBudget('-3'), DEFAULT_PREFETCH_MB * mb);
+});
+
+test('prefetch takes the smallest files first, as many as the budget holds', () => {
+  const files = [
+    { path: 'BIG.DAT', size: 5000 },
+    { path: 'GAME.EXE', size: 300 },
+    { path: 'A.CFG', size: 20 },
+    { path: 'B.CFG', size: 20 },
+    { path: 'SAVES/ONE.SAV', size: 10 },
+    { path: 'BROKEN' },
+  ];
+  assert.deepEqual(prefetchList(files, Infinity), ['SAVES/ONE.SAV', 'A.CFG', 'B.CFG', 'GAME.EXE', 'BIG.DAT']);
+  assert.deepEqual(prefetchList(files, 350), ['SAVES/ONE.SAV', 'A.CFG', 'B.CFG', 'GAME.EXE']);
+  assert.deepEqual(prefetchList(files, 49), ['SAVES/ONE.SAV', 'A.CFG']);
+  assert.deepEqual(prefetchList(files, 0), []);
+  assert.deepEqual(prefetchList(files, Infinity, new Set(['saves/one.sav', 'big.dat'])), ['A.CFG', 'B.CFG', 'GAME.EXE']);
+  assert.deepEqual(prefetchList(files, Infinity, new Set(['saves', 'game.exe'])), ['A.CFG', 'B.CFG', 'BIG.DAT']);
+});
+
+test("the files and folders the drive's changes hide are those its list of deleted names has", () => {
+  const list = new TextEncoder().encode('Read me.txt\nSAVES/Old\n\n');
+  assert.deepEqual(hiddenKeys([{ key: 'go.bat', data: new Uint8Array(1) }, { key: '.rust-dos-deleted', data: list }]), ['read me.txt', 'saves/old']);
+  assert.deepEqual(hiddenKeys([{ key: 'saves', data: null }]), []);
+});
+
+test('prefetch runs at most so many at once, and stops when told', async () => {
+  let running = 0;
+  let most = 0;
+  const done = [];
+  await eachAtMost([1, 2, 3, 4, 5, 6, 7], 3, async (n) => {
+    running++;
+    most = Math.max(most, running);
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    running--;
+    done.push(n);
+  });
+  assert.equal(most, 3);
+  assert.deepEqual(done.sort(), [1, 2, 3, 4, 5, 6, 7]);
+  const some = [];
+  await eachAtMost([1, 2, 3, 4], 1, async (n) => some.push(n), () => some.length < 2);
+  assert.deepEqual(some, [1, 2]);
 });

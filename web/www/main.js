@@ -15,7 +15,22 @@
 // ?emulator.cycles=3000&sound.sbtype=sb2.
 
 import init, { Machine, shader_program } from './pkg/rust_dos_web.js';
-import { INDEX_NAME, assignDrives, dirLabel, downloadNow, drivesNamedIn, fileUrl, parseDirParam } from './dirdrive.js';
+import {
+  INDEX_NAME,
+  assignDrives,
+  changedOnServer,
+  dirLabel,
+  dirRecordKey,
+  downloadNow,
+  drivesNamedIn,
+  eachAtMost,
+  fileUrl,
+  hiddenKeys,
+  parseDirParam,
+  prefetchBudget,
+  prefetchList,
+  serverStamps,
+} from './dirdrive.js';
 import { DiskStore } from './storage.js';
 import { archiveSettings, filesLeft, pathsFromTop, unzip } from './zip.js';
 import { planZipCopy, stableDosPaths } from './zipcopy.js';
@@ -28,6 +43,9 @@ const DRIVE_Z = 25;
 const SAMPLE_RATE = 44100;
 /// How often changes to C: are saved.
 const SAVE_EVERY_MS = 2000;
+/// How many of a server directory's files download at once in the
+/// background (prefetchServerDirs).
+const PREFETCH_AT_ONCE = 4;
 /// Disk images are read into the emulator this much at a time.
 const READ_SLICE = 16 << 20;
 /// The size of a new C:, unless Erase C: picked another.
@@ -1764,6 +1782,14 @@ const unsaved = new Set();
 /// Entries of the record of ?zip= copies (zipcopy.js) not saved yet, by
 /// DOS path. They are saved with the pieces of C: that hold their files.
 const unsavedZip = new Map();
+/// Records of the changes to the server directories' drives not saved
+/// yet, by their keys in the store (dirdrive.js), null for one to delete.
+const unsavedDirs = new Map();
+/// The `base` of each record kept or about to be (dirdrive.js), by its
+/// key in the store, and the server's size and date of each directory's
+/// files, by the directory's address.
+const dirBases = new Map();
+const dirStamps = new Map();
 /// Whether C: had no record of ?zip= copies when the page loaded, once
 /// the first archive has looked.
 let firstZipCopy = null;
@@ -1790,20 +1816,23 @@ async function saveC() {
   } catch {
     return;
   }
+  takeDirChanges();
   if (saving) {
     await saving;
     return saveC();
   }
-  if (!unsaved.size && !unsavedZip.size) {
+  if (!unsaved.size && !unsavedZip.size && !unsavedDirs.size) {
     return;
   }
   const indices = [...unsaved];
   unsaved.clear();
   const entries = [...unsavedZip];
   unsavedZip.clear();
+  const dirs = [...unsavedDirs];
+  unsavedDirs.clear();
   const pieces = indices.map((index) => [index, machine.image_chunk(DRIVE_C, index) ?? null]);
   saving = store
-    .save(pieces, entries)
+    .save(pieces, entries, dirs)
     .then(
       () => {
         if (saveFailed) {
@@ -1825,8 +1854,14 @@ async function saveC() {
             unsavedZip.set(path, entry);
           }
         }
+        for (const [key, record] of dirs) {
+          if (!unsavedDirs.has(key)) {
+            unsavedDirs.set(key, record);
+          }
+        }
         if (!saveFailed) {
-          toast(`Changes to C: can't be saved in the browser's storage: ${error.message ?? error}`, 'warn');
+          const what = dirs.length ? 'C: and the server directories' : 'C:';
+          toast(`Changes to ${what} can't be saved in the browser's storage: ${error.message ?? error}`, 'warn');
         }
         saveFailed = true;
       },
@@ -1866,8 +1901,8 @@ function askToKeepC() {
   }
 }
 
-/// Mount C: as the browser keeps it, or a new one.
-async function setUpC() {
+/// Open the browser's storage of C:, unless ?persist=0 says not to.
+async function openStore() {
   if (persist) {
     try {
       store = await DiskStore.open();
@@ -1875,6 +1910,34 @@ async function setUpC() {
       toast(`The browser's storage can't be used, so C: is lost when the page closes: ${error.message ?? error}`, 'warn');
     }
   }
+}
+
+/// Take the changes programs made to the server directories' drives
+/// (dirdrive.js) into the records to save.
+function takeDirChanges() {
+  let changes;
+  try {
+    changes = machine.take_dir_changes();
+  } catch {
+    return;
+  }
+  // A program's saved game is as much worth keeping as C:'s files.
+  wroteSinceBoot ||= booted && changes.length > 0;
+  for (const [scope, key, name, data, time] of changes) {
+    const recordKey = dirRecordKey(scope, key);
+    if (name == null) {
+      unsavedDirs.set(recordKey, null);
+      dirBases.delete(recordKey);
+      continue;
+    }
+    const base = dirBases.has(recordKey) ? dirBases.get(recordKey) : (dirStamps.get(scope)?.get(key) ?? null);
+    dirBases.set(recordKey, base);
+    unsavedDirs.set(recordKey, { name, data, time, base });
+  }
+}
+
+/// Mount C: as the browser keeps it, or a new one.
+async function setUpC() {
   const chunk = Machine.chunk_size();
   if (store) {
     try {
@@ -2051,9 +2114,25 @@ async function downloadDirIndex(value) {
 /// addresses, by drive.
 const serverDirs = new Map();
 
+/// The changes to the directory at `url` that the browser keeps
+/// (dirdrive.js): its records, or none with no storage or when they
+/// can't be read, which the page says.
+async function keptDirChanges(url) {
+  if (!store) {
+    return [];
+  }
+  try {
+    return await store.dirRecords(url);
+  } catch (error) {
+    toast(`The changes made to ${url} earlier can't be read, so its drive starts without them: ${error.message ?? error}`, 'warn');
+    return [];
+  }
+}
+
 /// Mount the directories on the server that `dirs` ({drive, url, label,
-/// index}) are, each as its drive, before DOS starts. Returns a message
-/// for each, and whether it is a warning: [message, mounted].
+/// index, kept}) are, each as its drive with the changes `kept`
+/// (keptDirChanges) over it, before DOS starts. Returns a message for
+/// each, and whether it is a warning: [message, mounted].
 function mountServerDirs(dirs) {
   const warn = (message) => toast(message, 'warn');
   return dirs.map((dir) => {
@@ -2065,13 +2144,88 @@ function mountServerDirs(dirs) {
       const listed = JSON.parse(dir.index).files;
       const sizes = new Map(Array.isArray(listed) ? listed.map((file) => [file?.path, file?.size]) : []);
       const download = (path) => downloadNow(fileUrl(dir.url, path), sizes.get(path), warn);
-      const count = machine.mount_dir(dir.drive, dir.label, dir.index, download);
+      const kept = dir.kept ?? [];
+      const saved = kept.map((record) => [record.name, record.data ?? null, record.time ?? 0]);
+      const count = machine.mount_dir(dir.drive, dir.label, dir.index, download, dir.url, saved);
       serverDirs.set(dir.drive, dir.url);
-      return [`${dir.url} is drive ${letter(dir.drive)} (${count} files, read-only)`, true];
+      const stamps = serverStamps(listed);
+      dirStamps.set(dir.url, stamps);
+      for (const record of kept) {
+        dirBases.set(dirRecordKey(dir.url, record.key), record.base ?? null);
+      }
+      // The copies changed here stay; the page says once that the
+      // server's changed since.
+      const changed = changedOnServer(kept, stamps);
+      for (const key of changed) {
+        const record = kept.find((r) => r.key === key);
+        const recordKey = dirRecordKey(dir.url, key);
+        dirBases.set(recordKey, stamps.get(key));
+        unsavedDirs.set(recordKey, { name: record.name, data: record.data, time: record.time, base: stamps.get(key) });
+      }
+      if (changed.length) {
+        const names = kept.filter((r) => changed.includes(r.key)).map((r) => `${letter(dir.drive)}\\${r.name.replaceAll('/', '\\')}`);
+        const shown = names.length > 3 ? `${names.slice(0, 3).join(', ')} and ${names.length - 3} more` : names.join(', ');
+        const [them, copies] = names.length > 1 ? ['them', 'The copies changed here are kept'] : ['it', 'The copy changed here is kept'];
+        warn(`${shown} changed on the server since a program here changed ${them}. ${copies}; Erase C: erases changes like these, with C:.`);
+      }
+      const where = store ? "changes are kept in this browser's storage" : 'changes last for this visit';
+      return [`${dir.url} is drive ${letter(dir.drive)} (${count} files; ${where})`, true];
     } catch (error) {
       return [`${dir.url} isn't mounted: ${error.message ?? error}`, false];
     }
   });
+}
+
+/// Fetch the files of the directories mounted (`dirs`, as
+/// mountServerDirs had them) in the background, smallest first, as much
+/// of each as ?prefetch= allows (dirdrive.js), and hand each to its drive
+/// before a program opens it, which would stop the page until it was
+/// downloaded. Files a program opened first, and those the drive's
+/// changes replace, are left out.
+async function prefetchServerDirs(dirs) {
+  const budget = prefetchBudget(params.get('prefetch'));
+  if (budget <= 0) {
+    return;
+  }
+  for (const dir of dirs) {
+    if (dir.drive === undefined || serverDirs.get(dir.drive) !== dir.url) {
+      continue;
+    }
+    const records = dir.kept ?? [];
+    const kept = new Set([...records.filter((record) => record.data != null).map((record) => record.key), ...hiddenKeys(records)]);
+    const paths = prefetchList(JSON.parse(dir.index).files, budget, kept);
+    const mounted = () => serverDirs.get(dir.drive) === dir.url;
+    let files = 0;
+    let bytes = 0;
+    const started = performance.now();
+    await eachAtMost(
+      paths,
+      PREFETCH_AT_ONCE,
+      async (path) => {
+        if (machine.dir_has(dir.drive, path)) {
+          return;
+        }
+        try {
+          const response = await fetch(fileUrl(dir.url, path));
+          if (!response.ok) {
+            return;
+          }
+          const data = new Uint8Array(await response.arrayBuffer());
+          if (mounted() && machine.dir_put(dir.drive, path, data)) {
+            files++;
+            bytes += data.length;
+          }
+        } catch {
+          // A program that opens the file downloads it then.
+        }
+      },
+      mounted,
+    );
+    console.info(
+      `${dir.url}: fetched ${files} of ${paths.length} files (${bytes} bytes) in the background in ${Math.round(performance.now() - started)} ms; ` +
+        `programs had to wait for ${machine.dir_fetched(dir.drive)}`,
+    );
+  }
 }
 
 /// The settings files of the archives and ?conf= files that `downloads`
@@ -2525,7 +2679,7 @@ function fillDrivesDialog() {
   const select = $('image-drive');
   const chosen = select.value;
   select.replaceChildren();
-  const inMemory = new Set(mounted.filter((d) => d.kind === 'virtual').map((d) => d.drive));
+  const inMemory = new Set(mounted.filter((d) => d.kind === 'virtual' || serverDirs.has(d.drive)).map((d) => d.drive));
   for (let drive = DRIVE_A; drive <= DRIVE_Y; drive++) {
     if (drive === DRIVE_C || inMemory.has(drive)) {
       continue;
@@ -2846,6 +3000,12 @@ async function start() {
     }
   }
   assignDrives(dirs, taken).forEach((drive, i) => (dirs[i].drive = drive));
+  // The directories' drives come with the changes the browser keeps,
+  // which are with C:.
+  await openStore();
+  for (const dir of dirs) {
+    dir.kept = await keptDirChanges(dir.url);
+  }
   // The saved settings, then each settings file, then the page address's.
   const fromUrl = urlSettings();
   let files;
@@ -2867,6 +3027,9 @@ async function start() {
       dir.conf = null;
     }
     serverDirs.clear();
+    dirStamps.clear();
+    dirBases.clear();
+    unsavedDirs.clear();
     machine.free();
   }
   machine.set_games(remembered(GAMES_KEY, '{}'));
@@ -2929,6 +3092,7 @@ async function start() {
   $('loading').hidden = true;
   requestAnimationFrame(frame);
   setInterval(saveC, SAVE_EVERY_MS);
+  prefetchServerDirs(dirs);
 }
 
 start();
