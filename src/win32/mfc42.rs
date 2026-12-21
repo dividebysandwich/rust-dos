@@ -496,6 +496,9 @@ static APIS: &[Api] = &[
     api("DeleteCUIntArray", 0, 1, |cpu, args| drop_array(cpu, args[0] & 1 != 0)),
     api("CDialog_Create", 2086, 2, create_dialog),
     api("ModelessProc", 0, 4, modeless_proc),
+    // CDialog has a distinct command entry. Share the supported
+    // command-map dispatch with CCmdTarget.
+    api("DialogOnCmdMsg", 0, 4, on_cmd_msg),
 ];
 
 // Between the dialog message maps and the graphics wrappers. The
@@ -972,8 +975,10 @@ fn dialog_ctor(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let table = state() + 0x1400;
     for (slot, name) in [
         (0, "DialogClass"),
+        (5, "DialogOnCmdMsg"),
         (12, "DialogMap"),
         (35, "DialogExchange"),
+        (40, "CWnd_WindowProc"),
         (48, "CDialog_DoModal"),
         (49, "CDialog_OnInitDialog"),
         (51, "CDialog_OnOK"),
@@ -989,8 +994,15 @@ fn dialog_ctor(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     Some(this)
 }
 fn dialog_dtor(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
-    // The modal application destroys the object after DoModal returns.
-    if hwnd(cpu, cpu.ecx()) != 0 {
+    // A modeless dialog can outlive Create. Destruction bypasses
+    // its derived WindowProc, just as for a CWnd.
+    let window = hwnd(cpu, cpu.ecx());
+    if window != 0 {
+        if let Some(node) = created_node(cpu, window)
+            && get(cpu, node + 4) == cpu.ecx()
+        {
+            return window_dtor(cpu, &[]);
+        }
         super::fatal(cpu, "MFC42 destruction of an attached CDialog", None);
         return None;
     }
@@ -1040,24 +1052,16 @@ fn create_dialog(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 }
 
 fn modeless_proc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let window = args[0];
-    match args[1] {
-        user32::message::WM_INITDIALOG => {
-            // FromHandle already returns this object during OnInitDialog.
-            let node = msvcrt::heap_alloc(cpu, 12)?;
-            link(cpu, WINDOWS, node, args[3], window);
-            dialog_proc(cpu, args)
-        }
-        user32::message::WM_NCDESTROY => {
-            if let Some(node) = created_node(cpu, window) {
-                let obj = get(cpu, node + 4);
-                put(cpu, obj.wrapping_add(32), 0);
-                forget_node(cpu, WINDOWS, node);
-            }
-            Some(0)
-        }
-        _ => Some(0),
+    if args[1] != user32::message::WM_INITDIALOG {
+        return Some(0);
     }
+    // Link before OnInitDialog and keep routing messages through the
+    // object's WindowProc after Create returns. The saved DefDlgProc
+    // handles WM_CLOSE and posts the Cancel command.
+    if attach_window(cpu, args[3], args[0])? == 0 {
+        return Some(0);
+    }
+    dialog_proc(cpu, args)
 }
 
 fn modal(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {

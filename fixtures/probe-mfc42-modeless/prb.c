@@ -32,6 +32,54 @@ static DWORD __fastcall on_init(DWORD *self) {
   return TRUE;
 }
 
+#ifdef ACTIONS
+static int action;
+static DWORD __fastcall okay(DWORD *self) {
+  note("OK");
+  return 0;
+}
+static DWORD __fastcall cancel(DWORD *self) {
+  note("Cancel");
+  return 0;
+}
+static DWORD __fastcall proc(DWORD *self,DWORD unused,DWORD msg,
+                             DWORD wp,DWORD lp) {
+  DWORD base=fn(6374),value;
+  if (msg==WM_APP+1) return 73;
+  if (msg==WM_CLOSE) note("close");
+  if (msg==WM_COMMAND && LOWORD(wp)==1) note("command OK");
+  if (msg==WM_COMMAND && LOWORD(wp)==2) note("command Cancel");
+  if (msg==WM_DESTROY) note("destroy");
+  if (msg==WM_NCDESTROY) note("nc destroy");
+  __asm {
+    push lp
+    push wp
+    push msg
+    mov ecx,self
+    call base
+    mov value,eax
+  }
+  return value;
+}
+static void commands(HWND h) {
+  DWORD value;
+  MSG msg;
+  char text[128];
+  HWND button=GetDlgItem(h,IDOK);
+  if (!button) ExitProcess(10);
+  value=SendMessageA(h,WM_APP+1,0,0);
+  wsprintfA(text,"custom=%u",value);
+  note(text);
+  SendMessageA(button,BM_CLICK,0,0);
+  SendMessageA(h,WM_CLOSE,0,0);
+  note("after close");
+  if (PeekMessageA(&msg,h,WM_COMMAND,WM_COMMAND,PM_REMOVE))
+    DispatchMessageA(&msg);
+  wsprintfA(text,"after dispatch live=%d",!!IsWindow(h));
+  note(text);
+}
+#endif
+
 static void check(DWORD id,DWORD original,DWORD owner) {
   DWORD ctor=fn(324),create=fn(2086),dtor=fn(641),destroy=fn(2446);
   DWORD i,result,last,before,after,closed;
@@ -50,6 +98,14 @@ static void check(DWORD id,DWORD original,DWORD owner) {
   for (i=0;i<55;i++) table[i]=((DWORD *)dlg[0])[i];
   if (table[49]!=fn(4710)) ExitProcess(6);
   table[49]=(DWORD)on_init;
+#ifdef ACTIONS
+  wsprintfA(text,"base window=%d commands=%d",
+            table[40]==fn(6374),table[5]==fn(4424));
+  note(text);
+  table[40]=(DWORD)proc;
+  table[51]=(DWORD)okay;
+  table[52]=(DWORD)cancel;
+#endif
   dlg[0]=(DWORD)table;
   SetLastError(4242);
   __asm {
@@ -74,6 +130,10 @@ static void check(DWORD id,DWORD original,DWORD owner) {
               GetParent(h)==((owner || object[8])?parent:NULL),from(h)==(DWORD)dlg,
               IsWindowVisible(h));
     note(text);
+#ifdef ACTIONS
+    if (action) goto destruct;
+    commands(h);
+#endif
     __asm {
       lea ecx,dlg
       call destroy
@@ -82,12 +142,19 @@ static void check(DWORD id,DWORD original,DWORD owner) {
     wsprintfA(text,"destroy=%u live=%d detached=%d",closed,IsWindow(h),!dlg[8]);
     note(text);
   }
+#ifdef ACTIONS
+destruct:
+#endif
   __asm {
     lea ecx,dlg
     call dtor
     mov after,esp
   }
   if (before!=after) ExitProcess(7);
+#ifdef ACTIONS
+  wsprintfA(text,"dtor live=%d detached=%d",!!IsWindow(h),!dlg[8]);
+  note(text);
+#endif
 }
 
 static DWORD __fastcall init(DWORD *self) {
@@ -98,6 +165,11 @@ static DWORD __fastcall init(DWORD *self) {
   if (!parent || !(owner=from(parent))) ExitProcess(9);
   note("app");
   check(101,101,0);
+#ifdef ACTIONS
+  note("live destruction");
+  action=1;
+  check(101,101,0);
+#else
   note("extension");
   check(102,101,0);
   note("named");
@@ -114,6 +186,7 @@ static DWORD __fastcall init(DWORD *self) {
     note("missing");
     check(111,101,0);
   }
+#endif
   DestroyWindow(parent);
   note("done");
   return FALSE;

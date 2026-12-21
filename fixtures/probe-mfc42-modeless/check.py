@@ -13,15 +13,17 @@ def check(run, expected_exit):
 
 
 def main():
-    if len(sys.argv) != 3:
-        raise SystemExit("usage: python check.py MISSING_RUN FIXED_RUN")
-    missing, fixed = map(Path, sys.argv[1:])
+    if len(sys.argv) not in (3, 4) or (len(sys.argv) == 4 and sys.argv[3] != "actions"):
+        raise SystemExit("usage: python check.py MISSING_RUN FIXED_RUN [actions]")
+    missing, fixed = map(Path, sys.argv[1:3])
     check(missing, 3)
     check(fixed, 0)
     actual = (fixed / "overlay-C" / "PRB.TXT").read_bytes().splitlines()[1:]
-    expected = Path(__file__).with_name("results-win98se.txt").read_bytes().splitlines()[1:]
-    if actual != expected:
-        raise SystemExit(f"{fixed.name}: dialog results differ from Windows 98 SE")
+    cases = ["results-win98se"] if len(sys.argv) == 3 else ["actions-421", "actions-win98se"]
+    for case in cases:
+        expected = Path(__file__).with_name(f"{case}.txt").read_bytes().splitlines()[1:]
+        if actual != expected:
+            raise SystemExit(f"{fixed.name}: dialog results differ from {case}")
     print(f"Exits 3 and 0, all {len(actual)} lines after the runtime path match.")
 
 

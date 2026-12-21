@@ -23,6 +23,22 @@ sequence. A system DLL run and a longer 4.21 sequence with an extra
 dialog did not complete this optional case. No general result is
 claimed for a missing template.
 
+## Commands and destruction
+
+A second build defines ACTIONS and uses the same application template
+twice. Both Windows 98 SE runtimes use CWnd::WindowProc in slot 40
+and a command handler distinct from CCmdTarget::OnCmdMsg in slot 5.
+The helper overrides WindowProc, handles one custom message with
+return value 73 and forwards the others to CWnd::WindowProc. Clicking
+the OK button invokes OnOK. WM_CLOSE posts a Cancel command. The
+helper dispatches it and observes OnCancel. Both button overrides
+keep the window alive.
+
+An explicit DestroyWindow reaches the derived procedure for WM_DESTROY
+and WM_NCDESTROY. In the second case the object is destroyed while
+still attached. Neither message reaches that override. In both cases
+the handle is gone and the object detached after destruction.
+
 ## Repeating the checks
 
 See [control containment](../probe-mfc42-container/README.md) for
@@ -45,9 +61,19 @@ foreach ($edition in '421','win98se') {
 }
 ```
 
+For the command and destruction variant, repeat in fresh folders
+with $env:CL set to /DACTIONS during the build. Compare the logs to
+actions-421.txt and actions-win98se.txt.
+
 ## Built-in replay
 
 Use the same helper and ONE.DLL on an otherwise empty C drive.
+Use the actions/check.plan.json plan instead for the ACTIONS build,
+and append actions to the check.py arguments. The binaries' hashes
+can differ with linker timestamps. If so, copy the plan and config
+into a new folder and generate files.json there as described in
+[the array probe](../probe-mfc42-uint-array/README.md), hashing
+both prb.exe and one.dll.
 Set $exe to the executable for that build, $runs to a private work
 folder and $name to a unique label.
 
