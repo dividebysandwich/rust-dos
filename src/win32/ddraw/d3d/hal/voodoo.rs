@@ -237,6 +237,18 @@ enum Specular {
     },
 }
 
+pub(crate) fn uses_texture(d: &Device, stage: u32) -> bool {
+    let op = d.stage(stage, TSS_COLOROP);
+    let aop = d.stage(stage, TSS_ALPHAOP);
+    let color = op != TOP_DISABLE
+        && (d.stage(stage, TSS_COLORARG1) & 0xF == TA_TEXTURE
+            || d.stage(stage, TSS_COLORARG2) & 0xF == TA_TEXTURE);
+    let alpha = aop != TOP_DISABLE
+        && (d.stage(stage, TSS_ALPHAARG1) & 0xF == TA_TEXTURE
+            || d.stage(stage, TSS_ALPHAARG2) & 0xF == TA_TEXTURE);
+    color || alpha
+}
+
 /// Whether the device `d` can be drawn by the card now, and the card's
 /// state for it: None draws nothing (no card, the render target isn't
 /// in its memory or its shadow has no room, or another process has
@@ -437,24 +449,13 @@ pub fn bind(cpu: &mut Cpu, d: &Device, setup: &Setup) -> Option<Card> {
         state(cpu).surface(id)?;
         Some(id)
     };
-    let uses_texture = |stage: u32| {
-        let op = d.stage(stage, TSS_COLOROP);
-        let aop = d.stage(stage, TSS_ALPHAOP);
-        let color = op != TOP_DISABLE
-            && (d.stage(stage, TSS_COLORARG1) & 0xF == TA_TEXTURE
-                || d.stage(stage, TSS_COLORARG2) & 0xF == TA_TEXTURE);
-        let alpha = aop != TOP_DISABLE
-            && (d.stage(stage, TSS_ALPHAARG1) & 0xF == TA_TEXTURE
-                || d.stage(stage, TSS_ALPHAARG2) & 0xF == TA_TEXTURE);
-        color || alpha
-    };
-    let first = if uses_texture(0) {
+    let first = if uses_texture(d, 0) {
         texture_of(cpu, 0)
     } else {
         None
     };
     let second = if first.is_some() && tmus > 1 && d.stage(1, TSS_COLOROP) != TOP_DISABLE {
-        if uses_texture(1) {
+        if uses_texture(d, 1) {
             texture_of(cpu, 1)
         } else {
             None

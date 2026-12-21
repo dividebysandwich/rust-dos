@@ -325,10 +325,14 @@ fn setup_of(
         clip: s(RS_CLIPPING) != 0 && flags & D3DDP_DONOTCLIP == 0,
         guard_band,
         tl_depth_cut: !super::hal::transforms(kind),
+        // Both host renderers consume the same Voodoo vertices.
+        // Leave the guard band alone for draws without a texture.
         affine: d.version < 7
             && !d.opengl
             && s(RS_TEXTUREPERSPECTIVE) == 0
-            && super::hal::is_voodoo3(cpu, kind),
+            && super::hal::is_voodoo3(cpu, kind)
+            && d.textures.first().is_some_and(|&texture| texture != 0)
+            && super::hal::voodoo::uses_texture(d, 0),
         local_viewer: s(RS_LOCALVIEWER) != 0,
         cull: s(RS_CULLMODE),
         fill: s(RS_FILLMODE),

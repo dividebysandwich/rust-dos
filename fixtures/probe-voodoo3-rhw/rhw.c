@@ -115,6 +115,76 @@ static HRESULT projected(IDirect3DDevice3 *d, int cut)
         D3DFVF_LVERTEX, v, 4, D3DDP_DONOTLIGHT);
 }
 
+/* Exercise the same strip via an execute buffer on this HAL, as
+   Stratosphere does for its textured XYZRHW draws. */
+static HRESULT execute(struct target *t, const D3DTLVERTEX *v, DWORD p)
+{
+    static const GUID iid_device = {0x64108800, 0x957d, 0x11d0,
+        {0x89, 0xab, 0x00, 0xa0, 0xc9, 0x05, 0x41, 0x29}};
+    struct strip {
+        D3DTLVERTEX vertices[4];
+        D3DINSTRUCTION copy;
+        D3DPROCESSVERTICES pv;
+        D3DINSTRUCTION state;
+        D3DSTATE rs[2];
+        D3DINSTRUCTION triangles;
+        D3DTRIANGLE tri[2];
+        D3DINSTRUCTION end;
+    } *s;
+    IDirect3DDevice *d = NULL;
+    IDirect3DExecuteBuffer *buffer = NULL;
+    D3DEXECUTEBUFFERDESC desc;
+    D3DEXECUTEDATA data;
+    HRESULT hr;
+    int i;
+    hr = IDirect3DDevice3_QueryInterface(t->device, &iid_device, (void **)&d);
+    if (FAILED(hr)) return hr;
+    zero(&desc, sizeof desc);
+    desc.dwSize = sizeof desc;
+    desc.dwFlags = D3DDEB_BUFSIZE;
+    desc.dwBufferSize = sizeof *s;
+    hr = IDirect3DDevice_CreateExecuteBuffer(d, &desc, &buffer, NULL);
+    if (FAILED(hr)) goto end;
+    hr = IDirect3DExecuteBuffer_Lock(buffer, &desc);
+    if (FAILED(hr)) goto end;
+    s = desc.lpData;
+    zero(s, sizeof *s);
+    for (i = 0; i < 4; ++i) s->vertices[i] = v[i];
+    s->copy.bOpcode = D3DOP_PROCESSVERTICES;
+    s->copy.bSize = sizeof s->pv;
+    s->copy.wCount = 1;
+    s->pv.dwFlags = D3DPROCESSVERTICES_COPY;
+    s->pv.dwCount = 4;
+    s->state.bOpcode = D3DOP_STATERENDER;
+    s->state.bSize = sizeof s->rs[0];
+    s->state.wCount = 2;
+    s->rs[0].drstRenderStateType = D3DRENDERSTATE_TEXTUREMAPBLEND;
+    s->rs[0].dwArg[0] = D3DTBLEND_DECAL;
+    s->rs[1].drstRenderStateType = D3DRENDERSTATE_TEXTUREPERSPECTIVE;
+    s->rs[1].dwArg[0] = p;
+    s->triangles.bOpcode = D3DOP_TRIANGLE;
+    s->triangles.bSize = sizeof s->tri[0];
+    s->triangles.wCount = 2;
+    s->tri[0].v1 = 0; s->tri[0].v2 = 1; s->tri[0].v3 = 2;
+    s->tri[1].v1 = 2; s->tri[1].v2 = 1; s->tri[1].v3 = 3;
+    s->end.bOpcode = D3DOP_EXIT;
+    hr = IDirect3DExecuteBuffer_Unlock(buffer);
+    if (FAILED(hr)) goto end;
+    zero(&data, sizeof data);
+    data.dwSize = sizeof data;
+    data.dwVertexCount = 4;
+    data.dwInstructionOffset = sizeof s->vertices;
+    data.dwInstructionLength = sizeof *s - sizeof s->vertices;
+    hr = IDirect3DExecuteBuffer_SetExecuteData(buffer, &data);
+    if (SUCCEEDED(hr))
+        hr = IDirect3DDevice_Execute(d, buffer, (IDirect3DViewport *)t->viewport,
+                                    D3DEXECUTE_CLIPPED);
+end:
+    if (buffer) IDirect3DExecuteBuffer_Release(buffer);
+    IDirect3DDevice_Release(d);
+    return hr;
+}
+
 static void quad(struct target *t, float left, float right, int kind)
 {
     D3DTLVERTEX v[4];
@@ -131,7 +201,14 @@ static void quad(struct target *t, float left, float right, int kind)
         v[i].specular = 0xFF000000;
         v[i].tu = (i & 1) ? 0.875f : 0.625f;
         v[i].tv = (i & 2) ? 0.5f : 0.25f;
-        if (kind == 1 || kind >= 3) {
+        if (kind == 9 || kind == 10) {
+            /* The fractional positions sampled after clipping. No
+               cut and no varying W or UV in this control. */
+            v[i].tu = kind == 9 ? 0.6f : 0.85f;
+        } else if (kind == 11) {
+            /* Vertex fog goes from clear to full blue. */
+            v[i].specular = (i & 1) ? 0 : 0xFF000000;
+        } else if (kind == 1 || (kind >= 3 && kind <= 8)) {
             v[i].sx = (i & 1) ? 64.0f : -4096.0f;
             if (kind == 3) v[i].sx = (i & 1) ? 64.0f : -64.0f;
             if (kind == 4) v[i].sx = (i & 1) ? 64.0f : -8.0f;
@@ -151,7 +228,9 @@ static void quad(struct target *t, float left, float right, int kind)
     }
     hr = IDirect3DDevice3_BeginScene(t->device);
     if (SUCCEEDED(hr)) {
-        if (kind >= 7)
+        if (kind == 12 || kind == 13)
+            hr = execute(t, v, kind == 13);
+        else if (kind == 7 || kind == 8)
             hr = projected(t->device, kind == 8);
         else
             hr = IDirect3DDevice3_DrawPrimitive(t->device,
@@ -268,6 +347,28 @@ static void texture(IDirectDraw4 *dd, struct target *t)
             quad(t, 1, 4, 7);
             out += wsprintfA(out, "  projected128 ");
             quad(t, 1, 4, 8);
+            out += wsprintfA(out, "  flat153 ");
+            quad(t, 1, 1, 9);
+            out += wsprintfA(out, "  flat217 ");
+            quad(t, 1, 1, 10);
+            hr = IDirect3DDevice3_SetRenderState(
+                d, D3DRENDERSTATE_FOGCOLOR, 0x000000FF);
+            if (SUCCEEDED(hr))
+                hr = IDirect3DDevice3_SetRenderState(
+                    d, D3DRENDERSTATE_FOGENABLE, TRUE);
+            if (FAILED(hr)) goto end;
+            out += wsprintfA(out, "  fog ");
+            quad(t, 1, 4, 11);
+            out += wsprintfA(out, "  fogFlat ");
+            quad(t, 1, 1, 11);
+            IDirect3DDevice3_SetRenderState(d, D3DRENDERSTATE_FOGENABLE,
+                                           FALSE);
+            out += wsprintfA(out, "  execute ");
+            IDirect3DDevice3_SetRenderState(
+                d, D3DRENDERSTATE_TEXTUREPERSPECTIVE, !p);
+            quad(t, 1, 4, p ? 13 : 12);
+            IDirect3DDevice3_SetRenderState(
+                d, D3DRENDERSTATE_TEXTUREMAPBLEND, D3DTBLEND_MODULATE);
         }
     }
     IDirect3DDevice3_SetTexture(d, 0, NULL);

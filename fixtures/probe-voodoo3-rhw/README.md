@@ -6,7 +6,7 @@ This probe uses a Direct3D HAL on Windows 98 SE with DirectX 6.1 and the
 driver and emulated board, not a measurement of a physical board.
 
 From the x86 Visual Studio developer prompt, build with `build.cmd`.
-The release tested here had XXH3-128 `654c6e9f3d616bad009d3837b4626af9`.
+The release tested here had XXH3-128 `9dff19ab1321061705ed7cedd21d2999`.
 Use a fresh private copy of that installed system, with the working
 Direct3D HAL. From the repository root:
 
@@ -26,8 +26,27 @@ and a 16-bit desktop. Run `C:\RHW.EXE` with `--deterministic --cycles 150000
 `C:\RHW\RHW.TXT` up to `done`. The driver identification and enumerated
 device capabilities in the header will differ.
 
+From the repository root, `check.py` automates this comparison with
+`results-win98se.txt`. Give it a new private folder each time:
+
+```sh
+rust-dos-lock shared --name v3-sw -- python fixtures/probe-voodoo3-rhw/check.py \
+  --exe "$exe" --probe "$probe" "$work/sw"
+rust-dos-lock shared --name v3-gl -- python fixtures/probe-voodoo3-rhw/check.py \
+  --exe "$exe" --probe "$probe" --opengl "$work/gl"
+```
+
+Use the same probe EXE for both. The OpenGL control starts from
+power-on, at the same cycles and scale one. It verifies the active
+renderer and nonzero triangle count. There is no input or sampling
+by the host. The probe reads back each strip itself. The control
+cannot run in deterministic mode. The script fails if a point sample
+with perspective off differs from the driver. It reports differences
+in the other combinations too. See #4852 for the enabled high-RHW
+cases and #4873 for differences with linear filtering.
+
 The test draws textured strips on a 64 by 64 RGB565 surface with Z16.
-Each row reports DrawPrimitive's HRESULT and the locked pixels at
+Each row reports the draw's HRESULT and the locked pixels at
 (16,16), (48,16), (16,48), (48,48), after allowing the card to settle.
 The 256-square A1R5G5B5 texture encodes the column in red and green.
 Read point samples as the high byte of the RGB565 pixel. Linear
@@ -41,6 +60,10 @@ filtering also mixes neighboring columns.
 - With perspective on, the varying strip samples 196 and 219. The
   high and additional `rhw` rows also test reciprocal precision (#4852).
   This is separate from ignoring the disabled state (#4849).
+- `execute` submits the same varying strip through a Direct3D 1
+  execute buffer. The buffer sets the requested perspective state
+  after the device was set to the opposite value. All four filter
+  and perspective combinations match `varying` on the driver.
 - The off-screen strips span columns 0 through 256. With perspective
   off, `right128` (x from 0 to 128 and RHW from 1 to 4) samples 51
   and 153. The cut at x=64 gives u=0.8, then sampling is affine
@@ -51,3 +74,13 @@ filtering also mixes neighboring columns.
   projection matrix sets clip W to Z, with Z from 4 on the left to 1
   on the right. Their results match the pretransformed `varying` and
   `right128` strips at both settings with both texture filters.
+- The `fog` and `fogFlat` strips interpolate vertex fog from clear
+  on the left to blue on the right, with varying and constant RHW.
+  They match with texture perspective off. With it on, varying RHW
+  changes the sampled texture, while the fog still varies across it.
+- `flat153` and `flat217` put the whole strip at texture columns 153.6
+  and 217.6 respectively. Even with RHW fixed at one and no clipping,
+  linear filtering on the driver gives 991f and d91f. On rust-dos
+  these samples are 993f and d93f for either perspective setting.
+  This accounts for a one-step green difference at these fractional
+  positions in `left64`, `right128` and `projected128` too.
