@@ -145,6 +145,25 @@ that code with `if`s runs in fewer, longer blocks:
   own: otherwise each loop's code would be translated again in the block
   that leads into it.
 
+**Blocks that start inside others.** Execution comes back to the middle
+of a block's code after the interpreter ran up to a timer deadline the
+block didn't fit before, and where Windows switches back to a thread or
+an interrupt returns. A block that starts inside another block of its
+mode stops before the next place a block starts in its page
+(`Engine::stop_for`), so that such blocks divide the code between them.
+Otherwise one would start at almost every instruction of a program's
+busy code, each with up to `MAX_BLOCK` instructions of it: IGI 2's sound
+thread filled the code memory every minute or two that way (#3912).
+Only blocks whose bytes are as they were translated count, not those of
+code that other code was loaded over. A loop that goes back to the new
+block's first instruction keeps its whole code: a loop that the block
+before it runs into starts inside that block, and would otherwise leave
+its own block every time round. The code is decoded once for both: the
+block stopped is the start of the whole one, within the same limits.
+Each page keeps its block starts in order of address, so finding the
+block around a place and the next start looks only at the starts near
+it.
+
 The prologue checks that the whole block fits before the timer deadline,
 however many of its instructions run.
 

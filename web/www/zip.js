@@ -99,3 +99,19 @@ export function archiveSettings(files) {
   const conf = files.find((file) => /^[^/]+\/rust-dos\.conf$/i.test(file.path));
   return conf ? new TextDecoder().decode(conf.data) : null;
 }
+
+/// The paths of an archive's files from its top, where its rust-dos.conf
+/// is and where its [drives] paths start: without the directory that
+/// holds them all on C: (main.js `zipFiles`).
+export function pathsFromTop(files) {
+  return files.map((file) => file.path.slice(file.path.indexOf('/') + 1));
+}
+
+/// The indices of the archive's files that go to C:: all but those whose
+/// paths from the archive's top are in `taken`, the images its drives
+/// took.
+export function filesLeft(files, taken) {
+  const out = new Set(taken);
+  const paths = pathsFromTop(files);
+  return paths.flatMap((path, i) => (out.has(path) ? [] : [i]));
+}

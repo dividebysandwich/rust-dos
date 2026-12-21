@@ -49,13 +49,14 @@ it are saved every two seconds, so the last moments of writing can be
 lost if the tab is closed straight after them. Games save to C: as they
 do on a real PC, so their saved games are kept with it.
 
-When files are copied to C: from the page (dropped, *Add files*, *Add
-folder* or `?zip=`), the page asks the browser to keep its storage even
-when the disk runs short of room. Some browsers ask you first. The page
-can ask only when it is served over HTTPS or from `localhost`, and it
-doesn't ask for files a program writes, such as a game installed from a
-CD image. Without that, the browser may clear the storage of sites you
-haven't used for a while when the disk fills up.
+Once files are put on C:, by the page (dropped, *Add files*, *Add
+folder* or `?zip=`) or by a program (a game installed from a CD image),
+the page asks the browser to keep its storage even when the disk runs
+short of room. Some browsers ask you first; the page waits to ask until
+it isn't in full screen and the mouse isn't captured. The page can ask
+only when it is served over HTTPS or from `localhost`. Without that, the
+browser may clear the storage of sites you haven't used for a while
+when the disk fills up.
 
 `?persist=0` in the page address keeps C: in memory only. It starts
 empty and is gone when the page closes, and save states aren't kept
@@ -107,8 +108,10 @@ is kept by the browser.
 ### `?zip=`
 
 `?zip=URL` makes the page download a `.zip` archive and copy its files
-to C: before DOS starts. The browser fetches it, as it fetches anything
-else on the page:
+to C: before DOS starts, all but the disk and CD images that its
+`rust-dos.conf` puts in drives ([images in the
+archive](#images-in-the-archive)). The browser fetches it, as it
+fetches anything else on the page:
 
 * A relative URL is resolved against the page's address. With the page
   at `https://example.com/dos/`, `?zip=games/PQ3.zip` downloads
@@ -130,23 +133,28 @@ The page reads archives that are stored or packed with deflate, the
 usual method. It refuses other packing methods, encrypted files and
 ZIP64 archives (over 4 GB or 65,535 files).
 
-The archive is downloaded again each time the page loads, which
-includes *Restart*, *Save and restart* in *Config file* and *Erase C:
-and restart*, since they reload the page with the same address. The
-page remembers, beside C:, which files `?zip=` archives put on C:, with
-the size, time and date each one got. On the next load, a file of the
-archive is copied when C: doesn't have it, or when the file on C: still
-has the size, time and date of the last copy and the archive has
-another version of it, so a newer archive, or a second `?zip=` that
-patches the first one's files, replaces the files nobody changed. A
-file that the game or you changed since then, such as a sound set-up
-file, stays as it is, and the page says how many files it kept that
-way. So does a file on C: that no `?zip=` copy put there, unless it
-has the archive's size, time and date already. Files the game makes
-itself, such as its saved games, stay too, and so do files that a newer
-archive no longer has. A page load that finds no such record for C:,
-such as one filled before the page kept it, copies every file of its
-archives.
+The archive is downloaded again each time the page loads, which includes
+*Restart*, *Save and restart* in *Config file* and *Erase C: and
+restart*, since they reload the page with the same address. The page
+remembers, beside C:, which files `?zip=` archives put on C:, with the
+size, time and date each one got and its name in the archive. On the
+next load, a file of the archive is copied when C: doesn't have it, or
+when the file on C: still has the size, time and date of the last copy
+and the archive has another version of it, so a newer archive, or a
+second `?zip=` that patches the first one's files, replaces the files
+nobody changed. A file that the game or you changed since then, such as
+a sound set-up file, stays as it is, and the page says how many files it
+kept that way. So does a file on C: that no `?zip=` copy put there,
+unless it has the archive's size, time and date already. Files the game
+makes itself, such as its saved games, stay too, and so do files that a
+newer archive no longer has. Long names get `~N` DOS names numbered in
+the archive's order, so a newer archive that adds a name can move the
+others: next to a new `Readme again.txt`, `Readme first.txt` becomes
+`README~2.TXT`. Files nobody changed take the new names, the ones a
+first copy gives. A changed file keeps its name and its changes: if
+`README~1.TXT` was changed, it stays, and `Readme again.txt` takes the
+next free name. A page load that finds no such record for C:, such as
+one filled before the page kept it, copies every file of its archives.
 
 To get the archive's copy of a changed file back, delete the file on
 C: and reload the page, or erase C:. With `?persist=0`, or when the
@@ -204,18 +212,20 @@ file's commands run after the browser's own `[autoexec]` commands and
 the files' before it, and before `C:\AUTOEXEC.BAT` and `?run=`. An
 archive's start in its directory on C: and a `?conf=` file's in `C:\`.
 A batch file run without `CALL` ends the commands of its own file only.
-`[drives]` is ignored, since there are no host directories in a
-browser. The page shows a warning for each line it can't use, naming
-the file it is in.
+An archive's `[drives]` mounts the images in the archive ([images in
+the archive](#images-in-the-archive)). A `?conf=` file's `[drives]` is
+ignored, since there are no host directories in a browser and no
+archive to take images from. The page shows a warning for each line it
+can't use, naming the file it is in.
 
 This is the file a [game package](../GAME-PACKAGES.md#game-packages)
 has, and a package works as an archive here when its `[autoexec]` uses
 paths in the package without a drive (`CALL INSTALL.BAT`, `START`), or
 switches to C: with `C:` first. A package becomes C: in the program, and
 here it is the directory `C:\PQ3`, so a path such as `C:\START.EXE`
-misses it. Its `[drives]`, such as a CD image in the package, isn't
-mounted: insert the image in *Drives* instead. `EXIT` in its
-`[autoexec]` stops the machine before `?run=`.
+misses it. Its `[drives]` mounts the disk and CD images in the
+package, as below. `EXIT` in its `[autoexec]` stops the machine before
+`?run=`.
 
 None of these is saved. Saving in the settings window or in *Config
 file* keeps the browser's own settings, without the archive's or the
@@ -228,15 +238,54 @@ with its own settings, after the startup commands. Its settings win over
 all of the above. Profiles are made in the settings window and kept in
 the browser, so this works only for profiles made in that browser.
 
+### Images in the archive
+
+The `[drives]` of an archive's `rust-dos.conf` puts the disk and CD
+images in the archive in drives before DOS starts, so its `[autoexec]`
+can use them:
+
+```ini
+[drives]
+A=DISKS/DISK1.IMG
+D=CD/POOL.CUE
+
+[autoexec]
+D:
+INSTALL
+```
+
+The paths start at the archive's top, where its `rust-dos.conf` is,
+and match names in any case. A line takes what it takes in the
+program ([`[drives]`](../CONFIGURATION.md#drives)): a CUE sheet with
+the BIN files it names, in its folder or below it, a list of images
+that Ctrl+F4 steps through, a wildcard, and the drive types and
+options. A subchannel file beside an image with its name (`GAME.SUB`)
+is read with it. A CUE sheet with another extension than `.cue`, which
+the program reads by its contents, gets no BIN files here. The images
+are read from the downloaded archive into the emulator's memory, as an
+image picked in *Drives* is, and aren't copied to C:, nor are the
+files the sheets name. Writes to them last until the page closes or
+reloads; the next visit mounts the archive's images as they are in it.
+A line's `-overlay` and `-boot` are left out: the page starts its own
+DOS, and `BOOT` starts the system on a drive.
+
+The page leaves a line out, with a warning that names it, when it names
+a folder (`D=CD cdrom`), a path outside the archive (`../GAME.ISO` or a
+path on a computer), an image the archive doesn't have, C:, which is the
+page's own disk, a drive that an earlier `?zip=` archive's image is in,
+or the drive of a directory on the server (`?dir=`). A drive that can't
+be mounted, such as a CUE sheet whose BIN file is missing, is left out
+with the error, and its files are copied to C:.
+
 ### Directories on the server
 
 `?dir=URL` mounts a directory on the web server as a read-only drive,
-the next free one from D: on. `?dir=E:URL` names the drive. Nothing is
-copied to C:, and the game doesn't have to fit there: a file is
-downloaded the first time a program opens it, and stays in memory until
-the page closes. Listing the drive downloads nothing. `?dir=` can be
-given more than once, and the drives are there before the `[autoexec]`
-commands and `?run=` run:
+the next free one from D: on that no archive's `[drives]` names.
+`?dir=E:URL` names the drive. Nothing is copied to C:, and the game
+doesn't have to fit there: a file is downloaded the first time a program
+opens it, and stays in memory until the page closes. Listing the drive
+downloads nothing. `?dir=` can be given more than once, and the drives
+are there before the `[autoexec]` commands and `?run=` run:
 
 ```
 ?dir=games/PQ3/&run=d:&run=pq3

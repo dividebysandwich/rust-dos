@@ -127,7 +127,7 @@ running in the machine.
 
 | Key | Action |
 |---|---|
-| Ctrl+Shift+H | Pause, and show the hotkeys as they are bound now, in groups (save states, the settings window, screenshots and recording, sound, time, speed, the window and mouse, and more). Any key, click or gamepad button closes the list and resumes, and doesn't reach the program; Ctrl, Alt and Shift alone don't. Opened during Alt+Pause's pause or the pause after rewinding, closing it goes back to that pause |
+| Ctrl+Shift+H | Pause, and show the hotkeys as they are bound now: the list's own key and the settings window's on top, then the rest in groups (save states, screenshots and recording, sound, time, speed, the window and mouse, and more). Any key, click or gamepad button closes the list and resumes, and doesn't reach the program; Ctrl, Alt and Shift alone don't. Opened during Alt+Pause's pause or the pause after rewinding, closing it goes back to that pause |
 | Ctrl+F12 | Open or close the [settings window](CONFIGURATION.md#settings-window) |
 | Right mouse button (held still for 1.5 s) | Open the settings window without a keyboard (`mouse_menu_hold`) |
 | Gamepad Select+Start (held for 1 s) | Open or close the settings window with a gamepad (`pad_menu_hold`); in it, the D-pad moves, the right face button chooses, the bottom one goes back, L and R change the page |
@@ -145,7 +145,7 @@ running in the machine.
 | Ctrl+F4 | Put the next disk in the drives mounted from lists of images |
 | Alt+Pause | Pause the machine, and resume it |
 | Alt+F12 (held) | Fast forward: the machine runs up to eight times as fast, without sound |
-| Alt+F11 (held) | Rewind: go back in time, from the game's speed up to ten times it while held, then pause until the next key, click or button (with `rewind=true`) |
+| Alt+F11 (held) | Rewind: go back in time, from the game's speed up to ten times it while held, then pause until the next key, click or button (with `rewind=true`). In the pause, Alt+F11 or Left (arrow key, d-pad, left stick) steps back a state and Right steps forward one, up to where rewinding started |
 | Ctrl+F11 | Slow the CPU down by a tenth (from `max`, from the speed it reached) |
 | Ctrl+Shift+F11 | Speed the CPU up by a tenth |
 | Ctrl+F8 | Turn the sound off and on (in the browser, the page's Sound button) |
@@ -346,8 +346,11 @@ address names them, then `?section.key=value`, each winning over the
 ones before. Each file's `[autoexec]` commands run after the saved ones
 and before `C:\AUTOEXEC.BAT`, an archive's starting in its directory on
 C:, so a `keen.zip` with `keen1` in its `[autoexec]` starts the game
-with `?zip=games/keen.zip` alone. Their `[drives]` is ignored. See
-[web/README.md](web/README.md#settings-for-a-game).
+with `?zip=games/keen.zip` alone. An archive's `[drives]` puts the
+disk and CD images in the archive in drives, which aren't copied to C:
+(`D=CD/POOL.CUE`, paths from the archive's top); folders and paths
+outside the archive are left out, and so is a `?conf=` file's
+`[drives]`. See [web/README.md](web/README.md#settings-for-a-game).
 
 ## As a libretro core
 

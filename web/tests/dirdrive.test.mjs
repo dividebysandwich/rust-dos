@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { assignDrives, bytesOfText, dirLabel, downloadNow, fileUrl, parseDirParam } from '../www/dirdrive.js';
+import { assignDrives, bytesOfText, dirLabel, downloadNow, drivesNamedIn, fileUrl, parseDirParam } from '../www/dirdrive.js';
 
 const page = 'https://example.com/dos/?dir=games/PQ3';
 
@@ -102,4 +102,10 @@ test('a marked file from a server without parts of files is refused, not changed
   const warnings = [];
   assert.equal(downloadNow('x', file.length, (w) => warnings.push(w), server(file, false).request), null);
   assert.match(warnings[0], /byte order mark/);
+});
+
+test("the letters an archive's [drives] names are kept from ?dir=", () => {
+  const conf = '[sound]\nD=1\n[drives]\nd=CD/GAME.CUE\nF: = DISK.IMG\n# G=old\n2=HDD.IMG\n[autoexec]\nE=x\n';
+  assert.deepEqual([...drivesNamedIn(conf)].sort(), [3, 5]);
+  assert.deepEqual(assignDrives([{}, {}], new Set([2, 25, ...drivesNamedIn(conf)])), [4, 6]);
 });

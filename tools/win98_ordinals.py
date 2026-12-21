@@ -36,6 +36,9 @@ DLLS = [
     "SETUPAPI.DLL", "SHDOCVW.DLL", "SHELL32.DLL", "SHFOLDER.DLL",
     "SHLWAPI.DLL", "TAPI32.DLL", "USER32.DLL", "VERSION.DLL", "WININET.DLL", "WINMM.DLL",
     "WINSPOOL.DRV", "WINTRUST.DLL", "WNASPI32.DLL", "WOW32.DLL", "WS2_32.DLL", "WSOCK32.DLL",
+    # A file of forwarders to MSVCRT.DLL (src/win32/forwarders.rs), which
+    # exports what its list names under the list's ordinals.
+    "MSVCIRT.DLL",
 ]
 
 

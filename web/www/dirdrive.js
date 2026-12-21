@@ -51,6 +51,25 @@ export function dirLabel(url) {
   return name.replace(/[^A-Za-z0-9 _\-!#$%&'()@^{}~]/g, '').slice(0, 11).trim().toUpperCase();
 }
 
+/// The drives (0 is A:) that the [drives] section of the rust-dos.conf
+/// text `text` names by letter, as a Set.
+export function drivesNamedIn(text) {
+  const named = new Set();
+  let inDrives = false;
+  for (const line of text.split(/\r?\n/)) {
+    const section = /^\s*\[([^\]]*)\]/.exec(line);
+    if (section) {
+      inDrives = section[1].trim().toLowerCase() === 'drives';
+      continue;
+    }
+    const key = inDrives && /^\s*([A-Za-z]):?\s*=/.exec(line);
+    if (key) {
+      named.add(key[1].toUpperCase().charCodeAt(0) - 65);
+    }
+  }
+  return named;
+}
+
 /// The drives the ?dir= values `wanted` ([{drive}], drive undefined for
 /// any) get, in order: each named one its own, the others the first free
 /// letters from D: on that no drive in `taken` (a Set) has and no other
