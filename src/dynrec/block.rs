@@ -483,6 +483,13 @@ impl BlockData {
         now[from..] == self.bytes[from..len]
     }
 
+    /// Whether the block's bytes are still what was translated, but for
+    /// the watched ones: no write reached its chunks since they were last
+    /// found so, or the bytes compare equal.
+    pub fn current(&self, ram: &[u8], page_gen: &[u32]) -> bool {
+        self.gens_now(page_gen) == self.gen_sum || self.unchanged_from(ram, 0)
+    }
+
     /// Whether instruction `ix` reads its watched immediate from RAM.
     pub fn live_imm(&self, ix: usize) -> bool {
         self.live_imms.get(ix).copied().unwrap_or(false)

@@ -154,9 +154,11 @@ mode stops before the next place a block starts in its page
 Otherwise one would start at almost every instruction of a program's
 busy code, each with up to `MAX_BLOCK` instructions of it: IGI 2's sound
 thread filled the code memory every minute or two that way (#3912).
-A loop that goes back to the new block's first instruction keeps its
-whole code: a loop that the block before it runs into starts inside
-that block, and would otherwise leave its own block every time round.
+Only blocks whose bytes are as they were translated count, not those of
+code that other code was loaded over. A loop that goes back to the new
+block's first instruction keeps its whole code: a loop that the block
+before it runs into starts inside that block, and would otherwise leave
+its own block every time round.
 
 The prologue checks that the whole block fits before the timer deadline,
 however many of its instructions run.

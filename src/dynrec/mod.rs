@@ -688,7 +688,11 @@ mod engine {
             let next = if backend::TAIL { Self::next_page(cpu, at) } else { None };
             let ram = cpu.bus.ram();
             let page_gen = &cpu.bus.page_gen;
-            let stop = if single { None } else { self.stop_for(key) };
+            let stop = if single {
+                None
+            } else {
+                self.stop_for(key, ram, page_gen)
+            };
             let mut data =
                 BlockData::build(at, ram, page_gen, max, pokes, backend::TAIL, next, stop, side)?;
             // 16-bit code with 32-bit operands or addresses was written
@@ -837,9 +841,13 @@ mod engine {
         /// or two, and threw all the blocks away (#3912). Stopped at the
         /// next block, such blocks divide the code between them instead.
         ///
-        /// A loop that goes back to the new block's first instruction keeps
-        /// its whole code (`BlockData::build`).
-        fn stop_for(&self, key: Key) -> Option<u32> {
+        /// Only blocks whose bytes are as translated count
+        /// (`BlockData::current`). The blocks of code that other code was
+        /// loaded over stay until they run again or all blocks are thrown
+        /// away, and the new code would be cut where they started. A loop
+        /// that goes back to the new block's first instruction keeps its
+        /// whole code (`BlockData::build`).
+        fn stop_for(&self, key: Key, ram: &[u8], page_gen: &[u32]) -> Option<u32> {
             let (mut inside, mut next) = (false, None::<u32>);
             for &index in self.starts.get(&(key.phys >> 12))? {
                 let Some(block) = &self.blocks[index as usize] else { continue };
@@ -848,11 +856,17 @@ mod engine {
                 }
                 let start = block.key.phys;
                 // SAFETY: owned by the block, which is live.
-                let len = unsafe { block.data.as_ref() }.len;
-                if start < key.phys && key.phys - start < len {
-                    inside = true;
-                } else if start > key.phys {
-                    next = Some(next.map_or(start, |n| n.min(start)));
+                let data = unsafe { block.data.as_ref() };
+                let around = start < key.phys && key.phys - start < data.len;
+                let sooner = start > key.phys && next.is_none_or(|n| start < n);
+                // (The bytes are compared only where they change the
+                // answer.)
+                if ((around && !inside) || sooner) && data.current(ram, page_gen) {
+                    if around {
+                        inside = true;
+                    } else {
+                        next = Some(start);
+                    }
                 }
             }
             if inside { next } else { None }

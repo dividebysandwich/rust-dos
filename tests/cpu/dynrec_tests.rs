@@ -3554,6 +3554,51 @@ fn a_loop_that_the_block_before_it_runs_into_runs_in_one_block() {
 }
 
 #[test]
+fn code_copied_over_old_code_isnt_cut_where_the_old_blocks_started() {
+    // A function of 20 NOPs in another page is called at its start and
+    // 10 bytes in, which get blocks. Then 30 INC EBX and a RET are copied
+    // over it and called 5 bytes in: inside the old block at the start,
+    // with the other old block's start on an instruction of the new code.
+    // Neither old block's code is there any more, and the new block runs
+    // to the RET. Cut where the old block started, it would run into
+    // that block, find it stale and translate the code again.
+    let f = CODE + 0x1000;
+    let (mut a, mut b) = twins(|rig| {
+        let mut code = vec![0x43u8; 30]; // inc ebx
+        code.push(0xC3); // ret
+        rig.load(DATA, &code);
+        rig.load(
+            f,
+            &asm32(f, |a| {
+                for _ in 0..20 {
+                    a.nop()?;
+                }
+                a.ret()
+            }),
+        );
+        rig.load(
+            CODE,
+            &asm32(CODE, |a| {
+                a.xor(ebx, ebx)?;
+                a.call(f as u64)?;
+                a.call(f as u64 + 10)?;
+                a.mov(esi, DATA)?;
+                a.mov(edi, f)?;
+                a.mov(ecx, 31u32)?;
+                a.rep().movsb()?;
+                a.call(f as u64 + 5)?;
+                a.hlt()
+            }),
+        );
+    });
+    let stats = run_both(&mut a, &mut b);
+    assert_eq!(b.cpu.ebx(), 25);
+    if AVAILABLE {
+        assert_eq!(stats.stale, 0, "{:?}", stats);
+    }
+}
+
+#[test]
 fn translated_stack_operations_that_fault_leave_the_stack_pointer_as_it_was() {
     // After a few instructions in the block: POP into memory past DS's
     // limit, PUSH of memory there, ENTER with a frame past SS's limit
