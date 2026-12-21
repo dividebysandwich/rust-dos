@@ -1,0 +1,40 @@
+loaded=C:\WINDOWS\SYSTEM\MFC42.DLL
+names ctor=0 dtor=0 resize=0
+self=1 shared table=1 empty=1
+class=CUIntArray size=20 schema=65535 factory=0
+descriptor ordinal=1943 names=0
+base object=1
+kind self=1 object=1 other=0 next=0
+size=0 step=0 capacity=0 data=null errors=0 table=1
+size=1 step=0 capacity=1 data=new errors=0 table=1
+size=2 step=0 capacity=5 data=new errors=0 table=1
+size=1 step=0 capacity=5 data=same errors=0 table=1
+size=2 step=0 capacity=5 data=same errors=0 table=1
+size=2 step=7 capacity=5 data=same errors=0 table=1
+size=6 step=7 capacity=12 data=new errors=0 table=1
+size=0 step=7 capacity=0 data=null errors=0 table=1
+size=80 step=0 capacity=80 data=new errors=0 table=1
+size=81 step=0 capacity=90 data=new errors=0 table=1
+size=0 step=0 capacity=0 data=null errors=0 table=1
+size=100 step=0 capacity=100 data=new errors=0 table=1
+size=3 step=0 capacity=100 data=same errors=0 table=1
+size=101 step=0 capacity=104 data=new errors=0 table=1
+size=9200 step=0 capacity=9200 data=new errors=0 table=1
+size=9201 step=0 capacity=10224 data=new errors=0 table=1
+size=0 step=0 capacity=0 data=null errors=0 table=1
+size=64 step=0 capacity=64 data=new errors=0 table=1
+size=128 step=0 capacity=128 data=new errors=0 table=1
+growth control=1 reused=1
+size=0 step=0 capacity=0 data=null errors=0 table=1
+clear control=1 reused=1
+live arrays: distinct tables, uint=1943 object=1870
+same final table as CObArray=1
+size=64 step=3 capacity=64 data=new errors=0 table=1
+dtor control=1 reused=1 final table=1
+data=1 size=64 capacity=64 step=3
+size=64 step=0 capacity=64 data=new errors=0 table=1
+flag=0 self=1 control=1 buffer reuse=1 object reuse=0
+final table=1 data=1 size=64 capacity=64 step=0
+size=64 step=0 capacity=64 data=new errors=0 table=1
+flag=1 self=1 control=1 buffer reuse=1 object reuse=1
+done
