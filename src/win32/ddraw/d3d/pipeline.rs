@@ -572,6 +572,9 @@ pub struct Setup {
     /// other cards limit a depth to their range, so for them the
     /// pipeline cuts.
     pub tl_depth_cut: bool,
+    /// The Voodoo3 HAL interpolates texture coordinates linearly
+    /// between the vertices that survive viewport clipping.
+    pub affine: bool,
     /// D3DRENDERSTATE_LOCALVIEWER, for the texture coordinates made
     /// of a reflection: the line of sight they throw back is the one
     /// to the vertex with it, and straight ahead without, whether the
@@ -619,6 +622,7 @@ impl Default for Setup {
             clip: true,
             guard_band: super::hal::voodoo::VERTEX_BAND,
             tl_depth_cut: true,
+            affine: false,
             local_viewer: true,
             cull: CULL_CCW,
             fill: 3,
@@ -914,9 +918,9 @@ impl Processed {
         // they are, come from the straight line. Cut straight, the
         // coordinates of a floor whose near corners lie far past the
         // guard band stretch across what is left of it (Omikron, #280).
-        // The HAL draws every texture in perspective, whatever
-        // D3DRENDERSTATE_TEXTUREPERSPECTIVE says; a cut has to follow it
-        // if it ever draws one without (#838).
+        // A Voodoo3 cuts in perspective even with TEXTUREPERSPECTIVE
+        // off. Only interpolation between the cuts is then affine
+        // (fixtures/probe-voodoo3-rhw).
         let rhw = [self.rhw, o.rhw];
         let perspective = self.tl && o.tl && rhw.iter().all(|w| w.is_finite() && *w > 0.0);
         for i in 0..8 {
@@ -1553,7 +1557,17 @@ type Planes = FixedVec<Plane, MAX_PLANES>;
 /// depth to its range (`Setup::tl_depth_cut`).
 fn clip_planes(setup: &Setup, tl: bool) -> Planes {
     let mut planes = Planes::new(Plane::User(0));
-    let band = setup.guard_band;
+    let mut band = setup.guard_band;
+    // With affine sampling the cut itself matters: stretching
+    // from the original off-screen vertex and then scissoring
+    // misses the perspective correction at the viewport edge.
+    if setup.affine && setup.clip {
+        let m = &setup.view_map;
+        band[0] = band[0].max(m.ox + m.bounds[0] * m.sx);
+        band[1] = band[1].max(m.oy - m.bounds[3] * m.sy);
+        band[2] = band[2].min(m.ox + m.bounds[1] * m.sx);
+        band[3] = band[3].min(m.oy - m.bounds[2] * m.sy);
+    }
     if tl {
         if setup.clip && setup.tl_depth_cut {
             planes.push(Plane::Above(2, 0.0));
@@ -2889,6 +2903,44 @@ mod tests {
                 .count();
             assert_eq!(shared, 2, "{n}");
         }
+    }
+
+    #[test]
+    fn affine_sampling_starts_at_a_perspective_correct_viewport_cut() {
+        let corner = |x: f32, y: f32, z: f32, rhw: f32, u: f32| {
+            let mut p = Processed {
+                clip: [x, y, z, 1.0],
+                rhw,
+                tl: true,
+                ..Processed::default()
+            };
+            p.tex[0] = [u, 1.0 - u, 0.0, 0.0];
+            p
+        };
+        let verts = [
+            corner(0.0, 0.0, 0.25, 1.0, 0.0),
+            corner(32.0, 0.0, 0.75, 4.0, 1.0),
+            corner(0.0, 32.0, 0.25, 1.0, 0.0),
+        ];
+        let setup = Setup {
+            cull: CULL_NONE,
+            view_map: ViewMap::dx7(0, 0, 16, 64, 0.0, 1.0),
+            affine: true,
+            clip: true,
+            ..Setup::default()
+        };
+        let mut r = Recorder::default();
+        let mut prims = assemble(TRIANGLELIST, &[0, 1, 2]).unwrap();
+        prims.extend(assemble(LINELIST, &[0, 1]).unwrap());
+        draw(&setup, &verts, &prims, &mut r);
+        let check = |v: &ScreenVertex| {
+            assert!(near(v.tex[0][0], 0.8), "{v:?}");
+            assert!(near(v.tex[0][1], 0.2), "{v:?}");
+            assert_eq!((v.rhw, v.z), (2.5, 0.5));
+        };
+        check(&r.lines[0][1]);
+        let cut = r.triangles.iter().flatten().find(|v| v.x == 16.0 && v.y == 0.0);
+        check(cut.expect("triangle cut on the shared edge"));
     }
 
     #[test]

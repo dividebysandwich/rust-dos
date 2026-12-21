@@ -1,0 +1,106 @@
+GetVersion c0000a04
+DirectDrawCreate 00000000
+GetDeviceIdentifier 00000000 driver "3dfx32v3.dll" "3dfx Voodoo3"
+device "RGB Emulation" hel texcaps 000000df texblend 000000cf alphacmp 000000ff
+device "Direct3D HAL" hal texcaps 0000008f texblend 000000ff alphacmp 000000ff
+SetCooperativeLevel 00000000
+SetDisplayMode 00000000
+== HAL
+target CreateSurface 00000000
+Z16 00000000
+CreateDevice 00000000
+texture 00000000
+SetTexture 00000000
+linear=0 persp=0 00000000
+  low 00000000 b01f d01f b01f d01f
+  high 00000000 b01f d01f b01f d01f
+  varying 00000000 b01f d01f b01f d01f
+  cut 00000000 a01f e01f a01f e01f
+  depth 00000000 b01f d01f b01f d01f
+  left64 00000000 d91f f31f d91f f31f
+  left8 00000000 801f d53f 801f d53f
+  right128 00000000 331f 991f 331f 991f
+  right4096 00000000 201f 601f 201f 601f
+  rhw128 00000000 b01f d01f b01f d01f
+  rhw512 00000000 b01f d01f b01f d01f
+  rhw1024 00000000 b01f d01f b01f d01f
+  rhw1800 00000000 b01f d01f b01f d01f
+  rhw2048 00000000 b01f d01f b01f d01f
+  rhw2432 00000000 b01f d01f b01f d01f
+  rhw3072 00000000 b01f d01f b01f d01f
+  rhw4096 00000000 b01f d01f b01f d01f
+  rhw8192 00000000 b01f d01f b01f d01f
+  rhw512to2048 00000000 b01f d01f b01f d01f
+  rhw2048to512 00000000 b01f d01f b01f d01f
+  projected 00000000 b01f d01f b01f d01f
+  projected128 00000000 331f 991f 331f 991f
+linear=0 persp=1 00000000
+  low 00000000 b01f d01f b01f d01f
+  high 00000000 af3f cf3f af3f cf3f
+  varying 00000000 c43f db1f c43f db1f
+  cut 00000000 921f cd3f 921f cd3f
+  depth 00000000 c43f db1f c43f db1f
+  left64 00000000 de3f f73f de3f f73f
+  left8 00000000 aa1f ee3f aa1f ee3f
+  right128 00000000 5d3f b43f 5d3f b43f
+  right4096 00000000 331f 6e3f 331f 6e3f
+  rhw128 00000000 b01f d01f b01f d01f
+  rhw512 00000000 b01f d01f b01f d01f
+  rhw1024 00000000 b01f d01f b01f d01f
+  rhw1800 00000000 ae3f cd3f ae3f cd3f
+  rhw2048 00000000 b01f d01f b01f d01f
+  rhw2432 00000000 a91f c81f a91f c81f
+  rhw3072 00000000 ad3f cc3f ad3f cc3f
+  rhw4096 00000000 b01f d01f b01f d01f
+  rhw8192 00000000 b01f d01f b01f d01f
+  rhw512to2048 00000000 c43f d81f c43f d81f
+  rhw2048to512 00000000 a31f bb1f a31f bb1f
+  projected 00000000 c43f db1f c43f db1f
+  projected128 00000000 5d3f b43f 5d3f b43f
+linear=1 persp=0 00000000
+  low 00000000 b39f d39f b39f d39f
+  high 00000000 b39f d39f b39f d39f
+  varying 00000000 b39f d39f b39f d39f
+  cut 00000000 a39f e39f a39f e39f
+  depth 00000000 b39f d39f b39f d39f
+  left64 00000000 d91f f2df d91f f2df
+  left8 00000000 7b9f d4ff 7b9f d4ff
+  right128 00000000 32df 991f 32df 991f
+  right4096 00000000 19df 605f 19df 605f
+  rhw128 00000000 b39f d39f b39f d39f
+  rhw512 00000000 b39f d39f b39f d39f
+  rhw1024 00000000 b39f d39f b39f d39f
+  rhw1800 00000000 b39f d39f b39f d39f
+  rhw2048 00000000 b39f d39f b39f d39f
+  rhw2432 00000000 b39f d39f b39f d39f
+  rhw3072 00000000 b39f d39f b39f d39f
+  rhw4096 00000000 b39f d39f b39f d39f
+  rhw8192 00000000 b39f d39f b39f d39f
+  rhw512to2048 00000000 b39f d39f b39f d39f
+  rhw2048to512 00000000 b39f d39f b39f d39f
+  projected 00000000 b39f d39f b39f d39f
+  projected128 00000000 32df 991f 32df 991f
+linear=1 persp=1 00000000
+  low 00000000 b39f d39f b39f d39f
+  high 00000000 addf cddf addf cddf
+  varying 00000000 c43f dabf c43f dabf
+  cut 00000000 921f ccff 921f ccff
+  depth 00000000 c43f dabf c43f dabf
+  left64 00000000 de5f f6df de5f f6df
+  left8 00000000 aa3f ee9f aa3f ee9f
+  right128 00000000 5cbf b45f 5cbf b45f
+  right4096 00000000 32ff 6e1f 32ff 6e1f
+  rhw128 00000000 b39f d39f b39f d39f
+  rhw512 00000000 b39f d39f b39f d39f
+  rhw1024 00000000 b39f d39f b39f d39f
+  rhw1800 00000000 adbf cd5f adbf cd5f
+  rhw2048 00000000 b39f d39f b39f d39f
+  rhw2432 00000000 a95f c83f a95f c83f
+  rhw3072 00000000 acff cc7f acff cc7f
+  rhw4096 00000000 b39f d39f b39f d39f
+  rhw8192 00000000 b39f d39f b39f d39f
+  rhw512to2048 00000000 c3df d87f c3df d87f
+  rhw2048to512 00000000 a2ff babf a2ff babf
+  projected 00000000 c43f dabf c43f dabf
+  projected128 00000000 5cbf b45f 5cbf b45f
+done

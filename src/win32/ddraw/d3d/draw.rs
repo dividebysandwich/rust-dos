@@ -13,8 +13,8 @@ use super::device::{
     RS_COLORVERTEX, RS_CULLMODE, RS_DIFFUSEMATERIALSOURCE, RS_EMISSIVEMATERIALSOURCE, RS_FILLMODE,
     RS_FOGDENSITY, RS_FOGENABLE, RS_FOGEND, RS_FOGSTART, RS_FOGTABLEMODE, RS_FOGVERTEXMODE,
     RS_LIGHTING, RS_LOCALVIEWER, RS_NORMALIZENORMALS, RS_SHADEMODE, RS_SPECULARENABLE,
-    RS_SPECULARMATERIALSOURCE, TSS_TEXCOORDINDEX, TSS_TEXTURETRANSFORMFLAGS, device_of, get,
-    version,
+    RS_SPECULARMATERIALSOURCE, RS_TEXTUREPERSPECTIVE, TSS_TEXCOORDINDEX, TSS_TEXTURETRANSFORMFLAGS,
+    device_of, get, version,
 };
 use super::hal::Source;
 use super::pipeline::{
@@ -325,6 +325,10 @@ fn setup_of(
         clip: s(RS_CLIPPING) != 0 && flags & D3DDP_DONOTCLIP == 0,
         guard_band,
         tl_depth_cut: !super::hal::transforms(kind),
+        affine: d.version < 7
+            && !d.opengl
+            && s(RS_TEXTUREPERSPECTIVE) == 0
+            && super::hal::is_voodoo3(cpu, kind),
         local_viewer: s(RS_LOCALVIEWER) != 0,
         cull: s(RS_CULLMODE),
         fill: s(RS_FILLMODE),
