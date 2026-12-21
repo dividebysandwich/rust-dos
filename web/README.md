@@ -138,10 +138,10 @@ is kept by the browser.
 
 ### `?zip=`
 
-`?zip=URL` makes the page download a `.zip` archive and copy its files
-to C: before DOS starts, all but the disk and CD images that go in
-drives: those its `rust-dos.conf` names, or without that, its one disk
-or CD image ([images in the archive](#images-in-the-archive)). The
+`?zip=URL` makes the page download a zip or 7z archive and copy its
+files to C: before DOS starts, all but the disk and CD images that go
+in drives: those its `rust-dos.conf` names, or without that, its one
+disk or CD image ([images in the archive](#images-in-the-archive)). The
 browser fetches it, as it fetches anything else on the page:
 
 * A relative URL is resolved against the page's address. With the page
@@ -160,8 +160,8 @@ directory, which then goes on C: as it is. Names are made into DOS
 names: `Police Quest 3.zip` goes in `C:\POLICE~1`, so `?run=` has to use
 that name. A short archive name with no spaces avoids this.
 
-The page reads archives that are stored or packed with deflate, the
-usual method. It refuses other packing methods, encrypted files and
+The page reads zip archives that are stored or packed with deflate,
+the usual method. It refuses other packing methods, encrypted files and
 ZIP64 archives (over 4 GB or 65,535 files).
 
 The archive is downloaded again each time the page loads, which includes
@@ -202,6 +202,32 @@ to `C:\KEEN` whatever the archive is called. An archive with its files
 at its top goes to a directory named after the archive, so a new archive
 name puts the new version in a new directory: keep the name,
 `?disk=keen&zip=games/1.5/keen.zip`, or put the files in one directory.
+
+#### Zip or 7z
+
+`?zip=` takes 7z archives too, and so do archives dropped on the page
+or picked with *Add files*. The page tells the two kinds apart by their
+first bytes, whatever the name says: if `game.zip` is a 7z archive, or
+a name ends in none of `.zip`, `.dosz` (a zip) and `.7z`, the page
+reads it as what it is and says so in a notice. A zip with other bytes
+in front of it, such as a self-extracting program, is read as a zip. A
+7z that would unpack to more than 3 GB, with the archive itself, is
+refused. A dropped file is taken as an archive only when its name ends
+in `.zip` or `.7z`; any other dropped file is copied to C: as it is.
+
+Zip is the format to choose. A 7z archive of a game's CD image is 5 to
+18% smaller than a zip of it (both packed with 7-Zip's highest setting,
+`-mx9`), but it takes 2.5 to 4 times as long to unpack, and the page
+unpacks it all before DOS starts. The browser unpacks a zip with its own
+decompressor; a 7z is unpacked by the emulator's code, during which the
+page doesn't respond. Bureau 13 with its CD image, in Chrome on a
+desktop PC: the 394 MB zip was ready about 5 s after the page opened,
+the 325 MB 7z took 15 s to unpack. The 7z also needs the archive and
+all its files in memory at once: the emulator took 904 MB of memory for
+the 7z and 579 MB for the zip. A 7z pays off only when your players'
+downloads are slow enough that the smaller download saves more time
+than the unpacking costs. These numbers will be measured again as the
+7z decoder gets faster.
 
 ### Starting the game
 
