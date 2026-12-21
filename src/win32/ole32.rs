@@ -690,6 +690,16 @@ fn co_get_class_object(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 /// A DLL's DllGetClassObject(clsid, iid, out), for its classes alone: the
 /// DLL `dll`, as `stubs::DLLS` names it. Needs no CoInitialize.
 pub fn dll_get_class_object(cpu: &mut Cpu, dll: &str, args: &[u32]) -> u32 {
+    dll_get_class_object_of(cpu, args, |class| class.dll == dll)
+}
+
+/// DllGetClassObject(clsid, iid, out) of a DLL whose classes are those
+/// of `com::CLASSES` that `owns` gives.
+pub fn dll_get_class_object_of(
+    cpu: &mut Cpu,
+    args: &[u32],
+    owns: impl Fn(&com::Class) -> bool,
+) -> u32 {
     let [clsid, iid, out] = args[..] else {
         return E_INVALIDARG;
     };
@@ -701,7 +711,7 @@ pub fn dll_get_class_object(cpu: &mut Cpu, dll: &str, args: &[u32]) -> u32 {
         return E_INVALIDARG;
     };
     match com::find_class(&clsid) {
-        Some((index, class)) if class.dll == dll => new_factory(cpu, index, &iid, out),
+        Some((index, class)) if owns(class) => new_factory(cpu, index, &iid, out),
         _ => CLASS_E_CLASSNOTAVAILABLE,
     }
 }
@@ -709,7 +719,7 @@ pub fn dll_get_class_object(cpu: &mut Cpu, dll: &str, args: &[u32]) -> u32 {
 /// A class factory of the class at `index` of `com::CLASSES`, given as
 /// the interface `iid` at `out`. Its block keeps its reference count
 /// after the header.
-fn new_factory(cpu: &mut Cpu, index: usize, iid: &Guid, out: u32) -> u32 {
+pub(crate) fn new_factory(cpu: &mut Cpu, index: usize, iid: &Guid, out: u32) -> u32 {
     if *iid != IID_ICLASSFACTORY && *iid != IID_IUNKNOWN {
         return E_NOINTERFACE;
     }
@@ -784,6 +794,12 @@ fn factory_create_instance(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if out == 0 {
         return Some(E_POINTER);
     }
+    // The NAT helpers' factories leave the out pointer as it was when
+    // they refuse an outer object, without calling it, as Windows 98 SE's
+    // DirectX 9.0c does (fixtures/probe-dpnh-win98, the third round).
+    if outer != 0 && is_nat_factory(index) {
+        return Some(CLASS_E_NOAGGREGATION);
+    }
     com::write_out(cpu, out, 0);
     if outer != 0 {
         return Some(CLASS_E_NOAGGREGATION);
@@ -792,6 +808,12 @@ fn factory_create_instance(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         return Some(E_INVALIDARG);
     };
     Some(create(cpu, index, &iid, out))
+}
+
+/// Whether the class at `index` of `com::CLASSES` is one of DirectPlay
+/// 8's NAT helpers' (dpnet/nathelp.rs).
+fn is_nat_factory(index: usize) -> bool {
+    com::class_at(index).is_some_and(|c| super::dpnet::nathelp::is_nat_class(&c.clsid))
 }
 
 /// Make an object of the class at `index` of `com::CLASSES`, given as
@@ -814,7 +836,18 @@ fn create(cpu: &mut Cpu, index: usize, iid: &Guid, out: u32) -> u32 {
     result
 }
 
-fn factory_lock_server(_: &mut Cpu, _: &[u32]) -> Option<u32> {
+/// IClassFactory::LockServer(this, lock): S_OK. The NAT helpers'
+/// factories give CO_E_NOTINITIALIZED in a thread that hasn't initialized
+/// COM, as Windows 98 SE's DirectX 9.0c does (fixtures/probe-dpnh-win98,
+/// the third round); a lock doesn't change their DllCanUnloadNow there.
+fn factory_lock_server(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let nat = args
+        .first()
+        .and_then(|&this| factory(cpu, this))
+        .is_some_and(is_nat_factory);
+    if nat && !compobj::initialized(cpu) {
+        return Some(CO_E_NOTINITIALIZED);
+    }
     Some(S_OK)
 }
 

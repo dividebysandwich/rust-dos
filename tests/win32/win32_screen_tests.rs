@@ -5182,6 +5182,86 @@ const SWP_NOZORDER: u32 = 0x0004;
 const SWP_NOACTIVATE: u32 = 0x0010;
 const PM_NOREMOVE: u32 = 0;
 
+/// A popup created at the signed boundary gets an empty client area:
+/// DefWindowProc sees its wrapped far edges in WM_NCCALCSIZE, just
+/// as GetWindowRect does (fixtures/probe-window-position/calc.c).
+#[test]
+fn creation_uses_signed_screen_edges_to_calculate_the_client() {
+    const APIS: (&str, &[&str]) = ("USER32.DLL", &["CreateWindowExA", "GetClientRect"]);
+    let mut d = data();
+    put(&mut d, CLASS, b"Static\0");
+    let (program, data) = program(&[APIS], &d, |a, l| {
+        let mut c = Calls { next: 0 };
+        let i = Arg::I;
+        for (x, y, result, rect) in [
+            (10, 20, 0, 0),
+            (32767, 32767, 8, 16),
+            (32767, 20, 16, 32),
+            (10, 32767, 24, 48),
+        ] {
+            c.api(
+                a,
+                l,
+                CREATE_WINDOW,
+                &[
+                    i(0),
+                    Arg::At(CLASS),
+                    i(0),
+                    i(WS_POPUP),
+                    i(x),
+                    i(y),
+                    i(200),
+                    i(100),
+                    i(0),
+                    i(0),
+                    i(BASE),
+                    i(0),
+                ],
+            )?;
+            c.api(a, l, 1, &[Arg::Val(RESULTS + result), Arg::At(SEEN + rect)])?;
+        }
+        // A child of the first popup, whose origin is (10, 20).
+        c.api(
+            a,
+            l,
+            CREATE_WINDOW,
+            &[
+                i(0),
+                Arg::At(CLASS),
+                i(0),
+                i(0x4000_0000),
+                i(32767),
+                i(32767),
+                i(200),
+                i(100),
+                Arg::Val(RESULTS),
+                i(0),
+                i(BASE),
+                i(0),
+            ],
+        )?;
+        finish(a, l, 1)
+    });
+    let mut cpu = machine_98("signed_calc", program);
+    run_until(&mut cpu, data, 1);
+    assert!(results(&cpu, data, 8).iter().all(|&ok| ok != 0));
+    let size = |at: u32| (seen(&cpu, data, at + 2), seen(&cpu, data, at + 3));
+    assert_eq!(size(0), (200, 100));
+    assert_eq!(size(4), (0, 0));
+    assert_eq!(size(8), (0, 100));
+    assert_eq!(size(12), (200, 0));
+
+    // Checking only the signed API results would miss a displacement
+    // of exactly 65536 pixels in the stored coordinates.
+    let child = results(&cpu, data, 9)[8];
+    assert_ne!(child, 0);
+    let state = rust_dos::win32::user32::user(&mut cpu);
+    let client = state.window(child).unwrap().client;
+    assert_eq!((client.left, client.top), (32767, 32767));
+    assert_eq!((client.width(), client.height()), (200, 100));
+    assert_eq!(state.client_origin(child), (32777, 32787));
+}
+
 /// Silent Thunder passes the low word of -5 when centering its menu.
 /// Windows 98 SE uses signed words for both coordinates, including
 /// later moves (fixtures/probe-window-position).
