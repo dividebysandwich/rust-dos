@@ -161,6 +161,20 @@ fn describe_state(header: &slots::Header) -> String {
     }
 }
 
+/// `text` from its first `[section]` line on. An override laid over the
+/// configuration starts there, so lines before it can't fall into the
+/// last section of the text below, such as `[autoexec]`.
+fn from_first_section(text: &str) -> &str {
+    let mut at = 0;
+    for line in text.split_inclusive('\n') {
+        if line.trim_start_matches('\u{FEFF}').trim().starts_with('[') {
+            return &text[at..];
+        }
+        at += line.len();
+    }
+    ""
+}
+
 /// The emulated PC, as the page sees it.
 #[wasm_bindgen]
 pub struct Machine {
@@ -221,17 +235,22 @@ impl Machine {
     /// A machine set up as the configuration file text `text` (in
     /// rust-dos.conf's format) has it. There are no host directories for
     /// `[drives]` to mount: the page mounts C: (`format_c`, `mount_image`)
-    /// before `boot`. `overrides`, in the same format, is laid over it for
-    /// this visit only (the page address's settings): saving from the
-    /// settings window keeps them out of the text it saves.
+    /// before `boot`. Each of `overrides`, in the same format, is laid over
+    /// it in turn for this visit only (a `?zip=` archive's rust-dos.conf,
+    /// the page address's settings): saving from the settings window keeps
+    /// them out of the text it saves. Their `[autoexec]` lines run after
+    /// the text's. `warnings` has the text's problems only: the page asks
+    /// `config_warnings` for each override's, to name where it came from.
     #[wasm_bindgen(constructor)]
-    pub fn new(text: &str, overrides: &str) -> Machine {
-        let config = config::parse(&format!("{}\n{}", text, overrides), Path::new("/"), None);
-        let settings = Settings::from_config(&config);
-        let mut warnings = config.warnings.clone();
-        if !config.drives.is_empty() {
-            warnings.push("[drives]: there are no host directories in the browser; add files to C: instead".into());
+    pub fn new(text: &str, overrides: Vec<String>) -> Machine {
+        let mut combined = text.to_string();
+        for layer in &overrides {
+            combined.push('\n');
+            combined.push_str(from_first_section(layer));
         }
+        let config = config::parse(&combined, Path::new("/"), None);
+        let settings = Settings::from_config(&config);
+        let mut warnings = Machine::config_warnings(text);
         let memory = settings.memory();
         let mut cpu = Cpu::with_memory(PathBuf::from("/"), memory.mb);
         memory.tell(&mut cpu.bus);
@@ -287,6 +306,21 @@ impl Machine {
     /// Problems with the configuration.
     pub fn warnings(&self) -> Vec<String> {
         self.warnings.clone()
+    }
+
+    /// The problems of the configuration text `text` on its own, with line
+    /// numbers in it. Settings before its first `[section]` are among
+    /// them: as an override, `new` leaves them out.
+    pub fn config_warnings(text: &str) -> Vec<String> {
+        let config = config::parse(text, Path::new("/"), None);
+        let mut warnings = config.warnings;
+        if !config.drives.is_empty() {
+            warnings.push(
+                "[drives]: there are no host directories in the browser; add files to C: instead"
+                    .into(),
+            );
+        }
+        warnings
     }
 
     /// The selected fixed display ratio, or `none` for native pixels.
@@ -1897,7 +1931,7 @@ mod tests {
 
     #[test]
     fn persistent_composition_matches_full_after_dirty_rows_and_mode_changes() {
-        let mut m = Machine::new("[emulator]\nupscaler=xbrz\n", "");
+        let mut m = Machine::new("[emulator]\nupscaler=xbrz\n", vec![]);
         m.set_shaders_available(true);
         for step in 0..40 {
             if step % 10 == 0 {
@@ -1978,7 +2012,7 @@ mod tests {
 
     #[test]
     fn immediate_shader_refresh_prepares_a_new_video_mode() {
-        let mut m = Machine::new("[emulator]\nupscaler=xbrz\n", "");
+        let mut m = Machine::new("[emulator]\nupscaler=xbrz\n", vec![]);
         m.set_shaders_available(true);
         rust_dos::interrupts::int10::set_mode(&mut m.cpu, 0x13);
         m.refresh_picture();
@@ -1994,7 +2028,7 @@ mod tests {
 
     #[test]
     fn xbrz_resumes_with_changed_overlay_at_identical_coverage() {
-        let mut m = Machine::new("[emulator]\nupscaler=xbrz\n", "");
+        let mut m = Machine::new("[emulator]\nupscaler=xbrz\n", vec![]);
         m.set_shaders_available(true);
         rust_dos::interrupts::int10::set_mode(&mut m.cpu, 0x13);
         m.osd.show("OLD");
@@ -2025,7 +2059,7 @@ mod tests {
     #[test]
     fn turning_the_upscaler_off_without_webgl_applies_the_rest() {
         let text = "[emulator]\nupscaler=xbrz\nshader=crt\ncycles=3000\n";
-        let mut m = Machine::new(text, "");
+        let mut m = Machine::new(text, vec![]);
         m.set_shaders_available(false);
         let off = Settings {
             upscaler: Upscaler::None,
@@ -2040,7 +2074,7 @@ mod tests {
 
     #[test]
     fn xbrz_exposes_native_monochrome_input_and_separate_overlays() {
-        let mut m = Machine::new("[emulator]\nupscaler=xbrz\nmonochrome=amber\n", "");
+        let mut m = Machine::new("[emulator]\nupscaler=xbrz\nmonochrome=amber\n", vec![]);
         m.set_shaders_available(true);
         rust_dos::interrupts::int10::set_mode(&mut m.cpu, 0x13);
         m.render();
@@ -2124,7 +2158,8 @@ mod tests {
 
     #[test]
     fn the_page_addresss_settings_apply_but_are_not_saved() {
-        let m = Machine::new("[emulator]\nmemsize=8\n", "[emulator]\nmemsize=32\n");
+        let overrides = vec!["[emulator]\nmemsize=32\n".to_string()];
+        let m = Machine::new("[emulator]\nmemsize=8\n", overrides);
         assert_eq!(m.settings.memsize, Some(32));
         // The settings window saves as `save_settings` does, after a change
         // to something else.
@@ -2137,9 +2172,45 @@ mod tests {
     }
 
     #[test]
+    fn overrides_apply_in_order_and_add_their_autoexec_after_the_texts() {
+        let saved = "[emulator]\nmemsize=8\n[autoexec]\necho saved\n";
+        let archive = "[emulator]\nmemsize=16\n[autoexec]\ncd game\ngame\n";
+        let page = "[emulator]\nmemsize=32\n";
+        let mut m = Machine::new(saved, vec![archive.to_string(), page.to_string()]);
+        assert_eq!(m.settings.memsize, Some(32));
+        assert_eq!(m.autoexec, ["echo saved", "cd game", "game"]);
+        // The settings window's [autoexec] page edits the saved text's.
+        assert_eq!(m.with_ui(|_, host| host.autoexec()).unwrap(), ["echo saved"]);
+        assert!(m.warnings().is_empty());
+    }
+
+    #[test]
+    fn an_overrides_lines_before_its_first_section_are_left_out() {
+        // Joined as they are, `memsize=16` and `deltree c:` would be
+        // lines of the text's [autoexec].
+        let archive = "memsize=16\ndeltree c:\n[emulator]\ncycles=3000\n";
+        let m = Machine::new("[autoexec]\necho saved\n", vec![archive.to_string()]);
+        assert_eq!(m.autoexec, ["echo saved"]);
+        assert_eq!(m.settings.memsize, None);
+        let warnings = Machine::config_warnings(archive);
+        assert_eq!(warnings.len(), 2, "{warnings:?}");
+        assert!(warnings[0].starts_with("line 1: "), "{warnings:?}");
+    }
+
+    #[test]
+    fn an_overrides_problems_are_its_own() {
+        let archive = "[emulator]\nmemsize=lots\n[drives]\nd=games\n";
+        let m = Machine::new("[emulator]\nmemsize=8\n", vec![archive.to_string()]);
+        assert!(m.warnings().is_empty(), "{:?}", m.warnings());
+        let warnings = Machine::config_warnings(archive);
+        assert!(warnings.iter().any(|w| w.starts_with("line 2: ")), "{warnings:?}");
+        assert!(warnings.iter().any(|w| w.starts_with("[drives]")), "{warnings:?}");
+    }
+
+    #[test]
     fn a_slot_that_fails_to_load_leaves_the_hardware_as_it_was() {
         use rust_dos::video::adapter::Adapter;
-        let mut m = Machine::new("", "");
+        let mut m = Machine::new("", vec![]);
         let (settings, hardware) = (m.settings.clone(), m.hardware.clone());
         // A state of a CGA machine without an Ultrasound, cut short, so
         // the load fails after the state's hardware is in place.
