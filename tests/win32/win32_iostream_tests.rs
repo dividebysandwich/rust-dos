@@ -6,6 +6,7 @@
 //! back with printf.
 
 use iced_x86::code_asm::*;
+use rust_dos::config::WindowsVersion;
 use rust_dos::cpu::{Cpu, HostConsole};
 use rust_dos::exec::{NoHook, StopReason, run_batch};
 use rust_dos_pe::{self as pe, Builder, Imp};
@@ -107,6 +108,16 @@ fn program(
 /// printed, and its folder. printf writes to stdout in text mode, so
 /// each line it prints ends in CR LF.
 fn run(test: &str, program: Vec<u8>, files: &[(&str, &[u8])]) -> (String, PathBuf) {
+    run_on(test, program, files, None)
+}
+
+/// `run`, under the Windows `version` if one is given.
+fn run_on(
+    test: &str,
+    program: Vec<u8>,
+    files: &[(&str, &[u8])],
+    version: Option<WindowsVersion>,
+) -> (String, PathBuf) {
     let base = PathBuf::from("target/test_win32_iostream").join(test);
     let _ = fs::remove_dir_all(&base);
     fs::create_dir_all(&base).unwrap();
@@ -116,6 +127,9 @@ fn run(test: &str, program: Vec<u8>, files: &[(&str, &[u8])]) -> (String, PathBu
     }
     let mut cpu = Cpu::new(base.clone());
     cpu.bus.win32.enabled = true;
+    if let Some(version) = version {
+        cpu.bus.win32.version = version;
+    }
     cpu.host_console = Some(HostConsole::default());
     cpu.load_shell();
     assert!(cpu.load_executable("T.EXE", None));
@@ -509,4 +523,87 @@ fn a_stdiobuf_reads_its_file_into_a_stream() {
     });
     let (text, _) = run("stdiobuf", exe, &[("IN.TXT", b"abc")]);
     assert_eq!(text, "[abc0x00001234]\r\n");
+}
+
+/// MSVCIRT.DLL's standard streams, as Windows 98 SE's MSVCIRT.DLL
+/// (4.20.0.6164) has them when it loads (fixtures/probe-msvcirt-streams):
+/// `cout` on descriptor 1, `cerr` and `clog` on 2, `cerr` with
+/// `ios::unitbuf` and tied to `cout`, each `ios` 8 bytes into its
+/// stream with precision 6 and spaces to fill. A program imports the
+/// three as data, and the strings it writes with `operator<<` and `endl`
+/// reach the descriptors, as DirectX 9's PSISDECD.DLL writes to `cerr`.
+/// Windows 95 has no MSVCIRT.DLL, so the program runs on Windows 98 SE.
+#[test]
+fn msvcirt_standard_streams_write_to_their_descriptors() {
+    const NAMES: &[&str] = &[
+        "?cout@@3Vostream_withassign@@A",
+        "?cerr@@3Vostream_withassign@@A",
+        "?clog@@3Vostream_withassign@@A",
+        "??6ostream@@QAEAAV0@PBD@Z",
+        "?endl@@YAAAVostream@@AAV1@@Z",
+    ];
+    let mut data = vec![0u8; 0x100];
+    put(&mut data, 0x00, b"%x %x %x %x %x %d|\0");
+    put(&mut data, 0x20, b"to cout\0");
+    put(&mut data, 0x30, b"to cerr\0");
+    put(&mut data, 0x40, b"to clog\0");
+    let mut b = Builder::exe(BASE);
+    b.subsystem(pe::SUBSYSTEM_CONSOLE);
+    let list: Vec<Imp> = NAMES.iter().map(|n| Imp::Name(n)).collect();
+    let iat = b.imports(&[("MSVCIRT.DLL", &list), ("MSVCRT.DLL", &[Imp::Name("printf")])]);
+    let slot = |i: usize| dword_ptr(iat[0][i] as u64);
+    let data_at = BASE
+        + b.section(
+            ".data",
+            &data,
+            pe::SCN_INITIALIZED_DATA | pe::SCN_READ | pe::SCN_WRITE,
+        );
+    let code_rva = b.next_rva();
+    let mut a = CodeAssembler::new(32).unwrap();
+    // For each stream: printf its ios's state, tie, flags, precision,
+    // fill and its filebuf's descriptor; then `stream << text << endl`.
+    for (stream, text) in [(0usize, 0x20u32), (1, 0x30), (2, 0x40)] {
+        a.mov(ebx, slot(stream)).unwrap();
+        a.lea(esi, dword_ptr(ebx + 8)).unwrap();
+        a.mov(eax, dword_ptr(esi + 4)).unwrap();
+        a.push(dword_ptr(eax + 0x4C)).unwrap();
+        for field in [0x2C, 0x28, 0x24] {
+            a.push(dword_ptr(esi + field)).unwrap();
+        }
+        // The tie: 1 for `cout`, 0 for none.
+        a.mov(eax, dword_ptr(esi + 0x20)).unwrap();
+        a.xor(edx, edx).unwrap();
+        a.cmp(eax, slot(0)).unwrap();
+        a.sete(dl).unwrap();
+        a.push(edx).unwrap();
+        a.push(dword_ptr(esi + 0x08)).unwrap();
+        a.push(data_at as i32).unwrap();
+        a.call(dword_ptr(iat[1][0] as u64)).unwrap();
+        a.add(esp, 28).unwrap();
+        a.push((data_at + text) as i32).unwrap();
+        a.mov(ecx, ebx).unwrap();
+        a.call(slot(3)).unwrap();
+        a.push(eax).unwrap();
+        a.call(slot(4)).unwrap();
+        a.add(esp, 4).unwrap();
+    }
+    a.xor(eax, eax).unwrap();
+    a.ret().unwrap();
+    let code = a.assemble((BASE + code_rva) as u64).unwrap();
+    b.section(".text", &code, pe::SCN_CODE | pe::SCN_EXECUTE | pe::SCN_READ);
+    b.entry(code_rva);
+    let (text, _) = run_on(
+        "msvcirt_standard_streams",
+        b.build(),
+        &[],
+        Some(WindowsVersion::Win98Se),
+    );
+    // What went to standard output, printf's and `cout`'s, then what
+    // went to standard error. Each stream's line: its state, whether it
+    // is tied to `cout`, its flags, precision, fill and descriptor.
+    assert_eq!(
+        text,
+        "0 0 0 6 20 1|to cout\r\n0 1 2000 6 20 2|0 1 0 6 20 2|\
+         to cerr\r\nto clog\r\n"
+    );
 }

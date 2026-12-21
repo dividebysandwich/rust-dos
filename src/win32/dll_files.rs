@@ -183,8 +183,7 @@ pub fn sync(bus: &mut Bus) {
     if shown {
         files.extend(regsvr32.clone());
         files.extend(
-            forwarders::FORWARDERS
-                .iter()
+            forwarders::of(version)
                 .map(|f| (f.name.to_string(), forwarders::file(f, version).into())),
         );
         files.extend(builtin16::MODULES.iter().enumerate().map(|(i, def)| {

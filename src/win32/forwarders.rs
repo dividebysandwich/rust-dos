@@ -22,13 +22,17 @@
 //! st_rdev, where MSVCRT's is 36, so MSVCRT's `_stat` and `_fstat` would
 //! write past a CRTDLL program's buffer and put st_rdev where it reads
 //! st_size. MSVCRT20.DLL also has Visual C++ 2's iostream classes, which
-//! the built-in MSVCRT.DLL carries for it alone (msvcrt/iostream.rs);
-//! the other two leave them out. A program that imports one of the
-//! functions left out, or one MSVCRT.DLL doesn't have, such as the
-//! iostream classes Visual C++ 4.0 put in MSVCRT40.DLL, or CRTDLL's own
-//! names for its variables (`_environ_dll`), gets a stub for it that
-//! ends the program when called and names the function, as an import of
-//! a built-in DLL's missing function does (`loader::bind_imports`).
+//! the built-in MSVCRT.DLL carries for it and MSVCIRT.DLL
+//! (msvcrt/iostream.rs); CRTDLL and MSVCRT40 leave them out. MSVCIRT.DLL,
+//! the iostream library of Visual C++ 4.2 and later, has those classes
+//! alone, under the ordinals Windows 98 SE's file gives them. A program
+//! that imports one of the functions left out, or one MSVCRT.DLL doesn't
+//! have, such as the iostream classes Visual C++ 4.0 put in MSVCRT40.DLL,
+//! or the `exception` class and the iostream members MSVCIRT.DLL has and
+//! the built-in classes don't, or CRTDLL's own names for its variables
+//! (`_environ_dll`), gets a stub for it that ends the program when
+//! called and names the function, as an import of a built-in DLL's
+//! missing function does (`loader::bind_imports`).
 
 use super::loader::SYSTEM_DIR;
 use super::stubs::{DLLS, find_dll};
@@ -47,9 +51,27 @@ pub struct Forwarder {
     /// Functions of `to` it leaves out, because its own function of the
     /// same name lays out its arguments otherwise.
     pub except: &'static [&'static str],
-    /// Whether it has Visual C++ 2's iostream classes, as MSVCRT20.DLL
-    /// does.
-    pub iostream: bool,
+    /// Whether it has the old iostream classes.
+    pub iostream: Iostream,
+    /// Its export list, `ordinals/<dll>.txt`, as Windows has the DLL:
+    /// then it exports only the functions and variables the list names,
+    /// under their ordinals there. Without one it exports them numbered
+    /// from 1 in the order of their names.
+    pub ordinals: Option<&'static str>,
+    /// Whether Windows 98 has the file and Windows 95 doesn't.
+    pub windows_98: bool,
+}
+
+/// Which of the old iostream library's exports of the built-in MSVCRT.DLL
+/// a forwarder has (msvcrt/iostream.rs).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Iostream {
+    /// None of them.
+    Without,
+    /// Them besides the C runtime, as MSVCRT20.DLL.
+    With,
+    /// Them alone, as MSVCIRT.DLL.
+    Only,
 }
 
 pub static FORWARDERS: &[Forwarder] = &[
@@ -58,23 +80,48 @@ pub static FORWARDERS: &[Forwarder] = &[
         base: 0xBF4C_0000,
         to: "MSVCRT.DLL",
         except: &["_fstat", "_stat"],
-        iostream: false,
+        iostream: Iostream::Without,
+        ordinals: None,
+        windows_98: false,
     },
     Forwarder {
         name: "MSVCRT20.DLL",
         base: 0xBF54_0000,
         to: "MSVCRT.DLL",
         except: &[],
-        iostream: true,
+        iostream: Iostream::With,
+        ordinals: None,
+        windows_98: false,
     },
     Forwarder {
         name: "MSVCRT40.DLL",
         base: 0xBF56_0000,
         to: "MSVCRT.DLL",
         except: &[],
-        iostream: false,
+        iostream: Iostream::Without,
+        ordinals: None,
+        windows_98: false,
+    },
+    // The iostream library of Visual C++ 4.2 and later, which Windows 98
+    // SE has in its system directory (4.20.0.6164) and Windows 95
+    // OSR2.5's CD doesn't have; DirectX 9's PSISDECD.DLL imports it.
+    Forwarder {
+        name: "MSVCIRT.DLL",
+        base: 0xBF2C_0000,
+        to: "MSVCRT.DLL",
+        except: &[],
+        iostream: Iostream::Only,
+        ordinals: Some(include_str!("ordinals/msvcirt_dll.txt")),
+        windows_98: true,
     },
 ];
+
+/// The forwarders whose files Windows `version` has.
+pub fn of(version: WindowsVersion) -> impl Iterator<Item = &'static Forwarder> {
+    FORWARDERS
+        .iter()
+        .filter(move |f| !f.windows_98 || version.is_98())
+}
 
 /// Whether the module file at `path` is one of these files as the
 /// system directory shows it, rather than a DLL of the same name that a
@@ -114,18 +161,37 @@ pub fn file(f: &Forwarder, version: WindowsVersion) -> Vec<u8> {
     let mut names: Vec<&str> = apis
         .chain(vars)
         .filter(|name| !f.except.contains(name))
-        .filter(|name| f.iostream || !super::msvcrt::is_iostream(name))
+        .filter(|name| match f.iostream {
+            Iostream::Without => !super::msvcrt::is_iostream(name),
+            Iostream::With => true,
+            Iostream::Only => super::msvcrt::is_iostream(name),
+        })
         .collect();
     names.sort_unstable();
     names.dedup();
+    let numbered: Vec<(u16, &str)> = match f.ordinals {
+        Some(list) => names
+            .into_iter()
+            .filter_map(|name| Some((listed_ordinal(list, name)?, name)))
+            .collect(),
+        None => (1..).zip(names).collect(),
+    };
     let mut b = pe::Builder::dll(f.base, f.name);
     b.time_stamp(super::stubs::time_stamp(f.name));
-    for (i, name) in names.into_iter().enumerate() {
-        b.export_forward(Some(name), i as u16 + 1, &format!("{module}.{name}"));
+    for (ordinal, name) in numbered {
+        b.export_forward(Some(name), ordinal, &format!("{module}.{name}"));
     }
     let resource = super::verdll::builtin_version(f.name, version);
     b.resource(RT_VERSION, VS_VERSION_INFO, LANG_ENGLISH_US, &resource);
     b.build()
+}
+
+/// The ordinal the export list `list` gives `name`.
+fn listed_ordinal(list: &str, name: &str) -> Option<u16> {
+    list.lines().find_map(|line| {
+        let (ordinal, listed) = line.split_once(' ')?;
+        (listed == name).then(|| ordinal.parse().ok()).flatten()
+    })
 }
 
 #[cfg(test)]
@@ -157,7 +223,8 @@ mod tests {
             assert_eq!(image.headers.image_base, f.base);
             let exports = image.exports().unwrap().unwrap();
             assert_eq!(exports.name, f.name);
-            assert!(exports.by_name("malloc").is_some(), "{}", f.name);
+            let c_runtime = f.iostream != Iostream::Only;
+            assert_eq!(exports.by_name("malloc").is_some(), c_runtime, "{}", f.name);
             for e in &exports.exports {
                 let name = e.name.as_deref().unwrap();
                 assert_eq!(
@@ -257,9 +324,41 @@ mod tests {
                 // All but `operator new` and `operator delete`, which
                 // every one of the three has.
                 let class = !matches!(name, "??2@YAPAXI@Z" | "??3@YAXPAX@Z");
-                assert_eq!(has, f.iostream || !class, "{}: {name}", f.name);
+                let want = match f.iostream {
+                    Iostream::Without => !class,
+                    Iostream::With => true,
+                    Iostream::Only => class,
+                };
+                assert_eq!(has, want, "{}: {name}", f.name);
             }
         }
+    }
+
+    /// MSVCIRT.DLL forwards the three functions and variables DirectX
+    /// 9's PSISDECD.DLL imports from it, `cerr`, `endl` and `operator<<`
+    /// of a string, under the ordinals Windows 98 SE's MSVCIRT.DLL gives
+    /// them, and each of its exports has the ordinal of its name there;
+    /// Windows 95 has no MSVCIRT.DLL.
+    #[test]
+    fn msvcirt_has_what_psisdecd_imports_under_windows_ordinals() {
+        let msvcirt = FORWARDERS.iter().find(|f| f.name == "MSVCIRT.DLL").unwrap();
+        let list = msvcirt.ordinals.unwrap();
+        let image = pe::Image::load(&file(msvcirt, WindowsVersion::Win98Se)).unwrap();
+        let exports = image.exports().unwrap().unwrap();
+        for (name, ordinal) in [
+            ("?cerr@@3Vostream_withassign@@A", 251),
+            ("?endl@@YAAAVostream@@AAV1@@Z", 272),
+            ("??6ostream@@QAEAAV0@PBD@Z", 147),
+        ] {
+            let e = exports.by_name(name).unwrap_or_else(|| panic!("{name}"));
+            assert_eq!(e.ordinal, ordinal, "{name}");
+        }
+        for e in &exports.exports {
+            let name = e.name.as_deref().unwrap();
+            assert_eq!(listed_ordinal(list, name), Some(e.ordinal), "{name}");
+        }
+        assert!(of(WindowsVersion::Win95).all(|f| f.name != "MSVCIRT.DLL"));
+        assert!(of(WindowsVersion::Win98Se).any(|f| f.name == "MSVCIRT.DLL"));
     }
 
     /// The forwarders' images don't overlap each other or a built-in
