@@ -1,4 +1,4 @@
-//! WSOCK32.DLL: Windows Sockets 1.1 datagrams on a virtual LAN.
+//! WSOCK32.DLL: Winsock datagrams and unconnected stream handles.
 //! Lookups resolve the local machine and dotted addresses without
 //! calling the host's network services. The built-in Windows
 //! interface reaches peers only through the emulator's switch.
@@ -109,14 +109,15 @@ pub(super) fn not_socket(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
     Some(SOCKET_ERROR)
 }
 
-/// Built-in Windows only has a datagram provider, on its virtual LAN or,
-/// out of a room, on loopback.
+/// Datagrams use the virtual LAN or loopback. A stream can be opened,
+/// queried for its type and closed, but has no transport.
 pub(super) fn socket(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if super::process(cpu).winsock_startups.0 == 0 {
         set_error(cpu, WSANOTINITIALISED);
         return Some(SOCKET_ERROR);
     }
     match args {
+        [2, 1, 0 | 6] => return udp::open_stream(cpu),
         [2, 2, 0 | 17] => return udp::open(cpu),
         // A datagram socket of another protocol (probe-winsock-udp, 6).
         [2, 2, _] => {

@@ -1,0 +1,25 @@
+startup 0
+second startup 0
+explicit 1
+default 1
+distinct 1
+explicit fits 1
+default fits 1
+getsockopt 0
+type 1
+length 4
+window 1
+option error 10022
+async 0
+blocking when selected 10022
+message 0
+cancel 0
+restore blocking 0
+close first 0
+nonfinal cleanup 0
+getsockopt 0
+type 1
+length 4
+close second 0
+final cleanup 0
+done 1

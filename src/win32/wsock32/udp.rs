@@ -47,6 +47,7 @@ const MSG_PEEK: u32 = 2;
 const MSG_DONTROUTE: u32 = 4;
 const FIONBIO: u32 = 0x8004_667e;
 const FIONREAD: u32 = 0x4004_667f;
+const SOCK_STREAM: u32 = 1;
 const SOCK_DGRAM: u32 = 2;
 
 /// The levels of options.
@@ -197,11 +198,27 @@ pub(crate) struct Socket {
     events: crate::savestate::Since<EVENT_SELECT_SAVED, EventSelect>,
 }
 
+/// An unconnected stream can register interest in future changes, but
+/// has no writable peer. Keep it out of datagram delivery and polling.
+#[derive(Clone, Debug, Default)]
+struct Stream {
+    owner: u32,
+    select: Select,
+    nonblocking: bool,
+}
+
+crate::state_fields!(Stream {
+    owner,
+    select,
+    nonblocking,
+});
+
 /// All processes' sockets, and the threads blocked in recv or select
 /// with the time they give up.
 #[derive(Clone, Debug, Default)]
 pub(crate) struct Sockets {
     list: BTreeMap<u32, Socket>,
+    streams: crate::savestate::Since<213, BTreeMap<u32, Stream>>,
     waits: Vec<(u32, u64)>,
     next_port: u16,
     binds: u32,
@@ -251,7 +268,8 @@ crate::state_fields!(Sockets {
     waits,
     next_port,
     binds,
-    address
+    address,
+    streams,
 });
 
 /// Which sockets a datagram to the machine reaches.
@@ -270,7 +288,7 @@ enum To {
 
 impl Sockets {
     pub(super) fn contains(&self, id: u32) -> bool {
-        self.list.contains_key(&id)
+        self.list.contains_key(&id) || self.streams.contains_key(&id)
     }
 
     /// Whether binding to `address`:`port` clashes with a socket bound
@@ -435,6 +453,40 @@ fn in_network(cpu: &mut Cpu, address: Ipv4Addr) -> bool {
     false
 }
 
+// probe-winsock-stream: explicit TCP and the default protocol produce
+// distinct handles that fit below 0xffff. Space Empires IV Gold stores
+// them in words. The shared socket limit guarantees a free number.
+pub(super) fn open_stream(cpu: &mut Cpu) -> Option<u32> {
+    if full(cpu) {
+        return fail(cpu, WSAENOBUFS);
+    }
+    let owner = crate::win32::process(cpu).id;
+    let id = loop {
+        let id = super::next_token(cpu) & 0xffff;
+        if id != 0 && id != 0xffff && !sockets(cpu).contains(id) {
+            break id;
+        }
+    };
+    sockets(cpu).streams.insert(
+        id,
+        Stream {
+            owner,
+            ..Stream::default()
+        },
+    );
+    Some(id)
+}
+
+fn full(cpu: &mut Cpu) -> bool {
+    let table = sockets(cpu);
+    table.list.len() + table.streams.len() >= MAX_SOCKETS
+}
+
+fn stream(cpu: &mut Cpu, id: u32) -> Option<&mut Stream> {
+    let owner = crate::win32::process(cpu).id;
+    sockets(cpu).streams.get_mut(&id).filter(|s| s.owner == owner)
+}
+
 /// socket(AF_INET, SOCK_DGRAM, 0 or IPPROTO_UDP), in a LAN room or out
 /// of one. Windows 98 SE with TCP/IP makes the socket whether the
 /// network cable is in or not (19), and with no network card at all
@@ -443,7 +495,7 @@ fn in_network(cpu: &mut Cpu, address: Ipv4Addr) -> bool {
 /// that was never in a room is the machine with no card: its sockets
 /// reach each other through 127.0.0.0/8 and nothing else.
 pub(in crate::win32) fn open(cpu: &mut Cpu) -> Option<u32> {
-    if sockets(cpu).list.len() >= MAX_SOCKETS {
+    if full(cpu) {
         return fail(cpu, WSAENOBUFS);
     }
     let owner = crate::win32::process(cpu).id;
@@ -478,6 +530,10 @@ pub(in crate::win32) fn open(cpu: &mut Cpu) -> Option<u32> {
 /// closesocket: the socket goes, and lets go of its event, which it
 /// doesn't set (probe-winsock-eventselect, 5d).
 pub(in crate::win32) fn close(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    if stream(cpu, args[0]).is_some() {
+        sockets(cpu).streams.remove(&args[0]);
+        return Some(0);
+    }
     socket!(cpu, args[0]);
     if let Some(socket) = sockets(cpu).list.remove(&args[0]) {
         release_event(cpu, socket.events.event);
@@ -488,6 +544,7 @@ pub(in crate::win32) fn close(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 /// The process's last WSACleanup, or its end: its sockets close.
 pub(in crate::win32) fn process_ended(cpu: &mut Cpu, owner: u32) {
     let mut events = Vec::new();
+    sockets(cpu).streams.retain(|_, s| s.owner != owner);
     sockets(cpu).list.retain(|_, s| {
         if s.owner == owner {
             events.push(s.events.event);
@@ -1009,6 +1066,11 @@ fn set_option(cpu: &mut Cpu, args: &[u32], ws2: bool) -> Option<u32> {
     let &[id, level, name, at, size] = args else {
         unreachable!()
     };
+    if stream(cpu, id).is_some() {
+        // The unknown level used by Space Empires IV gives WSAEINVAL
+        // (probe-winsock-stream), as it does for datagram sockets.
+        return fail(cpu, option(level, name, ws2).err().unwrap_or(WSAENOPROTOOPT));
+    }
     socket!(cpu, id);
     let opt = match option(level, name, ws2) {
         Ok(opt) => opt,
@@ -1098,6 +1160,12 @@ fn get_option(cpu: &mut Cpu, args: &[u32], ws2: bool) -> Option<u32> {
     let &[id, level, name, at, len_at] = args else {
         unreachable!()
     };
+    if stream(cpu, id).is_some() {
+        if level == SOL_SOCKET && name == SO_TYPE {
+            return write_option(cpu, at, len_at, SOCK_STREAM);
+        }
+        return fail(cpu, WSAENOPROTOOPT);
+    }
     let socket = socket!(cpu, id);
     if ws2 && level == SOL_SOCKET && name == SO_PROTOCOL_INFOA {
         return get_protocol_info(cpu, at, len_at);
@@ -1120,6 +1188,10 @@ fn get_option(cpu: &mut Cpu, args: &[u32], ws2: bool) -> Option<u32> {
         Ok(Opt::MulticastLoop) => 1,
         Err(e) => return fail(cpu, e),
     };
+    write_option(cpu, at, len_at, value)
+}
+
+fn write_option(cpu: &mut Cpu, at: u32, len_at: u32, value: u32) -> Option<u32> {
     if !range(len_at, 4) {
         return fail(cpu, WSAEFAULT);
     }
@@ -1144,9 +1216,16 @@ fn get_option(cpu: &mut Cpu, args: &[u32], ws2: bool) -> Option<u32> {
 pub(in crate::win32) fn ioctl(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let &[id, cmd, at] = args else { unreachable!() };
     poll(cpu);
-    let socket = socket!(cpu, id);
-    let selected = socket.select.mask != 0;
-    let first = socket.queue.front().map_or(0, |d| d.data.len() as u32);
+    let (selected, first) = if let Some(s) = stream(cpu, id) {
+        if cmd != FIONBIO {
+            return fail(cpu, WSAEOPNOTSUPP);
+        }
+        (s.select.mask != 0, 0)
+    } else {
+        let socket = socket!(cpu, id);
+        let first = socket.queue.front().map_or(0, |d| d.data.len() as u32);
+        (socket.select.mask != 0, first)
+    };
     if cmd != FIONBIO && cmd != FIONREAD {
         return fail(cpu, WSAEINVAL);
     }
@@ -1161,7 +1240,11 @@ pub(in crate::win32) fn ioctl(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         if value == 0 && selected {
             return fail(cpu, WSAEINVAL);
         }
-        owned(cpu, id)?.nonblocking = value != 0;
+        if let Some(s) = stream(cpu, id) {
+            s.nonblocking = value != 0;
+        } else {
+            owned(cpu, id)?.nonblocking = value != 0;
+        }
     } else {
         if !cpu.bus.guest_probe(at, 4, true) {
             return None;
@@ -1181,9 +1264,26 @@ pub(in crate::win32) fn async_select(cpu: &mut Cpu, args: &[u32]) -> Option<u32>
     let &[id, window, message, mask] = args else {
         unreachable!()
     };
-    socket!(cpu, id);
+    let is_stream = stream(cpu, id).is_some();
+    if !is_stream {
+        socket!(cpu, id);
+    }
     if cpu.bus.win32.user.window(window).is_none() {
         return fail(cpu, WSAEINVAL);
+    }
+    if is_stream {
+        // Unlike a datagram socket, an unconnected stream posts no
+        // FD_WRITE here. FIONBIO 0 fails until the request is removed
+        // (probe-winsock-stream).
+        let s = stream(cpu, id)?;
+        s.nonblocking = true;
+        s.select = Select {
+            window,
+            message,
+            mask,
+            armed: 0,
+        };
+        return Some(0);
     }
     let socket = owned(cpu, id)?;
     socket.nonblocking = true;
@@ -1778,6 +1878,35 @@ mod tests {
         assert_eq!(fd_is_set(&mut cpu, &[rx, SET]), Some(1));
         assert_eq!(select(&mut cpu, &[0, 0, 0, 0, TIMEOUT]), Some(SOCKET_ERROR));
         assert_eq!(error(&mut cpu), WSAEINVAL);
+    }
+
+    #[test]
+    fn startup_streams_survive_nonfinal_cleanup_without_becoming_datagrams() {
+        let (mut cpu, window, _) = machine("winsock-unconnected");
+        super::super::startup(&mut cpu, &[0x101, DATA], false, b"Winsock");
+        let a = super::super::socket(&mut cpu, &[2, 1, 6]).unwrap();
+        let b = super::super::socket(&mut cpu, &[2, 1, 0]).unwrap();
+        assert!((1..0xffff).contains(&a));
+        assert!((1..0xffff).contains(&b));
+        assert_ne!(a, b);
+        assert_eq!(set(&mut cpu, a, 0xff7f, 0x80, 0), Err(WSAEINVAL));
+        assert_eq!(async_select(&mut cpu, &[a, window, 0x465, 0x3f]), Some(0));
+        cpu.bus.guest_write_32(DATA, 0);
+        assert_eq!(ioctl(&mut cpu, &[a, FIONBIO, DATA]), Some(SOCKET_ERROR));
+        assert_eq!(error(&mut cpu), WSAEINVAL);
+        assert_eq!(async_select(&mut cpu, &[a, window, 0, 0]), Some(0));
+        assert_eq!(ioctl(&mut cpu, &[a, FIONBIO, DATA]), Some(0));
+        assert_eq!(option(&mut cpu, a, SOL_SOCKET, SO_TYPE), Ok(SOCK_STREAM));
+        assert_eq!(close(&mut cpu, &[a]), Some(0));
+        assert_eq!(super::super::cleanup(&mut cpu, &[]), Some(0));
+        assert!(!sockets(&mut cpu).contains(a));
+        assert!(owned(&mut cpu, b).is_none());
+        assert_eq!(option(&mut cpu, b, SOL_SOCKET, SO_TYPE), Ok(SOCK_STREAM));
+        let d = udp(&mut cpu);
+        assert_eq!(option(&mut cpu, d, SOL_SOCKET, SO_TYPE), Ok(SOCK_DGRAM));
+        assert_eq!(super::super::cleanup(&mut cpu, &[]), Some(0));
+        assert!(!sockets(&mut cpu).contains(b));
+        assert!(!sockets(&mut cpu).contains(d));
     }
 
     #[test]
