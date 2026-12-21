@@ -376,6 +376,17 @@ impl<T: State + Default> State for Vec<T> {
     }
 }
 
+/// A boxed value is saved as the value: boxing a field doesn't change the
+/// format.
+impl<T: State> State for Box<T> {
+    fn save(&self, w: &mut Writer) {
+        T::save(self, w);
+    }
+    fn load(&mut self, r: &mut Reader) -> Result<()> {
+        T::load(self, r)
+    }
+}
+
 impl<T: State + Default> State for Box<[T]> {
     fn save(&self, w: &mut Writer) {
         self.len().save(w);

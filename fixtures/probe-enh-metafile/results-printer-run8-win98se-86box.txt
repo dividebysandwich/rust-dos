@@ -1,0 +1,233 @@
+GetVersion C0000A04
+printer: adding the driver
+printer AddPrinterDriver: 1 err 0
+printer AddPrinter: 1 err 0
+printer: making its DC
+printer CreateDC: 1 err 0
+printer caps: technology 2 bits 1 planes 1 raster 6E9B size 2400,3175
+printer StartDoc: 1 err 0
+printer StartPage: 1 err 0
+printer GetPixel: FFFFFFFF err 0
+printer stretch mode: 1
+printer API StretchDIBits at its size: 2 err 0
+printer API StretchDIBits 10 times: 2 err 0
+printer BITBLT at its size: 1 err 0
+printer BITBLT 1.04: 1 err 0
+printer STRETCHBLT 1.04: 1 err 0
+printer SETDIBITSTODEVICE at its size: 1 err 0
+printer STRETCHDIBITS at its size: 1 err 0
+printer STRETCHDIBITS 1.04: 1 err 0
+printer STRETCHDIBITS 1.04, mapping and palette: 1 err 0
+printer EndPage: 1237
+printer EndDoc: 1
+printer file: 1 bytes 1239
+printer Probe printer: DC 1 bits 1 planes 1
+first BitBlt from a printer into a bottom-up section (its DC 1): 0 err 0, then StretchDIBits 5 by 2 87
+first StretchBlt from a printer at another size into a bottom-up section (its DC 1): 0 err 0, then StretchDIBits 5 by 2 87
+first StretchBlt from a printer mirrored into a bottom-up section (its DC 1): 0 err 0, then StretchDIBits 5 by 2 87
+first StretchBlt from a printer at its size into a bottom-up section (its DC 1): 0 err 0, then StretchDIBits 5 by 2 87
+first StretchBlt from a printer shrinking into a bottom-up section (its DC 1): 0 err 0, then StretchDIBits 5 by 2 87
+first StretchBlt from a printer across only into a bottom-up section (its DC 1): 0 err 0, then StretchDIBits 5 by 2 87
+first BitBlt from a printer into a top-down section (its DC 1): 0 err 0, then StretchDIBits 5 by 2 87
+first StretchBlt from a printer at another size into a top-down section (its DC 1): 0 err 0, then StretchDIBits 5 by 2 87
+first StretchBlt from a printer mirrored into a top-down section (its DC 1): 0 err 0, then StretchDIBits 5 by 2 87
+first StretchBlt from a printer at its size into a top-down section (its DC 1): 0 err 0, then StretchDIBits 5 by 2 87
+first StretchBlt from a printer shrinking into a top-down section (its DC 1): 0 err 0, then StretchDIBits 5 by 2 87
+first StretchBlt from a printer across only into a top-down section (its DC 1): 0 err 0, then StretchDIBits 5 by 2 87
+first BitBlt from a printer into a bitmap (its DC 1): 0 err 0, then StretchDIBits 5 by 2 0
+first StretchBlt from a printer at another size into a bitmap (its DC 1): 1 err 0, then StretchDIBits 5 by 2 0
+first StretchBlt from a printer mirrored into a bitmap (its DC 1): 0 err 0, then StretchDIBits 5 by 2 87
+first StretchBlt from a printer at its size into a bitmap (its DC 1): 0 err 0, then StretchDIBits 5 by 2 0
+first StretchBlt from a printer shrinking into a bitmap (its DC 1): 1 err 0, then StretchDIBits 5 by 2 0
+first StretchBlt from a printer across only into a bitmap (its DC 1): 1 err 0, then StretchDIBits 5 by 2 0
+first BitBlt from a printer into a monochrome bitmap (its DC 1): 0 err 0, then StretchDIBits 5 by 2 0
+first StretchBlt from a printer at another size into a monochrome bitmap (its DC 1): 1 err 0, then StretchDIBits 5 by 2 0
+first StretchBlt from a printer mirrored into a monochrome bitmap (its DC 1): 0 err 0, then StretchDIBits 5 by 2 87
+first StretchBlt from a printer at its size into a monochrome bitmap (its DC 1): 0 err 0, then StretchDIBits 5 by 2 0
+first StretchBlt from a printer shrinking into a monochrome bitmap (its DC 1): 1 err 0, then StretchDIBits 5 by 2 0
+first StretchBlt from a printer across only into a monochrome bitmap (its DC 1): 1 err 0, then StretchDIBits 5 by 2 0
+first BitBlt from a printer into a section of 1 bits (its DC 1): 0 err 0, then StretchDIBits 5 by 2 87
+first StretchBlt from a printer at another size into a section of 1 bits (its DC 1): 0 err 0, then StretchDIBits 5 by 2 87
+first StretchBlt from a printer mirrored into a section of 1 bits (its DC 1): 0 err 0, then StretchDIBits 5 by 2 87
+first StretchBlt from a printer at its size into a section of 1 bits (its DC 1): 0 err 0, then StretchDIBits 5 by 2 87
+first StretchBlt from a printer shrinking into a section of 1 bits (its DC 1): 0 err 0, then StretchDIBits 5 by 2 87
+first StretchBlt from a printer across only into a section of 1 bits (its DC 1): 0 err 0, then StretchDIBits 5 by 2 87
+first BitBlt from a printer into a section of 8 bits (its DC 1): 0 err 0, then StretchDIBits 5 by 2 87
+first StretchBlt from a printer at another size into a section of 8 bits (its DC 1): 0 err 0, then StretchDIBits 5 by 2 87
+first StretchBlt from a printer mirrored into a section of 8 bits (its DC 1): 0 err 0, then StretchDIBits 5 by 2 87
+first StretchBlt from a printer at its size into a section of 8 bits (its DC 1): 0 err 0, then StretchDIBits 5 by 2 87
+first StretchBlt from a printer shrinking into a section of 8 bits (its DC 1): 0 err 0, then StretchDIBits 5 by 2 87
+first StretchBlt from a printer across only into a section of 8 bits (its DC 1): 0 err 0, then StretchDIBits 5 by 2 87
+first BitBlt from a printer into a section of 16 bits (its DC 1): 0 err 0, then StretchDIBits 5 by 2 87
+first StretchBlt from a printer at another size into a section of 16 bits (its DC 1): 0 err 0, then StretchDIBits 5 by 2 87
+first StretchBlt from a printer mirrored into a section of 16 bits (its DC 1): 0 err 0, then StretchDIBits 5 by 2 87
+first StretchBlt from a printer at its size into a section of 16 bits (its DC 1): 0 err 0, then StretchDIBits 5 by 2 87
+first StretchBlt from a printer shrinking into a section of 16 bits (its DC 1): 0 err 0, then StretchDIBits 5 by 2 87
+first StretchBlt from a printer across only into a section of 16 bits (its DC 1): 0 err 0, then StretchDIBits 5 by 2 87
+first BitBlt from a printer into a section of 32 bits (its DC 1): 0 err 0, then StretchDIBits 5 by 2 87
+first StretchBlt from a printer at another size into a section of 32 bits (its DC 1): 0 err 0, then StretchDIBits 5 by 2 87
+first StretchBlt from a printer mirrored into a section of 32 bits (its DC 1): 0 err 0, then StretchDIBits 5 by 2 87
+first StretchBlt from a printer at its size into a section of 32 bits (its DC 1): 0 err 0, then StretchDIBits 5 by 2 87
+first StretchBlt from a printer shrinking into a section of 32 bits (its DC 1): 0 err 0, then StretchDIBits 5 by 2 87
+first StretchBlt from a printer across only into a section of 32 bits (its DC 1): 0 err 0, then StretchDIBits 5 by 2 87
+pixels after BitBlt from a printer into a bottom-up section: on black 0 000000, on white 0 FFFFFF
+pixels after StretchBlt from a printer at another size into a bottom-up section: on black 0 000000, on white 0 FFFFFF
+pixels after StretchBlt from a printer mirrored into a bottom-up section: on black 0 000000, on white 0 FFFFFF
+pixels after BitBlt from a printer into a top-down section: on black 0 000000, on white 0 FFFFFF
+pixels after StretchBlt from a printer at another size into a top-down section: on black 0 000000, on white 0 FFFFFF
+pixels after StretchBlt from a printer mirrored into a top-down section: on black 0 000000, on white 0 FFFFFF
+pixels after BitBlt from a printer into a bitmap: on black 0 000000, on white 0 FFFFFF
+pixels after StretchBlt from a printer at another size into a bitmap: on black 1 000000, on white 1 000000
+pixels after StretchBlt from a printer mirrored into a bitmap: on black 0 000000, on white 0 FFFFFF
+pixels after BitBlt from a printer into a monochrome bitmap: on black 0 000000, on white 0 FFFFFF
+pixels after StretchBlt from a printer at another size into a monochrome bitmap: on black 1 000000, on white 1 000000
+pixels after StretchBlt from a printer mirrored into a monochrome bitmap: on black 0 000000, on white 0 FFFFFF
+pixels after StretchBlt from a printer at another size, NOTSRCCOPY, into a bitmap: on black 1 FFFFFF, on white 1 FFFFFF
+pixels after StretchBlt from a printer at another size, SRCINVERT, into a bitmap: on black 1 000000, on white 1 FFFFFF
+pixels after StretchBlt from a printer at another size, SRCPAINT, into a bitmap: on black 1 000000, on white 1 FFFFFF
+pixels after StretchBlt from a printer at another size, SRCCOPY, text red, background green, into a bitmap: on black 1 0000FF, on white 1 0000FF
+pixels after StretchBlt from a printer at another size, NOTSRCCOPY, into a monochrome bitmap: on black 1 FFFFFF, on white 1 FFFFFF
+pixels after StretchBlt from a printer at another size, SRCINVERT, into a monochrome bitmap: on black 1 000000, on white 1 FFFFFF
+pixels after StretchBlt from a printer at another size, SRCPAINT, into a monochrome bitmap: on black 1 000000, on white 1 FFFFFF
+pixels after StretchBlt from a printer at another size, SRCCOPY, text red, background green, into a monochrome bitmap: on black 1 000000, on white 1 000000
+BitBlt from a printer into a display DC: 0 err 00
+StretchBlt at another size from a printer into a display DC: 0 err 00
+StretchBlt mirrored from a printer into a display DC: 0 err 00
+BitBlt from a printer into another DC of it: 1 err 00
+StretchBlt at another size from a printer into another DC of it: 1 err 00
+StretchBlt mirrored from a printer into another DC of it: 1 err 00
+BitBlt from a printer into a memory DC compatible with it: 1 err 0, then StretchDIBits 5 by 2 0
+StretchBlt at another size from a printer into a memory DC compatible with it: 1 err 0, then StretchDIBits 5 by 2 0
+StretchBlt mirrored from a printer into a memory DC compatible with it: 1 err 0, then StretchDIBits 5 by 2 0
+first BitBlt from a deleted printer DC into a bottom-up section: 0 err 0, then StretchDIBits 5 by 2 0
+first StretchBlt at another size from a deleted printer DC into a bottom-up section: 0 err 0, then StretchDIBits 5 by 2 0
+first BitBlt from a deleted printer DC into a top-down section: 0 err 0, then StretchDIBits 5 by 2 0
+first StretchBlt at another size from a deleted printer DC into a top-down section: 0 err 0, then StretchDIBits 5 by 2 0
+first BitBlt from a deleted printer DC into a bitmap: 0 err 0, then StretchDIBits 5 by 2 0
+first StretchBlt at another size from a deleted printer DC into a bitmap: 0 err 0, then StretchDIBits 5 by 2 0
+first BitBlt from a deleted printer DC into a monochrome bitmap: 0 err 0, then StretchDIBits 5 by 2 0
+first StretchBlt at another size from a deleted printer DC into a monochrome bitmap: 0 err 0, then StretchDIBits 5 by 2 0
+BitBlt from a printer into its own DC: 1 err 0
+StretchBlt at another size from a printer into its own DC: 1 err 0
+StretchBlt mirrored from a printer into its own DC: 1 err 0
+BitBlt from a printer into a window: 0 err 0
+StretchBlt at another size from a printer into a window: 0 err 0
+StretchBlt mirrored from a printer into a window: 0 err 0
+printer page with a black square: file 1 bytes 461 sum 8FE89ED0
+printer page with it copied with BitBlt: file 1 bytes 461 sum 8FE89ED0
+printer page with it copied with StretchBlt at twice its size: file 1 bytes 461 sum 8FE89ED0
+printer page with a second square drawn where the copy goes: file 1 bytes 1300 sum DF373B5B
+colour printer AddPrinterDriver: 1 err 0
+colour printer AddPrinter: 1 err 0
+printer Colour probe printer: DC 1 bits 1 planes 3
+first BitBlt from a printer into a bottom-up section (its DC 1): 0 err 2306, then StretchDIBits 5 by 2 87
+first StretchBlt from a printer at another size into a bottom-up section (its DC 1): 0 err 2306, then StretchDIBits 5 by 2 87
+first StretchBlt from a printer mirrored into a bottom-up section (its DC 1): 0 err 2306, then StretchDIBits 5 by 2 87
+first StretchBlt from a printer at its size into a bottom-up section (its DC 1): 0 err 2306, then StretchDIBits 5 by 2 87
+first StretchBlt from a printer shrinking into a bottom-up section (its DC 1): 0 err 2306, then StretchDIBits 5 by 2 87
+first StretchBlt from a printer across only into a bottom-up section (its DC 1): 0 err 2306, then StretchDIBits 5 by 2 87
+first BitBlt from a printer into a top-down section (its DC 1): 0 err 2306, then StretchDIBits 5 by 2 87
+first StretchBlt from a printer at another size into a top-down section (its DC 1): 0 err 2306, then StretchDIBits 5 by 2 87
+first StretchBlt from a printer mirrored into a top-down section (its DC 1): 0 err 2306, then StretchDIBits 5 by 2 87
+first StretchBlt from a printer at its size into a top-down section (its DC 1): 0 err 2306, then StretchDIBits 5 by 2 87
+first StretchBlt from a printer shrinking into a top-down section (its DC 1): 0 err 2306, then StretchDIBits 5 by 2 87
+first StretchBlt from a printer across only into a top-down section (its DC 1): 0 err 2306, then StretchDIBits 5 by 2 87
+first BitBlt from a printer into a bitmap (its DC 1): 0 err 0, then StretchDIBits 5 by 2 0
+first StretchBlt from a printer at another size into a bitmap (its DC 1): 0 err 2306, then StretchDIBits 5 by 2 87
+first StretchBlt from a printer mirrored into a bitmap (its DC 1): 0 err 2306, then StretchDIBits 5 by 2 87
+first StretchBlt from a printer at its size into a bitmap (its DC 1): 0 err 0, then StretchDIBits 5 by 2 0
+first StretchBlt from a printer shrinking into a bitmap (its DC 1): 0 err 2306, then StretchDIBits 5 by 2 87
+first StretchBlt from a printer across only into a bitmap (its DC 1): 0 err 2306, then StretchDIBits 5 by 2 87
+first BitBlt from a printer into a monochrome bitmap (its DC 1): 0 err 0, then StretchDIBits 5 by 2 0
+first StretchBlt from a printer at another size into a monochrome bitmap (its DC 1): 1 err 0, then StretchDIBits 5 by 2 0
+first StretchBlt from a printer mirrored into a monochrome bitmap (its DC 1): 0 err 2306, then StretchDIBits 5 by 2 87
+first StretchBlt from a printer at its size into a monochrome bitmap (its DC 1): 0 err 0, then StretchDIBits 5 by 2 0
+first StretchBlt from a printer shrinking into a monochrome bitmap (its DC 1): 1 err 0, then StretchDIBits 5 by 2 0
+first StretchBlt from a printer across only into a monochrome bitmap (its DC 1): 1 err 0, then StretchDIBits 5 by 2 0
+first BitBlt from a printer into a section of 1 bits (its DC 1): 0 err 2306, then StretchDIBits 5 by 2 87
+first StretchBlt from a printer at another size into a section of 1 bits (its DC 1): 0 err 2306, then StretchDIBits 5 by 2 87
+first StretchBlt from a printer mirrored into a section of 1 bits (its DC 1): 0 err 2306, then StretchDIBits 5 by 2 87
+first StretchBlt from a printer at its size into a section of 1 bits (its DC 1): 0 err 2306, then StretchDIBits 5 by 2 87
+first StretchBlt from a printer shrinking into a section of 1 bits (its DC 1): 0 err 2306, then StretchDIBits 5 by 2 87
+first StretchBlt from a printer across only into a section of 1 bits (its DC 1): 0 err 2306, then StretchDIBits 5 by 2 87
+first BitBlt from a printer into a section of 8 bits (its DC 1): 0 err 2306, then StretchDIBits 5 by 2 87
+first StretchBlt from a printer at another size into a section of 8 bits (its DC 1): 0 err 2306, then StretchDIBits 5 by 2 87
+first StretchBlt from a printer mirrored into a section of 8 bits (its DC 1): 0 err 2306, then StretchDIBits 5 by 2 87
+first StretchBlt from a printer at its size into a section of 8 bits (its DC 1): 0 err 2306, then StretchDIBits 5 by 2 87
+first StretchBlt from a printer shrinking into a section of 8 bits (its DC 1): 0 err 2306, then StretchDIBits 5 by 2 87
+first StretchBlt from a printer across only into a section of 8 bits (its DC 1): 0 err 2306, then StretchDIBits 5 by 2 87
+first BitBlt from a printer into a section of 16 bits (its DC 1): 0 err 2306, then StretchDIBits 5 by 2 87
+first StretchBlt from a printer at another size into a section of 16 bits (its DC 1): 0 err 2306, then StretchDIBits 5 by 2 87
+first StretchBlt from a printer mirrored into a section of 16 bits (its DC 1): 0 err 2306, then StretchDIBits 5 by 2 87
+first StretchBlt from a printer at its size into a section of 16 bits (its DC 1): 0 err 2306, then StretchDIBits 5 by 2 87
+first StretchBlt from a printer shrinking into a section of 16 bits (its DC 1): 0 err 2306, then StretchDIBits 5 by 2 87
+first StretchBlt from a printer across only into a section of 16 bits (its DC 1): 0 err 2306, then StretchDIBits 5 by 2 87
+first BitBlt from a printer into a section of 32 bits (its DC 1): 0 err 2306, then StretchDIBits 5 by 2 87
+first StretchBlt from a printer at another size into a section of 32 bits (its DC 1): 0 err 2306, then StretchDIBits 5 by 2 87
+first StretchBlt from a printer mirrored into a section of 32 bits (its DC 1): 0 err 2306, then StretchDIBits 5 by 2 87
+first StretchBlt from a printer at its size into a section of 32 bits (its DC 1): 0 err 2306, then StretchDIBits 5 by 2 87
+first StretchBlt from a printer shrinking into a section of 32 bits (its DC 1): 0 err 2306, then StretchDIBits 5 by 2 87
+first StretchBlt from a printer across only into a section of 32 bits (its DC 1): 0 err 2306, then StretchDIBits 5 by 2 87
+pixels after BitBlt from a printer into a bottom-up section: on black 0 000000, on white 0 FFFFFF
+pixels after StretchBlt from a printer at another size into a bottom-up section: on black 0 000000, on white 0 FFFFFF
+pixels after StretchBlt from a printer mirrored into a bottom-up section: on black 0 000000, on white 0 FFFFFF
+pixels after BitBlt from a printer into a top-down section: on black 0 000000, on white 0 FFFFFF
+pixels after StretchBlt from a printer at another size into a top-down section: on black 0 000000, on white 0 FFFFFF
+pixels after StretchBlt from a printer mirrored into a top-down section: on black 0 000000, on white 0 FFFFFF
+pixels after BitBlt from a printer into a bitmap: on black 0 000000, on white 0 FFFFFF
+pixels after StretchBlt from a printer at another size into a bitmap: on black 0 000000, on white 0 FFFFFF
+pixels after StretchBlt from a printer mirrored into a bitmap: on black 0 000000, on white 0 FFFFFF
+pixels after BitBlt from a printer into a monochrome bitmap: on black 0 000000, on white 0 FFFFFF
+pixels after StretchBlt from a printer at another size into a monochrome bitmap: on black 1 000000, on white 1 000000
+pixels after StretchBlt from a printer mirrored into a monochrome bitmap: on black 0 000000, on white 0 FFFFFF
+pixels after StretchBlt from a printer at another size, NOTSRCCOPY, into a bitmap: on black 0 000000, on white 0 FFFFFF
+pixels after StretchBlt from a printer at another size, SRCINVERT, into a bitmap: on black 0 000000, on white 0 FFFFFF
+pixels after StretchBlt from a printer at another size, SRCPAINT, into a bitmap: on black 0 000000, on white 0 FFFFFF
+pixels after StretchBlt from a printer at another size, SRCCOPY, text red, background green, into a bitmap: on black 0 000000, on white 0 FFFFFF
+pixels after StretchBlt from a printer at another size, NOTSRCCOPY, into a monochrome bitmap: on black 1 FFFFFF, on white 1 FFFFFF
+pixels after StretchBlt from a printer at another size, SRCINVERT, into a monochrome bitmap: on black 1 000000, on white 1 FFFFFF
+pixels after StretchBlt from a printer at another size, SRCPAINT, into a monochrome bitmap: on black 1 000000, on white 1 FFFFFF
+pixels after StretchBlt from a printer at another size, SRCCOPY, text red, background green, into a monochrome bitmap: on black 1 000000, on white 1 000000
+BitBlt from a printer into a display DC: 0 err 00
+StretchBlt at another size from a printer into a display DC: 0 err 00
+StretchBlt mirrored from a printer into a display DC: 0 err 00
+BitBlt from a printer into another DC of it: 1 err 00
+StretchBlt at another size from a printer into another DC of it: 1 err 00
+StretchBlt mirrored from a printer into another DC of it: 1 err 00
+BitBlt from a printer into a memory DC compatible with it: 1 err 0, then StretchDIBits 5 by 2 0
+StretchBlt at another size from a printer into a memory DC compatible with it: 1 err 0, then StretchDIBits 5 by 2 0
+StretchBlt mirrored from a printer into a memory DC compatible with it: 1 err 0, then StretchDIBits 5 by 2 0
+first BitBlt from a deleted printer DC into a bottom-up section: 0 err 0, then StretchDIBits 5 by 2 0
+first StretchBlt at another size from a deleted printer DC into a bottom-up section: 0 err 0, then StretchDIBits 5 by 2 0
+first BitBlt from a deleted printer DC into a top-down section: 0 err 0, then StretchDIBits 5 by 2 0
+first StretchBlt at another size from a deleted printer DC into a top-down section: 0 err 0, then StretchDIBits 5 by 2 0
+first BitBlt from a deleted printer DC into a bitmap: 0 err 0, then StretchDIBits 5 by 2 0
+first StretchBlt at another size from a deleted printer DC into a bitmap: 0 err 0, then StretchDIBits 5 by 2 0
+first BitBlt from a deleted printer DC into a monochrome bitmap: 0 err 0, then StretchDIBits 5 by 2 0
+first StretchBlt at another size from a deleted printer DC into a monochrome bitmap: 0 err 0, then StretchDIBits 5 by 2 0
+BitBlt from a printer into its own DC: 1 err 0
+StretchBlt at another size from a printer into its own DC: 1 err 0
+StretchBlt mirrored from a printer into its own DC: 1 err 0
+BitBlt from a printer into a window: 0 err 0
+StretchBlt at another size from a printer into a window: 0 err 0
+StretchBlt mirrored from a printer into a window: 0 err 0
+ChangeDisplaySettings to 8 bits: 0, now 8
+fill palette realized: fill colours kept 236, ours at -1 -1 -1 -1, messages 1
+palette metafile into the window: 1 err 0 pixel 808080
+after it: fill colours kept 236, ours at -1 -1 -1 -1, messages 0
+fill palette realized: fill colours kept 236, ours at -1 -1 -1 -1, messages 0
+palette metafile into a memory DC: 1 err 0 pixel F3550C
+after it: fill colours kept 236, ours at -1 -1 -1 -1, messages 0
+fill palette realized: fill colours kept 236, ours at -1 -1 -1 -1, messages 0
+palette metafile into the printer: 1 err 0 pixel FFFFFFFF
+after it: fill colours kept 236, ours at -1 -1 -1 -1, messages 0
+fill palette realized: fill colours kept 236, ours at -1 -1 -1 -1, messages 0
+API SelectPalette TRUE, RealizePalette: 3
+after it: fill colours kept 236, ours at -1 -1 -1 -1, messages 0
+fill palette realized: fill colours kept 236, ours at -1 -1 -1 -1, messages 0
+API SelectPalette FALSE, RealizePalette: 4
+after it: fill colours kept 232, ours at 10 11 12 13, messages 1
+ChangeDisplaySettings to 24 bits: 0, now 24
+ChangeDisplaySettings to 32 bits: -2, now 24
+ChangeDisplaySettings to 16 bits: 0, now 16
+done

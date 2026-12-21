@@ -341,6 +341,15 @@ The results that aren't clean, and why:
 - gdi32 `bitmap.c:2527`, a StretchBlt with both rectangles given
   backwards, and `2755`, a StretchDIBits that shrinks, give other
   pixels than Windows did. Wine marks both `todo_wine`.
+- gdi32 `pen.c`: its 213 failures are checks of Windows NT's pens. On
+  Windows 98 SE every pen is a `LOGPEN` (`fixtures/probe-enh-metafile`,
+  "Handles"): `GetObjectType` gives `OBJ_PEN` for an `ExtCreatePen`
+  pen, `GetObject` gives its 16 bytes into a larger buffer, an
+  `EXTLOGPEN`'s too, a cosmetic pen is 0 wide, `ExtCreatePen` refuses
+  `PS_USERSTYLE`, `PS_ALTERNATE` and brushes that aren't solid without
+  an error, `CreatePenIndirect` keeps `lopnWidth.y`, and a `PS_NULL`
+  pen is a new one. The skips at `98`, `485` and `534` are the test's
+  own for Windows 9x.
 - msimg32 `bitmap.c:460`: a 32-bit DIB pattern brush draws its
   color without the alpha byte, which the test wants kept. Windows 98
   SE skipped this check, as its desktop had 256 colors.

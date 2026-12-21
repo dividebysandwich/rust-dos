@@ -120,6 +120,7 @@ mod vmmheap;
 mod vxdldr;
 pub(crate) mod vfw;
 mod wing32;
+pub(crate) use wing32::stretch_blt as wing_stretch_blt;
 mod wininet;
 pub(crate) mod winmm;
 mod winspool;
@@ -446,9 +447,9 @@ pub struct Process {
     /// The stack the program's header asks for, which threads get.
     stack_reserve: u32,
     /// The PE's default commit and the process's suspended fibers.
-    fiber_commit: crate::savestate::Since<215, u32>,
+    fiber_commit: crate::savestate::Since<216, u32>,
     fibers: crate::savestate::Since<
-        215,
+        216,
         std::collections::BTreeMap<u32, kernel32::fibers::Suspended>,
     >,
     /// TLS slots in use, a bit each.

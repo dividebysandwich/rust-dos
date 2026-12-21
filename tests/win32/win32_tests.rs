@@ -33953,7 +33953,11 @@ fn wing32_makes_dib_bitmaps_and_blits_between_them() {
         ];
         call_pushing(a, f("WinGStretchBlt"), &stretch)?;
         keep(a)?;
-        expect(a, 0x130, 1)?;
+        // StretchBlt's answer, which WING32.DLL gives back: between two
+        // DIB sections a stretch one row taller gives the source's width,
+        // as "rule34 8-bit section to 8-bit section from 4x5: 4x6 4" shows
+        // (fixtures/probe-enh-metafile, results-new-win98se-86box.txt).
+        expect(a, 0x130, 4)?;
         for (row, value) in [(0, 0x0101_0101), (1, 0x0101_0101), (2, 0x0101_0101), (3, 0)] {
             a.mov(eax, dword_ptr(l.at(bits2)))?;
             a.mov(eax, dword_ptr(eax + 4 * row))?;

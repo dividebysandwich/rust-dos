@@ -139,7 +139,7 @@ pub struct Thread {
     /// the lowest it can grow to, and its top.
     pub stack: (u32, u32),
     /// The active fiber's guest data block, after ConvertThreadToFiber.
-    pub fiber: crate::savestate::Since<215, Option<u32>>,
+    pub fiber: crate::savestate::Since<216, Option<u32>>,
     /// Its context while it doesn't run.
     pub ctx: Context,
     /// Its FPU's state while it doesn't run, as FSAVE stores it; empty for

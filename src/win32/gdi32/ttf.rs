@@ -26,8 +26,11 @@ use skrifa::{FontRef, GlyphId, MetadataProvider, instance::LocationRef, instance
 const MOST_FONTS: u32 = 16;
 /// The largest size drawn, in pixels to the em.
 pub(super) const MOST_PPEM: i32 = 255;
-/// The widest a glyph is drawn, in pixels: as wide as the rasterizer.
-const MOST_WIDTH: i32 = 4 * MOST_PPEM;
+/// The widest a glyph is drawn, in pixels. The built-in fonts go to
+/// 1024 pixels to the em (`truetype::size`), and a width asked for
+/// stretches them across to about three times that, as a printer's page
+/// asks for.
+const MOST_WIDTH: i32 = 4096;
 
 /// A TrueType font of a file: the file's bytes, which a save state
 /// keeps, the font's index in them, and what GDI reads of it.
@@ -1000,5 +1003,29 @@ pub(super) mod tests {
         let row = |r: usize| &rows[r * stride..][..stride];
         assert!((0..2).chain(12..14).all(|r| row(r) == [0, 0]));
         assert!((2..12).all(|r| row(r) == [0x3FF, 0x3FF << 6]), "{rows:x?}");
+    }
+
+    /// The built-in fonts are drawn up to 1024 pixels to the em, and
+    /// wider across: a bar 1500 pixels wide, as a glyph that size is,
+    /// is lit along all its rows, and none of it lands in the rows
+    /// below.
+    #[test]
+    fn a_glyph_wider_than_1020_columns_keeps_its_rows() {
+        let mut p = Path::default();
+        p.move_to(0.0, 0.0);
+        p.line_to(1500.0, 0.0);
+        p.line_to(1500.0, 10.0);
+        p.line_to(0.0, 10.0);
+        p.close();
+        let (rows, stride, offset, clipped) = p.fill(1.0, 12, 14);
+        assert_eq!((offset, clipped), (0, false));
+        let lit: Vec<u32> = rows
+            .chunks(stride)
+            .map(|row| row.iter().map(|w| w.count_ones()).sum())
+            .collect();
+        let bar: Vec<u32> = (0..14)
+            .map(|r| if (2..12).contains(&r) { 1500 } else { 0 })
+            .collect();
+        assert_eq!(lit, bar);
     }
 }
