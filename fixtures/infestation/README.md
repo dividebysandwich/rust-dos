@@ -31,11 +31,13 @@ the current display to the registry in the overlay. At both dialog
 stops, check MFC42's `builtin` flag in the saved `/api/win32` answers.
 It should be true only in `display`.
 
-The fallback should match these frame hashes from the supplied DLL on
-main a0fb2a6972, measured with `fixtures/compare.py --table`.
+All three placements should match these frame hashes measured with
+`fixtures/compare.py --table`. The two open frames use the explicit
+small icon measured in `fixtures/probe-caption-icon`. Only the icon
+changed from the earlier scene.
 
 | Stop (ms) | Picture |
 |---|---|
-| opened+300 | `250deab000ae1b280136def82e452d62` |
-| chosen+300 | `dc833c3821feb1f981a1d82ab0a081c7` |
+| opened+300 | `9d91d54e498c46aab8d7ef1324ad59c1` |
+| chosen+300 | `526d77356fa3eb5f254c8a3e1aa7fb70` |
 | chosen+1300 | `5bcb34faf009e0f4d84ea9d15103d925` |
