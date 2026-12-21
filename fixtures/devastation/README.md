@@ -61,3 +61,9 @@ both show the CD key dialog at 20 and 30 s, the same picture. Main
 logs `PSISDECD.DLL needs MSVCIRT.dll` and three RunOnce sections that
 fail (`DirectPlay`, `DirectInput` and `BDADllRegister`); the pull
 request's build logs all seven as done.
+
+Without the six Enters, checked on 2026-12-21 with main at 913559b93
+and pull request #4894 at e1db8975c, `--profile quick`: main's shots
+from 5 s on show RUNDLL's "Error loading streamci" box and the game
+doesn't start; the pull request's build shows the desktop with no box
+at 5 s and the CD key dialog at 20 and 30 s.
