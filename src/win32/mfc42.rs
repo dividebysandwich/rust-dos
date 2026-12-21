@@ -2771,8 +2771,18 @@ fn brush_ctor(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 
 fn delete_brush(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let obj = cpu.ecx();
-    if get(cpu, obj.wrapping_add(4)) != 0 {
-        gdi_delete(cpu, &[])?;
+    let handle = get(cpu, obj.wrapping_add(4));
+    if handle != 0 {
+        // Detach the wrapper even when a current or saved selection
+        // keeps the solid brush alive after deselection.
+        let gdi = &cpu.bus.win32.gdi;
+        let solid = gdi.brush(handle).is_some_and(|b| b.style == super::gdi32::BS_SOLID);
+        if solid && super::gdi32::dc::selected_anywhere(gdi, handle)
+        {
+            detach_graphics(cpu, GDI_OBJECTS);
+        } else {
+            gdi_delete(cpu, &[])?;
+        }
         super::set_last_error(cpu, 0);
     }
     put(cpu, obj, state() + DROPPED_OBJECT_TABLE);
@@ -2782,39 +2792,63 @@ fn delete_brush(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     Some(obj)
 }
 
-// A shared handle or a lone attribute DC has a numbered stack.
-// Saving a separate output DC reports a relative index instead.
+// A closed handle contributes no level and leaves last error alone.
+// A fresh CDC returns zero on the Windows 98 SE system runtime.
+fn save_level(cpu: &mut Cpu, handle: u32) -> Option<u32> {
+    if cpu.bus.win32.gdi.dc(handle).is_none() {
+        return Some(0);
+    }
+    super::gdi32::dc::save_dc(cpu, &[handle])
+}
+
 fn save_dc(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
     let obj = cpu.ecx();
     let draw = get(cpu, obj.wrapping_add(4));
     let attr = get(cpu, obj.wrapping_add(8));
-    if draw == 0 {
-        return super::gdi32::dc::save_dc(cpu, &[attr]);
+    let level = save_level(cpu, attr)?;
+    if draw != attr && save_level(cpu, draw)? != 0 {
+        return Some(u32::MAX);
     }
-    let level = super::gdi32::dc::save_dc(cpu, &[draw])?;
-    if draw == attr || level == 0 {
-        return Some(level);
+    Some(level)
+}
+
+// Windows 98 SE returns the restored level for an output-only CDC.
+// Zero, absolute or resolved, restores the first state. Keep this
+// policy local to MFC, away from metafile playback's private stacks.
+fn restore_level(cpu: &mut Cpu, handle: u32, request: i32) -> Option<u32> {
+    use super::gdi32::dc;
+    let Some(context) = cpu.bus.win32.gdi.dc(handle) else {
+        return Some(0);
+    };
+    if !matches!(context.kind, dc::MEMORY | dc::DISPLAY | dc::WINDOW) {
+        return dc::restore_dc(cpu, &[handle, request as u32]);
     }
-    if attr != 0 && super::gdi32::dc::save_dc(cpu, &[attr])? == 0 {
+    let depth = context.saved.len() as i32;
+    let index = if request < 0 {
+        depth + request + 1
+    } else {
+        request
+    };
+    let level = if index == 0 { 1 } else { index };
+    if level <= 0 || level > depth {
         return Some(0);
     }
-    Some(u32::MAX)
+    let restored = dc::restore_dc(cpu, &[handle, level as u32])?;
+    Some(if restored == 0 { 0 } else { level as u32 })
 }
 
 fn restore_dc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let obj = cpu.ecx();
     let draw = get(cpu, obj.wrapping_add(4));
     let attr = get(cpu, obj.wrapping_add(8));
-    // Without an output DC, MFC fails without touching the
-    // attribute stack or changing the caller's last error.
     if draw == 0 {
-        return Some(0);
+        return Some(u32::from(attr == 0));
     }
-    let result = super::gdi32::dc::restore_dc(cpu, &[draw, args[0]])?;
+    let result = restore_level(cpu, draw, args[0] as i32)?;
     if attr == 0 || result == 0 {
         return Some(result);
     }
-    let restored = attr == draw || super::gdi32::dc::restore_dc(cpu, &[attr, args[0]])? != 0;
+    let restored = attr == draw || restore_level(cpu, attr, args[0] as i32)? != 0;
     Some(u32::from(restored))
 }
 

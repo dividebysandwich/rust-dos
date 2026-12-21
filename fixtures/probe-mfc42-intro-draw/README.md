@@ -15,8 +15,7 @@ method. The main executable and Windows DLLs stay outside this fixture.
   modes the tested successful restores return 1.
 * Mode 2 has only an output DC. Saves report -1, but restoring -1
   returns 3, 2 and 1 as the states come off the stack. Restoring -2
-  at depth 3 returns 2. The direct GDI control at depth 3 returns 3
-  for -1 and then 1 for the absolute request 1.
+  at depth 3 returns 2.
 * 283 constructs a solid brush from a COLORREF. It returns the object,
   sets last error to zero and associates the brush handle with the
   object in the permanent map. The class accessor returns descriptor
@@ -37,34 +36,40 @@ Additional checks distinguish related cases on ordinary memory DCs.
   a relative save and restore round trip leaves that extra state in
   place. With only the attribute DC, saving returns its new level 2.
   Restoring returns zero without popping the attribute stack.
-* Starting at depth 2 with distinct saved text colors, direct GDI
-  restores the first color for 0 and -3 and returns 1. The next save
-  returns 1. Levels 3 and -4 return zero without changing the color or
-  stack. Last error remains 4242 in all four cases.
-
-The display check repeats the same four requests on a screen DC.
-A relative restore of -1 at depth 2 returns 2, leaving one saved state.
+* A fresh CDC restores -1 as a successful no-op. Its SaveDC returns
+  zero on the system runtime. The 4.21 return was a nonzero value
+  unrelated to the depth. Compare only whether it was zero. Both
+  versions preserve last error. The built-in follows the system DLL.
+* In the split case each DC starts with one saved state. Closing the
+  output with DeleteDC before saving leaves a live attribute DC. Saving
+  returns 2. Restoring -1 fails and the next attribute save returns 3.
+  Closing the attribute DC instead gives -1 on save. The failed restore
+  still pops the output state and the next output save returns 2.
+* Starting at depth 2 with distinct saved text colors, an output-only
+  CDC restores the first color for 0 and -3 and returns 1. The next
+  save returns 1. Levels 3 and -4 return zero without changing the
+  color or stack. A relative restore of -1 returns 2, leaving one saved
+  state. Last error remains 4242 throughout. The same results hold for
+  GetDC(NULL), a window's GetDC and CreateDCA("DISPLAY").
 The helper also checks slots 9 and 10 on the temporary CDC returned
 by FromHandle, a CClientDC and a CPaintDC acquired during WM_PAINT.
 All three point to the same SaveDC and RestoreDC as a base CDC.
 
-The split-stack cases request level 2 with depths (1,2) and (2,1),
-then request -1 with depths (0,1) and (1,0). A failed output restore
+With both stacks at depth 2, a request for level 0 restores the first
+color on both. The asymmetric cases request level 2 with depths (1,2)
+and (2,1), then -1 with depths (0,1) and (1,0). A failed output restore
 leaves both stacks alone. If the output succeeds and the attribute
-restore fails, the output change remains. All four calls return zero
-and preserve last error. Save tests use live DCs with room to grow.
-They make no claim about allocation failure.
+restore fails, the output change remains. All four asymmetric calls
+return zero and preserve last error.
 
-Deleting a CBrush after DeleteObject already cleared its handle leaves
-last error at 4242. Destruction with its solid brush still selected
-clears the object's handle and last error. The brush stays selected
-and remains an OBJ_BRUSH after deselection. The direct GDI controls
-show DeleteObject returning 1 without changing last error for both a
-selected solid brush and one held only in a saved state. After restoring
-that state where applicable and deselecting, the brushes remain live.
-The helper deletes them once more after deselection for cleanup.
+After DeleteObject already cleared the brush handle, the deleting
+destructor leaves last error at 4242. With the brush selected, either
+currently or only in a saved state, the destructor clears the wrapper
+handle and last error. The brush stays selected (after restoring that
+state where applicable) and remains an OBJ_BRUSH after deselection.
+The helper deletes the live brushes after deselection for cleanup.
 
-The checks do not cover printer contexts or invalid DC handles.
+These checks do not cover printer contexts or allocation failure.
 
 ## Reference runs
 
@@ -103,17 +108,16 @@ rust-dos-lock shared --name intro-draw-run -- python fixtures/run.py "$check/che
 ```
 
 Compare the two runs with fixtures/compare.py. Set $missing and $fixed
-to the run folders. The direct GDI controls run before the first MFC
-method. The original build loses both brushes on deselection (type 0)
-and exits 3 at the missing export. The fixed build retains both (type 2)
-and exits zero. Verify both exit codes, the original four-line prefix
-after the runtime path and all fixed results against the native runs.
+to the run folders. Verify the exit codes (3 at the missing export
+and zero on success) and all results after the runtime path against
+the system DLL. The 4.21 transcript must differ only in the fresh
+SaveDC result described above.
 
 ```powershell
 rust-dos-lock shared --name intro-draw-check -- python "$src/check.py" $missing $fixed
 ```
 
-## Shared GDI regression
+## Supplementary GDI control
 
 Use the US CD of Caesars Palace 2000, an empty folder for C: and the
 CUE sheet for D:. Keep all tracks beside the sheet. The launcher

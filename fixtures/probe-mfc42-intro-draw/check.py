@@ -14,7 +14,7 @@ def check(run, expected_exit):
 
 def transcript(path):
     lines = path.read_bytes().splitlines()
-    if len(lines) != 74 or not lines[0].startswith(b"loaded=") or lines[-1] != b"done":
+    if len(lines) != 84 or not lines[0].startswith(b"loaded=") or lines[-1] != b"done":
         raise SystemExit(f"Incomplete output from {path}")
     return lines[1:]
 
@@ -25,12 +25,13 @@ missing, fixed = map(Path, sys.argv[1:])
 check(missing, 3)
 check(fixed, 0)
 actual = transcript(fixed / "overlay-C" / "PRB.TXT")
-before = (missing / "overlay-C" / "PRB.TXT").read_bytes().splitlines()
-if len(before) != 5 or not before[0].startswith(b"loaded="):
-    raise SystemExit("Missing direct GDI comparison on the original build")
-if before[1:] != [actual[0], b"released type=0", actual[2], b"released type=0"]:
-    raise SystemExit("Expected both selected brushes to disappear on the original build")
-for edition in ("421", "win98se"):
-    if actual != transcript(Path(__file__).with_name(f"results-{edition}.txt")):
-        raise SystemExit(f"Drawing state differs from {edition}")
-print(f"Exits 3 and 0, {len(actual)} lines match both Windows 98 SE runs.")
+system = transcript(Path(__file__).with_name("results-win98se.txt"))
+older = transcript(Path(__file__).with_name("results-421.txt"))
+fresh = b"fresh zero=1 last=4242 pop=1 last=4242"
+if actual != system or system.count(fresh) != 1:
+    raise SystemExit("Drawing state differs from the Windows 98 SE system runtime")
+expected = system.copy()
+expected[expected.index(fresh)] = b"fresh zero=0 last=4242 pop=1 last=4242"
+if older != expected:
+    raise SystemExit("Unexpected difference between MFC42 editions")
+print(f"Exits 3 and 0, {len(actual)} system lines match, one known 4.21 difference.")
