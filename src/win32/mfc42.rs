@@ -744,6 +744,13 @@ fn enable_container(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 // library wins, even over a newer system library. A miss returns the
 // application resource handle. See fixtures/probe-mfc42-dynlink.
 fn find_resource_handle(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    resource_lookup(cpu, args).map(|(module, _)| module)
+}
+
+// DoModal distinguishes a missing template from a template in the
+// application even though AfxFindResourceHandle returns the same
+// module for both.
+fn resource_lookup(cpu: &mut Cpu, args: &[u32]) -> Option<(u32, bool)> {
     let current = get(cpu, state() + 12);
     let matches = |cpu: &mut Cpu, module| {
         let entry = super::kernel32::module::find_resource(cpu, &[module, args[0], args[1]])?;
@@ -751,7 +758,7 @@ fn find_resource_handle(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         Some(entry != 0)
     };
     if matches(cpu, current)? {
-        return Some(current);
+        return Some((current, true));
     }
     let mut system = Vec::new();
     let mut seen = std::collections::HashSet::new();
@@ -762,17 +769,17 @@ fn find_resource_handle(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             if get(cpu, lib.wrapping_add(56)) != 0 {
                 system.push(handle);
             } else if matches(cpu, handle)? {
-                return Some(handle);
+                return Some((handle, true));
             }
         }
         lib = get(cpu, lib.wrapping_add(60));
     }
     for handle in system {
         if matches(cpu, handle)? {
-            return Some(handle);
+            return Some((handle, true));
         }
     }
-    Some(current)
+    Some((current, false))
 }
 
 fn resource(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
@@ -3237,8 +3244,10 @@ pub fn step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
             let name = get(cpu, obj.wrapping_add(64));
             // Look up RT_DIALOG in registered extension libraries too.
             // See fixtures/probe-mfc42-modal.
-            let Some(module) = find_resource_handle(cpu, &[name, 5]) else {
-                return Next::Stop;
+            let module = match resource_lookup(cpu, &[name, 5]) {
+                Some((module, true)) => module,
+                Some((_, false)) => return Next::Done(u32::MAX),
+                None => return Next::Stop,
             };
             let parent = get(cpu, obj.wrapping_add(84));
             let owner = hwnd(cpu, parent);

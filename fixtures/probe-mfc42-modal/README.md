@@ -3,7 +3,8 @@
 On Windows 98 SE this program runs six modal dialogs. Each template
 has its source module as its caption. The derived OnInitDialog reads
 the caption and posts Cancel. The program logs the chosen caption and
-the modal result. Both MFC42 editions return 2 for every dialog.
+the modal result. Both MFC42 editions return 2 for each of these
+six dialogs. A final request checks a missing template.
 
 The DLLs reuse [the extension helper](../probe-mfc42-dynlink/res.c).
 The instance SYSB registers DATA as its resource handle. DATA does
@@ -51,7 +52,16 @@ reads it at OnInitDialog entry (init) and immediately upon return
 from DoModal (last). Both readings are zero for these successful
 dialogs. The driver compares the window's GWL_HINSTANCE with the
 app, resource and registering module handles. For ID 106 only the
-resource handle matches. These templates have no menus.
+resource handle matches. Template 106 uses menu 301. The program and
+DATA both contain this menu with different labels. The first menu
+item reads "DATA menu" in both runs.
+
+Template 107 belongs to SYSB alone. Its registered resource handle
+points to DATA, which lacks 107. A base CDialog receives -1 with
+last error zero. This last case uses no OnInitDialog override, so
+init retains its sentinel 4294967295 and the window instance fields
+are unsampled. The program does not infer a callback count from
+those fields.
 
 ## Built-in Windows check
 
@@ -71,5 +81,5 @@ Get-ChildItem "$runs/$name" -Recurse -Filter prb.txt | Get-Content
 ```
 
 Compare the two run folders with fixtures/compare.py. Check the
-six result lines in each overlay against the native output. The
+seven result lines and menu label against the native output. The
 first line identifies the runtime and can differ.

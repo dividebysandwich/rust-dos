@@ -2,7 +2,7 @@
 static HMODULE mfc, app;
 static HANDLE file;
 static DWORD object[256], methods[41], dlg[256], table[55];
-static char caption[64];
+static char caption[64], menu_text[64];
 static DWORD initial_error;
 static HMODULE instance;
 
@@ -22,6 +22,8 @@ static DWORD __fastcall on_init(DWORD *self) {
   HWND h=(HWND)self[8];
   initial_error=GetLastError();
   instance=(HMODULE)GetWindowLongA(h,GWL_HINSTANCE);
+  if (GetMenu(h))
+    GetMenuStringA(GetMenu(h),0,menu_text,sizeof(menu_text),MF_BYPOSITION);
   note("in dialog");
   if (self!=dlg || !GetWindowTextA(h,caption,sizeof(caption))) ExitProcess(4);
   if (!PostMessageA(h,WM_COMMAND,IDCANCEL,0)) ExitProcess(5);
@@ -30,12 +32,13 @@ static DWORD __fastcall on_init(DWORD *self) {
 
 static void check(DWORD id) {
   char line[256];
-  char *source[]={"","ONE","TWO","ONE","SYS","DATA"};
+  char *source[]={"","ONE","TWO","ONE","SYS","DATA","DATA"};
   HMODULE resource,registration;
   DWORD last;
   DWORD n,i,ctor=fn(324),modal=fn(2514),dtor=fn(641),result,before,after;
   note("calling ctor");
-  caption[0]=0;
+  caption[0]=menu_text[0]=0;
+  for (i=0;i<256;i++) dlg[i]=0;
   __asm {
     mov before,esp
     push 0
@@ -45,12 +48,14 @@ static void check(DWORD id) {
   }
   for (i=0;i<55;i++) table[i]=((DWORD *)dlg[0])[i];
   if (table[48]!=modal || table[49]!=fn(4710)) ExitProcess(6);
-  table[49]=(DWORD)on_init;
-  dlg[0]=(DWORD)table;
+  if (id!=107) {
+    table[49]=(DWORD)on_init;
+    dlg[0]=(DWORD)table;
+  }
   note("showing");
-  object[8]=(DWORD)dlg;
+  if (id!=107) object[8]=(DWORD)dlg;
   resource=id==101?app:GetModuleHandleA(source[id-101]);
-  registration=id==106?GetModuleHandleA("SYSB"):resource;
+  registration=id>=106?GetModuleHandleA("SYSB"):resource;
   if (!resource || !registration) ExitProcess(10);
   initial_error=0xffffffff;
   instance=NULL;
@@ -68,6 +73,7 @@ static void check(DWORD id) {
   }
   if (before!=after) ExitProcess(7);
   object[8]=0;
+  if (id==106) note(menu_text[0]?menu_text:"no menu");
   wsprintfA(line,"id=%u caption=%s result=%d init=%u last=%u "
             "app=%d resource=%d registration=%d\r\n",
             id,caption,result,initial_error,last,instance==app,
@@ -83,7 +89,7 @@ static DWORD __fastcall init(DWORD *self) {
       || !LoadLibraryA("SYS.DLL") || !LoadLibraryA("DATA.DLL")
       || !LoadLibraryA("SYSB.DLL")) ExitProcess(8);
   note("loaded");
-  for (i=101;i<=106;i++) check(i);
+  for (i=101;i<=107;i++) check(i);
   WriteFile(file,"done\r\n",6,&n,NULL);
   FlushFileBuffers(file);
   return FALSE;
