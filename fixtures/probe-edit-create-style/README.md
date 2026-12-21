@@ -21,10 +21,10 @@ python tools/guest_probe.py --kind windows --image W98SE.img \
   --run 'C:\PROBE.EXE' --log 'C:\PROBE.TXT' --done done
 ```
 
-The hook on this thread subclasses the child during HCBT_CREATEWND.
+The thread's hook subclasses the child during HCBT_CREATEWND.
 Mode 0 observes it unchanged. Mode 1 flips ES_MULTILINE in the
 CREATESTRUCT only. Mode 2 flips the same bit with SetWindowLongA on
-the window instead. Each mode starts once with a single-line request
+the window instead. These modes start once with a single-line request
 and once with a multiline request.
 
 The subclass records the native style and the CREATESTRUCT at
@@ -35,6 +35,15 @@ the two words separately and zero for the next row. With the bit
 clear it repeats the full string for all three indexes. The first
 character codes 110 and 115 distinguish the two equal-length words.
 
-Compare PROBE.TXT line for line with win98se.txt. These calls test
-line selection and the multiline flag at creation. They do not
+Mode 3 uses a registered window class. The hook flips all sixteen
+control-specific bits with SetWindowLongA, starting with complementary
+bit patterns. In each direction WM_NCCREATE and WM_CREATE observe
+the new low word on the window and the original in CREATESTRUCT.
+
+Modes 4 and 5 keep ES_MULTILINE set on a narrow EDIT. Here the two
+cases labelled multi 0 and 1 start without and with ES_AUTOHSCROLL.
+Mode 4 toggles that bit in the request only, mode 5 on the window
+only. A single long line wraps only when the window's bit is clear.
+
+Compare PROBE.TXT line for line with win98se.txt. The probe does not
 measure later style changes or exact font-dependent wrap points.

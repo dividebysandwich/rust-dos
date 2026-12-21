@@ -46,4 +46,38 @@ after 0 lines 1
 line 0 length 12 initial 110
 line 1 length 12 initial 110
 line 2 length 12 initial 110
+mode 3 multi 0
+cbt live 5aa5 requested 5aa5
+nc live a55a requested 5aa5
+create live a55a requested 5aa5
+after a55a
+mode 3 multi 1
+cbt live a55a requested a55a
+nc live 5aa5 requested a55a
+create live 5aa5 requested a55a
+after 5aa5
+mode 4 multi 0
+cbt live 0000 requested 0000
+nc live 0000 requested 0080
+create live 0000 requested 0080
+after 0000
+wrapped 1
+mode 4 multi 1
+cbt live 0080 requested 0080
+nc live 0080 requested 0000
+create live 0080 requested 0000
+after 0080
+wrapped 0
+mode 5 multi 0
+cbt live 0000 requested 0000
+nc live 0080 requested 0000
+create live 0080 requested 0000
+after 0080
+wrapped 0
+mode 5 multi 1
+cbt live 0080 requested 0080
+nc live 0000 requested 0080
+create live 0000 requested 0080
+after 0000
+wrapped 1
 done

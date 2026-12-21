@@ -2412,7 +2412,8 @@ fn nc_create(cpu: &mut Cpu, hwnd: u32, cs: u32) -> u32 {
     // A CBT hook can make its style differ from the CREATESTRUCT
     // (Flight Simulator 2002, fixtures/probe-edit-create-style).
     if let Some(w) = user(cpu).window(hwnd) {
-        style = (style & !ES_MULTILINE) | (w.style & ES_MULTILINE);
+        let layout = ES_MULTILINE | ES_AUTOHSCROLL;
+        style = (style & !layout) | (w.style & layout);
     }
     let ex = cpu.bus.guest_read_32(cs + 44);
     let mut e = Edit {
