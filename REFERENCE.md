@@ -127,7 +127,7 @@ running in the machine.
 
 | Key | Action |
 |---|---|
-| Ctrl+Shift+H | Pause, and show the hotkeys as they are bound now, in groups (save states, the settings window, screenshots and recording, sound, time, speed, the window and mouse, and more). Any key, click or gamepad button closes the list and resumes, and doesn't reach the program; Ctrl, Alt and Shift alone don't. Opened during Alt+Pause's pause or the pause after rewinding, closing it goes back to that pause |
+| Ctrl+Shift+H | Pause, and show the hotkeys as they are bound now: the list's own key and the settings window's on top, then the rest in groups (save states, screenshots and recording, sound, time, speed, the window and mouse, and more). Any key, click or gamepad button closes the list and resumes, and doesn't reach the program; Ctrl, Alt and Shift alone don't. Opened during Alt+Pause's pause or the pause after rewinding, closing it goes back to that pause |
 | Ctrl+F12 | Open or close the [settings window](CONFIGURATION.md#settings-window) |
 | Right mouse button (held still for 1.5 s) | Open the settings window without a keyboard (`mouse_menu_hold`) |
 | Gamepad Select+Start (held for 1 s) | Open or close the settings window with a gamepad (`pad_menu_hold`); in it, the D-pad moves, the right face button chooses, the bottom one goes back, L and R change the page |
