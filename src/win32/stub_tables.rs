@@ -399,10 +399,11 @@ pub(crate) fn attached(bus: &Bus, process: &mut Process, dll: usize) {
 /// state just loaded has from before an entry of `INSERTED`, or from
 /// before functions were appended to their tables: each stub of such an
 /// image traps with the id its function has now, and the image gets stubs
-/// for the functions it lacks after its code. DSOUND, OLE32, DMUSIC and
-/// SHELL32 keep their legacy vtables before the appended code. An image
-/// whose stubs are where no table had them fails the load, where it would
-/// call other functions than its program was bound to.
+/// for the functions it lacks after its code. The DLLs that
+/// `stubs::legacy_layouts` lists keep their legacy vtables before the
+/// appended code. An image whose stubs are where no table had them fails
+/// the load, where it would call other functions than its program was
+/// bound to.
 pub(crate) fn mend(bus: &mut Bus, w32_version: Option<u16>) -> Result<()> {
     bus.win32.older_images.clear();
     for i in 0..bus.win32.processes.len() {
@@ -439,7 +440,7 @@ fn mend_process(bus: &mut Bus, process: &mut Process, w32_version: Option<u16>) 
             let since = super::shell32::SHORTCUT_SAVED;
             mend_appended_code(bus, process, d, w32_version, since)?;
         }
-        if matches!(dll.name, "OLE32.DLL" | "D3DRM.DLL") {
+        if matches!(dll.name, "OLE32.DLL" | "D3DRM.DLL" | "AVIFIL32.DLL" | "DPNET.DLL") {
             mend_extra_tables(bus, process, d);
         }
         if !mended(Of::Dll(dll.name)) {
@@ -571,7 +572,7 @@ fn mend_mfc42_callbacks(bus: &mut Bus, process: &mut Process, d: usize) -> Resul
     Ok(())
 }
 
-/// Give a saved OLE32 or D3DRM image its appended method stubs,
+/// Give a saved OLE32, D3DRM, AVIFIL32 or DPNET image its appended stubs,
 /// and the vtables after them. Leave an earlier code layout alone. A
 /// later load of a mended image has the same section size, so leave a
 /// stub's bytes if already set. The code is written a stub's length at
@@ -751,7 +752,28 @@ mod tests {
         check_appended_image(d, first, end);
     }
 
-    fn check_appended_image(d: usize, first: usize, end: usize) {
+    #[test]
+    fn restored_avifil32_keeps_its_interfaces_and_binds_the_wide_open() {
+        let d = stubs::find_dll("AVIFIL32.DLL").unwrap();
+        let base = stubs::DLLS[d].base;
+        // IAVIFile, IAVIStream and IGetFrame in the image before AVIFileOpenW.
+        for (i, offset) in [0x1268, 0x1290, 0x12c8].into_iter().enumerate() {
+            assert_eq!(stubs::vtable_address(d, i), base + offset);
+            assert_eq!(stubs::vtable_at(d, base + offset), Some(i));
+        }
+        let (mut cpu, mut process) = check_appended_image(d, 0x12e4, 0x12f0);
+        for wanted in [
+            loader::Wanted::Name("AVIFileOpenW".to_owned()),
+            loader::Wanted::Ordinal(18),
+        ] {
+            assert_eq!(
+                loader::find_export(&mut cpu.bus, &mut process, base, &wanted),
+                Some(base + 0x12e8)
+            );
+        }
+    }
+
+    fn check_appended_image(d: usize, first: usize, end: usize) -> (Box<Cpu>, Process) {
         use super::super::memory::{Memory, Pool, SHARED, SYSTEM, USER};
         use super::super::version::WindowsVersion;
         use rust_dos_pe::{Builder, Image as PeImage, SCN_CODE, SCN_EXECUTE, SCN_READ};
@@ -801,6 +823,7 @@ mod tests {
             let suffix = loader::peek(&cpu.bus, &process.memory, at, end - first).unwrap();
             assert_eq!(suffix, &current.data[first..end]);
         }
+        (cpu, process)
     }
 
     #[test]
@@ -1140,6 +1163,64 @@ mod tests {
         assert_eq!(
             loader::find_export(&mut cpu.bus, &mut process, base, &create),
             Some(base + 0x1740)
+        );
+    }
+
+    /// A state saved before DPNET had the NAT helpers' functions keeps its
+    /// image's code, vtables included, and gets the NAT helpers' stubs and
+    /// vtable after it, where the helpers' files call them.
+    #[test]
+    fn restored_dpnet_gets_the_nat_helper_functions_after_its_vtables() {
+        use super::super::memory::{Memory, Pool, SHARED, SYSTEM, USER};
+        use super::super::version::WindowsVersion;
+        use rust_dos_pe::{Builder, Image as PeImage, SCN_CODE, SCN_EXECUTE, SCN_READ};
+
+        let d = stubs::find_dll("DPNET.DLL").unwrap();
+        let base = stubs::DLLS[d].base;
+        let version = WindowsVersion::Win98Se;
+        let current = stubs::image(d, version);
+        // Main's 120 stubs and the server's vtable's last method.
+        let original_code = &current.data[0x1000..0x15BC];
+        let mut old = Builder::dll(base, "DPNET.DLL");
+        old.section(".text", original_code, SCN_CODE | SCN_EXECUTE | SCN_READ);
+        let old = PeImage::load(&old.build()).unwrap();
+
+        let mut cpu = Cpu::new(PathBuf::from("."));
+        cpu.bus.win32.pool = Pool::take(&mut cpu.bus, 0x40_0000);
+        cpu.bus.win32.os = version;
+        let mut process = Process {
+            memory: Memory::new(&mut cpu.bus).unwrap(),
+            ..Default::default()
+        };
+        let size = old.headers.size_of_image;
+        process
+            .memory
+            .reserve_image(Some(base), size, SHARED, SYSTEM)
+            .unwrap();
+        process.memory.commit(&mut cpu.bus, base, size, USER).unwrap();
+        process.memory.write(&mut cpu.bus, base, &old.data).unwrap();
+
+        mend_extra_tables(&mut cpu.bus, &mut process, d);
+        assert_eq!(
+            loader::peek(&cpu.bus, &process.memory, base + 0x1000, original_code.len()).unwrap(),
+            original_code
+        );
+        let (at, appended) = stubs::appended_code(d).unwrap();
+        assert_eq!(at, base + 0x15C0);
+        assert_eq!(
+            loader::peek(&cpu.bus, &process.memory, at, appended.len()).unwrap(),
+            &current.data[0x15C0..0x15C0 + appended.len()]
+        );
+        // NatHelpCreate's stub, which the helpers' files call, is there.
+        let api = stubs::DLLS[d]
+            .apis
+            .iter()
+            .position(|a| a.name == "NatHelpCreate")
+            .unwrap();
+        let at = stubs::stub_address(d, api);
+        assert_eq!(
+            loader::peek(&cpu.bus, &process.memory, at, stubs::STUB as usize).unwrap(),
+            stubs::stub(stubs::id(d, api), 3, stubs::Conv::Stdcall)
         );
     }
 

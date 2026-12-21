@@ -22789,7 +22789,9 @@ fn avi_stream_open_from_file_gives_a_files_stream() {
         a.call(f("AVIStreamOpenFromFileA"))?;
         a.cmp(eax, 0x8004_406F_u32 as i32)?;
         bit_if_equal(a, 3)?;
-        a.cmp(dword_ptr(missing), 0)?;
+        // Windows 98 SE leaves the pointer alone when the file isn't
+        // there (data/avi-open-win98.md).
+        a.cmp(dword_ptr(missing), -1)?;
         bit_if_equal(a, 4)?;
         push_args(a, &[no_audio as i32, l.at(0) as i32, AUDS, 0, 0x20, 0])?;
         a.call(f("AVIStreamOpenFromFileA"))?;

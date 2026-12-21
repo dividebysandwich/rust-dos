@@ -1474,6 +1474,23 @@ pub mod files {
         crate::win32::object::close(cpu, handle);
     }
 
+    /// Whether the file `handle` was opened with GENERIC_WRITE.
+    pub fn writable(cpu: &mut Cpu, handle: u32) -> bool {
+        super::file::open_of(cpu, handle)
+            .is_some_and(|open| open.access & super::GENERIC_WRITE != 0)
+    }
+
+    /// SetEndOfFile at `size`, for a file opened to write. False if the
+    /// size can't be set.
+    pub fn set_size(cpu: &mut Cpu, handle: u32, size: u32) -> bool {
+        let Some(open) = super::file::open_of(cpu, handle) else {
+            return false;
+        };
+        open.access & super::GENERIC_WRITE != 0
+            && !super::file::resize_locked(cpu, open.sft, size)
+            && cpu.bus.disk.set_file_size(open.sft, size as u64).is_ok()
+    }
+
     /// SearchPathA without an extension: the full path of the file
     /// `name` in `dirs` (separated by semicolons), or where SearchPathA
     /// looks without them.

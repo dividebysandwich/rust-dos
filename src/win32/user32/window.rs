@@ -867,6 +867,9 @@ const C_POSITION: usize = 3;
 const SIGNED_POS: u32 = 1;
 const CASCADED: u32 = 2;
 const C_NOTIFY: usize = 3;
+// Step 0 discards the original arguments from slot 4 onwards.
+const C_CALC_DX: usize = 4;
+const C_CALC_DY: usize = 5;
 
 /// CreateWindowExA(ex_style, class, name, style, x, y, width, height,
 /// parent, menu, instance, param).
@@ -1235,8 +1238,15 @@ pub fn create_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                 resolve_create_position(cpu, t, cs);
                 read_create_struct(cpu, hwnd, cs, t.var(C_POSITION) & SIGNED_POS != 0);
                 let style = t.var(C_STYLE);
+                // HCBT_CREATEWND can clear control styles and an
+                // EDIT's horizontal scroll bar with SetWindowLong
+                // (fixtures/probe-edit-create-style).
+                let mut add = style & 0xFFFF_0000 & !WS_VISIBLE;
+                if add & WS_HSCROLL != 0 && super::class::is_class(user(cpu), hwnd, "Edit") {
+                    add &= !WS_HSCROLL;
+                }
                 if let Some(w) = user(cpu).window_mut(hwnd) {
-                    w.style |= style & !WS_VISIBLE;
+                    w.style |= add;
                 }
                 if style & WS_THICKFRAME != 0 || style & (WS_POPUP | WS_CHILD) == 0 {
                     let mm = t.scratch + CREATE_MINMAX;
@@ -1297,14 +1307,28 @@ pub fn create_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                 let state = user(cpu);
                 let rect = state.window(hwnd).map(|w| w.rect).unwrap_or_default();
                 let origin = state.screen_client(t.var(C_PARENT));
-                rect.offset(origin.left, origin.top)
-                    .write(cpu, t.scratch + CREATE_RECT);
+                let screen = rect.offset(origin.left, origin.top);
+                let reported = reported_window_rect(cpu, screen);
+                if signed_screen_coordinates(cpu) {
+                    // Anchor the reply to the translation used here. The
+                    // callback can move the window or its parent before
+                    // it returns, even across a signed screen edge.
+                    t.set(C_CALC_DX, rect.left.wrapping_sub(reported.left) as u32);
+                    t.set(C_CALC_DY, rect.top.wrapping_sub(reported.top) as u32);
+                }
+                reported.write(cpu, t.scratch + CREATE_RECT);
                 return send(cpu, hwnd, WM_NCCALCSIZE, 0, t.scratch + CREATE_RECT, 5);
             }
             5 => {
-                let origin = user(cpu).screen_client(t.var(C_PARENT));
                 let client = Rect::read(cpu, t.scratch + CREATE_RECT);
-                let client = client.offset(-origin.left, -origin.top);
+                let client = if t.vars.len() > C_CALC_DY {
+                    client.offset(t.var(C_CALC_DX) as i32, t.var(C_CALC_DY) as i32)
+                } else {
+                    // Other profiles and tasks saved before the two
+                    // offsets were recorded use the parent origin.
+                    let origin = user(cpu).screen_client(t.var(C_PARENT));
+                    client.offset(-origin.left, -origin.top)
+                };
                 if let Some(w) = user(cpu).window_mut(hwnd) {
                     w.client = client;
                 }
@@ -3778,6 +3802,23 @@ pub fn set_window_word(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     }
 }
 
+fn signed_screen_coordinates(cpu: &Cpu) -> bool {
+    current_pid(cpu) != cpu.bus.win32.win16.pid && crate::win32::version::is_98(cpu)
+}
+
+/// Win98 passes the same signed screen edges to WM_NCCALCSIZE(FALSE)
+/// as GetWindowRect returns during creation. Apply this after adding
+/// the parent's origin, before DefWindowProc calculates the client
+/// area (fixtures/probe-window-position/calc.c).
+fn reported_window_rect(cpu: &Cpu, r: Rect) -> Rect {
+    if signed_screen_coordinates(cpu) {
+        let edge = |v: i32| v as i16 as i32;
+        Rect::new(edge(r.left), edge(r.top), edge(r.right), edge(r.bottom))
+    } else {
+        r
+    }
+}
+
 /// GetWindowRect(hwnd, rect): its rectangle on the screen. It reads the
 /// window, which only a call or a message moves, and writes the rectangle
 /// (noted as it writes it), so an idle proof goes through it: Warhammer:
@@ -3789,14 +3830,8 @@ pub fn get_window_rect(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if get(cpu, args[0]).is_none() {
         return Some(FALSE);
     }
-    let mut r = user(cpu).screen_rect(args[0]);
-    // Win98 returns signed edges even when the right or bottom
-    // wraps. Client sizes and WINDOWPOS dimensions stay positive.
-    // Keep the internal rectangles used to draw the window intact.
-    if current_pid(cpu) != cpu.bus.win32.win16.pid && crate::win32::version::is_98(cpu) {
-        let edge = |v: i32| v as i16 as i32;
-        r = Rect::new(edge(r.left), edge(r.top), edge(r.right), edge(r.bottom));
-    }
+    let screen = user(cpu).screen_rect(args[0]);
+    let r = reported_window_rect(cpu, screen);
     r.write(cpu, args[1]);
     Some(TRUE)
 }
@@ -3811,6 +3846,10 @@ pub fn get_client_rect(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     Some(TRUE)
 }
 
+// On Win98 these two calls use a signed screen origin but keep
+// the full point offset. MapWindowPoints instead narrows each result
+// (fixtures/probe-window-position/calc.c). Wrapping protects the
+// Win98 conversion from i32 overflow, outside the measured cases.
 pub fn client_to_screen(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if get(cpu, args[0]).is_none() {
         return Some(FALSE);
@@ -3818,7 +3857,15 @@ pub fn client_to_screen(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let (x, y) = user(cpu).client_origin(args[0]);
     let px = cpu.bus.guest_read_32(args[1]) as i32;
     let py = cpu.bus.guest_read_32(args[1] + 4) as i32;
-    write_words(cpu, args[1], &[(px + x) as u32, (py + y) as u32]);
+    let (x, y) = if signed_screen_coordinates(cpu) {
+        (
+            px.wrapping_add(x as i16 as i32),
+            py.wrapping_add(y as i16 as i32),
+        )
+    } else {
+        (px + x, py + y)
+    };
+    write_words(cpu, args[1], &[x as u32, y as u32]);
     Some(TRUE)
 }
 
@@ -3829,7 +3876,15 @@ pub fn screen_to_client(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let (x, y) = user(cpu).client_origin(args[0]);
     let px = cpu.bus.guest_read_32(args[1]) as i32;
     let py = cpu.bus.guest_read_32(args[1] + 4) as i32;
-    write_words(cpu, args[1], &[(px - x) as u32, (py - y) as u32]);
+    let (x, y) = if signed_screen_coordinates(cpu) {
+        (
+            px.wrapping_sub(x as i16 as i32),
+            py.wrapping_sub(y as i16 as i32),
+        )
+    } else {
+        (px - x, py - y)
+    };
+    write_words(cpu, args[1], &[x as u32, y as u32]);
     Some(TRUE)
 }
 
@@ -3854,11 +3909,19 @@ pub fn map_window_points(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let (fx, fy) = origin(from);
     let (tx, ty) = origin(to);
     let (dx, dy) = (fx - tx, fy - ty);
+    let signed = signed_screen_coordinates(cpu);
+    let map = |p: i32, delta: i32| {
+        if signed {
+            p.wrapping_add(delta) as i16 as u32
+        } else {
+            (p + delta) as u32
+        }
+    };
     for i in 0..count {
         let at = points + 8 * i;
         let px = cpu.bus.guest_read_32(at) as i32;
         let py = cpu.bus.guest_read_32(at + 4) as i32;
-        write_words(cpu, at, &[(px + dx) as u32, (py + dy) as u32]);
+        write_words(cpu, at, &[map(px, dx), map(py, dy)]);
     }
     Some(super::make_long(dx, dy))
 }
