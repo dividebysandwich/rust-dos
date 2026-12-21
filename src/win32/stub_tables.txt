@@ -5782,6 +5782,22 @@ Server_SetSPCaps
 Server_GetSPCaps
 Server_GetConnectionInfo
 Server_RegisterLobby
+NatHelp_QueryInterface
+NatHelp_Initialize
+NatHelp_Close
+NatHelp_GetCaps
+NatHelp_RegisterPorts
+NatHelp_GetRegisteredAddresses
+NatHelp_DeregisterPorts
+NatHelp_QueryAddress
+NatHelp_SetAlertEvent
+NatHelp_SetAlertIOCompletionPort
+NatHelp_ExtendRegisteredPortsLease
+NatHelpCreate
+NatHelpRegisterServer
+NatHelpCanUnloadNow
+NatHelpGetClassObject
+NatHelpUnregisterServer
 
 DLL RPCRT4.DLL
 NdrDllGetClassObject
