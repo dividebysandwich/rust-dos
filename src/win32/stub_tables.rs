@@ -414,6 +414,48 @@ pub(crate) fn mend(bus: &mut Bus, w32_version: Option<u16>) -> Result<()> {
     crate::win16::builtin::mend_order(bus)
 }
 
+/// Add the viewport section to a mapped three-section D3DRM image.
+/// Earlier versions have different .text and .data sizes. Preserve
+/// their section records, exports, hooks and live variables.
+fn mend_d3drm(
+    bus: &mut Bus,
+    process: &mut Process,
+    image: &rust_dos_pe::Image,
+    size: u32,
+) -> Option<()> {
+    let base = image.headers.image_base;
+    let memory = &mut process.memory;
+    let bytes = loader::peek(bus, memory, base, 0x1000)?;
+    let old = rust_dos_pe::Headers::parse(&bytes).ok()?;
+    let pe = image.u32_at(0x3c).ok()?;
+    let opt = pe + 24;
+    let optional = image.u16_at(pe + 20).ok()?;
+    let table = opt + u32::from(optional);
+    let extra = (table + 3 * 40) as usize;
+    if size != stubs::RM_TEXT2
+        || old.size_of_image != size
+        || old.image_base != base
+        || old.sections.len() != 3
+        || bytes[0x3c..0x40] != image.data[0x3c..0x40]
+        || bytes[pe as usize + 20..pe as usize + 22] != optional.to_le_bytes()
+        || old.sections.iter().zip(&image.headers.sections).any(|(a, b)| {
+            a.name != b.name || a.rva != b.rva || a.mapped_size() > 0x1000
+        })
+        || bytes.get(extra..extra + 40)?.iter().any(|&b| b != 0)
+    {
+        return None;
+    }
+    let section = image.headers.sections.get(3)?;
+    let code_size = loader::peek_32(bus, memory, base + opt + 4)?.checked_add(section.raw_size)?;
+    loader::extend_d3drm(bus, memory, &mut process.stub_pages, base, &image.data)?;
+    memory.write(bus, base + extra as u32, &image.data[extra..extra + 40])?;
+    memory.write(bus, base + pe + 6, &4u16.to_le_bytes())?;
+    memory.write_32(bus, base + opt + 4, code_size)?;
+    memory.write_32(bus, base + opt + 56, image.headers.size_of_image)?;
+    process.modules.iter_mut().find(|m| m.base == base)?.size = image.headers.size_of_image;
+    Some(())
+}
+
 fn mend_process(bus: &mut Bus, process: &mut Process, w32_version: Option<u16>) -> Result<()> {
     process.older_images.clear();
     for (d, dll) in stubs::DLLS.iter().enumerate() {
@@ -426,16 +468,8 @@ fn mend_process(bus: &mut Bus, process: &mut Process, w32_version: Option<u16>) 
         };
         if dll.name == "D3DRM.DLL" && size <= stubs::RM_TEXT2 {
             let image = stubs::image(d, bus.win32.os);
-            loader::extend_d3drm(
-                bus,
-                &mut process.memory,
-                &mut process.stub_pages,
-                dll.base,
-                &image.data,
-            )
-            .ok_or_else(|| StateError::Invalid("no room for D3DRM viewport methods".into()))?;
-            let module = process.modules.iter_mut().find(|m| m.base == dll.base).unwrap();
-            module.size = image.headers.size_of_image;
+            mend_d3drm(bus, process, &image, size)
+                .ok_or_else(|| StateError::Invalid("cannot extend D3DRM image".into()))?;
         }
         if dll.name == "MFC42.DLL" {
             mend_mfc42_callbacks(bus, process, d)?;
@@ -794,6 +828,11 @@ mod tests {
             old.section(".text", &original_code, SCN_CODE | SCN_EXECUTE | SCN_READ),
             0x1000,
         );
+        if name == "D3DRM.DLL" {
+            use rust_dos_pe::{SCN_INITIALIZED_DATA, SCN_WRITE};
+            old.section(".data", &[0x35; 32], SCN_INITIALIZED_DATA | SCN_WRITE | SCN_READ);
+            old.export(Some("Direct3DRMCreate"), 1, 0x1000);
+        }
         let old = PeImage::load(&old.build()).unwrap();
         let mut cpu = Cpu::new(PathBuf::from("."));
         cpu.bus.win32.pool = Pool::take(&mut cpu.bus, 0x40_0000);
@@ -810,6 +849,10 @@ mod tests {
         process.memory.commit(&mut cpu.bus, base, size, USER).unwrap();
         process.memory.write(&mut cpu.bus, base, &old.data).unwrap();
 
+        if name == "D3DRM.DLL" {
+            use super::super::memory::PAGE_READWRITE;
+            assert!(process.memory.set_protection(&mut cpu.bus, base + 0x2000, PAGE_READWRITE));
+        }
         process.modules.push(super::super::Module {
             name: name.into(),
             base,
@@ -828,8 +871,21 @@ mod tests {
             let suffix = loader::peek(&cpu.bus, &process.memory, at, end - first).unwrap();
             assert_eq!(suffix, &current.data[first..end]);
             if name == "D3DRM.DLL" {
-                assert_eq!(process.modules[0].size, 0x5000);
-                use super::super::memory::{PAGE_EXECUTE_READ, protection};
+                use super::super::memory::{PAGE_EXECUTE_READ, PAGE_READONLY, PAGE_READWRITE};
+                use super::super::memory::protection;
+
+                let bytes = loader::peek(&cpu.bus, &process.memory, base, 0x4000).unwrap();
+                let header = rust_dos_pe::Headers::parse(&bytes).unwrap();
+                assert_eq!(header.size_of_image, 0x5000);
+                assert_eq!(process.modules[0].size, header.size_of_image);
+                assert_eq!(header.sections.len(), 4);
+                assert_eq!(&header.sections[..3], old.headers.sections.as_slice());
+                assert_eq!(header.sections[3], current.headers.sections[3]);
+                assert_eq!(&bytes[0x2000..], &old.data[0x2000..]);
+                let access = |at| protection(process.memory.entry(&cpu.bus, base + at).unwrap());
+                assert_eq!(access(0x1000), Some(PAGE_READONLY));
+                assert_eq!(access(0x2000), Some(PAGE_READWRITE));
+                assert_eq!(access(0x3000), Some(PAGE_READONLY));
 
                 assert_eq!(process.stub_pages.len(), 1);
                 let entry = process.memory.entry(&cpu.bus, base + 0x4000).unwrap();
