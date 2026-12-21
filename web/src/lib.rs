@@ -1217,6 +1217,22 @@ impl Machine {
             })
         })
     }
+
+    /// The size, time and date of the file at the DOS path `path` on C:
+    /// (as `put_file` takes it), or nothing if there is no file there.
+    pub fn file_stamp(&self, path: &str) -> Option<Vec<u32>> {
+        let volume = self.cpu.bus.disk.fat_volume(DRIVE_C)?;
+        let parts: Vec<&str> = path.split('\\').filter(|p| !p.is_empty()).collect();
+        if parts.is_empty() {
+            return None;
+        }
+        match volume.find(&parts) {
+            Ok(entry) if !entry.is_dir() => {
+                Some(vec![entry.size, u32::from(entry.time), u32::from(entry.date)])
+            }
+            _ => None,
+        }
+    }
 }
 
 impl Machine {
@@ -2299,5 +2315,25 @@ mod tests {
             Machine::dos_paths(paths),
             ["KEEN4~1\\KEEN4E.EXE", "KEEN4~1\\README~1.TXT", "KEEN4~1\\README~2.TXT", "AUTOEXEC.BAT"]
         );
+    }
+
+    /// The page tells a file a game changed from the one an archive put
+    /// there by its size, time and date (`?zip=`), so `file_stamp` reads
+    /// back what `put_file` wrote, and what a later write left.
+    #[test]
+    fn file_stamp_reads_what_put_file_wrote() {
+        let mut m = Machine::new("", "");
+        m.format_c(8).unwrap();
+        assert_eq!(m.file_stamp("GAME\\SETUP.CFG"), None, "nothing there yet");
+        m.put_file("GAME\\SETUP.CFG", b"sound=sb", 0x5a21, 0x5b34).unwrap();
+        assert_eq!(m.file_stamp("GAME\\SETUP.CFG"), Some(vec![8, 0x5a21, 0x5b34]));
+        assert_eq!(m.file_stamp("\\GAME\\SETUP.CFG"), Some(vec![8, 0x5a21, 0x5b34]));
+        assert_eq!(m.file_stamp("GAME"), None, "a directory isn't a file");
+        assert_eq!(m.file_stamp(""), None);
+        assert_eq!(m.file_stamp("GAME\\MISSING.CFG"), None);
+        assert_eq!(m.file_stamp("NODIR\\SETUP.CFG"), None);
+
+        m.put_file("GAME\\SETUP.CFG", b"sound=gus,irq=5", 0x6000, 0x5b35).unwrap();
+        assert_eq!(m.file_stamp("GAME\\SETUP.CFG"), Some(vec![15, 0x6000, 0x5b35]));
     }
 }
