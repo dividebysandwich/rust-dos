@@ -1,0 +1,73 @@
+mode=00000000
+depth=00000000
+hal=00000000
+create=00000000 present=1
+quality=00000000
+dither=00000000
+front=3f800000 back=42c80000 field=3f000000
+front=3f800000 back=42c80000 field=3f000000
+set=14 hr=00000000
+front=3dcccccd back=42c80000 field=3f000000
+set=15 hr=00000000
+front=3dcccccd back=437a0000 field=3f000000
+set=16 hr=00000000
+front=3dcccccd back=437a0000 field=3f400000
+front=3dcccccd back=437a0000 field=3f400000
+set=14 hr=00000000
+front=40000000 back=437a0000 field=3f400000
+set=15 hr=00000000
+front=40000000 back=43fa0000 field=3f400000
+set=16 hr=00000000
+front=40000000 back=43fa0000 field=3fa00000
+other
+front=3f800000 back=42c80000 field=3f000000
+set=14 hr=00000000
+front=40400000 back=42c80000 field=3f000000
+set=15 hr=00000000
+front=40400000 back=43960000 field=3f000000
+set=16 hr=00000000
+front=40400000 back=43960000 field=3fc00000
+original
+front=40000000 back=43fa0000 field=3fa00000
+front=40000000 back=43fa0000 field=3fa00000
+quiet NaN
+set=14 hr=88760316
+front=40000000 back=43fa0000 field=3fa00000
+set=15 hr=00000000
+front=40000000 back=43480000 field=3fa00000
+positive infinity
+set=14 hr=00000000
+front=7f800000 back=43480000 field=3fa00000
+set=15 hr=88760316
+front=7f800000 back=43480000 field=3fa00000
+negative infinity
+set=14 hr=88760316
+front=7f800000 back=43480000 field=3fa00000
+restore
+set=14 hr=00000000
+front=40000000 back=43480000 field=3fa00000
+quiet NaN
+set=15 hr=88760316
+front=40000000 back=43480000 field=3fa00000
+positive infinity
+set=15 hr=00000000
+front=40000000 back=7f800000 field=3fa00000
+negative infinity
+set=15 hr=88760316
+front=40000000 back=7f800000 field=3fa00000
+restore
+set=15 hr=00000000
+front=40000000 back=43fa0000 field=3fa00000
+quiet NaN
+set=16 hr=88760316
+front=40000000 back=43fa0000 field=3fa00000
+positive infinity
+set=16 hr=00000000
+front=40000000 back=43fa0000 field=7f800000
+negative infinity
+set=16 hr=88760316
+front=40000000 back=43fa0000 field=7f800000
+restore
+set=16 hr=00000000
+front=40000000 back=43fa0000 field=40000000
+done

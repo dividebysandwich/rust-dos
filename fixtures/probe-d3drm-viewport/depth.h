@@ -47,6 +47,39 @@ static void exercise(Object *a,Object *w,Object *peer,unsigned version,
   setDistance(second,first,14,2.0f);
   setDistance(second,first,15,500.0f);
   setDistance(second,first,16,1.25f);
+#ifdef VIEW_SPECIAL
+  {
+    Object *other=NULL;
+    union { DWORD bits; float value; } sample;
+    int slot;
+    hr=((View)((void **)a->v)[20])(a,w,f,0,0,width,height,&other);
+    if (hr || !other) ExitProcess(5);
+    line("other");
+    distances(other);
+    setDistance(other,other,14,3.0f);
+    setDistance(other,other,15,300.0f);
+    setDistance(other,other,16,1.5f);
+    line("original");
+    distances(first);
+    other->v->drop(other);
+    distances(second);
+    for (slot=14;slot<=16;slot++) {
+      line("quiet NaN");
+      sample.bits=0x7fc00000;
+      setDistance(first,second,slot,sample.value);
+      if (slot==14) setDistance(second,first,15,200.0f);
+      line("positive infinity");
+      sample.bits=0x7f800000;
+      setDistance(second,first,slot,sample.value);
+      if (slot==14) setDistance(first,second,15,100.0f);
+      line("negative infinity");
+      sample.bits=0xff800000;
+      setDistance(first,second,slot,sample.value);
+      line("restore");
+      setDistance(second,first,slot,slot==15 ? 500.0f : 2.0f);
+    }
+  }
+#endif
 #ifdef VIEW_RANGE
   setDistance(first,second,14,0.0f);
   setDistance(second,first,14,-1.0f);

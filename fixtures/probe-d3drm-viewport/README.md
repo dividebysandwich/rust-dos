@@ -126,3 +126,14 @@ setting back to 2, 1, 0 or -1 gives the same error. All three
 readbacks stay unchanged after each failure. Setting back to 10 then
 succeeds. Setting front to 10 and then 12 also succeeds and leaves
 back at 10. The probe resets front to 1 without rendering.
+
+Add `/DVIEW_SPECIAL` to `/DVIEW_DEPTH` for `depth-special-win98se.txt`.
+A second viewport on the same HAL device and camera starts with the
+defaults. Changing it to 3, 300 and 1.5 leaves the first viewport at
+2, 500 and 1.25, including after releasing the second viewport.
+
+For each setter, the quiet NaN (0x7fc00000) and negative infinity
+return 0x88760316 and leave the settings unchanged. Positive infinity
+succeeds and reads back as 0x7f800000. Setting back to 200 after the
+rejected front NaN succeeds. Setting back to 100 after the accepted
+infinite front fails. This control only sets and reads values.
