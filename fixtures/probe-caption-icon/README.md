@@ -35,6 +35,12 @@ WM_GETICON returned the supplied handle. The last two trials use
 DrawIconEx with DI_NORMAL on a compatible bitmap and a 24-bit DIB
 section. All small images are 16 by 16.
 
+The translated trial sets the viewport origin to (3,5) and draws at
+(2,1) under a clip. It checks all 144 pixels inside the device bounds
+[8,20) by [8,20) against the same part of the uncut drawing, and all
+612 pixels outside against the original white background. This checks
+a translation. No scaling, shear or metafile playback is inferred.
+
 The probe draws the full icon against black and white. Black gives
 the colour bits. XOR of the two pictures gives the mask bits. It
 then counts mismatches across all 256 small pixels for each proposed

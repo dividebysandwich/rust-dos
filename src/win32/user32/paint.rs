@@ -2961,7 +2961,14 @@ fn small_icon_column(cpu: &mut Cpu, hdc: u32, color: u32) -> Option<i32> {
         gdi.bitmap(h)
             .is_some_and(|b| b.dib.is_none() && b.bpp == 16)
     };
-    if dst.attrs.map_mode != dc::MM_TEXT || !compatible(color) {
+    // MM_TEXT alone does not exclude a metafile playback transform.
+    // The mask maps both corners. Require a translation only, so the
+    // colour pass covers the same 16 by 16 device rectangle.
+    if dst.attrs.map_mode != dc::MM_TEXT
+        || dst.attrs.playback.is_some()
+        || dst.attrs.window_ext != dst.attrs.viewport_ext
+        || !compatible(color)
+    {
         return None;
     }
     match dst.kind {

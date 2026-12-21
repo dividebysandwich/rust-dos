@@ -119,6 +119,38 @@ static void caption(HICON icon, int mode)
     UnregisterClassA(wc.lpszClassName, wc.hInstance);
 }
 
+/* Move the device origin and draw only part of the icon. Compare
+   inside the clip with the same samples from the uncut drawing,
+   and outside with the untouched white background. */
+static void translated(HDC screen, HDC original, HICON icon)
+{
+    HDC d = CreateCompatibleDC(screen);
+    HBITMAP bmp = CreateCompatibleBitmap(screen, 28, 27);
+    HGDIOBJ old = SelectObject(d, bmp);
+    int x, y, inside = 0, outside = 0;
+    PatBlt(d, 0, 0, 28, 27, WHITENESS);
+    SaveDC(d);
+    SetViewportOrgEx(d, 3, 5, NULL);
+    IntersectClipRect(d, 5, 3, 17, 15);
+    DrawIconEx(d, 2, 1, icon, 16, 16, 0, NULL, DI_NORMAL);
+    RestoreDC(d, -1);
+    for (y = 0; y < 27; y++) {
+        for (x = 0; x < 28; x++) {
+            COLORREF c = GetPixel(d, x, y);
+            if (x >= 8 && x < 20 && y >= 8 && y < 20)
+                inside += c != GetPixel(original, x - 5, y - 6);
+            else
+                outside += c != 0xffffff;
+        }
+    }
+    wsprintfA(text, "translated clip inside=%d outside=%d\r\n",
+              inside, outside);
+    put();
+    SelectObject(d, old);
+    DeleteObject(bmp);
+    DeleteDC(d);
+}
+
 static void run(HICON icon)
 {
     HINSTANCE inst = GetModuleHandleA(NULL);
@@ -138,6 +170,7 @@ static void run(HICON icon)
               DrawIconEx(m, 0, 0, icon, 16, 16, 0, NULL, DI_NORMAL));
     put();
     compare(m, icon, 0, 0);
+    translated(screen, m, icon);
     {
         static BITMAPINFO info;
         void *bits;

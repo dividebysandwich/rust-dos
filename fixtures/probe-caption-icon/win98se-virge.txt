@@ -40,6 +40,7 @@ mask=2 color=224,149,149,11
 mask=3 color=213,149,149,10
 mask=4 color=213,149,149,0
 mask=5 color=224,160,160,32
+translated clip inside=0 outside=0
 dib=1
 direct_diff=0
 mask=0 color=213,160,160,11
