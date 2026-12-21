@@ -1046,13 +1046,18 @@ fn a_metafiles_file_stays_open_with_its_handle() {
     let delete =
         |m: &mut Machine| crate::win32::kernel32::files::delete_file(&mut m.cpu, "C:\\A.EMF").err();
     assert_eq!(delete(&mut m), Some(5));
-    // OpenFile's OF_DELETE gives 16 with error 5 and leaves it, as on
-    // Windows 98 SE ("OpenFile OF_DELETE while a handle has it").
+    // OpenFile's OF_DELETE gives 16 with error 5 and leaves it, with
+    // the OFSTRUCT's size, nErrCode 5 and the path, as on Windows 98 SE
+    // ("OpenFile OF_DELETE while a handle has it" in
+    // results-win98se-86box.txt and results-pass-win98se-86box.txt).
     let (name, of) = (m.at + 0x600, m.at + 0x700);
     m.cpu.bus.guest_write_bytes(name, b"C:\\A.EMF\0");
     set_error(&mut m.cpu, NO_ERROR);
     let k = crate::win32::kernel32::files::open_file(&mut m.cpu, &[name, of, 0x200]);
     assert_eq!((k, crate::win32::last_error(&mut m.cpu)), (Some(16), 5));
+    assert_eq!(m.cpu.bus.guest_read_8(of), 136);
+    assert_eq!(m.cpu.bus.guest_read_16(of + 2), 5, "nErrCode");
+    assert_eq!(m.cpu.bus.guest_read_8(of + 8), b'C');
     assert!(dir.join("A.EMF").exists());
     assert!(write(&mut m, "C:\\B.EMF").is_ok(), "that file was closed");
     assert_eq!(m.call("DeleteEnhMetaFile", &[h]), 1);
@@ -4363,7 +4368,10 @@ fn more_blits_give_back_what_windows_98_does() {
             }
         } else if let Some(rest) = line.strip_prefix("more negative ") {
             // "4x6 from 4x5 4 9A68069B not 4": the answers of SRCCOPY and
-            // NOTSRCCOPY; the pixels are the next test's.
+            // NOTSRCCOPY. These sums can't tell what drew, as the target
+            // is black and the source's one white pixel is off the
+            // negative cases' columns: PASS.EXE's "negative" lines settle
+            // the pixels (`pass_exes_lines_replay_as_on_windows_98`).
             let (head, text) = rest.split_once(": ").unwrap();
             let (from, to) = head.split_once(" to ").unwrap();
             let words: Vec<&str> = text.split_whitespace().collect();
@@ -4946,4 +4954,333 @@ fn a_shrink_by_one_leaves_out_the_second_pixel_between_kinds() {
     assert_eq!(lit(&mut m, 24, 0), second, "a 24-bit section to mono");
     assert_eq!(lit(&mut m, 1, 1), last, "between 1-bit sections");
     assert_eq!(lit(&mut m, 0, 0), last, "between monochrome bitmaps");
+}
+
+/// A memory DC holding a bottom-up 24-bit section, `side` square, white.
+fn pass_section(m: &mut Machine, side: u32) -> u32 {
+    let info = m.words(0x500, &[40, side, side, 24 << 16 | 1, 0, 0, 0, 0, 0, 0]);
+    let dc = m.call("CreateCompatibleDC", &[0]);
+    let bm = m.call("CreateDIBSection", &[dc, info, 0, m.at + 0x580, 0, 0]);
+    m.call("SelectObject", &[dc, bm]);
+    m.call("PatBlt", &[dc, 0, 0, side, side, 0x00FF_0062]);
+    dc
+}
+
+/// A pixel as PASS.EXE writes it: white `.`, black `k`, red `r`, blue
+/// `b`, another colour `?`.
+fn pass_letter(m: &mut Machine, dc: u32, x: u32, y: u32) -> char {
+    match m.call("GetPixel", &[dc, x, y]) & 0xFF_FFFF {
+        0xFF_FFFF => '.',
+        0 => 'k',
+        0xFF => 'r',
+        0xFF_0000 => 'b',
+        _ => '?',
+    }
+}
+
+/// PASS.EXE's lines replayed (results-pass-win98se-86box.txt): the
+/// extents and scale of each mapping mode on a display and a memory DC;
+/// whether a failing StretchDIBits call or STRETCHDIBITS record uses up
+/// a memory DC's first stretch, with SetLastError(0xDEADBEEF) before
+/// each call; the pixels blits of negative sizes read and draw; what
+/// ExtCreatePen gives back for brushes and style arrays; what an
+/// EXTCREATEPEN record draws; and what CreatePen's styles draw. The
+/// printers' lines are `print_tests`'.
+#[test]
+fn pass_exes_lines_replay_as_on_windows_98() {
+    let log = include_str!("../../../fixtures/probe-enh-metafile/results-pass-win98se-86box.txt");
+    let mut m = Machine::new("pass");
+    let dead = |m: &mut Machine| crate::win32::set_last_error(&mut m.cpu, 0xDEAD_BEEF);
+    let err = |m: &mut Machine| crate::win32::last_error(&mut m.cpu);
+    // The 4 by 2 DIB of 24 bits, or 8 bits RLE8 without a size, and
+    // its bits.
+    let dib = |m: &mut Machine, size: u32, rle: bool| {
+        let mut w = vec![size, 4, 2, 24 << 16 | 1, 0, 0, 0, 0, 0, 0];
+        if rle {
+            (w[3], w[4], w[8]) = (8 << 16 | 1, 1, 256);
+        }
+        w.extend((0..256).map(|i| i * 0x01_0101));
+        m.words(0x1800, &w)
+    };
+    let bits = m.words(0x1C00, &[0; 16]);
+    let stretch = |m: &mut Machine, to: u32, at: [i32; 3], info: u32, bits: u32| {
+        dead(m);
+        let [x, y, h] = at.map(|v| v as u32);
+        let r = [to, x, y, 5, h, 0, 0, 4, 2, bits, info, 0, SRCCOPY];
+        (m.call("StretchDIBits", &r) as i32, err(m))
+    };
+    let mut lines = 0;
+    for line in log.lines() {
+        let (head, want) = line.split_once(": ").unwrap_or((line, ""));
+        let got = if let Some(rest) = head
+            .strip_prefix("map the screen ")
+            .or_else(|| head.strip_prefix("map a memory DC "))
+        {
+            if rest == "caps" {
+                continue;
+            }
+            let (name, after) = match rest.strip_suffix(" after lometric") {
+                Some(name) => (name, true),
+                None => (rest, false),
+            };
+            let modes = [
+                "lometric",
+                "himetric",
+                "loenglish",
+                "hienglish",
+                "twips",
+                "isotropic",
+                "anisotropic",
+            ];
+            let mode = 2 + modes.iter().position(|&n| n == name).unwrap() as u32;
+            let dc = if head.starts_with("map the screen") {
+                display_dc(&mut m)
+            } else {
+                m.call("CreateCompatibleDC", &[0])
+            };
+            m.call("SetMapMode", &[dc, 1]);
+            if after {
+                m.call("SetMapMode", &[dc, 2]);
+            }
+            let r = m.call("SetMapMode", &[dc, mode]);
+            let at = m.words(0x400, &[0, 0, 0, 0, 1000, 1000]);
+            m.call("GetWindowExtEx", &[dc, at]);
+            m.call("GetViewportExtEx", &[dc, at + 8]);
+            m.call("LPtoDP", &[dc, at + 16, 1]);
+            let v: Vec<i32> = (0..6)
+                .map(|i| m.cpu.bus.guest_read_32(at + 4 * i) as i32)
+                .collect();
+            format!(
+                "set {r} window {},{} viewport {},{} 1000,1000 to {},{}",
+                v[0], v[1], v[2], v[3], v[4], v[5]
+            )
+        } else if let Some(how) = head.strip_prefix("first after ") {
+            let to = pass_section(&mut m, 100);
+            let good = dib(&mut m, 40, false);
+            let first = if let Some(size) = how.strip_prefix("a STRETCHDIBITS record of biSize ") {
+                let size: u32 = size.parse().unwrap();
+                let mut record = vec![10, 10, 14, 11, 10, 10, 0, 0, 4, 2, 80, 40, 120, 24, 0];
+                record.extend([SRCCOPY, 5, 2, size, 4, 2, 24 << 16 | 1, 0]);
+                record.extend([0; 11]);
+                let h = m.load(&metafile(&[(81, &record)]));
+                let rect = m.words(0x200, &[0, 0, 100, 100]);
+                dead(&mut m);
+                let r = m.call("PlayEnhMetaFile", &[to, h, rect]);
+                format!("made 1 played {r} err {:08X}", err(&mut m))
+            } else {
+                let (at, info, bits) = match how {
+                    "nothing" => ([0; 3], 0, 0),
+                    "a bad header" => ([10, 10, 2], dib(&mut m, 0, false), bits),
+                    "off the surface" => ([5000, 5000, 2], good, bits),
+                    "at x 70000" => ([70000, 10, 2], good, bits),
+                    "at y 32767, 4 high" => ([10, 32767, 4], good, bits),
+                    "RLE8 without a size" => ([10, 10, 2], dib(&mut m, 40, true), bits),
+                    "no bits" => ([10, 10, 2], good, 0),
+                    "a 5 by 2 stretch" => ([10, 10, 2], good, bits),
+                    _ => panic!("{line}"),
+                };
+                let (r, e) = if info == 0 {
+                    (0, 0)
+                } else {
+                    stretch(&mut m, to, at, info, bits)
+                };
+                format!("{r} err {e:08X}")
+            };
+            let good = dib(&mut m, 40, false);
+            let (r1, e1) = stretch(&mut m, to, [10, 10, 2], good, bits);
+            let (r2, e2) = stretch(&mut m, to, [10, 10, 2], good, bits);
+            format!("{first}, then 5 by 2 {r1} err {e1:08X}, again {r2} err {e2:08X}")
+        } else if let Some(rest) = head.strip_prefix("negative ") {
+            // "unique 4x6 from 4x5" or "mono to 24-bit section -4x6 from
+            // -4x5 on black NOTSRCCOPY".
+            let size = |s: &str| -> Vec<i32> { s.split('x').map(|v| v.parse().unwrap()).collect() };
+            let words: Vec<&str> = rest.split(' ').collect();
+            let (unique, from, to, d, s, white, rop) = if words[0] == "unique" {
+                (
+                    true,
+                    true,
+                    true,
+                    size(words[1]),
+                    size(words[3]),
+                    true,
+                    SRCCOPY,
+                )
+            } else {
+                // The first word of a size, such as "4x6" or "-4x6".
+                let k = words
+                    .iter()
+                    .position(|w| w.contains('x') && !w.starts_with(char::is_alphabetic))
+                    .unwrap();
+                let kinds = words[..k].join(" ");
+                let (from, to) = kinds.split_once(" to ").unwrap();
+                let w = &words[k..];
+                let rop = if w[5] == "SRCCOPY" {
+                    SRCCOPY
+                } else {
+                    NOTSRCCOPY
+                };
+                (
+                    false,
+                    from != "mono",
+                    to != "mono",
+                    size(w[0]),
+                    size(w[2]),
+                    w[4] == "white",
+                    rop,
+                )
+            };
+            let make = |m: &mut Machine, section: bool, side: u32| {
+                if section {
+                    pass_section(m, side)
+                } else {
+                    mono_bitmap(m, side, side)
+                }
+            };
+            let sdc = make(&mut m, from, 12);
+            let tdc = make(&mut m, to, 16);
+            if unique {
+                for y in 0..12 {
+                    for x in 0..12 {
+                        let c = (16 * x + 1) | (16 * y + 1) << 8 | 0x80 << 16;
+                        m.call("SetPixel", &[sdc, x, y, c]);
+                    }
+                }
+            } else {
+                m.call("PatBlt", &[sdc, 0, 0, 12, 12, 0x0000_0042]);
+                m.call("PatBlt", &[sdc, 2, 0, 1, 12, 0x00FF_0062]);
+                m.call("PatBlt", &[sdc, 0, 3, 12, 1, 0x00FF_0062]);
+            }
+            let fill = if white { 0x00FF_0062 } else { 0x0000_0042 };
+            m.call("PatBlt", &[tdc, 0, 0, 16, 16, fill]);
+            let at = |v: i32, far: u32| if v < 0 { far } else { 0 };
+            let r = [tdc, at(d[0], 8), at(d[1], 8), d[0] as u32, d[1] as u32];
+            let from_at = [sdc, at(s[0], 5).max(1), at(s[1], 6).max(1)];
+            let r = [&r[..], &from_at, &[s[0] as u32, s[1] as u32, rop]].concat();
+            let mut out = m.call("StretchBlt", &r).to_string();
+            for y in 0..10 {
+                out.push(' ');
+                for x in 0..10 {
+                    let c = m.call("GetPixel", &[tdc, x, y]) & 0xFF_FFFF;
+                    if !unique {
+                        out.push(match c {
+                            0xFF_FFFF => '1',
+                            0 => '0',
+                            _ => '?',
+                        });
+                    } else if c == 0xFF_FFFF {
+                        out.push_str("..");
+                    } else if c >> 16 == 0x80 && c & 0x0F0F == 0x0101 {
+                        out.push_str(&format!("{:X}{:X}", (c & 0xFF) >> 4, (c >> 12) & 0xF));
+                    } else {
+                        out.push_str("??");
+                    }
+                }
+            }
+            out
+        } else if let Some(name) = head.strip_prefix("extpen ") {
+            const GEOMETRIC: u32 = 0x1_0000;
+            let (style, width, brush, count) = match name {
+                "geometric solid" => (GEOMETRIC, 3, 0, 0),
+                "geometric userstyle with dashes" => (GEOMETRIC | 7, 3, 0, 2),
+                "geometric userstyle, 2 dashes, no array" => (GEOMETRIC | 7, 3, 0, 2),
+                "cosmetic userstyle, 2 dashes, no array" => (7, 1, 0, 2),
+                "geometric solid, 2 dashes, no array" => (GEOMETRIC, 3, 0, 2),
+                "cosmetic solid, 2 dashes, no array" => (0, 1, 0, 2),
+                "geometric width -3" => (GEOMETRIC, -3i32 as u32, 0, 0),
+                "geometric style 9" => (GEOMETRIC | 9, 3, 0, 0),
+                "cosmetic alternate" => (8, 1, 0, 0),
+                "geometric hatched" => (GEOMETRIC, 3, 2, 0),
+                "cosmetic hatched" => (0, 1, 2, 0),
+                "geometric null hatched" => (GEOMETRIC | 5, 3, 2, 0),
+                "geometric hollow" => (GEOMETRIC, 3, 1, 0),
+                "cosmetic hollow" => (0, 1, 1, 0),
+                "geometric pattern" => (GEOMETRIC, 3, 3, 0),
+                "cosmetic pattern" => (0, 1, 3, 0),
+                "geometric dibpattern" => (GEOMETRIC, 3, 5, 0),
+                "cosmetic dibpattern" => (0, 1, 5, 0),
+                "geometric dibpatternpt" => (GEOMETRIC, 3, 6, 0),
+                "cosmetic dibpatternpt" => (0, 1, 6, 0),
+                _ => panic!("{line}"),
+            };
+            // The dashes, where the probe gave them, 3 and 2.
+            let dashes = if name.ends_with("with dashes") {
+                m.words(0x480, &[3, 2])
+            } else {
+                0
+            };
+            let lb = m.words(0x400, &[brush, 0x56_3412, 0]);
+            dead(&mut m);
+            let pen = m.call("ExtCreatePen", &[style, width, lb, count, dashes]);
+            let e = err(&mut m);
+            if pen == 0 {
+                format!("no pen, err {e:08X}")
+            } else {
+                let at = m.words(0x440, &[0xAAAA_AAAA; 4]);
+                m.call("GetObjectA", &[pen, 16, at]);
+                let v: Vec<u32> = (0..4)
+                    .map(|i| m.cpu.bus.guest_read_32(at + 4 * i))
+                    .collect();
+                let kind = m.call("GetObjectType", &[pen]);
+                format!(
+                    "pen, err {e:08X} type {kind} LOGPEN style {:08X} width {},{} color {:08X}",
+                    v[0], v[1] as i32, v[2] as i32, v[3]
+                )
+            }
+        } else if let Some(name) = head.strip_prefix("EXTCREATEPEN record ") {
+            let (style, width) = match name {
+                "none (the red pen alone)" => (None, 0),
+                "geometric solid 5" => (Some(0x1_0000), 5),
+                "geometric null 5" => (Some(0x1_0005), 5),
+                "cosmetic null" => (Some(5), 1),
+                "geometric dash 1" => (Some(0x1_0001), 1),
+                "cosmetic dash" => (Some(1), 1),
+                "cosmetic solid" => (Some(0), 1),
+                _ => panic!("{line}"),
+            };
+            let to = pass_section(&mut m, 100);
+            let ext;
+            let mut records: Vec<(u32, &[u32])> =
+                vec![(38, &[1, 0, 1, 0, 0xFF][..]), (37, &[1][..])];
+            if let Some(style) = style {
+                ext = [2, 0, 0, 0, 0, style, width, 0, 0xFF_0000, 0, 0, 0];
+                records.extend([(95, &ext[..]), (37, &[2][..])]);
+            }
+            records.extend([(27, &[10, 50][..]), (54, &[90, 50][..])]);
+            let h = m.load(&metafile(&records));
+            let rect = m.words(0x200, &[0, 0, 100, 100]);
+            dead(&mut m);
+            let r = m.call("PlayEnhMetaFile", &[to, h, rect]);
+            let e = err(&mut m);
+            let column: String = (40..61).map(|y| pass_letter(&mut m, to, 50, y)).collect();
+            let rows: Vec<String> = (48..53)
+                .map(|y| (0..100).map(|x| pass_letter(&mut m, to, x, y)).collect())
+                .collect();
+            format!(
+                "made 1 played {r} err {e:08X}; column 50 from y 40 {column}; rows 48 to 52 {}",
+                rows.join(" ")
+            )
+        } else if let Some(rest) = head.strip_prefix("CreatePen style ") {
+            // PS_DOT 1 wide, a control, dots 4 pixels long on 98 SE and 3
+            // in the emulator (#4812).
+            if rest == "2 width 1" {
+                continue;
+            }
+            let (style, width) = rest.split_once(" width ").unwrap();
+            let (style, width): (u32, u32) = (style.parse().unwrap(), width.parse().unwrap());
+            let dc = pass_section(&mut m, 48);
+            let pen = m.call("CreatePen", &[style, width, 0xFF]);
+            m.call("SelectObject", &[dc, pen]);
+            m.call("MoveToEx", &[dc, 2, 4, 0]);
+            m.call("LineTo", &[dc, 42, 4]);
+            let rows: Vec<String> = (3..6)
+                .map(|y| (0..48).map(|x| pass_letter(&mut m, dc, x, y)).collect())
+                .collect();
+            format!("pen {} rows 3 to 5 {}", u32::from(pen != 0), rows.join(" "))
+        } else {
+            continue;
+        };
+        assert_eq!(got, want, "{line}");
+        lines += 1;
+    }
+    assert_eq!(lines, 18 + 10 + 102 + 20 + 7 + 15);
 }

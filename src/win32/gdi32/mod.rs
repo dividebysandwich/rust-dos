@@ -155,13 +155,35 @@ pub struct Pen {
     pub log: Since<{ dc::STRETCHED_SAVED }, Vec<u32>>,
 }
 
+/// The stock NULL_PEN's LOGPEN on Windows 98 SE: 0 wide and white
+/// ("stock NULL_PEN" in
+/// fixtures/probe-enh-metafile/results-extpen-win98se-86box.txt).
+const NULL_PEN_LOG: [u32; 4] = [PS_NULL, 0, 0, 0xFF_FFFF];
+
 impl Pen {
     /// The LOGPEN GetObject gives. Windows 98 SE gives one for every pen,
     /// an ExtCreatePen one too (fixtures/probe-enh-metafile, EXTPEN.EXE).
+    /// A pen of a state saved before 213 has none kept, and gets what
+    /// its drawn values give: an ExtCreatePen pen's line style without
+    /// its type, end cap and join, and its width both ways.
     pub fn log(&self) -> [u32; 4] {
         match self.log.0[..] {
             [style, x, y, color] => [style, x, y, color],
+            _ if self.ext => {
+                let w = self.width as u32;
+                [self.style & PS_STYLE_MASK, w, w, self.color]
+            }
             _ => [self.style, self.width as u32, 0, self.color],
+        }
+    }
+
+    /// `log`, for the stock object `stock` if the pen is one: the stock
+    /// NULL_PEN of a state saved before 213 has no LOGPEN kept.
+    pub fn log_of(&self, stock: Option<usize>) -> [u32; 4] {
+        if self.log.0.is_empty() && stock == Some(NULL_PEN as usize) {
+            NULL_PEN_LOG
+        } else {
+            self.log()
         }
     }
 }
@@ -661,7 +683,7 @@ pub fn init(cpu: &mut Cpu) {
             pen: Pen {
                 style: PS_NULL,
                 width: 1,
-                log: Since(vec![PS_NULL, 0, 0, 0xFF_FFFF]),
+                log: Since(NULL_PEN_LOG.to_vec()),
                 ..Pen::default()
             },
         }),
@@ -974,7 +996,7 @@ fn get_object_as(cpu: &mut Cpu, args: &[u32], wide: bool) -> Option<u32> {
                 set_error(cpu, ERROR_CALL_NOT_IMPLEMENTED);
                 return Some(0);
             }
-            le(&pen.log())
+            le(&pen.log_of(gdi(cpu).stock_index(handle)))
         }
         Kind::Brush { brush } => le(&[brush.style, brush.color, brush.hatch]),
         Kind::Font { font } => {
@@ -1066,9 +1088,11 @@ pub fn unrealize_object(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 /// 0 ("CreatePen null: ... stock-null 0", "CreatePen geometric flat dash:
 /// ... LOGPEN style 00000201 width 3,0", "CreatePen width -3 solid: ...
 /// width -3,0", "CreatePen style 9: ... style 00000009" in
-/// fixtures/probe-enh-metafile/results-extpen-win98se-86box.txt). It
-/// draws PS_USERSTYLE, PS_ALTERNATE and the styles past them as
-/// PS_SOLID.
+/// fixtures/probe-enh-metafile/results-extpen-win98se-86box.txt). A pen
+/// of PS_USERSTYLE, PS_ALTERNATE or a style past them draws nothing, 1
+/// or 3 wide, as PS_NULL ("CreatePen style 7 width 1: pen 1 rows 3 to
+/// 5 ...", the same for styles 8, 9, 10 and 15 in
+/// results-pass-win98se-86box.txt).
 pub fn create_pen(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     make_pen(cpu, args[0], args[1], 0, args[2])
 }
@@ -1081,7 +1105,7 @@ fn make_pen(cpu: &mut Cpu, style: u32, width: u32, y: u32, color: u32) -> Option
         cpu,
         Kind::Pen {
             pen: Pen {
-                style: if line >= PS_USERSTYLE { PS_SOLID } else { line },
+                style: if line >= PS_USERSTYLE { PS_NULL } else { line },
                 width: (width as i32).abs(),
                 color: color & 0x03FF_FFFF,
                 log: Since(vec![style & 0xFFFF, width, y, color]),
@@ -2010,5 +2034,30 @@ mod state_tests {
         assert!(r.is_empty());
         assert_eq!(a.log(), [PS_SOLID, 3, 0, 0x12_3456]);
         assert_eq!(b.log(), [PS_DOT, 1, 0, 0xFF]);
+    }
+
+    /// The pens of a 212 state whose LOGPEN differs from their drawn
+    /// values get 98 SE's: the stock NULL_PEN 0 wide and white, not the
+    /// 1 wide and black it draws with, and an ExtCreatePen pen its line
+    /// style alone, as wide both ways ("stock NULL_PEN", "ExtCreatePen
+    /// geometric square miter dash: ... LOGPEN style 00000001 width
+    /// 4,4" in results-extpen-win98se-86box.txt).
+    #[test]
+    fn stock_and_ext_pens_of_a_212_state_give_98_ses_logpen() {
+        let null = Pen {
+            style: PS_NULL,
+            width: 1,
+            ..Pen::default()
+        };
+        assert_eq!(null.log_of(Some(NULL_PEN as usize)), [PS_NULL, 0, 0, 0xFF_FFFF]);
+        assert_eq!(null.log_of(None), [PS_NULL, 1, 0, 0]);
+        let ext = Pen {
+            style: PS_GEOMETRIC | PS_DASH | 0x200 | 0x2000,
+            width: 4,
+            color: 0x12_3456,
+            ext: true,
+            ..Pen::default()
+        };
+        assert_eq!(ext.log_of(None), [PS_DASH, 4, 4, 0x12_3456]);
     }
 }

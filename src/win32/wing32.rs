@@ -145,13 +145,14 @@ fn create_halftone_brush(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 /// put back after. The WinG help (WING.HLP, WinGStretchBlt, Comments)
 /// says that it "uses the STRETCH_DELETESCANS mode when expanding or
 /// shrinking an image", for the 16-bit WING.DLL's call as for this
-/// one's.
+/// one's. It keeps 32 bits of each value: no probe has shown whether
+/// WinG cuts them to 16 as GDI32's StretchBlt does (#4792).
 pub(crate) fn stretch_blt(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let dest = args[0];
     let old = dc::set_stretch_blt_mode(cpu, &[dest, COLORONCOLOR])?;
     let mut all = args[..10].to_vec();
     all.push(SRCCOPY);
-    let result = draw::stretch_blt_api(cpu, &all);
+    let result = draw::stretch_blt(cpu, &all);
     if old != 0 {
         dc::set_stretch_blt_mode(cpu, &[dest, old])?;
     }
@@ -159,11 +160,11 @@ pub(crate) fn stretch_blt(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 }
 
 /// WinGBitBlt(dest, x, y, width, height, source, x, y): BitBlt with
-/// SRCCOPY.
+/// SRCCOPY, with 32 bits of each value, as WinGStretchBlt keeps them.
 fn bit_blt(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let mut all = args[..8].to_vec();
     all.push(SRCCOPY);
-    draw::bit_blt_api(cpu, &all)
+    draw::bit_blt(cpu, &all)
 }
 
 #[cfg(test)]

@@ -1192,17 +1192,25 @@ pub(super) fn open_file_16(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let mut bytes = crate::dosstr::to_bytes(&full);
     bytes.push(0);
     cpu.bus.guest_write_bytes(of + 8, &bytes);
+    let mut open_metafile = false;
     let result = if style & OF_PARSE != 0 {
         Ok(0)
     } else if style & OF_DELETE != 0 {
         let path = path::dos_path(&full);
         // The file of a metafile GetEnhMetaFileA has open stays, and
-        // Windows 98 SE returns 16 with error 5 for it
+        // Windows 98 SE returns neither 1 nor HFILE_ERROR for it, but 16
+        // in one probe and 52 in another, with error 5, and fills the
+        // OFSTRUCT as for a deleted file but for nErrCode, 5
         // (fixtures/probe-enh-metafile, "OpenFile OF_DELETE while a
-        // handle has it"). What it puts in the OFSTRUCT then wasn't
-        // probed: the emulator puts what it does for a deleted file.
+        // handle has it: 16 err 5" in results-win98se-86box.txt; "52 err
+        // 00000005 cBytes 136 ... nErrCode 5 ... path "C:\PASS\B.EMF"" in
+        // results-pass-win98se-86box.txt). What decides the value
+        // wasn't found. Its fFixedDisk (223) and reserved words aren't
+        // those of a deleted file, and the emulator puts what it does for
+        // a deleted file there.
         if metafiles_file(cpu, &path) {
             set_error(cpu, ERROR_ACCESS_DENIED);
+            open_metafile = true;
             Ok(16)
         // A running program's or loaded DLL's file stays, as it does for
         // DeleteFileA and DOS (`loaded_module`).
@@ -1242,7 +1250,8 @@ pub(super) fn open_file_16(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         Ok(handle) => {
             cpu.bus.guest_write_8(of, OFSTRUCT as u8);
             cpu.bus.guest_write_8(of + 1, fixed as u8);
-            cpu.bus.guest_write_16(of + 2, 0);
+            let code = if open_metafile { ERROR_ACCESS_DENIED } else { 0 };
+            cpu.bus.guest_write_16(of + 2, code as u16);
             Some(handle)
         }
         Err(code) => {

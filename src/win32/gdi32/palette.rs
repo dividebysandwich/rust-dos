@@ -386,7 +386,8 @@ impl DeviceMap {
     /// puts the entry (fixtures/probe-enh-metafile, EMF16.EXE, "four
     /// colours in the background"). A PC_EXPLICIT entry draws the
     /// system palette's entry it names: its `logical` color is that
-    /// index, not a color to look for.
+    /// index, not a color to look for. That is main's behaviour, which
+    /// no probe or document here shows for 98 SE (#4792).
     pub fn index_drawn(&self, i: usize) -> u32 {
         match self.map.len() {
             0 => 0,

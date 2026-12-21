@@ -86,8 +86,9 @@ committed with LF.
   for another style. `CreatePen`, `CreatePenIndirect` and `ExtCreatePen`
   of `PS_NULL` make a new pen, not the stock `NULL_PEN` ("stock-null 0"),
   which `GetObject` gives as 0 wide and white ("stock NULL_PEN"). The
-  emulator does the same (`gdi32::ext_create_pen`); it draws a
-  `CreatePen` pen of `PS_USERSTYLE` or a later style as `PS_SOLID`.
+  emulator does the same (`gdi32::ext_create_pen`); a `CreatePen` pen
+  of `PS_USERSTYLE` or a later style draws nothing ("PASS.EXE",
+  below).
   Win16's `CreatePen` and `CreatePenIndirect` give the same pens
   (`PEN16.EXE`, `pen16.c`, Open Watcom's `wcl`;
   `results-pen16-win98se-86box.txt`): a negative width stays negative,
@@ -511,7 +512,8 @@ committed with LF.
   same handle, so `EmptyClipboard` left it alone. A file whose metafile is on the
   clipboard can't be deleted until then (error 5).
 - **`OpenFile` with `OF_DELETE`** of a file `GetEnhMetaFileA` has open
-  returns 16, with error 5, and the file stays.
+  returns 16, with error 5, and the file stays (52 in `PASS.EXE`'s
+  run, below).
 
 ## 16 bits and palettes: EMF16.EXE
 
@@ -1133,7 +1135,9 @@ made in a new printer DC:
   -4x5 4 00000000 not 4", "24-bit section to mono: 4x6 from 4x5 1"; the
   hex is a sum of the target's top-left 10 by 10 pixels, after a copy
   from a source with one white pixel). The emulator gives the same
-  answers and sums.
+  answers and sums. With the target black and the white pixel off the
+  negative cases' columns, a sum of 0 doesn't show what drew:
+  `PASS.EXE`'s "negative" lines do (below).
 - **`PatBlt` past 16 bits.** It keeps 16 bits of each coordinate and
   size, as `BitBlt` does ("more PatBlt at 65534: 1 row
   0011111111111111", "width 65539: 1 row 0001111111111111"). The
@@ -1369,6 +1373,96 @@ window's.
   at 16 by 16 into a bitmap is white everywhere on Windows and in the
   emulator: `DrawIconEx` drops rows and columns, the caption doesn't.
   This is the averaging #4574 describes for `CopyImage`.
+
+## PASS.EXE: the cases of evidence pass 27
+
+`pass.c` (MinGW-w64, `build.sh`; `results-pass-win98se-86box.txt` on
+the S3 ViRGE at 16 bits, the second of two runs, which differed only in
+the OFSTRUCT's reserved words) installs the HP LaserJet Series II and the
+Canon Bubble-Jet BJC-4000 as `emfprb.c` does, and logs the cases evidence
+pass 27 found unprobed. Where it calls `SetLastError(0xDEADBEEF)` first,
+"DEADBEEF" in the log means the call left the error as it was.
+
+- **Mapping modes.** On the screen and a memory DC a metric or English
+  mode sets the window to the mode's units of an inch, its height
+  negative, and the viewport to LOGPIXELSX by LOGPIXELSY ("map the
+  screen lometric: set 1 window 254,-254 viewport 96,96"). On both
+  printers the viewport's height is negative instead, and the viewport
+  is the printer's LOGPIXELSX, not HORZSIZE and HORZRES ("map printer
+  "Probe printer" caps: horzsize 203 vertsize 269 horzres 2400 vertres
+  3175 logpixels 300,300", "lometric: set 1 window 254,254 viewport
+  300,-300 1000,1000 to 1181,-1181"; the Canon's "viewport 360,-360").
+  `MM_ISOTROPIC` from `MM_TEXT` takes `MM_LOMETRIC`'s extents and
+  `MM_ANISOTROPIC` keeps the extents it finds, on every DC. The
+  emulator's printer had the screen's signs; it has the printers' now
+  (`dc::extents_of`, `a_printers_mapping_modes_have_windows_98s_extents`).
+- **The first stretch after a failing call.** Into a new memory DC
+  holding a 24-bit section, a StretchDIBits that fails (a header with a
+  biSize of 0, an RLE8 DIB without a size, bits at NULL: each -1 with
+  error 87), one off the surface, one at x 70000 and a STRETCHDIBITS
+  record whose header's biSize is 0 leave the DC's first stretch for the
+  next call, which leaves no error ("first after a bad header: -1 err
+  00000057, then 5 by 2 2 err DEADBEEF, again 2 err 00000057"). One at
+  y 32767, 4 high, which reaches over the surface past -32768, uses it
+  up, as a stretch that draws and a good record do ("first after at y
+  32767, 4 high: 2 err DEADBEEF, then 5 by 2 2 err 00000057"). The
+  emulator did so, but faulted in the program for bits at NULL,
+  returned 0 for the bad header, left no error for the RLE8 DIB, and
+  failed the bad record with error 87; it does what 98 SE does now.
+- **Negative sizes.** A source of distinct colours, 24-bit to 24-bit,
+  shows which pixels each stretch reads: at x 5, -4 wide, columns 2 to
+  5; at y 6, -5 high, rows 2 to 6, the target's from x 8, -4 wide,
+  columns 5 to 8, mirrored both ways so that it reads them in order
+  ("negative unique -4x6 from -4x5: 4 ..........21314151.."). A black
+  source with a white column and row, onto white and onto black,
+  through SRCCOPY and NOTSRCCOPY, between monochrome bitmaps and
+  24-bit sections, draws the same columns and rows. The emulator's
+  `draw::span` gives these pixels.
+- **ExtCreatePen.** Pattern, DIB pattern, hatched and hollow brushes,
+  cosmetic or geometric, give no pen and leave the error as it was, as
+  do PS_USERSTYLE with or without its array, PS_ALTERNATE, style 9 and a
+  width of -3 ("extpen geometric dibpatternpt: no pen, err DEADBEEF").
+  A style count of 2 without an array for PS_SOLID makes a pen. The
+  emulator does the same.
+- **EXTCREATEPEN records.** 98 SE's recorder writes an `ExtCreatePen`
+  pen, geometric or cosmetic, as a CREATEPEN ("recorded ExtCreatePen
+  geometric solid 5: 180 bytes, types 1 27 38 37 54 14"). Played, after
+  a red pen was selected, a geometric PS_SOLID EXTCREATEPEN 5 wide and
+  blue draws a black line a pixel wide; a cosmetic solid one, dashed
+  ones and PS_NULL ones, geometric or cosmetic, draw nothing on the
+  white target ("EXTCREATEPEN record cosmetic solid: ... column 50 from
+  y 40 ....................."). The emulator drew all of them black; it
+  draws a geometric solid one black and the others as PS_NULL now
+  (`emf.rs`, record 95). Other widths, styles and brushes, and whether
+  "nothing" is white, weren't probed (#4792).
+- **OpenFile(OF_DELETE) of an open metafile's file** returns 52, where
+  `EMFPRB.EXE` got 16, with error 5, and fills the OFSTRUCT: cBytes 136,
+  nErrCode 5 and the path ("OpenFile OF_DELETE while a handle has it:
+  52 err 00000005 cBytes 136 fFixedDisk 223 nErrCode 5"). fFixedDisk
+  held another value for a file it deleted ("fFixedDisk 64"), and the
+  reserved words changed between runs. The emulator returns 16 and now
+  puts nErrCode 5.
+- **DeleteFile after EmptyClipboard** of a metafile from that file
+  succeeds and leaves the error as it was ("file after EmptyClipboard,
+  DeleteFile: 1 err 0"). `EMFPRB.EXE`'s "1 err 87" then comes from
+  another call: its `put` also calls `GetEnhMetaFileBits` of the
+  deleted metafile, which GCC's code evaluates before `GetLastError`
+  (arguments right to left), and which leaves 87 in the emulator too.
+  That 98 SE's `GetEnhMetaFileBits` leaves 87 there wasn't logged.
+- **CreatePen's styles 7 and up.** A pen of PS_USERSTYLE, PS_ALTERNATE
+  or style 9, 10 or 15, 1 or 3 wide, draws nothing ("CreatePen style 7
+  width 1: pen 1 rows 3 to 5 ..."). The emulator drew them as PS_SOLID;
+  it draws them as PS_NULL now.
+
+`pass_exes_lines_replay_as_on_windows_98` replays the lines but the
+printers', the recorder's and the files', and
+`a_printers_mapping_modes_have_windows_98s_extents` the printers' at
+the emulator's dots an inch. Run on the emulator, `PASS.EXE` logs the
+same lines but for its own printer's (at its 300 dots an inch, the
+LaserJet's extents), the recorder, which the emulator doesn't have yet
+(#4197), `OpenFile`'s return and fFixedDisk, and a PS_DOT line 1 wide,
+a control, whose dots are 4 pixels long on 98 SE and 3 in the emulator
+(#4812).
 
 ## Cases no probe has run
 

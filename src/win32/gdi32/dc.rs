@@ -1699,16 +1699,21 @@ pub fn get_bounds_rect(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     Some(ret)
 }
 
-/// The window and viewport extents a mapping mode sets, as Windows 95
-/// has them: the viewport is an inch of LOGPIXELSX by LOGPIXELSY, the
-/// window that inch in the mode's units, with y going up. `dpi` is the
-/// device's: the screen's, or the printer's dots an inch, as the HP
-/// LaserJet's 300 make a unit of MM_LOENGLISH three dots ("more printer
-/// y-up page from mono: 4x6 from 4x5 1/0 ...", "from 8-bit section: ...
-/// 4x-6 from 4x5 5/0" in results-more-win98se-86box.txt, which only a
-/// scale other than 1 gives).
-fn extents_of(mode: u32, dpi: u32) -> Option<((i32, i32), (i32, i32))> {
-    let dpi = (dpi as i32, dpi as i32);
+/// The window and viewport extents a mapping mode sets, as Windows 98
+/// SE has them: the viewport is an inch of LOGPIXELSX by LOGPIXELSY,
+/// the window that inch in the mode's units, with y going up. On the
+/// screen and a memory DC the window's height is negative, on a printer
+/// the viewport's, and `dpi` is the device's: the screen's, or the
+/// printer's dots an inch, not its HORZSIZE and HORZRES. MM_ISOTROPIC
+/// from MM_TEXT takes MM_LOMETRIC's extents, and MM_ANISOTROPIC keeps
+/// the extents it finds (PASS.EXE in fixtures/probe-enh-metafile: "map
+/// the screen lometric: set 1 window 254,-254 viewport 96,96", "map
+/// printer "Probe printer" lometric: set 1 window 254,254 viewport
+/// 300,-300 1000,1000 to 1181,-1181" with HORZSIZE 203 and HORZRES
+/// 2400, the Canon's "viewport 360,-360", "isotropic: set 1 window
+/// 254,254", "anisotropic: set 1 window 1,1 viewport 1,1").
+fn extents_of(mode: u32, dpi: u32, printer: bool) -> Option<((i32, i32), (i32, i32))> {
+    let dpi = dpi as i32;
     let units = match mode {
         MM_TEXT => return Some(((1, 1), (1, 1))),
         MM_LOMETRIC | MM_ISOTROPIC => 254,
@@ -1718,7 +1723,11 @@ fn extents_of(mode: u32, dpi: u32) -> Option<((i32, i32), (i32, i32))> {
         MM_TWIPS => 1440,
         _ => return None,
     };
-    Some(((units, -units), dpi))
+    Some(if printer {
+        ((units, units), (dpi, -dpi))
+    } else {
+        ((units, -units), (dpi, dpi))
+    })
 }
 
 /// SetMapMode(hdc, mode): the old mode.
@@ -1731,8 +1740,9 @@ pub fn set_map_mode(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     Some(
         with(cpu, args[0], |d| {
             let old = d.attrs.map_mode;
-            let dpi = d.print.0.as_ref().map_or(DPI, |p| p.dpi);
-            if let Some((w, v)) = extents_of(mode, dpi) {
+            let printer = d.print.0.as_ref();
+            let dpi = printer.map_or(DPI, |p| p.dpi);
+            if let Some((w, v)) = extents_of(mode, dpi, printer.is_some()) {
                 d.attrs.window_ext = w;
                 d.attrs.viewport_ext = v;
             }

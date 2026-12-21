@@ -408,3 +408,84 @@ fn a_page_stretches_the_same_on_any_desktop() {
         let _ = std::fs::remove_dir_all(&dir);
     }
 }
+
+/// The mapping modes' extents on a printer, as Windows 98 SE gives them
+/// on the HP LaserJet Series II and the Canon Bubble-Jet BJC-4000: the
+/// window the mode's units of an inch both ways, the viewport the
+/// printer's dots an inch (LOGPIXELSX, not HORZSIZE and HORZRES), its
+/// height negative, MM_ISOTROPIC from MM_TEXT as MM_LOMETRIC and
+/// MM_ANISOTROPIC keeping what it finds. Each "map printer" line of
+/// PASS.EXE (results-pass-win98se-86box.txt), at the emulator's 200 dots
+/// an inch for the logged printer's, with LPtoDP of 1000,1000 rounded to
+/// the nearest as there ("twips: ... 1000,1000 to 208,-208" at 300).
+#[test]
+fn a_printers_mapping_modes_have_windows_98s_extents() {
+    let log = include_str!("../../../fixtures/probe-enh-metafile/results-pass-win98se-86box.txt");
+    let dir = crate::test_dir::path("gdi-print-map");
+    let mut cpu = machine(&dir, PrinterOutput::Png);
+    let hdc = create(&mut cpu, PRINTER, false);
+    let modes = [
+        "lometric",
+        "himetric",
+        "loenglish",
+        "hienglish",
+        "twips",
+        "isotropic",
+        "anisotropic",
+    ];
+    let (mut dpi, mut lines) = (0, 0);
+    for line in log.lines() {
+        let Some(rest) = line.strip_prefix("map printer \"") else {
+            continue;
+        };
+        let (_, rest) = rest.split_once("\" ").unwrap();
+        let (what, want) = rest.split_once(": ").unwrap();
+        if what == "caps" {
+            let dots = want.rsplit(' ').next().unwrap().split(',').next().unwrap();
+            dpi = dots.parse().unwrap();
+            continue;
+        }
+        let (name, after) = match what.strip_suffix(" after lometric") {
+            Some(name) => (name, true),
+            None => (what, false),
+        };
+        let mode = 2 + modes.iter().position(|&n| n == name).unwrap() as u32;
+        // The logged line at 200 dots an inch: the viewport's, and LPtoDP
+        // from the window's units.
+        let n: Vec<i32> = want
+            .split([' ', ','])
+            .filter_map(|w| w.parse().ok())
+            .collect();
+        // set, window x y, viewport x y, 1000 1000, to x y.
+        let scale = |v: i32| v / dpi * 200;
+        let to = |units: i32, dots: i32| (1000 * dots + units / 2) / units;
+        let expect = if n[1] == 1 && n[3] == 1 {
+            n.clone()
+        } else {
+            // The rounding gives the logged point at the logged printer's.
+            assert_eq!([to(n[1], dpi), -to(n[2], dpi)], [n[7], n[8]], "{line}");
+            let (x, y) = (to(n[1], 200), -to(n[2], 200));
+            vec![n[0], n[1], n[2], scale(n[3]), scale(n[4]), 1000, 1000, x, y]
+        };
+        call(&mut cpu, "SetMapMode", &[hdc, 1]);
+        if after {
+            call(&mut cpu, "SetMapMode", &[hdc, 2]);
+        }
+        let r = call(&mut cpu, "SetMapMode", &[hdc, mode]);
+        let at = SCRATCH + 0x100;
+        for (i, v) in [0, 0, 0, 0, 1000, 1000].iter().enumerate() {
+            cpu.bus.guest_write_32(at + 4 * i as u32, *v);
+        }
+        call(&mut cpu, "GetWindowExtEx", &[hdc, at]);
+        call(&mut cpu, "GetViewportExtEx", &[hdc, at + 8]);
+        call(&mut cpu, "LPtoDP", &[hdc, at + 16, 1]);
+        let v: Vec<i32> = (0..6)
+            .map(|i| cpu.bus.guest_read_32(at + 4 * i) as i32)
+            .collect();
+        let got = vec![r as i32, v[0], v[1], v[2], v[3], 1000, 1000, v[4], v[5]];
+        assert_eq!(got, expect, "{line}");
+        lines += 1;
+    }
+    assert_eq!(lines, 18);
+    let _ = std::fs::remove_dir_all(&dir);
+}

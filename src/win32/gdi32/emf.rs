@@ -1197,6 +1197,15 @@ impl Player {
                 if u(52)? == 0 {
                     return Some(true);
                 }
+                // A header whose biSize is 0 draws nothing either, leaves
+                // no error, and doesn't use up a memory DC's first stretch
+                // ("first after a STRETCHDIBITS record of biSize 0: made 1
+                // played 1 err DEADBEEF, then 5 by 2 2 err DEADBEEF" in
+                // results-pass-win98se-86box.txt). Other bad headers
+                // weren't probed (#4792).
+                if dword(record, u(48)? as usize) == Some(0) {
+                    return Some(true);
+                }
                 let (info, bits) = if draw::uses_source((rop >> 16) as u8) {
                     self.dib(cpu, record, 48, u(64)?, None)?
                 } else {
@@ -1285,10 +1294,23 @@ impl Player {
                 let brush = self.pattern(cpu, record, kind == 93);
                 self.keep(cpu, u(8)?, brush)
             }
-            // EXTCREATEPEN, which Windows 9x's own recorder never
-            // writes: 98 SE takes it and draws black lines a pixel wide.
+            // EXTCREATEPEN, which 98 SE's own recorder doesn't write: it
+            // records an ExtCreatePen pen, geometric or cosmetic, as a
+            // CREATEPEN ("recorded ExtCreatePen geometric solid 5: 180
+            // bytes, types 1 27 38 37 54 14"). Played, one of a geometric
+            // PS_SOLID pen 5 wide draws black lines a pixel wide whatever
+            // its colour, and a cosmetic solid one, a dashed one and a
+            // PS_NULL one, geometric or cosmetic, draw nothing on white,
+            // where the pen selected before drew red ("EXTCREATEPEN record
+            // geometric solid 5", "cosmetic solid", "geometric dash 1",
+            // "cosmetic null" in results-pass-win98se-86box.txt). Other
+            // widths, styles and brushes weren't probed (#4792).
             95 => {
-                let pen = super::create_pen(cpu, &[0, 0, 0]);
+                let style = u(28)?;
+                let solid = style & super::PS_STYLE_MASK == super::PS_SOLID;
+                let geometric = style & super::PS_TYPE_MASK == super::PS_GEOMETRIC;
+                let line = if solid && geometric { 0 } else { super::PS_NULL };
+                let pen = super::create_pen(cpu, &[line, 0, 0]);
                 self.keep(cpu, u(8)?, pen)
             }
             // SETICMMODE

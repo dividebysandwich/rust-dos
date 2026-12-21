@@ -2311,11 +2311,20 @@ fn stretch(
         set_error(cpu, ERROR_INVALID_HANDLE);
         return Some(Err(0));
     };
+    // A header it can't take fails with GDI_ERROR and error 87, as one
+    // with a biSize of 0 does on Windows 98 SE ("first after a bad
+    // header: -1 err 00000057" in results-pass-win98se-86box.txt).
     let Some(info) = read_info(cpu, at, usage, hdc) else {
         set_error(cpu, ERROR_INVALID_PARAMETER);
-        return Some(Err(0));
+        return Some(Err(GDI_ERROR));
     };
-    if info.rle_without_size() {
+    // An RLE DIB without the size of its codes, and DIB bits at NULL,
+    // fail with GDI_ERROR and error 87 on Windows 98 SE, and don't use up
+    // a memory DC's first stretch (fixtures/probe-enh-metafile, "first
+    // after RLE8 without a size: -1 err 00000057, then 5 by 2 2 err
+    // DEADBEEF", "first after no bits" in results-pass-win98se-86box.txt).
+    if info.rle_without_size() || bits == 0 && draw::uses_source((rop >> 16) as u8) {
+        set_error(cpu, ERROR_INVALID_PARAMETER);
         return Some(Err(GDI_ERROR));
     }
     let height = info.abs_height();

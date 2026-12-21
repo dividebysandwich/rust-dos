@@ -129,6 +129,12 @@ i686-w64-mingw32-gcc-win32 -O1 -fno-builtin -nostdlib -mwindows -e _start \
     -Wl,--major-subsystem-version,4,--minor-subsystem-version,0 \
     -Wl,--major-os-version,4,--minor-os-version,0 \
     -o PRNCOL.EXE prncol.c -lkernel32 -luser32 -lgdi32 -lwinspool
+# PASS.EXE, the cases evidence pass 27 found unprobed (README,
+# "PASS.EXE"):
+i686-w64-mingw32-gcc-win32 -O1 -fno-builtin -nostdlib -mwindows -e _start \
+    -Wl,--major-subsystem-version,4,--minor-subsystem-version,0 \
+    -Wl,--major-os-version,4,--minor-os-version,0 \
+    -o PASS.EXE pass.c -lkernel32 -luser32 -lgdi32 -lwinspool
 if command -v wcl >/dev/null; then
     wcl -q -bt=windows -l=windows -zW dele16.c
     # PEN16.EXE, Win16's pens (README, "Handles"):
