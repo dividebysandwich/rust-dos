@@ -795,9 +795,16 @@ impl Registry {
         self.save_failed = false;
     }
 
-    /// Whether `id` names a key that hasn't been deleted.
-    pub fn exists(&self, id: u32) -> bool {
-        self.keys.get(id as usize).is_some_and(Option::is_some)
+    /// Whether `key` is `ancestor` or one of its subkeys, at any depth.
+    pub fn is_within(&self, key: u32, ancestor: u32) -> bool {
+        let mut at = key;
+        while at != NO_PARENT {
+            if at == ancestor {
+                return true;
+            }
+            at = self.key(at).parent;
+        }
+        false
     }
 
     pub fn key(&self, id: u32) -> &Key {

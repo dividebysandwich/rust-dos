@@ -1,8 +1,9 @@
 # STREAMCI.DLL's StreamingDeviceSetup on Windows 98 SE
 
-This probe is for #4151. DirectX 8.1's and 9.0c's setups leave six
-RunOnce commands for the next boot, one for each broadcast codec (MPE,
-STREAMIP, SLIP, CCDECODE, NABTSFEC and WSTCODEC):
+This probe is for #4151. DirectX's setups leave six RunOnce commands
+for the next boot, one for each broadcast codec (MPE, STREAMIP, SLIP,
+CCDECODE, NABTSFEC and WSTCODEC): 9.0c's on the image below, and 8.1's
+in Devastation's installed copy, whose registry has them.
 
     rundll32.exe streamci,StreamingDeviceSetup <device>,GLOBAL,<class>,<inf>,<section>
 
@@ -45,9 +46,10 @@ empty section, a trailing comma, StreamingDeviceSetupA and
 StreamingDeviceSetupW, the class installer and an inf named without
 its folder. #4892 lists what is left unprobed.
 
-The images have DirectX 9.0c or none; Devastation installs DirectX 8.1,
-whose INFs and SWENUM.SYS are older. STREAMCI.DLL is Windows' own, which
-neither DirectX replaces.
+The images have DirectX 9.0c or the 6.1 that Windows 98 SE comes with;
+Devastation installs DirectX 8.1, which wasn't probed. STREAMCI.DLL is
+Windows' own: on both images it has the same version and date, and
+DirectX 8.1's setup puts no STREAMCI.DLL in Devastation's copy.
 
 ## The DLL's exports
 

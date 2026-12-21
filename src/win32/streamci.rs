@@ -1,10 +1,10 @@
 //! STREAMCI.DLL, Windows 98 SE's streaming class installer (file
-//! version 5.0.2020.1), which DirectX 8.1's and 9.0c's setups leave
-//! RunOnce commands for: one `rundll32.exe streamci,
-//! StreamingDeviceSetup <device>,GLOBAL,<class>,<inf>,<section>` for
-//! each broadcast codec (MPE, STREAMIP, SLIP, CCDECODE, NABTSFEC and
-//! WSTCODEC). Devastation's setup installs DirectX 8.1, and without the
-//! DLL its first start showed RUNDLL32's box for each of the six.
+//! version 5.0.2020.1), for which DirectX's setups leave RunOnce
+//! commands: one `rundll32.exe streamci,StreamingDeviceSetup <device>,
+//! GLOBAL,<class>,<inf>,<section>` for each broadcast codec (MPE,
+//! STREAMIP, SLIP, CCDECODE, NABTSFEC and WSTCODEC). Devastation's
+//! setup installs DirectX 8.1, whose setup left the six, and without
+//! the DLL its first start showed RUNDLL32's box for each.
 //!
 //! What it does is what `fixtures/probe-streamci-setup` shows on
 //! Windows 98 SE, with DirectX 9.0c and without. StreamingDeviceSetup
@@ -24,25 +24,27 @@
 //! took its four arguments off the stack.
 //!
 //! With fewer than three fields, nothing is registered and the last
-//! error is ERROR_NOT_ENOUGH_MEMORY (8). With more than five, an empty
-//! reference string (`,,`), a device or class that isn't a GUID in
-//! braces, or blanks after the commas, nothing is registered and the
-//! last error stays as it was. Otherwise the last error is 0, whether
-//! the INF and section are there or not. A call for an interface that
+//! error is ERROR_NOT_ENOUGH_MEMORY (8). With more than five, a device
+//! or class that isn't a GUID in braces, and in the probe's two other
+//! refused lines (`,,` in the reference's place of a five-field line,
+//! and a blank after every comma), nothing is registered and the last
+//! error stays as it was. Otherwise the last error is 0, whether the
+//! INF and section are there or not. A call for an interface that
 //! is there writes the same values again, which changes nothing.
 //!
 //! What Windows' own drivers do then isn't done here: SWENUM makes a
 //! device node for the device (HKLM\Enum\SW, its list under SWENUM's
 //! driver key and the ASD\Prob values), Plug and Play installs a driver
 //! for it from the INF that matches its hardware ID (a Media class key
-//! for the codec's kernel driver), and interfaces of devices without a
-//! driver get unlinked, their RefCount dropped. The built-in Windows
-//! loads no kernel drivers, so it has no devices for them. Nor does it
-//! follow two things the probe saw that come from SWENUM's state: after
-//! its keys were deleted, MPE's line didn't register MPE's interface
-//! again, and a new device of the BDA receivers' class with MPE's INF
-//! didn't return in 40 minutes. Here both register as the others do.
-//! #4892 has these.
+//! for the codec's kernel driver), and in the probe each new made-up
+//! device's interface was unlinked by the next call, its class's
+//! RefCount dropped. The built-in Windows loads no kernel drivers, so
+//! it has no devices for them. Nor does it follow two other outcomes
+//! the probe saw, whose cause wasn't looked into: after its keys were
+//! deleted, MPE's line didn't register MPE's interface again, and a
+//! new device of the BDA receivers' class with MPE's INF didn't return
+//! in 40 minutes. Here both register as the others do. #4892 has
+//! these.
 //!
 //! The probe stopped at that call, so these choices rest on no evidence
 //! yet (#4892): empty fields are skipped wherever they are (`,,` in the

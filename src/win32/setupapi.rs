@@ -460,10 +460,10 @@ fn read_inf(cpu: &mut Cpu, name: &str) -> Result<InfFile, u32> {
 
 /// The INF `name` opened as SetupOpenInfFileA opens it, and the registry
 /// lines of its install section `section`, if any (AddReg and DelReg),
-/// written with HKR standing for the key `hkr` gives, as SetupDiCreate-
-/// DeviceInterfaceRegKeyA does with the INF and section it is given:
-/// STREAMCI's StreamingDeviceSetup installs a codec's section so
-/// (streamci.rs). `hkr` is called once the INF is read, and makes the
+/// written with HKR standing for the key `hkr` gives. STREAMCI's
+/// StreamingDeviceSetup installs a codec's section so (streamci.rs);
+/// whether it carries out a section's other lines wasn't probed
+/// (#4892). `hkr` is called once the INF is read, and makes the
 /// key. Nothing is written for a section the INF hasn't. False, with
 /// `hkr` not called, when the INF can't be read.
 pub(super) fn install_to_key(
@@ -491,7 +491,7 @@ pub(super) fn install_to_key(
     let install = Install {
         inf: &parsed,
         dirs: &dirs,
-        hkr: Some(key),
+        hkr: Some(Some(key).into()),
     };
     let _ = install.run(cpu, section, inf::DO_REG, &mut Vec::new());
     true

@@ -1099,7 +1099,7 @@ fn a_session_starts_with_the_work_left_for_the_boot() {
 /// Device Parameters with an `HKR` DelReg line before its AddReg lines,
 /// which then have no key to write to; what Windows 98 SE does there
 /// wasn't probed (#4892), and here the install mustn't write to a
-/// deleted key.
+/// deleted key, nor to the next key made in its place (HKLM\Software\T).
 #[test]
 fn streamci_registers_the_codecs_that_directx_leaves_for_the_boot() {
     let registry = "REGEDIT4\r\n\r\n\
@@ -1118,8 +1118,9 @@ fn streamci_registers_the_codecs_that_directx_leaves_for_the_boot() {
         {6A1B2C3D-4E5F-4A6B-8C7D-9E0F1A2B3C4D},C:\\\\WINDOWS\\\\INF\\\\T.INF,Gone\"\r\n";
     let inf = b"[Version]\r\nsignature=\"$CHICAGO$\"\r\n\r\n\
         [Codec]\r\nAddReg=Codec.AddReg\r\n\r\n\
-        [Gone]\r\nAddReg=Codec.AddReg\r\nDelReg=Gone.DelReg\r\n\r\n\
+        [Gone]\r\nAddReg=Gone.AddReg,Codec.AddReg\r\nDelReg=Gone.DelReg\r\n\r\n\
         [Gone.DelReg]\r\nHKR\r\n\r\n\
+        [Gone.AddReg]\r\nHKLM,Software\\T,V,,1\r\n\r\n\
         [Codec.AddReg]\r\nHKR,,CLSID,,%Proxy%\r\nHKR,,FriendlyName,,\"T Codec\"\r\n\
         HKR,,Merit,1,00,00,60,00\r\n\r\n\
         [Strings]\r\nProxy=\"{17CCA71B-ECD7-11D0-B908-00A0C9223196}\"\r\n";
@@ -1170,6 +1171,9 @@ fn streamci_registers_the_codecs_that_directx_leaves_for_the_boot() {
     let control = key(&format!("{fourth}\\Control")).expect(&saved);
     assert!(control.contains(&"\"Linked\"=dword:00000001"));
     assert!(key(&format!("{fourth}\\Device Parameters")).is_none());
+    let t = key("[HKEY_LOCAL_MACHINE\\Software\\T").expect(&saved);
+    assert_eq!(t[0], "\"V\"=\"1\"", "{saved}");
+    assert!(t[1..].iter().all(|l| l.is_empty()), "{saved}");
 }
 
 /// A program that makes C:\WINDOWS the current directory.
