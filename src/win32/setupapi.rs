@@ -462,10 +462,11 @@ fn read_inf(cpu: &mut Cpu, name: &str) -> Result<InfFile, u32> {
 /// lines of its install section `section`, if any (AddReg and DelReg),
 /// written with HKR standing for the key `hkr` gives. STREAMCI's
 /// StreamingDeviceSetup installs a codec's section so (streamci.rs);
-/// whether it carries out a section's other lines wasn't probed
-/// (#4892). `hkr` is called once the INF is read, and makes the
-/// key. Nothing is written for a section the INF hasn't. False, with
-/// `hkr` not called, when the INF can't be read.
+/// the probe shows its HKR AddReg lines written, and what it does with
+/// the section's other lines wasn't probed (#4892). `hkr` is called
+/// once the INF is read, and makes the key. Nothing is written for a
+/// section the INF hasn't. False, with `hkr` not called, when the INF
+/// can't be read.
 pub(super) fn install_to_key(
     cpu: &mut Cpu,
     name: &str,

@@ -1,9 +1,8 @@
 # STREAMCI.DLL's StreamingDeviceSetup on Windows 98 SE
 
-This probe is for #4151. DirectX's setups leave six RunOnce commands
-for the next boot, one for each broadcast codec (MPE, STREAMIP, SLIP,
-CCDECODE, NABTSFEC and WSTCODEC): 9.0c's on the image below, and 8.1's
-in Devastation's installed copy, whose registry has them.
+This probe is for #4151. DirectX 9.0c's setup leaves six RunOnce
+commands for the next boot, one for each broadcast codec (MPE,
+STREAMIP, SLIP, CCDECODE, NABTSFEC and WSTCODEC):
 
     rundll32.exe streamci,StreamingDeviceSetup <device>,GLOBAL,<class>,<inf>,<section>
 
@@ -47,9 +46,10 @@ StreamingDeviceSetupW, the class installer and an inf named without
 its folder. #4892 lists what is left unprobed.
 
 The images have DirectX 9.0c or the 6.1 that Windows 98 SE comes with;
-Devastation installs DirectX 8.1, which wasn't probed. STREAMCI.DLL is
-Windows' own: on both images it has the same version and date, and
-DirectX 8.1's setup puts no STREAMCI.DLL in Devastation's copy.
+on both STREAMCI.DLL has the same version and date. Devastation
+installs DirectX 8.1, which wasn't probed: what its setup leaves on
+Windows 98 SE, its INFs' effect and whether it brings its own
+STREAMCI.DLL are in #4892.
 
 ## The DLL's exports
 
@@ -101,8 +101,8 @@ plain image doesn't have:
   string keeps its case. RefCount went up by one with each interface
   added, and down when one was unlinked.
 - With an inf it can open, the interface's key gets `Device Parameters`,
-  even when the section is missing or not named. The section's AddReg
-  lines are written there, HKR standing for that key: the codec's CLSID
+  even when the section is missing or not named. The section's HKR
+  AddReg lines are written there, HKR standing for that key: the codec's CLSID
   and FriendlyName, and Merit where the inf has it. With an inf that
   isn't there, or none, there is no `Device Parameters`.
 - SWENUM and Plug and Play add more: `HKLM\Enum\SW\{DEVICE}\<reference>`

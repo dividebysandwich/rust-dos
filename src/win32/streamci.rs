@@ -1,10 +1,11 @@
 //! STREAMCI.DLL, Windows 98 SE's streaming class installer (file
-//! version 5.0.2020.1), for which DirectX's setups leave RunOnce
-//! commands: one `rundll32.exe streamci,StreamingDeviceSetup <device>,
+//! version 5.0.2020.1). DirectX 9.0c's setup leaves RunOnce commands
+//! for it: one `rundll32.exe streamci,StreamingDeviceSetup <device>,
 //! GLOBAL,<class>,<inf>,<section>` for each broadcast codec (MPE,
-//! STREAMIP, SLIP, CCDECODE, NABTSFEC and WSTCODEC). Devastation's
-//! setup installs DirectX 8.1, whose setup left the six, and without
-//! the DLL its first start showed RUNDLL32's box for each.
+//! STREAMIP, SLIP, CCDECODE, NABTSFEC and WSTCODEC). DirectX 8.1's
+//! setup, which Devastation's runs, leaves the same six on the built-in
+//! Windows, and without the DLL its first start showed RUNDLL32's box
+//! for each.
 //!
 //! What it does is what `fixtures/probe-streamci-setup` shows on
 //! Windows 98 SE, with DirectX 9.0c and without. StreamingDeviceSetup
@@ -18,8 +19,10 @@
 //! small letters: the key's SymbolicLink, `Control\Linked` = 1, and the
 //! parent key's DeviceInstance and RefCount. With an INF it can read,
 //! it makes the key's `Device Parameters` key and writes the section's
-//! registry lines there, HKR standing for it. That is the codec's
+//! HKR AddReg lines there, HKR standing for it. That is the codec's
 //! KSPROXY class and friendly name, and for MPE and SLIP its merit.
+//! Here the section's other AddReg lines and its DelReg lines run too;
+//! the probe's sections had none whose effect it could see (#4892).
 //! Each call the probe saw return showed no box, returned 1 in EAX and
 //! took its four arguments off the stack.
 //!
