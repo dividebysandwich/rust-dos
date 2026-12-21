@@ -34,6 +34,14 @@ def compare(path):
     actual = read_samples(path)
     if actual.keys() != expected.keys():
         raise SystemExit("Different strips")
+    # These are controls for texture selection. The gradient itself
+    # differs on main too (#4893), so report every pixel below but
+    # check that binding the unused texture has no effect.
+    state = "linear=0 persp=0"
+    controls = {(state, "diffuseBound"), (state, "diffuseUnbound")}
+    for samples in (actual, expected):
+        if samples[state, "diffuseBound"] != samples[state, "diffuseUnbound"]:
+            raise SystemExit("Unused texture changed the diffuse strip")
     wrong = []
     for mode in ("0", "1"):
         correct = total = 0
@@ -44,7 +52,7 @@ def compare(path):
                 total += len(pixels)
                 if actual[key] != pixels:
                     print(state, name, *actual[key], "expected", *pixels)
-                    if state == "linear=0 persp=0":
+                    if state == "linear=0 persp=0" and key not in controls:
                         wrong.append(name)
         print(f"persp={mode}: {correct}/{total} exact samples")
     if wrong:

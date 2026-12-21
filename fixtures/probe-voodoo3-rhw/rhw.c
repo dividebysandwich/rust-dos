@@ -201,7 +201,12 @@ static void quad(struct target *t, float left, float right, int kind)
         v[i].specular = 0xFF000000;
         v[i].tu = (i & 1) ? 0.875f : 0.625f;
         v[i].tv = (i & 2) ? 0.5f : 0.25f;
-        if (kind == 9 || kind == 10) {
+        if (kind >= 14) {
+            v[i].sx = (i & 1) ? 128.0f : 0.0f;
+            v[i].tu = (i & 1) ? 1.0f : 0.0f;
+            if (kind == 16)
+                v[i].color = (i & 1) ? 0xFFFFFFFF : 0xFF000000;
+        } else if (kind == 9 || kind == 10) {
             /* The fractional positions sampled after clipping. No
                cut and no varying W or UV in this control. */
             v[i].tu = kind == 9 ? 0.6f : 0.85f;
@@ -228,8 +233,8 @@ static void quad(struct target *t, float left, float right, int kind)
     }
     hr = IDirect3DDevice3_BeginScene(t->device);
     if (SUCCEEDED(hr)) {
-        if (kind == 12 || kind == 13)
-            hr = execute(t, v, kind == 13);
+        if (kind >= 12 && kind <= 15)
+            hr = execute(t, v, kind & 1);
         else if (kind == 7 || kind == 8)
             hr = projected(t->device, kind == 8);
         else
@@ -367,6 +372,33 @@ static void texture(IDirectDraw4 *dd, struct target *t)
             IDirect3DDevice3_SetRenderState(
                 d, D3DRENDERSTATE_TEXTUREPERSPECTIVE, !p);
             quad(t, 1, 4, p ? 13 : 12);
+            out += wsprintfA(out, "  execute128 ");
+            IDirect3DDevice3_SetRenderState(
+                d, D3DRENDERSTATE_TEXTUREPERSPECTIVE, !p);
+            quad(t, 1, 4, p ? 15 : 14);
+            if (!f && !p) {
+                /* Neither channel consumes the bound texture. */
+                IDirect3DDevice3_SetTextureStageState(
+                    d, 0, D3DTSS_COLORARG1, D3DTA_DIFFUSE);
+                IDirect3DDevice3_SetTextureStageState(
+                    d, 0, D3DTSS_COLORARG2, D3DTA_TEXTURE);
+                IDirect3DDevice3_SetTextureStageState(
+                    d, 0, D3DTSS_COLOROP, D3DTOP_SELECTARG1);
+                IDirect3DDevice3_SetTextureStageState(
+                    d, 0, D3DTSS_ALPHAARG1, D3DTA_TEXTURE);
+                IDirect3DDevice3_SetTextureStageState(
+                    d, 0, D3DTSS_ALPHAARG2, D3DTA_DIFFUSE);
+                IDirect3DDevice3_SetTextureStageState(
+                    d, 0, D3DTSS_ALPHAOP, D3DTOP_SELECTARG2);
+                out += wsprintfA(out, "  diffuseBound ");
+                quad(t, 1, 4, 16);
+                hr = IDirect3DDevice3_SetTexture(d, 0, NULL);
+                if (FAILED(hr)) goto end;
+                out += wsprintfA(out, "  diffuseUnbound ");
+                quad(t, 1, 4, 16);
+                hr = IDirect3DDevice3_SetTexture(d, 0, tex);
+                if (FAILED(hr)) goto end;
+            }
             IDirect3DDevice3_SetRenderState(
                 d, D3DRENDERSTATE_TEXTUREMAPBLEND, D3DTBLEND_MODULATE);
         }

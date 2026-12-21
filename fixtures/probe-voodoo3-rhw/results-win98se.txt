@@ -39,6 +39,9 @@ linear=0 persp=0 00000000
   fog 00000000 801f 301f 801f 301f
   fogFlat 00000000 801f 301f 801f 301f
   execute 00000000 b01f d01f b01f d01f
+  execute128 00000000 201f 601f 201f 601f
+  diffuseBound 00000000 3186 9cd3 3186 9cd3
+  diffuseUnbound 00000000 3186 9cd3 3186 9cd3
 linear=0 persp=1 00000000
   low 00000000 b01f d01f b01f d01f
   high 00000000 af3f cf3f af3f cf3f
@@ -67,6 +70,7 @@ linear=0 persp=1 00000000
   fog 00000000 931f 30df 931f 30df
   fogFlat 00000000 801f 301f 801f 301f
   execute 00000000 c43f db1f c43f db1f
+  execute128 00000000 5d3f b43f 5d3f b43f
 linear=1 persp=0 00000000
   low 00000000 b39f d39f b39f d39f
   high 00000000 b39f d39f b39f d39f
@@ -95,6 +99,7 @@ linear=1 persp=0 00000000
   fog 00000000 82bf 30ff 82bf 30ff
   fogFlat 00000000 82bf 30ff 82bf 30ff
   execute 00000000 b39f d39f b39f d39f
+  execute128 00000000 1b9f 5b9f 1b9f 5b9f
 linear=1 persp=1 00000000
   low 00000000 b39f d39f b39f d39f
   high 00000000 addf cddf addf cddf
@@ -123,4 +128,5 @@ linear=1 persp=1 00000000
   fog 00000000 933f 30bf 933f 30bf
   fogFlat 00000000 82bf 30ff 82bf 30ff
   execute 00000000 c43f dabf c43f dabf
+  execute128 00000000 5cbf b45f 5cbf b45f
 done

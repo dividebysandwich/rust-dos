@@ -6,7 +6,7 @@ This probe uses a Direct3D HAL on Windows 98 SE with DirectX 6.1 and the
 driver and emulated board, not a measurement of a physical board.
 
 From the x86 Visual Studio developer prompt, build with `build.cmd`.
-The release tested here had XXH3-128 `9dff19ab1321061705ed7cedd21d2999`.
+The release tested here had XXH3-128 `576e9bab673726f570fc726cb1d5f49c`.
 Use a fresh private copy of that installed system, with the working
 Direct3D HAL. From the repository root:
 
@@ -40,8 +40,9 @@ Use the same probe EXE for both. The OpenGL control starts from
 power-on, at the same cycles and scale one. It verifies the active
 renderer and nonzero triangle count. There is no input or sampling
 by the host. The probe reads back each strip itself. The control
-cannot run in deterministic mode. The script fails if a point sample
-with perspective off differs from the driver. It reports differences
+cannot run in deterministic mode. The script fails if a textured point
+sample with perspective off differs from the driver or if binding an
+unused texture changes the diffuse strip. It reports all differences
 in the other combinations too. See #4852 for the enabled high-RHW
 cases and #4873 for differences with linear filtering.
 
@@ -70,6 +71,16 @@ filtering also mixes neighboring columns.
   between 0 and 0.8. Scissoring after affine interpolation over the
   original strip would give 32 and 96. `left64` tests the opposite
   edge and `cut` extends past the card's guard band.
+- `execute128` submits the same strip as `right128` via a Direct3D 1
+  execute buffer. With perspective off the driver samples 32 and 96,
+  keeping the original extent. With perspective on, both interfaces
+  agree. This difference is why the extra viewport cut is limited
+  to Device3 draws.
+- For the affine point check, `diffuseBound` selects diffuse color
+  from argument 1 and diffuse alpha from argument 2, with the texture
+  in both unused inputs. `diffuseUnbound` unbinds that texture. Both
+  read back 3186 and 9cd3 on the driver. Both read back 18e3 and
+  5aeb on main. The unchanged untextured difference is #4893.
 - The `projected` and `projected128` strips use lit XYZ vertices. The
   projection matrix sets clip W to Z, with Z from 4 on the left to 1
   on the right. Their results match the pretransformed `varying` and

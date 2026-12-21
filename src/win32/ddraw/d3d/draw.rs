@@ -327,12 +327,24 @@ fn setup_of(
         tl_depth_cut: !super::hal::transforms(kind),
         // Both host renderers consume the same Voodoo vertices.
         // Leave the guard band alone for draws without a texture.
-        affine: d.version < 7
+        affine: if d.version < 7
             && !d.opengl
             && s(RS_TEXTUREPERSPECTIVE) == 0
             && super::hal::is_voodoo3(cpu, kind)
-            && d.textures.first().is_some_and(|&texture| texture != 0)
-            && super::hal::voodoo::uses_texture(d, 0),
+            && s(RS_FILLMODE) == 3 // D3DFILL_SOLID
+            && layout.textures == 1
+            && layout.tex[0].1 == 2
+            && d.stage(0, TSS_TEXCOORDINDEX) == 0
+            && super::hal::voodoo::affine_texture(d)
+        {
+            match version {
+                1 => Some(pipeline::Affine::GuardBand),
+                3 => Some(pipeline::Affine::Viewport),
+                _ => None,
+            }
+        } else {
+            None
+        },
         local_viewer: s(RS_LOCALVIEWER) != 0,
         cull: s(RS_CULLMODE),
         fill: s(RS_FILLMODE),
@@ -585,7 +597,7 @@ pub fn draw_blended(
     let prims = primitives(kind, order, vertices.len())?;
     let clip = (setup.clip && !clipped.is_empty()).then_some(Clip::D3d8(clipped));
     let range = Range::Read(vertices);
-    draw_set_up(cpu, id, &setup, layout, range, clip, &prims, flags);
+    draw_set_up(cpu, id, &mut setup, layout, range, clip, &prims, flags);
     Ok(())
 }
 
@@ -623,7 +635,7 @@ fn draw_from(
         return draw(cpu, id, version, layout, kind, &vertices, order, flags);
     }
     check_kind(kind)?;
-    let Some(setup) = setup(cpu, Pass::Draw, id, version, layout, flags) else {
+    let Some(mut setup) = setup(cpu, Pass::Draw, id, version, layout, flags) else {
         return Err(DDERR_INVALIDPARAMS);
     };
     let drawn = {
@@ -649,7 +661,7 @@ fn draw_from(
     let order = from.indices.map(|(at, count)| indices_at(cpu, at, count));
     let range = Range::Bytes(&bytes, layout);
     let prims = primitives(kind, order.as_deref(), range.len())?;
-    draw_set_up(cpu, id, &setup, layout, range, None, &prims, flags);
+    draw_set_up(cpu, id, &mut setup, layout, range, None, &prims, flags);
     Ok(())
 }
 
@@ -803,7 +815,7 @@ fn draw_clipped(
         setup.blend = blend;
     }
     let vertices = Range::Read(vertices);
-    draw_set_up(cpu, id, &setup, layout, vertices, clip.map(Clip::D3d7), prims, flags);
+    draw_set_up(cpu, id, &mut setup, layout, vertices, clip.map(Clip::D3d7), prims, flags);
     Ok(())
 }
 
@@ -819,13 +831,14 @@ enum Clip<'a> {
 fn draw_set_up(
     cpu: &mut Cpu,
     id: u32,
-    setup: &Setup,
+    setup: &mut Setup,
     layout: &Layout,
     range: Range,
     clip: Option<Clip<'_>>,
     prims: &[Prim],
     flags: u32,
 ) {
+    setup.restrict_affine(prims);
     if !matches!(clip, Some(Clip::D3d7(_)))
         && let Some(sparse) = Sparse::of(prims, range.len())
     {

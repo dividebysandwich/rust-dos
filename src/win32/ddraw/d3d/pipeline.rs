@@ -542,6 +542,15 @@ pub const FILL_POINT: u32 = 1;
 pub const FILL_WIREFRAME: u32 = 2;
 pub const SHADE_FLAT: u32 = 1;
 
+/// With texture perspective disabled on the Voodoo3, Device3 cuts
+/// at the viewport before interpolating affinely. Device1 execute
+/// buffers keep the original guard band (the execute128 strip).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Affine {
+    Viewport,
+    GuardBand,
+}
+
 /// What the pipeline does with vertices and primitives: the device's
 /// states as it needs them.
 #[derive(Clone, Debug, PartialEq)]
@@ -572,9 +581,7 @@ pub struct Setup {
     /// other cards limit a depth to their range, so for them the
     /// pipeline cuts.
     pub tl_depth_cut: bool,
-    /// The Voodoo3 HAL interpolates texture coordinates linearly
-    /// between the vertices that survive viewport clipping.
-    pub affine: bool,
+    pub affine: Option<Affine>,
     /// D3DRENDERSTATE_LOCALVIEWER, for the texture coordinates made
     /// of a reflection: the line of sight they throw back is the one
     /// to the vertex with it, and straight ahead without, whether the
@@ -609,6 +616,16 @@ pub struct Setup {
     pub wrap: [u8; 8],
 }
 
+impl Setup {
+    /// The measured texture and viewport rules are for solid triangles.
+    /// Keep other batches on their original path.
+    pub(super) fn restrict_affine(&mut self, prims: &[Prim]) {
+        if self.affine.is_some() && !prims.iter().all(|p| matches!(p, Prim::Triangle(..))) {
+            self.affine = None;
+        }
+    }
+}
+
 impl Default for Setup {
     fn default() -> Setup {
         Setup {
@@ -622,7 +639,7 @@ impl Default for Setup {
             clip: true,
             guard_band: super::hal::voodoo::VERTEX_BAND,
             tl_depth_cut: true,
-            affine: false,
+            affine: None,
             local_viewer: true,
             cull: CULL_CCW,
             fill: 3,
@@ -1561,7 +1578,7 @@ fn clip_planes(setup: &Setup, tl: bool) -> Planes {
     // With affine sampling the cut itself matters: stretching
     // from the original off-screen vertex and then scissoring
     // misses the perspective correction at the viewport edge.
-    if setup.affine && setup.clip {
+    if setup.affine == Some(Affine::Viewport) && setup.clip {
         let m = &setup.view_map;
         band[0] = band[0].max(m.ox + m.bounds[0] * m.sx);
         band[1] = band[1].max(m.oy - m.bounds[3] * m.sy);
@@ -2925,22 +2942,28 @@ mod tests {
         let setup = Setup {
             cull: CULL_NONE,
             view_map: ViewMap::dx7(0, 0, 16, 64, 0.0, 1.0),
-            affine: true,
+            affine: Some(Affine::Viewport),
             clip: true,
             ..Setup::default()
         };
         let mut r = Recorder::default();
-        let mut prims = assemble(TRIANGLELIST, &[0, 1, 2]).unwrap();
-        prims.extend(assemble(LINELIST, &[0, 1]).unwrap());
+        let prims = assemble(TRIANGLELIST, &[0, 1, 2]).unwrap();
         draw(&setup, &verts, &prims, &mut r);
         let check = |v: &ScreenVertex| {
             assert!(near(v.tex[0][0], 0.8), "{v:?}");
             assert!(near(v.tex[0][1], 0.2), "{v:?}");
             assert_eq!((v.rhw, v.z), (2.5, 0.5));
         };
-        check(&r.lines[0][1]);
         let cut = r.triangles.iter().flatten().find(|v| v.x == 16.0 && v.y == 0.0);
-        check(cut.expect("triangle cut on the shared edge"));
+        check(cut.expect("triangle cut on the viewport edge"));
+
+        let setup = Setup {
+            affine: Some(Affine::GuardBand),
+            ..setup
+        };
+        let mut r = Recorder::default();
+        draw(&setup, &verts, &prims, &mut r);
+        assert!(r.triangles.iter().flatten().any(|v| v.x == 32.0));
     }
 
     #[test]
