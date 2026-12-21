@@ -2641,8 +2641,9 @@ fn check_rt_textures(
     let r = results(&cpu, data, calls);
     // CreateWindowExA, Direct3DCreate8, CreateDevice, CheckDeviceType,
     // a pair of CheckDeviceFormat and CreateTexture for each format,
-    // CreateRenderTarget of X8R8G8B8, then CheckDepthStencilMatch for an R5G6B5 target with D16 and D24X8: a
-    // real Voodoo3 refuses D24X8 with D3DERR_INVALIDCALL.
+    // CreateRenderTarget of X8R8G8B8, then CheckDepthStencilMatch for an
+    // R5G6B5 target with D16 and D24X8: a real Voodoo3 refuses D24X8
+    // with D3DERR_INVALIDCALL.
     assert_eq!(r[2], 0, "CreateDevice: {r:X?}");
     let wide = targets.contains(&D3DFMT_X8R8G8B8);
     let mode = if wide { 0 } else { D3DERR_NOTAVAILABLE };

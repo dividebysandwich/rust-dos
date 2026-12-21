@@ -85,7 +85,7 @@ In 640x480x16:
 - `CreateRenderTarget` makes R5G6B5 and refuses the others with
   `D3DERR_INVALIDCALL`, clearing the out pointer.
 - In the managed pool every render-target texture is refused, and no
-  cube texture is made (the card has none).
+  render-target cube texture is made (the card has no cube maps).
 
 So `CreateTexture` with `D3DUSAGE_RENDERTARGET` makes a texture only of
 a format that `CheckDeviceFormat` and `CreateRenderTarget` take as a
@@ -143,9 +143,9 @@ X8R8G8B8 and A8R8G8B8.
 
 rust-dos still differs from the Voodoo3 in answers the change leaves as
 they were on main (#4850): plain texture formats; the mode list's sizes
-and refresh rates; a windowed `CheckDeviceType` and `CreateDevice`,
-which take X8R8G8B8 and A8R8G8B8 back buffers with an R5G6B5 adapter
-format (`resource::window_format`); `CheckDeviceFormatConversion`
+and refresh rates; a windowed `CheckDeviceType`, which takes X8R8G8B8
+and A8R8G8B8 back buffers with an R5G6B5 adapter format
+(`resource::window_format`); `CheckDeviceFormatConversion`
 between X8R8G8B8 and A8R8G8B8; and a Direct3D 9 device. A windowed
 device keeps main's render targets of X8R8G8B8 and A8R8G8B8
 (`resource::device_target`), which `CheckDeviceFormat` refuses. The
