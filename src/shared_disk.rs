@@ -511,7 +511,7 @@ mod tests {
     use std::fs;
 
     fn scratch(name: &str) -> PathBuf {
-        let dir = std::env::current_dir().unwrap().join("target/test_shared_disk").join(name);
+        let dir = crate::test_dir::path("shared_disk").join(name);
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(&dir).unwrap();
         dir
