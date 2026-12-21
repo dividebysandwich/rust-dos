@@ -1,10 +1,43 @@
 // Reading .zip archives, as DOS games are passed around in: the files in
 // them, stored or deflated (the browser inflates them), with the DOS time
-// and date the archive keeps for each.
+// and date the archive keeps for each. 7z archives are read by the
+// emulator's module (main.js `archiveFiles`); `archiveKind` tells the two
+// apart by their first bytes.
 
 const END_OF_DIRECTORY = 0x06054b50;
+/// The first bytes of a 7z archive.
+const SEVEN_Z = [0x37, 0x7a, 0xbc, 0xaf, 0x27, 0x1c];
 const DIRECTORY_ENTRY = 0x02014b50;
 const LOCAL_HEADER = 0x04034b50;
+
+/// What the archive `bytes` is, by its first bytes: 'zip' (a file's local
+/// header, or the end of an empty zip's directory), '7z', or null for
+/// neither.
+export function archiveKind(bytes) {
+  if (bytes.length >= 4) {
+    const view = new DataView(bytes.buffer, bytes.byteOffset, 4);
+    const first = view.getUint32(0, true);
+    if (first === LOCAL_HEADER || (first === END_OF_DIRECTORY && bytes.length >= 22)) {
+      return 'zip';
+    }
+  }
+  if (bytes.length >= SEVEN_Z.length && SEVEN_Z.every((b, i) => bytes[i] === b)) {
+    return '7z';
+  }
+  return null;
+}
+
+/// The notice for the archive `name` of the kind `kind` ('zip' or '7z')
+/// when its name ends in the other kind's extension or in neither, as an
+/// archive renamed by hand or served with another name does; null when
+/// the name says what it is. A .dosz game package is a zip.
+export function kindNotice(name, kind) {
+  const extension = /\.(zip|dosz|7z)$/i.exec(name)?.[1].toLowerCase();
+  if ((extension === 'dosz' ? 'zip' : extension) === kind) {
+    return null;
+  }
+  return `${name} is a ${kind} archive; read as ${kind}`;
+}
 
 /// The files of the archive `bytes`: {path, data, time, date, crc}, paths
 /// with forward slashes and `crc` the CRC-32 the archive gives. Directories

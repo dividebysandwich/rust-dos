@@ -307,9 +307,10 @@ keeps C:, the settings and the save states, how to back up C:, how a web
 server hands it games, and its size limits.
 
 * C: is a 250 MB hard disk image kept in the browser's storage. Drop files,
-  folders or `.zip` archives on the page (or use *Add files* and *Add
-  folder*) to copy them to C:, and floppy, CD or hard disk images to insert
-  them. *Drives* inserts and ejects images, and downloads or erases C:.
+  folders or `.zip` or `.7z` archives on the page (or use *Add files* and
+  *Add folder*) to copy them to C:, and floppy, CD or hard disk images to
+  insert them. *Drives* inserts and ejects images, and downloads or erases
+  C:.
 * *Settings* opens the [settings window](CONFIGURATION.md#settings-window),
   and *Config file* edits `rust-dos.conf` as text; the browser keeps both.
   There are no host directories to mount.
@@ -321,9 +322,9 @@ server hands it games, and its size limits.
 * Clicking the screen while a program uses the mouse captures it; Ctrl+F10
   or Esc releases it. Sound starts with the first key press or click.
 
-The page takes parameters: `?zip=URL` copies an archive to C: at startup,
-`?run=COMMAND` types a command at the first prompt (both can repeat), and
-`?game=NAME` launches a game profile, for example
+The page takes parameters: `?zip=URL` copies a zip or 7z archive to C:
+at startup, `?run=COMMAND` types a command at the first prompt (both can
+repeat), and `?game=NAME` launches a game profile, for example
 `?zip=games/keen.zip&run=cd%20keen&run=keen1`. `?persist=0` keeps C: in
 memory only, `?log` sends the log to the browser console, and
 `?renderer=2d` draws without WebGL 2 (and so without the CRT shaders).

@@ -3,7 +3,8 @@
 // window, with the page's keyboard, mouse, sound and files. C: is a hard
 // disk image the page keeps in the browser's storage.
 //
-// Page parameters: ?zip=URL copies an archive to C: at startup, and the
+// Page parameters: ?zip=URL copies a zip or 7z archive to C: at startup,
+// and the
 // archive's own rust-dos.conf applies for the visit, with the disk and CD
 // images in the archive that its [drives] names; ?conf=URL applies a
 // rust-dos.conf for the visit; ?run= types a command at the first prompt
@@ -13,9 +14,9 @@
 // a rust-dos.conf setting for this visit only, for example
 // ?emulator.cycles=3000&sound.sbtype=sb2.
 
-import init, { Machine, shader_program } from './pkg/rust_dos_web.js';
+import init, { Machine, shader_program, un7z } from './pkg/rust_dos_web.js';
 import { DiskStore } from './storage.js';
-import { archiveSettings, filesLeft, pathsFromTop, unzip } from './zip.js';
+import { archiveKind, archiveSettings, filesLeft, kindNotice, pathsFromTop, unzip } from './zip.js';
 import { planZipCopy, stableDosPaths } from './zipcopy.js';
 
 const DRIVE_A = 0;
@@ -1938,13 +1939,55 @@ function copyToC(copies, paths = Machine.dos_paths(copies.map((copy) => copy.pat
   return written;
 }
 
-/// The files of a .zip archive, for C:. They go in a directory named after
-/// the archive, unless they are all in one directory in it already.
+/// The emulator's module as it loads (`loadEmulator`), which reads 7z
+/// archives.
+let emulatorLoading = null;
+/// The DOS time and date of a 7z archive's file that has none.
+const NO_TIME = { time: 0, date: (1 << 5) | 1 };
+
+/// The files of the archive `bytes` named `name`: {path, data, time,
+/// date, crc}. It is read as a zip or a 7z by its first bytes, whatever
+/// its name says; a notice says when the name says otherwise.
+async function archiveFiles(name, bytes) {
+  const kind = archiveKind(bytes);
+  if (!kind) {
+    throw new Error('not a zip or 7z archive');
+  }
+  const notice = kindNotice(name, kind);
+  if (notice) {
+    toast(notice, 'warn');
+  }
+  if (kind === 'zip') {
+    return unzip(bytes);
+  }
+  await emulatorLoading;
+  // The module decodes it all at once, and the page is still until it
+  // has: the notice is drawn first.
+  toast(`Unpacking ${name}`);
+  await new Promise((resolve) => requestAnimationFrame(() => setTimeout(resolve)));
+  const started = performance.now();
+  const archive = un7z(bytes);
+  const files = [];
+  try {
+    for (let i = 0; i < archive.count(); i++) {
+      const modified = archive.modified(i);
+      const when = Number.isNaN(modified) ? NO_TIME : dosTime(new Date(modified));
+      files.push({ path: archive.path(i), data: archive.take(i), ...when, crc: archive.crc(i) >>> 0 });
+    }
+  } finally {
+    archive.free();
+  }
+  console.info(`${name}: 7z unpacked in ${Math.round(performance.now() - started)} ms`);
+  return files;
+}
+
+/// The files of a zip or 7z archive, for C:. They go in a directory named
+/// after the archive, unless they are all in one directory in it already.
 async function zipFiles(name, bytes) {
-  const files = await unzip(bytes);
+  const files = await archiveFiles(name, bytes);
   const tops = new Set(files.map((file) => file.path.split('/')[0]));
   const inOne = tops.size === 1 && files.every((file) => file.path.includes('/'));
-  const prefix = inOne ? '' : `${name.replace(/\.zip$/i, '')}/`;
+  const prefix = inOne ? '' : `${name.replace(/\.(zip|dosz|7z)$/i, '')}/`;
   return files.map((file) => ({ ...file, path: prefix + file.path }));
 }
 
@@ -1955,7 +1998,7 @@ async function addItems(items) {
   for (const { path, file } of items) {
     const alone = !path.includes('/');
     try {
-      if (alone && /\.zip$/i.test(path)) {
+      if (alone && /\.(zip|7z)$/i.test(path)) {
         copies.push(...(await zipFiles(file.name, new Uint8Array(await file.arrayBuffer()))));
       } else if (alone && DISK_IMAGE.test(path)) {
         await insertImage(file);
@@ -2738,6 +2781,7 @@ async function loadEmulator() {
 async function start() {
   showSound();
   // The archives and settings files download while the emulator loads.
+  emulatorLoading = loadEmulator();
   const downloads = [];
   for (const [name, value] of params) {
     if (name === 'zip') {
@@ -2747,7 +2791,7 @@ async function start() {
     }
   }
   try {
-    wasm = await loadEmulator();
+    wasm = await emulatorLoading;
   } catch (error) {
     $('loading').querySelector('p').textContent = `Rust-DOS didn't load: ${error.message ?? error}`;
     return;
@@ -2799,7 +2843,7 @@ async function start() {
     store
       ? "C: is kept in this browser's storage."
       : 'C: is in memory only, and is lost when the page closes.',
-    'Drop files, folders, .zip archives or disk images here to add them.',
+    'Drop files, folders, .zip and .7z archives or disk images here to add them.',
   ];
   machine.boot(notes, params.getAll('run'));
   booted = true;
