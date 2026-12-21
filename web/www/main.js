@@ -13,6 +13,7 @@
 import init, { Machine, shader_program } from './pkg/rust_dos_web.js';
 import { DiskStore } from './storage.js';
 import { unzip } from './zip.js';
+import { planZipCopy } from './zipcopy.js';
 
 const DRIVE_A = 0;
 const DRIVE_C = 2;
@@ -1854,22 +1855,30 @@ async function setUpC() {
 // Files and disk images
 // ---------------------------------------------------------------------
 
+/// Where on C: the files at the DOS paths `paths` are: their directory,
+/// if they are all in one, else C:\.
+function whereOnC(paths) {
+  const tops = new Set(paths.map((path) => path.split('\\')[0]));
+  return tops.size === 1 && paths[0].includes('\\') ? `C:\\${paths[0].split('\\')[0]}` : 'C:\\';
+}
+
 /// Copy files to C: ({path, data, time, date}, paths with forward
-/// slashes), with names made DOS names.
-function copyToC(copies) {
-  const paths = Machine.dos_paths(copies.map((copy) => copy.path));
+/// slashes), with names made DOS names, or the DOS paths `paths` if
+/// given. Returns the DOS paths of the files it copied.
+function copyToC(copies, paths = Machine.dos_paths(copies.map((copy) => copy.path))) {
   let copied = 0;
   const failures = [];
+  const written = [];
   copies.forEach((copy, i) => {
     try {
       machine.put_file(paths[i], copy.data, copy.time, copy.date);
+      written.push(paths[i]);
       copied++;
     } catch (error) {
       failures.push(error.message ?? String(error));
     }
   });
-  const tops = new Set(paths.map((path) => path.split('\\')[0]));
-  const where = tops.size === 1 && paths[0].includes('\\') ? `C:\\${paths[0].split('\\')[0]}` : 'C:\\';
+  const where = whereOnC(paths);
   if (copied) {
     toast(`Copied ${copied} ${copied === 1 ? 'file' : 'files'} to ${where}`);
   }
@@ -1878,6 +1887,7 @@ function copyToC(copies) {
   }
   saveC();
   askToKeepC();
+  return written;
 }
 
 /// The files of a .zip archive, for C:. They go in a directory named after
@@ -1920,10 +1930,56 @@ async function fetchZip(url) {
     if (!response.ok) {
       throw new Error(`${response.status} ${response.statusText}`);
     }
-    const name = decodeURIComponent(new URL(url, location.href).pathname.split('/').pop() || 'download.zip');
-    copyToC(await zipFiles(name, new Uint8Array(await response.arrayBuffer())));
+    const address = new URL(url, location.href);
+    const name = decodeURIComponent(address.pathname.split('/').pop() || 'download.zip');
+    const files = await zipFiles(name, new Uint8Array(await response.arrayBuffer()));
+    await copyZipToC(address.href, files);
   } catch (error) {
     toast(`${url} couldn't be loaded: ${error.message ?? error}`, 'warn');
+  }
+}
+
+/// Copy the files of the archive at `url` to C:, all but the ones that
+/// the game or the user changed after an earlier visit copied them
+/// (zipcopy.js), and record what C: has from it. With C: in memory
+/// only, all of them.
+async function copyZipToC(url, files) {
+  if (!store) {
+    if (files.length) {
+      copyToC(files);
+    }
+    return;
+  }
+  const paths = Machine.dos_paths(files.map((file) => file.path));
+  const plan = planZipCopy(
+    files.map((file, i) => ({ path: paths[i], size: file.data.length, time: file.time, date: file.date })),
+    await store.zipRecord(url).catch(() => ({})),
+    (path) => machine.file_stamp(path),
+  );
+  if (plan.copy.length) {
+    const written = new Set(copyToC(plan.copy.map((i) => files[i]), plan.copy.map((i) => paths[i])));
+    for (const i of plan.copy) {
+      if (!written.has(paths[i])) {
+        delete plan.record[paths[i]];
+      }
+    }
+  } else if (plan.same.length) {
+    toast(`${whereOnC(paths)} has the archive's files already`);
+  }
+  if (plan.kept.length) {
+    const count = plan.kept.length === 1 ? 'a file' : `${plan.kept.length} files`;
+    const more = plan.kept.length > 1 ? ` and ${plan.kept.length - 1} more` : '';
+    toast(`Kept ${count} changed on C: in place of the archive's: C:\\${paths[plan.kept[0]]}${more}`);
+  }
+  // The record is stored once the stored C: holds the files it names.
+  await saveC();
+  if (saveFailed) {
+    return;
+  }
+  try {
+    await store.saveZipRecord(url, plan.record);
+  } catch (error) {
+    toast(`The copy from ${url} can't be recorded: ${error.message ?? error}`, 'warn');
   }
 }
 
