@@ -5,6 +5,23 @@ uses dialog classes in Flights and FrontUI. Their message maps point
 to the CSimsDialog map in SIMSUI through parent getters. The derived
 maps have no 0x0469 entry. CSimsDialog has one with signature 10.
 
+## Which map supplies the handler
+
+Microsoft's [Derived Message Maps][maps] describes how MFC checks
+the derived map first, then its bases, then the default procedure
+for an ordinary window message. The Remarks for
+[CWnd::OnWndMsg][dispatch] distinguish this lookup from routing
+WM_COMMAND through OnCommand.
+
+The lookup chooses an entry before the signature determines how
+to call its handler. Direct and inherited entries use the same
+argument and result handling in rust-dos. Only signatures 10, 23
+and 34 were exercised as inherited handlers here. The other existing
+adapters keep their direct-call behavior.
+
+[maps]: https://learn.microsoft.com/en-us/cpp/mfc/derived-message-maps?view=msvc-170
+[dispatch]: https://learn.microsoft.com/en-us/cpp/mfc/reference/cwnd-class#onwndmsg
+
 ## Windows 98 SE control
 
 The helper creates its own dialog with three maps above CDialog and
