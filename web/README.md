@@ -106,8 +106,10 @@ is kept by the browser.
 ### `?zip=`
 
 `?zip=URL` makes the page download a `.zip` archive and copy its files
-to C: before DOS starts. The browser fetches it, as it fetches anything
-else on the page:
+to C: before DOS starts, all but the disk and CD images that its
+`rust-dos.conf` puts in drives ([images in the
+archive](#images-in-the-archive)). The browser fetches it, as it
+fetches anything else on the page:
 
 * A relative URL is resolved against the page's address. With the page
   at `https://example.com/dos/`, `?zip=games/PQ3.zip` downloads
@@ -203,18 +205,20 @@ file's commands run after the browser's own `[autoexec]` commands and
 the files' before it, and before `C:\AUTOEXEC.BAT` and `?run=`. An
 archive's start in its directory on C: and a `?conf=` file's in `C:\`.
 A batch file run without `CALL` ends the commands of its own file only.
-`[drives]` is ignored, since there are no host directories in a
-browser. The page shows a warning for each line it can't use, naming
-the file it is in.
+An archive's `[drives]` mounts the images in the archive ([images in
+the archive](#images-in-the-archive)). A `?conf=` file's `[drives]` is
+ignored, since there are no host directories in a browser and no
+archive to take images from. The page shows a warning for each line it
+can't use, naming the file it is in.
 
 This is the file a [game package](../GAME-PACKAGES.md#game-packages)
 has, and a package works as an archive here when its `[autoexec]` uses
 paths in the package without a drive (`CALL INSTALL.BAT`, `START`), or
 switches to C: with `C:` first. A package becomes C: in the program, and
 here it is the directory `C:\PQ3`, so a path such as `C:\START.EXE`
-misses it. Its `[drives]`, such as a CD image in the package, isn't
-mounted: insert the image in *Drives* instead. `EXIT` in its
-`[autoexec]` stops the machine before `?run=`.
+misses it. Its `[drives]` mounts the disk and CD images in the
+package, as below. `EXIT` in its `[autoexec]` stops the machine before
+`?run=`.
 
 None of these is saved. Saving in the settings window or in *Config
 file* keeps the browser's own settings, without the archive's or the
@@ -227,9 +231,42 @@ with its own settings, after the startup commands. Its settings win over
 all of the above. Profiles are made in the settings window and kept in
 the browser, so this works only for profiles made in that browser.
 
+### Images in the archive
+
+The `[drives]` of an archive's `rust-dos.conf` puts the disk and CD
+images in the archive in drives before DOS starts, so its `[autoexec]`
+can use them:
+
+```ini
+[drives]
+A=DISKS/DISK1.IMG
+D=CD/POOL.CUE
+
+[autoexec]
+D:
+INSTALL
+```
+
+The paths start at the archive's top, where its `rust-dos.conf` is,
+and match names in any case. A line takes what it takes in the
+program ([`[drives]`](../CONFIGURATION.md#drives)): a CUE sheet with
+the BIN files it names beside it, a list of images that Ctrl+F4 steps
+through, a wildcard, and the drive types and options. The images are
+read from the downloaded archive into the emulator's memory, as an
+image picked in *Drives* is, and aren't copied to C:, nor are the files
+a sheet names. Writes to them last until the page closes or reloads;
+the next visit mounts the archive's images as they are in it. A
+line's `-overlay` is left out.
+
+The page leaves a line out, with a warning that names it, when it names
+a folder (`D=CD cdrom`), a path outside the archive (`../GAME.ISO` or a
+path on a computer), an image the archive doesn't have, or C:, which is
+the page's own disk.
+
 ### Directories on the server
 
 The page can't mount a directory, on the web server or on your
 computer, as a drive: there are no host directories in a browser.
 Games come in as `.zip` archives, dropped files and folders (copied to
-C:), or disk and CD images.
+C:), or disk and CD images: dropped, picked in *Drives*, or named in an
+archive's `[drives]`.

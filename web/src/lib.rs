@@ -6,6 +6,8 @@
 //! window (Ctrl+F12, DOSCONFIG) is the rust-dos program's, drawn over the
 //! screen.
 
+mod archive_drives;
+
 use std::cell::RefCell;
 use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
@@ -32,6 +34,7 @@ use rust_dos::timer::{CpuSpeed, Pacer};
 use rust_dos::video::mono::Monochrome;
 use rust_dos::video::shader::{self, Glsl, Shader, Upscaler};
 use rust_dos::video::{self, Frame};
+use archive_drives::{ArchiveDrives, is_drive_warning};
 use wasm_bindgen::prelude::*;
 use web_time::{Duration, Instant};
 
@@ -179,13 +182,19 @@ fn from_first_section(text: &str) -> &str {
 }
 
 /// The problems of a configuration text's own lines, and its `[drives]`,
-/// which the browser has no host directories for. The problems of the
-/// settings together (memsize for the CPU, the sound cards' ports) have
-/// no line, and are found once the texts are laid over each other.
-fn own_warnings(config: &config::Config) -> Vec<String> {
-    let mut warnings: Vec<String> =
-        config.warnings.iter().filter(|w| w.starts_with("line ")).cloned().collect();
-    if !config.drives.is_empty() {
+/// which the browser has no host directories for, unless `archive` says
+/// that an archive's images are mounted (`ArchiveDrives`), which tells of
+/// its drives' problems itself. The problems of the settings together
+/// (memsize for the CPU, the sound cards' ports) have no line, and are
+/// found once the texts are laid over each other.
+fn own_warnings(config: &config::Config, archive: bool) -> Vec<String> {
+    let mut warnings: Vec<String> = config
+        .warnings
+        .iter()
+        .filter(|w| w.starts_with("line ") && !(archive && is_drive_warning(w)))
+        .cloned()
+        .collect();
+    if !archive && !config.drives.is_empty() {
         warnings.push(
             "[drives]: there are no host directories in the browser; add files to C: instead"
                 .into(),
@@ -236,6 +245,9 @@ pub struct Machine {
     held: HashMap<String, PcKey>,
     /// The disk image `begin_image` started, for `mount_image`.
     staged: Option<MemoryImage>,
+    /// The `?zip=` archives whose `[drives]` are mounted, the last one
+    /// the one being set up (`plan_archive_drives`).
+    archives: Vec<ArchiveDrives>,
     /// The game profiles the page keeps, by id, and the game launched and
     /// not ended yet.
     games: BTreeMap<String, String>,
@@ -287,7 +299,7 @@ impl Machine {
         }
         let config = config::parse(&combined, Path::new("/"), None);
         let settings = Settings::from_config(&config);
-        let mut warnings = own_warnings(&own);
+        let mut warnings = own_warnings(&own, false);
         warnings.extend(config.warnings.iter().filter(|w| !w.starts_with("line ")).cloned());
         let memory = settings.memory();
         let mut cpu = Cpu::with_memory(PathBuf::from("/"), memory.mb);
@@ -332,6 +344,7 @@ impl Machine {
             last_blink: Instant::now(),
             held: HashMap::new(),
             staged: None,
+            archives: Vec::new(),
             games: BTreeMap::new(),
             game: None,
             states: BTreeMap::new(),
@@ -348,9 +361,11 @@ impl Machine {
 
     /// The problems of the lines of the configuration text `text`, with
     /// line numbers in it. Settings before its first `[section]` are among
-    /// them: as an override, `new` leaves them out.
-    pub fn config_warnings(text: &str) -> Vec<String> {
-        own_warnings(&config::parse(text, Path::new("/"), None))
+    /// them: as an override, `new` leaves them out. With `archive`, the
+    /// text is a `?zip=` archive's, whose `[drives]` lines
+    /// `mount_archive_drives` tells of instead.
+    pub fn config_warnings(text: &str, archive: bool) -> Vec<String> {
+        own_warnings(&config::parse(text, Path::new("/"), None), archive)
     }
 
     /// The selected fixed display ratio, or `none` for native pixels.
@@ -1100,6 +1115,42 @@ impl Machine {
         Ok(())
     }
 
+    /// Read the `[drives]` of the rust-dos.conf `text` of the `?zip=`
+    /// archive `name`, whose files are `paths` (`/`-separated, from the
+    /// archive's top, where the configuration file is). Returns the
+    /// indices in `paths` of the files the drives need, which the page
+    /// hands over with `add_archive_file` before `mount_archive_drives`:
+    /// the images the lines name, and the files beside a CUE sheet.
+    pub fn plan_archive_drives(&mut self, name: &str, text: &str, paths: Vec<String>) -> Vec<u32> {
+        let (drives, wanted) = ArchiveDrives::plan(name, text, &paths);
+        self.archives.push(drives);
+        wanted.into_iter().map(|i| i as u32).collect()
+    }
+
+    /// The contents of the archive's file `path`, one that
+    /// `plan_archive_drives` asked for.
+    pub fn add_archive_file(&mut self, path: &str, data: &[u8]) {
+        if let Some(drives) = self.archives.last() {
+            drives.add(path, data);
+        }
+    }
+
+    /// Mount the drives that `plan_archive_drives` read, in place of what
+    /// is in them. Returns JSON: `mounted`, a message for each drive;
+    /// `taken`, the paths of the archive's files that the drives took,
+    /// which aren't copied to C:; and `warnings`, for the lines that
+    /// can't be used, the drives that couldn't be mounted among them.
+    pub fn mount_archive_drives(&mut self) -> String {
+        let Some(drives) = self.archives.last_mut() else { return "{}".to_string() };
+        let (mounted, taken) = drives.mount(&mut self.cpu);
+        let warnings = drives.warnings.clone();
+        if let Some(last) = mounted.last() {
+            let last = last.clone();
+            self.drives_changed(&last);
+        }
+        serde_json::json!({ "mounted": mounted, "taken": taken, "warnings": warnings }).to_string()
+    }
+
     /// Take the disk out of `drive`.
     pub fn unmount(&mut self, drive: u8) -> Result<(), JsError> {
         self.cpu.bus.unmount_drive(drive).map_err(|e| JsError::new(&e))?;
@@ -1122,13 +1173,22 @@ impl Machine {
                     "letter": info.letter().to_string(),
                     "kind": info.kind.name(),
                     "label": info.label,
-                    "image": info.image.map(|path| path.display().to_string()),
+                    "image": info.image.map(|path| self.image_name(&path)),
                     "size": size,
                     "read_only": info.read_only,
                 })
             })
             .collect();
         serde_json::Value::from(drives).to_string()
+    }
+
+    /// An image's name as the drives show it: an archive's by its file
+    /// name, as a picked image's.
+    fn image_name(&self, path: &Path) -> String {
+        match self.archives.iter().find_map(|drives| drives.shown(path)) {
+            Some(shown) => shown.rsplit('/').next().unwrap_or_default().to_string(),
+            None => path.display().to_string(),
+        }
     }
 
     /// Whether an image of `bytes` bytes has the size of a floppy disk's,
@@ -2255,7 +2315,7 @@ mod tests {
             assert_eq!(m.autoexec, [vec!["echo saved".to_string()], vec![]], "{archive:?}");
             assert_eq!(m.settings.memsize, Some(32), "{archive:?}");
         }
-        let warnings = Machine::config_warnings("memsize=16\ndeltree c:\n[emulator]\n");
+        let warnings = Machine::config_warnings("memsize=16\ndeltree c:\n[emulator]\n", false);
         assert_eq!(warnings.len(), 2, "{warnings:?}");
         assert!(warnings[0].starts_with("line 1: "), "{warnings:?}");
     }
@@ -2265,9 +2325,87 @@ mod tests {
         let archive = "[emulator]\nmemsize=lots\n[drives]\nd=games\n";
         let m = Machine::new("[emulator]\nmemsize=8\n", vec![archive.to_string()], vec![]);
         assert!(m.warnings().is_empty(), "{:?}", m.warnings());
-        let warnings = Machine::config_warnings(archive);
+        let warnings = Machine::config_warnings(archive, false);
         assert!(warnings.iter().any(|w| w.starts_with("line 2: ")), "{warnings:?}");
         assert!(warnings.iter().any(|w| w.starts_with("[drives]")), "{warnings:?}");
+    }
+
+    /// An empty 1.44 MB floppy, formatted as DOS formats one.
+    fn blank_floppy() -> Vec<u8> {
+        let mut disk = vec![0u8; 1_474_560];
+        let boot: &[(usize, &[u8])] = &[
+            (0, &[0xEB, 0x3C, 0x90]),
+            (3, b"MSDOS5.0"),
+            // 512 bytes a sector, 1 a cluster, 1 reserved, 2 FATs, 224
+            // root entries, 2880 sectors, media F0, 9 sectors a FAT, 18 a
+            // track, 2 heads.
+            (11, &[0x00, 0x02, 1, 1, 0, 2, 224, 0, 0x40, 0x0B, 0xF0, 9, 0, 18, 0, 2, 0]),
+            (510, &[0x55, 0xAA]),
+        ];
+        for (at, bytes) in boot {
+            disk[*at..at + bytes.len()].copy_from_slice(bytes);
+        }
+        for fat in [512, 512 * 10] {
+            disk[fat..fat + 3].copy_from_slice(&[0xF0, 0xFF, 0xFF]);
+        }
+        disk
+    }
+
+    #[test]
+    fn an_archives_drives_are_mounted_from_its_images() {
+        let conf = "[drives]\nA=disks/disk1.img\nD=CD/GAME.CUE\nE=CD\nF=../OUT.IMG\n\
+                    C=DISKS/DISK1.IMG\nG=DISKS/NONE.IMG\n";
+        // An archive's [drives] lines tell of themselves when mounted.
+        let warnings = Machine::config_warnings(conf, true);
+        assert!(warnings.is_empty(), "{warnings:?}");
+        assert!(Machine::config_warnings(conf, false).iter().any(|w| w.starts_with("[drives]")));
+
+        let paths: Vec<String> = [
+            "GAME.EXE",
+            "DISKS/DISK1.IMG",
+            "DISKS/DISK2.IMG",
+            "CD/GAME.CUE",
+            "CD/GAME.BIN",
+            "CD/README.TXT",
+        ]
+        .map(String::from)
+        .to_vec();
+        let mut m = Machine::new("", vec![], vec![]);
+        let wanted = m.plan_archive_drives("GAME.zip", conf, paths.clone());
+        let wanted: Vec<&str> = wanted.iter().map(|&i| paths[i as usize].as_str()).collect();
+        // The image, and what is beside the CUE sheet; not the other disk.
+        assert_eq!(wanted, ["DISKS/DISK1.IMG", "CD/GAME.CUE", "CD/GAME.BIN", "CD/README.TXT"]);
+
+        // An audio CD needs no file system, and finds its BIN beside it.
+        let sheet = "FILE \"game.bin\" BINARY\r\n  TRACK 01 AUDIO\r\n    INDEX 01 00:00:00\r\n";
+        m.add_archive_file("DISKS/DISK1.IMG", &blank_floppy());
+        m.add_archive_file("CD/GAME.CUE", sheet.as_bytes());
+        m.add_archive_file("CD/GAME.BIN", &vec![0; 2352 * 300]);
+        m.add_archive_file("CD/README.TXT", b"text");
+        let result: serde_json::Value = serde_json::from_str(&m.mount_archive_drives()).unwrap();
+        let strings = |key: &str| -> Vec<String> {
+            let values = result[key].as_array().unwrap();
+            values.iter().map(|v| v.as_str().unwrap().to_string()).collect()
+        };
+        assert_eq!(strings("mounted").len(), 2, "{result}");
+        // README.TXT goes to C: with the other files.
+        assert_eq!(strings("taken"), ["CD/GAME.BIN", "CD/GAME.CUE", "DISKS/DISK1.IMG"], "{result}");
+        let warnings = strings("warnings");
+        // Each names its line.
+        for line in ["E=CD", "F=../OUT.IMG", "C=DISKS/DISK1.IMG", "G=DISKS/NONE.IMG"] {
+            let start = format!("[drives] {line}: ");
+            assert!(warnings.iter().any(|w| w.starts_with(&start)), "{line}: {warnings:?}");
+        }
+        assert_eq!(warnings.len(), 4, "{warnings:?}");
+
+        let drives: serde_json::Value = serde_json::from_str(&m.drives()).unwrap();
+        let drives = drives.as_array().unwrap();
+        let drive = |letter: &str| drives.iter().find(|d| d["letter"] == letter).cloned();
+        let a = drive("A").expect("A: is mounted");
+        assert_eq!((a["kind"].as_str(), a["image"].as_str()), (Some("floppy"), Some("DISK1.IMG")));
+        let d = drive("D").expect("D: is mounted");
+        assert_eq!((d["kind"].as_str(), d["image"].as_str()), (Some("cdrom"), Some("GAME.CUE")));
+        assert!(drive("E").is_none() && drive("G").is_none());
     }
 
     #[test]
@@ -2279,7 +2417,7 @@ mod tests {
         let archive = "[emulator]\nmemsize=256\n";
         let m = Machine::new("[emulator]\ncpu=pentium\n", vec![archive.to_string()], vec![]);
         assert!(m.warnings().is_empty(), "{:?}", m.warnings());
-        assert!(Machine::config_warnings(archive).is_empty());
+        assert!(Machine::config_warnings(archive, false).is_empty());
     }
 
     #[test]
@@ -2322,7 +2460,7 @@ mod tests {
     /// back what `put_file` wrote, and what a later write left.
     #[test]
     fn file_stamp_reads_what_put_file_wrote() {
-        let mut m = Machine::new("", "");
+        let mut m = Machine::new("", vec![], vec![]);
         m.format_c(8).unwrap();
         assert_eq!(m.file_stamp("GAME\\SETUP.CFG"), None, "nothing there yet");
         m.put_file("GAME\\SETUP.CFG", b"sound=sb", 0x5a21, 0x5b34).unwrap();

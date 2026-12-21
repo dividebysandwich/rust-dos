@@ -4,7 +4,8 @@
 // disk image the page keeps in the browser's storage.
 //
 // Page parameters: ?zip=URL copies an archive to C: at startup, and the
-// archive's own rust-dos.conf applies for the visit; ?conf=URL applies a
+// archive's own rust-dos.conf applies for the visit, with the disk and CD
+// images in the archive that its [drives] names; ?conf=URL applies a
 // rust-dos.conf for the visit; ?run= types a command at the first prompt
 // (all three can be given more than once); ?persist=0 keeps C: in memory
 // only; ?log sends the emulator's log to the console; ?renderer=2d draws
@@ -14,7 +15,7 @@
 
 import init, { Machine, shader_program } from './pkg/rust_dos_web.js';
 import { DiskStore } from './storage.js';
-import { archiveSettings, unzip } from './zip.js';
+import { archiveSettings, filesLeft, pathsFromTop, unzip } from './zip.js';
 import { planZipCopy } from './zipcopy.js';
 
 const DRIVE_A = 0;
@@ -1982,15 +1983,16 @@ async function downloadConf(url) {
 
 /// The settings files of the archives and ?conf= files that `downloads`
 /// ({zip} or {conf}, in the page address's order) brought, as {from,
-/// text, folder}, each to lay over the one before. An archive's commands
-/// start in its directory on C:, as a game package's start in its root.
+/// text, folder, archive}, each to lay over the one before. An archive's
+/// commands start in its directory on C:, as a game package's start in
+/// its root, and its [drives] are mounted (mountArchiveDrives).
 function settingsFiles(downloads) {
   const files = [];
   for (const { zip, conf } of downloads) {
     const text = zip && archiveSettings(zip.files);
     if (text != null) {
       const top = Machine.dos_paths(zip.files.map((file) => file.path))[0].split('\\')[0];
-      files.push({ from: `${zip.name}'s rust-dos.conf`, text, folder: `C:\\${top}` });
+      files.push({ from: `${zip.name}'s rust-dos.conf`, text, folder: `C:\\${top}`, archive: true });
     } else if (conf) {
       files.push(conf);
     }
@@ -2002,8 +2004,15 @@ function settingsFiles(downloads) {
 /// the game or the user changed after an earlier visit copied them
 /// (zipcopy.js), and record what C: has from it. With C: in memory
 /// only, or no record to go by, all of them, as files dropped on the
-/// page are.
-async function copyZipToC(url, files) {
+/// page are. The files the archive's drives took (`taken`, paths from
+/// its top) stay out, and out of the record.
+async function copyZipToC(url, files, taken = []) {
+  // The DOS names come from all the files, so that leaving the drives'
+  // images out doesn't change another file's.
+  const allNamed = Machine.dos_paths(files.map((file) => file.path));
+  const left = filesLeft(files, taken);
+  const named = left.map((i) => allNamed[i]);
+  files = left.map((i) => files[i]);
   let record = null;
   try {
     record = store && { ...(await store.zipRecord()), ...Object.fromEntries(unsavedZip) };
@@ -2012,14 +2021,13 @@ async function copyZipToC(url, files) {
   }
   if (!record) {
     if (files.length) {
-      copyToC(files);
+      copyToC(files, named);
     }
     return;
   }
   // A C: with no record when the page loaded gets every archive's files.
   firstZipCopy ??= Object.keys(record).length === 0;
   // An archive can list a path twice; the last one is what a copy leaves.
-  const named = Machine.dos_paths(files.map((file) => file.path));
   const last = new Map(named.map((path, i) => [path, i]));
   const lastOnes = [...last.values()].sort((a, b) => a - b);
   files = lastOnes.map((i) => files[i]);
@@ -2057,6 +2065,25 @@ async function copyZipToC(url, files) {
   }
   saveC();
   askToKeepC();
+}
+
+/// Mount the disk and CD images that the rust-dos.conf `text` of the
+/// archive `zip` names in [drives], from its files, before DOS starts.
+/// Returns the paths from the archive's top of the files the drives took,
+/// which aren't copied to C:.
+function mountArchiveDrives(zip, text) {
+  const paths = pathsFromTop(zip.files);
+  for (const i of machine.plan_archive_drives(zip.name, text, paths)) {
+    machine.add_archive_file(paths[i], zip.files[i].data);
+  }
+  const { mounted = [], taken = [], warnings = [] } = JSON.parse(machine.mount_archive_drives());
+  for (const warning of warnings) {
+    toast(`${zip.name}'s rust-dos.conf: ${warning}`, 'warn');
+  }
+  for (const message of mounted) {
+    toast(message);
+  }
+  return taken;
 }
 
 /// The mounted drives, as the machine lists them.
@@ -2691,15 +2718,15 @@ async function start() {
   for (const warning of machine.warnings()) {
     toast(`Settings: ${warning}`, 'warn');
   }
-  for (const { from, text } of files) {
-    for (const warning of Machine.config_warnings(text)) {
+  for (const { from, text, archive } of files) {
+    for (const warning of Machine.config_warnings(text, Boolean(archive))) {
       toast(`${from}: ${warning}`, 'warn');
     }
     toast(`The settings in ${from} apply to this visit only.`);
   }
   // The lines of the address's settings are the page's, so the warnings
   // leave their numbers out.
-  const urlWarnings = Machine.config_warnings(fromUrl.text).map((warning) => warning.replace(/^line \d+: /, ''));
+  const urlWarnings = Machine.config_warnings(fromUrl.text, false).map((warning) => warning.replace(/^line \d+: /, ''));
   for (const warning of [...fromUrl.skipped, ...urlWarnings]) {
     toast(`Settings: ${warning}`, 'warn');
   }
@@ -2711,7 +2738,9 @@ async function start() {
   await restoreStates();
   for (const { zip } of downloaded) {
     if (zip) {
-      await copyZipToC(zip.url, zip.files);
+      const text = archiveSettings(zip.files);
+      const taken = text == null ? [] : mountArchiveDrives(zip, text);
+      await copyZipToC(zip.url, zip.files, taken);
     }
   }
   showPicture();
