@@ -18,7 +18,7 @@ files = {
     "Saved Games/Slot one.sav": b"slot 1\r\n",
     "Saved Games/Slot two.sav": b"slot 2\r\n",
     "readme.txt": b"lower case\r\n",
-    "GO.BAT": b"@LSNAMES\r\n",
+    "GO.BAT": b"@LSNAMES C:\\LONGNA~1\r\n",
 }
 with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
     for name, data in files.items():

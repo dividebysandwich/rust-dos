@@ -1224,13 +1224,24 @@ impl FatVolume {
         Ok(entries)
     }
 
-    /// `count` free entry slots in a row in `dir`, growing a subdirectory
-    /// (or FAT32's root directory) by clusters until there are. A FAT12 or
-    /// FAT16 root directory can't grow: 05h. The slots `reused` count as
-    /// free: those of an entry being renamed, which its new name can take.
-    fn free_run(
+    /// `count` free entry slots in a row that `dir` has, as `free_run`
+    /// finds them, without growing it.
+    fn run_in(
         &self,
-        state: &mut State,
+        state: &State,
+        dir: &Entry,
+        count: usize,
+        reused: &[EntryRef],
+    ) -> Result<Option<Vec<EntryRef>>, u8> {
+        let run = self.free_tail(state, dir, count, reused)?;
+        Ok((run.len() == count).then_some(run))
+    }
+
+    /// The first `count` free slots in a row in `dir` (the slots `reused`
+    /// counted as free), or if it has none, the free slots at its end.
+    fn free_tail(
+        &self,
+        state: &State,
         dir: &Entry,
         count: usize,
         reused: &[EntryRef],
@@ -1253,6 +1264,24 @@ impl FatVolume {
                     run.clear();
                 }
             }
+        }
+        Ok(run)
+    }
+
+    /// `count` free entry slots in a row in `dir`, growing a subdirectory
+    /// (or FAT32's root directory) by clusters until there are. A FAT12 or
+    /// FAT16 root directory can't grow: 05h. The slots `reused` count as
+    /// free: those of an entry being renamed, which its new name can take.
+    fn free_run(
+        &self,
+        state: &mut State,
+        dir: &Entry,
+        count: usize,
+        reused: &[EntryRef],
+    ) -> Result<Vec<EntryRef>, u8> {
+        let mut run = self.free_tail(state, dir, count, reused)?;
+        if run.len() == count {
+            return Ok(run);
         }
         if dir.cluster == 0 && !state.params.fat32() {
             return Err(ACCESS_DENIED);
@@ -1542,13 +1571,21 @@ impl FatVolume {
     /// caller chose, and `long` has the long name of each of its
     /// components. The file and the directories on its way keep the DOS
     /// names `path` gives them, and have long name entries for their
-    /// long names where these differ from them (`NewName::given`). A
-    /// file that is there is replaced, its old long name entries with
-    /// it; a directory that is there keeps its entry, whose long name
-    /// becomes the one `long` gives. An entry whose long name another
-    /// entry beside it has already, as its long name or DOS name, gets
-    /// none, and a directory that is there keeps the one it has. 03h if
-    /// `long` hasn't one name for each component of `path`.
+    /// long names where these differ from them (`NewName::given`).
+    ///
+    /// A file that is there is replaced, its old long name entries with
+    /// it. Another file beside it that has its long name gives it up and
+    /// keeps its DOS name: a newer copy can move a long name to another
+    /// DOS name ("Readme first.txt" from README~1.TXT to README~2.TXT when
+    /// a "Readme again.txt" comes before it), and the copy's names are the
+    /// ones that hold. A directory that is there keeps its entry and its
+    /// long name; one without a long name gets the one `long` gives, so a
+    /// copy doesn't rename a directory such as Program Files that only
+    /// shares a DOS name with the copy's. A name that a directory or
+    /// another entry's DOS name has already isn't given again. Long name
+    /// entries take a new cluster for their directory only while the disk
+    /// has room for it and the file's data. 03h if `long` hasn't one name
+    /// for each component of `path`.
     pub fn put_file_as(
         &self,
         path: &[&str],
@@ -1564,7 +1601,7 @@ impl FatVolume {
         for depth in 1..=dirs.len() {
             let dir = &dirs[..depth];
             match self.find(dir) {
-                Ok(entry) if entry.is_dir() => self.set_long_name(dir, long[depth - 1])?,
+                Ok(entry) if entry.is_dir() => self.name_dir(dir, long[depth - 1])?,
                 Ok(_) => return Err(ACCESS_DENIED),
                 Err(_) => self.mkdir_as(dir, long[depth - 1])?,
             }
@@ -1574,7 +1611,7 @@ impl FatVolume {
             Ok(_) => self.remove(path)?,
             Err(_) => {}
         }
-        let at = self.create_as(path, long[path.len() - 1])?;
+        let at = self.create_as(path, long[path.len() - 1], data.len() as u64)?;
         if self.write(at, 0, data)? < data.len() {
             let _ = self.remove(path);
             return Err(DISK_FULL);
@@ -1582,26 +1619,38 @@ impl FatVolume {
         self.set_time(at, time, date)
     }
 
-    /// The slots for a new entry named `name` in `dir`. Where the long
-    /// name entries don't fit in a root directory that can't grow, the
-    /// entry goes in one slot without them, as `create` would put it.
+    /// The slots for a new entry named `name` in `dir`, whose data will
+    /// take `data` bytes. The long name entries go in free slots in a row
+    /// that the directory has, or in a cluster it grows by while the disk
+    /// has that cluster and room for the data besides. Otherwise the
+    /// entry goes in one slot without them, as `create` puts it, so what
+    /// fits without long names still fits.
     fn new_run(
         &self,
         state: &mut State,
         dir: &Entry,
         name: &mut NewName,
+        data: u64,
     ) -> Result<Vec<EntryRef>, u8> {
-        match self.free_run(state, dir, name.slots(), &[]) {
-            Err(_) if name.needs_long => {
-                name.needs_long = false;
-                self.free_run(state, dir, 1, &[])
-            }
-            run => run,
+        if !name.needs_long {
+            return self.free_run(state, dir, 1, &[]);
         }
+        if let Some(run) = self.run_in(state, dir, name.slots(), &[])? {
+            return Ok(run);
+        }
+        let bytes = state.params.cluster_bytes;
+        let growth = (name.slots() as u64 * ENTRY_SIZE as u64).div_ceil(bytes);
+        let room = growth + data.div_ceil(bytes) <= u64::from(state.free_clusters());
+        if room && let Ok(run) = self.free_run(state, dir, name.slots(), &[]) {
+            return Ok(run);
+        }
+        name.needs_long = false;
+        self.free_run(state, dir, 1, &[])
     }
 
-    /// The names a new entry at the DOS path `path` gets in `dir` with
-    /// the long name `long` (`NewName::given`), or its DOS name alone.
+    /// The names a new entry `short` gets in `dir` with the long name
+    /// `long` (`NewName::given`), or its DOS name alone. Files there that
+    /// have `long` as their long name lose it first (`put_file_as`).
     fn given_name(
         &self,
         state: &State,
@@ -1609,6 +1658,21 @@ impl FatVolume {
         short: [u8; 11],
         long: &str,
     ) -> Result<NewName, u8> {
+        let wanted = long.trim_end_matches(['.', ' ']);
+        for entry in self.list_in(state, dir)? {
+            let holds = entry
+                .long_name
+                .as_deref()
+                .is_some_and(|l| same_long(l, wanted));
+            if holds && !entry.is_dir() && !entry.name.eq_ignore_ascii_case(wanted) {
+                let at = entry.at.ok_or(ACCESS_DENIED)?;
+                for slot in self.entry_slots(state, dir, at)? {
+                    if slot != at {
+                        self.update_entry(slot, |raw| raw[0] = DELETED)?;
+                    }
+                }
+            }
+        }
         let names = self.list_in(state, dir)?;
         Ok(
             NewName::given(&names, short, long).unwrap_or_else(|| NewName {
@@ -1621,14 +1685,14 @@ impl FatVolume {
     }
 
     /// Create the empty file at the DOS path `path`, which must not
-    /// exist, with long name entries for `long` (`put_file_as`). Returns
-    /// where its entry is.
-    fn create_as(&self, path: &[&str], long: &str) -> Result<EntryRef, u8> {
+    /// exist, with long name entries for `long` (`put_file_as`), for
+    /// `data` bytes. Returns where its entry is.
+    fn create_as(&self, path: &[&str], long: &str, data: u64) -> Result<EntryRef, u8> {
         let mut state = self.state();
         let result = (|| {
             let (dir, short) = self.new_place(&state, path)?;
             let mut name = self.given_name(&state, &dir, short, long)?;
-            let run = self.new_run(&mut state, &dir, &mut name)?;
+            let run = self.new_run(&mut state, &dir, &mut name, data)?;
             let raw = Self::new_entry(&short, ATTR_ARCHIVE, 0);
             self.write_named(&state, &run, &name, raw)?
                 .at
@@ -1647,7 +1711,7 @@ impl FatVolume {
             let (parent, short) = self.new_place(&state, path)?;
             let mut name = self.given_name(&state, &parent, short, long)?;
             let cluster = state.allocate().ok_or(ACCESS_DENIED)?;
-            let run = match self.new_run(&mut state, &parent, &mut name) {
+            let run = match self.new_run(&mut state, &parent, &mut name, 0) {
                 Ok(run) => run,
                 Err(e) => {
                     state.set(cluster, 0);
@@ -1671,31 +1735,33 @@ impl FatVolume {
         self.finish(&mut state).and(result)
     }
 
-    /// Give the entry at the DOS path `path` the long name `long`, or
-    /// none where `long` is its DOS name as DOS shows it
-    /// (`NewName::given`). Its DOS name, clusters, size, dates and
-    /// attributes stay. Where another entry beside it has `long`, or
-    /// Windows doesn't allow it, the entry keeps the names it has. The
-    /// entry stays in its slot when the long name entries fit in front of
-    /// it, as `rename_long` keeps it.
-    fn set_long_name(&self, path: &[&str], long: &str) -> Result<(), u8> {
+    /// Give the directory at the DOS path `path` the long name `long`
+    /// (`NewName::given`) if it has none. A directory with a long name
+    /// keeps it, and one whose long name another entry beside it has, or
+    /// Windows doesn't allow, keeps its DOS name alone. The entry stays
+    /// in its slot when the long name entries fit in front of it, as
+    /// `rename_long` keeps it, or else moves to free slots in a row; the
+    /// directory doesn't grow for them.
+    fn name_dir(&self, path: &[&str], long: &str) -> Result<(), u8> {
         let mut state = self.state();
         let result = (|| {
             let (_, parent) = path.split_last().ok_or(ACCESS_DENIED)?;
             let dir = self.dir_in(&state, parent)?;
-            let entry = self.find_in(&state, path)?;
-            let at = entry.at.ok_or(ACCESS_DENIED)?;
-            let short = short_name(&entry.name).ok_or(ACCESS_DENIED)?;
-            let names: Vec<Entry> = self
+            let at = self.find_in(&state, path)?.at.ok_or(ACCESS_DENIED)?;
+            // `find_in` gives no long names; `list_in` does.
+            let (own, names): (Vec<Entry>, Vec<Entry>) = self
                 .list_in(&state, &dir)?
                 .into_iter()
-                .filter(|e| e.at != Some(at))
-                .collect();
+                .partition(|e| e.at == Some(at));
+            let entry = own.into_iter().next().ok_or(ACCESS_DENIED)?;
+            if entry.long_name.is_some() {
+                return Ok(());
+            }
+            let short = short_name(&entry.name).ok_or(ACCESS_DENIED)?;
             let Some(name) = NewName::given(&names, short, long) else {
                 return Ok(());
             };
-            let wanted = name.needs_long.then_some(name.long.as_str());
-            if entry.long_name.as_deref() == wanted {
+            if !name.needs_long {
                 return Ok(());
             }
             let old = self.entry_slots(&state, &dir, at)?;
@@ -1705,11 +1771,9 @@ impl FatVolume {
                 .unwrap();
             let run = match self.run_ending_at(&state, &dir, at, name.slots(), &old)? {
                 Some(run) => run,
-                None => match self.free_run(&mut state, &dir, name.slots(), &old) {
-                    Ok(run) => run,
-                    // A full root directory, or a full disk: the entry
-                    // keeps its names, and what goes in it still fits.
-                    Err(_) => return Ok(()),
+                None => match self.run_in(&state, &dir, name.slots(), &old)? {
+                    Some(run) => run,
+                    None => return Ok(()),
                 },
             };
             self.write_named(&state, &run, &name, raw)?;
@@ -3095,13 +3159,15 @@ pub(crate) mod tests {
     }
 
     /// A second write of a file in given DOS names replaces it with one
-    /// set of long name entries, the new long name's, and a directory
-    /// that is there takes the long name the write gives it, or loses
-    /// its own where that is its DOS name.
+    /// set of long name entries, the new long name's. Directories that
+    /// are there keep the long names they have, so a copy doesn't rename
+    /// one that only shares its DOS name, and one without a long name
+    /// gets the write's, in its own slot.
     #[test]
     fn a_second_write_in_given_dos_names_keeps_one_long_name() {
         let volume = floppy("put_as_again.img");
         let dos = ["POLICE~1", "GAME", "SAVEDG~1.DAT"];
+        volume.mkdir(&dos[..1]).unwrap();
         volume
             .put_file_as(
                 &dos,
@@ -3111,17 +3177,23 @@ pub(crate) mod tests {
                 0,
             )
             .unwrap();
-        let before = (
-            volume.find(&dos[..1]).unwrap().at,
-            volume.find(&dos[..2]).unwrap().at,
-        );
-        let long = ["Police Quest III", "GAME", "Saved Game.dat"];
+        let police = volume.find(&dos[..1]).unwrap();
+        let long = ["Programs Backup", "GAME", "Saved Game.dat"];
         volume
             .put_file_as(&dos, &long, b"second", 0, 0x5022)
             .unwrap();
         assert_eq!(
             root_by_spec(&volume),
-            [named_as("POLICE~1", Some("Police Quest III"))]
+            [named_as("POLICE~1", Some("Police Quest 3"))]
+        );
+        assert_eq!(volume.find(&dos[..1]).unwrap().at, police.at);
+        assert_eq!(
+            dir_by_spec(&volume, police.cluster),
+            [
+                named_as(".", None),
+                named_as("..", None),
+                named_as("GAME", Some("Game")),
+            ]
         );
         let game = volume.find(&dos[..2]).unwrap();
         assert_eq!(
@@ -3132,14 +3204,63 @@ pub(crate) mod tests {
                 named_as("SAVEDG~1.DAT", Some("Saved Game.dat")),
             ]
         );
-        let file = volume.find_long(&long).unwrap();
-        assert_eq!(file.long_name.as_deref(), Some("Saved Game.dat"));
+        let file = volume
+            .find_long(&["Police Quest 3", "Game", "Saved Game.dat"])
+            .unwrap();
         assert_eq!(file.date, 0x5022);
         assert_eq!(contents(&volume, &dos), b"second");
-        // The directories' long names fit in front of their entries, which
-        // stay where they were.
-        let after = (volume.find(&dos[..1]).unwrap().at, game.at);
-        assert_eq!(after, before);
+    }
+
+    /// A newer copy that moves a long name to another DOS name, as the
+    /// page's names move when an archive adds a name before others, takes
+    /// the long name from the file that had it, whichever it writes
+    /// first, and leaves one entry with each long name.
+    #[test]
+    fn a_write_in_given_dos_names_takes_a_long_name_from_a_file() {
+        let volume = floppy("put_as_move.img");
+        let first = ["Readme first.txt"];
+        volume
+            .put_file_as(&["README~1.TXT"], &first, b"1", 0, 0)
+            .unwrap();
+        volume
+            .put_file_as(&["README~2.TXT"], &first, b"1", 0, 0)
+            .unwrap();
+        volume
+            .put_file_as(&["README~1.TXT"], &["Readme again.txt"], b"a", 0, 0)
+            .unwrap();
+        assert_eq!(
+            root_by_spec(&volume),
+            [
+                named_as("README~1.TXT", Some("Readme again.txt")),
+                named_as("README~2.TXT", Some("Readme first.txt")),
+            ]
+        );
+    }
+
+    /// On a disk with one free cluster, a file whose directory has a free
+    /// slot but no room in a row for its long name goes in that slot
+    /// without it: growing the directory would leave no cluster for the
+    /// data, and the write would fail where `put_file`'s fits.
+    #[test]
+    fn a_write_in_given_dos_names_keeps_the_last_cluster_for_data() {
+        let volume = floppy("put_as_full.img");
+        volume.mkdir(&["D"]).unwrap();
+        for i in 0..14 {
+            volume.create(&["D", &format!("F{i}")], 0).unwrap();
+        }
+        volume.remove(&["D", "F5"]).unwrap();
+        let big = volume.create(&["BIG"], 0).unwrap().at.unwrap();
+        let fill = (volume.free_clusters() as usize - 1) * 512;
+        assert_eq!(volume.write(big, 0, &vec![0; fill]).unwrap(), fill);
+        assert_eq!(volume.free_clusters(), 1);
+        let path = ["D", "SAVEDG~1.DAT"];
+        volume
+            .put_file_as(&path, &["D", "Saved game.dat"], &[7; 100], 0, 0)
+            .unwrap();
+        assert_eq!(contents(&volume, &path), [7; 100]);
+        let listed = volume.list(&["D"]).unwrap();
+        let saved = listed.iter().find(|e| e.name == "SAVEDG~1.DAT").unwrap();
+        assert_eq!(saved.long_name, None);
     }
 
     /// A long name that another entry in the directory has, as its long

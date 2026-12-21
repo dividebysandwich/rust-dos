@@ -133,10 +133,15 @@ DOS names only, so `?run=` has to use `POLICE~1`. A short archive name
 with no spaces avoids this. Files dropped on the page or picked with
 *Add files* or *Add folder* get their names the same way.
 
-A long name that another file or directory in the same directory on C:
-has already, in any case, isn't given a second time: the new one has
-its DOS name only. A directory that is on C: already keeps its entry,
-and takes the long name the copy gives it.
+A directory that is on C: already keeps its long name, so a copy whose
+directory gets the DOS name of another one, such as `PROGRA~1` for
+`Program Files`, puts its files in it without renaming it. One that has
+no long name, such as one copied before the page kept long names, gets
+the copy's. A file that the copy gives a long name that another file in
+the same directory has takes it from that file, which keeps its DOS
+name. A long name that a directory or another file's DOS name has
+already, in any case, isn't given a second time: the new one has its
+DOS name only.
 
 The page reads archives that are stored or packed with deflate, the
 usual method. It refuses other packing methods, encrypted files and
