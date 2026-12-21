@@ -2685,12 +2685,21 @@ fn mfc42_class_initializers_prepend_runtime_classes_to_the_module() {
 fn mfc42_dynamic_libraries_prepend_and_keep_separate_resource_handles() {
     let mut dll = Builder::dll(0x1000_0000, "RES.DLL");
     dll.resource(10, 30101, 0x409, b"example");
+    // A popup with no controls, menu, class or title.
+    let mut dialog = [0u8; 24];
+    dialog[..4].copy_from_slice(&0x8000_0000u32.to_le_bytes());
+    dialog[14] = 80;
+    dialog[16] = 40;
+    dll.resource(5, 30102, 0x409, &dialog);
     let dll = dll.build();
     let exe = program(
-        &[(
-            "KERNEL32.DLL",
-            &["LoadLibraryA", "GetProcAddress", "ExitProcess"],
-        )],
+        &[
+            (
+                "KERNEL32.DLL",
+                &["LoadLibraryA", "GetProcAddress", "ExitProcess"],
+            ),
+            ("USER32.DLL", &["EndDialog"]),
+        ],
         b"MFC42.DLL\0RES.DLL\0",
         |a, l| {
             let mut failed = a.create_label();
@@ -2783,6 +2792,42 @@ fn mfc42_dynamic_libraries_prepend_and_keep_separate_resource_handles() {
                 a.cmp(eax, dword_ptr(ebp + 8))?;
                 a.jne(failed)?;
             }
+
+            // DoModal must find the template in RES.DLL, even though
+            // the registered library's instance is a different DLL.
+            resolve(a, 324)?;
+            a.sub(esp, 320)?;
+            a.mov(esi, esp)?;
+            a.mov(ecx, esi)?;
+            a.push(0)?;
+            a.push(30102)?;
+            a.call(eax)?;
+            // Give the dialog a private table with an OnInitDialog
+            // that closes it. CALL leaves the override address on top.
+            a.mov(edx, dword_ptr(esi))?;
+            for offset in (0..53 * 4).step_by(4) {
+                a.mov(eax, dword_ptr(edx + offset))?;
+                a.mov(dword_ptr(esi + 96 + offset), eax)?;
+            }
+            a.lea(eax, ptr(esi + 96))?;
+            a.mov(dword_ptr(esi), eax)?;
+            let mut ready = a.create_label();
+            a.call(ready)?;
+            a.push(73)?;
+            a.push(dword_ptr(ecx + 32))?;
+            a.call(l.import("EndDialog"))?;
+            a.xor(eax, eax)?;
+            a.ret()?;
+            a.set_label(&mut ready)?;
+            a.pop(dword_ptr(eax + 49 * 4))?;
+            resolve(a, 2514)?;
+            a.mov(ecx, esi)?;
+            a.call(eax)?;
+            a.cmp(eax, 73)?;
+            a.jne(failed)?;
+            resolve(a, 641)?;
+            a.mov(ecx, esi)?;
+            a.call(eax)?;
             a.push(39)?;
             a.call(l.import("ExitProcess"))?;
             a.set_label(&mut failed)?;

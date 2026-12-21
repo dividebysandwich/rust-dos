@@ -1,0 +1,47 @@
+# Choosing a dialog template in registered libraries
+
+On Windows 98 SE this program runs six modal dialogs. Each template
+has its source module as its caption. The derived OnInitDialog reads
+the caption and posts Cancel. The program logs the chosen caption and
+the modal result. Both MFC42 editions return 2 for every dialog.
+
+The DLLs reuse [the extension helper](../probe-mfc42-dynlink/res.c).
+The instance SYSB registers DATA as its resource handle. DATA does
+not register itself.
+
+| ID | Template owners | Caption |
+| --- | --- | --- |
+| 101 | Application and ONE | APP |
+| 102 | ONE only | ONE |
+| 103 | ONE then TWO | TWO |
+| 104 | ONE then the system library SYS | ONE |
+| 105 | SYS only | SYS |
+| 106 | DATA only | DATA |
+
+This is the same order as the earlier AfxFindResourceHandle
+measurements. The case here is CDialog::DoModal with numeric
+template IDs, not templates supplied directly in memory.
+
+Use an x86 Visual Studio 2019 developer shell with PowerShell. See
+[control containment](../probe-mfc42-container/README.md) for runtime
+versions and hashes. Set $root to this checkout and $build to a fresh
+build folder. Use a Windows 98 SE reference disk ($image), 86Box
+($box), a new private work folder ($work) and the original MFC42.DLL
+4.21.7022 ($mfc).
+
+```powershell
+$src = "$root/fixtures/probe-mfc42-modal"
+Push-Location $build
+rust-dos-lock shared --name cfs-modal-build -- cmd.exe /c "$src/build.cmd"
+Pop-Location
+foreach ($edition in '421','win98se') {
+    $files = @()
+    foreach ($dll in 'ONE','TWO','SYS','DATA','SYSB') {
+        $files += @('--put',"$build/$dll.dll=C:\$dll.DLL")
+    }
+    if ($edition -eq '421') {
+        $files += @('--put',"$mfc=C:\MFC42.DLL")
+    }
+    rust-dos-lock shared --name cfs-modal-$edition -- python "$root/tools/guest_probe.py" --kind windows --image $image --86box $box --put "$build/prb.exe=C:\PRB.EXE" @files --run 'C:\PRB.EXE' --log 'C:\PRB.TXT' --done done --timeout 150 --work "$work/$edition" --out "$build/results-$edition.txt"
+}
+```

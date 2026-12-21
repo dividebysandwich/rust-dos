@@ -3234,8 +3234,12 @@ pub fn step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
         }
         (MODAL, 0) => {
             put(cpu, t.scratch, 0);
-            let module = get(cpu, state() + 12);
             let name = get(cpu, obj.wrapping_add(64));
+            // Look up RT_DIALOG in registered extension libraries too.
+            // See fixtures/probe-mfc42-modal.
+            let Some(module) = find_resource_handle(cpu, &[name, 5]) else {
+                return Next::Stop;
+            };
             let parent = get(cpu, obj.wrapping_add(84));
             let owner = hwnd(cpu, parent);
             let proc = address(cpu, "DialogProc");

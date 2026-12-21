@@ -1,0 +1,28 @@
+C:\MFC42.DLL
+in init
+loaded
+calling ctor
+showing
+in dialog
+id=101 caption=APP result=2
+calling ctor
+showing
+in dialog
+id=102 caption=ONE result=2
+calling ctor
+showing
+in dialog
+id=103 caption=TWO result=2
+calling ctor
+showing
+in dialog
+id=104 caption=ONE result=2
+calling ctor
+showing
+in dialog
+id=105 caption=SYS result=2
+calling ctor
+showing
+in dialog
+id=106 caption=DATA result=2
+done
