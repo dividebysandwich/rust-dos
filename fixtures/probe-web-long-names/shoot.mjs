@@ -72,5 +72,9 @@ try {
     browser.kill();
   }
   await sleep(500);
-  rmSync(profile, { recursive: true, force: true, maxRetries: 5 });
+  try {
+    rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 500 });
+  } catch (error) {
+    console.log(`left ${profile}: ${error.code}`);
+  }
 }
