@@ -6,7 +6,7 @@ This probe uses a Direct3D HAL on Windows 98 SE with DirectX 6.1 and the
 driver and emulated board, not a measurement of a physical board.
 
 From the x86 Visual Studio developer prompt, build with `build.cmd`.
-The release tested here had XXH3-128 `415ae55f888192a04108f420a4a8f5d6`.
+The release tested here had XXH3-128 `9a3a1d839677d743c4a80e3bbccd0fcc`.
 Use a fresh private copy of that installed system, with the working
 Direct3D HAL. From the repository root:
 
@@ -71,7 +71,9 @@ filtering also mixes neighboring columns.
   and 153. The cut at x=64 gives u=0.8, then sampling is affine
   between 0 and 0.8. Scissoring after affine interpolation over the
   original strip would give 32 and 96. `left64` tests the opposite
-  edge and `cut` extends past the card's guard band.
+  edge. The `cut` strip starts at x=-4096. Its samples do not locate
+  the guard band. With point filtering and perspective disabled,
+  the driver returns a01f and e01f.
 - `execute128` submits the same strip as `right128` via a Direct3D 1
   execute buffer. With perspective off the driver samples 32 and 96,
   keeping the original extent. With perspective on, both interfaces
@@ -142,4 +144,7 @@ E_NOTIMPL from GetStats before and after each draw. The script checks
 Rust-DOS's existing behavior separately. Both strips add two triangles
 and four vertices even though the second leaves the target blank.
 These are guest counters, independent of how many triangles the
-rasterizer receives.
+rasterizer receives. When GetStats succeeds, the probe also submits
+a clockwise triangle at (56,16), (60,16), (60,24) with clockwise
+culling. Only one corner touches the viewport. Rust-DOS should count
+three vertices and no triangles, just as before the viewport cut.

@@ -2115,11 +2115,12 @@ fn triangle(
         }
     };
     let before = drawn.triangles;
-    clipped(&planes[first..], raster, drawn);
-    // GetStats counted solid triangles surviving the guard band even
-    // when the viewport hid them. Recover that count without sending
-    // a discarded triangle to the card.
-    if before == drawn.triangles && cuts_viewport(setup, tl) {
+    let area = clipped(&planes[first..], raster, drawn);
+    // GetStats counted triangles surviving the guard band. A viewport
+    // cut can hide one or collapse it onto an edge, losing its winding
+    // and defeating the cull test. Recover the old count in either case.
+    if (before == drawn.triangles || area == 0.0) && cuts_viewport(setup, tl) {
+        drawn.triangles = before;
         let guard = band_planes(setup, tl, setup.guard_band);
         clipped(&guard, &mut Counter::default(), drawn);
     }
@@ -2166,15 +2167,15 @@ pub fn tl_inside(setup: &Setup) -> impl FnMut([f32; 3]) -> bool {
 }
 
 /// Draw the clipped polygon `poly` of a triangle, as the fill mode says,
-/// unless it is culled.
+/// unless it is culled. Return its signed double area.
 fn polygon(
     setup: &Setup,
     poly: &[(Processed, bool)],
     raster: &mut dyn Rasterizer,
     drawn: &mut Drawn,
-) {
+) -> f32 {
     if poly.len() < 3 {
-        return;
+        return 0.0;
     }
     let mut kept = [ScreenVertex::default(); MAX_POLYGON];
     let spilled: Vec<ScreenVertex>;
@@ -2187,22 +2188,23 @@ fn polygon(
         spilled = poly.iter().map(|(v, _)| screen(setup, v)).collect();
         &spilled[..]
     };
-    screened(setup, screens, |i| poly[i].1, raster, drawn);
+    screened(setup, screens, |i| poly[i].1, raster, drawn)
 }
 
 /// Draw the polygon of a triangle whose corners are `screens`, on the
 /// screen, as the fill mode says, unless it is culled. `edge` tells
 /// whether the edge from a corner to the next is drawn in wireframe.
+/// Return the signed double area used for culling.
 fn screened(
     setup: &Setup,
     screens: &[ScreenVertex],
     edge: impl Fn(usize) -> bool,
     raster: &mut dyn Rasterizer,
     drawn: &mut Drawn,
-) {
+) -> f32 {
     let area = area(screens.len(), |i| (screens[i].x, screens[i].y));
     if culled(setup.cull, area) {
-        return;
+        return area;
     }
     match setup.fill {
         FILL_POINT => {
@@ -2226,6 +2228,7 @@ fn screened(
             drawn.triangles += 1;
         }
     }
+    area
 }
 
 /// The planes all of `verts` are outside of, and those any is: for the

@@ -45,6 +45,12 @@ def check_counts(path):
             print("GetStats deltas", triangles, vertices)
             if hr != "00000000" or triangles != (2, 2) or vertices != (4, 4):
                 raise SystemExit("Viewport clipping changed GetStats")
+        elif line.startswith("edge stats "):
+            _, _, hr, _, t3, _, v3 = line.split()
+            edge = int(t3) - int(t2), int(v3) - int(v2)
+            print("Culled edge deltas", edge)
+            if hr != "00000000" or edge != (0, 3):
+                raise SystemExit("Viewport clipping counted a culled triangle")
             checked += 1
     if checked != 2:
         raise SystemExit("Missing GetStats controls")

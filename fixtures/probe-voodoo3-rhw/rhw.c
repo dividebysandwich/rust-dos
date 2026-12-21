@@ -622,6 +622,33 @@ static void texture(IDirectDraw4 *dd, struct target *t)
         first = IDirect3DDevice3_GetStats(d, &before);
         out += wsprintfA(out, "outside stats %08lx triangles %lu vertices %lu\r\n",
                          first, before.dwTrianglesDrawn, before.dwVerticesProcessed);
+        if (SUCCEEDED(first)) {
+            D3DTLVERTEX edge[3];
+            int i;
+            zero(edge, sizeof edge);
+            for (i = 0; i < 3; ++i) {
+                edge[i].sx = i == 0 ? 56.0f : 60.0f;
+                edge[i].sy = i == 2 ? 24.0f : 16.0f;
+                edge[i].sz = 0.25f;
+                edge[i].rhw = 1.0f;
+                edge[i].color = 0xFFFFFFFF;
+                edge[i].tu = i == 0 ? 0.0f : 1.0f;
+                edge[i].tv = i == 2 ? 1.0f : 0.0f;
+            }
+            hr = IDirect3DDevice3_SetRenderState(d, D3DRENDERSTATE_CULLMODE, D3DCULL_CW);
+            if (FAILED(hr)) goto end;
+            hr = IDirect3DDevice3_BeginScene(d);
+            if (FAILED(hr)) goto end;
+            hr = IDirect3DDevice3_DrawPrimitive(d, D3DPT_TRIANGLELIST, D3DFVF_TLVERTEX,
+                                               edge, 3, 0);
+            last = IDirect3DDevice3_EndScene(d);
+            if (FAILED(hr) || FAILED(last)) goto end;
+            last = IDirect3DDevice3_GetStats(d, &after);
+            out += wsprintfA(out, "edge stats %08lx triangles %lu vertices %lu\r\n",
+                             last, after.dwTrianglesDrawn, after.dwVerticesProcessed);
+            hr = IDirect3DDevice3_SetRenderState(d, D3DRENDERSTATE_CULLMODE, D3DCULL_NONE);
+            if (FAILED(hr)) goto end;
+        }
         route = 1;
         out += wsprintfA(out, "  insetVExec ");
         quad(t, 1, 4, 14 + p);
