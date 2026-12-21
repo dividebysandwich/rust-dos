@@ -494,6 +494,11 @@ static APIS: &[Api] = &[
     api("CUIntArray_SetSize", 6144, 2, resize_array),
     class_api::<30>("CUIntArrayClass"),
     api("DeleteCUIntArray", 0, 1, |cpu, args| drop_array(cpu, args[0] & 1 != 0)),
+    api("CDialog_Create", 2086, 2, create_dialog),
+    api("ModelessProc", 0, 4, modeless_proc),
+    // CDialog has a distinct command entry. Share the supported
+    // command-map dispatch with CCmdTarget.
+    api("DialogOnCmdMsg", 0, 4, on_cmd_msg),
 ];
 
 // Between the dialog message maps and the graphics wrappers. The
@@ -970,8 +975,10 @@ fn dialog_ctor(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let table = state() + 0x1400;
     for (slot, name) in [
         (0, "DialogClass"),
+        (5, "DialogOnCmdMsg"),
         (12, "DialogMap"),
         (35, "DialogExchange"),
+        (40, "CWnd_WindowProc"),
         (48, "CDialog_DoModal"),
         (49, "CDialog_OnInitDialog"),
         (51, "CDialog_OnOK"),
@@ -987,8 +994,15 @@ fn dialog_ctor(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     Some(this)
 }
 fn dialog_dtor(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
-    // The modal application destroys the object after DoModal returns.
-    if hwnd(cpu, cpu.ecx()) != 0 {
+    // A modeless dialog can outlive Create. Destruction bypasses
+    // its derived WindowProc, just as for a CWnd.
+    let window = hwnd(cpu, cpu.ecx());
+    if window != 0 {
+        if let Some(node) = created_node(cpu, window)
+            && get(cpu, node + 4) == cpu.ecx()
+        {
+            return window_dtor(cpu, &[]);
+        }
         super::fatal(cpu, "MFC42 destruction of an attached CDialog", None);
         return None;
     }
@@ -1014,6 +1028,42 @@ fn hwnd(cpu: &mut Cpu, obj: u32) -> u32 {
         get(cpu, obj.wrapping_add(32))
     }
 }
+// Create takes a template and parent for this window. It leaves the
+// constructor's saved parent alone. See fixtures/probe-mfc42-modeless.
+fn create_dialog(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let obj = cpu.ecx();
+    let name = args[0];
+    put(cpu, obj.wrapping_add(68), name);
+    if name <= 0xffff && get(cpu, obj.wrapping_add(64)) == 0 {
+        put(cpu, obj.wrapping_add(64), name);
+    }
+    let (module, found) = resource_lookup(cpu, &[name, 5])?;
+    if !found {
+        return Some(0);
+    }
+    let app = get(cpu, state() + 4);
+    let parent = if args[1] == 0 && app != 0 {
+        get(cpu, app.wrapping_add(32))
+    } else {
+        args[1]
+    };
+    let owner = hwnd(cpu, parent);
+    task::start(cpu, task::MFC42, vec![MODELESS, obj, module, name, owner], 0)
+}
+
+fn modeless_proc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    if args[1] != user32::message::WM_INITDIALOG {
+        return Some(0);
+    }
+    // Link before OnInitDialog and keep routing messages through the
+    // object's WindowProc after Create returns. The saved DefDlgProc
+    // handles WM_CLOSE and posts the Cancel command.
+    if attach_window(cpu, args[3], args[0])? == 0 {
+        return Some(0);
+    }
+    dialog_proc(cpu, args)
+}
+
 fn modal(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
     task::start(cpu, task::MFC42, vec![MODAL, cpu.ecx()], 4)
 }
@@ -2994,6 +3044,7 @@ const LIST: u32 = 6;
 const CONTROL: u32 = 7;
 const DESTROY: u32 = 8;
 const NC_DESTROY: u32 = 9;
+const MODELESS: u32 = 55;
 
 // Derived classes put their own entry points in these vtable slots.
 fn member(cpu: &mut Cpu, obj: u32, slot: u32, args: &[u32], step: u16) -> Next {
@@ -3317,6 +3368,15 @@ pub fn step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
             put(cpu, obj.wrapping_add(32), 0);
             Next::Done(0)
         }
+        (MODELESS, 0) => {
+            let proc = address(cpu, "ModelessProc");
+            Next::call(
+                user32::address_of(cpu, "CreateDialogParamA"),
+                &[t.var(2), t.var(3), t.var(4), proc, obj],
+                1,
+            )
+        }
+        (MODELESS, 1) => Next::Done(u32::from(value != 0)),
         (MODAL, 0) => {
             put(cpu, t.scratch, 0);
             let name = get(cpu, obj.wrapping_add(64));
