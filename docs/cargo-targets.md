@@ -389,10 +389,11 @@ already show: no program holds a build back by its name.
    until all the running ones have ended. If you have the turn, keep it
    until then and go back to step 2. Raise the affected build kinds'
    planned peaks by half, including measured peaks. Identify a build
-   kind by command, profile, features and jobs. If a single build
-   exceeded its own peak, raise the estimate for that kind. If the
-   system ran out of memory or thrashed and the cause is uncertain,
-   raise the estimates for the build kinds that were running then.
+   kind by command, profile, features and jobs. Raise the estimate for
+   each kind that exceeded its peak or is known to have caused a memory
+   failure or thrashing. If the cause of an out-of-memory failure or
+   thrashing is uncertain, raise the estimates for all build kinds that
+   were running then.
    Keep the existing estimates for other kinds. One problem raises
    them once, however many checks see it. Record the cause and affected
    estimates with the token or coordinator. A later representative
