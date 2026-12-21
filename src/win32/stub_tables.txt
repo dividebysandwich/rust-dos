@@ -6991,6 +6991,12 @@ CWnd_GetDlgCtrlID
 CString_FindChar
 CDC_SelectObject
 
+DLL STREAMCI.DLL
+StreamingDeviceClassInstaller
+StreamingDeviceSetup
+StreamingDeviceSetupA
+StreamingDeviceSetupW
+
 MODULE KERNEL
 CallReturn16
 Thunk16
