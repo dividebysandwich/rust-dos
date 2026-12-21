@@ -665,6 +665,10 @@ ThunkInitLS
 CreatePipe
 GetConsoleTitleA
 EnumCalendarInfoA
+ConvertThreadToFiber
+CreateFiber
+DeleteFiber
+SwitchToFiber
 
 DLL ADVAPI32.DLL
 InitializeSecurityDescriptor

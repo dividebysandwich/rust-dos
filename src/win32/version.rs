@@ -351,6 +351,10 @@ pub static ONLY_98: &[(&str, &[&str])] = &[
             "SetThreadExecutionState",
             // Windows 98's shared stubs that Windows 95 OSR2.5's KERNEL32
             // (4.00.1111) doesn't export.
+            "ConvertThreadToFiber",
+            "CreateFiber",
+            "DeleteFiber",
+            "SwitchToFiber",
             "CopyFileExA",
             "CopyFileExW",
             "CreateWaitableTimerW",

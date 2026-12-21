@@ -138,6 +138,8 @@ pub struct Thread {
     /// Its stack: the lowest address of its reserve, `STACK_FLOOR` below
     /// the lowest it can grow to, and its top.
     pub stack: (u32, u32),
+    /// The active fiber's guest data block, after ConvertThreadToFiber.
+    pub fiber: crate::savestate::Since<215, Option<u32>>,
     /// Its context while it doesn't run.
     pub ctx: Context,
     /// Its FPU's state while it doesn't run, as FSAVE stores it; empty for
@@ -1492,7 +1494,11 @@ pub fn end(cpu: &mut Cpu, p: usize, t: usize, code: u32) {
     thread.apcs.clear();
     let (tid, own) = (thread.id, thread.object);
     let wait = thread.wait.take();
-    let winsock_blocks = [thread.winsock_block.0.take(), thread.winsock_database.0.take()];
+    let blocks = [
+        thread.winsock_block.take(),
+        thread.winsock_database.take(),
+        thread.fiber.take(),
+    ];
     win32.user.input.forget_cursor_count(tid);
     super::user32::message::thread_ended(win32, tid);
     crate::win16::flat::thread_ended(win32, tid);
@@ -1520,9 +1526,9 @@ pub fn end(cpu: &mut Cpu, p: usize, t: usize, code: u32) {
         *exit_code = Some(code);
     }
     objects.release(own);
-    if winsock_blocks.iter().any(Option::is_some) {
+    if blocks.iter().any(Option::is_some) {
         let mut process = std::mem::take(&mut cpu.bus.win32.processes[p]);
-        for block in winsock_blocks.into_iter().flatten() {
+        for block in blocks.into_iter().flatten() {
             process.heap.free(&process.memory, &mut cpu.bus, block);
         }
         cpu.bus.win32.processes[p] = process;
@@ -1602,6 +1608,7 @@ crate::state_fields!(Thread {
     tib,
     selector,
     stack,
+    fiber,
     ctx,
     fpu,
     sse,

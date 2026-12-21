@@ -445,6 +445,12 @@ pub struct Process {
     exception_filter: u32,
     /// The stack the program's header asks for, which threads get.
     stack_reserve: u32,
+    /// The PE's default commit and the process's suspended fibers.
+    fiber_commit: crate::savestate::Since<215, u32>,
+    fibers: crate::savestate::Since<
+        215,
+        std::collections::BTreeMap<u32, kernel32::fibers::Suspended>,
+    >,
     /// TLS slots in use, a bit each.
     tls_used: u128,
     /// The environment, as "NAME=value" strings: DOS's when it started.
@@ -3161,6 +3167,8 @@ crate::state_fields!(Process {
     tls_template,
     exception_filter,
     stack_reserve,
+    fiber_commit,
+    fibers,
     tls_used,
     environment,
     heap,

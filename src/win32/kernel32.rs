@@ -9,6 +9,7 @@ mod device;
 mod disk;
 pub(crate) use disk::{drives, free_space};
 mod env;
+pub(crate) mod fibers;
 mod file;
 pub(crate) use file::{loaded_module, retry_at};
 mod global;
@@ -1060,6 +1061,10 @@ static APIS: &[Api] = &[
     stdcall("CreatePipe", 197, 4, pipe::create),
     stdcall("GetConsoleTitleA", 340, 2, console::get_console_title),
     stdcall("EnumCalendarInfoA", 226, 4, locale::enum_calendar_info_a),
+    stdcall("ConvertThreadToFiber", 171, 1, fibers::convert),
+    stdcall("CreateFiber", 184, 3, fibers::create),
+    stdcall("DeleteFiber", 215, 1, fibers::delete),
+    stdcall("SwitchToFiber", 761, 1, fibers::switch),
 ];
 
 /// DebugBreak: Windows 98's is an INT 3, whose breakpoint exception goes
