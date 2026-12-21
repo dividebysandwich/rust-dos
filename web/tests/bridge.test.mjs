@@ -28,6 +28,7 @@ test('?parent= takes http and https origins only', () => {
     HOST,
     `${HOST}/`,
     'http://localhost:8001',
+    'HTTPS://Games.Example',
     '*',
     'null',
     'games.example',
@@ -82,6 +83,7 @@ test('failures, unknown commands and other versions answer with an error', async
     await send({ v: 1, type: 'export', id: 2 }),
     await send({ v: 1, type: 'toString', id: 3 }),
     await send({ v: 2, type: 'echo', id: 4 }),
+    await send({ v: 1, type: 10n, id: 5 }),
   ];
   assert.deepEqual(
     replies.map((reply) => [reply.id, reply.ok]),
@@ -90,12 +92,14 @@ test('failures, unknown commands and other versions answer with an error', async
       [2, false],
       [3, false],
       [4, false],
+      [5, false],
     ],
   );
   assert.equal(replies[0].error, 'it broke');
   assert.match(replies[1].error, /"export" isn't a command/);
   assert.match(replies[2].error, /isn't a command/, "an Object method isn't a command");
   assert.match(replies[3].error, /version 2/);
+  assert.equal(replies[4].command, null, 'a type that is no string still gets an answer');
 });
 
 test('events go to the parent at each origin ?parent= names', () => {

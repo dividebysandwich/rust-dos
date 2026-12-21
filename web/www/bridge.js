@@ -24,7 +24,7 @@ export function parentOrigins(values) {
     }
     if (value === '*') {
       refused.push(`?parent=* isn't taken: name the origin of the page that embeds this one`);
-    } else if (!url || !/^https?:$/.test(url.protocol) || (value !== url.origin && value !== `${url.origin}/`)) {
+    } else if (!url || !/^https?:$/.test(url.protocol) || ![url.origin, `${url.origin}/`].includes(value.toLowerCase())) {
       refused.push(`?parent=${value} isn't an origin such as https://games.example`);
     } else if (!origins.includes(url.origin)) {
       origins.push(url.origin);
@@ -61,7 +61,13 @@ export class Bridge {
       return null;
     }
     const answer = (reply) => {
-      const out = { v: VERSION, type: 'reply', id: message.id ?? null, command: message.type ?? null, ...reply };
+      const out = {
+        v: VERSION,
+        type: 'reply',
+        id: message.id ?? null,
+        command: typeof message.type === 'string' ? message.type : null,
+        ...reply,
+      };
       this.parent.postMessage(out, event.origin);
       return out;
     };
@@ -70,7 +76,8 @@ export class Bridge {
     }
     const command = typeof message.type === 'string' && Object.hasOwn(this.commands, message.type) ? this.commands[message.type] : null;
     if (!command) {
-      return Promise.resolve(answer({ ok: false, error: `${JSON.stringify(message.type ?? null)} isn't a command` }));
+      const named = typeof message.type === 'string' ? JSON.stringify(message.type) : 'a message without a string type';
+      return Promise.resolve(answer({ ok: false, error: `${named} isn't a command` }));
     }
     return Promise.resolve()
       .then(() => command(message))

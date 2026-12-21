@@ -242,6 +242,9 @@ pub struct Machine {
     /// The text `type_text` types, a key at a time as the program reads
     /// them.
     typing: Option<AutoInput>,
+    /// The emulated time `type_next` last saw: a save state loaded since
+    /// takes the clock back.
+    typed_at: u64,
     /// Whether the page draws with WebGL 2, which the CRT shaders need.
     shaders: bool,
     cursor_visible: bool,
@@ -348,6 +351,7 @@ impl Machine {
             osd: Osd::new(),
             paused: false,
             typing: None,
+            typed_at: 0,
             shaders: false,
             cursor_visible: true,
             last_blink: Instant::now(),
@@ -971,6 +975,8 @@ impl Machine {
         if self.paused {
             return true;
         }
+        // The player takes over from `type_text`.
+        self.stop_typing();
         let bus = &mut self.cpu.bus;
         if code == "CapsLock" {
             if !self.held.contains_key(code) {
@@ -1377,12 +1383,26 @@ impl Machine {
 
 impl Machine {
     /// Press or let go of the next key of `type_text`'s, once the program
-    /// has read the one before.
+    /// has read the one before. A save state loaded since the last key
+    /// ends the typing, as the player pressing a key does: its waits
+    /// belong to the clock from before.
     fn type_next(&mut self) {
-        if let Some(typing) = &mut self.typing
+        let now = self.cpu.bus.clock.now_ns();
+        let back = now < self.typed_at;
+        self.typed_at = now;
+        if back {
+            self.stop_typing();
+        } else if let Some(typing) = &mut self.typing
             && typing.step(&mut self.cpu) == autoinput::Status::Done
         {
             self.typing = None;
+        }
+    }
+
+    /// Stop typing `type_text`'s text, letting go of the keys it holds.
+    fn stop_typing(&mut self) {
+        if let Some(mut typing) = self.typing.take() {
+            typing.stop(&mut self.cpu);
         }
     }
 
@@ -2871,6 +2891,20 @@ mod tests {
             assert!(batches < 200_000, "the line is typed and runs");
         }
         assert_eq!(m.program(), "LOOP.COM");
+    }
+
+    /// A key the player presses takes over from text the page is typing,
+    /// so what is left of it doesn't reach the next program or the prompt.
+    #[test]
+    fn a_key_pressed_stops_typed_text() {
+        let mut m = Machine::new("", vec![], vec![]);
+        m.format_c(8).unwrap();
+        m.boot(vec![], vec![]);
+        m.type_text("echo left over\n");
+        m.type_next();
+        assert!(m.typing());
+        m.key_down("KeyA", "a", false);
+        assert!(!m.typing(), "the typing stopped");
     }
 
     /// The bridge's pause and resume (bridge.js) say what they want, and

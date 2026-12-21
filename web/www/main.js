@@ -1002,8 +1002,18 @@ const padsShown = [false, false];
 
 /// Hand the machine the first two gamepads for the game port, the touch
 /// controls after the real ones while they are the joystick.
+/// The gamepads, or none where the page may not use them: a frame without
+/// allow="gamepad" gets an error.
+function gamepads() {
+  try {
+    return [...(navigator.getGamepads?.() ?? [])];
+  } catch {
+    return [];
+  }
+}
+
 function pollGamepads() {
-  const pads = [...(navigator.getGamepads?.() ?? [])]
+  const pads = gamepads()
     .filter((pad) => pad?.connected)
     .map((pad) => ({
       axes: pad.axes.slice(0, 4),
@@ -1117,7 +1127,8 @@ function guard(action) {
 }
 
 window.addEventListener('keydown', (event) => {
-  if (!machine || halted || forPage(event.target) || document.querySelector('dialog[open]')) {
+  // Before DOS starts (?autostart=0 waits on Start), keys work the page.
+  if (!machine || !booted || halted || forPage(event.target) || document.querySelector('dialog[open]')) {
     return;
   }
   speaker.start();
@@ -2786,8 +2797,13 @@ $('record').addEventListener('click', () => {
 /// Show the screen in full screen. Throws if the browser won't.
 async function fullscreen() {
   await $('stage').requestFullscreen();
-  // Keys like Esc and Ctrl+W then go to DOS, where the browser allows it.
-  await navigator.keyboard?.lock?.();
+  // Keys like Esc and Ctrl+W then go to DOS, where the browser allows it:
+  // in a top-level page, never in a frame.
+  try {
+    await navigator.keyboard?.lock?.();
+  } catch {
+    // Full screen works without it.
+  }
 }
 
 $('fullscreen').addEventListener('click', async () => {
@@ -2859,6 +2875,7 @@ async function start() {
     wasm = await loadEmulator();
   } catch (error) {
     $('loading').querySelector('p').textContent = `Rust-DOS didn't load: ${error.message ?? error}`;
+    bridge.emit('halted', { message: `Rust-DOS didn't load: ${error.message ?? error}` });
     return;
   }
   const downloaded = await Promise.all(downloads);
@@ -2981,7 +2998,10 @@ let askStart;
 const startAsked = new Promise((resolve) => {
   askStart = resolve;
 });
-$('start-button').addEventListener('click', () => askStart());
+$('start-button').addEventListener('click', () => {
+  speaker.start();
+  askStart();
+});
 
 /// The machine, once it is set up; else the command needing it fails.
 function ready() {
@@ -3014,9 +3034,9 @@ function status() {
   return {
     booted,
     halted,
-    paused: Boolean(machine && booted && machine.paused()),
+    paused: Boolean(machine && booted && !halted && machine.paused()),
     muted: speaker.muted,
-    program: machine && booted ? machine.program() : '',
+    program: machine && booted && !halted ? machine.program() : '',
   };
 }
 
@@ -3031,6 +3051,8 @@ bridge.commands = {
   status: () => status(),
   start: () => {
     ready();
+    // Sound starts where the browser allows it without a click.
+    speaker.start();
     askStart();
     return status();
   },

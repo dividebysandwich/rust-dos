@@ -366,10 +366,21 @@ work.
 messages, such as `?parent=https://games.example`. It can be given more
 than once, for a site served from several origins. Only an origin is
 taken: a scheme, a host and a port if it isn't the scheme's own, with
-no path. `*` isn't taken, so another site that puts the page in an
-iframe can't drive it, and the page warns about each value it can't
+no path, and `*` isn't taken; the page warns about each value it can't
 take. Messages from other origins, and from any window but the one that
 holds the frame, are ignored without an answer.
+
+`?parent=` keeps other pages and frames from sending commands to the
+frame your page shows. It doesn't decide who may embed the page: the
+page that embeds it writes the frame's address, `?parent=` included, as
+any link to the page can carry `?run=` commands. To keep other sites
+from embedding your copy of the page, have the web server send a
+`Content-Security-Policy: frame-ancestors` header that names your sites.
+Browsers that keep a site's storage apart for each site that embeds it,
+as current Chrome, Edge, Firefox and Safari do, give a page embedded by
+another site a C: of its own, apart from the one the player has on your
+site. The `error` event passes on the page's warnings, which can name
+files the player dropped on the page.
 
 `?autostart=0` makes the page wait before DOS starts: it sets up C:,
 copies the `?zip=` archives and mounts the drives, then shows a *Start*
@@ -379,7 +390,8 @@ comes. Without it, DOS starts as soon as the page has loaded.
 The iframe needs these permissions in its `allow` attribute:
 `fullscreen` for full screen, `gamepad` for gamepads, and `autoplay` so
 the sound can start. Keys go to the frame only while it has the focus:
-the player clicks it, or the host page calls `frame.focus()`.
+the player clicks it, or the host page calls `frame.focus()`. Without
+`gamepad`, gamepads don't work in the frame.
 
 A minimal host page, with the emulator's page at `https://dos.example/`:
 
@@ -427,15 +439,16 @@ program}`.
 | `restart` | | Reloads the page, with the same address, as *Restart* does, after the reply. The reloaded page sends `ready` again. |
 | `fullscreen` | | Shows the screen in full screen (see below). |
 | `mute`, `unmute` | | Turns the sound off or on, as the *Sound* button does. The choice is kept for the next visit. |
-| `type` | `text` | Types the text on the machine's keyboard, a key at a time as the program reads them. A line break is Enter; characters the keyboard layout has no key for are left out. |
+| `type` | `text` | Types the text on the machine's keyboard, a key at a time as the program reads them, after what an earlier `type` is still typing. A line break is Enter; characters the keyboard layout has no key for are left out. A key the player presses, or a save state loaded, stops the typing. |
 | `exec` | `command` | Runs a command line at the DOS prompt, as `?run=` does. A command sent while a program runs waits until DOS is back at the prompt. |
 | `open` | `dialog` | Opens a dialog: `drives`, `settings`, `config` (the configuration file) or `states` (the save states). |
 
-`status`, `restart`, `fullscreen`, `mute` and `unmute` work at any
-time, `restart` after the machine stopped too. `start` fails before the
-`ready` event, and the other commands fail until DOS has started and
-after the machine has stopped. The names `export`, `import` and
-`restore` are kept for saving and restoring C: and the save states.
+`status`, `restart`, `fullscreen`, `mute` and `unmute` work at any time,
+`restart` after the machine stopped too. `start` fails until the machine
+is set up, which the `ready` event tells, and the other commands fail
+until DOS has started and after the machine has stopped. The names
+`export`, `import` and `restore` are kept for saving and restoring C:
+and the save states.
 
 Browsers allow full screen only just after the player clicks or presses
 a key in the frame, and a message isn't that. Chrome and Edge let the
@@ -454,4 +467,4 @@ The page sends these events to the host page:
 | `program` | `name` | The program DOS runs changed: `name` is its file name as DOS started it (`KEEN4E.EXE`), or `""` back at the prompt. A batch file's programs each have their own. |
 | `saved` | | Changes to C: were saved in the browser's storage, which happens up to every two seconds while programs write C:. |
 | `error` | `message` | A warning the page showed, such as an archive that couldn't be loaded or a setting it couldn't take. |
-| `halted` | `message` | The machine stopped: DOS was shut down with `EXIT`, or the emulator failed. |
+| `halted` | `message` | The machine stopped: DOS was shut down with `EXIT`, the emulator failed, or it didn't load. |
