@@ -172,6 +172,12 @@ pub fn scan(package: &Path) -> Scan {
     }
 }
 
+/// The drive (0 for A:) that the folder's entry `name` is by its name
+/// (`d1.iso`, `e.hd/`), or None for a system for `os=`.
+pub fn drive_of_name(name: &str, is_dir: bool) -> Option<u8> {
+    parse(name, is_dir).map(|(drive, ..)| drive)
+}
+
 /// A name of the folder as a drive's: its letter (0 for A:), its number,
 /// its label, and its kind; None for a name that isn't one.
 fn parse(name: &str, is_dir: bool) -> Option<(u8, u32, Option<String>, Kind)> {

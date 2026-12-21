@@ -143,10 +143,10 @@ is kept by the browser.
 
 ### `?zip=`
 
-`?zip=URL` makes the page download a `.zip` archive and copy its files
-to C: before DOS starts, all but the disk and CD images that go in
-drives: those its `rust-dos.conf` names, or without that, its one disk
-or CD image ([images in the archive](#images-in-the-archive)). The
+`?zip=URL` makes the page download a zip or 7z archive and copy its
+files to C: before DOS starts, all but the disk and CD images that go
+in drives: those its `rust-dos.conf` names, or without that, its one
+disk or CD image ([images in the archive](#images-in-the-archive)). The
 browser fetches it, as it fetches anything else on the page:
 
 * A relative URL is resolved against the page's address. With the page
@@ -161,12 +161,26 @@ browser fetches it, as it fetches anything else on the page:
 
 The files go in a directory named after the archive (`C:\PQ3` for
 `PQ3.zip`), unless the archive already has all its files in one
-directory, which then goes on C: as it is. Names are made into DOS
-names: `Police Quest 3.zip` goes in `C:\POLICE~1`, so `?run=` has to use
-that name. A short archive name with no spaces avoids this.
+directory, which then goes on C: as it is. Each file and directory gets
+a DOS name, and keeps its own name as its long name, which Windows
+programs see: `Police Quest 3.zip` goes in `C:\POLICE~1`, which Windows
+shows as `C:\Police Quest 3`. DOS programs, `DIR` and `?run=` see the
+DOS names only, so `?run=` has to use `POLICE~1`. A short archive name
+with no spaces avoids this. Files dropped on the page or picked with
+*Add files* or *Add folder* get their names the same way.
 
-The page reads archives that are stored or packed with deflate, the
-usual method. It refuses other packing methods, encrypted files and
+A directory that is on C: already keeps its long name, so a copy whose
+directory gets the DOS name of another one, such as `PROGRA~1` for
+`Program Files`, puts its files in it without renaming it. One that has
+no long name, such as one copied before the page kept long names, gets
+the copy's. A file that the copy gives a long name that another file in
+the same directory has takes it from that file, which keeps its DOS
+name. A long name that a directory or another file's DOS name has
+already, in any case, isn't given a second time: the new one has its
+DOS name only.
+
+The page reads zip archives that are stored or packed with deflate,
+the usual method. It refuses other packing methods, encrypted files and
 ZIP64 archives (over 4 GB or 65,535 files).
 
 The archive is downloaded again each time the page loads, which includes
@@ -207,6 +221,32 @@ to `C:\KEEN` whatever the archive is called. An archive with its files
 at its top goes to a directory named after the archive, so a new archive
 name puts the new version in a new directory: keep the name,
 `?disk=keen&zip=games/1.5/keen.zip`, or put the files in one directory.
+
+#### Zip or 7z
+
+`?zip=` takes 7z archives too, and so do archives dropped on the page
+or picked with *Add files*. The page tells the two kinds apart by their
+first bytes, whatever the name says: if `game.zip` is a 7z archive, or
+a name ends in none of `.zip`, `.dosz` (a zip) and `.7z`, the page
+reads it as what it is and says so in a notice. A zip with other bytes
+in front of it, such as a self-extracting program, is read as a zip. A
+7z that would unpack to more than 3 GB, with the archive itself, is
+refused. A dropped file is taken as an archive only when its name ends
+in `.zip` or `.7z`; any other dropped file is copied to C: as it is.
+
+Zip is the format to choose. A 7z archive of a game's CD image is 5 to
+18% smaller than a zip of it (both packed with 7-Zip's highest setting,
+`-mx9`), but it takes 2.5 to 4 times as long to unpack, and the page
+unpacks it all before DOS starts. The browser unpacks a zip with its own
+decompressor; a 7z is unpacked by the emulator's code, during which the
+page doesn't respond. Bureau 13 with its CD image, in Chrome on a
+desktop PC: the 394 MB zip was ready about 5 s after the page opened,
+the 325 MB 7z took 15 s to unpack. The 7z also needs the archive and
+all its files in memory at once: the emulator took 904 MB of memory for
+the 7z and 579 MB for the zip. A 7z pays off only when your players'
+downloads are slow enough that the smaller download saves more time
+than the unpacking costs. These numbers will be measured again as the
+7z decoder gets faster.
 
 ### Starting the game
 
@@ -325,26 +365,42 @@ or the drive of a directory on the server (`?dir=`). A drive that can't
 be mounted, such as a CUE sheet whose BIN file is missing, is left out
 with the error, and its files are copied to C:.
 
+A package's [`automount`
+folder](../GAME-PACKAGES.md#the-automount-folder) works as in the
+program: `automount/d1.iso` and `automount/d2.iso` are D:'s two discs,
+which Ctrl+F4 changes, `automount/a.img` goes in A:, and a label in
+brackets (`d[GAME CD].cue`) is the drive's. Its drives go on the letters
+that no `[drives]` line names, and a `?dir=` directory gets another, and
+its images and their tracks aren't copied to C:. Its `c.vhd` or `c.img`
+goes in the first free drive from D:, with a warning that says which,
+because C: is the page's own disk; the package's other files are copied
+there as always, and its commands start there, so a game installed in
+the image has to be started from its drive. A folder in it
+(`automount/e/`) is copied to C: with a warning, as only images can be
+drives here, and its systems for `os=` (`win98se.vhd`) are copied to C:
+as files.
+
 An archive whose `rust-dos.conf` has no `[drives]` section, or that has
-no `rust-dos.conf`, gets its disk or CD image put in a drive this way
-too, picked as the program picks the image of an archive mounted with
-`D=game.zip`: its one CUE sheet (or GOG's `.ins`), else its one CloneCD
-`.ccd`, else its one image. A CD or hard disk image goes in the first
-free drive from D:, a floppy image in A: (B: if A: is taken), and a
-notice says which image went in which drive. The pick looks only at
-images with an extension that game data doesn't use: `.cue`, `.bdn`,
-`.ccd`, `.mds`, `.b5t`, `.b6t`, `.iso`, `.chd` and `.vhd`, and GOG's
-`.ins` or `.inst` beside the `.gog` of its name. So a game's folder that
-carries its CD image gets the image, and the game's `.bin`, `.img` or
-`.dsk` data files, InstallShield's `SETUP.INS` and an archive of data
-files stay files on C:. Only an archive that holds nothing but its
-images, the files beside them with their names, and its `rust-dos.conf`
-has a `.bin`, `.img` or other image put in a drive. An archive with
-several images gets none mounted, and a warning that names them; a
-`[drives]` line then names the one to mount, or a list of discs that
-Ctrl+F4 steps through. A `[drives]` section, even an empty one, turns
-the automatic pick off, so an archive can keep its images as files on
-C:.
+no `rust-dos.conf`, and that has no drives in an `automount` folder,
+gets its disk or CD image put in a drive this way too, picked as the
+program picks the image of an archive mounted with `D=game.zip`: its one
+CUE sheet (or GOG's `.ins`), else its one CloneCD `.ccd`, else its one
+image. A CD or hard disk image goes in the first free drive from D:, a
+floppy image in A: (B: if A: is taken), and a notice says which image
+went in which drive. The pick looks only at images with an extension
+that game data doesn't use: `.cue`, `.bdn`, `.ccd`, `.mds`, `.b5t`,
+`.b6t`, `.iso`, `.chd` and `.vhd`, and GOG's `.ins` or `.inst` beside
+the `.gog` of its name. So a game's folder that carries its CD image
+gets the image, and the game's `.bin`, `.img` or `.dsk` data files,
+InstallShield's `SETUP.INS` and an archive of data files stay files on
+C:, and so do the images in an `automount` folder whose names aren't
+drives'. Only an archive that holds nothing but its images, the files
+beside them with their names, and its `rust-dos.conf` has a `.bin`,
+`.img` or other image put in a drive. An archive with several images
+gets none mounted, and a warning that names them; a `[drives]` line then
+names the one to mount, or a list of discs that Ctrl+F4 steps through. A
+`[drives]` section, even an empty one, turns the automatic pick off, so
+an archive can keep its images as files on C:.
 
 ### Directories on the server
 

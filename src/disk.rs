@@ -170,6 +170,84 @@ pub fn image_of(files: &[String]) -> Option<String> {
         .or_else(|| one(&|f| crate::mount::is_image_name(Path::new(f))))
 }
 
+/// The images that the pick of a package's loose disc image
+/// (`loose_image`) takes from among a game's files: those whose extension
+/// only images have. Games keep their data in `.bin`, `.img` and `.dsk`
+/// files too.
+const SURE_IMAGES: &[&str] = &["cue", "bdn", "ccd", "mds", "b5t", "b6t", "iso", "chd", "vhd"];
+
+/// GOG's CUE sheets, which count only beside the `.gog` of their name:
+/// InstallShield's scripts and AdLib's instruments are `.ins` files too.
+const GOG_SHEETS: &[&str] = &["ins", "inst"];
+
+/// The disc image of `images` (paths) to mount (`image_of`). Err with the
+/// images when there are several, so that a warning can name them.
+pub fn pick_image(images: &[String]) -> Result<Option<String>, Vec<String>> {
+    if let Some(picked) = image_of(images) {
+        return Ok(Some(picked));
+    }
+    let several: Vec<String> = images
+        .iter()
+        .filter(|p| crate::mount::is_image_name(Path::new(p)))
+        .cloned()
+        .collect();
+    match several.len() {
+        0 | 1 => Ok(None),
+        _ => Err(several),
+    }
+}
+
+/// A game package's one loose disc image, of its files (`/`-separated
+/// paths from its root), for a package whose configuration names no
+/// drives and whose `automount` folder has none (GAME-PACKAGES.md). The
+/// pick looks only at the files with an extension that game data doesn't
+/// use, and GOG's sheets beside their `.gog`, so that a data file is
+/// never taken for an image. A disc can have several of these files, a
+/// rip's `GAME.CUE` beside its `GAME.CCD`, which share a folder and a
+/// name; two discs, or a disc and a hard disk image, are several images.
+/// A Mac's metadata files (`__MACOSX/`, `._GAME.CUE`) don't count. Err
+/// with the images when there are several.
+pub fn loose_image(files: &[String]) -> Result<Option<String>, Vec<String>> {
+    let has = |path: &str, list: &[&str]| {
+        Path::new(path)
+            .extension()
+            .is_some_and(|e| list.iter().any(|s| e.eq_ignore_ascii_case(s)))
+    };
+    let lower: std::collections::BTreeSet<String> =
+        files.iter().map(|p| p.to_ascii_lowercase()).collect();
+    let gog_beside = |path: &str| {
+        let stem = path.rsplit_once('.').map_or(path, |(stem, _)| stem);
+        lower.contains(&format!("{stem}.gog").to_ascii_lowercase())
+    };
+    let mac = |path: &str| {
+        let name = path.rsplit('/').next().unwrap_or(path);
+        path.split('/').any(|part| part.eq_ignore_ascii_case("__MACOSX")) || host_private(name)
+    };
+    let images: Vec<String> = files
+        .iter()
+        .filter(|p| !mac(p))
+        .filter(|p| has(p, SURE_IMAGES) || (has(p, GOG_SHEETS) && gog_beside(p)))
+        .cloned()
+        .collect();
+    let discs: std::collections::BTreeSet<String> = images
+        .iter()
+        .map(|p| p.rsplit_once('.').map_or(p.as_str(), |(stem, _)| stem).to_ascii_lowercase())
+        .collect();
+    if discs.len() > 1 {
+        return Err(images);
+    }
+    pick_image(&images)
+}
+
+/// The kind of drive that `loose_image`'s pick goes in: a hard disk for a
+/// `.vhd`, a CD-ROM drive for the others.
+pub fn loose_image_kind(image: &str) -> DriveKind {
+    match Path::new(image).extension() {
+        Some(e) if e.eq_ignore_ascii_case("vhd") => DriveKind::HardDisk,
+        _ => DriveKind::CdRom,
+    }
+}
+
 pub fn drive_key(drive: u8) -> String {
     match drive_number(drive) {
         Some(number) => number.to_string(),
