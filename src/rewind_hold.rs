@@ -109,6 +109,13 @@ impl RewindHold {
         }
     }
 
+    /// Rewind's states are taken `interval_ns` apart from now on
+    /// (`rewind_interval` changed). The steps of a hold going on keep the
+    /// gaps they measure between the states.
+    pub fn set_interval(&mut self, interval_ns: u64) {
+        self.interval_ns = interval_ns;
+    }
+
     /// Rewind's key went down at `now`, the machine at emulated time
     /// `now_ns`. The first step is due at once.
     pub fn press(&mut self, now_ns: u64, now: Instant) -> Press {
@@ -399,5 +406,18 @@ mod tests {
         hold.release();
         hold.cancel();
         assert!(!hold.paused() && !hold.holding() && hold.pause_message().is_none());
+    }
+
+    // The interval set while playing is what the first step of the next
+    // hold waits for.
+    #[test]
+    fn a_new_interval_paces_the_next_first_step() {
+        let t0 = Instant::now();
+        let mut hold = RewindHold::new(HALF_SECOND);
+        hold.set_interval(TWO_SECONDS);
+        hold.press(10 * TWO_SECONDS, t0);
+        hold.stepped(t0, Some(10 * TWO_SECONDS - 20_000_000));
+        assert!(!hold.due(t0 + step_delay(ms(0), TWO_SECONDS) - ms(10)));
+        assert!(hold.due(t0 + step_delay(ms(0), TWO_SECONDS)));
     }
 }

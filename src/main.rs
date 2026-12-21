@@ -602,13 +602,17 @@ fn main() -> Result<ExitCode, String> {
     ui.set_hotkeys(hotkeys.clone());
     let mut state_loaded = false;
     // Rewind (held Alt+F11): the states of the last minutes, which a thread
-    // packs, when the next is due (emulated and wall time), the rewinding
-    // going on or the pause after it (`rewind_hold`), and the game and
-    // hardware the states are of.
+    // packs, the time between them, when the next is due (emulated and
+    // wall time), the rewinding going on or the pause after it
+    // (`rewind_hold`), and the game and hardware the states are of.
+    // `rewind_too_big` is the length of a state that didn't fit
+    // `rewind_memory`, which stops the states until either changes.
     let rewinder = savestate::rewind::Rewinder::start(settings.rewind_memory << 20);
     let mut rewind_memory = settings.rewind_memory;
+    let mut rewind_interval_ns = rewind_interval(&settings);
     let mut next_capture = (0u64, std::time::Instant::now());
-    let mut rewinding = rust_dos::rewind_hold::RewindHold::new(REWIND_INTERVAL_NS);
+    let mut rewinding = rust_dos::rewind_hold::RewindHold::new(rewind_interval_ns);
+    let mut rewind_too_big: Option<usize> = None;
     let mut rewind_of: (Option<String>, Hardware, bool) = (None, machine.clone(), settings.rewind);
     let (state_done, state_results) = std::sync::mpsc::channel::<Result<String, String>>();
     // A slot's save or load from its hotkey, which waits for a frame that
@@ -845,7 +849,7 @@ fn main() -> Result<ExitCode, String> {
                 match_host_input(&mut cpu, &mut held, &mut dbg, &mut padmap, &mut osk);
                 pacer.rebase(&mut cpu.bus, std::time::Instant::now());
                 osd.clear_lasting();
-                next_capture = (cpu.bus.clock.now_ns() + REWIND_INTERVAL_NS, std::time::Instant::now());
+                next_capture = (cpu.bus.clock.now_ns() + rewind_interval_ns, std::time::Instant::now());
             }
         };
     }
@@ -1347,6 +1351,8 @@ fn main() -> Result<ExitCode, String> {
                         if !repeat && !paused && !ui.is_open() && !rewinding.holding() {
                             if achievements.hardcore_active() {
                                 osd.show("Hardcore mode: no rewind while RetroAchievements plays");
+                            } else if settings.rewind && let Some(len) = rewind_too_big {
+                                osd.show(rewind_too_big_message(len, settings.rewind_memory));
                             } else if settings.rewind {
                                 // The keys held stay in `held`: the pause's
                                 // end gives the machine those the host
@@ -1361,7 +1367,7 @@ fn main() -> Result<ExitCode, String> {
                                 let now = cpu.bus.clock.now_ns();
                                 let press = rewinding.press(now, std::time::Instant::now());
                                 if press == rust_dos::rewind_hold::Press::Started {
-                                    rewinder.push(now, savestate::machine::save(&cpu));
+                                    rewinder.push(now, savestate::machine::save_into(&cpu, rewinder.buffer()));
                                     osd.show_lasting("Rewind");
                                 } else {
                                     osd.show_lasting(format!("Rewind -{:.1} s", rewinding.back_secs()));
@@ -2572,25 +2578,49 @@ fn main() -> Result<ExitCode, String> {
 
         // Rewind: its states start over for another game or other
         // hardware, and go when it is turned off, which ends rewinding and
-        // its pause; a state is taken every half second the machine runs,
-        // and while Alt+F11 is held, the machine goes a state back each
-        // time the pace of the hold (`rewind_hold`) says.
+        // its pause; a state is taken every `rewind_interval` the machine
+        // runs, and while Alt+F11 is held, the machine goes a state back
+        // each time the pace of the hold (`rewind_hold`) says.
         if rewind_of.0.as_deref() != game.as_ref().map(|g| g.id.as_str()) || rewind_of.1 != machine || rewind_of.2 != settings.rewind {
             rewinder.clear();
             rewind_of = (game.as_ref().map(|g| g.id.clone()), machine.clone(), settings.rewind);
+            rewind_too_big = None;
             pause_rewind!();
             resume_rewind!();
         }
         if settings.rewind_memory != rewind_memory {
             rewind_memory = settings.rewind_memory;
             rewinder.set_budget(rewind_memory << 20);
+            rewind_too_big = None;
         }
+        if rewind_interval(&settings) != rewind_interval_ns {
+            rewind_interval_ns = rewind_interval(&settings);
+            rewinding.set_interval(rewind_interval_ns);
+            next_capture.0 = next_capture.0.min(cpu.bus.clock.now_ns() + rewind_interval_ns);
+        }
+        // A state is taken only when the thread has packed the last one,
+        // which it would drop otherwise. One larger than `rewind_memory`
+        // would leave no room for any before it: rewind says so once, and
+        // takes none until the memory or the machine changes.
         let now_ns = cpu.bus.clock.now_ns();
-        if settings.rewind && !waiting && now_ns >= next_capture.0 && next_capture.1.elapsed() >= Duration::from_millis(250) {
+        if settings.rewind
+            && !waiting
+            && rewind_too_big.is_none()
+            && now_ns >= next_capture.0
+            && next_capture.1.elapsed() >= Duration::from_millis(250)
+            && rewinder.idle()
+        {
             profile::set_host(Zone::Rewind);
-            rewinder.offer(now_ns, savestate::machine::save(&cpu));
+            let state = savestate::machine::save_into(&cpu, rewinder.buffer());
+            if state.len() >= rewind_memory << 20 {
+                osd.show(rewind_too_big_message(state.len(), rewind_memory));
+                rewind_too_big = Some(state.len());
+                rewinder.clear();
+            } else {
+                rewinder.offer(now_ns, state);
+            }
             profile::set_host(Zone::Frontend);
-            next_capture = (now_ns + REWIND_INTERVAL_NS, std::time::Instant::now());
+            next_capture = (now_ns + rewind_interval_ns, std::time::Instant::now());
         }
         let now = std::time::Instant::now();
         if rewinding.due(now) {
@@ -3324,7 +3354,21 @@ struct SlotJob {
 }
 
 /// The emulated time between the states rewind takes.
-const REWIND_INTERVAL_NS: u64 = 500_000_000;
+fn rewind_interval(settings: &Settings) -> u64 {
+    u64::from(settings.rewind_interval_ms) * 1_000_000
+}
+
+/// What rewind says when one state of `len` bytes takes more than
+/// `rewind_memory` MB, leaving no room for a state before it. The
+/// message is one line, cut at 78 characters in a picture 640 pixels
+/// wide (osd.rs): this one takes 67 at most.
+fn rewind_too_big_message(len: usize, rewind_memory: usize) -> String {
+    format!(
+        "Rewind keeps no states: one takes {} MB, Rewind memory is {} MB",
+        len.div_ceil(1 << 20),
+        rewind_memory
+    )
+}
 
 /// What a slot's message says of the state in it: when it was saved,
 /// and in which program.

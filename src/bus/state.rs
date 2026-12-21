@@ -503,10 +503,11 @@ impl Bus {
         w.section(b"VIDE", VIDEO_VERSION, |w| {
             save_all!(w; video_mode, vga);
             // A ToadForce's memory is saved with what its host renderer
-            // drew read back, into a copy: saving changes nothing.
+            // drew read back into the state's bytes: saving changes
+            // nothing.
             w.label("vbe");
-            match toadforce.as_deref().and_then(|card| card.settled(&vbe.vram)) {
-                Some(memory) => vbe.save_with(&memory, w),
+            match toadforce.as_deref() {
+                Some(card) => vbe.save_settled(w, |copy| card.settle_into(&vbe.vram, copy)),
                 None => State::save(vbe, w),
             }
             save_all!(w; s3_engine, retraces, last_flip, gate_array_shadow, gate_array_shadow_at);

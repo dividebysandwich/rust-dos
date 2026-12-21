@@ -75,6 +75,7 @@ const PREFERENCES: &[(&str, &str)] = &[
     ("emulator", "almanac_auto"),
     ("emulator", "rewind"),
     ("emulator", "rewind_memory"),
+    ("emulator", "rewind_interval"),
     ("emulator", "known_good_notice"),
     // Input.
     ("emulator", "keyboard_layout"),

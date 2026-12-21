@@ -64,6 +64,15 @@ impl Writer {
         Self::default()
     }
 
+    /// A writer that writes into `buf`, emptied first. Its memory is
+    /// kept: a state as long as the one `buf` held needs no more, so
+    /// nothing is copied as it grows, and pages the system has already
+    /// handed out aren't faulted in again.
+    pub fn reusing(mut buf: Vec<u8>) -> Self {
+        buf.clear();
+        Self { buf, ..Self::default() }
+    }
+
     /// A writer that notes where each section and named part starts
     /// (`label`), so that two states can be compared part by part.
     pub fn labelled() -> Self {
@@ -718,6 +727,24 @@ mod tests {
         assert!(Reader::new(&w.buf).section(b"OTHR", 1).is_err());
         let mut short = Reader::new(&w.buf[..w.buf.len() - 1]);
         assert_eq!(short.section(b"TEST", 1).err(), Some(StateError::Truncated));
+    }
+
+    // A writer given the memory of an older, longer state writes the
+    // same bytes as a new one, none of the old ones left, into that
+    // memory, without growing it.
+    #[test]
+    fn a_reused_writer_writes_only_the_new_state_in_the_old_memory() {
+        let mut old = vec![0xAA; 300];
+        old.reserve(1000);
+        let (capacity, at) = (old.capacity(), old.as_ptr());
+        let mut fresh = Writer::new();
+        let mut reused = Writer::reusing(old);
+        for w in [&mut fresh, &mut reused] {
+            w.section(b"TEST", 1, |w| vec![1u8, 2, 3].save(w));
+        }
+        assert_eq!(reused.buf, fresh.buf);
+        assert_eq!(reused.buf.len(), 4 + 2 + 4 + 8 + 3);
+        assert_eq!((reused.buf.capacity(), reused.buf.as_ptr()), (capacity, at));
     }
 
     #[test]
