@@ -155,18 +155,9 @@ static void construct(HMODULE self, DWORD system) {
   line("source stays=%d",ext.classes==(system?NULL:second));
 }
 
-static void terminate(HMODULE self) {
-  DWORD *state=((DWORD *(WINAPI *)(void))fn(1168))();
+static DWORD finish(DWORD all_libraries) {
   DWORD proc=fn(1253),saved,after,error;
-  DWORD all_libraries=self==GetModuleHandleA("EMPTY.DLL");
-  HMODULE resource=ext.resource;
-  DWORD *classes=ext.classes;
-  DWORD *node,control,replacement,other;
-  DWORD (__cdecl *allocate)(DWORD)=(void *)fn(823);
-  void (__cdecl *release)(DWORD)=(void *)fn(825);
-  if (!proc || !allocate || !release) ExitProcess(12);
-  control=allocate(64);
-  if (!control) ExitProcess(16);
+  if (!proc) ExitProcess(12);
   SetLastError(4242);
   __asm {
     mov saved,esp
@@ -178,6 +169,27 @@ static void terminate(HMODULE self) {
   }
   error=GetLastError();
   if (saved!=after) ExitProcess(13);
+  return error;
+}
+
+static void terminate(HMODULE self) {
+  DWORD *state=((DWORD *(WINAPI *)(void))fn(1168))();
+  DWORD error,head=state[4168/4];
+  DWORD all_libraries=self==GetModuleHandleA("EMPTY.DLL");
+  HMODULE resource=ext.resource;
+  DWORD *classes=ext.classes;
+  DWORD *node,control,replacement,other;
+  DWORD (__cdecl *allocate)(DWORD)=(void *)fn(823);
+  void (__cdecl *release)(DWORD)=(void *)fn(825);
+  if (!allocate || !release) ExitProcess(12);
+  if (!head) {
+    error=finish(0);
+    line("empty cleanup last=%u empty=%d",error,!state[4168/4]);
+    return;
+  }
+  control=allocate(64);
+  if (!control) ExitProcess(16);
+  error=finish(all_libraries);
   replacement=allocate(64);
   other=allocate(64);
   if (!replacement || !other) ExitProcess(17);
@@ -201,6 +213,11 @@ static void terminate(HMODULE self) {
          node[8]==(DWORD)GetModuleHandleA("EMPTY.DLL"));
     node=(DWORD *)node[15];
   }
+  if (!all_libraries) {
+    head=state[4168/4];
+    error=finish(0);
+    line("repeat last=%u same head=%d",error,state[4168/4]==head);
+  }
 }
 
 BOOL WINAPI entry(HINSTANCE self,DWORD why,LPVOID unused) {
@@ -212,6 +229,7 @@ BOOL WINAPI entry(HINSTANCE self,DWORD why,LPVOID unused) {
     if (GetModuleHandleA("CLASS.DLL"))
       ext.resource=GetModuleHandleA("EMPTY.DLL");
     construct(self,GetModuleHandleA("CLASS.DLL")==NULL);
+    if (self==GetModuleHandleA("MIDDLE.DLL")) construct(self,1);
     CloseHandle(file);
   } else if (why==DLL_PROCESS_DETACH && !unused) {
     file=CreateFileA("C:\\PRB.TXT",GENERIC_WRITE,0,NULL,OPEN_EXISTING,0,NULL);
@@ -231,7 +249,9 @@ void start(void) {
   two=LoadLibraryA("CLASS.DLL");
   if (!one || !middle || !two) ExitProcess(3);
   if (!FreeLibrary(middle)) ExitProcess(18);
-  if (!FreeLibrary(two) || !FreeLibrary(one)) ExitProcess(15);
+  if (!FreeLibrary(two)) ExitProcess(15);
+  middle=LoadLibraryA("MIDDLE.DLL");
+  if (!middle || !FreeLibrary(one) || !FreeLibrary(middle)) ExitProcess(19);
   file=CreateFileA("C:\\PRB.TXT",GENERIC_WRITE,0,NULL,OPEN_EXISTING,0,NULL);
   if (file==INVALID_HANDLE_VALUE) ExitProcess(7);
   SetFilePointer(file,0,NULL,FILE_END);

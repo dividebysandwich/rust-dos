@@ -13,23 +13,28 @@ table's first virtual call returns the descriptor exported at 1828,
 with CCmdTarget as its base. The other word marked `other`, at 60,
 points to the previous head. The default module puts the new object
 at the front of its list at offset 4168. The extension's own class
-list stays in place. Neither helper registers OLE factories.
+list stays in place. No helper registers OLE factories.
 
 MFC42 itself is the original system library. The probe checks the
 relative order of the two serial classes the built-in DLL implements
 in that list, CObList followed by CObArray. The built-in list only
 covers those two.
 
-FreeLibrary unloads the middle DLL, then the third, then the first.
-Each calls ordinal 1253 on detach. With a zero second argument, the
-other nodes stay in order. Even when the third DLL shares the first
-DLL's resource handle, only the third DLL's node leaves the list.
-With a nonzero second argument at final shutdown even the system
-node leaves the list. The call removes both arguments and clears
-the last error seeded with 4242. All five extension fields retain
-their values. A same-size allocation before termination serves as
-a live control. The next pair of 64-byte allocations checks reuse
-of the departed node without reading released storage.
+The middle DLL registers two nodes. FreeLibrary unloads that DLL,
+then the third. Each calls ordinal 1253 on detach with a zero second
+argument. Both middle nodes leave together. Even when the third DLL
+shares the first DLL's resource handle, only the third DLL's node
+leaves the list. The other nodes stay in order. Repeating the call
+keeps the same list head.
+
+The driver reloads the middle DLL before unloading the first. With
+a nonzero second argument the first DLL clears all remaining nodes,
+including MFC itself. The middle DLL then detaches with an empty list.
+Each call removes both arguments and clears the last error seeded with
+4242. All five extension fields retain their values on the first call
+for each nonempty list. A same-size allocation before termination serves
+as a live control. The next pair of 64-byte allocations checks reuse of
+the last node that DLL allocated, without reading released storage.
 
 Use an x86 Visual Studio 2019 developer shell with PowerShell. See
 [control containment](../probe-mfc42-container/README.md) for the
@@ -63,9 +68,14 @@ rust-dos-lock shared --name term-check -- python fixtures/run.py "$check/check.p
 Get-ChildItem "$runs/$name" -Recurse -Filter prb.txt | Get-Content
 ```
 
-Compare the two runs with fixtures/compare.py. Separately compare the
-detach lines of PRB.TXT against both transcripts above. The helper
-exits 12 at the first detach if ordinal 1253 is missing.
+Compare the two runs with fixtures/compare.py. Set $missing and $fixed
+to the run folders. Check the two exits (12 for the missing ordinal,
+zero on success) and all lines of the fixed PRB.TXT against both
+native logs, excluding the paths of the loaded runtimes.
+
+```powershell
+rust-dos-lock shared --name term-results -- python "$src/check.py" $missing $fixed
+```
 
 ## Resource lookup and command dispatch
 
