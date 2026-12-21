@@ -8,6 +8,22 @@ default fits 1
 getsockopt 0
 type 1
 length 4
+query error 10014
+value -1
+length 2
+query error 0
+value 0
+length 4
+query error 0
+value 0
+length 4
+enable keepalive error 0
+query error 0
+value 8
+length 4
+readable error 0
+readable bytes 0
+nonblocking 0
 window 1
 option error 10022
 async 0

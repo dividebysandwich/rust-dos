@@ -18,6 +18,31 @@ static void check_type(SOCKET s) {
     output("length", size);
 }
 
+static void idle_option(SOCKET s, int name, int size) {
+    int value = -1;
+    int result = getsockopt(s, SOL_SOCKET, name, (char *)&value, &size);
+    output("query error", result ? WSAGetLastError() : 0);
+    output("value", value);
+    output("length", size);
+}
+
+static void idle(SOCKET s) {
+    int enable = 1;
+    u_long count = 42, mode = 1;
+    int result;
+    idle_option(s, SO_TYPE, 2);
+    idle_option(s, SO_ERROR, sizeof(int));
+    idle_option(s, SO_KEEPALIVE, sizeof(int));
+    result = setsockopt(s, SOL_SOCKET, SO_KEEPALIVE,
+                        (const char *)&enable, sizeof(enable));
+    output("enable keepalive error", result ? WSAGetLastError() : 0);
+    idle_option(s, SO_KEEPALIVE, sizeof(int));
+    result = ioctlsocket(s, FIONREAD, &count);
+    output("readable error", result ? WSAGetLastError() : 0);
+    output("readable bytes", count);
+    output("nonblocking", ioctlsocket(s, FIONBIO, &mode));
+}
+
 static void registration(SOCKET s) {
     HWND w = CreateWindowA("STATIC", "test", WS_POPUP, 0, 0, 80, 60,
                            NULL, NULL, GetModuleHandleA(NULL), NULL);
@@ -56,6 +81,7 @@ void start(void) {
         output("explicit fits", a > 0 && a < 65535);
         output("default fits", b > 0 && b < 65535);
         check_type(a);
+        idle(a);
         registration(a);
         output("close first", closesocket(a));
         output("nonfinal cleanup", WSACleanup());

@@ -34,6 +34,15 @@ PeekMessage found no notification after the short wait. Switching to
 blocking mode failed with 10022 until cancellation. After closing one
 socket and calling WSACleanup once, the second socket remained usable.
 
+On the idle stream, a two-byte SO_TYPE request with an allocated int
+returned 10014 and left the value and length alone. The following
+queries returned SO_ERROR 0 and SO_KEEPALIVE 0. Enabling keepalive
+succeeded and the next query returned 8. FIONREAD replaced 42 with
+zero. Setting FIONBIO to 1 succeeded.
+
+The shared limit of 1024 sockets across processes is emulator resource
+policy. The probe makes no claim about exhaustion on Windows 98.
+
 For final cleanup, see Microsoft Learn,
 [WSACleanup, Remarks](https://learn.microsoft.com/en-us/windows/win32/api/winsock2/nf-winsock2-wsacleanup).
 Only the last matching cleanup releases the process's remaining

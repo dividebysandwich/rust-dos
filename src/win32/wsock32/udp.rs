@@ -56,6 +56,7 @@ const IPPROTO_IP: u32 = 0;
 const IPPROTO_TCP: u32 = 6;
 const SO_DEBUG: u32 = 0x0001;
 const SO_REUSEADDR: u32 = 0x0004;
+const SO_KEEPALIVE: u32 = 0x0008;
 const SO_DONTROUTE: u32 = 0x0010;
 const SO_BROADCAST: u32 = 0x0020;
 const SO_SNDBUF: u32 = 0x1001;
@@ -74,8 +75,8 @@ const IP_MULTICAST_TTL: u32 = 3;
 const IP_MULTICAST_LOOP: u32 = 4;
 const IP_TTL: u32 = 7;
 
-/// The sockets all processes may have open at once here. Windows 98
-/// says 32767 in WSAStartup's iMaxSockets.
+/// Emulator resource policy across all processes and socket types.
+/// Windows 98 reports 32767 in WSAStartup's iMaxSockets.
 const MAX_SOCKETS: usize = 1024;
 /// SO_RCVBUF and SO_SNDBUF: 8192 until set. SO_RCVBUF takes at most
 /// 0xFF00 (7); SO_SNDBUF keeps any value (18d).
@@ -205,12 +206,14 @@ struct Stream {
     owner: u32,
     select: Select,
     nonblocking: bool,
+    keepalive: crate::savestate::Since<214, bool>,
 }
 
 crate::state_fields!(Stream {
     owner,
     select,
     nonblocking,
+    keepalive,
 });
 
 /// All processes' sockets, and the threads blocked in recv or select
@@ -1067,6 +1070,17 @@ fn set_option(cpu: &mut Cpu, args: &[u32], ws2: bool) -> Option<u32> {
         unreachable!()
     };
     if stream(cpu, id).is_some() {
+        if level == SOL_SOCKET && name == SO_KEEPALIVE {
+            if (size as i32) < 4 || !range(at, 4) {
+                return fail(cpu, WSAEFAULT);
+            }
+            let value = cpu.bus.guest_read_32(at);
+            if cpu.bus.guest_faulted() {
+                return None;
+            }
+            *stream(cpu, id)?.keepalive = value != 0;
+            return Some(0);
+        }
         // The unknown level used by Space Empires IV gives WSAEINVAL
         // (probe-winsock-stream), as it does for datagram sockets.
         return fail(cpu, option(level, name, ws2).err().unwrap_or(WSAENOPROTOOPT));
@@ -1160,11 +1174,16 @@ fn get_option(cpu: &mut Cpu, args: &[u32], ws2: bool) -> Option<u32> {
     let &[id, level, name, at, len_at] = args else {
         unreachable!()
     };
-    if stream(cpu, id).is_some() {
-        if level == SOL_SOCKET && name == SO_TYPE {
-            return write_option(cpu, at, len_at, SOCK_STREAM);
-        }
-        return fail(cpu, WSAENOPROTOOPT);
+    if let Some(s) = stream(cpu, id) {
+        // An idle handle has no pending error. Windows reports the
+        // option bit itself when keepalive is enabled.
+        let value = match (level, name) {
+            (SOL_SOCKET, SO_TYPE) => SOCK_STREAM,
+            (SOL_SOCKET, SO_ERROR) => 0,
+            (SOL_SOCKET, SO_KEEPALIVE) => u32::from(*s.keepalive) * SO_KEEPALIVE,
+            _ => return fail(cpu, WSAENOPROTOOPT),
+        };
+        return write_option(cpu, at, len_at, value);
     }
     let socket = socket!(cpu, id);
     if ws2 && level == SOL_SOCKET && name == SO_PROTOCOL_INFOA {
@@ -1217,7 +1236,7 @@ pub(in crate::win32) fn ioctl(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let &[id, cmd, at] = args else { unreachable!() };
     poll(cpu);
     let (selected, first) = if let Some(s) = stream(cpu, id) {
-        if cmd != FIONBIO {
+        if cmd != FIONBIO && cmd != FIONREAD {
             return fail(cpu, WSAEOPNOTSUPP);
         }
         (s.select.mask != 0, 0)
@@ -1919,9 +1938,36 @@ mod tests {
         poll(&mut cpu);
         assert!(cpu.bus.win32.user.queue_mut(tid).posted.is_empty());
 
+        // Version 213 ended each stream record after nonblocking.
+        let table = sockets(&mut cpu);
+        let mut old = Writer::new();
+        old.section(b"W32 ", 213, |w| {
+            table.list.save(w);
+            table.waits.save(w);
+            table.next_port.save(w);
+            table.binds.save(w);
+            table.address.save(w);
+            table.streams.len().save(w);
+            let s = &table.streams[&id];
+            id.save(w);
+            s.owner.save(w);
+            s.select.save(w);
+            s.nonblocking.save(w);
+        });
+        let mut section = Reader::new(&old.buf).section(b"W32 ", 213).unwrap();
+        let mut loaded = Sockets::default();
+        loaded.load(&mut section).unwrap();
+        assert!(section.is_empty());
+        *table = loaded;
+        assert_eq!(option(&mut cpu, id, SOL_SOCKET, SO_ERROR), Ok(0));
+        assert_eq!(option(&mut cpu, id, SOL_SOCKET, SO_KEEPALIVE), Ok(0));
+        assert_eq!(set(&mut cpu, id, SOL_SOCKET, SO_KEEPALIVE, 1), Ok(()));
+        cpu.bus.guest_write_32(COUNT, 42);
+        assert_eq!(ioctl(&mut cpu, &[id, FIONREAD, COUNT]), Some(0));
+        assert_eq!(cpu.bus.guest_read_32(COUNT), 0);
         let mut w = Writer::new();
-        w.section(b"W32 ", 213, |w| sockets(&mut cpu).save(w));
-        let mut section = Reader::new(&w.buf).section(b"W32 ", 213).unwrap();
+        w.section(b"W32 ", 214, |w| sockets(&mut cpu).save(w));
+        let mut section = Reader::new(&w.buf).section(b"W32 ", 214).unwrap();
         let mut loaded = Sockets::default();
         loaded.load(&mut section).unwrap();
         assert!(section.is_empty());
@@ -1933,6 +1979,7 @@ mod tests {
         assert_eq!(s.select.window, window);
         assert_eq!(s.select.message, 0x465);
         assert_eq!(s.select.mask, 0x3f);
+        assert_eq!(option(&mut cpu, id, SOL_SOCKET, SO_KEEPALIVE), Ok(8));
         assert_eq!(option(&mut cpu, id, SOL_SOCKET, SO_TYPE), Ok(SOCK_STREAM));
         poll(&mut cpu);
         assert!(cpu.bus.win32.user.queue_mut(tid).posted.is_empty());
@@ -1954,7 +2001,7 @@ mod tests {
             table.binds.save(w);
             table.address.save(w);
         });
-        let mut section = Reader::new(&w.buf).section_of(b"W32 ", &[212, 213]).unwrap();
+        let mut section = Reader::new(&w.buf).section_of(b"W32 ", &[212, 213, 214]).unwrap();
         let mut loaded = Sockets::default();
         loaded.load(&mut section).unwrap();
         assert!(section.is_empty());
