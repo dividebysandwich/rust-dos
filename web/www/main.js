@@ -2003,9 +2003,9 @@ async function copyZipToC(url, files) {
     toast(`${whereOnC(paths)} has the archive's files already`);
   }
   if (plan.kept.length) {
-    const count = plan.kept.length === 1 ? 'a file' : `${plan.kept.length} files`;
-    const more = plan.kept.length > 1 ? ` and ${plan.kept.length - 1} more` : '';
-    toast(`Kept ${count} on C: that differ from the archive's, as changed since: C:\\${paths[plan.kept[0]]}${more}`);
+    const one = plan.kept.length === 1;
+    const more = one ? '' : ` and ${plan.kept.length - 1} more files`;
+    toast(`Kept C:\\${paths[plan.kept[0]]}${more} as ${one ? 'it is: it' : 'they are: they'} changed on C: after the archive was copied`);
   }
   // The record's entries are saved with the pieces of C: that hold the
   // files, in one transaction.
