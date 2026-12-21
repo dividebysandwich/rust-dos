@@ -6990,12 +6990,6 @@ CDC_dtor
 CWnd_GetDlgCtrlID
 CString_FindChar
 CDC_SelectObject
-CRect_NormalizeRect
-CDC_SaveDC
-CDC_RestoreDC
-CBrush_ctor
-BrushClass
-DeleteBrush
 
 MODULE KERNEL
 CallReturn16
@@ -8779,4 +8773,3 @@ ArchiveExceptionTable 304
 CDynLinkLibrary_class 40
 DynLinkData 128
 CUIntArray_class 40
-CBrush_class 40
