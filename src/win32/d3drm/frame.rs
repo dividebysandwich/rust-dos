@@ -35,14 +35,7 @@ const FRAME3: Guid = Guid::new(
     0x11d1,
     [0x91, 0xf9, 0, 0, 0xf8, 0x75, 0x8e, 0x66],
 );
-const OBJECT: Guid = original(0xeb16cb00);
 const VISUAL: Guid = original(0xeb16cb04);
-const OBJECT2: Guid = Guid::new(
-    0x4516ec7c,
-    0x8f20,
-    0x11d0,
-    [0x9b, 0x6d, 0, 0, 0xc0, 0x78, 0x1b, 0xc3],
-);
 
 // Every frame holds its creating root's first interface. The first
 // live frame also takes one shared reference that lasts until the
@@ -70,7 +63,7 @@ fn drop_owner(cpu: &mut Cpu, first: u32) {
     super::release(cpu, &[first]);
 }
 
-fn object(cpu: &mut Cpu, this: u32) -> Option<(usize, u32)> {
+pub(super) fn object(cpu: &mut Cpu, this: u32) -> Option<(usize, u32)> {
     let (vt, id) = com::interface_of(cpu, dll_index(), this)?;
     (vt >= FIRST && vt < FIRST + VIEWS as usize).then_some((vt, id))
 }
@@ -123,10 +116,10 @@ pub(super) fn query(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         return Some(D3DRMERR_BADVALUE);
     };
     let index = match iid {
-        FRAME | OBJECT | VISUAL => 0,
+        FRAME | super::OBJECT | VISUAL => 0,
         FRAME2 => 1,
         FRAME3 => 2,
-        OBJECT2 => 3,
+        super::OBJECT2 => 3,
         com::IID_IUNKNOWN => 4,
         // Unlike the root, a frame leaves the output untouched.
         _ => return Some(com::CLASS_E_CLASSNOTAVAILABLE),

@@ -658,6 +658,12 @@ pub fn parse(text: &str, base_dir: &Path, home: Option<&Path>) -> Config {
                             Ok(mb) if (16..=4096).contains(&mb) => config.rewind_memory = Some(mb),
                             _ => warn(format!("invalid rewind_memory '{}' (16 to 4096 MB)", value)),
                         },
+                        "rewind_interval" => match value.parse::<f64>() {
+                            Ok(secs) if (0.25..=60.0).contains(&secs) => {
+                                config.rewind_interval = Some((secs * 1000.0).round() as u32)
+                            }
+                            _ => warn(format!("invalid rewind_interval '{}' (0.25 to 60 seconds)", value)),
+                        },
                         "keyboard_layout" => match LayoutSetting::parse(value) {
                             Some(layout) => config.keyboard_layout = Some(layout),
                             None => warn(format!("invalid keyboard_layout '{}' (auto or a KEYB code such as us, gr, fr)", value)),

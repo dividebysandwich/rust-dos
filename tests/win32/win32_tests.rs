@@ -22789,7 +22789,9 @@ fn avi_stream_open_from_file_gives_a_files_stream() {
         a.call(f("AVIStreamOpenFromFileA"))?;
         a.cmp(eax, 0x8004_406F_u32 as i32)?;
         bit_if_equal(a, 3)?;
-        a.cmp(dword_ptr(missing), 0)?;
+        // Windows 98 SE leaves the pointer alone when the file isn't
+        // there (data/avi-open-win98.md).
+        a.cmp(dword_ptr(missing), -1)?;
         bit_if_equal(a, 4)?;
         push_args(a, &[no_audio as i32, l.at(0) as i32, AUDS, 0, 0x20, 0])?;
         a.call(f("AVIStreamOpenFromFileA"))?;
@@ -33953,7 +33955,11 @@ fn wing32_makes_dib_bitmaps_and_blits_between_them() {
         ];
         call_pushing(a, f("WinGStretchBlt"), &stretch)?;
         keep(a)?;
-        expect(a, 0x130, 1)?;
+        // StretchBlt's answer, which WING32.DLL gives back: between two
+        // DIB sections a stretch one row taller gives the source's width,
+        // as "rule34 8-bit section to 8-bit section from 4x5: 4x6 4" shows
+        // (fixtures/probe-enh-metafile, results-new-win98se-86box.txt).
+        expect(a, 0x130, 4)?;
         for (row, value) in [(0, 0x0101_0101), (1, 0x0101_0101), (2, 0x0101_0101), (3, 0)] {
             a.mov(eax, dword_ptr(l.at(bits2)))?;
             a.mov(eax, dword_ptr(eax + 4 * row))?;

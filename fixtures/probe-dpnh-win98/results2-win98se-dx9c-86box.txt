@@ -1,0 +1,293 @@
+DirectX 4.09.00.0904
+[dpnhpast.dll: imports]
+modules before LoadLibraryA: dpnet.dll no; ole32.dll no; oleaut32.dll no; dplayx.dll no; wsock32.dll no; ws2_32.dll no; user32.dll no; advapi32.dll yes; winmm.dll no; rpcrt4.dll no; dpnhpast.dll no; dpnhupnp.dll no;
+LoadLibraryA not NULL
+modules after LoadLibraryA: dpnet.dll no; ole32.dll yes; oleaut32.dll no; dplayx.dll no; wsock32.dll no; ws2_32.dll no; user32.dll yes; advapi32.dll yes; winmm.dll yes; rpcrt4.dll no; dpnhpast.dll yes; dpnhupnp.dll no;
+import directory size 120, bound imports size 0, delay imports size 0
+import KERNEL32.dll: DuplicateHandle GetCurrentProcess CreateIoCompletionPort InterlockedDecrement PostQueuedCompletionStatus SetEvent FreeLibrary Sleep CloseHandle QueryPerformanceCounter GetTickCount GetCurrentProcessId GetSystemTimeAsFileTime GetModuleHandleA TerminateProcess IsBadWritePtr GetCurrentThreadId IsBadReadPtr InterlockedIncrement HeapAlloc DisableThreadLibraryCalls DeleteCriticalSection EnterCriticalSection LeaveCriticalSection LoadLibraryA GetProcAddress HeapFree GetProcessHeap GetVersionExA MultiByteToWideChar lstrlenA InitializeCriticalSection GetLastError WideCharToMultiByte
+import WINMM.dll: timeGetTime
+import ADVAPI32.dll: CryptAcquireContextA RegSetValueExA RegQueryValueExA RegDeleteKeyA RegDeleteValueA CryptGenRandom CryptReleaseContext RegOpenKeyExA RegCreateKeyExA RegCloseKey
+import msvcrt.dll: malloc _adjust_fdiv _initterm free wcslen srand swprintf _except_handler3
+import ole32.dll: StringFromGUID2
+FreeLibrary 1
+modules after FreeLibrary: dpnet.dll no; ole32.dll yes; oleaut32.dll no; dplayx.dll no; wsock32.dll no; ws2_32.dll no; user32.dll yes; advapi32.dll yes; winmm.dll no; rpcrt4.dll no; dpnhpast.dll no; dpnhupnp.dll no;
+exit code 00000000
+[dpnhpast.dll: class factory]
+DllGetClassObject(own, IID_IClassFactory): 00000000, factory not NULL
+factory QueryInterface(GUID_NULL): 80004002, NULL, left 0
+factory QueryInterface({154940B6-...}): 80004002, NULL, left 0
+factory QueryInterface({154940B7-...}): 80004002, NULL, left 0
+factory QueryInterface(IID_IUnknown): 00000000, not NULL (the factory), left 0
+  its Release: 1
+factory QueryInterface(IID_IClassFactory): 00000000, not NULL (the factory), left 0
+  its Release: 1
+factory QueryInterface(IID_IClassFactory2): 80004002, NULL, left 0
+factory QueryInterface(made-up): 80004002, NULL, left 0
+factory AddRef: 2
+factory Release: 1
+DllCanUnloadNow with the factory held: 00000000
+without CoInitialize:
+LockServer(TRUE): 800401F0 left 0
+DllCanUnloadNow after it: 00000000
+LockServer(TRUE) again: 800401F0
+LockServer(FALSE): 800401F0
+DllCanUnloadNow after it: 00000000
+LockServer(FALSE) again: 800401F0
+DllCanUnloadNow after it: 00000000
+LockServer(FALSE) a third time: 800401F0
+CreateInstance(outer, IID_IUnknown): 80040110, object untouched, outer's QueryInterface 0 AddRef 0 Release 0
+CreateInstance(outer, {154940B6-...}): 80040110, object untouched, outer's QueryInterface 0 AddRef 0 Release 0
+CreateInstance(outer, made-up): 80040110, object untouched, outer's QueryInterface 0 AddRef 0 Release 0
+DirectPlayNATHelpCreate: 00000000
+DllCanUnloadNow while an object lives: 00000001
+its Initialize(0): 00000000
+DllCanUnloadNow while an initialized object lives: 00000001
+its Close(0): 00000000
+its Release: 0
+DllCanUnloadNow after its Release: 00000000
+LoadLibraryA("ole32.dll"): not NULL
+CoCreateInstance(own CLSID, NULL, INPROC_SERVER, {154940B6-...}) before CoInitialize: 800401F0, object NULL
+CLSIDFromProgID("DirectPlayNATHelperPAST") before CoInitialize: 00000000, the helper's CLSID
+CoInitialize(NULL): 00000000
+with CoInitialize:
+LockServer(TRUE): 00000000 left 0
+DllCanUnloadNow after it: 00000000
+LockServer(TRUE) again: 00000000
+LockServer(FALSE): 00000000
+DllCanUnloadNow after it: 00000000
+LockServer(FALSE) again: 00000000
+DllCanUnloadNow after it: 00000000
+LockServer(FALSE) a third time: 00000000
+CoCreateInstance(own CLSID, NULL, INPROC_SERVER, {154940B6-...}) after CoInitialize: 00000000, object not NULL
+  its Release: 0
+CLSIDFromProgID("DirectPlayNATHelperPAST") after CoInitialize: 00000000, the helper's CLSID
+factory Release: 0
+DllCanUnloadNow after the factory's Release: 00000000
+CoUninitialize
+exit code 00000000
+[dpnhpast.dll: object]
+before Initialize:
+GetCaps(dwSize 0, flags 0): 80070057 left 0, 00000000 CCCCCCCC CCCCCCCC CCCCCCCC CCCCCCCC CCCCCCCC
+RegisterPorts: 8015F070, handle untouched
+GetRegisteredAddresses(made-up handle 1234h): 80070057 types CCCCCCCC lease CCCCCCCC
+DeregisterPorts(1234h): 80070057
+ExtendRegisteredPortsLease(1234h, 0): 80070057
+QueryAddress: 8015F070
+SetAlertEvent(event): 8015F070
+SetAlertIOCompletionPort(NULL): 80070057
+Initialize(80000000h): 8015F030
+Initialize(0): 00000000
+after Initialize:
+GetCaps(dwSize 0, flags 0): 80070057 left 0, 00000000 CCCCCCCC CCCCCCCC CCCCCCCC CCCCCCCC CCCCCCCC
+GetCaps(dwSize 16, flags 0): 80070057 left 0, 00000010 CCCCCCCC CCCCCCCC CCCCCCCC CCCCCCCC CCCCCCCC
+GetCaps(dwSize 24, flags 0): 80070057 left 0, 00000018 CCCCCCCC CCCCCCCC CCCCCCCC CCCCCCCC CCCCCCCC
+GetCaps(dwSize 20, flags 2): 8015F030 left 0, 00000014 CCCCCCCC CCCCCCCC CCCCCCCC CCCCCCCC CCCCCCCC
+GetCaps(dwSize 20, flags 80000000): 8015F030 left 0, 00000014 CCCCCCCC CCCCCCCC CCCCCCCC CCCCCCCC CCCCCCCC
+GetCaps(dwSize 20, flags 1) first: 00000000 left 0, 00000014 00000000 00000000 FFFFFFFF 000061A8 CCCCCCCC
+GetCaps(dwSize 20, flags 1) at once again: 00000000 left 0, 00000014 00000000 00000000 FFFFFFFF 00007F4C CCCCCCCC
+GetCaps(dwSize 20, flags 1) 2 s later: 00000000 left 0, 00000014 00000000 00000000 FFFFFFFF 0000EEF5 CCCCCCCC
+the interval went from 25000 to 61173
+GetCaps(dwSize 20, flags 0): 00000000 left 0, 00000014 00000000 00000000 FFFFFFFF 00013670 CCCCCCCC
+RegisterPorts(:2302): 00000000
+GetCaps(dwSize 20, flags 0) after one RegisterPorts: 00000000 left 0, 00000014 00000000 00000001 FFFFFFFF 00000390 CCCCCCCC
+RegisterPorts(:2303): 00000000, handles different, second minus first 0000005C, first's low byte 9C
+RegisterPorts(:2302) again: 00000000, handle the first's
+GetCaps(dwSize 20, flags 0) after three RegisterPorts: 00000000 left 0, 00000014 00000000 00000002 FFFFFFFF 0000035D CCCCCCCC
+RegisterPorts with 0 addresses: 80070057
+RegisterPorts with size 8: 80070057
+RegisterPorts with flags 80000000h: 8015F030
+RegisterPorts with lease 0: 80070057
+GetRegisteredAddresses(second): 8015F0A0 types 00000000 lease FFFFFFFF
+DeregisterPorts(first): 00000000
+GetCaps(dwSize 20, flags 0) after DeregisterPorts(first): 00000000 left 0, 00000014 00000000 00000002 FFFFFFFF 000002E6 CCCCCCCC
+ExtendRegisteredPortsLease(second, 0): 00000000
+DeregisterPorts(second, flags 80000000h): 8015F030
+QueryAddress: 8015F0A0
+SetAlertEvent(event): 00000000
+SetAlertEvent(another event): 80004005
+SetAlertEvent(event, flags 1): 8015F030
+the event is not set
+SetAlertIOCompletionPort(NULL): 80070057
+SetAlertIOCompletionPort(1234h, 1, 1): 80004005
+Close(80000000h): 8015F030
+Close(0): 00000000
+after Close:
+GetCaps(dwSize 20, flags 0): 8015F070 left 0, 00000014 CCCCCCCC CCCCCCCC CCCCCCCC CCCCCCCC CCCCCCCC
+DeregisterPorts(second): 80070057
+QueryAddress: 8015F070
+Initialize(0): 00000000
+GetCaps(dwSize 20, flags 0) after Initialize again: 00000000 left 0, 00000014 00000000 00000000 FFFFFFFF 00005F6C CCCCCCCC
+Close(0): 00000000
+Release: 0
+exit code 00000000
+[dpnhpast.dll: GetRegisteredAddresses(made-up handle 1234h), after Initialize but the last]
+80070057 left 0
+exit code 00000000
+[dpnhpast.dll: DeregisterPorts(made-up handle 1234h), after Initialize but the last]
+80070057 left 0
+exit code 00000000
+[dpnhpast.dll: ExtendRegisteredPortsLease(made-up handle 1234h, 0), after Initialize but the last]
+80070057 left 0
+exit code 00000000
+[dpnhpast.dll: QueryAddress(NULL, NULL, NULL, 0, 0), after Initialize but the last]
+80004003 left 0
+exit code 00000000
+[dpnhpast.dll: GetCaps(NULL, 0), after Initialize but the last]
+80004003 left 0
+exit code 00000000
+[dpnhpast.dll: RegisterPorts with a NULL handle pointer, after Initialize but the last]
+80004003 left 0
+exit code 00000000
+[dpnhpast.dll: GetRegisteredAddresses(its handle, NULL, NULL, NULL, NULL, 0), after Initialize but the last]
+8015F0C0 left 0
+exit code 00000000
+[dpnhpast.dll: GetCaps(NULL, 0) before Initialize, after Initialize but the last]
+80004003 left 0
+exit code 00000000
+[dpnhupnp.dll: imports]
+modules before LoadLibraryA: dpnet.dll no; ole32.dll no; oleaut32.dll no; dplayx.dll no; wsock32.dll no; ws2_32.dll no; user32.dll no; advapi32.dll yes; winmm.dll no; rpcrt4.dll no; dpnhpast.dll no; dpnhupnp.dll no;
+LoadLibraryA not NULL
+modules after LoadLibraryA: dpnet.dll no; ole32.dll yes; oleaut32.dll no; dplayx.dll no; wsock32.dll no; ws2_32.dll no; user32.dll yes; advapi32.dll yes; winmm.dll yes; rpcrt4.dll no; dpnhpast.dll no; dpnhupnp.dll yes;
+import directory size 140, bound imports size 0, delay imports size 0
+import KERNEL32.dll: GetCurrentThreadId ReleaseSemaphore OpenEventA IsBadWritePtr DuplicateHandle GetCurrentProcess CreateIoCompletionPort GetModuleFileNameA Sleep InterlockedDecrement PostQueuedCompletionStatus SetEvent CreateEventA FreeLibrary GetVersionExA QueryPerformanceCounter GetTickCount GetCurrentProcessId GetSystemTimeAsFileTime GetModuleHandleA TerminateProcess GetProcessHeap HeapFree GetProcAddress LoadLibraryA WaitForSingleObject CloseHandle CreateSemaphoreA IsBadReadPtr LeaveCriticalSection EnterCriticalSection MultiByteToWideChar InterlockedIncrement DisableThreadLibraryCalls DeleteCriticalSection WideCharToMultiByte GetLastError InitializeCriticalSection lstrlenA HeapAlloc
+import USER32.dll: wsprintfA
+import WINMM.dll: timeGetTime
+import ADVAPI32.dll: CryptReleaseContext RegQueryValueExA RegSetValueExA RegEnumValueA RegCloseKey RegDeleteValueA RegOpenKeyExA RegCreateKeyExA CryptAcquireContextA CryptGenRandom RegDeleteKeyA
+import ole32.dll: CoInitializeEx CoUninitialize StringFromGUID2 CoTaskMemFree CoCreateInstance CoSetProxyBlanket
+import msvcrt.dll: _initterm _adjust_fdiv malloc free wcslen _stricmp _strnicmp atoi strncpy swprintf srand _except_handler3 strstr strtok strchr _splitpath
+FreeLibrary 1
+modules after FreeLibrary: dpnet.dll no; ole32.dll yes; oleaut32.dll no; dplayx.dll no; wsock32.dll no; ws2_32.dll no; user32.dll yes; advapi32.dll yes; winmm.dll no; rpcrt4.dll no; dpnhpast.dll no; dpnhupnp.dll no;
+exit code 00000000
+[dpnhupnp.dll: class factory]
+DllGetClassObject(own, IID_IClassFactory): 00000000, factory not NULL
+factory QueryInterface(GUID_NULL): 80004002, NULL, left 0
+factory QueryInterface({154940B6-...}): 80004002, NULL, left 0
+factory QueryInterface({154940B7-...}): 80004002, NULL, left 0
+factory QueryInterface(IID_IUnknown): 00000000, not NULL (the factory), left 0
+  its Release: 1
+factory QueryInterface(IID_IClassFactory): 00000000, not NULL (the factory), left 0
+  its Release: 1
+factory QueryInterface(IID_IClassFactory2): 80004002, NULL, left 0
+factory QueryInterface(made-up): 80004002, NULL, left 0
+factory AddRef: 2
+factory Release: 1
+DllCanUnloadNow with the factory held: 00000000
+without CoInitialize:
+LockServer(TRUE): 800401F0 left 0
+DllCanUnloadNow after it: 00000000
+LockServer(TRUE) again: 800401F0
+LockServer(FALSE): 800401F0
+DllCanUnloadNow after it: 00000000
+LockServer(FALSE) again: 800401F0
+DllCanUnloadNow after it: 00000000
+LockServer(FALSE) a third time: 800401F0
+CreateInstance(outer, IID_IUnknown): 80040110, object untouched, outer's QueryInterface 0 AddRef 0 Release 0
+CreateInstance(outer, {154940B6-...}): 80040110, object untouched, outer's QueryInterface 0 AddRef 0 Release 0
+CreateInstance(outer, made-up): 80040110, object untouched, outer's QueryInterface 0 AddRef 0 Release 0
+DirectPlayNATHelpCreate: 00000000
+DllCanUnloadNow while an object lives: 00000001
+its Initialize(0): 00000000
+DllCanUnloadNow while an initialized object lives: 00000001
+its Close(0): 00000000
+its Release: 0
+DllCanUnloadNow after its Release: 00000000
+LoadLibraryA("ole32.dll"): not NULL
+CoCreateInstance(own CLSID, NULL, INPROC_SERVER, {154940B6-...}) before CoInitialize: 800401F0, object NULL
+CLSIDFromProgID("DirectPlayNATHelperUPnP") before CoInitialize: 00000000, the helper's CLSID
+CoInitialize(NULL): 00000000
+with CoInitialize:
+LockServer(TRUE): 00000000 left 0
+DllCanUnloadNow after it: 00000000
+LockServer(TRUE) again: 00000000
+LockServer(FALSE): 00000000
+DllCanUnloadNow after it: 00000000
+LockServer(FALSE) again: 00000000
+DllCanUnloadNow after it: 00000000
+LockServer(FALSE) a third time: 00000000
+CoCreateInstance(own CLSID, NULL, INPROC_SERVER, {154940B6-...}) after CoInitialize: 00000000, object not NULL
+  its Release: 0
+CLSIDFromProgID("DirectPlayNATHelperUPnP") after CoInitialize: 00000000, the helper's CLSID
+factory Release: 0
+DllCanUnloadNow after the factory's Release: 00000000
+CoUninitialize
+exit code 00000000
+[dpnhupnp.dll: object]
+before Initialize:
+GetCaps(dwSize 0, flags 0): 80070057 left 0, 00000000 CCCCCCCC CCCCCCCC CCCCCCCC CCCCCCCC CCCCCCCC
+RegisterPorts: 8015F070, handle untouched
+GetRegisteredAddresses(made-up handle 1234h): 80070057 types CCCCCCCC lease CCCCCCCC
+DeregisterPorts(1234h): 80070057
+ExtendRegisteredPortsLease(1234h, 0): 80070057
+QueryAddress: 8015F070
+SetAlertEvent(event): 8015F070
+SetAlertIOCompletionPort(NULL): 80070057
+Initialize(80000000h): 8015F030
+Initialize(0): 00000000
+after Initialize:
+GetCaps(dwSize 0, flags 0): 80070057 left 0, 00000000 CCCCCCCC CCCCCCCC CCCCCCCC CCCCCCCC CCCCCCCC
+GetCaps(dwSize 16, flags 0): 80070057 left 0, 00000010 CCCCCCCC CCCCCCCC CCCCCCCC CCCCCCCC CCCCCCCC
+GetCaps(dwSize 24, flags 0): 80070057 left 0, 00000018 CCCCCCCC CCCCCCCC CCCCCCCC CCCCCCCC CCCCCCCC
+GetCaps(dwSize 20, flags 2): 8015F030 left 0, 00000014 CCCCCCCC CCCCCCCC CCCCCCCC CCCCCCCC CCCCCCCC
+GetCaps(dwSize 20, flags 80000000): 8015F030 left 0, 00000014 CCCCCCCC CCCCCCCC CCCCCCCC CCCCCCCC CCCCCCCC
+GetCaps(dwSize 20, flags 1) first: 00000000 left 0, 00000014 00000000 00000000 FFFFFFFF 0000618F CCCCCCCC
+GetCaps(dwSize 20, flags 1) at once again: 00000000 left 0, 00000014 00000000 00000000 FFFFFFFF 00008D62 CCCCCCCC
+GetCaps(dwSize 20, flags 1) 2 s later: 00000000 left 0, 00000014 00000000 00000000 FFFFFFFF 0000C61E CCCCCCCC
+the interval went from 24975 to 50718
+GetCaps(dwSize 20, flags 0): 00000000 left 0, 00000014 00000000 00000000 FFFFFFFF 000130A4 CCCCCCCC
+RegisterPorts(:2302): 00000000
+GetCaps(dwSize 20, flags 0) after one RegisterPorts: 00000000 left 0, 00000014 00000000 00000001 FFFFFFFF 0000037F CCCCCCCC
+RegisterPorts(:2303): 00000000, handles different, second minus first 0000004C, first's low byte A8
+RegisterPorts(:2302) again: 00000000, handle the first's
+GetCaps(dwSize 20, flags 0) after three RegisterPorts: 00000000 left 0, 00000014 00000000 00000002 FFFFFFFF 0000034D CCCCCCCC
+RegisterPorts with 0 addresses: 80070057
+RegisterPorts with size 8: 80070057
+RegisterPorts with flags 80000000h: 8015F030
+RegisterPorts with lease 0: 80070057
+GetRegisteredAddresses(second): 8015F0A0 types 00000000 lease FFFFFFFF
+DeregisterPorts(first): 00000000
+GetCaps(dwSize 20, flags 0) after DeregisterPorts(first): 00000000 left 0, 00000014 00000000 00000002 FFFFFFFF 000002D6 CCCCCCCC
+ExtendRegisteredPortsLease(second, 0): 00000000
+DeregisterPorts(second, flags 80000000h): 8015F030
+QueryAddress: 8015F0A0
+SetAlertEvent(event): 00000000
+SetAlertEvent(another event): 80004005
+SetAlertEvent(event, flags 1): 8015F030
+the event is not set
+SetAlertIOCompletionPort(NULL): 80070057
+SetAlertIOCompletionPort(1234h, 1, 1): 80004005
+Close(80000000h): 8015F030
+Close(0): 00000000
+after Close:
+GetCaps(dwSize 20, flags 0): 8015F070 left 0, 00000014 CCCCCCCC CCCCCCCC CCCCCCCC CCCCCCCC CCCCCCCC
+DeregisterPorts(second): 80070057
+QueryAddress: 8015F070
+Initialize(0): 00000000
+GetCaps(dwSize 20, flags 0) after Initialize again: 00000000 left 0, 00000014 00000000 00000000 FFFFFFFF 00005F42 CCCCCCCC
+Close(0): 00000000
+Release: 0
+exit code 00000000
+[dpnhupnp.dll: GetRegisteredAddresses(made-up handle 1234h), after Initialize but the last]
+80070057 left 0
+exit code 00000000
+[dpnhupnp.dll: DeregisterPorts(made-up handle 1234h), after Initialize but the last]
+80070057 left 0
+exit code 00000000
+[dpnhupnp.dll: ExtendRegisteredPortsLease(made-up handle 1234h, 0), after Initialize but the last]
+80070057 left 0
+exit code 00000000
+[dpnhupnp.dll: QueryAddress(NULL, NULL, NULL, 0, 0), after Initialize but the last]
+80004003 left 0
+exit code 00000000
+[dpnhupnp.dll: GetCaps(NULL, 0), after Initialize but the last]
+80004003 left 0
+exit code 00000000
+[dpnhupnp.dll: RegisterPorts with a NULL handle pointer, after Initialize but the last]
+80004003 left 0
+exit code 00000000
+[dpnhupnp.dll: GetRegisteredAddresses(its handle, NULL, NULL, NULL, NULL, 0), after Initialize but the last]
+8015F0C0 left 0
+exit code 00000000
+[dpnhupnp.dll: GetCaps(NULL, 0) before Initialize, after Initialize but the last]
+80004003 left 0
+exit code 00000000
+done

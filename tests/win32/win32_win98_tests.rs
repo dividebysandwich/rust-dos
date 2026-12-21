@@ -135,6 +135,25 @@ fn printed(cpu: &Cpu) -> String {
 
 use WindowsVersion::{Win95, Win98, Win98Se};
 
+/// Check StackBase minus ESP as measured by probe-win98-entry-stack
+/// on Windows 98 SE. Also check that our existing return address still
+/// works. Earlier versions keep their old layout.
+#[test]
+fn process_entry_leaves_the_windows_98_se_startup_frame() {
+    for (version, distance) in [(Win98Se, 452), (Win98, 4), (Win95, 4)] {
+        let exe = program(&[], &[0], |a, _| {
+            a.mov(eax, dword_ptr(4).fs())?;
+            a.sub(eax, esp)?;
+            a.cmp(eax, distance)?;
+            a.sete(al)?;
+            a.movzx(eax, al)?;
+            a.imul_3(eax, eax, 37)?;
+            a.ret()
+        });
+        assert_eq!(run(version, "entry_frame", exe).0, 37);
+    }
+}
+
 /// A program that ends with GetVersion's value shifted right by `shift`.
 fn get_version(shift: u32) -> Vec<u8> {
     let imports: &[(&str, &[&str])] = &[("KERNEL32.DLL", &["GetVersion"])];
@@ -6433,4 +6452,81 @@ fn iphlpapi_releases_its_own_module_but_keeps_network_modules_and_the_crt_filter
     });
     let (code, text) = run(Win98Se, "iphlpapi_release", exe);
     assert_eq!(code, 42, "{text}");
+}
+
+/// A fiber gets its own stack and callback parameter, while the
+/// thread's last error survives switching back (probe-win98-fibers).
+#[test]
+fn fibers_resume_on_their_own_stack_and_share_the_threads_last_error() {
+    let names: &[&str] = &[
+        "ConvertThreadToFiber",
+        "CreateFiber",
+        "SwitchToFiber",
+        "DeleteFiber",
+        "SetLastError",
+        "GetLastError",
+        "ExitProcess",
+    ];
+    let image = program(&[("KERNEL32.DLL", names)], &[0; 8], |a, l| {
+        let f = |name: &str| l.import(names.iter().position(|n| *n == name).unwrap());
+        let mut fail = a.create_label();
+        let mut create = a.create_label();
+        let current = dword_ptr(0x10u64).fs();
+        a.push(71)?;
+        a.call(f("ConvertThreadToFiber"))?;
+        a.mov(dword_ptr(l.at(0)), eax)?;
+        a.cmp(eax, current)?;
+        a.jne(fail)?;
+        a.cmp(dword_ptr(eax), 71)?;
+        a.jne(fail)?;
+        a.mov(edi, esp)?;
+        a.mov(esi, dword_ptr(4u64).fs())?;
+        a.push(73)?;
+        // CALL pushes the start address for CreateFiber.
+        a.call(create)?;
+        a.cmp(dword_ptr(esp + 4), 73)?;
+        a.jne(fail)?;
+        a.mov(eax, current)?;
+        a.cmp(dword_ptr(eax), 73)?;
+        a.jne(fail)?;
+        a.mov(esi, dword_ptr(4u64).fs())?;
+        a.mov(edi, esp)?;
+        a.push(27)?;
+        a.call(f("SetLastError"))?;
+        for _ in 0..2 {
+            a.push(dword_ptr(l.at(0)))?;
+            a.call(f("SwitchToFiber"))?;
+            a.cmp(esp, edi)?;
+            a.jne(fail)?;
+            a.cmp(esi, dword_ptr(4u64).fs())?;
+            a.jne(fail)?;
+            a.inc(dword_ptr(l.at(4)))?;
+        }
+        a.set_label(&mut fail)?;
+        a.push(1)?;
+        a.call(f("ExitProcess"))?;
+        a.set_label(&mut create)?;
+        a.push(0)?;
+        a.call(f("CreateFiber"))?;
+        a.mov(ebx, eax)?;
+        for _ in 0..2 {
+            a.push(ebx)?;
+            a.call(f("SwitchToFiber"))?;
+            a.cmp(esp, edi)?;
+            a.jne(fail)?;
+            a.cmp(esi, dword_ptr(4u64).fs())?;
+            a.jne(fail)?;
+            a.call(f("GetLastError"))?;
+            a.cmp(eax, 27)?;
+            a.jne(fail)?;
+        }
+        a.cmp(dword_ptr(l.at(4)), 1)?;
+        a.jne(fail)?;
+        a.push(ebx)?;
+        a.call(f("DeleteFiber"))?;
+        a.push(0)?;
+        a.call(f("ExitProcess"))
+    });
+    let (code, text) = run(Win98Se, "fibers", image);
+    assert_eq!(code, 0, "{text}");
 }

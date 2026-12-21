@@ -798,7 +798,7 @@ pub fn create(
     tnl: bool,
     model: u32,
 ) -> u32 {
-    let Some((_, target)) = super::super::this(cpu, target_iface) else {
+    let Some((view, target)) = super::super::this(cpu, target_iface) else {
         return DDERR_INVALIDPARAMS;
     };
     let offer = match model {
@@ -833,9 +833,21 @@ pub fn create(
         device: Some(device),
         ..D3dObject::default()
     };
+    // Even on failure, add runs the destructor, which drops the
+    // target. Take our own reference before giving out the device.
+    super::super::add_ref(cpu, target_iface);
     match super::add(cpu, dd, object, vtable, out) {
-        Ok(_) => {
-            super::super::add_ref(cpu, target_iface);
+        Ok(id) => {
+            // A HAL or RGB device queried on Surface1 shares its
+            // creator's count. The hold above covers the first
+            // reference. See probe-d3d-surface-device.
+            if version == 1
+                && view == V_SURFACE1
+                && matches!(model, 0 | super::hal::software::MODEL_RGB)
+                && let Some(object) = state(cpu).object_mut(id)
+            {
+                object.creator = target_iface;
+            }
             if model == 0 {
                 super::hal::created(cpu, dd);
             }
@@ -849,7 +861,14 @@ pub fn create(
 /// viewports.
 pub fn destroyed(cpu: &mut Cpu, id: u32, d: Device) {
     let mut held: Vec<u32> = d.textures.iter().copied().filter(|&t| t != 0).collect();
-    held.push(d.target_iface);
+    // A surface-created device drops the target with each Release,
+    // including the last. Older objects without a creator keep the
+    // original single hold until destruction.
+    if d.target_iface != 0
+        && (d.version != 1 || state(cpu).object(id).is_none_or(|o| o.creator == 0))
+    {
+        held.push(d.target_iface);
+    }
     held.extend(d.viewports.iter().map(|v| v.1));
     if d.current.1 != 0 {
         held.push(d.current.1);
@@ -873,6 +892,14 @@ pub fn forget_handles(cpu: &mut Cpu, kind: u32, object: u32) {
         let Some(d) = o.d3d.as_mut().and_then(|d| d.device.as_mut()) else {
             continue;
         };
+        // Built-in DirectDraw tears down a whole flip chain when
+        // its root goes. Stop forwarding references to a destroyed
+        // child before its slot or interface address can be reused.
+        if kind == HANDLE_TEXTURE && d.version == 1 && o.creator != 0 && d.target == object {
+            o.creator = 0;
+            d.target = 0;
+            d.target_iface = 0;
+        }
         for h in d.handles.iter_mut() {
             if h.kind == kind && h.object == object {
                 *h = Handle::default();

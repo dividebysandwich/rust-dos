@@ -114,6 +114,8 @@ const CYCLES_AUTO: u32 = u32::MAX;
 const AUTO_FPS: [u32; 13] = [AUTO_FPS_AUTO, 20, 24, 25, 30, 35, 40, 50, 60, 70, 75, 120, 144];
 const AUTO_FPS_AUTO: u32 = 0;
 const REWIND_MEMORY: [usize; 7] = [64, 128, 256, 512, 1024, 2048, 4096];
+/// The emulated time between rewind's states, in ms.
+const REWIND_INTERVAL: [u32; 4] = [500, 1000, 2000, 5000];
 
 /// The memory sizes the slider steps through, as far as the CPU takes
 /// (`CpuModel::max_memsize`).
@@ -458,6 +460,7 @@ impl Item {
             RecordShader => on_off(|s, on| s.record_shader = on),
             AutoBusyOs => on_off(|s, on| s.auto_busy_os = on),
             RewindMemory => each(s, REWIND_MEMORY, |s, mb| s.rewind_memory = mb),
+            RewindInterval => each(s, REWIND_INTERVAL, |s, ms| s.rewind_interval_ms = ms),
             SbType => {
                 // A model, or none: the Game Blaster (true) or no card.
                 let models = [
@@ -626,6 +629,9 @@ impl Item {
                 s.auto_fps = (next != AUTO_FPS_AUTO).then_some(next);
             }
             RewindMemory => s.rewind_memory = step_number(&REWIND_MEMORY, s.rewind_memory, dir),
+            RewindInterval => {
+                s.rewind_interval_ms = step_number(&REWIND_INTERVAL, s.rewind_interval_ms, dir)
+            }
             CrtCurvature => s.crt.curvature = step_units(s.crt.curvature, dir, 10, MAX_AMOUNT),
             CrtGlow => s.crt.glow = step_units(s.crt.glow, dir, 10, MAX_AMOUNT),
             VrScreenGlow => {

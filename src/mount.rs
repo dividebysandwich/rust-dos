@@ -821,7 +821,7 @@ mod tests {
 
     /// A scratch folder with these empty files in it.
     fn scratch(name: &str, files: &[&str]) -> PathBuf {
-        let dir = PathBuf::from("target/test_mount").join(name);
+        let dir = crate::test_dir::path("mount").join(name);
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         for file in files {

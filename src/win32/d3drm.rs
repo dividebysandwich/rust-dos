@@ -10,9 +10,14 @@
 //! are written, and compute as Wine's d3drm does, in single precision.
 //! Direct3DRMCreate supplies all three Retained Mode interfaces.
 //! Frames support identity, lifetime, parent and scene queries.
+//! Devices wrap immediate-mode interfaces, report target dimensions
+//! and keep their own quality settings.
+//! Viewports report their geometry, camera and device.
 //! Other slots report missing calls through `super::not_written`.
 
+mod device;
 mod frame;
+mod viewport;
 
 use super::com::{self, CLASS_E_CLASSNOTAVAILABLE, E_NOTIMPL, E_OUTOFMEMORY, Guid};
 use super::stubs::{Api, Conv, Dll, Var, Vtable};
@@ -109,7 +114,7 @@ static APIS: &[Api] = &[
         5,
         rm_create_device_from_surface,
     ),
-    method("D3DRM_CreateDeviceFromD3D", 4, rm_create_device_from_d3d),
+    method("D3DRM_CreateDeviceFromD3D", 4, device::create),
     method(
         "D3DRM_CreateDeviceFromClipper",
         6,
@@ -121,7 +126,7 @@ static APIS: &[Api] = &[
         rm_create_texture_from_surface,
     ),
     method("D3DRM_CreateShadow", 10, rm_create_shadow),
-    method("D3DRM_CreateViewport", 8, rm_create_viewport),
+    method("D3DRM_CreateViewport", 8, viewport::create),
     method("D3DRM_CreateWrap", 17, rm_create_wrap),
     method("D3DRM_CreateUserVisual", 4, rm_create_user_visual),
     method("D3DRM_LoadTexture", 3, rm_load_texture),
@@ -264,6 +269,95 @@ static APIS: &[Api] = &[
     missing!("Object2_SetClientData", 4),
     missing!("Object2_SetName", 2),
     missing!("Object2_GetAge", 3),
+    method("Device_QueryInterface", 3, device::query),
+    method("Device_AddRef", 1, device::add),
+    method("Device_Release", 1, device::release),
+    missing!("Device_Clone", 4),
+    missing!("Device_AddDestroyCallback", 3),
+    missing!("Device_DeleteDestroyCallback", 3),
+    missing!("Device_SetAppData", 2),
+    missing!("Device_GetAppData", 1),
+    missing!("Device_SetName", 2),
+    missing!("Device_GetName", 3),
+    missing!("Device_GetClassName", 3),
+    missing!("Device_Init", 3),
+    missing!("Device_InitFromD3D", 3),
+    missing!("Device_InitFromClipper", 5),
+    missing!("Device_Update", 1),
+    missing!("Device_AddUpdateCallback", 3),
+    missing!("Device_DeleteUpdateCallback", 3),
+    missing!("Device_SetBufferCount", 2),
+    missing!("Device_GetBufferCount", 1),
+    method("Device_SetDither", 2, device::set_dither),
+    method("Device_SetShades", 2, device::set_shades),
+    method("Device_SetQuality", 2, device::set_quality),
+    method("Device_SetTextureQuality", 2, device::set_texture_quality),
+    missing!("Device_GetViewports", 2),
+    method("Device_GetDither", 1, device::dither),
+    method("Device_GetShades", 1, device::shades),
+    method("Device_GetHeight", 1, device::height),
+    method("Device_GetWidth", 1, device::width),
+    missing!("Device_GetTrianglesDrawn", 1),
+    missing!("Device_GetWireframeOptions", 1),
+    method("Device_GetQuality", 1, device::quality),
+    missing!("Device_GetColorModel", 1),
+    method("Device_GetTextureQuality", 1, device::texture_quality),
+    method("Device_GetDirect3DDevice", 2, device::get),
+    missing!("Device_InitFromD3D2", 3),
+    missing!("Device_InitFromSurface", 4),
+    missing!("Device_SetRenderMode", 2),
+    missing!("Device_GetRenderMode", 1),
+    method("Device_GetDirect3DDevice2", 2, device::get2),
+    missing!("Device_FindPreferredTextureFormat", 4),
+    missing!("Device_RenderStateChange", 4),
+    missing!("Device_LightStateChange", 4),
+    missing!("Device_GetStateChangeOptions", 4),
+    missing!("Device_SetStateChangeOptions", 4),
+    missing!("Device_HandlePaint", 2),
+    missing!("Device_HandleActivate", 2),
+    missing!("Device3_InitFromSurface", 5),
+    method("Viewport_QueryInterface", 3, viewport::query),
+    method("Viewport_AddRef", 1, viewport::add),
+    method("Viewport_Release", 1, viewport::release),
+    missing!("Viewport_Clone", 4),
+    missing!("Viewport_AddDestroyCallback", 3),
+    missing!("Viewport_DeleteDestroyCallback", 3),
+    method("Viewport_SetAppData", 2, viewport::set_app_data),
+    method("Viewport_GetAppData", 1, viewport::app_data),
+    missing!("Viewport_SetName", 2),
+    missing!("Viewport_GetName", 3),
+    missing!("Viewport_GetClassName", 2),
+    missing!("Viewport_Init", 7),
+    missing!("Viewport_Clear", 1),
+    missing!("Viewport_Render", 2),
+    missing!("Viewport_SetFront", 2),
+    missing!("Viewport_SetBack", 2),
+    missing!("Viewport_SetField", 2),
+    missing!("Viewport_SetUniformScaling", 2),
+    missing!("Viewport_SetCamera", 2),
+    missing!("Viewport_SetProjection", 2),
+    missing!("Viewport_Transform", 3),
+    missing!("Viewport_InverseTransform", 3),
+    missing!("Viewport_Configure", 5),
+    missing!("Viewport_ForceUpdate", 5),
+    missing!("Viewport_SetPlane", 5),
+    method("Viewport_GetCamera", 2, viewport::camera),
+    method("Viewport_GetDevice", 2, viewport::device),
+    missing!("Viewport_GetPlane", 5),
+    missing!("Viewport_Pick", 4),
+    method("Viewport_GetUniformScaling", 1, viewport::uniform),
+    method("Viewport_GetX", 1, viewport::x),
+    method("Viewport_GetY", 1, viewport::y),
+    method("Viewport_GetWidth", 1, viewport::width),
+    method("Viewport_GetHeight", 1, viewport::height),
+    missing!("Viewport_GetField", 1),
+    missing!("Viewport_GetBack", 1),
+    missing!("Viewport_GetFront", 1),
+    method("Viewport_GetProjection", 1, viewport::projection),
+    missing!("Viewport_GetDirect3DViewport", 2),
+    missing!("Viewport_TransformVectors", 4),
+    missing!("Viewport_InverseTransformVectors", 4),
+    missing!("Viewport2_Clear", 2),
 ];
 
 /// The vtables, in `VTABLES` order.
@@ -360,6 +454,118 @@ const FRAME2_METHODS: &[&str] = &[
     "Frame_RayPick",
     "Frame_Save",
 ];
+
+// The third interface adds a flags argument to InitFromSurface.
+const fn device_methods(v3: bool) -> [&'static str; 44] {
+    [
+        "Device_QueryInterface",
+        "Device_AddRef",
+        "Device_Release",
+        "Device_Clone",
+        "Device_AddDestroyCallback",
+        "Device_DeleteDestroyCallback",
+        "Device_SetAppData",
+        "Device_GetAppData",
+        "Device_SetName",
+        "Device_GetName",
+        "Device_GetClassName",
+        "Device_Init",
+        "Device_InitFromD3D",
+        "Device_InitFromClipper",
+        "Device_Update",
+        "Device_AddUpdateCallback",
+        "Device_DeleteUpdateCallback",
+        "Device_SetBufferCount",
+        "Device_GetBufferCount",
+        "Device_SetDither",
+        "Device_SetShades",
+        "Device_SetQuality",
+        "Device_SetTextureQuality",
+        "Device_GetViewports",
+        "Device_GetDither",
+        "Device_GetShades",
+        "Device_GetHeight",
+        "Device_GetWidth",
+        "Device_GetTrianglesDrawn",
+        "Device_GetWireframeOptions",
+        "Device_GetQuality",
+        "Device_GetColorModel",
+        "Device_GetTextureQuality",
+        "Device_GetDirect3DDevice",
+        "Device_InitFromD3D2",
+        if v3 {
+            "Device3_InitFromSurface"
+        } else {
+            "Device_InitFromSurface"
+        },
+        "Device_SetRenderMode",
+        "Device_GetRenderMode",
+        "Device_GetDirect3DDevice2",
+        "Device_FindPreferredTextureFormat",
+        "Device_RenderStateChange",
+        "Device_LightStateChange",
+        "Device_GetStateChangeOptions",
+        "Device_SetStateChangeOptions",
+    ]
+}
+
+// DirectX 7 d3drmobj.h. Viewport2 adds flags to Clear and appends
+// the two vector methods.
+const fn viewport_methods<const N: usize>() -> [&'static str; N] {
+    let names = [
+        "Viewport_QueryInterface",
+        "Viewport_AddRef",
+        "Viewport_Release",
+        "Viewport_Clone",
+        "Viewport_AddDestroyCallback",
+        "Viewport_DeleteDestroyCallback",
+        "Viewport_SetAppData",
+        "Viewport_GetAppData",
+        "Viewport_SetName",
+        "Viewport_GetName",
+        "Viewport_GetClassName",
+        "Viewport_Init",
+        "Viewport_Clear",
+        "Viewport_Render",
+        "Viewport_SetFront",
+        "Viewport_SetBack",
+        "Viewport_SetField",
+        "Viewport_SetUniformScaling",
+        "Viewport_SetCamera",
+        "Viewport_SetProjection",
+        "Viewport_Transform",
+        "Viewport_InverseTransform",
+        "Viewport_Configure",
+        "Viewport_ForceUpdate",
+        "Viewport_SetPlane",
+        "Viewport_GetCamera",
+        "Viewport_GetDevice",
+        "Viewport_GetPlane",
+        "Viewport_Pick",
+        "Viewport_GetUniformScaling",
+        "Viewport_GetX",
+        "Viewport_GetY",
+        "Viewport_GetWidth",
+        "Viewport_GetHeight",
+        "Viewport_GetField",
+        "Viewport_GetBack",
+        "Viewport_GetFront",
+        "Viewport_GetProjection",
+        "Viewport_GetDirect3DViewport",
+        "Viewport_TransformVectors",
+        "Viewport_InverseTransformVectors",
+    ];
+    let mut result = [""; N];
+    let mut i = 0;
+    while i < N {
+        result[i] = names[i];
+        i += 1;
+    }
+    if N == 41 {
+        result[12] = "Viewport2_Clear";
+    }
+    result
+}
 
 static VTABLES: &[Vtable] = &[
     Vtable {
@@ -501,6 +707,94 @@ static VTABLES: &[Vtable] = &[
             "Frame_Release",
         ],
     },
+    Vtable {
+        name: "IDirect3DRMDevice",
+        methods: device_methods(false).split_at(34).0,
+    },
+    Vtable {
+        name: "IDirect3DRMDevice2",
+        methods: device_methods(false).split_at(39).0,
+    },
+    Vtable {
+        name: "IDirect3DRMDevice3",
+        methods: &device_methods(true),
+    },
+    Vtable {
+        name: "DeviceObject2",
+        methods: &[
+            "Device_QueryInterface",
+            "Device_AddRef",
+            "Device_Release",
+            "Object2_AddDestroyCallback",
+            "Object2_Clone",
+            "Object2_DeleteDestroyCallback",
+            "Object2_GetClientData",
+            "Object2_GetDirect3DRM",
+            "Object2_GetName",
+            "Object2_SetClientData",
+            "Object2_SetName",
+            "Object2_GetAge",
+        ],
+    },
+    Vtable {
+        name: "IDirect3DRMWinDevice",
+        methods: &[
+            "Device_QueryInterface",
+            "Device_AddRef",
+            "Device_Release",
+            "Device_Clone",
+            "Device_AddDestroyCallback",
+            "Device_DeleteDestroyCallback",
+            "Device_SetAppData",
+            "Device_GetAppData",
+            "Device_SetName",
+            "Device_GetName",
+            "Device_GetClassName",
+            "Device_HandlePaint",
+            "Device_HandleActivate",
+        ],
+    },
+    Vtable {
+        name: "DeviceUnknown",
+        methods: &[
+            "Device_QueryInterface",
+            "Device_AddRef",
+            "Device_Release",
+        ],
+    },
+    Vtable {
+        name: "IDirect3DRMViewport",
+        methods: &viewport_methods::<39>(),
+    },
+    Vtable {
+        name: "IDirect3DRMViewport2",
+        methods: &viewport_methods::<41>(),
+    },
+    Vtable {
+        name: "ViewportObject2",
+        methods: &[
+            "Viewport_QueryInterface",
+            "Viewport_AddRef",
+            "Viewport_Release",
+            "Object2_AddDestroyCallback",
+            "Object2_Clone",
+            "Object2_DeleteDestroyCallback",
+            "Object2_GetClientData",
+            "Object2_GetDirect3DRM",
+            "Object2_GetName",
+            "Object2_SetClientData",
+            "Object2_SetName",
+            "Object2_GetAge",
+        ],
+    },
+    Vtable {
+        name: "ViewportUnknown",
+        methods: &[
+            "Viewport_QueryInterface",
+            "Viewport_AddRef",
+            "Viewport_Release",
+        ],
+    },
 ];
 
 const fn methods<const N: usize>() -> [&'static str; N] {
@@ -563,8 +857,7 @@ const fn methods<const N: usize>() -> [&'static str; N] {
     result
 }
 
-/// Per-process random seed, then the shared frame owner and count.
-/// Both words of the frame record start at zero on the same data page.
+/// Per-process data shared by all Retained Mode roots.
 static VARS: &[Var] = &[
     Var {
         name: "seed",
@@ -576,10 +869,28 @@ static VARS: &[Var] = &[
         ordinal: 0,
         size: 8,
     },
+    Var {
+        name: "device_owner",
+        ordinal: 0,
+        size: 8,
+    },
+    Var {
+        name: "texture_defaults",
+        ordinal: 0,
+        size: 8,
+    },
+    Var {
+        name: "viewports",
+        ordinal: 0,
+        size: 4,
+    },
 ];
 
 const VAR_SEED: usize = 0;
 const VAR_FRAME_OWNER: usize = 1;
+const VAR_DEVICE_OWNER: usize = 2;
+const VAR_TEXTURE_DEFAULTS: usize = 3;
+const VAR_VIEWPORTS: usize = 4;
 
 /// The DLL's `init`: the seed starts at 1, as the C runtime's rand()'s
 /// does, so the first vector comes from 41, 18467 and 6334.
@@ -587,6 +898,19 @@ fn init(bus: &mut crate::bus::Bus, process: &mut super::Process) -> Option<()> {
     let seed_at = super::stubs::var_address(dll_index(), VAR_SEED);
     process.memory.write_32(bus, seed_at, 1)
 }
+
+const OBJECT: Guid = Guid::new(
+    0xeb16cb00,
+    0xd271,
+    0x11ce,
+    [0xac, 0x48, 0, 0, 0xc0, 0x38, 0x25, 0xa1],
+);
+const OBJECT2: Guid = Guid::new(
+    0x4516ec7c,
+    0x8f20,
+    0x11d0,
+    [0x9b, 0x6d, 0, 0, 0xc0, 0x78, 0x1b, 0xc3],
+);
 
 pub const IID_IDIRECT3DRM: Guid = Guid::new(
     0x2BC4_9361,
@@ -635,11 +959,9 @@ super::not_written_handlers! {
     rm_create_material: "IDirect3DRM::CreateMaterial" => E_NOTIMPL,
     rm_create_device: "IDirect3DRM::CreateDevice" => E_NOTIMPL,
     rm_create_device_from_surface: "IDirect3DRM::CreateDeviceFromSurface" => E_NOTIMPL,
-    rm_create_device_from_d3d: "IDirect3DRM::CreateDeviceFromD3D" => E_NOTIMPL,
     rm_create_device_from_clipper: "IDirect3DRM::CreateDeviceFromClipper" => E_NOTIMPL,
     rm_create_texture_from_surface: "IDirect3DRM::CreateTextureFromSurface" => E_NOTIMPL,
     rm_create_shadow: "IDirect3DRM::CreateShadow" => E_NOTIMPL,
-    rm_create_viewport: "IDirect3DRM::CreateViewport" => E_NOTIMPL,
     rm_create_wrap: "IDirect3DRM::CreateWrap" => E_NOTIMPL,
     rm_create_user_visual: "IDirect3DRM::CreateUserVisual" => E_NOTIMPL,
     rm_load_texture: "IDirect3DRM::LoadTexture" => E_NOTIMPL,
@@ -647,8 +969,6 @@ super::not_written_handlers! {
     rm_set_search_path: "IDirect3DRM::SetSearchPath" => E_NOTIMPL,
     rm_add_search_path: "IDirect3DRM::AddSearchPath" => E_NOTIMPL,
     rm_get_search_path: "IDirect3DRM::GetSearchPath" => E_NOTIMPL,
-    rm_set_default_texture_colors: "IDirect3DRM::SetDefaultTextureColors" => E_NOTIMPL,
-    rm_set_default_texture_shades: "IDirect3DRM::SetDefaultTextureShades" => E_NOTIMPL,
     rm_get_devices: "IDirect3DRM::GetDevices" => E_NOTIMPL,
     rm_get_named_object: "IDirect3DRM::GetNamedObject" => E_NOTIMPL,
     rm_enumerate_objects: "IDirect3DRM::EnumerateObjects" => E_NOTIMPL,
@@ -661,6 +981,25 @@ super::not_written_handlers! {
     rm3_create_clipped_visual: "IDirect3DRM3::CreateClippedVisual" => E_NOTIMPL,
     rm3_set_options: "IDirect3DRM3::SetOptions" => E_NOTIMPL,
     rm3_get_options: "IDirect3DRM3::GetOptions" => E_NOTIMPL,
+}
+
+// The three interfaces change independent defaults for future
+// textures, even on a different root. Releasing the last root does
+// not reset either value. See fixtures/probe-d3drm-defaults.
+//
+// XOR with the initial value so a zero-filled record (including in
+// an older loaded DLL) means 8 colors and 16 shades, while a caller
+// can still request zero.
+fn rm_set_default_texture_colors(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let at = super::stubs::var_address(dll_index(), VAR_TEXTURE_DEFAULTS);
+    cpu.bus.guest_write_32(at, args[1] ^ 8);
+    Some(D3DRM_OK)
+}
+
+fn rm_set_default_texture_shades(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let at = super::stubs::var_address(dll_index(), VAR_TEXTURE_DEFAULTS);
+    cpu.bus.guest_write_32(at + 4, args[1] ^ 16);
+    Some(D3DRM_OK)
 }
 
 /// Direct3DRMCreate(lplpDirect3DRM): a new Direct3DRM object, its

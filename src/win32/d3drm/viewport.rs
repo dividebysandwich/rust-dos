@@ -1,0 +1,273 @@
+//! Retained Mode viewport interfaces on Windows 98 SE.
+//! See fixtures/probe-d3drm-viewport for creation and lifetime.
+
+use super::{Cpu, D3DRMERR_BADVALUE, E_OUTOFMEMORY, Guid, com, dll_index};
+use crate::win32::stubs;
+
+const FIRST: usize = 14;
+const VIEWS: u32 = 4;
+const REFS: u32 = VIEWS * com::HEADER;
+const ROOT: u32 = REFS + 4;
+const DEVICE: u32 = ROOT + 4;
+const CAMERA: u32 = DEVICE + 4;
+const X: u32 = CAMERA + 4;
+const Y: u32 = X + 4;
+const WIDTH: u32 = Y + 4;
+const HEIGHT: u32 = WIDTH + 4;
+const NEXT: u32 = HEIGHT + 4;
+const APP_DATA: u32 = NEXT + 4;
+const SIZE: u32 = APP_DATA + 4;
+
+const VIEW: Guid = Guid::new(
+    0xeb16cb02,
+    0xd271,
+    0x11ce,
+    [0xac, 0x48, 0, 0, 0xc0, 0x38, 0x25, 0xa1],
+);
+const VIEW2: Guid = Guid::new(
+    0x4a1b1be6,
+    0xbfed,
+    0x11d1,
+    [0x8e, 0xd8, 0, 0xa0, 0xc9, 0x67, 0xa4, 0x82],
+);
+
+fn object(cpu: &mut Cpu, this: u32) -> Option<(usize, u32)> {
+    let (vt, id) = com::interface_of(cpu, dll_index(), this)?;
+    (FIRST..FIRST + VIEWS as usize)
+        .contains(&vt)
+        .then_some((vt, id))
+}
+
+fn increment(cpu: &mut Cpu, at: u32) -> u32 {
+    let n = cpu.bus.guest_read_32(at + REFS).wrapping_add(1);
+    cpu.bus.guest_write_32(at + REFS, n);
+    n
+}
+
+pub(super) fn add(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let Some((_, at)) = object(cpu, args[0]) else {
+        return Some(0);
+    };
+    Some(increment(cpu, at))
+}
+
+fn head() -> u32 {
+    stubs::var_address(dll_index(), super::VAR_VIEWPORTS)
+}
+
+pub(super) fn create(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let [this, device, camera, x, y, width, height, out] = args[..] else {
+        return Some(D3DRMERR_BADVALUE);
+    };
+    if !com::write_out(cpu, out, 0) {
+        return Some(D3DRMERR_BADVALUE);
+    }
+    let Some(owner) = super::root(cpu, this) else {
+        return Some(D3DRMERR_BADVALUE);
+    };
+    let Some(device) = super::device::base(cpu, device) else {
+        return Some(D3DRMERR_BADVALUE);
+    };
+    let Some((_, camera)) = super::frame::object(cpu, camera) else {
+        return Some(D3DRMERR_BADVALUE);
+    };
+    let w = super::device::width(cpu, &[device])?;
+    let h = super::device::height(cpu, &[device])?;
+    if x > w || width > w - x || y > h || height > h - y {
+        return Some(0x8876_0316);
+    }
+    let second = com::interface_of(cpu, dll_index(), this)?.0 == super::VT_D3DRM3;
+    let list = head();
+    if !cpu.bus.guest_probe(list, 4, true) {
+        return Some(D3DRMERR_BADVALUE);
+    }
+    let next = cpu.bus.guest_read_32(list);
+    let Some(at) = com::new_interface(cpu, dll_index(), FIRST, 0, SIZE - com::HEADER) else {
+        return Some(E_OUTOFMEMORY);
+    };
+    if !cpu.bus.guest_probe(at, SIZE as usize, true) {
+        com::free_interface(cpu, at);
+        return Some(E_OUTOFMEMORY);
+    }
+    for i in 0..VIEWS {
+        let view = at + i * com::HEADER;
+        cpu.bus
+            .guest_write_32(view, stubs::vtable_address(dll_index(), FIRST + i as usize));
+        cpu.bus.guest_write_32(view + 4, at);
+    }
+    for (field, value) in [
+        (REFS, 1),
+        (ROOT, owner),
+        (DEVICE, device),
+        (CAMERA, camera),
+        (X, x),
+        (Y, y),
+        (WIDTH, width),
+        (HEIGHT, height),
+        (NEXT, next),
+        (APP_DATA, 0),
+    ] {
+        cpu.bus.guest_write_32(at + field, value);
+    }
+    super::add_ref(cpu, &[owner]);
+    super::add_ref(cpu, &[owner]);
+    super::frame::add(cpu, &[camera]);
+    cpu.bus.guest_write_32(list, at);
+    cpu.bus
+        .guest_write_32(out, at + u32::from(second) * com::HEADER);
+    Some(0)
+}
+
+pub(super) fn query(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let Some((_, at)) = object(cpu, args[0]) else {
+        return Some(D3DRMERR_BADVALUE);
+    };
+    let Some(iid) = Guid::read(cpu, args[1]) else {
+        return Some(D3DRMERR_BADVALUE);
+    };
+    let index = match iid {
+        VIEW | super::OBJECT => 0,
+        VIEW2 => 1,
+        super::OBJECT2 => 2,
+        com::IID_IUNKNOWN => 3,
+        _ => return Some(com::CLASS_E_CLASSNOTAVAILABLE),
+    };
+    if !com::write_out(cpu, args[2], at + index * com::HEADER) {
+        return Some(D3DRMERR_BADVALUE);
+    }
+    increment(cpu, at);
+    Some(0)
+}
+
+// Views have weak device links. Check addresses and reject cycles
+// while walking the guest's list. Never follow a stale device link
+// after its wrapper address has been reused.
+fn links(cpu: &mut Cpu) -> Option<Vec<u32>> {
+    let mut list = Vec::new();
+    let mut seen = std::collections::HashSet::new();
+    if !cpu.bus.guest_probe(head(), 4, true) {
+        return None;
+    }
+    let mut node = cpu.bus.guest_read_32(head());
+    while node != 0 {
+        if !seen.insert(node)
+            || !cpu.bus.guest_probe(node, SIZE as usize, true)
+            || object(cpu, node) != Some((FIRST, node))
+        {
+            return None;
+        }
+        list.push(node);
+        node = cpu.bus.guest_read_32(node + NEXT);
+    }
+    Some(list)
+}
+
+pub(super) fn detach(cpu: &mut Cpu, device: u32) -> bool {
+    let Some(nodes) = links(cpu) else {
+        return false;
+    };
+    for at in nodes {
+        if cpu.bus.guest_read_32(at + DEVICE) == device {
+            cpu.bus.guest_write_32(at + DEVICE, 0);
+        }
+    }
+    true
+}
+
+pub(super) fn release(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let Some((_, at)) = object(cpu, args[0]) else {
+        return Some(0);
+    };
+    let n = cpu.bus.guest_read_32(at + REFS).saturating_sub(1);
+    if n != 0 {
+        cpu.bus.guest_write_32(at + REFS, n);
+        return Some(n);
+    }
+    let Some(nodes) = links(cpu) else {
+        return Some(D3DRMERR_BADVALUE);
+    };
+    let Some(i) = nodes.iter().position(|&n| n == at) else {
+        return Some(D3DRMERR_BADVALUE);
+    };
+    let prev = if i == 0 { head() } else { nodes[i - 1] + NEXT };
+    let next = cpu.bus.guest_read_32(at + NEXT);
+    let owner = cpu.bus.guest_read_32(at + ROOT);
+    let camera = cpu.bus.guest_read_32(at + CAMERA);
+    cpu.bus.guest_write_32(prev, next);
+    super::frame::release(cpu, &[camera]);
+    super::release(cpu, &[owner]);
+    super::release(cpu, &[owner]);
+    for i in 1..VIEWS {
+        cpu.bus.guest_write_32(at + i * com::HEADER, 0);
+    }
+    com::free_interface(cpu, at);
+    Some(0)
+}
+
+fn relation(cpu: &mut Cpu, args: &[u32], field: u32) -> Option<u32> {
+    let Some((vt, at)) = object(cpu, args[0]) else {
+        return Some(D3DRMERR_BADVALUE);
+    };
+    let base = cpu.bus.guest_read_32(at + field);
+    let ptr = if vt == FIRST + 1 && base != 0 {
+        base + 2 * com::HEADER
+    } else {
+        base
+    };
+    if !com::write_out(cpu, args[1], ptr) {
+        return Some(D3DRMERR_BADVALUE);
+    }
+    if base != 0 {
+        if field == DEVICE {
+            super::device::add(cpu, &[ptr]);
+        } else {
+            super::frame::add(cpu, &[ptr]);
+        }
+    }
+    Some(0)
+}
+
+pub(super) fn device(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    relation(cpu, args, DEVICE)
+}
+pub(super) fn camera(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    relation(cpu, args, CAMERA)
+}
+
+fn read(cpu: &mut Cpu, this: u32, field: u32) -> Option<u32> {
+    let Some((_, at)) = object(cpu, this) else {
+        return Some(0);
+    };
+    Some(cpu.bus.guest_read_32(at + field))
+}
+
+pub(super) fn set_app_data(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let Some((_, at)) = object(cpu, args[0]) else {
+        return Some(D3DRMERR_BADVALUE);
+    };
+    cpu.bus.guest_write_32(at + APP_DATA, args[1]);
+    Some(0)
+}
+
+pub(super) fn app_data(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    read(cpu, args[0], APP_DATA)
+}
+
+pub(super) fn x(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    read(cpu, args[0], X)
+}
+pub(super) fn y(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    read(cpu, args[0], Y)
+}
+pub(super) fn width(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    read(cpu, args[0], WIDTH)
+}
+pub(super) fn height(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    read(cpu, args[0], HEIGHT)
+}
+pub(super) fn uniform(_: &mut Cpu, _: &[u32]) -> Option<u32> {
+    Some(1)
+}
+pub(super) fn projection(_: &mut Cpu, _: &[u32]) -> Option<u32> {
+    Some(0)
+}

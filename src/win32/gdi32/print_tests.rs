@@ -357,3 +357,135 @@ fn a_printer_answers_the_printing_escapes() {
     assert!(black(&pages[0], 60, 60) && white(&pages[0], 260, 60));
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// A page's 32-bit bitmap is GDI's, not the display driver's, whatever
+/// the desktop's depth: a DIB of four pixels stretched to five on it
+/// repeats the last, as from a DIB to a DIB (`draw::Picking`), on a
+/// desktop of 32 bits as on one of 16. A 32-bit bitmap a program makes
+/// is the driver's on a desktop of 32 bits, and repeats the second.
+#[test]
+fn a_page_stretches_the_same_on_any_desktop() {
+    use crate::config::DesktopDepth;
+    const SRCCOPY: u32 = 0x00CC_0020;
+    let (info, bits) = (SCRATCH, SCRATCH + 0x40);
+    for depth in [DesktopDepth::HighColor, DesktopDepth::TrueColor32] {
+        let dir = crate::test_dir::path("gdi-print-stretch");
+        let mut cpu = machine(&dir, PrinterOutput::Png);
+        cpu.bus
+            .configure_voodoo(Some(crate::voodoo::Board::Voodoo3));
+        cpu.bus.win32.desktop_depth = depth;
+        let hdc = create(&mut cpu, PRINTER, false);
+        assert_ne!(hdc, 0);
+        // A 24-bit DIB of 4 by 1: blue 0x10, 0x20, 0x30 and 0x40.
+        let mut header = [40, 4, 1].map(u32::to_le_bytes).concat();
+        header.extend_from_slice(&[1, 0, 24, 0]);
+        header.resize(40, 0);
+        cpu.bus.guest_write_bytes(info, &header);
+        let row: Vec<u8> = (1..=4).flat_map(|i| [i * 0x10, 0, 0]).collect();
+        cpu.bus.guest_write_bytes(bits, &row);
+        let stretched = |cpu: &mut Cpu, hdc: u32| -> Vec<u32> {
+            let args = [hdc, 0, 0, 5, 1, 0, 0, 4, 1, bits, info, 0, SRCCOPY];
+            assert_eq!(call(cpu, "StretchDIBits", &args), 1);
+            (0..5)
+                .map(|x| call(cpu, "GetPixel", &[hdc, x, 0]) >> 16)
+                .collect()
+        };
+        let bpp = crate::win32::screen::desktop_bpp(&cpu);
+        let drawn = stretched(&mut cpu, hdc);
+        assert_eq!(drawn, [0x10, 0x20, 0x30, 0x40, 0x40], "{bpp}-bit desktop");
+        // A memory DC takes a bitmap of the screen's depth (or of 1
+        // bit), so only a 32-bit desktop has one to compare.
+        if matches!(depth, DesktopDepth::TrueColor32) {
+            let mem = call(&mut cpu, "CreateCompatibleDC", &[0]);
+            let bitmap = call(&mut cpu, "CreateBitmap", &[5, 1, 1, 32, 0]);
+            assert_ne!(call(&mut cpu, "SelectObject", &[mem, bitmap]), 0);
+            let drawn = stretched(&mut cpu, mem);
+            assert_eq!(drawn, [0x10, 0x20, 0x20, 0x30, 0x40], "a bitmap");
+            call(&mut cpu, "DeleteDC", &[mem]);
+            call(&mut cpu, "DeleteObject", &[bitmap]);
+        }
+        call(&mut cpu, "DeleteDC", &[hdc]);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}
+
+/// The mapping modes' extents on a printer, as Windows 98 SE gives them
+/// on the HP LaserJet Series II and the Canon Bubble-Jet BJC-4000: the
+/// window the mode's units of an inch both ways, the viewport the
+/// printer's dots an inch (LOGPIXELSX, not HORZSIZE and HORZRES), its
+/// height negative, MM_ISOTROPIC from MM_TEXT as MM_LOMETRIC and
+/// MM_ANISOTROPIC keeping what it finds. Each "map printer" line of
+/// PASS.EXE (results-pass-win98se-86box.txt), at the emulator's 200 dots
+/// an inch for the logged printer's, with LPtoDP of 1000,1000 rounded to
+/// the nearest as there ("twips: ... 1000,1000 to 208,-208" at 300).
+#[test]
+fn a_printers_mapping_modes_have_windows_98s_extents() {
+    let log = include_str!("../../../fixtures/probe-enh-metafile/results-pass-win98se-86box.txt");
+    let dir = crate::test_dir::path("gdi-print-map");
+    let mut cpu = machine(&dir, PrinterOutput::Png);
+    let hdc = create(&mut cpu, PRINTER, false);
+    let modes = [
+        "lometric",
+        "himetric",
+        "loenglish",
+        "hienglish",
+        "twips",
+        "isotropic",
+        "anisotropic",
+    ];
+    let (mut dpi, mut lines) = (0, 0);
+    for line in log.lines() {
+        let Some(rest) = line.strip_prefix("map printer \"") else {
+            continue;
+        };
+        let (_, rest) = rest.split_once("\" ").unwrap();
+        let (what, want) = rest.split_once(": ").unwrap();
+        if what == "caps" {
+            let dots = want.rsplit(' ').next().unwrap().split(',').next().unwrap();
+            dpi = dots.parse().unwrap();
+            continue;
+        }
+        let (name, after) = match what.strip_suffix(" after lometric") {
+            Some(name) => (name, true),
+            None => (what, false),
+        };
+        let mode = 2 + modes.iter().position(|&n| n == name).unwrap() as u32;
+        // The logged line at 200 dots an inch: the viewport's, and LPtoDP
+        // from the window's units.
+        let n: Vec<i32> = want
+            .split([' ', ','])
+            .filter_map(|w| w.parse().ok())
+            .collect();
+        // set, window x y, viewport x y, 1000 1000, to x y.
+        let scale = |v: i32| v / dpi * 200;
+        let to = |units: i32, dots: i32| (1000 * dots + units / 2) / units;
+        let expect = if n[1] == 1 && n[3] == 1 {
+            n.clone()
+        } else {
+            // The rounding gives the logged point at the logged printer's.
+            assert_eq!([to(n[1], dpi), -to(n[2], dpi)], [n[7], n[8]], "{line}");
+            let (x, y) = (to(n[1], 200), -to(n[2], 200));
+            vec![n[0], n[1], n[2], scale(n[3]), scale(n[4]), 1000, 1000, x, y]
+        };
+        call(&mut cpu, "SetMapMode", &[hdc, 1]);
+        if after {
+            call(&mut cpu, "SetMapMode", &[hdc, 2]);
+        }
+        let r = call(&mut cpu, "SetMapMode", &[hdc, mode]);
+        let at = SCRATCH + 0x100;
+        for (i, v) in [0, 0, 0, 0, 1000, 1000].iter().enumerate() {
+            cpu.bus.guest_write_32(at + 4 * i as u32, *v);
+        }
+        call(&mut cpu, "GetWindowExtEx", &[hdc, at]);
+        call(&mut cpu, "GetViewportExtEx", &[hdc, at + 8]);
+        call(&mut cpu, "LPtoDP", &[hdc, at + 16, 1]);
+        let v: Vec<i32> = (0..6)
+            .map(|i| cpu.bus.guest_read_32(at + 4 * i) as i32)
+            .collect();
+        let got = vec![r as i32, v[0], v[1], v[2], v[3], 1000, 1000, v[4], v[5]];
+        assert_eq!(got, expect, "{line}");
+        lines += 1;
+    }
+    assert_eq!(lines, 18);
+    let _ = std::fs::remove_dir_all(&dir);
+}

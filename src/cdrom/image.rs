@@ -181,6 +181,9 @@ pub struct CdImage {
     lead: Option<Lead>,
     /// Companion Track 0 pregap file attached beside a CUE sheet, if any.
     lead_file: Option<PathBuf>,
+    /// The image reads a Track 0 pregap file beside it, named as its CUE
+    /// sheet (`attach_lead_file`), whether or not one is there.
+    takes_lead_file: bool,
     /// The disc's first pregap can't be read (`-pregap unreadable`): the
     /// sectors of it that the image doesn't keep fail as sectors a drive
     /// can't read, where they otherwise read as a pressed disc's zeros.
@@ -338,12 +341,22 @@ impl CdImage {
         }
         let raw = matches!(track.mode, TrackMode::Mode1_2352 | TrackMode::Mode2_2352);
         let (own, _) = self.stored_subchannel();
+        let pregap = if self.lead.is_some() {
+            protection::Pregap::Kept
+        } else if self.takes_lead_file {
+            let stem = self.path.file_stem().unwrap_or_default().to_string_lossy();
+            let [name, _] = lead_file_names(&stem);
+            protection::Pregap::Beside(name)
+        } else {
+            protection::Pregap::Lacking
+        };
         let image = protection::Image {
             shown: crate::mount::display_host_path(&self.path),
             raw,
             tracks: self.tracks.len(),
             subchannel: own > 0 || self.sub_file.is_some(),
             dpm: self.dpm.is_some(),
+            pregap,
             chd: self.is_chd(),
         };
         // The root and two levels below it hold the marks' files; a disc
@@ -737,6 +750,7 @@ impl CdImage {
         if track.number != 1 || track.start != 0 || track.mode.is_audio() {
             return;
         }
+        self.takes_lead_file = true;
         let stride = track.mode.sector_size();
         let shown = crate::mount::display_host_path;
         for path in lead_file_paths(&self.path, files) {
@@ -920,6 +934,7 @@ impl CdImage {
             notes: Vec::new(),
             lead: None,
             lead_file: None,
+            takes_lead_file: false,
             pregap_unreadable: Cell::new(false),
         }
     }
@@ -2167,6 +2182,15 @@ fn sheet(path: &Path) -> Option<Result<CueSheet, String>> {
     (named || sheet.is_ok()).then_some(sheet)
 }
 
+/// The names of the companion Track 0 pregap file beside a CUE sheet
+/// whose name is `stem` and an extension: redumper's first.
+fn lead_file_names(stem: &str) -> [String; 2] {
+    [
+        format!("{} (Track 0).bin", stem),
+        format!("{} (Track 00).bin", stem),
+    ]
+}
+
 /// Companion Track 0 pregap files beside a CUE sheet at `path` (`<stem>
 /// (Track 0).bin` and `<stem> (Track 00).bin`), skipping any name already
 /// listed among the sheet's track `files`.
@@ -2178,10 +2202,7 @@ fn lead_file_paths<'a>(path: &Path, files: impl Iterator<Item = &'a str>) -> Vec
         .filter_map(|name| name.rsplit(['\\', '/']).next())
         .map(|s| s.to_owned())
         .collect();
-    let candidates = [
-        format!("{} (Track 0).bin", stem),
-        format!("{} (Track 00).bin", stem),
-    ];
+    let candidates = lead_file_names(&stem);
     let dir = dir_of(path);
     let mut listing: Option<Vec<PathBuf>> = None;
     let mut found: Vec<PathBuf> = Vec::new();
@@ -2392,7 +2413,7 @@ mod tests {
     }
 
     fn scratch(name: &str) -> PathBuf {
-        let dir = PathBuf::from("target/test_cdimage").join(name);
+        let dir = crate::test_dir::path("cdimage").join(name);
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(&dir).unwrap();
         dir
@@ -3213,7 +3234,18 @@ mod tests {
         let dir = scratch("safedisc_rip");
         let mastered = crate::cdrom::protection::safedisc::mastered_pvd();
         let rip = iso_with_root_file(mastered, b"00000001.TMP");
-        assert_eq!(safedisc_notes(&write_bin(&dir, &rip)), "");
+        // Without the first track's pregap, which SafeDisc 2.80 checks,
+        // the note names the Track 0 file by the CUE sheet's name.
+        let cue = write_bin(&dir, &rip);
+        let notes = safedisc_notes(&cue);
+        assert!(
+            notes.contains("pregap") && notes.contains("as `disc (Track 0).bin`"),
+            "{}",
+            notes
+        );
+        // With redumper's 72 sectors of it beside the sheet, nothing.
+        fs::write(dir.join("disc (Track 0).bin"), vec![0u8; 72 * RAW_SECTOR]).unwrap();
+        assert_eq!(safedisc_notes(&cue), "");
         // A disc without SafeDisc's files, even with an empty field.
         let plain = crate::cdrom::protection::safedisc::pvd_with(&[]);
         fs::write(dir.join("plain.iso"), iso_with_root_file(plain, b"SETUP.EXE")).unwrap();

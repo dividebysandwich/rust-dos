@@ -1,0 +1,66 @@
+# Retained Mode viewport creation
+
+`view.c` exercises the Retained Mode viewport interfaces on Windows 98 SE
+with DirectX 6.1 and the Voodoo3 3000 PCI driver 4.11.01.1151 in 86Box.
+The declarations are in the Microsoft DirectX 7 SDK (700.1),
+`include/d3drm.h`, IDirect3DRM, IDirect3DRM2 and IDirect3DRM3, and
+`include/d3drmobj.h`, IDirect3DRMViewport and IDirect3DRMViewport2.
+
+The three RGB cases use 128 by 64 system-memory surfaces. The first
+takes a Direct3D device obtained from Surface1. The others use a
+Direct3D 2 device, with a second wrapper around that same device. The
+HAL case uses a 640 by 480 flip chain with Retained Mode 2. Like LEGO
+Island, it passes the device and camera returned by the second root
+interface and requests a viewport at (0, 0) covering the whole target.
+
+`first` in the reference counts is the original root, and `root` the
+calling interface. Each viewport adds two to the first root and one
+to the camera. It holds no reference on the device wrapper. After the
+device goes away GetDevice succeeds with a null output. The other
+wrapper's viewport still returns its own device.
+
+The query indices are Viewport, Viewport2, IUnknown, Object and
+Object2. Each row labelled `query from` reports a bit per matching
+pointer. Object returns the first viewport interface. Asking for
+the second root interface fails without changing the sentinel.
+
+GetCamera (25) and GetDevice (26) return one reference. `same` compares
+with the camera or device passed to CreateViewport. `expected` compares
+with the interface declared by the getter, Frame and Device on Viewport
+or Frame3 and Device3 on Viewport2. Uniform scaling starts enabled and
+projection starts at zero. This probe does no drawing.
+
+Slots 6 and 7 store and return a 32-bit application value. It starts
+at zero and both viewport interfaces and Object read the same value.
+The second viewport on the same device starts at zero and takes an
+independent value. Destroying it leaves the first value unchanged.
+
+A half-sized rectangle at (4, 8) and the one-pixel bottom right
+corner succeed. The same offset with the full dimensions returns
+0x88760316 and clears the output. A zero width or height on its own
+is accepted and reads back as zero. Sizes in this log are decimal
+width and height separated by the letter x.
+
+The edge rows vary one axis at a time. Moving the full rectangle one
+pixel right or down fails with 0x88760316 and clears the output. A zero
+extent fits at the endpoint of that axis but fails one pixel beyond it.
+A rectangle with both extents zero succeeds at both corners. For each
+successful call the next row gives the reported origin and size. These
+tests use a live camera and device throughout.
+
+In an x86 Visual Studio developer shell, set `$root` to the checkout,
+`$build` to an empty build folder, `$image` to the reference disk,
+`$box` to 86Box and `$work` to a new private work directory.
+
+```powershell
+Push-Location $build
+rust-dos-lock shared --name view-build -- cmd.exe /c "$root/fixtures/probe-d3drm-viewport/build.cmd"
+Pop-Location
+rust-dos-lock shared --name view-test -- python "$root/tools/guest_probe.py" --kind windows --image $image --set Video.gfxcard=voodoo3_3k_pci --86box $box --put "$build/view.exe=C:\VIEW.EXE" --run 'C:\VIEW.EXE' --log 'C:\VIEW.TXT' --done done --work $work --out "$build/results.txt"
+```
+
+For the separate emulator restore check, compile with
+`/DVIEW_RESTORE`. This adds two waits of ten seconds in the first
+exercise, one with the device and camera alive before CreateViewport
+and one with the viewport alive before its first interface query.
+The ordinary reference run omits both waits.

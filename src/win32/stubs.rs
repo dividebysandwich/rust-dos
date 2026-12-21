@@ -340,8 +340,8 @@ pub fn stub_address(dll: usize, api: usize) -> u32 {
 /// new stubs went after the vtables in preceding images.
 fn legacy_layouts(dll: &Dll) -> &'static [(usize, usize)] {
     match dll.name {
-        // The original root, then both newer root interfaces.
-        "D3DRM.DLL" => &[(56, 1), (64, 3)],
+        // Roots, frame interfaces and devices before the second RX page.
+        "D3DRM.DLL" => &[(56, 1), (64, 3), (168, 8), (215, 14)],
         "DSOUND.DLL" => &[(77, 7)],
         // Through CoFileTimeNow, before the menu descriptor exports.
         "OLE32.DLL" => &[(177, 9)],
@@ -350,6 +350,13 @@ fn legacy_layouts(dll: &Dll) -> &'static [(usize, usize)] {
         // Through DisplayDialogProc, before the Internet shortcut's
         // IUniformResourceLocator methods.
         "SHELL32.DLL" => &[(106, 4)],
+        // Through CreateEditableStream, before AVIFileOpenW.
+        "AVIFIL32.DLL" => &[(77, 3)],
+        // Through Server_RegisterLobby, before the NAT helpers' object's
+        // methods and functions: the peer's, lobbied application's,
+        // address's, client's and server's vtables stay where states saved
+        // before them have their objects point.
+        "DPNET.DLL" => &[(120, 5)],
         _ => &[],
     }
 }
@@ -358,17 +365,32 @@ fn methods_size(vtables: &[Vtable]) -> u32 {
     4 * vtables.iter().map(|v| v.methods.len() as u32).sum::<u32>()
 }
 
+// D3DRM's original code, variables and exports already have guest
+// pointers into them. Start the next group after all three pages.
+pub(super) const RM_TEXT2: u32 = 0x4000;
+const RM_FIRST_SIZE: u32 = 3788;
+
+fn group_end(dll: &Dll, apis: usize, first: usize, tables: usize, padding: u32) -> u32 {
+    let end = padding + methods_size(&dll.vtables[first..tables]);
+    if dll.name == "D3DRM.DLL" && apis == 215 {
+        debug_assert_eq!(apis as u32 * STUB + end, RM_FIRST_SIZE);
+        RM_TEXT2 - CODE_RVA - apis as u32 * STUB
+    } else {
+        end.next_multiple_of(STUB)
+    }
+}
+
 fn stub_offset(dll: &Dll, api: usize) -> u32 {
-    let mut offset = api as u32 * STUB;
+    let mut offset = 0;
     let mut first = 0;
     for &(apis, tables) in legacy_layouts(dll) {
         if api < apis {
             break;
         }
-        offset += methods_size(&dll.vtables[first..tables]).next_multiple_of(STUB);
+        offset = group_end(dll, apis, first, tables, offset);
         first = tables;
     }
-    offset
+    api as u32 * STUB + offset
 }
 
 /// Variables start at multiples of this in the data section.
@@ -404,7 +426,12 @@ fn code_size(dll: &Dll) -> u32 {
 /// Where the data section of the DLL `dll` starts: the page after its
 /// code.
 fn data_rva(dll: &Dll) -> u32 {
-    CODE_RVA + code_size(dll).next_multiple_of(0x1000)
+    let size = if dll.name == "D3DRM.DLL" {
+        RM_FIRST_SIZE
+    } else {
+        code_size(dll)
+    };
+    CODE_RVA + size.next_multiple_of(0x1000)
 }
 
 /// The address of the vtable `vtable` of the DLL `dll`.
@@ -461,7 +488,7 @@ fn vtable_offset(dll: &Dll, vtable: usize) -> u32 {
         if vtable < tables {
             return apis as u32 * STUB + padding + methods_size(&dll.vtables[first..vtable]);
         }
-        padding += methods_size(&dll.vtables[first..tables]).next_multiple_of(STUB);
+        padding = group_end(dll, apis, first, tables, padding);
         first = tables;
     }
     dll.apis.len() as u32 * STUB + padding + methods_size(&dll.vtables[first..vtable])
@@ -598,7 +625,12 @@ pub(super) fn appended_at(index: usize, free: u32) -> Option<Vec<u8>> {
         return None;
     }
     let (mut code, _) = code_and_entries(index);
-    Some(code.split_off(offset as usize))
+    // Only the suffix of the first page fits its original mapping.
+    // The loader installs the separate RX page on restore.
+    if dll.name == "D3DRM.DLL" {
+        code.truncate(RM_FIRST_SIZE as usize);
+    }
+    (offset as usize <= code.len()).then(|| code.split_off(offset as usize))
 }
 
 fn code_and_entries(index: usize) -> (Vec<u8>, Vec<u32>) {
@@ -653,11 +685,13 @@ fn builder(index: usize, version: super::version::WindowsVersion) -> pe::Builder
     let mut b = pe::Builder::dll(dll.base, dll.name);
     b.time_stamp(time_stamp(dll.name));
     let (code, entries) = code_and_entries(index);
-    let rva = b.section(
-        ".text",
-        &code,
-        pe::SCN_CODE | pe::SCN_EXECUTE | pe::SCN_READ,
-    );
+    let executable = pe::SCN_CODE | pe::SCN_EXECUTE | pe::SCN_READ;
+    let first = if dll.name == "D3DRM.DLL" {
+        &code[..RM_FIRST_SIZE as usize]
+    } else {
+        &code
+    };
+    let rva = b.section(".text", first, executable);
     debug_assert_eq!(rva, CODE_RVA);
     for (i, api) in dll.apis.iter().enumerate() {
         if api.ordinal != 0 && super::version::exports(version, dll.name, api.name) {
@@ -681,6 +715,13 @@ fn builder(index: usize, version: super::version::WindowsVersion) -> pe::Builder
                 b.export(name, var.ordinal, data + offset);
             }
         }
+    }
+    if dll.name == "D3DRM.DLL" {
+        b.finish_exports();
+        let second = &code[(RM_TEXT2 - CODE_RVA) as usize..];
+        assert!(second.len() <= 0x1000);
+        let at = b.section(".text2", second, executable);
+        assert_eq!(at, RM_TEXT2);
     }
     for (kind, name, language, data) in dll.resources.map(|r| r()).unwrap_or_default() {
         b.resource(kind, name, language, &data);
@@ -1025,6 +1066,33 @@ mod tests {
                 &stub(id(d, api), args, Conv::Stdcall)
             );
         }
+    }
+
+    /// DPNET's peer, lobbied application, address, client and server
+    /// vtables stay where main's 120 functions put them, which the objects
+    /// of a state saved before the NAT helpers' functions point at, and the
+    /// NAT helpers' stubs and vtable come after them.
+    #[test]
+    fn dpnet_nat_helper_functions_follow_the_saved_vtables() {
+        let d = find_dll("DPNET.DLL").unwrap();
+        let base = DLLS[d].base;
+        let vtables = [0x13C0, 0x1454, 0x1484, 0x14DC, 0x1534];
+        for (i, offset) in vtables.into_iter().enumerate() {
+            assert_eq!(vtable_address(d, i), base + offset, "vtable {i}");
+        }
+        let first = DLLS[d]
+            .apis
+            .iter()
+            .position(|a| a.name == "NatHelp_QueryInterface")
+            .unwrap();
+        assert_eq!(first, 120);
+        // The server's 34 methods end at 15BCh; the appended stubs start
+        // at the next stub's place, and the NAT helpers' vtable after the
+        // 16 of them.
+        assert_eq!(stub_address(d, first), base + 0x15C0);
+        assert_eq!(vtable_address(d, 5), base + 0x15C0 + 16 * STUB);
+        let (at, _) = appended_code(d).unwrap();
+        assert_eq!(at, base + 0x15C0);
     }
 
     #[test]

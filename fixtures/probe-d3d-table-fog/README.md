@@ -92,5 +92,7 @@ reference rasterizer's does, with these differences:
 
 - With TEXTUREPERSPECTIVE off, the ToadForce still fogs by the vertices'
   w. A device also starts with it on before version 3.
-- An `IDirect3DDevice` gives its `IDirect3DDevice2`, where the reference
-  rasterizer's fails with E_INVALIDARG (80070057).
+- In this recording an `IDirect3DDevice` gave its `IDirect3DDevice2`,
+  where the reference rasterizer failed with E_INVALIDARG (80070057).
+  This predates the Surface1 device change. See
+  [the interface probe](../probe-d3d-surface-device/README.md).

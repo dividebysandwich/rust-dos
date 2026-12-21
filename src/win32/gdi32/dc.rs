@@ -72,6 +72,8 @@ pub const MM_ANISOTROPIC: u32 = 8;
 pub const GM_COMPATIBLE: u32 = 1;
 pub const AD_COUNTERCLOCKWISE: u32 = 1;
 pub const BLACKONWHITE: u32 = 1;
+pub const WHITEONBLACK: u32 = 2;
+pub const COLORONCOLOR: u32 = 3;
 
 /// The attributes of a DC that SaveDC keeps.
 #[derive(Clone, Debug, Default)]
@@ -110,10 +112,134 @@ pub struct Attrs {
     /// changes only in Windows 3.1's GDI heap, when the program changes
     /// its device BITMAP, and the DC keeps the size it had (#1900).
     pub bitmap_size: crate::savestate::Since<{ BITMAP_SIZE_SAVED }, Option<(i32, i32)>>,
+    /// While an enhanced metafile is played into the DC (emf.rs): how
+    /// its coordinates become the DC's. A state is never saved then.
+    pub playback: Option<Playback>,
+}
+
+/// How an enhanced metafile's coordinates become those of the DC it is
+/// played into. Its own window and viewport lead from its logical units
+/// to pixels of the device it was recorded for, and these to the DC's.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Playback {
+    /// From the recording device's pixels to the DC's, across and down.
+    pub scale: (f64, f64),
+    pub offset: (f64, f64),
+    /// The metafile's world transform before its window and viewport:
+    /// the scale across and down, then the offset.
+    pub world: [f64; 4],
+}
+
+/// The world transform that changes nothing.
+pub const IDENTITY: [f64; 4] = [1.0, 1.0, 0.0, 0.0];
+
+impl Default for Playback {
+    fn default() -> Playback {
+        Playback {
+            scale: (1.0, 1.0),
+            offset: (0.0, 0.0),
+            world: IDENTITY,
+        }
+    }
+}
+
+impl Playback {
+    /// `v` on the DC, of `units` pixels of the DC's a unit of the
+    /// metafile's: to the nearest pixel, and half way down where the
+    /// metafile is drawn smaller, as Windows 98 SE rounds (its 25.5 is
+    /// 25 at half size, its 76.5 is 77 at one and a half times;
+    /// fixtures/probe-enh-metafile).
+    fn round(v: f64, units: f64) -> i32 {
+        // A scale such as 30 / 100 isn't exact.
+        let v = (v * 65536.0).round() / 65536.0;
+        if units.abs() < 1.0 {
+            (v - 0.5).ceil() as i32
+        } else {
+            (v + 0.5).floor() as i32
+        }
+    }
+
+    /// The scale and offset from the metafile's logical units to the
+    /// DC's pixels, across and down, with the mapping `a`.
+    fn axes(&self, a: &Attrs) -> [(f64, f64); 2] {
+        let axis = |world: (f64, f64), wo: i32, we: i32, vo: i32, ve: i32, page: (f64, f64)| {
+            let map = if we == 0 { 0.0 } else { ve as f64 / we as f64 };
+            let scale = world.0 * map * page.0;
+            let offset = ((world.1 - wo as f64) * map + vo as f64) * page.0 + page.1;
+            (scale, offset)
+        };
+        [
+            axis(
+                (self.world[0], self.world[2]),
+                a.window_org.0,
+                a.window_ext.0,
+                a.viewport_org.0,
+                a.viewport_ext.0,
+                (self.scale.0, self.offset.0),
+            ),
+            axis(
+                (self.world[1], self.world[3]),
+                a.window_org.1,
+                a.window_ext.1,
+                a.viewport_org.1,
+                a.viewport_ext.1,
+                (self.scale.1, self.offset.1),
+            ),
+        ]
+    }
+
+    fn to_device(self, a: &Attrs, x: i32, y: i32) -> (i32, i32) {
+        let [(sx, ox), (sy, oy)] = self.axes(a);
+        (
+            Self::round(x as f64 * sx + ox, sx),
+            Self::round(y as f64 * sy + oy, sy),
+        )
+    }
+
+    fn to_logical(self, a: &Attrs, x: i32, y: i32) -> (i32, i32) {
+        let back = |v: i32, (scale, offset): (f64, f64)| {
+            if scale == 0.0 {
+                return 0;
+            }
+            let v = (v as f64 - offset) / scale;
+            // As in `round`: what is meant as half way is.
+            let v = (v * 65536.0).round() / 65536.0;
+            (v + 0.5).floor() as i32
+        };
+        let [across, down] = self.axes(a);
+        (back(x, across), back(y, down))
+    }
+
+    /// A rectangle of the recording device's pixels on the DC.
+    pub fn rect(&self, r: &Rect) -> Rect {
+        let (scale, offset) = (self.scale, self.offset);
+        let x = |v: i32| Self::round(v as f64 * scale.0 + offset.0, scale.0);
+        let y = |v: i32| Self::round(v as f64 * scale.1 + offset.1, scale.1);
+        Rect::new(x(r.left), y(r.top), x(r.right), y(r.bottom)).ordered()
+    }
 }
 
 /// The W32 section's version that added `Attrs::bitmap_size`.
 pub const BITMAP_SIZE_SAVED: u16 = 107;
+/// The W32 version whose DCs first hold `Dc::stretched` and
+/// `Dc::sources`, and GDI's state `State::deleted_dcs`.
+pub const STRETCHED_SAVED: u16 = 215;
+
+/// Counts a drawing into the memory DC `hdc` as its first stretch, after
+/// which StretchDIBits at another size leaves error 87 there
+/// (`bitmap::stretch_report`).
+pub fn mark_stretched(cpu: &mut Cpu, hdc: u32) {
+    first_stretch(cpu, hdc);
+}
+
+/// Whether a stretch into `hdc` is the first into a memory DC, which
+/// leaves no error where later ones leave 87 (`bitmap::stretch_report`),
+/// and counts it.
+pub fn first_stretch(cpu: &mut Cpu, hdc: u32) -> bool {
+    gdi(cpu)
+        .dc_mut(hdc)
+        .is_some_and(|dc| dc.kind == MEMORY && !std::mem::replace(&mut *dc.stretched, true))
+}
 
 #[derive(Clone, Debug, Default)]
 pub struct Dc {
@@ -146,6 +272,18 @@ pub struct Dc {
     /// USER's cache is past ReleaseDC (`park_window_dc`;
     /// fixtures/probe-gdi-upload, rows.c and ret2-pii350-w32.txt).
     pub one_bit: Since<{ ONE_BIT_SAVED }, bool>,
+    /// Whether something stretched into the DC, after which StretchDIBits
+    /// at another size leaves error 87 (`first_stretch`).
+    pub stretched: Since<STRETCHED_SAVED, bool>,
+    /// The memory DCs that BitBlt or StretchBlt drew from into this one,
+    /// failing or not, until they are deleted: DeleteDC of one counts
+    /// as this DC's first stretch (`draw::blit_marked`).
+    pub sources: Since<STRETCHED_SAVED, Vec<u32>>,
+    /// Whether another DC's `sources` took this one in, so that
+    /// DeleteDC looks for those DCs only then: a program that makes
+    /// and deletes a memory DC for each blit into its window would
+    /// otherwise walk every GDI object at each DeleteDC.
+    pub a_source: Since<STRETCHED_SAVED, bool>,
 }
 
 /// The W32 section's version that added `Dc::one_bit`.
@@ -172,6 +310,9 @@ impl Dc {
     /// The device point of the logical point (`x`, `y`).
     pub fn to_device(&self, x: i32, y: i32) -> (i32, i32) {
         let a = &self.attrs;
+        if let Some(playback) = a.playback {
+            return playback.to_device(a, x, y);
+        }
         let map = |v: i32, wo: i32, we: i32, vo: i32, ve: i32| -> i32 {
             if we == ve {
                 return v - wo + vo;
@@ -180,7 +321,8 @@ impl Dc {
                 // An MM_ISOTROPIC fit can leave a viewport extent of 0:
                 // Windows 95 and 98 SE map every point to the viewport
                 // origin, less 1 with a negative window extent
-                // (fixtures/probe-desktop-size; the 1 is #4406's).
+                // (fixtures/probe-desktop-size; the 1 is #4406's). A
+                // printer's DC wasn't probed (#4792).
                 return if we < 0 { vo - 1 } else { vo };
             }
             let f = (v as f64 - wo as f64) * ve as f64 / we as f64 + vo as f64;
@@ -207,6 +349,9 @@ impl Dc {
     /// The logical point of the device point (`x`, `y`).
     pub fn to_logical(&self, x: i32, y: i32) -> (i32, i32) {
         let a = &self.attrs;
+        if let Some(playback) = a.playback {
+            return playback.to_logical(a, x, y);
+        }
         let map = |v: i32, wo: i32, we: i32, vo: i32, ve: i32| -> i32 {
             if we == ve {
                 return v - vo + wo;
@@ -215,7 +360,8 @@ impl Dc {
                 // An MM_ISOTROPIC fit can leave a viewport extent of 0:
                 // Windows 95 and 98 SE then give the axis's end, 32767,
                 // or -32768 for a point on the negative side
-                // (fixtures/probe-desktop-size).
+                // (fixtures/probe-desktop-size). A printer's DC wasn't
+                // probed (#4792).
                 let side = (v as i64 - vo as i64) * we as i64;
                 return if side < 0 { -32768 } else { 32767 };
             }
@@ -250,6 +396,10 @@ impl Dc {
     /// A length along x in device units (pen widths).
     pub fn width_to_device(&self, w: i32) -> i32 {
         let a = &self.attrs;
+        if let Some(playback) = a.playback {
+            let [(scale, _), _] = playback.axes(a);
+            return ((w as f64 * scale).abs() + 0.5).floor() as i32;
+        }
         if a.window_ext.0 == a.viewport_ext.0 || a.window_ext.0 == 0 {
             return w;
         }
@@ -295,6 +445,7 @@ pub fn default_attrs() -> Attrs {
         mapper: 0,
         graphics_mode: GM_COMPATIBLE,
         bitmap_size: Default::default(),
+        playback: None,
     }
 }
 
@@ -439,7 +590,7 @@ pub fn new_dc(cpu: &mut Cpu, kind: u32) -> u32 {
     if kind == MEMORY {
         dc.attrs.bitmap = super::handle(super::DEFAULT_BITMAP as usize);
     }
-    add(cpu, Kind::Dc { dc })
+    add(cpu, Kind::Dc { dc: Box::new(dc) })
 }
 
 /// A DC of USER's for `hwnd`, with GetDCEx's flags and region (on the
@@ -694,6 +845,33 @@ pub fn delete(cpu: &mut Cpu, hdc: u32, call: &str) -> u32 {
     }
     release_objects(cpu, hdc);
     super::free(cpu, hdc);
+    if kind == MEMORY {
+        gdi(cpu).deleted_dcs.push(hdc);
+    }
+    if kind == MEMORY && *dc.a_source {
+        // The DCs a blit drew into from this one count it now as their
+        // first stretch, whether the blit counted or failed: the
+        // StretchDIBits at another size after it leaves error 87 where,
+        // with the source kept, it leaves none ("rule26 BitBlt from a
+        // monochrome bitmap, then the source DC deleted" against "then
+        // nothing", "then its bitmap deselected and deleted"; "rule27 a
+        // failing StretchBlt past its edge, the source deleted", "BitBlt
+        // from A and from B, B deleted", in results-new-win98se-86box.txt
+        // and results-new-trio64-win98se-86box.txt).
+        let targets: Vec<u32> = gdi(cpu)
+            .handles()
+            .filter_map(|(h, o)| match &o.kind {
+                super::Kind::Dc { dc } if dc.sources.contains(&hdc) => Some(h),
+                _ => None,
+            })
+            .collect();
+        for target in targets {
+            if let Some(dc) = gdi(cpu).dc_mut(target) {
+                dc.sources.retain(|&h| h != hdc);
+            }
+            mark_stretched(cpu, target);
+        }
+    }
     TRUE
 }
 
@@ -916,11 +1094,15 @@ pub fn get_bk_color(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 }
 
 pub fn set_bk_mode(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let mode = args[1];
-    if !(TRANSPARENT..=OPAQUE).contains(&mode) {
-        set_error(cpu, ERROR_INVALID_PARAMETER);
-        return Some(0);
-    }
+    // Windows 98 takes the low word: 2 is OPAQUE, and any other mode,
+    // 0 included, is TRANSPARENT, without an error
+    // (fixtures/probe-enh-metafile). Skipper & Skito's worksheets have
+    // SETBKMODE 0 records.
+    let mode = if args[1] as u16 == OPAQUE as u16 {
+        OPAQUE
+    } else {
+        TRANSPARENT
+    };
     set_attr(cpu, args[0], 0, |a| std::mem::replace(&mut a.bk_mode, mode))
 }
 
@@ -1330,11 +1512,14 @@ pub fn offset_clip_rgn(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let Some(dc) = get(cpu, args[0]) else {
         return Some(ERROR);
     };
+    // In 16 bits, as Windows 98 SE's regions are (`Region::offset_16`):
+    // an offset of 0x7FFF0000 moves the clip by 0.
     let (x0, y0) = dc.to_device(0, 0);
-    let (x1, y1) = dc.to_device(args[1] as i32, args[2] as i32);
+    let (x1, y1) = dc.to_device(args[1] as i16 as i32, args[2] as i16 as i32);
+    let (dx, dy) = (x1.wrapping_sub(x0), y1.wrapping_sub(y0));
     with(cpu, args[0], |d| {
         if let Some(clip) = &mut d.attrs.clip {
-            clip.offset(x1 - x0, y1 - y0);
+            clip.offset_16(dx, dy);
         }
     });
     Some(clip_kind(cpu, args[0]))
@@ -1516,11 +1701,24 @@ pub fn get_bounds_rect(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     Some(ret)
 }
 
-/// The window and viewport extents a mapping mode sets, as Windows 95
-/// has them: the viewport is an inch of LOGPIXELSX by LOGPIXELSY, the
-/// window that inch in the mode's units, with y going up.
-fn extents_of(mode: u32) -> Option<((i32, i32), (i32, i32))> {
-    let dpi = (DPI as i32, DPI as i32);
+/// The window and viewport extents a mapping mode sets, as Windows 98
+/// SE has them: the viewport is an inch of LOGPIXELSX by LOGPIXELSY,
+/// the window that inch in the mode's units, with y going up. On the
+/// screen and a memory DC the window's height is negative, on a printer
+/// the viewport's, and `dpi` is the device's: the screen's, or the
+/// printer's dots an inch, not its HORZSIZE and HORZRES. MM_ISOTROPIC
+/// from MM_TEXT takes MM_LOMETRIC's extents, and MM_ANISOTROPIC keeps
+/// the extents it finds (PASS.EXE in fixtures/probe-enh-metafile: "map
+/// the screen lometric: set 1 window 254,-254 viewport 96,96", "map
+/// printer "Probe printer" lometric: set 1 window 254,254 viewport
+/// 300,-300 1000,1000 to 1181,-1181" with HORZSIZE 203 and HORZRES
+/// 2400, the Canon's "viewport 360,-360", "isotropic: set 1 window
+/// 254,254", "anisotropic: set 1 window 1,1 viewport 1,1"). MM_ISOTROPIC
+/// takes MM_LOMETRIC's extents from every other mode too, which was
+/// probed only from MM_TEXT, and from MM_LOMETRIC, whose extents are
+/// the same and settle nothing (#4792).
+fn extents_of(mode: u32, dpi: u32, printer: bool) -> Option<((i32, i32), (i32, i32))> {
+    let dpi = dpi as i32;
     let units = match mode {
         MM_TEXT => return Some(((1, 1), (1, 1))),
         MM_LOMETRIC | MM_ISOTROPIC => 254,
@@ -1530,7 +1728,11 @@ fn extents_of(mode: u32) -> Option<((i32, i32), (i32, i32))> {
         MM_TWIPS => 1440,
         _ => return None,
     };
-    Some(((units, -units), dpi))
+    Some(if printer {
+        ((units, units), (dpi, -dpi))
+    } else {
+        ((units, -units), (dpi, dpi))
+    })
 }
 
 /// SetMapMode(hdc, mode): the old mode.
@@ -1543,7 +1745,12 @@ pub fn set_map_mode(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     Some(
         with(cpu, args[0], |d| {
             let old = d.attrs.map_mode;
-            if let Some((w, v)) = extents_of(mode) {
+            // Only CreateDC and CreateIC give a DC a printer: a memory DC
+            // compatible with a printer's takes the screen's extents,
+            // unprobed (#4792).
+            let printer = d.print.0.as_ref();
+            let dpi = printer.map_or(DPI, |p| p.dpi);
+            if let Some((w, v)) = extents_of(mode, dpi, printer.is_some()) {
                 d.attrs.window_ext = w;
                 d.attrs.viewport_ext = v;
             }
@@ -1580,6 +1787,83 @@ fn change_point(
     Some(TRUE)
 }
 
+/// The point or extent of a program's SetWindowOrgEx, SetViewportOrgEx,
+/// SetWindowExtEx or SetViewportExtEx call, (hdc, x, y, old), as Windows
+/// 9x's 16-bit GDI keeps it: each value cut to 16 bits, so that 1000000
+/// is 16960 and -2000000000 is 27648, and the call succeeds
+/// (fixtures/probe-enh-metafile, "SetViewportExtEx 1000000" and the
+/// three after it). The emulator's own callers keep 32 bits.
+fn cut_to_16(args: &[u32]) -> [u32; 4] {
+    let cut = |v: u32| v as i16 as i32 as u32;
+    [args[0], cut(args[1]), cut(args[2]), args[3]]
+}
+
+/// A value of a program's mapping as Windows 9x's 16-bit GDI keeps it:
+/// its low 16 bits, so that 40000 is -25536 and 70000 is 4464.
+fn cut16(v: i32) -> i32 {
+    v as i16 as i32
+}
+
+/// OffsetWindowOrgEx as a program calls it: the origin moved keeps 16
+/// bits, so that 30000 moved by 30000 is -5536 (fixtures/
+/// probe-enh-metafile, "OffsetWindowOrgEx 40000", "OffsetViewportOrgEx
+/// 30000 from 30000").
+pub fn offset_window_org_16(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let (dx, dy) = (args[1] as i32, args[2] as i32);
+    change_point(cpu, args[0], args[3], |a| {
+        let old = a.window_org;
+        a.window_org = (cut16(old.0.wrapping_add(dx)), cut16(old.1.wrapping_add(dy)));
+        old
+    })
+}
+
+/// OffsetViewportOrgEx as a program calls it (`offset_window_org_16`).
+pub fn offset_viewport_org_16(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let (dx, dy) = (args[1] as i32, args[2] as i32);
+    change_point(cpu, args[0], args[3], |a| {
+        let old = a.viewport_org;
+        a.viewport_org = (cut16(old.0.wrapping_add(dx)), cut16(old.1.wrapping_add(dy)));
+        old
+    })
+}
+
+/// ScaleWindowExtEx as a program calls it: its factors keep 16 bits, so
+/// that 1 by 40000 is -25536 and 3 by 65540/2 is 6, and the extent
+/// scaled stays in 16 bits ("ScaleWindowExtEx 1 by 40000", EMF16.EXE's
+/// "ScaleWindowExtEx of 3 by 65540/2").
+pub fn scale_window_ext_16(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    scale_extent_16(cpu, args, true)
+}
+
+/// ScaleViewportExtEx as a program calls it (`scale_window_ext_16`).
+pub fn scale_viewport_ext_16(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    scale_extent_16(cpu, args, false)
+}
+
+fn scale_extent_16(cpu: &mut Cpu, args: &[u32], window: bool) -> Option<u32> {
+    scale_extent(cpu, args, window, true)
+}
+
+/// SetWindowOrgEx as a program calls it (`cut_to_16`).
+pub fn set_window_org_16(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    set_window_org_ex(cpu, &cut_to_16(args))
+}
+
+/// SetViewportOrgEx as a program calls it (`cut_to_16`).
+pub fn set_viewport_org_16(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    set_viewport_org_ex(cpu, &cut_to_16(args))
+}
+
+/// SetWindowExtEx as a program calls it (`cut_to_16`).
+pub fn set_window_ext_16(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    set_window_ext_ex(cpu, &cut_to_16(args))
+}
+
+/// SetViewportExtEx as a program calls it (`cut_to_16`).
+pub fn set_viewport_ext_16(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    set_viewport_ext_ex(cpu, &cut_to_16(args))
+}
+
 pub fn set_window_org_ex(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let p = (args[1] as i32, args[2] as i32);
     change_point(cpu, args[0], args[3], |a| {
@@ -1598,7 +1882,7 @@ pub fn offset_window_org_ex(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let (dx, dy) = (args[1] as i32, args[2] as i32);
     change_point(cpu, args[0], args[3], |a| {
         let old = a.window_org;
-        a.window_org = (old.0 + dx, old.1 + dy);
+        a.window_org = (old.0.wrapping_add(dx), old.1.wrapping_add(dy));
         old
     })
 }
@@ -1607,7 +1891,7 @@ pub fn offset_viewport_org_ex(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let (dx, dy) = (args[1] as i32, args[2] as i32);
     change_point(cpu, args[0], args[3], |a| {
         let old = a.viewport_org;
-        a.viewport_org = (old.0 + dx, old.1 + dy);
+        a.viewport_org = (old.0.wrapping_add(dx), old.1.wrapping_add(dy));
         old
     })
 }
@@ -1713,9 +1997,10 @@ pub fn set_viewport_ext_ex(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 }
 
 /// ScaleWindowExtEx(hdc, xnum, xdenom, ynum, ydenom, old) and the
-/// viewport's.
-fn scale_extent(cpu: &mut Cpu, args: &[u32], window: bool) -> Option<u32> {
-    let [xn, xd, yn, yd] = [args[1], args[2], args[3], args[4]].map(|v| v as i32);
+/// viewport's; `sixteen` for a program's call (`scale_window_ext_16`).
+fn scale_extent(cpu: &mut Cpu, args: &[u32], window: bool, sixteen: bool) -> Option<u32> {
+    let [xn, xd, yn, yd] = [args[1], args[2], args[3], args[4]]
+        .map(|v| if sixteen { cut16(v as i32) } else { v as i32 });
     let Some(dc) = get(cpu, args[0]) else {
         return Some(FALSE);
     };
@@ -1729,7 +2014,7 @@ fn scale_extent(cpu: &mut Cpu, args: &[u32], window: bool) -> Option<u32> {
     if mode != MM_ISOTROPIC && mode != MM_ANISOTROPIC {
         return Some(TRUE);
     }
-    if xd == 0 || yd == 0 {
+    if !sixteen && (xd == 0 || yd == 0) {
         return Some(FALSE);
     }
     // Rounded half away from zero, as MulDiv does; a result of 0 leaves
@@ -1740,7 +2025,22 @@ fn scale_extent(cpu: &mut Cpu, args: &[u32], window: bool) -> Option<u32> {
         let half = if (p < 0) != (d < 0) { -d / 2 } else { d / 2 };
         ((p + half) / d) as i32
     };
-    let new = (scale(old.0, xn, xd), scale(old.1, yn, yd));
+    // In 16 bits, as Windows 9x's MulDiv: past them, or over 0, the end
+    // of their range on the side of the product's sign, 0's counting as
+    // positive (EMF16.EXE, "ScaleWindowExtEx of 3 by 20000/1" to "of -3
+    // by 32767/3").
+    let scale16 = |v: i32, n: i32, d: i32| {
+        let p = v as i64 * n as i64;
+        if d == 0 {
+            return if p < 0 { -32768 } else { 32767 };
+        }
+        scale(v, n, d).clamp(-32768, 32767)
+    };
+    let new = if sixteen {
+        (scale16(old.0, xn, xd), scale16(old.1, yn, yd))
+    } else {
+        (scale(old.0, xn, xd), scale(old.1, yn, yd))
+    };
     if new.0 == 0 || new.1 == 0 {
         return Some(TRUE);
     }
@@ -1756,11 +2056,11 @@ fn scale_extent(cpu: &mut Cpu, args: &[u32], window: bool) -> Option<u32> {
 }
 
 pub fn scale_window_ext_ex(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    scale_extent(cpu, args, true)
+    scale_extent(cpu, args, true, false)
 }
 
 pub fn scale_viewport_ext_ex(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    scale_extent(cpu, args, false)
+    scale_extent(cpu, args, false, false)
 }
 
 /// LPtoDP(hdc, points, count) and DPtoLP.
@@ -1828,6 +2128,8 @@ crate::state_fields!(Attrs {
     mapper,
     graphics_mode,
     bitmap_size
+} skip {
+    playback
 });
 crate::state_fields!(Dc {
     kind,
@@ -1843,7 +2145,10 @@ crate::state_fields!(Dc {
     path,
     path_state,
     print,
-    one_bit
+    one_bit,
+    stretched,
+    sources,
+    a_source
 });
 
 #[cfg(test)]
