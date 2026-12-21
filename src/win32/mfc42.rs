@@ -500,6 +500,7 @@ static APIS: &[Api] = &[
     // command-map dispatch with CCmdTarget.
     api("DialogOnCmdMsg", 0, 4, on_cmd_msg),
     api("CDC_dtor", 640, 0, dc_dtor),
+    api("CWnd_GetDlgCtrlID", 3089, 0, dialog_control_id),
 ];
 
 // Between the dialog message maps and the graphics wrappers. The
@@ -1369,6 +1370,13 @@ fn dialog_item(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let dlg = hwnd(cpu, cpu.ecx());
     let control = user32::dialog::get_dlg_item(cpu, &[dlg, args[0]])?;
     from_handle(cpu, control, WINDOWS)
+}
+
+// Ordinary HWND controls expose the current full ID, even after
+// GWL_ID changes. See fixtures/probe-mfc42-ctrl-id.
+fn dialog_control_id(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
+    let window = hwnd(cpu, cpu.ecx());
+    user32::dialog::get_dlg_ctrl_id(cpu, &[window])
 }
 
 // SetFocus returns the wrapper for the window that lost focus.
