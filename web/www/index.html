@@ -88,6 +88,20 @@
       </div>
     </fieldset>
 
+    <fieldset id="saves">
+      <legend>Saves</legend>
+      <p class="note">An export is a .zip archive of the files on C: that the game's archive can't give back, such as saved games and changed settings, and of the save states. Import puts them back on this C:, in this browser or another one.</p>
+      <div class="row">
+        <label><input type="checkbox" id="export-states" checked> With save states</label>
+        <button type="button" id="export-saves">Export saves</button>
+        <button type="button" id="import-saves">Import saves…</button>
+      </div>
+      <div class="row" id="restore-row" hidden>
+        <label><input type="checkbox" id="restore-made"> Delete the files the game made, saved games too</label>
+        <button type="button" id="restore-game" class="danger">Restore game files…</button>
+      </div>
+    </fieldset>
+
     <fieldset id="erase">
       <legend>Erase C:</legend>
       <p class="note">Starts over with an empty C: of the size you pick, and restarts the machine. Everything on C: is lost; download its image first to keep it.</p>
@@ -104,6 +118,19 @@
 
     <div class="dialog-actions">
       <button value="close">Close</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="ask">
+  <form method="dialog" class="dialog-body">
+    <h2 id="ask-title"></h2>
+    <p id="ask-text"></p>
+    <ul id="ask-list"></ul>
+    <div class="dialog-actions">
+      <span class="spacer"></span>
+      <button value="cancel">Cancel</button>
+      <button value="ok" id="ask-ok" class="primary"></button>
     </div>
   </form>
 </dialog>
@@ -127,5 +154,6 @@
 <input type="file" id="file-input" multiple hidden>
 <input type="file" id="folder-input" webkitdirectory hidden>
 <input type="file" id="image-input" hidden>
+<input type="file" id="saves-input" accept=".zip,application/zip" hidden>
 </body>
 </html>

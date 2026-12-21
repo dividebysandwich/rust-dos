@@ -819,6 +819,13 @@ impl Machine {
         std::mem::take(&mut self.requests.states).into_iter().collect()
     }
 
+    /// The keys of the save states there are, for an export (saves.js).
+    pub fn state_keys(&self) -> Vec<String> {
+        let mut keys: Vec<String> = self.states.keys().cloned().collect();
+        keys.sort();
+        keys
+    }
+
     /// The save state of a key, if there is one.
     pub fn state_data(&self, key: &str) -> Option<Vec<u8>> {
         self.states.get(key).cloned()
@@ -1353,6 +1360,64 @@ impl Machine {
             }
             _ => None,
         }
+    }
+
+    /// Every file and directory on C:, as JSON (saves.js):
+    /// `[{path, dir, size, time, date}]`, each path a DOS path as
+    /// `put_file` takes it, a directory before what it holds.
+    pub fn c_files(&self) -> Result<String, JsError> {
+        let volume = self.cpu.bus.disk.fat_volume(DRIVE_C).ok_or_else(|| JsError::new("C: is not a disk image"))?;
+        let mut out = Vec::new();
+        let mut dirs = vec![Vec::<String>::new()];
+        while let Some(dir) = dirs.pop() {
+            let parts: Vec<&str> = dir.iter().map(String::as_str).collect();
+            let entries = volume
+                .list(&parts)
+                .map_err(|code| JsError::new(&format!("C:\\{} can't be read (DOS error {:02X}h)", dir.join("\\"), code)))?;
+            for entry in entries {
+                if entry.name == "." || entry.name == ".." {
+                    continue;
+                }
+                let mut path = dir.clone();
+                path.push(entry.name.clone());
+                out.push(serde_json::json!({
+                    "path": path.join("\\"),
+                    "dir": entry.is_dir(),
+                    "size": entry.size,
+                    "time": entry.time,
+                    "date": entry.date,
+                }));
+                if entry.is_dir() {
+                    dirs.push(path);
+                }
+            }
+        }
+        Ok(serde_json::Value::from(out).to_string())
+    }
+
+    /// The contents of the file at the DOS path `path` on C:, or nothing
+    /// if there is no file there.
+    pub fn read_c_file(&self, path: &str) -> Option<Vec<u8>> {
+        let volume = self.cpu.bus.disk.fat_volume(DRIVE_C)?;
+        let parts: Vec<&str> = path.split('\\').filter(|p| !p.is_empty()).collect();
+        let entry = volume.find(&parts).ok().filter(|entry| !entry.is_dir() && !parts.is_empty())?;
+        let mut data = vec![0; entry.size as usize];
+        let read = volume.read(&entry, 0, &mut data).ok()?;
+        (read == data.len()).then_some(data)
+    }
+
+    /// Delete the file at the DOS path `path` on C:, or with `dir` the
+    /// empty directory there.
+    pub fn remove_c(&mut self, path: &str, dir: bool) -> Result<(), JsError> {
+        self.remove_on_c(path, dir).map_err(|message| JsError::new(&message))
+    }
+
+    /// `remove_c`, with the reason it failed as text.
+    fn remove_on_c(&mut self, path: &str, dir: bool) -> Result<(), String> {
+        let volume = self.cpu.bus.disk.fat_volume(DRIVE_C).ok_or("C: is not a disk image")?;
+        let parts: Vec<&str> = path.split('\\').filter(|p| !p.is_empty()).collect();
+        let result = if dir { volume.rmdir(&parts) } else { volume.remove(&parts) };
+        result.map_err(|code| format!("C:\\{} can't be deleted (DOS error {:02X}h)", path, code))
     }
 
     /// Mount the directory on a web server that `index` lists (the text of
@@ -2918,6 +2983,51 @@ mod tests {
         m.set_paused(false);
         assert!(!m.paused());
         assert!(m.toggle_pause(), "Alt+Pause still toggles");
+    }
+
+    /// Exporting saves lists C:, reads its files back as they were
+    /// written, and restoring an archive's files deletes files and empty
+    /// directories (saves.js).
+    #[test]
+    fn c_files_lists_reads_and_removes_what_put_file_wrote() {
+        let mut m = Machine::new("", vec![], vec![]);
+        m.format_c(8).unwrap();
+        m.put_file("GAME\\SAVES\\SLOT1.SAV", b"level 3", 0x5a21, 0x5b34).unwrap();
+        m.put_file("GAME\\GAME.EXE", &[0x4d; 3000], 0x1000, 0x5b00).unwrap();
+        m.put_file("TOP.TXT", b"", 0, 0x21).unwrap();
+        let files: serde_json::Value = serde_json::from_str(&m.c_files().unwrap()).unwrap();
+        // Directories as "path/", files with their size, time and date.
+        let mut listed: Vec<String> = files
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|f| match f["dir"].as_bool().unwrap() {
+                true => format!("{}/", f["path"].as_str().unwrap()),
+                false => format!("{} {} {} {}", f["path"].as_str().unwrap(), f["size"], f["time"], f["date"]),
+            })
+            .collect();
+        listed.sort();
+        assert_eq!(
+            listed,
+            [
+                "GAME/",
+                "GAME\\GAME.EXE 3000 4096 23296",
+                "GAME\\SAVES/",
+                "GAME\\SAVES\\SLOT1.SAV 7 23073 23348",
+                "TOP.TXT 0 0 33",
+            ]
+        );
+        assert_eq!(m.read_c_file("GAME\\SAVES\\SLOT1.SAV").as_deref(), Some(&b"level 3"[..]));
+        assert_eq!(m.read_c_file("GAME\\GAME.EXE"), Some(vec![0x4d; 3000]), "more than a cluster");
+        assert_eq!(m.read_c_file("TOP.TXT"), Some(vec![]));
+        assert_eq!(m.read_c_file("GAME"), None, "a directory isn't a file");
+        assert_eq!(m.read_c_file("GAME\\MISSING"), None);
+        assert!(m.remove_on_c("GAME\\SAVES", true).is_err(), "not empty");
+        m.remove_c("GAME\\SAVES\\SLOT1.SAV", false).unwrap();
+        m.remove_c("GAME\\SAVES", true).unwrap();
+        assert_eq!(m.file_stamp("GAME\\SAVES\\SLOT1.SAV"), None);
+        assert!(!m.c_files().unwrap().contains("SAVES"));
+        assert!(m.c_files().unwrap().contains("GAME.EXE"));
     }
 
     /// The page tells a file a game changed from the one an archive put

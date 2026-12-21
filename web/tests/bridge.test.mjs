@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { Bridge, VERSION, parentOrigins } from '../www/bridge.js';
+import { Bridge, Transfer, VERSION, parentOrigins } from '../www/bridge.js';
 
 /// A parent window that keeps what is posted to it: [message, origin].
 function parentWindow() {
@@ -120,4 +120,17 @@ test('without a parent or ?parent= the bridge says nothing', () => {
     assert.equal(bridge.handle({ source: parent, origin: HOST, data: { v: 1, type: 'echo' } }), null);
   }
   assert.deepEqual(parent.posted, []);
+});
+
+test("a command's Transfer result moves its buffers to the parent with the reply", async () => {
+  const posted = [];
+  const parent = { postMessage: (message, origin, transfer) => posted.push([message, origin, transfer]) };
+  const data = new ArrayBuffer(4);
+  const bridge = new Bridge(parent, [HOST], { export: () => new Transfer({ data, size: 4 }, [data]) });
+  await bridge.handle({ source: parent, origin: HOST, data: { v: 1, type: 'export', id: 7 } });
+  assert.equal(posted.length, 1);
+  const [message, origin, transfer] = posted[0];
+  assert.equal(origin, HOST);
+  assert.deepEqual(message, { v: VERSION, type: 'reply', id: 7, command: 'export', ok: true, result: { data, size: 4 } });
+  assert.deepEqual(transfer, [data]);
 });
