@@ -146,22 +146,57 @@ once, and spaces are written `%20`:
 ?zip=games/PQ3.zip&run=cd%20PQ3&run=pq3
 ```
 
+An archive can start its game by itself instead, with an `[autoexec]`
+section in its own `rust-dos.conf` (next section). With this in
+`PQ3.zip`, `?zip=games/PQ3.zip` is the whole address:
+
+```
+[autoexec]
+cd \PQ3
+pq3
+```
+
+The commands start at `C:\`, and take the DOS name of the archive's
+directory, as `?run=` does.
+
 ### Settings for a game
 
-`?section.key=value` sets a [`rust-dos.conf`](../CONFIGURATION.md)
-setting for that visit only, without changing the settings the browser
-keeps, for example `?emulator.cycles=3000&sound.sbtype=sb2`. `[autoexec]`
-and `[drives]` can't be set this way.
+The settings of a visit come from three places, each laid over the ones
+before it, so the later one wins:
 
-The page reads no configuration from the web server or from an archive.
-A `rust-dos.conf` in a `.zip` is copied to C: like any other file, and
-its settings aren't used. Give the settings with `?section.key=value`
-and the commands with `?run=`.
+1. The settings the browser keeps, from the settings window and the
+   *Config file* dialog.
+2. A `rust-dos.conf` at the top of each `?zip=` archive, and each file
+   named with `?conf=URL`, in the order the address names them.
+3. `?section.key=value` in the address, for example
+   `?emulator.cycles=3000&sound.sbtype=sb2`.
+
+The archive's `rust-dos.conf` is the one at its root, or in the one
+directory that holds all its files: `PQ3/rust-dos.conf` in `PQ3.zip`,
+or `rust-dos.conf` beside `PQ3.EXE` at the root. One deeper in the
+archive is a file like any other. It is also copied to C: with the
+other files (`C:\PQ3\RUST-DOS.CONF`), where it does nothing.
+`?conf=URL` downloads a configuration file on its own, from where
+`?zip=` could download an archive (the same site, or one that allows
+it with CORS).
+
+These files can have any section of
+[`rust-dos.conf`](../CONFIGURATION.md), `[autoexec]` included. Their
+commands run after the browser's own `[autoexec]` commands and before
+`C:\AUTOEXEC.BAT` and `?run=`. `[drives]` is ignored, since there are
+no host directories in a browser. The page shows a warning for each
+line it can't use, naming the file it is in.
+
+None of these is saved. Saving in the settings window or in *Config
+file* keeps the browser's own settings, without the archive's or the
+address's, and the next visit without them starts with the browser's
+settings. `[autoexec]` and `[drives]` can't be set with
+`?section.key=value`.
 
 `?game=NAME` launches a [game profile](../CONFIGURATION.md#game-profiles),
-with its own settings, after the startup commands. Profiles are made in
-the settings window and kept in the browser, so this works only for
-profiles made in that browser.
+with its own settings, after the startup commands. Its settings win over
+all of the above. Profiles are made in the settings window and kept in
+the browser, so this works only for profiles made in that browser.
 
 ### Directories on the server
 
