@@ -860,6 +860,10 @@ const CREATE_SCRATCH: u32 = 148;
 const C_HWND: usize = 0;
 const C_STYLE: usize = 1;
 const C_PARENT: usize = 2;
+// Steps 0..2 keep the signed-coordinate decision from the original
+// call, before a CBT hook can change the CREATESTRUCT. Step 9 reuses
+// the slot for the parent to notify.
+const C_SIGNED: usize = 3;
 const C_NOTIFY: usize = 3;
 
 /// CreateWindowExA(ex_style, class, name, style, x, y, width, height,
@@ -1005,6 +1009,7 @@ pub fn create_window_ex(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             y as i16 as i32
         };
     }
+    let child_default = signed && is_child_style(style) && x == default;
     let default_y = signed && x != default && y == i16::MIN as i32;
     if style & (WS_CHILD | WS_POPUP) == 0 {
         if x == default {
@@ -1071,7 +1076,7 @@ pub fn create_window_ex(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     }
     super::controls::init(cpu, hwnd);
     super::paint::tree_changed(cpu);
-    let vars = vec![hwnd, style, parent, 0];
+    let vars = vec![hwnd, style, parent, signed as u32];
     // The CREATESTRUCT the messages point at, in the scratch space.
     let words = [
         param,
@@ -1085,7 +1090,7 @@ pub fn create_window_ex(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         cy as u32,
         cx as u32,
         if default_y { CW_USEDEFAULT } else { y as u32 },
-        x as u32,
+        if child_default { CW_USEDEFAULT } else { x as u32 },
         given.0,
         name,
         class,
@@ -1114,17 +1119,21 @@ pub const WH_CBT: u32 = 5;
 
 /// Read the CREATESTRUCT back from the scratch space into the window:
 /// a CBT hook may change it.
-fn read_create_struct(cpu: &mut Cpu, hwnd: u32, cs: u32) {
+fn read_create_struct(cpu: &mut Cpu, hwnd: u32, cs: u32, signed: bool) {
     let w = read_words(cpu, cs, 12);
-    let y = if w[6] == CW_USEDEFAULT
-        && current_pid(cpu) != cpu.bus.win32.win16.pid
-        && crate::win32::version::is_98(cpu)
-    {
+    // A child's default x is still CW_USEDEFAULT in the creation
+    // messages. Its rectangle starts at the parent's client origin.
+    let x = if signed && w[7] == CW_USEDEFAULT {
+        0
+    } else {
+        w[7] as i32
+    };
+    let y = if signed && w[6] == CW_USEDEFAULT {
         i16::MIN as i32
     } else {
         w[6] as i32
     };
-    let rect = Rect::sized(w[7] as i32, y, w[5] as i32, w[4] as i32);
+    let rect = Rect::sized(x, y, w[5] as i32, w[4] as i32);
     if let Some(win) = user(cpu).window_mut(hwnd) {
         win.rect = rect;
         win.client = rect;
@@ -1167,7 +1176,7 @@ pub fn create_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                 if !user(cpu).is_window(hwnd) {
                     return Next::Done(0);
                 }
-                read_create_struct(cpu, hwnd, cs);
+                read_create_struct(cpu, hwnd, cs, t.var(C_SIGNED) != 0);
                 let style = t.var(C_STYLE);
                 if let Some(w) = user(cpu).window_mut(hwnd) {
                     w.style |= style & !WS_VISIBLE;
@@ -1187,7 +1196,7 @@ pub fn create_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                 let cy = cpu.bus.guest_read_32(cs + CS_CY) as i32;
                 let (cx, cy) = tracked_size(&mm, cx, cy, false);
                 let (cx, cy) = (cx.max(0), cy.max(0));
-                read_create_struct(cpu, hwnd, cs);
+                read_create_struct(cpu, hwnd, cs, t.var(C_SIGNED) != 0);
                 if (cx != 0 || cy != 0)
                     && let Some(w) = user(cpu).window_mut(hwnd)
                 {

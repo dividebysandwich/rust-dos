@@ -34,8 +34,22 @@ static void trial(int x, int y, HWND parent) {
     rect(h,"no-move");
     SetWindowPos(h,0,x,y,648,506,0x14);
     rect(h,"move");
+    SetWindowPos(h,0,50,60,648,506,0x14);
+    rect(h,"reset-again");
     MoveWindow(h,x,y,648,506,FALSE);
     rect(h,"moved");
+    if (!parent && x == 65531) {
+        WINDOWPLACEMENT wp;
+        wp.length = sizeof(wp);
+        ShowWindow(h,SW_HIDE);
+        ShowWindow(h,SW_SHOW);
+        rect(h,"reshown");
+        if (GetWindowPlacement(h,&wp)) {
+            SetRect(&wp.rcNormalPosition,65531,65515,66179,66021);
+            wp.showCmd = SW_SHOWNORMAL;
+            if (SetWindowPlacement(h,&wp)) rect(h,"placement");
+        }
+    }
     DestroyWindow(h);
 }
 void start(void) {
@@ -66,6 +80,9 @@ void start(void) {
         if (h) {
             trial(65531,65515,h);
             trial(CW_USEDEFAULT,0,h);
+            trial(32768,47,h);
+            trial(CW_USEDEFAULT,65515,h);
+            trial(75,CW_USEDEFAULT,h);
             DestroyWindow(h);
         }
     }

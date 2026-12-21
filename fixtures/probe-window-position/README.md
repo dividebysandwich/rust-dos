@@ -8,11 +8,18 @@ position and size from WM_NCCREATE, WM_CREATE, WM_WINDOWPOSCHANGING
 and WM_WINDOWPOSCHANGED, plus the screen rectangle after each call.
 
 On Windows 98 SE with a Voodoo3 3000 PCI at 640 by 480 in 86Box, the
-first two trials, with 65531 and -5, have the same results. Creation
+first two trials, with 65531 and -5, agree through MoveWindow. Creation
 and moving use signed low words. A no-move call still delivers those
 arguments to WM_WINDOWPOSCHANGING but keeps the position reached by
-the previous move. The last two trials use a child of a popup at
-(40, 50). Its coordinates are relative to its parent.
+the previous move. MoveWindow starts from another reset to
+(50, 60), independent of the preceding SetWindowPos. The last five
+trials use a child of a popup at (40, 50). Its coordinates are relative
+to its parent. With a default x, WM_NCCREATE and WM_CREATE receive
+(CW_USEDEFAULT, 0), while the rectangle starts at (40, 50).
+
+In the first trial, hiding and showing the window again leaves its
+origin at (-5, -21). SetWindowPlacement with unsigned low words as the
+normal position also passes (-5, -21) to WM_WINDOWPOSCHANGING.
 
 During creation, CW_USEDEFAULT and a low word of 0x8000 both select
 default placement on the x axis of the overlapped windows. For an

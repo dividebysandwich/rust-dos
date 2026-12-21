@@ -5249,6 +5249,95 @@ fn window_positions_dont_put_silent_thunder_65531_pixels_to_the_right() {
     assert_eq!(pos(16), (4, 9), "MoveWindow");
 }
 
+/// In Windows 98 SE a child's default x is still visible to both
+/// creation messages. Its rectangle starts at the parent's origin.
+#[test]
+fn child_default_position_keeps_the_creation_sentinel() {
+    const APIS: (&str, &[&str]) = (
+        "USER32.DLL",
+        &[
+            "CreateWindowExA",
+            "RegisterClassA",
+            "DefWindowProcA",
+            "GetWindowRect",
+        ],
+    );
+    let mut d = data();
+    put(&mut d, CLASS + 16, b"ChildPlace\0");
+    put32(&mut d, DESC + 16, BASE);
+    let (program, data) = program(&[APIS], &d, |a, l| {
+        let mut c = Calls { next: 0 };
+        let i = Arg::I;
+        c.api(
+            a,
+            l,
+            CREATE_WINDOW,
+            &[
+                i(0),
+                Arg::At(CLASS),
+                i(0),
+                i(WS_POPUP),
+                i(40),
+                i(50),
+                i(400),
+                i(300),
+                i(0),
+                i(0),
+                i(BASE),
+                i(0),
+            ],
+        )?;
+        // The return address of this call is the window procedure.
+        let mut register = a.create_label();
+        a.call(register)?;
+        for (msg, at) in [(0x81, SEEN), (1, SEEN + 8)] {
+            let mut next = a.create_label();
+            a.cmp(dword_ptr(esp + 8), msg)?;
+            a.jne(next)?;
+            a.mov(edx, dword_ptr(esp + 16))?;
+            a.mov(eax, dword_ptr(edx + 28))?;
+            a.mov(dword_ptr(l.at(at)), eax)?;
+            a.mov(eax, dword_ptr(edx + 24))?;
+            a.mov(dword_ptr(l.at(at + 4)), eax)?;
+            a.set_label(&mut next)?;
+        }
+        a.jmp(l.import(2))?;
+        a.set_label(&mut register)?;
+        a.pop(eax)?;
+        a.mov(dword_ptr(l.at(DESC + 4)), eax)?;
+        a.mov(dword_ptr(l.at(DESC + 36)), l.at(CLASS + 16) as u32)?;
+        c.api(a, l, 1, &[Arg::At(DESC)])?;
+        c.api(
+            a,
+            l,
+            CREATE_WINDOW,
+            &[
+                i(0),
+                Arg::At(CLASS + 16),
+                i(0),
+                i(0x4000_0000),
+                i(0x8000),
+                i(47),
+                i(648),
+                i(506),
+                Arg::Val(RESULTS),
+                i(0),
+                i(BASE),
+                i(0),
+            ],
+        )?;
+        c.api(a, l, 3, &[Arg::Val(RESULTS + 8), Arg::At(SEEN + 16)])?;
+        finish(a, l, 1)
+    });
+    let mut cpu = machine_98("child_default_position", program);
+    run_until(&mut cpu, data, 1);
+    assert!(results(&cpu, data, 4).iter().all(|&ok| ok != 0));
+    let pos = |at| (seen(&cpu, data, at), seen(&cpu, data, at + 1));
+    assert_eq!(pos(0), (0x8000_0000, 0), "WM_NCCREATE");
+    assert_eq!(pos(2), (0x8000_0000, 0), "WM_CREATE");
+    assert_eq!(pos(4), (40, 50), "GetWindowRect");
+}
+
 /// SetWindowPos gives the window under the cursor a WM_MOUSEMOVE when the
 /// window's place changes, and none when it keeps its place. A program
 /// that answers a move by setting its window where it is would otherwise
