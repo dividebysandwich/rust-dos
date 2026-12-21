@@ -139,10 +139,10 @@ is kept by the browser.
 ### `?zip=`
 
 `?zip=URL` makes the page download a `.zip` archive and copy its files
-to C: before DOS starts, all but the disk and CD images that its
-`rust-dos.conf` puts in drives ([images in the
-archive](#images-in-the-archive)). The browser fetches it, as it
-fetches anything else on the page:
+to C: before DOS starts, all but the disk and CD images that go in
+drives: those its `rust-dos.conf` names, or without that, its one disk
+or CD image ([images in the archive](#images-in-the-archive)). The
+browser fetches it, as it fetches anything else on the page:
 
 * A relative URL is resolved against the page's address. With the page
   at `https://example.com/dos/`, `?zip=games/PQ3.zip` downloads
@@ -319,6 +319,27 @@ page's own disk, a drive that an earlier `?zip=` archive's image is in,
 or the drive of a directory on the server (`?dir=`). A drive that can't
 be mounted, such as a CUE sheet whose BIN file is missing, is left out
 with the error, and its files are copied to C:.
+
+An archive whose `rust-dos.conf` has no `[drives]` section, or that has
+no `rust-dos.conf`, gets its disk or CD image put in a drive this way
+too, picked as the program picks the image of an archive mounted with
+`D=game.zip`: its one CUE sheet (or GOG's `.ins`), else its one CloneCD
+`.ccd`, else its one image. A CD or hard disk image goes in the first
+free drive from D:, a floppy image in A: (B: if A: is taken), and a
+notice says which image went in which drive. The pick looks only at
+images with an extension that game data doesn't use: `.cue`, `.bdn`,
+`.ccd`, `.mds`, `.b5t`, `.b6t`, `.iso`, `.chd` and `.vhd`, and GOG's
+`.ins` or `.inst` beside the `.gog` of its name. So a game's folder that
+carries its CD image gets the image, and the game's `.bin`, `.img` or
+`.dsk` data files, InstallShield's `SETUP.INS` and an archive of data
+files stay files on C:. Only an archive that holds nothing but its
+images, the files beside them with their names, and its `rust-dos.conf`
+has a `.bin`, `.img` or other image put in a drive. An archive with
+several images gets none mounted, and a warning that names them; a
+`[drives]` line then names the one to mount, or a list of discs that
+Ctrl+F4 steps through. A `[drives]` section, even an empty one, turns
+the automatic pick off, so an archive can keep its images as files on
+C:.
 
 ### Directories on the server
 

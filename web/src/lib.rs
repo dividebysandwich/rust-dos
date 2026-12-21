@@ -2571,6 +2571,101 @@ mod tests {
         assert!(drive("E").is_none() && drive("G").is_none());
     }
 
+    /// Plan, add and mount an archive's drives as the page does. Returns
+    /// the result's `mounted`, `taken` and `warnings`.
+    fn mount_archive(
+        m: &mut Machine,
+        name: &str,
+        conf: &str,
+        files: &[(&str, Vec<u8>)],
+    ) -> [Vec<String>; 3] {
+        let paths: Vec<String> = files.iter().map(|(path, _)| path.to_string()).collect();
+        for i in m.plan_archive_drives(name, conf, paths) {
+            let (path, data) = &files[i as usize];
+            m.add_archive_file(path, data.clone());
+        }
+        let result: serde_json::Value = serde_json::from_str(&m.mount_archive_drives()).unwrap();
+        ["mounted", "taken", "warnings"].map(|key| {
+            let values = result[key].as_array().cloned().unwrap_or_default();
+            values.iter().map(|v| v.as_str().unwrap().to_string()).collect()
+        })
+    }
+
+    /// Without `[drives]`, an archive's one image goes in the drive for
+    /// its kind, as `D=game.zip` mounts it in the program; a game's data
+    /// files with image extensions stay files on C:.
+    #[test]
+    fn an_archive_without_drives_mounts_its_image() {
+        let audio = |bin: &str| {
+            format!("FILE \"{bin}\" BINARY\r\n  TRACK 01 AUDIO\r\n    INDEX 01 00:00:00\r\n")
+                .into_bytes()
+        };
+        let game: Vec<(&str, Vec<u8>)> = vec![
+            ("GAME/GAME.EXE", b"MZ".to_vec()),
+            ("GAME/DATA.BIN", vec![1; 4096]),
+            ("GAME/MAPS.IMG", vec![2; 4096]),
+            ("GAME/CD/GAME.CUE", audio("GAME.BIN")),
+            ("GAME/CD/GAME.BIN", vec![0; 2352 * 300]),
+        ];
+        let mut m = Machine::new("", vec![], vec![]);
+        // No rust-dos.conf.
+        let [mounted, taken, warnings] = mount_archive(&mut m, "GAME.zip", "", &game);
+        assert!(warnings.is_empty(), "{warnings:?}");
+        assert_eq!(mounted, ["GAME/CD/GAME.CUE from GAME.zip is in drive D:, as the archive's CD image"]);
+        assert_eq!(taken, ["GAME/CD/GAME.BIN", "GAME/CD/GAME.CUE"]);
+        let drives: serde_json::Value = serde_json::from_str(&m.drives()).unwrap();
+        let d = drives.as_array().unwrap().iter().find(|d| d["letter"] == "D").cloned();
+        assert_eq!(d.map(|d| d["kind"].clone()), Some("cdrom".into()), "{drives}");
+
+        // A floppy image alone goes in A:; with a rust-dos.conf that has
+        // no [drives] too. D: has the first archive's disc, so a second
+        // disc goes in E:.
+        let floppy = [("DISK1.IMG", blank_floppy()), ("rust-dos.conf", b"[emulator]\n".to_vec())];
+        let [mounted, taken, _] = mount_archive(&mut m, "BOOTER.zip", "[emulator]\n", &floppy);
+        assert_eq!(mounted, ["DISK1.IMG from BOOTER.zip is in drive A:, as the archive's floppy image"]);
+        assert_eq!(taken, ["DISK1.IMG"]);
+        let disc = [("ADD.CUE", audio("ADD.BIN")), ("ADD.BIN", vec![0; 2352 * 300])];
+        let [mounted, _, _] = mount_archive(&mut m, "ADDON.zip", "", &disc);
+        assert_eq!(mounted, ["ADD.CUE from ADDON.zip is in drive E:, as the archive's CD image"]);
+
+        // A [drives] section, even an empty one, picks the drives itself.
+        let mut m = Machine::new("", vec![], vec![]);
+        let [mounted, taken, warnings] = mount_archive(&mut m, "GAME.zip", "[drives]\n", &game);
+        assert!(mounted.is_empty() && taken.is_empty() && warnings.is_empty());
+        // Several discs: none, and a warning that names them.
+        let two = [
+            ("GAME.EXE", b"MZ".to_vec()),
+            ("DISC1.CUE", audio("DISC1.BIN")),
+            ("DISC1.BIN", vec![0; 2352 * 300]),
+            ("DISC2.CUE", audio("DISC2.BIN")),
+            ("DISC2.BIN", vec![0; 2352 * 300]),
+        ];
+        let [mounted, taken, warnings] = mount_archive(&mut m, "TWO.zip", "", &two);
+        assert!(mounted.is_empty() && taken.is_empty(), "{mounted:?} {taken:?}");
+        assert!(warnings.len() == 1 && warnings[0].contains("(DISC1.CUE, DISC2.CUE)"), "{warnings:?}");
+        // A game's .img data file isn't taken for a floppy.
+        let data = [("GAME.EXE", b"MZ".to_vec()), ("TILES.IMG", blank_floppy())];
+        let [mounted, taken, warnings] = mount_archive(&mut m, "DATA.zip", "", &data);
+        assert!(mounted.is_empty() && taken.is_empty() && warnings.is_empty());
+        // Nor is a data file in an archive of data, which a game on C:
+        // reads.
+        let data = [("DATA/WORLD.BIN", vec![0; 2048 * 100]), ("README.TXT", b"hi".to_vec())];
+        let [mounted, taken, warnings] = mount_archive(&mut m, "MORE.zip", "", &data);
+        assert!(mounted.is_empty() && taken.is_empty() && warnings.is_empty());
+        // InstallShield's SETUP.INS is no CD; GOG's GAME.INS beside its
+        // GAME.GOG is.
+        let gog = [
+            ("SETUP.EXE", b"MZ".to_vec()),
+            ("SETUP.INS", b"script".to_vec()),
+            ("GAME.INS", audio("GAME.GOG")),
+            ("GAME.GOG", vec![0; 2352 * 300]),
+        ];
+        let [mounted, taken, warnings] = mount_archive(&mut m, "GOG.zip", "", &gog);
+        assert_eq!(mounted, ["GAME.INS from GOG.zip is in drive D:, as the archive's CD image"]);
+        assert_eq!(taken, ["GAME.GOG", "GAME.INS"]);
+        assert!(warnings.is_empty(), "{warnings:?}");
+    }
+
     /// An archive's [drives] line for a drive that a directory on the
     /// server is (`?dir=`) is left out, and the directory stays.
     #[test]
