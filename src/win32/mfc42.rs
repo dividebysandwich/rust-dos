@@ -483,6 +483,7 @@ static APIS: &[Api] = &[
     api("CObList_RemoveAt", 5607, 1, remove_at),
     api("CDynLinkLibrary_ctor", 342, 2, construct_library),
     class_api::<28>("DynLinkClass"),
+    api("CObArray_SetSize", 6141, 2, resize_array),
 ];
 
 // Between the dialog message maps and the graphics wrappers. The
@@ -502,6 +503,61 @@ fn init_array(cpu: &mut Cpu, obj: u32) -> Option<u32> {
     put(cpu, obj, table);
     cpu.bus.guest_fill(obj.wrapping_add(4), 16, 0);
     Some(obj)
+}
+
+// fixtures/probe-mfc42-array-size: changing the growth step also
+// works on an empty array. A zero size releases storage but never
+// destroys the objects whose pointers the array held.
+fn resize_array(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let obj = cpu.ecx();
+    let size = args[0];
+    let step = if args[1] == u32::MAX {
+        get(cpu, obj.wrapping_add(16))
+    } else {
+        args[1]
+    };
+    let old = get(cpu, obj.wrapping_add(8));
+    let mut buffer = get(cpu, obj.wrapping_add(4));
+    let mut capacity = get(cpu, obj.wrapping_add(12));
+    if size == 0 {
+        if buffer != 0 {
+            msvcrt::heap_free(cpu, buffer);
+        }
+        buffer = 0;
+        capacity = 0;
+    } else if size > capacity {
+        let increment = if step == 0 {
+            (old / 8).clamp(4, 1024)
+        } else {
+            step
+        };
+        capacity = if capacity == 0 {
+            size
+        } else {
+            size.max(capacity.checked_add(increment)?)
+        };
+        let next = operator_new(cpu, &[capacity.checked_mul(4)?])?;
+        if next == 0 {
+            return Some(0);
+        }
+        for i in 0..old {
+            let item = get(cpu, buffer.wrapping_add(i * 4));
+            put(cpu, next.wrapping_add(i * 4), item);
+        }
+        if buffer != 0 {
+            msvcrt::heap_free(cpu, buffer);
+        }
+        buffer = next;
+    }
+    if size > old {
+        cpu.bus
+            .guest_fill(buffer.wrapping_add(old * 4), (size - old) as usize * 4, 0);
+    }
+    put(cpu, obj.wrapping_add(4), buffer);
+    put(cpu, obj.wrapping_add(8), size);
+    put(cpu, obj.wrapping_add(12), capacity);
+    put(cpu, obj.wrapping_add(16), step);
+    Some(0)
 }
 
 fn drop_array(cpu: &mut Cpu, delete: bool) -> Option<u32> {
