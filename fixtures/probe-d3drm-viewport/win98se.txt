@@ -42,6 +42,19 @@ zero height=00000000 cleared=0 same=0
 reported=128x0
 corner=00000000 present=1
 xy=127,63 size=1x1
+edge 1,0 128x64 hr=88760316 cleared=1 same=0
+edge 0,1 128x64 hr=88760316 cleared=1 same=0
+edge 128,0 0x64 hr=00000000 cleared=0 same=0
+xy=128,0 size=0x64
+edge 0,64 128x0 hr=00000000 cleared=0 same=0
+xy=0,64 size=128x0
+edge 129,0 0x64 hr=88760316 cleared=1 same=0
+edge 0,65 128x0 hr=88760316 cleared=1 same=0
+edge 128,64 0x0 hr=00000000 cleared=0 same=0
+xy=128,64 size=0x0
+edge 0,0 0x0 hr=00000000 cleared=0 same=0
+xy=0,0 size=0x0
+first=7 root=7 device=1 camera=2
 unsupported same=1
 unsupported=80040111 present=1
 final=0
@@ -98,6 +111,19 @@ zero height=00000000 cleared=0 same=0
 reported=128x0
 corner=00000000 present=1
 xy=127,63 size=1x1
+edge 1,0 128x64 hr=88760316 cleared=1 same=0
+edge 0,1 128x64 hr=88760316 cleared=1 same=0
+edge 128,0 0x64 hr=00000000 cleared=0 same=0
+xy=128,0 size=0x64
+edge 0,64 128x0 hr=00000000 cleared=0 same=0
+xy=0,64 size=128x0
+edge 129,0 0x64 hr=88760316 cleared=1 same=0
+edge 0,65 128x0 hr=88760316 cleared=1 same=0
+edge 128,64 0x0 hr=00000000 cleared=0 same=0
+xy=128,64 size=0x0
+edge 0,0 0x0 hr=00000000 cleared=0 same=0
+xy=0,0 size=0x0
+first=9 root=1 device=1 camera=2
 unsupported same=1
 unsupported=80040111 present=1
 final=0
@@ -156,6 +182,19 @@ zero height=00000000 cleared=0 same=0
 reported=640x0
 corner=00000000 present=1
 xy=639,479 size=1x1
+edge 1,0 640x480 hr=88760316 cleared=1 same=0
+edge 0,1 640x480 hr=88760316 cleared=1 same=0
+edge 640,0 0x480 hr=00000000 cleared=0 same=0
+xy=640,0 size=0x480
+edge 0,480 640x0 hr=00000000 cleared=0 same=0
+xy=0,480 size=640x0
+edge 641,0 0x480 hr=88760316 cleared=1 same=0
+edge 0,481 640x0 hr=88760316 cleared=1 same=0
+edge 640,480 0x0 hr=00000000 cleared=0 same=0
+xy=640,480 size=0x0
+edge 0,0 0x0 hr=00000000 cleared=0 same=0
+xy=0,0 size=0x0
+first=7 root=1 device=1 camera=2
 unsupported same=1
 unsupported=80040111 present=1
 final=0
@@ -212,6 +251,19 @@ zero height=00000000 cleared=0 same=0
 reported=128x0
 corner=00000000 present=1
 xy=127,63 size=1x1
+edge 1,0 128x64 hr=88760316 cleared=1 same=0
+edge 0,1 128x64 hr=88760316 cleared=1 same=0
+edge 128,0 0x64 hr=00000000 cleared=0 same=0
+xy=128,0 size=0x64
+edge 0,64 128x0 hr=00000000 cleared=0 same=0
+xy=0,64 size=128x0
+edge 129,0 0x64 hr=88760316 cleared=1 same=0
+edge 0,65 128x0 hr=88760316 cleared=1 same=0
+edge 128,64 0x0 hr=00000000 cleared=0 same=0
+xy=128,64 size=0x0
+edge 0,0 0x0 hr=00000000 cleared=0 same=0
+xy=0,0 size=0x0
+first=9 root=1 device=1 camera=2
 unsupported same=1
 unsupported=80040111 present=1
 final=0

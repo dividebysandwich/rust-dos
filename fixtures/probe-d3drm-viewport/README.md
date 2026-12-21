@@ -41,6 +41,13 @@ corner succeed. The same offset with the full dimensions returns
 is accepted and reads back as zero. Sizes in this log are decimal
 width and height separated by the letter x.
 
+The edge rows vary one axis at a time. Moving the full rectangle one
+pixel right or down fails with 0x88760316 and clears the output. A zero
+extent fits at the endpoint of that axis but fails one pixel beyond it.
+A rectangle with both extents zero succeeds at both corners. For each
+successful call the next row gives the reported origin and size. These
+tests use a live camera and device throughout.
+
 In an x86 Visual Studio developer shell, set `$root` to the checkout,
 `$build` to an empty build folder, `$image` to the reference disk,
 `$box` to 86Box and `$work` to a new private work directory.

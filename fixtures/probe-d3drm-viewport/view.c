@@ -85,6 +85,18 @@ static void check(Object *v,int slot,Object *base,const GUID *iid) {
   expected->v->drop(expected);
   if (result) result->v->drop(result);
 }
+static void edge(Object *a,Object *w,Object *f,DWORD x,DWORD y,DWORD dx,DWORD dy) {
+  Object *result=w;
+  View make=(View)((void **)a->v)[20];
+  HRESULT hr=make(a,w,f,x,y,dx,dy,&result);
+  line("edge %u,%u %ux%u hr=%08x cleared=%d same=%d",x,y,dx,dy,
+       hr,!result,result==w);
+  if (!hr && result) {
+    line("xy=%d,%d size=%ux%u",read(result,30),read(result,31),
+         read(result,32),read(result,33));
+    result->v->drop(result);
+  }
+}
 static void exercise(Object *a,Object *w,Object *peer,unsigned version,DWORD width,DWORD height) {
   Object *f=NULL,*v=NULL,*q[5]={NULL};
   unsigned i;
@@ -180,6 +192,15 @@ static void exercise(Object *a,Object *w,Object *peer,unsigned version,DWORD wid
         line("xy=%d,%d size=%ux%u",read(p,30),read(p,31),read(p,32),read(p,33));
         p->v->drop(p);
       }
+      edge(a,w,f,1,0,width,height);
+      edge(a,w,f,0,1,width,height);
+      edge(a,w,f,width,0,0,height);
+      edge(a,w,f,0,height,width,0);
+      edge(a,w,f,width+1,0,0,height);
+      edge(a,w,f,0,height+1,width,0);
+      edge(a,w,f,width,height,0,0);
+      edge(a,w,f,0,0,0,0);
+      counts(a,w,f);
       t=w;
       alt=v->v->query(v,&rm2,&t);
       line("unsupported same=%d",t==w);
