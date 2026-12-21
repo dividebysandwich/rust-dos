@@ -502,6 +502,7 @@ static APIS: &[Api] = &[
     api("CDC_dtor", 640, 0, dc_dtor),
     api("CWnd_GetDlgCtrlID", 3089, 0, dialog_control_id),
     api("CString_FindChar", 2763, 1, string_find_char),
+    api("CDC_SelectObject", 5785, 2, select_object),
 ];
 
 // Between the dialog message maps and the graphics wrappers. The
@@ -2730,6 +2731,18 @@ fn change_attribute(cpu: &mut Cpu, value: u32, apply: Handler) -> Option<u32> {
 fn background_mode(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     change_attribute(cpu, args[0], super::gdi32::dc::set_bk_mode)
 }
+// Unlike SelectPen, ordinal 5785 takes a raw DC and object handle.
+// See fixtures/probe-mfc42-select-object for the previous wrapper
+// and last error on successful bitmap and pen selections.
+fn select_object(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let old = super::gdi32::dc::select_object(cpu, args)?;
+    let wrapper = from_handle(cpu, old, GDI_OBJECTS)?;
+    if wrapper != 0 {
+        super::set_last_error(cpu, 0);
+    }
+    Some(wrapper)
+}
+
 fn select_graphics_object(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if args[0] == 0 {
         return Some(0);
