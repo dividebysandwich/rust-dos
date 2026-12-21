@@ -169,6 +169,80 @@ static HPALETTE full_palette(void) {
   }
   return CreatePalette((LOGPALETTE *)&p);
 }
+static void temp_palette(void) {
+  DWORD dc[4],bound[2]={0,0},*first,*later,result,empty;
+  HDC a=CreateCompatibleDC(NULL);
+  HPALETTE h=color(37),other=color(38),stock;
+  if (!a || !h || !other || !zero(323,dc) || !one(1640,dc,a))
+    ExitProcess(21);
+  stock=SelectPalette(a,h,FALSE);
+  if (!stock || !one(1641,bound,other) || !(first=wrapper(h))) ExitProcess(22);
+  result=zero(2452,first);
+  empty=!first[1];
+  later=choose(dc,bound,FALSE);
+  line("palette temp handle=%d clear=%d same=%d field=%d last=%u",
+       result==(DWORD)h,empty,later==first,later && later[1]==(DWORD)h,last);
+  SelectPalette(a,stock,TRUE);
+  zero(2450,dc);
+  zero(640,dc);
+  DeleteDC(a);
+  DeleteObject(h);
+  zero(2414,bound);
+}
+
+static HWND subject;
+static DWORD changes;
+static LRESULT CALLBACK observe(HWND w,UINT msg,WPARAM wp,LPARAM lp) {
+  if (msg==WM_PALETTECHANGED && subject && (HWND)wp==subject) changes++;
+  return DefWindowProcA(w,msg,wp,lp);
+}
+static void message_control(void) {
+  static WNDCLASSA wc;
+  HWND listener;
+  int i;
+  wc.lpfnWndProc=observe;
+  wc.hInstance=GetModuleHandleA(NULL);
+  wc.lpszClassName="TestPalette";
+  if (!RegisterClassA(&wc)) ExitProcess(23);
+  listener=CreateWindowA(wc.lpszClassName,"Listener",WS_VISIBLE|WS_POPUP,0,0,60,30,
+                         NULL,NULL,wc.hInstance,NULL);
+  if (!listener) ExitProcess(24);
+  for (i=0;i<3;i++) {
+    DWORD dc[4],bound[2]={0,0},*old=NULL,err,selected;
+    HDC a;
+    HPALETTE h=color(45);
+    subject=CreateWindowA("STATIC","Subject",WS_VISIBLE|WS_POPUP,0,0,60,30,
+                          NULL,NULL,wc.hInstance,NULL);
+    if (!subject || !h) ExitProcess(25);
+    SetForegroundWindow(subject);
+    a=GetDC(subject);
+    if (!a || GetForegroundWindow()!=subject || !zero(323,dc) ||
+        !one(1640,dc,a) || !one(1641,bound,h)) ExitProcess(26);
+    if (i==1 && zero(2452,bound)!=(DWORD)h) ExitProcess(27);
+    SetForegroundWindow(subject);
+    changes=0;
+    if (i) old=choose(dc,bound,FALSE);
+    err=i ? last : 0;
+    selected=GetCurrentObject(a,OBJ_PAL)==h;
+    zero(2450,dc);
+    zero(640,dc);
+    ReleaseDC(subject,a);
+    if (GetForegroundWindow()!=subject) ExitProcess(28);
+    ShowWindow(subject,SW_MINIMIZE);
+    {
+      MSG msg;
+      while (PeekMessageA(&msg,listener,WM_PALETTECHANGED,WM_PALETTECHANGED,
+                          PM_REMOVE)) DispatchMessageA(&msg);
+    }
+    line("request=%d returned=%d selected=%d last=%u changed=%u",
+         i,!!old,selected,err,changes);
+    DestroyWindow(subject);
+    subject=NULL;
+    if (i!=1) zero(2452,bound);
+    DeleteObject(h);
+  }
+  DestroyWindow(listener);
+}
 static void window_palette(void) {
   static DEVMODEA dm;
   DWORD dc[4],bound[2]={0,0},*old;
@@ -184,6 +258,7 @@ static void window_palette(void) {
     if (ChangeDisplaySettingsA(&dm,CDS_FULLSCREEN)!=DISP_CHANGE_SUCCESSFUL)
       return;
   }
+  message_control();
   w=CreateWindowA("STATIC","Palette",WS_VISIBLE|WS_POPUP,10,10,80,40,
                   NULL,NULL,GetModuleHandleA(NULL),NULL);
   if (!w) return;
@@ -229,6 +304,7 @@ void start(void) {
   temporary(0);
   temporary(1);
   lifetime();
+  temp_palette();
   window_palette();
   line("done");
   CloseHandle(file);

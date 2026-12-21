@@ -2884,11 +2884,17 @@ fn select_object(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 fn select_palette(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let obj = cpu.ecx();
     let draw = get(cpu, obj.wrapping_add(4));
-    if draw == 0 || args[0] == 0 {
+    // An empty wrapper must not mark the window for a palette
+    // notification when minimized on an 8-bit display.
+    let handle = if args[0] == 0 {
+        0
+    } else {
+        get(cpu, args[0].wrapping_add(4))
+    };
+    if draw == 0 || handle == 0 {
         super::set_last_error(cpu, 0);
         return Some(0);
     }
-    let handle = get(cpu, args[0].wrapping_add(4));
     let old = super::gdi32::palette::select_palette(cpu, &[draw, handle, args[1]])?;
     let wrapper = from_handle(cpu, old, GDI_OBJECTS)?;
     super::set_last_error(cpu, 0);

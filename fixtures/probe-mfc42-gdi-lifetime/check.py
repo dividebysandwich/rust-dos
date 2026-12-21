@@ -14,7 +14,7 @@ def check(run, expected_exit):
 
 def transcript(path):
     lines = path.read_bytes().splitlines()
-    if len(lines) != 22 or not lines[0].startswith(b"loaded=") or lines[-1] != b"done":
+    if len(lines) != 26 or not lines[0].startswith(b"loaded=") or lines[-1] != b"done":
         raise SystemExit(f"Incomplete output from {path}")
     return lines[1:]
 

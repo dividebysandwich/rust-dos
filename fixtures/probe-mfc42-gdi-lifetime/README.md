@@ -43,9 +43,20 @@ Selection also returns null after closing the attached output DC with
 DeleteDC. Both calls leave last error zero. These controls use valid
 wrapper storage. Passing a null wrapper pointer remains unmeasured.
 
-The last control switches to 8-bit color and gets the foreground
-window's DC. For each trial a foreground palette first fills all
-236 dynamic entries with distinct colors marked PC_NOCOLLAPSE.
+The palette control detaches a temporary wrapper for a palette
+selected in a memory DC. Selecting a different palette returns the
+same temporary wrapper with its original handle restored.
+
+In 8-bit mode a visible listener counts WM_PALETTECHANGED messages
+from each fresh foreground window through minimization. Request 0
+makes no selection. Request 1 passes an empty wrapper and request 2
+passes a live one. Only the live palette is selected and only that
+window causes a notification. With no request the helper logs zero
+as a placeholder for last error.
+
+For each color trial a foreground palette requests 236 distinct
+entries marked PC_NOCOLLAPSE. The helper does not count how many
+entries Windows allocates.
 GetSystemPaletteEntries confirms the new test color is absent before
 selection. After RealizePalette it appears for a foreground request
 and stays absent for the background request. The check requires
