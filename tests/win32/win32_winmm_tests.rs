@@ -4226,7 +4226,12 @@ fn avifile_open_w_reads_utf16_and_checks_handler_and_sharing() {
             ("KERNEL32.dll", &["ExitProcess"]),
             (
                 "AVIFIL32.dll",
-                &["AVIFileInit", "AVIFileOpenW", "AVIFileRelease", "AVIFileExit"],
+                &[
+                    "AVIFileInit",
+                    "AVIFileOpenW",
+                    "AVIFileRelease",
+                    "AVIFileExit",
+                ],
             ),
         ],
         &data,
