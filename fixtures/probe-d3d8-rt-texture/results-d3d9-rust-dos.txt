@@ -197,6 +197,6 @@ CreateDevice D3D_OK(00000000)
     render target INVALIDCALL(8876086C) out null
 == full screen 640x480 X8R8G8B8
 CheckDeviceType NOTAVAILABLE(8876086A)
-CreateDevice INVALIDCALL(8876086C)
-CreateDevice without a depth buffer INVALIDCALL(8876086C)
+CreateDevice NOTAVAILABLE(8876086A)
+CreateDevice without a depth buffer NOTAVAILABLE(8876086A)
 done
