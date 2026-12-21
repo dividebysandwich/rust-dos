@@ -4,8 +4,8 @@ The helper calls ordinal 5785 with a memory HDC and an HGDIOBJ
 using two stack arguments. It checks stack balance and records
 GetLastError after seeding it with 4242. The helper resolves the
 ordinal before setting the error. Both Windows 98 SE runtimes
-return a wrapper for the previous object and leave zero last error
-on each successful call in this sequence.
+return a wrapper for the previous bitmap or pen and leave zero last
+error on each successful call in this sequence.
 
 For a monochrome bitmap (kind 7) and a pen (kind 1), selecting the
 new object returns the original object's temporary wrapper. The
@@ -16,8 +16,14 @@ that permanent wrapper. Selecting the new object again returns the
 same original wrapper. The helper restores the original with GDI,
 deletes the DC, then deletes the test object through 2414.
 
-These results concern ordinary successful bitmap and pen selections.
-They do not cover clipping regions or failed calls.
+For two different simple clip regions, then an empty one and the first
+again, GetClipRgn and EqualRgn confirm each selection. Both runtimes
+return the same nonnull value for the simple regions and a different
+nonnull value for the empty region. These identities track the GDI
+complexity codes (2 and 1). The values differ from both the raw codes
+and the selected regions' wrappers. The helper only compares these
+results for equality. It never uses them to call a method. Last error
+is zero in all four cases. Failed selections are outside this check.
 
 ## Reference runs
 
