@@ -48,8 +48,13 @@ static void exercise(Object *a,Object *w,Object *peer,unsigned version,
   setDistance(second,first,15,500.0f);
   setDistance(second,first,16,1.25f);
   first->v->drop(first);
+#ifdef VIEW_SECOND_RELEASE
+  v->v->drop(v);
+  line("release2=%u",second->v->drop(second));
+#else
   second->v->drop(second);
   v->v->drop(v);
+#endif
   f->v->drop(f);
   w->v->drop(w);
   if (peer) peer->v->drop(peer);

@@ -110,3 +110,7 @@ It does not exercise drawing or geometry clipping.
 
 Add `/DVIEW_RESTORE` for two ten-second waits in the emulator,
 one before the initial getters and one after the first three setters.
+
+For an emulator lifetime check, add `/DVIEW_SECOND_RELEASE` to
+`/DVIEW_DEPTH`. This drops the last reference through Viewport2
+instead of Viewport and logs its return value.

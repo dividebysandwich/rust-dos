@@ -85,12 +85,16 @@ pub(super) fn set_distance<const I: usize>(cpu: &mut Cpu, args: &[u32]) -> Optio
 }
 
 pub(super) fn distance<const I: usize>(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let Some((_, at)) = object(cpu, args[0]) else {
-        return super::ret_float(cpu, 0.0);
+    let value = match object(cpu, args[0]) {
+        Some((_, at)) => distances(cpu, at).map_or(DEFAULTS[I], |block| {
+            f32::from_bits(cpu.bus.guest_read_32(block + 4 * I as u32))
+        }),
+        None => 0.0,
     };
-    let value = distances(cpu, at).map_or(DEFAULTS[I], |block| {
-        f32::from_bits(cpu.bus.guest_read_32(block + 4 * I as u32))
-    });
+    // A restarted call does not roll back an x87 push.
+    if cpu.bus.guest_faulted() {
+        return None;
+    }
     super::ret_float(cpu, value)
 }
 
