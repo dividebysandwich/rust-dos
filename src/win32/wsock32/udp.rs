@@ -1910,6 +1910,61 @@ mod tests {
     }
 
     #[test]
+    fn idle_stream_registration_survives_restore_without_posting_fd_write() {
+        use crate::savestate::{Reader, State, Writer};
+
+        let (mut cpu, window, tid) = machine("winsock-stream-restore");
+        let id = super::super::socket(&mut cpu, &[2, 1, 6]).unwrap();
+        assert_eq!(async_select(&mut cpu, &[id, window, 0x465, 0x3f]), Some(0));
+        poll(&mut cpu);
+        assert!(cpu.bus.win32.user.queue_mut(tid).posted.is_empty());
+
+        let mut w = Writer::new();
+        w.section(b"W32 ", 213, |w| sockets(&mut cpu).save(w));
+        let mut section = Reader::new(&w.buf).section(b"W32 ", 213).unwrap();
+        let mut loaded = Sockets::default();
+        loaded.load(&mut section).unwrap();
+        assert!(section.is_empty());
+        *sockets(&mut cpu) = loaded;
+
+        let s = stream(&mut cpu, id).unwrap();
+        assert_eq!(s.owner, 100);
+        assert!(s.nonblocking);
+        assert_eq!(s.select.window, window);
+        assert_eq!(s.select.message, 0x465);
+        assert_eq!(s.select.mask, 0x3f);
+        assert_eq!(option(&mut cpu, id, SOL_SOCKET, SO_TYPE), Ok(SOCK_STREAM));
+        poll(&mut cpu);
+        assert!(cpu.bus.win32.user.queue_mut(tid).posted.is_empty());
+    }
+
+    #[test]
+    fn version_212_loads_bound_udp_without_reading_a_stream_table() {
+        use crate::savestate::{Reader, State, Writer};
+
+        let (mut cpu, _, _) = machine("winsock-before-streams");
+        let id = bound(&mut cpu, Ipv4Addr::LOCALHOST, 7100);
+        let mut w = Writer::new();
+        let table = sockets(&mut cpu);
+        // The entire socket table in version 212, in its saved order.
+        w.section(b"W32 ", 212, |w| {
+            table.list.save(w);
+            table.waits.save(w);
+            table.next_port.save(w);
+            table.binds.save(w);
+            table.address.save(w);
+        });
+        let mut section = Reader::new(&w.buf).section_of(b"W32 ", &[212, 213]).unwrap();
+        let mut loaded = Sockets::default();
+        loaded.load(&mut section).unwrap();
+        assert!(section.is_empty());
+        assert!(loaded.streams.is_empty());
+        assert_eq!(loaded.list[&id].local, table.list[&id].local);
+        *table = loaded;
+        assert_eq!(option(&mut cpu, id, SOL_SOCKET, SO_TYPE), Ok(SOCK_DGRAM));
+    }
+
+    #[test]
     fn restored_datagrams_reach_guest_memory_in_order() {
         let (mut cpu, _, _) = machine("winsock-saved");
         let own = Ipv4Addr::new(10, 11, 12, 13);
