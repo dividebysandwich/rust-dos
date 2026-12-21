@@ -1,0 +1,209 @@
+Windows 4.10 build 2222 " A ", GetVersion C0000A04
+DirectX 4.09.00.0904
+system directory C:\WINDOWS\SYSTEM
+[files]
+C:\WINDOWS\SYSTEM\dpnhpast.dll: GetFileAttributesA 00000020 err 4660
+  size 45056 bytes
+  GetFileVersionInfoSizeA 872 err 0
+  file version 4.9.0.901 (MS 00040009 LS 00000385)
+  product version 4.9.0.901 (MS 00040009 LS 00000385)
+  flags mask 0030003F flags 00000000 OS 00010001 type 2 subtype 0 date 00000000 00000000
+  translation 040904E4
+  FileVersion "4.09.00.0901"
+  ProductVersion "4.09.00.0901"
+  FileDescription "Microsoft DirectPlay NAT Helper PAST"
+  OriginalFilename "dpnhpast.dll"
+  InternalName "dpnhpast.dll"
+C:\WINDOWS\SYSTEM\dpnhupnp.dll: GetFileAttributesA 00000020 err 4660
+  size 73728 bytes
+  GetFileVersionInfoSizeA 872 err 0
+  file version 4.9.0.901 (MS 00040009 LS 00000385)
+  product version 4.9.0.901 (MS 00040009 LS 00000385)
+  flags mask 0030003F flags 00000000 OS 00010001 type 2 subtype 0 date 00000000 00000000
+  translation 040904E4
+  FileVersion "4.09.00.0901"
+  ProductVersion "4.09.00.0901"
+  FileDescription "Microsoft DirectPlay NAT Helper UPnP"
+  OriginalFilename "dpnhupnp.dll"
+  InternalName "dpnhupnp.dll"
+C:\WINDOWS\SYSTEM\d3dim700.dll: GetFileAttributesA 00000020 err 4660
+  size 892416 bytes
+  GetFileVersionInfoSizeA 836 err 0
+  file version 4.9.0.902 (MS 00040009 LS 00000386)
+  product version 4.9.0.902 (MS 00040009 LS 00000386)
+  flags mask 0030003F flags 00000000 OS 00010004 type 2 subtype 0 date 00000000 00000000
+  translation 040904E4
+  FileVersion "4.09.00.0902"
+  ProductVersion "4.09.00.0902"
+  FileDescription "Microsoft Direct3D"
+  OriginalFilename "D3DIM700.dll"
+  InternalName "D3DIM700.dll"
+[registry before]
+  30 lines
+    HKCR\CLSID\{B9C2E9C4-68C1-4D42-A7A1-E76A26982AD6} [] = "DirectPlay NAT Helper UPnP Object"
+    HKCR\CLSID\{B9C2E9C4-68C1-4D42-A7A1-E76A26982AD6}\InProcServer32 [] = "dpnhupnp.dll"
+    HKCR\CLSID\{B9C2E9C4-68C1-4D42-A7A1-E76A26982AD6}\InProcServer32 [ThreadingModel] = "Both"
+    HKCR\CLSID\{B9C2E9C4-68C1-4D42-A7A1-E76A26982AD6}\VersionIndependentProgID [] = "DirectPlayNATHelperUPnP"
+    HKCR\CLSID\{B9C2E9C4-68C1-4D42-A7A1-E76A26982AD6}\ProgID [] = "DirectPlayNATHelperUPnP.1"
+    HKCR\CLSID\{963AB779-16A1-477C-A36D-CB5E711938F7} [] = "DirectPlay NAT Helper PAST Object"
+    HKCR\CLSID\{963AB779-16A1-477C-A36D-CB5E711938F7}\InProcServer32 [] = "dpnhpast.dll"
+    HKCR\CLSID\{963AB779-16A1-477C-A36D-CB5E711938F7}\InProcServer32 [ThreadingModel] = "Both"
+    HKCR\CLSID\{963AB779-16A1-477C-A36D-CB5E711938F7}\VersionIndependentProgID [] = "DirectPlayNATHelperPAST"
+    HKCR\CLSID\{963AB779-16A1-477C-A36D-CB5E711938F7}\ProgID [] = "DirectPlayNATHelperPAST.1"
+    HKLM\Software\Microsoft\DirectPlay8 (no values)
+    HKLM\Software\Microsoft\DirectPlay8\Service Providers (no values)
+    HKLM\Software\Microsoft\DirectPlay8\Service Providers\DPNSPWinsockIPX [Friendly Name] = "DirectPlay8 IPX Service Provider"
+    HKLM\Software\Microsoft\DirectPlay8\Service Providers\DPNSPWinsockIPX [GUID] = "{53934290-628D-11D2-AE0F-006097B01411}"
+    HKLM\Software\Microsoft\DirectPlay8\Service Providers\DPNSPWinsockTCP [Friendly Name] = "DirectPlay8 TCP/IP Service Provider"
+    HKLM\Software\Microsoft\DirectPlay8\Service Providers\DPNSPWinsockTCP [GUID] = "{EBFE7BA0-628D-11D2-AE0F-006097B01411}"
+    HKLM\Software\Microsoft\DirectPlay8\Service Providers\DPNSPModemModem [Friendly Name] = "DirectPlay8 Modem Service Provider"
+    HKLM\Software\Microsoft\DirectPlay8\Service Providers\DPNSPModemModem [GUID] = "{6D4A3650-628D-11D2-AE0F-006097B01411}"
+    HKLM\Software\Microsoft\DirectPlay8\Service Providers\DPNSPModemSerial [Friendly Name] = "DirectPlay8 Serial Service Provider"
+    HKLM\Software\Microsoft\DirectPlay8\Service Providers\DPNSPModemSerial [GUID] = "{743B5D60-628D-11D2-AE0F-006097B01411}"
+    HKLM\Software\Microsoft\DirectPlay8\Applications (no values)
+    HKLM\Software\Microsoft\DirectPlayNATHelp (no values)
+    HKLM\Software\Microsoft\DirectPlayNATHelp\DPNHUPnP [Guid] = "{B9C2E9C4-68C1-4D42-A7A1-E76A26982AD6}"
+    HKLM\Software\Microsoft\DirectPlayNATHelp\DPNHUPnP [DirectPlay8Priority] = dword 00000001
+    HKLM\Software\Microsoft\DirectPlayNATHelp\DPNHUPnP [DirectPlay8InitFlags] = dword 00000000
+    HKLM\Software\Microsoft\DirectPlayNATHelp\DPNHUPnP\ActiveFirewallMappings (no values)
+    HKLM\Software\Microsoft\DirectPlayNATHelp\DPNHUPnP\ActiveNATMappings (no values)
+    HKLM\Software\Microsoft\DirectPlayNATHelp\DPNHPAST [Guid] = "{963AB779-16A1-477C-A36D-CB5E711938F7}"
+    HKLM\Software\Microsoft\DirectPlayNATHelp\DPNHPAST [DirectPlay8Priority] = dword 00000002
+    HKLM\Software\Microsoft\DirectPlayNATHelp\DPNHPAST [DirectPlay8InitFlags] = dword 00000002
+[dpnhpast.dll]
+  LoadLibraryA("dpnhpast.dll"): not NULL, err 0
+  ImageBase 00400000, loaded there: no, SizeOfImage 0000B000, link time 3E493F29
+  export table: name "DPNHPAST.dll", ordinal base 1, 5 functions, 5 names
+    ordinal 1: DirectPlayNATHelpCreate, RVA 0000202F
+    ordinal 2: DllRegisterServer, RVA 00001A0C
+    ordinal 3: DllCanUnloadNow, RVA 000018DF
+    ordinal 4: DllGetClassObject, RVA 00001967
+    ordinal 5: DllUnregisterServer, RVA 00001AB1
+  GetProcAddress("DirectPlayNATHelpCreate"): found, err 0
+  GetProcAddress("DllCanUnloadNow"): found, err 0
+  GetProcAddress("DllGetClassObject"): found, err 0
+  GetProcAddress("DllRegisterServer"): found, err 0
+  GetProcAddress("DllUnregisterServer"): found, err 0
+  GetProcAddress(ordinal 1): found, DirectPlayNATHelpCreate
+  GetProcAddress(ordinal 2): found, DllRegisterServer
+  GetProcAddress(ordinal 3): found, DllCanUnloadNow
+  GetProcAddress(ordinal 4): found, DllGetClassObject
+  GetProcAddress(ordinal 5): found, DllUnregisterServer
+  GetProcAddress(ordinal 6): NULL, err 127
+  DllCanUnloadNow: 00000000
+  DirectPlayNATHelpCreate(GUID_NULL): 80004002, object NULL
+  DllGetClassObject(GUID_NULL, IID_IClassFactory): 80040111, object NULL
+  DllGetClassObject({963AB779-16A1-477C-A36D-CB5E711938F7}, IID_IClassFactory): 00000000, object not NULL
+  DllGetClassObject(GUID_NULL, IID_IUnknown): 80040111, object NULL
+  DllRegisterServer: 00000000
+    no change (30 lines)
+  DllUnregisterServer: 00000000
+    removed: HKCR\CLSID\{963AB779-16A1-477C-A36D-CB5E711938F7} [] = "DirectPlay NAT Helper PAST Object"
+    removed: HKCR\CLSID\{963AB779-16A1-477C-A36D-CB5E711938F7}\InProcServer32 [] = "dpnhpast.dll"
+    removed: HKCR\CLSID\{963AB779-16A1-477C-A36D-CB5E711938F7}\InProcServer32 [ThreadingModel] = "Both"
+    removed: HKCR\CLSID\{963AB779-16A1-477C-A36D-CB5E711938F7}\VersionIndependentProgID [] = "DirectPlayNATHelperPAST"
+    removed: HKCR\CLSID\{963AB779-16A1-477C-A36D-CB5E711938F7}\ProgID [] = "DirectPlayNATHelperPAST.1"
+    removed: HKLM\Software\Microsoft\DirectPlayNATHelp\DPNHPAST [Guid] = "{963AB779-16A1-477C-A36D-CB5E711938F7}"
+    removed: HKLM\Software\Microsoft\DirectPlayNATHelp\DPNHPAST [DirectPlay8Priority] = dword 00000002
+    removed: HKLM\Software\Microsoft\DirectPlayNATHelp\DPNHPAST [DirectPlay8InitFlags] = dword 00000002
+    added: HKLM\Software\Microsoft\DirectPlayNATHelp\DPNHPAST (no values)
+  DllRegisterServer again: 00000000
+    removed: HKLM\Software\Microsoft\DirectPlayNATHelp\DPNHPAST (no values)
+    added: HKCR\CLSID\{963AB779-16A1-477C-A36D-CB5E711938F7} [] = "DirectPlay NAT Helper PAST Object"
+    added: HKCR\CLSID\{963AB779-16A1-477C-A36D-CB5E711938F7}\InProcServer32 [] = "dpnhpast.dll"
+    added: HKCR\CLSID\{963AB779-16A1-477C-A36D-CB5E711938F7}\InProcServer32 [ThreadingModel] = "Both"
+    added: HKCR\CLSID\{963AB779-16A1-477C-A36D-CB5E711938F7}\VersionIndependentProgID [] = "DirectPlayNATHelperPAST"
+    added: HKCR\CLSID\{963AB779-16A1-477C-A36D-CB5E711938F7}\ProgID [] = "DirectPlayNATHelperPAST.1"
+    added: HKLM\Software\Microsoft\DirectPlayNATHelp\DPNHPAST [Guid] = "{963AB779-16A1-477C-A36D-CB5E711938F7}"
+    added: HKLM\Software\Microsoft\DirectPlayNATHelp\DPNHPAST [DirectPlay8Priority] = dword 00000002
+    added: HKLM\Software\Microsoft\DirectPlayNATHelp\DPNHPAST [DirectPlay8InitFlags] = dword 00000002
+  DllCanUnloadNow: 00000000
+  FreeLibrary: 1, err 0
+  GetModuleHandleA after: NULL
+[dpnhupnp.dll]
+  LoadLibraryA("dpnhupnp.dll"): not NULL, err 0
+  ImageBase 00400000, loaded there: no, SizeOfImage 00012000, link time 3E6E574B
+  export table: name "DPNHUPNP.dll", ordinal base 1, 5 functions, 5 names
+    ordinal 1: DirectPlayNATHelpCreate, RVA 000031B3
+    ordinal 2: DllRegisterServer, RVA 00002940
+    ordinal 3: DllCanUnloadNow, RVA 00002813
+    ordinal 4: DllGetClassObject, RVA 0000289B
+    ordinal 5: DllUnregisterServer, RVA 00002A33
+  GetProcAddress("DirectPlayNATHelpCreate"): found, err 0
+  GetProcAddress("DllCanUnloadNow"): found, err 0
+  GetProcAddress("DllGetClassObject"): found, err 0
+  GetProcAddress("DllRegisterServer"): found, err 0
+  GetProcAddress("DllUnregisterServer"): found, err 0
+  GetProcAddress(ordinal 1): found, DirectPlayNATHelpCreate
+  GetProcAddress(ordinal 2): found, DllRegisterServer
+  GetProcAddress(ordinal 3): found, DllCanUnloadNow
+  GetProcAddress(ordinal 4): found, DllGetClassObject
+  GetProcAddress(ordinal 5): found, DllUnregisterServer
+  GetProcAddress(ordinal 6): NULL, err 127
+  DllCanUnloadNow: 00000000
+  DirectPlayNATHelpCreate(GUID_NULL): 80004002, object NULL
+  DllGetClassObject(GUID_NULL, IID_IClassFactory): 80040111, object NULL
+  DllGetClassObject({B9C2E9C4-68C1-4D42-A7A1-E76A26982AD6}, IID_IClassFactory): 00000000, object not NULL
+  DllGetClassObject(GUID_NULL, IID_IUnknown): 80040111, object NULL
+  DllRegisterServer: 00000000
+    no change (30 lines)
+  DllUnregisterServer: 00000000
+    removed: HKCR\CLSID\{B9C2E9C4-68C1-4D42-A7A1-E76A26982AD6} [] = "DirectPlay NAT Helper UPnP Object"
+    removed: HKCR\CLSID\{B9C2E9C4-68C1-4D42-A7A1-E76A26982AD6}\InProcServer32 [] = "dpnhupnp.dll"
+    removed: HKCR\CLSID\{B9C2E9C4-68C1-4D42-A7A1-E76A26982AD6}\InProcServer32 [ThreadingModel] = "Both"
+    removed: HKCR\CLSID\{B9C2E9C4-68C1-4D42-A7A1-E76A26982AD6}\VersionIndependentProgID [] = "DirectPlayNATHelperUPnP"
+    removed: HKCR\CLSID\{B9C2E9C4-68C1-4D42-A7A1-E76A26982AD6}\ProgID [] = "DirectPlayNATHelperUPnP.1"
+    removed: HKLM\Software\Microsoft\DirectPlayNATHelp\DPNHUPnP [Guid] = "{B9C2E9C4-68C1-4D42-A7A1-E76A26982AD6}"
+    removed: HKLM\Software\Microsoft\DirectPlayNATHelp\DPNHUPnP [DirectPlay8Priority] = dword 00000001
+    removed: HKLM\Software\Microsoft\DirectPlayNATHelp\DPNHUPnP [DirectPlay8InitFlags] = dword 00000000
+    removed: HKLM\Software\Microsoft\DirectPlayNATHelp\DPNHUPnP\ActiveFirewallMappings (no values)
+    removed: HKLM\Software\Microsoft\DirectPlayNATHelp\DPNHUPnP\ActiveNATMappings (no values)
+    added: HKLM\Software\Microsoft\DirectPlayNATHelp\DPNHUPnP (no values)
+  DllRegisterServer again: 00000000
+    removed: HKLM\Software\Microsoft\DirectPlayNATHelp\DPNHUPnP (no values)
+    added: HKCR\CLSID\{B9C2E9C4-68C1-4D42-A7A1-E76A26982AD6} [] = "DirectPlay NAT Helper UPnP Object"
+    added: HKCR\CLSID\{B9C2E9C4-68C1-4D42-A7A1-E76A26982AD6}\InProcServer32 [] = "dpnhupnp.dll"
+    added: HKCR\CLSID\{B9C2E9C4-68C1-4D42-A7A1-E76A26982AD6}\InProcServer32 [ThreadingModel] = "Both"
+    added: HKCR\CLSID\{B9C2E9C4-68C1-4D42-A7A1-E76A26982AD6}\VersionIndependentProgID [] = "DirectPlayNATHelperUPnP"
+    added: HKCR\CLSID\{B9C2E9C4-68C1-4D42-A7A1-E76A26982AD6}\ProgID [] = "DirectPlayNATHelperUPnP.1"
+    added: HKLM\Software\Microsoft\DirectPlayNATHelp\DPNHUPnP [Guid] = "{B9C2E9C4-68C1-4D42-A7A1-E76A26982AD6}"
+    added: HKLM\Software\Microsoft\DirectPlayNATHelp\DPNHUPnP [DirectPlay8Priority] = dword 00000001
+    added: HKLM\Software\Microsoft\DirectPlayNATHelp\DPNHUPnP [DirectPlay8InitFlags] = dword 00000000
+    added: HKLM\Software\Microsoft\DirectPlayNATHelp\DPNHUPnP\ActiveFirewallMappings (no values)
+    added: HKLM\Software\Microsoft\DirectPlayNATHelp\DPNHUPnP\ActiveNATMappings (no values)
+  DllCanUnloadNow: 00000000
+  FreeLibrary: 1, err 0
+  GetModuleHandleA after: NULL
+[registry after]
+  30 lines
+    HKCR\CLSID\{963AB779-16A1-477C-A36D-CB5E711938F7} [] = "DirectPlay NAT Helper PAST Object"
+    HKCR\CLSID\{963AB779-16A1-477C-A36D-CB5E711938F7}\InProcServer32 [] = "dpnhpast.dll"
+    HKCR\CLSID\{963AB779-16A1-477C-A36D-CB5E711938F7}\InProcServer32 [ThreadingModel] = "Both"
+    HKCR\CLSID\{963AB779-16A1-477C-A36D-CB5E711938F7}\VersionIndependentProgID [] = "DirectPlayNATHelperPAST"
+    HKCR\CLSID\{963AB779-16A1-477C-A36D-CB5E711938F7}\ProgID [] = "DirectPlayNATHelperPAST.1"
+    HKCR\CLSID\{B9C2E9C4-68C1-4D42-A7A1-E76A26982AD6} [] = "DirectPlay NAT Helper UPnP Object"
+    HKCR\CLSID\{B9C2E9C4-68C1-4D42-A7A1-E76A26982AD6}\InProcServer32 [] = "dpnhupnp.dll"
+    HKCR\CLSID\{B9C2E9C4-68C1-4D42-A7A1-E76A26982AD6}\InProcServer32 [ThreadingModel] = "Both"
+    HKCR\CLSID\{B9C2E9C4-68C1-4D42-A7A1-E76A26982AD6}\VersionIndependentProgID [] = "DirectPlayNATHelperUPnP"
+    HKCR\CLSID\{B9C2E9C4-68C1-4D42-A7A1-E76A26982AD6}\ProgID [] = "DirectPlayNATHelperUPnP.1"
+    HKLM\Software\Microsoft\DirectPlay8 (no values)
+    HKLM\Software\Microsoft\DirectPlay8\Service Providers (no values)
+    HKLM\Software\Microsoft\DirectPlay8\Service Providers\DPNSPWinsockIPX [Friendly Name] = "DirectPlay8 IPX Service Provider"
+    HKLM\Software\Microsoft\DirectPlay8\Service Providers\DPNSPWinsockIPX [GUID] = "{53934290-628D-11D2-AE0F-006097B01411}"
+    HKLM\Software\Microsoft\DirectPlay8\Service Providers\DPNSPWinsockTCP [Friendly Name] = "DirectPlay8 TCP/IP Service Provider"
+    HKLM\Software\Microsoft\DirectPlay8\Service Providers\DPNSPWinsockTCP [GUID] = "{EBFE7BA0-628D-11D2-AE0F-006097B01411}"
+    HKLM\Software\Microsoft\DirectPlay8\Service Providers\DPNSPModemModem [Friendly Name] = "DirectPlay8 Modem Service Provider"
+    HKLM\Software\Microsoft\DirectPlay8\Service Providers\DPNSPModemModem [GUID] = "{6D4A3650-628D-11D2-AE0F-006097B01411}"
+    HKLM\Software\Microsoft\DirectPlay8\Service Providers\DPNSPModemSerial [Friendly Name] = "DirectPlay8 Serial Service Provider"
+    HKLM\Software\Microsoft\DirectPlay8\Service Providers\DPNSPModemSerial [GUID] = "{743B5D60-628D-11D2-AE0F-006097B01411}"
+    HKLM\Software\Microsoft\DirectPlay8\Applications (no values)
+    HKLM\Software\Microsoft\DirectPlayNATHelp (no values)
+    HKLM\Software\Microsoft\DirectPlayNATHelp\DPNHUPnP [Guid] = "{B9C2E9C4-68C1-4D42-A7A1-E76A26982AD6}"
+    HKLM\Software\Microsoft\DirectPlayNATHelp\DPNHUPnP [DirectPlay8Priority] = dword 00000001
+    HKLM\Software\Microsoft\DirectPlayNATHelp\DPNHUPnP [DirectPlay8InitFlags] = dword 00000000
+    HKLM\Software\Microsoft\DirectPlayNATHelp\DPNHUPnP\ActiveFirewallMappings (no values)
+    HKLM\Software\Microsoft\DirectPlayNATHelp\DPNHUPnP\ActiveNATMappings (no values)
+    HKLM\Software\Microsoft\DirectPlayNATHelp\DPNHPAST [Guid] = "{963AB779-16A1-477C-A36D-CB5E711938F7}"
+    HKLM\Software\Microsoft\DirectPlayNATHelp\DPNHPAST [DirectPlay8Priority] = dword 00000002
+    HKLM\Software\Microsoft\DirectPlayNATHelp\DPNHPAST [DirectPlay8InitFlags] = dword 00000002
+done
