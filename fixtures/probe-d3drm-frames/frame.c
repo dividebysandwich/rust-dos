@@ -63,6 +63,9 @@ static void refs(char *tag, Object *first) {
   first->v->add(first);
   line("%s first=%u", tag, first->v->drop(first));
 }
+#ifdef FRAME_LIGHT
+#include "light.h"
+#else
 static void exercise(Object *first, Object *from, int index) {
   Frame create = (Frame)((void **)from->v)[4];
   Object *root = NULL, *child = NULL, *table[7] = {0};
@@ -126,6 +129,7 @@ static void exercise(Object *first, Object *from, int index) {
   }
   line("root release=%u", root->v->drop(root));
 }
+#endif
 void start(void) {
   HMODULE dll = LoadLibraryA("D3DRM.DLL");
   Create create = (Create)GetProcAddress(dll, "Direct3DRMCreate");
@@ -142,6 +146,7 @@ void start(void) {
     exercise(a, b, 3);
     b->v->drop(b);
   }
+#ifndef FRAME_LIGHT
   {
     Frame create_frame = (Frame)((void **)a->v)[4];
     Object *one, *two, *child, *sibling;
@@ -190,6 +195,7 @@ void start(void) {
     line("restart release=%u", unrelated->v->drop(unrelated));
     line("right release=%u", owner->v->drop(owner));
   }
+#endif
   line("release=%u", a->v->drop(a));
   line("done");
   CloseHandle(output);

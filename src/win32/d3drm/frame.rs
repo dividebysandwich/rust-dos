@@ -168,6 +168,7 @@ pub(super) fn release(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             cpu.bus.guest_write_32(child + NEXT, 0);
             child = next;
         }
+        super::light::drop_frame(cpu, node);
         let owner = cpu.bus.guest_read_32(node + OWNER);
         drop_owner(cpu, owner);
         for i in 1..VIEWS {

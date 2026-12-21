@@ -639,22 +639,53 @@ fn mend_extra_tables(bus: &mut Bus, process: &mut Process, d: usize) {
     let Some((free, end)) = free_space(bus, &process.memory, dll.base) else {
         return;
     };
+    if dll.name == "D3DRM.DLL" {
+        // Viewport images already have a fourth section. Only fill
+        // its unused suffix at a known layout boundary. No exports
+        // were added there, so leave the export lookup alone.
+        if let Some((tail, limit)) = viewport_tail(bus, process, dll.base) {
+            fill_extra_tables(bus, process, d, tail, limit);
+        }
+    }
+    if fill_extra_tables(bus, process, d, free, end) {
+        remember_appended_exports(process, d);
+    }
+}
+
+fn viewport_tail(bus: &Bus, process: &Process, base: u32) -> Option<(u32, u32)> {
+    let bytes = loader::peek(bus, &process.memory, base, 0x1000)?;
+    let headers = rust_dos_pe::Headers::parse(&bytes).ok()?;
+    let section = headers.sections.get(3)?;
+    if section.name != ".text2"
+        || section.rva != stubs::RM_TEXT2
+        || section.mapped_size() > 0x1000
+        || section.writable()
+        || section.characteristics & rust_dos_pe::SCN_EXECUTE == 0
+    {
+        return None;
+    }
+    let at = base + stubs::RM_TEXT2;
+    let used = section.mapped_size().next_multiple_of(stubs::STUB);
+    (used != 0 && used < 0x1000).then_some((at + used, at + 0x1000))
+}
+
+fn fill_extra_tables(bus: &mut Bus, process: &mut Process, d: usize, free: u32, end: u32) -> bool {
     let Some(code) = stubs::appended_at(d, free) else {
-        return;
+        return false;
     };
     if free + code.len() as u32 > end {
-        return;
+        return false;
     }
     for (i, stub) in code.chunks(stubs::STUB as usize).enumerate() {
         let at = free + i as u32 * stubs::STUB;
         let Some(bytes) = loader::peek(bus, &process.memory, at, stub.len()) else {
-            return;
+            return false;
         };
         if bytes.iter().all(|&b| b == 0) && process.memory.write(bus, at, stub).is_none() {
-            return;
+            return false;
         }
     }
-    remember_appended_exports(process, d);
+    true
 }
 
 /// A mended image still has its original export table. Look up the
@@ -820,6 +851,43 @@ mod tests {
         check_appended_image(d, frames, end);
         check_appended_image(d, second as usize + 77 * 4, end);
         check_appended_image(d, first, end);
+    }
+
+    #[test]
+    fn mapped_viewport_page_gains_light_tables_without_replacing_hooks() {
+        use super::super::memory::{PAGE_EXECUTE_READ, protection};
+
+        let d = stubs::find_dll("D3DRM.DLL").unwrap();
+        let base = stubs::DLLS[d].base;
+        let (mut cpu, mut process) = check_appended_image(d, 0x1000 + 3788, 0x1000 + 3788);
+        let image = stubs::image(d, cpu.bus.win32.os);
+        let pe = image.u32_at(0x3c).unwrap();
+        let table = pe + 24 + u32::from(image.u16_at(pe + 20).unwrap());
+        let page = base + 0x4000;
+        // The previous page held 42 methods and four tables of 39, 41,
+        // 12 and 3 pointers. The next stub starts at the aligned end.
+        let old = 42 * 8 + (39 + 41 + 12 + 3) * 4;
+        let tail = page + 720;
+        assert_eq!(stubs::vtable_address(d, 14), page + 42 * 8);
+        assert_eq!(stubs::stub_address(d, 257), tail);
+        let expected = loader::peek(&cpu.bus, &process.memory, tail, 4096 - 720).unwrap();
+        let memory = &process.memory;
+        memory
+            .write_32(&mut cpu.bus, base + table + 3 * 40 + 8, old)
+            .unwrap();
+        memory.write(&mut cpu.bus, tail, &[0; 4096 - 720]).unwrap();
+        memory.write(&mut cpu.bus, page, &[0xcc]).unwrap();
+        let before = loader::peek(&cpu.bus, memory, page, 720).unwrap();
+        for _ in 0..2 {
+            mend_process(&mut cpu.bus, &mut process, None).unwrap();
+            let memory = &process.memory;
+            assert_eq!(loader::peek(&cpu.bus, memory, page, 720).unwrap(), before);
+            assert_eq!(loader::peek(&cpu.bus, memory, tail, 4096 - 720).unwrap(), expected);
+            let entry = memory.entry(&cpu.bus, page).unwrap();
+            assert_eq!(protection(entry), Some(PAGE_EXECUTE_READ));
+            let light = stubs::vtable_address(d, 18);
+            assert_eq!(loader::peek_32(&cpu.bus, memory, light), Some(tail));
+        }
     }
 
     #[test]
