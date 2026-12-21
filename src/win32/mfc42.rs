@@ -2805,6 +2805,11 @@ fn restore_dc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let obj = cpu.ecx();
     let draw = get(cpu, obj.wrapping_add(4));
     let attr = get(cpu, obj.wrapping_add(8));
+    // Without an output DC, MFC fails without touching the
+    // attribute stack or changing the caller's last error.
+    if draw == 0 {
+        return Some(0);
+    }
     let result = super::gdi32::dc::restore_dc(cpu, &[draw, args[0]])?;
     if attr == 0 || result == 0 {
         return Some(result);
