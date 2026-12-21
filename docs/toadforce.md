@@ -153,9 +153,17 @@ the same values from the same inputs.
 
    The software renderer is the definition, the test reference and the
    fallback. It is several times slower than a GPU, and too slow for
-   some games at their usual resolutions. Speed work on it comes
-   after the OpenGL renderer's, and no feature of the card is held back
-   or bent to make it faster.
+   some games at their usual resolutions. No feature of the card is held
+   back or bent to make it faster. Its own speed still matters as much
+   as the OpenGL renderer's. Every `--deterministic` run draws with it:
+   each pull request's validation, each regression check
+   (`docs/comparing-builds.md`) and each committed plan played on the
+   ToadForce, usually on main and on the branch. Its speed sets how long
+   those checks take and how long they hold the processors that other
+   builds and runs share. It is also what players get in the web build
+   and on hosts without desktop OpenGL 3.2. Speed work on it is welcome
+   for its own sake (#4877), as long as its pixels stay exactly what
+   they were.
 
 ## The card
 
