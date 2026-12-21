@@ -130,8 +130,9 @@ byte for byte those in their `DirectX.cab`. SHA-256:
 | 9.0c | d3dim700.dll | 892416 | `6651cb81c461e60dd323129d8c239e140f2589ecef2a09fb319de61f491e70da` |
 
 The logs hold no addresses but two: the handle RegisterPorts gives,
-and the time until the next GetCaps, which counts down from 25,000 ms
-from Initialize. Both change from run to run; nothing else does.
+and the time until the next GetCaps, just under 25,000 ms the first
+time after Initialize (the third round, below, shows how it changes
+after). Both change from run to run; nothing else does.
 
 ## Results
 
@@ -192,7 +193,8 @@ the same as 9.0c's but where this says otherwise.
     registered port and the lease left FFFFFFFFh; with
     DPNHGETCAPS_UPDATESERVERSTATUS it also gives the time until the
     next GetCaps, just under 25,000 ms (24,982 to 25,000), and without
-    it leaves that field.
+    it leaves that field (until a call with it has run: the third
+    round).
   - RegisterPorts returns S_OK and a handle. GetRegisteredAddresses
     with it returns DPNHERR_SERVERNOTAVAILABLE (8015F0A0h), its size 16
     kept, address types 0 and lease FFFFFFFFh.
@@ -213,3 +215,90 @@ the same as 9.0c's but where this says otherwise.
   and the class factory give what they give registered.
   DllRegisterServer writes everything back.
 - FreeLibrary returns TRUE, and GetModuleHandleA then gives NULL.
+
+## The third round
+
+`dpnhprb2.c` asks what the first program didn't, on the 9.0c image
+alone: `results2-win98se-dx9c-86box.txt`. It writes
+`C:\DPNH\DPNH2.TXT` and ends it with `done`; `build.cmd` builds it as
+the first, importing only from KERNEL32 and ADVAPI32, and loads OLE32
+with LoadLibraryA where it needs it. For each helper, each part runs
+in a child process of its own:
+
+- the modules GetModuleHandleA finds before and after LoadLibraryA of
+  the helper and after FreeLibrary, and the helper's import table;
+- the class factory's QueryInterface with seven IIDs, AddRef and
+  Release, LockServer with DllCanUnloadNow after each call, without
+  CoInitialize and with it, CreateInstance with an outer object,
+  DllCanUnloadNow while an object lives, and CoCreateInstance and
+  CLSIDFromProgID before and after CoInitialize;
+- the object's methods before Initialize; Initialize, GetCaps, Close,
+  RegisterPorts, DeregisterPorts and SetAlertEvent with a flag they
+  don't know; GetCaps with sizes 0, 16 and 24, three times with
+  DPNHGETCAPS_UPDATESERVERSTATUS, the last two seconds after the
+  second; three RegisterPorts, the third with the first's addresses,
+  GetCaps after them and after DeregisterPorts of the first;
+  RegisterPorts with no address, a size of 8 and a lease of 0;
+  SetAlertEvent with an event, then another; SetAlertIOCompletionPort
+  with NULL and with a made-up handle; and Initialize after Close;
+- one call each, after Initialize but the last: a made-up handle 1234h
+  to GetRegisteredAddresses, DeregisterPorts and
+  ExtendRegisteredPortsLease; QueryAddress with NULL addresses;
+  GetCaps with NULL, after and before Initialize; RegisterPorts with a
+  NULL handle pointer; and GetRegisteredAddresses with the handle and
+  NULL buffers, with no GetCaps before it.
+
+No call faulted. The two helpers give the same results but for their
+imports.
+
+- **Imports.** DPNHPAST imports KERNEL32, WINMM (timeGetTime),
+  ADVAPI32, MSVCRT and, from OLE32, StringFromGUID2 alone; DPNHUPNP
+  also USER32 (wsprintfA) and from OLE32 CoInitializeEx,
+  CoUninitialize, StringFromGUID2, CoTaskMemFree, CoCreateInstance and
+  CoSetProxyBlanket. Neither imports DPNET, and DPNET isn't in the
+  process after LoadLibraryA; OLE32, USER32 and WINMM are.
+- **The class factory.** QueryInterface gives the factory for
+  IID_IUnknown and IID_IClassFactory and E_NOINTERFACE with NULL for
+  the others, IClassFactory2 included. LockServer returns
+  CO_E_NOTINITIALIZED without CoInitialize and S_OK with it, and
+  DllCanUnloadNow returns S_OK after every LockServer, locked or not.
+  CreateInstance with an outer object returns CLASS_E_NOAGGREGATION
+  (80040110h), leaves the out pointer as it was and calls none of the
+  outer object's methods.
+- **DllCanUnloadNow** returns S_FALSE (1) while an object of the
+  helper lives, initialized or not, and S_OK once it is released.
+- **COM.** CoCreateInstance of the helper's class returns
+  CO_E_NOTINITIALIZED before CoInitialize and S_OK and an object
+  after it, with the registration the setup left; CLSIDFromProgID
+  gives the helper's CLSID both times.
+- **Checks before Initialize.** GetCaps with size 0 returns
+  E_INVALIDARG and with a NULL pointer E_POINTER (80004003h) before
+  Initialize too; RegisterPorts, QueryAddress and SetAlertEvent with
+  good arguments return DPNHERR_NOTINITIALIZED;
+  SetAlertIOCompletionPort with NULL returns E_INVALIDARG; a made-up
+  handle to GetRegisteredAddresses, DeregisterPorts and
+  ExtendRegisteredPortsLease returns E_INVALIDARG, before Initialize,
+  after it and after Close.
+- **Flags.** Initialize, GetCaps, RegisterPorts, DeregisterPorts,
+  SetAlertEvent and Close with a flag they don't know (80000000h, and
+  2 for GetCaps, 1 for SetAlertEvent) return DPNHERR_INVALIDFLAGS
+  (8015F030h).
+- **GetCaps.** Sizes 0, 16 and 24 return E_INVALIDARG. The time until
+  the next GetCaps is 25,000 ms the first time, 32,588 and 61,173 at
+  the next two calls with DPNHGETCAPS_UPDATESERVERSTATUS, and under a
+  second once a port is registered; once a call with that flag has
+  run, GetCaps without it writes that field too.
+- **RegisterPorts.** Two sets of addresses get two handles, 5Ch and
+  4Ch bytes apart (heap blocks); the first's addresses again give the
+  first's handle. GetCaps then counts two registered sets, and still
+  two after one DeregisterPorts of the first. No address, a size of 8
+  for one address and a lease of 0 return E_INVALIDARG, and a NULL
+  handle pointer E_POINTER.
+- **Other calls.** GetRegisteredAddresses with NULL buffers and no
+  GetCaps before it returns 8015F0C0h. ExtendRegisteredPortsLease with
+  a lease of 0 returns S_OK. QueryAddress with NULL addresses returns
+  E_POINTER. SetAlertEvent with an event returns S_OK and E_FAIL
+  (80004005h) for another event; SetAlertIOCompletionPort with a
+  made-up handle then returns E_FAIL too, and the event isn't set.
+  After Close, Initialize returns S_OK and GetCaps counts no
+  registered set.
