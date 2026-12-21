@@ -6913,6 +6913,11 @@ CObArray_SetSize
 CObArray_SetAtGrow
 CDialog_EndDialog
 AfxTermExtensionModule
+CUIntArray_ctor
+CUIntArray_dtor
+CUIntArray_SetSize
+CUIntArrayClass
+DeleteCUIntArray
 
 MODULE KERNEL
 CallReturn16
@@ -8686,3 +8691,4 @@ DiskFileTables 336
 ArchiveExceptionTable 304
 CDynLinkLibrary_class 40
 DynLinkData 128
+CUIntArray_class 40

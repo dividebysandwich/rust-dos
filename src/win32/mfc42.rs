@@ -74,6 +74,7 @@ pub static DLL: Dll = Dll {
             ordinal: 0,
             size: 128,
         },
+        runtime_var("CUIntArray_class", 1943),
     ],
     init: Some(init),
     term: None,
@@ -169,6 +170,7 @@ fn init(bus: &mut crate::bus::Bus, process: &mut super::Process) -> Option<()> {
         (24, "CMenu", 8, object_type, resolve("CreateMenuObject")?),
         (25, "CObArray", 20, object_type, resolve("CreateCObArray")?),
         (28, "CDynLinkLibrary", 64, target_type, 0),
+        (30, "CUIntArray", 20, object_type, 0),
     ];
     let library_methods = [
         (0, resolve("DynLinkClass")?),
@@ -487,6 +489,11 @@ static APIS: &[Api] = &[
     api("CObArray_SetAtGrow", 5859, 2, set_at_grow),
     api("CDialog_EndDialog", 2645, 1, end_dialog),
     api("AfxTermExtensionModule", 1253, 2, term_extension),
+    api("CUIntArray_ctor", 559, 0, init_uint_array),
+    api("CUIntArray_dtor", 812, 0, |cpu, _| drop_array(cpu, false)),
+    api("CUIntArray_SetSize", 6144, 2, resize_array),
+    class_api::<30>("CUIntArrayClass"),
+    api("DeleteCUIntArray", 0, 1, |cpu, args| drop_array(cpu, args[0] & 1 != 0)),
 ];
 
 // Between the dialog message maps and the graphics wrappers. The
@@ -501,6 +508,21 @@ fn init_array(cpu: &mut Cpu, obj: u32) -> Option<u32> {
     let table = state() + ARRAY_TABLE;
     let runtime = address(cpu, "CObArrayClass");
     let delete = address(cpu, "DeleteCObArray");
+    put(cpu, table, runtime);
+    put(cpu, table + 4, delete);
+    put(cpu, obj, table);
+    cpu.bus.guest_fill(obj.wrapping_add(4), 16, 0);
+    Some(obj)
+}
+
+// CUIntArray has its own runtime class and no factory. On Win32
+// its unsigned integers have the same size and growth rules as
+// CObArray's pointers. See fixtures/probe-mfc42-uint-array.
+fn init_uint_array(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
+    let obj = cpu.ecx();
+    let table = state() + ARRAY_TABLE + 8;
+    let runtime = address(cpu, "CUIntArrayClass");
+    let delete = address(cpu, "DeleteCUIntArray");
     put(cpu, table, runtime);
     put(cpu, table + 4, delete);
     put(cpu, obj, table);
