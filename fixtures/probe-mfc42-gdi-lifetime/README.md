@@ -30,8 +30,26 @@ for the test palette. Mode 3 leaves only an attribute DC. It returns
 zero and neither DC selects the test palette. All these selections
 leave zero last error. Each method address is resolved before
 seeding last error with 4242, and the helper checks stack balance.
-These cases check selection and wrapper identity on memory DCs.
-They do not measure palette realization or hardware color mapping.
+
+Detaching a temporary bitmap wrapper clears its field immediately.
+A later lookup returns that same wrapper with the handle restored.
+This also holds when a permanent wrapper was installed between the
+first lookup and detachment. The temporary mapping becomes visible
+again even though Detach was called on the temporary object.
+
+With an empty palette wrapper (obtained by detaching the palette),
+selection returns null and leaves the stock palette selected.
+Selection also returns null after closing the attached output DC with
+DeleteDC. Both calls leave last error zero. These controls use valid
+wrapper storage. Passing a null wrapper pointer remains unmeasured.
+
+The last control switches to 8-bit color and gets the foreground
+window's DC. For each trial a foreground palette first fills all
+236 dynamic entries with distinct colors marked PC_NOCOLLAPSE.
+GetSystemPaletteEntries confirms the new test color is absent before
+selection. After RealizePalette it appears for a foreground request
+and stays absent for the background request. The check requires
+both rows, so a display without the needed mode cannot pass it.
 
 ## Reference runs
 

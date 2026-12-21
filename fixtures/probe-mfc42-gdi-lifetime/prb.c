@@ -111,6 +111,108 @@ static void palette(int mode) {
   DeleteObject(chosen);
   DeleteObject(other);
 }
+static void temporary(int shadow) {
+  HGDIOBJ h=CreateBitmap(4,4,1,1,NULL);
+  DWORD bound[2]={0,0},*first,*later,result,err,empty;
+  if (!h || !(first=wrapper(h))) ExitProcess(12);
+  if (shadow && (!one(1641,bound,h) || wrapper(h)!=bound)) ExitProcess(13);
+  result=zero(2452,first);
+  err=last;
+  empty=!first[1];
+  later=wrapper(h);
+  line("shadow=%d handle=%d clear=%d same=%d field=%d bound=%d last=%u",
+       shadow,result==(DWORD)h,empty,first==later,later && later[1]==(DWORD)h,
+       later==bound,err);
+  if (shadow) zero(2452,bound);
+  DeleteObject(h);
+}
+static void lifetime(void) {
+  HDC a=CreateCompatibleDC(NULL);
+  HPALETTE h=color(44);
+  DWORD dc[4],bound[2]={0,0},*prev,err;
+  if (!a || !h || !zero(323,dc) || !one(1640,dc,a) || !one(1641,bound,h))
+    ExitProcess(14);
+  if (zero(2452,bound)!=(DWORD)h) ExitProcess(15);
+  prev=choose(dc,bound,FALSE);
+  err=last;
+  line("empty palette null=%d stock=%d last=%u",!prev,
+       GetCurrentObject(a,OBJ_PAL)==GetStockObject(DEFAULT_PALETTE),err);
+  if (!one(1641,bound,h) || !DeleteDC(a)) ExitProcess(16);
+  prev=choose(dc,bound,FALSE);
+  line("closed null=%d last=%u",!prev,last);
+  zero(2450,dc);
+  zero(640,dc);
+  zero(2414,bound);
+}
+static int present(HDC a,BYTE r) {
+  PALETTEENTRY entries[256];
+  UINT i,n=GetSystemPaletteEntries(a,0,256,entries);
+  for (i=0;i<n;i++) {
+    if (entries[i].peRed==r && entries[i].peGreen==22 && entries[i].peBlue==33)
+      return 1;
+  }
+  return 0;
+}
+static HPALETTE full_palette(void) {
+  static struct {
+    WORD version,count;
+    PALETTEENTRY e[236];
+  } p;
+  int i;
+  p.version=0x300;
+  p.count=236;
+  for (i=0;i<236;i++) {
+    p.e[i].peRed=(BYTE)i;
+    p.e[i].peGreen=61;
+    p.e[i].peBlue=17;
+    p.e[i].peFlags=PC_NOCOLLAPSE;
+  }
+  return CreatePalette((LOGPALETTE *)&p);
+}
+static void window_palette(void) {
+  static DEVMODEA dm;
+  DWORD dc[4],bound[2]={0,0},*old;
+  HWND w;
+  HDC a;
+  int i,before;
+  dm.dmSize=sizeof(dm);
+  dm.dmDriverExtra=0;
+  if (!EnumDisplaySettingsA(NULL,ENUM_CURRENT_SETTINGS,&dm)) return;
+  if (dm.dmBitsPerPel!=8) {
+    dm.dmBitsPerPel=8;
+    dm.dmFields=DM_BITSPERPEL;
+    if (ChangeDisplaySettingsA(&dm,CDS_FULLSCREEN)!=DISP_CHANGE_SUCCESSFUL)
+      return;
+  }
+  w=CreateWindowA("STATIC","Palette",WS_VISIBLE|WS_POPUP,10,10,80,40,
+                  NULL,NULL,GetModuleHandleA(NULL),NULL);
+  if (!w) return;
+  SetForegroundWindow(w);
+  a=GetDC(w);
+  if (a && GetDeviceCaps(a,BITSPIXEL)==8 && GetForegroundWindow()==w) {
+    if (!zero(323,dc) || !one(1640,dc,a)) ExitProcess(17);
+    for (i=0;i<2;i++) {
+      BYTE r=(BYTE)(143+i);
+      HPALETTE h=color(r),full=full_palette(),stock;
+      if (!h || !one(1641,bound,h)) ExitProcess(18);
+      if (!full || !(stock=SelectPalette(a,full,FALSE))) ExitProcess(20);
+      RealizePalette(a);
+      before=present(a,r);
+      old=choose(dc,bound,i);
+      if (!old) ExitProcess(19);
+      RealizePalette(a);
+      line("window back=%d before=%d after=%d",i,before,present(a,r));
+      SelectPalette(a,stock,TRUE);
+      DeleteObject(full);
+      zero(2414,bound);
+    }
+    zero(2450,dc);
+    zero(640,dc);
+  }
+  if (a) ReleaseDC(w,a);
+  DestroyWindow(w);
+  ChangeDisplaySettingsA(NULL,0);
+}
 void start(void) {
   char path[MAX_PATH];
   mfc=LoadLibraryA("MFC42.DLL");
@@ -124,6 +226,10 @@ void start(void) {
   palette(1);
   palette(2);
   palette(3);
+  temporary(0);
+  temporary(1);
+  lifetime();
+  window_palette();
   line("done");
   CloseHandle(file);
   ExitProcess(0);
