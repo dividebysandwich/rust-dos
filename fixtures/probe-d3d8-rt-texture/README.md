@@ -98,8 +98,16 @@ R8G8B8, X1R5G5B5, A1R5G5B5, A4R4G4B4 and X4R4G4B4, which
 and all three calls took X8R8G8B8 and A8R8G8B8 as render targets. The
 modes included 32-bit ones, and `CheckDeviceType` and `CreateDevice`
 took them. With the change a Voodoo takes only R5G6B5 as a render
-target or a back buffer and lists only 16-bit modes, and the refusals
-are those of Windows, in Direct3D 8 and Direct3D 9.
+target or a full-screen back buffer and lists only 16-bit modes, and
+the answers are those of Windows: in Direct3D 8 a 32-bit full-screen
+`CreateDevice` fails with `D3DERR_INVALIDCALL`, in Direct3D 9 with
+`D3DERR_NOTAVAILABLE`. Direct3D 9's mode list is Direct3D 8's, which
+the probe doesn't ask Direct3D 9 for.
+
+The probe makes only full-screen devices. A windowed device's back
+buffer keeps main's formats on every card (R5G6B5, X8R8G8B8 and
+A8R8G8B8, a Voodoo drawing the 32-bit ones through 16-bit shadows), as
+what the Voodoo3 does in a window is open (#4847).
 
 On the ToadForce the render-target formats are those of its own
 specification (`docs/toadforce.md`, "Render target formats"): R5G6B5,
