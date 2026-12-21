@@ -258,6 +258,17 @@ pub fn translate(instr: &Instruction, fast: bool, u: &mut Vec<Uop>) -> bool {
             guard(u, 0b11);
             u.push(Uop::FYl2x);
         }
+        // The handlers take the registers' values themselves: F2XM1 and
+        // FPATAN their doubles, FSCALE all 80 bits and its special values.
+        F2xm1 | Fscale | Fpatan => {
+            let (op, valid) = match instr.code() {
+                F2xm1 => (FHandlerOp::F2xm1, 1),
+                Fscale => (FHandlerOp::Fscale, 0b11),
+                _ => (FHandlerOp::Fpatan, 0b11),
+            };
+            guard(u, valid);
+            u.push(Uop::FHandler { op });
+        }
         // The handlers push the constants' 80 bits, which hold more than
         // their doubles.
         Fldpi | Fldl2e | Fldl2t | Fldlg2 | Fldln2 => {
