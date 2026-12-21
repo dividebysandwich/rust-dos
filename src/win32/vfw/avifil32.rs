@@ -588,11 +588,12 @@ fn writing(cpu: &mut Cpu, slot: usize) -> bool {
     file(cpu, slot).writer.is_some()
 }
 
-/// A write to the file in `slot`, which isn't a new one. Windows 98 SE
-/// edits a file that was there before when it was opened with write
-/// access (tests/win32/data/avi-open-win98.md), which isn't written
-/// here: the program ends with a message that says so. A file opened to
-/// read gives AVIERR_READONLY.
+/// A write to the file in `slot`, which isn't a new one. Windows 98 SE's
+/// AVIStreamWrite edits a file that was there before when it was opened
+/// with write access (tests/win32/data/avi-open-win98.md). Editing isn't
+/// written here, so the program ends with a message that says so. A file
+/// opened to read gives AVIERR_READONLY, as Wine's does; no probe has
+/// checked that, nor AVIStreamSetFormat on such files.
 fn not_editable(cpu: &mut Cpu, slot: usize, what: &str) -> Option<u32> {
     let handle = file(cpu, slot).handle;
     if kernel32::files::writable(cpu, handle) {
@@ -603,10 +604,11 @@ fn not_editable(cpu: &mut Cpu, slot: usize, what: &str) -> Option<u32> {
 
 /// AVIFileOpenA/W with OF_CREATE: the file `path`, opened to write,
 /// made empty if it isn't there. Windows 98 SE holds it with no sharing,
-/// whatever the mode asks for, and leaves a file that was there as it
-/// was until a stream is written: its last release writes headers and
-/// an index if it has streams, and nothing otherwise
-/// (tests/win32/data/avi-open-win98.md).
+/// whatever the mode asks for, and a release with no stream leaves a
+/// file that was there as it was (tests/win32/data/avi-open-win98.md).
+/// The last release writes headers and an index if the file has
+/// streams. Over a file that was there, `finish` then cuts it after the
+/// index; no probe has checked that case yet.
 fn create_file(cpu: &mut Cpu, out: u32, path: &str) -> u32 {
     let Ok(handle) = kernel32::open_handle(
         cpu,
@@ -953,7 +955,8 @@ fn finish(cpu: &mut Cpu, f: &mut AviFile) {
     let end = w.end;
     write_at(cpu, f.handle, 0, &head);
     if write_at(cpu, f.handle, end, &tail) {
-        // A file made over one that was there ends with the index.
+        // A file made over one that was there ends with the index (no
+        // probe has checked this).
         kernel32::files::set_size(cpu, f.handle, end + tail.len() as u32);
     }
 }
