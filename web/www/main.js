@@ -1975,7 +1975,7 @@ async function copyZipToC(url, files) {
     const written = new Set(copyToC(plan.copy.map((i) => files[i]), plan.copy.map((i) => paths[i])));
     const failed = new Set(plan.copy.map((i) => paths[i]).filter((path) => !written.has(path)));
     entries = entries.filter(([path]) => !failed.has(path));
-  } else if (plan.same.length) {
+  } else if (plan.same.length && !plan.kept.length) {
     toast(`${whereOnC(paths)} has the archive's files already`);
   }
   if (plan.kept.length) {
