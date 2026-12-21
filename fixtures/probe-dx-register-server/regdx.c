@@ -403,7 +403,10 @@ static const char *const di_classes[2][2] = {
    other data in the first class's values and an extra value, then the
    second class missing, then the first class without InProcServer32,
    then the first class missing, then both classes with a value and a
-   subkey of their own and InProcServer32 with a value more. */
+   subkey of their own and InProcServer32 with a value more; then the
+   second class alone with a value more, a subkey more, a value more on
+   InProcServer32 or no InProcServer32, and the first class holding
+   another server's name, path and threading model. */
 static void dinput_cases(void *reg, void *unreg, int eight)
 {
     const char *c0 = di_classes[eight][0], *c1 = di_classes[eight][1];
@@ -453,6 +456,37 @@ static void dinput_cases(void *reg, void *unreg, int eight)
     delete_key(HKEY_CLASSES_ROOT, "HKCR", c1);
     changes();
     reg_call(reg, "DllRegisterServer");
+    /* The second class alone with one thing more or less, each case
+       from freshly registered classes. */
+    for (i = 0; i < 5; i++) {
+        static const char *const what[5] = {
+            "a value more on its key", "a subkey more", "a value more on its "
+            "InProcServer32", "no InProcServer32", "another server's data"};
+        const char *c = i == 4 ? c0 : c1;
+        put(" the %s class with %s:\r\n", i == 4 ? "first" : "second", what[i]);
+        sfmt(ips, sizeof ips, "%s\\InProcServer32", c);
+        sfmt(sub, sizeof sub, "%s\\ProbeKey", c);
+        if (i == 0)
+            set_sz(c, "ProbeValue", "probe");
+        if (i == 1)
+            set_sz(sub, 0, "probe");
+        if (i == 2)
+            set_sz(ips, "ProbeValue", "probe");
+        if (i == 3)
+            delete_key(HKEY_CLASSES_ROOT, "HKCR", ips);
+        if (i == 4) {
+            set_sz(c, 0, "Probe name");
+            set_sz(ips, 0, "C:\\PROBE.DLL");
+            set_sz(ips, "ThreadingModel", "Apartment");
+        }
+        changes();
+        reg_call(unreg, "DllUnregisterServer");
+        put(" both classes deleted:\r\n");
+        delete_key(HKEY_CLASSES_ROOT, "HKCR", c0);
+        delete_key(HKEY_CLASSES_ROOT, "HKCR", c1);
+        changes();
+        reg_call(reg, "DllRegisterServer");
+    }
 }
 
 /* DPLAYX's DllRegisterServer with its classes and DirectPlay's key

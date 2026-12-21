@@ -336,8 +336,7 @@ static APIS: &[Api] = &[
 /// DllRegisterServer: HKEY_LOCAL_MACHINE\Software\Microsoft\DirectPlay
 /// and its Applications key, made if they aren't there, and S_OK, as
 /// DirectX 8.0a's and 9.0c's DPLAYX.DLL do on Windows 98 SE. Neither
-/// writes the DLL's classes, which DirectX's setup registers from its
-/// inf (fixtures/probe-dx-register-server).
+/// writes the DLL's classes (fixtures/probe-dx-register-server).
 fn register_server(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
     let registry = registry::get(cpu);
     if let Open::Key(machine) = registry.open(HKEY_LOCAL_MACHINE, 0) {

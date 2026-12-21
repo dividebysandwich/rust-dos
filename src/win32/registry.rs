@@ -861,6 +861,12 @@ impl Registry {
         k.values.is_empty() && k.children.is_empty()
     }
 
+    /// The number of values and subkeys of `key`.
+    pub fn entries(&self, key: u32) -> u32 {
+        let k = self.key(key);
+        (k.values.len() + k.children.len()) as u32
+    }
+
     /// Whether `key` is a tree's root.
     pub fn is_root(&self, key: u32) -> bool {
         self.key(key).parent == NO_PARENT
