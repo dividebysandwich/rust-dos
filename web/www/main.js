@@ -2290,9 +2290,10 @@ async function copyZipToC(url, files, taken = []) {
 
 /// Mount the disk and CD images that the rust-dos.conf `text` of the
 /// archive `zip` names in [drives], from its files, before DOS starts.
-/// With no [drives] section (or no rust-dos.conf, `text` empty), the
-/// archive's one disk or CD image goes in a drive as in the program's
-/// `D=game.zip`. Returns the paths from the archive's top of the files
+/// The drives of its automount folder go on the letters [drives] leaves
+/// free. With neither (no [drives] section, or no rust-dos.conf, `text`
+/// empty), the archive's one disk or CD image goes in a drive as in the
+/// program's `D=game.zip`. Returns the paths from the archive's top of the files
 /// the drives took, which aren't copied to C:.
 function mountArchiveDrives(zip, text) {
   const paths = pathsFromTop(zip.files);
@@ -2958,12 +2959,15 @@ async function start() {
   const downloaded = await Promise.all(downloads);
   // The directories' drives, picked now for their settings files'
   // commands: C: and Z: are the machine's, and the archives' [drives]
-  // name theirs.
+  // and automount folders name theirs.
   const dirs = downloaded.map(({ dir }) => dir).filter(Boolean);
   const taken = new Set([DRIVE_C, DRIVE_Z]);
   for (const { zip } of downloaded) {
     const text = zip && archiveSettings(zip.files);
     for (const drive of text == null ? [] : drivesNamedIn(text)) {
+      taken.add(drive);
+    }
+    for (const drive of zip ? Machine.automount_drives(pathsFromTop(zip.files)) : []) {
       taken.add(drive);
     }
   }

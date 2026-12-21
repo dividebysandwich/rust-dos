@@ -1183,6 +1183,13 @@ impl Machine {
         wanted.into_iter().map(|i| i as u32).collect()
     }
 
+    /// The drive letters that the automount folder of a `?zip=` archive
+    /// with the files `paths` (from its top) takes, which a `?dir=`
+    /// directory is then not given.
+    pub fn automount_drives(paths: Vec<String>) -> Vec<u8> {
+        archive_drives::automount_drives(&paths).into_iter().collect()
+    }
+
     /// The contents of the archive's file `path`, one that
     /// `plan_archive_drives` asked for.
     pub fn add_archive_file(&mut self, path: &str, data: Vec<u8>) {
@@ -2739,6 +2746,110 @@ mod tests {
         assert_eq!(mounted, ["GAME.INS from GOG.zip is in drive D:, as the archive's CD image"]);
         assert_eq!(taken, ["GAME.GOG", "GAME.INS"]);
         assert!(warnings.is_empty(), "{warnings:?}");
+    }
+
+    /// A package's automount folder is read as the program reads it: its
+    /// discs in order with their label, its floppies, and its C: in the
+    /// first free drive from D:. It beats the automatic pick, and a
+    /// [drives] line keeps its letter.
+    #[test]
+    fn an_archives_automount_folder_mounts_its_drives() {
+        let audio = |bin: &str| {
+            format!("FILE \"{bin}\" BINARY\r\n  TRACK 01 AUDIO\r\n    INDEX 01 00:00:00\r\n")
+                .into_bytes()
+        };
+        let package: Vec<(&str, Vec<u8>)> = vec![
+            ("GAME.EXE", b"MZ".to_vec()),
+            // The automatic pick would mount this one.
+            ("LOOSE.CUE", audio("LOOSE.BIN")),
+            ("LOOSE.BIN", vec![0; 2352 * 300]),
+            // The tracks' names are discs' names too.
+            ("automount/d1[GAME CD].cue", audio("d1.bin")),
+            ("automount/d1.bin", vec![0; 2352 * 300]),
+            ("automount/d2.cue", audio("d2.bin")),
+            ("automount/d2.bin", vec![0; 2352 * 300]),
+            ("automount/a.img", blank_floppy()),
+            ("automount/c.img", blank_floppy()),
+            ("automount/win98se.vhd", vec![0; 4096]),
+            ("automount/win98se.img", vec![0; 4096]),
+            ("automount/e/SETUP.EXE", b"MZ".to_vec()),
+        ];
+        let mut m = Machine::new("", vec![], vec![]);
+        let paths: Vec<String> = package.iter().map(|(path, _)| path.to_string()).collect();
+        let wanted = m.plan_archive_drives("PKG.zip", "", paths.clone());
+        let wanted: Vec<&str> = wanted.iter().map(|&i| paths[i as usize].as_str()).collect();
+        // Neither the loose disc nor the system nor the folder.
+        assert_eq!(
+            wanted,
+            [
+                "automount/d1[GAME CD].cue",
+                "automount/d1.bin",
+                "automount/d2.cue",
+                "automount/d2.bin",
+                "automount/a.img",
+                "automount/c.img",
+            ]
+        );
+        m.archives.pop();
+        // A ?dir= directory leaves A: and D: to the folder.
+        assert_eq!(Machine::automount_drives(paths.clone()), [0, 3]);
+        let [mounted, taken, warnings] = mount_archive(&mut m, "PKG.zip", "", &package);
+        assert_eq!(
+            mounted,
+            [
+                "automount/a.img from PKG.zip is in drive A:",
+                "automount/d1[GAME CD].cue and 1 more from PKG.zip are in drive D:; Ctrl+F4 \
+                 changes the disk",
+                "automount/c.img from PKG.zip is in drive E:",
+            ],
+            "{warnings:?}"
+        );
+        assert_eq!(
+            taken,
+            [
+                "automount/a.img",
+                "automount/c.img",
+                "automount/d1.bin",
+                "automount/d1[GAME CD].cue",
+                "automount/d2.bin",
+                "automount/d2.cue",
+            ]
+        );
+        assert_eq!(
+            warnings,
+            [
+                "automount/e is a folder; only disk and CD images in the archive can be \
+                 mounted, so its files are copied to C:",
+                "automount/c.img is in drive E: because C: is the page's own disk, which the \
+                 archive's other files are copied to",
+            ]
+        );
+        let drives: serde_json::Value = serde_json::from_str(&m.drives()).unwrap();
+        let drive = |letter: &str| {
+            drives.as_array().unwrap().iter().find(|d| d["letter"] == letter).cloned()
+        };
+        let d = drive("D").expect("D: is mounted");
+        assert_eq!(d["kind"], "cdrom");
+        assert_eq!(d["label"], "GAME CD");
+        assert_eq!(drive("A").map(|a| a["kind"].clone()), Some("floppy".into()));
+        assert!(drive("E").is_some(), "{drives}");
+        // Ctrl+F4 puts the second disc in.
+        let swapped = m.cpu.bus.swap_images_in(Some(3));
+        assert!(swapped.iter().any(|s| s.contains("d2.cue")), "{swapped:?}");
+
+        // A [drives] line keeps its letter, and the folder fills the
+        // others.
+        let mut m = Machine::new("", vec![], vec![]);
+        let conf = "[drives]\nD=LOOSE.CUE\n";
+        let [mounted, _, warnings] = mount_archive(&mut m, "PKG.zip", conf, &package);
+        assert_eq!(mounted.len(), 3, "{mounted:?}");
+        assert!(mounted[0].starts_with("LOOSE.CUE from PKG.zip is in drive D:"), "{mounted:?}");
+        assert!(
+            warnings.iter().any(|w| w.starts_with(
+                "automount/d1[GAME CD].cue is left out: rust-dos.conf's [drives] mounts D: itself"
+            )),
+            "{warnings:?}"
+        );
     }
 
     /// An archive's [drives] line for a drive that a directory on the

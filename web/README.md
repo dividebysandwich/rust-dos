@@ -346,26 +346,42 @@ or the drive of a directory on the server (`?dir=`). A drive that can't
 be mounted, such as a CUE sheet whose BIN file is missing, is left out
 with the error, and its files are copied to C:.
 
+A package's [`automount`
+folder](../GAME-PACKAGES.md#the-automount-folder) works as in the
+program: `automount/d1.iso` and `automount/d2.iso` are D:'s two discs,
+which Ctrl+F4 changes, `automount/a.img` goes in A:, and a label in
+brackets (`d[GAME CD].cue`) is the drive's. Its drives go on the letters
+that no `[drives]` line names, and a `?dir=` directory gets another, and
+its images and their tracks aren't copied to C:. Its `c.vhd` or `c.img`
+goes in the first free drive from D:, with a warning that says which,
+because C: is the page's own disk; the package's other files are copied
+there as always, and its commands start there, so a game installed in
+the image has to be started from its drive. A folder in it
+(`automount/e/`) is copied to C: with a warning, as only images can be
+drives here, and its systems for `os=` (`win98se.vhd`) are copied to C:
+as files.
+
 An archive whose `rust-dos.conf` has no `[drives]` section, or that has
-no `rust-dos.conf`, gets its disk or CD image put in a drive this way
-too, picked as the program picks the image of an archive mounted with
-`D=game.zip`: its one CUE sheet (or GOG's `.ins`), else its one CloneCD
-`.ccd`, else its one image. A CD or hard disk image goes in the first
-free drive from D:, a floppy image in A: (B: if A: is taken), and a
-notice says which image went in which drive. The pick looks only at
-images with an extension that game data doesn't use: `.cue`, `.bdn`,
-`.ccd`, `.mds`, `.b5t`, `.b6t`, `.iso`, `.chd` and `.vhd`, and GOG's
-`.ins` or `.inst` beside the `.gog` of its name. So a game's folder that
-carries its CD image gets the image, and the game's `.bin`, `.img` or
-`.dsk` data files, InstallShield's `SETUP.INS` and an archive of data
-files stay files on C:. Only an archive that holds nothing but its
-images, the files beside them with their names, and its `rust-dos.conf`
-has a `.bin`, `.img` or other image put in a drive. An archive with
-several images gets none mounted, and a warning that names them; a
-`[drives]` line then names the one to mount, or a list of discs that
-Ctrl+F4 steps through. A `[drives]` section, even an empty one, turns
-the automatic pick off, so an archive can keep its images as files on
-C:.
+no `rust-dos.conf`, and that has no drives in an `automount` folder,
+gets its disk or CD image put in a drive this way too, picked as the
+program picks the image of an archive mounted with `D=game.zip`: its one
+CUE sheet (or GOG's `.ins`), else its one CloneCD `.ccd`, else its one
+image. A CD or hard disk image goes in the first free drive from D:, a
+floppy image in A: (B: if A: is taken), and a notice says which image
+went in which drive. The pick looks only at images with an extension
+that game data doesn't use: `.cue`, `.bdn`, `.ccd`, `.mds`, `.b5t`,
+`.b6t`, `.iso`, `.chd` and `.vhd`, and GOG's `.ins` or `.inst` beside
+the `.gog` of its name. So a game's folder that carries its CD image
+gets the image, and the game's `.bin`, `.img` or `.dsk` data files,
+InstallShield's `SETUP.INS` and an archive of data files stay files on
+C:, and so do the images in an `automount` folder whose names aren't
+drives'. Only an archive that holds nothing but its images, the files
+beside them with their names, and its `rust-dos.conf` has a `.bin`,
+`.img` or other image put in a drive. An archive with several images
+gets none mounted, and a warning that names them; a `[drives]` line then
+names the one to mount, or a list of discs that Ctrl+F4 steps through. A
+`[drives]` section, even an empty one, turns the automatic pick off, so
+an archive can keep its images as files on C:.
 
 ### Directories on the server
 
