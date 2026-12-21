@@ -4260,9 +4260,9 @@ pub fn window_at(state: &State, x: i32, y: i32) -> u32 {
     child_at(state, DESKTOP, x, y, false).unwrap_or(DESKTOP)
 }
 
-/// A queued mouse message can ask the subclass for WM_NCHITTEST
+/// A queued button event can ask the subclass for WM_NCHITTEST
 /// before delivery. A direct point lookup cannot do that here.
-pub(super) fn mouse_target(state: &State, x: i32, y: i32) -> u32 {
+pub(super) fn button_target(state: &State, x: i32, y: i32) -> u32 {
     child_at(state, DESKTOP, x, y, true).unwrap_or(DESKTOP)
 }
 
@@ -4326,6 +4326,7 @@ pub(super) fn behind_transparent(
     tid: u32,
     x: i32,
     y: i32,
+    button: bool,
 ) -> Option<u32> {
     loop {
         let w = state.window(hwnd)?;
@@ -4336,7 +4337,7 @@ pub(super) fn behind_transparent(
         };
         let siblings = &state.window(parent)?.children;
         let at = siblings.iter().position(|&w| w == hwnd)?;
-        hwnd = match child_at_in(state, &siblings[at + 1..], x, y, true) {
+        hwnd = match child_at_in(state, &siblings[at + 1..], x, y, button) {
             Some(below) => below,
             None if parent != DESKTOP => parent,
             None => return None,
@@ -4870,10 +4871,10 @@ mod tests {
         let second = state.new_window(child).expect("a window");
         state.window_mut(DESKTOP).unwrap().children = vec![back];
         state.window_mut(back).unwrap().children = vec![first, second];
-        assert_eq!(behind_transparent(state, first, tid, 5, 5), Some(back));
-        assert_eq!(behind_transparent(state, back, tid, 5, 5), None);
+        assert_eq!(behind_transparent(state, first, tid, 5, 5, true), Some(back));
+        assert_eq!(behind_transparent(state, back, tid, 5, 5, true), None);
         // A parent of another thread ends the search in this queue.
-        assert_eq!(behind_transparent(state, first, tid + 1, 5, 5), None);
+        assert_eq!(behind_transparent(state, first, tid + 1, 5, 5, true), None);
     }
 
     /// WS_POPUP with WS_CHILD makes a top-level popup, which clips its

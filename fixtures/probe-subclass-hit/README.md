@@ -41,6 +41,12 @@ helper thread delays the press. The windows are on the same thread.
 Both peeks remove any message they find. A timer on B bounds the
 blocking reads.
 
+Read 4 previews the press with PM_NOREMOVE for B, then calls
+PeekMessage again with PM_REMOVE for B. Read 5 does the same
+without a window filter. The peek line records the first result.
+Windows asks the same controls again for the second read, even
+when the first one found a message for the lower window.
+
 A dash means no message. T means the timer fired. The next unfiltered
 read still gets the press in either case. Each digit in order records
 a hit test, 1 for C and 2 for B. A filtered read asks C first even

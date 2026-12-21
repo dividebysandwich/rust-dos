@@ -1702,6 +1702,11 @@ fn subclass_hit(state: &State, m: &Msg) -> bool {
         && !super::controls::builtin_hit_transparent(state, m.hwnd)
 }
 
+fn behind_hit(state: &State, tid: u32, m: &Msg) -> Option<u32> {
+    let button = qs_of(m.message) == QS_MOUSEBUTTON;
+    super::window::behind_transparent(state, m.hwnd, tid, m.x, m.y, button)
+}
+
 /// A filtered GetMessage can wake for a mouse message whose definitive
 /// client or non-client ID depends on the replacement window's reply. It
 /// matches what `take_queued_input` takes: no click for a window that
@@ -1719,7 +1724,7 @@ fn input_may_match(state: &State, tid: u32, key_queue: u32, f: &Filter, m: &Msg)
     if *f == Filter::default() || !transparent_target(state, m) {
         return f.wants(state, m);
     }
-    let Some(hwnd) = super::window::behind_transparent(state, m.hwnd, tid, m.x, m.y) else {
+    let Some(hwnd) = behind_hit(state, tid, m) else {
         return false;
     };
     let target = super::input::retarget_mouse(state, m.clone(), hwnd);
@@ -1832,8 +1837,7 @@ fn take_queued_input(
             None
         };
         let target = if transparent_target(state, m) {
-            let Some(hwnd) = super::window::behind_transparent(state, m.hwnd, tid, m.x, m.y)
-            else {
+            let Some(hwnd) = behind_hit(state, tid, m) else {
                 // With no window of the thread there, a look throws the
                 // click away, one that leaves messages in the queue too,
                 // and the key state takes it as if read
@@ -1867,9 +1871,12 @@ fn take_queued_input(
             i += 1;
             continue;
         }
-        if !(f.wants_window(state, candidate.hwnd)
-            || ask_first && subclass_hit(state, candidate))
-        {
+        let matches = if asked.is_some() && subclass_hit(state, candidate) {
+            ask_first
+        } else {
+            f.wants_window(state, candidate.hwnd)
+        };
+        if !matches {
             // On Windows 98 SE a look that passes over a key or a button
             // for another window makes it old, but one that passes over
             // a mouse move makes the move new again, even after
@@ -2139,9 +2146,7 @@ pub fn get_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                         }
                         t.set(GET_TESTED_AT, at as u32);
                         t.set(GET_RETARGETED, retargeted as u32);
-                        if !f.wants_window(user(cpu), m.hwnd)
-                            && subclass_hit(user(cpu), &m)
-                        {
+                        if asked.is_some() && subclass_hit(user(cpu), &m) {
                             for (k, word) in m.words().into_iter().enumerate() {
                                 t.set(GET_ORIGINAL + k, word);
                             }
@@ -2457,7 +2462,7 @@ fn hit_answered(cpu: &mut Cpu, t: &mut Task, tid: u32, answer: Option<u32>) -> O
     let retargeted = t.var(GET_RETARGETED) != 0;
     let hit = answer.unwrap_or(super::input::HTTRANSPARENT);
     if answer == Some(super::input::HTTRANSPARENT) {
-        let Some(hwnd) = super::window::behind_transparent(state, m.hwnd, tid, m.x, m.y) else {
+        let Some(hwnd) = behind_hit(state, tid, &m) else {
             if remove {
                 state.queue_mut(tid).input_removed(m.message);
                 super::input::message_taken(state, &m);
@@ -2504,30 +2509,31 @@ fn hit_answered(cpu: &mut Cpu, t: &mut Task, tid: u32, answer: Option<u32>) -> O
         max: t.var(GET_MAX),
     };
     let wanted = f.wants(state, &tested);
-    let tested = if !wanted && t.var(GET_ORIGINAL) != 0 {
-        // A nonmatching read does not assign the click permanently
-        // to the window below the subclass.
+    let retained = if t.var(GET_ORIGINAL) != 0 {
+        // A later read starts at the top even if PM_NOREMOVE found
+        // a matching window below the subclass.
         let raw: [u32; 7] = std::array::from_fn(|k| t.var(GET_ORIGINAL + k));
-        Msg::from_words(&raw)
+        Some(Msg::from_words(&raw))
     } else {
-        tested
+        None
     };
+    let queued_msg = retained.as_ref().unwrap_or(&tested);
     if !remove {
         let q = state.queue_mut(tid);
         if let Some(queued) = q.input.iter_mut().find(|x| **x == m) {
-            *queued = tested.clone();
+            *queued = queued_msg.clone();
         }
     } else if wanted {
         input_taken(state, tid, pid, &tested);
     } else {
         let q = state.queue_mut(tid);
         let at = (t.var(GET_TESTED_AT) as usize).min(q.input.len());
-        q.input.insert(at, tested.clone());
+        q.input.insert(at, queued_msg.clone());
     }
     if !wanted {
         let n = t.var(GET_ASKED);
         if n < ASKED_MAX {
-            for (k, word) in tested.words().into_iter().enumerate() {
+            for (k, word) in queued_msg.words().into_iter().enumerate() {
                 t.set(GET_ASKED + 1 + 7 * n as usize + k, word);
             }
         }

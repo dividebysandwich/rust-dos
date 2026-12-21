@@ -72,7 +72,7 @@ static int layers(HINSTANCE inst)
         if (lower && !SetWindowLongA(behind, GWL_WNDPROC, (LONG)observe))
             return 9;
         for (action = 0; action < 2; action++) {
-            for (read = 0; read < 4; read++) {
+            for (read = 0; read < 6; read++) {
                 BOOL got;
                 HANDLE thread = NULL;
                 DWORD tid;
@@ -89,7 +89,15 @@ static int layers(HINSTANCE inst)
                     mouse_event(MOUSEEVENTF_LEFTDOWN, 0, 0, 0, 0);
                     Sleep(50);
                 }
-                if (read >= 2) {
+                if (read >= 4) {
+                    HWND filter = read == 4 ? behind : NULL;
+                    got = PeekMessageA(&m, filter, 0, 0, PM_NOREMOVE);
+                    fprintf(out, "peek %c order %u\n",
+                            !got ? '-' : m.message == WM_LBUTTONDOWN ?
+                            tag(m.hwnd) : '?', order);
+                    order = 0;
+                    got = PeekMessageA(&m, filter, 0, 0, PM_REMOVE);
+                } else if (read >= 2) {
                     if (!SetTimer(behind, 1, 600, NULL)) return 10;
                     got = GetMessageA(&m, behind, 0, 0);
                     KillTimer(behind, 1);
