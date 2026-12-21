@@ -606,6 +606,7 @@ Doesn't reach:
 | 8-bit desktop: halftone palette, DIBs | Wizardry 7 Gold `gdi-halftone-reference\`, `cinepak8-reference\` (#1715, #1736) | compared with readbacks from Windows 98 SE on 86Box | the probe's pixels | yes |
 | Regions | Metal Marines (title, island editor) (#2284) | 13,000 combines | probe build's count of combines | yes |
 | | Memphis Math's `INSTALL.EXE` dialog (450), Chaos Overlords power-on to the title (130) (#2284) | | as above | yes |
+| SaveDC and RestoreDC | Caesars Palace 2000 US CD launcher, `fixtures/probe-mfc42-intro-draw/launcher.plan.json`, 30000 | saves and restores level 1 while drawing the launch window | `[W32]` `GDI32.RestoreDC` at 0040149A and 004012E4 | yes |
 | Bitmaps and memory DCs | Civilization II `fixtures/civilization-2/civilopedia.plan.json` (#2336) | `CIV2.EXE` selects the stock bitmap back about 200 times a session | `[W32]` `SelectObject`, `DeleteObject` | yes |
 | | Beetle Crazy Cup's launcher (#2169) | the only program that passes a DC to `DeleteObject`, of the logs in 619 work folders | as above | yes |
 | Blits from DIB sections to a DirectDraw display mode | Deadlock II: Shrine Wars (CD), `fixtures/deadlock-2/tutorial-chat.plan.json`, 100000 (#2622) | draws everything with `BitBlt` from DIB sections with color tables to its window in DirectDraw's 640x480x16 mode, and never locks, blits or flips a surface: 36,622 `BitBlt`, 199 `CreateDIBSection` and 25 `SetDIBColorTable` in 200 s (f4c8e5f1) | `[W32]` `GDI32.BitBlt` and its "more" lines | yes |

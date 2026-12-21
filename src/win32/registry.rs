@@ -795,6 +795,18 @@ impl Registry {
         self.save_failed = false;
     }
 
+    /// Whether `key` is `ancestor` or one of its subkeys, at any depth.
+    pub fn is_within(&self, key: u32, ancestor: u32) -> bool {
+        let mut at = key;
+        while at != NO_PARENT {
+            if at == ancestor {
+                return true;
+            }
+            at = self.key(at).parent;
+        }
+        false
+    }
+
     pub fn key(&self, id: u32) -> &Key {
         self.keys[id as usize].as_ref().expect("a key")
     }

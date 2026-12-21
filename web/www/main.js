@@ -8,15 +8,22 @@
 // and CD images in the archive that its [drives] names (without [drives],
 // the archive's one disk or CD image); ?conf=URL applies a rust-dos.conf
 // for the visit; ?run= types a command at the first prompt (all three can
-// be given more than once); ?persist=0 keeps C: in memory only; ?log sends
-// the emulator's log to the console; ?renderer=2d draws without WebGL 2,
-// and so without the CRT shaders. ?section.key=value sets a rust-dos.conf
-// setting for this visit only, for example
+// be given more than once); ?disk=NAME keeps a C: of its own, with its own
+// save states, apart from the page's; ?persist=0 keeps C: in memory only;
+// ?log sends the emulator's log to the console; ?renderer=2d draws without
+// WebGL 2, and so without the CRT shaders. ?section.key=value sets a
+// rust-dos.conf setting for this visit only, for example
 // ?emulator.cycles=3000&sound.sbtype=sb2.
+//
+// For a page that has this one in an iframe: ?embed=1 shows the screen
+// alone, ?parent=ORIGIN lets the page at that origin drive this one with
+// messages (bridge.js), and ?autostart=0 waits for its start command, or
+// a click on Start, before DOS starts.
 
 import init, { Machine, shader_program, un7z } from './pkg/rust_dos_web.js';
+import { Bridge, parentOrigins } from './bridge.js';
 import { INDEX_NAME, assignDrives, dirLabel, downloadNow, drivesNamedIn, fileUrl, parseDirParam } from './dirdrive.js';
-import { DiskStore } from './storage.js';
+import { DiskStore, DISK_NAME_MAX, diskDatabase } from './storage.js';
 import { archiveKind, archiveSettings, filesLeft, kindNotice, pathsFromTop, unzip } from './zip.js';
 import { planZipCopy, stableDosPaths } from './zipcopy.js';
 
@@ -141,6 +148,20 @@ aspect=4:3
 
 const params = new URLSearchParams(location.search);
 const persist = params.get('persist') !== '0';
+/// ?embed=1: the screen alone, without the bar and the status line.
+const embed = params.get('embed') === '1';
+const autostart = params.get('autostart') !== '0';
+/// The origins of the pages that may drive this one (?parent=), and the
+/// values the page can't take as one.
+const parents = parentOrigins(params.getAll('parent'));
+/// The messages of the page around this one. Its commands are set at the
+/// end, with the functions they call.
+const bridge = new Bridge(window.parent !== window ? window.parent : null, parents.origins, {});
+/// The C: of its own that ?disk= names, or null for the page's.
+const diskName = params.get('disk');
+/// The database that keeps C:, or null if ?disk= names none the page
+/// takes.
+const database = diskDatabase(diskName);
 
 /// The settings the page address gives (?section.key=value), as
 /// rust-dos.conf text, how many there are, and the ones it can't take.
@@ -209,6 +230,9 @@ function remember(key, value) {
 }
 
 function toast(message, kind = '') {
+  if (kind === 'warn') {
+    bridge.emit('error', { message });
+  }
   const note = document.createElement('div');
   note.className = `toast ${kind}`;
   note.textContent = message;
@@ -984,8 +1008,18 @@ const padsShown = [false, false];
 
 /// Hand the machine the first two gamepads for the game port, the touch
 /// controls after the real ones while they are the joystick.
+/// The gamepads, or none where the page may not use them: a frame without
+/// allow="gamepad" gets an error.
+function gamepads() {
+  try {
+    return [...(navigator.getGamepads?.() ?? [])];
+  } catch {
+    return [];
+  }
+}
+
 function pollGamepads() {
-  const pads = [...(navigator.getGamepads?.() ?? [])]
+  const pads = gamepads()
     .filter((pad) => pad?.connected)
     .map((pad) => ({
       axes: pad.axes.slice(0, 4),
@@ -1033,6 +1067,10 @@ function frame(now) {
     // browser's pointer would show twice, and a program that hid
     // Windows' cursor shows none or its own.
     canvas.classList.toggle('hidden-pointer', machine.hides_pointer());
+    if (bridge.open) {
+      runWaitingCommands();
+      tellProgram();
+    }
     showActivity(machine.take_drive_activity(), now);
     // DOSCONFIG opens the settings window.
     if (machine.settings_open() !== settingsShown) {
@@ -1058,6 +1096,7 @@ function frame(now) {
 
 function halt(message) {
   halted = true;
+  bridge.emit('halted', { message });
   document.exitPointerLock?.();
   $('halt-message').textContent = message;
   $('halt').hidden = false;
@@ -1095,7 +1134,8 @@ function guard(action) {
 }
 
 window.addEventListener('keydown', (event) => {
-  if (!machine || halted || forPage(event.target) || document.querySelector('dialog[open]')) {
+  // Before DOS starts (?autostart=0 waits on Start), keys work the page.
+  if (!machine || !booted || halted || forPage(event.target) || document.querySelector('dialog[open]')) {
     return;
   }
   speaker.start();
@@ -1810,6 +1850,7 @@ async function saveC() {
           toast('C: is being saved again.');
         }
         saveFailed = false;
+        bridge.emit('saved');
         // A program that wrote C:, such as a game installed from a CD
         // image, has put files there as much as a copy from the page has.
         if (wroteSinceBoot) {
@@ -1868,9 +1909,16 @@ function askToKeepC() {
 
 /// Mount C: as the browser keeps it, or a new one.
 async function setUpC() {
-  if (persist) {
+  if (persist && !database) {
+    // Keeping it in the page's own C: would mix the files of every page
+    // that gets the name wrong in with that C:'s.
+    toast(
+      `?disk=${diskName.length > DISK_NAME_MAX ? `${diskName.slice(0, DISK_NAME_MAX)}…` : diskName} isn't a disk name the page takes (1 to ${DISK_NAME_MAX} letters, digits, dots, underscores and hyphens), so C: is in memory only and is lost when the page closes.`,
+      'warn',
+    );
+  } else if (persist) {
     try {
-      store = await DiskStore.open();
+      store = await DiskStore.open(database);
     } catch (error) {
       toast(`The browser's storage can't be used, so C: is lost when the page closes: ${error.message ?? error}`, 'warn');
     }
@@ -2580,7 +2628,7 @@ function fillDrivesDialog() {
     }
   }
   $('c-note').textContent = store
-    ? "C: is kept in this browser's storage, and is there again the next time you open this page."
+    ? `${diskName === null ? 'C:' : `C: is the disk ${diskName}. It`} is kept in this browser's storage, and is there again the next time you open this page.`
     : 'C: is lost when the page closes: this page is not keeping it in the browser.';
 
   // Every drive letter but C: and the drives held in memory.
@@ -2707,7 +2755,7 @@ function keepStates() {
   }
   if (!store) {
     if (!statesLost) {
-      toast("Save states are lost when the page closes: this browser doesn't let the page store them.", 'warn');
+      toast("Save states are lost when the page closes: the page isn't keeping them in the browser's storage.", 'warn');
     }
     statesLost = true;
     return;
@@ -2822,11 +2870,21 @@ $('record').addEventListener('click', () => {
   }
 });
 
+/// Show the screen in full screen. Throws if the browser won't.
+async function fullscreen() {
+  await $('stage').requestFullscreen();
+  // Keys like Esc and Ctrl+W then go to DOS, where the browser allows it:
+  // in a top-level page, never in a frame.
+  try {
+    await navigator.keyboard?.lock?.();
+  } catch {
+    // Full screen works without it.
+  }
+}
+
 $('fullscreen').addEventListener('click', async () => {
   try {
-    await $('stage').requestFullscreen();
-    // Keys like Esc and Ctrl+W then go to DOS, where the browser allows it.
-    await navigator.keyboard?.lock?.();
+    await fullscreen();
   } catch (error) {
     toast(`Full screen isn't available: ${error.message ?? error}`, 'warn');
   }
@@ -2894,6 +2952,7 @@ async function start() {
     wasm = await emulatorLoading;
   } catch (error) {
     $('loading').querySelector('p').textContent = `Rust-DOS didn't load: ${error.message ?? error}`;
+    bridge.emit('halted', { message: `Rust-DOS didn't load: ${error.message ?? error}` });
     return;
   }
   const downloaded = await Promise.all(downloads);
@@ -2971,14 +3030,23 @@ async function start() {
     toast(message, ok ? '' : 'warn');
   }
   showPicture();
+  bridge.emit('ready', { autostart });
+  if (!autostart) {
+    $('loading').hidden = true;
+    $('start').hidden = false;
+    await startAsked;
+    $('start').hidden = true;
+  }
   const notes = [
-    store
-      ? "C: is kept in this browser's storage."
-      : 'C: is in memory only, and is lost when the page closes.',
+    // The box above the prompt is 74 characters wide, which is room for a
+    // name of 58.
+    ...(store && diskName !== null ? [`C: is the disk ${diskName}.`] : []),
+    store ? "C: is kept in this browser's storage." : 'C: is in memory only, and is lost when the page closes.',
     'Drop files, folders, .zip and .7z archives or disk images here to add them.',
   ];
   machine.boot(notes, params.getAll('run'));
   booted = true;
+  bridge.emit('booted');
   // ?game= launches a game profile once the startup commands have run.
   for (const game of params.getAll('game')) {
     try {
@@ -2992,6 +3060,152 @@ async function start() {
   $('loading').hidden = true;
   requestAnimationFrame(frame);
   setInterval(saveC, SAVE_EVERY_MS);
+}
+
+// ---------------------------------------------------------------------
+// Embedding: ?embed=1 and the messages of the page around this one
+// ---------------------------------------------------------------------
+
+if (embed) {
+  document.body.classList.add('embed');
+}
+
+/// ?autostart=0: DOS starts once the page around this one sends start, or
+/// Start is clicked.
+let askStart;
+const startAsked = new Promise((resolve) => {
+  askStart = resolve;
+});
+$('start-button').addEventListener('click', () => {
+  speaker.start();
+  askStart();
+});
+
+/// The machine, once it is set up; else the command needing it fails.
+function ready() {
+  if (!machine || halted) {
+    throw new Error(halted ? 'the machine has stopped' : "the machine isn't set up yet");
+  }
+  return machine;
+}
+
+/// DOS has started; else the command needing it fails.
+function running() {
+  ready();
+  if (!booted) {
+    throw new Error("DOS hasn't started yet");
+  }
+  return machine;
+}
+
+/// The string `name` of `message`, or an error.
+function text(message, name) {
+  if (typeof message[name] !== 'string') {
+    throw new Error(`${name} has to be a string`);
+  }
+  return message[name];
+}
+
+/// What the commands give back as their result: the state of the
+/// machine.
+function status() {
+  return {
+    booted,
+    halted,
+    paused: Boolean(machine && booted && !halted && machine.paused()),
+    muted: speaker.muted,
+    program: machine && booted && !halted ? machine.program() : '',
+  };
+}
+
+const DIALOGS = {
+  drives: () => openDrives(),
+  settings: () => openSettings(),
+  config: () => openConfigFile(),
+  states: () => settingsInput(() => machine.show_states()),
+};
+
+bridge.commands = {
+  status: () => status(),
+  start: () => {
+    ready();
+    // Sound starts where the browser allows it without a click.
+    speaker.start();
+    askStart();
+    return status();
+  },
+  pause: () => {
+    running().set_paused(true);
+    return status();
+  },
+  resume: () => {
+    running().set_paused(false);
+    return status();
+  },
+  // The reply goes first: the page that reloads sends ready again.
+  restart: () => {
+    setTimeout(restart);
+    return null;
+  },
+  fullscreen: () => fullscreen(),
+  mute: () => {
+    setSound(true, false);
+    return status();
+  },
+  unmute: () => {
+    setSound(false, false);
+    return status();
+  },
+  type: (message) => {
+    running().type_text(text(message, 'text'));
+    return null;
+  },
+  exec: (message) => {
+    const line = text(message, 'command');
+    if (/[\r\n]/.test(line)) {
+      throw new Error('command has to be one line');
+    }
+    running();
+    commandsWaiting.push(line);
+    runWaitingCommands();
+    return null;
+  },
+  open: (message) => {
+    running();
+    const name = text(message, 'dialog');
+    if (!Object.hasOwn(DIALOGS, name)) {
+      throw new Error(`there is no dialog ${JSON.stringify(name)}; there are ${Object.keys(DIALOGS).join(', ')}`);
+    }
+    DIALOGS[name]();
+    return null;
+  },
+};
+window.addEventListener('message', (event) => bridge.handle(event));
+
+/// Command lines `exec` sent, which wait for the text `type` is typing:
+/// the shell would take one in the middle of a typed line.
+const commandsWaiting = [];
+
+function runWaitingCommands() {
+  while (commandsWaiting.length && !machine.typing()) {
+    machine.run_command(commandsWaiting.shift());
+  }
+}
+
+/// The program the page around this one was last told runs.
+let toldProgram = '';
+
+/// Tell the page around this one which program runs, if that changed.
+function tellProgram() {
+  const program = machine.program();
+  if (program !== toldProgram) {
+    toldProgram = program;
+    bridge.emit('program', { name: program });
+  }
+}
+
+for (const message of parents.refused) {
+  toast(message, 'warn');
 }
 
 start();

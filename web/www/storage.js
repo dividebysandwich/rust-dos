@@ -5,8 +5,18 @@
 // record of the files ?zip= copies put on C: (zipcopy.js) is kept with
 // C:'s pieces, one entry for each file under `zip:<DOS path>`, so it goes
 // when C: does.
+//
+// The page's C: is the database `rust-dos`. A page address with
+// ?disk=NAME uses a C: of its own, the database `rust-dos.disk.NAME`,
+// which has the same stores, so its save states and its record of ?zip=
+// copies are its own too. Each disk has a database of its own, rather
+// than stores in one database, since adding a store needs a new version
+// of the database, and a tab open on an older version holds the upgrade
+// up until it closes.
 
 const DATABASE = 'rust-dos';
+/// The longest NAME ?disk= takes.
+export const DISK_NAME_MAX = 64;
 const STORE = 'c-drive';
 const STATES = 'states';
 const META = 'meta';
@@ -27,19 +37,33 @@ function finished(transaction) {
   });
 }
 
+/// The database that keeps the disk `name` (?disk=NAME), or the page's
+/// own C: for null. Null if `name` isn't a name the page takes: 1 to
+/// DISK_NAME_MAX letters, digits, dots, underscores and hyphens. Names
+/// are matched as they are written, so `Keen` and `keen` are two disks.
+export function diskDatabase(name) {
+  if (name === null) {
+    return DATABASE;
+  }
+  const pattern = new RegExp(`^[A-Za-z0-9._-]{1,${DISK_NAME_MAX}}$`);
+  return pattern.test(name) ? `${DATABASE}.disk.${name}` : null;
+}
+
 export class DiskStore {
   constructor(db) {
     this.db = db;
   }
 
-  /// The browser's store for C:, or null if it has none (private
-  /// windows of some browsers, blocked site data).
-  static async open() {
+  /// The browser's store for C:, in the database `database`
+  /// (diskDatabase), or null if it has none (private windows of some
+  /// browsers, blocked site data).
+  static async open(database = DATABASE) {
     if (!('indexedDB' in globalThis)) {
       return null;
     }
-    // Version 1 kept C: only; version 2 adds the save states.
-    const request = indexedDB.open(DATABASE, 2);
+    // Version 1 kept C: only; version 2 adds the save states. A disk's
+    // own database starts at version 2.
+    const request = indexedDB.open(database, 2);
     request.onupgradeneeded = () => {
       const db = request.result;
       for (const name of [STORE, STATES]) {

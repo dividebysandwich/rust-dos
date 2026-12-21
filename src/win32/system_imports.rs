@@ -16,9 +16,9 @@
 //! read from the DLLs of a Windows 98 SE installation, with DirectX 9.0c
 //! installed from its redistributable, in import table order. MFC42
 //! comes from the same directory on the Windows 98 SE reference
-//! machine, read as fixtures/probe-mfc42-dialog describes. Delay-load
-//! imports, which Windows loads only when they are first called, are
-//! left out. A DLL that imports nothing (KERNEL32.DLL, IMM32.DLL), or
+//! machine, read as fixtures/probe-mfc42-dialog describes, and STREAMCI
+//! from the probe in fixtures/probe-streamci-setup. Delay-load imports,
+//! which Windows loads only when they are first called, are left out. A DLL that imports nothing (KERNEL32.DLL, IMM32.DLL), or
 //! that Windows 98 SE doesn't have (GLIDE2X.DLL, GLIDE3X.DLL,
 //! WING32.DLL), has no entry. The table applies to Windows 98 SE alone:
 //! Windows 95's DLLs (#4102) and the first edition of Windows 98's,
@@ -433,6 +433,16 @@ static IMPORTS: &[(&str, &[&str])] = &[
     (
         "SHLWAPI.DLL",
         &["GDI32.DLL", "KERNEL32.DLL", "USER32.DLL", "ADVAPI32.DLL"],
+    ),
+    (
+        "STREAMCI.DLL",
+        &[
+            "SETUPAPI.DLL",
+            "OLE32.DLL",
+            "MSVCRT.DLL",
+            "ADVAPI32.DLL",
+            "KERNEL32.DLL",
+        ],
     ),
     (
         "TAPI32.DLL",
