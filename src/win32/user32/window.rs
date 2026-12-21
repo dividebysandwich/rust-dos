@@ -860,6 +860,12 @@ const CREATE_SCRATCH: u32 = 148;
 const C_HWND: usize = 0;
 const C_STYLE: usize = 1;
 const C_PARENT: usize = 2;
+// Steps 0..2 keep the signed-coordinate decision from the original
+// call, before a CBT hook can change the CREATESTRUCT. Step 9 reuses
+// the slot for the parent to notify.
+const C_POSITION: usize = 3;
+const SIGNED_POS: u32 = 1;
+const CASCADED: u32 = 2;
 const C_NOTIFY: usize = 3;
 
 /// CreateWindowExA(ex_style, class, name, style, x, y, width, height,
@@ -987,9 +993,35 @@ pub fn create_window_ex(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let (sw, sh) = super::sysparams::screen_size(cpu);
     let (mut x, mut y, mut cx, mut cy) = (x as i32, y as i32, cx as i32, cy as i32);
     let default = CW_USEDEFAULT as i32;
+    // Windows 98 takes signed words here. Silent Thunder centers
+    // its window at 65531 (-5) on a 640-pixel desktop. At creation
+    // the low word 8000 denotes the default too. Keep the sentinel
+    // in the CREATESTRUCT for a default y with an explicit x.
+    // See fixtures/probe-window-position.
+    let signed = !legacy && ex & WS_EX_MDICHILD == 0;
+    if signed {
+        x = if x == default || x as i16 == i16::MIN {
+            default
+        } else {
+            x as i16 as i32
+        };
+        y = if y == default {
+            i16::MIN as i32
+        } else {
+            y as i16 as i32
+        };
+    }
+    // HCBT_CREATEWND sees the arguments before resolving defaults.
+    let requested = [cy, cx, if y == i16::MIN as i32 { default } else { y }, x];
     if style & (WS_CHILD | WS_POPUP) == 0 {
         if x == default {
-            (x, y) = next_default_place(cpu);
+            // Only a default position *after* HCBT_CREATEWND takes
+            // a cascade slot on the signed Win32 path.
+            (x, y) = if signed {
+                (0, 0)
+            } else {
+                next_default_place(cpu)
+            };
             if cx == default {
                 let (area_w, area_h) = tiled_area(cpu);
                 cx = area_w * 3 / 4;
@@ -1052,9 +1084,9 @@ pub fn create_window_ex(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     }
     super::controls::init(cpu, hwnd);
     super::paint::tree_changed(cpu);
-    let vars = vec![hwnd, style, parent, 0];
+    let vars = vec![hwnd, style, parent, if signed { SIGNED_POS } else { 0 }];
     // The CREATESTRUCT the messages point at, in the scratch space.
-    let words = [
+    let mut words = [
         param,
         instance,
         menu,
@@ -1072,6 +1104,9 @@ pub fn create_window_ex(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         class,
         given.1,
     ];
+    if signed {
+        words[4..8].copy_from_slice(&requested.map(|v| v as u32));
+    }
     let vars = [vars, words.to_vec(), asked.to_vec()].concat();
     task::start(cpu, TASK_CREATE, vars, CREATE_SCRATCH)
 }
@@ -1093,12 +1128,69 @@ pub const HCBT_ACTIVATE: u32 = 5;
 pub const HCBT_SETFOCUS: u32 = 9;
 pub const WH_CBT: u32 = 5;
 
-/// Read the CREATESTRUCT back from the scratch space into the window:
-/// a CBT hook may change it.
-fn read_create_struct(cpu: &mut Cpu, hwnd: u32, cs: u32) {
+/// Resolve default positions after HCBT_CREATEWND. The creation
+/// messages retain the sentinel for a child or popup, or for an
+/// overlapped window that also requested its default width.
+fn resolve_create_position(cpu: &mut Cpu, t: &mut Task, cs: u32) {
+    if t.var(C_POSITION) & SIGNED_POS == 0 {
+        return;
+    }
+    let overlapped = t.var(C_STYLE) & (WS_CHILD | WS_POPUP) == 0;
+    let width_default = cpu.bus.guest_read_32(cs + CS_CX) == CW_USEDEFAULT;
+    // The hook can supply a default, cancel it or write unsigned
+    // low words. Resolve the edited coordinates before WM_NCCREATE.
+    let x = cpu.bus.guest_read_32(cs + 28);
+    let y = cpu.bus.guest_read_32(cs + 24);
+    if x == CW_USEDEFAULT || x as i16 == i16::MIN {
+        let (left, top) = if overlapped {
+            t.set(C_POSITION, SIGNED_POS | CASCADED);
+            next_default_place(cpu)
+        } else {
+            (0, 0)
+        };
+        let message_x = if overlapped && !width_default {
+            left as u32
+        } else {
+            let win = user(cpu).window_mut(t.var(C_HWND)).unwrap();
+            let normal = win.normal;
+            win.normal = Rect::sized(left, top, normal.width(), normal.height());
+            CW_USEDEFAULT
+        };
+        cpu.bus.guest_write_32(cs + 28, message_x);
+        cpu.bus.guest_write_32(cs + 24, top as u32);
+    } else {
+        cpu.bus.guest_write_32(cs + 28, x as i16 as u32);
+        if y != CW_USEDEFAULT {
+            cpu.bus.guest_write_32(cs + 24, y as i16 as u32);
+        }
+    }
+    if !overlapped && width_default {
+        cpu.bus.guest_write_32(cs + CS_CY, 0);
+    }
+}
+
+/// Read the CREATESTRUCT back into the window. A CBT hook may
+/// change it. The live rectangle uses the defaults saved in normal
+/// where the creation messages still carry CW_USEDEFAULT.
+fn read_create_struct(cpu: &mut Cpu, hwnd: u32, cs: u32, signed: bool) {
     let w = read_words(cpu, cs, 12);
-    let rect = Rect::sized(w[7] as i32, w[6] as i32, w[5] as i32, w[4] as i32);
     if let Some(win) = user(cpu).window_mut(hwnd) {
+        let x = if signed && w[7] == CW_USEDEFAULT {
+            win.normal.left
+        } else {
+            w[7] as i32
+        };
+        let y = if signed && w[6] == CW_USEDEFAULT {
+            i16::MIN as i32
+        } else {
+            w[6] as i32
+        };
+        let (cx, cy) = if signed && w[5] == CW_USEDEFAULT {
+            (win.normal.width(), win.normal.height())
+        } else {
+            (w[5] as i32, w[4] as i32)
+        };
+        let rect = Rect::sized(x, y, cx, cy);
         win.rect = rect;
         win.client = rect;
         win.normal = rect;
@@ -1140,7 +1232,8 @@ pub fn create_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                 if !user(cpu).is_window(hwnd) {
                     return Next::Done(0);
                 }
-                read_create_struct(cpu, hwnd, cs);
+                resolve_create_position(cpu, t, cs);
+                read_create_struct(cpu, hwnd, cs, t.var(C_POSITION) & SIGNED_POS != 0);
                 let style = t.var(C_STYLE);
                 if let Some(w) = user(cpu).window_mut(hwnd) {
                     w.style |= style & !WS_VISIBLE;
@@ -1156,15 +1249,24 @@ pub fn create_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                 // The window's size is kept within what WM_GETMINMAXINFO
                 // says; the CREATESTRUCT keeps the size asked for.
                 let mm = read_words(cpu, t.scratch + CREATE_MINMAX, 10);
-                let cx = cpu.bus.guest_read_32(cs + CS_CX) as i32;
-                let cy = cpu.bus.guest_read_32(cs + CS_CY) as i32;
-                let (cx, cy) = tracked_size(&mm, cx, cy, false);
+                read_create_struct(cpu, hwnd, cs, t.var(C_POSITION) & SIGNED_POS != 0);
+                let Some(rect) = user(cpu).window(hwnd).map(|w| w.rect) else {
+                    return Next::Done(0);
+                };
+                let (cx, cy) = tracked_size(&mm, rect.width(), rect.height(), false);
                 let (cx, cy) = (cx.max(0), cy.max(0));
-                read_create_struct(cpu, hwnd, cs);
+                let (mut x, mut y) = (rect.left, rect.top);
+                // Fit each axis of a cascaded window independently.
+                // The CREATESTRUCT still gives the cascade position.
+                if t.var(C_POSITION) & CASCADED != 0 {
+                    let (sw, sh) = super::sysparams::screen_size(cpu);
+                    x = x.min((sw - cx).max(0));
+                    y = y.min((sh - cy).max(0));
+                }
                 if (cx != 0 || cy != 0)
                     && let Some(w) = user(cpu).window_mut(hwnd)
                 {
-                    let r = Rect::sized(w.rect.left, w.rect.top, cx, cy);
+                    let r = Rect::sized(x, y, cx, cy);
                     w.rect = r;
                     w.client = r;
                     w.normal = r;
@@ -2435,6 +2537,14 @@ pub fn set_window_pos(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             flags |= SWP_NOZORDER;
         }
     }
+    // WM_WINDOWPOSCHANGING sees the signed words even for NOMOVE.
+    // Here 8000 is a position, not a request for the default.
+    let win16 = current_pid(cpu) == cpu.bus.win32.win16.pid;
+    let (x, y) = if !win16 && crate::win32::version::is_98(cpu) {
+        (x as i16 as u32, y as i16 as u32)
+    } else {
+        (x, y)
+    };
     let words = [
         hwnd,
         after,
@@ -2527,6 +2637,14 @@ pub fn set_pos_step(cpu: &mut Cpu, t: &mut Task, _value: u32) -> Next {
                     return Next::Done(FALSE);
                 }
                 let mut p = read_words(cpu, winpos, 7);
+                // The callback may have supplied new unsigned low
+                // words. The move and WM_WINDOWPOSCHANGED both use
+                // the signed values (fixtures/probe-window-position).
+                let win16 = current_pid(cpu) == cpu.bus.win32.win16.pid;
+                if !win16 && crate::win32::version::is_98(cpu) {
+                    p[2] = p[2] as i16 as u32;
+                    p[3] = p[3] as i16 as u32;
+                }
                 // WM_WINDOWPOSCHANGING sees the requested move and
                 // size even if they are unchanged. Windows 98 also
                 // adds NOREDRAW for a hidden window only afterwards
@@ -3671,7 +3789,14 @@ pub fn get_window_rect(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if get(cpu, args[0]).is_none() {
         return Some(FALSE);
     }
-    let r = user(cpu).screen_rect(args[0]);
+    let mut r = user(cpu).screen_rect(args[0]);
+    // Win98 returns signed edges even when the right or bottom
+    // wraps. Client sizes and WINDOWPOS dimensions stay positive.
+    // Keep the internal rectangles used to draw the window intact.
+    if current_pid(cpu) != cpu.bus.win32.win16.pid && crate::win32::version::is_98(cpu) {
+        let edge = |v: i32| v as i16 as i32;
+        r = Rect::new(edge(r.left), edge(r.top), edge(r.right), edge(r.bottom));
+    }
     r.write(cpu, args[1]);
     Some(TRUE)
 }
