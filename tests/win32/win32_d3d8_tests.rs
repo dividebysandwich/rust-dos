@@ -2528,3 +2528,91 @@ fn a_program_that_takes_the_foreground_before_the_dos_program_starts_loses_it() 
     let returned = (depth, displayed);
     assert_eq!(returned, (16, 600 << 16 | 800), "WM_DISPLAYCHANGE before WM_ACTIVATEAPP(TRUE)");
 }
+
+// Render-target textures on a Voodoo3.
+
+const D3DUSAGE_RENDERTARGET: u32 = 1;
+const D3DFMT_X8R8G8B8: u32 = 22;
+const D3DFMT_X1R5G5B5: u32 = 24;
+const D3DFMT_A1R5G5B5: u32 = 25;
+const D3DFMT_A4R4G4B4: u32 = 26;
+/// The formats the program asks about, and where it keeps each
+/// texture's pointer.
+const RT_FORMATS: [u32; 6] = [
+    D3DFMT_R5G6B5,
+    D3DFMT_X8R8G8B8,
+    D3DFMT_A8R8G8B8,
+    D3DFMT_X1R5G5B5,
+    D3DFMT_A1R5G5B5,
+    D3DFMT_A4R4G4B4,
+];
+const RT_TEXTURES: u32 = 0x80;
+
+/// The program: a device on the Voodoo3's HAL in 640x480x16, then for
+/// each of RT_FORMATS, CheckDeviceFormat for a render-target texture
+/// and CreateTexture of one, 256x256 in the default pool, as
+/// Devastation makes them.
+fn rt_texture_program() -> (Vec<u8>, u32) {
+    let mut d = vec![0u8; DATA_SIZE];
+    lockable_present(&mut d);
+    for i in 0..RT_FORMATS.len() as u32 {
+        put32(&mut d, RT_TEXTURES + 4 * i, 0x1234_5678);
+    }
+    program(&[USER32, D3D8], &d, |a, l| {
+        let mut c = Calls { next: 0 };
+        create_device(a, l, &mut c, D3DCREATE_SOFTWARE_VERTEXPROCESSING)?;
+        for (i, format) in RT_FORMATS.into_iter().enumerate() {
+            let check = [
+                Arg::I(0),
+                Arg::I(D3DDEVTYPE_HAL),
+                Arg::I(D3DFMT_R5G6B5),
+                Arg::I(D3DUSAGE_RENDERTARGET),
+                Arg::I(D3DRTYPE_TEXTURE),
+                Arg::I(format),
+            ];
+            c.com(a, l, D3D, D3D8_CHECK_DEVICE_FORMAT, &check)?;
+            let create = [
+                Arg::I(256),
+                Arg::I(256),
+                Arg::I(1),
+                Arg::I(D3DUSAGE_RENDERTARGET),
+                Arg::I(format),
+                Arg::I(D3DPOOL_DEFAULT),
+                Arg::At(RT_TEXTURES + 4 * i as u32),
+            ];
+            c.com(a, l, DEVICE, DEV_CREATE_TEXTURE, &create)?;
+        }
+        a.mov(dword_ptr(l.at(RESULTS + 4 * CALLS)), c.next as i32)?;
+        finish(a, l)
+    })
+}
+
+#[test]
+fn create_texture_makes_render_targets_only_of_render_target_formats() {
+    let (exe, data) = rt_texture_program();
+    let mut cpu = machine("d3d8_rt_texture_formats", exe);
+    run_until_done(&mut cpu, data);
+    assert_eq!(peek(&cpu, data + DONE), 1);
+    let calls = peek(&cpu, data + RESULTS + 4 * CALLS);
+    let r = results(&cpu, data, calls);
+    // CreateWindowExA, Direct3DCreate8 and CreateDevice, then a pair of
+    // CheckDeviceFormat and CreateTexture for each format.
+    assert_eq!(r[2], 0, "CreateDevice: {r:X?}");
+    let pairs = &r[3..];
+    assert_eq!(pairs.len(), 2 * RT_FORMATS.len());
+    for (i, format) in RT_FORMATS.into_iter().enumerate() {
+        let (check, create) = (pairs[2 * i], pairs[2 * i + 1]);
+        let texture = peek(&cpu, data + RT_TEXTURES + 4 * i as u32);
+        // A4R4G4B4 and the 555 formats are no render targets: the
+        // texture is refused, as CheckDeviceFormat says, and the
+        // pointer is cleared.
+        if matches!(format, D3DFMT_R5G6B5 | D3DFMT_X8R8G8B8 | D3DFMT_A8R8G8B8) {
+            assert_eq!((check, create), (0, 0), "format {format}");
+            assert_ne!(texture, 0, "format {format}");
+        } else {
+            let refused = (D3DERR_NOTAVAILABLE, D3DERR_INVALIDCALL);
+            assert_eq!((check, create), refused, "format {format}");
+            assert_eq!(texture, 0, "format {format}");
+        }
+    }
+}

@@ -1,0 +1,13 @@
+Direct3DCreate9(32)
+Windows 4.10 build 2222
+adapter 3dfx Voodoo3 driver 3dfx32v3.dll 4.11.1.1151
+desktop 640x480 format 41
+== full screen 640x480 R5G6B5
+CheckDeviceType D3D_OK(00000000)
+CreateDevice E_OUTOFMEMORY(8007000E)
+CreateDevice without a depth buffer E_OUTOFMEMORY(8007000E)
+== full screen 640x480 X8R8G8B8
+CheckDeviceType NOTAVAILABLE(8876086A)
+CreateDevice NOTAVAILABLE(8876086A)
+CreateDevice without a depth buffer NOTAVAILABLE(8876086A)
+done

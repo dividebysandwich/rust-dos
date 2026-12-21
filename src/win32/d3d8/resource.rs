@@ -622,6 +622,11 @@ pub fn create_texture(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 /// `device`, with the DirectDraw surfaces it is and a surface of
 /// Direct3D 8's for each: its id, with a reference for the program.
 /// The pool, the format and the usage are checked here, for both kinds.
+/// A render-target texture is in the default pool and of a format that
+/// CheckDeviceFormat and CreateRenderTarget take as a render target
+/// (`target_format`): Windows 98 SE's D3D8.DLL on a Voodoo3 refuses
+/// another with D3DERR_INVALIDCALL and a null pointer
+/// (`fixtures/probe-d3d8-rt-texture`).
 fn make_texture(
     cpu: &mut Cpu,
     device: u32,
@@ -641,7 +646,7 @@ fn make_texture(
         || is_depth(format)
         || !makes_texture(cpu, format)
         || !whole_blocks(format, w, h)
-        || (usage & USAGE_RENDERTARGET != 0 && pool != POOL_DEFAULT)
+        || (usage & USAGE_RENDERTARGET != 0 && (pool != POOL_DEFAULT || !target_format(format)))
     {
         return Err(D3DERR_INVALIDCALL);
     }
