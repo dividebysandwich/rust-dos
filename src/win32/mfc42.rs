@@ -68,6 +68,12 @@ pub static DLL: Dll = Dll {
             ordinal: 0,
             size: 304,
         },
+        runtime_var("CDynLinkLibrary_class", 1828),
+        Var {
+            name: "DynLinkData",
+            ordinal: 0,
+            size: 128,
+        },
     ],
     init: Some(init),
     term: None,
@@ -162,6 +168,12 @@ fn init(bus: &mut crate::bus::Bus, process: &mut super::Process) -> Option<()> {
         (23, "CEvent", 8, resolve("SyncObjectClass")?, 0),
         (24, "CMenu", 8, object_type, resolve("CreateMenuObject")?),
         (25, "CObArray", 20, object_type, resolve("CreateCObArray")?),
+        (28, "CDynLinkLibrary", 64, target_type, 0),
+    ];
+    let library_methods = [
+        (0, resolve("DynLinkClass")?),
+        (5, resolve("CCmdTarget_OnCmdMsg")?),
+        (12, target),
     ];
     process.memory.write_32(bus, map, parent)?;
     process.memory.write_32(bus, map + 4, state() + 0x848)?;
@@ -177,6 +189,23 @@ fn init(bus: &mut crate::bus::Bus, process: &mut super::Process) -> Option<()> {
     process.memory.write_32(bus, wnd, target)?;
     process.memory.write_32(bus, wnd + 4, state() + 0x878)?;
     process.memory.write_32(bus, state() + 0x834, wnd)?;
+    // The default module starts with MFC itself as the last library.
+    // Keep only the serial classes we implement, in their observed
+    // order. See fixtures/probe-mfc42-dynlink.
+    let table = library_table();
+    let system = table + 64;
+    let list = stubs::var_address(index(), 19);
+    let array = stubs::var_address(index(), 25);
+    for (slot, handler) in library_methods {
+        process.memory.write_32(bus, table + slot * 4, handler)?;
+    }
+    process.memory.write_32(bus, list + 20, array)?;
+    let fields = library_fields(DLL.base, DLL.base, list, 0, 1, 0);
+    for (i, word) in fields.into_iter().enumerate() {
+        process.memory.write_32(bus, system + i as u32 * 4, word)?;
+    }
+    process.memory.write_32(bus, state() + LIBRARY_HEAD, system)?;
+    process.memory.write_32(bus, state() + LIBRARY_HEAD + 4, 60)?;
     for (index_in_dll, name, size, base, create) in descriptors {
         let class = stubs::var_address(index(), index_in_dll);
         let text = class + 24;
@@ -204,7 +233,7 @@ const fn api(name: &'static str, ordinal: u16, args: u8, handler: Handler) -> Ap
 
 static APIS: &[Api] = &[
     api("AfxGetModuleState", 1168, 0, module_state),
-    api("AfxFindResourceHandle", 1146, 2, resource),
+    api("AfxFindResourceHandle", 1146, 2, find_resource_handle),
     api("CWinApp_ctor", 561, 1, app_ctor),
     api("CWinApp_dtor", 815, 0, app_dtor),
     api("AfxWinMain", 1576, 4, win_main),
@@ -452,6 +481,8 @@ static APIS: &[Api] = &[
     api("CWnd_GetCurrentMessage", 3021, 0, current_message),
     api("CObList_Find", 2762, 2, find_object),
     api("CObList_RemoveAt", 5607, 1, remove_at),
+    api("CDynLinkLibrary_ctor", 342, 2, construct_library),
+    class_api::<28>("DynLinkClass"),
 ];
 
 // Between the dialog message maps and the graphics wrappers. The
@@ -525,6 +556,62 @@ fn register_runtime_class(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     Some(cpu.ecx())
 }
 
+// AFX_MODULE_STATE holds a list head and the byte offset of the
+// next pointer in each CDynLinkLibrary. The two intrusive lists
+// inside a library similarly pair a head with a link offset.
+const LIBRARY_HEAD: u32 = 4168;
+
+fn library_table() -> u32 {
+    stubs::var_address(index(), 29)
+}
+
+fn library_fields(
+    module: u32,
+    resource: u32,
+    classes: u32,
+    factories: u32,
+    system: u32,
+    next: u32,
+) -> [u32; 16] {
+    [
+        library_table(),
+        1,
+        0,
+        0,
+        0,
+        1,
+        0,
+        state(),
+        module,
+        resource,
+        classes,
+        20,
+        factories,
+        32,
+        system,
+        next,
+    ]
+}
+
+fn construct_library(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let obj = cpu.ecx();
+    let ext = args[0];
+    let head = state() + LIBRARY_HEAD;
+    let fields = library_fields(
+        get(cpu, ext.wrapping_add(4)),
+        get(cpu, ext.wrapping_add(8)),
+        get(cpu, ext.wrapping_add(12)),
+        get(cpu, ext.wrapping_add(16)),
+        args[1],
+        get(cpu, head),
+    );
+    for (i, word) in fields.into_iter().enumerate() {
+        put(cpu, obj.wrapping_add(i as u32 * 4), word);
+    }
+    put(cpu, head, obj);
+    Some(obj)
+}
+
 // AfxInitExtensionModule takes the runtime classes registered during
 // startup. A second call keeps that list even after the module head
 // has been cleared. The built-in runtime has no OLE factories.
@@ -548,7 +635,7 @@ fn module_state(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
     let s = state();
     if get(cpu, s + 8) == 0 {
         let exe = process(cpu).image_base;
-        put(cpu, s + 12, exe);
+        // AfxWinMain supplies the resource handle later.
         put(cpu, s + 8, exe);
     }
     Some(s)
@@ -577,6 +664,41 @@ fn enable_container(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     };
     put(cpu, state() + 0x1054, manager);
     Some(0)
+}
+
+// The application has priority. Among extensions the newest ordinary
+// library wins, even over a newer system library. A miss returns the
+// application resource handle. See fixtures/probe-mfc42-dynlink.
+fn find_resource_handle(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let current = get(cpu, state() + 12);
+    let matches = |cpu: &mut Cpu, module| {
+        let entry = super::kernel32::module::find_resource(cpu, &[module, args[0], args[1]])?;
+        super::set_last_error(cpu, 0);
+        Some(entry != 0)
+    };
+    if matches(cpu, current)? {
+        return Some(current);
+    }
+    let mut system = Vec::new();
+    let mut seen = std::collections::HashSet::new();
+    let mut lib = get(cpu, state() + LIBRARY_HEAD);
+    while lib != 0 && seen.insert(lib) {
+        let handle = get(cpu, lib.wrapping_add(36));
+        if handle != 0 {
+            if get(cpu, lib.wrapping_add(56)) != 0 {
+                system.push(handle);
+            } else if matches(cpu, handle)? {
+                return Some(handle);
+            }
+        }
+        lib = get(cpu, lib.wrapping_add(60));
+    }
+    for handle in system {
+        if matches(cpu, handle)? {
+            return Some(handle);
+        }
+    }
+    Some(current)
 }
 
 fn resource(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
