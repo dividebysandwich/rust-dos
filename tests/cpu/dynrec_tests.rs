@@ -3482,6 +3482,37 @@ fn the_instructions_before_a_deadline_a_block_doesnt_fit_get_no_blocks_of_their_
 }
 
 #[test]
+fn a_block_that_starts_inside_another_stops_where_the_next_block_starts() {
+    // A loop of 41 instructions, 3000 times, in batches of 997: each batch
+    // ends, and the next starts, at another place in the loop, as a timer
+    // event or a thread switch leaves a game's code (#3912). Each place
+    // gets a block, and without a stop each of those translated the rest
+    // of the loop again: about 41 * 41 / 2 instructions in all. A block
+    // that starts inside another stops where the next block starts, so
+    // the blocks share the loop out between them.
+    let (mut a, mut b) = twins(|rig| {
+        rig.load(CODE, &asm32(CODE, |a| {
+            let mut top = a.create_label();
+            a.mov(ecx, 3000u32)?;
+            a.set_label(&mut top)?;
+            for k in 0..39u32 {
+                a.add(eax, k)?;
+            }
+            a.dec(ecx)?;
+            a.jnz(top)?;
+            a.hlt()
+        }));
+    });
+    lockstep_with(&mut a.cpu, &mut b.cpu, 2000, 997, true, |_, _| {}).unwrap();
+    assert!(halted(&a.cpu));
+    let stats = b.cpu.dynrec.stats();
+    if AVAILABLE {
+        assert!(stats.live_blocks > 20, "too few starts inside the loop: {:?}", stats);
+        assert!(stats.instructions < 200, "{:?}", stats);
+    }
+}
+
+#[test]
 fn translated_stack_operations_that_fault_leave_the_stack_pointer_as_it_was() {
     // After a few instructions in the block: POP into memory past DS's
     // limit, PUSH of memory there, ENTER with a frame past SS's limit
