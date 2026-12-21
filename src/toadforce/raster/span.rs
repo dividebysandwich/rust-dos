@@ -389,7 +389,9 @@ impl<'a> Ctx<'a> {
         };
         let (tw, th) = (tex.texture.width as f32, tex.texture.height as f32);
         let needs_lod = tex.needs_lod();
-        let aniso = (tex.anisotropy * tex.anisotropy) as f32;
+        // None to leave out the division: a number divided by 1 is
+        // itself, whatever it is.
+        let aniso = Some((tex.anisotropy * tex.anisotropy) as f32).filter(|&a| a != 1.0);
         for i in lo..hi {
             if c.mask >> i & 1 == 0 {
                 continue;
@@ -435,7 +437,8 @@ impl<'a> Ctx<'a> {
                 let (major, minor) = (rx.max(ry), rx.min(ry));
                 // With anisotropy the level follows the smaller side,
                 // as far as the ratio allowed.
-                0.5 * math::log2(minor.max(major / aniso))
+                let major = aniso.map_or(major, |a| major / a);
+                0.5 * math::log2(minor.max(major))
             } else {
                 f32::NEG_INFINITY
             };
