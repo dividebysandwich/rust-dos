@@ -2683,12 +2683,15 @@ fn mfc42_class_initializers_prepend_runtime_classes_to_the_module() {
 
 #[test]
 fn mfc42_dynamic_libraries_prepend_and_keep_separate_resource_handles() {
+    let mut dll = Builder::dll(0x1000_0000, "RES.DLL");
+    dll.resource(10, 30101, 0x409, b"example");
+    let dll = dll.build();
     let exe = program(
         &[(
             "KERNEL32.DLL",
             &["LoadLibraryA", "GetProcAddress", "ExitProcess"],
         )],
-        b"MFC42.DLL\0",
+        b"MFC42.DLL\0RES.DLL\0",
         |a, l| {
             let mut failed = a.create_label();
             call(a, l.import("LoadLibraryA"), &[l.at(0)])?;
@@ -2730,7 +2733,10 @@ fn mfc42_dynamic_libraries_prepend_and_keep_separate_resource_handles() {
                 a.push(edi)?;
                 a.push(ebp)?;
                 a.call(eax)?;
-                a.mov(dword_ptr(ebp + 8), BASE as i32)?;
+                call(a, l.import("LoadLibraryA"), &[l.at(10)])?;
+                a.test(eax, eax)?;
+                a.jz(failed)?;
+                a.mov(dword_ptr(ebp + 8), eax)?;
                 if system == 0 {
                     resolve(a, 1870)?;
                     a.mov(dword_ptr(ebp + 12), eax)?;
@@ -2770,6 +2776,12 @@ fn mfc42_dynamic_libraries_prepend_and_keep_separate_resource_handles() {
                 a.pop(edx)?;
                 a.cmp(eax, edx)?;
                 a.jne(failed)?;
+                resolve(a, 1146)?;
+                a.push(10)?;
+                a.push(30101)?;
+                a.call(eax)?;
+                a.cmp(eax, dword_ptr(ebp + 8))?;
+                a.jne(failed)?;
             }
             a.push(39)?;
             a.call(l.import("ExitProcess"))?;
@@ -2778,7 +2790,7 @@ fn mfc42_dynamic_libraries_prepend_and_keep_separate_resource_handles() {
             a.call(l.import("ExitProcess"))
         },
     );
-    assert_eq!(run("mfc42_dynlink", None, &[], exe), 39);
+    assert_eq!(run("mfc42_dynlink", None, &[("RES.DLL", &dll)], exe), 39);
 }
 
 /// CObArray initializes an empty collection over nonzero storage.

@@ -233,7 +233,7 @@ const fn api(name: &'static str, ordinal: u16, args: u8, handler: Handler) -> Ap
 
 static APIS: &[Api] = &[
     api("AfxGetModuleState", 1168, 0, module_state),
-    api("AfxFindResourceHandle", 1146, 2, resource),
+    api("AfxFindResourceHandle", 1146, 2, find_resource_handle),
     api("CWinApp_ctor", 561, 1, app_ctor),
     api("CWinApp_dtor", 815, 0, app_dtor),
     api("AfxWinMain", 1576, 4, win_main),
@@ -635,7 +635,7 @@ fn module_state(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
     let s = state();
     if get(cpu, s + 8) == 0 {
         let exe = process(cpu).image_base;
-        put(cpu, s + 12, exe);
+        // AfxWinMain supplies the resource handle later.
         put(cpu, s + 8, exe);
     }
     Some(s)
@@ -664,6 +664,41 @@ fn enable_container(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     };
     put(cpu, state() + 0x1054, manager);
     Some(0)
+}
+
+// The application has priority. Among extensions the newest ordinary
+// library wins, even over a newer system library. A miss returns the
+// application resource handle. See fixtures/probe-mfc42-dynlink.
+fn find_resource_handle(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let current = get(cpu, state() + 12);
+    let matches = |cpu: &mut Cpu, module| {
+        let entry = super::kernel32::module::find_resource(cpu, &[module, args[0], args[1]])?;
+        super::set_last_error(cpu, 0);
+        Some(entry != 0)
+    };
+    if matches(cpu, current)? {
+        return Some(current);
+    }
+    let mut system = Vec::new();
+    let mut seen = std::collections::HashSet::new();
+    let mut lib = get(cpu, state() + LIBRARY_HEAD);
+    while lib != 0 && seen.insert(lib) {
+        let handle = get(cpu, lib.wrapping_add(36));
+        if handle != 0 {
+            if get(cpu, lib.wrapping_add(56)) != 0 {
+                system.push(handle);
+            } else if matches(cpu, handle)? {
+                return Some(handle);
+            }
+        }
+        lib = get(cpu, lib.wrapping_add(60));
+    }
+    for handle in system {
+        if matches(cpu, handle)? {
+            return Some(handle);
+        }
+    }
+    Some(current)
 }
 
 fn resource(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
