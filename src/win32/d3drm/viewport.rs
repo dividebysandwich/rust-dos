@@ -3,6 +3,7 @@
 
 use super::{Cpu, D3DRMERR_BADVALUE, E_OUTOFMEMORY, Guid, com, dll_index};
 use crate::win32::stubs;
+use crate::win32::task::{self, Next, Task};
 
 const FIRST: usize = 14;
 const VIEWS: u32 = 4;
@@ -174,6 +175,88 @@ pub(super) fn detach(cpu: &mut Cpu, device: u32) -> bool {
     true
 }
 
+// The per-process list lives in guest memory. Existing viewports in
+// saved processes retain their original size, with no callbacks.
+const CALLBACK_SIZE: usize = 16;
+
+fn callbacks() -> u32 {
+    stubs::var_address(dll_index(), super::VAR_CALLBACKS)
+}
+
+pub(super) fn register(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let Some((_, at)) = object(cpu, args[0]) else {
+        return Some(D3DRMERR_BADVALUE);
+    };
+    let list = callbacks();
+    if args[1] == 0 || !cpu.bus.guest_probe(list, 4, true) {
+        return Some(D3DRMERR_BADVALUE);
+    }
+    let Some(node) = crate::win32::with_process(cpu, |p, bus| {
+        p.heap.alloc(&mut p.memory, bus, CALLBACK_SIZE as u32)
+    }) else {
+        return Some(E_OUTOFMEMORY);
+    };
+    if !cpu.bus.guest_probe(node, CALLBACK_SIZE, true) {
+        free_callback(cpu, node);
+        return Some(E_OUTOFMEMORY);
+    }
+    let next = cpu.bus.guest_read_32(list);
+    cpu.bus.guest_write_32(node, next);
+    cpu.bus.guest_write_32(node + 4, at);
+    cpu.bus.guest_write_32(node + 8, args[1]);
+    cpu.bus.guest_write_32(node + 12, args[2]);
+    cpu.bus.guest_write_32(list, node);
+    Some(0)
+}
+
+fn free_callback(cpu: &mut Cpu, node: u32) {
+    crate::win32::with_process(cpu, |p, bus| p.heap.free(&p.memory, bus, node));
+}
+
+// Remove either a specific registration or the next notification for
+// this viewport. Check every link before trusting a guest list.
+fn take_callback(
+    cpu: &mut Cpu,
+    at: u32,
+    key: Option<(u32, u32)>,
+) -> Result<Option<(u32, u32)>, ()> {
+    let mut prev = callbacks();
+    let mut seen = std::collections::HashSet::new();
+    if !cpu.bus.guest_probe(prev, 4, true) {
+        return Err(());
+    }
+    loop {
+        let node = cpu.bus.guest_read_32(prev);
+        if node == 0 {
+            return Ok(None);
+        }
+        if !seen.insert(node) || !cpu.bus.guest_probe(node, CALLBACK_SIZE, true) {
+            return Err(());
+        }
+        let pair = (
+            cpu.bus.guest_read_32(node + 8),
+            cpu.bus.guest_read_32(node + 12),
+        );
+        if cpu.bus.guest_read_32(node + 4) == at && key.is_none_or(|k| k == pair) {
+            let next = cpu.bus.guest_read_32(node);
+            cpu.bus.guest_write_32(prev, next);
+            free_callback(cpu, node);
+            return Ok(Some(pair));
+        }
+        prev = node;
+    }
+}
+
+pub(super) fn unregister(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let Some((_, at)) = object(cpu, args[0]) else {
+        return Some(D3DRMERR_BADVALUE);
+    };
+    match take_callback(cpu, at, Some((args[1], args[2]))) {
+        Ok(_) => Some(0),
+        Err(()) => Some(D3DRMERR_BADVALUE),
+    }
+}
+
 pub(super) fn release(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let Some((_, at)) = object(cpu, args[0]) else {
         return Some(0);
@@ -183,11 +266,32 @@ pub(super) fn release(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         cpu.bus.guest_write_32(at + REFS, n);
         return Some(n);
     }
+    // The guest may release other viewports during a notification.
+    // Re-find our list position after all calls have returned.
+    if task::current_scratch(cpu, task::VIEWPORT_DESTROY, |_, vars| {
+        vars.first() == Some(&at)
+    })
+    .is_some()
+    {
+        return Some(0);
+    }
+    task::start(cpu, task::VIEWPORT_DESTROY, vec![at], 0)
+}
+
+pub(in crate::win32) fn destroy(cpu: &mut Cpu, task: &mut Task, _: u32) -> Next {
+    let at = task.var(0);
+    // Windows 98 SE passes the original Object (Viewport1) to the
+    // cdecl callback even for final Release through Viewport2.
+    match take_callback(cpu, at, None) {
+        Ok(Some((target, arg))) => return Next::call(target, &[at, arg], 1),
+        Err(()) => return Next::Done(D3DRMERR_BADVALUE),
+        Ok(None) => {}
+    }
     let Some(nodes) = links(cpu) else {
-        return Some(D3DRMERR_BADVALUE);
+        return Next::Done(D3DRMERR_BADVALUE);
     };
     let Some(i) = nodes.iter().position(|&n| n == at) else {
-        return Some(D3DRMERR_BADVALUE);
+        return Next::Done(D3DRMERR_BADVALUE);
     };
     let prev = if i == 0 { head() } else { nodes[i - 1] + NEXT };
     let next = cpu.bus.guest_read_32(at + NEXT);
@@ -201,7 +305,7 @@ pub(super) fn release(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         cpu.bus.guest_write_32(at + i * com::HEADER, 0);
     }
     com::free_interface(cpu, at);
-    Some(0)
+    Next::Done(0)
 }
 
 fn relation(cpu: &mut Cpu, args: &[u32], field: u32) -> Option<u32> {

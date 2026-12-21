@@ -97,6 +97,9 @@ static void edge(Object *a,Object *w,Object *f,DWORD x,DWORD y,DWORD dx,DWORD dy
     result->v->drop(result);
   }
 }
+#ifdef VIEW_CALLBACK
+#include "notify.h"
+#else
 static void exercise(Object *a,Object *w,Object *peer,unsigned version,DWORD width,DWORD height) {
   Object *f=NULL,*v=NULL,*q[5]={NULL};
   unsigned i;
@@ -242,6 +245,8 @@ static void exercise(Object *a,Object *w,Object *peer,unsigned version,DWORD wid
   }
   line("camera drop=%u",f->v->drop(f));
 }
+#endif
+
 static void rgb(Object *root,int version) {
   IDirectDrawSurface *target=NULL;
   IDirect3D2 *d=NULL;

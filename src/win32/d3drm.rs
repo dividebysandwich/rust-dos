@@ -17,7 +17,7 @@
 
 mod device;
 mod frame;
-mod viewport;
+pub(super) mod viewport;
 
 use super::com::{self, CLASS_E_CLASSNOTAVAILABLE, E_NOTIMPL, E_OUTOFMEMORY, Guid};
 use super::stubs::{Api, Conv, Dll, Var, Vtable};
@@ -320,8 +320,8 @@ static APIS: &[Api] = &[
     method("Viewport_AddRef", 1, viewport::add),
     method("Viewport_Release", 1, viewport::release),
     missing!("Viewport_Clone", 4),
-    missing!("Viewport_AddDestroyCallback", 3),
-    missing!("Viewport_DeleteDestroyCallback", 3),
+    method("Viewport_AddDestroyCallback", 3, viewport::register),
+    method("Viewport_DeleteDestroyCallback", 3, viewport::unregister),
     method("Viewport_SetAppData", 2, viewport::set_app_data),
     method("Viewport_GetAppData", 1, viewport::app_data),
     missing!("Viewport_SetName", 2),
@@ -884,6 +884,11 @@ static VARS: &[Var] = &[
         ordinal: 0,
         size: 4,
     },
+    Var {
+        name: "viewport_callbacks",
+        ordinal: 0,
+        size: 4,
+    },
 ];
 
 const VAR_SEED: usize = 0;
@@ -891,6 +896,7 @@ const VAR_FRAME_OWNER: usize = 1;
 const VAR_DEVICE_OWNER: usize = 2;
 const VAR_TEXTURE_DEFAULTS: usize = 3;
 const VAR_VIEWPORTS: usize = 4;
+const VAR_CALLBACKS: usize = 5;
 
 /// The DLL's `init`: the seed starts at 1, as the C runtime's rand()'s
 /// does, so the first vector comes from 41, 18467 and 6334.
