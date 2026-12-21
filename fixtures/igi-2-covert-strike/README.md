@@ -49,9 +49,10 @@ and both of its data files.
 
 ## Results
 
-From a build of 0dbd15832 (#4790's fix). The table gives the emulated
-time, the instruction count, and the XXH3-128 of the picture and of the
-named answers at each stop, and the audio peak.
+From builds of 0dbd15832 and fc37fc443 (#4790's fix), which gave the
+same results. The table gives the emulated time, the instruction count,
+and the XXH3-128 of the picture and of the named answers at each stop,
+and the audio peak.
 
 ### mission
 
