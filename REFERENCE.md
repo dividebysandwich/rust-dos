@@ -307,10 +307,10 @@ keeps C:, the settings and the save states, how to back up C:, how a web
 server hands it games, and its size limits.
 
 * C: is a 250 MB hard disk image kept in the browser's storage. Drop files,
-  folders or `.zip` archives on the page (or use *Add files* and *Add
-  folder*) to copy them to C:, and floppy, CD or hard disk images to insert
-  them. An archive is used as `?zip=` uses it (below): its disk and CD
-  images go in drives, and one with a `rust-dos.conf` restarts the
+  folders or `.zip` or `.7z` archives on the page (or use *Add files* and
+  *Add folder*) to copy them to C:, and floppy, CD or hard disk images to
+  insert them. An archive is used as `?zip=` uses it (below): its disk and
+  CD images go in drives, and one with a `rust-dos.conf` restarts the
   machine with its settings, for the rest of the tab's visit. *Drives*
   inserts and ejects images, and downloads or erases C:.
 * *Settings* opens the [settings window](CONFIGURATION.md#settings-window),
@@ -324,13 +324,13 @@ server hands it games, and its size limits.
 * Clicking the screen while a program uses the mouse captures it; Ctrl+F10
   or Esc releases it. Sound starts with the first key press or click.
 
-The page takes parameters: `?zip=URL` copies an archive to C: at startup,
-`?dir=URL` mounts a directory on the web server as a read-only drive from D:
-on (`?dir=E:URL` names the drive) whose files download as programs open
-them, `?run=COMMAND` types a command at the first prompt (these three can
-repeat), and `?game=NAME` launches a game profile, for example
-`?zip=games/keen.zip&run=cd%20keen&run=keen1`. A `?dir=` directory needs a
-`rust-dos-index.json`, which `tools/web_dir_index.py` makes (see
+The page takes parameters: `?zip=URL` copies a zip or 7z archive to C: at
+startup, `?dir=URL` mounts a directory on the web server as a read-only
+drive from D: on (`?dir=E:URL` names the drive) whose files download as
+programs open them, `?run=COMMAND` types a command at the first prompt
+(these three can repeat), and `?game=NAME` launches a game profile, for
+example `?zip=games/keen.zip&run=cd%20keen&run=keen1`. A `?dir=` directory
+needs a `rust-dos-index.json`, which `tools/web_dir_index.py` makes (see
 [web/README.md](web/README.md#directories-on-the-server)). `?disk=NAME`
 keeps a C: of its own, with its own save states, apart from the page's C: (a
 name of 1 to 64 letters, digits, `.`, `_` and `-`), so a site can give each

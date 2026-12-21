@@ -7,6 +7,7 @@
 //! screen.
 
 mod archive_drives;
+mod sevenz;
 
 use std::cell::RefCell;
 use std::collections::{BTreeMap, HashMap};

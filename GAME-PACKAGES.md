@@ -447,6 +447,34 @@ system comes before one of that name in the OS images folder.
 
 The log lists what was left out and why.
 
+### Which disc images go in drives
+
+Rust-DOS decides which of a package's disk and CD images are drives by
+one rule, whether the package is dropped on the program, added as a
+game, or loaded in the browser version (see its
+[README](web/README.md#images-in-the-archive) for what differs there):
+
+1. A `[drives]` section in the package's `rust-dos.conf` names them.
+   An empty one keeps every image a file on C:.
+2. Otherwise the [automount folder](#the-automount-folder) names them.
+3. Otherwise the package's one disc image goes in a drive: a CD image
+   in D: (or the first free drive after it), a `.vhd` as a hard disk
+   there. The log says which image went in which drive.
+
+The pick in step 3 looks only at files whose extension game data doesn't
+use: `.cue`, `.bdn`, `.ccd`, `.mds`, `.b5t`, `.b6t`, `.iso`, `.chd` and
+`.vhd`, and GOG's `.ins` or `.inst` beside the `.gog` of its name,
+anywhere in the package but the automount folder. A game's `.bin`,
+`.img` or `.dsk` data files stay files. One disc's files with the same
+name in one folder (`GAME.CUE` and `GAME.CCD`) are one image. With two
+or more images, none goes in a drive, and the log names them: a
+`[drives]` line or the automount folder then says which to mount.
+
+In the program, step 3 is skipped for a package made for DOSBox, a
+`.dosz` whose DOS.YML mounts drives, a package whose `[autoexec]` or
+`[launch]` mounts drives itself (`MOUNT`, `IMGMOUNT`, `REMOUNT`), and an
+archive with no programs in it, which is its image already.
+
 ### Saves and the write overlay
 
 The package is never written to. Anything the game writes, renames or
