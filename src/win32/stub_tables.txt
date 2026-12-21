@@ -6938,6 +6938,7 @@ DeleteCUIntArray
 CDialog_Create
 ModelessProc
 DialogOnCmdMsg
+CDC_dtor
 
 MODULE KERNEL
 CallReturn16

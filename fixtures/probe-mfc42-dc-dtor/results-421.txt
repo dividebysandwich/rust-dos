@@ -1,0 +1,10 @@
+loaded=C:\MFC42.DLL
+case=0 base=1 changed=1 output=0 attribute=0 printing=0 last=4242
+case=1 base=1 changed=1 output=0 attribute=0 printing=0 last=0
+memory DC live=0
+bitmap reusable=1
+case=2 base=1 changed=1 output=0 attribute=0 printing=0 last=4242
+memory DC live=1
+case=3 base=1 changed=1 output=0 attribute=0 printing=0 last=0
+memory DC live=0
+done
