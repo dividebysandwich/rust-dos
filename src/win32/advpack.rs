@@ -1418,6 +1418,7 @@ fn install(cpu: &mut Cpu, t: &Task) -> bool {
     let install = Install {
         inf: &file,
         dirs: &dirs,
+        hkr: None,
     };
     let mut files = Vec::new();
     if install
