@@ -1,0 +1,253 @@
+{
+ "cycles": 150000,
+ "start_time": "2001-12-01 12:00:00",
+ "click_settle_ms": 50,
+ "drives": {
+  "C": {
+   "arg": "game",
+   "how": "overlay"
+  },
+  "D": {
+   "arg": "disc",
+   "how": "read-only",
+   "options": "cdrom"
+  }
+ },
+ "setups": {
+  "win98": {
+   "window": "none",
+   "toadforce_gl": false,
+   "renderer": [
+    "video.voodoo.opengl",
+    false
+   ],
+   "answers": {
+    "/api/status": [
+     "video.name",
+     "activity.flips"
+    ]
+   }
+  }
+ },
+ "stops": [
+  {
+   "ms": 30000,
+   "shot": "start",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 105,
+     "y": 128
+    }
+   ]
+  },
+  {
+   "ms": 35000,
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 188,
+     "y": 28
+    }
+   ]
+  },
+  {
+   "ms": 60000,
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 105,
+     "y": 128
+    }
+   ]
+  },
+  {
+   "ms": 65000,
+   "shot": "name",
+   "input": [
+    {
+     "type": "type",
+     "text": "Tom"
+    }
+   ]
+  },
+  {
+   "ms": 67000,
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 262,
+     "y": 347
+    }
+   ]
+  },
+  {
+   "ms": 80000,
+   "shot": "home",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 105,
+     "y": 305
+    }
+   ]
+  },
+  {
+   "ms": 88000,
+   "shot": "worksheet",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 444,
+     "y": 540
+    }
+   ]
+  },
+  {
+   "ms": 92000,
+   "shot": "print-worksheet",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 410,
+     "y": 221
+    }
+   ]
+  },
+  {
+   "ms": 93000,
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 465,
+     "y": 408
+    }
+   ]
+  },
+  {
+   "ms": 105000,
+   "shot": "worksheet-printed",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 760,
+     "y": 560
+    }
+   ]
+  },
+  {
+   "ms": 110000,
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 105,
+     "y": 155
+    }
+   ]
+  },
+  {
+   "ms": 118000,
+   "shot": "klopaedie",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 590,
+     "y": 467
+    }
+   ]
+  },
+  {
+   "ms": 122000,
+   "shot": "print-klopaedie",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 410,
+     "y": 221
+    }
+   ]
+  },
+  {
+   "ms": 123000,
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 465,
+     "y": 408
+    }
+   ]
+  },
+  {
+   "ms": 135000,
+   "shot": "klopaedie-printed",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 95,
+     "y": 470
+    }
+   ]
+  },
+  {
+   "ms": 140000,
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 35,
+     "y": 565
+    }
+   ]
+  },
+  {
+   "ms": 146000,
+   "shot": "quit",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 275,
+     "y": 362
+    }
+   ]
+  },
+  {
+   "ms": 152000,
+   "shot": "dos",
+   "input": [
+    {
+     "type": "type",
+     "text": "C:\\WINDOWS\\SYSTEM\\MM123.SCR /s\n"
+    }
+   ]
+  },
+  {
+   "ms": 175000,
+   "shot": "screensaver",
+   "input": [
+    {
+     "type": "key",
+     "key": "space"
+    }
+   ]
+  },
+  {
+   "ms": 180000,
+   "shot": "end"
+  }
+ ]
+}

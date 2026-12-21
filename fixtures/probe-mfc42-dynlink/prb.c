@@ -1,6 +1,7 @@
 #include <windows.h>
 static HANDLE file;
 static HMODULE mfc;
+static DWORD allocated;
 static void line(char *fmt, ...) {
   char text[512];
   DWORD wrote;
@@ -51,7 +52,8 @@ static void check_names(void) {
   WORD *names=(WORD *)(base+exports->AddressOfNameOrdinals);
   DWORD i,count=0;
   for (i=0;i<exports->NumberOfNames;i++)
-    if (exports->Base+names[i]==342 || exports->Base+names[i]==1828) count++;
+    if (exports->Base+names[i]==342 || exports->Base+names[i]==1828 ||
+        exports->Base+names[i]==1253) count++;
   line("names=%u",count);
 }
 
@@ -98,6 +100,7 @@ static void construct(HMODULE self, DWORD system) {
   if (!proc || !fn(823) || !fn(1828) || !fn(1799) || !previous) ExitProcess(3);
   obj=((DWORD *(__cdecl *)(DWORD))fn(823))(64);
   if (!obj) ExitProcess(4);
+  allocated=(DWORD)obj;
   for (i=0;i<16;i++) obj[i]=0x12345678;
   __asm {
     mov saved,esp
@@ -149,7 +152,78 @@ static void construct(HMODULE self, DWORD system) {
          previous[9]==(DWORD)mfc,!!previous[10],!!previous[12],
          previous[14],!previous[15]);
   }
-  line("source stays=%d",ext.classes==(system?NULL:second));
+  line("source stays=%d",ext.classes==
+       (self==GetModuleHandleA("CLASS.DLL")?second:NULL));
+}
+
+static DWORD finish(DWORD all_libraries) {
+  DWORD proc=fn(1253),saved,after,error;
+  if (!proc) ExitProcess(12);
+  SetLastError(4242);
+  __asm {
+    mov saved,esp
+    push all_libraries
+    lea eax,ext
+    push eax
+    call proc
+    mov after,esp
+  }
+  error=GetLastError();
+  if (saved!=after) ExitProcess(13);
+  return error;
+}
+
+static void terminate(HMODULE self) {
+  DWORD *state=((DWORD *(WINAPI *)(void))fn(1168))();
+  DWORD error,head=state[4168/4];
+  DWORD all_libraries=self==GetModuleHandleA("EMPTY.DLL")?2:0;
+  DWORD *links[8],count=0,i;
+  HMODULE resource=ext.resource;
+  DWORD *classes=ext.classes;
+  DWORD *node,control,replacement,other;
+  DWORD (__cdecl *allocate)(DWORD)=(void *)fn(823);
+  void (__cdecl *release)(DWORD)=(void *)fn(825);
+  if (!allocate || !release) ExitProcess(12);
+  if (!head) {
+    error=finish(0);
+    line("empty cleanup last=%u empty=%d",error,!state[4168/4]);
+    return;
+  }
+  control=allocate(64);
+  if (!control) ExitProcess(16);
+  error=finish(all_libraries);
+  replacement=allocate(64);
+  other=allocate(64);
+  if (!replacement || !other) ExitProcess(17);
+  line("control distinct=%d slot reused in pair=%d",
+       control!=allocated,replacement==allocated || other==allocated);
+  release(other);
+  release(replacement);
+  release(control);
+  line("term all=%d cleaned=1 initialized=%d last=%u",
+       all_libraries,ext.initialized,error);
+  line("module=self %d null=%d resource=same %d null=%d",
+       ext.module==self,!ext.module,ext.resource==resource,!ext.resource);
+  line("classes=same %d null=%d factories=null %d",
+       ext.classes==classes,!ext.classes,!ext.factories);
+  node=(DWORD *)state[4168/4];
+  line("list empty=%d",!node);
+  while (node) {
+    if (count>=8) ExitProcess(20);
+    links[count++]=node;
+    line("remaining mfc=%d own=%d class=%d empty=%d",
+         node[8]==(DWORD)mfc,node[8]==(DWORD)self,
+         node[8]==(DWORD)GetModuleHandleA("CLASS.DLL"),
+         node[8]==(DWORD)GetModuleHandleA("EMPTY.DLL"));
+    node=(DWORD *)node[15];
+  }
+  if (!all_libraries) {
+    error=finish(0);
+    node=(DWORD *)state[4168/4];
+    for (i=0;i<count && node==links[i];i++) node=(DWORD *)node[15];
+    line("repeat last=%u same chain=%d length=%u",
+         error,i==count && !node,count);
+  }
 }
 
 BOOL WINAPI entry(HINSTANCE self,DWORD why,LPVOID unused) {
@@ -161,15 +235,29 @@ BOOL WINAPI entry(HINSTANCE self,DWORD why,LPVOID unused) {
     if (GetModuleHandleA("CLASS.DLL"))
       ext.resource=GetModuleHandleA("EMPTY.DLL");
     construct(self,GetModuleHandleA("CLASS.DLL")==NULL);
+    if (self==GetModuleHandleA("MIDDLE.DLL")) construct(self,0);
+    CloseHandle(file);
+  } else if (why==DLL_PROCESS_DETACH && !unused) {
+    file=CreateFileA("C:\\PRB.TXT",GENERIC_WRITE,0,NULL,OPEN_EXISTING,0,NULL);
+    if (file==INVALID_HANDLE_VALUE) ExitProcess(14);
+    SetFilePointer(file,0,NULL,FILE_END);
+    terminate(self);
     CloseHandle(file);
   }
   return TRUE;
 }
 
 void start(void) {
+  HMODULE one,middle,two;
   if (!LoadLibraryA("MFC42.DLL")) ExitProcess(1);
-  if (!LoadLibraryA("EMPTY.DLL") || !LoadLibraryA("CLASS.DLL"))
-    ExitProcess(3);
+  one=LoadLibraryA("EMPTY.DLL");
+  middle=LoadLibraryA("MIDDLE.DLL");
+  two=LoadLibraryA("CLASS.DLL");
+  if (!one || !middle || !two) ExitProcess(3);
+  if (!FreeLibrary(middle)) ExitProcess(18);
+  if (!FreeLibrary(two)) ExitProcess(15);
+  middle=LoadLibraryA("MIDDLE.DLL");
+  if (!middle || !FreeLibrary(one) || !FreeLibrary(middle)) ExitProcess(19);
   file=CreateFileA("C:\\PRB.TXT",GENERIC_WRITE,0,NULL,OPEN_EXISTING,0,NULL);
   if (file==INVALID_HANDLE_VALUE) ExitProcess(7);
   SetFilePointer(file,0,NULL,FILE_END);

@@ -1134,6 +1134,7 @@ fn stretched(cpu: &mut Cpu, h: u32, size: (i32, i32)) -> u32 {
         new = bitmap::create_compatible_bitmap(cpu, &args).unwrap_or(0);
         if new != 0 {
             gdi32::dc::select_object(cpu, &[dst, new]);
+            stretched_dc(cpu, dst);
             let (w, ht, bw, bh) = (w as u32, ht as u32, bw as u32, bh as u32);
             let a = [dst, 0, 0, w, ht, src, 0, 0, bw, bh, 0x00CC_0020];
             gdi32::draw::stretch_blt(cpu, &a);
@@ -1146,6 +1147,16 @@ fn stretched(cpu: &mut Cpu, h: u32, size: (i32, i32)) -> u32 {
     }
     gdi32::delete_object(cpu, &[h]);
     new
+}
+
+/// Set the memory DC `dc` that a copy of another size is drawn into to
+/// drop rows and columns (COLORONCOLOR): in a new DC's BLACKONWHITE a
+/// shrink merges pixels, and a smaller copy would come out darker.
+/// Windows 98 SE's CopyImage of an icon averages them instead
+/// (fixtures/probe-enh-metafile, "CopyImage 32 to 16"), a stretch GDI
+/// here doesn't have yet (#4574).
+fn stretched_dc(cpu: &mut Cpu, dc: u32) {
+    gdi32::dc::set_stretch_blt_mode(cpu, &[dc, gdi32::dc::COLORONCOLOR]);
 }
 
 /// A bitmap from the DIB header and color table at `at`, which `info`
@@ -1716,6 +1727,7 @@ pub fn copy_image(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
                 let dst = gdi32::dc::create_compatible_dc(cpu, &[0])?;
                 gdi32::dc::select_object(cpu, &[src, image]);
                 gdi32::dc::select_object(cpu, &[dst, new]);
+                stretched_dc(cpu, dst);
                 let a = [
                     dst,
                     0,

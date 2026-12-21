@@ -402,6 +402,7 @@ impl Item {
             AlmanacFetch | AlmanacReport => "almanac",
             Rewind => "rewind",
             RewindMemory => "rewind-memory",
+            RewindInterval => "rewind-interval",
             SbType => "sb-type",
             SbPorts | SbBase | SbIrq | SbDma | SbHdma => "sb-ports",
             Awe32Rom | Awe32Download => "awe32-rom",

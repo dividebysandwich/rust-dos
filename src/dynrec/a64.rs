@@ -3132,6 +3132,12 @@ impl Gen<'_> {
                 self.fpu_known >>= 1;
                 self.fpu_op(FYL2X_REG_OP << 13, None);
             }
+            Uop::FHandler { op } => {
+                if op.pops() {
+                    self.fpu_known >>= 1;
+                }
+                self.fpu_op(op.reg_op() << 13, None);
+            }
             Uop::FLoadConst { c } => {
                 self.fpu_known = self.fpu_known << 1 | 1;
                 self.fpu_op(c.reg_op() << 13, None);

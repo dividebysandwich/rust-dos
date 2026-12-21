@@ -357,10 +357,12 @@ pub struct Config {
     /// Programs started from the prompt with the almanac's settings
     /// (`almanac_auto`, almanac.rs).
     pub almanac_auto: Option<bool>,
-    /// Rewind (`rewind`), and the memory its states may take in MB
-    /// (`rewind_memory`).
+    /// Rewind (`rewind`), the memory its states may take in MB
+    /// (`rewind_memory`), and the emulated time between its states in
+    /// ms (`rewind_interval`, given in seconds).
     pub rewind: Option<bool>,
     pub rewind_memory: Option<usize>,
+    pub rewind_interval: Option<u32>,
     /// Busy-wait loops skipped (`idle_skip`), and Windows' idle calls
     /// waiting for the next event (`idle_hint`).
     pub idle_skip: Option<bool>,

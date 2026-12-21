@@ -2685,12 +2685,21 @@ fn mfc42_class_initializers_prepend_runtime_classes_to_the_module() {
 fn mfc42_dynamic_libraries_prepend_and_keep_separate_resource_handles() {
     let mut dll = Builder::dll(0x1000_0000, "RES.DLL");
     dll.resource(10, 30101, 0x409, b"example");
+    // A popup with no controls, menu, class or title.
+    let mut dialog = [0u8; 24];
+    dialog[..4].copy_from_slice(&0x8000_0000u32.to_le_bytes());
+    dialog[14] = 80;
+    dialog[16] = 40;
+    dll.resource(5, 30102, 0x409, &dialog);
     let dll = dll.build();
     let exe = program(
-        &[(
-            "KERNEL32.DLL",
-            &["LoadLibraryA", "GetProcAddress", "ExitProcess"],
-        )],
+        &[
+            (
+                "KERNEL32.DLL",
+                &["LoadLibraryA", "GetProcAddress", "ExitProcess"],
+            ),
+            ("USER32.DLL", &["EndDialog"]),
+        ],
         b"MFC42.DLL\0RES.DLL\0",
         |a, l| {
             let mut failed = a.create_label();
@@ -2783,6 +2792,42 @@ fn mfc42_dynamic_libraries_prepend_and_keep_separate_resource_handles() {
                 a.cmp(eax, dword_ptr(ebp + 8))?;
                 a.jne(failed)?;
             }
+
+            // DoModal must find the template in RES.DLL, even though
+            // the registered library's instance is a different DLL.
+            resolve(a, 324)?;
+            a.sub(esp, 320)?;
+            a.mov(esi, esp)?;
+            a.mov(ecx, esi)?;
+            a.push(0)?;
+            a.push(30102)?;
+            a.call(eax)?;
+            // Give the dialog a private table with an OnInitDialog
+            // that closes it. CALL leaves the override address on top.
+            a.mov(edx, dword_ptr(esi))?;
+            for offset in (0..53 * 4).step_by(4) {
+                a.mov(eax, dword_ptr(edx + offset))?;
+                a.mov(dword_ptr(esi + 96 + offset), eax)?;
+            }
+            a.lea(eax, ptr(esi + 96))?;
+            a.mov(dword_ptr(esi), eax)?;
+            let mut ready = a.create_label();
+            a.call(ready)?;
+            a.push(73)?;
+            a.push(dword_ptr(ecx + 32))?;
+            a.call(l.import("EndDialog"))?;
+            a.xor(eax, eax)?;
+            a.ret()?;
+            a.set_label(&mut ready)?;
+            a.pop(dword_ptr(eax + 49 * 4))?;
+            resolve(a, 2514)?;
+            a.mov(ecx, esi)?;
+            a.call(eax)?;
+            a.cmp(eax, 73)?;
+            a.jne(failed)?;
+            resolve(a, 641)?;
+            a.mov(ecx, esi)?;
+            a.call(eax)?;
             a.push(39)?;
             a.call(l.import("ExitProcess"))?;
             a.set_label(&mut failed)?;
@@ -2809,6 +2854,7 @@ fn mfc42_object_array_constructs_empty_and_shares_its_runtime_class() {
             a.test(eax, eax)?;
             a.jz(failed)?;
             a.mov(edi, eax)?;
+            a.push(0)?; // Save the first backing address above the array.
             for _ in 0..5 {
                 a.push(-1)?;
             }
@@ -2876,6 +2922,85 @@ fn mfc42_object_array_constructs_empty_and_shares_its_runtime_class() {
                 }
                 a.push(1)?;
                 a.call(dword_ptr(esi + 4))?;
+            }
+            // A shrink followed by growth must clear the old second
+            // pointer. Growth past capacity preserves the first one.
+            resolve(a, 6141)?;
+            a.mov(ebx, eax)?;
+            for (size, grow, cap, step) in [
+                (0, -1, 0, 0),
+                (2, -1, 2, 0),
+                (1, 7, 2, 7),
+                (2, -1, 2, 7),
+                (3, -1, 9, 7),
+                (0, -1, 0, 7),
+            ] {
+                a.push(grow)?;
+                a.push(size)?;
+                a.mov(ecx, ebp)?;
+                a.call(ebx)?;
+                a.cmp(esp, ebp)?;
+                a.jne(failed)?;
+                for (offset, value) in [(8, size), (12, cap), (16, step)] {
+                    a.cmp(dword_ptr(ebp + offset), value)?;
+                    a.jne(failed)?;
+                }
+                a.mov(edx, dword_ptr(ebp + 4))?;
+                a.test(edx, edx)?;
+                if size == 0 {
+                    a.jnz(failed)?;
+                    continue;
+                }
+                a.jz(failed)?;
+                if size == 2 && step == 0 {
+                    a.mov(dword_ptr(ebp + 20), edx)?;
+                    a.cmp(dword_ptr(edx), 0)?;
+                    a.jne(failed)?;
+                    a.mov(dword_ptr(edx), ebp)?;
+                    a.mov(dword_ptr(edx + 4), ebp)?;
+                } else {
+                    a.cmp(dword_ptr(edx), ebp)?;
+                    a.jne(failed)?;
+                    if size == 2 {
+                        a.cmp(edx, dword_ptr(ebp + 20))?;
+                        a.jne(failed)?;
+                    }
+                    if size >= 2 {
+                        a.cmp(dword_ptr(edx + 4), 0)?;
+                        a.jne(failed)?;
+                    }
+                }
+            }
+            // The cleared array still has a growth step of seven.
+            // Grow over a gap, extend with null, then replace in place.
+            resolve(a, 5859)?;
+            a.mov(ebx, eax)?;
+            for (index, size, capacity) in [(3, 4, 4), (4, 5, 11), (0, 5, 11)] {
+                if index == 4 {
+                    a.push(0)?;
+                } else {
+                    a.push(ebp)?;
+                }
+                a.push(index)?;
+                a.mov(ecx, ebp)?;
+                a.call(ebx)?;
+                a.cmp(esp, ebp)?;
+                a.jne(failed)?;
+                for (offset, value) in [(8, size), (12, capacity), (16, 7)] {
+                    a.cmp(dword_ptr(ebp + offset), value)?;
+                    a.jne(failed)?;
+                }
+                a.mov(edx, dword_ptr(ebp + 4))?;
+                a.test(edx, edx)?;
+                a.jz(failed)?;
+                for i in 0..size {
+                    if i == 3 || (index == 0 && i == 0) {
+                        a.cmp(dword_ptr(edx + 4 * i), ebp)?;
+                    } else {
+                        a.cmp(dword_ptr(edx + 4 * i), 0)?;
+                    }
+                    a.jne(failed)?;
+                }
             }
             resolve(a, 713)?;
             a.mov(ecx, ebp)?;

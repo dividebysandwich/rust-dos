@@ -383,6 +383,12 @@ impl ToadForce {
         self.gpu.settled(memory)
     }
 
+    /// The same into `copy`, which holds `memory`'s bytes: changed only
+    /// where the host has newer pixels.
+    pub fn settle_into(&self, memory: &[u8], copy: &mut [u8]) {
+        self.gpu.settle_into(memory, copy);
+    }
+
     /// Card memory was replaced, by a loaded state: the host renderer
     /// drops what it has. A recording ends, as the state the card
     /// jumped to isn't in it and a replay would go on from the old one.

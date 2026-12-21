@@ -323,6 +323,31 @@ impl FConst {
     }
 }
 
+/// The instruction of a `Uop::FHandler`.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum FHandlerOp {
+    F2xm1,
+    Fscale,
+    Fpatan,
+}
+
+impl FHandlerOp {
+    /// Whether it pops: FPATAN, whose result goes to ST(1).
+    pub fn pops(self) -> bool {
+        self == FHandlerOp::Fpatan
+    }
+
+    /// Its code for `helpers::jit_fpu_reg_op` (`desc >> 13`), which picks
+    /// the handler by these numbers.
+    pub fn reg_op(self) -> u32 {
+        match self {
+            FHandlerOp::F2xm1 => 18,
+            FHandlerOp::Fscale => 19,
+            FHandlerOp::Fpatan => 20,
+        }
+    }
+}
+
 pub const ECX: u8 = 1;
 pub const ESP: u8 = 4;
 
@@ -686,6 +711,10 @@ pub enum Uop {
     /// FYL2X: `fpu::arithmetic::fyl2x`, which sets ST(1) to its product
     /// with the base-2 logarithm of ST(0), and pops.
     FYl2x,
+    /// F2XM1, FSCALE or FPATAN: its handler in `fpu::arithmetic` or
+    /// `fpu::transcendental`. F2XM1 and FSCALE change ST(0); FPATAN sets
+    /// ST(1) and pops.
+    FHandler { op: FHandlerOp },
     /// FLDPI, FLDL2E, FLDL2T, FLDLG2 or FLDLN2: the handler in `fpu::data`,
     /// which pushes the constant's 80 bits.
     FLoadConst { c: FConst },

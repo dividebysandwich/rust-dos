@@ -126,7 +126,9 @@ fn bit_blt(
     let args = [
         dst, x as u32, y as u32, w as u32, h as u32, src, sx as u32, sy as u32, SRCCOPY,
     ];
-    assert_eq!(draw::bit_blt(cpu, &args), Some(TRUE));
+    // Done: from a DIB section to the screen's format, rows
+    // (`draw::blit_answer`), else 1.
+    assert!(draw::bit_blt(cpu, &args).is_some_and(|r| r != 0));
 }
 
 /// The screen's rows as GDI works on them.
@@ -479,14 +481,16 @@ fn blit_everything_on(adapter: Adapter, depth: DesktopDepth) -> Box<Cpu> {
     let neg = |v: i32| v as u32;
     let args = [screen, 450, 150, neg(-20), 16, mem, 33, 44, 20, 16, SRCCOPY];
     assert_eq!(draw::stretch_blt(&mut cpu, &args), Some(TRUE));
+    // From a DIB section to the screen, the display driver's rows: the
+    // source's of a stretch, the section's of a copy (`draw::blit_answer`).
     let args = [screen, 500, 200, 50, 30, mem, 1, 2, 25, 40, SRCCOPY];
-    assert_eq!(draw::stretch_blt(&mut cpu, &args), Some(TRUE));
+    assert_eq!(draw::stretch_blt(&mut cpu, &args), Some(40));
     // SRCINVERT and NOTSRCCOPY.
     let mut args = [screen, 10, 300, 48, 48, mem, 77, 99, 0x0066_0046];
-    assert_eq!(draw::bit_blt(&mut cpu, &args), Some(TRUE));
+    assert_eq!(draw::bit_blt(&mut cpu, &args), Some(480));
     args[8] = 0x0033_0008;
     args[1] = 70;
-    assert_eq!(draw::bit_blt(&mut cpu, &args), Some(TRUE));
+    assert_eq!(draw::bit_blt(&mut cpu, &args), Some(480));
     // A clip region with a hole, and the viewport moved.
     dc::exclude_clip_rect(&mut cpu, &[screen, 220, 220, 240, 240]);
     dc::set_viewport_org_ex(&mut cpu, &[screen, 7, 3, 0]);
@@ -521,14 +525,14 @@ fn fnv(data: &[u8]) -> u64 {
 #[test]
 fn blits_to_the_palette_screen_leave_the_same_pixels() {
     let hash = blit_everything(DesktopDepth::Palette);
-    assert_eq!(hash, 0x6214_5df4_5c22_a965, "{hash:#018x}");
+    assert_eq!(hash, 0x60fc_f3de_d638_d5e9, "{hash:#018x}");
 }
 
 /// The Voodoo3's own desktop is 16 bits a pixel.
 #[test]
 fn blits_to_the_16_bit_screen_leave_the_same_pixels() {
     let hash = blit_everything(DesktopDepth::Adapter);
-    assert_eq!(hash, 0x1280_930d_72d1_d005, "{hash:#018x}");
+    assert_eq!(hash, 0x6fa0_a333_78e1_d0e5, "{hash:#018x}");
 }
 
 /// The Voodoo3's desktop of `windows_color_depth=32` holds what an S3
@@ -601,6 +605,31 @@ fn a_blit_to_monochrome_matches_the_background_colors_index() {
         .map(|x| draw::get_pixel(cpu, &[mono, x, 0]).unwrap())
         .collect();
     assert_eq!(got, [0, 0xFF_FFFF, 0, 0]);
+}
+
+/// WinGStretchBlt, WING32's and the 16-bit WING.DLL's, drops rows and
+/// columns where StretchBlt in the DC's BLACKONWHITE ANDs them: indices
+/// 1 (red) and 2 (green) shrunk to one pixel show one of them, not the
+/// white of index 0 that StretchBlt gives, and the DC keeps its mode.
+#[test]
+fn a_wing_shrink_drops_pixels_whatever_the_dcs_mode() {
+    let (mut cpu, screen) = machine(DesktopDepth::Adapter, &game_colors());
+    let cpu = &mut cpu;
+    let colors = [0xFF_FFFF, 0xFF_0000, 0x00_FF00];
+    let src = dib_dc(cpu, BITS, &colors, true, |x, _| (x % 2 + 1) as u8);
+    let dst = dc::create_compatible_dc(cpu, &[screen]).unwrap();
+    let pixels = bitmap::create_compatible_bitmap(cpu, &[screen, 2, 1]).unwrap();
+    dc::select_object(cpu, &[dst, pixels]);
+    let args = [dst, 0, 0, 1, 1, src, 0, 0, 4, 1, SRCCOPY];
+    assert_eq!(draw::stretch_blt(cpu, &args), Some(TRUE));
+    assert_eq!(draw::get_pixel(cpu, &[dst, 0, 0]), Some(0xFF_FFFF));
+    let args = [dst, 1, 0, 1, 1, src, 0, 0, 4, 1];
+    assert_eq!(crate::win32::wing_stretch_blt(cpu, &args), Some(TRUE));
+    let got = draw::get_pixel(cpu, &[dst, 1, 0]).unwrap();
+    let either = [0xFF_0000, 0x00_FF00, 0x00_00FF];
+    assert!(either.contains(&got), "{got:06X}");
+    let mode = dc::get_stretch_blt_mode(cpu, &[dst]);
+    assert_eq!(mode, Some(dc::BLACKONWHITE));
 }
 
 /// How long the game's blits take: a 32x32 tile and the whole screen.
@@ -1529,7 +1558,7 @@ fn blit_times_486(cycles: u32, win16: bool) -> [u64; 14] {
     }
     let blt = |cpu: &mut Cpu, dst: u32, at: u32, src: u32, rop: u32| {
         let args = [dst, at, at, 344, 209, src, 0, 0, rop];
-        assert_eq!(draw::bit_blt(cpu, &args), Some(TRUE));
+        assert!(draw::bit_blt(cpu, &args).is_some_and(|r| r != 0));
     };
     let pat = |cpu: &mut Cpu, dst: u32, at: u32| {
         assert_eq!(
@@ -1546,7 +1575,8 @@ fn blit_times_486(cycles: u32, win16: bool) -> [u64; 14] {
         emulated_ns(&mut cpu, |cpu| blt(cpu, screen, 0, mono_dc, SRCCOPY)),
         emulated_ns(&mut cpu, |cpu| {
             let args = [screen, 0, 0, 344, 209, mem, 0, 0, 172, 104, SRCCOPY];
-            assert_eq!(draw::stretch_blt(cpu, &args), Some(TRUE));
+            // The source's rows, from a DIB section to the screen.
+            assert_eq!(draw::stretch_blt(cpu, &args), Some(104));
         }),
         emulated_ns(&mut cpu, |cpu| pat(cpu, screen, 0)),
         emulated_ns(&mut cpu, |cpu| pat(cpu, other, 0)),
@@ -1944,7 +1974,7 @@ fn an_rle_dib_leaves_the_pixels_it_skips() {
 fn a_stretched_rle_dib_leaves_the_pixels_it_skips() {
     let (mut cpu, mem, info, bits) = rle_case();
     let args = [mem, 10, 20, 8, 4, 0, 0, 4, 2, bits, info, 0, SRCCOPY];
-    assert_eq!(bitmap::stretch_di_bits(&mut cpu, &args), Some(2));
+    assert_eq!(bitmap::stretch_dib(&mut cpu, &args, false), Some(2));
     let top = vec![5; 8];
     let bottom = vec![9, 9, 9, 9, 5, 5, 9, 9];
     assert_eq!(
@@ -1971,6 +2001,30 @@ fn rle_codes_of_no_size_draw_nothing() {
     const CBM_INIT: u32 = 4;
     let args = [mem, info, CBM_INIT, bits, info, 0];
     assert_eq!(bitmap::create_di_bitmap(&mut cpu, &args), Some(0));
+}
+
+/// DrawDibDraw's picks, from a bottom-up DIB of 8 and of 13 pixels,
+/// across and down, as Windows 98 SE shows them (fixtures/probe-enh-
+/// metafile, "DrawDibDraw sweep COLORONCOLOR ..."; 'c' is pixel 12).
+#[test]
+fn draw_dib_picks_the_pixels_windows_98_does() {
+    for (from, to, down, want) in [
+        (8, 5, false, "02457"),
+        (8, 5, true, "02357"),
+        (8, 3, false, "036"),
+        (8, 3, true, "147"),
+        (8, 10, false, "0012344567"),
+        (8, 10, true, "0123345677"),
+        (4, 1, true, "3"),
+        (13, 4, false, "047a"),
+        (13, 5, true, "1469c"),
+    ] {
+        let got: String = (0..to)
+            .map(|p| draw::draw_dib_pick(p, (0, to), (0, from), down))
+            .map(|v| char::from_digit(v as u32, 16).unwrap())
+            .collect();
+        assert_eq!(got, want, "{from} to {to}, down {down}");
+    }
 }
 
 /// A SetDIBits that fails takes the time Windows 98 SE took to refuse

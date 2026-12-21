@@ -1,0 +1,7 @@
+GetVersion C0000A04, printer "Probe printer"
+prnwin from a window: 4x6 from 4x5 0/87 -4x6 from 4x5 0/87 4x-6 from 4x5 0/87 4x6 from -4x5 0/87 -4x6 from -4x5 0/87 4x5 from 4x5 0/87 0x6 from 4x5 1/87 4x6 from 0x5 1/0 8x9 from 4x5 0/87; BitBlt 4x5 0/87
+prnwin from the screen: 4x6 from 4x5 0/87 -4x6 from 4x5 0/87 4x-6 from 4x5 0/87 4x6 from -4x5 0/87 -4x6 from -4x5 0/87 4x5 from 4x5 0/87 0x6 from 4x5 1/87 4x6 from 0x5 1/0 8x9 from 4x5 0/87; BitBlt 4x5 0/87
+prnwin from a display DC: 4x6 from 4x5 0/87 -4x6 from 4x5 0/87 4x-6 from 4x5 0/87 4x6 from -4x5 0/87 -4x6 from -4x5 0/87 4x5 from 4x5 0/87 0x6 from 4x5 1/87 4x6 from 0x5 1/0 8x9 from 4x5 0/87; BitBlt 4x5 0/87
+prnwin from mono: 4x6 from 4x5 4/0 -4x6 from 4x5 1/0 4x-6 from 4x5 1/0 4x6 from -4x5 1/0 -4x6 from -4x5 4/0 4x5 from 4x5 0/0 0x6 from 4x5 1/0 4x6 from 0x5 1/0 8x9 from 4x5 1/0; BitBlt 4x5 0/0
+prnwin from 8-bit section: 4x6 from 4x5 5/0 -4x6 from 4x5 1/87 4x-6 from 4x5 1/87 4x6 from -4x5 1/87 -4x6 from -4x5 1/87 4x5 from 4x5 5/0 0x6 from 4x5 1/0 4x6 from 0x5 1/0 8x9 from 4x5 5/0; BitBlt 4x5 5/0
+done

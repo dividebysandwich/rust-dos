@@ -483,6 +483,10 @@ static APIS: &[Api] = &[
     api("CObList_RemoveAt", 5607, 1, remove_at),
     api("CDynLinkLibrary_ctor", 342, 2, construct_library),
     class_api::<28>("DynLinkClass"),
+    api("CObArray_SetSize", 6141, 2, resize_array),
+    api("CObArray_SetAtGrow", 5859, 2, set_at_grow),
+    api("CDialog_EndDialog", 2645, 1, end_dialog),
+    api("AfxTermExtensionModule", 1253, 2, term_extension),
 ];
 
 // Between the dialog message maps and the graphics wrappers. The
@@ -502,6 +506,78 @@ fn init_array(cpu: &mut Cpu, obj: u32) -> Option<u32> {
     put(cpu, obj, table);
     cpu.bus.guest_fill(obj.wrapping_add(4), 16, 0);
     Some(obj)
+}
+
+// fixtures/probe-mfc42-array-size: changing the growth step also
+// works on an empty array. A zero size releases storage but never
+// destroys the objects whose pointers the array held.
+fn resize_array(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let obj = cpu.ecx();
+    let size = args[0];
+    let step = if args[1] == u32::MAX {
+        get(cpu, obj.wrapping_add(16))
+    } else {
+        args[1]
+    };
+    let old = get(cpu, obj.wrapping_add(8));
+    let mut buffer = get(cpu, obj.wrapping_add(4));
+    let mut capacity = get(cpu, obj.wrapping_add(12));
+    if size == 0 {
+        if buffer != 0 {
+            msvcrt::heap_free(cpu, buffer);
+        }
+        buffer = 0;
+        capacity = 0;
+    } else if size > capacity {
+        let increment = if step == 0 {
+            (old / 8).clamp(4, 1024)
+        } else {
+            step
+        };
+        capacity = if capacity == 0 {
+            size
+        } else {
+            size.max(capacity.checked_add(increment)?)
+        };
+        let next = operator_new(cpu, &[capacity.checked_mul(4)?])?;
+        if next == 0 {
+            return Some(0);
+        }
+        for i in 0..old {
+            let item = get(cpu, buffer.wrapping_add(i * 4));
+            put(cpu, next.wrapping_add(i * 4), item);
+        }
+        if buffer != 0 {
+            msvcrt::heap_free(cpu, buffer);
+        }
+        buffer = next;
+    }
+    if size > old {
+        cpu.bus
+            .guest_fill(buffer.wrapping_add(old * 4), (size - old) as usize * 4, 0);
+    }
+    put(cpu, obj.wrapping_add(4), buffer);
+    put(cpu, obj.wrapping_add(8), size);
+    put(cpu, obj.wrapping_add(12), capacity);
+    put(cpu, obj.wrapping_add(16), step);
+    Some(0)
+}
+
+// Even a null pointer extends the array. SetSize clears the gap and
+// retains the growth step. See fixtures/probe-mfc42-array-grow.
+fn set_at_grow(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let obj = cpu.ecx();
+    let index = args[0];
+    let size = obj.wrapping_add(8);
+    if index >= get(cpu, size) {
+        resize_array(cpu, &[index.checked_add(1)?, u32::MAX])?;
+        if index >= get(cpu, size) {
+            return Some(0);
+        }
+    }
+    let data = get(cpu, obj.wrapping_add(4));
+    put(cpu, data.wrapping_add(index.checked_mul(4)?), args[1]);
+    Some(0)
 }
 
 fn drop_array(cpu: &mut Cpu, delete: bool) -> Option<u32> {
@@ -631,6 +707,35 @@ fn init_extension(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     Some(1)
 }
 
+// The module owns the library nodes, not the extension record or its
+// runtime classes. Unlink by instance even when the resources come
+// from another module. See fixtures/probe-mfc42-dynlink.
+fn term_extension(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let instance = get(cpu, args[0].wrapping_add(4));
+    let all = args[1] != 0;
+    let mut link = state() + LIBRARY_HEAD;
+    let mut seen = std::collections::HashSet::new();
+    loop {
+        let node = get(cpu, link);
+        if node == 0 || !seen.insert(node) {
+            break;
+        }
+        let next = node.wrapping_add(60);
+        if all || get(cpu, node.wrapping_add(32)) == instance {
+            let successor = get(cpu, next);
+            put(cpu, link, successor);
+            // The built-in MFC node lives in static DLL storage.
+            if node != library_table() + 64 {
+                msvcrt::heap_free(cpu, node);
+            }
+        } else {
+            link = next;
+        }
+    }
+    super::set_last_error(cpu, 0);
+    Some(0)
+}
+
 fn module_state(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
     let s = state();
     if get(cpu, s + 8) == 0 {
@@ -670,6 +775,13 @@ fn enable_container(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 // library wins, even over a newer system library. A miss returns the
 // application resource handle. See fixtures/probe-mfc42-dynlink.
 fn find_resource_handle(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    resource_lookup(cpu, args).map(|(module, _)| module)
+}
+
+// DoModal distinguishes a missing template from a template in the
+// application even though AfxFindResourceHandle returns the same
+// module for both.
+fn resource_lookup(cpu: &mut Cpu, args: &[u32]) -> Option<(u32, bool)> {
     let current = get(cpu, state() + 12);
     let matches = |cpu: &mut Cpu, module| {
         let entry = super::kernel32::module::find_resource(cpu, &[module, args[0], args[1]])?;
@@ -677,7 +789,7 @@ fn find_resource_handle(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         Some(entry != 0)
     };
     if matches(cpu, current)? {
-        return Some(current);
+        return Some((current, true));
     }
     let mut system = Vec::new();
     let mut seen = std::collections::HashSet::new();
@@ -688,17 +800,17 @@ fn find_resource_handle(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             if get(cpu, lib.wrapping_add(56)) != 0 {
                 system.push(handle);
             } else if matches(cpu, handle)? {
-                return Some(handle);
+                return Some((handle, true));
             }
         }
         lib = get(cpu, lib.wrapping_add(60));
     }
     for handle in system {
         if matches(cpu, handle)? {
-            return Some(handle);
+            return Some((handle, true));
         }
     }
-    Some(current)
+    Some((current, false))
 }
 
 fn resource(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
@@ -922,9 +1034,33 @@ fn on_init(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
 fn on_ok(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
     task::start(cpu, task::MFC42, vec![EXCHANGE, cpu.ecx(), 1], 16)
 }
+// Two WM_NULL messages lead the dialog's queue on Windows 98 SE.
+// Their senders cannot be distinguished. The handle is still live
+// inside the callback and gone when DoModal returns.
+// See fixtures/probe-mfc42-end-dialog.
+const MODAL_LOOP: u32 = 0x08;
+const CONTINUE_MODAL: u32 = 0x10;
+
+fn finish_modal(cpu: &mut Cpu, obj: u32, result: u32) -> u32 {
+    let window = hwnd(cpu, obj);
+    let at = obj.wrapping_add(40);
+    let flags = get(cpu, at);
+    put(cpu, obj.wrapping_add(48), result);
+    if flags & CONTINUE_MODAL != 0 {
+        put(cpu, at, flags & !CONTINUE_MODAL);
+        user32::message::post_message(cpu, &[window, 0, 0, 0]);
+    }
+    super::set_last_error(cpu, 0);
+    window
+}
+
+fn end_dialog(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let window = finish_modal(cpu, cpu.ecx(), args[0]);
+    user32::dialog::end_dialog(cpu, &[window, args[0]])
+}
+
 fn on_cancel(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
-    let window = hwnd(cpu, cpu.ecx());
-    user32::dialog::end_dialog(cpu, &[window, 2])
+    end_dialog(cpu, &[2])
 }
 fn control(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let dlg = get(cpu, args[0].wrapping_add(4));
@@ -3160,10 +3296,19 @@ pub fn step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
         }
         (MODAL, 0) => {
             put(cpu, t.scratch, 0);
-            let module = get(cpu, state() + 12);
             let name = get(cpu, obj.wrapping_add(64));
+            // Look up RT_DIALOG in registered extension libraries too.
+            // See fixtures/probe-mfc42-modal.
+            let module = match resource_lookup(cpu, &[name, 5]) {
+                Some((module, true)) => module,
+                Some((_, false)) => return Next::Done(u32::MAX),
+                None => return Next::Stop,
+            };
             let parent = get(cpu, obj.wrapping_add(84));
             let owner = hwnd(cpu, parent);
+            let flags = get(cpu, obj.wrapping_add(40));
+            put(cpu, obj.wrapping_add(40), flags | CONTINUE_MODAL);
+            put(cpu, obj.wrapping_add(48), u32::MAX);
             let proc = address(cpu, "DialogProc");
             Next::call(
                 user32::address_of(cpu, "DialogBoxParamA"),
@@ -3172,6 +3317,8 @@ pub fn step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
             )
         }
         (MODAL, 1) => {
+            let flags = get(cpu, obj.wrapping_add(40));
+            put(cpu, obj.wrapping_add(40), flags & !(MODAL_LOOP | CONTINUE_MODAL));
             put(cpu, obj.wrapping_add(32), 0);
             let mut node = get(cpu, t.scratch);
             let mut visited = std::collections::HashSet::new();
@@ -3187,6 +3334,10 @@ pub fn step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
         }
         (INIT, 0) => member(cpu, obj, 49, &[], 1),
         (INIT, 1) => {
+            let flags = get(cpu, obj.wrapping_add(40));
+            if flags & CONTINUE_MODAL != 0 {
+                put(cpu, obj.wrapping_add(40), flags | MODAL_LOOP);
+            }
             // An unpositioned top-level dialog is centered after its
             // InitDialog override, before the first queued command.
             let window = hwnd(cpu, obj);
@@ -3287,7 +3438,7 @@ pub fn step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
             member(cpu, obj, 35, &[t.scratch], 1)
         }
         (EXCHANGE, 1) if t.var(2) != 0 => {
-            let window = hwnd(cpu, obj);
+            let window = finish_modal(cpu, obj, 1);
             Next::call(user32::address_of(cpu, "EndDialog"), &[window, 1], 2)
         }
         (EXCHANGE, _) => Next::Done(1),

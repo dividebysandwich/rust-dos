@@ -81,7 +81,7 @@ const DLL_THREAD_ATTACH: u32 = 2;
 /// program with a 64 KB stack and nothing below it fails at its first
 /// checked call with "Stack Overflow!". A page fault in it is a stack
 /// overflow.
-const STACK_FLOOR: u32 = 0x1_0000;
+pub(super) const STACK_FLOOR: u32 = 0x1_0000;
 
 /// Reserve a thread's stack in `memory`: `reserve` rounded up to 64 KB,
 /// on top of `STACK_FLOOR`, and the top of it committed, at most
@@ -98,7 +98,11 @@ pub fn reserve_stack(
     let base = memory.reserve(None, STACK_FLOOR + reserve, PRIVATE, SHARED)?;
     let top = base + STACK_FLOOR + reserve;
     let limit = top - reserve.min(max_commit);
-    memory.commit(bus, limit, top - limit, USER | WRITABLE)?;
+    let Some(()) = memory.commit(bus, limit, top - limit, USER | WRITABLE) else {
+        // commit already rolled back the pages it mapped.
+        memory.unreserve(base);
+        return None;
+    };
     Some(((base, top), limit))
 }
 
@@ -138,6 +142,11 @@ pub struct Thread {
     /// Its stack: the lowest address of its reserve, `STACK_FLOOR` below
     /// the lowest it can grow to, and its top.
     pub stack: (u32, u32),
+    /// The active fiber's guest data block, after ConvertThreadToFiber.
+    pub fiber: crate::savestate::Since<216, Option<u32>>,
+    /// CreateFiber supplied this stack, as opposed to a conversion of
+    /// the thread's original stack.
+    pub fiber_stack: crate::savestate::Since<216, bool>,
     /// Its context while it doesn't run.
     pub ctx: Context,
     /// Its FPU's state while it doesn't run, as FSAVE stores it; empty for
@@ -1492,7 +1501,12 @@ pub fn end(cpu: &mut Cpu, p: usize, t: usize, code: u32) {
     thread.apcs.clear();
     let (tid, own) = (thread.id, thread.object);
     let wait = thread.wait.take();
-    let winsock_blocks = [thread.winsock_block.0.take(), thread.winsock_database.0.take()];
+    let fiber_stack = (*thread.fiber_stack).then(|| std::mem::take(&mut thread.stack).0);
+    let blocks = [
+        thread.winsock_block.take(),
+        thread.winsock_database.take(),
+        thread.fiber.take(),
+    ];
     win32.user.input.forget_cursor_count(tid);
     super::user32::message::thread_ended(win32, tid);
     crate::win16::flat::thread_ended(win32, tid);
@@ -1520,9 +1534,13 @@ pub fn end(cpu: &mut Cpu, p: usize, t: usize, code: u32) {
         *exit_code = Some(code);
     }
     objects.release(own);
-    if winsock_blocks.iter().any(Option::is_some) {
+    if blocks.iter().any(Option::is_some) {
         let mut process = std::mem::take(&mut cpu.bus.win32.processes[p]);
-        for block in winsock_blocks.into_iter().flatten() {
+        if let Some(base) = fiber_stack {
+            process.memory.release_region(&mut cpu.bus, base);
+            cpu.tlb.flush();
+        }
+        for block in blocks.into_iter().flatten() {
             process.heap.free(&process.memory, &mut cpu.bus, block);
         }
         cpu.bus.win32.processes[p] = process;
@@ -1602,6 +1620,8 @@ crate::state_fields!(Thread {
     tib,
     selector,
     stack,
+    fiber,
+    fiber_stack,
     ctx,
     fpu,
     sse,
@@ -1628,6 +1648,21 @@ mod tests {
     use crate::savestate::Lost;
     use crate::win32::loader::{TIB_LAST_ERROR, TIB_TLS_ARRAY, TLS_ARRAY, TLS_SLOTS};
     use crate::win32::memory::{PAGE, Pool, SYSTEM};
+
+    #[test]
+    fn failed_stack_commit_leaves_the_reservation_available() {
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        let bus = &mut cpu.bus;
+        crate::win32::memory::init_test_pool(bus);
+        let mut memory = Memory::new(bus).unwrap();
+        let size = STACK_FLOOR + GRANULARITY;
+        let base = memory.reserve(None, size, PRIVATE, SHARED).unwrap();
+        memory.unreserve(base);
+
+        crate::win32::memory::exhaust_test_pool(bus);
+        assert!(reserve_stack(&mut memory, bus, GRANULARITY, PAGE).is_none());
+        assert_eq!(memory.reserve(Some(base), size, PRIVATE, SHARED), Some(base));
+    }
 
     #[test]
     fn ending_the_vdd_owner_gives_the_screen_back() {

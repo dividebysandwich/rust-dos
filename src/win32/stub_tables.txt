@@ -665,6 +665,11 @@ ThunkInitLS
 CreatePipe
 GetConsoleTitleA
 EnumCalendarInfoA
+ConvertThreadToFiber
+CreateFiber
+DeleteFiber
+SwitchToFiber
+FiberEndHandler
 
 DLL ADVAPI32.DLL
 InitializeSecurityDescriptor
@@ -2167,6 +2172,12 @@ GetFontLanguageInfo
 GetCharABCWidthsFloatA
 GetCharABCWidthsFloatW
 GetCharABCWidthsW
+GetEnhMetaFileA
+SetEnhMetaFileBits
+GetEnhMetaFileBits
+GetEnhMetaFileHeader
+PlayEnhMetaFile
+DeleteEnhMetaFile
 
 DLL OLE32.DLL
 CoInitialize
@@ -6899,6 +6910,10 @@ CObList_Find
 CObList_RemoveAt
 CDynLinkLibrary_ctor
 DynLinkClass
+CObArray_SetSize
+CObArray_SetAtGrow
+CDialog_EndDialog
+AfxTermExtensionModule
 
 MODULE KERNEL
 CallReturn16

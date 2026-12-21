@@ -812,11 +812,13 @@ Windows 98 as Wine's DirectPlay tests recorded it: which players get
 which system messages, in which order, and the sizes of the messages.
 DPLAY.DLL, DirectX 3's, which some games import by ordinal, makes and
 lists DPLAYX's objects and providers, as Wine's does. WS2_32 and WSOCK32
-have no network yet.
+share a virtual UDP network. Their stream handles live in a separate
+table with the owner and notification request, outside UDP delivery.
+They have no TCP transport.
 
 DirectPlay 8 (`dpnet/`, DPNET.DLL) has the peer, the client, the server,
 the lobbied application and the address of DirectX 8, on a machine whose
-service providers can't start, as WinSock opens no sockets (#1248): the
+service providers can't start (#1248). The
 four providers DirectX 8.1 registers are listed only when a program asks
 for every registered one, and hosting, joining and looking for a session
 fail on the device address. The client and the server share the peer's
@@ -907,7 +909,11 @@ checked with a probe program there:
   Windows has them from its install on and a game's C: drive starts
   without them. GetTempPathA makes its folder again when it isn't there.
 - GDI32 keeps metafiles (SetMetaFileBitsEx) and plays them
-  (PlayMetaFile): Wise's dialogs draw their pictures from them.
+  (PlayMetaFile): Wise's dialogs draw their pictures from them. It
+  plays enhanced metafiles too (`gdi32/emf.rs`: GetEnhMetaFileA,
+  SetEnhMetaFileBits, PlayEnhMetaFile), as Windows 98 SE does
+  (`fixtures/probe-enh-metafile`): Skipper & Skito: 1,2,3 prints its
+  worksheets from them. It doesn't record them yet (#4197).
 
 What an install by these setups differs in from one on Windows 98 is in
 [builtin-windows.md](builtin-windows.md#how-an-install-differs).
