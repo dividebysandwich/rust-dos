@@ -169,6 +169,22 @@ static HPALETTE full_palette(void) {
   }
   return CreatePalette((LOGPALETTE *)&p);
 }
+static void temp_bitmap(void) {
+  HDC a=CreateCompatibleDC(NULL);
+  HBITMAP h=CreateBitmap(4,4,1,1,NULL);
+  DWORD *first,*later,result,empty;
+  HGDIOBJ original;
+  if (!a || !h || !(original=SelectObject(a,h))) ExitProcess(29);
+  if (!(first=wrapper(h))) ExitProcess(30);
+  result=zero(2452,first);
+  empty=!first[1];
+  later=((DWORD *(WINAPI *)(HDC,HGDIOBJ))fn(5785))(a,original);
+  line("bitmap temp handle=%d clear=%d same=%d field=%d restored=%d",
+       result==(DWORD)h,empty,later==first,later && later[1]==(DWORD)h,
+       GetCurrentObject(a,OBJ_BITMAP)==original);
+  DeleteDC(a);
+  DeleteObject(h);
+}
 static void temp_palette(void) {
   DWORD dc[4],bound[2]={0,0},*first,*later,result,empty;
   HDC a=CreateCompatibleDC(NULL);
@@ -207,7 +223,7 @@ static void message_control(void) {
   listener=CreateWindowA(wc.lpszClassName,"Listener",WS_VISIBLE|WS_POPUP,0,0,60,30,
                          NULL,NULL,wc.hInstance,NULL);
   if (!listener) ExitProcess(24);
-  for (i=0;i<3;i++) {
+  for (i=0;i<4;i++) {
     DWORD dc[4],bound[2]={0,0},*old=NULL,err,selected;
     HDC a;
     HPALETTE h=color(45);
@@ -221,6 +237,7 @@ static void message_control(void) {
     if (i==1 && zero(2452,bound)!=(DWORD)h) ExitProcess(27);
     SetForegroundWindow(subject);
     changes=0;
+    if (i==3 && !DeleteObject(h)) ExitProcess(31);
     if (i) old=choose(dc,bound,FALSE);
     err=i ? last : 0;
     selected=GetCurrentObject(a,OBJ_PAL)==h;
@@ -239,7 +256,7 @@ static void message_control(void) {
     DestroyWindow(subject);
     subject=NULL;
     if (i!=1) zero(2452,bound);
-    DeleteObject(h);
+    if (i!=3) DeleteObject(h);
   }
   DestroyWindow(listener);
 }
@@ -304,6 +321,7 @@ void start(void) {
   temporary(0);
   temporary(1);
   lifetime();
+  temp_bitmap();
   temp_palette();
   window_palette();
   line("done");

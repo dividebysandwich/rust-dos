@@ -2884,14 +2884,14 @@ fn select_object(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 fn select_palette(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let obj = cpu.ecx();
     let draw = get(cpu, obj.wrapping_add(4));
-    // An empty wrapper must not mark the window for a palette
-    // notification when minimized on an 8-bit display.
+    // An empty wrapper or deleted palette must not mark the window
+    // for a palette notification when minimized on an 8-bit display.
     let handle = if args[0] == 0 {
         0
     } else {
         get(cpu, args[0].wrapping_add(4))
     };
-    if draw == 0 || handle == 0 {
+    if draw == 0 || cpu.bus.win32.gdi.palette(handle).is_none() {
         super::set_last_error(cpu, 0);
         return Some(0);
     }

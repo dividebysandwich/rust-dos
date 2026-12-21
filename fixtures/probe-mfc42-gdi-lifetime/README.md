@@ -43,6 +43,11 @@ Selection also returns null after closing the attached output DC with
 DeleteDC. Both calls leave last error zero. These controls use valid
 wrapper storage. Passing a null wrapper pointer remains unmeasured.
 
+The bitmap control detaches a temporary wrapper for a selected
+bitmap. Selecting the original bitmap back through ordinal 5785
+returns the same wrapper with its handle restored. GetCurrentObject
+checks the selection.
+
 The palette control detaches a temporary wrapper for a palette
 selected in a memory DC. Selecting a different palette returns the
 same temporary wrapper with its original handle restored.
@@ -50,7 +55,9 @@ same temporary wrapper with its original handle restored.
 In 8-bit mode a visible listener counts WM_PALETTECHANGED messages
 from each fresh foreground window through minimization. Request 0
 makes no selection. Request 1 passes an empty wrapper and request 2
-passes a live one. Only the live palette is selected and only that
+passes a live one. Request 3 uses a wrapper whose unselected palette
+was deleted by DeleteObject. That call to SelectPalette returns null
+with zero last error. Only the live palette is selected and only that
 window causes a notification. With no request the helper logs zero
 as a placeholder for last error.
 
@@ -62,7 +69,15 @@ selection. After RealizePalette it appears for a foreground request
 and stays absent for the background request. The check requires
 both rows, so a display without the needed mode cannot pass it.
 
+The measurements exclude null wrapper pointers, wrong object
+types, duplicate permanent attachments and attaching a different
+handle to a detached temporary wrapper.
+
 ## Reference runs
+
+Both DLLs below have non-forwarded exports at 2452 and 5791 with
+no name in the PE export table. To check, run dumpbin /exports on
+each DLL and inspect those two ordinals.
 
 See [control containment](../probe-mfc42-container/README.md) for
 both runtime versions and hashes. Use PowerShell from the checkout
