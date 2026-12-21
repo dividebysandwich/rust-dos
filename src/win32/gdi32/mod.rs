@@ -1974,3 +1974,41 @@ super::state_variants!(Kind {
     MetaFile { data },
     EnhMetaFile { data, file },
 });
+
+#[cfg(test)]
+mod state_tests {
+    use super::*;
+    use crate::savestate::{Reader, State, Writer};
+
+    /// A pen in a W32 section of version 212, which had no LOGPEN: its
+    /// fields without `log`.
+    fn pen_212(w: &mut Writer, style: u32, width: i32, color: u32) {
+        style.save(w);
+        width.save(w);
+        color.save(w);
+        false.save(w);
+        0u32.save(w);
+        0u32.save(w);
+        Vec::<u32>::new().save(w);
+    }
+
+    /// Pens of a state saved before 213 load without a LOGPEN, and the
+    /// bytes after one are the next pen's: read as a LOGPEN, the second
+    /// pen's style would be the first's LOGPEN length.
+    #[test]
+    fn pens_of_a_212_state_load_without_a_logpen() {
+        let mut w = Writer::new();
+        w.section(b"TEST", 212, |w| {
+            pen_212(w, PS_SOLID, 3, 0x12_3456);
+            pen_212(w, PS_DOT, 1, 0xFF);
+        });
+        let mut r = Reader::new(&w.buf);
+        let mut r = r.section_of(b"TEST", &[212, 213]).unwrap();
+        let (mut a, mut b) = (Pen::default(), Pen::default());
+        a.load(&mut r).unwrap();
+        b.load(&mut r).unwrap();
+        assert!(r.is_empty());
+        assert_eq!(a.log(), [PS_SOLID, 3, 0, 0x12_3456]);
+        assert_eq!(b.log(), [PS_DOT, 1, 0, 0xFF]);
+    }
+}
