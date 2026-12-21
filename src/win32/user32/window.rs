@@ -1235,8 +1235,15 @@ pub fn create_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                 resolve_create_position(cpu, t, cs);
                 read_create_struct(cpu, hwnd, cs, t.var(C_POSITION) & SIGNED_POS != 0);
                 let style = t.var(C_STYLE);
+                // HCBT_CREATEWND can clear control styles and an
+                // EDIT's horizontal scroll bar with SetWindowLong
+                // (fixtures/probe-edit-create-style).
+                let mut add = style & 0xFFFF_0000 & !WS_VISIBLE;
+                if add & WS_HSCROLL != 0 && super::class::is_class(user(cpu), hwnd, "Edit") {
+                    add &= !WS_HSCROLL;
+                }
                 if let Some(w) = user(cpu).window_mut(hwnd) {
-                    w.style |= style & !WS_VISIBLE;
+                    w.style |= add;
                 }
                 if style & WS_THICKFRAME != 0 || style & (WS_POPUP | WS_CHILD) == 0 {
                     let mm = t.scratch + CREATE_MINMAX;
