@@ -2418,7 +2418,7 @@ fn nc_create(cpu: &mut Cpu, hwnd: u32, cs: u32) -> u32 {
     {
         let mut layout = ES_MULTILINE;
         if w.style & ES_MULTILINE != 0 {
-            layout |= ES_AUTOHSCROLL | ES_CENTER | ES_RIGHT;
+            layout |= ES_AUTOHSCROLL | ES_CENTER | ES_RIGHT | WS_HSCROLL;
         }
         style = (style & !layout) | (w.style & layout);
     }

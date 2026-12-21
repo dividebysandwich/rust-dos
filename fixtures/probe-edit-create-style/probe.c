@@ -36,9 +36,9 @@ static LRESULT CALLBACK setup(int code, WPARAM wp, LPARAM lp)
         HWND w = (HWND)wp;
         styles(w, "cbt", ct->lpcs);
         edit = (WNDPROC)SetWindowLongA(w, GWL_WNDPROC, (LONG)observe);
-        if (mode == 1 || mode == 4 || mode == 6 || mode == 8)
+        if (mode == 1 || (mode >= 4 && !(mode & 1)))
             ct->lpcs->style ^= mask;
-        if (mode == 2 || mode == 3 || mode == 5 || mode == 7 || mode == 9)
+        if (mode == 2 || mode == 3 || (mode >= 4 && (mode & 1)))
             SetWindowLongA(w, GWL_STYLE,
                            GetWindowLongA(w, GWL_STYLE) ^ mask);
     }
@@ -60,8 +60,9 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show)
     wc.hInstance = inst;
     wc.lpszClassName = "StyleProbe";
     if (!RegisterClassA(&wc)) return 5;
-    for (mode = 0; mode < 10; mode++) {
-        mask = mode >= 8 ? ES_RIGHT : mode >= 6 ? ES_CENTER :
+    for (mode = 0; mode < 12; mode++) {
+        mask = mode >= 10 ? WS_HSCROLL :
+               mode >= 8 ? ES_RIGHT : mode >= 6 ? ES_CENTER :
                mode == 3 ? 0xffff :
                mode >= 4 ? ES_AUTOHSCROLL : ES_MULTILINE;
         for (multi = 0; multi <= 1; multi++) {
@@ -75,7 +76,8 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show)
             } else if (mode >= 4) {
                 w = CreateWindowA("EDIT", "",
                     WS_CHILD | WS_VISIBLE | ES_MULTILINE |
-                    (mode >= 6 ? ES_AUTOHSCROLL : 0) | (multi ? mask : 0),
+                    (mode >= 6 && mode < 10 ? ES_AUTOHSCROLL : 0) |
+                    (multi ? mask : 0),
                     0, 0, 100, 100, parent, (HMENU)100, inst, NULL);
             } else {
                 w = CreateWindowExA(WS_EX_CLIENTEDGE, "EDIT", "",

@@ -49,8 +49,14 @@ Modes 6 and 7 keep ES_AUTOHSCROLL set and toggle ES_CENTER.
 Modes 8 and 9 repeat with ES_RIGHT. In each pair the first mode
 changes only the request and the second only the window. The
 line wraps for either alignment on the window, even if the request
-says otherwise. This probe covers standard EDIT controls, not Rich
-Edit or WS_HSCROLL normalization.
+says otherwise.
+
+Modes 10 and 11 leave ES_AUTOHSCROLL clear and toggle WS_HSCROLL,
+first in the request only, then on the window only. A horizontal
+scroll bar on the window prevents wrapping. Clearing it on the
+window restores wrapping, even if the request still asks for it.
+These measurements concern standard EDIT controls. They do not
+establish Rich Edit normalization.
 
 Compare PROBE.TXT line for line with win98se.txt. The probe does not
 measure later style changes or exact font-dependent wrap points.
