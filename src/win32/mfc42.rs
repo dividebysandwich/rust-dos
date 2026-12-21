@@ -1146,7 +1146,17 @@ fn control(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if item != 0 && hwnd(cpu, obj) == 0 {
         // Track attachments on the modal call. Applications can
         // inspect all the fields of the CWnd and CDialog objects.
-        let head = task::current_scratch(cpu, task::MFC42, |_, v| v == [MODAL, dlg])?;
+        let Some(head) = task::current_scratch(cpu, task::MFC42, |_, v| v == [MODAL, dlg])
+        else {
+            // A modeless control must stay mapped after Create returns.
+            // Use the ordinary window subclass and its WM_NCDESTROY
+            // cleanup. See fixtures/probe-mfc42-modeless.
+            let parent = created_node(cpu, window)?;
+            if get(cpu, parent + 4) == dlg {
+                attach_window(cpu, obj, item)?;
+            }
+            return Some(0);
+        };
         let node = msvcrt::heap_alloc(cpu, 12)?;
         let handler = address(cpu, "ControlProc");
         let old = user32::window::set_window_long(cpu, &[item, (-4i32) as u32, handler])?;
