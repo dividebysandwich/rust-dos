@@ -3599,6 +3599,35 @@ fn code_copied_over_old_code_isnt_cut_where_the_old_blocks_started() {
 }
 
 #[test]
+fn finding_where_a_block_stops_looks_at_the_starts_near_it() {
+    // 300 functions of INC EBX and RET, 2 bytes each in one page, are
+    // called in turn: each call translates a block in a page with all
+    // the blocks of the functions before it. Finding whether the new
+    // block starts inside one of them looks only at the blocks that
+    // could hold it, a few, not at all the others: about 300 * 300 / 2
+    // in all.
+    let f = CODE + 0x1000;
+    let (mut a, mut b) = twins(|rig| {
+        rig.load(f, &[0x43, 0xC3].repeat(300)); // inc ebx; ret
+        rig.load(
+            CODE,
+            &asm32(CODE, |a| {
+                a.xor(ebx, ebx)?;
+                for k in 0..300u64 {
+                    a.call(f as u64 + 2 * k)?;
+                }
+                a.hlt()
+            }),
+        );
+    });
+    let stats = run_both(&mut a, &mut b);
+    assert_eq!(b.cpu.ebx(), 300);
+    if AVAILABLE {
+        assert!(stats.scanned < 300 * 4, "{:?}", stats);
+    }
+}
+
+#[test]
 fn translated_stack_operations_that_fault_leave_the_stack_pointer_as_it_was() {
     // After a few instructions in the block: POP into memory past DS's
     // limit, PUSH of memory there, ENTER with a frame past SS's limit

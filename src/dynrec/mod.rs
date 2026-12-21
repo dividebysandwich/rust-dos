@@ -505,6 +505,16 @@ mod engine {
         flushes: u64,
     }
 
+    /// The blocks that start in a physical page (`Engine::starts`), by
+    /// where they start and their index, in that order, and the most bytes
+    /// in the page any of them held: a block that starts further back
+    /// than that can't hold a place.
+    #[derive(Default)]
+    struct Starts {
+        list: Vec<(u32, u32)>,
+        longest: u32,
+    }
+
     pub struct Engine {
         mem: CodeMemory,
         pending: Option<Pending>,
@@ -531,7 +541,7 @@ mod engine {
         pokes: HashMap<u32, Box<[u8]>>,
         /// The blocks that start in each physical page, to find where a
         /// block that starts inside another stops (`Engine::stop_for`).
-        starts: HashMap<u32, Vec<u32>>,
+        starts: HashMap<u32, Starts>,
         /// The timer deadline a block didn't fit before: the interpreter
         /// runs the instructions up to it, and translating a block at each
         /// would fill the memory with blocks that start anywhere.
@@ -827,7 +837,12 @@ mod engine {
                 self.blocks[index as usize] = Some(block);
             }
             self.map.insert(key, index);
-            self.starts.entry(key.phys >> 12).or_default().push(index);
+            // SAFETY: owned by the block, which is live.
+            let len = unsafe { self.blocks[index as usize].as_ref().unwrap().data.as_ref() }.len;
+            let page = self.starts.entry(key.phys >> 12).or_default();
+            let at = page.list.partition_point(|&start| start < (key.phys, index));
+            page.list.insert(at, (key.phys, index));
+            page.longest = page.longest.max(len);
             self.front[key.index()] = Front { key, index: index + 1, code: base };
             Some(index)
         }
@@ -855,29 +870,32 @@ mod engine {
         /// that goes back to the new block's first instruction keeps its
         /// whole code (`BlockData::build`).
         fn stop_for(&self, key: Key, ram: &[u8], page_gen: &[u32], scanned: &mut u64) -> Option<u32> {
-            let (mut inside, mut next) = (false, None::<u32>);
-            for &index in self.starts.get(&(key.phys >> 12))? {
-                *scanned += 1;
-                let Some(block) = &self.blocks[index as usize] else { continue };
-                if block.key.mode != key.mode {
-                    continue;
-                }
-                let start = block.key.phys;
+            let page = self.starts.get(&(key.phys >> 12))?;
+            let list = &page.list;
+            let ours = |index: u32| {
+                let block = self.blocks[index as usize].as_ref()?;
                 // SAFETY: owned by the block, which is live.
-                let data = unsafe { block.data.as_ref() };
-                let around = start < key.phys && key.phys - start < data.len;
-                let sooner = start > key.phys && next.is_none_or(|n| start < n);
-                // (The bytes are compared only where they change the
-                // answer.)
-                if ((around && !inside) || sooner) && data.current(ram, page_gen) {
-                    if around {
-                        inside = true;
-                    } else {
-                        next = Some(start);
-                    }
-                }
+                (block.key.mode == key.mode).then_some(unsafe { block.data.as_ref() })
+            };
+            // The blocks that start before it, nearest first, as far back
+            // as the page's longest block reaches. (The bytes are
+            // compared only where they change the answer.)
+            let below = list.partition_point(|&(start, _)| start < key.phys);
+            let reach = |&&(start, _): &&(u32, u32)| key.phys - start < page.longest;
+            let mut near = list[..below].iter().rev().take_while(reach);
+            let inside = near.any(|&(start, index)| {
+                *scanned += 1;
+                ours(index)
+                    .is_some_and(|data| key.phys - start < data.len && data.current(ram, page_gen))
+            });
+            if !inside {
+                return None;
             }
-            if inside { next } else { None }
+            let above = list.partition_point(|&(start, _)| start <= key.phys);
+            list[above..].iter().find_map(|&(start, index)| {
+                *scanned += 1;
+                ours(index).filter(|data| data.current(ram, page_gen)).map(|_| start)
+            })
         }
 
         /// Link block `from` to block `to`, which the execution loop is about
@@ -1002,11 +1020,11 @@ mod engine {
             }
             self.map.remove(&block.key);
             let page = block.key.phys >> 12;
-            if let Some(list) = self.starts.get_mut(&page) {
-                if let Some(at) = list.iter().position(|&i| i == index) {
-                    list.swap_remove(at);
+            if let Some(starts) = self.starts.get_mut(&page) {
+                if let Ok(at) = starts.list.binary_search(&(block.key.phys, index)) {
+                    starts.list.remove(at);
                 }
-                if list.is_empty() {
+                if starts.list.is_empty() {
                     self.starts.remove(&page);
                 }
             }
