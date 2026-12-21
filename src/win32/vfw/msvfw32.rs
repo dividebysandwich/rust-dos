@@ -1594,6 +1594,9 @@ const PD_CAN_DRAW_DIB: u32 = 0x0001;
 const PD_CAN_STRETCHDIB: u32 = 0x0002;
 
 const DRAW_RECTS_SAVED: u16 = 195;
+/// The W32 version from which a DrawDib's palettes are saved. Before
+/// it, a loaded DrawDib makes them again, and the old ones stay.
+const PALETTES_SAVED: u16 = 213;
 
 /// A DrawDib handle's state.
 #[derive(Clone, Debug, Default)]
@@ -1620,10 +1623,10 @@ pub struct DrawDib {
     deep: bool,
     /// The palette of a Cinepak picture's 8-bit colours, made when it is
     /// first drawn on a display of 256 colours (`draw_cinepak_8`).
-    palette: u32,
+    palette: crate::savestate::Since<PALETTES_SAVED, u32>,
     /// The halftone palette a deeper picture is dithered to there, made
     /// when it is first drawn so.
-    halftone: u32,
+    halftone: crate::savestate::Since<PALETTES_SAVED, u32>,
     /// The last non-DDF_UPDATE draw's resolved `([dxd, dyd], [xs, ys, dxs, dys])`,
     /// replayed by `DDF_UPDATE` (fixtures/probe-drawdib-ysrc).
     last_rects: crate::savestate::Since<DRAW_RECTS_SAVED, Option<([u32; 2], [u32; 4])>>,
@@ -1637,12 +1640,12 @@ crate::state_fields!(DrawDib {
     buffer,
     dirty,
     last,
-    last_rects
-} skip {
-    codec,
-    deep,
+    last_rects,
     palette,
     halftone
+} skip {
+    codec,
+    deep
 });
 
 /// A BITMAPINFOHEADER's fields this needs.
@@ -1969,10 +1972,10 @@ pub(crate) fn draw_dib_draw(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     // fixtures/probe-enh-metafile/results-depth-win98se-86box.txt).
     let old = if halftone {
         use crate::win32::gdi32::palette;
-        let mut hpal = dd(cpu, slot).halftone;
+        let mut hpal = *dd(cpu, slot).halftone;
         if crate::win32::gdi32::gdi(cpu).palette(hpal).is_none() {
             hpal = palette::system_palette_of(cpu, &palette::halftone_colors());
-            dd(cpu, slot).halftone = hpal;
+            *dd(cpu, slot).halftone = hpal;
         }
         let old = palette::select_palette(cpu, &[hdc, hpal, background as u32]);
         palette::realize_posted(cpu, hdc);
@@ -2093,11 +2096,11 @@ fn draw_cinepak_8(
         return false;
     };
     let grey = !d.deep;
-    let mut hpal = d.palette;
+    let mut hpal = *d.palette;
     let colors = super::cinepak::palette_8(gdi32::static_colors(), grey);
     if gdi32::gdi(cpu).palette(hpal).is_none() {
         hpal = palette::system_palette_of(cpu, &colors);
-        dd(cpu, slot).palette = hpal;
+        *dd(cpu, slot).palette = hpal;
     }
     let from = if zoom == 2 { (0, 0, pw, ph) } else { from };
     let surface = dither::stretch_8(&indexes, w * zoom, colors, from, pw, ph);
@@ -2128,8 +2131,8 @@ fn draw_cinepak_8(
 fn drop_palette(cpu: &mut Cpu, slot: usize) {
     let d = dd(cpu, slot);
     let hpals = [
-        std::mem::take(&mut d.palette),
-        std::mem::take(&mut d.halftone),
+        std::mem::take(&mut *d.palette),
+        std::mem::take(&mut *d.halftone),
     ];
     for hpal in hpals {
         if crate::win32::gdi32::gdi(cpu).palette(hpal).is_some() {
@@ -2225,6 +2228,26 @@ fn write_picture(cpu: &mut Cpu, slot: usize) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A DrawDib keeps its palettes' handles across a save, so a load
+    /// doesn't make new ones and leave the old ones behind.
+    #[test]
+    fn a_drawdib_keeps_its_palettes_across_a_save() {
+        use crate::savestate::{Reader, State, Writer};
+        let d = DrawDib {
+            palette: crate::savestate::Since(0x123),
+            halftone: crate::savestate::Since(0x456),
+            ..DrawDib::default()
+        };
+        let mut w = Writer::new();
+        w.section(b"TEST", PALETTES_SAVED, |w| d.save(w));
+        let mut r = Reader::new(&w.buf);
+        let mut r = r.section_of(b"TEST", &[PALETTES_SAVED]).unwrap();
+        let mut back = DrawDib::default();
+        back.load(&mut r).unwrap();
+        assert!(r.is_empty());
+        assert_eq!((*back.palette, *back.halftone), (0x123, 0x456));
+    }
 
     /// ir50_32.dll puts a frame 64 rows high whose destination rectangle
     /// has 1 for its top in a DIB of 68 rows with its bottom row 1 above
