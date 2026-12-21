@@ -1911,15 +1911,16 @@ function whereOnC(paths) {
 
 /// Copy files to C: ({path, data, time, date}, paths with forward
 /// slashes), with names made DOS names, or the DOS paths `paths` if
-/// given, and save C: unless `save` is false. Returns the DOS paths of
-/// the files it copied.
+/// given, and save C: unless `save` is false. The files and directories
+/// keep their names from `path` as long names, which Windows programs
+/// see. Returns the DOS paths of the files it copied.
 function copyToC(copies, paths = Machine.dos_paths(copies.map((copy) => copy.path)), save = true) {
   let copied = 0;
   const failures = [];
   const written = [];
   copies.forEach((copy, i) => {
     try {
-      machine.put_file(paths[i], copy.data, copy.time, copy.date);
+      machine.put_file(paths[i], copy.path, copy.data, copy.time, copy.date);
       written.push(paths[i]);
       copied++;
     } catch (error) {

@@ -125,9 +125,18 @@ fetches anything else on the page:
 
 The files go in a directory named after the archive (`C:\PQ3` for
 `PQ3.zip`), unless the archive already has all its files in one
-directory, which then goes on C: as it is. Names are made into DOS
-names: `Police Quest 3.zip` goes in `C:\POLICE~1`, so `?run=` has to use
-that name. A short archive name with no spaces avoids this.
+directory, which then goes on C: as it is. Each file and directory gets
+a DOS name, and keeps its own name as its long name, which Windows
+programs see: `Police Quest 3.zip` goes in `C:\POLICE~1`, which Windows
+shows as `C:\Police Quest 3`. DOS programs, `DIR` and `?run=` see the
+DOS names only, so `?run=` has to use `POLICE~1`. A short archive name
+with no spaces avoids this. Files dropped on the page or picked with
+*Add files* or *Add folder* get their names the same way.
+
+A long name that another file or directory in the same directory on C:
+has already, in any case, isn't given a second time: the new one has
+its DOS name only. A directory that is on C: already keeps its entry,
+and takes the long name the copy gives it.
 
 The page reads archives that are stored or packed with deflate, the
 usual method. It refuses other packing methods, encrypted files and
