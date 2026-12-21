@@ -9,9 +9,9 @@
 // it can't wait for a download to arrive later: the file is downloaded
 // with a synchronous XMLHttpRequest, which holds the page until it is
 // there, as a PC waits for its disk. Browsers still allow these on the
-// page itself, with a warning in the console. They can't be asked for an
-// ArrayBuffer there, so the bytes come as text in the x-user-defined
-// character set, which maps each byte to one character.
+// page itself, though developer tools may warn about them. They can't be
+// asked for an ArrayBuffer there, so the bytes come as text in the
+// x-user-defined character set, which maps each byte to one character.
 
 /// The name of the index file at the top of the directory.
 export const INDEX_NAME = 'rust-dos-index.json';

@@ -268,9 +268,9 @@ a program that waits for the file, so the picture and the sound stop
 until it is there, as a PC waits for its disk. On a slow connection, a
 large file can stop the page for seconds. The browser's own cache keeps
 the files as the web server allows, so the next visit may not download
-them again. Browsers print a warning in the console about these
-downloads ("Synchronous XMLHttpRequest on the main thread is
-deprecated"), which is expected.
+them again. A browser's developer tools may warn that these downloads
+use a synchronous XMLHttpRequest on the main thread; the page needs
+that to wait for the file.
 
 The drive can't be written: a program that tries gets an error, as on
 a CD. A game that writes its saved games or settings in its own
