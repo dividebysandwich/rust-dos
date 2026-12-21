@@ -5182,6 +5182,166 @@ const SWP_NOZORDER: u32 = 0x0004;
 const SWP_NOACTIVATE: u32 = 0x0010;
 const PM_NOREMOVE: u32 = 0;
 
+/// Silent Thunder passes the low word of -5 when centering its menu.
+/// Windows 98 SE uses signed words for both coordinates, including
+/// later moves (fixtures/probe-window-position).
+#[test]
+fn window_positions_dont_put_silent_thunder_65531_pixels_to_the_right() {
+    const APIS: (&str, &[&str]) = (
+        "USER32.DLL",
+        &[
+            "CreateWindowExA",
+            "GetWindowRect",
+            "SetWindowPos",
+            "MoveWindow",
+        ],
+    );
+    let mut d = data();
+    put(&mut d, CLASS, b"Static\0");
+    let (program, data) = program(&[APIS], &d, |a, l| {
+        let mut c = Calls { next: 0 };
+        let hwnd = Arg::Val(RESULTS);
+        let i = Arg::I;
+        c.api(
+            a,
+            l,
+            CREATE_WINDOW,
+            &[
+                i(0),
+                Arg::At(CLASS),
+                Arg::At(CLASS),
+                i(0x00ce_0000),
+                i(65531),
+                i((-21i32) as u32),
+                i(648),
+                i(506),
+                i(0),
+                i(0),
+                i(BASE),
+                i(0),
+            ],
+        )?;
+        c.api(a, l, 1, &[hwnd, Arg::At(SEEN)])?;
+        let flags = SWP_NOZORDER | SWP_NOACTIVATE;
+        for (x, y, extra, offset) in [(75, 47, 0, 16), (65531, 65515, 2, 32), (25, 65515, 0, 48)] {
+            c.api(
+                a,
+                l,
+                2,
+                &[hwnd, i(0), i(x), i(y), i(648), i(506), i(flags | extra)],
+            )?;
+            c.api(a, l, 1, &[hwnd, Arg::At(SEEN + offset)])?;
+        }
+        c.api(a, l, 3, &[hwnd, i(65540), i(65545), i(648), i(506), i(0)])?;
+        c.api(a, l, 1, &[hwnd, Arg::At(SEEN + 64)])?;
+        c.api(a, l, 3, &[hwnd, i(32767), i(32767), i(200), i(100), i(0)])?;
+        c.api(a, l, 1, &[hwnd, Arg::At(SEEN + 80)])?;
+        finish(a, l, 1)
+    });
+    let mut cpu = machine_98("window_positions", program);
+    run_until(&mut cpu, data, 1);
+    let r = results(&cpu, data, 12);
+    assert_ne!(r[0], 0);
+    assert!(r[1..].iter().all(|&ok| ok != 0));
+    let pos = |at| (seen(&cpu, data, at) as i32, seen(&cpu, data, at + 1) as i32);
+    assert_eq!(pos(0), (-5, -21), "creation");
+    assert_eq!(pos(4), (75, 47), "ordinary move");
+    assert_eq!(pos(8), (75, 47), "SWP_NOMOVE");
+    assert_eq!(pos(12), (25, -21), "SetWindowPos");
+    assert_eq!(pos(16), (4, 9), "MoveWindow");
+    assert_eq!(pos(20), (32767, 32767), "edge position");
+    assert_eq!(pos(22), (-32569, -32669), "signed right and bottom");
+}
+
+/// In Windows 98 SE a child's default x is still visible to both
+/// creation messages. Its rectangle starts at the parent's origin.
+#[test]
+fn child_default_position_keeps_the_creation_sentinel() {
+    const APIS: (&str, &[&str]) = (
+        "USER32.DLL",
+        &[
+            "CreateWindowExA",
+            "RegisterClassA",
+            "DefWindowProcA",
+            "GetWindowRect",
+        ],
+    );
+    let mut d = data();
+    put(&mut d, CLASS + 16, b"ChildPlace\0");
+    put32(&mut d, DESC + 16, BASE);
+    let (program, data) = program(&[APIS], &d, |a, l| {
+        let mut c = Calls { next: 0 };
+        let i = Arg::I;
+        c.api(
+            a,
+            l,
+            CREATE_WINDOW,
+            &[
+                i(0),
+                Arg::At(CLASS),
+                i(0),
+                i(WS_POPUP),
+                i(40),
+                i(50),
+                i(400),
+                i(300),
+                i(0),
+                i(0),
+                i(BASE),
+                i(0),
+            ],
+        )?;
+        // The return address of this call is the window procedure.
+        let mut register = a.create_label();
+        a.call(register)?;
+        for (msg, at) in [(0x81, SEEN), (1, SEEN + 8)] {
+            let mut next = a.create_label();
+            a.cmp(dword_ptr(esp + 8), msg)?;
+            a.jne(next)?;
+            a.mov(edx, dword_ptr(esp + 16))?;
+            a.mov(eax, dword_ptr(edx + 28))?;
+            a.mov(dword_ptr(l.at(at)), eax)?;
+            a.mov(eax, dword_ptr(edx + 24))?;
+            a.mov(dword_ptr(l.at(at + 4)), eax)?;
+            a.set_label(&mut next)?;
+        }
+        a.jmp(l.import(2))?;
+        a.set_label(&mut register)?;
+        a.pop(eax)?;
+        a.mov(dword_ptr(l.at(DESC + 4)), eax)?;
+        a.mov(dword_ptr(l.at(DESC + 36)), l.at(CLASS + 16) as u32)?;
+        c.api(a, l, 1, &[Arg::At(DESC)])?;
+        c.api(
+            a,
+            l,
+            CREATE_WINDOW,
+            &[
+                i(0),
+                Arg::At(CLASS + 16),
+                i(0),
+                i(0x4000_0000),
+                i(0x8000),
+                i(47),
+                i(648),
+                i(506),
+                Arg::Val(RESULTS),
+                i(0),
+                i(BASE),
+                i(0),
+            ],
+        )?;
+        c.api(a, l, 3, &[Arg::Val(RESULTS + 8), Arg::At(SEEN + 16)])?;
+        finish(a, l, 1)
+    });
+    let mut cpu = machine_98("child_default_position", program);
+    run_until(&mut cpu, data, 1);
+    assert!(results(&cpu, data, 4).iter().all(|&ok| ok != 0));
+    let pos = |at| (seen(&cpu, data, at), seen(&cpu, data, at + 1));
+    assert_eq!(pos(0), (0x8000_0000, 0), "WM_NCCREATE");
+    assert_eq!(pos(2), (0x8000_0000, 0), "WM_CREATE");
+    assert_eq!(pos(4), (40, 50), "GetWindowRect");
+}
+
 /// SetWindowPos gives the window under the cursor a WM_MOUSEMOVE when the
 /// window's place changes, and none when it keeps its place. A program
 /// that answers a move by setting its window where it is would otherwise
