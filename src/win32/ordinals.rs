@@ -345,6 +345,7 @@ const BY_ORDINAL_ONLY: &[(&str, &str, u16)] = &[
     ("MFC42.DLL", "CDataExchange_Fail", 2737),
     ("MFC42.DLL", "CArchive_FillBuffer", 2740),
     ("MFC42.DLL", "CObList_Find", 2762),
+    ("MFC42.DLL", "CString_FindChar", 2763),
     ("MFC42.DLL", "CString_Find", 2764),
     ("MFC42.DLL", "CArchive_Flush", 2801),
     ("MFC42.DLL", "CString_Format", 2818),
