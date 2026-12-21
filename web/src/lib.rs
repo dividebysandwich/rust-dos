@@ -2462,7 +2462,7 @@ mod tests {
         // A floppy image alone goes in A:; with a rust-dos.conf that has
         // no [drives] too. D: has the first archive's disc, so a second
         // disc goes in E:.
-        let floppy = [("DISK1.IMG", blank_floppy()), ("README.TXT", b"hi".to_vec())];
+        let floppy = [("DISK1.IMG", blank_floppy()), ("rust-dos.conf", b"[emulator]\n".to_vec())];
         let [mounted, taken, _] = mount_archive(&mut m, "BOOTER.zip", "[emulator]\n", &floppy);
         assert_eq!(mounted, ["DISK1.IMG from BOOTER.zip is in drive A:, as the archive's floppy image"]);
         assert_eq!(taken, ["DISK1.IMG"]);
@@ -2489,6 +2489,23 @@ mod tests {
         let data = [("GAME.EXE", b"MZ".to_vec()), ("TILES.IMG", blank_floppy())];
         let [mounted, taken, warnings] = mount_archive(&mut m, "DATA.zip", "", &data);
         assert!(mounted.is_empty() && taken.is_empty() && warnings.is_empty());
+        // Nor is a data file in an archive of data, which a game on C:
+        // reads.
+        let data = [("DATA/WORLD.BIN", vec![0; 2048 * 100]), ("README.TXT", b"hi".to_vec())];
+        let [mounted, taken, warnings] = mount_archive(&mut m, "MORE.zip", "", &data);
+        assert!(mounted.is_empty() && taken.is_empty() && warnings.is_empty());
+        // InstallShield's SETUP.INS is no CD; GOG's GAME.INS beside its
+        // GAME.GOG is.
+        let gog = [
+            ("SETUP.EXE", b"MZ".to_vec()),
+            ("SETUP.INS", b"script".to_vec()),
+            ("GAME.INS", audio("GAME.GOG")),
+            ("GAME.GOG", vec![0; 2352 * 300]),
+        ];
+        let [mounted, taken, warnings] = mount_archive(&mut m, "GOG.zip", "", &gog);
+        assert_eq!(mounted, ["GAME.INS from GOG.zip is in drive D:, as the archive's CD image"]);
+        assert_eq!(taken, ["GAME.GOG", "GAME.INS"]);
+        assert!(warnings.is_empty(), "{warnings:?}");
     }
 
     #[test]

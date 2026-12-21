@@ -47,10 +47,15 @@ const SHEETS: &[&str] = &["cue", "ins", "inst", "bdn", "ccd", "mds", "b5t", "b6t
 
 /// The images that the automatic pick takes from among a game's files:
 /// those whose extension only images have. Games keep their data in
-/// `.bin`, `.img` and `.dsk` files too.
+/// `.bin`, `.img` and `.dsk` files too. GOG's sheets, `.ins` and `.inst`,
+/// count only beside their `.gog` (`GOG_SHEETS`): InstallShield's scripts
+/// and AdLib's instruments are `.ins` files too.
 const SURE_IMAGES: &[&str] = &[
-    "cue", "ins", "inst", "bdn", "ccd", "mds", "b5t", "b6t", "iso", "chd", "gog", "vhd",
+    "cue", "bdn", "ccd", "mds", "b5t", "b6t", "iso", "chd", "vhd",
 ];
+
+/// GOG's CUE sheets, which name a `.gog` file with their own name.
+const GOG_SHEETS: &[&str] = &["ins", "inst"];
 
 /// Whether a configuration warning is about a `[drives]` line.
 pub fn is_drive_warning(warning: &str) -> bool {
@@ -511,8 +516,9 @@ impl ArchiveDrives {
                 }
                 Err(e) => {
                     let e = e.replace(&*self.layer.root().to_string_lossy(), "");
-                    self.warnings
-                        .push(format!("{name} couldn't be mounted, so it is copied to C: ({e})"));
+                    self.warnings.push(format!(
+                        "{name} couldn't be mounted, so it is copied to C: ({e})"
+                    ));
                 }
             }
         }
@@ -591,32 +597,70 @@ fn may_need(image: &str, path: &str) -> bool {
 
 /// The image to mount of an archive with the files `paths` whose
 /// rust-dos.conf has no `[drives]`: the one the program mounts for
-/// `D=game.zip` (`image_of`). The program mounts nothing from an archive
-/// with programs in it, whose files the drive then holds; here those go
-/// to C:, and the pick takes only the images among them that no data
-/// file is mistaken for (`SURE_IMAGES`), so a game folder that carries
-/// its CD image gets it. Err with the images when there are several of
-/// those.
+/// `D=game.zip` (`image_of`), from among the images `sure_images` lets
+/// through. An archive of nothing but images, the files beside them with
+/// their names and its rust-dos.conf gets the program's pick from all
+/// its images, so a `.bin` or `.img` alone goes in a drive too. Err with
+/// the images when there are several.
 fn auto_image(paths: &[String]) -> Result<Option<String>, Vec<String>> {
-    let sure = |path: &String| {
-        Path::new(path)
-            .extension()
-            .is_some_and(|e| SURE_IMAGES.iter().any(|s| e.eq_ignore_ascii_case(s)))
+    let images: Vec<String> = match only_images(paths) {
+        true => paths.to_vec(),
+        false => sure_images(paths),
     };
-    let picked = if has_programs(paths) {
-        let sure: Vec<String> = paths.iter().filter(|p| sure(p)).cloned().collect();
-        image_of(&sure)
-    } else {
-        image_of(paths)
-    };
-    if picked.is_some() {
-        return Ok(picked);
+    if let Some(picked) = image_of(&images) {
+        return Ok(Some(picked));
     }
-    let several: Vec<String> = paths.iter().filter(|p| sure(p)).cloned().collect();
+    let several: Vec<String> = images
+        .into_iter()
+        .filter(|p| rust_dos::mount::is_image_name(Path::new(p)))
+        .collect();
     match several.len() {
         0 | 1 => Ok(None),
         _ => Err(several),
     }
+}
+
+/// The files of `paths` that can only be disk or CD images: those with
+/// an extension of `SURE_IMAGES`, and GOG's sheets beside a `.gog` with
+/// their name. The program mounts nothing from an archive with programs
+/// in it, whose files the drive then holds; here those go to C:, and an
+/// image among a game's files is picked only from these, so that a data
+/// file is never taken for one.
+fn sure_images(paths: &[String]) -> Vec<String> {
+    let has = |path: &str, list: &[&str]| {
+        Path::new(path)
+            .extension()
+            .is_some_and(|e| list.iter().any(|s| e.eq_ignore_ascii_case(s)))
+    };
+    let lower: BTreeSet<String> = paths.iter().map(|p| p.to_ascii_lowercase()).collect();
+    let gog_beside = |path: &str| {
+        let stem = path.rsplit_once('.').map_or(path, |(stem, _)| stem);
+        lower.contains(&format!("{stem}.gog").to_ascii_lowercase())
+    };
+    paths
+        .iter()
+        .filter(|p| has(p, SURE_IMAGES) || (has(p, GOG_SHEETS) && gog_beside(p)))
+        .cloned()
+        .collect()
+}
+
+/// Whether the archive's files `paths` are only disk and CD images, the
+/// files beside them with their names (a `.sub`, a CUE sheet's `.bin`),
+/// the files a sheet's folder holds and a rust-dos.conf, with no
+/// programs among them.
+fn only_images(paths: &[String]) -> bool {
+    let lower: Vec<String> = paths.iter().map(|p| p.to_ascii_lowercase()).collect();
+    let images: Vec<&String> = lower
+        .iter()
+        .filter(|p| rust_dos::mount::is_image_name(Path::new(p.as_str())))
+        .collect();
+    !images.is_empty()
+        && !has_programs(paths)
+        && lower.iter().all(|path| {
+            path == "rust-dos.conf"
+                || path.ends_with("/rust-dos.conf")
+                || images.iter().any(|image| may_need(image, path))
+        })
 }
 
 /// Whether the configuration text `text` has a `[drives]` section.
