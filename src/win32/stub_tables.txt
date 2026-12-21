@@ -6918,6 +6918,8 @@ CUIntArray_dtor
 CUIntArray_SetSize
 CUIntArrayClass
 DeleteCUIntArray
+CDialog_Create
+ModelessProc
 
 MODULE KERNEL
 CallReturn16

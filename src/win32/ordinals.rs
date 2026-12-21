@@ -323,6 +323,7 @@ const BY_ORDINAL_ONLY: &[(&str, &str, u16)] = &[
     ("MFC42.DLL", "CWnd_class", 1949),
     ("MFC42.DLL", "CArchive_Close", 1969),
     ("MFC42.DLL", "CFile_Close", 1979),
+    ("MFC42.DLL", "CDialog_Create", 2086),
     ("MFC42.DLL", "CPlex_Create", 2107),
     ("MFC42.DLL", "CWnd_Create", 2124),
     ("MFC42.DLL", "CWnd_CreateEx", 2152),
