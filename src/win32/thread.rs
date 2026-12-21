@@ -98,7 +98,11 @@ pub fn reserve_stack(
     let base = memory.reserve(None, STACK_FLOOR + reserve, PRIVATE, SHARED)?;
     let top = base + STACK_FLOOR + reserve;
     let limit = top - reserve.min(max_commit);
-    memory.commit(bus, limit, top - limit, USER | WRITABLE)?;
+    let Some(()) = memory.commit(bus, limit, top - limit, USER | WRITABLE) else {
+        // commit already rolled back the pages it mapped.
+        memory.unreserve(base);
+        return None;
+    };
     Some(((base, top), limit))
 }
 
@@ -1635,6 +1639,21 @@ mod tests {
     use crate::savestate::Lost;
     use crate::win32::loader::{TIB_LAST_ERROR, TIB_TLS_ARRAY, TLS_ARRAY, TLS_SLOTS};
     use crate::win32::memory::{PAGE, Pool, SYSTEM};
+
+    #[test]
+    fn failed_stack_commit_leaves_the_reservation_available() {
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        let bus = &mut cpu.bus;
+        crate::win32::memory::init_test_pool(bus);
+        let mut memory = Memory::new(bus).unwrap();
+        let size = STACK_FLOOR + GRANULARITY;
+        let base = memory.reserve(None, size, PRIVATE, SHARED).unwrap();
+        memory.unreserve(base);
+
+        crate::win32::memory::exhaust_test_pool(bus);
+        assert!(reserve_stack(&mut memory, bus, GRANULARITY, PAGE).is_none());
+        assert_eq!(memory.reserve(Some(base), size, PRIVATE, SHARED), Some(base));
+    }
 
     #[test]
     fn ending_the_vdd_owner_gives_the_screen_back() {
