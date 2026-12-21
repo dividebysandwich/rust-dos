@@ -486,6 +486,7 @@ static APIS: &[Api] = &[
     api("CObArray_SetSize", 6141, 2, resize_array),
     api("CObArray_SetAtGrow", 5859, 2, set_at_grow),
     api("CDialog_EndDialog", 2645, 1, end_dialog),
+    api("AfxTermExtensionModule", 1253, 2, term_extension),
 ];
 
 // Between the dialog message maps and the graphics wrappers. The
@@ -704,6 +705,35 @@ fn init_extension(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         put(cpu, head, 0);
     }
     Some(1)
+}
+
+// The module owns the library nodes, not the extension record or its
+// runtime classes. Unlink by instance even when the resources come
+// from another module. See fixtures/probe-mfc42-dynlink.
+fn term_extension(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let instance = get(cpu, args[0].wrapping_add(4));
+    let all = args[1] != 0;
+    let mut link = state() + LIBRARY_HEAD;
+    let mut seen = std::collections::HashSet::new();
+    loop {
+        let node = get(cpu, link);
+        if node == 0 || !seen.insert(node) {
+            break;
+        }
+        let next = node.wrapping_add(60);
+        if all || get(cpu, node.wrapping_add(32)) == instance {
+            let successor = get(cpu, next);
+            put(cpu, link, successor);
+            // The built-in MFC node lives in static DLL storage.
+            if node != library_table() + 64 {
+                msvcrt::heap_free(cpu, node);
+            }
+        } else {
+            link = next;
+        }
+    }
+    super::set_last_error(cpu, 0);
+    Some(0)
 }
 
 fn module_state(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
