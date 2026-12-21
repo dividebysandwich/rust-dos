@@ -68,7 +68,7 @@ the page's print alone.
 ## Results
 
 On Windows, deterministic, main at `0cce3714b` against #4509 at
-`e084b1348`:
+`56afce282`:
 
 - `print`: the stops up to 93 s are the same on both builds (time,
   instruction count, picture). On main the print ends the game:
