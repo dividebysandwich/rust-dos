@@ -2408,6 +2408,12 @@ pub(super) fn set_window_text(cpu: &mut Cpu, hwnd: u32, text: &[u8]) -> Calls {
 fn nc_create(cpu: &mut Cpu, hwnd: u32, cs: u32) -> u32 {
     let parent = cpu.bus.guest_read_32(cs + 12);
     let mut style = cpu.bus.guest_read_32(cs + 32);
+    // On Windows 98 SE the window decides whether an edit wraps.
+    // A CBT hook can make its style differ from the CREATESTRUCT
+    // (Flight Simulator 2002, fixtures/probe-edit-create-style).
+    if let Some(w) = user(cpu).window(hwnd) {
+        style = (style & !ES_MULTILINE) | (w.style & ES_MULTILINE);
+    }
     let ex = cpu.bus.guest_read_32(cs + 44);
     let mut e = Edit {
         parent,

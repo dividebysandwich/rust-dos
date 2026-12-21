@@ -1,0 +1,49 @@
+mode 0 multi 0
+cbt window 0 request 0
+nc window 0 request 0
+create window 0 request 0
+after 0 lines 1
+line 0 length 12 initial 110
+line 1 length 12 initial 110
+line 2 length 12 initial 110
+mode 0 multi 1
+cbt window 1 request 1
+nc window 1 request 1
+create window 1 request 1
+after 1 lines 2
+line 0 length 5 initial 110
+line 1 length 5 initial 115
+line 2 length 0 initial 0
+mode 1 multi 0
+cbt window 0 request 0
+nc window 0 request 1
+create window 0 request 1
+after 0 lines 1
+line 0 length 12 initial 110
+line 1 length 12 initial 110
+line 2 length 12 initial 110
+mode 1 multi 1
+cbt window 1 request 1
+nc window 1 request 0
+create window 1 request 0
+after 1 lines 2
+line 0 length 5 initial 110
+line 1 length 5 initial 115
+line 2 length 0 initial 0
+mode 2 multi 0
+cbt window 0 request 0
+nc window 1 request 0
+create window 1 request 0
+after 1 lines 2
+line 0 length 5 initial 110
+line 1 length 5 initial 115
+line 2 length 0 initial 0
+mode 2 multi 1
+cbt window 1 request 1
+nc window 0 request 1
+create window 0 request 1
+after 0 lines 1
+line 0 length 12 initial 110
+line 1 length 12 initial 110
+line 2 length 12 initial 110
+done

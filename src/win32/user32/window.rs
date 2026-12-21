@@ -1143,7 +1143,10 @@ pub fn create_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                 read_create_struct(cpu, hwnd, cs);
                 let style = t.var(C_STYLE);
                 if let Some(w) = user(cpu).window_mut(hwnd) {
-                    w.style |= style & !WS_VISIBLE;
+                    // HCBT_CREATEWND can clear a control style with
+                    // SetWindowLong. Leave the low word as the hook
+                    // set it (fixtures/probe-edit-create-style).
+                    w.style |= style & 0xFFFF_0000 & !WS_VISIBLE;
                 }
                 if style & WS_THICKFRAME != 0 || style & (WS_POPUP | WS_CHILD) == 0 {
                     let mm = t.scratch + CREATE_MINMAX;
