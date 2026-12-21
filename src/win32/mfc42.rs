@@ -2820,7 +2820,7 @@ fn restore_level(cpu: &mut Cpu, handle: u32, request: i32) -> Option<u32> {
     let Some(context) = cpu.bus.win32.gdi.dc(handle) else {
         return Some(0);
     };
-    if !matches!(context.kind, dc::MEMORY | dc::DISPLAY | dc::WINDOW) {
+    if !matches!(context.kind, dc::MEMORY | dc::DISPLAY | dc::WINDOW | dc::INFO) {
         return dc::restore_dc(cpu, &[handle, request as u32]);
     }
     let depth = context.saved.len() as i32;

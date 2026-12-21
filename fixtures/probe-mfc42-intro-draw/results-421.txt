@@ -55,30 +55,42 @@ split=1,0 at=-1 ret=0 last=4242 restored=1,0 next=1,1
 selected=0 self=1 clear=1 last=4242 current=0
 after release type=0
 selected=1 self=1 clear=1 last=0 current=1
+other wrapper=1 same brush=1
 after release type=2
 selected=2 self=1 clear=1 last=0 current=1
+other wrapper=1 same brush=1
 after release type=2
 temp save=1 restore=1
 client save=1 restore=1
 paint save=1 restore=1
+dc=0 level=2 ret=2 last=4242 same=0 first=0 next=2
 dc=0 level=0 ret=1 last=4242 same=0 first=1 next=1
 dc=0 level=3 ret=0 last=4242 same=1 first=0 next=3
 dc=0 level=-3 ret=1 last=4242 same=0 first=1 next=1
 dc=0 level=-4 ret=0 last=4242 same=1 first=0 next=3
 dc=0 level=-1 ret=2 last=4242 same=0 first=0 next=2
+dc=1 level=2 ret=2 last=4242 same=0 first=0 next=2
 dc=1 level=0 ret=1 last=4242 same=0 first=1 next=1
 dc=1 level=3 ret=0 last=4242 same=1 first=0 next=3
 dc=1 level=-3 ret=1 last=4242 same=0 first=1 next=1
 dc=1 level=-4 ret=0 last=4242 same=1 first=0 next=3
 dc=1 level=-1 ret=2 last=4242 same=0 first=0 next=2
+dc=2 level=2 ret=2 last=4242 same=0 first=0 next=2
 dc=2 level=0 ret=1 last=4242 same=0 first=1 next=1
 dc=2 level=3 ret=0 last=4242 same=1 first=0 next=3
 dc=2 level=-3 ret=1 last=4242 same=0 first=1 next=1
 dc=2 level=-4 ret=0 last=4242 same=1 first=0 next=3
 dc=2 level=-1 ret=2 last=4242 same=0 first=0 next=2
+dc=3 level=2 ret=2 last=4242 same=0 first=0 next=2
 dc=3 level=0 ret=1 last=4242 same=0 first=1 next=1
 dc=3 level=3 ret=0 last=4242 same=1 first=0 next=3
 dc=3 level=-3 ret=1 last=4242 same=0 first=1 next=1
 dc=3 level=-4 ret=0 last=4242 same=1 first=0 next=3
 dc=3 level=-1 ret=2 last=4242 same=0 first=0 next=2
+dc=4 level=2 ret=2 last=4242 same=0 first=0 next=2
+dc=4 level=0 ret=1 last=4242 same=0 first=1 next=1
+dc=4 level=3 ret=0 last=4242 same=1 first=0 next=3
+dc=4 level=-3 ret=1 last=4242 same=0 first=1 next=1
+dc=4 level=-4 ret=0 last=4242 same=1 first=0 next=3
+dc=4 level=-1 ret=2 last=4242 same=0 first=0 next=2
 done

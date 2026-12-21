@@ -29,17 +29,18 @@ method. The main executable and Windows DLLs stay outside this fixture.
 Additional checks distinguish related cases on ordinary memory DCs.
 
 * Brush deletion through slot 1 returns the object and clears last
-  error. Both flags remove the brush. With flag 0 the handle clears
-  and the final table matches that of a destroyed CDC. An allocation
-  of the same size immediately reuses the address only for flag 1.
+  error. Flags 0 and 1 remove the unselected brush. With flag 0 the
+  handle clears and the final table matches that of a destroyed CDC.
+  An allocation of the same size immediately reuses the address only
+  for flag 1.
 * The attribute DC starts with one saved state. With both DCs attached,
   a relative save and restore round trip leaves that extra state in
   place. With only the attribute DC, saving returns its new level 2.
   Restoring returns zero without popping the attribute stack.
 * A fresh CDC restores -1 as a successful no-op. Its SaveDC returns
-  zero on the system runtime. The 4.21 return was a nonzero value
-  unrelated to the depth. Compare only whether it was zero. Both
-  versions preserve last error. The built-in follows the system DLL.
+  zero on the system runtime. The observed 4.21 result was nonzero.
+  Both versions preserve last error. The built-in follows the system
+  DLL.
 * In the split case each DC starts with one saved state. Closing the
   output with DeleteDC before saving leaves a live attribute DC. Saving
   returns 2. Restoring -1 fails and the next attribute save returns 3.
@@ -48,9 +49,11 @@ Additional checks distinguish related cases on ordinary memory DCs.
 * Starting at depth 2 with distinct saved text colors, an output-only
   CDC restores the first color for 0 and -3 and returns 1. The next
   save returns 1. Levels 3 and -4 return zero without changing the
-  color or stack. A relative restore of -1 returns 2, leaving one saved
-  state. Last error remains 4242 throughout. The same results hold for
-  GetDC(NULL), a window's GetDC and CreateDCA("DISPLAY").
+  color or stack. Restoring -1 or 2 returns 2 and leaves one saved
+  state. Last error remains 4242 throughout. Both runtime versions
+  agree for GetDC(NULL), a window's GetDC, CreateDCA("DISPLAY") and
+  CreateICA("DISPLAY").
+
 The helper also checks slots 9 and 10 on the temporary CDC returned
 by FromHandle, a CClientDC and a CPaintDC acquired during WM_PAINT.
 All three point to the same SaveDC and RestoreDC as a base CDC.
@@ -67,9 +70,14 @@ destructor leaves last error at 4242. With the brush selected, either
 currently or only in a saved state, the destructor clears the wrapper
 handle and last error. The brush stays selected (after restoring that
 state where applicable) and remains an OBJ_BRUSH after deselection.
-The helper deletes the live brushes after deselection for cleanup.
+FromHandle returns the original wrapper before deletion and a different
+wrapper for the same live brush afterwards. The helper deletes the live
+brushes after deselection for cleanup.
 
-These checks do not cover printer contexts or allocation failure.
+These checks cover memory and display contexts. A printer reference
+was unavailable for this check. Allocation failure follows the
+emulator's existing allocation contract. Neither that case nor other
+deleting destructor flags were tested.
 
 ## Reference runs
 

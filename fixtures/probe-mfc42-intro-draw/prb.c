@@ -205,6 +205,7 @@ static void brush_state(int selected) {
   if (!a || !one(283,obj,RGB(7,8,9))) ExitProcess(15);
   h=obj[1];
   if (selected) {
+    if (((DWORD (WINAPI *)(DWORD))fn(2860))(h)!=(DWORD)obj) ExitProcess(29);
     old=SelectObject(a,(HGDIOBJ)h);
     if (!old) ExitProcess(16);
     if (selected==2 && (!SaveDC(a) || !SelectObject(a,old))) ExitProcess(27);
@@ -214,7 +215,12 @@ static void brush_state(int selected) {
   if (selected==2 && !RestoreDC(a,-1)) ExitProcess(28);
   line("selected=%d self=%d clear=%d last=%u current=%d",selected,
        ret==(DWORD)obj,!obj[1],err,GetCurrentObject(a,OBJ_BRUSH)==(HGDIOBJ)h);
-  if (selected) SelectObject(a,old);
+  if (selected) {
+    DWORD *wrapper=((DWORD *(WINAPI *)(DWORD))fn(2860))(h);
+    if (!wrapper) ExitProcess(30);
+    line("other wrapper=%d same brush=%d",wrapper!=obj,wrapper[1]==h);
+    SelectObject(a,old);
+  }
   line("after release type=%d",GetObjectType((HGDIOBJ)h));
   if (GetObjectType((HGDIOBJ)h)==OBJ_BRUSH) DeleteObject((HGDIOBJ)h);
   DeleteDC(a);
@@ -251,7 +257,8 @@ static void levels(int level,int screen,HWND w) {
   if (screen==0) dc=CreateCompatibleDC(NULL);
   else if (screen==1) dc=GetDC(NULL);
   else if (screen==2) dc=GetDC(w);
-  else dc=CreateDCA("DISPLAY",NULL,NULL,NULL);
+  else if (screen==3) dc=CreateDCA("DISPLAY",NULL,NULL,NULL);
+  else dc=CreateICA("DISPLAY",NULL,NULL,NULL);
   if (!dc || zero(323,obj)!=(DWORD)obj || !SaveDC(dc)) ExitProcess(12);
   obj[1]=(DWORD)dc;
   SetTextColor(dc,RGB(10,20,30));
@@ -313,7 +320,8 @@ static void derived(void) {
   InvalidateRect(w,NULL,FALSE);
   UpdateWindow(w);
   if (!painted) ExitProcess(23);
-  for (i=0;i<4;i++) {
+  for (i=0;i<5;i++) {
+    levels(2,i,w);
     levels(0,i,w);
     levels(3,i,w);
     levels(-3,i,w);
