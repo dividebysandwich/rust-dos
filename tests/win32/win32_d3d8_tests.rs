@@ -2603,16 +2603,22 @@ fn create_texture_makes_render_targets_only_of_render_target_formats() {
     for (i, format) in RT_FORMATS.into_iter().enumerate() {
         let (check, create) = (pairs[2 * i], pairs[2 * i + 1]);
         let texture = peek(&cpu, data + RT_TEXTURES + 4 * i as u32);
-        // A4R4G4B4 and the 555 formats are no render targets: the
-        // texture is refused, as CheckDeviceFormat says, and the
-        // pointer is cleared.
-        if matches!(format, D3DFMT_R5G6B5 | D3DFMT_X8R8G8B8 | D3DFMT_A8R8G8B8) {
-            assert_eq!((check, create), (0, 0), "format {format}");
+        // CreateTexture makes a render target only where
+        // CheckDeviceFormat takes the format as one. R5G6B5 is one on
+        // the real card; A4R4G4B4 and the 555 formats aren't, and the
+        // texture is refused with a cleared pointer, as Windows does.
+        // The 32-bit formats are rust-dos's own targets (#4843): the
+        // test asks only that the two calls agree on them.
+        if check == 0 {
+            assert_eq!(create, 0, "format {format}");
             assert_ne!(texture, 0, "format {format}");
+            assert!(format != D3DFMT_X1R5G5B5 && format != D3DFMT_A1R5G5B5);
+            assert_ne!(format, D3DFMT_A4R4G4B4);
         } else {
             let refused = (D3DERR_NOTAVAILABLE, D3DERR_INVALIDCALL);
             assert_eq!((check, create), refused, "format {format}");
             assert_eq!(texture, 0, "format {format}");
+            assert_ne!(format, D3DFMT_R5G6B5);
         }
     }
 }

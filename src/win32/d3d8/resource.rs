@@ -626,7 +626,9 @@ pub fn create_texture(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 /// CheckDeviceFormat and CreateRenderTarget take as a render target
 /// (`target_format`): Windows 98 SE's D3D8.DLL on a Voodoo3 refuses
 /// another with D3DERR_INVALIDCALL and a null pointer
-/// (`fixtures/probe-d3d8-rt-texture`).
+/// (`fixtures/probe-d3d8-rt-texture`). The real Voodoo3 takes only
+/// R5G6B5; the 32-bit targets that `target_format` adds on every card
+/// are rust-dos's own (#4843).
 fn make_texture(
     cpu: &mut Cpu,
     device: u32,

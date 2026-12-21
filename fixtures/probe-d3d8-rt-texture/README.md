@@ -53,9 +53,11 @@ Windows 98 SE and 3dfx's driver 4.11.01.1151, in 86Box 6.0:
   October 2006 (D3D8.DLL 4.09.00.0904), as Devastation's setup
   installs a DirectX 9. Every answer is the one DirectX 8.0a gave.
 - `results-d3d9-win98se-dx9c-v3-86box.txt`: Direct3D 9 on the same
-  machine. `CreateDevice` fails with `E_OUTOFMEMORY` in 640x480x16,
-  with and without a depth buffer, so the card gives Direct3D 9 no
-  device and no texture.
+  machine, started from its 640x480 desktop in 256 colours.
+  `CreateDevice` failed with `E_OUTOFMEMORY` in 640x480x16, with and
+  without a depth buffer, so this run gives no Direct3D 9 answers to
+  the questions. Whether the card has a Direct3D 9 device at all, from
+  another desktop mode, is open (#4847).
 
 ## What Windows does
 
@@ -100,3 +102,10 @@ change doesn't touch and in one it does: it takes X8R8G8B8 and A8R8G8B8
 as render targets in all three calls and has a 32-bit device, makes
 plain textures of some formats the card refuses and refuses some it
 makes, and gives Direct3D 9 a device. #4843 has these.
+
+The rule for render-target textures is the same for every card and
+display mode, in Direct3D 8 and 9, and for cube textures. The probe
+covers only the Voodoo3 in a 16-bit mode in Direct3D 8. On the
+ToadForce the render-target formats are those of its own
+specification (`docs/toadforce.md`, "Render target formats"). The
+other cases rest on no probe yet (#4847).
