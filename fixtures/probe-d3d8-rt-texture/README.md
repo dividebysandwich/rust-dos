@@ -79,3 +79,24 @@ render target.
 
 The card has no 32-bit mode for Direct3D: `CheckDeviceType` answers
 `D3DERR_NOTAVAILABLE` for X8R8G8B8 and `CreateDevice` fails.
+
+## In rust-dos
+
+`results-rust-dos-main.txt` and `results-d3d9-rust-dos-main.txt` are
+the probes on main before the change (45563112b), on the built-in
+Windows 98 SE with `machine=svga_voodoo3`; `results-rust-dos.txt` and
+`results-d3d9-rust-dos.txt` are with the change. Both runs used
+`tools/guest_probe.py --no-86box --rust-dos-set machine=svga_voodoo3`.
+
+On main, `CreateTexture` with `D3DUSAGE_RENDERTARGET` made a texture of
+R8G8B8, X1R5G5B5, A1R5G5B5, A4R4G4B4 and X4R4G4B4, which
+`CheckDeviceFormat` and `CreateRenderTarget` refuse as render targets.
+With the change it refuses them with `D3DERR_INVALIDCALL` and a null
+pointer, as Windows does, in Direct3D 8 and Direct3D 9, and every other
+line is the same as on main.
+
+rust-dos still differs from the Voodoo3 elsewhere, in the calls the
+change doesn't touch and in one it does: it takes X8R8G8B8 and A8R8G8B8
+as render targets in all three calls and has a 32-bit device, makes
+plain textures of some formats the card refuses and refuses some it
+makes, and gives Direct3D 9 a device. #4843 has these.
