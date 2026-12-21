@@ -242,3 +242,63 @@ test('entries saved without archive paths are still read', () => {
   });
   assert.deepEqual(planZipCopy(files, record, c).kept, [1]);
 });
+
+/// Visit with `archive` (named rows with crcs) on C: `c` and `record`,
+/// as copyZipToC does: what C: and the record are afterwards.
+function visitWith(archive, crcs, record, c) {
+  const paths = stableDosPaths(archive, record, onC(c));
+  const files = archive.map((row, i) => file(paths[i], row.size, row.time, row.date, crcs[i], row.long));
+  const plan = planZipCopy(files, record, onC(c));
+  const onDisk = { ...c };
+  for (const i of plan.copy) {
+    onDisk[paths[i]] = [files[i].size, files[i].time, files[i].date];
+  }
+  return { paths, plan, c: onDisk, record: after(record, plan) };
+}
+
+test('a moved file goes to the same place on every visit', () => {
+  const first = visitWith(readmeV2, [71, 61], readmeRecord, { 'G\\README~1.TXT': [15, 9, 9] });
+  assert.deepEqual(first.paths, ['G\\README~2.TXT', 'G\\README~1.TXT']);
+  const second = visitWith(readmeV2, [71, 61], first.record, first.c);
+  assert.deepEqual(second.paths, first.paths);
+  assert.deepEqual(second.plan.copy, []);
+  assert.deepEqual(second.c, first.c);
+});
+
+test("a moved directory skips the record's directories", () => {
+  const record = {
+    'GAME\\LEVELS~1\\L.DAT': [4, 1, 1, 81, 'Game/Levels 1/L.DAT'],
+    'GAME\\LEVELS~2\\K.DAT': [4, 1, 1, 82, 'Game/Levels 2/K.DAT'],
+  };
+  const paths = stableDosPaths(
+    named(['Game/Levels 0/M.DAT', 'GAME\\LEVELS~1\\M.DAT'], ['Game/Levels 1/L.DAT', 'GAME\\LEVELS~2\\L.DAT'], ['Game/Levels 2/K.DAT', 'GAME\\LEVELS~3\\K.DAT']),
+    record,
+    onC({ 'GAME\\LEVELS~1\\L.DAT': [5, 2, 2], 'GAME\\LEVELS~2\\K.DAT': [4, 1, 1] }),
+  );
+  // LEVELS~2 is the record's "Levels 2", and LEVELS~3 is where a first
+  // copy puts "Levels 2" now, so "Levels 0" goes in neither.
+  assert.deepEqual(paths, ['GAME\\LEVELS~4\\M.DAT', 'GAME\\LEVELS~1\\L.DAT', 'GAME\\LEVELS~3\\K.DAT']);
+});
+
+test('a directory renamed only in case keeps its DOS name', () => {
+  const record = {
+    'GAME\\LEVELS~1\\L.DAT': [4, 1, 1, 81, 'Game/Levels 1/L.DAT'],
+    'GAME\\LEVELS~1\\K.DAT': [4, 1, 1, 82, 'Game/Levels 1/K.DAT'],
+  };
+  const paths = stableDosPaths(
+    named(['Game/LEVELS 1/K.DAT', 'GAME\\LEVELS~1\\K.DAT'], ['Game/LEVELS 1/L.DAT', 'GAME\\LEVELS~1\\L.DAT']),
+    record,
+    onC({ 'GAME\\LEVELS~1\\L.DAT': [5, 2, 2], 'GAME\\LEVELS~1\\K.DAT': [4, 1, 1] }),
+  );
+  assert.deepEqual(paths, ['GAME\\LEVELS~1\\K.DAT', 'GAME\\LEVELS~1\\L.DAT']);
+});
+
+test('an entry without an archive path gets none from a file the names moved to it', () => {
+  // #4868's record of "Readme first.txt", changed by the player; v2's
+  // "Readme again.txt" is named README~1.TXT now.
+  const old = { 'G\\README~1.TXT': [10, 1, 1, 61] };
+  const c = { 'G\\README~1.TXT': [15, 9, 9] };
+  const first = visitWith(readmeV2, [71, 61], old, c);
+  assert.deepEqual(first.plan.kept, [0]);
+  assert.deepEqual(first.record['G\\README~1.TXT'], [10, 1, 1, 61]);
+});

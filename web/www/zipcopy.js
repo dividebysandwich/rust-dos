@@ -44,13 +44,30 @@ export function stableDosPaths(files, record, stampOf) {
     return files.map((file) => file.named);
   }
   const givenAt = new Map(given.map((parts, i) => [parts.join('\\'), i]));
-  // The names that changed files keep: by "DOS directory\0long name".
+  // Long names are matched in any case, as DOS matches names. The record's
+  // DOS paths of files and directories, with the long name each one's
+  // last part stands for, or '' where its entry has no archive path.
+  const recordedBy = new Map();
+  for (const withLong of [false, true]) {
+    for (const [path, entry] of Object.entries(record)) {
+      const dosParts = split(path.toUpperCase());
+      const longParts = typeof entry[4] === 'string' ? split(entry[4].toUpperCase()) : [];
+      if ((longParts.length === dosParts.length) !== withLong) {
+        continue;
+      }
+      for (let depth = 1; depth < dosParts.length; depth++) {
+        recordedBy.set(dosParts.slice(0, depth + 1).join('\\'), withLong ? longParts[depth] : '');
+      }
+    }
+  }
+  // The names that changed files keep: by "DOS directory\0long name", and
+  // the long names that hold them, by DOS path.
   const pins = new Map();
   const heldBy = new Map();
   for (const [path, entry] of Object.entries(record)) {
     const long = entry[4];
     const dosParts = split(path.toUpperCase());
-    const longParts = typeof long === 'string' ? split(long) : [];
+    const longParts = typeof long === 'string' ? split(long.toUpperCase()) : [];
     if (longParts.length !== dosParts.length || longParts.length < 2) {
       continue;
     }
@@ -69,7 +86,6 @@ export function stableDosPaths(files, record, stampOf) {
       dir = `${dir}\\${dosParts[depth]}`;
     }
   }
-  const recorded = new Set(Object.keys(record).map((path) => path.toUpperCase()));
   // Name each depth of the archive's directory tree in turn, by the
   // directory its parents went to.
   const result = given.map((parts) => [parts[0]]);
@@ -107,7 +123,7 @@ export function stableDosPaths(files, record, stampOf) {
         }
       }
       for (const long of [...names.keys()]) {
-        const pin = pins.get(`${dir}\0${long}`);
+        const pin = pins.get(`${dir}\0${long.toUpperCase()}`);
         if (pin !== undefined && !taken.has(pin)) {
           assign(long, pin);
         }
@@ -115,18 +131,32 @@ export function stableDosPaths(files, record, stampOf) {
       const waiting = new Set([...names.keys()].map(givenOf));
       for (const long of [...names.keys()]) {
         const name = givenOf(long);
+        const upper = long.toUpperCase();
         waiting.delete(name);
         const held = (candidate) => {
           const owner = heldBy.get(`${dir}\\${candidate}`);
-          return taken.has(candidate) || (owner !== undefined && owner !== long);
+          return taken.has(candidate) || (owner !== undefined && owner !== upper);
         };
+        const mine = (candidate) => recordedBy.get(`${dir}\\${candidate}`) === upper;
         const used = (candidate) => {
           const path = `${dir}\\${candidate}`;
-          return held(candidate) || waiting.has(candidate) || recorded.has(path) || stampOf(path);
+          return (
+            held(candidate) ||
+            waiting.has(candidate) ||
+            (!mine(candidate) && (recordedBy.has(path) || stampOf(path)))
+          );
         };
         let dos = name;
-        for (let n = 1; held(dos) || (dos !== name && used(dos)); n++) {
-          dos = numbered(name, n);
+        if (held(dos)) {
+          // Where an earlier visit moved it, if that is free, so each
+          // visit puts it in the same place.
+          const before = [...recordedBy.keys()].find(
+            (path) => path.startsWith(`${dir}\\`) && !path.slice(dir.length + 1).includes('\\') && mine(path.slice(dir.length + 1)),
+          );
+          dos = before && !used(before.slice(dir.length + 1)) ? before.slice(dir.length + 1) : dos;
+          for (let n = 1; used(dos); n++) {
+            dos = numbered(name, n);
+          }
         }
         assign(long, dos);
       }
@@ -174,7 +204,8 @@ function numbered(name, n) {
 /// nothing. `entries` in the result are the record's new entries, [path,
 /// entry], for the files copied or the same. A kept file's entry stays as
 /// it was, which its file on C: no longer matches, so later visits keep
-/// it too; if it has no archive path, it gets the file's.
+/// it too. One with no archive path gets the file's if the archive's
+/// CRC-32 is the one it has, which a file the names moved to doesn't.
 export function planZipCopy(files, record, stampOf, first = Object.keys(record).length === 0) {
   const copy = [];
   const same = [];
@@ -192,7 +223,7 @@ export function planZipCopy(files, record, stampOf, first = Object.keys(record).
       same.push(i);
     } else {
       kept.push(i);
-      if (last && typeof last[4] !== 'string') {
+      if (last && typeof last[4] !== 'string' && last[3] === file.crc) {
         entries.push([file.path, [...last.slice(0, 4), file.long]]);
       }
       return;
