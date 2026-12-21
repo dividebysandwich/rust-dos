@@ -6901,6 +6901,7 @@ DynLinkClass
 CObArray_SetSize
 CObArray_SetAtGrow
 CDialog_EndDialog
+AfxTermExtensionModule
 
 MODULE KERNEL
 CallReturn16

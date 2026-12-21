@@ -1,11 +1,11 @@
 # MFC42 extension library construction on Windows 98 SE
 
-The driver loads two DLLs that use the same code. Each initializes
+The driver loads three DLLs that use the same code. Each initializes
 an extension during process attach as in the
 [initialization probe](../probe-mfc42-extension/README.md), allocates
 64 bytes with MFC42 and calls ordinal 342 on that storage. The first
-sets the system flag. The second registers two classes, uses the first
-DLL as its resource handle and clears the system flag.
+two set the system flag. The third registers two classes, uses the
+first DLL as its resource handle and clears the system flag.
 
 Both runtimes return the receiver, remove both arguments and write
 all 16 words. Offsets in the output are in bytes. At 0, the shared
@@ -18,7 +18,18 @@ list stays in place. Neither helper registers OLE factories.
 MFC42 itself is the original system library. The probe checks the
 relative order of the two serial classes the built-in DLL implements
 in that list, CObList followed by CObArray. The built-in list only
-covers those two. The probe does not test unloading.
+covers those two.
+
+FreeLibrary unloads the middle DLL, then the third, then the first.
+Each calls ordinal 1253 on detach. With a zero second argument, the
+other nodes stay in order. Even when the third DLL shares the first
+DLL's resource handle, only the third DLL's node leaves the list.
+With a nonzero second argument at final shutdown even the system
+node leaves the list. The call removes both arguments and clears
+the last error seeded with 4242. All five extension fields retain
+their values. A same-size allocation before termination serves as
+a live control. The next pair of 64-byte allocations checks reuse
+of the departed node without reading released storage.
 
 Use an x86 Visual Studio 2019 developer shell with PowerShell. See
 [control containment](../probe-mfc42-container/README.md) for the
@@ -32,9 +43,29 @@ $src = "$root/fixtures/probe-mfc42-dynlink"
 Push-Location $build
 rust-dos-lock shared --name dynlink-build -- cmd.exe /c "$src/build.cmd"
 Pop-Location
-rust-dos-lock shared --name cfs-dynlink-win98se -- python "$root/tools/guest_probe.py" --kind windows --image $image --86box $box --put "$build/prb.exe=C:\PRB.EXE" --put "$build/empty.dll=C:\EMPTY.DLL" --put "$build/class.dll=C:\CLASS.DLL"  --run 'C:\PRB.EXE' --log 'C:\PRB.TXT' --done done --timeout 90 --work $work --out "$build/results-win98se.txt"
-rust-dos-lock shared --name cfs-dynlink-421 -- python "$root/tools/guest_probe.py" --kind windows --image $image --86box $box --put "$build/prb.exe=C:\PRB.EXE" --put "$build/empty.dll=C:\EMPTY.DLL" --put "$build/class.dll=C:\CLASS.DLL" --put "$mfc=C:\MFC42.DLL" --run 'C:\PRB.EXE' --log 'C:\PRB.TXT' --done done --timeout 90 --work $other --out "$build/results-421.txt"
+rust-dos-lock shared --name cfs-dynlink-win98se -- python "$root/tools/guest_probe.py" --kind windows --image $image --86box $box --put "$build/prb.exe=C:\PRB.EXE" --put "$build/empty.dll=C:\EMPTY.DLL" --put "$build/middle.dll=C:\MIDDLE.DLL" --put "$build/class.dll=C:\CLASS.DLL"  --run 'C:\PRB.EXE' --log 'C:\PRB.TXT' --done done --timeout 90 --work $work --out "$build/results-win98se.txt"
+rust-dos-lock shared --name cfs-dynlink-421 -- python "$root/tools/guest_probe.py" --kind windows --image $image --86box $box --put "$build/prb.exe=C:\PRB.EXE" --put "$build/empty.dll=C:\EMPTY.DLL" --put "$build/middle.dll=C:\MIDDLE.DLL" --put "$build/class.dll=C:\CLASS.DLL" --put "$mfc=C:\MFC42.DLL" --run 'C:\PRB.EXE' --log 'C:\PRB.TXT' --done done --timeout 90 --work $other --out "$build/results-421.txt"
 ```
+
+## Built-in replay
+
+Set $drive to a folder containing just the four helper files from
+the build above. Set $runs to a private output folder, $exe to the
+emulator and $name to a new run name. Run from the checkout. Pin
+the local helper build because the linker adds timestamps.
+
+```powershell
+$check = "$runs/check"
+New-Item -ItemType Directory -Force $check
+Copy-Item "$src/check.plan.json","$src/voodoo3.conf" $check
+python -c "from pathlib import Path; import xxhash,json; p=Path(r'$drive'); Path(r'$check/files.json').write_bytes((json.dumps({'args': {'installed': {f.name.lower():xxhash.xxh3_128_hexdigest(f.read_bytes()) for f in sorted(p.iterdir())}}},indent=2)+'\n').encode())"
+rust-dos-lock shared --name term-check -- python fixtures/run.py "$check/check.plan.json" --setup voodoo3 --arg "installed=$drive" --exe $exe --work $runs --name $name --limit 120 --no-state-cache
+Get-ChildItem "$runs/$name" -Recurse -Filter prb.txt | Get-Content
+```
+
+Compare the two runs with fixtures/compare.py. Separately compare the
+detach lines of PRB.TXT against both transcripts above. The helper
+exits 12 at the first detach if ordinal 1253 is missing.
 
 ## Resource lookup and command dispatch
 
