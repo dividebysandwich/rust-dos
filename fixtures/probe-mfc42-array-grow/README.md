@@ -16,7 +16,10 @@ and reuses the allocated buffer.
 The samples cover the growth rules in the
 [SetSize probe](../probe-mfc42-array-size/README.md), including a
 configured step of seven and automatic growth from 80 to 90 slots.
-They cover valid indices and successful allocations only. The method
+Shrinking a 100-slot array to size three and assigning at index 100
+gives capacity 104, consistent with a step based on logical size.
+The first three pointers survive and slots 3 through 99 are null.
+The samples cover valid indices and successful allocations only. The method
 has no documented return value here.
 
 Use an x86 Visual Studio 2019 developer shell with PowerShell. See

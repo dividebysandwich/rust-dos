@@ -113,6 +113,14 @@ void start(void) {
   resize(0,0);
   assign(79,item[0]);
   assign(80,item[1]);
+  resize(0,0);
+  resize(100,0);
+  assign(0,item[0]);
+  assign(1,item[1]);
+  assign(2,item[2]);
+  assign(99,item[0]);
+  resize(3,-1);
+  assign(100,item[2]);
   line("array table or element field changes=%u",changes);
   invoke(fn(713),array);
   for (i=0;i<3;i++) invoke(fn(713),item[i]);
