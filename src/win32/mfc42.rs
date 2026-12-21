@@ -511,6 +511,8 @@ static APIS: &[Api] = &[
     api("CBrush_ctor", 283, 1, brush_ctor),
     class_api::<31>("BrushClass"),
     api("DeleteBrush", 0, 1, delete_brush),
+    api("CGdiObject_Detach", 2452, 0, gdi_detach),
+    api("CDC_SelectPalette", 5791, 2, select_palette),
 ];
 
 // Between the dialog message maps and the graphics wrappers. The
@@ -2516,7 +2518,7 @@ fn from_handle(cpu: &mut Cpu, handle: u32, map: u32) -> Option<u32> {
         return Some(get(cpu, node + 4));
     }
     if let Some(node) = find_node(cpu, temp, handle) {
-        // Detach clears the HWND or both HDC fields. A subsequent
+        // Detach clears the handle fields. A subsequent
         // lookup returns the same wrapper with its handles restored.
         let obj = get(cpu, node + 4);
         if map == WINDOWS {
@@ -2524,6 +2526,8 @@ fn from_handle(cpu: &mut Cpu, handle: u32, map: u32) -> Option<u32> {
         } else if map == DCS {
             put(cpu, obj + 4, handle);
             put(cpu, obj + 8, handle);
+        } else if map == GDI_OBJECTS && get(cpu, obj + 4) == 0 {
+            put(cpu, obj + 4, handle);
         }
         return Some(obj);
     }
@@ -2716,6 +2720,14 @@ fn detach_graphics(cpu: &mut Cpu, map: u32) -> u32 {
 fn dc_detach(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
     Some(detach_graphics(cpu, DCS))
 }
+fn gdi_detach(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
+    let handle = detach_graphics(cpu, GDI_OBJECTS);
+    // An empty wrapper retains the caller's last error.
+    if handle != 0 {
+        super::set_last_error(cpu, 0);
+    }
+    Some(handle)
+}
 fn gdi_delete(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
     let handle = detach_graphics(cpu, GDI_OBJECTS);
     if handle == 0 {
@@ -2864,6 +2876,28 @@ fn select_object(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if wrapper != 0 {
         super::set_last_error(cpu, 0);
     }
+    Some(wrapper)
+}
+
+// MFC selects a palette on the output DC only, even when the CDC
+// has a separate attribute DC. See fixtures/probe-mfc42-gdi-lifetime.
+fn select_palette(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let obj = cpu.ecx();
+    let draw = get(cpu, obj.wrapping_add(4));
+    // An empty wrapper or deleted palette must not mark the window
+    // for a palette notification when minimized on an 8-bit display.
+    let handle = if args[0] == 0 {
+        0
+    } else {
+        get(cpu, args[0].wrapping_add(4))
+    };
+    if draw == 0 || cpu.bus.win32.gdi.palette(handle).is_none() {
+        super::set_last_error(cpu, 0);
+        return Some(0);
+    }
+    let old = super::gdi32::palette::select_palette(cpu, &[draw, handle, args[1]])?;
+    let wrapper = from_handle(cpu, old, GDI_OBJECTS)?;
+    super::set_last_error(cpu, 0);
     Some(wrapper)
 }
 
