@@ -1000,7 +1000,8 @@ fn register(cpu: &mut Cpu, dll: &str, classes: &[(&str, &str)]) -> u32 {
 /// class's result is the number of values left in it ORed with the
 /// number of its subkeys (1 for one of each, 7 for three and five). It
 /// returns the last class's result: a missing first class gives S_OK
-/// if the second goes (fixtures/probe-dx-register-server).
+/// if the second goes (fixtures/probe-dx-register-server; #4855 lists
+/// the states the probe didn't set up).
 fn unregister(cpu: &mut Cpu, classes: &[(&str, &str)]) -> u32 {
     let registry = registry::get(cpu);
     let Some(root) = classes_root(registry) else {
@@ -1035,9 +1036,8 @@ fn unregister(cpu: &mut Cpu, classes: &[(&str, &str)]) -> u32 {
 /// The DirectInput classes of Windows 98 SE with DirectX 9.0c, as its
 /// DllRegisterServer writes them, for the registry of a fresh built-in
 /// Windows 98, whose DirectX is 9.0c (fixtures/probe-dx-register-server,
-/// the first DllUnregisterServer of each DLL). Windows 95 has no
-/// DirectInput of its own, and what DirectX 8.0a's setup writes there
-/// wasn't probed (#4853), so its registry gets none.
+/// the first DllUnregisterServer of each DLL). What Windows 95 with
+/// DirectX 8.0a has wasn't probed (#4853), so its registry gets none.
 pub fn seed(registry: &mut Registry, windows: super::version::WindowsVersion) {
     if !windows.is_98() {
         return;
@@ -1488,6 +1488,9 @@ mod registration_tests {
             set(&mut cpu, &server, "ProbeValue", "probe");
             assert_eq!(unregister(&mut cpu, &[]), Some(1));
             assert!(exists(&mut cpu, &server));
+            delete(&mut cpu, &second);
+            assert_eq!(register(&mut cpu, &[]), Some(S_OK));
+            set(&mut cpu, &server, "ProbeValue", "probe");
             set(&mut cpu, &second, "ProbeValue", "probe");
             set(&mut cpu, &format!("{second}\\ProbeKey"), "", "probe");
             assert_eq!(unregister(&mut cpu, &[]), Some(3));
