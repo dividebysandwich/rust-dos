@@ -8,10 +8,11 @@
 // images in the archive that its [drives] names (without [drives], the
 // archive's one disk or CD image); ?conf=URL applies a rust-dos.conf for
 // the visit; ?run= types a command at the first prompt (all three can be
-// given more than once); ?persist=0 keeps C: in memory only; ?log sends
-// the emulator's log to the console; ?renderer=2d draws without WebGL 2,
-// and so without the CRT shaders. ?section.key=value sets a rust-dos.conf
-// setting for this visit only, for example
+// given more than once); ?disk=NAME keeps a C: of its own, with its own
+// save states, apart from the page's; ?persist=0 keeps C: in memory only;
+// ?log sends the emulator's log to the console; ?renderer=2d draws without
+// WebGL 2, and so without the CRT shaders. ?section.key=value sets a
+// rust-dos.conf setting for this visit only, for example
 // ?emulator.cycles=3000&sound.sbtype=sb2.
 //
 // For a page that has this one in an iframe: ?embed=1 shows the screen
@@ -22,7 +23,7 @@
 import init, { Machine, shader_program } from './pkg/rust_dos_web.js';
 import { Bridge, parentOrigins } from './bridge.js';
 import { INDEX_NAME, assignDrives, dirLabel, downloadNow, drivesNamedIn, fileUrl, parseDirParam } from './dirdrive.js';
-import { DiskStore } from './storage.js';
+import { DiskStore, DISK_NAME_MAX, diskDatabase } from './storage.js';
 import { archiveSettings, filesLeft, pathsFromTop, unzip } from './zip.js';
 import { planZipCopy, stableDosPaths } from './zipcopy.js';
 
@@ -156,6 +157,11 @@ const parents = parentOrigins(params.getAll('parent'));
 /// The messages of the page around this one. Its commands are set at the
 /// end, with the functions they call.
 const bridge = new Bridge(window.parent !== window ? window.parent : null, parents.origins, {});
+/// The C: of its own that ?disk= names, or null for the page's.
+const diskName = params.get('disk');
+/// The database that keeps C:, or null if ?disk= names none the page
+/// takes.
+const database = diskDatabase(diskName);
 
 /// The settings the page address gives (?section.key=value), as
 /// rust-dos.conf text, how many there are, and the ones it can't take.
@@ -1903,9 +1909,16 @@ function askToKeepC() {
 
 /// Mount C: as the browser keeps it, or a new one.
 async function setUpC() {
-  if (persist) {
+  if (persist && !database) {
+    // Keeping it in the page's own C: would mix the files of every page
+    // that gets the name wrong in with that C:'s.
+    toast(
+      `?disk=${diskName.length > DISK_NAME_MAX ? `${diskName.slice(0, DISK_NAME_MAX)}…` : diskName} isn't a disk name the page takes (1 to ${DISK_NAME_MAX} letters, digits, dots, underscores and hyphens), so C: is in memory only and is lost when the page closes.`,
+      'warn',
+    );
+  } else if (persist) {
     try {
-      store = await DiskStore.open();
+      store = await DiskStore.open(database);
     } catch (error) {
       toast(`The browser's storage can't be used, so C: is lost when the page closes: ${error.message ?? error}`, 'warn');
     }
@@ -2553,7 +2566,7 @@ function fillDrivesDialog() {
     }
   }
   $('c-note').textContent = store
-    ? "C: is kept in this browser's storage, and is there again the next time you open this page."
+    ? `${diskName === null ? 'C:' : `C: is the disk ${diskName}. It`} is kept in this browser's storage, and is there again the next time you open this page.`
     : 'C: is lost when the page closes: this page is not keeping it in the browser.';
 
   // Every drive letter but C: and the drives held in memory.
@@ -2680,7 +2693,7 @@ function keepStates() {
   }
   if (!store) {
     if (!statesLost) {
-      toast("Save states are lost when the page closes: this browser doesn't let the page store them.", 'warn');
+      toast("Save states are lost when the page closes: the page isn't keeping them in the browser's storage.", 'warn');
     }
     statesLost = true;
     return;
@@ -2962,9 +2975,10 @@ async function start() {
     $('start').hidden = true;
   }
   const notes = [
-    store
-      ? "C: is kept in this browser's storage."
-      : 'C: is in memory only, and is lost when the page closes.',
+    // The box above the prompt is 74 characters wide, which is room for a
+    // name of 58.
+    ...(store && diskName !== null ? [`C: is the disk ${diskName}.`] : []),
+    store ? "C: is kept in this browser's storage." : 'C: is in memory only, and is lost when the page closes.',
     'Drop files, folders, .zip archives or disk images here to add them.',
   ];
   machine.boot(notes, params.getAll('run'));

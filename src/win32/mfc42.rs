@@ -75,6 +75,7 @@ pub static DLL: Dll = Dll {
             size: 128,
         },
         runtime_var("CUIntArray_class", 1943),
+        runtime_var("CBrush_class", 1794),
     ],
     init: Some(init),
     term: None,
@@ -171,6 +172,7 @@ fn init(bus: &mut crate::bus::Bus, process: &mut super::Process) -> Option<()> {
         (25, "CObArray", 20, object_type, resolve("CreateCObArray")?),
         (28, "CDynLinkLibrary", 64, target_type, 0),
         (30, "CUIntArray", 20, object_type, 0),
+        (31, "CBrush", 8, resolve("GdiClass")?, 0),
     ];
     let library_methods = [
         (0, resolve("DynLinkClass")?),
@@ -503,6 +505,14 @@ static APIS: &[Api] = &[
     api("CWnd_GetDlgCtrlID", 3089, 0, dialog_control_id),
     api("CString_FindChar", 2763, 1, string_find_char),
     api("CDC_SelectObject", 5785, 2, select_object),
+    api("CRect_NormalizeRect", 4317, 0, normalize_rect),
+    api("CDC_SaveDC", 5736, 0, save_dc),
+    api("CDC_RestoreDC", 5678, 1, restore_dc),
+    api("CBrush_ctor", 283, 1, brush_ctor),
+    class_api::<31>("BrushClass"),
+    api("DeleteBrush", 0, 1, delete_brush),
+    api("CGdiObject_Detach", 2452, 0, gdi_detach),
+    api("CDC_SelectPalette", 5791, 2, select_palette),
 ];
 
 // Between the dialog message maps and the graphics wrappers. The
@@ -2508,7 +2518,7 @@ fn from_handle(cpu: &mut Cpu, handle: u32, map: u32) -> Option<u32> {
         return Some(get(cpu, node + 4));
     }
     if let Some(node) = find_node(cpu, temp, handle) {
-        // Detach clears the HWND or both HDC fields. A subsequent
+        // Detach clears the handle fields. A subsequent
         // lookup returns the same wrapper with its handles restored.
         let obj = get(cpu, node + 4);
         if map == WINDOWS {
@@ -2516,6 +2526,8 @@ fn from_handle(cpu: &mut Cpu, handle: u32, map: u32) -> Option<u32> {
         } else if map == DCS {
             put(cpu, obj + 4, handle);
             put(cpu, obj + 8, handle);
+        } else if map == GDI_OBJECTS && get(cpu, obj + 4) == 0 {
+            put(cpu, obj + 4, handle);
         }
         return Some(obj);
     }
@@ -2578,6 +2590,8 @@ impl GraphicsClass {
         put(cpu, table, method);
         if self.0 != TEMP_OBJECT.0 {
             for (slot, name) in [
+                (9, "CDC_SaveDC"),
+                (10, "CDC_RestoreDC"),
                 (12, "CDC_SelectFont"),
                 (13, "CDC_SetBkColor"),
                 (14, "CDC_SetTextColor"),
@@ -2706,6 +2720,14 @@ fn detach_graphics(cpu: &mut Cpu, map: u32) -> u32 {
 fn dc_detach(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
     Some(detach_graphics(cpu, DCS))
 }
+fn gdi_detach(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
+    let handle = detach_graphics(cpu, GDI_OBJECTS);
+    // An empty wrapper retains the caller's last error.
+    if handle != 0 {
+        super::set_last_error(cpu, 0);
+    }
+    Some(handle)
+}
 fn gdi_delete(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
     let handle = detach_graphics(cpu, GDI_OBJECTS);
     if handle == 0 {
@@ -2728,6 +2750,120 @@ fn change_attribute(cpu: &mut Cpu, value: u32, apply: Handler) -> Option<u32> {
     }
     apply(cpu, &[attr, value])
 }
+// See fixtures/probe-mfc42-intro-draw for signed, independent axes.
+fn normalize_rect(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
+    let rect = cpu.ecx();
+    for start in [rect, rect.wrapping_add(4)] {
+        let end = start.wrapping_add(8);
+        let a = get(cpu, start) as i32;
+        let b = get(cpu, end) as i32;
+        if a > b {
+            put(cpu, start, b as u32);
+            put(cpu, end, a as u32);
+        }
+    }
+    Some(0)
+}
+
+fn brush_ctor(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let obj = cpu.ecx();
+    let table = state() + 0x11e8;
+    let delete = address(cpu, "DeleteBrush");
+    put(cpu, table + 4, delete);
+    let class = address(cpu, "BrushClass");
+    put(cpu, table, class);
+    put(cpu, obj, table);
+    put(cpu, obj.wrapping_add(4), 0);
+    let handle = super::gdi32::create_solid_brush(cpu, args)?;
+    if gdi_attach(cpu, &[handle])? != 0 {
+        super::set_last_error(cpu, 0);
+    }
+    Some(obj)
+}
+
+fn delete_brush(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let obj = cpu.ecx();
+    let handle = get(cpu, obj.wrapping_add(4));
+    if handle != 0 {
+        // Detach the wrapper even when a current or saved selection
+        // keeps the solid brush alive after deselection.
+        let gdi = &cpu.bus.win32.gdi;
+        let solid = gdi.brush(handle).is_some_and(|b| b.style == super::gdi32::BS_SOLID);
+        if solid && super::gdi32::dc::selected_anywhere(gdi, handle)
+        {
+            detach_graphics(cpu, GDI_OBJECTS);
+        } else {
+            gdi_delete(cpu, &[])?;
+        }
+        super::set_last_error(cpu, 0);
+    }
+    put(cpu, obj, state() + DROPPED_OBJECT_TABLE);
+    if args[0] & 1 != 0 {
+        msvcrt::heap_free(cpu, obj);
+    }
+    Some(obj)
+}
+
+// A closed handle contributes no level and leaves last error alone.
+// A fresh CDC returns zero on the Windows 98 SE system runtime.
+fn save_level(cpu: &mut Cpu, handle: u32) -> Option<u32> {
+    if cpu.bus.win32.gdi.dc(handle).is_none() {
+        return Some(0);
+    }
+    super::gdi32::dc::save_dc(cpu, &[handle])
+}
+
+fn save_dc(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
+    let obj = cpu.ecx();
+    let draw = get(cpu, obj.wrapping_add(4));
+    let attr = get(cpu, obj.wrapping_add(8));
+    let level = save_level(cpu, attr)?;
+    if draw != attr && save_level(cpu, draw)? != 0 {
+        return Some(u32::MAX);
+    }
+    Some(level)
+}
+
+// Windows 98 SE returns the restored level for an output-only CDC.
+// Zero, absolute or resolved, restores the first state. Keep this
+// policy local to MFC, away from metafile playback's private stacks.
+fn restore_level(cpu: &mut Cpu, handle: u32, request: i32) -> Option<u32> {
+    use super::gdi32::dc;
+    let Some(context) = cpu.bus.win32.gdi.dc(handle) else {
+        return Some(0);
+    };
+    if !matches!(context.kind, dc::MEMORY | dc::DISPLAY | dc::WINDOW | dc::INFO) {
+        return dc::restore_dc(cpu, &[handle, request as u32]);
+    }
+    let depth = context.saved.len() as i32;
+    let index = if request < 0 {
+        depth + request + 1
+    } else {
+        request
+    };
+    let level = if index == 0 { 1 } else { index };
+    if level <= 0 || level > depth {
+        return Some(0);
+    }
+    let restored = dc::restore_dc(cpu, &[handle, level as u32])?;
+    Some(if restored == 0 { 0 } else { level as u32 })
+}
+
+fn restore_dc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let obj = cpu.ecx();
+    let draw = get(cpu, obj.wrapping_add(4));
+    let attr = get(cpu, obj.wrapping_add(8));
+    if draw == 0 {
+        return Some(u32::from(attr == 0));
+    }
+    let result = restore_level(cpu, draw, args[0] as i32)?;
+    if attr == 0 || result == 0 {
+        return Some(result);
+    }
+    let restored = attr == draw || restore_level(cpu, attr, args[0] as i32)? != 0;
+    Some(u32::from(restored))
+}
+
 fn background_mode(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     change_attribute(cpu, args[0], super::gdi32::dc::set_bk_mode)
 }
@@ -2740,6 +2876,28 @@ fn select_object(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if wrapper != 0 {
         super::set_last_error(cpu, 0);
     }
+    Some(wrapper)
+}
+
+// MFC selects a palette on the output DC only, even when the CDC
+// has a separate attribute DC. See fixtures/probe-mfc42-gdi-lifetime.
+fn select_palette(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let obj = cpu.ecx();
+    let draw = get(cpu, obj.wrapping_add(4));
+    // An empty wrapper or deleted palette must not mark the window
+    // for a palette notification when minimized on an 8-bit display.
+    let handle = if args[0] == 0 {
+        0
+    } else {
+        get(cpu, args[0].wrapping_add(4))
+    };
+    if draw == 0 || cpu.bus.win32.gdi.palette(handle).is_none() {
+        super::set_last_error(cpu, 0);
+        return Some(0);
+    }
+    let old = super::gdi32::palette::select_palette(cpu, &[draw, handle, args[1]])?;
+    let wrapper = from_handle(cpu, old, GDI_OBJECTS)?;
+    super::set_last_error(cpu, 0);
     Some(wrapper)
 }
 

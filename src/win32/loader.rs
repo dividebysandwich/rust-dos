@@ -1715,7 +1715,8 @@ pub(super) fn builtin_for(bus: &Bus, file: &str) -> Option<usize> {
 /// as Windows 95 OSR2.5's does, while its DLLs stay under Windows 98.
 /// MSVCIRT.DLL, a file of forwarders (forwarders.rs), is in Windows 98
 /// SE's system directory; that Windows 95 lacks it wasn't probed
-/// (#4854).
+/// (#4854). So is STREAMCI.DLL, Windows 98's streaming class installer
+/// (streamci.rs); whether Windows 95 has it wasn't probed either.
 fn from_windows_98(file: &str) -> bool {
     [
         super::msimg32::DLL.name,
@@ -1729,6 +1730,7 @@ fn from_windows_98(file: &str) -> bool {
         super::wintrust::DLL.name,
         super::iphlpapi::DLL.name,
         "MSVCIRT.DLL",
+        super::streamci::DLL.name,
     ]
     .contains(&file)
 }

@@ -27,10 +27,11 @@ sheet, the BIN and the pregap file.
         --arg game=DIR --arg disc=CUE
 
 - **What it runs:** from power-on, the built-in Windows 98 SE runs the
-  RunOnce entries that DirectX 9's setup left, each of which shows a
-  RUNDLL box that STREAMCI.DLL is missing (#4151). The plan presses
-  Enter on each of the six, from 5 s, one a second. Then
-  `Devastation.exe` starts.
+  RunOnce entries that DirectX 8.1's setup left, six of which have
+  STREAMCI.DLL register DirectX's broadcast codecs. Then
+  `Devastation.exe` starts. Before STREAMCI.DLL was built in (#4151),
+  each of the six showed a RUNDLL box that it was missing, and the
+  game didn't start until each was closed.
 - **Setup:** `toadforce`: `toadforce.conf`, the built-in Windows 98 SE
   on `svga_toadforce` (checked at every stop), a Pentium II and 128 MB.
   200000 cycles, from 2003-06-01 12:00:00. `voodoo3` (`voodoo3.conf`,
@@ -60,3 +61,9 @@ both show the CD key dialog at 20 and 30 s, the same picture. Main
 logs `PSISDECD.DLL needs MSVCIRT.dll` and three RunOnce sections that
 fail (`DirectPlay`, `DirectInput` and `BDADllRegister`); the pull
 request's build logs all seven as done.
+
+Without the six Enters, checked on 2026-12-21 with main at 913559b93
+and pull request #4894 at e1db8975c, `--profile quick`: main's shots
+from 5 s on show RUNDLL's "Error loading streamci" box and the game
+doesn't start; the pull request's build shows the desktop with no box
+at 5 s and the CD key dialog at 20 and 30 s.

@@ -100,6 +100,7 @@ pub use shell32::installed;
 mod shfolder;
 pub mod shims;
 mod shlwapi;
+mod streamci;
 pub mod snapshot;
 pub(crate) mod stub_tables;
 pub(crate) mod stubs;

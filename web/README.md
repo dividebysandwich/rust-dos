@@ -27,6 +27,7 @@ browser's storage for the site, inside the browser profile:
 | C:, as a hard disk image | IndexedDB, database `rust-dos` |
 | Save states | IndexedDB, the same database |
 | The files `?zip=` archives put on C: | IndexedDB, the same database |
+| A C: of its own (`?disk=NAME`), its save states and its `?zip=` files | IndexedDB, database `rust-dos.disk.NAME` |
 | `rust-dos.conf` (*Settings* and *Config file*) | Local storage, `rust-dos.conf` |
 | Game profiles | Local storage, `rust-dos.games` |
 | The size picked for C:, sound on or off, the touch controls | Local storage |
@@ -63,6 +64,34 @@ empty and is gone when the page closes, and save states aren't kept
 either. The page does the same by itself when the browser gives it no
 storage, and says so above the first prompt.
 
+### A C: for each game
+
+`?disk=NAME` in the page address uses a C: of its own, kept apart from
+the page's C: and from every other name's. A site that hosts many games
+gives each game a name, `?disk=keen&zip=games/keen.zip`, so each game
+has its own C:, its own save states and its own record of the files
+`?zip=` put there, and one game can be erased without the others. The
+page's C: without `?disk=` stays where it was, with its files and save
+states. *Drives* and the box above the first prompt say which disk is in
+use.
+
+A name is 1 to 64 letters, digits, dots (`.`), underscores (`_`) and
+hyphens (`-`). Case counts: `Keen` and `keen` are two disks. With any
+other name the page warns, and C: is in memory only for that visit, as
+with `?persist=0`, so the files meant for that game don't end up on
+another C:. Only the box above the first prompt cuts names over 58
+characters short.
+
+The settings, the game profiles and the size picked for a new C: are the
+site's, and every disk uses them. Each disk keeps the size it was made
+with until it is erased.
+
+Each disk is its own IndexedDB database. All of them count towards the
+site's one storage limit (see [Sizes](#sizes)), and clearing the site's
+data deletes every one. Erasing C: with a disk's `?disk=` gives back the
+room its files took. Its save states stay until they are deleted in the
+save states window (Ctrl+F9).
+
 ### Backing up
 
 *Drives* has a *Download* button for C:, which saves its image as
@@ -78,10 +107,11 @@ pasting it back later. Save states and game profiles can't be exported:
 they are lost with the site's data.
 
 *Erase C:* in *Drives* starts over with an empty C: of 250 MB, 500 MB or
-1 GB, and restarts the machine. It keeps the settings and the save
-states, and forgets which files `?zip=` archives put on C:. If the page
-address has a `?zip=`, the restart copies the whole archive to the new
-C: again.
+1 GB, and restarts the machine. It erases only the C: in use, the one
+`?disk=` names or the page's own, and leaves the other disks alone. It
+keeps the settings and the save states, and forgets which files `?zip=`
+archives put on C:. If the page address has a `?zip=`, the restart
+copies the whole archive to the new C: again.
 
 ### Sizes
 
@@ -92,7 +122,8 @@ of a server directory (`?dir=`) that a program opened. A WebAssembly
 module has 4 GB of memory at most, for all of these, the emulated PC's
 memory and everything else, and a browser may give it less. The
 browser's storage limit applies to C: as well; it depends on the
-browser and on the free space on your disk.
+browser and on the free space on your disk. The site has one limit for
+all its disks (`?disk=`).
 
 ### Inserted images
 
@@ -159,6 +190,18 @@ one filled before the page kept it, copies every file of its archives.
 To get the archive's copy of a changed file back, delete the file on
 C: and reload the page, or erase C:. With `?persist=0`, or when the
 browser can't store C:, C: starts out empty and gets every file.
+
+The record belongs to C:, so each `?disk=` has its own. A site that
+names the disk after the game rather than after a version of its archive
+carries a player's saved games and changed settings over to a new
+version of the archive, as long as both versions go to the same
+directory on C:: the files nobody changed are replaced, the changed ones
+are kept, and files the game made stay. An archive with all its files in
+one directory, `KEEN\` in both `keen-1.4.zip` and `keen-1.5.zip`, goes
+to `C:\KEEN` whatever the archive is called. An archive with its files
+at its top goes to a directory named after the archive, so a new archive
+name puts the new version in a new directory: keep the name,
+`?disk=keen&zip=games/1.5/keen.zip`, or put the files in one directory.
 
 ### Starting the game
 
