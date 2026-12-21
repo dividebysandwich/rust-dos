@@ -42,8 +42,8 @@ sheet, the BIN and the pregap file.
 
 ### Results
 
-Builds: main at a3f8147d7 and the fix of #2696 (pull request #4806).
-Main's log has `GetProcAddress: AVIFIL32.DLL has no AVIFileOpenW` and
+Checked on 2026-12-21. Builds: main at a3f8147d7 and the fix of #2696
+at 49aa84fc1 (pull request #4806), `--profile quick`. Main's log has `GetProcAddress: AVIFIL32.DLL has no AVIFileOpenW` and
 `DEVASTATION.EXE ended with exit code 1`, and its shot at 30 s is the
 command prompt. The pull request's build shows the CD key dialog at 20
 and 30 s. A local plan that types a key at 30 s reaches the menu where
