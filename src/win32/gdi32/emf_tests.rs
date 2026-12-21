@@ -2746,6 +2746,46 @@ fn a_blit_from_a_memory_dc_counts_when_stretched_into_or_from_a_section_or_its_s
     }
 }
 
+/// A Windows metafile's STRETCHDIB record draws as StretchDIBits does,
+/// but leaves no error 87 and doesn't use up the DC's first stretch: what
+/// PlayMetaFile does there wasn't probed (#4792).
+#[test]
+fn a_wmf_dib_record_leaves_no_error_87() {
+    let mut m = Machine::new("wmf-stretch-dib");
+    set_depth(&mut m, 16);
+    // STRETCHDIB: SRCCOPY, DIB_RGB_COLORS, the source 4 by 2 at 0,0, the
+    // destination 5 by 2 at 10,10, then a 24-bit DIB of 4 by 2.
+    let mut params: Vec<u16> = vec![0x0020, 0x00CC, 0, 2, 4, 0, 0, 2, 5, 10, 10];
+    let mut dib: Vec<u32> = vec![40, 4, 2, 24 << 16 | 1, 0, 0, 0, 0, 0, 0];
+    dib.extend([0; 6]);
+    params.extend(dib.iter().flat_map(|&d| [d as u16, (d >> 16) as u16]));
+    let mut data: Vec<u16> = vec![1, 9, 0x300, 0, 0, 0, 0, 0, 0];
+    data.extend([3 + params.len() as u16, 0, 0x0F43]);
+    data.extend(&params);
+    data.extend([3, 0, 0]);
+    data[3] = data.len() as u16;
+    let words: Vec<u32> = data
+        .chunks(2)
+        .map(|c| u32::from(c[0]) | u32::from(*c.get(1).unwrap_or(&0)) << 16)
+        .collect();
+    let at = m.words(0x1000, &words);
+    let wmf = m.call("SetMetaFileBitsEx", &[2 * data.len() as u32, at]);
+    assert_ne!(wmf, 0);
+    let dc = m.call("CreateCompatibleDC", &[0]);
+    let bitmap = m.call("CreateBitmap", &[64, 64, 1, 16, 0]);
+    m.call("SelectObject", &[dc, bitmap]);
+    m.call("PatBlt", &[dc, 0, 0, 64, 64, 0x00FF_0062]);
+    assert_eq!(m.result("PlayMetaFile", &[dc, wmf]), (1, 0));
+    assert_eq!(m.result("PlayMetaFile", &[dc, wmf]), (1, 0));
+    assert_eq!(m.call("GetPixel", &[dc, 12, 10]), 0, "the record drew");
+    let header = m.words(0x500, &[40, 4, 2, 24 << 16 | 1, 0, 0, 0, 0, 0, 0]);
+    let bits = m.words(0x400, &[0; 8]);
+    let args = [dc, 10, 10, 5, 2, 0, 0, 4, 2, bits, header, 0, SRCCOPY];
+    assert_eq!(m.result("StretchDIBits", &args).1, 0, "still the first");
+    assert_eq!(m.result("StretchDIBits", &args).1, 87);
+    m.call("DeleteMetaFile", &[wmf]);
+}
+
 /// The first StretchDIBits at another size or mirrored into a memory DC
 /// leaves no error and the DC's later ones do, as on Windows 98 SE
 /// ("first StretchDIBits into" and "first STRETCHDIBITS record into" in
@@ -2804,6 +2844,21 @@ fn stretch_di_bits_leaves_no_error_the_first_time_into_a_dc() {
     let again = m.call("CreateCompatibleDC", &[0]);
     m.call("SelectObject", &[again, bitmap]);
     assert_eq!(stretch(&mut m, again, 5), 0);
+    // A call that fails doesn't use up the first, which is the next that
+    // draws: with no BITMAPINFO, a header of 20 bytes, or an RLE DIB
+    // without its size.
+    let mut rle = vec![40, 4, 2, 4 << 16 | 1, 2, 0, 0, 0, 16, 0];
+    rle.extend([0; 16]);
+    let rle = m.words(0x900, &rle);
+    let short = m.words(0x9A0, &[20, 4, 2, 24 << 16 | 1, 0, 0, 0, 0, 0, 0]);
+    for (what, info) in [("no BITMAPINFO", 0), ("20 bytes", short), ("RLE", rle)] {
+        let (dc, _) = new_dc(&mut m);
+        let args = [dc, 10, 10, 5, 2, 0, 0, 4, 2, bits, info, 0, SRCCOPY];
+        let (drawn, _) = m.result("StretchDIBits", &args);
+        assert!(drawn == 0 || drawn == GDI_ERROR, "{what}");
+        assert_eq!(stretch(&mut m, dc, 5), 0, "{what}");
+        assert_eq!(stretch(&mut m, dc, 5), 87, "{what}");
+    }
     // After a BitBlt from another memory DC that DeleteDC then deleted or
     // a StretchBlt from the DC itself at another size the first leaves
     // 87, after a BitBlt from a memory DC still there, a PatBlt, a BitBlt
@@ -4700,6 +4755,57 @@ fn laserjet_name(m: &mut Machine) -> u32 {
         .map(|c| u32::from_le_bytes(c.try_into().unwrap()))
         .collect();
     m.words(0xB40, &words)
+}
+
+/// A blit from the printer draws from a source of one value, which is no
+/// larger than the destination's size on the device, whatever source size
+/// is given: a page's size in MM_HIMETRIC, the largest values or the
+/// most negative, which made a source of gigabytes or overflowed. A
+/// program's have 16 bits (`coord`); the emulator's own callers' 32.
+#[test]
+fn blits_from_the_printer_take_any_source_size() {
+    let mut m = Machine::new("printer source size");
+    set_depth(&mut m, 16);
+    let printer = laserjet(&mut m);
+    let name = laserjet_name(&mut m);
+    let other = m.call("CreateDCA", &[0, name, 0, 0]);
+    let to = m.call("CreateCompatibleDC", &[0]);
+    let bitmap = m.call("CreateBitmap", &[64, 64, 1, 16, 0]);
+    m.call("SelectObject", &[to, bitmap]);
+    let (max, min) = (i32::MAX as u32, i32::MIN as u32);
+    let (page_w, page_h) = (21_590u32, -27_940i32 as u32);
+    // Into a bitmap, 1-bit zeros: its DC's text color, black. The page's
+    // height is positive here: a blit mirrored down fails into a bitmap.
+    for (ws, hs) in [(0x7FFF, 0x7FFF), (page_w, page_h.wrapping_neg())] {
+        m.call("PatBlt", &[to, 0, 0, 8, 8, 0x00FF_0062]);
+        let args = [to, 0, 0, 8, 8, printer, 0, 0, ws, hs, SRCCOPY];
+        assert_eq!(m.call("StretchBlt", &args), 1, "{ws:X} by {hs:X}");
+        assert_eq!(m.call("GetPixel", &[to, 1, 1]), 0, "{ws:X} by {hs:X}");
+    }
+    // Into the printer's own DC, white paper; into its other DC, black.
+    m.call("SetMapMode", &[printer, 3]);
+    let page = [printer, 0, 0, page_w, page_h, printer, 0, 0, page_w, page_h];
+    m.call("PatBlt", &[printer, 0, 0, page_w, page_h, 0x0000_0042]);
+    assert_eq!(m.call("StretchBlt", &[page.as_slice(), &[SRCCOPY]].concat()), 1);
+    m.call("SetMapMode", &[printer, 1]);
+    assert_eq!(m.call("GetPixel", &[printer, 100, 100]), 0xFF_FFFF);
+    let args = [to, 0, 0, 8, 8, printer, 0, 0, max, max, SRCCOPY];
+    assert_eq!(draw::stretch_blt(&mut m.cpu, &args), Some(1));
+    for (ws, hs) in [(max, max), (min, min), (min, max)] {
+        m.call("PatBlt", &[printer, 0, 0, 40, 40, 0x00FF_0062]);
+        let args = [printer, 0, 0, 40, 40, other, 0, 0, ws, hs, SRCCOPY];
+        let blit = draw::stretch_blt(&mut m.cpu, &args);
+        assert_eq!(blit, Some(1), "{ws:X} by {hs:X}");
+        assert_eq!(m.call("GetPixel", &[printer, 10, 10]), 0, "{ws:X} by {hs:X}");
+        m.call("PatBlt", &[printer, 0, 0, 40, 40, 0x0000_0042]);
+        let args = [printer, 0, 0, 40, 40, printer, 0, 0, ws, hs, SRCCOPY];
+        let blit = draw::stretch_blt(&mut m.cpu, &args);
+        assert_eq!(blit, Some(1), "{ws:X} by {hs:X}");
+        let paper = m.call("GetPixel", &[printer, 10, 10]);
+        assert_eq!(paper, 0xFF_FFFF, "{ws:X} by {hs:X}");
+    }
+    m.call("DeleteDC", &[other]);
+    m.call("DeleteDC", &[printer]);
 }
 
 /// Copies at their size mirrored both ways light the pixels Windows 98 SE

@@ -327,7 +327,7 @@ impl Player {
             }
             0x0F43 => {
                 if let Some((info, bits)) = self.dib(cpu, p, 11) {
-                    bitmap::stretch_di_bits(
+                    bitmap::play_di_bits(
                         cpu,
                         &[
                             hdc,
@@ -349,7 +349,7 @@ impl Player {
             }
             0x0B41 => {
                 if let Some((info, bits)) = self.dib(cpu, p, 10) {
-                    bitmap::stretch_di_bits(
+                    bitmap::play_di_bits(
                         cpu,
                         &[
                             hdc,
@@ -371,7 +371,7 @@ impl Player {
             }
             0x0940 => {
                 if let Some((info, bits)) = self.dib(cpu, p, 8) {
-                    bitmap::stretch_di_bits(
+                    bitmap::play_di_bits(
                         cpu,
                         &[
                             hdc,

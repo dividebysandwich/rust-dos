@@ -702,11 +702,11 @@ impl Player {
     /// (`bitmap::stretch_report`).
     fn dib_blit(&self, cpu: &mut Cpu, args: [u32; 13], blit: bool) -> Option<bool> {
         gdi(cpu).dc(self.hdc)?;
-        let leaves = bitmap::stretch_report(cpu, &args, false, blit);
+        let counts = bitmap::stretch_report(cpu, &args, false, blit);
         // Whether it drew, not the rows StretchDIBits gives back, which
         // are none for a record of no height.
         let drawn = bitmap::stretch_dib_done(cpu, &args, false, draw::Stretch::Gdi)?;
-        if drawn && leaves {
+        if bitmap::stretch_leaves(cpu, args[0], counts, drawn) {
             set_error(cpu, ERROR_INVALID_PARAMETER);
         }
         Some(drawn)

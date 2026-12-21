@@ -1569,6 +1569,18 @@ pub fn stretch_blt(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 ///
 /// Sizes negative the same way in the target and the source count as
 /// their sizes, but from a section (below).
+///
+/// The printer's blits follow two printers. The emulator's printer is a
+/// 24-bit colour device, so blits into it follow the colour Canon
+/// BJC-4000's answers (above). Blits from its DCs (`blit_marked`) follow
+/// the 1-bit HP LaserJet Series II: 1-bit zeros into a bitmap, white
+/// paper into its own DC and black into its others. Only the LaserJet's
+/// logs settle what those blits draw. The probe doesn't decode the
+/// Canon's raster, whose pages show it draws neither paper nor black
+/// there, and the Canon's blit stretched into a bitmap counts as a first
+/// stretch where the LaserJet's doesn't (fixtures/probe-enh-metafile/
+/// README.md, "From a printer's DC"). What a colour printer's DC gives a
+/// blit is open (#4792).
 fn blit_answer(
     cpu: &mut Cpu,
     hdst: u32,
@@ -1949,7 +1961,17 @@ fn blit_blank(
     };
     let (x0, y0) = ddc.to_device(dst[0], dst[1]);
     let (x1, y1) = ddc.to_device(dst[0].wrapping_add(dst[2]), dst[1].wrapping_add(dst[3]));
-    let (w, h) = (size.0.abs().max(1), size.1.abs().max(1));
+    // Every pixel of the source is the same, so it draws the same at any
+    // size: at most the destination's size on the device, and no larger
+    // than the device. The program's size is in its own logical units,
+    // which can be large (a printer's page in MM_HIMETRIC) or garbage.
+    let (dw, dh) = super::dc::device_size(cpu, &ddc);
+    let fit = |logical: i32, device: i32, most: i32| {
+        let n = logical.unsigned_abs().min(device.unsigned_abs());
+        n.min(most.max(1) as u32).max(1) as i32
+    };
+    let w = fit(size.0, x1.wrapping_sub(x0), dw);
+    let h = fit(size.1, y1.wrapping_sub(y0), dh);
     let mut surface = match color {
         Some(color) => {
             let mut s = Surface::memory(w, h, 24, Vec::new(), default_masks(24));

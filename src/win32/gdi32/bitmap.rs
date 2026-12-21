@@ -2136,11 +2136,11 @@ pub fn stretch_di_bits(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     for v in &mut args[1..5] {
         *v = *v as i16 as i32 as u32;
     }
-    let leaves = stretch_report(cpu, &args, true, false);
+    let counts = stretch_report(cpu, &args, true, false);
     let done = stretch(cpu, &args, false, draw::Stretch::Gdi, true)?;
     // Drawn at another size, it leaves error 87 where Windows 98 SE does
     // ("StretchDIBits at x 10, 32 wide").
-    if done.is_ok() && leaves {
+    if stretch_leaves(cpu, args[0], counts, done.is_ok()) {
         set_error(cpu, ERROR_INVALID_PARAMETER);
     }
     Some(match done {
@@ -2149,10 +2149,28 @@ pub fn stretch_di_bits(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     })
 }
 
+/// StretchDIBits as a Windows metafile's DIB record plays it: the call's
+/// work and the errors of bad arguments, but not the error 87 the call
+/// leaves after a stretch, and it doesn't use up the DC's first stretch.
+/// Neither was probed for PlayMetaFile (#4792).
+pub fn play_di_bits(cpu: &mut Cpu, args: &[u32; 13]) {
+    let _ = stretch(cpu, args, false, draw::Stretch::Gdi, true);
+}
+
+/// Whether a StretchDIBits call or a DIB record that `stretch_report`
+/// says `counts` leaves error 87, once it has `drawn`: if it drew, it
+/// uses up a memory DC's first stretch (`dc::first_stretch`), which
+/// leaves none. One that fails leaves the mark for the next.
+pub fn stretch_leaves(cpu: &mut Cpu, hdc: u32, counts: bool, drawn: bool) -> bool {
+    counts && drawn && !super::dc::first_stretch(cpu, hdc)
+}
+
 /// Whether StretchDIBits with `args`, the call's if `api` is set, else a
 /// DIB record's that copies with a source (a BITBLT or STRETCHBLT, `blit`)
 /// or draws its bits (a STRETCHDIBITS or SETDIBITSTODEVICE), leaves
-/// error 87 on Windows 98 SE, given that it draws. A printer leaves none
+/// error 87 on Windows 98 SE, given that it draws and isn't the DC's
+/// first, which `stretch_leaves` decides once it has drawn. It changes
+/// nothing. A printer leaves none
 /// (fixtures/probe-enh-metafile, results-printer-win98se-86box.txt,
 /// "printer API StretchDIBits" and the printer's records), and neither
 /// does one that draws where none of it shows.
@@ -2247,7 +2265,7 @@ pub fn stretch_report(cpu: &mut Cpu, args: &[u32; 13], api: bool, blit: bool) ->
             return false;
         }
     }
-    !super::dc::first_stretch(cpu, hdc as u32)
+    true
 }
 
 /// StretchDIBits, with a DIB of more than 8 bits a pixel stretched and
