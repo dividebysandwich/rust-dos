@@ -1004,8 +1004,9 @@ fn on_init(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
 fn on_ok(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
     task::start(cpu, task::MFC42, vec![EXCHANGE, cpu.ecx(), 1], 16)
 }
-// EndModalLoop records the result and posts a wakeup before USER32
-// posts its own. The handle stays attached until DoModal returns.
+// Two WM_NULL messages lead the dialog's queue on Windows 98 SE.
+// Their senders cannot be distinguished. The handle is still live
+// inside the callback and gone when DoModal returns.
 // See fixtures/probe-mfc42-end-dialog.
 const MODAL_LOOP: u32 = 0x08;
 const CONTINUE_MODAL: u32 = 0x10;

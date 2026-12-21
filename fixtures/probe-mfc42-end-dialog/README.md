@@ -1,7 +1,7 @@
 # Ending MFC42 modal dialogs
 
-The helper constructs six dialogs. It calls ordinal 2645 from
-OnInitDialog and from a posted Cancel command. The last two cases
+The helper constructs seven dialogs. It calls ordinal 2645 from
+OnInitDialog and from a posted Cancel command. Cases five and six
 use MFC42's own OnCancel and OnOK from the same command override.
 It checks stack balance, the handle lifetime, the last error after
 seeding 4242, the queued messages and the signed result of DoModal.
@@ -15,9 +15,14 @@ On Windows 98 SE with both the system MFC42 and 4.21.7022:
   posted command the flags are 0x18.
 - Ending the dialog clears bit 0x10 and stores the result. The
   window is still attached and live. The last error is zero.
-- Two WM_NULL messages lead the queue for that window. The helper
-  counts and removes just those messages before returning from
-  the callback. A result of zero still ends the dialog.
+- In the first six cases, two WM_NULL messages lead the queue for
+  that window. The helper counts and removes just those messages
+  before returning from the callback. It cannot distinguish their
+  senders. A result of zero still ends the dialog.
+- The last callback skips all queue checks (the initial null=0 is
+  a placeholder). The saved window handle is live and attached after
+  EndDialog in the callback. IsWindow returns false for that handle
+  after DoModal returns.
 - DoModal returns the supplied result, or 2 for Cancel and 1 for
   OK. The handle is detached, the flags are zero and the result
   field retains the value.

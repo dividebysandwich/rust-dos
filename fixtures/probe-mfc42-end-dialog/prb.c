@@ -3,7 +3,8 @@
 static HMODULE mfc, app;
 static HANDLE file;
 static DWORD object[256], methods[41], dlg[256], table[55];
-static DWORD ordinal, answer, at_init;
+static DWORD ordinal, answer, at_init, no_drain;
+static HWND saved;
 
 static void line(char *fmt, ...) {
   char text[512];
@@ -45,7 +46,7 @@ static void finish(DWORD *self) {
   int posted, nulls=0;
   if (self!=dlg || !IsWindow(h)) ExitProcess(4);
   for (i=0;i<24;i++) words[i]=self[i];
-  posted=PeekMessageA(&msg,h,0,0,PM_NOREMOVE);
+  posted=!no_drain && PeekMessageA(&msg,h,0,0,PM_NOREMOVE);
   line("before flags=%x result=%d null=%u",self[10],self[12],
        posted && !msg.message && !msg.wParam && !msg.lParam);
   SetLastError(4242);
@@ -61,6 +62,11 @@ static void finish(DWORD *self) {
   }
   last=GetLastError();
   if (before!=after) ExitProcess(5);
+  if (no_drain) {
+    saved=h;
+    line("no drain inside live=%u attached=%u",!!IsWindow(h),(HWND)self[8]==h);
+    return;
+  }
   posted=PeekMessageA(&msg,h,0,0,PM_NOREMOVE);
   line("after live=%u attached=%u last=%u queued=%u null=%u",
        !!IsWindow(h),(HWND)self[8]==h,last,!!posted,
@@ -112,6 +118,10 @@ static void check(DWORD which,DWORD value,DWORD during_init) {
     call modal
     mov result,eax
   }
+  if (no_drain) {
+    if (!saved) ExitProcess(11);
+    line("no drain returned live=%u",!!IsWindow(saved));
+  }
   line("result=%d detached=%u flags=%x saved=%d",result,!dlg[8],dlg[10],dlg[12]);
   __asm {
     lea ecx,dlg
@@ -130,6 +140,8 @@ static DWORD __fastcall init(DWORD *self) {
   check(2645,-12,0);
   check(4376,2,0);
   check(4853,1,0);
+  no_drain=1;
+  check(2645,73,0);
   line("done");
   return FALSE;
 }
