@@ -311,15 +311,13 @@ impl Vbe {
 }
 
 impl Vbe {
-    /// `save` with `memory` for the video memory: what a display
-    /// adapter that draws on the host has read back into a copy.
-    // A vector is what the state's writer takes.
-    #[allow(clippy::ptr_arg)]
-    pub fn save_with(&self, memory: &Vec<u8>, w: &mut crate::savestate::Writer) {
+    /// `save`, where `settle` puts what a display adapter that draws on
+    /// the host has drawn into the video memory's bytes as written in
+    /// the state, so that the memory itself doesn't change.
+    pub fn save_settled(&self, w: &mut crate::savestate::Writer, settle: impl FnOnce(&mut [u8])) {
         use crate::savestate::State;
-        debug_assert_eq!(memory.len(), self.vram.len());
         let Vbe {
-            vram: _,
+            vram,
             mode,
             lfb_base,
             lfb,
@@ -331,7 +329,9 @@ impl Vbe {
             host_xor: _,
             scan_xor: _,
         } = self;
-        memory.save(w);
+        vram.save(w);
+        let end = w.buf.len();
+        settle(&mut w.buf[end - vram.len()..end]);
         mode.map_or(0, |m| m.number).save(w);
         mode.map_or((0, 0, 0), |m| (m.width, m.height, m.bpp)).save(w);
         lfb_base.save(w);
@@ -343,7 +343,7 @@ impl Vbe {
 /// The mode is saved by its number, and found again among the modes.
 impl crate::savestate::State for Vbe {
     fn save(&self, w: &mut crate::savestate::Writer) {
-        self.save_with(&self.vram, w);
+        self.save_settled(w, |_| {});
     }
     fn load(&mut self, r: &mut crate::savestate::Reader) -> crate::savestate::Result<()> {
         let Vbe {

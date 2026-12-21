@@ -24,7 +24,13 @@ const ANSI_VERSION: u16 = 1;
 
 /// The machine's state, between batches.
 pub fn save(cpu: &Cpu) -> Vec<u8> {
-    let mut w = Writer::new();
+    save_into(cpu, Vec::new())
+}
+
+/// The same, written into `buf`'s memory (`Writer::reusing`): rewind
+/// gives it the memory of a state it is done with.
+pub fn save_into(cpu: &Cpu, buf: Vec<u8>) -> Vec<u8> {
+    let mut w = Writer::reusing(buf);
     write(cpu, &mut w);
     w.buf
 }

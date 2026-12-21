@@ -665,6 +665,11 @@ ThunkInitLS
 CreatePipe
 GetConsoleTitleA
 EnumCalendarInfoA
+ConvertThreadToFiber
+CreateFiber
+DeleteFiber
+SwitchToFiber
+FiberEndHandler
 
 DLL ADVAPI32.DLL
 InitializeSecurityDescriptor
@@ -2167,6 +2172,12 @@ GetFontLanguageInfo
 GetCharABCWidthsFloatA
 GetCharABCWidthsFloatW
 GetCharABCWidthsW
+GetEnhMetaFileA
+SetEnhMetaFileBits
+GetEnhMetaFileBits
+GetEnhMetaFileHeader
+PlayEnhMetaFile
+DeleteEnhMetaFile
 
 DLL OLE32.DLL
 CoInitialize
@@ -6008,6 +6019,53 @@ Object2_GetName
 Object2_SetClientData
 Object2_SetName
 Object2_GetAge
+Device_QueryInterface
+Device_AddRef
+Device_Release
+Device_Clone
+Device_AddDestroyCallback
+Device_DeleteDestroyCallback
+Device_SetAppData
+Device_GetAppData
+Device_SetName
+Device_GetName
+Device_GetClassName
+Device_Init
+Device_InitFromD3D
+Device_InitFromClipper
+Device_Update
+Device_AddUpdateCallback
+Device_DeleteUpdateCallback
+Device_SetBufferCount
+Device_GetBufferCount
+Device_SetDither
+Device_SetShades
+Device_SetQuality
+Device_SetTextureQuality
+Device_GetViewports
+Device_GetDither
+Device_GetShades
+Device_GetHeight
+Device_GetWidth
+Device_GetTrianglesDrawn
+Device_GetWireframeOptions
+Device_GetQuality
+Device_GetColorModel
+Device_GetTextureQuality
+Device_GetDirect3DDevice
+Device_InitFromD3D2
+Device_InitFromSurface
+Device_SetRenderMode
+Device_GetRenderMode
+Device_GetDirect3DDevice2
+Device_FindPreferredTextureFormat
+Device_RenderStateChange
+Device_LightStateChange
+Device_GetStateChangeOptions
+Device_SetStateChangeOptions
+Device_HandlePaint
+Device_HandleActivate
+Device3_InitFromSurface
 
 DLL RICHED32.DLL
 RichEditWndProc
@@ -6851,6 +6909,26 @@ CObArray_dtor
 CObArrayClass
 CreateCObArray
 DeleteCObArray
+AFX_CLASSINIT_ctor
+AfxInitExtensionModule
+CFile_ctor
+CFile_dtor
+CFile_Close
+CFile_Write
+CArchive_FillBuffer
+CArchive_ReadString
+DeleteFileException
+CRect_DeflateRect
+CObList_RemoveHead
+CWnd_GetCurrentMessage
+CObList_Find
+CObList_RemoveAt
+CDynLinkLibrary_ctor
+DynLinkClass
+CObArray_SetSize
+CObArray_SetAtGrow
+CDialog_EndDialog
+AfxTermExtensionModule
 
 MODULE KERNEL
 CallReturn16
@@ -8590,6 +8668,8 @@ wide 7168
 VARS D3DRM.DLL
 seed 4
 frame_owner 8
+device_owner 8
+texture_defaults 8
 
 VARS MFC42.DLL
 state 8192
@@ -8618,3 +8698,7 @@ CSyncObject_class 40
 CEvent_class 40
 CMenu_class 40
 CObArray_class 40
+DiskFileTables 336
+ArchiveExceptionTable 304
+CDynLinkLibrary_class 40
+DynLinkData 128

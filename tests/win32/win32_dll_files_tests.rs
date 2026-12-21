@@ -2544,6 +2544,300 @@ fn mfc42_restored_window_table_remains_shared_and_callable() {
     assert_eq!(run("mfc42_old_table", None, &[], exe), 7);
 }
 
+/// Registration returns its receiver and chains the descriptors in
+/// reverse order, keeping the previous descriptor intact.
+#[test]
+fn mfc42_class_initializers_prepend_runtime_classes_to_the_module() {
+    let exe = program(
+        &[(
+            "KERNEL32.DLL",
+            &["LoadLibraryA", "GetProcAddress", "ExitProcess"],
+        )],
+        b"MFC42.DLL\0First\0Second\0",
+        |a, l| {
+            let mut failed = a.create_label();
+            call(a, l.import("LoadLibraryA"), &[l.at(0)])?;
+            a.test(eax, eax)?;
+            a.jz(failed)?;
+            a.mov(edi, eax)?;
+            let resolve = |a: &mut CodeAssembler, ordinal: i32| {
+                a.push(ordinal)?;
+                a.push(edi)?;
+                a.call(l.import("GetProcAddress"))?;
+                a.test(eax, eax)?;
+                a.jz(failed)
+            };
+            resolve(a, 1168)?;
+            a.call(eax)?;
+            a.test(eax, eax)?;
+            a.jz(failed)?;
+            a.mov(esi, eax)?;
+            a.cmp(dword_ptr(esi + 32), 0)?;
+            a.jne(failed)?;
+            // An empty extension gets no class or factory list.
+            resolve(a, 1182)?;
+            for _ in 0..5 {
+                a.push(0)?;
+            }
+            a.mov(ebp, esp)?;
+            a.push(edi)?;
+            a.push(ebp)?;
+            a.call(eax)?;
+            a.cmp(esp, ebp)?;
+            a.jne(failed)?;
+            a.cmp(eax, 1)?;
+            a.jne(failed)?;
+            for offset in [12, 16] {
+                a.cmp(dword_ptr(ebp + offset), 0)?;
+                a.jne(failed)?;
+            }
+            a.add(esp, 20)?;
+            resolve(a, 266)?;
+            a.mov(ebx, eax)?;
+            for _ in 0..14 {
+                a.push(0)?;
+            }
+            a.mov(ebp, esp)?;
+            let records = [(0, 10, 48), (24, 16, 52)];
+            for (record, name, _) in records {
+                a.mov(dword_ptr(ebp + record), l.at(name) as i32)?;
+                a.mov(dword_ptr(ebp + record + 4), 4)?;
+                a.mov(dword_ptr(ebp + record + 8), 0xffff)?;
+            }
+            // Seed a real link so a missing write on the first insert
+            // cannot pass merely because the record started zeroed.
+            a.lea(eax, ptr(ebp + 24))?;
+            a.mov(dword_ptr(ebp + 20), eax)?;
+            for (record, _, receiver) in records {
+                a.mov(dword_ptr(ebp + receiver), -1)?;
+                a.lea(eax, ptr(ebp + record))?;
+                a.push(eax)?;
+                a.lea(ecx, ptr(ebp + receiver))?;
+                a.call(ebx)?;
+                a.lea(ecx, ptr(ebp + receiver))?;
+                a.cmp(eax, ecx)?;
+                a.jne(failed)?;
+                a.cmp(dword_ptr(ecx), -1)?;
+                a.jne(failed)?;
+                a.cmp(esp, ebp)?;
+                a.jne(failed)?;
+                a.lea(eax, ptr(ebp + record))?;
+                a.cmp(dword_ptr(esi + 32), eax)?;
+                a.jne(failed)?;
+                for (base, name, _) in records {
+                    let fields = [l.at(name) as i32, 4, 0xffff, 0, 0];
+                    for (index, value) in fields.into_iter().enumerate() {
+                        a.cmp(dword_ptr(ebp + base + index as i32 * 4), value)?;
+                        a.jne(failed)?;
+                    }
+                }
+                a.cmp(dword_ptr(ebp + 20), 0)?;
+                a.jne(failed)?;
+            }
+            a.cmp(dword_ptr(ebp + 44), ebp)?;
+            a.jne(failed)?;
+            // The extension takes both descriptors in order and keeps
+            // them on a second call despite the now empty module list.
+            resolve(a, 1182)?;
+            a.mov(ebx, eax)?;
+            for _ in 0..5 {
+                a.push(0)?;
+            }
+            a.mov(ebp, esp)?;
+            for _ in 0..2 {
+                a.push(edi)?;
+                a.push(ebp)?;
+                a.call(ebx)?;
+                a.cmp(esp, ebp)?;
+                a.jne(failed)?;
+                a.cmp(eax, 1)?;
+                a.jne(failed)?;
+                a.cmp(dword_ptr(ebp), 1)?;
+                a.jne(failed)?;
+                a.cmp(dword_ptr(ebp + 4), edi)?;
+                a.jne(failed)?;
+                a.cmp(dword_ptr(ebp + 8), edi)?;
+                a.jne(failed)?;
+                a.cmp(dword_ptr(ebp + 16), 0)?;
+                a.jne(failed)?;
+                a.cmp(dword_ptr(esi + 32), 0)?;
+                a.jne(failed)?;
+                a.lea(eax, ptr(ebp + 44))?;
+                a.cmp(dword_ptr(ebp + 12), eax)?;
+                a.jne(failed)?;
+                a.lea(ecx, ptr(ebp + 20))?;
+                a.cmp(dword_ptr(eax + 20), ecx)?;
+                a.jne(failed)?;
+                a.cmp(dword_ptr(ecx + 20), 0)?;
+                a.jne(failed)?;
+            }
+            a.push(37)?;
+            a.call(l.import("ExitProcess"))?;
+            a.set_label(&mut failed)?;
+            a.push(1)?;
+            a.call(l.import("ExitProcess"))
+        },
+    );
+    assert_eq!(run("mfc42_registration", None, &[], exe), 37);
+}
+
+#[test]
+fn mfc42_dynamic_libraries_prepend_and_keep_separate_resource_handles() {
+    let mut dll = Builder::dll(0x1000_0000, "RES.DLL");
+    dll.resource(10, 30101, 0x409, b"example");
+    // A popup with no controls, menu, class or title.
+    let mut dialog = [0u8; 24];
+    dialog[..4].copy_from_slice(&0x8000_0000u32.to_le_bytes());
+    dialog[14] = 80;
+    dialog[16] = 40;
+    dll.resource(5, 30102, 0x409, &dialog);
+    let dll = dll.build();
+    let exe = program(
+        &[
+            (
+                "KERNEL32.DLL",
+                &["LoadLibraryA", "GetProcAddress", "ExitProcess"],
+            ),
+            ("USER32.DLL", &["EndDialog"]),
+        ],
+        b"MFC42.DLL\0RES.DLL\0",
+        |a, l| {
+            let mut failed = a.create_label();
+            call(a, l.import("LoadLibraryA"), &[l.at(0)])?;
+            a.test(eax, eax)?;
+            a.jz(failed)?;
+            a.mov(edi, eax)?;
+            let resolve = |a: &mut CodeAssembler, ordinal: i32| {
+                a.push(ordinal)?;
+                a.push(edi)?;
+                a.call(l.import("GetProcAddress"))?;
+                a.test(eax, eax)?;
+                a.jz(failed)
+            };
+            resolve(a, 1168)?;
+            a.call(eax)?;
+            a.mov(esi, eax)?;
+            a.mov(ebx, dword_ptr(esi + 4168))?;
+            a.test(ebx, ebx)?;
+            a.jz(failed)?;
+            a.cmp(dword_ptr(esi + 4172), 60)?;
+            a.jne(failed)?;
+            a.cmp(dword_ptr(ebx + 32), edi)?;
+            a.jne(failed)?;
+            a.cmp(dword_ptr(ebx + 56), 1)?;
+            a.jne(failed)?;
+            a.cmp(dword_ptr(ebx + 60), 0)?;
+            a.jne(failed)?;
+            resolve(a, 1872)?;
+            a.cmp(dword_ptr(ebx + 40), eax)?;
+            a.jne(failed)?;
+            for system in [1, 0] {
+                // Storage for the receiver and its extension record.
+                a.sub(esp, 64)?;
+                for _ in 0..5 {
+                    a.push(0)?;
+                }
+                a.mov(ebp, esp)?;
+                resolve(a, 1182)?;
+                a.push(edi)?;
+                a.push(ebp)?;
+                a.call(eax)?;
+                call(a, l.import("LoadLibraryA"), &[l.at(10)])?;
+                a.test(eax, eax)?;
+                a.jz(failed)?;
+                a.mov(dword_ptr(ebp + 8), eax)?;
+                if system == 0 {
+                    resolve(a, 1870)?;
+                    a.mov(dword_ptr(ebp + 12), eax)?;
+                }
+                resolve(a, 342)?;
+                a.push(system)?;
+                a.push(ebp)?;
+                a.lea(ecx, ptr(ebp + 20))?;
+                a.call(eax)?;
+                a.cmp(esp, ebp)?;
+                a.jne(failed)?;
+                a.lea(ecx, ptr(ebp + 20))?;
+                a.cmp(eax, ecx)?;
+                a.jne(failed)?;
+                a.cmp(dword_ptr(esi + 4168), ecx)?;
+                a.jne(failed)?;
+                a.cmp(dword_ptr(ecx + 60), ebx)?;
+                a.jne(failed)?;
+                a.cmp(dword_ptr(ecx + 28), esi)?;
+                a.jne(failed)?;
+                for (offset, value) in [(4, 1), (20, 1), (44, 20), (52, 32), (56, system)] {
+                    a.cmp(dword_ptr(ecx + offset), value)?;
+                    a.jne(failed)?;
+                }
+                for (src, dst) in [(4, 32), (8, 36), (12, 40), (16, 48)] {
+                    a.mov(eax, dword_ptr(ebp + src))?;
+                    a.cmp(dword_ptr(ecx + dst), eax)?;
+                    a.jne(failed)?;
+                }
+                a.mov(eax, dword_ptr(ecx))?;
+                a.cmp(eax, dword_ptr(ebx))?;
+                a.jne(failed)?;
+                a.mov(ebx, ecx)?;
+                a.call(dword_ptr(eax))?;
+                a.push(eax)?;
+                resolve(a, 1828)?;
+                a.pop(edx)?;
+                a.cmp(eax, edx)?;
+                a.jne(failed)?;
+                resolve(a, 1146)?;
+                a.push(10)?;
+                a.push(30101)?;
+                a.call(eax)?;
+                a.cmp(eax, dword_ptr(ebp + 8))?;
+                a.jne(failed)?;
+            }
+
+            // DoModal must find the template in RES.DLL, even though
+            // the registered library's instance is a different DLL.
+            resolve(a, 324)?;
+            a.sub(esp, 320)?;
+            a.mov(esi, esp)?;
+            a.mov(ecx, esi)?;
+            a.push(0)?;
+            a.push(30102)?;
+            a.call(eax)?;
+            // Give the dialog a private table with an OnInitDialog
+            // that closes it. CALL leaves the override address on top.
+            a.mov(edx, dword_ptr(esi))?;
+            for offset in (0..53 * 4).step_by(4) {
+                a.mov(eax, dword_ptr(edx + offset))?;
+                a.mov(dword_ptr(esi + 96 + offset), eax)?;
+            }
+            a.lea(eax, ptr(esi + 96))?;
+            a.mov(dword_ptr(esi), eax)?;
+            let mut ready = a.create_label();
+            a.call(ready)?;
+            a.push(73)?;
+            a.push(dword_ptr(ecx + 32))?;
+            a.call(l.import("EndDialog"))?;
+            a.xor(eax, eax)?;
+            a.ret()?;
+            a.set_label(&mut ready)?;
+            a.pop(dword_ptr(eax + 49 * 4))?;
+            resolve(a, 2514)?;
+            a.mov(ecx, esi)?;
+            a.call(eax)?;
+            a.cmp(eax, 73)?;
+            a.jne(failed)?;
+            resolve(a, 641)?;
+            a.mov(ecx, esi)?;
+            a.call(eax)?;
+            a.push(39)?;
+            a.call(l.import("ExitProcess"))?;
+            a.set_label(&mut failed)?;
+            a.push(1)?;
+            a.call(l.import("ExitProcess"))
+        },
+    );
+    assert_eq!(run("mfc42_dynlink", None, &[("RES.DLL", &dll)], exe), 39);
+}
+
 /// CObArray initializes an empty collection over nonzero storage.
 /// Runtime creation must give the same vtable as the constructor.
 #[test]
@@ -2560,6 +2854,7 @@ fn mfc42_object_array_constructs_empty_and_shares_its_runtime_class() {
             a.test(eax, eax)?;
             a.jz(failed)?;
             a.mov(edi, eax)?;
+            a.push(0)?; // Save the first backing address above the array.
             for _ in 0..5 {
                 a.push(-1)?;
             }
@@ -2627,6 +2922,85 @@ fn mfc42_object_array_constructs_empty_and_shares_its_runtime_class() {
                 }
                 a.push(1)?;
                 a.call(dword_ptr(esi + 4))?;
+            }
+            // A shrink followed by growth must clear the old second
+            // pointer. Growth past capacity preserves the first one.
+            resolve(a, 6141)?;
+            a.mov(ebx, eax)?;
+            for (size, grow, cap, step) in [
+                (0, -1, 0, 0),
+                (2, -1, 2, 0),
+                (1, 7, 2, 7),
+                (2, -1, 2, 7),
+                (3, -1, 9, 7),
+                (0, -1, 0, 7),
+            ] {
+                a.push(grow)?;
+                a.push(size)?;
+                a.mov(ecx, ebp)?;
+                a.call(ebx)?;
+                a.cmp(esp, ebp)?;
+                a.jne(failed)?;
+                for (offset, value) in [(8, size), (12, cap), (16, step)] {
+                    a.cmp(dword_ptr(ebp + offset), value)?;
+                    a.jne(failed)?;
+                }
+                a.mov(edx, dword_ptr(ebp + 4))?;
+                a.test(edx, edx)?;
+                if size == 0 {
+                    a.jnz(failed)?;
+                    continue;
+                }
+                a.jz(failed)?;
+                if size == 2 && step == 0 {
+                    a.mov(dword_ptr(ebp + 20), edx)?;
+                    a.cmp(dword_ptr(edx), 0)?;
+                    a.jne(failed)?;
+                    a.mov(dword_ptr(edx), ebp)?;
+                    a.mov(dword_ptr(edx + 4), ebp)?;
+                } else {
+                    a.cmp(dword_ptr(edx), ebp)?;
+                    a.jne(failed)?;
+                    if size == 2 {
+                        a.cmp(edx, dword_ptr(ebp + 20))?;
+                        a.jne(failed)?;
+                    }
+                    if size >= 2 {
+                        a.cmp(dword_ptr(edx + 4), 0)?;
+                        a.jne(failed)?;
+                    }
+                }
+            }
+            // The cleared array still has a growth step of seven.
+            // Grow over a gap, extend with null, then replace in place.
+            resolve(a, 5859)?;
+            a.mov(ebx, eax)?;
+            for (index, size, capacity) in [(3, 4, 4), (4, 5, 11), (0, 5, 11)] {
+                if index == 4 {
+                    a.push(0)?;
+                } else {
+                    a.push(ebp)?;
+                }
+                a.push(index)?;
+                a.mov(ecx, ebp)?;
+                a.call(ebx)?;
+                a.cmp(esp, ebp)?;
+                a.jne(failed)?;
+                for (offset, value) in [(8, size), (12, capacity), (16, 7)] {
+                    a.cmp(dword_ptr(ebp + offset), value)?;
+                    a.jne(failed)?;
+                }
+                a.mov(edx, dword_ptr(ebp + 4))?;
+                a.test(edx, edx)?;
+                a.jz(failed)?;
+                for i in 0..size {
+                    if i == 3 || (index == 0 && i == 0) {
+                        a.cmp(dword_ptr(edx + 4 * i), ebp)?;
+                    } else {
+                        a.cmp(dword_ptr(edx + 4 * i), 0)?;
+                    }
+                    a.jne(failed)?;
+                }
             }
             resolve(a, 713)?;
             a.mov(ecx, ebp)?;
@@ -3018,6 +3392,84 @@ fn d3drm_second_interface_can_reacquire_the_released_first() {
         },
     );
     assert_eq!(run("d3drm_identity", None, &[], exe), 63);
+}
+
+// See fixtures/probe-d3drm-defaults. LEGO Island starts with 32
+// shades. Windows also accepts zero for either default.
+#[test]
+fn d3drm_texture_defaults_accept_zero_and_island_shade_count() {
+    let mut data = [0u8; 36];
+    data[..16].copy_from_slice(&[
+        0xc8, 0xec, 0x16, 0x45, 0x20, 0x8f, 0xd0, 0x11, 0x9b, 0x6d, 0, 0, 0xc0, 0x78, 0x1b, 0xc3,
+    ]);
+    data[24..34].copy_from_slice(b"D3DRM.DLL\0");
+    let exe = program(
+        &[
+            ("D3DRM.DLL", &["Direct3DRMCreate"]),
+            ("KERNEL32.DLL", &["GetModuleHandleA", "ExitProcess"]),
+        ],
+        &data,
+        |a, l| {
+            let mut done = a.create_label();
+            a.xor(ebx, ebx)?;
+            // Read the mapped PE32 BaseOfData. The defaults follow
+            // three eight-byte slots for the seed and two owners.
+            call(a, l.import("GetModuleHandleA"), &[l.at(24)])?;
+            a.mov(edx, dword_ptr(eax + 0x3c))?;
+            a.mov(ebp, dword_ptr(eax + edx + 24 + 24))?;
+            a.add(ebp, eax)?;
+            let verify = |a: &mut CodeAssembler, colors: i32, shades: i32| {
+                a.cmp(dword_ptr(ebp + 24), colors ^ 8)?;
+                a.jne(done)?;
+                a.cmp(dword_ptr(ebp + 28), shades ^ 16)?;
+                a.jne(done)
+            };
+            call(a, l.import("Direct3DRMCreate"), &[l.at(16)])?;
+            a.mov(esi, dword_ptr(l.at(16) as u64))?;
+            a.mov(edx, dword_ptr(esi))?;
+            a.push(l.at(20) as i32)?;
+            a.push(l.at(0) as i32)?; // IID_IDirect3DRM2
+            a.push(esi)?;
+            a.call(dword_ptr(edx))?;
+            a.test(eax, eax)?;
+            a.jnz(done)?;
+            a.mov(edi, dword_ptr(l.at(20) as u64))?;
+            verify(a, 8, 16)?;
+            for (root, slot, value, colors, shades) in [
+                (esi, 29, 32, 8, 32),
+                (edi, 28, 0, 0, 32),
+                (esi, 29, 0, 0, 0),
+                (edi, 28, 512, 512, 0),
+                (edi, 29, 33, 512, 33),
+            ] {
+                a.push(value)?;
+                a.push(root)?;
+                a.mov(edx, dword_ptr(root))?;
+                a.call(dword_ptr(edx + slot * 4))?;
+                a.test(eax, eax)?;
+                a.jnz(done)?;
+                verify(a, colors, shades)?;
+            }
+            for root in [edi, esi] {
+                a.push(root)?;
+                a.mov(edx, dword_ptr(root))?;
+                a.call(dword_ptr(edx + 8))?;
+            }
+            call(a, l.import("Direct3DRMCreate"), &[l.at(16)])?;
+            a.test(eax, eax)?;
+            a.jnz(done)?;
+            verify(a, 512, 33)?;
+            a.mov(esi, dword_ptr(l.at(16) as u64))?;
+            a.push(esi)?;
+            a.mov(edx, dword_ptr(esi))?;
+            a.call(dword_ptr(edx + 8))?;
+            a.inc(ebx)?;
+            a.set_label(&mut done)?;
+            a.push(ebx)?;
+            a.call(l.import("ExitProcess"))
+        },
+    );
+    assert_eq!(run("d3drm_defaults", None, &[], exe), 1);
 }
 
 // Windows 98 SE, fixtures/probe-d3drm-frames. The parent owns a

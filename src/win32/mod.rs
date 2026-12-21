@@ -120,6 +120,7 @@ mod vmmheap;
 mod vxdldr;
 pub(crate) mod vfw;
 mod wing32;
+pub(crate) use wing32::stretch_blt as wing_stretch_blt;
 mod wininet;
 pub(crate) mod winmm;
 mod winspool;
@@ -445,6 +446,12 @@ pub struct Process {
     exception_filter: u32,
     /// The stack the program's header asks for, which threads get.
     stack_reserve: u32,
+    /// The PE's default commit and the process's suspended fibers.
+    fiber_commit: crate::savestate::Since<216, u32>,
+    fibers: crate::savestate::Since<
+        216,
+        std::collections::BTreeMap<u32, kernel32::fibers::Suspended>,
+    >,
     /// TLS slots in use, a bit each.
     tls_used: u128,
     /// The environment, as "NAME=value" strings: DOS's when it started.
@@ -2328,7 +2335,16 @@ pub(crate) fn create_process_from(
     process.priority_class = 0x20;
     process.startup = startup;
     let return_address = stub_tables::fixed_address(0, kernel32::PROCESS_RETURN);
-    let esp = loaded.stack_top - 4;
+    // Windows 98 SE enters a PE program with ESP 452 bytes below the
+    // stack base. Keep our return address at ESP. Without that room,
+    // Comanche Gold writes across the top into a DirectDraw object.
+    // See fixtures/probe-win98-entry-stack.
+    let entry_size = if !win16 && version::current(cpu) == version::WindowsVersion::Win98Se {
+        452
+    } else {
+        4
+    };
+    let esp = loaded.stack_top - entry_size;
     process.memory.write_32(&mut cpu.bus, esp, return_address);
     cpu.bus.log_string(&format!(
         "[W32] Started {} at {:08X}, image at {:08X}, {} KB of memory left",
@@ -3152,6 +3168,8 @@ crate::state_fields!(Process {
     tls_template,
     exception_filter,
     stack_reserve,
+    fiber_commit,
+    fibers,
     tls_used,
     environment,
     heap,

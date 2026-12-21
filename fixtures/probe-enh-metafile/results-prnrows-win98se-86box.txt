@@ -1,0 +1,50 @@
+GetVersion C0000A04, printer "Probe printer"
+prnrows mono blank page: bytes 47 sum 6E52D9E8
+prnrows mono StretchBlt 4x6: 4, bytes 105 sum A027A195
+prnrows mono StretchBlt 4x4: 5, bytes 93 sum 72BB7741
+prnrows mono StretchBlt 5x5: 5, bytes 104 sum C278A7EC
+prnrows mono StretchBlt 3x5: 5, bytes 99 sum 9DAE1850
+prnrows mono StretchBlt 5x6: 0, bytes 111 sum 568A0E79
+prnrows mono StretchBlt 3x4: 5, bytes 93 sum 3F815745
+prnrows mono StretchBlt 5x4: 5, bytes 97 sum 3C6379D9
+prnrows mono StretchBlt 3x6: 4, bytes 105 sum 836AA51B
+prnrows mono StretchBlt 4x7: 1, bytes 111 sum E6C8937F
+prnrows mono StretchBlt 6x5: 1, bytes 104 sum 36D44FAC
+prnrows mono StretchBlt 4x5: 0, bytes 99 sum 5918782B
+prnrows mono StretchBlt 8x9: 1, bytes 132 sum B701583C
+prnrows mono StretchBlt -4x6: 1, bytes 111 sum 9C439979
+prnrows mono BitBlt 4x5: 0, bytes 99 sum 5918782B
+prnrows mono BitBlt 7x9: 0, bytes 132 sum ABE8524C
+prnrows screen-format blank page: bytes 47 sum 6E52D9E8
+prnrows screen-format StretchBlt 4x6: 4, bytes 105 sum A027A195
+prnrows screen-format StretchBlt 4x4: 5, bytes 93 sum 72BB7741
+prnrows screen-format StretchBlt 5x5: 5, bytes 104 sum C278A7EC
+prnrows screen-format StretchBlt 3x5: 5, bytes 99 sum 9DAE1850
+prnrows screen-format StretchBlt 5x6: 0, bytes 111 sum 568A0E79
+prnrows screen-format StretchBlt 3x4: 5, bytes 93 sum 3F815745
+prnrows screen-format StretchBlt 5x4: 5, bytes 97 sum 3C6379D9
+prnrows screen-format StretchBlt 3x6: 4, bytes 105 sum 836AA51B
+prnrows screen-format StretchBlt 4x7: 1, bytes 111 sum E6C8937F
+prnrows screen-format StretchBlt 6x5: 1, bytes 104 sum 36D44FAC
+prnrows screen-format StretchBlt 4x5: 0, bytes 99 sum 5918782B
+prnrows screen-format StretchBlt 8x9: 1, bytes 132 sum B701583C
+prnrows screen-format StretchBlt -4x6: 1, bytes 111 sum 9C439979
+prnrows screen-format BitBlt 4x5: 0, bytes 99 sum 5918782B
+prnrows screen-format BitBlt 7x9: 0, bytes 132 sum ABE8524C
+prnrows 8-bit section blank page: bytes 47 sum 6E52D9E8
+prnrows 8-bit section StretchBlt 4x6: 5, bytes 105 sum A027A195
+prnrows 8-bit section StretchBlt 4x4: 5, bytes 93 sum 72BB7741
+prnrows 8-bit section StretchBlt 5x5: 5, bytes 104 sum C278A7EC
+prnrows 8-bit section StretchBlt 3x5: 5, bytes 99 sum 9DAE1850
+prnrows 8-bit section StretchBlt 5x6: 5, bytes 111 sum 568A0E79
+prnrows 8-bit section StretchBlt 3x4: 5, bytes 93 sum 3F815745
+prnrows 8-bit section StretchBlt 5x4: 5, bytes 97 sum 3C6379D9
+prnrows 8-bit section StretchBlt 3x6: 5, bytes 105 sum 836AA51B
+prnrows 8-bit section StretchBlt 4x7: 5, bytes 111 sum E6C8937F
+prnrows 8-bit section StretchBlt 6x5: 5, bytes 104 sum 36D44FAC
+prnrows 8-bit section StretchBlt 4x5: 5, bytes 99 sum 5918782B
+prnrows 8-bit section StretchBlt 8x9: 5, bytes 132 sum B701583C
+prnrows 8-bit section StretchBlt -4x6: 1, bytes 111 sum 9C439979
+prnrows 8-bit section BitBlt 4x5: 5, bytes 99 sum 5918782B
+prnrows 8-bit section BitBlt 7x9: 9, bytes 132 sum ABE8524C
+done

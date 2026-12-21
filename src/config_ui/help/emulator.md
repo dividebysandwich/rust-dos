@@ -699,7 +699,17 @@ hold Alt+F11 again to go further back.
 # Rewind memory {#rewind-memory}
 
 How much memory rewind may take. More memory rewinds further back. The
-default **256 MB** is plenty for most games.
+default **256 MB** is plenty for most games. A Windows game with a 3D
+card can need more than one state takes: rewind then says so when it is
+turned on, and keeps no states until this is raised.
+
+# Rewind interval {#rewind-interval}
+
+How much of the game passes between the states rewind keeps (**2 s** by
+default). Taking a state is a short pause for the emulator, longer the
+more memory the machine has. If a large game stutters every moment with
+rewind on, a longer interval makes the pauses rarer, and rewind goes
+back in longer steps.
 
 # Capture folder {#capture-dir}
 

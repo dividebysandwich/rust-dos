@@ -245,6 +245,16 @@ fn printer_of(cpu: &Cpu, hdc: u32) -> Option<Printing> {
     cpu.bus.win32.gdi.dc(hdc)?.print.0.clone()
 }
 
+/// Whether the printer DC `hdc` has a page started (StartPage).
+pub(super) fn on_page(cpu: &Cpu, hdc: u32) -> bool {
+    printer_of(cpu, hdc).is_some_and(|p| p.page)
+}
+
+/// Whether `hdc` is the printer's information context (CreateIC).
+pub(super) fn is_info(cpu: &Cpu, hdc: u32) -> bool {
+    printer_of(cpu, hdc).is_some_and(|p| p.info)
+}
+
 /// Change the DC's printer with `f`.
 fn change<T>(cpu: &mut Cpu, hdc: u32, f: impl FnOnce(&mut Printing) -> T) -> Option<T> {
     gdi(cpu).dc_mut(hdc)?.print.0.as_mut().map(f)

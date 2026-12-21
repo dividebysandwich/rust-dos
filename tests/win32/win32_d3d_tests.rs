@@ -551,6 +551,68 @@ fn start_in(
     c.com(a, l, DD, DD_SET_DISPLAY_MODE, args)
 }
 
+// The Trio64 run in fixtures/probe-d3d-surface-device shows
+// E_NOINTERFACE rather than E_OUTOFMEMORY on the primary adapter.
+#[test]
+fn a_surface_on_an_adapter_without_a_hal_clears_the_failed_query() {
+    let mut d = data();
+    target_desc(&mut d, DESC, 108, 64, 64);
+    put32(&mut d, DEVICE1, 1);
+    let (exe, data) = program(&[USER32, DDRAW], &d, |a, l| {
+        let mut c = Calls { next: 0 };
+        start(a, l, &mut c, false, false)?;
+        let args = [Arg::At(DESC), Arg::At(TARGET), Arg::I(0)];
+        c.com(a, l, DD, DD_CREATE_SURFACE, &args)?;
+        let args = [Arg::At(IID_HAL), Arg::At(DEVICE1)];
+        c.com(a, l, TARGET, QUERY_INTERFACE, &args)?;
+        finish(a, l)
+    });
+    // The Voodoo2 is an add-on. DirectDrawCreate here asks for
+    // the primary display, which has no HAL.
+    let mut cpu = machine_with("surface_no_hal", Some(Board::Voodoo2), exe);
+    run_until_done(&mut cpu, data);
+    assert_eq!(&results(&cpu, data, 6)[4..], &[0, 0x8000_4002]);
+    assert_eq!(peek(&cpu, data + DEVICE1), 0);
+}
+
+// On Windows 98 SE the HAL device queried on Surface1 shares its
+// count and cannot be upgraded to Device2 (#4465). See
+// fixtures/probe-d3d-surface-device.
+#[test]
+fn a_surface_device_counts_on_the_surface_and_refuses_device2() {
+    const IID_DEVICE2: u32 = 0x190;
+    let mut d = data();
+    put32(&mut d, DEVICE, 1);
+    guid(
+        &mut d,
+        IID_DEVICE2,
+        0x9328_1501,
+        0x8CF8,
+        0x11D0,
+        [0x89, 0xAB, 0x00, 0xA0, 0xC9, 0x05, 0x41, 0x29],
+    );
+    target_desc(&mut d, DESC, 108, 64, 64);
+    let (exe, data) = program(&[USER32, DDRAW], &d, |a, l| {
+        let mut c = Calls { next: 0 };
+        start(a, l, &mut c, false, false)?;
+        let args = [Arg::At(DESC), Arg::At(TARGET), Arg::I(0)];
+        c.com(a, l, DD, DD_CREATE_SURFACE, &args)?;
+        let args = [Arg::At(IID_HAL), Arg::At(DEVICE1)];
+        c.com(a, l, TARGET, QUERY_INTERFACE, &args)?;
+        let args = [Arg::At(IID_DEVICE2), Arg::At(DEVICE)];
+        c.com(a, l, DEVICE1, QUERY_INTERFACE, &args)?;
+        c.com(a, l, DEVICE1, 1, &[])?;
+        c.com(a, l, TARGET, 2, &[])?;
+        c.com(a, l, DEVICE1, 2, &[])?;
+        c.com(a, l, DEVICE1, 2, &[])?;
+        finish(a, l)
+    });
+    let mut cpu = machine("surface_device", exe);
+    run_until_done(&mut cpu, data);
+    assert_eq!(&results(&cpu, data, 11)[4..], &[0, 0, 0x8007_0057, 3, 2, 1, 0]);
+    assert_eq!(peek(&cpu, data + DEVICE), 0);
+}
+
 /// Direct3D 7: a device on a 64x64 surface, three vertices with normals
 /// put through the transform and a directional light by
 /// ProcessVertices into a buffer of screen vertices, which DrawPrimitiveVB
@@ -6127,4 +6189,133 @@ fn the_rgb_device_biases_depth() {
     let p = draw_rgb_scene("rgb_zbias", scene, 0);
     assert_rgb(&p, 16, 30, [255, 0, 0], 0);
     assert_rgb(&p, 48, 30, [0, 255, 0], 0);
+}
+
+const WRAPPER: u32 = 0x48;
+const VIEW1: u32 = 0x50;
+const IID_VIEW1: u32 = 0x1a0;
+
+fn retained_program(
+    calls: impl FnOnce(&mut CodeAssembler, &Layout, &mut Calls) -> Result<(), IcedError>,
+) -> (Vec<u8>, u32) {
+    const ROOT: u32 = 0x40;
+    const ROOT2: u32 = 0x44;
+    const IID_ROOT2: u32 = 0x190;
+    let mut d = data();
+    guid(
+        &mut d,
+        IID_ROOT2,
+        0x4516_ecc8,
+        0x8f20,
+        0x11d0,
+        [0x9b, 0x6d, 0, 0, 0xc0, 0x78, 0x1b, 0xc3],
+    );
+    guid(
+        &mut d,
+        IID_VIEW1,
+        0xe9e1_9280,
+        0x6e05,
+        0x11cf,
+        [0xac, 0x4a, 0, 0, 0xc0, 0x38, 0x25, 0xa1],
+    );
+    rgb_guid(&mut d, CARD_GUID);
+    target_desc(&mut d, DESC, 108, 160, 80);
+    let caps = DDSCAPS_OFFSCREENPLAIN | DDSCAPS_3DDEVICE | DDSCAPS_SYSTEMMEMORY;
+    put32(&mut d, DESC + 0x68, caps);
+    let imports = [USER32, DDRAW, ("D3DRM.DLL", &["Direct3DRMCreate"][..])];
+    program(&imports, &d, |a, l| {
+        let mut c = Calls { next: 0 };
+        start(a, l, &mut c, false, false)?;
+        c.api(a, l, 3, &[Arg::At(ROOT)])?;
+        let args = [Arg::At(IID_ROOT2), Arg::At(ROOT2)];
+        c.com(a, l, ROOT, QUERY_INTERFACE, &args)?;
+        let args = [Arg::At(IID_D3D2), Arg::At(D3D)];
+        c.com(a, l, DD, QUERY_INTERFACE, &args)?;
+        let args = [Arg::At(DESC), Arg::At(TARGET), Arg::I(0)];
+        c.com(a, l, DD, DD_CREATE_SURFACE, &args)?;
+        let args = [Arg::At(CARD_GUID), Arg::Val(TARGET), Arg::At(DEVICE)];
+        c.com(a, l, D3D, D3D2_CREATE_DEVICE, &args)?;
+        let args = [Arg::Val(D3D), Arg::Val(DEVICE), Arg::At(WRAPPER)];
+        c.com(a, l, ROOT2, 16, &args)?;
+        calls(a, l, &mut c)?;
+        finish(a, l)
+    })
+}
+
+// Windows 98 SE, fixtures/probe-d3drm-device. The wrapper keeps the
+// immediate device alive after the caller releases its own reference.
+#[test]
+fn retained_device_keeps_the_immediate_device_and_reports_target_size() {
+    const RETURNED: u32 = 0x4c;
+    let (exe, base) = retained_program(|a, l, c| {
+        c.com(a, l, DEVICE, 2, &[])?;
+        c.com(a, l, WRAPPER, 27, &[])?;
+        c.com(a, l, WRAPPER, 26, &[])?;
+        c.com(a, l, WRAPPER, 38, &[Arg::At(RETURNED)])?;
+        c.com(a, l, WRAPPER, 2, &[])?;
+        c.com(a, l, RETURNED, 2, &[])?;
+        Ok(())
+    });
+    let mut cpu = machine("retained_device", exe);
+    run_until_done(&mut cpu, base);
+    let r = results(&cpu, base, 16);
+    assert_eq!(&r[1..10], &[0; 9], "{r:X?}");
+    assert_eq!(&r[10..], &[2, 160, 80, 0, 0, 0]);
+    assert_eq!(peek(&cpu, base + DEVICE), peek(&cpu, base + RETURNED));
+}
+
+// Windows 98 SE, fixtures/probe-d3drm-quality. A second view sees
+// the same settings, even after the first view is released.
+#[test]
+fn retained_quality_survives_a_restore_and_a_failed_shade_change() {
+    use rust_dos::exec::{ExecHook, StopReason};
+    use rust_dos::savestate::machine as snapshot;
+
+    const MARKER: u32 = 0x514c_5459;
+    struct BeforeRead;
+    impl ExecHook for BeforeRead {
+        fn before_exec(&mut self, cpu: &Cpu, _: usize, _: &[u8]) -> bool {
+            cpu.edi() == MARKER
+        }
+    }
+
+    let (exe, base) = retained_program(|a, l, c| {
+        let args = [Arg::At(IID_VIEW1), Arg::At(VIEW1)];
+        c.com(a, l, WRAPPER, QUERY_INTERFACE, &args)?;
+        for getter in [24, 25, 30, 32] {
+            c.com(a, l, VIEW1, getter, &[])?;
+        }
+        for (setter, value) in [(21, 0x89), (20, 64), (19, 2), (22, 1)] {
+            c.com(a, l, WRAPPER, setter, &[Arg::I(value)])?;
+        }
+        c.com(a, l, WRAPPER, 2, &[])?;
+        a.mov(edi, MARKER)?;
+        a.xor(edi, edi)?;
+        c.com(a, l, VIEW1, 20, &[Arg::I(63)])?;
+        for getter in [24, 25, 30, 32] {
+            c.com(a, l, VIEW1, getter, &[])?;
+        }
+        c.com(a, l, VIEW1, 22, &[Arg::I(6)])?;
+        c.com(a, l, VIEW1, 32, &[])?;
+        c.com(a, l, VIEW1, 2, &[])
+    });
+    let mut cpu = machine("retained_quality", exe);
+    let mut restored = false;
+    for _ in 0..400 {
+        cpu.bus.start_batch(cpu.bus.clock.icount + 100_000);
+        if matches!(run_batch(&mut cpu, &mut BeforeRead, true), StopReason::Paused) {
+            let bytes = snapshot::save(&cpu);
+            snapshot::load(&mut cpu, &bytes).unwrap();
+            restored = true;
+            break;
+        }
+    }
+    assert!(restored, "the setter sequence did not finish");
+    run_until_done(&mut cpu, base);
+    let r = results(&cpu, base, 28);
+    assert_eq!(&r[1..11], &[0; 10], "{r:X?}");
+    assert_eq!(&r[11..15], &[1, 32, 0x88, 0]);
+    assert_eq!(&r[15..20], &[0, 0, 0, 0, 1]);
+    assert_eq!(&r[20..25], &[0x8876_0316, 2, 64, 0x89, 1]);
+    assert_eq!(&r[25..], &[0x8876_0316, 6, 0]);
 }
