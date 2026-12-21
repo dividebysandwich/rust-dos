@@ -510,7 +510,10 @@ on a virtual LAN room, and works as Windows 98 SE's does: blocking and
 nonblocking calls, `select`, `WSAAsyncSelect`, connected datagram
 sockets, broadcasts, datagrams up to 65,507 bytes, and the loopback
 address. Host or join a room before starting the game's network
-session. With no room selected, `socket` fails with `WSAENETDOWN`.
+session. Local sockets can open without a room. Space Empires IV Gold
+can also open unconnected IPv4 stream sockets and register for window
+notifications at startup, so it can reach its single-player menu.
+
 There is no host network bridge, Internet route, DNS resolver, or TCP
 transport. The virtual interface assigns its own private address in
 10.0.0.0/8. In repeatable two-instance runs, give each a different last
