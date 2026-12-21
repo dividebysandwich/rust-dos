@@ -5,7 +5,9 @@ and destructor (812) on its own CUIntArray. It checks the receiver
 returned by the constructor and stack balance for each call. The
 first virtual method returns the descriptor exported at 1943. Its
 base is CObject. Unlike CObArray it has no factory. The helper also
-calls IsKindOf on the array, its base and an unrelated class.
+calls IsKindOf on the array, its base and an unrelated class. While
+both array types are live, it checks that their tables are distinct
+and return descriptors 1943 for CUIntArray and 1870 for CObArray.
 
 On both runtimes the array has five words. Construction installs
 the table and zeroes the data pointer, size, capacity and growth
@@ -14,7 +16,10 @@ entries, even after shrinking and regrowing within capacity. The
 driver stores values above 65535 so a shorter element would lose
 data. After shrinking from 100 to 3, size 101 gives capacity 104.
 Growing from 9200 to 9201 gives capacity 10224. The fixed step
-survives a clear with growth argument -1.
+survives a clear with growth argument -1. The checks cover the
+nonnegative counts shown in the transcripts, growth arguments of
+-1 or nonnegative values and successful allocations. Invalid sizes,
+arithmetic overflow and allocation failure remain unverified.
 
 The destructor leaves the four data words intact and replaces the
 table with the same one as a destroyed CObArray. Allocation checks

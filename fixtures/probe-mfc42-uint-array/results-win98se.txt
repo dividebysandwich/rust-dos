@@ -24,6 +24,7 @@ size=128 step=0 capacity=128 data=new errors=0 table=1
 growth control=1 reused=1
 size=0 step=0 capacity=0 data=null errors=0 table=1
 clear control=1 reused=1
+live arrays: distinct tables, uint=1943 object=1870
 same final table as CObArray=1
 size=64 step=3 capacity=64 data=new errors=0 table=1
 dtor control=1 reused=1 final table=1

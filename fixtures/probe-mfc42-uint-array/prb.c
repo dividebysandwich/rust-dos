@@ -179,6 +179,9 @@ void start(void) {
   invoke(fn(812),obj);
   final_table=obj[0];
   invoke(fn(414),ref);
+  if (second[0]==ref[0] || invoke(*(DWORD *)second[0],second)!=fn(1943) ||
+      invoke(*(DWORD *)ref[0],ref)!=fn(1870)) ExitProcess(9);
+  line("live arrays: distinct tables, uint=1943 object=1870");
   invoke(fn(713),ref);
   line("same final table as CObArray=%d",obj[0]==ref[0]);
   resize(second,64,3);
