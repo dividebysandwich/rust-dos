@@ -389,6 +389,7 @@ const BY_ORDINAL_ONLY: &[(&str, &str, u16)] = &[
     ("MFC42.DLL", "CWinApp_Run", 5714),
     ("MFC42.DLL", "CDC_SelectPen", 5788),
     ("MFC42.DLL", "CObArray_SetAtGrow", 5859),
+    ("MFC42.DLL", "CDialog_EndDialog", 2645),
     ("MFC42.DLL", "CDC_SetBkMode", 5875),
     ("MFC42.DLL", "CWnd_SetFocus", 5981),
     ("MFC42.DLL", "CWinApp_SetRegistryKey", 6117),

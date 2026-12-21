@@ -6900,6 +6900,7 @@ CDynLinkLibrary_ctor
 DynLinkClass
 CObArray_SetSize
 CObArray_SetAtGrow
+CDialog_EndDialog
 
 MODULE KERNEL
 CallReturn16
