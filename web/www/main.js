@@ -1765,6 +1765,11 @@ const unsavedZip = new Map();
 let firstZipCopy = null;
 let saving = null;
 let saveFailed = false;
+/// DOS has started, and a program has written C: since then. The new C:
+/// that setUpC formats and saves before boot counts for neither, even
+/// when its save fails and is tried again after boot.
+let booted = false;
+let wroteSinceBoot = false;
 /// Erase C: is on its way: nothing more is saved.
 let erasing = false;
 
@@ -1776,6 +1781,7 @@ async function saveC() {
   try {
     for (const index of machine.written_chunks(DRIVE_C)) {
       unsaved.add(index);
+      wroteSinceBoot ||= booted;
     }
   } catch {
     return;
@@ -1800,6 +1806,11 @@ async function saveC() {
           toast('C: is being saved again.');
         }
         saveFailed = false;
+        // A program that wrote C:, such as a game installed from a CD
+        // image, has put files there as much as a copy from the page has.
+        if (wroteSinceBoot) {
+          askToKeepC();
+        }
       },
       (error) => {
         for (const index of indices) {
@@ -1823,11 +1834,29 @@ async function saveC() {
 }
 
 let askedToKeep = false;
+/// The ask waits for the page to leave full screen or free the mouse.
+let askWaiting = false;
 
 /// Ask the browser not to clear its storage of C: when it runs short of
-/// room, once files were put there.
+/// room, once files were put there: by the page, or by a program once
+/// DOS has started.
 function askToKeepC() {
   if (store && !askedToKeep && navigator.storage?.persist) {
+    // Some browsers ask the user, and a prompt over a game in full screen
+    // or with the mouse captured would take it away from the game: ask
+    // once the page has left both.
+    if (document.fullscreenElement || document.pointerLockElement) {
+      if (!askWaiting) {
+        askWaiting = true;
+        const again = () => {
+          askWaiting = false;
+          askToKeepC();
+        };
+        document.addEventListener('fullscreenchange', again, { once: true });
+        document.addEventListener('pointerlockchange', again, { once: true });
+      }
+      return;
+    }
     askedToKeep = true;
     navigator.storage.persist().catch(() => {});
   }
@@ -2722,6 +2751,7 @@ async function start() {
     'Drop files, folders, .zip archives or disk images here to add them.',
   ];
   machine.boot(notes, params.getAll('run'));
+  booted = true;
   // ?game= launches a game profile once the startup commands have run.
   for (const game of params.getAll('game')) {
     try {

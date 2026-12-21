@@ -49,13 +49,14 @@ it are saved every two seconds, so the last moments of writing can be
 lost if the tab is closed straight after them. Games save to C: as they
 do on a real PC, so their saved games are kept with it.
 
-When files are copied to C: from the page (dropped, *Add files*, *Add
-folder* or `?zip=`), the page asks the browser to keep its storage even
-when the disk runs short of room. Some browsers ask you first. The page
-can ask only when it is served over HTTPS or from `localhost`, and it
-doesn't ask for files a program writes, such as a game installed from a
-CD image. Without that, the browser may clear the storage of sites you
-haven't used for a while when the disk fills up.
+Once files are put on C:, by the page (dropped, *Add files*, *Add
+folder* or `?zip=`) or by a program (a game installed from a CD image),
+the page asks the browser to keep its storage even when the disk runs
+short of room. Some browsers ask you first; the page waits to ask until
+it isn't in full screen and the mouse isn't captured. The page can ask
+only when it is served over HTTPS or from `localhost`. Without that, the
+browser may clear the storage of sites you haven't used for a while
+when the disk fills up.
 
 `?persist=0` in the page address keeps C: in memory only. It starts
 empty and is gone when the page closes, and save states aren't kept
