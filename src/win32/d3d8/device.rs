@@ -475,9 +475,14 @@ fn check_params(cpu: &mut Cpu, p: &mut [u32], window: u32) -> Result<(), u32> {
     if p[PP_COUNT] == 0 {
         p[PP_COUNT] = 1;
     }
-    // A back buffer is a render target: a Voodoo has none of 32 bits, in
-    // a window or the full screen (`fixtures/probe-d3d8-rt-texture`).
-    if !resource::target_format(cpu, p[PP_FORMAT]) {
+    // A full-screen back buffer is a render target of the card: a Voodoo
+    // has none of 32 bits (`fixtures/probe-d3d8-rt-texture`).
+    let format_ok = if windowed {
+        resource::window_format(p[PP_FORMAT])
+    } else {
+        resource::target_format(cpu, p[PP_FORMAT])
+    };
+    if !format_ok {
         return Err(D3DERR_INVALIDCALL);
     }
     if windowed {
@@ -774,6 +779,12 @@ pub fn create(
     };
     if !cpu.bus.win32.user.is_window(window) || p[PP_WINDOWED] == 0 && focus == 0 {
         return Some(D3DERR_INVALIDCALL);
+    }
+    // Direct3D 9 on a Voodoo3 answers a full-screen mode the card can't
+    // render into with D3DERR_NOTAVAILABLE, where Direct3D 8 answers
+    // D3DERR_INVALIDCALL (`fixtures/probe-d3d8-rt-texture`).
+    if nine && p[PP_WINDOWED] == 0 && !resource::target_format(cpu, p[PP_FORMAT]) {
+        return Some(D3DERR_NOTAVAILABLE);
     }
     if let Err(e) = check_params(cpu, &mut p, window) {
         return Some(e);

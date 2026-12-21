@@ -2,8 +2,8 @@
 //! adapter, its modes and formats and the HAL device's caps, and makes
 //! devices. There is one adapter, and its only device type is the HAL.
 //!
-//! Render targets and back buffers are 565 on a Voodoo, and 565,
-//! X8R8G8B8 or A8R8G8B8 on a ToadForce (`resource::target_format`),
+//! Render targets and full-screen back buffers are 565 on a Voodoo, and
+//! 565, X8R8G8B8 or A8R8G8B8 on a ToadForce (`resource::target_format`),
 //! textures the formats the card samples (`resource::card_texture`), and
 //! depth buffers D16, D16 lockable or D24X8 (on a Voodoo through a
 //! 16-bit shadow), and D24S8 on a ToadForce. The display modes are the
@@ -73,7 +73,8 @@ pub fn get_adapter_identifier(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 }
 
 /// The modes Direct3D offers: the adapter's of 16 and 32 bits, by size,
-/// or only those of 16 bits on a Voodoo, whose back buffers are all 565.
+/// or only those of 16 bits on a Voodoo, whose full-screen back buffers
+/// are all 565.
 /// Windows 98 SE's D3D8.DLL on a Voodoo3 lists only R5G6B5 modes
 /// (`fixtures/probe-d3d8-rt-texture`).
 pub fn modes(cpu: &Cpu) -> Vec<(u32, u32, u32)> {
@@ -157,7 +158,12 @@ pub fn check_device_type(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let Some(bits) = display_bits(display) else {
         return Some(D3DERR_NOTAVAILABLE);
     };
-    if !resource::target_format(cpu, back) {
+    let back_ok = if windowed != 0 {
+        resource::window_format(back)
+    } else {
+        resource::target_format(cpu, back)
+    };
+    if !back_ok {
         return Some(D3DERR_NOTAVAILABLE);
     }
     let back_bits = if back == FMT_R5G6B5 { 16 } else { 32 };

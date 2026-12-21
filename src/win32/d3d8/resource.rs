@@ -646,7 +646,8 @@ fn make_texture(
         || is_depth(format)
         || !makes_texture(cpu, format)
         || !whole_blocks(format, w, h)
-        || (usage & USAGE_RENDERTARGET != 0 && (pool != POOL_DEFAULT || !target_format(cpu, format)))
+        || (usage & USAGE_RENDERTARGET != 0
+            && (pool != POOL_DEFAULT || !target_format(cpu, format)))
     {
         return Err(D3DERR_INVALIDCALL);
     }
@@ -858,21 +859,28 @@ pub fn create_surface(
     D3D_OK
 }
 
-/// Whether `format` can be a render target or a back buffer on the
-/// display adapter's card. A ToadForce draws into 565 and the 32-bit
-/// formats (docs/toadforce.md, "Render target formats"). A Voodoo
-/// draws only into 565: Windows 98 SE's D3D8.DLL on a Voodoo3 refuses
-/// the 32-bit formats as render targets in CheckDeviceFormat,
-/// CreateRenderTarget and CreateTexture, and a 32-bit mode in
-/// CheckDeviceType and CreateDevice (`fixtures/probe-d3d8-rt-texture`).
+/// Whether `format` can be a render target or a full-screen back
+/// buffer on the display adapter's card. A Voodoo draws only into 565:
+/// Windows 98 SE's D3D8.DLL on a Voodoo3 refuses the 32-bit formats as
+/// render targets in CheckDeviceFormat, CreateRenderTarget and
+/// CreateTexture, and a 32-bit mode in CheckDeviceType and CreateDevice
+/// (`fixtures/probe-d3d8-rt-texture`). A ToadForce draws into 565 and
+/// the 32-bit formats (docs/toadforce.md, "Render target formats"), and
+/// so does a machine with no card for Direct3D, which has no device.
 pub fn target_format(cpu: &Cpu, format: u32) -> bool {
     use super::super::ddraw::d3d::hal;
     match super::caps::card(cpu) {
-        Some(hal::Kind::ToadForce) => {
-            matches!(format, FMT_R5G6B5 | FMT_X8R8G8B8 | FMT_A8R8G8B8)
-        }
-        _ => format == FMT_R5G6B5,
+        Some(hal::Kind::Voodoo) => format == FMT_R5G6B5,
+        _ => window_format(format),
     }
+}
+
+/// Whether `format` can be a windowed device's back buffer: 565 and the
+/// 32-bit formats on every card, those on a Voodoo through 16-bit
+/// shadows. The probe made only full-screen devices, so what a real
+/// Voodoo3 does in a window is open (#4847).
+pub fn window_format(format: u32) -> bool {
+    matches!(format, FMT_R5G6B5 | FMT_X8R8G8B8 | FMT_A8R8G8B8)
 }
 
 /// CreateRenderTarget(this, width, height, format, multisample,
