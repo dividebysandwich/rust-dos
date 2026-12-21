@@ -6,8 +6,9 @@ const END_OF_DIRECTORY = 0x06054b50;
 const DIRECTORY_ENTRY = 0x02014b50;
 const LOCAL_HEADER = 0x04034b50;
 
-/// The files of the archive `bytes`: {path, data, time, date}, paths with
-/// forward slashes. Directories are left out; their files carry them.
+/// The files of the archive `bytes`: {path, data, time, date, crc}, paths
+/// with forward slashes and `crc` the CRC-32 the archive gives. Directories
+/// are left out; their files carry them.
 export async function unzip(bytes) {
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   const end = findEndOfDirectory(view);
@@ -28,6 +29,7 @@ export async function unzip(bytes) {
     const method = view.getUint16(at + 10, true);
     const time = view.getUint16(at + 12, true);
     const date = view.getUint16(at + 14, true);
+    const crc = view.getUint32(at + 16, true);
     const compressed = view.getUint32(at + 20, true);
     const size = view.getUint32(at + 24, true);
     const nameLength = view.getUint16(at + 28, true);
@@ -60,7 +62,7 @@ export async function unzip(bytes) {
     if (data.length !== size) {
       throw new Error(`${path} is damaged`);
     }
-    files.push({ path, data, time, date });
+    files.push({ path, data, time, date, crc });
   }
   return files;
 }
@@ -88,4 +90,28 @@ function decodeName(raw, flags) {
 async function inflate(raw) {
   const stream = new Blob([raw]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
   return new Uint8Array(await new Response(stream).arrayBuffer());
+}
+
+/// The text of the rust-dos.conf at the top of an archive's files as they
+/// go on C: (`C:\GAME\rust-dos.conf`, the archive's root or its one
+/// directory), or null if it has none.
+export function archiveSettings(files) {
+  const conf = files.find((file) => /^[^/]+\/rust-dos\.conf$/i.test(file.path));
+  return conf ? new TextDecoder().decode(conf.data) : null;
+}
+
+/// The paths of an archive's files from its top, where its rust-dos.conf
+/// is and where its [drives] paths start: without the directory that
+/// holds them all on C: (main.js `zipFiles`).
+export function pathsFromTop(files) {
+  return files.map((file) => file.path.slice(file.path.indexOf('/') + 1));
+}
+
+/// The indices of the archive's files that go to C:: all but those whose
+/// paths from the archive's top are in `taken`, the images its drives
+/// took.
+export function filesLeft(files, taken) {
+  const out = new Set(taken);
+  const paths = pathsFromTop(files);
+  return paths.flatMap((path, i) => (out.has(path) ? [] : [i]));
 }

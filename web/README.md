@@ -1,0 +1,354 @@
+# Rust-DOS in the browser
+
+The browser version of Rust-DOS is a static site: the page, its scripts
+and the emulator as a WebAssembly module. Releases include it as
+`rust-dos-<version>-web.zip`. Unpack it into any directory a web server
+serves (Apache, nginx, Caddy, `python3 -m http.server`) and open that
+directory's address. The server has to serve `.wasm` files as
+`application/wasm`, and should serve the page over HTTPS: over plain
+HTTP from any host but `localhost`, the page can't ask the browser to
+keep its storage (see C: below).
+[docs/building.md](../docs/building.md#the-browser-version) says how to
+build the site from source.
+
+This page says where the browser version keeps its files, how a server
+hands it games, and what it can't do that the program can. The page's
+buttons and parameters are listed in
+[REFERENCE.md](../REFERENCE.md#running-in-a-browser).
+
+## Where everything is kept
+
+Nothing is written to the web server, and nothing is written to a file
+you can open on your computer. Everything the page keeps is in the
+browser's storage for the site, inside the browser profile:
+
+| What | Where |
+| --- | --- |
+| C:, as a hard disk image | IndexedDB, database `rust-dos` |
+| Save states | IndexedDB, the same database |
+| The files `?zip=` archives put on C: | IndexedDB, the same database |
+| `rust-dos.conf` (*Settings* and *Config file*) | Local storage, `rust-dos.conf` |
+| Game profiles | Local storage, `rust-dos.games` |
+| The size picked for C:, sound on or off, the touch controls | Local storage |
+
+The browser keeps this storage separately for each site, and a site is
+its scheme, host name and port. The same page opened from
+`http://localhost:8000/` and from `https://example.com/dos/` has two
+separate C: drives and two sets of settings. Pages at different paths
+on the same host share one, since the path isn't part of the site.
+
+Each browser, and each browser profile, has its own storage too, and a
+private window starts with none and throws it away when it closes.
+Clearing the site's data or cookies in the browser deletes C:, the save
+states and the settings.
+
+### C:
+
+C: is a hard disk image, 250 MB unless you pick another size. Changes to
+it are saved every two seconds, so the last moments of writing can be
+lost if the tab is closed straight after them. Games save to C: as they
+do on a real PC, so their saved games are kept with it.
+
+Once files are put on C:, by the page (dropped, *Add files*, *Add
+folder* or `?zip=`) or by a program (a game installed from a CD image),
+the page asks the browser to keep its storage even when the disk runs
+short of room. Some browsers ask you first; the page waits to ask until
+it isn't in full screen and the mouse isn't captured. The page can ask
+only when it is served over HTTPS or from `localhost`. Without that, the
+browser may clear the storage of sites you haven't used for a while
+when the disk fills up.
+
+`?persist=0` in the page address keeps C: in memory only. It starts
+empty and is gone when the page closes, and save states aren't kept
+either. The page does the same by itself when the browser gives it no
+storage, and says so above the first prompt.
+
+### Backing up
+
+*Drives* has a *Download* button for C:, which saves its image as
+`rust-dos-C.img`. To get files back from a downloaded image, drop it on
+the page, which puts it in the first free drive letter from D: on, or
+pick D: or a later letter in *Drives* before *Choose image*, and copy the
+files to C: with `COPY` or `XCOPY`. A hard disk image inserted as A: or
+B: is taken for a floppy and doesn't work. An image can't replace C:
+itself.
+
+The settings can be kept by copying the text in *Config file* and
+pasting it back later. Save states and game profiles can't be exported:
+they are lost with the site's data.
+
+*Erase C:* in *Drives* starts over with an empty C: of 250 MB, 500 MB or
+1 GB, and restarts the machine. It keeps the settings and the save
+states, and forgets which files `?zip=` archives put on C:. If the page
+address has a `?zip=`, the restart copies the whole archive to the new
+C: again.
+
+### Sizes
+
+The largest C: the page makes is 1 GB. The emulator holds C: in its
+memory, as it does each disk or CD image you insert, though the parts
+of an image that hold only zeros take no room. It also holds each file
+of a server directory (`?dir=`) that a program opened. A WebAssembly
+module has 4 GB of memory at most, for all of these, the emulated PC's
+memory and everything else, and a browser may give it less. The
+browser's storage limit applies to C: as well; it depends on the
+browser and on the free space on your disk.
+
+### Inserted images
+
+Floppy, hard disk and CD images dropped on the page or picked in
+*Drives* are read from your computer into the emulator's memory. Writes
+to them stay in memory: the browser doesn't keep them, and they are
+lost when you eject the image or the page closes or reloads. Use the
+image's *Download* button in *Drives* to keep a changed image. Only C:
+is kept by the browser.
+
+## Handing games to the page
+
+### `?zip=`
+
+`?zip=URL` makes the page download a `.zip` archive and copy its files
+to C: before DOS starts, all but the disk and CD images that go in
+drives: those its `rust-dos.conf` names, or without that, its one disk
+or CD image ([images in the archive](#images-in-the-archive)). The
+browser fetches it, as it fetches anything else on the page:
+
+* A relative URL is resolved against the page's address. With the page
+  at `https://example.com/dos/`, `?zip=games/PQ3.zip` downloads
+  `https://example.com/dos/games/PQ3.zip` from the same web server. A
+  file on your own computer can't be named this way; drop it on the page
+  instead.
+* A URL on another site works only if that server allows it, by
+  sending an `Access-Control-Allow-Origin` header that names the page's
+  site or `*` (CORS). Without it the browser refuses, and the page says
+  the archive couldn't be loaded.
+
+The files go in a directory named after the archive (`C:\PQ3` for
+`PQ3.zip`), unless the archive already has all its files in one
+directory, which then goes on C: as it is. Names are made into DOS
+names: `Police Quest 3.zip` goes in `C:\POLICE~1`, so `?run=` has to use
+that name. A short archive name with no spaces avoids this.
+
+The page reads archives that are stored or packed with deflate, the
+usual method. It refuses other packing methods, encrypted files and
+ZIP64 archives (over 4 GB or 65,535 files).
+
+The archive is downloaded again each time the page loads, which includes
+*Restart*, *Save and restart* in *Config file* and *Erase C: and
+restart*, since they reload the page with the same address. The page
+remembers, beside C:, which files `?zip=` archives put on C:, with the
+size, time and date each one got and its name in the archive. On the
+next load, a file of the archive is copied when C: doesn't have it, or
+when the file on C: still has the size, time and date of the last copy
+and the archive has another version of it, so a newer archive, or a
+second `?zip=` that patches the first one's files, replaces the files
+nobody changed. A file that the game or you changed since then, such as
+a sound set-up file, stays as it is, and the page says how many files it
+kept that way. So does a file on C: that no `?zip=` copy put there,
+unless it has the archive's size, time and date already. Files the game
+makes itself, such as its saved games, stay too, and so do files that a
+newer archive no longer has. Long names get `~N` DOS names numbered in
+the archive's order, so a newer archive that adds a name can move the
+others: next to a new `Readme again.txt`, `Readme first.txt` becomes
+`README~2.TXT`. Files nobody changed take the new names, the ones a
+first copy gives. A changed file keeps its name and its changes: if
+`README~1.TXT` was changed, it stays, and `Readme again.txt` takes the
+next free name. A page load that finds no such record for C:, such as
+one filled before the page kept it, copies every file of its archives.
+
+To get the archive's copy of a changed file back, delete the file on
+C: and reload the page, or erase C:. With `?persist=0`, or when the
+browser can't store C:, C: starts out empty and gets every file.
+
+### Starting the game
+
+`?run=COMMAND` types a command at the first DOS prompt, after the
+`[autoexec]` commands and `C:\AUTOEXEC.BAT`. It can be given more than
+once, and spaces are written `%20`:
+
+```
+?zip=games/PQ3.zip&run=cd%20PQ3&run=pq3
+```
+
+An archive can start its game by itself instead, with an `[autoexec]`
+section in its own `rust-dos.conf` (next section). Its commands start in
+the archive's directory on C: (`C:\PQ3`), so with this in `PQ3.zip`,
+`?zip=games/PQ3.zip` is the whole address:
+
+```
+[autoexec]
+pq3
+```
+
+A link with `?run=`, or with `?zip=`, `?conf=` or `?dir=` naming a file
+that has `[autoexec]` commands, runs those commands on your C: when it
+opens, as a program you start yourself could. Open such links only from
+sites you trust.
+
+### Settings for a game
+
+The settings of a visit come from three places, each laid over the ones
+before it, so the later one wins:
+
+1. The settings the browser keeps, from the settings window and the
+   *Config file* dialog.
+2. A `rust-dos.conf` at the top of each `?zip=` archive, and each file
+   named with `?conf=URL`, in the order the address names them.
+3. `?section.key=value` in the address, for example
+   `?emulator.cycles=3000&sound.sbtype=sb2`.
+
+The archive's `rust-dos.conf` is the one at its root, or in the one
+directory that holds all its files: `PQ3/rust-dos.conf` in `PQ3.zip`,
+or `rust-dos.conf` beside `PQ3.EXE` at the root. One deeper in the
+archive is a file like any other. It is also copied to C: with the
+other files (`C:\PQ3\RUST-DOS.CONF`), where it does nothing.
+`?conf=URL` downloads a configuration file on its own, from where
+`?zip=` could download an archive (the same site, or one that allows
+it with CORS).
+
+These files can have any section of
+[`rust-dos.conf`](../CONFIGURATION.md), `[autoexec]` included. Each
+file's commands run after the browser's own `[autoexec]` commands and
+the files' before it, and before `C:\AUTOEXEC.BAT` and `?run=`. An
+archive's start in its directory on C: and a `?conf=` file's in `C:\`.
+A batch file run without `CALL` ends the commands of its own file only.
+An archive's `[drives]` mounts the images in the archive ([images in
+the archive](#images-in-the-archive)). A `?conf=` file's `[drives]` is
+ignored, since there are no host directories in a browser and no
+archive to take images from. The page shows a warning for each line it
+can't use, naming the file it is in.
+
+This is the file a [game package](../GAME-PACKAGES.md#game-packages)
+has, and a package works as an archive here when its `[autoexec]` uses
+paths in the package without a drive (`CALL INSTALL.BAT`, `START`), or
+switches to C: with `C:` first. A package becomes C: in the program, and
+here it is the directory `C:\PQ3`, so a path such as `C:\START.EXE`
+misses it. Its `[drives]` mounts the disk and CD images in the
+package, as below. `EXIT` in its `[autoexec]` stops the machine before
+`?run=`.
+
+None of these is saved. Saving in the settings window or in *Config
+file* keeps the browser's own settings, without the archive's or the
+address's, and the next visit without them starts with the browser's
+settings. `[autoexec]` and `[drives]` can't be set with
+`?section.key=value`.
+
+`?game=NAME` launches a [game profile](../CONFIGURATION.md#game-profiles),
+with its own settings, after the startup commands. Its settings win over
+all of the above. Profiles are made in the settings window and kept in
+the browser, so this works only for profiles made in that browser.
+
+### Images in the archive
+
+The `[drives]` of an archive's `rust-dos.conf` puts the disk and CD
+images in the archive in drives before DOS starts, so its `[autoexec]`
+can use them:
+
+```ini
+[drives]
+A=DISKS/DISK1.IMG
+D=CD/POOL.CUE
+
+[autoexec]
+D:
+INSTALL
+```
+
+The paths start at the archive's top, where its `rust-dos.conf` is,
+and match names in any case. A line takes what it takes in the
+program ([`[drives]`](../CONFIGURATION.md#drives)): a CUE sheet with
+the BIN files it names, in its folder or below it, a list of images
+that Ctrl+F4 steps through, a wildcard, and the drive types and
+options. A subchannel file beside an image with its name (`GAME.SUB`)
+is read with it. A CUE sheet with another extension than `.cue`, which
+the program reads by its contents, gets no BIN files here. The images
+are read from the downloaded archive into the emulator's memory, as an
+image picked in *Drives* is, and aren't copied to C:, nor are the
+files the sheets name. Writes to them last until the page closes or
+reloads; the next visit mounts the archive's images as they are in it.
+A line's `-overlay` and `-boot` are left out: the page starts its own
+DOS, and `BOOT` starts the system on a drive.
+
+The page leaves a line out, with a warning that names it, when it names
+a folder (`D=CD cdrom`), a path outside the archive (`../GAME.ISO` or a
+path on a computer), an image the archive doesn't have, C:, which is the
+page's own disk, a drive that an earlier `?zip=` archive's image is in,
+or the drive of a directory on the server (`?dir=`). A drive that can't
+be mounted, such as a CUE sheet whose BIN file is missing, is left out
+with the error, and its files are copied to C:.
+
+An archive whose `rust-dos.conf` has no `[drives]` section, or that has
+no `rust-dos.conf`, gets its disk or CD image put in a drive this way
+too, picked as the program picks the image of an archive mounted with
+`D=game.zip`: its one CUE sheet (or GOG's `.ins`), else its one CloneCD
+`.ccd`, else its one image. A CD or hard disk image goes in the first
+free drive from D:, a floppy image in A: (B: if A: is taken), and a
+notice says which image went in which drive. The pick looks only at
+images with an extension that game data doesn't use: `.cue`, `.bdn`,
+`.ccd`, `.mds`, `.b5t`, `.b6t`, `.iso`, `.chd` and `.vhd`, and GOG's
+`.ins` or `.inst` beside the `.gog` of its name. So a game's folder that
+carries its CD image gets the image, and the game's `.bin`, `.img` or
+`.dsk` data files, InstallShield's `SETUP.INS` and an archive of data
+files stay files on C:. Only an archive that holds nothing but its
+images, the files beside them with their names, and its `rust-dos.conf`
+has a `.bin`, `.img` or other image put in a drive. An archive with
+several images gets none mounted, and a warning that names them; a
+`[drives]` line then names the one to mount, or a list of discs that
+Ctrl+F4 steps through. A `[drives]` section, even an empty one, turns
+the automatic pick off, so an archive can keep its images as files on
+C:.
+
+### Directories on the server
+
+`?dir=URL` mounts a directory on the web server as a read-only drive,
+the next free one from D: on that no archive's `[drives]` names.
+`?dir=E:URL` names the drive. Nothing is copied to C:, and the game
+doesn't have to fit there: a file is downloaded the first time a program
+opens it, and stays in memory until the page closes. Listing the drive
+downloads nothing. `?dir=` can be given more than once, and the drives
+are there before the `[autoexec]` commands and `?run=` run:
+
+```
+?dir=games/PQ3/&run=d:&run=pq3
+```
+
+A web server can't be asked what a directory holds, so the directory
+needs an index, `rust-dos-index.json` at its top, with each file's
+path, size and time. `tools/web_dir_index.py` in the source makes it;
+run it on the directory before uploading it, and again whenever its
+files change:
+
+```
+python3 tools/web_dir_index.py games/PQ3
+```
+
+A file that isn't in the index isn't on the drive, and a file that
+changed on the server since the index was made shows the index's size
+in `DIR`. Long names get DOS names as archives' files do
+(`Read me first.txt` is `README~1.TXT`). A relative URL is resolved
+against the page's address, and a directory on another site works only
+with CORS, as for `?zip=`. A file that starts with the bytes of a
+Unicode byte order mark (EF BB BF, FF FE or FE FF) is downloaded in
+parts, which needs a server that answers `Range` requests, as the usual
+servers do; another server's copy of it can't be read.
+
+A `rust-dos.conf` at the top of the directory applies to the visit as
+an archive's does (see above), and its `[autoexec]` commands start at
+the top of the directory's drive. If the directory can't be mounted,
+because its index can't be read or its drive is taken, its
+`rust-dos.conf` is left out.
+
+While a file downloads, the page stops: the emulator can't go on with
+a program that waits for the file, so the picture and the sound stop
+until it is there, as a PC waits for its disk. On a slow connection, a
+large file can stop the page for seconds. The browser's own cache keeps
+the files as the web server allows, so the next visit may not download
+them again. A browser's developer tools may warn that these downloads
+use a synchronous XMLHttpRequest on the main thread; the page needs
+that to wait for the file.
+
+The drive can't be written: a program that tries gets an error, as on
+a CD. A game that writes its saved games or settings in its own
+directory has to run from C: instead: serve it as a `?zip=` archive,
+whose files are copied to C:, or copy its files to C: in DOS with
+`COPY`, one directory at a time (`MD C:\PQ3` and `COPY D:\*.* C:\PQ3`).

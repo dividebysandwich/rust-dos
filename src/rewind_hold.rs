@@ -5,6 +5,11 @@
 //! mouse click or gamepad button, which goes on to the game. Pressing
 //! the hotkey again goes on back from there.
 //!
+//! In that pause, Left (the arrow key, the d-pad, the left stick) steps
+//! back a state and Right steps forward one, as far as the state
+//! rewinding started from; neither resumes the game. The message says
+//! so, and says when a step found no older or newer state.
+//!
 //! The pace is a speed in seconds of the game a second, so a step waits
 //! for the emulated time between the state it showed and the one before
 //! it, divided by the speed: states taken further apart step more slowly
@@ -44,6 +49,33 @@ pub fn speed(held: Duration) -> f64 {
 /// stepped to.
 pub fn step_delay(held: Duration, gap_ns: u64) -> Duration {
     Duration::from_secs_f64(gap_ns as f64 / 1e9 / speed(held))
+}
+
+/// Which way a step went.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Way {
+    Back,
+    Forward,
+}
+
+/// What a gamepad did in the pause after rewinding (`pad_pressed`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PadPress {
+    None,
+    /// A button that ends the pause.
+    Resume,
+    /// Left or Right on the d-pad or the left stick: a step.
+    Step(Way),
+}
+
+/// The gamepad inputs (`padmap::INPUTS`) that step back and forward in
+/// the pause after rewinding.
+pub fn pad_step_inputs() -> (u32, u32) {
+    let bit = |name| crate::padmap::input_bit(name).unwrap_or(0);
+    (
+        bit("left") | bit("lstick_left"),
+        bit("right") | bit("lstick_right"),
+    )
 }
 
 /// What a press of rewind's key did.
@@ -90,6 +122,8 @@ pub struct RewindHold {
     next_step: Option<Instant>,
     /// The gamepads' buttons held at the last look.
     pad_buttons: u32,
+    /// The last step found no state the way it went.
+    limit: Option<Way>,
 }
 
 impl RewindHold {
@@ -106,6 +140,7 @@ impl RewindHold {
             pressed: Instant::now(),
             next_step: None,
             pad_buttons: 0,
+            limit: None,
         }
     }
 
@@ -133,6 +168,7 @@ impl RewindHold {
         self.phase = Phase::Holding;
         self.pressed = now;
         self.next_step = None;
+        self.limit = None;
         press
     }
 
@@ -147,6 +183,7 @@ impl RewindHold {
     /// counted from when this one was due, so that steps keep to an even
     /// beat of frames, unless that is a wait or more ago.
     pub fn stepped(&mut self, now: Instant, at_ns: Option<u64>) {
+        self.limit = at_ns.is_none().then_some(Way::Back);
         let mut gap_ns = self.gap_ns;
         if let Some(at_ns) = at_ns {
             gap_ns = self.shown_ns.saturating_sub(at_ns);
@@ -163,6 +200,23 @@ impl RewindHold {
             .filter(|&at| now.saturating_duration_since(at) < delay)
             .unwrap_or(now);
         self.next_step = Some(base + delay);
+    }
+
+    /// Whether a single step (Left, Right) may go in the pause.
+    pub fn can_step(&self) -> bool {
+        self.phase == Phase::Paused
+    }
+
+    /// A single step in the pause went `way`, to the state of emulated
+    /// time `at_ns`; with none, there is no state that way.
+    pub fn stepped_once(&mut self, way: Way, at_ns: Option<u64>) {
+        match at_ns {
+            Some(at_ns) => {
+                self.shown_ns = at_ns;
+                self.limit = None;
+            }
+            None => self.limit = Some(way),
+        }
     }
 
     /// Rewind's key came up: the machine stays paused on the state
@@ -190,15 +244,28 @@ impl RewindHold {
         self.phase = Phase::Off;
     }
 
-    /// The gamepads hold `buttons` (a bit each) now: whether one went down
-    /// since the last look while paused, which resumes the machine. A
-    /// button held since before the pause doesn't, nor do the buttons of
-    /// `holds`, which begin a hold that opens the settings window or the
-    /// on-screen keyboard, nor others while one of those is held.
-    pub fn pad_pressed(&mut self, buttons: u32, holds: u32) -> bool {
+    /// The gamepads hold `buttons` (a bit each of `padmap::INPUTS`, the
+    /// left stick's left and right included) now: what one that went down
+    /// since the last look while paused does. Left and Right step back
+    /// and forward (`pad_step_inputs`), and the other buttons resume the
+    /// machine. A button held since before the pause does nothing, nor do
+    /// the buttons of `holds`, which begin a hold that opens the settings
+    /// window or the on-screen keyboard, nor others while one of those is
+    /// held.
+    pub fn pad_pressed(&mut self, buttons: u32, holds: u32) -> PadPress {
         let new = buttons & !self.pad_buttons & !holds;
         self.pad_buttons = buttons;
-        self.phase == Phase::Paused && new != 0 && buttons & holds == 0
+        if self.phase != Phase::Paused || new == 0 || buttons & holds != 0 {
+            return PadPress::None;
+        }
+        let (back, forward) = pad_step_inputs();
+        if new & back != 0 {
+            PadPress::Step(Way::Back)
+        } else if new & forward != 0 {
+            PadPress::Step(Way::Forward)
+        } else {
+            PadPress::Resume
+        }
     }
 
     pub fn holding(&self) -> bool {
@@ -219,14 +286,32 @@ impl RewindHold {
         self.started_ns.saturating_sub(self.shown_ns) as f64 / 1e9
     }
 
-    /// The message shown while paused.
-    pub fn pause_message(&self) -> Option<String> {
-        self.paused().then(|| {
-            format!(
-                "Rewind -{:.1} s: press any button to resume",
-                self.back_secs()
-            )
-        })
+    /// The message shown while rewinding and in the pause after it: how
+    /// far back the state shown is, and whether the last step found no
+    /// state further. In the pause, two lines under it say what steps
+    /// and what resumes, with `key` the rewind hotkey's name, if it has
+    /// one.
+    pub fn message(&self, key: Option<&str>) -> Option<String> {
+        if self.phase == Phase::Off {
+            return None;
+        }
+        let limit = match self.limit {
+            Some(Way::Back) => ": no older state",
+            Some(Way::Forward) => ": no newer state",
+            None => "",
+        };
+        let mut text = format!("Rewind -{:.1} s{}", self.back_secs(), limit);
+        if self.paused() {
+            let back = match key {
+                Some(key) => format!("{} or Left", key),
+                None => "Left".to_string(),
+            };
+            text.push_str(&format!(
+                "\n{}: back, Right: forward\nAny other key or button resumes",
+                back
+            ));
+        }
+        Some(text)
     }
 }
 
@@ -353,8 +438,11 @@ mod tests {
         assert!(hold.release());
         assert!(hold.paused() && !hold.holding() && !hold.due(t0 + ms(5000)));
         assert_eq!(
-            hold.pause_message().as_deref(),
-            Some("Rewind -0.5 s: press any button to resume")
+            hold.message(Some("Alt+F11")).as_deref(),
+            Some(
+                "Rewind -0.5 s\nAlt+F11 or Left: back, Right: forward\n\
+                 Any other key or button resumes"
+            )
         );
         let t1 = t0 + ms(3000);
         assert_eq!(hold.press(0, t1), Press::Continued);
@@ -368,17 +456,81 @@ mod tests {
         assert!(!hold.paused() && !hold.resume());
     }
 
+    fn bit(name: &str) -> u32 {
+        crate::padmap::input_bit(name).unwrap()
+    }
+
     // A gamepad button resumes the pause when pressed in it, not one held
     // since before it, nor buttons while holding the key.
     #[test]
     fn a_new_pad_button_resumes() {
+        let (a, b) = (bit("a"), bit("b"));
         let mut hold = RewindHold::new(HALF_SECOND);
         hold.press(HALF_SECOND, Instant::now());
-        assert!(!hold.pad_pressed(0b01, 0), "holding, not paused");
+        assert_eq!(hold.pad_pressed(a, 0), PadPress::None, "holding, not paused");
         hold.release();
-        assert!(!hold.pad_pressed(0b01, 0), "held since before the pause");
-        assert!(!hold.pad_pressed(0b00, 0), "a release");
-        assert!(hold.pad_pressed(0b10, 0));
+        assert_eq!(hold.pad_pressed(a, 0), PadPress::None, "held since before the pause");
+        assert_eq!(hold.pad_pressed(0, 0), PadPress::None, "a release");
+        assert_eq!(hold.pad_pressed(b, 0), PadPress::Resume);
+    }
+
+    // The d-pad's and the left stick's Left and Right resumed the game
+    // like any button: in the pause they step back and forward instead.
+    #[test]
+    fn left_and_right_on_a_pad_step() {
+        let mut hold = RewindHold::new(HALF_SECOND);
+        hold.press(HALF_SECOND, Instant::now());
+        hold.release();
+        for (name, way) in [
+            ("left", Way::Back),
+            ("right", Way::Forward),
+            ("lstick_left", Way::Back),
+            ("lstick_right", Way::Forward),
+        ] {
+            assert_eq!(hold.pad_pressed(bit(name), 0), PadPress::Step(way), "{}", name);
+            assert_eq!(hold.pad_pressed(bit(name), 0), PadPress::None, "{} held", name);
+            assert_eq!(hold.pad_pressed(0, 0), PadPress::None);
+        }
+        assert!(hold.paused());
+        assert_eq!(hold.pad_pressed(bit("up"), 0), PadPress::Resume);
+    }
+
+    // Single steps in the pause: back and forward move the state shown,
+    // and a step that finds no state says so until the next one that
+    // does. Holding the key at the oldest state says so too.
+    #[test]
+    fn single_steps_and_their_limits() {
+        let t0 = Instant::now();
+        let mut hold = RewindHold::new(HALF_SECOND);
+        assert!(!hold.can_step(), "not rewinding");
+        hold.press(4 * HALF_SECOND, t0);
+        assert!(!hold.can_step(), "held");
+        hold.stepped(t0, Some(3 * HALF_SECOND));
+        hold.release();
+        assert!(hold.can_step());
+        hold.stepped_once(Way::Back, Some(2 * HALF_SECOND));
+        assert_eq!(hold.back_secs(), 1.0);
+        hold.stepped_once(Way::Back, None);
+        let first = |hold: &RewindHold| {
+            let text = hold.message(None).unwrap();
+            text.lines().next().unwrap().to_string()
+        };
+        assert_eq!(first(&hold), "Rewind -1.0 s: no older state");
+        hold.stepped_once(Way::Forward, Some(3 * HALF_SECOND));
+        assert_eq!(first(&hold), "Rewind -0.5 s");
+        hold.stepped_once(Way::Forward, Some(4 * HALF_SECOND));
+        hold.stepped_once(Way::Forward, None);
+        assert_eq!(first(&hold), "Rewind -0.0 s: no newer state");
+        assert!(hold.message(None).unwrap().contains("\nLeft: back, Right: forward\n"));
+
+        // Held at the oldest state, then held again.
+        let t1 = t0 + ms(1000);
+        hold.press(0, t1);
+        assert_eq!(hold.message(None).as_deref(), Some("Rewind -0.0 s"), "no hints while held");
+        hold.stepped(t1, None);
+        assert_eq!(hold.message(None).as_deref(), Some("Rewind -0.0 s: no older state"));
+        hold.stepped(t1 + ms(500), Some(3 * HALF_SECOND));
+        assert_eq!(hold.message(None).as_deref(), Some("Rewind -0.5 s"));
     }
 
     // Select and Start held for a second open the settings window: their
@@ -386,17 +538,19 @@ mod tests {
     // Select, and any button while it is held, leave the pause alone.
     #[test]
     fn the_buttons_of_a_hold_dont_resume() {
-        let select = 0b100;
+        let select = bit("select");
         let mut hold = RewindHold::new(HALF_SECOND);
         hold.press(HALF_SECOND, Instant::now());
         hold.release();
-        assert!(!hold.pad_pressed(select, select));
-        assert!(
-            !hold.pad_pressed(select | 0b1, select),
+        let start = bit("start");
+        assert_eq!(hold.pad_pressed(select, select), PadPress::None);
+        assert_eq!(
+            hold.pad_pressed(select | start, select),
+            PadPress::None,
             "Start with Select held"
         );
-        assert!(!hold.pad_pressed(0, select));
-        assert!(hold.pad_pressed(0b1, select));
+        assert_eq!(hold.pad_pressed(0, select), PadPress::None);
+        assert_eq!(hold.pad_pressed(start, select), PadPress::Resume);
     }
 
     #[test]
@@ -405,7 +559,7 @@ mod tests {
         hold.press(HALF_SECOND, Instant::now());
         hold.release();
         hold.cancel();
-        assert!(!hold.paused() && !hold.holding() && hold.pause_message().is_none());
+        assert!(!hold.paused() && !hold.holding() && hold.message(None).is_none());
     }
 
     // The interval set while playing is what the first step of the next

@@ -357,6 +357,12 @@ fn legacy_layouts(dll: &Dll) -> &'static [(usize, usize)] {
         // address's, client's and server's vtables stay where states saved
         // before them have their objects point.
         "DPNET.DLL" => &[(120, 5)],
+        // Through DIDW_GetDeviceInfo and through
+        // IDirectPlayLobbyX_WaitForConnectionSettings, before their
+        // DllRegisterServer and DllUnregisterServer: the objects of
+        // states saved before them point at the vtables there.
+        "DINPUT.DLL" => &[(48, 4)],
+        "DPLAYX.DLL" => &[(97, 13)],
         _ => &[],
     }
 }
@@ -891,6 +897,20 @@ fn unknown_message(id: u32, module: Option<&str>) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// DINPUT's and DPLAYX's vtables, and their variables, stay where
+    /// they were before the functions after them came: right after the
+    /// first 48 and 97 stubs, and the data section on the page after
+    /// the first page of code.
+    #[test]
+    fn dinput_and_dplayx_vtables_stay_after_their_first_stubs() {
+        for (name, apis) in [("DINPUT.DLL", 48), ("DPLAYX.DLL", 97)] {
+            let dll = DLLS[find_dll(name).unwrap()];
+            assert!(dll.apis.len() > apis, "{name}");
+            assert_eq!(vtable_offset(dll, 0), apis as u32 * STUB, "{name}");
+            assert_eq!(data_rva(dll), CODE_RVA + 0x1000, "{name}");
+        }
+    }
 
     /// The DLLs' names in the order of `DLLS`. Saved states keep the
     /// stubs' ids (DLL index << 12 | function), so a DLL goes at the end

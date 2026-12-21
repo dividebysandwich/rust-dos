@@ -502,6 +502,7 @@ static APIS: &[Api] = &[
     api("CDC_dtor", 640, 0, dc_dtor),
     api("CWnd_GetDlgCtrlID", 3089, 0, dialog_control_id),
     api("CString_FindChar", 2763, 1, string_find_char),
+    api("CDC_SelectObject", 5785, 2, select_object),
 ];
 
 // Between the dialog message maps and the graphics wrappers. The
@@ -1146,7 +1147,17 @@ fn control(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if item != 0 && hwnd(cpu, obj) == 0 {
         // Track attachments on the modal call. Applications can
         // inspect all the fields of the CWnd and CDialog objects.
-        let head = task::current_scratch(cpu, task::MFC42, |_, v| v == [MODAL, dlg])?;
+        let Some(head) = task::current_scratch(cpu, task::MFC42, |_, v| v == [MODAL, dlg])
+        else {
+            // A modeless control must stay mapped after Create returns.
+            // Use the ordinary window subclass and its WM_NCDESTROY
+            // cleanup. See fixtures/probe-mfc42-modeless.
+            let parent = created_node(cpu, window)?;
+            if get(cpu, parent + 4) == dlg {
+                attach_window(cpu, obj, item)?;
+            }
+            return Some(0);
+        };
         let node = msvcrt::heap_alloc(cpu, 12)?;
         let handler = address(cpu, "ControlProc");
         let old = user32::window::set_window_long(cpu, &[item, (-4i32) as u32, handler])?;
@@ -2720,6 +2731,18 @@ fn change_attribute(cpu: &mut Cpu, value: u32, apply: Handler) -> Option<u32> {
 fn background_mode(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     change_attribute(cpu, args[0], super::gdi32::dc::set_bk_mode)
 }
+// Unlike SelectPen, ordinal 5785 takes a raw DC and object handle.
+// See fixtures/probe-mfc42-select-object for the previous wrapper
+// and last error on successful bitmap and pen selections.
+fn select_object(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let old = super::gdi32::dc::select_object(cpu, args)?;
+    let wrapper = from_handle(cpu, old, GDI_OBJECTS)?;
+    if wrapper != 0 {
+        super::set_last_error(cpu, 0);
+    }
+    Some(wrapper)
+}
+
 fn select_graphics_object(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if args[0] == 0 {
         return Some(0);

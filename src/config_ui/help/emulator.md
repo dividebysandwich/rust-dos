@@ -693,8 +693,10 @@ When **on**, Rust-DOS keeps the last minutes of play: hold **Alt+F11**
 (rewind's key, if the hotkeys changed it) to go back in time, for
 instance right before you fell into that pit. It goes back slowly at
 first and faster the longer you hold it. Let go and the game waits
-there: press any key, mouse button or gamepad button to play on, or
-hold Alt+F11 again to go further back.
+there: press Alt+F11 or **Left** (the arrow key, or Left on a gamepad)
+to step back one state, **Right** to step forward one, up to where you
+started, or any other key, mouse button or gamepad button to play on.
+Hold Alt+F11 again to go further back quickly.
 
 # Rewind memory {#rewind-memory}
 

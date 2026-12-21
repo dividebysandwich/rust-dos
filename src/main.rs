@@ -868,6 +868,40 @@ fn main() -> Result<ExitCode, String> {
             }
         };
     }
+    // In the pause after rewinding, a step back or forward a state (Left
+    // and Right, the d-pad, the left stick), which the debug server's
+    // journal and the achievements take as rewinding's end does. A step
+    // that finds no state that way leaves the machine as it is, and the
+    // message says so (`rewind_hold`).
+    macro_rules! rewind_step {
+        ($way:expr) => {{
+            let way = $way;
+            // Hardcore mode can start while the pause is open, once the
+            // achievements' site has answered: no more steps then.
+            if achievements.hardcore_active() {
+                osd.show("Hardcore mode: no rewind while RetroAchievements plays");
+            } else {
+                let step = match way {
+                    rust_dos::rewind_hold::Way::Back => rewinder.step_back(),
+                    rust_dos::rewind_hold::Way::Forward => rewinder.step_forward(),
+                };
+                match step {
+                    Some((at, state)) => match savestate::machine::load(&mut cpu, &state) {
+                        Ok(()) => {
+                            if let Some(mode) = &mut det {
+                                mode.resync(&cpu);
+                            }
+                            rewinding.stepped_once(way, Some(at));
+                            dbg.state_loaded_elsewhere(&cpu, "rewind");
+                            achievements.reset();
+                        }
+                        Err(e) => osd.show(format!("Rewind: {}", e)),
+                    },
+                    None => rewinding.stepped_once(way, None),
+                }
+            }
+        }};
+    }
     for note in stage_notes.iter().filter(|n| n.contains("No headset") || n.contains("can't")) {
         osd.show(note.trim_start_matches("[VR] ").to_string());
     }
@@ -1368,9 +1402,6 @@ fn main() -> Result<ExitCode, String> {
                                 let press = rewinding.press(now, std::time::Instant::now());
                                 if press == rust_dos::rewind_hold::Press::Started {
                                     rewinder.push(now, savestate::machine::save_into(&cpu, rewinder.buffer()));
-                                    osd.show_lasting("Rewind");
-                                } else {
-                                    osd.show_lasting(format!("Rewind -{:.1} s", rewinding.back_secs()));
                                 }
                             } else {
                                 osd.show("Rewind is off: the settings window's Emulator page turns it on");
@@ -1524,6 +1555,17 @@ fn main() -> Result<ExitCode, String> {
                     // typematic rate.
                     let Some(scancode) = scancode else { continue };
                     if repeat {
+                        continue;
+                    }
+                    // In the pause after rewinding, Left steps back a
+                    // state and Right forward one, and neither reaches
+                    // the machine nor ends the pause.
+                    if rewinding.can_step() && matches!(scancode, Scancode::Left | Scancode::Right) {
+                        rewind_step!(if scancode == Scancode::Left {
+                            rust_dos::rewind_hold::Way::Back
+                        } else {
+                            rust_dos::rewind_hold::Way::Forward
+                        });
                         continue;
                     }
                     // A key pressed stops a paste.
@@ -2290,21 +2332,29 @@ fn main() -> Result<ExitCode, String> {
         // The button that closed the list of the hotkeys is kept from the
         // machine, and from ending the pause after rewinding, until the
         // pads' buttons are all up.
+        // In the pause, Left and Right on the d-pad or the left stick step
+        // back and forward a state instead (`rewind_hold`).
         let pad_kept = pad_nav.keeps_pad(ui.is_open()) || osk.keeps_pad() || help_pad_wait;
+        let (step_back, step_forward) = rust_dos::rewind_hold::pad_step_inputs();
         let pad_buttons = controllers
             .iter()
-            .map(|pad| pad_snapshot(pad).buttons)
-            .chain(dbg.remote_pad().map(|pad| pad.buttons))
-            .chain(vr_pad.map(|pad| pad.buttons))
-            .fold(0, |all, buttons| all | buttons);
+            .map(pad_snapshot)
+            .chain(dbg.remote_pad())
+            .chain(vr_pad)
+            .fold(0, |all, pad| all | pad.buttons | pad.inputs() & (step_back | step_forward));
         let holds = if settings.pad_menu_hold || settings.pad_keyboard_hold {
             rust_dos::padmap::input_bit("select").unwrap_or(0)
         } else {
             0
         };
         let pad_pressed = rewinding.pad_pressed(pad_buttons, holds);
-        if (pad_pressed && !ui.is_open() && !paused && !pad_kept) || cpu.bus.reset_requested {
+        let pad_free = !ui.is_open() && !paused && !pad_kept;
+        if (pad_pressed == rust_dos::rewind_hold::PadPress::Resume && pad_free) || cpu.bus.reset_requested {
             resume_rewind!();
+        } else if let rust_dos::rewind_hold::PadPress::Step(way) = pad_pressed
+            && pad_free
+        {
+            rewind_step!(way);
         }
         // Run the emulated machine up to the wall clock. Emulated time is
         // counted in instructions (see timer.rs), so timer interrupts land on
@@ -2623,7 +2673,10 @@ fn main() -> Result<ExitCode, String> {
             next_capture = (now_ns + rewind_interval_ns, std::time::Instant::now());
         }
         let now = std::time::Instant::now();
-        if rewinding.due(now) {
+        // A step waits for the thread to have made the delta of the last
+        // one, so a large machine's hold slows down instead of stalling
+        // frames.
+        if rewinding.due(now) && rewinder.idle() {
             match rewinder.step_back() {
                 Some((at, state)) => match savestate::machine::load(&mut cpu, &state) {
                     Ok(()) => {
@@ -2631,23 +2684,23 @@ fn main() -> Result<ExitCode, String> {
                             mode.resync(&cpu);
                         }
                         rewinding.stepped(now, Some(at));
-                        osd.show_lasting(format!("Rewind -{:.1} s", rewinding.back_secs()))
                     }
                     Err(e) => {
                         rewinding.stepped(now, None);
-                        osd.show_lasting(format!("Rewind: {}", e))
+                        osd.show(format!("Rewind: {}", e))
                     }
                 },
-                None => {
-                    rewinding.stepped(now, None);
-                    osd.show_lasting(format!("Rewind -{:.1} s: as far back as it goes", rewinding.back_secs()))
-                }
+                None => rewinding.stepped(now, None),
             }
         }
-        // The pause after rewinding says so, unless Alt+Pause's pause
-        // says it is paused (its end shows this again).
-        if !paused && let Some(message) = rewinding.pause_message() {
-            osd.show_lasting(message);
+        // Rewinding and the pause after it say how far back the state
+        // shown is, the pause with the keys that step and resume, unless
+        // Alt+Pause's pause says it is paused (its end shows this again).
+        if !paused && (rewinding.holding() || rewinding.paused()) {
+            let key = hotkeys.key_text(Action::Rewind);
+            if let Some(message) = rewinding.message(key.as_deref()) {
+                osd.show_lasting(message);
+            }
         }
 
         if let Some(stall) = rust_dos::timer::test_stall(cpu.bus.clock.now_ns()) {

@@ -171,15 +171,22 @@ impl Osd {
             self.badge = None;
         }
         let Some(text) = self.text_at(now) else { return };
+        // A message of several lines (rewind's, with the keys that step)
+        // shows them under each other, the first bright.
         let (width, height) = (frame.width as usize, frame.height as usize);
-        let cols = (text.chars().count() + 2).min(width / 8);
+        let longest = text.lines().map(|line| line.chars().count()).max().unwrap_or(0);
+        let cols = (longest + 2).min(width / 8);
         if cols < 3 {
             return;
         }
         let cell_h = if height >= 300 { 16 } else { 8 };
-        let layout = Layout { x: (width - cols * 8) / 2, y: below.unwrap_or(0) + cell_h / 2, cell_h, cols, rows: 1 };
-        let mut grid = Grid::new(cols, 1);
-        grid.text_to(1, 0, text, draw::BRIGHT, cols - 1);
+        let rows = text.lines().count().clamp(1, (height / cell_h).max(1));
+        let layout = Layout { x: (width - cols * 8) / 2, y: below.unwrap_or(0) + cell_h / 2, cell_h, cols, rows };
+        let mut grid = Grid::new(cols, rows);
+        for (row, line) in text.lines().take(rows).enumerate() {
+            let color = if row == 0 { draw::BRIGHT } else { draw::TEXT };
+            grid.text_to(1, row, line, color, cols - 1);
+        }
         draw::render(&grid, &layout, frame);
     }
 
@@ -251,6 +258,34 @@ mod tests {
         assert!(row(10) && !row(100));
         // Even on a tiny picture.
         osd.draw_at(&mut Frame::new(16, 8), start);
+    }
+
+    // Rewind's message has the keys that step on lines under it: they
+    // were drawn as one line, the line breaks as characters and the rest
+    // cut at the picture's edge.
+    #[test]
+    fn a_message_of_three_lines_shows_three_rows() {
+        let start = Instant::now();
+        let lit_rows = |text: &str| {
+            let mut osd = Osd::new();
+            osd.show_lasting(text);
+            let mut frame = Frame::new(320, 200);
+            osd.draw_at(&mut frame, start);
+            (0..200)
+                .filter(|&y| {
+                    frame.rgba[y * 320 * 4..(y + 1) * 320 * 4]
+                        .as_chunks::<4>()
+                        .0
+                        .iter()
+                        .any(|p| p[..3].iter().any(|&b| b != 0))
+                })
+                .count()
+        };
+        let one = lit_rows("Rewind -1.0 s");
+        let three = lit_rows("Rewind -1.0 s\nLeft: back, Right: forward\nAny other key");
+        assert!(one > 0 && one <= 10, "{} rows", one);
+        assert!(three >= 3 * 8 - 2, "{} rows against {}", three, one);
+        assert!(three <= 3 * 8 + 4, "{} rows", three);
     }
 
     #[test]

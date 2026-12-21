@@ -1353,6 +1353,8 @@ iostream: doallocate
 _getdiskfree
 _chkesp
 isleadbyte
+??_Eistream_withassign@@UAEPAXI@Z
+??_Eostream_withassign@@UAEPAXI@Z
 
 DLL USER32.DLL
 RegisterClassA
@@ -2762,6 +2764,8 @@ DIW_EnumDevices
 DIDW_EnumObjects
 DIDW_GetObjectInfo
 DIDW_GetDeviceInfo
+DllRegisterServer
+DllUnregisterServer
 
 DLL WINMM.DLL
 timeGetTime
@@ -3171,6 +3175,8 @@ IDirectPlayLobbyX_ConnectEx
 IDirectPlayLobbyX_RegisterApplication
 IDirectPlayLobbyX_UnregisterApplication
 IDirectPlayLobbyX_WaitForConnectionSettings
+DllRegisterServer
+DllUnregisterServer
 
 DLL SHELL32.DLL
 ShellExecuteA
@@ -6983,6 +6989,7 @@ DialogOnCmdMsg
 CDC_dtor
 CWnd_GetDlgCtrlID
 CString_FindChar
+CDC_SelectObject
 
 MODULE KERNEL
 CallReturn16
@@ -8704,6 +8711,13 @@ __badioinfo 36
 lc_time_c 512
 iostream 176
 ctype_locale 514
+?cin@@3Vistream_withassign@@A 92
+?cout@@3Vostream_withassign@@A 88
+?cerr@@3Vostream_withassign@@A 88
+?clog@@3Vostream_withassign@@A 88
+??_7istream_withassign@@6B@ 4
+??_7ostream_withassign@@6B@ 4
+standard_filebufs 352
 
 VARS DDRAW.DLL
 IsLostCache 4096
@@ -8725,6 +8739,7 @@ frame_owner 8
 device_owner 8
 texture_defaults 8
 viewports 4
+viewport_callbacks 4
 
 VARS MFC42.DLL
 state 8192

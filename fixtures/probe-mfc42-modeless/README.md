@@ -52,6 +52,20 @@ visible, then clicks OK on the first or sends IDCANCEL on the second,
 without overriding the command handlers. Each window is hidden but
 still attached until the helper explicitly destroys it.
 
+## Control association
+
+The DDX build uses the default OnInitDialog. The helper supplies
+DoDataExchange in dialog slot 35 and binds the live OK button to
+its own CWnd with DDX_Control (2302). During exchange and after
+Create returns it checks the HWND, FromHandle (2864), GetDlgItem
+(3092), GetDlgCtrlID (3089), the saved procedure and a custom
+message through WindowProc. It destroys the dialog explicitly.
+
+Both Windows 98 SE runtimes keep the original wrapper attached
+through the start of WM_NCDESTROY. Calling the base WindowProc
+detaches it before the override returns. After destruction the
+control retains the original window procedure in its saved field.
+
 ## Repeating the checks
 
 See [control containment](../probe-mfc42-container/README.md) for
@@ -78,14 +92,16 @@ For the command and destruction variant, repeat in fresh folders
 with $env:CL set to /DACTIONS during the build. Compare the logs to
 actions-421.txt and actions-win98se.txt. For the initially empty dialog
 and default commands, use /DDEFAULTS and compare defaults-421.txt and
-defaults-win98se.txt.
+defaults-win98se.txt. For the control variant use /DDDX and compare
+ddx-421.txt and ddx-win98se.txt.
 
 ## Built-in replay
 
 Use the same helper and ONE.DLL on an otherwise empty C drive.
 Use the actions/check.plan.json plan instead for the ACTIONS build,
 and append actions to the check.py arguments. For DEFAULTS, use
-defaults/check.plan.json and append defaults. The binaries' hashes
+defaults/check.plan.json and append defaults. For DDX, use
+ddx/check.plan.json and append ddx. The binaries' hashes
 can differ with linker timestamps. If so, copy the plan and config
 into a new folder and generate files.json there as described in
 [the array probe](../probe-mfc42-uint-array/README.md), hashing
@@ -102,6 +118,8 @@ rust-dos-lock shared --name modeless-run -- python fixtures/run.py "$src/check.p
 Set $main and $fixed to the two run folders. Compare them using
 fixtures/compare.py. The independent assertion checks the missing
 export exit on main and the six successful cases on the new build.
+In DDX mode it checks instead for an unbound button on main and
+compares the new build with both native transcripts.
 
 ```powershell
 rust-dos-lock shared --name modeless-check -- python "$src/check.py" $main $fixed

@@ -2700,28 +2700,32 @@ writes uses the new names. The `rust-dos run` option `--win32` is now
   through them: at the game's own speed at first, faster the longer the
   key is held, up to ten times the game's speed after two and a half
   seconds. Letting the key go leaves the game paused there, with how far
-  back it went on the screen. The next key, mouse click or gamepad
-  button resumes it and reaches the game as well. Moving the mouse
+  back it went on the screen and the keys that step and resume. In that
+  pause, a tap of Alt+F11 or Left (the arrow key, the gamepad's d-pad or
+  left stick) steps back a state, and Right steps forward one, up to the
+  moment rewinding started; neither reaches the game, and the message says
+  when there is no older or newer state. Any other key, mouse click or
+  gamepad button resumes the game and reaches it as well. Moving the mouse
   doesn't, nor do Ctrl, Alt and Shift on their own, nor Select while
-  `pad_menu_hold` or `pad_keyboard_hold` is on; with `mouse_menu_hold`,
-  a right click resumes as it comes up, without reaching the game.
-  Holding Alt+F11 again goes further back. The settings window and the
-  other hotkeys work in the pause and leave it paused, but for loading
-  a save state or resetting the machine. In a LAN room the game goes on
-  as soon as the key comes up. `rewind_memory` is the memory the states
-  may take in MB (256 by default; 16 to 4096): each state takes only
-  what changed since the one after it, so a game that changes little
-  goes back a long way. The newest state is kept whole, so the memory
-  has to hold more than one state of the machine, which grows with its
-  memory and its 3D card's: when one state takes more, rewind shows a
-  message once and keeps no states until `rewind_memory` is raised or
-  the hardware changes. `rewind_interval` is the time of the game
-  between two states, in seconds (2 by default; 0.25 to 60). Taking a
-  state holds the emulator up for a moment, longer the larger the
-  machine, so a longer interval makes those moments rarer, and rewind
-  goes back in longer steps. The states start over when a game starts
-  or ends, the hardware changes or a
-  [save state](REFERENCE.md#save-states) is loaded. Off by default.
+  `pad_menu_hold` or `pad_keyboard_hold` is on; with `mouse_menu_hold`, a
+  right click resumes as it comes up, without reaching the game. Holding
+  Alt+F11 again goes further back. Once the game plays on, the states
+  after the one it resumed from are gone. The settings window and the
+  other hotkeys work in the pause and leave it paused, but for loading a
+  save state or resetting the machine. In a LAN room the game goes on as
+  soon as the key comes up. `rewind_memory` is the memory the states may
+  take in MB (256 by default; 16 to 4096): each state takes only what
+  changed since the one after it, so a game that changes little goes back
+  a long way. The newest state is kept whole, so the memory has to hold
+  more than one state of the machine, which grows with its memory and its
+  3D card's: when one state takes more, rewind shows a message once and
+  keeps no states until `rewind_memory` is raised or the hardware changes.
+  `rewind_interval` is the time of the game between two states, in seconds
+  (2 by default; 0.25 to 60). Taking a state holds the emulator up for a
+  moment, longer the larger the machine, so a longer interval makes those
+  moments rarer, and rewind goes back in longer steps. The states start
+  over when a game starts or ends, the hardware changes or a [save
+  state](REFERENCE.md#save-states) is loaded. Off by default.
 
 #### Startup and the rest
 
@@ -3464,7 +3468,8 @@ The actions, with their keys in the `rust-dos` profile:
   isn't pressed by Shift+F1.
 * `fast_forward` and `rewind` end when their key comes up, whatever the
   modifiers are by then. Rewind's end pauses the game until the next
-  key, click or gamepad button.
+  key, click or gamepad button; in that pause Left and Right step back
+  and forward a state.
 * `hotkey_help` pauses the machine, as `pause` does, and lists each
   action's keys as bound now, with the profile and these lines. A key, a
   click or a gamepad button closes the list and resumes, and doesn't

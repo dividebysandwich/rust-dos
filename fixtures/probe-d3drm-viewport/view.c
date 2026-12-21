@@ -97,6 +97,11 @@ static void edge(Object *a,Object *w,Object *f,DWORD x,DWORD y,DWORD dx,DWORD dy
     result->v->drop(result);
   }
 }
+#if defined(VIEW_DEPTH)
+#include "depth.h"
+#elif defined(VIEW_CALLBACK)
+#include "notify.h"
+#else
 static void exercise(Object *a,Object *w,Object *peer,unsigned version,DWORD width,DWORD height) {
   Object *f=NULL,*v=NULL,*q[5]={NULL};
   unsigned i;
@@ -242,6 +247,8 @@ static void exercise(Object *a,Object *w,Object *peer,unsigned version,DWORD wid
   }
   line("camera drop=%u",f->v->drop(f));
 }
+#endif
+
 static void rgb(Object *root,int version) {
   IDirectDrawSurface *target=NULL;
   IDirect3D2 *d=NULL;
@@ -270,6 +277,10 @@ static void fullscreen(Object *root) {
   HWND hwnd=CreateWindowA("STATIC","Retained device",WS_POPUP|WS_VISIBLE,
                           0,0,640,480,NULL,NULL,GetModuleHandleA(NULL),NULL);
   IDirectDrawSurface *primary=NULL,*back=NULL;
+#ifdef VIEW_DEPTH
+  IDirectDrawSurface *z=NULL;
+  static DDSURFACEDESC depth;
+#endif
   IDirect3D2 *d=NULL;
   IDirect3DDevice2 *dev=NULL;
   static DDSURFACEDESC desc;
@@ -286,12 +297,26 @@ static void fullscreen(Object *root) {
   desc.dwBackBufferCount=1;
   if (!hr) hr=IDirectDraw_CreateSurface(dd,&desc,&primary,NULL);
   if (!hr) hr=IDirectDrawSurface_GetAttachedSurface(primary,&caps,&back);
+#ifdef VIEW_DEPTH
+  depth.dwSize=sizeof(depth);
+  depth.dwFlags=DDSD_CAPS|DDSD_WIDTH|DDSD_HEIGHT|DDSD_ZBUFFERBITDEPTH;
+  depth.ddsCaps.dwCaps=DDSCAPS_ZBUFFER|DDSCAPS_VIDEOMEMORY;
+  depth.dwWidth=640;
+  depth.dwHeight=480;
+  depth.dwZBufferBitDepth=16;
+  if (!hr) hr=IDirectDraw_CreateSurface(dd,&depth,&z,NULL);
+  if (!hr) hr=IDirectDrawSurface_AddAttachedSurface(back,z);
+  line("depth=%08x",hr);
+#endif
   if (!hr) hr=IDirectDraw_QueryInterface(dd,&IID_IDirect3D2,(void **)&d);
   if (!hr) hr=IDirect3D2_CreateDevice(d,&IID_IDirect3DHALDevice,back,&dev);
   line("hal=%08x",hr);
   if (!hr) exercise(root,wrap(root,d,dev),NULL,2,640,480);
   if (dev) IDirect3DDevice2_Release(dev);
   if (d) IDirect3D2_Release(d);
+#ifdef VIEW_DEPTH
+  if (z) IDirectDrawSurface_Release(z);
+#endif
   if (back) IDirectDrawSurface_Release(back);
   if (primary) IDirectDrawSurface_Release(primary);
   IDirectDraw_RestoreDisplayMode(dd);
@@ -317,14 +342,20 @@ void start(void) {
   sd.ddpfPixelFormat.dwBBitMask=0x001f;
   sd.dwWidth=128;
   sd.dwHeight=64;
+#ifndef VIEW_DEPTH
   rgb(a,1);
+#endif
   if (a->v->query(a,&rm2,&b)) ExitProcess(7);
+#ifndef VIEW_DEPTH
   rgb(b,2);
+#endif
   fullscreen(b);
   b->v->drop(b);
+#ifndef VIEW_DEPTH
   if (a->v->query(a,&rm3,&b)) ExitProcess(8);
   rgb(b,3);
   b->v->drop(b);
+#endif
   a->v->drop(a);
   IDirectDraw_Release(dd);
   line("done");

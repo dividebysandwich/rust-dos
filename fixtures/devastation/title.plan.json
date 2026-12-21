@@ -13,6 +13,22 @@
   }
  },
  "setups": {
+  "toadforce": {
+   "window": "none",
+   "toadforce_gl": false,
+   "renderer": [
+    "video.adapter",
+    "svga_toadforce"
+   ],
+   "answers": {
+    "/api/status": [
+     "video.width",
+     "video.height",
+     "video.toadforce.commands",
+     "activity.flips"
+    ]
+   }
+  },
   "voodoo3": {
    "window": "none",
    "toadforce_gl": false,

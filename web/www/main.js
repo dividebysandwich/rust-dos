@@ -3,21 +3,28 @@
 // window, with the page's keyboard, mouse, sound and files. C: is a hard
 // disk image the page keeps in the browser's storage.
 //
-// Page parameters: ?zip=URL copies an archive to C: at startup and ?run=
-// types a command at the first prompt (both can be given more than once);
-// ?persist=0 keeps C: in memory only; ?log sends the emulator's log to the
-// console; ?renderer=2d draws without WebGL 2, and so without the CRT
-// shaders. ?section.key=value sets a rust-dos.conf setting for this visit
-// only, for example ?emulator.cycles=3000&sound.sbtype=sb2.
+// Page parameters: ?zip=URL copies an archive to C: at startup, and the
+// archive's own rust-dos.conf applies for the visit, with the disk and CD
+// images in the archive that its [drives] names (without [drives], the
+// archive's one disk or CD image); ?conf=URL applies a rust-dos.conf for
+// the visit; ?run= types a command at the first prompt (all three can be
+// given more than once); ?persist=0 keeps C: in memory only; ?log sends
+// the emulator's log to the console; ?renderer=2d draws without WebGL 2,
+// and so without the CRT shaders. ?section.key=value sets a rust-dos.conf
+// setting for this visit only, for example
+// ?emulator.cycles=3000&sound.sbtype=sb2.
 
 import init, { Machine, shader_program } from './pkg/rust_dos_web.js';
+import { INDEX_NAME, assignDrives, dirLabel, downloadNow, drivesNamedIn, fileUrl, parseDirParam } from './dirdrive.js';
 import { DiskStore } from './storage.js';
-import { unzip } from './zip.js';
+import { archiveSettings, filesLeft, pathsFromTop, unzip } from './zip.js';
+import { planZipCopy, stableDosPaths } from './zipcopy.js';
 
 const DRIVE_A = 0;
 const DRIVE_C = 2;
 const DRIVE_D = 3;
 const DRIVE_Y = 24;
+const DRIVE_Z = 25;
 const SAMPLE_RATE = 44100;
 /// How often changes to C: are saved.
 const SAVE_EVERY_MS = 2000;
@@ -1754,8 +1761,19 @@ function setUpTouch() {
 
 /// Pieces of C: written and not saved yet.
 const unsaved = new Set();
+/// Entries of the record of ?zip= copies (zipcopy.js) not saved yet, by
+/// DOS path. They are saved with the pieces of C: that hold their files.
+const unsavedZip = new Map();
+/// Whether C: had no record of ?zip= copies when the page loaded, once
+/// the first archive has looked.
+let firstZipCopy = null;
 let saving = null;
 let saveFailed = false;
+/// DOS has started, and a program has written C: since then. The new C:
+/// that setUpC formats and saves before boot counts for neither, even
+/// when its save fails and is tried again after boot.
+let booted = false;
+let wroteSinceBoot = false;
 /// Erase C: is on its way: nothing more is saved.
 let erasing = false;
 
@@ -1767,6 +1785,7 @@ async function saveC() {
   try {
     for (const index of machine.written_chunks(DRIVE_C)) {
       unsaved.add(index);
+      wroteSinceBoot ||= booted;
     }
   } catch {
     return;
@@ -1775,24 +1794,36 @@ async function saveC() {
     await saving;
     return saveC();
   }
-  if (!unsaved.size) {
+  if (!unsaved.size && !unsavedZip.size) {
     return;
   }
   const indices = [...unsaved];
   unsaved.clear();
+  const entries = [...unsavedZip];
+  unsavedZip.clear();
   const pieces = indices.map((index) => [index, machine.image_chunk(DRIVE_C, index) ?? null]);
   saving = store
-    .save(pieces)
+    .save(pieces, entries)
     .then(
       () => {
         if (saveFailed) {
           toast('C: is being saved again.');
         }
         saveFailed = false;
+        // A program that wrote C:, such as a game installed from a CD
+        // image, has put files there as much as a copy from the page has.
+        if (wroteSinceBoot) {
+          askToKeepC();
+        }
       },
       (error) => {
         for (const index of indices) {
           unsaved.add(index);
+        }
+        for (const [path, entry] of entries) {
+          if (!unsavedZip.has(path)) {
+            unsavedZip.set(path, entry);
+          }
         }
         if (!saveFailed) {
           toast(`Changes to C: can't be saved in the browser's storage: ${error.message ?? error}`, 'warn');
@@ -1807,11 +1838,29 @@ async function saveC() {
 }
 
 let askedToKeep = false;
+/// The ask waits for the page to leave full screen or free the mouse.
+let askWaiting = false;
 
 /// Ask the browser not to clear its storage of C: when it runs short of
-/// room, once files were put there.
+/// room, once files were put there: by the page, or by a program once
+/// DOS has started.
 function askToKeepC() {
   if (store && !askedToKeep && navigator.storage?.persist) {
+    // Some browsers ask the user, and a prompt over a game in full screen
+    // or with the mouse captured would take it away from the game: ask
+    // once the page has left both.
+    if (document.fullscreenElement || document.pointerLockElement) {
+      if (!askWaiting) {
+        askWaiting = true;
+        const again = () => {
+          askWaiting = false;
+          askToKeepC();
+        };
+        document.addEventListener('fullscreenchange', again, { once: true });
+        document.addEventListener('pointerlockchange', again, { once: true });
+      }
+      return;
+    }
     askedToKeep = true;
     navigator.storage.persist().catch(() => {});
   }
@@ -1854,30 +1903,42 @@ async function setUpC() {
 // Files and disk images
 // ---------------------------------------------------------------------
 
+/// Where on C: the files at the DOS paths `paths` are: their directory,
+/// if they are all in one, else C:\.
+function whereOnC(paths) {
+  const tops = new Set(paths.map((path) => path.split('\\')[0]));
+  return tops.size === 1 && paths[0].includes('\\') ? `C:\\${paths[0].split('\\')[0]}` : 'C:\\';
+}
+
 /// Copy files to C: ({path, data, time, date}, paths with forward
-/// slashes), with names made DOS names.
-function copyToC(copies) {
-  const paths = Machine.dos_paths(copies.map((copy) => copy.path));
+/// slashes), with names made DOS names, or the DOS paths `paths` if
+/// given, and save C: unless `save` is false. Returns the DOS paths of
+/// the files it copied.
+function copyToC(copies, paths = Machine.dos_paths(copies.map((copy) => copy.path)), save = true) {
   let copied = 0;
   const failures = [];
+  const written = [];
   copies.forEach((copy, i) => {
     try {
       machine.put_file(paths[i], copy.data, copy.time, copy.date);
+      written.push(paths[i]);
       copied++;
     } catch (error) {
       failures.push(error.message ?? String(error));
     }
   });
-  const tops = new Set(paths.map((path) => path.split('\\')[0]));
-  const where = tops.size === 1 && paths[0].includes('\\') ? `C:\\${paths[0].split('\\')[0]}` : 'C:\\';
+  const where = whereOnC(paths);
   if (copied) {
     toast(`Copied ${copied} ${copied === 1 ? 'file' : 'files'} to ${where}`);
   }
   if (failures.length) {
     toast(failures.length === 1 ? failures[0] : `${failures.length} files weren't copied. ${failures[0]}`, 'warn');
   }
-  saveC();
-  askToKeepC();
+  if (save) {
+    saveC();
+    askToKeepC();
+  }
+  return written;
 }
 
 /// The files of a .zip archive, for C:. They go in a directory named after
@@ -1914,17 +1975,238 @@ async function addItems(items) {
   }
 }
 
-async function fetchZip(url) {
+/// The last part of a URL's path, or `fallback`.
+function urlName(url, fallback) {
+  return decodeURIComponent(new URL(url, location.href).pathname.split('/').pop() || fallback);
+}
+
+/// Download the archive at `url`: {name, url, files}, the files for C:
+/// and the full address that copyZipToC goes by, or null if it couldn't
+/// be loaded, which the page says.
+async function downloadZip(url) {
   try {
     const response = await fetch(url);
     if (!response.ok) {
       throw new Error(`${response.status} ${response.statusText}`);
     }
-    const name = decodeURIComponent(new URL(url, location.href).pathname.split('/').pop() || 'download.zip');
-    copyToC(await zipFiles(name, new Uint8Array(await response.arrayBuffer())));
+    const name = urlName(url, 'download.zip');
+    return { name, url: new URL(url, location.href).href, files: await zipFiles(name, new Uint8Array(await response.arrayBuffer())) };
   } catch (error) {
     toast(`${url} couldn't be loaded: ${error.message ?? error}`, 'warn');
+    return null;
   }
+}
+
+/// Download the rust-dos.conf at `url` (?conf=): {from, text, folder}, or
+/// null if it couldn't be loaded, which the page says. Its commands start
+/// in C:\.
+async function downloadConf(url) {
+  try {
+    const response = await fetch(url);
+    if (!response.ok) {
+      throw new Error(`${response.status} ${response.statusText}`);
+    }
+    return { from: urlName(url, 'rust-dos.conf'), text: await response.text(), folder: 'C:\\' };
+  } catch (error) {
+    toast(`${url} couldn't be loaded: ${error.message ?? error}`, 'warn');
+    return null;
+  }
+}
+
+/// Download the index of the directory on the server that the ?dir=
+/// value `value` names (dirdrive.js), and the rust-dos.conf at the
+/// directory's top if the index lists one: {drive, url, label, index,
+/// conf}, the drive undefined unless the value names one and conf null
+/// without the file, or null if the index couldn't be loaded, which the
+/// page says.
+async function downloadDirIndex(value) {
+  const { drive, url } = parseDirParam(value, location.href);
+  const indexUrl = fileUrl(url, INDEX_NAME);
+  try {
+    const response = await fetch(indexUrl);
+    if (!response.ok) {
+      throw new Error(`${response.status} ${response.statusText}`);
+    }
+    const index = await response.text();
+    const files = JSON.parse(index).files;
+    const confPath = Array.isArray(files)
+      ? files.map((file) => file?.path).find((path) => typeof path === 'string' && path.toLowerCase() === 'rust-dos.conf')
+      : undefined;
+    let conf = null;
+    if (confPath) {
+      const confResponse = await fetch(fileUrl(url, confPath));
+      if (!confResponse.ok) {
+        throw new Error(`${confPath}: ${confResponse.status} ${confResponse.statusText}`);
+      }
+      conf = await confResponse.text();
+    }
+    return { drive, url, label: dirLabel(url), index, conf };
+  } catch (error) {
+    toast(`${indexUrl} couldn't be loaded: ${error.message ?? error}`, 'warn');
+    return null;
+  }
+}
+
+/// The directories on the server mounted as drives (?dir=): their
+/// addresses, by drive.
+const serverDirs = new Map();
+
+/// Mount the directories on the server that `dirs` ({drive, url, label,
+/// index}) are, each as its drive, before DOS starts. Returns a message
+/// for each, and whether it is a warning: [message, mounted].
+function mountServerDirs(dirs) {
+  const warn = (message) => toast(message, 'warn');
+  return dirs.map((dir) => {
+    if (dir.drive === undefined) {
+      return [`${dir.url} isn't mounted: no drive letter is free for it`, false];
+    }
+    try {
+      // The sizes the index gives, which tell a download that went wrong.
+      const listed = JSON.parse(dir.index).files;
+      const sizes = new Map(Array.isArray(listed) ? listed.map((file) => [file?.path, file?.size]) : []);
+      const download = (path) => downloadNow(fileUrl(dir.url, path), sizes.get(path), warn);
+      const count = machine.mount_dir(dir.drive, dir.label, dir.index, download);
+      serverDirs.set(dir.drive, dir.url);
+      return [`${dir.url} is drive ${letter(dir.drive)} (${count} files, read-only)`, true];
+    } catch (error) {
+      return [`${dir.url} isn't mounted: ${error.message ?? error}`, false];
+    }
+  });
+}
+
+/// The settings files of the archives and ?conf= files that `downloads`
+/// ({zip} or {conf}, in the page address's order) brought, as {from,
+/// text, folder, archive}, each to lay over the one before. An archive's
+/// commands start in its directory on C:, as a game package's start in
+/// its root, and its [drives] are mounted (mountArchiveDrives).
+function settingsFiles(downloads) {
+  const files = [];
+  for (const { zip, conf, dir } of downloads) {
+    const text = zip && archiveSettings(zip.files);
+    if (text != null) {
+      const top = Machine.dos_paths(zip.files.map((file) => file.path))[0].split('\\')[0];
+      files.push({ from: `${zip.name}'s rust-dos.conf`, text, folder: `C:\\${top}`, archive: true });
+    } else if (conf) {
+      files.push(conf);
+    } else if (dir?.conf != null && dir.drive !== undefined) {
+      // A directory's commands start at the top of its drive.
+      files.push({ from: `${dir.url}rust-dos.conf`, text: dir.conf, folder: `${letter(dir.drive)}\\` });
+    }
+  }
+  return files;
+}
+
+/// Copy the files of the archive at `url` to C:, all but the ones that
+/// the game or the user changed after an earlier visit copied them
+/// (zipcopy.js), and record what C: has from it. With C: in memory
+/// only, or no record to go by, all of them, as files dropped on the
+/// page are. The files the archive's drives took (`taken`, paths from
+/// its top) stay out, and out of the record.
+async function copyZipToC(url, files, taken = []) {
+  // The DOS names come from all the files, so that leaving the drives'
+  // images out doesn't change another file's.
+  const all = files;
+  const allNamed = Machine.dos_paths(all.map((file) => file.path));
+  const left = filesLeft(all, taken);
+  files = left.map((i) => all[i]);
+  let record = null;
+  try {
+    record = store && { ...(await store.zipRecord()), ...Object.fromEntries(unsavedZip) };
+  } catch (error) {
+    toast(`The record of earlier copies can't be read, so every file of ${url} is copied: ${error.message ?? error}`, 'warn');
+  }
+  if (!record) {
+    if (files.length) {
+      copyToC(files, left.map((i) => allNamed[i]));
+    }
+    return;
+  }
+  // A C: with no record when the page loaded gets every archive's files.
+  firstZipCopy ??= Object.keys(record).length === 0;
+  // Files changed on C: keep their DOS names. An archive can list a path
+  // twice; the last one is what a copy leaves.
+  const stampOf = (path) => machine.file_stamp(path);
+  const stable = stableDosPaths(
+    all.map((file, i) => ({
+      long: file.path,
+      named: allNamed[i],
+      size: file.data.length,
+      time: file.time,
+      date: file.date,
+    })),
+    record,
+    stampOf,
+  );
+  const named = left.map((i) => stable[i]);
+  const last = new Map(named.map((path, i) => [path, i]));
+  const lastOnes = [...last.values()].sort((a, b) => a - b);
+  files = lastOnes.map((i) => files[i]);
+  const paths = lastOnes.map((i) => named[i]);
+  const plan = planZipCopy(
+    files.map((file, i) => ({
+      path: paths[i],
+      long: file.path,
+      size: file.data.length,
+      time: file.time,
+      date: file.date,
+      crc: file.crc,
+    })),
+    record,
+    stampOf,
+    firstZipCopy,
+  );
+  let entries = plan.entries;
+  if (plan.copy.length) {
+    const copies = plan.copy.map((i) => files[i]);
+    const written = new Set(copyToC(copies, plan.copy.map((i) => paths[i]), false));
+    const failed = new Set(plan.copy.map((i) => paths[i]).filter((path) => !written.has(path)));
+    entries = entries.filter(([path]) => !failed.has(path));
+  } else if (plan.same.length && !plan.kept.length) {
+    toast(`${whereOnC(paths)} has the archive's files already`);
+  }
+  if (plan.kept.length) {
+    const one = plan.kept.length === 1;
+    const more = one ? '' : ` and ${plan.kept.length - 1} more files`;
+    toast(`Kept C:\\${paths[plan.kept[0]]}${more} as ${one ? 'it is: it' : 'they are: they'} changed on C: after the archive was copied`);
+  }
+  // The record's entries are saved with the pieces of C: that hold the
+  // files, in one transaction.
+  for (const [path, entry] of entries) {
+    unsavedZip.set(path, entry);
+  }
+  saveC();
+  askToKeepC();
+}
+
+/// Mount the disk and CD images that the rust-dos.conf `text` of the
+/// archive `zip` names in [drives], from its files, before DOS starts.
+/// With no [drives] section (or no rust-dos.conf, `text` empty), the
+/// archive's one disk or CD image goes in a drive as in the program's
+/// `D=game.zip`. Returns the paths from the archive's top of the files
+/// the drives took, which aren't copied to C:.
+function mountArchiveDrives(zip, text) {
+  const paths = pathsFromTop(zip.files);
+  let result;
+  try {
+    for (const i of machine.plan_archive_drives(zip.name, text, paths)) {
+      machine.add_archive_file(paths[i], zip.files[i].data);
+    }
+    result = JSON.parse(machine.mount_archive_drives());
+  } catch (error) {
+    toast(`${zip.name}'s [drives] couldn't be mounted: ${error.message ?? error}`, 'warn');
+    return [];
+  }
+  const { mounted = [], taken = [], warnings = [] } = result;
+  for (const warning of warnings) {
+    // The lines' own warnings start with [drives]; the others are about
+    // the image picked without them.
+    const from = warning.startsWith('[drives]') ? `${zip.name}'s rust-dos.conf` : zip.name;
+    toast(`${from}: ${warning}`, 'warn');
+  }
+  for (const message of mounted) {
+    toast(message);
+  }
+  return taken;
 }
 
 /// The mounted drives, as the machine lists them.
@@ -2052,6 +2334,11 @@ $('folder-input').addEventListener('change', (event) => {
 // ---------------------------------------------------------------------
 
 const KIND_NAMES = { floppy: 'Floppy', hdd: 'Hard disk', cdrom: 'CD-ROM' };
+
+/// What kind of drive `drive` (as `drives` lists it) is, in words.
+function kindName(drive) {
+  return serverDirs.has(drive.drive) ? 'Server directory' : (KIND_NAMES[drive.kind] ?? drive.kind);
+}
 /// When each drive's light goes out.
 const lampUntil = new Map();
 
@@ -2071,13 +2358,13 @@ function showDrives() {
   const chips = $('drive-chips');
   chips.replaceChildren();
   for (const drive of drives()) {
-    if (drive.kind === 'virtual') {
+    if (drive.kind === 'virtual' && !serverDirs.has(drive.drive)) {
       continue;
     }
     const chip = document.createElement('button');
     chip.type = 'button';
     chip.className = 'chip';
-    chip.title = [KIND_NAMES[drive.kind], drive.label, drive.image].filter(Boolean).join(' · ');
+    chip.title = [kindName(drive), drive.label, drive.image ?? serverDirs.get(drive.drive)].filter(Boolean).join(' · ');
     const lamp = document.createElement('span');
     lamp.className = 'lamp';
     lamp.dataset.drive = drive.drive;
@@ -2192,18 +2479,19 @@ function fillDrivesDialog() {
   rows.replaceChildren();
   const mounted = drives();
   for (const drive of mounted) {
-    if (drive.kind === 'virtual') {
+    if (drive.kind === 'virtual' && !serverDirs.has(drive.drive)) {
       continue;
     }
     const row = rows.insertRow();
     row.insertCell().textContent = drive.letter + ':';
-    row.insertCell().textContent = KIND_NAMES[drive.kind] ?? drive.kind;
+    row.insertCell().textContent = kindName(drive);
     const label = row.insertCell();
     label.textContent = drive.label;
-    if (drive.image && drive.drive !== DRIVE_C) {
+    const source = drive.drive === DRIVE_C ? null : drive.image ?? serverDirs.get(drive.drive);
+    if (source) {
       const image = document.createElement('div');
       image.className = 'image-name';
-      image.textContent = drive.image;
+      image.textContent = source;
       label.append(image);
     }
     row.insertCell().textContent = formatSize(drive.size);
@@ -2220,6 +2508,7 @@ function fillDrivesDialog() {
         button('Eject', () => {
           try {
             machine.unmount(drive.drive);
+            serverDirs.delete(drive.drive);
           } catch (error) {
             toast(error.message ?? String(error), 'warn');
           }
@@ -2527,14 +2816,59 @@ async function loadEmulator() {
 
 async function start() {
   showSound();
+  // The archives and settings files download while the emulator loads.
+  const downloads = [];
+  for (const [name, value] of params) {
+    if (name === 'zip') {
+      downloads.push(downloadZip(value).then((zip) => ({ zip })));
+    } else if (name === 'conf') {
+      downloads.push(downloadConf(value).then((conf) => ({ conf })));
+    } else if (name === 'dir') {
+      downloads.push(downloadDirIndex(value).then((dir) => ({ dir })));
+    }
+  }
   try {
     wasm = await loadEmulator();
   } catch (error) {
     $('loading').querySelector('p').textContent = `Rust-DOS didn't load: ${error.message ?? error}`;
     return;
   }
+  const downloaded = await Promise.all(downloads);
+  // The directories' drives, picked now for their settings files'
+  // commands: C: and Z: are the machine's, and the archives' [drives]
+  // name theirs.
+  const dirs = downloaded.map(({ dir }) => dir).filter(Boolean);
+  const taken = new Set([DRIVE_C, DRIVE_Z]);
+  for (const { zip } of downloaded) {
+    const text = zip && archiveSettings(zip.files);
+    for (const drive of text == null ? [] : drivesNamedIn(text)) {
+      taken.add(drive);
+    }
+  }
+  assignDrives(dirs, taken).forEach((drive, i) => (dirs[i].drive = drive));
+  // The saved settings, then each settings file, then the page address's.
   const fromUrl = urlSettings();
-  machine = new Machine(remembered(CONFIG_KEY, DEFAULT_CONFIG), fromUrl.text);
+  let files;
+  let mounted;
+  for (;;) {
+    files = settingsFiles(downloaded);
+    const overrides = [...files.map((file) => file.text), fromUrl.text];
+    const folders = files.map((file) => file.folder);
+    machine = new Machine(remembered(CONFIG_KEY, DEFAULT_CONFIG), overrides, folders);
+    // The directories are mounted at once: one that can't be leaves its
+    // rust-dos.conf out, whose commands would start on another drive, and
+    // the machine is made again without it.
+    mounted = mountServerDirs(dirs);
+    const lost = dirs.filter((dir, i) => !mounted[i][1] && dir.conf != null);
+    if (!lost.length) {
+      break;
+    }
+    for (const dir of lost) {
+      dir.conf = null;
+    }
+    serverDirs.clear();
+    machine.free();
+  }
   machine.set_games(remembered(GAMES_KEY, '{}'));
   setUpTouch();
   machine.set_muted(speaker.muted, false);
@@ -2542,7 +2876,19 @@ async function start() {
     machine.log_to_console();
   }
   machine.set_shaders_available(screenGl !== null);
-  for (const warning of [...fromUrl.skipped, ...machine.warnings()]) {
+  for (const warning of machine.warnings()) {
+    toast(`Settings: ${warning}`, 'warn');
+  }
+  for (const { from, text, archive } of files) {
+    for (const warning of Machine.config_warnings(text, Boolean(archive))) {
+      toast(`${from}: ${warning}`, 'warn');
+    }
+    toast(`The settings in ${from} apply to this visit only.`);
+  }
+  // The lines of the address's settings are the page's, so the warnings
+  // leave their numbers out.
+  const urlWarnings = Machine.config_warnings(fromUrl.text, false).map((warning) => warning.replace(/^line \d+: /, ''));
+  for (const warning of [...fromUrl.skipped, ...urlWarnings]) {
     toast(`Settings: ${warning}`, 'warn');
   }
   if (fromUrl.count) {
@@ -2551,8 +2897,15 @@ async function start() {
   }
   await setUpC();
   await restoreStates();
-  for (const url of params.getAll('zip')) {
-    await fetchZip(url);
+  for (const { zip } of downloaded) {
+    if (zip) {
+      const text = archiveSettings(zip.files);
+      const taken = mountArchiveDrives(zip, text ?? '');
+      await copyZipToC(zip.url, zip.files, taken);
+    }
+  }
+  for (const [message, ok] of mounted) {
+    toast(message, ok ? '' : 'warn');
   }
   showPicture();
   const notes = [
@@ -2562,6 +2915,7 @@ async function start() {
     'Drop files, folders, .zip archives or disk images here to add them.',
   ];
   machine.boot(notes, params.getAll('run'));
+  booted = true;
   // ?game= launches a game profile once the startup commands have run.
   for (const game of params.getAll('game')) {
     try {

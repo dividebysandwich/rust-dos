@@ -12,12 +12,13 @@
 //! Frames support identity, lifetime, parent and scene queries.
 //! Devices wrap immediate-mode interfaces, report target dimensions
 //! and keep their own quality settings.
-//! Viewports report their geometry, camera and device.
+//! Viewports report their geometry, camera and device and keep
+//! the front and back clipping distances and field.
 //! Other slots report missing calls through `super::not_written`.
 
 mod device;
 mod frame;
-mod viewport;
+pub(super) mod viewport;
 
 use super::com::{self, CLASS_E_CLASSNOTAVAILABLE, E_NOTIMPL, E_OUTOFMEMORY, Guid};
 use super::stubs::{Api, Conv, Dll, Var, Vtable};
@@ -320,8 +321,8 @@ static APIS: &[Api] = &[
     method("Viewport_AddRef", 1, viewport::add),
     method("Viewport_Release", 1, viewport::release),
     missing!("Viewport_Clone", 4),
-    missing!("Viewport_AddDestroyCallback", 3),
-    missing!("Viewport_DeleteDestroyCallback", 3),
+    method("Viewport_AddDestroyCallback", 3, viewport::register),
+    method("Viewport_DeleteDestroyCallback", 3, viewport::unregister),
     method("Viewport_SetAppData", 2, viewport::set_app_data),
     method("Viewport_GetAppData", 1, viewport::app_data),
     missing!("Viewport_SetName", 2),
@@ -330,9 +331,9 @@ static APIS: &[Api] = &[
     missing!("Viewport_Init", 7),
     missing!("Viewport_Clear", 1),
     missing!("Viewport_Render", 2),
-    missing!("Viewport_SetFront", 2),
-    missing!("Viewport_SetBack", 2),
-    missing!("Viewport_SetField", 2),
+    method("Viewport_SetFront", 2, viewport::set_distance::<0>),
+    method("Viewport_SetBack", 2, viewport::set_distance::<1>),
+    method("Viewport_SetField", 2, viewport::set_distance::<2>),
     missing!("Viewport_SetUniformScaling", 2),
     missing!("Viewport_SetCamera", 2),
     missing!("Viewport_SetProjection", 2),
@@ -350,9 +351,9 @@ static APIS: &[Api] = &[
     method("Viewport_GetY", 1, viewport::y),
     method("Viewport_GetWidth", 1, viewport::width),
     method("Viewport_GetHeight", 1, viewport::height),
-    missing!("Viewport_GetField", 1),
-    missing!("Viewport_GetBack", 1),
-    missing!("Viewport_GetFront", 1),
+    method("Viewport_GetField", 1, viewport::distance::<2>),
+    method("Viewport_GetBack", 1, viewport::distance::<1>),
+    method("Viewport_GetFront", 1, viewport::distance::<0>),
     method("Viewport_GetProjection", 1, viewport::projection),
     missing!("Viewport_GetDirect3DViewport", 2),
     missing!("Viewport_TransformVectors", 4),
@@ -884,6 +885,11 @@ static VARS: &[Var] = &[
         ordinal: 0,
         size: 4,
     },
+    Var {
+        name: "viewport_callbacks",
+        ordinal: 0,
+        size: 4,
+    },
 ];
 
 const VAR_SEED: usize = 0;
@@ -891,6 +897,7 @@ const VAR_FRAME_OWNER: usize = 1;
 const VAR_DEVICE_OWNER: usize = 2;
 const VAR_TEXTURE_DEFAULTS: usize = 3;
 const VAR_VIEWPORTS: usize = 4;
+const VAR_CALLBACKS: usize = 5;
 
 /// The DLL's `init`: the seed starts at 1, as the C runtime's rand()'s
 /// does, so the first vector comes from 41, 18467 and 6334.

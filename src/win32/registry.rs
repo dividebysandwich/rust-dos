@@ -648,6 +648,11 @@ impl Registry {
         if super::directx_files::has_nat_helpers(version) {
             super::dpnet::nathelp::seed(&mut registry);
         }
+        // DirectInput's classes, which DllUnregisterServer can delete:
+        // a saved registry keeps them or their absence.
+        if text.is_none() {
+            super::dinput::seed(&mut registry, version);
+        }
         if let Some(text) = text {
             registry.import(text);
         }
@@ -852,6 +857,18 @@ impl Registry {
         };
         self.key_mut(parent).children.push(id);
         id
+    }
+
+    /// Whether `key` has neither values nor subkeys.
+    pub fn is_empty(&self, key: u32) -> bool {
+        let k = self.key(key);
+        k.values.is_empty() && k.children.is_empty()
+    }
+
+    /// The numbers of values and of subkeys of `key`.
+    pub fn counts(&self, key: u32) -> (u32, u32) {
+        let k = self.key(key);
+        (k.values.len() as u32, k.children.len() as u32)
     }
 
     /// Whether `key` is a tree's root.

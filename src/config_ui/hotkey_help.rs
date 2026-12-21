@@ -30,7 +30,6 @@ const GROUPS: &[(&str, &str, &[Action])] = &[
             Action::SaveStatesPage,
         ],
     ),
-    ("Settings", "Settings", &[Action::SettingsWindow]),
     (
         "Screenshot and recording",
         "Screenshot, rec.",
@@ -64,6 +63,10 @@ const GROUPS: &[(&str, &str, &[Action])] = &[
     ),
 ];
 
+/// The actions named across the panel above the groups, in this order:
+/// the list's own key, then the settings window's, the key used most.
+const TOP: [Action; 2] = [Action::HotkeyHelp, Action::SettingsWindow];
+
 /// The group of the actions that no other group has.
 const MORE: &str = "More";
 
@@ -88,7 +91,8 @@ pub struct Group {
 /// The list for the keys in `table`, as `[hotkeys]` and its profile bind
 /// them: the groups in order, each with its actions that have a key. An
 /// action without one is left out, as is a group left with none.
-/// hotkey_help itself isn't in a group: the list names its key on top.
+/// hotkey_help and the settings window aren't in a group: the list names
+/// their keys on top.
 /// `rewind` is the setting, without which rewind's key does nothing.
 pub fn groups(table: &Hotkeys, rewind: bool) -> Vec<Group> {
     let entry = |action: Action| {
@@ -100,7 +104,7 @@ pub fn groups(table: &Hotkeys, rewind: bool) -> Vec<Group> {
         })
     };
     let grouped = |action: &Action| {
-        *action == Action::HotkeyHelp || GROUPS.iter().any(|(.., actions)| actions.contains(action))
+        TOP.contains(action) || GROUPS.iter().any(|(.., actions)| actions.contains(action))
     };
     let more: Vec<Action> = Action::ALL.into_iter().filter(|a| !grouped(a)).collect();
     GROUPS
@@ -283,9 +287,9 @@ const STYLES: [Style; 12] = {
 /// The most a key cell asks for, which a narrower column cuts down.
 const KEY_ROOM: usize = 24;
 
-/// Rows above the columns: the border with the title, the list's own
-/// key, and a blank line or the short names' legend.
-const TOP_ROWS: usize = 3;
+/// Rows above the columns: the border with the title, a line for each of
+/// `TOP`, and a blank line or the short names' legend.
+const TOP_ROWS: usize = 2 + TOP.len();
 
 /// The list laid out: its style, the panel's size in cells, the columns'
 /// width and their lines.
@@ -348,10 +352,15 @@ fn closes_text(short: bool) -> &'static str {
 }
 
 /// The cells the panel needs, its border in, for the lines across it:
-/// the list's own keys `own` on top and what closes it at the bottom.
-fn across_least(own: &[Combo], style: Style) -> usize {
-    let top = 2 * (1 + style.pad()) + entry_least(Action::HotkeyHelp, own, false, style);
-    top.max(closes_text(style.short).len() + 2)
+/// the actions of `TOP` with their keys `top` and what closes it at the
+/// bottom.
+fn across_least(top: &[(Action, Vec<Combo>)], style: Style) -> usize {
+    let widest = top
+        .iter()
+        .map(|(action, keys)| entry_least(*action, keys, false, style))
+        .max()
+        .unwrap_or(0);
+    (2 * (1 + style.pad()) + widest).max(closes_text(style.short).len() + 2)
 }
 
 /// The groups' lines in `columns` columns of at most `most` lines, as
@@ -384,11 +393,11 @@ fn split<'a>(groups: &'a [Group], columns: usize, most: usize) -> Option<Vec<Vec
 }
 
 /// The list in `style` on a picture of `cols` by `rows` cells, if it fits
-/// with every line whole: each action's first key, the list's own keys
-/// `own` on top and the line under the columns.
+/// with every line whole: each action's first key, the actions of `TOP`
+/// with their keys `top` and the line under the columns.
 fn place<'a>(
     groups: &'a [Group],
-    own: &[Combo],
+    top: &[(Action, Vec<Combo>)],
     style: Style,
     cols: usize,
     rows: usize,
@@ -397,7 +406,7 @@ fn place<'a>(
     let columns = split(groups, style.columns, most)?;
     let n = columns.len().max(1);
     let around = 2 + 2 * style.pad() + style.gap() * (n - 1);
-    let across = across_least(own, style);
+    let across = across_least(top, style);
     let lines = || columns.iter().flatten().copied();
     // The columns widen for the lines across the panel too.
     let wanted = lines()
@@ -425,14 +434,14 @@ fn place<'a>(
 }
 
 /// Draw the list on `frame`, centred: the border with "Hotkeys" in it,
-/// the list's own keys `own` on top, then `groups`, and under them what
-/// closes it.
-fn draw_help(frame: &mut Frame, own: &[Combo], groups: &[Group]) {
+/// the actions of `TOP` with their keys `top`, then `groups`, and under
+/// them what closes it.
+fn draw_help(frame: &mut Frame, top: &[(Action, Vec<Combo>)], groups: &[Group]) {
     let (width, height) = (frame.width as usize, frame.height as usize);
     let cells = |cell_h: usize| (width / 8, height / cell_h);
     let placed = STYLES.iter().find_map(|&style| {
         let (cols, rows) = cells(style.cell_h);
-        place(groups, own, style, cols, rows)
+        place(groups, top, style, cols, rows)
     });
     // Smaller than 320x200, which the overlays' zoom keeps them from, or
     // keys too long for it: the smallest layout, cut at the picture's
@@ -480,17 +489,16 @@ fn draw_help(frame: &mut Frame, own: &[Combo], groups: &[Group]) {
 
     let left = 1 + style.pad();
     let inner = cols.saturating_sub(2 * left);
-    // The list's own key, across the whole panel.
-    entry_line(
-        &mut g,
-        (left, 1, inner),
-        Action::HotkeyHelp,
-        own,
-        false,
-        style,
-    );
+    // The list's own key and the settings window's, across the whole
+    // panel. An action without a key leaves its line blank.
+    for (row, (action, keys)) in top.iter().enumerate() {
+        if *action == Action::HotkeyHelp || !keys.is_empty() {
+            entry_line(&mut g, (left, 1 + row, inner), *action, keys, false, style);
+        }
+    }
     if style.short {
-        g.text_to(left, 2, "C=Ctrl A=Alt S=Shift", draw::DIM, left + inner);
+        let legend = TOP_ROWS - 1;
+        g.text_to(left, legend, "C=Ctrl A=Alt S=Shift", draw::DIM, left + inner);
     }
     for (i, column) in columns.iter().enumerate() {
         let x = left + i * (col_w + style.gap());
@@ -548,8 +556,11 @@ impl ConfigUi {
     /// setting, without which rewind's keys show as off.
     pub fn draw_hotkey_help(&self, frame: &mut Frame, rewind: bool) {
         let groups = groups(&self.hotkeys, rewind);
-        let own: Vec<Combo> = self.hotkeys.keys(Action::HotkeyHelp).collect();
-        draw::zoomed(frame, self.zoom, |frame| draw_help(frame, &own, &groups));
+        let top: Vec<(Action, Vec<Combo>)> = TOP
+            .iter()
+            .map(|&action| (action, self.hotkeys.keys(action).collect()))
+            .collect();
+        draw::zoomed(frame, self.zoom, |frame| draw_help(frame, &top, &groups));
     }
 }
 
@@ -623,7 +634,7 @@ mod tests {
     }
 
     /// The default keys, in the groups and order the list promises,
-    /// every action but the list's own in one of them, written out here
+    /// every action but those on top in one of them, written out here
     /// from REFERENCE.md's table rather than from the profile.
     #[test]
     fn the_default_keys_are_listed_in_their_groups() {
@@ -642,7 +653,6 @@ mod tests {
                     ("save_states_page", "Ctrl+F9"),
                 ]),
             ),
-            ("Settings", pairs(&[("settings_window", "Ctrl+F12")])),
             (
                 "Screenshot and recording",
                 pairs(&[
@@ -714,7 +724,6 @@ mod tests {
             titles,
             [
                 "Save states",
-                "Settings",
                 "Screenshot and recording",
                 "Sound",
                 "Time",
@@ -724,16 +733,16 @@ mod tests {
         );
         assert_eq!(list[0].1[0], ("save_state", "F5".to_string()));
         assert_eq!(
-            list[3].1,
+            list[2].1,
             pairs(&[
                 ("volume_up", "Ctrl+Shift+F8"),
                 ("volume_down", "Ctrl+Shift+F7"),
                 ("sound_overlay", "Ctrl+Shift+A"),
             ])
         );
-        assert_eq!(list[4].1[2], ("pause", "Ctrl+Alt+F1".to_string()));
+        assert_eq!(list[3].1[2], ("pause", "Ctrl+Alt+F1".to_string()));
         assert_eq!(
-            list[5].1,
+            list[4].1,
             pairs(&[
                 ("fullscreen", "Ctrl+Alt+PageUp"),
                 ("mouse_capture", "Ctrl+End")
@@ -757,9 +766,21 @@ mod tests {
     /// The characters of `frame`'s overlay as text: the list drawn on a
     /// black picture, read back cell by cell against the font.
     fn drawn_text(width: u32, height: u32, groups: &[Group]) -> (Vec<String>, usize) {
+        let top = [
+            (Action::HotkeyHelp, vec![combo("Ctrl+Shift+H")]),
+            (Action::SettingsWindow, vec![combo("Ctrl+F12")]),
+        ];
+        drawn_text_with(width, height, &top, groups)
+    }
+
+    fn drawn_text_with(
+        width: u32,
+        height: u32,
+        top: &[(Action, Vec<Combo>)],
+        groups: &[Group],
+    ) -> (Vec<String>, usize) {
         let mut frame = Frame::new(width, height);
-        let own = [combo("Ctrl+Shift+H")];
-        draw_help(&mut frame, &own, groups);
+        draw_help(&mut frame, top, groups);
         let w = width as usize;
         // The font the list took: the one whose glyphs it drew.
         for cell_h in [16, 8] {
@@ -851,6 +872,37 @@ mod tests {
             );
             assert!(large.contains(group.title), "{} in\n{}", group.title, large);
         }
+    }
+
+    /// The settings window's key, the one used most, is in no group: it
+    /// shows on the line under the list's own key, at the top, in the
+    /// small and the large layout.
+    #[test]
+    fn the_settings_key_is_right_under_the_lists_own() {
+        let groups = groups(&HotkeySettings::default().table(), true);
+        assert!(
+            groups
+                .iter()
+                .flat_map(|g| &g.entries)
+                .all(|e| e.action != Action::SettingsWindow)
+        );
+        for (width, height, own, settings) in [
+            (320, 200, "C+S+H", "C+F12"),
+            (640, 480, "Ctrl+Shift+H", "Ctrl+F12"),
+        ] {
+            let (lines, _) = drawn_text(width, height, &groups);
+            let at = |wanted: &str| lines.iter().position(|l| l.contains(wanted));
+            let own_row = at(own).expect("the list's own key");
+            assert_eq!(at(settings), Some(own_row + 1), "{}", lines.join("\n"));
+            assert!(lines[own_row + 1].contains("Settings"));
+        }
+        // Without a key for the settings window its line stays blank.
+        let top = [
+            (Action::HotkeyHelp, vec![combo("Ctrl+Shift+H")]),
+            (Action::SettingsWindow, vec![]),
+        ];
+        let (lines, _) = drawn_text_with(640, 480, &top, &groups);
+        assert!(!lines.join("\n").contains("Settings window"));
     }
 
     /// The press that closes the list: a key but for a modifier alone or

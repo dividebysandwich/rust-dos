@@ -127,7 +127,7 @@ running in the machine.
 
 | Key | Action |
 |---|---|
-| Ctrl+Shift+H | Pause, and show the hotkeys as they are bound now, in groups (save states, the settings window, screenshots and recording, sound, time, speed, the window and mouse, and more). Any key, click or gamepad button closes the list and resumes, and doesn't reach the program; Ctrl, Alt and Shift alone don't. Opened during Alt+Pause's pause or the pause after rewinding, closing it goes back to that pause |
+| Ctrl+Shift+H | Pause, and show the hotkeys as they are bound now: the list's own key and the settings window's on top, then the rest in groups (save states, screenshots and recording, sound, time, speed, the window and mouse, and more). Any key, click or gamepad button closes the list and resumes, and doesn't reach the program; Ctrl, Alt and Shift alone don't. Opened during Alt+Pause's pause or the pause after rewinding, closing it goes back to that pause |
 | Ctrl+F12 | Open or close the [settings window](CONFIGURATION.md#settings-window) |
 | Right mouse button (held still for 1.5 s) | Open the settings window without a keyboard (`mouse_menu_hold`) |
 | Gamepad Select+Start (held for 1 s) | Open or close the settings window with a gamepad (`pad_menu_hold`); in it, the D-pad moves, the right face button chooses, the bottom one goes back, L and R change the page |
@@ -145,7 +145,7 @@ running in the machine.
 | Ctrl+F4 | Put the next disk in the drives mounted from lists of images |
 | Alt+Pause | Pause the machine, and resume it |
 | Alt+F12 (held) | Fast forward: the machine runs up to eight times as fast, without sound |
-| Alt+F11 (held) | Rewind: go back in time, from the game's speed up to ten times it while held, then pause until the next key, click or button (with `rewind=true`) |
+| Alt+F11 (held) | Rewind: go back in time, from the game's speed up to ten times it while held, then pause until the next key, click or button (with `rewind=true`). In the pause, Alt+F11 or Left (arrow key, d-pad, left stick) steps back a state and Right steps forward one, up to where rewinding started |
 | Ctrl+F11 | Slow the CPU down by a tenth (from `max`, from the speed it reached) |
 | Ctrl+Shift+F11 | Speed the CPU up by a tenth |
 | Ctrl+F8 | Turn the sound off and on (in the browser, the page's Sound button) |
@@ -302,7 +302,9 @@ Rust-DOS runs in a web browser as a WebAssembly module and a page that
 runs it. Releases include the whole site as
 `rust-dos-<version>-web.zip`, for any web server that serves `.wasm` as
 `application/wasm`; [docs/building.md](docs/building.md#the-browser-version)
-says how to build it.
+says how to build it. [web/README.md](web/README.md) says where the page
+keeps C:, the settings and the save states, how to back up C:, how a web
+server hands it games, and its size limits.
 
 * C: is a 250 MB hard disk image kept in the browser's storage. Drop files,
   folders or `.zip` archives on the page (or use *Add files* and *Add
@@ -320,9 +322,14 @@ says how to build it.
   or Esc releases it. Sound starts with the first key press or click.
 
 The page takes parameters: `?zip=URL` copies an archive to C: at startup,
-`?run=COMMAND` types a command at the first prompt (both can repeat), and
-`?game=NAME` launches a game profile, for example
-`?zip=games/keen.zip&run=cd%20keen&run=keen1`. `?persist=0` keeps C: in
+`?dir=URL` mounts a directory on the web server as a read-only drive
+from D: on (`?dir=E:URL` names the drive) whose files download as
+programs open them, `?run=COMMAND` types a command at the first prompt
+(these three can repeat), and `?game=NAME` launches a game profile, for
+example `?zip=games/keen.zip&run=cd%20keen&run=keen1`. A `?dir=`
+directory needs a `rust-dos-index.json`, which
+`tools/web_dir_index.py` makes (see
+[web/README.md](web/README.md#directories-on-the-server)). `?persist=0` keeps C: in
 memory only, `?log` sends the log to the browser console, and
 `?renderer=2d` draws without WebGL 2 (and so without the CRT shaders).
 `?section.key=value` sets any [`rust-dos.conf`](CONFIGURATION.md) setting
@@ -330,6 +337,22 @@ for that visit only, for example `?emulator.cycles=3000&sound.sbtype=sb2`:
 the browser's saved settings stay as they are, and a game profile's own
 settings still win over them (`[autoexec]` and `[drives]` can't be set
 this way).
+
+An archive can carry its own settings: a `rust-dos.conf` at the
+archive's root, or in the one directory that holds all its files,
+applies for that visit too, and so does a file named with `?conf=URL`.
+The saved settings come first, then these files in the order the address
+names them, then `?section.key=value`, each winning over the ones
+before. Each file's `[autoexec]` commands run after the saved ones and
+before `C:\AUTOEXEC.BAT`, an archive's starting in its directory on C:,
+so a `keen.zip` with `keen1` in its `[autoexec]` starts the game with
+`?zip=games/keen.zip` alone. An archive's `[drives]` puts the disk and
+CD images in the archive in drives, which aren't copied to C:
+(`D=CD/POOL.CUE`, paths from the archive's top); folders and paths
+outside the archive are left out, and so is a `?conf=` file's
+`[drives]`. An archive with no `[drives]` gets its one disk or CD image
+put in a drive, as `D=game.zip` picks it in the program. See
+[web/README.md](web/README.md#settings-for-a-game).
 
 ## As a libretro core
 

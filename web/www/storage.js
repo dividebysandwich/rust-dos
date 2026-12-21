@@ -1,12 +1,16 @@
 // Keeping C: in the browser: its image in IndexedDB, as the pieces the
 // emulator counts writes in (Machine.chunk_size()), so saving a change
 // writes only the pieces it touched. Pieces of zeros aren't stored. The
-// save states' slots are kept there too, by `<game or dos>/<slot>`.
+// save states' slots are kept there too, by `<game or dos>/<slot>`. The
+// record of the files ?zip= copies put on C: (zipcopy.js) is kept with
+// C:'s pieces, one entry for each file under `zip:<DOS path>`, so it goes
+// when C: does.
 
 const DATABASE = 'rust-dos';
 const STORE = 'c-drive';
 const STATES = 'states';
 const META = 'meta';
+const ZIP = 'zip:';
 
 function done(request) {
   return new Promise((resolve, reject) => {
@@ -97,9 +101,19 @@ export class DiskStore {
     await finished(transaction);
   }
 
+  /// The record of the files ?zip= copies put on C:: {DOS path: entry}.
+  async zipRecord() {
+    const transaction = this.db.transaction(STORE, 'readonly');
+    const store = transaction.objectStore(STORE);
+    const range = IDBKeyRange.bound(ZIP, `${ZIP}\uffff`);
+    const [keys, values] = await Promise.all([done(store.getAllKeys(range)), done(store.getAll(range))]);
+    return Object.fromEntries(keys.map((key, i) => [key.slice(ZIP.length), values[i]]));
+  }
+
   /// Store pieces of C:: [number, bytes], with null bytes for a piece of
-  /// zeros.
-  async save(pieces) {
+  /// zeros, and with them `entries` of the record of ?zip= copies: [DOS
+  /// path, entry] each.
+  async save(pieces, entries = []) {
     const transaction = this.db.transaction(STORE, 'readwrite');
     const store = transaction.objectStore(STORE);
     for (const [index, bytes] of pieces) {
@@ -108,6 +122,9 @@ export class DiskStore {
       } else {
         store.delete(index);
       }
+    }
+    for (const [path, entry] of entries) {
+      store.put(entry, ZIP + path);
     }
     await finished(transaction);
   }

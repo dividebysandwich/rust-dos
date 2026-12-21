@@ -14,10 +14,16 @@ def check(run, expected_exit):
 
 def main():
     variant = sys.argv[3] if len(sys.argv) == 4 else "results"
-    if len(sys.argv) not in (3, 4) or variant not in ("results", "actions", "defaults"):
-        raise SystemExit("usage: python check.py MISSING_RUN FIXED_RUN [actions|defaults]")
+    if len(sys.argv) not in (3, 4) or variant not in ("results", "actions", "defaults", "ddx"):
+        raise SystemExit("usage: python check.py MISSING_RUN FIXED_RUN [actions|defaults|ddx]")
     missing, fixed = map(Path, sys.argv[1:3])
-    check(missing, 3)
+    if variant == "ddx":
+        check(missing, 0)
+        old = (missing / "overlay-C" / "PRB.TXT").read_bytes().splitlines()
+        if not any(row.startswith(b"created attached=0 mapped=0 lookup=0") for row in old):
+            raise SystemExit("Expected the modeless button to be unbound on main")
+    else:
+        check(missing, 3)
     check(fixed, 0)
     actual = (fixed / "overlay-C" / "PRB.TXT").read_bytes().splitlines()[1:]
     editions = ["win98se"] if variant == "results" else ["421", "win98se"]
@@ -32,7 +38,7 @@ def main():
                         for row in expected]
         if actual != expected:
             raise SystemExit(f"{fixed.name}: dialog results differ from {case}")
-    print(f"Exits 3 and 0, {len(actual)} lines checked for {variant}.")
+    print(f"Exit codes and {len(actual)} lines checked for {variant}.")
 
 
 if __name__ == "__main__":
