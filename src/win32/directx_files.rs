@@ -27,13 +27,15 @@
 //!
 //! The NAT helpers come with DirectX 8.1: its redistributable for Windows
 //! 9x (DX81eng.exe) copies them to the system directory (directx.inf's
-//! file list, DefaultDestDir 11) and registers them (dxdllreg.inf). IGI 2:
-//! Covert Strike loads DPNHPAST.DLL at start, frees it without calling
-//! anything in it, and without the file said it needed DirectX 8.1
-//! (#3895). The helpers are made as the D3DIM DLLs are, with the two
-//! functions that register them added (`nat_helper`), where the registry's
-//! DirectX is 8.1 or later: Windows 98 and 98 SE's 9.0c, not Windows 95's
-//! 8.0a, which main doesn't give them either.
+//! file list, DefaultDestDir 11) and registers them (dxdllreg.inf).
+//! Windows 98 SE has neither with its own DirectX 6.1 and both once
+//! DirectX 9.0c is installed (fixtures/probe-dpnh-win98). IGI 2: Covert
+//! Strike loads DPNHPAST.DLL at start, frees it without calling anything
+//! in it, and without the file said it needed DirectX 8.1 (#3895). The
+//! helpers are made as the D3DIM DLLs are, with the real ones' five
+//! functions (`nat_helper`), where the registry's DirectX is 8.1 or later:
+//! Windows 98 and 98 SE's 9.0c, not Windows 95's 8.0a, which main doesn't
+//! give them either.
 
 use super::verdll;
 use super::version::WindowsVersion;
@@ -53,14 +55,25 @@ pub fn is_nat_helper(name: &str) -> bool {
 }
 
 /// The NAT helpers, and where each wants to be loaded. The real ones ask
-/// for 0x00400000, where programs go, and are always moved; these ask for
-/// places that are free in most processes, and move where they aren't.
+/// for 0x00400000, where programs go, and are always moved
+/// (fixtures/probe-dpnh-win98); these ask for places that are free in
+/// most processes, and move where they aren't.
 const NAT_HELPERS: [(&str, u32); 2] =
     [("DPNHPAST.DLL", 0x6FE8_0000), ("DPNHUPNP.DLL", 0x6FEA_0000)];
-/// The functions of the real NAT helpers that register them, with their
-/// ordinals there.
-const NAT_HELPER_REGISTRATION: [(&str, u16); 2] =
-    [("DllRegisterServer", 2), ("DllUnregisterServer", 5)];
+/// The real NAT helpers' functions, with their ordinals there: the same
+/// five in both (fixtures/probe-dpnh-win98).
+const NAT_HELPER_EXPORTS: [(&str, u16); 5] = [
+    ("DirectPlayNATHelpCreate", 1),
+    ("DllRegisterServer", 2),
+    ("DllCanUnloadNow", 3),
+    ("DllGetClassObject", 4),
+    ("DllUnregisterServer", 5),
+];
+/// What the real helpers' DirectPlayNATHelpCreate and DllGetClassObject
+/// return for an interface or class they don't have, E_NOINTERFACE and
+/// CLASS_E_CLASSNOTAVAILABLE.
+const E_NOINTERFACE: u32 = 0x8000_4002;
+const CLASS_E_CLASSNOTAVAILABLE: u32 = 0x8004_0111;
 /// DirectX 8.1's file version, whose redistributable installs the NAT
 /// helpers.
 const DIRECTX_8_1: [u16; 4] = [4, 8, 1, 0];
@@ -108,23 +121,62 @@ fn d3dim(name: &str, base: u32, windows: WindowsVersion) -> Vec<u8> {
     dll_main_dll(name, base, windows, &[])
 }
 
-/// A NAT helper named `name` at `base`: a D3DIM DLL with
-/// DllRegisterServer and DllUnregisterServer, which return S_OK. DirectX
-/// 8.1's setup registers the helpers and unregisters them through ADVPACK
-/// (dxdllreg.inf's RegisterOCXs and UnregisterOCXs), which stops the
-/// install at a DLL that lacks the function. The real helpers' other
-/// exports, DirectPlayNATHelpCreate and the COM ones, hand out the
-/// helpers' objects, which the built-in Windows doesn't have, so they
-/// aren't there.
+/// A NAT helper named `name` at `base`: a D3DIM DLL with the real
+/// helpers' five functions, by name and ordinal. The built-in Windows has
+/// no NAT helper objects, so each does what the real one does when it has
+/// none to give (fixtures/probe-dpnh-win98):
+///
+/// - DllRegisterServer and DllUnregisterServer return S_OK. DirectX 8.1's
+///   and 9.0c's setups register and unregister the helpers through
+///   ADVPACK (dxdllreg.inf's RegisterOCXs and UnregisterOCXs), which
+///   stops the install at a DLL that lacks the function. The real ones
+///   also write and delete the helper's CLSID and its
+///   DirectPlayNATHelp key; these write nothing, as the built-in
+///   registry lists no helpers, so COM and DirectPlay 8 never look for
+///   them here.
+/// - DllCanUnloadNow returns S_OK, as the real ones do with no objects
+///   alive.
+/// - DirectPlayNATHelpCreate(riid, ppv) returns E_NOINTERFACE and
+///   DllGetClassObject(rclsid, riid, ppv) CLASS_E_CLASSNOTAVAILABLE, with
+///   *ppv set to NULL, as the real ones do for GUID_NULL.
 fn nat_helper(name: &str, base: u32, windows: WindowsVersion) -> Vec<u8> {
-    dll_main_dll(name, base, windows, &NAT_HELPER_REGISTRATION)
+    // xor eax, eax; ret
+    let s_ok = vec![0x31, 0xC0, 0xC3];
+    let exports = NAT_HELPER_EXPORTS.map(|(function, ordinal)| {
+        let code = match function {
+            "DirectPlayNATHelpCreate" => fail_clearing_out(2, E_NOINTERFACE),
+            "DllGetClassObject" => fail_clearing_out(3, CLASS_E_CLASSNOTAVAILABLE),
+            _ => s_ok.clone(),
+        };
+        (function, ordinal, code)
+    });
+    dll_main_dll(name, base, windows, &exports)
 }
 
-/// A DLL named `name` at `base`, and the functions `s_ok` names, by name
-/// and ordinal, which take no arguments and return S_OK. Its DllMain
-/// reads TRUE from its data through an absolute address, which a
-/// relocation fixes up where the loader puts it elsewhere.
-fn dll_main_dll(name: &str, base: u32, windows: WindowsVersion, s_ok: &[(&str, u16)]) -> Vec<u8> {
+/// A stdcall function of `args` arguments whose last is an out pointer:
+/// it stores NULL there unless the pointer is NULL, and returns `hr`.
+fn fail_clearing_out(args: u8, hr: u32) -> Vec<u8> {
+    // mov eax, [esp + 4 * args]; test eax, eax; jz past the store
+    let mut code = vec![0x8B, 0x44, 0x24, args * 4, 0x85, 0xC0, 0x74, 0x06];
+    // mov dword [eax], 0
+    code.extend_from_slice(&[0xC7, 0x00, 0x00, 0x00, 0x00, 0x00]);
+    // mov eax, hr; ret 4 * args
+    code.push(0xB8);
+    code.extend_from_slice(&hr.to_le_bytes());
+    code.extend_from_slice(&[0xC2, args * 4, 0x00]);
+    code
+}
+
+/// A DLL named `name` at `base`, and the functions `exports` names, by
+/// name and ordinal, each with its code. Its DllMain reads TRUE from its
+/// data through an absolute address, which a relocation fixes up where
+/// the loader puts it elsewhere.
+fn dll_main_dll(
+    name: &str,
+    base: u32,
+    windows: WindowsVersion,
+    exports: &[(&str, u16, Vec<u8>)],
+) -> Vec<u8> {
     let mut b = Builder::dll(base, name);
     let flags = pe::SCN_INITIALIZED_DATA | pe::SCN_READ;
     let data = b.section(".data", &1u32.to_le_bytes(), flags);
@@ -132,10 +184,10 @@ fn dll_main_dll(name: &str, base: u32, windows: WindowsVersion, s_ok: &[(&str, u
     let mut code = vec![0xA1];
     code.extend_from_slice(&(base + data).to_le_bytes());
     code.extend_from_slice(&[0xC2, 0x0C, 0x00]);
-    let s_ok_at = code.len() as u32;
-    if !s_ok.is_empty() {
-        // xor eax, eax; ret
-        code.extend_from_slice(&[0x31, 0xC0, 0xC3]);
+    let mut at = Vec::new();
+    for (_, _, function) in exports {
+        at.push(code.len() as u32);
+        code.extend_from_slice(function);
     }
     let text = b.section(
         ".text",
@@ -144,8 +196,8 @@ fn dll_main_dll(name: &str, base: u32, windows: WindowsVersion, s_ok: &[(&str, u
     );
     b.reloc(text + 1);
     b.entry(text);
-    for &(function, ordinal) in s_ok {
-        b.export(Some(function), ordinal, text + s_ok_at);
+    for (&(function, ordinal, _), at) in exports.iter().zip(at) {
+        b.export(Some(function), ordinal, text + at);
     }
     let version = verdll::directx_file_version(name, windows);
     b.resource(RT_VERSION, VS_VERSION_INFO, LANG_ENGLISH_US, &version);
@@ -238,6 +290,12 @@ mod tests {
         ((at(8), at(12)), (at(36), at(40)))
     }
 
+    /// The dwFileOS of a version resource's fixed part.
+    fn os_of(resource: &Resource) -> u32 {
+        let node = verdll::parse(resource).unwrap();
+        u32::from_le_bytes(node.value[32..36].try_into().unwrap())
+    }
+
     #[test]
     fn vxd_version_cannot_read_past_its_resource() {
         let mut file = dsound_vxd(WindowsVersion::Win98Se);
@@ -260,43 +318,70 @@ mod tests {
         }
     }
 
-    /// The NAT helpers export DllRegisterServer and DllUnregisterServer,
-    /// at the real helpers' ordinals, as `xor eax, eax; ret`, so that
-    /// ADVPACK's RegisterOCXs and UnregisterOCXs in DirectX 8.1's setup
-    /// find them, and nothing else. The D3DIM DLLs export nothing.
+    /// The NAT helpers export the real ones' five functions at their
+    /// ordinals (fixtures/probe-dpnh-win98): the three that take no
+    /// arguments as `xor eax, eax; ret`, so that ADVPACK's RegisterOCXs
+    /// and UnregisterOCXs in DirectX's setups find them, and the two that
+    /// hand out objects as failures that clear the out pointer. The D3DIM
+    /// DLLs export nothing.
     #[test]
-    fn the_nat_helpers_can_be_registered() {
+    fn the_nat_helpers_export_what_the_real_ones_do() {
         for (name, file) in files(WindowsVersion::Win98Se) {
             if !name.ends_with(".DLL") || name == "DDRAW16.DLL" {
                 continue;
             }
             let exports = pe::Image::load(&file).unwrap().exports().unwrap();
-            if !NAT_HELPERS.iter().any(|&(n, _)| n == name) {
+            if !is_nat_helper(&name) {
                 assert!(exports.is_none(), "{name}");
                 continue;
             }
             let exports = exports.unwrap();
-            assert_eq!(exports.exports.len(), 2, "{name}");
-            for (function, ordinal) in NAT_HELPER_REGISTRATION {
+            assert_eq!(exports.exports.len(), 5, "{name}");
+            for (function, ordinal) in NAT_HELPER_EXPORTS {
                 let export = exports.by_name(function).unwrap();
                 assert_eq!(export.ordinal, ordinal, "{name} {function}");
                 let pe::ExportTarget::Rva(rva) = export.target else {
                     panic!("{name} forwards {function}");
                 };
                 let rva = rva as usize;
-                assert_eq!(file[rva..rva + 3], [0x31, 0xC0, 0xC3], "{name}");
+                let wanted = match function {
+                    "DirectPlayNATHelpCreate" => fail_clearing_out(2, 0x8000_4002),
+                    "DllGetClassObject" => fail_clearing_out(3, 0x8004_0111),
+                    _ => vec![0x31, 0xC0, 0xC3],
+                };
+                assert_eq!(file[rva..rva + wanted.len()], wanted, "{name} {function}");
             }
         }
     }
 
+    /// The failures read the out pointer from the last argument, skip the
+    /// store when it is NULL, and pop their arguments.
+    #[test]
+    fn the_failures_clear_the_out_pointer() {
+        let code = fail_clearing_out(3, 0x8004_0111);
+        assert_eq!(code[..4], [0x8B, 0x44, 0x24, 12]);
+        // The jump lands on `mov eax, hr`.
+        assert_eq!(code[6..8], [0x74, 6]);
+        assert_eq!(code[8 + 6], 0xB8);
+        assert_eq!(code[15..19], 0x8004_0111u32.to_le_bytes());
+        assert_eq!(code[19..], [0xC2, 12, 0]);
+    }
+
     /// Each file has the type of the corresponding DirectX file and
-    /// the version of the installed runtime.
+    /// the version of the installed runtime, but for the NAT helpers,
+    /// which have 9.0c's 4.09.00.0901 (fixtures/probe-dpnh-win98).
     #[test]
     fn the_files_have_the_directx_version() {
         for windows in [WindowsVersion::Win95, WindowsVersion::Win98Se] {
             let [a, b, c, d] = super::super::version::directx(windows).file;
-            let wanted = ((a as u32) << 16 | b as u32, (c as u32) << 16 | d as u32);
+            let runtime = ((a as u32) << 16 | b as u32, (c as u32) << 16 | d as u32);
             for (name, file) in files(windows) {
+                let wanted = if is_nat_helper(&name) {
+                    assert!(matches!(windows, WindowsVersion::Win98Se));
+                    (0x0004_0009, 0x0000_0385)
+                } else {
+                    runtime
+                };
                 let resource = verdll::find_resource(&file).unwrap();
                 if name == "DSOUND.VXD" {
                     assert!(matches!(resource, Resource::Ansi(_)));
@@ -318,6 +403,14 @@ mod tests {
                     assert_eq!(image.headers.is_dll(), dll, "{name}");
                     // The DLLs load wherever there is room.
                     assert_eq!(image.headers.relocatable(), dll, "{name}");
+                    // VOS_DOS_WINDOWS16 for the NAT helpers, as the real
+                    // ones give, VOS_DOS_WINDOWS32 for the others.
+                    let os = if is_nat_helper(&name) {
+                        0x0001_0001
+                    } else {
+                        0x0001_0004
+                    };
+                    assert_eq!(os_of(&resource), os, "{name}");
                     if dll { (2, 0) } else { (1, 0) }
                 };
                 assert_eq!(version_of(resource), (wanted, kind), "{name}");
