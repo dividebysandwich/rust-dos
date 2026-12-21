@@ -3,8 +3,9 @@
 // and its settings, like a ?zip= archive's, need the machine made again.
 // The page keeps the archive in the browser's storage (storage.js) for the
 // visit, which is the browser tab's session: the restart, and every later
-// reload of the tab, use it as they would use a ?zip= that the address
-// names. A visit in a new tab starts without it.
+// reload of the tab at that address, use it as they would use a ?zip=
+// that the address names. A visit in a new tab, or at another address,
+// starts without it.
 
 const VISIT_KEY = 'rust-dos.visit';
 
@@ -24,15 +25,19 @@ export function visitId(session) {
   }
 }
 
-/// The archives that the stored record `record` ({visit, archives}) keeps
-/// for the visit `visit`: [{name, file}], none if the record is another
-/// visit's (`stale` true: an earlier tab's, which nothing uses again).
-export function archivesFor(record, visit) {
+/// What the stored record `record` ({visit, address, archives, images})
+/// keeps for the visit `visit` at the page address `address`: {archives,
+/// images, stale}, the archives as [{name, file}] and the disk images
+/// dropped with them as [{name, file}]. None if the record is another
+/// visit's, an earlier tab's that nothing uses again, or was made at
+/// another address, which another ?zip= may name (`stale` true then).
+export function archivesFor(record, visit, address) {
+  const none = { archives: [], images: [], stale: false };
   if (!record) {
-    return { archives: [], stale: false };
+    return none;
   }
-  if (visit === null || record.visit !== visit || !Array.isArray(record.archives)) {
-    return { archives: [], stale: true };
+  if (visit === null || record.visit !== visit || record.address !== address || !Array.isArray(record.archives)) {
+    return { ...none, stale: true };
   }
-  return { archives: record.archives, stale: false };
+  return { archives: record.archives, images: Array.isArray(record.images) ? record.images : [], stale: false };
 }

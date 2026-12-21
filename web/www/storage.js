@@ -52,7 +52,16 @@ export class DiskStore {
         }
       }
     };
-    return new DiskStore(await done(request));
+    // A tab of the page from before the version holds the database open
+    // and keeps the upgrade waiting, until it closes.
+    const blocked = new Promise((resolve, reject) => {
+      request.onblocked = () => reject(new Error('a tab with an older version of this page holds it: close that tab and reload this one'));
+    });
+    const db = await Promise.race([done(request), blocked]);
+    // Let a later version's page upgrade the database: this one then
+    // stops saving, as its storage is gone.
+    db.onversionchange = () => db.close();
+    return new DiskStore(db);
   }
 
   /// Put the stored C: into `machine` as the image `begin_image` starts,
@@ -156,7 +165,8 @@ export class DiskStore {
   }
 
   /// The record of the archives dropped on the page that the machine
-  /// restarted with: {visit, archives: [{name, file}]}, or undefined.
+  /// restarted with: {visit, address, archives, images} (dropped.js), or
+  /// undefined.
   async dropped() {
     const transaction = this.db.transaction(DROPPED, 'readonly');
     return done(transaction.objectStore(DROPPED).get(DROPPED));

@@ -27,7 +27,7 @@ browser's storage for the site, inside the browser profile:
 | C:, as a hard disk image | IndexedDB, database `rust-dos` |
 | Save states | IndexedDB, the same database |
 | The files `?zip=` and dropped archives put on C: | IndexedDB, the same database |
-| An archive dropped on the page that restarted the machine | IndexedDB, the same database, until a visit in a new tab |
+| An archive dropped on the page that restarted the machine | IndexedDB, the same database, until a new tab or address |
 | `rust-dos.conf` (*Settings* and *Config file*) | Local storage, `rust-dos.conf` |
 | Game profiles | Local storage, `rust-dos.games` |
 | The size picked for C:, sound on or off, the touch controls | Local storage |
@@ -304,31 +304,42 @@ C:.
 
 A `.zip` archive dropped on the page on its own, or picked with *Add
 files*, is used as a `?zip=` archive is: its files go on C: in a
-directory named after it, a file that changed there since an earlier
-copy of the archive stays as it is, its `rust-dos.conf` applies, and its
-disk and CD images go in drives ([images in the
+directory named after it, as the [`?zip=`](#zip) section says, keeping
+the files that changed on C: since an earlier copy and those that no
+archive's copy put there, its `rust-dos.conf` applies, and its disk and
+CD images go in drives ([images in the
 archive](#images-in-the-archive)). A `.zip` in a dropped folder is a
 file like any other, copied to C: as it is, and so are the other files
 and folders dropped.
 
-An archive with a `rust-dos.conf`, or with an image that goes in a
-drive, restarts the machine at once, as *Save and restart* in *Config
-file* does. Its settings then apply and its `[autoexec]` commands run,
-as when a game package is dropped on the program. C: is saved first,
-but a program running in DOS stops without being asked, as on a PC that
-is reset. An archive with neither is copied to C: without a restart.
+An archive with a `rust-dos.conf` restarts the machine at once, as
+*Save and restart* in *Config file* does, since its settings apply only
+to a machine made with them. The machine then starts with its settings,
+its images in drives and its `[autoexec]` commands, as the program
+starts a game package dropped on it. C: is saved first, and if it can't
+be, the machine isn't restarted. A program running in DOS stops without
+being asked, as on a PC that is reset, and images inserted by hand are
+ejected, as by *Restart*; a disk or CD image dropped together with the
+archive goes in a drive in the restarted machine.
 
-The page keeps the archive that restarted the machine in the browser's
-storage for the rest of the visit, which lasts as long as the browser
-tab: *Restart*, *Save and restart*, *Erase C: and restart* and reloading
-the tab use it again, as they use a `?zip=` in the address, and a notice
-says so as the machine starts. Dropping another archive that restarts
-the machine takes its place. The page forgets the archive when it is
-opened in a new tab, a second one included. The files the archive put
-on C: stay there, but its settings don't apply, and its images aren't in
+An archive without a `rust-dos.conf` doesn't restart the machine: its
+images go in drives and its files on C: at once, so a game's second CD
+can be dropped while it runs. Its images are then like an image dropped
+on its own, gone when the page reloads.
+
+The page keeps the archive that restarted the machine, and the images
+dropped with it, in the browser's storage for the rest of the visit: as
+long as the browser tab stays at the same address. *Restart*, *Save and
+restart*, *Erase C: and restart* and reloading the tab use it again, as
+they use a `?zip=` in the address, and a notice says so as the machine
+starts. Dropping another archive with a `rust-dos.conf` takes its place.
+The page forgets it, and deletes its copy, when it is opened in a new
+tab, a second one included, or at another address. The files it put on
+C: stay there, but its settings don't apply and its images aren't in
 drives, since they weren't copied to C:. To play the game with them,
 drop the archive again: the files the game changed on C:, such as its
-saved games and its set-up, stay as they are.
+saved games and its set-up, stay as they are. To start without it in
+the same tab, open the page's address in a new tab.
 
 With C: in memory only (`?persist=0`, or a browser that gives the page
 no storage), a restart would empty C:. The page then puts the images in

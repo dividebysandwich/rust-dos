@@ -13,7 +13,7 @@
 // and so without the CRT shaders. ?section.key=value sets a rust-dos.conf
 // setting for this visit only, for example
 // ?emulator.cycles=3000&sound.sbtype=sb2. A .zip archive dropped on the
-// page with settings or images restarts the machine with it, as if the
+// page with a rust-dos.conf restarts the machine with it, as if the
 // address named it with ?zip=, for the rest of the visit (dropped.js).
 
 import init, { Machine, shader_program } from './pkg/rust_dos_web.js';
@@ -1015,10 +1015,15 @@ function pollGamepads() {
 window.addEventListener('gamepadconnected', (event) => toast(`Gamepad: ${event.gamepad.id}`));
 window.addEventListener('gamepaddisconnected', (event) => toast(`Gamepad unplugged: ${event.gamepad.id}`));
 
+/// Whether a call of frame() waits for the next animation frame.
+let framing = false;
+
 function frame(now) {
+  framing = false;
   if (halted) {
     return;
   }
+  framing = true;
   requestAnimationFrame(frame);
   // The machine waits while a dialog is open, as it does under the rust-dos
   // program's settings window.
@@ -1071,10 +1076,24 @@ function crash(error) {
   halt(`The emulator stopped: ${error.message ?? error}. Changes to C: from the last few seconds may be lost.`);
 }
 
+/// Save C: and load the page again, which makes a new machine. The machine
+/// stops first, so that nothing writes C: during the save. If C: can't be
+/// saved, the machine goes on and the page says so. Returns whether the
+/// page reloads.
 async function restart() {
-  await saveC();
   halted = true;
+  await saveC();
+  if (saveFailed) {
+    halted = false;
+    if (!framing) {
+      framing = true;
+      requestAnimationFrame(frame);
+    }
+    toast("The machine isn't restarted, so that what C: couldn't save isn't lost.", 'warn');
+    return false;
+  }
   location.reload();
+  return true;
 }
 
 // ---------------------------------------------------------------------
@@ -1972,13 +1991,14 @@ async function zipFiles(name, bytes) {
 async function addItems(items) {
   const copies = [];
   const archives = [];
+  const images = [];
   for (const { path, file } of items) {
     const alone = !path.includes('/');
     try {
       if (alone && (await isArchive(file))) {
         archives.push(file);
       } else if (alone && DISK_IMAGE.test(path)) {
-        await insertImage(file);
+        images.push(file);
       } else {
         const data = new Uint8Array(await file.arrayBuffer());
         copies.push({ path, data, ...dosTime(new Date(file.lastModified)) });
@@ -1990,21 +2010,41 @@ async function addItems(items) {
   if (copies.length) {
     copyToC(copies);
   }
-  if (archives.length) {
-    await addArchives(archives);
+  // An archive that restarts the machine takes the images dropped with it
+  // along, into the restarted machine.
+  if (archives.length && (await addArchives(archives, images))) {
+    return;
+  }
+  for (const file of images) {
+    try {
+      await insertImage(file);
+    } catch (error) {
+      toast(`${file.name}: ${error.message ?? error}`, 'warn');
+    }
+  }
+}
+
+/// This visit's id (dropped.js), or null where the browser gives the page
+/// no session storage, whose very name can throw then.
+function thisVisit() {
+  try {
+    return visitId(sessionStorage);
+  } catch {
+    return null;
   }
 }
 
 /// Use the archives `files`, dropped or picked, as ?zip= archives are,
-/// as dropping a game package on the rust-dos program starts it. Those
-/// that have a rust-dos.conf, or disk or CD images that go in drives,
-/// restart the machine with them, as Config file's Save and restart does:
-/// the settings apply only to a machine made with them, and the archives
-/// are kept for the visit, so the machine's restarts and the tab's reloads
-/// use them again, as they use a ?zip= in the address. The others are
-/// copied to C: at once, keeping the files that changed there since an
-/// earlier copy (copyZipToC).
-async function addArchives(files) {
+/// as dropping a game package on the rust-dos program starts it. One with
+/// a rust-dos.conf restarts the machine with it, as Config file's Save
+/// and restart does, since its settings apply only to a machine made with
+/// them: it is kept for the visit at this address, with the disk images
+/// `images` dropped with it, so the machine's restarts and the tab's
+/// reloads use it again, as they use a ?zip= in the address. The others
+/// have their images put in drives and their files copied to C: at once,
+/// as an image or files dropped on their own are, with a ?zip= copy's
+/// record (copyZipToC). Returns whether the page restarts.
+async function addArchives(files, images = []) {
   const restartWith = [];
   for (const file of files) {
     let zip;
@@ -2015,53 +2055,56 @@ async function addArchives(files) {
       continue;
     }
     const text = archiveSettings(zip.files);
-    // Planning the drives on this machine is harmless when it restarts.
-    if (text == null && !machine.plan_archive_drives(zip.name, '', pathsFromTop(zip.files)).length) {
-      // The pick's warnings, such as an archive with several images.
-      finishArchiveDrives(zip, []);
-      await copyZipToC(zip.url, zip.files);
+    if (text == null) {
+      const taken = mountArchiveDrives(zip, '');
+      await copyZipToC(zip.url, zip.files, taken, true);
     } else {
       restartWith.push({ file, zip, text });
     }
   }
   if (!restartWith.length) {
-    return;
+    return false;
   }
-  const visit = visitId(sessionStorage);
-  let kept = false;
-  if (store && visit !== null) {
+  let reason = 'C: is in memory only, and the restart its settings need would empty it';
+  const visit = store ? thisVisit() : null;
+  if (store && visit === null) {
+    reason = "the browser gives the page no session storage, which keeps it for the restart";
+  } else if (store) {
+    const named = (file) => ({ name: file.name, file });
     try {
-      await store.keepDropped({ visit, archives: restartWith.map(({ file }) => ({ name: file.name, file })) });
-      kept = true;
+      await store.keepDropped({ visit, address: location.href, archives: restartWith.map(({ file }) => named(file)), images: images.map(named) });
+      if (await restart()) {
+        return true;
+      }
+      reason = "the machine couldn't be restarted";
+      await store.keepDropped(null);
     } catch (error) {
-      toast(`The browser can't keep ${restartWith[0].file.name} for a restart: ${error.message ?? error}`, 'warn');
+      reason = `the browser can't keep it for a restart: ${error.message ?? error}`;
     }
-  }
-  if (kept) {
-    await restart();
-    return;
   }
   // Without a restart, the images go in drives now and the settings are
-  // left out: a restart would empty C:, which is in memory only.
-  for (const { zip, text } of restartWith) {
-    const taken = mountArchiveDrives(zip, text ?? '');
-    await copyZipToC(zip.url, zip.files, taken);
-    if (text != null) {
-      toast(`${zip.name}'s rust-dos.conf isn't applied: C: is in memory only, and the restart its settings need would empty it.`, 'warn');
-    }
+  // left out.
+  for (const { zip } of restartWith) {
+    const taken = mountArchiveDrives(zip, archiveSettings(zip.files));
+    await copyZipToC(zip.url, zip.files, taken, true);
+    toast(`${zip.name}'s rust-dos.conf isn't applied: ${reason}.`, 'warn');
   }
   showDrives();
+  return false;
 }
 
-/// The archives dropped on the page that the machine restarted with,
-/// kept for this visit (addArchives), as {zip} for start(), the way
-/// downloadZip gives a ?zip= archive. Another visit's are forgotten.
+/// The archives dropped on the page that the machine restarted with, kept
+/// for this visit at this address (addArchives): {zips, images}, the
+/// archives as {zip} for start(), the way downloadZip gives a ?zip=
+/// archive, and the disk images dropped with them. Another visit's, or
+/// another address's, are forgotten.
 async function droppedArchives() {
+  const none = { zips: [], images: [] };
   if (!store) {
-    return [];
+    return none;
   }
   try {
-    const { archives, stale } = archivesFor(await store.dropped(), visitId(sessionStorage));
+    const { archives, images, stale } = archivesFor(await store.dropped(), thisVisit(), location.href);
     if (stale) {
       await store.keepDropped(null);
     }
@@ -2075,12 +2118,12 @@ async function droppedArchives() {
     }
     if (zips.length) {
       const names = zips.map(({ zip }) => zip.name).join(', ');
-      toast(`${names}, dropped on the page, ${zips.length === 1 ? 'is' : 'are'} used until this tab closes.`);
+      toast(`${names}, dropped on the page, ${zips.length === 1 ? 'is' : 'are'} used until this tab closes or goes to another address.`);
     }
-    return zips;
+    return { zips, images: images.map(({ file }) => file) };
   } catch (error) {
     toast(`The archives dropped on the page can't be read back: ${error.message ?? error}`, 'warn');
-    return [];
+    return none;
   }
 }
 
@@ -2210,8 +2253,10 @@ function settingsFiles(downloads) {
 /// (zipcopy.js), and record what C: has from it. With C: in memory
 /// only, or no record to go by, all of them, as files dropped on the
 /// page are. The files the archive's drives took (`taken`, paths from
-/// its top) stay out, and out of the record.
-async function copyZipToC(url, files, taken = []) {
+/// its top) stay out, and out of the record. An archive dropped on the
+/// running machine (`dropped`) gets every file only if the record is
+/// empty as it copies, not when it was as the page loaded.
+async function copyZipToC(url, files, taken = [], dropped = false) {
   // The DOS names come from all the files, so that leaving the drives'
   // images out doesn't change another file's.
   const all = files;
@@ -2231,7 +2276,8 @@ async function copyZipToC(url, files, taken = []) {
     return;
   }
   // A C: with no record when the page loaded gets every archive's files.
-  firstZipCopy ??= Object.keys(record).length === 0;
+  const empty = Object.keys(record).length === 0;
+  const first = dropped ? empty : (firstZipCopy ??= empty);
   // Files changed on C: keep their DOS names. An archive can list a path
   // twice; the last one is what a copy leaves.
   const stampOf = (path) => machine.file_stamp(path);
@@ -2262,7 +2308,7 @@ async function copyZipToC(url, files, taken = []) {
     })),
     record,
     stampOf,
-    firstZipCopy,
+    first,
   );
   let entries = plan.entries;
   if (plan.copy.length) {
@@ -2294,24 +2340,10 @@ async function copyZipToC(url, files, taken = []) {
 /// `D=game.zip`. Returns the paths from the archive's top of the files
 /// the drives took, which aren't copied to C:.
 function mountArchiveDrives(zip, text) {
-  let wanted;
-  try {
-    wanted = machine.plan_archive_drives(zip.name, text, pathsFromTop(zip.files));
-  } catch (error) {
-    toast(`${zip.name}'s [drives] couldn't be mounted: ${error.message ?? error}`, 'warn');
-    return [];
-  }
-  return finishArchiveDrives(zip, wanted);
-}
-
-/// Mount the drives that the last plan_archive_drives planned for the
-/// archive `zip`, with its files at the indices `wanted` that it asked
-/// for, and say what came of it. Returns mountArchiveDrives's paths.
-function finishArchiveDrives(zip, wanted) {
   const paths = pathsFromTop(zip.files);
   let result;
   try {
-    for (const i of wanted) {
+    for (const i of machine.plan_archive_drives(zip.name, text, paths)) {
       machine.add_archive_file(paths[i], zip.files[i].data);
     }
     result = JSON.parse(machine.mount_archive_drives());
@@ -2957,7 +2989,8 @@ async function start() {
     return;
   }
   await openStore();
-  const downloaded = [...(await Promise.all(downloads)), ...(await droppedArchives())];
+  const dropped = await droppedArchives();
+  const downloaded = [...(await Promise.all(downloads)), ...dropped.zips];
   // The directories' drives, picked now for their settings files'
   // commands: C: and Z: are the machine's, and the archives' [drives]
   // name theirs.
@@ -3028,6 +3061,13 @@ async function start() {
       await copyZipToC(zip.url, zip.files, taken);
     }
   }
+  for (const file of dropped.images) {
+    try {
+      await insertImage(file);
+    } catch (error) {
+      toast(`${file.name}: ${error.message ?? error}`, 'warn');
+    }
+  }
   for (const [message, ok] of mounted) {
     toast(message, ok ? '' : 'warn');
   }
@@ -3051,6 +3091,7 @@ async function start() {
   showDrives();
   layout();
   $('loading').hidden = true;
+  framing = true;
   requestAnimationFrame(frame);
   setInterval(saveC, SAVE_EVERY_MS);
 }
