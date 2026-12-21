@@ -350,6 +350,8 @@ fn legacy_layouts(dll: &Dll) -> &'static [(usize, usize)] {
         // Through DisplayDialogProc, before the Internet shortcut's
         // IUniformResourceLocator methods.
         "SHELL32.DLL" => &[(106, 4)],
+        // Through CreateEditableStream, before AVIFileOpenW.
+        "AVIFIL32.DLL" => &[(77, 3)],
         _ => &[],
     }
 }

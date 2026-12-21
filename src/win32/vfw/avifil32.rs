@@ -1,5 +1,5 @@
-//! AVIFIL32.DLL: AVI files and their streams, read only. AVIFileOpenA
-//! reads a file's headers and index (avi.rs) and gives an IAVIFile,
+//! AVIFIL32.DLL: AVI files and their streams. AVIFileOpenA and
+//! AVIFileOpenW read a file's headers and index (avi.rs) and give an IAVIFile,
 //! whose streams are IAVIStreams; the AVIFile and AVIStream functions go
 //! to their methods. The interfaces' behaviour follows Wine's avifile.c
 //! and api.c (LGPL 2.1 or later):
@@ -10,11 +10,11 @@
 //! A file's streams count as references to it, as in Wine: the file is
 //! closed when the last of its interfaces is released.
 //!
-//! AVIFileOpenA with OF_CREATE makes a new file to write: its streams
+//! AVIFileOpenA/W with OF_CREATE makes a new file to write: its streams
 //! come from AVIFileCreateStream, their formats from AVIStreamSetFormat
 //! and their chunks from AVIStreamWrite, which writer.rs lays out as
-//! Windows 98 SE's AVIFIL32 does. A file that is there already can't be
-//! opened to write (AVIERR_UNSUPPORTED), and the WriteData, Delete,
+//! Windows 98 SE's AVIFIL32 does. An existing file can be opened with
+//! write access, but its streams cannot be edited. The WriteData, Delete,
 //! SetInfo and EndRecord methods, AVIStreamCreate, editing, compressing,
 //! AVISave and the clipboard functions aren't there. A program that
 //! calls one of these functions that is in the table ends with a message
@@ -206,6 +206,7 @@ const IGETFRAME: usize = 2;
 const fn guid_0002(d1: u32) -> Guid {
     Guid::new(d1, 0, 0, [0xC0, 0, 0, 0, 0, 0, 0, 0x46])
 }
+const CLSID_AVIFILE: Guid = guid_0002(0x0002_0000);
 const IID_IAVIFILE: Guid = guid_0002(0x0002_0020);
 const IID_IAVISTREAM: Guid = guid_0002(0x0002_0021);
 const IID_IGETFRAME: Guid = guid_0002(0x0002_0023);
@@ -462,6 +463,10 @@ fn read_at(cpu: &mut Cpu, handle: u32, offset: u32, count: u32) -> Option<Vec<u8
     Some(bytes)
 }
 
+fn standard_handler(cpu: &mut Cpu, handler: u32) -> bool {
+    handler == 0 || Guid::read(cpu, handler) == Some(CLSID_AVIFILE)
+}
+
 fn avi_file_open(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     open_file(cpu, args, false)
 }
@@ -471,37 +476,47 @@ fn avi_file_open_w(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 }
 
 /// AVIFileOpenA/W(file, name, mode, handler): an IAVIFile of the AVI file
-/// `name`, read only, or with OF_CREATE a new file to write
+/// `name`, or with OF_CREATE a new file to write
 /// (`create_file`).
 fn open_file(cpu: &mut Cpu, args: &[u32], wide: bool) -> Option<u32> {
-    let &[out, name, mode, _] = args else {
+    let &[out, name, mode, handler] = args else {
         unreachable!()
     };
     if out == 0 || name == 0 {
         return Some(AVIERR_BADPARAM);
     }
     write_32(cpu, out, 0);
+    // Only the standard AVI handler is built in. Reject an unavailable
+    // handler before OF_CREATE can truncate a file.
+    if !standard_handler(cpu, handler) {
+        return Some(com::REGDB_E_CLASSNOTREG);
+    }
     let path = if wide {
         String::from_utf16_lossy(&kernel32::read_wide_string(cpu, name)?)
     } else {
         crate::win32::user32::string_at(cpu, name)?
     };
+    // On Windows 98 SE compatibility mode allows both readers and writers.
+    // See tests/win32/data/avi-open-win98.md.
+    let share = match mode & 0x70 {
+        0x10 => 0,
+        0x30 => kernel32::FILE_SHARE_WRITE,
+        0x20 => kernel32::FILE_SHARE_READ,
+        _ => kernel32::FILE_SHARE_READ | kernel32::FILE_SHARE_WRITE,
+    };
     if mode & OF_CREATE != 0 {
-        return Some(create_file(cpu, out, &path));
+        return Some(create_file(cpu, out, &path, share));
     }
-    let Ok(handle) = kernel32::open_handle(
-        cpu,
-        &path,
-        kernel32::GENERIC_READ,
-        kernel32::FILE_SHARE_READ,
-        kernel32::OPEN_EXISTING,
-    ) else {
+    // Parsing needs read access even for OF_WRITE. Reserve write access
+    // when asked, but only OF_CREATE starts a new stream writer.
+    let mut access = kernel32::GENERIC_READ;
+    if mode & (OF_WRITE | OF_READWRITE) != 0 {
+        access |= kernel32::GENERIC_WRITE;
+    }
+    let Ok(handle) = kernel32::open_handle(cpu, &path, access, share, kernel32::OPEN_EXISTING)
+    else {
         return Some(AVIERR_FILEOPEN);
     };
-    if mode & (OF_WRITE | OF_READWRITE) != 0 {
-        kernel32::files::close(cpu, handle);
-        return Some(AVIERR_UNSUPPORTED);
-    }
     let len = kernel32::seek_file(cpu, handle, 0, 2).unwrap_or(0);
     let parsed = avi::parse(len, &mut |at, n| read_at(cpu, handle, at, n));
     let avi = match parsed {
@@ -546,14 +561,14 @@ fn writing(cpu: &mut Cpu, slot: usize) -> bool {
     file(cpu, slot).writer.is_some()
 }
 
-/// AVIFileOpenA with OF_CREATE: a new, empty file `path`, opened to
-/// write, which its last release writes the headers and index of.
-fn create_file(cpu: &mut Cpu, out: u32, path: &str) -> u32 {
+/// AVIFileOpenA/W with OF_CREATE: a new, empty file `path`, opened to
+/// write. Its last release writes headers and an index if it has streams.
+fn create_file(cpu: &mut Cpu, out: u32, path: &str, share: u32) -> u32 {
     let Ok(handle) = kernel32::open_handle(
         cpu,
         path,
         kernel32::GENERIC_READ | kernel32::GENERIC_WRITE,
-        kernel32::FILE_SHARE_READ,
+        share,
         kernel32::CREATE_ALWAYS,
     ) else {
         return AVIERR_FILEOPEN;
@@ -846,6 +861,11 @@ fn write_at(cpu: &mut Cpu, handle: u32, at: u32, bytes: &[u8]) -> bool {
 /// made after the first chunk, move the chunks on to the next place
 /// that holds them.
 fn finish(cpu: &mut Cpu, f: &mut AviFile) {
+    // Releasing a new file without adding any streams leaves it empty
+    // on Windows 98 SE (tests/win32/data/avi-open-win98.md).
+    if f.avi.streams.is_empty() {
+        return;
+    }
     let headers = writer::header_list(&f.avi);
     let Some(w) = f.writer.as_mut() else {
         return;
@@ -896,8 +916,13 @@ fn avi_stream_open_from_file(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if out == 0 || !cpu.bus.guest_probe(out, 4, true) {
         return Some(AVIERR_BADPARAM);
     }
+    // Unlike AVIFileOpen, these calls leave the stream pointer alone
+    // when the requested class is unavailable.
+    if !standard_handler(cpu, handler) {
+        return Some(com::REGDB_E_CLASSNOTREG);
+    }
     // The file's interface goes where the stream's will.
-    let opened = avi_file_open(cpu, &[out, name, mode, handler])?;
+    let opened = avi_file_open(cpu, &[out, name, mode, 0])?;
     let file = cpu.bus.guest_read_32(out);
     if opened != AVIERR_OK || file == 0 {
         return Some(opened);

@@ -2255,7 +2255,10 @@ writes uses the new names. The `rust-dos run` option `--win32` is now
   MPU-401's synthesizer, CD audio and MIDI files through MCI, and the
   keyboard, mouse and joystick through DirectInput, which DINPUT8 is for
   DirectX 8 games; AVIFIL32 and MSVFW32 read AVI files and decompress and
-  draw their frames, with Indeo Video 3, 4 and 5 and Cinepak as codecs;
+  draw their frames, with Indeo Video 3, 4 and 5 and Cinepak as codecs.
+  AVIFileOpenA and AVIFileOpenW accept ANSI and UTF-16 filenames respectively.
+  Both use the standard AVI handler. They can open existing files with
+  write access, but only newly created files support writing streams.
   DMUSIC, DMIME, DMLOADER, DMSTYLE, DMBAND and DMCOMPOS play DirectX 6.1's
   DirectMusic on the same synthesizer; D3D8 is DirectX 8.1's Direct3D on a
   Banshee or Voodoo3, and OPENGL32 is OpenGL 1.1 there as 3dfx's ICD had it,

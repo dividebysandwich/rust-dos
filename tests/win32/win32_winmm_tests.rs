@@ -4200,9 +4200,25 @@ fn avifil32_has_the_functions_video_code_binds() {
 }
 
 #[test]
-fn avifile_open_w_reads_utf16_and_rejects_null_arguments() {
-    let mut data = vec![0; 4];
+fn avifile_open_w_reads_utf16_and_checks_handler_and_sharing() {
+    let log = include_str!("data/avi-open-win98.txt");
+    let wide = log.split_once("\nW\n").unwrap().1;
+    let error_after = |label: &str| {
+        let suffix = wide.split_once(label).unwrap().1;
+        let (code, result) = suffix.lines().next().unwrap().split_once(' ').unwrap();
+        assert_eq!(result, "null");
+        u32::from_str_radix(code, 16).unwrap() as i32
+    };
+    let unknown = error_after("unknown create ");
+    let denied = error_after("first mode 00000010 object\nopen 00000000 object\nsecond ");
+    // File pointer, second pointer, and an unregistered CLSID.
+    let mut data = vec![0; 24];
+    data[8] = 1;
     for unit in "C:\\café.avi\0".encode_utf16() {
+        data.extend(unit.to_le_bytes());
+    }
+    let empty = data.len() as u32;
+    for unit in "C:\\OUTW.AVI\0".encode_utf16() {
         data.extend(unit.to_le_bytes());
     }
     let exe = program(
@@ -4218,17 +4234,32 @@ fn avifile_open_w_reads_utf16_and_rejects_null_arguments() {
             let mut failed = a.create_label();
             a.call(l.import(1))?;
             let out = l.at(0) as i32;
-            let name = l.at(4) as i32;
-            for args in [[0, name, 0, 0], [out, 0, 0, 0]] {
-                call(a, l.import(2), &args)?;
-                a.cmp(eax, 0x8004_406Au32 as i32)?;
+            let name = l.at(24) as i32;
+            // Opening an existing clip for writing must not truncate it.
+            for mode in [1, 2] {
+                call(a, l.import(2), &[out, name, mode, 0])?;
+                a.test(eax, eax)?;
                 a.jne(failed)?;
+                a.push(dword_ptr(l.at(0)))?;
+                a.call(l.import(3))?;
             }
-            call(a, l.import(2), &[out, name, 0, 0])?;
+            // A failed create must leave the clip readable.
+            call(a, l.import(2), &[out, name, 0x1001, l.at(8) as i32])?;
+            a.cmp(eax, unknown)?;
+            a.jne(failed)?;
+            call(a, l.import(2), &[out, name, 0x10, 0])?;
             a.test(eax, eax)?;
             a.jne(failed)?;
             a.cmp(dword_ptr(l.at(0)), 0)?;
             a.je(failed)?;
+            call(a, l.import(2), &[l.at(4) as i32, name, 0x40, 0])?;
+            a.cmp(eax, denied)?;
+            a.jne(failed)?;
+            a.push(dword_ptr(l.at(0)))?;
+            a.call(l.import(3))?;
+            call(a, l.import(2), &[out, l.at(empty) as i32, 0x1011, 0])?;
+            a.test(eax, eax)?;
+            a.jne(failed)?;
             a.push(dword_ptr(l.at(0)))?;
             a.call(l.import(3))?;
             a.call(l.import(4))?;
@@ -4243,5 +4274,7 @@ fn avifile_open_w_reads_utf16_and_rejects_null_arguments() {
         let mut cpu = machine("avi-wide", core, &files, |_| {});
         run_to_exit(&mut cpu, 1_000, |_| {});
         assert_eq!(cpu.errorlevel, 0, "{core:?}: {:?}", printed(&cpu));
+        let written = scratch_path("avi-wide").join("OUTW.AVI");
+        assert_eq!(fs::metadata(written).unwrap().len(), 0);
     }
 }

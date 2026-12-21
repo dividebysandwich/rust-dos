@@ -399,8 +399,8 @@ pub(crate) fn attached(bus: &Bus, process: &mut Process, dll: usize) {
 /// state just loaded has from before an entry of `INSERTED`, or from
 /// before functions were appended to their tables: each stub of such an
 /// image traps with the id its function has now, and the image gets stubs
-/// for the functions it lacks after its code. DSOUND, OLE32, DMUSIC and
-/// SHELL32 keep their legacy vtables before the appended code. An image
+/// for the functions it lacks after its code. The DLLs with a legacy layout keep
+/// their vtables before the appended code. An image
 /// whose stubs are where no table had them fails the load, where it would
 /// call other functions than its program was bound to.
 pub(crate) fn mend(bus: &mut Bus, w32_version: Option<u16>) -> Result<()> {
@@ -439,7 +439,7 @@ fn mend_process(bus: &mut Bus, process: &mut Process, w32_version: Option<u16>) 
             let since = super::shell32::SHORTCUT_SAVED;
             mend_appended_code(bus, process, d, w32_version, since)?;
         }
-        if matches!(dll.name, "OLE32.DLL" | "D3DRM.DLL") {
+        if matches!(dll.name, "OLE32.DLL" | "D3DRM.DLL" | "AVIFIL32.DLL") {
             mend_extra_tables(bus, process, d);
         }
         if !mended(Of::Dll(dll.name)) {
@@ -571,7 +571,7 @@ fn mend_mfc42_callbacks(bus: &mut Bus, process: &mut Process, d: usize) -> Resul
     Ok(())
 }
 
-/// Give a saved OLE32 or D3DRM image its appended method stubs,
+/// Give a saved OLE32, D3DRM or AVIFIL32 image its appended stubs,
 /// and the vtables after them. Leave an earlier code layout alone. A
 /// later load of a mended image has the same section size, so leave a
 /// stub's bytes if already set. The code is written a stub's length at
@@ -751,7 +751,28 @@ mod tests {
         check_appended_image(d, first, end);
     }
 
-    fn check_appended_image(d: usize, first: usize, end: usize) {
+    #[test]
+    fn restored_avifil32_keeps_its_interfaces_and_binds_the_wide_open() {
+        let d = stubs::find_dll("AVIFIL32.DLL").unwrap();
+        let base = stubs::DLLS[d].base;
+        // IAVIFile, IAVIStream and IGetFrame in the image before AVIFileOpenW.
+        for (i, offset) in [0x1268, 0x1290, 0x12c8].into_iter().enumerate() {
+            assert_eq!(stubs::vtable_address(d, i), base + offset);
+            assert_eq!(stubs::vtable_at(d, base + offset), Some(i));
+        }
+        let (mut cpu, mut process) = check_appended_image(d, 0x12e4, 0x12f0);
+        for wanted in [
+            loader::Wanted::Name("AVIFileOpenW".to_owned()),
+            loader::Wanted::Ordinal(18),
+        ] {
+            assert_eq!(
+                loader::find_export(&mut cpu.bus, &mut process, base, &wanted),
+                Some(base + 0x12e8)
+            );
+        }
+    }
+
+    fn check_appended_image(d: usize, first: usize, end: usize) -> (Box<Cpu>, Process) {
         use super::super::memory::{Memory, Pool, SHARED, SYSTEM, USER};
         use super::super::version::WindowsVersion;
         use rust_dos_pe::{Builder, Image as PeImage, SCN_CODE, SCN_EXECUTE, SCN_READ};
@@ -801,6 +822,7 @@ mod tests {
             let suffix = loader::peek(&cpu.bus, &process.memory, at, end - first).unwrap();
             assert_eq!(suffix, &current.data[first..end]);
         }
+        (cpu, process)
     }
 
     #[test]
