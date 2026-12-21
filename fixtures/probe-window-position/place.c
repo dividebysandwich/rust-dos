@@ -1,5 +1,6 @@
 #include <windows.h>
 static HANDLE file;
+static int edit;
 static void line(const char *msg, int x, int y, int w, int h) {
     char buf[128];
     DWORD n;
@@ -13,6 +14,12 @@ static LRESULT CALLBACK proc(HWND window, UINT msg, WPARAM w, LPARAM l) {
     } else if (msg == WM_WINDOWPOSCHANGING || msg == WM_WINDOWPOSCHANGED) {
         WINDOWPOS *p = (WINDOWPOS *) l;
         line(msg == WM_WINDOWPOSCHANGING ? "changing" : "changed", p->x,p->y,p->cx,p->cy);
+        if (edit == 4 && msg == WM_WINDOWPOSCHANGING) {
+            edit = 0;
+            p->x = 65531;
+            p->y = 65515;
+            line("rewritten",p->x,p->y,p->cx,p->cy);
+        }
     }
     return DefWindowProcA(window,msg,w,l);
 }
@@ -59,6 +66,12 @@ static LRESULT CALLBACK observe(int code, WPARAM w, LPARAM l) {
     if (code == HCBT_CREATEWND) {
         CREATESTRUCTA *p = ((CBT_CREATEWNDA *)l)->lpcs;
         line("cbt",p->x,p->y,p->cx,p->cy);
+        if (edit) {
+            p->x = edit == 1 ? CW_USEDEFAULT : edit == 2 ? 75 : 65531;
+            p->y = edit == 3 ? 65515 : 47;
+            line("edited",p->x,p->y,p->cx,p->cy);
+            edit = 0;
+        }
     }
     return CallNextHookEx(hook,code,w,l);
 }
@@ -167,7 +180,28 @@ void start(void) {
         }
     }
     more();
-    if (hook) UnhookWindowsHookEx(hook);
+    if (hook) {
+        HWND h;
+        int i;
+        for (i=0;i<2;i++) {
+            sizecase(CW_USEDEFAULT,0,320,180,0xce0000);
+            edit = 1;
+            sizecase(75,47,320,180,0xce0000);
+            edit = 2;
+            sizecase(CW_USEDEFAULT,0,320,180,0xce0000);
+            sizecase(CW_USEDEFAULT,0,320,180,0xce0000);
+        }
+        edit = 3;
+        sizecase(75,47,320,180,0xce0000);
+        UnhookWindowsHookEx(hook);
+        h = CreateWindowA("Place","Move",0xce0000,75,47,320,180,0,0,GetModuleHandleA(NULL),0);
+        if (h) {
+            edit = 4;
+            SetWindowPos(h,0,50,60,320,180,0x14);
+            rect(h,"after-edit");
+            DestroyWindow(h);
+        }
+    }
     line("done",0,0,0,0);
     CloseHandle(file);
     ExitProcess(0);

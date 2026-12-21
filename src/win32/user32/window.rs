@@ -1015,7 +1015,13 @@ pub fn create_window_ex(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let requested = [cy, cx, if y == i16::MIN as i32 { default } else { y }, x];
     if style & (WS_CHILD | WS_POPUP) == 0 {
         if x == default {
-            (x, y) = next_default_place(cpu);
+            // Only a default position *after* HCBT_CREATEWND takes
+            // a cascade slot on the signed Win32 path.
+            (x, y) = if signed {
+                (0, 0)
+            } else {
+                next_default_place(cpu)
+            };
             if cx == default {
                 let (area_w, area_h) = tiled_area(cpu);
                 cx = area_w * 3 / 4;
@@ -1131,18 +1137,32 @@ fn resolve_create_position(cpu: &mut Cpu, t: &mut Task, cs: u32) {
     }
     let overlapped = t.var(C_STYLE) & (WS_CHILD | WS_POPUP) == 0;
     let width_default = cpu.bus.guest_read_32(cs + CS_CX) == CW_USEDEFAULT;
-    if cpu.bus.guest_read_32(cs + 28) == CW_USEDEFAULT {
-        let normal = user(cpu).window(t.var(C_HWND)).unwrap().normal;
-        let y = if overlapped {
+    // The hook can supply a default, cancel it or write unsigned
+    // low words. Resolve the edited coordinates before WM_NCCREATE.
+    let x = cpu.bus.guest_read_32(cs + 28);
+    let y = cpu.bus.guest_read_32(cs + 24);
+    if x == CW_USEDEFAULT || x as i16 == i16::MIN {
+        let (left, top) = if overlapped {
             t.set(C_POSITION, SIGNED_POS | CASCADED);
-            if !width_default {
-                cpu.bus.guest_write_32(cs + 28, normal.left as u32);
-            }
-            normal.top as u32
+            next_default_place(cpu)
         } else {
-            0
+            (0, 0)
         };
-        cpu.bus.guest_write_32(cs + 24, y);
+        let message_x = if overlapped && !width_default {
+            left as u32
+        } else {
+            let win = user(cpu).window_mut(t.var(C_HWND)).unwrap();
+            let normal = win.normal;
+            win.normal = Rect::sized(left, top, normal.width(), normal.height());
+            CW_USEDEFAULT
+        };
+        cpu.bus.guest_write_32(cs + 28, message_x);
+        cpu.bus.guest_write_32(cs + 24, top as u32);
+    } else {
+        cpu.bus.guest_write_32(cs + 28, x as i16 as u32);
+        if y != CW_USEDEFAULT {
+            cpu.bus.guest_write_32(cs + 24, y as i16 as u32);
+        }
     }
     if !overlapped && width_default {
         cpu.bus.guest_write_32(cs + CS_CY, 0);
@@ -2617,6 +2637,14 @@ pub fn set_pos_step(cpu: &mut Cpu, t: &mut Task, _value: u32) -> Next {
                     return Next::Done(FALSE);
                 }
                 let mut p = read_words(cpu, winpos, 7);
+                // The callback may have supplied new unsigned low
+                // words. The move and WM_WINDOWPOSCHANGED both use
+                // the signed values (fixtures/probe-window-position).
+                let win16 = current_pid(cpu) == cpu.bus.win32.win16.pid;
+                if !win16 && crate::win32::version::is_98(cpu) {
+                    p[2] = p[2] as i16 as u32;
+                    p[3] = p[3] as i16 as u32;
+                }
                 // WM_WINDOWPOSCHANGING sees the requested move and
                 // size even if they are unchanged. Windows 98 also
                 // adds NOREDRAW for a hidden window only afterwards

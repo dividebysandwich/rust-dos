@@ -29,7 +29,12 @@ cascade position for an overlapped window with explicit width. With
 default width, they retain the x sentinel and see the cascade y. A
 popup or child with default x gets (CW_USEDEFAULT, 0). For explicit x
 and default y, the messages give CW_USEDEFAULT for y and the window
-starts at -32768. The observer never edits a creation argument.
+starts at -32768. The last trials let the hook
+edit the position. Replacing (75, 47) with a default x takes the next
+cascade slot. Replacing a default x with (75, 47) takes none. Writing
+(65531, 65515) gives (-5, -21) in both creation messages and the live
+rectangle. The same edit in WM_WINDOWPOSCHANGING gives (-5, -21) in
+WM_WINDOWPOSCHANGED and in the rectangle.
 
 The size trials repeat each requested size at five cascade positions.
 With a 600 by 410 window the requested (66, 66) becomes (40, 66)
