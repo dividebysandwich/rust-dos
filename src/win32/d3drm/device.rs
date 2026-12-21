@@ -69,7 +69,7 @@ fn drop_draw(cpu: &mut Cpu, draw: u32, legacy: bool) {
     }
 }
 
-fn base(cpu: &mut Cpu, this: u32) -> Option<u32> {
+pub(super) fn base(cpu: &mut Cpu, this: u32) -> Option<u32> {
     let (vt, _) = com::interface_of(cpu, dll_index(), this)?;
     if !(FIRST..FIRST + VIEWS as usize).contains(&vt) {
         return None;
@@ -311,6 +311,9 @@ pub(super) fn release(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         return Some(D3DRMERR_BADVALUE);
     }
     let block = settings(cpu, at);
+    if !super::viewport::detach(cpu, at) {
+        return Some(D3DRMERR_BADVALUE);
+    }
     cpu.bus.guest_write_32(at + REFS, 0);
     let owner = cpu.bus.guest_read_32(at + ROOT);
     let d3d = cpu.bus.guest_read_32(at + D3D);

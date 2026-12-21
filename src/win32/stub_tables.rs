@@ -424,6 +424,19 @@ fn mend_process(bus: &mut Bus, process: &mut Process, w32_version: Option<u16>) 
         let Some(size) = module.map(|m| m.size) else {
             continue;
         };
+        if dll.name == "D3DRM.DLL" && size <= stubs::RM_TEXT2 {
+            let image = stubs::image(d, bus.win32.os);
+            loader::extend_d3drm(
+                bus,
+                &mut process.memory,
+                &mut process.stub_pages,
+                dll.base,
+                &image.data,
+            )
+            .ok_or_else(|| StateError::Invalid("no room for D3DRM viewport methods".into()))?;
+            let module = process.modules.iter_mut().find(|m| m.base == dll.base).unwrap();
+            module.size = image.headers.size_of_image;
+        }
         if dll.name == "MFC42.DLL" {
             mend_mfc42_callbacks(bus, process, d)?;
         }
@@ -746,6 +759,20 @@ mod tests {
         assert_eq!(stubs::vtable_address(d, 2) - base, second + 36 * 4);
         let frames = (stubs::vtable_address(d, 7) - base) as usize + 3 * 4;
         let end = (stubs::vtable_address(d, 13) - base) as usize + 3 * 4;
+        assert_eq!(end, 0x1000 + 3788);
+        assert_eq!(stubs::stub_address(d, 215), base + 0x4000);
+        assert_eq!(stubs::var_address(d, 4), base + 0x2020);
+        let current = stubs::image(d, super::super::version::WindowsVersion::Win98Se);
+        let sections = &current.headers.sections;
+        assert_eq!(sections[1].rva, 0x2000);
+        assert!(sections[1].writable());
+        assert_eq!(sections[1].characteristics & rust_dos_pe::SCN_EXECUTE, 0);
+        assert_eq!(sections[2].rva, 0x3000);
+        assert_eq!(sections[3].rva, 0x4000);
+        assert!(!sections[3].writable());
+        assert_ne!(sections[3].characteristics & rust_dos_pe::SCN_EXECUTE, 0);
+        assert_eq!(&current.data[0x2020..0x2024], &[0; 4]);
+        check_appended_image(d, end, end);
         check_appended_image(d, frames, end);
         check_appended_image(d, second as usize + 77 * 4, end);
         check_appended_image(d, first, end);
@@ -800,6 +827,16 @@ mod tests {
             assert_eq!(bytes.unwrap(), original_code);
             let suffix = loader::peek(&cpu.bus, &process.memory, at, end - first).unwrap();
             assert_eq!(suffix, &current.data[first..end]);
+            if name == "D3DRM.DLL" {
+                assert_eq!(process.modules[0].size, 0x5000);
+                use super::super::memory::{PAGE_EXECUTE_READ, protection};
+
+                assert_eq!(process.stub_pages.len(), 1);
+                let entry = process.memory.entry(&cpu.bus, base + 0x4000).unwrap();
+                assert_eq!(protection(entry), Some(PAGE_EXECUTE_READ));
+                let page = loader::peek(&cpu.bus, &process.memory, base + 0x4000, 4096);
+                assert_eq!(page.unwrap(), &current.data[0x4000..0x5000]);
+            }
         }
     }
 

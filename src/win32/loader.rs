@@ -868,6 +868,42 @@ pub(crate) fn map_builtin(
     Some(base)
 }
 
+/// Old D3DRM images already reserve the entire 64 KiB image range.
+/// Back only the extra RX page in that same reservation. A detached
+/// DLL can still have its mapping, so reattachment needs this too.
+pub(super) fn extend_d3drm(
+    bus: &mut Bus,
+    memory: &mut Memory,
+    stub_pages: &mut Vec<u32>,
+    base: u32,
+    data: &[u8],
+) -> Option<()> {
+    let at = base + stubs::RM_TEXT2;
+    let r = memory.region(at)?;
+    if r.start != base || r.kind != super::memory::MEM_IMAGE || r.end() < at + PAGE {
+        return None;
+    }
+    if let Some(phys) = memory.translate(bus, at) {
+        if !stub_pages.contains(&(phys >> 12)) {
+            return None;
+        }
+        return memory
+            .set_protection(bus, at, super::memory::PAGE_EXECUTE_READ)
+            .then_some(());
+    }
+    if memory.entry(bus, at).is_some_and(|entry| entry != 0) {
+        return None;
+    }
+    let bytes = data.get(stubs::RM_TEXT2 as usize..(stubs::RM_TEXT2 + PAGE) as usize)?;
+    memory.commit(bus, at, PAGE, USER)?;
+    memory.write(bus, at, bytes)?;
+    memory
+        .set_protection(bus, at, super::memory::PAGE_EXECUTE_READ)
+        .then_some(())?;
+    stub_pages.push(memory.translate(bus, at)? >> 12);
+    Some(())
+}
+
 /// Put the built-in DLL `index` in the process if it isn't there, as a
 /// module nothing holds yet. One whose last reference went is still mapped
 /// (`unmap`), and starts again: its image as it was, its variables filled.
@@ -911,6 +947,9 @@ fn attach_builtin(
         for page in (dll.base..dll.base + size).step_by(PAGE as usize) {
             process.stub_pages.push(memory.translate(bus, page)? >> 12);
         }
+    }
+    if dll.name == "D3DRM.DLL" {
+        extend_d3drm(bus, memory, &mut process.stub_pages, dll.base, &data)?;
     }
     memory.write(bus, dll.base, &data)?;
     super::stub_tables::attached(bus, process, index);
@@ -2158,6 +2197,40 @@ pub(super) fn roll_back(
 mod tests {
     use super::{builtin_for, directory_of, stubs};
     use crate::cpu::Cpu;
+
+    #[test]
+    fn stub_tables_reattach_d3drm_to_an_old_mapping_and_reuse_its_rx_page() {
+        use super::super::memory::{Memory, Pool, SHARED, SYSTEM, USER};
+        use super::super::memory::{PAGE_EXECUTE_READ, PAGE_READWRITE, protection};
+        use super::super::version::WindowsVersion;
+
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        let bus = &mut cpu.bus;
+        bus.win32.pool = Pool::take(bus, 0x40_0000);
+        bus.win32.os = WindowsVersion::Win98Se;
+        let mut memory = Memory::new(bus).unwrap();
+        let mut process = super::Process::default();
+        let index = stubs::find_dll("D3DRM.DLL").unwrap();
+        let base = stubs::DLLS[index].base;
+        memory.reserve_image(Some(base), 0x4000, SHARED, SYSTEM).unwrap();
+        memory.commit(bus, base, 0x4000, USER).unwrap();
+        assert!(memory.set_protection(bus, base + 0x2000, PAGE_READWRITE));
+        for offset in (0..0x4000).step_by(0x1000) {
+            process.stub_pages.push(memory.translate(bus, base + offset).unwrap() >> 12);
+        }
+        for _ in 0..2 {
+            let at = super::attach_builtin(bus, &mut memory, &mut process, index);
+            assert_eq!(at, Some(base));
+            assert_eq!(process.stub_pages.len(), 5);
+            let protect = |offset| protection(memory.entry(bus, base + offset).unwrap());
+            assert_eq!(protect(0x2000), Some(PAGE_READWRITE));
+            assert_eq!(protect(0x4000), Some(PAGE_EXECUTE_READ));
+            assert_eq!(super::peek_32(bus, &memory, base + 0x2020), Some(0));
+            let addr = stubs::vtable_address(index, 14);
+            assert_eq!(super::peek_32(bus, &memory, addr), Some(base + 0x4000));
+            process.modules.clear();
+        }
+    }
 
     #[test]
     fn a_directory_ends_at_the_last_separator_of_either_kind() {
