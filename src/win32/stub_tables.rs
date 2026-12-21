@@ -487,7 +487,15 @@ fn mend_process(bus: &mut Bus, process: &mut Process, w32_version: Option<u16>) 
             let since = super::shell32::SHORTCUT_SAVED;
             mend_appended_code(bus, process, d, w32_version, since)?;
         }
-        if matches!(dll.name, "OLE32.DLL" | "D3DRM.DLL" | "AVIFIL32.DLL" | "DPNET.DLL") {
+        if matches!(
+            dll.name,
+            "OLE32.DLL"
+                | "D3DRM.DLL"
+                | "AVIFIL32.DLL"
+                | "DPNET.DLL"
+                | "DINPUT.DLL"
+                | "DPLAYX.DLL"
+        ) {
             mend_extra_tables(bus, process, d);
         }
         if !mended(Of::Dll(dll.name)) {
@@ -619,12 +627,13 @@ fn mend_mfc42_callbacks(bus: &mut Bus, process: &mut Process, d: usize) -> Resul
     Ok(())
 }
 
-/// Give a saved OLE32, D3DRM, AVIFIL32 or DPNET image its appended stubs,
-/// and the vtables after them. Leave an earlier code layout alone. A
-/// later load of a mended image has the same section size, so leave a
-/// stub's bytes if already set. The code is written a stub's length at
-/// a time, the last piece shorter where a vtable's length isn't a
-/// multiple of it (IOleAdviseHolder's nine methods take 36 bytes).
+/// Give a saved OLE32, D3DRM, AVIFIL32, DPNET, DINPUT or DPLAYX image its
+/// appended stubs, and the vtables after them. Leave an earlier code
+/// layout alone. A later load of a mended image has the same section
+/// size, so leave a stub's bytes if already set. The code is written a
+/// stub's length at a time, the last piece shorter where a vtable's
+/// length isn't a multiple of it (IOleAdviseHolder's nine methods take
+/// 36 bytes).
 fn mend_extra_tables(bus: &mut Bus, process: &mut Process, d: usize) {
     let dll = stubs::DLLS[d];
     let Some((free, end)) = free_space(bus, &process.memory, dll.base) else {
@@ -1315,6 +1324,81 @@ mod tests {
             loader::peek(&cpu.bus, &process.memory, at, stubs::STUB as usize).unwrap(),
             stubs::stub(stubs::id(d, api), 3, stubs::Conv::Stdcall)
         );
+    }
+
+    /// A process restored from a state saved before DINPUT and DPLAYX had
+    /// DllRegisterServer keeps its images' code, vtables included, and
+    /// finds the two registration functions through GetProcAddress, as
+    /// DirectX 9's setup asks for them from a process that may have
+    /// mapped the DLL before the save.
+    #[test]
+    fn restored_dinput_and_dplayx_find_dll_register_server() {
+        use super::super::memory::{Memory, Pool, SHARED, SYSTEM, USER};
+        use super::super::version::WindowsVersion;
+        use rust_dos_pe::{Builder, Image as PeImage, SCN_CODE, SCN_EXECUTE, SCN_READ};
+
+        for name in ["DINPUT.DLL", "DPLAYX.DLL"] {
+            let d = stubs::find_dll(name).unwrap();
+            let base = stubs::DLLS[d].base;
+            let version = WindowsVersion::Win98Se;
+            let current = stubs::image(d, version);
+            // The stubs and vtables a state saved before the two
+            // functions has.
+            let (at, appended) = stubs::appended_code(d).unwrap();
+            let original_code = &current.data[0x1000..(at - base) as usize];
+            let mut old = Builder::dll(base, name);
+            old.section(".text", original_code, SCN_CODE | SCN_EXECUTE | SCN_READ);
+            let old = PeImage::load(&old.build()).unwrap();
+
+            let mut cpu = Cpu::new(PathBuf::from("."));
+            cpu.bus.win32.pool = Pool::take(&mut cpu.bus, 0x40_0000);
+            cpu.bus.win32.os = version;
+            let mut process = Process {
+                memory: Memory::new(&mut cpu.bus).unwrap(),
+                ..Default::default()
+            };
+            let size = old.headers.size_of_image;
+            process
+                .memory
+                .reserve_image(Some(base), size, SHARED, SYSTEM)
+                .unwrap();
+            process.memory.commit(&mut cpu.bus, base, size, USER).unwrap();
+            process.memory.write(&mut cpu.bus, base, &old.data).unwrap();
+            process.modules.push(super::super::Module {
+                name: name.into(),
+                base,
+                size,
+                flags: loader::BUILTIN,
+                ..Default::default()
+            });
+
+            mend_process(&mut cpu.bus, &mut process, None).unwrap();
+            assert_eq!(
+                loader::peek(&cpu.bus, &process.memory, base + 0x1000, original_code.len())
+                    .unwrap(),
+                original_code,
+                "{name}"
+            );
+            let offset = (at - base) as usize;
+            assert_eq!(
+                loader::peek(&cpu.bus, &process.memory, at, appended.len()).unwrap(),
+                &current.data[offset..offset + appended.len()],
+                "{name}"
+            );
+            for function in ["DllRegisterServer", "DllUnregisterServer"] {
+                let api = stubs::DLLS[d]
+                    .apis
+                    .iter()
+                    .position(|a| a.name == function)
+                    .unwrap();
+                let wanted = loader::Wanted::Name(function.to_owned());
+                assert_eq!(
+                    loader::find_export(&mut cpu.bus, &mut process, base, &wanted),
+                    Some(stubs::stub_address(d, api)),
+                    "{name} {function}"
+                );
+            }
+        }
     }
 
     /// A table: what it is the table of ("DLL GDI32.DLL" or "MODULE
