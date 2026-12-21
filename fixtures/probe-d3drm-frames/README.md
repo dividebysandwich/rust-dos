@@ -83,3 +83,26 @@ components 0.5, 0.25 and 0.75 give 0xff7f3fbf. The packed input
 0x407f3fbf gives the same opaque result. Both red lights attach to
 one frame, retain distinct identities and have one remaining caller
 reference each when that frame is released.
+
+For the native membership check add `/DFRAME_LIGHT_LIST` to the build
+with both `/DFRAME_LIGHT` and `/DFRAME_LIGHT_ID`. Compare with
+`light-list-win98se.txt`. This variant uses GetLights on Windows to
+inspect ownership. It releases each element and the array before
+measuring reference counts. GetLights itself is outside the built-in
+implementation tested here.
+
+For each of the three root versions the two constructors separately
+raise the first root's count from one to two for the lifetime of the
+light. Types 0 through 4 read back unchanged. RGB (0, 1, 0.5) gives
+0xff00ff7f. Packed 0x0000ff00 gives 0xff00ff00. The unrelated GUID from
+the frame check returns 0x80040111 without changing the output pointer.
+The RGB observations cover ordinary normalized components only.
+
+Transferring a light between two frames leaves the old list empty.
+Dropping the new frame first releases the attachment. In the parent and
+child cases a duplicate attachment and a second light leave one entry
+for each light on the parent. After transfer only the child lists the
+first light. When the parent releases its last reference to the child,
+both attachment references disappear unless the caller kept the child.
+In that case the child keeps the transferred light until its own last
+release. All transfers here are between frames from the same root.

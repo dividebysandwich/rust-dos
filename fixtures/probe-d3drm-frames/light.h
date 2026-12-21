@@ -146,12 +146,110 @@ static void colors(Object *first,Object *from) {
 }
 #endif
 
+#ifdef FRAME_LIGHT_LIST
+// GetLights is a native observation only. Release all array references
+// before measuring the next change of ownership.
+typedef HRESULT (WINAPI *Element)(Object *,DWORD,Object **);
+static void members(char *tag,Object *frame,Object *a,Object *b) {
+  Object *list=NULL;
+  DWORD n,i,na=0,nb=0;
+  if (((Get)((void **)frame->v)[21])(frame,&list) || !list) ExitProcess(10);
+  n=((ReadLight)((void **)list->v)[3])(list);
+  for (i=0;i<n;i++) {
+    Object *entry=NULL;
+    if (((Element)((void **)list->v)[4])(list,i,&entry) || !entry)
+      ExitProcess(11);
+    na+=entry==a;
+    nb+=entry==b;
+    entry->v->drop(entry);
+  }
+  list->v->drop(list);
+  line("%s size=%u a=%u b=%u",tag,n,na,nb);
+}
+
+static void ownership(Object *first,Object *from,int survive) {
+  Frame make=(Frame)((void **)from->v)[4];
+  LightRGB rgb=(LightRGB)((void **)from->v)[12];
+  Object *parent=NULL,*child=NULL,*a=NULL,*b=NULL;
+  if (make(from,NULL,&parent) || !parent || make(from,parent,&child) || !child ||
+      rgb(from,1,1.0f,1.0f,1.0f,&a) || !a ||
+      rgb(from,1,1.0f,0.0f,0.0f,&b) || !b) ExitProcess(12);
+  line("survive=%d",survive);
+  attach(parent,a);
+  attach(parent,a);
+  attach(parent,b);
+  members("duplicate",parent,a,b);
+  attach(child,a);
+  members("source",parent,a,b);
+  members("destination",child,a,b);
+  if (!survive) line("child drop=%u",child->v->drop(child));
+  line("parent drop=%u",parent->v->drop(parent));
+  line("remaining a=%u b=%u",count(a),count(b));
+  if (survive) {
+    members("survivor",child,a,b);
+    line("child drop=%u",child->v->drop(child));
+  }
+  line("final a=%u b=%u",count(a),count(b));
+  a->v->drop(a);
+  b->v->drop(b);
+  line("root=%u",count(first));
+}
+
+static void sample(Object *first,Object *from,DWORD type,int packed) {
+  Object *light=NULL,*other;
+  HRESULT hr;
+  line("type=%u packed=%d before=%u",type,packed,count(first));
+  if (packed)
+    hr=((Packed)((void **)from->v)[11])(from,type,0x0000ff00,&light);
+  else
+    hr=((LightRGB)((void **)from->v)[12])(from,type,0.0f,1.0f,0.5f,&light);
+  line("created=%08x root=%u",hr,count(first));
+  if (hr || !light) return;
+  line("type=%u color=%08x",((ReadLight)((void **)light->v)[27])(light),
+       ((ReadLight)((void **)light->v)[26])(light));
+  other=light;
+  hr=light->v->query(light,&missing,&other);
+  line("unrelated=%08x kept=%d",hr,other==light);
+  if (!hr && other) other->v->drop(other);
+  light->v->drop(light);
+  line("end=%u",count(first));
+}
+
+static void lists(Object *first,Object *from) {
+  Object *a=NULL,*b=NULL,*light=NULL;
+  Frame make=(Frame)((void **)from->v)[4];
+  DWORD type;
+  for (type=0;type<=4;type++) {
+    sample(first,from,type,0);
+    sample(first,from,type,1);
+  }
+  if (make(from,NULL,&a) || !a || make(from,NULL,&b) || !b ||
+      ((Packed)((void **)from->v)[11])(from,1,0x800000ff,&light) || !light)
+    ExitProcess(13);
+  attach(a,light);
+  attach(b,light);
+  members("old",a,light,NULL);
+  members("new",b,light,NULL);
+  line("new drop=%u",b->v->drop(b));
+  line("after new=%u",count(light));
+  line("old drop=%u",a->v->drop(a));
+  line("after old=%u",count(light));
+  light->v->drop(light);
+  ownership(first,from,0);
+  ownership(first,from,1);
+}
+#endif
+
 static void exercise(Object *first,Object *from,int index) {
   line("version=%d",index);
+#ifdef FRAME_LIGHT_LIST
+  lists(first,from);
+#else
   lighting(first,from,0);
   lighting(first,from,1);
   multiple(from);
 #ifdef FRAME_LIGHT_ID
   colors(first,from);
+#endif
 #endif
 }
