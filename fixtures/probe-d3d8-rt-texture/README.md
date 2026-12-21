@@ -117,7 +117,8 @@ back buffers: it looks at a known format before the count.
 `results-rust-dos-main.txt` and `results-d3d9-rust-dos-main.txt` are
 the probes on main before the change (45563112b), on the built-in
 Windows 98 SE with `machine=svga_voodoo3`; `results-rust-dos.txt` and
-`results-d3d9-rust-dos.txt` are with the change. Both runs used
+`results-d3d9-rust-dos.txt` are with the change (the code of the
+commit that last changed them). Both runs used
 `tools/guest_probe.py --no-86box --rust-dos-set machine=svga_voodoo3`.
 The main files are from the probe before it asked the questions that
 need no device.
@@ -142,8 +143,7 @@ rust-dos still differs from the Voodoo3 in answers the change leaves as
 they were on main (#4850): plain texture formats; the mode list's sizes
 and refresh rates; a windowed `CheckDeviceType` and `CreateDevice`,
 which take X8R8G8B8 and A8R8G8B8 back buffers on a 16-bit desktop
-(`resource::window_format`); `CheckDepthStencilMatch` with D24X8 or an
-A8R8G8B8 target; `CheckDeviceFormatConversion` between X8R8G8B8 and
-A8R8G8B8; and a Direct3D 9 device. The Banshee, which rust-dos treats
+(`resource::window_format`); `CheckDeviceFormatConversion` between
+X8R8G8B8 and A8R8G8B8; and a Direct3D 9 device. The Banshee, which rust-dos treats
 as the Voodoo3, cube render targets on a card with cube maps, and
 windowed devices rest on no probe (#4847).

@@ -234,10 +234,12 @@ pub fn check_multi_sample_type(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 }
 
 /// CheckDepthStencilMatch(this, adapter, type, adapter format, render
-/// target format, depth format): any depth buffer goes with any target.
-/// The target is one of the formats a windowed back buffer takes
-/// (`resource::window_format`): a Voodoo3 matches D16 with an X8R8G8B8
-/// target too, although it renders into none.
+/// target format, depth format): a depth buffer the card has goes with
+/// a target of the formats a windowed back buffer takes
+/// (`resource::window_format`). A Voodoo3 matches D16 with an X8R8G8B8
+/// target too, although it renders into none, and answers
+/// D3DERR_INVALIDCALL for D24X8 and for an A8R8G8B8 target
+/// (`fixtures/probe-d3d8-rt-texture`).
 pub fn check_depth_stencil_match(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let [this, adapter, devtype, display, target, depth] = args[..] else {
         return Some(D3DERR_INVALIDCALL);
@@ -246,6 +248,10 @@ pub fn check_depth_stencil_match(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     hr!(check_device(cpu, adapter, devtype));
     if adapter_bits(cpu, display).is_none() {
         return Some(D3DERR_NOTAVAILABLE);
+    }
+    let voodoo = super::caps::card(cpu) == Some(super::super::ddraw::d3d::hal::Kind::Voodoo);
+    if voodoo && (depth == resource::FMT_D24X8 || target == FMT_A8R8G8B8) {
+        return Some(D3DERR_INVALIDCALL);
     }
     Some(
         if resource::window_format(target) && resource::card_depth(cpu, depth) {

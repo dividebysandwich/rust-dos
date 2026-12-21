@@ -780,14 +780,14 @@ pub fn create(
     if !cpu.bus.win32.user.is_window(window) || p[PP_WINDOWED] == 0 && focus == 0 {
         return Some(D3DERR_INVALIDCALL);
     }
-    // Direct3D 9 on a Voodoo3 answers a full-screen back buffer of a
-    // back-buffer format (A8R8G8B8 to A1R5G5B5, or A2R10G10B10) that the
-    // card can't render into with D3DERR_NOTAVAILABLE, before it looks
-    // at the count of back buffers; an unknown format gets
-    // D3DERR_INVALIDCALL, and so does any refused one in Direct3D 8
-    // (`fixtures/probe-d3d8-rt-texture`).
+    // Direct3D 9 on a Voodoo3 answers a full-screen back buffer of
+    // A8R8G8B8, X8R8G8B8 or X1R5G5B5, which the card can't render into,
+    // with D3DERR_NOTAVAILABLE, before it looks at the count of back
+    // buffers, and an unknown format with D3DERR_INVALIDCALL, as
+    // Direct3D 8 answers X8R8G8B8 (`fixtures/probe-d3d8-rt-texture`).
+    // The other formats keep D3DERR_INVALIDCALL, unprobed.
     let format = p[PP_FORMAT];
-    let back_format = matches!(format, 21..=25 | 35);
+    let back_format = matches!(format, 21 | 22 | 24);
     if nine && p[PP_WINDOWED] == 0 && back_format && !resource::target_format(cpu, format) {
         return Some(D3DERR_NOTAVAILABLE);
     }
