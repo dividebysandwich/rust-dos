@@ -30,6 +30,9 @@ size=3 grow=-1 capacity=100 step=8 data=same errors=0
 size=101 grow=0 capacity=104 step=0 data=new errors=0
 size=0 grow=-1 capacity=0 step=0 data=null errors=0
 size=64 grow=-1 capacity=64 step=0 data=new errors=0
+size=128 grow=-1 capacity=128 step=0 data=new errors=0
+growth other live=1 released=1
 size=0 grow=-1 capacity=0 step=0 data=null errors=0
-other live=1 released=1
+clear other live=1 released=1
+array table or element field changes=0
 done

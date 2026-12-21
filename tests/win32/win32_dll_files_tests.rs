@@ -2809,6 +2809,7 @@ fn mfc42_object_array_constructs_empty_and_shares_its_runtime_class() {
             a.test(eax, eax)?;
             a.jz(failed)?;
             a.mov(edi, eax)?;
+            a.push(0)?; // Save the first backing address above the array.
             for _ in 0..5 {
                 a.push(-1)?;
             }
@@ -2885,6 +2886,7 @@ fn mfc42_object_array_constructs_empty_and_shares_its_runtime_class() {
                 (0, -1, 0, 0),
                 (2, -1, 2, 0),
                 (1, 7, 2, 7),
+                (2, -1, 2, 7),
                 (3, -1, 9, 7),
                 (0, -1, 0, 7),
             ] {
@@ -2905,7 +2907,8 @@ fn mfc42_object_array_constructs_empty_and_shares_its_runtime_class() {
                     continue;
                 }
                 a.jz(failed)?;
-                if size == 2 {
+                if size == 2 && step == 0 {
+                    a.mov(dword_ptr(ebp + 20), edx)?;
                     a.cmp(dword_ptr(edx), 0)?;
                     a.jne(failed)?;
                     a.mov(dword_ptr(edx), ebp)?;
@@ -2913,7 +2916,11 @@ fn mfc42_object_array_constructs_empty_and_shares_its_runtime_class() {
                 } else {
                     a.cmp(dword_ptr(edx), ebp)?;
                     a.jne(failed)?;
-                    if size == 3 {
+                    if size == 2 {
+                        a.cmp(edx, dword_ptr(ebp + 20))?;
+                        a.jne(failed)?;
+                    }
+                    if size >= 2 {
                         a.cmp(dword_ptr(edx + 4), 0)?;
                         a.jne(failed)?;
                     }

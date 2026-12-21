@@ -43,7 +43,8 @@ static DWORD invoke(DWORD proc, DWORD *obj) {
   if (saved!=after) line("unbalanced");
   return result;
 }
-static DWORD array[5], item[5];
+static DWORD array[5], item[3][5], table;
+static DWORD changes;
 
 static void resize(int count, int grow) {
   DWORD proc=fn(6141), saved, after, prev=array[1], i, errors=0;
@@ -60,9 +61,15 @@ static void resize(int count, int grow) {
   if (saved!=after || array[2]!=count) ExitProcess(3);
   data=(DWORD *)array[1];
   if (count && !data) ExitProcess(4);
+  if (array[0]!=table) changes++;
+  for (i=0;i<3;i++) {
+    DWORD *p=item[i];
+    if (p[0]!=table || p[1] || p[2] || p[3] || p[4]) changes++;
+  }
   for (i=0;i<array[2];i++) {
-    if (data[i]!=(i<old?(DWORD)item:0)) errors++;
-    data[i]=(DWORD)item;
+    DWORD expected=(DWORD)item[i%3];
+    if (data[i]!=(i<old?expected:0)) errors++;
+    data[i]=expected;
   }
   line("size=%u grow=%d capacity=%u step=%u data=%s errors=%u",
        count,grow,array[3],array[4],!data?"null":
@@ -71,6 +78,7 @@ static void resize(int count, int grow) {
 
 void start(void) {
   char path[MAX_PATH];
+  int i;
   mfc=LoadLibraryA("MFC42.DLL");
   if (!mfc || !fn(414) || !fn(713) || !fn(6141)) ExitProcess(1);
   file=CreateFileA("C:\\PRB.TXT",GENERIC_WRITE,0,NULL,CREATE_NEW,0,NULL);
@@ -78,8 +86,9 @@ void start(void) {
   if (!GetModuleFileNameA(mfc,path,MAX_PATH)) ExitProcess(5);
   line("%s",path);
   check_names();
-  invoke(fn(414),item);
+  for (i=0;i<3;i++) invoke(fn(414),item[i]);
   invoke(fn(414),array);
+  table=array[0];
   resize(0,-1);
   resize(1,-1);
   resize(2,-1);
@@ -116,13 +125,20 @@ void start(void) {
     DWORD address=array[1],second,third;
     if (!allocate) ExitProcess(6);
     second=allocate(256);
-    resize(0,-1);
+    resize(128,-1);
     third=allocate(256);
-    line("other live=%d released=%d",second && second!=address,
+    line("growth other live=%d released=%d",second && second!=address,
+         third==address);
+    address=array[1];
+    second=allocate(512);
+    resize(0,-1);
+    third=allocate(512);
+    line("clear other live=%d released=%d",second && second!=address,
          third==address);
   }
   invoke(fn(713),array);
-  invoke(fn(713),item);
+  line("array table or element field changes=%u",changes);
+  for (i=0;i<3;i++) invoke(fn(713),item[i]);
   line("done");
   CloseHandle(file);
   ExitProcess(0);

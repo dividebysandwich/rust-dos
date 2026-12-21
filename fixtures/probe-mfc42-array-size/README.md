@@ -1,18 +1,23 @@
 # CObArray::SetSize in MFC42 on Windows 98 SE
 
 The driver uses the [array constructor](../probe-mfc42-array/README.md)
-to create an array and a second object. It calls ordinal 6141 with the
-array in ECX, the size first and the growth argument second. It checks
-that the callee removed both arguments and that the observed size
-matches the requested size before reading any elements.
+to create an array and three distinct elements. It calls ordinal 6141
+with the array in ECX, the size first and the growth argument second.
+It checks that the callee removed both arguments and that the observed
+size matches the requested size before reading any elements.
 
-Each live slot gets a pointer to the second object after each check.
-The error count covers any lost pointers in the retained range and
-nonzero pointers in newly exposed slots. Shrinking without releasing
-the buffer and then growing checks that stale pointers are not reused.
-The helper compares allocation addresses, never the contents of
-released storage. At the end it allocates another live buffer of the
-same size and sees a subsequent allocation reuse the released address.
+Each live slot gets a pointer to one of the three elements in turn.
+The error count covers any out-of-order or lost pointers in the retained
+range and nonzero pointers in newly exposed slots. Shrinking without
+releasing the buffer and then growing checks that stale pointers are
+not reused. After each call the driver checks the array's table pointer
+and all five words of each live element against the initial table and
+empty fields.
+
+For growth from 64 to 128 and then clearing, the helper obtains another
+live allocation of the same size as the current buffer before resizing.
+A subsequent allocation reuses the previous buffer's address. The
+helper compares addresses without reading released storage.
 
 The first allocation uses the requested count. Growth beyond capacity
 adds the configured step or takes the requested size, whichever gives
