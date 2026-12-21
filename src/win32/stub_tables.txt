@@ -1353,6 +1353,8 @@ iostream: doallocate
 _getdiskfree
 _chkesp
 isleadbyte
+??_Eistream_withassign@@UAEPAXI@Z
+??_Eostream_withassign@@UAEPAXI@Z
 
 DLL USER32.DLL
 RegisterClassA
@@ -8709,6 +8711,13 @@ __badioinfo 36
 lc_time_c 512
 iostream 176
 ctype_locale 514
+?cin@@3Vistream_withassign@@A 92
+?cout@@3Vostream_withassign@@A 88
+?cerr@@3Vostream_withassign@@A 88
+?clog@@3Vostream_withassign@@A 88
+??_7istream_withassign@@6B@ 4
+??_7ostream_withassign@@6B@ 4
+standard_filebufs 352
 
 VARS DDRAW.DLL
 IsLostCache 4096

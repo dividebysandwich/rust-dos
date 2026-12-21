@@ -31,7 +31,7 @@ mod string;
 mod time;
 mod undname;
 
-pub(super) use iostream::is_iostream;
+pub(super) use iostream::{class_of, is_iostream};
 pub(super) use mbcs::mbschr;
 pub(super) use startup::split_command_line;
 pub(super) use stdio::vsnprintf;
@@ -128,6 +128,13 @@ const V_BADIOINFO: usize = 55;
 const V_LC_TIME_C: usize = 56;
 const V_IOSTREAM: usize = 57;
 const V_CTYPE_LOCALE: usize = 58;
+const V_CIN: usize = 59;
+const V_COUT: usize = 60;
+const V_CERR: usize = 61;
+const V_CLOG: usize = 62;
+const V_ISTREAM_WITHASSIGN_VTABLE: usize = 63;
+const V_OSTREAM_WITHASSIGN_VTABLE: usize = 64;
+const V_STANDARD_FILEBUFS: usize = 65;
 
 const fn var(name: &'static str, ordinal: u16, size: u32) -> Var {
     Var {
@@ -218,6 +225,19 @@ static VARS: &[Var] = &[
     // Active LC_CTYPE table pointed to by `_pctype` when not in `"C"`,
     // leaving `_ctype` unchanged as real Windows 98 SE does.
     var("ctype_locale", 0, 257 * 2),
+    // The old iostream library's standard streams, which MSVCIRT.DLL
+    // forwards here, and their classes' vtables (iostream.rs): an
+    // istream_withassign is a vbptr, `istream`'s two fields and its
+    // `ios`, an ostream_withassign a vbptr, `ostream`'s field and its
+    // `ios`.
+    var("?cin@@3Vistream_withassign@@A", 818, 0x5C),
+    var("?cout@@3Vostream_withassign@@A", 819, 0x58),
+    var("?cerr@@3Vostream_withassign@@A", 820, 0x58),
+    var("?clog@@3Vostream_withassign@@A", 821, 0x58),
+    var("??_7istream_withassign@@6B@", 822, 4),
+    var("??_7ostream_withassign@@6B@", 823, 4),
+    // The standard streams' four filebufs.
+    var("standard_filebufs", 0, 4 * 0x58),
 ];
 
 /// The places in the `state` variable: the application type, the
