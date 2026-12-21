@@ -122,17 +122,22 @@ fn codecs(bus: &Bus) -> Vec<&'static str> {
 /// has. LoadLibrary looks on the disks before the folder
 /// (`loader::load_module`), so a helper shown here would be loaded in
 /// place of the folder's DLL, such as Wine's DPNHPAST.DLL, and it lacks
-/// that DLL's exports. The other files stay as main shows them: a DirectX
-/// setup reads their versions (#3535), and what it does with a folder's
-/// files of their names hasn't been checked.
+/// that DLL's exports. Nor is a helper there while the folder's DPNET
+/// replaces the built-in one, as the codec files go with MSACM32: the
+/// helper's exports jump into the built-in DPNET, which its import of
+/// DPNET.DLL would then leave out of the process. The other files stay
+/// as main shows them: a DirectX setup reads their versions (#3535), and
+/// what it does with a folder's files of their names hasn't been checked.
 fn directx(bus: &Bus, version: WindowsVersion) -> Vec<&'static str> {
     if !bus.win32.shown() {
         return Vec::new();
     }
+    let dpnet = loader::builtin_for(bus, super::dpnet::DLL.name).is_some();
     super::directx_files::names(version)
         .into_iter()
         .filter(|name| {
-            !super::directx_files::is_nat_helper(name) || loader::guest_file(bus, name).is_none()
+            !super::directx_files::is_nat_helper(name)
+                || (dpnet && loader::guest_file(bus, name).is_none())
         })
         .collect()
 }
@@ -152,7 +157,15 @@ pub fn sync(bus: &mut Bus) {
     show_iexplore(bus);
     let version = super::version::shown(&bus.win32);
     let waits = bus.win32.enabled && !bus.win32.shown();
-    let wanted = (version, present(bus), codecs(bus), directx(bus, version), waits);
+    let entries = super::dpnet::nathelp::entries(bus);
+    let wanted = (
+        version,
+        present(bus),
+        codecs(bus),
+        directx(bus, version),
+        entries,
+        waits,
+    );
     if bus.win32.dll_files.as_ref() == Some(&wanted) {
         return;
     }
@@ -178,7 +191,6 @@ pub fn sync(bus: &mut Bus) {
             let resource = super::verdll::builtin16_version(def.file, version);
             (def.file.to_string(), builtin16::file(i, &resource).into())
         }));
-        let entries = super::ole32::nat_helper_entries(bus);
         files.extend(wanted.3.iter().map(|&name| {
             let file = super::directx_files::file(name, version, entries);
             (name.to_string(), file.into())
@@ -305,10 +317,18 @@ fn programs(bus: &Bus) -> Vec<(String, Bytes)> {
 
 /// The DLLs the system directory shows and the version of Windows they
 /// are of, the codec files it shows (`codecs`), DirectX's files it shows
-/// (`directx`), and whether the built-in Windows waits to start on demand
+/// (`directx`), where the NAT helpers' code jumps into DPNET
+/// (`dpnet::nathelp::entries`), which a loaded state's older image of
+/// DPNET moves, and whether the built-in Windows waits to start on demand
 /// (`sync`).
-pub(super) type Shown =
-    (WindowsVersion, Vec<usize>, Vec<&'static str>, Vec<&'static str>, bool);
+pub(super) type Shown = (
+    WindowsVersion,
+    Vec<usize>,
+    Vec<&'static str>,
+    Vec<&'static str>,
+    super::directx_files::NatEntries,
+    bool,
+);
 
 #[cfg(test)]
 mod tests {
@@ -385,9 +405,10 @@ mod tests {
 
     /// The NAT helpers give way to the `windows_dll_folder` folder's DLLs
     /// of their names, which LoadLibrary would otherwise not reach, such
-    /// as Wine's DPNHPAST.DLL with its DirectPlayNATHelpCreate. DirectX's
-    /// other files stay, and the helpers follow the folder each time
-    /// `sync` runs.
+    /// as Wine's DPNHPAST.DLL with its DirectPlayNATHelpCreate, and to
+    /// the folder's DPNET.DLL where it replaces the built-in one, whose
+    /// functions their exports jump to. DirectX's other files stay, and
+    /// the helpers follow the folder each time `sync` runs.
     #[test]
     fn the_directx_files_give_way_to_the_folders() {
         let root = std::env::temp_dir().join(format!("rust-dos-dx-{}", std::process::id()));
@@ -412,6 +433,16 @@ mod tests {
         // Only the NAT helpers give way: D3DIM700.DLL stays as on main.
         std::fs::write(folder.join("d3dim700.dll"), b"MZ").unwrap();
         assert_eq!(shown(&mut cpu), [false, true, true]);
+        // A replacing DPNET takes both helpers away, and only while the
+        // folder has it.
+        cpu.bus.win32.guest_replace = vec!["dpnet".to_string()];
+        assert_eq!(shown(&mut cpu), [false, true, true]);
+        std::fs::write(folder.join("dpnet.dll"), b"MZ").unwrap();
+        assert_eq!(shown(&mut cpu), [false, false, true]);
+        std::fs::remove_file(folder.join("dpnhpast.dll")).unwrap();
+        assert_eq!(shown(&mut cpu), [false, false, true]);
+        cpu.bus.win32.guest_replace.clear();
+        assert_eq!(shown(&mut cpu), [true, true, true]);
         cpu.bus.win32.guest_dlls = None;
         assert_eq!(shown(&mut cpu), [true, true, true]);
         std::fs::remove_dir_all(&root).unwrap();

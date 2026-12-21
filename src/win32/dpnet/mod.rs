@@ -247,6 +247,16 @@ static APIS: &[Api] = &[
         4,
         nathelp::extend_lease,
     ),
+    // The NAT helpers' five functions, in the order of directx_files.rs's
+    // NAT_HELPER_EXPORTS, which their files call with the helper's number
+    // before the caller's arguments (`args` counts it). They are here and
+    // not in OLE32, whose table can't grow without moving
+    // IOleAdviseHolder's vtable (`stubs::legacy_layouts`).
+    method("NatHelpCreate", 3, nathelp::create),
+    method("NatHelpRegisterServer", 1, nathelp::register_server),
+    method("NatHelpCanUnloadNow", 1, nathelp::can_unload_now),
+    method("NatHelpGetClassObject", 4, nathelp::get_class_object),
+    method("NatHelpUnregisterServer", 1, nathelp::unregister_server),
 ];
 
 /// IDirectPlay8Peer's methods in their order.

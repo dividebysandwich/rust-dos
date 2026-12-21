@@ -337,34 +337,7 @@ static APIS: &[Api] = &[
     stdcall("IOleAdviseHolder_SendOnRename", 0, 2, advise::send_on_rename),
     stdcall("IOleAdviseHolder_SendOnSave", 0, 1, advise::send_on_save),
     stdcall("IOleAdviseHolder_SendOnClose", 0, 1, advise::send_on_close),
-    // DirectPlay 8's NAT helpers' functions, in the order of
-    // directx_files.rs's NAT_HELPER_EXPORTS, which their files call with
-    // the helper's number first (dpnet/nathelp.rs).
-    stdcall("NatHelpCreate", 0, 3, super::dpnet::nathelp::create),
-    stdcall("NatHelpRegisterServer", 0, 1, super::dpnet::nathelp::register_server),
-    stdcall("NatHelpCanUnloadNow", 0, 1, super::dpnet::nathelp::can_unload_now),
-    stdcall("NatHelpGetClassObject", 0, 4, super::dpnet::nathelp::get_class_object),
-    stdcall("NatHelpUnregisterServer", 0, 1, super::dpnet::nathelp::unregister_server),
 ];
-
-/// Where the NAT helpers' files find OLE32's functions for theirs, in the
-/// image a process started now gets.
-pub fn nat_helper_entries(bus: &crate::bus::Bus) -> super::directx_files::NatEntries {
-    [
-        "NatHelpCreate",
-        "NatHelpRegisterServer",
-        "NatHelpCanUnloadNow",
-        "NatHelpGetClassObject",
-        "NatHelpUnregisterServer",
-    ]
-    .map(|name| {
-        let api = APIS
-            .iter()
-            .position(|a| a.name == name)
-            .expect("OLE32 has the NAT helpers' functions");
-        super::stub_tables::address_for_new(bus, dll_index(), api)
-    })
-}
 
 /// OleFlushClipboard(): S_OK. The built-in OLE32 has no OleSetClipboard,
 /// so no data object is on the clipboard to render and release, and

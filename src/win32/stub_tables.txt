@@ -2360,11 +2360,6 @@ IOleAdviseHolder_EnumAdvise
 IOleAdviseHolder_SendOnRename
 IOleAdviseHolder_SendOnSave
 IOleAdviseHolder_SendOnClose
-NatHelpCreate
-NatHelpRegisterServer
-NatHelpCanUnloadNow
-NatHelpGetClassObject
-NatHelpUnregisterServer
 
 DLL DDRAW.DLL
 DllCanUnloadNow
@@ -5787,6 +5782,11 @@ NatHelp_QueryAddress
 NatHelp_SetAlertEvent
 NatHelp_SetAlertIOCompletionPort
 NatHelp_ExtendRegisteredPortsLease
+NatHelpCreate
+NatHelpRegisterServer
+NatHelpCanUnloadNow
+NatHelpGetClassObject
+NatHelpUnregisterServer
 
 DLL RPCRT4.DLL
 NdrDllGetClassObject

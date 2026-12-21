@@ -1,10 +1,10 @@
 //! DirectPlay 8's NAT helpers, DPNHPAST.DLL and DPNHUPNP.DLL, whose
 //! files directx_files.rs makes: what their five functions do, which the
-//! files' code passes on to OLE32's (`ole32::nat_helper_entries`) with
-//! the helper's number first, and their object, IDirectPlayNATHelp, on a
-//! machine whose network finds no NAT server, as the built-in WinSock's
-//! (wsock32.rs) never does. Each does what the real one does on Windows
-//! 98 SE with DirectX 9.0c in 86Box, with no network card
+//! files' code passes on to DPNET's (`entries`) with the helper's number
+//! first, and their object, IDirectPlayNATHelp, on a machine whose
+//! network finds no NAT server, as the built-in WinSock's (wsock32.rs)
+//! never does. Each does what the real one does on Windows 98 SE with
+//! DirectX 9.0c in 86Box, with no network card
 //! (fixtures/probe-dpnh-win98); the two helpers do the same but for
 //! their names and registry keys.
 //!
@@ -231,6 +231,26 @@ fn helper_of(args: &[u32]) -> Option<Helper> {
     args.first().copied().and_then(Helper::of)
 }
 
+/// Where the NAT helpers' files find DPNET's function for each of
+/// directx_files.rs's NAT_HELPER_EXPORTS, in its order, in the image of
+/// DPNET a process started now gets.
+pub fn entries(bus: &crate::bus::Bus) -> crate::win32::directx_files::NatEntries {
+    [
+        "NatHelpCreate",
+        "NatHelpRegisterServer",
+        "NatHelpCanUnloadNow",
+        "NatHelpGetClassObject",
+        "NatHelpUnregisterServer",
+    ]
+    .map(|name| {
+        let api = super::APIS
+            .iter()
+            .position(|a| a.name == name)
+            .expect("DPNET has the NAT helpers' functions");
+        crate::win32::stub_tables::address_for_new(bus, super::dll_index(), api)
+    })
+}
+
 /// DllRegisterServer() of the helper `args[0]`.
 pub fn register_server(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     Some(helper_of(args).map_or(E_UNEXPECTED, |h| register(cpu, h)))
@@ -296,12 +316,8 @@ pub fn create(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if !out_writable(cpu, out) {
         return Some(E_INVALIDARG);
     }
-    // DPNET, whose code the object's methods are, as COM loads it for
-    // the objects a class factory makes (ole32.rs).
-    if crate::win32::loader::map_builtin_named(cpu, super::DLL.name).is_none() {
-        cpu.bus.guest_write_32(out, 0);
-        return Some(com::E_OUTOFMEMORY);
-    }
+    // The call came through DPNET's stub, so DPNET, whose code the
+    // object's methods are, is in the process.
     Some(super::create_nat_helper(cpu, &iid, out))
 }
 

@@ -67,9 +67,9 @@ const NAT_HELPER_EXPORTS: [(&str, u16); 5] = [
     ("DllGetClassObject", 4),
     ("DllUnregisterServer", 5),
 ];
-/// Where OLE32 has the work of each of `NAT_HELPER_EXPORTS`, in its
+/// Where DPNET has the work of each of `NAT_HELPER_EXPORTS`, in its
 /// order, in the processes that load a helper now
-/// (`ole32::nat_helper_entries`).
+/// (`dpnet::nathelp::entries`).
 pub type NatEntries = [u32; 5];
 /// DirectX 8.1's file version, whose redistributable installs the NAT
 /// helpers.
@@ -96,7 +96,7 @@ pub fn names(windows: WindowsVersion) -> Vec<&'static str> {
 }
 
 /// The file `name`, one of `names`, under `windows`. A NAT helper's
-/// functions go to OLE32's at `entries`.
+/// functions go to DPNET's at `entries`.
 pub fn file(name: &str, windows: WindowsVersion, entries: NatEntries) -> Vec<u8> {
     match name {
         "D3DIM.DLL" => d3dim(name, D3DIM_BASE, windows),
@@ -120,10 +120,10 @@ fn d3dim(name: &str, base: u32, windows: WindowsVersion) -> Vec<u8> {
 }
 
 /// A NAT helper named `name` at `base`: a D3DIM DLL with the real
-/// helpers' five functions, by name and ordinal, which import OLE32, as
-/// the real ones do. Each function passes its arguments to OLE32's at
-/// `entries`, with the helper's number (`nathelp::Helper`) before them,
-/// whose work is in dpnet/nathelp.rs.
+/// helpers' five functions, by name and ordinal, which imports OLE32, as
+/// the real ones do, and DPNET. Each function passes its arguments to
+/// DPNET's at `entries`, with the helper's number (`nathelp::Helper`)
+/// before them, whose work is in dpnet/nathelp.rs.
 fn nat_helper(name: &str, base: u32, windows: WindowsVersion, entries: NatEntries) -> Vec<u8> {
     let helper = NAT_HELPERS
         .iter()
@@ -180,9 +180,11 @@ fn dll_main_dll(
     b.reloc(text + 1);
     b.entry(text);
     if !exports.is_empty() {
-        // The functions call OLE32's, which an import of it puts in the
-        // process.
-        b.imports(&[("OLE32.DLL", &[Imp::Name("CoTaskMemAlloc")])]);
+        // OLE32, as the real helpers import it, and DPNET, whose functions
+        // the exports call, which an import of it puts in the process.
+        let ole32: &[Imp] = &[Imp::Name("CoTaskMemAlloc")];
+        let dpnet: &[Imp] = &[Imp::Name("DirectPlay8Create")];
+        b.imports(&[("OLE32.DLL", ole32), ("DPNET.DLL", dpnet)]);
     }
     for (&(function, ordinal, _), at) in exports.iter().zip(at) {
         b.export(Some(function), ordinal, text + at);
@@ -261,13 +263,13 @@ mod tests {
     use super::*;
     use verdll::Resource;
 
-    /// Where the tests' NAT helpers find OLE32's functions.
+    /// Where the tests' NAT helpers find DPNET's functions.
     const ENTRIES: NatEntries = [
-        0xBF91_0010,
-        0xBF91_0020,
-        0xBF91_0030,
-        0xBF91_0040,
-        0xBF91_0050,
+        0xBF52_0010,
+        0xBF52_0020,
+        0xBF52_0030,
+        0xBF52_0040,
+        0xBF52_0050,
     ];
 
     /// The files, by name, as the system directory shows them under
@@ -317,9 +319,9 @@ mod tests {
 
     /// The NAT helpers export the real ones' five functions at their
     /// ordinals (fixtures/probe-dpnh-win98), each passing its call on to
-    /// OLE32's function for it with the helper's number, and import
-    /// OLE32, which puts it in the process. The D3DIM DLLs export and
-    /// import nothing.
+    /// DPNET's function for it with the helper's number, and import
+    /// OLE32, as the real ones do, and DPNET, which puts that function in
+    /// the process. The D3DIM DLLs export and import nothing.
     #[test]
     fn the_nat_helpers_export_what_the_real_ones_do() {
         for (name, file) in files(WindowsVersion::Win98Se) {
@@ -334,8 +336,8 @@ mod tests {
                 assert!(imports.is_empty(), "{name}");
                 continue;
             }
-            assert_eq!(imports.len(), 1, "{name}");
-            assert_eq!(imports[0].name, "OLE32.DLL", "{name}");
+            let dlls: Vec<&str> = imports.iter().map(|d| d.name.as_str()).collect();
+            assert_eq!(dlls, ["OLE32.DLL", "DPNET.DLL"], "{name}");
             let helper = NAT_HELPERS.iter().position(|&(n, _)| n == name).unwrap() as u8;
             let exports = exports.unwrap();
             assert_eq!(exports.exports.len(), 5, "{name}");
