@@ -18,6 +18,13 @@
 //! took (`track_files`) are dropped (`mount`), and the page copies those
 //! to C: as the archive's other files. A sheet with another extension,
 //! which the program reads by its contents, isn't handed its tracks.
+//!
+//! An archive whose rust-dos.conf has no `[drives]` section, or that has
+//! no rust-dos.conf, gets its image mounted as `D=game.zip` mounts one in
+//! the program (`auto_image`): a CD image in the first free drive from
+//! D:, a floppy image in A: or B:, a hard disk image in the first free
+//! drive from D:. A `[drives]` section, even an empty one, says which
+//! drives the archive wants, so it turns this off.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::{self, Read, Seek, SeekFrom, Write};
@@ -27,12 +34,28 @@ use std::sync::{Arc, Mutex};
 use rust_dos::cdrom::image::track_files;
 use rust_dos::config;
 use rust_dos::cpu::Cpu;
-use rust_dos::disk::{DRIVE_C, drive_name};
+use rust_dos::disk::{
+    DRIVE_C, DRIVE_D, DRIVE_Z, DriveKind, FLOPPY_DRIVES, MountOptions, drive_name, has_programs,
+    image_of,
+};
+use rust_dos::diskimage::{self, ImageKind};
 use rust_dos::hostfs::{self, Backend, Handle, Layer, Listed, Meta, Mode};
 use rust_dos::mount::{MountSpec, parse_drive_name};
 
 /// The images whose tracks are in other files, which go beside them.
 const SHEETS: &[&str] = &["cue", "ins", "inst", "bdn", "ccd", "mds", "b5t", "b6t"];
+
+/// The images that the automatic pick takes from among a game's files:
+/// those whose extension only images have. Games keep their data in
+/// `.bin`, `.img` and `.dsk` files too. GOG's sheets, `.ins` and `.inst`,
+/// count only beside their `.gog` (`GOG_SHEETS`): InstallShield's scripts
+/// and AdLib's instruments are `.ins` files too.
+const SURE_IMAGES: &[&str] = &[
+    "cue", "bdn", "ccd", "mds", "b5t", "b6t", "iso", "chd", "vhd",
+];
+
+/// GOG's CUE sheets, which name a `.gog` file with their own name.
+const GOG_SHEETS: &[&str] = &["ins", "inst"];
 
 /// Whether a configuration warning is about a `[drives]` line.
 pub fn is_drive_warning(warning: &str) -> bool {
@@ -285,7 +308,11 @@ pub struct ArchiveDrives {
     specs: Vec<MountSpec>,
     /// The `[drives]` lines as the file has them, by drive.
     lines: BTreeMap<u8, String>,
-    /// The `[drives]` lines that can't be used, as the page shows them.
+    /// The image picked to mount without `[drives]` (`auto_image`).
+    auto: Option<PathBuf>,
+    /// The `[drives]` lines that can't be used, as the page shows them,
+    /// and what kept the automatic pick from mounting an image (these
+    /// don't start with `[drives]`).
     pub warnings: Vec<String>,
     /// The drives mounted from the archive.
     pub drives: Vec<u8>,
@@ -380,6 +407,28 @@ impl ArchiveDrives {
             }
             specs.push(spec);
         }
+        let mut auto = None;
+        if !has_drives_section(text) {
+            match auto_image(paths) {
+                Ok(Some(image)) => {
+                    let image = spelled(&files, &root, &root.join(&image));
+                    let image_key = key(&image);
+                    for (i, path) in paths.iter().enumerate() {
+                        if may_need(&image_key, &path.to_ascii_lowercase()) {
+                            wanted.insert(i);
+                        }
+                    }
+                    auto = Some(image);
+                }
+                Ok(None) => {}
+                Err(several) => warnings.push(format!(
+                    "the archive has several disk or CD images ({}) and no [drives] \
+                     section to name the ones to mount, so none is mounted and they are \
+                     copied to C:",
+                    several.join(", ")
+                )),
+            }
+        }
         // Only the files handed over stay.
         let keep: BTreeSet<String> = wanted
             .iter()
@@ -392,6 +441,7 @@ impl ArchiveDrives {
             layer,
             specs,
             lines,
+            auto,
             warnings,
             drives: Vec::new(),
         };
@@ -463,6 +513,27 @@ impl ArchiveDrives {
                 }
             }
         }
+        if let Some(image) = self.auto.take() {
+            let name = self.shown(&image).unwrap_or_default();
+            match self.mount_auto(cpu, &image) {
+                Ok((drive, kind)) => {
+                    mounted.push(format!(
+                        "{name} from {} is in drive {}, as the archive's {kind} image",
+                        self.name,
+                        drive_name(drive)
+                    ));
+                    taken.insert(key(&image));
+                    taken.extend(track_files(&image).iter().map(|file| key(file)));
+                    self.drives.push(drive);
+                }
+                Err(e) => {
+                    let e = e.replace(&*self.layer.root().to_string_lossy(), "");
+                    self.warnings.push(format!(
+                        "{name} couldn't be mounted, so it is copied to C: ({e})"
+                    ));
+                }
+            }
+        }
         let mut files = self.files.files.lock().unwrap();
         files.retain(|k, file| !file.archive || taken.contains(k));
         let names = files
@@ -471,6 +542,37 @@ impl ArchiveDrives {
             .map(|file| file.name.clone())
             .collect();
         (mounted, names)
+    }
+
+    /// Mount the image `image` that `auto_image` picked, in the drive for
+    /// its kind: a floppy in A: or B:, a CD or hard disk in the first
+    /// drive from D: that nothing is in. Returns the drive and the kind's
+    /// name.
+    fn mount_auto(&self, cpu: &mut Cpu, image: &Path) -> Result<(u8, &'static str), String> {
+        let found = diskimage::detect(image, DriveKind::HardDisk)?;
+        let (kind, name, drives) = match found {
+            ImageKind::Cd => (DriveKind::CdRom, "CD", DRIVE_D..DRIVE_Z),
+            ImageKind::Floppy => (DriveKind::Floppy, "floppy", 0..FLOPPY_DRIVES),
+            ImageKind::HardDisk => (DriveKind::HardDisk, "hard disk", DRIVE_D..DRIVE_Z),
+        };
+        let disk = &cpu.bus.disk;
+        let drive = drives
+            .clone()
+            .find(|&d| !disk.is_mounted(d))
+            .ok_or_else(|| {
+                let (first, last) = (drives.start, drives.end - 1);
+                format!(
+                    "drives {} to {} are all taken",
+                    drive_name(first),
+                    drive_name(last)
+                )
+            })?;
+        let opts = MountOptions {
+            kind,
+            ..MountOptions::default()
+        };
+        cpu.bus.mount_drive(drive, image, opts, false)?;
+        Ok((drive, name))
     }
 
     /// The path in the archive of `path`, if it is one of its files, in
@@ -503,6 +605,83 @@ fn may_need(image: &str, path: &str) -> bool {
         .is_some_and(|e| SHEETS.iter().any(|s| e.eq_ignore_ascii_case(s)));
     let below = folder.is_empty() || path.starts_with(&format!("{folder}/"));
     path == image || (path_folder == folder && stem(path_name) == stem(name)) || (sheet && below)
+}
+
+/// The image to mount of an archive with the files `paths` whose
+/// rust-dos.conf has no `[drives]`: the one the program mounts for
+/// `D=game.zip` (`image_of`), from among the images `sure_images` lets
+/// through. An archive of nothing but images, the files beside them with
+/// their names and its rust-dos.conf gets the program's pick from all
+/// its images, so a `.bin` or `.img` alone goes in a drive too. Err with
+/// the images when there are several.
+fn auto_image(paths: &[String]) -> Result<Option<String>, Vec<String>> {
+    let images: Vec<String> = match only_images(paths) {
+        true => paths.to_vec(),
+        false => sure_images(paths),
+    };
+    if let Some(picked) = image_of(&images) {
+        return Ok(Some(picked));
+    }
+    let several: Vec<String> = images
+        .into_iter()
+        .filter(|p| rust_dos::mount::is_image_name(Path::new(p)))
+        .collect();
+    match several.len() {
+        0 | 1 => Ok(None),
+        _ => Err(several),
+    }
+}
+
+/// The files of `paths` that can only be disk or CD images: those with
+/// an extension of `SURE_IMAGES`, and GOG's sheets beside a `.gog` with
+/// their name. The program mounts nothing from an archive with programs
+/// in it, whose files the drive then holds; here those go to C:, and an
+/// image among a game's files is picked only from these, so that a data
+/// file is never taken for one.
+fn sure_images(paths: &[String]) -> Vec<String> {
+    let has = |path: &str, list: &[&str]| {
+        Path::new(path)
+            .extension()
+            .is_some_and(|e| list.iter().any(|s| e.eq_ignore_ascii_case(s)))
+    };
+    let lower: BTreeSet<String> = paths.iter().map(|p| p.to_ascii_lowercase()).collect();
+    let gog_beside = |path: &str| {
+        let stem = path.rsplit_once('.').map_or(path, |(stem, _)| stem);
+        lower.contains(&format!("{stem}.gog").to_ascii_lowercase())
+    };
+    paths
+        .iter()
+        .filter(|p| has(p, SURE_IMAGES) || (has(p, GOG_SHEETS) && gog_beside(p)))
+        .cloned()
+        .collect()
+}
+
+/// Whether the archive's files `paths` are only disk and CD images, the
+/// files beside them with their names (a `.sub`, a CUE sheet's `.bin`),
+/// the files a sheet's folder holds and a rust-dos.conf, with no
+/// programs among them.
+fn only_images(paths: &[String]) -> bool {
+    let lower: Vec<String> = paths.iter().map(|p| p.to_ascii_lowercase()).collect();
+    let images: Vec<&String> = lower
+        .iter()
+        .filter(|p| rust_dos::mount::is_image_name(Path::new(p.as_str())))
+        .collect();
+    !images.is_empty()
+        && !has_programs(paths)
+        && lower.iter().all(|path| {
+            path == "rust-dos.conf"
+                || path.ends_with("/rust-dos.conf")
+                || images.iter().any(|image| may_need(image, path))
+        })
+}
+
+/// Whether the configuration text `text` has a `[drives]` section.
+fn has_drives_section(text: &str) -> bool {
+    text.lines().map(str::trim).any(|line| {
+        line.strip_prefix('[')
+            .and_then(|rest| rest.strip_suffix(']'))
+            .is_some_and(|name| name.trim().eq_ignore_ascii_case("drives"))
+    })
 }
 
 /// `path` in the layer at `root`, with the name the archive gives the
