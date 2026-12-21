@@ -2933,21 +2933,94 @@ pub fn draw_icon_at(
     size: (i32, i32),
     flags: u32,
 ) -> bool {
-    draw_icon_step(cpu, hdc, at, icon, 0, size, flags)
+    draw_icon_step(cpu, hdc, at, icon, None, size, flags)
 }
 
-/// `draw_icon_at` for step `step` of an animated cursor, which another
-/// icon or cursor ignores: false past an animated cursor's last step.
+/// A 32px colour icon supplied explicitly at 16px. The two Win98 SE
+/// drivers in fixtures/probe-caption-icon agree on the mask but pick
+/// different columns on a compatible target. Both take odd columns
+/// into a 24-bit DIB section.
+fn small_icon_column(cpu: &mut Cpu, hdc: u32, color: u32) -> Option<i32> {
+    use crate::video::adapter::Adapter;
+    use gdi32::dc;
+
+    if !crate::win32::version::is_98(cpu)
+        || super::current_pid(cpu) == cpu.bus.win32.win16.pid
+        || dc::device_depth(cpu) != 16
+    {
+        return None;
+    }
+    let column = match *cpu.bus.vga.adapter {
+        Adapter::Voodoo3 => 0,
+        Adapter::S3Virge => 1,
+        _ => return None,
+    };
+    let gdi = gdi32::gdi(cpu);
+    let dst = gdi.dc(hdc)?;
+    let compatible = |h| {
+        gdi.bitmap(h)
+            .is_some_and(|b| b.dib.is_none() && b.bpp == 16)
+    };
+    if dst.attrs.map_mode != dc::MM_TEXT || !compatible(color) {
+        return None;
+    }
+    match dst.kind {
+        dc::WINDOW => Some(column),
+        dc::MEMORY if compatible(dst.attrs.bitmap) => Some(column),
+        dc::MEMORY => {
+            let b = gdi.bitmap(dst.attrs.bitmap)?;
+            (b.dib.is_some() && b.bpp == 24).then_some(1)
+        }
+        _ => None,
+    }
+}
+
+/// The Voodoo3 colour pass on a compatible target. Load exactly the
+/// icon, as a StretchBlt with a source rectangle outside a bitmap of
+/// GDI's would fail. At 2:1, COLORONCOLOR picks 1,3,...,31. Moving the
+/// loaded surface's origin left by one gives 0,2,...,30, all inside
+/// its rows. The blitter clips the destination and checks the loaded
+/// source bounds as usual.
+fn small_icon_color(cpu: &mut Cpu, hdc: u32, at: (i32, i32), color: u32) {
+    use gdi32::surface::{Surface, Target};
+
+    let Some(surface) = Surface::load_all(cpu, Target::Bitmap(color)) else {
+        return;
+    };
+    let Some(dst) = gdi32::gdi(cpu).dc(hdc) else {
+        return;
+    };
+    let (x, y) = dst.to_device(at.0, at.1);
+    let source = draw::Source {
+        surface,
+        bk_color: 0,
+        origin: (-1, 0),
+        drawn: None,
+    };
+    draw::blit_with(
+        cpu,
+        hdc,
+        (x, y, x.wrapping_add(16), y.wrapping_add(16)),
+        Some((source, (0, 0, 32, 32))),
+        SRCINVERT,
+        draw::Stretch::Gdi,
+    );
+}
+
+/// A step passed to DrawIconEx, or the first step for an explicit small
+/// caption icon. Other USER draws (including a class fallback that
+/// needs its own small copy) take the ordinary path with no step.
 fn draw_icon_step(
     cpu: &mut Cpu,
     hdc: u32,
     (x, y): (i32, i32),
     icon: u32,
-    step: u32,
+    step: Option<u32>,
     (cx, cy): (i32, i32),
     flags: u32,
 ) -> bool {
-    let Some(ic) = super::resource::icon(cpu, icon).and_then(|ic| ic.step(step)) else {
+    let Some(ic) = super::resource::icon(cpu, icon).and_then(|ic| ic.step(step.unwrap_or(0)))
+    else {
         return false;
     };
     let (w, h) = (ic.width, ic.height);
@@ -2968,16 +3041,27 @@ fn draw_icon_step(
     let Some(mem) = gdi32::dc::create_compatible_dc(cpu, &[hdc]).filter(|&m| m != 0) else {
         return false;
     };
-    // At another size it drops rows and columns (COLORONCOLOR), whatever
-    // the DC's stretch mode, as Windows 98 SE's DrawIconEx does in the
-    // DC's default BLACKONWHITE, where a shrink would merge them
-    // (fixtures/probe-enh-metafile, "DrawIconEx 32 to 16").
-    let mode = gdi32::dc::set_stretch_blt_mode(cpu, &[hdc, gdi32::dc::COLORONCOLOR]);
+    // DrawIconEx normally drops rows and columns (probe-enh-metafile,
+    // "DrawIconEx 32 to 16"). Here the compatible DC instead combines
+    // all four mask bits with AND and drops samples only for the XOR.
+    let small =
+        if step.is_some() && !ic.cursor && flags == DI_NORMAL && (w, h, cx, cy) == (32, 32, 16, 16)
+        {
+            small_icon_column(cpu, hdc, ic.color)
+        } else {
+            None
+        };
+    let stretch = if small.is_some() {
+        gdi32::dc::BLACKONWHITE
+    } else {
+        gdi32::dc::COLORONCOLOR
+    };
+    let mode = gdi32::dc::set_stretch_blt_mode(cpu, &[hdc, stretch]);
     let blt = |cpu: &mut Cpu, bitmap: u32, sy: i32, rop: u32| {
         let old = gdi32::dc::select_object(cpu, &[mem, bitmap]).unwrap_or(0);
         let args = [
-            hdc, x as u32, y as u32, cx as u32, cy as u32, mem, 0, sy as u32, w as u32, h as u32,
-            rop,
+            hdc, x as u32, y as u32, cx as u32, cy as u32, mem, 0, sy as u32, w as u32,
+            h as u32, rop,
         ];
         draw::stretch_blt(cpu, &args);
         if old != 0 {
@@ -2989,8 +3073,13 @@ fn draw_icon_step(
         blt(cpu, ic.mask, 0, if both { SRCAND } else { SRCCOPY });
     }
     if flags & DI_IMAGE != 0 {
+        if small.is_some() {
+            gdi32::dc::set_stretch_blt_mode(cpu, &[hdc, gdi32::dc::COLORONCOLOR]);
+        }
         let rop = if both { SRCINVERT } else { SRCCOPY };
-        if ic.color != 0 {
+        if small == Some(0) {
+            small_icon_color(cpu, hdc, (x, y), ic.color);
+        } else if ic.color != 0 {
             blt(cpu, ic.color, 0, rop);
         } else {
             blt(cpu, ic.mask, h, rop);
@@ -3039,7 +3128,8 @@ pub fn draw_icon_ex(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     } else {
         flags
     };
-    Some(draw_icon_step(cpu, hdc, (x, y), icon, step, (cx, cy), flags) as u32)
+    let ok = draw_icon_step(cpu, hdc, (x, y), icon, Some(step), (cx, cy), flags);
+    Some(ok as u32)
 }
 
 /// DrawCaption's flags.
@@ -3086,7 +3176,8 @@ pub fn caption(cpu: &mut Cpu, hwnd: u32, hdc: u32, r: Rect, flags: u32) {
         if icon != 0 {
             let size = sysparams::metric(49);
             let y = r.top + (r.height() - size) / 2;
-            draw_icon_at(cpu, hdc, (left, y), icon, (size, size), DI_NORMAL);
+            let step = state.window(hwnd).filter(|w| w.icons[1] != 0).map(|_| 0);
+            draw_icon_step(cpu, hdc, (left, y), icon, step, (size, size), DI_NORMAL);
             left += size + 2;
         }
     }

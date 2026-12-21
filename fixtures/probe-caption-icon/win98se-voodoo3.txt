@@ -1,0 +1,51 @@
+change16=0
+solid=1
+mode=0 bpp=16 big=0 small=0
+direct_diff=192
+mask=0 color=256,192,192,256
+mask=1 color=256,192,192,256
+mask=2 color=256,192,192,256
+mask=3 color=256,192,192,256
+mask=4 color=256,192,192,256
+mask=5 color=256,192,192,256
+mode=1 bpp=16 big=1 small=0
+direct_diff=192
+mask=0 color=256,192,192,256
+mask=1 color=256,192,192,256
+mask=2 color=256,192,192,256
+mask=3 color=256,192,192,256
+mask=4 color=256,192,192,256
+mask=5 color=256,192,192,256
+mode=2 bpp=16 big=1 small=1
+direct_diff=0
+mask=0 color=150,139,11,160
+mask=1 color=150,139,11,149
+mask=2 color=150,139,11,149
+mask=3 color=160,138,10,149
+mask=4 color=150,128,0,149
+mask=5 color=160,160,32,160
+mode=3 bpp=16 big=0 small=1
+direct_diff=0
+mask=0 color=150,139,11,160
+mask=1 color=150,139,11,149
+mask=2 color=150,139,11,149
+mask=3 color=160,138,10,149
+mask=4 color=150,128,0,149
+mask=5 color=160,160,32,160
+direct=1
+direct_diff=0
+mask=0 color=150,139,11,160
+mask=1 color=150,139,11,149
+mask=2 color=150,139,11,149
+mask=3 color=160,138,10,149
+mask=4 color=150,128,0,149
+mask=5 color=160,160,32,160
+dib=1
+direct_diff=0
+mask=0 color=213,160,160,11
+mask=1 color=224,149,149,11
+mask=2 color=224,149,149,11
+mask=3 color=213,149,149,10
+mask=4 color=213,149,149,0
+mask=5 color=224,160,160,32
+done
