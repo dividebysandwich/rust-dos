@@ -842,3 +842,36 @@ fn the_ranges_a_batch_reads_stay_in_order_and_merge_where_they_meet() {
     assert!(!overlaps_any(&ranges, (400, 500)));
     assert!(!overlaps_any(&ranges, (120, 120)));
 }
+
+/// Play a recording of a program's frames (`toadforce::capture`) in
+/// software, for measuring and profiling the renderer on what a game
+/// drew ("Measuring the software renderer" in `docs/toadforce.md`).
+/// `TOADFORCE_CAPTURE` names the recording, `TOADFORCE_PLAYS` how many
+/// times to draw it (1), and `TOADFORCE_WORKERS` the threads beside the
+/// caller's (the host's default). It prints the time of each play and a
+/// CRC of card memory after every run of commands, which a change that
+/// draws the same leaves as it was. Without a recording it passes.
+#[test]
+#[ignore = "a tool: needs a recording"]
+fn play_a_capture() {
+    let Ok(path) = std::env::var("TOADFORCE_CAPTURE") else {
+        return;
+    };
+    let number = |name: &str| std::env::var(name).ok().map(|v| v.parse::<usize>().unwrap());
+    let rec = crate::toadforce::capture::Recording::read(std::path::Path::new(&path)).unwrap();
+    let workers = number("TOADFORCE_WORKERS")
+        .unwrap_or_else(crate::toadforce::raster::pool::Pool::default_workers);
+    // What the renderer drew, run by run.
+    let mut crc = crc32fast::Hasher::new();
+    rec.play(workers, |run, memory| {
+        crc.update(&(run as u32).to_le_bytes());
+        crc.update(&crc32fast::hash(memory).to_le_bytes());
+    });
+    println!("{path}: {workers} workers, crc {:08x}", crc.finalize());
+    for play in 0..number("TOADFORCE_PLAYS").unwrap_or(1) {
+        let start = std::time::Instant::now();
+        rec.play(workers, |_, _| {});
+        println!("play {play}: {:.3} s", start.elapsed().as_secs_f64());
+    }
+}
+

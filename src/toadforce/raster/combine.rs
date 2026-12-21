@@ -76,6 +76,7 @@ impl Op {
     }
 
     /// Which of arguments 1, 2 and 0 the operation reads.
+    #[inline]
     pub fn reads(self) -> [bool; 3] {
         match self {
             Op::SelectArg1 => [true, false, false],
