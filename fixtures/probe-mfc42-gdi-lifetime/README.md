@@ -1,0 +1,78 @@
+# MFC42 object detachment and palette selection
+
+The Combat Flight Simulator intro attaches a bitmap and a palette
+through CGdiObject::Attach (1641). Portable startup on the parent
+stops at 2452 from SIMSUI. With the original runtime, a separate
+painting sequence also calls 5791 to select and restore a palette.
+
+The helper builds a bitmap (kind 7) and a palette (kind 5). For
+each it gets a temporary wrapper from CGdiObject::FromHandle (2860)
+before attaching a permanent wrapper. Detach (2452) returns the
+handle and clears the permanent wrapper. GetObjectType confirms the
+object still exists, and FromHandle returns the original temporary
+wrapper again. Detach leaves zero last error on success. Repeating
+on the empty wrapper returns zero and preserves 4242. The helper
+reattaches the object and deletes it with 2414.
+
+For CDC::SelectPalette (5791), each test creates two memory DCs.
+The first starts with its stock palette. The second gets a different
+palette so that its previous selection can be distinguished from
+the first. The helper passes a permanently attached palette with
+the background flag clear. If a previous wrapper was returned, it
+passes that wrapper back with the background flag set, then repeats
+the first selection. GetCurrentObject checks the selected handles.
+
+Modes 0, 1 and 2 use a shared output and attribute DC, separate DCs
+and only an output DC respectively. Each changes the output only.
+The first and third selections return the same temporary stock
+wrapper. Restoring the stock palette returns the permanent wrapper
+for the test palette. Mode 3 leaves only an attribute DC. It returns
+zero and neither DC selects the test palette. All these selections
+leave zero last error. Each method address is resolved before
+seeding last error with 4242, and the helper checks stack balance.
+These cases check selection and wrapper identity on memory DCs.
+They do not measure palette realization or hardware color mapping.
+
+## Reference runs
+
+See [control containment](../probe-mfc42-container/README.md) for
+both runtime versions and hashes. Use PowerShell from the checkout
+with the x86 Visual Studio 2022 tools, Python and 86Box. Set $build
+to an empty folder, $image to a Windows 98 SE disk, $box to 86Box,
+$mfc to MFC42.DLL version 4.21.7022 and $work to a new private folder.
+
+```powershell
+$src = (Resolve-Path fixtures/probe-mfc42-gdi-lifetime).Path
+Push-Location $build
+rust-dos-lock shared --name gdi-lifetime-build -- cmd.exe /c "$src/build.cmd"
+Pop-Location
+foreach ($edition in '421','win98se') {
+    $files = @()
+    if ($edition -eq '421') {
+        $files += @('--put',"$mfc=C:\MFC42.DLL")
+    }
+    rust-dos-lock shared --name "gdi-lifetime-$edition" -- python tools/guest_probe.py --kind windows --image $image --86box $box --put "$build/prb.exe=C:\PRB.EXE" @files --run 'C:\PRB.EXE' --log 'C:\PRB.TXT' --done done --timeout 150 --work "$work/$edition" --out "$build/results-$edition.txt"
+}
+```
+
+## Built-in replay
+
+Set $drive to a folder containing just prb.exe, $runs to a private
+output folder, $exe to the emulator and $name to a new run name.
+Pin the local helper build because the linker adds timestamps.
+
+```powershell
+$check = "$runs/check"
+New-Item -ItemType Directory -Force $check
+Copy-Item "$src/check.plan.json","$src/voodoo3.conf" $check
+python -c "from pathlib import Path; import xxhash,json; p=Path(r'$drive'); Path(r'$check/files.json').write_bytes((json.dumps({'args': {'installed': {'prb.exe':xxhash.xxh3_128_hexdigest((p/'prb.exe').read_bytes())}}},indent=2)+'\n').encode())"
+rust-dos-lock shared --name gdi-lifetime-run -- python fixtures/run.py "$check/check.plan.json" --setup voodoo3 --arg "installed=$drive" --exe $exe --work $runs --name $name --limit 120 --no-state-cache
+```
+
+Compare the two runs with fixtures/compare.py. Set $missing and $fixed
+to the run folders. Verify the exit codes (3 for the missing export,
+zero on success) and all lines except the runtime paths.
+
+```powershell
+rust-dos-lock shared --name gdi-lifetime-check -- python "$src/check.py" $missing $fixed
+```

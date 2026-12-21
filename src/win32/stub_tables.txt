@@ -6996,6 +6996,8 @@ CDC_RestoreDC
 CBrush_ctor
 BrushClass
 DeleteBrush
+CGdiObject_Detach
+CDC_SelectPalette
 
 MODULE KERNEL
 CallReturn16

@@ -1,0 +1,16 @@
+loaded=C:\WINDOWS\SYSTEM\MFC42.DLL
+kind=7 handle=1 clear=1 temp=1 live=1 last=0
+empty=1 last=4242
+kind=5 handle=1 clear=1 temp=1 live=1 last=0
+empty=1 last=4242
+mode=0 fgStock=1 fgOther=0 draw=1 attr=0 last=0
+bgBound=1 drawStock=1 attrOther=1 last=0
+repeat=1 last=0
+mode=1 fgStock=1 fgOther=0 draw=1 attr=0 last=0
+bgBound=1 drawStock=1 attrOther=1 last=0
+repeat=1 last=0
+mode=2 fgStock=1 fgOther=0 draw=1 attr=0 last=0
+bgBound=1 drawStock=1 attrOther=1 last=0
+repeat=1 last=0
+mode=3 fgStock=0 fgOther=0 draw=0 attr=0 last=0
+done
