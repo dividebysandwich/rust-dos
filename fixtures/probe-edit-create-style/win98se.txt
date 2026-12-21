@@ -80,4 +80,52 @@ nc live 0000 requested 0080
 create live 0000 requested 0080
 after 0000
 wrapped 1
+mode 6 multi 0
+cbt live 0000 requested 0000
+nc live 0000 requested 0001
+create live 0000 requested 0001
+after 0000
+wrapped 0
+mode 6 multi 1
+cbt live 0001 requested 0001
+nc live 0001 requested 0000
+create live 0001 requested 0000
+after 0001
+wrapped 1
+mode 7 multi 0
+cbt live 0000 requested 0000
+nc live 0001 requested 0000
+create live 0001 requested 0000
+after 0001
+wrapped 1
+mode 7 multi 1
+cbt live 0001 requested 0001
+nc live 0000 requested 0001
+create live 0000 requested 0001
+after 0000
+wrapped 0
+mode 8 multi 0
+cbt live 0000 requested 0000
+nc live 0000 requested 0002
+create live 0000 requested 0002
+after 0000
+wrapped 0
+mode 8 multi 1
+cbt live 0002 requested 0002
+nc live 0002 requested 0000
+create live 0002 requested 0000
+after 0002
+wrapped 1
+mode 9 multi 0
+cbt live 0000 requested 0000
+nc live 0002 requested 0000
+create live 0002 requested 0000
+after 0002
+wrapped 1
+mode 9 multi 1
+cbt live 0002 requested 0002
+nc live 0000 requested 0002
+create live 0000 requested 0002
+after 0000
+wrapped 0
 done

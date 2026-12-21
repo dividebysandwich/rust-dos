@@ -2411,8 +2411,15 @@ fn nc_create(cpu: &mut Cpu, hwnd: u32, cs: u32) -> u32 {
     // On Windows 98 SE the window decides whether an edit wraps.
     // A CBT hook can make its style differ from the CREATESTRUCT
     // (Flight Simulator 2002, fixtures/probe-edit-create-style).
-    if let Some(w) = user(cpu).window(hwnd) {
-        let layout = ES_MULTILINE | ES_AUTOHSCROLL;
+    // Rich Edit shares this routine but normalizes the requested
+    // styles separately in make_rich.
+    if is_class(user(cpu), hwnd, "Edit")
+        && let Some(w) = user(cpu).window(hwnd)
+    {
+        let mut layout = ES_MULTILINE;
+        if w.style & ES_MULTILINE != 0 {
+            layout |= ES_AUTOHSCROLL | ES_CENTER | ES_RIGHT;
+        }
         style = (style & !layout) | (w.style & layout);
     }
     let ex = cpu.bus.guest_read_32(cs + 44);

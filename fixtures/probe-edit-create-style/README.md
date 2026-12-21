@@ -45,5 +45,12 @@ cases labelled multi 0 and 1 start without and with ES_AUTOHSCROLL.
 Mode 4 toggles that bit in the request only, mode 5 on the window
 only. A single long line wraps only when the window's bit is clear.
 
+Modes 6 and 7 keep ES_AUTOHSCROLL set and toggle ES_CENTER.
+Modes 8 and 9 repeat with ES_RIGHT. In each pair the first mode
+changes only the request and the second only the window. The
+line wraps for either alignment on the window, even if the request
+says otherwise. This probe covers standard EDIT controls, not Rich
+Edit or WS_HSCROLL normalization.
+
 Compare PROBE.TXT line for line with win98se.txt. The probe does not
 measure later style changes or exact font-dependent wrap points.
