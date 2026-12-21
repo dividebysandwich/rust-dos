@@ -66,3 +66,27 @@ rust-dos-lock shared --name place-build -- cmd.exe /c "$root/fixtures/probe-wind
 Pop-Location
 rust-dos-lock shared --name place-test -- python "$root/tools/guest_probe.py" --kind windows --image $image --set Video.gfxcard=voodoo3_3k_pci --86box $box --put "$build/place.exe=C:\PLACE.EXE" --run 'C:\PLACE.EXE' --log 'C:\PLACE.TXT' --done 'done 0 0 0 0' --work $work --out "$build/results.txt"
 ```
+
+## The rectangle at creation
+
+Run the following separately in another empty build folder and private
+work directory, with the same reference machine:
+
+```powershell
+Push-Location $build
+rust-dos-lock shared --name calc-build -- cmd.exe /c "$root/fixtures/probe-window-position/build-calc.cmd"
+Pop-Location
+rust-dos-lock shared --name calc-test -- python "$root/tools/guest_probe.py" --kind windows --image $image --set Video.gfxcard=voodoo3_3k_pci --86box $box --put "$build/calc.exe=C:\CALC.EXE" --run 'C:\CALC.EXE' --log 'C:\CALC.TXT' --done 'done 0 0 0 0' --work $work --out "$build/results.txt"
+```
+
+In `calc-98se.txt`, request gives x, y, width and height. The other
+rows give left, top, right and bottom. The first four windows are
+popups (the third with a border) and an overlapped window. The last
+three are children of a popup at (40, 50). The middle child has a
+border.
+
+On Windows 98 SE the input rectangle of WM_NCCALCSIZE with wParam
+zero matches GetWindowRect during that callback. All four edges are
+signed words in screen coordinates. If both far edges wrap past the
+near edges, DefWindowProc returns an empty client rectangle. Moving
+an existing window to the boundary is a different case, tested above.

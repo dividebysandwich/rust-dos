@@ -1304,8 +1304,8 @@ pub fn create_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                 let state = user(cpu);
                 let rect = state.window(hwnd).map(|w| w.rect).unwrap_or_default();
                 let origin = state.screen_client(t.var(C_PARENT));
-                rect.offset(origin.left, origin.top)
-                    .write(cpu, t.scratch + CREATE_RECT);
+                let screen = rect.offset(origin.left, origin.top);
+                reported_window_rect(cpu, screen).write(cpu, t.scratch + CREATE_RECT);
                 return send(cpu, hwnd, WM_NCCALCSIZE, 0, t.scratch + CREATE_RECT, 5);
             }
             5 => {
@@ -3785,6 +3785,19 @@ pub fn set_window_word(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     }
 }
 
+/// Win98 passes the same signed screen edges to WM_NCCALCSIZE(FALSE)
+/// as GetWindowRect returns during creation. Apply this after adding
+/// the parent's origin, before DefWindowProc calculates the client
+/// area (fixtures/probe-window-position/calc.c).
+fn reported_window_rect(cpu: &Cpu, r: Rect) -> Rect {
+    if current_pid(cpu) != cpu.bus.win32.win16.pid && crate::win32::version::is_98(cpu) {
+        let edge = |v: i32| v as i16 as i32;
+        Rect::new(edge(r.left), edge(r.top), edge(r.right), edge(r.bottom))
+    } else {
+        r
+    }
+}
+
 /// GetWindowRect(hwnd, rect): its rectangle on the screen. It reads the
 /// window, which only a call or a message moves, and writes the rectangle
 /// (noted as it writes it), so an idle proof goes through it: Warhammer:
@@ -3796,14 +3809,8 @@ pub fn get_window_rect(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if get(cpu, args[0]).is_none() {
         return Some(FALSE);
     }
-    let mut r = user(cpu).screen_rect(args[0]);
-    // Win98 returns signed edges even when the right or bottom
-    // wraps. Client sizes and WINDOWPOS dimensions stay positive.
-    // Keep the internal rectangles used to draw the window intact.
-    if current_pid(cpu) != cpu.bus.win32.win16.pid && crate::win32::version::is_98(cpu) {
-        let edge = |v: i32| v as i16 as i32;
-        r = Rect::new(edge(r.left), edge(r.top), edge(r.right), edge(r.bottom));
-    }
+    let screen = user(cpu).screen_rect(args[0]);
+    let r = reported_window_rect(cpu, screen);
     r.write(cpu, args[1]);
     Some(TRUE)
 }
