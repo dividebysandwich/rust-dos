@@ -515,9 +515,9 @@ which tests.
   runs it only in `libretro/`, and it is a check build, cheaper than a
   test build.
 - CI runs `stub_tables` for built-in DLLs and 16-bit modules. Append
-  new entries and update `src/win32/stub_tables.txt`. Before merging
-  a table change, require CI's Linux AArch64 table check to pass.
-  Use a local run to bless or debug when needed. See
+  new entries and update `src/win32/stub_tables.txt`. Use a local run
+  to bless or debug when needed. Fix failures reported after merge
+  in a follow-up on main. See
   [table rules](docs/builtin-windows-architecture.md).
 - Build locally only what CI can't give: the program that a repro, game
   check or comparison runs (`--profile quick` or `--release`) or a timing

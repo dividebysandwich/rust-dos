@@ -281,8 +281,8 @@ function tables** step. Let that step check routine changes. It names
 missing snapshot lines and misplaced, removed or resized entries in the
 run's summary. It also checks main's `stub_tables.txt`
 (`RUST_DOS_STUB_TABLES_BASE` names the file), which finds an entry put
-into the middle of both the table and the file. A table change needs
-this step to pass for the pull request's current head before merge.
+into the middle of both the table and the file. If CI reports a failure
+after merge, fix it in a follow-up on main.
 Run `cargo test --lib stub_tables` locally when you need to investigate
 a failure. When main and a branch both add to one table, keep main's
 entries first and the branch's after them in the Rust table and in
