@@ -1044,6 +1044,33 @@ pub fn package_extras(root: &Path) -> Vec<crate::manuals::Manual> {
     files.into_iter().map(|path| Manual { title: title_of(&path), path }).collect()
 }
 
+/// Whether the configuration `text` has the section `[name]`, even an
+/// empty one.
+fn has_section(text: &str, name: &str) -> bool {
+    text.lines().map(str::trim).any(|line| {
+        line.strip_prefix('[')
+            .and_then(|rest| rest.strip_suffix(']'))
+            .is_some_and(|section| section.trim().eq_ignore_ascii_case(name))
+    })
+}
+
+/// The files in the folder `folder` and below it, as `/`-separated paths
+/// from it.
+fn folder_files(folder: &Path) -> Vec<String> {
+    let mut files = Vec::new();
+    let mut folders = vec![(folder.to_path_buf(), String::new())];
+    while let Some((dir, prefix)) = folders.pop() {
+        for entry in hostfs::read_dir(&dir).unwrap_or_default() {
+            let path = format!("{}{}", prefix, entry.name.to_string_lossy());
+            match entry.is_dir {
+                true => folders.push((entry.path.clone(), format!("{}/", path))),
+                false => files.push(path),
+            }
+        }
+    }
+    files
+}
+
 /// `text` without the sections `names` (in lower case).
 pub(crate) fn without_sections(text: &str, names: &[&str]) -> String {
     let mut out = String::new();
@@ -1246,6 +1273,39 @@ fn package_profile(package: &Path, source: &str, variant: Option<&str>, os: Opti
         }
         let scan = crate::automount::scan(&package);
         crate::import::dosbox::arrange(&mut setup, Some(&package), &scan, os.as_deref());
+        // A package whose configuration names no drives, not even with an
+        // empty [drives], and whose automount folder has none: its one
+        // loose disc image goes in a drive, as in the browser. A DOS.YML
+        // that mounts drives names them.
+        let yml_drives = dosbox.as_ref().is_some_and(|d| d.drives.iter().any(|s| s.drive != crate::disk::DRIVE_C));
+        if !yml_drives && !has_section(&own, "drives") && scan.mounts.is_empty() {
+            let all = if is_archive { files.clone() } else { folder_files(&package) };
+            match crate::disk::loose_image(&all) {
+                Ok(Some(image)) => {
+                    let kind = crate::disk::loose_image_kind(&image);
+                    let taken = |d: u8| setup.drives.iter().any(|s| s.drive == d);
+                    let free = (crate::disk::DRIVE_D..crate::disk::DRIVE_Z).find(|&d| !taken(d));
+                    if let Some(drive) = free {
+                        let what = if kind == crate::disk::DriveKind::HardDisk { "hard disk" } else { "CD" };
+                        warnings.push(format!(
+                            "{} is in drive {}:, as the package's one {} image; an empty \
+                             [drives] section in its rust-dos.conf keeps it a file",
+                            image,
+                            crate::disk::drive_letter(drive),
+                            what
+                        ));
+                        let opts = crate::disk::MountOptions { kind, ..Default::default() };
+                        setup.drives.push(MountSpec { drive, path: package.join(&image), opts });
+                    }
+                }
+                Ok(None) => {}
+                Err(several) => warnings.push(format!(
+                    "the package has several disc images ({}) and no [drives] section or \
+                     automount folder to name the ones to mount, so none is mounted",
+                    several.join(", ")
+                )),
+            }
+        }
         if conf.autoexec.is_empty() && !setup.autoexec.iter().any(|l| l.starts_with("BOOT")) {
             let lettered = |d: &&MountSpec| d.drive < crate::disk::LASTDRIVE;
             setup.autoexec = match setup.drives.iter().filter(lettered).find(|d| d.path == package) {
@@ -1409,7 +1469,7 @@ pub fn variant_profile(dir: &Path, text: &str, variant: &str) -> Result<String, 
 
 /// How packages are imported: a profile made by an older import is made
 /// again, with what the newer one reads (DOS.YML's keys, say).
-const IMPORT_VERSION: u32 = 6;
+const IMPORT_VERSION: u32 = 7;
 
 /// What a package's profile is made from, fingerprinted: its own
 /// rust-dos.conf, a DOSBox configuration in it or beside it, its DOS.YML
@@ -2042,6 +2102,63 @@ mod tests {
         assert!(overlay_drives(&mut second, &id, &saves_dir(&games)).unwrap_err().contains("played already"));
         drop(first);
         overlay_drives(&mut second, &id, &saves_dir(&games)).unwrap();
+    }
+
+    /// A package whose configuration names no drives and whose automount
+    /// folder has none gets its one loose disc image in a drive; a game's
+    /// data files with image extensions stay files. An empty [drives]
+    /// keeps the image a file, and several images mount none.
+    #[test]
+    fn a_package_s_one_loose_disc_image_goes_in_a_drive() {
+        let dir = std::path::PathBuf::from("target/test_games_loose_image");
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let games = dir.join("games");
+        let profile = |name: &str, files: &[(&str, &[u8], bool)]| {
+            let archive = dir.join(name);
+            std::fs::write(&archive, crate::archive::zip::tests::zip(files)).unwrap();
+            let (id, _, warnings) = add_package(&games, &archive).unwrap();
+            let text = std::fs::read_to_string(games.join(format!("{}.conf", id))).unwrap();
+            let prepared = prepare(&id, &Settings::default(), &text, &games, None).unwrap();
+            let archive = crate::hostfs::canonicalize_plain(&archive).unwrap();
+            (prepared, warnings, archive)
+        };
+        let game: Vec<(&str, &[u8], bool)> = vec![
+            ("QUEST.EXE", b"MZ", false),
+            ("DATA.BIN", b"data", false),
+            ("MAPS.IMG", b"maps", false),
+            ("CD/QUEST.CUE", b"FILE \"QUEST.BIN\" BINARY\r\n", false),
+            ("CD/QUEST.BIN", b"", false),
+        ];
+        let (prepared, warnings, archive) = profile("Quest.zip", &game);
+        let d = prepared.drives.iter().find(|d| d.drive == 3).expect("D: is mounted");
+        assert_eq!(d.path, archive.join("CD/QUEST.CUE"));
+        assert_eq!(d.opts.kind, crate::disk::DriveKind::CdRom);
+        assert_eq!(prepared.drives.len(), 2, "C: and D: only: {:?}", prepared.drives);
+        assert_eq!(prepared.autoexec, ["C:", "QUEST.EXE"]);
+        assert!(warnings.iter().any(|w| w.starts_with("CD/QUEST.CUE is in drive D:")), "{warnings:?}");
+
+        // An empty [drives] keeps it a file on C:.
+        let mut kept = game.clone();
+        kept.push(("rust-dos.conf", b"[drives]\n", false));
+        let (prepared, warnings, _) = profile("Kept.zip", &kept);
+        assert_eq!(prepared.drives.len(), 1, "{:?}", prepared.drives);
+        assert!(warnings.is_empty(), "{warnings:?}");
+
+        // The automount folder decides over it.
+        let mut auto = game.clone();
+        auto.push(("automount/e.iso", b"", false));
+        let (prepared, _, archive) = profile("Auto.zip", &auto);
+        assert!(prepared.drives.iter().all(|d| d.drive != 3), "{:?}", prepared.drives);
+        let e = prepared.drives.iter().find(|d| d.drive == 4).expect("E: is mounted");
+        assert_eq!(e.path, archive.join("automount/e.iso"));
+
+        // Two discs: none, and a warning that names them.
+        let mut two = game.clone();
+        two.push(("CD2/QUEST2.CUE", b"FILE \"QUEST2.BIN\" BINARY\r\n", false));
+        let (prepared, warnings, _) = profile("Two.zip", &two);
+        assert_eq!(prepared.drives.len(), 1, "{:?}", prepared.drives);
+        assert!(warnings.iter().any(|w| w.contains("(CD/QUEST.CUE, CD2/QUEST2.CUE)")), "{warnings:?}");
     }
 
     #[test]

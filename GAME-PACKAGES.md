@@ -447,6 +447,30 @@ system comes before one of that name in the OS images folder.
 
 The log lists what was left out and why.
 
+### Which disc images go in drives
+
+Rust-DOS decides which of a package's disk and CD images are drives by
+one rule, whether the package is dropped on the program, added as a
+game, or loaded in the browser version:
+
+1. A `[drives]` section in the package's `rust-dos.conf` names them.
+   An empty one keeps every image a file on C:.
+2. Otherwise the [automount folder](#the-automount-folder) names them.
+3. Otherwise the package's one disc image goes in a drive: a CD image
+   in D: (or the first free drive after it), a `.vhd` as a hard disk
+   there. The pick looks only at files whose extension game data
+   doesn't use: `.cue`, `.bdn`, `.ccd`, `.mds`, `.b5t`, `.b6t`, `.iso`,
+   `.chd` and `.vhd`, and GOG's `.ins` or `.inst` beside the `.gog` of
+   its name, anywhere in the package but the automount folder. A
+   game's `.bin`, `.img` or `.dsk` data files stay files. The log says
+   which image went in which drive. With several such images, none
+   goes in a drive, and the log names them: a `[drives]` line or the
+   automount folder then says which to mount.
+
+A package made for DOSBox, or a `.dosz` whose DOS.YML sets up its
+drives, keeps the drives its configuration mounts, and gets no image
+picked.
+
 ### Saves and the write overlay
 
 The package is never written to. Anything the game writes, renames or
