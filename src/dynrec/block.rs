@@ -211,17 +211,19 @@ impl BlockData {
         // A loop's start that the block before the loop runs into is
         // inside that block, which ends where the next block starts.
         // Stopped there, the loop would leave its block every time round:
-        // it keeps its whole code, as it would without the stop. (The
-        // block stopped is the code up to the stop, within the same
-        // limits, so one decoding serves both.)
+        // it keeps its whole code, as it would without the stop. A stop
+        // at or after the block's end leaves it as it is: cut at a later
+        // stop, the block would run on past a loop's start that ended it,
+        // and hold that loop's code too. (The block stopped is the code
+        // up to the stop, within the same limits, so one decoding serves
+        // both.)
         if let Some(stop) = stop {
             let loops = |instr: &Instruction| {
                 instr.flow_control() != FlowControl::Call && jump_target(instr) == Some(at.eip)
             };
             let page_phys = at.phys_ip as u32 & !0xFFF;
             if !code.instrs[..n].iter().any(loops)
-                && let Some(at_stop) =
-                    (1..code.instrs.len()).find(|&ix| page_phys + code.offs[ix] == stop)
+                && let Some(at_stop) = (1..n).find(|&ix| page_phys + code.offs[ix] == stop)
             {
                 n = code.within(at_stop);
             }

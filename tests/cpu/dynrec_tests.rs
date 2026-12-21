@@ -3642,6 +3642,56 @@ fn a_block_that_starts_inside_another_is_decoded_once() {
 }
 
 #[test]
+fn a_stop_past_a_loops_start_doesnt_take_the_block_into_the_loop() {
+    // f: CMP EAX,1 / JE out / NOP, NOP / X: 4 NOPs / H: NOP, NOP / S:
+    // NOP, NOP, NOP / DEC ECX / JNZ H / out: RET. Called with EAX = 1,
+    // its block runs from f to the loop's start H, which ends it, and
+    // leaves at the JE: H gets no block. Called at S, the loop's second
+    // part gets a block. Called at X, inside the first block, the new
+    // block stops before H as the first did, and doesn't run on to S,
+    // the next start in the page: that would hold H's first two NOPs,
+    // which H's own block translates again.
+    let f = CODE + 0x1000;
+    let (x, h, s) = (f + 7, f + 11, f + 13);
+    let program = |last: u32| {
+        move |rig: &mut Rig| {
+            let mut code = vec![0x83, 0xF8, 0x01, 0x74, 0x0E]; // cmp eax,1; je out
+            code.extend([0x90; 11]); // nops: f+5..f+15
+            code.extend([0x49, 0x75, 0xF8]); // dec ecx; jnz H
+            code.push(0xC3); // out: ret
+            rig.load(f, &code);
+            rig.load(
+                CODE,
+                &asm32(CODE, |a| {
+                    a.mov(eax, 1u32)?;
+                    a.call(f as u64)?;
+                    a.xor(eax, eax)?;
+                    a.mov(ecx, 1u32)?;
+                    a.call(s as u64)?;
+                    a.mov(ecx, 3u32)?;
+                    a.call(last as u64)?;
+                    a.hlt()
+                }),
+            );
+        }
+    };
+    let (mut a, mut b) = twins(program(x));
+    let stats = run_both(&mut a, &mut b);
+    // The same, with the last call at H.
+    let (mut a, mut b) = twins(program(h));
+    let base = run_both(&mut a, &mut b);
+    if AVAILABLE {
+        // The block from X: its four NOPs. (Each run translates H's block
+        // once, from H to the JNZ.)
+        let ours = (
+            stats.blocks as i64 - base.blocks as i64,
+            stats.instructions as i64 - base.instructions as i64,
+        );
+        assert_eq!(ours, (1, 4), "{:?}", stats);
+    }
+}
+
+#[test]
 fn finding_where_a_block_stops_looks_at_the_starts_near_it() {
     // 300 functions of INC EBX and RET, 2 bytes each in one page, are
     // called in turn: each call translates a block in a page with all
