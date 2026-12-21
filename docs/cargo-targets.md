@@ -336,10 +336,12 @@ already show: no program holds a build back by its name.
    compilation and linking are confirmed complete for a hold, count its
    tests or replays only through the memory they use and allow for their
    CPU use when choosing jobs.
-   If there are none, choose `-j` by AGENTS.md's rules and start the
-   build: the next steps are only for a build beside others. If you
-   don't know the jobs of one of them, or one of them or the new build
-   has to run alone, go to step 6.
+   When no other build, test, replay or emulator holds or waits for the
+   run lock and no other cargo is compiling, choose `-j` by AGENTS.md's
+   rules and start the build. When only tests, replays or emulators
+   share the lock, continue with zero build headroom for them. If you
+   don't know the jobs of another build, or another build or the new
+   build has to run alone, go to step 6.
 3. **Choose the jobs.** Follow AGENTS.md's rules on `-j`, and keep the
    jobs of all the builds together within the number of logical
    processors. If none are left, go to step 6. Give each build its own
