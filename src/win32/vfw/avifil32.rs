@@ -147,6 +147,7 @@ static APIS: &[Api] = &[
         handler: save_a,
     },
     stdcall("CreateEditableStream", 61, 2, create_editable_stream),
+    stdcall("AVIFileOpenW", 18, 4, avi_file_open_w),
 ];
 
 static VTABLES: &[Vtable] = &[
@@ -461,10 +462,18 @@ fn read_at(cpu: &mut Cpu, handle: u32, offset: u32, count: u32) -> Option<Vec<u8
     Some(bytes)
 }
 
-/// AVIFileOpenA(file, name, mode, handler): an IAVIFile of the AVI file
+fn avi_file_open(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    open_file(cpu, args, false)
+}
+
+fn avi_file_open_w(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    open_file(cpu, args, true)
+}
+
+/// AVIFileOpenA/W(file, name, mode, handler): an IAVIFile of the AVI file
 /// `name`, read only, or with OF_CREATE a new file to write
 /// (`create_file`).
-fn avi_file_open(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+fn open_file(cpu: &mut Cpu, args: &[u32], wide: bool) -> Option<u32> {
     let &[out, name, mode, _] = args else {
         unreachable!()
     };
@@ -472,7 +481,11 @@ fn avi_file_open(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         return Some(AVIERR_BADPARAM);
     }
     write_32(cpu, out, 0);
-    let path = crate::win32::user32::string_at(cpu, name)?;
+    let path = if wide {
+        String::from_utf16_lossy(&kernel32::read_wide_string(cpu, name)?)
+    } else {
+        crate::win32::user32::string_at(cpu, name)?
+    };
     if mode & OF_CREATE != 0 {
         return Some(create_file(cpu, out, &path));
     }

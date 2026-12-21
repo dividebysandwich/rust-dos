@@ -4198,3 +4198,50 @@ fn avifil32_has_the_functions_video_code_binds() {
         assert_eq!(cpu.errorlevel, 0x8E, "{core:?}: {:?}", printed(&cpu));
     }
 }
+
+#[test]
+fn avifile_open_w_reads_utf16_and_rejects_null_arguments() {
+    let mut data = vec![0; 4];
+    for unit in "C:\\café.avi\0".encode_utf16() {
+        data.extend(unit.to_le_bytes());
+    }
+    let exe = program(
+        &[
+            ("KERNEL32.dll", &["ExitProcess"]),
+            (
+                "AVIFIL32.dll",
+                &["AVIFileInit", "AVIFileOpenW", "AVIFileRelease", "AVIFileExit"],
+            ),
+        ],
+        &data,
+        |a, l| {
+            let mut failed = a.create_label();
+            a.call(l.import(1))?;
+            let out = l.at(0) as i32;
+            let name = l.at(4) as i32;
+            for args in [[0, name, 0, 0], [out, 0, 0, 0]] {
+                call(a, l.import(2), &args)?;
+                a.cmp(eax, 0x8004_406Au32 as i32)?;
+                a.jne(failed)?;
+            }
+            call(a, l.import(2), &[out, name, 0, 0])?;
+            a.test(eax, eax)?;
+            a.jne(failed)?;
+            a.cmp(dword_ptr(l.at(0)), 0)?;
+            a.je(failed)?;
+            a.push(dword_ptr(l.at(0)))?;
+            a.call(l.import(3))?;
+            a.call(l.import(4))?;
+            call(a, l.import(0), &[0])?;
+            a.set_label(&mut failed)?;
+            call(a, l.import(0), &[1])?;
+            a.int3()
+        },
+    );
+    for core in CORES {
+        let files = [("T.EXE", exe.clone()), ("café.avi", rgb555_avi())];
+        let mut cpu = machine("avi-wide", core, &files, |_| {});
+        run_to_exit(&mut cpu, 1_000, |_| {});
+        assert_eq!(cpu.errorlevel, 0, "{core:?}: {:?}", printed(&cpu));
+    }
+}
