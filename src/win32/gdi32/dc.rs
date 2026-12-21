@@ -908,6 +908,12 @@ pub fn restore_dc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     };
     let count = dc.saved.len() as i32;
     let level = if level < 0 { count + level + 1 } else { level };
+    // On Windows 98 SE, index zero (absolute or resolved from
+    // a relative index) restores the oldest saved state. One
+    // step further back fails without consuming any state.
+    use crate::win32::version::{self, WindowsVersion};
+    let win98se = version::current(cpu) == WindowsVersion::Win98Se;
+    let level = if win98se && level == 0 { 1 } else { level };
     if level <= 0 || level > count {
         return Some(FALSE);
     }
@@ -937,8 +943,7 @@ pub fn restore_dc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     }
     // Windows 98 SE returns the restored level, even for a
     // relative request. See fixtures/probe-mfc42-intro-draw.
-    use crate::win32::version::{self, WindowsVersion};
-    if version::current(cpu) == WindowsVersion::Win98Se {
+    if win98se {
         Some(level as u32)
     } else {
         Some(TRUE)

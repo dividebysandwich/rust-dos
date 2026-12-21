@@ -135,6 +135,71 @@ static void draw(int mode) {
   DeleteDC(a);
 }
 
+static DWORD *allocate(void) {
+  DWORD *p=((DWORD *(__cdecl *)(DWORD))fn(823))(8);
+  if (!p) ExitProcess(8);
+  return p;
+}
+
+static void release(DWORD *p) {
+  ((void (__cdecl *)(DWORD *))fn(825))(p);
+}
+
+static void destroy(int flag) {
+  DWORD dc[4],*obj=allocate(),*control=allocate(),*again;
+  DWORD ret,h,err;
+  zero(323,dc);
+  zero(640,dc);
+  if (one(283,obj,RGB(12,13,14))!=(DWORD)obj || !(h=obj[1])) ExitProcess(9);
+  ret=call(((DWORD *)obj[0])[1],obj,1,flag);
+  err=last;
+  again=allocate();
+  line("destroy=%d self=%d control=%d reused=%d live=%d last=%u",flag,
+       ret==(DWORD)obj,control!=obj,again==obj,!!GetObjectType((HGDIOBJ)h),err);
+  if (!flag) {
+    line("final table=%d cleared=%d",obj[0]==dc[0],!obj[1]);
+    release(obj);
+  }
+  release(again);
+  release(control);
+}
+
+static void stacks(int only) {
+  HDC a=CreateCompatibleDC(NULL),b=CreateCompatibleDC(NULL);
+  DWORD dc[4],level,err,ok;
+  if (!a || !b || zero(323,dc)!=(DWORD)dc) ExitProcess(10);
+  dc[1]=only ? 0 : (DWORD)a;
+  dc[2]=(DWORD)b;
+  if (!SaveDC(b)) ExitProcess(11);
+  level=zero(5736,dc);
+  err=last;
+  SetTextColor(a,RGB(1,2,3));
+  SetTextColor(b,RGB(1,2,3));
+  ok=one(5678,dc,-1);
+  line("attributeOnly=%d save=%d last=%u pop=%d last=%u restored=%d,%d",
+       only,level,err,ok,last,GetTextColor(a)==0,GetTextColor(b)==0);
+  line("depth=%d,%d",SaveDC(a),SaveDC(b));
+  dc[1]=dc[2]=0;
+  zero(640,dc);
+  DeleteDC(b);
+  DeleteDC(a);
+}
+
+static void levels(int level) {
+  HDC dc=CreateCompatibleDC(NULL);
+  DWORD ok,err;
+  if (!dc || !SaveDC(dc)) ExitProcess(12);
+  SetTextColor(dc,RGB(10,20,30));
+  if (!SaveDC(dc)) ExitProcess(12);
+  SetTextColor(dc,RGB(1,2,3));
+  SetLastError(4242);
+  ok=RestoreDC(dc,level);
+  err=GetLastError();
+  line("level=%d result=%d last=%u unchanged=%d first=%d next=%d",
+       level,ok,err,GetTextColor(dc)==RGB(1,2,3),GetTextColor(dc)==0,SaveDC(dc));
+  DeleteDC(dc);
+}
+
 void start(void) {
   char path[MAX_PATH];
   file=CreateFileA("C:\\PRB.TXT",GENERIC_WRITE,0,NULL,CREATE_NEW,0,NULL);
@@ -150,6 +215,14 @@ void start(void) {
   draw(0);
   draw(1);
   draw(2);
+  destroy(0);
+  destroy(1);
+  stacks(0);
+  stacks(1);
+  levels(0);
+  levels(3);
+  levels(-3);
+  levels(-4);
   line("done");
   CloseHandle(file);
   ExitProcess(0);

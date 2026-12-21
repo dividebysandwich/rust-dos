@@ -510,6 +510,7 @@ static APIS: &[Api] = &[
     api("CDC_RestoreDC", 5678, 1, restore_dc),
     api("CBrush_ctor", 283, 1, brush_ctor),
     class_api::<31>("BrushClass"),
+    api("DeleteBrush", 0, 1, delete_brush),
 ];
 
 // Between the dialog message maps and the graphics wrappers. The
@@ -2755,6 +2756,8 @@ fn normalize_rect(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
 fn brush_ctor(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let obj = cpu.ecx();
     let table = state() + 0x11e8;
+    let delete = address(cpu, "DeleteBrush");
+    put(cpu, table + 4, delete);
     let class = address(cpu, "BrushClass");
     put(cpu, table, class);
     put(cpu, obj, table);
@@ -2766,12 +2769,28 @@ fn brush_ctor(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     Some(obj)
 }
 
-// A shared handle has a single numbered stack. When the handles
-// differ, MFC reports a relative index even without an attribute DC.
+fn delete_brush(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let obj = cpu.ecx();
+    if get(cpu, obj.wrapping_add(4)) != 0 {
+        gdi_delete(cpu, &[])?;
+        super::set_last_error(cpu, 0);
+    }
+    put(cpu, obj, state() + DROPPED_OBJECT_TABLE);
+    if args[0] & 1 != 0 {
+        msvcrt::heap_free(cpu, obj);
+    }
+    Some(obj)
+}
+
+// A shared handle or a lone attribute DC has a numbered stack.
+// Saving a separate output DC reports a relative index instead.
 fn save_dc(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
     let obj = cpu.ecx();
     let draw = get(cpu, obj.wrapping_add(4));
     let attr = get(cpu, obj.wrapping_add(8));
+    if draw == 0 {
+        return super::gdi32::dc::save_dc(cpu, &[attr]);
+    }
     let level = super::gdi32::dc::save_dc(cpu, &[draw])?;
     if draw == attr || level == 0 {
         return Some(level);
@@ -2787,11 +2806,11 @@ fn restore_dc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let draw = get(cpu, obj.wrapping_add(4));
     let attr = get(cpu, obj.wrapping_add(8));
     let result = super::gdi32::dc::restore_dc(cpu, &[draw, args[0]])?;
-    if attr == 0 {
+    if attr == 0 || result == 0 {
         return Some(result);
     }
     let restored = attr == draw || super::gdi32::dc::restore_dc(cpu, &[attr, args[0]])? != 0;
-    Some(u32::from(restored && result != 0))
+    Some(u32::from(restored))
 }
 
 fn background_mode(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {

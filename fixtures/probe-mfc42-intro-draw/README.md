@@ -27,8 +27,22 @@ method. The main executable and Windows DLLs stay outside this fixture.
   slots 12, 14 and 13 as controls. The helper compares changed text
   colors and restored colors and background modes on both DCs.
 
-These cases use successful calls on memory DCs. They do not measure
-printer contexts or invalid handles or stack levels.
+The last checks distinguish related cases on ordinary memory DCs.
+
+* Brush deletion through slot 1 returns the object and clears last
+  error. Both flags remove the brush. With flag 0 the handle clears
+  and the final table matches that of a destroyed CDC. An allocation
+  of the same size immediately reuses the address only for flag 1.
+* The attribute DC starts with one saved state. With both DCs attached,
+  a relative save and restore round trip leaves that extra state in
+  place. With only the attribute DC, saving returns its new level 2.
+  Restoring returns zero without popping the attribute stack.
+* Starting at depth 2 with distinct saved text colors, direct GDI
+  restores the first color for 0 and -3 and returns 1. The next save
+  returns 1. Levels 3 and -4 return zero without changing the color or
+  stack. Last error remains 4242 in all four cases.
+
+The checks do not cover printer contexts or invalid handles.
 
 ## Reference runs
 

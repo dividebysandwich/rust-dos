@@ -6993,6 +6993,7 @@ CDC_SaveDC
 CDC_RestoreDC
 CBrush_ctor
 BrushClass
+DeleteBrush
 
 MODULE KERNEL
 CallReturn16

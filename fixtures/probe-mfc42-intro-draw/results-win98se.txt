@@ -39,4 +39,15 @@ pop=2 last=4242 transparent=1,0
 restore=1 last=4242 brush=1 text=1,1 bk=1,1 opaque=1,1
 delete=1 cleared=1
 output relative=2
+destroy=0 self=1 control=1 reused=0 live=0 last=0
+final table=1 cleared=1
+destroy=1 self=1 control=1 reused=1 live=0 last=0
+attributeOnly=0 save=-1 last=4242 pop=1 last=4242 restored=1,1
+depth=1,2
+attributeOnly=1 save=2 last=4242 pop=0 last=4242 restored=0,0
+depth=1,3
+level=0 result=1 last=4242 unchanged=0 first=1 next=1
+level=3 result=0 last=4242 unchanged=1 first=0 next=3
+level=-3 result=1 last=4242 unchanged=0 first=1 next=1
+level=-4 result=0 last=4242 unchanged=1 first=0 next=3
 done
