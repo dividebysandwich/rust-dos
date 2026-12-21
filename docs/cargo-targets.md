@@ -341,7 +341,8 @@ already show: no program holds a build back by its name.
    rules and start the build. When only tests, replays or emulators
    share the lock, continue with zero build headroom for them. If you
    don't know the jobs of another build, or another build or the new
-   build has to run alone, go to step 6.
+   build has to run alone, go to step 6. A build that must run alone
+   waits for the other shared work to finish.
 3. **Choose the jobs.** Follow AGENTS.md's rules on `-j`, and keep the
    jobs of all the builds together within the number of logical
    processors. If none are left, go to step 6. Give each build its own
