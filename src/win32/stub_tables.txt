@@ -6896,6 +6896,8 @@ CObList_RemoveHead
 CWnd_GetCurrentMessage
 CObList_Find
 CObList_RemoveAt
+CDynLinkLibrary_ctor
+DynLinkClass
 
 MODULE KERNEL
 CallReturn16
@@ -8667,3 +8669,5 @@ CMenu_class 40
 CObArray_class 40
 DiskFileTables 336
 ArchiveExceptionTable 304
+CDynLinkLibrary_class 40
+DynLinkData 128

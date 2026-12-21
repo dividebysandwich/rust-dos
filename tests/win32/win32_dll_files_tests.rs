@@ -2681,6 +2681,118 @@ fn mfc42_class_initializers_prepend_runtime_classes_to_the_module() {
     assert_eq!(run("mfc42_registration", None, &[], exe), 37);
 }
 
+#[test]
+fn mfc42_dynamic_libraries_prepend_and_keep_separate_resource_handles() {
+    let mut dll = Builder::dll(0x1000_0000, "RES.DLL");
+    dll.resource(10, 30101, 0x409, b"example");
+    let dll = dll.build();
+    let exe = program(
+        &[(
+            "KERNEL32.DLL",
+            &["LoadLibraryA", "GetProcAddress", "ExitProcess"],
+        )],
+        b"MFC42.DLL\0RES.DLL\0",
+        |a, l| {
+            let mut failed = a.create_label();
+            call(a, l.import("LoadLibraryA"), &[l.at(0)])?;
+            a.test(eax, eax)?;
+            a.jz(failed)?;
+            a.mov(edi, eax)?;
+            let resolve = |a: &mut CodeAssembler, ordinal: i32| {
+                a.push(ordinal)?;
+                a.push(edi)?;
+                a.call(l.import("GetProcAddress"))?;
+                a.test(eax, eax)?;
+                a.jz(failed)
+            };
+            resolve(a, 1168)?;
+            a.call(eax)?;
+            a.mov(esi, eax)?;
+            a.mov(ebx, dword_ptr(esi + 4168))?;
+            a.test(ebx, ebx)?;
+            a.jz(failed)?;
+            a.cmp(dword_ptr(esi + 4172), 60)?;
+            a.jne(failed)?;
+            a.cmp(dword_ptr(ebx + 32), edi)?;
+            a.jne(failed)?;
+            a.cmp(dword_ptr(ebx + 56), 1)?;
+            a.jne(failed)?;
+            a.cmp(dword_ptr(ebx + 60), 0)?;
+            a.jne(failed)?;
+            resolve(a, 1872)?;
+            a.cmp(dword_ptr(ebx + 40), eax)?;
+            a.jne(failed)?;
+            for system in [1, 0] {
+                // Storage for the receiver and its extension record.
+                a.sub(esp, 64)?;
+                for _ in 0..5 {
+                    a.push(0)?;
+                }
+                a.mov(ebp, esp)?;
+                resolve(a, 1182)?;
+                a.push(edi)?;
+                a.push(ebp)?;
+                a.call(eax)?;
+                call(a, l.import("LoadLibraryA"), &[l.at(10)])?;
+                a.test(eax, eax)?;
+                a.jz(failed)?;
+                a.mov(dword_ptr(ebp + 8), eax)?;
+                if system == 0 {
+                    resolve(a, 1870)?;
+                    a.mov(dword_ptr(ebp + 12), eax)?;
+                }
+                resolve(a, 342)?;
+                a.push(system)?;
+                a.push(ebp)?;
+                a.lea(ecx, ptr(ebp + 20))?;
+                a.call(eax)?;
+                a.cmp(esp, ebp)?;
+                a.jne(failed)?;
+                a.lea(ecx, ptr(ebp + 20))?;
+                a.cmp(eax, ecx)?;
+                a.jne(failed)?;
+                a.cmp(dword_ptr(esi + 4168), ecx)?;
+                a.jne(failed)?;
+                a.cmp(dword_ptr(ecx + 60), ebx)?;
+                a.jne(failed)?;
+                a.cmp(dword_ptr(ecx + 28), esi)?;
+                a.jne(failed)?;
+                for (offset, value) in [(4, 1), (20, 1), (44, 20), (52, 32), (56, system)] {
+                    a.cmp(dword_ptr(ecx + offset), value)?;
+                    a.jne(failed)?;
+                }
+                for (src, dst) in [(4, 32), (8, 36), (12, 40), (16, 48)] {
+                    a.mov(eax, dword_ptr(ebp + src))?;
+                    a.cmp(dword_ptr(ecx + dst), eax)?;
+                    a.jne(failed)?;
+                }
+                a.mov(eax, dword_ptr(ecx))?;
+                a.cmp(eax, dword_ptr(ebx))?;
+                a.jne(failed)?;
+                a.mov(ebx, ecx)?;
+                a.call(dword_ptr(eax))?;
+                a.push(eax)?;
+                resolve(a, 1828)?;
+                a.pop(edx)?;
+                a.cmp(eax, edx)?;
+                a.jne(failed)?;
+                resolve(a, 1146)?;
+                a.push(10)?;
+                a.push(30101)?;
+                a.call(eax)?;
+                a.cmp(eax, dword_ptr(ebp + 8))?;
+                a.jne(failed)?;
+            }
+            a.push(39)?;
+            a.call(l.import("ExitProcess"))?;
+            a.set_label(&mut failed)?;
+            a.push(1)?;
+            a.call(l.import("ExitProcess"))
+        },
+    );
+    assert_eq!(run("mfc42_dynlink", None, &[("RES.DLL", &dll)], exe), 39);
+}
+
 /// CObArray initializes an empty collection over nonzero storage.
 /// Runtime creation must give the same vtable as the constructor.
 #[test]

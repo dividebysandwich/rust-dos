@@ -1,0 +1,65 @@
+loaded=C:\MFC42.DLL
+names=0
+start empty=1
+before empty=1 second=0
+result=1 cleaned=1 initialized=1
+module=self 1 resource=self 1 factories=null 1
+classes null=1 second=0 next first=0
+after empty=1 second=0
+system=1 self=1 cleaned=1
+0=other
+4=1
+8=0
+12=0
+16=0
+20=1
+24=0
+28=state
+32=module
+36=module
+40=0
+44=20
+48=0
+52=32
+56=1
+60=other
+head=1 link offset=60 previous=1
+runtime=CDynLinkLibrary size=64 schema=65535 create=0 next=0
+class 1828=1
+base target=1
+next module=mfc 1 first 0 same table=1
+serial order (array=1 list=2)=21
+MFC resource=1 class list=1 factories=0 system=1 tail=1
+source stays=1
+loaded=C:\MFC42.DLL
+names=0
+start empty=1
+before empty=0 second=1
+result=1 cleaned=1 initialized=1
+module=self 1 resource=self 1 factories=null 1
+classes null=0 second=1 next first=1
+after empty=1 second=0
+system=0 self=1 cleaned=1
+0=other
+4=1
+8=0
+12=0
+16=0
+20=1
+24=0
+28=state
+32=module
+36=resource
+40=second
+44=20
+48=0
+52=32
+56=0
+60=other
+head=1 link offset=60 previous=1
+runtime=CDynLinkLibrary size=64 schema=65535 create=0 next=0
+class 1828=1
+base target=1
+next module=mfc 0 first 1 same table=1
+source stays=1
+done

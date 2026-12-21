@@ -962,7 +962,7 @@ fn data_in(
 }
 
 /// FindResourceA(module, name, type).
-pub(super) fn find_resource(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+pub(in crate::win32) fn find_resource(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     find_for(cpu, args[0], args[2], args[1], 0, Chars::Ansi)
 }
 
