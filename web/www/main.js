@@ -15,7 +15,7 @@
 import init, { Machine, shader_program } from './pkg/rust_dos_web.js';
 import { DiskStore } from './storage.js';
 import { archiveSettings, unzip } from './zip.js';
-import { planZipCopy } from './zipcopy.js';
+import { planZipCopy, stableDosPaths } from './zipcopy.js';
 
 const DRIVE_A = 0;
 const DRIVE_C = 2;
@@ -2018,8 +2018,10 @@ async function copyZipToC(url, files) {
   }
   // A C: with no record when the page loaded gets every archive's files.
   firstZipCopy ??= Object.keys(record).length === 0;
-  // An archive can list a path twice; the last one is what a copy leaves.
-  const named = Machine.dos_paths(files.map((file) => file.path));
+  // Files and directories the record has keep their DOS names. An
+  // archive can list a path twice; the last one is what a copy leaves.
+  const longs = files.map((file) => file.path);
+  const named = stableDosPaths(longs, Machine.dos_paths(longs), record);
   const last = new Map(named.map((path, i) => [path, i]));
   const lastOnes = [...last.values()].sort((a, b) => a - b);
   files = lastOnes.map((i) => files[i]);
@@ -2027,6 +2029,7 @@ async function copyZipToC(url, files) {
   const plan = planZipCopy(
     files.map((file, i) => ({
       path: paths[i],
+      long: file.path,
       size: file.data.length,
       time: file.time,
       date: file.date,
