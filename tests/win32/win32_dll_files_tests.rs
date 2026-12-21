@@ -3069,3 +3069,288 @@ fn d3drm_surviving_child_becomes_its_own_scene() {
     );
     assert_eq!(run("d3drm_scene", None, &[], exe), 15);
 }
+
+/// End with exit code `step` unless EAX is `want`; `fail` sets EAX to EBX
+/// and returns.
+fn expect_eax(
+    a: &mut CodeAssembler,
+    fail: CodeLabel,
+    step: u32,
+    want: u32,
+) -> Result<(), IcedError> {
+    a.mov(ebx, step)?;
+    a.cmp(eax, want as i32)?;
+    a.jne(fail)
+}
+
+/// Call the function whose address is at `slot` in the data with `args`,
+/// with ESI keeping ESP, and end with exit code `step` unless it returns
+/// `want` and pops its arguments, as stdcall does.
+fn call_at(
+    a: &mut CodeAssembler,
+    fail: CodeLabel,
+    step: u32,
+    slot: u32,
+    args: &[u32],
+    want: u32,
+) -> Result<(), IcedError> {
+    a.mov(esi, esp)?;
+    for &arg in args.iter().rev() {
+        a.push(arg as i32)?;
+    }
+    a.call(dword_ptr(slot as u64))?;
+    a.mov(ebx, step + 100)?;
+    a.cmp(esi, esp)?;
+    a.jne(fail)?;
+    expect_eax(a, fail, step, want)
+}
+
+/// Call method `index` of the object whose pointer is at `object` in the
+/// data, as `call_at` calls a function.
+fn call_method(
+    a: &mut CodeAssembler,
+    fail: CodeLabel,
+    step: u32,
+    (object, index): (u32, i32),
+    args: &[u32],
+    want: u32,
+) -> Result<(), IcedError> {
+    a.mov(esi, esp)?;
+    for &arg in args.iter().rev() {
+        a.push(arg as i32)?;
+    }
+    a.mov(eax, dword_ptr(object as u64))?;
+    a.push(eax)?;
+    a.mov(eax, dword_ptr(eax))?;
+    a.call(dword_ptr(eax + 4 * index))?;
+    a.mov(ebx, step + 100)?;
+    a.cmp(esi, esp)?;
+    a.jne(fail)?;
+    expect_eax(a, fail, step, want)
+}
+
+/// End with exit code `step` unless the number at `at` is `want`.
+fn expect_value(
+    a: &mut CodeAssembler,
+    fail: CodeLabel,
+    step: u32,
+    at: u32,
+    want: u32,
+) -> Result<(), IcedError> {
+    a.mov(eax, dword_ptr(at as u64))?;
+    expect_eax(a, fail, step, want)
+}
+
+/// DPNHPAST.DLL, DirectPlay 8's NAT helper, does what the real one does
+/// on Windows 98 SE with DirectX 9.0c on a machine whose network finds no
+/// NAT server (fixtures/probe-dpnh-win98): its functions pop their
+/// arguments; DllRegisterServer and DllUnregisterServer write and delete
+/// its class and ProgIDs, and the second DllUnregisterServer fails with
+/// E_FAIL; DirectPlayNATHelpCreate and its class factory make its object
+/// for its interfaces alone; the object initializes once, gives caps with
+/// no server and leaves the out pointer of a QueryInterface it fails
+/// alone; DllGetClassObject gives no factory of the other helper's class;
+/// and COM makes the object through the file while the class is
+/// registered, and not after DllUnregisterServer.
+#[test]
+fn the_nat_helper_does_what_the_real_one_does() {
+    const E_NOINTERFACE: u32 = 0x8000_4002;
+    const E_FAIL: u32 = 0x8000_4005;
+    const CLASS_E_CLASSNOTAVAILABLE: u32 = 0x8004_0111;
+    const REGDB_E_CLASSNOTREG: u32 = 0x8004_0154;
+    const DPNHERR_ALREADYINITIALIZED: u32 = 0x8015_F010;
+    const DPNHERR_NOTINITIALIZED: u32 = 0x8015_F070;
+    const DPNHERR_SERVERNOTAVAILABLE: u32 = 0x8015_F0A0;
+    const HKEY_CLASSES_ROOT: u32 = 0x8000_0000;
+    const ERROR_FILE_NOT_FOUND: u32 = 2;
+    // The data: names, GUIDs, then the functions' addresses and outputs.
+    const FUNCTIONS: u32 = 0x200;
+    const NAMES: [&str; 5] = [
+        "DirectPlayNATHelpCreate",
+        "DllRegisterServer",
+        "DllCanUnloadNow",
+        "DllGetClassObject",
+        "DllUnregisterServer",
+    ];
+    let [create, register, can_unload, get_class, unregister] =
+        [0, 1, 2, 3, 4].map(|i| FUNCTIONS + 4 * i);
+    const GUIDS: u32 = 0x100;
+    let guid = |i: u32| GUIDS + 16 * i;
+    let (null, iid_nat, iid_nat_2, iid_factory, clsid_past, clsid_upnp) =
+        (guid(0), guid(1), guid(2), guid(3), guid(4), guid(5));
+    const OBJECT: u32 = 0x240;
+    const OTHER: u32 = 0x244;
+    const FACTORY: u32 = 0x248;
+    const KEY: u32 = 0x24C;
+    const CAPS: u32 = 0x260;
+    let mut data = vec![0; 0x400];
+    put(&mut data, 0, b"DPNHPAST.DLL\0");
+    put(&mut data, 0x20, b"DirectPlayNATHelperPAST\\CLSID\0");
+    for (i, name) in NAMES.iter().enumerate() {
+        put(&mut data, 0x40 + 0x20 * i, name.as_bytes());
+    }
+    let guids: [[u8; 16]; 6] = [
+        [0; 16],
+        guid_bytes(
+            0x1549_40B6,
+            0x2278,
+            0x4A2F,
+            [0x91, 1, 0x9B, 0xA9, 0xF4, 0x31, 0xF6, 3],
+        ),
+        guid_bytes(
+            0x1549_40B7,
+            0x2278,
+            0x4A2F,
+            [0x91, 1, 0x9B, 0xA9, 0xF4, 0x31, 0xF6, 3],
+        ),
+        guid_bytes(1, 0, 0, [0xC0, 0, 0, 0, 0, 0, 0, 0x46]),
+        guid_bytes(
+            0x963A_B779,
+            0x16A1,
+            0x477C,
+            [0xA3, 0x6D, 0xCB, 0x5E, 0x71, 0x19, 0x38, 0xF7],
+        ),
+        guid_bytes(
+            0xB9C2_E9C4,
+            0x68C1,
+            0x4D42,
+            [0xA7, 0xA1, 0xE7, 0x6A, 0x26, 0x98, 0x2A, 0xD6],
+        ),
+    ];
+    for (i, g) in guids.iter().enumerate() {
+        put(&mut data, (GUIDS + 16 * i as u32) as usize, g);
+    }
+    let imports: &[(&str, &[&str])] = &[
+        ("KERNEL32.DLL", KERNEL32),
+        ("ADVAPI32.DLL", &["RegOpenKeyA", "RegCloseKey"]),
+        ("OLE32.DLL", &["CoInitialize", "CoCreateInstance"]),
+    ];
+    let probe = program(imports, &data, |a, l| {
+        let at = |offset: u32| l.at(offset);
+        let mut fail = a.create_label();
+        a.push(ebx)?;
+        a.push(esi)?;
+        a.mov(ebx, 1)?;
+        call(a, l.import("LoadLibraryA"), &[at(0)])?;
+        a.test(eax, eax)?;
+        a.je(fail)?;
+        a.mov(edi, eax)?;
+        for i in 0..5 {
+            a.mov(ebx, 2 + i)?;
+            a.push(at(0x40 + 0x20 * i) as i32)?;
+            a.push(edi)?;
+            a.call(l.import("GetProcAddress"))?;
+            a.test(eax, eax)?;
+            a.je(fail)?;
+            a.mov(dword_ptr(at(FUNCTIONS + 4 * i) as u64), eax)?;
+        }
+        // Registration.
+        call_at(a, fail, 10, at(register), &[], 0)?;
+        let open = [HKEY_CLASSES_ROOT, at(0x20), at(KEY)];
+        call(a, l.import("RegOpenKeyA"), &open)?;
+        expect_eax(a, fail, 11, 0)?;
+        a.push(dword_ptr(at(KEY) as u64))?;
+        a.call(l.import("RegCloseKey"))?;
+        call_at(a, fail, 12, at(unregister), &[], 0)?;
+        call(a, l.import("RegOpenKeyA"), &open)?;
+        expect_eax(a, fail, 13, ERROR_FILE_NOT_FOUND)?;
+        call_at(a, fail, 14, at(unregister), &[], E_FAIL)?;
+        // COM finds no registered class now.
+        call(a, l.import("CoInitialize"), &[0])?;
+        let co_create = [at(clsid_past), 0, 1, at(iid_nat), at(OBJECT)];
+        call(a, l.import("CoCreateInstance"), &co_create)?;
+        expect_eax(a, fail, 15, REGDB_E_CLASSNOTREG)?;
+        call_at(a, fail, 16, at(register), &[], 0)?;
+        call_at(a, fail, 17, at(register), &[], 0)?;
+        call(a, l.import("CoCreateInstance"), &co_create)?;
+        expect_eax(a, fail, 18, 0)?;
+        call_method(a, fail, 19, (at(OBJECT), 2), &[], 0)?;
+        call_at(a, fail, 20, at(can_unload), &[], 0)?;
+        // DirectPlayNATHelpCreate.
+        a.mov(dword_ptr(at(OBJECT) as u64), 1)?;
+        call_at(
+            a,
+            fail,
+            21,
+            at(create),
+            &[at(null), at(OBJECT)],
+            E_NOINTERFACE,
+        )?;
+        expect_value(a, fail, 22, at(OBJECT), 0)?;
+        call_at(a, fail, 23, at(create), &[at(iid_nat), at(OBJECT)], 0)?;
+        // The object.
+        let caps = [at(CAPS), 0];
+        call_method(a, fail, 24, (at(OBJECT), 5), &caps, DPNHERR_NOTINITIALIZED)?;
+        call_method(a, fail, 25, (at(OBJECT), 3), &[0], 0)?;
+        call_method(
+            a,
+            fail,
+            26,
+            (at(OBJECT), 3),
+            &[0],
+            DPNHERR_ALREADYINITIALIZED,
+        )?;
+        a.mov(dword_ptr(at(CAPS) as u64), 20)?;
+        call_method(a, fail, 27, (at(OBJECT), 5), &[at(CAPS), 1], 0)?;
+        expect_value(a, fail, 28, at(CAPS + 4), 0)?;
+        expect_value(a, fail, 29, at(CAPS + 12), 0xFFFF_FFFF)?;
+        expect_value(a, fail, 30, at(CAPS + 16), 25_000)?;
+        let query = [0, 0, 0, 0, 0];
+        call_method(
+            a,
+            fail,
+            31,
+            (at(OBJECT), 9),
+            &query,
+            DPNHERR_SERVERNOTAVAILABLE,
+        )?;
+        a.mov(dword_ptr(at(OTHER) as u64), 1)?;
+        let qi = [at(null), at(OTHER)];
+        call_method(a, fail, 32, (at(OBJECT), 0), &qi, E_NOINTERFACE)?;
+        expect_value(a, fail, 33, at(OTHER), 1)?;
+        call_method(a, fail, 34, (at(OBJECT), 0), &[at(iid_nat_2), at(OTHER)], 0)?;
+        call_method(a, fail, 35, (at(OBJECT), 2), &[], 1)?;
+        call_method(a, fail, 36, (at(OBJECT), 4), &[0], 0)?;
+        call_method(a, fail, 37, (at(OBJECT), 4), &[0], DPNHERR_NOTINITIALIZED)?;
+        call_method(a, fail, 38, (at(OBJECT), 2), &[], 0)?;
+        // DllGetClassObject and the class factory.
+        let own = [at(clsid_past), at(iid_factory), at(FACTORY)];
+        call_at(a, fail, 39, at(get_class), &own, 0)?;
+        let make = [0, at(iid_nat_2), at(OBJECT)];
+        call_method(a, fail, 40, (at(FACTORY), 3), &make, 0)?;
+        call_method(a, fail, 41, (at(OBJECT), 2), &[], 0)?;
+        call_method(a, fail, 42, (at(FACTORY), 2), &[], 0)?;
+        let other = [at(clsid_upnp), at(iid_factory), at(FACTORY)];
+        call_at(
+            a,
+            fail,
+            43,
+            at(get_class),
+            &other,
+            CLASS_E_CLASSNOTAVAILABLE,
+        )?;
+        expect_value(a, fail, 44, at(FACTORY), 0)?;
+        a.xor(ebx, ebx)?;
+        a.set_label(&mut fail)?;
+        a.mov(eax, ebx)?;
+        a.pop(esi)?;
+        a.pop(ebx)?;
+        a.ret()
+    });
+    // Windows 98 SE, whose DirectX 9.0c has the NAT helpers.
+    let version = Some(WindowsVersion::Win98Se);
+    let (cpu, log) = run_machine_on("nat-helper", version, None, &[], probe);
+    let exit = cpu.errorlevel;
+    assert_eq!(exit, 0, "the step that failed: {exit}\n{}", log.join("\n"));
+}
+
+/// A GUID's bytes.
+const fn guid_bytes(d1: u32, d2: u16, d3: u16, d4: [u8; 8]) -> [u8; 16] {
+    let a = d1.to_le_bytes();
+    let b = d2.to_le_bytes();
+    let c = d3.to_le_bytes();
+    [
+        a[0], a[1], a[2], a[3], b[0], b[1], c[0], c[1], d4[0], d4[1], d4[2], d4[3], d4[4], d4[5],
+        d4[6], d4[7],
+    ]
+}

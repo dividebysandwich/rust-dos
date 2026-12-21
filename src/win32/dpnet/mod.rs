@@ -21,11 +21,14 @@
 //!
 //! peer.rs has the methods of the peer, which the client and the server
 //! share where theirs do the same, lobbied.rs the lobbied application's
-//! and address.rs the address's. Each object has one interface: IUnknown
-//! is that interface, and its block (com.rs) holds the object's id.
+//! and address.rs the address's. nathelp.rs has the NAT helpers'
+//! functions and their object, IDirectPlayNATHelp, whose methods are
+//! DPNET's too. Each object has one interface: IUnknown is that
+//! interface, and its block (com.rs) holds the object's id.
 
 mod address;
 mod lobbied;
+pub mod nathelp;
 mod peer;
 
 use super::com::{self, CLASS_E_NOAGGREGATION, E_NOINTERFACE, E_OUTOFMEMORY, Guid};
@@ -224,6 +227,26 @@ static APIS: &[Api] = &[
     method("Server_GetSPCaps", 4, peer::sp_caps),
     method("Server_GetConnectionInfo", 4, peer::no_connection),
     method("Server_RegisterLobby", 4, peer::register_lobby),
+    // IDirectPlayNATHelp, the NAT helpers' object (nathelp.rs).
+    method("NatHelp_QueryInterface", 3, nathelp::query_interface),
+    method("NatHelp_Initialize", 2, nathelp::initialize),
+    method("NatHelp_Close", 2, nathelp::close),
+    method("NatHelp_GetCaps", 3, nathelp::get_caps),
+    method("NatHelp_RegisterPorts", 7, nathelp::register_ports),
+    method(
+        "NatHelp_GetRegisteredAddresses",
+        7,
+        nathelp::get_registered_addresses,
+    ),
+    method("NatHelp_DeregisterPorts", 3, nathelp::deregister_ports),
+    method("NatHelp_QueryAddress", 6, nathelp::query_address),
+    method("NatHelp_SetAlertEvent", 3, nathelp::set_alert),
+    method("NatHelp_SetAlertIOCompletionPort", 5, nathelp::set_alert),
+    method(
+        "NatHelp_ExtendRegisteredPortsLease",
+        4,
+        nathelp::extend_lease,
+    ),
 ];
 
 /// IDirectPlay8Peer's methods in their order.
@@ -335,6 +358,25 @@ const CLIENT_METHODS: &[&str] = &[
     "Client_RegisterLobby",
 ];
 
+/// IDirectPlayNATHelp's methods in their order, as the DirectX 8.1 SDK's
+/// dpnathlp.h gives them, which the probe's calls check
+/// (fixtures/probe-dpnh-win98).
+const NAT_HELP_METHODS: &[&str] = &[
+    "NatHelp_QueryInterface",
+    "IUnknown_AddRef",
+    "IUnknown_Release",
+    "NatHelp_Initialize",
+    "NatHelp_Close",
+    "NatHelp_GetCaps",
+    "NatHelp_RegisterPorts",
+    "NatHelp_GetRegisteredAddresses",
+    "NatHelp_DeregisterPorts",
+    "NatHelp_QueryAddress",
+    "NatHelp_SetAlertEvent",
+    "NatHelp_SetAlertIOCompletionPort",
+    "NatHelp_ExtendRegisteredPortsLease",
+];
+
 /// IDirectPlay8Server's methods in their order.
 const SERVER_METHODS: &[&str] = &[
     "IUnknown_QueryInterface",
@@ -395,6 +437,10 @@ static VTABLES: &[Vtable] = &[
         name: "IDirectPlay8Server",
         methods: SERVER_METHODS,
     },
+    Vtable {
+        name: "IDirectPlayNATHelp",
+        methods: NAT_HELP_METHODS,
+    },
 ];
 
 /// The kinds of object, by their vtables' places in VTABLES.
@@ -406,15 +452,18 @@ pub enum Class {
     Address = 2,
     Client = 3,
     Server = 4,
+    /// The NAT helpers' object (nathelp.rs).
+    NatHelp = 5,
 }
 
 impl Class {
-    const ALL: [Class; 5] = [
+    const ALL: [Class; 6] = [
         Class::Peer,
         Class::Lobbied,
         Class::Address,
         Class::Client,
         Class::Server,
+        Class::NatHelp,
     ];
 
     fn iid(self) -> Guid {
@@ -424,6 +473,7 @@ impl Class {
             Class::Address => IID_ADDRESS,
             Class::Client => IID_CLIENT,
             Class::Server => IID_SERVER,
+            Class::NatHelp => nathelp::IID_NAT_HELP,
         }
     }
 
@@ -524,6 +574,23 @@ pub static CLASSES: &[com::Class] = &[
         dll: "DPNET.DLL",
         name: "DirectPlay8Server",
         create: create_server,
+    },
+];
+
+/// The NAT helpers' classes, which COM makes through their files
+/// (nathelp.rs). Their objects' methods are DPNET's.
+pub static NAT_CLASSES: &[com::Class] = &[
+    com::Class {
+        clsid: nathelp::CLSID_PAST,
+        dll: "DPNET.DLL",
+        name: "DirectPlayNATHelperPAST",
+        create: create_nat_helper,
+    },
+    com::Class {
+        clsid: nathelp::CLSID_UPNP,
+        dll: "DPNET.DLL",
+        name: "DirectPlayNATHelperUPnP",
+        create: create_nat_helper,
     },
 ];
 
@@ -801,6 +868,17 @@ fn create_server(cpu: &mut Cpu, iid: &Guid, out: u32) -> u32 {
     create(cpu, Class::Server, iid, out)
 }
 
+/// A NAT helper's object, for IUnknown and its two interfaces
+/// (`nathelp::has_interface`); E_NOINTERFACE, with NULL stored, for any
+/// other.
+fn create_nat_helper(cpu: &mut Cpu, iid: &Guid, out: u32) -> u32 {
+    if !nathelp::has_interface(iid) {
+        com::write_out(cpu, out, 0);
+        return E_NOINTERFACE;
+    }
+    create(cpu, Class::NatHelp, &com::IID_IUNKNOWN, out)
+}
+
 /// DirectPlay8Create(iid, out, outer): an object of the class whose
 /// interface `iid` is, as DirectX 8.1's DPNET.DLL exports it besides
 /// its classes. An IID of no class of DPNET's fails with
@@ -828,7 +906,16 @@ fn dll_can_unload_now(_: &mut Cpu, _: &[u32]) -> Option<u32> {
     Some(com::S_FALSE)
 }
 
+/// DPNET's classes alone: the NAT helpers' are their DLLs'.
 fn dll_get_class_object(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    if let Some(clsid) = args.first().and_then(|&at| Guid::read(cpu, at))
+        && nathelp::is_nat_class(&clsid)
+    {
+        if let Some(&out) = args.get(2) {
+            com::write_out(cpu, out, 0);
+        }
+        return Some(com::CLASS_E_CLASSNOTAVAILABLE);
+    }
     Some(super::ole32::dll_get_class_object(cpu, DLL.name, args))
 }
 
@@ -958,8 +1045,9 @@ mod tests {
             }
         }
         let lengths: Vec<usize> = VTABLES.iter().map(|v| v.methods.len()).collect();
-        // IUnknown's 3, then the interfaces' own 34, 9, 19, 19 and 31.
-        assert_eq!(lengths, [37, 12, 22, 22, 34]);
+        // IUnknown's 3, then the interfaces' own 34, 9, 19, 19, 31 and
+        // IDirectPlayNATHelp's 10.
+        assert_eq!(lengths, [37, 12, 22, 22, 34, 13]);
     }
 
     #[test]

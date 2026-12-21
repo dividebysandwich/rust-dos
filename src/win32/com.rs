@@ -198,6 +198,7 @@ pub static CLASSES: &[&[Class]] = &[
     super::msxml::CLASSES,
     super::shell32::URL_CLASSES,
     super::shdocvw::CLASSES,
+    super::dpnet::NAT_CLASSES,
 ];
 
 /// Whether a DLL that a setup registers as the server of `class` makes its

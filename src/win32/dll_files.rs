@@ -178,12 +178,11 @@ pub fn sync(bus: &mut Bus) {
             let resource = super::verdll::builtin16_version(def.file, version);
             (def.file.to_string(), builtin16::file(i, &resource).into())
         }));
-        files.extend(
-            wanted.3.iter().map(|&name| {
-                let file = super::directx_files::file(name, version);
-                (name.to_string(), file.into())
-            }),
-        );
+        let entries = super::ole32::nat_helper_entries(bus);
+        files.extend(wanted.3.iter().map(|&name| {
+            let file = super::directx_files::file(name, version, entries);
+            (name.to_string(), file.into())
+        }));
         files.extend(
             super::msacm32::codec_files::files(version)
                 .into_iter()

@@ -25,11 +25,9 @@
 //! loader makes D3DXOF.DLL from its built-in exports, including
 //! DirectXFileCreate.
 //!
-//! The NAT helpers come with DirectX 8.1: its redistributable for Windows
-//! 9x (DX81eng.exe) copies them to the system directory (directx.inf's
-//! file list, DefaultDestDir 11) and registers them (dxdllreg.inf).
-//! Windows 98 SE has neither with its own DirectX 6.1 and both once
-//! DirectX 9.0c is installed (fixtures/probe-dpnh-win98). IGI 2: Covert
+//! The NAT helpers come with DirectX 8.1. Windows 98 SE has neither with
+//! its own DirectX 6.1 or once DirectX 8.0a is installed, and both once
+//! DirectX 8.1 or 9.0c is (fixtures/probe-dpnh-win98). IGI 2: Covert
 //! Strike loads DPNHPAST.DLL at start, frees it without calling anything
 //! in it, and without the file said it needed DirectX 8.1 (#3895). The
 //! helpers are made as the D3DIM DLLs are, with the real ones' five
@@ -40,7 +38,7 @@
 use super::verdll;
 use super::version::WindowsVersion;
 use rust_dos_ne as ne;
-use rust_dos_pe::{self as pe, Builder};
+use rust_dos_pe::{self as pe, Builder, Imp};
 
 /// Where each 32-bit file wants to be loaded: where DirectX 6.1's
 /// D3DIM.DLL and DDHELP.EXE are, as Windows 98 SE has them, and DirectX
@@ -69,11 +67,10 @@ const NAT_HELPER_EXPORTS: [(&str, u16); 5] = [
     ("DllGetClassObject", 4),
     ("DllUnregisterServer", 5),
 ];
-/// What the real helpers' DirectPlayNATHelpCreate and DllGetClassObject
-/// return for an interface or class they don't have, E_NOINTERFACE and
-/// CLASS_E_CLASSNOTAVAILABLE.
-const E_NOINTERFACE: u32 = 0x8000_4002;
-const CLASS_E_CLASSNOTAVAILABLE: u32 = 0x8004_0111;
+/// Where OLE32 has the work of each of `NAT_HELPER_EXPORTS`, in its
+/// order, in the processes that load a helper now
+/// (`ole32::nat_helper_entries`).
+pub type NatEntries = [u32; 5];
 /// DirectX 8.1's file version, whose redistributable installs the NAT
 /// helpers.
 const DIRECTX_8_1: [u16; 4] = [4, 8, 1, 0];
@@ -98,8 +95,9 @@ pub fn names(windows: WindowsVersion) -> Vec<&'static str> {
     names
 }
 
-/// The file `name`, one of `names`, under `windows`.
-pub fn file(name: &str, windows: WindowsVersion) -> Vec<u8> {
+/// The file `name`, one of `names`, under `windows`. A NAT helper's
+/// functions go to OLE32's at `entries`.
+pub fn file(name: &str, windows: WindowsVersion, entries: NatEntries) -> Vec<u8> {
     match name {
         "D3DIM.DLL" => d3dim(name, D3DIM_BASE, windows),
         "D3DIM700.DLL" => d3dim(name, D3DIM700_BASE, windows),
@@ -111,7 +109,7 @@ pub fn file(name: &str, windows: WindowsVersion) -> Vec<u8> {
                 .iter()
                 .find(|&&(helper, _)| helper == name)
                 .unwrap_or_else(|| panic!("{name} isn't one of DirectX's files"));
-            nat_helper(name, base, windows)
+            nat_helper(name, base, windows, entries)
         }
     }
 }
@@ -122,48 +120,33 @@ fn d3dim(name: &str, base: u32, windows: WindowsVersion) -> Vec<u8> {
 }
 
 /// A NAT helper named `name` at `base`: a D3DIM DLL with the real
-/// helpers' five functions, by name and ordinal. The built-in Windows has
-/// no NAT helper objects, so each does what the real one does when it has
-/// none to give (fixtures/probe-dpnh-win98):
-///
-/// - DllRegisterServer and DllUnregisterServer return S_OK. DirectX 8.1's
-///   and 9.0c's setups register and unregister the helpers through
-///   ADVPACK (dxdllreg.inf's RegisterOCXs and UnregisterOCXs), which
-///   stops the install at a DLL that lacks the function. The real ones
-///   also write and delete the helper's CLSID and its
-///   DirectPlayNATHelp key; these write nothing, as the built-in
-///   registry lists no helpers, so COM and DirectPlay 8 never look for
-///   them here.
-/// - DllCanUnloadNow returns S_OK, as the real ones do with no objects
-///   alive.
-/// - DirectPlayNATHelpCreate(riid, ppv) returns E_NOINTERFACE and
-///   DllGetClassObject(rclsid, riid, ppv) CLASS_E_CLASSNOTAVAILABLE, with
-///   *ppv set to NULL, as the real ones do for GUID_NULL.
-fn nat_helper(name: &str, base: u32, windows: WindowsVersion) -> Vec<u8> {
-    // xor eax, eax; ret
-    let s_ok = vec![0x31, 0xC0, 0xC3];
-    let exports = NAT_HELPER_EXPORTS.map(|(function, ordinal)| {
-        let code = match function {
-            "DirectPlayNATHelpCreate" => fail_clearing_out(2, E_NOINTERFACE),
-            "DllGetClassObject" => fail_clearing_out(3, CLASS_E_CLASSNOTAVAILABLE),
-            _ => s_ok.clone(),
-        };
-        (function, ordinal, code)
-    });
+/// helpers' five functions, by name and ordinal, which import OLE32, as
+/// the real ones do. Each function passes its arguments to OLE32's at
+/// `entries`, with the helper's number (`nathelp::Helper`) before them,
+/// whose work is in dpnet/nathelp.rs.
+fn nat_helper(name: &str, base: u32, windows: WindowsVersion, entries: NatEntries) -> Vec<u8> {
+    let helper = NAT_HELPERS
+        .iter()
+        .position(|&(n, _)| n == name)
+        .expect("a NAT helper") as u8;
+    let exports = NAT_HELPER_EXPORTS
+        .iter()
+        .zip(entries)
+        .map(|(&(function, ordinal), entry)| (function, ordinal, pass_on(helper, entry)))
+        .collect::<Vec<_>>();
     dll_main_dll(name, base, windows, &exports)
 }
 
-/// A stdcall function of `args` arguments whose last is an out pointer:
-/// it stores NULL there unless the pointer is NULL, and returns `hr`.
-fn fail_clearing_out(args: u8, hr: u32) -> Vec<u8> {
-    // mov eax, [esp + 4 * args]; test eax, eax; jz past the store
-    let mut code = vec![0x8B, 0x44, 0x24, args * 4, 0x85, 0xC0, 0x74, 0x06];
-    // mov dword [eax], 0
-    code.extend_from_slice(&[0xC7, 0x00, 0x00, 0x00, 0x00, 0x00]);
-    // mov eax, hr; ret 4 * args
+/// A stdcall function that calls the stdcall function at `entry` with
+/// `helper` before its own arguments, which that one pops with its own,
+/// and returns what it returns.
+fn pass_on(helper: u8, entry: u32) -> Vec<u8> {
+    // pop eax: the return address; push helper; push eax
+    let mut code = vec![0x58, 0x6A, helper, 0x50];
+    // mov eax, entry; jmp eax
     code.push(0xB8);
-    code.extend_from_slice(&hr.to_le_bytes());
-    code.extend_from_slice(&[0xC2, args * 4, 0x00]);
+    code.extend_from_slice(&entry.to_le_bytes());
+    code.extend_from_slice(&[0xFF, 0xE0]);
     code
 }
 
@@ -196,6 +179,11 @@ fn dll_main_dll(
     );
     b.reloc(text + 1);
     b.entry(text);
+    if !exports.is_empty() {
+        // The functions call OLE32's, which an import of it puts in the
+        // process.
+        b.imports(&[("OLE32.DLL", &[Imp::Name("CoTaskMemAlloc")])]);
+    }
     for (&(function, ordinal, _), at) in exports.iter().zip(at) {
         b.export(Some(function), ordinal, text + at);
     }
@@ -273,12 +261,21 @@ mod tests {
     use super::*;
     use verdll::Resource;
 
+    /// Where the tests' NAT helpers find OLE32's functions.
+    const ENTRIES: NatEntries = [
+        0xBF91_0010,
+        0xBF91_0020,
+        0xBF91_0030,
+        0xBF91_0040,
+        0xBF91_0050,
+    ];
+
     /// The files, by name, as the system directory shows them under
     /// `windows`.
     fn files(windows: WindowsVersion) -> Vec<(String, Vec<u8>)> {
         names(windows)
             .into_iter()
-            .map(|name| (name.to_string(), file(name, windows)))
+            .map(|name| (name.to_string(), file(name, windows, ENTRIES)))
             .collect()
     }
 
@@ -319,52 +316,54 @@ mod tests {
     }
 
     /// The NAT helpers export the real ones' five functions at their
-    /// ordinals (fixtures/probe-dpnh-win98): the three that take no
-    /// arguments as `xor eax, eax; ret`, so that ADVPACK's RegisterOCXs
-    /// and UnregisterOCXs in DirectX's setups find them, and the two that
-    /// hand out objects as failures that clear the out pointer. The D3DIM
-    /// DLLs export nothing.
+    /// ordinals (fixtures/probe-dpnh-win98), each passing its call on to
+    /// OLE32's function for it with the helper's number, and import
+    /// OLE32, which puts it in the process. The D3DIM DLLs export and
+    /// import nothing.
     #[test]
     fn the_nat_helpers_export_what_the_real_ones_do() {
         for (name, file) in files(WindowsVersion::Win98Se) {
             if !name.ends_with(".DLL") || name == "DDRAW16.DLL" {
                 continue;
             }
-            let exports = pe::Image::load(&file).unwrap().exports().unwrap();
+            let image = pe::Image::load(&file).unwrap();
+            let exports = image.exports().unwrap();
+            let imports = image.imports().unwrap();
             if !is_nat_helper(&name) {
                 assert!(exports.is_none(), "{name}");
+                assert!(imports.is_empty(), "{name}");
                 continue;
             }
+            assert_eq!(imports.len(), 1, "{name}");
+            assert_eq!(imports[0].name, "OLE32.DLL", "{name}");
+            let helper = NAT_HELPERS.iter().position(|&(n, _)| n == name).unwrap() as u8;
             let exports = exports.unwrap();
             assert_eq!(exports.exports.len(), 5, "{name}");
-            for (function, ordinal) in NAT_HELPER_EXPORTS {
+            for ((function, ordinal), entry) in NAT_HELPER_EXPORTS.into_iter().zip(ENTRIES) {
                 let export = exports.by_name(function).unwrap();
                 assert_eq!(export.ordinal, ordinal, "{name} {function}");
                 let pe::ExportTarget::Rva(rva) = export.target else {
                     panic!("{name} forwards {function}");
                 };
                 let rva = rva as usize;
-                let wanted = match function {
-                    "DirectPlayNATHelpCreate" => fail_clearing_out(2, 0x8000_4002),
-                    "DllGetClassObject" => fail_clearing_out(3, 0x8004_0111),
-                    _ => vec![0x31, 0xC0, 0xC3],
-                };
+                let wanted = pass_on(helper, entry);
                 assert_eq!(file[rva..rva + wanted.len()], wanted, "{name} {function}");
             }
         }
     }
 
-    /// The failures read the out pointer from the last argument, skip the
-    /// store when it is NULL, and pop their arguments.
+    /// A function passed on puts the helper's number under the return
+    /// address, so the stdcall function at the entry pops it with the
+    /// caller's arguments, and jumps there.
     #[test]
-    fn the_failures_clear_the_out_pointer() {
-        let code = fail_clearing_out(3, 0x8004_0111);
-        assert_eq!(code[..4], [0x8B, 0x44, 0x24, 12]);
-        // The jump lands on `mov eax, hr`.
-        assert_eq!(code[6..8], [0x74, 6]);
-        assert_eq!(code[8 + 6], 0xB8);
-        assert_eq!(code[15..19], 0x8004_0111u32.to_le_bytes());
-        assert_eq!(code[19..], [0xC2, 12, 0]);
+    fn a_call_passed_on_gets_the_helper_first() {
+        let code = pass_on(1, 0xBF91_0040);
+        // pop eax; push 1; push eax
+        assert_eq!(code[..4], [0x58, 0x6A, 1, 0x50]);
+        // mov eax, entry; jmp eax
+        assert_eq!(code[4], 0xB8);
+        assert_eq!(code[5..9], 0xBF91_0040u32.to_le_bytes());
+        assert_eq!(code[9..], [0xFF, 0xE0]);
     }
 
     /// Each file has the type of the corresponding DirectX file and
