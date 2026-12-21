@@ -6983,6 +6983,7 @@ DialogOnCmdMsg
 CDC_dtor
 CWnd_GetDlgCtrlID
 CString_FindChar
+CDC_SelectObject
 
 MODULE KERNEL
 CallReturn16
