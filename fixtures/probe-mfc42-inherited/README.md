@@ -5,30 +5,32 @@ uses dialog classes in Flights and FrontUI. Their message maps point
 to the CSimsDialog map in SIMSUI through parent getters. The derived
 maps have no 0x0469 entry. CSimsDialog has one with signature 10.
 
-On the same portable install, adding only the original runtime
-4.21.7022 for comparison lets the game handle 0x0469. The first
-dialog positions and shows its window before SendMessage returns.
-For the second, SIMSUI checks and disables the owner before the
-dialog appears and paints. With the built-in runtime on the parent,
-both sends return immediately. The screen stays black after Escape.
-
 ## Windows 98 SE control
 
-The helper creates its own dialog with two maps above CDialog and
+The helper creates its own dialog with three maps above CDialog and
 uses the base WindowProc. It sends these messages in order.
 
 - The derived map handles 0x0468 and returns 71.
 - Only the parent handles 0x0469. Its handler receives the dialog
   pointer, 12 and 34, and returns 0x12345678.
-- Both maps have 0x046A. Only the derived handler runs and returns 91.
-- Neither map has WM_GETTEXT. The dialog returns its caption APP
-  and length 3.
+- Parent and derived maps have 0x046A. Only the derived handler runs
+  and returns 91.
+- Only the grandparent handles 0x046B and returns 117.
+- The parent handles WM_APP+3 with signature 23 as in the
+  [focus control](../probe-mfc42-focus-map/README.md). It receives
+  the CWnd wrapper for the OK button passed in wParam. The message
+  returns zero even though the method returns 71.
+- No helper map handles WM_GETTEXT. The dialog returns APP and
+  length 3.
+
+For a separate complete miss, the helper subclasses its own window
+with CWnd. Only its original window procedure handles 0x046C. It
+runs once and returns 0x24681357 after checking the window and both
+arguments.
 
 The transcript records the callback identities as well as the
 results. It comes from the system runtime 6.00.8447.0. Its path and
 XXH3-128 match the [runtime table](../probe-mfc42-container/README.md).
-The separate 4.21 game observation covers the inherited handler,
-not all four helper cases.
 
 Use PowerShell with the x86 Visual Studio 2022 tools from the checkout.
 Set $build to an empty private folder, $image to the Windows 98 SE

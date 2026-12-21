@@ -14,7 +14,7 @@ static DWORD fn(WORD n) {
   return p;
 }
 
-// Two ordinary ON_MESSAGE maps over CDialog. All messages and
+// Three ordinary ON_MESSAGE maps over CDialog. All messages and
 // handlers belong to this helper. The base getter returns the same
 // CDialog map a dynamically linked dialog imports.
 static DWORD __fastcall derived(DWORD *self,DWORD unused,DWORD w,DWORD l) {
@@ -34,7 +34,21 @@ static DWORD __fastcall hidden(DWORD *self,DWORD unused,DWORD w,DWORD l) {
   return 92;
 }
 
+static DWORD __fastcall grand(DWORD *self,DWORD unused,DWORD w,DWORD l) {
+  note(self==dlg && w==21 && l==83 ? "grand" : "grand args differ");
+  return 117;
+}
+static DWORD expected;
+static DWORD __fastcall gain(DWORD *self,DWORD unused,DWORD other) {
+  note(self==dlg && other==expected ? "focus" : "focus args differ");
+  return 71;
+}
+static DWORD grand_entries[][6]={
+  {WM_USER+107,0,0,0,10,(DWORD)grand},
+  {0}
+};
 static DWORD base_entries[][6]={
+  {WM_APP+3,0,0,0,23,(DWORD)gain},
   {WM_USER+105,0,0,0,10,(DWORD)inherited},
   {WM_USER+106,0,0,0,10,(DWORD)hidden},
   {0}
@@ -46,14 +60,65 @@ static DWORD derived_entries[][6]={
 };
 static DWORD dialog;
 static DWORD WINAPI dialog_map(void) { return dialog; }
-static DWORD base_map[]={ (DWORD)dialog_map, (DWORD)base_entries };
+static DWORD grand_map[]={ (DWORD)dialog_map, (DWORD)grand_entries };
+static DWORD WINAPI ancestor(void) { return (DWORD)grand_map; }
+static DWORD base_map[]={ (DWORD)ancestor, (DWORD)base_entries };
 static DWORD WINAPI parent_map(void) { return (DWORD)base_map; }
 static DWORD local_map[]={ (DWORD)parent_map, (DWORD)derived_entries };
 static DWORD __fastcall get_map(DWORD *self) { return (DWORD)local_map; }
 
+// A separate ordinary CWnd with a known original procedure.
+static DWORD wnd[64],vt[48],sentinel_calls;
+static DWORD window_map;
+static DWORD WINAPI wnd_base(void) { return window_map; }
+static DWORD empty[6],bare[]={ (DWORD)wnd_base,(DWORD)empty };
+static DWORD __fastcall get_bare(DWORD *self) { return (DWORD)bare; }
+static LRESULT CALLBACK original(HWND h,UINT m,WPARAM w,LPARAM l) {
+  if (m==WM_USER+108) {
+    sentinel_calls++;
+    return h==(HWND)wnd[8] && w==33 && l==95 ? 0x24681357 : 0;
+  }
+  return DefWindowProcA(h,m,w,l);
+}
+static void fallback(void) {
+  static WNDCLASSA wc;
+  DWORD ctor=fn(567),subclass=fn(6242),dtor=fn(818),attached,i,result;
+  char text[96];
+  HWND h;
+  wc.lpfnWndProc=original;
+  wc.hInstance=app;
+  wc.lpszClassName="InheritedTest";
+  window_map=fn(4275);
+  if (!RegisterClassA(&wc)) ExitProcess(8);
+  h=CreateWindowA(wc.lpszClassName,"Probe",WS_POPUP,0,0,64,64,0,0,app,0);
+  if (!h) ExitProcess(9);
+  __asm {
+    lea ecx,wnd
+    call ctor
+  }
+  for (i=0;i<48;i++) vt[i]=((DWORD *)wnd[0])[i];
+  vt[12]=(DWORD)get_bare;
+  wnd[0]=(DWORD)vt;
+  __asm {
+    push h
+    lea ecx,wnd
+    call subclass
+    mov attached,eax
+  }
+  if (!attached) ExitProcess(10);
+  result=SendMessageA(h,WM_USER+108,33,95);
+  wsprintfA(text,"original=%u result=%08X",sentinel_calls,result);
+  note(text);
+  DestroyWindow(h);
+  __asm {
+    lea ecx,wnd
+    call dtor
+  }
+}
+
 static DWORD __fastcall init(DWORD *self) {
   DWORD ctor=fn(324),create=fn(2086),dtor=fn(641),destroy=fn(2446);
-  DWORD before,after,i,created,a,b,c,d,closed;
+  DWORD before,after,i,created,a,b,c,d,closed,e,f;
   char text[160],caption[32];
   HWND h;
   if (self!=object) ExitProcess(4);
@@ -81,6 +146,12 @@ static DWORD __fastcall init(DWORD *self) {
   a=SendMessageA(h,WM_USER+104,7,23);
   b=SendMessageA(h,WM_USER+105,12,34);
   c=SendMessageA(h,WM_USER+106,16,47);
+  e=SendMessageA(h,WM_USER+107,21,83);
+  expected=((DWORD (WINAPI *)(HWND))fn(2864))(GetDlgItem(h,IDOK));
+  if (!expected) ExitProcess(11);
+  f=SendMessageA(h,WM_APP+3,(WPARAM)GetDlgItem(h,IDOK),0);
+  wsprintfA(text,"grand=%u focus=%u",e,f);
+  note(text);
   caption[0]=0;
   d=SendMessageA(h,WM_GETTEXT,sizeof(caption),(LPARAM)caption);
   wsprintfA(text,"derived=%u inherited=%08X shadow=%u caption=%u/%s",
@@ -95,6 +166,7 @@ static DWORD __fastcall init(DWORD *self) {
     mov after,esp
   }
   if (!closed || IsWindow(h) || before!=after) ExitProcess(7);
+  fallback();
   note("done");
   return FALSE;
 }

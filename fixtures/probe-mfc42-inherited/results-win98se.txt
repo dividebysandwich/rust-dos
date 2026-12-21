@@ -2,5 +2,9 @@ C:\WINDOWS\SYSTEM\MFC42.DLL
 derived
 inherited
 shadow
+grand
+focus
+grand=117 focus=0
 derived=71 inherited=12345678 shadow=91 caption=3/APP
+original=1 result=24681357
 done
