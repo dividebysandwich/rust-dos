@@ -107,10 +107,10 @@ is kept by the browser.
 ### `?zip=`
 
 `?zip=URL` makes the page download a `.zip` archive and copy its files
-to C: before DOS starts, all but the disk and CD images that its
-`rust-dos.conf` puts in drives ([images in the
-archive](#images-in-the-archive)). The browser fetches it, as it
-fetches anything else on the page:
+to C: before DOS starts, all but the disk and CD images that go in
+drives: those its `rust-dos.conf` names, or without that, its one disk
+or CD image ([images in the archive](#images-in-the-archive)). The
+browser fetches it, as it fetches anything else on the page:
 
 * A relative URL is resolved against the page's address. With the page
   at `https://example.com/dos/`, `?zip=games/PQ3.zip` downloads
@@ -276,10 +276,28 @@ is in. A drive that can't be mounted, such as a CUE sheet whose BIN
 file is missing, is left out with the error, and its files are copied
 to C:.
 
+An archive whose `rust-dos.conf` has no `[drives]` section, or that has
+no `rust-dos.conf`, gets its disk or CD image put in a drive this way
+too, picked as the program picks the image of an archive mounted with
+`D=game.zip`: its one CUE sheet (or GOG's `.ins`), else its one CloneCD
+`.ccd`, else its one image. A CD or hard disk image goes in the first
+free drive from D:, a floppy image in A: (B: if A: is taken), and a
+notice says which image went in which drive. In an archive that also has
+programs (`.exe`, `.com` or `.bat` files), such as a game's folder that
+carries its CD image, only images with an extension that game data
+doesn't use count: `.cue`, `.ins`, `.inst`, `.bdn`, `.ccd`, `.mds`,
+`.b5t`, `.b6t`, `.iso`, `.chd`, `.gog` and `.vhd`. A game's `.bin`,
+`.img` or `.dsk` data file stays a file on C:. An archive with several
+such images gets none mounted, and a warning that names them; a
+`[drives]` line then names the one to mount, or a list of discs that
+Ctrl+F4 steps through. A `[drives]` section, even an empty one, turns
+the automatic pick off, so an archive can keep its images as files on
+C:.
+
 ### Directories on the server
 
 The page can't mount a directory, on the web server or on your
 computer, as a drive: there are no host directories in a browser.
 Games come in as `.zip` archives, dropped files and folders (copied to
-C:), or disk and CD images: dropped, picked in *Drives*, or named in an
-archive's `[drives]`.
+C:), or disk and CD images: dropped, picked in *Drives*, or in an
+archive.
