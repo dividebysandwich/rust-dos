@@ -335,12 +335,14 @@ this way).
 
 An archive can carry its own settings: a `rust-dos.conf` at the
 archive's root, or in the one directory that holds all its files,
-applies for that visit too, and so does a file named with `?conf=URL`. Their `[autoexec]` commands run after the saved ones and
-before `C:\AUTOEXEC.BAT`, so `[autoexec]` lines `cd keen` and `keen1` in
-`keen.zip` let `?zip=games/keen.zip` start the game by itself. The
-saved settings come first, then these files in the order the address
-names them, then `?section.key=value`, each winning over the ones
-before. Their `[drives]` is ignored.
+applies for that visit too, and so does a file named with `?conf=URL`.
+The saved settings come first, then these files in the order the
+address names them, then `?section.key=value`, each winning over the
+ones before. Each file's `[autoexec]` commands run after the saved ones
+and before `C:\AUTOEXEC.BAT`, an archive's starting in its directory on
+C:, so a `keen.zip` with `keen1` in its `[autoexec]` starts the game
+with `?zip=games/keen.zip` alone. Their `[drives]` is ignored. See
+[web/README.md](web/README.md#settings-for-a-game).
 
 ## As a libretro core
 

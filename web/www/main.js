@@ -6,10 +6,11 @@
 // Page parameters: ?zip=URL copies an archive to C: at startup, and the
 // archive's own rust-dos.conf applies for the visit; ?conf=URL applies a
 // rust-dos.conf for the visit; ?run= types a command at the first prompt
-// (all three can be given more than once); ?persist=0 keeps C: in memory only; ?log sends the emulator's log to the
-// console; ?renderer=2d draws without WebGL 2, and so without the CRT
-// shaders. ?section.key=value sets a rust-dos.conf setting for this visit
-// only, for example ?emulator.cycles=3000&sound.sbtype=sb2.
+// (all three can be given more than once); ?persist=0 keeps C: in memory
+// only; ?log sends the emulator's log to the console; ?renderer=2d draws
+// without WebGL 2, and so without the CRT shaders. ?section.key=value sets
+// a rust-dos.conf setting for this visit only, for example
+// ?emulator.cycles=3000&sound.sbtype=sb2.
 
 import init, { Machine, shader_program } from './pkg/rust_dos_web.js';
 import { DiskStore } from './storage.js';
@@ -1936,15 +1937,16 @@ async function downloadZip(url) {
   }
 }
 
-/// Download the rust-dos.conf at `url` (?conf=): {from, text}, or null if
-/// it couldn't be loaded, which the page says.
+/// Download the rust-dos.conf at `url` (?conf=): {from, text, folder}, or
+/// null if it couldn't be loaded, which the page says. Its commands start
+/// in C:\.
 async function downloadConf(url) {
   try {
     const response = await fetch(url);
     if (!response.ok) {
       throw new Error(`${response.status} ${response.statusText}`);
     }
-    return { from: urlName(url, 'rust-dos.conf'), text: await response.text() };
+    return { from: urlName(url, 'rust-dos.conf'), text: await response.text(), folder: 'C:\\' };
   } catch (error) {
     toast(`${url} couldn't be loaded: ${error.message ?? error}`, 'warn');
     return null;
@@ -1953,13 +1955,15 @@ async function downloadConf(url) {
 
 /// The settings files of the archives and ?conf= files that `downloads`
 /// ({zip} or {conf}, in the page address's order) brought, as {from,
-/// text}, each to lay over the one before.
+/// text, folder}, each to lay over the one before. An archive's commands
+/// start in its directory on C:, as a game package's start in its root.
 function settingsFiles(downloads) {
   const files = [];
   for (const { zip, conf } of downloads) {
     const text = zip && archiveSettings(zip.files);
     if (text != null) {
-      files.push({ from: `${zip.name}'s rust-dos.conf`, text });
+      const top = Machine.dos_paths(zip.files.map((file) => file.path))[0].split('\\')[0];
+      files.push({ from: `${zip.name}'s rust-dos.conf`, text, folder: `C:\\${top}` });
     } else if (conf) {
       files.push(conf);
     }
@@ -2587,7 +2591,8 @@ async function start() {
   const files = settingsFiles(downloaded);
   const fromUrl = urlSettings();
   const overrides = [...files.map((file) => file.text), fromUrl.text];
-  machine = new Machine(remembered(CONFIG_KEY, DEFAULT_CONFIG), overrides);
+  const folders = files.map((file) => file.folder);
+  machine = new Machine(remembered(CONFIG_KEY, DEFAULT_CONFIG), overrides, folders);
   machine.set_games(remembered(GAMES_KEY, '{}'));
   setUpTouch();
   machine.set_muted(speaker.muted, false);

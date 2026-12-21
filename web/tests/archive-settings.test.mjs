@@ -28,20 +28,22 @@ test('a rust-dos.conf deeper in the archive is a file like any other', () => {
   assert.equal(archiveSettings([file('PQ3/PQ3.EXE')]), null);
 });
 
-test('settings files keep the order of the page address, archives without one left out', () => {
-  const settingsFiles = load('settingsFiles', { archiveSettings });
+test('settings files keep the address order, start in the archive directory, skip archives without one', () => {
+  // The DOS names of paths, as far as these tests need them.
+  const Machine = { dos_paths: (paths) => paths.map((path) => path.toUpperCase().replaceAll('/', '\\')) };
+  const settingsFiles = load('settingsFiles', { archiveSettings, Machine });
   const zip = (name, files) => ({ zip: { name, files } });
   const files = settingsFiles([
-    zip('PQ3.zip', [file('PQ3/rust-dos.conf', 'a')]),
+    zip('PQ3.zip', [file('Pq3/rust-dos.conf', 'a')]),
     { zip: null },
     zip('KEEN.zip', [file('KEEN/KEEN1.EXE')]),
-    { conf: { from: 'fast.conf', text: 'b' } },
+    { conf: { from: 'fast.conf', text: 'b', folder: 'C:\\' } },
     { conf: null },
     zip('DOOM.zip', [file('DOOM/RUST-DOS.CONF', 'c')]),
   ]);
   assert.deepEqual(JSON.parse(JSON.stringify(files)), [
-    { from: "PQ3.zip's rust-dos.conf", text: 'a' },
-    { from: 'fast.conf', text: 'b' },
-    { from: "DOOM.zip's rust-dos.conf", text: 'c' },
+    { from: "PQ3.zip's rust-dos.conf", text: 'a', folder: 'C:\\PQ3' },
+    { from: 'fast.conf', text: 'b', folder: 'C:\\' },
+    { from: "DOOM.zip's rust-dos.conf", text: 'c', folder: 'C:\\DOOM' },
   ]);
 });

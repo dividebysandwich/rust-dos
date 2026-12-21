@@ -147,17 +147,19 @@ once, and spaces are written `%20`:
 ```
 
 An archive can start its game by itself instead, with an `[autoexec]`
-section in its own `rust-dos.conf` (next section). With this in
-`PQ3.zip`, `?zip=games/PQ3.zip` is the whole address:
+section in its own `rust-dos.conf` (next section). Its commands start in
+the archive's directory on C: (`C:\PQ3`), so with this in `PQ3.zip`,
+`?zip=games/PQ3.zip` is the whole address:
 
 ```
 [autoexec]
-cd \PQ3
 pq3
 ```
 
-The commands start at `C:\`, and take the DOS name of the archive's
-directory, as `?run=` does.
+A link with `?run=`, or with `?zip=` or `?conf=` naming a file that has
+`[autoexec]` commands, runs those commands on your C: when it opens, as
+a program you start yourself could. Open such links only from sites you
+trust.
 
 ### Settings for a game
 
@@ -181,11 +183,23 @@ other files (`C:\PQ3\RUST-DOS.CONF`), where it does nothing.
 it with CORS).
 
 These files can have any section of
-[`rust-dos.conf`](../CONFIGURATION.md), `[autoexec]` included. Their
-commands run after the browser's own `[autoexec]` commands and before
-`C:\AUTOEXEC.BAT` and `?run=`. `[drives]` is ignored, since there are
-no host directories in a browser. The page shows a warning for each
-line it can't use, naming the file it is in.
+[`rust-dos.conf`](../CONFIGURATION.md), `[autoexec]` included. Each
+file's commands run after the browser's own `[autoexec]` commands and
+the files' before it, and before `C:\AUTOEXEC.BAT` and `?run=`. An
+archive's start in its directory on C: and a `?conf=` file's in `C:\`.
+A batch file run without `CALL` ends the commands of its own file only.
+`[drives]` is ignored, since there are no host directories in a
+browser. The page shows a warning for each line it can't use, naming
+the file it is in.
+
+This is the file a [game package](../GAME-PACKAGES.md#game-packages)
+has, and a package works as an archive here when its `[autoexec]` uses
+paths in the package without a drive (`CALL INSTALL.BAT`, `START`), or
+switches to C: with `C:` first. A package becomes C: in the program, and
+here it is the directory `C:\PQ3`, so a path such as `C:\START.EXE`
+misses it. Its `[drives]`, such as a CD image in the package, isn't
+mounted: insert the image in *Drives* instead. `EXIT` in its
+`[autoexec]` stops the machine before `?run=`.
 
 None of these is saved. Saving in the settings window or in *Config
 file* keeps the browser's own settings, without the archive's or the
