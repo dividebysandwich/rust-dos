@@ -500,6 +500,8 @@ static APIS: &[Api] = &[
     // command-map dispatch with CCmdTarget.
     api("DialogOnCmdMsg", 0, 4, on_cmd_msg),
     api("CDC_dtor", 640, 0, dc_dtor),
+    api("CWnd_GetDlgCtrlID", 3089, 0, dialog_control_id),
+    api("CString_FindChar", 2763, 1, string_find_char),
 ];
 
 // Between the dialog message maps and the graphics wrappers. The
@@ -1144,7 +1146,17 @@ fn control(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if item != 0 && hwnd(cpu, obj) == 0 {
         // Track attachments on the modal call. Applications can
         // inspect all the fields of the CWnd and CDialog objects.
-        let head = task::current_scratch(cpu, task::MFC42, |_, v| v == [MODAL, dlg])?;
+        let Some(head) = task::current_scratch(cpu, task::MFC42, |_, v| v == [MODAL, dlg])
+        else {
+            // A modeless control must stay mapped after Create returns.
+            // Use the ordinary window subclass and its WM_NCDESTROY
+            // cleanup. See fixtures/probe-mfc42-modeless.
+            let parent = created_node(cpu, window)?;
+            if get(cpu, parent + 4) == dlg {
+                attach_window(cpu, obj, item)?;
+            }
+            return Some(0);
+        };
         let node = msvcrt::heap_alloc(cpu, 12)?;
         let handler = address(cpu, "ControlProc");
         let old = user32::window::set_window_long(cpu, &[item, (-4i32) as u32, handler])?;
@@ -1369,6 +1381,13 @@ fn dialog_item(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let dlg = hwnd(cpu, cpu.ecx());
     let control = user32::dialog::get_dlg_item(cpu, &[dlg, args[0]])?;
     from_handle(cpu, control, WINDOWS)
+}
+
+// Ordinary HWND controls expose the current full ID, even after
+// GWL_ID changes. See fixtures/probe-mfc42-ctrl-id.
+fn dialog_control_id(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
+    let window = hwnd(cpu, cpu.ecx());
+    user32::dialog::get_dlg_ctrl_id(cpu, &[window])
 }
 
 // SetFocus returns the wrapper for the window that lost focus.
@@ -1940,6 +1959,24 @@ fn string_lower(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
     user32::text::char_lower_buff(cpu, &[data, len as u32])?;
     Some(obj)
 }
+// Find(char) skips double-byte characters but returns a byte offset.
+// On Windows 98 SE even NUL is absent from an empty CString.
+// See fixtures/probe-mfc42-find-char for the two runtime versions.
+fn string_find_char(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let data = get(cpu, cpu.ecx());
+    if get(cpu, data.wrapping_sub(8)) == 0 {
+        return Some(u32::MAX);
+    }
+    let needle = args[0] & 0xff;
+    let found = msvcrt::mbschr(cpu, &[data, needle])?;
+    // The CRT helper stops before a trailing lead byte. Both MFC
+    // versions reject that position when looking for NUL.
+    if found == 0 || (needle == 0 && cpu.bus.guest_read_8(found) != 0) {
+        return Some(u32::MAX);
+    }
+    Some(found - data)
+}
+
 fn string_find(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let data = get(cpu, cpu.ecx());
     let bytes = msvcrt::cstr(cpu, data)?;

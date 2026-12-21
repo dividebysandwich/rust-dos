@@ -2764,6 +2764,8 @@ DIW_EnumDevices
 DIDW_EnumObjects
 DIDW_GetObjectInfo
 DIDW_GetDeviceInfo
+DllRegisterServer
+DllUnregisterServer
 
 DLL WINMM.DLL
 timeGetTime
@@ -3173,6 +3175,8 @@ IDirectPlayLobbyX_ConnectEx
 IDirectPlayLobbyX_RegisterApplication
 IDirectPlayLobbyX_UnregisterApplication
 IDirectPlayLobbyX_WaitForConnectionSettings
+DllRegisterServer
+DllUnregisterServer
 
 DLL SHELL32.DLL
 ShellExecuteA
@@ -6983,6 +6987,8 @@ CDialog_Create
 ModelessProc
 DialogOnCmdMsg
 CDC_dtor
+CWnd_GetDlgCtrlID
+CString_FindChar
 
 MODULE KERNEL
 CallReturn16

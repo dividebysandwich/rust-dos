@@ -425,16 +425,12 @@ The results that aren't clean, and why:
   as there are no pixel shaders, and `volume.c:146` as there are no
   volume textures. `texture.c:116`: a cube texture in the scratch pool
   should be made without D3DPTEXTURECAPS_CUBEMAP, and none are.
-- d3d8 `device.c:1612`, `1749` and `1764`: the focus is USER32's one
-  for all threads, where Windows keeps one for each thread's input,
-  so a window another thread activates takes it from the test's
-  thread. `1629`: a full-screen device's focus window doesn't get
-  WM_SETFOCUS, as DirectDraw's exclusive mode doesn't set the focus.
-  The test then does not end: the thread that made the dummy window
-  destroys it, USER32 activates the test's window with a message sent
-  to the main thread, and that thread is waiting for the other to
-  end. Its summary is missing for that reason; its checks before
-  the end are in the results.
+- d3d8 `device.c:1625` skips: the test makes a full-screen device with
+  an A8R8G8B8 back buffer, which rust-dos's Voodoo3 refuses, as
+  Windows 98 SE's D3D8.DLL on a Voodoo3 has no 32-bit mode and refuses
+  a full-screen X8R8G8B8 device (`fixtures/probe-d3d8-rt-texture`; an
+  A8R8G8B8 one wasn't asked). The test's later checks of the focus and
+  the window messages don't run.
 - d3d8 `visual.c`: as with ddraw's, the 3D engine draws 16-bit color.
   `888` and `896` blend to 0xBD4100 where the test wants 0xBF4000
   within 1, and `1411` to `1415` want colors within 1 of 0x002B7F and
