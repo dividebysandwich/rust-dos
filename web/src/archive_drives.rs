@@ -25,12 +25,21 @@
 //! D:, a floppy image in A: or B:, a hard disk image in the first free
 //! drive from D:. A `[drives]` section, even an empty one, says which
 //! drives the archive wants, so it turns this off.
+//!
+//! A package's `automount` folder (GAME-PACKAGES.md) is read as the
+//! program reads it (`automount::scan`): its drives go on the letters
+//! that `[drives]` leaves free, with their lists of discs and labels,
+//! and an archive with one doesn't get the automatic pick either, which
+//! never looks in the folder. The folder's C: (`c.vhd`) goes in the
+//! first free drive from D:, since C: is the page's own disk. Its
+//! folders go to C: with the other files, as `[drives]` folders do.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::{self, Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
+use rust_dos::automount;
 use rust_dos::cdrom::image::track_files;
 use rust_dos::config;
 use rust_dos::cpu::Cpu;
@@ -310,6 +319,9 @@ pub struct ArchiveDrives {
     lines: BTreeMap<u8, String>,
     /// The image picked to mount without `[drives]` (`auto_image`).
     auto: Option<PathBuf>,
+    /// Whether the archive's `automount` folder has drives, which `mount`
+    /// reads once their files are there.
+    automount: bool,
     /// The `[drives]` lines that can't be used, as the page shows them,
     /// and what kept the automatic pick from mounting an image (these
     /// don't start with `[drives]`).
@@ -407,9 +419,33 @@ impl ArchiveDrives {
             }
             specs.push(spec);
         }
+        // The automount folder's drives, by their names: `mount` reads the
+        // folder again with the sheets' contents, which tell a disc's
+        // tracks from discs of their own.
+        let mut automount = false;
+        if let Some((folder, entries)) = automount::entries(&root) {
+            for entry in entries.iter().filter(|e| automount::is_drive_name(&e.name, e.is_dir)) {
+                automount = true;
+                let image = format!("{folder}/{}", entry.name).to_ascii_lowercase();
+                if entry.is_dir {
+                    warnings.push(format!(
+                        "{folder}/{} is a folder; only disk and CD images in the archive can \
+                         be mounted, so its files are copied to C:",
+                        entry.name
+                    ));
+                    continue;
+                }
+                for (i, path) in paths.iter().enumerate() {
+                    if automount_needs(&image, &path.to_ascii_lowercase()) {
+                        wanted.insert(i);
+                    }
+                }
+            }
+        }
         let mut auto = None;
-        if !has_drives_section(text) {
-            match auto_image(paths) {
+        if !has_drives_section(text) && !automount {
+            let outside: Vec<String> = paths.iter().filter(|p| !in_automount(p)).cloned().collect();
+            match auto_image(&outside) {
                 Ok(Some(image)) => {
                     let image = spelled(&files, &root, &root.join(&image));
                     let image_key = key(&image);
@@ -442,6 +478,7 @@ impl ArchiveDrives {
             specs,
             lines,
             auto,
+            automount,
             warnings,
             drives: Vec::new(),
         };
@@ -513,6 +550,9 @@ impl ArchiveDrives {
                 }
             }
         }
+        if std::mem::take(&mut self.automount) {
+            self.mount_automount(cpu, held, dirs, &mut mounted, &mut taken);
+        }
         if let Some(image) = self.auto.take() {
             let name = self.shown(&image).unwrap_or_default();
             match self.mount_auto(cpu, &image) {
@@ -542,6 +582,104 @@ impl ArchiveDrives {
             .map(|file| file.name.clone())
             .collect();
         (mounted, names)
+    }
+
+    /// Mount the drives of the archive's automount folder, as the program
+    /// arranges them (`import::dosbox::arrange`): on the letters that no
+    /// `[drives]` line names, and its C: in the first free drive from D:.
+    /// `held` and `dirs` are `mount`'s. Adds to `mounted` and `taken` as
+    /// `mount` does.
+    fn mount_automount(
+        &mut self,
+        cpu: &mut Cpu,
+        held: &BTreeSet<u8>,
+        dirs: &BTreeSet<u8>,
+        mounted: &mut Vec<String>,
+        taken: &mut BTreeSet<String>,
+    ) {
+        let scan = automount::scan(self.layer.root());
+        self.warnings.extend(scan.warnings.iter().cloned());
+        let mut drives: Vec<automount::Mount> = scan
+            .mounts
+            .into_iter()
+            // Its folders, which `plan` told of, aren't in the layer.
+            .filter(|m| hostfs::is_file(&m.paths[0]))
+            .collect();
+        // C: last, so that it takes a letter that the others leave free.
+        drives.sort_by_key(|m| m.drive == DRIVE_C);
+        let wanted: BTreeSet<u8> = drives.iter().map(|m| m.drive).collect();
+        for mount in drives {
+            let name = self.shown(&mount.paths[0]).unwrap_or_default();
+            let mut spec = mount.spec();
+            if let Some(line) = self.lines.get(&spec.drive) {
+                self.warnings.push(format!(
+                    "{name} is left out: rust-dos.conf's [drives] mounts {} itself ({line})",
+                    drive_name(spec.drive)
+                ));
+                continue;
+            }
+            if spec.drive == DRIVE_C {
+                let disk = &cpu.bus.disk;
+                let free = (DRIVE_D..DRIVE_Z).find(|&d| {
+                    !disk.is_mounted(d)
+                        && !held.contains(&d)
+                        && !dirs.contains(&d)
+                        && !wanted.contains(&d)
+                        && !self.lines.contains_key(&d)
+                });
+                let Some(free) = free else {
+                    self.warnings.push(format!(
+                        "{name} is left out: C: is the page's own disk, and drives D: to Y: \
+                         are all taken"
+                    ));
+                    continue;
+                };
+                self.warnings.push(format!(
+                    "{name} is in drive {} because C: is the page's own disk, which the \
+                     archive's other files are copied to",
+                    drive_name(free)
+                ));
+                spec.drive = free;
+            }
+            let letter = drive_name(spec.drive);
+            if held.contains(&spec.drive) {
+                self.warnings.push(format!(
+                    "{name} is left out: an earlier archive's image is in drive {letter}"
+                ));
+                continue;
+            }
+            if dirs.contains(&spec.drive) {
+                self.warnings.push(format!(
+                    "{name} is left out: a directory on the server (?dir=) is drive {letter}"
+                ));
+                continue;
+            }
+            match cpu.bus.mount_drive(spec.drive, &spec.path, spec.opts, true) {
+                Ok(_) => {
+                    let message = match mount.paths.len() {
+                        1 => format!("{name} from {} is in drive {letter}", self.name),
+                        n => format!(
+                            "{name} and {} more from {} are in drive {letter}; Ctrl+F4 \
+                             changes the disk",
+                            n - 1,
+                            self.name
+                        ),
+                    };
+                    mounted.push(message);
+                    for image in &mount.paths {
+                        taken.insert(key(image));
+                        taken.extend(track_files(image).iter().map(|file| key(file)));
+                    }
+                    self.drives.push(spec.drive);
+                }
+                Err(e) => {
+                    let e = e.replace(&*self.layer.root().to_string_lossy(), "");
+                    self.warnings.push(format!(
+                        "{name} couldn't be mounted, so it is copied to C: ({e})"
+                    ));
+                }
+            }
+        }
     }
 
     /// Mount the image `image` that `auto_image` picked, in the drive for
@@ -605,6 +743,27 @@ fn may_need(image: &str, path: &str) -> bool {
         .is_some_and(|e| SHEETS.iter().any(|s| e.eq_ignore_ascii_case(s)));
     let below = folder.is_empty() || path.starts_with(&format!("{folder}/"));
     path == image || (path_folder == folder && stem(path_name) == stem(name)) || (sheet && below)
+}
+
+/// Whether the automount folder's image `image` may need the archive's
+/// file `path` (both keys, as `may_need` takes them). A sheet there names
+/// its tracks without folders, so it needs the files at the folder's top,
+/// but not the systems for `os=` beside it, which can be large.
+fn automount_needs(image: &str, path: &str) -> bool {
+    let (folder, _) = image.rsplit_once('/').unwrap_or(("", image));
+    let at_top = path
+        .strip_prefix(&format!("{folder}/"))
+        .is_some_and(|name| !name.contains('/'));
+    let system = Path::new(path)
+        .extension()
+        .is_some_and(|e| ["vhd", "dosz", "zip", "7z"].iter().any(|s| e.eq_ignore_ascii_case(s)));
+    path == image || (may_need(image, path) && at_top && !system)
+}
+
+/// Whether `path`, from the archive's top, is in its automount folder.
+fn in_automount(path: &str) -> bool {
+    path.split_once('/')
+        .is_some_and(|(top, _)| top.eq_ignore_ascii_case(automount::FOLDER))
 }
 
 /// The image to mount of an archive with the files `paths` whose
