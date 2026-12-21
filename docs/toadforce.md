@@ -134,9 +134,9 @@ the same values from the same inputs.
    cards of 2000 to 2002 reported, because games size their data from
    them. Where a game can't see the difference (operations accepted,
    internal precision), the card does the complete thing.
-7. **The host's GPU is the path games run on.** The card is designed
-   for the OpenGL renderer's speed first, and the software renderer
-   pays for it where the two pull apart. Three things follow:
+7. **The host's GPU is the path games run on.** What the card defines
+   is designed for the OpenGL renderer's speed first, and the software
+   renderer pays for it where the two pull apart. Three things follow:
    - Whatever the card defines, an OpenGL 3.2 GPU can do in its own
      pipeline. A definition that would make the renderer read a target
      back during a frame, or do on the processor what a shader can do,
@@ -154,16 +154,18 @@ the same values from the same inputs.
    The software renderer is the definition, the test reference and the
    fallback. It is several times slower than a GPU, and too slow for
    some games at their usual resolutions. No feature of the card is held
-   back or bent to make it faster. Its own speed still matters as much
-   as the OpenGL renderer's. Every `--deterministic` run draws with it:
-   each pull request's validation, each regression check
-   (`docs/comparing-builds.md`) and each committed plan played on the
-   ToadForce, usually on main and on the branch. Its speed sets how long
-   those checks take and how long they hold the processors that other
-   builds and runs share. It is also what players get in the web build
-   and on hosts without desktop OpenGL 3.2. Speed work on it is welcome
-   for its own sake (#4877), as long as its pixels stay exactly what
-   they were.
+   back or bent to make it faster. Within the card as defined, its own
+   speed matters as much as the OpenGL renderer's. Every
+   `--deterministic` run draws with it, unless
+   `RUST_DOS_TOADFORCE_GL_DETERMINISTIC=1` is set: the deterministic
+   comparisons of pull requests whose program runs on the ToadForce,
+   the regression checks that include one (`docs/comparing-builds.md`)
+   and each committed plan's `toadforce` setup, usually on main and on
+   the branch. Its speed sets how long those checks take and how long
+   they hold the processors that other builds and runs share. It is
+   also what players get in the web build and on hosts without desktop
+   OpenGL 3.2. Speed work on it is welcome for its own sake (#4877), as
+   long as its pixels stay exactly what they were.
 
 ## The card
 
@@ -915,11 +917,12 @@ threads on interleaved rows, so the picture doesn't depend on the thread
 count. It is what `--deterministic`, the tests, the web build, and hosts
 without OpenGL 3.2 use.
 
-It is slow next to a GPU, and the design accepts that (rule 7). Each
-pixel runs up to eight stages and four texture samples on the processor,
-with transform and lighting for every vertex before it, on threads the
-emulated machine also needs. The aim is a 640x480 game with one or two
-textures playable on it. A game at 1024x768 with four textures, or one
+It is slow next to a GPU, and the card's definition accepts that (rule
+7), but speed work on it is still wanted: every deterministic check on
+the ToadForce waits for it. Each pixel runs up to eight stages and four
+texture samples on the processor, with transform and lighting for every
+vertex before it, on threads the emulated machine also needs. The aim
+is at least a 640x480 game with one or two textures playable on it. A game at 1024x768 with four textures, or one
 that leans on hardware T&L for its vertex counts, doesn't reach full
 speed, and a user with such a game needs a host with OpenGL 3.2.
 
