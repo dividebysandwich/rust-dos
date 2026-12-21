@@ -8,7 +8,8 @@
 //! stored zip file is read from the archive as it is wanted; a compressed
 //! one is decompressed whole the first time it is opened, and a 7z file
 //! with the others of its block. They are kept for when they are opened
-//! again, up to `CACHE_BYTES`.
+//! again, up to `CACHE_BYTES`; the files decompressed last stay, however
+//! big, so a solid block is decoded once for all its files.
 //!
 //! A .dosz can name the archive it goes over with an empty
 //! `<parent>.parent` file: the drive has the parent's files under its own.
@@ -70,11 +71,20 @@ enum Format {
 }
 
 /// The files decompressed, the last used last.
-#[derive(Default)]
 struct Cache {
     files: HashMap<usize, Arc<Vec<u8>>>,
     order: VecDeque<usize>,
     bytes: usize,
+    /// How many bytes it keeps: `CACHE_BYTES`, less in tests.
+    limit: usize,
+    /// How many times a zip file or a 7z block was decompressed.
+    decodes: usize,
+}
+
+impl Default for Cache {
+    fn default() -> Self {
+        Cache { files: HashMap::new(), order: VecDeque::new(), bytes: 0, limit: CACHE_BYTES, decodes: 0 }
+    }
 }
 
 impl Cache {
@@ -85,15 +95,24 @@ impl Cache {
         Some(data)
     }
 
-    fn put(&mut self, key: usize, data: Arc<Vec<u8>>) {
-        if let Some(old) = self.files.insert(key, data.clone()) {
-            self.bytes -= old.len();
-            self.order.retain(|&k| k != key);
+    /// Keep the files just decompressed together (a zip file, or a 7z
+    /// block's files), the last one given as the last used. They all
+    /// stay, however big: the other files of a solid block over the limit
+    /// would otherwise be dropped as they are put, and each decoded with
+    /// the whole block again when it is opened. A CD image's CUE sheet
+    /// and its tracks, or an MDS and its MDF, are opened one after the
+    /// other.
+    fn put(&mut self, decoded: Vec<(usize, Arc<Vec<u8>>)>) {
+        let kept = decoded.len();
+        for (key, data) in decoded {
+            if let Some(old) = self.files.insert(key, data.clone()) {
+                self.bytes -= old.len();
+                self.order.retain(|&k| k != key);
+            }
+            self.bytes += data.len();
+            self.order.push_back(key);
         }
-        self.bytes += data.len();
-        self.order.push_back(key);
-        // The one just put stays, however big.
-        while self.bytes > CACHE_BYTES && self.order.len() > 1 {
+        while self.bytes > self.limit && self.order.len() > kept {
             let oldest = self.order.pop_front().expect("files in the cache");
             if let Some(old) = self.files.remove(&oldest) {
                 self.bytes -= old.len();
@@ -267,24 +286,29 @@ impl Archive {
         match (&self.format, data) {
             (Format::Zip(entries), Data::Zip(i)) => {
                 let contents = Arc::new(zip::read(&mut file, &entries[i]).map_err(error)?);
-                self.cache.borrow_mut().put(i, contents.clone());
+                let mut cache = self.cache.borrow_mut();
+                cache.decodes += 1;
+                cache.put(vec![(i, contents.clone())]);
                 Ok(contents)
             }
             #[cfg(feature = "sevenz")]
             (Format::SevenZ(archive), Data::SevenZ(i, block)) => {
-                let mut wanted = None;
+                let mut decoded: Vec<(usize, Arc<Vec<u8>>)> = archive
+                    .read_block(&mut file, block)
+                    .map_err(error)?
+                    .into_iter()
+                    .map(|(at, contents)| (at, Arc::new(contents)))
+                    .collect();
+                // The one wanted is the last used.
+                let at = decoded.iter().position(|(at, _)| *at == i);
+                let at = at.ok_or_else(|| error("a file missing from its block".to_string()))?;
+                let wanted = decoded.remove(at);
+                let contents = wanted.1.clone();
+                decoded.push(wanted);
                 let mut cache = self.cache.borrow_mut();
-                for (at, contents) in archive.read_block(&mut file, block).map_err(error)? {
-                    let contents = Arc::new(contents);
-                    if at == i {
-                        wanted = Some(contents);
-                    } else {
-                        cache.put(at, contents);
-                    }
-                }
-                let wanted = wanted.ok_or_else(|| error("a file missing from its block".to_string()))?;
-                cache.put(i, wanted.clone());
-                Ok(wanted)
+                cache.decodes += 1;
+                cache.put(decoded);
+                Ok(contents)
             }
             _ => Err(error("the wrong kind of entry".to_string())),
         }
@@ -1034,5 +1058,30 @@ mod tests {
         assert_eq!(read(&archive, "SUB/B.TXT"), vec![9; 3000]);
         assert_eq!(read(&archive, "A.TXT"), b"first");
         assert_eq!(archive.cache.borrow().files.len(), 2, "the block's files are kept together");
+    }
+
+    /// A solid block bigger than the cache, as a CD image's CUE sheet and
+    /// tracks or an MDS and its MDF make, is decoded once, however its
+    /// files are opened after it. They were put one at a time, each
+    /// dropping the one before, and each was decoded with the whole block
+    /// again when it was opened: five times for an eight-track CD.
+    #[cfg(feature = "sevenz")]
+    #[test]
+    fn a_solid_block_over_the_cache_is_decoded_once() {
+        let tracks: Vec<(String, Vec<u8>)> = (1..=4).map(|n| (format!("GAME/TRACK{n}.BIN"), vec![n as u8; 3000])).collect();
+        let mut files: Vec<(&str, &[u8])> = vec![("GAME/GAME.CUE", b"FILE")];
+        files.extend(tracks.iter().map(|(name, data)| (name.as_str(), data.as_slice())));
+        let path = scratch("7z_solid", "game.7z", &sevenz::tests::sevenz(&files));
+        let archive = Archive::open(&path, false).unwrap();
+        archive.cache.borrow_mut().limit = 4000;
+        assert_eq!(read(&archive, "GAME.CUE"), b"FILE");
+        for n in 1..=4u8 {
+            assert_eq!(read(&archive, &format!("TRACK{n}.BIN")), vec![n; 3000]);
+        }
+        assert_eq!(archive.cache.borrow().decodes, 1, "the block was decoded again");
+        // Files decoded later make room by dropping the old block's.
+        let mut cache = archive.cache.borrow_mut();
+        cache.put(vec![(99, Arc::new(vec![7; 3000]))]);
+        assert!(cache.bytes <= 4000, "{} bytes kept", cache.bytes);
     }
 }
