@@ -16,7 +16,7 @@
 import init, { Machine, shader_program } from './pkg/rust_dos_web.js';
 import { DiskStore } from './storage.js';
 import { archiveSettings, filesLeft, pathsFromTop, unzip } from './zip.js';
-import { planZipCopy } from './zipcopy.js';
+import { planZipCopy, stableDosPaths } from './zipcopy.js';
 
 const DRIVE_A = 0;
 const DRIVE_C = 2;
@@ -1766,6 +1766,11 @@ const unsavedZip = new Map();
 let firstZipCopy = null;
 let saving = null;
 let saveFailed = false;
+/// DOS has started, and a program has written C: since then. The new C:
+/// that setUpC formats and saves before boot counts for neither, even
+/// when its save fails and is tried again after boot.
+let booted = false;
+let wroteSinceBoot = false;
 /// Erase C: is on its way: nothing more is saved.
 let erasing = false;
 
@@ -1777,6 +1782,7 @@ async function saveC() {
   try {
     for (const index of machine.written_chunks(DRIVE_C)) {
       unsaved.add(index);
+      wroteSinceBoot ||= booted;
     }
   } catch {
     return;
@@ -1801,6 +1807,11 @@ async function saveC() {
           toast('C: is being saved again.');
         }
         saveFailed = false;
+        // A program that wrote C:, such as a game installed from a CD
+        // image, has put files there as much as a copy from the page has.
+        if (wroteSinceBoot) {
+          askToKeepC();
+        }
       },
       (error) => {
         for (const index of indices) {
@@ -1824,11 +1835,29 @@ async function saveC() {
 }
 
 let askedToKeep = false;
+/// The ask waits for the page to leave full screen or free the mouse.
+let askWaiting = false;
 
 /// Ask the browser not to clear its storage of C: when it runs short of
-/// room, once files were put there.
+/// room, once files were put there: by the page, or by a program once
+/// DOS has started.
 function askToKeepC() {
   if (store && !askedToKeep && navigator.storage?.persist) {
+    // Some browsers ask the user, and a prompt over a game in full screen
+    // or with the mouse captured would take it away from the game: ask
+    // once the page has left both.
+    if (document.fullscreenElement || document.pointerLockElement) {
+      if (!askWaiting) {
+        askWaiting = true;
+        const again = () => {
+          askWaiting = false;
+          askToKeepC();
+        };
+        document.addEventListener('fullscreenchange', again, { once: true });
+        document.addEventListener('pointerlockchange', again, { once: true });
+      }
+      return;
+    }
     askedToKeep = true;
     navigator.storage.persist().catch(() => {});
   }
@@ -2009,10 +2038,10 @@ function settingsFiles(downloads) {
 async function copyZipToC(url, files, taken = []) {
   // The DOS names come from all the files, so that leaving the drives'
   // images out doesn't change another file's.
-  const allNamed = Machine.dos_paths(files.map((file) => file.path));
-  const left = filesLeft(files, taken);
-  const named = left.map((i) => allNamed[i]);
-  files = left.map((i) => files[i]);
+  const all = files;
+  const allNamed = Machine.dos_paths(all.map((file) => file.path));
+  const left = filesLeft(all, taken);
+  files = left.map((i) => all[i]);
   let record = null;
   try {
     record = store && { ...(await store.zipRecord()), ...Object.fromEntries(unsavedZip) };
@@ -2021,13 +2050,27 @@ async function copyZipToC(url, files, taken = []) {
   }
   if (!record) {
     if (files.length) {
-      copyToC(files, named);
+      copyToC(files, left.map((i) => allNamed[i]));
     }
     return;
   }
   // A C: with no record when the page loaded gets every archive's files.
   firstZipCopy ??= Object.keys(record).length === 0;
-  // An archive can list a path twice; the last one is what a copy leaves.
+  // Files changed on C: keep their DOS names. An archive can list a path
+  // twice; the last one is what a copy leaves.
+  const stampOf = (path) => machine.file_stamp(path);
+  const stable = stableDosPaths(
+    all.map((file, i) => ({
+      long: file.path,
+      named: allNamed[i],
+      size: file.data.length,
+      time: file.time,
+      date: file.date,
+    })),
+    record,
+    stampOf,
+  );
+  const named = left.map((i) => stable[i]);
   const last = new Map(named.map((path, i) => [path, i]));
   const lastOnes = [...last.values()].sort((a, b) => a - b);
   files = lastOnes.map((i) => files[i]);
@@ -2035,13 +2078,14 @@ async function copyZipToC(url, files, taken = []) {
   const plan = planZipCopy(
     files.map((file, i) => ({
       path: paths[i],
+      long: file.path,
       size: file.data.length,
       time: file.time,
       date: file.date,
       crc: file.crc,
     })),
     record,
-    (path) => machine.file_stamp(path),
+    stampOf,
     firstZipCopy,
   );
   let entries = plan.entries;
@@ -2758,6 +2802,7 @@ async function start() {
     'Drop files, folders, .zip archives or disk images here to add them.',
   ];
   machine.boot(notes, params.getAll('run'));
+  booted = true;
   // ?game= launches a game profile once the startup commands have run.
   for (const game of params.getAll('game')) {
     try {

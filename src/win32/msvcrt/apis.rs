@@ -759,4 +759,18 @@ pub static APIS: &[Api] = &[
         handler: stubs::never_a_trap,
     },
     cdecl("isleadbyte", 630, 1, string::isleadbyte),
+    // The deleting destructors of the standard streams' classes, which
+    // their vtables hold (iostream.rs), for MSVCIRT.DLL's forwarders.
+    thiscall(
+        "??_Eistream_withassign@@UAEPAXI@Z",
+        816,
+        1,
+        iostream::istream_withassign_delete,
+    ),
+    thiscall(
+        "??_Eostream_withassign@@UAEPAXI@Z",
+        817,
+        1,
+        iostream::ostream_withassign_delete,
+    ),
 ];
