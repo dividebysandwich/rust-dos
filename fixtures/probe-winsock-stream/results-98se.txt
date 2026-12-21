@@ -21,6 +21,10 @@ enable keepalive error 0
 query error 0
 value 8
 length 4
+disable keepalive error 0
+query error 0
+value 0
+length 4
 readable error 0
 readable bytes 0
 nonblocking 0

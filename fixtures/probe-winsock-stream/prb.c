@@ -37,6 +37,11 @@ static void idle(SOCKET s) {
                         (const char *)&enable, sizeof(enable));
     output("enable keepalive error", result ? WSAGetLastError() : 0);
     idle_option(s, SO_KEEPALIVE, sizeof(int));
+    enable = 0;
+    result = setsockopt(s, SOL_SOCKET, SO_KEEPALIVE,
+                        (const char *)&enable, sizeof(enable));
+    output("disable keepalive error", result ? WSAGetLastError() : 0);
+    idle_option(s, SO_KEEPALIVE, sizeof(int));
     result = ioctlsocket(s, FIONREAD, &count);
     output("readable error", result ? WSAGetLastError() : 0);
     output("readable bytes", count);
