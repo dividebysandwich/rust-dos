@@ -6,7 +6,7 @@ This probe uses a Direct3D HAL on Windows 98 SE with DirectX 6.1 and the
 driver and emulated board, not a measurement of a physical board.
 
 From the x86 Visual Studio developer prompt, build with `build.cmd`.
-The release tested here had XXH3-128 `12482fdc5a21bce0016f0e6759f3e9a9`.
+The release tested here had XXH3-128 `415ae55f888192a04108f420a4a8f5d6`.
 Use a fresh private copy of that installed system, with the working
 Direct3D HAL. From the repository root:
 
@@ -49,7 +49,8 @@ cases and #4873 for differences with linear filtering.
 The test draws textured strips on a 64 by 64 RGB565 surface with Z16.
 Each row reports the draw's HRESULT and the locked pixels at
 (16,16), (48,16), (16,48), (48,48), after allowing the card to settle.
-The 256-square A1R5G5B5 texture encodes the column in red and green.
+The 256-square A1R5G5B5 texture encodes the column in red and green
+in its upper half, and the row in its lower half.
 Read point samples as the high byte of the RGB565 pixel. Linear
 filtering also mixes neighboring columns.
 
@@ -80,6 +81,7 @@ filtering also mixes neighboring columns.
   in both unused inputs. `diffuseUnbound` unbinds that texture. Both
   read back 3186 and 9cd3 on the driver. Both read back 18e3 and
   5aeb on main. The unchanged untextured difference is #4893.
+  This checks visible colors only, not internal geometry cuts.
 - The `projected` and `projected128` strips use lit XYZ vertices. The
   projection matrix sets clip W to Z, with Z from 4 on the left to 1
   on the right. Their results match the pretransformed `varying` and
@@ -111,13 +113,12 @@ cross both viewport edges. Read the texture columns at 16 and 48:
 | Device1 execute buffer with COPY | 32, 96 | 64, 192 |
 | Device1 execute buffer with TRANSFORM | 51, 153 | untested |
 
-Only TRANSFORM uses lit XYZ vertices here, with the projection of
-`projected128`. The others supply screen coordinates. The results
-distinguish clipping at these viewport edges from keeping the strip's
-original extent. They do not measure the outer limit of the guard band
-or test TRANSFORMLIGHT. The code keeps the existing guard-band limits
-and uses the same clipping rule for transformed XYZ positions regardless
-of how their colors were computed.
+For the wide DECAL strip, indexed TL vertex buffers also give 32 and
+96. XYZ vertex buffers with prelit colors, vertex buffers processed
+with TRANSFORM and CLIP, and execute TRANSFORMLIGHT give 51 and 153.
+XYZ uses the projection of `projected128`. These comparisons distinguish
+the viewport cut on this strip. They do not measure the outer limit
+of the guard band.
 
 `depthW` draws a strip with RHW from 0.25 to 1, then another at 0.625
 that has a higher Z throughout. With W buffering, the second strip
@@ -126,3 +127,19 @@ wins on the left (401f) and the first on the right (d01f off, db1f on).
 to 2. The left sample is blue (001f), the right partly fogged (c81f
 off, d2ff on). The two sides distinguish varying card W from a
 constant W of one even when the texture itself is sampled affinely.
+
+## Texture rows and public counts
+
+With the inset viewport and point filtering, `insetV` varies V from 0.5
+to 1 down the strip. With perspective off, the driver samples rows 187
+and 238. Execute COPY gives 160 and 224. With W depth the second strip
+wins on top (a01f), the first below (ee3f). With table fog the samples
+are 001f and e5df. The same texture holds both gradients so these
+comparisons need no texture update.
+
+`outsideV` shifts the entire strip 80 pixels right. The driver returns
+E_NOTIMPL from GetStats before and after each draw. The script checks
+Rust-DOS's existing behavior separately. Both strips add two triangles
+and four vertices even though the second leaves the target blank.
+These are guest counters, independent of how many triangles the
+rasterizer receives.

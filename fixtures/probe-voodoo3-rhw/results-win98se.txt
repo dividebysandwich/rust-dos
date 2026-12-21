@@ -132,6 +132,10 @@ linear=1 persp=1 00000000
 linear=0 persp=0 00000000
   depthW 00000000 401f d01f 401f d01f
   tableFog 00000000 001f c81f 001f c81f
+  wideDecIndexedVB 00000000 201f 601f 201f 601f
+  wideDecLitVB 00000000 331f 991f 331f 991f
+  wideDecProcessedVB 00000000 331f 991f 331f 991f
+  wideDecTransformLight 00000000 331f 991f 331f 991f
   wideDecDraw 00000000 331f 991f 331f 991f
   wideDecExec 00000000 201f 601f 201f 601f
   wideDecIndexed 00000000 331f 991f 331f 991f
@@ -147,6 +151,10 @@ linear=0 persp=0 00000000
 linear=0 persp=1 00000000
   depthW 00000000 401f db1f 401f db1f
   tableFog 00000000 001f d2ff 001f d2ff
+  wideDecIndexedVB 00000000 5d3f b43f 5d3f b43f
+  wideDecLitVB 00000000 5d3f b43f 5d3f b43f
+  wideDecProcessedVB 00000000 5d3f b43f 5d3f b43f
+  wideDecTransformLight 00000000 5d3f b43f 5d3f b43f
   wideDecDraw 00000000 5d3f b43f 5d3f b43f
   wideDecExec 00000000 5d3f b43f 5d3f b43f
   wideDecIndexed 00000000 5d3f b43f 5d3f b43f
@@ -201,4 +209,20 @@ linear=0 persp=1 00000000
   insetYModIndexed 00000000 921f 921f ec3f ec3f
   insetYModNoClip 00000000 921f 921f ec3f ec3f
   insetYModVB 00000000 921f 921f ec3f ec3f
+linear=0 persp=0 00000000
+  insetV 00000000 bb1f bb1f ee3f ee3f
+stats 80004001 80004001 triangles 0 0 vertices 0 0
+  outsideV 00000000 8410 8410 8410 8410
+outside stats 80004001 triangles 0 vertices 0
+  insetVExec 00000000 a01f a01f e01f e01f
+  insetVDepth 00000000 a01f a01f ee3f ee3f
+  insetVFog 00000000 001f 001f e5df e5df
+linear=0 persp=1 00000000
+  insetV 00000000 c91f c91f f63f f63f
+stats 80004001 80004001 triangles 0 0 vertices 0 0
+  outsideV 00000000 8410 8410 8410 8410
+outside stats 80004001 triangles 0 vertices 0
+  insetVExec 00000000 c91f c91f f63f f63f
+  insetVDepth 00000000 a01f a01f f63f f63f
+  insetVFog 00000000 001f 001f eddf eddf
 done

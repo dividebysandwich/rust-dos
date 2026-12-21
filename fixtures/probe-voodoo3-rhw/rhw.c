@@ -122,7 +122,24 @@ static int inset;
 static int axis;
 static int route;
 static int wdepth;
+static int rows;
 static IDirect3D3 *api;
+
+static void wide(D3DLVERTEX *point)
+{
+    int i;
+    for (i = 0; i < 4; ++i) {
+        float z = (i & 1) ? 1.0f : 4.0f;
+        point[i].x = (i & 1) ? 3.0f : -z;
+        point[i].y = (i & 2) ? -z : z;
+        point[i].z = z;
+        point[i].dwReserved = 0;
+        point[i].color = 0xffffffff;
+        point[i].specular = 0xff000000;
+        point[i].tu = (float)(i & 1);
+        point[i].tv = 0.25f;
+    }
+}
 
 static HRESULT execute(struct target *t, const D3DTLVERTEX *v, DWORD p)
 {
@@ -161,21 +178,19 @@ static HRESULT execute(struct target *t, const D3DTLVERTEX *v, DWORD p)
     s->copy.bSize = sizeof s->pv;
     s->copy.wCount = 1;
     s->pv.dwFlags = D3DPROCESSVERTICES_COPY;
-    if (route == 5) {
+    if (route == 5 || route == 9) {
         /* Use the same projection as projected128. The execute buffer
            transforms lit vertices before drawing them. */
         D3DLVERTEX *point = (D3DLVERTEX *)s->vertices;
         s->pv.dwFlags = D3DPROCESSVERTICES_TRANSFORM;
-        for (i = 0; i < 4; ++i) {
-            float z = (i & 1) ? 1.0f : 4.0f;
-            point[i].x = (i & 1) ? 3.0f : -z;
-            point[i].y = (i & 2) ? -z : z;
-            point[i].z = z;
-            point[i].dwReserved = 0;
-            point[i].color = 0xffffffff;
-            point[i].specular = 0xff000000;
-            point[i].tu = (float)(i & 1);
-            point[i].tv = 0.25f;
+        wide(point);
+        if (route == 9) {
+            D3DVERTEX *normal = (D3DVERTEX *)s->vertices;
+            s->pv.dwFlags = D3DPROCESSVERTICES_TRANSFORMLIGHT;
+            for (i = 0; i < 4; ++i) {
+                normal[i].nx = normal[i].ny = 0;
+                normal[i].nz = -1;
+            }
         }
     }
     s->pv.dwCount = 4;
@@ -258,6 +273,13 @@ static void quad(struct target *t, float left, float right, int kind)
             v[i].rhw = side ? right : left;
         }
     }
+    if (rows) {
+        for (i = 0; i < 4; ++i) {
+            if (route == 10) v[i].sx += 80;
+            v[i].tv = 0.5f + v[i].tu * 0.5f;
+            v[i].tu = 0.25f;
+        }
+    }
     hr = IDirect3DViewport3_Clear2(t->viewport, 1, &r,
                                    D3DCLEAR_TARGET | D3DCLEAR_ZBUFFER,
                                    0xFF808080, 1.0f, 0);
@@ -269,24 +291,42 @@ static void quad(struct target *t, float left, float right, int kind)
     if (SUCCEEDED(hr)) {
         if (kind >= 12 && kind <= 15)
             hr = execute(t, v, kind & 1);
-        else if (route == 4) {
+        else if (route == 4 || (route >= 6 && route <= 8)) {
             IDirect3DVertexBuffer *vb = NULL;
             D3DVERTEXBUFFERDESC desc;
             D3DTLVERTEX *ptr;
             zero(&desc, sizeof desc);
             desc.dwSize = sizeof desc;
             desc.dwCaps = D3DVBCAPS_SYSTEMMEMORY;
-            desc.dwFVF = D3DFVF_TLVERTEX;
+            desc.dwFVF = route >= 7 ? D3DFVF_LVERTEX : D3DFVF_TLVERTEX;
             desc.dwNumVertices = 4;
             hr = IDirect3D3_CreateVertexBuffer(api, &desc, &vb, 0, NULL);
             if (SUCCEEDED(hr)) {
                 hr = IDirect3DVertexBuffer_Lock(vb, DDLOCK_WAIT,
                                                (void **)&ptr, NULL);
                 if (SUCCEEDED(hr)) {
-                    for (i = 0; i < 4; ++i) ptr[i] = v[i];
+                    if (route >= 7) wide((D3DLVERTEX *)ptr);
+                    else for (i = 0; i < 4; ++i) ptr[i] = v[i];
                     hr = IDirect3DVertexBuffer_Unlock(vb);
                 }
-                if (SUCCEEDED(hr))
+                if (SUCCEEDED(hr) && route == 6) {
+                    WORD order[4] = {0, 1, 2, 3};
+                    hr = IDirect3DDevice3_DrawIndexedPrimitiveVB(t->device,
+                        D3DPT_TRIANGLESTRIP, vb, order, 4, 0);
+                } else if (SUCCEEDED(hr) && route == 8) {
+                    IDirect3DVertexBuffer *dest = NULL;
+                    desc.dwFVF = D3DFVF_TLVERTEX;
+                    hr = IDirect3D3_CreateVertexBuffer(api, &desc, &dest, 0, NULL);
+                    if (SUCCEEDED(hr)) {
+                        hr = IDirect3DVertexBuffer_ProcessVertices(dest,
+                            D3DVOP_TRANSFORM | D3DVOP_CLIP, 0, 4, vb, 0,
+                            t->device, 0);
+                        if (SUCCEEDED(hr))
+                            hr = IDirect3DDevice3_DrawPrimitiveVB(t->device,
+                                D3DPT_TRIANGLESTRIP, dest, 0, 4, 0);
+                        IDirect3DVertexBuffer_Release(dest);
+                    }
+                } else if (SUCCEEDED(hr))
                     hr = IDirect3DDevice3_DrawPrimitiveVB(t->device,
                         D3DPT_TRIANGLESTRIP, vb, 0, 4, 0);
                 IDirect3DVertexBuffer_Release(vb);
@@ -309,6 +349,7 @@ static void quad(struct target *t, float left, float right, int kind)
                 v[i].sz = 0.75f;
                 v[i].rhw = wdepth ? 0.625f : 1.0f;
                 v[i].tu = 0.25f;
+                if (rows) v[i].tv = 0.625f;
             }
             hr = IDirect3DDevice3_DrawPrimitive(t->device,
                 D3DPT_TRIANGLESTRIP, D3DFVF_TLVERTEX, v, 4, 0);
@@ -348,8 +389,10 @@ static void texture(IDirectDraw4 *dd, struct target *t)
     if (FAILED(hr)) goto end;
     for (y = 0; y < 256; ++y) {
         WORD *row = (WORD *)((BYTE *)desc.lpSurface + y * desc.lPitch);
-        for (x = 0; x < 256; ++x)
-            row[x] = 0x801f | ((x >> 3) << 10) | ((x & 7) << 7);
+        for (x = 0; x < 256; ++x) {
+            int value = y >= 128 ? y : x;
+            row[x] = 0x801f | ((value >> 3) << 10) | ((value & 7) << 7);
+        }
     }
     IDirectDrawSurface4_Unlock(surface, NULL);
     hr = IDirectDrawSurface4_QueryInterface(surface, &iid_tex2, (void **)&tex);
@@ -520,6 +563,16 @@ static void texture(IDirectDraw4 *dd, struct target *t)
                 IDirect3DDevice3_SetRenderState(
                     d, D3DRENDERSTATE_FOGTABLEMODE, D3DFOG_NONE);
             }
+            if (!inset) {
+                blend = D3DTBLEND_DECAL;
+                IDirect3DDevice3_SetRenderState(d, D3DRENDERSTATE_TEXTUREMAPBLEND, blend);
+                for (route = 6; route <= 9; ++route) {
+                    out += wsprintfA(out, "  wideDec%s ",
+                        route == 6 ? "IndexedVB" : route == 7 ? "LitVB" :
+                        route == 8 ? "ProcessedVB" : "TransformLight");
+                    quad(t, 1, 4, route == 9 ? 14 + p : 5);
+                }
+            }
             for (b = 0; b < 2; ++b) {
                 blend = b ? D3DTBLEND_MODULATE : D3DTBLEND_DECAL;
                 for (axis = 0; axis <= inset; ++axis) {
@@ -542,8 +595,54 @@ static void texture(IDirectDraw4 *dd, struct target *t)
             }
         }
     }
+    /* The lower half of the same texture encodes the row. */
+    rows = 1;
+    axis = 1;
+    blend = D3DTBLEND_MODULATE;
+    for (p = 0; p < 2; ++p) {
+        D3DSTATS before, after;
+        HRESULT first, last;
+        hr = IDirect3DDevice3_SetRenderState(d, D3DRENDERSTATE_TEXTUREPERSPECTIVE, p);
+        if (FAILED(hr)) goto end;
+        out += wsprintfA(out, "linear=0 persp=%d %08lx\r\n", p, hr);
+        route = 0;
+        zero(&before, sizeof before);
+        zero(&after, sizeof after);
+        before.dwSize = after.dwSize = sizeof before;
+        first = IDirect3DDevice3_GetStats(d, &before);
+        out += wsprintfA(out, "  insetV ");
+        quad(t, 1, 4, 5);
+        last = IDirect3DDevice3_GetStats(d, &after);
+        out += wsprintfA(out, "stats %08lx %08lx triangles %lu %lu vertices %lu %lu\r\n",
+                         first, last, before.dwTrianglesDrawn, after.dwTrianglesDrawn,
+                         before.dwVerticesProcessed, after.dwVerticesProcessed);
+        route = 10;
+        out += wsprintfA(out, "  outsideV ");
+        quad(t, 1, 4, 5);
+        first = IDirect3DDevice3_GetStats(d, &before);
+        out += wsprintfA(out, "outside stats %08lx triangles %lu vertices %lu\r\n",
+                         first, before.dwTrianglesDrawn, before.dwVerticesProcessed);
+        route = 1;
+        out += wsprintfA(out, "  insetVExec ");
+        quad(t, 1, 4, 14 + p);
+        route = 0;
+        hr = IDirect3DDevice3_SetRenderState(d, D3DRENDERSTATE_ZENABLE, D3DZB_USEW);
+        if (FAILED(hr)) goto end;
+        wdepth = 1;
+        out += wsprintfA(out, "  insetVDepth ");
+        quad(t, 0.25f, 1, 2);
+        wdepth = 0;
+        IDirect3DDevice3_SetRenderState(d, D3DRENDERSTATE_ZENABLE, D3DZB_TRUE);
+        IDirect3DDevice3_SetRenderState(d, D3DRENDERSTATE_FOGTABLEMODE, D3DFOG_LINEAR);
+        IDirect3DDevice3_SetRenderState(d, D3DRENDERSTATE_FOGENABLE, TRUE);
+        out += wsprintfA(out, "  insetVFog ");
+        quad(t, 0.25f, 1, 0);
+        IDirect3DDevice3_SetRenderState(d, D3DRENDERSTATE_FOGENABLE, FALSE);
+        IDirect3DDevice3_SetRenderState(d, D3DRENDERSTATE_FOGTABLEMODE, D3DFOG_NONE);
+    }
     IDirect3DDevice3_SetTexture(d, 0, NULL);
 end:
+    IDirect3DDevice3_SetTexture(d, 0, NULL);
     if (tex) IDirect3DTexture2_Release(tex);
     IDirectDrawSurface4_Release(surface);
 }

@@ -29,6 +29,27 @@ def read_samples(path):
     return samples
 
 
+def check_counts(path):
+    # Rust-DOS already reports guard-band counts, even when a triangle
+    # falls outside the viewport. The Win98 driver returns E_NOTIMPL.
+    checked = 0
+    for line in path.read_text().splitlines():
+        if line.startswith("stats "):
+            _, hr1, hr2, _, t0, t1, _, v0, v1 = line.split()
+            if hr1 != "00000000" or hr2 != "00000000":
+                raise SystemExit(line)
+        elif line.startswith("outside stats "):
+            _, _, hr, _, t2, _, v2 = line.split()
+            triangles = int(t1) - int(t0), int(t2) - int(t1)
+            vertices = int(v1) - int(v0), int(v2) - int(v1)
+            print("GetStats deltas", triangles, vertices)
+            if hr != "00000000" or triangles != (2, 2) or vertices != (4, 4):
+                raise SystemExit("Viewport clipping changed GetStats")
+            checked += 1
+    if checked != 2:
+        raise SystemExit("Missing GetStats controls")
+
+
 def compare(path):
     expected = read_samples(HERE / "results-win98se.txt")
     actual = read_samples(path)
@@ -120,6 +141,7 @@ RHW.EXE
             raise SystemExit("Check the active renderer")
     finally:
         run.stop_child(child, server)
+    check_counts(path)
     compare(path)
 
 

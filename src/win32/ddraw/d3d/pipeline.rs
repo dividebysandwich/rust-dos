@@ -1567,29 +1567,32 @@ const MAX_PLANES: usize = 12;
 /// The planes a draw clips at (`clip_planes`), kept in place.
 type Planes = FixedVec<Plane, MAX_PLANES>;
 
+fn cuts_viewport(setup: &Setup, tl: bool) -> bool {
+    setup.clip && (setup.affine == Some(Affine::Viewport) || (!tl && setup.affine.is_some()))
+}
+
 /// The planes primitives are clipped at: the near and far planes and
 /// the user's when the setup clips, and the guard band always. A
 /// transformed vertex's near and far planes are z 0 and 1, as Wine's
 /// depth_clamp_test has them on Windows, for a card that limits a
 /// depth to its range (`Setup::tl_depth_cut`).
 fn clip_planes(setup: &Setup, tl: bool) -> Planes {
-    let mut planes = Planes::new(Plane::User(0));
     let mut band = setup.guard_band;
     // With affine sampling the cut itself matters: stretching
     // from the original off-screen vertex and then scissoring
     // misses the perspective correction at the viewport edge.
-    let viewport = match setup.affine {
-        Some(Affine::Viewport) => true,
-        Some(Affine::Buffered) => !tl,
-        None => false,
-    };
-    if viewport && setup.clip {
+    if cuts_viewport(setup, tl) {
         let m = &setup.view_map;
         band[0] = band[0].max(m.ox + m.bounds[0] * m.sx);
         band[1] = band[1].max(m.oy - m.bounds[3] * m.sy);
         band[2] = band[2].min(m.ox + m.bounds[1] * m.sx);
         band[3] = band[3].min(m.oy - m.bounds[2] * m.sy);
     }
+    band_planes(setup, tl, band)
+}
+
+fn band_planes(setup: &Setup, tl: bool, band: [f32; 4]) -> Planes {
+    let mut planes = Planes::new(Plane::User(0));
     if tl {
         if setup.clip && setup.tl_depth_cut {
             planes.push(Plane::Above(2, 0.0));
@@ -2102,13 +2105,23 @@ fn triangle(
         polygon(setup, &corners, raster, drawn);
         return;
     };
-    let planes = &planes[first..];
-    match clip_polygon(&corners, planes, scratch.get_or_insert_with(clip_scratch)) {
-        Some(poly) => polygon(setup, poly, raster, drawn),
-        None => {
-            let spilled = clip_spilled(corners.to_vec(), planes);
-            polygon(setup, &spilled, raster, drawn)
+    let mut clipped = |planes: &[Plane], raster: &mut dyn Rasterizer, drawn: &mut Drawn| {
+        match clip_polygon(&corners, planes, scratch.get_or_insert_with(clip_scratch)) {
+            Some(poly) => polygon(setup, poly, raster, drawn),
+            None => {
+                let spilled = clip_spilled(corners.to_vec(), planes);
+                polygon(setup, &spilled, raster, drawn)
+            }
         }
+    };
+    let before = drawn.triangles;
+    clipped(&planes[first..], raster, drawn);
+    // GetStats counted solid triangles surviving the guard band even
+    // when the viewport hid them. Recover that count without sending
+    // a discarded triangle to the card.
+    if before == drawn.triangles && cuts_viewport(setup, tl) {
+        let guard = band_planes(setup, tl, setup.guard_band);
+        clipped(&guard, &mut Counter::default(), drawn);
     }
 }
 
