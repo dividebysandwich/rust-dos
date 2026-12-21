@@ -30,5 +30,22 @@ that half of the click began.
   Only the group box receives a release without a second hit test
   in this mode.
 
+The second set filters the press for B. With lower 0, C is the
+subclassed static over an ordinary B. With lower 1, C passes through
+and B is another subclassed static. Claim 1 makes the selected
+subclass return HTCLIENT. Claim 0 forwards to the standard procedure.
+
+Read 0 peeks without a filter. Read 1 peeks for B. Read 2 calls
+GetMessage for B with the press queued. Read 3 calls it while a
+helper thread delays the press. The windows are on the same thread.
+Both peeks remove any message they find. A timer on B bounds the
+blocking reads.
+
+A dash means no message. T means the timer fired. The next unfiltered
+read still gets the press in either case. Each digit in order records
+a hit test, 1 for C and 2 for B. A filtered read asks C first even
+when it requests B. For two forwarding statics, the blocking read
+checks both again when the timer wakes it.
+
 Compare PROBE.TXT with win98se.txt, recorded on English Windows 98 SE.
 This tests same-thread queued clicks, not direct WindowFromPoint calls.
