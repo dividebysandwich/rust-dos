@@ -4851,6 +4851,7 @@ AVISaveVA
 AVISave
 AVISaveA
 CreateEditableStream
+AVIFileOpenW
 
 DLL DINPUT8.DLL
 DirectInput8Create

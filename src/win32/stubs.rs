@@ -350,6 +350,8 @@ fn legacy_layouts(dll: &Dll) -> &'static [(usize, usize)] {
         // Through DisplayDialogProc, before the Internet shortcut's
         // IUniformResourceLocator methods.
         "SHELL32.DLL" => &[(106, 4)],
+        // Through CreateEditableStream, before AVIFileOpenW.
+        "AVIFIL32.DLL" => &[(77, 3)],
         // Through Server_RegisterLobby, before the NAT helpers' object's
         // methods and functions: the peer's, lobbied application's,
         // address's, client's and server's vtables stay where states saved
