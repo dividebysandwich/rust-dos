@@ -65,12 +65,19 @@ impl Fetched {
 
     /// The contents, fetched now if they haven't been. A fetch that fails
     /// is tried again at the next read.
+    ///
+    /// The contents are leaked, to stay in memory as long as the program
+    /// runs, so that each open handle shares them: with `Bytes::Owned`,
+    /// each read of the contents would copy the whole file. Their memory
+    /// isn't given back when the drive is unmounted, which the browser
+    /// version does only when the user ejects it.
     pub fn data(&self) -> Option<Bytes> {
         if let Some(data) = self.data.get() {
             return Some(data.clone());
         }
-        let data = Bytes::Owned((self.fetch)(&self.key)?);
-        Some(self.data.get_or_init(|| data).clone())
+        let fetched = (self.fetch)(&self.key)?;
+        let data: &'static [u8] = Box::leak(fetched.into_boxed_slice());
+        Some(self.data.get_or_init(|| Bytes::Borrowed(data)).clone())
     }
 
     /// The contents, if they were fetched already.
@@ -323,6 +330,28 @@ impl MemFs {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A fetched file is fetched once, and each read after that shares
+    /// the same bytes instead of copying them.
+    #[test]
+    fn fetched_contents_are_shared() {
+        let count = Rc::new(std::cell::Cell::new(0));
+        let fetch: Fetch = {
+            let count = count.clone();
+            Rc::new(move |_: &str| {
+                count.set(count.get() + 1);
+                Some(vec![7; 1000])
+            })
+        };
+        let file = Fetched::new("BIG.DAT", 1000, 0, 0x21, fetch);
+        let (first, second) = (file.data().unwrap(), file.data().unwrap());
+        assert!(
+            matches!(first, Bytes::Borrowed(_)),
+            "a read copies the file"
+        );
+        assert_eq!(first.as_ptr(), second.as_ptr());
+        assert_eq!(count.get(), 1);
+    }
 
     #[test]
     fn files_make_their_directories() {

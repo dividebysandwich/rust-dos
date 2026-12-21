@@ -257,11 +257,16 @@ changed on the server since the index was made shows the index's size
 in `DIR`. Long names get DOS names as archives' files do
 (`Read me first.txt` is `README~1.TXT`). A relative URL is resolved
 against the page's address, and a directory on another site works only
-with CORS, as for `?zip=`.
+with CORS, as for `?zip=`. A file that starts with the bytes of a
+Unicode byte order mark (EF BB BF, FF FE or FE FF) is downloaded in
+parts, which needs a server that answers `Range` requests, as the usual
+servers do; another server's copy of it can't be read.
 
 A `rust-dos.conf` at the top of the directory applies to the visit as
 an archive's does (see above), and its `[autoexec]` commands start at
-the top of the directory's drive.
+the top of the directory's drive. If the directory can't be mounted,
+because its index can't be read or its drive is taken, its
+`rust-dos.conf` is left out.
 
 While a file downloads, the page stops: the emulator can't go on with
 a program that waits for the file, so the picture and the sound stop

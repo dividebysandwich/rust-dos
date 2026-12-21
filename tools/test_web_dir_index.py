@@ -78,6 +78,35 @@ class WebDirIndexTest(unittest.TestCase):
         # A second run doesn't list the index it wrote.
         self.assertEqual(web_dir_index.make_index(self.root)["files"], index["files"])
 
+    @unittest.skipUnless(sys.platform.startswith("linux"), "needs names of any bytes")
+    def test_names_that_are_not_utf8_are_left_out(self):
+        self.write("GOOD.TXT", b"x")
+        os.makedirs(os.path.join(os.fsencode(self.root), b"BAD\x9aDIR"))
+        with open(os.path.join(os.fsencode(self.root), b"\x9aBER.TXT"), "wb") as f:
+            f.write(b"x")
+        with open(os.devnull, "w") as quiet:
+            stderr, sys.stderr = sys.stderr, quiet
+            try:
+                index = web_dir_index.make_index(self.root)
+            finally:
+                sys.stderr = stderr
+        self.assertEqual(index, {"files": [{"path": "GOOD.TXT", "size": 1, "time": index["files"][0]["time"]}], "dirs": []})
+        web_dir_index.to_json(index).encode("utf-8")
+
+    def test_a_write_that_fails_leaves_the_old_index(self):
+        self.write("rust-dos-index.json", b"old index")
+        self.write("GAME.EXE", b"MZ")
+        to_json = web_dir_index.to_json
+        web_dir_index.to_json = lambda index: 1 / 0
+        try:
+            with self.assertRaises(ZeroDivisionError):
+                web_dir_index.main([self.root])
+        finally:
+            web_dir_index.to_json = to_json
+        with open(os.path.join(self.root, "rust-dos-index.json"), "rb") as f:
+            self.assertEqual(f.read(), b"old index")
+        self.assertEqual(sorted(os.listdir(self.root)), ["GAME.EXE", "rust-dos-index.json"])
+
 
 if __name__ == "__main__":
     unittest.main()

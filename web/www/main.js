@@ -2021,22 +2021,26 @@ async function downloadDirIndex(value) {
 const serverDirs = new Map();
 
 /// Mount the directories on the server that `dirs` ({drive, url, label,
-/// index}) are, each as its drive, before DOS starts.
+/// index}) are, each as its drive, before DOS starts. Returns a message
+/// for each, and whether it is a warning: [message, mounted].
 function mountServerDirs(dirs) {
-  for (const dir of dirs) {
+  const warn = (message) => toast(message, 'warn');
+  return dirs.map((dir) => {
     if (dir.drive === undefined) {
-      toast(`${dir.url} isn't mounted: no drive letter is free for it`, 'warn');
-      continue;
+      return [`${dir.url} isn't mounted: no drive letter is free for it`, false];
     }
-    const warn = (message) => toast(message, 'warn');
     try {
-      const count = machine.mount_dir(dir.drive, dir.label, dir.index, (path) => downloadNow(fileUrl(dir.url, path), warn));
+      // The sizes the index gives, which tell a download that went wrong.
+      const listed = JSON.parse(dir.index).files;
+      const sizes = new Map(Array.isArray(listed) ? listed.map((file) => [file?.path, file?.size]) : []);
+      const download = (path) => downloadNow(fileUrl(dir.url, path), sizes.get(path), warn);
+      const count = machine.mount_dir(dir.drive, dir.label, dir.index, download);
       serverDirs.set(dir.drive, dir.url);
-      toast(`${dir.url} is drive ${letter(dir.drive)} (${count} files, read-only)`);
+      return [`${dir.url} is drive ${letter(dir.drive)} (${count} files, read-only)`, true];
     } catch (error) {
-      toast(`${dir.url} isn't mounted: ${error.message ?? error}`, 'warn');
+      return [`${dir.url} isn't mounted: ${error.message ?? error}`, false];
     }
-  }
+  });
 }
 
 /// The settings files of the archives and ?conf= files that `downloads`
@@ -2054,7 +2058,7 @@ function settingsFiles(downloads) {
       files.push(conf);
     } else if (dir?.conf != null && dir.drive !== undefined) {
       // A directory's commands start at the top of its drive.
-      files.push({ from: `${dir.url}rust-dos.conf`, text: dir.conf, folder: `${letter(dir.drive)}:\\` });
+      files.push({ from: `${dir.url}rust-dos.conf`, text: dir.conf, folder: `${letter(dir.drive)}\\` });
     }
   }
   return files;
@@ -2751,11 +2755,28 @@ async function start() {
   const dirs = downloaded.map(({ dir }) => dir).filter(Boolean);
   assignDrives(dirs, new Set([DRIVE_C, DRIVE_Z])).forEach((drive, i) => (dirs[i].drive = drive));
   // The saved settings, then each settings file, then the page address's.
-  const files = settingsFiles(downloaded);
   const fromUrl = urlSettings();
-  const overrides = [...files.map((file) => file.text), fromUrl.text];
-  const folders = files.map((file) => file.folder);
-  machine = new Machine(remembered(CONFIG_KEY, DEFAULT_CONFIG), overrides, folders);
+  let files;
+  let mounted;
+  for (;;) {
+    files = settingsFiles(downloaded);
+    const overrides = [...files.map((file) => file.text), fromUrl.text];
+    const folders = files.map((file) => file.folder);
+    machine = new Machine(remembered(CONFIG_KEY, DEFAULT_CONFIG), overrides, folders);
+    // The directories are mounted at once: one that can't be leaves its
+    // rust-dos.conf out, whose commands would start on another drive, and
+    // the machine is made again without it.
+    mounted = mountServerDirs(dirs);
+    const lost = dirs.filter((dir, i) => !mounted[i][1] && dir.conf != null);
+    if (!lost.length) {
+      break;
+    }
+    for (const dir of lost) {
+      dir.conf = null;
+    }
+    serverDirs.clear();
+    machine.free();
+  }
   machine.set_games(remembered(GAMES_KEY, '{}'));
   setUpTouch();
   machine.set_muted(speaker.muted, false);
@@ -2789,7 +2810,9 @@ async function start() {
       await copyZipToC(zip.url, zip.files);
     }
   }
-  mountServerDirs(dirs);
+  for (const [message, ok] of mounted) {
+    toast(message, ok ? '' : 'warn');
+  }
   showPicture();
   const notes = [
     store

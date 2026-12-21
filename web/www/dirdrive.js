@@ -82,21 +82,93 @@ export function bytesOfText(text) {
   return bytes;
 }
 
-/// Download the file at `url` and wait for it: its bytes, or null if it
-/// couldn't be downloaded, with what went wrong passed to `warn`.
-export function downloadNow(url, warn) {
+/// Whether `text` can be bytes read in the x-user-defined character set:
+/// a file that starts with a byte order mark (EF BB BF, FF FE or FE FF) is
+/// read as UTF-8 or UTF-16 instead, whatever the character set asked for,
+/// which loses the mark and can change the rest.
+function isBytesText(text) {
+  for (let i = 0; i < text.length; i++) {
+    const c = text.charCodeAt(i);
+    if (c >= 0x80 && (c < 0xf780 || c > 0xf7ff)) {
+      return false;
+    }
+  }
+  return true;
+}
+
+/// The page's synchronous download (see the top of this file): {status,
+/// statusText, text, range}, `range` the Content-Range header. `range`
+/// asks for part of the file ("bytes=1-").
+function requestNow(url, range) {
+  const request = new XMLHttpRequest();
+  request.open('GET', url, false);
+  request.overrideMimeType('text/plain; charset=x-user-defined');
+  if (range) {
+    request.setRequestHeader('Range', range);
+  }
+  request.send();
+  const { status, statusText, responseText: text } = request;
+  return { status, statusText, text, range: request.getResponseHeader('Content-Range') };
+}
+
+/// How many bytes in front of the file a download repairs one byte at a
+/// time: enough for byte order marks that follow each other.
+const MAX_REPAIR = 8;
+
+/// Download the file at `url`, which the index says has `size` bytes, and
+/// wait for it: its bytes, or null if it couldn't be downloaded, with what
+/// went wrong passed to `warn`. `request` is `requestNow`, or a stand-in
+/// for the tests.
+///
+/// A file that comes back with another size, or with text that isn't
+/// bytes, may have been read as UTF-8 or UTF-16 for a byte order mark at
+/// its start. It is downloaded again in parts: its first bytes one at a
+/// time, where no mark fits, and from the first byte on whose rest reads
+/// as bytes of the size the server gives. The size is then the server's,
+/// so a file that changed since the index was made comes back whole too.
+export function downloadNow(url, size, warn, request = requestNow) {
+  let whole;
   try {
-    const request = new XMLHttpRequest();
-    request.open('GET', url, false);
-    request.overrideMimeType('text/plain; charset=x-user-defined');
-    request.send();
-    if (request.status !== 200) {
-      warn(`${url} couldn't be loaded: ${request.status} ${request.statusText}`);
+    whole = request(url);
+    if (whole.status !== 200) {
+      warn(`${url} couldn't be loaded: ${whole.status} ${whole.statusText}`);
       return null;
     }
-    return bytesOfText(request.responseText);
+    if (whole.text.length === size && isBytesText(whole.text)) {
+      return bytesOfText(whole.text);
+    }
+    const head = [];
+    for (let at = 0; at <= MAX_REPAIR; at++) {
+      if (at > 0) {
+        const one = request(url, `bytes=${at - 1}-${at - 1}`);
+        if (one.status !== 206 || one.text.length !== 1 || !isBytesText(one.text)) {
+          break;
+        }
+        head.push(one.text.charCodeAt(0) & 0xff);
+      }
+      const rest = request(url, `bytes=${at}-`);
+      const total = Number(/\/(\d+)$/.exec(rest.range ?? '')?.[1]);
+      if (rest.status !== 206 || !Number.isFinite(total)) {
+        break;
+      }
+      if (rest.text.length === total - at && isBytesText(rest.text)) {
+        const bytes = new Uint8Array(total);
+        bytes.set(head);
+        bytes.set(bytesOfText(rest.text), at);
+        return bytes;
+      }
+    }
   } catch (error) {
     warn(`${url} couldn't be loaded: ${error.message ?? error}`);
     return null;
   }
+  // A server that doesn't send parts of files: the whole download is the
+  // file if it reads as bytes, which then most likely changed since the
+  // index was made.
+  if (isBytesText(whole.text)) {
+    warn(`${url} has ${whole.text.length} bytes where the index says ${size}: make the index again`);
+    return bytesOfText(whole.text);
+  }
+  warn(`${url} couldn't be loaded byte for byte: it starts with a byte order mark, and the server doesn't send parts of files`);
+  return null;
 }

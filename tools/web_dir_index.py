@@ -11,7 +11,8 @@ uploading it, and again after changing its files:
 
 It writes games/PQ3/rust-dos-index.json, or with --output another file.
 Files and directories whose names start with a dot are left out, as are
-links that point outside the directory.
+links that point outside the directory, and names that aren't UTF-8,
+which the page can't ask the server for (each with a warning).
 """
 
 import argparse
@@ -19,8 +20,25 @@ import datetime
 import json
 import os
 import sys
+import tempfile
 
 INDEX_NAME = "rust-dos-index.json"
+
+
+def utf8(name):
+    """Whether `name` (from the file system) is UTF-8: a name of other
+    bytes comes from os.walk with surrogates in place of them."""
+    try:
+        name.encode("utf-8")
+        return True
+    except UnicodeEncodeError:
+        return False
+
+
+def skipped(here, name):
+    shown = os.path.join(here, name).encode("utf-8", "replace").decode("utf-8")
+    print(f"warning: left out {shown}: its name isn't UTF-8", file=sys.stderr)
+    return False
 
 
 def make_index(root):
@@ -31,13 +49,18 @@ def make_index(root):
     files = []
     dirs = []
     for here, subdirs, names in os.walk(root, followlinks=False):
-        subdirs[:] = sorted(d for d in subdirs if not d.startswith("."))
+        subdirs[:] = sorted(
+            d for d in subdirs if not d.startswith(".") and (utf8(d) or skipped(here, d))
+        )
         rel = os.path.relpath(here, root)
         prefix = "" if rel == "." else rel.replace(os.sep, "/") + "/"
         listed = 0
         for name in sorted(names):
             path = os.path.join(here, name)
             if name.startswith(".") or (not prefix and name == INDEX_NAME):
+                continue
+            if not utf8(name):
+                skipped(here, name)
                 continue
             real = os.path.realpath(path)
             if os.path.commonpath([root, real]) != root or not os.path.isfile(real):
@@ -81,8 +104,18 @@ def main(argv=None):
         parser.error(f"{args.directory} is not a directory")
     index = make_index(args.directory)
     output = args.output or os.path.join(args.directory, INDEX_NAME)
-    with open(output, "w", encoding="utf-8", newline="\n") as f:
-        f.write(to_json(index))
+    # Written beside it and renamed over it, so that a write that fails
+    # leaves the old index as it was.
+    fd, temp = tempfile.mkstemp(dir=os.path.dirname(os.path.abspath(output)), suffix=".tmp")
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as f:
+            f.write(to_json(index))
+        # mkstemp's file is the owner's alone; a web server has to read it.
+        os.chmod(temp, 0o644)
+        os.replace(temp, output)
+    except BaseException:
+        os.unlink(temp)
+        raise
     total = sum(file["size"] for file in index["files"])
     print(f"{output}: {len(index['files'])} files, {total} bytes")
     return 0
