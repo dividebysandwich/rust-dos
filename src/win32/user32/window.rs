@@ -987,6 +987,25 @@ pub fn create_window_ex(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let (sw, sh) = super::sysparams::screen_size(cpu);
     let (mut x, mut y, mut cx, mut cy) = (x as i32, y as i32, cx as i32, cy as i32);
     let default = CW_USEDEFAULT as i32;
+    // Windows 98 takes signed words here. Silent Thunder centers
+    // its window at 65531 (-5) on a 640-pixel desktop. At creation
+    // the low word 8000 denotes the default too. Keep the sentinel
+    // in the CREATESTRUCT for a default y with an explicit x.
+    // See fixtures/probe-window-position.
+    let signed = !legacy && ex & WS_EX_MDICHILD == 0;
+    if signed {
+        x = if x == default || x as i16 == i16::MIN {
+            default
+        } else {
+            x as i16 as i32
+        };
+        y = if y == default {
+            i16::MIN as i32
+        } else {
+            y as i16 as i32
+        };
+    }
+    let default_y = signed && x != default && y == i16::MIN as i32;
     if style & (WS_CHILD | WS_POPUP) == 0 {
         if x == default {
             (x, y) = next_default_place(cpu);
@@ -1065,7 +1084,7 @@ pub fn create_window_ex(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         },
         cy as u32,
         cx as u32,
-        y as u32,
+        if default_y { CW_USEDEFAULT } else { y as u32 },
         x as u32,
         given.0,
         name,
@@ -1097,7 +1116,15 @@ pub const WH_CBT: u32 = 5;
 /// a CBT hook may change it.
 fn read_create_struct(cpu: &mut Cpu, hwnd: u32, cs: u32) {
     let w = read_words(cpu, cs, 12);
-    let rect = Rect::sized(w[7] as i32, w[6] as i32, w[5] as i32, w[4] as i32);
+    let y = if w[6] == CW_USEDEFAULT
+        && current_pid(cpu) != cpu.bus.win32.win16.pid
+        && crate::win32::version::is_98(cpu)
+    {
+        i16::MIN as i32
+    } else {
+        w[6] as i32
+    };
+    let rect = Rect::sized(w[7] as i32, y, w[5] as i32, w[4] as i32);
     if let Some(win) = user(cpu).window_mut(hwnd) {
         win.rect = rect;
         win.client = rect;
@@ -2435,6 +2462,14 @@ pub fn set_window_pos(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             flags |= SWP_NOZORDER;
         }
     }
+    // WM_WINDOWPOSCHANGING sees the signed words even for NOMOVE.
+    // Here 8000 is a position, not a request for the default.
+    let win16 = current_pid(cpu) == cpu.bus.win32.win16.pid;
+    let (x, y) = if !win16 && crate::win32::version::is_98(cpu) {
+        (x as i16 as u32, y as i16 as u32)
+    } else {
+        (x, y)
+    };
     let words = [
         hwnd,
         after,

@@ -5182,6 +5182,73 @@ const SWP_NOZORDER: u32 = 0x0004;
 const SWP_NOACTIVATE: u32 = 0x0010;
 const PM_NOREMOVE: u32 = 0;
 
+/// Silent Thunder passes the low word of -5 when centering its menu.
+/// Windows 98 SE uses signed words for both coordinates, including
+/// later moves (fixtures/probe-window-position).
+#[test]
+fn window_positions_dont_put_silent_thunder_65531_pixels_to_the_right() {
+    const APIS: (&str, &[&str]) = (
+        "USER32.DLL",
+        &[
+            "CreateWindowExA",
+            "GetWindowRect",
+            "SetWindowPos",
+            "MoveWindow",
+        ],
+    );
+    let mut d = data();
+    put(&mut d, CLASS, b"Static\0");
+    let (program, data) = program(&[APIS], &d, |a, l| {
+        let mut c = Calls { next: 0 };
+        let hwnd = Arg::Val(RESULTS);
+        let i = Arg::I;
+        c.api(
+            a,
+            l,
+            CREATE_WINDOW,
+            &[
+                i(0),
+                Arg::At(CLASS),
+                Arg::At(CLASS),
+                i(0x00ce_0000),
+                i(65531),
+                i((-21i32) as u32),
+                i(648),
+                i(506),
+                i(0),
+                i(0),
+                i(BASE),
+                i(0),
+            ],
+        )?;
+        c.api(a, l, 1, &[hwnd, Arg::At(SEEN)])?;
+        let flags = SWP_NOZORDER | SWP_NOACTIVATE;
+        for (x, y, extra, offset) in [(75, 47, 0, 16), (65531, 65515, 2, 32), (25, 65515, 0, 48)] {
+            c.api(
+                a,
+                l,
+                2,
+                &[hwnd, i(0), i(x), i(y), i(648), i(506), i(flags | extra)],
+            )?;
+            c.api(a, l, 1, &[hwnd, Arg::At(SEEN + offset)])?;
+        }
+        c.api(a, l, 3, &[hwnd, i(65540), i(65545), i(648), i(506), i(0)])?;
+        c.api(a, l, 1, &[hwnd, Arg::At(SEEN + 64)])?;
+        finish(a, l, 1)
+    });
+    let mut cpu = machine_98("window_positions", program);
+    run_until(&mut cpu, data, 1);
+    let r = results(&cpu, data, 10);
+    assert_ne!(r[0], 0);
+    assert!(r[1..].iter().all(|&ok| ok != 0));
+    let pos = |at| (seen(&cpu, data, at) as i32, seen(&cpu, data, at + 1) as i32);
+    assert_eq!(pos(0), (-5, -21), "creation");
+    assert_eq!(pos(4), (75, 47), "ordinary move");
+    assert_eq!(pos(8), (75, 47), "SWP_NOMOVE");
+    assert_eq!(pos(12), (25, -21), "SetWindowPos");
+    assert_eq!(pos(16), (4, 9), "MoveWindow");
+}
+
 /// SetWindowPos gives the window under the cursor a WM_MOUSEMOVE when the
 /// window's place changes, and none when it keeps its place. A program
 /// that answers a move by setting its window where it is would otherwise
