@@ -1875,7 +1875,7 @@ async function setUpC() {
     // Keeping it in the page's own C: would mix the files of every page
     // that gets the name wrong in with that C:'s.
     toast(
-      `?disk=${diskName} isn't a disk name the page takes (1 to ${DISK_NAME_MAX} letters, digits, dots, underscores and hyphens), so C: is in memory only and is lost when the page closes.`,
+      `?disk=${diskName.length > DISK_NAME_MAX ? `${diskName.slice(0, DISK_NAME_MAX)}…` : diskName} isn't a disk name the page takes (1 to ${DISK_NAME_MAX} letters, digits, dots, underscores and hyphens), so C: is in memory only and is lost when the page closes.`,
       'warn',
     );
   } else if (persist) {
@@ -2579,7 +2579,7 @@ function keepStates() {
   }
   if (!store) {
     if (!statesLost) {
-      toast("Save states are lost when the page closes: this browser doesn't let the page store them.", 'warn');
+      toast("Save states are lost when the page closes: the page isn't keeping them in the browser's storage.", 'warn');
     }
     statesLost = true;
     return;

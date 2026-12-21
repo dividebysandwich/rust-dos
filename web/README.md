@@ -88,8 +88,9 @@ with until it is erased.
 
 Each disk is its own IndexedDB database. All of them count towards the
 site's one storage limit (see [Sizes](#sizes)), and clearing the site's
-data deletes every one. To give one disk's room back, open the page with
-its `?disk=` and erase C:.
+data deletes every one. Erasing C: with a disk's `?disk=` gives back the
+room its files took. Its save states stay until they are deleted in the
+save states window (Ctrl+F9).
 
 ### Backing up
 
@@ -189,11 +190,16 @@ C: and reload the page, or erase C:. With `?persist=0`, or when the
 browser can't store C:, C: starts out empty and gets every file.
 
 The record belongs to C:, so each `?disk=` has its own. A site that
-names the disk after the game rather than after a version of its
-archive (`?disk=keen&zip=games/keen-1.4.zip`, then
-`?disk=keen&zip=games/keen-1.5.zip`) carries a player's saved games and
-changed settings over to the new version: the files nobody changed are
-replaced, the changed ones are kept, and files the game made stay.
+names the disk after the game rather than after a version of its archive
+carries a player's saved games and changed settings over to a new
+version of the archive, as long as both versions go to the same
+directory on C:: the files nobody changed are replaced, the changed ones
+are kept, and files the game made stay. An archive with all its files in
+one directory, `KEEN\` in both `keen-1.4.zip` and `keen-1.5.zip`, goes
+to `C:\KEEN` whatever the archive is called. An archive with its files
+at its top goes to a directory named after the archive, so a new archive
+name puts the new version in a new directory: keep the name,
+`?disk=keen&zip=games/1.5/keen.zip`, or put the files in one directory.
 
 ### Starting the game
 
