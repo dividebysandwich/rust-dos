@@ -5,12 +5,13 @@
 //
 // Page parameters: ?zip=URL copies an archive to C: at startup, and the
 // archive's own rust-dos.conf applies for the visit, with the disk and CD
-// images in the archive that its [drives] names; ?conf=URL applies a
-// rust-dos.conf for the visit; ?run= types a command at the first prompt
-// (all three can be given more than once); ?persist=0 keeps C: in memory
-// only; ?log sends the emulator's log to the console; ?renderer=2d draws
-// without WebGL 2, and so without the CRT shaders. ?section.key=value sets
-// a rust-dos.conf setting for this visit only, for example
+// images in the archive that its [drives] names (without [drives], the
+// archive's one disk or CD image); ?conf=URL applies a rust-dos.conf for
+// the visit; ?run= types a command at the first prompt (all three can be
+// given more than once); ?persist=0 keeps C: in memory only; ?log sends
+// the emulator's log to the console; ?renderer=2d draws without WebGL 2,
+// and so without the CRT shaders. ?section.key=value sets a rust-dos.conf
+// setting for this visit only, for example
 // ?emulator.cycles=3000&sound.sbtype=sb2.
 
 import init, { Machine, shader_program } from './pkg/rust_dos_web.js';
@@ -2113,8 +2114,10 @@ async function copyZipToC(url, files, taken = []) {
 
 /// Mount the disk and CD images that the rust-dos.conf `text` of the
 /// archive `zip` names in [drives], from its files, before DOS starts.
-/// Returns the paths from the archive's top of the files the drives took,
-/// which aren't copied to C:.
+/// With no [drives] section (or no rust-dos.conf, `text` empty), the
+/// archive's one disk or CD image goes in a drive as in the program's
+/// `D=game.zip`. Returns the paths from the archive's top of the files
+/// the drives took, which aren't copied to C:.
 function mountArchiveDrives(zip, text) {
   const paths = pathsFromTop(zip.files);
   let result;
@@ -2129,7 +2132,10 @@ function mountArchiveDrives(zip, text) {
   }
   const { mounted = [], taken = [], warnings = [] } = result;
   for (const warning of warnings) {
-    toast(`${zip.name}'s rust-dos.conf: ${warning}`, 'warn');
+    // The lines' own warnings start with [drives]; the others are about
+    // the image picked without them.
+    const from = warning.startsWith('[drives]') ? `${zip.name}'s rust-dos.conf` : zip.name;
+    toast(`${from}: ${warning}`, 'warn');
   }
   for (const message of mounted) {
     toast(message);
@@ -2790,7 +2796,7 @@ async function start() {
   for (const { zip } of downloaded) {
     if (zip) {
       const text = archiveSettings(zip.files);
-      const taken = text == null ? [] : mountArchiveDrives(zip, text);
+      const taken = mountArchiveDrives(zip, text ?? '');
       await copyZipToC(zip.url, zip.files, taken);
     }
   }
