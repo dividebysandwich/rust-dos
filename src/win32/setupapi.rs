@@ -458,6 +458,46 @@ fn read_inf(cpu: &mut Cpu, name: &str) -> Result<InfFile, u32> {
     }
 }
 
+/// The INF `name` opened as SetupOpenInfFileA opens it, and the registry
+/// lines of its install section `section`, if any (AddReg and DelReg),
+/// written with HKR standing for the key `hkr` gives. STREAMCI's
+/// StreamingDeviceSetup installs a codec's section so (streamci.rs);
+/// the probe shows its HKR AddReg lines written, and what it does with
+/// the section's other lines wasn't probed (#4892). `hkr` is called
+/// once the INF is read, and makes the key. Nothing is written for a
+/// section the INF hasn't. False, with `hkr` not called, when the INF
+/// can't be read.
+pub(super) fn install_to_key(
+    cpu: &mut Cpu,
+    name: &str,
+    section: Option<&str>,
+    hkr: impl FnOnce(&mut Cpu) -> u32,
+) -> bool {
+    let Ok(file) = read_inf(cpu, name) else {
+        return false;
+    };
+    let key = hkr(cpu);
+    let Some(section) = section else {
+        return true;
+    };
+    let parsed = Inf::parse(&file.text);
+    let folder = folder_of(&file.path).to_string();
+    let dirs = |id: u16| {
+        if id == inf::LDID_SRCPATH {
+            Some(folder.clone())
+        } else {
+            inf::standard_dir(id)
+        }
+    };
+    let install = Install {
+        inf: &parsed,
+        dirs: &dirs,
+        hkr: Some(Some(key).into()),
+    };
+    let _ = install.run(cpu, section, inf::DO_REG, &mut Vec::new());
+    true
+}
+
 /// SetupOpenInfFileA(name, class, style, error line): a handle to the
 /// INF, or INVALID_HANDLE_VALUE with the error. Windows 98 SE leaves the
 /// error line as it was, the file found or not.
@@ -1069,6 +1109,7 @@ fn install_from_inf_section(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         let install = Install {
             inf: &parsed.all,
             dirs: &dirs,
+            hkr: None,
         };
         let _ = install.run(cpu, &section, inf::DO_FILES, &mut ops);
         let (copies, others): (Vec<FileOp>, Vec<FileOp>) =
@@ -1279,6 +1320,7 @@ fn install_rest(cpu: &mut Cpu, then: &Then) {
     let install = Install {
         inf: &parsed.all,
         dirs: &dirs,
+        hkr: None,
     };
     let _ = install.run(cpu, &then.section, parts, &mut Vec::new());
 }

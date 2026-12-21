@@ -579,12 +579,6 @@ which image each protection needs and how to make it.
   Explorer's time, such as the Windows Media Audio runtime: its files,
   registry values and INI lines. Its device installer and GenInstallEx,
   which DirectX's own setups call, aren't there.
-- **DirectX 9.0c's restart.** The built-in Windows has its own
-  DirectX, so a game needs nothing that DXSETUP.EXE installs, but many
-  games' installers run it. Under `98se` the October 2006 setup
-  finishes and asks for a restart. After it, the RunOnce entries it
-  left show six "Error loading streamci" boxes, as the built-in Windows
-  has no STREAMCI.DLL (#4151); OK closes each.
 - **Functions not written yet.** A program that calls one stops with a
   message naming it. Please
   [open an issue](https://github.com/dividebysandwich/rust-dos/issues)

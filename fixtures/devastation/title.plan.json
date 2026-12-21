@@ -48,58 +48,7 @@
  "stops": [
   {
    "ms": 5000,
-   "input": [
-    {
-     "type": "key",
-     "key": "enter"
-    }
-   ],
    "shot": "s005000"
-  },
-  {
-   "ms": 6000,
-   "input": [
-    {
-     "type": "key",
-     "key": "enter"
-    }
-   ]
-  },
-  {
-   "ms": 7000,
-   "input": [
-    {
-     "type": "key",
-     "key": "enter"
-    }
-   ]
-  },
-  {
-   "ms": 8000,
-   "input": [
-    {
-     "type": "key",
-     "key": "enter"
-    }
-   ]
-  },
-  {
-   "ms": 9000,
-   "input": [
-    {
-     "type": "key",
-     "key": "enter"
-    }
-   ]
-  },
-  {
-   "ms": 10000,
-   "input": [
-    {
-     "type": "key",
-     "key": "enter"
-    }
-   ]
   },
   {
    "ms": 15000,
