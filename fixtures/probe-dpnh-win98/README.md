@@ -4,8 +4,9 @@ This probe is for #4790, which shows DPNHPAST.DLL and DPNHUPNP.DLL,
 DirectPlay 8's two NAT helpers, in the built-in Windows 98 SE's system
 directory, because IGI 2: Covert Strike loads `dpnhpast.dll` at start
 and refuses to run without it (#3895). It asks the real Windows 98 SE,
-before and after the DirectX 9.0c redistributable is installed,
-whether it has both files, what they are, and what their functions do.
+with its own DirectX 6.1a and with DirectX 8.0a, 8.1 and 9.0c
+installed, whether it has both files, what they are, and what their
+functions and their object do.
 
 `dpnhprb.c` writes `C:\DPNH\DPNH.TXT` and ends it with `done`. It logs:
 
@@ -16,21 +17,42 @@ whether it has both files, what they are, and what their functions do.
   size, and its version resource (GetFileVersionInfoSizeA,
   GetFileVersionInfoA, VerQueryValueA): the fixed part, the
   translation and five strings;
-- a snapshot of the registry: the HKCR\CLSID keys whose
-  InProcServer32 names a helper, and the keys under
-  HKLM\Software\Microsoft\DirectPlay8 and DirectPlayNATHelp;
+- a snapshot of the registry, a line for each key and for each value
+  with its data in full, and a line for any enumeration that ends with
+  an error: the helpers' CLSID keys, their ProgIDs
+  (`DirectPlayNATHelperPAST`, `DirectPlayNATHelperUPnP` and each with
+  `.1`), HKLM\Software\Microsoft\DirectPlayNATHelp and DirectPlay8,
+  and any other HKCR\CLSID key whose InProcServer32 names a helper;
 - for each helper: LoadLibraryA by name, the ImageBase its PE header
-  asks for and whether it was loaded there, its export table,
-  GetProcAddress by name for DirectPlayNATHelpCreate, DllCanUnloadNow,
-  DllGetClassObject, DllRegisterServer and DllUnregisterServer and by
-  ordinals 1 to 6 (each matched to a name by its address),
-  DllCanUnloadNow, DirectPlayNATHelpCreate with GUID_NULL,
-  DllGetClassObject with GUID_NULL and with the helper's own CLSID
-  from the registry (IID_IClassFactory) and with GUID_NULL and
-  IID_IUnknown, then DllRegisterServer, DllUnregisterServer and
-  DllRegisterServer again, each with the registry keys it added or
-  removed, so the machine ends as it began, then DllCanUnloadNow,
-  FreeLibrary, and GetModuleHandleA after it.
+  asks for and whether it was loaded there, its export table, and
+  GetProcAddress by name for its five functions and by ordinals 1 to 6
+  (each matched to a name by its address);
+- then three times, with the helper registered as the setup left it,
+  after DllUnregisterServer twice, and after DllRegisterServer twice:
+  DllCanUnloadNow; DirectPlayNATHelpCreate with six IIDs (GUID_NULL,
+  the two GUIDs stored before the CLSID in the real DLLs' data,
+  {154940B6-2278-4A2F-9101-9BA9F431F603} and {154940B7-...},
+  IID_IUnknown, IID_IClassFactory and a made-up GUID); DllGetClassObject
+  with four CLSIDs (GUID_NULL, the helper's own, the other helper's and
+  a made-up one) and the six IIDs; and the own class factory's
+  CreateInstance with the six IIDs and LockServer. Each object the
+  probe gets it releases, logging Release's count. The registration
+  calls log the registry lines they add and remove;
+- in child processes, so a fault ends only the child, with its
+  exception code as the exit code: the seven calls with a NULL GUID or
+  out pointer, and the object DirectPlayNATHelpCreate gives, with each
+  of IDirectPlayNATHelp's methods in the order of the DirectX 8.1 SDK's
+  `dpnathlp.h`: QueryInterface with the six IIDs, AddRef and Release,
+  GetCaps before Initialize, Initialize twice, GetCaps with flags 0 and
+  with DPNHGETCAPS_UPDATESERVERSTATUS (1), RegisterPorts for
+  0.0.0.0:2302, GetRegisteredAddresses, ExtendRegisteredPortsLease and
+  DeregisterPorts with the handle it gave, QueryAddress for
+  10.0.0.1:2302, SetAlertEvent with NULL, Close twice and Release;
+- FreeLibrary, and GetModuleHandleA after it.
+
+Every call is made through a wrapper that logs how many bytes of its
+arguments the function left on the stack: 0 for every call in every
+run, as the stdcall functions the SDK declares pop their arguments.
 
 Before each call that sets the last error, the probe sets it to 1234h
 (4660), which the log shows where a call left it. `build.cmd` builds
@@ -44,15 +66,20 @@ second run (below).
 
 Windows 98 SE (4.10.2222 A) on the standard machine of
 [guest-probes.md](../../docs/guest-probes.md) in 86Box 6.0 (build
-9001), with nothing changed by `--set`, twice:
+9001), with nothing changed by `--set` and no network card, four
+times:
 
 - as installed, with DirectX 6.1a (registry 4.06.03.0518):
   `results-win98se-86box.txt`;
+- with DirectX 8.0a installed (registry 4.08.00.0400):
+  `results-win98se-dx80a-86box.txt`;
+- with DirectX 8.1 installed (registry 4.08.01.0901):
+  `results-win98se-dx81-86box.txt`;
 - with the DirectX 9.0c redistributable of October 2006 installed
   (registry 4.09.00.0904): `results-win98se-dx9c-86box.txt`.
 
-Both logs have CRLF turned into LF. The command, with the image of
-each system:
+The logs have CRLF turned into LF. The command, with the image of each
+system:
 
 ```
 rust-dos-lock shared --name guest-probe-dpnh -- \
@@ -69,44 +96,64 @@ machine's drivers there; the restart and the monitor's wizard it asked
 for were answered by hand, and it was shut down cleanly, before the
 runs. Probe runs need no input.
 
-The second image is the first with DirectX 9.0c installed by
+The other three are the first with a DirectX installed by
 `DXINST.EXE`, which `guest_probe.py` started in the same way: it runs
-the package with `/Q /T:` and its `DXSETUP.EXE /silent` (exit code 1,
-"Installation succeeded need restart" in `DirectX.log`), restarts
-Windows, waits until DXDLLREG.EXE has registered the setup's DLLs,
-`dpnhpast.dll` and `dpnhupnp.dll` among them, and shuts Windows down.
+the package's `DXSETUP.EXE /silent` (exit code 1, "Installation
+succeeded need restart" in `DirectX.log`), restarts Windows, waits
+until DXDLLREG.EXE has registered the setup's DLLs, and shuts Windows
+down. The 9.0c package is a self-extracting file, which DXINST unpacks
+with `/Q /T:` first; the setup files of 8.0a and 8.1 were put in the
+image unpacked.
 
-The package is `directx_oct2006_redist.exe`, 58,260,800 bytes, SHA-256
-`daa0c3e48b44356a58ec7639d0b646e0f9fc476ad680d0a92ccd771b5be76891`.
-The files its setup put in the system directory are byte for byte those
-in its `DirectX.cab`. SHA-256:
+- 9.0c: `directx_oct2006_redist.exe`, 58,260,800 bytes, SHA-256
+  `daa0c3e48b44356a58ec7639d0b646e0f9fc476ad680d0a92ccd771b5be76891`.
+- 8.0a: `DirectX_8.0a.zip`, SHA-256
+  `c75090269c13974e2dbc483409ee60166a858792c7e9e996808698f9c58fbee4`,
+  whose `directx.cab` has SHA-256
+  `05a9247e8101a45f1ffe07975df749512999b0ee2222cd781dee09b3e56fb24b`.
+- 8.1: the DirectX setup on IGI 2: Covert Strike's first disc (2003),
+  the disc's `DXSETUP.EXE`, `DSETUP.DLL`, `DSETUP32.DLL`,
+  `SETUPAPI.DLL`, `CFGMGR32.DLL` and its four cabinets; `DIRECTX.CAB`
+  has SHA-256
+  `9cf0373f58bbd91648468627e7c18fbee99a8986fd049e85d3cbbb9e2e704671`.
+  Its setup stops with error -9 without `SETUPAPI.DLL` beside it.
 
-| File | Bytes | SHA-256 |
-|---|---|---|
-| dpnhpast.dll | 45056 | `862751dd9a31bdaea59bac1b200f72b5d6c80964ff9c57211ad2fb38a90653a0` |
-| dpnhupnp.dll | 73728 | `2f0a5d4e64dba93cbe70a4651129832dcd4a0b015489e49af7f5a9bcfff7c0a9` |
-| d3dim700.dll | 892416 | `6651cb81c461e60dd323129d8c239e140f2589ecef2a09fb319de61f491e70da` |
+The files the 8.1 and 9.0c setups put in the system directory are
+byte for byte those in their `DirectX.cab`. SHA-256:
 
-No value in the logs changes between runs: they hold no handles or
-addresses, only whether a pointer is NULL.
+| DirectX | File | Bytes | SHA-256 |
+|---|---|---|---|
+| 8.1 | dpnhpast.dll | 45056 | `e624e4b5cad842c422fbed0c6f23288097da53f32f656a6f3b27df5e59d39a94` |
+| 8.1 | dpnhupnp.dll | 69632 | `cd1dd245f86142ef8fb33e61c28304e0db58e9374fe16d0515c4e675d066c0d4` |
+| 9.0c | dpnhpast.dll | 45056 | `862751dd9a31bdaea59bac1b200f72b5d6c80964ff9c57211ad2fb38a90653a0` |
+| 9.0c | dpnhupnp.dll | 73728 | `2f0a5d4e64dba93cbe70a4651129832dcd4a0b015489e49af7f5a9bcfff7c0a9` |
+| 9.0c | d3dim700.dll | 892416 | `6651cb81c461e60dd323129d8c239e140f2589ecef2a09fb319de61f491e70da` |
+
+The logs hold no addresses but two: the handle RegisterPorts gives,
+and the time until the next GetCaps, which counts down from 25,000 ms
+from Initialize. Both change from run to run; nothing else does.
 
 ## Results
 
-Without DirectX 9.0c, neither helper is there: GetFileAttributesA
-fails with ERROR_FILE_NOT_FOUND (2), GetFileVersionInfoSizeA returns 0
-with 2, and LoadLibraryA returns NULL with ERROR_DLL_NOT_FOUND (1157).
-D3DIM700.DLL isn't there either, and the registry has none of the keys
-below.
+With DirectX 6.1a and with 8.0a, neither helper is there:
+GetFileAttributesA fails with ERROR_FILE_NOT_FOUND (2),
+GetFileVersionInfoSizeA returns 0 with 2, and LoadLibraryA returns
+NULL with ERROR_DLL_NOT_FOUND (1157). The registry has none of the
+keys below. 8.0a's `directx.cab` has no NAT helper in it, and its INF
+files name none.
 
-With DirectX 9.0c, both are in `C:\WINDOWS\SYSTEM` (attributes 20h,
-FILE_ATTRIBUTE_ARCHIVE), and LoadLibraryA loads them:
+With 8.1 and with 9.0c, both are in `C:\WINDOWS\SYSTEM` (attributes
+20h, FILE_ATTRIBUTE_ARCHIVE), and LoadLibraryA loads them. The two
+helpers give the same results but for their names and keys, and 8.1's
+the same as 9.0c's but where this says otherwise.
 
-- **Version.** Both are 4.9.0.901 (`4.09.00.0901`), file and product,
-  flags mask 0030003Fh, flags 0, OS 00010001h (VOS_DOS_WINDOWS16,
-  though they are 32-bit DLLs), VFT_DLL, no date; translation 040904E4.
-  Their FileDescription strings are "Microsoft DirectPlay NAT Helper
-  PAST" and "... UPnP". D3DIM700.DLL is 4.9.0.902, OS 00010004h, while
-  the registry gives 4.09.00.0904.
+- **Version.** 9.0c's are 4.9.0.901 (`4.09.00.0901`), file and
+  product, flags 0; 8.1's are 4.8.1.881, flags 8 (VS_FF_PRIVATEBUILD).
+  Both have flags mask 0030003Fh, OS 00010001h (VOS_DOS_WINDOWS16,
+  though they are 32-bit DLLs), VFT_DLL, no date and translation
+  040904E4. Their FileDescription strings are "Microsoft DirectPlay NAT
+  Helper PAST" and "... UPnP". 9.0c's D3DIM700.DLL is 4.9.0.902, OS
+  00010004h, while the registry gives 4.09.00.0904.
 - **Exports.** Each exports five functions by name, ordinal base 1:
   DirectPlayNATHelpCreate (1), DllRegisterServer (2), DllCanUnloadNow
   (3), DllGetClassObject (4) and DllUnregisterServer (5).
@@ -114,20 +161,55 @@ FILE_ATTRIBUTE_ARCHIVE), and LoadLibraryA loads them:
   gives NULL with ERROR_PROC_NOT_FOUND (127).
 - **Image base.** Both ask for 00400000h and aren't loaded there, as
   the program is.
-- **COM functions.** DllCanUnloadNow returns S_OK, before and after
-  the registration calls. DirectPlayNATHelpCreate with GUID_NULL as the
-  interface returns E_NOINTERFACE (80004002h) and sets the object to
-  NULL. DllGetClassObject with GUID_NULL returns
-  CLASS_E_CLASSNOTAVAILABLE (80040111h), with IID_IClassFactory and
-  with IID_IUnknown, and sets the object to NULL; with the helper's
-  own CLSID it returns S_OK and an object.
-- **Registration.** DllRegisterServer and DllUnregisterServer return
-  S_OK. With the helper registered already (by the setup), the first
-  DllRegisterServer changes nothing. DllUnregisterServer deletes the
-  helper's CLSID key (`{963AB779-16A1-477C-A36D-CB5E711938F7}` for
-  PAST, `{B9C2E9C4-68C1-4D42-A7A1-E76A26982AD6}` for UPnP: a name,
+- **DllCanUnloadNow** returns S_OK every time, also while the probe
+  holds a class factory.
+- **DirectPlayNATHelpCreate** returns S_OK and an object for
+  {154940B6-...} and IID_IUnknown, and with 9.0c for {154940B7-...};
+  for the other IIDs E_NOINTERFACE (80004002h), with the object set to
+  NULL.
+- **DllGetClassObject** with the helper's own CLSID returns S_OK and a
+  class factory for IID_IClassFactory and IID_IUnknown, and
+  E_NOINTERFACE with NULL for the other four IIDs. With GUID_NULL, the
+  other helper's CLSID and the made-up one, it returns
+  CLASS_E_CLASSNOTAVAILABLE (80040111h) with NULL, whatever the IID.
+- **The class factory.** CreateInstance makes the objects
+  DirectPlayNATHelpCreate makes, for the same IIDs, and fails with
+  E_NOINTERFACE and NULL for the others. LockServer returns
+  CO_E_NOTINITIALIZED (800401F0h): the probe never calls CoInitialize.
+  Release returns 0.
+- **NULL pointers.** All seven calls with a NULL GUID or out pointer
+  fault: each child ends with C0000005h (an access violation).
+- **The object** QueryInterface gives the object itself, with S_OK and
+  Release then 1, for the IIDs DirectPlayNATHelpCreate takes, and
+  E_NOINTERFACE for the others, leaving the out pointer as it was.
+  AddRef returns 2 and Release 1, then 0 at the end. On this machine
+  without a network card:
+  - GetCaps and Close before Initialize, and after Close, return
+    DPNHERR_NOTINITIALIZED (8015F070h).
+  - Initialize returns S_OK, and DPNHERR_ALREADYINITIALIZED
+    (8015F010h) the second time.
+  - GetCaps returns S_OK with DPNHCAPS' size 20 kept, flags 0, no
+    registered port and the lease left FFFFFFFFh; with
+    DPNHGETCAPS_UPDATESERVERSTATUS it also gives the time until the
+    next GetCaps, just under 25,000 ms (24,982 to 25,000), and without
+    it leaves that field.
+  - RegisterPorts returns S_OK and a handle. GetRegisteredAddresses
+    with it returns DPNHERR_SERVERNOTAVAILABLE (8015F0A0h), its size 16
+    kept, address types 0 and lease FFFFFFFFh.
+    ExtendRegisteredPortsLease and DeregisterPorts return S_OK.
+  - QueryAddress returns DPNHERR_SERVERNOTAVAILABLE.
+  - SetAlertEvent with NULL returns E_INVALIDARG (80070057h).
+- **Registration.** DllRegisterServer returns S_OK, and with the helper
+  registered already changes nothing. DllUnregisterServer returns S_OK
+  and deletes the helper's CLSID key
+  (`{963AB779-16A1-477C-A36D-CB5E711938F7}` for PAST,
+  `{B9C2E9C4-68C1-4D42-A7A1-E76A26982AD6}` for UPnP: a name,
   InProcServer32 with the bare file name and ThreadingModel "Both",
-  ProgID and VersionIndependentProgID) and the values and subkeys of
-  its key under HKLM\Software\Microsoft\DirectPlayNATHelp, leaving
-  that key empty. DllRegisterServer writes them all back.
+  ProgID and VersionIndependentProgID), both its ProgIDs (a name,
+  CLSID, and CurVer in the unversioned one) and the values and subkeys
+  of its key under HKLM\Software\Microsoft\DirectPlayNATHelp,
+  leaving that key empty. A second DllUnregisterServer returns E_FAIL
+  (80004005h) and changes nothing. Unregistered, every other function
+  and the class factory give what they give registered.
+  DllRegisterServer writes everything back.
 - FreeLibrary returns TRUE, and GetModuleHandleA then gives NULL.

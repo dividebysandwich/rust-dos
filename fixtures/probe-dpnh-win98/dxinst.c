@@ -1,7 +1,8 @@
-/* DXINST.EXE: installs the DirectX 9.0c redistributable on Windows 98
-   SE without input, for the image the probe's second run uses (see the
-   README). Started from WIN.INI's run= line, with the redistributable
-   at C:\DX9\DXREDIST.EXE. First start: unpacks it into C:\DX9\X
+/* DXINST.EXE: installs a DirectX redistributable on Windows 98 SE
+   without input, for the images the probe's runs use (see the README).
+   Started from WIN.INI's run= line, with the package's files in
+   C:\DX9\X, or a self-extracting package at C:\DX9\DXREDIST.EXE.
+   First start: unpacks DXREDIST.EXE, if there is one, into C:\DX9\X
    (/Q /T:), runs DXSETUP.EXE /silent there, and restarts Windows, so
    the files that were in use are replaced. Second start: waits until
    DXDLLREG.EXE, which registers the setup's DLLs from RunOnce, has
@@ -146,7 +147,8 @@ void start(void)
         /* Before the setup runs, so that a setup that restarts Windows
            itself doesn't run it twice. */
         append("C:\\DX9\\PHASE1.TXT", "setup started\r\n");
-        run(cmd1);
+        if (GetFileAttributesA("C:\\DX9\\DXREDIST.EXE") != 0xFFFFFFFF)
+            run(cmd1);
         run(cmd2);
         Sleep(10000);
         append(NOTES, "restarting\r\n");
