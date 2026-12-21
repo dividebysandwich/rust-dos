@@ -322,9 +322,14 @@ server hands it games, and its size limits.
   or Esc releases it. Sound starts with the first key press or click.
 
 The page takes parameters: `?zip=URL` copies an archive to C: at startup,
-`?run=COMMAND` types a command at the first prompt (both can repeat), and
-`?game=NAME` launches a game profile, for example
-`?zip=games/keen.zip&run=cd%20keen&run=keen1`. `?persist=0` keeps C: in
+`?dir=URL` mounts a directory on the web server as a read-only drive
+from D: on (`?dir=E:URL` names the drive) whose files download as
+programs open them, `?run=COMMAND` types a command at the first prompt
+(these three can repeat), and `?game=NAME` launches a game profile, for
+example `?zip=games/keen.zip&run=cd%20keen&run=keen1`. A `?dir=`
+directory needs a `rust-dos-index.json`, which
+`tools/web_dir_index.py` makes (see
+[web/README.md](web/README.md#directories-on-the-server)). `?persist=0` keeps C: in
 memory only, `?log` sends the log to the browser console, and
 `?renderer=2d` draws without WebGL 2 (and so without the CRT shaders).
 `?section.key=value` sets any [`rust-dos.conf`](CONFIGURATION.md) setting

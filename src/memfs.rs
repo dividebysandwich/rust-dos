@@ -3,7 +3,9 @@
 //! images, whose trees point at the files' sectors on the disc.
 
 use std::borrow::Cow;
+use std::cell::OnceCell;
 use std::collections::{BTreeMap, HashSet};
+use std::rc::Rc;
 
 /// The contents of a file: built into the program, or made at startup.
 pub type Bytes = Cow<'static, [u8]>;
@@ -15,6 +17,8 @@ pub enum Node {
     Bytes(Bytes),
     /// A file on the CD image of the drive.
     Extent(crate::cdrom::Extent),
+    /// A file whose contents are fetched when it is first read.
+    Fetched(Rc<Fetched>),
 }
 
 impl Node {
@@ -24,7 +28,64 @@ impl Node {
         match self {
             Node::Bytes(data) => data.len() as u64,
             Node::Extent(extent) => extent.size as u64,
+            Node::Fetched(file) => file.len(),
         }
+    }
+}
+
+/// Fetches a file's contents by its key, or None if it can't.
+pub type Fetch = Rc<dyn Fn(&str) -> Option<Vec<u8>>>;
+
+/// A file whose contents come from elsewhere the first time it is read,
+/// and stay in memory from then on: the browser version's server
+/// directories, whose files are downloaded as programs open them. Its
+/// size and DOS time and date are known before that, so listings don't
+/// fetch it.
+pub struct Fetched {
+    size: u64,
+    pub time: u16,
+    pub date: u16,
+    /// What `fetch` is asked for: the file's path on the server.
+    key: String,
+    fetch: Fetch,
+    data: OnceCell<Bytes>,
+}
+
+impl Fetched {
+    pub fn new(key: &str, size: u64, time: u16, date: u16, fetch: Fetch) -> Self {
+        Fetched { size, time, date, key: key.to_string(), fetch, data: OnceCell::new() }
+    }
+
+    /// The contents, fetched now if they haven't been. A fetch that fails
+    /// is tried again at the next read.
+    pub fn data(&self) -> Option<Bytes> {
+        if let Some(data) = self.data.get() {
+            return Some(data.clone());
+        }
+        let data = Bytes::Owned((self.fetch)(&self.key)?);
+        Some(self.data.get_or_init(|| data).clone())
+    }
+
+    /// The contents, if they were fetched already.
+    pub fn fetched(&self) -> Option<&[u8]> {
+        self.data.get().map(|data| &data[..])
+    }
+
+    /// The size the fetched contents have, or before then the size the
+    /// file was listed with.
+    #[allow(clippy::len_without_is_empty)]
+    pub fn len(&self) -> u64 {
+        self.data.get().map_or(self.size, |data| data.len() as u64)
+    }
+
+    pub fn key(&self) -> &str {
+        &self.key
+    }
+}
+
+impl std::fmt::Debug for Fetched {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "Fetched({}, {} bytes)", self.key, self.size)
     }
 }
 

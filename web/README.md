@@ -86,11 +86,12 @@ C: again.
 
 The largest C: the page makes is 1 GB. The emulator holds C: in its
 memory, as it does each disk or CD image you insert, though the parts
-that hold only zeros take no room. A WebAssembly module has 4 GB of
-memory at most, for these images, the emulated PC's memory and
-everything else, and a browser may give it less. The browser's storage
-limit applies to C: as well; it depends on the browser and on the free
-space on your disk.
+of an image that hold only zeros take no room. It also holds each file
+of a server directory (`?dir=`) that a program opened. A WebAssembly
+module has 4 GB of memory at most, for all of these, the emulated PC's
+memory and everything else, and a browser may give it less. The
+browser's storage limit applies to C: as well; it depends on the
+browser and on the free space on your disk.
 
 ### Inserted images
 
@@ -171,10 +172,10 @@ the archive's directory on C: (`C:\PQ3`), so with this in `PQ3.zip`,
 pq3
 ```
 
-A link with `?run=`, or with `?zip=` or `?conf=` naming a file that has
-`[autoexec]` commands, runs those commands on your C: when it opens, as
-a program you start yourself could. Open such links only from sites you
-trust.
+A link with `?run=`, or with `?zip=`, `?conf=` or `?dir=` naming a file
+that has `[autoexec]` commands, runs those commands on your C: when it
+opens, as a program you start yourself could. Open such links only from
+sites you trust.
 
 ### Settings for a game
 
@@ -229,7 +230,50 @@ the browser, so this works only for profiles made in that browser.
 
 ### Directories on the server
 
-The page can't mount a directory, on the web server or on your
-computer, as a drive: there are no host directories in a browser.
-Games come in as `.zip` archives, dropped files and folders (copied to
-C:), or disk and CD images.
+`?dir=URL` mounts a directory on the web server as a read-only drive,
+the next free one from D: on. `?dir=E:URL` names the drive. Nothing is
+copied to C:, and the game doesn't have to fit there: a file is
+downloaded the first time a program opens it, and stays in memory until
+the page closes. Listing the drive downloads nothing. `?dir=` can be
+given more than once, and the drives are there before the `[autoexec]`
+commands and `?run=` run:
+
+```
+?dir=games/PQ3/&run=d:&run=pq3
+```
+
+A web server can't be asked what a directory holds, so the directory
+needs an index, `rust-dos-index.json` at its top, with each file's
+path, size and time. `tools/web_dir_index.py` in the source makes it;
+run it on the directory before uploading it, and again whenever its
+files change:
+
+```
+python3 tools/web_dir_index.py games/PQ3
+```
+
+A file that isn't in the index isn't on the drive, and a file that
+changed on the server since the index was made shows the index's size
+in `DIR`. Long names get DOS names as archives' files do
+(`Read me first.txt` is `README~1.TXT`). A relative URL is resolved
+against the page's address, and a directory on another site works only
+with CORS, as for `?zip=`.
+
+A `rust-dos.conf` at the top of the directory applies to the visit as
+an archive's does (see above), and its `[autoexec]` commands start at
+the top of the directory's drive.
+
+While a file downloads, the page stops: the emulator can't go on with
+a program that waits for the file, so the picture and the sound stop
+until it is there, as a PC waits for its disk. On a slow connection, a
+large file can stop the page for seconds. The browser's own cache keeps
+the files as the web server allows, so the next visit may not download
+them again. Browsers print a warning in the console about these
+downloads ("Synchronous XMLHttpRequest on the main thread is
+deprecated"), which is expected.
+
+The drive can't be written: a program that tries gets an error, as on
+a CD. A game that writes its saved games or settings in its own
+directory has to run from C: instead: serve it as a `?zip=` archive,
+whose files are copied to C:, or copy its files to C: in DOS with
+`COPY`, one directory at a time (`MD C:\PQ3` and `COPY D:\*.* C:\PQ3`).

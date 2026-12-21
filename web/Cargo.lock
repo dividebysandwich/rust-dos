@@ -1259,6 +1259,7 @@ name = "rust-dos-web"
 version = "1.10.2"
 dependencies = [
  "console_error_panic_hook",
+ "js-sys",
  "rust-dos",
  "serde_json",
  "wasm-bindgen",
