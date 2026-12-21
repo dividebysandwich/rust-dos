@@ -2713,7 +2713,7 @@ writes uses the new names. The `rust-dos run` option `--win32` is now
   memory and its 3D card's: when one state takes more, rewind shows a
   message once and keeps no states until `rewind_memory` is raised or
   the hardware changes. `rewind_interval` is the time of the game
-  between two states, in seconds (0.5 by default; 0.25 to 60). Taking a
+  between two states, in seconds (2 by default; 0.25 to 60). Taking a
   state holds the emulator up for a moment, longer the larger the
   machine, so a longer interval makes those moments rarer, and rewind
   goes back in longer steps. The states start over when a game starts

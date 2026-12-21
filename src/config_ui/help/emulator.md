@@ -705,11 +705,11 @@ turned on, and keeps no states until this is raised.
 
 # Rewind interval {#rewind-interval}
 
-How much of the game passes between the states rewind keeps (**0.5 s**
-by default). Taking a state is a short pause for the emulator, longer
-the more memory the machine has. If a large game stutters every moment
-with rewind on, a longer interval makes the pauses rarer, and rewind
-goes back in longer steps.
+How much of the game passes between the states rewind keeps (**2 s** by
+default). Taking a state is a short pause for the emulator, longer the
+more memory the machine has. If a large game stutters every moment with
+rewind on, a longer interval makes the pauses rarer, and rewind goes
+back in longer steps.
 
 # Capture folder {#capture-dir}
 

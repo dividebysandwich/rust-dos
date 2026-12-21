@@ -285,7 +285,7 @@ impl Default for Settings {
             almanac_auto: false,
             rewind: false,
             rewind_memory: 256,
-            rewind_interval_ms: 500,
+            rewind_interval_ms: 2000,
             idle_skip: true,
             idle_hint: false,
             game_fixes: true,

@@ -1,6 +1,6 @@
 //! Rewind: the machine's states of the last minutes, to go back through
 //! (held Alt+F11). A state is taken every `rewind_interval` of emulated
-//! time (half a second by default); the newest is kept whole, and each
+//! time (two seconds by default); the newest is kept whole, and each
 //! one before it as what it takes to go back to it from the one after: a
 //! delta.
 //!

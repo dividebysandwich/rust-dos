@@ -359,7 +359,7 @@
 # when they need more.
 #rewind_memory=256
 # The emulated time between rewind's states, in seconds (0.25 to 60).
-#rewind_interval=0.5
+#rewind_interval=2
 # Skip the passes of busy-wait loops that change nothing until the next
 # timer event (a program waiting for a key, the retrace or the timer), so
 # the emulator sleeps instead. Exact: programs see nothing of it.
