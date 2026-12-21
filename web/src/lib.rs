@@ -3076,7 +3076,8 @@ mod tests {
         let mut m = Machine::new("", vec![], vec![]);
         m.format_c(8).unwrap();
         // JMP $
-        m.put_file("LOOP.COM", &[0xEB, 0xFE], 0, 0x21).unwrap();
+        m.put_file("LOOP.COM", "LOOP.COM", &[0xEB, 0xFE], 0, 0x21)
+            .unwrap();
         m.boot(vec![], vec![]);
         assert_eq!(m.program(), "", "at the prompt");
         m.type_text("loop\r\n");

@@ -6,21 +6,25 @@
 // C:'s pieces, one entry for each file under `zip:<DOS path>`, so it goes
 // when C: does. So are the changes programs made to the drives of
 // directories on the server (?dir=, dirdrive.js), under
-// `dir:<directory's address>\n<path>`: erasing C: erases them too.
+// `dir:<directory's address>\n<path>`: erasing C: erases them too. The
+// archives dropped on the page that the machine restarted with
+// (dropped.js) are kept apart from C:, so that erasing C: keeps them for
+// the visit, as it keeps a ?zip= in the address.
 //
 // The page's C: is the database `rust-dos`. A page address with
 // ?disk=NAME uses a C: of its own, the database `rust-dos.disk.NAME`,
-// which has the same stores, so its save states and its record of ?zip=
-// copies are its own too. Each disk has a database of its own, rather
-// than stores in one database, since adding a store needs a new version
-// of the database, and a tab open on an older version holds the upgrade
-// up until it closes.
+// which has the same stores, so its save states, its record of ?zip=
+// copies and its dropped archives are its own too. Each disk has a
+// database of its own, rather than stores in one database, since adding
+// a store needs a new version of the database, and a tab open on an
+// older version holds the upgrade up until it closes.
 
 const DATABASE = 'rust-dos';
 /// The longest NAME ?disk= takes.
 export const DISK_NAME_MAX = 64;
 const STORE = 'c-drive';
 const STATES = 'states';
+const DROPPED = 'dropped';
 const META = 'meta';
 const ZIP = 'zip:';
 const DIR = 'dir:';
@@ -64,18 +68,28 @@ export class DiskStore {
     if (!('indexedDB' in globalThis)) {
       return null;
     }
-    // Version 1 kept C: only; version 2 adds the save states. A disk's
-    // own database starts at version 2.
-    const request = indexedDB.open(database, 2);
+    // Version 1 kept C: only; version 2 adds the save states, version 3
+    // the dropped archives. A disk's own database made at version 2 gets
+    // the dropped archives' store the same way.
+    const request = indexedDB.open(database, 3);
     request.onupgradeneeded = () => {
       const db = request.result;
-      for (const name of [STORE, STATES]) {
+      for (const name of [STORE, STATES, DROPPED]) {
         if (!db.objectStoreNames.contains(name)) {
           db.createObjectStore(name);
         }
       }
     };
-    return new DiskStore(await done(request));
+    // A tab of the page from before the version holds the database open
+    // and keeps the upgrade waiting, until it closes.
+    const blocked = new Promise((resolve, reject) => {
+      request.onblocked = () => reject(new Error('a tab with an older version of this page holds it: close that tab and reload this one'));
+    });
+    const db = await Promise.race([done(request), blocked]);
+    // Let a later version's page upgrade the database: this one then
+    // stops saving, as its storage is gone.
+    db.onversionchange = () => db.close();
+    return new DiskStore(db);
   }
 
   /// Put the stored C: into `machine` as the image `begin_image` starts,
@@ -197,6 +211,27 @@ export class DiskStore {
       } else {
         store.delete(key);
       }
+    }
+    await finished(transaction);
+  }
+
+  /// The record of the archives dropped on the page that the machine
+  /// restarted with: {visit, address, archives, images} (dropped.js), or
+  /// undefined.
+  async dropped() {
+    const transaction = this.db.transaction(DROPPED, 'readonly');
+    return done(transaction.objectStore(DROPPED).get(DROPPED));
+  }
+
+  /// Keep `record` as the dropped archives' record, in place of the one
+  /// before, or forget it with null.
+  async keepDropped(record) {
+    const transaction = this.db.transaction(DROPPED, 'readwrite');
+    const store = transaction.objectStore(DROPPED);
+    if (record) {
+      store.put(record, DROPPED);
+    } else {
+      store.delete(DROPPED);
     }
     await finished(transaction);
   }
