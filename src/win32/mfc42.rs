@@ -75,6 +75,7 @@ pub static DLL: Dll = Dll {
             size: 128,
         },
         runtime_var("CUIntArray_class", 1943),
+        runtime_var("CBrush_class", 1794),
     ],
     init: Some(init),
     term: None,
@@ -171,6 +172,7 @@ fn init(bus: &mut crate::bus::Bus, process: &mut super::Process) -> Option<()> {
         (25, "CObArray", 20, object_type, resolve("CreateCObArray")?),
         (28, "CDynLinkLibrary", 64, target_type, 0),
         (30, "CUIntArray", 20, object_type, 0),
+        (31, "CBrush", 8, resolve("GdiClass")?, 0),
     ];
     let library_methods = [
         (0, resolve("DynLinkClass")?),
@@ -503,6 +505,11 @@ static APIS: &[Api] = &[
     api("CWnd_GetDlgCtrlID", 3089, 0, dialog_control_id),
     api("CString_FindChar", 2763, 1, string_find_char),
     api("CDC_SelectObject", 5785, 2, select_object),
+    api("CRect_NormalizeRect", 4317, 0, normalize_rect),
+    api("CDC_SaveDC", 5736, 0, save_dc),
+    api("CDC_RestoreDC", 5678, 1, restore_dc),
+    api("CBrush_ctor", 283, 1, brush_ctor),
+    class_api::<31>("BrushClass"),
 ];
 
 // Between the dialog message maps and the graphics wrappers. The
@@ -2578,6 +2585,8 @@ impl GraphicsClass {
         put(cpu, table, method);
         if self.0 != TEMP_OBJECT.0 {
             for (slot, name) in [
+                (9, "CDC_SaveDC"),
+                (10, "CDC_RestoreDC"),
                 (12, "CDC_SelectFont"),
                 (13, "CDC_SetBkColor"),
                 (14, "CDC_SetTextColor"),
@@ -2728,6 +2737,63 @@ fn change_attribute(cpu: &mut Cpu, value: u32, apply: Handler) -> Option<u32> {
     }
     apply(cpu, &[attr, value])
 }
+// See fixtures/probe-mfc42-intro-draw for signed, independent axes.
+fn normalize_rect(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
+    let rect = cpu.ecx();
+    for start in [rect, rect.wrapping_add(4)] {
+        let end = start.wrapping_add(8);
+        let a = get(cpu, start) as i32;
+        let b = get(cpu, end) as i32;
+        if a > b {
+            put(cpu, start, b as u32);
+            put(cpu, end, a as u32);
+        }
+    }
+    Some(0)
+}
+
+fn brush_ctor(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let obj = cpu.ecx();
+    let table = state() + 0x11e8;
+    let class = address(cpu, "BrushClass");
+    put(cpu, table, class);
+    put(cpu, obj, table);
+    put(cpu, obj.wrapping_add(4), 0);
+    let handle = super::gdi32::create_solid_brush(cpu, args)?;
+    if gdi_attach(cpu, &[handle])? != 0 {
+        super::set_last_error(cpu, 0);
+    }
+    Some(obj)
+}
+
+// A shared handle has a single numbered stack. When the handles
+// differ, MFC reports a relative index even without an attribute DC.
+fn save_dc(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
+    let obj = cpu.ecx();
+    let draw = get(cpu, obj.wrapping_add(4));
+    let attr = get(cpu, obj.wrapping_add(8));
+    let level = super::gdi32::dc::save_dc(cpu, &[draw])?;
+    if draw == attr || level == 0 {
+        return Some(level);
+    }
+    if attr != 0 && super::gdi32::dc::save_dc(cpu, &[attr])? == 0 {
+        return Some(0);
+    }
+    Some(u32::MAX)
+}
+
+fn restore_dc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let obj = cpu.ecx();
+    let draw = get(cpu, obj.wrapping_add(4));
+    let attr = get(cpu, obj.wrapping_add(8));
+    let result = super::gdi32::dc::restore_dc(cpu, &[draw, args[0]])?;
+    if attr == 0 {
+        return Some(result);
+    }
+    let restored = attr == draw || super::gdi32::dc::restore_dc(cpu, &[attr, args[0]])? != 0;
+    Some(u32::from(restored && result != 0))
+}
+
 fn background_mode(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     change_attribute(cpu, args[0], super::gdi32::dc::set_bk_mode)
 }

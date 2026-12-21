@@ -1,0 +1,42 @@
+loaded=C:\WINDOWS\SYSTEM\MFC42.DLL
+rect=-7,-8,2,4 last=4242
+rect=-5,-3,4,2 last=4242
+rect=-2,-5,1,9 last=4242
+rect=-7,-9,3,12 last=4242
+rect=6,-2,6,-2 last=4242
+mode=0 saveSlot=1 restoreSlot=1
+save=1 last=4242
+brush=self1 solid1 color1 map1 classGdi0 size8 last=0
+class brush=1 schema=65535 factory=0 base=1
+font=1 previous=1
+changed=1,0
+inner=2 last=4242
+pop=1 last=4242 transparent=1,0
+restore=1 last=4242 brush=1 text=1,1 bk=1,1 opaque=1,1
+delete=1 cleared=1
+direct pop=3
+direct restore=1
+mode=1 saveSlot=1 restoreSlot=1
+save=-1 last=4242
+brush=self1 solid1 color1 map1 classGdi0 size8 last=0
+class brush=1 schema=65535 factory=0 base=1
+font=1 previous=1
+changed=1,1
+inner=-1 last=4242
+pop=1 last=4242 transparent=1,1
+restore=1 last=4242 brush=1 text=1,1 bk=1,1 opaque=1,1
+delete=1 cleared=1
+mode=2 saveSlot=1 restoreSlot=1
+save=-1 last=4242
+brush=self1 solid1 color1 map1 classGdi0 size8 last=0
+class brush=1 schema=65535 factory=0 base=1
+font=1 previous=1
+changed=1,0
+inner=-1 last=4242
+third=-1
+third pop=3
+pop=2 last=4242 transparent=1,0
+restore=1 last=4242 brush=1 text=1,1 bk=1,1 opaque=1,1
+delete=1 cleared=1
+output relative=2
+done

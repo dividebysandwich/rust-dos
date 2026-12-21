@@ -935,7 +935,14 @@ pub fn restore_dc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     for h in released {
         free_if_deleted(cpu, h);
     }
-    Some(TRUE)
+    // Windows 98 SE returns the restored level, even for a
+    // relative request. See fixtures/probe-mfc42-intro-draw.
+    use crate::win32::version::{self, WindowsVersion};
+    if version::current(cpu) == WindowsVersion::Win98Se {
+        Some(level as u32)
+    } else {
+        Some(TRUE)
+    }
 }
 
 /// GetDeviceCaps(hdc, index): the display's, the screen's size at 96
