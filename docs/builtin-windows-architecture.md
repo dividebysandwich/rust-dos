@@ -209,8 +209,19 @@ CreateFrame returns the frame interface matching the root version.
 All views of a frame share a count. The parent holds a reference to
 each child. When the parent dies, a surviving child becomes the scene
 root for its descendants. GetScene walks the parent links. See
-`fixtures/probe-d3drm-frames`. Device creation and drawing still report
-missing calls.
+`fixtures/probe-d3drm-frames`.
+
+CreateDeviceFromD3D wraps an immediate-mode device. Each viewport
+keeps a camera and a weak link to the device wrapper. The DLL's
+viewport list lets the last device release clear just that wrapper's
+links. The viewport interfaces share one reference count and one
+application value. Drawing still reports missing calls. See
+`fixtures/probe-d3drm-device` and `fixtures/probe-d3drm-viewport`.
+
+The viewport methods and tables occupy a second read/execute section
+after the data and exports. On restore the loader backs the extra
+page inside the DLL's existing image reservation. Code, vtables and
+variables from the first three sections keep their guest addresses.
 
 Functions are declared in Rust tables, one entry each: name, ordinal,
 argument count, calling convention, handler. The ordinal is the one the

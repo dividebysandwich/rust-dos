@@ -6191,6 +6191,7 @@ fn the_rgb_device_biases_depth() {
     assert_rgb(&p, 48, 30, [0, 255, 0], 0);
 }
 
+const ROOT2: u32 = 0x44;
 const WRAPPER: u32 = 0x48;
 const VIEW1: u32 = 0x50;
 const IID_VIEW1: u32 = 0x1a0;
@@ -6199,7 +6200,6 @@ fn retained_program(
     calls: impl FnOnce(&mut CodeAssembler, &Layout, &mut Calls) -> Result<(), IcedError>,
 ) -> (Vec<u8>, u32) {
     const ROOT: u32 = 0x40;
-    const ROOT2: u32 = 0x44;
     const IID_ROOT2: u32 = 0x190;
     let mut d = data();
     guid(
@@ -6318,4 +6318,45 @@ fn retained_quality_survives_a_restore_and_a_failed_shade_change() {
     assert_eq!(&r[15..20], &[0, 0, 0, 0, 1]);
     assert_eq!(&r[20..25], &[0x8876_0316, 2, 64, 0x89, 1]);
     assert_eq!(&r[25..], &[0x8876_0316, 6, 0]);
+}
+
+// fixtures/probe-d3drm-viewport: Windows 98 SE keeps the camera
+// alive, yet returns a null device after its final release.
+#[test]
+fn retained_viewport_owns_camera_but_not_device() {
+    const CAMERA: u32 = 0x54;
+    const PORT: u32 = 0x58;
+    const RETURNED: u32 = 0x5c;
+    let (exe, base) = retained_program(|a, l, c| {
+        c.com(a, l, ROOT2, 4, &[Arg::I(0), Arg::At(CAMERA)])?;
+        let args = [
+            Arg::Val(WRAPPER),
+            Arg::Val(CAMERA),
+            Arg::I(4),
+            Arg::I(8),
+            Arg::I(80),
+            Arg::I(40),
+            Arg::At(PORT),
+        ];
+        c.com(a, l, ROOT2, 20, &args)?;
+        c.com(a, l, CAMERA, 2, &[])?;
+        for slot in [30, 31, 32, 33] {
+            c.com(a, l, PORT, slot, &[])?;
+        }
+        c.com(a, l, PORT, 25, &[Arg::At(RETURNED)])?;
+        c.com(a, l, RETURNED, 2, &[])?;
+        c.com(a, l, WRAPPER, 2, &[])?;
+        c.com(a, l, PORT, 26, &[Arg::At(RETURNED)])?;
+        c.com(a, l, PORT, 7, &[])?;
+        c.com(a, l, PORT, 6, &[Arg::I(0xfedc_ba98)])?;
+        c.com(a, l, PORT, 7, &[])?;
+        c.com(a, l, PORT, 2, &[])
+    });
+    let mut cpu = machine("retained_viewport", exe);
+    run_until_done(&mut cpu, base);
+    let r = results(&cpu, base, 25);
+    assert_eq!(&r[1..12], &[0; 11], "{r:X?}");
+    assert_eq!(&r[12..21], &[1, 4, 8, 80, 40, 0, 1, 0, 0]);
+    assert_eq!(&r[21..], &[0, 0, 0xfedc_ba98, 0]);
+    assert_eq!(peek(&cpu, base + RETURNED), 0);
 }

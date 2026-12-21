@@ -63,7 +63,7 @@ fn drop_owner(cpu: &mut Cpu, first: u32) {
     super::release(cpu, &[first]);
 }
 
-fn object(cpu: &mut Cpu, this: u32) -> Option<(usize, u32)> {
+pub(super) fn object(cpu: &mut Cpu, this: u32) -> Option<(usize, u32)> {
     let (vt, id) = com::interface_of(cpu, dll_index(), this)?;
     (vt >= FIRST && vt < FIRST + VIEWS as usize).then_some((vt, id))
 }
