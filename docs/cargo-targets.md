@@ -245,10 +245,19 @@ them for each.
 Make this check where builds take turns to save memory: a build starts
 only when a token or a coordinator gives it the turn.
 
-- A build is a cargo command that compiles, `cargo test`, `cargo nextest
-  run` and `cargo clippy` included, until it ends. A script that runs
-  several under one hold of the run lock is one build. It takes the turn
-  once, with the most jobs and the highest peak of its commands.
+- A build is a cargo command that can still compile or link. This
+  includes `cargo test`, `cargo nextest run` and `cargo clippy` while they
+  can still start compiler or linker processes. When the owner can
+  confirm from the runner's output that compilation and linking are
+  complete and no more can start under that hold, tell the coordinator
+  or update the build record. Keep the shared run lock while tests run.
+  If completion is uncertain, count the build until the hold ends.
+- Give separate shared holds to builds and long test replays, emulator
+  runs or instruction counts. Take a new turn before acquiring the run
+  lock for each later build. When a script runs multiple cargo commands
+  under one hold, take one turn with the most jobs and the highest peak
+  of its commands. Count that build through the last compile or link
+  the script can start, including any gaps between commands.
 - Its jobs are what cargo's `-j` sets. For `cargo nextest run` that is
   `--build-jobs`: its own `-j` sets how many tests run at once. Without
   either, and with no other number in cargo's configuration, a build has
@@ -319,9 +328,14 @@ already show: no program holds a build back by its name.
    alone, record `alone` in place of its peak. A build's name in the
    run lock can be the record
    (`--name NAME-j2-12GB` or `NAME-j2-alone`): `rust-dos-lock status`
-   shows it until the build ends.
-2. **Look for other builds.** Count those that `rust-dos-lock status`
-   lists, waiting ones included, and any others whose cargo is running.
+   shows it until the hold ends. If a runner keeps the hold for tests
+   only, use the token or coordinator's record to report that transition.
+2. **Look for other builds.** Check `rust-dos-lock status` and the build
+   records for every build that can still compile or link, including
+   ones waiting for the run lock and cargo running elsewhere. Once
+   compilation and linking are confirmed complete for a hold, count its
+   tests or replays only through the memory they use and allow for their
+   CPU use when choosing jobs.
    If there are none, choose `-j` by AGENTS.md's rules and start the
    build: the next steps are only for a build beside others. If you
    don't know the jobs of one of them, or one of them or the new build
@@ -356,10 +370,9 @@ already show: no program holds a build back by its name.
      available as RAM.
 6. **If the build can't start, use fewer jobs or wait.** If only memory
    is short, use fewer jobs, even fewer than AGENTS.md's `-j 2`, and go
-   back to step 4 with the figures read again. If that isn't enough, or
-   something else stops the build, keep the turn until one of the other
-   builds ends, then go back to step 2. Don't count on memory before
-   it's free.
+   back to step 4 with the figures read again. If that isn't enough,
+   keep the turn and go back to step 2 when another build finishes
+   compiling or resources become available. Read the figures again.
 7. **If a peak was too low, stop and raise the peaks.** It was too low
    if a build uses more than its peak or runs out of memory (such as
    `os error 1455` on Windows, or a compiler or linker that Linux
