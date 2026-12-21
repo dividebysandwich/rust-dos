@@ -623,9 +623,9 @@ pub fn create_texture(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 /// Direct3D 8's for each: its id, with a reference for the program.
 /// The pool, the format and the usage are checked here, for both kinds.
 /// A render-target texture is in the default pool and of a format that
-/// CheckDeviceFormat and CreateRenderTarget take as a render target
-/// (`target_format`): Windows 98 SE's D3D8.DLL on a Voodoo3 refuses
-/// another with D3DERR_INVALIDCALL and a null pointer
+/// CreateRenderTarget takes as a render target (`device_target`):
+/// Windows 98 SE's D3D8.DLL on a Voodoo3 refuses another with
+/// D3DERR_INVALIDCALL and a null pointer
 /// (`fixtures/probe-d3d8-rt-texture`).
 fn make_texture(
     cpu: &mut Cpu,
@@ -647,7 +647,7 @@ fn make_texture(
         || !makes_texture(cpu, format)
         || !whole_blocks(format, w, h)
         || (usage & USAGE_RENDERTARGET != 0
-            && (pool != POOL_DEFAULT || !target_format(cpu, format)))
+            && (pool != POOL_DEFAULT || !device_target(cpu, device, format)))
     {
         return Err(D3DERR_INVALIDCALL);
     }
@@ -875,6 +875,20 @@ pub fn target_format(cpu: &Cpu, format: u32) -> bool {
     }
 }
 
+/// Whether the device `device` renders into `format`: a format the card
+/// renders into (`target_format`), and on a windowed device also the
+/// formats a windowed back buffer takes (`window_format`), as such a
+/// device renders on a Voodoo through 16-bit shadows. The probe made
+/// only full-screen devices; a windowed one keeps main's render
+/// targets until one is probed (#4847).
+fn device_target(cpu: &mut Cpu, device: u32, format: u32) -> bool {
+    let windowed = super::state(cpu)
+        .object(device)
+        .and_then(|o| o.dev.as_ref())
+        .is_some_and(|d| d.params.get(super::device::PP_WINDOWED).is_some_and(|&w| w != 0));
+    target_format(cpu, format) || (windowed && window_format(format))
+}
+
 /// Whether `format` can be a windowed device's back buffer: 565 and the
 /// 32-bit formats on every card, those on a Voodoo through 16-bit
 /// shadows. A real Voodoo3's windowed CheckDeviceType on a 16-bit
@@ -890,7 +904,11 @@ pub fn create_render_target(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let [this, w, h, format, ms, _, out] = args[..] else {
         return Some(D3DERR_INVALIDCALL);
     };
-    if !target_format(cpu, format) || ms > 1 {
+    let device = match device_of(cpu, this) {
+        Ok(device) => device,
+        Err(e) => return Some(e),
+    };
+    if !device_target(cpu, device, format) || ms > 1 {
         com::write_out(cpu, out, 0);
         return Some(D3DERR_INVALIDCALL);
     }
