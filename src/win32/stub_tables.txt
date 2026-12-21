@@ -669,6 +669,7 @@ ConvertThreadToFiber
 CreateFiber
 DeleteFiber
 SwitchToFiber
+FiberEndHandler
 
 DLL ADVAPI32.DLL
 InitializeSecurityDescriptor

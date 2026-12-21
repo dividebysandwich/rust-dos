@@ -12,6 +12,7 @@ use crate::win32::{Process, call::Call, memory::PAGE, thread, with_process};
 #[derive(Clone, Debug, Default)]
 pub(crate) struct Suspended {
     stack: (u32, u32),
+    created: bool,
     limit: u32,
     seh: u32,
     calls: Vec<Call>,
@@ -22,6 +23,7 @@ pub(crate) struct Suspended {
 
 crate::state_fields!(Suspended {
     stack,
+    created,
     limit,
     seh,
     calls,
@@ -51,7 +53,9 @@ pub(super) fn convert(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         let id = parameter(p, bus, args[0])?;
         let thread = &mut p.threads[t];
         p.memory.write_32(bus, thread.tib + 0x10, id)?;
-        *thread.fiber = Some(id);
+        if let Some(old) = thread.fiber.replace(id) {
+            p.heap.free(&p.memory, bus, old);
+        }
         Some(id)
     });
     result(cpu, id)
@@ -59,6 +63,7 @@ pub(super) fn convert(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 
 pub(super) fn create(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let end = thread_return_address();
+    let handler = super::address_of(cpu, "FiberEndHandler");
     let id = with_process(cpu, |p, bus| {
         // With zero, the program's PE header selects the commit.
         // Win98 SE includes one more page if the reserve permits.
@@ -78,7 +83,16 @@ pub(super) fn create(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             p.heap.free(&p.memory, bus, id);
             return None;
         };
-        let sp = stack.1 - 8;
+        // Win98 SE puts a terminal SEH frame 36 bytes below the top.
+        // Leave the return address and parameter below that frame.
+        let seh = stack.1 - 36;
+        p.memory.write_32(bus, seh, u32::MAX)?;
+        p.memory.write_32(bus, seh + 4, handler)?;
+        if limit > stack.0 + thread::STACK_FLOOR {
+            p.memory
+                .set_protection(bus, limit, crate::win32::memory::PAGE_NOACCESS);
+        }
+        let sp = seh - 8;
         p.memory.write_32(bus, sp, end)?;
         p.memory.write_32(bus, sp + 4, args[2])?;
         p.fibers.insert(
@@ -86,7 +100,8 @@ pub(super) fn create(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             Suspended {
                 stack,
                 limit,
-                seh: u32::MAX,
+                created: true,
+                seh,
                 ip: args[1],
                 sp,
                 ..Suspended::default()
@@ -113,6 +128,7 @@ pub(super) fn switch(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         previous.seh = p.memory.read_32(bus, tib)?;
         previous.limit = p.memory.read_32(bus, tib + 8)?;
         let mut next = p.fibers.remove(&args[0])?;
+        previous.created = std::mem::replace(&mut *thread.fiber_stack, next.created);
         previous.stack = std::mem::replace(&mut thread.stack, next.stack);
         previous.calls = std::mem::replace(&mut thread.calls, std::mem::take(&mut next.calls));
         p.fibers.insert(current, previous);

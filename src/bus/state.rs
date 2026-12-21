@@ -1611,7 +1611,7 @@ mod tests {
         (213, 0x3C72_FDA5_4AB1_747F), // unconnected Winsock stream handles
         (214, 0x9942_D608_0C74_EB55), // idle stream keepalive flag
         (215, 0x3801_A88E_BEC6_9236), // enhanced metafiles, DCs stretched into, their sources, deleted DCs
-        (216, 0x0413_8099_152E_F35F), // Win98 fibers
+        (216, 0xB2E1_9936_7801_E6DA), // Win98 fibers
     ];
 
     /// The text between the parentheses of `macro_name!(...)` at `from`.

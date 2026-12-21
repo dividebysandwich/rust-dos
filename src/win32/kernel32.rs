@@ -1065,6 +1065,14 @@ static APIS: &[Api] = &[
     stdcall("CreateFiber", 184, 3, fibers::create),
     stdcall("DeleteFiber", 215, 1, fibers::delete),
     stdcall("SwitchToFiber", 761, 1, fibers::switch),
+    // A terminal frame passes control to the existing unhandled path.
+    Api {
+        name: "FiberEndHandler",
+        ordinal: 0,
+        args: 4,
+        conv: Conv::Cdecl,
+        handler: |_, _| Some(1), // ExceptionContinueSearch
+    },
 ];
 
 /// DebugBreak: Windows 98's is an INT 3, whose breakpoint exception goes
