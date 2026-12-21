@@ -1765,6 +1765,9 @@ const unsavedZip = new Map();
 let firstZipCopy = null;
 let saving = null;
 let saveFailed = false;
+/// DOS has started: from then on, what is saved of C: was written by a
+/// program or copied by the page, not the new C: that setUpC formats.
+let booted = false;
 /// Erase C: is on its way: nothing more is saved.
 let erasing = false;
 
@@ -1800,6 +1803,11 @@ async function saveC() {
           toast('C: is being saved again.');
         }
         saveFailed = false;
+        // A program that wrote C:, such as a game installed from a CD
+        // image, has put files there as much as a copy from the page has.
+        if (booted && pieces.length) {
+          askToKeepC();
+        }
       },
       (error) => {
         for (const index of indices) {
@@ -1825,7 +1833,8 @@ async function saveC() {
 let askedToKeep = false;
 
 /// Ask the browser not to clear its storage of C: when it runs short of
-/// room, once files were put there.
+/// room, once files were put there: by the page, or by a program once
+/// DOS has started.
 function askToKeepC() {
   if (store && !askedToKeep && navigator.storage?.persist) {
     askedToKeep = true;
@@ -2722,6 +2731,7 @@ async function start() {
     'Drop files, folders, .zip archives or disk images here to add them.',
   ];
   machine.boot(notes, params.getAll('run'));
+  booted = true;
   // ?game= launches a game profile once the startup commands have run.
   for (const game of params.getAll('game')) {
     try {
