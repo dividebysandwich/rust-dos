@@ -3599,6 +3599,49 @@ fn code_copied_over_old_code_isnt_cut_where_the_old_blocks_started() {
 }
 
 #[test]
+fn a_block_that_starts_inside_another_is_decoded_once() {
+    // A function of 30 INC EBX and a RET is called at its start, 20
+    // bytes in and then 10 bytes in. The last block starts inside the
+    // first and stops where the second starts, after 10 instructions.
+    // Seeing that it doesn't loop back to its start takes decoding the
+    // 21 instructions up to the RET, and the 10 it keeps are among
+    // them: decoding them again, to build the block stopped, would make
+    // 31.
+    let f = CODE + 0x1000;
+    let calls = |offs: &'static [u64]| {
+        move |rig: &mut Rig| {
+            let mut code = vec![0x43u8; 30]; // inc ebx
+            code.push(0xC3); // ret
+            rig.load(f, &code);
+            rig.load(
+                CODE,
+                &asm32(CODE, |a| {
+                    a.xor(ebx, ebx)?;
+                    for &off in offs {
+                        a.call(f as u64 + off)?;
+                    }
+                    a.hlt()
+                }),
+            );
+        }
+    };
+    let (mut a, mut b) = twins(calls(&[0, 20, 10]));
+    let stats = run_both(&mut a, &mut b);
+    assert_eq!(b.cpu.ebx(), 30 + 10 + 20);
+    // The same without the call 10 bytes in.
+    let (mut a, mut b) = twins(calls(&[0, 20]));
+    let base = run_both(&mut a, &mut b);
+    if AVAILABLE {
+        // The block 10 bytes in, and the one after its CALL.
+        let ours = (
+            stats.instructions - base.instructions,
+            stats.decoded - base.decoded,
+        );
+        assert_eq!(ours, (10 + 1, 21 + 1), "{:?}", stats);
+    }
+}
+
+#[test]
 fn finding_where_a_block_stops_looks_at_the_starts_near_it() {
     // 300 functions of INC EBX and RET, 2 bytes each in one page, are
     // called in turn: each call translates a block in a page with all

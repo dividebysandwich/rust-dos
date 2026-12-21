@@ -158,7 +158,11 @@ Only blocks whose bytes are as they were translated count, not those of
 code that other code was loaded over. A loop that goes back to the new
 block's first instruction keeps its whole code: a loop that the block
 before it runs into starts inside that block, and would otherwise leave
-its own block every time round.
+its own block every time round. The code is decoded once for both: the
+block stopped is the start of the whole one, within the same limits.
+Each page keeps its block starts in order of address, so finding the
+block around a place and the next start looks only at the starts near
+it.
 
 The prologue checks that the whole block fits before the timer deadline,
 however many of its instructions run.

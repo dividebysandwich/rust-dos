@@ -201,178 +201,32 @@ impl BlockData {
         side: impl Fn(&Instruction) -> bool,
         decoded: &mut u64,
     ) -> Option<BlockData> {
+        let next = next.filter(|_| tail);
+        let code = Decoded::new(at, ram, max, watch, tail, next, &side);
+        *decoded += code.instrs.len() as u64;
+        if code.instrs.is_empty() {
+            return None;
+        }
+        let mut n = code.within(code.instrs.len());
         // A loop's start that the block before the loop runs into is
         // inside that block, which ends where the next block starts.
         // Stopped there, the loop would leave its block every time round:
-        // it keeps its whole code, as it would without the stop.
-        if stop.is_some() {
-            let whole = Self::build_within(at, ram, page_gen, max, watch, tail, next, None, &side, decoded)?;
+        // it keeps its whole code, as it would without the stop. (The
+        // block stopped is the code up to the stop, within the same
+        // limits, so one decoding serves both.)
+        if let Some(stop) = stop {
             let loops = |instr: &Instruction| {
                 instr.flow_control() != FlowControl::Call && jump_target(instr) == Some(at.eip)
             };
-            if whole.instrs.iter().any(loops) {
-                return Some(whole);
-            }
-        }
-        Self::build_within(at, ram, page_gen, max, watch, tail, next, stop, &side, decoded)
-    }
-
-    /// `build`, stopping before the instruction at `stop`, if any.
-    #[allow(clippy::too_many_arguments)]
-    fn build_within(
-        at: &At,
-        ram: &[u8],
-        page_gen: &[u32],
-        max: usize,
-        watch: Option<&[u8]>,
-        tail: bool,
-        next: Option<u32>,
-        stop: Option<u32>,
-        side: &impl Fn(&Instruction) -> bool,
-        decoded: &mut u64,
-    ) -> Option<BlockData> {
-        // Jumps forward in the page may stay in the block; where too many
-        // leave it after all, it ends at the first that is one too many
-        // (which may make more of those before it leave). A loop's start
-        // starts a block of its own: the block stops before it.
-        let mut max = max;
-        loop {
-            let data = Self::build_up_to(at, ram, page_gen, max, watch, tail, next, stop, side)?;
-            *decoded += data.count() as u64;
-            let n = data.count();
-            let back = (0..n).filter_map(|ix| {
-                let t = jump_target(&data.instrs[ix])?;
-                (1..=ix).find(|&j| data.eips[j] == t)
-            });
-            if let Some(head) = back.min() {
-                max = head;
-                continue;
-            }
-            let mut outside =
-                (0..n - 1).filter(|&ix| side_exit(&data.instrs[ix]) && data.target(ix).is_none());
-            let Some(first_extra) = outside.nth(SIDE_EXITS) else {
-                return Some(data);
-            };
-            max = first_extra + 1;
-        }
-    }
-
-    #[allow(clippy::too_many_arguments)]
-    fn build_up_to(
-        at: &At,
-        ram: &[u8],
-        page_gen: &[u32],
-        max: usize,
-        watch: Option<&[u8]>,
-        tail: bool,
-        next: Option<u32>,
-        stop: Option<u32>,
-        side: &impl Fn(&Instruction) -> bool,
-    ) -> Option<BlockData> {
-        let next = next.filter(|_| tail);
-        // Linear and physical addresses are the same within a page.
-        let page_off = at.phys_ip as u32 & 0xFFF;
-        let page_phys = at.phys_ip - page_off as usize;
-        let page = &ram[page_phys..page_phys + 0x1000];
-        let bitness = if at.code32 { 32 } else { 16 };
-        let mut decoder = Decoder::new(bitness, page, DecoderOptions::NONE);
-        let mut info = InstructionInfoFactory::new();
-        let (mut instrs, mut eips, mut writes, mut watched) = (Vec::new(), Vec::new(), Vec::new(), Vec::new());
-        let (mut off, mut eip, mut sides) = (page_off, at.eip, 0);
-        let end = if tail { 0x1000 } else { 0x1000 - PAGE_TAIL };
-        while off < end && eip as u64 + PAGE_TAIL as u64 - 1 <= at.cs_limit as u64 {
-            if !instrs.is_empty() && stop == Some(page_phys as u32 + off) {
-                break;
-            }
-            decoder.set_position(off as usize).unwrap();
-            decoder.set_ip(eip as u64);
-            let mut instr = decoder.decode();
-            let here = 0x1000 - off as usize;
-            if let Some(next) = next
-                && here < PAGE_TAIL as usize
-                && decoder.last_error() == DecoderError::NoMoreBytes
+            let page_phys = at.phys_ip as u32 & !0xFFF;
+            if !code.instrs[..n].iter().any(loops)
+                && let Some(at_stop) =
+                    (1..code.instrs.len()).find(|&ix| page_phys + code.offs[ix] == stop)
             {
-                // It runs on into the next page: its bytes from both.
-                let mut buf = [0u8; 2 * PAGE_TAIL as usize];
-                buf[..here].copy_from_slice(&page[off as usize..]);
-                buf[here..][..PAGE_TAIL as usize]
-                    .copy_from_slice(&ram[next as usize..][..PAGE_TAIL as usize]);
-                let buf = &buf[..here + PAGE_TAIL as usize];
-                instr = Decoder::with_ip(bitness, buf, eip as u64, DecoderOptions::NONE).decode();
-            }
-            if instr.is_invalid() || instr.mnemonic() == Mnemonic::Hlt {
-                break;
-            }
-            let ends = ends_block(&instr);
-            let bytes = off as usize..(off as usize + instr.len()).min(0x1000);
-            if let Some(watch) = watch
-                && watch[bytes.clone()].iter().any(|&n| n >= WATCH_AFTER)
-            {
-                // A RET poked over an instruction ends the blocks translated
-                // while it is there: the block stops before it instead, and
-                // the interpreter runs whichever is there. So does one that
-                // runs on into the next page, which has no watched bytes.
-                if (ends && watch[off as usize] >= WATCH_AFTER) || instr.len() > here {
-                    break;
-                }
-                watched.extend(bytes.filter(|&i| watch[i] >= WATCH_AFTER).map(|i| (i - page_off as usize) as u16));
-            }
-            writes.push(!ends && writes_memory(&mut info, &instr));
-            instrs.push(instr);
-            eips.push(eip);
-            off += instr.len() as u32;
-            eip = eip.wrapping_add(instr.len() as u32);
-            // (A loop's end ends it.)
-            let forward = jump_target(&instr).is_some_and(|t| t > eip);
-            let goes_on = ends && forward && sides < SIDE_EXITS && side_exit(&instr) && side(&instr);
-            if goes_on && !jump_target(&instr).is_some_and(|t| t - eip < 0x1000) {
-                sides += 1;
-            }
-            if (ends && !goes_on) || instrs.len() >= max {
-                break;
+                n = code.within(at_stop);
             }
         }
-        if instrs.is_empty() {
-            return None;
-        }
-        let phys = at.phys_ip as u32;
-        let len = off.min(0x1000) - page_off;
-        let (next, next_len) = (next.unwrap_or(0), off.saturating_sub(0x1000));
-        let (chunk_first, chunk_last) = (phys >> GEN_SHIFT, (phys + len - 1) >> GEN_SHIFT);
-        let mut data = BlockData {
-            gen_sum: 0,
-            chunk_first,
-            chunk_last,
-            phys,
-            len,
-            eip: at.eip,
-            handlers: instrs.iter().map(handler).collect(),
-            // (The code window has checked this doesn't overflow.)
-            limit_need: *eips.last().unwrap() + PAGE_TAIL - 1,
-            links: [0; LINKS],
-            stubs: [0; LINKS],
-            guards: [Guard::default(); LINKS],
-            sites: Box::new([]),
-            id: 0,
-            next,
-            next_len,
-            next_gen: 0,
-            lag: Box::new([]),
-            instrs: instrs.into_boxed_slice(),
-            eips: eips.into_boxed_slice(),
-            writes: writes.into_boxed_slice(),
-            bytes: [
-                &ram[phys as usize..][..len as usize],
-                &ram[next as usize..][..next_len as usize],
-            ]
-            .concat()
-            .into(),
-            watched: watched.into_boxed_slice(),
-            live_imms: Box::new([]),
-            sized386: 0,
-        };
-        data.note_gens(page_gen);
-        Some(data)
+        Some(code.block(at, ram, page_gen, next, watch, n))
     }
 
     /// Whether instruction `ix` starts in the page's last 15 bytes, where the
@@ -395,11 +249,7 @@ impl BlockData {
     /// instruction and its target is the start of a later one: the code
     /// jumps there, without the instructions in between.
     pub fn target(&self, ix: usize) -> Option<usize> {
-        if ix + 1 >= self.count() || !side_exit(&self.instrs[ix]) {
-            return None;
-        }
-        let t = jump_target(&self.instrs[ix])?;
-        (ix + 1..self.count()).find(|&j| self.eips[j] == t)
+        target_in(&self.instrs, &self.eips, ix)
     }
 
     /// Per instruction, whether a conditional jump in the block goes there
@@ -582,6 +432,197 @@ pub fn ends_block(instr: &Instruction) -> bool {
 /// (The engine checks that it translates it.)
 pub fn side_exit(instr: &Instruction) -> bool {
     instr.flow_control() == FlowControl::ConditionalBranch
+}
+
+/// Where conditional jump `ix` of `instrs`, which start at `eips`, goes
+/// among them, if it isn't the last and its target is the start of a
+/// later one (`BlockData::target`).
+fn target_in(instrs: &[Instruction], eips: &[u32], ix: usize) -> Option<usize> {
+    if ix + 1 >= instrs.len() || !side_exit(&instrs[ix]) {
+        return None;
+    }
+    let t = jump_target(&instrs[ix])?;
+    (ix + 1..instrs.len()).find(|&j| eips[j] == t)
+}
+
+/// The instructions a block from `At` could hold, decoded once: where
+/// each is and whether it writes memory. A block is the first of them,
+/// as many as `within` leaves (`BlockData::build`).
+struct Decoded {
+    instrs: Vec<Instruction>,
+    eips: Vec<u32>,
+    /// Where each starts in the page.
+    offs: Vec<u32>,
+    writes: Vec<bool>,
+}
+
+impl Decoded {
+    /// Decode from `at` as `BlockData::build` says, but for `stop`, the
+    /// limits on backward jumps and `SIDE_EXITS` (`within`).
+    fn new(
+        at: &At,
+        ram: &[u8],
+        max: usize,
+        watch: Option<&[u8]>,
+        tail: bool,
+        next: Option<u32>,
+        side: &impl Fn(&Instruction) -> bool,
+    ) -> Decoded {
+        // Linear and physical addresses are the same within a page.
+        let page_off = at.phys_ip as u32 & 0xFFF;
+        let page_phys = at.phys_ip - page_off as usize;
+        let page = &ram[page_phys..page_phys + 0x1000];
+        let bitness = if at.code32 { 32 } else { 16 };
+        let mut decoder = Decoder::new(bitness, page, DecoderOptions::NONE);
+        let mut info = InstructionInfoFactory::new();
+        let mut code = Decoded {
+            instrs: Vec::new(),
+            eips: Vec::new(),
+            offs: Vec::new(),
+            writes: Vec::new(),
+        };
+        let (mut off, mut eip, mut sides) = (page_off, at.eip, 0);
+        let end = if tail { 0x1000 } else { 0x1000 - PAGE_TAIL };
+        while off < end && eip as u64 + PAGE_TAIL as u64 - 1 <= at.cs_limit as u64 {
+            decoder.set_position(off as usize).unwrap();
+            decoder.set_ip(eip as u64);
+            let mut instr = decoder.decode();
+            let here = 0x1000 - off as usize;
+            if let Some(next) = next
+                && here < PAGE_TAIL as usize
+                && decoder.last_error() == DecoderError::NoMoreBytes
+            {
+                // It runs on into the next page: its bytes from both.
+                let mut buf = [0u8; 2 * PAGE_TAIL as usize];
+                buf[..here].copy_from_slice(&page[off as usize..]);
+                buf[here..][..PAGE_TAIL as usize]
+                    .copy_from_slice(&ram[next as usize..][..PAGE_TAIL as usize]);
+                let buf = &buf[..here + PAGE_TAIL as usize];
+                instr = Decoder::with_ip(bitness, buf, eip as u64, DecoderOptions::NONE).decode();
+            }
+            if instr.is_invalid() || instr.mnemonic() == Mnemonic::Hlt {
+                break;
+            }
+            let ends = ends_block(&instr);
+            if let Some(watch) = watch
+                && watch[off as usize..(off as usize + instr.len()).min(0x1000)]
+                    .iter()
+                    .any(|&n| n >= WATCH_AFTER)
+            {
+                // A RET poked over an instruction ends the blocks translated
+                // while it is there: the block stops before it instead, and
+                // the interpreter runs whichever is there. So does one that
+                // runs on into the next page, which has no watched bytes.
+                if (ends && watch[off as usize] >= WATCH_AFTER) || instr.len() > here {
+                    break;
+                }
+            }
+            code.writes.push(!ends && writes_memory(&mut info, &instr));
+            code.instrs.push(instr);
+            code.eips.push(eip);
+            code.offs.push(off);
+            off += instr.len() as u32;
+            eip = eip.wrapping_add(instr.len() as u32);
+            // (A loop's end ends it.)
+            let forward = jump_target(&instr).is_some_and(|t| t > eip);
+            let goes_on =
+                ends && forward && sides < SIDE_EXITS && side_exit(&instr) && side(&instr);
+            if goes_on && !jump_target(&instr).is_some_and(|t| t - eip < 0x1000) {
+                sides += 1;
+            }
+            if (ends && !goes_on) || code.instrs.len() >= max {
+                break;
+            }
+        }
+        code
+    }
+
+    /// How many of the first `n` instructions a block holds. Jumps
+    /// forward in the page may stay in the block; where too many leave it
+    /// after all, it ends at the first that is one too many (which may
+    /// make more of those before it leave). A loop's start starts a block
+    /// of its own: the block stops before it.
+    fn within(&self, n: usize) -> usize {
+        let mut n = n;
+        loop {
+            let (instrs, eips) = (&self.instrs[..n], &self.eips[..n]);
+            let back = (0..n).filter_map(|ix| {
+                let t = jump_target(&instrs[ix])?;
+                (1..=ix).find(|&j| eips[j] == t)
+            });
+            if let Some(head) = back.min() {
+                n = head;
+                continue;
+            }
+            let mut outside = (0..n - 1)
+                .filter(|&ix| side_exit(&instrs[ix]) && target_in(instrs, eips, ix).is_none());
+            let Some(first_extra) = outside.nth(SIDE_EXITS) else {
+                return n;
+            };
+            n = first_extra + 1;
+        }
+    }
+
+    /// The block of the first `n` instructions.
+    fn block(
+        &self,
+        at: &At,
+        ram: &[u8],
+        page_gen: &[u32],
+        next: Option<u32>,
+        watch: Option<&[u8]>,
+        n: usize,
+    ) -> BlockData {
+        let page_off = at.phys_ip as u32 & 0xFFF;
+        let instrs = &self.instrs[..n];
+        let off = self.offs[n - 1] + instrs[n - 1].len() as u32;
+        // The bytes of its instructions that are watched, from the block's
+        // start.
+        let watched = watch.map_or(Vec::new(), |watch| {
+            (page_off as usize..off.min(0x1000) as usize)
+                .filter(|&i| watch[i] >= WATCH_AFTER)
+                .map(|i| (i - page_off as usize) as u16)
+                .collect()
+        });
+        let phys = at.phys_ip as u32;
+        let len = off.min(0x1000) - page_off;
+        let (next, next_len) = (next.unwrap_or(0), off.saturating_sub(0x1000));
+        let (chunk_first, chunk_last) = (phys >> GEN_SHIFT, (phys + len - 1) >> GEN_SHIFT);
+        let mut data = BlockData {
+            gen_sum: 0,
+            chunk_first,
+            chunk_last,
+            phys,
+            len,
+            eip: at.eip,
+            handlers: instrs.iter().map(handler).collect(),
+            // (The code window has checked this doesn't overflow.)
+            limit_need: self.eips[n - 1] + PAGE_TAIL - 1,
+            links: [0; LINKS],
+            stubs: [0; LINKS],
+            guards: [Guard::default(); LINKS],
+            sites: Box::new([]),
+            id: 0,
+            next,
+            next_len,
+            next_gen: 0,
+            lag: Box::new([]),
+            instrs: instrs.into(),
+            eips: self.eips[..n].into(),
+            writes: self.writes[..n].into(),
+            bytes: [
+                &ram[phys as usize..][..len as usize],
+                &ram[next as usize..][..next_len as usize],
+            ]
+            .concat()
+            .into(),
+            watched: watched.into_boxed_slice(),
+            live_imms: Box::new([]),
+            sized386: 0,
+        };
+        data.note_gens(page_gen);
+        data
+    }
 }
 
 /// The target of a near jump, as its code has it.
