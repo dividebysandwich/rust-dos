@@ -89,3 +89,24 @@ Combining `/DVIEW_CALLBACK` with `/DVIEW_RESTORE` adds ten-second pauses
 before registration, after removal and inside the first notification
 for key 20. This permits testing an already mapped DLL, a live
 registration and the callback's return across save and load.
+
+## Viewport clipping distances and field
+
+Set the MSVC environment variable `CL=/arch:IA32 /DVIEW_DEPTH`
+for the build above. The IA32 target uses x87 floating point on the
+reference CPU. This test uses only the full-screen HAL case, with
+a 16-bit depth surface attached to the back buffer, quality 0x89
+and dithering off. The SDK's `d3drmobj.h` declares SetFront,
+SetBack and SetField with D3DVALUE arguments on both views.
+The three getters return D3DVALUE, a float in `d3dtypes.h`.
+
+Compare `depth-win98se.txt`. The getters return front 1, back 100
+and field 0.5 initially. The first view sets 0.1, 250 and 0.75
+respectively. The second view sees the same settings. It then
+sets 2, 500 and 1.25, with the first view reporting each change.
+The output records float bits in hexadecimal. This checks ordinary
+positive settings with the front plane closer than the back plane.
+It does not exercise drawing or geometry clipping.
+
+Add `/DVIEW_RESTORE` for two ten-second waits in the emulator,
+one before the initial getters and one after the first three setters.
