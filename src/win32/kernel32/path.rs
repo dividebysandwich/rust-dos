@@ -774,9 +774,23 @@ type Whole = (Vec<u8>, (u16, u16), u16);
 
 /// The file `path`, read through DOS.
 pub(super) fn read_whole(cpu: &mut Cpu, path: &str) -> Result<Whole, u32> {
+    read_while(cpu, path, |_| true)
+}
+
+/// The file `path`, read through DOS as long as `keep` is true of the
+/// bytes read so far: a reader that sees from its first ones that the
+/// file isn't one it takes stops there.
+pub(super) fn read_while(
+    cpu: &mut Cpu,
+    path: &str,
+    keep: impl Fn(&[u8]) -> bool,
+) -> Result<Whole, u32> {
     let sft = open_to_read(cpu, path)?;
     let mut data = Vec::new();
     let result = loop {
+        if !keep(&data) {
+            break Ok(());
+        }
         match cpu.bus.disk.read_file(sft, 0x8000) {
             Ok(bytes) if bytes.is_empty() => break Ok(()),
             Ok(bytes) => {

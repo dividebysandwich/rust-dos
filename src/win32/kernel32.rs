@@ -1337,6 +1337,12 @@ pub mod files {
     use crate::cpu::Cpu;
     pub use crate::win32::object::FindEntry;
 
+    /// OpenFile(name, ofstruct, style), for tests elsewhere.
+    #[cfg(test)]
+    pub fn open_file(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+        super::file::open_file_16(cpu, args)
+    }
+
     /// The full path of `name` as DOS takes it.
     pub fn full_path(cpu: &Cpu, name: &str) -> String {
         path::dos_path(&path::full_path(cpu, name))
@@ -1405,6 +1411,17 @@ pub mod files {
     pub fn read_whole(cpu: &mut Cpu, name: &str) -> Result<Vec<u8>, u32> {
         let full = full_path(cpu, name);
         path::read_whole(cpu, &full).map(|(data, _, _)| data)
+    }
+
+    /// `read_whole`, stopping where `keep` is no longer true of the bytes
+    /// read so far (`path::read_while`).
+    pub fn read_while(
+        cpu: &mut Cpu,
+        name: &str,
+        keep: impl Fn(&[u8]) -> bool,
+    ) -> Result<Vec<u8>, u32> {
+        let full = full_path(cpu, name);
+        path::read_while(cpu, &full, keep).map(|(data, _, _)| data)
     }
 
     /// Whether `name` is a file.
