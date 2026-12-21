@@ -874,9 +874,9 @@ mod tests {
         }
     }
 
-    /// The settings window's key, the one used most, was in a group of its
-    /// own below the save states: it shows on the line under the list's
-    /// own key, at the top, in the small and the large layout.
+    /// The settings window's key, the one used most, is in no group: it
+    /// shows on the line under the list's own key, at the top, in the
+    /// small and the large layout.
     #[test]
     fn the_settings_key_is_right_under_the_lists_own() {
         let groups = groups(&HotkeySettings::default().table(), true);
