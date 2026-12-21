@@ -485,6 +485,7 @@ static APIS: &[Api] = &[
     class_api::<28>("DynLinkClass"),
     api("CObArray_SetSize", 6141, 2, resize_array),
     api("CObArray_SetAtGrow", 5859, 2, set_at_grow),
+    api("CDialog_EndDialog", 2645, 1, end_dialog),
 ];
 
 // Between the dialog message maps and the graphics wrappers. The
@@ -1003,9 +1004,33 @@ fn on_init(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
 fn on_ok(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
     task::start(cpu, task::MFC42, vec![EXCHANGE, cpu.ecx(), 1], 16)
 }
+// Two WM_NULL messages lead the dialog's queue on Windows 98 SE.
+// Their senders cannot be distinguished. The handle is still live
+// inside the callback and gone when DoModal returns.
+// See fixtures/probe-mfc42-end-dialog.
+const MODAL_LOOP: u32 = 0x08;
+const CONTINUE_MODAL: u32 = 0x10;
+
+fn finish_modal(cpu: &mut Cpu, obj: u32, result: u32) -> u32 {
+    let window = hwnd(cpu, obj);
+    let at = obj.wrapping_add(40);
+    let flags = get(cpu, at);
+    put(cpu, obj.wrapping_add(48), result);
+    if flags & CONTINUE_MODAL != 0 {
+        put(cpu, at, flags & !CONTINUE_MODAL);
+        user32::message::post_message(cpu, &[window, 0, 0, 0]);
+    }
+    super::set_last_error(cpu, 0);
+    window
+}
+
+fn end_dialog(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let window = finish_modal(cpu, cpu.ecx(), args[0]);
+    user32::dialog::end_dialog(cpu, &[window, args[0]])
+}
+
 fn on_cancel(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
-    let window = hwnd(cpu, cpu.ecx());
-    user32::dialog::end_dialog(cpu, &[window, 2])
+    end_dialog(cpu, &[2])
 }
 fn control(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let dlg = get(cpu, args[0].wrapping_add(4));
@@ -3251,6 +3276,9 @@ pub fn step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
             };
             let parent = get(cpu, obj.wrapping_add(84));
             let owner = hwnd(cpu, parent);
+            let flags = get(cpu, obj.wrapping_add(40));
+            put(cpu, obj.wrapping_add(40), flags | CONTINUE_MODAL);
+            put(cpu, obj.wrapping_add(48), u32::MAX);
             let proc = address(cpu, "DialogProc");
             Next::call(
                 user32::address_of(cpu, "DialogBoxParamA"),
@@ -3259,6 +3287,8 @@ pub fn step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
             )
         }
         (MODAL, 1) => {
+            let flags = get(cpu, obj.wrapping_add(40));
+            put(cpu, obj.wrapping_add(40), flags & !(MODAL_LOOP | CONTINUE_MODAL));
             put(cpu, obj.wrapping_add(32), 0);
             let mut node = get(cpu, t.scratch);
             let mut visited = std::collections::HashSet::new();
@@ -3274,6 +3304,10 @@ pub fn step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
         }
         (INIT, 0) => member(cpu, obj, 49, &[], 1),
         (INIT, 1) => {
+            let flags = get(cpu, obj.wrapping_add(40));
+            if flags & CONTINUE_MODAL != 0 {
+                put(cpu, obj.wrapping_add(40), flags | MODAL_LOOP);
+            }
             // An unpositioned top-level dialog is centered after its
             // InitDialog override, before the first queued command.
             let window = hwnd(cpu, obj);
@@ -3374,7 +3408,7 @@ pub fn step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
             member(cpu, obj, 35, &[t.scratch], 1)
         }
         (EXCHANGE, 1) if t.var(2) != 0 => {
-            let window = hwnd(cpu, obj);
+            let window = finish_modal(cpu, obj, 1);
             Next::call(user32::address_of(cpu, "EndDialog"), &[window, 1], 2)
         }
         (EXCHANGE, _) => Next::Done(1),
