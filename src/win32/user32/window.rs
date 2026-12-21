@@ -4201,17 +4201,23 @@ pub fn get_window_thread_process_id(cpu: &mut Cpu, args: &[u32]) -> Option<u32> 
 /// with ChildWindowFromPoint. A disabled top-level window is the window
 /// there, and gets nothing.
 pub fn window_at(state: &State, x: i32, y: i32) -> u32 {
-    child_at(state, DESKTOP, x, y).unwrap_or(DESKTOP)
+    child_at(state, DESKTOP, x, y, false).unwrap_or(DESKTOP)
+}
+
+/// A queued mouse message can ask the subclass for WM_NCHITTEST
+/// before delivery. A direct point lookup cannot do that here.
+pub(super) fn mouse_target(state: &State, x: i32, y: i32) -> u32 {
+    child_at(state, DESKTOP, x, y, true).unwrap_or(DESKTOP)
 }
 
 /// The deepest window at the screen point among `parent`'s children and
 /// theirs, as `window_at` finds it, or None if none of them is there.
-fn child_at(state: &State, parent: u32, x: i32, y: i32) -> Option<u32> {
+fn child_at(state: &State, parent: u32, x: i32, y: i32, queued: bool) -> Option<u32> {
     let w = state.window(parent)?;
-    child_at_in(state, &w.children, x, y)
+    child_at_in(state, &w.children, x, y, queued)
 }
 
-fn child_at_in(state: &State, children: &[u32], x: i32, y: i32) -> Option<u32> {
+fn child_at_in(state: &State, children: &[u32], x: i32, y: i32, queued: bool) -> Option<u32> {
     for &child in children {
         let Some(c) = state.window(child) else {
             continue;
@@ -4230,11 +4236,18 @@ fn child_at_in(state: &State, children: &[u32], x: i32, y: i32) -> Option<u32> {
         let searched = c.style & (WS_DISABLED | WS_MINIMIZE) == 0;
         if searched
             && state.screen_client(child).contains(x, y)
-            && let Some(found) = child_at(state, child, x, y)
+            && let Some(found) = child_at(state, child, x, y, queued)
         {
             return Some(found);
         }
-        if is_child && super::controls::hit_transparent(state, child) {
+        // A subclass can claim a hit its class would pass on (Flight
+        // Simulator 2002, fixtures/probe-subclass-hit).
+        let transparent = if queued {
+            super::controls::builtin_hit_transparent
+        } else {
+            super::controls::hit_transparent
+        };
+        if is_child && transparent(state, child) {
             continue;
         }
         return Some(child);
@@ -4267,7 +4280,7 @@ pub(super) fn behind_transparent(
         };
         let siblings = &state.window(parent)?.children;
         let at = siblings.iter().position(|&w| w == hwnd)?;
-        hwnd = match child_at_in(state, &siblings[at + 1..], x, y) {
+        hwnd = match child_at_in(state, &siblings[at + 1..], x, y, true) {
             Some(below) => below,
             None if parent != DESKTOP => parent,
             None => return None,

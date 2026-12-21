@@ -1,0 +1,37 @@
+group 0 sibling 0 mode 0
+down P queried 0
+up P queried 0
+group 0 sibling 0 mode 1
+down P queried 1
+up P queried 1
+group 0 sibling 0 mode 2
+down C queried 1
+up C queried 1
+group 0 sibling 1 mode 0
+down B queried 0
+up B queried 0
+group 0 sibling 1 mode 1
+down B queried 1
+up B queried 1
+group 0 sibling 1 mode 2
+down C queried 1
+up C queried 1
+group 1 sibling 0 mode 0
+down P queried 0
+up P queried 0
+group 1 sibling 0 mode 1
+down P queried 1
+up P queried 1
+group 1 sibling 0 mode 2
+down C queried 1
+up C queried 0
+group 1 sibling 1 mode 0
+down B queried 0
+up B queried 0
+group 1 sibling 1 mode 1
+down B queried 1
+up B queried 1
+group 1 sibling 1 mode 2
+down C queried 1
+up C queried 0
+done
