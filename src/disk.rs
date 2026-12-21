@@ -136,14 +136,28 @@ pub fn archive_hard_disk(path: &Path) -> Option<String> {
 }
 
 /// The disk or CD image an archive holds, of its files (paths from its
-/// root), to mount instead of the files: its one CUE sheet, else its one
-/// CloneCD descriptor (whose `.img` would count as a second image), else
-/// its one image. None if there are programs beside it.
+/// root), to mount instead of the files (`image_of`). None if there are
+/// programs beside it.
 fn archive_image(files: &[String]) -> Option<String> {
-    let extension = |f: &str| f.rsplit_once('.').map(|(_, x)| x.to_ascii_lowercase()).unwrap_or_default();
-    if files.iter().any(|f| matches!(extension(f).as_str(), "exe" | "com" | "bat")) {
+    if has_programs(files) {
         return None;
     }
+    image_of(files)
+}
+
+/// Whether some of an archive's files (paths from its root) are
+/// programs: .exe, .com or .bat files.
+pub fn has_programs(files: &[String]) -> bool {
+    let extension = |f: &str| f.rsplit_once('.').map(|(_, x)| x.to_ascii_lowercase()).unwrap_or_default();
+    files.iter().any(|f| matches!(extension(f).as_str(), "exe" | "com" | "bat"))
+}
+
+/// The disk or CD image to mount of an archive's files (paths from its
+/// root): its one CUE sheet, else its one CloneCD descriptor (whose
+/// `.img` would count as a second image), else its one image. None if
+/// it has no image, or several.
+pub fn image_of(files: &[String]) -> Option<String> {
+    let extension = |f: &str| f.rsplit_once('.').map(|(_, x)| x.to_ascii_lowercase()).unwrap_or_default();
     let one = |wanted: &dyn Fn(&str) -> bool| -> Option<String> {
         let found: Vec<&String> = files.iter().filter(|f| wanted(f)).collect();
         match found.as_slice() {
@@ -1074,6 +1088,7 @@ impl FileData {
         match node {
             Node::Bytes(data) => Some(FileData::Memory(data.clone())),
             Node::Extent(extent) => Some(FileData::Image(image?.clone(), *extent)),
+            Node::Fetched(file) => file.data().map(FileData::Memory),
         }
     }
 }

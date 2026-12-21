@@ -322,9 +322,14 @@ server hands it games, and its size limits.
   or Esc releases it. Sound starts with the first key press or click.
 
 The page takes parameters: `?zip=URL` copies an archive to C: at startup,
-`?run=COMMAND` types a command at the first prompt (both can repeat), and
-`?game=NAME` launches a game profile, for example
-`?zip=games/keen.zip&run=cd%20keen&run=keen1`. `?persist=0` keeps C: in
+`?dir=URL` mounts a directory on the web server as a read-only drive
+from D: on (`?dir=E:URL` names the drive) whose files download as
+programs open them, `?run=COMMAND` types a command at the first prompt
+(these three can repeat), and `?game=NAME` launches a game profile, for
+example `?zip=games/keen.zip&run=cd%20keen&run=keen1`. A `?dir=`
+directory needs a `rust-dos-index.json`, which
+`tools/web_dir_index.py` makes (see
+[web/README.md](web/README.md#directories-on-the-server)). `?persist=0` keeps C: in
 memory only, `?log` sends the log to the browser console, and
 `?renderer=2d` draws without WebGL 2 (and so without the CRT shaders).
 `?section.key=value` sets any [`rust-dos.conf`](CONFIGURATION.md) setting
@@ -336,16 +341,18 @@ this way).
 An archive can carry its own settings: a `rust-dos.conf` at the
 archive's root, or in the one directory that holds all its files,
 applies for that visit too, and so does a file named with `?conf=URL`.
-The saved settings come first, then these files in the order the
-address names them, then `?section.key=value`, each winning over the
-ones before. Each file's `[autoexec]` commands run after the saved ones
-and before `C:\AUTOEXEC.BAT`, an archive's starting in its directory on
-C:, so a `keen.zip` with `keen1` in its `[autoexec]` starts the game
-with `?zip=games/keen.zip` alone. An archive's `[drives]` puts the
-disk and CD images in the archive in drives, which aren't copied to C:
+The saved settings come first, then these files in the order the address
+names them, then `?section.key=value`, each winning over the ones
+before. Each file's `[autoexec]` commands run after the saved ones and
+before `C:\AUTOEXEC.BAT`, an archive's starting in its directory on C:,
+so a `keen.zip` with `keen1` in its `[autoexec]` starts the game with
+`?zip=games/keen.zip` alone. An archive's `[drives]` puts the disk and
+CD images in the archive in drives, which aren't copied to C:
 (`D=CD/POOL.CUE`, paths from the archive's top); folders and paths
 outside the archive are left out, and so is a `?conf=` file's
-`[drives]`. See [web/README.md](web/README.md#settings-for-a-game).
+`[drives]`. An archive with no `[drives]` gets its one disk or CD image
+put in a drive, as `D=game.zip` picks it in the program. See
+[web/README.md](web/README.md#settings-for-a-game).
 
 ## As a libretro core
 

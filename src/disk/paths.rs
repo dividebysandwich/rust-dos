@@ -491,7 +491,7 @@ impl DiskController {
     }
 
     /// A file on a drive held in memory.
-    fn virtual_file(&self, filename: &str) -> Option<&Node> {
+    pub(super) fn virtual_file(&self, filename: &str) -> Option<&Node> {
         let (_, drive, path) = self.locate_in_memory(filename)?;
         drive.tree()?.file(&path)
     }
@@ -501,6 +501,7 @@ impl DiskController {
     pub fn virtual_file_bytes(&self, filename: &str) -> Option<&[u8]> {
         match self.virtual_file(filename)? {
             Node::Bytes(bytes) => Some(bytes),
+            Node::Fetched(file) => file.fetched(),
             Node::Extent(_) => None,
         }
     }

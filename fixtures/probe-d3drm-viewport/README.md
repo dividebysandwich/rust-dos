@@ -89,3 +89,55 @@ Combining `/DVIEW_CALLBACK` with `/DVIEW_RESTORE` adds ten-second pauses
 before registration, after removal and inside the first notification
 for key 20. This permits testing an already mapped DLL, a live
 registration and the callback's return across save and load.
+
+## Viewport clipping distances and field
+
+Set the MSVC environment variable `CL=/arch:IA32 /DVIEW_DEPTH`
+for the build above. The IA32 target uses x87 floating point on the
+reference CPU. This test uses only the full-screen HAL case, with
+a 16-bit depth surface attached to the back buffer, quality 0x89
+and dithering off. The SDK's `d3drmobj.h` declares SetFront,
+SetBack and SetField with D3DVALUE arguments on both views.
+The three getters return D3DVALUE, a float in `d3dtypes.h`.
+
+Compare `depth-win98se.txt`. The getters return front 1, back 100
+and field 0.5 initially. The first view sets 0.1, 250 and 0.75
+respectively. The second view sees the same settings. It then
+sets 2, 500 and 1.25, with the first view reporting each change.
+The output records float bits in hexadecimal. The base case checks ordinary
+positive settings with the front plane closer than the back plane.
+It does not exercise drawing or geometry clipping.
+
+Add `/DVIEW_RESTORE` for two ten-second waits in the emulator,
+one before the initial getters and one after the first three setters.
+
+For an emulator lifetime check, add `/DVIEW_SECOND_RELEASE` to
+`/DVIEW_DEPTH`. This drops the last reference through Viewport2
+instead of Viewport and logs its return value.
+
+Add `/DVIEW_RANGE` to `/DVIEW_DEPTH` for `depth-range-win98se.txt`.
+The DirectX 3 Retained Mode Reference, IDirect3DRMViewport::SetFront
+and SetField, specifies D3DRMERR_BADVALUE for nonpositive values.
+The 700.1 SDK `d3drm.h` defines that error as MAKE_DDHRESULT(790),
+distinct from BADOBJECT (781).
+
+Both 0 and -1 return 0x88760316 for front and field. With front 2,
+setting back to 2, 1, 0 or -1 gives the same error. All three
+readbacks stay unchanged after each failure. Setting back to 10 then
+succeeds. Setting front to 10 and then 12 also succeeds and leaves
+back at 10. The probe resets front to 1 without rendering.
+
+Add `/DVIEW_SPECIAL` to `/DVIEW_DEPTH` for `depth-special-win98se.txt`.
+A second viewport on the same HAL device and camera starts with the
+defaults. Changing it to 3, 300 and 1.5 leaves the first viewport at
+2, 500 and 1.25, including after releasing the second viewport.
+A cdecl destroy callback receives the second viewport's pointer and
+reads its settings as 3, 300 and 1.5 during final release.
+
+For each setter, the quiet NaN (0x7fc00000) and negative infinity
+return 0x88760316 and leave the settings unchanged. Positive infinity
+succeeds and reads back as 0x7f800000. Setting back to 200 after the
+rejected front NaN succeeds. Setting back to 100 after the accepted
+infinite front fails. Setting back to positive infinity with that
+same front also fails, leaving back at 200. This control does not
+render or test other NaN encodings.
