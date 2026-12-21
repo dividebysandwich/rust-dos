@@ -19,6 +19,72 @@ static DWORD target, initialized, initial_error;
 static DWORD from(HWND h) {
   return ((DWORD (WINAPI *)(HWND))fn(2864))(h);
 }
+#ifdef DDX
+static DWORD button[64], button_table[48];
+static HWND child;
+static DWORD previous;
+
+static void inspect(char *phase) {
+  DWORD lookup=fn(3092), found, id=fn(3089), result;
+  char text[160];
+  __asm {
+    push 1
+    lea ecx,dlg
+    call lookup
+    mov found,eax
+  }
+  wsprintfA(text,"%s attached=%d mapped=%d lookup=%d saved=%d",phase,
+            button[8]==(DWORD)child,from(child)==(DWORD)button,
+            found==(DWORD)button,button[11]==previous);
+  note(text);
+  if (!button[8]) return;
+  __asm {
+    lea ecx,button
+    call id
+    mov result,eax
+  }
+  wsprintfA(text,"id=%u custom=%u",result,SendMessageA(child,WM_APP+2,0,0));
+  note(text);
+}
+
+static DWORD __fastcall exchange(DWORD *self,DWORD unused,DWORD *dx) {
+  DWORD ddx=fn(2302),before,after,context=(DWORD)dx;
+  if (self!=dlg || dx[1]!=(DWORD)self || dx[0]) ExitProcess(14);
+  child=GetDlgItem((HWND)self[8],IDOK);
+  if (!child) ExitProcess(15);
+  previous=GetWindowLongA(child,GWL_WNDPROC);
+  __asm {
+    mov before,esp
+    lea eax,button
+    push eax
+    push 1
+    push context
+    call ddx
+    mov after,esp
+  }
+  if (before!=after) ExitProcess(16);
+  initialized++;
+  inspect("exchange");
+  return 0;
+}
+
+static DWORD __fastcall control_proc(DWORD *self,DWORD unused,DWORD msg,
+                                     DWORD wp,DWORD lp) {
+  DWORD base=fn(6374),value;
+  if (msg==WM_APP+2) return self==button ? 79 : 0;
+  if (msg==WM_NCDESTROY && self[8]==(DWORD)child) note("destroy attached");
+  __asm {
+    push lp
+    push wp
+    push msg
+    mov ecx,self
+    call base
+    mov value,eax
+  }
+  if (msg==WM_NCDESTROY && !self[8]) note("base detached");
+  return value;
+}
+#endif
 static DWORD __fastcall on_init(DWORD *self) {
   HWND h=(HWND)self[8];
   char text[256];
@@ -113,7 +179,11 @@ static void check(DWORD id,DWORD original,DWORD owner) {
 #endif
   for (i=0;i<55;i++) table[i]=((DWORD *)dlg[0])[i];
   if (table[49]!=fn(4710)) ExitProcess(6);
+#ifdef DDX
+  table[35]=(DWORD)exchange;
+#else
   table[49]=(DWORD)on_init;
+#endif
 #ifdef ACTIONS
   wsprintfA(text,"base window=%d commands=%d",
             table[40]==fn(6374),table[5]==fn(4424));
@@ -140,6 +210,9 @@ static void check(DWORD id,DWORD original,DWORD owner) {
   note(text);
   if (h) {
     char caption[64];
+#ifdef DDX
+    inspect("created");
+#endif
     if (!GetWindowTextA(h,caption,sizeof(caption))) ExitProcess(5);
     wsprintfA(text,"%s app=%d parent=%d mapped=%d visible=%d",
               caption,(HMODULE)GetWindowLongA(h,GWL_HINSTANCE)==app,
@@ -194,7 +267,28 @@ static DWORD __fastcall init(DWORD *self) {
                        80,80,240,240,NULL,NULL,app,NULL);
   if (!parent || !(owner=from(parent))) ExitProcess(9);
   note("app");
-#ifdef DEFAULTS
+#ifdef DDX
+  {
+    DWORD ctor=fn(567),dtor=fn(692),i;
+    char text[128];
+    __asm {
+      lea ecx,button
+      call ctor
+    }
+    for (i=0;i<48;i++) button_table[i]=((DWORD *)button[0])[i];
+    if (button_table[40]!=fn(6374)) ExitProcess(17);
+    button_table[40]=(DWORD)control_proc;
+    button[0]=(DWORD)button_table;
+    check(101,101,0);
+    wsprintfA(text,"after live=%d detached=%d saved=%d",!!IsWindow(child),
+              !button[8],button[11]==previous);
+    note(text);
+    __asm {
+      lea ecx,button
+      call dtor
+    }
+  }
+#elif defined(DEFAULTS)
   check(101,0,0);
   note("named");
   check((DWORD)"NAMED",0,0);
