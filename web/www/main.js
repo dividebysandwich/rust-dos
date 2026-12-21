@@ -27,8 +27,8 @@ import { Bridge, Transfer, parentOrigins } from './bridge.js';
 import { INDEX_NAME, assignDrives, dirLabel, downloadNow, drivesNamedIn, fileUrl, parseDirParam } from './dirdrive.js';
 import { archivesFor, visitId } from './dropped.js';
 import { DiskStore, DISK_NAME_MAX, diskDatabase } from './storage.js';
-import { archiveKind, archiveSettings, filesLeft, kindNotice, pathsFromTop, unzip } from './zip.js';
-import { exportEntries, gamesMismatch, gamesOf, planExport, planRestore, readExport, replacedBy, writeZip } from './saves.js';
+import { archiveKind, archiveSettings, filesLeft, kindNotice, pathsFromTop, unzip, zipNames } from './zip.js';
+import { MANIFEST, exportEntries, gamesMismatch, gamesOf, planExport, planRestore, readExport, replacedBy, writeZip } from './saves.js';
 import { planZipCopy, stableDosPaths } from './zipcopy.js';
 
 const DRIVE_A = 0;
@@ -2161,7 +2161,14 @@ async function addArchives(files, images = []) {
   for (const file of files) {
     let zip;
     try {
-      zip = { name: file.name, url: file.name, files: await zipFiles(file.name, new Uint8Array(await file.arrayBuffer())) };
+      const bytes = new Uint8Array(await file.arrayBuffer());
+      // An export of saves goes back where it came from, as Import saves
+      // puts it.
+      if (zipNames(bytes).includes(MANIFEST)) {
+        await importFromPage(file.name, bytes);
+        continue;
+      }
+      zip = { name: file.name, url: file.name, files: await zipFiles(file.name, bytes) };
     } catch (error) {
       toast(`${file.name}: ${error.message ?? error}`, 'warn');
       continue;
@@ -2894,13 +2901,21 @@ async function copyRecord() {
 }
 
 /// An export of C:'s saves, and of the save states with `withStates`:
-/// {name, bytes, files, states}, with the number of files and states.
+/// {name, bytes, files, states, failed}, with the number of files and
+/// states, and why files or directories of C: couldn't be read.
 async function exportSaves(withStates) {
+  const record = await copyRecord();
+  // C: is listed and read with no wait between, so that a program running
+  // on doesn't change a file between the two.
+  const listed = cFiles();
+  const failed = listed.filter((file) => file.error).map((file) => file.error);
   const files = [];
-  for (const file of planExport(cFiles(), await copyRecord())) {
+  for (const file of planExport(listed, record)) {
     const data = machine.read_c_file(file.path);
     if (data) {
-      files.push({ ...file, data });
+      files.push({ ...file, size: data.length, data });
+    } else {
+      failed.push(`C:\\${file.path} can't be read`);
     }
   }
   const states = withStates ? machine.state_keys().map((key) => [key, machine.state_data(key)]).filter(([, bytes]) => bytes) : [];
@@ -2908,25 +2923,33 @@ async function exportSaves(withStates) {
     exportEntries({ files, states, games: gamesOf(visitArchives), disk: diskName, now: new Date() }),
   );
   const name = `${diskName ?? 'rust-dos'}-saves_${captureStamp()}.zip`;
-  return { name, bytes, files: files.length, states: states.length };
+  return { name, bytes, files: files.length, states: states.length, failed };
 }
 
 /// What the export `bytes` holds (saves.js readExport), with `mismatch`,
-/// why it is another game's, or null, and `replaced`, the DOS paths of
-/// the files on C: it replaces.
+/// why it is another game's, or null, `replaced`, the DOS paths of the
+/// files on C: it replaces, and `replacedStates`, the keys of the slots
+/// whose other save state it replaces.
 async function readSaves(bytes) {
   withC();
   const contents = readExport(await unzip(bytes));
+  const same = (a, b) => a.length === b.length && a.every((byte, i) => byte === b[i]);
   return {
     ...contents,
     mismatch: gamesMismatch(contents.manifest.games, gamesOf(visitArchives)),
     replaced: replacedBy(contents.files, (path) => machine.file_stamp(path)),
+    replacedStates: contents.states
+      .filter(({ key, data }) => {
+        const now = machine.state_data(key);
+        return now && !same(now, data);
+      })
+      .map(({ key }) => key),
   };
 }
 
 /// Put what readSaves read on C: and in the save states' slots: {files,
-/// replaced, states, failed}, with the reasons of the files that
-/// couldn't be written. A file that an archive put on C: and the game
+/// replaced, states, replacedStates, failed}, with the reasons of what
+/// couldn't be written or kept. A file that an archive put on C: and the game
 /// changed keeps the record's entry the export has, so a later ?zip=
 /// copy keeps it.
 async function importSaves(contents) {
@@ -2949,7 +2972,11 @@ async function importSaves(contents) {
   }
   if (contents.states.length) {
     if (store) {
-      await store.saveStates(contents.states.map(({ key, data }) => [key, data]));
+      try {
+        await store.saveStates(contents.states.map(({ key, data }) => [key, data]));
+      } catch (error) {
+        failed.push(`The save states can't be kept in the browser's storage, and are lost when the page closes: ${error.message ?? error}`);
+      }
     } else if (!statesLost) {
       toast("Save states are lost when the page closes: the page isn't keeping them in the browser's storage.", 'warn');
       statesLost = true;
@@ -2959,7 +2986,13 @@ async function importSaves(contents) {
     saveC();
     askToKeepC();
   }
-  return { files, replaced: contents.replaced.length, states: contents.states.length, failed };
+  return {
+    files,
+    replaced: contents.replaced.length,
+    states: contents.states.length,
+    replacedStates: contents.replacedStates.length,
+    failed,
+  };
 }
 
 /// What restoring the archives' files does, before it is done:
@@ -2976,8 +3009,13 @@ function restorePlan(made) {
 }
 
 /// Delete what `plan` says and restart, which copies the archives'
-/// files again where they are missing. Returns the counts.
-function restoreGame(plan) {
+/// files again where they are missing. Returns the counts. Nothing is
+/// deleted while C: can't be saved, as the restart then wouldn't happen.
+async function restoreGame(plan) {
+  await saveC();
+  if (saveFailed) {
+    throw new Error("C: can't be saved in the browser's storage now, so nothing was changed");
+  }
   const failed = [];
   for (const path of [...plan.changed, ...plan.made]) {
     try {
@@ -3036,6 +3074,9 @@ $('export-saves').addEventListener('click', async () => {
     saveBlob(new Blob([saves.bytes], { type: 'application/zip' }), saves.name);
     const states = saves.states ? ` and ${saves.states} ${saves.states === 1 ? 'save state' : 'save states'}` : '';
     toast(`Exported ${saves.files} ${saves.files === 1 ? 'file' : 'files'} of C:${states} to ${saves.name}`);
+    if (saves.failed.length) {
+      toast(`${saves.failed.length === 1 ? 'This is' : `${saves.failed.length} files or directories are`} not in the export: ${saves.failed.slice(0, 3).join('; ')}`, 'warn');
+    }
   } catch (error) {
     toast(`The saves can't be exported: ${error.message ?? error}`, 'warn');
   }
@@ -3043,31 +3084,37 @@ $('export-saves').addEventListener('click', async () => {
 
 $('import-saves').addEventListener('click', () => $('saves-input').click());
 
-$('saves-input').addEventListener('change', async (event) => {
-  const [file] = event.target.files;
-  event.target.value = '';
-  if (!file) {
-    return;
-  }
+/// The Import saves flow for the export `bytes`, called `name`: read it,
+/// ask about another game's saves and what it replaces, and import.
+async function importFromPage(name, bytes) {
   try {
-    const contents = await readSaves(new Uint8Array(await file.arrayBuffer()));
-    if (contents.mismatch && !(await ask('Another game\'s saves', `${file.name}: ${contents.mismatch}. Import them anyway?`, [], 'Import'))) {
+    const contents = await readSaves(bytes);
+    if (contents.mismatch && !(await ask("Another game's saves", `${name}: ${contents.mismatch}. Import them anyway?`, [], 'Import'))) {
       return;
     }
-    if (contents.replaced.length) {
-      const text = `${file.name} replaces ${contents.replaced.length === 1 ? 'this file' : `these ${contents.replaced.length} files`} on C: with its own version, and what C: has there now is lost.`;
-      if (!(await ask('Replace files on C:?', text, contents.replaced.map((path) => `C:\\${path}`), 'Replace'))) {
+    const replaced = [...contents.replaced.map((path) => `C:\\${path}`), ...contents.replacedStates.map((key) => `Save state ${key}`)];
+    if (replaced.length) {
+      const text = `${name} replaces ${replaced.length === 1 ? 'this file or save state' : `these ${replaced.length} files and save states`} with its own, and what is there now is lost.`;
+      if (!(await ask('Replace files and save states?', text, replaced, 'Replace'))) {
         return;
       }
     }
     const result = await importSaves(contents);
     const states = result.states ? ` and ${result.states} ${result.states === 1 ? 'save state' : 'save states'}` : '';
-    toast(`Imported ${result.files} ${result.files === 1 ? 'file' : 'files'}${states} from ${file.name}`);
+    toast(`Imported ${result.files} ${result.files === 1 ? 'file' : 'files'}${states} from ${name}`);
     if (result.failed.length) {
       toast(result.failed.length === 1 ? result.failed[0] : `${result.failed.length} files weren't imported. ${result.failed[0]}`, 'warn');
     }
   } catch (error) {
-    toast(`${file.name} can't be imported: ${error.message ?? error}`, 'warn');
+    toast(`${name} can't be imported: ${error.message ?? error}`, 'warn');
+  }
+}
+
+$('saves-input').addEventListener('change', async (event) => {
+  const [file] = event.target.files;
+  event.target.value = '';
+  if (file) {
+    await importFromPage(file.name, new Uint8Array(await file.arrayBuffer()));
   }
 });
 
@@ -3080,7 +3127,7 @@ $('restore-game').addEventListener('click', async () => {
       ? `The files of ${names} that changed on C: are put back as the archive has them${plan.made.length ? ', the files the game made are deleted' : ''}, and the machine restarts.`
       : `C: has the files of ${names} as the archive has them. The machine restarts, and copies any that are missing.`;
     if (await ask('Restore game files?', text, lines, 'Restore and restart')) {
-      restoreGame(plan);
+      await restoreGame(plan);
     }
   } catch (error) {
     toast(`The game files can't be restored: ${error.message ?? error}`, 'warn');
@@ -3606,7 +3653,10 @@ bridge.commands = {
     }
     const saves = await exportSaves(states);
     const data = saves.bytes.buffer;
-    return new Transfer({ name: saves.name, data, size: data.byteLength, files: saves.files, states: saves.states }, [data]);
+    return new Transfer(
+      { name: saves.name, data, size: data.byteLength, files: saves.files, states: saves.states, failed: saves.failed },
+      [data],
+    );
   },
   import: async (message) => {
     const contents = await readSaves(await bytesOf(message.data));
@@ -3616,12 +3666,12 @@ bridge.commands = {
     return importSaves(contents);
   },
   // The reply goes first, then the page restarts, as for restart.
-  restore: (message) => {
+  restore: async (message) => {
     const made = message.made ?? 'keep';
     if (made !== 'keep' && made !== 'delete') {
       throw new Error('made has to be "keep" or "delete"');
     }
-    return restoreGame(restorePlan(made === 'delete'));
+    return await restoreGame(restorePlan(made === 'delete'));
   },
 };
 window.addEventListener('message', (event) => bridge.handle(event));

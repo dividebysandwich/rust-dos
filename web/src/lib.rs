@@ -1398,16 +1398,26 @@ impl Machine {
     /// `[{path, long, dir, size, time, date}]`, each path a DOS path as
     /// `put_file` takes it and `long` the same path with the long names
     /// where there are, as `put_file`'s `long`, a directory before what
-    /// it holds.
+    /// it holds. A directory that can't be read has an `error` and none of
+    /// what it holds.
     pub fn c_files(&self) -> Result<String, JsError> {
         let volume = self.cpu.bus.disk.fat_volume(DRIVE_C).ok_or_else(|| JsError::new("C: is not a disk image"))?;
         let mut out = Vec::new();
         let mut dirs = vec![(Vec::<String>::new(), Vec::<String>::new())];
         while let Some((dir, long_dir)) = dirs.pop() {
             let parts: Vec<&str> = dir.iter().map(String::as_str).collect();
-            let entries = volume
-                .list(&parts)
-                .map_err(|code| JsError::new(&format!("C:\\{} can't be read (DOS error {:02X}h)", dir.join("\\"), code)))?;
+            let entries = match volume.list(&parts) {
+                Ok(entries) => entries,
+                Err(code) => {
+                    out.push(serde_json::json!({
+                        "path": dir.join("\\"),
+                        "long": long_dir.join("/"),
+                        "dir": true,
+                        "error": format!("C:\\{} can't be read (DOS error {:02X}h)", dir.join("\\"), code),
+                    }));
+                    continue;
+                }
+            };
             for entry in entries {
                 if entry.name == "." || entry.name == ".." {
                     continue;

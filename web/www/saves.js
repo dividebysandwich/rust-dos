@@ -133,7 +133,7 @@ export function readExport(zipFiles) {
   const listed = new Map();
   for (const file of Array.isArray(manifest.files) ? manifest.files : []) {
     if (file && typeof file.path === 'string') {
-      listed.set(file.path.toUpperCase(), file);
+      listed.set(dosUpper(file.path), file);
     }
   }
   const files = [];
@@ -145,7 +145,7 @@ export function readExport(zipFiles) {
     if (parts.some((part) => !part || part === '.' || part === '..')) {
       throw new Error(`${file.path} isn't a path on C:`);
     }
-    const path = parts.join('\\').toUpperCase();
+    const path = dosUpper(parts.join('\\'));
     const about = listed.get(path);
     if (about && Number.isInteger(about.size) && about.size !== file.data.length) {
       throw new Error(`${file.path} is damaged: it has ${file.data.length} bytes, and the manifest says ${about.size}`);
@@ -155,7 +155,9 @@ export function readExport(zipFiles) {
     files.push({
       path,
       long,
-      data: file.data,
+      // A stored entry is a view of the whole archive, which IndexedDB
+      // would keep all of with a save state.
+      data: file.data.slice(),
       time: stamped ? about.time : file.time,
       date: stamped ? about.date : file.date,
       entry: about && recordEntry(about.entry) ? about.entry : null,
@@ -170,7 +172,7 @@ export function readExport(zipFiles) {
     if (!file) {
       throw new Error(`the save state ${state.key} is missing: there is no ${state.file}`);
     }
-    states.push({ key: state.key, data: file.data });
+    states.push({ key: state.key, data: file.data.slice() });
   }
   return { manifest, files, states };
 }
@@ -196,8 +198,8 @@ export function gamesMismatch(theirs, ours) {
   if (!a.length || !b.length) {
     return null;
   }
-  const mine = new Set(b.map((game) => game.dir.toUpperCase()));
-  if (a.some((game) => mine.has(game.dir.toUpperCase()))) {
+  const mine = new Set(b.map((game) => dosUpper(game.dir)));
+  if (a.some((game) => mine.has(dosUpper(game.dir)))) {
     return null;
   }
   const list = (games) => games.map((game) => `C:\\${game.dir} (${game.name})`).join(', ');
@@ -216,25 +218,56 @@ export function replacedBy(files, stampOf) {
     .map((file) => file.path);
 }
 
+/// DOS's upper case of `name`: ASCII letters only, as C:'s names are
+/// matched (fat.rs). Other characters stay, since toUpperCase would make
+/// another DOS name of them.
+export function dosUpper(name) {
+  return name.replace(/[a-z]/g, (c) => c.toUpperCase());
+}
+
+/// The directory on C: of an archive's files ([{path}], DOS paths): the
+/// deepest one that holds them all, or null where one is at the top of
+/// C:. An archive packed as GAMES\KEEN\... has GAMES\KEEN, so the other
+/// games in C:\GAMES aren't its.
+export function gameDir(files) {
+  let common = null;
+  for (const file of files) {
+    const parts = dosUpper(file.path).split('\\').slice(0, -1);
+    if (!parts.length) {
+      return null;
+    }
+    if (common === null) {
+      common = parts;
+    } else {
+      let same = 0;
+      while (same < common.length && same < parts.length && common[same] === parts[same]) {
+        same++;
+      }
+      common = common.slice(0, same);
+      if (!common.length) {
+        return null;
+      }
+    }
+  }
+  return common && common.join('\\');
+}
+
 /// What restoring the archives' files deletes from C:. `archives` are
-/// the ?zip= archives of the visit, [{dir, files: [{path, size, time,
+/// the ?zip= archives of the visit, [{files: [{path, size, time,
 /// date}]}] with DOS paths; `cFiles` is C: (Machine.c_files). The result
 /// is {changed, made, dirs}: the archives' files that differ from the
 /// archive's version, which the restart copies again, the files in the
-/// archives' directories that no archive has (with `made`), and the
-/// directories left empty then, deepest first.
+/// archives' directories (gameDir) that no archive has (with `made`),
+/// and the directories left empty then, deepest first.
 export function planRestore(archives, cFiles, made) {
   const own = new Map();
-  const tops = new Set();
+  const games = archives.map((archive) => gameDir(archive.files)).filter(Boolean);
   const holding = new Set();
   for (const archive of archives) {
     for (const file of archive.files) {
-      const path = file.path.toUpperCase();
+      const path = dosUpper(file.path);
       own.set(path, [file.size, file.time, file.date]);
       const parts = path.split('\\');
-      if (parts.length > 1) {
-        tops.add(parts[0]);
-      }
       for (let depth = 1; depth < parts.length; depth++) {
         holding.add(parts.slice(0, depth).join('\\'));
       }
@@ -244,8 +277,8 @@ export function planRestore(archives, cFiles, made) {
   const madeFiles = [];
   const dirs = [];
   for (const file of cFiles) {
-    const path = file.path.toUpperCase();
-    const inGame = path.includes('\\') && tops.has(path.split('\\')[0]);
+    const path = dosUpper(file.path);
+    const inGame = games.some((dir) => path.startsWith(`${dir}\\`));
     if (file.dir) {
       if (made && inGame && !holding.has(path)) {
         dirs.push(file.path);
@@ -264,16 +297,12 @@ export function planRestore(archives, cFiles, made) {
 }
 
 /// The games of the archives of a visit, [{name, dir}]: the directory on
-/// C: each archive's files went to, for those that went to one.
+/// C: each archive's files went to (gameDir), for those that went to one.
 export function gamesOf(archives) {
-  const games = [];
-  for (const archive of archives) {
-    const tops = new Set(archive.files.map((file) => file.path.split('\\')).filter((parts) => parts.length > 1).map((parts) => parts[0]));
-    for (const dir of tops) {
-      games.push({ name: archive.name, dir });
-    }
-  }
-  return games;
+  return archives.flatMap((archive) => {
+    const dir = gameDir(archive.files);
+    return dir ? [{ name: archive.name, dir }] : [];
+  });
 }
 
 // ---------------------------------------------------------------------
@@ -302,20 +331,22 @@ export function crc32(bytes) {
 }
 
 async function deflate(bytes) {
-  if (typeof CompressionStream !== 'function') {
+  // Browsers from before 'deflate-raw' throw on it: the entry is stored.
+  try {
+    const stream = new Blob([bytes]).stream().pipeThrough(new CompressionStream('deflate-raw'));
+    return new Uint8Array(await new Response(stream).arrayBuffer());
+  } catch {
     return null;
   }
-  const stream = new Blob([bytes]).stream().pipeThrough(new CompressionStream('deflate-raw'));
-  return new Uint8Array(await new Response(stream).arrayBuffer());
 }
 
 /// A .zip archive of `entries` ([{name, data, time, date}], names with
 /// forward slashes), each deflated where that makes it smaller. Names are
-/// UTF-8. Throws for what needs ZIP64, which zip.js can't read either:
-/// over 65,535 entries or 4 GB.
+/// UTF-8. Throws for what zip.js takes for ZIP64, which it can't read: 65,535
+/// entries or more, or the archive's directory at 4 GB or later.
 export async function writeZip(entries) {
-  if (entries.length > 0xffff) {
-    throw new Error(`an export holds 65,535 files at most, and this one has ${entries.length}`);
+  if (entries.length >= 0xffff) {
+    throw new Error(`an export holds 65,534 files and save states at most, and this one has ${entries.length}`);
   }
   const encoder = new TextEncoder();
   const parts = [];
@@ -355,7 +386,7 @@ export async function writeZip(entries) {
     parts.push(new Uint8Array(local.buffer), name, body);
     directory.push(new Uint8Array(central.buffer), name);
     offset += 30 + name.length + body.length;
-    if (offset > 0xffffffff) {
+    if (offset >= 0xffffffff) {
       throw new Error('an export holds 4 GB at most');
     }
   }

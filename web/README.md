@@ -140,24 +140,28 @@ C: of its own for one game (`?disk=keen&zip=games/keen.zip`) that is
 the game's saves and settings. On a C: without a `?zip=` record, such as
 one in memory only (`?persist=0`) or one filled by dropping files, it is
 every file on C:. *Export saves* says how many files and save states it
-saved, or that there was nothing to save.
+saved, or that there was nothing to save, and names the files it
+couldn't read, which aren't in it.
 
 *Import saves* takes only an archive made by *Export saves*, with its
-`rust-dos-saves.json`; drop any other archive on the page instead. It
-refuses an archive made by a newer version of the page, and names what
-is damaged in one that is. Files you added to the archive's `C/` folder
-yourself, with DOS names of up to 8 and 3 characters, are imported too,
-with the dates the archive gives them. The
-files go on the C: in use at their own paths, and the save states into
-their slots, replacing a slot that has one. Before it replaces a file on
-C: that has other contents, the page lists those files and asks. A
-changed file that an archive put on C: keeps its place in the record of
-`?zip=` copies, so a later `?zip=` copy leaves the imported file alone;
-so does a file no archive has.
+`rust-dos-saves.json`. Dropping such an archive on the page, or picking
+it with *Add files*, imports it the same way; any other archive dropped
+there is copied to C: as a game. The import refuses an archive made by a
+newer version of the page, and names what is damaged in one that is.
+Files you added to the archive's `C/` folder yourself, with DOS names of
+up to 8 and 3 characters, are imported too, with the dates the archive
+gives them. The files go on the C: in use at their own paths, with the
+long names they had, and the save states into their slots. Before it
+replaces a file on C: that has other contents, or a save state with
+another one, the page lists them and asks. A changed file that an
+archive put on C: keeps its place in the record of `?zip=` copies, so a
+later `?zip=` copy leaves the imported file alone; so does a file no
+archive has.
 
 When the page address has `?zip=` archives, the import checks that the
 saves are for one of them: an export made with `?zip=` archives names
-the directories on C: they went to, and saves for `C:\KEEN` on a page
+the directories on C: they went to (the deepest one that holds all of an
+archive's files), and saves for `C:\KEEN` on a page
 whose archive goes to `C:\DOOM` are taken only after the page asks. A
 newer version of the same game's archive goes to the same directory, so
 its saves are taken without a question.
@@ -168,7 +172,10 @@ first: the files of the archives that changed on C: are deleted, and the
 machine restarts, which copies the archive's version of them again. With
 *Delete the files the game made, saved games too*, the files in the
 archives' directories on C: that no archive has go too, and so do the
-directories left empty. Files elsewhere on C:, and the save states,
+directories left empty. An archive packed as `GAMES\KEEN\...` has
+`C:\GAMES\KEEN`, so other games in `C:\GAMES` stay. While C: can't be
+saved in the browser's storage, Restore changes nothing, since the
+machine wouldn't restart. Files elsewhere on C:, and the save states,
 stay; a save state taken before the restore expects the files it was
 taken with, so delete it in the save states window (Ctrl+F9) if it
 doesn't load.
@@ -652,9 +659,9 @@ program}`.
 | `type` | `text` | Types the text on the machine's keyboard, a key at a time as the program reads them, after what an earlier `type` is still typing. A line break is Enter; characters the keyboard layout has no key for are left out. A key the player presses, or a save state loaded, stops the typing. |
 | `exec` | `command` | Runs a command line at the DOS prompt, as `?run=` does. It waits until what `type` is typing has been typed, and a command sent while a program runs waits until DOS is back at the prompt. |
 | `open` | `dialog` | Opens a dialog: `drives`, `settings`, `config` (the configuration file) or `states` (the save states). |
-| `export` | `states` | Makes an export of the saves, as *Export saves* does, with the save states unless `states` is `false`. Its result is `{name, data, size, files, states}`: the file name the page would give it, the `.zip` archive as an `ArrayBuffer` that moves to the host page with the reply, its size in bytes, and the number of files and save states in it. |
-| `import` | `data`, `force` | Imports an export, as *Import saves* does: `data` is the archive as an `ArrayBuffer`, a typed array or a `Blob`. It replaces files on C: without asking. Saves for another game's directory fail unless `force` is `true`. Its result is `{files, replaced, states, failed}`: the numbers of files written, of files on C: they replaced and of save states, and the reasons of the files that couldn't be written. |
-| `restore` | `made` | Restores the game files, as *Restore game files* does, without asking, and restarts the page after the reply. `made` is `"keep"` (the default) or `"delete"` for the files the game made. Its result is `{changed, made, failed}`: the numbers of files put back and of files deleted, and the reasons of those that couldn't be deleted. The reloaded page sends `ready` again. |
+| `export` | `states` | Makes an export of the saves, as *Export saves* does, with the save states unless `states` is `false`. Its result is `{name, data, size, files, states, failed}`: the file name the page would give it, the `.zip` archive as an `ArrayBuffer` that moves to the host page with the reply, its size in bytes, the number of files and save states in it, and the reasons of the files and directories of C: that couldn't be read, which aren't in it. |
+| `import` | `data`, `force` | Imports an export, as *Import saves* does: `data` is the archive as an `ArrayBuffer`, a typed array or a `Blob`. It replaces files on C: and save states without asking. Saves for another game's directory fail unless `force` is `true`. Its result is `{files, replaced, states, replacedStates, failed}`: the numbers of files written, of files on C: they replaced, of save states and of other save states they replaced, and the reasons of what couldn't be written or kept. |
+| `restore` | `made` | Restores the game files, as *Restore game files* does, without asking, and restarts the page after the reply. `made` is `"keep"` (the default) or `"delete"` for the files the game made. Its result is `{changed, made, failed}`: the numbers of files put back and of files deleted, and the reasons of those that couldn't be deleted. The reloaded page sends `ready` again. While C: can't be saved it fails and changes nothing. |
 
 `status`, `restart`, `fullscreen`, `mute` and `unmute` work at any time,
 `restart` after the machine stopped too. `start`, `export`, `import`
@@ -665,7 +672,8 @@ all but the first five fail after the machine has stopped.
 
 The page builds an export in its memory, so how large one can be
 depends on the memory the browser gives the page, and at most 4 GB and
-65,535 files, which a `.zip` without its large-archive extension holds.
+65,534 files and save states, which a `.zip` without its large-archive
+extension holds.
 A player's saves are usually far smaller. A save state holds the
 emulated PC's memory, a few megabytes or more, so a host page that only
 keeps saved games sends `states: false`. An import holds the archive and

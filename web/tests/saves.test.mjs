@@ -5,6 +5,7 @@ import {
   FORMAT,
   MANIFEST,
   crc32,
+  dosUpper,
   exportEntries,
   gamesMismatch,
   gamesOf,
@@ -180,17 +181,48 @@ test("another game's saves are told apart by the directory on C:", () => {
   );
 });
 
-test('the games of a visit are the directories its archives went to', () => {
+test("the games of a visit are the deepest directories that hold each archive's files", () => {
   assert.deepEqual(
     gamesOf([
       { name: 'keen.zip', files: [{ path: 'KEEN\\A' }, { path: 'KEEN\\B\\C' }] },
-      { name: 'patch.zip', files: [{ path: 'KEEN\\A' }, { path: 'TOP.TXT' }] },
+      { name: 'patch.zip', files: [{ path: 'KEEN\\B\\C' }] },
+      { name: 'loose.zip', files: [{ path: 'KEEN\\A' }, { path: 'TOP.TXT' }] },
+      { name: 'nested.zip', files: [{ path: 'GAMES\\DOOM\\DOOM.EXE' }, { path: 'GAMES\\DOOM\\WADS\\E1.WAD' }] },
     ]),
     [
       { name: 'keen.zip', dir: 'KEEN' },
-      { name: 'patch.zip', dir: 'KEEN' },
+      { name: 'patch.zip', dir: 'KEEN\\B' },
+      { name: 'nested.zip', dir: 'GAMES\\DOOM' },
     ],
   );
+});
+
+test("restore deletes only in the archive's own directory, not its parent's other games", () => {
+  const archives = [{ files: [{ path: 'GAMES\\KEEN\\KEEN.EXE', size: 1, time: 1, date: 1 }] }];
+  const onC = [
+    { path: 'GAMES', dir: true },
+    { path: 'GAMES\\KEEN', dir: true },
+    { path: 'GAMES\\KEEN\\KEEN.EXE', dir: false, size: 1, time: 1, date: 1 },
+    { path: 'GAMES\\KEEN\\SAVE.SAV', dir: false, size: 1, time: 2, date: 2 },
+    { path: 'GAMES\\DOOM', dir: true },
+    { path: 'GAMES\\DOOM\\DOOM.EXE', dir: false, size: 9, time: 9, date: 9 },
+  ];
+  assert.deepEqual(planRestore(archives, onC, true), { changed: [], made: ['GAMES\\KEEN\\SAVE.SAV'], dirs: [] });
+});
+
+test("DOS names keep their characters from 80h up: only ASCII letters are made upper case", () => {
+  assert.equal(dosUpper('caf\u00e9\\\u00ff\u00b5.txt'), 'CAF\u00e9\\\u00ff\u00b5.TXT');
+});
+
+test('a stored entry read from an export is a copy, not a view of the whole archive', async () => {
+  const entries = exportEntries({ files: [], states: [['dos/1', new Uint8Array([1, 2, 3])]], games: [], disk: null, now: new Date() });
+  const read = readExport(await unzip(await writeZip(entries)));
+  assert.equal(read.states[0].data.buffer.byteLength, 3);
+});
+
+test('writeZip refuses as many entries as zip.js takes for ZIP64', async () => {
+  const entries = Array.from({ length: 0xffff }, (_, i) => ({ name: `f${i}`, data: new Uint8Array(), time: 0, date: 0x21 }));
+  await assert.rejects(writeZip(entries), /65,534 files and save states at most/);
 });
 
 test('an import names the files on C: it replaces with other contents', () => {

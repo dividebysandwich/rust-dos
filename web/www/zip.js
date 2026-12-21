@@ -100,6 +100,27 @@ export async function unzip(bytes) {
   return files;
 }
 
+/// The names in the zip archive `bytes`, directories included, read from
+/// its directory without unpacking anything: none if it isn't one.
+export function zipNames(bytes) {
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  const end = findEndOfDirectory(view);
+  if (end < 0) {
+    return [];
+  }
+  const names = [];
+  let at = view.getUint32(end + 16, true);
+  for (let n = view.getUint16(end + 10, true); n > 0; n--) {
+    if (at + 46 > bytes.length || view.getUint32(at, true) !== DIRECTORY_ENTRY) {
+      break;
+    }
+    const nameLength = view.getUint16(at + 28, true);
+    names.push(decodeName(bytes.subarray(at + 46, at + 46 + nameLength), view.getUint16(at + 8, true)).replace(/\\/g, '/'));
+    at += 46 + nameLength + view.getUint16(at + 30, true) + view.getUint16(at + 32, true);
+  }
+  return names;
+}
+
 function findEndOfDirectory(view) {
   // The record is 22 bytes, followed by a comment of up to 64 KB.
   const last = view.byteLength - 22;
