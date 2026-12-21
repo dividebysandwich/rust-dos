@@ -2063,6 +2063,7 @@ async function addArchives(files, images = []) {
     }
   }
   if (!restartWith.length) {
+    showDrives();
     return false;
   }
   let reason = 'C: is in memory only, and the restart its settings need would empty it';
