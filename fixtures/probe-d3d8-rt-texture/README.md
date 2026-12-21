@@ -25,13 +25,22 @@ Direct3D 8) it logs:
 Each create call's out pointer starts at 12345678h: the log says
 whether the call left it there, cleared it (`null`) or set it. Then it
 does the same in a 32-bit mode (X8R8G8B8), if `CheckDeviceType` and
-`CreateDevice` take it. Before the modes it lists the adapter's display
-modes (`GetAdapterModeCount`, `EnumAdapterModes`). The log is
-`C:\PRB\D3DRT.TXT`.
+`CreateDevice` take it, and from the 16-bit device it tries `Reset`
+to X8R8G8B8. Before the devices it lists the adapter's display modes
+(`GetAdapterModeCount`, `EnumAdapterModes`) and asks, with no device,
+for an adapter format of R5G6B5 and of X8R8G8B8: `CheckDeviceType` in
+a window with an R5G6B5, X8R8G8B8 and A8R8G8B8 back buffer, each
+format's `CheckDeviceFormat` as a render-target texture and as a plain
+texture, and `CheckDepthStencilMatch` for those three targets with D16
+and D24X8. The log is `C:\PRB\D3DRT.TXT`.
 
-`d3d9rt.c` asks Direct3D 9 the same questions, after it sets the
-desktop to 640x480x16; its log is `C:\PRB\D3D9RT.TXT`. `build.sh` builds `D3DRT.EXE` and `D3D9RT.EXE`
-with MinGW's 32-bit compiler, without the C runtime. They load D3D8.DLL
+`d3d9rt.c` sets the desktop to 640x480x16 and asks Direct3D 9 the same
+questions, and, also with no device, the mode counts of R5G6B5 and
+X8R8G8B8, `CheckDeviceFormatConversion` between R5G6B5, X8R8G8B8 and
+A8R8G8B8, and a full-screen `CreateDevice` with A8R8G8B8, X1R5G5B5 and
+an unknown format, and with five back buffers of X8R8G8B8 and of
+R5G6B5. Its log is `C:\PRB\D3D9RT.TXT`. `build.sh` builds `D3DRT.EXE`
+and `D3D9RT.EXE` with MinGW's 32-bit compiler, without the C runtime. They load D3D8.DLL
 and D3D9.DLL at run time. `D3DRT.EXE` asks for DirectX 8.1's SDK
 version (220), then DirectX 8.0's (120).
 
@@ -56,9 +65,9 @@ Windows 98 SE and 3dfx's driver 4.11.01.1151, in 86Box 6.0:
   installs a DirectX 9. Every answer is the one DirectX 8.0a gave.
 - `results-d3d9-win98se-dx9c-v3-86box.txt`: Direct3D 9 on the same
   machine, from a 640x480x16 desktop. `CreateDevice` fails with
-  `E_OUTOFMEMORY` in 640x480x16, with and without a depth buffer, as it
-  did in a run from the image's 256-colour desktop, so the card gives
-  Direct3D 9 no device and the run has no answers to the questions.
+  `E_OUTOFMEMORY` in 640x480x16, with and without a depth buffer, so
+  the card gives Direct3D 9 no device, and only the questions that need
+  none have answers.
 
 ## What Windows does
 
@@ -82,7 +91,26 @@ render target.
 
 The card has no 32-bit mode for Direct3D: `EnumAdapterModes` lists 22
 modes, from 320x200 to 2046x1536, all R5G6B5, `CheckDeviceType`
-answers `D3DERR_NOTAVAILABLE` for X8R8G8B8, and `CreateDevice` fails.
+answers `D3DERR_NOTAVAILABLE` for X8R8G8B8, and `CreateDevice` and
+`Reset` to it fail with `D3DERR_INVALIDCALL`. With X8R8G8B8 as the
+adapter format, `CheckDeviceType`, `CheckDeviceFormat` and
+`CheckDepthStencilMatch` answer `D3DERR_NOTAVAILABLE` to everything.
+
+With R5G6B5 as the adapter format, with no device:
+
+- `CheckDeviceType` in a window takes only an R5G6B5 back buffer.
+- `CheckDepthStencilMatch` takes D16 with an R5G6B5 or an X8R8G8B8
+  target, and answers `D3DERR_INVALIDCALL` for D24X8 and for an
+  A8R8G8B8 target.
+- `CheckDeviceFormat` gives the answers it gives with a device.
+
+Direct3D 9 gives the same answers to these, has 22 R5G6B5 modes and no
+X8R8G8B8 one, and `CheckDeviceFormatConversion` takes R5G6B5 to itself
+and any of X8R8G8B8 and A8R8G8B8 to either. A full-screen
+`CreateDevice` answers `D3DERR_NOTAVAILABLE` for an A8R8G8B8 or
+X1R5G5B5 back buffer, and for X8R8G8B8 even with five back buffers,
+and `D3DERR_INVALIDCALL` for an unknown format and for five R5G6B5
+back buffers: it looks at a known format before the count.
 
 ## In rust-dos
 
@@ -91,6 +119,8 @@ the probes on main before the change (45563112b), on the built-in
 Windows 98 SE with `machine=svga_voodoo3`; `results-rust-dos.txt` and
 `results-d3d9-rust-dos.txt` are with the change. Both runs used
 `tools/guest_probe.py --no-86box --rust-dos-set machine=svga_voodoo3`.
+The main files are from the probe before it asked the questions that
+need no device.
 
 On main, `CreateTexture` with `D3DUSAGE_RENDERTARGET` made a texture of
 R8G8B8, X1R5G5B5, A1R5G5B5, A4R4G4B4 and X4R4G4B4, which
@@ -98,23 +128,22 @@ R8G8B8, X1R5G5B5, A1R5G5B5, A4R4G4B4 and X4R4G4B4, which
 and all three calls took X8R8G8B8 and A8R8G8B8 as render targets. The
 modes included 32-bit ones, and `CheckDeviceType` and `CreateDevice`
 took them. With the change a Voodoo takes only R5G6B5 as a render
-target or a full-screen back buffer and lists only 16-bit modes, and
-the answers are those of Windows: in Direct3D 8 a 32-bit full-screen
-`CreateDevice` fails with `D3DERR_INVALIDCALL`, in Direct3D 9 with
-`D3DERR_NOTAVAILABLE`. Direct3D 9's mode list is Direct3D 8's, which
-the probe doesn't ask Direct3D 9 for.
-
-The probe makes only full-screen devices. A windowed device's back
-buffer keeps main's formats on every card (R5G6B5, X8R8G8B8 and
-A8R8G8B8, a Voodoo drawing the 32-bit ones through 16-bit shadows), as
-what the Voodoo3 does in a window is open (#4847).
+target or a full-screen back buffer, lists only 16-bit modes and
+answers a 32-bit adapter format with `D3DERR_NOTAVAILABLE`, and these
+answers are those of Windows, in Direct3D 8 and Direct3D 9, the
+full-screen `CreateDevice` cases of Direct3D 9 and Direct3D 8's
+`Reset` included.
 
 On the ToadForce the render-target formats are those of its own
 specification (`docs/toadforce.md`, "Render target formats"): R5G6B5,
 X8R8G8B8 and A8R8G8B8.
 
-rust-dos still differs from the Voodoo3 in calls the change doesn't
-touch: it makes plain textures of some formats the card refuses and
-refuses some it makes, and it gives Direct3D 9 a device. The probe
-covers only the Voodoo3; the Banshee, which rust-dos treats the same,
-and cube render targets on a ToadForce rest on no probe (#4847).
+rust-dos still differs from the Voodoo3 in answers the change leaves as
+they were on main (#4850): plain texture formats; the mode list's sizes
+and refresh rates; a windowed `CheckDeviceType` and `CreateDevice`,
+which take X8R8G8B8 and A8R8G8B8 back buffers on a 16-bit desktop
+(`resource::window_format`); `CheckDepthStencilMatch` with D24X8 or an
+A8R8G8B8 target; `CheckDeviceFormatConversion` between X8R8G8B8 and
+A8R8G8B8; and a Direct3D 9 device. The Banshee, which rust-dos treats
+as the Voodoo3, cube render targets on a card with cube maps, and
+windowed devices rest on no probe (#4847).

@@ -877,8 +877,9 @@ pub fn target_format(cpu: &Cpu, format: u32) -> bool {
 
 /// Whether `format` can be a windowed device's back buffer: 565 and the
 /// 32-bit formats on every card, those on a Voodoo through 16-bit
-/// shadows. The probe made only full-screen devices, so what a real
-/// Voodoo3 does in a window is open (#4847).
+/// shadows. A real Voodoo3's windowed CheckDeviceType on a 16-bit
+/// desktop takes only 565 (#4850); its windowed CreateDevice wasn't
+/// probed (#4847).
 pub fn window_format(format: u32) -> bool {
     matches!(format, FMT_R5G6B5 | FMT_X8R8G8B8 | FMT_A8R8G8B8)
 }
