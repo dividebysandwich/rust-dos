@@ -25,10 +25,12 @@ Direct3D 8) it logs:
 Each create call's out pointer starts at 12345678h: the log says
 whether the call left it there, cleared it (`null`) or set it. Then it
 does the same in a 32-bit mode (X8R8G8B8), if `CheckDeviceType` and
-`CreateDevice` take it. The log is `C:\PRB\D3DRT.TXT`.
+`CreateDevice` take it. Before the modes it lists the adapter's display
+modes (`GetAdapterModeCount`, `EnumAdapterModes`). The log is
+`C:\PRB\D3DRT.TXT`.
 
-`d3d9rt.c` asks Direct3D 9 the same questions; its log is
-`C:\PRB\D3D9RT.TXT`. `build.sh` builds `D3DRT.EXE` and `D3D9RT.EXE`
+`d3d9rt.c` asks Direct3D 9 the same questions, after it sets the
+desktop to 640x480x16; its log is `C:\PRB\D3D9RT.TXT`. `build.sh` builds `D3DRT.EXE` and `D3D9RT.EXE`
 with MinGW's 32-bit compiler, without the C runtime. They load D3D8.DLL
 and D3D9.DLL at run time. `D3DRT.EXE` asks for DirectX 8.1's SDK
 version (220), then DirectX 8.0's (120).
@@ -53,11 +55,10 @@ Windows 98 SE and 3dfx's driver 4.11.01.1151, in 86Box 6.0:
   October 2006 (D3D8.DLL 4.09.00.0904), as Devastation's setup
   installs a DirectX 9. Every answer is the one DirectX 8.0a gave.
 - `results-d3d9-win98se-dx9c-v3-86box.txt`: Direct3D 9 on the same
-  machine, started from its 640x480 desktop in 256 colours.
-  `CreateDevice` failed with `E_OUTOFMEMORY` in 640x480x16, with and
-  without a depth buffer, so this run gives no Direct3D 9 answers to
-  the questions. Whether the card has a Direct3D 9 device at all, from
-  another desktop mode, is open (#4847).
+  machine, from a 640x480x16 desktop. `CreateDevice` fails with
+  `E_OUTOFMEMORY` in 640x480x16, with and without a depth buffer, as it
+  did in a run from the image's 256-colour desktop, so the card gives
+  Direct3D 9 no device and the run has no answers to the questions.
 
 ## What Windows does
 
@@ -79,8 +80,9 @@ So `CreateTexture` with `D3DUSAGE_RENDERTARGET` makes a texture only of
 a format that `CheckDeviceFormat` and `CreateRenderTarget` take as a
 render target.
 
-The card has no 32-bit mode for Direct3D: `CheckDeviceType` answers
-`D3DERR_NOTAVAILABLE` for X8R8G8B8 and `CreateDevice` fails.
+The card has no 32-bit mode for Direct3D: `EnumAdapterModes` lists 22
+modes, from 320x200 to 2046x1536, all R5G6B5, `CheckDeviceType`
+answers `D3DERR_NOTAVAILABLE` for X8R8G8B8, and `CreateDevice` fails.
 
 ## In rust-dos
 
@@ -92,20 +94,19 @@ Windows 98 SE with `machine=svga_voodoo3`; `results-rust-dos.txt` and
 
 On main, `CreateTexture` with `D3DUSAGE_RENDERTARGET` made a texture of
 R8G8B8, X1R5G5B5, A1R5G5B5, A4R4G4B4 and X4R4G4B4, which
-`CheckDeviceFormat` and `CreateRenderTarget` refuse as render targets.
-With the change it refuses them with `D3DERR_INVALIDCALL` and a null
-pointer, as Windows does, in Direct3D 8 and Direct3D 9, and every other
-line is the same as on main.
+`CheckDeviceFormat` and `CreateRenderTarget` refuse as render targets,
+and all three calls took X8R8G8B8 and A8R8G8B8 as render targets. The
+modes included 32-bit ones, and `CheckDeviceType` and `CreateDevice`
+took them. With the change a Voodoo takes only R5G6B5 as a render
+target or a back buffer and lists only 16-bit modes, and the refusals
+are those of Windows, in Direct3D 8 and Direct3D 9.
 
-rust-dos still differs from the Voodoo3 elsewhere, in the calls the
-change doesn't touch and in one it does: it takes X8R8G8B8 and A8R8G8B8
-as render targets in all three calls and has a 32-bit device, makes
-plain textures of some formats the card refuses and refuses some it
-makes, and gives Direct3D 9 a device. #4843 has these.
+On the ToadForce the render-target formats are those of its own
+specification (`docs/toadforce.md`, "Render target formats"): R5G6B5,
+X8R8G8B8 and A8R8G8B8.
 
-The rule for render-target textures is the same for every card and
-display mode, in Direct3D 8 and 9, and for cube textures. The probe
-covers only the Voodoo3 in a 16-bit mode in Direct3D 8. On the
-ToadForce the render-target formats are those of its own
-specification (`docs/toadforce.md`, "Render target formats"). The
-other cases rest on no probe yet (#4847).
+rust-dos still differs from the Voodoo3 in calls the change doesn't
+touch: it makes plain textures of some formats the card refuses and
+refuses some it makes, and it gives Direct3D 9 a device. The probe
+covers only the Voodoo3; the Banshee, which rust-dos treats the same,
+and cube render targets on a ToadForce rest on no probe (#4847).

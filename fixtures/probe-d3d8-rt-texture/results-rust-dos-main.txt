@@ -2,6 +2,19 @@ Direct3DCreate8(220)
 Windows 4.10 build 2222
 adapter 3dfx Voodoo3 driver display.drv 4.10.0.1998
 desktop 640x480 format 23
+GetAdapterModeCount 12
+  mode 0 D3D_OK(00000000) 320x200 60Hz format 23
+  mode 1 D3D_OK(00000000) 320x200 60Hz format 22
+  mode 2 D3D_OK(00000000) 320x240 60Hz format 23
+  mode 3 D3D_OK(00000000) 320x240 60Hz format 22
+  mode 4 D3D_OK(00000000) 640x400 60Hz format 23
+  mode 5 D3D_OK(00000000) 640x400 60Hz format 22
+  mode 6 D3D_OK(00000000) 640x480 60Hz format 23
+  mode 7 D3D_OK(00000000) 640x480 60Hz format 22
+  mode 8 D3D_OK(00000000) 800x600 60Hz format 23
+  mode 9 D3D_OK(00000000) 800x600 60Hz format 22
+  mode 10 D3D_OK(00000000) 1024x768 60Hz format 23
+  mode 11 D3D_OK(00000000) 1024x768 60Hz format 22
 == full screen 640x480 R5G6B5
 CheckDeviceType D3D_OK(00000000)
 CreateDevice D3D_OK(00000000)

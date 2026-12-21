@@ -1,3 +1,4 @@
+ChangeDisplaySettings 640x480x16 0
 Direct3DCreate9(32)
 Windows 4.10 build 2222
 adapter 3dfx Voodoo3 driver display.drv 4.10.0.1998
