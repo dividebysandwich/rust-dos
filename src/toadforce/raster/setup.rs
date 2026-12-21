@@ -47,6 +47,55 @@ pub fn colour(planes: &[Plane; 4], fx: f32, fy: f32, w: f32) -> Rgba {
     planes.map(|p| (p.eval(fx, fy) * w + 0.5).clamp(0.0, 255.0) as u8)
 }
 
+/// `colour` for many pixels of one primitive: its four planes in the
+/// lanes of SSE2, made once, and each pixel's channels worked out side
+/// by side. Each lane takes the same steps on the same numbers as
+/// `colour`, and `maxps` gives 0 for a lane that is no number, as the
+/// cast does.
+#[cfg(target_arch = "x86_64")]
+#[derive(Clone, Copy)]
+pub struct Colours {
+    at: std::arch::x86_64::__m128,
+    dx: std::arch::x86_64::__m128,
+    dy: std::arch::x86_64::__m128,
+}
+
+#[cfg(target_arch = "x86_64")]
+impl Colours {
+    #[inline]
+    pub fn new(planes: &[Plane; 4]) -> Self {
+        use std::arch::x86_64::*;
+        let lanes = |f: fn(&Plane) -> f32| {
+            let [a, b, c, d] = planes.each_ref().map(f);
+            // SAFETY: SSE2 is part of every x86-64 processor.
+            unsafe { _mm_set_ps(d, c, b, a) }
+        };
+        Colours {
+            at: lanes(|p| p.at),
+            dx: lanes(|p| p.dx),
+            dy: lanes(|p| p.dy),
+        }
+    }
+
+    /// `colour(planes, fx, fy, w)`.
+    #[inline]
+    pub fn at(&self, fx: f32, fy: f32, w: f32) -> Rgba {
+        use std::arch::x86_64::*;
+        // SAFETY: SSE2 is part of every x86-64 processor.
+        unsafe {
+            // (at + dx * fx) + dy * fy, then times w, plus a half.
+            let v = _mm_add_ps(self.at, _mm_mul_ps(self.dx, _mm_set1_ps(fx)));
+            let v = _mm_add_ps(v, _mm_mul_ps(self.dy, _mm_set1_ps(fy)));
+            let v = _mm_add_ps(_mm_mul_ps(v, _mm_set1_ps(w)), _mm_set1_ps(0.5));
+            // A lane that is no number takes the second operand, 0.
+            let v = _mm_min_ps(_mm_max_ps(v, _mm_setzero_ps()), _mm_set1_ps(255.0));
+            let v = _mm_cvttps_epi32(v);
+            let v = _mm_packus_epi16(_mm_packs_epi32(v, v), _mm_setzero_si128());
+            (_mm_cvtsi128_si32(v) as u32).to_le_bytes()
+        }
+    }
+}
+
 /// An edge from `a` to the next vertex, in 1/256 of a pixel. A point
 /// is on the inner side where `dx * (y - ay) - dy * (x - ax)` is at
 /// least `bias`.
@@ -568,6 +617,40 @@ impl Prim {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(target_arch = "x86_64")]
+    #[test]
+    fn colours_in_lanes_are_each_colour_by_itself() {
+        // `Colours::at` against `colour` for planes and places from
+        // pseudo-random bits, many of them no number, infinite, huge or
+        // tiny, and for values around the ends of the range.
+        let mut seed = 0x9E37_79B9_7F4A_7C15u64;
+        let mut bits = || {
+            seed ^= seed << 13;
+            seed ^= seed >> 7;
+            seed ^= seed << 17;
+            seed
+        };
+        let mut float = || {
+            let b = bits();
+            match b % 4 {
+                0 => f32::from_bits(b as u32 >> 3),
+                1 => (b >> 8) as u32 as f32 / 16_777_216.0 * 600.0 - 300.0,
+                2 => [0.0, -0.0, 0.5, 254.5, 255.5, -0.5, f32::NAN, f32::INFINITY][(b >> 8) as usize % 8],
+                _ => f32::from_bits(b as u32),
+            }
+        };
+        for _ in 0..200_000 {
+            let planes: [Plane; 4] =
+                std::array::from_fn(|_| Plane { at: float(), dx: float(), dy: float() });
+            let (fx, fy, w) = (float(), float(), float());
+            assert_eq!(
+                Colours::new(&planes).at(fx, fy, w),
+                colour(&planes, fx, fy, w),
+                "{planes:?} {fx} {fy} {w}"
+            );
+        }
+    }
 
     const SHAPE: Shape = Shape {
         half_centre: false,

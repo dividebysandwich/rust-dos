@@ -9,7 +9,7 @@ use super::math;
 use super::mem::Mem;
 use super::pipeline::{Arg, DrawState, Fog, REGS, Reg, Step};
 use super::sample::{Sampler, cube_face};
-use super::setup::{Prim, colour};
+use super::setup::{self, Prim};
 use super::texel::{self, A, B, G, R, Rgba};
 use crate::toadforce::format::Format;
 use crate::toadforce::level1::depth_value_unit;
@@ -132,13 +132,27 @@ impl<'a> Ctx<'a> {
                             c.regs[Reg::Diffuse as usize][lo..hi].fill(diffuse);
                             c.regs[Reg::Specular as usize][lo..hi].fill(spec);
                         }
+                        #[cfg(target_arch = "x86_64")]
+                        None => {
+                            let diffuse = setup::Colours::new(&p.diffuse);
+                            let spec = setup::Colours::new(&p.specular);
+                            for i in lo..hi {
+                                let (px, w) = (fx + i as f32, c.w[i]);
+                                c.regs[Reg::Diffuse as usize][i] = diffuse.at(px, fy, w);
+                                if specular {
+                                    c.regs[Reg::Specular as usize][i] = spec.at(px, fy, w);
+                                }
+                            }
+                        }
+                        #[cfg(not(target_arch = "x86_64"))]
                         None => {
                             for i in lo..hi {
                                 let (px, w) = (fx + i as f32, c.w[i]);
-                                c.regs[Reg::Diffuse as usize][i] = colour(&p.diffuse, px, fy, w);
+                                c.regs[Reg::Diffuse as usize][i] =
+                                    setup::colour(&p.diffuse, px, fy, w);
                                 if specular {
                                     c.regs[Reg::Specular as usize][i] =
-                                        colour(&p.specular, px, fy, w);
+                                        setup::colour(&p.specular, px, fy, w);
                                 }
                             }
                         }
@@ -397,7 +411,7 @@ impl<'a> Ctx<'a> {
         // of divisions in the level of detail of several pixels run
         // side by side.
         let mut places = [(0u32, 0.0f32, 0.0f32, 0.0f32); N];
-        for i in lo..hi {
+        for (i, place) in places.iter_mut().enumerate().take(hi).skip(lo) {
             if c.mask >> i & 1 == 0 {
                 continue;
             }
@@ -447,13 +461,12 @@ impl<'a> Ctx<'a> {
             } else {
                 f32::NEG_INFINITY
             };
-            places[i] = (face, u, v, lod);
+            *place = (face, u, v, lod);
         }
-        for i in lo..hi {
+        for (i, &(face, mut u, mut v, lod)) in places.iter().enumerate().take(hi).skip(lo) {
             if c.mask >> i & 1 == 0 {
                 continue;
             }
-            let (face, mut u, mut v, lod) = places[i];
             if bumped.is_some() {
                 u += c.bump[i][0];
                 v += c.bump[i][1];
