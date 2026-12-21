@@ -285,8 +285,8 @@ measured while the machine has RAM to spare.
 
 The table doesn't cover release builds in `libretro/` and `web/`, which
 optimize the whole program at once (`lto = true`). Without a measured
-peak, such a build runs alone: it doesn't start beside another, and none
-starts beside it.
+peak, such a build starts alone. While it runs, only a measured check
+may start beside it under the rule below.
 
 The check needs these figures, all read at about the same time:
 
@@ -341,8 +341,9 @@ already show: no program holds a build back by its name.
    rules and start the build. When only tests, replays or emulators
    share the lock, continue with zero build headroom for them. If you
    don't know the jobs of another build, or another build or the new
-   build has to run alone, go to step 6. A build that must run alone
-   waits for the other shared work to finish.
+   build has to run alone, go to step 6. An unmeasured LTO build waits
+   for the other shared work to finish before it starts. While it runs,
+   check the exception below for a measured lint or check command.
 3. **Choose the jobs.** Follow AGENTS.md's rules on `-j`, and keep the
    jobs of all the builds together within the number of logical
    processors. If none are left, go to step 6. Give each build its own
@@ -375,7 +376,9 @@ already show: no program holds a build back by its name.
    is short, use fewer jobs, even fewer than AGENTS.md's `-j 2`, and go
    back to step 4 with the figures read again. If that isn't enough,
    keep the turn and go back to step 2 when another build finishes
-   compiling or resources become available. Read the figures again.
+   compiling or resources become available. If a smaller queued command
+   can fit, pass it the turn first. Keep the waiting build's place for
+   the next turn it can use. Read the figures again before every launch.
 7. **If a peak was too low, stop and raise the peaks.** It was too low
    if a build uses more than its peak or runs out of memory (such as
    `os error 1455` on Windows, or a compiler or linker that Linux
@@ -410,3 +413,34 @@ commit peaks, the free-commit estimate is 23.5 GB.
 A build's memory grows after it starts, so the free memory alone doesn't
 show whether there's room for another. Two builds that check at the same
 moment would also count the same free memory.
+
+### Running a measured check beside an unmeasured LTO build
+
+When an unmeasured LTO build is the only reason the normal check would
+block, the coordinator can give the turn to one `cargo check` or
+`cargo clippy` with `-j 1`. Measure its RAM peak and, on Windows, its
+commit peak first, using a representative command and target slot.
+Use step 3's processor and target directory limits. Take separate turns
+for any later build, link or test command that can compile or link.
+
+- Record the check's measured peaks and the machine's start and stop
+  thresholds with the coordinator. Keep the regular margin from step 5
+  and allow for rapid changes in available memory. Leave at least the
+  check's measured peak between each start threshold and its stop
+  threshold. Use the start thresholds in step 5 in place of the new
+  build's peak and margin, adding the usual headroom of any other
+  builds with known peaks.
+- With the turn, read the live counters just before launch and start
+  only if both applicable thresholds are met. Record the shared hold
+  and give back the turn. Only one check admitted this way runs at a
+  time.
+- Sample the same counters while the check runs. Stop only that check's
+  processes, by PID, if it reaches a stop threshold or exceeds its
+  planned peak. If it can't be monitored and stopped promptly, wait
+  for normal admission. Record the observed peaks and actual result.
+
+For example, one Windows machine ran single-job lints with measured
+peaks below 5 GiB RAM and 6 GiB commit. It used start thresholds of
+12 GiB available RAM and 20 GiB free commit, and stop thresholds of
+6 GiB RAM and 9 GiB commit. Use measured peaks and thresholds that fit
+the machine making the admission.
