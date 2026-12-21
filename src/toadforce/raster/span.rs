@@ -392,6 +392,11 @@ impl<'a> Ctx<'a> {
         // None to leave out the division: a number divided by 1 is
         // itself, whatever it is.
         let aniso = Some((tex.anisotropy * tex.anisotropy) as f32).filter(|&a| a != 1.0);
+        // Where each pixel samples, all of them first and then the
+        // samples: each pixel's sums are the same, and the long chains
+        // of divisions in the level of detail of several pixels run
+        // side by side.
+        let mut places = [(0u32, 0.0f32, 0.0f32, 0.0f32); N];
         for i in lo..hi {
             if c.mask >> i & 1 == 0 {
                 continue;
@@ -442,6 +447,13 @@ impl<'a> Ctx<'a> {
             } else {
                 f32::NEG_INFINITY
             };
+            places[i] = (face, u, v, lod);
+        }
+        for i in lo..hi {
+            if c.mask >> i & 1 == 0 {
+                continue;
+            }
+            let (face, mut u, mut v, lod) = places[i];
             if bumped.is_some() {
                 u += c.bump[i][0];
                 v += c.bump[i][1];
