@@ -21,17 +21,21 @@ releases the original wrapper reference and calls setters on views
 
 In `win98se.txt`, `value`, quality, texture and dither are hexadecimal.
 The reported shade count is decimal. All four cases return S_OK on
-SetQuality(0x89), then report 0x89. The six texture modes read back
-unchanged, as do dither values 0, 1 and 2. SetShades accepts powers of
-two from 1 through 256. The other tested values, including 0, 63, 255,
-257 and 512, return 0x88760316 and leave the count unchanged.
+SetQuality(0x89), then report 0x89. The same holds for quality flags
+0x80000000 and 0x80000089 and dither values 0, 1, 2, 0xffffffff and
+0x80000000. Texture modes 0 through 5 succeed. Modes 6 and 0x80000000
+return 0x88760316, but GetTextureQuality still reports the value set.
+SetShades accepts powers of two from 1 through 256. The other tested
+counts, including 0, 63, 255, 257 and 512, return 0x88760316 and
+leave the count unchanged.
 
-Two wrappers around one RGB device start with the same defaults and
-keep separate settings. `other after` samples the second wrapper after
-the first one has gone. The Direct3D 2 cases also set the immediate
-fill, shade, dither and texture filters before changing the retained
-properties. The immediate settings remain unchanged through the series.
-This measures API state only. It does not test a scene render.
+Two wrappers around one RGB device start with the same defaults.
+Compare `other live` and `first live` for their different settings.
+After dropping the first wrapper, `other after` still reports the
+second wrapper's settings. In the Direct3D 2 cases, GetRenderState
+continues to report the same fill mode, shade mode, dither enable,
+magnification filter and minification filter set before the series.
+The probe reads scalar values only. It never renders a scene.
 
 In an x86 Visual Studio developer shell, set `$root` to the checkout,
 `$build` to an empty build folder, `$image` to the reference disk,

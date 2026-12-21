@@ -62,7 +62,7 @@ static void sample(Object *v, IDirect3DDevice2 *d) {
     state(d,D3DRENDERSTATE_DITHERENABLE),state(d,D3DRENDERSTATE_TEXTUREMAG),
     state(d,D3DRENDERSTATE_TEXTUREMIN));
 }
-static void exercise(Object *w, IDirect3DDevice2 *d) {
+static void exercise(Object *w, IDirect3DDevice2 *d, Object *other) {
   Object *v[3]={NULL};
   unsigned i;
   static const DWORD cases[][2]={
@@ -73,6 +73,9 @@ static void exercise(Object *w, IDirect3DDevice2 *d) {
     {20,24},{20,31},{20,32},{20,33},{20,48},{20,63},{20,64},{20,96},
     {20,127},{20,128},{20,129},{20,255},{20,256},{20,257},{20,512},
     {20,32},{21,0x88},{21,0x89},{21,0x88},{21,0x89},
+    {21,0x80000000},{21,0x80000089},{21,0x88},
+    {22,6},{22,0x80000000},{22,0},
+    {19,0xffffffff},{19,0x80000000},{19,1},
     {19,0},{20,64},{21,0x40},{22,1}
   };
   if (!w) ExitProcess(3);
@@ -98,6 +101,17 @@ static void exercise(Object *w, IDirect3DDevice2 *d) {
     line("view=%u slot=%u value=%x hr=%08x",1+i%3,k,arg,hr);
     sample(v[(i+1)%3],d);
   }
+  if (other) {
+    static const DWORD values[]={1,128,0x89,5};
+    for (i=0;i<4;i++) {
+      HRESULT hr=((Set)((void **)other->v)[19+i])(other,values[i]);
+      line("other slot=%u value=%x hr=%08x",19+i,values[i],hr);
+    }
+    line("other live");
+    sample(other,d);
+    line("first live");
+    sample(v[0],d);
+  }
   for (i=0;i<3;i++) v[i]->v->drop(v[i]);
 }
 static void rgb(Object *root,int version) {
@@ -111,7 +125,7 @@ static void rgb(Object *root,int version) {
     if (!hr) hr=IDirectDraw_QueryInterface(dd,&IID_IDirect3D,(void **)&d1);
     if (!hr) hr=IDirectDrawSurface_QueryInterface(target,&IID_IDirect3DRGBDevice,
                                                    (void **)&first);
-    if (!hr) exercise(wrap(root,d1,first),NULL);
+    if (!hr) exercise(wrap(root,d1,first),NULL,NULL);
   } else {
     if (!hr) hr=IDirectDraw_QueryInterface(dd,&IID_IDirect3D2,(void **)&d);
     if (!hr) hr=IDirect3D2_CreateDevice(d,&IID_IDirect3DRGBDevice,target,&dev);
@@ -121,7 +135,7 @@ static void rgb(Object *root,int version) {
       if (!other) ExitProcess(9);
       line("other same=%d",other==w);
       sample(other,dev);
-      exercise(w,dev);
+      exercise(w,dev,other);
       line("other after");
       sample(other,dev);
       other->v->drop(other);
@@ -157,7 +171,7 @@ static void fullscreen(Object *root) {
   if (!hr) hr=IDirectDraw_QueryInterface(dd,&IID_IDirect3D2,(void **)&d);
   if (!hr) hr=IDirect3D2_CreateDevice(d,&IID_IDirect3DHALDevice,back,&dev);
   line("hal=%08x",hr);
-  if (!hr) exercise(wrap(root,d,dev),dev);
+  if (!hr) exercise(wrap(root,d,dev),dev,NULL);
   if (dev) IDirect3DDevice2_Release(dev);
   if (d) IDirect3D2_Release(d);
   if (back) IDirectDrawSurface_Release(back);

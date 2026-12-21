@@ -89,8 +89,8 @@ fn settings(cpu: &mut Cpu, at: u32) -> Option<u32> {
 }
 
 // SetDither, SetShades, SetQuality and SetTextureQuality in vtable
-// order. Windows keeps them on the wrapper, without changing the
-// immediate device's render states. See probe-d3drm-quality.
+// order. In probe-d3drm-quality, the Device2 getters for fill,
+// shading, dither and both texture filters stay unchanged.
 const DEFAULTS: [u32; 4] = [1, 32, 0x88, 0];
 
 fn set(cpu: &mut Cpu, args: &[u32], index: usize) -> Option<u32> {
@@ -164,7 +164,12 @@ pub(super) fn quality(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 }
 
 pub(super) fn set_texture_quality(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    set(cpu, args, 3)
+    // Windows 98 SE stores even an unsupported filter before
+    // reporting the error. A rejected shade count stays unchanged.
+    match set(cpu, args, 3) {
+        Some(0) if args[1] > 5 => Some(0x8876_0316),
+        result => result,
+    }
 }
 
 pub(super) fn texture_quality(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {

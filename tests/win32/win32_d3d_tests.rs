@@ -6295,6 +6295,8 @@ fn retained_quality_survives_a_restore_and_a_failed_shade_change() {
         for getter in [24, 25, 30, 32] {
             c.com(a, l, VIEW1, getter, &[])?;
         }
+        c.com(a, l, VIEW1, 22, &[Arg::I(6)])?;
+        c.com(a, l, VIEW1, 32, &[])?;
         c.com(a, l, VIEW1, 2, &[])
     });
     let mut cpu = machine("retained_quality", exe);
@@ -6310,9 +6312,10 @@ fn retained_quality_survives_a_restore_and_a_failed_shade_change() {
     }
     assert!(restored, "the setter sequence did not finish");
     run_until_done(&mut cpu, base);
-    let r = results(&cpu, base, 26);
+    let r = results(&cpu, base, 28);
     assert_eq!(&r[1..11], &[0; 10], "{r:X?}");
     assert_eq!(&r[11..15], &[1, 32, 0x88, 0]);
     assert_eq!(&r[15..20], &[0, 0, 0, 0, 1]);
-    assert_eq!(&r[20..], &[0x8876_0316, 2, 64, 0x89, 1, 0]);
+    assert_eq!(&r[20..25], &[0x8876_0316, 2, 64, 0x89, 1]);
+    assert_eq!(&r[25..], &[0x8876_0316, 6, 0]);
 }
