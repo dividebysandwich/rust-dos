@@ -12,7 +12,8 @@
 //! Frames support identity, lifetime, parent and scene queries.
 //! Devices wrap immediate-mode interfaces, report target dimensions
 //! and keep their own quality settings.
-//! Viewports report their geometry, camera and device.
+//! Viewports report their geometry, camera and device and keep
+//! the front and back clipping distances and field.
 //! Other slots report missing calls through `super::not_written`.
 
 mod device;
@@ -330,9 +331,9 @@ static APIS: &[Api] = &[
     missing!("Viewport_Init", 7),
     missing!("Viewport_Clear", 1),
     missing!("Viewport_Render", 2),
-    missing!("Viewport_SetFront", 2),
-    missing!("Viewport_SetBack", 2),
-    missing!("Viewport_SetField", 2),
+    method("Viewport_SetFront", 2, viewport::set_distance::<0>),
+    method("Viewport_SetBack", 2, viewport::set_distance::<1>),
+    method("Viewport_SetField", 2, viewport::set_distance::<2>),
     missing!("Viewport_SetUniformScaling", 2),
     missing!("Viewport_SetCamera", 2),
     missing!("Viewport_SetProjection", 2),
@@ -350,9 +351,9 @@ static APIS: &[Api] = &[
     method("Viewport_GetY", 1, viewport::y),
     method("Viewport_GetWidth", 1, viewport::width),
     method("Viewport_GetHeight", 1, viewport::height),
-    missing!("Viewport_GetField", 1),
-    missing!("Viewport_GetBack", 1),
-    missing!("Viewport_GetFront", 1),
+    method("Viewport_GetField", 1, viewport::distance::<2>),
+    method("Viewport_GetBack", 1, viewport::distance::<1>),
+    method("Viewport_GetFront", 1, viewport::distance::<0>),
     method("Viewport_GetProjection", 1, viewport::projection),
     missing!("Viewport_GetDirect3DViewport", 2),
     missing!("Viewport_TransformVectors", 4),

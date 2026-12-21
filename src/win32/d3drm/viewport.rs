@@ -5,6 +5,9 @@ use super::{Cpu, D3DRMERR_BADVALUE, E_OUTOFMEMORY, Guid, com, dll_index};
 use crate::win32::stubs;
 use crate::win32::task::{self, Next, Task};
 
+// SDK d3drm.h: BADVALUE is 790. The older shared constant above
+// contains 781 (BADOBJECT), used for the existing object failures.
+const VIEWPORT_BAD_VALUE: u32 = 0x8876_0316;
 const FIRST: usize = 14;
 const VIEWS: u32 = 4;
 const REFS: u32 = VIEWS * com::HEADER;
@@ -33,10 +36,86 @@ const VIEW2: Guid = Guid::new(
 );
 
 fn object(cpu: &mut Cpu, this: u32) -> Option<(usize, u32)> {
-    let (vt, id) = com::interface_of(cpu, dll_index(), this)?;
-    (FIRST..FIRST + VIEWS as usize)
-        .contains(&vt)
-        .then_some((vt, id))
+    let (vt, _) = com::interface_of(cpu, dll_index(), this)?;
+    if !(FIRST..FIRST + VIEWS as usize).contains(&vt) {
+        return None;
+    }
+    let at = this.checked_sub((vt - FIRST) as u32 * com::HEADER)?;
+    Some((vt, at))
+}
+
+// Front, back and field, in setter order. Like the device settings,
+// a separate block keeps the original object size in saved processes.
+// All views start with the object's address as their shared id. The
+// first setter replaces that id with the block address.
+const DEFAULTS: [f32; 3] = [1.0, 100.0, 0.5];
+const DISTANCE_SIZE: usize = std::mem::size_of_val(&DEFAULTS);
+
+fn distances(cpu: &mut Cpu, at: u32) -> Option<u32> {
+    let id = cpu.bus.guest_read_32(at + 4);
+    (id != at && id != 0).then_some(id)
+}
+
+pub(super) fn set_distance<const I: usize>(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let Some((_, at)) = object(cpu, args[0]) else {
+        return Some(D3DRMERR_BADVALUE);
+    };
+    if !cpu.bus.guest_probe(at, (VIEWS * com::HEADER) as usize, true) {
+        return Some(D3DRMERR_BADVALUE);
+    }
+    let saved = distances(cpu, at);
+    // SetBack checks the current front. SetFront can
+    // move past the back. A rejected call keeps all three settings.
+    let lower = if I == 1 {
+        saved.map_or(DEFAULTS[0], |block| {
+            f32::from_bits(cpu.bus.guest_read_32(block))
+        })
+    } else {
+        0.0
+    };
+    if cpu.bus.guest_faulted() {
+        return None;
+    }
+    // Windows rejects the tested quiet NaN as well as equality.
+    if f32::from_bits(args[1]).partial_cmp(&lower) != Some(std::cmp::Ordering::Greater) {
+        return Some(VIEWPORT_BAD_VALUE);
+    }
+    let block = if let Some(block) = saved {
+        block
+    } else {
+        let Some(block) = crate::win32::with_process(cpu, |p, bus| {
+            p.heap.alloc(&mut p.memory, bus, DISTANCE_SIZE as u32)
+        }) else {
+            return Some(E_OUTOFMEMORY);
+        };
+        // Finish probing before publishing any pointers: a page fault
+        // restarts the entire setter.
+        if !cpu.bus.guest_probe(block, DISTANCE_SIZE, true) {
+            crate::win32::with_process(cpu, |p, bus| p.heap.free(&p.memory, bus, block));
+            return Some(E_OUTOFMEMORY);
+        }
+        super::write_floats(cpu, block, &DEFAULTS);
+        for i in 0..VIEWS {
+            cpu.bus.guest_write_32(at + i * com::HEADER + 4, block);
+        }
+        block
+    };
+    cpu.bus.guest_write_32(block + 4 * I as u32, args[1]);
+    Some(0)
+}
+
+pub(super) fn distance<const I: usize>(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let value = match object(cpu, args[0]) {
+        Some((_, at)) => distances(cpu, at).map_or(DEFAULTS[I], |block| {
+            f32::from_bits(cpu.bus.guest_read_32(block + 4 * I as u32))
+        }),
+        None => 0.0,
+    };
+    // A restarted call does not roll back an x87 push.
+    if cpu.bus.guest_faulted() {
+        return None;
+    }
+    super::ret_float(cpu, value)
 }
 
 fn increment(cpu: &mut Cpu, at: u32) -> u32 {
@@ -75,7 +154,7 @@ pub(super) fn create(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let w = super::device::width(cpu, &[device])?;
     let h = super::device::height(cpu, &[device])?;
     if x > w || width > w - x || y > h || height > h - y {
-        return Some(0x8876_0316);
+        return Some(VIEWPORT_BAD_VALUE);
     }
     let second = com::interface_of(cpu, dll_index(), this)?.0 == super::VT_D3DRM3;
     let list = head();
@@ -297,10 +376,14 @@ pub(in crate::win32) fn destroy(cpu: &mut Cpu, task: &mut Task, _: u32) -> Next 
     let next = cpu.bus.guest_read_32(at + NEXT);
     let owner = cpu.bus.guest_read_32(at + ROOT);
     let camera = cpu.bus.guest_read_32(at + CAMERA);
+    let block = distances(cpu, at);
     cpu.bus.guest_write_32(prev, next);
     super::frame::release(cpu, &[camera]);
     super::release(cpu, &[owner]);
     super::release(cpu, &[owner]);
+    if let Some(block) = block {
+        crate::win32::with_process(cpu, |p, bus| p.heap.free(&p.memory, bus, block));
+    }
     for i in 1..VIEWS {
         cpu.bus.guest_write_32(at + i * com::HEADER, 0);
     }
