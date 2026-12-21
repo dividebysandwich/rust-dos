@@ -5220,6 +5220,26 @@ fn creation_uses_signed_screen_edges_to_calculate_the_client() {
             )?;
             c.api(a, l, 1, &[Arg::Val(RESULTS + result), Arg::At(SEEN + rect)])?;
         }
+        // A child of the first popup, whose origin is (10, 20).
+        c.api(
+            a,
+            l,
+            CREATE_WINDOW,
+            &[
+                i(0),
+                Arg::At(CLASS),
+                i(0),
+                i(0x4000_0000),
+                i(32767),
+                i(32767),
+                i(200),
+                i(100),
+                Arg::Val(RESULTS),
+                i(0),
+                i(BASE),
+                i(0),
+            ],
+        )?;
         finish(a, l, 1)
     });
     let mut cpu = machine_98("signed_calc", program);
@@ -5230,6 +5250,16 @@ fn creation_uses_signed_screen_edges_to_calculate_the_client() {
     assert_eq!(size(4), (0, 0));
     assert_eq!(size(8), (0, 100));
     assert_eq!(size(12), (200, 0));
+
+    // Checking only the signed API results would miss a displacement
+    // of exactly 65536 pixels in the stored coordinates.
+    let child = results(&cpu, data, 9)[8];
+    assert_ne!(child, 0);
+    let state = rust_dos::win32::user32::user(&mut cpu);
+    let client = state.window(child).unwrap().client;
+    assert_eq!((client.left, client.top), (32767, 32767));
+    assert_eq!((client.width(), client.height()), (200, 100));
+    assert_eq!(state.client_origin(child), (32777, 32787));
 }
 
 /// Silent Thunder passes the low word of -5 when centering its menu.

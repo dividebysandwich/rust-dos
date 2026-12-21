@@ -867,6 +867,9 @@ const C_POSITION: usize = 3;
 const SIGNED_POS: u32 = 1;
 const CASCADED: u32 = 2;
 const C_NOTIFY: usize = 3;
+// Step 0 discards the original arguments from slot 4 onwards.
+const C_CALC_DX: usize = 4;
+const C_CALC_DY: usize = 5;
 
 /// CreateWindowExA(ex_style, class, name, style, x, y, width, height,
 /// parent, menu, instance, param).
@@ -1305,19 +1308,27 @@ pub fn create_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                 let rect = state.window(hwnd).map(|w| w.rect).unwrap_or_default();
                 let origin = state.screen_client(t.var(C_PARENT));
                 let screen = rect.offset(origin.left, origin.top);
-                reported_window_rect(cpu, screen).write(cpu, t.scratch + CREATE_RECT);
+                let reported = reported_window_rect(cpu, screen);
+                if signed_screen_coordinates(cpu) {
+                    // Anchor the reply to the translation used here. The
+                    // callback can move the window or its parent before
+                    // it returns, even across a signed screen edge.
+                    t.set(C_CALC_DX, rect.left.wrapping_sub(reported.left) as u32);
+                    t.set(C_CALC_DY, rect.top.wrapping_sub(reported.top) as u32);
+                }
+                reported.write(cpu, t.scratch + CREATE_RECT);
                 return send(cpu, hwnd, WM_NCCALCSIZE, 0, t.scratch + CREATE_RECT, 5);
             }
             5 => {
                 let client = Rect::read(cpu, t.scratch + CREATE_RECT);
-                let state = user(cpu);
-                let origin = state.screen_client(t.var(C_PARENT));
-                let rect = state.window(hwnd).map(|w| w.rect).unwrap_or_default();
-                // Undo the translation of the near edges, including any
-                // wrap in screen coordinates. Keep the calculated size.
-                let screen = rect.offset(origin.left, origin.top);
-                let reported = reported_window_rect(cpu, screen);
-                let client = client.offset(rect.left - reported.left, rect.top - reported.top);
+                let client = if t.vars.len() > C_CALC_DY {
+                    client.offset(t.var(C_CALC_DX) as i32, t.var(C_CALC_DY) as i32)
+                } else {
+                    // Other profiles and tasks saved before the two
+                    // offsets were recorded use the parent origin.
+                    let origin = user(cpu).screen_client(t.var(C_PARENT));
+                    client.offset(-origin.left, -origin.top)
+                };
                 if let Some(w) = user(cpu).window_mut(hwnd) {
                     w.client = client;
                 }
