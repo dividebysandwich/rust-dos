@@ -14,7 +14,8 @@ the table and zeroes the data pointer, size, capacity and growth
 step. SetSize preserves existing unsigned values and clears new
 entries, even after shrinking and regrowing within capacity. The
 driver stores values above 65535 so a shorter element would lose
-data. After shrinking from 100 to 3, size 101 gives capacity 104.
+data. Growing from 80 to 81 gives capacity 90. After shrinking
+from 100 to 3, size 101 gives capacity 104.
 Growing from 9200 to 9201 gives capacity 10224. The fixed step
 survives a clear with growth argument -1. The checks cover the
 nonnegative counts shown in the transcripts, growth arguments of
@@ -26,7 +27,8 @@ table with the same one as a destroyed CObArray. Allocation checks
 compare addresses only. The next matching allocation reuses the
 old buffer after growth, clearing or destruction, with a second
 live allocation as a control. The scalar deleting destructor also
-releases the array itself with flag 1. Flag 0 retains it.
+releases the array itself with flag 1. Flag 0 retains it. This
+comparison covers single objects with those two flags only.
 
 ## Reference runs
 

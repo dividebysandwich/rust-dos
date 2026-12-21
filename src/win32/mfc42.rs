@@ -515,9 +515,10 @@ fn init_array(cpu: &mut Cpu, obj: u32) -> Option<u32> {
     Some(obj)
 }
 
-// CUIntArray has its own runtime class and no factory. On Win32
-// its unsigned integers have the same size and growth rules as
-// CObArray's pointers. See fixtures/probe-mfc42-uint-array.
+// CUIntArray has its own runtime class and no factory. Its unsigned
+// integers have the same size as CObArray's pointers on Win32. Growth
+// matched for the successful allocations with nonnegative counts and
+// steps of -1 or higher in fixtures/probe-mfc42-uint-array.
 fn init_uint_array(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
     let obj = cpu.ecx();
     let table = state() + ARRAY_TABLE + 8;

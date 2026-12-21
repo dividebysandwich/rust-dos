@@ -161,6 +161,9 @@ void start(void) {
   resize(obj,2,7);
   resize(obj,6,-1);
   resize(obj,0,-1);
+  resize(obj,80,0);
+  resize(obj,81,-1);
+  resize(obj,0,-1);
   resize(obj,100,0);
   resize(obj,3,-1);
   resize(obj,101,-1);
