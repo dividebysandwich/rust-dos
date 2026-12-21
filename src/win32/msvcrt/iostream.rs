@@ -295,14 +295,22 @@ const CLASSES: [&str; 14] = [
     "ostream_withassign",
 ];
 
-/// Whether `name` is one of these functions, which only MSVCRT20.DLL
-/// forwards: a member of one of the classes, or a function that takes or
-/// gives one. A member's decorated name has its class after its own name
-/// (`?str@strstreambuf@@`), or, for a constructor, a destructor or an
-/// operator, after the special name's code (`??0ios@@`, `??_Eios@@`,
-/// `??6ostream@@`); a class an argument or the result is reads
-/// `V<class>@@`.
+/// Whether `name` is one of these functions, which only MSVCRT20.DLL and
+/// MSVCIRT.DLL forward: a member of one of the classes (`class_of`), or a
+/// function that takes or gives one, whose decorated name reads
+/// `V<class>@@` for a class an argument or the result is.
 pub fn is_iostream(name: &str) -> bool {
+    let class_of = class_of(name);
+    CLASSES
+        .iter()
+        .any(|&class| class_of == Some(class) || name.contains(&format!("V{class}@@")))
+}
+
+/// The class of the member whose decorated name is `name`: after its own
+/// name (`?str@strstreambuf@@`), or, for a constructor, a destructor, an
+/// operator or a vtable, after the special name's code (`??0ios@@`,
+/// `??_Eios@@`, `??6ostream@@`, `??_7exception@@`).
+pub fn class_of(name: &str) -> Option<&str> {
     let scope = if let Some(rest) = name.strip_prefix("??_") {
         rest.get(1..)
     } else if let Some(rest) = name.strip_prefix("??") {
@@ -312,12 +320,9 @@ pub fn is_iostream(name: &str) -> bool {
     } else {
         None
     };
-    let class_of = scope
+    scope
         .and_then(|s| s.split_once("@@"))
-        .map(|(class, _)| class);
-    CLASSES
-        .iter()
-        .any(|&class| class_of == Some(class) || name.contains(&format!("V{class}@@")))
+        .map(|(class, _)| class)
 }
 
 fn tables() -> u32 {
@@ -761,8 +766,11 @@ fn sputn(cpu: &mut Cpu, sb: u32, data: &[u8]) -> Option<usize> {
 }
 
 /// Read up to `count` bytes through the buffer `sb`: what its get area
-/// holds first, then from its file.
-fn sgetn(cpu: &mut Cpu, sb: u32, count: u32) -> Option<Vec<u8>> {
+/// holds first, then from its file. With `wait`, a console that has no
+/// line yet, before any byte came, makes the call that reads wait for
+/// one and run again (`io::wait_for_console`), as `_read` and `fread`
+/// do: the caller has changed nothing that running again would repeat.
+fn sgetn(cpu: &mut Cpu, sb: u32, count: u32, wait: bool) -> Option<Vec<u8>> {
     let Some(buf) = kind(cpu, sb)? else {
         return Some(Vec::new());
     };
@@ -796,6 +804,9 @@ fn sgetn(cpu: &mut Cpu, sb: u32, count: u32) -> Option<Vec<u8>> {
                     let left = count - out.len() as u32;
                     match io::read_fd(cpu, fd, left) {
                         FdRead::Data(data) if !data.is_empty() => out.extend(data),
+                        FdRead::Wait if wait && out.is_empty() => {
+                            return io::wait_for_console(cpu).map(|_| out);
+                        }
                         _ => break,
                     }
                 }
@@ -818,7 +829,8 @@ fn sgetn(cpu: &mut Cpu, sb: u32, count: u32) -> Option<Vec<u8>> {
 }
 
 /// One byte read ahead from the file of an unbuffered buffer, kept in
-/// its last-character word, which becomes its get area.
+/// its last-character word, which becomes its get area. A console with
+/// no line yet makes the call wait for one and run again.
 fn read_ahead(cpu: &mut Cpu, sb: u32, buf: Buf) -> Option<u32> {
     let byte = match buf {
         Buf::Str => return Some(EOF),
@@ -833,6 +845,7 @@ fn read_ahead(cpu: &mut Cpu, sb: u32, buf: Buf) -> Option<u32> {
                     set(cpu, sb, FB_AHEAD, before.map_or(EOF, |at| at as u32))?;
                     data[0]
                 }
+                FdRead::Wait => return io::wait_for_console(cpu),
                 _ => return Some(EOF),
             }
         }
@@ -1108,7 +1121,7 @@ pub fn buf_xsgetn(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if !cpu.bus.guest_probe(args[0], count as usize, true) {
         return None;
     }
-    let data = sgetn(cpu, this, count)?;
+    let data = sgetn(cpu, this, count, true)?;
     put(cpu, args[0], &data)?;
     Some(data.len() as u32)
 }
@@ -1490,7 +1503,9 @@ pub fn print_buffer(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     output(cpu, this, |cpu, ios| {
         let to = get(cpu, ios, IOS_BP)?;
         loop {
-            let data = sgetn(cpu, from, 0x1000)?;
+            // Bytes already copied would be copied again if the call
+            // ran again, so a console with no line yet ends the copy.
+            let data = sgetn(cpu, from, 0x1000, false)?;
             if data.is_empty() {
                 return Some(());
             }
@@ -1572,7 +1587,7 @@ pub fn istream_read(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         flush_ios(cpu, tied)?;
     }
     let sb = get(cpu, ios, IOS_BP)?;
-    let data = sgetn(cpu, sb, count)?;
+    let data = sgetn(cpu, sb, count, true)?;
     put(cpu, buffer, &data)?;
     set(cpu, this, ISTREAM_GCOUNT, data.len() as u32)?;
     if (data.len() as u32) < count {

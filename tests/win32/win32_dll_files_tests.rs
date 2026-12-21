@@ -1088,6 +1088,46 @@ fn an_import_msvcrt_lacks_from_msvcrt20_loads() {
     assert_eq!(run("old_c_runtime_missing", None, &[], exe), 0x5A);
 }
 
+/// A `windows_dll_folder` folder's MSVCIRT.DLL loads in place of the
+/// built-in one, which forwards a small part of its exports: under
+/// Windows 98 SE the system directory doesn't show the built-in file while
+/// the folder has one, since LoadLibrary looks on the disks first. The
+/// folder's DLL here exports `ws`, which the built-in one doesn't have,
+/// under the ordinal Windows 98 SE's MSVCIRT.DLL gives it, and `ws`
+/// returns 41.
+#[test]
+fn a_folders_msvcirt_loads_in_place_of_the_built_in_one() {
+    let mut dll = Builder::dll(0x1000_0000, "MSVCIRT.DLL");
+    let rva = dll.section(
+        ".text",
+        &[0xb8, 41, 0, 0, 0, 0xc3],
+        pe::SCN_CODE | pe::SCN_EXECUTE | pe::SCN_READ,
+    );
+    dll.export(Some("?ws@@YAAAVistream@@AAV1@@Z"), 436, rva);
+    let folder = scratch("msvcirt_folder", &[("MSVCIRT.DLL", &dll.build())]);
+    let exe = program(
+        &[(
+            "KERNEL32.DLL",
+            &["LoadLibraryA", "GetProcAddress", "ExitProcess"],
+        )],
+        b"MSVCIRT.DLL\0",
+        |a, l| {
+            call(a, l.import("LoadLibraryA"), &[l.at(0)])?;
+            a.push(436i32)?;
+            a.push(eax)?;
+            a.call(l.import("GetProcAddress"))?;
+            a.call(eax)?;
+            a.push(eax)?;
+            a.call(l.import("ExitProcess"))
+        },
+    );
+    let version = Some(WindowsVersion::Win98Se);
+    let (cpu, _) = run_configured("msvcirt_config", version, None, &[], exe, |cpu| {
+        cpu.bus.win32.guest_dlls = Some(folder);
+    });
+    assert_eq!(cpu.errorlevel, 41);
+}
+
 /// A DLL that exports Dep and nothing else, DEP.DLL.
 fn dependency_dll() -> Vec<u8> {
     const DLL_BASE: u32 = 0x1100_0000;

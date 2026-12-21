@@ -31,7 +31,7 @@ mod string;
 mod time;
 mod undname;
 
-pub(super) use iostream::is_iostream;
+pub(super) use iostream::{class_of, is_iostream};
 pub(super) use startup::split_command_line;
 pub(super) use stdio::vsnprintf;
 pub(super) use strftime::strftime;

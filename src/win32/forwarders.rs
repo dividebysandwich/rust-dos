@@ -16,23 +16,23 @@
 //! heap and its files, which a program only notices when it hands a FILE
 //! or a block from one runtime to the other and expects it refused.
 //!
-//! They export what MSVCRT.DLL exports by name, but for the functions
-//! whose arguments the older runtime lays out otherwise (`except`):
-//! CRTDLL's `struct _stat` is 32 bytes, with a 16-bit st_dev and
-//! st_rdev, where MSVCRT's is 36, so MSVCRT's `_stat` and `_fstat` would
-//! write past a CRTDLL program's buffer and put st_rdev where it reads
-//! st_size. MSVCRT20.DLL also has Visual C++ 2's iostream classes, which
-//! the built-in MSVCRT.DLL carries for it and MSVCIRT.DLL
-//! (msvcrt/iostream.rs); CRTDLL and MSVCRT40 leave them out. MSVCIRT.DLL,
-//! the iostream library of Visual C++ 4.2 and later, has those classes
-//! alone, under the ordinals Windows 98 SE's file gives them. A program
-//! that imports one of the functions left out, or one MSVCRT.DLL doesn't
-//! have, such as the iostream classes Visual C++ 4.0 put in MSVCRT40.DLL,
-//! or the `exception` class and the iostream members MSVCIRT.DLL has and
-//! the built-in classes don't, or CRTDLL's own names for its variables
-//! (`_environ_dll`), gets a stub for it that ends the program when
-//! called and names the function, as an import of a built-in DLL's
-//! missing function does (`loader::bind_imports`).
+//! They export what MSVCRT.DLL exports by name, but for the functions whose
+//! arguments the older runtime lays out otherwise (`except`): CRTDLL's
+//! `struct _stat` is 32 bytes, with a 16-bit st_dev and st_rdev, where
+//! MSVCRT's is 36, so MSVCRT's `_stat` and `_fstat` would write past a
+//! CRTDLL program's buffer and put st_rdev where it reads st_size.
+//! MSVCRT20.DLL also has Visual C++ 2's iostream classes, which the
+//! built-in MSVCRT.DLL carries for it and MSVCIRT.DLL (msvcrt/iostream.rs);
+//! CRTDLL and MSVCRT40 leave them out. MSVCIRT.DLL, the iostream library of
+//! Visual C++ 4.2 and later, has only those classes and its own copy of the
+//! C++ `exception` class, under the ordinals Windows 98 SE's file gives
+//! them. A program that imports one of the functions left out, or one
+//! MSVCRT.DLL doesn't have, such as the iostream classes Visual C++ 4.0 put
+//! in MSVCRT40.DLL, or the `logic_error` class and the iostream members
+//! MSVCIRT.DLL has and the built-in classes don't, or CRTDLL's own names
+//! for its variables (`_environ_dll`), gets a stub for it that ends the
+//! program when called and names the function, as an import of a built-in
+//! DLL's missing function does (`loader::bind_imports`).
 
 use super::loader::SYSTEM_DIR;
 use super::stubs::{DLLS, find_dll};
@@ -60,6 +60,13 @@ pub struct Forwarder {
     pub ordinals: Option<&'static str>,
     /// Whether Windows 98 has the file and Windows 95 doesn't.
     pub windows_98: bool,
+    /// Whether a DLL of its name in the `windows_dll_folder` folder is
+    /// loaded in its place, the system directory then showing no file of it
+    /// (dll_files.rs): MSVCIRT.DLL forwards a small part of the exports of
+    /// Windows 98 SE's, and the folder's, such as Wine's, can have them
+    /// all. The files of CRTDLL.DLL, MSVCRT20.DLL and MSVCRT40.DLL show
+    /// even where the folder has a DLL of their name.
+    pub folder_first: bool,
 }
 
 /// Which of the old iostream library's exports of the built-in MSVCRT.DLL
@@ -70,7 +77,8 @@ pub enum Iostream {
     Without,
     /// Them besides the C runtime, as MSVCRT20.DLL.
     With,
-    /// Them alone, as MSVCIRT.DLL.
+    /// Them and the C++ `exception` class alone, as MSVCIRT.DLL, which
+    /// has a copy of that class of its own.
     Only,
 }
 
@@ -83,6 +91,7 @@ pub static FORWARDERS: &[Forwarder] = &[
         iostream: Iostream::Without,
         ordinals: None,
         windows_98: false,
+        folder_first: false,
     },
     Forwarder {
         name: "MSVCRT20.DLL",
@@ -92,6 +101,7 @@ pub static FORWARDERS: &[Forwarder] = &[
         iostream: Iostream::With,
         ordinals: None,
         windows_98: false,
+        folder_first: false,
     },
     Forwarder {
         name: "MSVCRT40.DLL",
@@ -101,6 +111,7 @@ pub static FORWARDERS: &[Forwarder] = &[
         iostream: Iostream::Without,
         ordinals: None,
         windows_98: false,
+        folder_first: false,
     },
     // The iostream library of Visual C++ 4.2 and later, which Windows 98
     // SE has in its system directory (4.20.0.6164) and Windows 95
@@ -113,6 +124,7 @@ pub static FORWARDERS: &[Forwarder] = &[
         iostream: Iostream::Only,
         ordinals: Some(include_str!("ordinals/msvcirt_dll.txt")),
         windows_98: true,
+        folder_first: true,
     },
 ];
 
@@ -164,7 +176,10 @@ pub fn file(f: &Forwarder, version: WindowsVersion) -> Vec<u8> {
         .filter(|name| match f.iostream {
             Iostream::Without => !super::msvcrt::is_iostream(name),
             Iostream::With => true,
-            Iostream::Only => super::msvcrt::is_iostream(name),
+            Iostream::Only => {
+                super::msvcrt::is_iostream(name)
+                    || super::msvcrt::class_of(name) == Some("exception")
+            }
         })
         .collect();
     names.sort_unstable();
@@ -359,6 +374,33 @@ mod tests {
         }
         assert!(of(WindowsVersion::Win95).all(|f| f.name != "MSVCIRT.DLL"));
         assert!(of(WindowsVersion::Win98Se).any(|f| f.name == "MSVCIRT.DLL"));
+    }
+
+    /// MSVCIRT.DLL forwards its copy of the C++ `exception` class, all
+    /// nine exports of it, to MSVCRT.DLL's, under the ordinals Windows 98
+    /// SE's MSVCIRT.DLL gives them, so a program that imports the class
+    /// from it gets no stub; it leaves out `logic_error`, which MSVCRT.DLL
+    /// doesn't have.
+    #[test]
+    fn msvcirt_forwards_its_exception_class_to_msvcrts() {
+        let msvcirt = FORWARDERS.iter().find(|f| f.name == "MSVCIRT.DLL").unwrap();
+        let image = pe::Image::load(&file(msvcirt, WindowsVersion::Win98Se)).unwrap();
+        let exports = image.exports().unwrap().unwrap();
+        for (name, ordinal) in [
+            ("??0exception@@QAE@ABQBD@Z", 3),
+            ("??0exception@@QAE@ABV0@@Z", 4),
+            ("??0exception@@QAE@XZ", 5),
+            ("??1exception@@UAE@XZ", 67),
+            ("??4exception@@QAEAAV0@ABV0@@Z", 87),
+            ("??_7exception@@6B@", 152),
+            ("??_Eexception@@UAEPAXI@Z", 200),
+            ("??_Gexception@@UAEPAXI@Z", 220),
+            ("?what@exception@@UBEPBDXZ", 429),
+        ] {
+            let e = exports.by_name(name).unwrap_or_else(|| panic!("{name}"));
+            assert_eq!(e.ordinal, ordinal, "{name}");
+        }
+        assert!(exports.by_name("??0logic_error@@QAE@ABQBD@Z").is_none());
     }
 
     /// The forwarders' images don't overlap each other or a built-in

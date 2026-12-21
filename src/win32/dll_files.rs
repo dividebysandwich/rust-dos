@@ -116,6 +116,22 @@ fn codecs(bus: &Bus) -> Vec<&'static str> {
         .collect()
 }
 
+/// The forwarder files there are of Windows `version` (forwarders.rs):
+/// none while the built-in Windows is hidden, and none of a name the
+/// `windows_dll_folder` folder has that gives way to the folder's DLL
+/// (`Forwarder::folder_first`). LoadLibrary looks on the disks before the
+/// folder (`loader::load_module`), so a file shown here would be loaded
+/// in place of the folder's DLL.
+fn forwarder_files(bus: &Bus, version: WindowsVersion) -> Vec<&'static str> {
+    if !bus.win32.shown() {
+        return Vec::new();
+    }
+    forwarders::of(version)
+        .filter(|f| !f.folder_first || loader::guest_file(bus, f.name).is_none())
+        .map(|f| f.name)
+        .collect()
+}
+
 /// DirectX's files that the system directory shows in place of what the
 /// built-in DLLs do (directx_files.rs): none while the built-in Windows
 /// is hidden, and no NAT helper of a name the `windows_dll_folder` folder
@@ -163,6 +179,7 @@ pub fn sync(bus: &mut Bus) {
         present(bus),
         codecs(bus),
         directx(bus, version),
+        forwarder_files(bus, version),
         entries,
         waits,
     );
@@ -184,6 +201,7 @@ pub fn sync(bus: &mut Bus) {
         files.extend(regsvr32.clone());
         files.extend(
             forwarders::of(version)
+                .filter(|f| wanted.4.contains(&f.name))
                 .map(|f| (f.name.to_string(), forwarders::file(f, version).into())),
         );
         files.extend(builtin16::MODULES.iter().enumerate().map(|(i, def)| {
@@ -316,13 +334,15 @@ fn programs(bus: &Bus) -> Vec<(String, Bytes)> {
 
 /// The DLLs the system directory shows and the version of Windows they
 /// are of, the codec files it shows (`codecs`), DirectX's files it shows
-/// (`directx`), where the NAT helpers' code jumps into DPNET
+/// (`directx`), the forwarder files it shows (`forwarder_files`), where
+/// the NAT helpers' code jumps into DPNET
 /// (`dpnet::nathelp::entries`), which a loaded state's older image of
 /// DPNET moves, and whether the built-in Windows waits to start on demand
 /// (`sync`).
 pub(super) type Shown = (
     WindowsVersion,
     Vec<usize>,
+    Vec<&'static str>,
     Vec<&'static str>,
     Vec<&'static str>,
     super::directx_files::NatEntries,
