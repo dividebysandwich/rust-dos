@@ -13,6 +13,7 @@
 import init, { Machine, shader_program } from './pkg/rust_dos_web.js';
 import { DiskStore } from './storage.js';
 import { unzip } from './zip.js';
+import { planZipCopy } from './zipcopy.js';
 
 const DRIVE_A = 0;
 const DRIVE_C = 2;
@@ -1754,6 +1755,12 @@ function setUpTouch() {
 
 /// Pieces of C: written and not saved yet.
 const unsaved = new Set();
+/// Entries of the record of ?zip= copies (zipcopy.js) not saved yet, by
+/// DOS path. They are saved with the pieces of C: that hold their files.
+const unsavedZip = new Map();
+/// Whether C: had no record of ?zip= copies when the page loaded, once
+/// the first archive has looked.
+let firstZipCopy = null;
 let saving = null;
 let saveFailed = false;
 /// Erase C: is on its way: nothing more is saved.
@@ -1775,14 +1782,16 @@ async function saveC() {
     await saving;
     return saveC();
   }
-  if (!unsaved.size) {
+  if (!unsaved.size && !unsavedZip.size) {
     return;
   }
   const indices = [...unsaved];
   unsaved.clear();
+  const entries = [...unsavedZip];
+  unsavedZip.clear();
   const pieces = indices.map((index) => [index, machine.image_chunk(DRIVE_C, index) ?? null]);
   saving = store
-    .save(pieces)
+    .save(pieces, entries)
     .then(
       () => {
         if (saveFailed) {
@@ -1793,6 +1802,11 @@ async function saveC() {
       (error) => {
         for (const index of indices) {
           unsaved.add(index);
+        }
+        for (const [path, entry] of entries) {
+          if (!unsavedZip.has(path)) {
+            unsavedZip.set(path, entry);
+          }
         }
         if (!saveFailed) {
           toast(`Changes to C: can't be saved in the browser's storage: ${error.message ?? error}`, 'warn');
@@ -1854,30 +1868,42 @@ async function setUpC() {
 // Files and disk images
 // ---------------------------------------------------------------------
 
+/// Where on C: the files at the DOS paths `paths` are: their directory,
+/// if they are all in one, else C:\.
+function whereOnC(paths) {
+  const tops = new Set(paths.map((path) => path.split('\\')[0]));
+  return tops.size === 1 && paths[0].includes('\\') ? `C:\\${paths[0].split('\\')[0]}` : 'C:\\';
+}
+
 /// Copy files to C: ({path, data, time, date}, paths with forward
-/// slashes), with names made DOS names.
-function copyToC(copies) {
-  const paths = Machine.dos_paths(copies.map((copy) => copy.path));
+/// slashes), with names made DOS names, or the DOS paths `paths` if
+/// given, and save C: unless `save` is false. Returns the DOS paths of
+/// the files it copied.
+function copyToC(copies, paths = Machine.dos_paths(copies.map((copy) => copy.path)), save = true) {
   let copied = 0;
   const failures = [];
+  const written = [];
   copies.forEach((copy, i) => {
     try {
       machine.put_file(paths[i], copy.data, copy.time, copy.date);
+      written.push(paths[i]);
       copied++;
     } catch (error) {
       failures.push(error.message ?? String(error));
     }
   });
-  const tops = new Set(paths.map((path) => path.split('\\')[0]));
-  const where = tops.size === 1 && paths[0].includes('\\') ? `C:\\${paths[0].split('\\')[0]}` : 'C:\\';
+  const where = whereOnC(paths);
   if (copied) {
     toast(`Copied ${copied} ${copied === 1 ? 'file' : 'files'} to ${where}`);
   }
   if (failures.length) {
     toast(failures.length === 1 ? failures[0] : `${failures.length} files weren't copied. ${failures[0]}`, 'warn');
   }
-  saveC();
-  askToKeepC();
+  if (save) {
+    saveC();
+    askToKeepC();
+  }
+  return written;
 }
 
 /// The files of a .zip archive, for C:. They go in a directory named after
@@ -1920,11 +1946,74 @@ async function fetchZip(url) {
     if (!response.ok) {
       throw new Error(`${response.status} ${response.statusText}`);
     }
-    const name = decodeURIComponent(new URL(url, location.href).pathname.split('/').pop() || 'download.zip');
-    copyToC(await zipFiles(name, new Uint8Array(await response.arrayBuffer())));
+    const address = new URL(url, location.href);
+    const name = decodeURIComponent(address.pathname.split('/').pop() || 'download.zip');
+    const files = await zipFiles(name, new Uint8Array(await response.arrayBuffer()));
+    await copyZipToC(address.href, files);
   } catch (error) {
     toast(`${url} couldn't be loaded: ${error.message ?? error}`, 'warn');
   }
+}
+
+/// Copy the files of the archive at `url` to C:, all but the ones that
+/// the game or the user changed after an earlier visit copied them
+/// (zipcopy.js), and record what C: has from it. With C: in memory
+/// only, or no record to go by, all of them, as files dropped on the
+/// page are.
+async function copyZipToC(url, files) {
+  let record = null;
+  try {
+    record = store && { ...(await store.zipRecord()), ...Object.fromEntries(unsavedZip) };
+  } catch (error) {
+    toast(`The record of earlier copies can't be read, so every file of ${url} is copied: ${error.message ?? error}`, 'warn');
+  }
+  if (!record) {
+    if (files.length) {
+      copyToC(files);
+    }
+    return;
+  }
+  // A C: with no record when the page loaded gets every archive's files.
+  firstZipCopy ??= Object.keys(record).length === 0;
+  // An archive can list a path twice; the last one is what a copy leaves.
+  const named = Machine.dos_paths(files.map((file) => file.path));
+  const last = new Map(named.map((path, i) => [path, i]));
+  const lastOnes = [...last.values()].sort((a, b) => a - b);
+  files = lastOnes.map((i) => files[i]);
+  const paths = lastOnes.map((i) => named[i]);
+  const plan = planZipCopy(
+    files.map((file, i) => ({
+      path: paths[i],
+      size: file.data.length,
+      time: file.time,
+      date: file.date,
+      crc: file.crc,
+    })),
+    record,
+    (path) => machine.file_stamp(path),
+    firstZipCopy,
+  );
+  let entries = plan.entries;
+  if (plan.copy.length) {
+    const copies = plan.copy.map((i) => files[i]);
+    const written = new Set(copyToC(copies, plan.copy.map((i) => paths[i]), false));
+    const failed = new Set(plan.copy.map((i) => paths[i]).filter((path) => !written.has(path)));
+    entries = entries.filter(([path]) => !failed.has(path));
+  } else if (plan.same.length && !plan.kept.length) {
+    toast(`${whereOnC(paths)} has the archive's files already`);
+  }
+  if (plan.kept.length) {
+    const one = plan.kept.length === 1;
+    const more = one ? '' : ` and ${plan.kept.length - 1} more files`;
+    toast(`Kept C:\\${paths[plan.kept[0]]}${more} as ${one ? 'it is: it' : 'they are: they'} changed on C: after the archive was copied`);
+  }
+  // The record's entries are saved with the pieces of C: that hold the
+  // files, in one transaction.
+  for (const [path, entry] of entries) {
+    unsavedZip.set(path, entry);
+  }
+  saveC();
+  askToKeepC();
 }
 
 /// The mounted drives, as the machine lists them.

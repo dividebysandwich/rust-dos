@@ -26,6 +26,7 @@ browser's storage for the site, inside the browser profile:
 | --- | --- |
 | C:, as a hard disk image | IndexedDB, database `rust-dos` |
 | Save states | IndexedDB, the same database |
+| The files `?zip=` archives put on C: | IndexedDB, the same database |
 | `rust-dos.conf` (*Settings* and *Config file*) | Local storage, `rust-dos.conf` |
 | Game profiles | Local storage, `rust-dos.games` |
 | The size picked for C:, sound on or off, the touch controls | Local storage |
@@ -77,8 +78,9 @@ they are lost with the site's data.
 
 *Erase C:* in *Drives* starts over with an empty C: of 250 MB, 500 MB or
 1 GB, and restarts the machine. It keeps the settings and the save
-states. If the page address has a `?zip=`, the restart copies the
-archive to the new C: again.
+states, and forgets which files `?zip=` archives put on C:. If the page
+address has a `?zip=`, the restart copies the whole archive to the new
+C: again.
 
 ### Sizes
 
@@ -127,14 +129,27 @@ The page reads archives that are stored or packed with deflate, the
 usual method. It refuses other packing methods, encrypted files and
 ZIP64 archives (over 4 GB or 65,535 files).
 
-The archive is downloaded and copied again each time the page loads,
-which includes *Restart*, *Save and restart* in *Config file* and
-*Erase C: and restart*, since they reload the page with the same
-address. A file that is already on C: is replaced by the archive's
-copy. A game's own files that it changes, such as a sound set-up file,
-go back to the archive's version each time; files the game makes
-itself, such as its saved games, stay. Put the settings a game needs in
-the archive, set up as the game should run.
+The archive is downloaded again each time the page loads, which
+includes *Restart*, *Save and restart* in *Config file* and *Erase C:
+and restart*, since they reload the page with the same address. The
+page remembers, beside C:, which files `?zip=` archives put on C:, with
+the size, time and date each one got. On the next load, a file of the
+archive is copied when C: doesn't have it, or when the file on C: still
+has the size, time and date of the last copy and the archive has
+another version of it, so a newer archive, or a second `?zip=` that
+patches the first one's files, replaces the files nobody changed. A
+file that the game or you changed since then, such as a sound set-up
+file, stays as it is, and the page says how many files it kept that
+way. So does a file on C: that no `?zip=` copy put there, unless it
+has the archive's size, time and date already. Files the game makes
+itself, such as its saved games, stay too, and so do files that a newer
+archive no longer has. A page load that finds no such record for C:,
+such as one filled before the page kept it, copies every file of its
+archives.
+
+To get the archive's copy of a changed file back, delete the file on
+C: and reload the page, or erase C:. With `?persist=0`, or when the
+browser can't store C:, C: starts out empty and gets every file.
 
 ### Starting the game
 
