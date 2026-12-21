@@ -1129,7 +1129,7 @@ impl Machine {
 
     /// The contents of the archive's file `path`, one that
     /// `plan_archive_drives` asked for.
-    pub fn add_archive_file(&mut self, path: &str, data: &[u8]) {
+    pub fn add_archive_file(&mut self, path: &str, data: Vec<u8>) {
         if let Some(drives) = self.archives.last() {
             drives.add(path, data);
         }
@@ -1141,8 +1141,13 @@ impl Machine {
     /// which aren't copied to C:; and `warnings`, for the lines that
     /// can't be used, the drives that couldn't be mounted among them.
     pub fn mount_archive_drives(&mut self) -> String {
+        // The drives that an earlier archive's images are in.
+        let held: std::collections::BTreeSet<u8> = match self.archives.split_last() {
+            Some((_, earlier)) => earlier.iter().flat_map(|a| a.drives.iter().copied()).collect(),
+            None => return "{}".to_string(),
+        };
         let Some(drives) = self.archives.last_mut() else { return "{}".to_string() };
-        let (mounted, taken) = drives.mount(&mut self.cpu);
+        let (mounted, taken) = drives.mount(&mut self.cpu, &held);
         let warnings = drives.warnings.clone();
         if let Some(last) = mounted.last() {
             let last = last.clone();
@@ -2378,10 +2383,10 @@ mod tests {
 
         // An audio CD needs no file system, and finds its BIN beside it.
         let sheet = "FILE \"game.bin\" BINARY\r\n  TRACK 01 AUDIO\r\n    INDEX 01 00:00:00\r\n";
-        m.add_archive_file("DISKS/DISK1.IMG", &blank_floppy());
-        m.add_archive_file("CD/GAME.CUE", sheet.as_bytes());
-        m.add_archive_file("CD/GAME.BIN", &vec![0; 2352 * 300]);
-        m.add_archive_file("CD/README.TXT", b"text");
+        m.add_archive_file("DISKS/DISK1.IMG", blank_floppy());
+        m.add_archive_file("CD/GAME.CUE", sheet.as_bytes().to_vec());
+        m.add_archive_file("CD/GAME.BIN", vec![0; 2352 * 300]);
+        m.add_archive_file("CD/README.TXT", b"text".to_vec());
         let result: serde_json::Value = serde_json::from_str(&m.mount_archive_drives()).unwrap();
         let strings = |key: &str| -> Vec<String> {
             let values = result[key].as_array().unwrap();
@@ -2406,6 +2411,58 @@ mod tests {
         let d = drive("D").expect("D: is mounted");
         assert_eq!((d["kind"].as_str(), d["image"].as_str()), (Some("cdrom"), Some("GAME.CUE")));
         assert!(drive("E").is_none() && drive("G").is_none());
+    }
+
+    #[test]
+    fn an_archives_drives_keep_each_discs_tracks_and_leave_failures_to_c() {
+        let audio = |bin: &str| {
+            format!("FILE \"{bin}\" BINARY\r\n  TRACK 01 AUDIO\r\n    INDEX 01 00:00:00\r\n")
+        };
+        let conf = "[drives]\nD=CD/DISC1.CUE CD/DISC2.CUE\nE=CD/BAD.CUE\n\
+                    A=DISKS/DISK1.IMG -boot\nB=disks/disk1.img\n";
+        let files: Vec<(&str, Vec<u8>)> = vec![
+            ("CD/DISC1.CUE", audio("DISC1.BIN").into_bytes()),
+            ("CD/DISC1.BIN", vec![0; 2352 * 300]),
+            ("CD/DISC2.CUE", audio("DISC2.BIN").into_bytes()),
+            ("CD/DISC2.BIN", vec![0; 2352 * 300]),
+            ("CD/BAD.CUE", audio("GONE.BIN").into_bytes()),
+            ("DISKS/DISK1.IMG", blank_floppy()),
+        ];
+        let paths: Vec<String> = files.iter().map(|(path, _)| path.to_string()).collect();
+        let mut m = Machine::new("", vec![], vec![]);
+        let mount = |m: &mut Machine, name: &str, conf: &str, files: &[(&str, Vec<u8>)]| {
+            let paths: Vec<String> = files.iter().map(|(path, _)| path.to_string()).collect();
+            for i in m.plan_archive_drives(name, conf, paths) {
+                let (path, data) = &files[i as usize];
+                m.add_archive_file(path, data.clone());
+            }
+            let result: serde_json::Value =
+                serde_json::from_str(&m.mount_archive_drives()).unwrap();
+            let strings = |key: &str| -> Vec<String> {
+                let values = result[key].as_array().unwrap();
+                values.iter().map(|v| v.as_str().unwrap().to_string()).collect()
+            };
+            (strings("taken"), strings("warnings"))
+        };
+        let (taken, warnings) = mount(&mut m, "GAME.zip", conf, &files);
+        // The second disc's BIN stays for Ctrl+F4; BAD.CUE, which didn't
+        // mount, goes to C:.
+        let expected =
+            ["CD/DISC1.BIN", "CD/DISC1.CUE", "CD/DISC2.BIN", "CD/DISC2.CUE", "DISKS/DISK1.IMG"];
+        assert_eq!(taken, expected, "{paths:?}");
+        let has = |start: &str| warnings.iter().any(|w| w.starts_with(start));
+        assert!(has("[drives] E=CD/BAD.CUE: "), "{warnings:?}");
+        assert!(has("[drives] A=DISKS/DISK1.IMG -boot: -boot is left out"), "{warnings:?}");
+        // The same file in another case is the same image.
+        assert!(has("[drives] B=disks/disk1.img: "), "{warnings:?}");
+
+        // A later archive doesn't take a drive an earlier one's image is in.
+        let addon = [("ADD.CUE", audio("ADD.BIN").into_bytes()), ("ADD.BIN", vec![0; 2352 * 300])];
+        let (taken, warnings) = mount(&mut m, "ADDON.zip", "[drives]\nD=ADD.CUE\n", &addon);
+        assert!(taken.is_empty(), "{taken:?}");
+        assert!(warnings.iter().any(|w| w.starts_with("[drives] D=ADD.CUE: ")), "{warnings:?}");
+        let drives = m.drives();
+        assert!(drives.contains("DISC1.CUE") && !drives.contains("ADD.CUE"), "{drives}");
     }
 
     #[test]

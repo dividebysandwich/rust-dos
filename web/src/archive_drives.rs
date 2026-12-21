@@ -11,17 +11,20 @@
 //!
 //! The layer first holds every file's name and no contents, so that
 //! `[drives]` can be read with what the archive has (`plan`). The page
-//! then hands over the files the drives need, and the ones beside a CUE
-//! sheet or another sheet that names its tracks' files (`add`). Once
-//! the drives are mounted, the files that no drive took are dropped
-//! (`mount`), and the page copies those to C: as the archive's other
-//! files.
+//! then hands over the files the drives may need (`add`): the images, the
+//! files beside an image with its name (a `.sub` file), and the files in
+//! a CUE sheet's folder and below it, or another sheet's that names its
+//! tracks' files. Once the drives are mounted, the files that no drive
+//! took (`track_files`) are dropped (`mount`), and the page copies those
+//! to C: as the archive's other files. A sheet with another extension,
+//! which the program reads by its contents, isn't handed its tracks.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::{self, Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
+use rust_dos::cdrom::image::track_files;
 use rust_dos::config;
 use rust_dos::cpu::Cpu;
 use rust_dos::disk::{DRIVE_C, drive_name};
@@ -41,10 +44,12 @@ pub fn is_drive_warning(warning: &str) -> bool {
 }
 
 /// A file of the archive: its path as the archive has it (`/`-separated,
-/// from the archive's top), and its contents, empty until `add`.
+/// from the archive's top), and its contents, empty until `add`; or a
+/// file a drive made, such as a hard disk image's delta file.
 struct File {
     name: String,
     data: Arc<Mutex<Vec<u8>>>,
+    archive: bool,
 }
 
 /// The archive's files, by their paths in lower case.
@@ -53,8 +58,6 @@ struct Files {
     files: Mutex<BTreeMap<String, File>>,
     /// Folders made on the drives (an image's delta files may want one).
     folders: Mutex<BTreeSet<String>>,
-    /// The files opened, by their keys.
-    opened: Mutex<BTreeSet<String>>,
 }
 
 fn key(path: &Path) -> String {
@@ -93,6 +96,7 @@ impl Backend for Files {
                     File {
                         name,
                         data: data.clone(),
+                        archive: false,
                     },
                 );
                 data
@@ -102,7 +106,6 @@ impl Backend for Files {
         if mode.truncate {
             data.lock().unwrap().clear();
         }
-        self.opened.lock().unwrap().insert(key);
         Ok(Box::new(Open { data, pos: 0 }))
     }
 
@@ -204,6 +207,7 @@ impl Backend for Files {
             File {
                 name: hostfs::layer_path(to),
                 data: file.data,
+                archive: file.archive,
             },
         );
         Ok(())
@@ -283,6 +287,8 @@ pub struct ArchiveDrives {
     lines: BTreeMap<u8, String>,
     /// The `[drives]` lines that can't be used, as the page shows them.
     pub warnings: Vec<String>,
+    /// The drives mounted from the archive.
+    pub drives: Vec<u8>,
 }
 
 impl ArchiveDrives {
@@ -296,6 +302,7 @@ impl ArchiveDrives {
             let file = File {
                 name: path.clone(),
                 data: Arc::new(Mutex::new(Vec::new())),
+                archive: true,
             };
             files
                 .files
@@ -314,8 +321,14 @@ impl ArchiveDrives {
         let lines = drive_lines(text);
         let mut specs = Vec::new();
         let mut wanted = BTreeSet::new();
-        for spec in parsed.drives {
+        for mut spec in parsed.drives {
             let line = line_of(&lines, spec.drive);
+            // The archive's own spelling, so that one file named in two
+            // cases is one image to the drives.
+            spec.path = spelled(&files, &root, &spec.path);
+            for image in &mut spec.opts.more_images {
+                *image = spelled(&files, &root, image);
+            }
             let images: Vec<&PathBuf> = std::iter::once(&spec.path)
                 .chain(&spec.opts.more_images)
                 .collect();
@@ -350,16 +363,17 @@ impl ArchiveDrives {
                     "[drives] {line}: -overlay is left out: changes to the drive last for the visit"
                 ));
             }
-            for image in &images {
+            if spec.opts.boot {
+                warnings.push(format!(
+                    "[drives] {line}: -boot is left out: the page starts its own DOS; \
+                     BOOT starts the drive's system"
+                ));
+                spec.opts.boot = false;
+            }
+            for image in std::iter::once(&spec.path).chain(&spec.opts.more_images) {
                 let image = key(image);
-                let sheet = Path::new(&image)
-                    .extension()
-                    .is_some_and(|e| SHEETS.iter().any(|s| e.eq_ignore_ascii_case(s)));
-                let folder = image.rsplit_once('/').map_or("", |(folder, _)| folder);
                 for (i, path) in paths.iter().enumerate() {
-                    let path = path.to_ascii_lowercase();
-                    let beside = path.rsplit_once('/').map_or("", |(folder, _)| folder) == folder;
-                    if path == image || (sheet && beside) {
+                    if may_need(&image, &path.to_ascii_lowercase()) {
                         wanted.insert(i);
                     }
                 }
@@ -379,12 +393,13 @@ impl ArchiveDrives {
             specs,
             lines,
             warnings,
+            drives: Vec::new(),
         };
         (drives, wanted.into_iter().collect())
     }
 
     /// The contents of the file `path`, one `plan` asked for.
-    pub fn add(&self, path: &str, data: &[u8]) {
+    pub fn add(&self, path: &str, data: Vec<u8>) {
         if let Some(file) = self
             .files
             .files
@@ -392,42 +407,57 @@ impl ArchiveDrives {
             .unwrap()
             .get(&path.to_ascii_lowercase())
         {
-            *file.data.lock().unwrap() = data.to_vec();
+            *file.data.lock().unwrap() = data;
         }
     }
 
-    /// Mount the drives. Returns a message for each drive mounted, and the
-    /// paths of the files the drives took (the images, and the files a
-    /// sheet named), which stay out of C:. The others are dropped.
-    pub fn mount(&mut self, cpu: &mut Cpu) -> (Vec<String>, Vec<String>) {
+    /// Mount the drives, but not on the drives in `held`, which an earlier
+    /// archive's images are in. Returns a message for each drive mounted,
+    /// and the paths of the files the drives took (each image of a drive,
+    /// and the files a sheet keeps its tracks in, every disc's of a list),
+    /// which stay out of C:. The others are dropped.
+    pub fn mount(&mut self, cpu: &mut Cpu, held: &BTreeSet<u8>) -> (Vec<String>, Vec<String>) {
         let mut mounted = Vec::new();
         let mut taken: BTreeSet<String> = BTreeSet::new();
         for spec in std::mem::take(&mut self.specs) {
             let letter = drive_name(spec.drive);
+            let line = line_of(&self.lines, spec.drive);
+            if held.contains(&spec.drive) {
+                self.warnings.push(format!(
+                    "[drives] {line}: an earlier archive's image is in drive {letter}"
+                ));
+                continue;
+            }
             let mut opts = spec.opts;
             opts.overlay = None;
-            let images: Vec<String> = std::iter::once(&spec.path)
+            let images: Vec<PathBuf> = std::iter::once(&spec.path)
                 .chain(&opts.more_images)
-                .map(|p| key(p))
+                .cloned()
                 .collect();
             match cpu.bus.mount_drive(spec.drive, &spec.path, opts, true) {
                 Ok(_) => {
                     let name = self.shown(&spec.path).unwrap_or_default();
                     mounted.push(format!("{name} from {} is in drive {letter}", self.name));
-                    taken.extend(images);
+                    for image in &images {
+                        taken.insert(key(image));
+                        taken.extend(track_files(image).iter().map(|file| key(file)));
+                    }
+                    self.drives.push(spec.drive);
                 }
                 Err(e) => {
                     // The paths in it as the archive's.
                     let e = e.replace(&*self.layer.root().to_string_lossy(), "");
-                    let line = line_of(&self.lines, spec.drive);
                     self.warnings.push(format!("[drives] {line}: {e}"));
                 }
             }
         }
-        taken.extend(self.files.opened.lock().unwrap().iter().cloned());
         let mut files = self.files.files.lock().unwrap();
-        files.retain(|k, _| taken.contains(k));
-        let names = files.values().map(|file| file.name.clone()).collect();
+        files.retain(|k, file| !file.archive || taken.contains(k));
+        let names = files
+            .values()
+            .filter(|file| file.archive)
+            .map(|file| file.name.clone())
+            .collect();
         (mounted, names)
     }
 
@@ -441,6 +471,34 @@ impl ArchiveDrives {
                 .get(&rest.to_ascii_lowercase())
                 .map_or(rest, |file| file.name.clone()),
         )
+    }
+}
+
+/// Whether the image `image` may need the archive's file `path` (both
+/// keys, lower case, from the archive's top): the image itself; a file
+/// beside it with its name, such as its subchannel's `.sub`; and for a
+/// sheet, the files in its folder and below, which may hold its tracks.
+fn may_need(image: &str, path: &str) -> bool {
+    let (folder, name) = image.rsplit_once('/').unwrap_or(("", image));
+    let (path_folder, path_name) = path.rsplit_once('/').unwrap_or(("", path));
+    let stem = |name: &str| {
+        name.split_once('.')
+            .map_or(name, |(stem, _)| stem)
+            .to_string()
+    };
+    let sheet = Path::new(name)
+        .extension()
+        .is_some_and(|e| SHEETS.iter().any(|s| e.eq_ignore_ascii_case(s)));
+    let below = folder.is_empty() || path.starts_with(&format!("{folder}/"));
+    path == image || (path_folder == folder && stem(path_name) == stem(name)) || (sheet && below)
+}
+
+/// `path` in the layer at `root`, with the name the archive gives the
+/// file, in its case, where the archive has it.
+fn spelled(files: &Files, root: &Path, path: &Path) -> PathBuf {
+    match files.files.lock().unwrap().get(&key(path)) {
+        Some(file) if inside(path, root).is_some() => root.join(&file.name),
+        _ => path.to_path_buf(),
     }
 }
 

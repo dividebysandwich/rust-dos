@@ -2073,10 +2073,17 @@ async function copyZipToC(url, files, taken = []) {
 /// which aren't copied to C:.
 function mountArchiveDrives(zip, text) {
   const paths = pathsFromTop(zip.files);
-  for (const i of machine.plan_archive_drives(zip.name, text, paths)) {
-    machine.add_archive_file(paths[i], zip.files[i].data);
+  let result;
+  try {
+    for (const i of machine.plan_archive_drives(zip.name, text, paths)) {
+      machine.add_archive_file(paths[i], zip.files[i].data);
+    }
+    result = JSON.parse(machine.mount_archive_drives());
+  } catch (error) {
+    toast(`${zip.name}'s [drives] couldn't be mounted: ${error.message ?? error}`, 'warn');
+    return [];
   }
-  const { mounted = [], taken = [], warnings = [] } = JSON.parse(machine.mount_archive_drives());
+  const { mounted = [], taken = [], warnings = [] } = result;
   for (const warning of warnings) {
     toast(`${zip.name}'s rust-dos.conf: ${warning}`, 'warn');
   }

@@ -250,18 +250,25 @@ INSTALL
 The paths start at the archive's top, where its `rust-dos.conf` is,
 and match names in any case. A line takes what it takes in the
 program ([`[drives]`](../CONFIGURATION.md#drives)): a CUE sheet with
-the BIN files it names beside it, a list of images that Ctrl+F4 steps
-through, a wildcard, and the drive types and options. The images are
-read from the downloaded archive into the emulator's memory, as an
-image picked in *Drives* is, and aren't copied to C:, nor are the files
-a sheet names. Writes to them last until the page closes or reloads;
-the next visit mounts the archive's images as they are in it. A
-line's `-overlay` is left out.
+the BIN files it names, in its folder or below it, a list of images
+that Ctrl+F4 steps through, a wildcard, and the drive types and
+options. A subchannel file beside an image with its name (`GAME.SUB`)
+is read with it. A CUE sheet with another extension than `.cue`, which
+the program reads by its contents, gets no BIN files here. The images
+are read from the downloaded archive into the emulator's memory, as an
+image picked in *Drives* is, and aren't copied to C:, nor are the
+files the sheets name. Writes to them last until the page closes or
+reloads; the next visit mounts the archive's images as they are in it.
+A line's `-overlay` and `-boot` are left out: the page starts its own
+DOS, and `BOOT` starts the system on a drive.
 
 The page leaves a line out, with a warning that names it, when it names
 a folder (`D=CD cdrom`), a path outside the archive (`../GAME.ISO` or a
-path on a computer), an image the archive doesn't have, or C:, which is
-the page's own disk.
+path on a computer), an image the archive doesn't have, C:, which is
+the page's own disk, or a drive that an earlier `?zip=` archive's image
+is in. A drive that can't be mounted, such as a CUE sheet whose BIN
+file is missing, is left out with the error, and its files are copied
+to C:.
 
 ### Directories on the server
 
