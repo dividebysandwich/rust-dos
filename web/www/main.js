@@ -12,8 +12,14 @@
 // without WebGL 2, and so without the CRT shaders. ?section.key=value sets
 // a rust-dos.conf setting for this visit only, for example
 // ?emulator.cycles=3000&sound.sbtype=sb2.
+//
+// For a page that has this one in an iframe: ?embed=1 shows the screen
+// alone, ?parent=ORIGIN lets the page at that origin drive this one with
+// messages (bridge.js), and ?autostart=0 waits for its start command, or
+// a click on Start, before DOS starts.
 
 import init, { Machine, shader_program } from './pkg/rust_dos_web.js';
+import { Bridge, parentOrigins } from './bridge.js';
 import { INDEX_NAME, assignDrives, dirLabel, downloadNow, drivesNamedIn, fileUrl, parseDirParam } from './dirdrive.js';
 import { DiskStore } from './storage.js';
 import { archiveSettings, filesLeft, pathsFromTop, unzip } from './zip.js';
@@ -140,6 +146,15 @@ aspect=4:3
 
 const params = new URLSearchParams(location.search);
 const persist = params.get('persist') !== '0';
+/// ?embed=1: the screen alone, without the bar and the status line.
+const embed = params.get('embed') === '1';
+const autostart = params.get('autostart') !== '0';
+/// The origins of the pages that may drive this one (?parent=), and the
+/// values the page can't take as one.
+const parents = parentOrigins(params.getAll('parent'));
+/// The messages of the page around this one. Its commands are set at the
+/// end, with the functions they call.
+const bridge = new Bridge(window.parent !== window ? window.parent : null, parents.origins, {});
 
 /// The settings the page address gives (?section.key=value), as
 /// rust-dos.conf text, how many there are, and the ones it can't take.
@@ -208,6 +223,9 @@ function remember(key, value) {
 }
 
 function toast(message, kind = '') {
+  if (kind === 'warn') {
+    bridge.emit('error', { message });
+  }
   const note = document.createElement('div');
   note.className = `toast ${kind}`;
   note.textContent = message;
@@ -1032,6 +1050,9 @@ function frame(now) {
     // browser's pointer would show twice, and a program that hid
     // Windows' cursor shows none or its own.
     canvas.classList.toggle('hidden-pointer', machine.hides_pointer());
+    if (bridge.open) {
+      tellProgram();
+    }
     showActivity(machine.take_drive_activity(), now);
     // DOSCONFIG opens the settings window.
     if (machine.settings_open() !== settingsShown) {
@@ -1057,6 +1078,7 @@ function frame(now) {
 
 function halt(message) {
   halted = true;
+  bridge.emit('halted', { message });
   document.exitPointerLock?.();
   $('halt-message').textContent = message;
   $('halt').hidden = false;
@@ -1809,6 +1831,7 @@ async function saveC() {
           toast('C: is being saved again.');
         }
         saveFailed = false;
+        bridge.emit('saved');
         // A program that wrote C:, such as a game installed from a CD
         // image, has put files there as much as a copy from the page has.
         if (wroteSinceBoot) {
@@ -2754,11 +2777,16 @@ $('record').addEventListener('click', () => {
   }
 });
 
+/// Show the screen in full screen. Throws if the browser won't.
+async function fullscreen() {
+  await $('stage').requestFullscreen();
+  // Keys like Esc and Ctrl+W then go to DOS, where the browser allows it.
+  await navigator.keyboard?.lock?.();
+}
+
 $('fullscreen').addEventListener('click', async () => {
   try {
-    await $('stage').requestFullscreen();
-    // Keys like Esc and Ctrl+W then go to DOS, where the browser allows it.
-    await navigator.keyboard?.lock?.();
+    await fullscreen();
   } catch (error) {
     toast(`Full screen isn't available: ${error.message ?? error}`, 'warn');
   }
@@ -2902,6 +2930,13 @@ async function start() {
     toast(message, ok ? '' : 'warn');
   }
   showPicture();
+  bridge.emit('ready', { autostart });
+  if (!autostart) {
+    $('loading').hidden = true;
+    $('start').hidden = false;
+    await startAsked;
+    $('start').hidden = true;
+  }
   const notes = [
     store
       ? "C: is kept in this browser's storage."
@@ -2910,6 +2945,7 @@ async function start() {
   ];
   machine.boot(notes, params.getAll('run'));
   booted = true;
+  bridge.emit('booted');
   // ?game= launches a game profile once the startup commands have run.
   for (const game of params.getAll('game')) {
     try {
@@ -2923,6 +2959,135 @@ async function start() {
   $('loading').hidden = true;
   requestAnimationFrame(frame);
   setInterval(saveC, SAVE_EVERY_MS);
+}
+
+// ---------------------------------------------------------------------
+// Embedding: ?embed=1 and the messages of the page around this one
+// ---------------------------------------------------------------------
+
+if (embed) {
+  document.body.classList.add('embed');
+}
+
+/// ?autostart=0: DOS starts once the page around this one sends start, or
+/// Start is clicked.
+let askStart;
+const startAsked = new Promise((resolve) => {
+  askStart = resolve;
+});
+$('start-button').addEventListener('click', () => askStart());
+
+/// The machine, once it is set up; else the command needing it fails.
+function ready() {
+  if (!machine || halted) {
+    throw new Error(halted ? 'the machine has stopped' : "the machine isn't set up yet");
+  }
+  return machine;
+}
+
+/// DOS has started; else the command needing it fails.
+function running() {
+  ready();
+  if (!booted) {
+    throw new Error("DOS hasn't started yet");
+  }
+  return machine;
+}
+
+/// The string `name` of `message`, or an error.
+function text(message, name) {
+  if (typeof message[name] !== 'string') {
+    throw new Error(`${name} has to be a string`);
+  }
+  return message[name];
+}
+
+/// What the commands give back as their result: the state of the
+/// machine.
+function status() {
+  return {
+    booted,
+    halted,
+    paused: Boolean(machine && booted && machine.paused()),
+    muted: speaker.muted,
+    program: machine && booted ? machine.program() : '',
+  };
+}
+
+const DIALOGS = {
+  drives: () => openDrives(),
+  settings: () => openSettings(),
+  config: () => openConfigFile(),
+  states: () => settingsInput(() => machine.show_states()),
+};
+
+bridge.commands = {
+  status: () => status(),
+  start: () => {
+    ready();
+    askStart();
+    return status();
+  },
+  pause: () => {
+    running().set_paused(true);
+    return status();
+  },
+  resume: () => {
+    running().set_paused(false);
+    return status();
+  },
+  // The reply goes first: the page that reloads sends ready again.
+  restart: () => {
+    setTimeout(restart);
+    return null;
+  },
+  fullscreen: () => fullscreen(),
+  mute: () => {
+    setSound(true, false);
+    return status();
+  },
+  unmute: () => {
+    setSound(false, false);
+    return status();
+  },
+  type: (message) => {
+    running().type_text(text(message, 'text'));
+    return null;
+  },
+  exec: (message) => {
+    const line = text(message, 'command');
+    if (/[\r\n]/.test(line)) {
+      throw new Error('command has to be one line');
+    }
+    running().run_command(line);
+    return null;
+  },
+  open: (message) => {
+    running();
+    const name = text(message, 'dialog');
+    if (!Object.hasOwn(DIALOGS, name)) {
+      throw new Error(`there is no dialog ${JSON.stringify(name)}; there are ${Object.keys(DIALOGS).join(', ')}`);
+    }
+    DIALOGS[name]();
+    return null;
+  },
+};
+window.addEventListener('message', (event) => bridge.handle(event));
+
+/// The program the page around this one was last told runs.
+let toldProgram = '';
+
+/// Tell the page around this one which program runs, if that changed.
+function tellProgram() {
+  const program = machine.program();
+  if (program !== toldProgram) {
+    toldProgram = program;
+    bridge.emit('program', { name: program });
+  }
+}
+
+for (const message of parents.refused) {
+  toast(message, 'warn');
 }
 
 start();

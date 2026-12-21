@@ -331,3 +331,106 @@ a CD. A game that writes its saved games or settings in its own
 directory has to run from C: instead: serve it as a `?zip=` archive,
 whose files are copied to C:, or copy its files to C: in DOS with
 `COPY`, one directory at a time (`MD C:\PQ3` and `COPY D:\*.* C:\PQ3`).
+
+## Embedding
+
+A site can show the page inside its own page, in an iframe, and drive it
+with messages. `?embed=1` shows the screen alone, filling the frame,
+without the bar of buttons and the status line. The dialogs are still
+there: the `open` command opens them, and the keys that open them in the
+page (Ctrl+F12 for the settings, Ctrl+F9 for the save states) still
+work.
+
+`?parent=ORIGIN` names the origin of a page that may send the page
+messages, such as `?parent=https://games.example`. It can be given more
+than once, for a site served from several origins. Only an origin is
+taken: a scheme, a host and a port if it isn't the scheme's own, with
+no path. `*` isn't taken, so another site that puts the page in an
+iframe can't drive it, and the page warns about each value it can't
+take. Messages from other origins, and from any window but the one that
+holds the frame, are ignored without an answer.
+
+`?autostart=0` makes the page wait before DOS starts: it sets up C:,
+copies the `?zip=` archives and mounts the drives, then shows a *Start*
+button. DOS starts once the button is clicked or the `start` command
+comes. Without it, DOS starts as soon as the page has loaded.
+
+The iframe needs these permissions in its `allow` attribute:
+`fullscreen` for full screen, `gamepad` for gamepads, and `autoplay` so
+the sound can start. Keys go to the frame only while it has the focus:
+the player clicks it, or the host page calls `frame.focus()`.
+
+A minimal host page, with the emulator's page at `https://dos.example/`:
+
+```html
+<iframe id="dos" allow="fullscreen; gamepad; autoplay"
+        src="https://dos.example/?embed=1&parent=https://games.example&zip=games/keen.zip"
+        style="width: 960px; height: 600px; border: 0"></iframe>
+<button id="pause">Pause</button>
+<script>
+  const DOS = 'https://dos.example';
+  const frame = document.getElementById('dos');
+  let next = 1;
+  function send(type, fields = {}) {
+    frame.contentWindow.postMessage({ v: 1, id: next++, type, ...fields }, DOS);
+  }
+  addEventListener('message', (event) => {
+    if (event.origin !== DOS || event.source !== frame.contentWindow) return;
+    const message = event.data;
+    if (message.type === 'program') document.title = message.name || 'DOS prompt';
+    if (message.type === 'reply' && !message.ok) console.warn(message.command, message.error);
+  });
+  document.getElementById('pause').onclick = () => send('pause');
+</script>
+```
+
+### Messages
+
+Every message, both ways, is an object with `v: 1`, the version of the
+messages, and a `type`. A message with another `v` gets an error reply.
+A later version that changes what a message means will have a new
+number; new commands, events and fields can come in version 1.
+
+A command can carry an `id`, of any type, and gets one reply:
+`{v: 1, type: 'reply', id, command, ok: true, result}`, or
+`{v: 1, type: 'reply', id, command, ok: false, error}` with the reason
+as text. `command` is the command's type. Several of them have the
+state of the machine as their result: `{booted, halted, paused, muted,
+program}`.
+
+| Command | Fields | What it does |
+| --- | --- | --- |
+| `status` | | Its result is the state of the machine. |
+| `start` | | Starts DOS when `?autostart=0` holds it back; nothing if it has started. |
+| `pause`, `resume` | | Pauses the machine or lets it run on, as Alt+Pause does. |
+| `restart` | | Reloads the page, with the same address, as *Restart* does, after the reply. The reloaded page sends `ready` again. |
+| `fullscreen` | | Shows the screen in full screen (see below). |
+| `mute`, `unmute` | | Turns the sound off or on, as the *Sound* button does. The choice is kept for the next visit. |
+| `type` | `text` | Types the text on the machine's keyboard, a key at a time as the program reads them. A line break is Enter; characters the keyboard layout has no key for are left out. |
+| `exec` | `command` | Runs a command line at the DOS prompt, as `?run=` does. A command sent while a program runs waits until DOS is back at the prompt. |
+| `open` | `dialog` | Opens a dialog: `drives`, `settings`, `config` (the configuration file) or `states` (the save states). |
+
+`status`, `restart`, `fullscreen`, `mute` and `unmute` work at any
+time, `restart` after the machine stopped too. `start` fails before the
+`ready` event, and the other commands fail until DOS has started and
+after the machine has stopped. The names `export`, `import` and
+`restore` are kept for saving and restoring C: and the save states.
+
+Browsers allow full screen only just after the player clicks or presses
+a key in the frame, and a message isn't that. Chrome and Edge let the
+host page pass its click on: send `fullscreen` from the click's handler
+with `frame.contentWindow.postMessage(message, {targetOrigin: DOS,
+delegate: 'fullscreen'})`. Elsewhere, the host page puts the iframe
+itself in full screen with `frame.requestFullscreen()`; with `?embed=1`
+the screen fills it.
+
+The page sends these events to the host page:
+
+| Event | Fields | When |
+| --- | --- | --- |
+| `ready` | `autostart` | The page has set up the machine, C: and the drives, and takes commands. With `autostart: false` it waits for `start`. |
+| `booted` | | DOS has started. |
+| `program` | `name` | The program DOS runs changed: `name` is its file name as DOS started it (`KEEN4E.EXE`), or `""` back at the prompt. A batch file's programs each have their own. |
+| `saved` | | Changes to C: were saved in the browser's storage, which happens up to every two seconds while programs write C:. |
+| `error` | `message` | A warning the page showed, such as an archive that couldn't be loaded or a setting it couldn't take. |
+| `halted` | `message` | The machine stopped: DOS was shut down with `EXIT`, or the emulator failed. |

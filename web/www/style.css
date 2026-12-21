@@ -118,6 +118,11 @@ select {
 
 #stage:fullscreen { padding: 0; background: #000; }
 
+/* ?embed=1: the screen alone, filling the frame. */
+body.embed { grid-template-rows: minmax(0, 1fr); }
+body.embed > .bar, body.embed > .status { display: none; }
+body.embed #stage { padding: 0; background: #000; }
+
 /* Touch controls: a D-pad and four buttons over the bottom of the
    picture, see-through, out of the way of the rest of it. */
 .touch {
