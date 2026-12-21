@@ -4619,3 +4619,62 @@ fn remove_directory_for_win32_works_on_fat_image_long_names() {
     assert_eq!(disk.get_current_directory_of(DRIVE_D).as_deref(), Some(""));
     assert_eq!(disk.remove_directory_for_win32(r"D:\"), Err(0x05));
 }
+
+/// A drive of fetched files (the browser version's server directories)
+/// lists each file with the size and date it was given, without fetching
+/// it, fetches it once when it is first opened, and gives the handle its
+/// date. A fetch that fails leaves the file unopened, and is tried again.
+#[test]
+fn fetched_files_are_fetched_when_first_opened() {
+    use crate::memfs::{Fetch, Fetched, MemFs, Node};
+    let fetches = Rc::new(std::cell::RefCell::new(Vec::<String>::new()));
+    let fail = Rc::new(Cell::new(true));
+    let fetch: Fetch = {
+        let (fetches, fail) = (fetches.clone(), fail.clone());
+        Rc::new(move |key: &str| {
+            fetches.borrow_mut().push(key.to_string());
+            (!fail.get()).then(|| format!("contents of {key}").into_bytes())
+        })
+    };
+    let mut files = MemFs::new();
+    let (time, date) = (0x7000, 0x1AAC);
+    let key = "Saves/Game One.sav";
+    files.insert_node(
+        r"SAVES\GAMEON~1.SAV",
+        Node::Fetched(Rc::new(Fetched::new(key, 23, time, date, fetch))),
+    );
+    files.set_long_name(r"SAVES\GAMEON~1.SAV", "Game One.sav");
+    let mut disk = DiskController::new(scratch("fetched_files"));
+    disk.mount_memory(3, files, "PQ3").unwrap();
+
+    let listed = disk.list_directory(r"D:\SAVES\*.*", 0x16).unwrap();
+    let file = listed
+        .iter()
+        .find(|e| e.filename == "GAMEON~1.SAV")
+        .unwrap();
+    assert_eq!((file.size, file.dos_time, file.dos_date), (23, time, date));
+    assert!(
+        fetches.borrow().is_empty(),
+        "listing fetched {:?}",
+        fetches.borrow()
+    );
+
+    assert_eq!(disk.open_file(r"D:\SAVES\GAMEON~1.SAV", 0, PSP), Err(0x02));
+    fail.set(false);
+    let h = disk.open_file(r"D:\SAVES\GAMEON~1.SAV", 0, PSP).unwrap();
+    assert_eq!(
+        disk.read_file(h, 64).unwrap(),
+        b"contents of Saves/Game One.sav"
+    );
+    assert_eq!(disk.file_time(h), Ok((time, date)));
+    assert!(disk.close_file(h));
+    let h = disk.open_file(r"D:\SAVES\GAMEON~1.SAV", 0, PSP).unwrap();
+    assert_eq!(disk.read_file(h, 8).unwrap(), b"contents");
+    assert_eq!(
+        *fetches.borrow(),
+        [key, key],
+        "fetched again after it was fetched"
+    );
+    // Read-only, as the other drives held in memory are.
+    assert_eq!(disk.open_file(r"D:\SAVES\GAMEON~1.SAV", 1, PSP), Err(0x05));
+}

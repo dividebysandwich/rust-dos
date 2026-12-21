@@ -51,6 +51,16 @@ test('settings files keep the address order, start in the archive directory, ski
   ]);
 });
 
+test("a server directory's settings start at the top of its drive, and need a drive", () => {
+  const letter = (drive) => `${String.fromCharCode(65 + drive)}:`;
+  const settingsFiles = load('settingsFiles', { archiveSettings, Machine: {}, letter });
+  const dir = (drive, conf) => ({ dir: { url: 'https://example.com/g/PQ3/', drive, conf } });
+  const files = settingsFiles([dir(4, 'a'), dir(3, null), dir(undefined, 'b'), { dir: null }]);
+  assert.deepEqual(JSON.parse(JSON.stringify(files)), [
+    { from: 'https://example.com/g/PQ3/rust-dos.conf', text: 'a', folder: 'E:\\' },
+  ]);
+});
+
 test('[drives] paths start at the top of the archive, inside the directory that holds it on C:', () => {
   assert.deepEqual(pathsFromTop([file('PQ3/CD/POOL.CUE'), file('PQ3/PQ3.EXE')]), ['CD/POOL.CUE', 'PQ3.EXE']);
   assert.deepEqual(filesLeft([file('PQ3/CD/POOL.CUE'), file('PQ3/PQ3.EXE')], ['CD/POOL.CUE']), [1]);

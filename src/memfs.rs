@@ -3,7 +3,9 @@
 //! images, whose trees point at the files' sectors on the disc.
 
 use std::borrow::Cow;
+use std::cell::OnceCell;
 use std::collections::{BTreeMap, HashSet};
+use std::rc::Rc;
 
 /// The contents of a file: built into the program, or made at startup.
 pub type Bytes = Cow<'static, [u8]>;
@@ -15,6 +17,8 @@ pub enum Node {
     Bytes(Bytes),
     /// A file on the CD image of the drive.
     Extent(crate::cdrom::Extent),
+    /// A file whose contents are fetched when it is first read.
+    Fetched(Rc<Fetched>),
 }
 
 impl Node {
@@ -24,7 +28,78 @@ impl Node {
         match self {
             Node::Bytes(data) => data.len() as u64,
             Node::Extent(extent) => extent.size as u64,
+            Node::Fetched(file) => file.len(),
         }
+    }
+}
+
+/// Fetches a file's contents by its key, or None if it can't.
+pub type Fetch = Rc<dyn Fn(&str) -> Option<Vec<u8>>>;
+
+/// A file whose contents come from elsewhere the first time it is read,
+/// and stay in memory from then on: the browser version's server
+/// directories, whose files are downloaded as programs open them. Its
+/// size and DOS time and date are known before that, so listings don't
+/// fetch it.
+pub struct Fetched {
+    size: u64,
+    pub time: u16,
+    pub date: u16,
+    /// What `fetch` is asked for: the file's path on the server.
+    key: String,
+    fetch: Fetch,
+    data: OnceCell<Bytes>,
+}
+
+impl Fetched {
+    pub fn new(key: &str, size: u64, time: u16, date: u16, fetch: Fetch) -> Self {
+        Fetched {
+            size,
+            time,
+            date,
+            key: key.to_string(),
+            fetch,
+            data: OnceCell::new(),
+        }
+    }
+
+    /// The contents, fetched now if they haven't been. A fetch that fails
+    /// is tried again at the next read.
+    ///
+    /// The contents are leaked, to stay in memory as long as the program
+    /// runs, so that each open handle shares them: with `Bytes::Owned`,
+    /// each read of the contents would copy the whole file. Their memory
+    /// isn't given back when the drive is unmounted, which the browser
+    /// version does only when the user ejects it.
+    pub fn data(&self) -> Option<Bytes> {
+        if let Some(data) = self.data.get() {
+            return Some(data.clone());
+        }
+        let fetched = (self.fetch)(&self.key)?;
+        let data: &'static [u8] = Box::leak(fetched.into_boxed_slice());
+        Some(self.data.get_or_init(|| Bytes::Borrowed(data)).clone())
+    }
+
+    /// The contents, if they were fetched already.
+    pub fn fetched(&self) -> Option<&[u8]> {
+        self.data.get().map(|data| &data[..])
+    }
+
+    /// The size the fetched contents have, or before then the size the
+    /// file was listed with.
+    #[allow(clippy::len_without_is_empty)]
+    pub fn len(&self) -> u64 {
+        self.data.get().map_or(self.size, |data| data.len() as u64)
+    }
+
+    pub fn key(&self) -> &str {
+        &self.key
+    }
+}
+
+impl std::fmt::Debug for Fetched {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "Fetched({}, {} bytes)", self.key, self.size)
     }
 }
 
@@ -255,6 +330,28 @@ impl MemFs {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A fetched file is fetched once, and each read after that shares
+    /// the same bytes instead of copying them.
+    #[test]
+    fn fetched_contents_are_shared() {
+        let count = Rc::new(std::cell::Cell::new(0));
+        let fetch: Fetch = {
+            let count = count.clone();
+            Rc::new(move |_: &str| {
+                count.set(count.get() + 1);
+                Some(vec![7; 1000])
+            })
+        };
+        let file = Fetched::new("BIG.DAT", 1000, 0, 0x21, fetch);
+        let (first, second) = (file.data().unwrap(), file.data().unwrap());
+        assert!(
+            matches!(first, Bytes::Borrowed(_)),
+            "a read copies the file"
+        );
+        assert_eq!(first.as_ptr(), second.as_ptr());
+        assert_eq!(count.get(), 1);
+    }
 
     #[test]
     fn files_make_their_directories() {

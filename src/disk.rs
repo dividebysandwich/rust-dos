@@ -1074,6 +1074,7 @@ impl FileData {
         match node {
             Node::Bytes(data) => Some(FileData::Memory(data.clone())),
             Node::Extent(extent) => Some(FileData::Image(image?.clone(), *extent)),
+            Node::Fetched(file) => file.data().map(FileData::Memory),
         }
     }
 }
