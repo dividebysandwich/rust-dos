@@ -80,6 +80,11 @@ case deletes key 20 twice, both times successfully. In both cases only
 the remaining registration runs. These are non-reentrant controls for
 the viewport methods, without testing Object2's separate slots.
 
+Add `/DVIEW_DUPLICATE` to `/DVIEW_CALLBACK` to produce
+`callbacks-duplicate-win98se.txt`. The two registrations through
+Viewport use the same function and argument. One deletion through
+Viewport2 leaves one notification at final release, on each device.
+
 Combining `/DVIEW_CALLBACK` with `/DVIEW_RESTORE` adds ten-second pauses
 before registration, after removal and inside the first notification
 for key 20. This permits testing an already mapped DLL, a live

@@ -32,12 +32,17 @@ static void exercise(Object *a,Object *w,Object *peer,unsigned version,
   if (version==1) Sleep(10000);
 #endif
   change(firstView,4,0);
+#ifdef VIEW_DUPLICATE
+  change(firstView,4,0);
+  change(secondView,5,0);
+#else
   change(secondView,4,1);
   if (version==1) change(secondView,5,0);
   if (version==3) {
     change(firstView,5,1);
     change(firstView,5,1);
   }
+#endif
 #ifdef VIEW_RESTORE
   if (version==1) Sleep(10000);
 #endif
