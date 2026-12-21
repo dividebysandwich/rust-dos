@@ -3,6 +3,8 @@ static HMODULE mfc, app;
 static HANDLE file;
 static DWORD object[256], methods[41], dlg[256], table[55];
 static char caption[64];
+static DWORD initial_error;
+static HMODULE instance;
 
 static void note(char *text) {
   DWORD n;
@@ -18,6 +20,8 @@ static DWORD fn(WORD n) {
 
 static DWORD __fastcall on_init(DWORD *self) {
   HWND h=(HWND)self[8];
+  initial_error=GetLastError();
+  instance=(HMODULE)GetWindowLongA(h,GWL_HINSTANCE);
   note("in dialog");
   if (self!=dlg || !GetWindowTextA(h,caption,sizeof(caption))) ExitProcess(4);
   if (!PostMessageA(h,WM_COMMAND,IDCANCEL,0)) ExitProcess(5);
@@ -25,7 +29,10 @@ static DWORD __fastcall on_init(DWORD *self) {
 }
 
 static void check(DWORD id) {
-  char line[128];
+  char line[256];
+  char *source[]={"","ONE","TWO","ONE","SYS","DATA"};
+  HMODULE resource,registration;
+  DWORD last;
   DWORD n,i,ctor=fn(324),modal=fn(2514),dtor=fn(641),result,before,after;
   note("calling ctor");
   caption[0]=0;
@@ -42,17 +49,29 @@ static void check(DWORD id) {
   dlg[0]=(DWORD)table;
   note("showing");
   object[8]=(DWORD)dlg;
+  resource=id==101?app:GetModuleHandleA(source[id-101]);
+  registration=id==106?GetModuleHandleA("SYSB"):resource;
+  if (!resource || !registration) ExitProcess(10);
+  initial_error=0xffffffff;
+  instance=NULL;
+  SetLastError(4242);
   __asm {
     lea ecx,dlg
     call modal
     mov result,eax
+  }
+  last=GetLastError();
+  __asm {
     lea ecx,dlg
     call dtor
     mov after,esp
   }
   if (before!=after) ExitProcess(7);
   object[8]=0;
-  wsprintfA(line,"id=%u caption=%s result=%d\r\n",id,caption,result);
+  wsprintfA(line,"id=%u caption=%s result=%d init=%u last=%u "
+            "app=%d resource=%d registration=%d\r\n",
+            id,caption,result,initial_error,last,instance==app,
+            instance==resource,instance==registration);
   WriteFile(file,line,lstrlenA(line),&n,NULL);
   FlushFileBuffers(file);
 }

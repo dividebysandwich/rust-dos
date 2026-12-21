@@ -45,3 +45,31 @@ foreach ($edition in '421','win98se') {
     rust-dos-lock shared --name cfs-modal-$edition -- python "$root/tools/guest_probe.py" --kind windows --image $image --86box $box --put "$build/prb.exe=C:\PRB.EXE" @files --run 'C:\PRB.EXE' --log 'C:\PRB.TXT' --done done --timeout 150 --work "$work/$edition" --out "$build/results-$edition.txt"
 }
 ```
+
+Before each DoModal the driver sets the last error to 4242. It
+reads it at OnInitDialog entry (init) and immediately upon return
+from DoModal (last). Both readings are zero for these successful
+dialogs. The driver compares the window's GWL_HINSTANCE with the
+app, resource and registering module handles. For ID 106 only the
+resource handle matches. These templates have no menus.
+
+## Built-in Windows check
+
+Use an empty folder for $drive. Copy prb.exe and the five test DLLs
+there. Keep MFC42.DLL out of this folder. Set $exe to rust-dos, $runs
+to an existing work folder and $name to a new run name. Run the
+following from the checkout. The linker timestamps may differ, so
+make a private copy of the plan and pin your own helper builds.
+
+```powershell
+$check = "$runs/check"
+New-Item -ItemType Directory -Force $check
+Copy-Item "$src/check.plan.json","$src/voodoo3.conf" $check
+python -c "from pathlib import Path; import xxhash,json; p=Path(r'$drive'); Path(r'$check/files.json').write_text(json.dumps({'args': {'installed': {f.name:xxhash.xxh3_128_hexdigest(f.read_bytes()) for f in p.iterdir()}}},indent=2)+'\n')"
+rust-dos-lock shared --name modal-check -- python fixtures/run.py "$check/check.plan.json" --setup voodoo3 --arg "installed=$drive" --exe $exe --work $runs --name $name --limit 120 --no-state-cache
+Get-ChildItem "$runs/$name" -Recurse -Filter prb.txt | Get-Content
+```
+
+Compare the two run folders with fixtures/compare.py. Check the
+six result lines in each overlay against the native output. The
+first line identifies the runtime and can differ.
