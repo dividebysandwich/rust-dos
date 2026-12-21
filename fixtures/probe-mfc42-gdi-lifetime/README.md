@@ -5,6 +5,12 @@ through CGdiObject::Attach (1641). Portable startup on the parent
 stops at 2452 from SIMSUI. With the original runtime, a separate
 painting sequence also calls 5791 to select and restore a palette.
 
+The first check uses only pre-existing ordinals. It gets a temporary
+wrapper for BLACK_PEN through 2860 and calls DeleteObject (2414).
+The field clears but the stock pen survives. Another lookup returns
+the same wrapper, with its handle restored. On the parent build this
+last field stays zero before the helper stops at missing export 2452.
+
 The helper builds a bitmap (kind 7) and a palette (kind 5). For
 each it gets a temporary wrapper from CGdiObject::FromHandle (2860)
 before attaching a permanent wrapper. Detach (2452) returns the
@@ -56,7 +62,7 @@ In 8-bit mode a visible listener counts WM_PALETTECHANGED messages
 from each fresh foreground window through minimization. Request 0
 makes no selection. Request 1 passes an empty wrapper and request 2
 passes a live one. Request 3 uses a wrapper whose unselected palette
-was deleted by DeleteObject. That call to SelectPalette returns null
+was freed by DeleteObject. That call to SelectPalette returns null
 with zero last error. Only the live palette is selected and only that
 window causes a notification. With no request the helper logs zero
 as a placeholder for last error.
@@ -71,13 +77,21 @@ both rows, so a display without the needed mode cannot pass it.
 
 The measurements exclude null wrapper pointers, wrong object
 types, duplicate permanent attachments and attaching a different
-handle to a detached temporary wrapper.
+handle to a detached temporary wrapper. Request 3 does not cover
+deferred deletion while a palette remains selected.
 
 ## Reference runs
 
 Both DLLs below have non-forwarded exports at 2452 and 5791 with
 no name in the PE export table. To check, run dumpbin /exports on
 each DLL and inspect those two ordinals.
+
+| Version | Ordinal | Name | Forwarder |
+|---|---|---|---|
+| 4.21.7022 | 2452 | none | none |
+| 4.21.7022 | 5791 | none | none |
+| 6.00.8447.0 | 2452 | none | none |
+| 6.00.8447.0 | 5791 | none | none |
 
 See [control containment](../probe-mfc42-container/README.md) for
 both runtime versions and hashes. Use PowerShell from the checkout

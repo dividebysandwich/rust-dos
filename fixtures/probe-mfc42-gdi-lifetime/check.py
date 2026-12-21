@@ -14,7 +14,7 @@ def check(run, expected_exit):
 
 def transcript(path):
     lines = path.read_bytes().splitlines()
-    if len(lines) != 28 or not lines[0].startswith(b"loaded=") or lines[-1] != b"done":
+    if len(lines) != 29 or not lines[0].startswith(b"loaded=") or lines[-1] != b"done":
         raise SystemExit(f"Incomplete output from {path}")
     return lines[1:]
 
@@ -24,6 +24,9 @@ if len(sys.argv) != 3:
 missing, fixed = map(Path, sys.argv[1:])
 check(missing, 3)
 check(fixed, 0)
+baseline = (missing / "overlay-C" / "PRB.TXT").read_bytes().splitlines()
+if baseline[1:] != [b"stock pen clear=1 live=1 same=1 field=0"]:
+    raise SystemExit("Expected the old temporary stock pen lookup to return a cleared field")
 actual = transcript(fixed / "overlay-C" / "PRB.TXT")
 for edition in ("421", "win98se"):
     if actual != transcript(Path(__file__).with_name(f"results-{edition}.txt")):

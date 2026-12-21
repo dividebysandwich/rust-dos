@@ -169,6 +169,16 @@ static HPALETTE full_palette(void) {
   }
   return CreatePalette((LOGPALETTE *)&p);
 }
+static void stock_pen(void) {
+  HGDIOBJ h=GetStockObject(BLACK_PEN);
+  DWORD *first,*later,clear;
+  if (!h || !(first=wrapper(h)) || first[1]!=(DWORD)h) ExitProcess(32);
+  zero(2414,first);
+  clear=!first[1];
+  later=wrapper(h);
+  line("stock pen clear=%d live=%d same=%d field=%d",clear,
+       GetObjectType(h)==OBJ_PEN,first==later,later && later[1]==(DWORD)h);
+}
 static void temp_bitmap(void) {
   HDC a=CreateCompatibleDC(NULL);
   HBITMAP h=CreateBitmap(4,4,1,1,NULL);
@@ -312,6 +322,7 @@ void start(void) {
   file=CreateFileA("C:\\PRB.TXT",GENERIC_WRITE,0,NULL,CREATE_NEW,0,NULL);
   if (file==INVALID_HANDLE_VALUE) ExitProcess(2);
   line("loaded=%s",path);
+  stock_pen();
   detach(OBJ_BITMAP,CreateBitmap(4,4,1,1,NULL));
   detach(OBJ_PAL,color(11));
   palette(0);

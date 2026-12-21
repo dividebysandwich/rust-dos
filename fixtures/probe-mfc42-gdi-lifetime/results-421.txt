@@ -1,4 +1,5 @@
 loaded=C:\MFC42.DLL
+stock pen clear=1 live=1 same=1 field=1
 kind=7 handle=1 clear=1 temp=1 live=1 last=0
 empty=1 last=4242
 kind=5 handle=1 clear=1 temp=1 live=1 last=0
