@@ -192,11 +192,14 @@ fn dll_main_dll(
         // (fixtures/probe-dpnh-win98, third round), and DPNET, whose
         // functions the exports call, which an import of it puts in the
         // process. The real helpers don't import DPNET, so loading one
-        // there leaves DPNET out of the process: with the stand-ins,
-        // GetModuleHandle("dpnet.dll") finds it.
-        // They don't import KERNEL32, ADVAPI32, USER32, WINMM and MSVCRT,
-        // which the real ones import, as the built-in Windows has those
-        // in every process or loads them when a program asks.
+        // there leaves DPNET out of the process. Loading a stand-in brings
+        // DPNET and, under Windows 98 SE, the DLLs Windows 98 SE's DPNET
+        // imports (system_imports.rs): KERNEL32, WINMM, OLE32, MSVCRT,
+        // WSOCK32, USER32 and ADVAPI32. After a real helper loads, the
+        // probe found OLE32, USER32, ADVAPI32 and WINMM there and DPNET
+        // and WSOCK32 not, so those two are the modules GetModuleHandle
+        // finds with a stand-in and not with a real helper; MSVCRT,
+        // which DPNHUPNP doesn't import, may be a third (#4826).
         let ole32: &[Imp] = &[Imp::Name("StringFromGUID2")];
         let dpnet: &[Imp] = &[Imp::Name("DirectPlay8Create")];
         b.imports(&[("OLE32.DLL", ole32), ("DPNET.DLL", dpnet)]);

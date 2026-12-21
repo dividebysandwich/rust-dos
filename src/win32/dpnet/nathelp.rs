@@ -6,7 +6,10 @@
 //! never does. Each does what the real one does on Windows 98 SE with
 //! DirectX 9.0c in 86Box, with no network card, in the calls
 //! fixtures/probe-dpnh-win98 makes (its README lists them); the two
-//! helpers do the same but for their names and registry keys.
+//! helpers do the same but for their names and registry keys. They model
+//! a machine with no network adapter: with rust-dos's LAN switch the
+//! guest has an address on a LAN with no gateway, which no probe has
+//! tried (#4826).
 //!
 //! - DirectX 8.1's and 9.0c's setups register both helpers, and the
 //!   registry of a fresh installation with that DirectX has them (`seed`).
@@ -40,11 +43,19 @@
 //!
 //! Where the probe didn't look, the object makes a choice that no
 //! evidence backs yet (#4826): the order of the checks when two arguments
-//! are bad, flags of dpnathlp.h the probe never passed,
-//! SetAlertIOCompletionPort with no alert event set, whether Close drops
-//! the alert, QueryAddress before a GetCaps with
+//! are bad, flags of dpnathlp.h the probe never passed (Initialize with
+//! 3, and any flags to GetRegisteredAddresses, ExtendRegisteredPortsLease
+//! and SetAlertIOCompletionPort), SetAlertEvent with a handle that isn't
+//! an event, SetAlertIOCompletionPort with no alert event set, whether
+//! Close drops the alert, QueryAddress before a GetCaps with
 //! DPNHGETCAPS_UPDATESERVERSTATUS, GetRegisteredAddresses with NULL
-//! buffers after one, and DllUnregisterServer of a partial registration.
+//! buffers after one, DllUnregisterServer of a partial registration,
+//! what RegisterPorts and DeregisterPorts count beyond the probe's one
+//! address per set, and pointers that aren't NULL but can't be read or
+//! written outside GetCaps and RegisterPorts, which fault here where the
+//! real helpers, which import IsBadReadPtr and IsBadWritePtr, may return
+//! E_POINTER; QueryInterface's and the factory's CreateInstance's NULL
+//! IID or out pointer among them.
 
 use super::{Class, DPN_OK, object, object_of};
 use crate::cpu::Cpu;
@@ -420,8 +431,9 @@ const DPNHERR_INVALIDPOINTER: u32 = com::E_POINTER;
 const DPNHGETCAPS_UPDATESERVERSTATUS: u32 = 1;
 /// DPNHCAPS' size, the only one GetCaps takes.
 const CAPS_SIZE: u32 = 20;
-/// The time until the next GetCaps that GetCaps gives, always. The real
-/// objects give 25,000 ms the first time after Initialize, more each time
+/// The time until the next GetCaps that GetCaps gives, the same each
+/// time (the emulator's choice). The real objects give 25,000 ms the
+/// first time after Initialize, more each time
 /// a GetCaps with DPNHGETCAPS_UPDATESERVERSTATUS follows with no server
 /// (32,588 at once after it, 61,173 two seconds later), and under a
 /// second once a port is registered (fixtures/probe-dpnh-win98, third
@@ -441,10 +453,12 @@ const ADDRESS_SIZE: u32 = 16;
 
 /// The state of a NAT helper's object in DPNET's `Object`, whose fields
 /// it shares with DPNET's objects: which helper made it, whether a GetCaps
-/// with DPNHGETCAPS_UPDATESERVERSTATUS ran since Initialize, and whether
-/// an alert event or port is set, in `caps`; and its registrations in
-/// `components`, one for each set of addresses, with its count of
-/// registrations in `kind` and its handle and addresses in `data`.
+/// with DPNHGETCAPS_UPDATESERVERSTATUS has ever run on it, which Close
+/// doesn't undo (the real object writes the interval after Close and
+/// Initialize, where a new one leaves it), and whether an alert event or
+/// port is set, in `caps`; and its registrations in `components`, one
+/// for each set of addresses, with its count of registrations in `kind`
+/// and its handle and addresses in `data`.
 const HELPER: usize = 0;
 const UPDATED: usize = 1;
 const ALERT: usize = 3;
@@ -582,8 +596,9 @@ pub(super) fn initialize(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     Some(DPN_OK)
 }
 
-/// Close(this, flags): its registrations and alert go, and Initialize
-/// may run again.
+/// Close(this, flags): its registrations go, and Initialize may run
+/// again. Dropping the alert is the emulator's choice (#4826); whether a
+/// status GetCaps ran stays, as on the real object.
 pub(super) fn close(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let [this, flags] = args[..] else {
         return Some(E_INVALIDARG);
@@ -596,17 +611,19 @@ pub(super) fn close(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     forget_registrations(cpu, id);
     let o = object(cpu, id);
     o.initialized = false;
-    o.caps[UPDATED] = 0;
     o.caps[ALERT] = 0;
     Some(DPN_OK)
 }
 
 /// GetCaps(this, caps, flags): DPNHCAPS with no flags (no server found),
-/// the number of sets of addresses registered and no lease, and the time
-/// until the next GetCaps once a GetCaps with
-/// DPNHGETCAPS_UPDATESERVERSTATUS ran. The checks go in the order the
-/// probe found them in: the pointer, the size and the flags before
-/// whether the object is initialized.
+/// the number of registrations' handles as the registered ports and no
+/// lease, and the time until the next GetCaps once a GetCaps with
+/// DPNHGETCAPS_UPDATESERVERSTATUS has run on the object, Close or not.
+/// The probe registered one address per call, so whether the real
+/// objects count handles or ports it doesn't tell; counting handles is
+/// the emulator's choice (#4826). The checks go in the order the probe
+/// found them in: the pointer, the size and the flags before whether the
+/// object is initialized.
 pub(super) fn get_caps(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let [this, caps, flags] = args[..] else {
         return Some(E_INVALIDARG);
@@ -645,7 +662,9 @@ pub(super) fn get_caps(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 /// addresses registered already gives that registration's handle and
 /// counts one more registration of it; another set gets a block of the
 /// process heap as its handle, as the real objects' handles are distinct
-/// blocks.
+/// blocks. The real objects refused a size of 8 for one address; that a
+/// size must be 16 per address in every other case is the emulator's
+/// choice, as is comparing the addresses' bytes whole (#4826).
 pub(super) fn register_ports(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let [this, addresses, size, count, lease, handle, flags] = args[..] else {
         return Some(E_INVALIDARG);
@@ -719,7 +738,9 @@ pub(super) fn get_registered_addresses(cpu: &mut Cpu, args: &[u32]) -> Option<u3
 
 /// DeregisterPorts(this, handle, flags): one registration of the handle's
 /// addresses goes, and the handle with the last; E_INVALIDARG for a handle
-/// of none.
+/// of none. The probe saw one DeregisterPorts of a handle registered twice
+/// leave the count of GetCaps as it was; the rest of the count is the
+/// emulator's choice (#4826).
 pub(super) fn deregister_ports(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let [this, handle, flags] = args[..] else {
         return Some(E_INVALIDARG);
@@ -757,8 +778,9 @@ pub(super) fn extend_lease(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 }
 
 /// QueryAddress(this, source, query, response, size, flags): there is no
-/// server to ask. DPNHERR_INVALIDPOINTER for a NULL address, as the real
-/// objects give with all three NULL.
+/// server to ask. DPNHERR_INVALIDPOINTER where an address is NULL: the
+/// real objects give it with all three NULL; one NULL, unreadable
+/// addresses and other sizes are untried (#4826).
 pub(super) fn query_address(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let [this, source, query, response, ..] = args[..] else {
         return Some(E_INVALIDARG);

@@ -3603,11 +3603,13 @@ fn expect_value(
 /// DirectPlayNATHelpCreate and its class factory make its object for its
 /// interfaces alone, and DllCanUnloadNow gives S_FALSE while one lives;
 /// the object checks DPNHCAPS' size before whether it is initialized,
-/// initializes once, gives caps with no server, fails QueryAddress with
-/// no addresses with E_POINTER and leaves the out pointer of a
+/// initializes once, gives caps with no server, still gives the time
+/// until the next GetCaps after Close and Initialize, fails QueryAddress
+/// with no addresses with E_POINTER and leaves the out pointer of a
 /// QueryInterface it fails alone; DllGetClassObject gives no factory of
 /// the other helper's class; COM makes no object after
-/// DllUnregisterServer; and DPNET's DirectPlay8Create and
+/// DllUnregisterServer (REGDB_E_CLASSNOTREG is the emulator's choice,
+/// which the probe didn't try: #4826); and DPNET's DirectPlay8Create and
 /// DllGetClassObject make no NAT helper object or factory, as they did
 /// before the helpers were there.
 #[test]
@@ -3722,7 +3724,8 @@ fn the_nat_helper_does_what_the_real_one_does() {
         call(a, l.import("RegOpenKeyA"), &open)?;
         expect_eax(a, fail, 13, ERROR_FILE_NOT_FOUND)?;
         call_at(a, fail, 14, at(unregister), &[], E_FAIL)?;
-        // COM finds no registered class now.
+        // COM finds no registered class now. The code is the emulator's
+        // choice: the probe didn't try this (#4826).
         call(a, l.import("CoCreateInstance"), &co_create)?;
         expect_eax(a, fail, 15, REGDB_E_CLASSNOTREG)?;
         call_at(a, fail, 16, at(register), &[], 0)?;
@@ -3775,6 +3778,13 @@ fn the_nat_helper_does_what_the_real_one_does() {
         call_method(a, fail, 35, (at(OBJECT), 2), &[], 1)?;
         call_method(a, fail, 36, (at(OBJECT), 4), &[0], 0)?;
         call_method(a, fail, 37, (at(OBJECT), 4), &[0], DPNHERR_NOTINITIALIZED)?;
+        // After Close and Initialize, GetCaps with no flags still gives
+        // the time until the next GetCaps, as the real object does.
+        call_method(a, fail, 50, (at(OBJECT), 3), &[0], 0)?;
+        a.mov(dword_ptr(at(CAPS + 16) as u64), 0xCCCC_CCCCu32 as i32)?;
+        call_method(a, fail, 51, (at(OBJECT), 5), &[at(CAPS), 0], 0)?;
+        expect_value(a, fail, 52, at(CAPS + 16), 25_000)?;
+        call_method(a, fail, 53, (at(OBJECT), 4), &[0], 0)?;
         call_method(a, fail, 38, (at(OBJECT), 2), &[], 0)?;
         // DllGetClassObject and the class factory.
         let own = [at(clsid_past), at(iid_factory), at(FACTORY)];

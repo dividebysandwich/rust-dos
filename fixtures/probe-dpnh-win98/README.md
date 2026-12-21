@@ -287,13 +287,16 @@ imports.
   the next GetCaps is 25,000 ms the first time, 32,588 and 61,173 at
   the next two calls with DPNHGETCAPS_UPDATESERVERSTATUS, and under a
   second once a port is registered; once a call with that flag has
-  run, GetCaps without it writes that field too.
+  run, GetCaps without it writes that field too, also after Close and
+  Initialize, where a new object's first GetCaps without it leaves the
+  field as it was.
 - **RegisterPorts.** Two sets of addresses get two handles, 5Ch and
   4Ch bytes apart (heap blocks); the first's addresses again give the
-  first's handle. GetCaps then counts two registered sets, and still
-  two after one DeregisterPorts of the first. No address, a size of 8
-  for one address and a lease of 0 return E_INVALIDARG, and a NULL
-  handle pointer E_POINTER.
+  first's handle. GetCaps then counts two registered ports, and still
+  two after one DeregisterPorts of the first. Each set held one
+  address, so whether it counts sets or ports isn't settled. No
+  address, a size of 8 for one address and a lease of 0 return
+  E_INVALIDARG, and a NULL handle pointer E_POINTER.
 - **Other calls.** GetRegisteredAddresses with NULL buffers and no
   GetCaps before it returns 8015F0C0h. ExtendRegisteredPortsLease with
   a lease of 0 returns S_OK. QueryAddress with NULL addresses returns
@@ -301,4 +304,4 @@ imports.
   (80004005h) for another event; SetAlertIOCompletionPort with a
   made-up handle then returns E_FAIL too, and the event isn't set.
   After Close, Initialize returns S_OK and GetCaps counts no
-  registered set.
+  registered port.
