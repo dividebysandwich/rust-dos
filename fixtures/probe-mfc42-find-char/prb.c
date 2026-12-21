@@ -83,6 +83,7 @@ void start(void) {
   int (__cdecl *page)(int);
   char pair[]={0x81,0x5c,'b',0x5c,0};
   char accent[]={'x',0xe9,'x',0};
+  char suffix[]={'x',0x81,0};
   mfc=LoadLibraryA("MFC42.DLL");
   if (!mfc || !GetModuleFileNameA(mfc,path,MAX_PATH)) ExitProcess(1);
   file=CreateFileA("C:\\PRB.TXT",GENERIC_WRITE,0,NULL,CREATE_NEW,0,NULL);
@@ -108,6 +109,8 @@ void start(void) {
   check("lead",pair,(char)0x81);
   check("after pair",pair,'b');
   check("double end",pair,0);
+  check("suffix lead",suffix,(char)0x81);
+  check("suffix end",suffix,0);
   line("done");
   CloseHandle(file);
   ExitProcess(0);

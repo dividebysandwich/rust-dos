@@ -13,7 +13,9 @@ matches the terminator of a nonempty string. Last error stays 4242.
 With code page 932, bytes 81 5C form one double-byte character.
 Searching 81 5C 62 5C for 5C now gives 3 rather than the single-byte
 result of 1. Neither byte in the pair matches separately. The offset
-of the following b is 2 and the terminator is at 4.
+of the following b is 2 and the terminator is at 4. With 78 81 00,
+the last lead byte has no trail byte. Both runtimes return -1
+when looking for either 81 or NUL in that string.
 
 ## Empty strings
 

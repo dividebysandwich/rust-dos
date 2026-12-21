@@ -25,7 +25,7 @@ def main():
     actual = transcript(fixed / "overlay-C" / "PRB.TXT")
     game = transcript(Path(__file__).with_name("results-421.txt"))
     system = transcript(Path(__file__).with_name("results-win98se.txt"))
-    if len(game) != 20 or len(system) != len(game):
+    if len(game) != 22 or len(system) != len(game):
         raise SystemExit("Incomplete native transcript")
     # The built-in library models the Windows 98 SE system version.
     if actual != system:

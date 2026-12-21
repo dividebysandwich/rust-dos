@@ -1957,8 +1957,14 @@ fn string_find_char(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if get(cpu, data.wrapping_sub(8)) == 0 {
         return Some(u32::MAX);
     }
-    let found = msvcrt::mbschr(cpu, &[data, args[0] & 0xff])?;
-    Some(if found == 0 { u32::MAX } else { found - data })
+    let needle = args[0] & 0xff;
+    let found = msvcrt::mbschr(cpu, &[data, needle])?;
+    // The CRT helper stops before a trailing lead byte. Both MFC
+    // versions reject that position when looking for NUL.
+    if found == 0 || (needle == 0 && cpu.bus.guest_read_8(found) != 0) {
+        return Some(u32::MAX);
+    }
+    Some(found - data)
 }
 
 fn string_find(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {

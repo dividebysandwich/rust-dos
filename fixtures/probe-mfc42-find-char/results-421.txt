@@ -18,4 +18,6 @@ double offset=3 last=4242 same=1
 lead offset=-1 last=4242 same=1
 after pair offset=2 last=4242 same=1
 double end offset=4 last=4242 same=1
+suffix lead offset=-1 last=4242 same=1
+suffix end offset=-1 last=4242 same=1
 done
