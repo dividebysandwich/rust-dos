@@ -542,13 +542,13 @@ pub const FILL_POINT: u32 = 1;
 pub const FILL_WIREFRAME: u32 = 2;
 pub const SHADE_FLAT: u32 = 1;
 
-/// With texture perspective disabled on the Voodoo3, Device3 cuts
-/// at the viewport before interpolating affinely. Device1 execute
-/// buffers keep the original guard band (the execute128 strip).
+/// With texture perspective disabled the Voodoo3 driver clips
+/// before affine interpolation. Already transformed vertices in
+/// vertex and execute buffers keep the guard band instead.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Affine {
     Viewport,
-    GuardBand,
+    Buffered,
 }
 
 /// What the pipeline does with vertices and primitives: the device's
@@ -1578,7 +1578,12 @@ fn clip_planes(setup: &Setup, tl: bool) -> Planes {
     // With affine sampling the cut itself matters: stretching
     // from the original off-screen vertex and then scissoring
     // misses the perspective correction at the viewport edge.
-    if setup.affine == Some(Affine::Viewport) && setup.clip {
+    let viewport = match setup.affine {
+        Some(Affine::Viewport) => true,
+        Some(Affine::Buffered) => !tl,
+        None => false,
+    };
+    if viewport && setup.clip {
         let m = &setup.view_map;
         band[0] = band[0].max(m.ox + m.bounds[0] * m.sx);
         band[1] = band[1].max(m.oy - m.bounds[3] * m.sy);
@@ -2958,7 +2963,7 @@ mod tests {
         check(cut.expect("triangle cut on the viewport edge"));
 
         let setup = Setup {
-            affine: Some(Affine::GuardBand),
+            affine: Some(Affine::Buffered),
             ..setup
         };
         let mut r = Recorder::default();

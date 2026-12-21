@@ -117,6 +117,13 @@ static HRESULT projected(IDirect3DDevice3 *d, int cut)
 
 /* Exercise the same strip via an execute buffer on this HAL, as
    Stratosphere does for its textured XYZRHW draws. */
+static DWORD blend = D3DTBLEND_DECAL;
+static int inset;
+static int axis;
+static int route;
+static int wdepth;
+static IDirect3D3 *api;
+
 static HRESULT execute(struct target *t, const D3DTLVERTEX *v, DWORD p)
 {
     static const GUID iid_device = {0x64108800, 0x957d, 0x11d0,
@@ -154,12 +161,29 @@ static HRESULT execute(struct target *t, const D3DTLVERTEX *v, DWORD p)
     s->copy.bSize = sizeof s->pv;
     s->copy.wCount = 1;
     s->pv.dwFlags = D3DPROCESSVERTICES_COPY;
+    if (route == 5) {
+        /* Use the same projection as projected128. The execute buffer
+           transforms lit vertices before drawing them. */
+        D3DLVERTEX *point = (D3DLVERTEX *)s->vertices;
+        s->pv.dwFlags = D3DPROCESSVERTICES_TRANSFORM;
+        for (i = 0; i < 4; ++i) {
+            float z = (i & 1) ? 1.0f : 4.0f;
+            point[i].x = (i & 1) ? 3.0f : -z;
+            point[i].y = (i & 2) ? -z : z;
+            point[i].z = z;
+            point[i].dwReserved = 0;
+            point[i].color = 0xffffffff;
+            point[i].specular = 0xff000000;
+            point[i].tu = (float)(i & 1);
+            point[i].tv = 0.25f;
+        }
+    }
     s->pv.dwCount = 4;
     s->state.bOpcode = D3DOP_STATERENDER;
     s->state.bSize = sizeof s->rs[0];
     s->state.wCount = 2;
     s->rs[0].drstRenderStateType = D3DRENDERSTATE_TEXTUREMAPBLEND;
-    s->rs[0].dwArg[0] = D3DTBLEND_DECAL;
+    s->rs[0].dwArg[0] = blend;
     s->rs[1].drstRenderStateType = D3DRENDERSTATE_TEXTUREPERSPECTIVE;
     s->rs[1].dwArg[0] = p;
     s->triangles.bOpcode = D3DOP_TRIANGLE;
@@ -224,6 +248,16 @@ static void quad(struct target *t, float left, float right, int kind)
             v[i].sz = 0.25f;
         }
     }
+    if (inset) {
+        r.x1 = 8; r.y1 = 8; r.x2 = 56; r.y2 = 56;
+        for (i = 0; i < 4; ++i) {
+            int side = i & (axis ? 2 : 1);
+            v[i].sx = (i & 1) ? 64.0f : 0.0f;
+            v[i].sy = (i & 2) ? 64.0f : 0.0f;
+            v[i].tu = side ? 1.0f : 0.0f;
+            v[i].rhw = side ? right : left;
+        }
+    }
     hr = IDirect3DViewport3_Clear2(t->viewport, 1, &r,
                                    D3DCLEAR_TARGET | D3DCLEAR_ZBUFFER,
                                    0xFF808080, 1.0f, 0);
@@ -235,6 +269,35 @@ static void quad(struct target *t, float left, float right, int kind)
     if (SUCCEEDED(hr)) {
         if (kind >= 12 && kind <= 15)
             hr = execute(t, v, kind & 1);
+        else if (route == 4) {
+            IDirect3DVertexBuffer *vb = NULL;
+            D3DVERTEXBUFFERDESC desc;
+            D3DTLVERTEX *ptr;
+            zero(&desc, sizeof desc);
+            desc.dwSize = sizeof desc;
+            desc.dwCaps = D3DVBCAPS_SYSTEMMEMORY;
+            desc.dwFVF = D3DFVF_TLVERTEX;
+            desc.dwNumVertices = 4;
+            hr = IDirect3D3_CreateVertexBuffer(api, &desc, &vb, 0, NULL);
+            if (SUCCEEDED(hr)) {
+                hr = IDirect3DVertexBuffer_Lock(vb, DDLOCK_WAIT,
+                                               (void **)&ptr, NULL);
+                if (SUCCEEDED(hr)) {
+                    for (i = 0; i < 4; ++i) ptr[i] = v[i];
+                    hr = IDirect3DVertexBuffer_Unlock(vb);
+                }
+                if (SUCCEEDED(hr))
+                    hr = IDirect3DDevice3_DrawPrimitiveVB(t->device,
+                        D3DPT_TRIANGLESTRIP, vb, 0, 4, 0);
+                IDirect3DVertexBuffer_Release(vb);
+            }
+        } else if (route == 2) {
+            WORD order[4] = {0, 1, 2, 3};
+            hr = IDirect3DDevice3_DrawIndexedPrimitive(t->device,
+                D3DPT_TRIANGLESTRIP, D3DFVF_TLVERTEX, v, 4, order, 4, 0);
+        } else if (route == 3)
+            hr = IDirect3DDevice3_DrawPrimitive(t->device,
+                D3DPT_TRIANGLESTRIP, D3DFVF_TLVERTEX, v, 4, D3DDP_DONOTCLIP);
         else if (kind == 7 || kind == 8)
             hr = projected(t->device, kind == 8);
         else
@@ -244,7 +307,7 @@ static void quad(struct target *t, float left, float right, int kind)
             /* The farther solid-red band must not replace the first. */
             for (i = 0; i < 4; ++i) {
                 v[i].sz = 0.75f;
-                v[i].rhw = 1.0f;
+                v[i].rhw = wdepth ? 0.625f : 1.0f;
                 v[i].tu = 0.25f;
             }
             hr = IDirect3DDevice3_DrawPrimitive(t->device,
@@ -403,6 +466,82 @@ static void texture(IDirectDraw4 *dd, struct target *t)
                 d, D3DRENDERSTATE_TEXTUREMAPBLEND, D3DTBLEND_MODULATE);
         }
     }
+    for (inset = 0; inset <= 1; ++inset) {
+        int b;
+        if (inset) {
+            D3DVIEWPORT2 vp;
+            zero(&vp, sizeof vp);
+            vp.dwSize = sizeof vp;
+            vp.dwX = vp.dwY = 8;
+            vp.dwWidth = vp.dwHeight = 48;
+            vp.dvClipX = -1; vp.dvClipY = 1;
+            vp.dvClipWidth = vp.dvClipHeight = 2;
+            vp.dvMaxZ = 1;
+            hr = IDirect3DViewport3_SetViewport2(t->viewport, &vp);
+            if (FAILED(hr)) goto end;
+            hr = IDirect3DDevice3_SetCurrentViewport(d, t->viewport);
+            if (FAILED(hr)) goto end;
+        }
+        IDirect3DDevice3_SetRenderState(d, D3DRENDERSTATE_TEXTUREMAG, D3DFILTER_NEAREST);
+        IDirect3DDevice3_SetRenderState(d, D3DRENDERSTATE_TEXTUREMIN, D3DFILTER_NEAREST);
+        for (p = 0; p < 2; ++p) {
+            out += wsprintfA(out, "linear=0 persp=%d 00000000\r\n", p);
+            if (!inset) {
+                hr = IDirect3DDevice3_SetRenderState(
+                    d, D3DRENDERSTATE_TEXTUREMAPBLEND, D3DTBLEND_MODULATE);
+                if (FAILED(hr)) goto end;
+                hr = IDirect3DDevice3_SetRenderState(
+                    d, D3DRENDERSTATE_TEXTUREPERSPECTIVE, p);
+                if (FAILED(hr)) goto end;
+                route = 0;
+                hr = IDirect3DDevice3_SetRenderState(
+                    d, D3DRENDERSTATE_ZENABLE, D3DZB_USEW);
+                if (FAILED(hr)) goto end;
+                wdepth = 1;
+                out += wsprintfA(out, "  depthW ");
+                quad(t, 0.25f, 1, 2);
+                wdepth = 0;
+                hr = IDirect3DDevice3_SetRenderState(
+                    d, D3DRENDERSTATE_ZENABLE, D3DZB_TRUE);
+                if (FAILED(hr)) goto end;
+                hr = IDirect3DDevice3_SetRenderState(
+                    d, D3DRENDERSTATE_FOGTABLEMODE, D3DFOG_LINEAR);
+                if (FAILED(hr)) goto end;
+                IDirect3DDevice3_SetRenderState(
+                    d, D3DRENDERSTATE_FOGSTART, 0x3fa00000); /* 1.25 */
+                IDirect3DDevice3_SetRenderState(
+                    d, D3DRENDERSTATE_FOGEND, 0x40000000); /* 2 */
+                IDirect3DDevice3_SetRenderState(
+                    d, D3DRENDERSTATE_FOGENABLE, TRUE);
+                out += wsprintfA(out, "  tableFog ");
+                quad(t, 0.25f, 1, 0);
+                IDirect3DDevice3_SetRenderState(
+                    d, D3DRENDERSTATE_FOGENABLE, FALSE);
+                IDirect3DDevice3_SetRenderState(
+                    d, D3DRENDERSTATE_FOGTABLEMODE, D3DFOG_NONE);
+            }
+            for (b = 0; b < 2; ++b) {
+                blend = b ? D3DTBLEND_MODULATE : D3DTBLEND_DECAL;
+                for (axis = 0; axis <= inset; ++axis) {
+                    for (route = 0; route <= (inset ? 4 : 5); ++route) {
+                        hr = IDirect3DDevice3_SetRenderState(
+                            d, D3DRENDERSTATE_TEXTUREMAPBLEND, blend);
+                        if (FAILED(hr)) goto end;
+                        hr = IDirect3DDevice3_SetRenderState(
+                            d, D3DRENDERSTATE_TEXTUREPERSPECTIVE, p);
+                        if (FAILED(hr)) goto end;
+                        out += wsprintfA(out, "  %s%s%s ",
+                            inset ? (axis ? "insetY" : "insetX") : "wide",
+                            b ? "Mod" : "Dec",
+                            route == 0 ? "Draw" : route == 1 ? "Exec" :
+                            route == 2 ? "Indexed" : route == 3 ? "NoClip" :
+                            route == 4 ? "VB" : "Transform");
+                        quad(t, 1, 4, (route == 1 || route == 5) ? 14 + p : 5);
+                    }
+                }
+            }
+        }
+    }
     IDirect3DDevice3_SetTexture(d, 0, NULL);
 end:
     if (tex) IDirect3DTexture2_Release(tex);
@@ -462,6 +601,7 @@ static void device(IDirectDraw4 *dd, IDirect3D3 *d3d, const GUID *guid,
     vp.dvMaxZ = 1.0f;
     IDirect3DViewport3_SetViewport2(t.viewport, &vp);
     IDirect3DDevice3_SetCurrentViewport(t.device, t.viewport);
+    api = d3d;
     texture(dd, &t);
 done:
     if (t.device)

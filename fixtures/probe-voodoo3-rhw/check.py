@@ -112,7 +112,7 @@ RHW.EXE
                     raise SystemExit("Quiet requested")
                 time.sleep(0.25)
         else:
-            run.stop_at_time(server, 25000, server.now()[1])
+            run.stop_at_time(server, 45000, server.now()[1])
         backend = server.ask("GET", "/api/stats")["voodoo_renderer"]
         triangles = server.ask("GET", "/api/status")["video"]["voodoo"]["triangles"]
         print(backend, triangles, "triangles")

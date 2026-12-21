@@ -6,7 +6,7 @@ This probe uses a Direct3D HAL on Windows 98 SE with DirectX 6.1 and the
 driver and emulated board, not a measurement of a physical board.
 
 From the x86 Visual Studio developer prompt, build with `build.cmd`.
-The release tested here had XXH3-128 `576e9bab673726f570fc726cb1d5f49c`.
+The release tested here had XXH3-128 `12482fdc5a21bce0016f0e6759f3e9a9`.
 Use a fresh private copy of that installed system, with the working
 Direct3D HAL. From the repository root:
 
@@ -74,8 +74,7 @@ filtering also mixes neighboring columns.
 - `execute128` submits the same strip as `right128` via a Direct3D 1
   execute buffer. With perspective off the driver samples 32 and 96,
   keeping the original extent. With perspective on, both interfaces
-  agree. This difference is why the extra viewport cut is limited
-  to Device3 draws.
+  agree. The controls below separate the submission and blend modes.
 - For the affine point check, `diffuseBound` selects diffuse color
   from argument 1 and diffuse alpha from argument 2, with the texture
   in both unused inputs. `diffuseUnbound` unbinds that texture. Both
@@ -95,3 +94,35 @@ filtering also mixes neighboring columns.
   these samples are 993f and d93f for either perspective setting.
   This accounts for a one-step green difference at these fractional
   positions in `left64`, `right128` and `projected128` too.
+
+## Submission and viewport controls
+
+The final point-filter series pairs DECAL (`Dec`) with MODULATE
+(`Mod`) on the same geometry. In each pair both blends agree. The
+`wide` strip extends to x=128 in the 64 by 64 target. The `insetX` and
+`insetY` strips cover the target with a gradient in the named direction,
+but the viewport starts at (8, 8) and measures 48 by 48. Both axes thus
+cross both viewport edges. Read the texture columns at 16 and 48:
+
+| Submission with perspective off | wide | inset X and Y |
+| --- | --- | --- |
+| Device3 DrawPrimitive or DrawIndexedPrimitive | 51, 153 | 118, 221 |
+| Device3 DrawPrimitive with DONOTCLIP or DrawPrimitiveVB | 32, 96 | 64, 192 |
+| Device1 execute buffer with COPY | 32, 96 | 64, 192 |
+| Device1 execute buffer with TRANSFORM | 51, 153 | untested |
+
+Only TRANSFORM uses lit XYZ vertices here, with the projection of
+`projected128`. The others supply screen coordinates. The results
+distinguish clipping at these viewport edges from keeping the strip's
+original extent. They do not measure the outer limit of the guard band
+or test TRANSFORMLIGHT. The code keeps the existing guard-band limits
+and uses the same clipping rule for transformed XYZ positions regardless
+of how their colors were computed.
+
+`depthW` draws a strip with RHW from 0.25 to 1, then another at 0.625
+that has a higher Z throughout. With W buffering, the second strip
+wins on the left (401f) and the first on the right (d01f off, db1f on).
+`tableFog` uses that first RHW gradient with linear blue fog from 1.25
+to 2. The left sample is blue (001f), the right partly fogged (c81f
+off, d2ff on). The two sides distinguish varying card W from a
+constant W of one even when the texture itself is sampled affinely.

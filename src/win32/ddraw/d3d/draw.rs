@@ -338,7 +338,7 @@ fn setup_of(
             && super::hal::voodoo::affine_texture(d)
         {
             match version {
-                1 => Some(pipeline::Affine::GuardBand),
+                1 => Some(pipeline::Affine::Buffered),
                 3 => Some(pipeline::Affine::Viewport),
                 _ => None,
             }
@@ -610,6 +610,7 @@ pub fn draw_blended(
 /// nothing to work out for a triangle that needs no cutting. The
 /// others, and every draw of vertices to transform, are read and drawn
 /// by `draw`'s path.
+#[allow(clippy::too_many_arguments)]
 fn draw_from(
     cpu: &mut Cpu,
     id: u32,
@@ -618,6 +619,7 @@ fn draw_from(
     kind: u32,
     from: &Source,
     flags: u32,
+    buffered: bool,
 ) -> Result<(), u32> {
     vertices_there(cpu, from.at, layout, from.count)?;
     if let Some((at, count)) = from.indices {
@@ -638,6 +640,9 @@ fn draw_from(
     let Some(mut setup) = setup(cpu, Pass::Draw, id, version, layout, flags) else {
         return Err(DDERR_INVALIDPARAMS);
     };
+    if buffered && setup.affine.is_some() {
+        setup.affine = Some(pipeline::Affine::Buffered);
+    }
     let drawn = {
         let _profile = crate::profile::zone(crate::profile::Zone::D3dDraw);
         super::device::lend(cpu, id, |cpu, d| {
@@ -813,6 +818,9 @@ fn draw_clipped(
     };
     if blend.is_some() {
         setup.blend = blend;
+    }
+    if clip.is_some() && setup.affine.is_some() {
+        setup.affine = Some(pipeline::Affine::Buffered);
     }
     let vertices = Range::Read(vertices);
     draw_set_up(cpu, id, &mut setup, layout, vertices, clip.map(Clip::D3d7), prims, flags);
@@ -1028,7 +1036,7 @@ pub fn draw_primitive(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         indices: None,
     };
     let version = version(vtable);
-    hr!(draw_from(cpu, id, version, &layout, kind, &from, flags));
+    hr!(draw_from(cpu, id, version, &layout, kind, &from, flags, false));
     Some(D3D_OK)
 }
 
@@ -1049,7 +1057,7 @@ pub fn draw_indexed_primitive(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         indices: Some((indices, icount)),
     };
     let version = version(vtable);
-    hr!(draw_from(cpu, id, version, &layout, kind, &from, flags));
+    hr!(draw_from(cpu, id, version, &layout, kind, &from, flags, false));
     Some(D3D_OK)
 }
 
@@ -1194,7 +1202,7 @@ fn draw_buffer(
             .is_some_and(|kept| kept.iter().any(Option::is_some));
     if !kept {
         let from = Source { at, count, indices };
-        return draw_from(cpu, id, version, &layout, kind, &from, flags);
+        return draw_from(cpu, id, version, &layout, kind, &from, flags, true);
     }
     // The transformed vertices, clipped at their clip coordinates
     // where ProcessVertices kept them.
