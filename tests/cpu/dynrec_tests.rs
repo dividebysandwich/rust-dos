@@ -5691,13 +5691,14 @@ fn fpu_square_roots_run_as_their_handlers() {
     });
     assert_ne!(b.cpu.ebx(), 0);
     if AVAILABLE && cfg!(target_arch = "x86_64") {
-        // FXAM alone runs as its handler, as in a loop of it alone.
-        let (_, _, fxam) = fpu_loop(|a| {
-            a.fld(dword_ptr(esi))?;
-            a.fxam()?;
-            a.fstp(st0)
-        });
-        assert_eq!(untranslated(&stats), untranslated(&fxam), "handlers ran them: {:?}", stats);
+        // FXAM alone may run as its handler. (Counted by mnemonic: how
+        // many blocks hold an instruction depends on where the timer's
+        // deadlines start them, and a block that starts inside another
+        // stops where the next one starts.)
+        use iced_x86::Mnemonic::{Add, Fchs, Fild, Fld, Fmul, Fnstsw, Fsqrt, Fst, Fstp};
+        for m in [Fld, Fsqrt, Fnstsw, Add, Fst, Fchs, Fstp, Fild, Fmul] {
+            assert_eq!(handled(&b, m), 0, "{m:?} ran as its handler: {stats:?}");
+        }
     }
 }
 
