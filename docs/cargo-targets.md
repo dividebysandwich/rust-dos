@@ -386,13 +386,17 @@ already show: no program holds a build back by its name.
    kills), or if the machine starts thrashing. On Windows, paging while
    two or more builds compile or link the rust-dos crate at once is what
    step 5 allows for, and doesn't count. Start no build beside another
-   until all the running ones have ended: if you have the turn, keep it
-   until then, and go back to step 2. From then on, plan for one and a
-   half times the peaks used so far, measured ones included, and raise
-   them again for each new problem. One problem raises them once,
-   however many checks see it. Record the raise and its problem with the
-   token or the coordinator, so that all later checks use it. A peak
-   measured after that replaces the raised one for its kind of build.
+   until all the running ones have ended. If you have the turn, keep it
+   until then and go back to step 2. Raise the affected build kinds'
+   planned peaks by half, including measured peaks. Identify a build
+   kind by command, profile, features and jobs. If a single build
+   exceeded its own peak, raise the estimate for that kind. If the
+   system ran out of memory or thrashed and the cause is uncertain,
+   raise the estimates for the build kinds that were running then.
+   Keep the existing estimates for other kinds. One problem raises
+   them once, however many checks see it. Record the cause and affected
+   estimates with the token or coordinator. A later representative
+   measurement replaces the raised estimate for its kind of build.
 
 For example, a running `-j 2` build that uses 5 GB of private RAM and
 7 GB of private commit can still take 7 GB of RAM. A second `-j 2`
