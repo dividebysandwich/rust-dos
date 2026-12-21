@@ -154,9 +154,8 @@ the same values from the same inputs.
    The software renderer is the definition, the test reference and the
    fallback. It is several times slower than a GPU, and too slow for
    some games at their usual resolutions. No feature of the card is held
-   back or bent to make it faster. Within the card as defined, its own
-   speed matters as much as the OpenGL renderer's. Every run with
-   `--deterministic` draws with it, unless the environment sets
+   back or bent to make it faster. Its speed is still important. Every
+   run with `--deterministic` draws with it, unless the environment sets
    `RUST_DOS_TOADFORCE_GL_DETERMINISTIC=1`: the deterministic
    comparisons of pull requests whose program runs on the ToadForce,
    the regression checks that include one (`docs/comparing-builds.md`)
