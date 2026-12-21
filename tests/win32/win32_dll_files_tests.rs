@@ -3595,24 +3595,31 @@ fn expect_value(
 
 /// DPNHPAST.DLL, DirectPlay 8's NAT helper, does what the real one does
 /// on Windows 98 SE with DirectX 9.0c on a machine whose network finds no
-/// NAT server (fixtures/probe-dpnh-win98): its functions pop their
-/// arguments; DllRegisterServer and DllUnregisterServer write and delete
-/// its class and ProgIDs, and the second DllUnregisterServer fails with
-/// E_FAIL; DirectPlayNATHelpCreate and its class factory make its object
-/// for its interfaces alone; the object initializes once, gives caps with
-/// no server and leaves the out pointer of a QueryInterface it fails
-/// alone; DllGetClassObject gives no factory of the other helper's class;
-/// and COM makes the object through the file while the class is
-/// registered, and not after DllUnregisterServer.
+/// NAT server (fixtures/probe-dpnh-win98): COM makes its object through
+/// the file as DirectX's setup left it registered, before any
+/// DllRegisterServer; its functions pop their arguments;
+/// DllRegisterServer and DllUnregisterServer write and delete its class
+/// and ProgIDs, and the second DllUnregisterServer fails with E_FAIL;
+/// DirectPlayNATHelpCreate and its class factory make its object for its
+/// interfaces alone, and DllCanUnloadNow gives S_FALSE while one lives;
+/// the object checks DPNHCAPS' size before whether it is initialized,
+/// initializes once, gives caps with no server, fails QueryAddress with
+/// no addresses with E_POINTER and leaves the out pointer of a
+/// QueryInterface it fails alone; DllGetClassObject gives no factory of
+/// the other helper's class; COM makes no object after
+/// DllUnregisterServer; and DPNET's DirectPlay8Create and
+/// DllGetClassObject make no NAT helper object or factory, as they did
+/// before the helpers were there.
 #[test]
 fn the_nat_helper_does_what_the_real_one_does() {
     const E_NOINTERFACE: u32 = 0x8000_4002;
     const E_FAIL: u32 = 0x8000_4005;
+    const E_POINTER: u32 = 0x8000_4003;
+    const E_INVALIDARG: u32 = 0x8007_0057;
     const CLASS_E_CLASSNOTAVAILABLE: u32 = 0x8004_0111;
     const REGDB_E_CLASSNOTREG: u32 = 0x8004_0154;
     const DPNHERR_ALREADYINITIALIZED: u32 = 0x8015_F010;
     const DPNHERR_NOTINITIALIZED: u32 = 0x8015_F070;
-    const DPNHERR_SERVERNOTAVAILABLE: u32 = 0x8015_F0A0;
     const HKEY_CLASSES_ROOT: u32 = 0x8000_0000;
     const ERROR_FILE_NOT_FOUND: u32 = 2;
     // The data: names, GUIDs, then the functions' addresses and outputs.
@@ -3676,6 +3683,7 @@ fn the_nat_helper_does_what_the_real_one_does() {
         ("KERNEL32.DLL", KERNEL32),
         ("ADVAPI32.DLL", &["RegOpenKeyA", "RegCloseKey"]),
         ("OLE32.DLL", &["CoInitialize", "CoCreateInstance"]),
+        ("DPNET.DLL", &["DirectPlay8Create", "DllGetClassObject"]),
     ];
     let probe = program(imports, &data, |a, l| {
         let at = |offset: u32| l.at(offset);
@@ -3696,6 +3704,13 @@ fn the_nat_helper_does_what_the_real_one_does() {
             a.je(fail)?;
             a.mov(dword_ptr(at(FUNCTIONS + 4 * i) as u64), eax)?;
         }
+        // Registered as DirectX's setup leaves it, before any
+        // DllRegisterServer: COM makes the object through the file.
+        call(a, l.import("CoInitialize"), &[0])?;
+        let co_create = [at(clsid_past), 0, 1, at(iid_nat), at(OBJECT)];
+        call(a, l.import("CoCreateInstance"), &co_create)?;
+        expect_eax(a, fail, 7, 0)?;
+        call_method(a, fail, 8, (at(OBJECT), 2), &[], 0)?;
         // Registration.
         call_at(a, fail, 10, at(register), &[], 0)?;
         let open = [HKEY_CLASSES_ROOT, at(0x20), at(KEY)];
@@ -3708,8 +3723,6 @@ fn the_nat_helper_does_what_the_real_one_does() {
         expect_eax(a, fail, 13, ERROR_FILE_NOT_FOUND)?;
         call_at(a, fail, 14, at(unregister), &[], E_FAIL)?;
         // COM finds no registered class now.
-        call(a, l.import("CoInitialize"), &[0])?;
-        let co_create = [at(clsid_past), 0, 1, at(iid_nat), at(OBJECT)];
         call(a, l.import("CoCreateInstance"), &co_create)?;
         expect_eax(a, fail, 15, REGDB_E_CLASSNOTREG)?;
         call_at(a, fail, 16, at(register), &[], 0)?;
@@ -3730,9 +3743,14 @@ fn the_nat_helper_does_what_the_real_one_does() {
         )?;
         expect_value(a, fail, 22, at(OBJECT), 0)?;
         call_at(a, fail, 23, at(create), &[at(iid_nat), at(OBJECT)], 0)?;
-        // The object.
+        // DllCanUnloadNow gives S_FALSE while an object lives.
+        call_at(a, fail, 48, at(can_unload), &[], 1)?;
+        // The object. GetCaps checks DPNHCAPS' size, 20, before whether
+        // the object is initialized.
         let caps = [at(CAPS), 0];
-        call_method(a, fail, 24, (at(OBJECT), 5), &caps, DPNHERR_NOTINITIALIZED)?;
+        call_method(a, fail, 24, (at(OBJECT), 5), &caps, E_INVALIDARG)?;
+        a.mov(dword_ptr(at(CAPS) as u64), 20)?;
+        call_method(a, fail, 49, (at(OBJECT), 5), &caps, DPNHERR_NOTINITIALIZED)?;
         call_method(a, fail, 25, (at(OBJECT), 3), &[0], 0)?;
         call_method(
             a,
@@ -3742,20 +3760,13 @@ fn the_nat_helper_does_what_the_real_one_does() {
             &[0],
             DPNHERR_ALREADYINITIALIZED,
         )?;
-        a.mov(dword_ptr(at(CAPS) as u64), 20)?;
         call_method(a, fail, 27, (at(OBJECT), 5), &[at(CAPS), 1], 0)?;
         expect_value(a, fail, 28, at(CAPS + 4), 0)?;
         expect_value(a, fail, 29, at(CAPS + 12), 0xFFFF_FFFF)?;
         expect_value(a, fail, 30, at(CAPS + 16), 25_000)?;
+        // QueryAddress with no addresses.
         let query = [0, 0, 0, 0, 0];
-        call_method(
-            a,
-            fail,
-            31,
-            (at(OBJECT), 9),
-            &query,
-            DPNHERR_SERVERNOTAVAILABLE,
-        )?;
+        call_method(a, fail, 31, (at(OBJECT), 9), &query, E_POINTER)?;
         a.mov(dword_ptr(at(OTHER) as u64), 1)?;
         let qi = [at(null), at(OTHER)];
         call_method(a, fail, 32, (at(OBJECT), 0), &qi, E_NOINTERFACE)?;
@@ -3782,6 +3793,18 @@ fn the_nat_helper_does_what_the_real_one_does() {
             CLASS_E_CLASSNOTAVAILABLE,
         )?;
         expect_value(a, fail, 44, at(FACTORY), 0)?;
+        // DPNET's own entry points make no NAT helper object and give no
+        // factory of a helper's class, as before the helpers were there:
+        // DirectPlay8Create fails with DPNERR_INVALIDPARAM (E_INVALIDARG)
+        // for an IID of no class of DPNET's.
+        let dp8 = [at(iid_nat), at(OBJECT), 0];
+        call(a, l.import("DirectPlay8Create"), &dp8)?;
+        expect_eax(a, fail, 45, E_INVALIDARG)?;
+        call(a, l.import("DllGetClassObject"), &own)?;
+        expect_eax(a, fail, 46, CLASS_E_CLASSNOTAVAILABLE)?;
+        let no_out = [at(clsid_past), at(iid_factory), 0];
+        call(a, l.import("DllGetClassObject"), &no_out)?;
+        expect_eax(a, fail, 47, E_POINTER)?;
         a.xor(ebx, ebx)?;
         a.set_label(&mut fail)?;
         a.mov(eax, ebx)?;

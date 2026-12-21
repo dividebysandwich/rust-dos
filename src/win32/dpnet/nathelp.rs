@@ -4,22 +4,27 @@
 //! first, and their object, IDirectPlayNATHelp, on a machine whose
 //! network finds no NAT server, as the built-in WinSock's (wsock32.rs)
 //! never does. Each does what the real one does on Windows 98 SE with
-//! DirectX 9.0c in 86Box, with no network card
-//! (fixtures/probe-dpnh-win98); the two helpers do the same but for
-//! their names and registry keys.
+//! DirectX 9.0c in 86Box, with no network card, in the calls
+//! fixtures/probe-dpnh-win98 makes (its README lists them); the two
+//! helpers do the same but for their names and registry keys.
 //!
-//! - DllRegisterServer writes the helper's class under HKCR\CLSID, its
+//! - DirectX 8.1's and 9.0c's setups register both helpers, and the
+//!   registry of a fresh installation with that DirectX has them (`seed`).
+//!   DllRegisterServer writes the helper's class under HKCR\CLSID, its
 //!   two ProgIDs and its key under HKLM\Software\Microsoft\
 //!   DirectPlayNATHelp, and returns S_OK, also when they are there.
 //!   DllUnregisterServer deletes all but the last key, which it leaves
 //!   empty, and returns S_OK; E_FAIL when the class's key isn't there.
-//! - DllCanUnloadNow returns S_OK, also while a class factory or an
-//!   object is alive.
+//! - DllCanUnloadNow returns S_FALSE while an object of the helper lives,
+//!   S_OK otherwise, also while a class factory lives or is locked.
 //! - DllGetClassObject gives OLE32's class factory of the helper's own
 //!   class (`ole32::new_factory`), for IClassFactory and IUnknown; for
 //!   another interface E_NOINTERFACE, and for another class, the other
 //!   helper's included, CLASS_E_CLASSNOTAVAILABLE, with NULL stored.
-//!   The factory's CreateInstance makes the object.
+//!   The factory's CreateInstance makes the object, and refuses an outer
+//!   object with CLASS_E_NOAGGREGATION; its LockServer gives
+//!   CO_E_NOTINITIALIZED in a thread without COM, S_OK in one with it
+//!   (ole32.rs).
 //! - DirectPlayNATHelpCreate makes the object for IUnknown and the two
 //!   interfaces whose IIDs the real DLLs hold,
 //!   {154940B6-2278-4A2F-9101-9BA9F431F603} and {154940B7-...}, and
@@ -29,7 +34,17 @@
 //! The registry gives the helpers to COM by their files, as Windows does
 //! (`is_nat_class`), so CoCreateInstance of a helper's class loads its
 //! file and calls its DllGetClassObject; with the class unregistered it
-//! fails, as on Windows.
+//! fails, as on Windows. A file of a helper's name that the drive's
+//! system directory has, as a game's DirectX setup puts the real ones
+//! there, is the one that loads (dll_files.rs).
+//!
+//! Where the probe didn't look, the object makes a choice that no
+//! evidence backs yet (#4826): the order of the checks when two arguments
+//! are bad, flags of dpnathlp.h the probe never passed,
+//! SetAlertIOCompletionPort with no alert event set, whether Close drops
+//! the alert, QueryAddress before a GetCaps with
+//! DPNHGETCAPS_UPDATESERVERSTATUS, GetRegisteredAddresses with NULL
+//! buffers after one, and DllUnregisterServer of a partial registration.
 
 use super::{Class, DPN_OK, object, object_of};
 use crate::cpu::Cpu;
@@ -137,14 +152,36 @@ fn root(registry: &mut Registry, hkey: u32) -> Option<u32> {
 
 /// DllRegisterServer: the helper's class and its DirectPlayNATHelp key.
 pub fn register(cpu: &mut Cpu, helper: Helper) -> u32 {
+    if write_registration(registry::get(cpu), helper) {
+        com::S_OK
+    } else {
+        E_UNEXPECTED
+    }
+}
+
+/// The registration DirectX 8.1's and 9.0c's setups leave, which
+/// Windows 98 SE has with either (fixtures/probe-dpnh-win98, "[registry
+/// before]"): both helpers' classes and ProgIDs, and their keys under
+/// DirectPlayNATHelp, DPNHUPnP's first, as RegEnumKeyEx gives them there.
+/// For the registry of a fresh installation whose DirectX has the
+/// helpers (`registry::Registry::seeded`). A save state keeps its own
+/// registry, so one made before the seed has no registration (#4826).
+pub fn seed(registry: &mut Registry) {
+    for helper in [Helper::Upnp, Helper::Past] {
+        write_registration(registry, helper);
+    }
+}
+
+/// Write what DllRegisterServer of `helper` writes; false when the
+/// registry has no root key for it.
+fn write_registration(registry: &mut Registry, helper: Helper) -> bool {
     let (name, progid, key_name, priority, flags, subkeys) = helper.names();
     let clsid = helper.clsid().to_string();
-    let registry = registry::get(cpu);
     let (Some(classes), Some(machine)) = (
         root(registry, HKEY_CLASSES_ROOT),
         root(registry, HKEY_LOCAL_MACHINE),
     ) else {
-        return E_UNEXPECTED;
+        return false;
     };
     let (class, _) = registry.create(classes, &format!("CLSID\\{clsid}"));
     registry.set_value(class, "", REG_SZ, sz(name));
@@ -183,7 +220,7 @@ pub fn register(cpu: &mut Cpu, helper: Helper) -> u32 {
     for subkey in subkeys {
         registry.create(key, subkey);
     }
-    com::S_OK
+    true
 }
 
 /// DllUnregisterServer: the helper's class and ProgIDs go, and its
@@ -261,11 +298,6 @@ pub fn unregister_server(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     Some(helper_of(args).map_or(E_UNEXPECTED, |h| unregister(cpu, h)))
 }
 
-/// DllCanUnloadNow() of a helper: S_OK, whatever is alive.
-pub fn can_unload_now(_: &mut Cpu, _: &[u32]) -> Option<u32> {
-    Some(com::S_OK)
-}
-
 /// The GUID at `at`; None, with an access violation raised that the
 /// program gets, where it can't be read, as the real helpers fault there.
 fn read_guid(cpu: &mut Cpu, at: u32) -> Option<Guid> {
@@ -307,8 +339,11 @@ pub(super) fn has_interface(iid: &Guid) -> bool {
 /// DirectPlayNATHelpCreate(riid, ppv) of a helper: a new object, as the
 /// interface `riid` asks, at `ppv`.
 pub fn create(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let [_, iid, out] = args[..] else {
+    let [helper, iid, out] = args[..] else {
         return Some(E_INVALIDARG);
+    };
+    let Some(helper) = Helper::of(helper) else {
+        return Some(E_UNEXPECTED);
     };
     let Some(iid) = read_guid(cpu, iid) else {
         return Some(E_INVALIDARG);
@@ -318,7 +353,17 @@ pub fn create(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     }
     // The call came through DPNET's stub, so DPNET, whose code the
     // object's methods are, is in the process.
-    Some(super::create_nat_helper(cpu, &iid, out))
+    Some(make(cpu, helper, &iid, out))
+}
+
+/// A new object of `helper`, for IUnknown and its two interfaces
+/// (`has_interface`); E_NOINTERFACE, with NULL stored, for any other.
+pub(super) fn make(cpu: &mut Cpu, helper: Helper, iid: &Guid, out: u32) -> u32 {
+    if !has_interface(iid) {
+        com::write_out(cpu, out, 0);
+        return E_NOINTERFACE;
+    }
+    new_object(cpu, helper, out)
 }
 
 /// DllGetClassObject(rclsid, riid, ppv) of a helper: OLE32's class
@@ -358,19 +403,96 @@ const fn dpnherr(code: u32) -> u32 {
     0x8015_F000 | code
 }
 const DPNHERR_ALREADYINITIALIZED: u32 = dpnherr(0x10);
+const DPNHERR_INVALIDFLAGS: u32 = dpnherr(0x30);
 const DPNHERR_NOTINITIALIZED: u32 = dpnherr(0x70);
 const DPNHERR_SERVERNOTAVAILABLE: u32 = dpnherr(0xA0);
+/// What GetRegisteredAddresses gives for a registration of an object
+/// that no GetCaps with DPNHGETCAPS_UPDATESERVERSTATUS has run on: the
+/// probe's third round got it there, with NULL buffers, and got
+/// DPNHERR_SERVERNOTAVAILABLE with buffers after such a GetCaps. Which
+/// of the two makes the difference the probe doesn't tell; the stand-in
+/// gives it whenever no such GetCaps ran, buffers or not.
+const DPNHERR_UPDATESERVERSTATUS: u32 = dpnherr(0xC0);
 const DPNHERR_INVALIDPOINTER: u32 = com::E_POINTER;
 
 /// GetCaps's DPNHGETCAPS_UPDATESERVERSTATUS, with which it also gives the
 /// time until the next GetCaps.
 const DPNHGETCAPS_UPDATESERVERSTATUS: u32 = 1;
-/// That time: the real objects give 25 seconds, less the few
-/// milliseconds since Initialize.
+/// DPNHCAPS' size, the only one GetCaps takes.
+const CAPS_SIZE: u32 = 20;
+/// The time until the next GetCaps that GetCaps gives, always. The real
+/// objects give 25,000 ms the first time after Initialize, more each time
+/// a GetCaps with DPNHGETCAPS_UPDATESERVERSTATUS follows with no server
+/// (32,588 at once after it, 61,173 two seconds later), and under a
+/// second once a port is registered (fixtures/probe-dpnh-win98, third
+/// round). A program takes it as a hint to call again; giving the first
+/// value each time costs it nothing.
 const GETCAPS_INTERVAL_MS: u32 = 25_000;
 /// The lease time left that GetCaps and GetRegisteredAddresses give with
 /// no port mapped on a server, INFINITE.
 const NO_LEASE: u32 = 0xFFFF_FFFF;
+/// The flags Initialize and RegisterPorts take, those of dpnathlp.h; the
+/// probe saw 80000000h refused with DPNHERR_INVALIDFLAGS and 0 taken, and
+/// no other.
+const INITIALIZE_FLAGS: u32 = 0x3;
+const REGISTER_FLAGS: u32 = 0x7;
+/// The size of one address RegisterPorts takes, a SOCKADDR_IN.
+const ADDRESS_SIZE: u32 = 16;
+
+/// The state of a NAT helper's object in DPNET's `Object`, whose fields
+/// it shares with DPNET's objects: which helper made it, whether a GetCaps
+/// with DPNHGETCAPS_UPDATESERVERSTATUS ran since Initialize, and whether
+/// an alert event or port is set, in `caps`; and its registrations in
+/// `components`, one for each set of addresses, with its count of
+/// registrations in `kind` and its handle and addresses in `data`.
+const HELPER: usize = 0;
+const UPDATED: usize = 1;
+const ALERT: usize = 3;
+
+/// A new object of `helper`, given as IUnknown at `out`.
+pub(super) fn new_object(cpu: &mut Cpu, helper: Helper, out: u32) -> u32 {
+    let Some((id, this)) = super::new_object(cpu, Class::NatHelp) else {
+        com::write_out(cpu, out, 0);
+        return com::E_OUTOFMEMORY;
+    };
+    object(cpu, id).caps = [helper as u32, 0, 0, 0];
+    com::write_out(cpu, out, this);
+    DPN_OK
+}
+
+/// DllCanUnloadNow() of a helper: S_FALSE while the process has an object
+/// the helper made, S_OK otherwise, whatever class factories or locks
+/// there are.
+pub fn can_unload_now(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let Some(helper) = helper_of(args) else {
+        return Some(E_UNEXPECTED);
+    };
+    let pid = crate::win32::user32::current_pid(cpu);
+    let lives = super::objects(cpu).iter().flatten().any(|o| {
+        o.pid == pid && o.class == Class::NatHelp as u8 && o.caps[HELPER] == helper as u32
+    });
+    Some(if lives { com::S_FALSE } else { com::S_OK })
+}
+
+/// Whether `len` bytes at `at` can be written; false, with the access
+/// violation taken, where they can't, for a method that returns
+/// DPNHERR_INVALIDPOINTER there.
+fn writable(cpu: &mut Cpu, at: u32, len: u32) -> bool {
+    if at != 0 && cpu.bus.guest_probe(at, len as usize, true) {
+        return true;
+    }
+    cpu.bus.take_access_violation();
+    false
+}
+
+/// The same for reading.
+fn readable(cpu: &mut Cpu, at: u32, len: u32) -> bool {
+    if at != 0 && cpu.bus.guest_probe(at, len as usize, false) {
+        return true;
+    }
+    cpu.bus.take_access_violation();
+    false
+}
 
 /// The object `this` is, if it is a NAT helper's, and whether it is
 /// initialized; else the method's result.
@@ -382,17 +504,43 @@ fn nat_object(cpu: &mut Cpu, this: u32) -> Result<(usize, bool), u32> {
     }
 }
 
-/// The id of the initialized object `this`, or the method returns:
-/// DPNHERR_NOTINITIALIZED before Initialize and after Close, as GetCaps
-/// and Close do on the real objects.
-macro_rules! initialized_helper {
+/// The id of the object `this`, or the method returns its error.
+macro_rules! nat_id {
     ($cpu:expr, $this:expr) => {
         match nat_object($cpu, $this) {
-            Ok((id, true)) => id,
-            Ok((_, false)) => return Some(DPNHERR_NOTINITIALIZED),
+            Ok((id, _)) => id,
             Err(e) => return Some(e),
         }
     };
+}
+
+/// The method returns DPNHERR_NOTINITIALIZED before Initialize and after
+/// Close.
+macro_rules! initialized {
+    ($cpu:expr, $id:expr) => {
+        if !object($cpu, $id).initialized {
+            return Some(DPNHERR_NOTINITIALIZED);
+        }
+    };
+}
+
+/// The place in the object's registrations of the one whose handle is
+/// `handle`.
+fn registration(cpu: &mut Cpu, id: usize, handle: u32) -> Option<usize> {
+    object(cpu, id)
+        .components
+        .iter()
+        .position(|r| r.data[..4] == handle.to_le_bytes())
+}
+
+/// The object's registrations go, and their handles' blocks: at Close,
+/// and when its last reference goes.
+pub(super) fn forget_registrations(cpu: &mut Cpu, id: usize) {
+    let gone = std::mem::take(&mut object(cpu, id).components);
+    for r in gone {
+        let handle = u32::from_le_bytes(r.data[..4].try_into().unwrap());
+        crate::win32::with_process(cpu, |p, bus| p.heap.free(&p.memory, bus, handle));
+    }
 }
 
 /// QueryInterface(this, iid, out): the object itself for IUnknown and its
@@ -401,10 +549,7 @@ pub(super) fn query_interface(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let [this, iid, out] = args[..] else {
         return Some(E_INVALIDARG);
     };
-    let id = match nat_object(cpu, this) {
-        Ok((id, _)) => id,
-        Err(e) => return Some(e),
-    };
+    let id = nat_id!(cpu, this);
     let Some(iid) = read_guid(cpu, iid) else {
         return Some(E_INVALIDARG);
     };
@@ -419,108 +564,244 @@ pub(super) fn query_interface(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     Some(DPN_OK)
 }
 
-/// Initialize(this, flags): DPNHERR_ALREADYINITIALIZED the second time.
+/// Initialize(this, flags): DPNHERR_INVALIDFLAGS for a flag it doesn't
+/// know, DPNHERR_ALREADYINITIALIZED the second time.
 pub(super) fn initialize(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    match nat_object(cpu, args[0]) {
-        Ok((_, true)) => Some(DPNHERR_ALREADYINITIALIZED),
-        Ok((id, false)) => {
-            object(cpu, id).initialized = true;
-            Some(DPN_OK)
-        }
-        Err(e) => Some(e),
+    let [this, flags] = args[..] else {
+        return Some(E_INVALIDARG);
+    };
+    let id = nat_id!(cpu, this);
+    if flags & !INITIALIZE_FLAGS != 0 {
+        return Some(DPNHERR_INVALIDFLAGS);
     }
+    let o = object(cpu, id);
+    if o.initialized {
+        return Some(DPNHERR_ALREADYINITIALIZED);
+    }
+    o.initialized = true;
+    Some(DPN_OK)
 }
 
-/// Close(this, flags).
+/// Close(this, flags): its registrations and alert go, and Initialize
+/// may run again.
 pub(super) fn close(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let id = initialized_helper!(cpu, args[0]);
-    object(cpu, id).initialized = false;
+    let [this, flags] = args[..] else {
+        return Some(E_INVALIDARG);
+    };
+    let id = nat_id!(cpu, this);
+    if flags != 0 {
+        return Some(DPNHERR_INVALIDFLAGS);
+    }
+    initialized!(cpu, id);
+    forget_registrations(cpu, id);
+    let o = object(cpu, id);
+    o.initialized = false;
+    o.caps[UPDATED] = 0;
+    o.caps[ALERT] = 0;
     Some(DPN_OK)
 }
 
 /// GetCaps(this, caps, flags): DPNHCAPS with no flags (no server found),
-/// no registered port and no lease, and with
-/// DPNHGETCAPS_UPDATESERVERSTATUS the time until the next call.
+/// the number of sets of addresses registered and no lease, and the time
+/// until the next GetCaps once a GetCaps with
+/// DPNHGETCAPS_UPDATESERVERSTATUS ran. The checks go in the order the
+/// probe found them in: the pointer, the size and the flags before
+/// whether the object is initialized.
 pub(super) fn get_caps(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let [this, caps, flags] = args[..] else {
         return Some(E_INVALIDARG);
     };
-    initialized_helper!(cpu, this);
-    let size = if flags & DPNHGETCAPS_UPDATESERVERSTATUS != 0 {
-        20
-    } else {
-        16
-    };
-    if caps == 0 || !cpu.bus.guest_probe(caps, size, true) {
-        cpu.bus.take_access_violation();
+    let id = nat_id!(cpu, this);
+    if !readable(cpu, caps, 4) {
         return Some(DPNHERR_INVALIDPOINTER);
     }
-    cpu.bus.guest_write_32(caps + 4, 0);
-    cpu.bus.guest_write_32(caps + 8, 0);
-    cpu.bus.guest_write_32(caps + 12, NO_LEASE);
+    if cpu.bus.guest_read_32(caps) != CAPS_SIZE {
+        return Some(E_INVALIDARG);
+    }
+    if !writable(cpu, caps, CAPS_SIZE) {
+        return Some(DPNHERR_INVALIDPOINTER);
+    }
+    if flags & !DPNHGETCAPS_UPDATESERVERSTATUS != 0 {
+        return Some(DPNHERR_INVALIDFLAGS);
+    }
+    initialized!(cpu, id);
+    let o = object(cpu, id);
     if flags & DPNHGETCAPS_UPDATESERVERSTATUS != 0 {
+        o.caps[UPDATED] = 1;
+    }
+    let updated = o.caps[UPDATED] != 0;
+    let registered = o.components.len() as u32;
+    cpu.bus.guest_write_32(caps + 4, 0);
+    cpu.bus.guest_write_32(caps + 8, registered);
+    cpu.bus.guest_write_32(caps + 12, NO_LEASE);
+    if updated {
         cpu.bus.guest_write_32(caps + 16, GETCAPS_INTERVAL_MS);
     }
     Some(DPN_OK)
 }
 
 /// RegisterPorts(this, addresses, size, count, lease, handle, flags):
-/// S_OK and a handle, as the real objects give with no server, which
-/// the other methods take back. One handle serves every registration of
-/// the object, the address of its interface: nothing is mapped, so
-/// there is nothing to tell them apart by.
+/// S_OK and a handle, as the real objects give with no server. A set of
+/// addresses registered already gives that registration's handle and
+/// counts one more registration of it; another set gets a block of the
+/// process heap as its handle, as the real objects' handles are distinct
+/// blocks.
 pub(super) fn register_ports(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let [this, _, _, _, _, handle, _] = args[..] else {
+    let [this, addresses, size, count, lease, handle, flags] = args[..] else {
         return Some(E_INVALIDARG);
     };
-    initialized_helper!(cpu, this);
-    if !com::write_out(cpu, handle, this) {
-        cpu.bus.take_access_violation();
+    let id = nat_id!(cpu, this);
+    if !writable(cpu, handle, 4) {
         return Some(DPNHERR_INVALIDPOINTER);
     }
+    if count == 0 || size != count.saturating_mul(ADDRESS_SIZE) || lease == 0 {
+        return Some(E_INVALIDARG);
+    }
+    if !readable(cpu, addresses, size) {
+        return Some(DPNHERR_INVALIDPOINTER);
+    }
+    if flags & !REGISTER_FLAGS != 0 {
+        return Some(DPNHERR_INVALIDFLAGS);
+    }
+    initialized!(cpu, id);
+    let mut bytes = vec![0; size as usize];
+    cpu.bus.guest_read_bytes(addresses, &mut bytes);
+    let found = object(cpu, id)
+        .components
+        .iter()
+        .position(|r| r.data[4..] == bytes[..]);
+    let at = match found {
+        Some(at) => {
+            object(cpu, id).components[at].kind += 1;
+            u32::from_le_bytes(object(cpu, id).components[at].data[..4].try_into().unwrap())
+        }
+        None => {
+            let at = crate::win32::ole32::task_alloc(cpu, ADDRESS_SIZE);
+            if at == 0 {
+                return Some(com::E_OUTOFMEMORY);
+            }
+            let mut data = at.to_le_bytes().to_vec();
+            data.extend(bytes);
+            object(cpu, id).components.push(super::address::Component {
+                name: String::new(),
+                kind: 1,
+                data,
+            });
+            at
+        }
+    };
+    cpu.bus.guest_write_32(handle, at);
     Some(DPN_OK)
 }
 
 /// GetRegisteredAddresses(this, handle, addresses, size, types, lease,
-/// flags): DPNHERR_SERVERNOTAVAILABLE, with no address type and no
-/// lease, and the addresses and their size as they were.
+/// flags): E_INVALIDARG for a handle of no registration, as the real
+/// objects give before Initialize and after Close too. Then
+/// DPNHERR_UPDATESERVERSTATUS until a GetCaps with
+/// DPNHGETCAPS_UPDATESERVERSTATUS, and DPNHERR_SERVERNOTAVAILABLE after
+/// it, with no address type and no lease, and the addresses and their
+/// size as they were.
 pub(super) fn get_registered_addresses(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let [this, _, _, _, types, lease, _] = args[..] else {
+    let [this, handle, _, _, types, lease, _] = args[..] else {
         return Some(E_INVALIDARG);
     };
-    initialized_helper!(cpu, this);
+    let id = nat_id!(cpu, this);
+    if registration(cpu, id, handle).is_none() {
+        return Some(E_INVALIDARG);
+    }
+    if object(cpu, id).caps[UPDATED] == 0 {
+        return Some(DPNHERR_UPDATESERVERSTATUS);
+    }
     com::write_out(cpu, types, 0);
     com::write_out(cpu, lease, NO_LEASE);
     Some(DPNHERR_SERVERNOTAVAILABLE)
 }
 
-/// DeregisterPorts(this, handle, flags).
+/// DeregisterPorts(this, handle, flags): one registration of the handle's
+/// addresses goes, and the handle with the last; E_INVALIDARG for a handle
+/// of none.
 pub(super) fn deregister_ports(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    initialized_helper!(cpu, args[0]);
+    let [this, handle, flags] = args[..] else {
+        return Some(E_INVALIDARG);
+    };
+    let id = nat_id!(cpu, this);
+    let Some(at) = registration(cpu, id, handle) else {
+        return Some(E_INVALIDARG);
+    };
+    if flags != 0 {
+        return Some(DPNHERR_INVALIDFLAGS);
+    }
+    let o = object(cpu, id);
+    o.components[at].kind -= 1;
+    if o.components[at].kind == 0 {
+        o.components.remove(at);
+        crate::win32::with_process(cpu, |p, bus| p.heap.free(&p.memory, bus, handle));
+    }
     Some(DPN_OK)
 }
 
-/// ExtendRegisteredPortsLease(this, handle, lease, flags).
+/// ExtendRegisteredPortsLease(this, handle, lease, flags): E_INVALIDARG
+/// for a handle of no registration.
 pub(super) fn extend_lease(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    initialized_helper!(cpu, args[0]);
+    let [this, handle, _, flags] = args[..] else {
+        return Some(E_INVALIDARG);
+    };
+    let id = nat_id!(cpu, this);
+    if registration(cpu, id, handle).is_none() {
+        return Some(E_INVALIDARG);
+    }
+    if flags != 0 {
+        return Some(DPNHERR_INVALIDFLAGS);
+    }
     Some(DPN_OK)
 }
 
 /// QueryAddress(this, source, query, response, size, flags): there is no
-/// server to ask.
+/// server to ask. DPNHERR_INVALIDPOINTER for a NULL address, as the real
+/// objects give with all three NULL.
 pub(super) fn query_address(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    initialized_helper!(cpu, args[0]);
+    let [this, source, query, response, ..] = args[..] else {
+        return Some(E_INVALIDARG);
+    };
+    let id = nat_id!(cpu, this);
+    if source == 0 || query == 0 || response == 0 {
+        return Some(DPNHERR_INVALIDPOINTER);
+    }
+    initialized!(cpu, id);
     Some(DPNHERR_SERVERNOTAVAILABLE)
 }
 
-/// SetAlertEvent(this, event, flags) and SetAlertIOCompletionPort(this,
-/// port, key, threads, flags): E_INVALIDARG (DPNHERR_INVALIDPARAM) for no
-/// event, as the real SetAlertEvent gives; nothing will ever be alerted
-/// of otherwise. The probe checked SetAlertEvent with NULL alone.
-pub(super) fn set_alert(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let [this, handle, ..] = args[..] else {
+/// SetAlertEvent(this, event, flags): E_INVALIDARG for no event, and the
+/// event is kept, which nothing will ever set; E_FAIL once an event is.
+pub(super) fn set_alert_event(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let [this, event, flags] = args[..] else {
         return Some(E_INVALIDARG);
     };
-    initialized_helper!(cpu, this);
-    Some(if handle == 0 { E_INVALIDARG } else { DPN_OK })
+    set_alert(cpu, this, event, flags)
+}
+
+/// SetAlertIOCompletionPort(this, port, key, threads, flags): as
+/// SetAlertEvent with the port.
+pub(super) fn set_alert_port(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let [this, port, _, _, flags] = args[..] else {
+        return Some(E_INVALIDARG);
+    };
+    set_alert(cpu, this, port, flags)
+}
+
+fn set_alert(cpu: &mut Cpu, this: u32, handle: u32, flags: u32) -> Option<u32> {
+    let id = nat_id!(cpu, this);
+    if handle == 0 {
+        return Some(E_INVALIDARG);
+    }
+    if flags != 0 {
+        return Some(DPNHERR_INVALIDFLAGS);
+    }
+    initialized!(cpu, id);
+    let o = object(cpu, id);
+    if o.caps[ALERT] != 0 {
+        return Some(E_FAIL);
+    }
+    o.caps[ALERT] = 1;
+    Some(DPN_OK)
 }

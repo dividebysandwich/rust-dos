@@ -91,10 +91,15 @@ pub fn names(windows: WindowsVersion) -> Vec<&'static str> {
         "DDHELP.EXE",
         "DSOUND.VXD",
     ];
-    if super::version::directx(windows).file >= DIRECTX_8_1 {
+    if has_nat_helpers(windows) {
         names.extend(NAT_HELPERS.map(|(name, _)| name));
     }
     names
+}
+
+/// Whether the DirectX of `windows` has the NAT helpers: 8.1 and later.
+pub fn has_nat_helpers(windows: WindowsVersion) -> bool {
+    super::version::directx(windows).file >= DIRECTX_8_1
 }
 
 /// The file `name`, one of `names`, under `windows`. A NAT helper's
@@ -122,10 +127,11 @@ fn d3dim(name: &str, base: u32, windows: WindowsVersion) -> Vec<u8> {
 }
 
 /// A NAT helper named `name` at `base`: a D3DIM DLL with the real
-/// helpers' five functions, by name and ordinal, which imports OLE32, as
-/// the real ones do, and DPNET. Each function passes its arguments to
-/// DPNET's at `entries`, with the helper's number (`nathelp::Helper`)
-/// before them, whose work is in dpnet/nathelp.rs.
+/// helpers' five functions, by name and ordinal, which imports
+/// StringFromGUID2 from OLE32, as the real ones do, and DPNET. Each
+/// function passes its arguments to DPNET's at `entries`, with the
+/// helper's number (`nathelp::Helper`) before them, whose work is in
+/// dpnet/nathelp.rs.
 fn nat_helper(name: &str, base: u32, windows: WindowsVersion, entries: NatEntries) -> Vec<u8> {
     let helper = NAT_HELPERS
         .iter()
@@ -182,9 +188,16 @@ fn dll_main_dll(
     b.reloc(text + 1);
     b.entry(text);
     if !exports.is_empty() {
-        // OLE32, as the real helpers import it, and DPNET, whose functions
-        // the exports call, which an import of it puts in the process.
-        let ole32: &[Imp] = &[Imp::Name("CoTaskMemAlloc")];
+        // OLE32, which the real helpers import StringFromGUID2 from
+        // (fixtures/probe-dpnh-win98, third round), and DPNET, whose
+        // functions the exports call, which an import of it puts in the
+        // process. The real helpers don't import DPNET, so loading one
+        // there leaves DPNET out of the process: with the stand-ins,
+        // GetModuleHandle("dpnet.dll") finds it.
+        // They don't import KERNEL32, ADVAPI32, USER32, WINMM and MSVCRT,
+        // which the real ones import, as the built-in Windows has those
+        // in every process or loads them when a program asks.
+        let ole32: &[Imp] = &[Imp::Name("StringFromGUID2")];
         let dpnet: &[Imp] = &[Imp::Name("DirectPlay8Create")];
         b.imports(&[("OLE32.DLL", ole32), ("DPNET.DLL", dpnet)]);
     }
@@ -321,9 +334,10 @@ mod tests {
 
     /// The NAT helpers export the real ones' five functions at their
     /// ordinals (fixtures/probe-dpnh-win98), each passing its call on to
-    /// DPNET's function for it with the helper's number, and import
-    /// OLE32, as the real ones do, and DPNET, which puts that function in
-    /// the process. The D3DIM DLLs export and import nothing.
+    /// DPNET's function for it with the helper's number, and import OLE32,
+    /// as the real ones do, and DPNET, which puts that function in the
+    /// process, where the real ones don't. The D3DIM DLLs export and
+    /// import nothing.
     #[test]
     fn the_nat_helpers_export_what_the_real_ones_do() {
         for (name, file) in files(WindowsVersion::Win98Se) {

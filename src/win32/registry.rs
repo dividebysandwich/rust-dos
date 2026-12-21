@@ -645,6 +645,9 @@ impl Registry {
             }
             registry.import(IEXPLORE_SEED);
         }
+        if super::directx_files::has_nat_helpers(version) {
+            super::dpnet::nathelp::seed(&mut registry);
+        }
         if let Some(text) = text {
             registry.import(text);
         }
@@ -2316,6 +2319,52 @@ mod tests {
             assert_eq!(value("RC"), b"0\0", "{windows:?}");
             assert_eq!(value("Debug"), b"0\0", "{windows:?}");
         }
+    }
+
+    /// DirectX 9.0c's registry has the NAT helpers registered, as its
+    /// setup leaves them on Windows 98 SE (fixtures/probe-dpnh-win98):
+    /// their classes, ProgIDs and DirectPlayNATHelp keys, DPNHUPnP's first.
+    /// Windows 95's 8.0a has none of them.
+    #[test]
+    fn directx_9_registers_the_nat_helpers() {
+        let past = "Software\\Classes\\CLSID\\{963AB779-16A1-477C-A36D-CB5E711938F7}";
+        let upnp = "Software\\Classes\\CLSID\\{B9C2E9C4-68C1-4D42-A7A1-E76A26982AD6}";
+        let nat = "Software\\Microsoft\\DirectPlayNATHelp";
+        let registry = Registry::seeded(None, Win95);
+        for path in [past, upnp, nat] {
+            assert!(registry.find(LOCAL_MACHINE, path).is_none(), "{path}");
+        }
+        let registry = Registry::seeded(None, Win98Se);
+        let server = registry
+            .find(LOCAL_MACHINE, &format!("{past}\\InProcServer32"))
+            .unwrap();
+        assert_eq!(registry.value(server, "").unwrap().data, b"dpnhpast.dll\0");
+        assert_eq!(registry.value(server, "ThreadingModel").unwrap().data, b"Both\0");
+        let server = registry
+            .find(LOCAL_MACHINE, &format!("{upnp}\\InProcServer32"))
+            .unwrap();
+        assert_eq!(registry.value(server, "").unwrap().data, b"dpnhupnp.dll\0");
+        for progid in [
+            "DirectPlayNATHelperPAST",
+            "DirectPlayNATHelperPAST.1",
+            "DirectPlayNATHelperUPnP",
+            "DirectPlayNATHelperUPnP.1",
+        ] {
+            let key = format!("Software\\Classes\\{progid}\\CLSID");
+            assert!(registry.find(LOCAL_MACHINE, &key).is_some(), "{progid}");
+        }
+        let nat = registry.find(LOCAL_MACHINE, nat).unwrap();
+        let names: Vec<&str> = registry
+            .key(nat)
+            .children
+            .iter()
+            .map(|&k| registry.key(k).name.as_str())
+            .collect();
+        assert_eq!(names, ["DPNHUPnP", "DPNHPAST"]);
+        let past = registry.find(nat, "DPNHPAST").unwrap();
+        let dword = |name| registry.value(past, name).unwrap().data.clone();
+        assert_eq!(dword("DirectPlay8Priority"), 2u32.to_le_bytes());
+        assert_eq!(dword("DirectPlay8InitFlags"), 2u32.to_le_bytes());
     }
 
     #[test]

@@ -448,6 +448,36 @@ mod tests {
         std::fs::remove_dir_all(&root).unwrap();
     }
 
+    /// A NAT helper the drive's own system directory has, as a game's
+    /// DirectX setup puts the real ones there (Devastation's installs
+    /// DirectX 8.1's), is the one programs open and LoadLibrary loads: the
+    /// stand-in gives way to it, as every shown file does to the drive's,
+    /// and the other helper's stand-in stays.
+    #[test]
+    fn the_drives_own_nat_helper_wins_over_the_stand_in() {
+        let root = std::env::temp_dir().join(format!("rust-dos-dpnh-{}", std::process::id()));
+        let system = root.join("WINDOWS").join("SYSTEM");
+        std::fs::create_dir_all(&system).unwrap();
+        std::fs::write(system.join("dpnhpast.dll"), b"MZ the drive's own").unwrap();
+        let mut cpu = crate::cpu::Cpu::new(root.clone());
+        cpu.bus.win32.enabled = true;
+        cpu.bus.win32.version = WindowsVersion::Win98Se;
+        cpu.bus.win32.os = WindowsVersion::Win98Se;
+        sync(&mut cpu.bus);
+        let mut read = |name: &str| {
+            let path = format!(r"{SYSTEM_DIR}\{name}");
+            let handle = cpu.bus.disk.open_file(&path, 0, 0).unwrap();
+            let bytes = cpu.bus.disk.read_file(handle, 0x100).unwrap();
+            assert!(cpu.bus.disk.close_file(handle));
+            bytes
+        };
+        assert_eq!(read("DPNHPAST.DLL"), b"MZ the drive's own");
+        let stand_in = read("DPNHUPNP.DLL");
+        assert_eq!(stand_in.len(), 0x100);
+        assert_eq!(&stand_in[..2], b"MZ");
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
     /// Standard Windows 95/98 96-DPI .FON files are shown in C:\WINDOWS\FONTS,
     /// AddFontResourceA / RemoveFontResourceA succeed for them (and for Arial)
     /// by full path and by bare file name without duplicating faces, real files

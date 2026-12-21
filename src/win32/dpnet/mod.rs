@@ -240,8 +240,8 @@ static APIS: &[Api] = &[
     ),
     method("NatHelp_DeregisterPorts", 3, nathelp::deregister_ports),
     method("NatHelp_QueryAddress", 6, nathelp::query_address),
-    method("NatHelp_SetAlertEvent", 3, nathelp::set_alert),
-    method("NatHelp_SetAlertIOCompletionPort", 5, nathelp::set_alert),
+    method("NatHelp_SetAlertEvent", 3, nathelp::set_alert_event),
+    method("NatHelp_SetAlertIOCompletionPort", 5, nathelp::set_alert_port),
     method(
         "NatHelp_ExtendRegisteredPortsLease",
         4,
@@ -594,13 +594,13 @@ pub static NAT_CLASSES: &[com::Class] = &[
         clsid: nathelp::CLSID_PAST,
         dll: "DPNET.DLL",
         name: "DirectPlayNATHelperPAST",
-        create: create_nat_helper,
+        create: create_nat_past,
     },
     com::Class {
         clsid: nathelp::CLSID_UPNP,
         dll: "DPNET.DLL",
         name: "DirectPlayNATHelperUPnP",
-        create: create_nat_helper,
+        create: create_nat_upnp,
     },
 ];
 
@@ -878,15 +878,13 @@ fn create_server(cpu: &mut Cpu, iid: &Guid, out: u32) -> u32 {
     create(cpu, Class::Server, iid, out)
 }
 
-/// A NAT helper's object, for IUnknown and its two interfaces
-/// (`nathelp::has_interface`); E_NOINTERFACE, with NULL stored, for any
-/// other.
-fn create_nat_helper(cpu: &mut Cpu, iid: &Guid, out: u32) -> u32 {
-    if !nathelp::has_interface(iid) {
-        com::write_out(cpu, out, 0);
-        return E_NOINTERFACE;
-    }
-    create(cpu, Class::NatHelp, &com::IID_IUNKNOWN, out)
+/// The NAT helpers' objects, as their class factories make them.
+fn create_nat_past(cpu: &mut Cpu, iid: &Guid, out: u32) -> u32 {
+    nathelp::make(cpu, nathelp::Helper::Past, iid, out)
+}
+
+fn create_nat_upnp(cpu: &mut Cpu, iid: &Guid, out: u32) -> u32 {
+    nathelp::make(cpu, nathelp::Helper::Upnp, iid, out)
 }
 
 /// DirectPlay8Create(iid, out, outer): an object of the class whose
@@ -906,7 +904,12 @@ fn direct_play8_create(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let Some(iid) = Guid::read(cpu, iid) else {
         return Some(DPNERR_INVALIDPOINTER);
     };
-    match Class::ALL.into_iter().find(|c| c.iid() == iid) {
+    // The NAT helpers' object is theirs: DPNET makes none (nathelp.rs).
+    let class = Class::ALL
+        .into_iter()
+        .filter(|&c| c != Class::NatHelp)
+        .find(|c| c.iid() == iid);
+    match class {
         Some(class) => Some(create(cpu, class, &iid, out)),
         None => Some(DPNERR_INVALIDPARAM),
     }
@@ -916,17 +919,12 @@ fn dll_can_unload_now(_: &mut Cpu, _: &[u32]) -> Option<u32> {
     Some(com::S_FALSE)
 }
 
-/// DPNET's classes alone: the NAT helpers' are their DLLs'.
+/// DPNET's classes alone: the NAT helpers' are their DLLs', whose CLSIDs
+/// DPNET answers as any other class it hasn't.
 fn dll_get_class_object(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    if let Some(clsid) = args.first().and_then(|&at| Guid::read(cpu, at))
-        && nathelp::is_nat_class(&clsid)
-    {
-        if let Some(&out) = args.get(2) {
-            com::write_out(cpu, out, 0);
-        }
-        return Some(com::CLASS_E_CLASSNOTAVAILABLE);
-    }
-    Some(super::ole32::dll_get_class_object(cpu, DLL.name, args))
+    Some(super::ole32::dll_get_class_object_of(cpu, args, |class| {
+        class.dll == DLL.name && !nathelp::is_nat_class(&class.clsid)
+    }))
 }
 
 fn dll_register_server(_: &mut Cpu, _: &[u32]) -> Option<u32> {
@@ -975,6 +973,9 @@ fn release(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let refs = o.refs;
     if refs == 0 {
         let this = o.this;
+        if o.class == Class::NatHelp as u8 {
+            nathelp::forget_registrations(cpu, id);
+        }
         objects(cpu)[id] = None;
         com::free_interface(cpu, this);
     }
