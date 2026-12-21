@@ -532,7 +532,8 @@ fn a_stdiobuf_reads_its_file_into_a_stream() {
 /// stream with precision 6 and spaces to fill. A program imports the
 /// three as data, and the strings it writes with `operator<<` and `endl`
 /// reach the descriptors, as DirectX 9's PSISDECD.DLL writes to `cerr`.
-/// Windows 95 has no MSVCIRT.DLL, so the program runs on Windows 98 SE.
+/// The built-in Windows 95 shows no MSVCIRT.DLL, so the program runs on
+/// Windows 98 SE.
 #[test]
 fn msvcirt_standard_streams_write_to_their_descriptors() {
     const NAMES: &[&str] = &[

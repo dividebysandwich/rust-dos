@@ -24,15 +24,16 @@
 //! MSVCRT20.DLL also has Visual C++ 2's iostream classes, which the
 //! built-in MSVCRT.DLL carries for it and MSVCIRT.DLL (msvcrt/iostream.rs);
 //! CRTDLL and MSVCRT40 leave them out. MSVCIRT.DLL, the iostream library of
-//! Visual C++ 4.2 and later, has only those classes and its own copy of the
-//! C++ `exception` class, under the ordinals Windows 98 SE's file gives
-//! them. A program that imports one of the functions left out, or one
-//! MSVCRT.DLL doesn't have, such as the iostream classes Visual C++ 4.0 put
-//! in MSVCRT40.DLL, or the `logic_error` class and the iostream members
-//! MSVCIRT.DLL has and the built-in classes don't, or CRTDLL's own names
-//! for its variables (`_environ_dll`), gets a stub for it that ends the
-//! program when called and names the function, as an import of a built-in
-//! DLL's missing function does (`loader::bind_imports`).
+//! Visual C++ 4.2 and later, forwards those classes and its own copy of the
+//! C++ `exception` class, a small part of the names of Windows 98 SE's
+//! file, under the ordinals that file gives them. A program that imports
+//! one of the functions left out, or one MSVCRT.DLL doesn't have, such as
+//! the iostream classes Visual C++ 4.0 put in MSVCRT40.DLL, or the
+//! `logic_error` class and the iostream members MSVCIRT.DLL has and the
+//! built-in classes don't, or CRTDLL's own names for its variables
+//! (`_environ_dll`), gets a stub for it that ends the program when called
+//! and names the function, as an import of a built-in DLL's missing
+//! function does (`loader::bind_imports`).
 
 use super::loader::SYSTEM_DIR;
 use super::stubs::{DLLS, find_dll};
@@ -58,7 +59,8 @@ pub struct Forwarder {
     /// under their ordinals there. Without one it exports them numbered
     /// from 1 in the order of their names.
     pub ordinals: Option<&'static str>,
-    /// Whether Windows 98 has the file and Windows 95 doesn't.
+    /// Whether the built-in Windows 98 shows the file and the built-in
+    /// Windows 95 doesn't.
     pub windows_98: bool,
     /// Whether a DLL of its name in the `windows_dll_folder` folder is
     /// loaded in its place, the system directory then showing no file of it
@@ -362,8 +364,7 @@ mod tests {
     /// MSVCIRT.DLL forwards the three functions and variables DirectX
     /// 9's PSISDECD.DLL imports from it, `cerr`, `endl` and `operator<<`
     /// of a string, under the ordinals Windows 98 SE's MSVCIRT.DLL gives
-    /// them, and each of its exports has the ordinal of its name there;
-    /// Windows 95 has no MSVCIRT.DLL.
+    /// them, and each of its exports has the ordinal of its name there.
     #[test]
     fn msvcirt_has_what_psisdecd_imports_under_windows_ordinals() {
         let msvcirt = FORWARDERS.iter().find(|f| f.name == "MSVCIRT.DLL").unwrap();
