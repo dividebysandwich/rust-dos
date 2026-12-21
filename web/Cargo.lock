@@ -1282,6 +1282,7 @@ version = "1.10.2"
 dependencies = [
  "console_error_panic_hook",
  "crc32fast",
+ "js-sys",
  "rust-dos",
  "serde_json",
  "sevenz-rust2",

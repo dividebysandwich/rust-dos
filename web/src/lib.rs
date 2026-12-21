@@ -29,6 +29,7 @@ use rust_dos::savestate::{self, slots};
 use rust_dos::joystick::PadState;
 use rust_dos::keylayout::{Layout, LayoutSetting};
 use rust_dos::keyboard::{self, MOD_ALT, MOD_CTRL, MOD_LSHIFT, MOD_RSHIFT, PcKey};
+use rust_dos::memfs::{Fetch, Fetched, MemFs, Node};
 use rust_dos::stats::{FrameTimes, Stats};
 use rust_dos::mount::MountSpec;
 use rust_dos::timer::{CpuSpeed, Pacer};
@@ -36,6 +37,7 @@ use rust_dos::video::mono::Monochrome;
 use rust_dos::video::shader::{self, Glsl, Shader, Upscaler};
 use rust_dos::video::{self, Frame};
 use archive_drives::{ArchiveDrives, is_drive_warning};
+use wasm_bindgen::JsCast;
 use wasm_bindgen::prelude::*;
 use web_time::{Duration, Instant};
 
@@ -249,6 +251,8 @@ pub struct Machine {
     /// The `?zip=` archives whose `[drives]` are mounted, the last one
     /// the one being set up (`plan_archive_drives`).
     archives: Vec<ArchiveDrives>,
+    /// The drives that directories on the server are (`mount_dir`).
+    dir_drives: std::collections::BTreeSet<u8>,
     /// The game profiles the page keeps, by id, and the game launched and
     /// not ended yet.
     games: BTreeMap<String, String>,
@@ -346,6 +350,7 @@ impl Machine {
             held: HashMap::new(),
             staged: None,
             archives: Vec::new(),
+            dir_drives: std::collections::BTreeSet::new(),
             games: BTreeMap::new(),
             game: None,
             states: BTreeMap::new(),
@@ -1148,7 +1153,7 @@ impl Machine {
             None => return "{}".to_string(),
         };
         let Some(drives) = self.archives.last_mut() else { return "{}".to_string() };
-        let (mounted, taken) = drives.mount(&mut self.cpu, &held);
+        let (mounted, taken) = drives.mount(&mut self.cpu, &held, &self.dir_drives);
         let warnings = drives.warnings.clone();
         if let Some(last) = mounted.last() {
             let last = last.clone();
@@ -1160,6 +1165,7 @@ impl Machine {
     /// Take the disk out of `drive`.
     pub fn unmount(&mut self, drive: u8) -> Result<(), JsError> {
         self.cpu.bus.unmount_drive(drive).map_err(|e| JsError::new(&e))?;
+        self.dir_drives.remove(&drive);
         self.drives_changed(&format!("Drive {}: is empty", drive_letter(drive)));
         Ok(())
     }
@@ -1299,9 +1305,128 @@ impl Machine {
             _ => None,
         }
     }
+
+    /// Mount the directory on a web server that `index` lists (the text of
+    /// its rust-dos-index.json, see `mount_listing`) as the read-only drive
+    /// `drive`, named `label`. Its files are downloaded as programs open
+    /// them: `fetch` is called with a file's path in the index and gives
+    /// its contents as a Uint8Array, or null if they couldn't be
+    /// downloaded, before it returns. Returns the number of files.
+    pub fn mount_dir(
+        &mut self,
+        drive: u8,
+        label: &str,
+        index: &str,
+        fetch: js_sys::Function,
+    ) -> Result<u32, JsError> {
+        let fetch: Fetch = Rc::new(move |path: &str| {
+            let data = fetch.call1(&JsValue::NULL, &JsValue::from_str(path)).ok()?;
+            data.dyn_ref::<js_sys::Uint8Array>()
+                .map(js_sys::Uint8Array::to_vec)
+        });
+        let count = self
+            .mount_listing(drive, label, index, fetch)
+            .map_err(|e| JsError::new(&e))?;
+        self.drives_changed(&format!("{} is drive {}:", label, drive_letter(drive)));
+        Ok(count as u32)
+    }
 }
 
 impl Machine {
+    /// Mount the files that `index` lists as `drive` (see `mount_dir`),
+    /// each fetched with `fetch` when it is first read. The index is JSON:
+    ///
+    /// ```json
+    /// {"files": [{"path": "Saves/Game One.sav", "size": 1234,
+    ///             "time": "1993-05-12T14:30:00"}],
+    ///  "dirs": ["Empty Dir"]}
+    /// ```
+    ///
+    /// Paths are relative, with `/` between names; long names become DOS
+    /// names as `dos_paths` makes them, and stay the long names Windows
+    /// programs see. `time` is the local time the file was last changed,
+    /// which DOS shows. `dirs` lists the directories with no files in
+    /// them, which the files' paths don't make. Returns the number of
+    /// files.
+    fn mount_listing(
+        &mut self,
+        drive: u8,
+        label: &str,
+        index: &str,
+        fetch: Fetch,
+    ) -> Result<usize, String> {
+        let index: serde_json::Value =
+            serde_json::from_str(index).map_err(|e| format!("The index isn't JSON: {e}"))?;
+        let files = index
+            .get("files")
+            .and_then(|f| f.as_array())
+            .ok_or("The index has no \"files\" list")?;
+        let mut paths = Vec::new();
+        let mut stamps = Vec::new();
+        for (i, file) in files.iter().enumerate() {
+            let path = file.get("path").and_then(|p| p.as_str());
+            let size = file.get("size").and_then(|s| s.as_u64());
+            let (Some(path), Some(size)) = (path, size) else {
+                return Err(format!("File {} of the index has no path or size", i + 1));
+            };
+            let stamp = file
+                .get("time")
+                .and_then(|t| t.as_str())
+                .map_or((0, DOS_EPOCH), dos_stamp);
+            paths.push(path.to_string());
+            stamps.push((size, stamp));
+        }
+        let dirs: Vec<String> = match index.get("dirs") {
+            Some(dirs) => dirs
+                .as_array()
+                .ok_or("The index's \"dirs\" isn't a list")?
+                .iter()
+                .map(|d| {
+                    d.as_str()
+                        .map(str::to_string)
+                        .ok_or("The index's \"dirs\" has an entry that isn't a path")
+                })
+                .collect::<Result<_, _>>()?,
+            None => Vec::new(),
+        };
+        let count = paths.len();
+        let all: Vec<String> = paths.into_iter().chain(dirs).collect();
+        let dos = Self::dos_paths(all.clone());
+        let mut tree = MemFs::new();
+        for (i, (path, dos)) in all.iter().zip(&dos).enumerate() {
+            if dos.is_empty() {
+                continue;
+            }
+            match stamps.get(i) {
+                Some(&(size, (time, date))) => {
+                    let file = Fetched::new(path, size, time, date, fetch.clone());
+                    tree.insert_node(dos, Node::Fetched(Rc::new(file)));
+                }
+                None => tree.insert_dir(dos),
+            }
+            // Each name that changed keeps its long name, which Windows
+            // programs see.
+            let longs = path
+                .split(['/', '\\'])
+                .filter(|p| !p.is_empty() && *p != "." && *p != "..");
+            let mut at = String::new();
+            for (long, short) in longs.zip(dos.split('\\')) {
+                at = if at.is_empty() {
+                    short.to_string()
+                } else {
+                    format!("{at}\\{short}")
+                };
+                if long != short {
+                    tree.set_long_name(&at, long);
+                }
+            }
+        }
+        self.cpu.bus.disk.mount_memory(drive, tree, label)?;
+        self.cpu.bus.sync_drive_bda();
+        self.dir_drives.insert(drive);
+        Ok(count)
+    }
+
     /// Hand `action` the settings window, and the machine as its host.
     fn with_ui<T>(&mut self, action: impl FnOnce(&mut ConfigUi, &mut PageHost) -> T) -> T {
         let mut host = PageHost {
@@ -2022,6 +2147,39 @@ fn cp437(c: char) -> Option<u8> {
     video::CP437[0x80..].iter().position(|&x| x == c).map(|i| (0x80 + i) as u8)
 }
 
+/// DOS's date for 1 January 1980, the first day it has.
+const DOS_EPOCH: u16 = 0x0021;
+
+/// The DOS time and date of a local time written "1993-05-12T14:30:00" (a
+/// space for the T, and leaving out the seconds, will do too): midnight
+/// on 1 January 1980 for one that can't be read, and the nearest time DOS
+/// has for one out of its range.
+fn dos_stamp(text: &str) -> (u16, u16) {
+    let numbers: Vec<u32> = text
+        .split(|c: char| !c.is_ascii_digit())
+        .filter(|n| !n.is_empty())
+        .map_while(|n| n.parse().ok())
+        .collect();
+    let (year, month, day) = match numbers[..] {
+        [year, month, day, ..] if (1..=12).contains(&month) && (1..=31).contains(&day) => {
+            (year, month, day)
+        }
+        _ => return (0, DOS_EPOCH),
+    };
+    match year {
+        ..1980 => return (0, DOS_EPOCH),
+        // 31 December 2107, 23:59:58.
+        2108.. => return (0xBF7D, 0xFF9F),
+        _ => {}
+    }
+    let hour = numbers.get(3).copied().unwrap_or(0).min(23);
+    let minute = numbers.get(4).copied().unwrap_or(0).min(59);
+    let second = numbers.get(5).copied().unwrap_or(0).min(59);
+    let date = ((year - 1980) << 9) | (month << 5) | day;
+    let time = (hour << 11) | (minute << 5) | (second / 2);
+    (time as u16, date as u16)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -2414,6 +2572,130 @@ mod tests {
         assert!(drive("E").is_none() && drive("G").is_none());
     }
 
+    /// Plan, add and mount an archive's drives as the page does. Returns
+    /// the result's `mounted`, `taken` and `warnings`.
+    fn mount_archive(
+        m: &mut Machine,
+        name: &str,
+        conf: &str,
+        files: &[(&str, Vec<u8>)],
+    ) -> [Vec<String>; 3] {
+        let paths: Vec<String> = files.iter().map(|(path, _)| path.to_string()).collect();
+        for i in m.plan_archive_drives(name, conf, paths) {
+            let (path, data) = &files[i as usize];
+            m.add_archive_file(path, data.clone());
+        }
+        let result: serde_json::Value = serde_json::from_str(&m.mount_archive_drives()).unwrap();
+        ["mounted", "taken", "warnings"].map(|key| {
+            let values = result[key].as_array().cloned().unwrap_or_default();
+            values.iter().map(|v| v.as_str().unwrap().to_string()).collect()
+        })
+    }
+
+    /// Without `[drives]`, an archive's one image goes in the drive for
+    /// its kind, as `D=game.zip` mounts it in the program; a game's data
+    /// files with image extensions stay files on C:.
+    #[test]
+    fn an_archive_without_drives_mounts_its_image() {
+        let audio = |bin: &str| {
+            format!("FILE \"{bin}\" BINARY\r\n  TRACK 01 AUDIO\r\n    INDEX 01 00:00:00\r\n")
+                .into_bytes()
+        };
+        let game: Vec<(&str, Vec<u8>)> = vec![
+            ("GAME/GAME.EXE", b"MZ".to_vec()),
+            ("GAME/DATA.BIN", vec![1; 4096]),
+            ("GAME/MAPS.IMG", vec![2; 4096]),
+            ("GAME/CD/GAME.CUE", audio("GAME.BIN")),
+            ("GAME/CD/GAME.BIN", vec![0; 2352 * 300]),
+        ];
+        let mut m = Machine::new("", vec![], vec![]);
+        // No rust-dos.conf.
+        let [mounted, taken, warnings] = mount_archive(&mut m, "GAME.zip", "", &game);
+        assert!(warnings.is_empty(), "{warnings:?}");
+        assert_eq!(mounted, ["GAME/CD/GAME.CUE from GAME.zip is in drive D:, as the archive's CD image"]);
+        assert_eq!(taken, ["GAME/CD/GAME.BIN", "GAME/CD/GAME.CUE"]);
+        let drives: serde_json::Value = serde_json::from_str(&m.drives()).unwrap();
+        let d = drives.as_array().unwrap().iter().find(|d| d["letter"] == "D").cloned();
+        assert_eq!(d.map(|d| d["kind"].clone()), Some("cdrom".into()), "{drives}");
+
+        // A floppy image alone goes in A:; with a rust-dos.conf that has
+        // no [drives] too. D: has the first archive's disc, so a second
+        // disc goes in E:.
+        let floppy = [("DISK1.IMG", blank_floppy()), ("rust-dos.conf", b"[emulator]\n".to_vec())];
+        let [mounted, taken, _] = mount_archive(&mut m, "BOOTER.zip", "[emulator]\n", &floppy);
+        assert_eq!(mounted, ["DISK1.IMG from BOOTER.zip is in drive A:, as the archive's floppy image"]);
+        assert_eq!(taken, ["DISK1.IMG"]);
+        let disc = [("ADD.CUE", audio("ADD.BIN")), ("ADD.BIN", vec![0; 2352 * 300])];
+        let [mounted, _, _] = mount_archive(&mut m, "ADDON.zip", "", &disc);
+        assert_eq!(mounted, ["ADD.CUE from ADDON.zip is in drive E:, as the archive's CD image"]);
+
+        // A [drives] section, even an empty one, picks the drives itself.
+        let mut m = Machine::new("", vec![], vec![]);
+        let [mounted, taken, warnings] = mount_archive(&mut m, "GAME.zip", "[drives]\n", &game);
+        assert!(mounted.is_empty() && taken.is_empty() && warnings.is_empty());
+        // Several discs: none, and a warning that names them.
+        let two = [
+            ("GAME.EXE", b"MZ".to_vec()),
+            ("DISC1.CUE", audio("DISC1.BIN")),
+            ("DISC1.BIN", vec![0; 2352 * 300]),
+            ("DISC2.CUE", audio("DISC2.BIN")),
+            ("DISC2.BIN", vec![0; 2352 * 300]),
+        ];
+        let [mounted, taken, warnings] = mount_archive(&mut m, "TWO.zip", "", &two);
+        assert!(mounted.is_empty() && taken.is_empty(), "{mounted:?} {taken:?}");
+        assert!(warnings.len() == 1 && warnings[0].contains("(DISC1.CUE, DISC2.CUE)"), "{warnings:?}");
+        // A game's .img data file isn't taken for a floppy.
+        let data = [("GAME.EXE", b"MZ".to_vec()), ("TILES.IMG", blank_floppy())];
+        let [mounted, taken, warnings] = mount_archive(&mut m, "DATA.zip", "", &data);
+        assert!(mounted.is_empty() && taken.is_empty() && warnings.is_empty());
+        // Nor is a data file in an archive of data, which a game on C:
+        // reads.
+        let data = [("DATA/WORLD.BIN", vec![0; 2048 * 100]), ("README.TXT", b"hi".to_vec())];
+        let [mounted, taken, warnings] = mount_archive(&mut m, "MORE.zip", "", &data);
+        assert!(mounted.is_empty() && taken.is_empty() && warnings.is_empty());
+        // InstallShield's SETUP.INS is no CD; GOG's GAME.INS beside its
+        // GAME.GOG is.
+        let gog = [
+            ("SETUP.EXE", b"MZ".to_vec()),
+            ("SETUP.INS", b"script".to_vec()),
+            ("GAME.INS", audio("GAME.GOG")),
+            ("GAME.GOG", vec![0; 2352 * 300]),
+        ];
+        let [mounted, taken, warnings] = mount_archive(&mut m, "GOG.zip", "", &gog);
+        assert_eq!(mounted, ["GAME.INS from GOG.zip is in drive D:, as the archive's CD image"]);
+        assert_eq!(taken, ["GAME.GOG", "GAME.INS"]);
+        assert!(warnings.is_empty(), "{warnings:?}");
+    }
+
+    /// An archive's [drives] line for a drive that a directory on the
+    /// server is (`?dir=`) is left out, and the directory stays.
+    #[test]
+    fn an_archives_drives_leave_a_server_directory_alone() {
+        let mut m = Machine::new("", vec![], vec![]);
+        let index = r#"{"files": [{"path": "GO.BAT", "size": 2}]}"#;
+        assert_eq!(
+            m.mount_listing(3, "GAMES", index, Rc::new(|_: &str| None)),
+            Ok(1)
+        );
+        let paths = vec!["DISK1.IMG".to_string()];
+        assert_eq!(
+            m.plan_archive_drives("GAME.zip", "[drives]\nD=DISK1.IMG\n", paths),
+            [0]
+        );
+        m.add_archive_file("DISK1.IMG", blank_floppy());
+        let result: serde_json::Value = serde_json::from_str(&m.mount_archive_drives()).unwrap();
+        assert_eq!(result["mounted"], serde_json::json!([]), "{result}");
+        let warning = result["warnings"][0].as_str().unwrap_or_default();
+        assert!(
+            warning.starts_with("[drives] D=DISK1.IMG: a directory on the server"),
+            "{result}"
+        );
+        assert!(
+            m.cpu.bus.disk.is_file(r"D:\GO.BAT"),
+            "the directory is still D:"
+        );
+    }
+
     #[test]
     fn an_archives_drives_keep_each_discs_tracks_and_leave_failures_to_c() {
         let audio = |bin: &str| {
@@ -2531,5 +2813,90 @@ mod tests {
 
         m.put_file("GAME\\SETUP.CFG", b"sound=gus,irq=5", 0x6000, 0x5b35).unwrap();
         assert_eq!(m.file_stamp("GAME\\SETUP.CFG"), Some(vec![15, 0x6000, 0x5b35]));
+    }
+
+    /// A server directory's index (`?dir=`) becomes a read-only drive whose
+    /// DOS names are the ones `dos_paths` gives, with each file's size and
+    /// date from the index, and its contents fetched by their index path
+    /// when a program opens it.
+    #[test]
+    fn a_server_directory_is_a_drive() {
+        let fetched = Rc::new(RefCell::new(Vec::<String>::new()));
+        let fetch: Fetch = {
+            let fetched = fetched.clone();
+            Rc::new(move |path: &str| {
+                fetched.borrow_mut().push(path.to_string());
+                Some(format!("<{path}>").into_bytes())
+            })
+        };
+        let index = r#"{"files": [
+            {"path": "PQ3/SIERRA.EXE", "size": 16, "time": "1993-05-12T14:30:08"},
+            {"path": "PQ3/Read me first.txt", "size": 25, "time": "2001-02-03 04:05"},
+            {"path": "GO.BAT", "size": 8}],
+            "dirs": ["PQ3/Saved Games"]}"#;
+        let mut m = Machine::new("", vec![], vec![]);
+        assert_eq!(m.mount_listing(3, "PQ3", index, fetch), Ok(3));
+        assert!(
+            m.mount_listing(4, "X", r#"{"dirs": []}"#, Rc::new(|_: &str| None))
+                .is_err()
+        );
+        let disk = &mut m.cpu.bus.disk;
+        let listed: Vec<_> = disk
+            .list_directory(r"D:\PQ3\*.*", 0x16)
+            .unwrap()
+            .into_iter()
+            .filter(|e| !e.filename.starts_with('.'))
+            .map(|e| (e.filename, e.size, e.dos_time, e.dos_date))
+            .collect();
+        let entry = |name: &str, size, time, date| (name.to_string(), size, time, date);
+        assert_eq!(
+            listed,
+            [
+                entry(
+                    "README~1.TXT",
+                    25,
+                    (4 << 11) | (5 << 5),
+                    (21 << 9) | (2 << 5) | 3
+                ),
+                // Directories have the date of drives held in memory.
+                entry("SAVEDG~1", 0, 0, 0x5021),
+                entry(
+                    "SIERRA.EXE",
+                    16,
+                    (14 << 11) | (30 << 5) | 4,
+                    (13 << 9) | (5 << 5) | 12
+                ),
+            ]
+        );
+        assert!(
+            fetched.borrow().is_empty(),
+            "listing fetched {:?}",
+            fetched.borrow()
+        );
+        let h = disk.open_file(r"D:\PQ3\README~1.TXT", 0, 0x1000).unwrap();
+        assert_eq!(disk.read_file(h, 64).unwrap(), b"<PQ3/Read me first.txt>");
+        assert_eq!(*fetched.borrow(), ["PQ3/Read me first.txt"]);
+        assert!(disk.is_directory(r"D:\PQ3\SAVEDG~1"));
+        assert_eq!(
+            disk.open_file(r"D:\GO.BAT", 1, 0x1000),
+            Err(0x05),
+            "read-only"
+        );
+    }
+
+    #[test]
+    fn index_times_become_dos_times() {
+        assert_eq!(
+            dos_stamp("1993-05-12T14:30:09"),
+            ((14 << 11) | (30 << 5) | 4, (13 << 9) | (5 << 5) | 12)
+        );
+        assert_eq!(
+            dos_stamp("2001-02-03 04:05"),
+            ((4 << 11) | (5 << 5), (21 << 9) | (2 << 5) | 3)
+        );
+        assert_eq!(dos_stamp("1970-01-01T00:00:00"), (0, DOS_EPOCH));
+        assert_eq!(dos_stamp("2200-01-01T00:00:00"), (0xBF7D, 0xFF9F));
+        assert_eq!(dos_stamp("yesterday"), (0, DOS_EPOCH));
+        assert_eq!(dos_stamp("1993-13-01"), (0, DOS_EPOCH));
     }
 }
