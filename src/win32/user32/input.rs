@@ -1065,7 +1065,11 @@ fn mouse_event_at(cpu: &mut Cpu, message: u32, _button: u32) {
         // #1410).
         (capture, HTCLIENT)
     } else {
-        let hwnd = window::window_at(state, x, y);
+        let hwnd = if message == WM_MOUSEMOVE {
+            window::window_at(state, x, y)
+        } else {
+            window::button_target(state, x, y)
+        };
         if hwnd == DESKTOP || hwnd == 0 {
             return;
         }
