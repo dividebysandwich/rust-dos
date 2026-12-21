@@ -836,6 +836,9 @@ mod engine {
         /// in long runs of x87 code, filled the code memory every minute
         /// or two, and threw all the blocks away (#3912). Stopped at the
         /// next block, such blocks divide the code between them instead.
+        ///
+        /// A loop that goes back to the new block's first instruction keeps
+        /// its whole code (`BlockData::build`).
         fn stop_for(&self, key: Key) -> Option<u32> {
             let (mut inside, mut next) = (false, None::<u32>);
             for &index in self.starts.get(&(key.phys >> 12))? {

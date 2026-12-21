@@ -3513,6 +3513,47 @@ fn a_block_that_starts_inside_another_stops_where_the_next_block_starts() {
 }
 
 #[test]
+fn a_loop_that_the_block_before_it_runs_into_runs_in_one_block() {
+    // Ten instructions lead into a loop of 60, so the block from the
+    // first ends after 54 of the loop's (`MAX_BLOCK`, 64), and the next
+    // block has the other 6. The loop's start is inside the first block,
+    // but the loop's own block holds all 60: stopped where the next
+    // block starts, after 54, it would leave its block every time round.
+    let (mut a, mut b) = twins(|rig| {
+        rig.load(
+            CODE,
+            &asm32(CODE, |a| {
+                let mut top = a.create_label();
+                a.mov(ecx, 10u32)?;
+                for k in 0..9u32 {
+                    a.add(ebx, k)?;
+                }
+                a.set_label(&mut top)?;
+                for k in 0..58u32 {
+                    a.add(eax, k)?;
+                }
+                a.dec(ecx)?;
+                a.jnz(top)?;
+                a.hlt()
+            }),
+        );
+    });
+    let stats = run_both(&mut a, &mut b);
+    // The blocks that getting to CODE takes.
+    let (mut a, mut b) = twins(|rig| rig.load(CODE, &asm32(CODE, |a| a.hlt())));
+    let setup = run_both(&mut a, &mut b);
+    if AVAILABLE {
+        // Blocks of 64, 6 and 60 instructions. (The run ends in its first
+        // batch: no deadline in the loop adds a block there.)
+        let ours = (
+            stats.blocks - setup.blocks,
+            stats.instructions - setup.instructions,
+        );
+        assert_eq!(ours, (3, 130), "{:?}", stats);
+    }
+}
+
+#[test]
 fn translated_stack_operations_that_fault_leave_the_stack_pointer_as_it_was() {
     // After a few instructions in the block: POP into memory past DS's
     // limit, PUSH of memory there, ENTER with a frame past SS's limit

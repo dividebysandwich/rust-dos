@@ -185,7 +185,8 @@ impl BlockData {
     /// goes on after the conditional jumps that `side` says its code takes,
     /// up to `SIDE_EXITS` of them that leave it, and stops before the
     /// instruction at the physical address `stop`, where another block
-    /// starts. None if no block can start there: the interpreter runs that
+    /// starts, unless it is a loop that goes back to its first instruction.
+    /// None if no block can start there: the interpreter runs that
     /// instruction itself.
     #[allow(clippy::too_many_arguments)]
     pub fn build(
@@ -199,13 +200,42 @@ impl BlockData {
         stop: Option<u32>,
         side: impl Fn(&Instruction) -> bool,
     ) -> Option<BlockData> {
+        // A loop's start that the block before the loop runs into is
+        // inside that block, which ends where the next block starts.
+        // Stopped there, the loop would leave its block every time round:
+        // it keeps its whole code, as it would without the stop.
+        if stop.is_some() {
+            let whole = Self::build_within(at, ram, page_gen, max, watch, tail, next, None, &side)?;
+            let loops = |instr: &Instruction| {
+                instr.flow_control() != FlowControl::Call && jump_target(instr) == Some(at.eip)
+            };
+            if whole.instrs.iter().any(loops) {
+                return Some(whole);
+            }
+        }
+        Self::build_within(at, ram, page_gen, max, watch, tail, next, stop, &side)
+    }
+
+    /// `build`, stopping before the instruction at `stop`, if any.
+    #[allow(clippy::too_many_arguments)]
+    fn build_within(
+        at: &At,
+        ram: &[u8],
+        page_gen: &[u32],
+        max: usize,
+        watch: Option<&[u8]>,
+        tail: bool,
+        next: Option<u32>,
+        stop: Option<u32>,
+        side: &impl Fn(&Instruction) -> bool,
+    ) -> Option<BlockData> {
         // Jumps forward in the page may stay in the block; where too many
         // leave it after all, it ends at the first that is one too many
         // (which may make more of those before it leave). A loop's start
         // starts a block of its own: the block stops before it.
         let mut max = max;
         loop {
-            let data = Self::build_up_to(at, ram, page_gen, max, watch, tail, next, stop, &side)?;
+            let data = Self::build_up_to(at, ram, page_gen, max, watch, tail, next, stop, side)?;
             let n = data.count();
             let back = (0..n).filter_map(|ix| {
                 let t = jump_target(&data.instrs[ix])?;
