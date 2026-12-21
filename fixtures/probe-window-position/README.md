@@ -52,8 +52,9 @@ windows, popups and children with and without a border. GetWindowRect
 wraps the individual screen edges as signed words, including when a
 parent offset moves a child past 32767. WM_WINDOWPOSCHANGED still
 reports positive dimensions and GetClientRect returns the client size.
-At (32767, 32767) a 200 by 100 popup has right -32569 and bottom
--32669, while its client is still 200 by 100.
+Moving an existing 200 by 100 popup to (32767, 32767) gives right
+-32569 and bottom -32669 with a 200 by 100 client. Creating the popup
+there gives a zero by zero client instead (see below).
 
 In an x86 Visual Studio developer shell, set `$root` to the checkout,
 `$build` to an empty build folder, `$image` to the Windows 98 SE
@@ -66,3 +67,41 @@ rust-dos-lock shared --name place-build -- cmd.exe /c "$root/fixtures/probe-wind
 Pop-Location
 rust-dos-lock shared --name place-test -- python "$root/tools/guest_probe.py" --kind windows --image $image --set Video.gfxcard=voodoo3_3k_pci --86box $box --put "$build/place.exe=C:\PLACE.EXE" --run 'C:\PLACE.EXE' --log 'C:\PLACE.TXT' --done 'done 0 0 0 0' --work $work --out "$build/results.txt"
 ```
+
+## The rectangle at creation
+
+Run the following separately in another empty build folder and private
+work directory, with the same reference machine:
+
+```powershell
+Push-Location $build
+rust-dos-lock shared --name calc-build -- cmd.exe /c "$root/fixtures/probe-window-position/build-calc.cmd"
+Pop-Location
+rust-dos-lock shared --name calc-test -- python "$root/tools/guest_probe.py" --kind windows --image $image --set Video.gfxcard=voodoo3_3k_pci --86box $box --put "$build/calc.exe=C:\CALC.EXE" --run 'C:\CALC.EXE' --log 'C:\CALC.TXT' --done 'done 0 0 0 0' --work $work --out "$build/results.txt"
+```
+
+In `calc-98se.txt`, request gives x, y, width and height. The first
+five windows are popups (the fifth with a border), followed by an
+overlapped window. The last five are children of a popup at (40, 50).
+The fourth child has a border. Each keeps its parent throughout.
+
+Input, during, output, window and client show left, top, right and
+bottom. On Windows 98 SE the input rectangle of WM_NCCALCSIZE with
+wParam zero matches GetWindowRect during that callback. All four edges
+are signed words in screen coordinates. DefWindowProc clamps each
+inverted dimension to zero independently.
+
+For each child, origin shows the client origin in screen coordinates
+(ClientToScreen) and in its parent (MapWindowPoints). Back maps the
+screen point back into the child. At (32767, 32767) the screen origin
+is (-32729, -32719) but the parent still sees (32767, 32767).
+
+Offset compares ClientToScreen and MapWindowPoints to the screen for
+(12, 14). Local gives the round trip through ScreenToClient and a
+mapping of (12, 14) to the parent or screen. From maps (-100, -200)
+through ScreenToClient and MapWindowPoints. The first two APIs use a
+signed 16-bit screen origin with full point arithmetic. MapWindowPoints
+narrows each result to a signed word. Pair maps both test points at
+once to the parent or screen. Delta gives the signed low and high
+words of the return value. Same maps (32779, -32780) within the same
+window and within the screen. Both results wrap even with no offset.
