@@ -716,6 +716,24 @@ pub fn query(
         return None;
     }
     let d3d = object.d3d.as_ref()?;
+    // The v1 interface obtained from a surface is a view of that
+    // surface. A CreateDevice result queried for v1 is independent.
+    // See fixtures/probe-d3d-surface-device, queries 0 through 5.
+    if vtable == V_DEVICE1 && object.creator != 0 {
+        if *iid == IID_DEVICE1 || *iid == IID_DEVICE2 || *iid == IID_DEVICE3 {
+            return Some(Err(super::DDERR_INVALIDPARAMS));
+        }
+        if *iid == com::IID_IUNKNOWN || *iid == super::IID_SURFACE1 || *iid == super::IID_SURFACE4
+        {
+            let view = if *iid == super::IID_SURFACE4 {
+                super::V_SURFACE4
+            } else {
+                V_SURFACE1
+            };
+            let (_, target) = super::this(cpu, object.creator)?;
+            return Some(Err(super::give(cpu, target, view, out)));
+        }
+    }
     let kinds: &[(Guid, usize)] = if d3d.device.is_some() {
         let version = d3d.device.as_ref().map_or(7, |d| d.version);
         if version == 7 {

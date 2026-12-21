@@ -562,9 +562,19 @@ pub fn create_device(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 /// 3 and 5's IDirect3DDevice, on the surface as its render target, given
 /// at `out`.
 pub fn surface_device(cpu: &mut Cpu, id: u32, vtable: usize, iid: &Guid, out: u32) -> u32 {
+    // The calling interface matters even when both views are on
+    // the same surface. See fixtures/probe-d3d-surface-device.
+    if vtable == super::super::V_SURFACE4 && (*iid == IID_HAL || *iid == IID_RGB) {
+        return DDERR_INVALIDPARAMS;
+    }
     let dd = state(cpu).object(id).map_or(0, |o| o.owner);
     let card = super::hal::card(cpu, dd).map(|o| o.kind);
     let Some(device) = device_of_guid(card, iid, 1) else {
+        // The Trio64 has no HAL. Surface1 reports E_NOINTERFACE,
+        // while Surface4 rejects the request before this lookup.
+        if vtable == super::super::V_SURFACE1 && *iid == IID_HAL {
+            return com::E_NOINTERFACE;
+        }
         return com::E_OUTOFMEMORY;
     };
     let target = super::super::iface(cpu, id, vtable);
