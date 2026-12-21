@@ -44,6 +44,8 @@ static void trial(int x, int y, HWND parent) {
         ShowWindow(h,SW_HIDE);
         ShowWindow(h,SW_SHOW);
         rect(h,"reshown");
+        SetWindowPos(h,0,50,60,648,506,0x14);
+        rect(h,"before-placement");
         if (GetWindowPlacement(h,&wp)) {
             SetRect(&wp.rcNormalPosition,65531,65515,66179,66021);
             wp.showCmd = SW_SHOWNORMAL;
@@ -51,6 +53,83 @@ static void trial(int x, int y, HWND parent) {
         }
     }
     DestroyWindow(h);
+}
+static HHOOK hook;
+static LRESULT CALLBACK observe(int code, WPARAM w, LPARAM l) {
+    if (code == HCBT_CREATEWND) {
+        CREATESTRUCTA *p = ((CBT_CREATEWNDA *)l)->lpcs;
+        line("cbt",p->x,p->y,p->cx,p->cy);
+    }
+    return CallNextHookEx(hook,code,w,l);
+}
+static void sizecase(int x,int y,int cx,int cy,DWORD style) {
+    HWND h;
+    line(style == WS_POPUP ? "popup" : "size",x,y,cx,cy);
+    h = CreateWindowExA(0,"Place","Size",style,x,y,cx,cy,0,0,GetModuleHandleA(NULL),0);
+    if (h) {
+        rect(h,"actual");
+        DestroyWindow(h);
+    }
+}
+static void edge(HWND parent, DWORD style, int x, int y) {
+    HWND h;
+    RECT c;
+    line(parent ? "child-edge" : "edge",x,y,200,100);
+    h = CreateWindowExA(0,"Place","Edge",style,20,20,200,100,parent,0,GetModuleHandleA(NULL),0);
+    if (!h) return;
+    SetWindowPos(h,0,x,y,200,100,0x14);
+    rect(h,"edge-set");
+    if (GetClientRect(h,&c)) line("inside",c.left,c.top,c.right,c.bottom);
+    MoveWindow(h,20,20,200,100,FALSE);
+    MoveWindow(h,x,y,200,100,FALSE);
+    rect(h,"edge-move");
+    if (GetClientRect(h,&c)) line("inside",c.left,c.top,c.right,c.bottom);
+    DestroyWindow(h);
+}
+static void more(void) {
+    int i,j;
+    static int sizes[][2]={{320,180},{648,180},{320,506},{648,506},
+        {600,410},{640,480},{620,420},{640,452},{590,390}};
+    HWND p,client,child;
+    CLIENTCREATESTRUCT cc = {0,500};
+    for (i=0;i<9;i++)
+        for (j=0;j<5;j++)
+            sizecase(CW_USEDEFAULT,0,sizes[i][0],sizes[i][1],0xce0000);
+    sizecase(65531,65515,320,180,WS_POPUP);
+    sizecase(CW_USEDEFAULT,47,320,180,WS_POPUP);
+    sizecase(32768,47,320,180,WS_POPUP);
+    sizecase(25,32768,320,180,WS_POPUP);
+    sizecase(CW_USEDEFAULT,0,CW_USEDEFAULT,0,0xce0000);
+    sizecase(32768,0,CW_USEDEFAULT,0,0xce0000);
+    sizecase(CW_USEDEFAULT,0,CW_USEDEFAULT,0,WS_POPUP);
+    sizecase(CW_USEDEFAULT,1,CW_USEDEFAULT,47,0xce0000);
+    sizecase(75,47,CW_USEDEFAULT,51,0xce0000);
+    sizecase(75,47,CW_USEDEFAULT,51,WS_POPUP);
+    sizecase(75,47,320,CW_USEDEFAULT,0xce0000);
+    edge(0,0xce0000,32767,32767);
+    edge(0,WS_POPUP,32767,32767);
+    edge(0,WS_POPUP,32567,32667);
+    trial(32767,1,0);
+    trial(32766,32766,0);
+    p = CreateWindowA("Place","Frame",WS_OVERLAPPEDWINDOW,10,20,500,350,0,0,GetModuleHandleA(NULL),0);
+    if (p) {
+        edge(p,WS_CHILD,32767,32767);
+        edge(p,WS_CHILD|WS_BORDER,32750,32750);
+    }
+    client = CreateWindowA("MDICLIENT","",WS_CHILD|WS_VISIBLE,0,0,420,290,p,0,GetModuleHandleA(NULL),&cc);
+    if (client) {
+        child = CreateMDIWindowA("Place","Child",WS_CHILD,10,20,200,100,client,GetModuleHandleA(NULL),0);
+        if (child) {
+            line("mdi",65531,65515,200,100);
+            rect(client,"client");
+            SetWindowPos(child,0,65531,65515,200,100,0x14);
+            rect(child,"mdi-set");
+            SetWindowPos(child,0,50,60,200,100,0x14);
+            MoveWindow(child,65531,65515,200,100,FALSE);
+            rect(child,"mdi-move");
+        }
+    }
+    if (p) DestroyWindow(p);
 }
 void start(void) {
     static WNDCLASSA wc;
@@ -60,6 +139,7 @@ void start(void) {
     RegisterClassA(&wc);
     file = CreateFileA("C:\\PLACE.TXT",GENERIC_WRITE,FILE_SHARE_READ,NULL,CREATE_ALWAYS,0,NULL);
     line("screen",GetSystemMetrics(0),GetSystemMetrics(1),0,0);
+    hook = SetWindowsHookExA(WH_CBT,observe,0,GetCurrentThreadId());
     trial(65531,-21,0);
     trial(-5,-21,0);
     trial(75,47,0);
@@ -86,6 +166,8 @@ void start(void) {
             DestroyWindow(h);
         }
     }
+    more();
+    if (hook) UnhookWindowsHookEx(hook);
     line("done",0,0,0,0);
     CloseHandle(file);
     ExitProcess(0);

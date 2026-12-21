@@ -12,23 +12,43 @@ first two trials, with 65531 and -5, agree through MoveWindow. Creation
 and moving use signed low words. A no-move call still delivers those
 arguments to WM_WINDOWPOSCHANGING but keeps the position reached by
 the previous move. MoveWindow starts from another reset to
-(50, 60), independent of the preceding SetWindowPos. The last five
-trials use a child of a popup at (40, 50). Its coordinates are relative
+(50, 60), independent of the preceding SetWindowPos. Five trials
+use a child of a popup at (40, 50). Its coordinates are relative
 to its parent. With a default x, WM_NCCREATE and WM_CREATE receive
 (CW_USEDEFAULT, 0), while the rectangle starts at (40, 50).
 
 In the first trial, hiding and showing the window again leaves its
-origin at (-5, -21). SetWindowPlacement with unsigned low words as the
-normal position also passes (-5, -21) to WM_WINDOWPOSCHANGING.
+origin at (-5, -21). After another reset to (50, 60), SetWindowPlacement
+with unsigned low words as the normal position passes (-5, -21) to
+WM_WINDOWPOSCHANGING and moves the window there.
 
-During creation, CW_USEDEFAULT and a low word of 0x8000 both select
-default placement on the x axis of the overlapped windows. For an
-explicit x, that y is CW_USEDEFAULT in the creation messages and
--32768 in the rectangle. SetWindowPos instead passes the signed low
-word for both axes, including 0 for 0x80000000. The results also show
-the system's cascade, adjustments of oversize rectangles and wrapping
-of rectangle edges. Those are separate from conversion of the inputs.
-This probe does not test MDI children or changing a position in a hook.
+During creation the current thread's HCBT_CREATEWND observer sees
+the default sentinel for a default x, including a low word of 0x8000,
+and still sees the given y. WM_NCCREATE and WM_CREATE then see the
+cascade position for an overlapped window with explicit width. With
+default width, they retain the x sentinel and see the cascade y. A
+popup or child with default x gets (CW_USEDEFAULT, 0). For explicit x
+and default y, the messages give CW_USEDEFAULT for y and the window
+starts at -32768. The observer never edits a creation argument.
+
+The size trials repeat each requested size at five cascade positions.
+With a 600 by 410 window the requested (66, 66) becomes (40, 66)
+on screen and (88, 88) becomes (40, 70). Either axis that is too
+large starts at zero independently. A 648 by 506 window starts at
+(0, 0), while the same width with a height of 180 keeps the cascade y.
+The independent default-size case with (75, 47) and CW_USEDEFAULT
+width gives 427 by 296. This records the native size for comparison.
+The built-in default-size calculation differs and this change leaves
+it alone.
+
+SetWindowPos and MoveWindow use signed low words even when placing
+an MDI child, with 0 for 0x80000000. The edge trials compare framed
+windows, popups and children with and without a border. GetWindowRect
+wraps the individual screen edges as signed words, including when a
+parent offset moves a child past 32767. WM_WINDOWPOSCHANGED still
+reports positive dimensions and GetClientRect returns the client size.
+At (32767, 32767) a 200 by 100 popup has right -32569 and bottom
+-32669, while its client is still 200 by 100.
 
 In an x86 Visual Studio developer shell, set `$root` to the checkout,
 `$build` to an empty build folder, `$image` to the Windows 98 SE

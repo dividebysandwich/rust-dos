@@ -5234,11 +5234,13 @@ fn window_positions_dont_put_silent_thunder_65531_pixels_to_the_right() {
         }
         c.api(a, l, 3, &[hwnd, i(65540), i(65545), i(648), i(506), i(0)])?;
         c.api(a, l, 1, &[hwnd, Arg::At(SEEN + 64)])?;
+        c.api(a, l, 3, &[hwnd, i(32767), i(32767), i(200), i(100), i(0)])?;
+        c.api(a, l, 1, &[hwnd, Arg::At(SEEN + 80)])?;
         finish(a, l, 1)
     });
     let mut cpu = machine_98("window_positions", program);
     run_until(&mut cpu, data, 1);
-    let r = results(&cpu, data, 10);
+    let r = results(&cpu, data, 12);
     assert_ne!(r[0], 0);
     assert!(r[1..].iter().all(|&ok| ok != 0));
     let pos = |at| (seen(&cpu, data, at) as i32, seen(&cpu, data, at + 1) as i32);
@@ -5247,6 +5249,8 @@ fn window_positions_dont_put_silent_thunder_65531_pixels_to_the_right() {
     assert_eq!(pos(8), (75, 47), "SWP_NOMOVE");
     assert_eq!(pos(12), (25, -21), "SetWindowPos");
     assert_eq!(pos(16), (4, 9), "MoveWindow");
+    assert_eq!(pos(20), (32767, 32767), "edge position");
+    assert_eq!(pos(22), (-32569, -32669), "signed right and bottom");
 }
 
 /// In Windows 98 SE a child's default x is still visible to both
