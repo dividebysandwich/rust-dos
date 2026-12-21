@@ -256,6 +256,7 @@ const BY_ORDINAL_ONLY: &[(&str, &str, u16)] = &[
     ("MFC42.DLL", "CButton_dtor", 609),
     ("MFC42.DLL", "CClientDC_dtor", 613),
     ("MFC42.DLL", "CCommandLineInfo_dtor", 617),
+    ("MFC42.DLL", "CDC_dtor", 640),
     ("MFC42.DLL", "CDialog_dtor", 641),
     ("MFC42.DLL", "CEvent_dtor", 663),
     ("MFC42.DLL", "CFile_dtor", 665),

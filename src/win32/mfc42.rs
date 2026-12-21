@@ -499,15 +499,16 @@ static APIS: &[Api] = &[
     // CDialog has a distinct command entry. Share the supported
     // command-map dispatch with CCmdTarget.
     api("DialogOnCmdMsg", 0, 4, on_cmd_msg),
+    api("CDC_dtor", 640, 0, dc_dtor),
 ];
 
 // Between the dialog message maps and the graphics wrappers. The
 // runtime class and its factory are shared by all CObArray objects.
 // See fixtures/probe-mfc42-array for both constructor paths.
 const ARRAY_TABLE: u32 = 0x8c0;
-// Destruction leaves the same table identity for arrays and lists.
+// Destruction leaves the same table identity for arrays, lists and CDC.
 // The probe compares this address without dispatching through it.
-const DROPPED_COLLECTION_TABLE: u32 = 0x1250;
+const DROPPED_OBJECT_TABLE: u32 = 0x1250;
 
 fn init_array(cpu: &mut Cpu, obj: u32) -> Option<u32> {
     let table = state() + ARRAY_TABLE;
@@ -615,7 +616,7 @@ fn drop_array(cpu: &mut Cpu, delete: bool) -> Option<u32> {
         msvcrt::heap_free(cpu, data);
     }
     // Both runtimes replace just the table, leaving all four fields.
-    put(cpu, obj, state() + DROPPED_COLLECTION_TABLE);
+    put(cpu, obj, state() + DROPPED_OBJECT_TABLE);
     if delete {
         msvcrt::heap_free(cpu, obj);
     }
@@ -1805,7 +1806,7 @@ fn drop_list(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
     // Both destructors leave the same nonzero table address, distinct
     // from either live list.
     // See fixtures/probe-mfc42-hierarchy.
-    put(cpu, cpu.ecx(), state() + DROPPED_COLLECTION_TABLE);
+    put(cpu, cpu.ecx(), state() + DROPPED_OBJECT_TABLE);
     Some(0)
 }
 fn sync_object(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
@@ -2597,13 +2598,30 @@ fn dc_ctor(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
     cpu.bus.guest_fill(obj.wrapping_add(4), 12, 0);
     Some(obj)
 }
-// The scalar deleting destructor owns a memory DC until Detach.
-fn delete_dc_wrapper(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let obj = cpu.ecx();
+// A CDC owns its memory DC until Detach.
+fn release_dc_handle(cpu: &mut Cpu) -> Option<()> {
     let dc = detach_graphics(cpu, DCS);
     if dc != 0 {
         super::gdi32::dc::delete_dc(cpu, &[dc])?;
     }
+    Some(())
+}
+
+// Only the attached cases clear last error. The final table matches
+// a destroyed CUIntArray. See fixtures/probe-mfc42-dc-dtor.
+fn dc_dtor(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
+    let obj = cpu.ecx();
+    if get(cpu, obj.wrapping_add(4)) != 0 {
+        release_dc_handle(cpu)?;
+        super::set_last_error(cpu, 0);
+    }
+    put(cpu, obj, state() + DROPPED_OBJECT_TABLE);
+    Some(0)
+}
+
+fn delete_dc_wrapper(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let obj = cpu.ecx();
+    release_dc_handle(cpu)?;
     if args[0] & 1 != 0 {
         msvcrt::heap_free(cpu, obj);
     }
