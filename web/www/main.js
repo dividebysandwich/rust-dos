@@ -1795,6 +1795,8 @@ const dirStamps = new Map();
 let firstZipCopy = null;
 let saving = null;
 let saveFailed = false;
+/// The last save of the server directories' changes failed.
+let dirSaveFailed = false;
 /// DOS has started, and a program has written C: since then. The new C:
 /// that setUpC formats and saves before boot counts for neither, even
 /// when its save fails and is tried again after boot.
@@ -1831,8 +1833,11 @@ async function saveC() {
   const dirs = [...unsavedDirs];
   unsavedDirs.clear();
   const pieces = indices.map((index) => [index, machine.image_chunk(DRIVE_C, index) ?? null]);
+  // The directories' changes go in a transaction of their own, after
+  // C:'s: a file too large for the storage that's left then keeps only
+  // itself from being saved.
   saving = store
-    .save(pieces, entries, dirs)
+    .save(pieces, entries)
     .then(
       () => {
         if (saveFailed) {
@@ -1854,16 +1859,30 @@ async function saveC() {
             unsavedZip.set(path, entry);
           }
         }
+        if (!saveFailed) {
+          toast(`Changes to C: can't be saved in the browser's storage: ${error.message ?? error}`, 'warn');
+        }
+        saveFailed = true;
+      },
+    )
+    .then(() => dirs.length && store.save([], [], dirs))
+    .then(
+      () => {
+        if (dirs.length && dirSaveFailed) {
+          toast('The server directories\' changes are being saved again.');
+          dirSaveFailed = false;
+        }
+      },
+      (error) => {
         for (const [key, record] of dirs) {
           if (!unsavedDirs.has(key)) {
             unsavedDirs.set(key, record);
           }
         }
-        if (!saveFailed) {
-          const what = dirs.length ? 'C: and the server directories' : 'C:';
-          toast(`Changes to ${what} can't be saved in the browser's storage: ${error.message ?? error}`, 'warn');
+        if (!dirSaveFailed) {
+          toast(`Changes to the server directories' drives can't be saved in the browser's storage: ${error.message ?? error}`, 'warn');
         }
-        saveFailed = true;
+        dirSaveFailed = true;
       },
     )
     .finally(() => {

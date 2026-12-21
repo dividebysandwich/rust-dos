@@ -57,7 +57,10 @@ fn not_found() -> io::Error {
 }
 
 fn read_only() -> io::Error {
-    io::Error::new(io::ErrorKind::PermissionDenied, "the server's files are read-only")
+    io::Error::new(
+        io::ErrorKind::PermissionDenied,
+        "the server's files are read-only",
+    )
 }
 
 /// The names of a path in the index, without empty ones, `.` and `..`.
@@ -255,7 +258,12 @@ impl Backend for Server {
                 format!("{key}/{name}")
             };
             if let Some(file) = self.files.get(&at) {
-                entry.len = Some(file.data.borrow().as_ref().map_or(file.size, |d| d.len() as u64));
+                entry.len = Some(
+                    file.data
+                        .borrow()
+                        .as_ref()
+                        .map_or(file.size, |d| d.len() as u64),
+                );
             }
         }
         Ok(listed)
@@ -277,9 +285,14 @@ impl Backend for Server {
         Err(read_only())
     }
 
-    // No `folder_time`: the drives would keep what they read of a folder
-    // by its time, and the check of how old that is panics in the
-    // browser. Reading a folder here is a copy from memory.
+    /// The same time for every folder: the server's files don't change
+    /// while the drive is mounted, so the drives keep what they read of
+    /// a folder (`host_dir.rs`) until the guest changes something.
+    fn folder_time(&self, path: &Path) -> Option<SystemTime> {
+        self.folders
+            .contains_key(&key(path))
+            .then_some(self.folder_time)
+    }
 }
 
 /// A file of the server's, opened to read.
@@ -338,6 +351,9 @@ fn seek(pos: u64, len: u64, to: SeekFrom) -> io::Result<u64> {
 /// and count their changes in `version`.
 #[derive(Clone)]
 struct UpperFile {
+    /// Tells this file apart from every other the drives made, for
+    /// `changes`, as long as the program runs.
+    id: u64,
     /// Its path as it was made, `/`-separated.
     name: String,
     data: Arc<Mutex<Vec<u8>>>,
@@ -347,7 +363,9 @@ struct UpperFile {
 
 impl UpperFile {
     fn new(name: String, data: Vec<u8>, modified: SystemTime) -> UpperFile {
+        static NEXT: AtomicU64 = AtomicU64::new(1);
         UpperFile {
+            id: NEXT.fetch_add(1, Ordering::Relaxed),
             name,
             data: Arc::new(Mutex::new(data)),
             modified: Arc::new(Mutex::new(modified)),
@@ -355,19 +373,16 @@ impl UpperFile {
         }
     }
 
-    /// What tells this file's state apart from another's: the contents it
-    /// shares with its handles, and the number of their changes.
+    /// What tells this file's state apart from another's: which file it
+    /// is, and the number of its handles' changes.
     fn stamp(&self) -> Stamp {
-        Stamp::File(
-            Arc::as_ptr(&self.data) as usize,
-            self.version.load(Ordering::Relaxed),
-        )
+        Stamp::File(self.id, self.version.load(Ordering::Relaxed))
     }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 enum Stamp {
-    File(usize, u64),
+    File(u64, u64),
     Folder,
 }
 
@@ -440,7 +455,10 @@ impl Upper {
                     stamp
                 }
                 None => {
-                    upper.folders.borrow_mut().insert(key.clone(), entry.name.clone());
+                    upper
+                        .folders
+                        .borrow_mut()
+                        .insert(key.clone(), entry.name.clone());
                     Stamp::Folder
                 }
             };
@@ -505,11 +523,18 @@ impl Upper {
 }
 
 impl Backend for Upper {
+    /// The same time for every folder, as the server's have: all the
+    /// changes here are the guest's, which the drives see at once.
+    fn folder_time(&self, path: &Path) -> Option<SystemTime> {
+        self.is_folder(&key(path))
+            .then(|| dos_to_system_time(0, FOLDER_DATE).unwrap_or(SystemTime::UNIX_EPOCH))
+    }
+
     fn open(&self, path: &Path, mode: Mode) -> io::Result<Box<dyn Handle>> {
         let key = key(path);
-        let mut files = self.files.borrow_mut();
-        let file = match files.get(&key) {
-            Some(file) => file.clone(),
+        let found = self.files.borrow().get(&key).cloned();
+        let file = match found {
+            Some(file) => file,
             None if mode.create => {
                 if !self.is_folder(parent(&key)) {
                     return Err(not_found());
@@ -518,7 +543,7 @@ impl Backend for Upper {
                     return Err(io::Error::from(io::ErrorKind::IsADirectory));
                 }
                 let file = UpperFile::new(hostfs::layer_path(path), Vec::new(), now());
-                files.insert(key, file.clone());
+                self.files.borrow_mut().insert(key, file.clone());
                 file
             }
             None => return Err(not_found()),
@@ -544,7 +569,9 @@ impl Backend for Upper {
             return Ok(Meta {
                 is_dir: true,
                 len: 0,
-                modified: Some(dos_to_system_time(0, FOLDER_DATE).unwrap_or(SystemTime::UNIX_EPOCH)),
+                modified: Some(
+                    dos_to_system_time(0, FOLDER_DATE).unwrap_or(SystemTime::UNIX_EPOCH),
+                ),
                 readonly: false,
             });
         }
@@ -596,7 +623,9 @@ impl Backend for Upper {
         if !self.is_folder(parent(&key)) {
             return Err(not_found());
         }
-        self.folders.borrow_mut().insert(key, hostfs::layer_path(path));
+        self.folders
+            .borrow_mut()
+            .insert(key, hostfs::layer_path(path));
         Ok(())
     }
 
@@ -656,7 +685,11 @@ impl Backend for Upper {
             (format!("{new}{rest_key}"), format!("{new_name}{rest_name}"))
         };
         let mut files = self.files.borrow_mut();
-        let keys: Vec<String> = files.keys().filter(|k| k.starts_with(&inside)).cloned().collect();
+        let keys: Vec<String> = files
+            .keys()
+            .filter(|k| k.starts_with(&inside))
+            .cloned()
+            .collect();
         for k in keys {
             let mut file = files.remove(&k).unwrap();
             let (k, name) = moved(&k, &file.name);
@@ -780,5 +813,57 @@ impl DirDrive {
             server,
             upper,
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn write(upper: &Upper, path: &str, data: &[u8]) {
+        let mode = Mode {
+            write: true,
+            create: true,
+            truncate: true,
+            ..Mode::default()
+        };
+        let mut file = upper.open(Path::new(path), mode).unwrap();
+        file.write_all(data).unwrap();
+    }
+
+    /// A file deleted and made again with the same contents between two
+    /// saves is a change: the page must store it again, though its new
+    /// contents may sit where the old ones did in memory.
+    #[test]
+    fn a_file_made_again_is_a_change() {
+        let upper = Upper::default();
+        write(&upper, "x:/SAVE.DAT", b"one");
+        assert_eq!(upper.changes().len(), 1);
+        for _ in 0..50 {
+            upper.remove_file(Path::new("x:/SAVE.DAT")).unwrap();
+            write(&upper, "x:/SAVE.DAT", b"one");
+            let changes = upper.changes();
+            assert_eq!(changes.len(), 1, "{changes:?}");
+            assert_eq!(changes[0].key, "save.dat");
+        }
+    }
+
+    /// A file made in a folder that only the files kept in it make (no
+    /// record of its own) is made there, without the upper folder's maps
+    /// being borrowed twice.
+    #[test]
+    fn a_file_goes_in_a_folder_its_files_make() {
+        let upper = Upper::restored(vec![Kept {
+            name: "SAVES/ONE.SAV".to_string(),
+            file: Some((b"1".to_vec(), 0.0)),
+        }]);
+        write(&upper, "x:/SAVES/TWO.SAV", b"2");
+        let names: Vec<_> = upper
+            .read_dir(Path::new("x:/saves"))
+            .unwrap()
+            .into_iter()
+            .map(|e| e.name.into_string().unwrap())
+            .collect();
+        assert_eq!(names, ["ONE.SAV", "TWO.SAV"]);
     }
 }
