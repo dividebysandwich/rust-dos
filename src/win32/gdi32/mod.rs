@@ -165,12 +165,14 @@ impl Pen {
     /// an ExtCreatePen one too (fixtures/probe-enh-metafile, EXTPEN.EXE).
     /// A pen of a state saved before 213 has none kept, and gets what
     /// its drawn values give: an ExtCreatePen pen's line style without
-    /// its type, end cap and join, and its width both ways.
+    /// its type, end cap and join, and its width both ways, which is 0
+    /// for a cosmetic one ("ExtCreatePen cosmetic solid: ... width 0,0").
     pub fn log(&self) -> [u32; 4] {
         match self.log.0[..] {
             [style, x, y, color] => [style, x, y, color],
             _ if self.ext => {
-                let w = self.width as u32;
+                let geometric = self.style & PS_TYPE_MASK == PS_GEOMETRIC;
+                let w = if geometric { self.width as u32 } else { 0 };
                 [self.style & PS_STYLE_MASK, w, w, self.color]
             }
             _ => [self.style, self.width as u32, 0, self.color],
@@ -1089,10 +1091,16 @@ pub fn unrealize_object(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 /// ... LOGPEN style 00000201 width 3,0", "CreatePen width -3 solid: ...
 /// width -3,0", "CreatePen style 9: ... style 00000009" in
 /// fixtures/probe-enh-metafile/results-extpen-win98se-86box.txt). A pen
-/// of PS_USERSTYLE, PS_ALTERNATE or a style past them draws nothing, 1
-/// or 3 wide, as PS_NULL ("CreatePen style 7 width 1: pen 1 rows 3 to
-/// 5 ...", the same for styles 8, 9, 10 and 15 in
-/// results-pass-win98se-86box.txt).
+/// of PS_USERSTYLE, PS_ALTERNATE or a style past them draws nothing 3
+/// wide, as PS_NULL ("CreatePen style 7 width 3: pen 1 rows 3 to 5
+/// ...", the same for styles 8, 9, 10 and 15 in
+/// results-pass-win98se-86box.txt). At width 1 the probe drew on white
+/// with a white background, where a pen that draws only its gaps looks
+/// the same, so it settles nothing there. `make_pen` maps these styles
+/// to PS_NULL for every width and target and for each of its callers
+/// (CreatePenIndirect, Win16's CreatePen and CreatePenIndirect, EMF
+/// CREATEPEN and META_CREATEPENINDIRECT records), which only this
+/// CreatePen case at width 3 on a memory DC has shown (#4792).
 pub fn create_pen(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     make_pen(cpu, args[0], args[1], 0, args[2])
 }
@@ -2059,5 +2067,13 @@ mod state_tests {
             ..Pen::default()
         };
         assert_eq!(ext.log_of(None), [PS_DASH, 4, 4, 0x12_3456]);
+        let cosmetic = Pen {
+            style: PS_SOLID,
+            width: 1,
+            color: 0x56_3412,
+            ext: true,
+            ..Pen::default()
+        };
+        assert_eq!(cosmetic.log_of(None), [PS_SOLID, 0, 0, 0x56_3412]);
     }
 }

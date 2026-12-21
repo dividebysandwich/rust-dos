@@ -2137,7 +2137,7 @@ pub fn stretch_di_bits(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         *v = *v as i16 as i32 as u32;
     }
     let counts = stretch_report(cpu, &args, true, false);
-    let done = stretch(cpu, &args, false, draw::Stretch::Gdi, true)?;
+    let done = stretch(cpu, &args, false, draw::Stretch::Gdi, true, false)?;
     // Drawn at another size, it leaves error 87 where Windows 98 SE does
     // ("StretchDIBits at x 10, 32 wide").
     if stretch_leaves(cpu, args[0], counts, done.is_ok()) {
@@ -2152,9 +2152,11 @@ pub fn stretch_di_bits(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 /// StretchDIBits as a Windows metafile's DIB record plays it: the call's
 /// work and the errors of bad arguments, but not the error 87 the call
 /// leaves after a stretch, and it doesn't use up the DC's first stretch.
-/// Neither was probed for PlayMetaFile (#4792).
+/// Neither was probed for PlayMetaFile (#4792). An RLE DIB without the
+/// size of its codes leaves no error here, as on main: the call's error
+/// 87 for one wasn't probed for PlayMetaFile either.
 pub fn play_di_bits(cpu: &mut Cpu, args: &[u32; 13]) {
-    let _ = stretch(cpu, args, false, draw::Stretch::Gdi, true);
+    let _ = stretch(cpu, args, false, draw::Stretch::Gdi, true, true);
 }
 
 /// Whether a StretchDIBits call or a DIB record that `stretch_report`
@@ -2275,7 +2277,7 @@ pub fn stretch_report(cpu: &mut Cpu, args: &[u32; 13], api: bool, blit: bool) ->
 /// measured.
 pub fn stretch_dib(cpu: &mut Cpu, args: &[u32], halftone: bool) -> Option<u32> {
     Some(
-        match stretch(cpu, args, halftone, draw::Stretch::Gdi, false)? {
+        match stretch(cpu, args, halftone, draw::Stretch::Gdi, false, false)? {
             Ok(()) => (args[8] as i32).unsigned_abs(),
             Err(code) => code,
         },
@@ -2293,27 +2295,30 @@ pub fn stretch_dib_done(
     halftone: bool,
     how: draw::Stretch,
 ) -> Option<bool> {
-    Some(stretch(cpu, args, halftone, how, false)?.is_ok())
+    Some(stretch(cpu, args, halftone, how, false, false)?.is_ok())
 }
 
 /// `stretch_dib`'s work: what StretchDIBits gives back where it fails.
 /// It takes WfW's time for a Win16 task's StretchDIBits with
-/// `Shim::Win31DibCosts` when `win31`.
+/// `Shim::Win31DibCosts` when `win31`, and plays a Windows metafile's DIB
+/// record when `record` (`play_di_bits`).
 fn stretch(
     cpu: &mut Cpu,
     args: &[u32],
     halftone: bool,
     how: draw::Stretch,
     win31: bool,
+    record: bool,
 ) -> Option<Result<(), u32>> {
     let [hdc, xd, yd, wd, hd, xs, ys, ws, hs, bits, at, usage, rop] = args.try_into().unwrap();
     let Some(dc) = gdi(cpu).dc(hdc).cloned() else {
         set_error(cpu, ERROR_INVALID_HANDLE);
         return Some(Err(0));
     };
-    // A header it can't take fails with GDI_ERROR and error 87, as one
-    // with a biSize of 0 does on Windows 98 SE ("first after a bad
-    // header: -1 err 00000057" in results-pass-win98se-86box.txt).
+    // A header with a biSize of 0 fails with GDI_ERROR and error 87 on
+    // Windows 98 SE ("first after a bad header: -1 err 00000057" in
+    // results-pass-win98se-86box.txt). The other headers `read_info`
+    // rejects fail the same way, unprobed (#4792).
     let Some(info) = read_info(cpu, at, usage, hdc) else {
         set_error(cpu, ERROR_INVALID_PARAMETER);
         return Some(Err(GDI_ERROR));
@@ -2323,8 +2328,13 @@ fn stretch(
     // a memory DC's first stretch (fixtures/probe-enh-metafile, "first
     // after RLE8 without a size: -1 err 00000057, then 5 by 2 2 err
     // DEADBEEF", "first after no bits" in results-pass-win98se-86box.txt).
+    // Both were probed with SRCCOPY into a memory DC; other targets
+    // weren't, nor bits that aren't NULL but can't be read, which go on
+    // to `read_dib_drawn` (#4792).
     if info.rle_without_size() || bits == 0 && draw::uses_source((rop >> 16) as u8) {
-        set_error(cpu, ERROR_INVALID_PARAMETER);
+        if !record {
+            set_error(cpu, ERROR_INVALID_PARAMETER);
+        }
         return Some(Err(GDI_ERROR));
     }
     let height = info.abs_height();

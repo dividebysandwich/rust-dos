@@ -2758,11 +2758,29 @@ fn a_blit_from_a_memory_dc_counts_when_stretched_into_or_from_a_section_or_its_s
 fn a_wmf_dib_record_leaves_no_error_87() {
     let mut m = Machine::new("wmf-stretch-dib");
     set_depth(&mut m, 16);
-    // STRETCHDIB: SRCCOPY, DIB_RGB_COLORS, the source 4 by 2 at 0,0, the
-    // destination 5 by 2 at 10,10, then a 24-bit DIB of 4 by 2.
-    let mut params: Vec<u16> = vec![0x0020, 0x00CC, 0, 2, 4, 0, 0, 2, 5, 10, 10];
+    // A 24-bit DIB of 4 by 2.
     let mut dib: Vec<u32> = vec![40, 4, 2, 24 << 16 | 1, 0, 0, 0, 0, 0, 0];
     dib.extend([0; 6]);
+    let wmf = wmf_stretch_dib(&mut m, &dib);
+    let dc = m.call("CreateCompatibleDC", &[0]);
+    let bitmap = m.call("CreateBitmap", &[64, 64, 1, 16, 0]);
+    m.call("SelectObject", &[dc, bitmap]);
+    m.call("PatBlt", &[dc, 0, 0, 64, 64, 0x00FF_0062]);
+    assert_eq!(m.result("PlayMetaFile", &[dc, wmf]), (1, 0));
+    assert_eq!(m.result("PlayMetaFile", &[dc, wmf]), (1, 0));
+    assert_eq!(m.call("GetPixel", &[dc, 12, 10]), 0, "the record drew");
+    let header = m.words(0x500, &[40, 4, 2, 24 << 16 | 1, 0, 0, 0, 0, 0, 0]);
+    let bits = m.words(0x400, &[0; 8]);
+    let args = [dc, 10, 10, 5, 2, 0, 0, 4, 2, bits, header, 0, SRCCOPY];
+    assert_eq!(m.result("StretchDIBits", &args).1, 0, "still the first");
+    assert_eq!(m.result("StretchDIBits", &args).1, 87);
+    m.call("DeleteMetaFile", &[wmf]);
+}
+
+/// A Windows metafile of a STRETCHDIB record, SRCCOPY and DIB_RGB_COLORS
+/// from the source's 4 by 2 at 0,0 to 5 by 2 at 10,10, of the DIB `dib`.
+fn wmf_stretch_dib(m: &mut Machine, dib: &[u32]) -> u32 {
+    let mut params: Vec<u16> = vec![0x0020, 0x00CC, 0, 2, 4, 0, 0, 2, 5, 10, 10];
     params.extend(dib.iter().flat_map(|&d| [d as u16, (d >> 16) as u16]));
     let mut data: Vec<u16> = vec![1, 9, 0x300, 0, 0, 0, 0, 0, 0];
     data.extend([3 + params.len() as u16, 0, 0x0F43]);
@@ -2776,18 +2794,23 @@ fn a_wmf_dib_record_leaves_no_error_87() {
     let at = m.words(0x1000, &words);
     let wmf = m.call("SetMetaFileBitsEx", &[2 * data.len() as u32, at]);
     assert_ne!(wmf, 0);
+    wmf
+}
+
+/// A Windows metafile's STRETCHDIB record of an RLE8 DIB without the
+/// size of its codes leaves no error, as on main, where the call leaves
+/// 87 ("first after RLE8 without a size"): what PlayMetaFile does there
+/// wasn't probed (#4792).
+#[test]
+fn a_wmf_dib_record_of_rle_without_a_size_leaves_no_error() {
+    let mut m = Machine::new("wmf-rle");
+    let mut dib = vec![40, 4, 2, 8 << 16 | 1, 1, 0, 0, 0, 1, 0];
+    dib.extend([0x00FF_0000, 0x0100_0004]);
+    let wmf = wmf_stretch_dib(&mut m, &dib);
     let dc = m.call("CreateCompatibleDC", &[0]);
-    let bitmap = m.call("CreateBitmap", &[64, 64, 1, 16, 0]);
+    let bitmap = m.call("CreateBitmap", &[64, 64, 1, 32, 0]);
     m.call("SelectObject", &[dc, bitmap]);
-    m.call("PatBlt", &[dc, 0, 0, 64, 64, 0x00FF_0062]);
     assert_eq!(m.result("PlayMetaFile", &[dc, wmf]), (1, 0));
-    assert_eq!(m.result("PlayMetaFile", &[dc, wmf]), (1, 0));
-    assert_eq!(m.call("GetPixel", &[dc, 12, 10]), 0, "the record drew");
-    let header = m.words(0x500, &[40, 4, 2, 24 << 16 | 1, 0, 0, 0, 0, 0, 0]);
-    let bits = m.words(0x400, &[0; 8]);
-    let args = [dc, 10, 10, 5, 2, 0, 0, 4, 2, bits, header, 0, SRCCOPY];
-    assert_eq!(m.result("StretchDIBits", &args).1, 0, "still the first");
-    assert_eq!(m.result("StretchDIBits", &args).1, 87);
     m.call("DeleteMetaFile", &[wmf]);
 }
 

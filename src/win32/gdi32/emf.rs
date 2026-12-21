@@ -1197,16 +1197,18 @@ impl Player {
                 if u(52)? == 0 {
                     return Some(true);
                 }
-                // A header whose biSize is 0 draws nothing either, leaves
-                // no error, and doesn't use up a memory DC's first stretch
-                // ("first after a STRETCHDIBITS record of biSize 0: made 1
-                // played 1 err DEADBEEF, then 5 by 2 2 err DEADBEEF" in
-                // results-pass-win98se-86box.txt). Other bad headers
-                // weren't probed (#4792).
-                if dword(record, u(48)? as usize) == Some(0) {
-                    return Some(true);
-                }
                 let (info, bits) = if draw::uses_source((rop >> 16) as u8) {
+                    // One with SRCCOPY and a header whose biSize is 0
+                    // leaves no error and doesn't use up a memory DC's
+                    // first stretch ("first after a STRETCHDIBITS record
+                    // of biSize 0: made 1 played 1 err DEADBEEF, then 5
+                    // by 2 2 err DEADBEEF" in
+                    // results-pass-win98se-86box.txt). What it draws
+                    // wasn't read; it is passed over here. Other bad
+                    // headers weren't probed (#4792).
+                    if dword(record, u(48)? as usize) == Some(0) {
+                        return Some(true);
+                    }
                     self.dib(cpu, record, 48, u(64)?, None)?
                 } else {
                     let dst = [u(24)?, u(28)?, u(72)?, u(76)?];
@@ -1297,14 +1299,18 @@ impl Player {
             // EXTCREATEPEN, which 98 SE's own recorder doesn't write: it
             // records an ExtCreatePen pen, geometric or cosmetic, as a
             // CREATEPEN ("recorded ExtCreatePen geometric solid 5: 180
-            // bytes, types 1 27 38 37 54 14"). Played, one of a geometric
-            // PS_SOLID pen 5 wide draws black lines a pixel wide whatever
-            // its colour, and a cosmetic solid one, a dashed one and a
-            // PS_NULL one, geometric or cosmetic, draw nothing on white,
-            // where the pen selected before drew red ("EXTCREATEPEN record
-            // geometric solid 5", "cosmetic solid", "geometric dash 1",
-            // "cosmetic null" in results-pass-win98se-86box.txt). Other
-            // widths, styles and brushes weren't probed (#4792).
+            // bytes, types 1 27 38 37 54 14"). Played, one of a blue
+            // geometric PS_SOLID pen 5 wide draws black lines a pixel
+            // wide, and a cosmetic solid one, a dashed one and a PS_NULL
+            // one, geometric or cosmetic, draw nothing on white, where the
+            // pen selected before drew red ("EXTCREATEPEN record geometric
+            // solid 5", "cosmetic solid", "geometric dash 1", "cosmetic
+            // null" in results-pass-win98se-86box.txt). Every probed
+            // record was blue with its brush fields zeroed, and played
+            // 1:1, where a black pen 0 and one 1 logical unit wide both
+            // draw a pixel wide: the pen made here is 0 wide, which is
+            // unsettled. Other colours, widths, styles and brushes weren't
+            // probed (#4792).
             95 => {
                 let style = u(28)?;
                 let solid = style & super::PS_STYLE_MASK == super::PS_SOLID;

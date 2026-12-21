@@ -321,7 +321,8 @@ impl Dc {
                 // An MM_ISOTROPIC fit can leave a viewport extent of 0:
                 // Windows 95 and 98 SE map every point to the viewport
                 // origin, less 1 with a negative window extent
-                // (fixtures/probe-desktop-size; the 1 is #4406's).
+                // (fixtures/probe-desktop-size; the 1 is #4406's). A
+                // printer's DC wasn't probed (#4792).
                 return if we < 0 { vo - 1 } else { vo };
             }
             let f = (v as f64 - wo as f64) * ve as f64 / we as f64 + vo as f64;
@@ -359,7 +360,8 @@ impl Dc {
                 // An MM_ISOTROPIC fit can leave a viewport extent of 0:
                 // Windows 95 and 98 SE then give the axis's end, 32767,
                 // or -32768 for a point on the negative side
-                // (fixtures/probe-desktop-size).
+                // (fixtures/probe-desktop-size). A printer's DC wasn't
+                // probed (#4792).
                 let side = (v as i64 - vo as i64) * we as i64;
                 return if side < 0 { -32768 } else { 32767 };
             }
@@ -1711,7 +1713,10 @@ pub fn get_bounds_rect(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 /// printer "Probe printer" lometric: set 1 window 254,254 viewport
 /// 300,-300 1000,1000 to 1181,-1181" with HORZSIZE 203 and HORZRES
 /// 2400, the Canon's "viewport 360,-360", "isotropic: set 1 window
-/// 254,254", "anisotropic: set 1 window 1,1 viewport 1,1").
+/// 254,254", "anisotropic: set 1 window 1,1 viewport 1,1"). MM_ISOTROPIC
+/// takes MM_LOMETRIC's extents from every other mode too, which was
+/// probed only from MM_TEXT, and from MM_LOMETRIC, whose extents are
+/// the same and settle nothing (#4792).
 fn extents_of(mode: u32, dpi: u32, printer: bool) -> Option<((i32, i32), (i32, i32))> {
     let dpi = dpi as i32;
     let units = match mode {
@@ -1740,6 +1745,9 @@ pub fn set_map_mode(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     Some(
         with(cpu, args[0], |d| {
             let old = d.attrs.map_mode;
+            // Only CreateDC and CreateIC give a DC a printer: a memory DC
+            // compatible with a printer's takes the screen's extents,
+            // unprobed (#4792).
             let printer = d.print.0.as_ref();
             let dpi = printer.map_or(DPI, |p| p.dpi);
             if let Some((w, v)) = extents_of(mode, dpi, printer.is_some()) {

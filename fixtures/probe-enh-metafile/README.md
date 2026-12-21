@@ -87,7 +87,7 @@ committed with LF.
   of `PS_NULL` make a new pen, not the stock `NULL_PEN` ("stock-null 0"),
   which `GetObject` gives as 0 wide and white ("stock NULL_PEN"). The
   emulator does the same (`gdi32::ext_create_pen`); a `CreatePen` pen
-  of `PS_USERSTYLE` or a later style draws nothing ("PASS.EXE",
+  of `PS_USERSTYLE` or a later style draws nothing 3 wide ("PASS.EXE",
   below).
   Win16's `CreatePen` and `CreatePenIndirect` give the same pens
   (`PEN16.EXE`, `pen16.c`, Open Watcom's `wcl`;
@@ -1433,8 +1433,11 @@ pass 27 found unprobed. Where it calls `SetLastError(0xDEADBEEF)` first,
   white target ("EXTCREATEPEN record cosmetic solid: ... column 50 from
   y 40 ....................."). The emulator drew all of them black; it
   draws a geometric solid one black and the others as PS_NULL now
-  (`emf.rs`, record 95). Other widths, styles and brushes, and whether
-  "nothing" is white, weren't probed (#4792).
+  (`emf.rs`, record 95). Every record was blue with its brush fields
+  zeroed, and played 1:1, where a black pen 0 and 1 logical unit wide
+  draw the same; the emulator's is 0 wide. Other colours, widths,
+  styles and brushes, the black pen's width, and whether "nothing" is
+  white weren't probed (#4792).
 - **OpenFile(OF_DELETE) of an open metafile's file** returns 52, where
   `EMFPRB.EXE` got 16, with error 5, and fills the OFSTRUCT: cBytes 136,
   nErrCode 5 and the path ("OpenFile OF_DELETE while a handle has it:
@@ -1450,9 +1453,11 @@ pass 27 found unprobed. Where it calls `SetLastError(0xDEADBEEF)` first,
   (arguments right to left), and which leaves 87 in the emulator too.
   That 98 SE's `GetEnhMetaFileBits` leaves 87 there wasn't logged.
 - **CreatePen's styles 7 and up.** A pen of PS_USERSTYLE, PS_ALTERNATE
-  or style 9, 10 or 15, 1 or 3 wide, draws nothing ("CreatePen style 7
-  width 1: pen 1 rows 3 to 5 ..."). The emulator drew them as PS_SOLID;
-  it draws them as PS_NULL now.
+  or style 9, 10 or 15, 3 wide, draws nothing ("CreatePen style 7 width
+  3: pen 1 rows 3 to 5 ..."). 1 wide, on white with a white background,
+  they draw nothing visible, as a pen that draws only its gaps would,
+  so that settles nothing. The emulator drew them as PS_SOLID; it draws
+  them as PS_NULL now, at every width (#4792).
 
 `pass_exes_lines_replay_as_on_windows_98` replays the lines but the
 printers', the recorder's and the files', and
