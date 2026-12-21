@@ -70,8 +70,110 @@ fn drop_draw(cpu: &mut Cpu, draw: u32, legacy: bool) {
 }
 
 fn base(cpu: &mut Cpu, this: u32) -> Option<u32> {
-    let (vt, id) = com::interface_of(cpu, dll_index(), this)?;
-    (FIRST..FIRST + VIEWS as usize).contains(&vt).then_some(id)
+    let (vt, _) = com::interface_of(cpu, dll_index(), this)?;
+    if !(FIRST..FIRST + VIEWS as usize).contains(&vt) {
+        return None;
+    }
+    // Each view has a fixed offset, even after the first setter
+    // gives the device a separate block for its quality settings.
+    this.checked_sub((vt - FIRST) as u32 * com::HEADER)
+}
+
+// The interface id used to be the wrapper's address. Keep that
+// value until a setter needs storage, including on old wrappers.
+// All views then carry the same settings pointer in guest memory.
+// Their addresses, vtables and shared reference count stay put.
+fn settings(cpu: &mut Cpu, at: u32) -> Option<u32> {
+    let id = cpu.bus.guest_read_32(at + 4);
+    (id != 0 && id != at).then_some(id)
+}
+
+// SetDither, SetShades, SetQuality and SetTextureQuality in vtable
+// order. In probe-d3drm-quality, the Device2 getters for fill,
+// shading, dither and both texture filters stay unchanged.
+const DEFAULTS: [u32; 4] = [1, 32, 0x88, 0];
+
+fn set(cpu: &mut Cpu, args: &[u32], index: usize) -> Option<u32> {
+    let Some(at) = base(cpu, args[0]) else {
+        return Some(D3DRMERR_BADVALUE);
+    };
+    let block = if let Some(block) = settings(cpu, at) {
+        block
+    } else {
+        // A fault restarts the call. Check every view before
+        // allocating, then the whole block before publishing it.
+        if !cpu.bus.guest_probe(at, (VIEWS * com::HEADER) as usize, true) {
+            return Some(D3DRMERR_BADVALUE);
+        }
+        let size = (DEFAULTS.len() * 4) as u32;
+        let Some(block) = super::super::with_process(cpu, |p, bus| {
+            p.heap.alloc(&mut p.memory, bus, size)
+        }) else {
+            return Some(E_OUTOFMEMORY);
+        };
+        if !cpu.bus.guest_probe(block, size as usize, true) {
+            super::super::with_process(cpu, |p, bus| p.heap.free(&p.memory, bus, block));
+            return Some(E_OUTOFMEMORY);
+        }
+        for (i, default) in DEFAULTS.into_iter().enumerate() {
+            cpu.bus.guest_write_32(block + 4 * i as u32, default);
+        }
+        for i in 0..VIEWS {
+            cpu.bus.guest_write_32(at + i * com::HEADER + 4, block);
+        }
+        block
+    };
+    cpu.bus.guest_write_32(block + 4 * index as u32, args[1]);
+    Some(0)
+}
+
+fn setting(cpu: &mut Cpu, this: u32, index: usize) -> Option<u32> {
+    let Some(at) = base(cpu, this) else {
+        return Some(0);
+    };
+    Some(settings(cpu, at).map_or(DEFAULTS[index], |block| {
+        cpu.bus.guest_read_32(block + 4 * index as u32)
+    }))
+}
+
+pub(super) fn set_dither(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    set(cpu, args, 0)
+}
+
+pub(super) fn dither(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    setting(cpu, args[0], 0)
+}
+
+pub(super) fn set_shades(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    if !args[1].is_power_of_two() || args[1] > 256 {
+        return Some(0x8876_0316);
+    }
+    set(cpu, args, 1)
+}
+
+pub(super) fn shades(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    setting(cpu, args[0], 1)
+}
+
+pub(super) fn set_quality(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    set(cpu, args, 2)
+}
+
+pub(super) fn quality(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    setting(cpu, args[0], 2)
+}
+
+pub(super) fn set_texture_quality(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    // Windows 98 SE stores even an unsupported filter before
+    // reporting the error. A rejected shade count stays unchanged.
+    match set(cpu, args, 3) {
+        Some(0) if args[1] > 5 => Some(0x8876_0316),
+        result => result,
+    }
+}
+
+pub(super) fn texture_quality(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    setting(cpu, args[0], 3)
 }
 
 pub(super) fn create(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
@@ -199,28 +301,39 @@ pub(super) fn release(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         return Some(D3DRMERR_BADVALUE);
     };
     let count = cpu.bus.guest_read_32(at + REFS).saturating_sub(1);
-    cpu.bus.guest_write_32(at + REFS, count);
-    if count == 0 {
-        let owner = cpu.bus.guest_read_32(at + ROOT);
-        let d3d = cpu.bus.guest_read_32(at + D3D);
-        let immediate = cpu.bus.guest_read_32(at + DEVICE);
-        let target = cpu.bus.guest_read_32(at + TARGET);
-        ddraw::release(cpu, target);
-        for _ in 0..2 {
-            ddraw::release(cpu, immediate);
-            super::release(cpu, &[owner]);
-        }
-        let legacy = matches!(ddraw::this(cpu, d3d), Some((ddraw::V_D3D1, _)));
-        if legacy {
-            ddraw::release(cpu, target);
-        }
-        drop_draw(cpu, d3d, legacy);
-        for i in 1..VIEWS {
-            cpu.bus.guest_write_32(at + i * com::HEADER, 0);
-        }
-        com::free_interface(cpu, at);
+    if count != 0 {
+        cpu.bus.guest_write_32(at + REFS, count);
+        return Some(count);
     }
-    Some(count)
+    // Read the settings pointer before dropping any references.
+    // The final release also clears the views and their count.
+    if !cpu.bus.guest_probe(at, SIZE as usize, true) {
+        return Some(D3DRMERR_BADVALUE);
+    }
+    let block = settings(cpu, at);
+    cpu.bus.guest_write_32(at + REFS, 0);
+    let owner = cpu.bus.guest_read_32(at + ROOT);
+    let d3d = cpu.bus.guest_read_32(at + D3D);
+    let immediate = cpu.bus.guest_read_32(at + DEVICE);
+    let target = cpu.bus.guest_read_32(at + TARGET);
+    ddraw::release(cpu, target);
+    for _ in 0..2 {
+        ddraw::release(cpu, immediate);
+        super::release(cpu, &[owner]);
+    }
+    let legacy = matches!(ddraw::this(cpu, d3d), Some((ddraw::V_D3D1, _)));
+    if legacy {
+        ddraw::release(cpu, target);
+    }
+    drop_draw(cpu, d3d, legacy);
+    for i in 1..VIEWS {
+        cpu.bus.guest_write_32(at + i * com::HEADER, 0);
+    }
+    if let Some(block) = block {
+        super::super::with_process(cpu, |p, bus| p.heap.free(&p.memory, bus, block));
+    }
+    com::free_interface(cpu, at);
+    Some(0)
 }
 
 fn dimension(cpu: &mut Cpu, this: u32, field: u32) -> Option<u32> {
