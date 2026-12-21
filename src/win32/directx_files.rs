@@ -49,7 +49,9 @@ const DDHELP_BASE: u32 = 0x0100_0000;
 /// Whether `name` is one of the NAT helpers, which give way to a
 /// `windows_dll_folder` DLL of their name (`dll_files::directx`).
 pub fn is_nat_helper(name: &str) -> bool {
-    NAT_HELPERS.iter().any(|(helper, _)| helper.eq_ignore_ascii_case(name))
+    NAT_HELPERS
+        .iter()
+        .any(|(helper, _)| helper.eq_ignore_ascii_case(name))
 }
 
 /// The NAT helpers, and where each wants to be loaded. The real ones ask
