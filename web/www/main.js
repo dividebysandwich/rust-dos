@@ -1062,6 +1062,7 @@ function frame(now) {
     // Windows' cursor shows none or its own.
     canvas.classList.toggle('hidden-pointer', machine.hides_pointer());
     if (bridge.open) {
+      runWaitingCommands();
       tellProgram();
     }
     showActivity(machine.take_drive_activity(), now);
@@ -3087,7 +3088,9 @@ bridge.commands = {
     if (/[\r\n]/.test(line)) {
       throw new Error('command has to be one line');
     }
-    running().run_command(line);
+    running();
+    commandsWaiting.push(line);
+    runWaitingCommands();
     return null;
   },
   open: (message) => {
@@ -3101,6 +3104,16 @@ bridge.commands = {
   },
 };
 window.addEventListener('message', (event) => bridge.handle(event));
+
+/// Command lines `exec` sent, which wait for the text `type` is typing:
+/// the shell would take one in the middle of a typed line.
+const commandsWaiting = [];
+
+function runWaitingCommands() {
+  while (commandsWaiting.length && !machine.typing()) {
+    machine.run_command(commandsWaiting.shift());
+  }
+}
 
 /// The program the page around this one was last told runs.
 let toldProgram = '';

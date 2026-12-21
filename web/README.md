@@ -440,7 +440,7 @@ program}`.
 | `fullscreen` | | Shows the screen in full screen (see below). |
 | `mute`, `unmute` | | Turns the sound off or on, as the *Sound* button does. The choice is kept for the next visit. |
 | `type` | `text` | Types the text on the machine's keyboard, a key at a time as the program reads them, after what an earlier `type` is still typing. A line break is Enter; characters the keyboard layout has no key for are left out. A key the player presses, or a save state loaded, stops the typing. |
-| `exec` | `command` | Runs a command line at the DOS prompt, as `?run=` does. A command sent while a program runs waits until DOS is back at the prompt. |
+| `exec` | `command` | Runs a command line at the DOS prompt, as `?run=` does. It waits until what `type` is typing has been typed, and a command sent while a program runs waits until DOS is back at the prompt. |
 | `open` | `dialog` | Opens a dialog: `drives`, `settings`, `config` (the configuration file) or `states` (the save states). |
 
 `status`, `restart`, `fullscreen`, `mute` and `unmute` work at any time,
