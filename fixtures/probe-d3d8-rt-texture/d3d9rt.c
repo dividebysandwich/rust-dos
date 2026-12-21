@@ -198,6 +198,97 @@ static void mode(IDirect3D9 *d3d, D3DFORMAT display, const char *name)
     IDirect3DDevice9_Release(dev);
 }
 
+/* What the adapter answers without a device, for an adapter (display)
+   format of 16 and of 32 bits: CheckDeviceType in a window, each
+   format's CheckDeviceFormat as a render-target texture and as a plain
+   texture, and CheckDepthStencilMatch for the targets against D16 and
+   D24X8. */
+static const DWORD targets[] = {23, 22, 21};
+static const DWORD depths[] = {80, 77};
+
+static void adapter(IDirect3D9 *d3d, D3DFORMAT display, const char *name)
+{
+    char a[64], b[64];
+    unsigned i, j;
+
+    say("== adapter format %s", name);
+    for (i = 0; i < 3; i++) {
+        hr_say(a, IDirect3D9_CheckDeviceType(d3d, 0, D3DDEVTYPE_HAL, display,
+                                             targets[i], TRUE));
+        say("CheckDeviceType windowed back %lu %s", targets[i], a);
+    }
+    for (i = 0; i < sizeof formats / sizeof formats[0]; i++) {
+        hr_say(a, IDirect3D9_CheckDeviceFormat(d3d, 0, D3DDEVTYPE_HAL, display,
+                                               D3DUSAGE_RENDERTARGET,
+                                               D3DRTYPE_TEXTURE,
+                                               formats[i].fmt));
+        hr_say(b, IDirect3D9_CheckDeviceFormat(d3d, 0, D3DDEVTYPE_HAL, display, 0,
+                                               D3DRTYPE_TEXTURE,
+                                               formats[i].fmt));
+        say("  %s (%lu) check rt texture %s texture %s", formats[i].name,
+            formats[i].fmt, a, b);
+    }
+    for (i = 0; i < 3; i++)
+        for (j = 0; j < 2; j++) {
+            hr_say(a, IDirect3D9_CheckDepthStencilMatch(
+                          d3d, 0, D3DDEVTYPE_HAL, display, targets[i],
+                          depths[j]));
+            say("CheckDepthStencilMatch target %lu depth %lu %s", targets[i],
+                depths[j], a);
+        }
+}
+
+/* Full-screen CreateDevice with back buffers the card may not have, and
+   one with too many back buffers: what each answers. */
+static void creates(IDirect3D9 *d3d)
+{
+    static const struct {
+        DWORD fmt, count;
+    } cases[] = {{21, 1}, {24, 1}, {0x12345, 1}, {22, 5}, {23, 5}};
+    D3DPRESENT_PARAMETERS pp;
+    IDirect3DDevice9 *dev;
+    char h[64];
+    unsigned i;
+
+    for (i = 0; i < sizeof cases / sizeof cases[0]; i++) {
+        memset(&pp, 0, sizeof pp);
+        pp.BackBufferWidth = 640;
+        pp.BackBufferHeight = 480;
+        pp.BackBufferFormat = cases[i].fmt;
+        pp.BackBufferCount = cases[i].count;
+        pp.SwapEffect = D3DSWAPEFFECT_DISCARD;
+        pp.hDeviceWindow = win;
+        pp.Windowed = FALSE;
+        dev = NULL;
+        hr_say(h, IDirect3D9_CreateDevice(d3d, 0, D3DDEVTYPE_HAL, win,
+                                          D3DCREATE_SOFTWARE_VERTEXPROCESSING,
+                                          &pp, &dev));
+        say("CreateDevice full screen back %lu count %lu %s", cases[i].fmt,
+            cases[i].count, h);
+        if (dev != NULL)
+            IDirect3DDevice9_Release(dev);
+    }
+}
+
+/* The modes of each display format, and CheckDeviceFormatConversion
+   between the 16- and 32-bit formats. */
+static void lists(IDirect3D9 *d3d)
+{
+    static const DWORD f[] = {23, 22, 21};
+    char h[64];
+    unsigned i, j;
+
+    for (i = 0; i < 2; i++)
+        say("GetAdapterModeCount %lu: %u", f[i],
+            IDirect3D9_GetAdapterModeCount(d3d, 0, f[i]));
+    for (i = 0; i < 3; i++)
+        for (j = 0; j < 3; j++) {
+            hr_say(h, IDirect3D9_CheckDeviceFormatConversion(
+                          d3d, 0, D3DDEVTYPE_HAL, f[i], f[j]));
+            say("CheckDeviceFormatConversion %lu to %lu %s", f[i], f[j], h);
+        }
+}
+
 static void versions(IDirect3D9 *d3d)
 {
     OSVERSIONINFOA v;
@@ -266,6 +357,10 @@ void start(void)
         ExitProcess(1);
     }
     versions(d3d);
+    adapter(d3d, D3DFMT_R5G6B5, "R5G6B5");
+    adapter(d3d, D3DFMT_X8R8G8B8, "X8R8G8B8");
+    lists(d3d);
+    creates(d3d);
     mode(d3d, D3DFMT_R5G6B5, "R5G6B5");
     mode(d3d, D3DFMT_X8R8G8B8, "X8R8G8B8");
     IDirect3D9_Release(d3d);

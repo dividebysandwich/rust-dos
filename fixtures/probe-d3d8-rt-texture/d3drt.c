@@ -183,7 +183,53 @@ static void mode(IDirect3D8 *d3d, D3DFORMAT display, const char *name)
         return;
     for (i = 0; i < sizeof formats / sizeof formats[0]; i++)
         one_format(d3d, dev, display, formats[i].fmt, formats[i].name);
+    if (display == D3DFMT_R5G6B5) {
+        /* Reset to the same size in X8R8G8B8. */
+        pp.BackBufferFormat = D3DFMT_X8R8G8B8;
+        hr_say(h, IDirect3DDevice8_Reset(dev, &pp));
+        say("Reset to X8R8G8B8 %s", h);
+    }
     IDirect3DDevice8_Release(dev);
+}
+
+/* What the adapter answers without a device, for an adapter (display)
+   format of 16 and of 32 bits: CheckDeviceType in a window, each
+   format's CheckDeviceFormat as a render-target texture and as a plain
+   texture, and CheckDepthStencilMatch for the targets against D16 and
+   D24X8. */
+static const DWORD targets[] = {23, 22, 21};
+static const DWORD depths[] = {80, 77};
+
+static void adapter(IDirect3D8 *d3d, D3DFORMAT display, const char *name)
+{
+    char a[64], b[64];
+    unsigned i, j;
+
+    say("== adapter format %s", name);
+    for (i = 0; i < 3; i++) {
+        hr_say(a, IDirect3D8_CheckDeviceType(d3d, 0, D3DDEVTYPE_HAL, display,
+                                             targets[i], TRUE));
+        say("CheckDeviceType windowed back %lu %s", targets[i], a);
+    }
+    for (i = 0; i < sizeof formats / sizeof formats[0]; i++) {
+        hr_say(a, IDirect3D8_CheckDeviceFormat(d3d, 0, D3DDEVTYPE_HAL, display,
+                                               D3DUSAGE_RENDERTARGET,
+                                               D3DRTYPE_TEXTURE,
+                                               formats[i].fmt));
+        hr_say(b, IDirect3D8_CheckDeviceFormat(d3d, 0, D3DDEVTYPE_HAL, display, 0,
+                                               D3DRTYPE_TEXTURE,
+                                               formats[i].fmt));
+        say("  %s (%lu) check rt texture %s texture %s", formats[i].name,
+            formats[i].fmt, a, b);
+    }
+    for (i = 0; i < 3; i++)
+        for (j = 0; j < 2; j++) {
+            hr_say(a, IDirect3D8_CheckDepthStencilMatch(
+                          d3d, 0, D3DDEVTYPE_HAL, display, targets[i],
+                          depths[j]));
+            say("CheckDepthStencilMatch target %lu depth %lu %s", targets[i],
+                depths[j], a);
+        }
 }
 
 static void versions(IDirect3D8 *d3d)
@@ -264,6 +310,8 @@ void start(void)
         ExitProcess(1);
     }
     versions(d3d);
+    adapter(d3d, D3DFMT_R5G6B5, "R5G6B5");
+    adapter(d3d, D3DFMT_X8R8G8B8, "X8R8G8B8");
     modes(d3d);
     mode(d3d, D3DFMT_R5G6B5, "R5G6B5");
     mode(d3d, D3DFMT_X8R8G8B8, "X8R8G8B8");

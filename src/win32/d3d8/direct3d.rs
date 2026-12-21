@@ -138,6 +138,15 @@ pub fn check_device(cpu: &mut Cpu, adapter: u32, devtype: u32) -> Result<(), u32
     }
 }
 
+/// The bits a pixel of `format` as the adapter format of a check: none
+/// for X8R8G8B8 on a Voodoo, to which Windows 98 SE's D3D8.DLL on a
+/// Voodoo3 answers D3DERR_NOTAVAILABLE in CheckDeviceType,
+/// CheckDeviceFormat and CheckDepthStencilMatch
+/// (`fixtures/probe-d3d8-rt-texture`).
+fn adapter_bits(cpu: &Cpu, format: u32) -> Option<u32> {
+    display_bits(format).filter(|_| resource::target_format(cpu, format))
+}
+
 /// A display mode's format's bits a pixel.
 pub fn display_bits(format: u32) -> Option<u32> {
     match format {
@@ -155,7 +164,7 @@ pub fn check_device_type(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     };
     hr!(d3d_of(cpu, this));
     hr!(check_device(cpu, adapter, devtype));
-    let Some(bits) = display_bits(display) else {
+    let Some(bits) = adapter_bits(cpu, display) else {
         return Some(D3DERR_NOTAVAILABLE);
     };
     let back_ok = if windowed != 0 {
@@ -187,7 +196,7 @@ pub fn check_device_format(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     };
     hr!(d3d_of(cpu, this));
     hr!(check_device(cpu, adapter, devtype));
-    if display_bits(display).is_none() {
+    if adapter_bits(cpu, display).is_none() {
         return Some(D3DERR_NOTAVAILABLE);
     }
     let cube = rtype == RTYPE_CUBETEXTURE && resource::card_cube(cpu);
@@ -226,14 +235,20 @@ pub fn check_multi_sample_type(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 
 /// CheckDepthStencilMatch(this, adapter, type, adapter format, render
 /// target format, depth format): any depth buffer goes with any target.
+/// The target is one of the formats a windowed back buffer takes
+/// (`resource::window_format`): a Voodoo3 matches D16 with an X8R8G8B8
+/// target too, although it renders into none.
 pub fn check_depth_stencil_match(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let [this, adapter, devtype, _, target, depth] = args[..] else {
+    let [this, adapter, devtype, display, target, depth] = args[..] else {
         return Some(D3DERR_INVALIDCALL);
     };
     hr!(d3d_of(cpu, this));
     hr!(check_device(cpu, adapter, devtype));
+    if adapter_bits(cpu, display).is_none() {
+        return Some(D3DERR_NOTAVAILABLE);
+    }
     Some(
-        if resource::target_format(cpu, target) && resource::card_depth(cpu, depth) {
+        if resource::window_format(target) && resource::card_depth(cpu, depth) {
             D3D_OK
         } else {
             D3DERR_NOTAVAILABLE
