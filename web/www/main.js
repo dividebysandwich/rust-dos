@@ -3,16 +3,18 @@
 // window, with the page's keyboard, mouse, sound and files. C: is a hard
 // disk image the page keeps in the browser's storage.
 //
-// Page parameters: ?zip=URL copies an archive to C: at startup and ?run=
-// types a command at the first prompt (both can be given more than once);
-// ?persist=0 keeps C: in memory only; ?log sends the emulator's log to the
-// console; ?renderer=2d draws without WebGL 2, and so without the CRT
-// shaders. ?section.key=value sets a rust-dos.conf setting for this visit
-// only, for example ?emulator.cycles=3000&sound.sbtype=sb2.
+// Page parameters: ?zip=URL copies an archive to C: at startup, and the
+// archive's own rust-dos.conf applies for the visit; ?conf=URL applies a
+// rust-dos.conf for the visit; ?run= types a command at the first prompt
+// (all three can be given more than once); ?persist=0 keeps C: in memory
+// only; ?log sends the emulator's log to the console; ?renderer=2d draws
+// without WebGL 2, and so without the CRT shaders. ?section.key=value sets
+// a rust-dos.conf setting for this visit only, for example
+// ?emulator.cycles=3000&sound.sbtype=sb2.
 
 import init, { Machine, shader_program } from './pkg/rust_dos_web.js';
 import { DiskStore } from './storage.js';
-import { unzip } from './zip.js';
+import { archiveSettings, unzip } from './zip.js';
 import { planZipCopy } from './zipcopy.js';
 
 const DRIVE_A = 0;
@@ -1940,19 +1942,60 @@ async function addItems(items) {
   }
 }
 
-async function fetchZip(url) {
+/// The last part of a URL's path, or `fallback`.
+function urlName(url, fallback) {
+  return decodeURIComponent(new URL(url, location.href).pathname.split('/').pop() || fallback);
+}
+
+/// Download the archive at `url`: {name, url, files}, the files for C:
+/// and the full address that copyZipToC goes by, or null if it couldn't
+/// be loaded, which the page says.
+async function downloadZip(url) {
   try {
     const response = await fetch(url);
     if (!response.ok) {
       throw new Error(`${response.status} ${response.statusText}`);
     }
-    const address = new URL(url, location.href);
-    const name = decodeURIComponent(address.pathname.split('/').pop() || 'download.zip');
-    const files = await zipFiles(name, new Uint8Array(await response.arrayBuffer()));
-    await copyZipToC(address.href, files);
+    const name = urlName(url, 'download.zip');
+    return { name, url: new URL(url, location.href).href, files: await zipFiles(name, new Uint8Array(await response.arrayBuffer())) };
   } catch (error) {
     toast(`${url} couldn't be loaded: ${error.message ?? error}`, 'warn');
+    return null;
   }
+}
+
+/// Download the rust-dos.conf at `url` (?conf=): {from, text, folder}, or
+/// null if it couldn't be loaded, which the page says. Its commands start
+/// in C:\.
+async function downloadConf(url) {
+  try {
+    const response = await fetch(url);
+    if (!response.ok) {
+      throw new Error(`${response.status} ${response.statusText}`);
+    }
+    return { from: urlName(url, 'rust-dos.conf'), text: await response.text(), folder: 'C:\\' };
+  } catch (error) {
+    toast(`${url} couldn't be loaded: ${error.message ?? error}`, 'warn');
+    return null;
+  }
+}
+
+/// The settings files of the archives and ?conf= files that `downloads`
+/// ({zip} or {conf}, in the page address's order) brought, as {from,
+/// text, folder}, each to lay over the one before. An archive's commands
+/// start in its directory on C:, as a game package's start in its root.
+function settingsFiles(downloads) {
+  const files = [];
+  for (const { zip, conf } of downloads) {
+    const text = zip && archiveSettings(zip.files);
+    if (text != null) {
+      const top = Machine.dos_paths(zip.files.map((file) => file.path))[0].split('\\')[0];
+      files.push({ from: `${zip.name}'s rust-dos.conf`, text, folder: `C:\\${top}` });
+    } else if (conf) {
+      files.push(conf);
+    }
+  }
+  return files;
 }
 
 /// Copy the files of the archive at `url` to C:, all but the ones that
@@ -2616,14 +2659,28 @@ async function loadEmulator() {
 
 async function start() {
   showSound();
+  // The archives and settings files download while the emulator loads.
+  const downloads = [];
+  for (const [name, value] of params) {
+    if (name === 'zip') {
+      downloads.push(downloadZip(value).then((zip) => ({ zip })));
+    } else if (name === 'conf') {
+      downloads.push(downloadConf(value).then((conf) => ({ conf })));
+    }
+  }
   try {
     wasm = await loadEmulator();
   } catch (error) {
     $('loading').querySelector('p').textContent = `Rust-DOS didn't load: ${error.message ?? error}`;
     return;
   }
+  const downloaded = await Promise.all(downloads);
+  // The saved settings, then each settings file, then the page address's.
+  const files = settingsFiles(downloaded);
   const fromUrl = urlSettings();
-  machine = new Machine(remembered(CONFIG_KEY, DEFAULT_CONFIG), fromUrl.text);
+  const overrides = [...files.map((file) => file.text), fromUrl.text];
+  const folders = files.map((file) => file.folder);
+  machine = new Machine(remembered(CONFIG_KEY, DEFAULT_CONFIG), overrides, folders);
   machine.set_games(remembered(GAMES_KEY, '{}'));
   setUpTouch();
   machine.set_muted(speaker.muted, false);
@@ -2631,7 +2688,19 @@ async function start() {
     machine.log_to_console();
   }
   machine.set_shaders_available(screenGl !== null);
-  for (const warning of [...fromUrl.skipped, ...machine.warnings()]) {
+  for (const warning of machine.warnings()) {
+    toast(`Settings: ${warning}`, 'warn');
+  }
+  for (const { from, text } of files) {
+    for (const warning of Machine.config_warnings(text)) {
+      toast(`${from}: ${warning}`, 'warn');
+    }
+    toast(`The settings in ${from} apply to this visit only.`);
+  }
+  // The lines of the address's settings are the page's, so the warnings
+  // leave their numbers out.
+  const urlWarnings = Machine.config_warnings(fromUrl.text).map((warning) => warning.replace(/^line \d+: /, ''));
+  for (const warning of [...fromUrl.skipped, ...urlWarnings]) {
     toast(`Settings: ${warning}`, 'warn');
   }
   if (fromUrl.count) {
@@ -2640,8 +2709,10 @@ async function start() {
   }
   await setUpC();
   await restoreStates();
-  for (const url of params.getAll('zip')) {
-    await fetchZip(url);
+  for (const { zip } of downloaded) {
+    if (zip) {
+      await copyZipToC(zip.url, zip.files);
+    }
   }
   showPicture();
   const notes = [

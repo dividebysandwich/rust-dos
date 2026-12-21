@@ -333,6 +333,17 @@ the browser's saved settings stay as they are, and a game profile's own
 settings still win over them (`[autoexec]` and `[drives]` can't be set
 this way).
 
+An archive can carry its own settings: a `rust-dos.conf` at the
+archive's root, or in the one directory that holds all its files,
+applies for that visit too, and so does a file named with `?conf=URL`.
+The saved settings come first, then these files in the order the
+address names them, then `?section.key=value`, each winning over the
+ones before. Each file's `[autoexec]` commands run after the saved ones
+and before `C:\AUTOEXEC.BAT`, an archive's starting in its directory on
+C:, so a `keen.zip` with `keen1` in its `[autoexec]` starts the game
+with `?zip=games/keen.zip` alone. Their `[drives]` is ignored. See
+[web/README.md](web/README.md#settings-for-a-game).
+
 ## As a libretro core
 
 Rust-DOS also comes as a [libretro](https://www.libretro.com/) core,

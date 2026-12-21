@@ -91,3 +91,11 @@ async function inflate(raw) {
   const stream = new Blob([raw]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
   return new Uint8Array(await new Response(stream).arrayBuffer());
 }
+
+/// The text of the rust-dos.conf at the top of an archive's files as they
+/// go on C: (`C:\GAME\rust-dos.conf`, the archive's root or its one
+/// directory), or null if it has none.
+export function archiveSettings(files) {
+  const conf = files.find((file) => /^[^/]+\/rust-dos\.conf$/i.test(file.path));
+  return conf ? new TextDecoder().decode(conf.data) : null;
+}
