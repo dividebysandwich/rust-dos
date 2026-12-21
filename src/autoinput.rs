@@ -102,6 +102,11 @@ impl AutoInput {
         }
     }
 
+    /// Add `steps` after the ones still to come.
+    pub fn push(&mut self, steps: impl IntoIterator<Item = Step>) {
+        self.steps.extend(steps);
+    }
+
     /// Press the next key, or keep waiting. Call once a frame while the
     /// machine runs.
     pub fn step(&mut self, cpu: &mut Cpu) -> Status {
