@@ -152,7 +152,8 @@ static void construct(HMODULE self, DWORD system) {
          previous[9]==(DWORD)mfc,!!previous[10],!!previous[12],
          previous[14],!previous[15]);
   }
-  line("source stays=%d",ext.classes==(system?NULL:second));
+  line("source stays=%d",ext.classes==
+       (self==GetModuleHandleA("CLASS.DLL")?second:NULL));
 }
 
 static DWORD finish(DWORD all_libraries) {
@@ -175,7 +176,8 @@ static DWORD finish(DWORD all_libraries) {
 static void terminate(HMODULE self) {
   DWORD *state=((DWORD *(WINAPI *)(void))fn(1168))();
   DWORD error,head=state[4168/4];
-  DWORD all_libraries=self==GetModuleHandleA("EMPTY.DLL");
+  DWORD all_libraries=self==GetModuleHandleA("EMPTY.DLL")?2:0;
+  DWORD *links[8],count=0,i;
   HMODULE resource=ext.resource;
   DWORD *classes=ext.classes;
   DWORD *node,control,replacement,other;
@@ -207,6 +209,8 @@ static void terminate(HMODULE self) {
   node=(DWORD *)state[4168/4];
   line("list empty=%d",!node);
   while (node) {
+    if (count>=8) ExitProcess(20);
+    links[count++]=node;
     line("remaining mfc=%d own=%d class=%d empty=%d",
          node[8]==(DWORD)mfc,node[8]==(DWORD)self,
          node[8]==(DWORD)GetModuleHandleA("CLASS.DLL"),
@@ -214,9 +218,11 @@ static void terminate(HMODULE self) {
     node=(DWORD *)node[15];
   }
   if (!all_libraries) {
-    head=state[4168/4];
     error=finish(0);
-    line("repeat last=%u same head=%d",error,state[4168/4]==head);
+    node=(DWORD *)state[4168/4];
+    for (i=0;i<count && node==links[i];i++) node=(DWORD *)node[15];
+    line("repeat last=%u same chain=%d length=%u",
+         error,i==count && !node,count);
   }
 }
 
@@ -229,7 +235,7 @@ BOOL WINAPI entry(HINSTANCE self,DWORD why,LPVOID unused) {
     if (GetModuleHandleA("CLASS.DLL"))
       ext.resource=GetModuleHandleA("EMPTY.DLL");
     construct(self,GetModuleHandleA("CLASS.DLL")==NULL);
-    if (self==GetModuleHandleA("MIDDLE.DLL")) construct(self,1);
+    if (self==GetModuleHandleA("MIDDLE.DLL")) construct(self,0);
     CloseHandle(file);
   } else if (why==DLL_PROCESS_DETACH && !unused) {
     file=CreateFileA("C:\\PRB.TXT",GENERIC_WRITE,0,NULL,OPEN_EXISTING,0,NULL);

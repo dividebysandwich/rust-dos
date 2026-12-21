@@ -1,10 +1,10 @@
 {
   "args": {
     "installed": {
-      "class.dll": "47bdc94ca29f5b76b7f40dc0d1627fd2",
-      "empty.dll": "47bdc94ca29f5b76b7f40dc0d1627fd2",
-      "middle.dll": "47bdc94ca29f5b76b7f40dc0d1627fd2",
-      "prb.exe": "25ec3b9ed753b0bf80b657069d46e26a"
+      "class.dll": "7926545ea360f01728322da1318b65f0",
+      "empty.dll": "7926545ea360f01728322da1318b65f0",
+      "middle.dll": "7926545ea360f01728322da1318b65f0",
+      "prb.exe": "354978c07349fb880e6c85d680df362f"
     }
   }
 }

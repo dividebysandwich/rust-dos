@@ -62,7 +62,7 @@ class 1828=1
 base target=1
 next module=mfc 0 first 1 same table=1
 source stays=1
-system=1 self=1 cleaned=1
+system=0 self=1 cleaned=1
 0=other
 4=1
 8=0
@@ -77,7 +77,7 @@ system=1 self=1 cleaned=1
 44=20
 48=0
 52=32
-56=1
+56=0
 60=other
 head=1 link offset=60 previous=1
 runtime=CDynLinkLibrary size=64 schema=65535 create=0 next=0
@@ -124,7 +124,7 @@ list empty=0
 remaining mfc=0 own=0 class=1 empty=0
 remaining mfc=0 own=0 class=0 empty=1
 remaining mfc=1 own=0 class=0 empty=0
-repeat last=0 same head=1
+repeat last=0 same chain=1 length=3
 control distinct=1 slot reused in pair=1
 term all=0 cleaned=1 initialized=1 last=0
 module=self 1 null=0 resource=same 1 null=0
@@ -132,7 +132,7 @@ classes=same 1 null=0 factories=null 1
 list empty=0
 remaining mfc=0 own=0 class=0 empty=1
 remaining mfc=1 own=0 class=0 empty=0
-repeat last=0 same head=1
+repeat last=0 same chain=1 length=2
 loaded=C:\MFC42.DLL
 names=0
 start empty=1
@@ -164,7 +164,7 @@ class 1828=1
 base target=1
 next module=mfc 0 first 1 same table=1
 source stays=1
-system=1 self=1 cleaned=1
+system=0 self=1 cleaned=1
 0=other
 4=1
 8=0
@@ -179,7 +179,7 @@ system=1 self=1 cleaned=1
 44=20
 48=0
 52=32
-56=1
+56=0
 60=other
 head=1 link offset=60 previous=1
 runtime=CDynLinkLibrary size=64 schema=65535 create=0 next=0
@@ -188,7 +188,7 @@ base target=1
 next module=mfc 0 first 0 same table=1
 source stays=1
 control distinct=1 slot reused in pair=1
-term all=1 cleaned=1 initialized=1 last=0
+term all=2 cleaned=1 initialized=1 last=0
 module=self 1 null=0 resource=same 1 null=0
 classes=same 1 null=1 factories=null 1
 list empty=1

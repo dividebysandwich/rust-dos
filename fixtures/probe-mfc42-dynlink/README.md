@@ -20,21 +20,25 @@ relative order of the two serial classes the built-in DLL implements
 in that list, CObList followed by CObArray. The built-in list only
 covers those two.
 
-The middle DLL registers two nodes. FreeLibrary unloads that DLL,
-then the third. Each calls ordinal 1253 on detach with a zero second
-argument. Both middle nodes leave together. Even when the third DLL
-shares the first DLL's resource handle, only the third DLL's node
-leaves the list. The other nodes stay in order. Repeating the call
-keeps the same list head.
+The middle DLL registers a system node and a second node with the
+system flag clear. FreeLibrary unloads that DLL, then the third. Each
+calls ordinal 1253 on detach with a zero second argument. Both middle
+nodes leave together. Even when the third DLL shares the first DLL's
+resource handle, only the third DLL's node leaves the list. Repeating
+each call preserves the complete sequence of node addresses and the
+null tail, with three nodes left the first time and two the second.
 
-The driver reloads the middle DLL before unloading the first. With
-a nonzero second argument the first DLL clears all remaining nodes,
-including MFC itself. The middle DLL then detaches with an empty list.
-Each call removes both arguments and clears the last error seeded with
-4242. All five extension fields retain their values on the first call
-for each nonempty list. A same-size allocation before termination serves
-as a live control. The next pair of 64-byte allocations checks reuse of
-the last node that DLL allocated, without reading released storage.
+The driver reloads the middle DLL before unloading the first. With 2
+as the second argument the first DLL clears all remaining nodes,
+including both middle nodes and MFC itself. The middle DLL then
+detaches with an empty list. Each call removes both arguments and
+clears the last error seeded with 4242. All five extension fields
+retain their values on the first call for each nonempty list.
+
+A same-size allocation before cleanup serves as a live control. The
+next pair of 64-byte allocations reuses the address of the last node
+the departing DLL allocated. This checks only that address at each
+step. It does not show which other allocations were released.
 
 Use an x86 Visual Studio 2019 developer shell with PowerShell. See
 [control containment](../probe-mfc42-container/README.md) for the
