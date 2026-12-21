@@ -991,6 +991,7 @@ impl DiskController {
                 }
                 let (dos_time, dos_date) = match (node, dir_record) {
                     (Some(Node::Extent(extent)), _) => (extent.time, extent.date),
+                    (Some(Node::Fetched(file)), _) => (file.time, file.date),
                     (None, Some(record)) => (record.time, record.date),
                     _ => (MEMORY_TIME, MEMORY_DATE),
                 };

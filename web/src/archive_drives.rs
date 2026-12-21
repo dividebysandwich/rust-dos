@@ -412,11 +412,17 @@ impl ArchiveDrives {
     }
 
     /// Mount the drives, but not on the drives in `held`, which an earlier
-    /// archive's images are in. Returns a message for each drive mounted,
+    /// archive's images are in, or in `dirs`, the server directories
+    /// (`?dir=`). Returns a message for each drive mounted,
     /// and the paths of the files the drives took (each image of a drive,
     /// and the files a sheet keeps its tracks in, every disc's of a list),
     /// which stay out of C:. The others are dropped.
-    pub fn mount(&mut self, cpu: &mut Cpu, held: &BTreeSet<u8>) -> (Vec<String>, Vec<String>) {
+    pub fn mount(
+        &mut self,
+        cpu: &mut Cpu,
+        held: &BTreeSet<u8>,
+        dirs: &BTreeSet<u8>,
+    ) -> (Vec<String>, Vec<String>) {
         let mut mounted = Vec::new();
         let mut taken: BTreeSet<String> = BTreeSet::new();
         for spec in std::mem::take(&mut self.specs) {
@@ -425,6 +431,12 @@ impl ArchiveDrives {
             if held.contains(&spec.drive) {
                 self.warnings.push(format!(
                     "[drives] {line}: an earlier archive's image is in drive {letter}"
+                ));
+                continue;
+            }
+            if dirs.contains(&spec.drive) {
+                self.warnings.push(format!(
+                    "[drives] {line}: a directory on the server (?dir=) is drive {letter}"
                 ));
                 continue;
             }
