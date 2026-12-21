@@ -1,0 +1,21 @@
+loaded=C:\MFC42.DLL
+empty shared=1 length=0 capacity=0
+default end offset=0 last=4242 same=1
+empty shared=0 length=0 capacity=8
+buffer end offset=0 last=4242 same=1
+empty shared=1 length=0 capacity=0
+empty offset=-1 last=4242 same=1
+empty shared=1 length=0 capacity=0
+empty end offset=0 last=4242 same=1
+first offset=0 last=4242 same=1
+repeated offset=1 last=4242 same=1
+middle offset=3 last=4242 same=1
+case offset=-1 last=4242 same=1
+end offset=5 last=4242 same=1
+accent offset=1 last=4242 same=1
+single offset=1 last=4242 same=1
+double offset=3 last=4242 same=1
+lead offset=-1 last=4242 same=1
+after pair offset=2 last=4242 same=1
+double end offset=4 last=4242 same=1
+done
