@@ -164,8 +164,7 @@ the same values from the same inputs.
    the branch. Its speed sets how long those checks take and how long
    they hold the processors that other builds and runs share. It is
    also what players get in the web build and on hosts without desktop
-   OpenGL 3.2. Speed work on it is welcome for its own sake (#4877), as
-   long as its pixels stay exactly what they were.
+   OpenGL 3.2. Speed work on it keeps its pixels exactly as they are.
 
 ## The card
 
