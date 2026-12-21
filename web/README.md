@@ -130,23 +130,28 @@ The page reads archives that are stored or packed with deflate, the
 usual method. It refuses other packing methods, encrypted files and
 ZIP64 archives (over 4 GB or 65,535 files).
 
-The archive is downloaded again each time the page loads, which
-includes *Restart*, *Save and restart* in *Config file* and *Erase C:
-and restart*, since they reload the page with the same address. The
-page remembers, beside C:, which files `?zip=` archives put on C:, with
-the size, time and date each one got. On the next load, a file of the
-archive is copied when C: doesn't have it, or when the file on C: still
-has the size, time and date of the last copy and the archive has
-another version of it, so a newer archive, or a second `?zip=` that
-patches the first one's files, replaces the files nobody changed. A
-file that the game or you changed since then, such as a sound set-up
-file, stays as it is, and the page says how many files it kept that
-way. So does a file on C: that no `?zip=` copy put there, unless it
-has the archive's size, time and date already. Files the game makes
-itself, such as its saved games, stay too, and so do files that a newer
-archive no longer has. A page load that finds no such record for C:,
-such as one filled before the page kept it, copies every file of its
-archives.
+The archive is downloaded again each time the page loads, which includes
+*Restart*, *Save and restart* in *Config file* and *Erase C: and
+restart*, since they reload the page with the same address. The page
+remembers, beside C:, which files `?zip=` archives put on C:, with the
+size, time and date each one got and its name in the archive. On the
+next load, a file of the archive is copied when C: doesn't have it, or
+when the file on C: still has the size, time and date of the last copy
+and the archive has another version of it, so a newer archive, or a
+second `?zip=` that patches the first one's files, replaces the files
+nobody changed. A file that the game or you changed since then, such as
+a sound set-up file, stays as it is, and the page says how many files it
+kept that way. So does a file on C: that no `?zip=` copy put there,
+unless it has the archive's size, time and date already. Files the game
+makes itself, such as its saved games, stay too, and so do files that a
+newer archive no longer has. Long names get `~N` DOS names numbered in
+the archive's order, so a newer archive that adds a name can move the
+others: next to a new `Readme again.txt`, `Readme first.txt` becomes
+`README~2.TXT`. Files nobody changed take the new names, the ones a
+first copy gives. A changed file keeps its name and its changes: if
+`README~1.TXT` was changed, it stays, and `Readme again.txt` takes the
+next free name. A page load that finds no such record for C:, such as
+one filled before the page kept it, copies every file of its archives.
 
 To get the archive's copy of a changed file back, delete the file on
 C: and reload the page, or erase C:. With `?persist=0`, or when the
