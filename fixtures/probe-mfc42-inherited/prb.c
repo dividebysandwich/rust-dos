@@ -43,11 +43,18 @@ static DWORD __fastcall gain(DWORD *self,DWORD unused,DWORD other) {
   note(self==dlg && other==expected ? "focus" : "focus args differ");
   return 71;
 }
+static DWORD __fastcall hit(DWORD *self,DWORD unused,int x,int y) {
+  char text[96];
+  wsprintfA(text,"hit receiver=%d x=%d y=%d",self==dlg,x,y);
+  note(text);
+  return x<0 ? HTTRANSPARENT : HTCAPTION;
+}
 static DWORD grand_entries[][6]={
   {WM_USER+107,0,0,0,10,(DWORD)grand},
   {0}
 };
 static DWORD base_entries[][6]={
+  {WM_NCHITTEST,0,0,0,34,(DWORD)hit},
   {WM_APP+3,0,0,0,23,(DWORD)gain},
   {WM_USER+105,0,0,0,10,(DWORD)inherited},
   {WM_USER+106,0,0,0,10,(DWORD)hidden},
@@ -151,6 +158,10 @@ static DWORD __fastcall init(DWORD *self) {
   if (!expected) ExitProcess(11);
   f=SendMessageA(h,WM_APP+3,(WPARAM)GetDlgItem(h,IDOK),0);
   wsprintfA(text,"grand=%u focus=%u",e,f);
+  note(text);
+  e=SendMessageA(h,WM_NCHITTEST,0,MAKELPARAM(-17,42));
+  f=SendMessageA(h,WM_NCHITTEST,0,MAKELPARAM(67,-28));
+  wsprintfA(text,"hit results=%08X/%08X",e,f);
   note(text);
   caption[0]=0;
   d=SendMessageA(h,WM_GETTEXT,sizeof(caption),(LPARAM)caption);

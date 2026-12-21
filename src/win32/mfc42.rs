@@ -3243,6 +3243,9 @@ fn mapped_message(cpu: &mut Cpu, t: &mut Task, map: u32) -> Next {
                     from_handle(cpu, lp, WINDOWS).unwrap_or(0),
                     wp >> 16,
                 ],
+                // WM_NCHITTEST takes a signed CPoint by value and
+                // returns its hit code. See probe-mfc42-inherited.
+                34 => vec![x, y],
                 36 => vec![lp],
                 _ => {
                     super::fatal(
@@ -3254,7 +3257,8 @@ fn mapped_message(cpu: &mut Cpu, t: &mut Task, map: u32) -> Next {
                 }
             };
             cpu.set_ecx(obj);
-            return Next::call(handler, &args, if matches!(sig, 1 | 10) { 2 } else { 3 });
+            let step = if matches!(sig, 1 | 10 | 34) { 2 } else { 3 };
+            return Next::call(handler, &args, step);
         }
         entry = entry.wrapping_add(24);
     }

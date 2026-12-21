@@ -20,6 +20,9 @@ uses the base WindowProc. It sends these messages in order.
   [focus control](../probe-mfc42-focus-map/README.md). It receives
   the CWnd wrapper for the OK button passed in wParam. The message
   returns zero even though the method returns 71.
+- The parent handles WM_NCHITTEST with signature 34. Its CPoint
+  receives the signed pairs (-17, 42) and (67, -28) from lParam.
+  SendMessage returns HTTRANSPARENT (-1) and HTCAPTION (2).
 - No helper map handles WM_GETTEXT. The dialog returns APP and
   length 3.
 
