@@ -832,13 +832,13 @@ pub fn get_object_type(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     }
 }
 
-/// DeleteObject(handle): an object selected into a DC goes when it is
-/// deselected; stock objects stay. A DC goes as DeleteDC deletes it, its
-/// bitmap free to be selected into another, and a window DC stays, as
-/// it does for DeleteDC. Both return TRUE. Windows 98 SE does so for a
-/// memory DC, a window's GetDC DC and the screen's (#2161), and Beetle
-/// Crazy Cup's CD launcher frees the memory DC of every paint with
-/// DeleteObject.
+/// DeleteObject(handle): stock objects stay. A selected object normally
+/// goes when deselected. A solid brush on Windows 98 SE survives.
+/// As with DeleteDC, a memory DC releases its bitmap for selection
+/// elsewhere and a window DC stays. Both return TRUE. Windows 98 SE
+/// does so for a memory DC, a window's GetDC DC and the screen's
+/// (#2161). Beetle Crazy Cup's CD launcher frees the memory DC of
+/// every paint with DeleteObject.
 pub fn delete_object(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let handle = args[0];
     let Some(object) = gdi(cpu).get(handle) else {
@@ -859,6 +859,15 @@ pub fn delete_object(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         return Some(FALSE);
     }
     if dc::selected_anywhere(gdi(cpu), handle) {
+        // Windows 98 SE reports success but keeps a solid brush alive
+        // even after deselection. A saved state counts as a selection
+        // too. See fixtures/probe-mfc42-intro-draw.
+        use crate::win32::version::{self, WindowsVersion};
+        if gdi(cpu).brush(handle).is_some_and(|b| b.style == BS_SOLID)
+            && version::current(cpu) == WindowsVersion::Win98Se
+        {
+            return Some(TRUE);
+        }
         if let Some(o) = gdi(cpu).get_mut(handle) {
             o.deleted = true;
         }

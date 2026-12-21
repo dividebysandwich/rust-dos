@@ -185,8 +185,114 @@ static void stacks(int only) {
   DeleteDC(a);
 }
 
-static void levels(int level) {
-  HDC dc=CreateCompatibleDC(NULL);
+static void asymmetric(int output,int attr,int level) {
+  HDC a=CreateCompatibleDC(NULL),b=CreateCompatibleDC(NULL);
+  DWORD dc[4],ok,err;
+  int i;
+  if (!a || !b || zero(323,dc)!=(DWORD)dc) ExitProcess(13);
+  dc[1]=(DWORD)a;
+  dc[2]=(DWORD)b;
+  for (i=0;i<output;i++) if (!SaveDC(a)) ExitProcess(14);
+  for (i=0;i<attr;i++) if (!SaveDC(b)) ExitProcess(14);
+  SetTextColor(a,RGB(1,2,3));
+  SetTextColor(b,RGB(1,2,3));
+  ok=one(5678,dc,level);
+  err=last;
+  line("split=%d,%d at=%d ret=%d last=%u restored=%d,%d next=%d,%d",
+       output,attr,level,ok,err,GetTextColor(a)==0,GetTextColor(b)==0,
+       SaveDC(a),SaveDC(b));
+  dc[1]=dc[2]=0;
+  zero(640,dc);
+  DeleteDC(b);
+  DeleteDC(a);
+}
+
+static void brush_state(int selected) {
+  HDC a=CreateCompatibleDC(NULL);
+  DWORD obj[2],h,ret,err;
+  HGDIOBJ old=NULL;
+  if (!a || !one(283,obj,RGB(7,8,9))) ExitProcess(15);
+  h=obj[1];
+  if (selected) {
+    old=SelectObject(a,(HGDIOBJ)h);
+    if (!old) ExitProcess(16);
+  } else if (!zero(2414,obj)) ExitProcess(17);
+  ret=call(((DWORD *)obj[0])[1],obj,1,0);
+  err=last;
+  line("selected=%d self=%d clear=%d last=%u current=%d",selected,
+       ret==(DWORD)obj,!obj[1],err,GetCurrentObject(a,OBJ_BRUSH)==(HGDIOBJ)h);
+  if (selected) SelectObject(a,old);
+  line("after release type=%d",GetObjectType((HGDIOBJ)h));
+  if (GetObjectType((HGDIOBJ)h)==OBJ_BRUSH) DeleteObject((HGDIOBJ)h);
+  DeleteDC(a);
+}
+
+static void direct_brush(int saved) {
+  HDC a=CreateCompatibleDC(NULL);
+  HBRUSH h=CreateSolidBrush(RGB(7,8,9));
+  HGDIOBJ old;
+  DWORD ret,err;
+  if (!a || !h || !(old=SelectObject(a,h))) ExitProcess(24);
+  if (saved && (!SaveDC(a) || !SelectObject(a,old))) ExitProcess(25);
+  SetLastError(4242);
+  ret=DeleteObject(h);
+  err=GetLastError();
+  if (saved && !RestoreDC(a,-1)) ExitProcess(26);
+  line("direct saved=%d result=%d last=%u current=%d",saved,ret,err,
+       GetCurrentObject(a,OBJ_BRUSH)==(HGDIOBJ)h);
+  if (!SelectObject(a,old)) ExitProcess(27);
+  line("released type=%d",GetObjectType(h));
+  if (GetObjectType(h)==OBJ_BRUSH) DeleteObject(h);
+  DeleteDC(a);
+}
+
+static void slots(char *name,DWORD *obj) {
+  DWORD *table;
+  if (!obj || !obj[1]) ExitProcess(18);
+  table=(DWORD *)obj[0];
+  line("%s save=%d restore=%d",name,table[9]==fn(5736),table[10]==fn(5678));
+}
+
+static int painted;
+static LRESULT CALLBACK paint(HWND w,UINT msg,WPARAM wp,LPARAM lp) {
+  if (msg==WM_PAINT) {
+    DWORD obj[21];
+    DWORD owner=((DWORD (WINAPI *)(HWND))fn(2864))(w);
+    if (!owner || !one(470,obj,owner)) ExitProcess(19);
+    if (!painted) slots("paint",obj);
+    zero(755,obj);
+    painted=1;
+    return 0;
+  }
+  return DefWindowProcA(w,msg,wp,lp);
+}
+
+static void derived(void) {
+  WNDCLASSA wc={0};
+  HWND w;
+  DWORD obj[5],owner;
+  HDC a=CreateCompatibleDC(NULL);
+  slots("temp",((DWORD *(WINAPI *)(HDC))fn(2859))(a));
+  DeleteDC(a);
+  wc.hInstance=GetModuleHandleA(NULL);
+  wc.lpszClassName="TestPaint";
+  wc.lpfnWndProc=paint;
+  if (!RegisterClassA(&wc)) ExitProcess(20);
+  w=CreateWindowA("TestPaint","",WS_POPUP,0,0,32,32,NULL,NULL,wc.hInstance,NULL);
+  if (!w) ExitProcess(21);
+  owner=((DWORD (WINAPI *)(HWND))fn(2864))(w);
+  if (!owner || !one(289,obj,owner)) ExitProcess(22);
+  slots("client",obj);
+  zero(613,obj);
+  ShowWindow(w,SW_SHOWNOACTIVATE);
+  InvalidateRect(w,NULL,FALSE);
+  UpdateWindow(w);
+  if (!painted) ExitProcess(23);
+  DestroyWindow(w);
+}
+
+static void levels(int level,int screen) {
+  HDC dc=screen ? GetDC(NULL) : CreateCompatibleDC(NULL);
   DWORD ok,err;
   if (!dc || !SaveDC(dc)) ExitProcess(12);
   SetTextColor(dc,RGB(10,20,30));
@@ -197,7 +303,10 @@ static void levels(int level) {
   err=GetLastError();
   line("level=%d result=%d last=%u unchanged=%d first=%d next=%d",
        level,ok,err,GetTextColor(dc)==RGB(1,2,3),GetTextColor(dc)==0,SaveDC(dc));
-  DeleteDC(dc);
+  if (screen) {
+    RestoreDC(dc,1);
+    ReleaseDC(NULL,dc);
+  } else DeleteDC(dc);
 }
 
 void start(void) {
@@ -207,6 +316,8 @@ void start(void) {
   if (!mfc || file==INVALID_HANDLE_VALUE) ExitProcess(1);
   GetModuleFileNameA(mfc,path,MAX_PATH);
   line("loaded=%s",path);
+  direct_brush(0);
+  direct_brush(1);
   rect(-7,-8,2,4);
   rect(4,-3,-5,2);
   rect(-2,9,1,-5);
@@ -219,10 +330,23 @@ void start(void) {
   destroy(1);
   stacks(0);
   stacks(1);
-  levels(0);
-  levels(3);
-  levels(-3);
-  levels(-4);
+  levels(0,0);
+  levels(3,0);
+  levels(-3,0);
+  levels(-4,0);
+  line("display");
+  levels(0,1);
+  levels(3,1);
+  levels(-3,1);
+  levels(-4,1);
+  levels(-1,1);
+  asymmetric(1,2,2);
+  asymmetric(2,1,2);
+  asymmetric(0,1,-1);
+  asymmetric(1,0,-1);
+  brush_state(0);
+  brush_state(1);
+  derived();
   line("done");
   CloseHandle(file);
   ExitProcess(0);

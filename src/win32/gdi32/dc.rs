@@ -912,7 +912,8 @@ pub fn restore_dc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     // a relative index) restores the oldest saved state. One
     // step further back fails without consuming any state.
     use crate::win32::version::{self, WindowsVersion};
-    let win98se = version::current(cpu) == WindowsVersion::Win98Se;
+    let win98se = version::current(cpu) == WindowsVersion::Win98Se
+        && matches!(dc.kind, DISPLAY | WINDOW | MEMORY);
     let level = if win98se && level == 0 { 1 } else { level };
     if level <= 0 || level > count {
         return Some(FALSE);

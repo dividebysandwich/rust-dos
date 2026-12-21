@@ -27,7 +27,7 @@ method. The main executable and Windows DLLs stay outside this fixture.
   slots 12, 14 and 13 as controls. The helper compares changed text
   colors and restored colors and background modes on both DCs.
 
-The last checks distinguish related cases on ordinary memory DCs.
+Additional checks distinguish related cases on ordinary memory DCs.
 
 * Brush deletion through slot 1 returns the object and clears last
   error. Both flags remove the brush. With flag 0 the handle clears
@@ -42,7 +42,29 @@ The last checks distinguish related cases on ordinary memory DCs.
   returns 1. Levels 3 and -4 return zero without changing the color or
   stack. Last error remains 4242 in all four cases.
 
-The checks do not cover printer contexts or invalid handles.
+The display check repeats the same four requests on a screen DC.
+A relative restore of -1 at depth 2 returns 2, leaving one saved state.
+The helper also checks slots 9 and 10 on the temporary CDC returned
+by FromHandle, a CClientDC and a CPaintDC acquired during WM_PAINT.
+All three point to the same SaveDC and RestoreDC as a base CDC.
+
+The split-stack cases request level 2 with depths (1,2) and (2,1),
+then request -1 with depths (0,1) and (1,0). A failed output restore
+leaves both stacks alone. If the output succeeds and the attribute
+restore fails, the output change remains. All four calls return zero
+and preserve last error. Save tests use live DCs with room to grow.
+They make no claim about allocation failure.
+
+Deleting a CBrush after DeleteObject already cleared its handle leaves
+last error at 4242. Destruction with its solid brush still selected
+clears the object's handle and last error. The brush stays selected
+and remains an OBJ_BRUSH after deselection. The direct GDI controls
+show DeleteObject returning 1 without changing last error for both a
+selected solid brush and one held only in a saved state. After restoring
+that state where applicable and deselecting, the brushes remain live.
+The helper deletes them once more after deselection for cleanup.
+
+The checks do not cover printer contexts or invalid DC handles.
 
 ## Reference runs
 
@@ -81,8 +103,11 @@ rust-dos-lock shared --name intro-draw-run -- python fixtures/run.py "$check/che
 ```
 
 Compare the two runs with fixtures/compare.py. Set $missing and $fixed
-to the run folders. Verify the exit codes (3 for the missing export,
-zero on success) and all lines except the runtime paths.
+to the run folders. The direct GDI controls run before the first MFC
+method. The original build loses both brushes on deselection (type 0)
+and exits 3 at the missing export. The fixed build retains both (type 2)
+and exits zero. Verify both exit codes, the original four-line prefix
+after the runtime path and all fixed results against the native runs.
 
 ```powershell
 rust-dos-lock shared --name intro-draw-check -- python "$src/check.py" $missing $fixed

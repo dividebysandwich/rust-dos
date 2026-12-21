@@ -14,7 +14,7 @@ def check(run, expected_exit):
 
 def transcript(path):
     lines = path.read_bytes().splitlines()
-    if len(lines) != 53 or not lines[0].startswith(b"loaded=") or lines[-1] != b"done":
+    if len(lines) != 74 or not lines[0].startswith(b"loaded=") or lines[-1] != b"done":
         raise SystemExit(f"Incomplete output from {path}")
     return lines[1:]
 
@@ -25,6 +25,11 @@ missing, fixed = map(Path, sys.argv[1:])
 check(missing, 3)
 check(fixed, 0)
 actual = transcript(fixed / "overlay-C" / "PRB.TXT")
+before = (missing / "overlay-C" / "PRB.TXT").read_bytes().splitlines()
+if len(before) != 5 or not before[0].startswith(b"loaded="):
+    raise SystemExit("Missing direct GDI comparison on the original build")
+if before[1:] != [actual[0], b"released type=0", actual[2], b"released type=0"]:
+    raise SystemExit("Expected both selected brushes to disappear on the original build")
 for edition in ("421", "win98se"):
     if actual != transcript(Path(__file__).with_name(f"results-{edition}.txt")):
         raise SystemExit(f"Drawing state differs from {edition}")
