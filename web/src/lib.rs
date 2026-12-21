@@ -15,6 +15,7 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
 use rust_dos::audio::{self, AudioOutput};
+use rust_dos::autoinput::{self, AutoInput};
 use rust_dos::boot::{Startup, StartupItem};
 use rust_dos::config::{self, Filter, Settings};
 use rust_dos::config_ui::osd::Osd;
@@ -239,6 +240,12 @@ pub struct Machine {
     /// paused (Alt+Pause).
     osd: Osd,
     paused: bool,
+    /// The text `type_text` types, a key at a time as the program reads
+    /// them.
+    typing: Option<AutoInput>,
+    /// The emulated time `type_next` last saw: a save state loaded since
+    /// takes the clock back.
+    typed_at: u64,
     /// Whether the page draws with WebGL 2, which the CRT shaders need.
     shaders: bool,
     cursor_visible: bool,
@@ -347,6 +354,8 @@ impl Machine {
             composed: false,
             osd: Osd::new(),
             paused: false,
+            typing: None,
+            typed_at: 0,
             shaders: false,
             cursor_visible: true,
             last_blink: Instant::now(),
@@ -514,6 +523,9 @@ impl Machine {
         let clock = &cpu.bus.clock;
         let halted = clock.idle - idle;
         let executed = clock.icount - icount - halted - (clock.stalled - stalled);
+        if !waiting {
+            self.type_next();
+        }
 
         // DOSCONFIG asks for the settings window.
         if std::mem::take(&mut self.cpu.bus.config_ui_requested) && !self.ui.is_open() {
@@ -694,14 +706,50 @@ impl Machine {
     /// Pause the machine or resume it (Alt+Pause). Returns whether it is
     /// paused.
     pub fn toggle_pause(&mut self) -> bool {
-        self.paused = !self.paused;
-        if self.paused {
+        self.set_paused(!self.paused);
+        self.paused
+    }
+
+    /// Pause the machine or resume it, if it isn't already.
+    pub fn set_paused(&mut self, paused: bool) {
+        if paused == self.paused {
+            return;
+        }
+        self.paused = paused;
+        if paused {
             self.release_input();
             self.osd.show_lasting("Paused (Alt+Pause resumes)");
         } else {
             self.osd.clear_lasting();
         }
+    }
+
+    pub fn paused(&self) -> bool {
         self.paused
+    }
+
+    /// The program DOS runs, as it was started (`KEEN4E.EXE`), or "" at
+    /// the prompt.
+    pub fn program(&self) -> String {
+        self.cpu.program.clone()
+    }
+
+    /// Type `text` on the machine's keyboard after what it is typing
+    /// already, a key at a time as the program reads them, with the keys
+    /// the keyboard layout has its characters on. A line break is Enter.
+    /// Characters no key types are left out.
+    pub fn type_text(&mut self, text: &str) {
+        let text = text.replace("\r\n", "\n").replace('\r', "\n");
+        let steps = text.chars().map(autoinput::Step::Type);
+        match &mut self.typing {
+            Some(typing) => typing.push(steps),
+            None => self.typing = Some(AutoInput::new(steps.collect())),
+        }
+    }
+
+    /// Whether `type_text` has keys still to type.
+    pub fn typing(&self) -> bool {
+        self.typing.is_some()
     }
 
     /// Slow the CPU down by a tenth or speed it up (Ctrl+F11 and
@@ -932,6 +980,8 @@ impl Machine {
         if self.paused {
             return true;
         }
+        // The player takes over from `type_text`.
+        self.stop_typing();
         let bus = &mut self.cpu.bus;
         if code == "CapsLock" {
             if !self.held.contains_key(code) {
@@ -1404,6 +1454,30 @@ impl Machine {
 }
 
 impl Machine {
+    /// Press or let go of the next key of `type_text`'s, once the program
+    /// has read the one before. A save state loaded since the last key
+    /// ends the typing, as the player pressing a key does: its waits
+    /// belong to the clock from before.
+    fn type_next(&mut self) {
+        let now = self.cpu.bus.clock.now_ns();
+        let back = now < self.typed_at;
+        self.typed_at = now;
+        if back {
+            self.stop_typing();
+        } else if let Some(typing) = &mut self.typing
+            && typing.step(&mut self.cpu) == autoinput::Status::Done
+        {
+            self.typing = None;
+        }
+    }
+
+    /// Stop typing `type_text`'s text, letting go of the keys it holds.
+    fn stop_typing(&mut self) {
+        if let Some(mut typing) = self.typing.take() {
+            typing.stop(&mut self.cpu);
+        }
+    }
+
     /// Mount the files that `index` lists as `drive` (see `mount_dir`),
     /// each fetched with `fetch` when it is first read, with the changes
     /// `saved` over them. The index is JSON:
@@ -2855,6 +2929,58 @@ mod tests {
             Machine::dos_paths(paths),
             ["KEEN4~1\\KEEN4E.EXE", "KEEN4~1\\README~1.TXT", "KEEN4~1\\README~2.TXT", "AUTOEXEC.BAT"]
         );
+    }
+
+    /// Text the page types (the bridge's `type`, bridge.js) goes to the
+    /// program reading the keyboard as its keys, and `program` names the
+    /// program that starts: the shell runs LOOP.COM, which never ends. A
+    /// CR LF is one Enter.
+    #[test]
+    fn typed_text_starts_a_program_that_program_names() {
+        let mut m = Machine::new("", vec![], vec![]);
+        m.format_c(8).unwrap();
+        // JMP $
+        m.put_file("LOOP.COM", &[0xEB, 0xFE], 0, 0x21).unwrap();
+        m.boot(vec![], vec![]);
+        assert_eq!(m.program(), "", "at the prompt");
+        m.type_text("loop\r\n");
+        let mut batches = 0;
+        while m.program().is_empty() || m.typing() {
+            let end = m.cpu.bus.clock.icount + 10_000;
+            m.cpu.bus.start_batch(end);
+            exec::run_batch(&mut m.cpu, &mut NoHook, false);
+            m.type_next();
+            batches += 1;
+            assert!(batches < 200_000, "the line is typed and runs");
+        }
+        assert_eq!(m.program(), "LOOP.COM");
+    }
+
+    /// A key the player presses takes over from text the page is typing,
+    /// so what is left of it doesn't reach the next program or the prompt.
+    #[test]
+    fn a_key_pressed_stops_typed_text() {
+        let mut m = Machine::new("", vec![], vec![]);
+        m.format_c(8).unwrap();
+        m.boot(vec![], vec![]);
+        m.type_text("echo left over\n");
+        m.type_next();
+        assert!(m.typing());
+        m.key_down("KeyA", "a", false);
+        assert!(!m.typing(), "the typing stopped");
+    }
+
+    /// The bridge's pause and resume (bridge.js) say what they want, and
+    /// asking twice is no toggle.
+    #[test]
+    fn set_paused_pauses_once() {
+        let mut m = Machine::new("", vec![], vec![]);
+        m.set_paused(true);
+        m.set_paused(true);
+        assert!(m.paused());
+        m.set_paused(false);
+        assert!(!m.paused());
+        assert!(m.toggle_pause(), "Alt+Pause still toggles");
     }
 
     /// The page tells a file a game changed from the one an archive put

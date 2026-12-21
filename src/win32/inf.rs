@@ -38,8 +38,10 @@
 //! one in place, as on Windows 98 SE.
 //!
 //! What a section asks for that isn't done here (Ini2Reg, UpdateCfgSys,
-//! LogConfig and the like, and the registry root HKR, which is a device's
-//! key) is written to the log and left out.
+//! LogConfig and the like) is written to the log and left out. The
+//! registry root HKR is a device's or a device interface's key: an
+//! install that has one (`Install::hkr`) writes there, as STREAMCI's
+//! does (streamci.rs); in any other, a line with HKR is left out.
 
 use super::kernel32;
 use super::registry::{self, Open};
@@ -376,6 +378,9 @@ pub fn number(text: &str) -> u32 {
 pub struct Install<'a> {
     pub inf: &'a Inf,
     pub dirs: &'a dyn Fn(u16) -> Option<String>,
+    /// The key that AddReg's and DelReg's root HKR stands for, if any:
+    /// None in the cell once a DelReg line has deleted it.
+    pub hkr: Option<std::cell::Cell<Option<u32>>>,
 }
 
 impl Install<'_> {
@@ -562,6 +567,16 @@ impl Install<'_> {
     /// The predefined key a line of AddReg or DelReg starts with.
     fn root(&self, cpu: &mut Cpu, line: &Line, section: &str) -> Option<u32> {
         let root = self.field(line, 0);
+        if let (Some(hkr), true) = (&self.hkr, root.eq_ignore_ascii_case("HKR")) {
+            // None once a DelReg line has deleted the key (`del_reg`).
+            if let Some(key) = hkr.get() {
+                return Some(key);
+            }
+            cpu.bus.log_string(&format!(
+                "[INF] [{section}]: HKR's key has been deleted, the line is skipped"
+            ));
+            return None;
+        }
         let hkey = match root.to_ascii_uppercase().as_str() {
             "HKCR" => registry::HKEY_CLASSES_ROOT,
             "HKCU" => registry::HKEY_CURRENT_USER,
@@ -645,6 +660,13 @@ impl Install<'_> {
                         .log_string(&format!("[INF] Deleted {root}\\{path} \"{name}\""));
                 }
             } else if !reg.is_root(key) {
+                // The lines after this one get no HKR if its key goes
+                // (unprobed, #4892).
+                if let Some(hkr) = &self.hkr
+                    && hkr.get().is_some_and(|h| reg.is_within(h, key))
+                {
+                    hkr.set(None);
+                }
                 reg.delete(key);
                 let root = self.field(line, 0);
                 cpu.bus.log_string(&format!("[INF] Deleted {root}\\{path}"));

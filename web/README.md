@@ -27,6 +27,7 @@ browser's storage for the site, inside the browser profile:
 | C:, as a hard disk image | IndexedDB, database `rust-dos` |
 | Save states | IndexedDB, the same database |
 | The files `?zip=` archives put on C: | IndexedDB, the same database |
+| A C: of its own (`?disk=NAME`), its save states and its `?zip=` files | IndexedDB, database `rust-dos.disk.NAME` |
 | `rust-dos.conf` (*Settings* and *Config file*) | Local storage, `rust-dos.conf` |
 | Game profiles | Local storage, `rust-dos.games` |
 | The size picked for C:, sound on or off, the touch controls | Local storage |
@@ -63,6 +64,34 @@ empty and is gone when the page closes, and save states aren't kept
 either. The page does the same by itself when the browser gives it no
 storage, and says so above the first prompt.
 
+### A C: for each game
+
+`?disk=NAME` in the page address uses a C: of its own, kept apart from
+the page's C: and from every other name's. A site that hosts many games
+gives each game a name, `?disk=keen&zip=games/keen.zip`, so each game
+has its own C:, its own save states and its own record of the files
+`?zip=` put there, and one game can be erased without the others. The
+page's C: without `?disk=` stays where it was, with its files and save
+states. *Drives* and the box above the first prompt say which disk is in
+use.
+
+A name is 1 to 64 letters, digits, dots (`.`), underscores (`_`) and
+hyphens (`-`). Case counts: `Keen` and `keen` are two disks. With any
+other name the page warns, and C: is in memory only for that visit, as
+with `?persist=0`, so the files meant for that game don't end up on
+another C:. Only the box above the first prompt cuts names over 58
+characters short.
+
+The settings, the game profiles and the size picked for a new C: are the
+site's, and every disk uses them. Each disk keeps the size it was made
+with until it is erased.
+
+Each disk is its own IndexedDB database. All of them count towards the
+site's one storage limit (see [Sizes](#sizes)), and clearing the site's
+data deletes every one. Erasing C: with a disk's `?disk=` gives back the
+room its files took. Its save states stay until they are deleted in the
+save states window (Ctrl+F9).
+
 ### Backing up
 
 *Drives* has a *Download* button for C:, which saves its image as
@@ -78,11 +107,13 @@ pasting it back later. Save states and game profiles can't be exported:
 they are lost with the site's data.
 
 *Erase C:* in *Drives* starts over with an empty C: of 250 MB, 500 MB or
-1 GB, and restarts the machine. It keeps the settings and the save
-states, and forgets which files `?zip=` archives put on C:. It also
-erases the changes programs made to server directories' drives
-(`?dir=`), which are kept with C:. If the page address has a `?zip=`,
-the restart copies the whole archive to the new C: again.
+1 GB, and restarts the machine. It erases only the C: in use, the one
+`?disk=` names or the page's own, and leaves the other disks alone. It
+keeps the settings and the save states, and forgets which files `?zip=`
+archives put on C:. It also erases the changes programs made to server
+directories' drives (`?dir=`), which are kept with that C:. If the page
+address has a `?zip=`, the restart copies the whole archive to the new
+C: again.
 
 ### Sizes
 
@@ -95,8 +126,9 @@ module has 4 GB of memory at most, for all of these, the emulated PC's
 memory and everything else, and a browser may give it less. The
 browser's storage limit applies to C: and to the server directories'
 changes together; it depends on the browser and on the free space on
-your disk. When the storage is full, the page says that changes can't
-be saved, and tries again every two seconds.
+your disk. The site has one limit for all its disks (`?disk=`). When
+the storage is full, the page says that changes can't be saved, and
+tries again every two seconds.
 
 ### Inserted images
 
@@ -163,6 +195,18 @@ one filled before the page kept it, copies every file of its archives.
 To get the archive's copy of a changed file back, delete the file on
 C: and reload the page, or erase C:. With `?persist=0`, or when the
 browser can't store C:, C: starts out empty and gets every file.
+
+The record belongs to C:, so each `?disk=` has its own. A site that
+names the disk after the game rather than after a version of its archive
+carries a player's saved games and changed settings over to a new
+version of the archive, as long as both versions go to the same
+directory on C:: the files nobody changed are replaced, the changed ones
+are kept, and files the game made stay. An archive with all its files in
+one directory, `KEEN\` in both `keen-1.4.zip` and `keen-1.5.zip`, goes
+to `C:\KEEN` whatever the archive is called. An archive with its files
+at its top goes to a directory named after the archive, so a new archive
+name puts the new version in a new directory: keep the name,
+`?disk=keen&zip=games/1.5/keen.zip`, or put the files in one directory.
 
 ### Starting the game
 
@@ -366,13 +410,130 @@ settings in its own directory runs from it as it is. The server's files
 stay as they are. A file a program changes is copied into the browser's
 storage first, and the copy is changed; new files and directories go
 there too, and a file deleted or renamed is hidden by its old name. The
-page keeps these changes with C:, by the directory's address, so the
-next visit to any page of the site that mounts the same directory has
-them, whatever drive letter it mounts it as. *Erase C:* erases them
-with C:, and with `?persist=0` they last only for the visit.
+page keeps these changes with C: (the one `?disk=` names, or the page's
+own), by the directory's address, so the next visit to any page of the
+site that mounts the same directory has them, whatever drive letter it
+mounts it as. *Erase C:* erases them with C:, and with `?persist=0` they
+last only for the visit.
 
 When the server's copy of a file changes (the index gives it another
 size or time) after a program here changed it, the copy changed here
 stays, and the page says so once, naming the file. To get the server's
 copy back, erase C:. A file the server no longer has stays on the drive
 if a program changed it here.
+
+## Embedding
+
+A site can show the page inside its own page, in an iframe, and drive it
+with messages. `?embed=1` shows the screen alone, filling the frame,
+without the bar of buttons and the status line. The dialogs are still
+there: the `open` command opens them, and the keys that open them in the
+page (Ctrl+F12 for the settings, Ctrl+F9 for the save states) still
+work.
+
+`?parent=ORIGIN` names the origin of a page that may send the page
+messages, such as `?parent=https://games.example`. It can be given more
+than once, for a site served from several origins. Only an origin is
+taken: a scheme, a host and a port if it isn't the scheme's own, with
+no path, and `*` isn't taken; the page warns about each value it can't
+take. Messages from other origins, and from any window but the one that
+holds the frame, are ignored without an answer.
+
+`?parent=` keeps other pages and frames from sending commands to the
+frame your page shows. It doesn't decide who may embed the page: the
+page that embeds it writes the frame's address, `?parent=` included, as
+any link to the page can carry `?run=` commands. To keep other sites
+from embedding your copy of the page, have the web server send a
+`Content-Security-Policy: frame-ancestors` header that names your sites.
+Browsers that keep a site's storage apart for each site that embeds it,
+as current Chrome, Edge, Firefox and Safari do, give a page embedded by
+another site a C: of its own, apart from the one the player has on your
+site. The `error` event passes on the page's warnings, which can name
+files the player dropped on the page.
+
+`?autostart=0` makes the page wait before DOS starts: it sets up C:,
+copies the `?zip=` archives and mounts the drives, then shows a *Start*
+button. DOS starts once the button is clicked or the `start` command
+comes. Without it, DOS starts as soon as the page has loaded.
+
+The iframe needs these permissions in its `allow` attribute:
+`fullscreen` for full screen, `gamepad` for gamepads, and `autoplay` so
+the sound can start. Keys go to the frame only while it has the focus:
+the player clicks it, or the host page calls `frame.focus()`. Without
+`gamepad`, gamepads don't work in the frame.
+
+A minimal host page, with the emulator's page at `https://dos.example/`:
+
+```html
+<iframe id="dos" allow="fullscreen; gamepad; autoplay"
+        src="https://dos.example/?embed=1&parent=https://games.example&zip=games/keen.zip"
+        style="width: 960px; height: 600px; border: 0"></iframe>
+<button id="pause">Pause</button>
+<script>
+  const DOS = 'https://dos.example';
+  const frame = document.getElementById('dos');
+  let next = 1;
+  function send(type, fields = {}) {
+    frame.contentWindow.postMessage({ v: 1, id: next++, type, ...fields }, DOS);
+  }
+  addEventListener('message', (event) => {
+    if (event.origin !== DOS || event.source !== frame.contentWindow) return;
+    const message = event.data;
+    if (message.type === 'program') document.title = message.name || 'DOS prompt';
+    if (message.type === 'reply' && !message.ok) console.warn(message.command, message.error);
+  });
+  document.getElementById('pause').onclick = () => send('pause');
+</script>
+```
+
+### Messages
+
+Every message, both ways, is an object with `v: 1`, the version of the
+messages, and a `type`. A message with another `v` gets an error reply.
+A later version that changes what a message means will have a new
+number; new commands, events and fields can come in version 1.
+
+A command can carry an `id`, of any type, and gets one reply:
+`{v: 1, type: 'reply', id, command, ok: true, result}`, or
+`{v: 1, type: 'reply', id, command, ok: false, error}` with the reason
+as text. `command` is the command's type. Several of them have the
+state of the machine as their result: `{booted, halted, paused, muted,
+program}`.
+
+| Command | Fields | What it does |
+| --- | --- | --- |
+| `status` | | Its result is the state of the machine. |
+| `start` | | Starts DOS when `?autostart=0` holds it back; nothing if it has started. |
+| `pause`, `resume` | | Pauses the machine or lets it run on, as Alt+Pause does. |
+| `restart` | | Reloads the page, with the same address, as *Restart* does, after the reply. The reloaded page sends `ready` again. |
+| `fullscreen` | | Shows the screen in full screen (see below). |
+| `mute`, `unmute` | | Turns the sound off or on, as the *Sound* button does. The choice is kept for the next visit. |
+| `type` | `text` | Types the text on the machine's keyboard, a key at a time as the program reads them, after what an earlier `type` is still typing. A line break is Enter; characters the keyboard layout has no key for are left out. A key the player presses, or a save state loaded, stops the typing. |
+| `exec` | `command` | Runs a command line at the DOS prompt, as `?run=` does. It waits until what `type` is typing has been typed, and a command sent while a program runs waits until DOS is back at the prompt. |
+| `open` | `dialog` | Opens a dialog: `drives`, `settings`, `config` (the configuration file) or `states` (the save states). |
+
+`status`, `restart`, `fullscreen`, `mute` and `unmute` work at any time,
+`restart` after the machine stopped too. `start` fails until the machine
+is set up, which the `ready` event tells, and the other commands fail
+until DOS has started and after the machine has stopped. The names
+`export`, `import` and `restore` are kept for saving and restoring C:
+and the save states.
+
+Browsers allow full screen only just after the player clicks or presses
+a key in the frame, and a message isn't that. Chrome and Edge let the
+host page pass its click on: send `fullscreen` from the click's handler
+with `frame.contentWindow.postMessage(message, {targetOrigin: DOS,
+delegate: 'fullscreen'})`. Elsewhere, the host page puts the iframe
+itself in full screen with `frame.requestFullscreen()`; with `?embed=1`
+the screen fills it.
+
+The page sends these events to the host page:
+
+| Event | Fields | When |
+| --- | --- | --- |
+| `ready` | `autostart` | The page has set up the machine, C: and the drives, and takes commands. With `autostart: false` it waits for `start`. |
+| `booted` | | DOS has started. |
+| `program` | `name` | The program DOS runs changed: `name` is its file name as DOS started it (`KEEN4E.EXE`), or `""` back at the prompt. A batch file's programs each have their own. |
+| `saved` | | Changes to C: were saved in the browser's storage, which happens up to every two seconds while programs write C:. |
+| `error` | `message` | A warning the page showed, such as an archive that couldn't be loaded or a setting it couldn't take. |
+| `halted` | `message` | The machine stopped: DOS was shut down with `EXIT`, the emulator failed, or it didn't load. |

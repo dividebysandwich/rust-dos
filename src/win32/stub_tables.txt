@@ -6996,6 +6996,14 @@ CDC_RestoreDC
 CBrush_ctor
 BrushClass
 DeleteBrush
+CGdiObject_Detach
+CDC_SelectPalette
+
+DLL STREAMCI.DLL
+StreamingDeviceClassInstaller
+StreamingDeviceSetup
+StreamingDeviceSetupA
+StreamingDeviceSetupW
 
 MODULE KERNEL
 CallReturn16
