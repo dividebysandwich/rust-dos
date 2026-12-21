@@ -845,12 +845,13 @@ fn the_ranges_a_batch_reads_stay_in_order_and_merge_where_they_meet() {
 
 /// Play a recording of a program's frames (`toadforce::capture`) in
 /// software, for measuring and profiling the renderer on what a game
-/// drew ("Measuring the software renderer" in `docs/toadforce.md`).
+/// drew ("The software renderer" in `docs/toadforce.md`).
 /// `TOADFORCE_CAPTURE` names the recording, `TOADFORCE_PLAYS` how many
 /// times to draw it (1), and `TOADFORCE_WORKERS` the threads beside the
-/// caller's (the host's default). It prints the time of each play and a
-/// CRC of card memory after every run of commands, which a change that
-/// draws the same leaves as it was. Without a recording it passes.
+/// caller's (the host's default). It prints the time of each play and
+/// one CRC of card memory as it is after each run of commands, which a
+/// change that draws the same leaves as it was. Without a recording it
+/// passes.
 #[test]
 #[ignore = "a tool: needs a recording"]
 fn play_a_capture() {
