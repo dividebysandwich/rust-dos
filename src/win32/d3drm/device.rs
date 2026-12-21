@@ -100,12 +100,21 @@ fn set(cpu: &mut Cpu, args: &[u32], index: usize) -> Option<u32> {
     let block = if let Some(block) = settings(cpu, at) {
         block
     } else {
+        // A fault restarts the call. Check every view before
+        // allocating, then the whole block before publishing it.
+        if !cpu.bus.guest_probe(at, (VIEWS * com::HEADER) as usize, true) {
+            return Some(D3DRMERR_BADVALUE);
+        }
         let size = (DEFAULTS.len() * 4) as u32;
         let Some(block) = super::super::with_process(cpu, |p, bus| {
             p.heap.alloc(&mut p.memory, bus, size)
         }) else {
             return Some(E_OUTOFMEMORY);
         };
+        if !cpu.bus.guest_probe(block, size as usize, true) {
+            super::super::with_process(cpu, |p, bus| p.heap.free(&p.memory, bus, block));
+            return Some(E_OUTOFMEMORY);
+        }
         for (i, default) in DEFAULTS.into_iter().enumerate() {
             cpu.bus.guest_write_32(block + 4 * i as u32, default);
         }
@@ -287,31 +296,39 @@ pub(super) fn release(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         return Some(D3DRMERR_BADVALUE);
     };
     let count = cpu.bus.guest_read_32(at + REFS).saturating_sub(1);
-    cpu.bus.guest_write_32(at + REFS, count);
-    if count == 0 {
-        let owner = cpu.bus.guest_read_32(at + ROOT);
-        let d3d = cpu.bus.guest_read_32(at + D3D);
-        let immediate = cpu.bus.guest_read_32(at + DEVICE);
-        let target = cpu.bus.guest_read_32(at + TARGET);
-        ddraw::release(cpu, target);
-        for _ in 0..2 {
-            ddraw::release(cpu, immediate);
-            super::release(cpu, &[owner]);
-        }
-        let legacy = matches!(ddraw::this(cpu, d3d), Some((ddraw::V_D3D1, _)));
-        if legacy {
-            ddraw::release(cpu, target);
-        }
-        drop_draw(cpu, d3d, legacy);
-        for i in 1..VIEWS {
-            cpu.bus.guest_write_32(at + i * com::HEADER, 0);
-        }
-        if let Some(block) = settings(cpu, at) {
-            super::super::with_process(cpu, |p, bus| p.heap.free(&p.memory, bus, block));
-        }
-        com::free_interface(cpu, at);
+    if count != 0 {
+        cpu.bus.guest_write_32(at + REFS, count);
+        return Some(count);
     }
-    Some(count)
+    // Read the settings pointer before dropping any references.
+    // The final release also clears the views and their count.
+    if !cpu.bus.guest_probe(at, SIZE as usize, true) {
+        return Some(D3DRMERR_BADVALUE);
+    }
+    let block = settings(cpu, at);
+    cpu.bus.guest_write_32(at + REFS, 0);
+    let owner = cpu.bus.guest_read_32(at + ROOT);
+    let d3d = cpu.bus.guest_read_32(at + D3D);
+    let immediate = cpu.bus.guest_read_32(at + DEVICE);
+    let target = cpu.bus.guest_read_32(at + TARGET);
+    ddraw::release(cpu, target);
+    for _ in 0..2 {
+        ddraw::release(cpu, immediate);
+        super::release(cpu, &[owner]);
+    }
+    let legacy = matches!(ddraw::this(cpu, d3d), Some((ddraw::V_D3D1, _)));
+    if legacy {
+        ddraw::release(cpu, target);
+    }
+    drop_draw(cpu, d3d, legacy);
+    for i in 1..VIEWS {
+        cpu.bus.guest_write_32(at + i * com::HEADER, 0);
+    }
+    if let Some(block) = block {
+        super::super::with_process(cpu, |p, bus| p.heap.free(&p.memory, bus, block));
+    }
+    com::free_interface(cpu, at);
+    Some(0)
 }
 
 fn dimension(cpu: &mut Cpu, this: u32, field: u32) -> Option<u32> {
