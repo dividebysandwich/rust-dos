@@ -42,8 +42,8 @@ is empty:
       GO.BAT  []
       LSNAMES.EXE  []
 
-With #4903 (800fe1e23), the archive's names are the long names, and the DOS names
-are the same as on main:
+With #4903 (800fe1e23), the archive's names are the long names, and the
+DOS names are the same as on main:
 
     Long Names Test\  [LONGNA~1]
       Read me first.txt  [README~1.TXT]
