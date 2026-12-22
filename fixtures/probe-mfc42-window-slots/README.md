@@ -25,9 +25,24 @@ overrides of a subclassed window, its child and a modal dialog.
   returned, a modal dialog asks CheckAutoCenter (1775), which returns 1
   only for a template at 0, 0 without DS_CENTER or DS_ABSALIGN. Its end is
   EndModalLoop (2648), ContinueModal (2055), then the window's own.
-- **A dialog whose control has no class** comes and is destroyed again
-  before WM_INITDIALOG, and PostNcDestroy runs once. Create returns 0 and
-  DoModal -1.
+- **A dialog that doesn't come**, because its own or a control's class is
+  missing or a hook refuses it, runs PostNcDestroy once. Create returns 0
+  and DoModal -1, with m_nFlags' bit 10h still set. The object can be used
+  again.
+- **The former procedure** (GetSuperWndProcAddr, 3798) is replaced each
+  time the object creates a window. SubclassWindow keeps one that is
+  there.
+- **PreSubclassWindow** can create another object's window. Both objects
+  get theirs.
+- **OnNcDestroy (4809)** calls Default and takes the window from the
+  object. Called outside a message, it leaves the window alive with its
+  former procedure. If the object is the thread's m_pMainWnd or
+  m_pActiveWnd, that becomes 0, and the end of the main window posts
+  WM_QUIT. In a DLL it doesn't: the module state's byte at 20, m_bDLL, is
+  1 until the program's startup code clears it.
+- **EndModalLoop** alone ends DoModal, with its result.
+- **PreTranslateMessage** of a modal dialog is asked for each message of
+  its loop.
 - **OnNotify (4837, slot 33)** gives the notification to the control that
   hwndFrom names, then to the virtual OnCmdMsg with the control's own ID,
   code 4E0000h plus the low word of the notification's, and a pointer to
@@ -99,5 +114,9 @@ The lines after the first are the same as in `results-win98se.txt`, but for:
 - The opening dialogs get no message 400h (DM_GETDEFID, issue #4961).
 - A template without a FONT line gets no WM_SETFONT (template 107, issue
   #4963).
-- IsDialogMessage gives the control the messages 407h and 0Fh, which it
-  doesn't get on Windows. Without MFC, USER32 dispatches both there.
+- A modal dialog's PreTranslateMessage isn't asked, for the same reason
+  (issue #4967, the line "PreTranslateMessage asked").
+- IsDialogMessage passes on WM_USER+7 and WM_PAINT to the control. Both
+  times the difference is in USER32. Windows 98 turns WM_USER+7 into F7h
+  (BM_SETIMAGE) for a button, and a button there doesn't ask for its color
+  when nothing has to be painted.

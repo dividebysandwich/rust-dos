@@ -469,4 +469,212 @@ a control without a class
   dialog OnWndMsg 82 0=1 res=0
 DoModal=-1 last=0
 hwnd=0 flags=10
+== one object, several classes
+  made PreCreateWindow class=STATIC=1 style=40000000 hwnd=0
+  made PreSubclassWindow hwnd=1
+  made OnChildNotify 210 res=0 stock=0
+create=1
+  former procedure is STATIC's=1
+  made OnChildNotify 210 res=0 stock=0
+  made PostNcDestroy hwnd=0
+  made PreCreateWindow class=EDIT=1 style=40000000 hwnd=0
+  made PreSubclassWindow hwnd=1
+  made OnChildNotify 111 res=0 stock=0
+  window OnWndMsg 111 4000000=0 res=0
+  window DefWindowProc 111
+  made OnChildNotify 111 res=0 stock=0
+  window OnWndMsg 111 3000000=0 res=0
+  window DefWindowProc 111
+  made OnChildNotify 210 res=0 stock=0
+create=1
+  former procedure is EDIT's=1
+  made OnChildNotify 210 res=0 stock=0
+  made PostNcDestroy hwnd=0
+  made PreCreateWindow class=BUTTON=1 style=40000000 hwnd=0
+  made PreSubclassWindow hwnd=1
+  made OnChildNotify 210 res=0 stock=0
+create=1
+  former procedure is BUTTON's=1
+  made OnChildNotify 210 res=0 stock=0
+  made PostNcDestroy hwnd=0
+  made PreSubclassWindow hwnd=1
+subclass=1
+  former procedure is BUTTON's=1
+  former procedure is EDIT's=0
+  made OnChildNotify 210 res=0 stock=0
+  made PostNcDestroy hwnd=0
+== a window made in PreSubclassWindow
+  made PreCreateWindow class=STATIC=1 style=40000000 hwnd=0
+  made PreSubclassWindow hwnd=1
+  inner PreSubclassWindow hwnd=1
+  inner create=1 hwnd=1
+  made OnChildNotify 210 res=0 stock=0
+create=1 hwnd=1
+  former procedure is STATIC's=1
+  former procedure is BUTTON's=1
+  made OnChildNotify 210 res=0 stock=0
+  made PostNcDestroy hwnd=0
+== a handler for WM_NCDESTROY
+DLL flag=1
+main window 0
+  made PreCreateWindow class=STATIC=1 style=40000000 hwnd=0
+  made PreSubclassWindow hwnd=1
+  made -> 81 hwnd=1
+  made OnWndMsg 81 0=0 res=0
+  made DefWindowProc 81
+  made -> 83 hwnd=1
+  made OnWndMsg 83 0=0 res=0
+  made DefWindowProc 83
+  made -> 1 hwnd=1
+  made OnWndMsg 1 0=0 res=0
+  made DefWindowProc 1
+  made OnChildNotify 210 res=0 stock=0
+  made OnChildNotify 210 res=0 stock=0
+  made -> 2 hwnd=1
+  made DefWindowProc 2
+  made OnWndMsg 2 0=1 res=0
+  made -> 82 hwnd=1
+  made handler hwnd=1
+  made DefWindowProc 82
+  made PostNcDestroy hwnd=0
+  made handler ends hwnd=0
+  made OnWndMsg 82 0=1 res=0
+quit=0 main=0 active=0
+main window 1
+  made PreCreateWindow class=STATIC=1 style=40000000 hwnd=0
+  made PreSubclassWindow hwnd=1
+  made OnChildNotify 210 res=0 stock=0
+  made OnChildNotify 210 res=0 stock=0
+  made handler hwnd=1
+  made PostNcDestroy hwnd=0
+  made handler ends hwnd=0
+quit=0 main=0 active=0
+main window 2
+  made PreCreateWindow class=STATIC=1 style=40000000 hwnd=0
+  made PreSubclassWindow hwnd=1
+  made OnChildNotify 210 res=0 stock=0
+  made OnChildNotify 210 res=0 stock=0
+  made handler hwnd=1
+  made PostNcDestroy hwnd=0
+  made handler ends hwnd=0
+quit=0 main=0 active=0
+main window 3
+  made PreCreateWindow class=STATIC=1 style=40000000 hwnd=0
+  made PreSubclassWindow hwnd=1
+  made OnChildNotify 210 res=0 stock=0
+  made OnChildNotify 210 res=0 stock=0
+  made PostNcDestroy hwnd=0
+quit=0 main=0 active=0
+main window 4
+  made PreCreateWindow class=STATIC=1 style=40000000 hwnd=0
+  made PreSubclassWindow hwnd=1
+  made OnChildNotify 210 res=0 stock=0
+  made OnChildNotify 210 res=0 stock=0
+  made handler hwnd=1
+  made PostNcDestroy hwnd=0
+  made handler ends hwnd=0
+quit=1 main=0 active=0
+main window 5
+  made PreCreateWindow class=STATIC=1 style=40000000 hwnd=0
+  made PreSubclassWindow hwnd=1
+  made OnChildNotify 210 res=0 stock=0
+  made OnChildNotify 210 res=0 stock=0
+  made PostNcDestroy hwnd=0
+quit=1 main=0 active=0
+  made PreCreateWindow class=STATIC=1 style=40000000 hwnd=0
+  made PreSubclassWindow hwnd=1
+  made OnChildNotify 210 res=0 stock=0
+  made PostNcDestroy hwnd=0
+OnNcDestroy alone=0 last=4242
+hwnd=0 window=1 quit=0
+procedure given back=1
+== dialogs that don't come
+a dialog class that isn't there
+  dialog PostNcDestroy hwnd=0
+create=0 last=4242
+hwnd=0 flags=10
+  dialog PostNcDestroy hwnd=0
+DoModal=-1 last=0
+hwnd=0 flags=10
+refused by a hook
+  dialog PostNcDestroy hwnd=0
+create=0 last=4242
+hwnd=0 flags=10
+  dialog PostNcDestroy hwnd=0
+DoModal=-1 last=0
+hwnd=0 flags=10
+and then not refused
+  dialog PreSubclassWindow hwnd=1
+  dialog -> 81 hwnd=1
+  dialog OnWndMsg 81 0=0 res=0
+  dialog DefWindowProc 81
+  dialog -> 83 hwnd=1
+  dialog OnWndMsg 83 0=0 res=0
+  dialog DefWindowProc 83
+  dialog -> 1 hwnd=1
+  dialog OnWndMsg 1 0=0 res=0
+  dialog DefWindowProc 1
+  dialog -> 30 hwnd=1
+  dialog OnSetFont font=1 hwnd=1
+  dialog DefWindowProc 30
+  dialog OnWndMsg 30 1=1 res=0
+  dialog -> 110 hwnd=1
+  dialog PreInitDialog hwnd=1
+  dialog DefWindowProc 110
+  dialog OnInitDialog flags=10
+  stock ContinueModal=10
+  dialog DoDataExchange save=0 self=1 last=0
+  dialog OnWndMsg 110 1=1 res=1
+  dialog CheckAutoCenter=1
+  dialog -> 400 hwnd=1
+  dialog OnWndMsg 400 0=0 res=0
+  dialog DefWindowProc 400
+create=1 last=0
+hwnd=1 flags=10
+  dialog -> 2 hwnd=1
+  dialog DefWindowProc 2
+  dialog OnWndMsg 2 0=1 res=0
+  dialog -> 82 hwnd=1
+  dialog DefWindowProc 82
+  dialog PostNcDestroy hwnd=0
+  dialog OnWndMsg 82 0=1 res=0
+== EndModalLoop alone
+  dialog PreSubclassWindow hwnd=1
+  dialog -> 81 hwnd=1
+  dialog OnWndMsg 81 0=0 res=0
+  dialog DefWindowProc 81
+  dialog -> 83 hwnd=1
+  dialog OnWndMsg 83 0=0 res=0
+  dialog DefWindowProc 83
+  dialog -> 1 hwnd=1
+  dialog OnWndMsg 1 0=0 res=0
+  dialog DefWindowProc 1
+  dialog -> 30 hwnd=1
+  dialog OnSetFont font=1 hwnd=1
+  dialog DefWindowProc 30
+  dialog OnWndMsg 30 1=1 res=0
+  dialog -> 110 hwnd=1
+  dialog PreInitDialog hwnd=1
+  dialog DefWindowProc 110
+  dialog OnInitDialog flags=10
+  stock ContinueModal=10
+  dialog DoDataExchange save=0 self=1 last=0
+  dialog OnWndMsg 110 1=1 res=1
+  dialog CheckAutoCenter=1
+  dialog -> 400 hwnd=1
+  dialog OnWndMsg 400 0=0 res=0
+  dialog DefWindowProc 400
+  dialog -> 409 hwnd=1
+  dialog OnWndMsg 409 2=1 res=0
+  dialog ContinueModal=0
+  dialog -> 2 hwnd=1
+  dialog DefWindowProc 2
+  dialog OnWndMsg 2 0=1 res=0
+  dialog -> 82 hwnd=1
+  dialog DefWindowProc 82
+  dialog PostNcDestroy hwnd=0
+  dialog OnWndMsg 82 0=1 res=0
+DoModal=6 last=0
+PreTranslateMessage asked=1
+hwnd=0 flags=0
 done
