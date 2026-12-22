@@ -14492,8 +14492,7 @@ fn uuid_equal_compares_the_bytes_and_takes_null_as_nil() {
         a.push(l.at(COPY) as i32)?;
         a.push(l.at(A) as i32)?;
         a.call(l.import(0))?;
-        a.test(eax, eax)?;
-        check(a, false, 7)?;
+        a.mov(esi, eax)?;
         // A UUID with one byte, which differs, before the end of a page
         // that nothing follows.
         a.push(4)?;
@@ -14506,8 +14505,9 @@ fn uuid_equal_compares_the_bytes_and_takes_null_as_nil() {
         a.push(l.at(A) as i32)?;
         a.push(eax)?;
         a.call(l.import(0))?;
-        a.test(eax, eax)?;
-        check(a, false, 8)?;
+        // FALSE from both.
+        a.or(eax, esi)?;
+        check(a, false, 7)?;
         a.mov(eax, ebx)?;
         a.ret()
     };
@@ -14515,9 +14515,9 @@ fn uuid_equal_compares_the_bytes_and_takes_null_as_nil() {
     let (code, text) = run_files("uuid_equal", &[("T.EXE", exe)]);
     assert_eq!(
         code,
-        0x1FF,
-        "the checks that failed: {:09b} {text}",
-        !code & 0x1FF
+        0xFF,
+        "the checks that failed: {:08b} {text}",
+        !code
     );
 }
 
