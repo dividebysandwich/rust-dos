@@ -274,10 +274,12 @@ pub(super) fn do_message_box(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 }
 
 // The last active popup of the main window owns the box, or without a
-// main window that of the active window. A main CWnd without a window
-// leaves the box without an owner. The window at the top of the chain of
-// parents and owners is disabled while the box is up, if it was enabled
-// and isn't the owner itself, which MessageBox disables
+// main window that of the active window (fixtures/probe-mfc42-exceptions).
+// A main window that has an owner owns the box itself, as USER32 keeps
+// the popup at the root owner only. A main CWnd without a window leaves
+// the box without an owner. The window at the top of the chain of parents
+// and owners is disabled while the box is up, if it was enabled and isn't
+// the owner itself, which MessageBox disables
 // (fixtures/probe-mfc42-file-table).
 pub(super) fn box_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
     if t.var(1) == 0 {

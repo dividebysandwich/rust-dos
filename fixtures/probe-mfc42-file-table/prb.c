@@ -383,6 +383,15 @@ static void owned_main(void)
     line(" the main CWnd's window=%d", wnd[8]);
     SetActiveWindow(first);
     box("a main CWnd without a window, the owner active");
+    DestroyWindow(first);
+    third = 0;
+    first = window("first", WS_POPUP, 0);
+    second = window("second", WS_CHILD, first);
+    call0(567, wnd);
+    call1(1651, wnd, second);
+    SetActiveWindow(first);
+    box("a main window that is a child of the first");
+    call0(2463, wnd);
     app[8] = 0;
     DestroyWindow(first);
     first = second = third = 0;
@@ -420,6 +429,20 @@ static void in_use(void)
          GetObjectType((HGDIOBJ)old) == OBJ_FONT);
     got = call1(1641, font, 0);
     line(" Attach of 0=%d, handle kept=%d", got, font[1] != 0);
+    {
+        DWORD dc[4], first_dc = P(CreateCompatibleDC(0)), next_dc = P(CreateCompatibleDC(0));
+        line("Attach (1640) on a CDC with a device context");
+        call0(323, dc);
+        call1(1640, dc, first_dc);
+        got = call1(1640, dc, next_dc);
+        line(" Attach=%d, the new handle=%d, the attribute one=%d, the old one exists=%d", got,
+             dc[1] == next_dc, dc[2] == next_dc, GetObjectType((HGDIOBJ)first_dc) == OBJ_MEMDC);
+        line(" the first one's object=%d, the second one's=%d",
+             call(2859, 0, 1, first_dc, 0, 0, 0) == P(dc),
+             call(2859, 0, 1, next_dc, 0, 0, 0) == P(dc));
+        got = call1(1640, dc, 0);
+        line(" Attach of 0=%d, handle kept=%d", got, dc[1] != 0);
+    }
     line("Open (5186) on a CFile that is open");
     call0(354, file);
     call3(5186, file, "C:\\ORD.BIN", 0x40, 0);

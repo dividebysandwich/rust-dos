@@ -2592,21 +2592,24 @@ fn mfc42_reports_a_failed_open_through_the_application() {
     assert_eq!(run("mfc42_reports", None, &[], exe), 255);
 }
 
-/// CGdiObject::Attach on an object that holds a handle takes the new one,
-/// and refuses none (fixtures/probe-mfc42-file-table).
+/// CGdiObject::Attach and CDC::Attach on an object that holds a handle
+/// take the new one, and refuse none (fixtures/probe-mfc42-file-table).
 #[test]
 fn mfc42_a_graphics_object_takes_another_handle() {
     let exe = mfc42_program(|a, l| {
         let object = l.at(0x100);
-        for (font, wanted, bit) in [(0x111, 1, 0), (0x222, 1, 1), (0, 0, 2)] {
-            mfc42_call(a, l, 1641, object, &[font])?;
-            a.cmp(eax, wanted)?;
-            check(a, false, bit)?;
+        for (attach, first) in [(1641, 0), (1640, 4)] {
+            for (handle, wanted, bit) in [(0x111, 1, 0), (0x222, 1, 1), (0, 0, 2)] {
+                mfc42_call(a, l, attach, object, &[handle])?;
+                a.cmp(eax, wanted)?;
+                check(a, false, first + bit)?;
+            }
+            a.cmp(dword_ptr(object + 4), 0x222)?;
+            check(a, false, first + 3)?;
         }
-        a.cmp(dword_ptr(object + 4), 0x222)?;
-        check(a, false, 3)
+        Ok(())
     });
-    assert_eq!(run("mfc42_attach_again", None, &[], exe), 15);
+    assert_eq!(run("mfc42_attach_again", None, &[], exe), 255);
 }
 
 /// A program that made a CFile with new deletes it through its table.

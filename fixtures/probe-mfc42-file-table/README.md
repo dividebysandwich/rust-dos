@@ -14,15 +14,17 @@
   exists;
 - the owner of AfxMessageBox's box (1200) while the program has no main
   window, and which windows are disabled during and after it, and the
-  same with a main window that has an owner and a popup of its own, and
-  with a main CWnd that has no window;
+  same with a main window that has an owner and a popup of its own, with
+  a main CWnd that has no window, and with a main window that is a
+  child;
 - LoadString and Format with strings of two extension libraries of ours,
   `EXTA.DLL` and `EXTB.DLL`, whose blocks of 16 strings the program or
-  the other library has too, and with IDs above FFFFh;
+  the other library has too, with IDs that two of the modules have, and
+  with IDs above FFFFh;
 - the text, type and help context that ReportError (5651) gives a
   DoMessageBox of the program's own;
-- CreatePointFont (2243) and CGdiObject::Attach (1641) on an object that
-  holds a handle, CFile::Open on an open file, and the modes 2000h,
+- CreatePointFont (2243), CGdiObject::Attach (1641) and CDC::Attach
+  (1640) on an object that holds a handle, CFile::Open on an open file, and the modes 2000h,
   2001h, 50h, 60h and 70h;
 - OsErrorToException (5208) for the errors from 2000 to 20000;
 - in a process each, since they don't return: the title of a box without
@@ -73,8 +75,8 @@ a CWinApp, where 4.21 faults.
   the program's path. A CWinApp without a name, before AfxWinMain, gives
   the title that MessageBox has for none.
 - **An object in use:** CreatePointFont and Attach take the new handle.
-  The old one stays, mapped to the object. Attach of 0 returns 0 and
-  keeps the handle. Open on an open CFile replaces its handle without
+  The old one stays, and after CreatePointFont it is still mapped to the
+  object. Attach of 0 returns 0 and keeps the handle. Open on an open CFile replaces its handle without
   closing it.
 - **More modes:** 50h to 70h share nothing, as 0 does, and 2000h without
   1000h changes nothing.
@@ -111,5 +113,6 @@ Add `--put "MFC42=C:\MFC42.DLL"` for the other runtime.
 
 `check.plan.json` runs `prb.exe` on the built-in Windows, from a folder
 with only that file and the two DLLs (`--arg installed=DIR`).
-`overlay-C/PRB.TXT` of the run should equal `results-win98se.txt`. The
-rebuilt files need their own hashes in `files.json`.
+`overlay-C/PRB.TXT` of the run should equal `results-win98se.txt` but for
+the differences above. The rebuilt files need their own hashes in
+`files.json`.
