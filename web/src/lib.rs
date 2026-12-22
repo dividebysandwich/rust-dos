@@ -1547,9 +1547,7 @@ impl Machine {
             .map(|entry| {
                 let (data, time) = match entry.file {
                     None => (JsValue::NULL, JsValue::NULL),
-                    Some((data, time)) => {
-                        (js_sys::Uint8Array::from(&data[..]).into(), time.into())
-                    }
+                    Some((data, time)) => (js_sys::Uint8Array::from(&data[..]).into(), time.into()),
                 };
                 js_sys::Array::of3(&entry.name.into(), &data, &time)
             })
@@ -1566,7 +1564,10 @@ impl Machine {
         let entries = kept_of(&entries);
         self.replace_dir(drive, entries)
             .map_err(|e| JsError::new(&e))?;
-        self.drives_changed(&format!("{}: has the imported changes", drive_letter(drive)));
+        self.drives_changed(&format!(
+            "{}: has the imported changes",
+            drive_letter(drive)
+        ));
         Ok(())
     }
 
@@ -3623,16 +3624,20 @@ mod tests {
 
         let disk = &mut m.cpu.bus.disk;
         assert_eq!(disk.get_current_directory_of(3).as_deref(), Some("PQ3"));
-        let h = disk.open_file(r"D:\PQ3\SAVEDG~1\SAVE1.SAV", 0, 0x1000).unwrap();
+        let h = disk
+            .open_file(r"D:\PQ3\SAVEDG~1\SAVE1.SAV", 0, 0x1000)
+            .unwrap();
         assert_eq!(disk.read_file(h, 64).unwrap(), b"imported");
         assert!(disk.open_file(r"D:\GO.BAT", 0, 0x1000).is_err());
         assert!(disk.open_file(r"D:\MINE.TXT", 0, 0x1000).is_err());
 
         let changes: Vec<_> = std::mem::take(&mut m.dir_changes)
             .into_iter()
-            .chain(m.dir_drives.values().flat_map(|d| {
-                d.upper.changes().into_iter().map(|c| (d.scope.clone(), c))
-            }))
+            .chain(
+                m.dir_drives
+                    .values()
+                    .flat_map(|d| d.upper.changes().into_iter().map(|c| (d.scope.clone(), c))),
+            )
             .map(|(_, c)| (c.key, c.now.map(|k| k.name)))
             .collect();
         assert_eq!(
@@ -3640,7 +3645,10 @@ mod tests {
             [
                 ("mine.txt".to_string(), Some("MINE.TXT".to_string())),
                 ("mine.txt".to_string(), None),
-                (".rust-dos-deleted".to_string(), Some(".rust-dos-deleted".to_string())),
+                (
+                    ".rust-dos-deleted".to_string(),
+                    Some(".rust-dos-deleted".to_string())
+                ),
                 ("pq3/old.sav".to_string(), Some("PQ3/OLD.SAV".to_string())),
                 (
                     "pq3/saved games/save1.sav".to_string(),
@@ -3655,7 +3663,11 @@ mod tests {
                 .into_iter()
                 .map(|k| k.name)
                 .collect::<Vec<_>>(),
-            [".rust-dos-deleted", "PQ3/OLD.SAV", "PQ3/Saved Games/SAVE1.SAV"]
+            [
+                ".rust-dos-deleted",
+                "PQ3/OLD.SAV",
+                "PQ3/Saved Games/SAVE1.SAV"
+            ]
         );
     }
 

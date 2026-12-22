@@ -519,10 +519,22 @@ impl Upper {
         for (key, file) in files.iter() {
             let data = file.data.lock().unwrap().clone();
             let time = millis(*file.modified.lock().unwrap());
-            all.insert(key, Kept { name: file.name.clone(), file: Some((data, time)) });
+            all.insert(
+                key,
+                Kept {
+                    name: file.name.clone(),
+                    file: Some((data, time)),
+                },
+            );
         }
         for (key, name) in folders.iter() {
-            all.insert(key, Kept { name: name.clone(), file: None });
+            all.insert(
+                key,
+                Kept {
+                    name: name.clone(),
+                    file: None,
+                },
+            );
         }
         all.into_values().collect()
     }
