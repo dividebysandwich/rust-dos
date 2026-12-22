@@ -3364,6 +3364,24 @@ function showSaves() {
   $('restore-row').hidden = !(visitArchives.length || serverDirs.size) || !store;
 }
 
+/// `n` files, in words.
+const fileCount = (n) => `${n} ${n === 1 ? 'file' : 'files'}`;
+
+/// What an export or import holds, in words: `onC` for C:'s files (left
+/// out when there are none and there is something else), the server
+/// directories' files and the save states of `counts` ({files, dirs,
+/// dirFiles, states}).
+function savesCounted(onC, counts) {
+  const parts = counts.files || (!counts.dirs && !counts.states) ? [onC] : [];
+  if (counts.dirs) {
+    parts.push(`${fileCount(counts.dirFiles)} of ${counts.dirs === 1 ? 'a server directory' : `${counts.dirs} server directories`}`);
+  }
+  if (counts.states) {
+    parts.push(`${counts.states} ${counts.states === 1 ? 'save state' : 'save states'}`);
+  }
+  return parts.length > 1 ? `${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}` : parts[0];
+}
+
 $('export-saves').addEventListener('click', async () => {
   try {
     const saves = await exportSaves($('export-states').checked);
@@ -3373,10 +3391,7 @@ $('export-saves').addEventListener('click', async () => {
       return;
     }
     saveBlob(new Blob([saves.bytes], { type: 'application/zip' }), saves.name);
-    const files = (n) => `${n} ${n === 1 ? 'file' : 'files'}`;
-    const dirs = saves.dirs ? `, ${files(saves.dirFiles)} changed on ${saves.dirs === 1 ? 'a server directory' : `${saves.dirs} server directories`}` : '';
-    const states = saves.states ? ` and ${saves.states} ${saves.states === 1 ? 'save state' : 'save states'}` : '';
-    toast(`Exported ${files(saves.files)} of C:${dirs}${states} to ${saves.name}`);
+    toast(`Exported ${savesCounted(`${fileCount(saves.files)} of C:`, saves)} to ${saves.name}`);
     if (saves.failed.length) {
       toast(`${saves.failed.length === 1 ? 'This is' : `${saves.failed.length} files or directories are`} not in the export: ${saves.failed.slice(0, 3).join('; ')}`, 'warn');
     }
@@ -3407,10 +3422,7 @@ async function importFromPage(name, bytes) {
       }
     }
     const result = await importSaves(contents);
-    const files = (n) => `${n} ${n === 1 ? 'file' : 'files'}`;
-    const dirs = result.dirs ? `, ${files(result.dirFiles)} on ${result.dirs === 1 ? 'a server directory' : `${result.dirs} server directories`}` : '';
-    const states = result.states ? ` and ${result.states} ${result.states === 1 ? 'save state' : 'save states'}` : '';
-    toast(`Imported ${files(result.files)} to C:${dirs}${states} from ${name}`);
+    toast(`Imported ${savesCounted(`${fileCount(result.files)} to C:`, result)} from ${name}`);
     if (result.failed.length) {
       toast(result.failed.length === 1 ? result.failed[0] : `${result.failed.length} files weren't imported. ${result.failed[0]}`, 'warn');
     }
