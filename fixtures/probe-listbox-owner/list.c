@@ -78,18 +78,20 @@ static HWND make(HWND top, HINSTANCE inst, DWORD style) {
    window. */
 static void deletes(HWND top, HINSTANCE inst) {
   static DWORD styles[] = {LBS_HASSTRINGS, LBS_OWNERDRAWFIXED | LBS_HASSTRINGS,
-                           LBS_OWNERDRAWFIXED};
+                           LBS_OWNERDRAWFIXED,
+                           LBS_OWNERDRAWVARIABLE | LBS_HASSTRINGS,
+                           LBS_OWNERDRAWVARIABLE};
   static char *ways[] = {"one by one", "reset", "destroy"};
   char line[80];
   int i, k, n;
   HWND h;
-  for (k = 0; k < 3; k++)
+  for (k = 0; k < 5; k++)
     for (n = 0; n < 3; n++) {
       wsprintf(line, "== delete, style %lx, %s\r\n", styles[k], (LPSTR)ways[n]);
       put(line);
       h = make(top, inst, styles[k]);
       for (i = 0; i < 3; i++) {
-        if (k == 2)
+        if (!(styles[k] & LBS_HASSTRINGS))
           SendMessage(h, LB_ADDSTRING, 0, (LPARAM)(i & 1 ? 5 : 0));
         else {
           SendMessage(h, LB_ADDSTRING, 0, (LPARAM)(LPSTR) "item");

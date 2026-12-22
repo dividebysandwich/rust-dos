@@ -19,16 +19,17 @@ the first part the messages that the list gets. `results-win16.txt` and
   search. A wParam past the end starts at item 0.
 - **WM_DELETEITEM.** A Win32 program gets it for each item whose data
   isn't 0, whether the list is owner-drawn or not. A Win16 program gets
-  it for each item of an owner-drawn list, and for none of another. It is
-  the same in combo boxes. LB_RESETCONTENT and the window's end start
-  with the last item.
+  it for each item of an owner-drawn list, and for none of another.
+  LBS_OWNERDRAWFIXED and LBS_OWNERDRAWVARIABLE do the same, with and
+  without strings, and so do combo boxes. LB_RESETCONTENT and the
+  window's end start with the last item.
 - **The space bar** in a list with LBS_MULTIPLESEL switches the caret's
   item and sends LBN_SELCHANGE, with and without the focus and whatever
   the key's lParam is.
 
-Unsorted lists' searches, LBS_OWNERDRAWVARIABLE and an owner that changes
-the list in WM_COMPAREITEM aren't measured. Of the sorted combo boxes
-without strings, only CBS_DROPDOWNLIST is.
+Unsorted lists' searches, sorted lists with LBS_OWNERDRAWVARIABLE and an
+owner that changes the list in WM_COMPAREITEM aren't measured. Of the
+sorted combo boxes without strings, only CBS_DROPDOWNLIST is.
 
 The test `a_sorted_owner_drawn_list_asks_its_owner_in_the_order_of_windows_98`
 in `tests/win32/win32_tests.rs` covers a list of a Win32 program.

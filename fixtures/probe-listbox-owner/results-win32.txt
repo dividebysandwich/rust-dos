@@ -371,6 +371,18 @@
   delete 1 (5)
 == delete, style 10, destroy
   delete 1 (5)
+== delete, style 60, one by one
+  delete 0 (5)
+== delete, style 60, reset
+  delete 1 (5)
+== delete, style 60, destroy
+  delete 1 (5)
+== delete, style 20, one by one
+  delete 0 (5)
+== delete, style 20, reset
+  delete 1 (5)
+== delete, style 20, destroy
+  delete 1 (5)
 == combo box, style 200
   delete 0 (5)
 == combo box, style 210

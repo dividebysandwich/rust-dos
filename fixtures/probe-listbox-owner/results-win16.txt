@@ -380,6 +380,30 @@
   delete 2 (0)
   delete 1 (5)
   delete 0 (0)
+== delete, style 60, one by one
+  delete 0 (0)
+  delete 0 (5)
+  delete 0 (0)
+== delete, style 60, reset
+  delete 2 (0)
+  delete 1 (5)
+  delete 0 (0)
+== delete, style 60, destroy
+  delete 2 (0)
+  delete 1 (5)
+  delete 0 (0)
+== delete, style 20, one by one
+  delete 0 (0)
+  delete 0 (5)
+  delete 0 (0)
+== delete, style 20, reset
+  delete 2 (0)
+  delete 1 (5)
+  delete 0 (0)
+== delete, style 20, destroy
+  delete 2 (0)
+  delete 1 (5)
+  delete 0 (0)
 == combo box, style 200
 == combo box, style 210
   delete 0 (0)
