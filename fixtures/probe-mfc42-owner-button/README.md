@@ -10,7 +10,13 @@ The helper creates a modeless dialog and a BS_OWNERDRAW button.
 It sends WM_DRAWITEM with the button's HWND, client rectangle and
 DC. It checks these cases in order.
 
-- Without a permanent wrapper, the dialog returns one.
+- The plain dialog uses ordinal 4407 in slot 44. Without a permanent
+  child wrapper, the dialog returns one.
+- The helper replaces DWL_DLGPROC with a procedure that checks the ID
+  and child, sets DWL_MSGRESULT to 117 and returns TRUE. It runs once
+  for an unmapped child, a plain CWnd and a declining child. The
+  parent still returns one. An accepting child or DrawItem keeps the
+  request out of the replacement procedure.
 - After SubclassWindow, a plain CWnd has ordinal 4407 in slot 44.
   The dialog returns one.
 - A child override gets its own receiver, control ID, the original
@@ -31,8 +37,8 @@ See Microsoft's [CWnd::OnChildNotify][notify] and
 Both [reference runtimes](../probe-mfc42-container/README.md)
 export 4396 and 4407 by ordinal alone. The helper records the loaded
 path. The system version 6.00.8447.0 (observed98.txt) retains the
-last error set by a callback that accepts the message. The game's
-4.21.7022 (observed421.txt) clears it. Both clear it after a decline.
+last error set by the replacement procedure or an accepting child.
+The game's 4.21.7022 (observed421.txt) clears it in all cases.
 Use the system result for the built-in implementation. Only button
 draw requests in this modeless path were measured.
 

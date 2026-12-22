@@ -37,20 +37,32 @@ static void __fastcall draw(DWORD *self,DWORD unused,DRAWITEMSTRUCT *p) {
   note(text);
   SetLastError(732);
 }
+static DWORD calls;
+static INT_PTR CALLBACK fallback(HWND h,UINT msg,WPARAM wp,LPARAM lp) {
+  if (msg!=WM_DRAWITEM) return FALSE;
+  char text[100];
+  wsprintfA(text,"fallback id=%u child=%d",wp,
+            ((DRAWITEMSTRUCT *)lp)->hwndItem==child);
+  note(text);
+  calls++;
+  SetWindowLongA(h,DWL_MSGRESULT,117);
+  SetLastError(733);
+  return TRUE;
+}
 static void check(HWND h,char *name) {
   DWORD answer;
   char text[100];
-  notified=drawn=0;
+  calls=notified=drawn=0;
   SetLastError(4242);
   answer=SendMessageA(h,WM_DRAWITEM,107,(LPARAM)&dis);
-  wsprintfA(text,"%s return=%u notify=%u draw=%u last=%u",name,
-            answer,notified,drawn,GetLastError());
+  wsprintfA(text,"%s return=%u notify=%u draw=%u fallback=%u last=%u",name,
+            answer,notified,drawn,calls,GetLastError());
   note(text);
 }
 static DWORD __fastcall init(DWORD *self) {
   DWORD ctor=fn(324),create=fn(2086),dtor=fn(641),destroy=fn(2446);
   DWORD wctor=fn(567),wdtor=fn(818),subclass=fn(6242),unsub=fn(6320);
-  DWORD before,after,created,attached,i;
+  DWORD before,after,created,attached,i,original;
   char text[120];
   HWND h;
   if (self!=object) ExitProcess(4);
@@ -77,7 +89,12 @@ static DWORD __fastcall init(DWORD *self) {
   dis.hwndItem=child;
   dis.hDC=GetDC(child);
   if (!dis.hDC || !GetClientRect(child,&dis.rcItem)) ExitProcess(7);
+  wsprintfA(text,"dialog notify=%d",((DWORD *)dlg[0])[44]==fn(4407));
+  note(text);
   check(h,"unmapped");
+  original=SetWindowLongA(h,DWL_DLGPROC,(LONG)fallback);
+  if (!original) ExitProcess(11);
+  check(h,"replacement");
   __asm {
     lea ecx,button
     call wctor
@@ -105,6 +122,7 @@ static DWORD __fastcall init(DWORD *self) {
   vt[44]=fn(4396);
   check(h,"button");
   vt[44]=fn(4407);
+  if (!SetWindowLongA(h,DWL_DLGPROC,original)) ExitProcess(12);
   ReleaseDC(child,dis.hDC);
   __asm {
     lea ecx,button

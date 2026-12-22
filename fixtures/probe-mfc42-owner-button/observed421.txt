@@ -1,11 +1,16 @@
 C:\MFC42.DLL
-unmapped return=1 notify=0 draw=0 last=0
+dialog notify=1
+unmapped return=1 notify=0 draw=0 fallback=0 last=0
+fallback id=107 child=1
+replacement return=1 notify=0 draw=0 fallback=1 last=0
 base proc=1 notify=1
-window return=1 notify=0 draw=0 last=0
+fallback id=107 child=1
+window return=1 notify=0 draw=0 fallback=1 last=0
 notify self=1 id=107 same=1 result=0
-decline return=1 notify=1 draw=0 last=0
+fallback id=107 child=1
+decline return=1 notify=1 draw=0 fallback=1 last=0
 notify self=1 id=107 same=1 result=0
-accept return=1 notify=1 draw=0 last=0
+accept return=1 notify=1 draw=0 fallback=0 last=0
 draw self=1 same=1 child=1 dc=1
-button return=1 notify=0 draw=1 last=0
+button return=1 notify=0 draw=1 fallback=0 last=0
 done

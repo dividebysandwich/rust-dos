@@ -982,6 +982,10 @@ fn init_window(cpu: &mut Cpu, this: u32) {
     put(cpu, table + 38 * 4, pre);
     let proc = address(cpu, "CWnd_WindowProc");
     put(cpu, table + 40 * 4, proc);
+    let notify = address(cpu, "CWnd_OnChildNotify");
+    if notify != 0 {
+        put(cpu, table + 44 * 4, notify);
+    }
     put(cpu, this, table);
 }
 // Both the resource identifier and template-name field are visible
@@ -996,6 +1000,7 @@ fn dialog_ctor(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         (12, "DialogMap"),
         (35, "DialogExchange"),
         (40, "CWnd_WindowProc"),
+        (44, "CWnd_OnChildNotify"),
         (48, "CDialog_DoModal"),
         (49, "CDialog_OnInitDialog"),
         (51, "CDialog_OnOK"),
@@ -3295,19 +3300,33 @@ fn mapped_message(cpu: &mut Cpu, t: &mut Task, map: u32) -> Next {
     {
         super::set_last_error(cpu, 0);
         let child = get(cpu, lp.wrapping_add(20));
-        if let Some(node) = created_node(cpu, child) {
+        // NC_DESTROY clears the HWND before removing the map node.
+        if child != 0
+            && let Some(node) = created_node(cpu, child)
+        {
             let button = get(cpu, node + 4);
             let table = get(cpu, button);
             if get(cpu, table.wrapping_add(44 * 4)) != 0 {
                 return member(cpu, button, 44, &[msg, wp, lp, 0], 4);
             }
         }
-        return Next::Done(1);
+        return unclaimed_draw(cpu, t);
     }
     Next::call(
         user32::address_of(cpu, "CallWindowProcA"),
         &[t.var(5), t.var(6), msg, wp, lp],
         2,
+    )
+}
+
+// Give a replacement DWL_DLGPROC its normal side effects. MFC
+// returns TRUE even if that procedure sets a different result.
+fn unclaimed_draw(cpu: &mut Cpu, t: &Task) -> Next {
+    super::set_last_error(cpu, 0);
+    Next::call(
+        user32::address_of(cpu, "CallWindowProcA"),
+        &[t.var(5), t.var(6), t.var(2), t.var(3), t.var(4)],
+        5,
     )
 }
 
@@ -3556,12 +3575,8 @@ pub fn step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
         (MAP_MESSAGE, 0) => member(cpu, obj, 12, &[], 1),
         (MAP_MESSAGE, 1) => mapped_message(cpu, t, value),
         (MAP_MESSAGE, 3) => Next::Done(0),
-        (MAP_MESSAGE, 4) => {
-            if value == 0 {
-                super::set_last_error(cpu, 0);
-            }
-            Next::Done(1)
-        }
+        (MAP_MESSAGE, 4) if value == 0 => unclaimed_draw(cpu, t),
+        (MAP_MESSAGE, 4 | 5) => Next::Done(1),
         (DRAW_BUTTON, 0) => member(cpu, obj, 48, &[t.var(2)], 1),
         (DRAW_BUTTON, 1) => Next::Done(1),
         (FACTORY, 0) => Next::call(obj, &[], 1),
