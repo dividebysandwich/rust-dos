@@ -184,6 +184,7 @@ kernel32.dll!LoadLibraryW
 kernel32.dll!LocalFree
 kernel32.dll!LockFileEx
 kernel32.dll!MoveFileExW
+kernel32.dll!MoveFileW
 kernel32.dll!MulDiv
 kernel32.dll!MultiByteToWideChar
 kernel32.dll!OpenProcess

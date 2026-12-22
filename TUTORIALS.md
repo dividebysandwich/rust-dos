@@ -691,8 +691,9 @@ When [almanac.rust-dos.com](https://almanac.rust-dos.com) has the game,
 `rust-dos make-config` writes its profile from the CD image: the drives,
 the setup, and the settings other players found best for it. The
 almanac holds the machine's settings only, so the drives and the
-commands come from `make-config`. The settings window can't make a
-profile from a CD image yet, so this tutorial runs on the command line.
+commands come from `make-config`. The steps below run it on the command
+line, and the settings window does the same ([in the settings
+window](#in-the-settings-window), after them).
 
 1. Put the CD image in a folder named after the game and its year, such
    as `~/game-files/Enemy Infestation (1998)/disc.iso`. `make-config`
@@ -714,17 +715,16 @@ profile from a CD image yet, so this tutorial runs on the command line.
    games have the name, it lists them: give the one you mean with
    `--slug`, the last part of its page's address. A game the almanac
    doesn't have gets those defaults alone, and a line says so.
-3. Check the setup it picked, in the profile's last lines. It takes the
-   program the disc's `AUTORUN.INF` opens, else `SETUP.EXE` or
-   `INSTALL.EXE`. On many discs the autorun program is a menu (Enemy
-   Infestation's is `AUTO.EXE`): add `--installer 'D:\SETUP.EXE'` to the
-   command to run the setup itself.
-4. If you know where the setup puts the game's program, add it too, as
-   the emulated machine sees it:
-   `--game-program 'C:\Program Files\Enemy Infestation\EI.EXE'`. The
-   almanac's game page shows a version's program and setup when someone
-   has entered them. Rust-DOS doesn't fetch them yet, so copy them from
-   there. With both, the profile is complete: skip step 7.
+3. Check the setup it picked in the profile's last lines. Rust-DOS
+   uses the almanac's installer when available. Otherwise it takes the
+   program the disc's `AUTORUN.INF` opens, then looks for `SETUP.EXE`
+   or `INSTALL.EXE`. On Enemy Infestation's disc, `AUTO.EXE` opens a
+   menu. Add `--installer 'D:\SETUP.EXE'` to run the setup directly.
+4. Check whether the almanac supplied the game's program in the
+   `[launch]` section. To supply it yourself, add the path the emulated
+   machine sees, such as
+   `--game-program 'C:\Program Files\Enemy Infestation\EI.EXE'`.
+   With both the installer and the game's program, skip step 7.
 5. Write the profile, with the same options and without `--dry-run`. It
    is `games/enemy-infestation.conf` in the configuration folder, and
    `make-config` makes the empty `installed` folder beside the image,
@@ -748,10 +748,38 @@ profile from a CD image yet, so this tutorial runs on the command line.
    It replaces the profile with one whose
    [`[launch]`](CONFIGURATION.md#launch) section runs the setup only
    while the program isn't on C:. The settings in the profile, those you
-   changed included, stay. Give `--installer` again if you gave it
-   before.
+   changed included, stay. An installer-only profile keeps its setup
+   unless the almanac gives another. Use `--installer` to override it.
 
 From then on, `rust-dos --game enemy-infestation` starts the game.
+
+### In the settings window
+
+The settings window makes the same profile without the command line:
+
+1. Put the CD image in a folder named after the game and its year, as in
+   step 1.
+2. Start Rust-DOS, press **Ctrl+F12**, and on the Games page choose
+   *+ Install a game from its CD images, with the almanac's settings*. Pick
+   the folder, with *Use this directory*, or the image in it.
+3. The window asks the almanac and shows what the profile will have:
+   the game, its discs, the setup, the almanac's page its settings come
+   from, and where the profile goes. When the almanac has several games
+   of the name, it lists them: pick yours, or *None of these* for
+   Rust-DOS's own settings. If the lookup fails, choose *Use local
+   settings* to continue without the almanac.
+4. On *Installer*, **Left** and **Right** pick another program on the
+   disc, as `--installer` does in step 3. For Enemy Infestation, pick
+   `D:\SETUP.EXE`.
+5. **Create** writes the profile and makes the empty `installed`
+   folder, and the Games page lists it. **Enter** starts it, and the
+   setup runs as in step 6. If the folder already has a profile, the
+   Games page selects it. Press **Enter** to start it and **F2** while
+   playing to save changes to that profile.
+
+When the almanac supplies the game's program, the profile starts it
+after installation. Otherwise each start runs the setup. Once the game
+is installed, finish the profile as step 7 says.
 
 The almanac's settings came from the game's name, so they are those for
 the game as a whole. To use those reported for your version, press

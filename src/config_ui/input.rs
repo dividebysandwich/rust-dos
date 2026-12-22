@@ -70,6 +70,8 @@ impl ConfigUi {
             self.phonebook_key(key, host);
         } else if self.almanac.is_some() {
             self.almanac_key(key, host);
+        } else if self.disc_game.is_some() {
+            self.disc_game_key(key, host);
         } else if self.cheats.edit.is_some() {
             self.cheats_edit_key(key, host);
         } else if self.achievements.edit.is_some() {
@@ -158,6 +160,7 @@ impl ConfigUi {
                     && self.scenes.is_none()
                     && self.phonebook.is_none()
                     && self.almanac.is_none()
+                    && self.disc_game.is_none()
                     && !self.hotkeys_page.busy()
                 {
                     self.edit = None;
@@ -231,6 +234,7 @@ impl ConfigUi {
             Target::SceneRow(_) => self.scene_clicked(target, host),
             Target::PhoneRow(_) => self.phone_clicked(target, host),
             Target::AlmanacRow(_) => self.almanac_clicked(target, host),
+            Target::DiscRow(row) => self.disc_game_clicked(row, host),
             Target::PopupRow(i) => {
                 if let Some(popup) = &mut self.popup {
                     popup.selected = i;
