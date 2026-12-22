@@ -42,7 +42,8 @@
     ],
     "/api/status": [
      "program",
-     "icount"
+     "icount",
+     "video.toadforce.commands"
     ]
    }
   }
@@ -111,12 +112,22 @@
      "type": "mouse",
      "action": "up",
      "button": "left"
+    },
+    {
+     "type": "wait_frame",
+     "hash": "99cf9007411aa2438f10e019",
+     "label": "book",
+     "timeout_ms": 30000
     }
    ],
    "shot": "information-center"
   },
   {
-   "ms": 39000,
+   "after": {
+    "wait": "book",
+    "ms": 650,
+    "limit_ms": 117000
+   },
    "input": [
     {
      "type": "key",
@@ -125,7 +136,11 @@
    ]
   },
   {
-   "ms": 40500,
+   "after": {
+    "wait": "book",
+    "ms": 2150,
+    "limit_ms": 121500
+   },
    "input": [
     {
      "type": "key",
@@ -134,7 +149,11 @@
    ]
   },
   {
-   "ms": 41300,
+   "after": {
+    "wait": "book",
+    "ms": 2950,
+    "limit_ms": 123900
+   },
    "input": [
     {
      "type": "key",
@@ -143,7 +162,11 @@
    ]
   },
   {
-   "ms": 42100,
+   "after": {
+    "wait": "book",
+    "ms": 3750,
+    "limit_ms": 126300
+   },
    "input": [
     {
      "type": "key",
@@ -153,7 +176,11 @@
    "shot": "name"
   },
   {
-   "ms": 43500,
+   "after": {
+    "wait": "book",
+    "ms": 5150,
+    "limit_ms": 130500
+   },
    "input": [
     {
      "type": "mouse",
@@ -182,7 +209,11 @@
    ]
   },
   {
-   "ms": 47500,
+   "after": {
+    "wait": "book",
+    "ms": 9150,
+    "limit_ms": 142500
+   },
    "input": [
     {
      "type": "key",
@@ -191,7 +222,11 @@
    ]
   },
   {
-   "ms": 49500,
+   "after": {
+    "wait": "book",
+    "ms": 11150,
+    "limit_ms": 148500
+   },
    "input": [
     {
      "type": "mouse",
@@ -240,7 +275,11 @@
    ]
   },
   {
-   "ms": 55500,
+   "after": {
+    "wait": "book",
+    "ms": 17150,
+    "limit_ms": 166500
+   },
    "input": [
     {
      "type": "key",
@@ -250,7 +289,11 @@
    "shot": "signed-in"
   },
   {
-   "ms": 58500,
+   "after": {
+    "wait": "book",
+    "ms": 20150,
+    "limit_ms": 175500
+   },
    "input": [
     {
      "type": "key",
@@ -259,7 +302,11 @@
    ]
   },
   {
-   "ms": 61500,
+   "after": {
+    "wait": "book",
+    "ms": 23150,
+    "limit_ms": 184500
+   },
    "input": [
     {
      "type": "mouse",
@@ -289,7 +336,11 @@
    "shot": "mama"
   },
   {
-   "ms": 66500,
+   "after": {
+    "wait": "book",
+    "ms": 28150,
+    "limit_ms": 199500
+   },
    "input": [
     {
      "type": "mouse",
@@ -319,7 +370,11 @@
    "shot": "elevator-floor"
   },
   {
-   "ms": 71500,
+   "after": {
+    "wait": "book",
+    "ms": 33150,
+    "limit_ms": 214500
+   },
    "input": [
     {
      "type": "mouse",
@@ -349,7 +404,11 @@
    "shot": "door"
   },
   {
-   "ms": 78500,
+   "after": {
+    "wait": "book",
+    "ms": 40150,
+    "limit_ms": 235500
+   },
    "input": [
     {
      "type": "key",
@@ -369,7 +428,11 @@
    "shot": "island"
   },
   {
-   "ms": 82000,
+   "after": {
+    "wait": "book",
+    "ms": 43650,
+    "limit_ms": 246000
+   },
    "input": [
     {
      "type": "key",
@@ -389,7 +452,11 @@
    "shot": "walked"
   },
   {
-   "ms": 84000,
+   "after": {
+    "wait": "book",
+    "ms": 45650,
+    "limit_ms": 252000
+   },
    "input": [
     {
      "type": "key",
@@ -409,7 +476,11 @@
    "shot": "turned"
   },
   {
-   "ms": 88000,
+   "after": {
+    "wait": "book",
+    "ms": 49650,
+    "limit_ms": 264000
+   },
    "shot": "path"
   }
  ]
