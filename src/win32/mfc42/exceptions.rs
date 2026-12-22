@@ -8,8 +8,8 @@ use super::super::user32;
 use super::super::user32::window as win;
 use super::disk::kernel;
 use super::{
-    APP_NAME, Cpu, WS_CHILD, address, get, hwnd, index, member, put, resource_text, state,
-    string_bytes, stubs,
+    APP_NAME, Cpu, address, get, hwnd, index, member, put, resource_text, state, string_bytes,
+    stubs,
 };
 
 pub(super) const REPORT: u32 = 70;
@@ -291,11 +291,9 @@ pub(super) fn box_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
             if top == 0 {
                 top = user32::input::get_active_window(cpu, &[]).unwrap_or(0);
             }
-            while let Some(w) = user32::user(cpu).window(top)
-                && w.style & WS_CHILD != 0
-                && w.parent != 0
-            {
-                top = w.parent;
+            // The top-level parent: the owner of an owned window counts.
+            while let Some(parent) = win::get_parent(cpu, &[top]).filter(|&p| p != 0) {
+                top = parent;
             }
             let owner = win::get_last_active_popup(cpu, &[top]).unwrap_or(0);
             t.set(6, owner);

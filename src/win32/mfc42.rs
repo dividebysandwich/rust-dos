@@ -480,7 +480,10 @@ static APIS: &[Api] = &[
     class_api::<17>("GdiClass"),
     class_api::<18>("PtrListClass"),
     class_api::<19>("ObListClass"),
-    class_api::<20>("FileClass"),
+    Api {
+        ordinal: 3614,
+        ..class_api::<20>("FileClass")
+    },
     class_api::<21>("MemFileClass"),
     class_api::<22>("SyncObjectClass"),
     class_api::<23>("EventClass"),

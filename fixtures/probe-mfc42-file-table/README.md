@@ -25,8 +25,7 @@ installs, both on Windows 98 SE in 86Box. Only the version line differs.
   GetFileName 6, GetFileTitle 7, GetFilePath 8, SetFilePath 9, Open 10,
   Duplicate 11, Seek 12, SetLength 13, GetLength 14, Read 15, Write 16,
   LockRange 17, UnlockRange 18, Abort 19, Flush 20, Close 21 and
-  GetBufferPtr 22. The built-in table has the ones that the built-in
-  MFC42 exports: 0, 1, 10, 14, 16 and 21.
+  GetBufferPtr 22.
 - **The destructor** closes the file, frees the object with the flag 1,
   and returns it.
 - **modeNoInherit** keeps the handle from the child process. Without it
@@ -40,6 +39,17 @@ installs, both on Windows 98 SE in 86Box. Only the version line differs.
   window. A window that owns that one is disabled too while the box is
   up, and both are enabled after it. A window that isn't related stays
   enabled, and with no window the box has no owner.
+
+## What the built-in Windows does differently
+
+- The runtime has no version resource, so there is no version line.
+- CFile's table has the methods that the built-in MFC42 exports: slots 0,
+  1, 10, 14, 16 and 21. The others are empty.
+- The built-in SHELL32.DLL has no strings, and the built-in MFC42 lacks
+  the destructor of CDynLinkLibrary (655), so the log's string cases say
+  nothing there. The test
+  `mfc42_dynamic_libraries_prepend_and_keep_separate_resource_handles`
+  covers them.
 
 ## Running it
 
