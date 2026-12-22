@@ -289,9 +289,10 @@ const MAX_ALLOC: u32 = 0xFF_0000;
 
 /// What is free for a fixed block on the machine, in 64 KB steps: the
 /// largest block a program without the large resource gets. Committed
-/// memory includes the page file's, which is twice the machine's memory,
-/// so the search goes up to the largest block GlobalAlloc gives, and the
-/// machine has to be small enough that its memory runs out first. A
+/// memory includes the page file's, which `run_in_memory` makes twice the
+/// machine's memory, so the search goes up to the largest block
+/// GlobalAlloc gives, and the machine has to be small enough that its
+/// memory runs out first. A
 /// binary search, as a block that fits has every smaller one fit. The
 /// runs go in the scratch directory `test`, one of the calling test's own.
 fn largest_block(test: &str) -> u32 {

@@ -698,6 +698,9 @@ pub struct Win32 {
     /// put back keep (`hardware::keep_depth_pick`) until the depth is
     /// set again.
     pub depth_picked: bool,
+    /// The most the page file holds, for a test in which the memory runs
+    /// out; None for what it always has (`memory::PAGE_FILE_BYTES`).
+    pub page_file_bytes: Option<u32>,
     /// The process that last asked for more memory than the RAM and the
     /// page file have room for (memory_hint.rs).
     short_of_memory: Option<u32>,
@@ -918,6 +921,7 @@ impl Win32 {
             version: self.version,
             depth: self.depth,
             depth_picked: self.depth_picked,
+            page_file_bytes: self.page_file_bytes,
             desktop: self.desktop,
             locale: self.locale,
             shims: self.shims,
@@ -3322,6 +3326,7 @@ crate::state_fields!(Win32 {
     version,
     depth,
     depth_picked,
+    page_file_bytes,
     desktop,
     locale,
     shims,

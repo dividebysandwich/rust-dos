@@ -285,9 +285,12 @@ pub fn run_command(
     run_machine(test, program, command, args, None, setup)
 }
 
-/// `run`, on a machine with `memory_mb` MB of RAM.
+/// `run`, on a machine with `memory_mb` MB of RAM and a page file of twice
+/// that, so that a program can use up both.
 pub fn run_in_memory(test: &str, program: Vec<u8>, memory_mb: usize) -> (u8, String) {
-    run_machine(test, program, "T.EXE", "", Some(memory_mb), |_, _| {})
+    run_machine(test, program, "T.EXE", "", Some(memory_mb), |cpu, _| {
+        cpu.bus.win32.page_file_bytes = Some((memory_mb as u32) << 21);
+    })
 }
 
 fn run_machine(

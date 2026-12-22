@@ -335,7 +335,8 @@ impl PageFile {
 
 impl Pool {
     /// Take the largest free block of extended memory, if it is at least
-    /// `min` bytes, with a page file of `PAGE_FILE_BYTES`.
+    /// `min` bytes, with a page file of `PAGE_FILE_BYTES`, or of what
+    /// `Win32::page_file_bytes` gives.
     pub fn take(bus: &mut Bus, min: u32) -> Option<Pool> {
         let end = bus.ram().len() as u32;
         let (largest, _) = bus.xms.dpmi_free(end);
@@ -347,7 +348,7 @@ impl Pool {
             base,
             len: largest,
             page_file: PageFile {
-                size: PAGE_FILE_BYTES / PAGE,
+                size: bus.win32.page_file_bytes.unwrap_or(PAGE_FILE_BYTES) / PAGE,
                 ..PageFile::default()
             },
             ..Pool::default()
