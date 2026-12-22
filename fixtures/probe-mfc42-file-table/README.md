@@ -13,11 +13,29 @@
   SHELL32.DLL has, before and after a CDynLinkLibrary for that DLL
   exists;
 - the owner of AfxMessageBox's box (1200) while the program has no main
-  window, and which windows are disabled during and after it.
+  window, and which windows are disabled during and after it, and the
+  same with a main window that has an owner and a popup of its own, and
+  with a main CWnd that has no window;
+- LoadString and Format with strings of two extension libraries of ours,
+  `EXTA.DLL` and `EXTB.DLL`, whose blocks of 16 strings the program or
+  the other library has too, and with IDs above FFFFh;
+- the text, type and help context that ReportError (5651) gives a
+  DoMessageBox of the program's own;
+- CreatePointFont (2243) and CGdiObject::Attach (1641) on an object that
+  holds a handle, CFile::Open on an open file, and the modes 2000h,
+  2001h, 50h, 60h and 70h;
+- OsErrorToException (5208) for the errors from 2000 to 20000;
+- in a process each, since they don't return: the title of a box without
+  a CWinApp, with one that has no name yet and with a name given to its
+  constructor, `Mid` (4278) with a start and count whose sum passes
+  7FFFFFFFh, and the exceptions that CFile's opening constructor (353)
+  throws.
 
 `results-win98se.txt` is from the system's MFC42 6.00.8447 and
 `results-421.txt` from the 4.21.7022 that Combat Flight Simulator
-installs, both on Windows 98 SE in 86Box. Only the version line differs.
+installs, both on Windows 98 SE in 86Box. They differ in the version
+line, in the modes 50h to 70h, which 4.21 refuses, and in a box without
+a CWinApp, where 4.21 faults.
 
 ## What Windows does
 
@@ -35,21 +53,46 @@ installs, both on Windows 98 SE in 86Box. Only the version line differs.
   found.
 - **Strings:** LoadString and Format find a string of a registered
   extension library that the program lacks, and still the program's own.
+  Another string of the same block in the program or in a library
+  searched earlier doesn't hide it. IDs above FFFFh have no string.
+- **ReportError** passes DoMessageBox the exception's own message first,
+  with its help context, also when a string ID is given and when the
+  message is empty. An exception without one passes the string of the
+  ID, whole at 700 characters, and an empty text for an absent one. ID 0
+  gives a general text. The type is passed on as it is, and the answer
+  is returned.
 - **The box's owner** without a main window is the thread's active
   window. A window that owns that one is disabled too while the box is
   up, and both are enabled after it. A window that isn't related stays
   enabled, and with no window the box has no owner.
+- **With a main window** that has an owner, the main window owns the box
+  even when its owner or its popup is the active one, and its owner is
+  disabled too. A main CWnd without a window leaves the box without an
+  owner, and no window is disabled.
+- **The box's title** is the application's name. Without a CWinApp it is
+  the program's path. A CWinApp without a name, before AfxWinMain, gives
+  the title that MessageBox has for none.
+- **An object in use:** CreatePointFont and Attach take the new handle.
+  The old one stays, mapped to the object. Attach of 0 returns 0 and
+  keeps the handle. Open on an open CFile replaces its handle without
+  closing it.
+- **More modes:** 50h to 70h share nothing, as 0 does, and 2000h without
+  1000h changes nothing.
+- **Errors** from 2000 to 20000 have the cause 1.
+- **Exceptions:** the opening constructor throws a CFileException with
+  the cause, error and full table for a file in use and a read-only one.
+  `Mid` throws a CMemoryException when start and count add up to more
+  than 7FFFFFFFh.
 
 ## What the built-in Windows does differently
 
 - The runtime has no version resource, so there is no version line.
 - CFile's table has the methods that the built-in MFC42 exports: slots 0,
   1, 10, 14, 16 and 21. The others are empty.
-- The built-in SHELL32.DLL has no strings, and the built-in MFC42 lacks
-  the destructor of CDynLinkLibrary (655), so the log's string cases say
-  nothing there. The test
-  `mfc42_dynamic_libraries_prepend_and_keep_separate_resource_handles`
-  covers them.
+- The built-in SHELL32.DLL has no strings, so the first string cases say
+  nothing there. The ones with our own libraries do.
+- The built-in MFC42 lacks the destructor of CDynLinkLibrary (655).
+- `Mid` returns the rest of the string where Windows throws (#4955).
 
 ## Running it
 
@@ -58,14 +101,15 @@ prompt of Visual Studio 2022. Then, for Windows 98 SE in 86Box:
 
 ```sh
 python tools/guest_probe.py --kind windows --image IMAGE --86box 86BOX \
-    --put "BUILD/prb.exe=C:\PRB.EXE" --run 'C:\PRB.EXE' \
-    --log 'C:\PRB.TXT' --done done --timeout 180 --work WORK \
+    --put "BUILD/prb.exe=C:\PRB.EXE" --put "BUILD/exta.dll=C:\EXTA.DLL" \
+    --put "BUILD/extb.dll=C:\EXTB.DLL" --run 'C:\PRB.EXE' \
+    --log 'C:\PRB.TXT' --done done --timeout 300 --work WORK \
     --out BUILD/results-win98se.txt
 ```
 
 Add `--put "MFC42=C:\MFC42.DLL"` for the other runtime.
 
 `check.plan.json` runs `prb.exe` on the built-in Windows, from a folder
-with only that file (`--arg installed=DIR`). `overlay-C/PRB.TXT` of the
-run should equal `results-win98se.txt`. A rebuilt `prb.exe` needs its
-own hash in `files.json`.
+with only that file and the two DLLs (`--arg installed=DIR`).
+`overlay-C/PRB.TXT` of the run should equal `results-win98se.txt`. The
+rebuilt files need their own hashes in `files.json`.

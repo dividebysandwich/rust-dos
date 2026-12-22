@@ -83,8 +83,9 @@ mode 80h (modeNoInherit) keeps the handle from being inherited.
 virtual table, FindOneOf in a double-byte code page, strings of an
 extension library and a message box without a main window.
 
-Not asked: `Mid` with a start and a count whose sum passes 7FFFFFFFh,
-where 6.00 throws and the built-in MFC42 takes the rest of the string.
+`fixtures/probe-mfc42-file-table` also covers `Mid` with a start and a
+count whose sum passes 7FFFFFFFh, a main window that has an owner, and
+what ReportError passes on.
 
 ## What the built-in Windows does differently
 

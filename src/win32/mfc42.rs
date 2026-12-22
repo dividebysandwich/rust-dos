@@ -891,12 +891,18 @@ fn find_resource_handle(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 // application even though AfxFindResourceHandle returns the same
 // module for both.
 fn resource_lookup(cpu: &mut Cpu, args: &[u32]) -> Option<(u32, bool)> {
-    let current = get(cpu, state() + 12);
-    let matches = |cpu: &mut Cpu, module| {
+    module_with(cpu, |cpu, module| {
         let entry = super::kernel32::module::find_resource(cpu, &[module, args[0], args[1]])?;
         super::set_last_error(cpu, 0);
         Some(entry != 0)
-    };
+    })
+}
+
+fn module_with(
+    cpu: &mut Cpu,
+    matches: impl Fn(&mut Cpu, u32) -> Option<bool>,
+) -> Option<(u32, bool)> {
+    let current = get(cpu, state() + 12);
     if matches(cpu, current)? {
         return Some((current, true));
     }
@@ -923,13 +929,20 @@ fn resource_lookup(cpu: &mut Cpu, args: &[u32]) -> Option<(u32, bool)> {
 }
 
 // The text of a string resource, in the ANSI code page, or an empty one
-// where there is none. An extension library's strings are found as its
-// dialogs are: Combat Flight Simulator's OPTIONS.DLL formats a string
-// that only its own table has.
+// where there is none. The first module that has the string itself gives
+// it, in the order of `resource_lookup`, whichever has others of its
+// block (fixtures/probe-mfc42-file-table): Combat Flight Simulator's
+// OPTIONS.DLL formats a string that only its own table has.
 fn resource_text(cpu: &mut Cpu, id: u32) -> Option<Vec<u8>> {
-    const RT_STRING: u32 = 6;
-    let (module, _) = resource_lookup(cpu, &[(id >> 4) + 1, RT_STRING])?;
-    let units = user32::resource::string_units(cpu, module, id)?.unwrap_or_default();
+    // No resource has a wider ID.
+    if id > 0xFFFF {
+        return Some(Vec::new());
+    }
+    let text = |cpu: &mut Cpu, module| {
+        Some(user32::resource::string_units(cpu, module, id)?.unwrap_or_default())
+    };
+    let (module, _) = module_with(cpu, |cpu, module| Some(!text(cpu, module)?.is_empty()))?;
+    let units = text(cpu, module)?;
     Some(super::nls::ansi(cpu).encode(&units))
 }
 fn enable_controls(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
@@ -2763,7 +2776,10 @@ fn delete_dc_wrapper(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 }
 fn attach_graphics(cpu: &mut Cpu, handle: u32, map: u32) -> Option<u32> {
     let obj = cpu.ecx();
-    if handle == 0 || get(cpu, obj.wrapping_add(4)) != 0 {
+    // A graphics object takes another handle than the one it holds, which
+    // stays mapped to it and isn't deleted (fixtures/probe-mfc42-file-table).
+    let held = map == DCS && get(cpu, obj.wrapping_add(4)) != 0;
+    if handle == 0 || held {
         return Some(0);
     }
     if let Some(node) = find_node(cpu, map, handle) {

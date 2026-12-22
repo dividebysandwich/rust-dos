@@ -53,7 +53,16 @@ fn program(
     data: &[u8],
     f: impl FnOnce(&mut CodeAssembler, &Layout) -> Result<(), IcedError>,
 ) -> Vec<u8> {
-    let mut b = Builder::exe(BASE);
+    program_on(Builder::exe(BASE), imports, data, f)
+}
+
+/// `program`, on an image that has resources already.
+fn program_on(
+    mut b: Builder,
+    imports: &[(&str, &[&'static str])],
+    data: &[u8],
+    f: impl FnOnce(&mut CodeAssembler, &Layout) -> Result<(), IcedError>,
+) -> Vec<u8> {
     let lists: Vec<Vec<Imp>> = imports
         .iter()
         .map(|(_, names)| names.iter().map(|n| Imp::Name(n)).collect())
@@ -2583,6 +2592,23 @@ fn mfc42_reports_a_failed_open_through_the_application() {
     assert_eq!(run("mfc42_reports", None, &[], exe), 255);
 }
 
+/// CGdiObject::Attach on an object that holds a handle takes the new one,
+/// and refuses none (fixtures/probe-mfc42-file-table).
+#[test]
+fn mfc42_a_graphics_object_takes_another_handle() {
+    let exe = mfc42_program(|a, l| {
+        let object = l.at(0x100);
+        for (font, wanted, bit) in [(0x111, 1, 0), (0x222, 1, 1), (0, 0, 2)] {
+            mfc42_call(a, l, 1641, object, &[font])?;
+            a.cmp(eax, wanted)?;
+            check(a, false, bit)?;
+        }
+        a.cmp(dword_ptr(object + 4), 0x222)?;
+        check(a, false, 3)
+    });
+    assert_eq!(run("mfc42_attach_again", None, &[], exe), 15);
+}
+
 /// A program that made a CFile with new deletes it through its table.
 #[test]
 fn mfc42_deletes_a_file_through_its_table() {
@@ -2930,7 +2956,14 @@ fn mfc42_dynamic_libraries_prepend_and_keep_separate_resource_handles() {
     strings.resize(strings.len() + 15 * 2, 0);
     dll.resource(6, 4, 0x409, &strings);
     let dll = dll.build();
-    let exe = program(
+    // The program has string 49, of the same sixteen
+    // (fixtures/probe-mfc42-file-table).
+    let mut strings = vec![0, 0, 1, 0, b'x', 0];
+    strings.resize(strings.len() + 14 * 2, 0);
+    let mut b = Builder::exe(BASE);
+    b.resource(6, 4, 0x409, &strings);
+    let exe = program_on(
+        b,
         &[
             (
                 "KERNEL32.DLL",

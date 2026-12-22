@@ -8,8 +8,8 @@ use super::super::user32;
 use super::super::user32::window as win;
 use super::disk::kernel;
 use super::{
-    APP_NAME, Cpu, address, get, hwnd, index, member, put, resource_text, state, string_bytes,
-    stubs,
+    APP_NAME, Cpu, WS_CHILD, address, get, hwnd, index, member, put, resource_text, state,
+    string_bytes, stubs,
 };
 
 pub(super) const REPORT: u32 = 70;
@@ -20,7 +20,8 @@ const SLOTS: u32 = 7;
 const MESSAGE_SLOT: u32 = 5;
 const BOX_SLOT: u32 = 37;
 
-/// The room ReportError gives the message.
+/// The room ReportError gives the exception's own message. A string
+/// resource shows whole.
 const MESSAGE_ROOM: u32 = 512;
 
 /// The help contexts of a file's and an archive's causes, which are also
@@ -205,7 +206,10 @@ pub(super) fn archive_message(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 // exception reports the string, or a general text for ID 0.
 pub(super) fn report(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let vars = vec![REPORT, cpu.ecx(), args[0], args[1]];
-    task::start(cpu, task::MFC42, vars, MESSAGE_ROOM + 4)
+    let mut general = general_text(cpu, args[1])?;
+    general.push(0);
+    let room = MESSAGE_ROOM + 4 + general.len() as u32;
+    task::start(cpu, task::MFC42, vars, room)
 }
 
 pub(super) fn report_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
@@ -216,16 +220,17 @@ pub(super) fn report_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
             member(cpu, t.var(1), MESSAGE_SLOT, &[text, MESSAGE_ROOM, help], 1)
         }
         1 => {
+            let context = get(cpu, help);
+            let mut shown = text;
             if value == 0 {
                 let Some(mut bytes) = general_text(cpu, t.var(3)) else {
                     return Next::Stop;
                 };
-                bytes.truncate(MESSAGE_ROOM as usize - 1);
                 bytes.push(0);
-                cpu.bus.guest_write_bytes(text, &bytes);
+                shown = help + 4;
+                cpu.bus.guest_write_bytes(shown, &bytes);
             }
-            let help = get(cpu, help);
-            app_box(cpu, &[text, t.var(2), help], 2)
+            app_box(cpu, &[shown, t.var(2), context], 2)
         }
         _ => Next::Done(value),
     }
@@ -268,10 +273,12 @@ pub(super) fn do_message_box(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     task::start(cpu, task::MFC42, vars, 260)
 }
 
-// The active popup of the main window's top-level parent owns the box,
-// or without a main window, that of the active window.
-// That parent is disabled while the box is up, if it was enabled and
-// isn't the owner itself, which MessageBox disables.
+// The last active popup of the main window owns the box, or without a
+// main window that of the active window. A main CWnd without a window
+// leaves the box without an owner. The window at the top of the chain of
+// parents and owners is disabled while the box is up, if it was enabled
+// and isn't the owner itself, which MessageBox disables
+// (fixtures/probe-mfc42-file-table).
 pub(super) fn box_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
     if t.var(1) == 0 {
         return match t.step {
@@ -287,15 +294,22 @@ pub(super) fn box_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
             } else {
                 get(cpu, app.wrapping_add(32))
             };
-            let mut top = hwnd(cpu, main);
-            if top == 0 {
-                top = user32::input::get_active_window(cpu, &[]).unwrap_or(0);
+            let mut window = if main == 0 {
+                user32::input::get_active_window(cpu, &[]).unwrap_or(0)
+            } else {
+                hwnd(cpu, main)
+            };
+            while let Some(w) = user32::user(cpu).window(window)
+                && w.style & WS_CHILD != 0
+                && w.parent != 0
+            {
+                window = w.parent;
             }
-            // The top-level parent: the owner of an owned window counts.
+            let mut top = window;
             while let Some(parent) = win::get_parent(cpu, &[top]).filter(|&p| p != 0) {
                 top = parent;
             }
-            let owner = win::get_last_active_popup(cpu, &[top]).unwrap_or(0);
+            let owner = win::get_last_active_popup(cpu, &[window]).unwrap_or(0);
             t.set(6, owner);
             let enabled = user32::user(cpu)
                 .window(top)
@@ -316,22 +330,20 @@ pub(super) fn box_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
     }
 }
 
-// The caption is the application's name, or the program's path before
-// AfxWinMain names it. A type without an icon gets the exclamation mark,
+// The caption is the application's name, or the program's path without an
+// application. One that has no name yet, before AfxWinMain gives it one,
+// passes none on, and MessageBox titles the box itself. A type without an icon gets the exclamation mark,
 // except for Abort, Retry, Ignore and for Retry, Cancel.
 fn show_box(cpu: &mut Cpu, t: &mut Task) -> Next {
     let app = t.var(5);
-    let mut caption = if app == 0 {
-        0
+    let caption = if app == 0 {
+        if kernel(cpu, "GetModuleFileNameA", &[0, t.scratch, 260]).is_none() {
+            return Next::Stop;
+        }
+        t.scratch
     } else {
         get(cpu, app.wrapping_add(APP_NAME))
     };
-    if caption == 0 {
-        caption = t.scratch;
-        if kernel(cpu, "GetModuleFileNameA", &[0, caption, 260]).is_none() {
-            return Next::Stop;
-        }
-    }
     let mut kind = t.var(3);
     if kind & MB_ICONMASK == 0 && matches!(kind & 0xF, 0 | 1 | 3 | 4) {
         kind |= MB_ICONEXCLAMATION;
