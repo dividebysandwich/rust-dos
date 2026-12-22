@@ -116,8 +116,9 @@ pub(super) fn is_idle_message(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     Some(u32::from(moved))
 }
 
-/// Set the hook that gives a dialog's and a menu's messages to
-/// ProcessMessageFilter. A DLL leaves that to its program.
+/// Set the hook that gives the messages that IsDialogMessage and
+/// CallMsgFilter see to ProcessMessageFilter. A DLL leaves that to its
+/// program: from MFC's source, no probe has it set.
 pub(super) fn watch_messages(cpu: &mut Cpu) {
     if get(cpu, state() + IN_DLL) & 0xff != 0 {
         return;
@@ -212,7 +213,11 @@ pub(super) fn window_help(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 /// CWinApp::WinHelpA(data, command), for the window that the thread's
 /// GetMainWnd gives.
 pub(super) fn app_help(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let thread = messages::thread_object(cpu);
+    let mut thread = messages::thread_object(cpu);
+    if get(cpu, thread) == 0 {
+        // AfxBeginThread's object has no methods.
+        thread = get(cpu, state() + 4);
+    }
     let vars = vec![APP_HELP, thread, args[0], args[1]];
     task::start(cpu, task::MFC42, vars, ERROR_TEXT)
 }

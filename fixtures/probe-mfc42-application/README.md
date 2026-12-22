@@ -17,8 +17,9 @@ too.
   until it returns 0, and starts again after a message for which the
   method returned 1.
 - **ProcessMessageFilter (5300)** gets every message that IsDialogMessage
-  and CallMsgFilter see, through a WH_MSGFILTER hook. The hook is there
-  only if the module state's m_bDLL is 0 when AfxWinMain starts. The stock
+  and CallMsgFilter see, through a WH_MSGFILTER hook. The probe sets the
+  module state's m_bDLL to 0 before AfxWinMain. MFC's code sets no hook
+  with another value, which isn't measured, and nor is a menu. The stock
   method takes a message only for code 0, a key message, and an
   m_pActiveWnd that is enabled: PreTranslateMessage's result is its own.
   F1 isn't special, with a plain main window or one whose IsFrameWnd is
@@ -29,7 +30,10 @@ too.
   is set.
 - **DoWaitCursor (2554)** adds its argument to a count at byte 164, which
   stays at 0 or more. A positive count shows the hourglass, and the first
-  one keeps the old cursor at byte 168. At 0 the old cursor comes back.
+  one keeps the old cursor at byte 168. At 0 that cursor is set. The
+  probe has no cursor by then, since 0 and -1 without a wait cursor set
+  byte 168's too. That the program's cursor comes back is from the MFC
+  Reference, CCmdTarget::EndWaitCursor.
   BeginWaitCursor (1669) and EndWaitCursor (2652) of any object call it
   with 1 and -1 on the application.
 - **WinHelp (6376)** sends WM_CANCELMODE to the window and its descendants
@@ -46,8 +50,10 @@ too.
   WM_COMMAND without a control. It then returns 1 for WM_COMMAND and 0 for
   the others.
 
-OpenDocumentFile (5199) isn't called: without a document manager MFC reads
-through a null pointer.
+OpenDocumentFile (5199) isn't called: without a document manager MFC's
+code reads through a null pointer. The top-level window of an owned window
+that isn't a popup, and a PreTranslateMessage that calls IsDialogMessage
+itself, aren't measured.
 
 ## Running it
 

@@ -26,7 +26,9 @@ the first part the messages that the list gets. `results-win16.txt` and
   item and sends LBN_SELCHANGE, with and without the focus and whatever
   the key's lParam is.
 
-Unsorted lists' searches and LBS_OWNERDRAWVARIABLE aren't measured.
+Unsorted lists' searches, LBS_OWNERDRAWVARIABLE and an owner that changes
+the list in WM_COMPAREITEM aren't measured. Of the sorted combo boxes
+without strings, only CBS_DROPDOWNLIST is.
 
 The test `a_sorted_owner_drawn_list_asks_its_owner_in_the_order_of_windows_98`
 in `tests/win32/win32_tests.rs` covers a list of a Win32 program.

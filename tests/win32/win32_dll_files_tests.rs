@@ -4016,7 +4016,7 @@ fn mfc42_run_asks_which_messages_bring_idle_work() {
         "GetCurrentThreadId",
         "ExitProcess",
     ];
-    let user32: &[&str] = &["PostThreadMessageA", "PostQuitMessage"];
+    let user32: &[&str] = &["PostThreadMessageA", "PostQuitMessage", "SetTimer"];
     let imports = [("KERNEL32.DLL", kernel32), ("USER32.DLL", user32)];
     let exe = program(&imports, b"MFC42.DLL\0", |a, l| {
         let post = |a: &mut CodeAssembler, message: u32| {
@@ -4062,8 +4062,9 @@ fn mfc42_run_asks_which_messages_bring_idle_work() {
         a.ret()?;
         a.set_label(&mut after)?;
         a.pop(dword_ptr(esi + TABLE + 22 * 4))?;
-        // OnIdle: the first call asks for another, the second one sends
-        // two more messages, and there is no third.
+        // OnIdle: the first call asks for another. The second one sends
+        // a message, after which nothing waits until a timer's. The third
+        // one, after that, ends the loop.
         let mut after = a.create_label();
         let (mut again, mut third) = (a.create_label(), a.create_label());
         a.call(after)?;
@@ -4074,7 +4075,7 @@ fn mfc42_run_asks_which_messages_bring_idle_work() {
         a.jb(again)?;
         a.ja(third)?;
         post(a, 2)?;
-        post(a, 3)?;
+        call(a, l.import("SetTimer"), &[0, 0, 200, 0])?;
         a.xor(eax, eax)?;
         a.ret_1(4)?;
         a.set_label(&mut third)?;
@@ -4086,22 +4087,14 @@ fn mfc42_run_asks_which_messages_bring_idle_work() {
         a.ret_1(4)?;
         a.set_label(&mut after)?;
         a.pop(dword_ptr(esi + TABLE + 26 * 4))?;
-        // IsIdleMessage: only the second message brings idle work.
+        // IsIdleMessage: the third message brings no idle work.
         let mut after = a.create_label();
-        let mut go_on = a.create_label();
         a.call(after)?;
         a.inc(dword_ptr(ecx + JUDGED))?;
-        a.mov(eax, dword_ptr(esp + 4))?;
-        a.mov(eax, dword_ptr(eax + 4))?;
-        a.push(eax)?;
-        a.cmp(eax, WM_USER as i32 + 3)?;
-        a.jne(go_on)?;
-        call(a, l.import("PostQuitMessage"), &[0])?;
-        a.set_label(&mut go_on)?;
-        a.pop(edx)?;
+        a.mov(edx, dword_ptr(esp + 4))?;
         a.xor(eax, eax)?;
-        a.cmp(edx, WM_USER as i32 + 1)?;
-        a.sete(al)?;
+        a.cmp(dword_ptr(edx + 4), WM_USER as i32 + 2)?;
+        a.setne(al)?;
         a.ret_1(4)?;
         a.set_label(&mut after)?;
         a.pop(dword_ptr(esi + TABLE + 27 * 4))?;
@@ -4111,7 +4104,7 @@ fn mfc42_run_asks_which_messages_bring_idle_work() {
         a.push(0)?;
         a.push(BASE as i32)?;
         a.call(eax)?;
-        for (bit, (field, expected)) in [(JUDGED, 4), (IDLE, 2), (COUNTS, 1)]
+        for (bit, (field, expected)) in [(JUDGED, 4), (IDLE, 3), (COUNTS, 1)]
             .into_iter()
             .enumerate()
         {

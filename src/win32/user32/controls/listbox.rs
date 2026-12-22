@@ -2121,16 +2121,14 @@ const SELECT: u32 = 2;
 /// After `out`.
 fn sort(cpu: &mut Cpu, out: Calls, hwnd: u32, data: u32, what: u32, after: i32) -> Option<u32> {
     let n = count(cpu, hwnd);
-    let mut vars = if what == ADD {
-        vec![hwnd, data, what, 0, n as u32, 0]
+    let from = if what == ADD {
+        n
+    } else if (0..n).contains(&after) {
+        after + 1
     } else {
-        let first = if (0..n).contains(&after) {
-            after + 1
-        } else {
-            0
-        };
-        vec![hwnd, data, what, 0, first as u32, 0]
+        0
     };
+    let mut vars = vec![hwnd, data, what, 0, from as u32, 0];
     vars.extend(out.into_vars(SORT_CALLS));
     start(cpu, LISTBOX, K_SORT, vars, SCRATCH)
 }
@@ -2141,6 +2139,11 @@ fn sort(cpu: &mut Cpu, out: Calls, hwnd: u32, data: u32, what: u32, after: i32) 
 /// one's index, and the index compared.
 const SORT_CALLS: usize = 7;
 
+/// The steps of `sort`'s task after the owner compared an item, and in the
+/// calls for the item found.
+const COMPARED: u16 = 3;
+const TOLD: u16 = 4;
+
 /// The steps of `sort`'s task: the calls before, then the search, then
 /// what the found item is for, and its calls.
 fn sort_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
@@ -2149,7 +2152,21 @@ fn sort_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
             Some(next) => next,
             None => compare_next(cpu, t),
         },
+        // A state from a build whose search compared in another order
+        // waits in its first item: search again.
         1 => {
+            let from = if t.var(3) == ADD {
+                count(cpu, t.var(1))
+            } else {
+                0
+            };
+            t.set(4, 0);
+            t.set(5, from as u32);
+            compare_next(cpu, t)
+        }
+        // Or in the LB_INSERTSTRING that it sent.
+        2 => Next::Done(value),
+        COMPARED => {
             let (index, res) = (t.var(6), value as i32);
             if res == 0 {
                 return finish_sort(cpu, t, index as i32);
@@ -2210,7 +2227,8 @@ fn compare_next(cpu: &mut Cpu, t: &mut Task) -> Next {
     ];
     write_words(cpu, t.scratch + SCRATCH_DATA, &cis);
     let args = [owner, WM_COMPAREITEM, id, t.scratch + SCRATCH_DATA];
-    Next::call(super::super::address_of(cpu, "SendMessageA"), &args, 1)
+    let send = super::super::address_of(cpu, "SendMessageA");
+    Next::call(send, &args, COMPARED)
 }
 
 /// The search ended at `index`: insert the new item there, or select the
@@ -2223,8 +2241,12 @@ fn finish_sort(cpu: &mut Cpu, t: &mut Task, index: i32) -> Next {
     let Some(mut c) = Ctx::load(cpu, t.var(1)) else {
         return Next::Done(LB_ERR as u32);
     };
+    // The owner can have removed items as it compared this one.
+    let n = c.l.count();
     let index = if what == ADD {
-        c.insert_string(cpu, index, None, t.var(2))
+        c.insert_string(cpu, index.min(n), None, t.var(2))
+    } else if index >= n {
+        LB_ERR
     } else {
         c.move_caret(cpu, index, true);
         c.set_selection(cpu, index, true, false);
@@ -2234,7 +2256,7 @@ fn finish_sort(cpu: &mut Cpu, t: &mut Task, index: i32) -> Next {
     t.set(4, index as u32);
     let base = ops_push(t, out);
     t.set(5, base as u32);
-    Next::call(0, &[], 2)
+    Next::call(0, &[], TOLD)
 }
 
 /// LBS_WANTKEYBOARDINPUT: the owner says which item a key goes to with
