@@ -7585,6 +7585,48 @@ fn a_retained_material_gives_a_group_a_highlight() {
     assert_eq!(seen, [0, 0x1082, 0xffff, 0xffff, 0], "{seen:X?}");
 }
 
+// Windows 98 SE, fixtures/probe-d3drm-objects/objects-win98se.txt,
+// "textured, no material": a texel of the palette color (128, 64, 0) under
+// four fifths of white. A texture of 16 bits would give 69a0.
+#[test]
+fn a_retained_texture_keeps_the_colors_of_its_palette() {
+    const TEXTURE: u32 = 0x6c;
+    const LIGHT: u32 = 0x70;
+    const IMAGE: u32 = 0x900;
+    const COLORS: u32 = 0x940;
+    const PIXELS: u32 = 0x950;
+    const SEEN: u32 = 0xa00;
+    let mut count = 0;
+    let (exe, base) = retained_program(|a, l, c| {
+        retained_scene(a, l, c)?;
+        for (i, word) in [2, 2, 1, 1, 8, 0, 4].into_iter().enumerate() {
+            a.mov(dword_ptr(l.at(IMAGE + 4 * i as u32)), word)?;
+        }
+        a.mov(dword_ptr(l.at(PIXELS)), 0x0101)?;
+        a.mov(dword_ptr(l.at(PIXELS + 4)), 0x0101)?;
+        a.lea(eax, dword_ptr(l.at(PIXELS)))?;
+        a.mov(dword_ptr(l.at(IMAGE + 28)), eax)?;
+        a.mov(dword_ptr(l.at(IMAGE + 52)), 2)?;
+        a.lea(eax, dword_ptr(l.at(COLORS)))?;
+        a.mov(dword_ptr(l.at(IMAGE + 56)), eax)?;
+        a.mov(dword_ptr(l.at(COLORS + 4)), 0x4080)?;
+        let light = Arg::I(0.8f32.to_bits());
+        let args = [Arg::I(0), light, light, light, Arg::At(LIGHT)];
+        c.com(a, l, ROOT2, 12, &args)?;
+        c.com(a, l, RM_LAMP, 12, &[Arg::Val(LIGHT)])?;
+        c.com(a, l, ROOT2, 10, &[Arg::At(IMAGE), Arg::At(TEXTURE)])?;
+        c.com(a, l, RM_MESH, 21, &[Arg::I(0), Arg::Val(TEXTURE)])?;
+        retained_look(a, l, c, SEEN)?;
+        count = c.next;
+        Ok(())
+    });
+    let mut cpu = machine("retained_palette", exe);
+    run_until_done(&mut cpu, base);
+    let r = &results(&cpu, base, count)[10..];
+    assert!(r.iter().all(|&r| r == 0), "{r:X?}");
+    assert_eq!(peek(&cpu, base + SEEN), 0x6180);
+}
+
 // Windows 98 SE, fixtures/probe-d3drm-objects. Pick finds the nearest
 // first, with the frames from the scene down, before anything was drawn.
 // The device and the viewport are found through their lists.

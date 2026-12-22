@@ -12,6 +12,7 @@ use crate::win32::ddraw::d3d::device as d3d;
 use crate::win32::ddraw::d3d::pipeline::{self, Vertex};
 use crate::win32::ddraw::d3d::texture::palette_argb;
 use crate::win32::ddraw::d3d::{draw, hal, shadow, states};
+use crate::win32::ddraw::palette;
 use crate::win32::ddraw::surface::{self, Surface};
 
 type Matrix = [f32; 16];
@@ -783,14 +784,17 @@ fn texture_surface(cpu: &mut Cpu, view: &View, at: u32) -> u32 {
             None => return 0,
         },
     };
-    let Some((size, [width, height], pixels)) = picture(cpu, &texture, &colors) else {
+    let Some(picture) = picture(cpu, &texture, &colors) else {
         return 0;
     };
+    let [width, height] = picture.sides;
     // The program can have changed the image's size.
     let fits = !lost
         && old.is_some_and(|(_, id)| {
             let s = ddraw::state(cpu).surface(id);
-            s.is_some_and(|s| (s.width, s.height) == (width, height))
+            s.is_some_and(|s| {
+                (s.width, s.height, s.format.bits) == (width, height, picture.bits)
+            })
         });
     let (interface, id) = match old {
         Some((_, id)) if fits => (kept, id),
@@ -798,7 +802,7 @@ fn texture_surface(cpu: &mut Cpu, view: &View, at: u32) -> u32 {
             if old.is_some() {
                 ddraw::release(cpu, kept);
             }
-            let Some(made) = make_surface(cpu, view.device, width, height) else {
+            let Some(made) = make_surface(cpu, view.device, &picture) else {
                 scene::state(cpu, |s| {
                     if let Some(t) = s.textures.get_mut(&at) {
                         *t.surface = 0;
@@ -809,11 +813,16 @@ fn texture_surface(cpu: &mut Cpu, view: &View, at: u32) -> u32 {
             made
         }
     };
+    if picture.bits == 8
+        && (anew || !fits)
+        && let Some(dd) = d3d::get(cpu, view.device).map(|d| d.ddraw)
+    {
+        palette::attach_new(cpu, dd, id, &colors);
+    }
     // SetDecalTransparency shows with the next pixels.
     if let Some(s) = ddraw::state(cpu).surface_mut(id) {
         s.key_set &= !(1 << surface::KEY_SRC_BLT);
-        if texture.transparent != 0 {
-            let key = u32::from(rgb565(texture.transparent_color));
+        if let Some(key) = picture.key {
             s.keys[surface::KEY_SRC_BLT] = (key, key);
             s.key_set |= 1 << surface::KEY_SRC_BLT;
         }
@@ -821,11 +830,10 @@ fn texture_surface(cpu: &mut Cpu, view: &View, at: u32) -> u32 {
     let Some(s) = ddraw::state(cpu).surface(id).cloned() else {
         return 0;
     };
-    let row = 2 * width as usize;
-    let bytes: Vec<u8> = pixels.iter().flat_map(|p| p.to_le_bytes()).collect();
+    let row = (picture.bits / 8 * width) as usize;
     for y in 0..height {
         let from = y as usize * row;
-        surface::write_bytes(cpu, &s, y * s.pitch, &bytes[from..from + row]);
+        surface::write_bytes(cpu, &s, y * s.pitch, &picture.pixels[from..from + row]);
     }
     surface::changed(cpu, id);
     // The call runs again after a missing page and writes the rest.
@@ -844,7 +852,7 @@ fn texture_surface(cpu: &mut Cpu, view: &View, at: u32) -> u32 {
             *t.drawn = true;
             *t.palette = colors;
             *t.mipmapped = mips;
-            *t.size = size;
+            *t.size = picture.size;
             *t.stale = partly;
         }
     });
@@ -873,16 +881,16 @@ pub(super) fn forget(cpu: &mut Cpu, texture: &Texture) {
     }
 }
 
-fn make_surface(cpu: &mut Cpu, device: u32, width: u32, height: u32) -> Option<(u32, u32)> {
+fn make_surface(cpu: &mut Cpu, device: u32, picture: &Picture) -> Option<(u32, u32)> {
     let dd = d3d::get(cpu, device)?.ddraw;
     let desc = surface::Desc {
         flags: surface::DDSD_CAPS
             | surface::DDSD_HEIGHT
             | surface::DDSD_WIDTH
             | surface::DDSD_PIXELFORMAT,
-        width,
-        height,
-        format: surface::rgb_format(16),
+        width: picture.sides[0],
+        height: picture.sides[1],
+        format: surface::rgb_format(picture.bits),
         caps: [surface::DDSCAPS_TEXTURE, 0, 0, 0],
         ..surface::Desc::default()
     };
@@ -937,8 +945,19 @@ pub(super) fn read_palette(cpu: &mut Cpu, texture: &Texture) -> Option<Vec<u32>>
     Some(colors.collect())
 }
 
-/// The size of a program's image, that of its texture, and the pixels.
-type Picture = ([u32; 2], [u32; 2], Vec<u16>);
+/// What a texture's surface gets. Pixels with a palette keep it: a color
+/// of 128 stays 128 there, and would be 132 in 16 bits
+/// (objects-win98se.txt, "textured").
+struct Picture {
+    /// The size of the program's image, and that of its texture.
+    size: [u32; 2],
+    sides: [u32; 2],
+    /// Bits a pixel: 8 with a palette, else 16.
+    bits: u32,
+    pixels: Vec<u8>,
+    /// The pixel that isn't drawn.
+    key: Option<u32>,
+}
 
 /// A program's pixels: an image in its memory or a surface.
 struct Source {
@@ -990,8 +1009,7 @@ fn image(cpu: &mut Cpu, at: u32) -> Option<Source> {
     })
 }
 
-/// The pixels of a texture as 16-bit ones, with sides that are a power of
-/// two. A surface that isn't a texture's shows nothing of its pixels on
+/// The pixels of a texture, with sides that are a power of two. A surface that isn't a texture's shows nothing of its pixels on
 /// Windows. The log can't tell black from not drawn: this draws black.
 fn picture(cpu: &mut Cpu, texture: &Texture, colors: &[u32]) -> Option<Picture> {
     let source = if *texture.given == 0 {
@@ -1003,7 +1021,13 @@ fn picture(cpu: &mut Cpu, texture: &Texture, colors: &[u32]) -> Option<Picture> 
             return None;
         }
         if s.caps[0] & surface::DDSCAPS_TEXTURE == 0 {
-            return Some(([s.width, s.height], [1, 1], vec![0]));
+            return Some(Picture {
+                size: [s.width, s.height],
+                sides: [1, 1],
+                bits: 16,
+                pixels: vec![0; 2],
+                key: None,
+            });
         }
         // What a card drew into it goes into its pixels first, and a
         // missing page comes in before anything changes.
@@ -1035,7 +1059,12 @@ fn picture(cpu: &mut Cpu, texture: &Texture, colors: &[u32]) -> Option<Picture> 
             u64::from(value & mask) * 255 / u64::from(mask)
         }
     };
-    let mut pixels = Vec::with_capacity((width * height) as usize);
+    let clear = (texture.transparent != 0).then(|| rgb565(texture.transparent_color));
+    // One entry stands for all those of the color that isn't drawn.
+    let shown = |index: usize| rgb565(colors.get(index).copied().unwrap_or(0));
+    let clear_index = clear.and_then(|clear| (0..256).find(|&i| shown(i) == clear));
+    let indexed = source.masks.is_none();
+    let mut pixels = Vec::with_capacity((2 * width * height) as usize);
     let mut row = vec![0; (w * bytes) as usize];
     for y in 0..height {
         source.read(cpu, y * h / height, &mut row);
@@ -1044,17 +1073,28 @@ fn picture(cpu: &mut Cpu, texture: &Texture, colors: &[u32]) -> Option<Picture> 
             let mut value = [0; 4];
             value[..bytes as usize].copy_from_slice(&row[from..from + bytes as usize]);
             let value = u32::from_le_bytes(value);
-            let color = match source.masks {
-                None => colors.get(value as usize).copied().unwrap_or(0),
-                Some(masks) => {
-                    let [r, g, b] = masks.map(|mask| channel(value, mask) as u32);
-                    r << 16 | g << 8 | b
-                }
+            let Some(masks) = source.masks else {
+                let index = value as usize & 0xff;
+                let first = clear_index.filter(|_| Some(shown(index)) == clear);
+                pixels.push(first.unwrap_or(index) as u8);
+                continue;
             };
-            pixels.push(rgb565(color));
+            let [r, g, b] = masks.map(|mask| channel(value, mask) as u32);
+            pixels.extend(rgb565(r << 16 | g << 8 | b).to_le_bytes());
         }
     }
-    Some(([w, h], [width, height], pixels))
+    let key = if indexed {
+        clear_index.map(|i| i as u32)
+    } else {
+        clear.map(u32::from)
+    };
+    Some(Picture {
+        size: [w, h],
+        sides: [width, height],
+        bits: if indexed { 8 } else { 16 },
+        pixels,
+        key,
+    })
 }
 
 #[cfg(test)]

@@ -49,7 +49,7 @@ mod gamma;
 mod gpu_blt;
 pub mod links;
 pub(super) mod inspect;
-mod palette;
+pub(in crate::win32) mod palette;
 pub mod stamp;
 pub mod toadforce;
 pub mod picture;
