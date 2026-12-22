@@ -3,12 +3,11 @@
 //! also exposes the frame's position in the scene.
 
 use super::{CHILD, Cpu, NEXT, PARENT, VIEWS, com, object};
-use crate::win32::d3drm::{read_floats, write_floats};
+use crate::win32::d3drm::{BAD_VALUE, read_floats, scene, write_floats};
 use crate::win32::with_process;
 
 type Matrix = [f32; 16];
 const BYTES: usize = size_of::<Matrix>();
-const BAD_VALUE: u32 = 0x8876_0316;
 #[rustfmt::skip]
 const IDENTITY: Matrix = [
     1., 0., 0., 0.,
@@ -150,22 +149,158 @@ pub(super) fn free(cpu: &mut Cpu, base: u32) {
     }
 }
 
+/// The place in the scene of a frame that is under the place `above`.
+pub(in crate::win32::d3drm) fn under(cpu: &mut Cpu, base: u32, above: &Matrix) -> Option<Matrix> {
+    let top = cpu.bus.guest_read_32(base + PARENT) == 0;
+    let local = read(cpu, base, top)?;
+    Some(product(local, *above))
+}
+
 // A surviving child keeps its place in the scene. Windows then works
 // out its local matrix from that and the parent's last place, so a
 // collapsed parent leaves the child flattened too.
 pub(super) fn detach(cpu: &mut Cpu, child: u32, parent: u32) {
+    refresh(cpu, child);
     let Some(block) = storage(cpu, child) else {
         return;
     };
-    if let (Some(local), Some(above)) = (read(cpu, child, false), read(cpu, parent, true)) {
+    if let (Some(local), Some(above)) = (read(cpu, child, false), world(cpu, parent)) {
         let world = product(local, above);
-        let local = inverse(above).map_or(world, |inv| product(world, inv));
+        let local = relative(world, above);
         write_floats(cpu, block, &local);
         write_floats(cpu, block + BYTES as u32, &world);
     }
 }
 
-fn world(cpu: &mut Cpu, mut at: u32) -> Option<Matrix> {
+// A frame's local matrix under a parent, from the places of both in
+// the scene. A collapsed parent gives the place in the scene.
+fn relative(world: Matrix, parent: Matrix) -> Matrix {
+    inverse(parent).map_or(world, |inv| product(world, inv))
+}
+
+/// Keep a frame where it is in the scene while it moves under `parent`.
+/// False, with nothing changed, if there is no memory for its matrices.
+pub(super) fn adopt(cpu: &mut Cpu, parent: u32, child: u32) -> bool {
+    let (Some(place), Some(above)) = (world(cpu, child), world(cpu, parent)) else {
+        return false;
+    };
+    if !prepare(cpu, child) {
+        return false;
+    }
+    let Some(block) = storage(cpu, child) else {
+        return false;
+    };
+    write_floats(cpu, block, &relative(place, above));
+    true
+}
+
+/// Bring the places in the scene of a frame and the frames above it up
+/// to date, for the viewports that look through them (`place`). The
+/// topmost one whose place isn't right any more takes everything under
+/// it along.
+pub(in crate::win32::d3drm) fn refresh(cpu: &mut Cpu, base: u32) {
+    let mut above = Vec::new();
+    let mut seen = std::collections::HashSet::new();
+    let mut at = base;
+    while at != 0 && seen.insert(at) {
+        above.push(at);
+        at = cpu.bus.guest_read_32(at + PARENT);
+    }
+    for &top in above.iter().rev() {
+        let Some(matrix) = world(cpu, top) else {
+            return;
+        };
+        if scene::place(cpu, top).unwrap_or(IDENTITY) == matrix {
+            continue;
+        }
+        let mut places = Vec::new();
+        let mut under = vec![top];
+        let mut done = std::collections::HashSet::new();
+        while let Some(node) = under.pop() {
+            if !done.insert(node) {
+                continue;
+            }
+            let Some(matrix) = world(cpu, node) else {
+                return;
+            };
+            places.push((node, matrix));
+            under.extend(super::children(cpu, node));
+        }
+        // The call runs again after a missing page, and has to find the
+        // old places then.
+        if !cpu.bus.guest_faulted() {
+            for (node, matrix) in places {
+                scene::set_place(cpu, node, matrix);
+            }
+        }
+        return;
+    }
+}
+
+/// The place in the scene that a viewport sees a camera at, and what
+/// undoes it. Windows doesn't work it out again when the frame changes,
+/// nor when a frame is made under one that moved: until something needs
+/// the place (`refresh`), a new frame is at the scene's origin.
+pub(in crate::win32::d3drm) fn camera(cpu: &mut Cpu, base: u32) -> (Matrix, Matrix) {
+    let place = scene::place(cpu, base).unwrap_or(IDENTITY);
+    (place, inverse(place).unwrap_or(IDENTITY))
+}
+
+/// `point` moved by an affine matrix.
+pub(in crate::win32::d3drm) fn moved(point: [f32; 3], m: &Matrix) -> [f32; 3] {
+    let p = point.map(f64::from);
+    std::array::from_fn(|c| {
+        let term = |r: usize| p[r] * f64::from(m[4 * r + c]);
+        (term(0) + term(1) + term(2) + f64::from(m[12 + c])) as f32
+    })
+}
+
+// Frame_GetPosition(reference, out): where the frame's own origin is, in
+// the scene without a reference.
+pub(crate) fn position(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let Some((_, base)) = object(cpu, args[0]) else {
+        return Some(BAD_VALUE);
+    };
+    let other = match args[1] {
+        0 => 0,
+        at => match super::argument(cpu, at) {
+            Ok(other) => other,
+            Err(error) => return Some(error),
+        },
+    };
+    if other == base || !cpu.bus.guest_probe(args[2], 12, true) {
+        return Some(BAD_VALUE);
+    }
+    refresh(cpu, base);
+    let mut place = world(cpu, base)?;
+    if other != 0 {
+        refresh(cpu, other);
+        let above = world(cpu, other)?;
+        place = relative(place, above);
+    }
+    write_floats(cpu, args[2], &place[12..15]);
+    Some(0)
+}
+
+// Frame_Transform(dst, src) and Frame_InverseTransform(dst, src): from
+// the frame to the scene, and back. A collapsed frame leaves the point
+// as it is on the way back.
+pub(crate) fn point<const BACK: bool>(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let Some((_, base)) = object(cpu, args[0]) else {
+        return Some(BAD_VALUE);
+    };
+    if !cpu.bus.guest_probe(args[2], 12, false) || !cpu.bus.guest_probe(args[1], 12, true) {
+        return Some(BAD_VALUE);
+    }
+    let from = read_floats(cpu, args[2])?;
+    refresh(cpu, base);
+    let (place, back) = camera(cpu, base);
+    let to = moved(from, if BACK { &back } else { &place });
+    write_floats(cpu, args[1], &to);
+    Some(0)
+}
+
+pub(super) fn world(cpu: &mut Cpu, mut at: u32) -> Option<Matrix> {
     let mut chain = Vec::new();
     let mut seen = std::collections::HashSet::new();
     loop {
@@ -192,7 +327,13 @@ pub(crate) fn add(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let Some((_, base)) = object(cpu, args[0]) else {
         return Some(BAD_VALUE);
     };
-    if args[2] == 0 || !cpu.bus.guest_probe(args[2], BYTES, false) {
+    if args[2] == 0 {
+        return Some(BAD_VALUE);
+    }
+    // Windows checks this pointer. It uses the module's others as they
+    // are, so a bad one raises an access violation in the program.
+    if !cpu.bus.guest_probe(args[2], BYTES, false) {
+        cpu.bus.take_access_violation();
         return Some(BAD_VALUE);
     }
     let mut matrix: Matrix = read_floats(cpu, args[2])?;
@@ -205,6 +346,7 @@ pub(crate) fn add(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     for i in 0..4 {
         matrix[4 * i + 3] = IDENTITY[4 * i + 3];
     }
+    refresh(cpu, base);
     let next = match args[1] {
         0 => matrix,
         1 => product(matrix, read(cpu, base, false)?),
@@ -239,12 +381,14 @@ pub(crate) fn get(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if !cpu.bus.guest_probe(out, BYTES, true) {
         return Some(BAD_VALUE);
     }
+    refresh(cpu, base);
     let result = match args {
         [_, _] => read(cpu, base, false),
         [_, 0, _] => world(cpu, base),
         [_, reference, _] => {
-            let Some((_, other)) = object(cpu, *reference) else {
-                return Some(BAD_VALUE);
+            let other = match super::argument(cpu, *reference) {
+                Ok(other) => other,
+                Err(error) => return Some(error),
             };
             if other == base {
                 return Some(BAD_VALUE);
@@ -252,6 +396,7 @@ pub(crate) fn get(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             if other == cpu.bus.guest_read_32(base + PARENT) {
                 read(cpu, base, false)
             } else {
+                refresh(cpu, other);
                 let Some(reference) = world(cpu, other) else {
                     return Some(BAD_VALUE);
                 };

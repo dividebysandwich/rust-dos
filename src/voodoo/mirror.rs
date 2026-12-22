@@ -270,6 +270,25 @@ impl LayoutKey {
         self.colors().chain(aux).map(|b| b.span(self.height))
     }
 
+    /// The bytes of `buffer`'s rows.
+    pub fn bytes(&self, buffer: &BufferKey) -> (u32, u32) {
+        row_bytes(buffer.at / 2, buffer.stride, (0, self.height))
+    }
+
+    /// Whether the auxiliary buffer shares bytes with a colour buffer.
+    /// The rows are as many as the desktop has, so those of a window's
+    /// smaller buffer can reach into the auxiliary buffer after it, and
+    /// the program may have left that at an old address, within a buffer
+    /// it draws into. What such bytes hold can't be told.
+    pub fn aux_overlaps(&self) -> bool {
+        let (first, last) = self.aux.span(self.height);
+        self.aux.is_some()
+            && self
+                .colors()
+                .map(|b| b.span(self.height))
+                .any(|(start, end)| start < last && first < end)
+    }
+
     /// The buffers' rows that bytes `start..end` of the frame buffer may
     /// hold pixels of: the buffer's key (`buffers`) and rows `first..last`.
     pub fn rows_in(&self, start: u32, end: u32) -> Vec<(Option<u32>, u32, u32)> {

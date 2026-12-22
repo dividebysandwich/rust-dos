@@ -1348,29 +1348,36 @@ card's: the software rasterizer draws none of the triangles, and where
 something reads the card's memory (a game reading the frame buffer or
 blitting from it, a Banshee's or Voodoo3's 2D engine or GDI, a save state, a
 screenshot, the debugger) the rows it reads are read back from OpenGL, at
-the card's resolution and in its 16 bits a pixel. A read waits for the GPU,
-so the triangles into a buffer a game read back in the last second or so are
-drawn in software instead, where the next read waits only for the worker
-threads (on a Banshee or Voodoo3 the rows the 2D engine reads or draws into,
-and those the card shows from outside its 3D buffers, count as read), and a
-triangle that takes its texture from a buffer the 3D drew reads that buffer
-back first, so that it draws with OpenGL's picture at the card's resolution.
-The pixels a game reads differ in small ways from the card's: OpenGL draws a
-triangle's edges by its own rules and keeps more depth precision, and where
-nothing dithers (see below) a blended triangle blends with 8 bits a colour.
-What a game writes itself, its frame buffer writes and the blitter's copies,
-reads back as it wrote it. A save state keeps OpenGL's pixels too, so states
-of the same scene saved on two GPUs differ slightly in the card's memory,
-and in what the game did with pixels it read back. Such a state loads on any
-machine. A game that needs the card's exact pixels, or states that match
-byte for byte, can have `voodoo_readback=exact`. The pixel counters are
-always exact: drawing left to OpenGL isn't counted, and once a game reads
-the counters everything after is drawn in software and counted. OpenGL keeps
-the alpha planes in the alpha of the colour buffer drawn into, so a game
-that blends by the alpha it wrote into the same buffer (Lands of Lore 2)
-stays on the GPU. Once a game blends by alpha written with another colour
-buffer, by the CPU or by the blitter, or tests depth against the alpha
-planes, everything after is drawn in software too.
+the card's resolution and in its 16 bits a pixel. A read waits for the GPU.
+A game that reads a few rows of a frame once, when it is drawn, stays with
+OpenGL (MechWarrior 4 reads one byte). One that reads more of it
+(MechWarrior 3 blends its cockpit into every row), or that reads, draws and
+reads again before the card shows the frame, would wait too long, so the
+triangles into the buffer it read are drawn in software instead, where a
+read waits only for the worker threads. After a second, and then every few
+seconds, OpenGL draws again, to see if the game still does that. So it goes
+for a game in a window that copies its frames there, as the card shows no
+new frame. Reading the depth buffer once is enough, and lasts for as long as
+the game reads it. On a Banshee or Voodoo3 the rows the 2D engine reads or
+draws into, and those the card shows from outside its 3D buffers, count as
+read. A triangle that takes its texture from a buffer the 3D drew reads that
+buffer back first, so that it draws with OpenGL's picture at the card's
+resolution. The pixels a game reads differ in small ways from the card's:
+OpenGL draws a triangle's edges by its own rules and keeps more depth
+precision, and where nothing dithers (see below) a blended triangle blends
+with 8 bits a colour. What a game writes itself, its frame buffer writes and
+the blitter's copies, reads back as it wrote it. A save state keeps OpenGL's
+pixels too, so states of the same scene saved on two GPUs differ slightly in
+the card's memory, and in what the game did with pixels it read back. Such a
+state loads on any machine. A game that needs the card's exact pixels, or
+states that match byte for byte, can have `voodoo_readback=exact`. The pixel
+counters are always exact: drawing left to OpenGL isn't counted, and once a
+game reads the counters everything after is drawn in software and counted.
+OpenGL keeps the alpha planes in the alpha of the colour buffer drawn into,
+so a game that blends by the alpha it wrote into the same buffer (Lands of
+Lore 2) stays on the GPU. Once a game blends by alpha written with another
+colour buffer, by the CPU or by the blitter, or tests depth against the
+alpha planes, everything after is drawn in software too.
 
 With `voodoo_readback=exact` the software rasterizer keeps the card's
 memory, which games read back and save states keep, but it only draws

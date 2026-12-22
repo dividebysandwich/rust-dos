@@ -6,8 +6,12 @@ pub(super) mod transform;
 use super::{Cpu, D3DRMERR_BADVALUE, E_OUTOFMEMORY, Guid, com, dll_index};
 use crate::win32::stubs;
 
-const FIRST: usize = 3;
+pub(super) const FIRST: usize = 3;
 const VIEWS: u32 = 5;
+/// The place of a frame's IUnknown among its interfaces.
+pub(super) const UNKNOWN_VIEW: u32 = 4;
+/// The vtable of the third interface.
+pub(super) const FRAME3_VIEW: usize = FIRST + 2;
 const REFS: u32 = VIEWS * com::HEADER;
 const OWNER: u32 = REFS + 4;
 const PARENT: u32 = OWNER + 4;
@@ -74,6 +78,17 @@ pub(super) fn object(cpu: &mut Cpu, this: u32) -> Option<(usize, u32)> {
     Some((vt, base))
 }
 
+/// The frame that a call was given as an argument, or how it fails
+/// without one: a null pointer isn't an object, and another object has
+/// the wrong type.
+pub(super) fn argument(cpu: &mut Cpu, at: u32) -> Result<u32, u32> {
+    match object(cpu, at) {
+        Some((_, base)) => Ok(base),
+        None if at == 0 => Err(D3DRMERR_BADVALUE),
+        None => Err(super::BAD_TYPE),
+    }
+}
+
 pub(super) fn create(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let Some((version, _)) = com::interface_of(cpu, dll_index(), args[0]) else {
         return Some(D3DRMERR_BADVALUE);
@@ -81,15 +96,26 @@ pub(super) fn create(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let Some(owner) = super::root(cpu, args[0]) else {
         return Some(D3DRMERR_BADVALUE);
     };
-    let parent = if args[1] == 0 {
-        0
-    } else if let Some((_, p)) = object(cpu, args[1]) {
-        p
-    } else {
-        return Some(D3DRMERR_BADVALUE);
+    let parent = match argument(cpu, args[1]) {
+        Ok(parent) => parent,
+        Err(_) if args[1] == 0 => 0,
+        Err(error) => return Some(error),
     };
     if !com::write_out(cpu, args[2], 0) {
         return Some(D3DRMERR_BADVALUE);
+    }
+    // The new frame goes behind the parent's others, whose pages have to
+    // be there before anything is counted.
+    let owned = stubs::var_address(dll_index(), super::VAR_FRAME_OWNER);
+    super::reach(cpu, owner);
+    cpu.bus.guest_probe(owned, 8, true);
+    if parent != 0 && hold(cpu, parent) {
+        for sibling in children(cpu, parent) {
+            hold(cpu, sibling);
+        }
+    }
+    if cpu.bus.guest_faulted() {
+        return None;
     }
     let Some(base) = com::new_interface(cpu, dll_index(), FIRST, 0, SIZE - com::HEADER) else {
         return Some(E_OUTOFMEMORY);
@@ -109,10 +135,7 @@ pub(super) fn create(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     cpu.bus
         .guest_write_32(base + REFS, if parent == 0 { 1 } else { 2 });
     if parent != 0 {
-        let next = cpu.bus.guest_read_32(parent + CHILD);
-        cpu.bus.guest_write_32(base + PARENT, parent);
-        cpu.bus.guest_write_32(base + NEXT, next);
-        cpu.bus.guest_write_32(parent + CHILD, base);
+        link(cpu, parent, base);
     }
     com::write_out(cpu, args[2], base + version as u32 * com::HEADER);
     Some(0)
@@ -130,7 +153,7 @@ pub(super) fn query(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         FRAME2 => 1,
         FRAME3 => 2,
         super::OBJECT2 => 3,
-        com::IID_IUNKNOWN => 4,
+        com::IID_IUNKNOWN => UNKNOWN_VIEW,
         // Unlike the root, a frame leaves the output untouched.
         _ => return Some(com::CLASS_E_CLASSNOTAVAILABLE),
     };
@@ -141,22 +164,9 @@ pub(super) fn query(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     Some(0)
 }
 
-fn increment(cpu: &mut Cpu, base: u32) -> u32 {
-    let count = cpu.bus.guest_read_32(base + REFS).wrapping_add(1);
-    cpu.bus.guest_write_32(base + REFS, count);
-    count
-}
-
-pub(super) fn add(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let Some((_, base)) = object(cpu, args[0]) else {
-        return Some(D3DRMERR_BADVALUE);
-    };
-    Some(increment(cpu, base))
-}
-
-/// A frame's children. The walk ends at a link that isn't to one of its
-/// frames, and takes each only once.
-fn children(cpu: &mut Cpu, parent: u32) -> Vec<u32> {
+/// A frame's children, oldest first. A chain that a program broke ends
+/// where it stops making sense.
+pub(super) fn children(cpu: &mut Cpu, parent: u32) -> Vec<u32> {
     let mut list = Vec::new();
     let mut seen = std::collections::HashSet::new();
     let mut at = cpu.bus.guest_read_32(parent + CHILD);
@@ -168,6 +178,102 @@ fn children(cpu: &mut Cpu, parent: u32) -> Vec<u32> {
         at = cpu.bus.guest_read_32(at + NEXT);
     }
     list
+}
+
+// A new child goes to the end of its parent's list.
+fn link(cpu: &mut Cpu, parent: u32, child: u32) {
+    let last = children(cpu, parent)
+        .last()
+        .map_or(parent + CHILD, |at| at + NEXT);
+    cpu.bus.guest_write_32(last, child);
+    cpu.bus.guest_write_32(child + NEXT, 0);
+    cpu.bus.guest_write_32(child + PARENT, parent);
+}
+
+/// AddChild(child): the child leaves its parent, if it has one, and goes
+/// to the end of this frame's children. It stays where it is in the
+/// scene.
+pub(super) fn add_child(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let Some((_, parent)) = object(cpu, args[0]) else {
+        return Some(D3DRMERR_BADVALUE);
+    };
+    let child = match argument(cpu, args[1]) {
+        Ok(child) => child,
+        Err(error) => return Some(error),
+    };
+    // What Windows does when a frame gets itself or a frame above it as
+    // a child isn't known.
+    let mut at = parent;
+    let mut seen = std::collections::HashSet::new();
+    while at != 0 {
+        if at == child || !seen.insert(at) {
+            return Some(D3DRMERR_BADVALUE);
+        }
+        at = cpu.bus.guest_read_32(at + PARENT);
+    }
+    transform::refresh(cpu, parent);
+    transform::refresh(cpu, child);
+    let old = cpu.bus.guest_read_32(child + PARENT);
+    for list in [parent, old] {
+        if list != 0 && hold(cpu, list) {
+            for sibling in children(cpu, list) {
+                hold(cpu, sibling);
+            }
+        }
+    }
+    hold(cpu, child);
+    // Nothing has changed yet, so a missing page can run the call again.
+    if cpu.bus.guest_faulted() {
+        return None;
+    }
+    if !transform::adopt(cpu, parent, child) {
+        return Some(E_OUTOFMEMORY);
+    }
+    if old == 0 {
+        increment(cpu, child);
+    } else {
+        unlink(cpu, old, child);
+    }
+    link(cpu, parent, child);
+    Some(0)
+}
+
+/// DeleteChild(child): the child stays where it is in the scene, as the
+/// root of its own.
+pub(super) fn delete_child(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let Some((_, parent)) = object(cpu, args[0]) else {
+        return Some(D3DRMERR_BADVALUE);
+    };
+    let child = match argument(cpu, args[1]) {
+        Ok(child) => child,
+        Err(error) => return Some(error),
+    };
+    if cpu.bus.guest_read_32(child + PARENT) != parent {
+        return Some(super::NOT_FOUND);
+    }
+    children(cpu, parent);
+    // `reach` leaves out the matrices of a child that stays.
+    transform::reach(cpu, child);
+    if !reach(cpu, &[child]) {
+        return None;
+    }
+    transform::detach(cpu, child, parent);
+    unlink(cpu, parent, child);
+    release(cpu, &[child]);
+    Some(0)
+}
+
+pub(super) fn increment(cpu: &mut Cpu, base: u32) -> u32 {
+    let count = cpu.bus.guest_read_32(base + REFS).wrapping_add(1);
+    cpu.bus.guest_write_32(base + REFS, count);
+    count
+}
+
+pub(super) fn add(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let Some((_, base)) = object(cpu, args[0]) else {
+        return Some(D3DRMERR_BADVALUE);
+    };
+    Some(increment(cpu, base))
 }
 
 fn unlink(cpu: &mut Cpu, parent: u32, child: u32) {
@@ -185,31 +291,47 @@ fn unlink(cpu: &mut Cpu, parent: u32, child: u32) {
     cpu.bus.guest_write_32(child + PARENT, 0);
 }
 
-// A missing page runs the whole call again, and what it wrote and
-// freed by then isn't undone. So bring in every page the release of a
-// frame touches before it changes anything: the frames that go with it,
-// their children, the matrices, the lights and the roots.
-fn reach(cpu: &mut Cpu, base: u32) -> bool {
-    let mut pending = vec![base];
-    let mut seen = std::collections::HashSet::new();
+// A missing page runs the whole call again, and what it wrote, freed or
+// changed in the host's state by then isn't undone. So a call that gives
+// up references brings in every page that takes before it changes
+// anything: the objects that go with them, their matrices, their lights,
+// and the owners of all of them. Each entry of `given` is one reference.
+// False if one has to be waited for.
+pub(super) fn reach(cpu: &mut Cpu, given: &[u32]) -> bool {
+    let mut pending = given.to_vec();
+    let mut lost = std::collections::HashMap::new();
     while let Some(node) = pending.pop() {
-        if !seen.insert(node) || !cpu.bus.guest_probe(node, SIZE as usize, true) {
+        if super::visual::object(cpu, node).is_some() {
+            super::visual::reach(cpu, node);
+            continue;
+        }
+        if !hold(cpu, node) || object(cpu, node).map(|(_, base)| base) != Some(node) {
+            continue;
+        }
+        // It goes with its last reference, which more than one of the
+        // others can hold.
+        let count = lost.entry(node).or_insert(0u32);
+        *count += 1;
+        if *count != cpu.bus.guest_read_32(node + REFS).max(1) {
             continue;
         }
         transform::reach(cpu, node);
-        if cpu.bus.guest_read_32(node + REFS) > 1 {
-            continue;
-        }
         let owner = cpu.bus.guest_read_32(node + OWNER);
         super::reach(cpu, owner);
-        pending.extend(children(cpu, node));
+        pending.extend(super::scene::visual_frames(cpu, node));
+        pending.extend(super::scene::held(cpu, node));
+        // A child that stays needs its place in the scene, and so does
+        // what is under it (`transform::detach`).
+        for child in children(cpu, node) {
+            pending.push(child);
+            hold_tree(cpu, child);
+        }
         // One that the program released too often leaves its parent's
         // list.
         let parent = cpu.bus.guest_read_32(node + PARENT);
-        if node == base && parent != 0 && cpu.bus.guest_probe(parent, SIZE as usize, true) {
-            for sibling in children(cpu, parent) {
-                cpu.bus.guest_probe(sibling, SIZE as usize, true);
-            }
+        if parent != 0 && hold(cpu, parent) {
+            children(cpu, parent);
+            transform::world(cpu, parent);
         }
     }
     let slot = stubs::var_address(dll_index(), super::VAR_FRAME_OWNER);
@@ -221,20 +343,41 @@ fn reach(cpu: &mut Cpu, base: u32) -> bool {
     !cpu.bus.guest_faulted()
 }
 
+/// Bring in the blocks and matrices of a frame and all under it.
+fn hold_tree(cpu: &mut Cpu, base: u32) {
+    let mut under = vec![base];
+    let mut seen = std::collections::HashSet::new();
+    while let Some(node) = under.pop() {
+        if seen.insert(node) && hold(cpu, node) {
+            transform::reach(cpu, node);
+            under.extend(children(cpu, node));
+        }
+    }
+}
+
+/// Bring in the whole block of a frame or a light, so that it can be
+/// counted without a fault. False if it has to be waited for.
+pub(super) fn hold(cpu: &mut Cpu, base: u32) -> bool {
+    match object(cpu, base) {
+        Some(_) => cpu.bus.guest_probe(base, SIZE as usize, true),
+        None => super::light::hold(cpu, base),
+    }
+}
+
 pub(super) fn release(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let Some((_, base)) = object(cpu, args[0]) else {
         return Some(D3DRMERR_BADVALUE);
     };
-    if !reach(cpu, base) {
+    if !reach(cpu, &[base]) {
         return None;
     }
     let mut pending = vec![base];
     let mut result = 0;
-    let mut done = std::collections::HashSet::new();
     // A parent owns its children. Release deep trees iteratively.
     while let Some(node) = pending.pop() {
-        // A program can write links that lead to a frame twice.
-        if !done.insert(node) {
+        // A visual can be gone already: a frame doesn't know what draws
+        // it, so one that the program released too often stays there.
+        if object(cpu, node) != Some((FIRST, node)) {
             continue;
         }
         let count = cpu.bus.guest_read_32(node + REFS).saturating_sub(1);
@@ -259,6 +402,7 @@ pub(super) fn release(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         }
         transform::free(cpu, node);
         super::light::drop_frame(cpu, node);
+        pending.extend(super::scene::drop_frame(cpu, node));
         let owner = cpu.bus.guest_read_32(node + OWNER);
         drop_owner(cpu, owner);
         for i in 1..VIEWS {
@@ -290,18 +434,36 @@ fn relation(cpu: &mut Cpu, args: &[u32], scene: bool) -> Option<u32> {
     } else {
         target = cpu.bus.guest_read_32(target + PARENT);
     }
-    let off = if target != 0 && vt == FIRST + 2 {
+    let off = if target != 0 && vt == FRAME3_VIEW {
         2 * com::HEADER
     } else {
         0
     };
     if !com::write_out(cpu, args[1], target + off) {
-        return Some(D3DRMERR_BADVALUE);
+        return Some(super::BAD_VALUE);
     }
     if target != 0 {
         increment(cpu, target);
     }
     Some(0)
+}
+
+/// The frame above a frame, or 0.
+pub(super) fn above(cpu: &mut Cpu, base: u32) -> u32 {
+    cpu.bus.guest_read_32(base + PARENT)
+}
+
+/// The frame at the top of a frame's scene.
+pub(super) fn top(cpu: &mut Cpu, base: u32) -> u32 {
+    let mut at = base;
+    let mut seen = std::collections::HashSet::new();
+    while seen.insert(at) {
+        match above(cpu, at) {
+            0 => break,
+            parent => at = parent,
+        }
+    }
+    at
 }
 
 pub(super) fn parent(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {

@@ -148,8 +148,8 @@ impl Deterministic {
     /// While OpenGL draws a 3D card, a frame that runs at all runs to the
     /// end `next_frame` gives, on every host. Each frame hands a 3dfx
     /// card's recording to the renderer and composes its picture, which
-    /// the card goes by: rows the picture reads from the memory turn hot
-    /// (`Voodoo::banshee_scanout`), which chooses whether the GPU or the
+    /// the card goes by: rows the picture reads from the memory can turn
+    /// hot (`Voodoo::banshee_scanout`), which chooses whether the GPU or the
     /// rasterizer draws the pixels a program reads next, a picture held
     /// for a swap is the one composed last (`Scanout::held`), and the
     /// levels of the textures follow what the last frame showed

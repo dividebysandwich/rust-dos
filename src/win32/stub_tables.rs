@@ -806,6 +806,25 @@ mod tests {
         check_appended_image(d, first, end);
     }
 
+    /// A program's vtable from an older state holds the stub that reports
+    /// a missing function. SelDisp.exe's list box has #4401 there, which
+    /// a color message now calls.
+    #[test]
+    fn a_function_added_since_the_state_runs_instead_of_ending_the_program() {
+        let d = stubs::find_dll("MFC42.DLL").unwrap();
+        let first = 0x1000 + 29 * stubs::STUB as usize;
+        let end = 0x1000 + stubs::DLLS[d].apis.len() * stubs::STUB as usize;
+        let (mut cpu, mut process) = check_appended_image(d, first, end);
+        process.missing.push(("MFC42.DLL".into(), "#4401".into()));
+        cpu.bus.win32.processes.push(process);
+        cpu.bus.win32.running = cpu.bus.win32.processes.len() - 1;
+        let apis = stubs::DLLS[d].apis;
+        let i = apis.iter().position(|a| a.ordinal == 4401).unwrap();
+        cpu.set_eip(0x1234);
+        super::super::missing(&mut cpu, 0);
+        assert_eq!(cpu.eip(), stubs::stub_address(d, i));
+    }
+
     #[test]
     fn d3drm_only_version_three_pops_the_surface_flags_word() {
         use super::super::version::WindowsVersion;

@@ -173,6 +173,7 @@ pub static TASKS: &[Step] = &[
     super::setupapi::cabinet_step,
     super::mfc42::step,
     super::d3drm::viewport::destroy,
+    super::d3drm::visual::destroy,
 ];
 
 /// The `TASKS` places of the tasks other DLLs than USER32 start.
@@ -214,6 +215,7 @@ pub const SETUPAPI: u16 = 55;
 pub const SETUPAPI_CABINET: u16 = 56;
 pub const MFC42: u16 = 57;
 pub const VIEWPORT_DESTROY: u16 = 58;
+pub const RETAINED_DESTROY: u16 = 59;
 
 /// Start the task `kind` with the variables `vars` and, if `scratch` is
 /// more than 0, that many bytes of scratch space: for a function's
@@ -335,6 +337,17 @@ pub fn current_vars(cpu: &Cpu, kind: u16, test: impl Fn(&[u32]) -> bool) -> Opti
         .filter(|(_, vars)| test(vars))
         .last()
         .map(|(_, vars)| vars.to_vec())
+}
+
+/// The kind of the innermost task on this thread, of any kind, that
+/// `test` holds for, given its kind and its variables.
+pub(crate) fn innermost(cpu: &Cpu, test: impl Fn(u16, &[u32]) -> bool) -> Option<u16> {
+    let thread = super::running(cpu)?.current_thread()?;
+    thread.calls.iter().rev().find_map(|c| {
+        let kind = *c.data.first()? as u16;
+        let vars = c.data.get(2..).unwrap_or_default();
+        (c.then == call::TASK && test(kind, vars)).then_some(kind)
+    })
 }
 
 /// Whether a thread of the running process is in a task `kind` whose

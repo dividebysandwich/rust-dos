@@ -153,7 +153,11 @@ fn is_mpeg(cpu: &mut Cpu, i: usize) -> bool {
     device(cpu, i).kind == MCI_DEVTYPE_DIGITAL_VIDEO
 }
 
+const WM_ACTIVATE: u32 = 0x0006;
 const WM_CLOSE: u32 = 0x0010;
+/// The video window's own message (WM_USER and up are its class's): a
+/// film that covers the screen is to give it up.
+const WM_MODE_LOST: u32 = 0x0400 + 0x3F0;
 const SRCCOPY: u32 = 0x00CC_0020;
 const BLACKNESS: u32 = 0x0000_0042;
 
@@ -1526,7 +1530,10 @@ fn draw(cpu: &mut Cpu, i: usize, to: Option<(u32, Option<[i32; 4]>)>) {
     // A window that covers the screen is black around the picture: all
     // of it is drawn black when nothing was drawn in it yet, or when it
     // is painted (`window_proc`).
-    let blacken = cover != 0 && video(cpu, i).drawn.is_none();
+    let graph = mci(cpu).devices[i].graph;
+    let covers = cover != 0
+        || graph != 0 && crate::win32::dshow::graph::covers_screen(cpu, graph);
+    let blacken = covers && video(cpu, i).drawn.is_none();
     if to.is_none() {
         if video(cpu, i).drawn == Some(n) {
             return;
@@ -1733,8 +1740,10 @@ fn select_movie_palette(cpu: &mut Cpu, i: usize, m: &Media, hdc: u32) -> Option<
 /// The window procedure of the devices' windows (`CLASS`, `AVI_CLASS`),
 /// and of those that full-screen plays cover the screen with: WM_PAINT
 /// draws the frame the device is at again, as MCIAVI's and MCIQTZ's
-/// windows do when they are uncovered or the play is stopped, and the
-/// rest goes to DefWindowProcA.
+/// windows do when they are uncovered or the play is stopped, the input
+/// of a DirectShow renderer's window goes to its message drain, one in
+/// full-screen mode hides the pointer, and the rest goes to
+/// DefWindowProcA.
 pub fn window_proc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let (hwnd, msg) = (args[0], args[1]);
     if msg == user32::message::WM_PAINT {
@@ -1747,6 +1756,47 @@ pub fn window_proc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             video(cpu, i).drawn = None;
             draw(cpu, i, None);
         }
+    }
+    let graph = mci(cpu)
+        .devices
+        .iter()
+        .find(|d| d.graph != 0 && d.video.own == hwnd)
+        .map(|d| d.graph);
+    if graph.is_some_and(|id| crate::win32::dshow::graph::drained(cpu, id, args)) {
+        return Some(0);
+    }
+    // A device that closes has no graph any more when the WM_CLOSE it
+    // posted comes, which destroys the window below.
+    if msg == WM_CLOSE
+        && let Some(id) = graph
+    {
+        return crate::win32::dshow::graph::close_asked(cpu, id);
+    }
+    // A film loses the screen when another window is activated. It gives
+    // it up once the activation is done, by a message of its own.
+    if msg == WM_ACTIVATE
+        && args[2] & 0xFFFF == 0
+        && graph.is_some_and(|id| crate::win32::dshow::graph::covers_screen(cpu, id))
+    {
+        user32::message::post_message(cpu, &[hwnd, WM_MODE_LOST, 0, 0]);
+    }
+    // Turning the mode off deactivates the film too. The mode may be on
+    // again by now, and the film active.
+    if msg == WM_MODE_LOST
+        && let Some(id) = graph
+    {
+        let state = user32::user(cpu);
+        if state.activation(state.window_queue(hwnd)).active == hwnd {
+            return Some(0);
+        }
+        return crate::win32::dshow::graph::mode_lost(cpu, id);
+    }
+    // The pointer is hidden over a film that covers the screen.
+    if msg == user32::message::WM_SETCURSOR
+        && graph.is_some_and(|id| crate::win32::dshow::graph::covers_screen(cpu, id))
+    {
+        user32::cursor::set(cpu, 0);
+        return Some(1);
     }
     user32::defwnd::def_window_proc(cpu, args)
 }

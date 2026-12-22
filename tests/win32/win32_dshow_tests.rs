@@ -2195,8 +2195,10 @@ fn transform_and_renderer(direct: bool) {
         check(a, l, fail, 21, T_RENDERER + FILTER_JOINED, 0)?;
         exit(a, l, &mut fail, Imm(0))
     });
+    // The two tests run at once, each in its own folder.
+    let test = if direct { "transform-direct" } else { "transform" };
     let mut cpu = machine(
-        "transform",
+        test,
         exe,
         &[("CLIP.MPG", super::win32_winmm_tests::clip())],
     );
@@ -2212,31 +2214,71 @@ const WINDOW_IMPORTS: &[(&str, &[&str])] = &[
     ("OLE32.dll", &["CoInitialize", "CoCreateInstance"]),
     (
         "USER32.dll",
-        &["GetSystemMetrics", "CreateWindowExA", "GetActiveWindow"],
+        &[
+            "GetSystemMetrics",
+            "CreateWindowExA",
+            "GetActiveWindow",
+            "GetWindowRect",
+            "GetWindowLongA",
+            "PostMessageA",
+            "GetMessageA",
+            "DispatchMessageA",
+            "GetCursor",
+            "SendMessageA",
+            "keybd_event",
+            "GetKeyState",
+            "SetForegroundWindow",
+        ],
     ),
 ];
 const GET_SYSTEM_METRICS: usize = 5;
 const CREATE_WINDOW: usize = 6;
 const GET_ACTIVE_WINDOW: usize = 7;
+const GET_WINDOW_RECT: usize = 8;
+const GET_WINDOW_LONG: usize = 9;
+const POST_MESSAGE: usize = 10;
+const GET_MESSAGE: usize = 11;
+const DISPATCH_MESSAGE: usize = 12;
+const GET_CURSOR: usize = 13;
+const SEND_MESSAGE: usize = 14;
+const KEYBD_EVENT: usize = 15;
+const GET_KEY_STATE: usize = 16;
+const SET_FOREGROUND_WINDOW: usize = 17;
 
 const IID_IVIDEO_WINDOW: [u8; 16] = quartz(0x56A8_68B4);
+const IID_IBASIC_VIDEO: [u8; 16] = quartz(0x56A8_68B5);
 const G_IID_VIDEO_WINDOW: u32 = 0x80;
+const G_IID_BASIC_VIDEO: u32 = 0x90;
 const VIDEO_WINDOW: u32 = 0x138;
 const OWNER: u32 = 0x13C;
 const SCREEN: u32 = 0x160;
+const MOVIE: u32 = 0x168;
+const BASIC_VIDEO: u32 = 0x16C;
+const MSG: u32 = 0x320;
 const CLASS: u32 = 0x300;
 
 const WINDOW_GET_WINDOW_STYLE: i32 = 40;
+const WINDOW_PUT_AUTO_SHOW: i32 = 52;
+const WINDOW_PUT_VISIBLE: i32 = 76;
+const WINDOW_GET_VISIBLE: i32 = 80;
 const WINDOW_PUT_OWNER: i32 = 116;
 const WINDOW_GET_OWNER: i32 = 120;
+const WINDOW_PUT_MESSAGE_DRAIN: i32 = 124;
 const WINDOW_GET_FULL_SCREEN_MODE: i32 = 140;
 const WINDOW_PUT_FULL_SCREEN_MODE: i32 = 144;
 const WINDOW_SET_WINDOW_POSITION: i32 = 156;
 const WINDOW_GET_WINDOW_POSITION: i32 = 160;
 const WINDOW_GET_RESTORE_POSITION: i32 = 172;
+const VIDEO_GET_DESTINATION: i32 = 128;
+const VIDEO_GET_VIDEO_SIZE: i32 = 136;
 
 const OATRUE: u32 = 0xFFFF_FFFF;
 const S_FALSE: u32 = 1;
+const VFW_E_IN_FULLSCREEN_MODE: u32 = 0x8004_023B;
+const GWL_STYLE: u32 = 0xFFFF_FFF0;
+const WM_SETCURSOR: u32 = 0x20;
+const WM_KEYDOWN: u32 = 0x100;
+const WM_LBUTTONDOWN: u32 = 0x201;
 const WS_CHILD: u32 = 0x4000_0000;
 const WS_POPUP: u32 = 0x8000_0000;
 const WS_VISIBLE: u32 = 0x1000_0000;
@@ -2277,16 +2319,21 @@ fn expect_rect(
     Ok(())
 }
 
-/// Max Payne's intro movie: the video window is made a child of the
-/// program's window and placed in it, and then full-screen mode is
-/// turned on. As on Windows, the window then covers the screen as a
-/// top-level window, get_FullScreenMode says so and GetRestorePosition
-/// gives the place it had; turning the mode off puts it back in its
-/// owner at that place. Asking for the mode it is in gives S_FALSE.
+/// Colin McRae Rally's intro film: the video window is made a child of
+/// the program's window and placed in it, AutoShow is turned off, and
+/// then full-screen mode is turned on. As on Windows 98 SE, the window
+/// then covers the screen at once as a visible, active top-level window,
+/// the other methods of IVideoWindow are refused, and IBasicVideo's
+/// aren't. A key and a click go to the message drain, and the film stays
+/// in front with the pointer hidden. A key that is sent to the window
+/// doesn't go there. Turning the mode off puts the window back in its
+/// owner, visible. Asking for the mode it is in gives S_FALSE
+/// (fixtures/probe-dshow-full-screen).
 #[test]
 fn full_screen_mode_covers_the_screen_and_gives_the_window_back() {
     let mut d = data();
     d[G_IID_VIDEO_WINDOW as usize..][..16].copy_from_slice(&IID_IVIDEO_WINDOW);
+    d[G_IID_BASIC_VIDEO as usize..][..16].copy_from_slice(&IID_IBASIC_VIDEO);
     d[CLASS as usize..][..7].copy_from_slice(b"STATIC\0");
     let exe = program(WINDOW_IMPORTS, &d, |a, l| {
         let mut fail = a.create_label();
@@ -2334,16 +2381,20 @@ fn full_screen_mode_covers_the_screen_and_gives_the_window_back() {
             vw(WINDOW_PUT_FULL_SCREEN_MODE),
         );
         let (get_owner, get_style) = (vw(WINDOW_GET_OWNER), vw(WINDOW_GET_WINDOW_STYLE));
-        let (get_position, get_restore) = (
-            vw(WINDOW_GET_WINDOW_POSITION),
-            vw(WINDOW_GET_RESTORE_POSITION),
-        );
+        let get_position = vw(WINDOW_GET_WINDOW_POSITION);
+        let get_visible = vw(WINDOW_GET_VISIBLE);
         method(a, l, fail, 5, vw(WINDOW_PUT_OWNER), &[Val(OWNER)], S_OK)?;
         let args = [Imm(10), Imm(20), Imm(200), Imm(150)];
         method(a, l, fail, 6, vw(WINDOW_SET_WINDOW_POSITION), &args, S_OK)?;
         method(a, l, fail, 7, get_mode, &value, S_OK)?;
         a.mov(eax, dword_ptr(l.at(VALUE)))?;
         expect(a, fail, 8, 0)?;
+        let drain = vw(WINDOW_PUT_MESSAGE_DRAIN);
+        method(a, l, fail, 34, drain, &[Val(OWNER)], S_OK)?;
+        method(a, l, fail, 35, vw(WINDOW_PUT_AUTO_SHOW), &[Imm(0)], S_OK)?;
+        method(a, l, fail, 36, get_visible, &value, S_OK)?;
+        a.mov(eax, dword_ptr(l.at(VALUE)))?;
+        expect(a, fail, 37, 0)?;
 
         // On: a top-level window over the whole screen.
         method(a, l, fail, 9, put_mode, &[Imm(OATRUE)], S_OK)?;
@@ -2351,19 +2402,80 @@ fn full_screen_mode_covers_the_screen_and_gives_the_window_back() {
         method(a, l, fail, 10, get_mode, &value, S_OK)?;
         a.mov(eax, dword_ptr(l.at(VALUE)))?;
         expect(a, fail, 11, OATRUE)?;
-        method(a, l, fail, 12, get_owner, &value, S_OK)?;
-        a.mov(eax, dword_ptr(l.at(VALUE)))?;
-        expect(a, fail, 13, 0)?;
-        let rect = [Ptr(RECT), Ptr(RECT + 4), Ptr(RECT + 8), Ptr(RECT + 12)];
-        method(a, l, fail, 14, get_position, &rect, S_OK)?;
+        // The renderer's window is the active one.
+        a.call(l.import(GET_ACTIVE_WINDOW))?;
+        a.mov(dword_ptr(l.at(MOVIE)), eax)?;
+        a.mov(ebx, 12)?;
+        a.cmp(eax, dword_ptr(l.at(OWNER)))?;
+        a.je(fail)?;
+        call(a, l, fail, 13, GET_WINDOW_RECT, &[Val(MOVIE), Ptr(RECT)], 1)?;
         expect_rect(a, l, fail, 15, [Some(0), Some(0), None, None])?;
-        method(a, l, fail, 16, get_restore, &rect, S_OK)?;
-        expect_rect(a, l, fail, 17, [Some(10), Some(20), Some(200), Some(150)])?;
-        method(a, l, fail, 18, get_style, &value, S_OK)?;
-        a.mov(eax, dword_ptr(l.at(VALUE)))?;
-        a.and(eax, (WS_CHILD | WS_POPUP) as i32)?;
-        expect(a, fail, 19, WS_POPUP)?;
-        expect_owner_active(a, l, fail, 32)?;
+        push(a, l, &[Val(MOVIE), Imm(GWL_STYLE)])?;
+        a.call(l.import(GET_WINDOW_LONG))?;
+        a.and(eax, (WS_CHILD | WS_POPUP | WS_VISIBLE) as i32)?;
+        expect(a, fail, 19, WS_POPUP | WS_VISIBLE)?;
+        let refused = VFW_E_IN_FULLSCREEN_MODE;
+        let rect = [Ptr(RECT), Ptr(RECT + 4), Ptr(RECT + 8), Ptr(RECT + 12)];
+        method(a, l, fail, 14, get_position, &rect, refused)?;
+        let get_restore = vw(WINDOW_GET_RESTORE_POSITION);
+        method(a, l, fail, 16, get_restore, &rect, refused)?;
+        method(a, l, fail, 17, vw(WINDOW_PUT_VISIBLE), &[Imm(0)], refused)?;
+        method(a, l, fail, 18, vw(WINDOW_PUT_OWNER), &[Imm(0)], refused)?;
+        let args = [Ptr(G_IID_BASIC_VIDEO), Ptr(BASIC_VIDEO)];
+        method(a, l, fail, 47, (GRAPH, QUERY_INTERFACE), &args, S_OK)?;
+        let args = [Ptr(VALUE), Ptr(VALUE + 4)];
+        let get_size = (BASIC_VIDEO, VIDEO_GET_VIDEO_SIZE);
+        method(a, l, fail, 48, get_size, &args, S_OK)?;
+        check(a, l, fail, 49, VALUE, 32)?;
+        check(a, l, fail, 50, VALUE + 4, 32)?;
+        // The square picture is as high as the screen, in its middle.
+        let get_dest = (BASIC_VIDEO, VIDEO_GET_DESTINATION);
+        method(a, l, fail, 60, get_dest, &rect, S_OK)?;
+        check(a, l, fail, 61, RECT + 4, 0)?;
+        for (step, k) in [(62, 2), (63, 3)] {
+            a.mov(eax, dword_ptr(l.at(RECT + 4 * k)))?;
+            a.mov(ebx, step)?;
+            a.cmp(eax, dword_ptr(l.at(SCREEN + 4)))?;
+            a.jne(fail)?;
+        }
+
+        // The pointer is hidden, and stays so as the mouse moves.
+        call(a, l, fail, 43, GET_CURSOR, &[], 0)?;
+        let args = [Val(MOVIE), Imm(WM_SETCURSOR), Val(MOVIE), Imm(0x0200_0001)];
+        call(a, l, fail, 44, SEND_MESSAGE, &args, 1)?;
+        call(a, l, fail, 45, GET_CURSOR, &[], 0)?;
+
+        // A key and a click: the renderer's window hands them to the
+        // drain. The click there doesn't bring the drain's window in front
+        // of the film, or show the pointer of its class.
+        for (first, msg) in [(38, WM_KEYDOWN), (51, WM_LBUTTONDOWN)] {
+            let args = [Val(MOVIE), Imm(msg), Imm(1), Imm(1)];
+            call(a, l, fail, first, POST_MESSAGE, &args, 1)?;
+            for (step, to) in [(first + 1, MOVIE), (first + 2, OWNER)] {
+                let args = [Ptr(MSG), Imm(0), Imm(msg), Imm(msg)];
+                call(a, l, fail, step, GET_MESSAGE, &args, 1)?;
+                a.mov(eax, dword_ptr(l.at(MSG)))?;
+                a.cmp(eax, dword_ptr(l.at(to)))?;
+                a.jne(fail)?;
+                push(a, l, &[Ptr(MSG)])?;
+                a.call(l.import(DISPATCH_MESSAGE))?;
+            }
+        }
+        a.call(l.import(GET_ACTIVE_WINDOW))?;
+        a.mov(ebx, 54)?;
+        a.cmp(eax, dword_ptr(l.at(MOVIE)))?;
+        a.jne(fail)?;
+        call(a, l, fail, 55, GET_CURSOR, &[], 0)?;
+
+        // A key sent to the renderer's window stays there: the drain's
+        // window then gets only the one posted to it.
+        let args = [Val(MOVIE), Imm(WM_KEYDOWN), Imm(0x41), Imm(1)];
+        call(a, l, fail, 56, SEND_MESSAGE, &args, 0)?;
+        let args = [Val(OWNER), Imm(WM_KEYDOWN), Imm(0x42), Imm(1)];
+        call(a, l, fail, 57, POST_MESSAGE, &args, 1)?;
+        let args = [Ptr(MSG), Imm(0), Imm(WM_KEYDOWN), Imm(WM_KEYDOWN)];
+        call(a, l, fail, 58, GET_MESSAGE, &args, 1)?;
+        check(a, l, fail, 59, MSG + 8, 0x42)?;
 
         // Off: back in its owner, where it was.
         method(a, l, fail, 20, put_mode, &[Imm(0)], S_OK)?;
@@ -2382,6 +2494,11 @@ fn full_screen_mode_covers_the_screen_and_gives_the_window_back() {
         a.mov(eax, dword_ptr(l.at(VALUE)))?;
         a.and(eax, (WS_CHILD | WS_POPUP) as i32)?;
         expect(a, fail, 28, WS_CHILD)?;
+        method(a, l, fail, 41, get_visible, &value, S_OK)?;
+        a.mov(eax, dword_ptr(l.at(VALUE)))?;
+        expect(a, fail, 42, OATRUE)?;
+        // The pointer stays hidden until a window under it sets one.
+        call(a, l, fail, 46, GET_CURSOR, &[], 0)?;
         expect_owner_active(a, l, fail, 33)?;
         exit(a, l, &mut fail, Imm(0))
     });
@@ -2390,11 +2507,126 @@ fn full_screen_mode_covers_the_screen_and_gives_the_window_back() {
     assert_eq!(code, 0, "{}", printed(&cpu));
 }
 
+/// A film that covers the screen, for a program whose loop takes only its
+/// own window's messages: a key reaches the drain all the same, and
+/// GetKeyState doesn't see it, since the film has no owner. The program's
+/// window brought in front ends full-screen mode, with EC_FULLSCREEN_LOST.
+/// WM_CLOSE, as Alt+F4 sends it, ends the mode too, and then hides the
+/// window, with EC_USERABORT, and the window stays. WaitForCompletion
+/// ends with EC_USERABORT (cases L to N, S to W, Y, AC and AE of
+/// fixtures/probe-dshow-full-screen).
+#[test]
+fn a_full_screen_film_passes_its_keys_on_and_can_be_closed() {
+    const WM_CLOSE: u32 = 0x0010;
+    let mut d = data();
+    d[G_IID_VIDEO_WINDOW as usize..][..16].copy_from_slice(&IID_IVIDEO_WINDOW);
+    d[CLASS as usize..][..7].copy_from_slice(b"STATIC\0");
+    let exe = program(WINDOW_IMPORTS, &d, |a, l| {
+        let mut fail = a.create_label();
+        call(a, l, fail, 1, CO_INITIALIZE, &[Imm(0)], S_OK)?;
+        let args = [
+            Ptr(G_CLSID_GRAPH),
+            Imm(0),
+            Imm(1),
+            Ptr(G_IID_GRAPH),
+            Ptr(GRAPH),
+        ];
+        call(a, l, fail, 2, CO_CREATE, &args, S_OK)?;
+        let args = [Ptr(FILE), Imm(0)];
+        method(a, l, fail, 3, (GRAPH, GRAPH_RENDER_FILE), &args, S_OK)?;
+        let args = [Ptr(G_IID_VIDEO_WINDOW), Ptr(VIDEO_WINDOW)];
+        method(a, l, fail, 4, (GRAPH, QUERY_INTERFACE), &args, S_OK)?;
+        let args = [Ptr(G_IID_EVENT), Ptr(EVENT)];
+        method(a, l, fail, 5, (GRAPH, QUERY_INTERFACE), &args, S_OK)?;
+        let mut args = [Imm(0); 12];
+        args[1] = Ptr(CLASS);
+        args[3] = Imm(WS_POPUP | WS_VISIBLE);
+        (args[6], args[7], args[10]) = (Imm(320), Imm(240), Imm(BASE));
+        push(a, l, &args)?;
+        a.call(l.import(CREATE_WINDOW))?;
+        a.mov(dword_ptr(l.at(OWNER)), eax)?;
+        let vw = |offset| (VIDEO_WINDOW, offset);
+        let drain = vw(WINDOW_PUT_MESSAGE_DRAIN);
+        method(a, l, fail, 6, drain, &[Val(OWNER)], S_OK)?;
+        let put_mode = vw(WINDOW_PUT_FULL_SCREEN_MODE);
+        method(a, l, fail, 7, put_mode, &[Imm(OATRUE)], S_OK)?;
+        a.call(l.import(GET_ACTIVE_WINDOW))?;
+        a.mov(dword_ptr(l.at(MOVIE)), eax)?;
+
+        // The space bar, for a loop that asks for one window's messages.
+        push(a, l, &[Imm(0x20), Imm(0x39), Imm(0), Imm(0)])?;
+        a.call(l.import(KEYBD_EVENT))?;
+        let args = [Ptr(MSG), Val(OWNER), Imm(WM_KEYDOWN), Imm(WM_KEYDOWN)];
+        call(a, l, fail, 8, GET_MESSAGE, &args, 1)?;
+        check(a, l, fail, 9, MSG + 8, 0x20)?;
+        call(a, l, fail, 40, GET_KEY_STATE, &[Imm(0x20)], 0)?;
+
+        // Another window in front: the mode is lost. The message that
+        // ends it is the class's own.
+        let args = [Val(OWNER)];
+        call(a, l, fail, 41, SET_FOREGROUND_WINDOW, &args, 1)?;
+        let args = [Ptr(MSG), Val(MOVIE), Imm(0x400), Imm(0x7FFF)];
+        call(a, l, fail, 42, GET_MESSAGE, &args, 1)?;
+        push(a, l, &[Ptr(MSG)])?;
+        a.call(l.import(DISPATCH_MESSAGE))?;
+        let args = [Ptr(COUNT), Ptr(PARAM1), Ptr(PARAM2), Imm(0)];
+        method(a, l, fail, 43, (EVENT, EVENT_GET_EVENT), &args, S_OK)?;
+        check(a, l, fail, 44, COUNT, 0x12)?;
+        method(a, l, fail, 45, put_mode, &[Imm(0)], S_FALSE)?;
+        method(a, l, fail, 46, put_mode, &[Imm(OATRUE)], S_OK)?;
+
+        // Closed twice: out of full-screen mode, then hidden.
+        let events: [&[u32]; 2] = [&[2, 0x12], &[2]];
+        for (first, events) in [10, 20].into_iter().zip(events) {
+            let args = [Val(MOVIE), Imm(WM_CLOSE), Imm(0), Imm(0)];
+            call(a, l, fail, first, POST_MESSAGE, &args, 1)?;
+            let args = [Ptr(MSG), Imm(0), Imm(WM_CLOSE), Imm(WM_CLOSE)];
+            call(a, l, fail, first + 1, GET_MESSAGE, &args, 1)?;
+            push(a, l, &[Ptr(MSG)])?;
+            a.call(l.import(DISPATCH_MESSAGE))?;
+            for (&event, step) in events.iter().zip([first + 2, first + 4]) {
+                let args = [Ptr(COUNT), Ptr(PARAM1), Ptr(PARAM2), Imm(0)];
+                method(a, l, fail, step, (EVENT, EVENT_GET_EVENT), &args, S_OK)?;
+                check(a, l, fail, step + 1, COUNT, event)?;
+            }
+            let value = [Ptr(VALUE)];
+            let get_mode = vw(WINDOW_GET_FULL_SCREEN_MODE);
+            method(a, l, fail, first + 6, get_mode, &value, S_OK)?;
+            check(a, l, fail, first + 7, VALUE, 0)?;
+            let shown = if first == 10 { OATRUE } else { 0 };
+            method(a, l, fail, first + 8, vw(WINDOW_GET_VISIBLE), &value, S_OK)?;
+            check(a, l, fail, first + 9, VALUE, shown)?;
+        }
+        let args = [Val(MOVIE), Ptr(RECT)];
+        call(a, l, fail, 30, GET_WINDOW_RECT, &args, 1)?;
+
+        // Closed while the graph runs: a wait ends with that.
+        let args = [Ptr(G_IID_CONTROL), Ptr(CONTROL)];
+        method(a, l, fail, 31, (GRAPH, QUERY_INTERFACE), &args, S_OK)?;
+        method(a, l, fail, 32, (CONTROL, CONTROL_RUN), &[], S_OK)?;
+        let args = [Val(MOVIE), Imm(WM_CLOSE), Imm(0), Imm(0)];
+        call(a, l, fail, 33, SEND_MESSAGE, &args, 0)?;
+        let wait = (EVENT, EVENT_WAIT_FOR_COMPLETION);
+        method(a, l, fail, 34, wait, &[Imm(0), Ptr(COUNT)], S_OK)?;
+        check(a, l, fail, 35, COUNT, 2)?;
+        let args = [Val(MOVIE), Imm(WM_CLOSE), Imm(0), Imm(0)];
+        call(a, l, fail, 36, SEND_MESSAGE, &args, 0)?;
+        method(a, l, fail, 37, wait, &[Imm(1500), Ptr(COUNT)], S_OK)?;
+        check(a, l, fail, 38, COUNT, 2)?;
+        exit(a, l, &mut fail, Imm(0))
+    });
+    let mut cpu = machine("full-screen-close", exe, &[("CLIP.AVI", clip())]);
+    let code = run(&mut cpu);
+    assert_eq!(code, 0, "{}", printed(&cpu));
+}
+
 /// Formula 1's intro film: the video window is made a child of the
 /// program's window, then given back to the desktop with put_Owner(NULL),
 /// which makes it a top-level window and active. The graph's last Release
 /// destroys it, and the program's window is active again, as on Windows
-/// 98 SE (fixtures/probe-show-maximized, dsprb.c).
+/// 98 SE (fixtures/probe-show-maximized, dsprb.c). A release in
+/// full-screen mode also shows the pointer that the mode hid
+/// (fixtures/probe-dshow-full-screen, case A).
 #[test]
 fn the_graphs_last_release_destroys_its_video_window() {
     let mut d = data();
@@ -2441,9 +2673,17 @@ fn the_graphs_last_release_destroys_its_video_window() {
         a.mov(ebx, 8)?;
         a.cmp(eax, dword_ptr(l.at(OWNER)))?;
         a.je(fail)?;
+        // Full-screen, it hides the pointer.
+        let put_mode = (VIDEO_WINDOW, WINDOW_PUT_FULL_SCREEN_MODE);
+        method(a, l, fail, 12, put_mode, &[Imm(OATRUE)], S_OK)?;
+        call(a, l, fail, 13, GET_CURSOR, &[], 0)?;
         method(a, l, fail, 9, (VIDEO_WINDOW, RELEASE), &[], 1)?;
         method(a, l, fail, 10, (GRAPH, RELEASE), &[], 0)?;
         expect_owner_active(a, l, fail, 11)?;
+        a.call(l.import(GET_CURSOR))?;
+        a.mov(ebx, 14)?;
+        a.test(eax, eax)?;
+        a.je(fail)?;
         exit(a, l, &mut fail, Imm(0))
     });
     let mut cpu = machine("last-release", exe, &[("CLIP.AVI", clip())]);
@@ -2452,8 +2692,9 @@ fn the_graphs_last_release_destroys_its_video_window() {
 }
 
 /// A file rendered again gets a new renderer, whose window starts
-/// outside full-screen mode: get_FullScreenMode says so, and turning the
-/// mode on works on the new window.
+/// outside full-screen mode: get_FullScreenMode says so, the pointer that
+/// the mode hid shows again, and turning the mode on works on the new
+/// window.
 #[test]
 fn a_file_rendered_again_starts_outside_full_screen_mode() {
     let mut d = data();
@@ -2477,6 +2718,10 @@ fn a_file_rendered_again_starts_outside_full_screen_mode() {
         let put_mode = (VIDEO_WINDOW, WINDOW_PUT_FULL_SCREEN_MODE);
         method(a, l, fail, 5, put_mode, &[Imm(OATRUE)], S_OK)?;
         method(a, l, fail, 6, (GRAPH, GRAPH_RENDER_FILE), &render, S_OK)?;
+        a.call(l.import(GET_CURSOR))?;
+        a.mov(ebx, 10)?;
+        a.test(eax, eax)?;
+        a.je(fail)?;
         method(a, l, fail, 7, get_mode, &[Ptr(VALUE)], S_OK)?;
         a.mov(eax, dword_ptr(l.at(VALUE)))?;
         expect(a, fail, 8, 0)?;

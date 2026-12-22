@@ -537,6 +537,8 @@ pub struct Process {
     pub(crate) winsock_block: crate::savestate::Since<{ wsock32::BLOCK_SAVED }, Option<u32>>,
     pub(crate) winsock_startups: crate::savestate::Since<{ wsock32::STARTUP_SAVED }, u32>,
     d3dxof: crate::savestate::Since<{ d3dxof::SAVED }, d3dxof::State>,
+    /// What its Retained Mode objects hold (D3DRM.DLL).
+    d3drm: crate::savestate::Since<{ d3drm::scene::SAVED }, d3drm::scene::State>,
     /// Its XML documents and their nodes' objects (MSXML.DLL).
     msxml: crate::savestate::Since<{ msxml::SAVED }, msxml::State>,
     /// The process's WebBrowser ActiveX controls (shdocvw/mod.rs).
@@ -2925,16 +2927,43 @@ fn guest_caller(cpu: &Cpu) -> Option<String> {
 /// The program called a function a built-in DLL doesn't have yet. When
 /// guest code (`loader::GUEST`) calls it, the call fails: it returns 0
 /// with ERROR_CALL_NOT_IMPLEMENTED, and its stub pops the arguments.
+/// In a state from an older build, the DLL can have the function by now:
+/// the call goes on at its stub.
 fn missing(cpu: &mut Cpu, index: u32) {
     let (dll, function) = process(cpu)
         .missing
         .get(index as usize)
         .cloned()
         .unwrap_or_default();
+    if let Some(stub) = added_since(cpu, &dll, &function) {
+        cpu.set_eip(stub);
+        return;
+    }
     if let Some(result) = not_written(cpu, &dll, &function, 0) {
         cpu.set_eax(result);
         cpu.set_eip(cpu.eip().wrapping_add(TRAP_LEN));
     }
+}
+
+/// The stub of `function` (a name, or `#` and an ordinal) of the built-in
+/// DLL `dll`, for a program that was bound before the DLL had it. None
+/// when the DLL lacks it still, or the process's image has no such stub.
+fn added_since(cpu: &Cpu, dll: &str, function: &str) -> Option<u32> {
+    let d = stubs::find_dll(dll)?;
+    let dll = stubs::DLLS[d];
+    let ordinal = function
+        .strip_prefix('#')
+        .and_then(|n| n.parse::<u16>().ok());
+    let i = dll.apis.iter().position(|a| {
+        a.ordinal != 0 && ordinal.map_or(a.name == function, |n| a.ordinal == n)
+    })?;
+    let api = &dll.apis[i];
+    if !api.conv.is_trap() || !version::exports(cpu.bus.win32.os, dll.name, api.name) {
+        return None;
+    }
+    let at = stub_tables::address(cpu, d, i);
+    let stub = stubs::stub(stubs::id(d, i), api.args, api.conv);
+    (process_bytes(cpu, at, stub.len())? == stub).then_some(at)
 }
 
 /// A call of `function`, which the built-in DLL `dll` exports but has
@@ -3198,6 +3227,7 @@ crate::state_fields!(Process {
     winsock_block,
     winsock_startups,
     d3dxof,
+    d3drm,
     msxml,
     shdocvw,
     setupapi,
