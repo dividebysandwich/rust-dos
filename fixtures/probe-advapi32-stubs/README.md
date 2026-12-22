@@ -2,10 +2,11 @@
 
 Windows 95 and 98 have no security, services or event log. Their
 ADVAPI32.DLL exports those functions as one shared stub each, `xor
-eax,eax; mov cl,n; jmp` to a common tail, as KERNEL32 does
-(`../probe-kernel32-stubs`). The Java 1.5 installer that My Amazing Human
-Body runs looks many of them up and gives up at the first that isn't there
-(#4269).
+eax,eax; mov cl,n; jmp` to a common tail. The tail is a jump through the
+import of KERNEL32's export 17, which is KERNEL32's own tail
+(`../probe-kernel32-stubs`). It never touches an argument, so zeros show the
+same as valid ones. The Java 1.5 installer that My Amazing Human Body runs
+looks many of them up and gives up at the first that isn't there (#4269).
 
 `advstb.c` (`ADVSTB.EXE`) asks ADVAPI32, with GetProcAddress, for each of
 the 240 names that Windows 98 SE's exports as the stub, and calls it with 16
@@ -33,9 +34,14 @@ the arguments it took off the stack, and the last error, which it sets to
   high four say what it returns: 0, 1 when they are 1, and 120
   (ERROR_CALL_NOT_IMPLEMENTED) when they are Eh, for the functions whose
   result is an error code. All of them make 120 the last error.
-- Windows 95 OSR2.5 exports 175 of the 240, with the same CL bytes. It
-  doesn't have the other 65 at all. RegNotifyChangeKeyValue is a stub there
-  and works on Windows 98 SE.
+- Windows 95 OSR2.5's ADVAPI32.DLL (4.70.1155) exports 224 names. 175 of
+  the 240 are among them, with the same CL bytes, and the other 65 aren't.
+  This was read from the DLL; the probe didn't run on Windows 95.
+- RegNotifyChangeKeyValue is a stub there and works on Windows 98 SE. The
+  built-in ADVAPI32 lacks it (#5050).
+
+The first editions of Windows 95 and 98 weren't looked at. The built-in
+Windows takes OSR2.5's list for the one and 98 SE's for the other.
 
 `advapi32_has_windows_98s_stubs` replays the log, and
 `windows_95_lacks_some_of_advapi32s_stubs` checks the two lists.
