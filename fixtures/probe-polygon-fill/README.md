@@ -14,7 +14,8 @@ CreateEllipticRgn and CreateRoundRectRgn.
 arcs on ellipses up to 198 pixels wide, some with an end at the center or
 both at one point, and rounded rectangles with corners of 0 and sides of
 1. It logs each one's number of pixels, and up to 60 of them or of those
-missing from the whole shape.
+missing from the whole shape. Then it draws 12 arcs clockwise, and
+compares `Polyline`'s pixels with `LineTo`'s.
 
     WATCOM=/path/to/openwatcom sh build.sh
 
@@ -69,7 +70,11 @@ Curves are such chains of pixels, filled and drawn by the same rules:
   last row, nor the last pixel of each row.
 - Pies, chords and arcs have an unbroken piece of the same ellipse, seen
   from the center rounded down. Two ends in exactly the same direction give
-  the whole ellipse, and one at the center draws nothing. Any thinner slice
-  has a few pixels of the ellipse or none, never all of it.
+  the whole ellipse, also at two points (`pie 26 10 8 20 6 26`), and one at
+  the center draws nothing. Any thinner slice has a few pixels of the
+  ellipse or none, never all of it.
 - How Windows picks the pixel at an end isn't worked out: it is within two
-  of the one nearest to the end's direction, before it or after it.
+  of the one nearest to the end's direction, before it or after it. A pie's
+  straight side moves with its end, so up to 60 of its pixels can differ on
+  the largest here. An ellipse 2 pixels wide or high has all its pixels in
+  line with the center, and its one slice here drew nothing.

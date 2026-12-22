@@ -1253,6 +1253,9 @@ pub(super) fn oval_points(r: &Rect, ew: i32, eh: i32) -> Option<Vec<(i32, i32)>>
 /// rounded rectangle a pixel wide or high has no points. None where the
 /// ellipse is too large to list.
 pub(super) fn round_rect_points(r: &Rect, ew: i32, eh: i32) -> Option<Vec<(i32, i32)>> {
+    if r.width() < 1 || r.height() < 1 {
+        return Some(Vec::new());
+    }
     if ew == 0 || eh == 0 {
         let (right, bottom) = (r.right - 1, r.bottom - 1);
         let top = [(right, r.top), (r.left, r.top)];
@@ -1270,7 +1273,8 @@ pub(super) fn round_rect_points(r: &Rect, ew: i32, eh: i32) -> Option<Vec<(i32, 
 /// the second, counterclockwise or `clockwise`. Two ends in the same
 /// direction give the whole ellipse, and one at the center none of it
 /// (fixtures/probe-polygon-fill). An end is within two pixels of Windows
-/// 98 SE's, on either side of it.
+/// 98 SE's, on either side of it, but for an ellipse 2 pixels wide or high,
+/// whose pixels are all in line with the center.
 fn arc_pixels(r: &Rect, ends: [(i32, i32); 2], clockwise: bool) -> Option<Vec<(i32, i32)>> {
     use std::f64::consts::{FRAC_PI_2, TAU};
     let mut oval = oval_points(r, r.width(), r.height())?;
@@ -4950,7 +4954,18 @@ mod line_and_polygon_tests {
             let pixels = lines.flat_map(|(a, b)| line_points(a.0, a.1, b.0, b.1));
             pixels.collect()
         };
+        let inside = |points: Points| -> HashSet<(i32, i32)> {
+            let spans = polygon_spans(&[points], false).into_iter();
+            let pixels = spans.flat_map(|(y, x0, x1)| (x0..x1).map(move |x| (x, y)));
+            pixels.collect()
+        };
+        let pixels = |words: &[&str]| -> HashSet<(i32, i32)> {
+            let pairs = words.iter().filter_map(|p| p.split_once(','));
+            let points = pairs.map(|(x, y)| (x.parse().unwrap(), y.parse().unwrap()));
+            points.collect()
+        };
         let (mut shape, mut n, mut arcs, mut corners) = ("", Vec::new(), 0, 0);
+        let mut slices = 0;
         for line in log.lines() {
             let words: Vec<&str> = line.split(' ').collect();
             if let "roundrect" | "pie" | "chord" | "arc" = words[0] {
@@ -4964,9 +4979,32 @@ mod line_and_polygon_tests {
                 // One of a 2 by 20 ellipse draws nothing on Windows.
                 ("arc", "outline") if n[0] != 2 => {
                     let points = arc_pixels(&r(), [(n[2], n[3]), (n[4], n[5])], false).unwrap();
-                    let (got, want) = (outline(&points, false).len(), words[1].parse().unwrap());
-                    assert!(got.abs_diff(want) <= 2, "{n:?}: {got} for {want}");
+                    let mut want = pixels(&words[2..]);
+                    if words.get(2) == Some(&"without") {
+                        let whole = outline(&oval_points(&r(), n[0], n[1]).unwrap(), true);
+                        want = &whole - &want;
+                    }
+                    assert_eq!(want.len(), words[1].parse().unwrap(), "{n:?}");
+                    let wrong = (&outline(&points, false) ^ &want).len();
+                    assert!(wrong <= 2, "{n:?}: {wrong}");
                     arcs += 1;
+                }
+                // A side moves with its end, so a pixel there is more in
+                // the shape.
+                ("pie" | "chord", _) if n[0] != 2 => {
+                    let ends = [(n[2], n[3]), (n[4], n[5])];
+                    let mut points = arc_pixels(&r(), ends, false).unwrap();
+                    if shape == "pie" && !points.is_empty() {
+                        points.push(pie_center(&r()));
+                    }
+                    let got = match words[0] {
+                        "outline" => outline(&points, true).len(),
+                        _ => inside(points).len(),
+                    };
+                    let most = if shape == "pie" { 60 } else { 15 };
+                    let wrong = got.abs_diff(words[1].parse().unwrap());
+                    assert!(wrong <= most, "{shape} {n:?} {}: {wrong}", words[0]);
+                    slices += 1;
                 }
                 // A negative corner's region is a shape of its own.
                 ("roundrect", _) if words[0] != "region" && words[0] != "no" || n[2] >= 0 => {
@@ -4974,10 +5012,7 @@ mod line_and_polygon_tests {
                     let region = rgn::round_rect_region(r(), n[2], n[3]);
                     let got = match words[0] {
                         "outline" => outline(&points, true),
-                        "fill" => polygon_spans(&[points], false)
-                            .into_iter()
-                            .flat_map(|(y, x0, x1)| (x0..x1).map(move |x| (x, y)))
-                            .collect(),
+                        "fill" => inside(points),
                         _ => (0..32 * 32)
                             .map(|i| (i % 32, i / 32))
                             .filter(|&(x, y)| region.as_ref().is_some_and(|r| r.contains(x, y)))
@@ -4991,9 +5026,7 @@ mod line_and_polygon_tests {
                     }
                     let want: usize = words[1].parse().unwrap();
                     assert_eq!(got.len(), want, "{n:?} {}", words[0]);
-                    let pixels = words[2..].iter().filter_map(|p| p.split_once(','));
-                    for (x, y) in pixels {
-                        let at = (x.parse().unwrap(), y.parse().unwrap());
+                    for at in pixels(&words[2..]) {
                         assert_eq!(got.contains(&at), words[2] != "without", "{n:?} {at:?}");
                     }
                     corners += 1;
@@ -5001,7 +5034,7 @@ mod line_and_polygon_tests {
                 _ => {}
             }
         }
-        assert_eq!(arcs, 42);
+        assert_eq!((arcs, slices), (42, 2 * 2 * 42));
         assert!(corners > 60, "{corners}");
     }
 

@@ -4,8 +4,9 @@
  * its pixels, and the pixels alone if they are 60 or fewer, or after
  * "without" those that Ellipse has and it hasn't; then, for a pie or a
  * chord, its fill with NULL_PEN in the same way. After them come rounded
- * rectangles and their regions with corners of 0 and sides of 1. The log
- * is C:\SLICES.LOG. */
+ * rectangles and their regions with corners of 0 and sides of 1, arcs
+ * drawn clockwise (SetArcDirection), and Polyline's lines. The log is
+ * C:\SLICES.LOG. */
 #include <windows.h>
 #include "slices.h"
 
@@ -95,6 +96,43 @@ static void slice(const short *c)
     }
 }
 
+/* The first short arcs again, clockwise: nearly the whole ellipse. */
+static void clockwise(void)
+{
+    char t[64];
+    int i, n = 0;
+    wsprintf(t, "clockwise from %d\r\n", SetArcDirection(mem, AD_CLOCKWISE));
+    say(t);
+    for (i = 0; i < sizeof cases / sizeof cases[0] && n < 12; i++)
+        if (cases[i][0] == 4 && n++ < 12)
+            slice(cases[i]);
+    SetArcDirection(mem, AD_COUNTERCLOCKWISE);
+}
+
+/* A line that turns at each point, down and then back up. */
+static void polyline(void)
+{
+    static const POINT p[] = {{3, 2}, {13, 7}, {9, 20}, {40, 28}, {30, 5}, {61, 18}, {50, 41},
+                              {3, 30}, {8, 47}};
+    int back, i;
+    POINT q[9];
+    for (back = 0; back < 2; back++) {
+        for (i = 0; i < 9; i++)
+            q[i] = p[back ? 8 - i : i];
+        clear(0);
+        for (i = 0; i < 8; i++) {
+            MoveToEx(mem, q[i].x, q[i].y, NULL);
+            LineTo(mem, q[i + 1].x, q[i + 1].y);
+        }
+        take(whole);
+        clear(0);
+        Polyline(mem, q, 9);
+        take(shape);
+        say(list(shape, whole, 0) || list(whole, shape, 0) ? "Polyline isn't LineTo\r\n"
+                                                           : "Polyline is LineTo\r\n");
+    }
+}
+
 static void corners(int w, int h, int ew, int eh)
 {
     char t[80];
@@ -137,6 +175,8 @@ int PASCAL WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show)
     for (i = 0; i < 5; i++)
         for (k = 0; k < 6; k++)
             corners(size[i][0], size[i][1], corner[k][0], corner[k][1]);
+    clockwise();
+    polyline();
     say("done\r\n");
     CloseHandle(out);
     return 0;

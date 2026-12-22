@@ -74,13 +74,15 @@ pub fn create_rect_rgn_indirect(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 /// ellipse `ew` by `eh`, as CreateRoundRectRgn makes it: the pixels that
 /// RoundRect fills without a pen, or all of the rectangle's with corners of
 /// 0. None for a rounded one a pixel wide or high
-/// (fixtures/probe-polygon-fill).
+/// (fixtures/probe-polygon-fill). A negative size is taken as positive;
+/// Windows' region of one is a shape of its own.
 pub fn round_rect_region(r: Rect, ew: i32, eh: i32) -> Option<Region> {
     let r = r.ordered();
     if r.is_empty() {
         return Some(Region::new());
     }
-    if ew == 0 || eh == 0 {
+    // Sides over 2^31 don't fit `width` and `height`.
+    if ew == 0 || eh == 0 || r.width() < 0 || r.height() < 0 {
         return Some(Region::from_rect(r));
     }
     let region = match draw::round_rect_points(&r, ew, eh) {
@@ -95,7 +97,9 @@ pub fn round_rect_region(r: Rect, ew: i32, eh: i32) -> Option<Region> {
 }
 
 /// The region of an ellipse in `r`: the pixels that Ellipse fills without
-/// a pen. None for one a pixel wide or high.
+/// a pen. None for one a pixel wide or high, and for one over 16384, which
+/// Windows 98 SE can't make either (fixtures/probe-enh-metafile, whose
+/// lower limits for large ones aren't copied: #4616).
 pub fn elliptic_region(r: Rect) -> Option<Region> {
     let r = r.ordered();
     if r.is_empty() {
@@ -104,10 +108,8 @@ pub fn elliptic_region(r: Rect) -> Option<Region> {
     if r.width() == 1 || r.height() == 1 {
         return None;
     }
-    Some(match draw::oval_points(&r, r.width(), r.height()) {
-        Some(points) => draw::polygon_region(&[points], false),
-        None => large_oval_region(r, r.width(), r.height()),
-    })
+    let points = draw::oval_points(&r, r.width(), r.height())?;
+    Some(draw::polygon_region(&[points], false))
 }
 
 /// The region of `r` with corners rounded to quarters of an ellipse `ew`
@@ -417,6 +419,17 @@ pub fn set_rect_rgn(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 mod tests {
     use super::*;
     use crate::win32::gdi32::region::{COMPLEXREGION, NULLREGION, SIMPLEREGION};
+
+    /// Far coordinates don't fit a side's length: the row list of a
+    /// negative height would panic.
+    #[test]
+    fn regions_of_far_rectangles_dont_panic() {
+        let far = Rect::new(0, i32::MIN, 10, i32::MAX);
+        assert!(elliptic_region(far).is_none());
+        assert!(elliptic_region(Rect::new(i32::MIN, 0, i32::MAX, 10)).is_none());
+        assert_eq!(round_rect_region(far, 4, 4).unwrap().bounds(), far);
+        assert!(elliptic_region(Rect::new(0, 0, 20000, 10)).is_none());
+    }
 
     #[test]
     fn square_corners_make_a_rectangle() {
