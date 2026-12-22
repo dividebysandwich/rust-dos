@@ -394,9 +394,8 @@ impl DebugHub {
                     None => None,
                 };
                 self.take_over();
-                if target.is_some() {
-                    // It may be where a handler returns to.
-                    self.resumed.clear();
+                if let Some(spot) = target {
+                    self.stop_added(spot);
                 }
                 self.temp_breakpoint = target;
                 self.stop_at_ns = until_ms.map(|ms| ms.saturating_mul(1_000_000));
@@ -540,8 +539,7 @@ impl DebugHub {
             } {
                 Ok(spot) => {
                     if self.breakpoints.insert(spot) {
-                        // It may be where a handler returns to.
-                        self.resumed.clear();
+                        self.stop_added(spot);
                     }
                     if once {
                         self.once.insert(spot);

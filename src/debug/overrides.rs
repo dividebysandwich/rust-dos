@@ -648,8 +648,7 @@ impl DebugHub {
             originals: 0,
         };
         if self.overrides.armed.insert(spot, o).is_none() {
-            // It may be where a handler returns to.
-            self.resumed.clear();
+            self.stop_added(spot);
         }
         self.record(cpu, Kind::OverrideSet, fields);
         Reply::Json(self.overrides_json())

@@ -11,7 +11,7 @@ use super::journal::{Kind, OpState};
 use super::status::at_idle_prompt;
 use super::trace::TraceEntry;
 use super::{Answer, BreakpointHit, DebugHub, PauseReason, Reply, Spot, heat, journal};
-use crate::cpu::{Cpu, CpuFlags, CpuState};
+use crate::cpu::{Cpu, CpuFlags, CpuState, Seg};
 use crate::video;
 
 /// `x` as a JSON number, to one `places`th.
@@ -977,6 +977,14 @@ impl DebugHub {
         self.resumed.retain(|r| *r != here);
     }
 
+    /// A stop was asked for at `spot`: it counts there too where a handler
+    /// comes back to it. The other places the machine resumed at stay.
+    /// (Told by the offset in the page, which every kind of spot has.)
+    pub(super) fn stop_added(&mut self, spot: Spot) {
+        let offset = spot.page_offset();
+        self.resumed.retain(|r| r.offset != offset);
+    }
+
     /// Whether the machine is about to run the instruction it resumed at.
     /// An interrupt that came first runs its handler, whose breakpoints
     /// count, and the handler's IRET comes back here.
@@ -1032,6 +1040,8 @@ impl DebugHub {
 pub(super) struct Resumed {
     cs: u16,
     eip: u32,
+    /// The instruction's offset in its page (`Spot::page_offset`).
+    offset: usize,
     ss: u16,
     /// ESP, or SP on a 16-bit stack.
     sp: u32,
@@ -1043,9 +1053,11 @@ pub(super) struct Resumed {
 
 impl Resumed {
     fn at(cpu: &Cpu) -> Resumed {
+        let lin = cpu.seg_cache(Seg::CS).base.wrapping_add(cpu.eip());
         Resumed {
             cs: cpu.cs(),
             eip: cpu.eip(),
+            offset: lin as usize & 0xFFF,
             ss: cpu.ss(),
             sp: cpu.esp() & super::overrides::sp_mask(cpu),
             cr3: cpu.cr3,

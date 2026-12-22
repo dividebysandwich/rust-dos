@@ -2309,6 +2309,65 @@ fn a_run_from_a_handler_to_where_it_returns_stops_there() {
 }
 
 #[test]
+fn a_stop_added_in_a_handler_leaves_the_interrupted_instruction_its_skip() {
+    let (mut cpu, mut hub, cs) = irq_program("pause-irq-added");
+    let at = |ip: &str| format!("{cs}:{ip}");
+    for addr in [at("0103"), at("0110")] {
+        ask(
+            &mut cpu,
+            &mut hub,
+            Cmd::AddBreakpoint { addr, once: false },
+            0,
+        )
+        .unwrap();
+    }
+    let go = |until| Cmd::Resume {
+        until,
+        until_ms: None,
+    };
+    stopped_by(&mut cpu, &mut hub, go(None), "breakpoint");
+    for added in ["breakpoint", "override", "until"] {
+        assert_eq!(cpu.ip(), 0x103);
+        let bx = cpu.bx();
+        raise_irq0(&mut cpu);
+        stopped_by(&mut cpu, &mut hub, go(None), "breakpoint");
+        assert_eq!(cpu.ip(), 0x110);
+        // Somewhere the program doesn't come to.
+        let until = match added {
+            "breakpoint" => {
+                let addr = at("0200");
+                ask(
+                    &mut cpu,
+                    &mut hub,
+                    Cmd::AddBreakpoint { addr, once: false },
+                    0,
+                )
+                .unwrap();
+                None
+            }
+            "override" => {
+                let arm = Cmd::AddOverride {
+                    addr: at("0210"),
+                    ret: crate::debug::overrides::Ret::Near,
+                    pop: 0,
+                    code: None,
+                    name: None,
+                };
+                ask(&mut cpu, &mut hub, arm, 0).unwrap();
+                None
+            }
+            _ => Some(at("0220")),
+        };
+        stopped_by(&mut cpu, &mut hub, go(until), "breakpoint");
+        assert_eq!(
+            (cpu.ip(), cpu.bx()),
+            (0x103, bx + 1),
+            "{added}: one stop a pass"
+        );
+    }
+}
+
+#[test]
 fn a_resume_is_forgotten_when_its_program_ends() {
     let (mut cpu, mut hub, cs) = irq_program("pause-irq-ended");
     for addr in ["0103", "0110"] {
