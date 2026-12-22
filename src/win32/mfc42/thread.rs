@@ -25,7 +25,7 @@ pub(super) const HELP_FAILURE: u32 = 0xF107;
 const MAIN_WINDOW: u32 = 32;
 const ACTIVE_WINDOW: u32 = 36;
 const AUTO_DELETE: u32 = 40;
-/// m_msgCur.message. The constructor leaves the rest of m_msgCur alone.
+/// m_msgCur.message. The constructor leaves m_msgCur.wParam alone.
 const CURRENT_MESSAGE: u32 = 56;
 const LAST_CURSOR: u32 = 96;
 const LAST_MESSAGE: u32 = 104;

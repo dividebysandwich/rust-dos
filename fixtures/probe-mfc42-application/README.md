@@ -44,11 +44,11 @@ too.
 - **ExitInstance (2725)** returns the wParam of m_msgCur (byte 60). After
   Run's loop that is WM_QUIT's, and AfxWinMain returns it. A message that
   the program takes into m_msgCur itself counts, and one that it takes
-  into another structure doesn't. The constructor sets only the message
-  (byte 56) to 0, and AfxWinMain clears nothing: in memory that wasn't
-  clear, the old value is the exit code if no message was pumped. The
-  options that ExitInstance writes to the .INI file, according to the MFC
-  Reference, aren't measured, and the built-in one writes none.
+  into another structure doesn't. The constructor sets the message (byte
+  56) to 0 and leaves the wParam, and so does AfxWinMain: in memory that
+  wasn't clear, the old value is the exit code if no message was pumped.
+  The options that ExitInstance writes to the .INI file, according to the
+  MFC Reference, aren't measured, and the built-in one writes none.
 - **Documents.** Without a document manager or a list of recent files,
   SaveAllModified (5731) returns 1, OnDDECommand (4486) 0, and
   AddToRecentFileList (1089) does nothing.
@@ -69,7 +69,8 @@ OnOpenRecentFile (4862) do when a command reaches them.
 The [reference runtimes](../probe-mfc42-container/README.md) are MFC42
 6.00.8447.0 of Windows 98 SE (`results-win98se.txt`) and the 4.21.7022
 that Combat Flight Simulator installs (`results-421.txt`). Their lines are
-the same after the first.
+the same after the first, but for the WM_FONTCHANGE (1Dh) that came at the
+start of the message loop in the 4.21 run alone.
 
 Use PowerShell with the x86 Visual Studio 2022 tools from the checkout.
 Set $build to an empty private folder, $image to a Windows 98 SE image,

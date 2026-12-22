@@ -4122,9 +4122,17 @@ fn mfc42_exit_instance_returns_the_last_messages_wparam() {
 }
 
 /// After a modal dialog that a posted Cancel ended, ExitInstance returns
-/// that message's wParam (fixtures/probe-mfc42-dialog).
+/// that message's wParam. A sent Cancel leaves the old one
+/// (fixtures/probe-mfc42-dialog).
 #[test]
 fn mfc42_exit_instance_returns_a_modal_dialogs_last_wparam() {
+    assert_eq!(exit_code_after_a_cancelled_dialog("PostMessageA"), 2);
+    assert_eq!(exit_code_after_a_cancelled_dialog("SendMessageA"), 42);
+}
+
+/// What ExitInstance returns after a dialog whose OnInitDialog posts or sends
+/// Cancel. m_msgCur.wParam was 42 before.
+fn exit_code_after_a_cancelled_dialog(give: &str) -> u8 {
     const TABLE: i32 = 96;
     const BASE_INIT: i32 = TABLE + 54 * 4;
     const WM_COMMAND: i32 = 0x111;
@@ -4133,7 +4141,7 @@ fn mfc42_exit_instance_returns_a_modal_dialogs_last_wparam() {
     let mut b = Builder::exe(BASE);
     b.resource(5, 101, 0x409, &dialog.map(u16::to_le_bytes).concat());
     let kernel32: &[&str] = &["LoadLibraryA", "GetProcAddress", "ExitProcess"];
-    let user32: &[&str] = &["PostMessageA"];
+    let user32: &[&str] = &[give];
     let imports = [("KERNEL32.DLL", kernel32), ("USER32.DLL", user32)];
     let exe = program_on(b, &imports, b"MFC42.DLL\0", |a, l| {
         call(a, l.import("LoadLibraryA"), &[l.at(0)])?;
@@ -4168,7 +4176,7 @@ fn mfc42_exit_instance_returns_a_modal_dialogs_last_wparam() {
         a.mov(dword_ptr(esi), eax)?;
         resolve(a, 4710)?;
         a.mov(dword_ptr(esi + BASE_INIT), eax)?;
-        // OnInitDialog: posts Cancel, then goes on with the base's.
+        // OnInitDialog: gives Cancel, then goes on with the base's.
         let mut ready = a.create_label();
         a.call(ready)?;
         a.push(ecx)?;
@@ -4176,11 +4184,12 @@ fn mfc42_exit_instance_returns_a_modal_dialogs_last_wparam() {
         a.push(2)?;
         a.push(WM_COMMAND)?;
         a.push(dword_ptr(ecx + 32))?;
-        a.call(l.import("PostMessageA"))?;
+        a.call(l.import(give))?;
         a.pop(ecx)?;
         a.jmp(dword_ptr(ecx + BASE_INIT))?;
         a.set_label(&mut ready)?;
         a.pop(dword_ptr(esi + TABLE + 49 * 4))?;
+        a.mov(dword_ptr(ebx + 60), 42)?;
         resolve(a, 2514)?;
         a.mov(ecx, esi)?;
         a.call(eax)?;
@@ -4190,7 +4199,7 @@ fn mfc42_exit_instance_returns_a_modal_dialogs_last_wparam() {
         a.push(eax)?;
         a.call(l.import("ExitProcess"))
     });
-    assert_eq!(run("mfc42_dialog_exit", None, &[], exe), 2);
+    run(&format!("mfc42_dialog_exit_{give}"), None, &[], exe)
 }
 
 /// Run gives IsIdleMessage each message that it pumped, and calls OnIdle

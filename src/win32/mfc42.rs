@@ -1630,9 +1630,9 @@ fn dialog_proc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     Some(0)
 }
 /// Keep the message that a modal dialog's loop pumped where MFC's own loop
-/// would have it, in the thread's m_msgCur: a program that ends after the
-/// dialog exits with its wParam. A posted command and a button click differ
-/// here (fixtures/probe-mfc42-dialog).
+/// has it, in the thread's m_msgCur: a program that ends after the dialog
+/// exits with its wParam. A command that was sent while the dialog was made
+/// leaves m_msgCur alone (fixtures/probe-mfc42-dialog).
 fn keep_message(cpu: &mut Cpu, window: u32) {
     let thread = messages::thread_object(cpu);
     if thread == 0 {
