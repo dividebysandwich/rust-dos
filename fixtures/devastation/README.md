@@ -67,3 +67,58 @@ and pull request #4894 at e1db8975c, `--profile quick`: main's shots
 from 5 s on show RUNDLL's "Error loading streamci" box and the game
 doesn't start; the pull request's build shows the desktop with no box
 at 5 s and the CD key dialog at 20 and 30 s.
+
+## Scene: mission
+
+    python fixtures/run.py fixtures/devastation/mission.plan.json \
+        --setup toadforce --exe RUST-DOS --work WORK --name NAME \
+        --arg game=DIR --arg disc=CUE
+
+- **The copy:** the game installed as for the title, and then DirectX
+  9.0c (the October 2006 redistributable), whose `DXSETUP.exe` runs on
+  the built-in Windows. Close the emulator at the restart that DirectX
+  asks for, before its RunOnce commands run, so that `REGISTRY.REG`
+  keeps all six (five for STREAMCI, one for DXDLLREG). This scene's
+  own list, `mission.files.json`, has the hash of that registry, which
+  differs from the title scene's copy.
+- **Setup step, once:** the plan types no CD key, so `--arg game` is a
+  copy in which the key was entered before. Start the game on the copy
+  with an overlay, type the key in the game's dialog, quit from its
+  menu, and copy `My Documents\Devastation\cd.key`, where the game
+  keeps the key, from the overlay into the copy. Don't start it on the
+  copy's folder itself: the built-in Windows runs the six RunOnce
+  commands, deletes their values and writes `REGISTRY.REG` back, and
+  the run then refuses the copy. The key file isn't listed, as no hash
+  of a key is committed. Without it, the shots show the key dialog.
+- **Setup:** `toadforce`, as for the title. There is no `voodoo3`
+  setup, since on the Voodoo3 the game stops while loading the first
+  level (above).
+- **What it does:** as in the title, the RunOnce entries need no
+  input. The game's title, "Press any key", is up by 40 s: Enter there
+  gives the menu, where Start Game is clicked with the mouse at 61 s.
+  The first mission's intro plays from about 100 s to 350 s and the
+  level loads. At 560 s a click answers "Press fire to start". Then W
+  is held for 2 s and the mouse turns the view right.
+- **The mouse:** the game hides Windows' cursor and draws its own
+  pointer, which it moves by the motion that DirectInput's mouse
+  reports, 1.2 of its pixels for each unit of motion, and keeps on the
+  screen. Where Windows' cursor is doesn't move it, so an absolute move
+  or click from the debug server can't aim it. The plan pins the
+  pointer in the top left corner with a large move left and up, and
+  then moves it to Start Game by that button's place divided by 1.2.
+  The two moves are in separate stops, 3 s apart. The game reads all
+  of DirectInput's buffered data once a frame and adds it up before it
+  keeps the pointer on the screen, so two moves that came in one frame
+  would leave it in the corner.
+
+### Results
+
+Checked on 2026-12-22 with main at 3b9efa735, `--release`, on a copy
+installed from the retail disc with DirectX 9.0c (October 2006) after
+it: Start Game is lit under the pointer at 61 s, "Press fire to start"
+is up by 540 s, and after the click at 560 s the level is on the
+screen at 570 s. At 580 s the player has walked forward, and the
+objective has gone from "Press (W) to move forward" to "Follow Eve into
+the labs"; at 585 s the view has turned right. The ToadForce has drawn
+2154681 primitives in software by then. A second run of the same build
+gives the same results at every stop.
