@@ -203,7 +203,8 @@ through Frame, Frame2 and Frame3 with a null reference.
 Add `/DFRAME_OUTLIVED` to those two for `outlived-win98se.txt`, with
 `--settle 45` again. After the edge cases of the first root interface it
 adds these, and ends at the second null output, before the other two
-root interfaces. The log doesn't show why. Two runs ended there.
+root interfaces. The log doesn't show why. Two runs wrote it: one of a
+source with more calls after that output, then one of this source.
 
 - A relative read uses the place in the scene of a child that outlived
   its parent, as the reference and as the target.

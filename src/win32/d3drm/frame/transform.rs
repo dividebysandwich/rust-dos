@@ -230,7 +230,11 @@ pub(crate) fn get(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let out = *args.last()?;
     if out == 0 {
         // Frame and Frame2 report success, Frame3 doesn't.
-        return Some(if args.len() == 2 { 0 } else { com::E_INVALIDARG });
+        return Some(if args.len() == 2 {
+            0
+        } else {
+            com::E_INVALIDARG
+        });
     }
     if !cpu.bus.guest_probe(out, BYTES, true) {
         return Some(BAD_VALUE);

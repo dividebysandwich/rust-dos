@@ -173,7 +173,11 @@ fn children(cpu: &mut Cpu, parent: u32) -> Vec<u32> {
 fn unlink(cpu: &mut Cpu, parent: u32, child: u32) {
     let list = children(cpu, parent);
     if let Some(i) = list.iter().position(|&at| at == child) {
-        let before = if i == 0 { parent + CHILD } else { list[i - 1] + NEXT };
+        let before = if i == 0 {
+            parent + CHILD
+        } else {
+            list[i - 1] + NEXT
+        };
         let next = cpu.bus.guest_read_32(child + NEXT);
         cpu.bus.guest_write_32(before, next);
     }
@@ -226,8 +230,13 @@ pub(super) fn release(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     }
     let mut pending = vec![base];
     let mut result = 0;
+    let mut done = std::collections::HashSet::new();
     // A parent owns its children. Release deep trees iteratively.
     while let Some(node) = pending.pop() {
+        // A program can write links that lead to a frame twice.
+        if !done.insert(node) {
+            continue;
+        }
         let count = cpu.bus.guest_read_32(node + REFS).saturating_sub(1);
         cpu.bus.guest_write_32(node + REFS, count);
         if node == base {

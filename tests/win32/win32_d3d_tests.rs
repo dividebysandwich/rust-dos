@@ -6366,38 +6366,48 @@ fn retained_viewport_owns_camera_but_not_device() {
 // that rust-dos goes on and touches nothing else.
 #[test]
 fn a_retained_child_released_too_often_leaves_its_parent() {
+    // The first root interface, whose references the frames hold.
+    const ROOT: u32 = 0x40;
     const PARENT: u32 = 0x54;
     const CHILD: u32 = 0x58;
     const OTHER: u32 = 0x5c;
     const MATRIX: u32 = 0x710;
+    const FLAT: u32 = 0x750;
     const READ: u32 = 0xa00;
     let matrix = [2f32, 0., 0., 0., 0., 3., 0., 0., 0., 0., 4., 0., 5., 6., 7., 1.];
+    let flat = [1f32, 0., 0., 0., 0., 1., 0., 0., 0., 0., 0., 0., 0., 0., 0., 1.];
     let (exe, base) = retained_program(|a, l, c| {
-        for (i, value) in matrix.iter().enumerate() {
+        for (i, value) in matrix.iter().chain(&flat).enumerate() {
             a.mov(dword_ptr(l.at(MATRIX + 4 * i as u32)), value.to_bits())?;
         }
-        c.com(a, l, ROOT2, 1, &[])?;
+        // 0 to 2: what the root counts while there is one frame.
         c.com(a, l, ROOT2, 4, &[Arg::I(0), Arg::At(OTHER)])?;
+        c.com(a, l, ROOT, 1, &[])?;
+        c.com(a, l, OTHER, 2, &[])?;
+        // 3 to 8: the matrix gives the parent and the child memory for
+        // theirs. The other frame has none yet, and lies behind them.
         c.com(a, l, ROOT2, 4, &[Arg::I(0), Arg::At(PARENT)])?;
         c.com(a, l, ROOT2, 4, &[Arg::Val(PARENT), Arg::At(CHILD)])?;
-        c.com(a, l, PARENT, 14, &[Arg::I(0), Arg::At(MATRIX)])?;
+        c.com(a, l, ROOT2, 4, &[Arg::I(0), Arg::At(OTHER)])?;
+        c.com(a, l, PARENT, 14, &[Arg::I(0), Arg::At(FLAT)])?;
         c.com(a, l, CHILD, 2, &[])?;
         c.com(a, l, CHILD, 2, &[])?;
-        // The other frame's matrices take the place of the child's.
+        // 9 to 13: the other frame's matrix takes the place of the
+        // child's, and stays as it is when the parent goes.
         c.com(a, l, OTHER, 14, &[Arg::I(0), Arg::At(MATRIX)])?;
         c.com(a, l, PARENT, 2, &[])?;
+        c.com(a, l, ROOT, 1, &[])?;
         c.com(a, l, OTHER, 29, &[Arg::At(READ)])?;
-        c.com(a, l, OTHER, 2, &[])?;
-        // The frames gave back what they held of the root, and no more.
-        c.com(a, l, ROOT2, 1, &[])
+        c.com(a, l, OTHER, 2, &[])
     });
     let mut cpu = machine("retained_overrelease", exe);
     run_until_done(&mut cpu, base);
-    let r = &results(&cpu, base, 22)[10..];
-    assert_eq!(r[1..11], [0, 0, 0, 0, 1, 0, 0, 0, 0, 0], "{r:X?}");
-    assert_eq!(r[11], r[0] + 1, "{r:X?}");
+    let r = &results(&cpu, base, 24)[10..];
     let read: [u32; 16] = std::array::from_fn(|i| peek(&cpu, base + READ + 4 * i as u32));
-    assert_eq!(read.map(f32::from_bits), matrix);
+    assert_eq!(read.map(f32::from_bits), matrix, "{r:X?}");
+    assert_eq!(r[2..11], [0, 0, 0, 0, 0, 1, 0, 0, 0], "{r:X?}");
+    assert_eq!(r[11], r[1] + 1, "{r:X?}");
+    assert_eq!(r[12..], [0, 0], "{r:X?}");
 }
 
 #[test]
