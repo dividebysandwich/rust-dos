@@ -46,7 +46,10 @@ Build: main at a8f70909e, a release build. The OpenGL run executes
 pictures: the two renderers' depths differ (#1132). Two runs of this
 build have diverged between 40 and 60 s when the host was busy (#3206):
 run a build twice with `compare.py --repeat` before comparing it with
-another.
+another. The hashes of the `opengl` setup's named answers below are of
+the plan when it named all of the OpenGL renderer's counts. It now
+leaves out those of the window's own work, which the host's speed
+decides, so its hashes are others.
 
 Setup `software`:
 
