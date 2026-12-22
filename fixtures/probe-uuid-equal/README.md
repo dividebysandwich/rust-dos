@@ -22,9 +22,15 @@ touched and the status at that point. The calls:
 - a NULL status pointer, and an address without memory (FFFF0000h) as
   the status pointer, the first UUID, the second, both, and one with
   NULL as the other;
-- a UUID whose first 1, 4, 6, 8, 9, 12 or 15 bytes end a page that
-  nothing follows, with those bytes the same as the other UUID's, or
-  with the first or the last of them different.
+- a UUID whose first 1 to 15 bytes end a page that nothing follows,
+  with those bytes the same as the other UUID's, or with the first or
+  the last of them different, two such UUIDs that are the same, and
+  such a UUID with NULL as the other;
+- a status pointer 1 to 3 bytes before the end of such a page, and one
+  to memory that can only be read;
+- a plain store by the probe itself to NULL, to FFFF0000h and across the
+  end of the page, to tell what comes from UuidEqual and what from the
+  system.
 
 `build.cmd` builds `UUIDPRB.EXE` with Visual Studio 2019's x86 compiler
 (14.29), without the C runtime, and `subsys.py` sets its subsystem
@@ -46,10 +52,16 @@ rust-dos-lock shared --name guest-probe-uuid -- \
 ```
 
 `results-rust-dos.txt` is the same probe on the built-in Windows 98 SE
-with #4927 fixed. It differs only in the address of the access violation
-for a NULL status pointer: Windows 98 gives these writes to address 0 as
-a read of FFFFFFFFh, and the built-in Windows gives the write to 0. That
-comes from how the system reports faults, not from UuidEqual.
+with #4927 fixed. It differs only in these details of an access
+violation, which come from the system and not from UuidEqual (#5011):
+
+- Windows 98 gives a store to NULL as a read of FFFFFFFFh, and the
+  built-in Windows gives the write to 0.
+- For an access that crosses into a page without memory, 86Box gives the
+  address of its last byte, and rust-dos that of the page.
+- A UuidEqual status that crosses into such a page is left unchanged on
+  Windows 98. The built-in Windows has written its first bytes when the
+  access violation comes, which its own stores don't do.
 
 ## Results
 
@@ -65,6 +77,10 @@ comes from how the system reports faults, not from UuidEqual.
 - The bytes are compared in order, the first UUID's read before the
   second's, up to the first that differs. A UUID can have no memory
   after that byte.
+- With one NULL pointer, the other UUID is read four bytes at a time, up
+  to the first four that aren't all 0. A UUID that ends inside those
+  four raises an access violation.
 - An address without memory that the function touches raises an access
   violation (C0000005h), which the caller's handler gets. So does a
-  NULL status pointer, whatever the UUIDs are.
+  status pointer that is NULL or can only be read, whatever the UUIDs
+  are.

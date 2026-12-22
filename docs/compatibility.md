@@ -1317,13 +1317,13 @@ America Rock, and Smart Steps 1st to 4th Grade.
   installer=D:\SETUP.EXE
   ```
 
-* **Impossible Creatures** (GOG release, 1.1 with the 2016 hotfix): copy
+* **Impossible Creatures** (GOG release, 1.1 patch 3 hotfix): copy
   the installed game's folder to
   `C:\Program Files\Microsoft Games\Impossible Creatures`, where the
   profile below starts it ([copying an installed
-  game](../CONFIGURATION.md#copying-an-installed-game)). It needs no
-  registry keys. It draws with Direct3D 8, and its own driver settings
-  leave out 32-bit colour and hardware transform and lighting on a
+  game](../CONFIGURATION.md#copying-an-installed-game)). It starts
+  without its registry keys. It draws with Direct3D 8, and its own list
+  of cards (`Drivers\spdx8_config.txt`) turns 32-bit colour off on a
   Voodoo3, so give it a [ToadForce](../CONFIGURATION.md#toadforce):
 
   ```ini

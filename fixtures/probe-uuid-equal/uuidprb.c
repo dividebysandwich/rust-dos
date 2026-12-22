@@ -117,12 +117,27 @@ static void test(const char *what, UUID *a, UUID *b)
     test_at(what, a, b, &status);
 }
 
+/* A store to the status alone, to tell what comes from UuidEqual and what
+ * from the system. */
+static int __stdcall store(UUID *a, UUID *b, RPC_STATUS *status)
+{
+    *status = 0;
+    return 0;
+}
+
+/* A page of committed memory with nothing after it. */
+static BYTE *page_alone(void)
+{
+    BYTE *at = VirtualAlloc(0, 0x2000, MEM_RESERVE, PAGE_READWRITE);
+    return VirtualAlloc(at, 0x1000, MEM_COMMIT, PAGE_READWRITE);
+}
+
 void start(void)
 {
-    static const int cuts[] = {1, 4, 6, 8, 9, 12, 15};
     int i, j;
     char what[80];
-    BYTE *page;
+    BYTE *page, *other;
+    DWORD old;
     UUID a, b, nil;
     OSVERSIONINFOA version;
     HMODULE rpc = LoadLibraryA("RPCRT4.DLL");
@@ -186,24 +201,65 @@ void start(void)
     test("an unreadable UUID and NULL", (UUID *)NOWHERE, 0);
     test_at("unreadable first UUID, NULL status", (UUID *)NOWHERE, &a, 0);
 
-    /* A UUID whose first bytes are the last ones of a committed page. */
-    page = VirtualAlloc(0, 0x2000, MEM_RESERVE, PAGE_READWRITE);
-    page = VirtualAlloc(page, 0x1000, MEM_COMMIT, PAGE_READWRITE);
-    put("a page with nothing after it: %s\r\n", page ? "mapped" : "failed");
-    for (i = 0; page && i < sizeof cuts / sizeof *cuts; i++) {
-        BYTE *cut = page + 0x1000 - cuts[i];
+    /* The same store to those addresses, without UuidEqual. */
+    equal = store;
+    test_at("a store to a NULL status", &a, &b, 0);
+    test_at("a store to an unwritable status", &a, &b, (RPC_STATUS *)NOWHERE);
+    equal = (EQUAL)GetProcAddress(rpc, "UuidEqual");
+
+    /* UUIDs whose first bytes are the last ones of a committed page. */
+    page = page_alone();
+    other = page_alone();
+    put("two pages with nothing after them: %s\r\n", page && other ? "mapped" : "failed");
+    for (i = 1; page && other && i < 16; i++) {
+        BYTE *cut = page + 0x1000 - i, *cut2 = other + 0x1000 - i;
         for (j = 0; j < 3; j++) {
             int k;
-            for (k = 0; k < cuts[i]; k++) cut[k] = ((BYTE *)&one)[k];
+            for (k = 0; k < i; k++) cut[k] = cut2[k] = ((BYTE *)&one)[k];
             if (j == 1) cut[0] ^= 1;
-            if (j == 2) cut[cuts[i] - 1] ^= 1;
-            wsprintfA(what, "%d bytes of the first UUID readable, %s", cuts[i],
+            if (j == 2) cut[i - 1] ^= 1;
+            wsprintfA(what, "%d bytes of the first UUID readable, %s", i,
                 j == 0 ? "the same" : j == 1 ? "byte 0 differs" : "the last differs");
             test(what, (UUID *)cut, &a);
-            wsprintfA(what, "%d bytes of the second UUID readable, %s", cuts[i],
+            wsprintfA(what, "%d bytes of the second UUID readable, %s", i,
                 j == 0 ? "the same" : j == 1 ? "byte 0 differs" : "the last differs");
             test(what, &a, (UUID *)cut);
         }
+        cut[i - 1] ^= 1;
+        wsprintfA(what, "%d bytes of both UUIDs readable, the same", i);
+        test(what, (UUID *)cut, (UUID *)cut2);
+        memset(cut, 0, i);
+        wsprintfA(what, "NULL and %d readable bytes of 0", i);
+        test(what, 0, (UUID *)cut);
+        wsprintfA(what, "%d readable bytes of 0 and NULL", i);
+        test(what, (UUID *)cut, 0);
+        cut[i - 1] = 0x10;
+        wsprintfA(what, "NULL and %d readable bytes, only the last set", i);
+        test(what, 0, (UUID *)cut);
+        wsprintfA(what, "%d readable bytes, only the last set, and NULL", i);
+        test(what, (UUID *)cut, 0);
+    }
+
+    /* A status that runs off the end of the page, and one that can only
+     * be read. The bytes in the page are logged after the call. */
+    for (i = 1; page && i < 4; i++) {
+        BYTE *cut = page + 0x1000 - i;
+        for (j = 0; j < 2; j++) {
+            memset(cut, 0x5A, i);
+            if (j) equal = store;
+            code = 0;
+            call(&a, &b, (RPC_STATUS *)cut);
+            equal = (EQUAL)GetProcAddress(rpc, "UuidEqual");
+            put("%s, %d bytes of the status writable: exception %08lX, %s the status + %ld, "
+                "the bytes hold %02X\r\n",
+                j ? "a store" : "equal", i, code, access == 1 ? "writing" : "reading",
+                address - (DWORD)cut, cut[0]);
+        }
+    }
+    if (page && VirtualProtect(page, 0x1000, PAGE_READONLY, &old)) {
+        call(&a, &b, (RPC_STATUS *)page);
+        put("equal, read-only status: exception %08lX, %s the status + %ld\r\n", code,
+            access == 1 ? "writing" : "reading", address - (DWORD)page);
     }
     put("done\r\n");
     CloseHandle(out);
