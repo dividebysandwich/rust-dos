@@ -159,6 +159,7 @@ fn init(bus: &mut crate::bus::Bus, process: &mut super::Process) -> Option<()> {
     let parent = resolve("DialogParentMap")?;
     let ok = resolve("DialogOkCommand")?;
     let cancel = resolve("DialogCancelCommand")?;
+    let exit = resolve("CWinApp_OnAppExit")?;
     // The exported descriptors are compared by address, even for
     // base classes. The accessors are called without an object.
     // See fixtures/probe-mfc42-hierarchy.
@@ -208,7 +209,6 @@ fn init(bus: &mut crate::bus::Bus, process: &mut super::Process) -> Option<()> {
     // Windows' map also has the recent files' range, E110h to E11Fh, for
     // a list that isn't implemented here.
     let app = app_map();
-    let exit = resolve("CWinApp_OnAppExit")?;
     let entry = [WM_COMMAND, 0, ID_APP_EXIT, ID_APP_EXIT, 12, exit];
     process.memory.write_32(bus, app, target)?;
     process.memory.write_32(bus, app + 4, app + 8)?;
@@ -3247,6 +3247,9 @@ fn forget_node(cpu: &mut Cpu, map: u32, node: u32) {
 fn attached_proc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let node = created_node(cpu, args[0])?;
     let obj = get(cpu, node + 4);
+    // The lookup of the thread's state clears it, before any handler
+    // runs. See fixtures/probe-mfc42-signatures.
+    super::set_last_error(cpu, 0);
     let vars = vec![ATTACHED, obj, args[1], args[2], args[3], node, args[0]];
     task::start(cpu, task::MFC42, vars, 12)
 }

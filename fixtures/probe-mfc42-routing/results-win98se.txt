@@ -169,6 +169,17 @@ no entry
   child own color dc=1 kind=6
   base OnChildNotify=1
 result=1
+exact in the same map
+  exact color
+result=2
+exact in the base map
+  exact color
+result=2
+no exact entry
+  dialog color dc=1 wnd=child kind=2
+  child own color dc=1 kind=2
+  base brush=1
+result=1
 == measure
 measure
   child OnChildNotify 2c result=0
@@ -449,6 +460,46 @@ stock 2580 same=1 last=4242
 stock 2582 same=1 last=4242
 stock 2586 same=1 last=4242
 stock 2587 same=1 last=4242
+== application
+stock slot=1 map=1
+  entry 111 0 e141 e141 12 #4357
+  entry 111 ffffffff e110 e110 44 #5130
+  entry 111 0 e110 e11f 2 #4862
+  owner OnCmdMsg id=8001 code=0 extra=0 info=1
+query 8001=0 app=0 #0 last=0
+  owner OnCmdMsg id=e100 code=0 extra=0 info=1
+query e100=0 app=0 #0 last=0
+  owner OnCmdMsg id=e110 code=0 extra=0 info=1
+query e110=1 app=1 #4862 last=0
+  owner OnCmdMsg id=e11f code=0 extra=0 info=1
+query e11f=1 app=1 #4862 last=0
+  owner OnCmdMsg id=e120 code=0 extra=0 info=1
+query e120=0 app=0 #0 last=0
+  owner OnCmdMsg id=e141 code=0 extra=0 info=1
+query e141=1 app=1 #4357 last=0
+  owner OnCmdMsg id=efff code=0 extra=0 info=1
+query efff=0 app=0 #0 last=0
+  owner OnCmdMsg id=8001 code=0 extra=0 info=0
+plain 8001=0
+  owner OnCmdMsg id=8001 code=0 extra=0 info=1
+query 8001=0 app=0 #0 last=0
+  owner OnCmdMsg id=e100 code=0 extra=0 info=1
+query e100=0 app=0 #0 last=0
+  owner OnCmdMsg id=e110 code=0 extra=0 info=1
+query e110=1 app=1 #4862 last=0
+  owner OnCmdMsg id=e11f code=0 extra=0 info=1
+query e11f=1 app=1 #4862 last=0
+  owner OnCmdMsg id=e120 code=0 extra=0 info=1
+query e120=0 app=0 #0 last=0
+  owner OnCmdMsg id=e141 code=0 extra=0 info=1
+query e141=1 app=1 #4357 last=0
+  owner OnCmdMsg id=efff code=0 extra=0 info=1
+query efff=0 app=0 #0 last=0
+  owner OnCmdMsg id=8001 code=0 extra=0 info=0
+plain 8001=0
+  owner OnCmdMsg id=e141 code=0 extra=0 info=0
+  main window 10 0 0 sent=0
+exit=1 last=0 alive=1
 == destroy
   dialog before 2 hwnd=1
   dialog after 2 hwnd=1
