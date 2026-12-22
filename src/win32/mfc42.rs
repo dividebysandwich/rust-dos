@@ -762,7 +762,7 @@ static APIS: &[Api] = &[
     api("DDV_MinMaxInt", 2294, 4, exchange::min_max_int),
     api("DDX_TextInt", 2362, 3, exchange::text_int),
     api("DDX_TextString", 2370, 3, exchange::text_string),
-    api("CRichEditCtrl_dtor", 781, 0, window_dtor),
+    api("CRichEditCtrl_dtor", 781, 0, exchange::rich_dtor),
     api("CRichEditCtrl_Create", 2111, 4, exchange::rich_create),
     api("CRichEditCtrl_SetParaFormat", 6070, 1, exchange::rich_para_format),
     api("CRichEditCtrl_SetSel", 6134, 2, exchange::rich_select),

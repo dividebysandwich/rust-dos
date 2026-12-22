@@ -6,7 +6,8 @@ BEGIN
 END
 STRINGTABLE
 BEGIN
-    0xF110 "P:not a number"
+    0 "P:string 0"
+    0xF110 "P:not a number, %1"
     0xF112 "P:from %1 to %2, %1"
     0xF114 "P:at most %1"
     0xF108 "P:internal failure"

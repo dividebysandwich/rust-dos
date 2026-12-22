@@ -2019,7 +2019,9 @@ pub fn edit_proc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         }
         EM_GETLINE => return Some(get_line(cpu, &c, wp as i32, lp)),
         EM_LIMITTEXT => {
-            let mut limit = if wp == 0 { u32::MAX } else { wp };
+            // What 0 gives on Windows 98 (fixtures/probe-mfc42-exchange).
+            let most = if c.e.ml() { 0xFFFF } else { 0x7FFE };
+            let mut limit = if wp == 0 { most } else { wp };
             if !c.e.ml() {
                 limit = limit.min(0x7FFF_FFFE);
             }
@@ -3110,6 +3112,14 @@ pub fn selects_all(cpu: &mut Cpu, hwnd: u32) -> bool {
         let e = &w.control.edit;
         let (s, t) = order(e.sel_start, e.sel_end);
         s == 0 && t as usize >= e.len()
+    })
+}
+
+/// Where the selection of the edit `hwnd` ends.
+pub fn selection_end(cpu: &mut Cpu, hwnd: u32) -> u32 {
+    user(cpu).window(hwnd).map_or(0, |w| {
+        let e = &w.control.edit;
+        order(e.sel_start, e.sel_end).1 as u32
     })
 }
 

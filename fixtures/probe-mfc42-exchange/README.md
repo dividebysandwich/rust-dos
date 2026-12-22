@@ -39,9 +39,11 @@ Windows 98 SE in 86Box. They differ in the version line only.
 - Both keep the control in the CDataExchange (offset 8) and mark it as an
   edit control (offset 12). DDX_Control keeps the control that it
   attaches, with 0 at offset 12.
-- **DDV_MaxChars** refuses a longer string when saving. When loading it
-  limits the last control's text (EM_LIMITTEXT). **DDV_MinMaxInt** does
-  nothing when loading.
+- **DDV_MaxChars** refuses a longer string when saving. Otherwise, and
+  when loading, it limits the last control's text (EM_LIMITTEXT).
+  **DDV_MinMaxInt** does nothing when loading.
+- **EM_LIMITTEXT** with 0 gives an edit control a limit of 65535, or 32766
+  if it has one line.
 - **A refused value** shows a box through CWinApp::DoMessageBox, with the
   string's ID as the help context: F110h and type 0 for a text that is no
   number, F112h for the range and F114h for the length, both of type 30h.
@@ -61,7 +63,8 @@ Windows 98 SE in 86Box. They differ in the version line only.
   SetSelectionCharFormat and SetParaFormat write the structure's size, 60
   and 156, into the program's structure and send EM_SETCHARFORMAT (for the
   selection) and EM_SETPARAFORMAT.
-- **The destructor** destroys the window and leaves CObject's table.
+- **The destructor** destroys the window and leaves CObject's table, also
+  without a window.
 
 ## What the built-in Windows does differently
 

@@ -36,7 +36,8 @@ const TEMPORARY: u32 = 4;
 const IMAGE_TABLE: u32 = 8;
 const TEMP_TABLE: u32 = 16;
 const TEMP_CLASS: u32 = 24;
-const TEMP_NAME: u32 = 44;
+const TEMP_NAME: u32 = 48;
+const TEMP_CLASS_NAME: &[u8] = b"CTempImageList\0";
 const ENTRIES: u32 = 64;
 const LIST_TABLE: u32 = 112;
 const LIST_SLOTS: u32 = 48;
@@ -57,21 +58,13 @@ fn map(head: u32) -> u32 {
     tables() + head - state()
 }
 
-/// Fills in the exported message map and the private tables. A program
-/// can read the exports before it calls anything here.
-pub(super) fn init(bus: &mut crate::bus::Bus, process: &mut crate::win32::Process) -> Option<()> {
+/// The words of the exported message map and of the private tables, with
+/// the functions' addresses from `resolve`.
+fn words(resolve: impl Fn(&str) -> Option<u32>) -> Option<[(u32, u32); 15]> {
     const WM_NCDESTROY: u32 = user32::message::WM_NCDESTROY;
-    let resolve = |name: &str| {
-        let api = APIS.iter().position(|a| a.name == name)?;
-        Some(crate::win32::stub_tables::address_for_new(
-            bus,
-            index(),
-            api,
-        ))
-    };
     let tables = tables();
     let class = tables + TEMP_CLASS;
-    let words = [
+    Some([
         (list_map(), resolve("DialogParentMap")?),
         (list_map() + 4, tables + ENTRIES),
         (tables + IMAGE_TABLE, resolve("ImageListClass")?),
@@ -88,16 +81,44 @@ pub(super) fn init(bus: &mut crate::bus::Bus, process: &mut crate::win32::Proces
         (tables + ENTRIES + 16, 12),
         (tables + ENTRIES + 20, resolve("ListNcDestroy")?),
         (state() + DROPPED_OBJECT_TABLE, resolve(OBJECT_CLASS)?),
-    ];
+    ])
+}
+
+/// Fills them in as the DLL loads. A program can read the exports before
+/// it calls anything here.
+pub(super) fn init(bus: &mut crate::bus::Bus, process: &mut crate::win32::Process) -> Option<()> {
+    let words = words(|name| {
+        let api = APIS.iter().position(|a| a.name == name)?;
+        Some(super::super::stub_tables::address_for_new(
+            bus,
+            index(),
+            api,
+        ))
+    })?;
     for (at, word) in words {
         process.memory.write_32(bus, at, word)?;
     }
     process
         .memory
-        .write(bus, tables + TEMP_NAME, b"CTempImageList\0")
+        .write(bus, tables() + TEMP_NAME, TEMP_CLASS_NAME)
+}
+
+/// Fills them in for a program in a state that an older build saved, which
+/// loaded the DLL without them.
+pub(super) fn ensure(cpu: &mut Cpu) {
+    if get(cpu, list_map()) != 0 {
+        return;
+    }
+    let words = words(|name| Some(address(cpu, name)));
+    for (at, word) in words.into_iter().flatten() {
+        put(cpu, at, word);
+    }
+    cpu.bus
+        .guest_write_bytes(tables() + TEMP_NAME, TEMP_CLASS_NAME);
 }
 
 fn create(cpu: &mut Cpu, table: u32) -> Option<u32> {
+    ensure(cpu);
     let obj = msvcrt::heap_alloc(cpu, 8)?;
     put(cpu, obj, tables() + table);
     put(cpu, obj + 4, 0);
@@ -114,6 +135,7 @@ pub(super) fn temporary_class(_: &mut Cpu, _: &[u32]) -> Option<u32> {
 }
 
 pub(super) fn image_ctor(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
+    ensure(cpu);
     let obj = cpu.ecx();
     put(cpu, obj, tables() + IMAGE_TABLE);
     put(cpu, obj.wrapping_add(4), 0);
@@ -153,6 +175,7 @@ pub(super) fn image_from_handle(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         get(cpu, node.wrapping_add(4))
     } else {
         // The wrapper shares its node's allocation, as in `from_handle`.
+        ensure(cpu);
         let node = msvcrt::heap_alloc(cpu, 12 + 8)?;
         put(cpu, node + 12, tables() + TEMP_TABLE);
         link(cpu, map(TEMPORARY), node, node + 12, handle);
@@ -165,7 +188,7 @@ pub(super) fn image_from_handle(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 /// Frees the temporary wrappers at idle time. The image lists stay.
 pub(super) fn clear_temporaries(cpu: &mut Cpu) {
     let head = tables() + TEMPORARY;
-    // A state saved by a build without these tables has no memory here.
+    // A state saved by a build without these tables may have no memory here.
     let Some(mut node) = peek_32(cpu, head).filter(|&node| node != 0) else {
         return;
     };
@@ -203,7 +226,8 @@ pub(super) fn delete_image_list(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     Some(obj)
 }
 
-pub(super) fn message_map(_: &mut Cpu, _: &[u32]) -> Option<u32> {
+pub(super) fn message_map(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
+    ensure(cpu);
     Some(list_map())
 }
 
@@ -403,17 +427,24 @@ pub(super) fn step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
 // The base destructor destroys the window while the object is a stock
 // CListCtrl, so the map above still applies.
 pub(super) fn list_dtor(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
+    ensure(cpu);
+    let table = tables() + LIST_TABLE;
+    let base = window_table(cpu);
+    for slot in 0..LIST_SLOTS {
+        let method = get(cpu, base + slot * 4);
+        put(cpu, table + slot * 4, method);
+    }
+    let map = address(cpu, "CListCtrl_GetMessageMap");
+    put(cpu, table + 12 * 4, map);
+    drop_window(cpu, table)
+}
+
+/// Destroys the window of the control in ECX, which has `table` while it
+/// does, and leaves CObject's table.
+pub(super) fn drop_window(cpu: &mut Cpu, table: u32) -> Option<u32> {
     let obj = cpu.ecx();
     let window = hwnd(cpu, obj);
     if window != 0 && user32::user(cpu).is_window(window) {
-        let table = tables() + LIST_TABLE;
-        let base = window_table(cpu);
-        for slot in 0..LIST_SLOTS {
-            let method = get(cpu, base + slot * 4);
-            put(cpu, table + slot * 4, method);
-        }
-        let map = address(cpu, "CListCtrl_GetMessageMap");
-        put(cpu, table + 12 * 4, map);
         put(cpu, obj, table);
         return task::start(cpu, task::MFC42, vec![DROP, obj, window], 0);
     }

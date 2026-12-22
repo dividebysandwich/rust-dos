@@ -226,9 +226,7 @@ fn rich_edit_proc(cpu: &mut Cpu, args: &[u32], rich_10: bool) -> Option<u32> {
         EM_EXSETSEL => {
             let (from, to) = (cpu.bus.guest_read_32(lp), cpu.bus.guest_read_32(lp + 4));
             controls::edit_proc(cpu, &[hwnd, controls::edit::EM_SETSEL, from, to])?;
-            // The answer is where the selection ends.
-            let ends = controls::edit_proc(cpu, &[hwnd, controls::edit::EM_GETSEL, 0, 0])?;
-            Some(ends >> 16)
+            Some(controls::edit::selection_end(cpu, hwnd))
         }
         EM_SETCHARFORMAT => Some(set_char_format(cpu, hwnd, wp, lp)),
         EM_SETPARAFORMAT => Some(1),

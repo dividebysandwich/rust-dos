@@ -166,17 +166,17 @@ DDV_MaxChars (2289) of [abc], saving
   2
    box type=30 help=f114 empty=0 holds 3=0 10=0, focus one=0 two=1
    UpdateData=0 reached=0 boxes=1 changes=0 last=0 focus one=1 two=0 selected 0-3
-   value [abc]
+   value [abc] limit=77
   3
    UpdateData=1 reached=2 boxes=0 changes=0 last=0 focus one=0 two=1 selected 0-0
-   value [abc]
+   value [abc] limit=3
   4
    UpdateData=1 reached=2 boxes=0 changes=0 last=0 focus one=0 two=1 selected 0-0
-   value [abc]
+   value [abc] limit=4
   0
    box type=30 help=f114 empty=0 holds 3=0 10=0, focus one=0 two=1
    UpdateData=0 reached=0 boxes=1 changes=0 last=0 focus one=1 two=0 selected 0-3
-   value [abc]
+   value [abc] limit=77
 DDV_MaxChars, loading
   2
    UpdateData=1 reached=2 boxes=0 changes=0 last=0 focus one=0 two=1 selected 0-0
@@ -190,6 +190,7 @@ DDV_MaxChars, loading
   0
    UpdateData=1 reached=2 boxes=0 changes=0 last=0 focus one=0 two=1 selected 0-0
    shows [abcd] limit=65535
+  0 in a one-line control: limit=32766
 DDV_MinMaxInt (2294) from 5 to 10, saving
   4
    box type=30 help=f112 empty=0 holds 3=0 10=1, focus one=0 two=1
@@ -276,7 +277,7 @@ a control that isn't there
    UpdateData=0 reached=0 boxes=1 changes=0 last=0 focus one=1 two=0 selected 0-0
 the program's own strings
    box type=0 help=f110 empty=0 holds 3=0 10=0, focus one=0 two=1
-   the program's text [P:not a number]
+   the program's text [P:not a number, %1]
    UpdateData=0 reached=0 boxes=1 changes=0 last=0 focus one=1 two=0 selected 0-3
    box type=30 help=f114 empty=0 holds 3=0 10=0, focus one=0 two=1
    the program's text [P:at most 2]
@@ -332,8 +333,8 @@ rich edit: RICHED32 loaded before=0
    size=156 mask=8
    answer=22
   returned 22, size=156
- the destructor: last=0 window=0 field=0 own table=0
- without a window: last=4242
+ the destructor: last=0 window=0 field=0 class=CObject
+ without a window: last=4242 class=CObject
  Create without a parent
   Create=1 window=1
 done

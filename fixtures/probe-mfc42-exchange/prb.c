@@ -273,10 +273,11 @@ static void checks(void)
     call0(540, &text);
     for (i = 0; i < 4; i++) {
         start_case("abc");
+        SendMessageA(one, EM_LIMITTEXT, 77, 0);
         limit = limits[i];
         line("  %d", limit);
         update(MAX_CHARS, TRUE);
-        line("   value [%s]", text);
+        line("   value [%s] limit=%d", text, SendMessageA(one, EM_GETLIMITTEXT, 0, 0));
     }
     line("DDV_MaxChars, loading");
     for (i = 0; i < 4; i++) {
@@ -289,6 +290,8 @@ static void checks(void)
         GetWindowTextA(one, now, 40);
         line("   shows [%s] limit=%d", now, SendMessageA(one, EM_GETLIMITTEXT, 0, 0));
     }
+    SendMessageA(two, EM_LIMITTEXT, 0, 0);
+    line("  0 in a one-line control: limit=%d", SendMessageA(two, EM_GETLIMITTEXT, 0, 0));
     SendMessageA(one, EM_LIMITTEXT, 0, 0);
     call0(800, &text);
     low = 5;
@@ -394,6 +397,11 @@ static void selected(HWND h)
     CallWindowProcA(before_us, h, EM_GETSEL, P(&from), P(&to));
     line("  selected %d to %d, or %d to %d", range.cpMin, range.cpMax, from, to);
 }
+/* What GetRuntimeClass, in slot 0, says. */
+static char *class_name(DWORD *object)
+{
+    return *(char **)invoke(*(DWORD *)object[0], object, 0, 0);
+}
 static void rich_edit(void)
 {
     static DWORD parent[64], rich[64], table[64];
@@ -460,12 +468,12 @@ static void rich_edit(void)
     SetLastError(4242);
     call0(781, rich);
     last = GetLastError();
-    line(" the destructor: last=%d window=%d field=%d own table=%d", last, IsWindow(h), rich[8],
-         rich[0] == P(table));
+    line(" the destructor: last=%d window=%d field=%d class=%s", last, IsWindow(h), rich[8],
+         class_name(rich));
     call0(567, rich);
     SetLastError(4242);
     call0(781, rich);
-    line(" without a window: last=%d", GetLastError());
+    line(" without a window: last=%d class=%s", GetLastError(), class_name(rich));
     call0(567, rich);
     line(" Create without a parent");
     SetLastError(4242);

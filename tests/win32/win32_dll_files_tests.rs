@@ -2751,23 +2751,34 @@ fn mfc42_a_list_control_leaves_the_image_lists_that_objects_have() {
     assert_eq!(run("mfc42_list_control", None, &[], exe), 255);
 }
 
-/// UpdateData with DDX_Text and the DDV checks in a window's DoDataExchange:
-/// a value that is refused shows a box, gives its control the focus, and
-/// makes UpdateData return FALSE (fixtures/probe-mfc42-exchange).
-#[test]
-fn mfc42_data_exchange_reads_checks_and_refuses_values() {
+/// Where `mfc42_exchange_program` keeps its handles and what its
+/// DoMessageBox adds up, in the data.
+const EXCHANGE_EDIT: u32 = 0x474;
+const EXCHANGE_BOXES: u32 = 0x478;
+const EXCHANGE_WINDOW: u32 = 0x300;
+
+/// A program with a CWnd over a window that has the edit control 1001. Its
+/// DoDataExchange is `exchange`, which finds the CDataExchange in EBP and
+/// whose functions `pushed_call` calls. Texts of eight bytes each for the
+/// control follow each other from 20h, and `cases` is the rest of the
+/// program: the bits it leaves in EBX are the exit code.
+fn mfc42_exchange_program(
+    texts: &[&str],
+    exchange: impl FnOnce(&mut CodeAssembler, &Layout) -> Result<(), IcedError>,
+    cases: impl FnOnce(&mut CodeAssembler, &Layout) -> Result<(), IcedError>,
+) -> Vec<u8> {
     let mut data = vec![0; 0x800];
     put(&mut data, 0, b"MFC42.DLL");
     put(&mut data, 0x10, b"EDIT");
     put(&mut data, 0x18, b"STATIC");
-    // Texts for the control, eight bytes each.
-    for (i, text) in [" -7 ", "-0", "3x", "4", "10", "11"].iter().enumerate() {
+    for (i, text) in texts.iter().enumerate() {
         put(&mut data, 0x20 + i * 8, text.as_bytes());
     }
     let user = &[
         "CreateWindowExA",
         "SetWindowTextA",
         "GetWindowTextA",
+        "SendMessageA",
         "GetFocus",
         "SetFocus",
     ];
@@ -2778,20 +2789,13 @@ fn mfc42_data_exchange_reads_checks_and_refuses_values() {
         ),
         ("USER32.DLL", user),
     ];
-    let exe = program(imports, &data, |a, l| {
+    program(imports, &data, |a, l| {
         let (app, app_table) = (l.at(0x100), l.at(0x200));
-        let (window, table) = (l.at(0x300), l.at(0x380));
-        let (value, ranged, boxes) = (l.at(0x460), l.at(0x464), l.at(0x468));
-        let (parent, edit, ddx, range) = (l.at(0x470), l.at(0x474), l.at(0x478), l.at(0x47C));
+        let (window, table) = (l.at(EXCHANGE_WINDOW), l.at(0x380));
+        let (parent, edit) = (l.at(0x470), l.at(EXCHANGE_EDIT));
         a.xor(ebx, ebx)?;
         call(a, l.import("LoadLibraryA"), &[l.at(0)])?;
         a.mov(edi, eax)?;
-        for (ordinal, at) in [(2362, ddx), (2294, range)] {
-            a.push(ordinal)?;
-            a.push(edi)?;
-            a.call(l.import("GetProcAddress"))?;
-            a.mov(dword_ptr(at), eax)?;
-        }
         mfc42_call(a, l, 561, app, &[0])?;
         mfc42_call(a, l, 567, window, &[])?;
         for (object, copy, slots) in [(app, app_table, 41), (window, table, 48)] {
@@ -2802,31 +2806,21 @@ fn mfc42_data_exchange_reads_checks_and_refuses_values() {
             }
             a.mov(dword_ptr(object), copy as i32)?;
         }
-        // The application's DoMessageBox adds the help context to a sum.
+        // The application's DoMessageBox adds up the help contexts.
         let mut start = a.create_label();
         a.call(start)?;
         a.mov(eax, dword_ptr(esp + 12))?;
-        a.add(dword_ptr(boxes), eax)?;
+        a.add(dword_ptr(l.at(EXCHANGE_BOXES)), eax)?;
         a.mov(eax, 1)?;
         a.ret_1(12)?;
         a.set_label(&mut start)?;
         a.pop(dword_ptr(app_table + 37 * 4))?;
-        // DoDataExchange(dx): the number, and 5 to 10 when that is wanted.
         let mut after = a.create_label();
-        let mut unchecked = a.create_label();
         a.call(after)?;
-        a.push(value as i32)?;
-        a.push(1001)?;
-        a.push(dword_ptr(esp + 12))?;
-        a.call(dword_ptr(ddx))?;
-        a.cmp(dword_ptr(ranged), 0)?;
-        a.je(unchecked)?;
-        a.push(10)?;
-        a.push(5)?;
-        a.push(dword_ptr(value))?;
-        a.push(dword_ptr(esp + 16))?;
-        a.call(dword_ptr(range))?;
-        a.set_label(&mut unchecked)?;
+        a.push(ebp)?;
+        a.mov(ebp, dword_ptr(esp + 8))?;
+        exchange(a, l)?;
+        a.pop(ebp)?;
         a.ret_1(4)?;
         a.set_label(&mut after)?;
         a.pop(dword_ptr(table + 35 * 4))?;
@@ -2847,54 +2841,152 @@ fn mfc42_data_exchange_reads_checks_and_refuses_values() {
         a.push(dword_ptr(parent))?;
         a.mov(ecx, window as i32)?;
         a.call(eax)?;
-
-        // Text, whether the range is checked, UpdateData's result and the
-        // value after it. A refused text leaves the value alone.
-        let cases = [
-            (0, 0, 1, -7),
-            (1, 0, 0, -7),
-            (2, 0, 0, -7),
-            (3, 1, 0, 4),
-            (4, 1, 1, 10),
-            (5, 1, 0, 11),
-        ];
-        for (text, checked, result, wanted) in cases {
-            a.push(dword_ptr(parent))?;
-            a.call(l.import("SetFocus"))?;
-            a.push(l.at(0x20 + text * 8) as i32)?;
-            a.push(dword_ptr(edit))?;
-            a.call(l.import("SetWindowTextA"))?;
-            a.mov(dword_ptr(ranged), checked)?;
-            mfc42_call(a, l, 6334, window, &[1])?;
-            a.mov(esi, eax)?;
-            a.xor(esi, result)?;
-            a.mov(eax, dword_ptr(value))?;
-            a.sub(eax, wanted)?;
-            a.or(esi, eax)?;
-            // The focus is on the control exactly when it was refused.
-            a.call(l.import("GetFocus"))?;
-            a.xor(ecx, ecx)?;
-            a.cmp(eax, dword_ptr(edit))?;
-            a.sete(cl)?;
-            a.xor(ecx, 1 - result)?;
-            a.or(esi, ecx)?;
-            check(a, false, text)?;
-        }
-        a.cmp(dword_ptr(boxes), 2 * 0xF110 + 2 * 0xF112)?;
-        check(a, false, 6)?;
-        // Loading shows the number.
-        a.mov(dword_ptr(value), -12)?;
-        mfc42_call(a, l, 6334, window, &[0])?;
-        a.push(8)?;
-        a.push(l.at(0x20) as i32)?;
-        a.push(dword_ptr(edit))?;
-        a.call(l.import("GetWindowTextA"))?;
-        a.cmp(dword_ptr(l.at(0x20)), i32::from_le_bytes(*b"-12\0"))?;
-        check(a, false, 7)?;
+        cases(a, l)?;
         a.push(ebx)?;
         a.call(l.import("ExitProcess"))
+    })
+}
+
+/// Calls MFC42's `ordinal`, a global function whose arguments the program
+/// has pushed.
+fn pushed_call(a: &mut CodeAssembler, l: &Layout, ordinal: i32) -> Result<(), IcedError> {
+    a.push(ordinal)?;
+    a.push(edi)?;
+    a.call(l.import("GetProcAddress"))?;
+    a.call(eax)
+}
+
+/// Gives the edit control text `text` and the focus to its parent, saves
+/// with UpdateData, and leaves 0 in ESI if that returned `result` and the
+/// control has the focus exactly when it was refused.
+fn save_exchange(
+    a: &mut CodeAssembler,
+    l: &Layout,
+    text: u32,
+    result: i32,
+) -> Result<(), IcedError> {
+    let edit = l.at(EXCHANGE_EDIT);
+    a.push(dword_ptr(l.at(0x470)))?;
+    a.call(l.import("SetFocus"))?;
+    a.push(l.at(0x20 + text * 8) as i32)?;
+    a.push(dword_ptr(edit))?;
+    a.call(l.import("SetWindowTextA"))?;
+    mfc42_call(a, l, 6334, l.at(EXCHANGE_WINDOW), &[1])?;
+    a.mov(esi, eax)?;
+    a.xor(esi, result)?;
+    a.call(l.import("GetFocus"))?;
+    a.xor(ecx, ecx)?;
+    a.cmp(eax, dword_ptr(edit))?;
+    a.sete(cl)?;
+    a.xor(ecx, 1 - result)?;
+    a.or(esi, ecx)
+}
+
+/// UpdateData with DDX_Text of a number and DDV_MinMaxInt: a value that is
+/// refused shows a box, gives its control the focus, and makes UpdateData
+/// return FALSE (fixtures/probe-mfc42-exchange).
+#[test]
+fn mfc42_data_exchange_reads_and_checks_numbers() {
+    let (value, ranged) = (0x460, 0x464);
+    let exchange = |a: &mut CodeAssembler, l: &Layout| {
+        a.push(l.at(value) as i32)?;
+        a.push(1001)?;
+        a.push(ebp)?;
+        pushed_call(a, l, 2362)?;
+        let mut unchecked = a.create_label();
+        a.cmp(dword_ptr(l.at(ranged)), 0)?;
+        a.je(unchecked)?;
+        a.push(10)?;
+        a.push(5)?;
+        a.push(dword_ptr(l.at(value)))?;
+        a.push(ebp)?;
+        pushed_call(a, l, 2294)?;
+        a.set_label(&mut unchecked)?;
+        a.nop()
+    };
+    let exe = mfc42_exchange_program(
+        &[" -7 ", "-0", "3x", "4", "10", "11"],
+        exchange,
+        |a, l| {
+            // Whether the range is checked, UpdateData's result and the
+            // value after it. A refused text leaves the value alone.
+            let cases = [
+                (0, 1, -7),
+                (0, 0, -7),
+                (0, 0, -7),
+                (1, 0, 4),
+                (1, 1, 10),
+                (1, 0, 11),
+            ];
+            for (i, (checked, result, wanted)) in cases.into_iter().enumerate() {
+                a.mov(dword_ptr(l.at(ranged)), checked)?;
+                save_exchange(a, l, i as u32, result)?;
+                a.mov(eax, dword_ptr(l.at(value)))?;
+                a.sub(eax, wanted)?;
+                a.or(esi, eax)?;
+                check(a, false, i as u32)?;
+            }
+            a.cmp(dword_ptr(l.at(EXCHANGE_BOXES)), 2 * 0xF110 + 2 * 0xF112)?;
+            check(a, false, 6)?;
+            // Loading shows the number.
+            a.mov(dword_ptr(l.at(value)), -12)?;
+            mfc42_call(a, l, 6334, l.at(EXCHANGE_WINDOW), &[0])?;
+            a.push(8)?;
+            a.push(l.at(0x20) as i32)?;
+            a.push(dword_ptr(l.at(EXCHANGE_EDIT)))?;
+            a.call(l.import("GetWindowTextA"))?;
+            a.cmp(dword_ptr(l.at(0x20)), i32::from_le_bytes(*b"-12\0"))?;
+            check(a, false, 7)
+        },
+    );
+    assert_eq!(run("mfc42_exchange_numbers", None, &[], exe), 255);
+}
+
+/// The same with DDX_Text of a string and DDV_MaxChars, which also limits
+/// what can be typed, and with a control that isn't there: a box without a
+/// help context, and the focus stays.
+#[test]
+fn mfc42_data_exchange_limits_texts_and_misses_controls() {
+    let (string, id) = (0x460, 0x464);
+    let exchange = |a: &mut CodeAssembler, l: &Layout| {
+        a.push(l.at(string) as i32)?;
+        a.push(dword_ptr(l.at(id)))?;
+        a.push(ebp)?;
+        pushed_call(a, l, 2370)?;
+        a.push(3)?;
+        a.push(l.at(string) as i32)?;
+        a.push(ebp)?;
+        pushed_call(a, l, 2289)
+    };
+    let exe = mfc42_exchange_program(&["abc", "abcd"], exchange, |a, l| {
+        mfc42_call(a, l, 540, l.at(string), &[])?;
+        a.mov(dword_ptr(l.at(id)), 1001)?;
+        for (text, result) in [(0, 1), (1, 0)] {
+            save_exchange(a, l, text, result)?;
+            // The text's length, from the string's header.
+            a.mov(eax, dword_ptr(l.at(string)))?;
+            a.mov(eax, dword_ptr(eax - 8))?;
+            a.sub(eax, 3 + text as i32)?;
+            a.or(esi, eax)?;
+            check(a, false, text)?;
+        }
+        // EM_GETLIMITTEXT, which the text that fits has set.
+        for arg in [0, 0, 0xD5] {
+            a.push(arg)?;
+        }
+        a.push(dword_ptr(l.at(EXCHANGE_EDIT)))?;
+        a.call(l.import("SendMessageA"))?;
+        a.cmp(eax, 3)?;
+        check(a, false, 2)?;
+        a.mov(dword_ptr(l.at(id)), 1999)?;
+        // The focus stays on the parent, so ESI holds that one difference.
+        save_exchange(a, l, 0, 0)?;
+        a.cmp(esi, 1)?;
+        check(a, false, 3)?;
+        a.cmp(dword_ptr(l.at(EXCHANGE_BOXES)), 0xF114)?;
+        check(a, false, 4)
     });
-    assert_eq!(run("mfc42_data_exchange", None, &[], exe), 255);
+    assert_eq!(run("mfc42_exchange_texts", None, &[], exe), 31);
 }
 
 /// CRichEditCtrl loads RICHED32 for its window. SetSel and the formats

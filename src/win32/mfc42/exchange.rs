@@ -178,7 +178,8 @@ fn number(text: &[u8]) -> Option<i32> {
     Some(n.clamp(i32::MIN.into(), i32::MAX.into()) as i32)
 }
 
-// DDV_MaxChars(dx, string, count). Loading, it limits what can be typed.
+// DDV_MaxChars(dx, string, count). It also limits what can be typed, unless
+// it refuses the string.
 pub(super) fn max_chars(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let &[dx, string, count] = args else {
         return Some(0);
@@ -186,11 +187,10 @@ pub(super) fn max_chars(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if get(cpu, dx) != 0 {
         let text = get(cpu, string);
         let length = get(cpu, text.wrapping_sub(8));
-        if length as i32 <= count as i32 {
-            return Some(0);
+        if length as i32 > count as i32 {
+            let vars = vec![REFUSE, dx, STRING_SIZE, MB_ICONEXCLAMATION, count, 0];
+            return task::start(cpu, task::MFC42, vars, 0);
         }
-        let vars = vec![REFUSE, dx, STRING_SIZE, MB_ICONEXCLAMATION, count, 0];
-        return task::start(cpu, task::MFC42, vars, 0);
     }
     let last = get(cpu, dx.wrapping_add(LAST));
     if last == 0 || get(cpu, dx.wrapping_add(LAST_IS_EDIT)) == 0 {
@@ -218,8 +218,12 @@ pub(super) fn fail(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
     task::start(cpu, task::MFC42, vars, 0)
 }
 
-/// A control that the dialog doesn't have.
+/// DDX_Control for a control that the dialog doesn't have. Where the
+/// exception can't be thrown, nothing says that it is missing.
 pub(super) fn no_control(cpu: &mut Cpu, dx: u32) -> Option<u32> {
+    if exchange_task(cpu, dx).is_none() {
+        return Some(0);
+    }
     let vars = vec![REFUSE, dx, 0, MB_ICONEXCLAMATION, 0, 0];
     task::start(cpu, task::MFC42, vars, 0)
 }
@@ -280,7 +284,11 @@ pub(super) fn refuse_step(cpu: &mut Cpu, t: &mut Task) -> Next {
 
 /// The program's own string, or ours, with the numbers put in.
 fn box_text(cpu: &mut Cpu, id: u32, numbers: [u32; 2]) -> Option<Vec<u8>> {
-    let mut text = resource_text(cpu, id)?;
+    let mut text = if id == 0 {
+        Vec::new()
+    } else {
+        resource_text(cpu, id)?
+    };
     if text.is_empty() {
         let ours: &[u8] = match id {
             PARSE_INT => b"Only a whole number can go here.",
@@ -289,6 +297,9 @@ fn box_text(cpu: &mut Cpu, id: u32, numbers: [u32; 2]) -> Option<Vec<u8>> {
             _ => b"The program asked for a control that this window doesn't have.",
         };
         text = ours.to_vec();
+    }
+    if id != INT_RANGE && id != STRING_SIZE {
+        return Some(text);
     }
     let mut out = Vec::new();
     let mut rest = text.as_slice();
@@ -309,17 +320,20 @@ fn box_text(cpu: &mut Cpu, id: u32, numbers: [u32; 2]) -> Option<Vec<u8>> {
     Some(out)
 }
 
+/// The exchange whose DoDataExchange called us with `dx`, if that function
+/// has set no exception handler of its own.
+fn exchange_task(cpu: &mut Cpu, dx: u32) -> Option<Task> {
+    let t = task::callback_task(cpu, task::MFC42)?;
+    let tib = process(cpu).current_thread()?.tib;
+    let direct = t.var(0) == EXCHANGE && t.step == 1 && t.scratch == dx;
+    (direct && get(cpu, tib) == t.var(7)).then_some(t)
+}
+
 /// UpdateData catches the exception before OnOK can EndDialog.
 /// The direct callback has no guest frame to unwind in this case.
 /// Do not skip a guest exception handler or another system callback.
 fn unwind(cpu: &mut Cpu, dx: u32) -> Next {
-    if let Some(mut t) = task::callback_task(cpu, task::MFC42)
-        && t.var(0) == EXCHANGE
-        && t.step == 1
-        && t.scratch == dx
-        && let Some(tib) = process(cpu).current_thread().map(|t| t.tib)
-        && get(cpu, tib) == t.var(7)
-    {
+    if let Some(mut t) = exchange_task(cpu, dx) {
         cpu.set_ebx(t.var(3));
         cpu.set_esi(t.var(4));
         cpu.set_edi(t.var(5));
@@ -369,6 +383,12 @@ pub(super) fn rich_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
         }
         _ => Next::Done(value),
     }
+}
+
+pub(super) fn rich_dtor(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
+    lists::ensure(cpu);
+    let table = window_table(cpu);
+    lists::drop_window(cpu, table)
 }
 
 pub(super) fn rich_select(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
