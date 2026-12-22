@@ -246,6 +246,10 @@ mean.
 
 ### A scene
 
+A 3D program is timed with OpenGL on the host's GPU, unless the change or
+the user is about the software renderer: see "OpenGL first" in
+[profiling.md](profiling.md).
+
 A scene is a plan from power-on to the point where each build saves its
 state, and a window of emulated time, after a warm-up, that each timed
 run measures. Choose a place where the program runs the changed code,

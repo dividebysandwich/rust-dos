@@ -11,6 +11,40 @@ to memory-mapped devices, and the recompiler's translations.
 A profile runs only when asked for. Without one the emulator runs the same
 machine code as a build without the profiler (see [Cost](#cost)).
 
+## OpenGL first
+
+Profile, optimize and time a 3D program with the OpenGL renderer on the
+host's GPU, unless the user or the issue asks for another one. OpenGL is
+what `renderer=auto` picks wherever the host has it, so it is what
+players run. The software renderer's profile says nothing about the cost
+of OpenGL's drawing, and work on it comes second.
+
+- Leave `SDL_VIDEO_DRIVER` unset and pass `--hidden`, or open a window.
+  With the dummy video driver, and for the Voodoo cards with
+  `--deterministic`, the software renderer draws. The ToadForce draws
+  with OpenGL in a deterministic run only with
+  `RUST_DOS_TOADFORCE_GL_DETERMINISTIC=1`.
+- Before you read a profile, check that `renderer` for the card under
+  `video` in `/api/status` says OpenGL (`voodoo_renderer` in `/api/stats`
+  says `opengl`), and that the log's `[DISPLAY]` line names the GPU and
+  not a software OpenGL.
+- Accept that the runs deviate. Don't go back to the software renderer
+  because it repeats exactly. Fix `cycles`, send the input at the same
+  points of the program, profile each build several times, and compare
+  the cost per frame, draw or triangle. A difference counts once it is
+  larger than the one between two runs of the same build.
+- The profile samples the emulation thread. Time the GPU or the driver's
+  own threads take shows there only as waiting, so look at the renderer's
+  counts under `video` in `/api/status` too: draws, batches, uploads and
+  read-backs.
+- Profile the scenes that are heavy in play, such as a fight with enemies
+  around, and use a quiet scene of the same program as the control.
+
+Software comes first where the change or the report is about it, or where
+the host has no OpenGL that the renderer can use. Comparing what two
+builds draw keeps its own rules: see "Deterministic comparisons" in
+[comparing-builds.md](comparing-builds.md).
+
 ## Starting a profile
 
 From the debug server (`--debug-server`, see
