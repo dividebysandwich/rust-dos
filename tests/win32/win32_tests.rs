@@ -14437,6 +14437,90 @@ fn uuid_create_makes_new_uuids_that_uuid_to_string_writes() {
     );
 }
 
+/// RPCRT4's UuidEqual says TRUE for two UUIDs with the same bytes and
+/// FALSE when a byte differs, with a NULL pointer the nil UUID, and
+/// writes RPC_S_OK at its status pointer each time. It writes the status
+/// before it compares, so a status inside one of two equal UUIDs makes
+/// them differ, and it reads nothing after the first byte that differs,
+/// so a UUID may run off the end of its memory there. As Windows 98 SE's
+/// does (fixtures/probe-uuid-equal). Impossible Creatures calls it as it
+/// starts (#4927).
+#[test]
+fn uuid_equal_compares_the_bytes_and_takes_null_as_nil() {
+    let imports: &[(&str, &[&str])] = &[
+        ("RPCRT4.DLL", &["UuidEqual"]),
+        ("KERNEL32.DLL", &["VirtualAlloc"]),
+    ];
+    const A: u32 = 0x40;
+    const SAME: u32 = 0x50;
+    const COPY: u32 = 0x60;
+    const OTHER: u32 = 0x70;
+    const NIL: u32 = 0x80;
+    const STATUS: u32 = 0x90;
+    let uuid: [u8; 16] = std::array::from_fn(|i| i as u8 + 1);
+    let mut data = vec![0u8; 0xA0];
+    put(&mut data, A as usize, &uuid);
+    put(&mut data, SAME as usize, &uuid);
+    put(&mut data, COPY as usize, &uuid);
+    put(&mut data, OTHER as usize, &uuid);
+    data[OTHER as usize + 15] ^= 0x80;
+    let main = |a: &mut CodeAssembler, l: &Layout| {
+        a.xor(ebx, ebx)?;
+        let at = |offset: u32| if offset == 0 { 0 } else { l.at(offset) as i32 };
+        let cases = [
+            (A, SAME, 1),
+            (A, OTHER, 0),
+            (0, NIL, 1),
+            (NIL, 0, 1),
+            (0, 0, 1),
+            (0, A, 0),
+            (A, 0, 0),
+        ];
+        for (bit, (first, second, expected)) in cases.into_iter().enumerate() {
+            a.mov(dword_ptr(l.at(STATUS)), -1)?;
+            a.push(l.at(STATUS) as i32)?;
+            a.push(at(second))?;
+            a.push(at(first))?;
+            a.call(l.import(0))?;
+            // The answer, and the status 0.
+            a.xor(eax, expected)?;
+            a.or(eax, dword_ptr(l.at(STATUS)))?;
+            check(a, false, bit as u32)?;
+        }
+        // The status over the first four bytes of a UUID.
+        a.push(l.at(COPY) as i32)?;
+        a.push(l.at(COPY) as i32)?;
+        a.push(l.at(A) as i32)?;
+        a.call(l.import(0))?;
+        a.mov(esi, eax)?;
+        // A UUID with one byte, which differs, before the end of a page
+        // that nothing follows.
+        a.push(4)?;
+        a.push(0x3000)?;
+        a.push(0x1000)?;
+        a.push(0)?;
+        a.call(l.import(1))?;
+        a.add(eax, 0xFFF)?;
+        a.push(l.at(STATUS) as i32)?;
+        a.push(l.at(A) as i32)?;
+        a.push(eax)?;
+        a.call(l.import(0))?;
+        // FALSE from both.
+        a.or(eax, esi)?;
+        check(a, false, 7)?;
+        a.mov(eax, ebx)?;
+        a.ret()
+    };
+    let exe = module_image(BASE, None, imports, &data, &[("", &main)], &[]);
+    let (code, text) = run_files("uuid_equal", &[("T.EXE", exe)]);
+    assert_eq!(
+        code,
+        0xFF,
+        "the checks that failed: {:08b} {text}",
+        !code
+    );
+}
+
 /// GetThreadContext writes the parts of the CONTEXT its flags name and
 /// nothing else. SafeDisc 1's loader keeps a CONTEXT of Windows 98's
 /// headers, 0CCh bytes, with its own pointers after it, and asks for the

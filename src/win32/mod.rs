@@ -2063,17 +2063,16 @@ fn create_process(
     )
 }
 
-/// The program file `file`, read from `path`, as a game fix patches it
-/// before it loads, or None when no fix applies.
-fn patch_at_load(cpu: &mut Cpu, path: &str, file: &[u8]) -> Option<Vec<u8>> {
-    if !cpu.bus.game_fixes {
+/// The program or DLL file `file`, read from `path`, as a game fix
+/// patches it before it loads, or None when no fix applies.
+fn patch_at_load(bus: &mut crate::bus::Bus, path: &str, file: &[u8]) -> Option<Vec<u8>> {
+    if !bus.game_fixes {
         return None;
     }
-    let bus = &cpu.bus;
     let (fix, patched) =
         crate::game_fixes::patch_win32(path, file, |fix| bus.game_fix_enabled(fix))?;
-    cpu.bus.game_fix_applied(fix.name);
-    cpu.bus.log_string(&format!(
+    bus.game_fix_applied(fix.name);
+    bus.log_string(&format!(
         "[game fix] {}: {} ({}): {} patched as it loads",
         fix.name, fix.game, fix.reason, path
     ));
@@ -2304,7 +2303,7 @@ pub(crate) fn create_process_from(
     if !win16 {
         cpu.bus.log_listed_misses(crate::game_fixes::Start::Win32, path, file);
     }
-    let patched = patch_at_load(cpu, path, file);
+    let patched = patch_at_load(&mut cpu.bus, path, file);
     let file = patched.as_deref().unwrap_or(file);
     let console = rust_dos_pe::Headers::parse(file)
         .is_ok_and(|h| h.subsystem == rust_dos_pe::SUBSYSTEM_CONSOLE);
