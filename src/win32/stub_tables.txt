@@ -5856,6 +5856,7 @@ UuidCreate
 UuidToStringA
 RpcStringFreeA
 UuidFromStringA
+UuidEqual
 
 DLL D3DRM.DLL
 D3DRMColorGetAlpha

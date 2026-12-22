@@ -1,0 +1,48 @@
+Windows 4.10 build 2222  A 
+UuidEqual by name: found, by ordinal 391: the same
+the same pointer twice: 1, status 00000000, last error 1234, 0 bytes left
+two equal UUIDs: 1, status 00000000, last error 1234, 0 bytes left
+byte 0 differs in one bit: 0, status 00000000, last error 1234, 0 bytes left
+byte 0 differs in its top bit: 0, status 00000000, last error 1234, 0 bytes left
+byte 1 differs in one bit: 0, status 00000000, last error 1234, 0 bytes left
+byte 1 differs in its top bit: 0, status 00000000, last error 1234, 0 bytes left
+byte 2 differs in one bit: 0, status 00000000, last error 1234, 0 bytes left
+byte 2 differs in its top bit: 0, status 00000000, last error 1234, 0 bytes left
+byte 3 differs in one bit: 0, status 00000000, last error 1234, 0 bytes left
+byte 3 differs in its top bit: 0, status 00000000, last error 1234, 0 bytes left
+byte 4 differs in one bit: 0, status 00000000, last error 1234, 0 bytes left
+byte 4 differs in its top bit: 0, status 00000000, last error 1234, 0 bytes left
+byte 5 differs in one bit: 0, status 00000000, last error 1234, 0 bytes left
+byte 5 differs in its top bit: 0, status 00000000, last error 1234, 0 bytes left
+byte 6 differs in one bit: 0, status 00000000, last error 1234, 0 bytes left
+byte 6 differs in its top bit: 0, status 00000000, last error 1234, 0 bytes left
+byte 7 differs in one bit: 0, status 00000000, last error 1234, 0 bytes left
+byte 7 differs in its top bit: 0, status 00000000, last error 1234, 0 bytes left
+byte 8 differs in one bit: 0, status 00000000, last error 1234, 0 bytes left
+byte 8 differs in its top bit: 0, status 00000000, last error 1234, 0 bytes left
+byte 9 differs in one bit: 0, status 00000000, last error 1234, 0 bytes left
+byte 9 differs in its top bit: 0, status 00000000, last error 1234, 0 bytes left
+byte 10 differs in one bit: 0, status 00000000, last error 1234, 0 bytes left
+byte 10 differs in its top bit: 0, status 00000000, last error 1234, 0 bytes left
+byte 11 differs in one bit: 0, status 00000000, last error 1234, 0 bytes left
+byte 11 differs in its top bit: 0, status 00000000, last error 1234, 0 bytes left
+byte 12 differs in one bit: 0, status 00000000, last error 1234, 0 bytes left
+byte 12 differs in its top bit: 0, status 00000000, last error 1234, 0 bytes left
+byte 13 differs in one bit: 0, status 00000000, last error 1234, 0 bytes left
+byte 13 differs in its top bit: 0, status 00000000, last error 1234, 0 bytes left
+byte 14 differs in one bit: 0, status 00000000, last error 1234, 0 bytes left
+byte 14 differs in its top bit: 0, status 00000000, last error 1234, 0 bytes left
+byte 15 differs in one bit: 0, status 00000000, last error 1234, 0 bytes left
+byte 15 differs in its top bit: 0, status 00000000, last error 1234, 0 bytes left
+nil and nil: 1, status 00000000, last error 1234, 0 bytes left
+NULL and NULL: 1, status 00000000, last error 1234, 0 bytes left
+NULL and nil: 1, status 00000000, last error 1234, 0 bytes left
+nil and NULL: 1, status 00000000, last error 1234, 0 bytes left
+NULL and a UUID: 0, status 00000000, last error 1234, 0 bytes left
+a UUID and NULL: 0, status 00000000, last error 1234, 0 bytes left
+equal, NULL status, in a child: exception C0000005
+unreadable first UUID, in a child: exception C0000005
+unreadable second UUID, in a child: exception C0000005
+equal, unwritable status, in a child: exception C0000005
+the same unreadable UUID twice, in a child: exception C0000005
+done
