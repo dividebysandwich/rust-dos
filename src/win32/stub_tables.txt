@@ -7863,6 +7863,7 @@ FlushComm
 ExitWindowsExec
 InSendMessage
 GetSystemDebugState
+SubtractRect
 
 MODULE GDI
 SetBkColor

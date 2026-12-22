@@ -1267,6 +1267,9 @@ fn unload(cpu: &mut Cpu, index: usize) {
     if m.builtin.is_some() && m.name == "DISPDIB" {
         super::dispdib::unload(cpu);
     }
+    if m.builtin.is_some() && m.name == "WIN87EM" {
+        *cpu.bus.win32.win16.em_control = None;
+    }
     if m.resources32 != 0 {
         let pid = cpu.bus.win32.win16.pid;
         super::with_win16(cpu, pid, |p, bus| {

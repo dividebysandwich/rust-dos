@@ -430,7 +430,9 @@ pub enum Uop {
     /// which the program changes (see `translate::live_immediate`).
     LoadCode { t: T, phys: u32, size: u8, signed: bool },
     Copy { dst: T, src: T },
-    /// t += v, wrapped to `size` bytes (2 or 4), without flags.
+    /// t += v, wrapped to `size` bytes (2 or 4), without flags. With a
+    /// `size` of 8, t is a handle, which goes on to the bytes `v` (under
+    /// 4096) further in its page and keeps its `DEV_BIT`.
     AddConst { t: T, v: u32, size: u8 },
     /// t >>= count, arithmetically, without flags.
     SarConst { t: T, count: u8 },
@@ -481,6 +483,12 @@ pub enum Uop {
     /// this one unless handle t (a `MemRef`'s) is RAM's: an operand of
     /// plain RAM within a page. Nothing before it may change anything.
     BailUnlessRam { t: T },
+    /// The instruction's handler runs it instead of the operations after
+    /// this one unless handle t (a `MemRef`'s) is of an operand within a
+    /// page, plain RAM or not (`DEV_BIT`): its bytes are then at the
+    /// handles after t (`AddConst`), for stores of a dword at a time.
+    /// Nothing before it may change anything.
+    BailAcrossPages { t: T },
     /// a = a * b, signed, cut to `size` (2 or 4) bytes: the two- and
     /// three-operand IMUL. Only CF and OF change.
     Imul { size: u8, a: T, b: Src },
