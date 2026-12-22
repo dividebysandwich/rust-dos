@@ -9,8 +9,9 @@ use super::{BAD_VALUE, Cpu, D3DRMERR_BADVALUE, frame, light, scene, viewport, vi
 use crate::win32::ddraw;
 use crate::win32::ddraw::d3d::device as d3d;
 use crate::win32::ddraw::d3d::pipeline::{self, Vertex};
+use crate::win32::ddraw::d3d::texture::palette_argb;
 use crate::win32::ddraw::d3d::{draw, hal, states};
-use crate::win32::ddraw::surface;
+use crate::win32::ddraw::surface::{self, Surface};
 
 type Matrix = [f32; 16];
 
@@ -625,16 +626,16 @@ fn texture_surface(cpu: &mut Cpu, view: &View, at: u32) -> u32 {
     }
     // A surface keeps the palette it was made with. One with mipmaps takes
     // the program's, another the one of the last Changed, if there is one.
-    let taken = visual::taken_palette(cpu, texture.image);
+    let taken = visual::taken_palette(cpu, &texture);
     let colors = match taken {
         _ if !anew => texture.palette.0.clone(),
         Some(colors) if !mips => colors,
-        _ => match read_palette(cpu, texture.image) {
+        _ => match read_palette(cpu, &texture) {
             Some(colors) => colors,
             None => return 0,
         },
     };
-    let Some((size, [width, height], pixels)) = picture(cpu, texture.image, &colors) else {
+    let Some((size, [width, height], pixels)) = picture(cpu, &texture, &colors) else {
         return 0;
     };
     // The program can have changed the image's size.
@@ -682,7 +683,7 @@ fn texture_surface(cpu: &mut Cpu, view: &View, at: u32) -> u32 {
     // The call runs again after a missing page and writes the rest.
     let partly = cpu.bus.guest_faulted();
     if anew {
-        visual::take_palette(cpu, texture.image, &colors);
+        visual::take_palette(cpu, &texture, &colors);
     }
     scene::state(cpu, |s| {
         if let Some(t) = s.textures.get_mut(&at) {
@@ -696,10 +697,13 @@ fn texture_surface(cpu: &mut Cpu, view: &View, at: u32) -> u32 {
     interface
 }
 
-/// Give back the surface of a texture that goes.
+/// Give back the surfaces of a texture that goes: its own and the one it
+/// was made from.
 pub(super) fn forget(cpu: &mut Cpu, texture: &Texture) {
-    if ddraw::this(cpu, *texture.surface).is_some() {
-        ddraw::release(cpu, *texture.surface);
+    for at in [*texture.surface, *texture.given] {
+        if ddraw::this(cpu, at).is_some() {
+            ddraw::release(cpu, at);
+        }
     }
 }
 
@@ -733,9 +737,22 @@ fn rgb565(color: u32) -> u16 {
 /// The largest side of a texture on the card.
 const LARGEST: u32 = 256;
 
-/// The palette of a program's image, or an empty one for an image whose
+/// The surface that a texture was made from.
+fn given(cpu: &mut Cpu, texture: &Texture) -> Option<Surface> {
+    let (_, id) = ddraw::this(cpu, *texture.given)?;
+    ddraw::state(cpu).surface(id).cloned()
+}
+
+/// The palette of a texture's image or surface, or an empty one where the
 /// pixels are colors.
-pub(super) fn read_palette(cpu: &mut Cpu, at: u32) -> Option<Vec<u32>> {
+pub(super) fn read_palette(cpu: &mut Cpu, texture: &Texture) -> Option<Vec<u32>> {
+    if *texture.given != 0 {
+        let s = given(cpu, texture)?;
+        let (_, id) = ddraw::this(cpu, *texture.given)?;
+        let colors = visual::indexed(&s).then(|| palette_argb(cpu, id).to_vec());
+        return Some(colors.unwrap_or_default());
+    }
+    let at = texture.image;
     if !cpu.bus.guest_probe(at, visual::IMAGE_SIZE, false) {
         return None;
     }
@@ -758,27 +775,75 @@ pub(super) fn read_palette(cpu: &mut Cpu, at: u32) -> Option<Vec<u32>> {
 /// The size of a program's image, that of its texture, and the pixels.
 type Picture = ([u32; 2], [u32; 2], Vec<u16>);
 
-/// The program's image as 16-bit pixels, with sides that are a power of
-/// two.
-fn picture(cpu: &mut Cpu, at: u32, colors: &[u32]) -> Option<Picture> {
+/// A program's pixels: an image in its memory or a surface.
+struct Source {
+    size: [u32; 2],
+    /// Bytes a pixel.
+    bytes: u32,
+    pitch: u32,
+    /// The masks of red, green and blue, or None for a palette.
+    masks: Option<[u32; 3]>,
+    pixels: Pixels,
+}
+
+enum Pixels {
+    Memory(u32),
+    Surface(Box<Surface>),
+}
+
+impl Source {
+    fn read(&self, cpu: &mut Cpu, line: u32, row: &mut [u8]) {
+        let at = line * self.pitch;
+        match &self.pixels {
+            Pixels::Memory(buffer) => cpu.bus.guest_read_bytes(buffer + at, row),
+            Pixels::Surface(s) => surface::read_bytes(cpu, s, at, row),
+        }
+    }
+}
+
+/// The program's image. None where it isn't there.
+fn image(cpu: &mut Cpu, at: u32) -> Option<Source> {
     if !cpu.bus.guest_probe(at, visual::IMAGE_SIZE, false) {
         return None;
     }
     let mut word = |i: u32| cpu.bus.guest_read_32(at + 4 * i);
     let [w, h, depth, rgb, pitch, buffer] = [0, 1, 4, 5, 6, 7].map(&mut word);
-    let [red, green, blue] = [9, 10, 11].map(&mut word);
-    let bytes = match depth {
-        8 => 1,
-        16 => 2,
-        24 => 3,
-        32 => 4,
-        _ => return None,
-    };
-    if w == 0 || h == 0 || w > 4096 || h > 4096 || pitch < w * bytes {
+    let masks = [9, 10, 11].map(&mut word);
+    if w == 0 || h == 0 || w > 4096 || h > 4096 || !matches!(depth, 8 | 16 | 24 | 32) {
         return None;
     }
     let size = pitch.checked_mul(h)?;
     if !cpu.bus.guest_probe(buffer, size as usize, false) {
+        return None;
+    }
+    Some(Source {
+        size: [w, h],
+        bytes: depth / 8,
+        pitch,
+        masks: (rgb != 0).then_some(masks),
+        pixels: Pixels::Memory(buffer),
+    })
+}
+
+/// The pixels of a texture as 16-bit ones, with sides that are a power of
+/// two. A surface that isn't a texture's shows black.
+fn picture(cpu: &mut Cpu, texture: &Texture, colors: &[u32]) -> Option<Picture> {
+    let source = match given(cpu, texture) {
+        Some(s) if s.caps[0] & surface::DDSCAPS_TEXTURE == 0 => {
+            return Some(([s.width, s.height], [1, 1], vec![0]));
+        }
+        Some(s) => Source {
+            size: [s.width, s.height],
+            bytes: s.format.bits / 8,
+            pitch: s.pitch,
+            masks: (!visual::indexed(&s)).then_some([s.format.r, s.format.g, s.format.b]),
+            pixels: Pixels::Surface(Box::new(s)),
+        },
+        None => image(cpu, texture.image)?,
+    };
+    let [w, h] = source.size;
+    let bytes = source.bytes;
+    if !(1..=4).contains(&bytes) || source.pitch < w * bytes {
         return None;
     }
     let side = |n: u32| n.next_power_of_two().min(LARGEST);
@@ -793,18 +858,18 @@ fn picture(cpu: &mut Cpu, at: u32, colors: &[u32]) -> Option<Picture> {
     let mut pixels = Vec::with_capacity((width * height) as usize);
     let mut row = vec![0; (w * bytes) as usize];
     for y in 0..height {
-        cpu.bus
-            .guest_read_bytes(buffer + y * h / height * pitch, &mut row);
+        source.read(cpu, y * h / height, &mut row);
         for x in 0..width {
             let from = (x * w / width * bytes) as usize;
             let mut value = [0; 4];
             value[..bytes as usize].copy_from_slice(&row[from..from + bytes as usize]);
             let value = u32::from_le_bytes(value);
-            let color = if rgb == 0 {
-                colors.get(value as usize).copied().unwrap_or(0)
-            } else {
-                let [r, g, b] = [red, green, blue].map(|mask| channel(value, mask) as u32);
-                r << 16 | g << 8 | b
+            let color = match source.masks {
+                None => colors.get(value as usize).copied().unwrap_or(0),
+                Some(masks) => {
+                    let [r, g, b] = masks.map(|mask| channel(value, mask) as u32);
+                    r << 16 | g << 8 | b
+                }
             };
             pixels.push(rgb565(color));
         }

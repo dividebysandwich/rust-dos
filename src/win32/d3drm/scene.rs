@@ -19,6 +19,8 @@ use crate::win32::with_process;
 pub(in crate::win32) const SAVED: u16 = 217;
 /// Meshes, textures and what drawing them keeps are saved from here on.
 pub(super) const VISUALS_SAVED: u16 = 218;
+/// Textures made from a surface are saved from here on.
+pub(super) const SURFACES_SAVED: u16 = 219;
 
 type Matrix = [f32; 16];
 

@@ -5,8 +5,15 @@
 //! fixtures/probe-d3drm-meshes.
 
 use super::{BAD_TYPE, BAD_VALUE, Cpu, D3DRMERR_BADVALUE, E_OUTOFMEMORY, Guid, com, dll_index};
-use super::{frame, scene, scene::VISUALS_SAVED};
+use super::{
+    frame, scene,
+    scene::{SURFACES_SAVED, VISUALS_SAVED},
+};
 use crate::savestate::Since;
+use crate::win32::ddraw::{
+    self,
+    surface::{self, Surface},
+};
 use crate::win32::stubs;
 use crate::win32::task::{self, Next, Task};
 
@@ -79,8 +86,11 @@ pub(super) struct Mesh {
 
 #[derive(Clone, Debug, Default)]
 pub(super) struct Texture {
-    /// The program's D3DRMIMAGE.
+    /// The program's D3DRMIMAGE, or 0 for a texture from a surface.
     pub image: u32,
+    /// The interface of the program's surface that it was made from, of
+    /// which it holds a reference, or 0.
+    pub given: Since<SURFACES_SAVED, u32>,
     colors: u32,
     shades: u32,
     pub decal_size: [f32; 2],
@@ -122,6 +132,7 @@ crate::state_fields!(Group {
 crate::state_fields!(Mesh { groups });
 crate::state_fields!(Texture {
     image,
+    given,
     colors,
     shades,
     decal_size,
@@ -760,8 +771,8 @@ pub(super) fn set_vertices(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let words = read_words(cpu, from, 9 * count)?;
     with_mesh(cpu, this, |mesh| {
         let to = &mut mesh.groups[id as usize].vertices[first as usize..];
-        for (to, from) in to.iter_mut().zip(words.chunks_exact(9)) {
-            to.copy_from_slice(from);
+        for (to, from) in to.iter_mut().zip(words.as_chunks::<9>().0) {
+            *to = *from;
         }
     });
     Some(0)
@@ -874,8 +885,64 @@ pub(super) fn create_texture(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if bare || indexed && no_palette {
         return Some(BAD_VALUE);
     }
+    make_texture(cpu, args[0], root, out, image, 0)
+}
+
+/// CreateTextureFromSurface(surface, out). One with 8 bits needs its
+/// palette by now.
+pub(super) fn create_from_surface(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let Some(root) = super::root(cpu, args[0]) else {
+        return Some(D3DRMERR_BADVALUE);
+    };
+    let [_, given, out] = args[..] else {
+        return Some(D3DRMERR_BADVALUE);
+    };
+    if !com::write_out(cpu, out, 0) {
+        return Some(BAD_VALUE);
+    }
+    let usable = match ddraw::this(cpu, given) {
+        Some((_, id)) => ddraw::state(cpu)
+            .surface(id)
+            .is_some_and(|s| !indexed(s) || s.palette != 0),
+        None => false,
+    };
+    if !usable {
+        return Some(BAD_VALUE);
+    }
+    make_texture(cpu, args[0], root, out, 0, given)
+}
+
+/// Whether a surface has 8 bits a pixel that a palette gives colors.
+pub(super) fn indexed(s: &Surface) -> bool {
+    s.format.flags & surface::DDPF_PALETTEINDEXED8 != 0
+}
+
+/// Texture3's GetSurface(flags, out): the surface it was made from.
+pub(super) fn given_surface(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let Some(given) = with_texture(cpu, args[0], |t| *t.given) else {
+        return Some(D3DRMERR_BADVALUE);
+    };
+    if !com::write_out(cpu, args[2], given) {
+        return Some(BAD_VALUE);
+    }
+    if given == 0 {
+        return Some(super::NOT_FOUND);
+    }
+    ddraw::add_ref(cpu, given);
+    Some(0)
+}
+
+/// Make the texture of an image or of a surface.
+fn make_texture(
+    cpu: &mut Cpu,
+    maker: u32,
+    root: u32,
+    out: u32,
+    image: u32,
+    given: u32,
+) -> Option<u32> {
     // The version of the root that made it decides the interface.
-    let index = com::interface_of(cpu, dll_index(), args[0]).map_or(0, |(table, _)| match table {
+    let index = com::interface_of(cpu, dll_index(), maker).map_or(0, |(table, _)| match table {
         super::VT_D3DRM2 => 1,
         super::VT_D3DRM3 => 2,
         _ => 0,
@@ -891,6 +958,7 @@ pub(super) fn create_texture(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     };
     let texture = Texture {
         image,
+        given: Since(given),
         colors,
         shades,
         decal_size: [1.0; 2],
@@ -898,6 +966,9 @@ pub(super) fn create_texture(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         transparent_color: 0xff00_0000,
         ..Texture::default()
     };
+    if given != 0 {
+        ddraw::add_ref(cpu, given);
+    }
     scene::state(cpu, |s| s.textures.insert(base, texture));
     com::write_out(cpu, out, base + index * com::HEADER);
     Some(0)
@@ -927,20 +998,27 @@ pub(super) fn image(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     texture_value(cpu, args, |t| t.image)
 }
 
+impl Texture {
+    /// Whether both show the program's same image or surface.
+    fn shares(&self, other: &Texture) -> bool {
+        (self.image, *self.given) == (other.image, *other.given)
+    }
+}
+
 /// The palette that the textures of an image share: it was read at the
 /// last Changed or when a surface was made.
-pub(super) fn taken_palette(cpu: &mut Cpu, image: u32) -> Option<Vec<u32>> {
+pub(super) fn taken_palette(cpu: &mut Cpu, texture: &Texture) -> Option<Vec<u32>> {
     scene::state(cpu, |s| {
-        let mut of_image = s.textures.values().filter(|t| t.image == image);
+        let mut of_image = s.textures.values().filter(|t| t.shares(texture));
         of_image
             .find(|t| !t.taken.is_empty())
             .map(|t| t.taken.to_vec())
     })
 }
 
-pub(super) fn take_palette(cpu: &mut Cpu, image: u32, colors: &[u32]) {
+pub(super) fn take_palette(cpu: &mut Cpu, texture: &Texture, colors: &[u32]) {
     scene::state(cpu, |s| {
-        for t in s.textures.values_mut().filter(|t| t.image == image) {
+        for t in s.textures.values_mut().filter(|t| t.shares(texture)) {
             *t.taken = colors.to_vec();
         }
     });
@@ -951,15 +1029,15 @@ pub(super) fn take_palette(cpu: &mut Cpu, image: u32, colors: &[u32]) {
 /// Windows 98 SE.
 pub(super) fn changed(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if args[2] != 0
-        && let Some(image) = with_texture(cpu, args[0], |t| t.image)
+        && let Some(texture) = with_texture(cpu, args[0], |t| t.clone())
     {
-        let colors = super::render::read_palette(cpu, image);
+        let colors = super::render::read_palette(cpu, &texture);
         // A palette that the program can't read itself changes nothing.
         if !cpu.bus.take_access_violation() && cpu.bus.guest_faulted() {
             return None;
         }
         if let Some(colors) = colors {
-            take_palette(cpu, image, &colors);
+            take_palette(cpu, &texture, &colors);
         }
     }
     set_texture_value(cpu, args, |t| *t.stale |= args[1] != 0)

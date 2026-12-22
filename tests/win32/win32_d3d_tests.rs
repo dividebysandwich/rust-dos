@@ -6906,6 +6906,122 @@ fn a_retained_texture_takes_up_a_palette_when_windows_does() {
     assert_eq!(seen, expected, "{seen:X?}");
 }
 
+/// surf-win98se.txt in fixtures/probe-d3drm-surfaces: a texture made from a
+/// surface holds it, shows its new pixels after Changed, and outlives the
+/// program's own reference.
+#[test]
+fn a_retained_texture_shows_the_surface_it_was_made_from() {
+    const SCENE: u32 = 0x54;
+    const PORT: u32 = 0x58;
+    const MESH: u32 = 0x5c;
+    const LIGHT: u32 = 0x60;
+    const TEXTURE: u32 = 0x64;
+    const ID: u32 = 0x68;
+    const GIVEN: u32 = 0x6c;
+    const PALETTE: u32 = 0x70;
+    const NONE: u32 = 0x74;
+    const FACES: u32 = 0x700;
+    const VERTICES: u32 = 0x718;
+    const DESC8: u32 = 0x7b0;
+    const SEEN: u32 = 0xa00;
+    const COLORS: u32 = 0xb00;
+    const BAD_VALUE: u32 = 0x8876_0316;
+    let mut words = vec![0u32, 1, 2, 0, 2, 3];
+    for (x, y) in [(-1f32, 1f32), (1., 1.), (1., -1.), (-1., -1.)] {
+        words.extend([x, y, 10., 0., 0., -1., 0., 0.].map(f32::to_bits));
+        words.push(0);
+    }
+    let mut count = 0;
+    let (exe, base) = retained_program(|a, l, c| {
+        for (i, word) in words.iter().enumerate() {
+            a.mov(dword_ptr(l.at(FACES + 4 * i as u32)), *word)?;
+        }
+        // 2 by 2 pixels of 8 bits, a texture in system memory.
+        let caps = DDSCAPS_TEXTURE | DDSCAPS_SYSTEMMEMORY;
+        let desc = [(0, 108), (4, 0x1007), (8, 2), (12, 2), (72, 32), (76, 0x60), (84, 8)];
+        for (at, value) in desc.into_iter().chain([(104, caps)]) {
+            a.mov(dword_ptr(l.at(DESC8 + at)), value)?;
+        }
+        for (i, color) in [0u32, 0xff, 0xff00].into_iter().enumerate() {
+            a.mov(dword_ptr(l.at(COLORS + 4 * i as u32)), color)?;
+        }
+        a.mov(dword_ptr(l.at(LOCK_DESC)), 108)?;
+        c.com(a, l, ROOT2, 4, &[Arg::I(0), Arg::At(SCENE)])?;
+        let mut args = vec![Arg::Val(WRAPPER), Arg::Val(SCENE)];
+        args.extend([0, 0, 160, 80].map(Arg::I));
+        args.push(Arg::At(PORT));
+        c.com(a, l, ROOT2, 20, &args)?;
+        c.com(a, l, ROOT2, 5, &[Arg::At(MESH)])?;
+        let args = [Arg::I(4), Arg::I(2), Arg::I(3), Arg::At(FACES), Arg::At(ID)];
+        c.com(a, l, MESH, 14, &args)?;
+        let args = [Arg::I(0), Arg::I(0), Arg::I(4), Arg::At(VERTICES)];
+        c.com(a, l, MESH, 15, &args)?;
+        c.com(a, l, SCENE, 18, &[Arg::Val(MESH)])?;
+        let one = Arg::I(1f32.to_bits());
+        c.com(a, l, ROOT2, 12, &[Arg::I(0), one, one, one, Arg::At(LIGHT)])?;
+        c.com(a, l, SCENE, 12, &[Arg::Val(LIGHT)])?;
+        let args = [Arg::At(DESC8), Arg::At(GIVEN), Arg::I(0)];
+        c.com(a, l, DD, DD_CREATE_SURFACE, &args)?;
+        let args = [Arg::I(0x44), Arg::At(COLORS), Arg::At(PALETTE), Arg::I(0)];
+        c.com(a, l, DD, 5, &args)?;
+
+        // Every pixel of the surface gets the color `index`.
+        let fill = |a: &mut CodeAssembler, c: &mut Calls, index: u32| {
+            let args = [Arg::I(0), Arg::At(LOCK_DESC), Arg::I(1), Arg::I(0)];
+            c.com(a, l, GIVEN, SURF_LOCK, &args)?;
+            a.mov(ecx, dword_ptr(l.at(LOCK_DESC + 0x24)))?;
+            a.mov(edx, dword_ptr(l.at(LOCK_DESC + 0x10)))?;
+            a.mov(word_ptr(ecx), 0x101 * index)?;
+            a.mov(word_ptr(ecx + edx), 0x101 * index)?;
+            c.com(a, l, GIVEN, SURF_UNLOCK, &[Arg::I(0)])
+        };
+        let mut seen = SEEN;
+        let mut look = |a: &mut CodeAssembler, c: &mut Calls| {
+            c.com(a, l, PORT, 12, &[])?;
+            c.com(a, l, PORT, 13, &[Arg::Val(SCENE)])?;
+            let args = [Arg::I(0), Arg::At(LOCK_DESC), Arg::I(1), Arg::I(0)];
+            c.com(a, l, TARGET, SURF_LOCK, &args)?;
+            a.mov(ecx, dword_ptr(l.at(LOCK_DESC + 0x24)))?;
+            a.mov(edx, dword_ptr(l.at(LOCK_DESC + 0x10)))?;
+            a.imul_3(edx, edx, 40)?;
+            a.add(ecx, edx)?;
+            a.movzx(eax, word_ptr(ecx + 160))?;
+            a.mov(dword_ptr(l.at(seen)), eax)?;
+            seen += 4;
+            c.com(a, l, TARGET, SURF_UNLOCK, &[Arg::I(0)])
+        };
+        fill(a, c, 1)?;
+        // Without a surface, and without a palette.
+        c.com(a, l, ROOT2, 18, &[Arg::I(0), Arg::At(NONE)])?;
+        c.com(a, l, ROOT2, 18, &[Arg::Val(GIVEN), Arg::At(NONE)])?;
+        c.com(a, l, GIVEN, 31, &[Arg::Val(PALETTE)])?;
+        c.com(a, l, ROOT2, 18, &[Arg::Val(GIVEN), Arg::At(TEXTURE)])?;
+        c.com(a, l, MESH, 21, &[Arg::I(0), Arg::Val(TEXTURE)])?;
+        look(a, c)?;
+        fill(a, c, 2)?;
+        look(a, c)?;
+        c.com(a, l, TEXTURE, 14, &[Arg::I(1), Arg::I(0)])?;
+        look(a, c)?;
+        // The program gives its reference up. The texture keeps one, until
+        // it goes with the mesh's.
+        c.com(a, l, GIVEN, 1, &[])?;
+        c.com(a, l, GIVEN, 2, &[])?;
+        c.com(a, l, GIVEN, 2, &[])?;
+        look(a, c)?;
+        c.com(a, l, TEXTURE, 2, &[])?;
+        count = c.next;
+        Ok(())
+    });
+    let mut cpu = machine("retained_given_surface", exe);
+    run_until_done(&mut cpu, base);
+    let r = &results(&cpu, base, count)[10..];
+    // The calls whose results count, among those that succeed with 0.
+    let other: Vec<u32> = r.iter().copied().filter(|&r| r != 0).collect();
+    assert_eq!(other, [BAD_VALUE, BAD_VALUE, 3, 2, 1, 1], "{r:X?}");
+    let seen: Vec<u32> = (0..4).map(|i| peek(&cpu, base + SEEN + 4 * i)).collect();
+    assert_eq!(seen, [0xf800, 0xf800, 0x07e0, 0x07e0], "{seen:X?}");
+}
+
 /// The values are those of fixtures/probe-d3drm-meshes: a mesh keeps
 /// its vertices, its copy has its own, both hold their texture, and the
 /// functions for its end are called last to first.
