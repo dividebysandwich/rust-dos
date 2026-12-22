@@ -73,6 +73,10 @@ Curves are such chains of pixels, filled and drawn by the same rules:
   the whole ellipse, also at two points (`pie 26 10 8 20 6 26`), and one at
   the center draws nothing. Any thinner slice has a few pixels of the
   ellipse or none, never all of it.
+- `SetArcDirection(AD_CLOCKWISE)` gives the direction before, and the arcs
+  after it are the same as before it: Windows 98 SE draws them
+  counterclockwise.
+- `Polyline` has the pixels of `LineTo` along the same points.
 - How Windows picks the pixel at an end isn't worked out: it is within two
   of the one nearest to the end's direction, before it or after it. A pie's
   straight side moves with its end, so up to 60 of its pixels can differ on

@@ -462,4 +462,31 @@ roundrect 1 1 -6 5
 outline 0
 fill 0
 no region
+clockwise from 1
+arc 86 123 61 60 300 28
+outline 2 86,57 86,58
+arc 102 102 39 2 39 2
+outline 288 without
+arc 76 139 29 48 -105 -254
+outline 0
+arc 156 62 4 22 4 23
+outline 0
+arc 113 147 -280 125 1 80
+outline 365 without 1,80 1,81 1,82
+arc 72 80 72 44 72 41
+outline 3 72,42 72,43 72,44
+arc 165 87 123 6 121 5
+outline 2 122,6 123,6
+arc 88 156 52 107 161 498
+outline 1 64,148
+arc 135 147 52 98 -171 430
+outline 395 without 28,133
+arc 145 192 345 -353 119 22
+outline 476 without 118,22 119,23
+arc 172 106 103 1 93 33
+outline 404 without
+arc 149 157 36 146 36 146
+outline 431 without 36,145
+Polyline is LineTo
+Polyline is LineTo
 done

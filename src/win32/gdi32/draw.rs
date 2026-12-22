@@ -1270,21 +1270,20 @@ pub(super) fn round_rect_points(r: &Rect, ew: i32, eh: i32) -> Option<Vec<(i32, 
 
 /// The points of the arc of the ellipse in `r`, from its pixel in the
 /// direction of the first of `ends` from the center to the one in that of
-/// the second, counterclockwise or `clockwise`. Two ends in the same
-/// direction give the whole ellipse, and one at the center none of it
+/// the second, counterclockwise: Windows 98 SE keeps SetArcDirection's
+/// direction and draws no arc by it. Two ends in the same direction give
+/// the whole ellipse, and one at the center none of it
 /// (fixtures/probe-polygon-fill). An end is within two pixels of Windows
 /// 98 SE's, on either side of it, but for an ellipse 2 pixels wide or high,
 /// whose pixels are all in line with the center.
-fn arc_pixels(r: &Rect, ends: [(i32, i32); 2], clockwise: bool) -> Option<Vec<(i32, i32)>> {
+fn arc_pixels(r: &Rect, ends: [(i32, i32); 2]) -> Option<Vec<(i32, i32)>> {
     use std::f64::consts::{FRAC_PI_2, TAU};
     let mut oval = oval_points(r, r.width(), r.height())?;
     let center = pie_center(r);
     if r.width() < 2 || r.height() < 2 || ends.contains(&center) {
         return Some(Vec::new());
     }
-    if !clockwise {
-        oval.reverse();
-    }
+    oval.reverse();
     let off = |v: i32, c: i32| f64::from(v) - f64::from(c);
     let angle = |(x, y): (i32, i32)| off(y, center.1).atan2(off(x, center.0));
     let nearest = |end: (i32, i32)| {
@@ -1299,8 +1298,7 @@ fn arc_pixels(r: &Rect, ends: [(i32, i32); 2], clockwise: bool) -> Option<Vec<(i
     let n = oval.len();
     // The rounding to pixels can take the ends of a thin or a nearly whole
     // arc past each other, so the angle between them says which it is.
-    let turn = angle(ends[1]) - angle(ends[0]);
-    let turn = if clockwise { turn } else { -turn }.rem_euclid(TAU);
+    let turn = (angle(ends[0]) - angle(ends[1])).rem_euclid(TAU);
     let [(ax, ay), (bx, by)] = ends.map(|(x, y)| {
         let off = |v: i32, c: i32| i128::from(v) - i128::from(c);
         (off(x, center.0), off(y, center.1))
@@ -1353,14 +1351,14 @@ fn angle_of(r: &Rect, x: i32, y: i32) -> f64 {
 }
 
 /// The points of the arc of the ellipse in `r` from the angle `a0` to
-/// `a1`, counterclockwise, or clockwise with `clockwise`.
-fn arc_points(r: &Rect, a0: f64, a1: f64, clockwise: bool) -> Vec<(i32, i32)> {
+/// `a1`, counterclockwise.
+fn arc_points(r: &Rect, a0: f64, a1: f64) -> Vec<(i32, i32)> {
     let tau = std::f64::consts::TAU;
     let cx = (r.left + r.right - 1) as f64 / 2.0;
     let cy = (r.top + r.bottom - 1) as f64 / 2.0;
     let rx = (r.width() - 1).max(0) as f64 / 2.0;
     let ry = (r.height() - 1).max(0) as f64 / 2.0;
-    let mut sweep = if clockwise { a0 - a1 } else { a1 - a0 };
+    let mut sweep = a1 - a0;
     sweep = sweep.rem_euclid(tau);
     if sweep == 0.0 {
         sweep = tau;
@@ -1369,7 +1367,7 @@ fn arc_points(r: &Rect, a0: f64, a1: f64, clockwise: bool) -> Vec<(i32, i32)> {
     let mut out = Vec::with_capacity(n + 1);
     for i in 0..=n {
         let t = sweep * i as f64 / n as f64;
-        let a = if clockwise { a0 - t } else { a0 + t };
+        let a = a0 + t;
         let p = (
             (cx + rx * a.cos()).round() as i32,
             (cy - ry * a.sin()).round() as i32,
@@ -1435,11 +1433,10 @@ pub(super) fn arc_in(
     kind: ArcKind,
 ) -> Option<u32> {
     let [(x0, y0), (x1, y1)] = ends;
-    let clockwise = dc.attrs.arc_dir == 2;
-    let pixels = (!in_path(dc)).then(|| arc_pixels(&r, ends, clockwise));
+    let pixels = (!in_path(dc)).then(|| arc_pixels(&r, ends));
     let mut points = pixels.flatten().unwrap_or_else(|| {
         let (a0, a1) = (angle_of(&r, x0, y0), angle_of(&r, x1, y1));
-        arc_points(&r, a0, a1, clockwise)
+        arc_points(&r, a0, a1)
     });
     if points.is_empty() {
         return Some(TRUE);
@@ -1508,8 +1505,7 @@ pub(super) fn round_rect_in(
         return Some(TRUE);
     }
     let (ew, eh) = (ew.min(r.width()).max(1), eh.min(r.height()).max(1));
-    let quarter =
-        |cx: Rect, from: f64| arc_points(&cx, from, from + std::f64::consts::FRAC_PI_2, false);
+    let quarter = |cx: Rect, from: f64| arc_points(&cx, from, from + std::f64::consts::FRAC_PI_2);
     let mut points = Vec::new();
     points.extend(quarter(
         Rect::new(r.right - ew, r.top, r.right, r.top + eh),
@@ -4885,7 +4881,7 @@ mod line_and_polygon_tests {
                     "ellipse" if n[0] == 1 || n[1] == 1 => Vec::new(),
                     "ellipse" => oval_points(&r, n[0], n[1]).unwrap(),
                     "roundrect" => round_rect_points(&r, n[2], n[3]).unwrap(),
-                    _ => arc_pixels(&r, ends(), false).unwrap(),
+                    _ => arc_pixels(&r, ends()).unwrap(),
                 };
                 if shape == "pie" && !points.is_empty() {
                     points.push(pie_center(&r));
@@ -4974,11 +4970,15 @@ mod line_and_polygon_tests {
                 n = numbers.collect();
                 continue;
             }
+            // Arcs drawn "clockwise" follow, which are as the others.
+            if let "clockwise" | "Polyline" | "done" = words[0] {
+                continue;
+            }
             let r = || Rect::new(1, 1, 1 + n[0], 1 + n[1]);
             match (shape, words[0]) {
                 // One of a 2 by 20 ellipse draws nothing on Windows.
                 ("arc", "outline") if n[0] != 2 => {
-                    let points = arc_pixels(&r(), [(n[2], n[3]), (n[4], n[5])], false).unwrap();
+                    let points = arc_pixels(&r(), [(n[2], n[3]), (n[4], n[5])]).unwrap();
                     let mut want = pixels(&words[2..]);
                     if words.get(2) == Some(&"without") {
                         let whole = outline(&oval_points(&r(), n[0], n[1]).unwrap(), true);
@@ -4993,7 +4993,7 @@ mod line_and_polygon_tests {
                 // the shape.
                 ("pie" | "chord", _) if n[0] != 2 => {
                     let ends = [(n[2], n[3]), (n[4], n[5])];
-                    let mut points = arc_pixels(&r(), ends, false).unwrap();
+                    let mut points = arc_pixels(&r(), ends).unwrap();
                     if shape == "pie" && !points.is_empty() {
                         points.push(pie_center(&r()));
                     }
@@ -5034,7 +5034,7 @@ mod line_and_polygon_tests {
                 _ => {}
             }
         }
-        assert_eq!((arcs, slices), (42, 2 * 2 * 42));
+        assert_eq!((arcs, slices), (42 + 12, 2 * 2 * 42));
         assert!(corners > 60, "{corners}");
     }
 
