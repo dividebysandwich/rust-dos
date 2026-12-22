@@ -63,17 +63,35 @@ disabled and enabled again. Two more cases show a hidden popup with
 ShowWindow or with SetWindowPos(SWP_SHOWWINDOW). Its log names `main`,
 `own` (the popup), `box`, `other` and `none`.
 
+`owned.c` shows owned windows of a new second thread while the window
+in front isn't always their owner, as InstallShield 6's wizard opens its
+pages: each is owned by the setup's main window, while a disabled popup
+of the main thread is in front. The main thread has a window (`main`), a
+popup that `main` owns (`cover`) and an unowned window (`peer`), and
+brings one of them in front. The second thread then makes a window
+visible, shows or activates one, or opens a message box. The owner is
+`main`, `cover`, `peer` or a popup of the second thread's own that
+`main` owns (`mine`), and in one case the window in front or the owner is
+disabled. In the last cases the thread has ended a box owned by `main`
+first. The main thread hides `cover` afterwards, as the setup does, and
+the log says which window took Enter.
+
 ## What Windows 98 SE does
 
-`results-win98se-86box.txt`, `created-win98se-86box.txt` and
-`first-win98se-86box.txt` are the logs from Windows 98 SE in 86Box, on
-the standard machine of `docs/guest-probes.md`.
+`results-win98se-86box.txt`, `created-win98se-86box.txt`,
+`first-win98se-86box.txt` and `owned-win98se-86box.txt` are the logs
+from Windows 98 SE in 86Box, on the standard machine of
+`docs/guest-probes.md`.
 
 - **A box or window that the main window owns comes in front.** The
   box takes the foreground and Enter closes it, in every case with the
   main window in front, with or without SetForegroundWindow and the
   child process before it. An owned window takes the foreground
   whether it is made visible, activated or shown.
+- **So does every owned window and box of `owned.c`**, whichever of the
+  main thread's windows is in front, whoever owns the window, with the
+  owner or the window in front disabled, and after an earlier box. It
+  keeps the foreground when `cover` is hidden, and takes Enter.
 - **A new second thread's unowned window comes in front when it is
   made visible.** In every case of `created.c` the thread's window
   takes the foreground, whatever its style, whether the main thread
@@ -105,16 +123,25 @@ going to that window, and an owned window that SetActiveWindow
 activated did too. An unowned window made visible or shown took the
 foreground, before and after a box.
 
-`results-rust-dos-branch.txt`, `created-rust-dos-branch.txt` and
-`first-rust-dos-branch.txt` are from the built-in Windows with the
-owned windows' rule, and with the thread's unowned windows kept behind
-once it has ended a message box owned by a window of another thread of
-its process. They are Windows 98 SE's logs but for these cases:
+`owned-rust-dos-main.txt` is from rust-dos 407b0836c, where an owned
+window came in front only when its owner was the window in front. In
+the other cases of `owned.c` the window in front kept the foreground
+and Enter.
+
+`results-rust-dos-branch.txt`, `created-rust-dos-branch.txt`,
+`first-rust-dos-branch.txt` and `owned-rust-dos-branch.txt` are from the
+built-in Windows with the owned windows' rule, and with the thread's
+unowned windows kept behind once it has ended a message box owned by a
+window of another thread of its process. They are Windows 98 SE's logs
+but for these cases:
 
 - the box with another program in front stays behind that program,
   for which there is no evidence yet (#4524);
 - a box with no owner, as the thread's first window, stays behind the
   main window, where Windows 98 SE brings it in front (#4539);
+- in `owned.c`, after the box that the second thread's own popup owns,
+  `cover` is in front once the popup is gone, where Windows 98 SE has
+  `main` there;
 - in `created.c`, SPI_GETFOREGROUNDLOCKTIMEOUT gives 0, where Windows
   98 SE gives 15000 (#4542), and at the start no window is in front,
   where Windows 98 SE has a window of its shell there.
@@ -123,7 +150,8 @@ Build from this directory in an x86 Visual Studio tools prompt with
 `build.cmd`. Run them with `tools/guest_probe.py` as in
 `docs/guest-probes.md`: put the executable at `C:\PRB\MSGBOX.EXE`, run
 it, read `C:\PRB\MSGBOX.TXT` and wait for `done`, and the same with
-`CREATED.EXE` and `CREATED.TXT`, and `FIRST.EXE` and `FIRST.TXT`.
+`CREATED.EXE` and `CREATED.TXT`, `FIRST.EXE` and `FIRST.TXT`, and
+`OWNED.EXE` and `OWNED.TXT`.
 
 ```
 python tools/guest_probe.py --kind windows --image w98se.img \
