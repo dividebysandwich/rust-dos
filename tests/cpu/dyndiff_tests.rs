@@ -101,6 +101,89 @@ fn a_protected_mode_program_with_timer_interrupts_runs_in_lockstep() {
     report(&b.cpu);
 }
 
+/// With paging on, a loop reads two pages 4 MB apart, which share a slot of
+/// the TLB, so each read evicts the other's translation. After each read of
+/// the first page the loop maps it to the other of two pages of RAM, without
+/// a flush: only an evicted translation lets the next read see that.
+#[test]
+fn pages_that_evict_each_other_from_the_tlb_run_in_lockstep() {
+    fix_time();
+    let mut a = Rig::new();
+    let mut b = Rig::new();
+    b.cpu.core = second_core();
+    let (dir, low, high) = (0x80000u32, 0x81000u32, 0x82000u32);
+    let page = 0x55u32;
+    for rig in [&mut a, &mut b] {
+        rig.write32(dir, low | 3);
+        rig.write32(dir + 4, high | 3);
+        for i in 0..1024u32 {
+            rig.write32(low + 4 * i, (i << 12) | 3);
+            rig.write32(high + 4 * i, (i << 12) | 3);
+        }
+        rig.write32(low + 4 * page, 0x60003);
+        rig.write32(0x60010, 1);
+        rig.write32(0x61010, 0x100);
+        rig.load(
+            CODE,
+            &asm32(CODE, |a| {
+                a.mov(eax, dir)?;
+                a.mov(cr3, eax)?;
+                a.mov(eax, cr0)?;
+                a.or(eax, 0x8000_0000u32)?;
+                a.mov(cr0, eax)?;
+                a.jmp(CODE as u64 + 0x100)
+            }),
+        );
+        rig.load(
+            CODE + 0x100,
+            &asm32(CODE + 0x100, |a| {
+                a.xor(edx, edx)?;
+                a.mov(ecx, 1000u32)?;
+                a.mov(ebx, page << 12)?;
+                let mut top = a.create_label();
+                a.set_label(&mut top)?;
+                a.add(edx, dword_ptr(ebx + 0x10))?;
+                a.xor(dword_ptr(low + 4 * page), 0x1000)?;
+                a.add(esi, dword_ptr(ebx + 0x40_0010))?;
+                a.dec(ecx)?;
+                a.jnz(top)?;
+                a.hlt()
+            }),
+        );
+        rig.enter_pm();
+    }
+    dyndiff::lockstep_with(&mut a.cpu, &mut b.cpu, 100, 997, true, |_, _| {}).unwrap();
+    assert_eq!(a.cpu.ecx(), 0, "the loop ran to the end");
+    assert_eq!(
+        a.cpu.edx(),
+        500 * 0x101,
+        "every other read came from the other page"
+    );
+    report(&b.cpu);
+}
+
+/// The comparison sees a translation that only one of the machines has.
+#[test]
+fn lockstep_reports_a_translation_only_one_machine_has() {
+    let machine = |read: bool| {
+        let mut rig = Rig::new();
+        // (Accessed already, so that the read changes only the TLB.)
+        rig.write32(0x80000, 0x81003 | 0x20);
+        rig.write32(0x81000, 0x3 | 0x20);
+        rig.cpu.cr3 = 0x80000;
+        rig.cpu.cr0 |= 0x8000_0000;
+        if read {
+            rig.cpu.lin_to_phys(0, false, false).unwrap();
+        }
+        rig
+    };
+    let (a, b, c) = (machine(false), machine(true), machine(true));
+    assert_eq!(dyndiff::memory_difference(&a.cpu, &b.cpu), None);
+    let found = dyndiff::tlb_difference(&a.cpu, &b.cpu).expect("a difference");
+    assert!(found.starts_with("TLB slot 0 "), "{found}");
+    assert_eq!(dyndiff::tlb_difference(&b.cpu, &c.cpu), None);
+}
+
 /// Check that the second machine ran translated code when it should have,
 /// and show the recompiler's counts.
 fn report(cpu: &Cpu) {

@@ -1,10 +1,11 @@
 //! Lockstep comparison of two machines: the same program runs on both in
 //! batches of emulated time, and after every batch everything a program
 //! can see or change must be equal: the registers, the system registers,
-//! the instruction count, RAM and video memory. (Not the code generations:
-//! the recompiler's code writes pages no code runs from without bumping
-//! theirs, see `Bus::page_kind`.) With
-//! one machine on the interpreter and the other on the dynamic recompiler,
+//! the instruction count, RAM, video memory and the TLB, whose old
+//! translations a program that changes its page tables without a flush can
+//! see. (Not the code generations: the recompiler's code writes pages no
+//! code runs from without bumping theirs, see `Bus::page_kind`.) With one
+//! machine on the interpreter and the other on the dynamic recompiler,
 //! this checks that the recompiler is exact.
 
 #![allow(dead_code)]
@@ -95,6 +96,15 @@ pub fn memory_difference(a: &Cpu, b: &Cpu) -> Option<String> {
         .or_else(|| first("debug console", &p.debug_console, &q.debug_console))
 }
 
+/// Where the machines' TLBs differ first, if they do.
+pub fn tlb_difference(a: &Cpu, b: &Cpu) -> Option<String> {
+    (0..).map_while(|slot| Some((slot, a.tlb.slot_contents(slot)?, b.tlb.slot_contents(slot)?))).find(|(_, x, y)| x != y).map(
+        |(slot, x, y)| {
+            format!("TLB slot {:X} (read and write tag, page; the recompiler's tags, delta): {:X?} vs {:X?}", slot, x, y)
+        },
+    )
+}
+
 /// Stops a batch before a HLT (which in a batch would wait for the next
 /// timer event and go on).
 pub struct StopAtHlt;
@@ -151,7 +161,7 @@ pub fn lockstep_with(
 ) -> Result<Run, String> {
     let start = State::of(a);
     let other = State::of(b);
-    let memory = memory_difference(a, b);
+    let memory = memory_difference(a, b).or_else(|| tlb_difference(a, b));
     if start != other || memory.is_some() {
         let memory = memory.map_or(String::new(), |m| format!("\n  {}", m));
         return Err(format!("the machines differ before they start:\n{}{}", start.diff(&other), memory));
@@ -167,7 +177,7 @@ pub fn lockstep_with(
         let rb = batch(b, len, stop_at_hlt);
         run.b_time += started.elapsed();
         let (sa, sb) = (State::of(a), State::of(b));
-        let memory = memory_difference(a, b);
+        let memory = memory_difference(a, b).or_else(|| tlb_difference(a, b));
         if ra != rb || sa != sb || memory.is_some() {
             let memory = memory.map_or(String::new(), |m| format!("\n  {}", m));
             return Err(format!(
