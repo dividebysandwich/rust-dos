@@ -509,7 +509,7 @@ fn subtract_rect(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 
 /// The 16-bit RECT at the linear address `at`.
 fn read_rect(cpu: &mut Cpu, at: u32) -> Rect {
-    let mut word = |i| cpu.bus.guest_read_16(at + 2 * i) as i16 as i32;
+    let mut word = |i: u32| cpu.bus.guest_read_16(at + 2 * i) as i16 as i32;
     Rect::new(word(0), word(1), word(2), word(3))
 }
 
