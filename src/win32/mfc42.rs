@@ -366,7 +366,8 @@ static APIS: &[Api] = &[
     api("CWnd_CheckRadioButton", 1783, 3, check_radio),
     api("CWnd_IsDlgButtonChecked", 4055, 1, button_checked),
     api("DialogMap", 0, 0, dialog_map),
-    api("DialogExchange", 0, 1, dialog_exchange),
+    // CWnd::DoDataExchange, which CDialog doesn't override.
+    api("DialogExchange", 2502, 1, dialog_exchange),
     api("CCommandLineInfo_ParseParam", 5220, 3, parse_param),
     // CWnd::GetMessageMap. The name is from before it had its ordinal.
     api("DialogParentMap", 3402, 0, dialog_parent_map),
@@ -1073,6 +1074,7 @@ fn init_window(cpu: &mut Cpu, this: u32) {
         (23, "CWnd_Create"),
         (24, "CWnd_DestroyWindow"),
         (32, "CWnd_OnCommand"),
+        (35, "DialogExchange"),
         (43, "CWnd_PostNcDestroy"),
         (44, "CWnd_OnChildNotify"),
     ] {
@@ -4213,12 +4215,10 @@ pub fn step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
             t.set(7, get(cpu, tib));
             put(cpu, t.scratch, t.var(2));
             put(cpu, t.scratch + 4, obj);
+            super::set_last_error(cpu, 0);
             member(cpu, obj, 35, &[t.scratch], 1)
         }
-        (EXCHANGE, 1) if t.var(ONLY_EXCHANGE) != 0 => {
-            super::set_last_error(cpu, 0);
-            Next::Done(1)
-        }
+        (EXCHANGE, 1) if t.var(ONLY_EXCHANGE) != 0 => Next::Done(1),
         (EXCHANGE, 1) if t.var(2) != 0 => {
             let window = finish_modal(cpu, obj, 1);
             Next::call(user32::address_of(cpu, "EndDialog"), &[window, 1], 2)

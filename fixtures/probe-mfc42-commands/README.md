@@ -17,13 +17,15 @@ with CWnd objects whose maps and overrides write what runs. It extends
   procedure returned. WM_PARENTNOTIFY is offered only for WM_CREATE and
   WM_DESTROY.
 - **CListBox::VKeyToItem (6366) and CharToItem (1771)** give the list's
-  own procedure the message that its parent is handling, which answers
-  -1. Outside a message they return 0.
+  own procedure the message that its parent is handling, whatever their
+  arguments are, and return its result. With USER32's list box the Down
+  key then moves the selection. Outside a message the procedure gets a
+  message of zeros.
 - **WM_MEASUREITEM** finds the control by MEASUREITEMSTRUCT's CtlID,
   whatever wParam says. With one ID on several windows, a descendant of
-  the first direct child with it wins, then that child, then the
-  descendants of the other children. Windows without an object don't
-  count, and a second direct child with the ID is never found.
+  the first direct child with it wins, then that child, then a descendant
+  of an earlier child. Windows without an object don't count, and a second
+  direct child with the ID is never found.
 - **ODT_MENU** keeps WM_DRAWITEM and WM_MEASUREITEM from the control.
   WM_DELETEITEM and WM_COMPAREITEM go by the window handle alone.
 - **ON_COMMAND_EX (signature 2)** gets the ID, and OnCmdMsg returns its
@@ -34,6 +36,9 @@ with CWnd objects whose maps and overrides write what runs. It extends
   the handler doesn't run and WM_COMMAND returns 1. Setting
   m_bContinueRouting makes OnCmdMsg return 0, and OnCmdMsg clears it. A
   control's command asks for no update.
+- **UpdateData (6334)** clears the last error, then calls DoDataExchange
+  (slot 35, stock 2502, which does nothing). It returns 1, or 0 after
+  CDataExchange::Fail (2737), and leaves the error that the exchange set.
 - **During UpdateData (6334)** a notification of the window's own controls
   is dropped: neither the control nor OnCmdMsg sees it, and WM_COMMAND
   returns 1. Menu commands and other windows' notifications run. During an

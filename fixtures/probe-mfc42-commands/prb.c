@@ -298,6 +298,22 @@ static void from_parent(void) {
 }
 /* A list box's stock key methods, and a control found by an ID that more
    than one window has. */
+static WNDPROC list_former;
+static LRESULT CALLBACK list_proc(HWND h, UINT msg, WPARAM w, LPARAM l) {
+  note("  list procedure %x %x %x", msg, w, l == p(control) ? 0xc : l);
+  return 5;
+}
+/* Calls the stock methods with arguments that the message doesn't have. */
+static int __fastcall other_vkey(DWORD *self, DWORD unused, UINT a, UINT b) {
+  int r = call(fn(6366), self, 2, 66, 9, 0, 0);
+  note("  VKeyToItem %d %d stock=%d", a, b, r);
+  return r;
+}
+static int __fastcall other_char(DWORD *self, DWORD unused, UINT a, UINT b) {
+  int r = call(fn(1771), self, 2, 66, 9, 0, 0);
+  note("  CharToItem %d %d stock=%d", a, b, r);
+  return r;
+}
 static void keys(void) {
   DWORD own44 = childvt[44], old52 = childvt[52], old53 = childvt[53];
   int i;
@@ -317,6 +333,18 @@ static void keys(void) {
     send_to("from the parent", top, i ? WM_CHARTOITEM : WM_VKEYTOITEM,
             MAKELONG(65, 3), p(control));
   }
+  /* The same over a procedure that answers 5. */
+  list_former = (WNDPROC)child[11];
+  child[11] = p(list_proc);
+  note("outside a message");
+  for (i = 0; i < 2; i++)
+    note("stock %d=%d", i, call(fn(i ? 1771 : 6366), child, 2, 65, 3, 0, 0));
+  childvt[52] = p(other_vkey);
+  childvt[53] = p(other_char);
+  for (i = 0; i < 2; i++)
+    send_to("other arguments", top, i ? WM_CHARTOITEM : WM_VKEYTOITEM,
+            MAKELONG(65, 3), p(control));
+  child[11] = p(list_former);
   childvt[44] = own44;
   childvt[52] = old52;
   childvt[53] = old53;
@@ -369,6 +397,61 @@ static void same_ids(void) {
   DestroyWindow(outer);
   DestroyWindow(h[1]);
   DestroyWindow(h[3]);
+}
+/* Keys in a list box of USER32's whose object has the stock methods. */
+static void real_list(void) {
+  static DWORD list[64], listvt[64];
+  static char *items[] = {"alpha", "beta", "gamma"};
+  HWND h = CreateWindowA("LISTBOX", "",
+                         WS_CHILD | WS_VISIBLE | LBS_WANTKEYBOARDINPUT |
+                             LBS_NOTIFY, 0, 0, 90, 90, top, (HMENU)710, app,
+                         NULL);
+  int i;
+  note("== list box");
+  for (i = 0; i < 3; i++) SendMessageA(h, LB_ADDSTRING, 0, p(items[i]));
+  SendMessageA(h, LB_SETCURSEL, 0, 0);
+  call(fn(567), list, 0, 0, 0, 0, 0);
+  for (i = 0; i < 48; i++) listvt[i] = ((DWORD *)list[0])[i];
+  listvt[44] = fn(4401);
+  listvt[52] = fn(6366);
+  listvt[53] = fn(1771);
+  list[0] = p(listvt);
+  call(fn(6242), list, 1, p(h), 0, 0, 0);
+  SendMessageA(h, WM_KEYDOWN, VK_DOWN, 1);
+  note("after Down=%d", SendMessageA(h, LB_GETCURSEL, 0, 0));
+  DestroyWindow(h);
+}
+/* UpdateData's result and last error. */
+static int failing;
+static void __fastcall maybe_fail(DWORD *self, DWORD unused, DWORD *dx) {
+  DWORD last = GetLastError();
+  note("  exchange save=%d window=%d last=%d", dx[0], dx[1] == p(self), last);
+  if (failing) call(fn(2737), dx, 0, 0, 0, 0, 0);
+  SetLastError(99);
+}
+static void updates(void) {
+  static DWORD plain[64], plainvt[64];
+  HWND h = CreateWindowA("STATIC", "", WS_CHILD, 0, 0, 9, 9, top, (HMENU)711,
+                         app, NULL);
+  int i, k;
+  note("== UpdateData");
+  call(fn(567), plain, 0, 0, 0, 0, 0);
+  call(fn(6242), plain, 1, p(h), 0, 0, 0);
+  note("slot 35 is stock=%d", ((DWORD *)plain[0])[35] == fn(2502));
+  result("DoDataExchange", call(fn(2502), plain, 1, 0, 0, 0, 0) & 0);
+  for (i = 0; i < 2; i++)
+    result("stock exchange", call(fn(6334), plain, 1, i, 0, 0, 0));
+  for (i = 0; i < 48; i++) plainvt[i] = ((DWORD *)plain[0])[i];
+  plainvt[35] = p(maybe_fail);
+  plain[0] = p(plainvt);
+  for (k = 0; k < 2; k++) {
+    failing = k;
+    for (i = 0; i < 2; i++)
+      result(k ? "failed exchange" : "own exchange",
+             call(fn(6334), plain, 1, i, 0, 0, 0));
+  }
+  note("window is there=%d", IsWindow(h) != 0);
+  DestroyWindow(h);
 }
 /* Messages that nothing takes, over a procedure that returns 5. */
 static LRESULT CALLBACK five_proc(HWND h, UINT msg, WPARAM w, LPARAM l) {
@@ -530,6 +613,8 @@ static BOOL __fastcall init(DWORD *self) {
   reflect();
   from_parent();
   keys();
+  real_list();
+  updates();
   same_ids();
   declined();
   continued();

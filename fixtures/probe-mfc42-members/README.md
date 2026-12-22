@@ -11,8 +11,8 @@ before the call, and checks that the stack stays balanced.
   - It takes the size's low word: 10005h is 5 and -1 is FFFFh.
   - It writes a NUL at the start, then sends the program's own window
     WM_GETTEXT, with a size of 0 too. A window procedure that answers
-    without a NUL gets none added, whatever it returns. WM_GETTEXT itself writes nothing with
-    a size of 0.
+    without a NUL gets none added, whether it returns 0 or 1. WM_GETTEXT
+    itself writes nothing with a size of 0.
   - For a window that is gone it writes a NUL, unless the size is 0.
 - InternalGetWindowText fails with ERROR_CALL_NOT_IMPLEMENTED and leaves
   the buffer alone.

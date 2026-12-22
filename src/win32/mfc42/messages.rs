@@ -188,15 +188,16 @@ pub(super) fn offered_child(msg: u32, wp: u32, lp: u32) -> u32 {
 }
 
 /// CListBox's VKeyToItem and CharToItem: the list's own procedure gets
-/// the message that its parent is handling.
+/// the message that its parent is handling, or outside one a message
+/// of zeros.
 pub(super) fn key_to_item(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
     let obj = cpu.ecx();
     let message =
         task::current_scratch(cpu, task::MFC42, |_, vars| vars.first() == Some(&ATTACHED));
-    let Some(at) = message else {
-        return Some(0);
+    let [msg, wp, lp] = match message {
+        Some(at) => [0, 4, 8].map(|i| get(cpu, at + i)),
+        None => [0; 3],
     };
-    let [msg, wp, lp] = [0, 4, 8].map(|i| get(cpu, at + i));
     let window = hwnd(cpu, obj);
     let old = get(cpu, obj.wrapping_add(44));
     if window == 0 || old == 0 {

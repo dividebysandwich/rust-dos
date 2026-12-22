@@ -180,6 +180,37 @@ result=-1
 list 1=1 res=0
 from the parent
 result=-1
+outside a message
+  list procedure 0 0 0
+stock 0=5
+  list procedure 0 0 0
+stock 1=5
+other arguments
+  list procedure 2e 30041 c
+  VKeyToItem 65 3 stock=5
+result=5
+other arguments
+  list procedure 2f 30041 c
+  CharToItem 65 3 stock=5
+result=5
+== list box
+  window OnCmdMsg id=2c6 code=1 extra=0
+  window OnCmdMsg=0
+after Down=1
+== UpdateData
+slot 35 is stock=1
+DoDataExchange=0 last=4242
+stock exchange=1 last=0
+stock exchange=1 last=0
+  exchange save=0 window=1 last=0
+own exchange=1 last=99
+  exchange save=1 window=1 last=0
+own exchange=1 last=99
+  exchange save=0 window=1 last=0
+failed exchange=0 last=4242
+  exchange save=1 window=1 last=0
+failed exchange=0 last=4242
+window is there=1
 == same IDs
 objects 0
 measure
