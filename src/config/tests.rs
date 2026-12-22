@@ -2572,7 +2572,7 @@ fn memsize_default_comes_from_the_cpu_and_the_card() {
     assert_eq!(memory("[emulator]\nmachine=svga_toadforce\ncpu=386\n").mb, 64);
     let windows = memory("[emulator]\nbuiltin_windows=true\n");
     assert_eq!((windows.mb, windows.derived), (64, true));
-    assert_eq!(windows.source, "the default for a 486 with builtin_windows=true");
+    assert_eq!(windows.source, "the default for a 486 with the built-in Windows on");
     for off in ["auto", "false"] {
         assert_eq!(memory(&format!("[emulator]\nbuiltin_windows={off}\n")).mb, 16, "{off}");
     }

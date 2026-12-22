@@ -333,8 +333,9 @@ While it says **(auto)**, the memory follows the processor and the
 display adapter: **16 MB** up to a Pentium, **32 MB** with a Pentium MMX,
 K6-2 or Pentium Pro, **64 MB** with a Pentium II, and **128 MB** with a
 Pentium III or with a ToadForce. With **Built-in Windows** on, or in a
-game profile with `windows=builtin`, it is **64 MB** at least. A size you
-set stays whatever they are; **Delete** goes back to the default.
+game profile with `windows=builtin`, it is **64 MB** at least, for DOS
+programs too. A size you set stays whatever they are; **Delete** goes back
+to the default.
 
 How much there can be depends on the processor, as with the motherboards
 of its day: up to **64 MB** with a 386, **128 MB** with a 486, **256 MB**

@@ -87,8 +87,8 @@ pub struct Settings {
     /// not exact (`Cpu::fpu_fast`).
     pub fpu_fast: bool,
     /// RAM in MB as `memsize` sets it, or None while it isn't set: the
-    /// machine then has what `default_memsize` gives its CPU and display
-    /// adapter. `memory_mb` is the size either way.
+    /// machine then has what `default_memsize` gives its CPU, its display
+    /// adapter and `win32`. `memory_mb` is the size either way.
     pub memsize: Option<usize>,
     /// Expanded memory (EMS).
     pub ems: bool,
@@ -580,8 +580,8 @@ pub fn default_memsize(cpu: CpuModel, machine: Adapter, win32: Win32Mode) -> usi
 
 impl Settings {
     /// The machine's RAM in MB: `memsize` where it is set, else
-    /// `default_memsize` of the CPU and the display adapter; no more than
-    /// the CPU takes.
+    /// `default_memsize` of the CPU, the display adapter and `win32`; no
+    /// more than the CPU takes.
     pub fn memory_mb(&self) -> usize {
         self.memsize
             .unwrap_or_else(|| default_memsize(self.cpu_model(), self.machine, self.win32))
@@ -599,7 +599,7 @@ impl Settings {
             None if default_memsize(self.cpu_model(), self.machine, Win32Mode::Auto)
                 < self.memory_mb() =>
             {
-                format!("the default for a {} with builtin_windows=true", cpu)
+                format!("the default for a {} with the built-in Windows on", cpu)
             }
             None => format!("the default for a {}", cpu),
         };

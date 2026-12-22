@@ -2118,21 +2118,23 @@ order.
   for it. With `builtin_windows=true`, or in a game profile with
   `windows=builtin`, it has 64 MB at least, which most Windows 98 games
   asked for. With `builtin_windows=auto` it doesn't, as the memory is
-  fixed before a Windows program is run. A `memsize` line sets the memory whatever the `cpu` and the
-  card are, below these sizes too, for a program that runs only with
-  less. The settings window shows `(auto)` beside a size that isn't
-  set, and saving keeps it out of the file, so it follows a later
-  change of `cpu` or `machine`. A file that an earlier version's
-  settings window saved with F2 has a `memsize` line (16, unless it was
-  changed), and that line sets the memory: delete it, or press Delete on
-  the memory's row and then F2, for the default. The log's `MB of
-  memory` line says which of the two the machine started with. Memory
-  above the first megabyte is extended memory for DOS extenders and XMS;
-  XMS 3.0's 32-bit functions and INT 15h E801h/E820h report all of it,
-  HIMEM's older calls and the CMOS at most 64 MB, as on a real machine.
-  Save states and rewind hold all of it, so they grow with it. Windows 95
-  with 512 MB may need its file cache limited (`MaxFileCache` in
-  SYSTEM.INI's `[vcache]`).
+  fixed before a Windows program is run. DOS programs have the 64 MB of
+  `builtin_windows=true` too: give one that fails with that much
+  `memsize=16` in its game profile. A `memsize` line sets the memory
+  whatever the `cpu` and the card are, below these sizes too, for a
+  program that runs only with less. The settings window shows `(auto)`
+  beside a size that isn't set, and saving keeps it out of the file, so
+  it follows a later change of `cpu`, `machine` or `builtin_windows`. A
+  file that an earlier version's settings window saved with F2 has a
+  `memsize` line (16, unless it was changed), and that line sets the
+  memory: delete it, or press Delete on the memory's row and then F2, for
+  the default. The log's `MB of memory` line says which of the two the
+  machine started with. Memory above the first megabyte is extended
+  memory for DOS extenders and XMS; XMS 3.0's 32-bit functions and INT
+  15h E801h/E820h report all of it, HIMEM's older calls and the CMOS at
+  most 64 MB, as on a real machine. Save states and rewind hold all of
+  it, so they grow with it. Windows 95 with 512 MB may need its file
+  cache limited (`MaxFileCache` in SYSTEM.INI's `[vcache]`).
 * `ems` gives programs expanded memory (LIM EMS 4.0, INT 67h), which
   many games of the early 1990s want: `true` (the default) or `false`.
   As with EMM386, 16 KB pages of extended memory show through a page
@@ -6216,7 +6218,7 @@ It reads no configuration file, and the machine has the default hardware.
 |---|---|
 | `-d, --dir DIR` | The folder that is drive C: (default: the current directory) |
 | `--cycles N` | Instructions per emulated millisecond (default 100000); the run doesn't wait for real time |
-| `--mem MB` | The machine's memory, 1 to 256 MB (default 16) |
+| `--mem MB` | The machine's memory, 1 to 256 MB (default 16, or 64 with `--builtin-windows`) |
 | `--screen` | Print the text screen at the end when nothing was printed through DOS, for programs that write to the screen's memory |
 | `--builtin-windows` | Have the built-in Windows on from the start, as `builtin_windows=true` does; without it, it starts for the first Windows program (`builtin_windows=auto`) |
 
