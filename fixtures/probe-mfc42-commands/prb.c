@@ -201,7 +201,13 @@ static void __fastcall DoDataExchange(DWORD *self, DWORD unused, DWORD *dx) {
   }
   note("  %s exchanged", who(self));
 }
+static int inits;
 static BOOL __fastcall OnInitDialog(DWORD *self) {
+  /* Default runs the dialog procedure again, which comes back here. */
+  if (inits++ == 0) {
+    DWORD r = call(fn(2379), self, 0, 0, 0, 0, 0);
+    note("  Default in OnInitDialog=%d calls=%d", r, inits);
+  }
   note("  %s OnInitDialog", who(self));
   set_text(self);
   call(fn(4710), self, 0, 0, 0, 0, 0);
@@ -472,6 +478,7 @@ static BOOL __fastcall offered_notify(DWORD *self, DWORD unused, UINT msg,
   if (accepts && res) *res = 77;
   return accepts;
 }
+static DWORD direct_dialog[64];
 static void offer_calls(void) {
   static UINT msgs[] = {WM_VSCROLL,     WM_CHARTOITEM, WM_CTLCOLORSTATIC,
                         WM_MEASUREITEM, WM_DELETEITEM, WM_COMPAREITEM,
@@ -506,9 +513,30 @@ static void offer_calls(void) {
     note("method %d", defaults[i]);
     note("=%d", call(fn(defaults[i]), inner_obj, i < 2 ? 0 : 2, 7, 8, 0, 0));
   }
+  for (accepts = 0; accepts < 2; accepts++) {
+    NMHDR h;
+    LRESULT res = 0;
+    h.hwndFrom = offered_window;
+    h.idFrom = 713;
+    h.code = 14;
+    note("accepts=%d call WM_NOTIFY", accepts);
+    note("=%d", call(fn(6374), inner_obj, 3, WM_NOTIFY, 713, p(&h), 0));
+    note("accepts=%d OnNotify", accepts);
+    note("=%d", call(fn(4837), inner_obj, 3, 713, p(&h), p(&res), 0));
+  }
+  accepts = 0;
+  for (i = 0; i < 3; i++) {
+    static UINT own[] = {WM_DESTROY, WM_SETFONT, WM_INITDIALOG};
+    note("call %x", own[i]);
+    note("=%d", call(fn(6374), inner_obj, 3, own[i], 7, 8, 0));
+    if (!i) continue;
+    note("a dialog's %x", own[i]);
+    note("=%d", call(fn(6374), direct_dialog, 3, own[i], 0, 8, 0));
+  }
 }
 /* An object that only has the handle, over a class procedure that
    returns 5. */
+static HWND dialog_window;
 static void attached(void) {
   static DWORD bare[64];
   WNDCLASSA wc;
@@ -520,11 +548,15 @@ static void attached(void) {
   wc.lpszClassName = "Bare";
   RegisterClassA(&wc);
   w = CreateWindowA("Bare", "", WS_POPUP, 0, 0, 9, 9, NULL, NULL, app, NULL);
+  /* The class procedure doesn't keep a text. */
+  DefWindowProcA(w, WM_SETTEXT, 0, (LPARAM)"abc");
   call(fn(567), bare, 0, 0, 0, 0, 0);
   call(fn(1651), bare, 1, p(w), 0, 0, 0);
   note("window=%d", w != 0);
   note("WM_USER+60=%d", call(fn(6374), bare, 3, WM_USER + 60, 7, 0, 0));
   note("WM_CHARTOITEM=%d", call(fn(6374), bare, 3, WM_CHARTOITEM, 7, 0, 0));
+  note("WM_GETTEXTLENGTH=%d",
+       call(fn(6374), bare, 3, WM_GETTEXTLENGTH, 0, 0, 0));
   note("Default=%d", call(fn(2379), bare, 0, 0, 0, 0, 0));
   call(fn(2463), bare, 0, 0, 0, 0, 0);
   if (w) DestroyWindow(w);
@@ -555,6 +587,11 @@ static void direct(void) {
   offeredvt[44] = p(offered_notify);
   offered[0] = p(offeredvt);
   call(fn(6242), offered, 1, p(offered_window), 0, 0, 0);
+  call(fn(324), direct_dialog, 2, 101, 0, 0, 0);
+  dialog_window = CreateWindowA("STATIC", "", WS_POPUP, 0, 0, 9, 9, NULL, NULL,
+                                app, NULL);
+  call(fn(6242), direct_dialog, 1, p(dialog_window), 0, 0, 0);
+  direct_dialog[11] = p(direct_proc);
   direct_calls();
   offer_calls();
   for (i = 0; i < 48; i++) outervt[i] = ((DWORD *)outer_obj[0])[i];
@@ -565,6 +602,8 @@ static void direct(void) {
   outer_obj[0] = inner_obj[0];
   call(fn(6320), offered, 0, 0, 0, 0, 0);
   attached();
+  call(fn(6320), direct_dialog, 0, 0, 0, 0, 0);
+  DestroyWindow(dialog_window);
   call(fn(6320), outer_obj, 0, 0, 0, 0, 0);
   call(fn(6320), inner_obj, 0, 0, 0, 0, 0);
   DestroyWindow(h[0]);

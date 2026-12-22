@@ -135,7 +135,7 @@ pub(super) fn unmapped(cpu: &mut Cpu, t: &Task, maps: &[u32]) -> Option<Next> {
             cpu.set_ecx(obj);
             Some(Next::call(target, &[], 3))
         }
-        WM_DESTROY => Some(member(cpu, obj, DEF_WINDOW_PROC, &message, 3)),
+        WM_DESTROY => Some(call_default(cpu, t, 3)),
         WM_SETFONT | WM_INITDIALOG => {
             // CDialog's own handlers, for a class that comes from it.
             let stock = dialog_map(cpu, &[]).unwrap_or(0);
@@ -156,9 +156,12 @@ pub(super) fn unmapped(cpu: &mut Cpu, t: &Task, maps: &[u32]) -> Option<Next> {
     }
 }
 
-/// The window's own procedure for the message of a WND_MSG task.
+/// Default in a handler of MFC's own: the message that the thread is
+/// handling, which differs from the task's only in a call that the
+/// program makes itself.
 pub(super) fn call_default(cpu: &mut Cpu, t: &Task, step: u16) -> Next {
-    member(cpu, t.var(1), DEF_WINDOW_PROC, &t.vars[2..5], step)
+    let message = messages::last_message(cpu);
+    member(cpu, t.var(1), DEF_WINDOW_PROC, &message, step)
 }
 
 /// CWnd::OnNcDestroy: Default, then the object loses its window.
@@ -528,7 +531,8 @@ pub(super) fn step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
         (ON_NOTIFY, 0) => {
             let from = get(cpu, t.var(3));
             let child = messages::wrapper(cpu, from);
-            let args = [WM_NOTIFY, t.var(2), t.var(3), t.var(4)];
+            let [msg, wp, lp] = messages::last_message(cpu);
+            let args = [msg, wp, lp, t.var(4)];
             match messages::notify_child(cpu, child, &args, 1) {
                 Some(next) => next,
                 None => notify(cpu, t),

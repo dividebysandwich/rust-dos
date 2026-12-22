@@ -3873,18 +3873,26 @@ const MODAL_DRAW: u32 = 57;
 const REFLECTED: u32 = 68;
 const WND_MSG: u32 = 90;
 
-/// The last variable of the ATTACHED task of WM_INITDIALOG: whether the
-/// dialog has no place yet, and then the message's result.
+/// The last variable of the ATTACHED task of WM_INITDIALOG: whether MFC
+/// may center the dialog, and then the message's result. The dialog's
+/// place comes before it.
 fn place(t: &mut Task) -> &mut u32 {
     t.vars.last_mut().unwrap()
 }
 
-/// Whether the dialog is a hidden top-level one at the origin.
-fn unplaced(cpu: &mut Cpu, obj: u32) -> bool {
+/// Where a dialog is that MFC may still center: a hidden one without an
+/// owner.
+fn unplaced(cpu: &mut Cpu, obj: u32) -> Option<[u32; 2]> {
     let window = hwnd(cpu, obj);
-    user32::user(cpu).window(window).is_some_and(|w| {
-        w.rect.left == 0 && w.rect.top == 0 && w.style & (WS_VISIBLE | WS_CHILD) == 0
-    })
+    let w = user32::user(cpu).window(window)?;
+    (w.style & (WS_VISIBLE | WS_CHILD) == 0 && w.owner == 0)
+        .then_some([w.rect.left as u32, w.rect.top as u32])
+}
+
+/// Whether the dialog is where it was as WM_INITDIALOG began.
+fn stayed(cpu: &mut Cpu, t: &Task) -> bool {
+    let at = t.vars.len() - 3;
+    unplaced(cpu, t.var(1)).is_some_and(|now| t.vars[at..].starts_with(&now))
 }
 
 fn center_dialog(cpu: &mut Cpu, obj: u32, step: u16) -> Option<Next> {
@@ -4215,8 +4223,9 @@ pub fn step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                 put(cpu, t.scratch + i * 4, t.var(i as usize + 2));
             }
             if t.var(2) == user32::message::WM_INITDIALOG {
-                let place = unplaced(cpu, obj);
-                t.vars.push(u32::from(place));
+                let at = unplaced(cpu, obj);
+                t.vars.extend(at.unwrap_or_default());
+                t.vars.push(u32::from(at.is_some()));
             }
             member(cpu, obj, 40, &[t.var(2), t.var(3), t.var(4)], 1)
         }
@@ -4224,14 +4233,13 @@ pub fn step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
             forget_node(cpu, WINDOWS, t.var(5));
             Next::Done(value)
         }
-        // The end of a dialog's WM_INITDIALOG. A dialog that still has no
-        // place goes to the center, before its first queued
-        // command.
+        // The end of a dialog's WM_INITDIALOG. A dialog that it didn't
+        // move can go to the center, before its first queued command.
         (ATTACHED, 1)
             if t.var(2) == user32::message::WM_INITDIALOG
                 && *place(t) != 0
                 && windows::asks_auto_center(cpu, obj)
-                && unplaced(cpu, obj) =>
+                && stayed(cpu, t) =>
         {
             *place(t) = value;
             member(cpu, obj, windows::CHECK_AUTO_CENTER, &[], 2)
@@ -4369,7 +4377,7 @@ pub fn step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
             // one from an older state.
             let later = messages::last_message(cpu)[0] == user32::message::WM_INITDIALOG
                 && windows::asks_auto_center(cpu, obj);
-            if t.var(2) == 0 || later || !unplaced(cpu, obj) {
+            if t.var(2) == 0 || later || unplaced(cpu, obj) != Some([0, 0]) {
                 return Next::Done(value);
             }
             t.set(3, value);
