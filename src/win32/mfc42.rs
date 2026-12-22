@@ -1027,8 +1027,8 @@ fn term_extension(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     Some(0)
 }
 
-/// The module state's m_bDLL, a byte. The startup code that a program
-/// has from MFC's import library clears it.
+/// The module state's m_bDLL, a byte. It starts as 1, and with 0 the end
+/// of the main window posts WM_QUIT (fixtures/probe-mfc42-window-slots).
 const IN_DLL: u32 = 20;
 fn module_state(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
     let s = state();
@@ -1380,13 +1380,11 @@ fn create_dialog(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         super::set_last_error(cpu, 0);
         return Some(0);
     }
-    let app = get(cpu, state() + 4);
-    let parent = if args[1] == 0 && app != 0 {
-        get(cpu, app.wrapping_add(32))
+    let owner = if args[1] == 0 {
+        windows::main_window(cpu)
     } else {
-        args[1]
+        hwnd(cpu, args[1])
     };
-    let owner = hwnd(cpu, parent);
     task::start(cpu, task::MFC42, vec![MODELESS, obj, module, name, owner, 1], 12)
 }
 
@@ -2902,8 +2900,8 @@ fn centered(cpu: &mut Cpu, window: u32, over: u32) -> [u32; 7] {
         let bounds = if shown { user.screen_rect(over) } else { work };
         (work, bounds, 0, 0)
     };
-    let x = bounds.left + (bounds.width() - rect.width()) / 2;
-    let y = bounds.top + (bounds.height() - rect.height()) / 2;
+    let x = bounds.left + bounds.width() / 2 - rect.width() / 2;
+    let y = bounds.top + bounds.height() / 2 - rect.height() / 2;
     let x = x.min(work.right - rect.width()).max(work.left) - left;
     let y = y.min(work.bottom - rect.height()).max(work.top) - top;
     let flags = SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE;
@@ -3988,6 +3986,15 @@ fn may_center(cpu: &mut Cpu, t: &Task) -> bool {
     user.window(owner).is_none_or(|o| o.style & WS_DISABLED != 0)
 }
 
+/// DoModal's end: the window that it disabled itself is enabled again.
+fn end_modal(cpu: &mut Cpu, t: &mut Task, result: u32) -> Next {
+    let Some(&top) = t.vars.get(4) else {
+        return Next::Done(result);
+    };
+    t.vars.push(result);
+    Next::call(user32::address_of(cpu, "EnableWindow"), &[top, 1], 3)
+}
+
 fn center_dialog(cpu: &mut Cpu, obj: u32, step: u16) -> Option<Next> {
     let window = hwnd(cpu, obj);
     user32::user(cpu).window(window)?;
@@ -4408,8 +4415,21 @@ pub fn step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                 Some((_, false)) => return Next::Done(u32::MAX),
                 None => return Next::Stop,
             };
-            let parent = get(cpu, obj.wrapping_add(84));
-            let owner = hwnd(cpu, parent);
+            // USER32 disables the owner. MFC also disables the window that
+            // owns the popup which became the owner.
+            let owner = match t.vars.get(3) {
+                Some(&owner) => owner,
+                None => {
+                    let parent = get(cpu, obj.wrapping_add(84));
+                    let [owner, top] = windows::modal_owner(cpu, parent);
+                    let enabled = |w: &user32::window::Window| w.style & WS_DISABLED == 0;
+                    if top != owner && user32::user(cpu).window(top).is_some_and(enabled) {
+                        t.vars.extend([owner, top]);
+                        return Next::call(user32::address_of(cpu, "EnableWindow"), &[top, 0], 0);
+                    }
+                    owner
+                }
+            };
             let flags = get(cpu, obj.wrapping_add(40));
             put(cpu, obj.wrapping_add(40), flags | CONTINUE_MODAL);
             put(cpu, obj.wrapping_add(48), u32::MAX);
@@ -4422,7 +4442,7 @@ pub fn step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
             )
         }
         (MODAL, 1) => {
-            let never_came = t.vars.len() == 3 && windows::end_creation(cpu, t.scratch + 4);
+            let never_came = t.vars.len() >= 3 && windows::end_creation(cpu, t.scratch + 4);
             let flags = get(cpu, obj.wrapping_add(40));
             // Its window didn't come, or went again before the loop. The
             // result is -1 either way.
@@ -4448,17 +4468,23 @@ pub fn step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
             {
                 return next;
             }
-            Next::Done(if failed { u32::MAX } else { value })
+            end_modal(cpu, t, if failed { u32::MAX } else { value })
+        }
+        (MODAL, 2) => {
+            super::set_last_error(cpu, 0);
+            end_modal(cpu, t, u32::MAX)
         }
         (MODAL, _) => {
             super::set_last_error(cpu, 0);
-            Next::Done(u32::MAX)
+            Next::Done(t.var(5))
         }
         (INIT, 0) => member(cpu, obj, 49, &[], 1),
         (INIT, 1) => {
             let flags = get(cpu, obj.wrapping_add(40));
             if flags & CONTINUE_MODAL != 0 && windows::is_modal(cpu, obj) {
                 put(cpu, obj.wrapping_add(40), flags | MODAL_LOOP);
+                let window = hwnd(cpu, obj);
+                user32::dialog::end_with_loop(cpu, window);
             }
             // The end of the message centers the dialog, or this does for
             // one from an older state.

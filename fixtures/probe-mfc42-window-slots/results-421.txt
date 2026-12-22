@@ -691,6 +691,8 @@ hwnd=1 flags=10
   dialog OnWndMsg 400 0=0 res=0
   dialog DefWindowProc 400
   dialog -> 409 hwnd=1
+  before: visible=0 owner enabled=0
+  after: visible=0 owner enabled=0 flags=8
   dialog OnWndMsg 409 2=1 res=0
   dialog ContinueModal=0
   dialog -> 2 hwnd=1
@@ -1330,4 +1332,256 @@ DoModal=2 last=0
   dialog PostNcDestroy hwnd=0
 DoModal=2 last=0
 quit=1
+== owners
+no main window
+active=1
+  dialog PreSubclassWindow hwnd=1
+  dialog OnSetFont font=1 hwnd=1
+  dialog PreInitDialog hwnd=1
+  owner is the active one, enabled 0 1 1 0
+  dialog CheckAutoCenter=1
+  dialog OnWndMsg 400 0=0 res=0
+  dialog DefWindowProc 400
+  dialog OnCmdMsg id=2 code=ffffffff extra=1
+  dialog OnCmdMsg id=2 code=0 extra=0
+  dialog EndModalLoop 2
+  dialog OnWndMsg 111 2=1 res=1
+  dialog PostNcDestroy hwnd=0
+DoModal=2 last=0
+enabled 1 1 1 active=0
+  dialog PreSubclassWindow hwnd=1
+  dialog OnSetFont font=1 hwnd=1
+  dialog PreInitDialog hwnd=1
+  owner is the active one, enabled 1 1 1 0
+  dialog OnWndMsg 400 0=0 res=0
+  dialog DefWindowProc 400
+Create=1 last=0
+  dialog PostNcDestroy hwnd=0
+a main window
+active=1
+  dialog PreSubclassWindow hwnd=1
+  dialog OnSetFont font=1 hwnd=1
+  dialog PreInitDialog hwnd=1
+  owner is the main one, enabled 1 0 1 0
+  dialog CheckAutoCenter=1
+  dialog OnWndMsg 400 0=0 res=0
+  dialog DefWindowProc 400
+  dialog OnCmdMsg id=2 code=ffffffff extra=1
+  dialog OnCmdMsg id=2 code=0 extra=0
+  dialog EndModalLoop 2
+  dialog OnWndMsg 111 2=1 res=1
+  dialog PostNcDestroy hwnd=0
+DoModal=2 last=0
+enabled 1 1 1 active=1
+  dialog PreSubclassWindow hwnd=1
+  dialog OnSetFont font=1 hwnd=1
+  dialog PreInitDialog hwnd=1
+  owner is the main one, enabled 1 1 1 0
+  dialog OnWndMsg 400 0=0 res=0
+  dialog DefWindowProc 400
+Create=1 last=0
+  dialog PostNcDestroy hwnd=0
+a child as main window
+active=1
+  dialog PreSubclassWindow hwnd=1
+  dialog OnSetFont font=1 hwnd=1
+  dialog PreInitDialog hwnd=1
+  owner is the main one, enabled 1 0 1 0
+  dialog CheckAutoCenter=1
+  dialog OnWndMsg 400 0=0 res=0
+  dialog DefWindowProc 400
+  dialog OnCmdMsg id=2 code=ffffffff extra=1
+  dialog OnCmdMsg id=2 code=0 extra=0
+  dialog EndModalLoop 2
+  dialog OnWndMsg 111 2=1 res=1
+  dialog PostNcDestroy hwnd=0
+DoModal=2 last=0
+enabled 1 1 1 active=1
+  dialog PreSubclassWindow hwnd=1
+  dialog OnSetFont font=1 hwnd=1
+  dialog PreInitDialog hwnd=1
+  owner is the main one, enabled 1 1 1 0
+  dialog OnWndMsg 400 0=0 res=0
+  dialog DefWindowProc 400
+Create=1 last=0
+  dialog PostNcDestroy hwnd=0
+the child as parent
+active=1
+  dialog PreSubclassWindow hwnd=1
+  dialog OnSetFont font=1 hwnd=1
+  dialog PreInitDialog hwnd=1
+  owner is the main one, enabled 1 0 1 0
+  dialog CheckAutoCenter=1
+  dialog OnWndMsg 400 0=0 res=0
+  dialog DefWindowProc 400
+  dialog OnCmdMsg id=2 code=ffffffff extra=1
+  dialog OnCmdMsg id=2 code=0 extra=0
+  dialog EndModalLoop 2
+  dialog OnWndMsg 111 2=1 res=1
+  dialog PostNcDestroy hwnd=0
+DoModal=2 last=0
+enabled 1 1 1 active=1
+  dialog PreSubclassWindow hwnd=1
+  dialog OnSetFont font=1 hwnd=1
+  dialog PreInitDialog hwnd=1
+  owner is the main one, enabled 1 1 1 0
+  dialog OnWndMsg 400 0=0 res=0
+  dialog DefWindowProc 400
+Create=1 last=0
+  dialog PostNcDestroy hwnd=0
+a popup of the main window was active
+active=1
+  dialog PreSubclassWindow hwnd=1
+  dialog OnSetFont font=1 hwnd=1
+  dialog PreInitDialog hwnd=1
+  owner is the main one's popup, enabled 1 0 1 0
+  dialog CheckAutoCenter=1
+  dialog OnWndMsg 400 0=0 res=0
+  dialog DefWindowProc 400
+  dialog OnCmdMsg id=2 code=ffffffff extra=1
+  dialog OnCmdMsg id=2 code=0 extra=0
+  dialog EndModalLoop 2
+  dialog OnWndMsg 111 2=1 res=1
+  dialog PostNcDestroy hwnd=0
+DoModal=2 last=0
+enabled 1 1 1 active=2
+  dialog PreSubclassWindow hwnd=1
+  dialog OnSetFont font=1 hwnd=1
+  dialog PreInitDialog hwnd=1
+  owner is the main one, enabled 1 1 1 1
+  dialog OnWndMsg 400 0=0 res=0
+  dialog DefWindowProc 400
+Create=1 last=0
+  dialog PostNcDestroy hwnd=0
+the main window active, none set
+active=0
+  dialog PreSubclassWindow hwnd=1
+  dialog OnSetFont font=1 hwnd=1
+  dialog PreInitDialog hwnd=1
+  owner is the main one, enabled 1 0 1 0
+  dialog CheckAutoCenter=1
+  dialog OnWndMsg 400 0=0 res=0
+  dialog DefWindowProc 400
+  dialog OnCmdMsg id=2 code=ffffffff extra=1
+  dialog OnCmdMsg id=2 code=0 extra=0
+  dialog EndModalLoop 2
+  dialog OnWndMsg 111 2=1 res=1
+  dialog PostNcDestroy hwnd=0
+DoModal=2 last=0
+enabled 1 1 1 active=1
+  dialog PreSubclassWindow hwnd=1
+  dialog OnSetFont font=1 hwnd=1
+  dialog PreInitDialog hwnd=1
+  owner is the main one, enabled 1 1 1 0
+  dialog OnWndMsg 400 0=0 res=0
+  dialog DefWindowProc 400
+Create=1 last=0
+  dialog PostNcDestroy hwnd=0
+a popup, and the main window as parent
+active=1
+  dialog PreSubclassWindow hwnd=1
+  dialog OnSetFont font=1 hwnd=1
+  dialog PreInitDialog hwnd=1
+  owner is the main one, enabled 1 0 1 1
+  dialog CheckAutoCenter=1
+  dialog OnWndMsg 400 0=0 res=0
+  dialog DefWindowProc 400
+  dialog OnCmdMsg id=2 code=ffffffff extra=1
+  dialog OnCmdMsg id=2 code=0 extra=0
+  dialog EndModalLoop 2
+  dialog OnWndMsg 111 2=1 res=1
+  dialog PostNcDestroy hwnd=0
+DoModal=2 last=0
+enabled 1 1 1 active=1
+  dialog PreSubclassWindow hwnd=1
+  dialog OnSetFont font=1 hwnd=1
+  dialog PreInitDialog hwnd=1
+  owner is the main one, enabled 1 1 1 1
+  dialog OnWndMsg 400 0=0 res=0
+  dialog DefWindowProc 400
+Create=1 last=0
+  dialog PostNcDestroy hwnd=0
+== EndModalLoop with an owner
+  dialog PreSubclassWindow hwnd=1
+  dialog OnSetFont font=1 hwnd=1
+  dialog PreInitDialog hwnd=1
+  owner is the main one, enabled 1 0 1 0
+  dialog CheckAutoCenter=1
+  dialog OnWndMsg 400 0=0 res=0
+  dialog DefWindowProc 400
+  before: visible=0 owner enabled=0
+  after: visible=0 owner enabled=0 flags=8
+  dialog OnWndMsg 409 2=1 res=0
+  dialog PostNcDestroy hwnd=0
+DoModal=6 last=0
+EndModalLoop in OnInitDialog
+  dialog PreSubclassWindow hwnd=1
+  dialog OnSetFont font=1 hwnd=1
+  dialog PreInitDialog hwnd=1
+  owner is the main one, enabled 1 0 1 0
+  owner is the main one, enabled 1 0 1 0
+  dialog CheckAutoCenter=1
+  dialog OnWndMsg 400 0=0 res=0
+  dialog DefWindowProc 400
+  dialog PostNcDestroy hwnd=0
+DoModal=6 last=0
+enabled=1 active=1
+== WM_QUIT and a modal dialog
+DoModal, WM_QUIT never
+  dialog PreSubclassWindow hwnd=1
+  dialog OnSetFont font=1 hwnd=1
+  dialog PreInitDialog hwnd=1
+  owner is the main one, enabled 1 0 1 0
+  dialog CheckAutoCenter=1
+  dialog OnWndMsg 400 0=0 res=0
+  dialog DefWindowProc 400
+  still there after a second
+  dialog PostNcDestroy hwnd=0
+DoModal=9 last=0
+quit=0 code=0 enabled=1 active=1
+DoModal, WM_QUIT before
+  dialog PreSubclassWindow hwnd=1
+  dialog OnSetFont font=1 hwnd=1
+  dialog PreInitDialog hwnd=1
+  owner is the main one, enabled 1 0 1 0
+  dialog CheckAutoCenter=1
+  dialog OnWndMsg 400 0=0 res=0
+  dialog DefWindowProc 400
+  dialog PostNcDestroy hwnd=0
+DoModal=-1 last=0
+quit=1 code=0 enabled=1 active=1
+DoModal, WM_QUIT during
+  dialog PreSubclassWindow hwnd=1
+  dialog OnSetFont font=1 hwnd=1
+  dialog PreInitDialog hwnd=1
+  owner is the main one, enabled 1 0 1 0
+  dialog CheckAutoCenter=1
+  dialog OnWndMsg 400 0=0 res=0
+  dialog DefWindowProc 400
+  quit
+  dialog PostNcDestroy hwnd=0
+DoModal=-1 last=0
+quit=1 code=0 enabled=1 active=1
+DialogBox, WM_QUIT never
+  still there after a second
+DialogBox=9 last=0
+quit=0 code=0 enabled=1 active=1
+DialogBox, WM_QUIT before
+DialogBox=1 last=0
+quit=1 code=3 enabled=0 active=0
+DialogBox, WM_QUIT during
+  quit
+DialogBox=1 last=0
+quit=1 code=4 enabled=0 active=0
+MessageBox, WM_QUIT never
+  still there after a second
+MessageBox=6 last=0
+quit=0 code=0 enabled=1 active=1
+MessageBox, WM_QUIT before
+MessageBox=7 last=0
+quit=1 code=3 enabled=0 active=0
+MessageBox, WM_QUIT during
+  quit
+MessageBox=7 last=0
+quit=1 code=4 enabled=0 active=0
 done

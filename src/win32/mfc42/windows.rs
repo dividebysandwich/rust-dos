@@ -25,9 +25,8 @@ const HOOKED: u32 = 96;
 const DEFAULT: u32 = 97;
 const TEARDOWN: u32 = 98;
 const END_DIALOG: u32 = 99;
-const LEAVE_LOOP: u32 = 100;
-const TOOL_HIT: u32 = 101;
-pub(super) const KINDS: std::ops::RangeInclusive<u32> = 91..=101;
+const TOOL_HIT: u32 = 100;
+pub(super) const KINDS: std::ops::RangeInclusive<u32> = 91..=100;
 
 const PRE_SUBCLASS: u32 = 22;
 const PRE_CREATE: u32 = 25;
@@ -256,7 +255,7 @@ pub(super) fn pending_create(cpu: &Cpu) -> Option<u32> {
     let at = |vars: &[u32], scratch: u32| match vars.first() {
         Some(&CREATE) => Some(scratch),
         // Tasks of older states have no record.
-        Some(&MODAL) if vars.len() == 3 => Some(scratch + 4),
+        Some(&MODAL) if vars.len() >= 3 => Some(scratch + 4),
         Some(&MODELESS) if vars.len() == 6 => Some(scratch),
         _ => None,
     };
@@ -437,7 +436,8 @@ pub(super) fn end_modal_loop(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     finish_modal(cpu, obj, args[0]);
     let ending = task::current_vars(cpu, task::MFC42, |v| v.starts_with(&[END_DIALOG, obj]));
     if ending.is_none() && is_modal(cpu, obj) {
-        return start(cpu, vec![LEAVE_LOOP, obj, args[0]], 0);
+        let window = hwnd(cpu, obj);
+        user32::dialog::leave_loop(cpu, window, args[0]);
     }
     Some(0)
 }
@@ -445,6 +445,39 @@ pub(super) fn end_modal_loop(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 pub(super) fn continue_modal(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
     let flags = get(cpu, cpu.ecx().wrapping_add(40));
     Some(flags & CONTINUE_MODAL)
+}
+
+/// The window of the thread's main object, or its active window if it has
+/// no such object.
+pub(super) fn main_window(cpu: &mut Cpu) -> u32 {
+    let thread = messages::thread_object(cpu);
+    let main = if thread == 0 {
+        0
+    } else {
+        get(cpu, thread.wrapping_add(32))
+    };
+    if main == 0 {
+        user32::input::active(cpu)
+    } else {
+        hwnd(cpu, main)
+    }
+}
+
+/// A modal dialog's owner, and the top-level window that DoModal disables
+/// too: those of its parent's window, or of the main window without one.
+/// Then the main window's last active popup owns the dialog.
+pub(super) fn modal_owner(cpu: &mut Cpu, parent: u32) -> [u32; 2] {
+    let given = hwnd(cpu, parent);
+    let mut top = if given == 0 { main_window(cpu) } else { given };
+    let user = user32::user(cpu);
+    while user.is_child_window(top) {
+        top = user.parent(top);
+    }
+    if given != 0 {
+        return [top, top];
+    }
+    let popup = user32::window::get_last_active_popup(cpu, &[top]);
+    [popup.unwrap_or(top), top]
 }
 
 /// CDialog::EndDialog(result).
@@ -459,7 +492,7 @@ pub(super) fn check_auto_center(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
     const DS_CENTER: u32 = 0x0800;
     const DS_CENTERMOUSE: u32 = 0x1000;
     const RT_DIALOG: u32 = 5;
-    let name = get(cpu, cpu.ecx().wrapping_add(64));
+    let name = get(cpu, cpu.ecx().wrapping_add(68));
     let Some((module, true)) = resource_lookup(cpu, &[name, RT_DIALOG]) else {
         return Some(1);
     };
@@ -596,7 +629,7 @@ pub(super) fn step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
             finish_modal(cpu, obj, t.var(2));
             close_dialog(cpu, t)
         }
-        (END_DIALOG, 1) | (LEAVE_LOOP, 0) => close_dialog(cpu, t),
+        (END_DIALOG, 1) => close_dialog(cpu, t),
         (TOOL_HIT, 0) => Next::call(
             user32::address_of(cpu, "SendMessageA"),
             &[t.var(3), WM_GETDLGCODE, 0, 0],

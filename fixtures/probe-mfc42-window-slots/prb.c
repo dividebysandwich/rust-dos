@@ -78,7 +78,10 @@ typedef struct {
 
 static DWORD made[64], madevt[64], late[64], latevt[64];
 static DWORD inner[64], innervt[64];
-static int nested, quits, rewrite, move, toggle;
+static int nested, quits, rewrite, move, toggle, still;
+static HWND known[4];
+static char *names[] = {"the active one", "the main one", "its child",
+                        "the main one's popup"};
 static DWORD ddx[64], ddxvt[64], *ddx_target;
 static char *who(DWORD *o) {
   return o == window ? "window" : o == child ? "child" : o == dlg || o == late ? "dialog" : o == made ? "made" : o == inner ? "inner"
@@ -183,6 +186,16 @@ static BOOL traced(UINT msg) {
 static DWORD __fastcall OnWndMsg(DWORD *self, DWORD unused, UINT msg, WPARAM w,
                                  LPARAM l, LRESULT *res) {
   DWORD r;
+  if (msg == WM_TIMER && w == 8) {
+    KillTimer((HWND)self[8], 8);
+    note("  quit");
+    PostQuitMessage(4);
+  }
+  if (msg == WM_TIMER && w == 7) {
+    note("  still there after a second");
+    KillTimer((HWND)self[8], 7);
+    call(fn(2648), self, 1, 9, 0, 0, 0);
+  }
   if (trace && traced(msg))
     note("  %s -> %x hwnd=%d", who(self), msg, self[8] != 0);
   r = call(fn(5163), self, 4, msg, w, l, p(res));
@@ -258,7 +271,12 @@ static void __fastcall on_nc_destroy(DWORD *self) {
 /* Ends the dialog's loop without EndDialog. */
 static LRESULT __fastcall on_end_loop(DWORD *self, DWORD unused, WPARAM w,
                                       LPARAM l) {
+  HWND owner = GetWindow((HWND)self[8], GW_OWNER);
+  note("  before: visible=%d owner enabled=%d", IsWindowVisible((HWND)self[8]) != 0,
+       IsWindowEnabled(owner) != 0);
   call(fn(2648), self, 1, 6, 0, 0, 0);
+  note("  after: visible=%d owner enabled=%d flags=%x",
+       IsWindowVisible((HWND)self[8]) != 0, IsWindowEnabled(owner) != 0, self[10]);
   return 0;
 }
 static void __fastcall reflect(DWORD *self, DWORD unused, NMHDR *h,
@@ -354,7 +372,29 @@ static void placed(DWORD *self) {
        !owner ? 0 : owner == top_window ? 1 : 2, IsIconic(owner) != 0,
        owner && !IsWindowVisible(owner));
 }
+/* The owner, and which of the known windows are enabled. */
+static void owned(DWORD *self) {
+  HWND owner = GetWindow((HWND)self[8], GW_OWNER);
+  int i;
+  for (i = 0; i < 4 && known[i] != owner; i++);
+  note("  owner is %s, enabled %d %d %d %d",
+       !owner ? "none" : i < 4 ? names[i] : "another",
+       IsWindowEnabled(known[0]) != 0, IsWindowEnabled(known[1]) != 0,
+       IsWindowEnabled(known[2]) != 0, IsWindowEnabled(known[3]) != 0);
+}
 static BOOL __fastcall OnInitDialog(DWORD *self) {
+  if (known[0]) {
+    owned(self);
+    if (still == 3) {
+      call(fn(2648), self, 1, 6, 0, 0, 0);
+      owned(self);
+    } else if (still) {
+      SetTimer((HWND)self[8], 7, 1000, NULL);
+      if (still == 2) SetTimer((HWND)self[8], 8, 300, NULL);
+    } else
+      PostMessageA((HWND)self[8], quits ? WM_USER + 9 : WM_COMMAND, 2, 0);
+    return TRUE;
+  }
   placed(self);
   if (move)
     SetWindowPos((HWND)self[8], NULL, move == 1 ? 30 : 0, move == 1 ? 30 : 0, 0,
@@ -406,9 +446,13 @@ static void super_is(DWORD *self, char *class_name) {
   note("  former procedure is %s's=%d", class_name,
        *(DWORD *)call(fn(3798), self, 0, 0, 0, 0, 0) == p(wc.lpfnWndProc));
 }
+static int quit_code;
 static BOOL quit_posted(void) {
   MSG m;
-  return PeekMessageA(&m, NULL, WM_QUIT, WM_QUIT, PM_REMOVE) != 0;
+  quit_code = 0;
+  if (!PeekMessageA(&m, NULL, WM_QUIT, WM_QUIT, PM_REMOVE)) return FALSE;
+  quit_code = m.wParam;
+  return TRUE;
 }
 /* Creations after the first ones, and the ends of windows. */
 static void again(DWORD *thread) {
@@ -653,6 +697,122 @@ static void more(DWORD *thread) {
   thread[8] = old;
   *dll = was;
 }
+/* A dialog of USER32's own, with the same timers. */
+static BOOL CALLBACK plain_dialog(HWND h, UINT msg, WPARAM w, LPARAM l) {
+  if (msg == WM_INITDIALOG) {
+    SetTimer(h, 7, 1000, NULL);
+    if (still == 2) SetTimer(h, 8, 300, NULL);
+    return TRUE;
+  }
+  if (msg != WM_TIMER) return FALSE;
+  KillTimer(h, w);
+  note(w == 8 ? "  quit" : "  still there after a second");
+  if (w == 8) PostQuitMessage(4);
+  else EndDialog(h, 9);
+  return TRUE;
+}
+/* The same for a message box. */
+static void CALLBACK box_timer(HWND h, UINT msg, UINT id, DWORD time) {
+  HWND box = FindWindowA("#32770", "Box");
+  KillTimer(NULL, id);
+  if (still == 2) {
+    still = 1;
+    SetTimer(NULL, 0, 700, box_timer);
+    note("  quit");
+    PostQuitMessage(4);
+  } else if (box) {
+    note("  still there after a second");
+    PostMessageA(box, WM_COMMAND, IDYES, 0);
+  }
+}
+/* The owner of a dialog whose parent is null or isn't a top-level window. */
+static void owners(DWORD *thread) {
+  static DWORD main_[64], kid[64];
+  DWORD old = thread[8];
+  HWND w, k, popup;
+  int i, left;
+  note("== owners");
+  dialog_map[1] = p(no_entries);
+  dlg[16] = dlg[17] = 101;
+  quits = 0;
+  w = CreateWindowA("STATIC", "Main", WS_POPUP | WS_VISIBLE, 50, 0, 300, 200,
+                    NULL, NULL, app, NULL);
+  k = CreateWindowA("STATIC", "Child", WS_CHILD | WS_VISIBLE, 0, 0, 50, 50, w,
+                    NULL, app, NULL);
+  call(fn(567), main_, 0, 0, 0, 0, 0);
+  call(fn(567), kid, 0, 0, 0, 0, 0);
+  call(fn(6242), main_, 1, p(w), 0, 0, 0);
+  call(fn(6242), kid, 1, p(k), 0, 0, 0);
+  known[0] = top_window;
+  known[1] = w;
+  known[2] = k;
+  for (i = 0; i < 7; i++) {
+    static char *cases[] = {"no main window", "a main window",
+                            "a child as main window", "the child as parent",
+                            "a popup of the main window was active",
+                            "the main window active, none set",
+                            "a popup, and the main window as parent"};
+    DWORD parent = i == 3 ? p(kid) : i == 6 ? p(main_) : 0;
+    note("%s", cases[i]);
+    popup = i != 4 && i != 6 ? NULL
+                           : CreateWindowA("STATIC", "Popup", WS_POPUP | WS_VISIBLE, 0, 0,
+                                   20, 20, w, NULL, app, NULL);
+    known[3] = popup;
+    if (popup) SetActiveWindow(popup);
+    SetActiveWindow(i == 5 ? w : top_window);
+    thread[8] = i == 0 || i == 3 || i == 5 ? 0 : i == 2 ? p(kid) : p(main_);
+    note("active=%d", GetActiveWindow() == top_window);
+    dlg[21] = parent;
+    result("DoModal", call(fn(2514), dlg, 0, 0, 0, 0, 0));
+    note("enabled %d %d %d active=%d", IsWindowEnabled(top_window) != 0,
+         IsWindowEnabled(w) != 0, IsWindowEnabled(k) != 0,
+         GetActiveWindow() == top_window ? 0 : GetActiveWindow() == w ? 1 : 2);
+    SetActiveWindow(i == 5 ? w : top_window);
+    result("Create", call(fn(2086), late, 2, 101, parent, 0, 0));
+    call(fn(2446), late, 0, 0, 0, 0, 0);
+    if (popup) DestroyWindow(popup);
+  }
+  note("== EndModalLoop with an owner");
+  quits = 1;
+  dialog_map[1] = p(loop_entries);
+  thread[8] = p(main_);
+  result("DoModal", call(fn(2514), dlg, 0, 0, 0, 0, 0));
+  quits = 0;
+  dialog_map[1] = p(no_entries);
+  note("EndModalLoop in OnInitDialog");
+  still = 3;
+  result("DoModal", call(fn(2514), dlg, 0, 0, 0, 0, 0));
+  note("enabled=%d active=%d", IsWindowEnabled(w) != 0, GetActiveWindow() == w);
+  EnableWindow(w, TRUE);
+  SetActiveWindow(w);
+  note("== WM_QUIT and a modal dialog");
+  still = 1;
+  for (i = 0; i < 9; i++) {
+    note("%s, WM_QUIT %s", i < 3 ? "DoModal" : i < 6 ? "DialogBox" : "MessageBox",
+         i % 3 == 0 ? "never" : i % 3 == 1 ? "before" : "during");
+    still = i % 3 == 2 ? 2 : 1;
+    if (i % 3 == 1) PostQuitMessage(3);
+    if (i < 3)
+      result("DoModal", call(fn(2514), dlg, 0, 0, 0, 0, 0));
+    else if (i >= 6) {
+      SetTimer(NULL, 0, still == 2 ? 300 : 1000, box_timer);
+      result("MessageBox", MessageBoxA(w, "Text", "Box",
+                                       MB_YESNOCANCEL | MB_DEFBUTTON2));
+    } else
+      result("DialogBox", DialogBoxParamA(app, MAKEINTRESOURCE(101), w, plain_dialog, 0));
+    left = quit_posted();
+    note("quit=%d code=%d enabled=%d active=%d", left, quit_code, IsWindowEnabled(w) != 0,
+         GetActiveWindow() == w);
+    EnableWindow(w, TRUE);
+    SetActiveWindow(w);
+  }
+  still = 0;
+  known[0] = NULL;
+  thread[8] = old;
+  call(fn(6320), main_, 0, 0, 0, 0, 0);
+  call(fn(6320), kid, 0, 0, 0, 0, 0);
+  DestroyWindow(w);
+}
 static BOOL __fastcall init(DWORD *self) {
   RECT rc, want;
   DWORD r, res;
@@ -885,6 +1045,7 @@ static BOOL __fastcall init(DWORD *self) {
   note("hwnd=%d flags=%x", dlg[8] != 0, dlg[10]);
   again(self);
   more(self);
+  owners(self);
   note("done");
   return FALSE;
 }

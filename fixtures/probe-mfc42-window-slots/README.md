@@ -25,14 +25,18 @@ overrides of a subclassed window, its child and a modal dialog.
   returned, a hidden dialog that WM_INITDIALOG didn't move asks
   CheckAutoCenter (1775), wherever it is, if it has no owner or the owner
   is then disabled. DoModal disables the owner, so a modal one asks and a
-  modeless one usually doesn't. That returns 1 only for a template at 0, 0
-  without DS_CENTER, DS_CENTERMOUSE or DS_ABSALIGN, and CenterWindow then
-  places the dialog. A modal dialog's end is EndModalLoop (2648),
-  ContinueModal (2055), then the window's own.
+  modeless one usually doesn't. That reads the template that Create got,
+  and returns 1 only for one at 0, 0 without DS_CENTER, DS_CENTERMOUSE or
+  DS_ABSALIGN, and CenterWindow then places the dialog. A modal dialog's
+  end is EndModalLoop (2648), ContinueModal (2055), then the window's own.
 - **CenterWindow (1768)** of a top-level window centers it over the
   argument, or without one over its owner, if that is visible and not
   minimized. Otherwise it uses the work area. The window stays inside the
   work area.
+- **A dialog's owner** without a parent is the thread's main window, or
+  its active window if m_pMainWnd is null. A child window stands for its
+  top-level one. DoModal then takes that window's last active popup as the
+  owner, and disables both. With a parent given, the popup doesn't matter.
 - **A dialog that doesn't come**, because its own or a control's class is
   missing or a hook refuses it, runs PostNcDestroy once. Create returns 0
   and DoModal -1, with m_nFlags' bit 10h still set. The object can be used
@@ -47,12 +51,18 @@ overrides of a subclassed window, its child and a modal dialog.
   former procedure. If the object is the thread's m_pMainWnd or
   m_pActiveWnd, that becomes 0, and the end of the main window posts
   WM_QUIT. In a DLL it doesn't: the module state's byte at 20, m_bDLL, is
-  1 until something clears it. The startup code of LEGO Island's
-  CONFIG.EXE and of Combat Flight Simulator writes this byte. A modal
-  dialog as the main window posts WM_QUIT too, and the next DoModal still
-  runs.
-- **EndModalLoop** alone ends DoModal, with its result. A modeless
-  dialog's EndDialog calls it as well.
+  1 at the start, and the probe clears it itself. (LEGO Island's
+  CONFIG.EXE and Combat Flight Simulator write this byte too, right after
+  a call of AfxGetModuleState, 1168: read in a disassembly of the two
+  files, so not in the results.) A modal dialog as the main window posts
+  WM_QUIT too.
+- **EndModalLoop** alone ends DoModal, with its result. Its owner stays
+  disabled until the loop ends, also for a call in OnInitDialog. A
+  modeless dialog's EndDialog calls it as well.
+- **WM_QUIT** ends DoModal with -1. The program's own loop still gets one,
+  with the code 0, and the owner is enabled again. USER32's DialogBox and
+  MessageBox end too, but keep the code and leave the owner disabled (see
+  also [probe-win16-modal-quit](../probe-win16-modal-quit/README.md)).
 - **PreTranslateMessage** of a modal dialog is asked for a message posted
   to it.
 - **OnNotify (4837, slot 33)** offers the thread's message to the control
@@ -124,8 +134,10 @@ The lines after the first are the same as in `results-win98se.txt`, but for:
 - The virtual ContinueModal isn't asked at the end of the modal loop,
   which is USER32's.
 - The opening dialogs get no message 400h (DM_GETDEFID, issue #4961).
-- A template without a FONT line gets no WM_SETFONT (template 107, issue
-  #4963).
+- A template without a FONT line gets no WM_SETFONT (templates 102, 103
+  and 107, issue #4963).
+- The work area has no taskbar, so a dialog in its center is 14 pixels
+  lower.
 - A modal dialog's PreTranslateMessage isn't asked, for the same reason
   (issue #4967, the line "PreTranslateMessage asked").
 - For IsDialogMessage with WM_USER+7, the button gets F7h (BM_SETIMAGE) on
@@ -138,3 +150,6 @@ The lines after the first are the same as in `results-win98se.txt`, but for:
   creation sets MFC's hook again, as the newest, so PreSubclassWindow
   runs, PostNcDestroy doesn't, and the last error is 0. The results are
   the same.
+
+The stock tables have nothing in the slots 1 to 4 (CObject's destructor
+and serialization), 29, 36 and 37.

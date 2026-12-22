@@ -156,6 +156,9 @@ const DF_TASK_ENABLED: u16 = 0x0004;
 /// The program's own EndDialog ended a message box: what a task-modal
 /// box disabled stays disabled.
 const DF_DIRECT: u16 = 0x0010;
+/// The end of the loop is the dialog's end: MFC leaves its modal loop
+/// without EndDialog, which the loop then calls itself.
+const DF_ENDS_WITH_LOOP: u16 = 0x0020;
 /// A message box: DefDlgProcA is its dialog procedure too.
 const DF_MSGBOX: u16 = 0x0100;
 /// The state was made.
@@ -1694,20 +1697,30 @@ fn modal_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
         }
         // WM_QUIT ends the loop and stays for the program's own, with its
         // code. The result is the ID of the default button, or 1
-        // (fixtures/probe-win16-modal-quit).
+        // (fixtures/probe-win16-modal-quit). MFC's result is -1, and the
+        // code 0 (fixtures/probe-mfc42-window-slots).
         210 => {
-            let code = cpu.bus.guest_read_32(msg + 8);
+            let mut code = cpu.bus.guest_read_32(msg + 8);
             let state = user(cpu);
-            if let Some(mut i) = info(state, hwnd)
-                && i.flags & DF_END == 0
-            {
-                i.result = i.result.max(1);
-                set_info(state, hwnd, &i);
+            if let Some(mut i) = info(state, hwnd) {
+                let mfc = i.flags & DF_ENDS_WITH_LOOP != 0;
+                if mfc {
+                    code = 0;
+                }
+                if i.flags & DF_END == 0 {
+                    i.result = if mfc { u32::MAX } else { i.result.max(1) };
+                    set_info(state, hwnd, &i);
+                }
             }
             super::message::post_quit_message(cpu, &[code]);
             goto(220)
         }
         220 => {
+            if let Some(i) = info(user(cpu), hwnd)
+                && i.flags & DF_ENDS_WITH_LOOP != 0
+            {
+                return call_api(cpu, "EndDialog", &[hwnd, i.result], 220);
+            }
             if t.var(C_MODE) & M_MSGBOX != 0 {
                 super::input::message_box_ended(cpu, t.var(C_OWNER));
             }
@@ -2690,7 +2703,7 @@ pub fn end_dialog(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     }
     let state = user(cpu);
     i.result = result;
-    i.flags |= DF_END;
+    i.flags = i.flags & !DF_ENDS_WITH_LOOP | DF_END;
     set_info(state, hwnd, &i);
     // The variable after the dialog is unused. The owner keeps its
     // place, so a state saved during an EndDialog goes on after a load;
@@ -2699,6 +2712,26 @@ pub fn end_dialog(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let mut vars = vec![K_END, hwnd, 0, owner, 0, list.len() as u32];
     vars.extend_from_slice(&list);
     task::start(cpu, TASK_DIALOG, vars, 0)
+}
+
+/// Let the end of the modal loop of `hwnd` end the dialog, for MFC.
+pub(in crate::win32) fn end_with_loop(cpu: &mut Cpu, hwnd: u32) {
+    let state = user(cpu);
+    if let Some(mut i) = info(state, hwnd) {
+        i.flags |= DF_ENDS_WITH_LOOP;
+        set_info(state, hwnd, &i);
+    }
+}
+
+/// Leave the modal loop of `hwnd` after the message it is at. The dialog
+/// stays as it is until then.
+pub(in crate::win32) fn leave_loop(cpu: &mut Cpu, hwnd: u32, result: u32) {
+    let state = user(cpu);
+    if let Some(mut i) = info(state, hwnd) {
+        i.result = result;
+        i.flags |= DF_END | DF_ENDS_WITH_LOOP;
+        set_info(state, hwnd, &i);
+    }
 }
 
 /// The procedure a message box exposes at DWL_DLGPROC. DefDlgProc
