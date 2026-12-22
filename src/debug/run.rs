@@ -200,6 +200,10 @@ impl DebugHub {
         self.stops_armed = self.temp_breakpoint.is_some()
             || !self.breakpoints.is_empty()
             || self.overrides.active();
+        // The hook may not see the machine go on from there.
+        if !self.stops_armed {
+            self.resumed.clear();
+        }
         self.tracing_now
             || self.step_budget.is_some()
             || self.stops_armed
@@ -293,10 +297,10 @@ impl DebugHub {
             self.enter_pause(PauseReason::ProgramStart);
             return true;
         }
-        if self.stops_armed && self.check_stops(cpu, phys_ip) {
+        let resumed = !self.resumed.is_empty() && self.goes_on(cpu);
+        if self.stops_armed && self.check_stops(cpu, phys_ip, resumed) {
             return true;
         }
-        self.skip_bp_once = false;
 
         if let Some(n) = self.step_budget {
             if n == 0 {
@@ -364,19 +368,20 @@ impl DebugHub {
     /// The stops the hook looks for while `stops_armed`: a call back's
     /// return, then an override, whose stop is the one a breakpoint at its
     /// entry would make, then the breakpoints and the run-to target.
-    /// Returns true if the machine stopped.
-    fn check_stops(&mut self, cpu: &Cpu, phys_ip: usize) -> bool {
+    /// With `resumed` the machine goes on from this instruction, and only
+    /// the return counts. Returns true if the machine stopped.
+    fn check_stops(&mut self, cpu: &Cpu, phys_ip: usize, resumed: bool) -> bool {
         if self.overrides.active() {
             if self.call_returned(cpu) {
                 self.enter_pause(PauseReason::CallReturn);
                 return true;
             }
-            if !self.skip_bp_once && self.override_fires(cpu, phys_ip) {
+            if !resumed && self.override_fires(cpu, phys_ip) {
                 self.enter_pause(PauseReason::Override);
                 return true;
             }
         }
-        if !self.skip_bp_once && (self.temp_breakpoint.is_some() || !self.breakpoints.is_empty()) {
+        if !resumed && (self.temp_breakpoint.is_some() || !self.breakpoints.is_empty()) {
             // The instruction's physical address, and where pages move
             // its linear one: a breakpoint on such a page is kept by that
             // (`Spot::Lin`), and hits wherever the page is by now.
@@ -959,8 +964,35 @@ impl DebugHub {
             self.paused = false;
             // A halted processor stopped at no instruction: whatever wakes
             // it goes to one that may have a breakpoint.
-            self.skip_bp_once = cpu.state != CpuState::Halted;
+            if cpu.state != CpuState::Halted {
+                self.stop_here(cpu);
+                self.resumed.push(Resumed::at(cpu));
+            }
         }
+    }
+
+    /// The machine resumes at CS:EIP to stop at a breakpoint there.
+    pub(super) fn stop_here(&mut self, cpu: &Cpu) {
+        let here = Resumed::at(cpu);
+        self.resumed.retain(|r| *r != here);
+    }
+
+    /// Whether the machine is about to run the instruction it resumed at.
+    /// An interrupt that came first runs its handler, whose breakpoints
+    /// count, and the handler's IRET comes back here.
+    #[cold]
+    fn goes_on(&mut self, cpu: &Cpu) -> bool {
+        let here = Resumed::at(cpu);
+        if let Some(i) = self.resumed.iter().rposition(|r| *r == here) {
+            self.resumed.truncate(i);
+            return true;
+        }
+        // A stack popped past the one an instruction was left with has no
+        // frame to come back to it by. (A handler that leaves its frame
+        // some other way costs one stop, if the machine comes to the
+        // instruction again with the same stack.)
+        self.resumed.retain(|r| r.ss != here.ss || r.esp >= here.esp);
+        false
     }
 
     /// Deterministic mode with a client: the machine waits for it before
@@ -984,6 +1016,29 @@ impl DebugHub {
             return true;
         }
         false
+    }
+}
+
+/// Where the machine resumed: its instruction and its stack, which tell a
+/// return to it from another pass of a loop or a nested call. (On a
+/// processor the resume flag does this: an interrupt saves it in its
+/// frame and clears it, and IRET brings it back.)
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) struct Resumed {
+    cs: u16,
+    eip: u32,
+    ss: u16,
+    esp: u32,
+}
+
+impl Resumed {
+    fn at(cpu: &Cpu) -> Resumed {
+        Resumed {
+            cs: cpu.cs(),
+            eip: cpu.eip(),
+            ss: cpu.ss(),
+            esp: cpu.esp(),
+        }
     }
 }
 

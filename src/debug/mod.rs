@@ -910,9 +910,11 @@ pub struct DebugHub {
     step_budget: Option<u64>,
     breakpoints: HashSet<Spot>,
     temp_breakpoint: Option<Spot>,
-    /// Skip the breakpoint check for the first instruction after resuming,
-    /// so continuing from a breakpoint doesn't immediately re-trigger it.
-    skip_bp_once: bool,
+    /// Where the machine resumed and hasn't run the instruction yet, the
+    /// last one last: it runs without a stop at its breakpoint, so that
+    /// going on from one doesn't stop there again. More than one when an
+    /// interrupt came first and the machine stopped in its handler.
+    resumed: Vec<run::Resumed>,
     /// Whether a breakpoint, the run-to target, an override or a call
     /// back is set, as `begin_batch` found them: the per-instruction hook
     /// looks for none of them otherwise. Only requests, which come between
@@ -1115,7 +1117,7 @@ impl DebugHub {
             step_budget: None,
             breakpoints: HashSet::new(),
             temp_breakpoint: None,
-            skip_bp_once: false,
+            resumed: Vec::new(),
             stops_armed: false,
             pause_hit: None,
             pause_by: None,

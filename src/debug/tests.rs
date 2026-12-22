@@ -1983,6 +1983,290 @@ fn a_step_from_a_halt_lets_a_reset_happen() {
     assert!(super::run::can_wake(&cpu));
 }
 
+/// NEST.COM, stopped at its first CALL, with ESP=0200h, EAX=5 and ECX=3:
+/// CALL 0120h, MOV [0142h],AX, JMP $. 0120h calls 0130h three times, adds
+/// 17 to AX and returns; 0130h counts in AX and [0140h].
+fn nested_calls(name: &str) -> (Box<Cpu>, DebugHub) {
+    let (mut cpu, mut hub) = machine(name);
+    let mut code = vec![
+        0x66, 0xBC, 0x00, 0x02, 0x00, 0x00, // 0100 mov esp, 200h
+        0x66, 0xB8, 0x05, 0x00, 0x00, 0x00, // 0106 mov eax, 5
+        0x66, 0xB9, 0x03, 0x00, 0x00, 0x00, // 010C mov ecx, 3
+        0xE8, 0x0B, 0x00, // 0112 call 0120
+        0xA3, 0x42, 0x01, // 0115 mov [0142], ax
+        0xEB, 0xFE, // 0118 jmp $
+    ];
+    code.resize(0x20, 0x90);
+    code.extend([0xE8, 0x0D, 0x00]); // 0120 call 0130
+    code.extend([0xE2, 0xFB]); // 0123 loop 0120
+    code.extend([0x05, 0x11, 0x00, 0xC3]); // 0125 add ax, 17; ret
+    code.resize(0x30, 0x90);
+    code.extend([0x40, 0xFF, 0x06, 0x40, 0x01, 0xC3]); // 0130 inc ax; inc word [0140]; ret
+    code.resize(0x40, 0x90);
+    code.extend([0x00, 0x00, 0x34, 0x12]); // 0140
+    code.resize(0x100, 0);
+    std::fs::write(
+        crate::test_dir::path(&format!("debug-{name}")).join("NEST.COM"),
+        code,
+    )
+    .unwrap();
+    let run = Cmd::Run {
+        command: "NEST.COM".into(),
+        stop_at_entry: true,
+        queue: false,
+    };
+    stopped_by(&mut cpu, &mut hub, run, "program_start");
+    stopped_by(&mut cpu, &mut hub, Cmd::Step { count: 3 }, "step");
+    assert_eq!(nested_state(&cpu), (0x112, 5, 0x200, 3, 0, 0x1234));
+    (cpu, hub)
+}
+
+/// IP, EAX, ESP, ECX and the words at 0140h and 0142h.
+fn nested_state(cpu: &Cpu) -> (u16, u32, u32, u32, u16, u16) {
+    let word = |at: usize| {
+        let at = ((cpu.cs() as usize) << 4) + at;
+        u16::from_le_bytes([cpu.bus.peek_8(at), cpu.bus.peek_8(at + 1)])
+    };
+    (cpu.ip(), cpu.eax(), cpu.esp(), cpu.ecx(), word(0x140), word(0x142))
+}
+
+/// The word `at` bytes up the stack.
+fn stacked(cpu: &Cpu, at: usize) -> u16 {
+    let at = ((cpu.ss() as usize) << 4) + cpu.sp() as usize + at;
+    u16::from_le_bytes([cpu.bus.peek_8(at), cpu.bus.peek_8(at + 1)])
+}
+
+#[test]
+fn a_step_over_nested_calls_stops_where_single_steps_do() {
+    // The return, before the write of 0142h that follows it.
+    let returned = (0x115, 25, 0x200, 0, 3, 0x1234);
+    let stored = (0x118, 25, 0x200, 0, 3, 25);
+    let (mut cpu, mut hub) = nested_calls("nest-into");
+    let step = || Cmd::Step { count: 1 };
+    stopped_by(&mut cpu, &mut hub, step(), "step");
+    assert_eq!(nested_state(&cpu), (0x120, 5, 0x1FE, 3, 0, 0x1234));
+    assert_eq!(stacked(&cpu, 0), 0x115);
+    stopped_by(&mut cpu, &mut hub, step(), "step");
+    assert_eq!(nested_state(&cpu), (0x130, 5, 0x1FC, 3, 0, 0x1234));
+    assert_eq!((stacked(&cpu, 0), stacked(&cpu, 2)), (0x123, 0x115));
+    for _ in 0..16 {
+        assert_ne!(cpu.ip(), 0x115);
+        stopped_by(&mut cpu, &mut hub, step(), "step");
+    }
+    assert_eq!(nested_state(&cpu), returned);
+    stopped_by(&mut cpu, &mut hub, step(), "step");
+    assert_eq!(nested_state(&cpu), stored);
+
+    let (mut cpu, mut hub) = nested_calls("nest-over");
+    let stop = stopped_by(&mut cpu, &mut hub, Cmd::StepOver, "breakpoint");
+    assert!(
+        stop["target"].is_string() && stop.get("breakpoint").is_none(),
+        "{}",
+        stop
+    );
+    assert_eq!(nested_state(&cpu), returned);
+    stopped_by(&mut cpu, &mut hub, step(), "step");
+    assert_eq!(nested_state(&cpu), stored);
+}
+
+#[test]
+fn a_breakpoint_in_a_nested_call_ends_the_step_over_it() {
+    let (mut cpu, mut hub) = nested_calls("nest-stop");
+    let addr = format!("{:04X}:0131", cpu.cs());
+    let listed = ask(
+        &mut cpu,
+        &mut hub,
+        Cmd::AddBreakpoint { addr, once: true },
+        0,
+    )
+    .unwrap();
+    assert_eq!(listed["once"].as_array().map(Vec::len), Some(1));
+    let stop = stopped_by(&mut cpu, &mut hub, Cmd::StepOver, "breakpoint");
+    assert!(
+        stop["breakpoint"].is_string() && stop.get("target").is_none(),
+        "{}",
+        stop
+    );
+    assert_eq!(nested_state(&cpu), (0x131, 6, 0x1FC, 3, 0, 0x1234));
+    assert_eq!((stacked(&cpu, 0), stacked(&cpu, 2)), (0x123, 0x115));
+    // The return address the step waited for stops nothing after it.
+    ask(
+        &mut cpu,
+        &mut hub,
+        Cmd::Resume {
+            until: None,
+            until_ms: None,
+        },
+        0,
+    )
+    .unwrap();
+    run(&mut cpu, &mut hub, 5);
+    assert!(!hub.paused);
+    assert_eq!(nested_state(&cpu), (0x118, 25, 0x200, 0, 3, 25));
+}
+
+#[test]
+fn a_breakpoint_where_a_step_ends_is_reported() {
+    for over in [true, false] {
+        let (mut cpu, mut hub) = nested_calls(if over {
+            "nest-both-over"
+        } else {
+            "nest-both-into"
+        });
+        let at = if over { 0x115 } else { 0x120 };
+        let addr = format!("{:04X}:{at:04X}", cpu.cs());
+        ask(
+            &mut cpu,
+            &mut hub,
+            Cmd::AddBreakpoint { addr, once: false },
+            0,
+        )
+        .unwrap();
+        let step = if over {
+            Cmd::StepOver
+        } else {
+            Cmd::Step { count: 1 }
+        };
+        let stop = stopped_by(&mut cpu, &mut hub, step, "breakpoint");
+        assert_eq!(cpu.ip(), at);
+        // The step's own target and the breakpoint, both.
+        assert!(stop["breakpoint"].is_string(), "{}", stop);
+        assert_eq!(stop["target"].is_string(), over, "{}", stop);
+        let left = ask(&mut cpu, &mut hub, Cmd::ListBreakpoints, 0).unwrap();
+        assert_eq!(
+            left["breakpoints"].as_array().map(Vec::len),
+            Some(1),
+            "{}",
+            left
+        );
+    }
+}
+
+/// IRQ.COM, stopped at its entry: STI, NOP, NOP, INC BX, JMP 0103h, and
+/// at 0110h an IRQ 0 handler: PUSH AX, MOV AL,20h, OUT 20h,AL, POP AX,
+/// IRET. The handler's address.
+fn irq_program(name: &str) -> (Box<Cpu>, DebugHub, String) {
+    let (mut cpu, mut hub) = machine(name);
+    let dir = crate::test_dir::path(&format!("debug-{name}"));
+    let mut code = vec![0xFB, 0x90, 0x90, 0x43, 0xEB, 0xFD];
+    code.resize(0x10, 0x90);
+    code.extend([0x50, 0xB0, 0x20, 0xE6, 0x20, 0x58, 0xCF]);
+    std::fs::write(dir.join("IRQ.COM"), code).unwrap();
+    let run = Cmd::Run {
+        command: "IRQ.COM".into(),
+        stop_at_entry: true,
+        queue: false,
+    };
+    stopped_by(&mut cpu, &mut hub, run, "program_start");
+    let cs = cpu.cs();
+    // Room above the stack, which a COM program starts at the segment's end.
+    cpu.set_sp(0xFF00);
+    cpu.bus.write_16(0x20, 0x0110);
+    cpu.bus.write_16(0x22, cs);
+    (cpu, hub, format!("{cs:04X}"))
+}
+
+/// Raise IRQ 0, as a device does while the machine is stopped.
+fn raise_irq0(cpu: &mut Cpu) {
+    cpu.bus.pic.raise(0);
+    cpu.bus.refresh_irq();
+}
+
+#[test]
+fn an_irq_during_a_stop_runs_its_handler_and_then_the_instruction_once() {
+    let (mut cpu, mut hub, cs) = irq_program("pause-irq");
+    let go = || Cmd::Resume {
+        until: None,
+        until_ms: None,
+    };
+    for addr in ["0103", "0110"] {
+        let addr = format!("{cs}:{addr}");
+        ask(
+            &mut cpu,
+            &mut hub,
+            Cmd::AddBreakpoint { addr, once: false },
+            0,
+        )
+        .unwrap();
+    }
+    stopped_by(&mut cpu, &mut hub, go(), "breakpoint");
+    assert_eq!(cpu.ip(), 0x103);
+    let (bx, sp) = (cpu.bx(), cpu.sp());
+    raise_irq0(&mut cpu);
+    // The handler's own breakpoint counts.
+    stopped_by(&mut cpu, &mut hub, go(), "breakpoint");
+    assert_eq!((cpu.ip(), cpu.sp(), cpu.bx()), (0x110, sp - 6, bx));
+    // Back from it, the INC BX the machine first went on from runs without
+    // another stop. The next one is the loop's next pass.
+    stopped_by(&mut cpu, &mut hub, go(), "breakpoint");
+    assert_eq!((cpu.ip(), cpu.sp(), cpu.bx()), (0x103, sp, bx + 1));
+    assert!(hub.resumed.is_empty());
+    // Without an interrupt every pass stops.
+    stopped_by(&mut cpu, &mut hub, go(), "breakpoint");
+    assert_eq!((cpu.ip(), cpu.bx()), (0x103, bx + 2));
+}
+
+#[test]
+fn an_override_continued_past_with_an_irq_waiting_stops_once() {
+    let (mut cpu, mut hub, cs) = irq_program("pause-irq-override");
+    let arm = Cmd::AddOverride {
+        addr: format!("{cs}:0103"),
+        ret: crate::debug::overrides::Ret::Near,
+        pop: 0,
+        code: None,
+        name: None,
+    };
+    ask(&mut cpu, &mut hub, arm, 0).unwrap();
+    let go = || Cmd::Resume {
+        until: None,
+        until_ms: None,
+    };
+    stopped_by(&mut cpu, &mut hub, go(), "override");
+    let bx = cpu.bx();
+    raise_irq0(&mut cpu);
+    stopped_by(&mut cpu, &mut hub, go(), "override");
+    assert_eq!(
+        (cpu.ip(), cpu.bx()),
+        (0x103, bx + 1),
+        "the next pass's stop"
+    );
+}
+
+#[test]
+fn a_resume_a_handler_never_returns_to_is_forgotten() {
+    let (mut cpu, mut hub, cs) = irq_program("pause-irq-left");
+    let addr = format!("{cs}:0103");
+    ask(
+        &mut cpu,
+        &mut hub,
+        Cmd::AddBreakpoint { addr, once: false },
+        0,
+    )
+    .unwrap();
+    let go = || Cmd::Resume {
+        until: None,
+        until_ms: None,
+    };
+    stopped_by(&mut cpu, &mut hub, go(), "breakpoint");
+    // In place of the IRET: ADD SP,8; PUSH AX; JMP 0103h. It leaves its
+    // frame, and comes to INC BX with the stack as it was.
+    let base = (cpu.cs() as usize) << 4;
+    for (i, byte) in [0x83, 0xC4, 0x08, 0x50, 0xE9, 0xE6, 0xFF]
+        .iter()
+        .enumerate()
+    {
+        cpu.bus.write_8(base + 0x116 + i, *byte);
+    }
+    let (bx, sp) = (cpu.bx(), cpu.sp());
+    raise_irq0(&mut cpu);
+    stopped_by(&mut cpu, &mut hub, go(), "breakpoint");
+    assert_eq!(
+        (cpu.ip(), cpu.sp(), cpu.bx()),
+        (0x103, sp, bx),
+        "a new visit stops"
+    );
+}
+
 #[test]
 fn a_stop_after_a_load_of_ss_leaves_its_interrupt_shadow() {
     let (mut cpu, mut hub) = machine("ss-shadow");
