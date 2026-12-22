@@ -160,7 +160,7 @@ pub const GWL_USERDATA: i32 = -21;
 /// GetWindow's relations.
 const GW_HWNDFIRST: u32 = 0;
 const GW_HWNDLAST: u32 = 1;
-const GW_HWNDNEXT: u32 = 2;
+pub(crate) const GW_HWNDNEXT: u32 = 2;
 const GW_HWNDPREV: u32 = 3;
 const GW_OWNER: u32 = 4;
 const GW_CHILD: u32 = 5;

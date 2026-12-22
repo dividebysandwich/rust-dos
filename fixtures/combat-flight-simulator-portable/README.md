@@ -84,3 +84,42 @@ MFC42.DLL 4.21.7022 in WINDOWS\SYSTEM. Its pictures are the same up to
 50000 ms and again from 89000 ms. The DLL runs another number of
 instructions than the built-in functions, so the flight isn't in step:
 the pictures from 65000 to 78500 ms show the same flight a moment apart.
+
+## Lists in the settings
+
+settings.plan.json presses Esc at the opening film, opens Settings, then
+the list of Image complexity, then Realism, and goes back to the main menu
+and on to Quick Combat. The lists' choices are in the resource that
+CDialog::OnInitDialog reads (fixtures/probe-mfc42-dialog-init).
+
+Look at the pictures. At 12000 ms Image complexity shows Very Sparse, and
+the five choices are below it at 13000 ms. At 17000 ms Flight model realism
+shows Easy and Weapon effectiveness Strongest. At 27000 ms Tactical
+situation shows Neutral.
+
+| Stop (ms) | Emulated time (ns) | Instructions | Picture | Named answers |
+|---|---|---|---|---|
+| 2700 | 2700000050 | 21397 | none | `1219b8a25177dcf0e29fbe1b8df2b6f8` |
+| 7000 | 7000000016 | 117903665 | `7b3d7204ba5372e7e02bd5d28ad573db` | `1219b8a25177dcf0e29fbe1b8df2b6f8` |
+| 12000 | 12000000016 | 259484730 | `b02280554419bbc15be670823899cd12` | `1219b8a25177dcf0e29fbe1b8df2b6f8` |
+| 13000 | 13000000016 | 289479373 | `b7fb610b670fc4b68999fc39acba3f33` | `1219b8a25177dcf0e29fbe1b8df2b6f8` |
+| 14000 | 14000000016 | 319478873 | none | `1219b8a25177dcf0e29fbe1b8df2b6f8` |
+| 17000 | 17000000016 | 409014582 | `2bd1dda7357d090dabd07f3e562df67a` | `1219b8a25177dcf0e29fbe1b8df2b6f8` |
+| 19000 | 19000000016 | 468600643 | none | `1219b8a25177dcf0e29fbe1b8df2b6f8` |
+| 21000 | 21000000016 | 528157923 | `76d3598742a600c2d300c93b22bd7797` | `1219b8a25177dcf0e29fbe1b8df2b6f8` |
+| 27000 | 27000000016 | 707333882 | `118a2522e41bea2d10873478c9e34794` | `1219b8a25177dcf0e29fbe1b8df2b6f8` |
+
+A copy with the game's own MFC42.DLL draws the same six pictures. On main
+050141ad0 the four lists are empty:
+
+| Stop (ms) | Emulated time (ns) | Instructions | Picture | Named answers |
+|---|---|---|---|---|
+| 2700 | 2700000050 | 21397 | none | `1219b8a25177dcf0e29fbe1b8df2b6f8` |
+| 7000 | 7000000016 | 117903649 | `7b3d7204ba5372e7e02bd5d28ad573db` | `1219b8a25177dcf0e29fbe1b8df2b6f8` |
+| 12000 | 12000000016 | 259484705 | `90a6489778afe1b52fe315c81f43331a` | `1219b8a25177dcf0e29fbe1b8df2b6f8` |
+| 13000 | 13000000016 | 289478513 | `426a5a5658bc229c4f294a5e415ff6f2` | `1219b8a25177dcf0e29fbe1b8df2b6f8` |
+| 14000 | 14000000016 | 319454567 | none | `1219b8a25177dcf0e29fbe1b8df2b6f8` |
+| 17000 | 17000000016 | 408990276 | `4605a670185ad0065ca67e15048cd6cd` | `1219b8a25177dcf0e29fbe1b8df2b6f8` |
+| 19000 | 19000000016 | 468576337 | none | `1219b8a25177dcf0e29fbe1b8df2b6f8` |
+| 21000 | 21000000016 | 528133617 | `76d3598742a600c2d300c93b22bd7797` | `1219b8a25177dcf0e29fbe1b8df2b6f8` |
+| 27000 | 27000000016 | 707309576 | `95e1133ecb5fc3dd4bc0792a29aa40b7` | `1219b8a25177dcf0e29fbe1b8df2b6f8` |

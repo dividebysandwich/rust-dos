@@ -59,6 +59,11 @@ overrides of a subclassed window, its child and a modal dialog.
 - **EndModalLoop** alone ends DoModal, with its result. Its owner stays
   disabled until the loop ends, also for a call in OnInitDialog. A
   modeless dialog's EndDialog calls it as well.
+- **A dialog ended twice.** DoModal returns m_nModalResult (byte 48), which
+  EndModalLoop stores. EndDialog (2645) calls the virtual EndModalLoop only
+  while m_nFlags has bit 8 or 10h. So of two calls in OnInitDialog, which
+  runs before the loop sets bit 8, the first gives the result, and in the
+  loop the last one does.
 - **WM_QUIT** ends DoModal with -1. The program's own loop still gets one,
   with the code 0, and the owner is enabled again. USER32's DialogBox and
   MessageBox end too, but keep the code and leave the owner disabled (see
