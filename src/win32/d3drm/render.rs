@@ -347,9 +347,7 @@ fn draw_group(cpu: &mut Cpu, view: &View, lamps: &[Lamp], shown: &Shown, group: 
             };
             let mut tex = [[0.0; 4]; 8];
             tex[0] = [v[6], v[7], 0.0, 1.0];
-            // Rounded up, which every lit color of the logs agrees with.
-            let [r, g, b]: [u32; 3] =
-                std::array::from_fn(|i| (base[i] * light[i] - 1e-3).ceil().min(255.0) as u32);
+            let [r, g, b]: [u32; 3] = std::array::from_fn(|i| channel(base[i], light[i]));
             Vertex {
                 position: [at[0], at[1], at[2], 1.0],
                 diffuse: Some(color & 0xff00_0000 | r << 16 | g << 8 | b),
@@ -402,6 +400,12 @@ fn draw_group(cpu: &mut Cpu, view: &View, lamps: &[Lamp], shown: &Shown, group: 
         Some(&order),
         0,
     );
+}
+
+/// A channel of a group's color under that much light, rounded up, which
+/// every lit color of the logs agrees with.
+fn channel(color: f32, light: f32) -> u32 {
+    (color * light - 1e-3).ceil().min(255.0) as u32
 }
 
 const FVF_TEX1: u32 = 0x100;
@@ -692,4 +696,21 @@ fn picture(cpu: &mut Cpu, texture: &Texture) -> Option<Picture> {
         }
     }
     Some((width, height, pixels, colors))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::channel;
+
+    /// The Voodoo3 cuts a color to 5, 6 and 5 bits. Its pixels in
+    /// more-win98se.txt ("ambient changed", c408) and
+    /// render-win98se.txt ("ambient half", 8204) need these at least.
+    #[test]
+    fn half_steps_of_a_lit_color_round_up() {
+        assert_eq!(channel(255.0, 0.75), 192);
+        assert_eq!(channel(255.0, 0.5), 128);
+        assert_eq!(channel(127.0, 0.5), 64);
+        assert_eq!(channel(255.0, 1.0), 255);
+        assert_eq!(channel(255.0, 0.0), 0);
+    }
 }
