@@ -6,6 +6,7 @@
 
 mod archive;
 mod checks;
+mod dialog_init;
 mod disk;
 mod exceptions;
 mod exchange;
@@ -400,7 +401,7 @@ static APIS: &[Api] = &[
     api("CWnd_ctor", 567, 0, window_ctor),
     api("CWnd_dtor", 692, 0, window_dtor),
     api("CDialog_DoModal", 2514, 0, modal),
-    api("CDialog_OnInitDialog", 4710, 0, on_init),
+    api("CDialog_OnInitDialog", 4710, 0, dialog_init::on_init_dialog),
     api("CDialog_OnOK", 4853, 0, on_ok),
     api("CDialog_OnCancel", 4376, 0, on_cancel),
     api("DDX_Control", 2302, 3, control),
@@ -878,6 +879,8 @@ static APIS: &[Api] = &[
     api("CCheckListBox_OnLBSelectString", 4751, 2, checks::on_select_string),
     api("CCheckListBox_OnLBSetItemData", 4752, 2, checks::on_set_item_data),
     api("CCheckListBox_OnLBSetItemHeight", 4753, 2, checks::on_set_item_height),
+    api("CWnd_ExecuteDlgInit", 2719, 1, dialog_init::execute_named),
+    api("CWnd_ExecuteDlgInitData", 2718, 1, dialog_init::execute_data),
 ];
 
 // Between the dialog message maps and the graphics wrappers. The
@@ -1627,9 +1630,6 @@ fn dialog_proc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 fn keep_exit_code(cpu: &mut Cpu, window: u32) {
     let last = user32::dialog::pumped_wparam(cpu, window).unwrap_or(0);
     put(cpu, state() + 0x1110, last);
-}
-fn on_init(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
-    task::start(cpu, task::MFC42, vec![EXCHANGE, cpu.ecx(), 0], 16)
 }
 /// CWnd::UpdateData(save). The mark in the last variable keeps the
 /// dialog open, where OnOK's exchange ends it.
@@ -4204,6 +4204,7 @@ pub fn step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
         ),
         (kind, _) if thread::KINDS.contains(&kind) => thread::step(cpu, t, value),
         (kind, _) if checks::KINDS.contains(&kind) => checks::step(cpu, t, value),
+        (kind, _) if dialog_init::KINDS.contains(&kind) => dialog_init::step(cpu, t, value),
         (exceptions::REPORT, _) => exceptions::report_step(cpu, t, value),
         (targets::FINAL, _) => targets::final_step(cpu, t),
         (exceptions::BOX, _) => exceptions::box_step(cpu, t, value),
@@ -4760,8 +4761,8 @@ pub fn step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
             cpu.set_ecx(obj);
             Next::call(target, &[1], 2)
         }
-        // A dialog whose first exchange fails closes with -1, and Create
-        // then returns FALSE (fixtures/probe-mfc42-exchange).
+        // OnInitDialog's exchange in a state from before dialog_init.rs:
+        // a dialog whose first exchange fails closes with -1.
         (EXCHANGE, exchange::FAILED) if t.var(2) == 0 && t.var(ONLY_EXCHANGE) == 0 => {
             let target = address(cpu, "CDialog_EndDialog");
             cpu.set_ecx(obj);

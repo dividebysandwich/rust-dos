@@ -3893,6 +3893,95 @@ fn mfc42_dynamic_libraries_prepend_and_keep_separate_resource_handles() {
     assert_eq!(run("mfc42_dynlink", None, &[("RES.DLL", &dll)], exe), 39);
 }
 
+/// CDialog::OnInitDialog adds the strings of the dialog's resource of type
+/// 240 to its combo box and list box, before the program's part of
+/// OnInitDialog goes on (fixtures/probe-mfc42-dialog-init).
+#[test]
+fn mfc42_on_init_dialog_fills_lists_from_the_dialogs_resource() {
+    const CB_GETCOUNT: u32 = 0x146;
+    const LB_GETCOUNT: u32 = 0x18B;
+    const TABLE: i32 = 96;
+    const METHODS: i32 = TABLE + 54 * 4;
+    let words = |words: &[u16]| -> Vec<u8> { words.iter().flat_map(|w| w.to_le_bytes()).collect() };
+    // A popup with a drop-down list, 10, and a list box, 11.
+    let mut dialog = words(&[0, 0x8000, 0, 0, 2, 0, 0, 80, 60, 0, 0, 0]);
+    for (style, id, class) in [(3, 10, 0x85), (0, 11, 0x83)] {
+        dialog.extend(words(&[style, 0x4000, 0, 0, 0, 0, 40, 40, id]));
+        dialog.extend(words(&[0xFFFF, class, 0, 0, 0]));
+    }
+    // The 16-bit CB_ADDSTRING, LB_ADDSTRING and a message that isn't sent.
+    let mut data = Vec::new();
+    for (id, message) in [(10, 0x403), (10, 0x143), (11, 0x401), (11, 0x1234)] {
+        data.extend(words(&[id, message, 3, 0]));
+        data.extend(b"ab\0");
+    }
+    data.extend([0, 0]);
+    let mut b = Builder::exe(BASE);
+    b.resource(5, 101, 0x409, &dialog);
+    b.resource(240, 101, 0x409, &data);
+    let kernel32: &[&str] = &["LoadLibraryA", "GetProcAddress", "ExitProcess"];
+    let user32: &[&str] = &["SendDlgItemMessageA", "EndDialog"];
+    let imports = [("KERNEL32.DLL", kernel32), ("USER32.DLL", user32)];
+    let exe = program_on(b, &imports, b"MFC42.DLL\0", |a, l| {
+        call(a, l.import("LoadLibraryA"), &[l.at(0)])?;
+        a.mov(edi, eax)?;
+        let resolve = |a: &mut CodeAssembler, ordinal: i32| {
+            a.push(ordinal)?;
+            a.push(edi)?;
+            a.call(l.import("GetProcAddress"))
+        };
+        a.sub(esp, 400)?;
+        a.mov(esi, esp)?;
+        resolve(a, 324)?;
+        a.mov(ecx, esi)?;
+        a.push(0)?;
+        a.push(101)?;
+        a.call(eax)?;
+        a.mov(edx, dword_ptr(esi))?;
+        for offset in (0..54 * 4).step_by(4) {
+            a.mov(eax, dword_ptr(edx + offset))?;
+            a.mov(dword_ptr(esi + TABLE + offset), eax)?;
+        }
+        a.lea(eax, ptr(esi + TABLE))?;
+        a.mov(dword_ptr(esi), eax)?;
+        resolve(a, 4710)?;
+        a.mov(dword_ptr(esi + METHODS), eax)?;
+        // The result is what OnInitDialog returned, and the lists' counts.
+        let mut ready = a.create_label();
+        a.call(ready)?;
+        a.push(esi)?;
+        a.push(ebx)?;
+        a.mov(esi, ecx)?;
+        a.call(dword_ptr(esi + METHODS))?;
+        a.mov(ebx, eax)?;
+        for (id, message) in [(10, CB_GETCOUNT), (11, LB_GETCOUNT)] {
+            a.push(0)?;
+            a.push(0)?;
+            a.push(message as i32)?;
+            a.push(id)?;
+            a.push(dword_ptr(esi + 32))?;
+            a.call(l.import("SendDlgItemMessageA"))?;
+            a.shl(ebx, 2)?;
+            a.add(ebx, eax)?;
+        }
+        a.push(ebx)?;
+        a.push(dword_ptr(esi + 32))?;
+        a.call(l.import("EndDialog"))?;
+        a.pop(ebx)?;
+        a.pop(esi)?;
+        a.xor(eax, eax)?;
+        a.ret()?;
+        a.set_label(&mut ready)?;
+        a.pop(dword_ptr(esi + TABLE + 49 * 4))?;
+        resolve(a, 2514)?;
+        a.mov(ecx, esi)?;
+        a.call(eax)?;
+        a.push(eax)?;
+        a.call(l.import("ExitProcess"))
+    });
+    assert_eq!(run("mfc42_dialog_init", None, &[], exe), 25);
+}
+
 /// CreateEx gives the object its window before the first message:
 /// PreSubclassWindow runs with a handle. A window's end calls
 /// PostNcDestroy, and a second window of another class brings its own

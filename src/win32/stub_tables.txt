@@ -7318,6 +7318,8 @@ CCheckListBox_OnLBInsertString
 CCheckListBox_OnLBSelectString
 CCheckListBox_OnLBSetItemData
 CCheckListBox_OnLBSetItemHeight
+CWnd_ExecuteDlgInit
+CWnd_ExecuteDlgInitData
 
 DLL STREAMCI.DLL
 StreamingDeviceClassInstaller
