@@ -12454,7 +12454,8 @@ fn a_program_commits_and_touches_more_memory_than_the_machine_has() {
 /// much physical memory available as before, and 8 MB less room in the
 /// page file, with a page or so more for the heap's own bytes around the
 /// block (Windows 98's header before it and end marker after it).
-/// Touching a page takes it from the physical memory. A bit each in the
+/// Touching a page takes it from the physical memory, and the page file
+/// has as much left as before, as on Windows 98 SE. A bit each in the
 /// exit code.
 #[test]
 fn a_zeroed_block_takes_no_memory_until_it_is_touched() {
@@ -12493,8 +12494,8 @@ fn a_zeroed_block_takes_no_memory_until_it_is_touched() {
             a.jae(more)?;
             a.or(ebx, 2)?;
             a.set_label(&mut more)?;
-            // A page of it touched: a page less physical memory, a page
-            // more room in the page file.
+            // A page of it touched: a page less physical memory, and as
+            // much left of the page file.
             a.mov(dword_ptr(esi + 0x4000), 1)?;
             a.push(l.at(0x40) as i32)?;
             a.call(l.import(0))?;
@@ -12503,8 +12504,7 @@ fn a_zeroed_block_takes_no_memory_until_it_is_touched() {
             a.cmp(eax, 0x1000)?;
             bit_if_equal(a, 2)?;
             a.mov(eax, dword_ptr(l.at(0x54)))?;
-            a.sub(eax, dword_ptr(l.at(0x34)))?;
-            a.cmp(eax, 0x1000)?;
+            a.cmp(eax, dword_ptr(l.at(0x34)))?;
             bit_if_equal(a, 3)?;
             a.mov(eax, ebx)?;
             a.ret()

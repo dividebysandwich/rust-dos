@@ -745,11 +745,11 @@ pub fn free_space(cpu: &Cpu) -> u32 {
         .saturating_mul(crate::win32::memory::PAGE)
 }
 
-/// GlobalCompact(minimum): the largest block that can be allocated, no
-/// more than GlobalAlloc's limit of 16 MB less 64 KB, which is what
-/// Windows 98 SE answers while memory is free.
+/// GlobalCompact(minimum): what GetFreeSpace gives, no more than
+/// GlobalAlloc's limit of 16 MB less 64 KB, as Windows 98 SE answers with
+/// 16 MB of RAM and with more (fixtures/probe-win16-memmaninfo).
 fn global_compact(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
-    Some(memory_info(cpu).largest_free.min(global::MAX_ALLOC))
+    Some(free_space(cpu).min(global::MAX_ALLOC))
 }
 
 fn get_free_space(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {

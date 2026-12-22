@@ -419,6 +419,31 @@ impl Pool {
         self.available() / PAGE + self.page_file.room()
     }
 
+    /// The pages in use, which programs committed or the system took: the
+    /// physical ones and those the page file holds.
+    pub fn in_use(&self) -> u32 {
+        (self.len - self.available()) / PAGE + self.page_file.used
+    }
+
+    /// What GlobalMemoryStatus gives as left of the page file, in pages.
+    /// Windows 98 SE charges a page to it as it is committed, and touching
+    /// the page, which gives it physical memory, changes nothing
+    /// (fixtures/probe-win32-memory-status).
+    pub fn page_file_left(&self) -> u32 {
+        self.page_file.size.saturating_sub(self.in_use())
+    }
+
+    /// The size the page file has now, in pages, as Find Swap File gives
+    /// it. Windows 98 SE's starts at 28 MB whatever the RAM is, and grows
+    /// in steps of 4 MB to hold what is committed. It doesn't shrink when
+    /// that is freed, as this does.
+    pub fn page_file_now(&self) -> u32 {
+        const STEP: u32 = 0x40_0000 / PAGE;
+        let least = 7 * STEP;
+        let now = self.in_use().next_multiple_of(STEP).max(least);
+        now.min(self.page_file.size)
+    }
+
     /// Give the block back to the XMS pool.
     pub fn release(&self, bus: &mut Bus) {
         bus.xms.release_dpmi(self.base);
@@ -1834,6 +1859,32 @@ mod tests {
         let more = memory.commit_paged(&mut cpu.bus, page(4), 64 * PAGE, PAGE_READWRITE);
         assert_eq!(more, None);
         assert_eq!(memory.short_at(), Some(cpu.bus.clock.now_ns()));
+    }
+
+    /// What is left of the page file falls as a program commits and stays
+    /// as it touches the pages, and the file's size now is 28 MB until
+    /// more than that is in use, then a multiple of 4 MB, as on Windows 98
+    /// SE (fixtures/probe-win32-memory-status).
+    #[test]
+    fn the_page_file_is_charged_as_memory_is_committed() {
+        let (mut cpu, mut memory) = machine(16, 32);
+        let left = |cpu: &Cpu| cpu.bus.win32.pool.as_ref().unwrap().page_file_left();
+        let before = left(&cpu);
+        memory
+            .commit_paged(&mut cpu.bus, page(0), 8 * PAGE, PAGE_READWRITE)
+            .expect("room in the page file");
+        assert_eq!(left(&cpu), before - 8);
+        for n in 0..8 {
+            touch(&mut cpu, &memory, page(n), 1);
+        }
+        assert_eq!(left(&cpu), before - 8);
+
+        let pool = cpu.bus.win32.pool.as_mut().unwrap();
+        assert_eq!(pool.page_file_now(), 32, "no more than it may hold");
+        pool.page_file.size = PAGE_FILE_BYTES / PAGE;
+        assert_eq!(pool.page_file_now(), 0x1C00);
+        pool.page_file.used = 0x2000;
+        assert_eq!(pool.page_file_now(), 0x2400);
     }
 
     /// Before it lends its memory to a DOS program, the pool moves the
