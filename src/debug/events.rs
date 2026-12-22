@@ -108,7 +108,7 @@ impl DebugHub {
         fields["kind"] = kind.name().into();
         fields["from_paused"] = self.paused.into();
         fields["supersedes"] = supersedes.into();
-        self.resume();
+        self.resume(cpu);
         self.append_then(cpu, Kind::Resumed, Some(req), fields, |j, seq| {
             if let Some(old) = supersedes {
                 j.supersede_op(old, req);

@@ -11,7 +11,7 @@ use super::journal::{Kind, OpState};
 use super::status::at_idle_prompt;
 use super::trace::TraceEntry;
 use super::{Answer, BreakpointHit, DebugHub, PauseReason, Reply, Spot, heat, journal};
-use crate::cpu::Cpu;
+use crate::cpu::{Cpu, CpuFlags, CpuState};
 use crate::video;
 
 /// `x` as a JSON number, to one `places`th.
@@ -954,10 +954,12 @@ impl DebugHub {
         self.pause_hit = Some(reason);
     }
 
-    pub(super) fn resume(&mut self) {
+    pub(super) fn resume(&mut self, cpu: &Cpu) {
         if self.paused {
             self.paused = false;
-            self.skip_bp_once = true;
+            // A halted processor stopped at no instruction: whatever wakes
+            // it goes to one that may have a breakpoint.
+            self.skip_bp_once = cpu.state != CpuState::Halted;
         }
     }
 
@@ -985,10 +987,35 @@ impl DebugHub {
     }
 }
 
+/// Whether a halted processor may go on: a reset waits, or interrupts are
+/// on and the PICs would let one through, now or when a device asks.
+/// (Movement of the host's mouse also ends a HLT, which a step doesn't
+/// wait for.)
+pub(super) fn can_wake(cpu: &Cpu) -> bool {
+    // IRQ 2 is the second PIC's, not a device's.
+    let open = || (0..16).any(|irq| irq != 2 && cpu.bus.pic.would_take(irq));
+    cpu.bus.reset_requested
+        || (cpu.get_cpu_flag(CpuFlags::IF) && (cpu.bus.interrupt_requested() || open()))
+}
+
 impl crate::exec::ExecHook for DebugHub {
     #[inline]
     fn before_exec(&mut self, cpu: &Cpu, phys_ip: usize, ram: &[u8]) -> bool {
         self.check_before_exec(cpu, phys_ip, ram)
+    }
+
+    /// The HLT was a step's last instruction, or no interrupt or reset can
+    /// end it for the rest of them.
+    fn while_halted(&mut self, cpu: &Cpu) -> bool {
+        if self
+            .step_budget
+            .is_some_and(|left| left == 0 || !can_wake(cpu))
+        {
+            self.step_budget = None;
+            self.enter_pause(PauseReason::Step);
+            return true;
+        }
+        false
     }
 
     /// A program that ended stops the machine before the shell goes on to

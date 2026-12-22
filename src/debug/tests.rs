@@ -1815,6 +1815,229 @@ fn stopped_by(cpu: &mut Cpu, hub: &mut DebugHub, cmd: Cmd, reason: &str) -> Valu
 }
 
 #[test]
+fn stopping_after_sti_preserves_the_shadow_and_the_first_irq_breakpoint() {
+    for (name, user) in [("halt-user", true), ("halt-target", false)] {
+        let (mut cpu, mut hub) = machine(name);
+        let dir = crate::test_dir::path(&format!("debug-{name}"));
+        // CLI, STI, HLT, INC BX, JMP $. The pending interrupt reaches
+        // its handler after HLT, before the first INC.
+        let code = [0xFA, 0xFB, 0xF4, 0x43, 0xEB, 0xFE];
+        std::fs::write(dir.join("WAKE.COM"), code).unwrap();
+        let command = Cmd::Run {
+            command: "WAKE.COM".into(),
+            stop_at_entry: true,
+            queue: false,
+        };
+        stopped_by(&mut cpu, &mut hub, command, "program_start");
+        let bx = cpu.bx();
+        stopped_by(&mut cpu, &mut hub, Cmd::Step { count: 2 }, "step");
+        assert_eq!(cpu.ip(), 0x102);
+        cpu.bus.pic.raise(0);
+        stopped_by(&mut cpu, &mut hub, Cmd::Step { count: 1 }, "step");
+        assert_eq!(cpu.state, CpuState::Halted, "{name}");
+        assert_eq!(cpu.ip(), 0x103);
+        let entry = (cpu.bus.read_16(0x22), cpu.bus.read_16(0x20));
+        let addr = format!("{:04X}:{:04X}", entry.0, entry.1);
+        let until = if user {
+            ask(
+                &mut cpu,
+                &mut hub,
+                Cmd::AddBreakpoint { addr, once: true },
+                0,
+            )
+            .unwrap();
+            None
+        } else {
+            Some(addr)
+        };
+        let resume = Cmd::Resume {
+            until,
+            until_ms: None,
+        };
+        stopped_by(&mut cpu, &mut hub, resume, "breakpoint");
+        assert_eq!((cpu.cs(), cpu.ip()), entry, "{name}");
+        assert_eq!(cpu.bx(), bx, "first interrupt after the halt, {name}");
+    }
+}
+
+#[test]
+fn a_debugger_step_ends_at_hlt_even_with_interrupts_disabled() {
+    let (mut cpu, mut hub) = machine("step-halt");
+    let dir = crate::test_dir::path("debug-step-halt");
+    // CLI, HLT, INC AX. The debugger can step the HLT itself, but a
+    // batch boundary cannot make the following INC runnable.
+    std::fs::write(dir.join("HALT.COM"), [0xFA, 0xF4, 0x40]).unwrap();
+    let run = Cmd::Run {
+        command: "HALT.COM".into(),
+        stop_at_entry: true,
+        queue: false,
+    };
+    stopped_by(&mut cpu, &mut hub, run, "program_start");
+    stopped_by(&mut cpu, &mut hub, Cmd::Step { count: 1 }, "step");
+    let count = cpu.bus.clock.run_count();
+    let ax = cpu.ax();
+    let stop = stopped_by(&mut cpu, &mut hub, Cmd::Step { count: 1 }, "step");
+    assert_eq!(stop["registers"]["ip"], "0102");
+    assert_eq!(cpu.state, CpuState::Halted);
+    assert_eq!(cpu.bus.clock.run_count() - count, 1);
+    assert_eq!(cpu.ax(), ax);
+    // Nothing can wake it, so steps from here end where they began.
+    for step in [
+        Cmd::Step { count: 1 },
+        Cmd::Step { count: 5 },
+        Cmd::StepOver,
+    ] {
+        let stop = stopped_by(&mut cpu, &mut hub, step, "step");
+        assert_eq!(stop["registers"]["ip"], "0102");
+        assert_eq!(cpu.state, CpuState::Halted);
+        assert_eq!(cpu.ax(), ax);
+    }
+}
+
+#[test]
+fn steps_past_a_hlt_end_at_it_only_when_nothing_can_wake_it() {
+    // CLI or STI, HLT, INC AX, JMP $.
+    for (name, first, wakes) in [("steps-cli", 0xFA, false), ("steps-sti", 0xFB, true)] {
+        let (mut cpu, mut hub) = machine(name);
+        let dir = crate::test_dir::path(&format!("debug-{name}"));
+        std::fs::write(dir.join("STEPS.COM"), [first, 0xF4, 0x40, 0xEB, 0xFE]).unwrap();
+        let run = Cmd::Run {
+            command: "STEPS.COM".into(),
+            stop_at_entry: true,
+            queue: false,
+        };
+        stopped_by(&mut cpu, &mut hub, run, "program_start");
+        let cs = cpu.cs();
+        stopped_by(&mut cpu, &mut hub, Cmd::Step { count: 3 }, "step");
+        if wakes {
+            // The third instruction is the interrupt handler's first.
+            assert_ne!(cpu.state, CpuState::Halted);
+            assert_ne!(cpu.cs(), cs);
+        } else {
+            assert_eq!(cpu.state, CpuState::Halted);
+            assert_eq!((cpu.cs(), cpu.ip()), (cs, 0x102));
+        }
+    }
+}
+
+#[test]
+fn steps_from_a_halt_end_whatever_keeps_it_halted() {
+    // The byte after HLT begins CALL 0110h, which a step over runs past.
+    let cases: [(&str, &[u8]); 3] = [
+        // CLI; HLT
+        ("wake-cli", &[0xFA, 0xF4]),
+        // MOV AL,FFh; OUT 21h,AL; OUT A1h,AL; STI; HLT
+        (
+            "wake-masked",
+            &[0xB0, 0xFF, 0xE6, 0x21, 0xE6, 0xA1, 0xFB, 0xF4],
+        ),
+        // Only the second PIC's lines open, behind a masked cascade:
+        // MOV AL,FFh; OUT 21h,AL; MOV AL,0; OUT A1h,AL; STI; HLT
+        (
+            "wake-cascade",
+            &[0xB0, 0xFF, 0xE6, 0x21, 0xB0, 0x00, 0xE6, 0xA1, 0xFB, 0xF4],
+        ),
+    ];
+    for (name, before) in cases {
+        let (mut cpu, mut hub) = machine(name);
+        let dir = crate::test_dir::path(&format!("debug-{name}"));
+        let halt = 0x100 + before.len() as u16;
+        let mut code = before.to_vec();
+        code.extend([0xE8, 0x10, 0x00, 0xEB, 0xFE]);
+        code.resize(0x40, 0xC3);
+        std::fs::write(dir.join("WAKE.COM"), code).unwrap();
+        let run = Cmd::Run {
+            command: "WAKE.COM".into(),
+            stop_at_entry: true,
+            queue: false,
+        };
+        stopped_by(&mut cpu, &mut hub, run, "program_start");
+        // More steps than there are instructions up to the HLT.
+        for step in [
+            Cmd::Step { count: 20 },
+            Cmd::StepOver,
+            Cmd::Step { count: 1 },
+        ] {
+            stopped_by(&mut cpu, &mut hub, step, "step");
+            assert_eq!(cpu.state, CpuState::Halted, "{name}");
+            assert_eq!(cpu.ip(), halt, "{name}");
+        }
+    }
+}
+
+#[test]
+fn a_step_from_a_halt_lets_a_reset_happen() {
+    let (mut cpu, mut hub) = machine("halt-reset");
+    let dir = crate::test_dir::path("debug-halt-reset");
+    std::fs::write(dir.join("HALT.COM"), [0xFA, 0xF4, 0x40]).unwrap();
+    let run = Cmd::Run {
+        command: "HALT.COM".into(),
+        stop_at_entry: true,
+        queue: false,
+    };
+    stopped_by(&mut cpu, &mut hub, run, "program_start");
+    stopped_by(&mut cpu, &mut hub, Cmd::Step { count: 2 }, "step");
+    assert_eq!(cpu.state, CpuState::Halted);
+    assert!(!super::run::can_wake(&cpu));
+    cpu.bus.reset_requested = true;
+    assert!(super::run::can_wake(&cpu));
+}
+
+#[test]
+fn a_stop_after_a_load_of_ss_leaves_its_interrupt_shadow() {
+    let (mut cpu, mut hub) = machine("ss-shadow");
+    let dir = crate::test_dir::path("debug-ss-shadow");
+    // MOV AX,SS; STI; NOP; MOV SS,AX; INC BX; INC CX; JMP $: the load of
+    // SS lets INC BX run before an IRQ.
+    let code = [0x8C, 0xD0, 0xFB, 0x90, 0x8E, 0xD0, 0x43, 0x41, 0xEB, 0xFE];
+    std::fs::write(dir.join("SS.COM"), code).unwrap();
+    let run = Cmd::Run {
+        command: "SS.COM".into(),
+        stop_at_entry: true,
+        queue: false,
+    };
+    stopped_by(&mut cpu, &mut hub, run, "program_start");
+    stopped_by(&mut cpu, &mut hub, Cmd::Step { count: 4 }, "step");
+    assert_eq!(cpu.ip(), 0x106);
+    let bx = cpu.bx();
+    cpu.bus.pic.raise(0);
+    stopped_by(&mut cpu, &mut hub, Cmd::Step { count: 1 }, "step");
+    assert_eq!(
+        cpu.bx(),
+        bx + 1,
+        "INC BX runs in the shadow; at {:04X}:{:04X}",
+        cpu.cs(),
+        cpu.ip()
+    );
+}
+
+#[test]
+fn a_stop_after_sti_leaves_its_interrupt_shadow() {
+    let (mut cpu, mut hub) = machine("sti-shadow");
+    let dir = crate::test_dir::path("debug-sti-shadow");
+    // CLI, STI, INC AX, INC BX, JMP $: STI lets INC AX run before an IRQ.
+    std::fs::write(dir.join("SHADOW.COM"), [0xFA, 0xFB, 0x40, 0x43, 0xEB, 0xFE]).unwrap();
+    let run = Cmd::Run {
+        command: "SHADOW.COM".into(),
+        stop_at_entry: true,
+        queue: false,
+    };
+    stopped_by(&mut cpu, &mut hub, run, "program_start");
+    stopped_by(&mut cpu, &mut hub, Cmd::Step { count: 2 }, "step");
+    assert_eq!(cpu.ip(), 0x102);
+    let ax = cpu.ax();
+    cpu.bus.pic.raise(0);
+    stopped_by(&mut cpu, &mut hub, Cmd::Step { count: 1 }, "step");
+    assert_eq!(
+        cpu.ax(),
+        ax + 1,
+        "INC AX runs in the shadow; at {:04X}:{:04X}",
+        cpu.cs(),
+        cpu.ip()
+    );
+}
+
+#[test]
 fn every_stop_names_its_reason_and_ends_its_operation() {
     let (mut cpu, mut hub) = machine("journal-stops");
     let dir = crate::test_dir::path("debug-journal-stops");

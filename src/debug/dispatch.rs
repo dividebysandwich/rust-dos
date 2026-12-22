@@ -838,6 +838,10 @@ fn changes_machine(cmd: &Cmd) -> bool {
 /// repeated string instruction). None for the others, which a single step
 /// does.
 fn step_over_target(cpu: &Cpu) -> Option<Spot> {
+    // Halted, it isn't about to run the instruction at CS:EIP.
+    if cpu.state == crate::cpu::CpuState::Halted {
+        return None;
+    }
     let cs = cpu.seg_cache(crate::cpu::Seg::CS);
     let code32 = cs.attr & crate::cpu::ATTR_DB != 0;
     let eip = cpu.eip();

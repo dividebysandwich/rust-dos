@@ -48,6 +48,13 @@ pub trait ExecHook {
         true
     }
 
+    /// Called while `run_batch`'s `hot` is set and the processor is halted,
+    /// before an interrupt can wake it. Returns true to stop: a HLT may
+    /// wait forever, and no instruction follows it until then.
+    fn while_halted(&mut self, _cpu: &Cpu) -> bool {
+        false
+    }
+
     /// Called while `run_batch`'s `hot` is set, before the shell runs its
     /// next command line, which no instruction of the machine's separates
     /// from the program that just ended. Returns true to stop.
@@ -243,6 +250,10 @@ fn run<const HOT: bool, const DYN: bool, const PROF: bool>(cpu: &mut Cpu, fetch:
                 crate::win32::timer(cpu);
                 flush_stale_tlb(cpu);
             }
+        }
+
+        if HOT && cpu.state == CpuState::Halted && hook.while_halted(cpu) {
+            return StopReason::Paused;
         }
 
         if deliver_interrupts(cpu) {
@@ -1084,10 +1095,16 @@ fn instruction<const HOT: bool, const CHAIN: bool, const PROF: bool>(
     fetch: &mut Fetch,
     hook: &mut dyn ExecHook,
 ) -> Option<StopReason> {
-    // This instruction ends the interrupt shadow of the previous one.
-    cpu.irq_shadow = false;
+    // This instruction ends the interrupt shadow of the previous one,
+    // unless the hook stops the machine before it runs.
+    let shadow = std::mem::take(&mut cpu.irq_shadow);
     let at = fetch_location(cpu, fetch)?;
-    execute_at::<HOT, CHAIN, PROF>(cpu, fetch, hook, at)
+    let before = cpu.executed;
+    let stop = execute_at::<HOT, CHAIN, PROF>(cpu, fetch, hook, at);
+    if HOT && shadow && stop == Some(StopReason::Paused) && cpu.executed == before {
+        cpu.irq_shadow = true;
+    }
+    stop
 }
 
 /// Run translated code from CS:EIP, or the instruction there through the
