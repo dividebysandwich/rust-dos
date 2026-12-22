@@ -35,7 +35,7 @@ const POWERVR_VERSION: u16 = 1;
 const IDE_VERSION: u16 = 3;
 const FDC_VERSION: u16 = 1;
 const DPMI_VERSION: u16 = 4;
-const WIN32_VERSION: u16 = 219;
+const WIN32_VERSION: u16 = 220;
 /// The W32 versions this rust-dos loads: 136 to 184 and 189 through its
 /// own (138's
 /// have no Direct3D 9, `d3d8::D3D9_SAVED`, 139's no vertex shader of
@@ -131,13 +131,14 @@ const WIN32_VERSION: u16 = 219;
 /// Versions through 215 have no fibers, and those through 216 no scene
 /// state of Direct3D Retained Mode, `d3drm::scene::SAVED`. Its meshes and
 /// textures are missing through 217 (`VISUALS_SAVED` there), and textures
-/// made from surfaces through 218 (`SURFACES_SAVED`).
+/// made from surfaces through 218 (`SURFACES_SAVED`). 219 has no control words
+/// the Win16 tasks gave WIN87EM (`win16::misc::EM_CONTROL_SAVED`).
 /// A state saved before 136 holds the built-in Windows' stubs in RAM
 /// with traps of 16-bit ids (`FE 3E lo hi`), which this one reads as
 /// 24-bit ones (`win32::trap`): the program would call other functions
 /// than its own, so the state doesn't load. States without a Windows
 /// program running have no W32 section and load as they did.
-const WIN32_LOADS: [u16; 80] = [
+const WIN32_LOADS: [u16; 81] = [
     136,
     137,
     138,
@@ -217,6 +218,7 @@ const WIN32_LOADS: [u16; 80] = [
     216,
     217,
     218,
+    219,
     WIN32_VERSION,
 ];
 const NET_VERSION: u16 = 2;
@@ -1622,6 +1624,7 @@ mod tests {
         (217, 0xBB77_AEEC_47BB_8ED5), // Retained Mode scenes and cameras
         (218, 0xAB36_5421_E326_3C1C), // Retained Mode meshes, textures and drawing
         (219, 0x2396_14EE_8A10_DBC3), // Retained Mode textures from surfaces, materials and picks
+        (220, 0x0440_02B4_0189_3541), // the control words Win16 tasks gave WIN87EM
     ];
 
     /// The text between the parentheses of `macro_name!(...)` at `from`.

@@ -289,6 +289,8 @@ pub struct Task16 {
     /// a Win32 process's 16-bit calls.
     pub shims:
         crate::savestate::Since<{ task::TASK_SHIMS_SAVED }, crate::win32::shims::Shims>,
+    /// The control word it gave WIN87EM's __fpMath, once it has.
+    pub em_control: crate::savestate::Since<{ misc::EM_CONTROL_SAVED }, Option<u16>>,
 }
 
 /// A switch between a task's 16-bit and 32-bit code (thunk.rs).
@@ -861,7 +863,8 @@ crate::state_fields!(Task16 {
     vectors,
     inits,
     directories,
-    shims
+    shims,
+    em_control
 });
 crate::win32::state_variants!(Frame {
     To32 { ctx, post, data },
