@@ -17,47 +17,120 @@ static DWORD fn(WORD n) {
 static HWND child;
 static DWORD button[64],vt[49],mode,notified,drawn;
 static DRAWITEMSTRUCT dis;
+static DWORD incoming,keep,decline,id=107,modal;
+static DWORD dialog;
+static DWORD __fastcall parent(DWORD *self,DWORD unused,DWORD w,DWORD l) {
+  note(self==dlg && w==107 && l==(DWORD)&dis ? "parent" : "parent differs");
+  return 71;
+}
+static DWORD entries[][6]={{WM_DRAWITEM,0,0,0,10,(DWORD)parent},{0}};
+static DWORD WINAPI base(void) { return dialog; }
+static DWORD map[]={ (DWORD)base, (DWORD)entries };
+static DWORD __fastcall get_map(DWORD *self) { return (DWORD)map; }
 static DWORD __fastcall notify(DWORD *self,DWORD unused,UINT message,
                                WPARAM w,LPARAM l,LRESULT *result) {
   char text[120];
   if (message!=WM_DRAWITEM) return FALSE;
+  incoming=GetLastError();
   notified++;
   wsprintfA(text,"notify self=%d id=%u same=%d result=%d",
             self==button,w,l==(LPARAM)&dis,result!=NULL);
   note(text);
   if (result) *result=73;
-  SetLastError(731);
+  SetLastError(keep ? incoming : 731);
   return mode;
 }
 static void __fastcall draw(DWORD *self,DWORD unused,DRAWITEMSTRUCT *p) {
   char text[120];
+  incoming=GetLastError();
   drawn++;
   wsprintfA(text,"draw self=%d same=%d child=%d dc=%d",
             self==button,p==&dis,p->hwndItem==child,p->hDC==dis.hDC);
   note(text);
-  SetLastError(732);
+  SetLastError(keep ? incoming : 732);
 }
 static DWORD calls;
 static INT_PTR CALLBACK fallback(HWND h,UINT msg,WPARAM wp,LPARAM lp) {
   if (msg!=WM_DRAWITEM) return FALSE;
   char text[100];
+  incoming=GetLastError();
   wsprintfA(text,"fallback id=%u child=%d",wp,
             ((DRAWITEMSTRUCT *)lp)->hwndItem==child);
   note(text);
   calls++;
   SetWindowLongA(h,DWL_MSGRESULT,117);
-  SetLastError(733);
-  return TRUE;
+  SetLastError(keep ? incoming : 733);
+  return !decline;
 }
 static void check(HWND h,char *name) {
   DWORD answer;
   char text[100];
   calls=notified=drawn=0;
+  incoming=9999;
   SetLastError(4242);
-  answer=SendMessageA(h,WM_DRAWITEM,107,(LPARAM)&dis);
-  wsprintfA(text,"%s return=%u notify=%u draw=%u fallback=%u last=%u",name,
-            answer,notified,drawn,calls,GetLastError());
+  answer=SendMessageA(h,WM_DRAWITEM,id,(LPARAM)&dis);
+  wsprintfA(text,"%s return=%u notify=%u draw=%u fallback=%u in=%u last=%u",name,
+            answer,notified,drawn,calls,incoming,GetLastError());
   note(text);
+}
+static void direct(DWORD n,DWORD message,DWORD lp) {
+  DWORD method=fn((WORD)n),result=83,answer,before,after,last;
+  char text[120];
+  incoming=9999;
+  drawn=0;
+  SetLastError(4242);
+  __asm {
+    mov before,esp
+    lea eax,result
+    push eax
+    push lp
+    push 107
+    push message
+    lea ecx,button
+    call method
+    mov answer,eax
+    mov after,esp
+  }
+  last=GetLastError();
+  if (before!=after) ExitProcess(14);
+  wsprintfA(text,"direct %u msg=%u return=%u result=%u draw=%u in=%u last=%u",
+            n,message,answer,result,drawn,incoming,last);
+  note(text);
+}
+static DWORD __fastcall modal_init(DWORD *self) {
+  HWND h=(HWND)self[8];
+  DWORD ctor=fn(567),subclass=fn(6242),unsub=fn(6320),dtor=fn(818);
+  DWORD i,attached;
+  child=CreateWindowA("BUTTON","Test",WS_CHILD|BS_OWNERDRAW,
+                      2,2,70,20,h,(HMENU)107,app,NULL);
+  dis.hwndItem=child;
+  dis.hDC=GetDC(child);
+  if (!child || !dis.hDC) ExitProcess(15);
+  __asm {
+    lea ecx,button
+    call ctor
+  }
+  for (i=0;i<48;i++) vt[i]=((DWORD *)button[0])[i];
+  vt[44]=fn(4396);
+  vt[48]=(DWORD)draw;
+  button[0]=(DWORD)vt;
+  __asm {
+    push child
+    lea ecx,button
+    call subclass
+    mov attached,eax
+  }
+  if (!attached) ExitProcess(16);
+  check(h,"modal");
+  ReleaseDC(child,dis.hDC);
+  __asm {
+    lea ecx,button
+    call unsub
+    lea ecx,button
+    call dtor
+  }
+  if (!PostMessageA(h,WM_COMMAND,IDCANCEL,0)) ExitProcess(17);
+  return TRUE;
 }
 static DWORD __fastcall init(DWORD *self) {
   DWORD ctor=fn(324),create=fn(2086),dtor=fn(641),destroy=fn(2446);
@@ -65,6 +138,15 @@ static DWORD __fastcall init(DWORD *self) {
   DWORD before,after,created,attached,i,original;
   char text[120];
   HWND h;
+  MEASUREITEMSTRUCT ms={ODT_BUTTON,107};
+  HWND other;
+  DWORD old;
+  modal=fn(2514);
+  dialog=fn(4234);
+  wsprintfA(text,"named button=%d window=%d",
+      GetProcAddress(mfc,"?OnChildNotify@CButton@@MAEHIIJPAJ@Z")!=NULL,
+      GetProcAddress(mfc,"?OnChildNotify@CWnd@@MAEHIIJPAJ@Z")!=NULL);
+  note(text);
   if (self!=object) ExitProcess(4);
   __asm {
     mov before,esp
@@ -116,14 +198,67 @@ static DWORD __fastcall init(DWORD *self) {
   check(h,"decline");
   mode=1;
   check(h,"accept");
+  keep=1;
+  check(h,"keep");
+  keep=0;
+  id=109;
+  dis.CtlID=111;
+  check(h,"different");
+  id=107;
+  dis.CtlID=107;
+  other=GetDlgItem(h,1);
+  if (!other) ExitProcess(18);
+  dis.hwndItem=other;
+  check(h,"sibling");
+  dis.hwndItem=child;
+  decline=1;
+  mode=0;
+  check(h,"declines");
+  decline=0;
+  mode=1;
   // Match the owner-drawn button dispatch slots used by SIMSUI.
   // Only the parent sends the notification to the button.
   vt[48]=(DWORD)draw;
   vt[44]=fn(4396);
   check(h,"button");
+  keep=1;
+  check(h,"draw-keep");
+  keep=0;
+  direct(4396,WM_DRAWITEM,(DWORD)&dis);
+  direct(4407,WM_DRAWITEM,(DWORD)&dis);
+  direct(4396,WM_MEASUREITEM,(DWORD)&ms);
+  direct(4407,WM_MEASUREITEM,(DWORD)&ms);
+  old=dlg[0];
+  for (i=0;i<55;i++) table[i]=((DWORD *)old)[i];
+  table[12]=(DWORD)get_map;
+  dlg[0]=(DWORD)table;
+  check(h,"mapped");
+  dlg[0]=old;
   vt[44]=fn(4407);
   if (!SetWindowLongA(h,DWL_DLGPROC,original)) ExitProcess(12);
   ReleaseDC(child,dis.hDC);
+  __asm {
+    lea ecx,button
+    call unsub
+  }
+  child=CreateWindowA("STATIC","",WS_CHILD|SS_OWNERDRAW,
+                      2,2,70,20,h,(HMENU)107,app,NULL);
+  dis.CtlType=ODT_STATIC;
+  dis.hwndItem=child;
+  dis.hDC=GetDC(child);
+  if (!child || !dis.hDC) ExitProcess(19);
+  vt[44]=(DWORD)notify;
+  __asm {
+    push child
+    lea ecx,button
+    call subclass
+    mov attached,eax
+  }
+  if (!attached) ExitProcess(20);
+  check(h,"static");
+  ReleaseDC(child,dis.hDC);
+  dis.CtlType=ODT_BUTTON;
+  vt[44]=fn(4407);
   __asm {
     lea ecx,button
     call unsub
@@ -136,6 +271,21 @@ static DWORD __fastcall init(DWORD *self) {
     mov after,esp
   }
   if (before!=after || IsWindow(h)) ExitProcess(9);
+  __asm {
+    push 0
+    push 101
+    lea ecx,dlg
+    call ctor
+  }
+  for (i=0;i<55;i++) table[i]=((DWORD *)dlg[0])[i];
+  table[49]=(DWORD)modal_init;
+  dlg[0]=(DWORD)table;
+  __asm {
+    lea ecx,dlg
+    call modal
+    lea ecx,dlg
+    call dtor
+  }
   note("done");
   return FALSE;
 }

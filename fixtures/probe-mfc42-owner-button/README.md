@@ -1,4 +1,4 @@
-# Owner-drawn buttons in a modeless CDialog
+# Owner-drawn buttons in CDialog
 
 Combat Flight Simulator (WWII Europe Series, English retail CD)
 attaches its menu buttons during dialog initialization. The parent
@@ -17,14 +17,30 @@ DC. It checks these cases in order.
   for an unmapped child, a plain CWnd and a declining child. The
   parent still returns one. An accepting child or DrawItem keeps the
   request out of the replacement procedure.
-- After SubclassWindow, a plain CWnd has ordinal 4407 in slot 44.
-  The dialog returns one.
+- Before SubclassWindow, a plain CWnd has ordinal 4407 in slot 44.
+  After attachment the dialog returns one.
 - A child override gets its own receiver, control ID, the original
   structure and a null result pointer. Both declining and accepting
   the notification leave the dialog result at one.
 - With ordinal 4396 in slot 44, DrawItem gets the same receiver and
-  structure exactly once. The helper also checks stack balance and
-  dialog destruction.
+  structure exactly once. A direct call to ordinal 4396 returns one
+  and leaves the supplied result at 83. Ordinal 4407 returns zero.
+  Both decline WM_MEASUREITEM without changing the result.
+- With an explicit ON_MESSAGE entry in the parent, only that method
+  runs and its result of 71 reaches the sender.
+- A subclassed owner-drawn static gets the same child notification.
+  A modal dialog forwards the draw to its subclassed button too.
+
+The different-ID case uses 109 in wParam, 111 in the structure and
+107 on the actual button. The override gets 109. Pointing hwndItem
+at the unmapped sibling sends the request to the dialog procedure.
+Even when this procedure returns FALSE, the parent returns one.
+
+The helper checks the callback's incoming last error (9999 denotes
+no callback), and either restores it or sets a distinctive value.
+The last callback supplies the recorded incoming error. In each
+direct call, the old error is 4242. DrawItem changes it to 732.
+The probe also checks stack balance and dialog destruction.
 
 See Microsoft's [CWnd::OnChildNotify][notify] and
 [CButton::DrawItem][draw] for the callback contracts.
@@ -38,9 +54,12 @@ Both [reference runtimes](../probe-mfc42-container/README.md)
 export 4396 and 4407 by ordinal alone. The helper records the loaded
 path. The system version 6.00.8447.0 (observed98.txt) retains the
 last error set by the replacement procedure or an accepting child.
-The game's 4.21.7022 (observed421.txt) clears it in all cases.
-Use the system result for the built-in implementation. Only button
-draw requests in this modeless path were measured.
+The game's 4.21.7022 (observed421.txt) clears it on the measured
+SendMessage calls. Direct ordinal calls agree. Use the system
+result for the built-in implementation. Both decorated name lookups
+in the source fail. The two versions' export directories have no
+name for either ordinal. Null structure pointers are outside this
+contract. The null checks are defensive.
 
 For the second run, use fresh work and output paths and add another
 `--put` for the privately installed game runtime at `C:\MFC42.DLL`.
